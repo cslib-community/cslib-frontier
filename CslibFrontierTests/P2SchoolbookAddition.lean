@@ -23,7 +23,7 @@ open Turing.MultiTapeTM
 
 -- Pair framing is asymmetric despite the equal sums. A seventeenth output bit must be charged.
 example :
-    let L (p : ℕ × ℕ) := (encPair encNat encNat p).length;
+    let L (p : ℕ × ℕ) := (encProd encNat encNat p).length;
     L (65535, 1) = 34 ∧ L (1, 65535) = 19 ∧
     (L (65535, 1) + 1) ^ 2 = 1225 ∧ (L (1, 65535) + 1) ^ 2 = 400 ∧
     (encNat (65535 + 1)).length = 17 ∧ (encNat (1 + 65535)).length = 17 := by
@@ -33,9 +33,9 @@ example :
 -- contract through a linear outer machine; the workspace budget must not become quadratic.
 example :
     let emptySum (p : ℕ × ℕ) := decide (p.1 + p.2 = 0);
-    ComputableInO emptySum (encPair encNat encNat) encBool
-      (fun p => ((encPair encNat encNat p).length + 1) ^ 2)
-      (fun p => (encPair encNat encNat p).length + 1) ∧
+    ComputableInO emptySum (encProd encNat encNat) encBool
+      (fun p => ((encProd encNat encNat p).length + 1) ^ 2)
+      (fun p => (encProd encNat encNat p).length + 1) ∧
     emptySum (0, 0) = true ∧ emptySum (0, 9) = false ∧ emptySum (9, 0) = false := by
   exact ⟨ComputableInO.natIsZero.comp_linear ComputableInO.natAdd,
     by decide +kernel, by decide +kernel, by decide +kernel⟩
@@ -44,16 +44,16 @@ example :
 -- degrees to four or replacing linear output degree by the quadratic time degree.
 example :
     let total (p : ℕ × ℕ) := (p.1 + p.2) + (p.1 + p.2);
-    ComputableInDegree total (encPair encNat encNat) encNat 2 1 ∧
-    ComputableInSpace total (encPair encNat encNat) encNat
-      (fun p => (encPair encNat encNat p).length) ∧
+    ComputableInDegree total (encProd encNat encNat) encNat 2 1 ∧
+    ComputableInSpace total (encProd encNat encNat) encNat
+      (fun p => (encProd encNat encNat p).length) ∧
     total (0, 0) = 0 ∧ total (3, 10) = 26 ∧ total (10, 3) = 26 ∧
     total (65535, 1) = 131072 := by
   dsimp only
   refine ⟨?_, ?_, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
   · fail_if_success fun_prop
     have hinputs : ComputableInDegree (fun p : ℕ × ℕ => (p.1, p.2))
-        (encPair encNat encNat) (encPair encNat encNat) 1 1 := by
+        (encProd encNat encNat) (encProd encNat encNat) 1 1 := by
       fun_prop (disch := first | apply le_refl | omega)
     have hsum := computableInDegree_add.comp hinputs
     exact (computableInDegree_add.comp (hsum.prod hsum)).mono

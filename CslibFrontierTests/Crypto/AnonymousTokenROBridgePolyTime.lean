@@ -89,7 +89,7 @@ example : encROMWordOp .sign ≠ encROMWordOp .leaf := by
   cases hinj
 
 example (p : List Bool × List Bool × List Bool) :
-    encVOLECheckTail p = encPair encBits (encPair encBits encBits) p :=
+    encVOLECheckTail p = encProd encBits (encProd encBits encBits) p :=
   rfl
 
 example :
@@ -256,7 +256,7 @@ private def idHash (_ m : List Bool) : List Bool := m
 
 private theorem computableInPolyTime_idHash :
     ComputableInPolyTime (fun p : List Bool × List Bool => idHash p.1 p.2)
-      (encPair encBits encBits) encBits :=
+      (encProd encBits encBits) encBits :=
   ComputableInPolyTime.snd _ _
 
 private theorem collisionResistant_idHash : CollisionResistant idHash := by
@@ -311,8 +311,8 @@ private theorem computableInPolyTime_chalEmptyCheckRelToken :
         match p with
         | (n, ck, stmt, cols, uVec, preMsg, chal) =>
           chalEmptyCheckRel n ck stmt cols uVec preMsg chal)
-      (encPair encUnary (encPair encBits (encPair encBits
-        (encPair (encPi encBits) encVOLECheckTail))))
+      (encProd encUnary (encProd encBits (encProd encBits
+        (encProd (encPi encBits) encVOLECheckTail))))
       encBool := by
   have hchal :
       ComputableInPolyTime
@@ -320,8 +320,8 @@ private theorem computableInPolyTime_chalEmptyCheckRelToken :
             List Bool × List Bool × List Bool =>
           match p with
           | (_, _, _, _, _, _, chal) => chal)
-        (encPair encUnary (encPair encBits (encPair encBits
-          (encPair (encPi encBits) encVOLECheckTail))))
+        (encProd encUnary (encProd encBits (encProd encBits
+          (encProd (encPi encBits) encVOLECheckTail))))
         encBits :=
     ComputableInPolyTime.snd _ _ |>.comp (ComputableInPolyTime.snd _ _)
       |>.comp (ComputableInPolyTime.snd _ _) |>.comp (ComputableInPolyTime.snd _ _)
@@ -332,7 +332,7 @@ private theorem computableInPolyTime_chalEmptyCheckRelCons :
     ComputableInPolyTime
       (fun ⟨⟨n, ck⟩, stmt, cols, uVec, preMsg, chal⟩ =>
         chalEmptyCheckRel n ck stmt cols uVec preMsg chal)
-      (encPair encParamInput (encPair encBits (encPair (encWordCols 2) encVOLECheckTail)))
+      (encProd encParamInput (encProd encBits (encProd (encWordCols 2) encVOLECheckTail)))
       encBool := by
   have hchal :
       ComputableInPolyTime
@@ -340,7 +340,7 @@ private theorem computableInPolyTime_chalEmptyCheckRelCons :
             List Bool × List Bool × List Bool =>
           match p with
           | (_, _, _, _, _, chal) => chal)
-        (encPair encParamInput (encPair encBits (encPair (encWordCols 2) encVOLECheckTail)))
+        (encProd encParamInput (encProd encBits (encProd (encWordCols 2) encVOLECheckTail)))
         encBits :=
     ComputableInPolyTime.snd _ _ |>.comp (ComputableInPolyTime.snd _ _)
       |>.comp (ComputableInPolyTime.snd _ _) |>.comp (ComputableInPolyTime.snd _ _)
@@ -585,18 +585,18 @@ private theorem computableInPolyTime_macChalToIdx :
   let g : Bool × Bool → Fin (2 ^ 2) := fun b =>
     ⟨(if b.1 then 1 else 0) + 2 * (if b.2 then 1 else 0), by
       cases b.1 <;> cases b.2 <;> decide⟩
-  have hg : ComputableInPolyTime g (encPair encBool encBool) (encFinEnum (Fin (2 ^ 2))) :=
+  have hg : ComputableInPolyTime g (encProd encBool encBool) (encFinEnum (Fin (2 ^ 2))) :=
     ComputableInPolyTime.of_finite g
   have hbits :
       ComputableInPolyTime (fun p : ℕ × List Bool => (p.2.getD 0 false, p.2.getD 1 false))
-        encParamInput (encPair encBool encBool) := by
+        encParamInput (encProd encBool encBool) := by
     have hp2 : ComputableInPolyTime (fun p : ℕ × List Bool => p.2) encParamInput encBits :=
       ComputableInPolyTime.snd _ _
     exact (ComputableInPolyTime.bitsGetDWithInput hp2 (ComputableInPolyTime.const 0) false).prod
       (ComputableInPolyTime.bitsGetDWithInput hp2 (ComputableInPolyTime.const 1) false)
   simpa only [Function.comp_def, g, macChalToIdx] using hg.comp hbits
 
-private def macPreMsgDecoder : Decoder (encPair (encPair encBits encBits) encBits) :=
+private def macPreMsgDecoder : Decoder (encProd (encProd encBits encBits) encBits) :=
   Decoder.pair (Decoder.pair Decoder.bits Decoder.bits) Decoder.bits
 
 private def wordMACCheckRel (rowLen : ℕ → ℕ)
@@ -617,13 +617,13 @@ private theorem computableInPolyTime_wordMACCheckRelCons (rowLen : ℕ → ℕ)
     (rel : ℕ → List Bool → List Bool → List Bool → Bool)
     (hrel : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool × List Bool => rel p.1.1 p.1.2 p.2.1 p.2.2)
-      (encPair encParamInput (encPair encBits encBits)) encBool) :
+      (encProd encParamInput (encProd encBits encBits)) encBool) :
     ComputableInPolyTime
       (fun ⟨⟨n, ck⟩, stmt, cols, uVec, preMsg, chal⟩ =>
         wordMACCheckRel rowLen rel n ck stmt cols uVec preMsg chal)
-      (encPair encParamInput (encPair encBits (encPair (encWordCols 2) encVOLECheckTail)))
+      (encProd encParamInput (encProd encBits (encProd (encWordCols 2) encVOLECheckTail)))
       encBool := by
-  let E := encPair encParamInput (encPair encBits (encPair (encWordCols 2) encVOLECheckTail))
+  let E := encProd encParamInput (encProd encBits (encProd (encWordCols 2) encVOLECheckTail))
   have hid := ComputableInPolyTime.id' (encIn := E)
   have hparam := hid.fst'
   have hn := hparam.fst'
@@ -670,24 +670,24 @@ private theorem computableInPolyTime_wordMACCheckRelToken (rowLen : ℕ → ℕ)
     (rel : ℕ → List Bool → List Bool → List Bool → Bool)
     (hrel : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool × List Bool => rel p.1.1 p.1.2 p.2.1 p.2.2)
-      (encPair encParamInput (encPair encBits encBits)) encBool) :
+      (encProd encParamInput (encProd encBits encBits)) encBool) :
     ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool × (Fin 2 → List Bool) ×
           List Bool × List Bool × List Bool =>
         match p with
         | (n, ck, stmt, cols, uVec, preMsg, chal) =>
           wordMACCheckRel rowLen rel n ck stmt cols uVec preMsg chal)
-      (encPair encUnary (encPair encBits (encPair encBits
-        (encPair (encPi encBits) encVOLECheckTail))))
+      (encProd encUnary (encProd encBits (encProd encBits
+        (encProd (encPi encBits) encVOLECheckTail))))
       encBool := by
-  let E := encPair encUnary (encPair encBits (encPair encBits
-    (encPair (encWordCols 2) encVOLECheckTail)))
+  let E := encProd encUnary (encProd encBits (encProd encBits
+    (encProd (encWordCols 2) encVOLECheckTail)))
   have hid := ComputableInPolyTime.id' (encIn := E)
   have hreassoc : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool × (Fin 2 → List Bool) ×
           List Bool × List Bool × List Bool =>
         ((p.1, p.2.1), p.2.2.1, p.2.2.2.1, p.2.2.2.2))
-      E (encPair encParamInput (encPair encBits (encPair (encWordCols 2) encVOLECheckTail))) :=
+      E (encProd encParamInput (encProd encBits (encProd (encWordCols 2) encVOLECheckTail))) :=
     (hid.fst'.prod hid.snd'.fst').prod hid.snd'.snd'
   exact (computableInPolyTime_wordMACCheckRelCons rowLen hrowLen rel hrel).comp hreassoc
 
@@ -835,7 +835,7 @@ private theorem wordMACCheckRel_complete {Stmt Wit : Type} {encStmt : Stmt ↪ L
     (hTrue : Rel n ck stmt (decWitBit n (dCorr + (FAEST.convertExpandedRows 2 rows).u)) = true) :
     let v := (FAEST.convertExpandedRows 2 rows).columns
     let w := dCorr + (FAEST.convertExpandedRows 2 rows).u
-    let preMsg := encPair (encPair encBits encBits) encBits
+    let preMsg := encProd (encProd encBits encBits) encBits
       ((encBitString (rowLen n) (v 0), encBitString (rowLen n) (v 1)),
         encBitString (rowLen n) w)
     ∀ delta : BitString 2,
@@ -880,8 +880,8 @@ private def macTokenRel (n : ℕ) (ck stmtW w : List Bool) : Bool :=
 private theorem computableInPolyTime_macTokenRel :
     ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool × List Bool => macTokenRel p.1.1 p.1.2 p.2.1 p.2.2)
-      (encPair encParamInput (encPair encBits encBits)) encBool := by
-  let E := encPair encParamInput (encPair encBits encBits)
+      (encProd encParamInput (encProd encBits encBits)) encBool := by
+  let E := encProd encParamInput (encProd encBits encBits)
   have hid := ComputableInPolyTime.id' (encIn := E)
   have hstmt := (Decoder.bits.pair Decoder.bits).computableInPolyTime.comp hid.snd'.fst'
   have hw := hid.snd'.snd'
@@ -912,8 +912,8 @@ private def macConsRel (S : WordSignatureScheme) (n : ℕ) (ck stmtW w : List Bo
 private theorem computableInPolyTime_macConsRel (S : WordSignatureScheme) :
     ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool × List Bool => macConsRel S p.1.1 p.1.2 p.2.1 p.2.2)
-      (encPair encParamInput (encPair encBits encBits)) encBool := by
-  let E := encPair encParamInput (encPair encBits encBits)
+      (encProd encParamInput (encProd encBits encBits)) encBool := by
+  let E := encProd encParamInput (encProd encBits encBits)
   have hid := ComputableInPolyTime.id' (encIn := E)
   have hstmt := wordROMConservationStmtDecoder.computableInPolyTime.comp hid.snd'.fst'
   have hwit := wordROMConservationWitnessDecoder.computableInPolyTime.comp hid.snd'.snd'
@@ -967,19 +967,19 @@ private theorem computableInPolyTime_macConsRel (S : WordSignatureScheme) :
   have hiss : ComputableInPolyTime
       (fun p : ((ℕ × List Bool) × List Bool × List Bool) ×
           ROMIssueStatement (List Bool) (List Bool) => onIssue p.1 p.2)
-      (encPair E encROMIssueStatement) encBool := by
-    have hp := ComputableInPolyTime.id' (encIn := encPair E encROMIssueStatement)
+      (encProd E encROMIssueStatement) encBool := by
+    have hp := ComputableInPolyTime.id' (encIn := encProd E encROMIssueStatement)
     have hwl := hwsum.comp hp.fst'
     refine ComputableInPolyTime.sumElimWithInput hwl ?_ (ComputableInPolyTime.const false)
     have h2 := ComputableInPolyTime.id'
-      (encIn := encPair (encPair E encROMIssueStatement) encROMIssueWitness)
+      (encIn := encProd (encProd E encROMIssueStatement) encROMIssueWitness)
     have hnote : ComputableInPolyTime
         (fun x : (((ℕ × List Bool) × List Bool × List Bool) ×
             ROMIssueStatement (List Bool) (List Bool)) ×
             ROMIssueWitness (List Bool) (List Bool) =>
           Conservation.wordNoteCom idHash x.1.1.1.1 x.1.1.1.2 x.2.nullifier x.1.2.ctx
             x.1.2.amount x.2.opening)
-        (encPair (encPair E encROMIssueStatement) encROMIssueWitness) encBits := by
+        (encProd (encProd E encROMIssueStatement) encROMIssueWitness) encBits := by
       have hsub := hcom
         (encROMIssueWitness_nullifier_polyTime h2.snd')
         (encROMIssueStatement_ctx_polyTime h2.fst'.snd')
@@ -991,12 +991,12 @@ private theorem computableInPolyTime_macConsRel (S : WordSignatureScheme) :
   have hspend : ComputableInPolyTime
       (fun p : ((ℕ × List Bool) × List Bool × List Bool) ×
           ROMSpendStatement (List Bool) (List Bool) (List Bool) => onSpend p.1 p.2)
-      (encPair E encROMSpendStatement) encBool := by
-    have hp := ComputableInPolyTime.id' (encIn := encPair E encROMSpendStatement)
+      (encProd E encROMSpendStatement) encBool := by
+    have hp := ComputableInPolyTime.id' (encIn := encProd E encROMSpendStatement)
     have hwr := hwsum.comp hp.fst'
     refine ComputableInPolyTime.sumElimWithInput hwr (ComputableInPolyTime.const false) ?_
     have h2 := ComputableInPolyTime.id'
-      (encIn := encPair (encPair E encROMSpendStatement) encROMSpendWitness)
+      (encIn := encProd (encProd E encROMSpendStatement) encROMSpendWitness)
     have hpk := encWordROMConservationStmt_publicKey_polyTime (hstmt.comp h2.fst'.fst')
     have hcom1 : ComputableInPolyTime
         (fun x : (((ℕ × List Bool) × List Bool × List Bool) ×
@@ -1004,7 +1004,7 @@ private theorem computableInPolyTime_macConsRel (S : WordSignatureScheme) :
             ROMSpendWitness (List Bool) (List Bool) (List Bool) =>
           Conservation.wordNoteCom idHash x.1.1.1.1 x.1.1.1.2 x.1.2.nullifier x.1.2.ctx
             x.2.oldCredit x.2.oldOpening)
-        (encPair (encPair E encROMSpendStatement) encROMSpendWitness) encBits := by
+        (encProd (encProd E encROMSpendStatement) encROMSpendWitness) encBits := by
       have hsub := hcom
         (encROMSpendStatement_nullifier_polyTime h2.fst'.snd')
         (encROMSpendStatement_ctx_polyTime h2.fst'.snd')
@@ -1019,7 +1019,7 @@ private theorem computableInPolyTime_macConsRel (S : WordSignatureScheme) :
             (Conservation.wordNoteCom idHash x.1.1.1.1 x.1.1.1.2 x.1.2.nullifier x.1.2.ctx
               x.2.oldCredit x.2.oldOpening)
             x.2.oldRefund)
-        (encPair (encPair E encROMSpendStatement) encROMSpendWitness) encBits :=
+        (encProd (encProd E encROMSpendStatement) encROMSpendWitness) encBits :=
       ComputableInPolyTime.encoding_comp
         (hcom1.prod (encROMSpendWitness_oldRefund_polyTime h2.snd'))
     have hv := S.computableInPolyTime_verify_comp hpk htag
@@ -1030,7 +1030,7 @@ private theorem computableInPolyTime_macConsRel (S : WordSignatureScheme) :
             ROMSpendWitness (List Bool) (List Bool) (List Bool) =>
           Conservation.wordNoteCom idHash x.1.1.1.1 x.1.1.1.2 x.2.newNullifier x.1.2.ctx
             x.2.newCredit x.2.newOpening)
-        (encPair (encPair E encROMSpendStatement) encROMSpendWitness) encBits := by
+        (encProd (encProd E encROMSpendStatement) encROMSpendWitness) encBits := by
       have hsub := hcom
         (encROMSpendWitness_newNullifier_polyTime h2.snd')
         (encROMSpendStatement_ctx_polyTime h2.fst'.snd')
@@ -1071,7 +1071,7 @@ example (n : ℕ) (ck : List Bool) (rows : Fin (2 ^ 2) → BitString 2)
     let w := dCorr + u
     let op := encBitString 2 w
     let stmt : List Bool × List Bool := ([true], wordPayloadTarget idHash n ck [true] op)
-    let preMsg := encPair (encPair encBits encBits) encBits
+    let preMsg := encProd (encProd encBits encBits) encBits
       ((encBitString 2 (v 0), encBitString 2 (v 1)), op)
     ∀ delta : BitString 2,
       wordVOLECheckRelBit 2 (fun _ => 2) (fun _ => 2) encWordPair
@@ -1099,7 +1099,7 @@ example (S : WordSignatureScheme) (n : ℕ) (ck : List Bool)
     let dCorr := BitString.ofList macConsRowLen macConsWitnessWord + u
     let stmt : ROMConservationStmt (List Bool) (List Bool) (List Bool) (List Bool) :=
       ⟨[], .issue ⟨[], 0, Conservation.wordNoteCom idHash n ck [] [] 0 []⟩⟩
-    let preMsg := encPair (encPair encBits encBits) encBits
+    let preMsg := encProd (encProd encBits encBits) encBits
       ((encBitString macConsRowLen (v 0), encBitString macConsRowLen (v 1)), macConsWitnessWord)
     ∀ delta : BitString 2,
       wordVOLECheckRelBit 2 (fun _ => macConsRowLen) (fun _ => 2) encWordROMConservationStmt
@@ -1139,7 +1139,7 @@ example (S : WordSignatureScheme) (n : ℕ) (ck : List Bool)
     n ck stmt rows dCorr hTrue delta
   change wordVOLECheckRelBit 2 (fun _ => macConsRowLen) (fun _ => 2) encWordROMConservationStmt
       (wordMACCheckRel (fun _ => macConsRowLen) (macConsRel S)) n ck stmt _ dCorr
-      (encPair (encPair encBits encBits) encBits
+      (encProd (encProd encBits encBits) encBits
         ((encBitString macConsRowLen (v 0), encBitString macConsRowLen (v 1)),
           macConsWitnessWord))
       delta = true

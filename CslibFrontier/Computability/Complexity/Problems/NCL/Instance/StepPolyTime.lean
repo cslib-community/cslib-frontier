@@ -41,9 +41,9 @@ theorem Vertex.computableInPolyTime_checkSat {α : Type} {input : α ↪ List Bo
     ComputableInPolyTime (fun x => (v x).checkSat (s x)) input encBool := by
   have hr := ComputableInPolyTime.listGetD_binary (encA := encBool) false
     (by fun_prop : ComputableInPolyTime (fun p : α × WeightedPort ℕ => s p.1)
-      (encPair input (encWeightedPort encNat)) encBits)
+      (encProd input (encWeightedPort encNat)) encBits)
     (by fun_prop : ComputableInPolyTime (fun p : α × WeightedPort ℕ => p.2.port.edge)
-      (encPair input (encWeightedPort encNat)) encNat)
+      (encProd input (encWeightedPort encNat)) encNat)
   have hin := ComputableInPolyTime.mapWithInput
     (f := fun x p => if (s x).getD p.port.edge false == p.port.dir then p.weight else 0)
     (by fun_prop : ComputableInPolyTime (fun x => (v x).ports) input (encWeightedPorts encNat))
@@ -69,7 +69,7 @@ private theorem computableInPolyTime_modify_not {α : Type} {input : α ↪ List
   have hl : ComputableInPolyTime s input (encList encBool) :=
     (bits_encList_polyTime encBool).1.comp hs
   have hz : ComputableInPolyTime (fun x => (s x).zip (List.range (s x).length))
-      input (encList (encPair encBool encUnary)) := by fun_prop
+      input (encList (encProd encBool encUnary)) := by fun_prop
   have hf : ComputableInPolyTime (fun x => (s x).modify (i x) Bool.not)
       input (encList encBool) := by
     simp only [modify_not_eq_zip]
@@ -86,9 +86,9 @@ theorem AndOrGraph.computableInPolyTime_checkLegal {α : Type} {input : α ↪ L
   exact ComputableInPolyTime.allWithEncoding
     (Vertex.computableInPolyTime_checkSat
       (by fun_prop : ComputableInPolyTime (fun p : α × Vertex ℕ => p.2)
-        (encPair input (encVertex encNat)) (encVertex encNat))
+        (encProd input (encVertex encNat)) (encVertex encNat))
       (by fun_prop : ComputableInPolyTime (fun p : α × Vertex ℕ => s p.1)
-        (encPair input (encVertex encNat)) encBits))
+        (encProd input (encVertex encNat)) encBits))
     (by fun_prop : ComputableInPolyTime (fun x : α => x) input input)
     (by fun_prop)
 
@@ -96,9 +96,9 @@ private theorem computableInPolyTime_flipTest {α : Type} {input : α ↪ List B
     {s t : α → List Bool} (hs : ComputableInPolyTime s input encBits)
     (ht : ComputableInPolyTime t input encBits) :
     ComputableInPolyTime (fun p : α × ℕ => decide (t p.1 = (s p.1).modify p.2 Bool.not))
-      (encPair input encUnary) encBool := by
+      (encProd input encUnary) encBool := by
   exact (by fun_prop : ComputableInPolyTime (fun p : α × ℕ => t p.1)
-    (encPair input encUnary) encBits).decide_eq'
+    (encProd input encUnary) encBits).decide_eq'
     (computableInPolyTime_modify_not (by fun_prop) (by fun_prop))
 
 /-- The explicit single-move checker is polynomial-time in graph data and raw endpoint bits. -/

@@ -22,7 +22,7 @@ open Turing.DoubleCounting.SourceRoundLoop
 
 /-- The caller retains its counter and supplies a continuation for each verdict branch. -/
 example :
-    let E := encPair encNat (encOption encVerdict)
+    let E := encProd encNat (encOption encVerdict)
     ComputableInSpace (fun p : ℕ × Option Cslib.DoubleCounting.ControllerVerdict =>
       match p.2 with
       | none => none
@@ -211,7 +211,7 @@ example (bits : List Bool) :
 example :
     ComputableInSpace (retainedRoundEntry (τ := Option Bool) retainedSize retainedSource)
       (encRegisters encBool)
-      (encPair encBool (SourceRound.encMachineState (Option Bool) (encOption encBool)))
+      (encProd encBool (SourceRound.encMachineState (Option Bool) (encOption encBool)))
       (fun r => (encRegisters encBool r).length) :=
   retainedRoundEntry_inSpace retainedSize retainedSource encBool (encOption encBool)
     (budget_const 1) (budget_const 0)
@@ -219,8 +219,8 @@ example :
 /-- Certify the transition of the context-dependent round plugged into the source loop. -/
 example :
     let encCallee := encOption encBool
-    let encRound := encPair encBool (SourceRound.encMachineState (Option Bool) encCallee)
-    let encStep := encPair encRound encReadChoice
+    let encRound := encProd encBool (SourceRound.encMachineState (Option Bool) encCallee)
+    let encStep := encProd encRound encReadChoice
     let round := retainedRound retainedSize retainedSource optionalCallback retainedStart id
       (start false 1)
     ComputableInSpace round.next encStep encRound (fun p => (encStep p).length) := by
@@ -237,7 +237,7 @@ example :
 example (enabled : Bool) (input bits : List Bool) :
     let r := start enabled 1
     let round := retainedRound retainedSize retainedSource optionalCallback retainedStart id r
-    let encRound := encPair encBool
+    let encRound := encProd encBool
       (SourceRound.encMachineState (Option Bool) (encOption encBool))
     round.HaltsWithin input (SourceRound.roundClock 1 0) ∧
       (encRound (round.run input bits)).length ≤

@@ -37,8 +37,8 @@ example (w : List Bool) :
 -- The indexed loop can compute the next source from the setup it already retains.
 example :
     ComputableInSpace (fun p : SeedSearchSetup × ℕ => p.1.originalSourceID p.2)
-      (encPair encSeedSearchSetup encNat) encNat
-      (fun p => (encPair encSeedSearchSetup encNat p).length) :=
+      (encProd encSeedSearchSetup encNat) encNat
+      (fun p => (encProd encSeedSearchSetup encNat p).length) :=
   originalSourceID_inSpace
 
 example (w : List Bool) :

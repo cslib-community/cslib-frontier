@@ -137,16 +137,6 @@ system without solutions; see the module documentation. -/
 
 variable {S}
 
-omit [Fintype m] in
-private theorem hasDerivWithinAt_mulVec {κ : Type*} (M : Matrix κ ι ℝ)
-    {f : ℝ → ι → ℝ} {f' : ι → ℝ} {s : Set ℝ} {t : ℝ} (h : HasDerivWithinAt f f' s t) :
-    HasDerivWithinAt (fun τ => M *ᵥ f τ) (M *ᵥ f') s t := by
-  refine hasDerivWithinAt_pi.2 fun i => ?_
-  simp only [mulVec, dotProduct]
-  refine HasDerivWithinAt.fun_sum fun j _ => ?_
-  have hj : HasDerivWithinAt (fun τ => f τ j) (f' j) s t := hasDerivWithinAt_pi.1 h j
-  exact HasDerivWithinAt.const_mul (M i j) hj
-
 /-- An equilibrium is a constant solution with zero input. -/
 theorem IsEquilibrium.isSolutionOn {z₀ : ι → ℝ} (h : S.IsEquilibrium z₀) (s : Set ℝ) :
     S.IsSolutionOn 0 (fun _ => z₀) s := fun t _ => by

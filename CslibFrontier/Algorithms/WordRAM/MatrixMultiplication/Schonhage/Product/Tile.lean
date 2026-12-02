@@ -12,7 +12,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pr
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.SavedGroups
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Kernel
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Magnitude
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
 
 /-!
 # One actual tile call on produced arrays and computed routing words
@@ -82,28 +82,13 @@ public theorem exec_tileStep {w L m N A t E : ℕ} (hw : 0 < w) (hm : m ≤ L)
   let γ := t % B
   let pa := BandPreparation.catalogueBase L m N + β * 10 ^ L
   let pb := BandPreparation.catalogueBase L m N + (B + γ) * 10 ^ L
-  obtain ⟨hT, htnum, habQ, queries, hinput, hset⟩ := hg.decode_span hm qs hvalues hoffsets ht
-  change β * numBands L m N + γ = t at htnum
+  obtain ⟨hT, -, habQ, queries, hinput, hset, hmember⟩ := hg.decode_span hm qs hvalues hoffsets ht
   change (Fin (b - a) → OutStr L) at queries
-  change (∀ i, x.mem (codeBase L m N qs.length + (a + i.val)) =
-    (PrunedQuery.queryIndex (queries i)).val) at hinput
   change Finset.univ.image queries = wantedStrings (MaskTable.layout hm) qs.toFinset β γ at hset
   have ⟨hβ, hγ⟩ : β < B ∧ γ < B := by
     simpa only [tiles, Finset.mem_product, Finset.mem_range] using hT
-  obtain ⟨arg, har, arp, arm, ari, _, arL, arA, arB, arq, arQ, aro, arf, arE⟩ :=
-    exec_tileArguments x hp hx ht (rfl : x.mem (offsetBase L m N qs.length + t) = a)
-      (rfl : x.mem (offsetBase L m N qs.length + t + 1) = b) habQ.1 habQ.2 hfit
-  change (arg.comap bank).regs PrunedQuery.arrayA = pa at arA
-  change (arg.comap bank).regs PrunedQuery.arrayB = pb at arB
-  change (arg.comap bank).regs PrunedQuery.queries = codeBase L m N qs.length + a at arq
-  change (arg.comap bank).regs PrunedQuery.queryCount = b - a at arQ
-  change (arg.comap bank).regs PrunedQuery.output = groupedBase L m N qs.length + a at aro
   have hpab : pa + 10 ^ L ≤ BandPreparation.memoryEnd L m N ∧
-      pb + 10 ^ L ≤ BandPreparation.memoryEnd L m N := by
-    have hl := BandPreparation.catalogue_block_le false hβ
-    have hr := BandPreparation.catalogue_block_le true hγ
-    simpa only [BandPreparation.catalogueAddress, Bool.false_eq_true, ↓reduceIte,
-      Nat.zero_add, Nat.add_zero, pa, pb, B] using And.intro hl hr
+      pb + 10 ^ L ≤ BandPreparation.memoryEnd L m N := BandPreparation.tile_blocks_le hβ hγ
   have hlow : BandPreparation.memoryEnd L m N ≤ snapshotBase L m N qs.length ∧
       snapshotBase L m N qs.length ≤ offsetBase L m N qs.length ∧
       offsetBase L m N qs.length ≤ groupedBase L m N qs.length :=
@@ -115,16 +100,6 @@ public theorem exec_tileStep {w L m N A t E : ℕ} (hw : 0 < w) (hm : m ≤ L)
   have hfree : outputBase L m N qs.length ≤ scratchBase L m N qs.length := by
     unfold scratchBase; omega
   have hbefore : BandPreparation.memoryEnd L m N ≤ scratchBase L m N qs.length := by omega
-  have hleft (τ : Leaf L) : arg.mem (pa + (Encoding.leafIndex τ).val) =
-      Signed.encode (encodingL (bandArrayL (MaskTable.layout hm) X β) τ) := by
-    rw [arm]
-    simpa only [pa, BandPreparation.catalogueAddress, Bool.false_eq_true, ↓reduceIte,
-      Nat.zero_add, Nat.add_assoc] using he.left β hβ τ
-  have hright (τ : Leaf L) : arg.mem (pb + (Encoding.leafIndex τ).val) =
-      Signed.encode (encodingR (bandArrayR (MaskTable.layout hm) Y γ) τ) := by
-    rw [arm]
-    simpa only [pb, B, BandPreparation.catalogueAddress, ↓reduceIte, Nat.add_assoc] using
-      he.right γ hγ τ
   have habsL (τ : Leaf L) : |encodingL (bandArrayL (MaskTable.layout hm) X β) τ| ≤
       ((7 ^ L * A : ℕ) : ℤ) := by
     exact_mod_cast abs_encodingL_le
@@ -133,87 +108,58 @@ public theorem exec_tileStep {w L m N A t E : ℕ} (hw : 0 < w) (hm : m ≤ L)
       ((7 ^ L * A : ℕ) : ℤ) := by
     exact_mod_cast abs_encodingR_le
       (abs_bandArrayR_le (MaskTable.layout hm) (by positivity) hY γ) τ
-  have hpa := (Nat.le_add_right pa (10 ^ L)).trans hpab.1
-  have hpb := (Nat.le_add_right pb (10 ^ L)).trans hpab.2
-  have hkernel := kernel_fits hfit hpa hpb
+  have hkernel := kernel_fits hfit ((Nat.le_add_right pa (10 ^ L)).trans hpab.1)
+    ((Nat.le_add_right pb (10 ^ L)).trans hpab.2)
     (show codeBase L m N qs.length + a ≤ codeBase L m N qs.length + qs.length by omega)
     (show groupedBase L m N qs.length + a ≤ outputBase L m N qs.length by omega)
     (show b - a ≤ qs.length by omega) hEbound
-  obtain ⟨k, hk, kv, kf, _, kel, keu, km⟩ := PrunedQuery.exec_kernel
-    (L := L) (f := scratchBase L m N qs.length) (a0 := pa) (b0 := pb)
-    (q0 := codeBase L m N qs.length + a) (o0 := groupedBase L m N qs.length + a)
-    (Q := b - a) (E := E)
-    (encodingL (bandArrayL (MaskTable.layout hm) X β))
-    (encodingR (bandArrayR (MaskTable.layout hm) Y γ)) queries (arg.comap bank)
-    arL arA arB arQ arq aro arf (arE.trans hE)
-    (by intro i; simpa only [Data.comap_mem, arm, Nat.add_assoc] using hinput i)
-    hleft hright (by omega) (by omega) (by omega) (by omega)
-    (by simpa only [Data.comap_mem, arm, stampBase] using hmarks)
-    habsL habsR hw (magnitude_admissions hw hmag).2.1 hkernel
-  rw [hset] at hk kv
-  let u := k.extend bank arg
-  have hhigh (i : Fin 160) (hi : 96 ≤ i.val) : u.regs i = arg.regs i :=
-    Function.extend_apply' _ _ _ fun ⟨j, hj⟩ => by
-      have hv : j.val = i.val := congrArg Fin.val hj
-      omega
-  have up : Parameters L m N qs.length u := by regs_frame
-  have ui : u.regs Reg.index = t := by regs_frame
-  have ue : u.regs (bank PrunedQuery.epoch) = k.regs PrunedQuery.epoch :=
-    bank_injective.extend_apply _ _ _
   have hnext : Fits (w + 2) (t + 1) := allocated_fits hfit (by
     unfold memoryEnd stampBase scratchBase outputBase groupedBase originalBase codeBase offsetBase
     have h10 := Nat.zero_le (10 ^ L)
     omega)
-  let y := (u.set Reg.epoch (k.regs PrunedQuery.epoch)).set Reg.index (t + 1)
-  have hpost : ExecWithin (B := .standard) (w + 2)
-      (.seq (.op (.copy Reg.epoch (bank PrunedQuery.epoch)))
-        (ram[Reg.index ← Reg.index + Reg.one])) u y 2 := by
-    wram_exec * [ue, hnext]
-  have yp : Parameters L m N qs.length y := by regs_frame
-  have yepoch : y.regs Reg.epoch = k.regs PrunedQuery.epoch := by dsimp only [y]; wram_simp
-  have yframe (p : ℕ)
-      (ho : ¬(groupedBase L m N qs.length + a ≤ p ∧
+  refine WP.exists_execWithin ?_
+  unfold tileStep
+  wram_call (exec_tileArguments x hp hx ht (rfl : x.mem (offsetBase L m N qs.length + t) = a)
+      (rfl : x.mem (offsetBase L m N qs.length + t + 1) = b) habQ.1 habQ.2 hfit)
+    with arg ⟨arp, arm, ari, -, arL, arA, arB, arq, arQ, aro, arf, arE⟩
+  have hk := PrunedQuery.exec_kernel (L := L) (f := scratchBase L m N qs.length)
+    (a0 := pa) (b0 := pb) (q0 := codeBase L m N qs.length + a)
+    (o0 := groupedBase L m N qs.length + a) (Q := b - a) (E := E)
+    (encodingL (bandArrayL (MaskTable.layout hm) X β))
+    (encodingR (bandArrayR (MaskTable.layout hm) Y γ)) queries (arg.comap bank)
+    arL arA arB arQ arq aro arf (arE.trans hE)
+    (by intro i; simpa only [Data.comap_mem, arm, Nat.add_assoc] using hinput i)
+    (fun τ => arm ▸ he.read_left hβ τ) (fun τ => arm ▸ he.read_right hγ τ)
+    (by omega) (by omega) (by omega) (by omega)
+    (by simpa only [Data.comap_mem, arm, stampBase] using hmarks)
+    habsL habsR hw (magnitude_admissions hw hmag).2.1 hkernel
+  wram_call hk canonical with k ⟨kv, kf, -, kel, keu, km⟩
+  rw [hset] at kv ⊢
+  have hhigh (i : Fin 160) (hi : 96 ≤ i.val) : (k.extend bank arg).regs i = arg.regs i :=
+    Function.extend_apply' _ _ _ fun ⟨j, hj⟩ => by
+      have hv : j.val = i.val := congrArg Fin.val hj
+      omega
+  have kp : Parameters L m N qs.length (k.extend bank arg) := by regs_frame
+  have ki : (k.extend bank arg).regs Reg.index = t := by regs_frame
+  wram_exec [kp.one, ki, hnext]
+  have frame (p : ℕ) (ho : ¬(groupedBase L m N qs.length + a ≤ p ∧
         p < groupedBase L m N qs.length + b))
       (hf : ¬(scratchBase L m N qs.length ≤ p ∧ p < memoryEnd L m N qs.length)) :
-      y.mem p = x.mem p := by
-    change k.mem p = x.mem p
-    rw [kf p (by omega) (by simpa only [memoryEnd, stampBase] using hf),
-      Data.comap_mem, arm]
-  refine ⟨y, ?_, yp, by simp [y], by simpa only [yepoch] using kel,
-    by simpa only [yepoch] using keu, ?_, ?_, ?_, ?_, yframe⟩
-  · apply (har.seq ((hk.rename bank_injective).seq hpost)).mono
-    dsimp only [β, γ, B, a, b]
+      k.mem p = x.mem p := by
+    rw [kf p (by omega) (by simpa only [memoryEnd, stampBase] using hf), arm]
+  refine ⟨?_, by regs_frame, by wram_simp, by wram_simp; exact kel, by wram_simp; exact keu,
+    ?_, ?_, ?_, ?_, frame⟩
+  · dsimp only [β, γ, B, a, b]
     omega
-  · exact hg.reframe (fun p hp hbefore => yframe p (by omega) (by omega))
-  · exact he.reframe (fun p hp => yframe p (by omega) (by omega))
+  · exact hg.reframe (fun p hp hbefore => frame p (by omega) (by omega))
+  · exact he.reframe (fun p hp => frame p (by omega) (by omega))
   · intro j hj
-    change k.mem (stampBase L m N qs.length + j) ≤ y.regs Reg.epoch
-    simpa only [stampBase, yepoch] using km j hj
+    wram_simp
+    simpa only [stampBase] using km j hj
   · intro i hkey
-    let p := CountingSort.position (Wanted.tileKey L m N ∘ Wanted.inputPairs qs) qs.length i
-    have hp : p < qs.length := CountingSort.position_lt _ i.isLt
-    have hspan : a ≤ p ∧ p < b := by
-      have hs := (CountingSort.position_mem_iff
-        (Wanted.tileKey L m N ∘ Wanted.inputPairs qs) i.isLt t).mpr hkey
-      have ha := (hg.offsets t ht.le).trans (hoffsets t ht.le)
-      have hb := (hg.offsets (t + 1) (by omega)).trans (hoffsets (t + 1) (by omega))
-      change a = _ at ha
-      change b = _ at hb
-      simpa only [← ha, ← hb] using hs
-    let j : Fin (b - a) := ⟨p - a, by omega⟩
-    have hap : a + j.val = p := by dsimp only [j]; omega
-    have hquery : queries j = outStrOfPos (MaskTable.layout hm) (qs.get i).1 (qs.get i).2 := by
-      have hr := hinput j
-      rw [hap, hg.codes p hp, hvalues i] at hr
-      simpa only [PrunedQuery.queryAt_queryIndex] using
-        congrArg PrunedQuery.queryAt (Fin.ext hr.symm)
-    have htile : Wanted.tileKey L m N ((qs.get i).1.val, (qs.get i).2.val) =
-        β * numBands L m N + γ := by
-      simpa only [Function.comp_apply, Wanted.inputPairs_get, htnum] using hkey
-    have hbands := (Wanted.tileKey_eq_iff hm (qs.get i).1 (qs.get i).2 (β, γ) hT).mp htile
-    change bandOf L m (qs.get i).1.val = β ∧ bandOf L m (qs.get i).2.val = γ at hbands
+    obtain ⟨j, hap, hquery, hrow, hcol⟩ := hmember i hkey
     have hr := kv j
-    rwa [Nat.add_assoc, hap, hquery, ← hbands.1, ← hbands.2,
+    rwa [Nat.add_assoc, hap, hquery, show β = _ from hrow.symm, show γ = _ from hcol.symm,
       thin_product_spec (MaskTable.layout hm) X Y qs.toFinset (qs.get i).1 (qs.get i).2
         (List.mem_toFinset.mpr (List.get_mem _ _))] at hr
 

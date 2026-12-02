@@ -109,25 +109,25 @@ theorem csa3to2Code_eq_code (w : ℕ) : csa3to2Code w = (csa3to2 w).code := by
 @[fun_prop] theorem computableInPolyTime_csa3to2 :
     ComputableInPolyTime (fun w => (csa3to2 w).code) encUnary encCode := by
   have hw : ComputableInPolyTime (fun p : ℕ × ℕ => p.1)
-      (encPair encUnary encUnary) encNat := unary_to_binary.comp (fst _ _)
+      (encProd encUnary encUnary) encNat := unary_to_binary.comp (fst _ _)
   have hi : ComputableInPolyTime (fun p : ℕ × ℕ => p.2)
-      (encPair encUnary encUnary) encNat := unary_to_binary.comp (snd _ _)
+      (encProd encUnary encUnary) encNat := unary_to_binary.comp (snd _ _)
   have htmpl (F : Formula signature 3) {f : ℕ × ℕ → ℕ}
-      (hf : ComputableInPolyTime f (encPair encUnary encUnary) encNat) :
+      (hf : ComputableInPolyTime f (encProd encUnary encUnary) encNat) :
       ComputableInPolyTime
         (fun p : ℕ × ℕ => formulaCode (p.1 + (p.1 + p.1)) F ![f p, p.1 + f p, p.1 + (p.1 + f p)])
-        (encPair encUnary encUnary) encCode := by
+        (encProd encUnary encUnary) encCode := by
     refine computableInPolyTime_formulaCode _ (by fun_prop) fun j => ?_
     fin_cases j
     · exact hf
     · change ComputableInPolyTime (fun p : ℕ × ℕ => p.1 + f p) _ encNat; fun_prop
     · change ComputableInPolyTime (fun p : ℕ × ℕ => p.1 + (p.1 + f p)) _ encNat; fun_prop
   have hs : ComputableInPolyTime (fun p : ℕ × ℕ => csaSumCode p.1 p.2)
-      (encPair encUnary encUnary) encCode := htmpl sumTemplate hi
+      (encProd encUnary encUnary) encCode := htmpl sumTemplate hi
   have hm := htmpl (maj3Formula (0 : Fin 3) 1 2)
     (show ComputableInPolyTime (fun p : ℕ × ℕ => p.2 - 1) _ encNat from by fun_prop)
   have hc : ComputableInPolyTime (fun p : ℕ × ℕ => csaCarryCode p.1 p.2)
-      (encPair encUnary encUnary) encCode := by
+      (encProd encUnary encUnary) encCode := by
     unfold csaCarryCode
     fun_prop
   have hw' := unary_to_binary
@@ -185,7 +185,7 @@ theorem csa4to2Code_eq_code (w : ℕ) : csa4to2Code w = (csa4to2 w).code := by
     have hw' := unary_to_binary.comp (fst encUnary encUnary)
     have hi := unary_to_binary.comp (snd encUnary encUnary)
     exact (const []).prod (mapWithInput range (show ComputableInPolyTime
-      (fun p : ℕ × ℕ => (p.1 + p.1) + (p.1 + p.2)) (encPair encUnary encUnary) encNat
+      (fun p : ℕ × ℕ => (p.1 + p.1) + (p.1 + p.2)) (encProd encUnary encUnary) encNat
       from by fun_prop))
   have h3 : ComputableInPolyTime csa3to2Code encUnary encCode := by
     simpa only [← csa3to2Code_eq_code] using computableInPolyTime_csa3to2

@@ -30,8 +30,8 @@ private theorem rotateReflection_eq (n : ℕ) (v : Fin n) (d : Unit) :
 
 private theorem isPolyTime_rotateReflection :
     ComputableInPolyTime rotateReflection
-      (encPair encUnary (encPair encUnary (encFinEnum Unit)))
-      (encPair encUnary (encFinEnum Unit)) := by
+      (encProd encUnary (encProd encUnary (encFinEnum Unit)))
+      (encProd encUnary (encFinEnum Unit)) := by
   unfold rotateReflection
   fun_prop
 
@@ -132,7 +132,7 @@ example : ComputableInPolyTime powered (Graph.encoding encBool)
   have hr := isPolyTime_rotateReflection
   have he : ComputableInPolyTime
       (fun p : Bool × (Bool × Bool) => evalConstraint p.1 p.2.1 p.2.2)
-      (encPair encBool (encPair encBool encBool)) encBool := by
+      (encProd encBool (encProd encBool encBool)) encBool := by
     unfold evalConstraint
     fun_prop
   unfold powered
@@ -146,7 +146,7 @@ example {Input : Type} {input : Input ↪ List Bool} {graph : Input → Graph Bo
   have hr := isPolyTime_rotateReflection
   have he : ComputableInPolyTime
       (fun p : Bool × (Bool × Bool) => evalConstraint p.1 p.2.1 p.2.2)
-      (encPair encBool (encPair encBool encBool)) encBool := by
+      (encProd encBool (encProd encBool encBool)) encBool := by
     unfold evalConstraint
     fun_prop
   fun_prop
@@ -156,15 +156,15 @@ example {Input : Type} {input : Input ↪ List Bool} {graph : Input → Graph Bo
     (hgraph : ComputableInPolyTime graph input (Graph.encoding encBool))
     (rotate : ℕ × (ℕ × Unit) → ℕ × Unit)
     (hr : ComputableInPolyTime rotate
-      (encPair encUnary (encPair encUnary (encFinEnum Unit)))
-      (encPair encUnary (encFinEnum Unit))) :
+      (encProd encUnary (encProd encUnary (encFinEnum Unit)))
+      (encProd encUnary (encFinEnum Unit))) :
     ComputableInPolyTime (fun x =>
       let g := graph x
       g.powerPreprocess evalConstraint false rotate 1 2 walks)
       input (Graph.encoding (encPi (encPi encBool))) := by
   have he : ComputableInPolyTime
       (fun p : Bool × (Bool × Bool) => evalConstraint p.1 p.2.1 p.2.2)
-      (encPair encBool (encPair encBool encBool)) encBool := by
+      (encProd encBool (encProd encBool encBool)) encBool := by
     unfold evalConstraint
     fun_prop
   fail_if_success (clear hr; polytime)
@@ -185,8 +185,8 @@ example {Input : Type} {input : Input ↪ List Bool} {graph : Input → Graph Bo
     (hgraph : ComputableInPolyTime graph input (Graph.encoding encBool))
     (rotate : ℕ × (ℕ × Fin 16) → ℕ × Fin 16)
     (hr : ComputableInPolyTime rotate
-      (encPair encUnary (encPair encUnary (encFinEnum (Fin 16))))
-      (encPair encUnary (encFinEnum (Fin 16)))) :
+      (encProd encUnary (encProd encUnary (encFinEnum (Fin 16))))
+      (encProd encUnary (encFinEnum (Fin 16)))) :
     ComputableInPolyTime (fun x =>
       let powered := (graph x).powerPreprocess unitEval false rotate 4 2
         [(fun _ => .inr (), fun _ => 0)]
@@ -195,7 +195,7 @@ example {Input : Type} {input : Input ↪ List Bool} {graph : Input → Graph Bo
       input (Graph.encoding (encPi (encPi encBool))) := by
   have he : ComputableInPolyTime
       (fun p : Bool × (Unit × Unit) => unitEval p.1 p.2.1 p.2.2)
-      (encPair encBool (encPair (encFinEnum Unit) (encFinEnum Unit))) encBool := by
+      (encProd encBool (encProd (encFinEnum Unit) (encFinEnum Unit))) encBool := by
     unfold unitEval
     fun_prop
   fun_prop
@@ -206,8 +206,8 @@ example {Input : Type} {input : Input ↪ List Bool} {graph : Input → Graph Bo
     (hgraph : ComputableInPolyTime graph input (Graph.encoding encBool))
     (rotate : ℕ × (ℕ × Fin 16) → ℕ × Fin 16)
     (hr : ComputableInPolyTime rotate
-      (encPair encUnary (encPair encUnary (encFinEnum (Fin 16))))
-      (encPair encUnary (encFinEnum (Fin 16))))
+      (encProd encUnary (encProd encUnary (encFinEnum (Fin 16))))
+      (encProd encUnary (encFinEnum (Fin 16))))
     (output : (Graph.PowerAlphabet (Fin 16) Unit 4 → Graph.PowerAlphabet (Fin 16) Unit 4 → Bool) ↪
       List Bool) :
     ComputableInPolyTime
@@ -216,7 +216,7 @@ example {Input : Type} {input : Input ↪ List Bool} {graph : Input → Graph Bo
       input (Graph.encoding output) := by
   have he : ComputableInPolyTime
       (fun p : Bool × (Unit × Unit) => unitEval p.1 p.2.1 p.2.2)
-      (encPair encBool (encPair (encFinEnum Unit) (encFinEnum Unit))) encBool := by
+      (encProd encBool (encProd (encFinEnum Unit) (encFinEnum Unit))) encBool := by
     unfold unitEval
     fun_prop
   fail_if_success (clear hgraph; polytime)
@@ -255,7 +255,7 @@ example : ComputableInPolyTime selectedPartialRound (Graph.encoding encBool)
   have hr := isPolyTime_rotateReflection
   have he : ComputableInPolyTime
       (fun p : Bool × (Unit × Unit) => unitEval p.1 p.2.1 p.2.2)
-      (encPair encBool (encPair (encFinEnum Unit) (encFinEnum Unit))) encBool := by
+      (encProd encBool (encProd (encFinEnum Unit) (encFinEnum Unit))) encBool := by
     unfold unitEval
     fun_prop
   unfold selectedPartialRound
@@ -276,7 +276,7 @@ example : ComputableInPolyTime completeRound (Graph.encoding encBool)
   have hr := RotationMap.polytime_arithmeticExpanderRotate (encFinEnum ArithmeticLabel)
   have he : ComputableInPolyTime
       (fun p : Bool × (Unit × Unit) => unitEval p.1 p.2.1 p.2.2)
-      (encPair encBool (encPair (encFinEnum Unit) (encFinEnum Unit))) encBool := by
+      (encProd encBool (encProd (encFinEnum Unit) (encFinEnum Unit))) encBool := by
     unfold unitEval
     fun_prop
   unfold completeRound

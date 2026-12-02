@@ -131,19 +131,19 @@ theorem computableInPolyTime_boundedSearch {α : Type} {enc : α ↪ List Bool} 
     (hs : ∀ a, ntm.RunsInSpace (enc a) (s a))
     (hpoly : PolyBounded (fun a => (enc a).length) s) :
     ComputableInPolyTime (fun x : α × ℕ => ntm.boundedSearch (enc x.1) x.2 x.2)
-      (encPair enc encUnary) (encList encFiniteCfg) := by
+      (encProd enc encUnary) (encList encFiniteCfg) := by
   have hinit : ComputableInPolyTime (fun x : α × ℕ => ntm.initView (enc x.1))
-      (encPair enc encUnary) encFiniteCfg :=
+      (encProd enc encUnary) encFiniteCfg :=
     .finiteCfg_init
       ((ComputableInPolyTime.of_eq (f := fun a => enc a) fun _ => rfl).comp (.fst _ _)) ntm.q₀
   -- a truncated round
   have hstep : ComputableInPolyTime (fun p : ℕ × List (FiniteCfg k Bool State) =>
       (Cslib.Reachability.expand ntm.viewSucc p.2).take p.1)
-      (encPair encUnary (encList encFiniteCfg)) (encList encFiniteCfg) :=
+      (encProd encUnary (encList encFiniteCfg)) (encList encFiniteCfg) :=
     .listTakeWithInput ((ComputableInPolyTime.expand computableInPolyTime_viewSucc).comp
       (.snd _ _)) (.fst _ _)
   -- the size of the lists of views
-  have hbound : PolyBounded (fun x : α × ℕ => (encPair enc encUnary x).length) fun x =>
+  have hbound : PolyBounded (fun x : α × ℕ => (encProd enc encUnary x).length) fun x =>
       (x.2 + 1) * (2 * viewLengthBound k State (enc x.1).length (s x.1) + 1) := by growth_poly
   refine ComputableInPolyTime.iterateWith (step := fun N found =>
     (Cslib.Reachability.expand ntm.viewSucc found).take N) (.snd _ _) (.snd _ _)

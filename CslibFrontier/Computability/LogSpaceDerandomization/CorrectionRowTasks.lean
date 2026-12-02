@@ -341,13 +341,13 @@ theorem normalizedRecipe_eq_zero_of_nonpos (input : Matrix V V ℝ)
 cannot create a nonzero entry when the cutoff or row gate vanishes. -/
 theorem card_filter_normalizedRecipe_row_ne_zero_lt (input : Matrix V V ℝ)
     (prep : Γ × Ζ → Matrix V V ℝ) (maximum : V → ℝ) (σ : Γ × Ζ) (x : V)
-    (hK : 0 < A.K) {e g : ℝ} (he : 0 ≤ e)
+    (hK : 0 < A.K) {e g : ℝ}
     (hQ : ∀ d, d ≤ e → P.Q d = 0) (hg : g ≤ e)
     (hρ : ∀ r, g ≤ r → A.ρ r = 0) :
     #{y ∈ ({w | Z σ.2 w} : Finset V) |
       A.normalizedRecipe input prep maximum σ x y ≠ 0} < A.K := by
   exact CorrectionRowRecipe.card_filter_normalized_row_ne_zero_lt
-    A.I A.τ A.ρ P.atomCutoff P.γ A.K A.Kc f Xs Z Zt input prep maximum σ x hK he
+    A.I A.τ A.ρ P.atomCutoff P.γ A.K A.Kc f Xs Z Zt input prep maximum σ x hK
     (fun d hd => P.atomCutoff_eq_zero_of_Q_eq_zero (hQ d hd)) hg hρ
 
 /-- The incoming support bound also survives arbitrary child substitutions. Scores and ranks

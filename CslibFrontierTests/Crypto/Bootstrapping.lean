@@ -50,11 +50,11 @@ variable {E : Scheme} {secretWidth ciphertextWidth : ℕ → ℕ}
   (hE : E.Correct) (hwidth : E.FixedWidth secretWidth ciphertextWidth)
   (hboot : Scheme.Bootstrappable D)
   (hsecure : Encryption.INDCPA E.keyGen E.encrypt)
-  (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) E.keyGen)
-  (hencrypt : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+  (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
+  (hencrypt : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
     (fun p => E.encrypt p.1 p.2.1 p.2.2))
   (hevaluate : IsPPTOn
-    (encPair encUnary (encPair encBits (encPair (Boolean.encCircuit 1) (encList encBits))))
+    (encProd encUnary (encProd encBits (encProd (Boolean.encCircuit 1) (encList encBits))))
     encBits (fun p => E.evaluate p.1 p.2.1 p.2.2.1 p.2.2.2))
   (hD : ComputableInPolyTime
     (fun n => (⟨_, D.circuit n⟩ : Σ m, Circuit Boolean.signature m 1))
@@ -72,14 +72,14 @@ example (P : ℕ → Prop) :
         (fun n => ciphertextWidth n + 1) ∧
       PolynomiallyBounded (fun n => 3 * secretWidth n + 1) ∧
       PolynomiallyBounded (fun n => ciphertextWidth n + 1) ∧
-      IsPPTOn encUnary (encPair encBits encBits) (Leveled.scheme D budget).keyGen ∧
-      IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+      IsPPTOn encUnary (encProd encBits encBits) (Leveled.scheme D budget).keyGen ∧
+      IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
         (fun p => (Leveled.scheme D budget).encrypt p.1 p.2.1 p.2.2) ∧
       ComputableInPolyTime
         (fun p : ℕ × List Bool × List Bool => (Leveled.scheme D budget).decrypt p.1 p.2.1 p.2.2)
-        (encPair encUnary (encPair encBits encBits)) encBool ∧
+        (encProd encUnary (encProd encBits encBits)) encBool ∧
       IsPPTOn
-        (encPair encUnary (encPair encBits (encPair (Boolean.encCircuit 1) (encList encBits))))
+        (encProd encUnary (encProd encBits (encProd (Boolean.encCircuit 1) (encList encBits))))
         encBits (fun p => (Leveled.scheme D budget).evaluate p.1 p.2.1 p.2.2.1 p.2.2.2) ∧
       Encryption.INDCPA (Leveled.scheme D budget).keyGen (Leveled.scheme D budget).encrypt :=
   Leveled.exists_scheme_of_polynomiallyBounded D hE hwidth hboot hsecure hkeyGen hencrypt
@@ -119,11 +119,11 @@ end ConditionalSecurity
 -- hypothesis, including an actual uniformly generated decryption circuit.
 example : tagged.Correct ∧ tagged.FixedWidth (fun _ => 1) (fun _ => 2) ∧
     Scheme.Bootstrappable decryptionCircuits ∧
-    IsPPTOn encUnary (encPair encBits encBits) tagged.keyGen ∧
-    IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+    IsPPTOn encUnary (encProd encBits encBits) tagged.keyGen ∧
+    IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
       (fun p => tagged.encrypt p.1 p.2.1 p.2.2) ∧
     IsPPTOn
-      (encPair encUnary (encPair encBits (encPair (Boolean.encCircuit 1) (encList encBits))))
+      (encProd encUnary (encProd encBits (encProd (Boolean.encCircuit 1) (encList encBits))))
       encBits (fun p => tagged.evaluate p.1 p.2.1 p.2.2.1 p.2.2.2) ∧
     ComputableInPolyTime
       (fun n => (⟨_, decryptionCircuits.circuit n⟩ : Σ m, Circuit Boolean.signature m 1))
@@ -144,7 +144,7 @@ example : ∃ (time space : ℕ × List Bool × List Bool → ℕ) (bound : ℕ 
     (∀ budget : ℕ → ℕ, ComputableInTimeAndSpace
       (fun p : ℕ × List Bool × List Bool =>
         (Leveled.scheme decryptionCircuits budget).decrypt p.1 p.2.1 p.2.2)
-      (encPair encUnary (encPair encBits encBits)) encBool time space) ∧
+      (encProd encUnary (encProd encBits encBits)) encBool time space) ∧
     ∀ n (sk ciphertext : List Bool), sk.length = 4 → ciphertext.length = 3 →
       time (n, sk, ciphertext) ≤ bound n ∧ space (n, sk, ciphertext) ≤ bound n :=
   Leveled.exists_decrypt_parameter_bound decryptionCircuits circuits_poly

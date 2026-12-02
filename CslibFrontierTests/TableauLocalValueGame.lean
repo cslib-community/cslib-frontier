@@ -40,7 +40,7 @@ example : encLocal (List.replicate 1000 true) ⟨List.replicate 1000 true, 4, 7,
 -- `encLocalClaim` has the exact encoded words of the former right-nested tuple encoding.
 example (n T w : ℕ) (v : Bool) :
     encLocalClaim ⟨n, T, w, v⟩ =
-      encPair encNat (encPair encNat (encPair encNat encBool)) (n, T, w, v) :=
+      encProd encNat (encProd encNat (encProd encNat encBool)) (n, T, w, v) :=
   rfl
 
 /-- A claim about another input is tagged `true`, a claim about `x` is tagged `false`. -/
@@ -96,8 +96,8 @@ example (x : List Bool) (T w : ℕ) (v : Bool) (hw : w < x.length + numGates k S
       ComputableInSpace M.accept encLocalState encBool (fun s => (encLocalState s).length) ∧
       ComputableInSpace M.universal encLocalState encBool (fun s => (encLocalState s).length) ∧
       ComputableInSpace M.next
-        (encPair encLocalState (encPair (encOption encBool) encBool)) encLocalState
-        (fun p => (encPair encLocalState (encPair (encOption encBool) encBool) p).length) ∧
+        (encProd encLocalState (encProd (encOption encBool) encBool)) encLocalState
+        (fun p => (encProd encLocalState (encProd (encOption encBool) encBool) p).length) ∧
       (∀ choices : List Bool, w < choices.length → M.halted (M.run x choices) = true) ∧
       (∃ c, ∀ choices : List Bool,
         (encLocalState (M.run x choices)).length ≤

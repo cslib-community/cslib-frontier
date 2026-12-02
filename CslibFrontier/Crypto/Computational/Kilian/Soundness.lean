@@ -149,7 +149,7 @@ structure KilianProver.IsPPT (enc : α ↪ List Bool) (P : KilianProver α) : Pr
   /-- The first stage is a strict PPT family from `(n, k)` to the commitment. -/
   commit : Probability.IsPPT (encKilianCommitment enc) P.commit
   /-- The second stage is strict PPT on `(n, state, ρs)`. -/
-  answer : IsPPTOn (encPair encUnary (encPair encBits (encList encBits))) encKilianResponse
+  answer : IsPPTOn (encProd encUnary (encProd encBits (encList encBits))) encKilianResponse
     (fun ⟨n, state, ρs⟩ => P.answer n state ρs)
 
 open Classical in
@@ -495,23 +495,23 @@ variable {enc : α ↪ List Bool} {c : ℕ}
 private abbrev AddressedOpening := ℕ × MerkleOpening Bool
 
 /-- The encoding of an opening together with its address. -/
-private abbrev encAddressed : AddressedOpening ↪ List Bool := encPair encNat encKilianOpening
+private abbrev encAddressed : AddressedOpening ↪ List Bool := encProd encNat encKilianOpening
 
 /-- Polynomial-time opening-extraction helper `kilianOpenings` for any poly-time PCP verifier
 `V`. -/
 theorem computableInPolyTime_kilianOpenings (hV : V.PolyTime enc) :
     ComputableInPolyTime
       (fun p : α × List (List Bool) × KilianResponse => kilianOpenings V p.1 p.2.1 p.2.2)
-      (encPair enc (encPair (encList encBits) encKilianResponse))
-      (encList (encPair encNat encKilianOpening)) := by
-  have hx := ComputableInPolyTime.fst enc (encPair (encList encBits) encKilianResponse)
-  have hrest := ComputableInPolyTime.snd enc (encPair (encList encBits) encKilianResponse)
+      (encProd enc (encProd (encList encBits) encKilianResponse))
+      (encList (encProd encNat encKilianOpening)) := by
+  have hx := ComputableInPolyTime.fst enc (encProd (encList encBits) encKilianResponse)
+  have hrest := ComputableInPolyTime.snd enc (encProd (encList encBits) encKilianResponse)
   have hρs := (ComputableInPolyTime.fst (encList encBits) encKilianResponse).comp hrest
   have hresponse := (ComputableInPolyTime.snd (encList encBits) encKilianResponse).comp hrest
-  have hpf := ComputableInPolyTime.fst (encPair enc (encPair (encList encBits)
-    encKilianResponse)) (encPair encBits (encList encKilianOpening))
-  have hps := ComputableInPolyTime.snd (encPair enc (encPair (encList encBits)
-    encKilianResponse)) (encPair encBits (encList encKilianOpening))
+  have hpf := ComputableInPolyTime.fst (encProd enc (encProd (encList encBits)
+    encKilianResponse)) (encProd encBits (encList encKilianOpening))
+  have hps := ComputableInPolyTime.snd (encProd enc (encProd (encList encBits)
+    encKilianResponse)) (encProd encBits (encList encKilianOpening))
   have hρ := (ComputableInPolyTime.fst encBits (encList encKilianOpening)).comp hps
   have hanswers := (ComputableInPolyTime.snd encBits (encList encKilianOpening)).comp hps
   have hqueries := hV.queries.comp ((hx.comp hpf).prod hρ)
@@ -529,13 +529,13 @@ private theorem computableInPolyTime_kilianBindingOutput (hV : V.PolyTime enc)
     ComputableInPolyTime
       (fun p : (α × List Bool) × List AddressedOpening × List AddressedOpening =>
         kilianBindingOutput V p.1.1 p.1.2 p.2.1 p.2.2)
-      (encPair (encPair enc encBits) (encPair (encList encAddressed) (encList encAddressed)))
+      (encProd (encProd enc encBits) (encProd (encList encAddressed) (encList encAddressed)))
       encMerkleBindingOutput := by
-  set E := encPair (encPair enc encBits) (encPair (encList encAddressed) (encList encAddressed))
-  have hcommon := ComputableInPolyTime.fst (encPair enc encBits)
-    (encPair (encList encAddressed) (encList encAddressed))
-  have hlists := ComputableInPolyTime.snd (encPair enc encBits)
-    (encPair (encList encAddressed) (encList encAddressed))
+  set E := encProd (encProd enc encBits) (encProd (encList encAddressed) (encList encAddressed))
+  have hcommon := ComputableInPolyTime.fst (encProd enc encBits)
+    (encProd (encList encAddressed) (encList encAddressed))
+  have hlists := ComputableInPolyTime.snd (encProd enc encBits)
+    (encProd (encList encAddressed) (encList encAddressed))
   have hx := (ComputableInPolyTime.fst enc encBits).comp hcommon
   have hroot := (ComputableInPolyTime.snd enc encBits).comp hcommon
   have ho₁ := (ComputableInPolyTime.fst (encList encAddressed) (encList encAddressed)).comp
@@ -547,7 +547,7 @@ private theorem computableInPolyTime_kilianBindingOutput (hV : V.PolyTime enc)
   have hpairs : ComputableInPolyTime
       (fun g : (α × List Bool) × List AddressedOpening × List AddressedOpening =>
         g.2.1.flatMap fun o₁ => g.2.2.map fun o₂ => (o₁, o₂))
-      E (encList (encPair encAddressed encAddressed)) :=
+      E (encList (encProd encAddressed encAddressed)) :=
     ComputableInPolyTime.flatMapWithInput
       (f := fun (g : (α × List Bool) × List AddressedOpening × List AddressedOpening)
         (o₁ : AddressedOpening) => g.2.2.map fun o₂ => (o₁, o₂)) ho₁
@@ -556,11 +556,11 @@ private theorem computableInPolyTime_kilianBindingOutput (hV : V.PolyTime enc)
           AddressedOpening) (o₂ : AddressedOpening) => (q.2, o₂))
         (ho₂.comp (ComputableInPolyTime.fst E encAddressed))
         (((ComputableInPolyTime.snd E encAddressed).comp
-          (ComputableInPolyTime.fst (encPair E encAddressed) encAddressed)).prod
-          (ComputableInPolyTime.snd (encPair E encAddressed) encAddressed)))
+          (ComputableInPolyTime.fst (encProd E encAddressed) encAddressed)).prod
+          (ComputableInPolyTime.snd (encProd E encAddressed) encAddressed)))
   -- The conflict test and the output on a conflict, on `(g, (o₁, o₂))`.
-  have hg := ComputableInPolyTime.fst E (encPair encAddressed encAddressed)
-  have hq := ComputableInPolyTime.snd E (encPair encAddressed encAddressed)
+  have hg := ComputableInPolyTime.fst E (encProd encAddressed encAddressed)
+  have hq := ComputableInPolyTime.snd E (encProd encAddressed encAddressed)
   have hq₁ := (ComputableInPolyTime.fst encAddressed encAddressed).comp hq
   have hq₂ := (ComputableInPolyTime.snd encAddressed encAddressed).comp hq
   have ha₁ := (ComputableInPolyTime.fst encNat encKilianOpening).comp hq₁
@@ -602,19 +602,19 @@ theorem isPPT_kilianBindingAdversary (hV : V.PolyTime enc)
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1)) {P : KilianProver α}
     (hP : P.IsPPT enc) : IsPPT encMerkleBindingOutput (kilianBindingAdversary V P) := by
   have hcommit := hP.commit.on
-  have hanswer : IsPPTOn (encPair encUnary (encPair encBits (encList encBits))) encKilianResponse
+  have hanswer : IsPPTOn (encProd encUnary (encProd encBits (encList encBits))) encKilianResponse
       (fun p : ℕ × List Bool × List (List Bool) => P.answer p.1 p.2.1 p.2.2) := hP.answer
   have hchal := isPPTOn_kilianChallenges hV hcoins
   have hopen := computableInPolyTime_kilianOpenings hV
   have hout := computableInPolyTime_kilianBindingOutput hV hcoins
   -- The encodings of the growing context.
-  set I := encPair encUnary encBits
+  set I := encProd encUnary encBits
   set O := encKilianCommitment enc
-  set C₁ := encPair I O
-  set C₂ := encPair C₁ (encList encBits)
-  set C₃ := encPair C₂ encKilianResponse
-  set C₄ := encPair C₃ (encList encBits)
-  set C₅ := encPair C₄ encKilianResponse
+  set C₁ := encProd I O
+  set C₂ := encProd C₁ (encList encBits)
+  set C₃ := encProd C₂ encKilianResponse
+  set C₄ := encProd C₃ (encList encBits)
+  set C₅ := encProd C₄ encKilianResponse
   change IsPPTOn I encMerkleBindingOutput fun a => do
     let c ← P.commit a.1 a.2
     let ρs₁ ← kilianChallenges V a.1 c.stmt
@@ -705,7 +705,7 @@ theorem HashFamily.kilianSound (hH : HashFamily H) {enc : α ↪ List Bool} {L :
       (hout : cm ∈ (ProbComp.eval (P.commit n k)).support) :
       (V.queryTable cm.stmt).length ≤ c₂ * (c₁ * (3 * n + 2) ^ d₁ + 1) ^ d₂ := by
     have h₁ := hlen₁ (n, k) _ hout
-    have hin : (encPair encUnary encBits (n, k)).length + 1 = 3 * n + 2 := by
+    have hin : (encProd encUnary encBits (n, k)).length + 1 = 3 * n + 2 := by
       simp [hk]
       ring
     rw [hin] at h₁
@@ -750,13 +750,13 @@ theorem length_kilianVerifierInput_of_isPPT_le {enc : α ↪ List Bool} {c : ℕ
     fun_prop
   · have hcm : (encKilianCommitment enc cm).length ≤ B₁ n := by
       have h₁ := hlen₁ (n, k) cm hcm_mem
-      have hin : (encPair encUnary encBits (n, k)).length + 1 = 3 * n + 2 := by
+      have hin : (encProd encUnary encBits (n, k)).length + 1 = 3 * n + 2 := by
         simp [hk]
         ring
       rwa [hin] at h₁
     obtain ⟨hx, hroot, hstate⟩ :
         (enc cm.stmt).length ≤ B₁ n ∧ cm.root.length ≤ B₁ n ∧ cm.state.length ≤ B₁ n := by
-      simp only [encKilianCommitment_apply, encKilianMessage_apply, length_encPair,
+      simp only [encKilianCommitment_apply, encKilianMessage_apply, length_encProd,
         encBits_apply] at hcm
       omega
     rw [kilianChallenges, ProbComp.mem_support_replicate_iff] at hρs_mem
@@ -772,10 +772,10 @@ theorem length_kilianVerifierInput_of_isPPT_le {enc : α ↪ List Bool} {c : ℕ
     have hresp : (encKilianResponse resp).length ≤ Bresp n := by
       have ha := hlen₂ (n, cm.state, ρs) resp hresp_mem
       refine ha.trans (Nat.mul_le_mul_left c₂ (Nat.pow_le_pow_left ?_ d₂))
-      simp only [length_encPair, encUnary_apply, List.length_replicate, encBits_apply]
+      simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply]
       dsimp only [B₂]
       omega
-    simp only [encKilianView_apply, encKilianClaim_apply, length_encPair, encBits_apply, hk]
+    simp only [encKilianView_apply, encKilianClaim_apply, length_encProd, encBits_apply, hk]
     dsimp only [pBound]
     omega
 
@@ -786,7 +786,7 @@ in `kilianSoundnessGame` against a strict PPT prover `P` within time and space b
 polynomially bounded functions of `n`. -/
 theorem computableInTimeAndSpace_kilianVerify_of_isPPT {enc : α ↪ List Bool} {c : ℕ}
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ k x, (H k x).length = k.length) (hV : V.PolyTime enc)
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1))
     {P : KilianProver α} (hP : P.IsPPT enc) :

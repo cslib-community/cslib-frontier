@@ -41,7 +41,7 @@ is full on at least half of these draws (`Matrix.card_filter_rowGate_lt_one_mul_
 (`Matrix.abs_denseAtom_le`). The preprint takes `K` larger, so that the gate fails with
 probability at most `1/8` and `q_y ≥ 7/8`; the identity only needs `q_y ≥ 1/2`.
 
-**Row support** [OpenAI2026LogSpace, Lemma 5.5, first part]. If `k` vanishes through `e ≥ 0`, `ρ`
+**Row support** [OpenAI2026LogSpace, Lemma 5.5, first part]. If `k` vanishes through `e`, `ρ`
 vanishes from `g ≤ e` on, and `Yt ⊆ Y`, then on every draw the row has fewer than `K` nonzero
 atom entries (`Matrix.card_filter_denseAtom_ne_zero_lt`). The same holds for the preparatory
 values and any other `m (G x y / a) · R` (`Matrix.card_filter_mul_rowGate_ne_zero_lt`). This
@@ -133,23 +133,18 @@ section Support
 variable {ρ m : ℝ → ℝ} {K : ℕ} {a : ℝ} {G : Matrix V V ℝ}
 
 omit [Fintype V] in
-/-- **Row support** [OpenAI2026LogSpace, Lemma 5.5]: if `m` vanishes through `e ≥ 0` and the
+/-- **Row support** [OpenAI2026LogSpace, Lemma 5.5]: if `m` vanishes through `e` and the
 gate function `ρ` vanishes from `g ≤ e` on, then fewer than `K > 0` retained entries `y ∈ T` have
 `m (G x y / a) · rowGate x ≠ 0`. Indeed `K` such entries would all exceed `e`, so the `K`-th
 largest value would exceed `g` and close the gate. -/
 theorem card_filter_mul_rowGate_ne_zero_lt (T : Finset V) (x : V) (hK : 0 < K) {e g : ℝ}
-    (he : 0 ≤ e) (hm : ∀ d, d ≤ e → m d = 0) (hg : g ≤ e) (hρ : ∀ r, g ≤ r → ρ r = 0) :
+    (hm : ∀ d, d ≤ e → m d = 0) (hg : g ≤ e) (hρ : ∀ r, g ≤ r → ρ r = 0) :
     #{y ∈ T | m (G x y / a) * rowGate ρ K a G T x ≠ 0} < K := by
-  by_contra! hle
-  have hsub : ({y ∈ T | m (G x y / a) * rowGate ρ K a G T x ≠ 0} : Finset V) ⊆
-      {y ∈ T | e < G x y / a} := fun y hy => by
-    rw [mem_filter] at hy ⊢
-    exact ⟨hy.1, not_le.mp fun h => hy.2 (by rw [hm _ h, zero_mul])⟩
-  have hgate : rowGate ρ K a G T x = 0 := hρ _ (hg.trans
-    ((lt_kthLargest_iff hK he).mpr (hle.trans (card_le_card hsub))).le)
-  obtain ⟨y, hy⟩ := card_pos.mp (hK.trans_le hle)
-  rw [mem_filter, hgate, mul_zero] at hy
-  exact hy.2 rfl
+  refine card_filter_lt_of_kthLargest (t := e) (h := fun y => G x y / a) hK
+    (fun y _ hy => ?_) (fun hrank y _ => ?_)
+  · exact (lt_of_not_ge fun h => hy (by rw [hm _ h, zero_mul])).le
+  · have hgate : rowGate ρ K a G T x = 0 := hρ _ (hg.trans hrank)
+    simp [hgate]
 
 end Support
 
@@ -189,13 +184,13 @@ theorem abs_denseAtom_le (hρ0 : ∀ r, 0 ≤ ρ r) (hρ1 : ∀ r, ρ r ≤ 1) (
   · simp
 
 /-- **Row support of the dense atom** [OpenAI2026LogSpace, Lemmas 5.1 and 5.5]: if `k` vanishes
-through `e ≥ 0`, `ρ` vanishes from `g ≤ e` on, and the usage channel retains only vertices that
+through `e`, `ρ` vanishes from `g ≤ e` on, and the usage channel retains only vertices that
 the rank channel retains, then on every draw fewer than `K > 0` atoms of a row are nonzero. -/
 theorem card_filter_denseAtom_ne_zero_lt (hYt : ∀ s v, Yt s v → Y s v) (hK : 0 < K) {e g : ℝ}
-    (he : 0 ≤ e) (hk : ∀ d, d ≤ e → k d = 0) (hg : g ≤ e) (hρ : ∀ r, g ≤ r → ρ r = 0) (s : κ)
+    (hk : ∀ d, d ≤ e → k d = 0) (hg : g ≤ e) (hρ : ∀ r, g ≤ r → ρ r = 0) (s : κ)
     (x : V) : #{y | denseAtom Y Yt k h ρ K a G s x y ≠ 0} < K := by
   refine lt_of_le_of_lt (card_le_card fun y hy => ?_)
-    (card_filter_mul_rowGate_ne_zero_lt (a := a) (G := G) {w | Y s w} x hK he hk hg hρ)
+    (card_filter_mul_rowGate_ne_zero_lt (a := a) (G := G) {w | Y s w} x hK hk hg hρ)
   rw [mem_filter] at hy ⊢
   rw [denseAtom] at hy
   split_ifs at hy with hy'

@@ -31,7 +31,7 @@ postprocessor. Support holds for every seed, not merely for seeds of the selecte
 example (E : SymmetricCipher) : ∃ (keyLen : ℕ → ℕ) (F : ℕ → List Bool → List Bool),
     ComputableInPolyTime keyLen encUnary encUnary ∧
     ComputableInPolyTime (fun p : ℕ × List Bool => F p.1 p.2)
-      (encPair encUnary encBits) encBits ∧
+      (encProd encUnary encBits) encBits ∧
     (∀ n seed, F n seed ∈ (ProbComp.eval (E.keyGen n)).support) ∧
     ∀ n, (BitString.uniformList (keyLen n)).map (F n) = ProbComp.eval (E.keyGen n) := by
   obtain ⟨c, d, F, hF, hsupp, hlaw⟩ := E.keyGen_ppt.exists_total_seeded_evaluator
@@ -41,10 +41,10 @@ example (E : SymmetricCipher) : ∃ (keyLen : ℕ → ℕ) (F : ℕ → List Boo
 
 /-- The actual framed EtM key consumes 3n independent random bits. -/
 def splitKey (n : ℕ) (seed : List Bool) : List Bool :=
-  encPair encBits encBits (seed.take n, seed.drop n)
+  encProd encBits encBits (seed.take n, seed.drop n)
 
 theorem splitKey_polyTime : ComputableInPolyTime (fun p : ℕ × List Bool => splitKey p.1 p.2)
-    (encPair encUnary encBits) encBits := by
+    (encProd encUnary encBits) encBits := by
   unfold splitKey
   fun_prop
 
@@ -55,12 +55,12 @@ theorem splitKey_law {family : List Bool → List Bool → List Bool}
   change (BitString.uniformList (3 * n)).map (splitKey n) = ProbComp.eval (do
     let ke ← BitString.sampleList n
     let km ← BitString.sampleList (2 * n)
-    return encPair encBits encBits (ke, km))
+    return encProd encBits encBits (ke, km))
   simp only [ProbComp.eval_bind, BitString.eval_sampleList, ProbComp.eval_pure]
   change (BitString.uniformList (3 * n)).bind (fun seed => PMF.pure (splitKey n seed)) = _
   rw [show 3 * n = n + 2 * n by omega]
   exact BitString.uniformList_bind_split n (2 * n)
-    (fun ke km => PMF.pure (encPair encBits encBits (ke, km)))
+    (fun ke km => PMF.pure (encProd encBits encBits (ke, km)))
 
 theorem splitKey_supported {family : List Bool → List Bool → List Bool}
     (hprf : PseudorandomFunction family) (n : ℕ) (seed : List Bool)
@@ -95,12 +95,12 @@ example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFun
     (hsecure : WordINDCCA2 keyGen encrypt
       (fun n sk ct => if ctSpace n ct then decrypt n sk ct else none))
     (hctSpace : ComputableInPolyTime (fun p : ℕ × List Bool => ctSpace p.1 p.2)
-      (encPair encUnary encBits) encBool)
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen)
-    (hencrypt : IsPPTOn (encPair encUnary (encPair encBits encBits)) encBits
+      (encProd encUnary encBits) encBool)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
+    (hencrypt : IsPPTOn (encProd encUnary (encProd encBits encBits)) encBits
       (fun p => encrypt p.1 p.2.1 p.2.2))
     (hdecrypt : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool =>
-      decrypt p.1 p.2.1 p.2.2) (encPair encUnary (encPair encBits encBits)) (encOption encBits))
+      decrypt p.1 p.2.1 p.2.2) (encProd encUnary (encProd encBits encBits)) (encOption encBits))
     (hcorrect : ∀ n keys, keys ∈ (ProbComp.eval (keyGen n)).support →
       ∀ m ct, ct ∈ (ProbComp.eval (encrypt n keys.1 m)).support → decrypt n keys.2 ct = some m) :
     let E := prfEncryptThenMAC family hprf.polyTime hprf.length_eq
@@ -122,14 +122,14 @@ example (E : SymmetricCipher) {ctSpace : ℕ → List Bool → Bool}
     {encaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
     {decaps : ℕ → List Bool → List Bool → Option (List Bool)}
     (hctSpace : ComputableInPolyTime (fun p : ℕ × List Bool => ctSpace p.1 p.2)
-      (encPair encUnary encBits) encBool)
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen)
-    (hencaps : IsPPTOn (encPair encUnary encBits) (encPair encBits encBits)
+      (encProd encUnary encBits) encBool)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
+    (hencaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p => encaps p.1 p.2))
     (hdecaps : ComputableInPolyTime (fun ⟨n, sk, ct⟩ => decaps n sk ct)
       (encKeyedInput encBits) (encOption encBits))
     (hF : ComputableInPolyTime (fun p : ℕ × List Bool => F p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     (hlaw : ∀ n, (BitString.uniformList (keyLen n)).map (F n) = ProbComp.eval (E.keyGen n))
     (hcorrect : ∀ n keys, keys ∈ (ProbComp.eval (keyGen n)).support →
       ∀ kc ∈ (ProbComp.eval (encaps n keys.1)).support, decaps n keys.2 kc.2 = some kc.1)
@@ -221,10 +221,10 @@ example : hybridKEMCCAHandler echoCipher (fun _ _ => true)
     (fun _ k => k) (fun _ ct => ct.length + 1) 0 [] [true] ((), [true, true]) = pure [] ∧
   hybridKEMCCAHandler echoCipher properKemSpace
     (fun _ k => k) (fun _ ct => ct.length + 1)
-    0 [] [true] ((), encPair encBits encBits ([true], [])) = pure [] ∧
+    0 [] [true] ((), encProd encBits encBits ([true], [])) = pure [] ∧
   hybridKEMCCAHandler echoCipher properKemSpace
     (fun _ k => k) (fun _ ct => ct.length + 1)
-    0 [] [false] ((), encPair encBits encBits ([true], [])) = pure [] := by
+    0 [] [false] ((), encProd encBits encBits ([true], [])) = pure [] := by
   refine ⟨rfl, rfl, rfl⟩
 
 /-- A returned `none` remains failure even though the underlying echo cipher accepts empty
@@ -232,10 +232,10 @@ messages. A returned `some []` is accepted and encoded as `[true]`. -/
 example :
     (OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin (fun _ => pure []))
       (hybridKEMCCAHandler echoCipher (fun _ _ => true) (fun _ k => k) (fun _ ct => ct.length + 1)
-        0 [] [] ((), encPair encBits encBits ([true], [])))) = pure [] ∧
+        0 [] [] ((), encProd encBits encBits ([true], [])))) = pure [] ∧
     (OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin (fun _ => pure [true]))
       (hybridKEMCCAHandler echoCipher (fun _ _ => true) (fun _ k => k) (fun _ ct => ct.length + 1)
-        0 [] [] ((), encPair encBits encBits ([true], [])))) = pure [true] := by
+        0 [] [] ((), encProd encBits encBits ([true], [])))) = pure [true] := by
   constructor <;> rfl
 
 /-- Isolate the prechallenge reply so the real-hop correctness failure is observable. -/
@@ -248,7 +248,7 @@ example : preOnlyAdversary.IsPPT := by
   · exact phaseAdversary_ppt.choose
   · exact (by fun_prop : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => p.2.1 == [true])
-      (encPair encUnary (encPair encBits encBits)) encBool).isOraclePPTOn
+      (encProd encUnary (encProd encBits encBits)) encBool).isOraclePPTOn
 
 /-- The real-hop correctness premise matters: making decapsulation reject the distinguished
 component changes a prechallenge reply, while the KEM reduction must answer it locally. -/
@@ -289,11 +289,11 @@ example :
     (OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin (fun _ => pure [true, true]))
       (hybridKEMCCAHandler keyCheckedCipher (fun _ _ => true)
         (fun _ _ => []) (fun _ ct => ct.length + 1)
-        0 [] [] ((), encPair encBits encBits ([true], [])))) = pure [true] ∧
+        0 [] [] ((), encProd encBits encBits ([true], [])))) = pure [true] ∧
     (OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin (fun _ => pure [true, true]))
       (hybridKEMCCAHandler keyCheckedCipher (fun _ _ => true)
         (fun _ k => k) (fun _ ct => ct.length + 1)
-        0 [] [] ((), encPair encBits encBits ([true], [])))) = pure [] := by
+        0 [] [] ((), encProd encBits encBits ([true], [])))) = pure [] := by
   constructor <;> rfl
 
 /-- A zero-width KEM whose underlying `decaps` accepts out-of-space words (`[true]`) still has
@@ -327,7 +327,7 @@ example (n : ℕ) : Game.advantage
       (hybridDecrypt (fun _ _ => true) identityDecaps echoCipher.decrypt)
       headAdversary true (n + 1))) = 1 := by
   simp [cca2GameOn, fixedKeyGen, fixedEncaps, hybridEncrypt, echoCipher, headAdversary,
-    ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state, encPair_apply, encBits_apply,
-    dropFrame, List.replicate_succ, Game.advantage, Game.succProbability]
+    ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state, encProd_apply, encBits_apply,
+    dropDelimited, List.replicate_succ, Game.advantage, Game.succProbability]
 
 end CslibFrontierTests.Crypto.HybridCompositionCCA

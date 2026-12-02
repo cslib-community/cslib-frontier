@@ -14,6 +14,7 @@ public import CslibFrontier.Algorithms.Lean.CDCL.Phase
 public import CslibFrontier.Algorithms.Lean.CDCL.Luby
 public import CslibFrontier.Logics.Propositional.CNF.DenseRenaming
 public import CslibFrontier.Logics.Propositional.CNF.LRATRelabel
+public import CslibFrontier.Foundations.Data.List.SortBy
 import CslibFrontier.Foundations.Data.List.Fold
 import Mathlib.Tactic.Linarith
 
@@ -77,11 +78,14 @@ Since every state has measure below `restartBound φ`, a `d` with `restartBound 
 once, never runs out; the measure appears only in proofs, so at run time a move does no
 arithmetic on it.
 
-**Reducing the learned clauses** (`Cslib.Algorithms.Lean.CDCL.WExec.maybeReduce`). As in
-MiniSat's `reduceDB`, once the learned clauses exceed the assigned variables by a limit, which
-grows on a schedule, the less active half of them is forgotten
-(`Cslib.Algorithms.Lean.CDCL.Exec.forget`), except the reasons of the trail and the clauses of at
-most two literals, and the watch store is rebuilt on the trail
+**Reducing the learned clauses** (`Cslib.Algorithms.Lean.CDCL.WExec.maybeReduce`). Once the learned
+clauses exceed the assigned variables by a limit, which grows on a schedule as in MiniSat's
+`reduceDB`, half of them are forgotten (`Cslib.Algorithms.Lean.CDCL.Exec.forget`), together with
+any in the upper half of four or more literals whose activity is below `inc / learnts.length`,
+except the reasons of the trail and the clauses of at most two literals; refining MiniSat's
+pure-activity ordering, ternary learned clauses (`= 3`) sort above longer ones and are exempt from
+that upper-half `< inc / learnts.length` purge, while longer learned clauses sort by size-weighted
+activity (`(act >>> 10) / size`). The watch store is then rebuilt on the trail
 (`Cslib.Algorithms.Lean.CDCL.WatchStore.build`). This happens with the queue empty and no clause
 false, and keeps the measure.
 
@@ -184,7 +188,8 @@ first unassigned variable of the database); phase saving for its polarity (MiniS
 after `restartFirst * luby restartInc i` more conflicts (MiniSat's `luby_restart`), or
 `restartFirst * restartInc ^ i` without `luby`; the minimization of learned clauses (MiniSat's
 `ccmin_mode`: `0` none, `1` basic, `2` recursive); and the reduction of the learned clauses
-(MiniSat's `reduceDB`; otherwise they are kept). None affects correctness. -/
+(after MiniSat's `reduceDB`, see `WExec.reduceIds`; otherwise they are kept). None affects
+correctness. -/
 structure Options where
   /-- Choose decision variables by VSIDS. -/
   vsids : Bool := true
@@ -267,35 +272,6 @@ structure Stats where
 
 /-- One more decision. -/
 @[expose] def Stats.decision (s : Stats) : Stats := { s with decisions := s.decisions + 1 }
-
-/-- Merging two lists sorted by `le`, in at most `fuel` steps. A loop of `sortBy`, which supplies
-enough fuel. -/
-@[expose, specialize] def sortBy.merge {α : Type} (le : α → α → Bool) :
-    (fuel : ℕ) → List α → List α → List α
-  | 0, xs, ys => xs ++ ys
-  | _ + 1, [], ys => ys
-  | _ + 1, xs, [] => xs
-  | n + 1, x :: xs, y :: ys =>
-    if le x y then x :: sortBy.merge le n xs (y :: ys) else y :: sortBy.merge le n (x :: xs) ys
-
-/-- The elements of a list at even positions, and those at odd positions. -/
-@[expose] def splitAlternate {α : Type} : List α → List α × List α
-  | [] => ([], [])
-  | x :: xs => let p := splitAlternate xs; (x :: p.2, p.1)
-
-/-- Merge sort by `le`, to depth `fuel`. A loop of `sortBy`, which supplies enough fuel. -/
-@[expose, specialize] def sortBy.go {α : Type} (le : α → α → Bool) : (fuel : ℕ) → List α → List α
-  | 0, xs => xs
-  | _ + 1, [] => []
-  | _ + 1, [x] => [x]
-  | n + 1, xs =>
-    let p := splitAlternate xs
-    sortBy.merge le xs.length (sortBy.go le n p.1) (sortBy.go le n p.2)
-
-/-- **Merge sort by `le`**, to the depth of the length of the list, which is enough. Unlike
-`List.mergeSort`, it is structurally recursive, so the kernel can run it. -/
-@[expose, specialize] def sortBy {α : Type} (le : α → α → Bool) (xs : List α) : List α :=
-  sortBy.go le xs.length xs
 
 /-- Whether the clause numbered `id` is a learned clause of a formula of `n` clauses: the clauses of
 the formula are numbered `1` to `n`. Counting the learned clauses at insertion and in the store
@@ -2349,11 +2325,13 @@ theorem mem_chooseIds {n : ℕ} {locked cand : List ℕ} {i : ℕ} :
 theorem nodup_chooseIds (n : ℕ) (locked cand : List ℕ) : (chooseIds n locked cand).Nodup :=
   LRATLog.nodup_dedupIds _
 
-/-- **The learned clauses to forget**, as MiniSat's `reduceDB` chooses them: the learned clauses
-of the store, those of more than two literals first by increasing activity; of the less active
-half, those of more than two literals, and of the other half, those of more than two literals and
-activity below the increment divided by their number. Kept in any case are the clauses of `φ`, the
-reasons of the trail (MiniSat's *locked* clauses) and the short clauses. -/
+/-- **The learned clauses to forget**, refining MiniSat's `reduceDB`: binary learned clauses
+(`≤ 2`), the clauses of `φ`, the reasons of the trail (MiniSat's *locked* clauses) and the short
+clauses are always kept. Learned clauses in the store are sorted into three tiers — clauses of four
+or more literals, then ternary clauses (`= 3`), then binary clauses (`≤ 2`) — and within each tier
+by increasing size-weighted activity (`(act >>> 10) / size`). Of the lower half, clauses of more
+than two literals are forgotten, together with any clause in the upper half of four or more
+literals whose activity is below `inc / learnts.length`. -/
 @[expose] def WExec.reduceIds (S : WExec φ) : List ℕ :=
   let act := S.red.act
   -- computed once, not in each test
@@ -2361,13 +2339,18 @@ reasons of the trail (MiniSat's *locked* clauses) and the short clauses. -/
   -- the learned clauses, by number and number of literals, read directly from `codes`
   let learnts := S.store.codes.foldr (fun a acc =>
     if isLearntId n (clauseId a) then (clauseId a, a.size - 1) :: acc else acc) []
-  let sorted := sortBy (fun a b =>
-    if (a.2 ≤ 2) == (b.2 ≤ 2) then act.get a.1 ≤ act.get b.1 else b.2 ≤ 2)
+  let tier (k : ℕ) : ℕ := if k ≤ 2 then 2 else if k == 3 then 1 else 0
+  let sorted := List.sortBy (fun a b =>
+    let ta := tier a.2
+    let tb := tier b.2
+    if ta == tb then (act.get a.1 >>> 10) * b.2 ≤ (act.get b.1 >>> 10) * a.2
+    else ta < tb)
     learnts
-  let half := sorted.length / 2
-  -- MiniSat's `activity < cla_inc / learnts.size()`, without rounding the quotient
+  let len := sorted.length
+  let half := len / 2
+  let thresh := if len == 0 then 0 else act.inc / len
   let chosen := (sorted.take half).filter (2 < ·.2) ++
-    (sorted.drop half).filter fun e => 2 < e.2 && act.get e.1 * sorted.length < act.inc
+    (sorted.drop half).filter fun e => 3 < e.2 && act.get e.1 < thresh
   -- the reasons of the trail (MiniSat's `locked`) and the short clauses are kept
   chooseIds n (S.exec.tr.reasonIds ++ S.short.map Prod.fst) (chosen.map Prod.fst)
 
@@ -2552,8 +2535,9 @@ theorem WExec.Inv.reduce {S : WExec φ} (hS : S.Inv) (hq : S.queue = [])
       omega) fun r hr hi => (WExec.mem_reduceIds hi).2.1 hr)
     exact ⟨h₁.withBookkeeping _ _ _, h₂, h₃⟩
 
-/-- **MiniSat's `reduceDB`, when due**: if reduction is on and the learned clauses in the store
-exceed the assigned variables by the limit, reduce. -/
+/-- **Reducing the learned clauses, when due**: if reduction is on and the learned clauses in the
+store exceed the assigned variables by the limit (MiniSat's `reduceDB` trigger), reduce using
+`WExec.reduce`. -/
 @[expose] def WExec.maybeReduce (S : WExec φ) : WExec φ :=
   if S.opts.reduce && S.red.max ≤ 1000 * S.red.learnts &&
       S.red.max + 1000 * S.exec.tr.size ≤ 1000 * S.red.learnts then S.reduce

@@ -15,10 +15,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 # Sampling a certificate beside a framed word
 
 `Turing.MultiTapePTM.pairSampler` is one fixed fair-coin machine with three control states and no
-work tapes. On an input `frame y ++ r` it copies `frame y` to the output, then emits one fresh
-fair bit for each symbol of `r`, and halts at the right boundary. So it outputs `frame y ++ w`,
+work tapes. On an input `delimit y ++ r` it copies `delimit y` to the output, then emits one fresh
+fair bit for each symbol of `r`, and halts at the right boundary. So it outputs `delimit y ++ w`,
 the pair encoding of `(y, w)`, for a uniform word `w` of length `r.length`. It takes exactly
-`(frame y ++ r).length + 1` transitions. Each copying transition also draws a coin, and ignores
+`(delimit y ++ r).length + 1` transitions. Each copying transition also draws a coin, and ignores
 it. Read nondeterministically, the machine guesses a certificate for the framed instance.
 
 ## Main definitions
@@ -167,35 +167,35 @@ private theorem eval_run_tail (input : List Bool) (remaining : ℕ) :
       List.append_assoc, List.singleton_append]
 
 /-- The copying phase: a framed word is copied verbatim, ignoring the coins drawn meanwhile. -/
-private theorem eval_run_frame (input rest : List Bool) (fuel : ℕ) (y : List Bool) :
-    ∀ (pre output : List Bool) (hin : input = pre ++ frame y ++ rest),
-      ProbComp.eval (pairSampler.runClosedConfigFrom ((frame y).length + fuel)
+private theorem eval_run_delimit (input rest : List Bool) (fuel : ℕ) (y : List Bool) :
+    ∀ (pre output : List Bool) (hin : input = pre ++ delimit y ++ rest),
+      ProbComp.eval (pairSampler.runClosedConfigFrom ((delimit y).length + fuel)
         (config input (some .tag) pre.length output (by subst hin; simp))) =
       ProbComp.eval (pairSampler.runClosedConfigFrom fuel
-        (config input (some .tail) (pre.length + (frame y).length) (output ++ frame y)
+        (config input (some .tail) (pre.length + (delimit y).length) (output ++ delimit y)
           (by subst hin; simp))) := by
   induction y with
   | nil =>
     intro pre output hin
-    have hlt : pre.length < input.length := by subst hin; simp [frame]
-    have hget : input[pre.length] = false := by subst hin; simp [frame]
-    rw [show (frame []).length + fuel = fuel + 1 by simp [frame]; lia, eval_run_succ hlt]
+    have hlt : pre.length < input.length := by subst hin; simp [delimit]
+    have hget : input[pre.length] = false := by subst hin; simp [delimit]
+    rw [show (delimit []).length + fuel = fuel + 1 by simp [delimit]; lia, eval_run_succ hlt]
     simp only [hget, next, emit, Option.toList_some, ProbComp.eval_bind]
     change (ProbComp.eval (ProbComp.uniform Bool)).bind (fun _ => _) = _
     rw [PMF.bind_const]
     rfl
   | cons b y ih =>
     intro pre output hin
-    have hlt : pre.length < input.length := by subst hin; simp [frame]
-    have hlt' : pre.length + 1 < input.length := by subst hin; simp [frame]
-    have hget : input[pre.length] = true := by subst hin; simp [frame]
+    have hlt : pre.length < input.length := by subst hin; simp [delimit]
+    have hlt' : pre.length + 1 < input.length := by subst hin; simp [delimit]
+    have hget : input[pre.length] = true := by subst hin; simp [delimit]
     have hget' : input[pre.length + 1] = b := by
       subst hin
-      simp only [frame, List.append_assoc]
+      simp only [delimit, List.append_assoc]
       rw [List.getElem_append_right (by simp)]
       simp
-    have hlen : (frame (b :: y)).length + fuel = ((frame y).length + fuel + 1) + 1 := by
-      simp [frame]; lia
+    have hlen : (delimit (b :: y)).length + fuel = ((delimit y).length + fuel + 1) + 1 := by
+      simp [delimit]; lia
     rw [hlen, eval_run_succ hlt]
     simp only [hget, next, emit, Option.toList_some, ProbComp.eval_bind]
     change (ProbComp.eval (ProbComp.uniform Bool)).bind (fun _ => _) = _
@@ -203,13 +203,13 @@ private theorem eval_run_frame (input rest : List Bool) (fuel : ℕ) (y : List B
     simp only [hget', next, emit, Option.toList_some, ProbComp.eval_bind]
     change (ProbComp.eval (ProbComp.uniform Bool)).bind (fun _ => _) = _
     rw [PMF.bind_const]
-    have hpre : input = (pre ++ [true, b]) ++ frame y ++ rest := by
-      subst hin; simp [frame]
+    have hpre : input = (pre ++ [true, b]) ++ delimit y ++ rest := by
+      subst hin; simp [delimit]
     have := ih (pre ++ [true, b]) (output ++ [true] ++ [b]) hpre
     simp only [List.length_append, List.length_cons, List.length_nil] at this
     convert this using 3
     · congr 1
-      · simp [frame]; lia
+      · simp [delimit]; lia
       · simp
 
 end PairSampler
@@ -219,30 +219,31 @@ open PairSampler
 /-- The final configuration retains the framed word and a uniform certificate, and has halted at
 the right boundary. -/
 private theorem eval_runClosedConfig_pairSampler (y r : List Bool) :
-    ProbComp.eval (pairSampler.runClosedConfigFrom ((frame y ++ r).length + 1)
-      (pairSampler.initialConfig (frame y ++ r))) =
+    ProbComp.eval (pairSampler.runClosedConfigFrom ((delimit y ++ r).length + 1)
+      (pairSampler.initialConfig (delimit y ++ r))) =
       (BitString.uniformList r.length).map (fun w =>
-        PairSampler.config (frame y ++ r) none (frame y ++ r).length (frame y ++ w) le_rfl) := by
-  have hcfg : pairSampler.initialConfig (frame y ++ r) =
-      PairSampler.config (frame y ++ r) (some .tag) ([] : List Bool).length [] (by simp) := by
+        PairSampler.config (delimit y ++ r) none (delimit y ++ r).length (delimit y ++ w)
+          le_rfl) := by
+  have hcfg : pairSampler.initialConfig (delimit y ++ r) =
+      PairSampler.config (delimit y ++ r) (some .tag) ([] : List Bool).length [] (by simp) := by
     tm_step
-  rw [hcfg, show (frame y ++ r).length + 1 = (frame y).length + (r.length + 1) by simp; lia,
-    eval_run_frame (frame y ++ r) r (r.length + 1) y [] [] (by simp)]
+  rw [hcfg, show (delimit y ++ r).length + 1 = (delimit y).length + (r.length + 1) by simp; lia,
+    eval_run_delimit (delimit y ++ r) r (r.length + 1) y [] [] (by simp)]
   simpa only [List.length_nil, zero_add, List.nil_append] using
-    eval_run_tail (frame y ++ r) r.length (frame y).length (frame y) (by simp)
+    eval_run_tail (delimit y ++ r) r.length (delimit y).length (delimit y) (by simp)
 
 /-- The sampler outputs a uniform certificate after the framed word, in a linear number of
 transitions. -/
 theorem eval_pairSampler (y r : List Bool) :
-    ProbComp.eval (pairSampler.runClosed ((frame y ++ r).length + 1) (frame y ++ r)) =
-      (BitString.uniformList r.length).map (frame y ++ ·) := by
+    ProbComp.eval (pairSampler.runClosed ((delimit y ++ r).length + 1) (delimit y ++ r)) =
+      (BitString.uniformList r.length).map (delimit y ++ ·) := by
   rw [runClosed_eq_map, ProbComp.eval_map, eval_runClosedConfig_pairSampler, PMF.map_comp]
   rfl
 
 /-- Every supported configuration has actually halted by the linear clock. -/
 theorem pairSampler_halted (y r : List Bool) :
-    ∀ final ∈ (ProbComp.eval (pairSampler.runClosedConfigFrom ((frame y ++ r).length + 1)
-      (pairSampler.initialConfig (frame y ++ r)))).support, final.tapes.state = none := by
+    ∀ final ∈ (ProbComp.eval (pairSampler.runClosedConfigFrom ((delimit y ++ r).length + 1)
+      (pairSampler.initialConfig (delimit y ++ r)))).support, final.tapes.state = none := by
   intro final hfinal
   rw [eval_runClosedConfig_pairSampler] at hfinal
   obtain ⟨output, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hfinal

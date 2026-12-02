@@ -72,17 +72,17 @@ theorem query_frame : ComputableInLogSpace
 /-- A single native composed program generates the variable header and consumes the virtual
 word through recomputation. The bound is logarithmic in the original raw input length. -/
 theorem generated_consumer : ComputableInLogSpace
-    (fun x => frame (word x (cut x) (suffix x))) encBits encBits := by
+    (fun x => delimit (word x (cut x) (suffix x))) encBits encBits := by
   apply Generate.consume ComputableInLogSpace.id data_logSpace cut_le
-    (ComputableInLogSpace.of_frame (encIn := encBits) (encOut := encBits)
-      (f := frame) fun _ => rfl) 16 2 1
+    (ComputableInLogSpace.of_delimit (encIn := encBits) (encOut := encBits)
+      (f := delimit) fun _ => rfl) 16 2 1
   · intro x
     have hs : (suffix x).length ≤ 1 := by simp [suffix]
     have hc : (encNat (cut x)).length ≤ 1 := by
       cases x with
       | nil => decide
       | cons b xs => cases b <;> norm_num [cut, encNat_apply]
-    simp only [data, encData_apply, encDataFields, length_encPair, encBits_apply]
+    simp only [data, encData_apply, encDataFields, length_encProd, encBits_apply]
     nlinarith
   · intro x
     change (word x (cut x) (suffix x)).length ≤ _
@@ -95,13 +95,13 @@ theorem generated_consumer : ComputableInLogSpace
 /-- A satisfiable local-query instance: the first bit is retained and the last bit strictly
 falls. The caller encoding is the ordinary pair encoding, with no artificial padding. -/
 theorem local_client : ComputableInLogSpace
-    (fun p : Bool × Bool => frame [p.1, false]) (encPair encBool encBool) encBits := by
+    (fun p : Bool × Bool => delimit [p.1, false]) (encProd encBool encBool) encBits := by
   apply consume_localQuery
     (x := fun p : Bool × Bool => [p.1, true]) (cut := fun _ => 1)
     (ComputableInLogSpace.of_finite _) (ComputableInLogSpace.of_finite _)
     (ComputableInLogSpace.const _) (fun _ => by change 1 = 2 - Nat.clog 2 2; decide) ?_ ?_
-    (ComputableInLogSpace.of_frame (encIn := encBits) (encOut := encBits)
-      (f := frame) fun _ => rfl)
+    (ComputableInLogSpace.of_delimit (encIn := encBits) (encOut := encBits)
+      (f := delimit) fun _ => rfl)
   · intro p
     rcases p with ⟨a, b⟩
     cases a <;> cases b <;> decide
@@ -113,9 +113,9 @@ example : word [false, true, true] (cut [false, true, true]) (suffix [false, tru
     [true] := rfl
 example : word [true, false, true] (cut [true, false, true]) (suffix [true, false, true]) =
     [true, false] := rfl
-example : frame (word [] (cut []) (suffix [])) = [false] := rfl
-example : frame (word [false] (cut [false]) (suffix [false])) = [true, true, false] := rfl
-example : frame (word [true] (cut [true]) (suffix [true])) =
+example : delimit (word [] (cut []) (suffix [])) = [false] := rfl
+example : delimit (word [false] (cut [false]) (suffix [false])) = [true, true, false] := rfl
+example : delimit (word [true] (cut [true]) (suffix [true])) =
     [true, true, true, false, false] := rfl
 
 example : (List.map not [true, false, true]).drop (cut [true, false, true]) =
@@ -124,13 +124,13 @@ example : (List.map not [false, false, true]).drop (cut [false, false, true]) =
     [true, true, false] := rfl
 
 -- Header decoding recovers the generated variable parameters, and its tail is unchanged.
-example (x : List Bool) : Runtime.decode (unframe
+example (x : List Bool) : Runtime.decode (undelimit
     (Simulation.encInput (Generate.prepare _root_.id data cut_le x))) = data x := by
-  change Runtime.decode (unframe (frame (encData (data x)) ++ x)) = data x
-  rw [unframe_frame_append, Runtime.decode_encData]
-example (x : List Bool) : dropFrame
+  change Runtime.decode (undelimit (delimit (encData (data x)) ++ x)) = data x
+  rw [undelimit_delimit_append, Runtime.decode_encData]
+example (x : List Bool) : dropDelimited
     (Simulation.encInput (Generate.prepare _root_.id data cut_le x)) = x := by
-  change dropFrame (frame (encData (data x)) ++ x) = x
-  rw [dropFrame_frame_append]
+  change dropDelimited (delimit (encData (data x)) ++ x) = x
+  rw [dropDelimited_delimit_append]
 
 end Cslib.Complexity.VirtualWordGenerateTest

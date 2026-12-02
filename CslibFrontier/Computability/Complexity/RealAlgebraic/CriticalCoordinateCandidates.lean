@@ -66,12 +66,12 @@ theorem criticalCoordinateCandidateValue_mem {α : Type} {enc : α ↪ List Bool
     (hp : ComputableInPolyTime p enc encNat) (hn : ComputableInPolyTime n enc encUnary)
     (hd : ComputableInPolyTime d enc encNat) (hi : ComputableInPolyTime i enc encNat)
     (hj : ComputableInPolyTime j enc encNat) (ht : ComputableInPolyTime t enc encNat)
-    (hv : value ∈ CountingFunction a (encPair enc (encList encNat)) encNat) :
+    (hv : value ∈ CountingFunction a (encProd enc (encList encNat)) encNat) :
     (fun w => criticalCoordinateCandidateValue (p w) (n w) (d w) (i w) (j w) (t w)
       (fun z => value (w, z))) ∈ CountingFunction (a + 11) enc encNat := by
   have hw := fst enc encNat
   have hsource := CountingFunction.preprocess hv
-    ((hw.comp (fst (encPair enc encNat) (encList encNat))).prod (snd _ _))
+    ((hw.comp (fst (encProd enc encNat) (encList encNat))).prod (snd _ _))
   have heval := criticalCoordinatePolynomialValue_mem (Decoder.pair E Decoder.nat)
     (hp.comp hw) (hn.comp hw) (hd.comp hw) (snd enc encNat) (hi.comp hw) (ht.comp hw) hsource
   have h := coefficientResidue_mem (a := a + 10)

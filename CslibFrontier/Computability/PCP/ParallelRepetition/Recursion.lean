@@ -44,6 +44,8 @@ embedding lemmas establish.
   form for every `C ≥ 1`, `p_n ≤ 2 (1 - (1 - v)³ / (26 C²))^{n / L}`.
 * `Cslib.PCP.ParallelRepetition.le_rpow_of_step`: the bound of Theorem 2.5,
   `p_n ≤ (1 - (1 - v)³ / 6000)^{n / L}`, for `0 ≤ C ≤ 21`.
+* `Cslib.PCP.ParallelRepetition.le_exp_of_step`: the answer-size-independent (`L = 0`) bound
+  `p_n ≤ exp (-((1 - v)² n / 3200))` for `C ≤ 20`, used for projection games.
 
 ## References
 
@@ -316,5 +318,106 @@ theorem le_rpow_of_step (hv : 0 ≤ v) (hv1 : v ≤ 1) (hC0 : 0 ≤ C) (hC : C �
     _ ≤ b ^ (u ^ 2 / 1200 * t) := Real.rpow_le_rpow_of_exponent_ge hb0 hb1.le hMx
     _ = (b ^ (u ^ 2 / 1200)) ^ t := Real.rpow_mul hb0.le _ _
     _ ≤ (1 - u ^ 3 / 6000) ^ t := Real.rpow_le_rpow (Real.rpow_nonneg hb0.le _) hbern ht0
+
+/-- **Exponential bound for the answer-size-independent (`L = 0`) recursion**:
+if `p_0 = 1`, `p` is nonnegative and nonincreasing, `v ∈ [0, 1]`, `C ≤ 20`, and every step
+satisfies `p_{m+1} ≤ p_m (v + C √(ln (1 / p_m) / (n - m)))`, then
+`p_n ≤ exp (-((1 - v)² n / 3200))`.
+
+This is the `L = 0` counterpart of `le_rpow_of_step` used for projection games
+(`CslibFrontier/Computability/PCP/ParallelRepetition/Projection.lean`). For `n = 0` both sides are
+`1`; for `n = 1`, `p_1 ≤ v` follows from the first step; for `n ≥ 2`, either
+`p_M ≤ exp (-((1 - v)² n / 3200))` at `M = ⌊n / 2⌋` already, or
+`ln (1 / p_m) / (n - m) ≤ (1 - v)² / 1600` for every `m < M`, yielding
+`p_M ≤ (1 - (1 - v) / 2)^M ≤ exp (-(1 - v) n / 6) ≤ exp (-((1 - v)² n / 3200))`. -/
+theorem le_exp_of_step (hv : 0 ≤ v) (hv1 : v ≤ 1) (hC : C ≤ 20)
+    (hp0 : p 0 = 1) (hnn : ∀ m, 0 ≤ p m) (hmono : ∀ m, p (m + 1) ≤ p m)
+    (hstep : ∀ m < n, p (m + 1) ≤
+      p m * (v + C * Real.sqrt (Real.log (1 / p m) / (n - m)))) :
+    p n ≤ Real.exp (-((1 - v) ^ 2 * (n : ℝ) / 3200)) := by
+  set u := 1 - v with hu
+  have hu0 : 0 ≤ u := sub_nonneg.2 hv1
+  have hu1 : u ≤ 1 := sub_le_self _ hv
+  have hu2 : u ^ 2 ≤ u := by simpa only [sq] using mul_le_of_le_one_right hu0 hu1
+  have hanti : Antitone p := antitone_nat_of_succ_le hmono
+  rcases eq_or_lt_of_le hu0 with hu_eq | hupos
+  · rw [← hu_eq]
+    simpa using le_one_of_antitone hp0 hmono n
+  rcases Nat.lt_or_ge n 2 with hn2 | hn2
+  · rcases (by omega : n = 0 ∨ n = 1) with rfl | rfl
+    · simp [hp0]
+    · have hp1 : p 1 ≤ v := by
+        simpa [hp0] using hstep 0 Nat.zero_lt_one
+      have hexp1 : 1 - u ≤ Real.exp (-u) := by linarith only [Real.add_one_le_exp (-u)]
+      have hexp2 : Real.exp (-u) ≤ Real.exp (-(u ^ 2 * ((1 : ℕ) : ℝ) / 3200)) :=
+        Real.exp_le_exp.mpr (by push_cast; linarith only [hu0, hu2])
+      exact (hp1.trans_eq (by linarith only [hu])).trans (hexp1.trans hexp2)
+  set M : ℕ := n / 2
+  have hMn : M ≤ n := by omega
+  have hM_ge : (n : ℝ) / 3 ≤ (M : ℝ) := by
+    have : (n : ℝ) ≤ 3 * (M : ℝ) := by exact_mod_cast (by omega : n ≤ 3 * M)
+    linarith only [this]
+  have hpn_le_pM : p n ≤ p M := hanti hMn
+  by_cases hdone : p M ≤ Real.exp (-(u ^ 2 * (n : ℝ) / 3200))
+  · exact hpn_le_pM.trans hdone
+  push Not at hdone
+  have hstep_half : ∀ m < M, p (m + 1) ≤ p m * (1 - u / 2) := by
+    intro m hm
+    have hpm_gt : Real.exp (-(u ^ 2 * (n : ℝ) / 3200)) < p m :=
+      hdone.trans_le (hanti hm.le)
+    have hpm_pos : 0 < p m := (Real.exp_pos _).trans hpm_gt
+    have hlog_lt : Real.log (1 / p m) ≤ u ^ 2 * (n : ℝ) / 3200 := by
+      rw [one_div, Real.log_inv]
+      have h1 : -(u ^ 2 * (n : ℝ) / 3200) < Real.log (p m) := by
+        rw [← Real.log_exp (-(u ^ 2 * (n : ℝ) / 3200))]
+        exact Real.log_lt_log (Real.exp_pos _) hpm_gt
+      linarith only [h1]
+    have hden : (n : ℝ) / 2 ≤ (n : ℝ) - (m : ℝ) := by
+      have : 2 * (m : ℝ) ≤ (n : ℝ) := by exact_mod_cast (by omega : 2 * m ≤ n)
+      linarith only [this]
+    have hn_pos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast (by omega : 0 < n)
+    have hfrac : Real.log (1 / p m) / ((n : ℝ) - (m : ℝ)) ≤ u ^ 2 / 1600 := by
+      have h1 : Real.log (1 / p m) / ((n : ℝ) - (m : ℝ)) ≤
+          (u ^ 2 * (n : ℝ) / 3200) / ((n : ℝ) / 2) :=
+        div_le_div₀ (by positivity) hlog_lt (by positivity) hden
+      have h2 : (u ^ 2 * (n : ℝ) / 3200) / ((n : ℝ) / 2) = u ^ 2 / 1600 := by
+        field_simp [hn_pos.ne']
+        ring
+      linarith only [h1, h2]
+    have hsqrt : Real.sqrt (Real.log (1 / p m) / ((n : ℝ) - (m : ℝ))) ≤ u / 40 := by
+      have hsq : Real.sqrt (u ^ 2 / 1600) = u / 40 := by
+        rw [show u ^ 2 / 1600 = (u / 40) ^ 2 by ring, Real.sqrt_sq (by positivity)]
+      exact hsq ▸ Real.sqrt_le_sqrt hfrac
+    have herr : C * Real.sqrt (Real.log (1 / p m) / ((n : ℝ) - (m : ℝ))) ≤ u / 2 :=
+      calc C * Real.sqrt (Real.log (1 / p m) / ((n : ℝ) - (m : ℝ)))
+          ≤ 20 * (u / 40) := mul_le_mul hC hsqrt (Real.sqrt_nonneg _) (by norm_num)
+        _ = u / 2 := by ring
+    exact (hstep m (by omega)).trans
+      (mul_le_mul_of_nonneg_left (by linarith only [hu, herr]) (hnn m))
+  have hpM_le : p M ≤ (1 - u / 2) ^ M := by
+    have hind : ∀ m ≤ M, p m ≤ (1 - u / 2) ^ m := by
+      intro m hm
+      induction m with
+      | zero => simp [hp0]
+      | succ m ih =>
+        calc p (m + 1) ≤ p m * (1 - u / 2) := hstep_half m hm
+          _ ≤ (1 - u / 2) ^ m * (1 - u / 2) :=
+              mul_le_mul_of_nonneg_right (ih (Nat.le_of_succ_le hm)) (by linarith only [hu1])
+          _ = (1 - u / 2) ^ (m + 1) := (pow_succ _ _).symm
+    exact hind M le_rfl
+  have hpow_exp : (1 - u / 2) ^ M ≤ Real.exp (-(u ^ 2 * (n : ℝ) / 3200)) := by
+    have h1 : 1 - u / 2 ≤ Real.exp (-(u / 2)) := by linarith only [Real.add_one_le_exp (-(u / 2))]
+    have h2 : (1 - u / 2) ^ M ≤ Real.exp (-(u / 2) * (M : ℝ)) :=
+      calc (1 - u / 2) ^ M ≤ (Real.exp (-(u / 2))) ^ M :=
+            pow_le_pow_left₀ (by linarith only [hu1]) h1 M
+        _ = Real.exp ((M : ℝ) * (-(u / 2))) := (Real.exp_natCast_mul _ _).symm
+        _ = Real.exp (-(u / 2) * (M : ℝ)) := by ring_nf
+    refine h2.trans (Real.exp_le_exp.mpr ?_)
+    have hM_mul : u / 2 * ((n : ℝ) / 3) ≤ u / 2 * (M : ℝ) :=
+      mul_le_mul_of_nonneg_left hM_ge (by positivity)
+    have hu2n : u ^ 2 * (n : ℝ) ≤ u * (n : ℝ) :=
+      mul_le_mul_of_nonneg_right hu2 (Nat.cast_nonneg n)
+    linarith only [hM_mul, hu2n, hu0, show (0 : ℝ) ≤ u * (n : ℝ) by positivity]
+  exact hpn_le_pM.trans (hpM_le.trans hpow_exp)
 
 end Cslib.PCP.ParallelRepetition

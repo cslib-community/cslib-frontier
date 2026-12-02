@@ -114,7 +114,7 @@ example :
 
 example :
     ComputableInPolyTime (fun n : ℕ => parityLinearCoeffs (2 * n + 1))
-      encUnary (encList (encPair encIntBin encIntBin)) := by
+      encUnary (encList (encProd encIntBin encIntBin)) := by
   fun_prop
 
 example :
@@ -124,7 +124,7 @@ example :
           (polyAdd (truncZJet (p.1.1 + 1) p.2.2)
             (powZJet (p.1.1 + 1) (mulZJet (p.1.1 + 1) p.2.2 p.2.2) p.1.2))
         rowEntry (convJet (p.1.1 + 1) (p.1.2 + 1) A A) p.1.1 p.1.2)
-      (encPair (encPair encUnary encUnary) (encPair encIntBin (encList encIntBin)))
+      (encProd (encProd encUnary encUnary) (encProd encIntBin (encList encIntBin)))
       encIntBin := by
   fun_prop
 

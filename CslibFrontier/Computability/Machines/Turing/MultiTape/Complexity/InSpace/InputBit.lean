@@ -50,7 +50,7 @@ binary length of the index plus the logarithm of the length of the input. The in
 component, so this is a part of a body of `Turing.MultiTapeTM.ComputableInSpace.loopWith` that
 reads the input where its registers point. -/
 theorem ComputableInSpace.inputBit {α : Type} (encA : α ↪ List Bool) :
-    ComputableInSpace (fun p : ℕ × α => (encA p.2)[p.1]?) (encPair encNat encA)
+    ComputableInSpace (fun p : ℕ × α => (encA p.2)[p.1]?) (encProd encNat encA)
       (encOption encBool) fun p => (encNat p.1).length + Nat.log2 (encA p.2).length :=
   (computableInLogSpace_bitsGetElem?.comp' (ComputableInLogSpace.pair
     ((ComputableInLogSpace.of_eq (encMid := encBits) fun _ => rfl).comp'

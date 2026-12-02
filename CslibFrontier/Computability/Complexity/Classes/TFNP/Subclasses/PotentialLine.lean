@@ -453,45 +453,45 @@ theorem endOfPotentialLineViolationRel_potentialLineBack
 @[fun_prop]
 theorem computableInPolyTime_hasPotentialOut {enc : α ↪ List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBits)
-    (hS : ComputableInPolyTime S (encPair enc encBits) encBits)
-    (hV : ComputableInPolyTime V (encPair enc encBits) encNat) :
+    (hP : ComputableInPolyTime P (encProd enc encBits) encBits)
+    (hS : ComputableInPolyTime S (encProd enc encBits) encBits)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encNat) :
     ComputableInPolyTime (fun x : α × List Bool => hasPotentialOut n P S V x.1 x.2)
-      (encPair enc encBits) encBool := by
+      (encProd enc encBits) encBool := by
   fun_prop [hasPotentialOut]
 
 @[fun_prop]
 theorem computableInPolyTime_hasPotentialIn {enc : α ↪ List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBits)
-    (hS : ComputableInPolyTime S (encPair enc encBits) encBits)
-    (hV : ComputableInPolyTime V (encPair enc encBits) encNat) :
+    (hP : ComputableInPolyTime P (encProd enc encBits) encBits)
+    (hS : ComputableInPolyTime S (encProd enc encBits) encBits)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encNat) :
     ComputableInPolyTime (fun x : α × List Bool => hasPotentialIn n P S V x.1 x.2)
-      (encPair enc encBits) encBool := by
+      (encProd enc encBits) encBool := by
   fun_prop [hasPotentialIn]
 
 theorem computableInPolyTime_potentialSucc {enc : α ↪ List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBits)
-    (hS : ComputableInPolyTime S (encPair enc encBits) encBits)
-    (hV : ComputableInPolyTime V (encPair enc encBits) encNat) :
-    ComputableInPolyTime (potentialSucc n P S V) (encPair enc encBits) encBits := by
+    (hP : ComputableInPolyTime P (encProd enc encBits) encBits)
+    (hS : ComputableInPolyTime S (encProd enc encBits) encBits)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encNat) :
+    ComputableInPolyTime (potentialSucc n P S V) (encProd enc encBits) encBits := by
   fun_prop [potentialSucc]
 
 theorem computableInPolyTime_potentialPred {enc : α ↪ List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBits)
-    (hS : ComputableInPolyTime S (encPair enc encBits) encBits)
-    (hV : ComputableInPolyTime V (encPair enc encBits) encNat) :
-    ComputableInPolyTime (potentialPred n P S V) (encPair enc encBits) encBits := by
+    (hP : ComputableInPolyTime P (encProd enc encBits) encBits)
+    (hS : ComputableInPolyTime S (encProd enc encBits) encBits)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encNat) :
+    ComputableInPolyTime (potentialPred n P S V) (encProd enc encBits) encBits := by
   fun_prop [potentialPred]
 
 theorem computableInPolyTime_potentialLineBack {enc : α ↪ List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBits)
-    (hS : ComputableInPolyTime S (encPair enc encBits) encBits)
-    (hV : ComputableInPolyTime V (encPair enc encBits) encNat) :
-    ComputableInPolyTime (potentialLineBack n P S V) (encPair enc encBits) encBits := by
+    (hP : ComputableInPolyTime P (encProd enc encBits) encBits)
+    (hS : ComputableInPolyTime S (encProd enc encBits) encBits)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encNat) :
+    ComputableInPolyTime (potentialLineBack n P S V) (encProd enc encBits) encBits := by
   fun_prop [potentialLineBack]
 
 /-! ### `FNP` and `TFNP` membership -/
@@ -499,9 +499,9 @@ theorem computableInPolyTime_potentialLineBack {enc : α ↪ List Bool}
 /-- A polynomial-time end-of-potential-line family defines an `FNP` relation. -/
 theorem endOfPotentialLineRel_mem_FNP {enc : α ↪ List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBits)
-    (hS : ComputableInPolyTime S (encPair enc encBits) encBits)
-    (hV : ComputableInPolyTime V (encPair enc encBits) encNat) :
+    (hP : ComputableInPolyTime P (encProd enc encBits) encBits)
+    (hS : ComputableInPolyTime S (encProd enc encBits) encBits)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encNat) :
     endOfPotentialLineRel n P S V ∈ FNP enc :=
   (endOfPotentialLineRel_eq n P S V).symm ▸
     endOfLineRel_mem_FNP hn (computableInPolyTime_potentialPred hn hP hS hV)
@@ -510,9 +510,9 @@ theorem endOfPotentialLineRel_mem_FNP {enc : α ↪ List Bool}
 /-- A polynomial-time sink-of-potential-line family defines an `FNP` relation. -/
 theorem sinkOfPotentialLineRel_mem_FNP {enc : α ↪ List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBits)
-    (hS : ComputableInPolyTime S (encPair enc encBits) encBits)
-    (hV : ComputableInPolyTime V (encPair enc encBits) encNat) :
+    (hP : ComputableInPolyTime P (encProd enc encBits) encBits)
+    (hS : ComputableInPolyTime S (encProd enc encBits) encBits)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encNat) :
     sinkOfPotentialLineRel n P S V ∈ FNP enc :=
   (sinkOfPotentialLineRel_eq n P S V).symm ▸
     sinkOfLineRel_mem_FNP hn (computableInPolyTime_potentialPred hn hP hS hV)
@@ -521,9 +521,9 @@ theorem sinkOfPotentialLineRel_mem_FNP {enc : α ↪ List Bool}
 /-- A polynomial-time family defines an `FNP` circuit-style end-of-potential-line relation. -/
 theorem endOfPotentialLineViolationRel_mem_FNP {enc : α ↪ List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBits)
-    (hS : ComputableInPolyTime S (encPair enc encBits) encBits)
-    (hV : ComputableInPolyTime V (encPair enc encBits) encNat) :
+    (hP : ComputableInPolyTime P (encProd enc encBits) encBits)
+    (hS : ComputableInPolyTime S (encProd enc encBits) encBits)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encNat) :
     endOfPotentialLineViolationRel n P S V ∈ FNP enc := by
   obtain ⟨p, hp⟩ := (polyBounded hn).exists_polynomial
   refine ⟨⟨p, fun a u h => h.1 ▸ hp a⟩,
@@ -538,9 +538,9 @@ theorem endOfPotentialLineViolationRel_mem_FNP {enc : α ↪ List Bool}
 /-- A polynomial-time family defines an `FNP` circuit-style sink-of-potential-line relation. -/
 theorem sinkOfPotentialLineViolationRel_mem_FNP {enc : α ↪ List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBits)
-    (hS : ComputableInPolyTime S (encPair enc encBits) encBits)
-    (hV : ComputableInPolyTime V (encPair enc encBits) encNat) :
+    (hP : ComputableInPolyTime P (encProd enc encBits) encBits)
+    (hS : ComputableInPolyTime S (encProd enc encBits) encBits)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encNat) :
     sinkOfPotentialLineViolationRel n P S V ∈ FNP enc := by
   obtain ⟨p, hp⟩ := (polyBounded hn).exists_polynomial
   refine ⟨⟨p, fun a u h => h.1 ▸ hp a⟩,
@@ -559,9 +559,9 @@ a uniform polynomial-time potential-line family `endOfPotentialLineRel n P S V`.
 def EOPL (enc : α ↪ List Bool) : Set (α → List Bool → Prop) :=
   {R | R ∈ FNP enc ∧ ∃ (n : α → ℕ) (P S : α × List Bool → List Bool) (V : α × List Bool → ℕ),
     ComputableInPolyTime n enc encUnary ∧
-    ComputableInPolyTime P (encPair enc encBits) encBits ∧
-    ComputableInPolyTime S (encPair enc encBits) encBits ∧
-    ComputableInPolyTime V (encPair enc encBits) encNat ∧
+    ComputableInPolyTime P (encProd enc encBits) encBits ∧
+    ComputableInPolyTime S (encProd enc encBits) encBits ∧
+    ComputableInPolyTime V (encProd enc encBits) encNat ∧
     PreservesWidth n P ∧ PreservesWidth n S ∧
     SearchReducible enc enc R (endOfPotentialLineRel n P S V)}
 
@@ -572,9 +572,9 @@ Robere and Sokolov][GoosKamathRobereSokolov2019]. -/
 def SOPL (enc : α ↪ List Bool) : Set (α → List Bool → Prop) :=
   {R | R ∈ FNP enc ∧ ∃ (n : α → ℕ) (P S : α × List Bool → List Bool) (V : α × List Bool → ℕ),
     ComputableInPolyTime n enc encUnary ∧
-    ComputableInPolyTime P (encPair enc encBits) encBits ∧
-    ComputableInPolyTime S (encPair enc encBits) encBits ∧
-    ComputableInPolyTime V (encPair enc encBits) encNat ∧
+    ComputableInPolyTime P (encProd enc encBits) encBits ∧
+    ComputableInPolyTime S (encProd enc encBits) encBits ∧
+    ComputableInPolyTime V (encProd enc encBits) encNat ∧
     PreservesWidth n P ∧ PreservesWidth n S ∧
     SearchReducible enc enc R (sinkOfPotentialLineRel n P S V)}
 
@@ -584,9 +584,9 @@ variable {enc : α ↪ List Bool} {encB : β ↪ List Bool} {R : α → List Boo
 theorem mem_EOPL : R ∈ EOPL enc ↔ R ∈ FNP enc ∧
     ∃ (n : α → ℕ) (P S : α × List Bool → List Bool) (V : α × List Bool → ℕ),
       ComputableInPolyTime n enc encUnary ∧
-      ComputableInPolyTime P (encPair enc encBits) encBits ∧
-      ComputableInPolyTime S (encPair enc encBits) encBits ∧
-      ComputableInPolyTime V (encPair enc encBits) encNat ∧
+      ComputableInPolyTime P (encProd enc encBits) encBits ∧
+      ComputableInPolyTime S (encProd enc encBits) encBits ∧
+      ComputableInPolyTime V (encProd enc encBits) encNat ∧
       PreservesWidth n P ∧ PreservesWidth n S ∧
       SearchReducible enc enc R (endOfPotentialLineRel n P S V) :=
   Iff.rfl
@@ -594,9 +594,9 @@ theorem mem_EOPL : R ∈ EOPL enc ↔ R ∈ FNP enc ∧
 theorem mem_SOPL : R ∈ SOPL enc ↔ R ∈ FNP enc ∧
     ∃ (n : α → ℕ) (P S : α × List Bool → List Bool) (V : α × List Bool → ℕ),
       ComputableInPolyTime n enc encUnary ∧
-      ComputableInPolyTime P (encPair enc encBits) encBits ∧
-      ComputableInPolyTime S (encPair enc encBits) encBits ∧
-      ComputableInPolyTime V (encPair enc encBits) encNat ∧
+      ComputableInPolyTime P (encProd enc encBits) encBits ∧
+      ComputableInPolyTime S (encProd enc encBits) encBits ∧
+      ComputableInPolyTime V (encProd enc encBits) encNat ∧
       PreservesWidth n P ∧ PreservesWidth n S ∧
       SearchReducible enc enc R (sinkOfPotentialLineRel n P S V) :=
   Iff.rfl
@@ -604,9 +604,9 @@ theorem mem_SOPL : R ∈ SOPL enc ↔ R ∈ FNP enc ∧
 /-- Every uniform polynomial-time end-of-potential-line family is in `EOPL`. -/
 theorem endOfPotentialLineRel_mem_EOPL
     (hn : ComputableInPolyTime n enc encUnary)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBits)
-    (hS : ComputableInPolyTime S (encPair enc encBits) encBits)
-    (hV : ComputableInPolyTime V (encPair enc encBits) encNat)
+    (hP : ComputableInPolyTime P (encProd enc encBits) encBits)
+    (hS : ComputableInPolyTime S (encProd enc encBits) encBits)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encNat)
     (hP_len : PreservesWidth n P) (hS_len : PreservesWidth n S) :
     endOfPotentialLineRel n P S V ∈ EOPL enc :=
   mem_EOPL.mpr ⟨endOfPotentialLineRel_mem_FNP hn hP hS hV, n, P, S, V, hn, hP, hS, hV, hP_len,
@@ -615,9 +615,9 @@ theorem endOfPotentialLineRel_mem_EOPL
 /-- Every uniform polynomial-time sink-of-potential-line family is in `SOPL`. -/
 theorem sinkOfPotentialLineRel_mem_SOPL
     (hn : ComputableInPolyTime n enc encUnary)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBits)
-    (hS : ComputableInPolyTime S (encPair enc encBits) encBits)
-    (hV : ComputableInPolyTime V (encPair enc encBits) encNat)
+    (hP : ComputableInPolyTime P (encProd enc encBits) encBits)
+    (hS : ComputableInPolyTime S (encProd enc encBits) encBits)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encNat)
     (hP_len : PreservesWidth n P) (hS_len : PreservesWidth n S) :
     sinkOfPotentialLineRel n P S V ∈ SOPL enc :=
   mem_SOPL.mpr ⟨sinkOfPotentialLineRel_mem_FNP hn hP hS hV, n, P, S, V, hn, hP, hS, hV, hP_len,
@@ -649,9 +649,9 @@ Definition 9][FearnleyGordonMehtaSavani2020] for some uniform polynomial-time fa
 theorem mem_EOPL_iff_violation : R ∈ EOPL enc ↔ R ∈ FNP enc ∧
     ∃ (n : α → ℕ) (P S : α × List Bool → List Bool) (V : α × List Bool → ℕ),
       ComputableInPolyTime n enc encUnary ∧
-      ComputableInPolyTime P (encPair enc encBits) encBits ∧
-      ComputableInPolyTime S (encPair enc encBits) encBits ∧
-      ComputableInPolyTime V (encPair enc encBits) encNat ∧
+      ComputableInPolyTime P (encProd enc encBits) encBits ∧
+      ComputableInPolyTime S (encProd enc encBits) encBits ∧
+      ComputableInPolyTime V (encProd enc encBits) encNat ∧
       PreservesWidth n P ∧ PreservesWidth n S ∧
       SearchReducible enc enc R (endOfPotentialLineViolationRel n P S V) := by
   constructor
@@ -680,9 +680,9 @@ family. -/
 theorem mem_SOPL_iff_violation : R ∈ SOPL enc ↔ R ∈ FNP enc ∧
     ∃ (n : α → ℕ) (P S : α × List Bool → List Bool) (V : α × List Bool → ℕ),
       ComputableInPolyTime n enc encUnary ∧
-      ComputableInPolyTime P (encPair enc encBits) encBits ∧
-      ComputableInPolyTime S (encPair enc encBits) encBits ∧
-      ComputableInPolyTime V (encPair enc encBits) encNat ∧
+      ComputableInPolyTime P (encProd enc encBits) encBits ∧
+      ComputableInPolyTime S (encProd enc encBits) encBits ∧
+      ComputableInPolyTime V (encProd enc encBits) encNat ∧
       PreservesWidth n P ∧ PreservesWidth n S ∧
       SearchReducible enc enc R (sinkOfPotentialLineViolationRel n P S V) := by
   constructor
@@ -710,9 +710,9 @@ relation of [Fearnley et al., Definition 9][FearnleyGordonMehtaSavani2020] for a
 polynomial-time family lies in `EOPL`. -/
 theorem endOfPotentialLineViolationRel_mem_EOPL
     (hn : ComputableInPolyTime n enc encUnary)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBits)
-    (hS : ComputableInPolyTime S (encPair enc encBits) encBits)
-    (hV : ComputableInPolyTime V (encPair enc encBits) encNat)
+    (hP : ComputableInPolyTime P (encProd enc encBits) encBits)
+    (hS : ComputableInPolyTime S (encProd enc encBits) encBits)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encNat)
     (hP_len : PreservesWidth n P) (hS_len : PreservesWidth n S) :
     endOfPotentialLineViolationRel n P S V ∈ EOPL enc :=
   mem_EOPL_iff_violation.mpr ⟨endOfPotentialLineViolationRel_mem_FNP hn hP hS hV, n, P, S, V, hn,
@@ -722,9 +722,9 @@ theorem endOfPotentialLineViolationRel_mem_EOPL
 `SOPL`. -/
 theorem sinkOfPotentialLineViolationRel_mem_SOPL
     (hn : ComputableInPolyTime n enc encUnary)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBits)
-    (hS : ComputableInPolyTime S (encPair enc encBits) encBits)
-    (hV : ComputableInPolyTime V (encPair enc encBits) encNat)
+    (hP : ComputableInPolyTime P (encProd enc encBits) encBits)
+    (hS : ComputableInPolyTime S (encProd enc encBits) encBits)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encNat)
     (hP_len : PreservesWidth n P) (hS_len : PreservesWidth n S) :
     sinkOfPotentialLineViolationRel n P S V ∈ SOPL enc :=
   mem_SOPL_iff_violation.mpr ⟨sinkOfPotentialLineViolationRel_mem_FNP hn hP hS hV, n, P, S, V, hn,
@@ -777,7 +777,7 @@ theorem SOPL_subset_PPADS : SOPL enc ⊆ PPADS enc := by
 of two `B a = 2 ^ m a`, with the exponent `m a` computed in unary. This is the potential range
 `{0, …, 2 ^ m - 1}` of [Fearnley et al., Definition 9][FearnleyGordonMehtaSavani2020]. -/
 theorem exists_potentialBound (hn : ComputableInPolyTime n enc encUnary)
-    (hV : ComputableInPolyTime V (encPair enc encBits) encNat) :
+    (hV : ComputableInPolyTime V (encProd enc encBits) encNat) :
     ∃ m : α → ℕ, ComputableInPolyTime m enc encUnary ∧
       ∀ a u, u.length = n a → V (a, u) < 2 ^ m a := by
   obtain ⟨m, hm, hbits⟩ := exists_length_bits_le hn hV
@@ -827,10 +827,10 @@ private theorem sinkOfPotentialLineRel_of_localOptRel {B : α → ℕ}
 @[local fun_prop]
 private theorem computableInPolyTime_onPotentialLine
     (hn : ComputableInPolyTime n enc encUnary)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBits)
-    (hS : ComputableInPolyTime S (encPair enc encBits) encBits)
-    (hV : ComputableInPolyTime V (encPair enc encBits) encNat) :
-    ComputableInPolyTime (onPotentialLine n P S V) (encPair enc encBits) encBool := by
+    (hP : ComputableInPolyTime P (encProd enc encBits) encBits)
+    (hS : ComputableInPolyTime S (encProd enc encBits) encBits)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encNat) :
+    ComputableInPolyTime (onPotentialLine n P S V) (encProd enc encBits) encBool := by
   fun_prop [onPotentialLine]
 
 /-- **`SOPL ⊆ PLS`** [Göös et al.][GoosEtAl2022]: follow the pruned successor along potential

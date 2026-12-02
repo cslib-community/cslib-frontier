@@ -14,6 +14,7 @@ public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Data.Finset.Sort
 public import Mathlib.Data.Nat.Log
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
+import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.Linarith
@@ -373,13 +374,12 @@ private theorem optWelfareOn_subset_le {X Y : Finset N} {val : N → ℝ} {des :
   · exact hval i hi
   · exact le_rfl
 
-private theorem sum_union_le {α : Type*} [DecidableEq α] {s t : Finset α} {f : α → ℝ}
-    (hf : ∀ x ∈ s ∪ t, 0 ≤ f x) :
+private theorem sum_union_le {α β : Type*} [DecidableEq α] [AddCommMonoid β] [PartialOrder β]
+    [IsOrderedAddMonoid β] {s t : Finset α} {f : α → β} (hf : ∀ x ∈ s ∪ t, 0 ≤ f x) :
     ∑ x ∈ s ∪ t, f x ≤ ∑ x ∈ s, f x + ∑ x ∈ t, f x := by
-  have h := Finset.sum_union_inter (s₁ := s) (s₂ := t) (f := f)
-  have hinter : 0 ≤ ∑ x ∈ s ∩ t, f x :=
-    Finset.sum_nonneg fun x hx => hf x (Finset.mem_union_left _ (Finset.mem_inter.1 hx).1)
-  linarith
+  rw [← Finset.sum_union_inter]
+  exact le_add_of_nonneg_right
+    (Finset.sum_nonneg fun x hx => hf x (Finset.mem_union_left _ (Finset.mem_inter.1 hx).1))
 
 private theorem optWelfareOn_union_le [DecidableEq N] {X Y : Finset N} {val : N → ℝ}
     {des : N → Set (Finset M)} (hval : ∀ i ∈ X ∪ Y, 0 ≤ val i) :
@@ -749,6 +749,23 @@ private theorem wrapperState_succ_val {P : WrapperProc N M Strat} {σ : N → St
   simp only [wrapperState, wrapperRunHist, wrapperNext, TerminatedAt] at hnotT ⊢
   simp only [hnotT, ↓reduceIte]
 
+private theorem wrapperState_succ_val_of_mem {P : WrapperProc N M Strat} {σ : N → Strat} {j : ℕ}
+    (hnotT : ¬ TerminatedAt P σ j) {i : N}
+    (hi : i ∈ (P.proc σ (wrapperRunHist P σ j).2 (wrapperRunHist P σ j).1).1 ∪
+      (wrapperState P σ j).losers) :
+    (wrapperState P σ (j + 1)).val i = (wrapperState P σ j).val i :=
+  (wrapperState_succ_val hnotT i).trans (ite_eq_left hi)
+
+private theorem wrapperState_succ_val_of_notMem {P : WrapperProc N M Strat} {σ : N → Strat}
+    {j : ℕ} (hnotT : ¬ TerminatedAt P σ j) {i : N}
+    (hi : i ∉ (P.proc σ (wrapperRunHist P σ j).2 (wrapperRunHist P σ j).1).1 ∪
+      (wrapperState P σ j).losers) :
+    let cur := wrapperRunHist P σ j
+    let res := P.proc σ cur.2 cur.1
+    (wrapperState P σ (j + 1)).val i =
+      if P.chooseDouble (σ i) cur.2 cur.1 res.1 res.2 then 2 * cur.1.val i else 0 :=
+  (wrapperState_succ_val hnotT i).trans (ite_eq_right hi)
+
 private theorem wrapperNext_congr {P : WrapperProc N M Strat} {σ₁ σ₂ : N → Strat}
     {past : List (WrapperState N M)} {st : WrapperState N M}
     (hproc : P.proc σ₁ past st = P.proc σ₂ past st)
@@ -824,6 +841,19 @@ private theorem mem_losers_iff_val_eq_zero (P : WrapperProc N M Strat) (σ : N �
     · simp only [wrapperState, wrapperRunHist, wrapperNext, TerminatedAt] at ht ⊢
       simp only [ht, ↓reduceIte, Finset.mem_filter, Finset.mem_univ, true_and]
 
+/-- Winners chosen by the procedure that avoid the current losers keep their bids, so they also
+avoid the next losers. -/
+private theorem disjoint_succ_winners_losers {P : WrapperProc N M Strat} {σ : N → Strat} {j : ℕ}
+    (hnotT : ¬ TerminatedAt P σ j)
+    (hdisj : Disjoint (P.proc σ (wrapperRunHist P σ j).2 (wrapperRunHist P σ j).1).1
+      (wrapperState P σ j).losers) :
+    Disjoint (wrapperState P σ (j + 1)).winners (wrapperState P σ (j + 1)).losers := by
+  rw [wrapperState_succ_winners hnotT, Finset.disjoint_left]
+  intro i hiW hiL
+  rw [mem_losers_iff_val_eq_zero,
+    wrapperState_succ_val_of_mem hnotT (Finset.mem_union_left _ hiW)] at hiL
+  exact Finset.disjoint_left.1 hdisj hiW ((mem_losers_iff_val_eq_zero P σ j i).2 hiL)
+
 private theorem losers_subset_succ (P : WrapperProc N M Strat) (σ : N → Strat) (j : ℕ) :
     (wrapperState P σ j).losers ⊆ (wrapperState P σ (j + 1)).losers := by
   intro i hi
@@ -884,17 +914,7 @@ private theorem disjoint_winners_losers_of_isProperOn {P : WrapperProc N M Strat
   | succ j ih =>
     by_cases ht : TerminatedAt P σ j
     · rwa [wrapperState_succ_of_terminatedAt ht]
-    · have hdisj := (hproper j ht).2.1
-      rw [Finset.disjoint_left]
-      intro i hiW hiL
-      rw [mem_losers_iff_val_eq_zero] at hiL
-      simp only [wrapperState, wrapperRunHist, wrapperNext, TerminatedAt] at ht hiW hiL
-      simp only [ht, ↓reduceIte] at hiW hiL
-      have hnotL : i ∉ (wrapperRunHist P σ j).1.losers := Finset.disjoint_left.1 hdisj hiW
-      have hnz : (wrapperRunHist P σ j).1.val i ≠ 0 :=
-        mt (mem_losers_iff_val_eq_zero P σ j i).2 hnotL
-      simp only [Finset.mem_union, hiW, true_or, ↓reduceIte] at hiL
-      exact hnz hiL
+    · exact disjoint_succ_winners_losers ht (hproper j ht).2.1
 
 private theorem winners_pairwiseDisjoint_of_isProperOn {P : WrapperProc N M Strat} {σ : N → Strat}
     (hproper : P.IsProperOn σ) (j : ℕ) :
@@ -1117,6 +1137,44 @@ private def doubledAt (P : WrapperProc N M Strat) (σ : N → Strat) (i : N) (j 
     if i ∈ res.1 ∪ cur.1.losers then false
     else P.chooseDouble (σ i) cur.2 cur.1 res.1 res.2
 
+private theorem doubledAt_of_notMem {P : WrapperProc N M Strat} {σ : N → Strat} {j : ℕ}
+    (hnotT : ¬ TerminatedAt P σ j) {i : N}
+    (hi : i ∉ (P.proc σ (wrapperRunHist P σ j).2 (wrapperRunHist P σ j).1).1 ∪
+      (wrapperState P σ j).losers) :
+    let cur := wrapperRunHist P σ j
+    let res := P.proc σ cur.2 cur.1
+    doubledAt P σ i j = P.chooseDouble (σ i) cur.2 cur.1 res.1 res.2 :=
+  (ite_eq_right hnotT).trans (ite_eq_right hi)
+
+/-- A player that doubled in iteration `j` was an active nonwinner of a running iteration. -/
+private theorem notMem_of_doubledAt {P : WrapperProc N M Strat} {σ : N → Strat} {j : ℕ} {i : N}
+    (hd : doubledAt P σ i j = true) :
+    ¬ TerminatedAt P σ j ∧ i ∉ (P.proc σ (wrapperRunHist P σ j).2 (wrapperRunHist P σ j).1).1 ∪
+      (wrapperState P σ j).losers := by
+  dsimp only [doubledAt] at hd
+  split_ifs at hd with h1 h2
+  exact ⟨h1, h2⟩
+
+/-- The next bid of an active nonwinner: `2 v` if she doubled, `0` if she retired. -/
+private theorem wrapperState_succ_val_of_doubledAt {P : WrapperProc N M Strat} {σ : N → Strat}
+    {j : ℕ} (hnotT : ¬ TerminatedAt P σ j) {i : N}
+    (hi : i ∉ (P.proc σ (wrapperRunHist P σ j).2 (wrapperRunHist P σ j).1).1 ∪
+      (wrapperState P σ j).losers) :
+    (wrapperState P σ (j + 1)).val i =
+      if doubledAt P σ i j then 2 * (wrapperState P σ j).val i else 0 := by
+  rw [doubledAt_of_notMem hnotT hi]
+  exact wrapperState_succ_val_of_notMem hnotT hi
+
+/-- An active nonwinner that does not lose in iteration `j` doubled. -/
+private theorem doubledAt_of_notMem_losers {P : WrapperProc N M Strat} {σ : N → Strat} {j : ℕ}
+    (hnotT : ¬ TerminatedAt P σ j) {i : N}
+    (hi : i ∉ (P.proc σ (wrapperRunHist P σ j).2 (wrapperRunHist P σ j).1).1 ∪
+      (wrapperState P σ j).losers)
+    (hiL : i ∉ (wrapperState P σ (j + 1)).losers) : doubledAt P σ i j = true := by
+  rw [mem_losers_iff_val_eq_zero, wrapperState_succ_val_of_doubledAt hnotT hi] at hiL
+  by_contra h
+  exact hiL (ite_eq_right h)
+
 /-- Total number of times player `i` doubled before iteration `j`. -/
 private def doublingCount (P : WrapperProc N M Strat) (σ : N → Strat) (i : N) (j : ℕ) : ℕ :=
   ((Finset.range j).filter fun t => doubledAt P σ i t = true).card
@@ -1139,29 +1197,18 @@ private theorem val_eq_two_pow_doublingCount (P : WrapperProc N M Strat) (σ : N
         simp only [Finset.mem_filter, Finset.mem_range, lt_self_iff_false, false_and,
           not_false_eq_true]
       · simp only [add_zero]
-    by_cases ht : TerminatedAt P σ j
-    · have hdf : doubledAt P σ i j = false := by
-        simp only [doubledAt, TerminatedAt, wrapperState] at ht ⊢
-        simp only [ht, ↓reduceIte]
-      rw [wrapperState_succ_of_terminatedAt ht, hcount, hdf]
-      simpa only [Bool.false_eq_true, ↓reduceIte, add_zero] using hprev
-    · have hnz : (wrapperState P σ (j + 1)).val i ≠ 0 :=
-        mt (mem_losers_iff_val_eq_zero P σ (j + 1) i).2 hi
-      rw [hcount]
-      simp only [wrapperState, wrapperRunHist, wrapperNext, TerminatedAt, doubledAt]
-        at ht hprev hnz ⊢
-      simp only [ht, ↓reduceIte] at hnz ⊢
+    by_cases hd : doubledAt P σ i j = true
+    · obtain ⟨ht, hmem⟩ := notMem_of_doubledAt hd
+      rw [hcount, wrapperState_succ_val_of_doubledAt ht hmem]
+      simp only [hd, ↓reduceIte, hprev, pow_succ, mul_comm]
+    · rw [hcount, ite_eq_right hd, add_zero, ← hprev]
+      by_cases ht : TerminatedAt P σ j
+      · rw [wrapperState_succ_of_terminatedAt ht]
       by_cases hmem : i ∈ (P.proc σ (wrapperRunHist P σ j).2 (wrapperRunHist P σ j).1).1 ∪
-          (wrapperRunHist P σ j).1.losers
-      · simp only [hmem, ↓reduceIte, Bool.false_eq_true, add_zero]
-        exact hprev
-      · simp only [hmem, ↓reduceIte] at hnz ⊢
-        cases hch : P.chooseDouble (σ i) (wrapperRunHist P σ j).2 (wrapperRunHist P σ j).1
-            (P.proc σ (wrapperRunHist P σ j).2 (wrapperRunHist P σ j).1).1
-            (P.proc σ (wrapperRunHist P σ j).2 (wrapperRunHist P σ j).1).2
-        · simp only [hch, Bool.false_eq_true, ↓reduceIte] at hnz
-          exact absurd rfl hnz
-        · simp only [↓reduceIte, hprev, pow_succ, mul_comm]
+          (wrapperState P σ j).losers
+      · exact wrapperState_succ_val_of_mem ht hmem
+      · refine absurd ((mem_losers_iff_val_eq_zero P σ (j + 1) i).2 ?_) hi
+        rw [wrapperState_succ_val_of_doubledAt ht hmem, ite_eq_right hd]
 
 private theorem doublingCount_le_of_val_lt {P : WrapperProc N M Strat} {σ : N → Strat} {B : ℕ}
     (hbound : ∀ j i, (wrapperState P σ j).val i < 2 ^ (B + 1)) (i : N) (j : ℕ) :
@@ -1173,23 +1220,11 @@ private theorem doublingCount_le_of_val_lt {P : WrapperProc N M Strat} {σ : N �
   | succ j ih =>
     by_cases hd : doubledAt P σ i j = true
     · have hnotL : i ∉ (wrapperState P σ (j + 1)).losers := by
-        rw [mem_losers_iff_val_eq_zero]
-        have hnotT : ¬ TerminatedAt P σ j := by
-          intro ht
-          simp only [doubledAt, TerminatedAt, wrapperState] at ht hd
-          simp only [ht, ↓reduceIte, Bool.false_eq_true] at hd
-        simp only [doubledAt, TerminatedAt, wrapperState] at hnotT hd
-        simp only [hnotT, ↓reduceIte] at hd
-        have hnotMem : i ∉ (P.proc σ (wrapperRunHist P σ j).2 (wrapperRunHist P σ j).1).1 ∪
-            (wrapperRunHist P σ j).1.losers := by
-          intro hm
-          simp only [hm, ↓reduceIte, Bool.false_eq_true] at hd
-        have hnotLj : i ∉ (wrapperState P σ j).losers := fun h =>
-          hnotMem (Finset.mem_union_right _ h)
-        have hpos : 0 < (wrapperState P σ j).val i :=
-          Nat.pos_of_ne_zero (mt (mem_losers_iff_val_eq_zero P σ j i).2 hnotLj)
-        simp only [hnotMem, ↓reduceIte] at hd
-        simp only [wrapperState, wrapperRunHist, wrapperNext, hnotT, ↓reduceIte, hnotMem, hd]
+        obtain ⟨hnotT, hnotMem⟩ := notMem_of_doubledAt hd
+        have hpos : 0 < (wrapperState P σ j).val i := Nat.pos_of_ne_zero
+          (mt (mem_losers_iff_val_eq_zero P σ j i).2 fun h => hnotMem (Finset.mem_union_right _ h))
+        rw [mem_losers_iff_val_eq_zero, wrapperState_succ_val_of_doubledAt hnotT hnotMem,
+          ite_eq_left hd]
         exact mul_ne_zero two_ne_zero hpos.ne'
       have hpow : 2 ^ doublingCount P σ i (j + 1) < 2 ^ (B + 1) := by
         rw [← val_eq_two_pow_doublingCount P σ (j + 1) hnotL]
@@ -1238,19 +1273,8 @@ theorem WrapperProc.termRound_le_of_isProperOn {P : WrapperProc N M Strat} {σ :
         (wrapperRunHist P σ (2 * B)).1).1 ∪ (wrapperRunHist P σ (2 * B)).1.losers := by
       rw [wrapperState_succ_winners hnotT_prev] at hi₁W
       exact Finset.notMem_union.2 ⟨hi₁W, hi₁L_prev⟩
-    have hi₁_doubled : doubledAt P σ i₁ (2 * B) = true := by
-      have hnz : (wrapperState P σ (2 * B + 1)).val i₁ ≠ 0 :=
-        mt (mem_losers_iff_val_eq_zero P σ (2 * B + 1) i₁).2 hi₁L
-      rw [wrapperState_succ_val hnotT_prev i₁] at hnz
-      simp only [doubledAt, wrapperState, TerminatedAt] at hnotT_prev ⊢
-      simp only [hnotT_prev, ↓reduceIte, hi₁_not_mem] at hnz ⊢
-      cases hch : P.chooseDouble (σ i₁)
-          (wrapperRunHist P σ (2 * B)).2 (wrapperRunHist P σ (2 * B)).1
-          (P.proc σ (wrapperRunHist P σ (2 * B)).2 (wrapperRunHist P σ (2 * B)).1).1
-          (P.proc σ (wrapperRunHist P σ (2 * B)).2 (wrapperRunHist P σ (2 * B)).1).2
-      · simp only [hch, Bool.false_eq_true, ↓reduceIte] at hnz
-        exact absurd rfl hnz
-      · rfl
+    have hi₁_doubled : doubledAt P σ i₁ (2 * B) = true :=
+      doubledAt_of_notMem_losers hnotT_prev hi₁_not_mem hi₁L
     obtain ⟨i₂, hi₂W, hnotDisj⟩ := (hproper (2 * B) hnotT_prev).2.2.1 i₁ hi₁_not_mem
     have hne12 : i₁ ≠ i₂ := fun h => hi₁_not_mem (Finset.mem_union_left _ (h ▸ hi₂W))
     have hi₂W' : i₂ ∈ (wrapperState P σ (2 * B + 1)).winners := by
@@ -1283,20 +1307,8 @@ theorem WrapperProc.termRound_le_of_isProperOn {P : WrapperProc N M Strat} {σ :
           hkL (losers_mono P σ (Nat.succ_le_succ ht.le) h)
         have hkLt : k ∉ (wrapperState P σ t).losers := fun h =>
           hkLt1 (losers_subset_succ P σ t h)
-        have hnz : (wrapperState P σ (t + 1)).val k ≠ 0 :=
-          mt (mem_losers_iff_val_eq_zero P σ (t + 1) k).2 hkLt1
         rw [wrapperState_succ_winners hnotTt] at hkW
-        rw [wrapperState_succ_val hnotTt k] at hnz
-        have hnm : k ∉ (P.proc σ (wrapperRunHist P σ t).2 (wrapperRunHist P σ t).1).1 ∪
-            (wrapperRunHist P σ t).1.losers := Finset.notMem_union.2 ⟨hkW, hkLt⟩
-        simp only [doubledAt, wrapperState, TerminatedAt] at hnotTt ⊢
-        simp only [hnotTt, ↓reduceIte, hnm] at hnz ⊢
-        cases hch : P.chooseDouble (σ k) (wrapperRunHist P σ t).2 (wrapperRunHist P σ t).1
-            (P.proc σ (wrapperRunHist P σ t).2 (wrapperRunHist P σ t).1).1
-            (P.proc σ (wrapperRunHist P σ t).2 (wrapperRunHist P σ t).1).2
-        · simp only [hch, Bool.false_eq_true, ↓reduceIte] at hnz
-          exact absurd rfl hnz
-        · rfl
+        exact doubledAt_of_notMem_losers hnotTt (Finset.notMem_union.2 ⟨hkW, hkLt⟩) hkLt1
       by_cases h1 : i₁ ∈ (wrapperState P σ (t + 1)).winners
       · exact Or.inr (helper i₂ (fun h2 => hnotBothW ⟨h1, h2⟩) hi₂L)
       · exact Or.inl (helper i₁ h1 hi₁L)
@@ -1734,20 +1746,7 @@ private theorem ksmProc_isProperOn_and_hasImprovementOn (bundle : N → Finset M
         have hW' : (wrapperState P σ (j + 1)).winners =
             ksmExtendPareto bundle st.losers wBase :=
           wrapperState_succ_winners ht
-        refine ⟨?_, hW' ▸ hp_ext⟩
-        rw [Finset.disjoint_left]
-        intro i hiW hiL
-        rw [mem_losers_iff_val_eq_zero] at hiL
-        rw [hW'] at hiW
-        have hnotL : i ∉ st.losers := Finset.disjoint_left.1 hd_ext hiW
-        have hnz : st.val i ≠ 0 := mt (mem_losers_iff_val_eq_zero P σ j i).2 hnotL
-        have hval_eq : (wrapperState P σ (j + 1)).val i = st.val i := by
-          rw [wrapperState_succ_val ht i]
-          have hmem : i ∈ (P.proc σ (wrapperRunHist P σ j).2 (wrapperRunHist P σ j).1).1 ∪
-              (wrapperRunHist P σ j).1.losers := Finset.mem_union_left _ hiW
-          simp only [hmem, ↓reduceIte]
-          rfl
-        exact hnz (hval_eq.symm.trans hiL)
+        exact ⟨disjoint_succ_winners_losers ht hd_ext, hW' ▸ hp_ext⟩
   constructor
   · intro j _
     set st := wrapperState P σ j
@@ -1816,23 +1815,16 @@ theorem ksmDominantStrategy_isDominant (bundle : N → Finset M) (alg : (N → �
     have hproper₁ := (ksmProc_isProperOn_and_hasImprovementOn bundle halg_feas σ₁).1
     have hval_j1 : (wrapperState P σ₁ (j + 1)).val i =
         if st cur.2 cur.1 res.1 res.2 then 2 * cur.1.val i else 0 := by
-      rw [wrapperState_succ_val hnotT₁ i]
-      have hσ₁i : σ₁ i = st := Function.update_self i st σ
-      change (if i ∈ res.1 ∪ cur.1.losers then cur.1.val i
-        else if σ₁ i cur.2 cur.1 res.1 res.2 then 2 * cur.1.val i else 0) = _
-      simp only [hnotMem, hσ₁i, ↓reduceIte]
+      rw [wrapperState_succ_val_of_notMem hnotT₁ hnotMem, show σ₁ i = st from
+        Function.update_self i st σ]
+      rfl
     suffices hutil₁_le_zero : P.utility σ₁ p i ≤ 0 by exact hutil₁_le_zero.trans hutil₂_nonneg
     cases hst_ch : st cur.2 cur.1 res.1 res.2
     · exact utility_le_zero_of_val_eq_zero hproper₁ p hnotT₁
         (hval_j1.trans (by simp only [hst_ch, Bool.false_eq_true, ↓reduceIte]))
     · have hdom_false :
-          ksmDominantStrategy (M := M) i p.value cur.2 cur.1 res.1 res.2 = false := by
-        change st cur.2 cur.1 res.1 res.2 ≠
-          ksmDominantStrategy (M := M) i p.value cur.2 cur.1 res.1 res.2 at hch_ne
-        rw [hst_ch] at hch_ne
-        cases h2 : ksmDominantStrategy (M := M) i p.value cur.2 cur.1 res.1 res.2
-        · rfl
-        · exact absurd h2.symm hch_ne
+          ksmDominantStrategy (M := M) i p.value cur.2 cur.1 res.1 res.2 = false :=
+        Bool.eq_false_iff.2 fun h => hch_ne (hst_ch.trans h.symm)
       have hge_val : p.value ≤ ((wrapperState P σ₁ (j + 1)).val i : ℝ) := by
         simp only [hval_j1, hst_ch, ↓reduceIte, Nat.cast_mul, Nat.cast_ofNat]
         simp only [ksmDominantStrategy, decide_eq_false_iff_not, not_lt] at hdom_false
@@ -2045,11 +2037,6 @@ instance (G : Finset N) (s : N → Finset M) (cur b : Finset M) :
   unfold IsValidShrink
   infer_instance
 
-private theorem card_le_natSqrt_iff (k m : ℕ) :
-    k ≤ Nat.sqrt m ↔ (k : ℝ) ≤ Real.sqrt (m : ℝ) := by
-  rw [Nat.le_sqrt, Real.le_sqrt (Nat.cast_nonneg k) (Nat.cast_nonneg m), sq]
-  exact_mod_cast Iff.rfl
-
 /-- Descending bid order with deterministic tie-breaking by `≤` on `N`. -/
 private def oneCaRel (v : N → ℕ) (i k : N) : Prop :=
   v k < v i ∨ (v k = v i ∧ i ≤ k)
@@ -2117,19 +2104,54 @@ p. 325). -/
   else
     ⟨acc.wSet, acc.mSet, acc.gSet, sNext⟩
 
+/-- Admission of player `i`, holding the new bundle `b` under bundle assignment `s`, into one of
+the candidate sets `W_j`, `M_j`, `GREEDY_j` of `1-CA-PROC`. -/
+private def oneCaAdmit (i : N) (b : Finset M) (s : N → Finset M) (A : Finset N) : Finset N :=
+  if b.card ≤ Nat.sqrt (Fintype.card M) ∧ b ⊆ freeItems A s then insert i A else A
+
 omit [Fintype N] in
 private theorem oneCaStep_eq (σ : N → OneCaStrategy N M) (past : List (WrapperState N M))
     (st : WrapperState N M) (acc : OneCaAcc N M) (i : N) :
     oneCaStep σ past st acc i =
       let bNew := oneCaPickBundle σ past st acc i
       let sNext := Function.update acc.bundles i bNew
-      let updateSet (A : Finset N) :=
-        if bNew.card ≤ Nat.sqrt (Fintype.card M) then
-          if bNew ⊆ freeItems A sNext then insert i A else A
-        else A
-      ⟨updateSet acc.wSet, updateSet acc.mSet, updateSet acc.gSet, sNext⟩ := by
-  dsimp only [oneCaStep]
-  split_ifs <;> rfl
+      ⟨oneCaAdmit i bNew sNext acc.wSet, oneCaAdmit i bNew sNext acc.mSet,
+        oneCaAdmit i bNew sNext acc.gSet, sNext⟩ := by
+  dsimp only [oneCaStep, oneCaAdmit]
+  by_cases h : (oneCaPickBundle σ past st acc i).card ≤ Nat.sqrt (Fintype.card M) <;>
+    simp only [h, true_and, false_and, ↓reduceIte]
+
+omit [Fintype N] in
+private theorem oneCaAdmit_bounds (i : N) (b : Finset M) (s : N → Finset M) (A : Finset N) :
+    A ⊆ oneCaAdmit i b s A ∧ oneCaAdmit i b s A ⊆ insert i A := by
+  unfold oneCaAdmit
+  split_ifs
+  exacts [⟨Finset.subset_insert _ _, Subset.rfl⟩, ⟨Subset.rfl, Finset.subset_insert _ _⟩]
+
+omit [Fintype N] in
+private theorem freeItems_update_of_notMem {X : Finset N} {i : N} (hi : i ∉ X)
+    (s : N → Finset M) (b : Finset M) : freeItems X (Function.update s i b) = freeItems X s := by
+  rw [freeItems, freeItems, Finset.biUnion_congr rfl fun k hk =>
+    Function.update_of_ne (ne_of_mem_of_not_mem hk hi) b s]
+
+omit [Fintype N] in
+private theorem self_mem_oneCaAdmit (i : N) (b : Finset M) (s : N → Finset M) (A : Finset N) :
+    i ∈ oneCaAdmit i b s A ↔
+      i ∈ A ∨ (b.card ≤ Nat.sqrt (Fintype.card M) ∧ b ⊆ freeItems A s) := by
+  unfold oneCaAdmit
+  split_ifs with h <;> simp only [Finset.mem_insert_self, h, and_self, or_true, or_false]
+
+omit [Fintype N] in
+/-- Player `i` enters one of the candidate sets `W_j`, `M_j`, `GREEDY_j` at her own step iff her
+new bundle is small and free of that set's bundles. -/
+private theorem self_mem_oneCaStep {σ : N → OneCaStrategy N M} {past : List (WrapperState N M)}
+    {st : WrapperState N M} {acc : OneCaAcc N M} {i : N} {f : OneCaAcc N M → Finset N}
+    (hf : f = OneCaAcc.wSet ∨ f = OneCaAcc.mSet ∨ f = OneCaAcc.gSet) (hi : i ∉ f acc) :
+    i ∈ f (oneCaStep σ past st acc i) ↔
+      (oneCaPickBundle σ past st acc i).card ≤ Nat.sqrt (Fintype.card M) ∧
+        oneCaPickBundle σ past st acc i ⊆ freeItems (f acc) acc.bundles := by
+  rw [← freeItems_update_of_notMem hi acc.bundles (oneCaPickBundle σ past st acc i), oneCaStep_eq]
+  rcases hf with rfl | rfl | rfl <;> exact (self_mem_oneCaAdmit ..).trans (or_iff_right hi)
 
 omit [Fintype N] in
 private theorem oneCaStep_set_bounds (σ : N → OneCaStrategy N M)
@@ -2139,8 +2161,54 @@ private theorem oneCaStep_set_bounds (σ : N → OneCaStrategy N M)
       (acc.mSet ⊆ next.mSet ∧ next.mSet ⊆ insert i acc.mSet) ∧
       (acc.gSet ⊆ next.gSet ∧ next.gSet ⊆ insert i acc.gSet) := by
   simp only [oneCaStep_eq]
-  refine ⟨⟨?_, ?_⟩, ⟨?_, ?_⟩, ⟨?_, ?_⟩⟩ <;> split_ifs <;>
-    first | exact Finset.subset_insert _ _ | exact Subset.rfl
+  exact ⟨oneCaAdmit_bounds .., oneCaAdmit_bounds .., oneCaAdmit_bounds ..⟩
+
+omit [Fintype N] in
+/-- A valid shrink request of a non-winner is granted. -/
+private theorem oneCaPickBundle_of_valid {σ : N → OneCaStrategy N M}
+    {past : List (WrapperState N M)} {st : WrapperState N M} {acc : OneCaAcc N M} {i : N}
+    {b : Finset M} (hW : i ∉ st.winners)
+    (hsh : (σ i).shrink ⟨past, st, acc.wSet, acc.mSet, acc.gSet, acc.bundles⟩ = some b)
+    (hval : IsValidShrink acc.gSet acc.bundles (acc.bundles i) b) :
+    oneCaPickBundle σ past st acc i = b := by
+  simp only [oneCaPickBundle, hW, ↓reduceIte, hsh, hval]
+
+omit [Fintype N] in
+/-- Without a valid shrink request, the current bundle is kept. -/
+private theorem oneCaPickBundle_of_not_valid {σ : N → OneCaStrategy N M}
+    {past : List (WrapperState N M)} {st : WrapperState N M} {acc : OneCaAcc N M} {i : N}
+    (h : i ∉ st.winners → ∀ b,
+      (σ i).shrink ⟨past, st, acc.wSet, acc.mSet, acc.gSet, acc.bundles⟩ = some b →
+      ¬ IsValidShrink acc.gSet acc.bundles (acc.bundles i) b) :
+    oneCaPickBundle σ past st acc i = acc.bundles i := by
+  unfold oneCaPickBundle
+  split_ifs with hW
+  · rfl
+  · dsimp only
+    split
+    · next b hsh => simp only [h hW b hsh, ↓reduceIte]
+    · rfl
+
+omit [Fintype N] in
+private theorem oneCaPickBundle_cases (σ : N → OneCaStrategy N M)
+    (past : List (WrapperState N M)) (st : WrapperState N M) (acc : OneCaAcc N M) (i : N) :
+    oneCaPickBundle σ past st acc i = acc.bundles i ∨ (i ∉ st.winners ∧
+      IsValidShrink acc.gSet acc.bundles (acc.bundles i) (oneCaPickBundle σ past st acc i)) := by
+  by_cases h : ∃ b, i ∉ st.winners ∧
+      (σ i).shrink ⟨past, st, acc.wSet, acc.mSet, acc.gSet, acc.bundles⟩ = some b ∧
+      IsValidShrink acc.gSet acc.bundles (acc.bundles i) b
+  · obtain ⟨b, hW, hsh, hval⟩ := h
+    rw [oneCaPickBundle_of_valid hW hsh hval]
+    exact Or.inr ⟨hW, hval⟩
+  · exact Or.inl (oneCaPickBundle_of_not_valid fun hW b hsh hval => h ⟨b, hW, hsh, hval⟩)
+
+omit [Fintype N] in
+private theorem oneCaPickBundle_subset (σ : N → OneCaStrategy N M)
+    (past : List (WrapperState N M)) (st : WrapperState N M) (acc : OneCaAcc N M) (i : N) :
+    oneCaPickBundle σ past st acc i ⊆ acc.bundles i := by
+  rcases oneCaPickBundle_cases σ past st acc i with h | ⟨_, hval⟩
+  · exact h.le
+  · exact hval.2.1.trans Finset.inter_subset_right
 
 /-- Choose the highest-value allocation among `W_j`, `M_j`, `GREEDY_j`. -/
 private def oneCaSelectBest (v : N → ℕ) (acc : OneCaAcc N M) : Finset N :=
@@ -2159,6 +2227,14 @@ private def oneCaRunAcc (σ : N → OneCaStrategy N M) (past : List (WrapperStat
   match order with
   | [] => ⟨st.winners, ∅, ∅, st.bundle⟩
   | iMax :: _ => order.foldl (oneCaStep σ past st) ⟨st.winners, {iMax}, ∅, st.bundle⟩
+
+private theorem oneCaRunAcc_eq_foldl {σ : N → OneCaStrategy N M} {past : List (WrapperState N M)}
+    {st : WrapperState N M} {iMax : N} {tl : List N}
+    (hord : (Finset.univ.filter fun i => 0 < st.val i).sort (oneCaRel st.val) = iMax :: tl) :
+    oneCaRunAcc σ past st =
+      (iMax :: tl).foldl (oneCaStep σ past st) ⟨st.winners, {iMax}, ∅, st.bundle⟩ := by
+  dsimp only [oneCaRunAcc]
+  rw [hord]
 
 /-- **The `1-CA-PROC` subprocedure** ([Lavi2007], Definition 12.46, p. 325) for single-value
 combinatorial auctions. Initializes `s_i^0 = Finset.univ`. -/
@@ -2352,27 +2428,10 @@ private theorem oneCaStep_preserves_inv (σ : N → OneCaStrategy N M)
   set bNew := oneCaPickBundle σ past st acc i
   set sNext := Function.update acc.bundles i bNew
   have hbi_eq : acc.bundles i = st.bundle i := hinv.bundle_unvisited i hi_fresh
-  have hb_props :
-      bNew ⊆ acc.bundles i ∧ bNew.Nonempty ∧
-      (bNew = Finset.univ ∨ bNew.card ≤ Nat.sqrt (Fintype.card M)) ∧
-      (bNew ≠ acc.bundles i → i ∉ st.winners ∧
-        IsValidShrink acc.gSet acc.bundles (acc.bundles i) bNew) := by
-    simp only [bNew, oneCaPickBundle]
-    by_cases hW : i ∈ st.winners
-    · simp only [hW, ↓reduceIte]
-      exact ⟨Subset.rfl, hinv.bundle_nonempty i, hinv.bundle_dichotomy i, fun h => absurd rfl h⟩
-    · simp only [hW, ↓reduceIte]
-      cases hsh : (σ i).shrink ⟨past, st, acc.wSet, acc.mSet, acc.gSet, acc.bundles⟩ with
-      | none =>
-        exact ⟨Subset.rfl, hinv.bundle_nonempty i, hinv.bundle_dichotomy i, fun h => absurd rfl h⟩
-      | some b =>
-        by_cases hval : IsValidShrink acc.gSet acc.bundles (acc.bundles i) b
-        · simp only [hval, ↓reduceIte]
-          exact ⟨hval.2.1.trans Finset.inter_subset_right, hval.1, Or.inr hval.2.2,
-            fun _ => ⟨not_false, trivial⟩⟩
-        · simp only [hval, ↓reduceIte]
-          exact ⟨Subset.rfl, hinv.bundle_nonempty i, hinv.bundle_dichotomy i, fun h => absurd rfl h⟩
-  obtain ⟨hb_sub, hb_ne, hb_dich, hb_shrink⟩ := hb_props
+  have hb_sub : bNew ⊆ acc.bundles i := oneCaPickBundle_subset σ past st acc i
+  have hb_cases : bNew = acc.bundles i ∨
+      (i ∉ st.winners ∧ IsValidShrink acc.gSet acc.bundles (acc.bundles i) bNew) :=
+    oneCaPickBundle_cases σ past st acc i
   have hsNext_ne : ∀ k, k ≠ i → sNext k = acc.bundles k := fun k hk =>
     Function.update_of_ne hk bNew acc.bundles
   have hsNext_self : sNext i = bNew := Function.update_self i bNew acc.bundles
@@ -2382,7 +2441,7 @@ private theorem oneCaStep_preserves_inv (σ : N → OneCaStrategy N M)
     · subst hki
       have hiW : k ∈ st.winners := (hinv.w_diff_visited k hk).resolve_right hi_fresh
       rw [hsNext_self]
-      simp only [bNew, oneCaPickBundle, hiW, ↓reduceIte]
+      exact oneCaPickBundle_of_not_valid fun h => absurd hiW h
     · exact hsNext_ne k hki
   have hsNext_g : ∀ k ∈ acc.gSet, sNext k = acc.bundles k := fun k hk =>
     hsNext_ne k fun h => hi_fresh (h ▸ hinv.g_sub_visited k hk)
@@ -2410,35 +2469,27 @@ private theorem oneCaStep_preserves_inv (σ : N → OneCaStrategy N M)
   obtain ⟨⟨hsubW, hupperW⟩, ⟨hsubM, hupperM⟩, ⟨hsubG, hupperG⟩⟩ :=
     oneCaStep_set_bounds σ past st acc i
   have hpw_update (A : Finset N) (hA : (A : Set N).PairwiseDisjoint sNext) :
-      ((if bNew.card ≤ Nat.sqrt (Fintype.card M) then
-          if bNew ⊆ freeItems A sNext then insert i A else A
-        else A : Finset N) : Set N).PairwiseDisjoint sNext := by
-    split_ifs with hsmall hfree
+      (oneCaAdmit i bNew sNext A : Set N).PairwiseDisjoint sNext := by
+    unfold oneCaAdmit
+    split_ifs with h
     · rw [Finset.coe_insert]
       exact hA.insert fun k hk _ => by
         rw [hsNext_self]
-        exact (subset_freeItems_iff A sNext bNew).1 hfree k hk
-    · exact hA
+        exact (subset_freeItems_iff A sNext bNew).1 h.2 k hk
     · exact hA
   have hpareto_step : ∀ (S : Finset N),
       (∀ k ∈ visited, k ∉ S → (acc.bundles k).card ≤ Nat.sqrt (Fintype.card M) →
         ∃ l ∈ S, ¬ Disjoint (acc.bundles k) (acc.bundles l)) →
-      ∀ (S' : Finset N),
-        S' = (if bNew.card ≤ Nat.sqrt (Fintype.card M) then
-                if bNew ⊆ freeItems S sNext then insert i S else S
-              else S) →
-        S ⊆ S' →
-        (∀ l ∈ S, sNext l = acc.bundles l) →
-        ∀ k ∈ i :: visited, k ∉ S' → (sNext k).card ≤ Nat.sqrt (Fintype.card M) →
-          ∃ l ∈ S', ¬ Disjoint (sNext k) (sNext l) := by
-    intro S hpar S' hS' hSS' hseq k hk hkNotS' hkCard
+      (∀ l ∈ S, sNext l = acc.bundles l) →
+      ∀ k ∈ i :: visited, k ∉ oneCaAdmit i bNew sNext S →
+        (sNext k).card ≤ Nat.sqrt (Fintype.card M) →
+        ∃ l ∈ oneCaAdmit i bNew sNext S, ¬ Disjoint (sNext k) (sNext l) := by
+    intro S hpar hseq k hk hkNotS' hkCard
+    have hSS' := (oneCaAdmit_bounds i bNew sNext S).1
     rcases List.mem_cons.1 hk with rfl | hkvis
     · rw [hsNext_self] at hkCard ⊢
-      have hnotFree : ¬ bNew ⊆ freeItems S sNext := by
-        intro hf
-        apply hkNotS'
-        rw [hS']
-        simp only [hkCard, hf, ↓reduceIte, Finset.mem_insert_self]
+      have hnotFree : ¬ bNew ⊆ freeItems S sNext := fun hf =>
+        hkNotS' ((self_mem_oneCaAdmit ..).2 (Or.inr ⟨hkCard, hf⟩))
       rw [subset_freeItems_iff] at hnotFree
       push Not at hnotFree
       obtain ⟨l, hl, hnd⟩ := hnotFree
@@ -2447,8 +2498,6 @@ private theorem oneCaStep_preserves_inv (σ : N → OneCaStrategy N M)
       rw [hsNext_ne k hkne] at hkCard ⊢
       obtain ⟨l, hl, hnd⟩ := hpar k hkvis (fun h => hkNotS' (hSS' h)) hkCard
       exact ⟨l, hSS' hl, by rw [hseq l hl]; exact hnd⟩
-  have hseq_m : i ∉ acc.mSet → ∀ l ∈ acc.mSet, sNext l = acc.bundles l := fun hni l hl =>
-    hsNext_ne l fun h => hni (h ▸ hl)
   refine ⟨⟨?_, ?_, ?_, hinv.stW_sub_w.trans hsubW, hsubM hinv.iMax_mem_m, ?_, ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, hsubW, hsubM, hsubG, fun k hk => by
     rw [hbundles_eq]; exact hsNext_ne k hk⟩
@@ -2477,11 +2526,17 @@ private theorem oneCaStep_preserves_inv (σ : N → OneCaStrategy N M)
     rw [hsNext_w k (hinv.stW_sub_w hk)]; exact hinv.bundle_winners k hk
   · intro k; rw [hbundles_eq]
     by_cases hki : k = i
-    · subst hki; rw [hsNext_self]; exact hb_ne
+    · subst hki; rw [hsNext_self]
+      rcases hb_cases with h | ⟨_, hval⟩
+      · rw [h]; exact hinv.bundle_nonempty k
+      · exact hval.1
     · rw [hsNext_ne k hki]; exact hinv.bundle_nonempty k
   · intro k; rw [hbundles_eq]
     by_cases hki : k = i
-    · subst hki; rw [hsNext_self]; exact hb_dich
+    · subst hki; rw [hsNext_self]
+      rcases hb_cases with h | ⟨_, hval⟩
+      · rw [h]; exact hinv.bundle_dichotomy k
+      · exact Or.inr hval.2.2
     · rw [hsNext_ne k hki]; exact hinv.bundle_dichotomy k
   · rw [hbundles_eq, hW_eq]
     exact hpw_update acc.wSet hw_pw0
@@ -2491,46 +2546,36 @@ private theorem oneCaStep_preserves_inv (σ : N → OneCaStrategy N M)
     exact hpw_update acc.gSet hg_pw0
   · intro k hk; rw [hbundles_eq]
     rw [hG_eq] at hk
-    split_ifs at hk with hc hf
-    · rcases Finset.mem_insert.1 hk with rfl | hk'
-      · rwa [hsNext_self]
-      · rw [hsNext_g k hk']; exact hinv.g_small k hk'
-    · rw [hsNext_g k hk]; exact hinv.g_small k hk
-    · rw [hsNext_g k hk]; exact hinv.g_small k hk
+    by_cases hkG : k ∈ acc.gSet
+    · rw [hsNext_g k hkG]; exact hinv.g_small k hkG
+    · obtain rfl := (Finset.mem_insert.1 ((oneCaAdmit_bounds ..).2 hk)).resolve_right hkG
+      rw [hsNext_self]
+      exact (((self_mem_oneCaAdmit ..).1 hk).resolve_left hkG).1
   · intro k hk hcardM hltM
     rw [hbundles_eq] at hltM
     rcases List.mem_cons.1 hk with rfl | hkvis
     · rw [hsNext_self] at hltM
-      have hne_b : bNew ≠ acc.bundles k := fun heq => by
-        rw [heq, hbi_eq] at hltM; omega
-      obtain ⟨_, hval⟩ := hb_shrink hne_b
-      have hfree_next : bNew ⊆ freeItems acc.gSet sNext := by
-        rw [subset_freeItems_iff]
-        intro l hl
-        rw [hsNext_g l hl]
-        exact (subset_freeItems_iff acc.gSet acc.bundles bNew).1
-          (hval.2.1.trans Finset.inter_subset_left) l hl
-      rw [hG_eq]
-      change k ∈ (if bNew.card ≤ Nat.sqrt (Fintype.card M) then
-        if bNew ⊆ freeItems acc.gSet sNext then insert k acc.gSet else acc.gSet
-        else acc.gSet)
-      simp only [hval.2.2, hfree_next, ↓reduceIte, Finset.mem_insert_self]
+      have hkG : k ∉ acc.gSet := fun h => hi_fresh (hinv.g_sub_visited k h)
+      rcases hb_cases with h | ⟨_, hval⟩
+      · exact absurd hcardM (by rw [← hbi_eq, ← h]; exact hltM.ne)
+      · exact (self_mem_oneCaStep (f := OneCaAcc.gSet) (.inr (.inr rfl)) hkG).2
+          ⟨hval.2.2, hval.2.1.trans Finset.inter_subset_left⟩
     · have hkne : k ≠ i := fun h => hi_fresh (h ▸ hkvis)
       rw [hsNext_ne k hkne] at hltM
       exact hsubG (hinv.g_first_shrink k hkvis hcardM hltM)
+  · rw [hbundles_eq, hW_eq]
+    exact hpareto_step acc.wSet hinv.w_pareto hsNext_w
   · rw [hbundles_eq]
-    exact hpareto_step acc.wSet hinv.w_pareto _ hW_eq hsubW hsNext_w
-  · intro k hk hkNotM hkCard
-    rw [hbundles_eq] at hkCard ⊢
     by_cases hiM : i ∈ acc.mSet
-    · have hkne : k ≠ i := fun h => hkNotM (hsubM (h ▸ hiM))
+    · intro k hk hkNotM _
+      have hkne : k ≠ i := fun h => hkNotM (hsubM (h ▸ hiM))
       have hkvis : k ∈ visited := (List.mem_cons.1 hk).resolve_left hkne
-      have hiEqMax : i = iMax := (hinv.m_diff_visited i hiM).resolve_right hi_fresh
-      rw [hiMax_first hiEqMax] at hkvis
+      rw [hiMax_first ((hinv.m_diff_visited i hiM).resolve_right hi_fresh)] at hkvis
       exact absurd hkvis List.not_mem_nil
-    · exact hpareto_step acc.mSet hinv.m_pareto _ hM_eq hsubM (hseq_m hiM) k hk hkNotM hkCard
-  · rw [hbundles_eq]
-    exact hpareto_step acc.gSet hinv.g_pareto _ hG_eq hsubG hsNext_g
+    · rw [hM_eq]
+      exact hpareto_step acc.mSet hinv.m_pareto fun l hl => hsNext_ne l fun h => hiM (h ▸ hl)
+  · rw [hbundles_eq, hG_eq]
+    exact hpareto_step acc.gSet hinv.g_pareto hsNext_g
 
 omit [Fintype N] in
 private theorem oneCaFold_preserves_inv (σ : N → OneCaStrategy N M)
@@ -2658,7 +2703,7 @@ private theorem oneCaRunAcc_inv (σ : N → OneCaStrategy N M)
     (hnotT : st.winners ∪ st.losers ≠ Finset.univ) :
     let active := Finset.univ.filter fun i => 0 < st.val i
     let order := active.sort (oneCaRel st.val)
-    ∃ iMax : N, order.head? = some iMax ∧
+    ∃ iMax : N, (∃ tl, order = iMax :: tl) ∧
       iMax ∈ active ∧
       (∀ k ∈ active, st.val k ≤ st.val iMax) ∧
       OneCaFoldInv st active iMax order.reverse (oneCaRunAcc σ past st) ∧
@@ -2716,12 +2761,7 @@ private theorem oneCaRunAcc_inv (σ : N → OneCaStrategy N M)
     obtain ⟨hfold_inv, _, _, _, _, _, _, _⟩ := oneCaFold_preserves_inv σ past st active iMax
       (iMax :: tl) [] ⟨st.winners, {iMax}, ∅, st.bundle⟩ hinit_inv hnodup
       (fun x hx => (hmem_iff x).1 hx) (fun _ _ => List.not_mem_nil) hfirst
-    have hrun_eq : oneCaRunAcc σ past st =
-        (iMax :: tl).foldl (oneCaStep σ past st) ⟨st.winners, {iMax}, ∅, st.bundle⟩ := by
-      dsimp only [oneCaRunAcc]
-      rw [show (Finset.univ.filter fun i => 0 < st.val i).sort (oneCaRel st.val) = iMax :: tl from
-        hord]
-    rw [List.append_nil, ← hrun_eq] at hfold_inv
+    rw [List.append_nil, ← oneCaRunAcc_eq_foldl hord] at hfold_inv
     set acc := oneCaRunAcc σ past st
     set Wout := oneCaSelectBest st.val acc
     obtain ⟨hchoice, hgeW, hgeM, _⟩ := oneCaSelectBest_props st.val acc
@@ -2768,8 +2808,8 @@ private theorem oneCaRunAcc_inv (σ : N → OneCaStrategy N M)
         · exact hfold_inv.g_pareto i hi_rev hi.1 hsmall
     have himp : ∑ i ∈ st.winners, st.val i ≤ ∑ i ∈ Wout, st.val i :=
       (Finset.sum_le_sum_of_subset hfold_inv.stW_sub_w).trans hgeW
-    refine ⟨iMax, by rw [show active.sort (oneCaRel st.val) = iMax :: tl from hord]; rfl,
-      hiMax_act, hiMax_ge, ?_, hWout_pw, hWout_disj, hpareto, hfold_inv.bundle_sub, himp⟩
+    refine ⟨iMax, ⟨tl, hord⟩, hiMax_act, hiMax_ge, ?_, hWout_pw, hWout_disj, hpareto,
+      hfold_inv.bundle_sub, himp⟩
     rw [show active.sort (oneCaRel st.val) = iMax :: tl from hord]
     exact hfold_inv
 
@@ -2792,21 +2832,8 @@ private theorem oneCaStateInv_of_run [Nonempty M] (σ : N → OneCaStrategy N M)
       have hB' : (wrapperState oneCaProc σ (j + 1)).bundle =
           (oneCaRunAcc σ cur.2 cur.1).bundles :=
         wrapperState_succ_bundle ht
-      refine ⟨?_, hW' ▸ hB' ▸ hpw, hB' ▸ hfold.bundle_nonempty, hB' ▸ hfold.bundle_dichotomy⟩
-      rw [Finset.disjoint_left]
-      intro i hiW hiL
-      rw [mem_losers_iff_val_eq_zero] at hiL
-      rw [hW'] at hiW
-      have hnotL : i ∉ cur.1.losers := Finset.disjoint_left.1 hdisj hiW
-      have hnz : cur.1.val i ≠ 0 := mt (mem_losers_iff_val_eq_zero oneCaProc σ j i).2 hnotL
-      have hval_eq : (wrapperState oneCaProc σ (j + 1)).val i = cur.1.val i := by
-        rw [wrapperState_succ_val ht i]
-        have hmem : i ∈ (oneCaProc.proc σ cur.2 cur.1).1 ∪ cur.1.losers :=
-          Finset.mem_union_left _ hiW
-        change (if i ∈ (oneCaProc.proc σ cur.2 cur.1).1 ∪ cur.1.losers then cur.1.val i
-          else _) = cur.1.val i
-        simp only [hmem, ↓reduceIte]
-      exact hnz (hval_eq.symm.trans hiL)
+      exact ⟨disjoint_succ_winners_losers ht hdisj, hW' ▸ hB' ▸ hpw, hB' ▸ hfold.bundle_nonempty,
+        hB' ▸ hfold.bundle_dichotomy⟩
 
 private theorem oneCaProc_isProperOn [Nonempty M] (σ : N → OneCaStrategy N M) :
     (oneCaProc (N := N) (M := M)).IsProperOn σ := by
@@ -2863,7 +2890,7 @@ private theorem oneCaRunAcc_split_at (σ : N → OneCaStrategy N M)
     let order := active.sort (oneCaRel st.val)
     ∃ (pre suf : List N) (iMax : N) (accBefore : OneCaAcc N M),
       order = pre ++ i :: suf ∧
-      order.head? = some iMax ∧
+      (∃ tl, order = iMax :: tl) ∧
       accBefore = pre.foldl (oneCaStep σ past st) ⟨st.winners, {iMax}, ∅, st.bundle⟩ ∧
       (∀ k ∈ pre, st.val i ≤ st.val k) ∧
       i ∉ pre ∧ i ∉ suf ∧
@@ -2907,49 +2934,38 @@ private theorem oneCaRunAcc_split_at (σ : N → OneCaStrategy N M)
     rcases hrel with hlt | ⟨heq, _⟩
     · exact hlt.le
     · exact heq.le
-  obtain ⟨iMax, hhead, hiMax_act, _, _, _, _, _, _, _⟩ :=
+  obtain ⟨iMax, ⟨tl, hord⟩, hiMax_act, _, _, _, _, _, _, _⟩ :=
     oneCaRunAcc_inv σ past st hlos hst hnotT
-  change order.head? = some iMax at hhead
+  -- `iMax` heads the order: either it is `i` (and `pre = []`) or it heads `pre`.
+  have hhead_cases : (pre = [] ∧ i = iMax) ∨ iMax ∈ pre := by
+    have h : pre ++ i :: suf = iMax :: tl := hsplit.symm.trans hord
+    cases pre with
+    | nil => exact .inl ⟨rfl, (List.cons.inj h).1⟩
+    | cons a l => exact .inr ((List.cons.inj h).1 ▸ List.mem_cons_self)
   have hinit_inv : OneCaFoldInv st active iMax [] ⟨st.winners, {iMax}, ∅, st.bundle⟩ :=
     oneCaFoldInv_init hlos hst hiMax_act
   have hpre_first : ∀ x ∈ pre, x = iMax → ([] : List N) = [] ∧ pre.head? = some iMax := by
     intro x hx rfl
-    refine ⟨rfl, ?_⟩
-    cases hpre : pre with
-    | nil => rw [hpre] at hx; exact absurd hx List.not_mem_nil
-    | cons a l =>
-      rw [hpre] at hsplit
-      rw [hsplit, List.cons_append, List.head?_cons] at hhead
-      exact hhead
+    have h : pre ++ i :: suf = x :: tl := hsplit.symm.trans hord
+    cases pre with
+    | nil => exact absurd hx List.not_mem_nil
+    | cons a l => exact ⟨rfl, by rw [(List.cons.inj h).1]; rfl⟩
   obtain ⟨hinv_pre, _, _, _, _, _, _, _⟩ := oneCaFold_preserves_inv σ past st active iMax
     pre [] ⟨st.winners, {iMax}, ∅, st.bundle⟩ hinit_inv hpre_nodup
     (fun x hx => hmem_act x (List.mem_append_left _ hx)) (fun _ _ => List.not_mem_nil) hpre_first
   rw [List.append_nil] at hinv_pre
   set accBefore := pre.foldl (oneCaStep σ past st) ⟨st.winners, {iMax}, ∅, st.bundle⟩
-  have hi_first : i = iMax → pre.reverse = [] := by
-    intro rfl
-    cases hpre : pre with
-    | nil => rfl
-    | cons a l =>
-      rw [hpre] at hsplit
-      have hhead' : a = i := by
-        rw [hsplit, List.cons_append, List.head?_cons, Option.some.injEq] at hhead
-        exact hhead
-      exact absurd (hpre ▸ hhead' ▸ List.mem_cons_self) hi_not_pre
+  have hi_first : i = iMax → pre.reverse = [] := fun h => by
+    rcases hhead_cases with ⟨hp, _⟩ | hp
+    · rw [hp]; rfl
+    · exact absurd (h ▸ hp) hi_not_pre
   obtain ⟨hinv_mid, hsubW_i, hsubM_i, hsubG_i, hbun_i⟩ := oneCaStep_preserves_inv σ past st active
     iMax pre.reverse accBefore i hinv_pre hi_act (by rwa [List.mem_reverse]) hi_first
   have hsuf_first : ∀ x ∈ suf, x = iMax → i :: pre.reverse = [] ∧ suf.head? = some iMax := by
     intro x hx rfl
-    have hneq_i : x ≠ i := fun h => hi_not_suf (h ▸ hx)
-    cases hpre : pre with
-    | nil =>
-      rw [hpre, List.nil_append] at hsplit
-      rw [hsplit, List.head?_cons, Option.some.injEq] at hhead
-      exact absurd hhead.symm hneq_i
-    | cons a l =>
-      rw [hpre] at hsplit
-      rw [hsplit, List.cons_append, List.head?_cons, Option.some.injEq] at hhead
-      exact absurd (hpre ▸ hhead ▸ List.mem_cons_self) (hdisj_ps x hx)
+    rcases hhead_cases with ⟨_, rfl⟩ | hp
+    · exact absurd hx hi_not_suf
+    · exact absurd hp (hdisj_ps x hx)
   obtain ⟨_, hsubW_s, hsubM_s, hsubG_s, hbun_s, hnotW_s, hnotM_s, hnotG_s⟩ :=
     oneCaFold_preserves_inv σ past st active iMax suf (i :: pre.reverse)
       (oneCaStep σ past st accBefore i) hinv_mid hsuf_nodup
@@ -2961,21 +2977,9 @@ private theorem oneCaRunAcc_split_at (σ : N → OneCaStrategy N M)
       hsuf_first
   have hrun_eq : oneCaRunAcc σ past st =
       suf.foldl (oneCaStep σ past st) (oneCaStep σ past st accBefore i) := by
-    have hfold_eq : order.foldl (oneCaStep σ past st) ⟨st.winners, {iMax}, ∅, st.bundle⟩ =
-        suf.foldl (oneCaStep σ past st) (oneCaStep σ past st accBefore i) := by
-      rw [hsplit, List.foldl_append, List.foldl_cons]
-    cases hord : order with
-    | nil => rw [hord] at hhead; simp only [List.head?_nil, reduceCtorEq] at hhead
-    | cons a l =>
-      rw [hord, List.head?_cons, Option.some.injEq] at hhead
-      subst hhead
-      dsimp only [oneCaRunAcc]
-      rw [show (Finset.univ.filter fun k => 0 < st.val k).sort (oneCaRel st.val) = a :: l from
-        hord]
-      dsimp only
-      rw [← hord, hfold_eq]
-  refine ⟨pre, suf, iMax, accBefore, hsplit, hhead, rfl, hpre_ge, hi_not_pre, hi_not_suf, hinv_pre,
-    hinv_pre.bundle_unvisited i (by rwa [List.mem_reverse]), hrun_eq,
+    rw [oneCaRunAcc_eq_foldl hord, hord.symm.trans hsplit, List.foldl_append, List.foldl_cons]
+  refine ⟨pre, suf, iMax, accBefore, hsplit, ⟨tl, hord⟩, rfl, hpre_ge, hi_not_pre, hi_not_suf,
+    hinv_pre, hinv_pre.bundle_unvisited i (by rwa [List.mem_reverse]), hrun_eq,
     hsubW_i.trans (hrun_eq ▸ hsubW_s), hsubM_i.trans (hrun_eq ▸ hsubM_s),
     hsubG_i.trans (hrun_eq ▸ hsubG_s), hrun_eq ▸ hsubW_s, hrun_eq ▸ hsubM_s, hrun_eq ▸ hsubG_s,
     by rw [hrun_eq]; exact hbun_s i hi_not_suf,
@@ -3077,21 +3081,14 @@ theorem dominateOneCaStrategy_veryWeaklyDominates [Nonempty M] (p : SingleValueP
       change i ∉ W' ∪ cur.1.losers at hnotMem
       have hval_j1 : (wrapperState P σ₁ (j + 1)).val i =
           if st.double cur.2 cur.1 W' s' then 2 * cur.1.val i else 0 := by
-        rw [wrapperState_succ_val hnotT₁ i]
-        have hσ₁i : σ₁ i = st := Function.update_self i st σ
-        change (if i ∈ W' ∪ cur.1.losers then cur.1.val i
-          else if (σ₁ i).double cur.2 cur.1 W' s' then 2 * cur.1.val i else 0) = _
-        simp only [hnotMem, hσ₁i, ↓reduceIte]
+        rw [wrapperState_succ_val_of_notMem hnotT₁ hnotMem, show σ₁ i = st from
+          Function.update_self i st σ]
+        rfl
       cases hst_ch : st.double cur.2 cur.1 W' s'
       · exact utility_le_zero_of_val_eq_zero hproper₁ p hnotT₁
           (hval_j1.trans (by simp only [hst_ch, Bool.false_eq_true, ↓reduceIte]))
-      · have hdom_false : (dominateOneCaStrategy p i st).double cur.2 cur.1 W' s' = false := by
-          change st.double cur.2 cur.1 W' s' ≠
-            (dominateOneCaStrategy p i st).double cur.2 cur.1 W' s' at hch_ne
-          rw [hst_ch] at hch_ne
-          cases h2 : (dominateOneCaStrategy p i st).double cur.2 cur.1 W' s'
-          · rfl
-          · exact absurd h2.symm hch_ne
+      · have hdom_false : (dominateOneCaStrategy p i st).double cur.2 cur.1 W' s' = false :=
+          Bool.eq_false_iff.2 fun h => hch_ne (hst_ch.trans h.symm)
         have hge_val : p.value ≤ ((wrapperState P σ₁ (j + 1)).val i : ℝ) := by
           simp only [hval_j1, hst_ch, ↓reduceIte, Nat.cast_mul, Nat.cast_ofNat]
           simp only [dominateOneCaStrategy] at hdom_false
@@ -3132,20 +3129,11 @@ theorem dominateOneCaStrategy_veryWeaklyDominates [Nonempty M] (p : SingleValueP
           oneCaPickBundle σ₂ cur.2 cur.1 accBefore i := by
         intro hpick
         apply hproc_eq
-        have hord_cases : ∃ tl, (Finset.univ.filter fun k => 0 < cur.1.val k).sort
-            (oneCaRel cur.1.val) = iMax :: tl := by
-          cases hord :
-              (Finset.univ.filter fun k => 0 < cur.1.val k).sort (oneCaRel cur.1.val) with
-          | nil => rw [hord] at hhead; simp only [List.head?_nil, reduceCtorEq] at hhead
-          | cons a l =>
-            rw [hord, List.head?_cons, Option.some.injEq] at hhead
-            exact ⟨l, hhead ▸ rfl⟩
-        obtain ⟨tl, hord⟩ := hord_cases
+        obtain ⟨tl, hord⟩ := hhead
         have hrun₂ : oneCaRunAcc σ₂ cur.2 cur.1 =
             suf.foldl (oneCaStep σ₂ cur.2 cur.1)
               (oneCaStep σ₂ cur.2 cur.1 accBefore i) := by
-          simp only [oneCaRunAcc, hord]
-          rw [← hord, hsplit, List.foldl_append, List.foldl_cons,
+          rw [oneCaRunAcc_eq_foldl hord, ← hord, hsplit, List.foldl_append, List.foldl_cons,
             ← hfold_agree pre _ hi_not_pre, ← hacc_def]
         have hstep_eq : oneCaStep σ₁ cur.2 cur.1 accBefore i =
             oneCaStep σ₂ cur.2 cur.1 accBefore i := by
@@ -3165,13 +3153,8 @@ theorem dominateOneCaStrategy_veryWeaklyDominates [Nonempty M] (p : SingleValueP
           IsValidShrink accBefore.gSet accBefore.bundles (cur.1.bundle i) b ∧ b ∉ p.desired
       · -- Violation 1: `st` shrunk to a valid but undesired bundle `b ∉ p.desired`.
         obtain ⟨b, hsh, hval, hbNotD⟩ := hst_undes
-        have hpick₁ : oneCaPickBundle σ₁ cur.2 cur.1 accBefore i = b := by
-          simp only [oneCaPickBundle, hiNotW, ↓reduceIte, hσ₁i, hbi_eq]
-          change (match st.shrink view with
-            | some b' => if IsValidShrink accBefore.gSet accBefore.bundles (cur.1.bundle i) b'
-                then b' else cur.1.bundle i
-            | none => cur.1.bundle i) = b
-          simp only [hsh, hval, ↓reduceIte]
+        have hpick₁ : oneCaPickBundle σ₁ cur.2 cur.1 accBefore i = b :=
+          oneCaPickBundle_of_valid hiNotW (by rwa [hσ₁i]) (by rwa [hbi_eq])
         have hB_j1 : (wrapperState P σ₁ (j + 1)).bundle i = b := by
           have hB' : (wrapperState P σ₁ (j + 1)).bundle i =
               (oneCaRunAcc σ₁ cur.2 cur.1).bundles i :=
@@ -3190,122 +3173,64 @@ theorem dominateOneCaStrategy_veryWeaklyDominates [Nonempty M] (p : SingleValueP
         · simp only [SingleValuePlayer.eval_empty, sub_zero, le_refl]
         · simp only [SingleValuePlayer.eval_empty, sub_zero, le_refl]
       · -- Violation 2: `st` stayed silent while `IsLoserIfSilent p i view` held!
-        have hsilent : oneCaPickBundle σ₁ cur.2 cur.1 accBefore i = cur.1.bundle i := by
-          simp only [oneCaPickBundle, hiNotW, ↓reduceIte, hσ₁i, hbi_eq]
-          cases hsh : st.shrink view with
-          | none => rfl
-          | some b =>
-            by_cases hval : IsValidShrink accBefore.gSet accBefore.bundles (cur.1.bundle i) b
-            · have hdes : b ∈ p.desired := by
-                by_contra hnd
-                exact hst_undes ⟨b, hsh, hval, hnd⟩
-              exfalso
-              apply hpick_ne
-              simp only [oneCaPickBundle, hiNotW, ↓reduceIte, hσ₁i, hσ₂i, hbi_eq]
-              change (match st.shrink view with
-                | some b' => if IsValidShrink accBefore.gSet accBefore.bundles (cur.1.bundle i) b'
-                    then b' else cur.1.bundle i
-                | none => cur.1.bundle i) =
-                (match (dominateOneCaStrategy p i st).shrink view with
-                | some b' => if IsValidShrink accBefore.gSet accBefore.bundles (cur.1.bundle i) b'
-                    then b' else cur.1.bundle i
-                | none => cur.1.bundle i)
-              simp only [dominateOneCaStrategy, view, hsh, hval, hdes, and_self, ↓reduceIte]
-            · simp only [hval, ↓reduceIte]
+        push Not at hst_undes
+        -- A valid request by `st` is desired, so `dominateOneCaStrategy` would make it too.
+        have hno_valid₁ : ∀ b, st.shrink view = some b →
+            ¬ IsValidShrink accBefore.gSet accBefore.bundles (cur.1.bundle i) b := by
+          intro b hsh hval
+          have hval' : IsValidShrink accBefore.gSet accBefore.bundles (accBefore.bundles i) b := by
+            rwa [hbi_eq]
+          have hsh₂ : (dominateOneCaStrategy p i st).shrink view = some b := by
+            simp only [dominateOneCaStrategy, view, hsh, hval, hst_undes b hsh hval, and_self,
+              ↓reduceIte]
+          exact hpick_ne ((oneCaPickBundle_of_valid hiNotW (by rwa [hσ₁i]) hval').trans
+            (oneCaPickBundle_of_valid hiNotW (by rwa [hσ₂i]) hval').symm)
+        have hsilent : oneCaPickBundle σ₁ cur.2 cur.1 accBefore i = cur.1.bundle i :=
+          (oneCaPickBundle_of_not_valid fun _ b hsh hval =>
+            hno_valid₁ b (by rwa [hσ₁i] at hsh) (by rwa [← hbi_eq])).trans hbi_eq
+        -- Otherwise `dominateOneCaStrategy` would also stay silent.
         have hlis : IsLoserIfSilent p i view := by
           by_contra hnotLis
-          apply hpick_ne
-          rw [hsilent]
-          symm
-          simp only [oneCaPickBundle, hiNotW, ↓reduceIte, hσ₂i, hbi_eq]
-          change (match (dominateOneCaStrategy p i st).shrink view with
-            | some b' => if IsValidShrink accBefore.gSet accBefore.bundles (cur.1.bundle i) b'
-                then b' else cur.1.bundle i
-            | none => cur.1.bundle i) = cur.1.bundle i
-          simp only [dominateOneCaStrategy]
-          cases hsh : st.shrink view with
-          | none => simp only [hnotLis, ↓reduceIte]
-          | some b =>
-            by_cases hgood : IsValidShrink accBefore.gSet accBefore.bundles (cur.1.bundle i) b ∧
-                b ∈ p.desired
-            · exfalso
-              have hpick₁ : oneCaPickBundle σ₁ cur.2 cur.1 accBefore i = b := by
-                simp only [oneCaPickBundle, hiNotW, ↓reduceIte, hσ₁i, hbi_eq]
-                change (match st.shrink view with
-                  | some b' =>
-                    if IsValidShrink accBefore.gSet accBefore.bundles (cur.1.bundle i) b'
-                      then b' else cur.1.bundle i
-                  | none => cur.1.bundle i) = b
-                simp only [hsh, hgood.1, ↓reduceIte]
-              apply hpick_ne
-              rw [hpick₁]
-              symm
-              simp only [oneCaPickBundle, hiNotW, ↓reduceIte, hσ₂i, hbi_eq]
-              change (match (dominateOneCaStrategy p i st).shrink view with
-                | some b' => if IsValidShrink accBefore.gSet accBefore.bundles (cur.1.bundle i) b'
-                    then b' else cur.1.bundle i
-                | none => cur.1.bundle i) = b
-              simp only [dominateOneCaStrategy, view, hsh, hgood.1, hgood.2, and_self, ↓reduceIte]
-            · simp only [view, hgood, hnotLis, ↓reduceIte]
+          refine hpick_ne (hsilent.trans
+            ((oneCaPickBundle_of_not_valid fun _ b hsh hval => ?_).trans hbi_eq).symm)
+          rw [hσ₂i] at hsh
+          change (dominateOneCaStrategy p i st).shrink view = some b at hsh
+          simp only [dominateOneCaStrategy, hnotLis, ↓reduceIte] at hsh
+          split at hsh
+          · next b₀ h =>
+            split_ifs at hsh with hgood
+            exact hno_valid₁ b₀ h hgood.1
+          · cases hsh
         -- Since `i` stayed silent while `IsLoserIfSilent p i view`, `i ∉ W_{j+1}`.
         obtain ⟨hval_half, hiNotW0, hiNotM0, hiNotG0, hnotFree⟩ := hlis
-        have hsNext_eq : Function.update accBefore.bundles i (cur.1.bundle i) =
-            accBefore.bundles := by
-          rw [← hbi_eq, Function.update_eq_self]
-        have hreject (A : Finset N) (hnot : i ∉ A)
-            (hblocked : ¬ ((cur.1.bundle i).card ≤ Nat.sqrt (Fintype.card M) ∧
-              cur.1.bundle i ⊆ freeItems A accBefore.bundles)) :
-            i ∉ (if (cur.1.bundle i).card ≤ Nat.sqrt (Fintype.card M) then
-              if cur.1.bundle i ⊆ freeItems A accBefore.bundles then insert i A else A
-              else A) := by
-          split_ifs with hc hf
-          · exact (hblocked ⟨hc, hf⟩).elim
-          · exact hnot
-          · exact hnot
-        have hstep_notW : i ∉ (oneCaStep σ₁ cur.2 cur.1 accBefore i).wSet := by
-          simpa only [oneCaStep_eq, hsilent, hsNext_eq] using
-            hreject _ hiNotW0 (fun h => hnotFree ⟨h.1, Or.inl h.2⟩)
-        have hstep_notM : i ∉ (oneCaStep σ₁ cur.2 cur.1 accBefore i).mSet := by
-          simpa only [oneCaStep_eq, hsilent, hsNext_eq] using
-            hreject _ hiNotM0 (fun h => hnotFree ⟨h.1, Or.inr (Or.inl h.2)⟩)
-        have hstep_notG : i ∉ (oneCaStep σ₁ cur.2 cur.1 accBefore i).gSet := by
-          simpa only [oneCaStep_eq, hsilent, hsNext_eq] using
-            hreject _ hiNotG0 (fun h => hnotFree ⟨h.1, Or.inr (Or.inr h.2)⟩)
-        have hiNotW_j1 : i ∉ (wrapperState P σ₁ (j + 1)).winners := by
-          have hW1 : (wrapperState P σ₁ (j + 1)).winners =
-              oneCaSelectBest cur.1.val (oneCaRunAcc σ₁ cur.2 cur.1) :=
-            wrapperState_succ_winners hnotT₁
-          rw [hW1]
+        have hreject {f : OneCaAcc N M → Finset N}
+            (hf : f = OneCaAcc.wSet ∨ f = OneCaAcc.mSet ∨ f = OneCaAcc.gSet) (hi : i ∉ f accBefore)
+            (hblocked : (cur.1.bundle i).card ≤ Nat.sqrt (Fintype.card M) →
+              ¬ cur.1.bundle i ⊆ freeItems (f accBefore) accBefore.bundles) :
+            i ∉ f (oneCaStep σ₁ cur.2 cur.1 accBefore i) := by
+          rw [self_mem_oneCaStep hf hi, hsilent]
+          exact fun h => hblocked h.1 h.2
+        have hstep_notW := hreject (f := OneCaAcc.wSet) (.inl rfl) hiNotW0
+          fun hc hf => hnotFree ⟨hc, .inl hf⟩
+        have hstep_notM := hreject (f := OneCaAcc.mSet) (.inr (.inl rfl)) hiNotM0
+          fun hc hf => hnotFree ⟨hc, .inr (.inl hf)⟩
+        have hstep_notG := hreject (f := OneCaAcc.gSet) (.inr (.inr rfl)) hiNotG0
+          fun hc hf => hnotFree ⟨hc, .inr (.inr hf)⟩
+        have hnotMem : i ∉ oneCaSelectBest cur.1.val (oneCaRunAcc σ₁ cur.2 cur.1) ∪
+            cur.1.losers := by
+          refine Finset.notMem_union.2 ⟨?_, fun hL =>
+            hi_pos.ne' ((mem_losers_iff_val_eq_zero P σ₁ j i).1 hL)⟩
           rcases (oneCaSelectBest_props cur.1.val
               (oneCaRunAcc σ₁ cur.2 cur.1)).1 with h | h | h <;>
             rw [h]
           · exact hnotW₁ hstep_notW
           · exact hnotM₁ hstep_notM
           · exact hnotG₁ hstep_notG
-        have hiNotL_j : i ∉ cur.1.losers := by
-          change i ∉ (wrapperState P σ₁ j).losers
-          rw [mem_losers_iff_val_eq_zero]
-          exact hi_pos.ne'
         -- At step 2, `st` either retires (utility `0`) or doubles to `2 * v_i^j ≥ p.value`.
         by_cases hret₁ : (wrapperState P σ₁ (j + 1)).val i = 0
         · exact utility_le_zero_of_val_eq_zero hproper₁ p hnotT₁ hret₁
         · have hval_j1 : (wrapperState P σ₁ (j + 1)).val i = 2 * cur.1.val i := by
-            have hnotMem : i ∉ oneCaSelectBest cur.1.val (oneCaRunAcc σ₁ cur.2 cur.1) ∪
-                cur.1.losers := by
-              rw [Finset.mem_union, not_or]
-              refine ⟨?_, hiNotL_j⟩
-              have hW1 : (wrapperState P σ₁ (j + 1)).winners =
-                  oneCaSelectBest cur.1.val (oneCaRunAcc σ₁ cur.2 cur.1) :=
-                wrapperState_succ_winners hnotT₁
-              rwa [← hW1]
-            rw [wrapperState_succ_val hnotT₁ i] at hret₁ ⊢
-            change (if i ∈ oneCaSelectBest cur.1.val (oneCaRunAcc σ₁ cur.2 cur.1) ∪ cur.1.losers
-              then cur.1.val i
-              else if (σ₁ i).double _ _ _ _ then 2 * cur.1.val i else 0) ≠ 0 at hret₁
-            change (if i ∈ oneCaSelectBest cur.1.val (oneCaRunAcc σ₁ cur.2 cur.1) ∪ cur.1.losers
-              then cur.1.val i
-              else if (σ₁ i).double _ _ _ _ then 2 * cur.1.val i else 0) = 2 * cur.1.val i
-            simp only [hnotMem, ↓reduceIte] at hret₁ ⊢
+            rw [wrapperState_succ_val_of_notMem hnotT₁ hnotMem] at hret₁ ⊢
             split_ifs at hret₁ ⊢
             · rfl
             · exact absurd rfl hret₁
@@ -3344,192 +3269,99 @@ theorem oneCaProc_isLocalApproxOn [Nonempty M] (players : N → SingleValuePlaye
   obtain ⟨iMax, _, hiMax_act, hiMax_ge, hfold, _, _, _, _, _⟩ :=
     oneCaRunAcc_inv σ cur.2 st (mem_losers_iff_val_eq_zero P σ j) (oneCaStateInv_of_run σ j) hnotT
   obtain ⟨_, hgeW, hgeM, hgeG⟩ := oneCaSelectBest_props st.val acc
-  set sumBest : ℝ := ∑ k ∈ Wout, (st.val k : ℝ)
-  have hgeW_R : ∑ k ∈ acc.wSet, (st.val k : ℝ) ≤ sumBest := by
-    change ∑ k ∈ acc.wSet, (st.val k : ℝ) ≤ ∑ k ∈ Wout, (st.val k : ℝ)
-    exact_mod_cast hgeW
-  have hgeM_R : ∑ k ∈ acc.mSet, (st.val k : ℝ) ≤ sumBest := by
-    change ∑ k ∈ acc.mSet, (st.val k : ℝ) ≤ ∑ k ∈ Wout, (st.val k : ℝ)
-    exact_mod_cast hgeM
-  have hgeG_R : ∑ k ∈ acc.gSet, (st.val k : ℝ) ≤ sumBest := by
-    change ∑ k ∈ acc.gSet, (st.val k : ℝ) ≤ ∑ k ∈ Wout, (st.val k : ℝ)
-    exact_mod_cast hgeG
-  have hsumBest_nonneg : 0 ≤ sumBest := Finset.sum_nonneg fun _ _ => Nat.cast_nonneg _
   change optWelfareOn (retiredAt P σ j) (fun i => (st.val i : ℝ))
       (restrictedDesired (fun k => (players k).desired) st.bundle) ≤
-    (3 + 2 * Real.sqrt (Fintype.card M)) * sumBest
+    (3 + 2 * Real.sqrt (Fintype.card M)) * ∑ k ∈ Wout, (st.val k : ℝ)
   obtain ⟨alloc, hfeas, hEq⟩ := exists_feasibleAlloc_eq_optWelfareOn
     (retiredAt P σ j) (fun i => (st.val i : ℝ))
     (restrictedDesired (fun k => (players k).desired) st.bundle)
   rw [← hEq]
   set optW : Finset N := (retiredAt P σ j).filter fun i =>
     alloc i ∈ restrictedDesired (fun k => (players k).desired) st.bundle i
-  have hopt_sum : welfareOn (retiredAt P σ j) (fun i => (st.val i : ℝ))
-      (restrictedDesired (fun k => (players k).desired) st.bundle) alloc =
-      ∑ i ∈ optW, (st.val i : ℝ) := by
-    simp only [welfareOn, optW, Finset.sum_filter]
-  rw [hopt_sum]
   set m := Fintype.card M
-  have hm_pos : (0 : ℝ) < (m : ℝ) := Nat.cast_pos.2 Fintype.card_pos
-  have hsqrt_pos : 0 < Real.sqrt (m : ℝ) := Real.sqrt_pos.2 hm_pos
+  have hpos : ∀ i ∈ optW, 0 < st.val i := fun i hi => Nat.pos_of_ne_zero
+    (mt (mem_losers_iff_val_eq_zero P σ j i).2 (Finset.mem_sdiff.1 (Finset.mem_filter.1 hi).1).2)
+  -- Every player of `OPT(R̄)` bids at most `v_{iMax} ≤ ∑_{M_j} v`.
+  have hle_best : ∀ i ∈ optW, st.val i ≤ ∑ k ∈ Wout, st.val k := fun i hi =>
+    (hiMax_ge i (Finset.mem_filter.2 ⟨Finset.mem_univ i, hpos i hi⟩)).trans
+      ((Finset.single_le_sum (fun _ _ => Nat.zero_le _) hfold.iMax_mem_m).trans hgeM)
   set rest := optW \ (acc.mSet ∪ acc.gSet ∪ acc.wSet)
-  set bigSet := rest.filter fun i => Nat.sqrt m < (alloc i).card
   set smallSet := rest.filter fun i => (alloc i).card ≤ Nat.sqrt m
-  -- Cover `optW` by the 5 sets: `mSet`, `gSet`, `wSet`, `bigSet`, `smallSet`.
-  have hcover : optW ⊆ (optW ∩ acc.mSet) ∪ (optW ∩ acc.gSet) ∪ (optW ∩ acc.wSet) ∪
-      bigSet ∪ smallSet := by
-    intro i hi
-    by_cases hM : i ∈ acc.mSet
-    · exact Finset.mem_union_left _ (Finset.mem_union_left _ (Finset.mem_union_left _
-        (Finset.mem_union_left _ (Finset.mem_inter.2 ⟨hi, hM⟩))))
-    · by_cases hG : i ∈ acc.gSet
-      · exact Finset.mem_union_left _ (Finset.mem_union_left _ (Finset.mem_union_left _
-          (Finset.mem_union_right _ (Finset.mem_inter.2 ⟨hi, hG⟩))))
-      · by_cases hW : i ∈ acc.wSet
-        · exact Finset.mem_union_left _ (Finset.mem_union_left _
-            (Finset.mem_union_right _ (Finset.mem_inter.2 ⟨hi, hW⟩)))
-        · have hrest : i ∈ rest := by
-            simp only [rest, Finset.mem_sdiff, Finset.mem_union, not_or]
-            exact ⟨hi, ⟨⟨hM, hG⟩, hW⟩⟩
-          by_cases hcard : (alloc i).card ≤ Nat.sqrt m
-          · exact Finset.mem_union_right _ (Finset.mem_filter.2 ⟨hrest, hcard⟩)
-          · exact Finset.mem_union_left _ (Finset.mem_union_right _
-              (Finset.mem_filter.2 ⟨hrest, Nat.lt_of_not_ge hcard⟩))
-  -- Bounds on the first three sets (`M_j`, `GREEDY_j`, `W_j`).
-  have hsum_M : ∑ i ∈ optW ∩ acc.mSet, (st.val i : ℝ) ≤ sumBest :=
-    (Finset.sum_le_sum_of_subset_of_nonneg Finset.inter_subset_right
-      fun _ _ _ => Nat.cast_nonneg _).trans hgeM_R
-  have hsum_G : ∑ i ∈ optW ∩ acc.gSet, (st.val i : ℝ) ≤ sumBest :=
-    (Finset.sum_le_sum_of_subset_of_nonneg Finset.inter_subset_right
-      fun _ _ _ => Nat.cast_nonneg _).trans hgeG_R
-  have hsum_W : ∑ i ∈ optW ∩ acc.wSet, (st.val i : ℝ) ≤ sumBest :=
-    (Finset.sum_le_sum_of_subset_of_nonneg Finset.inter_subset_right
-      fun _ _ _ => Nat.cast_nonneg _).trans hgeW_R
-  -- Bound on `bigSet`: each bundle has size `> √m`, so at most `√m` such players exist, each
-  -- `≤ v_{iMax}`.
-  have hsum_big : ∑ i ∈ bigSet, (st.val i : ℝ) ≤ Real.sqrt (m : ℝ) * sumBest := by
-    have hcard_le : (bigSet.card : ℝ) ≤ Real.sqrt (m : ℝ) := by
-      have hmul : (bigSet.card : ℝ) * Real.sqrt (m : ℝ) ≤
-          Real.sqrt (m : ℝ) * Real.sqrt (m : ℝ) := by
-        have h1 : (bigSet.card : ℝ) * Real.sqrt (m : ℝ) ≤ ∑ i ∈ bigSet, ((alloc i).card : ℝ) := by
-          calc (bigSet.card : ℝ) * Real.sqrt (m : ℝ)
-            _ = ∑ _i ∈ bigSet, Real.sqrt (m : ℝ) := by simp only [Finset.sum_const, nsmul_eq_mul]
-            _ ≤ ∑ i ∈ bigSet, ((alloc i).card : ℝ) := by
-                refine Finset.sum_le_sum fun i hi => ?_
-                have hgt : Nat.sqrt m < (alloc i).card := (Finset.mem_filter.1 hi).2
-                have hnotle : ¬ ((alloc i).card : ℝ) ≤ Real.sqrt (m : ℝ) := by
-                  rw [← card_le_natSqrt_iff]; omega
-                exact le_of_not_ge hnotle
-        have h2 : (∑ i ∈ bigSet, (alloc i).card) ≤ m := by
-          rw [← Finset.card_biUnion (fun a _ b _ hne => hfeas hne)]
-          exact Finset.card_le_univ _
-        have h2R : ∑ i ∈ bigSet, ((alloc i).card : ℝ) ≤ (m : ℝ) := by exact_mod_cast h2
-        rw [Real.mul_self_sqrt hm_pos.le]
-        exact h1.trans h2R
-      exact le_of_mul_le_mul_right hmul hsqrt_pos
-    have hval_le_best : ∀ i ∈ bigSet, (st.val i : ℝ) ≤ sumBest := by
-      intro i hi
-      have hiret : i ∈ retiredAt P σ j :=
-        (Finset.mem_filter.1 (Finset.mem_sdiff.1 (Finset.mem_filter.1 hi).1).1).1
-      have hnotL : i ∉ st.losers := (Finset.mem_sdiff.1 hiret).2
-      have hi_act : i ∈ Finset.univ.filter fun k => 0 < st.val k :=
-        Finset.mem_filter.2 ⟨Finset.mem_univ i,
-          Nat.pos_of_ne_zero (mt (mem_losers_iff_val_eq_zero P σ j i).2 hnotL)⟩
-      have hle_iMax : (st.val i : ℝ) ≤ (st.val iMax : ℝ) := by exact_mod_cast hiMax_ge i hi_act
-      have hiMax_le_M : (st.val iMax : ℝ) ≤ ∑ k ∈ acc.mSet, (st.val k : ℝ) :=
-        Finset.single_le_sum (fun _ _ => Nat.cast_nonneg _) hfold.iMax_mem_m
-      exact hle_iMax.trans (hiMax_le_M.trans hgeM_R)
-    calc ∑ i ∈ bigSet, (st.val i : ℝ)
-      _ ≤ ∑ _i ∈ bigSet, sumBest := Finset.sum_le_sum hval_le_best
-      _ = (bigSet.card : ℝ) * sumBest := by simp only [Finset.sum_const, nsmul_eq_mul]
-      _ ≤ Real.sqrt (m : ℝ) * sumBest := mul_le_mul_of_nonneg_right hcard_le hsumBest_nonneg
-  -- Bound on `smallSet`: map each `i ∈ smallSet` to a higher-bid blocker `k ∈ acc.gSet`.
+  set bigSet := rest.filter fun i => ¬ (alloc i).card ≤ Nat.sqrt m
+  -- Split `OPT(R̄)` over `M_j`, `GREEDY_j`, `W_j` and the small/large-bundle remainder.
+  have hsplit : ∑ i ∈ optW, st.val i ≤ ∑ i ∈ acc.mSet, st.val i + ∑ i ∈ acc.gSet, st.val i +
+      ∑ i ∈ acc.wSet, st.val i + (∑ i ∈ smallSet, st.val i + ∑ i ∈ bigSet, st.val i) := by
+    have hu (s t : Finset N) : ∑ i ∈ s ∪ t, st.val i ≤ ∑ i ∈ s, st.val i + ∑ i ∈ t, st.val i :=
+      sum_union_le fun _ _ => Nat.zero_le _
+    rw [Finset.sum_filter_add_sum_filter_not]
+    calc ∑ i ∈ optW, st.val i ≤ ∑ i ∈ acc.mSet ∪ acc.gSet ∪ acc.wSet ∪ rest, st.val i :=
+          Finset.sum_le_sum_of_subset fun i hi => by
+            by_cases h : i ∈ acc.mSet ∪ acc.gSet ∪ acc.wSet
+            · exact Finset.mem_union_left _ h
+            · exact Finset.mem_union_right _ (Finset.mem_sdiff.2 ⟨hi, h⟩)
+      _ ≤ _ := by
+          linarith [hu (acc.mSet ∪ acc.gSet ∪ acc.wSet) rest, hu (acc.mSet ∪ acc.gSet) acc.wSet,
+            hu acc.mSet acc.gSet]
+  -- At most `√m` players of `OPT(R̄)` receive more than `√m` items.
+  have hbig : ∑ i ∈ bigSet, st.val i ≤ Nat.sqrt m * ∑ k ∈ Wout, st.val k := by
+    have hcard : bigSet.card * (Nat.sqrt m + 1) ≤ m := calc
+      bigSet.card * (Nat.sqrt m + 1) ≤ ∑ i ∈ bigSet, (alloc i).card := by
+        rw [← smul_eq_mul]
+        exact Finset.card_nsmul_le_sum _ _ _ fun i hi => not_le.1 (Finset.mem_filter.1 hi).2
+      _ = (bigSet.biUnion alloc).card := (Finset.card_biUnion fun _ _ _ _ hne => hfeas hne).symm
+      _ ≤ m := Finset.card_le_univ _
+    have hcard' : bigSet.card ≤ Nat.sqrt m := by
+      by_contra h
+      exact (Nat.lt_succ_sqrt m).not_ge ((Nat.mul_le_mul_right _ (not_le.1 h)).trans hcard)
+    calc ∑ i ∈ bigSet, st.val i ≤ bigSet.card • ∑ k ∈ Wout, st.val k :=
+          Finset.sum_le_card_nsmul _ _ _ fun i hi =>
+            hle_best i (Finset.mem_sdiff.1 (Finset.mem_filter.1 hi).1).1
+      _ ≤ _ := by rw [smul_eq_mul]; gcongr
+  -- Charging: each small-bundle player of `OPT(R̄)` outside the three allocations is blocked in
+  -- `GREEDY_j` by a higher bidder.
   have hmap_ex : ∀ i ∈ smallSet, ∃ k ∈ acc.gSet,
       ¬ Disjoint (alloc i) (acc.bundles k) ∧ st.val i ≤ st.val k := by
     intro i hi
-    have hsmall : (alloc i).card ≤ Nat.sqrt m := (Finset.mem_filter.1 hi).2
-    have hrest : i ∈ rest := (Finset.mem_filter.1 hi).1
-    obtain ⟨hiOpt, hiNotMGW⟩ := Finset.mem_sdiff.1 hrest
-    simp only [Finset.mem_union, not_or] at hiNotMGW
-    obtain ⟨⟨hiNotM, hiNotG⟩, hiNotW⟩ := hiNotMGW
+    simp only [smallSet, rest, Finset.mem_filter, Finset.mem_sdiff, Finset.mem_union,
+      not_or] at hi
+    obtain ⟨⟨hiOpt, ⟨hiNotM, hiNotG⟩, hiNotW⟩, hsmall⟩ := hi
     obtain ⟨hiRet, hiDes, hiSub⟩ := Finset.mem_filter.1 hiOpt
-    have hnotL : i ∉ st.losers := (Finset.mem_sdiff.1 hiRet).2
-    have hi_pos : 0 < st.val i :=
-      Nat.pos_of_ne_zero (mt (mem_losers_iff_val_eq_zero P σ j i).2 hnotL)
     obtain ⟨pre, suf, iMax', accBefore, _, _, _, hpre_ge, _, _, hinv_pre, hbi_eq, _,
       hW_sub, hM_sub, hG_sub, hW_step_sub, hM_step_sub, hG_step_sub, _, hbun_pre, _, _, _⟩ :=
       oneCaRunAcc_split_at σ cur.2 st (mem_losers_iff_val_eq_zero P σ j)
-        (oneCaStateInv_of_run σ j) hnotT hi_pos
+        (oneCaStateInv_of_run σ j) hnotT (hpos i hiOpt)
     set view : OneCaShrinkView N M :=
       ⟨cur.2, st, accBefore.wSet, accBefore.mSet, accBefore.gSet, accBefore.bundles⟩
     have hiNotW_st : i ∉ st.winners := fun h => hiNotW (hW_sub (hinv_pre.stW_sub_w h))
     have hiNotW0 : i ∉ accBefore.wSet := fun h => hiNotW (hW_sub h)
     have hiNotM0 : i ∉ accBefore.mSet := fun h => hiNotM (hM_sub h)
     have hiNotG0 : i ∉ accBefore.gSet := fun h => hiNotG (hG_sub h)
-    -- Show `IsLoserIfSilent (players i) i view`.
+    have hb_sub : oneCaPickBundle σ cur.2 st accBefore i ⊆ st.bundle i :=
+      hbi_eq ▸ oneCaPickBundle_subset σ cur.2 st accBefore i
+    -- Staying silent would not have placed `i` into `W_j`, `M_j`, or `GREEDY_j`.
     have hlis : IsLoserIfSilent (players i) i view := by
       refine ⟨(hinv_all i).2.2 j hiRet, hiNotW0, hiNotM0, hiNotG0, ?_⟩
       rintro ⟨hcard_st, hfree_or⟩
-      set bNew := oneCaPickBundle σ cur.2 st accBefore i
-      set sNext := Function.update accBefore.bundles i bNew
-      have hb_sub : bNew ⊆ st.bundle i := by
-        rw [← hbi_eq]
-        simp only [bNew, oneCaPickBundle, hiNotW_st, ↓reduceIte]
-        cases (σ i).shrink view with
-        | none => exact Subset.rfl
-        | some b =>
-          dsimp only
-          split_ifs with hval
-          · exact hval.2.1.trans Finset.inter_subset_right
-          · exact Subset.rfl
-      have hb_card : bNew.card ≤ Nat.sqrt m := (Finset.card_le_card hb_sub).trans hcard_st
-      have hfree_trans : ∀ S : Finset N, i ∉ S →
-          st.bundle i ⊆ freeItems S accBefore.bundles → bNew ⊆ freeItems S sNext := by
-        intro S hni hf
-        rw [subset_freeItems_iff] at hf ⊢
-        intro l hl
-        have hli : l ≠ i := fun h => hni (h ▸ hl)
-        dsimp only [sNext]
-        rw [Function.update_of_ne hli]
-        exact (hf l hl).mono_left hb_sub
-      have hadmit (A : Finset N) (hnot : i ∉ A)
-          (hfree : st.bundle i ⊆ freeItems A accBefore.bundles) :
-          i ∈ (if bNew.card ≤ Nat.sqrt m then
-            if bNew ⊆ freeItems A sNext then insert i A else A
-            else A) := by
-        simp only [hb_card, hfree_trans A hnot hfree, ↓reduceIte, Finset.mem_insert_self]
+      have hadmit {f : OneCaAcc N M → Finset N}
+          (hf : f = OneCaAcc.wSet ∨ f = OneCaAcc.mSet ∨ f = OneCaAcc.gSet) (hiA : i ∉ f accBefore)
+          (hfree : st.bundle i ⊆ freeItems (f accBefore) accBefore.bundles) :
+          i ∈ f (oneCaStep σ cur.2 st accBefore i) :=
+        (self_mem_oneCaStep hf hiA).2
+          ⟨(Finset.card_le_card hb_sub).trans hcard_st, hb_sub.trans hfree⟩
       rcases hfree_or with hfW | hfM | hfG
-      · apply hiNotW
-        apply hW_step_sub
-        simpa only [oneCaStep_eq] using hadmit _ hiNotW0 hfW
-      · apply hiNotM
-        apply hM_step_sub
-        simpa only [oneCaStep_eq] using hadmit _ hiNotM0 hfM
-      · apply hiNotG
-        apply hG_step_sub
-        simpa only [oneCaStep_eq] using hadmit _ hiNotG0 hfG
+      · exact hiNotW (hW_step_sub (hadmit (f := OneCaAcc.wSet) (.inl rfl) hiNotW0 hfW))
+      · exact hiNotM (hM_step_sub (hadmit (f := OneCaAcc.mSet) (.inr (.inl rfl)) hiNotM0 hfM))
+      · exact hiNotG (hG_step_sub (hadmit (f := OneCaAcc.gSet) (.inr (.inr rfl)) hiNotG0 hfG))
     -- Therefore NO valid desired shrink exists for `i` at `view` (else `i` would enter `gSet`).
     have hno_valid : ¬ IsValidShrink accBefore.gSet accBefore.bundles (st.bundle i) (alloc i) := by
       intro hval_alloc
       obtain ⟨b, hsh, hval_b, _⟩ := (hσ i).2.1 view hlis ⟨alloc i, hval_alloc, hiDes⟩
-      have hval_b' : IsValidShrink accBefore.gSet accBefore.bundles (st.bundle i) b := hval_b
-      have hpick : oneCaPickBundle σ cur.2 st accBefore i = b := by
-        simp only [oneCaPickBundle, hiNotW_st, ↓reduceIte, hbi_eq]
-        change (match (σ i).shrink view with
-          | some b' => if IsValidShrink accBefore.gSet accBefore.bundles (st.bundle i) b'
-              then b' else st.bundle i
-          | none => st.bundle i) = b
-        simp only [hsh, hval_b', ↓reduceIte]
-      have hfree_g : b ⊆ freeItems accBefore.gSet (Function.update accBefore.bundles i b) := by
-        rw [subset_freeItems_iff]
-        intro l hl
-        have hli : l ≠ i := fun h => hiNotG0 (h ▸ hl)
-        rw [Function.update_of_ne hli]
-        exact (subset_freeItems_iff _ _ _).1 (hval_b'.2.1.trans Finset.inter_subset_left) l hl
-      have hmemG : i ∈ (oneCaStep σ cur.2 st accBefore i).gSet := by
-        simp only [oneCaStep_eq]
-        simp only [hpick, hval_b'.2.2, hfree_g, ↓reduceIte, Finset.mem_insert_self]
-      exact hiNotG (hG_step_sub hmemG)
+      have hpick : oneCaPickBundle σ cur.2 st accBefore i = b :=
+        oneCaPickBundle_of_valid hiNotW_st hsh (by rw [hbi_eq]; exact hval_b)
+      refine hiNotG (hG_step_sub ((self_mem_oneCaStep (f := OneCaAcc.gSet) (.inr (.inr rfl))
+        hiNotG0).2 ?_))
+      rw [hpick]
+      exact ⟨hval_b.2.2, hval_b.2.1.trans Finset.inter_subset_left⟩
     -- Since `alloc i` is nonempty, `⊆ st.bundle i`, and `card ≤ √m`, it hits `accBefore.gSet`.
     have hnotFree : ¬ alloc i ⊆ freeItems accBefore.gSet accBefore.bundles := fun hf =>
       hno_valid ⟨(players i).nonempty_of_mem hiDes, Finset.subset_inter hf hiSub, hsmall⟩
@@ -3539,92 +3371,37 @@ theorem oneCaProc_isLocalApproxOn [Nonempty M] (players : N → SingleValuePlaye
     have hk_pre : k ∈ pre := List.mem_reverse.1 (hinv_pre.g_sub_visited k hkG0)
     refine ⟨k, hG_sub hkG0, ?_, hpre_ge k hk_pre⟩
     rwa [hbun_pre k hk_pre]
-  have hsum_small : ∑ i ∈ smallSet, (st.val i : ℝ) ≤ Real.sqrt (m : ℝ) * sumBest := by
-    let φ : N → N := fun i => if h : i ∈ smallSet then (hmap_ex i h).choose else i
-    have hφ_maps : ∀ i ∈ smallSet, φ i ∈ acc.gSet := fun i hi => by
-      simp only [φ, hi, ↓reduceDIte]
-      exact (hmap_ex i hi).choose_spec.1
-    rw [← Finset.sum_fiberwise_of_maps_to hφ_maps]
-    calc ∑ k ∈ acc.gSet, ∑ i ∈ smallSet with φ i = k, (st.val i : ℝ)
-      _ ≤ ∑ k ∈ acc.gSet, Real.sqrt (m : ℝ) * (st.val k : ℝ) := by
-          refine Finset.sum_le_sum fun k hkG => ?_
-          set fib := smallSet.filter fun i => φ i = k
-          have hfib_val : ∀ i ∈ fib, (st.val i : ℝ) ≤ (st.val k : ℝ) := by
-            intro i hi
-            obtain ⟨hiS, hφi⟩ := Finset.mem_filter.1 hi
-            have hspec := (hmap_ex i hiS).choose_spec
-            have hkeq : (hmap_ex i hiS).choose = k := by
-              simpa only [φ, hiS, ↓reduceDIte] using hφi
-            exact_mod_cast (hkeq ▸ hspec.2.2)
-          have hfib_card : fib.card ≤ (acc.bundles k).card := by
-            -- Inject `fib` into `acc.bundles k` via a witness item in `alloc i ∩ acc.bundles k`.
-            have hex_item : ∀ i ∈ fib, ∃ x ∈ acc.bundles k, x ∈ alloc i := by
-              intro i hi
-              obtain ⟨hiS, hφi⟩ := Finset.mem_filter.1 hi
-              have hspec := (hmap_ex i hiS).choose_spec
-              have hkeq : (hmap_ex i hiS).choose = k := by
-                simpa only [φ, hiS, ↓reduceDIte] using hφi
-              have hnd : ¬ Disjoint (alloc i) (acc.bundles k) := hkeq ▸ hspec.2.1
-              rw [Finset.not_disjoint_iff] at hnd
-              obtain ⟨x, hx1, hx2⟩ := hnd
-              exact ⟨x, hx2, hx1⟩
-            let witness : N → M := fun i =>
-              if h : i ∈ fib then (hex_item i h).choose else Classical.arbitrary M
-            refine Finset.card_le_card_of_injOn witness
+  choose! φ hφG hφnd hφle using hmap_ex
+  -- Each `k ∈ GREEDY_j` is charged by at most `|s_k| ≤ √m` players (their bundles are disjoint
+  -- and all meet `s_k`), each bidding at most `v_k`.
+  have hsmall : ∑ i ∈ smallSet, st.val i ≤ Nat.sqrt m * ∑ k ∈ Wout, st.val k := by
+    rw [← Finset.sum_fiberwise_of_maps_to hφG]
+    calc ∑ k ∈ acc.gSet, ∑ i ∈ smallSet with φ i = k, st.val i
+      _ ≤ ∑ k ∈ acc.gSet, Nat.sqrt m * st.val k := Finset.sum_le_sum fun k hk => by
+          have hfib : (smallSet.filter fun i => φ i = k).card ≤ Nat.sqrt m :=
+            (Finset.card_le_card_of_forall_subsingleton (fun i x => x ∈ alloc i)
               (fun i hi => by
-                have hi' : i ∈ fib := Finset.mem_coe.1 hi
-                simp only [witness, hi', ↓reduceDIte]
-                exact (hex_item i hi').choose_spec.1)
-              (fun i₁ h1 i₂ h2 hweq => ?_)
-            by_contra hne
-            have h1' : i₁ ∈ fib := Finset.mem_coe.1 h1
-            have h2' : i₂ ∈ fib := Finset.mem_coe.1 h2
-            have hx1 : witness i₁ ∈ alloc i₁ := by
-              simp only [witness, h1', ↓reduceDIte]
-              exact (hex_item i₁ h1').choose_spec.2
-            have hx2 : witness i₂ ∈ alloc i₂ := by
-              simp only [witness, h2', ↓reduceDIte]
-              exact (hex_item i₂ h2').choose_spec.2
-            exact Finset.disjoint_left.1 (hfeas hne) hx1 (hweq ▸ hx2)
-          have hfib_le_sqrt : (fib.card : ℝ) ≤ Real.sqrt (m : ℝ) := by
-            rw [← card_le_natSqrt_iff]
-            exact hfib_card.trans (hfold.g_small k hkG)
-          calc ∑ i ∈ fib, (st.val i : ℝ)
-            _ ≤ ∑ _i ∈ fib, (st.val k : ℝ) := Finset.sum_le_sum hfib_val
-            _ = (fib.card : ℝ) * (st.val k : ℝ) := by simp only [Finset.sum_const, nsmul_eq_mul]
-            _ ≤ Real.sqrt (m : ℝ) * (st.val k : ℝ) :=
-                mul_le_mul_of_nonneg_right hfib_le_sqrt (Nat.cast_nonneg _)
-      _ = Real.sqrt (m : ℝ) * ∑ k ∈ acc.gSet, (st.val k : ℝ) := (Finset.mul_sum _ _ _).symm
-      _ ≤ Real.sqrt (m : ℝ) * sumBest := mul_le_mul_of_nonneg_left hgeG_R hsqrt_pos.le
-  -- Sum the 5 bounds.
-  have htotal : ∑ i ∈ optW, (st.val i : ℝ) ≤
-      (∑ i ∈ optW ∩ acc.mSet, (st.val i : ℝ)) +
-      (∑ i ∈ optW ∩ acc.gSet, (st.val i : ℝ)) +
-      (∑ i ∈ optW ∩ acc.wSet, (st.val i : ℝ)) +
-      (∑ i ∈ bigSet, (st.val i : ℝ)) +
-      (∑ i ∈ smallSet, (st.val i : ℝ)) := by
-    have hnn : ∀ i, 0 ≤ (st.val i : ℝ) := fun _ => Nat.cast_nonneg _
-    calc ∑ i ∈ optW, (st.val i : ℝ)
-      _ ≤ ∑ i ∈ (optW ∩ acc.mSet) ∪ (optW ∩ acc.gSet) ∪ (optW ∩ acc.wSet) ∪
-            bigSet ∪ smallSet, (st.val i : ℝ) :=
-          Finset.sum_le_sum_of_subset_of_nonneg hcover fun i _ _ => hnn i
-      _ ≤ (∑ i ∈ (optW ∩ acc.mSet) ∪ (optW ∩ acc.gSet) ∪ (optW ∩ acc.wSet) ∪ bigSet,
-            (st.val i : ℝ)) + ∑ i ∈ smallSet, (st.val i : ℝ) :=
-          sum_union_le fun i _ => hnn i
-      _ ≤ ((∑ i ∈ (optW ∩ acc.mSet) ∪ (optW ∩ acc.gSet) ∪ (optW ∩ acc.wSet), (st.val i : ℝ)) +
-            ∑ i ∈ bigSet, (st.val i : ℝ)) + ∑ i ∈ smallSet, (st.val i : ℝ) :=
-          add_le_add (sum_union_le fun i _ => hnn i) le_rfl
-      _ ≤ (((∑ i ∈ (optW ∩ acc.mSet) ∪ (optW ∩ acc.gSet), (st.val i : ℝ)) +
-            ∑ i ∈ optW ∩ acc.wSet, (st.val i : ℝ)) +
-            ∑ i ∈ bigSet, (st.val i : ℝ)) + ∑ i ∈ smallSet, (st.val i : ℝ) :=
-          add_le_add (add_le_add (sum_union_le fun i _ => hnn i) le_rfl) le_rfl
-      _ ≤ (∑ i ∈ optW ∩ acc.mSet, (st.val i : ℝ)) +
-            (∑ i ∈ optW ∩ acc.gSet, (st.val i : ℝ)) +
-            (∑ i ∈ optW ∩ acc.wSet, (st.val i : ℝ)) +
-            (∑ i ∈ bigSet, (st.val i : ℝ)) +
-            (∑ i ∈ smallSet, (st.val i : ℝ)) :=
-          add_le_add (add_le_add (add_le_add (sum_union_le fun i _ => hnn i) le_rfl) le_rfl) le_rfl
-  linarith
+                obtain ⟨hiS, rfl⟩ := Finset.mem_filter.1 hi
+                obtain ⟨x, hx, hx'⟩ := Finset.not_disjoint_iff.1 (hφnd i hiS)
+                exact ⟨x, hx', hx⟩)
+              (fun _ _ i₁ hi₁ i₂ hi₂ => by_contra fun hne =>
+                Finset.disjoint_left.1 (hfeas hne) hi₁.2 hi₂.2)).trans (hfold.g_small k hk)
+          calc ∑ i ∈ smallSet with φ i = k, st.val i
+            _ ≤ (smallSet.filter fun i => φ i = k).card • st.val k :=
+                Finset.sum_le_card_nsmul _ _ _ fun i hi => by
+                  obtain ⟨hiS, rfl⟩ := Finset.mem_filter.1 hi
+                  exact hφle i hiS
+            _ ≤ Nat.sqrt m * st.val k := by rw [smul_eq_mul]; gcongr
+      _ ≤ Nat.sqrt m * ∑ k ∈ Wout, st.val k := by rw [← Finset.mul_sum]; gcongr
+  have htotal : ∑ i ∈ optW, st.val i ≤ (3 + 2 * Nat.sqrt m) * ∑ k ∈ Wout, st.val k := by
+    linarith
+  calc welfareOn (retiredAt P σ j) (fun i => (st.val i : ℝ))
+        (restrictedDesired (fun k => (players k).desired) st.bundle) alloc
+      _ = ∑ i ∈ optW, (st.val i : ℝ) := by simp only [welfareOn, optW, Finset.sum_filter]
+      _ ≤ (3 + 2 * Nat.sqrt m) * ∑ k ∈ Wout, (st.val k : ℝ) := by exact_mod_cast htotal
+      _ ≤ (3 + 2 * Real.sqrt m) * ∑ k ∈ Wout, (st.val k : ℝ) := by
+          gcongr
+          exact Real.nat_sqrt_le_real_sqrt
 
 /-! #### Claim 12.50, Lemma 12.49, and intermediate step toward Theorem 12.51 -/
 
@@ -3917,19 +3694,13 @@ theorem oneCaProc_not_isUndominatedImpl_unit {m : ℕ} (hm : 2 ≤ m)
       intro acc hbun
       rw [List.foldl_cons, hstep_id acc a hbun]
       exact ih acc hbun
-  obtain ⟨iMax, hhead, _, _, _, _, _, _, _, _⟩ :=
+  obtain ⟨iMax, ⟨tl, hord⟩, _, _, _, _, _, _, _, _⟩ :=
     oneCaRunAcc_inv σSilent [] (wrapperState P σSilent 0)
       (mem_losers_iff_val_eq_zero P σSilent 0) (oneCaStateInv_of_run σSilent 0) h0notT
   have hrun0 : oneCaRunAcc σSilent [] (wrapperState P σSilent 0) =
       ⟨∅, {iMax}, ∅, fun _ => Finset.univ⟩ := by
-    dsimp only [oneCaRunAcc]
-    cases hord : (Finset.univ.filter fun i : Fin m =>
-        0 < (wrapperState P σSilent 0).val i).sort (oneCaRel (wrapperState P σSilent 0).val) with
-    | nil => rw [hord] at hhead; simp only [List.head?_nil, reduceCtorEq] at hhead
-    | cons a l =>
-      rw [hord, List.head?_cons, Option.some.injEq] at hhead
-      subst hhead
-      exact hfold_id (a :: l) ⟨∅, {a}, ∅, fun _ => Finset.univ⟩ rfl
+    rw [oneCaRunAcc_eq_foldl hord]
+    exact hfold_id (iMax :: tl) ⟨∅, {iMax}, ∅, fun _ => Finset.univ⟩ rfl
   have hproc0 : P.proc σSilent [] (wrapperState P σSilent 0) =
       ({iMax}, fun _ => Finset.univ) := by
     change (oneCaSelectBest (wrapperState P σSilent 0).val
@@ -3943,16 +3714,12 @@ theorem oneCaProc_not_isUndominatedImpl_unit {m : ℕ} (hm : 2 ≤ m)
     exact congrArg Prod.fst hproc0
   have hst1_L : ∀ k : Fin m, k ≠ iMax → k ∈ (wrapperState P σSilent 1).losers := by
     intro k hkne
-    rw [mem_losers_iff_val_eq_zero, wrapperState_succ_val h0notT k]
     have hnotMem : k ∉ (P.proc σSilent [] (wrapperState P σSilent 0)).1 ∪
         (wrapperState P σSilent 0).losers := by
       rw [hproc0, hst0, Finset.union_empty, Finset.mem_singleton]
       exact hkne
-    change (if k ∈ (P.proc σSilent [] (wrapperState P σSilent 0)).1 ∪
-        (wrapperState P σSilent 0).losers then _
-      else if P.chooseDouble (σSilent k) _ _ _ _ then _ else 0) = 0
-    simp only [hnotMem, ↓reduceIte, P, oneCaProc_chooseDouble, σSilent, stSilent,
-      Bool.false_eq_true]
+    rw [mem_losers_iff_val_eq_zero, wrapperState_succ_val_of_notMem h0notT hnotMem]
+    simp only [P, oneCaProc_chooseDouble, σSilent, stSilent, Bool.false_eq_true, ↓reduceIte]
   have h1T : TerminatedAt P σSilent 1 := by
     rw [TerminatedAt, Finset.eq_univ_iff_forall]
     intro k

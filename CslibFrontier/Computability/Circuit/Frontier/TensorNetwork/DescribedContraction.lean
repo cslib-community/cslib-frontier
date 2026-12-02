@@ -144,9 +144,9 @@ structure PolyTime (encQ : Q ↪ List Bool) (encY : Y ↪ List Bool) : Prop wher
   zero : ComputableInPolyTime ops.zero encQ encY
   one : ComputableInPolyTime ops.one encQ encY
   add : ComputableInPolyTime (fun z : Q × Y × Y => ops.add z.1 z.2.1 z.2.2)
-    (encPair encQ (encPair encY encY)) encY
+    (encProd encQ (encProd encY encY)) encY
   mul : ComputableInPolyTime (fun z : Q × Y × Y => ops.mul z.1 z.2.1 z.2.2)
-    (encPair encQ (encPair encY encY)) encY
+    (encProd encQ (encProd encY encY)) encY
 
 /-- A left fold of the sum or the product from a reduced start is reduced. -/
 theorem reduced_foldl {α : Type} (q : Q) (op : Y → Y → Y) (hop : ∀ a b, ops.Reduced q (op a b))
@@ -189,31 +189,57 @@ variable {T : Type}
 precision and the network, and the current word and vertex index. -/
 abbrev Node (Q T : Type) := ℕ × ((Q × DescribedNetwork T) × (List Bool × ℕ))
 
+namespace Node
+
+variable {Q : Type}
+
+/-- The kind of a node (`0` the sum, `1` an assignment, `2` an entry). -/
+abbrev kind (x : Node Q T) : ℕ := x.1
+
+/-- The input `(q, d)` of a node. -/
+abbrev input (x : Node Q T) : Q × DescribedNetwork T := x.2.1
+
+/-- The precision of a node. -/
+abbrev precision (x : Node Q T) : Q := x.2.1.1
+
+/-- The network of a node. -/
+abbrev network (x : Node Q T) : DescribedNetwork T := x.2.1.2
+
+/-- The current bit word of a node. -/
+abbrev word (x : Node Q T) : List Bool := x.2.2.1
+
+/-- The current vertex index of a node. -/
+abbrev index (x : Node Q T) : ℕ := x.2.2.2
+
+end Node
+
 variable {Q Y : Type} (ops : SumOps Q Y) (eval : T → List Bool → Y)
 
 /-- The entry of a node: the evaluator at the descriptor of its vertex and the bits of its word
 on the vertex's ports, or the zero for an index past the vertices. -/
 def entryOf (x : Node Q T) : Y :=
-  (x.2.1.2.vertices[x.2.2.2]?).elim (ops.zero x.2.1.1) fun v => eval v.2 (wordBits x.2.2.1 v.1)
+  (x.network.vertices[x.index]?).elim (ops.zero x.precision) fun v =>
+    eval v.2 (wordBits x.word v.1)
 
 /-- **Direct summation as a recursion scheme.** The sum (kind `0`) has the `2 ^ m` assignments as
 children, adding their values; an assignment (kind `1`) has the entries of the vertices as
 children, multiplying them; an entry (kind `2`) is a leaf. The operations are those at the
 precision of the node, and the accumulator is a counter and a value. -/
 def sumScheme : Scheme (Node Q T) (ℕ × Y) Y where
-  isLeaf x := x.1 == 2
+  isLeaf x := x.kind == 2
   leaf := entryOf ops eval
-  start x := (0, if x.1 = 0 then ops.zero x.2.1.1 else ops.one x.2.1.1)
+  start x := (0, if x.kind = 0 then ops.zero x.precision else ops.one x.precision)
   next x a :=
-    if x.1 = 0 then
-      (if a.1 < 2 ^ x.2.1.2.numEdges then some (1, (x.2.1, (lowBits x.2.1.2.numEdges a.1, 0)))
+    if x.kind = 0 then
+      (if a.1 < 2 ^ x.network.numEdges then
+        some (1, (x.input, (lowBits x.network.numEdges a.1, 0)))
         else none)
-    else if x.1 = 1 then
-      (if a.1 < x.2.1.2.vertices.length then
-        some (2, (x.2.1, (x.2.2.1, min x.2.1.2.vertices.length a.1))) else none)
+    else if x.kind = 1 then
+      (if a.1 < x.network.vertices.length then
+        some (2, (x.input, (x.word, min x.network.vertices.length a.1))) else none)
     else none
   absorb x a y :=
-    (a.1 + 1, if x.1 = 0 then ops.add x.2.1.1 a.2 y else ops.mul x.2.1.1 a.2 y)
+    (a.1 + 1, if x.kind = 0 then ops.add x.precision a.2 y else ops.mul x.precision a.2 y)
   finish _ a := a.2
 
 /-- The root of direct summation on `(q, d)`. -/
@@ -233,7 +259,7 @@ def sumValue (q : Q) (d : DescribedNetwork T) : Y :=
 /-- The shape of a node of direct summation on `q`: it keeps `q`, its kind is at most `2`, its
 word has at most `m` bits and its index is at most the number of vertices. -/
 def NodeShape (q : Q × DescribedNetwork T) (x : Node Q T) : Prop :=
-  x.2.1 = q ∧ x.1 ≤ 2 ∧ x.2.2.1.length ≤ q.2.numEdges ∧ x.2.2.2 ≤ q.2.vertices.length
+  x.input = q ∧ x.kind ≤ 2 ∧ x.word.length ≤ q.2.numEdges ∧ x.index ≤ q.2.vertices.length
 
 /-- The invariant of direct summation on `q`: nodes have the shape of `NodeShape`, frames also
 have a counter at most `2 ^ m + k` and a reduced value, and every value is reduced or an entry of
@@ -251,7 +277,7 @@ theorem eval_entry (q : Q × DescribedNetwork T) {word : List Bool} {v : ℕ}
     (hw : word.length = q.2.numEdges) (hv : v < q.2.vertices.length) :
     (sumScheme ops eval).Eval (sumInvariant ops eval q) (2, (q, (word, v)))
       (entryOf ops eval (2, (q, (word, v)))) 1 0 := by
-  refine Scheme.Eval.leaf (R := sumScheme ops eval) ⟨rfl, by omega, hw.le, hv.le⟩ rfl
+  refine Scheme.Eval.leaf (R := sumScheme ops eval) ⟨rfl, le_rfl, hw.le, hv.le⟩ rfl
     (.inr ⟨q.2.vertices[v], List.getElem_mem hv, word, hw, ?_⟩)
   change (q.2.vertices[v]?).elim _ _ = _
   rw [List.getElem?_eq_getElem hv]
@@ -276,7 +302,7 @@ theorem eval_assign (q : Q) (d : DescribedNetwork T) {word : List Bool}
   set acc : ℕ → ℕ × Y := fun c => (c, (d.vertices.take c).foldl
     (fun acc v => ops.mul q acc (eval v.2 (wordBits word v.1))) (ops.one q))
   have hshape : NodeShape (q, d) ((1, ((q, d), (word, 0))) : Node Q T) :=
-    ⟨rfl, by omega, hw.le, Nat.zero_le _⟩
+    ⟨rfl, Nat.le_succ 1, hw.le, Nat.zero_le _⟩
   have hred (c : ℕ) : ops.Reduced q (acc c).2 :=
     ops.reduced_foldl q _ (ops.reduced_mul q) _ _ (ops.reduced_one q)
   obtain ⟨h, hh, hloop⟩ := Scheme.Loop.counted (R := sumScheme ops eval)
@@ -288,7 +314,7 @@ theorem eval_assign (q : Q) (d : DescribedNetwork T) {word : List Bool}
     (fun c hc => by simp [sumScheme, acc, hc, min_eq_right hc.le])
     (by simp [sumScheme, acc])
     (fun c hc => by
-      simp only [sumScheme, acc, one_ne_zero, ite_false]
+      simp only [sumScheme, Node.kind, Node.precision, acc, one_ne_zero, ite_false]
       rw [foldl_take_succ q d word c hc])
     (fun c hc => eval_entry (q, d) hw hc)
     (fun c hc => ⟨hshape, (Nat.le_of_lt hc).trans (Nat.le_add_left _ _), hred c⟩)
@@ -442,21 +468,21 @@ variable (encQ : Q ↪ List Bool) (encY : Y ↪ List Bool) (encT : T ↪ List Bo
 /-- **The encoding of a described network**: its number of edges in unary, then its vertices,
 each the pair of its list of ports in binary and its descriptor. -/
 def encDescribed : DescribedNetwork T ↪ List Bool :=
-  encOfEquiv equivProd (encPair encUnary (encList (encPair (encList encNat) encT)))
+  encOfEquiv equivProd (encProd encUnary (encList (encProd (encList encNat) encT)))
 
 /-- The encoding of an input `(q, d)`: the precision and the network. -/
-abbrev encInput : Q × DescribedNetwork T ↪ List Bool := encPair encQ (encDescribed encT)
+abbrev encInput : Q × DescribedNetwork T ↪ List Bool := encProd encQ (encDescribed encT)
 
 /-- The encoding of a node: its kind in unary, its input, its word and its vertex index in
 unary. -/
 abbrev encNode : Node Q T ↪ List Bool :=
-  encPair encUnary (encPair (encInput encQ encT) (encPair encBits encUnary))
+  encProd encUnary (encProd (encInput encQ encT) (encProd encBits encUnary))
 
 /-- The encoding of an accumulator: the counter in binary and the value. -/
-abbrev encAcc : ℕ × Y ↪ List Bool := encPair encNat encY
+abbrev encAcc : ℕ × Y ↪ List Bool := encProd encNat encY
 
 /-- The encoding of a vertex: its framed list of ports in binary, then its descriptor. -/
-abbrev encVertex : List ℕ × T ↪ List Bool := encPair (encList encNat) encT
+abbrev encVertex : List ℕ × T ↪ List Bool := encProd (encList encNat) encT
 
 variable {encQ encY encT}
 
@@ -526,7 +552,7 @@ theorem sumScheme_polyTime (hops : ops.PolyTime encQ encY) :
     have hassign : ComputableInPolyTime (fun p : Node Q T × (ℕ × Y) =>
         (if p.2.1 < 2 ^ p.1.2.1.2.numEdges then
           some ((1, (p.1.2.1, (lowBits p.1.2.1.2.numEdges p.2.1, 0))) : Node Q T) else none))
-        (encPair (encNode encQ encT) (encAcc encY)) (encOption (encNode encQ encT)) :=
+        (encProd (encNode encQ encT) (encAcc encY)) (encOption (encNode encQ encT)) :=
       (ComputableInPolyTime.ite (ComputableInPolyTime.binary_lt' hc (twoPow hm))
         ((ComputableInPolyTime.optionSome (encNode encQ encT)).comp
           ((ComputableInPolyTime.const (encOut := encUnary) 1).prod
@@ -538,7 +564,7 @@ theorem sumScheme_polyTime (hops : ops.PolyTime encQ encY) :
         (if p.2.1 < p.1.2.1.2.vertices.length then
           some ((2, (p.1.2.1, (p.1.2.2.1, min p.1.2.1.2.vertices.length p.2.1))) : Node Q T)
           else none))
-        (encPair (encNode encQ encT) (encAcc encY)) (encOption (encNode encQ encT)) :=
+        (encProd (encNode encQ encT) (encAcc encY)) (encOption (encNode encQ encT)) :=
       (ComputableInPolyTime.ite (ComputableInPolyTime.binary_lt' hc
           (ComputableInPolyTime.unary_to_binary.comp hlen))
         ((ComputableInPolyTime.optionSome (encNode encQ encT)).comp
@@ -557,10 +583,10 @@ theorem sumScheme_polyTime (hops : ops.PolyTime encQ encY) :
         simp only [sumScheme, Function.comp_apply, h0, h1, beq_iff_eq, ↓reduceIte]
   absorb := by
     have hx := (ComputableInPolyTime.fst (encNode encQ encT) (encAcc encY)).comp
-      (ComputableInPolyTime.fst (encPair (encNode encQ encT) (encAcc encY)) encY)
+      (ComputableInPolyTime.fst (encProd (encNode encQ encT) (encAcc encY)) encY)
     have ha := (ComputableInPolyTime.snd (encNode encQ encT) (encAcc encY)).comp
-      (ComputableInPolyTime.fst (encPair (encNode encQ encT) (encAcc encY)) encY)
-    have hy := ComputableInPolyTime.snd (encPair (encNode encQ encT) (encAcc encY)) encY
+      (ComputableInPolyTime.fst (encProd (encNode encQ encT) (encAcc encY)) encY)
+    have hy := ComputableInPolyTime.snd (encProd (encNode encQ encT) (encAcc encY)) encY
     have hc := (ComputableInPolyTime.fst encNat encY).comp ha
     have hr := (ComputableInPolyTime.snd encNat encY).comp ha
     have hP := precision_polyTime.comp hx
@@ -575,14 +601,14 @@ theorem sumScheme_polyTime (hops : ops.PolyTime encQ encY) :
 /-- The descriptor of a vertex and the bits of the node's word on its ports. -/
 theorem query_polyTime :
     ComputableInPolyTime (fun p : Node Q T × (List ℕ × T) => (p.2.2, wordBits p.1.2.2.1 p.2.1))
-      (encPair (encNode encQ encT) (encVertex encT)) (encPair encT encBits) := by
+      (encProd (encNode encQ encT) (encVertex encT)) (encProd encT encBits) := by
   have hv := ComputableInPolyTime.snd (encNode encQ encT) (encVertex encT)
   have hports := (ComputableInPolyTime.fst (encList encNat) encT).comp hv
   have hword := word_polyTime.comp (ComputableInPolyTime.fst (encNode encQ encT)
     (encVertex encT))
-  let E := encPair (encNode encQ encT) (encVertex encT)
+  let E := encProd (encNode encQ encT) (encVertex encT)
   have hbit : ComputableInPolyTime (fun z : (Node Q T × (List ℕ × T)) × ℕ =>
-      z.1.1.2.2.1.getD z.2 false) (encPair E encNat) encBool :=
+      z.1.1.2.2.1.getD z.2 false) (encProd E encNat) encBool :=
     ComputableInPolyTime.listGetD_binary (encA := encBool) (encL := encBits) false
       (hword.comp (ComputableInPolyTime.fst E encNat)) (ComputableInPolyTime.snd E encNat)
   have hbits := ComputableInPolyTime.listToBits.comp
@@ -591,52 +617,54 @@ theorem query_polyTime :
 
 /-- The vertex of a node, if its index is in range. -/
 noncomputable def vertexCertificate :
-    NativeCertificate (fun x : Node Q T => x.2.1.2.vertices[x.2.2.2]?) (encNode encQ encT)
+    NativeCertificate (fun x : Node Q T => x.network.vertices[x.index]?) (encNode encQ encT)
       (encOption (encVertex encT)) :=
   NativeCertificate.ofPolyTime (ComputableInPolyTime.getElem?
     (vertices_polyTime.comp network_polyTime) index_polyTime)
 
 /-- The query to the evaluator: the descriptor and the bits on the ports. -/
 noncomputable def queryCertificate :
-    NativeCertificate (fun p : Node Q T × (List ℕ × T) => (p.2.2, wordBits p.1.2.2.1 p.2.1))
-      (encPair (encNode encQ encT) (encVertex encT)) (encPair encT encBits) :=
+    NativeCertificate
+      (fun ((x, (ports, desc)) : Node Q T × (List ℕ × T)) => (desc, wordBits x.word ports))
+      (encProd (encNode encQ encT) (encVertex encT)) (encProd encT encBits) :=
   NativeCertificate.ofPolyTime query_polyTime
 
 /-- The zero at the precision of a node. -/
 noncomputable def zeroCertificate (hops : ops.PolyTime encQ encY) :
-    NativeCertificate (fun x : Node Q T => ops.zero x.2.1.1) (encNode encQ encT) encY :=
+    NativeCertificate (fun x : Node Q T => ops.zero x.precision) (encNode encQ encT) encY :=
   NativeCertificate.ofPolyTime (hops.zero.comp precision_polyTime)
 
 variable (eval) in
 /-- **The leaf step**: the evaluator at the descriptor of the node's vertex and its bits, from a
 native certificate of the evaluator with any bounds. -/
 noncomputable def leafCertificate (hops : ops.PolyTime encQ encY)
-    (ev : NativeCertificate (fun q : T × List Bool => eval q.1 q.2) (encPair encT encBits) encY) :
+    (ev : NativeCertificate (fun q : T × List Bool => eval q.1 q.2) (encProd encT encBits) encY) :
     NativeCertificate (sumScheme ops eval).leaf (encNode encQ encT) encY :=
-  NativeCertificate.option (value := fun x : Node Q T => x.2.1.2.vertices[x.2.2.2]?)
-    (fallback := fun x => ops.zero x.2.1.1) (body := fun p => eval p.2.2 (wordBits p.1.2.2.1 p.2.1))
+  NativeCertificate.option (value := fun x : Node Q T => x.network.vertices[x.index]?)
+    (fallback := fun x => ops.zero x.precision)
+    (body := fun (x, (ports, desc)) => eval desc (wordBits x.word ports))
     vertexCertificate (zeroCertificate hops) (ev.comp queryCertificate)
 
 /-- The time of the leaf step: the vertex lookup, and the zero or the query and the evaluator at
 a vertex. -/
 theorem leafCertificate_time (hops : ops.PolyTime encQ encY)
-    (ev : NativeCertificate (fun q : T × List Bool => eval q.1 q.2) (encPair encT encBits) encY)
+    (ev : NativeCertificate (fun q : T × List Bool => eval q.1 q.2) (encProd encT encBits) encY)
     (x : Node Q T) :
     (leafCertificate eval hops ev).time x =
       2 * (vertexCertificate (encQ := encQ) (encT := encT)).time x + (encNode encQ encT x).length +
-      (x.2.1.2.vertices[x.2.2.2]?).elim ((zeroCertificate (encT := encT) hops).time x)
+      (x.network.vertices[x.index]?).elim ((zeroCertificate (encT := encT) hops).time x)
         fun v => (queryCertificate (encQ := encQ) (encT := encT)).time (x, v) +
-          ev.time (v.2, wordBits x.2.2.1 v.1) := rfl
+          ev.time (v.2, wordBits x.word v.1) := rfl
 
 /-- The space of the leaf step. -/
 theorem leafCertificate_space (hops : ops.PolyTime encQ encY)
-    (ev : NativeCertificate (fun q : T × List Bool => eval q.1 q.2) (encPair encT encBits) encY)
+    (ev : NativeCertificate (fun q : T × List Bool => eval q.1 q.2) (encProd encT encBits) encY)
     (x : Node Q T) :
     (leafCertificate eval hops ev).space x =
       2 * (vertexCertificate (encQ := encQ) (encT := encT)).space x + (encNode encQ encT x).length +
-      (x.2.1.2.vertices[x.2.2.2]?).elim ((zeroCertificate (encT := encT) hops).space x)
+      (x.network.vertices[x.index]?).elim ((zeroCertificate (encT := encT) hops).space x)
         fun v => (queryCertificate (encQ := encQ) (encT := encT)).space (x, v) +
-          ev.space (v.2, wordBits x.2.2.1 v.1) := rfl
+          ev.space (v.2, wordBits x.word v.1) := rfl
 
 /-- The number of steps of direct summation: `2 (2 ^ m (k + 1) + 1) - 1`. -/
 def fuel (q : Q × DescribedNetwork T) : ℕ :=
@@ -664,7 +692,7 @@ variable (eval) in
 operations and a native certificate of the evaluator. It returns `some (sumValue ops eval q d)`
 (`run_sumScheme`). -/
 noncomputable def sumCertificate (hops : ops.PolyTime encQ encY)
-    (ev : NativeCertificate (fun q : T × List Bool => eval q.1 q.2) (encPair encT encBits) encY) :
+    (ev : NativeCertificate (fun q : T × List Bool => eval q.1 q.2) (encProd encT encBits) encY) :
     NativeCertificate ((sumScheme ops eval).run fuel sumRoot) (encInput encQ encT)
       (encOption encY) :=
   Scheme.certificate (sumScheme_polyTime hops) (leafCertificate eval hops ev)
@@ -681,7 +709,7 @@ variable (eval) in
 every input `(q, d)`, from polynomial-time operations and a native certificate of the
 evaluator. -/
 noncomputable def contractionCertificate [Inhabited Y] (hops : ops.PolyTime encQ encY)
-    (ev : NativeCertificate (fun q : T × List Bool => eval q.1 q.2) (encPair encT encBits) encY) :
+    (ev : NativeCertificate (fun q : T × List Bool => eval q.1 q.2) (encProd encT encBits) encY) :
     NativeCertificate (fun q : Q × DescribedNetwork T => sumValue ops eval q.1 q.2)
       (encInput encQ encT) encY :=
   (NativeCertificate.post (sumCertificate eval hops ev)
@@ -690,12 +718,12 @@ noncomputable def contractionCertificate [Inhabited Y] (hops : ops.PolyTime encQ
 
 /-- The time is that of the stack machine. -/
 @[simp] theorem contractionCertificate_time [Inhabited Y] (hops : ops.PolyTime encQ encY)
-    (ev : NativeCertificate (fun q : T × List Bool => eval q.1 q.2) (encPair encT encBits) encY) :
+    (ev : NativeCertificate (fun q : T × List Bool => eval q.1 q.2) (encProd encT encBits) encY) :
     (contractionCertificate eval hops ev).time = (sumCertificate eval hops ev).time := rfl
 
 /-- The space is that of the stack machine. -/
 @[simp] theorem contractionCertificate_space [Inhabited Y] (hops : ops.PolyTime encQ encY)
-    (ev : NativeCertificate (fun q : T × List Bool => eval q.1 q.2) (encPair encT encBits) encY) :
+    (ev : NativeCertificate (fun q : T × List Bool => eval q.1 q.2) (encProd encT encBits) encY) :
     (contractionCertificate eval hops ev).space = (sumCertificate eval hops ev).space := rfl
 
 /-! ### Resources -/
@@ -705,21 +733,21 @@ theorem length_numEdges_vertices_le (d : DescribedNetwork T) :
     d.numEdges + d.vertices.length ≤ (encDescribed encT d).length := by
   have h := length_le_length_encList (encVertex encT) d.vertices
   change d.numEdges + d.vertices.length ≤
-    (encPair encUnary (encList (encVertex encT)) (d.numEdges, d.vertices)).length
+    (encProd encUnary (encList (encVertex encT)) (d.numEdges, d.vertices)).length
   enc_len
 
 /-- An encoded vertex is at most the encoded network long. -/
 theorem length_vertex_le (d : DescribedNetwork T) {v : List ℕ × T} (hv : v ∈ d.vertices) :
     (encVertex encT v).length ≤ (encDescribed encT d).length := by
   refine (length_le_encList_of_mem (encVertex encT) hv).trans ?_
-  change _ ≤ (encPair encUnary (encList (encVertex encT)) (d.numEdges, d.vertices)).length
+  change _ ≤ (encProd encUnary (encList (encVertex encT)) (d.numEdges, d.vertices)).length
   enc_len
 
 /-- The encoded argument of the evaluator at a vertex and bits on its ports is at most three
 times the encoded network length plus a constant. -/
 theorem length_entryInput_le (d : DescribedNetwork T) {v : List ℕ × T} (hv : v ∈ d.vertices)
     {bs : List Bool} (hbs : bs.length = v.1.length) :
-    (encPair encT encBits (v.2, bs)).length + 1 ≤ 3 * ((encDescribed encT d).length + 1) := by
+    (encProd encT encBits (v.2, bs)).length + 1 ≤ 3 * ((encDescribed encT d).length + 1) := by
   have h1 := d.length_vertex_le (encT := encT) hv
   have h2 := length_le_length_encList encNat v.1
   enc_len at h1 ⊢
@@ -729,7 +757,7 @@ theorem length_encNode_le {q : Q × DescribedNetwork T} {x : Node Q T} (hx : Nod
     (encNode encQ encT x).length ≤ 5 * (encInput encQ encT q).length + 7 := by
   obtain ⟨hq, hk, hw, hv⟩ := hx
   obtain ⟨k, ⟨P, d⟩, w, v⟩ := x
-  simp only at hq hk hw hv
+  dsimp only [Node.input, Node.kind, Node.word, Node.index] at hq hk hw hv
   subst hq
   dsimp only at hw hv
   have hd := length_numEdges_vertices_le (encT := encT) d
@@ -749,7 +777,7 @@ bits on its ports, and the reduced values at `q` are at most `Rv` bits, then the
 `2 ^ m (k + 1) + 1` times `K (n + Ev + Rv + 1) ^ K + 2 E`, and the space at most
 `K (n + Ev + Rv + 1) ^ K + ES`. -/
 theorem contractionCertificate_le [Inhabited Y] (hops : ops.PolyTime encQ encY)
-    (ev : NativeCertificate (fun q : T × List Bool => eval q.1 q.2) (encPair encT encBits) encY) :
+    (ev : NativeCertificate (fun q : T × List Bool => eval q.1 q.2) (encProd encT encBits) encY) :
     ∃ K : ℕ, ∀ (q : Q × DescribedNetwork T) (E ES Ev Rv : ℕ),
       (∀ v ∈ q.2.vertices, ∀ bs : List Bool, bs.length = v.1.length →
         ev.time (v.2, bs) ≤ E ∧ ev.space (v.2, bs) ≤ ES ∧ (encY (eval v.2 bs)).length ≤ Ev) →
@@ -821,26 +849,26 @@ theorem contractionCertificate_le [Inhabited Y] (hops : ops.PolyTime encQ encY)
         2 * cv' * (5 * z + 8) ^ dv' := by
       rw [Nat.mul_assoc]; exact Nat.mul_le_mul_left 2 ((hvs x).trans hx8)
     rw [leafCertificate_time, leafCertificate_space]
-    cases hvx : x.2.1.2.vertices[x.2.2.2]? with
+    cases hvx : x.network.vertices[x.index]? with
     | none =>
       have h3 := (hzt x).trans hx8
       have h3' := (hzs x).trans hx8
       simp only [Option.elim]
       constructor <;> omega
     | some v =>
-      have hmem : v ∈ x.2.1.2.vertices := List.mem_of_getElem? hvx
       obtain ⟨hq, -, -, -⟩ := hx
-      rw [hq] at hmem
+      have hmem : v ∈ d.vertices :=
+        (show x.network = d from congrArg Prod.snd hq) ▸ List.mem_of_getElem? hvx
       have h3 := hvlen v hmem
-      have hxv {c e : ℕ} : c * ((encPair (encNode encQ encT) (encVertex encT)
+      have hxv {c e : ℕ} : c * ((encProd (encNode encQ encT) (encVertex encT)
           (x, v)).length + 1) ^ e ≤ c * (11 * z + 16) ^ e := by
         refine Nat.mul_le_mul_left _ (Nat.pow_le_pow_left ?_ _)
-        have := length_encPair (enc₁ := encNode encQ encT) (enc₂ := encVertex encT) (x, v)
+        have := length_encProd (enc₁ := encNode encQ encT) (enc₂ := encVertex encT) (x, v)
         dsimp only at this
         omega
       have h4 := (hqt (x, v)).trans hxv
       have h4' := (hqs (x, v)).trans hxv
-      obtain ⟨h5, h5', -⟩ := hE v hmem (wordBits x.2.2.1 v.1) (by simp [wordBits])
+      obtain ⟨h5, h5', -⟩ := hE v hmem (wordBits x.word v.1) (by simp [wordBits])
       simp only [Option.elim]
       constructor <;> omega
   obtain ⟨h, hh, he⟩ := eval_sumRoot (ops := ops) (eval := eval) P d
@@ -864,10 +892,10 @@ theorem contractionCertificate_le [Inhabited Y] (hops : ops.PolyTime encQ encY)
               exact Nat.add_le_add (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _))
                 (Nat.le_mul_of_pos_left _ (Nat.two_pow_pos _))
       have h3 := hRv a.2 ha2
-      have h4 : (encPair (encNode encQ encT) (encAcc encY) (x, a)).length =
-          2 * (encNode encQ encT x).length + 1 + (encAcc encY a).length := length_encPair (x, a)
+      have h4 : (encProd (encNode encQ encT) (encAcc encY) (x, a)).length =
+          2 * (encNode encQ encT x).length + 1 + (encAcc encY a).length := length_encProd _ _ (x, a)
       have h5 : (encAcc encY a).length = 2 * (encNat a.1).length + 1 + (encY a.2).length :=
-        length_encPair a
+        length_encProd _ _ a
       omega)
     (fun y hy => by
       rcases hy with hy | ⟨v, hv, w, -, rfl⟩
@@ -989,7 +1017,7 @@ theorem _root_.Cslib.Circuits.Frontier.SumOps.mod_polyTime :
 /-- Coefficient lists are polynomial-time, with `p` in unary and the coefficients of `f` in
 binary. -/
 theorem _root_.Cslib.Circuits.Frontier.SumOps.galois_polyTime :
-    SumOps.galois.PolyTime (encPair encUnary (encList encNat)) (encList encNat) where
+    SumOps.galois.PolyTime (encProd encUnary (encList encNat)) (encList encNat) where
   zero := GaloisRingArith.computableInPolyTime_tabulate (g := fun _ _ => 0)
     ((ComputableInPolyTime.length_list encNat).comp (ComputableInPolyTime.snd _ _))
     (ComputableInPolyTime.const 0)
@@ -1003,7 +1031,7 @@ theorem _root_.Cslib.Circuits.Frontier.SumOps.galois_polyTime :
 every input `(P, d)`, with `P` in unary, from a native certificate of a natural-number
 evaluator. -/
 noncomputable def modContractionCertificate (eval : T → List Bool → ℕ)
-    (ev : NativeCertificate (fun q : T × List Bool => eval q.1 q.2) (encPair encT encBits)
+    (ev : NativeCertificate (fun q : T × List Bool => eval q.1 q.2) (encProd encT encBits)
       encNat) :
     NativeCertificate (fun q : ℕ × DescribedNetwork T => q.2.contraction eval % 2 ^ q.1)
       (encInput encUnary encT) encNat :=

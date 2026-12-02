@@ -225,8 +225,8 @@ private theorem computableInPolyTime_directStep :
     ComputableInPolyTime
       (fun p : ((ℕ × List Bool × ℕ) × AdviceState k Control) × Bool =>
         directStep M (fun h q => (G (p.1.1.2.1, (h, q))).take p.1.1.2.2) p.1.1.1 p.1.2 p.2)
-      (encPair (encPair (encPair encUnary (encPair encBits encUnary))
-        (encPair encFiniteConfig encHistory)) encBool) (encPair encFiniteConfig encHistory) := by
+      (encProd (encProd (encProd encUnary (encProd encBits encUnary))
+        (encProd encFiniteConfig encHistory)) encBool) (encProd encFiniteConfig encHistory) := by
   unfold directStep
   refine finite_cases
     (tag := fun p : ((ℕ × List Bool × ℕ) × AdviceState k Control) × Bool =>
@@ -249,11 +249,11 @@ truncated to `ρ (|x|)` bits for a polynomial `ρ`. -/
 theorem computableInPolyTime_directRunState (ρ : Polynomial ℕ) :
     ComputableInPolyTime (fun p : List Bool × List Bool × List Bool =>
       directRunState M (fun h q => (G (p.2.2, (h, q))).take (ρ.eval p.1.length)) p.1 p.2.1)
-      (encPair encBits (encPair encBits encBits)) (encPair encFiniteConfig encHistory) := by
+      (encProd encBits (encProd encBits encBits)) (encProd encFiniteConfig encHistory) := by
   obtain ⟨cf, hcf⟩ := length_encFiniteConfig_le (k := k) (State := Control) (Oracle := Unit)
   have hρ : ComputableInPolyTime
       (fun p : List Bool × List Bool × List Bool => ρ.eval p.1.length)
-      (encPair encBits (encPair encBits encBits)) encUnary :=
+      (encProd encBits (encProd encBits encBits)) encUnary :=
     (unary_eval ρ).comp (length_bits.comp (fst _ _))
   unfold directRunState
   refine (foldlWith_spec
@@ -263,7 +263,7 @@ theorem computableInPolyTime_directRunState (ρ : Polynomial ℕ) :
     (init := fun p => (MultiTapeMachine.FiniteConfig.init M.initial p.1, ([] : History)))
     (step := fun par s b => directStep M (fun h q => (G (par.2.1, (h, q))).take par.2.2)
       par.1 s b)
-    (encP := encPair encUnary (encPair encBits encUnary)) (encA := encBool) (encL := encBits)
+    (encP := encProd encUnary (encProd encBits encUnary)) (encA := encBool) (encL := encBits)
     (by fun_prop) (by fun_prop) (by fun_prop)
     (computableInPolyTime_directStep M hG)
     (fun p consumed s => DirectInv p.1.length consumed.length p.2.1.length
@@ -273,31 +273,31 @@ theorem computableInPolyTime_directRunState (ρ : Polynomial ℕ) :
       rw [List.length_append, List.length_singleton]
       exact directStep_inv M _ (fun h q => List.length_take_le _ _) hs b)
     (size := fun p =>
-      2 * (cf * (3 * (encPair encBits (encPair encBits encBits) p).length + 1)) + 1 +
-      (encPair encBits (encPair encBits encBits) p).length * (2 * (2 *
-        (encPair encBits (encPair encBits encBits) p).length + 2 * ρ.eval p.1.length + 2) + 1))
+      2 * (cf * (3 * (encProd encBits (encProd encBits encBits) p).length + 1)) + 1 +
+      (encProd encBits (encProd encBits encBits) p).length * (2 * (2 *
+        (encProd encBits (encProd encBits encBits) p).length + 2 * ρ.eval p.1.length + 2) + 1))
     (by growth_poly)
     (fun p consumed s hprefix hs => ?_)).1
   obtain ⟨hspace, hlen, hent⟩ := hs
   have hcfg := hcf _ _ _ _ hspace
   have hcons : consumed.length ≤ p.2.1.length := hprefix.length_le
-  have hhist := length_encList_le (encPair encBits encBits) s.2
+  have hhist := length_encList_le (encProd encBits encBits) s.2
     (b := 2 * consumed.length + 2 * ρ.eval p.1.length + 2) (fun e he => by
-      simp only [length_encPair, encBits_apply]
+      simp only [length_encProd, encBits_apply]
       have := hent e he
       lia)
-  have hL : (encPair encBits (encPair encBits encBits) p).length =
+  have hL : (encProd encBits (encProd encBits encBits) p).length =
       2 * p.1.length + 1 + (2 * p.2.1.length + 1 + p.2.2.length) := by
-    simp only [length_encPair, encBits_apply]
-  have hs : (encPair encFiniteConfig encHistory s).length =
+    simp only [length_encProd, encBits_apply]
+  have hs : (encProd encFiniteConfig encHistory s).length =
       2 * (encFiniteConfig s.1).length + 1 + (encHistory s.2).length := by
     simp
   rw [hs]
   have h1 : (encFiniteConfig s.1).length ≤
-      cf * (3 * (encPair encBits (encPair encBits encBits) p).length + 1) :=
+      cf * (3 * (encProd encBits (encProd encBits encBits) p).length + 1) :=
     hcfg.trans (Nat.mul_le_mul_left cf (by lia))
-  have h2 : (encHistory s.2).length ≤ (encPair encBits (encPair encBits encBits) p).length *
-      (2 * (2 * (encPair encBits (encPair encBits encBits) p).length +
+  have h2 : (encHistory s.2).length ≤ (encProd encBits (encProd encBits encBits) p).length *
+      (2 * (2 * (encProd encBits (encProd encBits encBits) p).length +
         2 * ρ.eval p.1.length + 2) + 1) :=
     hhist.trans (Nat.mul_le_mul (by lia) (by lia))
   lia
@@ -341,22 +341,23 @@ theorem mem_MA_of_adviceProver {verifier : α → WordOracleComp Unit Bool}
   have hT (a : α) : T.eval (enc a).length = c * ((enc a).length + 1) ^ d := by simp [hTdef]
   have hN (a : α) : N.eval (enc a).length = 2 * ℓ.eval (enc a).length + 1 := by simp [hNdef]
   obtain ⟨V, hVdef⟩ : ∃ V : α × List Bool → Bool, V = fun z =>
-    decide ((directRun M (fun h q => (G (unframe (z.2.take (N.eval (enc z.1).length)),
+    decide ((directRun M (fun h q => (G (undelimit (z.2.take (N.eval (enc z.1).length)),
       (h, q))).take (ρ.eval (enc z.1).length)) (enc z.1)
         (z.2.drop (N.eval (enc z.1).length))).tapes.output = [true]) := ⟨_, rfl⟩
   have hVeval (a : α) (y : Fin (N.eval (enc a).length) → Bool) (r : List Bool) :
       V (a, List.ofFn y ++ r) = decide ((directRun M (fun h q =>
-        (G (unframe (List.ofFn y), (h, q))).take (ρ.eval (enc a).length)) (enc a) r).tapes.output =
+        (G (undelimit (List.ofFn y), (h, q))).take (ρ.eval (enc a).length)) (enc a)
+          r).tapes.output =
           [true]) := by
     simp only [hVdef, List.take_left' List.length_ofFn, List.drop_left' List.length_ofFn]
   have hcount (a : α) (y : Fin (N.eval (enc a).length) → Bool) :
       acceptProb (verifier a) (Prover.ofHistoryFun fun h q =>
-        (G (unframe (List.ofFn y), (h, q))).take (ρ.eval (enc a).length)) =
+        (G (undelimit (List.ofFn y), (h, q))).take (ρ.eval (enc a).length)) =
         ((Finset.univ.filter fun r : Fin (T.eval (enc a).length) → Bool =>
           V (a, List.ofFn y ++ List.ofFn r) = true).card : ENNReal) /
           (2 ^ T.eval (enc a).length : ℕ) := by
     have h := acceptProb_ofHistoryFun M (fun S oracle s => hreal a S oracle s)
-      (fun h q => (G (unframe (List.ofFn y), (h, q))).take (ρ.eval (enc a).length))
+      (fun h q => (G (undelimit (List.ofFn y), (h, q))).take (ρ.eval (enc a).length))
     rw [← hT a] at h
     simpa only [hVeval, decide_eq_true_eq] using h
   have hpos (a : α) : (2 ^ T.eval (enc a).length : ℕ) ≠ 0 := by positivity
@@ -365,17 +366,17 @@ theorem mem_MA_of_adviceProver {verifier : α → WordOracleComp Unit Bool}
     have hAcc : ComputableInPolyTime (fun p : List Bool × List Bool × List Bool =>
         decide ((directRun M (fun h q => (G (p.2.2, (h, q))).take (ρ.eval p.1.length)) p.1
           p.2.1).tapes.output = [true]))
-        (encPair encBits (encPair encBits encBits)) encBool :=
+        (encProd encBits (encProd encBits encBits)) encBool :=
       ComputableInPolyTime.decide_eq' (ComputableInPolyTime.finiteCfg_output.comp
         (ComputableInPolyTime.finiteConfig_tapes.comp
           ((ComputableInPolyTime.fst encFiniteConfig encHistory).comp hrun)))
         (ComputableInPolyTime.const [true])
-    have hx : ComputableInPolyTime (fun z : α × List Bool => enc z.1) (encPair enc encBits)
+    have hx : ComputableInPolyTime (fun z : α × List Bool => enc z.1) (encProd enc encBits)
         encBits :=
       (ComputableInPolyTime.of_eq (f := enc) (encOut := encBits) fun _ => rfl).comp
         (ComputableInPolyTime.fst enc encBits)
     have hlen : ComputableInPolyTime (fun z : α × List Bool => N.eval (enc z.1).length)
-        (encPair enc encBits) encUnary :=
+        (encProd enc encBits) encUnary :=
       ((ComputableInPolyTime.unary_eval N).comp
         (ComputableInPolyTime.encoding_length enc)).comp (ComputableInPolyTime.fst enc encBits)
     have hdrop := ComputableInPolyTime.bitsDropWithInput
@@ -384,23 +385,23 @@ theorem mem_MA_of_adviceProver {verifier : α → WordOracleComp Unit Bool}
       (ComputableInPolyTime.snd enc encBits) hlen
     have hall : ComputableInPolyTime (fun z : α × List Bool =>
         (enc z.1, z.2.drop (N.eval (enc z.1).length),
-          unframe (z.2.take (N.eval (enc z.1).length))))
-        (encPair enc encBits) (encPair encBits (encPair encBits encBits)) :=
-      hx.prod (hdrop.prod (ComputableInPolyTime.unframe.comp htake))
+          undelimit (z.2.take (N.eval (enc z.1).length))))
+        (encProd enc encBits) (encProd encBits (encProd encBits encBits)) :=
+      hx.prod (hdrop.prod (ComputableInPolyTime.undelimit.comp htake))
     rw [hVdef]
     have hcomp := hAcc.comp hall
     exact hcomp
   · obtain ⟨w, hw, hρw, hacc⟩ := hcomplete a ha
     have hlen : (BitString.padWord (ℓ.eval (enc a).length) w).length = N.eval (enc a).length := by
       rw [BitString.length_padWord hw, hN]
-    obtain ⟨y, hy⟩ : ∃ y : Fin (N.eval (enc a).length) → Bool, unframe (List.ofFn y) = w :=
+    obtain ⟨y, hy⟩ : ∃ y : Fin (N.eval (enc a).length) → Bool, undelimit (List.ofFn y) = w :=
       ⟨BitString.ofList _ (BitString.padWord (ℓ.eval (enc a).length) w), by
         rw [BitString.ofFn_ofList hlen]
         simp [BitString.padWord]⟩
     subst hy
     refine ⟨y, ?_⟩
-    have hfun : (fun h q => (G (unframe (List.ofFn y), (h, q))).take (ρ.eval (enc a).length)) =
-        fun h q => G (unframe (List.ofFn y), (h, q)) :=
+    have hfun : (fun h q => (G (undelimit (List.ofFn y), (h, q))).take (ρ.eval (enc a).length)) =
+        fun h q => G (undelimit (List.ofFn y), (h, q)) :=
       funext fun h => funext fun q => List.take_of_length_le (hρw h q)
     rw [← hfun, hcount a y,
       show (2 / 3 : ENNReal) = ((2 : ℕ) : ENNReal) / ((3 : ℕ) : ENNReal) by norm_num,
@@ -408,7 +409,7 @@ theorem mem_MA_of_adviceProver {verifier : α → WordOracleComp Unit Bool}
     unfold BoundedErrorAt
     exact hacc.trans_eq (Nat.mul_comm _ _)
   · have h := hsound a ha (Prover.ofHistoryFun fun h q =>
-      (G (unframe (List.ofFn y), (h, q))).take (ρ.eval (enc a).length))
+      (G (undelimit (List.ofFn y), (h, q))).take (ρ.eval (enc a).length))
     rw [hcount a y,
       show (1 / 3 : ENNReal) = ((1 : ℕ) : ENNReal) / ((3 : ℕ) : ENNReal) by norm_num,
       ENNReal.natCast_div_le_natCast_div_iff (hpos a) (by norm_num)] at h

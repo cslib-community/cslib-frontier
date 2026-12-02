@@ -28,7 +28,10 @@ latter, so that a new reduction costs only its semantic argument.
   finite conjunctions and disjunctions, pullback and composition. It searches the Aesop rule set
   `FirstOrder`. A concrete interpretation or projection, defined as a structure instance, is
   split into its domain and relation definitions, with a case for each relation symbol of a
-  concrete vocabulary.
+  concrete vocabulary. `fo_qf [defs]` adds the named definitions as local Aesop unfold rules for
+  that call, unfolding them wherever the search meets them (including inside relation formulas
+  after their symbol is split). Imported ordered-projection modules register projection-formula
+  and numeric-guard combinators in the same rule set.
 * `fo_iso_closed` runs the same search on closure of a class under isomorphism (`IsoClosed`),
   whose lemmas are registered in the rule set `FirstOrder` too.
 * `fo_simp`, defined in `CslibFrontier.Tactic.FirstOrder.Simp` and re-exported here, simplifies
@@ -36,7 +39,9 @@ latter, so that a new reduction costs only its semantic argument.
   the relations of interpreted structures to propositions about the input structure. The
   relation and domain formulas of concrete interpretations and projections are unfolded by the
   simprocs `reduceInterpretationDomain`, `reduceInterpretationRel`,
-  `reduceProjectionNumeric` and `reduceProjectionRel`. Composites `J.comp I` are not unfolded
+  `reduceProjectionNumeric` and `reduceProjectionRel`, and `reduceFunVecCons` expands finite-tuple
+  lambdas indexing into `Matrix.vecCons` into explicit tuple literals.
+  Composites `J.comp I` are not unfolded
   into raw pullback formulas: the domains, relations and input relations of composite
   interpretations and projections are rewritten through the iterated interpretation or projection
   (`Interpretation.realize_comp_domain`, `Interpretation.relMap_comp_model`,
@@ -64,17 +69,20 @@ definition of the relations are unaffected.
 
 * `fo_qf`, `fo_iso_closed`, `fo_reduction`: the tactics above.
 * `reduceInterpretationDomain`, `reduceInterpretationRel`, `reduceProjectionNumeric`,
-  `reduceProjectionRel`: simprocs unfolding concrete interpretations and projections.
+  `reduceProjectionRel`, `reduceFunVecCons`: simprocs unfolding concrete interpretations,
+  projections, and finite-tuple lambdas over `Matrix.vecCons`.
 
 ## Implementation notes
 
 The simprocs unfold a projection of `Interpretation` or `Projection` only when its argument
 unfolds to a structure instance, and a relation definition only when the match on the relation
 symbol reduces, so they never expose auxiliary matchers; for quantifier-freeness, composites are
-unfolded too. `fo_qf` and `fo_iso_closed` run one search and differ only in the note added to
-its error on failure. Aesop's simplifier is disabled in it: the default simp set would rewrite the
-formulas whose shape the rules inspect. Relation symbols are split by a safe rule, as Aesop's
-normalisation rules may not produce several goals.
+unfolded too. `fo_qf` and `fo_iso_closed` share one search, invoking `Aesop.search` directly with
+`FirstOrder` alone and `enableSimp := false`: the default simp set would rewrite the formulas whose
+shape the rules inspect. Optional `fo_qf [defs]` hints are resolved once and added as local
+`Aesop.RuleBuilder.unfoldCore` rules without modifying the global rule set; when no unfold rules
+are present, Aesop's `unfold` normalization pass is disabled as well. Relation symbols are split by
+a safe rule, as Aesop's normalisation rules may not produce several goals.
 
 ## References
 
@@ -154,6 +162,61 @@ composite. -/
 simproc [fo_realize] reduceProjectionRel (Cslib.Logic.FO.Projection.rel _ _) :=
   reduceConcreteProjection
 
+attribute [fo_realize] Matrix.cons_val_succ
+
+/-- Check whether `body` applies `Matrix.vecCons` directly to `fvar`. -/
+private meta def hasVecAppTo (fvar : FVarId) (body : Expr) : Bool :=
+  (body.find? fun e =>
+    e.isAppOfArity ``Matrix.vecCons 5 && e.appArg!.isFVarOf fvar).isSome
+
+/-- Expand `e : Fin n → α` (with `α : Type u`) into an explicit tuple literal
+`![e 0, …, e (n - 1)]`, returning the resulting expression and a proof of `e = ![…]`. -/
+private meta def mkVecLiteralProof (n : Nat) (e : Expr) : MetaM (Expr × Expr) := do
+  match n with
+  | 0 =>
+    let proof ← mkAppM ``Matrix.empty_eq #[e]
+    return ((← inferType proof).appArg!, proof)
+  | k + 1 =>
+    let finSucc ← mkAppM ``Fin #[mkNatLit (k + 1)]
+    let zeroFin ← withDefault <| mkNumeral finSucc 0
+    let head := (mkApp e zeroFin).headBeta
+    let finK ← mkAppM ``Fin #[mkNatLit k]
+    let tailLam ← withLocalDecl `j .default finK fun j => do
+      let jSucc ← mkAppM ``Fin.succ #[j]
+      mkLambdaFVars #[j] ((mkApp e jSucc).headBeta)
+    let (tailRes, tailProof) ← mkVecLiteralProof k tailLam
+    let step1 ← mkEqSymm (← mkAppM ``Matrix.cons_head_tail #[e])
+    let step1 ← mkExpectedTypeHint step1 (← mkEq e (← mkAppM ``Matrix.vecCons #[head, tailLam]))
+    let consHead ← mkAppOptM ``Matrix.vecCons #[none, some (mkNatLit k), some head]
+    let step2 ← mkCongrArg consHead tailProof
+    let proof ← mkEqTrans step1 step2
+    return (← mkAppM ``Matrix.vecCons #[head, tailRes], proof)
+
+/-- Expand a non-dependent value-valued lambda `fun i : Fin n => … ![a₀, …, aₙ₋₁] i …`
+(`Fin n → α` with `α : Type u`, `α` not `Prop`) into an explicit tuple literal `![…, …]`, so
+relation arguments produced by `ProjectionFormula.realize_posLit` and `realize_negLit` simplify to
+concrete `![…]` tuples. -/
+simproc ↓ [fo_realize] reduceFunVecCons (fun _ : Fin _ => _) := fun e => do
+  let .lam name dom body bi := e | return .continue
+  let .forallE _ domTy bodyTy _ ← whnfR (← inferType e) | return .continue
+  if bodyTy.hasLooseBVars then return .continue
+  let .sort (.succ _) ← whnf (← inferType bodyTy) | return .continue
+  if (← whnf bodyTy).isProp then return .continue
+  let dom' ← whnfR domTy
+  unless dom'.isAppOfArity ``Fin 1 do return .continue
+  let some n ← (do
+    let nExpr ← withDefault <| whnfD dom'.appArg!
+    if let some k := nExpr.rawNatLit? then return some k
+    return nExpr.nat?) | return .continue
+  let matchesVec ← withLocalDecl name bi dom fun fvar =>
+    return hasVecAppTo fvar.fvarId! (body.instantiate1 fvar)
+  unless matchesVec do return .continue
+  try
+    let (res, proof) ← mkVecLiteralProof n e
+    return .visit { expr := res, proof? := some proof }
+  catch _ =>
+    return .continue
+
 /-! ### Quantifier-freeness -/
 
 open FirstOrder.Language in
@@ -168,15 +231,17 @@ attribute [aesop unsafe 50% apply (rule_sets := [FirstOrder])]
   FirstOrder.Language.BoundedFormula.IsAtomic.isQF
 
 /-- Unfold the domain and relation definitions of concrete interpretations and projections,
-composites included: their quantifier-freeness follows from that of the unfolded formulas. -/
+composites included, and reduce concrete `match` expressions exposed by unfolding hints: their
+quantifier-freeness follows from that of the unfolded formulas. -/
 @[aesop norm tactic (rule_sets := [FirstOrder])]
 private meta def unfoldDefinitions : TacticM Unit := liftMetaTactic1 fun goal => do
   let target ← instantiateMVars (← goal.getType)
   let target' ← Meta.transform target (post := fun e => do
-    unless isUnfoldedProjection e do return .continue
-    let some e ← reduceProjOfInstance? false e | return .continue
-    return .visit e)
-  if target' == target then throwError "no interpretation or projection to unfold"
+    if isUnfoldedProjection e then
+      if let some e ← reduceProjOfInstance? false e then return .visit e
+    if let .reduced e ← reduceMatcher? e then return .visit e
+    return .continue)
+  if target' == target then throwError "no interpretation, projection, or matcher to unfold"
   goal.replaceTargetDefEq target'
 
 /-- Split a relation symbol of a concrete vocabulary into its constructors. -/
@@ -194,28 +259,55 @@ private meta def casesRelationSymbol : TacticM Unit := withMainContext do
   throwError "no relation symbol of a concrete vocabulary"
 
 /-- The search shared by `fo_qf` and `fo_iso_closed`: the Aesop rule set `FirstOrder` alone,
-without Aesop's simplifier, appending `note` to its error when it fails. -/
-private meta def searchFirstOrder (note : MessageData) : TacticM Unit :=
+without Aesop's simplifier, with optional local rules `extraRules`, appending `note` to its error
+when it fails. -/
+private meta def searchFirstOrder (note : MessageData)
+    (extraRules : Array Aesop.LocalRuleSetMember := #[]) : TacticM Unit :=
   Cslib.Tactic.withFailureNote note do
-    evalTactic (← `(tactic| aesop (config := { terminal := true, enableSimp := false })
-      (rule_sets := [-default, FirstOrder])))
+    let goal ← getMainGoal
+    goal.withContext do
+      let rsNames :=
+        (← Aesop.getDefaultRuleSetNames).erase Aesop.defaultRuleSetName |>.insert `FirstOrder
+      let rss ← Aesop.Frontend.getGlobalRuleSets rsNames.toArray
+      let options : Aesop.Options :=
+        { terminal := true, enableSimp := false, enableUnfold := false }
+      let mut ruleSet ← Aesop.mkLocalRuleSet rss (← options.toOptions')
+      for member in extraRules do
+        ruleSet := ruleSet.add member
+      let options :=
+        if ruleSet.unfoldRules.isEmpty then options
+        else { options with enableUnfold := true }
+      let (goals, _) ← Aesop.search goal (some ruleSet) options
+      replaceMainGoal goals.toList
 
 /-- `fo_qf` proves that a formula, interpretation, projection formula or projection built from the
 usual constructors is quantifier-free, searching the Aesop rule set `FirstOrder`. It fails if it
-cannot close the goal. -/
-syntax (name := foQF) "fo_qf" : tactic
+cannot close the goal.
+
+`fo_qf [defs]` adds each named definition as a local Aesop unfold rule for this call, unfolding it
+wherever the search meets it without changing the global rule set. Unknown, non-unfoldable, or
+recursive names are errors; a hint that does not occur in any search goal is not reported. -/
+syntax (name := foQF) "fo_qf" (" [" ident,* "]")? : tactic
 
 /-- `fo_iso_closed` proves that a class of structures is closed under isomorphism from a lemma
 registered in the Aesop rule set `FirstOrder` or a hypothesis. It runs the same search as `fo_qf`
 and fails if it cannot close the goal. -/
 syntax (name := foIsoClosed) "fo_iso_closed" : tactic
 
-/-- Elaborate `fo_qf`: the shared search, with a note on failure. -/
-@[tactic foQF] meta def evalFoQF : Tactic := fun _ =>
+/-- Elaborate `fo_qf`: resolve any unfold hints, then run the shared search with a note on
+failure. -/
+@[tactic foQF] meta def evalFoQF : Tactic := fun stx => do
+  let extraRules ← match stx with
+    | `(tactic| fo_qf [$ids,*]) =>
+      withMainContext <| ids.getElems.mapM fun id => withRef id do
+        let decl ← realizeGlobalConstNoOverloadWithInfo id
+        Aesop.RuleBuilder.unfoldCore decl
+    | `(tactic| fo_qf) => pure #[]
+    | _ => throwUnsupportedSyntax
   searchFirstOrder m!"fo_qf proves quantifier-freeness from the rules of the Aesop rule set \
-    `FirstOrder` and hypotheses. Unfold a local definition first, assume `IsQF` for an abstract \
-    formula or interpretation, or register a lemma for a new combinator with \
-    `@[aesop safe apply (rule_sets := [FirstOrder])]`."
+    `FirstOrder` and hypotheses. Use `fo_qf [defs]` to unfold a local definition, assume `IsQF` \
+    for an abstract formula or interpretation, or register a lemma for a new combinator with \
+    `@[aesop safe apply (rule_sets := [FirstOrder])]`." extraRules
 
 /-- Elaborate `fo_iso_closed`: the shared search, with a note on failure. -/
 @[tactic foIsoClosed] meta def evalFoIsoClosed : Tactic := fun _ =>

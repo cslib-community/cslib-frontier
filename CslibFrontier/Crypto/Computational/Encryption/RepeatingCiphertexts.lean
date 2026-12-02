@@ -112,7 +112,7 @@ private noncomputable def repeatWrapperStep (n bound : ℕ) (request : Unit × L
     if request.2.length == n then do
       let r ← ProbOracleComp.sample (BitString.sampleList n)
       let c ← List.take bound <$>
-        ProbOracleComp.query ((), encPair encBits encBits (request.2, r))
+        ProbOracleComp.query ((), encProd encBits encBits (request.2, r))
       return (c, (c, r) :: seen)
     else
       pure ([], seen)
@@ -137,16 +137,16 @@ theorem isOraclePPT_repeatToCPAAdversary {α : Type} {encOut : α ↪ List Bool}
     {ctBound : ℕ → ℕ} (hctBound : ComputableInPolyTime ctBound encUnary encUnary)
     {A : ℕ → List Bool → WordOracleComp Unit α} (hA : IsOraclePPT encOut A) :
     IsOraclePPT encBool (repeatToCPAAdversary ctBound A) := by
-  let EState := encList (encPair encBits encBits)
-  let EIn := encHandlerCall (encPair encUnary encBits) (encFinEnum Unit) EState
-  have hhandler : IsOraclePPTOn EIn (encPair encBits EState)
+  let EState := encList (encProd encBits encBits)
+  let EIn := encHandlerCall (encProd encUnary encBits) (encFinEnum Unit) EState
+  have hhandler : IsOraclePPTOn EIn (encProd encBits EState)
       (fun p : (ℕ × List Bool) × ((Unit × List Bool) × List (List Bool × List Bool)) =>
         repeatWrapperStep p.1.1 (ctBound p.1.1) p.2.1 p.2.2) := by
     unfold repeatWrapperStep
     dsimp only [EIn, encHandlerCall, EState]
     exact IsOraclePPTOn.cond (by fun_prop) (by ppt)
       ((ComputableInPolyTime.const []).prod (by fun_prop)).isOraclePPTOn (Operation := Unit)
-  have hrun : IsOraclePPTOn (encPair encUnary encBits) (encPair encOut EState)
+  have hrun : IsOraclePPTOn (encProd encUnary encBits) (encProd encOut EState)
       (fun caller : ℕ × List Bool =>
         (OracleComp.interpret
           (OracleComp.sumHandler
@@ -170,7 +170,7 @@ theorem isOraclePPT_repeatToCPAAdversary {α : Type} {encOut : α ↪ List Bool}
       cases OracleComp.eq_of_mem_supportWith_pure hresult
       refine ⟨trivial, (List.length_take_le _ _).trans (by omega), ?_⟩
       have := List.length_take_le (ctBound caller.1) rawCt
-      simp only [EState, encList_cons, List.length_append, length_encPair, length_frame,
+      simp only [EState, encList_cons, List.length_append, length_encProd, length_delimit,
         encBits_apply, hrLen]
       omega
     · cases OracleComp.eq_of_mem_supportWith_pure hresult
@@ -208,7 +208,7 @@ private theorem eval_cpaGame_repeatToCPAAdversary_true {α : Type} (E : Symmetri
       unfold repeatWrapperStep at hstep
       by_cases hq : (q.2.length == n) = true
       · simp only [hq, ↓reduceIte, runWith_norm, BitString.eval_sampleList, symmetricCPAReplyOn,
-          unframe_encPair_encBits, dropFrame_encPair_encBits, pmf_norm,
+          undelimit_encProd_encBits, dropDelimited_encProd_encBits, pmf_norm,
           PMF.mem_support_bind_iff] at hstep
         obtain ⟨r, hr, hstep⟩ := hstep
         have hrLen : r.length = n := BitString.length_of_mem_support_uniformList hr
@@ -337,8 +337,8 @@ private theorem eval_cpaGame_repeatToCPAAdversary_false_eq {α : Type} (E : Symm
       by_cases hq : (q.2.length == n) = true
       · have hqLen : q.2.length = n := beq_iff_eq.mp hq
         simp only [hq, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, pairWithUniform,
-          runWith_norm, BitString.eval_sampleList, symmetricCPAReplyOn, unframe_encPair_encBits,
-          dropFrame_encPair_encBits, pmf_norm]
+          runWith_norm, BitString.eval_sampleList, symmetricCPAReplyOn, undelimit_encProd_encBits,
+          dropDelimited_encProd_encBits, pmf_norm]
         calc (ProbComp.eval (E.encrypt n k q.2)).bind
               (fun ct => (pairWithUniform n cs).bind fun seen =>
                 (BitString.uniformList n).bind fun r => PMF.pure (ct, (ct, r) :: seen))

@@ -119,10 +119,10 @@ theorem octProg_spec_and_cost {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel 
   have hs_al_pre : ∀ a < 3 + n * n, s_al.mem a = s₀.mem a := fun a ha => by
     have ha_fr : a < s₀.frontier := by rw [hs₀_fr]; exact ha
     exact Memory.mem_step_of_lt_frontier s₀ (.alloc (octScratch n)) ha_fr (by simp)
-  set s_sep := (Memory.spec 0).clientState s_al (fillRange ((sepBase n, 0), n))
-  have hs_sep := fillRange_spec (sepBase n) 0 n s_al
-  set s_col := (Memory.spec 0).clientState s_sep (fillRange ((colBase n, 0), n))
-  have hs_col := fillRange_spec (colBase n) 0 n s_sep
+  set s_sep := (Memory.spec 0).clientState s_al (fillConstProg (sepBase n) 0 n)
+  have hs_sep := fillConstProg_state (sepBase n) 0 n s_al
+  set s_col := (Memory.spec 0).clientState s_sep (fillConstProg (colBase n) 0 n)
+  have hs_col := fillConstProg_state (colBase n) 0 n s_sep
   have hs_col_G : MatrixLoaded G s_col := fun u v => by
     have ha1 : 3 + u.val * n + v.val < colBase n := by
       dsimp only [colBase]; nlinarith [u.isLt, v.isLt]
@@ -313,26 +313,25 @@ theorem octProg_spec_and_cost {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel 
       memoryCost_bind', memoryCost_alloc]
     change 1 + (1 + ((octScratch n + 1) +
         memoryCost (do
-          fillRange ((sepBase n, 0), n)
-          fillRange ((colBase n, 0), n)
+          fillConstProg (sepBase n) 0 n
+          fillConstProg (colBase n) 0 n
           let res ← iterate octStep (n, k) n (0, 1)
           pure res.2) s_al)) ≤ 680 * 3 ^ k * (n + 1) ^ 5
     rw [memoryCost_bind']
     change 1 + (1 + ((octScratch n + 1) +
-        (memoryCost (fillRange ((sepBase n, 0), n)) s_al +
+        (memoryCost (fillConstProg (sepBase n) 0 n) s_al +
           memoryCost (do
-            fillRange ((colBase n, 0), n)
+            fillConstProg (colBase n) 0 n
             let res ← iterate octStep (n, k) n (0, 1)
             pure res.2) s_sep))) ≤ 680 * 3 ^ k * (n + 1) ^ 5
     rw [memoryCost_bind']
     change 1 + (1 + ((octScratch n + 1) +
-        (memoryCost (fillRange ((sepBase n, 0), n)) s_al +
-          (memoryCost (fillRange ((colBase n, 0), n)) s_sep +
+        (memoryCost (fillConstProg (sepBase n) 0 n) s_al +
+          (memoryCost (fillConstProg (colBase n) 0 n) s_sep +
             memoryCost (do let res ← iterate octStep (n, k) n (0, 1); pure res.2) s_col)))) ≤
       680 * 3 ^ k * (n + 1) ^ 5
-    have hc_sep := memoryCost_fillRange_le ((sepBase n, 0), n) s_al
-    have hc_col := memoryCost_fillRange_le ((colBase n, 0), n) s_sep
-    dsimp only at hc_sep hc_col
+    have hc_sep := memoryCost_fillConstProg_le (sepBase n) 0 n s_al
+    have hc_col := memoryCost_fillConstProg_le (colBase n) 0 n s_sep
     have hc_pure : memoryCost (do let res ← iterate octStep (n, k) n (0, 1); pure res.2) s_col ≤
         655 * 3 ^ k * (n + 1) ^ 4 * n :=
       le_trans (memoryCost_bind_le hiter_cost fun _ u => (memoryCost_pure _ u).le) (by omega)

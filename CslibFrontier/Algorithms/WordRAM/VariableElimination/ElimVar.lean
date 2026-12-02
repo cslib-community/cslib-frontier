@@ -146,226 +146,159 @@ theorem elimVarProg_spec {w : ℕ} {args : ElimVarArgs} {es : ElimState ℕ ℕ}
       HoldsElimState res es' s' ∧
       memoryCost (elimVarProg args) s ≤
         stepFixedCost R M SW args.dom W + bk * stepBucketUnitCost SW args.dom W := by
-  dsimp only
-  unfold elimVarProg
   obtain ⟨hs0, hsc_eq, hlive_len, hrem_len, hlive_h, hrem_h⟩ := hes
-  dsimp only at hsc_eq hlive_len hrem_len hlive_h hrem_h
-  have hms_val := memScan_valid (w := w) ⟨args.x, args.remPtr, args.remLen⟩
-    (by dsimp only; rw [hrem_len]; exact hrem_h.1)
-  have hms_res := memScan_result (args := ⟨args.x, args.remPtr, args.remLen⟩) hrem_h.2
-    hrem_len.symm
-  have hms_cost := memScan_cost ⟨args.x, args.remPtr, args.remLen⟩ s
-  dsimp only at hms_res hms_cost
-  rw [validHistory_bind', StateTransitionSpec.clientResult_bind,
-    StateTransitionSpec.clientState_bind, memoryCost_bind', memScan_state, hms_res]
+  dsimp only at hsc_eq hlive_len hrem_len hlive_h hrem_h ⊢
+  -- Each stage's specification is read at the state the previous stages reach and turned into a
+  -- framed triple above `s.frontier`; `FramedTriple.seq` composes them along the program.
+  suffices hft : Memory.FramedTriple w s (elimVarProg args)
+      (stepFixedCost R M SW args.dom W +
+        (stepStats args.dom args.x es).bucketFactors * stepBucketUnitCost SW args.dom W)
+      (Set.Ici s.frontier) fun res s' =>
+        s'.frontier ≤ s.frontier + stepMemDelta R M SW args.dom W ∧
+          HoldsElimState res (elimVar args.dom args.x es) s' by
+    obtain ⟨hv, hc, hm, hfr, hH⟩ := framedTriple_iff_realization.mp hft
+    exact ⟨hv, preservesBelow_of_modifies hm (.refl le_rfl), hfr, hH, hc⟩
+  have hms := memScan_framed (w := w) ⟨args.x, args.remPtr, args.remLen⟩ hrem_h.2
+    hrem_len.symm (hrem_len ▸ hrem_h.1)
+  unfold elimVarProg
   by_cases hx : args.x ∈ es.remaining
   swap
-  · have hes'_eq : elimVar args.dom args.x es = es := by simp [elimVar, hx]
-    have hbk_eq : (stepStats args.dom args.x es).bucketFactors = 0 := by simp [stepStats, hx]
-    rw [ite_eq_right hx, ite_eq_left rfl, StateTransitionSpec.clientResult_pure,
-      StateTransitionSpec.clientState_pure, memoryCost_pure, hes'_eq, hbk_eq]
-    exact ⟨⟨hms_val, validHistory_pure w s _⟩, PreservesBelow.refl le_rfl, Nat.le_add_right _ _,
-      ⟨hs0, hsc_eq, hlive_len, hrem_len, hlive_h, hrem_h⟩, by dsimp only [stepFixedCost]; omega⟩
+  · rw [show elimVar args.dom args.x es = es by simp [elimVar, hx],
+      show (stepStats args.dom args.x es).bucketFactors = 0 by simp [stepStats, hx]]
+    exact .mono (.call_eq hms (Set.empty_subset _) (.ite (c := 0)
+      (fun _ => .pure ⟨by omega, hs0, hsc_eq, hlive_len, hrem_len, hlive_h, hrem_h⟩)
+      fun h => absurd (ite_eq_right hx) h)) (by dsimp only [stepFixedCost]; omega) fun _ _ => id
+  have hin : ¬(if args.x ∈ es.remaining then 1 else 0) = 0 := by simp [hx]
+  -- Copy the remaining variables other than `x`.
   have hfn := filterNe_spec (w := w) ⟨args.x, args.remPtr, args.remLen⟩ hwf hrem_h hrem_len.symm
     (hfit_fr.of_le (by dsimp only [stepMemDelta]; omega))
-  have hfn_cost := filterNe_cost ⟨args.x, args.remPtr, args.remLen⟩ s
-  dsimp only at hfn hfn_cost
+  dsimp only at hfn
   have hwf₁ := wellFormed_clientState hwf hfn.1
-  rw [ite_eq_left hx, ite_eq_right Nat.one_ne_zero, validHistory_bind',
-    StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_bind, memoryCost_bind']
-  generalize (Memory.spec 0).clientState s (filterNe ⟨args.x, args.remPtr, args.remLen⟩) =
-    s₁ at hfn hwf₁ ⊢
-  generalize (Memory.spec 0).clientResult s (filterNe ⟨args.x, args.remPtr, args.remLen⟩) =
-    remPair at hfn ⊢
+  set s₁ := (Memory.spec 0).clientState s (filterNe ⟨args.x, args.remPtr, args.remLen⟩)
   obtain ⟨hfn_val, hfn_fr, hfn_pres, -, hfn_len, hfn_holds⟩ := hfn
+  have hft₁ := framedTriple_of_preservesBelow hfn_val hfn_pres
+    (filterNe_cost ⟨args.x, args.remPtr, args.remLen⟩ s)
+  -- Split the live factors into the bucket of `x` and the rest.
   have hpl := partitionLive_spec (w := w) (args := ⟨args.x, args.livePtr, args.liveLen⟩) hwf₁
     (hlive_h.mono_frontier hfn_pres) hlive_len.symm hSW
-    (hfit_fr.of_le (by rw [hfn_fr]; dsimp only [stepMemDelta]; omega))
+    (hfit_fr.of_le (by dsimp only [stepMemDelta]; omega))
   dsimp only at hpl
   have hwf₂ := wellFormed_clientState hwf₁ hpl.1
-  rw [validHistory_bind', StateTransitionSpec.clientResult_bind,
-    StateTransitionSpec.clientState_bind, memoryCost_bind']
-  generalize (Memory.spec 0).clientState s₁ (partitionLive ⟨args.x, args.livePtr, args.liveLen⟩) =
-    s₂ at hpl hwf₂ ⊢
-  generalize (Memory.spec 0).clientResult s₁ (partitionLive ⟨args.x, args.livePtr, args.liveLen⟩) =
-    part at hpl ⊢
+  set s₂ := (Memory.spec 0).clientState s₁ (partitionLive ⟨args.x, args.livePtr, args.liveLen⟩)
+  set part := (Memory.spec 0).clientResult s₁ (partitionLive ⟨args.x, args.livePtr, args.liveLen⟩)
+  set bucket := es.live.filter fun f => decide (args.x ∈ f.scope)
+  set rest := es.live.filter fun f => decide (args.x ∉ f.scope)
   obtain ⟨hpl_val, hpl_fr, hpl_pres, -, hpl_rBuf, hpl_bLen, hpl_rLen, hpl_bH, -, hpl_rH, hpl_rD,
     hpl_cost⟩ := hpl
-  let bucket := es.live.filter fun f => decide (args.x ∈ f.scope)
-  let rest := es.live.filter fun f => decide (args.x ∉ f.scope)
-  let rem' := es.remaining.filter fun v => decide (v ≠ args.x)
-  change part.bucketLen = bucket.length at hpl_bLen
-  change part.restLen = rest.length at hpl_rLen
-  change HoldsFactorList part.bucketPtr bucket s₂ at hpl_bH
-  change HoldsFactorList (part.newLiveBuf + 4) rest s₂ at hpl_rH
-  change AllDataBelow s₁.frontier (part.newLiveBuf + 4) rest s₂ at hpl_rD
-  have hs2_fr : s₂.frontier = s.frontier + args.remLen + 4 + 8 * args.liveLen := by
-    rw [hpl_fr, hfn_fr]
+  have hft₂ := framedTriple_of_preservesBelow hpl_val
+    (hpl_pres.mono_bound (F₁ := s.frontier) (by omega)) hpl_cost
   have hM_mul : args.liveLen * (8 + SW) ≤ M * (8 + SW) := Nat.mul_le_mul_right _ (by omega)
-  by_cases hbk0 : bucket.isEmpty = true
-  · have hp_bLen0 : part.bucketLen = 0 := by rw [hpl_bLen, List.isEmpty_iff.mp hbk0]; rfl
-    have hes'_eq : elimVar args.dom args.x es =
-        { scalar := es.scalar * args.dom, live := es.live, remaining := rem' } := by
-      unfold elimVar
-      rw [ite_eq_left hx]
-      dsimp only
-      change (if bucket.isEmpty then _ else _) = _
-      rw [ite_eq_left hbk0]
-      simp only [Nat.cast_id]
-      rfl
-    have hbk_eq : (stepStats args.dom args.x es).bucketFactors = 0 := by
-      unfold stepStats
-      rw [ite_eq_left hx]
-      dsimp only
-      change ElimStepStats.bucketFactors (if bucket.isEmpty then _ else _) = 0
-      rw [ite_eq_left hbk0]
-    have hpres_all : PreservesBelow s.frontier s s₂ :=
-      hfn_pres.trans_frontier hpl_pres
-    rw [ite_eq_left hp_bLen0, StateTransitionSpec.clientResult_pure,
-      StateTransitionSpec.clientState_pure, memoryCost_pure, hes'_eq, hbk_eq]
-    exact ⟨⟨hms_val, hfn_val, hpl_val, validHistory_pure w s₂ _⟩, hpres_all,
-      by rw [hs2_fr]; dsimp only [stepMemDelta]; omega,
-      ⟨by rw [hs2_fr]; omega, by dsimp only; rw [hsc_eq], hlive_len, hfn_len,
-        hlive_h.mono_frontier hpres_all, hfn_holds.mono_frontier hpl_pres⟩,
-      by dsimp only [stepFixedCost]; omega⟩
-  have hb_ne : bucket ≠ [] := fun h => hbk0 (List.isEmpty_iff.mpr h)
-  have hp_bLen_ne : ¬ (part.bucketLen = 0) := by
-    rw [hpl_bLen]; exact (List.length_pos_iff.mpr hb_ne).ne'
-  have hes'_eq : elimVar args.dom args.x es =
-      { scalar := es.scalar, live := elimBucketTable args.dom args.x bucket :: rest,
-        remaining := rem' } := by
-    simp [elimVar, hx, hbk0, bucket, rest, rem']
   have hbk_eq : (stepStats args.dom args.x es).bucketFactors = bucket.length := by
-    simp [stepStats, hx, hbk0, bucket]
+    simp only [stepStats, hx, ↓reduceIte]
+    split
+    · exact (List.length_eq_zero_iff.mpr (List.isEmpty_iff.mp ‹_›)).symm
+    · rfl
+  rw [hbk_eq]
+  by_cases hbk0 : bucket = []
+  · have hpres_all : PreservesBelow s.frontier s s₂ := hfn_pres.trans_frontier hpl_pres
+    rw [show elimVar args.dom args.x es =
+        ⟨es.scalar * args.dom, es.live, es.remaining.filter fun v => decide (v ≠ args.x)⟩ by
+      simp only [elimVar, hx, ↓reduceIte, bucket, List.isEmpty_iff.mpr hbk0, Nat.cast_id]]
+    exact .mono (.call_eq hms (Set.empty_subset _) (.ite (fun h => absurd h hin) fun _ =>
+      .seq hft₁ subset_rfl (.seq hft₂ subset_rfl (.ite (c := 0)
+        (fun _ => .pure ⟨by rw [hpl_fr]; dsimp only [stepMemDelta]; omega, by rw [hpl_fr]; omega,
+          by dsimp only; rw [hsc_eq], hlive_len, hfn_len, hlive_h.mono_frontier hpres_all,
+          hfn_holds.mono_frontier hpl_pres⟩)
+        fun h => absurd (by rw [hpl_bLen, hbk0]; rfl) h))))
+      (by dsimp only [stepFixedCost]; omega) fun _ _ => id
+  rw [show elimVar args.dom args.x es = ⟨es.scalar, elimBucketTable args.dom args.x bucket :: rest,
+      es.remaining.filter fun v => decide (v ≠ args.x)⟩ by
+    simp [elimVar, hx, bucket, rest, hbk0]]
   have hj_le : (bucketJointScope bucket).length ≤ W := by
     simpa [stepStats, hx, hbk0, bucket] using hW
   have hb_SW : ∀ f ∈ bucket, f.scope.length ≤ SW :=
     fun f hf => hSW f (List.mem_filter.mp hf).1
-  have hb_le_M : part.bucketLen ≤ M := by
-    rw [hpl_bLen]; exact (List.length_filter_le _ _).trans hM
-  have hbmul_le : part.bucketLen * SW ≤ M * SW := Nat.mul_le_mul_right SW hb_le_M
+  have hbmul_le : part.bucketLen * SW ≤ M * SW :=
+    Nat.mul_le_mul_right SW (hpl_bLen ▸ (List.length_filter_le _ _).trans hM)
+  -- Materialize the output scope of the bucket.
   have hbos := buildOutScope_spec (w := w) (args := ⟨args.x, part.bucketPtr, part.bucketLen⟩)
     hwf₂ hpl_bH hpl_bLen.symm hb_SW ((List.length_filter_le _ _).trans hj_le)
-    (hfit_fr.of_le (by dsimp only [stepMemDelta]; rw [hs2_fr]; omega))
+    (hfit_fr.of_le (by dsimp only [stepMemDelta]; omega))
   dsimp only at hbos
   have hwf₃ := wellFormed_clientState hwf₂ hbos.1
-  rw [ite_eq_right hp_bLen_ne, validHistory_bind', StateTransitionSpec.clientResult_bind,
-    StateTransitionSpec.clientState_bind, memoryCost_bind']
-  generalize
-    (Memory.spec 0).clientState s₂ (buildOutScope ⟨args.x, part.bucketPtr, part.bucketLen⟩) = s₃
-    at hbos hwf₃ ⊢
-  generalize
-    (Memory.spec 0).clientResult s₂ (buildOutScope ⟨args.x, part.bucketPtr, part.bucketLen⟩) =
-      outPair at hbos ⊢
+  set s₃ := (Memory.spec 0).clientState s₂ (buildOutScope ⟨args.x, part.bucketPtr, part.bucketLen⟩)
+  set outPair :=
+    (Memory.spec 0).clientResult s₂ (buildOutScope ⟨args.x, part.bucketPtr, part.bucketLen⟩)
   obtain ⟨hbos_val, hbos_fr, hbos_pres, hbos_lo, hbos_len, hbos_holds, hbos_cost⟩ := hbos
+  have hs2_le_s3 := hbos_pres.2.1
+  have hft₃ := framedTriple_of_preservesBelow hbos_val
+    (hbos_pres.mono_bound (F₁ := s.frontier) (by omega)) hbos_cost
   have hout_succ_le_W : outPair.2 + 1 ≤ W := by
-    rw [hbos_len, length_bucketOutScope_add_one hb_ne fun f hf => by
+    rw [hbos_len, length_bucketOutScope_add_one hbk0 fun f hf => by
       simpa using (List.mem_filter.mp hf).2]
     exact hj_le
   have hpow_out_le : (max 1 args.dom) ^ outPair.2 ≤ (max 1 args.dom) ^ W :=
     Nat.pow_le_pow_right (le_max_left 1 args.dom) (by omega)
   have hpow_joint_le : (max 1 args.dom) ^ outPair.2 * args.dom ≤ (max 1 args.dom) ^ W :=
     (Nat.mul_le_mul_left _ (le_max_right 1 args.dom)).trans
-      ((Nat.pow_succ _ _).symm.le.trans
-        (Nat.pow_le_pow_right (le_max_left 1 args.dom) hout_succ_le_W))
+      (Nat.pow_le_pow_right (le_max_left 1 args.dom) hout_succ_le_W)
+  -- Tabulate the summed-out bucket product over the output scope.
   have hboe := buildOutEntries_spec (w := w)
     (args := ⟨args.dom, args.x, outPair.1, outPair.2, part.bucketPtr, part.bucketLen⟩) hwf₃
-    (lt_of_lt_of_le hs0 (hfn_pres.2.1.trans (hpl_pres.2.1.trans hbos_pres.2.1)))
-    hbos_holds rfl hbos_len.symm (hpl_bH.mono_frontier hbos_pres) hpl_bLen.symm hb_SW
-    (hfit_fr.of_le (by dsimp only [stepMemDelta]; rw [hs2_fr] at hbos_fr; omega))
+    (by omega) hbos_holds rfl hbos_len.symm (hpl_bH.mono_frontier hbos_pres) hpl_bLen.symm hb_SW
+    (hfit_fr.of_le (by dsimp only [stepMemDelta]; omega))
     ((Nat.mul_le_mul_left _ (bucket_prod_le_stateCap args.x es)).trans hcapB) hB
   dsimp only at hboe
   have hwf₄ := wellFormed_clientState hwf₃ hboe.1
-  rw [validHistory_bind', StateTransitionSpec.clientResult_bind,
-    StateTransitionSpec.clientState_bind, memoryCost_bind']
-  generalize (Memory.spec 0).clientState s₃
-    (buildOutEntries ⟨args.dom, args.x, outPair.1, outPair.2, part.bucketPtr, part.bucketLen⟩) =
-      s₄ at hboe hwf₄ ⊢
-  generalize (Memory.spec 0).clientResult s₃
-    (buildOutEntries ⟨args.dom, args.x, outPair.1, outPair.2, part.bucketPtr, part.bucketLen⟩) =
-      entPair at hboe ⊢
+  set s₄ := (Memory.spec 0).clientState s₃
+    (buildOutEntries ⟨args.dom, args.x, outPair.1, outPair.2, part.bucketPtr, part.bucketLen⟩)
+  set entPair := (Memory.spec 0).clientResult s₃
+    (buildOutEntries ⟨args.dom, args.x, outPair.1, outPair.2, part.bucketPtr, part.bucketLen⟩)
   obtain ⟨hboe_val, hboe_pres, hboe_fr, hboe_lo, hboe_len, hboe_holds, hboe_cost⟩ := hboe
-  let newTab := elimBucketTable args.dom args.x bucket
-  change entPair.2 = newTab.entries.size at hboe_len
-  change HoldsIn entPair.1 newTab.entries.toList s₄ at hboe_holds
-  have hs2_le_s3 : s₂.frontier ≤ s₃.frontier := hbos_pres.2.1
-  have hs3_le_s4 : s₃.frontier ≤ s₄.frontier := hboe_pres.2.1
-  have hout_s4 : HoldsIn outPair.1 newTab.scope s₄ := hbos_holds.mono_frontier hboe_pres
-  have hsc_eq_new : newTab.scope = bucketOutScope args.x bucket := rfl
-  have hfit_o1 : Fits w outPair.1 := hwf₄.frontier_fits.of_le (by have := hout_s4.1; omega)
-  have hfit_o2 : Fits w outPair.2 := hwf₄.frontier_fits.of_le (by
-    have hbd := hout_s4.1; rw [hsc_eq_new, ← hbos_len] at hbd; omega)
-  have hfit_e1 : Fits w entPair.1 := hwf₄.frontier_fits.of_le (by have := hboe_holds.1; omega)
-  have hfit_e2 : Fits w entPair.2 := hwf₄.frontier_fits.of_le (by
-    have hbd := hboe_holds.1; rw [Array.length_toList, ← hboe_len] at hbd; omega)
-  have hwd_val := writeDesc_valid (s := s₄)
-    ⟨part.newLiveBuf, outPair.1, outPair.2, entPair.1, entPair.2⟩ (by dsimp only; omega)
-    hfit_o1 hfit_o2 hfit_e1 hfit_e2
-  have hst5_def : (Memory.spec 0).clientState s₄
-      (writeDesc ⟨part.newLiveBuf, outPair.1, outPair.2, entPair.1, entPair.2⟩) =
-      ⟨Function.update (Function.update (Function.update
-        (Function.update s₄.mem part.newLiveBuf outPair.1) (part.newLiveBuf + 1) outPair.2)
-        (part.newLiveBuf + 2) entPair.1) (part.newLiveBuf + 3) entPair.2, s₄.frontier⟩ := rfl
-  obtain ⟨hs5_fr, hwd_out⟩ :=
-    writeDesc_frame ⟨part.newLiveBuf, outPair.1, outPair.2, entPair.1, entPair.2⟩ s₄
-  rw [validHistory_bind', StateTransitionSpec.clientResult_bind,
-    StateTransitionSpec.clientState_bind, memoryCost_bind', writeDesc_cost]
-  generalize (Memory.spec 0).clientState s₄
-    (writeDesc ⟨part.newLiveBuf, outPair.1, outPair.2, entPair.1, entPair.2⟩) = s₅
-    at hs5_fr hwd_out hst5_def ⊢
-  dsimp only at hwd_out
-  obtain ⟨hm0, hm1, hm2, hm3⟩ : s₅.mem part.newLiveBuf = outPair.1 ∧
-      s₅.mem (part.newLiveBuf + 1) = outPair.2 ∧ s₅.mem (part.newLiveBuf + 2) = entPair.1 ∧
-      s₅.mem (part.newLiveBuf + 3) = entPair.2 := by
-    rw [hst5_def]; simp
-  have hpres_25 : PreservesBelow s₁.frontier s₂ s₅ :=
-    ⟨hpl_pres.2.1, by omega, fun a ha => by
-      rw [hwd_out a (Or.inl (by omega)), hboe_pres.2.2 a (by omega)]
-      exact hbos_pres.2.2 a (by omega)⟩
-  have hpres_15 := hpl_pres.trans hpres_25
-  have hpres_all : PreservesBelow s.frontier s s₅ :=
-    hfn_pres.trans_frontier hpres_15
-  have hnew_f : HoldsFactor part.newLiveBuf newTab s₅ := by
-    unfold HoldsFactor
-    rw [hm0, hm1, hm2, hm3]
-    refine ⟨by omega, hbos_len, hboe_len,
-      ⟨by rw [hs5_fr]; exact hout_s4.1, hout_s4.2.frame fun a hlo _ => ?_⟩,
-      ⟨by rw [hs5_fr]; exact hboe_holds.1, hboe_holds.2.frame fun a hlo _ => ?_⟩⟩
-    · exact hwd_out a (Or.inr (by omega))
-    · exact hwd_out a (Or.inr (by omega))
-  have hrest_s5 : HoldsFactorList (part.newLiveBuf + 4) rest s₅ :=
-    hpl_rH.frame_outside hpl_rD hpres_25 fun a hlo hhi => by
-      have hr_le : rest.length ≤ args.liveLen := (List.length_filter_le _ _).trans hlive_len.ge
-      rw [hwd_out a (Or.inr hlo), hboe_pres.2.2 a (by omega)]
-      exact hbos_pres.2.2 a (by omega)
-  rw [StateTransitionSpec.clientResult_pure, StateTransitionSpec.clientState_pure,
-    memoryCost_pure, hes'_eq, hbk_eq]
-  refine ⟨⟨hms_val, hfn_val, hpl_val, hbos_val, hboe_val, hwd_val, validHistory_pure w _ _⟩,
-    hpres_all, by dsimp only [stepMemDelta]; omega,
-    ⟨lt_of_lt_of_le hs0 hpres_all.2.1, hsc_eq, ?_, hfn_len, ⟨hnew_f, hrest_s5⟩,
-      hfn_holds.mono_frontier hpres_15⟩, ?_⟩
-  · dsimp only
-    rw [hpl_rLen, List.length_cons, Nat.add_comm]
-  have hboe_c : memoryCost (buildOutEntries
-      ⟨args.dom, args.x, outPair.1, outPair.2, part.bucketPtr, part.bucketLen⟩) s₃ ≤
-        3 + W + 4 * (max 1 args.dom) ^ W +
+  have hs3_le_s4 := hboe_pres.2.1
+  have hboe_c : 3 + outPair.2 + (max 1 args.dom) ^ outPair.2 *
+      (3 + args.dom * (1 + part.bucketLen * (5 + SW * (outPair.2 + 1)))) ≤
+        3 + W + (max 1 args.dom) ^ W * 3 + (max 1 args.dom) ^ W * 1 +
           bucket.length * ((max 1 args.dom) ^ W * (5 + SW * W)) :=
-    calc _ ≤ 3 + outPair.2 + (max 1 args.dom) ^ outPair.2 *
-              (3 + args.dom * (1 + part.bucketLen * (5 + SW * (outPair.2 + 1)))) := hboe_cost
-      _ = 3 + outPair.2 + (max 1 args.dom) ^ outPair.2 * 3 +
+    calc _ = 3 + outPair.2 + (max 1 args.dom) ^ outPair.2 * 3 +
             ((max 1 args.dom) ^ outPair.2 * args.dom) * 1 +
             bucket.length * (((max 1 args.dom) ^ outPair.2 * args.dom) *
               (5 + SW * (outPair.2 + 1))) := by
           rw [hpl_bLen]; ring
-      _ ≤ 3 + W + (max 1 args.dom) ^ W * 3 + (max 1 args.dom) ^ W * 1 +
-            bucket.length * ((max 1 args.dom) ^ W * (5 + SW * W)) := by gcongr; omega
-      _ = _ := by ring
+      _ ≤ _ := by gcongr; omega
+  have hft₄ := framedTriple_of_preservesBelow hboe_val
+    (hboe_pres.mono_bound (F₁ := s.frontier) (by omega)) (hboe_cost.trans hboe_c)
+  -- Write the new factor's descriptor in front of the rest.
+  let newTab := elimBucketTable args.dom args.x bucket
+  obtain ⟨hwd_val, hs5_fr, -, hwd_pres, hwd_out, hnew_f, -, -⟩ := writeDesc_spec (w := w)
+    (F := part.newLiveBuf) (f := newTab)
+    ⟨part.newLiveBuf, outPair.1, outPair.2, entPair.1, entPair.2⟩ hwf₄ le_rfl
+    (by dsimp only; omega) (Or.inr (by dsimp only; omega)) (Or.inr (by dsimp only; omega))
+    hbos_len hboe_len
+    (hbos_holds.mono_frontier hboe_pres) hboe_holds
+  have hwd := writeDesc_framed (F := s.frontier) _ hwd_val (by dsimp only; omega)
+  dsimp only at hs5_fr hwd_pres hwd_out hnew_f
+  have hpres_25 : PreservesBelow s₁.frontier s₂
+      ((Memory.spec 0).clientState s₄
+        (writeDesc ⟨part.newLiveBuf, outPair.1, outPair.2, entPair.1, entPair.2⟩)) :=
+    (hbos_pres.mono_bound (by omega)).trans ((hboe_pres.mono_bound (by omega)).trans
+      (hwd_pres.mono_bound (by omega)))
+  have hrest_s5 := hpl_rH.frame_outside hpl_rD hpres_25 fun a hlo hhi => by
+    have hr_le : rest.length ≤ args.liveLen := (List.length_filter_le _ _).trans hlive_len.ge
+    rw [hwd_out a (Or.inr hlo), hboe_pres.2.2 a (by omega)]
+    exact hbos_pres.2.2 a (by omega)
   have hunit_split : part.bucketLen * (3 + 2 * SW + SW * (2 + W)) +
       bucket.length * ((max 1 args.dom) ^ W * (5 + SW * W)) =
       bucket.length * stepBucketUnitCost SW args.dom W := by
     rw [hpl_bLen]; dsimp only [stepBucketUnitCost]; ring
-  dsimp only [stepFixedCost]
-  omega
+  exact .mono (.call_eq hms (Set.empty_subset _) (.ite (fun h => absurd h hin) fun _ =>
+    .seq hft₁ subset_rfl (.seq hft₂ subset_rfl (.ite (fun h => absurd (hpl_bLen.symm.trans h)
+      fun h => hbk0 (List.length_eq_zero_iff.mp h)) fun _ =>
+      .seq hft₃ subset_rfl (.seq hft₄ subset_rfl (.call_eq hwd subset_rfl (.pure (c := 0)
+        ⟨by dsimp only [stepMemDelta]; omega, by omega, hsc_eq,
+          by rw [hpl_rLen, List.length_cons, Nat.add_comm], hfn_len, ⟨hnew_f, hrest_s5⟩,
+          hfn_holds.mono_frontier (hpl_pres.trans hpres_25)⟩)))))))
+    (by dsimp only [stepFixedCost]; omega) fun _ _ => id
 
 theorem elimVarProg_realizes :
     Realizes .exact elimVarProg WordEncoding.encode WordEncoding.encode

@@ -87,18 +87,18 @@ namespace IndexedSignatureScheme
 
 /-! ### The capacity-`2` doubled scheme -/
 
-/-- Total decoder for paired public or secret keys `encPair encBits encBits (k₀, k₁)`. -/
+/-- Total decoder for paired public or secret keys `encProd encBits encBits (k₀, k₁)`. -/
 @[expose]
-def doubleKeyDecoder : Decoder (encPair encBits encBits) :=
+def doubleKeyDecoder : Decoder (encProd encBits encBits) :=
   Decoder.bits.pair Decoder.bits
 
 /-- Sample two independent key pairs `(k₀, k₁)` from `S.keyGen n` and bundle their public and secret
-halves with `encPair encBits encBits`. -/
+halves with `encProd encBits encBits`. -/
 @[expose]
 def doubleKeyGen (S : IndexedSignatureScheme) (n : ℕ) : ProbComp (List Bool × List Bool) := do
   let k₀ ← S.keyGen n
   let k₁ ← S.keyGen n
-  return (encPair encBits encBits (k₀.1, k₁.1), encPair encBits encBits (k₀.2, k₁.2))
+  return (encProd encBits encBits (k₀.1, k₁.1), encProd encBits encBits (k₀.2, k₁.2))
 
 /-- Sign `msg` at index `u ∈ {0, 1}` using index `0` of the `u`-th secret key, returning `[]` when
 `u ≥ 2`. -/
@@ -166,8 +166,8 @@ theorem capacity_double (S : IndexedSignatureScheme) (hcap : ∀ n, 1 ≤ S.capa
 locally generated public key `otherPk` at the complementary slot. -/
 @[expose]
 def doublePlantPk (b : Bool) (vk otherPk : List Bool) : List Bool :=
-  if b then encPair encBits encBits (otherPk, vk)
-  else encPair encBits encBits (vk, otherPk)
+  if b then encProd encBits encBits (otherPk, vk)
+  else encProd encBits encBits (vk, otherPk)
 
 /-- Stateful signing handler for `doubleForger`: maintains the outer query log `signed` of pairs
 `(u, msg)` with `u < 2`. When a fresh index `u < 2` is queried:
@@ -183,7 +183,7 @@ def doubleHandler (S : IndexedSignatureScheme) (b : Bool) (otherSk : List Bool)
     if r.1 = b.toNat then
       (fun sig => (sig, r :: signed)) <$>
         (List.take (bound n r.2.length) <$>
-          ProbOracleComp.query ((), encPair encUnary encBits (0, r.2)))
+          ProbOracleComp.query ((), encProd encUnary encBits (0, r.2)))
     else
       (fun sig => (sig, r :: signed)) <$>
         ProbOracleComp.sample (S.sign otherSk 0 r.2)
@@ -296,8 +296,8 @@ private theorem map_run_doubleJointOracle {S : IndexedSignatureScheme}
     (hbound : ∀ msg, ∀ σ ∈ (ProbComp.eval (S.sign challengeSk 0 msg)).support,
       σ.length ≤ bound n msg.length)
     {α : Type} (program : WordOracleComp Unit α) :
-    let bundledSk := if b then encPair encBits encBits (otherSk, challengeSk)
-      else encPair encBits encBits (challengeSk, otherSk)
+    let bundledSk := if b then encProd encBits encBits (otherSk, challengeSk)
+      else encProd encBits encBits (challengeSk, otherSk)
     ((ProbOracleComp.runWith (doubleJointOracle S b challengeSk otherSk bound n) program
         ([], [])).map (fun r => (r.1, r.2.1)) =
       ProbComp.eval ((OracleComp.interpret
@@ -323,7 +323,7 @@ private theorem map_run_doubleJointOracle {S : IndexedSignatureScheme}
           (S.double hcap).sign bundledSk (requestDecoder.decode w).1 (requestDecoder.decode w).2 =
             S.sign challengeSk 0 (requestDecoder.decode w).2 := by
         cases b <;> simp [bundledSk, double, doubleSign, doubleKeyDecoder.decode_enc, hslot,
-          -encPair_apply, -Cslib.Encoding.encProd_apply]
+          -encProd_apply, -Cslib.Encoding.encProd_apply]
       simp only [indexedSigningOracle, capacity_double, hfresh.1, hfresh.2, not_false_eq_true,
         and_self, ↓reduceIte, hdouble, pmf_norm]
       refine PMF.bind_congr_on_support _ _ _ fun σ hσ => ?_
@@ -335,7 +335,7 @@ private theorem map_run_doubleJointOracle {S : IndexedSignatureScheme}
           (S.double hcap).sign bundledSk (requestDecoder.decode w).1 (requestDecoder.decode w).2 =
             S.sign otherSk 0 (requestDecoder.decode w).2 := by
         cases b <;> simp [bundledSk, double, doubleSign, doubleKeyDecoder.decode_enc, hob,
-          -encPair_apply, -Cslib.Encoding.encProd_apply]
+          -encProd_apply, -Cslib.Encoding.encProd_apply]
       simp only [indexedSigningOracle, capacity_double, hfresh.1, hfresh.2, not_false_eq_true,
         and_self, ↓reduceIte, hdouble, pmf_norm]
   · rw [doubleJointOracle_refused hfresh]
@@ -385,8 +385,8 @@ theorem succProbability_indexedEufCmaGame_double_le {S : IndexedSignatureScheme}
   let slotEvent (b : Bool) (k₀ k₁ : List Bool × List Bool) : PMF Bool :=
     (ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-        ((S.double hcap).indexedSigningOracle n (encPair encBits encBits (k₀.2, k₁.2))))
-      (adversary n (encPair encBits encBits (k₀.1, k₁.1)))).run [])).map fun out =>
+        ((S.double hcap).indexedSigningOracle n (encProd encBits encBits (k₀.2, k₁.2))))
+      (adversary n (encProd encBits encBits (k₀.1, k₁.1)))).run [])).map fun out =>
         !out.2.contains (out.1.1, out.1.2.1) && (out.1.1 == b.toNat) &&
           S.verify (if b then k₁.1 else k₀.1) 0 out.1.2.1 out.1.2.2
   have hslot_step {vk : List Bool}
@@ -439,7 +439,7 @@ theorem succProbability_indexedEufCmaGame_double_le {S : IndexedSignatureScheme}
     cases !out.2.contains (out.1.1, out.1.2.1)
     · simp
     · rcases out with ⟨⟨_ | _ | u, msg, σ⟩, signed⟩ <;>
-        simp [doubleKeyDecoder.decode_enc, -encPair_apply, -Cslib.Encoding.encProd_apply]
+        simp [doubleKeyDecoder.decode_enc, -encProd_apply, -Cslib.Encoding.encProd_apply]
   have hne : (2 : ℝ≥0∞) *
       (ProbComp.eval (S.indexedEufCmaGame (S.doubleForger bound adversary) n)) true ≠ ⊤ :=
     ENNReal.mul_ne_top ENNReal.ofNat_ne_top (PMF.apply_ne_top _ _)
@@ -451,19 +451,19 @@ theorem succProbability_indexedEufCmaGame_double_le {S : IndexedSignatureScheme}
 private abbrev DoubleCaller := (ℕ × Bool) × (List Bool × List Bool)
 
 private noncomputable abbrev encDoubleCaller : DoubleCaller ↪ List Bool :=
-  encPair (encPair encUnary encBool) (encPair encBits encBits)
+  encProd (encProd encUnary encBool) (encProd encBits encBits)
 
 private abbrev DoubleHandlerIn :=
   DoubleCaller × ((Unit × List Bool) × List (ℕ × List Bool))
 
 private noncomputable abbrev encDoubleHandlerIn : DoubleHandlerIn ↪ List Bool :=
-  encHandlerCall encDoubleCaller (encFinEnum Unit) (encList (encPair encUnary encBits))
+  encHandlerCall encDoubleCaller (encFinEnum Unit) (encList (encProd encUnary encBits))
 
 private theorem isOraclePPTOn_doubleHandler (S : IndexedSignatureScheme) {bound : ℕ → ℕ → ℕ}
     (hboundPoly : ComputableInPolyTime (fun p : ℕ × ℕ => bound p.1 p.2)
-      (encPair encUnary encUnary) encUnary) :
+      (encProd encUnary encUnary) encUnary) :
     IsOraclePPTOn encDoubleHandlerIn
-      (encPair encBits (encList (encPair encUnary encBits)))
+      (encProd encBits (encList (encProd encUnary encBits)))
       (fun pair : DoubleHandlerIn =>
         S.doubleHandler pair.1.1.2 pair.1.2.2 bound pair.1.1.1 pair.2.1 pair.2.2) := by
   have hdec := requestDecoder.computableInPolyTime
@@ -495,14 +495,14 @@ private theorem isOraclePPTOn_doubleHandler (S : IndexedSignatureScheme) {bound 
 `adversary` and every plain polynomial-time bound `bound`. -/
 theorem isOraclePPT_doubleForger (S : IndexedSignatureScheme) {bound : ℕ → ℕ → ℕ}
     (hboundPoly : ComputableInPolyTime (fun p : ℕ × ℕ => bound p.1 p.2)
-      (encPair encUnary encUnary) encUnary)
+      (encProd encUnary encUnary) encUnary)
     {adversary : IndexedForger}
-    (hadversary : IsOraclePPT (encPair encUnary (encPair encBits encBits)) adversary) :
-    IsOraclePPT (encPair encUnary (encPair encBits encBits))
+    (hadversary : IsOraclePPT (encProd encUnary (encProd encBits encBits)) adversary) :
+    IsOraclePPT (encProd encUnary (encProd encBits encBits))
       (S.doubleForger bound adversary) := by
   have hrun : IsOraclePPTOn encDoubleCaller
-      (encPair (encPair encUnary (encPair encBits encBits))
-        (encList (encPair encUnary encBits)))
+      (encProd (encProd encUnary (encProd encBits encBits))
+        (encList (encProd encUnary encBits)))
       (fun caller : DoubleCaller =>
         (OracleComp.interpret
           (OracleComp.sumHandler
@@ -517,7 +517,7 @@ theorem isOraclePPT_doubleForger (S : IndexedSignatureScheme) {bound : ℕ → �
       (fun _ _ => True) (fun _ => trivial) (by growth_poly) ?_
     intro caller request signed _ result hresult
     have hmsg : (requestDecoder.decode request.2).2.length ≤ request.2.length :=
-      length_dropFrame_le request.2
+      length_dropDelimited_le request.2
     unfold doubleHandler at hresult; dsimp only at hresult
     by_cases hfresh :
         (requestDecoder.decode request.2).1 < 2 ∧

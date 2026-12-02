@@ -58,7 +58,7 @@ Both finite rank sets retain their actual roles, sides and copy suffixes. -/
     (cutoff h : ℝ → ℝ) (C : Matrix (ZMod P) (ZMod P) ℝ) (rawSteps : ℕ)
     (σ : Environment P J) : Matrix (ZMod P) (ZMod P) ℝ :=
   correctionPrep (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff HP.K
-    ⌈4 * (1 + 32 * HP.R)⌉₊ (rate kt)
+    HP.incomingCap (rate kt)
     (initialPilotWalk HP D R bin ks kt kb ss st cutoff h C rawSteps σ)
     (polynomialPrepCutoff4 HP.θ) HP.ρ
     {x | X R.source (side P ks) (CopyPadding.identifier D ss) σ x}
@@ -113,7 +113,7 @@ literal conditional source/usage normalizer. Usage equals the stage rate in this
     ⟨.row 0 (.pilotNormalized ⟨0, HP.k_pos⟩), gridChannel R.source ks ss,
       gridChannel R.terminal kt st, gridChannel R.terminal kt st⟩
   correctionRequest D id r (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff HP.ρ
-    HP.toHierarchyParams.atomCutoff HP.γ HP.K ⌈4 * (1 + 32 * HP.R)⌉₊
+    HP.toHierarchyParams.atomCutoff HP.γ HP.K HP.incomingCap
     (initialPilotWalk HP D R bin ks kt kb ss st cutoff h C rawSteps)
     (initialPilotPreparationWalk HP D R bin ks kt kb ss st cutoff h C rawSteps prepSteps)
     (fun _ => initialPilotMaximum HP D R bin ks kt kb ss st cutoff h C detectorSteps)
@@ -132,7 +132,7 @@ theorem initialPilotNormalized_eq_unwalked
     initialPilotNormalized HP D R bin ks kt kb ss st cutoff h C
       rawSteps prepSteps detectorSteps σ x y =
     correctionRequest D id r (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff HP.ρ
-      HP.toHierarchyParams.atomCutoff HP.γ HP.K ⌈4 * (1 + 32 * HP.R)⌉₊
+      HP.toHierarchyParams.atomCutoff HP.γ HP.K HP.incomingCap
       (initialPilotWalk HP D R bin ks kt kb ss st cutoff h C rawSteps)
       (initialPilotPreparation HP D R bin ks kt kb ss st cutoff h C rawSteps)
       (fun _ => initialPilotMaximum HP D R bin ks kt kb ss st cutoff h C detectorSteps)
@@ -169,13 +169,13 @@ theorem initialPilotNormalized_root_moment_coarse
     let X := fun σ v => r.source.retains (channels D) σ (id v)
     let Y := fun σ v => r.terminal.retains (channels D) σ (id v)
     let truePrep := fun σ => correctionPrep (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff
-      HP.K ⌈4 * (1 + 32 * HP.R)⌉₊ (rate kt) C (polynomialPrepCutoff4 HP.θ) HP.ρ
+      HP.K HP.incomingCap (rate kt) C (polynomialPrepCutoff4 HP.θ) HP.ρ
       {v | X σ v} {v | Y σ v}
     rootDistPow 4 P (rate ks) X Y
       (initialPilotNormalized HP D R bin ks kt kb ss st cutoff h C
         rawSteps prepSteps detectorSteps)
       (correctionRequest D id r (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff HP.ρ
-        HP.toHierarchyParams.atomCutoff HP.γ HP.K ⌈4 * (1 + 32 * HP.R)⌉₊
+        HP.toHierarchyParams.atomCutoff HP.γ HP.K HP.incomingCap
         (fun _ => C) truePrep
         (fun _ => PilotRowRecipe.maximum 0 (initialTrueDetector HP D R ks kt ss st C))) ≤
     64 * (((Cr / rate kt) ^ 4 * (P : ℝ) ^ 2) *
@@ -225,13 +225,13 @@ theorem initialPilotNormalized_root_moment
     let X := fun σ v => r.source.retains (channels D) σ (id v)
     let Y := fun σ v => r.terminal.retains (channels D) σ (id v)
     let truePrep := fun σ => correctionPrep (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff
-      HP.K ⌈4 * (1 + 32 * HP.R)⌉₊ (rate kt) C (polynomialPrepCutoff4 HP.θ) HP.ρ
+      HP.K HP.incomingCap (rate kt) C (polynomialPrepCutoff4 HP.θ) HP.ρ
       {v | X σ v} {v | Y σ v}
     rootDistPow 4 P (rate ks) X Y
       (initialPilotNormalized HP D R bin ks kt kb ss st cutoff h C
         rawSteps prepSteps detectorSteps)
       (correctionRequest D id r (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff HP.ρ
-        HP.toHierarchyParams.atomCutoff HP.γ HP.K ⌈4 * (1 + 32 * HP.R)⌉₊
+        HP.toHierarchyParams.atomCutoff HP.γ HP.K HP.incomingCap
         (fun _ => C) truePrep
         (fun _ => PilotRowRecipe.maximum 0 (initialTrueDetector HP D R ks kt ss st C))) ≤
     64 * (((Cr / rate kt) ^ 4 * (P : ℝ) ^ 2) *
@@ -264,7 +264,7 @@ theorem initialPilotNormalized_root_moment
   have heq : initialPilotNormalized HP D R bin ks kt kb ss st cutoff h C
       rawSteps prepSteps detectorSteps =
       correctionRequest D id r (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff HP.ρ
-        HP.toHierarchyParams.atomCutoff HP.γ HP.K ⌈4 * (1 + 32 * HP.R)⌉₊
+        HP.toHierarchyParams.atomCutoff HP.γ HP.K HP.incomingCap
         (initialPilotWalk HP D R bin ks kt kb ss st cutoff h C rawSteps)
         (initialPilotPreparation HP D R bin ks kt kb ss st cutoff h C rawSteps)
         (fun _ => initialPilotMaximum HP D R bin ks kt kb ss st cutoff h C detectorSteps) := by
@@ -291,13 +291,13 @@ theorem initialPilotNormalized_raw_detector_moment
     let X := fun σ v => r.source.retains (channels D) σ (id v)
     let Y := fun σ v => r.terminal.retains (channels D) σ (id v)
     let truePrep := fun σ => correctionPrep (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff
-      HP.K ⌈4 * (1 + 32 * HP.R)⌉₊ (rate kt) C (polynomialPrepCutoff4 HP.θ) HP.ρ
+      HP.K HP.incomingCap (rate kt) C (polynomialPrepCutoff4 HP.θ) HP.ρ
       {v | X σ v} {v | Y σ v}
     rootDistPow 4 P (rate ks) X Y
       (initialPilotNormalized HP D R bin ks kt kb ss st cutoff h C
         rawSteps prepSteps detectorSteps)
       (correctionRequest D id r (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff HP.ρ
-        HP.toHierarchyParams.atomCutoff HP.γ HP.K ⌈4 * (1 + 32 * HP.R)⌉₊
+        HP.toHierarchyParams.atomCutoff HP.γ HP.K HP.incomingCap
         (fun _ => C) truePrep
         (fun _ => PilotRowRecipe.maximum 0 (initialTrueDetector HP D R ks kt ss st C))) ≤
     64 * ((((Cr / rate kt) ^ 4 + Cp ^ 4 * (Lp / rate kt) ^ 4) * (P : ℝ) ^ 2) *
@@ -505,7 +505,7 @@ chosen before completing the call; no final RAW error is part of the input. -/
     (HP : FourthRootHierarchyParams 16 1 16 32 8) (D : ZMod P) (R : RoleProfile J)
     (bin ks kt kb : ℕ) (ss st : List (ZMod P))
     (cutoff h : ℝ → ℝ) (C : Matrix (ZMod P) (ZMod P) ℝ) (ε : ℝ) : ℕ :=
-  max 1 (spectralWalkLength (1 - 1 / (155648 * (J+1) * (4:ℝ)^4))
+  max 1 (spectralWalkLength (walkContraction J)
     (32 * rowNormPow 4 P (rate ks)
       (X R.source (side P ks) (CopyPadding.identifier D ss))
       (Y R.terminal (side P kt) (CopyPadding.identifier D st))
@@ -527,7 +527,7 @@ theorem initialPilotRaw_allocated
   have hNu : 0 ≤ (P : ℝ) * rate ks := by positivity
   have hden : (1:ℝ) < 155648 * (J+1) * (4:ℝ)^4 := by
     have := Nat.cast_nonneg (α := ℝ) J; nlinarith
-  have hr : 0 < 1 - 1 / (155648 * (J+1) * (4:ℝ)^4) :=
+  have hr : 0 < walkContraction J :=
     sub_pos.mpr ((div_lt_one (by linarith)).mpr hden)
   have hp := spectralWalkLength_payment hr (sub_lt_self _ (by positivity))
     (by positivity) hε 0 steps (Nat.le_max_right _ _)
@@ -633,7 +633,7 @@ theorem initialPilotNormalized_accuracy
       ⟨.row 0 (.pilotNormalized ⟨0, HP.k_pos⟩), gridChannel R.source ks ss,
         gridChannel R.terminal kt st, gridChannel R.terminal kt st⟩
     let truePrep := fun σ => correctionPrep (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff
-      HP.K ⌈4 * (1 + 32 * HP.R)⌉₊ (rate kt) C (polynomialPrepCutoff4 HP.θ) HP.ρ
+      HP.K HP.incomingCap (rate kt) C (polynomialPrepCutoff4 HP.θ) HP.ρ
       {x | X R.source (side P ks) (CopyPadding.identifier D ss) σ x}
       {y | Y R.terminal (side P kt) (CopyPadding.identifier D st) σ y}
     0 < rawSteps ∧ 0 < detectorSteps ∧
@@ -642,7 +642,7 @@ theorem initialPilotNormalized_accuracy
       (Y R.terminal (side P kt) (CopyPadding.identifier D st))
       (initialPilotNormalized HP D R bin ks kt kt ss st cutoff h C rawSteps 1 detectorSteps)
       (correctionRequest D id r (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff HP.ρ
-        HP.toHierarchyParams.atomCutoff HP.γ HP.K ⌈4 * (1 + 32 * HP.R)⌉₊
+        HP.toHierarchyParams.atomCutoff HP.γ HP.K HP.incomingCap
         (fun _ => C) truePrep
         (fun _ => PilotRowRecipe.maximum 0 (initialTrueDetector HP D R ks kt ss st C))) ≤
       ε ^ 4 := by
@@ -672,7 +672,7 @@ theorem initialPilotNormalized_accuracy
       (Y R.terminal (side P kt) (CopyPadding.identifier D st))
       (initialPilotNormalized HP D R bin ks kt kt ss st cutoff h C rawSteps 1 detectorSteps)
       (correctionRequest D id r (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff HP.ρ
-        HP.toHierarchyParams.atomCutoff HP.γ HP.K ⌈4 * (1 + 32 * HP.R)⌉₊
+        HP.toHierarchyParams.atomCutoff HP.γ HP.K HP.incomingCap
         (fun _ => C) truePrep
         (fun _ => PilotRowRecipe.maximum 0 (initialTrueDetector HP D R ks kt ss st C))) ≤
         payment * tolerance ^ 4 := by

@@ -300,15 +300,15 @@ theorem naorReingoldWordEval_eq_encode (d : F.Desc) {n : ℕ} (α₀ : ℕ)
 theorem computableInPolyTime_naorReingoldProdNat :
     ComputableInPolyTime
       (fun input : ℕ × List (ℕ × Bool) => naorReingoldProdNat input.1 input.2)
-      (encPair encNat (encList (encPair encNat encBool))) encNat := by
+      (encProd encNat (encList (encProd encNat encBool))) encNat := by
   unfold naorReingoldProdNat
   refine ComputableInPolyTime.foldlWith_of_bounded_growth
-    (encA := encPair encNat encBool) (encL := encList (encPair encNat encBool))
+    (encA := encProd encNat encBool) (encL := encList (encProd encNat encBool))
     (encB := encNat) (encP := encBool)
     (par := fun _ => false) (list := Prod.snd) (init := Prod.fst)
     (step := fun _ e p => if p.2 then e * p.1 else e)
     (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-    (growth := fun input => (encList (encPair encNat encBool) input.2).length)
+    (growth := fun input => (encList (encProd encNat encBool) input.2).length)
     (ComputableInPolyTime.snd _ _).polyBounded_length ?_
   intro input state value hmem
   rcases value with ⟨v, _ | _⟩
@@ -316,14 +316,14 @@ theorem computableInPolyTime_naorReingoldProdNat :
   · simp only [↓reduceIte, encNat_apply, Nat.size_eq_bits_len]
     refine (Nat.size_mul_le state v).trans (Nat.add_le_add_left ?_ _)
     rw [← Nat.size_eq_bits_len, ← encNat_apply]
-    exact (by enc_len : (encNat v).length ≤ (encPair encNat encBool (v, true)).length).trans
-      (length_le_encList_of_mem (encPair encNat encBool) hmem)
+    exact (by enc_len : (encNat v).length ≤ (encProd encNat encBool (v, true)).length).trans
+      (length_le_encList_of_mem (encProd encNat encBool) hmem)
 
 private theorem computableInPolyTime_zip_seeds_bits {β : Type} {encβ : β ↪ List Bool} :
     ComputableInPolyTime
       (fun input : F.Desc × β × List ℕ × List Bool => input.2.2.1.zip input.2.2.2)
-      (encPair F.encDesc (encPair encβ (encPair (encList encNat) encBits)))
-      (encList (encPair encNat encBool)) :=
+      (encProd F.encDesc (encProd encβ (encProd (encList encNat) encBits)))
+      (encList (encProd encNat encBool)) :=
   (ComputableInPolyTime.zip encNat encBool).comp
     ((by fun_prop : ComputableInPolyTime _ _ (encList encNat)).prod
       (ComputableInPolyTime.bitsToList.comp (by fun_prop)))
@@ -333,16 +333,16 @@ theorem computableInPolyTime_naorReingoldWordSuffix :
     ComputableInPolyTime
       (fun input : F.Desc × List Bool × List ℕ × List Bool =>
         F.naorReingoldWordSuffix input.1 input.2.1 input.2.2.1 input.2.2.2)
-      (encPair F.encDesc (encPair encBits (encPair (encList encNat) encBits))) encBits := by
+      (encProd F.encDesc (encProd encBits (encProd (encList encNat) encBits))) encBits := by
   have hzip := computableInPolyTime_zip_seeds_bits (F := F) (encβ := encBits)
   have hprod : ComputableInPolyTime
       (fun input : F.Desc × List Bool × List ℕ × List Bool =>
         naorReingoldProdNat 1 (input.2.2.1.zip input.2.2.2))
-      (encPair F.encDesc (encPair encBits (encPair (encList encNat) encBits))) encNat :=
+      (encProd F.encDesc (encProd encBits (encProd (encList encNat) encBits))) encNat :=
     computableInPolyTime_naorReingoldProdNat.comp ((ComputableInPolyTime.const 1).prod hzip)
   have hd : ComputableInPolyTime
       (fun input : F.Desc × List Bool × List ℕ × List Bool => input.1)
-      (encPair F.encDesc (encPair encBits (encPair (encList encNat) encBits))) F.encDesc := by
+      (encProd F.encDesc (encProd encBits (encProd (encList encNat) encBits))) F.encDesc := by
     fun_prop
   exact F.computableInPolyTime_smul.comp (hd.prod (hprod.prod (by fun_prop)))
 
@@ -351,16 +351,16 @@ theorem computableInPolyTime_naorReingoldWordEval :
     ComputableInPolyTime
       (fun input : F.Desc × ℕ × List ℕ × List Bool =>
         F.naorReingoldWordEval input.1 input.2.1 input.2.2.1 input.2.2.2)
-      (encPair F.encDesc (encPair encNat (encPair (encList encNat) encBits))) encBits := by
+      (encProd F.encDesc (encProd encNat (encProd (encList encNat) encBits))) encBits := by
   have hd : ComputableInPolyTime
       (fun input : F.Desc × ℕ × List ℕ × List Bool => input.1)
-      (encPair F.encDesc (encPair encNat (encPair (encList encNat) encBits))) F.encDesc := by
+      (encProd F.encDesc (encProd encNat (encProd (encList encNat) encBits))) F.encDesc := by
     fun_prop
   have hzip := computableInPolyTime_zip_seeds_bits (F := F) (encβ := encNat)
   have hprod : ComputableInPolyTime
       (fun input : F.Desc × ℕ × List ℕ × List Bool =>
         naorReingoldProdNat input.2.1 (input.2.2.1.zip input.2.2.2))
-      (encPair F.encDesc (encPair encNat (encPair (encList encNat) encBits))) encNat :=
+      (encProd F.encDesc (encProd encNat (encProd (encList encNat) encBits))) encNat :=
     computableInPolyTime_naorReingoldProdNat.comp
       ((by fun_prop : ComputableInPolyTime _ _ encNat).prod hzip)
   exact F.computableInPolyTime_smul.comp

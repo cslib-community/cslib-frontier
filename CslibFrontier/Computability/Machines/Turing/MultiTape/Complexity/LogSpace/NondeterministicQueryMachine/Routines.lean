@@ -44,7 +44,7 @@ namespace Turing.NondeterministicQueryMachine
 open MultiTapeTM QueryMachine.Simulation
 
 /-- Encode the framed optional read bit followed by the unframed binary selector. -/
-abbrev encReadChoice := encPair (encOption encBool) encBool
+abbrev encReadChoice := encProd (encOption encBool) encBool
 
 private theorem le_of_add_le8 {a₁ a₂ a₃ a₄ a₅ a₆ a₇ : ℕ} {m : ℕ}
     (h : a₁ + a₂ + a₃ + a₄ + a₅ + a₆ + a₇ ≤ m) :
@@ -116,8 +116,8 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
     (M : NondeterministicQueryMachine σ)
     (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
     (hnext : ComputableInSpace M.next
-      (encPair encS encReadChoice) encS
-      fun p => (encPair encS encReadChoice p).length)
+      (encProd encS encReadChoice) encS
+      fun p => (encProd encS encReadChoice p).length)
     (hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length)
     (haccept : ComputableInSpace M.accept encS encBool fun s => (encS s).length)
     (start : α → σ) (S : α → ℕ) (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a)
@@ -135,17 +135,17 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
     (hstart.prod ((ComputableInSpace.constZero 0).prod (.constZero none))).mono_le fun _ => le_rfl
   obtain ⟨TI, cI, hI, -⟩ := Internal.NormalForm.space hstart'
   obtain ⟨cE, hE⟩ := computableInTimeAndSpace_of_const
-    (encIn := encPair (encPass encS) encBool) (encOut := encBits) ([] : List Bool)
+    (encIn := encProd (encPass encS) encBool) (encOut := encBits) ([] : List Bool)
   obtain ⟨cPE, hPE⟩ := computableInTimeAndSpace_of_const
     (encIn := encPass encS) (encOut := encBits) ([] : List Bool)
   obtain ⟨TN, cN, hN, -⟩ := Internal.NormalForm.space (passNext_inSpace hquery false)
   choose TPN cPN hPN _ using fun b => Internal.NormalForm.space (passEnd_inSpace hnext hhalted b)
   obtain ⟨TC, cC, hC, -⟩ := Internal.NormalForm.space (passCont_inSpace hhalted false)
   obtain ⟨TF, cF, hF, -⟩ := Internal.NormalForm.space (passFinish_inSpace haccept false)
-  obtain ⟨cfr, hfr⟩ := Internal.NormalForm.linear <| ComputableInDegree.of_frame (f := id)
-    (encIn := encPass encS) (encMid := encFramed (encPass encS)) fun _ => rfl
-  obtain ⟨cuf, huf⟩ := Internal.NormalForm.linear <| ComputableInDegree.of_unframe (f := id)
-    (encIn := encFramed (encPass encS)) (encMid := encPass encS) fun s => by simp
+  obtain ⟨cfr, hfr⟩ := Internal.NormalForm.linear <| ComputableInDegree.of_delimit (f := id)
+    (encIn := encPass encS) (encMid := encDelimited (encPass encS)) fun _ => rfl
+  obtain ⟨cuf, huf⟩ := Internal.NormalForm.linear <| ComputableInDegree.of_undelimit (f := id)
+    (encIn := encDelimited (encPass encS)) (encMid := encPass encS) fun s => by simp
   obtain ⟨cfl, hfl⟩ := Internal.NormalForm.linear linear_flagWord
   obtain ⟨cI', hI'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfr hI
   obtain ⟨cN', hN'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfr hN
@@ -240,7 +240,7 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
   clear hcN hcI hD hcD hL_eq hU_eq hG_eq hSL
   have hflag (x : Bool) : (flagWord x).length ≤ 1 := by cases x <;> simp [flagWord]
   let B (s : σ) (flag : Bool) := passTapes V C
-    (frame (encPass encS ((s, 0, none) : PassState σ))) (flagWord flag)
+    (delimit (encPass encS ((s, 0, none) : PassState σ))) (flagWord flag)
   refine ⟨{ k := m + 4
             SI := _
             SP := fun b => _
@@ -270,7 +270,7 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
   · intro s b s' b' h
     have hv := congrFun h V
     simp only [B, passTapes, Function.update_of_ne hVC, Function.update_self] at hv
-    exact congrArg Prod.fst ((encPass encS).injective (frame_injective hv))
+    exact congrArg Prod.fst ((encPass encS).injective (delimit_injective hv))
   · intro a
     have hlen := hscan a (start a) ((M.withInit (start a)).reachable_init _) false 0 (by omega)
     simp only [streamState_zero] at hlen
@@ -287,7 +287,7 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
     have := hsmall a
     have := hk false
     have := hcIU a
-    simp only [Function.comp_apply, id_eq, encFramed_apply, length_frame,
+    simp only [Function.comp_apply, id_eq, encDelimited_apply, length_delimit,
       encBool_apply, encBits_apply, List.length_singleton]
     omega
   · intro a s hs b flag
@@ -329,7 +329,7 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
         have h₁ := hq (j + 1) hj
         have hu := hU_bounds h₁ false
         dsimp only [q] at ht h₀ h₁ hu
-        simp only [Function.comp_apply, id_eq, encFramed_apply, length_frame,
+        simp only [Function.comp_apply, id_eq, encDelimited_apply, length_delimit,
           ← streamState_succ ((s, 0, none) : PassState σ) _ _ hj,
           encBool_apply, List.length_singleton]
         omega)
@@ -339,9 +339,9 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
         have hu := hU_bounds h₁ false
         have hn := hm₄ (a := a) (n := 2 * (encPass encS (q j)).length + 1 + 1) (by omega)
         dsimp only [q] at h₀ h₁ hu hn
-        simp only [Function.comp_apply, id_eq, encFramed_apply, length_frame,
+        simp only [Function.comp_apply, id_eq, encDelimited_apply, length_delimit,
           ← streamState_succ ((s, 0, none) : PassState σ) _ _ hj,
-          length_encPair, encBool_apply, List.length_singleton] at h₀ h₁ hu hn ⊢
+          length_encProd, encBool_apply, List.length_singleton] at h₀ h₁ hu hn ⊢
         omega)
       hq (fun _ _ => by simp only [encBool_apply, List.length_singleton]; exact hL1 a)
     simp only [Finset.sum_const, Finset.card_range, smul_eq_mul, List.flatMap_singleton'] at hloop
@@ -350,23 +350,23 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
     have hEe := (hPE₀ (q (enc a).length)).imp (fun _ _ h => h) (fun _ _ _ _ _ h => h) le_rfl
       (show _ ≤ 10 * U a + 4 * L a + 3 * (m + 4) + 12 by
         have := hU_bounds hqn b
-        simp only [id_eq, encFramed_apply, length_frame]; omega)
+        simp only [id_eq, encDelimited_apply, length_delimit]; omega)
     have hNe := (hPN₀ b (q (enc a).length)).imp (fun _ _ h => h)
       (fun _ _ _ _ _ h => by
-        simpa only [Function.comp_apply, id_eq, encFramed_apply, hend] using h) le_rfl
+        simpa only [Function.comp_apply, id_eq, encDelimited_apply, hend] using h) le_rfl
       (show _ ≤ 30 * U a + 4 * (m + 4) + 20 by
         have := hU_bounds hqn b; have := hU_bounds hq' b
-        simp only [Function.comp_apply, id_eq, encFramed_apply, length_frame, hend]; omega)
+        simp only [Function.comp_apply, id_eq, encDelimited_apply, length_delimit, hend]; omega)
     have hCm := (hC₀ q').imp (fun _ _ h => h) (fun _ _ _ _ _ h => h) le_rfl
       (show _ ≤ 30 * U a + 4 * (m + 4) + 20 by
         have := hU_bounds hq' b; have := hU_bounds (hL1 a) b
         have : (encBits (flagWord (passCont (M.withChoice false) q'))).length ≤ 1 := hflag _
-        simp only [Function.comp_apply, id_eq, encFramed_apply, length_frame,
+        simp only [Function.comp_apply, id_eq, encDelimited_apply, length_delimit,
           encBool_apply, List.length_singleton]; omega)
     have h := transformsTapes_passTM hVN hVW hNW hVC (enc a)
-      (frame (encPass encS ((s, 0, none) : PassState σ)))
-      (frame (encPass encS (q (enc a).length))) [] []
-      (frame (encPass encS q')) (flagWord flag) (flagWord (!M.halted s'))
+      (delimit (encPass encS ((s, 0, none) : PassState σ)))
+      (delimit (encPass encS (q (enc a).length))) [] []
+      (delimit (encPass encS q')) (flagWord flag) (flagWord (!M.halted s'))
       (by simpa only [streamEmit_const_nil] using hloop') hEe hNe hCm
     refine ⟨_, h.imp (fun _ _ h => h) (fun _ _ _ _ _ h => by simpa only [List.nil_append] using h)
       le_rfl (le_trans ?_ (hG a le_rfl))⟩
@@ -374,10 +374,10 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
     have hMU : 2 * (m + 4) * (100 * U a) + 200 * U a ≤ 1000 * (m + 5) * U a := by
       have heq : 2 * (m + 4) * (100 * U a) + 200 * U a = (200 * m + 1000) * U a := by ring
       exact heq ▸ Nat.mul_le_mul_right _ (by omega)
-    simp only [length_frame]
+    simp only [length_delimit]
     omega
   · intro a s hs flag
-    let v := frame (encPass encS ((s, 0, none) : PassState σ))
+    let v := delimit (encPass encS ((s, 0, none) : PassState σ))
     have hlen : (encPass encS (s, 0, none)).length ≤ L a := hscan a s hs false 0 (Nat.zero_le _)
     have hclear := (transformsTapes_clearWork_tapeEmb C (flagWord flag)).imp
       (P' := fun inp ws => inp = enc a ∧ ws = B s flag)
@@ -397,7 +397,7 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
     have := hflag flag
     have := hsmall a
     have := hk false
-    simp only [id_eq, encFramed_apply, length_frame]
+    simp only [id_eq, encDelimited_apply, length_delimit]
     omega
 
 end Turing.NondeterministicQueryMachine

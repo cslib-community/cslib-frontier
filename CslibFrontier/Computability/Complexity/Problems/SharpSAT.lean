@@ -153,7 +153,7 @@ theorem acceptCount_verifier (φ : CNF ℕ) :
 @[fun_prop]
 theorem computableInPolyTime_isFirst :
     ComputableInPolyTime (fun p : CNF ℕ × ℕ => isFirst p.1 p.2)
-      (encPair encCNF encUnary) encBool := by
+      (encProd encCNF encUnary) encBool := by
   fun_prop [isFirst]
 
 /-- The number of distinct variables occurring in `φ` is computable in polynomial time in unary. -/
@@ -165,17 +165,17 @@ theorem computableInPolyTime_card_vars :
 /-- The counting verifier is polynomial-time, including on certificates of arbitrary length. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encCNF encBits) encBool := by
+    ComputableInPolyTime verifier (encProd encCNF encBits) encBool := by
   refine ComputableInPolyTime.bool_and' SAT.computableInPolyTime_verifier ?_
   unfold canonical
   refine ComputableInPolyTime.allWithInput (encA := encUnary) (by fun_prop) ?_
   exact ComputableInPolyTime.bool_or.comp
     ((ComputableInPolyTime.bool_not.comp (ComputableInPolyTime.bitsGetDWithInput
-        (ComputableInPolyTime.fst (encPair encCNF encBits) encUnary).snd'
-        (ComputableInPolyTime.snd (encPair encCNF encBits) encUnary) false)).prod
+        (ComputableInPolyTime.fst (encProd encCNF encBits) encUnary).snd'
+        (ComputableInPolyTime.snd (encProd encCNF encBits) encUnary) false)).prod
       (computableInPolyTime_isFirst.comp
-        ((ComputableInPolyTime.fst (encPair encCNF encBits) encUnary).fst'.prod
-          (ComputableInPolyTime.snd (encPair encCNF encBits) encUnary))))
+        ((ComputableInPolyTime.fst (encProd encCNF encBits) encUnary).fst'.prod
+          (ComputableInPolyTime.snd (encProd encCNF encBits) encUnary))))
 
 /-- **`#SAT` belongs to `#P`**, with certificates as long as the encoded formula. -/
 theorem mem_SharpP : SharpSAT ∈ SharpP encCNF :=

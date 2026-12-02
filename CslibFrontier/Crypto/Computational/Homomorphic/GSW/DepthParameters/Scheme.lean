@@ -125,15 +125,15 @@ theorem bootstrappable : Scheme.Bootstrappable decryptionCircuits where
     rwa [Layered.length_compile] at h
 
 /-- Key generation is strict PPT in the unary security parameter. -/
-theorem isPPTOn_keyGen : IsPPTOn encUnary (encPair encBits encBits) scheme.keyGen :=
+theorem isPPTOn_keyGen : IsPPTOn encUnary (encProd encBits encBits) scheme.keyGen :=
   LWE.isPPTOn_keyGenSerialized Parameters.computableInPolyTime_dimension
     computableInPolyTime_samples computableInPolyTime_width
     Parameters.computableInPolyTime_noise
 
 /-- Encryption is strict PPT on every public word and message. -/
-theorem isPPTOn_encrypt : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+theorem isPPTOn_encrypt : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
     (fun (n, pk, bit) => scheme.encrypt n pk bit) := by
-  have hk := ComputableInPolyTime.fst encUnary (encPair encBits encBool)
+  have hk := ComputableInPolyTime.fst encUnary (encProd encBits encBool)
   exact isPPTOn_encryptSerialized (Parameters.computableInPolyTime_dimension.comp hk)
     (computableInPolyTime_samples.comp hk) (computableInPolyTime_width.comp hk)
     (by fun_prop)
@@ -143,7 +143,7 @@ theorem isPPTOn_encrypt : IsPPTOn (encPair encUnary (encPair encBits encBool)) e
 theorem computableInPolyTime_decrypt :
     ComputableInPolyTime
       (fun ((n, sk, c) : ℕ × List Bool × List Bool) => scheme.decrypt n sk c)
-      (encPair encUnary (encPair encBits encBits)) encBool := by
+      (encProd encUnary (encProd encBits encBits)) encBool := by
   exact computableInPolyTime_decryptSerialized
     (Parameters.computableInPolyTime_dimension.comp (.fst _ _))
     (computableInPolyTime_width.comp (.fst _ _))
@@ -153,7 +153,7 @@ theorem computableInPolyTime_decrypt :
 /-- Evaluation is strict PPT on every security parameter, public word, circuit and input list;
 it samples no coins. -/
 theorem isPPTOn_evaluate :
-    IsPPTOn (encPair encUnary (encPair encBits (encPair (encCircuit 1) (encList encBits))))
+    IsPPTOn (encProd encUnary (encProd encBits (encProd (encCircuit 1) (encList encBits))))
       encBits (fun (n, pk, C, cts) => scheme.evaluate n pk C cts) := by
   change IsPPTOn _ _ (fun p : ℕ × List Bool × (Σ k, Circuit signature k 1) × List (List Bool) =>
     pure (evaluateCircuit (dimension p.1) (width p.1) p.2.2.1 p.2.2.2))

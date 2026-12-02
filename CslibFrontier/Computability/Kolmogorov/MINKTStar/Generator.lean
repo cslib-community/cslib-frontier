@@ -181,7 +181,7 @@ private theorem length_enc_ofSat_le (hwf : I.WellFormed Δ) (hlam : 1 ≤ lam) {
     simp only [Function.comp_apply, encBits_apply]
     rw [Finset.sum_add_distrib, ← Finset.mul_sum, hsum]
     simp only [Finset.sum_const, Finset.card_range, smul_eq_mul, mul_one]; omega
-  simp only [enc_apply, encFields, length_encPair, encUnary_apply, List.length_replicate, ofSat]
+  simp only [enc_apply, encFields, length_encProd, encUnary_apply, List.length_replicate, ofSat]
   unfold sizeBound
   nlinarith [CMMSAInstance.length_formulas_le I, CMMSAInstance.length_weights_le I,
     Nat.mul_le_mul_right Δ (CMMSAInstance.length_formulas_le I), Nat.mul_le_mul_right lam hw]

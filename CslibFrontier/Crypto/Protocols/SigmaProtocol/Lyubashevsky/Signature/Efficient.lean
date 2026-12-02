@@ -60,15 +60,15 @@ abbrev LyubashevskySignInput :=
 
 /-- Matrix entries are binary; dimensions and sampling width retain the parameter encoding. -/
 @[expose] def encLyubashevskySignInput : LyubashevskySignInput ↪ List Bool :=
-  encPair encLyubashevskyParams
-    (encPair (encList (encList encIntBin)) (encPair (encList (encList encIntBin)) encBits))
+  encProd encLyubashevskyParams
+    (encProd (encList (encList encIntBin)) (encProd (encList (encList encIntBin)) encBits))
 
 /-- Input `(input, y)` of the native commitment, with the commitment randomness `y` in binary: the
 signing input encoded by `encLyubashevskySignInput`, then `y : List ℤ` as a list of binary
 integers. The signing postprocessing takes the same input, and the native response takes it paired
 with the challenge bits. The signing input is framed, and so is each integer. -/
 abbrev encLyubashevskySignWithRandomness : LyubashevskySignInput × List ℤ ↪ List Bool :=
-  encPair encLyubashevskySignInput (encList encIntBin)
+  encProd encLyubashevskySignInput (encList encIntBin)
 
 /-- Native commitment from public matrix rows and commitment randomness. -/
 def lyubashevskySignCommitment
@@ -108,7 +108,7 @@ theorem computableInPolyTime_lyubashevskySignCommitment :
 @[fun_prop]
 theorem computableInPolyTime_lyubashevskySignResponse :
     ComputableInPolyTime lyubashevskySignResponse
-      (encPair encLyubashevskySignWithRandomness encBits)
+      (encProd encLyubashevskySignWithRandomness encBits)
       (encList encIntBin) := by
   unfold lyubashevskySignResponse encLyubashevskySignWithRandomness encLyubashevskySignInput
   fun_prop
@@ -117,10 +117,10 @@ theorem computableInPolyTime_lyubashevskySignResponse :
 @[fun_prop]
 theorem computableInPolyTime_lyubashevskySignPostprocess
     {hash : List Bool × List Bool → List Bool}
-    (hhash : ComputableInPolyTime hash (encPair encBits encBits) encBits) :
+    (hhash : ComputableInPolyTime hash (encProd encBits encBits) encBits) :
     ComputableInPolyTime (lyubashevskySignPostprocess hash)
       encLyubashevskySignWithRandomness encCommitResponseOrAbort := by
-  let e := encPair encLyubashevskySignInput (encList encIntBin)
+  let e := encProd encLyubashevskySignInput (encList encIntBin)
   have hw := computableInPolyTime_lyubashevskySignCommitment
   have hmsg : ComputableInPolyTime (fun x : LyubashevskySignInput × List ℤ => x.1.2.2.2)
       e encBits := by
@@ -138,7 +138,7 @@ theorem computableInPolyTime_lyubashevskySignPostprocess
     unfold e encLyubashevskySignInput
     fun_prop
   have hc := computableInPolyTime_inBoxList.comp (hm.prod (hb.prod hz))
-  exact hc.ite' ((ComputableInPolyTime.optionSome (encPair encBits encBits)).comp
+  exact hc.ite' ((ComputableInPolyTime.optionSome (encProd encBits encBits)).comp
     (hw.prod hz.encoding_comp))
     (ComputableInPolyTime.const none)
 
@@ -152,7 +152,7 @@ noncomputable def lyubashevskySignAttemptNative (hash : List Bool × List Bool �
 /-- Uniform strict-PPT efficiency of the signing attempt, including its failure result. -/
 theorem isPPTOn_lyubashevskySignAttemptNative
     {hash : List Bool × List Bool → List Bool}
-    (hhash : ComputableInPolyTime hash (encPair encBits encBits) encBits) :
+    (hhash : ComputableInPolyTime hash (encProd encBits encBits) encBits) :
     IsPPTOn encLyubashevskySignInput encCommitResponseOrAbort
       (lyubashevskySignAttemptNative hash) := by
   refine (isPPTOn_sampleIntBoxList ?_ ?_ ?_).map_with
@@ -279,16 +279,16 @@ noncomputable def lyubashevskySignBoundedNative (hash : List Bool × List Bool �
 /-- The bounded signer is uniformly strict PPT when its attempt budget is unary. -/
 theorem isPPTOn_lyubashevskySignBoundedNative
     {hash : List Bool × List Bool → List Bool}
-    (hhash : ComputableInPolyTime hash (encPair encBits encBits) encBits) :
-    IsPPTOn (encPair encLyubashevskySignInput encUnary)
+    (hhash : ComputableInPolyTime hash (encProd encBits encBits) encBits) :
+    IsPPTOn (encProd encLyubashevskySignInput encUnary)
       encCommitResponseOrAbort (lyubashevskySignBoundedNative hash) := by
   have hattempt := (isPPTOn_lyubashevskySignAttemptNative hhash).preprocess
     (ComputableInPolyTime.fst encLyubashevskySignInput encUnary)
   apply (hattempt.replicate (ComputableInPolyTime.snd _ _)).map
   have hfind : ComputableInPolyTime
       (fun attempts : List (Option (List Bool × List Bool)) => attempts.find? Option.isSome)
-      (encList (encOption (encPair encBits encBits)))
-      (encOption (encOption (encPair encBits encBits))) := by
+      (encList (encOption (encProd encBits encBits)))
+      (encOption (encOption (encProd encBits encBits))) := by
     fun_prop
   exact hfind.optionGetDWithInput (ComputableInPolyTime.const none)
 

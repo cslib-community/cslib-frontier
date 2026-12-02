@@ -138,7 +138,7 @@ theorem lazyDiagonal_notMem_NTIME (d : ℕ) :
     (fun c => (exists_le_certLen_clock d c 0).imp fun _ h m hm => (h m hm).1)
     (fun c₂ => (exists_le_certLen_clock d 0 c₂).imp fun _ h y v hy hv => by
       have := (h y.length hy).2
-      simp only [encPair_apply, encBits_apply, List.length_append, length_frame, hv]
+      simp only [encProd_apply, encBits_apply, List.length_append, length_delimit, hv]
       omega)
     fun P => (Nat.le_self_pow (by omega) (P + 1)).trans_lt Nat.lt_two_pow_self
 
@@ -159,9 +159,9 @@ private theorem length_encNat_clock_le (d y : ℕ) :
 certificate. -/
 private theorem exists_computableInO_accepts (d : ℕ) : ∃ D, ComputableInO
     (fun q : List Bool × List Bool × List Bool => accepts d q.1 q.2.1 q.2.2)
-    (encPair encBits (encPair encBits encBits)) encBool (accBound d D) (accBound d D) := by
+    (encProd encBits (encProd encBits encBits)) encBool (accBound d D) (accBound d D) := by
   have hclock := (timeConstructible_succ_pow (d + 3)).computableInO.comp
-    ((ComputableInO.snd encBits (encPair encBits encBits)).fst')
+    ((ComputableInO.snd encBits (encProd encBits encBits)).fst')
   obtain ⟨D, h⟩ := Diagonal.exists_computableInO_lazyAccepts
     (fun y _ => (y.length + 1) ^ (d + 3)) d hclock
     (fun y v => (length_encNat_clock_le d y.length).trans
@@ -180,13 +180,13 @@ the input and the certificate length. -/
 private theorem exists_computableInO_brute (d : ℕ) : ∃ K, ComputableInO
     (fun q : List Bool × List Bool =>
       (Cslib.BitString.enumList (certLen d q.2.length)).any (accepts d q.1 q.2))
-    (encPair encBits encBits) encBool
-    (fun q => 2 ^ (K * ((encPair encBits encBits q).length + certLen d q.2.length)))
-    (fun q => 2 ^ (K * ((encPair encBits encBits q).length + certLen d q.2.length))) := by
+    (encProd encBits encBits) encBool
+    (fun q => 2 ^ (K * ((encProd encBits encBits q).length + certLen d q.2.length)))
+    (fun q => 2 ^ (K * ((encProd encBits encBits q).length + certLen d q.2.length))) := by
   obtain ⟨D, hacc⟩ := exists_computableInO_accepts d
   have hpoly : PolyBounded
       (fun q : List Bool × List Bool × List Bool =>
-        (encPair encBits (encPair encBits encBits) q).length) (accBound d D) := by
+        (encProd encBits (encProd encBits encBits) q).length) (accBound d D) := by
     growth_poly
   exact Diagonal.exists_computableInO_lazyBrute (hacc.computableInPolyTime hpoly hpoly)
     ComputableInPolyTime.id' (by fun_prop [certLen])
@@ -194,55 +194,55 @@ private theorem exists_computableInO_brute (d : ℕ) : ∃ K, ComputableInO
 /-- The cost of the tests of the verifier: quadratic in the encoded input, times a power of the
 length of the input that pays for the clock in unary. -/
 private def cheap (d : ℕ) (p : List Bool × List Bool) : ℕ :=
-  ((encPair encBits encBits p).length + 1) ^ 2 * ((p.1.length + 1) ^ (d + 3)) ^ 2
+  ((encProd encBits encBits p).length + 1) ^ 2 * ((p.1.length + 1) ^ (d + 3)) ^ 2
 
 /-- **The verifier of the lazy diagonal is computable**, within the cost of its tests plus the
 cost of the branch taken: the simulation, or the brute force at the end of an interval. -/
 private theorem exists_computableInO_verifier (d : ℕ) :
     ∃ (D K : ℕ) (S : List Bool × List Bool → ℕ),
-    ComputableInO (verifier d) (encPair encBits encBits) encBool
-      (fun p => cheap d p + if Diagonal.shortDesc (unframe p.1) then
-        (cheap d p + if Nat.size (p.1.length + 1) ≤ clock d (2 * (unframe p.1).length + 1) then
-          cheap d p + accBound d D (unframe (unframe p.1), p.1 ++ [false], p.2)
-        else (cheap d p + if Nat.size p.1.length ≤ clock d (2 * (unframe p.1).length + 1) then
-          cheap d p + 2 ^ (K * ((encPair encBits encBits (unframe (unframe p.1),
-            frame (unframe p.1))).length + certLen d (2 * (unframe p.1).length + 1)))
+    ComputableInO (verifier d) (encProd encBits encBits) encBool
+      (fun p => cheap d p + if Diagonal.shortDesc (undelimit p.1) then
+        (cheap d p + if Nat.size (p.1.length + 1) ≤ clock d (2 * (undelimit p.1).length + 1) then
+          cheap d p + accBound d D (undelimit (undelimit p.1), p.1 ++ [false], p.2)
+        else (cheap d p + if Nat.size p.1.length ≤ clock d (2 * (undelimit p.1).length + 1) then
+          cheap d p + 2 ^ (K * ((encProd encBits encBits (undelimit (undelimit p.1),
+            delimit (undelimit p.1))).length + certLen d (2 * (undelimit p.1).length + 1)))
           else cheap d p))
         else cheap d p) S := by
   obtain ⟨D, hacc⟩ := exists_computableInO_accepts d
   obtain ⟨K, hbrute⟩ := exists_computableInO_brute d
   have hE := (ComputableInO.natToUnary.mono_time 1 (T' := fun n => (n + 1) ^ 2)
     fun n => by nlinarith).comp ((timeConstructible_succ_pow (d + 3)).computableInO.comp
-      (by fun_prop : ComputableInO (fun p : List Bool × List Bool => frame (unframe p.1))
-        (encPair encBits encBits) encBits _ _))
+      (by fun_prop : ComputableInO (fun p : List Bool × List Bool => delimit (undelimit p.1))
+        (encProd encBits encBits) encBits _ _))
   -- the numeric facts about the tests
   set G := 2 ^ (d + 3)
-  have hfacts (p : List Bool × List Bool) : (encPair encBits encBits p).length + 1 ≤ cheap d p ∧
-      ((2 * (unframe p.1).length + 1 + 1) ^ (d + 3) + 1) ^ 2 ≤ (G + 4) ^ 2 * cheap d p ∧
-      (2 * (encPair encBits encBits p).length + 4 +
-        (2 * (unframe p.1).length + 1 + 1) ^ (d + 3)) ^ 2 ≤ (G + 4) ^ 2 * cheap d p := by
-    have hu := length_unframe_le p.1
-    have hn : p.1.length ≤ (encPair encBits encBits p).length := by enc_len
-    have hZ : (2 * (unframe p.1).length + 1 + 1) ^ (d + 3) ≤
+  have hfacts (p : List Bool × List Bool) : (encProd encBits encBits p).length + 1 ≤ cheap d p ∧
+      ((2 * (undelimit p.1).length + 1 + 1) ^ (d + 3) + 1) ^ 2 ≤ (G + 4) ^ 2 * cheap d p ∧
+      (2 * (encProd encBits encBits p).length + 4 +
+        (2 * (undelimit p.1).length + 1 + 1) ^ (d + 3)) ^ 2 ≤ (G + 4) ^ 2 * cheap d p := by
+    have hu := length_undelimit_le p.1
+    have hn : p.1.length ≤ (encProd encBits encBits p).length := by enc_len
+    have hZ : (2 * (undelimit p.1).length + 1 + 1) ^ (d + 3) ≤
         2 ^ (d + 3) * (p.1.length + 1) ^ (d + 3) := by
       rw [← mul_pow]; exact Nat.pow_le_pow_left (by omega) _
     exact cheap_aux G hn (Nat.one_le_pow _ _ (by omega)) hZ
   have hE' := hE.mono_time (T' := cheap d) (4 + 2 * (G + 4) ^ 2) fun p => by
     obtain ⟨hc, hs, _⟩ := hfacts p
     have hz := Nat.le_self_pow two_ne_zero
-      ((2 * (unframe p.1).length + 1 + 1) ^ (d + 3) + 1)
-    simp only [Function.comp_apply, length_frame]
+      ((2 * (undelimit p.1).length + 1 + 1) ^ (d + 3) + 1)
+    simp only [Function.comp_apply, length_delimit]
     have he : (4 + 2 * (G + 4) ^ 2) * (cheap d p + 1) =
         4 * cheap d p + 2 * ((G + 4) ^ 2 * cheap d p) + (4 + 2 * (G + 4) ^ 2) := by ring
     omega
   obtain ⟨S₀, S₁, S₂, hc₀, hc₁', hc₂'⟩ := Diagonal.exists_computableInO_lazyTests
     (H := clock d) (hE'.of_enc_eq fun p => by
-      simp only [Function.comp_apply, clock, length_frame])
+      simp only [Function.comp_apply, clock, length_delimit])
     (fun p => (hfacts p).1) (fun p => (hfacts p).2.2)
   obtain ⟨S, h⟩ := Diagonal.exists_computableInO_lazyVerifier
     (β := fun y _ => clock d y.length) (L := certLen d) (H := clock d) hacc hbrute hc₀ hc₁' hc₂'
     (fun p => (hfacts p).1)
-  exact ⟨D, K, S, by simpa only [verifier, length_frame] using h⟩
+  exact ⟨D, K, S, by simpa only [verifier, length_delimit] using h⟩
 
 /-- **The lazy diagonal is decidable in nondeterministic time `O((n + 1) ^ (6 * d + 14))`.** Guess
 a certificate of length `(n + 2) ^ (d + 2)` and run the verifier
@@ -293,11 +293,11 @@ theorem lazyDiagonal_mem_NTIME (d : ℕ) :
     omega
   -- the tests
   have hcheap : cheap d (x, v) ≤ A₁ * M := by
-    have hN : (encPair encBits encBits (x, v)).length + 1 ≤ 3 * (n + 2) ^ (d + 2) := by
-      simp only [length_encPair, encBits_apply, hv, certLen, ← hn, add_assoc, Nat.reduceAdd]
+    have hN : (encProd encBits encBits (x, v)).length + 1 ≤ 3 * (n + 2) ^ (d + 2) := by
+      simp only [length_encProd, encBits_apply, hv, certLen, ← hn, add_assoc, Nat.reduceAdd]
       have : n + 2 ≤ (n + 2) ^ (d + 2) := Nat.le_self_pow (Nat.succ_ne_zero _) _
       omega
-    calc cheap d (x, v) = ((encPair encBits encBits (x, v)).length + 1) ^ 2 *
+    calc cheap d (x, v) = ((encProd encBits encBits (x, v)).length + 1) ^ 2 *
           ((n + 1) ^ (d + 3)) ^ 2 := rfl
       _ ≤ (3 * (n + 2) ^ (d + 2)) ^ 2 * ((n + 1) ^ (d + 3)) ^ 2 := by gcongr
       _ = 9 * (n + 2) ^ (2 * d + 4) * (n + 1) ^ (2 * d + 6) := by ring
@@ -306,18 +306,18 @@ theorem lazyDiagonal_mem_NTIME (d : ℕ) :
       _ = A₁ * (n + 1) ^ (4 * d + 10) := by rw [hA₁]; ring
       _ ≤ A₁ * M := Nat.mul_le_mul_left _ (hMk _ (by omega))
   -- the simulation, when the description is short
-  have hacc (h₀ : Diagonal.shortDesc (unframe x) = true) :
-      accBound d D (unframe (unframe x), x ++ [false], v) ≤ A₂ * M := by
-    have hs : 2 ^ (unframe (unframe x)).length ≤ (unframe x).length := of_decide_eq_true h₀
-    have hu := length_unframe_le x
-    have hD : ((unframe (unframe x)).length + 1) ^ D ≤ CD * n :=
+  have hacc (h₀ : Diagonal.shortDesc (undelimit x) = true) :
+      accBound d D (undelimit (undelimit x), x ++ [false], v) ≤ A₂ * M := by
+    have hs : 2 ^ (undelimit (undelimit x)).length ≤ (undelimit x).length := of_decide_eq_true h₀
+    have hu := length_undelimit_le x
+    have hD : ((undelimit (undelimit x)).length + 1) ^ D ≤ CD * n :=
       (hCD _).trans (Nat.mul_le_mul_left _ (hs.trans hu))
-    have hb : ((unframe (unframe x)).length + 1) ^ D + (n + 1) + (n + 2) ^ (d + 2) + 1 ≤
+    have hb : ((undelimit (undelimit x)).length + 1) ^ D + (n + 1) + (n + 2) ^ (d + 2) + 1 ≤
         (CD + 3) * (n + 2) ^ (d + 2) :=
       LazyDiagonal.acceptance_input_bound hD
         (Nat.le_self_pow (Nat.succ_ne_zero _) _)
-    calc accBound d D (unframe (unframe x), x ++ [false], v) =
-          (((unframe (unframe x)).length + 1) ^ D + (n + 1) + (n + 2) ^ (d + 2) + 1) ^ 4 *
+    calc accBound d D (undelimit (undelimit x), x ++ [false], v) =
+          (((undelimit (undelimit x)).length + 1) ^ D + (n + 1) + (n + 2) ^ (d + 2) + 1) ^ 4 *
             (n + 2) ^ (2 * d + 6) := by
           simp only [accBound, List.length_append, List.length_singleton, hv, certLen, ← hn,
             add_assoc, Nat.reduceAdd]
@@ -329,16 +329,17 @@ theorem lazyDiagonal_mem_NTIME (d : ℕ) :
           Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ (hMk _ le_rfl))
       _ = A₂ * M := by rw [hA₂]; ring
   -- the brute force, at the end of an interval
-  have hbrute (h₁ : ¬Nat.size (n + 1) ≤ clock d (2 * (unframe x).length + 1)) :
-      2 ^ (K * ((encPair encBits encBits (unframe (unframe x), frame (unframe x))).length +
-        certLen d (2 * (unframe x).length + 1))) ≤ n + 1 + 2 ^ B₀ := by
-    set P := 2 * (unframe x).length + 1 with hP
+  have hbrute (h₁ : ¬Nat.size (n + 1) ≤ clock d (2 * (undelimit x).length + 1)) :
+      2 ^ (K * ((encProd encBits encBits (undelimit (undelimit x), delimit (undelimit x))).length +
+        certLen d (2 * (undelimit x).length + 1))) ≤ n + 1 + 2 ^ B₀ := by
+    set P := 2 * (undelimit x).length + 1 with hP
     have hE : 2 ^ clock d P ≤ n + 1 := not_lt.mp (mt Nat.size_le.mpr h₁)
-    have hc := length_unframe_le (unframe x)
-    have hlen : K * ((encPair encBits encBits (unframe (unframe x), frame (unframe x))).length +
+    have hc := length_undelimit_le (undelimit x)
+    have hlen : K * ((encProd encBits encBits (undelimit (undelimit x),
+      delimit (undelimit x))).length +
         certLen d P) ≤ 3 * K * (P + 1) ^ (d + 2) := by
       refine (Nat.mul_le_mul_left K (?_ : _ ≤ 3 * (P + 1) ^ (d + 2))).trans_eq (by ring)
-      simp only [length_encPair, encBits_apply, length_frame, certLen]
+      simp only [length_encProd, encBits_apply, length_delimit, certLen]
       have : P + 1 ≤ (P + 1) ^ (d + 2) := Nat.le_self_pow (Nat.succ_ne_zero _) _
       omega
     rcases le_or_gt (3 * K) (P + 1) with hK | hK

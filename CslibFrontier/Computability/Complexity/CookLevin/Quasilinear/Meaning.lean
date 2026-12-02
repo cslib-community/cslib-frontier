@@ -104,6 +104,23 @@ theorem length_samePairs (j u : ℕ) : (Λ.samePairs j u).length = Λ.W := by
 theorem length_posPairs (t j : ℕ) : (Λ.posPairs t j).length = Λ.W := by
   simp [posPairs]
 
+/-- The `i`-th pair of positions of work head `j` in records `t` and `t + 1`. -/
+theorem getD_posPairs {t j i : ℕ} (hi : i < Λ.W) :
+    (Λ.posPairs t j).getD i (0, 0) =
+      (Λ.vRec t (Λ.offPos j + i), Λ.vRec (t + 1) (Λ.offPos j + i)) := by
+  simp [posPairs, List.getD_eq_getElem?_getD, hi]
+
+/-- The `b`-th pair of keys of sorted positions `u - 1` and `u` of the network of tape `j`. -/
+theorem getD_keyPairs {j u b : ℕ} (hb : b < Λ.τ + Λ.W) :
+    (Λ.keyPairs j u).getD b (0, 0) = (Λ.arrAt j Λ.L (u - 1) b, Λ.arrAt j Λ.L u b) := by
+  simp [keyPairs, List.getD_eq_getElem?_getD, hb]
+
+/-- The `i`-th pair of positions of sorted positions `u - 1` and `u` of the network of tape `j`. -/
+theorem getD_samePairs {j u i : ℕ} (hi : i < Λ.W) :
+    (Λ.samePairs j u).getD i (0, 0) =
+      (Λ.arrAt j Λ.L (u - 1) (Λ.τ + i), Λ.arrAt j Λ.L u (Λ.τ + i)) := by
+  simp [samePairs, List.getD_eq_getElem?_getD, hi]
+
 /-- **Once its defining gates hold, the assertions of a constraint hold exactly when its statement
 does.** The gadgets of the families other than the constants need the constants. -/
 theorem forall_famCons_iff (σ : ℕ → Bool) (fam : Family) (inst : ℕ)

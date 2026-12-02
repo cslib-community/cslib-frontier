@@ -212,14 +212,14 @@ open scoped Classical in
 /-- **The marking test is polynomial-time** in the marked views and the view. -/
 theorem computableInPolyTime_markGood :
     ComputableInPolyTime (fun p : List (FiniteCfg k Bool State) × FiniteCfg k Bool State =>
-      atm.markGood p.1 p.2) (encPair (encList encFiniteCfg) encFiniteCfg) encBool := by
+      atm.markGood p.1 p.2) (encProd (encList encFiniteCfg) encFiniteCfg) encBool := by
   let Cfg := FiniteCfg k Bool State
   have hv : ComputableInPolyTime (Prod.snd : List Cfg × Cfg → Cfg)
-      (encPair (encList encFiniteCfg) encFiniteCfg) encFiniteCfg := .snd _ _
+      (encProd (encList encFiniteCfg) encFiniteCfg) encFiniteCfg := .snd _ _
   have hstate := ComputableInPolyTime.finiteCfg_state.comp hv
   have hsucc := (MultiTapeNTM.computableInPolyTime_viewSucc (ntm := atm.toPTM.toNTM)).comp hv
   have hmem : ComputableInPolyTime (fun q : (List Cfg × Cfg) × Cfg => decide (q.2 ∈ q.1.1))
-      (encPair (encPair (encList encFiniteCfg) encFiniteCfg) encFiniteCfg) encBool :=
+      (encProd (encProd (encList encFiniteCfg) encFiniteCfg) encFiniteCfg) encBool :=
     .decide_mem ((ComputableInPolyTime.fst _ _).comp (.fst _ _)) (.snd _ _)
   have hhalt := ComputableInPolyTime.bool_and.comp
     (((ComputableInPolyTime.of_finite fun s : Option State => decide (s = none)).comp hstate).prod
@@ -234,18 +234,18 @@ open scoped Classical in
 sublist of the found views, and there are as many rounds of marking as found views, plus one. -/
 theorem computableInPolyTime_markAccepts :
     ComputableInPolyTime (fun p : List (FiniteCfg k Bool State) × FiniteCfg k Bool State =>
-      atm.markAccepts p.1 p.2) (encPair (encList encFiniteCfg) encFiniteCfg) encBool := by
+      atm.markAccepts p.1 p.2) (encProd (encList encFiniteCfg) encFiniteCfg) encBool := by
   let Cfg := FiniteCfg k Bool State
   have hfound : ComputableInPolyTime (Prod.fst : List Cfg × Cfg → List Cfg)
-      (encPair (encList encFiniteCfg) encFiniteCfg) (encList encFiniteCfg) := .fst _ _
+      (encProd (encList encFiniteCfg) encFiniteCfg) (encList encFiniteCfg) := .fst _ _
   -- the number of rounds of marking
   have hcount : ComputableInPolyTime (fun p : List Cfg × Cfg => p.1.length + 1)
-      (encPair (encList encFiniteCfg) encFiniteCfg) encUnary :=
+      (encProd (encList encFiniteCfg) encFiniteCfg) encUnary :=
     ComputableInPolyTime.unary_add.comp (((ComputableInPolyTime.length_list _).comp hfound).prod
       (.const 1))
   -- a round of marking
   have hmark : ComputableInPolyTime (fun p : List Cfg × List Cfg => atm.markStep p.1 p.2)
-      (encPair (encList encFiniteCfg) (encList encFiniteCfg)) (encList encFiniteCfg) :=
+      (encProd (encList encFiniteCfg) (encList encFiniteCfg)) (encList encFiniteCfg) :=
     .filterWithInput (.fst _ _) (computableInPolyTime_markGood.comp
       (((ComputableInPolyTime.snd _ _).comp (.fst _ _)).prod (.snd _ _)))
   -- the marked views are a sublist of the found views
@@ -266,10 +266,10 @@ theorem computableInPolyTime_boundedAccepts {α : Type} {enc : α ↪ List Bool}
     (hs : ∀ a, atm.toPTM.toNTM.RunsInSpace (enc a) (s a))
     (hpoly : PolyBounded (fun a => (enc a).length) s) :
     ComputableInPolyTime (fun x : α × ℕ => atm.boundedAccepts (enc x.1) x.2)
-      (encPair enc encUnary) encBool := by
+      (encProd enc encUnary) encBool := by
   set ntm := atm.toPTM.toNTM
   have hinit : ComputableInPolyTime (fun x : α × ℕ => ntm.initView (enc x.1))
-      (encPair enc encUnary) encFiniteCfg :=
+      (encProd enc encUnary) encFiniteCfg :=
     ComputableInPolyTime.finiteCfg_init ((ComputableInPolyTime.of_eq (encIn := enc)
       (encOut := encBits) (f := fun a => enc a) fun _ => rfl).comp (ComputableInPolyTime.fst _ _))
       ntm.q₀

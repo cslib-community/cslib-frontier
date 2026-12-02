@@ -114,10 +114,10 @@ example :
         let J := p.1.1.1.1 + 1; let ℓ := p.1.1.1.2 + 1; let k := p.1.1.2
         let varJets := evalAffineInputZJetTable J p.1.2.1 p.2.2.1 p.2.1.1 p.2.1.2
         evalEquationParityFactorJet J ℓ k p.1.2.2 varJets p.2.2.2)
-      (encPair
-        (encPair (encPair (encPair encUnary encUnary) encUnary) (encPair encIntBin encIntBin))
-        (encPair (encPair encBits encBits)
-          (encPair (encList (encList (encList encIntBin))) (encList (encList encNat)))))
+      (encProd
+        (encProd (encProd (encProd encUnary encUnary) encUnary) (encProd encIntBin encIntBin))
+        (encProd (encProd encBits encBits)
+          (encProd (encList (encList (encList encIntBin))) (encList (encList encNat)))))
       (encList (encList encIntBin)) := by fun_prop
 
 example :
@@ -126,16 +126,16 @@ example :
           ((List Bool × List Bool) × (List (List (List ℤ)) × List (List ℕ))) =>
         evalClearedEquationJet p.1.1 p.1.2 p.2.1.2
           (evalAffineInputZJetTable p.1.1 p.2.1.1 p.2.2.2.1 p.2.2.1.1 p.2.2.1.2) p.2.2.2.2)
-      (encPair (encPair encUnary encUnary) (encPair (encPair encIntBin encIntBin)
-        (encPair (encPair (encList encBool) (encList encBool))
-          (encPair (encList (encList (encList encIntBin))) (encList (encList encNat))))))
+      (encProd (encProd encUnary encUnary) (encProd (encProd encIntBin encIntBin)
+        (encProd (encProd (encList encBool) (encList encBool))
+          (encProd (encList (encList (encList encIntBin))) (encList (encList encNat))))))
       (encList encIntBin) := by fun_prop
 
 example : True := by
   fail_if_success
     have : ComputableInPolyTime
         (fun p : ℕ × (ℤ × List ℤ) => taylorShiftZJet p.1 p.2.1 p.2.2)
-        (encPair encNat (encPair encIntBin (encList encIntBin)))
+        (encProd encNat (encProd encIntBin (encList encIntBin)))
         (encList encIntBin) := by fun_prop
   trivial
 

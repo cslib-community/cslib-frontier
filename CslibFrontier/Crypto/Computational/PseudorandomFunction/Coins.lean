@@ -116,17 +116,17 @@ theorem length_prfCoins {family : List Bool → List Bool → List Bool}
 /-- The coins are computable in polynomial time from the key, the request and the unary count. -/
 theorem computableInPolyTime_prfCoins {family : List Bool → List Bool → List Bool}
     (hF : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits) :
+      (encProd encBits encBits) encBits) :
     ComputableInPolyTime (fun p : List Bool × List Bool × ℕ => prfCoins family p.1 p.2.1 p.2.2)
-      (encPair encBits (encPair encBits encUnary)) encBits := by
+      (encProd encBits (encProd encBits encUnary)) encBits := by
   unfold prfCoins padRequest
   polytime
 
 /-! ### The coin games -/
 
-/-- A coin request word `encPair encBits encUnary (x, L)`: the request `x` and the number `L` of
+/-- A coin request word `encProd encBits encUnary (x, L)`: the request `x` and the number `L` of
 coins; `requestDecoder`-style, every word decodes to some pair. -/
-def coinRequestDecoder : Decoder (encPair encBits encUnary) := Decoder.bits.pair Decoder.unary
+def coinRequestDecoder : Decoder (encProd encBits encUnary) := Decoder.bits.pair Decoder.unary
 
 variable (family : List Bool → List Bool → List Bool)
 
@@ -214,7 +214,7 @@ theorem isOraclePPT_coinDistinguisher {adversary : OracleDistinguisher}
     unfold padRequest
     polytime
   · obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
-    exact (List.length_take_le _ _).trans (length_dropFrame_le request.2)
+    exact (List.length_take_le _ _).trans (length_dropDelimited_le request.2)
 
 /-- **A pseudorandom function gives pseudorandom coins**: the real and ideal coin games are
 indistinguishable for every oracle-PPT adversary, with the same advantage as the forwarded

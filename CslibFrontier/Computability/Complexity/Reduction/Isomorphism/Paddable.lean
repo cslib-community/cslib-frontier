@@ -99,7 +99,7 @@ typed form of the two-argument padding and read-back condition of
 injective; nothing is required of `unpad` off the range of `pad`. -/
 @[expose] def Paddable (encA : α ↪ List Bool) (A : Set α) : Prop :=
   ∃ pad : α → List Bool → α, ∃ unpad : α → List Bool,
-    ComputableInPolyTime (fun p : α × List Bool => pad p.1 p.2) (encPair encA encBits) encA ∧
+    ComputableInPolyTime (fun p : α × List Bool => pad p.1 p.2) (encProd encA encBits) encA ∧
     ComputableInPolyTime unpad encA encBits ∧
     (∀ a y, unpad (pad a y) = y) ∧
     ∀ a y, pad a y ∈ A ↔ a ∈ A
@@ -134,25 +134,25 @@ theorem polyTimeInvertibleLengthIncreasingOneOneReducible (hA : Paddable encA A)
   obtain ⟨r, hr, hrBA⟩ := h
   obtain ⟨c, d, hcd⟩ := hunpad.polyBounded_length.exists_le
   let k : β → ℕ := fun b => c * ((encB b).length + 1) ^ d
-  let w : β → List Bool := fun b => frame (encB b) ++ List.replicate (k b) true
+  let w : β → List Bool := fun b => delimit (encB b) ++ List.replicate (k b) true
   have hk : ComputableInPolyTime k encB encUnary := by
     dsimp only [k]
     fun_prop
   have hw : ComputableInPolyTime w encB encBits :=
     ComputableInPolyTime.bitsAppend
-      (ComputableInPolyTime.frame.comp (ComputableInPolyTime.id'.of_enc_eq fun _ => rfl))
+      (ComputableInPolyTime.delimit.comp (ComputableInPolyTime.id'.of_enc_eq fun _ => rfl))
       (hk.of_enc_eq fun _ => rfl)
   refine ⟨fun b => pad (r b) (w b),
-    ⟨fun a => D.decode (unframe (unpad a)), hpad.comp (hr.prod hw),
-      D.computableInPolyTime.comp (ComputableInPolyTime.unframe.comp hunpad),
-      fun b => by simp only [hdec, w, unframe_frame_append, D.decode_enc], fun b => ?_⟩,
+    ⟨fun a => D.decode (undelimit (unpad a)), hpad.comp (hr.prod hw),
+      D.computableInPolyTime.comp (ComputableInPolyTime.undelimit.comp hunpad),
+      fun b => by simp only [hdec, w, undelimit_delimit_append, D.decode_enc], fun b => ?_⟩,
     fun b => (hrBA b).trans (hmem (r b) (w b)).symm⟩
   dsimp only
   refine Nat.lt_of_not_le fun hle => ?_
   have h1 : (w b).length ≤ c * ((encA (pad (r b) (w b))).length + 1) ^ d := by
     simpa only [encBits_apply, hdec] using hcd (pad (r b) (w b))
   have h2 : (w b).length = 2 * (encB b).length + 1 + k b := by
-    simp only [w, List.length_append, length_frame, List.length_replicate]
+    simp only [w, List.length_append, length_delimit, List.length_replicate]
   have h3 : c * ((encA (pad (r b) (w b))).length + 1) ^ d ≤ k b :=
     Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d)
   omega

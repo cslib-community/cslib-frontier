@@ -29,7 +29,7 @@ two directions here keep it.
   length. The certificate length may depend on the instance, not only on its encoded length.
   The machine is the nondeterministic reading of the sample-and-verify machine
   (`Cslib.Complexity.exists_machine_sampleVerify`), a closed fair-coin composition that writes
-  `frame (enc a)` followed by `ℓ` ones, replaces the ones by fair coins with the fixed sampler
+  `delimit (enc a)` followed by `ℓ` ones, replaces the ones by fair coins with the fixed sampler
   `Turing.MultiTapePTM.pairSampler`, and runs the verifier. Its computation paths are exactly the
   coin replays, so it accepts exactly when some certificate is accepted, and every branch halts
   within the clock.
@@ -70,7 +70,7 @@ certificate `w` of that length. -/
 theorem setOf_exists_mem_NTIME {V : α × List Bool → Bool} {ℓ : α → ℕ} {t : ℕ → ℕ}
     {Tℓ Sℓ : α → ℕ} {T S : α × List Bool → ℕ} {C : ℕ}
     (hℓ : ComputableInO ℓ enc encUnary Tℓ Sℓ)
-    (hV : ComputableInO V (encPair enc encBits) encBool T S)
+    (hV : ComputableInO V (encProd enc encBits) encBool T S)
     (ht : ∀ a w, w.length = ℓ a → (enc a).length + Tℓ a + T (a, w) ≤ C * t (enc a).length + C) :
     {a | ∃ w : List Bool, w.length = ℓ a ∧ V (a, w) = true} ∈ NTIME enc t := by
   obtain ⟨c₁, c₂, k, State, hfinite, machine, hmachine⟩ := exists_machine_sampleVerify hℓ hV ht
@@ -96,8 +96,8 @@ accepted. The verifier checks that the certificate, read as coins of the choice 
 accepting computation. -/
 theorem exists_verifier_of_mem_NTIME {A : Set α} {t : ℕ → ℕ} (hA : A ∈ NTIME enc t) :
     ∃ (V : α × List Bool → Bool) (c : ℕ),
-      ComputableInO V (encPair enc encBits) encBool (fun p => (encPair enc encBits p).length)
-        (fun p => (encPair enc encBits p).length) ∧
+      ComputableInO V (encProd enc encBits) encBool (fun p => (encProd enc encBits p).length)
+        (fun p => (encProd enc encBits p).length) ∧
       ∀ a L, c * t (enc a).length + c ≤ L →
         (a ∈ A ↔ ∃ w : List Bool, w.length = L ∧ V (a, w) = true) := by
   obtain ⟨c₁, c₂, k, State, hfinite, ntm, hdec⟩ := hA

@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.Market.Basic
 public import Mathlib.Analysis.Convex.Basic
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Analysis.ReverseHolder
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.WeightedGeomMean
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.MeanInequalities
@@ -665,8 +666,7 @@ theorem cobbDouglasUtility_smul {α b : G → ℝ} (hα_sum : ∑ g : G, α g = 
     (hb : ∀ g, 0 ≤ b g) {c : ℝ} (hc : 0 < c) :
     cobbDouglasUtility α (c • b) = c * cobbDouglasUtility α b := by
   simp only [cobbDouglasUtility, Pi.smul_apply, smul_eq_mul]
-  simp_rw [fun g => Real.mul_rpow hc.le (hb g), prod_mul_distrib, ← Real.rpow_sum_of_pos hc,
-    hα_sum, Real.rpow_one]
+  exact Real.prod_mul_rpow_of_sum_eq_one_of_pos hα_sum hc fun g _ => hb g
 
 /-- Explicit **Cobb–Douglas Marshallian demand** `α g * m / p g` ([CodenottiVaradarajan2007],
 Section 6.1.5, p. 139; Exercise 6.1, p. 158): a Cobb–Douglas consumer spends fraction `α g` of
@@ -743,9 +743,8 @@ theorem cobbDouglasDemand_mem_demandSet {α p : G → ℝ} {m : ℝ}
             fun g _ _ => mul_nonneg (hp g).le (hb.1 g)
         exact (div_le_one hm_pos).2 (hsub.trans hb.2)
       have hprod_z : ∏ g ∈ S, (z g) ^ (α g) =
-          (∏ g ∈ S, (b g) ^ (α g)) / (∏ g ∈ S, (xStar g) ^ (α g)) := by
-        rw [← prod_div_distrib]
-        exact prod_congr rfl fun g hg => Real.div_rpow (hb.1 g) (hx_pos g hg).le (α g)
+          (∏ g ∈ S, (b g) ^ (α g)) / (∏ g ∈ S, (xStar g) ^ (α g)) :=
+        Real.prod_div_rpow (fun g _ => hb.1 g) fun g hg => (hx_pos g hg).le
       have hden_pos : 0 < ∏ g ∈ S, (xStar g) ^ (α g) :=
         prod_pos fun g hg => Real.rpow_pos_of_pos (hx_pos g hg) (α g)
       rw [hprod_eq b, hprod_eq xStar]
@@ -777,8 +776,8 @@ theorem demandSet_cobbDouglasUtility_eq {α p : G → ℝ} {m : ℝ}
         fun g _ => div_nonneg (hb.1.1 g) (hx_pos g).le
       have hprod_z : ∏ g : G, (z g) ^ (α g) =
           cobbDouglasUtility α b / cobbDouglasUtility α xStar := by
-        simp only [cobbDouglasUtility_eq_prod, ← prod_div_distrib]
-        exact prod_congr rfl fun g _ => Real.div_rpow (hb.1.1 g) (hx_pos g).le (α g)
+        simp only [cobbDouglasUtility_eq_prod]
+        exact Real.prod_div_rpow (fun g _ => hb.1.1 g) fun g _ => (hx_pos g).le
       have h1_le_gm : 1 ≤ ∏ g : G, (z g) ^ (α g) := hprod_z ▸ (one_le_div hux_pos).2 hge_x
       have hgm_le_am := Real.geom_mean_le_arith_mean_weighted univ α z
         (fun g _ => hα_nn g) hα_sum hz_nn

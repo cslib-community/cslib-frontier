@@ -939,6 +939,38 @@ private theorem detKRunAux_subset_lt {n : ℕ} (k : ℕ) (policy : DetKPolicy n)
         · exact Nat.lt_succ_of_lt (detKRunAux_subset_lt k policy w m (Nat.le_of_succ_le hm) j hj')
       · exact Nat.lt_succ_of_lt (detKRunAux_subset_lt k policy w m (Nat.le_of_succ_le hm) j hj)
 
+/-- An item belongs to the run on the first `m` items exactly when it arrived before `m` and the
+run accepted it at its own step. -/
+private theorem mem_detKRunAux_iff {n : ℕ} (k : ℕ) (policy : DetKPolicy n) (w : Fin n → ℝ≥0)
+    (i : Fin n) : ∀ (m : ℕ) (hm : m ≤ n), i ∈ detKRunAux k policy w m hm ↔
+      i.val < m ∧ (detKRunAux k policy w i.val i.isLt.le).card < k ∧
+        policy i (detKRunAux k policy w i.val i.isLt.le) (w i) = true
+  | 0, _ => by simp [detKRunAux]
+  | m + 1, hm => by
+      have ih := mem_detKRunAux_iff k policy w i m (Nat.le_of_succ_le hm)
+      have hnot : i ∉ detKRunAux k policy w i.val i.isLt.le := fun h =>
+        lt_irrefl _ (detKRunAux_subset_lt k policy w _ _ i h)
+      simp only [detKRunAux]
+      by_cases him : i.val = m
+      · obtain rfl : i = ⟨m, hm⟩ := Fin.ext him
+        split_ifs <;> simp_all
+      · have hlt : i.val < m + 1 ↔ i.val < m := by omega
+        split_ifs <;> simp [Fin.ext_iff, him, ih, hlt]
+
+/-- One step of the run adds the arriving item exactly when the run has room and the policy
+accepts it. -/
+private theorem card_detKRunAux_succ {n : ℕ} (k : ℕ) (policy : DetKPolicy n) (w : Fin n → ℝ≥0)
+    (m : ℕ) (hm : m + 1 ≤ n) :
+    (detKRunAux k policy w (m + 1) hm).card =
+      (detKRunAux k policy w m (Nat.le_of_succ_le hm)).card +
+        if (detKRunAux k policy w m (Nat.le_of_succ_le hm)).card < k ∧
+          policy ⟨m, hm⟩ (detKRunAux k policy w m (Nat.le_of_succ_le hm)) (w ⟨m, hm⟩) = true
+        then 1 else 0 := by
+  have hnot : (⟨m, hm⟩ : Fin n) ∉ detKRunAux k policy w m (Nat.le_of_succ_le hm) := fun h =>
+    lt_irrefl m (detKRunAux_subset_lt k _ w m _ _ h)
+  simp only [detKRunAux]
+  split_ifs <;> simp [Finset.card_insert_of_notMem hnot]
+
 /-- Every deterministic online `k`-selection policy outputs a subset of size at most `k`. -/
 theorem detKRun_card_le {n : ℕ} (k : ℕ) (policy : DetKPolicy n) (w : Fin n → ℝ≥0) :
     (detKRun k policy w).card ≤ k := by
@@ -982,132 +1014,81 @@ private theorem exAnte_threshold_ge {n : ℕ} (μ : Fin n → PMF ℝ≥0) (i : 
     ∑' w, piFin μ w * (if E w then (w i : ℝ≥0∞) else 0) ≤
       ∑' o, withCoin coin (μ i) o * (if tieAccept τ o then (o.1 : ℝ≥0∞) else 0) := by
   set pE : ℝ≥0∞ := (piFin μ).toOuterMeasure {w | E w}
-  have hpE_ne_top : pE ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top (toOuterMeasure_le_one _ _)
-  have hτ_ne_top : (τ : ℝ≥0∞) * pE ≠ ⊤ := ENNReal.mul_ne_top ENNReal.coe_ne_top hpE_ne_top
-  have hsum_E : ∑' w, piFin μ w * (if E w then (1 : ℝ≥0∞) else 0) = pE := by
-    dsimp only [pE]
-    rw [PMF.toOuterMeasure_apply]
-    refine tsum_congr fun w => ?_
-    by_cases h : E w <;> simp [Set.indicator, h]
-  have hsum_A : ∑' o, withCoin coin (μ i) o * (if tieAccept τ o then (1 : ℝ≥0∞) else 0) = pE := by
-    rw [← heq, PMF.toOuterMeasure_apply]
-    refine tsum_congr fun o => ?_
-    cases h : tieAccept τ o <;> simp [Set.indicator, h]
+  have hτ_ne_top : (τ : ℝ≥0∞) * pE ≠ ⊤ :=
+    ENNReal.mul_ne_top ENNReal.coe_ne_top (toOuterMeasure_ne_top _ _)
+  -- Expectation over the weights `w` and an independent coin `b`.
+  let J (f : (Fin n → ℝ≥0) → Bool → ℝ≥0∞) : ℝ≥0∞ := ∑' w, piFin μ w * ∑' b, coin b * f w b
+  have hJ_add (f g : (Fin n → ℝ≥0) → Bool → ℝ≥0∞) :
+      J (fun w b => f w b + g w b) = J f + J g := by
+    simp only [J, mul_add, tsum_add]
+  have hJ_E (a : (Fin n → ℝ≥0) → ℝ≥0∞) :
+      J (fun w _ => if E w then a w else 0) = ∑' w, piFin μ w * if E w then a w else 0 := by
+    simp only [J, tsum_mul_const]
+  have hJ_A (g : ℝ≥0 → ℝ≥0∞) :
+      J (fun w b => if tieAccept τ (w i, b) then g (w i) else 0) =
+        ∑' o, withCoin coin (μ i) o * if tieAccept τ o then g o.1 else 0 := by
+    rw [tsum_withCoin_mul, ← piFin_map_eval μ i, tsum_map_mul]
+    exact tsum_congr fun w => by rw [tsum_bool, add_comm]
+  have hprob (f : ℝ≥0∞) : f * pE = ∑' w, piFin μ w * if E w then f else 0 := by
+    rw [show pE = _ from toOuterMeasure_eq_tsum_mul_indicator _ _, ← ENNReal.tsum_mul_left]
+    exact tsum_congr fun w => by by_cases h : E w <;> simp [h, mul_comm]
+  have hprob_A : (τ : ℝ≥0∞) * pE = ∑' o, withCoin coin (μ i) o *
+      if tieAccept τ o then (τ : ℝ≥0∞) else 0 := by
+    rw [← heq, toOuterMeasure_eq_tsum_mul_indicator, ← ENNReal.tsum_mul_left]
+    exact tsum_congr fun o => by cases h : tieAccept τ o <;> simp [h, mul_comm]
+  -- Pointwise, `1_E · (w i - τ) ≤ 1_A · (w i - τ)` for the threshold event `A`.
   have hpt (w : Fin n → ℝ≥0) (b : Bool) :
       (if E w then (w i : ℝ≥0∞) else 0) + (if tieAccept τ (w i, b) then (τ : ℝ≥0∞) else 0) ≤
         (if tieAccept τ (w i, b) then (w i : ℝ≥0∞) else 0) + (if E w then (τ : ℝ≥0∞) else 0) := by
-    by_cases hE : E w <;> cases hA : tieAccept τ (w i, b)
-    · have hle : w i ≤ τ := by
-        simp only [tieAccept, Bool.or_eq_false_iff, decide_eq_false_iff_not, not_lt] at hA
-        exact hA.1
-      simp only [hE, Bool.false_eq_true, ↓reduceIte, add_zero, zero_add]
-      exact_mod_cast hle
-    · simp only [hE, ↓reduceIte, le_refl]
-    · simp only [hE, Bool.false_eq_true, ↓reduceIte, le_refl]
-    · have hge : τ ≤ w i := by
-        simp only [tieAccept, Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true] at hA
-        rcases hA with h | ⟨h, -⟩
-        · exact h.le
-        · exact h.ge
-      simp only [hE, ↓reduceIte, zero_add, add_zero]
-      exact_mod_cast hge
-  have hjoint :
-      (∑' w, piFin μ w * (if E w then (w i : ℝ≥0∞) else 0)) + (τ : ℝ≥0∞) * pE ≤
-        (∑' o, withCoin coin (μ i) o * (if tieAccept τ o then (o.1 : ℝ≥0∞) else 0)) +
-          (τ : ℝ≥0∞) * pE := by
-    have hL :
-        ∑' w, piFin μ w * ∑' b : Bool, coin b *
-          ((if E w then (w i : ℝ≥0∞) else 0) + (if tieAccept τ (w i, b) then (τ : ℝ≥0∞) else 0)) =
-        (∑' w, piFin μ w * (if E w then (w i : ℝ≥0∞) else 0)) + (τ : ℝ≥0∞) * pE := by
-      have hinner (w : Fin n → ℝ≥0) :
-          ∑' b : Bool, coin b *
-            ((if E w then (w i : ℝ≥0∞) else 0) +
-              (if tieAccept τ (w i, b) then (τ : ℝ≥0∞) else 0)) =
-          (if E w then (w i : ℝ≥0∞) else 0) +
-            ∑' b : Bool, coin b * (if tieAccept τ (w i, b) then (τ : ℝ≥0∞) else 0) := by
-        simp_rw [mul_add, tsum_add, tsum_mul_const]
-      simp_rw [hinner, mul_add, tsum_add]
-      congr 1
-      have hmarg :
-          ∑' w, piFin μ w * ∑' b : Bool, coin b * (if tieAccept τ (w i, b) then (τ : ℝ≥0∞) else 0) =
-            ∑' x, μ i x * ∑' b : Bool, coin b * (if tieAccept τ (x, b) then (τ : ℝ≥0∞) else 0) := by
-        rw [← piFin_map_eval μ i, tsum_map_mul]
-      rw [hmarg, ← hsum_A, ← ENNReal.tsum_mul_left]
-      have hw : ∑' o, withCoin coin (μ i) o * ((τ : ℝ≥0∞) * (if tieAccept τ o then 1 else 0)) =
-          ∑' x, μ i x * ∑' b : Bool, coin b * (if tieAccept τ (x, b) then (τ : ℝ≥0∞) else 0) := by
-        rw [tsum_withCoin_mul]
-        refine tsum_congr fun x => ?_
-        congr 1
-        rw [tsum_bool, add_comm]
-        simp [mul_ite]
-      rw [← hw]
-      exact tsum_congr fun o => by ring
-    have hR :
-        ∑' w, piFin μ w * ∑' b : Bool, coin b *
-          ((if tieAccept τ (w i, b) then (w i : ℝ≥0∞) else 0) +
-            (if E w then (τ : ℝ≥0∞) else 0)) =
-        (∑' o, withCoin coin (μ i) o * (if tieAccept τ o then (o.1 : ℝ≥0∞) else 0)) +
-          (τ : ℝ≥0∞) * pE := by
-      have hinner (w : Fin n → ℝ≥0) :
-          ∑' b : Bool, coin b *
-            ((if tieAccept τ (w i, b) then (w i : ℝ≥0∞) else 0) +
-              (if E w then (τ : ℝ≥0∞) else 0)) =
-          (∑' b : Bool, coin b * (if tieAccept τ (w i, b) then (w i : ℝ≥0∞) else 0)) +
-            (if E w then (τ : ℝ≥0∞) else 0) := by
-        simp_rw [mul_add, tsum_add, tsum_mul_const]
-      simp_rw [hinner, mul_add, tsum_add]
-      congr 1
-      · have hmarg :
-            ∑' w, piFin μ w *
-              ∑' b : Bool, coin b * (if tieAccept τ (w i, b) then (w i : ℝ≥0∞) else 0) =
-            ∑' x, μ i x *
-              ∑' b : Bool, coin b * (if tieAccept τ (x, b) then (x : ℝ≥0∞) else 0) := by
-          rw [← piFin_map_eval μ i, tsum_map_mul]
-        rw [hmarg, tsum_withCoin_mul]
-        refine tsum_congr fun x => ?_
-        congr 1
-        rw [tsum_bool, add_comm]
-      · rw [← hsum_E, ← ENNReal.tsum_mul_left]
-        refine tsum_congr fun w => ?_
-        by_cases h : E w <;> simp [h, mul_comm]
-    rw [← hL, ← hR]
-    refine tsum_le_tsum fun w => mul_le_mul_right (tsum_le_tsum fun b =>
-      mul_le_mul_right (hpt w b) _) _
-  exact ENNReal.le_of_add_le_add_right hτ_ne_top hjoint
+    by_cases hE : E w <;> cases hA : tieAccept τ (w i, b) <;>
+      simp only [hE, ite_true, ite_false, Bool.false_eq_true, zero_add, add_zero, le_refl]
+    · simp only [tieAccept, Bool.or_eq_false_iff, decide_eq_false_iff_not, not_lt] at hA
+      exact_mod_cast hA.1
+    · simp only [tieAccept, Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true] at hA
+      rcases hA with h | ⟨h, -⟩
+      exacts [by exact_mod_cast h.le, by exact_mod_cast h.ge]
+  refine ENNReal.le_of_add_le_add_right hτ_ne_top ?_
+  calc _ = J (fun w b =>
+        (if E w then (w i : ℝ≥0∞) else 0) + if tieAccept τ (w i, b) then (τ : ℝ≥0∞) else 0) := by
+        rw [hJ_add, hJ_E, hJ_A (fun _ => (τ : ℝ≥0∞)), ← hprob_A]
+    _ ≤ J (fun w b =>
+        (if tieAccept τ (w i, b) then (w i : ℝ≥0∞) else 0) + if E w then (τ : ℝ≥0∞) else 0) :=
+      tsum_le_tsum fun w => mul_le_mul_right (tsum_le_tsum fun b => mul_le_mul_right (hpt w b) _) _
+    _ = _ := by rw [hJ_add, hJ_A (fun x => (x : ℝ≥0∞)), hJ_E, ← hprob]
+
+/-- Under independent draws, the expectation of `F t * G (t i)` factorises when `F` ignores
+coordinate `i`: the product form of `MatroidProphet.tsum_piFintype_decouple` for `piFin`. -/
+private theorem tsum_piFin_mul_indep {α : Type} {n : ℕ} (p : Fin n → PMF α) (i : Fin n)
+    (F : (Fin n → α) → ℝ≥0∞) (G : α → ℝ≥0∞)
+    (hF : ∀ t₁ t₂ : Fin n → α, (∀ j, j ≠ i → t₁ j = t₂ j) → F t₁ = F t₂) :
+    ∑' t, piFin p t * (F t * G (t i)) = (∑' t, piFin p t * F t) * ∑' a, p i a * G a := by
+  have hP : piFintype p = piFin p := by
+    rw [piFintype_eq_map_piFin p (Equiv.refl _)]
+    exact PMF.map_id _
+  have hmarg : ∑' t, piFin p t * G (t i) = ∑' a, p i a * G a := by
+    rw [← piFin_map_eval p i, tsum_map_mul]
+  have h := tsum_piFintype_decouple p i (fun t a => F t * G a) fun t _ z => by
+    rw [hF _ t fun j hj => Function.update_of_ne hj _ _]
+  simp only [hP] at h
+  rw [h, ← ENNReal.tsum_mul_right]
+  refine tsum_congr fun t => ?_
+  rw [← hmarg, mul_assoc]
+  simp only [← ENNReal.tsum_mul_left]
+  exact tsum_congr fun _ => by ring
 
 /-- Per-item acceptance configuration for the magician online algorithm. -/
 private structure ItemConfig (n k : ℕ) where
-  acc : Fin n → ℝ≥0 → Bool → Bool
+  acc : Fin n → ℝ≥0 × Bool → Bool
   tieCoin : Fin n → PMF Bool
   magCoin : Fin n → Fin (k + 1) → PMF Bool
 
+open Fin.NatCast in
 /-- Deterministic online policy induced by fixing a tie-breaking coin table `b` and a magician
-coin table `c`. -/
+coin table `c`: with `s` items accepted so far, accept item `i` when the magician coin `c i s`
+and the item's own acceptance rule both say so. -/
 private def magicianPolicy {n k : ℕ} (cfg : ItemConfig n k) (b : Fin n → Bool)
     (c : Fin n → Fin (k + 1) → Bool) : DetKPolicy n :=
-  fun i A v => if h : A.card < k then c i ⟨A.card, by omega⟩ && cfg.acc i v (b i) else false
-
-/-- Joint finite `PMF` over the coin tables `(b, c)`. -/
-private noncomputable def coinTablePMF {n k : ℕ} (cfg : ItemConfig n k) :
-    PMF ((Fin n → Bool) × (Fin n → Fin (k + 1) → Bool)) :=
-  (piFin cfg.tieCoin).bind fun b =>
-    (Cslib.Probability.PMF.pi fun i : Fin n =>
-      Cslib.Probability.PMF.pi fun s : Fin (k + 1) => cfg.magCoin i s).map fun c => (b, c)
-
-private theorem coinTablePMF_apply {n k : ℕ} (cfg : ItemConfig n k)
-    (b : Fin n → Bool) (c : Fin n → Fin (k + 1) → Bool) :
-    coinTablePMF cfg (b, c) =
-      (∏ i : Fin n, cfg.tieCoin i (b i)) *
-        ∏ i : Fin n, ∏ s : Fin (k + 1), cfg.magCoin i s (c i s) := by
-  rw [coinTablePMF, PMF.bind_apply, tsum_eq_single b]
-  · rw [piFin_apply]
-    congr 1
-    rw [PMF.map_apply, tsum_eq_single c]
-    · simp [Cslib.Probability.PMF.pi_apply]
-    · intro c' hc'
-      simp [Ne.symm hc']
-  · intro b' hb'
-    rw [PMF.map_apply, tsum_eq_zero_iff.mpr fun _ => by simp [Ne.symm hb'], mul_zero]
+  fun i A v => c i (A.card : Fin (k + 1)) && cfg.acc i (v, b i)
 
 /-- Prefix independence lemma: `detKRunAux` on the first `m` items depends only on coordinates
 `j < m` of `(w, b, c)`. -/
@@ -1130,168 +1111,132 @@ private theorem detKRunAux_magicianPolicy_congr {n k : ℕ} (cfg : ItemConfig n 
       dsimp only [detKRunAux]
       rw [hpre, hpol]
 
-/-- Decoupling step `i₀` from all other coordinates under the product law over `(w, b, c)`. -/
-private theorem tsum_decouple_step {n k : ℕ} (μ : Fin n → PMF ℝ≥0) (cfg : ItemConfig n k)
-    (i₀ : Fin n) (F : (Fin n → ℝ≥0) → (Fin n → Bool) → (Fin n → Fin (k + 1) → Bool) → ℝ≥0∞)
+/-- The coins of item `i`: its tie-breaking coin and its magician coins. -/
+private noncomputable def itemCoins {n k : ℕ} (cfg : ItemConfig n k) (i : Fin n) :
+    PMF (Bool × (Fin (k + 1) → Bool)) :=
+  (cfg.tieCoin i).bind fun b => (Cslib.Probability.PMF.pi (cfg.magCoin i)).map (b, ·)
+
+/-- Joint `PMF` over the coin tables `(b, c)`. -/
+private noncomputable def coinTablePMF {n k : ℕ} (cfg : ItemConfig n k) :
+    PMF ((Fin n → Bool) × (Fin n → Fin (k + 1) → Bool)) :=
+  (piFin (itemCoins cfg)).map fun t => (fun i => (t i).1, fun i => (t i).2)
+
+/-- Expectation over the weights and both coin tables. -/
+private noncomputable def jointExp {n k : ℕ} (μ : Fin n → PMF ℝ≥0) (cfg : ItemConfig n k)
+    (F : (Fin n → ℝ≥0) → (Fin n → Bool) → (Fin n → Fin (k + 1) → Bool) → ℝ≥0∞) : ℝ≥0∞ :=
+  ∑' w, piFin μ w * ∑' bc, coinTablePMF cfg bc * F w bc.1 bc.2
+
+/-- Expectation over item `i`'s weight, tie-breaking coin and magician coins. -/
+private noncomputable def itemExp {n k : ℕ} (μ : Fin n → PMF ℝ≥0) (cfg : ItemConfig n k)
+    (i : Fin n) (G : ℝ≥0 → Bool → (Fin (k + 1) → Bool) → ℝ≥0∞) : ℝ≥0∞ :=
+  ∑' v, μ i v * ∑' bc, itemCoins cfg i bc * G v bc.1 bc.2
+
+private theorem jointExp_const {n k : ℕ} (μ : Fin n → PMF ℝ≥0) (cfg : ItemConfig n k)
+    (a : ℝ≥0∞) : jointExp μ cfg (fun _ _ _ => a) = a := by
+  simp only [jointExp, tsum_mul_const]
+
+private theorem jointExp_add {n k : ℕ} (μ : Fin n → PMF ℝ≥0) (cfg : ItemConfig n k)
+    (F G : (Fin n → ℝ≥0) → (Fin n → Bool) → (Fin n → Fin (k + 1) → Bool) → ℝ≥0∞) :
+    jointExp μ cfg (fun w b c => F w b c + G w b c) = jointExp μ cfg F + jointExp μ cfg G := by
+  simp only [jointExp, mul_add, tsum_add]
+
+private theorem jointExp_sum {n k : ℕ} (μ : Fin n → PMF ℝ≥0) (cfg : ItemConfig n k)
+    {ι : Type*} (s : Finset ι)
+    (F : ι → (Fin n → ℝ≥0) → (Fin n → Bool) → (Fin n → Fin (k + 1) → Bool) → ℝ≥0∞) :
+    jointExp μ cfg (fun w b c => ∑ j ∈ s, F j w b c) = ∑ j ∈ s, jointExp μ cfg (F j) := by
+  simp only [jointExp, Finset.mul_sum,
+    Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
+
+private theorem itemExp_const {n k : ℕ} (μ : Fin n → PMF ℝ≥0) (cfg : ItemConfig n k)
+    (i : Fin n) (a : ℝ≥0∞) : itemExp μ cfg i (fun _ _ _ => a) = a := by
+  simp only [itemExp, tsum_mul_const]
+
+private theorem itemExp_ite_compl {n k : ℕ} (μ : Fin n → PMF ℝ≥0) (cfg : ItemConfig n k)
+    (i : Fin n) (P : ℝ≥0 → Bool → (Fin (k + 1) → Bool) → Prop)
+    [∀ v b ci, Decidable (P v b ci)] :
+    itemExp μ cfg i (fun v b ci => if P v b ci then 0 else 1) =
+      1 - itemExp μ cfg i (fun v b ci => if P v b ci then 1 else 0) := by
+  refine ENNReal.eq_sub_of_add_eq' ENNReal.one_ne_top ?_
+  conv_rhs => rw [← itemExp_const μ cfg i 1]
+  simp only [itemExp, ← mul_add, ← tsum_add]
+  congr! 6
+  split_ifs <;> simp
+
+/-- Accepting item `i` in magician state `u` factorises into the magician coin and the item's
+own acceptance rule. -/
+private theorem itemExp_coin_acc {n k : ℕ} (μ : Fin n → PMF ℝ≥0) (cfg : ItemConfig n k)
+    (i : Fin n) (u : Fin (k + 1)) (g : ℝ≥0 × Bool → ℝ≥0∞) :
+    itemExp μ cfg i (fun v b ci => if ci u = true ∧ cfg.acc i (v, b) = true then g (v, b) else 0) =
+      cfg.magCoin i u true *
+        ∑' o, withCoin (cfg.tieCoin i) (μ i) o * if cfg.acc i o then g o else 0 := by
+  have hci (o : ℝ≥0 × Bool) :
+      ∑' ci, Cslib.Probability.PMF.pi (cfg.magCoin i) ci *
+          (if ci u = true ∧ cfg.acc i o = true then g o else 0) =
+        cfg.magCoin i u true * if cfg.acc i o then g o else 0 := by
+    rw [← tsum_map_mul (Cslib.Probability.PMF.pi (cfg.magCoin i)) (fun ci => ci u)
+      (fun bit => if bit = true ∧ cfg.acc i o = true then g o else 0),
+      Cslib.Probability.PMF.pi_map_eval, tsum_bool]
+    cases cfg.acc i o <;> simp
+  rw [tsum_withCoin_mul, ← ENNReal.tsum_mul_left]
+  simp only [itemExp, itemCoins, tsum_bind_mul, tsum_map_mul, hci, tsum_bool]
+  exact tsum_congr fun v => by ring
+
+/-- Decoupling item `i₀` from the other coordinates under the joint law of `(w, b, c)`. -/
+private theorem jointExp_mul_itemExp {n k : ℕ} (μ : Fin n → PMF ℝ≥0) (cfg : ItemConfig n k)
+    (i₀ : Fin n)
+    (F : (Fin n → ℝ≥0) → (Fin n → Bool) → (Fin n → Fin (k + 1) → Bool) → ℝ≥0∞)
     (G : ℝ≥0 → Bool → (Fin (k + 1) → Bool) → ℝ≥0∞)
     (hF : ∀ w₁ w₂ b₁ b₂ c₁ c₂,
       (∀ j, j ≠ i₀ → w₁ j = w₂ j ∧ b₁ j = b₂ j ∧ c₁ j = c₂ j) →
       F w₁ b₁ c₁ = F w₂ b₂ c₂) :
-    (∑' w, piFin μ w * ∑' bc, coinTablePMF cfg bc *
-        (F w bc.1 bc.2 * G (w i₀) (bc.1 i₀) (bc.2 i₀))) =
-      (∑' w, piFin μ w * ∑' bc, coinTablePMF cfg bc * F w bc.1 bc.2) *
-      (∑' x, μ i₀ x * ∑' b : Bool, cfg.tieCoin i₀ b *
-        ∑' ci : Fin (k + 1) → Bool,
-          Cslib.Probability.PMF.pi (cfg.magCoin i₀) ci * G x b ci) := by
-  classical
-  let eW : (ℝ≥0 × ({j : Fin n // j ≠ i₀} → ℝ≥0)) ≃ (Fin n → ℝ≥0) :=
-    { toFun := fun ⟨x, r⟩ j => if h : j = i₀ then x else r ⟨j, h⟩
-      invFun := fun w => (w i₀, fun j => w j.val)
-      left_inv := fun ⟨x, r⟩ => by
-        ext
-        · simp
-        · rename_i j; simp [j.property]
-      right_inv := fun w => by funext j; by_cases h : j = i₀ <;> simp [h] }
-  let eB : (Bool × ({j : Fin n // j ≠ i₀} → Bool)) ≃ (Fin n → Bool) :=
-    { toFun := fun ⟨b, r⟩ j => if h : j = i₀ then b else r ⟨j, h⟩
-      invFun := fun f => (f i₀, fun j => f j.val)
-      left_inv := fun ⟨b, r⟩ => by
-        ext
-        · simp
-        · rename_i j; simp [j.property]
-      right_inv := fun f => by funext j; by_cases h : j = i₀ <;> simp [h] }
-  let eC : ((Fin (k + 1) → Bool) × ({j : Fin n // j ≠ i₀} → Fin (k + 1) → Bool)) ≃
-      (Fin n → Fin (k + 1) → Bool) :=
-    { toFun := fun ⟨ci, r⟩ j => if h : j = i₀ then ci else r ⟨j, h⟩
-      invFun := fun f => (f i₀, fun j => f j.val)
-      left_inv := fun ⟨ci, r⟩ => by
-        ext
-        · simp
-        · rename_i j s; simp [j.property]
-      right_inv := fun f => by funext j; by_cases h : j = i₀ <;> simp [h] }
-  have hsplit_prod {α : Type} (g : Fin n → α → ℝ≥0∞) (a : α) (r : {j : Fin n // j ≠ i₀} → α) :
-      (∏ j : Fin n, g j (if h : j = i₀ then a else r ⟨j, h⟩)) =
-        g i₀ a * ∏ j : {j : Fin n // j ≠ i₀}, g j.val (r j) := by
-    rw [← Finset.mul_prod_erase _ _ (Finset.mem_univ i₀)]
-    simp only [↓reduceDIte]
-    congr 1
-    refine Finset.prod_bij (fun j hj => ⟨j, (Finset.mem_erase.mp hj).1⟩)
-      (fun _ _ => Finset.mem_univ _)
-      (fun _ _ _ _ h => congrArg Subtype.val h)
-      (fun j _ => ⟨j.val, Finset.mem_erase.mpr ⟨j.property, Finset.mem_univ _⟩, rfl⟩)
-      fun j hj => by simp [(Finset.mem_erase.mp hj).1]
-  have hpiW (x : ℝ≥0) (r : {j : Fin n // j ≠ i₀} → ℝ≥0) :
-      piFin μ (eW (x, r)) = μ i₀ x * ∏ j : {j : Fin n // j ≠ i₀}, μ j.val (r j) := by
-    rw [piFin_apply]
-    exact hsplit_prod (fun j v => μ j v) x r
-  have hpiBC (b : Bool) (rB : {j : Fin n // j ≠ i₀} → Bool)
-      (ci : Fin (k + 1) → Bool) (rC : {j : Fin n // j ≠ i₀} → Fin (k + 1) → Bool) :
-      coinTablePMF cfg (eB (b, rB), eC (ci, rC)) =
-        (cfg.tieCoin i₀ b * Cslib.Probability.PMF.pi (cfg.magCoin i₀) ci) *
-        ((∏ j : {j : Fin n // j ≠ i₀}, cfg.tieCoin j.val (rB j)) *
-          ∏ j : {j : Fin n // j ≠ i₀}, Cslib.Probability.PMF.pi (cfg.magCoin j.val) (rC j)) := by
-    rw [coinTablePMF_apply]
-    have h1 : ∏ j : Fin n, cfg.tieCoin j (eB (b, rB) j) =
-        cfg.tieCoin i₀ b * ∏ j : {j : Fin n // j ≠ i₀}, cfg.tieCoin j.val (rB j) :=
-      hsplit_prod (fun j v => cfg.tieCoin j v) b rB
-    have h2 : ∏ j : Fin n, ∏ s : Fin (k + 1), cfg.magCoin j s (eC (ci, rC) j s) =
-        Cslib.Probability.PMF.pi (cfg.magCoin i₀) ci *
-          ∏ j : {j : Fin n // j ≠ i₀}, Cslib.Probability.PMF.pi (cfg.magCoin j.val) (rC j) := by
-      simp only [← Cslib.Probability.PMF.pi_apply]
-      exact hsplit_prod (fun j v => Cslib.Probability.PMF.pi (cfg.magCoin j) v) ci rC
-    rw [h1, h2]; ring
-  let F' : ({j : Fin n // j ≠ i₀} → ℝ≥0) → ({j : Fin n // j ≠ i₀} → Bool) →
-      ({j : Fin n // j ≠ i₀} → Fin (k + 1) → Bool) → ℝ≥0∞ :=
-    fun rW rB rC => F (eW (0, rW)) (eB (false, rB)) (eC (fun _ => false, rC))
-  have hF_eq (x : ℝ≥0) (rW : {j : Fin n // j ≠ i₀} → ℝ≥0)
-      (b : Bool) (rB : {j : Fin n // j ≠ i₀} → Bool)
-      (ci : Fin (k + 1) → Bool) (rC : {j : Fin n // j ≠ i₀} → Fin (k + 1) → Bool) :
-      F (eW (x, rW)) (eB (b, rB)) (eC (ci, rC)) = F' rW rB rC :=
-    hF _ _ _ _ _ _ fun j hj => by simp [eW, eB, eC, hj]
-  have hfactor : ∀ (H : ℝ≥0 → Bool → (Fin (k + 1) → Bool) → ℝ≥0∞),
-      (∑' w, piFin μ w * ∑' bc, coinTablePMF cfg bc *
-        (F w bc.1 bc.2 * H (w i₀) (bc.1 i₀) (bc.2 i₀))) =
-      (∑' rW, (∏ j : {j : Fin n // j ≠ i₀}, μ j.val (rW j)) *
-        ∑' rB, (∏ j : {j : Fin n // j ≠ i₀}, cfg.tieCoin j.val (rB j)) *
-        ∑' rC, (∏ j : {j : Fin n // j ≠ i₀}, Cslib.Probability.PMF.pi (cfg.magCoin j.val) (rC j)) *
-          F' rW rB rC) *
-      (∑' x, μ i₀ x * ∑' b : Bool, cfg.tieCoin i₀ b *
-        ∑' ci : Fin (k + 1) → Bool,
-          Cslib.Probability.PMF.pi (cfg.magCoin i₀) ci * H x b ci) := by
-    intro H
-    rw [← eW.tsum_eq, tsum_prod']
-    have hstep1 (x : ℝ≥0) (rW : {j : Fin n // j ≠ i₀} → ℝ≥0) :
-        piFin μ (eW (x, rW)) *
-          (∑' bc, coinTablePMF cfg bc *
-            (F (eW (x, rW)) bc.1 bc.2 * H (eW (x, rW) i₀) (bc.1 i₀) (bc.2 i₀))) =
-        ((∏ j : {j : Fin n // j ≠ i₀}, μ j.val (rW j)) *
-          ∑' rB, (∏ j : {j : Fin n // j ≠ i₀}, cfg.tieCoin j.val (rB j)) *
-          ∑' rC, (∏ j : {j : Fin n // j ≠ i₀},
-            Cslib.Probability.PMF.pi (cfg.magCoin j.val) (rC j)) *
-            F' rW rB rC) *
-        (μ i₀ x * ∑' b : Bool, cfg.tieCoin i₀ b *
-          ∑' ci : Fin (k + 1) → Bool,
-            Cslib.Probability.PMF.pi (cfg.magCoin i₀) ci * H x b ci) := by
-      rw [hpiW, show eW (x, rW) i₀ = x by simp [eW]]
-      rw [tsum_prod', ← eB.tsum_eq, tsum_prod']
-      have hinnerB (b : Bool) (rB : {j : Fin n // j ≠ i₀} → Bool) :
-          ∑' c, coinTablePMF cfg (eB (b, rB), c) *
-            (F (eW (x, rW)) (eB (b, rB)) c * H x (eB (b, rB) i₀) (c i₀)) =
-          (cfg.tieCoin i₀ b * ∑' ci, Cslib.Probability.PMF.pi (cfg.magCoin i₀) ci * H x b ci) *
-          ((∏ j : {j : Fin n // j ≠ i₀}, cfg.tieCoin j.val (rB j)) *
-            ∑' rC, (∏ j : {j : Fin n // j ≠ i₀},
-              Cslib.Probability.PMF.pi (cfg.magCoin j.val) (rC j)) * F' rW rB rC) := by
-        rw [← eC.tsum_eq, tsum_prod', show eB (b, rB) i₀ = b by simp [eB]]
-        simp_rw [hpiBC, hF_eq, show ∀ ci rC, eC (ci, rC) i₀ = ci by intro _ _; simp [eC]]
-        calc ∑' ci, ∑' rC,
-              (cfg.tieCoin i₀ b * Cslib.Probability.PMF.pi (cfg.magCoin i₀) ci) *
-                ((∏ j : {j : Fin n // j ≠ i₀}, cfg.tieCoin j.val (rB j)) *
-                  ∏ j : {j : Fin n // j ≠ i₀},
-                    Cslib.Probability.PMF.pi (cfg.magCoin j.val) (rC j)) *
-                (F' rW rB rC * H x b ci)
-            = ∑' ci, (cfg.tieCoin i₀ b *
-                  (Cslib.Probability.PMF.pi (cfg.magCoin i₀) ci * H x b ci)) *
-                ((∏ j : {j : Fin n // j ≠ i₀}, cfg.tieCoin j.val (rB j)) *
-                  ∑' rC, (∏ j : {j : Fin n // j ≠ i₀},
-                    Cslib.Probability.PMF.pi (cfg.magCoin j.val) (rC j)) * F' rW rB rC) := by
-                refine tsum_congr fun ci => ?_
-                rw [← ENNReal.tsum_mul_left, ← ENNReal.tsum_mul_left]
-                exact tsum_congr fun rC => by ring
-          _ = (∑' ci, cfg.tieCoin i₀ b *
-                  (Cslib.Probability.PMF.pi (cfg.magCoin i₀) ci * H x b ci)) *
-                ((∏ j : {j : Fin n // j ≠ i₀}, cfg.tieCoin j.val (rB j)) *
-                  ∑' rC, (∏ j : {j : Fin n // j ≠ i₀},
-                    Cslib.Probability.PMF.pi (cfg.magCoin j.val) (rC j)) * F' rW rB rC) :=
-                ENNReal.tsum_mul_right
-          _ = _ := by rw [ENNReal.tsum_mul_left]
-      simp_rw [hinnerB]
-      have hBsplit :
-          ∑' b, ∑' rB,
-            (cfg.tieCoin i₀ b * ∑' ci, Cslib.Probability.PMF.pi (cfg.magCoin i₀) ci * H x b ci) *
-            ((∏ j : {j : Fin n // j ≠ i₀}, cfg.tieCoin j.val (rB j)) *
-              ∑' rC, (∏ j : {j : Fin n // j ≠ i₀},
-                Cslib.Probability.PMF.pi (cfg.magCoin j.val) (rC j)) * F' rW rB rC) =
-          (∑' b, cfg.tieCoin i₀ b * ∑' ci,
-              Cslib.Probability.PMF.pi (cfg.magCoin i₀) ci * H x b ci) *
-          (∑' rB, (∏ j : {j : Fin n // j ≠ i₀}, cfg.tieCoin j.val (rB j)) *
-              ∑' rC, (∏ j : {j : Fin n // j ≠ i₀},
-                Cslib.Probability.PMF.pi (cfg.magCoin j.val) (rC j)) * F' rW rB rC) := by
-        rw [← ENNReal.tsum_mul_right]
-        exact tsum_congr fun b => ENNReal.tsum_mul_left
-      rw [hBsplit]
-      ring
-    simp_rw [hstep1]
-    rw [tsum_comm, ← ENNReal.tsum_mul_right]
-    refine tsum_congr fun rW => ENNReal.tsum_mul_left
-  rw [hfactor G]
-  have h1 := hfactor (fun _ _ _ => 1)
-  have hone :
-      (∑' x, μ i₀ x * ∑' b : Bool, cfg.tieCoin i₀ b *
-        ∑' ci : Fin (k + 1) → Bool, Cslib.Probability.PMF.pi (cfg.magCoin i₀) ci * 1) = 1 := by
-    simp only [mul_one, PMF.tsum_coe]
-  rw [hone, mul_one] at h1
-  simp only [mul_one] at h1
-  rw [h1]
+    jointExp μ cfg (fun w b c => F w b c * G (w i₀) (b i₀) (c i₀)) =
+      jointExp μ cfg F * itemExp μ cfg i₀ G := by
+  simp only [jointExp, itemExp, coinTablePMF, tsum_map_mul]
+  have hin (w : Fin n → ℝ≥0) := tsum_piFin_mul_indep (itemCoins cfg) i₀
+    (fun t => F w (fun j => (t j).1) (fun j => (t j).2)) (fun a => G (w i₀) a.1 a.2)
+    fun t₁ t₂ h => hF _ _ _ _ _ _ fun j hj => ⟨rfl, by rw [h j hj], by rw [h j hj]⟩
+  simp only [hin]
+  exact tsum_piFin_mul_indep μ i₀
+    (fun w => ∑' t, piFin (itemCoins cfg) t * F w (fun j => (t j).1) (fun j => (t j).2))
+    (fun x => ∑' a, itemCoins cfg i₀ a * G x a.1 a.2) fun w₁ w₂ h =>
+    tsum_congr fun t => by rw [hF _ _ _ _ _ _ fun j hj => ⟨h j hj, rfl, rfl⟩]
+
+/-- The size of the set accepted before item `i` is independent of item `i`'s randomness. -/
+private theorem jointExp_prefixCard_mul {n k : ℕ} (μ : Fin n → PMF ℝ≥0) (cfg : ItemConfig n k)
+    (i : Fin n) (t : ℕ)
+    (G : ℝ≥0 → Bool → (Fin (k + 1) → Bool) → ℝ≥0∞) :
+    jointExp μ cfg (fun w b c =>
+        (if (detKRunAux k (magicianPolicy cfg b c) w i.val i.isLt.le).card = t then 1 else 0) *
+          G (w i) (b i) (c i)) =
+      jointExp μ cfg (fun w b c =>
+        if (detKRunAux k (magicianPolicy cfg b c) w i.val i.isLt.le).card = t then 1 else 0) *
+        itemExp μ cfg i G :=
+  jointExp_mul_itemExp μ cfg i _ G fun w₁ w₂ b₁ b₂ c₁ c₂ h => by
+    rw [detKRunAux_magicianPolicy_congr cfg w₁ w₂ b₁ b₂ c₁ c₂ i.val i.isLt.le fun j hj =>
+      h j (Fin.ne_of_val_ne hj.ne)]
+
+open Fin.NatCast in
+/-- One magician step as indicators: from `a` accepted items, the step accepts when `a < k`, the
+magician coin `cs a` and the acceptance bit `acc` all say so. -/
+private theorem ite_card_step {k a : ℕ} (s : Fin (k + 1)) (cs : Fin (k + 1) → Bool)
+    (acc : Bool) :
+    (if a + (if a < k ∧ (cs a && acc) = true then 1 else 0) = s.val then (1 : ℝ≥0∞) else 0) =
+      (if a = s.val then 1 else 0) * (if s.val < k ∧ cs s = true ∧ acc = true then 0 else 1) +
+      (if a = s.val - 1 then 1 else 0) *
+        (if 0 < s.val then
+          if s.val - 1 < k ∧ cs (s.val - 1 : ℕ) = true ∧ acc = true then 1 else 0
+        else 0) := by
+  simp only [Bool.and_eq_true]
+  rcases eq_or_ne a s.val with rfl | h1
+  · have h0 (X : ℝ≥0∞) :
+        (if (s : ℕ) = s - 1 then (1 : ℝ≥0∞) else 0) * (if 0 < (s : ℕ) then X else 0) = 0 := by
+      split_ifs <;> first | omega | simp
+    rw [Fin.cast_val_eq_self, h0, add_zero]
+    split_ifs <;> simp_all
+  · rcases eq_or_ne (a + 1) s.val with h2 | h2
+    · obtain rfl : a = s.val - 1 := by omega
+      split_ifs <;> first | omega | simp_all
+    · split_ifs <;> first | omega | simp_all
 
 /-- **Alaei's multiple-choice `k`-prophet inequality** ([Alaei2014]): for every capacity `k ≥ 1`,
 every `n : ℕ`, and all independent nonnegative distributions `μ : Fin n → PMF ℝ≥0` (with no
@@ -1303,557 +1248,188 @@ theorem exists_multiProphet_bound {n k : ℕ} (hk : 1 ≤ k) (μ : Fin n → PMF
       ENNReal.ofReal (magicianGamma k) * expectedOpt (uniformMatroid (Fin n) k) μ ≤
         expectedDetKWeight k policy μ := by
   classical
+  -- Ex-ante relaxation: `xE i` is the probability that item `i` belongs to an optimal subset.
   let xE : Fin n → ℝ≥0∞ := fun i => (piFin μ).toOuterMeasure {w | i ∈ optSubset k w}
   let x : Fin n → ℝ := fun i => (xE i).toReal
   have hxE_le1 (i : Fin n) : xE i ≤ 1 := toOuterMeasure_le_one _ _
-  have hxE_ne_top (i : Fin n) : xE i ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top (hxE_le1 i)
+  have hofReal_x (i : Fin n) : ENNReal.ofReal (x i) = xE i :=
+    ENNReal.ofReal_toReal (toOuterMeasure_ne_top _ _)
   have hx0 (i : Fin n) : 0 ≤ x i := ENNReal.toReal_nonneg
   have hx1 (i : Fin n) : x i ≤ 1 := by
-    rw [← ENNReal.toReal_one]
-    exact ENNReal.toReal_mono ENNReal.one_ne_top (hxE_le1 i)
+    simpa using ENNReal.toReal_mono ENNReal.one_ne_top (hxE_le1 i)
   have hx_sum : ∑ i : Fin n, x i ≤ k := by
     have hsumE : ∑ i : Fin n, xE i ≤ k := by
-      have hrew : ∑ i : Fin n, xE i =
-          ∑' w, piFin μ w * ((optSubset k w).card : ℝ≥0∞) := by
-        have h1 (i : Fin n) : xE i = ∑' w, piFin μ w * (if i ∈ optSubset k w then 1 else 0) := by
-          dsimp only [xE]
-          rw [PMF.toOuterMeasure_apply]
-          refine tsum_congr fun w => ?_
-          by_cases h : i ∈ optSubset k w <;> simp [Set.indicator, h]
-        simp_rw [h1]
-        rw [← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
-        refine tsum_congr fun w => ?_
-        rw [← Finset.mul_sum]
-        congr 1
-        simp
-      rw [hrew]
-      exact tsum_mul_le_of_forall_le _ fun w => by exact_mod_cast (optSubset_spec k w).1
-    rw [← ENNReal.toReal_sum fun i _ => hxE_ne_top i]
-    have := ENNReal.toReal_mono (ENNReal.natCast_ne_top k) hsumE
-    simpa using this
-  -- Build per-item threshold acceptance rules matching x_i.
-  have hitem (i : Fin n) : ∃ (acc : ℝ≥0 → Bool → Bool) (coin : PMF Bool),
-      (∑' v, μ i v * ∑' b : Bool, coin b * (if acc v b then (1 : ℝ≥0∞) else 0)) = xE i ∧
+      simp only [xE, toOuterMeasure_eq_tsum_mul_indicator,
+        ← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable), ← Finset.mul_sum]
+      refine tsum_mul_le_of_forall_le _ fun w => ?_
+      simpa [Set.indicator_apply, Finset.filter_mem_eq_inter] using (optSubset_spec k w).1
+    rw [← ENNReal.toReal_sum fun i _ => toOuterMeasure_ne_top _ _]
+    simpa using ENNReal.toReal_mono (ENNReal.natCast_ne_top k) hsumE
+  -- Per-item threshold acceptance rules matching `xE i`.
+  have hitem (i : Fin n) : ∃ (acc : ℝ≥0 × Bool → Bool) (coin : PMF Bool),
+      (withCoin coin (μ i)).toOuterMeasure {o | acc o = true} = xE i ∧
       ∑' w, piFin μ w * (if i ∈ optSubset k w then (w i : ℝ≥0∞) else 0) ≤
-        ∑' v, μ i v * ∑' b : Bool, coin b * (if acc v b then (v : ℝ≥0∞) else 0) := by
+        ∑' o, withCoin coin (μ i) o * (if acc o then (o.1 : ℝ≥0∞) else 0) := by
     by_cases h0 : xE i = 0
-    · refine ⟨fun _ _ => false, PMF.pure false, by simp [h0], ?_⟩
-      have hzero : ∑' w, piFin μ w * (if i ∈ optSubset k w then (w i : ℝ≥0∞) else 0) = 0 := by
-        refine tsum_eq_zero_iff.mpr fun w => ?_
-        by_cases hm : i ∈ optSubset k w
-        · have hw0 : piFin μ w = 0 := by
-            have hle : piFin μ w ≤ xE i := by
-              rw [show xE i = ∑' w', Set.indicator {w' | i ∈ optSubset k w'} (piFin μ) w' from
-                PMF.toOuterMeasure_apply _ _]
-              have hle' := le_tsum (f := fun w' =>
-                Set.indicator {w' | i ∈ optSubset k w'} (piFin μ) w') w
-              simpa [Set.indicator, hm] using hle'
-            rw [h0, nonpos_iff_eq_zero] at hle; exact hle
-          simp [hw0]
-        · simp [hm]
-      rw [hzero]
-      exact bot_le
+    · refine ⟨fun _ => false, PMF.pure false, by simp [h0], ?_⟩
+      have hdisj := (PMF.toOuterMeasure_apply_eq_zero_iff _ _).mp h0
+      refine (tsum_eq_zero_iff.mpr fun w => ?_).trans_le zero_le
+      by_cases hm : i ∈ optSubset k w
+      · simp [(PMF.apply_eq_zero_iff _ _).mpr (Set.disjoint_right.mp hdisj hm)]
+      · simp [hm]
     · obtain ⟨τ, coin, hacc⟩ := exists_tieAccept_eq (μ i) (pos_iff_ne_zero.mpr h0) (hxE_le1 i)
-      refine ⟨fun v b => tieAccept τ (v, b), coin, ?_, ?_⟩
-      · have hp : (withCoin coin (μ i)).toOuterMeasure {o | tieAccept τ o = true} =
-            ∑' v, μ i v * ∑' b : Bool, coin b * (if tieAccept τ (v, b) then (1 : ℝ≥0∞) else 0) := by
-          rw [PMF.toOuterMeasure_apply]
-          have hrew : (∑' o, ({o | tieAccept τ o = true} : Set _).indicator (withCoin coin (μ i)) o)
-              = ∑' o, withCoin coin (μ i) o * (if tieAccept τ o then (1 : ℝ≥0∞) else 0) := by
-            refine tsum_congr fun o => ?_
-            cases h : tieAccept τ o <;> simp [Set.indicator, h]
-          rw [hrew, tsum_withCoin_mul]
-          refine tsum_congr fun v => ?_
-          congr 1; rw [tsum_bool, add_comm]
-        rw [← hp, hacc]
-      · have hge := exAnte_threshold_ge μ i (fun w => i ∈ optSubset k w) τ coin hacc
-        rw [tsum_withCoin_mul] at hge
-        refine hge.trans_eq ?_
-        refine tsum_congr fun v => ?_
-        congr 1; rw [tsum_bool, add_comm]
+      exact ⟨tieAccept τ, coin, hacc, exAnte_threshold_ge μ i _ τ coin hacc⟩
   choose acc tieCoin hacc_prob hacc_val using hitem
+  -- The magician with per-state coins.
   set γ : ℝ := magicianGamma k
   let p : ℕ → Fin (k + 1) → ℝ := magicianDist k γ x
   have hp_valid (m : ℕ) := magicianDist_valid k γ hx0 hx1 m
-  let magCoin : Fin n → Fin (k + 1) → PMF Bool := fun i s =>
-    let q := magicianOpenProb k γ (p i.val) s
-    have hq := magicianOpenProb_mem_Icc γ (hp_valid i.val).1 s
-    Cslib.Probability.PMF.coin ⟨q, hq.1, hq.2⟩
-  let cfg : ItemConfig n k := ⟨acc, tieCoin, magCoin⟩
-  -- Key induction: after m items, the card of detKRunAux has exact law p m!
+  have hq (m : ℕ) (s : Fin (k + 1)) := magicianOpenProb_mem_Icc γ (hp_valid m).1 s
+  let cfg : ItemConfig n k := ⟨acc, tieCoin, fun i s => coin ⟨_, hq i.val s⟩⟩
+  -- Item `i` in magician state `s` is accepted with the state's opening probability times the
+  -- probability of its own acceptance rule.
+  have hcoin (i : Fin n) (s : Fin (k + 1)) (g : ℝ≥0 × Bool → ℝ≥0∞) :
+      itemExp μ cfg i (fun v b ci =>
+          if s.val < k ∧ ci s = true ∧ cfg.acc i (v, b) = true then g (v, b) else 0) =
+        ENNReal.ofReal (magicianOpenProb k γ (p i.val) s) *
+          ∑' o, withCoin (tieCoin i) (μ i) o * if acc i o then g o else 0 := by
+    by_cases hsk : s.val < k
+    · simp only [hsk, true_and]
+      rw [itemExp_coin_acc]
+      simp [cfg, p, coin_apply]
+    · simp [hsk, itemExp_const, magicianOpenProb]
+  have hprob (i : Fin n) (s : Fin (k + 1)) :
+      itemExp μ cfg i (fun v b ci =>
+          if s.val < k ∧ ci s = true ∧ cfg.acc i (v, b) = true then 1 else 0) =
+        ENNReal.ofReal (magicianOpenProb k γ (p i.val) s * x i) := by
+    have h := hcoin i s fun _ => 1
+    rw [ENNReal.ofReal_mul (hq _ _).1, hofReal_x, ← hacc_prob i,
+      toOuterMeasure_eq_tsum_mul_indicator]
+    refine h.trans (congrArg _ (tsum_congr fun o => ?_))
+    cases h : acc i o <;> simp [h]
+  -- Key induction: after `m` items, the size of the accepted set has law `p m`.
+  open Fin.NatCast in
   have hcard_dist : ∀ (m : ℕ) (hm : m ≤ n) (s : Fin (k + 1)),
-      (∑' w, piFin μ w * ∑' bc, coinTablePMF cfg bc *
-        if (detKRunAux k (magicianPolicy cfg bc.1 bc.2) w m hm).card = s.val then 1 else 0) =
+      jointExp μ cfg (fun w b c =>
+        if (detKRunAux k (magicianPolicy cfg b c) w m hm).card = s.val then 1 else 0) =
         ENNReal.ofReal (p m s) := by
     intro m
     induction m with
     | zero =>
       intro hm s
-      change (∑' w, piFin μ w * ∑' bc, coinTablePMF cfg bc *
-        if (0 : ℕ) = s.val then (1 : ℝ≥0∞) else 0) = ENNReal.ofReal (p 0 s)
-      have hconst :
-          ∑' bc, coinTablePMF cfg bc * (if (0 : ℕ) = s.val then (1 : ℝ≥0∞) else 0) =
-            if (0 : ℕ) = s.val then 1 else 0 := tsum_mul_const _ _
-      rw [hconst, tsum_mul_const]
-      by_cases hs : s.val = 0
-      · simp [p, magicianDist, hs]
-      · simp [p, magicianDist, hs, Ne.symm hs]
+      simp only [detKRunAux, Finset.card_empty, p, magicianDist, eq_comm (a := 0)]
+      split_ifs <;> simp [jointExp_const]
     | succ m ih =>
       intro hm s
-      set i₀ : Fin n := ⟨m, hm⟩
-      have hm' : m ≤ n := Nat.le_of_succ_le hm
-      have hcard_step (w : Fin n → ℝ≥0) (b : Fin n → Bool) (c : Fin n → Fin (k + 1) → Bool) :
-          let A := detKRunAux k (magicianPolicy cfg b c) w m hm'
-          (if (detKRunAux k (magicianPolicy cfg b c) w (m + 1) hm).card = s.val then (1 : ℝ≥0∞)
-            else 0) =
-          (if A.card = s.val then (1 : ℝ≥0∞) else 0) *
-            (if s.val < k ∧ c i₀ s = true ∧ cfg.acc i₀ (w i₀) (b i₀) = true then 0 else 1) +
-          (if hpos : 0 < s.val then
-            (if A.card = s.val - 1 then (1 : ℝ≥0∞) else 0) *
-              (if c i₀ ⟨s.val - 1, by omega⟩ = true ∧ cfg.acc i₀ (w i₀) (b i₀) = true
-                then 1 else 0)
+      obtain ⟨i₀, rfl⟩ : ∃ i₀ : Fin n, i₀.val = m := ⟨⟨m, hm⟩, rfl⟩
+      set u : Fin (k + 1) := ((s.val - 1 : ℕ) : Fin (k + 1))
+      have hu : u.val = s.val - 1 := Fin.val_cast_of_lt (by omega)
+      have hstep (w : Fin n → ℝ≥0) (b : Fin n → Bool) (c : Fin n → Fin (k + 1) → Bool) :
+          (if (detKRunAux k (magicianPolicy cfg b c) w (i₀.val + 1) hm).card = s.val then
+            (1 : ℝ≥0∞) else 0) =
+          (if (detKRunAux k (magicianPolicy cfg b c) w i₀.val i₀.isLt.le).card = s.val then 1
+            else 0) *
+            (if s.val < k ∧ c i₀ s = true ∧ cfg.acc i₀ (w i₀, b i₀) = true then 0 else 1) +
+          (if (detKRunAux k (magicianPolicy cfg b c) w i₀.val i₀.isLt.le).card = u.val then 1
+            else 0) *
+            (if 0 < s.val then
+              if u.val < k ∧ c i₀ u = true ∧ cfg.acc i₀ (w i₀, b i₀) = true then 1 else 0
             else 0) := by
-        intro A
-        have hi0_notMem : i₀ ∉ A := fun hmem =>
-          lt_irrefl m (detKRunAux_subset_lt k _ w m hm' i₀ hmem)
-        have hstep : detKRunAux k (magicianPolicy cfg b c) w (m + 1) hm =
-            if A.card < k ∧ magicianPolicy cfg b c i₀ A (w i₀) = true then insert i₀ A else A :=
-          rfl
-        have hpol : (A.card < k ∧ magicianPolicy cfg b c i₀ A (w i₀) = true) ↔
-            ∃ hlt : A.card < k, c i₀ ⟨A.card, by omega⟩ = true ∧
-              cfg.acc i₀ (w i₀) (b i₀) = true := by
-          simp only [magicianPolicy]
-          constructor
-          · rintro ⟨hlt, h⟩; simp only [hlt, ↓reduceDIte, Bool.and_eq_true] at h; exact ⟨hlt, h⟩
-          · rintro ⟨hlt, hc, ha⟩; exact ⟨hlt, by simp [hlt, hc, ha]⟩
-        by_cases hinc : A.card < k ∧ magicianPolicy cfg b c i₀ A (w i₀) = true
-        · obtain ⟨hlt, hc, ha⟩ := hpol.mp hinc
-          have hcard_eq : (detKRunAux k (magicianPolicy cfg b c) w (m + 1) hm).card = A.card + 1 :=
-            by simp only [hstep, hinc, and_self, ↓reduceIte,
-              Finset.card_insert_of_notMem hi0_notMem]
-          rw [hcard_eq]
-          by_cases h1 : A.card + 1 = s.val
-          · have hpos : 0 < s.val := by omega
-            have hsub : A.card = s.val - 1 := by omega
-            have hne : A.card ≠ s.val := by omega
-            have hfin : (⟨s.val - 1, by omega⟩ : Fin (k + 1)) = ⟨A.card, by omega⟩ :=
-              Fin.ext hsub.symm
-            simp only [h1, ↓reduceIte]
-            simp only [hne, ↓reduceIte, zero_mul, zero_add]
-            simp only [hpos, ↓reduceDIte, hsub, ↓reduceIte, one_mul, hfin, hc, ha, and_self]
-          · by_cases h2 : A.card = s.val
-            · have hsk : s.val < k := by omega
-              have hfin : (⟨A.card, by omega⟩ : Fin (k + 1)) = s := Fin.ext h2
-              rw [hfin] at hc
-              by_cases hpos : 0 < s.val
-              · have hne_sub : s.val ≠ s.val - 1 := by omega
-                simp only [h1, ↓reduceIte]
-                simp only [h2, hsk, hc, ha, and_self, ↓reduceIte, mul_zero, zero_add]
-                simp only [hpos, ↓reduceDIte, hne_sub, ↓reduceIte, zero_mul]
-              · simp only [h1, ↓reduceIte]
-                simp only [h2, hsk, hc, ha, and_self, ↓reduceIte, mul_zero, hpos, ↓reduceDIte,
-                  add_zero]
-            · by_cases hpos : 0 < s.val
-              · have hne_sub : A.card ≠ s.val - 1 := by omega
-                simp only [h1, h2, hpos, hne_sub, ↓reduceIte, ↓reduceDIte, zero_mul, add_zero]
-              · simp only [h1, h2, hpos, ↓reduceIte, ↓reduceDIte, zero_mul, add_zero]
-        · have hcard_eq : (detKRunAux k (magicianPolicy cfg b c) w (m + 1) hm).card = A.card := by
-            simp only [hstep, hinc, ↓reduceIte]
-          rw [hcard_eq]
-          have hnot : ∀ hlt : A.card < k,
-              ¬ (c i₀ ⟨A.card, by omega⟩ = true ∧ cfg.acc i₀ (w i₀) (b i₀) = true) :=
-            fun hlt h => hinc (hpol.mpr ⟨hlt, h⟩)
-          by_cases h2 : A.card = s.val
-          · have hfail : ¬ (s.val < k ∧ c i₀ s = true ∧ cfg.acc i₀ (w i₀) (b i₀) = true) := by
-              rintro ⟨hsk, hc, ha⟩
-              have hlt : A.card < k := by omega
-              have hfin : (⟨A.card, by omega⟩ : Fin (k + 1)) = s := Fin.ext h2
-              exact hnot hlt ⟨by rwa [hfin], ha⟩
-            by_cases hpos : 0 < s.val
-            · have hne_sub : s.val ≠ s.val - 1 := by omega
-              simp only [h2, hfail, ↓reduceIte, mul_one]
-              simp only [hpos, ↓reduceDIte, hne_sub, ↓reduceIte, zero_mul, add_zero]
-            · simp only [h2, hfail, hpos, ↓reduceIte, ↓reduceDIte, mul_one, add_zero]
-          · by_cases hpos : 0 < s.val
-            · by_cases h3 : A.card = s.val - 1
-              · have hlt : A.card < k := by have := s.isLt; omega
-                have hfin : (⟨s.val - 1, by omega⟩ : Fin (k + 1)) = ⟨A.card, by omega⟩ :=
-                  Fin.ext h3.symm
-                have hfail : ¬ (c i₀ ⟨s.val - 1, by omega⟩ = true ∧
-                    cfg.acc i₀ (w i₀) (b i₀) = true) := by
-                  rw [hfin]; exact hnot hlt
-                simp only [h2, ↓reduceIte, zero_mul, zero_add]
-                simp only [hpos, ↓reduceDIte, h3, hfail, ↓reduceIte, mul_zero]
-              · simp only [h2, hpos, h3, ↓reduceIte, ↓reduceDIte, zero_mul, add_zero]
-            · simp only [h2, hpos, ↓reduceIte, ↓reduceDIte, zero_mul, add_zero]
-      simp_rw [hcard_step, mul_add, tsum_add, mul_add, tsum_add]
-      have hcongr_pre (t : ℕ) :
-          ∀ w₁ w₂ b₁ b₂ c₁ c₂,
-            (∀ j, j ≠ i₀ → w₁ j = w₂ j ∧ b₁ j = b₂ j ∧ c₁ j = c₂ j) →
-            (if (detKRunAux k (magicianPolicy cfg b₁ c₁) w₁ m hm').card = t then (1 : ℝ≥0∞) else 0)
-              =
-            (if (detKRunAux k (magicianPolicy cfg b₂ c₂) w₂ m hm').card = t then (1 : ℝ≥0∞) else 0)
-        := fun w₁ w₂ b₁ b₂ c₁ c₂ hEq => by
-          rw [detKRunAux_magicianPolicy_congr cfg w₁ w₂ b₁ b₂ c₁ c₂ m hm' fun j hj =>
-            hEq j (fun h => by rw [h] at hj; exact lt_irrefl _ hj)]
-      have hstep_prob (u : Fin (k + 1)) :
-          (∑' v, μ i₀ v * ∑' b : Bool, cfg.tieCoin i₀ b *
-            ∑' ci : Fin (k + 1) → Bool, Cslib.Probability.PMF.pi (cfg.magCoin i₀) ci *
-              (if ci u = true ∧ cfg.acc i₀ v b = true then (1 : ℝ≥0∞) else 0)) =
-          ENNReal.ofReal (magicianOpenProb k γ (p m) u * x i₀) := by
-        have hci (v : ℝ≥0) (b : Bool) :
-            ∑' ci : Fin (k + 1) → Bool, Cslib.Probability.PMF.pi (cfg.magCoin i₀) ci *
-              (if ci u = true ∧ cfg.acc i₀ v b = true then (1 : ℝ≥0∞) else 0) =
-            (if cfg.acc i₀ v b = true then (1 : ℝ≥0∞) else 0) * cfg.magCoin i₀ u true := by
-          have hmap := Cslib.Probability.PMF.tsum_map_mul
-            (Cslib.Probability.PMF.pi (cfg.magCoin i₀)) (fun ci => ci u)
-            (fun bit => if bit = true ∧ cfg.acc i₀ v b = true then (1 : ℝ≥0∞) else 0)
-          rw [Cslib.Probability.PMF.pi_map_eval] at hmap
-          rw [← hmap, tsum_bool]
-          cases cfg.acc i₀ v b <;> simp
-        simp_rw [hci, ← mul_assoc, ENNReal.tsum_mul_right, ← mul_assoc]
-        rw [ENNReal.tsum_mul_right]
-        have hacc_eq : ∑' v, μ i₀ v * ∑' b : Bool, cfg.tieCoin i₀ b *
-            (if cfg.acc i₀ v b = true then (1 : ℝ≥0∞) else 0) = ENNReal.ofReal (x i₀) := by
-          rw [hacc_prob i₀, ENNReal.ofReal_toReal (hxE_ne_top i₀)]
-        rw [hacc_eq]
-        have hq := magicianOpenProb_mem_Icc γ (hp_valid m).1 u
-        have hmc : cfg.magCoin i₀ u true = ENNReal.ofReal (magicianOpenProb k γ (p m) u) := by
-          simp [cfg, magCoin, coin_apply, i₀]
-        rw [hmc, mul_comm, ← ENNReal.ofReal_mul hq.1]
-      -- Evaluate first term via decoupling.
-      have hT1 :
-          (∑' w, piFin μ w * ∑' bc, coinTablePMF cfg bc *
-            ((if (detKRunAux k (magicianPolicy cfg bc.1 bc.2) w m hm').card = s.val then 1 else 0) *
-              (if s.val < k ∧ bc.2 i₀ s = true ∧ cfg.acc i₀ (w i₀) (bc.1 i₀) = true
-                then 0 else 1))) =
-          ENNReal.ofReal (p m s - if s.val < k then
-            x i₀ * (min (magicianCdf (p m) (s.val + 1)) γ - min (magicianCdf (p m) s.val) γ)
-            else 0) := by
-        rw [tsum_decouple_step μ cfg i₀
-          (F := fun w b c => if (detKRunAux k (magicianPolicy cfg b c) w m hm').card = s.val
-            then 1 else 0)
-          (G := fun v b ci => if s.val < k ∧ ci s = true ∧ cfg.acc i₀ v b = true then 0 else 1)
-          (hcongr_pre s.val), ih hm' s]
-        by_cases hsk : s.val < k
-        · have hcompl :
-              (∑' v, μ i₀ v * ∑' b : Bool, cfg.tieCoin i₀ b *
-                ∑' ci : Fin (k + 1) → Bool, Cslib.Probability.PMF.pi (cfg.magCoin i₀) ci *
-                  (if s.val < k ∧ ci s = true ∧ cfg.acc i₀ v b = true then (0 : ℝ≥0∞) else 1)) =
-              ENNReal.ofReal (1 - magicianOpenProb k γ (p m) s * x i₀) := by
-            have hadd :
-                (∑' v, μ i₀ v * ∑' b : Bool, cfg.tieCoin i₀ b *
-                  ∑' ci : Fin (k + 1) → Bool, Cslib.Probability.PMF.pi (cfg.magCoin i₀) ci *
-                    (if s.val < k ∧ ci s = true ∧ cfg.acc i₀ v b = true then (0 : ℝ≥0∞) else 1)) +
-                (∑' v, μ i₀ v * ∑' b : Bool, cfg.tieCoin i₀ b *
-                  ∑' ci : Fin (k + 1) → Bool, Cslib.Probability.PMF.pi (cfg.magCoin i₀) ci *
-                    (if ci s = true ∧ cfg.acc i₀ v b = true then (1 : ℝ≥0∞) else 0)) = 1 := by
-              rw [← tsum_add]
-              have h1 : ∀ v, μ i₀ v * (∑' b, cfg.tieCoin i₀ b *
-                  ∑' ci, Cslib.Probability.PMF.pi (cfg.magCoin i₀) ci *
-                    (if s.val < k ∧ ci s = true ∧ cfg.acc i₀ v b = true then (0 : ℝ≥0∞) else 1)) +
-                μ i₀ v * (∑' b, cfg.tieCoin i₀ b *
-                  ∑' ci, Cslib.Probability.PMF.pi (cfg.magCoin i₀) ci *
-                    (if ci s = true ∧ cfg.acc i₀ v b = true then (1 : ℝ≥0∞) else 0)) =
-                  μ i₀ v * 1 := by
-                intro v
-                rw [← mul_add, ← tsum_add]
-                congr 1
-                have h2 : ∀ b, cfg.tieCoin i₀ b *
-                    (∑' ci, Cslib.Probability.PMF.pi (cfg.magCoin i₀) ci *
-                      (if s.val < k ∧ ci s = true ∧ cfg.acc i₀ v b = true
-                        then (0 : ℝ≥0∞) else 1)) +
-                  cfg.tieCoin i₀ b *
-                    (∑' ci, Cslib.Probability.PMF.pi (cfg.magCoin i₀) ci *
-                      (if ci s = true ∧ cfg.acc i₀ v b = true then (1 : ℝ≥0∞) else 0)) =
-                  cfg.tieCoin i₀ b * 1 := by
-                  intro b
-                  rw [← mul_add, ← tsum_add]
-                  congr 1
-                  have h3 : ∀ ci, Cslib.Probability.PMF.pi (cfg.magCoin i₀) ci *
-                      (if s.val < k ∧ ci s = true ∧ cfg.acc i₀ v b = true
-                        then (0 : ℝ≥0∞) else 1) +
-                    Cslib.Probability.PMF.pi (cfg.magCoin i₀) ci *
-                      (if ci s = true ∧ cfg.acc i₀ v b = true then (1 : ℝ≥0∞) else 0) =
-                    Cslib.Probability.PMF.pi (cfg.magCoin i₀) ci := by
-                    intro ci
-                    by_cases hc : ci s = true ∧ cfg.acc i₀ v b = true <;> simp [hsk, hc]
-                  simp_rw [h3, PMF.tsum_coe]
-                simp_rw [h2, tsum_mul_const]
-              simp_rw [h1, tsum_mul_const]
-            rw [hstep_prob s] at hadd
-            have hnn1 : 0 ≤ magicianOpenProb k γ (p m) s * x i₀ :=
-              mul_nonneg (magicianOpenProb_mem_Icc γ (hp_valid m).1 s).1 (hx0 i₀)
-            rw [ENNReal.ofReal_sub 1 hnn1, ENNReal.ofReal_one]
-            exact ENNReal.eq_sub_of_add_eq ENNReal.ofReal_ne_top hadd
-          rw [hcompl, ← ENNReal.ofReal_mul ((hp_valid m).1 s)]
-          simp only [hsk, ↓reduceIte]
-          congr 1
-          have hm_op := mul_magicianOpenProb γ (p m) hsk
-          dsimp only [p] at hm_op ⊢
-          rw [← hm_op]
-          ring
-        · have hone :
-              (∑' v, μ i₀ v * ∑' b : Bool, cfg.tieCoin i₀ b *
-                ∑' ci : Fin (k + 1) → Bool, Cslib.Probability.PMF.pi (cfg.magCoin i₀) ci *
-                  (if s.val < k ∧ ci s = true ∧ cfg.acc i₀ v b = true then (0 : ℝ≥0∞) else 1)) =
-                1 := by
-            simp only [hsk, false_and, ↓reduceIte, mul_one, PMF.tsum_coe]
-          rw [hone, mul_one]
-          simp only [hsk, ↓reduceIte, sub_zero]
-      -- Evaluate second term via decoupling.
-      have hT2 :
-          (∑' w, piFin μ w * ∑' bc, coinTablePMF cfg bc *
-            (if hpos : 0 < s.val then
-              (if (detKRunAux k (magicianPolicy cfg bc.1 bc.2) w m hm').card = s.val - 1
-                then 1 else 0) *
-              (if bc.2 i₀ ⟨s.val - 1, by omega⟩ = true ∧ cfg.acc i₀ (w i₀) (bc.1 i₀) = true
-                then 1 else 0)
-            else 0)) =
-          ENNReal.ofReal (if 0 < s.val then
-            if s.val - 1 < k then
-              x i₀ * (min (magicianCdf (p m) (s.val - 1 + 1)) γ -
-                min (magicianCdf (p m) (s.val - 1)) γ)
-            else 0
-            else 0) := by
-        by_cases hpos : 0 < s.val
-        · simp only [hpos, ↓reduceDIte, ↓reduceIte]
-          have hlt : s.val - 1 < k := by have := s.isLt; omega
-          set u : Fin (k + 1) := ⟨s.val - 1, by omega⟩
-          rw [tsum_decouple_step μ cfg i₀
-            (F := fun w b c => if (detKRunAux k (magicianPolicy cfg b c) w m hm').card = s.val - 1
-              then 1 else 0)
-            (G := fun v b ci => if ci u = true ∧ cfg.acc i₀ v b = true then 1 else 0)
-            (hcongr_pre (s.val - 1)), ih hm' u, hstep_prob u,
-            ← ENNReal.ofReal_mul ((hp_valid m).1 u)]
-          simp only [hlt, ↓reduceIte]
-          congr 1
-          have hm_op := mul_magicianOpenProb γ (p m) (s := u) hlt
-          have hu_val : u.val = s.val - 1 := rfl
-          dsimp only [p] at hm_op ⊢
-          rw [hu_val] at hm_op
-          rw [← hm_op]
-          ring
-        · simp [hpos]
-      rw [hT1, hT2]
-      have h1nn : 0 ≤ p m s - if s.val < k then
-          x i₀ * (min (magicianCdf (p m) (s.val + 1)) γ - min (magicianCdf (p m) s.val) γ)
+        rw [card_detKRunAux_succ, hu]
+        exact ite_card_step s (c i₀) (cfg.acc i₀ (w i₀, b i₀))
+      simp_rw [hstep]
+      rw [jointExp_add, jointExp_prefixCard_mul μ cfg i₀ s.val
+          (fun v b ci => if s.val < k ∧ ci s = true ∧ cfg.acc i₀ (v, b) = true then 0 else 1),
+        jointExp_prefixCard_mul μ cfg i₀ u.val (fun v b ci => if 0 < s.val then
+          if u.val < k ∧ ci u = true ∧ cfg.acc i₀ (v, b) = true then 1 else 0 else 0),
+        ih, ih, itemExp_ite_compl, hprob]
+      have hflow (t : Fin (k + 1)) : p i₀ t * (magicianOpenProb k γ (p i₀) t * x i₀) =
+          if t.val < k then
+            x i₀ * (min (magicianCdf (p i₀) (t.val + 1)) γ - min (magicianCdf (p i₀) t.val) γ)
           else 0 := by
-        split_ifs with hsk
-        · have hle : magicianCdf (p m) s.val ≤ magicianCdf (p m) (s.val + 1) :=
-            magicianCdf_mono (hp_valid m).1 (Nat.le_succ _)
-          have hdiff : magicianCdf (p m) (s.val + 1) - magicianCdf (p m) s.val = p m s := by
-            rw [magicianCdf_succ (p m) (by omega)]
-            have hmk : (⟨s.val, by omega⟩ : Fin (k + 1)) = s := Fin.ext rfl
-            rw [hmk]; ring
-          have hmin_le : min (magicianCdf (p m) (s.val + 1)) γ - min (magicianCdf (p m) s.val) γ ≤
-              p m s := by rw [← hdiff]; exact min_sub_min_le hle
-          have hmin_nn := min_sub_min_nonneg (c := γ) hle
-          nlinarith [hx0 i₀, hx1 i₀]
-        · linarith [(hp_valid m).1 s]
-      have h2nn : 0 ≤ if 0 < s.val then
-          if s.val - 1 < k then
-            x i₀ * (min (magicianCdf (p m) (s.val - 1 + 1)) γ -
-              min (magicianCdf (p m) (s.val - 1)) γ)
-          else 0
-          else 0 := by
-        split_ifs
-        · exact mul_nonneg (hx0 i₀) (min_sub_min_nonneg (magicianCdf_mono (hp_valid m).1
-            (Nat.le_succ _)))
-        · exact le_rfl
-        · exact le_rfl
-      rw [← ENNReal.ofReal_add h1nn h2nn]
-      congr 1
-      have hmlt : m < n := hm
-      simp only [p, magicianDist, hmlt, ↓reduceDIte, magicianStep, i₀]
-  -- Evaluate the expected total weight of the randomized magician over (b, c).
+        split_ifs with ht
+        · rw [← mul_magicianOpenProb γ (p i₀) ht]; ring
+        · simp [magicianOpenProb, ht]
+      have hqx (t : Fin (k + 1)) : 0 ≤ magicianOpenProb k γ (p i₀) t * x i₀ :=
+        mul_nonneg (hq _ t).1 (hx0 i₀)
+      have hqx1 : magicianOpenProb k γ (p i₀) s * x i₀ ≤ 1 := by
+        nlinarith [hq i₀ s, hx0 i₀, hx1 i₀]
+      have hT1 : 1 - ENNReal.ofReal (magicianOpenProb k γ (p i₀) s * x i₀) =
+          ENNReal.ofReal (1 - magicianOpenProb k γ (p i₀) s * x i₀) := by
+        rw [ENNReal.ofReal_sub _ (hqx s), ENNReal.ofReal_one]
+      rw [hT1, ← ENNReal.ofReal_mul ((hp_valid _).1 s)]
+      have hp_succ : p (i₀.val + 1) s = magicianStep k γ (x i₀) (p i₀) s := by
+        simp [p, magicianDist, i₀.isLt]
+      by_cases hpos : 0 < s.val
+      · simp only [hpos, ite_true, hprob]
+        rw [← ENNReal.ofReal_mul ((hp_valid _).1 u), ← ENNReal.ofReal_add
+          (mul_nonneg ((hp_valid _).1 s) (by linarith)) (mul_nonneg ((hp_valid _).1 u) (hqx u)),
+          hp_succ, magicianStep]
+        have h1 := hflow s
+        have h2 := hflow u
+        rw [hu] at h2
+        simp only [hpos, ite_true] at h1 h2 ⊢
+        congr 1
+        split_ifs at h1 h2 ⊢ <;> first | omega | linarith
+      · simp only [hpos, ite_false, itemExp_const, mul_zero, add_zero]
+        rw [hp_succ, magicianStep]
+        have h1 := hflow s
+        simp only [hpos, ite_false, add_zero]
+        congr 1
+        split_ifs at h1 ⊢ <;> linarith
+  -- Expected weight of the randomized magician on item `i`.
+  have hitem_eq (i : Fin n) :
+      jointExp μ cfg (fun w b c =>
+          if i ∈ detKRun k (magicianPolicy cfg b c) w then (w i : ℝ≥0∞) else 0) =
+        ENNReal.ofReal γ *
+          ∑' o, withCoin (tieCoin i) (μ i) o * (if acc i o then (o.1 : ℝ≥0∞) else 0) := by
+    have hdecomp (w : Fin n → ℝ≥0) (b : Fin n → Bool) (c : Fin n → Fin (k + 1) → Bool) :
+        (if i ∈ detKRun k (magicianPolicy cfg b c) w then (w i : ℝ≥0∞) else 0) =
+          ∑ s : Fin (k + 1),
+            (if (detKRunAux k (magicianPolicy cfg b c) w i.val i.isLt.le).card = s.val then 1
+              else 0) *
+              (if s.val < k ∧ c i s = true ∧ cfg.acc i (w i, b i) = true then (w i : ℝ≥0∞)
+                else 0) := by
+      have hle := detKRunAux_card_le k (magicianPolicy cfg b c) w i.val i.isLt.le
+      rw [Finset.sum_eq_single
+        ((detKRunAux k (magicianPolicy cfg b c) w i.val i.isLt.le).card : Fin (k + 1))]
+      · rw [Fin.val_cast_of_lt (Nat.lt_succ_of_le hle)]
+        simp [detKRun_eq_detKRunAux, mem_detKRunAux_iff, magicianPolicy]
+      · intro t _ ht
+        rw [ite_eq_right_iff.mpr fun h => (ht (by rw [h, Fin.cast_val_eq_self])).elim, zero_mul]
+      · simp
+    simp_rw [hdecomp]
+    rw [jointExp_sum]
+    refine (Finset.sum_congr rfl fun s _ => by
+      rw [jointExp_prefixCard_mul μ cfg i s.val (fun v b ci =>
+          if s.val < k ∧ ci s = true ∧ cfg.acc i (v, b) = true then (v : ℝ≥0∞) else 0),
+        hcard_dist, hcoin i s fun o => o.1, ← mul_assoc,
+        ← ENNReal.ofReal_mul ((hp_valid _).1 s)]).trans ?_
+    rw [← Finset.sum_mul, ← ENNReal.ofReal_sum_of_nonneg fun s _ =>
+      mul_nonneg ((hp_valid _).1 s) (hq _ s).1, magician_openProb_eq hk hx0 hx1 hx_sum]
   have hrand_ge :
       ENNReal.ofReal γ * expectedOpt (uniformMatroid (Fin n) k) μ ≤
         ∑' bc, coinTablePMF cfg bc * expectedDetKWeight k (magicianPolicy cfg bc.1 bc.2) μ := by
     have havg :
         ∑' bc, coinTablePMF cfg bc * expectedDetKWeight k (magicianPolicy cfg bc.1 bc.2) μ =
-          ∑ i : Fin n, ∑' w, piFin μ w * ∑' bc, coinTablePMF cfg bc *
-            if i ∈ detKRun k (magicianPolicy cfg bc.1 bc.2) w then (w i : ℝ≥0∞) else 0 := by
-      have hswap :
-          ∑' bc, coinTablePMF cfg bc * expectedDetKWeight k (magicianPolicy cfg bc.1 bc.2) μ =
-            ∑' w, piFin μ w * ∑' bc, coinTablePMF cfg bc *
-              ∑ i ∈ detKRun k (magicianPolicy cfg bc.1 bc.2) w, (w i : ℝ≥0∞) := by
-        simp_rw [expectedDetKWeight, ← ENNReal.tsum_mul_left]
-        rw [tsum_comm]
-        refine tsum_congr fun w => ?_
-        exact tsum_congr fun bc => by ring
-      rw [hswap]
-      have hrew (w : Fin n → ℝ≥0) (bc : (Fin n → Bool) × (Fin n → Fin (k + 1) → Bool)) :
-          ∑ i ∈ detKRun k (magicianPolicy cfg bc.1 bc.2) w, (w i : ℝ≥0∞) =
-            ∑ i : Fin n, if i ∈ detKRun k (magicianPolicy cfg bc.1 bc.2) w then (w i : ℝ≥0∞)
-              else 0 := by
-        rw [← Finset.sum_filter, Finset.filter_mem_eq_inter, Finset.univ_inter]
-      simp_rw [hrew, Finset.mul_sum,
-        Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable), Finset.mul_sum,
-        Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
-    -- For each item i, i ∈ detKRun iff step i accepted it!
-    have hitem_mem (i : Fin n) (w : Fin n → ℝ≥0) (b : Fin n → Bool)
-        (c : Fin n → Fin (k + 1) → Bool) :
-        i ∈ detKRun k (magicianPolicy cfg b c) w ↔
-          let A := detKRunAux k (magicianPolicy cfg b c) w i.val i.isLt.le
-          ∃ hlt : A.card < k, c i ⟨A.card, by omega⟩ = true ∧ cfg.acc i (w i) (b i) = true := by
-      have hpersist : ∀ (m : ℕ) (hm : m ≤ n), i.val < m →
-          (i ∈ detKRunAux k (magicianPolicy cfg b c) w m hm ↔
-            i ∈ detKRunAux k (magicianPolicy cfg b c) w (i.val + 1) i.isLt) := by
-        intro m
-        induction m with
-        | zero => intro _ h; omega
-        | succ m ihm =>
-          intro hm hlt
-          by_cases heq : m = i.val
-          · subst heq; rfl
-          · have hlt' : i.val < m := by omega
-            have hm' : m ≤ n := Nat.le_of_succ_le hm
-            have hstep : detKRunAux k (magicianPolicy cfg b c) w (m + 1) hm =
-                if (detKRunAux k (magicianPolicy cfg b c) w m hm').card < k ∧
-                    magicianPolicy cfg b c ⟨m, hm⟩
-                      (detKRunAux k (magicianPolicy cfg b c) w m hm') (w ⟨m, hm⟩) = true
-                then insert ⟨m, hm⟩ (detKRunAux k (magicianPolicy cfg b c) w m hm')
-                else detKRunAux k (magicianPolicy cfg b c) w m hm' := rfl
-            rw [hstep]
-            split_ifs with h
-            · rw [Finset.mem_insert, or_iff_right (fun hEq => by
-                have hv : i.val = m := congrArg Fin.val hEq; omega)]
-              exact ihm hm' hlt'
-            · exact ihm hm' hlt'
-      rw [detKRun_eq_detKRunAux, hpersist n le_rfl i.isLt]
-      set A := detKRunAux k (magicianPolicy cfg b c) w i.val i.isLt.le
-      have hnotMem : i ∉ A := fun hm => lt_irrefl i.val (detKRunAux_subset_lt k _ w i.val _ i hm)
-      have hstep : detKRunAux k (magicianPolicy cfg b c) w (i.val + 1) i.isLt =
-          if A.card < k ∧ magicianPolicy cfg b c i A (w i) = true then insert i A else A := rfl
-      rw [hstep]
-      have hpol_iff : (A.card < k ∧ magicianPolicy cfg b c i A (w i) = true) ↔
-          ∃ hlt : A.card < k, c i ⟨A.card, by omega⟩ = true ∧ cfg.acc i (w i) (b i) = true := by
-        simp only [magicianPolicy]
-        constructor
-        · rintro ⟨hlt, h⟩; simp only [hlt, ↓reduceDIte, Bool.and_eq_true] at h; exact ⟨hlt, h⟩
-        · rintro ⟨hlt, hc, ha⟩; exact ⟨hlt, by simp [hlt, hc, ha]⟩
-      by_cases hcond : A.card < k ∧ magicianPolicy cfg b c i A (w i) = true
-      · simp only [hcond, and_self, ↓reduceIte, Finset.mem_insert_self, true_iff]
-        exact hpol_iff.mp hcond
-      · simp only [hcond, ↓reduceIte, hnotMem, false_iff]
-        exact fun h => hcond (hpol_iff.mpr h)
-    have hitem_eq (i : Fin n) :
-        (∑' w, piFin μ w * ∑' bc, coinTablePMF cfg bc *
-          if i ∈ detKRun k (magicianPolicy cfg bc.1 bc.2) w then (w i : ℝ≥0∞) else 0) =
-        ENNReal.ofReal γ *
-          ∑' v, μ i v * ∑' b : Bool, cfg.tieCoin i b * (if cfg.acc i v b then (v : ℝ≥0∞) else 0) :=
-      by
-        have hdecomp (w : Fin n → ℝ≥0) (bc : (Fin n → Bool) × (Fin n → Fin (k + 1) → Bool)) :
-            (if i ∈ detKRun k (magicianPolicy cfg bc.1 bc.2) w then (w i : ℝ≥0∞) else 0) =
-              ∑ s : Fin k,
-                (if (detKRunAux k (magicianPolicy cfg bc.1 bc.2) w i.val i.isLt.le).card = s.val
-                  then (1 : ℝ≥0∞) else 0) *
-                (if bc.2 i s.castSucc = true ∧ cfg.acc i (w i) (bc.1 i) = true then (w i : ℝ≥0∞)
-                  else 0) := by
-          set A := detKRunAux k (magicianPolicy cfg bc.1 bc.2) w i.val i.isLt.le
-          by_cases hlt : A.card < k
-          · rw [Finset.sum_eq_single ⟨A.card, hlt⟩]
-            · simp only [↓reduceIte, one_mul]
-              have hfin : (⟨A.card, hlt⟩ : Fin k).castSucc = ⟨A.card, by omega⟩ := Fin.ext rfl
-              rw [hfin]
-              by_cases h : bc.2 i ⟨A.card, by omega⟩ = true ∧ cfg.acc i (w i) (bc.1 i) = true
-              · have hmem : i ∈ detKRun k (magicianPolicy cfg bc.1 bc.2) w :=
-                  (hitem_mem i w bc.1 bc.2).mpr ⟨hlt, h⟩
-                simp [hmem, h]
-              · have hmem : i ∉ detKRun k (magicianPolicy cfg bc.1 bc.2) w := fun hm => by
-                  obtain ⟨_, hc, ha⟩ := (hitem_mem i w bc.1 bc.2).mp hm
-                  exact h ⟨hc, ha⟩
-                simp [hmem, h]
-            · intro s _ hs
-              have hne : A.card ≠ s.val := fun hv => hs (Fin.ext hv.symm)
-              simp [hne]
-            · intro h; exact absurd (Finset.mem_univ _) h
-          · have hmem : i ∉ detKRun k (magicianPolicy cfg bc.1 bc.2) w := fun hm => by
-              obtain ⟨hlt', _⟩ := (hitem_mem i w bc.1 bc.2).mp hm
-              exact hlt hlt'
-            rw [ite_eq_right fun h => absurd h hmem]
-            symm
-            refine Finset.sum_eq_zero fun s _ => ?_
-            have hne : A.card ≠ s.val := by have := s.isLt; omega
-            simp [hne]
-        simp_rw [hdecomp, Finset.mul_sum,
-          Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable), Finset.mul_sum,
-          Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
-        have hterm (s : Fin k) :
-            (∑' w, piFin μ w * ∑' bc, coinTablePMF cfg bc *
-              ((if (detKRunAux k (magicianPolicy cfg bc.1 bc.2) w i.val i.isLt.le).card = s.val
-                  then (1 : ℝ≥0∞) else 0) *
-                (if bc.2 i s.castSucc = true ∧ cfg.acc i (w i) (bc.1 i) = true then (w i : ℝ≥0∞)
-                  else 0))) =
-            ENNReal.ofReal (p i.val s.castSucc * magicianOpenProb k γ (p i.val) s.castSucc) *
-              ∑' v, μ i v * ∑' b : Bool, cfg.tieCoin i b *
-                (if cfg.acc i v b then (v : ℝ≥0∞) else 0) := by
-          rw [tsum_decouple_step μ cfg i
-            (F := fun w b c =>
-              if (detKRunAux k (magicianPolicy cfg b c) w i.val i.isLt.le).card = s.val
-              then 1 else 0)
-            (G := fun v b ci => if ci s.castSucc = true ∧ cfg.acc i v b = true then (v : ℝ≥0∞)
-              else 0)
-            fun w₁ w₂ b₁ b₂ c₁ c₂ hEq => by
-              rw [detKRunAux_magicianPolicy_congr cfg w₁ w₂ b₁ b₂ c₁ c₂ i.val i.isLt.le fun j hj =>
-                hEq j (fun h => by rw [h] at hj; exact lt_irrefl _ hj)]]
-          have hcs : s.val = (s.castSucc : ℕ) := rfl
-          rw [hcs, hcard_dist i.val i.isLt.le s.castSucc]
-          have hci (v : ℝ≥0) (b : Bool) :
-              ∑' ci : Fin (k + 1) → Bool, Cslib.Probability.PMF.pi (cfg.magCoin i) ci *
-                (if ci s.castSucc = true ∧ cfg.acc i v b = true then (v : ℝ≥0∞) else 0) =
-              cfg.magCoin i s.castSucc true * (if cfg.acc i v b = true then (v : ℝ≥0∞) else 0) := by
-            have hmap := Cslib.Probability.PMF.tsum_map_mul
-              (Cslib.Probability.PMF.pi (cfg.magCoin i)) (fun ci => ci s.castSucc)
-              (fun bit => if bit = true ∧ cfg.acc i v b = true then (v : ℝ≥0∞) else 0)
-            rw [Cslib.Probability.PMF.pi_map_eval] at hmap
-            rw [← hmap, tsum_bool]
-            cases cfg.acc i v b <;> simp
-          simp_rw [hci]
-          have hpull :
-              (∑' v, μ i v * ∑' b : Bool, cfg.tieCoin i b *
-                (cfg.magCoin i s.castSucc true *
-                  (if cfg.acc i v b = true then (v : ℝ≥0∞) else 0))) =
-              cfg.magCoin i s.castSucc true *
-                ∑' v, μ i v * ∑' b : Bool, cfg.tieCoin i b *
-                  (if cfg.acc i v b = true then (v : ℝ≥0∞) else 0) := by
-            rw [← ENNReal.tsum_mul_left]
-            refine tsum_congr fun v => ?_
-            rw [← mul_assoc, mul_comm (cfg.magCoin i s.castSucc true), mul_assoc]
-            congr 1
-            rw [← ENNReal.tsum_mul_left]
-            exact tsum_congr fun b => by ring
-          rw [hpull, ← mul_assoc]
-          congr 1
-          have hmc : cfg.magCoin i s.castSucc true =
-              ENNReal.ofReal (magicianOpenProb k γ (p i.val) s.castSucc) := by
-            simp [cfg, magCoin, coin_apply]
-          rw [hmc, ← ENNReal.ofReal_mul ((hp_valid i.val).1 s.castSucc)]
-        simp_rw [hterm, ← Finset.sum_mul]
-        congr 1
-        rw [← ENNReal.ofReal_sum_of_nonneg fun s _ =>
-          mul_nonneg ((hp_valid i.val).1 s.castSucc)
-            (magicianOpenProb_mem_Icc γ (hp_valid i.val).1 s.castSucc).1]
-        congr 1
-        have hopen := magician_openProb_eq hk hx0 hx1 hx_sum i.val
-        rw [Fin.sum_univ_castSucc, magicianOpenProb_last, mul_zero, add_zero] at hopen
-        exact hopen
-    rw [havg]
-    simp_rw [hitem_eq, ← Finset.mul_sum]
+          ∑ i, jointExp μ cfg (fun w b c =>
+            if i ∈ detKRun k (magicianPolicy cfg b c) w then (w i : ℝ≥0∞) else 0) := by
+      rw [← jointExp_sum]
+      simp only [jointExp, expectedDetKWeight, Finset.sum_ite_mem, Finset.univ_inter,
+        ← ENNReal.tsum_mul_left]
+      rw [tsum_comm]
+      exact tsum_congr fun w => tsum_congr fun bc => by ring
     have hopt_eq : expectedOpt (uniformMatroid (Fin n) k) μ =
         ∑ i : Fin n, ∑' w, piFin μ w * (if i ∈ optSubset k w then (w i : ℝ≥0∞) else 0) := by
-      rw [expectedOpt, piFintype_eq_map_piFin μ (Equiv.refl (Fin n)), tsum_map_mul]
+      rw [expectedOpt, piFintype_eq_map_piFin μ (Equiv.refl (Fin n)), tsum_map_mul,
+        ← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
       simp only [Equiv.refl_symm, Equiv.refl_apply]
-      rw [← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
       refine tsum_congr fun w => ?_
-      rw [← Finset.mul_sum]
-      congr 1
-      rw [← (optSubset_spec k w).2]
-      push_cast
-      rw [← Finset.sum_filter, Finset.filter_mem_eq_inter, Finset.univ_inter]
-    rw [hopt_eq]
-    exact mul_le_mul_right (Finset.sum_le_sum fun i _ => hacc_val i) _
+      rw [← Finset.mul_sum, Finset.sum_ite_mem, Finset.univ_inter, ← (optSubset_spec k w).2]
+      simp
+    rw [havg, hopt_eq, Finset.mul_sum]
+    simp_rw [hitem_eq]
+    exact Finset.sum_le_sum fun i _ => by gcongr; exact hacc_val i
   -- Derandomize over the finite coin-table type.
   obtain ⟨bc, -, hmax⟩ := Finset.exists_max_image Finset.univ
     (fun bc : (Fin n → Bool) × (Fin n → Fin (k + 1) → Bool) =>

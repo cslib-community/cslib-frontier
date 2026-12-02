@@ -101,9 +101,9 @@ private lemma witness_len_le_of_entry_le {c : BimatrixCode} {x y : List ℚ} {K 
   have hym : (encList encRat y).length ≤ 3 * (2 * K + 1) :=
     hy'.trans (Nat.mul_le_mul_right _ hy_len)
   have hL : 1 ≤ (encBimatrix c).length := by
-    rw [encBimatrix_apply, length_encPair]
+    rw [encBimatrix_apply, length_encProd]
     omega
-  rw [witnessPoly_eval, encWitness_apply, length_encPair]
+  rw [witnessPoly_eval, encWitness_apply, length_encProd]
   dsimp only
   omega
 
@@ -321,11 +321,11 @@ example : ¬coordCode.BimatrixNash [] ∧ emptyCode.BimatrixNash [] ∧ ¬emptyC
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · simp only [BimatrixNash, hcw, ite_true]
     rintro ⟨_, s, hxy, _⟩
-    have hnil : (encPair (encList encRat) (encList encRat) (s.x, s.y)).length =
+    have hnil : (encProd (encList encRat) (encList encRat) (s.x, s.y)).length =
         ([] : List Bool).length := by
       rw [← encWitness_apply]
       exact congrArg List.length hxy.symm
-    have hpos := length_encPair (s.x, s.y) (enc₁ := encList encRat) (enc₂ := encList encRat)
+    have hpos := length_encProd (s.x, s.y) (enc₁ := encList encRat) (enc₂ := encList encRat)
     simp only [List.length_nil] at hnil
     omega
   · simp only [BimatrixNash, hew, Bool.false_eq_true, ite_false]

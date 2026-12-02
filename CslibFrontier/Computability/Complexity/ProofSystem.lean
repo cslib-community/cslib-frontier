@@ -199,7 +199,7 @@ theorem PolynomiallyBounded.mem_NP {P : ProofSystem enc L} (hP : P.PolynomiallyB
   classical
   obtain ⟨p, hp⟩ := hP
   have hcheck : ComputableInPolyTime (fun x : α × List Bool => decide (P x.2 = x.1))
-      (encPair enc encBits) encBool :=
+      (encProd enc encBits) encBool :=
     decide_eq' (P.computable.comp (snd enc encBits)) (fst enc encBits)
   exact mem_NP_of_check Decoder.bits hcheck (fun a π h => (of_decide_eq_true h : P π = a) ▸ P.mem π)
     fun a ha => (hp a ha).imp fun _ h => ⟨decide_eq_true h.1, h.2⟩
@@ -209,32 +209,32 @@ section OfVerifier
 variable {p : Polynomial ℕ} {V : α × List Bool → Bool}
 
 /-- The instance a word presents to a verifier: the decoding of its first frame. -/
-def verifierInstance (D : Decoder enc) (π : List Bool) : α := D.decode (unframe π)
+def verifierInstance (D : Decoder enc) (π : List Bool) : α := D.decode (undelimit π)
 
 /-- Whether the verifier `V` accepts a word as an instance followed by a certificate of the
 prescribed length `p`. -/
 def verifierAccepts (D : Decoder enc) (p : Polynomial ℕ) (V : α × List Bool → Bool)
     (π : List Bool) : Bool :=
-  V (verifierInstance D π, dropFrame π) &&
-    decide ((dropFrame π).length = p.eval (enc (verifierInstance D π)).length)
+  V (verifierInstance D π, dropDelimited π) &&
+    decide ((dropDelimited π).length = p.eval (enc (verifierInstance D π)).length)
 
 /-- The **proof system of a verifier** `V` for `L`, with a default member `a₀`. Each word is
-decoded into an instance and a certificate using the total decoder `D`, `unframe` and `dropFrame`.
-It proves the decoded instance if `V` accepts and the certificate has the prescribed length;
-otherwise it proves `a₀`. A malformed frame can pass these checks. -/
-def ofVerifier (D : Decoder enc) (hV : ComputableInPolyTime V (encPair enc encBits) encBool)
+decoded into an instance and a certificate using the total decoder `D`, `undelimit` and
+`dropDelimited`. It proves the decoded instance if `V` accepts and the certificate has the
+prescribed length; otherwise it proves `a₀`. A malformed frame can pass these checks. -/
+def ofVerifier (D : Decoder enc) (hV : ComputableInPolyTime V (encProd enc encBits) encBool)
     (hVL : IsVerifier enc p V L) {a₀ : α} (ha₀ : a₀ ∈ L) : ProofSystem enc L where
   toFun π := if verifierAccepts D p V π then verifierInstance D π else a₀
   computable := by
     obtain ⟨_, _, hD⟩ := D.computable
     have hi : ComputableInPolyTime (verifierInstance D) encBits enc :=
-      hD.computableInPolyTime.comp unframe
+      hD.computableInPolyTime.comp undelimit
     have hlen : ComputableInPolyTime
         (fun π => p.eval (enc (verifierInstance D π)).length) encBits encUnary :=
       (unary_eval p).comp ((encoding_length enc).comp hi)
     have hacc : ComputableInPolyTime (verifierAccepts D p V) encBits encBool :=
-      bool_and' (hV.comp (hi.prod dropFrame))
-        (decide_eq' (length_bits.comp dropFrame) hlen)
+      bool_and' (hV.comp (hi.prod dropDelimited))
+        (decide_eq' (length_bits.comp dropDelimited) hlen)
     exact hacc.ite' hi (const a₀)
   range_eq := by
     refine Set.Subset.antisymm ?_ fun a ha => ?_
@@ -245,36 +245,37 @@ def ofVerifier (D : Decoder enc) (hV : ComputableInPolyTime V (encPair enc encBi
         exact (hVL _).2 ⟨_, h.2, h.1⟩
       · exact ha₀
     · obtain ⟨w, hw, hVw⟩ := (hVL a).1 ha
-      refine ⟨frame (enc a) ++ w, ?_⟩
-      have hi : verifierInstance D (frame (enc a) ++ w) = a := by
-        rw [verifierInstance, unframe_frame_append, D.decode_enc]
-      have hacc : verifierAccepts D p V (frame (enc a) ++ w) = true := by
-        grind [verifierAccepts, dropFrame_frame_append, decide_true, Bool.and_self]
+      refine ⟨delimit (enc a) ++ w, ?_⟩
+      have hi : verifierInstance D (delimit (enc a) ++ w) = a := by
+        rw [verifierInstance, undelimit_delimit_append, D.decode_enc]
+      have hacc : verifierAccepts D p V (delimit (enc a) ++ w) = true := by
+        grind [verifierAccepts, dropDelimited_delimit_append, decide_true, Bool.and_self]
       simp only [hacc, ↓reduceIte, hi]
 
 /-- A framed encoded instance followed by an accepted certificate of the prescribed length proves
 that instance. -/
-theorem ofVerifier_frame_append (D : Decoder enc)
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool)
+theorem ofVerifier_delimit_append (D : Decoder enc)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool)
     (hVL : IsVerifier enc p V L) {a₀ : α} (ha₀ : a₀ ∈ L) {a : α} {w : List Bool}
     (hw : w.length = p.eval (enc a).length) (hVw : V (a, w) = true) :
-    ofVerifier D hV hVL ha₀ (frame (enc a) ++ w) = a := by
-  have hi : verifierInstance D (frame (enc a) ++ w) = a := by
-    rw [verifierInstance, unframe_frame_append, D.decode_enc]
-  have hacc : verifierAccepts D p V (frame (enc a) ++ w) = true := by
-    simp only [verifierAccepts, hi, dropFrame_frame_append, hVw, hw, decide_true, Bool.and_self]
+    ofVerifier D hV hVL ha₀ (delimit (enc a) ++ w) = a := by
+  have hi : verifierInstance D (delimit (enc a) ++ w) = a := by
+    rw [verifierInstance, undelimit_delimit_append, D.decode_enc]
+  have hacc : verifierAccepts D p V (delimit (enc a) ++ w) = true := by
+    simp only [verifierAccepts, hi, dropDelimited_delimit_append, hVw, hw, decide_true,
+      Bool.and_self]
   change (if verifierAccepts D p V _ then _ else _) = a
   simp only [hacc, ↓reduceIte, hi]
 
 /-- The proof system of a verifier is polynomially bounded: an instance `a` has a proof of length
 `2 * (enc a).length + 1 + p (enc a).length`. -/
 theorem polynomiallyBounded_ofVerifier (D : Decoder enc)
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool)
     (hVL : IsVerifier enc p V L) {a₀ : α} (ha₀ : a₀ ∈ L) :
     (ofVerifier D hV hVL ha₀).PolynomiallyBounded := by
   refine ⟨2 * .X + 1 + p, fun a ha => ?_⟩
   obtain ⟨w, hw, hVw⟩ := (hVL a).1 ha
-  exact ⟨_, ofVerifier_frame_append D hV hVL ha₀ hw hVw, by simp [length_frame, hw]⟩
+  exact ⟨_, ofVerifier_delimit_append D hV hVL ha₀ hw hVw, by simp [length_delimit, hw]⟩
 
 end OfVerifier
 

@@ -417,10 +417,10 @@ theorem toOuterMeasure_twoStageMicali_le [BEq α] {γ β : Type}
 /-! #### Invariance of trace extraction under non-inverting Merkle additions -/
 
 /-- Prepending `(q, ans)` to `tr` leaves `micaliExtractProof` at `rt` unchanged whenever `ans ≠ rt`
-and `ans` does not equal `unframe p.1` or `dropFrame p.1` for any `p ∈ tr`. -/
+and `ans` does not equal `undelimit p.1` or `dropDelimited p.1` for any `p ∈ tr`. -/
 theorem micaliExtractProof_cons_of_ne (V : PCPVerifier α) (tr : List (List Bool × List Bool))
     (q : List Bool) {ans rt : List Bool} (x : α) (hrt : ans ≠ rt)
-    (hchildren : ∀ p ∈ tr, ans ≠ unframe p.1 ∧ ans ≠ dropFrame p.1) :
+    (hchildren : ∀ p ∈ tr, ans ≠ undelimit p.1 ∧ ans ≠ dropDelimited p.1) :
     micaliExtractProof V ((q, ans) :: tr) x rt = micaliExtractProof V tr x rt := by
   simp only [micaliExtractProof, micaliExtractCompactTable,
     extractTableFromTrace_cons_of_ne tr q (kilianDepth V x) [] hrt hchildren]
@@ -521,8 +521,8 @@ preserve `MicaliGoodState`: existing Merkle outputs, left/right child digests of
 queries, and roots of existing Fiat–Shamir queries. -/
 private def micaliForbiddenDigests : MicaliTraceState α → List (List Bool)
   | (tr_MT, tr_FS) =>
-    tr_MT.map Prod.snd ++ tr_MT.map (fun (msg, _) => unframe msg) ++
-      tr_MT.map (fun (msg, _) => dropFrame msg) ++ tr_FS.map (fun ((_, rt), _) => rt)
+    tr_MT.map Prod.snd ++ tr_MT.map (fun (msg, _) => undelimit msg) ++
+      tr_MT.map (fun (msg, _) => dropDelimited msg) ++ tr_FS.map (fun ((_, rt), _) => rt)
 
 private theorem length_micaliForbiddenDigests (tr_MT : List (List Bool × List Bool))
     (tr_FS : List ((α × List Bool) × List (List Bool))) :
@@ -623,12 +623,14 @@ private theorem toOuterMeasure_run_micaliMemoize_not_goodState_le [BEq α] {β :
       cases q with
       | inl msg =>
         supp_cases hx [RandomOracle.memoizeSum_inl] with ⟨⟨_, tr_MT'⟩, hmem, rfl⟩
-        have : tr_MT'.length ≤ tr_MT.length + 1 := length_le_of_mem_support_memoize _ msg tr_MT hmem
+        have : tr_MT'.length ≤ tr_MT.length + 1 :=
+          RandomOracle.length_le_of_mem_support_memoize _ msg tr_MT hmem
         simpa [micaliMTCost, micaliFSCost] using
           hstep (3 * tr_MT'.length + tr_FS.length) (3 * tr_MT.length + tr_FS.length) 3 (by omega)
       | inr xrt =>
         supp_cases hx [RandomOracle.memoizeSum_inr] with ⟨⟨_, tr_FS'⟩, hmem, rfl⟩
-        have : tr_FS'.length ≤ tr_FS.length + 1 := length_le_of_mem_support_memoize _ xrt tr_FS hmem
+        have : tr_FS'.length ≤ tr_FS.length + 1 :=
+          RandomOracle.length_le_of_mem_support_memoize _ xrt tr_FS hmem
         simpa [micaliMTCost, micaliFSCost] using
           hstep (3 * tr_MT.length + tr_FS'.length) (3 * tr_MT.length + tr_FS.length) 1 (by omega))
     hMT hFS (s := ([], [])) (not_not.mpr (micaliGoodState_nil V L))
@@ -879,7 +881,7 @@ theorem exists_micaliCSProof_of_npRelation [DecidableEq α] {enc : α ↪ List B
       V.PolyTime enc ∧
       (∀ x, V.coins x ≤ c * (Nat.log 2 (enc x).length + 1)) ∧
       (∀ x ρ, ρ.length = V.coins x → (V.queries (x, ρ)).length ≤ d) ∧
-      ComputableInPolyTime compile (encPair enc encBits) encBits ∧
+      ComputableInPolyTime compile (encProd enc encBits) encBits ∧
       (∀ x, x ∈ R.language ↔ ∃ table, V.tableVerifier (x, table) = true) ∧
       (∀ x w, R.IsWitness x w → V.tableVerifier (x, compile (x, w)) = true) ∧
       (∀ x w, R.IsWitness x w →
