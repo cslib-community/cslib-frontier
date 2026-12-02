@@ -13,14 +13,14 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfe
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
-# Concrete DDH Bounds for CRS-Hybrid 1-out-of-2 Oblivious Transfer
+# Ideal-Sampling Concrete DDH Bounds for CRS-Hybrid 1-out-of-2 Oblivious Transfer
 
 This module assembles the honest-run completeness, abort correctness, exact `0`-error simulation
 for a corrupted sender, and concrete DDH-advantage bounds (`DDHAdv + q⁻¹`) for an honest sender,
-for `pvwOTProtocol` — a shifted-key variant of the dual-mode DDH cryptosystem of
-[PeikertVaikuntanathanWaters2008] (Sections 3–5) — against `fot Bool` with simulator `pvwOTSim` and
-the dummy adversary across all four static corruption sets in the single-session local
-$\mathcal{F}_{\mathrm{crs}}$-hybrid UC port model
+for the ideal-sampling protocol `pvwOTProtocolIdeal` — a shifted-key variant of the dual-mode DDH
+cryptosystem of [PeikertVaikuntanathanWaters2008] (Sections 3–5) — against `fot Bool` with
+simulator `pvwOTSimIdeal` and the dummy adversary across all four static corruption sets in the
+single-session local $\mathcal{F}_{\mathrm{crs}}$-hybrid UC port model
 (`CslibFrontier.Crypto.Protocols.UC.Execution`, #8377 / #5293). These concrete bounds are a step
 towards a positive counterpart of the plain-model impossibility result
 `not_realizes_fot_of_plainSenderOT` in `CslibFrontier/Crypto/Protocols/UC/ObliviousTransfer.lean`:
@@ -39,10 +39,10 @@ no `UC.Realizes` or `UC.Computational.EmulatesOn` statement is proved here.
   `DDHDistinguisher.IsPPT` hypothesis is assumed, and the efficiency witness of the reduction is
   deferred to follow-up work tracked in #8377 / #5293. Exact `0`-error simulation holds
   unconditionally even for unbounded environments whenever `0 ∈ C` (`C = {0}` or `C = {0, 1}`).
-  Unlike `CRSCommitment.Security`, all exponents here are drawn by the exact sampler `pvwUnifExp`;
-  follow-up work tracked in #8377 / #5293 will replace `pvwUnifExp` with
-  `PrimeOrderGroupFamily.sampleExp` (changing `pvwOTProtocol` and turning the exact `0`
-  corrupted-sender error into a statistical term) and prove asymptotic
+  Unlike `CRSCommitment.Security`, all exponents here are drawn by the exact sampler `pvwUnifExp`
+  (hence the `Ideal` / `_ideal` suffixes); follow-up work tracked in #8377 / #5293 will replace
+  `pvwUnifExp` with `PrimeOrderGroupFamily.sampleExp` (replacing `pvwOTProtocolIdeal` and turning
+  the exact `0` corrupted-sender error into a statistical term) and prove asymptotic
   `UC.Computational.EmulatesOn` composition (assuming `(F.order (d κ))⁻¹` is negligible).
 * **Authenticated channels and validation:** Honest-party messages on `1 → 0` (`deliverPK`) and
   `0 → 1` (`deliverCT`) are delivered authentically. Corrupted-receiver keys are validated with
@@ -57,15 +57,16 @@ no `UC.Realizes` or `UC.Computational.EmulatesOn` statement is proved here.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.eval_exec_pvwOT_honest_complete`: honest-run completeness with
+* `Cslib.Crypto.Protocols.UC.eval_exec_pvwOT_honest_complete_ideal`: honest-run completeness with
   probability `1` for every `msgs : OTMessages Bool`, `b : Bool`, `κ`, and `z`.
-* `Cslib.Crypto.Protocols.UC.eval_exec_pvwOT_abort_complete`: explicit abort delivers
+* `Cslib.Crypto.Protocols.UC.eval_exec_pvwOT_abort_complete_ideal`: explicit abort delivers
   `some .aborted` with probability `1`.
-* `Cslib.Crypto.Protocols.UC.advantage_pvwOT_dummy_sampled_le`: unified 4-corruption concrete bound
-  against `dummyAdversary` under any auxiliary-input sampler `draw`.
-* `Cslib.Crypto.Protocols.UC.advantage_pvwOT_dummy_le`: pointwise (`z : List Bool`) specialization.
-* `Cslib.Crypto.Protocols.UC.advantage_pvwOT_compSim_le`: arbitrary-adversary black-box corollary
-  using `compSim (pvwOTSim F d) A` and `absorbAdversary C A Z`.
+* `Cslib.Crypto.Protocols.UC.advantage_pvwOT_dummy_sampled_le_ideal`: unified 4-corruption concrete
+  bound against `dummyAdversary` under any auxiliary-input sampler `draw`.
+* `Cslib.Crypto.Protocols.UC.advantage_pvwOT_dummy_le_ideal`: pointwise (`z : List Bool`)
+  specialization.
+* `Cslib.Crypto.Protocols.UC.advantage_pvwOT_compSim_le_ideal`: arbitrary-adversary black-box
+  corollary using `compSim (pvwOTSimIdeal F d) A` and `absorbAdversary C A Z`.
 
 ## References
 
@@ -88,9 +89,9 @@ open scoped NNReal
 
 /-! ### Honest completeness and abort correctness -/
 
-/-- Canonical 7-step honest-execution environment (`C = ∅`) for `pvwOTProtocol`: sender `0` submits
-`msgs`, receiver `1` submits `b`, the dummy adversary relays `pk` and `ct`, and receiver `1` checks
-that its output is `some (.delivered (msgs.select b))`. -/
+/-- Canonical 7-step honest-execution environment (`C = ∅`) for `pvwOTProtocolIdeal`: sender `0`
+submits `msgs`, receiver `1` submits `b`, the dummy adversary relays `pk` and `ct`, and receiver
+`1` checks that its output is `some (.delivered (msgs.select b))`. -/
 @[expose] def honestPVWOTEnv (msgs : OTMessages Bool) (b : Bool) : PVWEnvironment := fun _ _ => do
   let _ ← ProbOracleComp.query (spec := PVWExecSpec) (.inl (0, .send msgs))
   let _ ← ProbOracleComp.query (spec := PVWExecSpec) (.inl (1, .choose b))
@@ -107,8 +108,8 @@ that its output is `some (.delivered (msgs.select b))`. -/
     | _ => return false
   | _ => return false
 
-/-- Canonical abort environment (`C = ∅`) for `pvwOTProtocol`: sender `0` submits `msgs`, receiver
-`1` submits `b`, the adversary aborts, and receiver `1` checks for `some .aborted`. -/
+/-- Canonical abort environment (`C = ∅`) for `pvwOTProtocolIdeal`: sender `0` submits `msgs`,
+receiver `1` submits `b`, the adversary aborts, and receiver `1` checks for `some .aborted`. -/
 @[expose] def abortPVWOTEnv (msgs : OTMessages Bool) (b : Bool) : PVWEnvironment := fun _ _ => do
   let _ ← ProbOracleComp.query (spec := PVWExecSpec) (.inl (0, .send msgs))
   let _ ← ProbOracleComp.query (spec := PVWExecSpec) (.inl (1, .choose b))
@@ -139,17 +140,17 @@ private theorem runFrom_fixedCRS_honest (F : DecodablePrimeOrderGroupFamily) (de
       decide_eq_true rfl]
   simp only [hconst, PMF.bind_const]
 
-/-- Library construction (no cited result; concrete step towards [PeikertVaikuntanathanWaters2008]
-in this library's static-corruption port model): honest-run completeness of
-`pvwOTProtocol` in the static-corruption, pull-based `fcrs`-hybrid port model with exact uniform
-exponent sampling (#8377 / #5293). With `C = ∅` and the dummy adversary relaying `pk` and `ct`,
-honest receiver `1` recovers `some (.delivered (msgs.select b))` with probability `1` for every
-`msgs`, `b`, `κ`, and `z`. -/
-theorem eval_exec_pvwOT_honest_complete (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (msgs : OTMessages Bool) (b : Bool) (κ : ℕ) (z : List Bool) :
-    (exec (pvwOTProtocol F d) (dummyAdversary 2 _ _) ∅ (honestPVWOTEnv msgs b) κ z).eval =
+/-- Library construction (no cited result; ideal-sampling concrete step towards
+[PeikertVaikuntanathanWaters2008] in this library's static-corruption port model): honest-run
+completeness of `pvwOTProtocolIdeal` in the static-corruption, pull-based `fcrs`-hybrid port model
+with exact uniform exponent sampling (#8377 / #5293). With `C = ∅` and the dummy adversary relaying
+`pk` and `ct`, honest receiver `1` recovers `some (.delivered (msgs.select b))` with probability
+`1` for every `msgs`, `b`, `κ`, and `z`. -/
+theorem eval_exec_pvwOT_honest_complete_ideal (F : DecodablePrimeOrderGroupFamily)
+    (d : ℕ → F.Desc) (msgs : OTMessages Bool) (b : Bool) (κ : ℕ) (z : List Bool) :
+    (exec (pvwOTProtocolIdeal F d) (dummyAdversary 2 _ _) ∅ (honestPVWOTEnv msgs b) κ z).eval =
       PMF.pure true := by
-  rw [exec_dummyAdversary, eval_exec_pvwOTProtocol_eq_fixedCRS, pvwRealCRS_eval]
+  rw [exec_dummyAdversary, eval_exec_pvwOTProtocolIdeal_eq_fixedCRS, pvwRealCRS_eval]
   simp only [PMF.bind_bind, PMF.pure_bind]
   have h : ∀ α y : ZMod (F.order (d κ)),
       ((pvwFixedCRSMachine F (d κ)
@@ -158,16 +159,17 @@ theorem eval_exec_pvwOT_honest_complete (F : DecodablePrimeOrderGroupFamily) (d 
     fun α y => runFrom_fixedCRS_honest F (d κ) α y msgs b
   simp only [h, PMF.bind_const]
 
-/-- Library construction (no cited result; concrete step towards [PeikertVaikuntanathanWaters2008]
-in this library's static-corruption port model): explicit abort correctness of
-`pvwOTProtocol` in the static-corruption, pull-based `fcrs`-hybrid port model (#8377 / #5293).
-Issuing `PVWNetQ.abort` before delivery yields `some .aborted` with probability `1`. -/
-theorem eval_exec_pvwOT_abort_complete (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (msgs : OTMessages Bool) (b : Bool) (κ : ℕ) (z : List Bool) :
-    (exec (pvwOTProtocol F d) (dummyAdversary 2 _ _) ∅ (abortPVWOTEnv msgs b) κ z).eval =
+/-- Library construction (no cited result; ideal-sampling concrete step towards
+[PeikertVaikuntanathanWaters2008] in this library's static-corruption port model): explicit abort
+correctness of `pvwOTProtocolIdeal` in the static-corruption, pull-based `fcrs`-hybrid port model
+with exact uniform exponent sampling (#8377 / #5293). Issuing `PVWNetQ.abort` before delivery yields
+`some .aborted` with probability `1`. -/
+theorem eval_exec_pvwOT_abort_complete_ideal (F : DecodablePrimeOrderGroupFamily)
+    (d : ℕ → F.Desc) (msgs : OTMessages Bool) (b : Bool) (κ : ℕ) (z : List Bool) :
+    (exec (pvwOTProtocolIdeal F d) (dummyAdversary 2 _ _) ∅ (abortPVWOTEnv msgs b) κ z).eval =
       PMF.pure true := by
   have h10 : (1 : Fin 2) ≠ 0 := by decide
-  rw [exec_dummyAdversary, eval_exec_pvwOTProtocol_eq_fixedCRS]
+  rw [exec_dummyAdversary, eval_exec_pvwOTProtocolIdeal_eq_fixedCRS]
   have h : ∀ crs : PVWCRS,
       ((pvwFixedCRSMachine F (d κ) crs ∅).run (abortPVWOTEnv msgs b κ z)).eval = PMF.pure true := by
     intro crs
@@ -182,26 +184,27 @@ theorem eval_exec_pvwOT_abort_complete (F : DecodablePrimeOrderGroupFamily) (d :
 
 /-! ### Unified four-corruption concrete advantage bounds -/
 
-/-- Library construction (no cited result; concrete step towards [PeikertVaikuntanathanWaters2008]
-in this library's static-corruption port model): unified four-corruption
-concrete distinguishing advantage bound for `pvwOTProtocol` against `fot Bool` with the single
-straight-line simulator `pvwOTSim` for the dummy adversary under any auxiliary-input sampler `draw`,
-in the static-corruption, pull-based single-session local `fcrs`-hybrid port model for every
-environment `Z` (no call bound is assumed), with authenticated honest channels,
-`DecodablePrimeOrderGroupFamily.isElem` validation on adversarial keys, explicit abort, and exact
-uniform exponent sampling (`pvwUnifExp`). The bound is `0` if `0 ∈ C` (`{0}`, `{0, 1}`), otherwise
-the DDH advantage of `pvwDDHDistinguisher F C Z draw` plus `(F.order (d κ))⁻¹` (`∅`, `{1}`). No
-`DDHDistinguisher.IsPPT` hypothesis is assumed, and the efficiency witness of the reduction is not
-proved here; strict-PPT certificates (switching `pvwUnifExp` to `PrimeOrderGroupFamily.sampleExp`)
-and asymptotic `UC.Computational.EmulatesOn` composition are deferred to follow-up work tracked in
-#8377 / #5293. -/
-theorem advantage_pvwOT_dummy_sampled_le (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (C : Finset (Fin 2)) (Z : PVWEnvironment) (draw : ℕ → ProbComp (List Bool)) (κ : ℕ) :
+/-- Library construction (no cited result; ideal-sampling concrete step towards
+[PeikertVaikuntanathanWaters2008] in this library's static-corruption port model): unified
+four-corruption concrete distinguishing advantage bound for `pvwOTProtocolIdeal` against `fot Bool`
+with the single straight-line simulator `pvwOTSimIdeal` for the dummy adversary under any
+auxiliary-input sampler `draw`, in the static-corruption, pull-based single-session local
+`fcrs`-hybrid port model for every environment `Z` (no call bound is assumed), with authenticated
+honest channels, `DecodablePrimeOrderGroupFamily.isElem` validation on adversarial keys, explicit
+abort, and exact uniform exponent sampling (`pvwUnifExp`). The bound is `0` if `0 ∈ C` (`{0}`,
+`{0, 1}`), otherwise the DDH advantage of `pvwDDHDistinguisher F C Z draw` plus `(F.order (d κ))⁻¹`
+(`∅`, `{1}`). No `DDHDistinguisher.IsPPT` hypothesis is assumed, and the efficiency witness of the
+reduction is not proved here; strict-PPT certificates (switching `pvwUnifExp` to
+`PrimeOrderGroupFamily.sampleExp`) and asymptotic `UC.Computational.EmulatesOn` composition are
+deferred to follow-up work tracked in #8377 / #5293. -/
+theorem advantage_pvwOT_dummy_sampled_le_ideal (F : DecodablePrimeOrderGroupFamily)
+    (d : ℕ → F.Desc) (C : Finset (Fin 2)) (Z : PVWEnvironment)
+    (draw : ℕ → ProbComp (List Bool)) (κ : ℕ) :
     Game.advantage
       ((draw κ).eval.bind fun z =>
-        (exec (pvwOTProtocol F d) (dummyAdversary 2 _ _) C Z κ z).eval)
+        (exec (pvwOTProtocolIdeal F d) (dummyAdversary 2 _ _) C Z κ z).eval)
       ((draw κ).eval.bind fun z =>
-        (exec (fot Bool).toProtocol (pvwOTSim F d) C Z κ z).eval) ≤
+        (exec (fot Bool).toProtocol (pvwOTSimIdeal F d) C Z κ z).eval) ≤
       if (0 : Fin 2) ∈ C then 0
       else
         Game.advantage
@@ -213,27 +216,27 @@ theorem advantage_pvwOT_dummy_sampled_le (F : DecodablePrimeOrderGroupFamily) (d
   by_cases h0 : (0 : Fin 2) ∈ C
   · simp only [h0, ↓reduceIte]
     have heq : ((draw κ).eval.bind fun z =>
-          (exec (pvwOTProtocol F d) (dummyAdversary 2 _ _) C Z κ z).eval) =
+          (exec (pvwOTProtocolIdeal F d) (dummyAdversary 2 _ _) C Z κ z).eval) =
         ((draw κ).eval.bind fun z =>
-          (exec (fot Bool).toProtocol (pvwOTSim F d) C Z κ z).eval) :=
-      congrArg _ (funext fun z => eval_exec_pvwOT_corruptSender F d h0 Z κ z)
+          (exec (fot Bool).toProtocol (pvwOTSimIdeal F d) C Z κ z).eval) :=
+      congrArg _ (funext fun z => eval_exec_pvwOT_corruptSender_ideal F d h0 Z κ z)
     rw [heq, Game.advantage_self]
   · simp only [h0, ↓reduceIte]
-    exact advantage_pvwOT_honestSender F d h0 Z draw κ
+    exact advantage_pvwOT_honestSender_ideal F d h0 Z draw κ
 
-/-- Library construction (no cited result; concrete step towards [PeikertVaikuntanathanWaters2008]
-in this library's static-corruption port model): pointwise (`z : List Bool`)
-unified four-corruption concrete advantage bound for `pvwOTProtocol` against `fot Bool` with
-`dummyAdversary` and `pvwOTSim`, in the static-corruption, pull-based `fcrs`-hybrid port model for
-every environment `Z` (no call bound is assumed): the bound is `0` if `0 ∈ C`, otherwise the DDH
-advantage of `pvwDDHDistinguisher F C Z (fun _ => pure z)` plus `(F.order (d κ))⁻¹`. Not Canetti
-(2020) ITM UC; authenticated honest channels, explicit abort, and exact uniform exponent sampling.
-No `DDHDistinguisher.IsPPT` hypothesis is assumed, and the efficiency witness is deferred to
-follow-up work tracked in #8377 / #5293. -/
-theorem advantage_pvwOT_dummy_le (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
+/-- Library construction (no cited result; ideal-sampling concrete step towards
+[PeikertVaikuntanathanWaters2008] in this library's static-corruption port model): pointwise
+(`z : List Bool`) unified four-corruption concrete advantage bound for `pvwOTProtocolIdeal` against
+`fot Bool` with `dummyAdversary` and `pvwOTSimIdeal`, in the static-corruption, pull-based
+`fcrs`-hybrid port model for every environment `Z` (no call bound is assumed): the bound is `0` if
+`0 ∈ C`, otherwise the DDH advantage of `pvwDDHDistinguisher F C Z (fun _ => pure z)` plus
+`(F.order (d κ))⁻¹`. Not Canetti (2020) ITM UC; authenticated honest channels, explicit abort, and
+exact uniform exponent sampling. No `DDHDistinguisher.IsPPT` hypothesis is assumed, and the
+efficiency witness is deferred to follow-up work tracked in #8377 / #5293. -/
+theorem advantage_pvwOT_dummy_le_ideal (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (C : Finset (Fin 2)) (Z : PVWEnvironment) (κ : ℕ) (z : List Bool) :
-    advantage (pvwOTProtocol F d) (fot Bool).toProtocol (dummyAdversary 2 _ _)
-      (pvwOTSim F d) C Z κ z ≤
+    advantage (pvwOTProtocolIdeal F d) (fot Bool).toProtocol (dummyAdversary 2 _ _)
+      (pvwOTSimIdeal F d) C Z κ z ≤
       if (0 : Fin 2) ∈ C then 0
       else
         Game.advantage
@@ -243,24 +246,25 @@ theorem advantage_pvwOT_dummy_le (F : DecodablePrimeOrderGroupFamily) (d : ℕ �
             (pvwDDHDistinguisher F C Z (fun _ => pure z)) κ) +
         (F.order (d κ) : ℝ≥0)⁻¹ := by
   simpa only [advantage, ProbComp.eval_pure, PMF.pure_bind] using
-    advantage_pvwOT_dummy_sampled_le F d C Z (fun _ => pure z) κ
+    advantage_pvwOT_dummy_sampled_le_ideal F d C Z (fun _ => pure z) κ
 
-/-- Library construction (no cited result; concrete step towards [PeikertVaikuntanathanWaters2008]
-in this library's static-corruption port model): arbitrary-adversary
-black-box concrete advantage corollary for `pvwOTProtocol` against `fot Bool` via
-`compSim (pvwOTSim F d) A` and `absorbAdversary C A Z`, in the static-corruption, pull-based
-`fcrs`-hybrid port model for every environment `Z` (no call bound is assumed): the bound is `0` if
-`0 ∈ C`, otherwise the DDH advantage of
+/-- Library construction (no cited result; ideal-sampling concrete step towards
+[PeikertVaikuntanathanWaters2008] in this library's static-corruption port model):
+arbitrary-adversary black-box concrete advantage corollary for `pvwOTProtocolIdeal` against
+`fot Bool` via `compSim (pvwOTSimIdeal F d) A` and `absorbAdversary C A Z`, in the
+static-corruption, pull-based `fcrs`-hybrid port model for every environment `Z` (no call bound is
+assumed): the bound is `0` if `0 ∈ C`, otherwise the DDH advantage of
 `pvwDDHDistinguisher F C (absorbAdversary C A Z) (fun _ => pure z)` plus `(F.order (d κ))⁻¹`. Not
 Canetti (2020) ITM UC; authenticated honest channels, explicit abort, and exact uniform exponent
 sampling. No `DDHDistinguisher.IsPPT` hypothesis is assumed, and the efficiency witness is deferred
 to follow-up work tracked in #8377 / #5293. -/
-theorem advantage_pvwOT_compSim_le {AdvQ AdvR : Type} (F : DecodablePrimeOrderGroupFamily)
+theorem advantage_pvwOT_compSim_le_ideal {AdvQ AdvR : Type} (F : DecodablePrimeOrderGroupFamily)
     (d : ℕ → F.Desc)
     (A : ExecAdversary 2 (OTInput Bool) (OTOutput Bool) PVWFullNetQ PVWFullNetR AdvQ AdvR)
     (C : Finset (Fin 2)) (Z : Environment 2 (OTInput Bool) (OTOutput Bool) AdvQ AdvR)
     (κ : ℕ) (z : List Bool) :
-    advantage (pvwOTProtocol F d) (fot Bool).toProtocol A (compSim (pvwOTSim F d) A) C Z κ z ≤
+    advantage (pvwOTProtocolIdeal F d) (fot Bool).toProtocol A
+        (compSim (pvwOTSimIdeal F d) A) C Z κ z ≤
       if (0 : Fin 2) ∈ C then 0
       else
         Game.advantage
@@ -270,6 +274,6 @@ theorem advantage_pvwOT_compSim_le {AdvQ AdvR : Type} (F : DecodablePrimeOrderGr
             (pvwDDHDistinguisher F C (absorbAdversary C A Z) (fun _ => pure z)) κ) +
         (F.order (d κ) : ℝ≥0)⁻¹ := by
   rw [advantage_compSim]
-  exact advantage_pvwOT_dummy_le F d C (absorbAdversary C A Z) κ z
+  exact advantage_pvwOT_dummy_le_ideal F d C (absorbAdversary C A Z) κ z
 
 end Cslib.Crypto.Protocols.UC

@@ -20,7 +20,7 @@ import CslibFrontier.Probability.PMF.Uniform
 Defines a shifted-key variant of the dual-mode DDH cryptosystem of
 [PeikertVaikuntanathanWaters2008] (Sections 3–5) over `PrimeOrderGroupFamily`: the exact uniform
 exponent sampler `pvwUnifExp`, core wire record types (`PVWCRS`, `PVWRecvMsg`, `PVWCiphertext`,
-`PVWSendMsg`), decryption-mode and reference messy-mode CRS samplers, encryption/decryption/choice-
+`PVWSendMsg`), the decryption-mode CRS sampler `pvwRealCRS`, encryption/decryption/choice-
 extraction primitives, exact algebraic decryption correctness (`pvw_decrypt_correct`), and the 2×2
 determinant messy-branch uniformity lemma (`messy_branch_uniform`, `pvwEncryptBranch_messy_eq`).
 
@@ -30,8 +30,8 @@ Over `F : PrimeOrderGroupFamily` with `desc := d κ`, prime `q := F.order desc`,
 `g := F.generator desc`:
 
 * **CRS (`PVWCRS`)**: Triple `(h, u, v)` of encoded group elements beside the fixed generator `g`.
-  Real setup `pvwRealCRS` uses *decryption mode* `(α • g, y • g, (α * y) • g)`; the reference
-  *messy-mode* sampler `pvwMessyCRS` uses `(α • g, y • g, z • g)`.
+  Real setup `pvwRealCRS` uses *decryption mode* `(α • g, y • g, (α * y) • g)`; the simulator's
+  *messy mode* (`C = {1}`) uses `pvwCRSOfExponents` with independent `(α • g, y • g, z • g)`.
 * **Receiver key (`pvwChoosePK`)**: Given choice `b` and uniform `r ← ZMod q`, outputs
   `(r • g, r • h)` for `false` and `(r • g + u, r • h + v)` for `true`.
 * **Sender encryption (`pvwEncryptBranch`, `pvwEncryptPair`)**: Branch `false` uses `(A, B)` and
@@ -72,12 +72,11 @@ Compared with the DDH instantiation of [PeikertVaikuntanathanWaters2008] (Sectio
 * `Cslib.Crypto.Protocols.UC.PVWCRS`, `Cslib.Crypto.Protocols.UC.PVWRecvMsg`,
   `Cslib.Crypto.Protocols.UC.PVWCiphertext`, `Cslib.Crypto.Protocols.UC.PVWSendMsg`: wire records.
 * `Cslib.Crypto.Protocols.UC.pvwCRSOfExponents`, `Cslib.Crypto.Protocols.UC.pvwRealCRS`,
-  `Cslib.Crypto.Protocols.UC.pvwMessyCRS`, `Cslib.Crypto.Protocols.UC.pvwWordSub`,
-  `Cslib.Crypto.Protocols.UC.pvwEncodeBit`, `Cslib.Crypto.Protocols.UC.pvwDecodeBit`,
-  `Cslib.Crypto.Protocols.UC.pvwChoosePK`, `Cslib.Crypto.Protocols.UC.pvwBranchPK`,
-  `Cslib.Crypto.Protocols.UC.pvwEncryptBranch`, `Cslib.Crypto.Protocols.UC.pvwEncryptPair`,
-  `Cslib.Crypto.Protocols.UC.pvwSampleEncPair`, `Cslib.Crypto.Protocols.UC.pvwDecrypt`,
-  `Cslib.Crypto.Protocols.UC.pvwExtractChoice`.
+  `Cslib.Crypto.Protocols.UC.pvwWordSub`, `Cslib.Crypto.Protocols.UC.pvwEncodeBit`,
+  `Cslib.Crypto.Protocols.UC.pvwDecodeBit`, `Cslib.Crypto.Protocols.UC.pvwChoosePK`,
+  `Cslib.Crypto.Protocols.UC.pvwBranchPK`, `Cslib.Crypto.Protocols.UC.pvwEncryptBranch`,
+  `Cslib.Crypto.Protocols.UC.pvwEncryptPair`, `Cslib.Crypto.Protocols.UC.pvwSampleEncPair`,
+  `Cslib.Crypto.Protocols.UC.pvwDecrypt`, `Cslib.Crypto.Protocols.UC.pvwExtractChoice`.
 
 ## Main results
 
@@ -173,16 +172,6 @@ structure PVWSendMsg : Type where
   let wg := F.encode desc (F.generator desc); let wh := F.smul (desc, α, wg)
   return { h := wh, u := F.smul (desc, y, wg), v := F.smul (desc, y, wh) }
 
-/-- Reference messy-mode CRS sampler: `(α • g, y • g, z • g)` for independent uniform
-`α, y, z`. `pvwOTSimAt` draws the same triple inline when `C = {1}` to retain `α`
-(see `pvwOTSimAt_init_crs_corruptReceiver_eval`). -/
-@[expose] def pvwMessyCRS (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (κ : ℕ) :
-    ProbComp PVWCRS := do
-  let desc := d κ
-  let α ← pvwUnifExp (F.order desc); let y ← pvwUnifExp (F.order desc)
-  let z ← pvwUnifExp (F.order desc); let wg := F.encode desc (F.generator desc)
-  return { h := F.smul (desc, α, wg), u := F.smul (desc, y, wg), v := F.smul (desc, z, wg) }
-
 /-- Word-level group subtraction `x - y`, computed as `x + (q - 1) • y`. -/
 @[expose] def pvwWordSub (F : PrimeOrderGroupFamily) (desc : F.Desc) (x y : List Bool) :
     List Bool :=
@@ -277,16 +266,6 @@ theorem pvwRealCRS_eval (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (κ : �
           PMF.pure (pvwCRSOfExponents F (d κ) α y (α * y)) := by
   simp only [pvwRealCRS, ProbComp.eval_bind, ProbComp.eval_pure, bind_eval_pvwUnifExp,
     F.smul_encode, ZMod.natCast_zmod_val, smul_smul, pvwCRSOfExponents, mul_comm]
-
-/-- Canonical evaluation law of `pvwMessyCRS`. -/
-theorem pvwMessyCRS_eval (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (κ : ℕ) :
-    (pvwMessyCRS F d κ).eval =
-      (PMF.uniformOfFintype (ZMod (F.order (d κ)))).bind fun α =>
-        (PMF.uniformOfFintype (ZMod (F.order (d κ)))).bind fun y =>
-          (PMF.uniformOfFintype (ZMod (F.order (d κ)))).bind fun z =>
-            PMF.pure (pvwCRSOfExponents F (d κ) α y z) := by
-  simp only [pvwMessyCRS, ProbComp.eval_bind, ProbComp.eval_pure, bind_eval_pvwUnifExp,
-    F.smul_encode, ZMod.natCast_zmod_val, pvwCRSOfExponents]
 
 private theorem pvwChoosePK_crsOfExponents (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (α y z : ZMod (F.order desc)) (b : Bool) (r : ℕ) :

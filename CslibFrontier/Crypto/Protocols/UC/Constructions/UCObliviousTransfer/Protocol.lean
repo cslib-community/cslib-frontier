@@ -11,34 +11,35 @@ public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Crypto.Protocols.UC.Composition
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.DualMode
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.CRS
+import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Shifted-Key Dual-Mode DDH 1-out-of-2 OT Protocol, Simulator, and Call Budgets
 
-Defines the network and state types, the local $\mathcal{F}_{\mathrm{crs}}$-hybrid protocol
-`pvwOTHybrid` / `pvwOTProtocol`, the unified straight-line dummy-adversary simulator `pvwOTSim`,
-the fixed-CRS closed execution machine `pvwFixedCRSMachine`, and constant polynomial call-budget
-proofs (`5`, `20`, `8`) for a shifted-key variant of the dual-mode DDH cryptosystem of
-[PeikertVaikuntanathanWaters2008] (Sections 3–5) in the single-session local
+Defines the network and state types, the ideal-sampling local $\mathcal{F}_{\mathrm{crs}}$-hybrid
+protocol `pvwOTHybridIdeal` / `pvwOTProtocolIdeal`, the unified straight-line dummy-adversary
+simulator `pvwOTSimIdeal`, the fixed-CRS closed execution machine `pvwFixedCRSMachine`, and
+constant polynomial call-budget proofs (`5`, `20`, `8`) for a shifted-key variant of the dual-mode
+DDH cryptosystem of [PeikertVaikuntanathanWaters2008] (Sections 3–5) in the single-session local
 $\mathcal{F}_{\mathrm{crs}}$-hybrid UC port model (#8377 / #5293).
 
 ## Modelling notes
 
-* **Exact uniform exponents**: Setup, parties, and simulator draw exponents via `pvwUnifExp`
-  (`Fin.val <$> ProbComp.unifFin (q - 1)`, cost `1` per draw). Replacing `pvwUnifExp` with
-  `PrimeOrderGroupFamily.sampleExp` for strict-PPT `UC.Computational.EmulatesOn` certificates is
-  deferred to follow-up work tracked in #8377 / #5293; that change modifies `pvwOTProtocol` and
-  turns the exact `0` corrupted-sender simulation error into a statistical term.
+* **Exact uniform exponents (ideal sampling)**: Setup, parties, and simulator draw exponents via
+  `pvwUnifExp` (`Fin.val <$> ProbComp.unifFin (q - 1)`, cost `1` per draw). Replacing `pvwUnifExp`
+  with `PrimeOrderGroupFamily.sampleExp` for strict-PPT `UC.Computational.EmulatesOn` certificates
+  is deferred to follow-up work tracked in #8377 / #5293; that change replaces `pvwOTProtocolIdeal`
+  and turns the exact `0` corrupted-sender simulation error into a statistical term.
 * **Authenticated channels and validation**: Honest `1 → 0` (`deliverPK`) and `0 → 1` (`deliverCT`)
   messages are authenticated. Only a corrupted receiver's public key (`1 ∈ C`) is validated via
   `DecodablePrimeOrderGroupFamily.isElem`; an honest receiver applies total word decryption
   (`pvwDecrypt`) to any delivered ciphertext word pair without validating membership and never
   aborts on malformed ciphertexts.
 * **Explicit abort**: `PVWNetQ.abort` mirrors `fot`'s explicit `OTBackdoor.abort` / `.aborted`.
-* **Unified static simulator**: `pvwOTSim` receives `C` at init: decryption mode with dual trapdoor
-  `(w, w - y)` when `0 ∈ C`, messy mode with trapdoor `α` when `C = {1}`, and decryption mode with
-  random key `(w₁ • g, w₂ • g)` (both branches messy when `w₂ ≠ α * w₁`) when `C = ∅`.
+* **Unified static simulator**: `pvwOTSimIdeal` receives `C` at init: decryption mode with dual
+  trapdoor `(w, w - y)` when `0 ∈ C`, messy mode with trapdoor `α` when `C = {1}`, and decryption
+  mode with random key `(w₁ • g, w₂ • g)` (both branches messy when `w₂ ≠ α * w₁`) when `C = ∅`.
 
 ## Main definitions
 
@@ -48,17 +49,15 @@ $\mathcal{F}_{\mathrm{crs}}$-hybrid UC port model (#8377 / #5293).
   `Cslib.Crypto.Protocols.UC.PVWAdversary`, `Cslib.Crypto.Protocols.UC.PVWRecvChoice`,
   `Cslib.Crypto.Protocols.UC.PVWState`, `Cslib.Crypto.Protocols.UC.PVWSimPK`,
   `Cslib.Crypto.Protocols.UC.PVWSimState`.
-* `Cslib.Crypto.Protocols.UC.pvwOTHybridAt`, `Cslib.Crypto.Protocols.UC.pvwOTHybrid`,
-  `Cslib.Crypto.Protocols.UC.pvwOTProtocol`, `Cslib.Crypto.Protocols.UC.pvwOTSimAt`,
-  `Cslib.Crypto.Protocols.UC.pvwOTSim`, `Cslib.Crypto.Protocols.UC.pvwFixedCRSMachine`.
+* `Cslib.Crypto.Protocols.UC.pvwOTHybridAtIdeal`, `Cslib.Crypto.Protocols.UC.pvwOTHybridIdeal`,
+  `Cslib.Crypto.Protocols.UC.pvwOTProtocolIdeal`, `Cslib.Crypto.Protocols.UC.pvwOTSimAtIdeal`,
+  `Cslib.Crypto.Protocols.UC.pvwOTSimIdeal`, `Cslib.Crypto.Protocols.UC.pvwFixedCRSMachine`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.pvwOTSimAt_init_crs_corruptReceiver_eval`: links the simulator's
-  initial messy-mode CRS draw (`C = {1}`) to `pvwMessyCRS`.
-* `Cslib.Crypto.Protocols.UC.pvwOTHybrid_polyBounded`,
-  `Cslib.Crypto.Protocols.UC.pvwOTProtocol_polyBounded`,
-  `Cslib.Crypto.Protocols.UC.pvwOTSim_polyBounded`: constant polynomial call budgets.
+* `Cslib.Crypto.Protocols.UC.pvwOTHybridIdeal_polyBounded`,
+  `Cslib.Crypto.Protocols.UC.pvwOTProtocolIdeal_polyBounded`,
+  `Cslib.Crypto.Protocols.UC.pvwOTSimIdeal_polyBounded`: constant polynomial call budgets.
 
 ## References
 
@@ -96,18 +95,18 @@ inductive PVWNetR : Type
   | ack
   deriving DecidableEq, Repr
 
-/-- Full network query type of `pvwOTProtocol` (OT channel plus routed `fcrs` port). -/
+/-- Full network query type of `pvwOTProtocolIdeal` (OT channel plus routed `fcrs` port). -/
 abbrev PVWFullNetQ : Type := PVWNetQ ⊕ RoutedNetQ 2 Unit Unit
 
-/-- Full network reply type of `pvwOTProtocol` (OT channel plus routed `fcrs` port). -/
+/-- Full network reply type of `pvwOTProtocolIdeal` (OT channel plus routed `fcrs` port). -/
 abbrev PVWFullNetR : Type := PVWNetR ⊕ RoutedNetR PVWCRS PVWCRS
 
-/-- Environment oracle specification for dummy-adversary `pvwOTProtocol` executions. -/
+/-- Environment oracle specification for dummy-adversary `pvwOTProtocolIdeal` executions. -/
 abbrev PVWExecSpec :=
   execSpec 2 (OTInput Bool) (OTOutput Bool)
     (RoutedNetQ 2 (OTInput Bool) PVWFullNetQ) (RoutedNetR (OTOutput Bool) PVWFullNetR)
 
-/-- Environment type for dummy-adversary `pvwOTProtocol` executions. -/
+/-- Environment type for dummy-adversary `pvwOTProtocolIdeal` executions. -/
 abbrev PVWEnvironment : Type :=
   Environment 2 (OTInput Bool) (OTOutput Bool)
     (RoutedNetQ 2 (OTInput Bool) PVWFullNetQ) (RoutedNetR (OTOutput Bool) PVWFullNetR)
@@ -127,7 +126,7 @@ structure PVWRecvChoice : Type where
   pk : PVWRecvMsg
   deriving DecidableEq, Repr
 
-/-- Joint party state of `pvwOTHybridAt` and `pvwFixedCRSMachine`. -/
+/-- Joint party state of `pvwOTHybridAtIdeal` and `pvwFixedCRSMachine`. -/
 structure PVWState : Type where
   /-- Honest sender `0`'s message pair, write-once. -/
   senderMsgs : Option (OTMessages Bool) := none
@@ -139,7 +138,7 @@ structure PVWState : Type where
   recvOut : Option (OTOutput Bool) := none
   deriving DecidableEq, Repr
 
-/-- Lazily sampled simulated receiver key stored by `pvwOTSim`. -/
+/-- Lazily sampled simulated receiver key stored by `pvwOTSimIdeal`. -/
 structure PVWSimPK : Type where
   /-- Simulated key `(A, B)`. -/
   pk : PVWRecvMsg
@@ -147,7 +146,7 @@ structure PVWSimPK : Type where
   trap : ℕ
   deriving DecidableEq, Repr
 
-/-- Internal state of the unified straight-line simulator `pvwOTSim`. -/
+/-- Internal state of the unified straight-line simulator `pvwOTSimIdeal`. -/
 structure PVWSimState : Type where
   /-- Simulated CRS triple `(h, u, v)`. -/
   crs : PVWCRS
@@ -165,8 +164,9 @@ structure PVWSimState : Type where
 
 /-! ### `F_crs`-hybrid protocol, unified simulator, and fixed-CRS machine -/
 
-/-- Dual-mode DDH 1-out-of-2 OT hybrid protocol at a fixed group description `desc`. -/
-@[expose] def pvwOTHybridAt (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
+/-- Ideal-sampling dual-mode DDH 1-out-of-2 OT hybrid protocol at a fixed group description
+`desc`. -/
+@[expose] def pvwOTHybridAtIdeal (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (C : Finset (Fin 2)) :
     Machine (partySpec 2 Unit PVWCRS)
       (protocolSpec 2 (OTInput Bool) (OTOutput Bool) PVWNetQ PVWNetR) where
@@ -224,18 +224,20 @@ structure PVWSimState : Type where
       | none => pure (.ack, { st with recvOut := some .aborted })
       | some _ => pure (.ack, st)
 
-/-- The `fcrs`-hybrid PVW08 OT protocol over parameter family `d : ℕ → F.Desc`. -/
-@[expose] def pvwOTHybrid (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) :
+/-- Ideal-sampling `fcrs`-hybrid PVW08 OT protocol over parameter family `d : ℕ → F.Desc`. -/
+@[expose] def pvwOTHybridIdeal (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) :
     HybridProtocol 2 (OTInput Bool) (OTOutput Bool) PVWNetQ PVWNetR Unit PVWCRS :=
-  fun κ C => pvwOTHybridAt F (d κ) C
+  fun κ C => pvwOTHybridAtIdeal F (d κ) C
 
-/-- Full composed `fcrs`-hybrid PVW08 1-out-of-2 OT protocol. -/
-@[expose] def pvwOTProtocol (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) :
+/-- Full composed ideal-sampling `fcrs`-hybrid PVW08 1-out-of-2 OT protocol (draws exact uniform
+exponents via `pvwUnifExp`). -/
+@[expose] def pvwOTProtocolIdeal (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) :
     Protocol 2 (OTInput Bool) (OTOutput Bool) PVWFullNetQ PVWFullNetR :=
-  compose (pvwOTHybrid F d) (fcrs 2 (pvwRealCRS F.toPrimeOrderGroupFamily d)).toProtocol
+  compose (pvwOTHybridIdeal F d) (fcrs 2 (pvwRealCRS F.toPrimeOrderGroupFamily d)).toProtocol
 
-/-- Unified straight-line dummy-adversary simulator at fixed group description `desc`. -/
-@[expose] def pvwOTSimAt (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
+/-- Unified straight-line ideal-sampling dummy-adversary simulator at fixed group description
+`desc`. -/
+@[expose] def pvwOTSimAtIdeal (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (C : Finset (Fin 2)) :
     Machine
       (netSpec (RoutedNetQ 2 (OTInput Bool) OTBackdoor)
@@ -348,22 +350,12 @@ structure PVWSimState : Type where
       if (1 : Fin 2) ∈ C || st.recDone then pure (.inr (.inl .ack), st)
       else do let _ ← queryNet (.inr .abort); pure (.inr (.inl .ack), { st with recDone := true })
 
-/-- Unified straight-line dummy-adversary simulator for `pvwOTProtocol` against `fot Bool`. -/
-@[expose] def pvwOTSim (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) : PVWAdversary :=
-  fun κ C => pvwOTSimAt F (d κ) C
+/-- Unified straight-line ideal-sampling dummy-adversary simulator for `pvwOTProtocolIdeal` against
+`fot Bool`. -/
+@[expose] def pvwOTSimIdeal (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) : PVWAdversary :=
+  fun κ C => pvwOTSimAtIdeal F (d κ) C
 
-/-- For `C = {1}`, the CRS component of `pvwOTSimAt`'s initial state has the same distribution as
-the reference messy-mode CRS sampler `pvwMessyCRS`. -/
-theorem pvwOTSimAt_init_crs_corruptReceiver_eval (F : DecodablePrimeOrderGroupFamily)
-    (d : ℕ → F.Desc) (κ : ℕ) :
-    ((pvwOTSimAt F (d κ) {1}).init.eval).map PVWSimState.crs =
-      (pvwMessyCRS F.toPrimeOrderGroupFamily d κ).eval := by
-  have hcond : (decide ((0 : Fin 2) ∉ ({1} : Finset (Fin 2))) &&
-      decide ((1 : Fin 2) ∈ ({1} : Finset (Fin 2)))) = true := by decide
-  simp only [pvwOTSimAt, pvwMessyCRS, hcond, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.map_bind, PMF.pure_map]
-
-/-- Closed execution machine for `pvwOTProtocol` with a fixed `crs : PVWCRS`. -/
+/-- Closed execution machine for `pvwOTProtocolIdeal` with a fixed `crs : PVWCRS`. -/
 @[expose] def pvwFixedCRSMachine (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (crs : PVWCRS) (C : Finset (Fin 2)) : Machine OracleSpec.empty PVWExecSpec where
   State := PVWState
@@ -423,7 +415,7 @@ theorem pvwOTSimAt_init_crs_corruptReceiver_eval (F : DecodablePrimeOrderGroupFa
 
 /-- `pvwUnifExp q` makes at most `1` coin call. -/
 private theorem isQueryBounded_pvwUnifExp (q : ℕ) : (pvwUnifExp q).IsQueryBounded 1 :=
-  (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query (q - 1))
+  (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbComp.isQueryBounded_unifFin (q - 1))
 
 private theorem isQueryBounded_pvwSampleEncPair (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (crs : PVWCRS) (pk : PVWRecvMsg) (msgs : OTMessages Bool) :
@@ -451,13 +443,13 @@ private theorem isQueryBounded_pvwRealCRS (F : PrimeOrderGroupFamily) (d : ℕ �
   ((isQueryBounded_pvwUnifExp _).bind fun _ =>
     (isQueryBounded_pvwUnifExp _).bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
 
-/-- `pvwOTHybrid` has constant per-activation call budget `5`. -/
-theorem pvwOTHybrid_polyBounded (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) :
-    (pvwOTHybrid F d).PolyBounded 5 := fun κ C => by
+/-- `pvwOTHybridIdeal` has constant per-activation call budget `5`. -/
+theorem pvwOTHybridIdeal_polyBounded (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) :
+    (pvwOTHybridIdeal F d).PolyBounded 5 := fun κ C => by
   simp only [Polynomial.eval_ofNat]
   refine ⟨OracleComp.IsCostBounded.pure _ 5, fun q st => ?_⟩
   rcases q with ⟨i, x⟩ | (⟨⟩ | pk | ⟨⟩ | ct | ⟨⟩) <;>
-    dsimp only [pvwOTHybrid, pvwOTHybridAt, StateT.run]
+    dsimp only [pvwOTHybridIdeal, pvwOTHybridAtIdeal, StateT.run]
   · split_ifs
     · exact OracleComp.IsCostBounded.pure _ 5
     · cases x <;> cases st.senderMsgs <;> exact OracleComp.IsCostBounded.pure _ 5
@@ -479,38 +471,36 @@ theorem pvwOTHybrid_polyBounded (F : DecodablePrimeOrderGroupFamily) (d : ℕ �
       cases st.senderMsgs <;> cases st.senderCT <;>
         try exact OracleComp.IsCostBounded.pure _ 5
       dsimp only
-      split_ifs <;> try exact OracleComp.IsCostBounded.pure _ 5
-      · apply qb_query; intro r
+      cases (if (1 : Fin 2) ∈ C then F.isElem (d κ, pk.a) && F.isElem (d κ, pk.b)
+        else st.recvChoice.map (·.pk) == some pk) with
+      | false => exact OracleComp.IsCostBounded.pure _ 5
+      | true =>
+        apply qb_query; intro r
         cases r with
         | none => exact OracleComp.IsCostBounded.pure _ 4
         | some _ =>
           exact qb_sample (isQueryBounded_pvwSampleEncPair ..)
-            (fun _ => OracleComp.IsCostBounded.pure _ 0)
-      · apply qb_query; intro r
-        cases r with
-        | none => exact OracleComp.IsCostBounded.pure _ 4
-        | some _ =>
-          exact qb_sample (isQueryBounded_pvwSampleEncPair ..)
-            (fun _ => OracleComp.IsCostBounded.pure _ 0)
+            fun _ => OracleComp.IsCostBounded.pure _ 0
   · exact OracleComp.IsCostBounded.pure _ 5
   · split_ifs <;> cases st.recvOut <;> cases st.recvChoice <;>
       exact OracleComp.IsCostBounded.pure _ 5
   · split_ifs; · exact OracleComp.IsCostBounded.pure _ 5
     cases st.recvOut <;> exact OracleComp.IsCostBounded.pure _ 5
 
-/-- `pvwOTProtocol` has constant per-activation call budget `20`. -/
-theorem pvwOTProtocol_polyBounded (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) :
-    (pvwOTProtocol F d).PolyBounded 20 := by
+/-- `pvwOTProtocolIdeal` has constant per-activation call budget `20`. -/
+theorem pvwOTProtocolIdeal_polyBounded (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) :
+    (pvwOTProtocolIdeal F d).PolyBounded 20 := by
   have hfcrs : (fcrs 2 (pvwRealCRS F.toPrimeOrderGroupFamily d)).toProtocol.PolyBounded 2 :=
     fcrs_polyBounded fun κ => by
       simp only [Polynomial.eval_ofNat]; exact isQueryBounded_pvwRealCRS ..
-  intro κ C; exact (compose_polyBounded (pvwOTHybrid_polyBounded F d) hfcrs κ C).mono (by simp)
+  intro κ C
+  exact (compose_polyBounded (pvwOTHybridIdeal_polyBounded F d) hfcrs κ C).mono (by simp)
 
-private theorem pvwOTSimAt_deliverPK_qb (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
+private theorem pvwOTSimAtIdeal_deliverPK_qb (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (C : Finset (Fin 2)) (pk : PVWRecvMsg) (st : PVWSimState) :
     OracleComp.IsQueryBounded
-      (((pvwOTSimAt F desc C).handle (.inr (.inl (.deliverPK pk)))).run st) 8 := by
-  dsimp only [pvwOTSimAt, StateT.run, queryNet]
+      (((pvwOTSimAtIdeal F desc C).handle (.inr (.inl (.deliverPK pk)))).run st) 8 := by
+  dsimp only [pvwOTSimAtIdeal, StateT.run, queryNet]
   by_cases h0 : (0 : Fin 2) ∈ C
   · simp only [h0, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ 8
   · simp only [h0, ↓reduceIte]
@@ -550,12 +540,12 @@ private theorem pvwOTSimAt_deliverPK_qb (F : DecodablePrimeOrderGroupFamily) (de
                 · exact OracleComp.IsCostBounded.pure _ 4).mono (by omega)
         · exact OracleComp.IsCostBounded.pure _ 7
 
-/-- `pvwOTSim` has constant per-activation call budget `8`. -/
-theorem pvwOTSim_polyBounded (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) :
-    (pvwOTSim F d).PolyBounded 8 := fun κ C => by
+/-- `pvwOTSimIdeal` has constant per-activation call budget `8`. -/
+theorem pvwOTSimIdeal_polyBounded (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) :
+    (pvwOTSimIdeal F d).PolyBounded 8 := fun κ C => by
   simp only [Polynomial.eval_ofNat]
   refine ⟨?_, fun q st => ?_⟩
-  · dsimp only [pvwOTSim, pvwOTSimAt]; split_ifs
+  · dsimp only [pvwOTSimIdeal, pvwOTSimAtIdeal]; split_ifs
     · exact ((isQueryBounded_pvwUnifExp _).bind fun _ => (isQueryBounded_pvwUnifExp _).bind fun _ =>
         (isQueryBounded_pvwUnifExp _).bind fun _ =>
           OracleComp.IsCostBounded.pure _ 0).mono (by omega)
@@ -563,7 +553,7 @@ theorem pvwOTSim_polyBounded (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F
         OracleComp.IsCostBounded.pure _ 0).mono (by omega)
   · rcases q with _ | (⟨⟩ | pk | ⟨⟩ | ct | ⟨⟩) | ⟨_, ⟨⟩⟩ | ⟨⟩ <;>
       try exact OracleComp.IsCostBounded.pure _ 8
-    · dsimp only [pvwOTSim, pvwOTSimAt, StateT.run, queryNet]
+    · dsimp only [pvwOTSimIdeal, pvwOTSimAtIdeal, StateT.run, queryNet]
       by_cases h1 : (1 : Fin 2) ∈ C
       · simp only [h1, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ 8
       · simp only [h1, ↓reduceIte]; cases st.simPK with
@@ -578,8 +568,8 @@ theorem pvwOTSim_polyBounded (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F
               qb_sample (isQueryBounded_pvwUnifExp _) fun _ =>
                 OracleComp.IsCostBounded.pure _ 0).mono (by omega)
           · exact OracleComp.IsCostBounded.pure _ 7
-    · exact pvwOTSimAt_deliverPK_qb F (d κ) C pk st
-    · dsimp only [pvwOTSim, pvwOTSimAt, StateT.run, queryNet]
+    · exact pvwOTSimAtIdeal_deliverPK_qb F (d κ) C pk st
+    · dsimp only [pvwOTSimIdeal, pvwOTSimAtIdeal, StateT.run, queryNet]
       split_ifs
       · exact OracleComp.IsCostBounded.pure _ 8
       · apply qb_query; intro r
@@ -599,7 +589,7 @@ theorem pvwOTSim_polyBounded (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F
         · exact OracleComp.IsCostBounded.pure _ 7
       · apply qb_query; intro _; exact OracleComp.IsCostBounded.pure _ 7
       · exact OracleComp.IsCostBounded.pure _ 8
-    · dsimp only [pvwOTSim, pvwOTSimAt, StateT.run, queryNet]; split_ifs
+    · dsimp only [pvwOTSimIdeal, pvwOTSimAtIdeal, StateT.run, queryNet]; split_ifs
       · exact OracleComp.IsCostBounded.pure _ 8
       · apply qb_query; intro _; exact OracleComp.IsCostBounded.pure _ 7
 
