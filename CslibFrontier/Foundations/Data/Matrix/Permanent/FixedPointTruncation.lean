@@ -61,24 +61,94 @@ namespace Matrix
 
 section AlternatingBinomial
 
-private theorem sum_neg_one_pow_mul_choose_of_lt {R : Type*} [CommRing R] {m s : ℕ} (hms : m < s) :
-    (∑ n ∈ Finset.range (m + 1), (-1 : R) ^ n * (s.choose n : R)) =
-      (-1 : R) ^ m * ((s - 1).choose m : R) := by
-  rcases s with _ | s'
-  · omega
-  have hz := Int.alternating_sum_range_choose_eq_choose (n := s') (m := m)
-  have hcast := congrArg (Int.cast (R := R)) hz
-  simpa only [Nat.add_sub_cancel, Int.cast_sum, Int.cast_mul, Int.cast_pow, Int.cast_neg,
-    Int.cast_one, Int.cast_natCast] using hcast
-
 private theorem sum_neg_one_pow_mul_choose_self {R : Type*} [CommRing R] (s : ℕ) :
     (∑ n ∈ Finset.range (s + 1), (-1 : R) ^ n * (s.choose n : R)) =
       if s = 0 then 1 else 0 := by
-  have hz := Int.alternating_sum_range_choose (n := s)
-  have hcast := congrArg (Int.cast (R := R)) hz
+  have hcast := congrArg (Int.cast (R := R)) (Int.alternating_sum_range_choose (n := s))
   split_ifs at hcast ⊢ <;>
     simpa only [Int.cast_sum, Int.cast_mul, Int.cast_pow, Int.cast_neg, Int.cast_one,
       Int.cast_zero, Int.cast_natCast] using hcast
+
+private theorem sum_Icc_neg_one_pow_choose_mul_choose {R : Type*} [CommRing R] {r n N : ℕ}
+    (hrN : r ≤ N) :
+    (∑ s ∈ Finset.Icc n N, (-1 : R) ^ (s - n) * (s.choose n : R) * (r.choose s : R)) =
+      if r = n then 1 else 0 := by
+  by_cases hnr : n ≤ r
+  · rw [← Finset.sum_subset (Finset.Icc_subset_Icc_right hrN) fun s hs hns ↦ by
+      simp only [Finset.mem_Icc] at hs hns
+      simp [Nat.choose_eq_zero_of_lt (by omega : r < s)]]
+    have hreidx : (∑ s ∈ Finset.Icc n r,
+        (-1 : R) ^ (s - n) * (s.choose n : R) * (r.choose s : R)) =
+        (r.choose n : R) *
+          ∑ j ∈ Finset.range (r - n + 1), (-1 : R) ^ j * ((r - n).choose j : R) := by
+      rw [Finset.mul_sum]
+      refine Finset.sum_nbij' (· - n) (n + ·)
+        (fun s hs ↦ by simp only [Finset.mem_Icc, Finset.mem_range] at hs ⊢; omega)
+        (fun j hj ↦ by simp only [Finset.mem_Icc, Finset.mem_range] at hj ⊢; omega)
+        (fun s hs ↦ by simp only [Finset.mem_Icc] at hs; omega)
+        (fun _ _ ↦ by omega)
+        fun s hs ↦ ?_
+      have hch := Nat.choose_mul (n := r) (k := s) (s := n) (Finset.mem_Icc.mp hs).1
+      calc (-1 : R) ^ (s - n) * (s.choose n : R) * (r.choose s : R)
+          = (-1 : R) ^ (s - n) * ((r.choose s * s.choose n : ℕ) : R) := by push_cast; ring
+        _ = (r.choose n : R) * ((-1 : R) ^ (s - n) * ((r - n).choose (s - n) : R)) := by
+            rw [hch]; push_cast; ring
+    rw [hreidx, sum_neg_one_pow_mul_choose_self]
+    by_cases hrn : r = n
+    · subst hrn; simp
+    · simp [hrn, show r - n ≠ 0 by omega]
+  · rw [ite_eq_right (by omega)]
+    refine Finset.sum_eq_zero fun s hs ↦ ?_
+    simp [Nat.choose_eq_zero_of_lt (by have := (Finset.mem_Icc.mp hs).1; omega : r < s)]
+
+private theorem sum_Icc_tail_choose {R : Type*} [CommRing R] {r N : ℕ} (hrN : r ≤ N) (m : ℕ) :
+    (∑ s ∈ Finset.Icc (m + 1) N,
+      (-1 : R) ^ (s - (m + 1)) * ((s - 1).choose m : R) * (r.choose s : R)) =
+      if r ≤ m then 0 else 1 := by
+  induction m with
+  | zero =>
+    have h0 := sum_Icc_neg_one_pow_choose_mul_choose (R := R) (n := 0) hrN
+    rw [← Finset.insert_Icc_add_one_left_eq_Icc (Nat.zero_le N),
+      Finset.sum_insert (by simp)] at h0
+    simp only [Nat.zero_add, Nat.sub_zero, pow_zero, Nat.choose_zero_right, Nat.cast_one,
+      mul_one] at h0 ⊢
+    have hneg : (∑ s ∈ Finset.Icc 1 N, (-1 : R) ^ s * (r.choose s : R)) =
+        -(∑ s ∈ Finset.Icc 1 N, (-1 : R) ^ (s - 1) * (r.choose s : R)) := by
+      rw [← Finset.sum_neg_distrib]
+      refine Finset.sum_congr rfl fun s hs ↦ ?_
+      have hpow : (-1 : R) ^ s = -(-1 : R) ^ (s - 1) := by
+        have h1 : 1 ≤ s := (Finset.mem_Icc.mp hs).1
+        conv_lhs => rw [show s = (s - 1) + 1 by omega]
+        rw [pow_succ]; ring
+      rw [hpow]; ring
+    rw [hneg] at h0
+    split_ifs at h0 ⊢ with hr <;> grind
+  | succ m ih =>
+    by_cases hmN : m + 1 ≤ N
+    · have hsplit :
+          (∑ s ∈ Finset.Icc (m + 1) N,
+            (-1 : R) ^ (s - (m + 1)) * ((s - 1).choose m : R) * (r.choose s : R)) -
+          (∑ s ∈ Finset.Icc (m + 1 + 1) N,
+            (-1 : R) ^ (s - (m + 1 + 1)) * ((s - 1).choose (m + 1) : R) * (r.choose s : R)) =
+          if r = m + 1 then 1 else 0 := by
+        rw [← sum_Icc_neg_one_pow_choose_mul_choose (R := R) (n := m + 1) hrN,
+          ← Finset.insert_Icc_add_one_left_eq_Icc hmN, Finset.sum_insert (by simp),
+          Finset.sum_insert (by simp), add_sub_assoc, ← Finset.sum_sub_distrib]
+        simp only [Nat.sub_self, pow_zero, Nat.add_sub_cancel, Nat.choose_self, Nat.cast_one,
+          one_mul]
+        congr 1
+        refine Finset.sum_congr rfl fun s hs ↦ ?_
+        have hs2 : m + 2 ≤ s := (Finset.mem_Icc.mp hs).1
+        have hpas : ((s - 1).choose m : R) + ((s - 1).choose (m + 1) : R) =
+            (s.choose (m + 1) : R) := by
+          norm_cast
+          rw [← Nat.choose_succ_succ, show (s - 1).succ = s by omega]
+        have hpow : (-1 : R) ^ (s - (m + 1)) = -(-1 : R) ^ (s - (m + 1 + 1)) := by
+          rw [show s - (m + 1) = (s - (m + 1 + 1)) + 1 by omega, pow_succ]; ring
+        rw [← hpas, hpow]; ring
+      rw [ih] at hsplit
+      split_ifs at hsplit ⊢ <;> first | omega | grind
+    · rw [Finset.Icc_eq_empty (by omega), Finset.sum_empty, ite_eq_left (by omega)]
 
 end AlternatingBinomial
 
@@ -102,16 +172,10 @@ theorem fixedSubsetSum_zero [AddCommMonoid R] (f : Equiv.Perm α → R) :
 theorem fixedSubsetSum_eq_sum_choose [CommSemiring R] (f : Equiv.Perm α → R) (s : ℕ) :
     fixedSubsetSum f s =
       ∑ σ : Equiv.Perm α, (σ.supportᶜ.card.choose s : R) * f σ := by
-  unfold fixedSubsetSum
-  have hswap :
-      (∑ I ∈ Finset.univ.powersetCard s,
-        ∑ σ ∈ Finset.univ.filter (fun σ : Equiv.Perm α ↦ ∀ i ∈ I, σ i = i), f σ) =
-      ∑ σ : Equiv.Perm α,
-        ∑ I ∈ (Finset.univ.powersetCard s).filter (fun I ↦ ∀ i ∈ I, σ i = i), f σ := by
-    simp_rw [Finset.sum_filter]
-    exact Finset.sum_comm
-  rw [hswap]
+  simp_rw [fixedSubsetSum, Finset.sum_filter]
+  rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun σ _ ↦ ?_
+  rw [← Finset.sum_filter]
   have hset : ((Finset.univ.powersetCard s).filter fun I : Finset α ↦ ∀ i ∈ I, σ i = i) =
       σ.supportᶜ.powersetCard s := by
     ext I
@@ -128,51 +192,8 @@ theorem sum_perm_fixed_eq_inclusion_exclusion [CommRing R] (f : Equiv.Perm α �
   rw [Finset.sum_comm, Finset.sum_filter]
   refine Finset.sum_congr rfl fun σ _ ↦ ?_
   simp_rw [← mul_assoc, ← Finset.sum_mul]
-  set r := σ.supportᶜ.card
-  have hrN : r ≤ Fintype.card α := Finset.card_le_univ _
-  by_cases hnr : n ≤ r
-  · have hsub : Finset.Icc n r ⊆ Finset.Icc n (Fintype.card α) :=
-      Finset.Icc_subset_Icc_right hrN
-    have hvan : ∀ s ∈ Finset.Icc n (Fintype.card α), s ∉ Finset.Icc n r →
-        (-1 : R) ^ (s - n) * (s.choose n : R) * (r.choose s : R) = 0 := by
-      intro s hs hns
-      have hgt : r < s := by
-        have := Finset.mem_Icc.mp hs
-        rw [Finset.mem_Icc] at hns
-        omega
-      simp [Nat.choose_eq_zero_of_lt hgt]
-    rw [← Finset.sum_subset hsub hvan]
-    have hreidx : (∑ s ∈ Finset.Icc n r,
-        (-1 : R) ^ (s - n) * (s.choose n : R) * (r.choose s : R)) =
-        (r.choose n : R) *
-          ∑ j ∈ Finset.range (r - n + 1), (-1 : R) ^ j * ((r - n).choose j : R) := by
-      rw [Finset.mul_sum]
-      refine Finset.sum_bij (fun s _ ↦ s - n) ?_ ?_ ?_ ?_
-      · intro s hs; exact Finset.mem_range.mpr (by have := Finset.mem_Icc.mp hs; omega)
-      · intro a ha b hb h
-        have := Finset.mem_Icc.mp ha; have := Finset.mem_Icc.mp hb; omega
-      · intro j hj
-        have := Finset.mem_range.mp hj
-        exact ⟨n + j, Finset.mem_Icc.mpr ⟨by omega, by omega⟩, by omega⟩
-      · intro s hs
-        obtain ⟨hns, hsr⟩ := Finset.mem_Icc.mp hs
-        have hch : s.choose n * r.choose s = r.choose n * (r - n).choose (s - n) := by
-          rw [mul_comm (s.choose n), Nat.choose_mul (n := r) (k := s) (s := n) hns]
-        calc (-1 : R) ^ (s - n) * (s.choose n : R) * (r.choose s : R)
-            = (-1 : R) ^ (s - n) * ((s.choose n * r.choose s : ℕ) : R) := by push_cast; ring
-          _ = (r.choose n : R) * ((-1 : R) ^ (s - n) * ((r - n).choose (s - n) : R)) := by
-              rw [hch]; push_cast; ring
-    rw [hreidx, sum_neg_one_pow_mul_choose_self]
-    by_cases hrn : r = n
-    · subst hrn; simp
-    · have hne : r - n ≠ 0 := by omega
-      simp [hrn, hne]
-  · have hrn : r ≠ n := by omega
-    rw [ite_eq_right hrn]
-    symm
-    refine mul_eq_zero_of_left (Finset.sum_eq_zero fun s hs ↦ ?_) _
-    have hgt : r < s := by have := Finset.mem_Icc.mp hs; omega
-    simp [Nat.choose_eq_zero_of_lt hgt]
+  rw [sum_Icc_neg_one_pow_choose_mul_choose (Finset.card_le_univ _)]
+  split_ifs <;> simp
 
 /-- Tail inclusion–exclusion over permutations fixing strictly fewer than `card α - K` elements
 (i.e. moving at least `K + 1` elements). -/
@@ -184,115 +205,17 @@ theorem sum_perm_fixed_lt_eq_fixedSubsetSum [CommRing R] (f : Equiv.Perm α → 
         ∑ s ∈ Finset.Icc (Fintype.card α - K) (Fintype.card α),
           (-1 : R) ^ (s - (Fintype.card α - K)) *
             ((s - 1).choose (Fintype.card α - K - 1) : R) * fixedSubsetSum f s := by
-  set N := Fintype.card α
-  set m := N - K - 1
-  have hm1 : m + 1 = N - K := by omega
-  have hpart : (∑ σ ∈ Finset.univ.filter (fun σ : Equiv.Perm α ↦ σ.supportᶜ.card < N - K),
-      f σ) =
-      ∑ n ∈ Finset.range (m + 1),
-        ∑ σ ∈ Finset.univ.filter (fun σ : Equiv.Perm α ↦ σ.supportᶜ.card = n), f σ := by
-    rw [← Finset.sum_biUnion]
-    · congr 1
-      ext σ
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_biUnion,
-        Finset.mem_range, hm1]
-      exact ⟨fun h ↦ ⟨_, h, rfl⟩, fun ⟨_, hn, he⟩ ↦ he ▸ hn⟩
-    · intro a _ b _ hne
-      exact Finset.disjoint_left.mpr fun σ h1 h2 ↦
-        hne ((Finset.mem_filter.mp h1).2.symm.trans (Finset.mem_filter.mp h2).2)
-  rw [hpart]
-  simp_rw [sum_perm_fixed_eq_inclusion_exclusion]
-  have hexch : (∑ n ∈ Finset.range (m + 1),
-      ∑ s ∈ Finset.Icc n N, (-1 : R) ^ (s - n) * (s.choose n : R) * fixedSubsetSum f s) =
-      ∑ s ∈ Finset.range (N + 1),
-        (∑ n ∈ Finset.range (min m s + 1), (-1 : R) ^ (s - n) * (s.choose n : R)) *
-          fixedSubsetSum f s := by
-    simp_rw [Finset.sum_mul]
-    calc (∑ n ∈ Finset.range (m + 1),
-            ∑ s ∈ Finset.Icc n N, (-1 : R) ^ (s - n) * (s.choose n : R) * fixedSubsetSum f s)
-        = ∑ n ∈ Finset.range (m + 1), ∑ s ∈ Finset.range (N + 1),
-            if n ≤ s then (-1 : R) ^ (s - n) * (s.choose n : R) * fixedSubsetSum f s else 0 := by
-          refine Finset.sum_congr rfl fun n _ ↦ ?_
-          rw [← Finset.sum_filter]
-          congr 1; ext s
-          simp only [Finset.mem_Icc, Finset.mem_filter, Finset.mem_range]; omega
-      _ = ∑ s ∈ Finset.range (N + 1), ∑ n ∈ Finset.range (m + 1),
-            if n ≤ s then (-1 : R) ^ (s - n) * (s.choose n : R) * fixedSubsetSum f s else 0 :=
-          Finset.sum_comm
-      _ = _ := by
-          refine Finset.sum_congr rfl fun s _ ↦ ?_
-          rw [← Finset.sum_filter]
-          congr 1; ext n
-          simp only [Finset.mem_filter, Finset.mem_range]; omega
-  rw [hexch]
-  have hcoeff : ∀ s ∈ Finset.range (N + 1),
-      (∑ n ∈ Finset.range (min m s + 1), (-1 : R) ^ (s - n) * (s.choose n : R)) =
-        if s = 0 then 1
-        else if s ≤ m then 0
-        else (-1 : R) ^ (s - m) * ((s - 1).choose m : R) := by
-    intro s _
-    have hsign : ∀ {k}, k ≤ s → (-1 : R) ^ s * (-1 : R) ^ k = (-1 : R) ^ (s - k) := by
-      intro k hk
-      have hs : s = (s - k) + k := (Nat.sub_add_cancel hk).symm
-      conv_lhs => rw [hs, pow_add]
-      rw [mul_assoc, ← mul_pow, neg_one_mul, neg_neg, one_pow, mul_one]
-    have hpull : ∀ k ≤ s,
-        (∑ n ∈ Finset.range (k + 1), (-1 : R) ^ (s - n) * (s.choose n : R)) =
-          (-1 : R) ^ s * ∑ n ∈ Finset.range (k + 1), (-1 : R) ^ n * (s.choose n : R) := by
-      intro k hk
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun n hn ↦ ?_
-      have hns : n ≤ s := (Nat.lt_succ_iff.mp (Finset.mem_range.mp hn)).trans hk
-      rw [← mul_assoc, hsign hns]
-    by_cases hs0 : s = 0
-    · subst hs0; simp
-    · rw [ite_eq_right hs0]
-      by_cases hsm : s ≤ m
-      · rw [ite_eq_left hsm, min_eq_right hsm, hpull s le_rfl, sum_neg_one_pow_mul_choose_self,
-          ite_eq_right hs0, mul_zero]
-      · have hms : m < s := by omega
-        rw [ite_eq_right hsm, min_eq_left hms.le, hpull m hms.le,
-          sum_neg_one_pow_mul_choose_of_lt hms, ← mul_assoc, hsign hms.le]
-  have hsplit : (∑ s ∈ Finset.range (N + 1),
-      (if s = 0 then (1 : R)
-        else if s ≤ m then 0
-        else (-1 : R) ^ (s - m) * ((s - 1).choose m : R)) * fixedSubsetSum f s) =
-      fixedSubsetSum f 0 +
-        ∑ s ∈ Finset.Icc (N - K) N,
-          (-1 : R) ^ (s - m) * ((s - 1).choose m : R) * fixedSubsetSum f s := by
-    rw [Finset.sum_range_succ']
-    simp only [↓reduceIte, one_mul, Nat.succ_ne_zero, Nat.add_sub_cancel,
-      add_comm (fixedSubsetSum f 0)]
-    congr 1
-    have hre : (∑ k ∈ Finset.range N,
-        (if k + 1 ≤ m then (0 : R)
-          else (-1 : R) ^ (k + 1 - m) * (k.choose m : R)) * fixedSubsetSum f (k + 1)) =
-        ∑ s ∈ Finset.Icc 1 N,
-          (if s ≤ m then (0 : R)
-            else (-1 : R) ^ (s - m) * ((s - 1).choose m : R)) * fixedSubsetSum f s :=
-      Finset.sum_bij (fun k _ ↦ k + 1)
-        (fun k hk ↦ Finset.mem_Icc.mpr ⟨by omega, by have := Finset.mem_range.mp hk; omega⟩)
-        (fun _ _ _ _ h ↦ Nat.succ.inj h)
-        (fun s hs ↦ ⟨s - 1, Finset.mem_range.mpr (by have := Finset.mem_Icc.mp hs; omega),
-          by have := Finset.mem_Icc.mp hs; omega⟩)
-        (fun _ _ ↦ by simp)
-    rw [hre]
-    have hsub_icc : Finset.Icc (N - K) N ⊆ Finset.Icc 1 N := fun s hs ↦
-      Finset.mem_Icc.mpr ⟨by have := Finset.mem_Icc.mp hs; omega, (Finset.mem_Icc.mp hs).2⟩
-    rw [← Finset.sum_subset hsub_icc fun s hs hns ↦ by
-      have hle : s ≤ m := by have := Finset.mem_Icc.mp hs; rw [Finset.mem_Icc] at hns; omega
-      simp [hle]]
-    refine Finset.sum_congr rfl fun s hs ↦ ?_
-    have hnle : ¬ s ≤ m := by have := Finset.mem_Icc.mp hs; omega
-    simp [hnle]
-  rw [Finset.sum_congr rfl fun s hs ↦ by rw [hcoeff s hs], hsplit, sub_eq_add_neg,
-    ← Finset.sum_neg_distrib]
-  congr 1
-  refine Finset.sum_congr rfl fun s hs ↦ ?_
-  have hge : N - K ≤ s := (Finset.mem_Icc.mp hs).1
-  have hpow : (-1 : R) ^ (s - m) = -((-1 : R) ^ (s - (N - K))) := by
-    rw [show s - m = (s - (N - K)) + 1 by omega, pow_succ]; ring
-  rw [hpow]; ring
+  rw [fixedSubsetSum_zero]
+  simp_rw [fixedSubsetSum_eq_sum_choose, Finset.mul_sum]
+  rw [Finset.sum_comm, ← Finset.sum_sub_distrib, Finset.sum_filter]
+  refine Finset.sum_congr rfl fun σ _ ↦ ?_
+  simp_rw [← mul_assoc, ← Finset.sum_mul]
+  have hm : Fintype.card α - K - 1 + 1 = Fintype.card α - K := by omega
+  have htail := sum_Icc_tail_choose (R := R) (Finset.card_le_univ σ.supportᶜ)
+    (Fintype.card α - K - 1)
+  rw [hm] at htail
+  rw [htail]
+  split_ifs <;> first | omega | simp
 
 /-- Principal-submatrix permanent formula for `fixedSubsetSum` of a matrix product weight
 `σ ↦ ∏ i, B (σ i) i`:
@@ -306,35 +229,28 @@ theorem fixedSubsetSum_prod_eq_sum_permanent [CommSemiring R] (B : Matrix α α 
   unfold fixedSubsetSum
   refine Finset.sum_congr rfl fun I _ ↦ ?_
   rw [Matrix.permanent, Finset.mul_sum]
-  let toFix : Equiv.Perm (Iᶜ : Finset α) → Equiv.Perm α := Equiv.Perm.ofSubtype
   symm
-  refine Finset.sum_bij (fun τ _ ↦ toFix τ) ?_ ?_ ?_ ?_
-  · intro τ _
-    refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun i hi ↦ ?_⟩
-    exact Equiv.Perm.ofSubtype_apply_of_not_mem τ (by simp [hi])
-  · intro τ₁ _ τ₂ _ h
-    exact Equiv.Perm.ofSubtype_injective h
-  · intro σ hσ
-    have hfix := (Finset.mem_filter.mp hσ).2
-    have hinv : ∀ x : α, σ x ∈ Iᶜ ↔ x ∈ Iᶜ := fun x ↦ by
+  refine Finset.sum_nbij (Equiv.Perm.ofSubtype (p := (· ∈ Iᶜ)))
+    (fun τ _ ↦ Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun i hi ↦
+      Equiv.Perm.ofSubtype_apply_of_not_mem τ (by simp [hi])⟩)
+    (fun _ _ _ _ h ↦ Equiv.Perm.ofSubtype_injective h)
+    (fun σ hσ ↦ ?_)
+    fun τ _ ↦ ?_
+  · have hfix := (Finset.mem_filter.mp (Finset.mem_coe.mp hσ)).2
+    have hinv (x : α) : σ x ∈ Iᶜ ↔ x ∈ Iᶜ := by
       simp only [Finset.mem_compl]
-      exact ⟨fun h hx ↦ h (by rwa [hfix x hx]),
-        fun h hx ↦ h (σ.injective (hfix (σ x) hx) ▸ hx)⟩
-    refine ⟨σ.subtypePerm hinv, Finset.mem_univ _, ?_⟩
-    ext x
+      exact ⟨fun h hx ↦ h (by rwa [hfix x hx]), fun h hx ↦ h (σ.injective (hfix (σ x) hx) ▸ hx)⟩
+    refine ⟨σ.subtypePerm hinv, Finset.mem_coe.mpr (Finset.mem_univ _), Equiv.ext fun x ↦ ?_⟩
     by_cases hx : x ∈ Iᶜ
-    · simp [toFix, Equiv.Perm.ofSubtype_apply_of_mem _ hx]
-    · have hxI : x ∈ I := Finset.notMem_compl.mp hx
-      rw [Equiv.Perm.ofSubtype_apply_of_not_mem _ hx, hfix x hxI]
-  · intro τ _
-    rw [← Finset.prod_sdiff (Finset.subset_univ I), Finset.sdiff_eq_inter_compl,
-      Finset.univ_inter, mul_comm (∏ i ∈ Iᶜ, _)]
+    · simp [Equiv.Perm.ofSubtype_apply_of_mem _ hx]
+    · rw [Equiv.Perm.ofSubtype_apply_of_not_mem _ hx, hfix x (Finset.notMem_compl.mp hx)]
+  · rw [← Finset.prod_compl_mul_prod I, mul_comm (∏ i ∈ I, _)]
     congr 1
-    · exact Finset.prod_congr rfl fun i hi ↦ by
-        rw [Equiv.Perm.ofSubtype_apply_of_not_mem τ (by simp [hi])]
     · rw [← Finset.prod_coe_sort Iᶜ]
       exact Finset.prod_congr rfl fun ⟨i, hi⟩ _ ↦ by
-        simp [toFix, Equiv.Perm.ofSubtype_apply_of_mem τ hi]
+        simp [Equiv.Perm.ofSubtype_apply_of_mem τ hi]
+    · exact Finset.prod_congr rfl fun i hi ↦ by
+        rw [Equiv.Perm.ofSubtype_apply_of_not_mem τ (by simp [hi])]
 
 /-- Closed-form principal-permanent expansion of a fixed-point-truncated matrix permanent
 `∑_{#σ.supportᶜ < card α - K} ∏ i, B (σ i) i`. -/
@@ -399,25 +315,13 @@ theorem permanent_attenuateOffDiag [Fintype α] [CommSemiring R] (ξ : R) (A : M
   classical
   rw [Matrix.permanent]
   refine Fintype.sum_congr _ _ fun σ ↦ ?_
-  have hsplit : ∀ i : α,
-      attenuateOffDiag ξ A (σ i) i = (if σ i = i then 1 else ξ) * A (σ i) i := fun i ↦ by
-    by_cases h : σ i = i
-    · simp [attenuateOffDiag, h]
-    · simp [attenuateOffDiag, h]
+  have hsplit (i : α) :
+      attenuateOffDiag ξ A (σ i) i = (if σ i = i then 1 else ξ) * A (σ i) i := by
+    by_cases h : σ i = i <;> simp [attenuateOffDiag, h]
   simp_rw [hsplit, Finset.prod_mul_distrib]
   congr 1
-  rw [← Finset.prod_filter_ne_one]
-  have hfilt : (Finset.univ.filter fun i : α ↦ (if σ i = i then (1 : R) else ξ) ≠ 1) ⊆
-      σ.support := fun i hi ↦ by
-    have hne := (Finset.mem_filter.mp hi).2
-    rw [Equiv.Perm.mem_support]
-    intro heq
-    simp [heq] at hne
-  rw [Finset.prod_subset hfilt (fun i _ hni ↦ by
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, not_not] at hni; exact hni)]
-  have hval : ∀ i ∈ σ.support, (if σ i = i then (1 : R) else ξ) = ξ := fun i hi ↦
-    ite_eq_right (Equiv.Perm.mem_support.mp hi)
-  rw [Finset.prod_congr rfl hval, Finset.prod_const]
+  rw [Finset.prod_ite, Finset.prod_const_one, one_mul, Finset.prod_const]
+  congr 2
 
 end OffDiagAttenuation
 
