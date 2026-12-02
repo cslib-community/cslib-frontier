@@ -361,14 +361,15 @@ theorem pll2_crossover {f : ℝ} (hf : 0 < f)
         arg (-pll2Parsed.netlist.returnRatio 2 pll2Loop ((2 * Real.pi * f : ℝ) * I)) := by
   have := Real.pi_gt_d4
   have := Real.pi_lt_d4
-  obtain ⟨h₁, h₂, h₃⟩ := LoopCert.phaseMargin_of_phaseMarginGe pll2_nominal_margin (K := 1)
+  rw [← LoopCert.transferFunction_loopLTI] at hc ⊢
+  obtain ⟨h₁, h₂, h₃⟩ := pll2L.phaseMargin_of_phaseMarginGe pll2_nominal_margin (K := 1)
     (ω := 2 * Real.pi * f) (by norm_num) (by norm_num) (by positivity)
     (by rw [ofReal_one, one_mul]; exact hc)
   rw [ofReal_one, one_mul] at h₃
   push_cast at h₁ h₂
   refine ⟨by nlinarith, by nlinarith, ?_⟩
-  convert h₃ using 2
-  norm_num
+  rw [show ((115 / 100 : ℚ) : ℝ) = 115 / 100 by norm_num] at h₃
+  exact h₃
 
 /-- A crossover in `[62800, 62950]` rad/s with phase below `arctan 1.17`. -/
 theorem pll2_margin_refuted : pll2L.phaseMarginRefuted 0 0 62800 62950 (117 / 100) = true := by
