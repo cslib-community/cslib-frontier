@@ -11365,6 +11365,7 @@ public import CslibFrontier.Logics.Propositional.CNF.ExactOne.PolyTime
 public import CslibFrontier.Computability.PolyTime.CNF.SparseCNFLeafCounter
 public import CslibFrontier.Languages.Probabilistic.Norm.Init
 public import CslibFrontier.Computability.Machines.Turing.TM2.PartrecToTM2
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.IrregularMooreBound
 public import CslibFrontier.Crypto.Computational.GeneratorReindex
 public import CslibFrontier.Computability.Communication.KarchmerWigderson
 public import CslibFrontier.Logics.FirstOrder.Ordered.Multiplication.Bounds
