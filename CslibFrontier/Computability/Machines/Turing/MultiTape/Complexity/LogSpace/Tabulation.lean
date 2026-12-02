@@ -130,33 +130,33 @@ contains its fixed parameter and starting index in binary. Only the round count 
 The output can be longer than the working space of the emission procedure. -/
 private theorem ComputableInTimeAndSpace.flatMap_range_binaryIndex {σ : Type} {enc : σ ↪ List Bool}
     {emit : σ × ℕ → List Bool} {t : σ × ℕ → ℕ} {c : ℕ}
-    (he : ComputableInTimeAndSpace emit (encPair enc encNat) encBits t
-      (fun p => c * ((encPair enc encNat p).length + 1))) :
+    (he : ComputableInTimeAndSpace emit (encProd enc encNat) encBits t
+      (fun p => c * ((encProd enc encNat p).length + 1))) :
     ∃ u C, ComputableInTimeAndSpace
       (fun p : (σ × ℕ) × ℕ => (List.range p.2).flatMap fun i => emit (p.1.1, p.1.2 + i))
-      (encPair (encPair enc encNat) encUnary) encBits u
+      (encProd (encProd enc encNat) encUnary) encBits u
       (fun p => C * ((enc p.1.1).length + (encNat (p.1.2 + p.2)).length + 1)) := by
   let S (p : (σ × ℕ) × ℕ) := (enc p.1.1).length + (encNat (p.1.2 + p.2)).length + 1
   have hS (p : (σ × ℕ) × ℕ) (i : ℕ) (hi : i ≤ p.2) :
-      (encPair enc encNat (bumpIndex^[i] p.1)).length + 1 ≤ 2 * S p := by
-    rw [iterate_bumpIndex, length_encPair]
+      (encProd enc encNat (bumpIndex^[i] p.1)).length + 1 ≤ 2 * S p := by
+    rw [iterate_bumpIndex, length_encProd]
     have hlen : (encNat (p.1.2 + i)).length ≤ (encNat (p.1.2 + p.2)).length := by
       simp only [encNat_apply, Nat.size_eq_bits_len]
       exact Nat.size_le_size (by omega)
     dsimp only [S]
     omega
-  have hn : ComputableInSpace (@bumpIndex σ) (encPair enc encNat) (encPair enc encNat)
-      (fun p => (encPair enc encNat p).length) := by
+  have hn : ComputableInSpace (@bumpIndex σ) (encProd enc encNat) (encProd enc encNat)
+      (fun p => (encProd enc encNat p).length) := by
     change ComputableInSpace (fun p : σ × ℕ => (p.1, p.2 + 1)) _ _ _
     exact budget_prod (fst enc encNat) (budget_comp_lin natSucc linear_succ (snd enc encNat))
   obtain ⟨tn, cn, hn, _⟩ := hn
-  have hf : ComputableInSpace (fun _ : σ × ℕ => ([] : List Bool)) (encPair enc encNat)
+  have hf : ComputableInSpace (fun _ : σ × ℕ => ([] : List Bool)) (encProd enc encNat)
       encBits (fun _ => 0) := constZero []
   obtain ⟨tf, cf, hf, _⟩ := hf
   obtain ⟨C, h⟩ := ComputableInTimeAndSpace.iterate_unary_stream_sum hn he hf
     (R := fun p i => tn (bumpIndex^[i] p.1) + t (bumpIndex^[i] p.1) +
-      (encPair enc encNat (bumpIndex^[i] p.1)).length +
-      (encPair enc encNat (bumpIndex^[i + 1] p.1)).length + 1)
+      (encProd enc encNat (bumpIndex^[i] p.1)).length +
+      (encProd enc encNat (bumpIndex^[i + 1] p.1)).length + 1)
     (Q := fun p => (cn + c) * (2 * S p)) (B := fun p => 2 * S p)
     (fun _ _ _ => le_rfl)
     (fun p i hi => by
@@ -180,8 +180,8 @@ theorem ComputableInLogSpace.flatMap_range {α σ : Type} {encIn : α ↪ List B
     {t : σ × ℕ → ℕ} {c : ℕ}
     (hp : ComputableInSpace params encIn enc (fun a => Nat.log2 (encIn a).length))
     (hr : ComputableInLogSpace count encIn encUnary)
-    (he : ComputableInTimeAndSpace emit (encPair enc encNat) encBits t
-      (fun p => c * ((encPair enc encNat p).length + 1))) :
+    (he : ComputableInTimeAndSpace emit (encProd enc encNat) encBits t
+      (fun p => c * ((encProd enc encNat p).length + 1))) :
     ComputableInLogSpace (fun a => (List.range (count a)).flatMap fun i => emit (params a, i))
       encIn encBits := by
   obtain ⟨tp, cp, hp, hplen⟩ := hp
@@ -245,7 +245,7 @@ inductive UnaryTupleEncoding : {α : Type} → (α ↪ List Bool) → Prop
   | unary : UnaryTupleEncoding encUnary
   /-- A framed pair of recursively encoded tuples. -/
   | pair {α β : Type} {e : α ↪ List Bool} {e' : β ↪ List Bool} :
-    UnaryTupleEncoding e → UnaryTupleEncoding e' → UnaryTupleEncoding (encPair e e')
+    UnaryTupleEncoding e → UnaryTupleEncoding e' → UnaryTupleEncoding (encProd e e')
 
 private structure Reencoding {α : Type} (wide compact : α ↪ List Bool) : Prop where
   compress : ComputableInSpace id wide compact (fun x => Nat.log2 (wide x).length)
@@ -275,16 +275,16 @@ private theorem Reencoding.compactAfter {α β : Type} {wide compact : α ↪ Li
 
 private theorem Reencoding.pair {α β : Type} {a a' : α ↪ List Bool} {b b' : β ↪ List Bool}
     (ra : Reencoding a a') (rb : Reencoding b b') :
-    Reencoding (encPair a b) (encPair a' b') where
+    Reencoding (encProd a b) (encProd a' b') where
   compress := budget_prod
-    (ra.compactAfter (.fst a b) (length_le_encPair_left a b))
-    (rb.compactAfter (.snd a b) (length_le_encPair_right a b))
+    (ra.compactAfter (.fst a b) (length_le_encProd_left a b))
+    (rb.compactAfter (.snd a b) (length_le_encProd_right a b))
   expand := by
     have hf : ComputableInLogSpace id a (encDelimited a) := .of_delimit fun _ => rfl
     have hfr := after_expansion ra.expand ra.address hf
     obtain ⟨_, h₁⟩ := before_small hfr (fst a' b')
     obtain ⟨_, h₂⟩ := before_small rb.expand (snd a' b')
-    exact ⟨_, (h₁.append h₂ (g := id) (encOut := encPair a b) fun _ => rfl).weaken
+    exact ⟨_, (h₁.append h₂ (g := id) (encOut := encProd a b) fun _ => rfl).weaken
       (.refl _) (.add (.refl _) (.refl _))⟩
   address := by
     obtain ⟨ca, hca⟩ := ra.address
@@ -294,19 +294,19 @@ private theorem Reencoding.pair {α β : Type} {a a' : α ↪ List Bool} {b b' :
     let v := (b y).length + 1
     have h₁ := length_encNat_add_le_add u u
     have h₂ := length_encNat_add_le_add (u + u) v
-    have hmono : (encNat ((encPair a b (x, y)).length + 1)).length ≤
+    have hmono : (encNat ((encProd a b (x, y)).length + 1)).length ≤
         (encNat (u + u + v)).length := by
       simp only [encNat_apply, Nat.size_eq_bits_len]
       apply Nat.size_le_size
-      simp only [length_encPair, u, v]
+      simp only [length_encProd, u, v]
       omega
     have hx := hca x
     have hy := hcb y
     change (encNat u).length ≤ _ at hx
     change (encNat v).length ≤ _ at hy
-    have hx' := Nat.mul_le_mul_left ca (Nat.succ_le_succ (length_le_encPair_left a' b' (x, y)))
-    have hy' := Nat.mul_le_mul_left cb (Nat.succ_le_succ (length_le_encPair_right a' b' (x, y)))
-    generalize (encPair a' b' (x, y)).length = L at *
+    have hx' := Nat.mul_le_mul_left ca (Nat.succ_le_succ (length_le_encProd_left a' b' (x, y)))
+    have hy' := Nat.mul_le_mul_left cb (Nat.succ_le_succ (length_le_encProd_right a' b' (x, y)))
+    generalize (encProd a' b' (x, y)).length = L at *
     nlinarith
 
 private theorem UnaryTupleEncoding.reencoding {α : Type} {e : α ↪ List Bool}
@@ -323,7 +323,7 @@ the first `r a` indices. The number of entries is itself supplied in unary in lo
 theorem ComputableInLogSpace.map_range {α β : Type} {e : α ↪ List Bool} {enc : β ↪ List Bool}
     (parameters : UnaryTupleEncoding e) {r : α → ℕ} {f : α × ℕ → β}
     (hr : ComputableInLogSpace r e encUnary)
-    (hf : ComputableInLogSpace f (encPair e encUnary) enc) :
+    (hf : ComputableInLogSpace f (encProd e encUnary) enc) :
     ComputableInLogSpace (fun a => (List.range (r a)).map fun i => f (a, i)) e (encList enc) := by
   obtain ⟨compact, hbase⟩ := parameters.reencoding
   have hrow := hbase.pair unary_reencoding

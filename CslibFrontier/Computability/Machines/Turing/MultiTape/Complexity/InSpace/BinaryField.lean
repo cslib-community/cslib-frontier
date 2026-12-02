@@ -75,10 +75,10 @@ private theorem zipFold_length (f : Bool → Option Bool → Option Bool) (p : B
 private theorem zip_inSpace (f : Bool → Option Bool → Option Bool) :
     ComputableInSpace (fun p : List Bool × List Bool =>
       MultiTapeTM.zipFold (fun (_ : Bool) => f) false p.1 p.2)
-      (encPair encCoefficients encCoefficients) encCoefficients
-      (fun p => (encPair encCoefficients encCoefficients p).length) := by
+      (encProd encCoefficients encCoefficients) encCoefficients
+      (fun p => (encProd encCoefficients encCoefficients p).length) := by
   have hf := ComputableInSpace.of_finite
-    (encIn := encPair encBool (encPair encBool (encOption encBool)))
+    (encIn := encProd encBool (encProd encBool (encOption encBool)))
     (encB := encOption encBool) (fun q : Bool × Bool × Option Bool => f q.2.1 q.2.2)
   obtain ⟨K, h⟩ := ComputableInSpace.zipFold hf
     (B := fun q : Bool × List Bool × List Bool => 3 * q.2.1.length) (fun q i => by
@@ -87,16 +87,16 @@ private theorem zip_inSpace (f : Bool → Option Bool → Option Bool) :
         (by simp only [List.length_take]; exact Nat.min_le_right _ _)))
   have hlin := h.weaken (show
       (fun q : Bool × List Bool × List Bool => K *
-        ((encPair encBool (encPair encCoefficients encCoefficients) q).length +
+        ((encProd encBool (encProd encCoefficients encCoefficients) q).length +
           3 * q.2.1.length + 1)) ≼
-      (fun q => (encPair encBool (encPair encCoefficients encCoefficients) q).length) from
+      (fun q => (encProd encBool (encProd encCoefficients encCoefficients) q).length) from
     .of_le_linear (4 * K + 1) (4 * K + 1) fun q => by
-      rw [length_encPair, length_encPair, coefficients_length, coefficients_length]
+      rw [length_encProd, length_encProd, coefficients_length, coefficients_length]
       cases q.1 <;> simp [encBool_apply] <;> nlinarith)
   have hp : ComputableInSpace (fun p : List Bool × List Bool => (false, p))
-      (encPair encCoefficients encCoefficients)
-      (encPair encBool (encPair encCoefficients encCoefficients))
-      (fun p => (encPair encCoefficients encCoefficients p).length) := budget_prod
+      (encProd encCoefficients encCoefficients)
+      (encProd encBool (encProd encCoefficients encCoefficients))
+      (fun p => (encProd encCoefficients encCoefficients p).length) := budget_prod
     (budget_const (encB := encBool) false)
     (ComputableInSpace.of_inO ComputableInO.id')
   exact budget_comp_linear hlin hp
@@ -112,8 +112,8 @@ private theorem zip_xor (a b : List Bool) :
 The output ends at the shorter word. -/
 theorem xor_inSpace :
     ComputableInSpace (fun p : List Bool × List Bool => p.1.zipWith xor p.2)
-      (encPair encCoefficients encCoefficients) encCoefficients
-      (fun p => (encPair encCoefficients encCoefficients p).length) := by
+      (encProd encCoefficients encCoefficients) encCoefficients
+      (fun p => (encProd encCoefficients encCoefficients p).length) := by
   simpa only [zip_xor] using zip_inSpace (fun bit other => other.map (xor bit))
 
 private def pad (template word : List Bool) : List Bool :=
@@ -134,8 +134,8 @@ private theorem pad_eq (template word : List Bool) :
 
 private theorem pad_inSpace :
     ComputableInSpace (fun p : List Bool × List Bool => pad p.1 p.2)
-      (encPair encCoefficients encCoefficients) encCoefficients
-      (fun p => (encPair encCoefficients encCoefficients p).length) :=
+      (encProd encCoefficients encCoefficients) encCoefficients
+      (fun p => (encProd encCoefficients encCoefficients p).length) :=
   zip_inSpace (fun _ bit => some (bit.getD false))
 
 private theorem pad_length (template word : List Bool) :
@@ -152,8 +152,8 @@ private theorem pad_nil (template : List Bool) :
 
 private theorem mulXMod_inSpace :
     ComputableInSpace (fun p : List Bool × List Bool => mulXMod p.1 p.2)
-      (encPair encCoefficients encCoefficients) encCoefficients
-      (fun p => (encPair encCoefficients encCoefficients p).length) := by
+      (encProd encCoefficients encCoefficients) encCoefficients
+      (fun p => (encProd encCoefficients encCoefficients p).length) := by
   have hg := fst encCoefficients encCoefficients
   have hr := snd encCoefficients encCoefficients
   have hn := budget_natPred (budget_length hg)
@@ -179,10 +179,10 @@ private def advance (g : List Bool) (s : Registers) (bit : Bool) : Registers :=
 private theorem advance_inSpace :
     ComputableInSpace (fun p : (List Bool × Registers) × Bool =>
       advance p.1.1 p.1.2 p.2)
-      (encPair (encPair encCoefficients encRegisters) encBool) encRegisters
-      (fun p => (encPair (encPair encCoefficients encRegisters) encBool p).length) := by
-  have hp := fst (encPair encCoefficients encRegisters) encBool
-  have hb := snd (encPair encCoefficients encRegisters) encBool
+      (encProd (encProd encCoefficients encRegisters) encBool) encRegisters
+      (fun p => (encProd (encProd encCoefficients encRegisters) encBool p).length) := by
+  have hp := fst (encProd encCoefficients encRegisters) encBool
+  have hb := snd (encProd encCoefficients encRegisters) encBool
   have hg := hp.fst'
   have hs := encRegisters_shift_budget hp.snd'
   have ha := encRegisters_product_budget hp.snd'
@@ -229,7 +229,7 @@ private theorem fold_inSpace {α : Type} {encIn : α ↪ List Bool}
           9 * (g p).length + 1 := by
     have h := fold_lengths (g p) ((bits p).take i) (initial p) ((g p).length - 1)
       (hwords p).1 (hwords p).2 le_rfl
-    simp only [encRegisters_apply, encRegistersFields, length_encPair, coefficients_length]
+    simp only [encRegisters_apply, encRegistersFields, length_encProd, coefficients_length]
     omega
   have hfold := foldlWith hg hbits hinit advance_inSpace
     (Q := fun p => 24 * ((encIn p).length + 1))
@@ -237,7 +237,7 @@ private theorem fold_inSpace {α : Type} {encIn : α ↪ List Bool}
     (fun p i _ => by
       have h := hstates p i
       have hm := hmodulus p
-      simp only [length_encPair, coefficients_length, encBool_apply, List.length_singleton]
+      simp only [length_encProd, coefficients_length, encBool_apply, List.length_singleton]
       omega)
     (fun p i _ => hstates p i)
   exact (encRegisters_product_budget hfold).weaken
@@ -268,11 +268,11 @@ theorem fieldMulMod_inSpace :
   have hout := fold_inSpace hg hright hinit
     (fun p => by simp [pad_length])
     (fun p => by
-      simp only [encMulInput_apply, encMulInputFields, length_encPair, coefficients_length]
+      simp only [encMulInput_apply, encMulInputFields, length_encProd, coefficients_length]
       omega)
     (fun p => by
       simp only [coefficients_length, pad_length, List.length_tail,
-        encMulInput_apply, encMulInputFields, length_encPair]
+        encMulInput_apply, encMulInputFields, length_encProd]
       omega)
   refine hout.of_enc_eq fun p => ?_
   rw [fold_agrees, fieldMulMod, modMulBits, pad_nil]
@@ -323,10 +323,10 @@ theorem modBits_inSpace :
     (fun p => by simp [pad_length])
     (fun p => by
       simp only [encRemainderInput_apply, encRemainderInputFields,
-        length_encPair, coefficients_length]
+        length_encProd, coefficients_length]
       omega)
     (fun p => by
-      simp only [encRemainderInput_apply, encRemainderInputFields, length_encPair]
+      simp only [encRemainderInput_apply, encRemainderInputFields, length_encProd]
       omega)
   refine hout.of_enc_eq fun p => ?_
   rw [fold_agrees, modBits, pad_one, pad_nil]

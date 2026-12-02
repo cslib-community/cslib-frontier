@@ -150,7 +150,7 @@ private theorem cfg_mk_computableInDegree {α : Type} {input : α ↪ List Bool}
 omit [DecidableEq K] in
 private theorem cfg_fields_computableInDegree :
     ComputableInDegree (fun cfg : Cfg Γ Λ σ => (cfg.l, cfg.var, cfg.stk))
-      encCfg (encPair (encFinite (Option Λ)) (encPair (encFinite σ) encStk)) 1 1 :=
+      encCfg (encProd (encFinite (Option Λ)) (encProd (encFinite σ) encStk)) 1 1 :=
   ComputableInDegree.of_eq fun _ => rfl
 
 omit [DecidableEq K] in
@@ -190,10 +190,10 @@ private theorem map_headD_computableInDegree {α : Type} {input : α ↪ List Bo
         (encList (encFinite (Γ k))) 1 1 :=
       ((dpi_apply_computableInDegree (fun k => encList (encFinite (Γ k))) k).comp hs).mono
     have hf := ComputableInDegree.of_finite
-      (encIn := encPair (encFinite σ) (encOption (encFinite (Γ k)))) (encMid := encFinite σ)
+      (encIn := encProd (encFinite σ) (encOption (encFinite (Γ k)))) (encMid := encFinite σ)
       (fun p : σ × Option (Γ k) => f p.1 p.2)
     exact (hf.comp (by degree : ComputableInDegree (fun a => (state a, (store a k).head?))
-      input (encPair (encFinite σ) (encOption (encFinite (Γ k)))) 1 1)).mono
+      input (encProd (encFinite σ) (encOption (encFinite (Γ k)))) 1 1)).mono
 
 private theorem stepAux_computableInDegree (q : Stmt Γ Λ σ) : ∀ {α : Type}
     {input : α ↪ List Bool} {state : α → σ} {store : α → ∀ k, List (Γ k)},
@@ -307,11 +307,11 @@ variable (M : TM2ComputableAux Bool Bool) [hfin : ∀ k, Finite (M.tm.Γ k)]
 
 private theorem initList_computableInDegree : ComputableInDegree
     (fun x : List Bool × ℕ => initList M.tm (x.1.map M.inputAlphabet.symm))
-    (encPair (encList encBool) encUnary) encCfg 2 1 := by
+    (encProd (encList encBool) encUnary) encCfg 2 1 := by
   -- The input word is mapped through the input alphabet by the plain `mapWith` rule.
   have hw : ComputableInDegree (fun x : List Bool × ℕ => x.1.map M.inputAlphabet.symm)
-      (encPair (encList encBool) encUnary) (encList (encFinite (M.tm.Γ M.tm.k₀))) 2 1 := by
-    have h := ComputableInDegree.mapWith (encIn := encPair (encList encBool) encUnary)
+      (encProd (encList encBool) encUnary) (encList (encFinite (M.tm.Γ M.tm.k₀))) 2 1 := by
+    have h := ComputableInDegree.mapWith (encIn := encProd (encList encBool) encUnary)
       (π := Bool) (encP := encBool) (enc := encBool) (encB := encFinite (M.tm.Γ M.tm.k₀))
       (f := fun p : Bool × Bool => M.inputAlphabet.symm p.2)
       (par := fun _ : List Bool × ℕ => false) (list := fun x => x.1)
@@ -322,7 +322,7 @@ private theorem initList_computableInDegree : ComputableInDegree
     exact h
   have hstk : ComputableInDegree
       (fun x : List Bool × ℕ => (initList M.tm (x.1.map M.inputAlphabet.symm)).stk)
-      (encPair (encList encBool) encUnary) encStk 2 1 := by
+      (encProd (encList encBool) encUnary) encStk 2 1 := by
     apply dpi_computableInDegree (by norm_num)
     intro k
     by_cases hk : k = M.tm.k₀
@@ -330,7 +330,7 @@ private theorem initList_computableInDegree : ComputableInDegree
       exact hw.mono.of_enc_eq fun x => by simp [initList]
     · exact (by degree : ComputableInDegree
         (fun _ : List Bool × ℕ => ([] : List (M.tm.Γ k)))
-        (encPair (encList encBool) encUnary) (encList (encFinite (M.tm.Γ k))) 2 1).of_enc_eq
+        (encProd (encList encBool) encUnary) (encList (encFinite (M.tm.Γ k))) 2 1).of_enc_eq
           fun x => by simp [initList, hk]
   exact (cfg_mk_computableInDegree (ComputableInDegree.const (some M.tm.main))
     (ComputableInDegree.const M.tm.initialState) hstk (by decide) (by decide)).of_enc_eq
@@ -340,22 +340,22 @@ private theorem initList_computableInDegree : ComputableInDegree
 `t` in unary, `runBit M` has time and space degree two and output degree one, for every machine
 whose stack alphabets are finite. -/
 theorem runBit_computableInDegree :
-    ComputableInDegree (runBit M) (encPair (encList encBool) encUnary) encBool 2 1 := by
+    ComputableInDegree (runBit M) (encProd (encList encBool) encUnary) encBool 2 1 := by
   obtain ⟨C, hC⟩ := stepTotal_stack_bound M.tm.m
   obtain ⟨A, hA⟩ := length_encCfg_le (Γ := M.tm.Γ) (Λ := M.tm.Λ) (σ := M.tm.σ)
   have hlist : ComputableInDegree (fun x : List Bool × ℕ => List.replicate x.2 true)
-      (encPair (encList encBool) encUnary) encBits 1 1 :=
+      (encProd (encList encBool) encUnary) encBits 1 1 :=
     (ComputableInDegree.snd _ _).of_enc_eq fun _ => rfl
   have hstep : ComputableInDegree
       (fun p : Cfg M.tm.Γ M.tm.Λ M.tm.σ × Bool => stepTotal M.tm.m p.1)
-      (encPair encCfg encBool) encCfg 1 1 := by
+      (encProd encCfg encBool) encCfg 1 1 := by
     have := stepTotal_computableInDegree M.tm.m
     degree
-  have hB : DegreeBounded (fun x : List Bool × ℕ => (encPair (encList encBool) encUnary x).length)
+  have hB : DegreeBounded (fun x : List Bool × ℕ => (encProd (encList encBool) encUnary x).length)
       (fun x => A * (x.1.length + C * x.2 + 1)) 1 := by
     refine ⟨A * (C + 2), fun x => ?_⟩
     have h1 := length_le_length_encList encBool x.1
-    simp only [length_encPair, encUnary_apply, List.length_replicate, pow_one]
+    simp only [length_encProd, encUnary_apply, List.length_replicate, pow_one]
     generalize ((encList encBool) x.1).length = L at h1 ⊢
     have h2 : x.1.length + C * x.2 + 1 ≤ (C + 2) * (2 * L + 1 + x.2 + 1) := by nlinarith
     calc A * (x.1.length + C * x.2 + 1) ≤ A * ((C + 2) * (2 * L + 1 + x.2 + 1)) := by gcongr
