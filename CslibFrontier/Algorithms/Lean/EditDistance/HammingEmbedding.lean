@@ -313,13 +313,21 @@ section LowerBound
 
 variable {α : Type*} [DecidableEq α]
 
+omit [DecidableEq α] in
+private lemma script_projections (s : EditScript α) :
+    s.src = s.flatMap EditOp.src ∧ s.tgt = s.flatMap EditOp.tgt := by
+  induction s with
+  | nil => simp
+  | cons o s ih =>
+    simp only [EditScript.src_cons, EditScript.tgt_cons, List.flatMap_cons, ih.1, ih.2, and_self]
+
 /-- Cumulative source length consumed before step `t` of an edit script. -/
 private def srcPos (s : EditScript α) (t : ℕ) : ℕ :=
-  (EditScript.src (s.take t)).length
+  ((s.take t).flatMap EditOp.src).length
 
 /-- Cumulative target length produced before step `t` of an edit script. -/
 private def tgtPos (s : EditScript α) (t : ℕ) : ℕ :=
-  (EditScript.tgt (s.take t)).length
+  ((s.take t).flatMap EditOp.tgt).length
 
 private lemma op_drift_le_cost (o : EditOp α) :
     |((o.src.length : ℤ) - (o.tgt.length : ℤ))| ≤ (o.cost Costs.unit : ℤ) := by
@@ -353,7 +361,10 @@ private lemma abs_srcPos_sub_tgtPos_le (s : EditScript α) (t : ℕ) :
   have htake_cost : EditScript.cost Costs.unit (s.take t) ≤ EditScript.cost Costs.unit s := by
     conv_rhs => rw [← List.take_append_drop t s, EditScript.cost_append]
     omega
-  exact (hpre (s.take t)).trans (by exact_mod_cast htake_cost)
+  have hcost_le : (EditScript.cost Costs.unit (s.take t) : ℤ) ≤ EditScript.cost Costs.unit s := by
+    exact_mod_cast htake_cost
+  simpa only [srcPos, tgtPos, (script_projections (s.take t)).1,
+    (script_projections (s.take t)).2] using (hpre (s.take t)).trans hcost_le
 
 /-- Each index in the flattened word is reached at a step when each operation contributes
 at most one letter. The same argument applies to both projections of an edit script. -/
@@ -440,20 +451,16 @@ theorem editDist_padEditEmbed_eq (sep : α) {x y : List α} (hlen : x.length = y
   have hxlen : x.length = d := rfl
   have hylen : y.length = d := hlen.symm
   let s := optScript Costs.unit (padEditEmbed sep x) (padEditEmbed sep y)
-  have hsrc : EditScript.src s = padEditEmbed sep x := src_optScript Costs.unit _ _
-  have htgt : EditScript.tgt s = padEditEmbed sep y := tgt_optScript Costs.unit _ _
+  have hsrc : s.flatMap EditOp.src = padEditEmbed sep x :=
+    (script_projections s).1.symm.trans (src_optScript Costs.unit _ _)
+  have htgt : s.flatMap EditOp.tgt = padEditEmbed sep y :=
+    (script_projections s).2.symm.trans (tgt_optScript Costs.unit _ _)
   have hcost : EditScript.cost Costs.unit s =
       editDist Costs.unit (padEditEmbed sep x) (padEditEmbed sep y) :=
     cost_optScript Costs.unit _ _
   have hcost_le_d : EditScript.cost Costs.unit s ≤ d :=
     hcost ▸ hub.trans (listHammingDist_le_length x y)
   have hyi : ∀ j : Fin d, j.val < y.length := fun j ↦ by omega
-  have hprojections (steps : EditScript α) :
-      steps.src = steps.flatMap EditOp.src ∧ steps.tgt = steps.flatMap EditOp.tgt := by
-    induction steps with
-    | nil => simp
-    | cons o steps ih =>
-      simp only [EditScript.src_cons, EditScript.tgt_cons, List.flatMap_cons, ih.1, ih.2, and_self]
   have hpadded (z : List α) (hz : z.length = d) (i : Fin d) :
       (padEditEmbed sep z)[i.val * (d + 1)]? = some (z[i.val]'(by omega)) := by
     have hi : i.val < z.length := by omega
@@ -474,7 +481,8 @@ theorem editDist_padEditEmbed_eq (sep : α) {x y : List α} (hlen : x.length = y
       exact ha (hletter.symm.trans (getElem_padEditEmbed_of_mod_ne_zero sep z hbound hm))
     rw [hz] at hbound
     rw [hz] at hmod
-    let j : Fin d := ⟨q / (d + 1), Nat.div_lt_of_lt_mul (by linarith)⟩
+    let j : Fin d := ⟨q / (d + 1),
+      Nat.div_lt_of_lt_mul (by simpa only [Nat.mul_comm] using hbound)⟩
     have hqj : q = j.val * (d + 1) := by
       have h := Nat.div_add_mod q (d + 1)
       rw [hmod, add_zero, mul_comm] at h
@@ -486,16 +494,14 @@ theorem editDist_padEditEmbed_eq (sep : α) {x y : List α} (hlen : x.length = y
     intro i j t hsp htp
     have hdrift := abs_srcPos_sub_tgtPos_le s t.val
     rw [hsp, htp] at hdrift
-    have hle : |((i.val : ℤ) - (j.val : ℤ)) * ((d : ℤ) + 1)| ≤ (d : ℤ) := by
-      have heq : ((i.val * (d + 1) : ℕ) : ℤ) - ((j.val * (d + 1) : ℕ) : ℤ) =
-          ((i.val : ℤ) - (j.val : ℤ)) * ((d : ℤ) + 1) := by push_cast; ring
-      rw [← heq]
-      exact hdrift.trans (by exact_mod_cast hcost_le_d)
-    rw [abs_mul, abs_of_nonneg (by positivity : (0 : ℤ) ≤ (d : ℤ) + 1)] at hle
+    simp only [Nat.cast_mul, Nat.cast_add, Nat.cast_one, ← sub_mul, abs_mul,
+      abs_of_nonneg (by positivity : (0 : ℤ) ≤ (d : ℤ) + 1)] at hdrift
     by_contra hij
     have hne : (i.val : ℤ) ≠ (j.val : ℤ) := fun h ↦ hij (Fin.ext (Int.ofNat.inj h))
-    have h1 : (1 : ℤ) ≤ |(i.val : ℤ) - (j.val : ℤ)| := Int.one_le_abs (sub_ne_zero.mpr hne)
-    nlinarith
+    have h1 := Int.one_le_abs (sub_ne_zero.mpr hne)
+    have hmul := mul_le_mul_of_nonneg_right h1 (by positivity : (0 : ℤ) ≤ (d : ℤ) + 1)
+    have hcost_int : (EditScript.cost Costs.unit s : ℤ) ≤ d := by exact_mod_cast hcost_le_d
+    omega
   -- Step 3: Assign to each mismatching coordinate `i ∈ M` a distinct unit-cost step of `s`.
   let M : Finset (Fin d) := Finset.univ.filter fun i ↦ x[i.val]'i.isLt ≠ y[i.val]'(hyi i)
   have hex_step : ∀ i ∈ M, ∃ t : Fin s.length,
@@ -512,16 +518,12 @@ theorem editDist_padEditEmbed_eq (sep : α) {x y : List α} (hlen : x.length = y
         (tgtPos s t.val = i.val * (d + 1) ∧ y[i.val]'(hyi i) ≠ sep) := by
       by_cases hxs : x[i.val]'i.isLt = sep
       · have hys : y[i.val]'(hyi i) ≠ sep := fun h => hxy_ne (hxs.trans h.symm)
-        rw [(hprojections s).2] at ht
         obtain ⟨t, ht⟩ := exists_flatMap_step EditOp.tgt
           (fun o => by cases o <;> simp [EditOp.tgt]) s (List.getElem?_eq_some_iff.mp ht).1
-        refine ⟨t, Or.inr ⟨?_, hys⟩⟩
-        simpa only [tgtPos, (hprojections (s.take t.val)).2] using ht
-      · rw [(hprojections s).1] at hs
-        obtain ⟨t, hs⟩ := exists_flatMap_step EditOp.src
+        exact ⟨t, Or.inr ⟨ht, hys⟩⟩
+      · obtain ⟨t, hs⟩ := exists_flatMap_step EditOp.src
           (fun o => by cases o <;> simp [EditOp.src]) s (List.getElem?_eq_some_iff.mp hs).1
-        refine ⟨t, Or.inl ⟨?_, hxs⟩⟩
-        simpa only [srcPos, (hprojections (s.take t.val)).1] using hs
+        exact ⟨t, Or.inl ⟨hs, hxs⟩⟩
     obtain ⟨t, hpos⟩ := hex
     refine ⟨t, ?_, hpos.imp And.left And.left⟩
     by_contra hcost
@@ -536,12 +538,10 @@ theorem editDist_padEditEmbed_eq (sep : α) {x y : List α} (hlen : x.length = y
           exact ⟨a, rfl⟩
         · simp [EditOp.cost, hab] at h
     obtain ⟨a, ha⟩ := hself s[t.val] hz
-    have hsa : s.src[srcPos s t.val]? = some a := by
-      simpa only [srcPos, (hprojections s).1, (hprojections (s.take t.val)).1] using
-        getElem?_flatMap_step EditOp.src s t (a := a) (by simp only [ha, EditOp.src])
-    have hta : s.tgt[tgtPos s t.val]? = some a := by
-      simpa only [tgtPos, (hprojections s).2, (hprojections (s.take t.val)).2] using
-        getElem?_flatMap_step EditOp.tgt s t (a := a) (by simp only [ha, EditOp.tgt])
+    have hsa : (s.flatMap EditOp.src)[srcPos s t.val]? = some a :=
+      getElem?_flatMap_step EditOp.src s t (by simp only [ha, EditOp.src])
+    have hta : (s.flatMap EditOp.tgt)[tgtPos s t.val]? = some a :=
+      getElem?_flatMap_step EditOp.tgt s t (by simp only [ha, EditOp.tgt])
     rcases hpos with ⟨hsp, hxs⟩ | ⟨htp, hys⟩
     · rw [hsp, hs] at hsa
       have hxa := Option.some.inj hsa
