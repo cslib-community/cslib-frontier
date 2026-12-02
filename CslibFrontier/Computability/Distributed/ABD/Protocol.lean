@@ -419,17 +419,6 @@ private def ProcSync {P V : Type*} [Fintype P] [LinearOrder P] (t : ℕ)
         prec hist j pend.opId
   | _, _ => False
 
-private lemma mem_map_tagSender_broadcastAll {P M : Type*} [Fintype P]
-    {src : P} {m : M} {e : Envelope P M} :
-    e ∈ (broadcastAll P m).map (tagSender src) ↔ e.src = src ∧ e.body = m := by
-  constructor
-  · simp only [broadcastAll, Multiset.mem_map, Finset.mem_val, Finset.mem_univ, true_and]
-    rintro ⟨_, ⟨_, rfl⟩, rfl⟩
-    exact ⟨rfl, rfl⟩
-  · rintro ⟨hsrc, hbody⟩
-    have he : e = ⟨src, e.dest, m⟩ := by ext <;> simp [hsrc, hbody]
-    exact he ▸ mem_broadcastAll_tag src e.dest m
-
 private lemma procSync_transport {P V : Type*} [Fintype P] [LinearOrder P] {t : ℕ}
     {hist hist' : List (OpRecord P V)} {nr₁ nr₂ : ℕ} {rt₁ rt₂ : P → Tag P}
     {opTag₁ opTag₂ : ℕ → Option (Tag P)} {p : P}

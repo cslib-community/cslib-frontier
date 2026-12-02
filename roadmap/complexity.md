@@ -4,15 +4,14 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
 
 ### Coverage catalogue
 
+The [Complexity Zoo audit](complexity-zoo/README.md) pins the source pages and records verified Lean matches.
+
 Build an auditable coverage index of the [Complexity Zoo](https://complexityzoo.net/Complexity_Zoo) and canonical problems and theorems ECCC papers need, verified against primary sources and linked to canonical definitions ([#6741](https://github.com/cslib-community/cslib-frontier/issues/6741), [#6641](https://github.com/cslib-community/cslib-frontier/issues/6641)).
 Each entry records source, aliases, model, conventions (uniformity, advice, oracle access, error gaps, resources, reduction type), Lean declarations, missing prerequisites and level, from definition to verified theorem.
 Containments, separations, closure properties, complete problems and reductions are tracked separately across decision, function, search, counting, promise, distributional and parameterized problems.
 
 ### Structure, time and space
 
-- **Planar Boolean CSP dichotomy** ([#3091](https://github.com/cslib-community/cslib-frontier/issues/3091)): extend the native Boolean classification to ordered planar instances of arbitrary fixed relation arity, preserving individual incidence occurrences and cyclic argument order.
-  The endpoint must prove the embedding and recognition interface, the cyclic-difference reduction, the even delta-matroid edge-CSP algorithm and planar hardness transfer internally, including the additional self-complementary tractable family.
-  Supplied-embedding or matching-realizable-only milestones leave it open.
 - **Context-free languages**: conversion of an arbitrary grammar to Chomsky normal form with its size blow-up, giving decidability of every context-free language, and a machine-level polynomial-time decider for each fixed grammar (CFL ⊆ P, Sipser Theorem 7.16).
   Also Valiant's subcubic parsing by Boolean matrix multiplication, the pumping lemma with non-context-freeness of `{aⁿbⁿcⁿ}`, and CFG emptiness in P versus undecidable universality.
 - **Abstract (Blum) complexity** ([#2866](https://github.com/cslib-community/cslib-frontier/issues/2866)): the compression theorem in running-time form, one computable `h` with `C_{Φ_i} ⊂ C_{n ↦ h n (Φ_i n)}` for every total `φ_i`; the value form is false by the gap theorem.
@@ -82,7 +81,7 @@ Containments, separations, closure properties, complete problems and reductions 
 
 ### Interactive proofs
 
-- **GKR verifier under log-space uniformity** ([#892](https://github.com/cslib-community/cslib-frontier/issues/892)): certify the running time of the uniform verifier.
+- **GKR verifier under log-space uniformity** ([#892](https://github.com/cslib-community/cslib-frontier/issues/892)): A strict polynomial-time word machine runs the GKR layer loop with delegated line equations under uniform Boolean wiring. Prove end-to-end completeness and soundness for this implementation, and certify its verifier and honest prover in the source's input-length, depth and size parameters.
 - **Arthur–Merlin classes:** the Babai–Moran speedup `AM[2 t(n)] = AM[t(n)]` for polynomially many rounds (patterns that depend on the input length), interactive-machine characterizations of Arthur–Merlin classes, and perfect zero knowledge.
 - **Debate protocols** ([#7579](https://github.com/cslib-community/cslib-frontier/issues/7579)): competing provers with bounded honest strategies, starting from doubly-efficient debate with a stochastic oracle (Brown-Cohen, Irving and Piliouras, arXiv:2311.14125, Section 6).
   The endpoint is the cross-examination protocol for encoded machines, with prover time, verifier time and verifier query bounds, under a Lipschitz hypothesis whose exact form is settled in the issue.

@@ -66,7 +66,7 @@ theorem length_encCompiled_compile_le {n m : ℕ} (c : Circuit signature n m) :
         obtain ⟨j, rfl⟩ := List.mem_ofFn.1 hi
         have := (c.outputs j).toNat_lt
         exact length_encNat_le_log2 (by dsimp only [width]; omega)
-  rw [length_encPair]
+  rw [length_encProd]
   calc
     _ ≤ 2 * (2 * c.depth * (2 * width * (6 * bits + 21) + 1)) + 1 +
         m * (2 * bits + 1) := by omega

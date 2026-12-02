@@ -1051,17 +1051,14 @@ theorem exists_pruned_tree_of_connects {δ : α → α → ℕ} {R : List α} {T
       have hT₀_conn : Connects T₀ (r₀ :: R') := fun a ha b hb =>
         eqvGen_filter_component (hT a ha b hb) (hT a ha r₀ List.mem_cons_self)
       have hT₀_Vconn : Connects T₀ (vertices T₀) := by
-        have hT₀u : ∀ v ∈ vertices T₀, Relation.EqvGen (fun x y => (x, y) ∈ T₀) v r₀ := by
-          intro v hv
-          obtain ⟨e, he, hve⟩ := mem_vertices.mp hv
-          have he' := List.mem_filter.mp he
-          have he1 : Relation.EqvGen (fun x y => (x, y) ∈ T₀) e.1 r₀ :=
-            eqvGen_filter_component (of_decide_eq_true he'.2) (of_decide_eq_true he'.2)
-          rcases hve with rfl | rfl
-          · exact he1
-          · exact .trans _ _ _ (.symm _ _ (.rel _ _ he)) he1
-        intro a ha b hb
-        exact .trans _ _ _ (hT₀u a ha) (.symm _ _ (hT₀u b hb))
+        refine connects_of_forall_eqvGen (c := r₀) fun v hv => ?_
+        obtain ⟨e, he, hve⟩ := mem_vertices.mp hv
+        have he' := List.mem_filter.mp he
+        have he1 : Relation.EqvGen (fun x y => (x, y) ∈ T₀) e.1 r₀ :=
+          eqvGen_filter_component (of_decide_eq_true he'.2) (of_decide_eq_true he'.2)
+        rcases hve with rfl | rfl
+        · exact he1
+        · exact .trans _ _ _ (.symm _ _ (.rel _ _ he)) he1
       set V := vertices T₀
       let es : List (WeightedEdge V.length ℕ) :=
         T₀.pmap

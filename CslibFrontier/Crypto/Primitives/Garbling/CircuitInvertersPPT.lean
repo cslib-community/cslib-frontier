@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Primitives.Garbling.Efficient
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -96,12 +94,9 @@ theorem shapeData_polyTime :
 
 /-- The shape side information `Φ_size(f) = (n, m, q)` is computed in polynomial time from
 `encValidCircuit`. -/
-theorem phiSize_polyTime : ComputableInPolyTime phiSize.phi encValidCircuit encValidShape := by
-  have hd := circuitData_polyTime
-  have hq : ComputableInPolyTime (fun f : ValidCircuit => f.val.q) encValidCircuit encUnary :=
-    ((ComputableInPolyTime.length_list _).comp hd.snd'.snd').of_enc_eq fun f =>
-      congrArg encUnary (ConventionalCircuit.length_gateList f.val).symm
-  exact (hd.fst'.prod (hd.snd'.fst'.prod hq)).of_enc_eq fun _ => rfl
+theorem phiSize_polyTime : ComputableInPolyTime phiSize.phi encValidCircuit encValidShape :=
+  (by fun_prop : ComputableInPolyTime (fun f : ValidCircuit => (f.val.n, f.val.m, f.val.q))
+    encValidCircuit encShapeData).of_enc_eq fun _ => rfl
 
 /-- The full-circuit side information `Φ_circ(f) = f` is computed in polynomial time on
 `encValidCircuit`. -/
@@ -148,42 +143,6 @@ private def mTopoGateData (par : (ℕ × ℕ × ℕ) × List Bool) (entry : (ℕ
   let bit := if g ≤ n + q - m then false else par.2.getD (g - (n + q - m) - 1) false
   (entry.1.1, entry.1.2, [bit, bit, bit, bit])
 
-private theorem mTopoGateData_polyTime :
-    ComputableInPolyTime (fun p : ((ℕ × ℕ × ℕ) × List Bool) × ((ℕ × ℕ) × ℕ) =>
-        mTopoGateData p.1 p.2)
-      (encProd (encProd encShapeData encBits) (encProd (encProd encNat encNat) encUnary))
-      (encProd encNat (encProd encNat encBits)) := by
-  let E := encProd (encProd encShapeData encBits) (encProd (encProd encNat encNat) encUnary)
-  have hpar := ComputableInPolyTime.fst (encProd encShapeData encBits)
-    (encProd (encProd encNat encNat) encUnary)
-  have hentry := ComputableInPolyTime.snd (encProd encShapeData encBits)
-    (encProd (encProd encNat encNat) encUnary)
-  have hn : ComputableInPolyTime (fun p => p.1.1.1) E encUnary := hpar.fst'.fst'
-  have hm : ComputableInPolyTime (fun p => p.1.1.2.1) E encUnary := hpar.fst'.snd'.fst'
-  have hq : ComputableInPolyTime (fun p => p.1.1.2.2) E encUnary := hpar.fst'.snd'.snd'
-  have hy : ComputableInPolyTime (fun p => p.1.2) E encBits := hpar.snd'
-  have ha : ComputableInPolyTime (fun p => p.2.1.1) E encNat := hentry.fst'.fst'
-  have hb : ComputableInPolyTime (fun p => p.2.1.2) E encNat := hentry.fst'.snd'
-  have hidx : ComputableInPolyTime (fun p => p.2.2) E encUnary := hentry.snd'
-  have hg := (hn.unary_add' (.const 1)).unary_add' hidx
-  have hc := (hn.unary_add' hq).unary_sub' hm
-  have hpos := (hg.unary_sub' hc).unary_sub' (.const 1)
-  have hval := hy.bitsGetDWithInput hpos false
-  have hbit : ComputableInPolyTime (fun p =>
-      if p.1.1.1 + 1 + p.2.2 ≤ p.1.1.1 + p.1.1.2.2 - p.1.1.2.1 then false
-      else p.1.2.getD (p.1.1.1 + 1 + p.2.2 - (p.1.1.1 + p.1.1.2.2 - p.1.1.2.1) - 1) false)
-      E encBool :=
-    ComputableInPolyTime.ite_decide (ComputableInPolyTime.unary_le' hg hc) (.const false) hval
-  have htab : ComputableInPolyTime (fun p =>
-      let bit := if p.1.1.1 + 1 + p.2.2 ≤ p.1.1.1 + p.1.1.2.2 - p.1.1.2.1 then false
-        else p.1.2.getD (p.1.1.1 + 1 + p.2.2 - (p.1.1.1 + p.1.1.2.2 - p.1.1.2.1) - 1) false
-      [bit, bit, bit, bit]) E encBits :=
-    ComputableInPolyTime.bitsCons hbit
-      (ComputableInPolyTime.bitsCons hbit
-        (ComputableInPolyTime.bitsCons hbit
-          (ComputableInPolyTime.bitsCons hbit (.const []))))
-  exact (ha.prod (hb.prod htab)).of_enc_eq fun ⟨par, entry⟩ => rfl
-
 private theorem gateList_ofTopo_mTopoGates (t : Topo) (y : List Bool) :
     (ofTopo t (mTopoGates t y)).gateList =
       t.gateList.zipIdx.map (mTopoGateData ((t.n, t.m, t.q), y)) := by
@@ -202,32 +161,24 @@ theorem mTopo_polyTime :
     ComputableInPolyTime (fun p : ValidTopo × List Bool => mTopo p.1 p.2)
       (encProd encValidTopo encBits) (encQuery ValidCircuit encValidCircuit) := by
   let E := encProd encValidTopo encBits
-  have ht := topoData_polyTime.comp (ComputableInPolyTime.fst encValidTopo encBits)
-  have hn : ComputableInPolyTime (fun p : ValidTopo × List Bool => p.1.val.n) E encUnary := ht.fst'
-  have hm : ComputableInPolyTime (fun p : ValidTopo × List Bool => p.1.val.m) E encUnary :=
-    ht.snd'.fst'
-  have hgates : ComputableInPolyTime (fun p : ValidTopo × List Bool => p.1.val.gateList) E
-      (encList (encProd encNat encNat)) := ht.snd'.snd'
-  have hq : ComputableInPolyTime (fun p : ValidTopo × List Bool => p.1.val.q) E encUnary :=
-    ((ComputableInPolyTime.length_list _).comp hgates).of_enc_eq fun p =>
-      congrArg encUnary (Topo.length_gateList p.1.val).symm
-  have hy : ComputableInPolyTime (fun p : ValidTopo × List Bool => p.2) E encBits :=
-    ComputableInPolyTime.snd encValidTopo encBits
-  have hpar := (hn.prod (hm.prod hq)).prod hy
-  have hzip := (ComputableInPolyTime.zipIdx (encProd encNat encNat)).comp hgates
   have hgateList : ComputableInPolyTime
       (fun p : ValidTopo × List Bool => (ofTopo p.1.val (mTopoGates p.1.val p.2)).gateList) E
-      (encList (encProd encNat (encProd encNat encBits))) :=
-    (ComputableInPolyTime.mapWith mTopoGateData_polyTime hpar hzip).of_enc_eq fun p =>
+      (encList (encProd encNat (encProd encNat encBits))) := by
+    refine (ComputableInPolyTime.mapWithInput (encA := encProd (encProd encNat encNat) encUnary)
+        (by fun_prop) ?_).of_enc_eq fun p =>
       congrArg (encList (encProd encNat (encProd encNat encBits)))
         (gateList_ofTopo_mTopoGates p.1.val p.2)
+    dsimp only [mTopoGateData]
+    polytime
   have hcirc : ComputableInPolyTime
       (fun p : ValidTopo × List Bool => (mTopo p.1 p.2).fn) E encValidCircuit :=
-    (hn.prod (hm.prod hgateList)).of_enc_eq fun p => encValidCircuit_apply (mTopo p.1 p.2).fn
+    (by fun_prop : ComputableInPolyTime (fun p : ValidTopo × List Bool =>
+        (p.1.val.n, p.1.val.m, (ofTopo p.1.val (mTopoGates p.1.val p.2)).gateList))
+        E encCircuitData).of_enc_eq fun p => encValidCircuit_apply (mTopo p.1 p.2).fn
   have hinp : ComputableInPolyTime (fun p : ValidTopo × List Bool => (mTopo p.1 p.2).input) E
-      encBits :=
-    ((ComputableInPolyTime.bitsReplicate false).comp hn).of_enc_eq fun _ => rfl
-  exact (hcirc.prod hinp).of_enc_eq fun ⟨t, y⟩ => (encQuery_apply _ _ (mTopo t y)).symm
+      encBits := by
+    polytime [mTopo]
+  exact (encQuery_mk_polyTime ValidCircuit encValidCircuit hcirc hinp).of_enc_eq fun _ => rfl
 
 /-- The canonical topology constructor `sizeTopo` mapping a valid shape `(n, m, q)` to the
 valid topology with `A(g) = 1, B(g) = 2` runs in strict polynomial time from `encValidShape` to
@@ -236,13 +187,13 @@ theorem sizeTopo_polyTime :
     ComputableInPolyTime (fun s : ValidShape => (⟨sizeTopo s, sizeTopo_isValid s⟩ : ValidTopo))
       encValidShape encValidTopo := by
   have hd := shapeData_polyTime
-  have hgates : ComputableInPolyTime (fun s : ValidShape => (sizeTopo s).gateList) encValidShape
-      (encList (encProd encNat encNat)) :=
-    (ComputableInPolyTime.replicate hd.snd'.snd' (.const (1, 2))).of_enc_eq fun s => by
-      refine congrArg (encList (encProd encNat encNat)) ?_
-      simp [Topo.gateList, sizeTopo]
-  exact (hd.fst'.prod (hd.snd'.fst'.prod hgates)).of_enc_eq fun s =>
-    encValidTopo_apply ⟨sizeTopo s, sizeTopo_isValid s⟩
+  have := hd.fst'
+  have := hd.snd'.fst'
+  have := hd.snd'.snd'
+  refine (by polytime : ComputableInPolyTime
+      (fun s : ValidShape => (s.n, s.m, List.replicate s.q (1, 2))) encValidShape
+      encTopoData).of_enc_eq fun s => ?_
+  simp [encValidTopo_apply, Topo.gateList, sizeTopo]
 
 /-- Polynomial-time certificate for the `(Φ_size, ev)`-inverter `mSize` from the proof of
 [BellareHoangRogaway2012], Section 4.1, Proposition 1: it runs in strict polynomial time on
@@ -250,10 +201,10 @@ theorem sizeTopo_polyTime :
 1's linear-time bound, which remains open (#5293). -/
 theorem mSize_polyTime :
     ComputableInPolyTime (fun p : ValidShape × List Bool => mSize p.1 p.2)
-      (encProd encValidShape encBits) (encQuery ValidCircuit encValidCircuit) :=
-  (mTopo_polyTime.comp
-    ((sizeTopo_polyTime.comp (ComputableInPolyTime.fst encValidShape encBits)).prod
-      (ComputableInPolyTime.snd encValidShape encBits))).of_enc_eq fun _ => rfl
+      (encProd encValidShape encBits) (encQuery ValidCircuit encValidCircuit) := by
+  have := mTopo_polyTime
+  have := sizeTopo_polyTime
+  polytime [mSize]
 
 /-- Polynomial-time certificate for the `Φ_topo`-inverter `mTopoInv` from the proof of
 [BellareHoangRogaway2012], Section 4.1, Proposition 1: it runs in strict polynomial time on
@@ -261,15 +212,8 @@ theorem mSize_polyTime :
 linear-time bound, which remains open (#5293). -/
 theorem mTopoInv_polyTime :
     ComputableInPolyTime mTopoInv encValidTopo encValidCircuit := by
-  have hm : ComputableInPolyTime (fun t : ValidTopo => t.val.m) encValidTopo encUnary :=
-    topoData_polyTime.snd'.fst'
-  have hy : ComputableInPolyTime (fun t : ValidTopo => List.replicate t.val.m false)
-      encValidTopo encBits :=
-    (ComputableInPolyTime.bitsReplicate false).comp hm
-  have hq : ComputableInPolyTime (fun t : ValidTopo => mTopo t (List.replicate t.val.m false))
-      encValidTopo (encQuery ValidCircuit encValidCircuit) :=
-    mTopo_polyTime.comp ((ComputableInPolyTime.id').prod hy)
-  exact encQuery_fn_polyTime ValidCircuit encValidCircuit hq
+  have := mTopo_polyTime
+  polytime [mTopoInv]
 
 /-- Polynomial-time certificate for the `Φ_size`-inverter `mSizeInv` from the proof of
 [BellareHoangRogaway2012], Section 4.1, Proposition 1: it runs in strict polynomial time on

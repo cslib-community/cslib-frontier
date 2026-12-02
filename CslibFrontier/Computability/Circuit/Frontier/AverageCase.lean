@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.Demand
 public import CslibFrontier.Computability.Circuit.Frontier.Reduction
+import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 /-!
@@ -203,24 +204,15 @@ private theorem logb_residual {q K v : ℝ} (hq : 1 < q) (hK : 0 < K) (hv : 0 �
 /-- Raising a threshold to at least two keeps its logarithm sublinear. -/
 theorem isLittleO_logb_max_two {K : ℕ → ℕ}
     (hK : (fun n => Real.log (K n)) =o[atTop] fun n => (n : ℝ)) (q : ℝ) :
-    (fun n => Real.logb q (max (K n) 2 : ℕ)) =o[atTop] fun n => (n : ℝ) := by
-  have hK' : (fun n => Real.log (max (K n) 2 : ℕ)) =o[atTop] fun n => (n : ℝ) := by
-    refine IsBigO.trans_isLittleO (g := fun n => ‖Real.log (K n)‖ + Real.log 2) ?_
-      (hK.norm_left.add (isLittleO_const_id_atTop _).natCast_atTop)
-    refine IsBigO.of_bound' (Eventually.of_forall fun n => ?_)
-    have h2 : 0 ≤ Real.log 2 := Real.log_nonneg one_le_two
-    have hK2 : (2 : ℝ) ≤ (max (K n) 2 : ℕ) := by exact_mod_cast le_max_right (K n) 2
-    rw [Real.norm_of_nonneg (Real.log_nonneg (by linarith)),
-      Real.norm_of_nonneg (by positivity)]
-    rcases le_total (K n) 2 with h | h
-    · rw [max_eq_right h]
-      push_cast
-      linarith [norm_nonneg (Real.log (K n))]
-    · rw [max_eq_left h]
-      linarith [Real.le_norm_self (Real.log (K n))]
-  exact (hK'.const_mul_left (1 / Real.log q)).congr_left fun _ => by
-    simp only [Real.logb]
-    ring
+    (fun n => Real.logb q (max (K n) 2 : ℕ)) =o[atTop] fun n => (n : ℝ) :=
+  ((hK.norm_left.add (isLittleO_const_id_atTop _).natCast_atTop).of_eventually_le
+    (Eventually.of_forall fun n =>
+      Real.log_nonneg (by exact_mod_cast le_trans one_le_two (le_max_right (K n) 2)))
+    (Eventually.of_forall fun n => by
+      rcases le_total (K n) 2 with h | h
+      · rw [max_eq_right h]; push_cast; linarith [norm_nonneg (Real.log (K n))]
+      · rw [max_eq_left h]
+        linarith [Real.le_norm_self (Real.log (K n)), Real.log_nonneg one_le_two])).logb q
 
 /-- If `1 + 2 log_q K ≤ n / 2`, then half of `n` coordinates carry at least `K` assignments:
 `K ≤ q ^ ⌊n / 2⌋`. -/
@@ -295,14 +287,9 @@ theorem agreement_le_of_layout {S : Set (Fin n → U)} {K : ℕ} {b : ℝ}
           · exact Nat.le_mul_of_pos_right _ (by omega)
           · exact hu.le.trans (Nat.le_mul_of_pos_right _ hq1)
       _ = K ^ 3 * (V + 1) * q ^ (w + 4) := by ring
-  have hresR : (((K - 1) ^ 2 * (V * q ^ (w + 3 + 1) +
-      q ^ (Compiler.network c I fun _ => Acc).readᶜ.ncard) : ℕ) : ℝ) ≤
-      ((K ^ 3 * (V + 1) * q ^ (w + 4) : ℕ) : ℝ) := by exact_mod_cast hres
-  have hq : 0 < q := Nat.card_pos
-  have hN : (0 : ℝ) < (q : ℝ) ^ n := by positivity
-  have hhalf (R : ℝ) : (R + R) / (2 * (q : ℝ) ^ n) = R / (q : ℝ) ^ n := by field_simp; ring
-  rw [Nat.card_fun, Nat.card_fin, Nat.cast_pow, hhalf] at h
-  linarith [div_le_div_of_nonneg_right hresR hN.le]
+  rw [Nat.card_fun, Nat.card_fin, Nat.cast_pow, ← two_mul, mul_div_mul_left _ _ two_ne_zero] at h
+  linarith [div_le_div_of_nonneg_right (Nat.cast_le (α := ℝ) |>.mpr hres)
+    (pow_nonneg (Nat.cast_nonneg q) n)]
 
 /-- **A narrow layout of a circuit, charging only multiary gates.** Suppose that connected,
 loopless multigraphs of maximum degree three have layouts of width at most `(A + η) β₁ + η |V| + C`.
@@ -411,11 +398,9 @@ theorem multiaryAverageCaseBound_of_layoutBound {A : ℝ} (hA : 0 < A) (hlayout 
   set κ : ℝ := 4 * (1 + q + (q : ℝ) ^ q) + 4 + 1 / Real.log 2
   obtain ⟨η, hη, H⟩ := eventually_add_lt_of_le hA (by positivity : 0 ≤ κ) hε
   obtain ⟨C, hC⟩ := hlayout η hη
-  have hsmall : ∀ᶠ n : ℕ in atTop, 1 + 2 * Real.logb q (K' n) ≤ (1 - 1 / 2) * n := by
-    filter_upwards [((isLittleO_const_id_atTop (1 : ℝ)).natCast_atTop.add
-      (hlogb.const_mul_left 2)).bound (by norm_num : (0 : ℝ) < 1 / 2)] with n hn
-    simp only [Real.norm_eq_abs, id, Nat.abs_cast] at hn
-    linarith [le_abs_self (1 + 2 * Real.logb q (K' n))]
+  have hsmall : ∀ᶠ n : ℕ in atTop, 1 + 2 * Real.logb q (K' n) ≤ (1 - 1 / 2) * n :=
+    ((isLittleO_const_id_atTop 1).natCast_atTop.add (hlogb.const_mul_left 2)).eventually_le_mul
+      (by norm_num : (0 : ℝ) < 1 - 1 / 2)
   filter_upwards [H C e he, hbias, hsmall] with n hn hbiasn hsmalln σ I Acc c hfan hsize
   obtain ⟨c', heval, hfan_c', hmult, hsize_c'⟩ := c.exists_eval_eq_multiarySize_size_le I
   have hfan' : c'.FanInAtMost 2 := hfan_c' 2 hfan

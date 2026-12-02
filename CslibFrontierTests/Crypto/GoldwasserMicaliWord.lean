@@ -74,7 +74,7 @@ theorem decryptWord_concrete_21 :
         [encNat (ciphertext 21 20 true 5),
          encNat (ciphertext 21 20 false 5),
          encNat (ciphertext 21 20 true 11)]) = [true, false, true] := by
-  simp only [decryptWord_encList, decryptBits, List.map_cons, List.map_nil, decrypt_encPair]
+  simp only [decryptWord_encList, decryptBits, List.map_cons, List.map_nil, decrypt_encProd]
   decide
 
 /-- Concrete check of `length_blumPublicKey_le` on `(3, 7)` (`3.size ≤ 3`, `7.size ≤ 3`). -/

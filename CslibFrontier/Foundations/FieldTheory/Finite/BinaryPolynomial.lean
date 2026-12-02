@@ -288,7 +288,8 @@ private theorem modStep_foldl (l f p a : List Bool) (hp : p.length = l.length)
           bitEquiv_symm_false, bitEquiv_symm_true, map_add, map_mul, map_zero, map_one] <;>
         ring
 
-private theorem length_modBits (l f : List Bool) : (modBits (l ++ [true]) f).length = l.length := by
+/-- Remainder coefficients have the degree width of the supplied monic modulus. -/
+theorem length_modBits (l f : List Bool) : (modBits (l ++ [true]) f).length = l.length := by
   have hlen : (l ++ [true]).length - 1 = l.length := by simp
   unfold modBits
   rw [hlen]

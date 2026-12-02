@@ -416,33 +416,33 @@ private theorem isAlternatingVerifier_verifier (k : ℕ) :
 open ComputableInPolyTime in
 /-- The verifier for Kannan's language is polynomial-time. -/
 private theorem computableInPolyTime_verifier (k : ℕ) :
-    ComputableInPolyTime (verifier k) (encPair encBits encBits) encBool := by
+    ComputableInPolyTime (verifier k) (encProd encBits encBits) encBool := by
   have hn := length_bits.comp (fst encBits encBits)
   have hm : ComputableInPolyTime (fun p : List Bool × List Bool => arity k p.1.length)
-      (encPair encBits encBits) encUnary := by
+      (encProd encBits encBits) encUnary := by
     unfold arity
     fun_prop
   have htb : ComputableInPolyTime (fun p : List Bool × List Bool => tableBound k p.1.length)
-      (encPair encBits encBits) encUnary := by
+      (encProd encBits encBits) encUnary := by
     unfold tableBound
     fun_prop
   have hcb : ComputableInPolyTime (fun p : List Bool × List Bool => certBound k p.1.length)
-      (encPair encBits encBits) encUnary := by
+      (encProd encBits encBits) encUnary := by
     unfold certBound certLength
     fun_prop
   have hs : ComputableInPolyTime (fun p : List Bool × List Bool => threshold k p.1.length)
-      (encPair encBits encBits) encNat :=
+      (encProd encBits encBits) encNat :=
     unary_to_binary.comp (by fun_prop)
   have hM := binary_to_unary_bounded (binary_two_pow.comp hm) htb fun _ => two_pow_arity_le k _
   have hT := bitsTakeWithInput (snd encBits encBits) hM
   have hT' := bitsTakeWithInput (bitsDropWithInput (snd encBits encBits) htb) hM
   have hc := bitsDropWithInput (snd encBits encBits)
     (show ComputableInPolyTime (fun p : List Bool × List Bool => 2 * tableBound k p.1.length)
-      (encPair encBits encBits) encUnary by fun_prop)
+      (encProd encBits encBits) encUnary by fun_prop)
   have hc' := bitsDropWithInput (snd encBits encBits)
     (show ComputableInPolyTime
       (fun p : List Bool × List Bool => 2 * tableBound k p.1.length + certBound k p.1.length)
-      (encPair encBits encBits) encUnary by fun_prop)
+      (encProd encBits encBits) encUnary by fun_prop)
   have hval := MCSP.computableInPolyTime_tableValue.comp
     (hT.prod (bitsTakeWithInput (fst encBits encBits) hm))
   unfold verifier

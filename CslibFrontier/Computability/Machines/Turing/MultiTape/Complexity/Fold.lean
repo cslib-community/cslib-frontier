@@ -49,7 +49,7 @@ theorem foldl' {γ α β : Type} {encIn : γ ↪ List Bool}
     {list : γ → List α} {init : γ → β} {step : β → α → β} {dL eL dI eI dS eS b : ℕ}
     (hlist : ComputableInDegree list encIn encL dL eL)
     (hinit : ComputableInDegree init encIn encB dI eI)
-    (hstep : ComputableInDegree (fun p : β × α => step p.1 p.2) (encPair encB encA) encB dS eS)
+    (hstep : ComputableInDegree (fun p : β × α => step p.1 p.2) (encProd encB encA) encB dS eS)
     {B : γ → ℕ} (hB : DegreeBounded (fun x => (encIn x).length) B b)
     (hstates : ∀ x, ∀ i ≤ (list x).length,
       (encB (((list x).take i).foldl step (init x))).length ≤ B x) :
@@ -72,21 +72,21 @@ theorem foldl' {γ α β : Type} {encIn : γ ↪ List Bool}
     (DegreeBounded.comp (size' := id) (v := fun n => c * (n + 1) ^ dS) ⟨c, fun _ => le_rfl⟩
       haMax).mono_deg (by rw [Nat.mul_comm]; exact Nat.mul_le_mul_right _ (le_max_right _ _))
   have hargs : ∀ x i (hi : i < (list x).length),
-      (encPair encB encA (((list x).take i).foldl step (init x), (list x)[i])).length ≤
+      (encProd encB encA (((list x).take i).foldl step (init x), (list x)[i])).length ≤
         2 * B x + 1 + (encL (list x)).length := fun x i hi => by
     have h₁ := hstates x i hi.le
     have h₂ := hS.length_elem_le (list x) _ (List.getElem_mem hi)
     enc_len
   have hrest : ∀ x, ∀ i ≤ (list x).length,
-      (encPair encL encB ((list x).drop i, ((list x).take i).foldl step (init x))).length ≤
+      (encProd encL encB ((list x).drop i, ((list x).take i).foldl step (init x))).length ≤
         2 * (encL (list x)).length + 1 + B x := fun x i hi => by
     have h₁ := hstates x i hi
     have h₂ := hS.length_drop_le (list x) i
     enc_len
   have haD : a ≤ D := Nat.le_mul_of_pos_left _ (lt_of_lt_of_le Nat.one_pos (le_max_left _ _))
   obtain ⟨c, k, Q, hfin, tm, htm⟩ := Internal.FoldCompiler.foldl (encA := encA) (encL := encL)
-    (encBA := encPair encB encA) (encS := encPair encL encB)
-    (encO := encOption (encPair encL encB))
+    (encBA := encProd encB encA) (encS := encProd encL encB)
+    (encO := encOption (encProd encL encB))
     (t := fun x => t₁ x + t₂ x) (s := fun x => s₁ x + s₂ x)
     (fun x => (h₁ x).mono (Nat.le_add_right _ _) (Nat.le_add_right _ _))
     (fun x => (h₂ x).mono (Nat.le_add_left _ _) (Nat.le_add_left _ _)) hS'
@@ -119,7 +119,7 @@ theorem foldlWith {γ α β π : Type} {encIn : γ ↪ List Bool}
     (hlist : ComputableInDegree list encIn encL dL eL)
     (hinit : ComputableInDegree init encIn encB dI eI)
     (hstep : ComputableInDegree (fun p : (π × β) × α => step p.1.1 p.1.2 p.2)
-      (encPair (encPair encP encB) encA) encB dS eS)
+      (encProd (encProd encP encB) encA) encB dS eS)
     {B : γ → ℕ} (hB : DegreeBounded (fun x => (encIn x).length) B b)
     (hstates : ∀ x, ∀ i ≤ (list x).length,
       (encB (((list x).take i).foldl (step (par x)) (init x))).length ≤ B x) :
@@ -128,16 +128,16 @@ theorem foldlWith {γ α β π : Type} {encIn : γ ↪ List Bool}
   have heq (l : List α) (s : π × β) :
       l.foldl (fun s a => (s.1, step s.1 s.2 a)) s = (s.1, l.foldl (step s.1) s.2) :=
     List.foldl_hom (fun acc => (s.1, acc)) (fun _ _ => rfl)
-  have hfold := foldl' (encB := encPair encP encB) hlist
+  have hfold := foldl' (encB := encProd encP encB) hlist
     (hpar.prod hinit) (step := fun s a => (s.1, step s.1 s.2 a))
-    (((fst encP encB).comp (fst (encPair encP encB) encA)).prod hstep)
+    (((fst encP encB).comp (fst (encProd encP encB) encA)).prod hstep)
     (B := fun x => 2 * (encP (par x)).length + 1 + B x)
     ((((hpar.2.mono_deg (le_max_left eP b)).smul 2).add_const 1).add
       (hB.mono_deg (le_max_right eP b)))
     (fun x i hi => by
       have := hstates x i hi
       rw [heq]
-      simp only [length_encPair]
+      simp only [length_encProd]
       omega)
   have h := (snd encP encB).comp hfold
   have hf : (Prod.snd ∘ fun x => (list x).foldl (fun s a => (s.1, step s.1 s.2 a))

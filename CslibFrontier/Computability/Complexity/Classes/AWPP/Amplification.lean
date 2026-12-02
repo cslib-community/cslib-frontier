@@ -112,14 +112,14 @@ theorem majorityPolynomial_mem {α : Type} {enc : α ↪ List Bool} {g D : α �
     (hr : ComputableInPolyTime r enc encUnary) :
     (fun a => majorityPolynomial (g a) (D a) (r a)) ∈ GapP enc := by
   let ones : α × List Bool → ℕ := fun x => x.2.countP id
-  have hones : ComputableInPolyTime ones (encPair enc encBits) encUnary := by
+  have hones : ComputableInPolyTime ones (encProd enc encBits) encUnary := by
     dsimp only [ones]; fun_prop
   have hg' := GapP.pow_mem_polyTime (GapP.comp_mem hg (.fst enc encBits)) hones
   have hd' := GapP.pow_mem_polyTime (GapP.comp_mem (GapP.sub_mem' hD hg) (.fst enc encBits))
     (by fun_prop : ComputableInPolyTime (fun x : α × List Bool => 2 * r x.1 - ones x) _ encUnary)
   have htest : ComputableInPolyTime
       (fun x : α × List Bool => if r x.1 < ones x then (1 : ℕ) else 0)
-      (encPair enc encBits) encNat := by
+      (encProd enc encBits) encNat := by
     fun_prop
   have hweight := GapP.mul_mem (GapP.mul_mem hg' hd')
     (SharpP.natCast_mem_GapP (mem_SharpP_of_polyTime htest))

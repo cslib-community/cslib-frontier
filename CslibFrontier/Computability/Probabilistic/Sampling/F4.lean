@@ -41,7 +41,7 @@ open Probability Turing.MultiTapeTM
 
 /-- Encode the two basis coordinates using the existing Boolean-pair encoding. -/
 @[expose] def encoding : QuadraticAlgebra (ZMod 2) 1 1 ↪ List Bool :=
-  equivBits.toEmbedding.trans (encPair encBool encBool)
+  equivBits.toEmbedding.trans (encProd encBool encBool)
 
 /-- Sampling this fixed field uses exactly the distribution of two independent fair bits. -/
 theorem isPPTOn_sample : IsPPTOn encUnit encoding (fun _ => sample) := by
@@ -54,19 +54,19 @@ theorem isPPTOn_sample : IsPPTOn encUnit encoding (fun _ => sample) := by
 /-- Addition in the fixed four-element field has a finite lookup implementation. -/
 theorem computableInPolyTime_add :
     ComputableInPolyTime (fun p : QuadraticAlgebra (ZMod 2) 1 1 ×
-      QuadraticAlgebra (ZMod 2) 1 1 => p.1 + p.2) (encPair encoding encoding) encoding :=
+      QuadraticAlgebra (ZMod 2) 1 1 => p.1 + p.2) (encProd encoding encoding) encoding :=
   .of_finite _
 
 /-- Subtraction in the fixed four-element field has a finite lookup implementation. -/
 theorem computableInPolyTime_sub :
     ComputableInPolyTime (fun p : QuadraticAlgebra (ZMod 2) 1 1 ×
-      QuadraticAlgebra (ZMod 2) 1 1 => p.1 - p.2) (encPair encoding encoding) encoding :=
+      QuadraticAlgebra (ZMod 2) 1 1 => p.1 - p.2) (encProd encoding encoding) encoding :=
   .of_finite _
 
 /-- Multiplication in the fixed four-element field has a finite lookup implementation. -/
 theorem computableInPolyTime_mul :
     ComputableInPolyTime (fun p : QuadraticAlgebra (ZMod 2) 1 1 ×
-      QuadraticAlgebra (ZMod 2) 1 1 => p.1 * p.2) (encPair encoding encoding) encoding :=
+      QuadraticAlgebra (ZMod 2) 1 1 => p.1 * p.2) (encProd encoding encoding) encoding :=
   .of_finite _
 
 end Cslib.F4

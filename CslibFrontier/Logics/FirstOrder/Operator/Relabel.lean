@@ -54,15 +54,15 @@ namespace Cslib.Logic.FO.Operator
     cases r with
     | here => rfl
     | there r =>
-      simp only [mapUnder, split, ih]
+      simp only [mapUnder, ScopedVar.split, ih]
       cases r.split Λ <;> rfl
 
 private theorem pull_append {Γ Δ Λ : List ℕ} {M : Type z}
     (f : ∀ {k}, RelVar Γ k → RelVar Δ k) (δ : RelEnv Λ M) (ρ : RelEnv Δ M) :
-    (fun {k} (r : RelVar (Λ ++ Γ) k) => δ.append ρ (RelVar.mapUnder Λ f r)) =
-      @RelEnv.append Γ Λ M δ (fun {_} r => ρ (f r)) := by
-  funext k r
-  simp only [RelEnv.append, RelVar.split_mapUnder, Sum.elim_map, Function.comp_def, id_eq]
+    (⟨fun r => δ.append ρ (RelVar.mapUnder Λ f r)⟩ : RelEnv (Λ ++ Γ) M) =
+      δ.append ⟨fun r => ρ (f r)⟩ := by
+  ext k r
+  simp only [ScopedEnv.append, RelVar.split_mapUnder, Sum.elim_map, Function.comp_def, id_eq]
 
 private theorem pull_outer {Γ Δ : List ℕ} (Λ : List ℕ)
     (f : ∀ {k}, RelVar Γ k → RelVar Δ k) (mark : Marking Δ) :
@@ -98,7 +98,7 @@ variable {L : Language.{u, v}} {O : Type s} {shape : O → Shape}
 @[simp, fo_realize] theorem realize_relabelRel (I : Interpretation shape M)
     (φ : Formula L shape Γ α) (f : ∀ {k}, RelVar Γ k → RelVar Δ k)
     (ρ : RelEnv Δ M) (v : α → M) :
-    (φ.relabelRel f).Realize I ρ v ↔ φ.Realize I (fun {_} r => ρ (f r)) v := by
+    (φ.relabelRel f).Realize I ρ v ↔ φ.Realize I ⟨fun r => ρ (f r)⟩ v := by
   induction φ generalizing Δ with
   | ofFO _ => rfl
   | rel _ _ => rfl
@@ -136,13 +136,13 @@ variable {L : Language.{u, v}} {O : Type s} {shape : O → Shape}
 
 /-- Add unused relation binders to the outer context of a reusable formula. -/
 @[expose] def weakenRel (Λ : List ℕ) (φ : Formula L shape Γ α) :
-    Formula L shape (Λ ++ Γ) α := φ.relabelRel (RelVar.lift Λ)
+    Formula L shape (Λ ++ Γ) α := φ.relabelRel (ScopedVar.lift Λ)
 
 /-- New relation values do not affect a weakened formula. -/
 @[simp, fo_realize] theorem realize_weakenRel (I : Interpretation shape M)
     (Λ : List ℕ) (φ : Formula L shape Γ α) (δ : RelEnv Λ M) (ρ : RelEnv Γ M)
     (v : α → M) : (φ.weakenRel Λ).Realize I (δ.append ρ) v ↔ φ.Realize I ρ v := by
-  simp only [weakenRel, realize_relabelRel, RelEnv.append_lift]
+  simp only [weakenRel, realize_relabelRel, ScopedEnv.append_lift]
 
 /-- Adding unused relation binders preserves well-formedness. -/
 @[simp] theorem wellFormed_weakenRel (policy : Policy shape)

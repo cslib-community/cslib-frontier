@@ -105,16 +105,18 @@ namespace Code
 register `d` with `keep d = true`. Unlike `Nat.decidableForallFin`, this visits `c` once and
 evaluates `keep` only on written destinations (`O(|c|)` instead of `O(r · |c|)`). -/
 def preservesAll (keep : Fin r → Bool) : Code B r → Bool
+  | .skip => true
   | .op o => o.preservesAll keep
   | .seq c₁ c₂ => c₁.preservesAll keep && c₂.preservesAll keep
   | .branch _ pos neg => pos.preservesAll keep && neg.preservesAll keep
-  | .loop _ body => body.preservesAll keep
+  | .loop _ body | .loopUntil _ body => body.preservesAll keep
   | .rand dst _ => !(keep dst)
 
 /-- `c.preservesAll keep = true` matches preserving every register with `keep i = true`. -/
 theorem preservesAll_eq_true_iff (keep : Fin r → Bool) (c : Code B r) :
     c.preservesAll keep = true ↔ ∀ i : Fin r, keep i = true → c.Preserves i := by
-  induction c with
+  induction c using Code.induct with
+  | skip => simp [preservesAll, Preserves]
   | op o =>
     simp only [preservesAll, Op.preservesAll, Preserves]
     cases o.dest with
@@ -125,7 +127,7 @@ theorem preservesAll_eq_true_iff (keep : Fin r → Bool) (c : Code B r) :
         fun h => Bool.eq_false_iff.mpr fun hd => h d hd rfl⟩
   | seq _ _ ih₁ ih₂ | branch _ _ _ ih₁ ih₂ =>
     simp only [preservesAll, Bool.and_eq_true, Preserves, ih₁, ih₂, forall_and]
-  | loop _ _ ih => exact ih
+  | loop _ _ ih | loopUntil _ _ ih => exact ih
   | rand dst _ =>
     simp only [preservesAll, Preserves, Bool.not_eq_true']
     exact ⟨fun h _ hi heq => Bool.false_ne_true ((heq ▸ h).symm.trans hi),
@@ -142,10 +144,11 @@ theorem preserves_of_preservesAllPred {P : Fin r → Prop} [DecidablePred P] {c 
 @[simp]
 theorem preservesAll_rename (keep : Fin r' → Bool) (f : Fin r → Fin r') (c : Code B r) :
     (c.rename f).preservesAll keep = c.preservesAll (keep ∘ f) := by
-  induction c with
+  induction c using Code.induct with
+  | skip => rfl
   | op o => exact o.preservesAll_rename keep f
-  | seq _ _ ih₁ ih₂ | branch _ _ _ ih₁ ih₂ => simp [rename, preservesAll, ih₁, ih₂]
-  | loop _ _ ih => exact ih
+  | seq _ _ ih₁ ih₂ | branch _ _ _ ih₁ ih₂ => exact congrArg₂ (· && ·) ih₁ ih₂
+  | loop _ _ ih | loopUntil _ _ ih => exact ih
   | rand _ _ => rfl
 
 @[simp]
@@ -164,23 +167,26 @@ theorem preservesAll_rename_of_false {keep : Fin r' → Bool} {f : Fin r → Fin
 
 /-- Minimum written register index (or `r` when `c` writes no registers). -/
 def writeStart : Code B r → ℕ
+  | .skip => r
   | .op o => o.writeStart
   | .seq c₁ c₂ => min c₁.writeStart c₂.writeStart
   | .branch _ pos neg => min pos.writeStart neg.writeStart
-  | .loop _ body => body.writeStart
+  | .loop _ body | .loopUntil _ body => body.writeStart
   | .rand dst _ => dst.val
 
 /-- Strict upper bound `max d + 1` on written register indices (or `0` when `c` writes none). -/
 def writeEnd : Code B r → ℕ
+  | .skip => 0
   | .op o => o.writeEnd
   | .seq c₁ c₂ => max c₁.writeEnd c₂.writeEnd
   | .branch _ pos neg => max pos.writeEnd neg.writeEnd
-  | .loop _ body => body.writeEnd
+  | .loop _ body | .loopUntil _ body => body.writeEnd
   | .rand dst _ => dst.val + 1
 
 private theorem preserves_of_lt_writeStart {c : Code B r} {i : Fin r} (hi : i.val < c.writeStart) :
     c.Preserves i := by
-  induction c with
+  induction c using Code.induct with
+  | skip => trivial
   | op o =>
     cases h : o.dest with
     | none => simp [Preserves, h]
@@ -190,7 +196,7 @@ private theorem preserves_of_lt_writeStart {c : Code B r} {i : Fin r} (hi : i.va
   | seq _ _ ih₁ ih₂ | branch _ _ _ ih₁ ih₂ =>
     simp only [writeStart, lt_min_iff] at hi
     exact ⟨ih₁ hi.1, ih₂ hi.2⟩
-  | loop _ _ ih => exact ih hi
+  | loop _ _ ih | loopUntil _ _ ih => exact ih hi
   | rand _ _ => exact fun h => Nat.ne_of_lt hi (congrArg Fin.val h).symm
 
 /-- Every register strictly below `lo` is preserved when `lo ≤ c.writeStart`. -/
@@ -200,7 +206,8 @@ theorem preserves_of_writeStart {c : Code B r} {lo : ℕ} (h : lo ≤ c.writeSta
 
 private theorem preserves_of_writeEnd_le {c : Code B r} {i : Fin r} (hi : c.writeEnd ≤ i.val) :
     c.Preserves i := by
-  induction c with
+  induction c using Code.induct with
+  | skip => trivial
   | op o =>
     cases h : o.dest with
     | none => simp [Preserves, h]
@@ -210,7 +217,7 @@ private theorem preserves_of_writeEnd_le {c : Code B r} {i : Fin r} (hi : c.writ
   | seq _ _ ih₁ ih₂ | branch _ _ _ ih₁ ih₂ =>
     simp only [writeEnd, max_le_iff] at hi
     exact ⟨ih₁ hi.1, ih₂ hi.2⟩
-  | loop _ _ ih => exact ih hi
+  | loop _ _ ih | loopUntil _ _ ih => exact ih hi
   | rand _ _ =>
     exact fun h => absurd (congrArg Fin.val h) (by simp only [writeEnd] at hi; omega)
 
@@ -223,18 +230,20 @@ theorem preserves_of_writeEnd {c : Code B r} {hi : ℕ} (h : c.writeEnd ≤ hi)
 
 /-- Structural `Bool` check determining whether `c` reads the physical word width `w`. -/
 def readsWidthBool : Code B r → Bool
+  | .skip => false
   | .op o => o.readsWidthBool
   | .seq c₁ c₂ => c₁.readsWidthBool || c₂.readsWidthBool
   | .branch _ pos neg => pos.readsWidthBool || neg.readsWidthBool
-  | .loop _ body => body.readsWidthBool
+  | .loop _ body | .loopUntil _ body => body.readsWidthBool
   | .rand _ _ => false
 
 /-- `c.readsWidthBool = true` holds iff `c.ReadsWidth`. -/
 theorem readsWidthBool_eq_true_iff (c : Code B r) : c.readsWidthBool = true ↔ c.ReadsWidth := by
-  induction c with
+  induction c using Code.induct with
+  | skip => simp [ReadsWidth, readsWidthBool]
   | op o => exact o.readsWidthBool_eq_true_iff
   | seq _ _ ih₁ ih₂ | branch _ _ _ ih₁ ih₂ => simp [readsWidthBool, ReadsWidth, ih₁, ih₂]
-  | loop _ _ ih => exact ih
+  | loop _ _ ih | loopUntil _ _ ih => exact ih
   | rand _ _ => simp [readsWidthBool, ReadsWidth]
 
 /-- Soundness for the reflected width check. -/
@@ -246,10 +255,11 @@ theorem not_readsWidth_of_readsWidthBool {c : Code B r} (h : c.readsWidthBool = 
 @[simp]
 theorem readsWidthBool_rename (f : Fin r → Fin r') (c : Code B r) :
     (c.rename f).readsWidthBool = c.readsWidthBool := by
-  induction c with
+  induction c using Code.induct with
+  | skip => rfl
   | op o => exact o.readsWidthBool_rename f
-  | seq _ _ ih₁ ih₂ | branch _ _ _ ih₁ ih₂ => simp [rename, readsWidthBool, ih₁, ih₂]
-  | loop _ _ ih => exact ih
+  | seq _ _ ih₁ ih₂ | branch _ _ _ ih₁ ih₂ => exact congrArg₂ (· || ·) ih₁ ih₂
+  | loop _ _ ih | loopUntil _ _ ih => exact ih
   | rand _ _ => rfl
 
 end Code

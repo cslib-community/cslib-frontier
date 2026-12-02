@@ -7,7 +7,9 @@ Authors: Samuel Schlesinger
 module
 
 public import CslibFrontier.Crypto.Computational.CBCMAC
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.Precomposition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
@@ -485,6 +487,74 @@ example {family : List Bool → List Bool → List Bool} (hF : PseudorandomFunct
   have hL : ComputableInPolyTime (fun n => n + 1) encUnary encUnary := by polytime
   have hsuf := hF.macSufCmaOn_lengthPrependedCbcMac hL
   exact ⟨hF.prfOn_lengthPrependedCbcMac hL, hsuf, (macSufCmaOn_iff_macEufCmaOn _ _).mp hsuf⟩
+
+-- The generic prefix-free composition accepts an empty input at positive block width.
+private def positivePrependValid (n : ℕ) (word : List Bool) : Bool :=
+  decide (0 < n) && lpBlockValid id n word
+
+example {F : List Bool → List Bool → List Bool} (hF : PseudorandomFunction F) :
+    PseudorandomFunctionOn positivePrependValid id (lengthPrependedCbcMacFamily F) ∧
+    (lengthPrependedCbcMacFamily F [false, true] []).length = 2 := by
+  have hBlock := hF.prefixFreePRF_cbcMac (ℓ := fun n => n + 1) (by polytime)
+  have hDomain : ComputableInPolyTime (fun p => positivePrependValid p.1 p.2)
+      (encProd encUnary encBits) encBool := by polytime [positivePrependValid, lpBlockValid]
+  have hEncode : ComputableInPolyTime (fun p : ℕ × List Bool => prependLengthWord p.1 p.2)
+      (encProd encUnary encBits) encBits := by polytime [prependLengthWord]
+  have aligned n word (hw : positivePrependValid n word = true) :
+      0 < n ∧ n ∣ word.length ∧ word.length ≤ n * n := by
+    simp only [positivePrependValid, Bool.and_eq_true, decide_eq_true_eq] at hw
+    exact ⟨hw.1, lpBlockValid_spec hw.2⟩
+  have hTarget n word (hw : positivePrependValid n word = true) :
+      cbcBlockValid (fun n => n + 1) n (prependLengthWord n word) = true := by
+    obtain ⟨hn, ha, hlen⟩ := aligned n word hw
+    simp only [cbcBlockValid, prependLengthWord, List.length_append, BitString.length_lowBits,
+      Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
+    refine ⟨⟨by omega, Nat.mod_eq_zero_of_dvd (dvd_add (dvd_refl n) ha)⟩, ?_⟩
+    simpa only [Nat.add_mul, Nat.one_mul, Nat.add_comm] using Nat.add_le_add_left hlen n
+  have hPrefix n : PRF.IsPrefixFreeEncoding
+      (fun word : {w // positivePrependValid n w = true} => prependLengthWord n word.val) := by
+    apply PRF.IsPrefixFreeEncoding.iff_forall_prefix.mpr
+    constructor
+    · intro word hnil
+      have hlen := congrArg List.length hnil
+      simp only [prependLengthWord, List.length_append, BitString.length_lowBits,
+        List.length_nil] at hlen
+      have hn := (aligned n word.val word.property).1
+      omega
+    · intro x y hpre
+      change prependLengthWord n x.val <+: prependLengthWord n y.val at hpre
+      obtain ⟨_, hx, hxb⟩ := aligned n x.val x.property
+      obtain ⟨_, hy, hyb⟩ := aligned n y.val y.property
+      have hcount (word : List Bool) (h : word.length ≤ n * n) :
+          word.length / n < 2 ^ n :=
+        (Nat.div_le_of_le_mul h).trans_lt Nat.lt_two_pow_self
+      have takeHeader (word : List Bool) : (prependLengthWord n word).take n =
+          BitString.lowBits n (word.length / n) := by
+        rw [prependLengthWord, List.take_append_of_le_length (by simp),
+          List.take_of_length_le (by simp)]
+      have hheaders := hpre.take n
+      rw [takeHeader, takeHeader] at hheaders
+      have heq := BitString.lowBits_injective_of_lt (hcount _ hxb) (hcount _ hyb)
+        (hheaders.eq_of_length (by simp))
+      apply Subtype.ext
+      have hlen : x.val.length = y.val.length := by
+        rw [← Nat.div_mul_cancel hx, ← Nat.div_mul_cancel hy, heq]
+      have hword := hpre.eq_of_length (by simp only [prependLengthWord, List.length_append,
+        BitString.length_lowBits, hlen])
+      simpa only [prependLengthWord, heq, List.append_cancel_left_eq] using hword
+  have hPRF := hBlock.precompose_prefixFreeEncoding hDomain hEncode .id' hTarget hPrefix
+  exact ⟨hPRF, hPRF.length_eq [false, true] [] (by decide)⟩
+
+-- A bitwise client specializes the generalized block guard to the CBC-MAC guard and
+-- checks the accepted and rejected domains through an ordinary import.
+example {F : List Bool → List Bool → List Bool} (hF : PseudorandomFunction F) :
+    (lengthPrependedCbcMacFamily F [false, true] (BitString.pad10star 2 [true])).length = 2 ∧
+      PRF.boundedBitWordValid id id 0 [] = false := by
+  have hBlock : PseudorandomFunctionOn (PRF.boundedBlockWordValid id (· + 1)) id
+      (lengthPrependedCbcMacFamily F) :=
+    hF.prfOn_lengthPrependedCbcMac (by polytime)
+  have hBit := hBlock.toBitwise (maxBlocks := id) .id' .id'
+  exact ⟨hBit.length_eq [false, true] [true] (by decide), by decide⟩
 
 -- Fixed-block `MACScheme.SUFCMA` and `.eufCma` for positive block counts and for 0-block
 -- length-prepended CBC-MAC.

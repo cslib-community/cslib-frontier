@@ -256,6 +256,53 @@ example (x : Fin 2 → M) :
   fail_if_success fo_simp
   exact realize_rel₂ x _ 0 1
 
+/-- `reduceFunVecCons` expands `Fin 1`, `Fin 2` and `Fin 3` lambdas over `Matrix.vecCons` into
+explicit tuple literals, while leaving lambdas without `Matrix.vecCons` untouched. -/
+example (u v : Fin 3 → M) :
+    (fun i : Fin 1 => (![u] (![((0 : Fin 1), (2 : Fin 3))] i).1)
+        (![((0 : Fin 1), (2 : Fin 3))] i).2) = ![u 2] ∧
+    (fun i : Fin 2 => (![u, v] (![((0 : Fin 2), (0 : Fin 3)), (1, 2)] i).1)
+        (![((0 : Fin 2), (0 : Fin 3)), (1, 2)] i).2) = ![u 0, v 2] ∧
+    (fun i : Fin 3 => (![u, v] (![((0 : Fin 2), (0 : Fin 3)), (1, 1), (0, 2)] i).1)
+        (![((0 : Fin 2), (0 : Fin 3)), (1, 1), (0, 2)] i).2) = ![u 0, v 1, u 2] := by
+  fo_simp
+
+example (f : Fin 2 → M) (h : (fun i : Fin 2 => f i) = ![f 0, f 1]) :
+    (fun i : Fin 2 => f i) = ![f 0, f 1] := by
+  fail_if_success fo_simp
+  exact h
+
+private def Fin2Alias : Type := Fin 2
+
+/-- `reduceFunVecCons` skips dependent, proof-valued, predicate-valued, and opaque-domain lambdas
+without throwing. -/
+example {α : Type} {P : α → Type} (a b : α) (h : ∀ x, P x)
+    (q : (∀ i : Fin 2, P (![a, b] i)) → Prop) (hq : q fun i : Fin 2 => h (![a, b] i)) :
+    True ∧ q fun i : Fin 2 => h (![a, b] i) := by
+  fo_simp
+  guard_target =ₛ q fun i : Fin 2 => h (![a, b] i)
+  exact hq
+
+example {α : Type} {Q : Prop} (a b : α) (h : α → Q)
+    (q : (Fin 2 → Q) → Prop) (hq : q fun i : Fin 2 => h (![a, b] i)) :
+    True ∧ q fun i : Fin 2 => h (![a, b] i) := by
+  fo_simp
+  guard_target =ₛ q fun i : Fin 2 => h (![a, b] i)
+  exact hq
+
+example {α : Type} (P : α → Prop) (a b : α)
+    (q : (Fin 2 → Prop) → Prop) (hq : q fun i : Fin 2 => P (![a, b] i)) :
+    True ∧ q fun i : Fin 2 => P (![a, b] i) := by
+  fo_simp
+  guard_target =ₛ q fun i : Fin 2 => P (![a, b] i)
+  exact hq
+
+example (a b : M) (q : (Fin2Alias → M) → Prop) (hq : q fun i : Fin2Alias => ![a, b] i) :
+    True ∧ q fun i : Fin2Alias => ![a, b] i := by
+  fo_simp
+  guard_target =ₛ q fun i : Fin2Alias => ![a, b] i
+  exact hq
+
 end Simp
 
 /-! ### `fo_reduction` -/

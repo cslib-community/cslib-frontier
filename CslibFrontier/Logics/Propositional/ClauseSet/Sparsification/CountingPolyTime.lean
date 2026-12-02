@@ -55,7 +55,7 @@ namespace Cslib.Logic.PL.CNF.Sparsification
 polynomial-time in unary. -/
 theorem computableInPolyTime_countingThreshold_le (M : ℕ) :
     ComputableInPolyTime (fun p : ℕ × ℕ => decide (countingThreshold M p.1 ≤ p.2))
-      (encPair encUnary encUnary) encBool := by
+      (encProd encUnary encUnary) encBool := by
   unfold countingThreshold
   fun_prop
 
@@ -83,7 +83,7 @@ theorem computableInPolyTime_countingNormalize :
 private theorem computableInPolyTime_countingChild :
     ComputableInPolyTime
       (fun x : CNF V × ((ℕ × Clause V) × Bool) => countingChild x.1 x.2.1.1 x.2.1.2 x.2.2)
-      (encPair (encCNFOver encV) (encPair (encCandidate encV) encBool)) (encCNFOver encV) := by
+      (encProd (encCNFOver encV) (encProd (encCandidate encV) encBool)) (encCNFOver encV) := by
   have := computableInPolyTime_reduce encV
   have := computableInPolyTime_dedupClauses encV
   have := computableInPolyTime_flower encV
@@ -97,16 +97,16 @@ theorem computableInPolyTime_countingNextWith {P : Type} {encP : P ↪ List Bool
     (hθ : ComputableInPolyTime (fun x : P × ℕ × ℕ => decide (θ x.1 x.2.1 ≤ x.2.2))
       (encUnaryComparison encP) encBool) (k : ℕ) :
     ComputableInPolyTime (fun x : P × (CNF V × Bool) => countingNext (θ x.1) k x.2.1 x.2.2)
-      (encPair encP (encPair (encCNFOver encV) encBool)) (encCNFOver encV) :=
+      (encProd encP (encProd (encCNFOver encV) encBool)) (encCNFOver encV) :=
   computableInPolyTime_childAtChoiceWith encV hθ k (f := countingChild)
     (computableInPolyTime_countingChild encV)
 
 /-- **The list-level counting-sparsification step is polynomial-time.** -/
 theorem computableInPolyTime_countingNext {θ : ℕ → ℕ}
     (hθ : ComputableInPolyTime (fun p : ℕ × ℕ => decide (θ p.1 ≤ p.2))
-      (encPair encUnary encUnary) encBool) (k : ℕ) :
+      (encProd encUnary encUnary) encBool) (k : ℕ) :
     ComputableInPolyTime (fun p : CNF V × Bool => countingNext θ k p.1 p.2)
-      (encPair (encCNFOver encV) encBool) (encCNFOver encV) := by
+      (encProd (encCNFOver encV) encBool) (encCNFOver encV) := by
   have h := computableInPolyTime_countingNextWith encV (P := ℕ) (encP := encUnary)
     (θ := fun _ => θ) (computableInPolyTime_const_threshold hθ) k
   simpa only [Function.comp_def] using h.comp ((const (encOut := encUnary) 0).prod id')
@@ -125,7 +125,7 @@ theorem computableInPolyTime_countingThreshold_le_binary :
 `countingThreshold M`, for a base `M` given in binary at runtime, is polynomial-time. -/
 theorem computableInPolyTime_isSparse_countingThreshold (k : ℕ) :
     ComputableInPolyTime (fun x : ℕ × CNF V => isSparse (countingThreshold x.1) k x.2)
-      (encPair encNat (encCNFOver encV)) encBool :=
+      (encProd encNat (encCNFOver encV)) encBool :=
   computableInPolyTime_isSparseWith encV computableInPolyTime_countingThreshold_le_binary k
 
 /-- **The counting step for a runtime base.** The counting-sparsification step for the thresholds
@@ -133,7 +133,7 @@ theorem computableInPolyTime_isSparse_countingThreshold (k : ℕ) :
 theorem computableInPolyTime_countingNext_countingThreshold (k : ℕ) :
     ComputableInPolyTime
       (fun x : ℕ × (CNF V × Bool) => countingNext (countingThreshold x.1) k x.2.1 x.2.2)
-      (encPair encNat (encPair (encCNFOver encV) encBool)) (encCNFOver encV) :=
+      (encProd encNat (encProd (encCNFOver encV) encBool)) (encCNFOver encV) :=
   computableInPolyTime_countingNextWith encV computableInPolyTime_countingThreshold_le_binary k
 
 end Cslib.Logic.PL.CNF.Sparsification

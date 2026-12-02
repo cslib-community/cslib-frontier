@@ -831,13 +831,13 @@ private theorem isMultiaffine_binaryPayoffDiff_upstream (M : GraphicalGame ι (f
   have hupd (x : ℝ) :
       assembleScalarNeighbors hT r hv w (update u c x) =
         update (assembleScalarNeighbors hT r hv w u)
-          ⟨c.val, ((hT.adj_iff_parent r).mpr (Or.inr c.property))⟩ x := by
+          ⟨c.val, c.adj.symm⟩ x := by
     funext ⟨j, hj⟩
     unfold assembleScalarNeighbors
     have hcp : c.val ≠ hT.parent r v := ((upstream_neighbor_iff hT r hv).mpr c.property).2
     by_cases hjp : j = hT.parent r v
     · have hne : (⟨j, hj⟩ : M.graph.neighborSet v) ≠
-          ⟨c.val, (hT.adj_iff_parent r).mpr (Or.inr c.property)⟩ := fun h =>
+          ⟨c.val, c.adj.symm⟩ := fun h =>
         hcp (hjp ▸ (congrArg Subtype.val h).symm)
       rw [update_of_ne hne]
       simp [hjp]
@@ -847,7 +847,7 @@ private theorem isMultiaffine_binaryPayoffDiff_upstream (M : GraphicalGame ι (f
             UpstreamNeighbors hT r v) = c := Subtype.ext rfl
         simp [hjp, hsub]
       · have hne : (⟨j, hj⟩ : M.graph.neighborSet v) ≠
-            ⟨c.val, (hT.adj_iff_parent r).mpr (Or.inr c.property)⟩ := fun h =>
+            ⟨c.val, c.adj.symm⟩ := fun h =>
           hjc (congrArg Subtype.val h)
         have hne_c : (⟨j, ((hT.adj_iff_parent r).mp hj).resolve_left fun h => hjp h.2.symm⟩ :
             UpstreamNeighbors hT r v) ≠ c := fun h => hjc (congrArg Subtype.val h)
@@ -905,7 +905,7 @@ private theorem isMultiaffine_binaryPayoffDiff_root (M : GraphicalGame ι (fun _
   have hupd (x : ℝ) :
       assembleRootScalarNeighbors hT r (update u c x) =
         update (assembleRootScalarNeighbors hT r u)
-          ⟨c.val, (hT.adj_iff_parent r).mpr (Or.inr c.property)⟩ x := by
+          ⟨c.val, c.adj.symm⟩ x := by
     funext ⟨j, hj⟩
     unfold assembleRootScalarNeighbors
     by_cases hjc : j = c.val
@@ -914,7 +914,7 @@ private theorem isMultiaffine_binaryPayoffDiff_root (M : GraphicalGame ι (fun _
           UpstreamNeighbors hT r r) = c := Subtype.ext rfl
       simp [hsub]
     · have hne : (⟨j, hj⟩ : M.graph.neighborSet r) ≠
-          ⟨c.val, (hT.adj_iff_parent r).mpr (Or.inr c.property)⟩ := fun h =>
+          ⟨c.val, c.adj.symm⟩ := fun h =>
         hjc (congrArg Subtype.val h)
       have hne_c : (⟨j, ((hT.adj_iff_parent r).mp hj).resolve_left fun h => h.1 rfl⟩ :
           UpstreamNeighbors hT r r) ≠ c := fun h => hjc (congrArg Subtype.val h)
@@ -1188,30 +1188,19 @@ private theorem subtreeCard_eq_one_add_sum {G : SimpleGraph ι} (hT : G.IsTree) 
     subtreeCard hT r v = 1 + ∑ c : UpstreamNeighbors hT r v, subtreeCard hT r c.val := by
   classical
   unfold subtreeCard
-  have hadj : G.Adj v (hT.parent r v) := hT.adj_parent r hv
   have hdecomp :
       (Finset.univ.filter fun z : ι => z ∈ hT.treeSide v (hT.parent r v)) =
         insert v (Finset.univ.biUnion fun c : UpstreamNeighbors hT r v =>
           Finset.univ.filter fun z : ι => z ∈ hT.treeSide c.val (hT.parent r c.val)) := by
     ext z
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
-      Finset.mem_biUnion]
-    rw [hT.treeSide_eq_insert_biUnion hadj]
-    simp only [Set.mem_insert_iff, Set.mem_iUnion, Set.mem_ofPred_eq]
-    refine or_congr_right ?_
-    constructor
-    · rintro ⟨c₀, hc₀, hzc⟩
-      let c : UpstreamNeighbors hT r v := ⟨c₀, (upstream_neighbor_iff hT r hv).mp hc₀⟩
-      exact ⟨c, by simpa [c.parent_eq] using hzc⟩
-    · rintro ⟨c, hzc⟩
-      exact ⟨c.val, (upstream_neighbor_iff hT r hv).mpr c.property,
-        by simpa [c.parent_eq] using hzc⟩
+      Finset.mem_biUnion, mem_treeSide_parent_iff hT hv, UpstreamNeighbors.parent_eq]
   have hv_notMem : v ∉ Finset.univ.biUnion fun c : UpstreamNeighbors hT r v =>
       Finset.univ.filter fun z : ι => z ∈ hT.treeSide c.val (hT.parent r c.val) := by
     simp only [Finset.mem_biUnion, Finset.mem_univ, Finset.mem_filter, true_and, not_exists]
     intro c hc
     rw [c.parent_eq] at hc
-    exact hT.not_mem_treeSide_other ((hT.adj_iff_parent r).mpr (Or.inr c.property)).symm hc
+    exact hT.not_mem_treeSide_other c.adj hc
   rw [hdecomp, Finset.card_insert_of_notMem hv_notMem,
     Finset.card_biUnion (pairwiseDisjoint_upstream_treeSide hT r v), add_comm]
 

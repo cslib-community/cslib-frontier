@@ -1,0 +1,777 @@
+/-
+Copyright (c) 2026 Ryan Anderson. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Ryan Anderson
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedChoose
+public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedScanCode
+import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedStepCode
+import CslibFrontier.Computability.WordRAM.CountingLoop
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
+import CslibFrontier.Computability.WordRAM.Notation
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import Mathlib.Data.List.GetD
+
+/-!
+# Word-RAM code for the masks of the step choice of the packed `4n - 9d` refuter
+
+`maskCode` is one fixed standard-basis Word-RAM program that computes, on the memory image
+`Stored` of a packed state, the masks from which the step choice `pChooseStep?` of `PackedChoose`
+reads every search, and leaves them in registers. Three folds over a range compute them: one over
+the gate rows and one over the equation words (the degree masks `pGateDeg` and `pEqnDeg`, hence
+`pDegOne`), and one over the pair records (`pPairMasks`), whose item runs two scans (`scanCode`)
+for `pSharesGate` and `pSharesEqn`. The program writes no memory cell. Its execution theorem
+`exec_maskCode` is stated in the library's Word-RAM cost model (`Cslib.WordRAM.ExecWithin`: every
+instruction is charged). This file continues `PackedScanCode` (issue `#4322`, Milestone 4); it
+claims no running time for the refuter.
+
+## Main definitions
+
+* `Cslib.Algorithms.WordRAM.Refuter4n.Reg.mRead`, `Reg.mOne`, `Reg.mEq`, `Reg.mPair`,
+  `Reg.mShare`: the registers of the masks after `maskCode`.
+* `Cslib.Algorithms.WordRAM.Refuter4n.maskCode`: the mask program, a fixed `Code .standard 32`.
+* `Cslib.Algorithms.WordRAM.Refuter4n.maskTime`: its instruction bound, for `N` names, `E`
+  equation words and `k` pair records.
+
+## Main results
+
+* `Cslib.Algorithms.WordRAM.Refuter4n.exec_maskCode`: on the image of `P` with `CodeOK`, at every
+  width `w ≥ N + 2` at which the address past the pair records fits, `maskCode` leaves the masks
+  `(pGateDeg N P).1`, `pDegOne N E P`, `(pEqnDeg N E P).1` and `pPairMasks N E P` in their
+  registers within `maskTime N E k` instructions, `k` the number of pair records. It keeps the
+  memory and the four registers `Reg.base`, `Reg.argN`, `Reg.numE` and `Reg.numIn`.
+* `Cslib.Algorithms.WordRAM.Refuter4n.CodeOK.pGateDeg_lt`, `CodeOK.pEqnDeg_lt`: under `CodeOK`,
+  the gate degree masks are below `2 ^ N` and the equation degree masks below `2 ^ (N + 2)`.
+* `Cslib.Algorithms.WordRAM.Refuter4n.Stored.rowWords`: the three words of a gate row of a stored
+  state, at the addresses that the programs compute.
+-/
+
+public section
+
+namespace Cslib.Algorithms.WordRAM.Refuter4n
+
+open Cslib.WordRAM
+open Cslib.Algorithms.WordRAM.XORSATDense
+
+/-- `N + 1` fits at every width `w ≥ N + 2`. -/
+private theorem fits_succ {w N : ℕ} (hw : N + 2 ≤ w) : Fits w (N + 1) :=
+  Nat.lt_of_lt_of_le Nat.lt_two_pow_self (Nat.pow_le_pow_right (by decide) (by omega))
+
+/-- The three words of gate row `K < N` of a stored state with `N` gate rows, at the addresses
+`b + 5 + (K + K + K)`, `+ 1` and `+ 1 + 1` that the routines reading a row compute. -/
+theorem Stored.rowWords {b N E n K : ℕ} {P : PackedState} {mem : ℕ → ℕ}
+    (hI : Stored ⟨b, N, E, n⟩ P mem) (hP : CodeOK N E n P) (hK : K < N) :
+    mem (b + 5 + (K + K + K)) = (P.gateRows.getD K ⟨0, 0, 0⟩).tt ∧
+      mem (b + 5 + (K + K + K) + 1) = (P.gateRows.getD K ⟨0, 0, 0⟩).left ∧
+      mem (b + 5 + (K + K + K) + 1 + 1) = (P.gateRows.getD K ⟨0, 0, 0⟩).right :=
+  GateRowAt.words (G := b + 5) (hI.gateRow (by rw [hP.gateRows_length]; exact hK))
+
+section Bounds
+
+variable {N E n : ℕ} {P : PackedState}
+
+/-- The degree masks of the first `j` gate rows are below `2 ^ N`. -/
+private theorem foldl_gateMask_lt (hP : CodeOK N E n P) (j : ℕ) :
+    (((List.range j).map (gateMask P)).foldl degStep (0, 0)).1 < 2 ^ N ∧
+      (((List.range j).map (gateMask P)).foldl degStep (0, 0)).2 < 2 ^ N := by
+  refine foldl_degStep_lt _ _ (Nat.two_pow_pos N) (Nat.two_pow_pos N) fun m hm => ?_
+  obtain ⟨J, -, rfl⟩ := List.mem_map.1 hm
+  obtain ⟨-, hl, hr⟩ := hP.rowLt_getD J
+  exact gateMask_lt hl hr
+
+/-- The degree masks of the first `j ≤ E` equation words are below `2 ^ (N + 2)`. -/
+private theorem foldl_eqnMask_lt (hP : CodeOK N E n P) {j : ℕ} (hj : j ≤ E) :
+    (((List.range j).map (eqnMask N P)).foldl degStep (0, 0)).1 < 2 ^ (N + 2) ∧
+      (((List.range j).map (eqnMask N P)).foldl degStep (0, 0)).2 < 2 ^ (N + 2) := by
+  refine foldl_degStep_lt _ _ (Nat.two_pow_pos _) (Nat.two_pow_pos _) fun m hm => ?_
+  obtain ⟨e, he, rfl⟩ := List.mem_map.1 hm
+  exact (eqnMask_le N P e).trans_lt (hP.fits_eqn le_rfl e ((List.mem_range.1 he).trans_le hj))
+
+/-- Under `CodeOK`, the gate degree masks are below `2 ^ N`. -/
+theorem CodeOK.pGateDeg_lt (hP : CodeOK N E n P) :
+    (pGateDeg N P).1 < 2 ^ N ∧ (pGateDeg N P).2 < 2 ^ N :=
+  foldl_gateMask_lt hP N
+
+/-- Under `CodeOK`, the equation degree masks are below `2 ^ (N + 2)`. -/
+theorem CodeOK.pEqnDeg_lt (hP : CodeOK N E n P) :
+    (pEqnDeg N E P).1 < 2 ^ (N + 2) ∧ (pEqnDeg N E P).2 < 2 ^ (N + 2) :=
+  foldl_eqnMask_lt hP le_rfl
+
+end Bounds
+
+/-! ### Folds over a range
+
+`foldCode item` runs `item` for `j = 0, 1, …` below the bound in `fLim`, with `j` in `fI`. The
+item updates two accumulators, in `fA` and `fB`, which start at `0`. The index, the bound and the
+accumulators are registers from `14` on, so an item may run scans (`scanCode`). -/
+
+/-- The index of a fold. -/
+private abbrev fI : Fin 32 := 16
+/-- The bound of a fold. -/
+private abbrev fLim : Fin 32 := 20
+/-- The first accumulator of a fold. -/
+private abbrev fA : Fin 32 := 23
+/-- The second accumulator of a fold. -/
+private abbrev fB : Fin 32 := 26
+/-- Scratch registers. -/
+private abbrev c0 : Fin 32 := 0
+private abbrev c1 : Fin 32 := 1
+private abbrev c2 : Fin 32 := 2
+private abbrev c3 : Fin 32 := 3
+private abbrev c4 : Fin 32 := 4
+private abbrev c5 : Fin 32 := 5
+private abbrev c6 : Fin 32 := 6
+private abbrev c7 : Fin 32 := 7
+private abbrev c8 : Fin 32 := 8
+
+/-- The fold of `item` over `j < fLim` (`exec_foldCode`). -/
+private def foldCode (item : Code .standard 32) : Code .standard 32 :=
+  .seq (ram[ fI ← #0; fA ← #0; fB ← #0 ])
+    (.loop (.lt fI fLim) (.seq item (ram[ c0 ← #1; fI ← fI + c0 ])))
+
+/-- **A fold over a range.** Let `keep` be a set of registers that contains the index `fI` and the
+bound `fLim` and neither the scratch register `c0` nor the accumulators. Let the caller's state
+`x` hold the bound `K` in `fLim`, and let `item` be a routine that, from any state with the memory
+of `x`, its registers of `keep` other than the index, an index `j < K` and the accumulators of the
+fold of `step` over `List.range j`, leaves the accumulators after `step` at `j` within `T`
+instructions, keeping the memory and the registers of `keep`. Then, at every width at which
+`K + 1` fits, `foldCode item` leaves the fold of `step` over `List.range K` within
+`K (T + 4) + 5` instructions, keeping the memory and the registers of `keep` other than the
+index. -/
+private theorem exec_foldCode {w K T : ℕ} (item : Code .standard 32)
+    (step : ℕ × ℕ → ℕ → ℕ × ℕ) (keep : Fin 32 → Prop) (hkI : keep fI) (hkL : keep fLim)
+    (hk0 : ¬ keep c0) (hkA : ¬ keep fA) (hkB : ¬ keep fB)
+    (x : Data 32) (hK : x.regs fLim = K) (hfit : Fits w (K + 1))
+    (hitem : ∀ j < K, ∀ z : Data 32, z.mem = x.mem →
+      (∀ i : Fin 32, keep i → i ≠ fI → z.regs i = x.regs i) →
+      z.regs fI = j → z.regs fA = ((List.range j).foldl step (0, 0)).1 →
+      z.regs fB = ((List.range j).foldl step (0, 0)).2 →
+      ∃ z', ExecWithin w item z z' T ∧ z'.mem = z.mem ∧
+        z'.regs fA = (step ((List.range j).foldl step (0, 0)) j).1 ∧
+        z'.regs fB = (step ((List.range j).foldl step (0, 0)) j).2 ∧
+        ∀ i : Fin 32, keep i → z'.regs i = z.regs i) :
+    ∃ y, ExecWithin w (foldCode item) x y (K * (T + 4) + 5) ∧ y.mem = x.mem ∧
+      y.regs fA = ((List.range K).foldl step (0, 0)).1 ∧
+      y.regs fB = ((List.range K).foldl step (0, 0)).2 ∧
+      ∀ i : Fin 32, keep i → i ≠ fI → y.regs i = x.regs i := by
+  obtain ⟨y₀, e₀, m₀, i₀, a₀, b₀, r₀⟩ : ∃ y, ExecWithin w
+      (ram[ fI ← #0; fA ← #0; fB ← #0 ] : Code .standard 32) x y 3 ∧ y.mem = x.mem ∧
+      y.regs fI = 0 ∧ y.regs fA = 0 ∧ y.regs fB = 0 ∧
+      ∀ i : Fin 32, i ≠ fI → i ≠ fA → i ≠ fB → y.regs i = x.regs i := by
+    have h0 : Fits w 0 := Nat.two_pow_pos w
+    refine WP.exists_execWithin ?_
+    wram_exec [h0]
+    exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp, fun i h₁ h₂ h₃ => by
+      fin_cases i <;> first | exact absurd rfl h₁ | exact absurd rfl h₂ | exact absurd rfl h₃ |
+        wram_simp⟩
+  let Inv (j : ℕ) (z : Data 32) : Prop :=
+    z.mem = x.mem ∧ (∀ i : Fin 32, keep i → i ≠ fI → z.regs i = x.regs i) ∧
+      z.regs fA = ((List.range j).foldl step (0, 0)).1 ∧
+      z.regs fB = ((List.range j).foldl step (0, 0)).2
+  have hbody (z : Data 32) (hz : Inv (z.regs fI) z) (hlt : z.regs fI < K) :
+      ∃ z', ExecWithin w (.seq item (ram[ c0 ← #1; fI ← fI + c0 ])) z z' (T + 2) ∧
+        Inv (z.regs fI + 1) z' ∧ z'.regs fI = z.regs fI + 1 := by
+    obtain ⟨hm, hr, hA, hB⟩ := hz
+    obtain ⟨z₁, e₁, m₁, A₁, B₁, r₁⟩ := hitem _ hlt z hm hr rfl hA hB
+    have hI : z₁.regs fI = z.regs fI := r₁ fI hkI
+    obtain ⟨z₂, e₂, m₂, k₂, r₂⟩ : ∃ y, ExecWithin w
+        (ram[ c0 ← #1; fI ← fI + c0 ] : Code .standard 32) z₁ y 2 ∧ y.mem = z₁.mem ∧
+        y.regs fI = z₁.regs fI + 1 ∧ ∀ i : Fin 32, i ≠ c0 → i ≠ fI → y.regs i = z₁.regs i := by
+      have h1 : Fits w 1 := hfit.of_le (by omega)
+      have hf : Fits w (z₁.regs fI + 1) := by rw [hI]; exact hfit.of_le (by omega)
+      refine WP.exists_execWithin ?_
+      wram_exec [h1, hf]
+      exact ⟨rfl, by wram_simp, fun i h₁ h₂ => by
+        fin_cases i <;> first | exact absurd rfl h₁ | exact absurd rfl h₂ | wram_simp⟩
+    refine ⟨z₂, e₁.seq e₂, ⟨by rw [m₂, m₁, hm], fun i hi h₁ => ?_, ?_, ?_⟩, by rw [k₂, hI]⟩
+    · rw [r₂ i (fun h => hk0 (h ▸ hi)) h₁, r₁ i hi, hr i hi h₁]
+    · rw [r₂ fA (by decide) (by decide), A₁, List.range_succ, List.foldl_append]
+      rfl
+    · rw [r₂ fB (by decide) (by decide), B₁, List.range_succ, List.foldl_append]
+      rfl
+  obtain ⟨y₁, e₁, ⟨m₁, r₁, A₁, B₁⟩, -⟩ := ExecWithin.loop_count (index := fI) (limit := fLim) Inv
+    (fun z hz => (hz.2.1 fLim hkL (by decide)).trans hK) hbody (by rw [i₀]; omega)
+    ⟨m₀, fun i hi h₁ => r₀ i h₁ (fun h => hkA (h ▸ hi)) (fun h => hkB (h ▸ hi)),
+      by rw [a₀, i₀]; rfl, by rw [b₀, i₀]; rfl⟩
+  refine ⟨y₁, (e₀.seq e₁).mono ?_, m₁, A₁, B₁, r₁⟩
+  rw [i₀, Nat.sub_zero, show T + 2 + 2 = T + 4 by omega]
+  omega
+
+/-- The registers that the degree folds keep: those from `14` on other than the accumulators. -/
+private abbrev keepDeg (i : Fin 32) : Prop :=
+  14 ≤ i.val ∧ i ≠ fA ∧ i ≠ fB
+
+/-! ### The degree masks -/
+
+/-- The words of the mask of gate row `K` as the programs compute it (`gateMask_eq_mul`): the two
+shifted argument codes and their bits, and the bounds of the codes and of the mask. -/
+private theorem rowMask_facts {w N E n K : ℕ} {P : PackedState} (hP : CodeOK N E n P)
+    (hw : N + 2 ≤ w) :
+    Fits w (1 <<< (P.gateRows.getD K ⟨0, 0, 0⟩).left) ∧
+      Fits w (1 <<< (P.gateRows.getD K ⟨0, 0, 0⟩).right) ∧
+      (1 <<< (P.gateRows.getD K ⟨0, 0, 0⟩).left) >>> 2 =
+        codeBit (P.gateRows.getD K ⟨0, 0, 0⟩).left ∧
+      (1 <<< (P.gateRows.getD K ⟨0, 0, 0⟩).right) >>> 2 =
+        codeBit (P.gateRows.getD K ⟨0, 0, 0⟩).right ∧
+      Fits w (codeBit (P.gateRows.getD K ⟨0, 0, 0⟩).left |||
+        codeBit (P.gateRows.getD K ⟨0, 0, 0⟩).right) ∧ Fits w (gateMask P K) := by
+  obtain ⟨-, hl, hr⟩ := hP.rowLt_getD K
+  have hNw : 2 ^ N ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) (by omega)
+  refine ⟨?_, ?_, rfl, rfl, (Nat.or_lt_two_pow (codeBit_lt hl) (codeBit_lt hr)).trans_le hNw,
+    (gateMask_lt hl hr).trans_le hNw⟩ <;>
+  · rw [Nat.one_shiftLeft]; exact Nat.pow_lt_pow_right (by decide) (by omega)
+
+open Reg in
+/-- The gate `fI`: its mask into the degree accumulators. -/
+private def gateItem : Code .standard 32 := ram[
+  c1 ← #5; c1 ← base + c1; c2 ← fI + fI; c2 ← c2 + fI; c1 ← c1 + c2;
+  c3 ← #1; c1 ← c1 + c3; c4 ← *c1; c1 ← c1 + c3; c5 ← *c1;
+  c6 ← #2; c7 ← base + c6; c7 ← *c7; c7 ← c7 >>> fI; c7 ← c7 &&& c3;
+  c4 ← c3 <<< c4; c4 ← c4 >>> c6; c5 ← c3 <<< c5; c5 ← c5 >>> c6; c4 ← c4 ||| c5; c4 ← c7 * c4;
+  c8 ← fA &&& c4; fB ← fB ||| c8; fA ← fA ||| c4 ]
+
+private theorem exec_gateItem {w b N E n j A B : ℕ} {P : PackedState} (z : Data 32)
+    (hb : z.regs Reg.base = b) (hj : z.regs fI = j) (hA : z.regs fA = A) (hB : z.regs fB = B)
+    (hjN : j < N) (hw : N + 2 ≤ w) (haddr : Fits w (b + 5 + 3 * N))
+    (hI : Stored ⟨b, N, E, n⟩ P z.mem) (hP : CodeOK N E n P) (hAw : A < 2 ^ w)
+    (hBw : B < 2 ^ w) :
+    ∃ z', ExecWithin w gateItem z z' 24 ∧ z'.mem = z.mem ∧
+      z'.regs fA = (degStep (A, B) (gateMask P j)).1 ∧
+      z'.regs fB = (degStep (A, B) (gateMask P j)).2 ∧
+      ∀ i : Fin 32, keepDeg i → z'.regs i = z.regs i := by
+  obtain ⟨-, hl', hr'⟩ := hI.rowWords hP hjN
+  obtain ⟨f₃, f₄, hcl, hcr, f₅, f₆⟩ := rowMask_facts (K := j) hP hw
+  have hNw : 2 ^ N ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) (by omega)
+  have hg : z.mem (b + 2) = P.gates := hI.gates
+  have f₁ : Fits w (b + 5 + (j + j + j) + 1 + 1) := haddr.of_le (by omega)
+  have f₂ : Fits w P.gates := hP.gates_lt.trans_le hNw
+  have h1 : Fits w 1 := haddr.of_le (by omega)
+  have hbit : ∀ c : Bool, Fits w c.toNat := fun c => h1.of_le (Bool.toNat_le c)
+  have hmul := gateMask_eq_mul P j
+  have hmlt : gateMask P j < 2 ^ w := f₆
+  have f₇ : Fits w (B ||| (A &&& gateMask P j)) :=
+    Nat.or_lt_two_pow hBw (Nat.and_lt_two_pow _ hmlt)
+  have f₈ : Fits w (A ||| gateMask P j) := Nat.or_lt_two_pow hAw hmlt
+  refine WP.exists_execWithin ?_
+  wram_exec [gateItem, hb, hj, hA, hB, hl', hr', hg, f₁, f₂, h1, hbit, f₃, f₄, hcl, hcr, ← hmul,
+    f₅, f₆, f₇, f₈, Nat.shiftRight_and_one]
+  exact ⟨rfl, by wram_simp; rfl, by wram_simp; rfl, fun i hi => by
+    obtain ⟨hi, h₁, h₂⟩ := hi
+    fin_cases i <;> first | exact absurd hi (by decide) | exact absurd rfl h₁ |
+      exact absurd rfl h₂ | wram_simp⟩
+
+/-- **The gate fold.** With the base address in `Reg.base` and the bound `N` in `fLim`, on the
+image of `P`, the fold of `gateItem` leaves `pGateDeg N P` in the accumulators within `28 N + 5`
+instructions. -/
+private theorem exec_gateFold {w b N E n : ℕ} {P : PackedState} (x : Data 32)
+    (hb : x.regs Reg.base = b) (hK : x.regs fLim = N) (hw : N + 2 ≤ w)
+    (haddr : Fits w (b + 5 + 3 * N)) (hI : Stored ⟨b, N, E, n⟩ P x.mem) (hP : CodeOK N E n P) :
+    ∃ y, ExecWithin w (foldCode gateItem) x y (N * 28 + 5) ∧ y.mem = x.mem ∧
+      y.regs fA = (pGateDeg N P).1 ∧ y.regs fB = (pGateDeg N P).2 ∧
+      ∀ i : Fin 32, keepDeg i → i ≠ fI → y.regs i = x.regs i := by
+  have hNw : 2 ^ N ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) (by omega)
+  obtain ⟨y, ey, my, Ay, By, ry⟩ := exec_foldCode (T := 24) gateItem
+    (fun a J => degStep a (gateMask P J)) keepDeg (by decide) (by decide) (by decide) (by decide)
+    (by decide) x hK (fits_succ hw) fun j hj z hm hr hi hA hB => by
+      have hlt := foldl_gateMask_lt hP j
+      rw [List.foldl_map] at hlt
+      exact exec_gateItem z ((hr _ (by decide) (by decide)).trans hb) hi hA hB hj hw haddr
+        (hm ▸ hI) hP (hlt.1.trans_le hNw) (hlt.2.trans_le hNw)
+  refine ⟨y, ey, my, ?_, ?_, ry⟩
+  · rw [Ay, pGateDeg, degFold, List.foldl_map]
+  · rw [By, pGateDeg, degFold, List.foldl_map]
+
+open Reg in
+/-- The equation `fI`: its word, if alive, into the degree accumulators. -/
+private def eqnItem : Code .standard 32 := ram[
+  c1 ← argN + argN; c1 ← c1 + argN; c2 ← #5; c1 ← c1 + c2; c1 ← base + c1; c1 ← c1 + fI;
+  c4 ← *c1; c3 ← #1; c5 ← argN + c3; c5 ← c4 >>> c5; c5 ← c5 &&& c3; c4 ← c5 * c4;
+  c8 ← fA &&& c4; fB ← fB ||| c8; fA ← fA ||| c4 ]
+
+private theorem exec_eqnItem {w b N E n j A B : ℕ} {P : PackedState} (z : Data 32)
+    (hb : z.regs Reg.base = b) (hN : z.regs Reg.argN = N) (hj : z.regs fI = j)
+    (hA : z.regs fA = A) (hB : z.regs fB = B) (hjE : j < E) (hw : N + 2 ≤ w)
+    (haddr : Fits w (b + 5 + 3 * N + E)) (hI : Stored ⟨b, N, E, n⟩ P z.mem)
+    (hP : CodeOK N E n P) (hAw : A < 2 ^ w) (hBw : B < 2 ^ w) :
+    ∃ z', ExecWithin w eqnItem z z' 15 ∧ z'.mem = z.mem ∧
+      z'.regs fA = (degStep (A, B) (eqnMask N P j)).1 ∧
+      z'.regs fB = (degStep (A, B) (eqnMask N P j)).2 ∧
+      ∀ i : Fin 32, keepDeg i → z'.regs i = z.regs i := by
+  have hv : z.mem (b + (N + N + N + 5) + j) = P.eqnRows.getD j 0 :=
+    (congrArg z.mem (by simp only [Layout.eqnAddr]; omega)).trans
+      (hI.eqnRow (by rw [hP.eqnRows_length]; exact hjE))
+  have f₁ : Fits w (b + (N + N + N + 5) + j) := haddr.of_le (by omega)
+  have f₂ : Fits w (P.eqnRows.getD j 0) := hP.fits_eqn hw j hjE
+  have h1 : Fits w 1 := haddr.of_le (by omega)
+  have hbit : ∀ c : Bool, Fits w c.toNat := fun c => h1.of_le (Bool.toNat_le c)
+  have f₃ : Fits w (N + 1) := fits_succ hw
+  have hmul := eqnMask_eq_mul N P j
+  have hmlt : eqnMask N P j < 2 ^ w := (eqnMask_le N P j).trans_lt f₂
+  have f₆ : Fits w (eqnMask N P j) := hmlt
+  have f₇ : Fits w (B ||| (A &&& eqnMask N P j)) :=
+    Nat.or_lt_two_pow hBw (Nat.and_lt_two_pow _ hmlt)
+  have f₈ : Fits w (A ||| eqnMask N P j) := Nat.or_lt_two_pow hAw hmlt
+  refine WP.exists_execWithin ?_
+  wram_exec [eqnItem, hb, hN, hj, hA, hB, hv, f₁, f₂, h1, hbit, f₃, ← hmul, f₆, f₇, f₈,
+    Nat.shiftRight_and_one]
+  exact ⟨rfl, by wram_simp; rfl, by wram_simp; rfl, fun i hi => by
+    obtain ⟨hi, h₁, h₂⟩ := hi
+    fin_cases i <;> first | exact absurd hi (by decide) | exact absurd rfl h₁ |
+      exact absurd rfl h₂ | wram_simp⟩
+
+/-- **The equation fold.** With the base address and the name bound in `Reg.base` and
+`Reg.argN` and the bound `E` in `fLim`, on the image of `P`, the fold of `eqnItem` leaves
+`pEqnDeg N E P` in the accumulators within `19 E + 5` instructions. -/
+private theorem exec_eqnFold {w b N E n : ℕ} {P : PackedState} (x : Data 32)
+    (hb : x.regs Reg.base = b) (hN : x.regs Reg.argN = N) (hK : x.regs fLim = E)
+    (hw : N + 2 ≤ w) (haddr : Fits w (b + 5 + 3 * N + E))
+    (hI : Stored ⟨b, N, E, n⟩ P x.mem) (hP : CodeOK N E n P) :
+    ∃ y, ExecWithin w (foldCode eqnItem) x y (E * 19 + 5) ∧ y.mem = x.mem ∧
+      y.regs fA = (pEqnDeg N E P).1 ∧ y.regs fB = (pEqnDeg N E P).2 ∧
+      ∀ i : Fin 32, keepDeg i → i ≠ fI → y.regs i = x.regs i := by
+  have hNw : 2 ^ (N + 2) ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) hw
+  obtain ⟨y, ey, my, Ay, By, ry⟩ := exec_foldCode (T := 15) eqnItem
+    (fun a e => degStep a (eqnMask N P e)) keepDeg (by decide) (by decide) (by decide) (by decide)
+    (by decide) x hK (haddr.of_le (by omega)) fun j hj z hm hr hi hA hB => by
+      have hlt := foldl_eqnMask_lt hP hj.le
+      rw [List.foldl_map] at hlt
+      exact exec_eqnItem z ((hr _ (by decide) (by decide)).trans hb)
+        ((hr _ (by decide) (by decide)).trans hN) hi hA hB hj hw haddr (hm ▸ hI) hP
+        (hlt.1.trans_le hNw) (hlt.2.trans_le hNw)
+  refine ⟨y, ey, my, ?_, ?_, ry⟩
+  · rw [Ay, pEqnDeg, degFold, List.foldl_map]
+  · rw [By, pEqnDeg, degFold, List.foldl_map]
+
+/-! ### The pair masks -/
+
+/-- The first name of the pair record of the fold. -/
+private abbrev pA : Fin 32 := 25
+/-- The second name of the pair record of the fold. -/
+private abbrev pB : Fin 32 := 30
+/-- The result of the gate scan of the pair record of the fold. -/
+private abbrev pHit : Fin 32 := 31
+
+/-- The registers that the pair fold keeps. -/
+private abbrev keepPair (i : Fin 32) : Prop :=
+  i ∈ ([16, 17, 18, 19, 20, 21, 22, 24, 27, 28, 29] : List (Fin 32))
+
+private theorem getD_find?_range_eq (p : ℕ → Bool) (N : ℕ) :
+    ((List.range N).find? p).getD N = N ↔ ((List.range N).find? p).isSome = false := by
+  cases h : (List.range N).find? p with
+  | none => simp
+  | some j =>
+    have hj : j < N := List.mem_range.1 (List.mem_of_find?_eq_some h)
+    simp [Nat.ne_of_lt hj]
+
+open Reg in
+/-- Whether the gate `Reg.scanIdx` reads both names `pA` and `pB`, from the gate table at
+`Reg.passBase` and the gate mask. -/
+private def shGateTest : Code .standard 32 := ram[
+  c1 ← scanIdx + scanIdx; c1 ← c1 + scanIdx; c1 ← passBase + c1; c1 ← c1 + wS; c4 ← *c1;
+  c1 ← c1 + wS; c5 ← *c1; c6 ← wS + wS; c7 ← base + c6; c7 ← *c7;
+  c7 ← c7 >>> scanIdx; c7 ← c7 &&& wS; c4 ← wS <<< c4; c4 ← c4 >>> c6;
+  c5 ← wS <<< c5; c5 ← c5 >>> c6; c4 ← c4 ||| c5; c4 ← c7 * c4;
+  c5 ← c4 >>> pA; c5 ← c5 &&& wS; c4 ← c4 >>> pB; c4 ← c4 &&& wS;
+  result ← c5 &&& c4 ]
+
+/-- **The shared-gate scan.** With the gate table of the image of `P` in `Reg.passBase`, the
+bound `N` in `Reg.passLen` and names `a`, `c` in `pA`, `pB`, the scan of `shGateTest` leaves
+`(pSharesGate N P a c).getD N` in `Reg.wT` within `31 N + 6` instructions. -/
+private theorem exec_shGateScan {w b N E n a c : ℕ} {P : PackedState} (x : Data 32)
+    (hb : x.regs Reg.base = b) (hpb : x.regs Reg.passBase = b + 5)
+    (hlen : x.regs Reg.passLen = N) (ha : x.regs pA = a) (hc : x.regs pB = c) (hw : N + 2 ≤ w)
+    (haddr : Fits w (b + 5 + 3 * N)) (hI : Stored ⟨b, N, E, n⟩ P x.mem)
+    (hP : CodeOK N E n P) :
+    ∃ y, ExecWithin w (scanCode shGateTest) x y (N * 31 + 6) ∧ y.mem = x.mem ∧
+      (∀ i : Fin 32, 14 ≤ i.val → y.regs i = x.regs i) ∧
+      y.regs Reg.wT = (pSharesGate N P a c).getD N := by
+  have hNw : 2 ^ N ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) (by omega)
+  obtain ⟨y, ey, my, ry, Fy, -⟩ := exec_scanCode (T := 23) shGateTest
+    (fun J => (gateMask P J).testBit a && (gateMask P J).testBit c) x hlen (fits_succ hw)
+    (fun z hm hr hlt ho => by
+      have hbz : z.regs Reg.base = b := (hr _ (by decide)).trans hb
+      have hpz : z.regs Reg.passBase = b + 5 := (hr _ (by decide)).trans hpb
+      have haz : z.regs pA = a := (hr _ (by decide)).trans ha
+      have hcz : z.regs pB = c := (hr _ (by decide)).trans hc
+      generalize hK : z.regs Reg.scanIdx = K at hlt ⊢
+      obtain ⟨-, hl', hr''⟩ := (hm ▸ hI : Stored ⟨b, N, E, n⟩ P z.mem).rowWords hP hlt
+      obtain ⟨f₃, f₄, hcl, hcr, f₅, f₆⟩ := rowMask_facts (K := K) hP hw
+      have hg : z.mem (b + 2) = P.gates := by rw [hm]; exact hI.gates
+      have f₁ : Fits w (b + 5 + (K + K + K) + 1 + 1) := haddr.of_le (by omega)
+      have f₂ : Fits w P.gates := hP.gates_lt.trans_le hNw
+      have h1 : Fits w 1 := haddr.of_le (by omega)
+      have h2 : Fits w 2 := haddr.of_le (by omega)
+      have h11 : (1 : ℕ) + 1 = 2 := rfl
+      have hbit : ∀ d : Bool, Fits w d.toNat := fun d => h1.of_le (Bool.toNat_le d)
+      have hmul := gateMask_eq_mul P K
+      refine WP.exists_execWithin ?_
+      wram_exec [shGateTest, hbz, hpz, haz, hcz, hK, ho, hl', hr'', hg, f₁, f₂, h1, h2, h11, hbit,
+        f₃, f₄, hcl, hcr, ← hmul, f₅, f₆, Nat.shiftRight_and_one, Bool.toNat_and_toNat]
+      exact ⟨rfl, by wram_simp, fun i hi => by
+        rcases hi with rfl | rfl | rfl | rfl | hi
+        all_goals first | wram_simp |
+          (fin_cases i <;> first | exact absurd hi (by decide) | wram_simp)⟩)
+  exact ⟨y, ey.mono (by omega), my, ry, Fy⟩
+
+open Reg in
+/-- Whether the equation `Reg.scanIdx` is alive and its word has both bits `pA` and `pB`, from
+the equation table at `Reg.passBase`. -/
+private def shEqnTest : Code .standard 32 := ram[
+  c1 ← passBase + scanIdx; c4 ← *c1; c5 ← argN + wS; c5 ← c4 >>> c5; c5 ← c5 &&& wS;
+  c4 ← c5 * c4; c5 ← c4 >>> pA; c5 ← c5 &&& wS; c4 ← c4 >>> pB; c4 ← c4 &&& wS;
+  result ← c5 &&& c4 ]
+
+/-- **The shared-equation scan.** With the equation table of the image of `P` in `Reg.passBase`,
+the bound `E` in `Reg.passLen` and names `a`, `c` in `pA`, `pB`, the scan of `shEqnTest` leaves
+`(pSharesEqn N E P a c).getD E` in `Reg.wT` within `19 E + 6` instructions. -/
+private theorem exec_shEqnScan {w b N E n a c : ℕ} {P : PackedState} (x : Data 32)
+    (hN : x.regs Reg.argN = N) (hpb : x.regs Reg.passBase = b + 5 + 3 * N)
+    (hlen : x.regs Reg.passLen = E) (ha : x.regs pA = a) (hc : x.regs pB = c) (hw : N + 2 ≤ w)
+    (haddr : Fits w (b + 5 + 3 * N + E)) (hI : Stored ⟨b, N, E, n⟩ P x.mem)
+    (hP : CodeOK N E n P) :
+    ∃ y, ExecWithin w (scanCode shEqnTest) x y (E * 19 + 6) ∧ y.mem = x.mem ∧
+      (∀ i : Fin 32, 14 ≤ i.val → y.regs i = x.regs i) ∧
+      y.regs Reg.wT = (pSharesEqn N E P a c).getD E := by
+  obtain ⟨y, ey, my, ry, Fy, -⟩ := exec_scanCode (T := 11) shEqnTest
+    (fun e => (eqnMask N P e).testBit a && (eqnMask N P e).testBit c) x hlen
+    (haddr.of_le (by omega))
+    (fun z hm hr hlt ho => by
+      have hNz : z.regs Reg.argN = N := (hr _ (by decide)).trans hN
+      have hpz : z.regs Reg.passBase = b + 5 + 3 * N := (hr _ (by decide)).trans hpb
+      have haz : z.regs pA = a := (hr _ (by decide)).trans ha
+      have hcz : z.regs pB = c := (hr _ (by decide)).trans hc
+      generalize hK : z.regs Reg.scanIdx = K at hlt ⊢
+      have hv : z.mem (b + 5 + 3 * N + K) = P.eqnRows.getD K 0 := by
+        rw [hm]; exact hI.eqnRow (by rw [hP.eqnRows_length]; exact hlt)
+      have f₁ : Fits w (b + 5 + 3 * N + K) := haddr.of_le (by omega)
+      have f₂ : Fits w (P.eqnRows.getD K 0) := hP.fits_eqn hw K hlt
+      have h1 : Fits w 1 := haddr.of_le (by omega)
+      have hbit : ∀ d : Bool, Fits w d.toNat := fun d => h1.of_le (Bool.toNat_le d)
+      have f₃ : Fits w (N + 1) := fits_succ hw
+      have hmul := eqnMask_eq_mul N P K
+      have f₆ : Fits w (eqnMask N P K) := (eqnMask_le N P K).trans_lt f₂
+      refine WP.exists_execWithin ?_
+      wram_exec [shEqnTest, hNz, hpz, haz, hcz, hK, ho, hv, f₁, f₂, h1, hbit, f₃, ← hmul, f₆,
+        Nat.shiftRight_and_one, Bool.toNat_and_toNat]
+      exact ⟨rfl, by wram_simp, fun i hi => by
+        rcases hi with rfl | rfl | rfl | rfl | hi
+        all_goals first | wram_simp |
+          (fin_cases i <;> first | exact absurd hi (by decide) | wram_simp)⟩)
+  exact ⟨y, ey.mono (by omega), my, ry, Fy⟩
+
+open Reg in
+/-- The pair record `fI`: its names into `pA`, `pB` and into the paired mask `fA`, then the gate
+table for the gate scan. -/
+private def pairHead : Code .standard 32 := ram[
+  c1 ← argN + argN; c1 ← c1 + argN; c2 ← #5; c1 ← c1 + c2; c1 ← base + c1; c1 ← c1 + numE;
+  c1 ← c1 + numIn; c2 ← fI + fI; c1 ← c1 + c2; c3 ← #1; c4 ← *c1; c1 ← c1 + c3; c5 ← *c1;
+  pA ← c4 >>> c3; pB ← c5 >>> c3; c6 ← c3 <<< pA; fA ← fA ||| c6; c6 ← c3 <<< pB;
+  fA ← fA ||| c6; c2 ← #5; passBase ← base + c2; passLen ← argN ]
+
+open Reg in
+/-- The result of the gate scan into `pHit`, then the equation table for the equation scan. -/
+private def pairMid : Code .standard 32 := ram[
+  pHit ← wT; c1 ← argN + argN; c1 ← c1 + argN; c2 ← #5; c1 ← c1 + c2;
+  passBase ← base + c1; passLen ← numE ]
+
+open Reg in
+/-- The first name of the record into the share mask `fB` if one of the two scans has a hit. -/
+private def pairTail : Code .standard 32 := ram[
+  c3 ← #1; c6 ← c3 <<< pA; c6 ← fB ||| c6;
+  if pHit = argN then [ if wT = numE then [ fB ← fB ] else [ fB ← c6 ] ]
+  else [ fB ← c6 ] ]
+
+/-- One pair record of the pair fold. -/
+private def pairItem : Code .standard 32 :=
+  .seq pairHead (.seq (scanCode shGateTest) (.seq pairMid (.seq (scanCode shEqnTest) pairTail)))
+
+private theorem exec_pairHead {w b N E n j A : ℕ} {P : PackedState} (z : Data 32)
+    (hb : z.regs Reg.base = b) (hN : z.regs Reg.argN = N) (hE : z.regs Reg.numE = E)
+    (hn : z.regs Reg.numIn = n) (hj : z.regs fI = j) (hA : z.regs fA = A)
+    (hjk : j < P.pairs.length) (hw : N + 2 ≤ w)
+    (haddr : Fits w (b + 5 + 3 * N + E + n + 2 * P.pairs.length))
+    (hI : Stored ⟨b, N, E, n⟩ P z.mem) (hP : CodeOK N E n P) (hAN : A < 2 ^ N) :
+    ∃ z', ExecWithin w pairHead z z' 22 ∧ z'.mem = z.mem ∧
+      z'.regs pA = (P.pairs.getD j (0, 0)).1 / 2 ∧ z'.regs pB = (P.pairs.getD j (0, 0)).2 / 2 ∧
+      z'.regs fA = A ||| 2 ^ ((P.pairs.getD j (0, 0)).1 / 2) |||
+        2 ^ ((P.pairs.getD j (0, 0)).2 / 2) ∧
+      z'.regs Reg.passBase = b + 5 ∧ z'.regs Reg.passLen = N ∧
+      ∀ i : Fin 32, (keepPair i ∨ i = fB) → z'.regs i = z.regs i := by
+  have hNw : 2 ^ N ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) (by omega)
+  obtain ⟨c₁, c₂⟩ := hI.pair hjk
+  have hmem : P.pairs.getD j (0, 0) ∈ P.pairs := by
+    rw [List.getD_eq_getElem _ _ hjk]
+    exact List.getElem_mem hjk
+  obtain ⟨b₁, b₂⟩ := hP.pair_lt _ hmem
+  obtain ⟨g₁, g₂⟩ := hP.fits_pairs hw _ hmem
+  generalize P.pairs.getD j (0, 0) = c at c₁ c₂ b₁ b₂ g₁ g₂ ⊢
+  have c₁' : z.mem (b + (N + N + N + 5) + E + n + (j + j)) = c.1 :=
+    (congrArg z.mem (by simp only [Layout.pairAddr]; omega)).trans c₁
+  have c₂' : z.mem (b + (N + N + N + 5) + E + n + (j + j) + 1) = c.2 :=
+    (congrArg z.mem (by simp only [Layout.pairAddr]; omega)).trans c₂
+  have f₀ : Fits w (b + (N + N + N + 5) + E + n + (j + j) + 1) := haddr.of_le (by omega)
+  have f₁ : Fits w c.1 := g₁
+  have f₂ : Fits w c.2 := g₂
+  have h5 : Fits w 5 := haddr.of_le (by omega)
+  have hb5 : Fits w (b + 5) := haddr.of_le (by omega)
+  have h1 : Fits w 1 := haddr.of_le (by omega)
+  have hp₁ : (2 : ℕ) ^ (c.1 / 2) < 2 ^ N := Nat.pow_lt_pow_right (by decide) (by omega)
+  have hp₂ : (2 : ℕ) ^ (c.2 / 2) < 2 ^ N := Nat.pow_lt_pow_right (by decide) (by omega)
+  have ho₁ := Nat.or_lt_two_pow hAN hp₁
+  have ho₂ := Nat.or_lt_two_pow ho₁ hp₂
+  have f₃ : Fits w (c.1 / 2) := f₁.of_le (Nat.div_le_self _ _)
+  have f₄ : Fits w (c.2 / 2) := f₂.of_le (Nat.div_le_self _ _)
+  have f₅ : Fits w (2 ^ (c.1 / 2)) := hp₁.trans_le hNw
+  have f₆ : Fits w (2 ^ (c.2 / 2)) := hp₂.trans_le hNw
+  have f₇ : Fits w (A ||| 2 ^ (c.1 / 2)) := ho₁.trans_le hNw
+  have f₈ : Fits w (A ||| 2 ^ (c.1 / 2) ||| 2 ^ (c.2 / 2)) := ho₂.trans_le hNw
+  have s₁ : c.1 >>> 1 = c.1 / 2 := by rw [Nat.shiftRight_eq_div_pow, pow_one]
+  have s₂ : c.2 >>> 1 = c.2 / 2 := by rw [Nat.shiftRight_eq_div_pow, pow_one]
+  have t₁ : 1 <<< (c.1 / 2) = 2 ^ (c.1 / 2) := Nat.one_shiftLeft _
+  have t₂ : 1 <<< (c.2 / 2) = 2 ^ (c.2 / 2) := Nat.one_shiftLeft _
+  refine WP.exists_execWithin ?_
+  wram_exec [pairHead, hb, hN, hE, hn, hj, hA, c₁', c₂', f₀, h5, hb5, h1, s₁, s₂, t₁, t₂, f₁,
+    f₂, f₃, f₄, f₅, f₆, f₇, f₈]
+  exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp, fun i hi => by
+    fin_cases i <;> first | exact absurd hi (by decide) | wram_simp⟩
+
+private theorem exec_pairMid {w b N E F : ℕ} (z : Data 32) (hb : z.regs Reg.base = b)
+    (hN : z.regs Reg.argN = N) (hE : z.regs Reg.numE = E) (hF : z.regs Reg.wT = F)
+    (haddr : Fits w (b + 5 + 3 * N)) :
+    ∃ z', ExecWithin w pairMid z z' 7 ∧ z'.mem = z.mem ∧ z'.regs pHit = F ∧
+      z'.regs Reg.passBase = b + 5 + 3 * N ∧ z'.regs Reg.passLen = E ∧
+      ∀ i : Fin 32, (keepPair i ∨ i = fA ∨ i = fB ∨ i = pA ∨ i = pB) →
+        z'.regs i = z.regs i := by
+  have f₁ : Fits w (b + (N + N + N + 5)) := haddr.of_le (by omega)
+  refine WP.exists_execWithin ?_
+  wram_exec [pairMid, hb, hN, hE, hF, f₁]
+  exact ⟨rfl, by wram_simp, by wram_simp; omega, by wram_simp, fun i hi => by
+    fin_cases i <;> first | exact absurd hi (by decide) | wram_simp⟩
+
+private theorem exec_pairTail {w N E a B H F : ℕ} (z : Data 32) (hN : z.regs Reg.argN = N)
+    (hE : z.regs Reg.numE = E) (ha : z.regs pA = a) (hB : z.regs fB = B)
+    (hH : z.regs pHit = H) (hF : z.regs Reg.wT = F) (h1 : Fits w 1)
+    (hfa : Fits w (2 ^ a)) (hfB : Fits w (B ||| 2 ^ a)) :
+    ∃ z', ExecWithin w pairTail z z' 7 ∧ z'.mem = z.mem ∧
+      z'.regs fB = (if H = N ∧ F = E then B else B ||| 2 ^ a) ∧
+      ∀ i : Fin 32, (keepPair i ∨ i = fA) → z'.regs i = z.regs i := by
+  have t₁ : 1 <<< a = 2 ^ a := Nat.one_shiftLeft _
+  refine WP.exists_execWithin ?_
+  by_cases h₁ : H = N <;> by_cases h₂ : F = E
+  all_goals
+    wram_exec [pairTail, hN, hE, ha, hB, hH, hF, h1, t₁, hfa, hfB, h₁, h₂]
+    exact ⟨rfl, by wram_simp; simp [h₁, h₂], fun i hi => by
+      fin_cases i <;> first | exact absurd hi (by decide) | wram_simp⟩
+
+/-- The instruction bound of one item of the pair fold. -/
+private abbrev pairItemTime (N E : ℕ) : ℕ :=
+  31 * N + 19 * E + 48
+
+private theorem exec_pairItem {w b N E n j A B : ℕ} {P : PackedState} (z : Data 32)
+    (hb : z.regs Reg.base = b) (hN : z.regs Reg.argN = N) (hE : z.regs Reg.numE = E)
+    (hn : z.regs Reg.numIn = n) (hj : z.regs fI = j) (hA : z.regs fA = A)
+    (hB : z.regs fB = B) (hjk : j < P.pairs.length) (hw : N + 2 ≤ w)
+    (haddr : Fits w (b + 5 + 3 * N + E + n + 2 * P.pairs.length))
+    (hI : Stored ⟨b, N, E, n⟩ P z.mem) (hP : CodeOK N E n P) (hAN : A < 2 ^ N)
+    (hBN : B < 2 ^ N) :
+    ∃ z', ExecWithin w pairItem z z' (pairItemTime N E) ∧ z'.mem = z.mem ∧
+      z'.regs fA = (pairStep N E P (A, B) (P.pairs.getD j (0, 0))).1 ∧
+      z'.regs fB = (pairStep N E P (A, B) (P.pairs.getD j (0, 0))).2 ∧
+      ∀ i : Fin 32, keepPair i → z'.regs i = z.regs i := by
+  have hNw : 2 ^ N ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) (by omega)
+  obtain ⟨b₁, -⟩ := hP.pair_lt (P.pairs.getD j (0, 0)) (by
+    rw [List.getD_eq_getElem _ _ hjk]
+    exact List.getElem_mem hjk)
+  have hp₁ : (2 : ℕ) ^ ((P.pairs.getD j (0, 0)).1 / 2) < 2 ^ N :=
+    Nat.pow_lt_pow_right (by decide) (by omega)
+  obtain ⟨z₁, e₁, m₁, a₁, c₁, A₁, p₁, l₁, r₁⟩ :=
+    exec_pairHead z hb hN hE hn hj hA hjk hw haddr hI hP hAN
+  obtain ⟨z₂, e₂, m₂, r₂, F₂⟩ := exec_shGateScan z₁ (by regs_frame) p₁ l₁ a₁ c₁ hw
+    (haddr.of_le (by omega)) (by rw [m₁]; exact hI) hP
+  obtain ⟨z₃, e₃, m₃, H₃, p₃, l₃, r₃⟩ := exec_pairMid (w := w) z₂ (by regs_frame)
+    (by regs_frame) (by regs_frame) F₂ (haddr.of_le (by omega))
+  obtain ⟨z₄, e₄, m₄, r₄, F₄⟩ := exec_shEqnScan (b := b) z₃ (by regs_frame) p₃ l₃
+    (by regs_frame) (by regs_frame) hw (haddr.of_le (by omega)) (by rw [m₃, m₂, m₁]; exact hI) hP
+  obtain ⟨z₅, e₅, m₅, B₅, r₅⟩ := exec_pairTail (w := w) z₄ (by regs_frame) (by regs_frame)
+    (by regs_frame) (by regs_frame) (by regs_frame) F₄ (haddr.of_le (by omega))
+    (hp₁.trans_le hNw) ((Nat.or_lt_two_pow hBN hp₁).trans_le hNw)
+  refine ⟨z₅, ((e₁.seq (e₂.seq (e₃.seq (e₄.seq e₅))))).mono (by unfold pairItemTime; omega),
+    by rw [m₅, m₄, m₃, m₂, m₁], ?_, ?_, fun i hi => ?_⟩
+  · rw [r₅ _ (.inr rfl), r₄ _ (by decide), r₃ _ (by decide), r₂ _ (by decide), A₁]
+    rfl
+  · have g₁ : (pSharesGate N P ((P.pairs.getD j (0, 0)).1 / 2)
+        ((P.pairs.getD j (0, 0)).2 / 2)).getD N = N ↔
+        (pSharesGate N P ((P.pairs.getD j (0, 0)).1 / 2)
+          ((P.pairs.getD j (0, 0)).2 / 2)).isSome = false := getD_find?_range_eq _ N
+    have g₂ : (pSharesEqn N E P ((P.pairs.getD j (0, 0)).1 / 2)
+        ((P.pairs.getD j (0, 0)).2 / 2)).getD E = E ↔
+        (pSharesEqn N E P ((P.pairs.getD j (0, 0)).1 / 2)
+          ((P.pairs.getD j (0, 0)).2 / 2)).isSome = false := getD_find?_range_eq _ E
+    rw [B₅]
+    simp only [pairStep, g₁, g₂]
+    cases (pSharesGate N P ((P.pairs.getD j (0, 0)).1 / 2)
+        ((P.pairs.getD j (0, 0)).2 / 2)).isSome <;>
+      cases (pSharesEqn N E P ((P.pairs.getD j (0, 0)).1 / 2)
+        ((P.pairs.getD j (0, 0)).2 / 2)).isSome <;> simp
+  · have hi14 : 14 ≤ i.val := by revert i; decide
+    rw [r₅ i (.inl hi), r₄ i hi14, r₃ i (.inl hi), r₂ i hi14, r₁ i (.inl hi)]
+
+/-- **The pair fold.** With the base address, the name bound and the numbers of equation words
+and parameter rows in their registers and the number `k` of pair records in `fLim`, on the image
+of `P`, the fold of `pairItem` leaves `pPairMasks N E P` in the accumulators within
+`k (31 N + 19 E + 52) + 5` instructions. -/
+private theorem exec_pairFold {w b N E n : ℕ} {P : PackedState} (x : Data 32)
+    (hb : x.regs Reg.base = b) (hN : x.regs Reg.argN = N) (hE : x.regs Reg.numE = E)
+    (hn : x.regs Reg.numIn = n) (hK : x.regs fLim = P.pairs.length) (hw : N + 2 ≤ w)
+    (haddr : Fits w (b + 5 + 3 * N + E + n + 2 * P.pairs.length))
+    (hI : Stored ⟨b, N, E, n⟩ P x.mem) (hP : CodeOK N E n P) :
+    ∃ y, ExecWithin w (foldCode pairItem) x y
+        (P.pairs.length * (pairItemTime N E + 4) + 5) ∧ y.mem = x.mem ∧
+      y.regs fA = (pPairMasks N E P).1 ∧ y.regs fB = (pPairMasks N E P).2 ∧
+      ∀ i : Fin 32, keepPair i → i ≠ fI → y.regs i = x.regs i := by
+  obtain ⟨y, ey, my, Ay, By, ry⟩ := exec_foldCode (T := pairItemTime N E) pairItem
+    (fun m j => pairStep N E P m (P.pairs.getD j (0, 0))) keepPair (by decide) (by decide)
+    (by decide) (by decide) (by decide) x hK (haddr.of_le (by omega))
+    fun j hj z hm hr hi hA hB => by
+      have hlt := foldl_pairStep_lt (N := N) N E P ((List.range j).map (P.pairs.getD · (0, 0)))
+        (0, 0) (Nat.two_pow_pos N) (Nat.two_pow_pos N) fun c hc => by
+          obtain ⟨i, hi, rfl⟩ := List.mem_map.1 hc
+          rw [List.getD_eq_getElem _ _ ((List.mem_range.1 hi).trans hj)]
+          exact hP.pair_lt _ (List.getElem_mem _)
+      rw [List.foldl_map] at hlt
+      exact exec_pairItem z ((hr _ (by decide) (by decide)).trans hb)
+        ((hr _ (by decide) (by decide)).trans hN) ((hr _ (by decide) (by decide)).trans hE)
+        ((hr _ (by decide) (by decide)).trans hn) hi hA hB hj hw (haddr.of_le (by omega))
+        (hm ▸ hI) hP hlt.1 hlt.2
+  have hmap : (List.range P.pairs.length).map (P.pairs.getD · (0, 0)) = P.pairs :=
+    List.ext_getElem (by simp) fun i _ h => by simp [List.getElem?_eq_getElem h]
+  have hfold : (List.range P.pairs.length).foldl
+      (fun m j => pairStep N E P m (P.pairs.getD j (0, 0))) (0, 0) = pPairMasks N E P := by
+    conv_rhs => rw [pPairMasks, ← hmap]
+    rw [List.foldl_map]
+  exact ⟨y, ey, my, by rw [Ay, hfold], by rw [By, hfold], ry⟩
+
+/-! ### The mask program -/
+
+namespace Reg
+
+/-- The names read by a live gate after `maskCode`: `(pGateDeg N P).1`. -/
+abbrev mRead : Fin 32 := 17
+/-- The names of degree one after `maskCode`: `pDegOne N E P`. -/
+abbrev mOne : Fin 32 := 19
+/-- The names in an alive equation after `maskCode`: `(pEqnDeg N E P).1`. -/
+abbrev mEq : Fin 32 := 21
+/-- The paired names after `maskCode`: `(pPairMasks N E P).1`. -/
+abbrev mPair : Fin 32 := 22
+/-- The first names of the pair records that share a gate or an equation after `maskCode`:
+`(pPairMasks N E P).2`. -/
+abbrev mShare : Fin 32 := 24
+
+end Reg
+
+open Reg in
+/-- The mask program: the gate fold, the equation fold, the degree-one mask from the two degree
+masks (`pDegOne`), and the pair fold (`exec_maskCode`). -/
+def maskCode : Code .standard 32 :=
+  .seq (ram[ fLim ← argN ]) (.seq (foldCode gateItem)
+    (.seq (ram[ mRead ← fA; mOne ← fB; fLim ← numE ]) (.seq (foldCode eqnItem)
+      (.seq (ram[ mEq ← fA; c1 ← mRead ||| mEq; c2 ← mOne ||| fB; c3 ← mRead &&& mEq;
+          c2 ← c2 ||| c3; c3 ← c1 &&& c2; mOne ← c1 ^^^ c3; c4 ← #4; c4 ← base + c4;
+          fLim ← *c4 ])
+        (.seq (foldCode pairItem) (ram[ mPair ← fA; mShare ← fB ]))))))
+
+/-- The instruction bound of `maskCode` for `N` names, `E` equation words and `k` pair records,
+in the library's Word-RAM cost model. -/
+@[expose] def maskTime (N E k : ℕ) : ℕ :=
+  28 * N + 19 * E + k * (31 * N + 19 * E + 52) + 31
+
+/-- **The masks on the memory image.** With the base address `b`, the name bound `N` and the
+numbers `E` and `n` of equation words and parameter rows in `Reg.base`, `Reg.argN`, `Reg.numE`
+and `Reg.numIn`, on the image of a packed state `P` with `CodeOK`, at every width `w ≥ N + 2` at
+which `b + 5 + 3 N + E + n + 2 k` fits (the address past the `k` pair records),
+`maskCode` leaves `(pGateDeg N P).1` in `Reg.mRead`, `pDegOne N E P` in `Reg.mOne`,
+`(pEqnDeg N E P).1` in `Reg.mEq` and the pair masks `pPairMasks N E P` in `Reg.mPair` and
+`Reg.mShare`, within `maskTime N E k` instructions. It keeps the memory and the four registers
+`Reg.base`, `Reg.argN`, `Reg.numE` and `Reg.numIn`. -/
+theorem exec_maskCode {w b N E n : ℕ} {P : PackedState} (x : Data 32)
+    (hb : x.regs Reg.base = b) (hN : x.regs Reg.argN = N) (hE : x.regs Reg.numE = E)
+    (hn : x.regs Reg.numIn = n) (hw : N + 2 ≤ w)
+    (haddr : Fits w (b + 5 + 3 * N + E + n + 2 * P.pairs.length))
+    (hI : Stored ⟨b, N, E, n⟩ P x.mem) (hP : CodeOK N E n P) :
+    ∃ y, ExecWithin w maskCode x y (maskTime N E P.pairs.length) ∧ y.mem = x.mem ∧
+      y.regs Reg.mRead = (pGateDeg N P).1 ∧ y.regs Reg.mOne = pDegOne N E P ∧
+      y.regs Reg.mEq = (pEqnDeg N E P).1 ∧ y.regs Reg.mPair = (pPairMasks N E P).1 ∧
+      y.regs Reg.mShare = (pPairMasks N E P).2 ∧ y.regs Reg.base = b ∧ y.regs Reg.argN = N ∧
+      y.regs Reg.numE = E ∧ y.regs Reg.numIn = n := by
+  have hNw : 2 ^ (N + 2) ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) hw
+  have hNw' : 2 ^ N ≤ 2 ^ (N + 2) := Nat.pow_le_pow_right (by decide) (by omega)
+  obtain ⟨hg₁, hg₂⟩ := hP.pGateDeg_lt
+  obtain ⟨he₁, he₂⟩ := hP.pEqnDeg_lt
+  -- the gate fold
+  obtain ⟨x₁, e₁, m₁, l₁, r₁⟩ : ∃ y, ExecWithin w (ram[ fLim ← Reg.argN ] : Code .standard 32)
+      x y 1 ∧ y.mem = x.mem ∧ y.regs fLim = N ∧
+      ∀ i : Fin 32, i ≠ fLim → y.regs i = x.regs i := by
+    refine WP.exists_execWithin ?_
+    wram_exec [hN]
+    exact ⟨rfl, by wram_simp, fun i h₁ => by
+      fin_cases i <;> first | exact absurd rfl h₁ | wram_simp⟩
+  obtain ⟨x₂, e₂, m₂, A₂, B₂, r₂⟩ := exec_gateFold x₁ (by regs_frame) l₁ hw
+    (haddr.of_le (by omega)) (by rw [m₁]; exact hI) hP
+  -- the equation fold
+  obtain ⟨x₃, e₃, m₃, R₃, O₃, l₃, r₃⟩ : ∃ y, ExecWithin w
+      (ram[ Reg.mRead ← fA; Reg.mOne ← fB; fLim ← Reg.numE ] : Code .standard 32) x₂ y 3 ∧
+      y.mem = x₂.mem ∧ y.regs Reg.mRead = (pGateDeg N P).1 ∧
+      y.regs Reg.mOne = (pGateDeg N P).2 ∧ y.regs fLim = E ∧
+      ∀ i : Fin 32, i ≠ Reg.mRead → i ≠ Reg.mOne → i ≠ fLim → y.regs i = x₂.regs i := by
+    have hE₂ : x₂.regs Reg.numE = E := by regs_frame
+    refine WP.exists_execWithin ?_
+    wram_exec [A₂, B₂, hE₂]
+    exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp, fun i h₁ h₂ h₃ => by
+      fin_cases i <;> first | exact absurd rfl h₁ | exact absurd rfl h₂ | exact absurd rfl h₃ |
+        wram_simp⟩
+  obtain ⟨x₄, e₄, m₄, A₄, B₄, r₄⟩ := exec_eqnFold x₃ (by regs_frame) (by regs_frame) l₃ hw
+    (haddr.of_le (by omega)) (by rw [m₃, m₂, m₁]; exact hI) hP
+  -- the degree-one mask, then the pair fold
+  obtain ⟨x₅, e₅, m₅, R₅, O₅, Q₅, l₅, r₅⟩ : ∃ y, ExecWithin w
+      (ram[ Reg.mEq ← fA; c1 ← Reg.mRead ||| Reg.mEq; c2 ← Reg.mOne ||| fB;
+        c3 ← Reg.mRead &&& Reg.mEq; c2 ← c2 ||| c3; c3 ← c1 &&& c2; Reg.mOne ← c1 ^^^ c3;
+        c4 ← #4; c4 ← Reg.base + c4; fLim ← *c4 ] : Code .standard 32) x₄ y 10 ∧
+      y.mem = x₄.mem ∧ y.regs Reg.mRead = (pGateDeg N P).1 ∧ y.regs Reg.mOne = pDegOne N E P ∧
+      y.regs Reg.mEq = (pEqnDeg N E P).1 ∧ y.regs fLim = P.pairs.length ∧
+      ∀ i ∈ ([18, 27, 28, 29] : List (Fin 32)), y.regs i = x₄.regs i := by
+    have hR : x₄.regs Reg.mRead = (pGateDeg N P).1 := by regs_frame
+    have hO : x₄.regs Reg.mOne = (pGateDeg N P).2 := by regs_frame
+    have hb₄ : x₄.regs Reg.base = b := by regs_frame
+    have hk : x₄.mem (b + 4) = P.pairs.length := by rw [m₄, m₃, m₂, m₁]; exact hI.pairCount
+    have f₁ : Fits w (b + 4) := haddr.of_le (by omega)
+    have f₂ : Fits w (pGateDeg N P).1 := (hg₁.trans_le hNw').trans_le hNw
+    have f₃ : Fits w (pGateDeg N P).2 := (hg₂.trans_le hNw').trans_le hNw
+    have f₄ : Fits w (pEqnDeg N E P).1 := he₁.trans_le hNw
+    have f₅ : Fits w (pEqnDeg N E P).2 := he₂.trans_le hNw
+    refine WP.exists_execWithin ?_
+    wram_exec [A₄, B₄, hR, hO, hb₄, hk, f₁, f₂, f₃, f₄, f₅]
+    exact ⟨rfl, by wram_simp; exact hR, by wram_simp; rfl, by wram_simp, by wram_simp,
+      fun i hi => by fin_cases i <;> first | exact absurd hi (by decide) | wram_simp⟩
+  obtain ⟨x₆, e₆, m₆, A₆, B₆, r₆⟩ := exec_pairFold x₅ (by regs_frame) (by regs_frame)
+    (by regs_frame) (by regs_frame) l₅ hw haddr (by rw [m₅, m₄, m₃, m₂, m₁]; exact hI) hP
+  -- the pair masks into their registers
+  obtain ⟨x₇, e₇, m₇, P₇, S₇, r₇⟩ : ∃ y, ExecWithin w
+      (ram[ Reg.mPair ← fA; Reg.mShare ← fB ] : Code .standard 32) x₆ y 2 ∧ y.mem = x₆.mem ∧
+      y.regs Reg.mPair = (pPairMasks N E P).1 ∧ y.regs Reg.mShare = (pPairMasks N E P).2 ∧
+      ∀ i : Fin 32, i ≠ Reg.mPair → i ≠ Reg.mShare → y.regs i = x₆.regs i := by
+    refine WP.exists_execWithin ?_
+    wram_exec [A₆, B₆]
+    exact ⟨rfl, by wram_simp, by wram_simp, fun i h₁ h₂ => by
+      fin_cases i <;> first | exact absurd rfl h₁ | exact absurd rfl h₂ | wram_simp⟩
+  have hk : P.pairs.length * (pairItemTime N E + 4) =
+      P.pairs.length * (31 * N + 19 * E + 52) := rfl
+  refine ⟨x₇, (e₁.seq (e₂.seq (e₃.seq (e₄.seq (e₅.seq (e₆.seq e₇)))))).mono
+    (by unfold maskTime; omega), by rw [m₇, m₆, m₅, m₄, m₃, m₂, m₁], ?_⟩
+  exact ⟨by regs_frame, by regs_frame, by regs_frame, P₇, S₇, by regs_frame, by regs_frame,
+    by regs_frame, by regs_frame⟩
+
+end Cslib.Algorithms.WordRAM.Refuter4n

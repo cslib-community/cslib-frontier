@@ -287,7 +287,7 @@ private theorem union_bound_of_short {W : Type*} [DecidableEq W] (op : Op)
 
 /-- Across two evaluations, at most two (when equal) or three distinct argument states are
 queried. -/
-theorem union_bound {W : Type*} [DecidableEq W] (op : Op)
+private theorem union_bound {W : Type*} [DecidableEq W] (op : Op)
     (sources : Fin (signature.Arity op) → W) (x y : Fin (signature.Arity op) → Bool) :
     (argumentStates op sources x ∪ argumentStates op sources y).card ≤
       if interpretation op x = interpretation op y then 2 else 3 := by

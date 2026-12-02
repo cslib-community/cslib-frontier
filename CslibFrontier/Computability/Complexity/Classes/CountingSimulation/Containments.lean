@@ -65,7 +65,7 @@ private theorem exists_decidableInTimeAndSpace_of_rule
     (A : ContractionAlgorithm encN value Admissible) (hT : TimeConstructible T)
     (hTn : ∀ n, max n 2 ≤ T n) {k : ℕ} {State : Type} [Finite State]
     (M : MultiTapePTM k Bool State) {c₁ c₂ : ℕ} {rule : ℕ × ℕ → Bool}
-    (hrule : ComputableInPolyTime rule (encPair encUnary encNat) encBool) {L : Set α}
+    (hrule : ComputableInPolyTime rule (encProd encUnary encNat) encBool) {L : Set α}
     (hL : ∀ a τ, c₁ * T (enc a).length + c₂ ≤ τ →
       (a ∈ L ↔ rule (τ, M.acceptCount (enc a) τ) = true)) :
     ∃ C d : ℕ, DecidableInTimeAndSpace L enc

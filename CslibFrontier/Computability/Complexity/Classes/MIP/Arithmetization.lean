@@ -168,9 +168,9 @@ theorem exists_succinctCNF_of_mem_NEXP {α : Type} {enc : α ↪ List Bool} {A :
     refine ⟨delimit (enc a) ++ w, ?_, List.prefix_append _ _, ?_⟩
     · simp only [n, List.length_append, length_delimit, hw_len]
     · have hrun := (htm (a, w)).runFrom_of_le (J := T a) (by
-        simp only [T, n, encPair_apply, List.length_append, length_delimit, encBits_apply, hw_len]
+        simp only [T, n, encProd_apply, List.length_append, length_delimit, encBits_apply, hw_len]
         omega)
-      simp only [encPair_apply, encBits_apply] at hrun
+      simp only [encProd_apply, encBits_apply] at hrun
       rw [hrun.2,
         show decide (ntm.choiceTable.runClosedCoins w (enc a) = [true]) = true from hcheck]
       rfl
@@ -181,10 +181,10 @@ theorem exists_succinctCNF_of_mem_NEXP {α : Type} {enc : α ↪ List Bool} {A :
       omega
     refine ⟨w, hw_len, ?_⟩
     have hrun := (htm (a, w)).runFrom_of_le (J := T a) (by
-      simp only [T, n, encPair_apply, List.length_append, length_delimit, encBits_apply, hw_len]
+      simp only [T, n, encProd_apply, List.length_append, length_delimit, encBits_apply, hw_len]
       omega)
-    have heq : encPair enc encBits (a, w) = y := by
-      simpa [encPair_apply, encBits_apply] using hw
+    have heq : encProd enc encBits (a, w) = y := by
+      simpa [encProd_apply, encBits_apply] using hw
     rw [← heq, hrun.2] at hout
     simp only [encBool, OutView.ofList] at hout
     exact OutView.one.inj hout
@@ -196,7 +196,7 @@ section DecoderPolyTime
 private abbrev DecoderArg : Type := List Bool × ℕ × ℕ
 
 private abbrev encDecoderArg : DecoderArg ↪ List Bool :=
-  encPair encBits (encPair encNat encNat)
+  encProd encBits (encProd encNat encNat)
 
 private theorem computableInPolyTime_colBits {α : Type} {enc : α ↪ List Bool}
     {T : α → ℕ} (hT : ComputableInPolyTime T enc encNat) :
@@ -366,7 +366,7 @@ private theorem computableInPolyTime_fieldGates (s : ℕ) :
       encDecoderArg (encList encGate) := by
     refine mapWithInput (range.comp hN) ?_
     have hi : ComputableInPolyTime (fun p : DecoderArg × ℕ => p.2)
-        (encPair encDecoderArg encUnary) encNat := unary_to_binary.comp (snd _ _)
+        (encProd encDecoderArg encUnary) encNat := unary_to_binary.comp (snd _ _)
     exact (const Op.not).prod (hi.cons' (const []))
   -- Region 3: fourteen comparison chains.
   have hchains : ComputableInPolyTime (fun a : DecoderArg =>
@@ -379,11 +379,11 @@ private theorem computableInPolyTime_fieldGates (s : ℕ) :
     refine flatMapConst (List.range 14) fun j _ => ?_
     refine mapWithInput (range.comp hP) ?_
     have ha : ComputableInPolyTime (fun p : DecoderArg × ℕ => p.1)
-        (encPair encDecoderArg encUnary) encDecoderArg := fst _ _
+        (encProd encDecoderArg encUnary) encDecoderArg := fst _ _
     have hiU : ComputableInPolyTime (fun p : DecoderArg × ℕ => p.2)
-        (encPair encDecoderArg encUnary) encUnary := snd _ _
+        (encProd encDecoderArg encUnary) encUnary := snd _ _
     have hiB : ComputableInPolyTime (fun p : DecoderArg × ℕ => p.2)
-        (encPair encDecoderArg encUnary) encNat := unary_to_binary.comp hiU
+        (encProd encDecoderArg encUnary) encNat := unary_to_binary.comp hiU
     obtain ⟨hKa0, hgt0, hinit0, hoff0, hwidth0⟩ := computableInPolyTime_chainFields s j
     have hKa := hKa0.comp ha
     have hgt := hgt0.comp ha
@@ -395,13 +395,13 @@ private theorem computableInPolyTime_fieldGates (s : ℕ) :
     have hbit : ComputableInPolyTime (fun p : DecoderArg × ℕ =>
         (Decoder.chain s (colBits p.1.2.2) (timeBits p.1.2.2)
           p.1.1.length p.1.2.1 p.1.2.2 j).K.testBit p.2)
-        (encPair encDecoderArg encUnary) encBool := binary_testBit hKa hiU
+        (encProd encDecoderArg encUnary) encBool := binary_testBit hKa hiU
     have hop : ComputableInPolyTime (fun p : DecoderArg × ℕ =>
         Decoder.andOr ((Decoder.chain s (colBits p.1.2.2) (timeBits p.1.2.2)
           p.1.1.length p.1.2.1 p.1.2.2 j).K.testBit p.2 ^^
           (Decoder.chain s (colBits p.1.2.2) (timeBits p.1.2.2)
             p.1.1.length p.1.2.1 p.1.2.2 j).gt))
-        (encPair encDecoderArg encUnary) encOp :=
+        (encProd encDecoderArg encUnary) encOp :=
       (of_finite (encIn := encBool) (encOut := encOp) Decoder.andOr).comp
         (bool_xor.comp (hbit.prod hgt))
     have hoffi := binary_add' hoff hiB
@@ -417,7 +417,7 @@ private theorem computableInPolyTime_fieldGates (s : ℕ) :
           (s + colBits p.1.2.2 + timeBits p.1.2.2) j
           (Decoder.chain s (colBits p.1.2.2) (timeBits p.1.2.2)
             p.1.1.length p.1.2.1 p.1.2.2 j) p.2)
-        (encPair encDecoderArg encUnary) encGate := by
+        (encProd encDecoderArg encUnary) encGate := by
       unfold Decoder.chainGate Decoder.chainBase
       exact hop.prod (harg0.cons' (harg1.cons' (const [])))
     exact hg
@@ -458,18 +458,18 @@ private theorem computableInPolyTime_fieldGates (s : ℕ) :
           (Nat.size a.1.length)) = treeBounded from funext hteq']
     refine flatMapWithInput (range.comp (unary_add' hm (const 1))) ?_
     have ha : ComputableInPolyTime (fun p : DecoderArg × ℕ => p.1)
-        (encPair encDecoderArg encUnary) encDecoderArg := fst _ _
+        (encProd encDecoderArg encUnary) encDecoderArg := fst _ _
     have hℓU : ComputableInPolyTime (fun p : DecoderArg × ℕ => p.2)
-        (encPair encDecoderArg encUnary) encUnary := snd _ _
+        (encProd encDecoderArg encUnary) encUnary := snd _ _
     have hcap : ComputableInPolyTime (fun p : DecoderArg × ℕ => 2 * p.1.1.length + 1)
-        (encPair encDecoderArg encUnary) encUnary :=
+        (encProd encDecoderArg encUnary) encUnary :=
       unary_add' (unary_mul' (const 2) (hxlenU.comp ha)) (const 1)
     have hpow2U : ComputableInPolyTime (fun p : DecoderArg × ℕ =>
         min (2 * p.1.1.length + 1) (2 ^ p.2))
-        (encPair encDecoderArg encUnary) encUnary :=
+        (encProd encDecoderArg encUnary) encUnary :=
       binary_min_unary' hcap (binary_two_pow.comp hℓU)
     refine mapWithInput (range.comp hpow2U) ?_
-    let encQ := encPair (encPair encDecoderArg encUnary) encUnary
+    let encQ := encProd (encProd encDecoderArg encUnary) encUnary
     have hp : ComputableInPolyTime (fun q : (DecoderArg × ℕ) × ℕ => q.1.1) encQ encDecoderArg :=
       (fst _ _).comp (fst _ _)
     have hℓU' : ComputableInPolyTime (fun q : (DecoderArg × ℕ) × ℕ => q.1.2) encQ encUnary :=
@@ -511,7 +511,7 @@ private theorem computableInPolyTime_fieldGates (s : ℕ) :
         a.1))
       encDecoderArg (encList encGate) := by
     refine mapWithInput (range.comp hxlenU) ?_
-    let encP := encPair encDecoderArg encUnary
+    let encP := encProd encDecoderArg encUnary
     have ha : ComputableInPolyTime (fun p : DecoderArg × ℕ => p.1) encP encDecoderArg := fst _ _
     have hiU : ComputableInPolyTime (fun p : DecoderArg × ℕ => p.2) encP encUnary := snd _ _
     have hiB := unary_to_binary.comp hiU
@@ -566,8 +566,8 @@ private theorem computableInPolyTime_wireNat (s : ℕ) (j : Fin 28) :
     ComputableInPolyTime
       (fun p : DecoderArg × ℕ =>
         Decoder.wireNat s (colBits p.1.2.2) (timeBits p.1.2.2) p.1.1 p.1.2.1 p.1.2.2 p.2 j)
-      (encPair encDecoderArg encUnary) encNat := by
-  let encP := encPair encDecoderArg encUnary
+      (encProd encDecoderArg encUnary) encNat := by
+  let encP := encProd encDecoderArg encUnary
   have ha : ComputableInPolyTime (fun p : DecoderArg × ℕ => p.1) encP encDecoderArg := fst _ _
   have hoU : ComputableInPolyTime (fun p : DecoderArg × ℕ => p.2) encP encUnary := snd _ _
   have hx : ComputableInPolyTime (fun p : DecoderArg × ℕ => p.1.1) encP encBits :=
@@ -776,7 +776,7 @@ private theorem computableInPolyTime_outStage (k : ℕ) (State : Type) [Fintype 
     have hwidth : ComputableInPolyTime (fun p : DecoderArg × ℕ =>
         Decoder.aWidth (slotBits k State) (colBits p.1.2.2) (timeBits p.1.2.2)
           p.1.1 p.1.2.1 p.1.2.2 + 3 * (13 + slotBits k State))
-        (encPair encDecoderArg encUnary) encNat :=
+        (encProd encDecoderArg encUnary) encNat :=
       binary_add' (haWB.comp (fst _ _)) (const (3 * (13 + slotBits k State)))
     exact computableInPolyTime_formulaCode Decoder.outTemplate hwidth
       (computableInPolyTime_wireNat (slotBits k State))
@@ -790,7 +790,7 @@ exponentially large runs or CNFs [Williams, Theorem 6.1][Williams2010]. -/
 theorem computableInPolyTime_decoderCode {k : ℕ} {State : Type} [Fintype State] [DecidableEq State]
     (tm : MultiTapeTM k Bool State) :
     ComputableInPolyTime (Decoder.decoderCode tm)
-      (encPair encBits (encPair encNat encNat)) encCode := by
+      (encProd encBits (encProd encNat encNat)) encCode := by
   change ComputableInPolyTime (Decoder.decoderCode tm) encDecoderArg encCode
   refine (computableInPolyTime_compCode (computableInPolyTime_inWidthNat (slotBits k State))
     (computableInPolyTime_outStage k State) (computableInPolyTime_midCode tm)).of_enc_eq
@@ -825,7 +825,7 @@ theorem exists_succinctDecoder_of_mem_NEXP {α : Type} {enc : α ↪ List Bool} 
   have henc : ComputableInPolyTime enc enc encBits := of_eq fun _ => rfl
   have hframe : ComputableInPolyTime (fun a => delimit (enc a)) enc encBits := by fun_prop
   have harg : ComputableInPolyTime (fun a => (delimit (enc a), n a, T a)) enc
-      (encPair encBits (encPair encNat encNat)) :=
+      (encProd encBits (encProd encNat encNat)) :=
     hframe.prod (hn_pt.prod hT_pt)
   have hp := unary_add' (unary_add' (const (slotBits k State)) (computableInPolyTime_colBits hT_pt))
     (computableInPolyTime_timeBits hT_pt)
@@ -1843,26 +1843,26 @@ private theorem computableInPolyTime_foldlMulMod {γ α π : Type}
     (hp : ComputableInPolyTime p encIn encNat)
     (hpar : ComputableInPolyTime par encIn encP)
     (hlist : ComputableInPolyTime list encIn encL)
-    (hfac : ComputableInPolyTime (fun q : π × α => factor q.1 q.2) (encPair encP encA) encNat) :
+    (hfac : ComputableInPolyTime (fun q : π × α => factor q.1 q.2) (encProd encP encA) encNat) :
     ComputableInPolyTime
       (fun x => (list x).foldl (fun prod el => mulMod (p x) prod (factor (par x) el))
         (mulMod (p x) 1 1))
       encIn encNat := by
   let step (q : ℕ × π) (prod : ℕ) (el : α) : ℕ := mulMod q.1 prod (factor q.2 el)
-  have hpar' : ComputableInPolyTime (fun x => (p x, par x)) encIn (encPair encNat encP) :=
+  have hpar' : ComputableInPolyTime (fun x => (p x, par x)) encIn (encProd encNat encP) :=
     hp.prod hpar
   have hinit : ComputableInPolyTime (fun x => mulMod (p x) 1 1) encIn encNat :=
     computableInPolyTime_mulMod hp (const 1) (const 1)
   have hstep : ComputableInPolyTime (fun r : ((ℕ × π) × ℕ) × α => step r.1.1 r.1.2 r.2)
-      (encPair (encPair (encPair encNat encP) encNat) encA) encNat := by
+      (encProd (encProd (encProd encNat encP) encNat) encA) encNat := by
     have hq : ComputableInPolyTime (fun r : ((ℕ × π) × ℕ) × α => r.1.1)
-        (encPair (encPair (encPair encNat encP) encNat) encA) (encPair encNat encP) :=
+        (encProd (encProd (encProd encNat encP) encNat) encA) (encProd encNat encP) :=
       (fst _ _).comp (fst _ _)
     have hprod : ComputableInPolyTime (fun r : ((ℕ × π) × ℕ) × α => r.1.2)
-        (encPair (encPair (encPair encNat encP) encNat) encA) encNat :=
+        (encProd (encProd (encProd encNat encP) encNat) encA) encNat :=
       (snd _ _).comp (fst _ _)
     have hel : ComputableInPolyTime (fun r : ((ℕ × π) × ℕ) × α => r.2)
-        (encPair (encPair (encPair encNat encP) encNat) encA) encA := snd _ _
+        (encProd (encProd (encProd encNat encP) encNat) encA) encA := snd _ _
     exact computableInPolyTime_mulMod hq.fst' hprod (hfac.comp (hq.snd'.prod hel))
   refine (foldlWith_spec hpar' hlist hinit hstep
     (fun x _ prod => prod ≤ p x)
@@ -1880,8 +1880,8 @@ theorem computableInPolyTime_eqCubeMod {α : Type} {enc : α ↪ List Bool}
     (hr : ComputableInPolyTime rVec enc (encList encNat))
     (hz : ComputableInPolyTime z enc (encList encNat)) :
     ComputableInPolyTime (fun a => eqCubeMod (p a) (rVec a) (z a)) enc encNat := by
-  have h := computableInPolyTime_foldlMulMod (encA := encPair encNat encNat)
-    (encL := encList (encPair encNat encNat)) (encP := encNat)
+  have h := computableInPolyTime_foldlMulMod (encA := encProd encNat encNat)
+    (encL := encList (encProd encNat encNat)) (encP := encNat)
     (factor := fun (p : ℕ) (rz : ℕ × ℕ) => eqBitMod p rz.1 rz.2)
     hp hp ((zip encNat encNat).comp (hr.prod hz))
     (computableInPolyTime_eqBitMod (fst _ _) ((snd _ _).fst') ((snd _ _).snd'))
@@ -1900,8 +1900,8 @@ theorem computableInPolyTime_evalClauseUnsatMod {α : Type} {enc : α ↪ List B
   have hfac : ComputableInPolyTime
       (fun q : (ℕ × List ℕ) × (ℕ × ℕ) =>
         evalLitUnsatMod q.1.1 (q.1.2.getD q.2.1 0) q.2.2)
-      (encPair (encPair encNat (encList encNat)) (encPair encNat encNat)) encNat := by
-    let encQ := encPair (encPair encNat (encList encNat)) (encPair encNat encNat)
+      (encProd (encProd encNat (encList encNat)) (encProd encNat encNat)) encNat := by
+    let encQ := encProd (encProd encNat (encList encNat)) (encProd encNat encNat)
     have hpq : ComputableInPolyTime (fun q : (ℕ × List ℕ) × (ℕ × ℕ) => q.1.1) encQ encNat :=
       (fst _ _).comp (fst _ _)
     have hzq : ComputableInPolyTime (fun q : (ℕ × List ℕ) × (ℕ × ℕ) => q.1.2)
@@ -1911,8 +1911,8 @@ theorem computableInPolyTime_evalClauseUnsatMod {α : Type} {enc : α ↪ List B
     have hval : ComputableInPolyTime (fun q : (ℕ × List ℕ) × (ℕ × ℕ) => q.2.2) encQ encNat :=
       (snd _ _).comp (snd _ _)
     exact computableInPolyTime_evalLitUnsatMod hpq (listGetD_binary 0 hzq hsw) hval
-  have h := computableInPolyTime_foldlMulMod (encA := encPair encNat encNat)
-    (encL := encList (encPair encNat encNat)) (encP := encPair encNat (encList encNat))
+  have h := computableInPolyTime_foldlMulMod (encA := encProd encNat encNat)
+    (encL := encList (encProd encNat encNat)) (encP := encProd encNat (encList encNat))
     (factor := fun (q : ℕ × List ℕ) (sl : ℕ × ℕ) =>
       evalLitUnsatMod q.1 (q.2.getD sl.1 0) sl.2)
     hp (hp.prod hz) ((zip encNat encNat).comp (hsign.prod hlit)) hfac
@@ -1934,25 +1934,25 @@ theorem computableInPolyTime_evalGateTraceMod {α : Type} {enc : α ↪ List Boo
     let b := par.2.2.getD (g.2.getD 1 0) 0
     let w := par.2.2.getD (par.2.1 + acc.1) 0
     (acc.1 + 1, mulMod par.1 acc.2 (eqBitMod par.1 w (opEvalMod par.1 g.1 a b)))
-  have hpar : ComputableInPolyTime parFn enc (encPair encNat (encPair encNat (encList encNat))) :=
+  have hpar : ComputableInPolyTime parFn enc (encProd encNat (encProd encNat (encList encNat))) :=
     hp.prod (hQ.prod hz)
   have hinit : ComputableInPolyTime (fun x => (0, mulMod (p x) 1 1)) enc
-      (encPair encUnary encNat) :=
+      (encProd encUnary encNat) :=
     (const 0).prod (computableInPolyTime_mulMod hp (const 1) (const 1))
   have hstep : ComputableInPolyTime
       (fun r : ((ℕ × ℕ × List ℕ) × (ℕ × ℕ)) × (Op × List ℕ) =>
         stepFn r.1.1 r.1.2 r.2)
-      (encPair (encPair (encPair encNat (encPair encNat (encList encNat)))
-        (encPair encUnary encNat)) encGate)
-      (encPair encUnary encNat) := by
-    let encArg := encPair (encPair (encPair encNat (encPair encNat (encList encNat)))
-      (encPair encUnary encNat)) encGate
+      (encProd (encProd (encProd encNat (encProd encNat (encList encNat)))
+        (encProd encUnary encNat)) encGate)
+      (encProd encUnary encNat) := by
+    let encArg := encProd (encProd (encProd encNat (encProd encNat (encList encNat)))
+      (encProd encUnary encNat)) encGate
     have hpar_r : ComputableInPolyTime
         (fun r : ((ℕ × ℕ × List ℕ) × (ℕ × ℕ)) × (Op × List ℕ) => r.1.1)
-        encArg (encPair encNat (encPair encNat (encList encNat))) := (fst _ _).comp (fst _ _)
+        encArg (encProd encNat (encProd encNat (encList encNat))) := (fst _ _).comp (fst _ _)
     have hacc_r : ComputableInPolyTime
         (fun r : ((ℕ × ℕ × List ℕ) × (ℕ × ℕ)) × (Op × List ℕ) => r.1.2)
-        encArg (encPair encUnary encNat) := (snd _ _).comp (fst _ _)
+        encArg (encProd encUnary encNat) := (snd _ _).comp (fst _ _)
     have hg_r : ComputableInPolyTime
         (fun r : ((ℕ × ℕ × List ℕ) × (ℕ × ℕ)) × (Op × List ℕ) => r.2)
         encArg encGate := snd _ _
@@ -1992,7 +1992,7 @@ theorem computableInPolyTime_evalGateTraceMod {α : Type} {enc : α ↪ List Boo
       have hlen1 : acc.1 ≤ (encList encGate (gates x)).length :=
         h1 ▸ hpref.length_le.trans (SizedListEncoding.length_le (encA := encGate) (gates x))
       have hlen2 : (encNat acc.2).length ≤ (encNat (p x)).length := length_encNat_mono h2
-      simp only [length_encPair, encUnary_apply, List.length_replicate]
+      simp only [length_encProd, encUnary_apply, List.length_replicate]
       omega)).1
   exact hfold.snd'.of_enc_eq fun _ => rfl
 

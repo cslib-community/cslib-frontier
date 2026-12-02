@@ -829,14 +829,9 @@ private theorem partDjpPopped_addVert_finish
   -- The step copies the popped edge, reads the dead flag of `vOut`, records `vOut` and runs `me`.
   have hft : FramedTriple w C.s₁ (partDjpAddVert d) (8 + (cme + 1 + 1 + 1 + 1)) Set.univ
       fun r t => r = ⟨cont', hit', a.size + 1, a.tLen + 1, h'⟩ ∧ t = s' := by
-    rw [partDjpAddVert_def]; dsimp only [d, PartLayout.toEnv]
-    refine FramedTriple.call_eq (FramedTriple.univ_of_realization S3.copy_vh S3.copy_cost rfl rfl)
-      subset_rfl (FramedTriple.read_bind (by rw [hfr2]; omega) ?_)
-    rw [S3.dout_eq]
-    exact FramedTriple.write_bind_of_mem (by rw [hfr2]; omega)
-      (L.hfit_end.of_le (by omega)) trivial <| FramedTriple.write_bind_of_mem
-      (by dsimp only; rw [hfr2]; omega) C.hcid_fit trivial <| FramedTriple.write_bind_of_mem
-      (by dsimp only; rw [hfr2]; omega) (L.hfit_end.of_le (by omega)) trivial hme
+    have hcopy := FramedTriple.univ_of_realization S3.copy_vh S3.copy_cost rfl (rfl : _ = C.s2)
+    have hfit_e := L.hfit_end; have hcid := C.hcid_fit
+    rw [partDjpAddVert_def]; dsimp only [d, PartLayout.toEnv]; framed_triple [S3.dout_eq]
   obtain ⟨hvh, hcost, -, hres_eq, hs_eq⟩ := framedTriple_iff_realization.mp hft
   have hagree_exp := L.agree_outside_inSHPool (C.hpop_props.1.trans W.hib)
     (C.hpop_props.2.1.trans W.hnb) hs'_mod_s3
@@ -981,7 +976,7 @@ private theorem partDjpPopped_addVert_spec
     partExpandVertex_spec L cid ic0 nc0 C.vOut C.hpop_h C.roots₁ W.created C.s3
       edgeState0 S3.s3_fr (C.hpop_props.1.trans W.hib) (C.hpop_props.2.1.trans W.hnb)
       C.hpop_props.2.2.1 S3.s3_sh S3.hcsr3 S3.hin3 S3.s3_edgeState
-      (fun p hp => S3.s3_sh.origKey_le_ckey p hp) C.hsimp hnd1 (fun p hp => by
+      C.hsimp hnd1 (fun p hp => by
         obtain ⟨c₀, hc₀, -⟩ := C.hent1 p hp
         obtain ⟨e', he', -, -, -, hold⟩ := W.hent_prop _ hc₀
         refine ⟨e', he', fun hinc => ?_⟩
@@ -1400,8 +1395,8 @@ theorem partRoundInit_spec {w n : ℕ} (L : PartLayout w n)
       rw [hic₀_eq]; have := hcap_rem₀
       change ic0 + remDeg n L.offBase s₀.mem deadSet ≤ 2 * m at this; omega
     have hexp := partExpandVertex_spec L cid ic0 nc0 u h₀ [] (fun _ => 0) s₁ edgeState0 hfr₀
-      hib₀ hnb₀ hrt₀ hs1_sh hcsr₁ hin₁ hs1_hedge (fun _ h => by simp [forestEntries] at h)
-      hsimp (by dsimp only [forestItems, forestEntries]; simp)
+      hib₀ hnb₀ hrt₀ hs1_sh hcsr₁ hin₁ hs1_hedge hsimp
+      (by dsimp only [forestItems, forestEntries]; simp)
       (fun _ h => by simp [forestEntries] at h) hcap_exp
     set h' := (Memory.spec 0).clientResult s₁ (partExpandVertex d)
     set s' := (Memory.spec 0).clientState s₁ (partExpandVertex d)
@@ -1542,14 +1537,8 @@ theorem partDjpLoop_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.State)
     rcases hbw with ⟨hsafe_bw, hv_bw, hstop_bw, hmod_bw, ⟨⟨a', s'⟩, W'⟩, ⟨rfl, rfl⟩, hpot_bw⟩
     have hfr_eq : ((Memory.spec 0).clientState s₁ (partDjpLoop d)).frontier = s₁.frontier :=
       W'.hfr.trans W₀.hfr.symm
-    refine ⟨by rw [partDjpLoopSafe_def]; exact ⟨L.h16, fun _ => hsafe_bw⟩, hv_bw,
-      not_not.mp hstop_bw, hfr_eq, fun x hxS => ?_, W', ?_⟩
-    · by_cases hx : x < s₁.frontier
-      · exact hmod_bw.2 x hx hxS
-      · have ha : ((Memory.spec w).clientState s₁ (partDjpLoop d)).frontier ≤ x := by
-          rw [clientState_width w, hfr_eq]; omega
-        simpa only [clientState_width w] using
-          Memory.mem_clientState_of_frontier_le s₁ (partDjpLoop d) hv_bw ha
-    · simpa only [zero_mul, add_zero] using hpot_bw
+    exact ⟨by rw [partDjpLoopSafe_def]; exact ⟨L.h16, fun _ => hsafe_bw⟩, hv_bw,
+      not_not.mp hstop_bw, hfr_eq, fun x hxS => mem_eq_of_modifies_frontier hv_bw hmod_bw hfr_eq
+        x hxS, W', by simpa only [zero_mul, add_zero] using hpot_bw⟩
 
 end Cslib.Algorithms.WordRAM.MinimumSpanningForest

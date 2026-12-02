@@ -1254,23 +1254,35 @@ private theorem div_mod_succ {m : ℕ} (hm : 0 < m) (t : ℕ) :
     · rw [hq, Nat.add_mul_div_left _ _ hm, Nat.div_eq_of_lt hm, zero_add]
     · rw [hq, Nat.add_mul_mod_self_left, Nat.zero_mod]
 
+/-- Value of machine `i` in the `r`-th configuration of the central-daemon cycle (`K + 2 ≤ n`):
+`1` on the prefix already reached by the bottom's increment, `0` below `n - K`, and the
+descending tail `K - 1, …, 1, 0` above it, whose last `r` entries have each moved by one. -/
+private def centralCycleVal (n K r i : ℕ) : ℕ :=
+  if (i = 0 ∧ r ≠ 0) ∨ i + K < r then 1
+  else if i + K < n then 0
+  else if n < i + r then (if i + K = n then 0 else n - i)
+  else n - 1 - i
+
+/-- `centralCycleVal` unfolded into the linear case split that `omega` consumes. -/
+private theorem centralCycleVal_cases (n K r i : ℕ) :
+    ((i = 0 ∧ r ≠ 0 ∨ i + K < r) ∧ centralCycleVal n K r i = 1) ∨
+      (¬(i = 0 ∧ r ≠ 0 ∨ i + K < r) ∧ i + K < n ∧ centralCycleVal n K r i = 0) ∨
+      (¬(i = 0 ∧ r ≠ 0 ∨ i + K < r) ∧ ¬i + K < n ∧ n < i + r ∧ i + K = n ∧
+        centralCycleVal n K r i = 0) ∨
+      (¬(i = 0 ∧ r ≠ 0 ∨ i + K < r) ∧ ¬i + K < n ∧ n < i + r ∧ i + K ≠ n ∧
+        centralCycleVal n K r i = n - i) ∨
+      (¬(i = 0 ∧ r ≠ 0 ∨ i + K < r) ∧ ¬i + K < n ∧ ¬n < i + r ∧
+        centralCycleVal n K r i = n - 1 - i) := by
+  unfold centralCycleVal
+  split_ifs with h₁ h₂ h₃ h₄
+  · exact .inl ⟨h₁, rfl⟩
+  · exact .inr (.inl ⟨h₁, h₂, rfl⟩)
+  · exact .inr (.inr (.inl ⟨h₁, h₂, h₃, h₄, rfl⟩))
+  · exact .inr (.inr (.inr (.inl ⟨h₁, h₂, h₃, h₄, rfl⟩)))
+  · exact .inr (.inr (.inr (.inr ⟨h₁, h₂, h₃, rfl⟩)))
+
 private def centralCycleState (n K : ℕ) [NeZero K] (r : ℕ) : Fin n → Fin K :=
-  let d := n - (K + 2)
-  if r = 0 then
-    fun i =>
-      if i.val ≤ d + 1 then ⟨0, NeZero.pos K⟩
-      else ⟨(n - 1 - i.val) % K, Nat.mod_lt _ (NeZero.pos K)⟩
-  else if r ≤ K then
-    fun i =>
-      if i.val = 0 then ⟨1 % K, Nat.mod_lt _ (NeZero.pos K)⟩
-      else if i.val ≤ d + 1 then ⟨0, NeZero.pos K⟩
-      else if i.val ≤ n - r then ⟨(n - 1 - i.val) % K, Nat.mod_lt _ (NeZero.pos K)⟩
-      else ⟨(n - i.val) % K, Nat.mod_lt _ (NeZero.pos K)⟩
-  else
-    fun i =>
-      if i.val ≤ r - (K + 1) then ⟨1 % K, Nat.mod_lt _ (NeZero.pos K)⟩
-      else if i.val ≤ d + 1 then ⟨0, NeZero.pos K⟩
-      else ⟨(n - i.val) % K, Nat.mod_lt _ (NeZero.pos K)⟩
+  fun i => ⟨centralCycleVal n K r i % K, Nat.mod_lt _ (NeZero.pos K)⟩
 
 private def centralCycleSched (n K : ℕ) [NeZero n] (hn : K + 2 ≤ n) (r : ℕ) : Fin n :=
   if h0 : r = 0 then ⟨0, NeZero.pos n⟩
@@ -1278,227 +1290,98 @@ private def centralCycleSched (n K : ℕ) [NeZero n] (hn : K + 2 ≤ n) (r : ℕ
   else if hr : r < n then ⟨r - K, by omega⟩
   else ⟨0, NeZero.pos n⟩
 
+private theorem centralCycleState_val {n K : ℕ} [NeZero K] (hK : 2 ≤ K) (r : ℕ) (i : Fin n) :
+    (centralCycleState n K r i).val = centralCycleVal n K r i :=
+  Nat.mod_eq_of_lt (by have := i.isLt; have := centralCycleVal_cases n K r i; omega)
+
+private theorem centralCycleState_privileged_iff {n K : ℕ} [NeZero n] [NeZero K] (hK : 2 ≤ K)
+    (r : ℕ) (i : Fin n) :
+    dijkstraPrivileged (centralCycleState n K r) i ↔
+      if i.val = 0 then centralCycleVal n K r 0 = centralCycleVal n K r (n - 1)
+      else centralCycleVal n K r i ≠ centralCycleVal n K r (i - 1) := by
+  rw [dijkstraPrivileged, fin_sub_one_eq]
+  split_ifs with h <;> simp [Fin.ext_iff, centralCycleState_val hK, h]
+
+private theorem not_mem_dijkstraLegitimate_of_ne {n K : ℕ} [NeZero n] {u : Fin n → Fin K}
+    {p₁ p₂ : Fin n} (hp₁ : dijkstraPrivileged u p₁) (hp₂ : dijkstraPrivileged u p₂)
+    (hne : p₁ ≠ p₂) : u ∉ DijkstraLegitimate n K := fun hleg =>
+  (Finset.one_lt_card.mpr ⟨p₁, by simp [dijkstraPrivilegedSet, hp₁], p₂,
+    by simp [dijkstraPrivilegedSet, hp₂], hne⟩).ne' hleg
+
 private theorem centralCycleState_step {n K : ℕ} [NeZero n] [NeZero K]
     (hK : 2 ≤ K) (hn : K + 2 ≤ n) {r : ℕ} (hr : r < n) :
     (dijkstraRing n K).Tr (centralCycleState n K r)
       (centralCycleSched n K hn r) (centralCycleState n K (r + 1)) ∧
       centralCycleState n K r ∉ DijkstraLegitimate n K := by
-  have h1mod : 1 % K = 1 := Nat.mod_eq_of_lt hK
-  have not_legit_of_two {u : Fin n → Fin K} {p₁ p₂ : Fin n}
-      (hp₁ : dijkstraPrivileged u p₁) (hp₂ : dijkstraPrivileged u p₂) (hne : p₁ ≠ p₂) :
-      u ∉ DijkstraLegitimate n K := by
-    intro hleg
-    have hmem₁ : p₁ ∈ dijkstraPrivilegedSet u := by simp [dijkstraPrivilegedSet, hp₁]
-    have hmem₂ : p₂ ∈ dijkstraPrivilegedSet u := by simp [dijkstraPrivilegedSet, hp₂]
-    have hgt : 1 < (dijkstraPrivilegedSet u).card :=
-      Finset.one_lt_card.mpr ⟨p₁, hmem₁, p₂, hmem₂, hne⟩
-    change (dijkstraPrivilegedSet u).card = 1 at hleg
-    omega
-  by_cases hr0 : r = 0
-  · subst hr0
-    have hsched : centralCycleSched n K hn 0 = 0 := rfl
-    rw [hsched]
-    have hp0 : dijkstraPrivileged (centralCycleState n K 0) 0 := by
-      have hz : (0 : Fin n).val = 0 := rfl
-      simp only [dijkstraPrivileged, hz, ↓reduceIte, fin_sub_one_eq, ↓reduceDIte,
-        centralCycleState]
-      ext
-      have hnot : ¬ n - 1 ≤ n - (K + 2) + 1 := by omega
-      simp only [Nat.zero_le, hnot, ↓reduceIte, Nat.sub_self, Nat.zero_mod]
-    have hplast : dijkstraPrivileged (centralCycleState n K 0) ⟨n - 1, by omega⟩ := by
-      have hnz : n - 1 ≠ 0 := by omega
-      simp only [dijkstraPrivileged, hnz, ↓reduceIte, fin_sub_one_eq, ↓reduceDIte,
-        centralCycleState]
-      have hnot1 : ¬ n - 1 ≤ n - (K + 2) + 1 := by omega
-      have hnot2 : ¬ n - 1 - 1 ≤ n - (K + 2) + 1 := by omega
-      intro heq
-      have hv := congrArg Fin.val heq
-      simp only [hnot1, hnot2, ↓reduceIte] at hv
-      have hsub : n - 1 - (n - 1 - 1) = 1 := by omega
-      rw [Nat.sub_self, Nat.zero_mod, hsub, h1mod] at hv
+  set p := centralCycleSched n K hn r
+  have hp : (r = 0 ∧ p.val = 0) ∨ (r ≠ 0 ∧ r ≤ K ∧ p.val = n - r) ∨ (K < r ∧ p.val = r - K) := by
+    simp only [p, centralCycleSched]
+    split_ifs <;> dsimp only <;> omega
+  have hpriv : dijkstraPrivileged (centralCycleState n K r) p := by
+    rw [centralCycleState_privileged_iff hK]
+    split_ifs
+    · have := centralCycleVal_cases n K r 0
+      have := centralCycleVal_cases n K r (n - 1)
       omega
-    have hstep_eq : centralCycleState n K 1 = dijkstraStep (centralCycleState n K 0) 0 := by
-      funext i
-      have h1le : 1 ≤ K := by omega
-      by_cases hi0 : i.val = 0
-      · obtain rfl : i = 0 := Fin.ext hi0
-        ext
-        simp only [centralCycleState, Nat.one_ne_zero, h1le, ↓reduceIte, Fin.val_zero,
-          dijkstraStep, Function.update_self, dijkstraNextVal, fin_add_one_mod, Nat.zero_le,
-          zero_add]
-      · have hine : i ≠ 0 := fun h => hi0 (by rw [h]; rfl)
-        have hil : i.val ≤ n - 1 := by have := i.isLt; omega
-        rw [dijkstraStep, Function.update_of_ne hine]
-        simp only [centralCycleState, Nat.one_ne_zero, h1le, ↓reduceIte, hi0, hil]
-    refine ⟨⟨hp0, hstep_eq⟩, not_legit_of_two hp0 hplast (fun h => ?_)⟩
-    have hv : 0 = n - 1 := congrArg Fin.val h
+    · have := centralCycleVal_cases n K r p
+      have := centralCycleVal_cases n K r (p - 1)
+      omega
+  refine ⟨⟨hpriv, ?_⟩, ?_⟩
+  · funext i
+    apply Fin.ext
+    by_cases hip : i = p
+    · subst hip
+      simp only [dijkstraStep, Function.update_self, dijkstraNextVal]
+      split_ifs with hp0
+      · obtain rfl : r = 0 := by omega
+        rw [fin_add_one_mod]
+        simp only [centralCycleState_val hK, centralCycleVal, hp0]
+        simp [show K < n by omega, Nat.mod_eq_of_lt (by omega : 1 < K)]
+      · simp only [fin_sub_one_eq, hp0, ↓reduceDIte, centralCycleState_val hK]
+        have := centralCycleVal_cases n K (r + 1) p
+        have := centralCycleVal_cases n K r (p - 1)
+        omega
+    · have hip' : i.val ≠ p.val := fun h => hip (Fin.ext h)
+      rw [dijkstraStep, Function.update_of_ne hip, centralCycleState_val hK,
+        centralCycleState_val hK]
+      have := i.isLt
+      have := centralCycleVal_cases n K (r + 1) i
+      have := centralCycleVal_cases n K r i
+      omega
+  -- A second privileged machine: the last one at `r = 0`, machine `1` at `r = 1`, else the bottom.
+  obtain ⟨q, hq⟩ : ∃ q : Fin n,
+      (r = 0 ∧ q.val = n - 1) ∨ (r = 1 ∧ q.val = 1) ∨ (1 < r ∧ q.val = 0) := by
+    by_cases h0 : r = 0
+    · exact ⟨⟨n - 1, by omega⟩, .inl ⟨h0, rfl⟩⟩
+    · by_cases h1 : r = 1
+      · exact ⟨⟨1, by omega⟩, .inr (.inl ⟨h1, rfl⟩)⟩
+      · exact ⟨⟨0, by omega⟩, .inr (.inr ⟨by omega, rfl⟩)⟩
+  refine not_mem_dijkstraLegitimate_of_ne (p₁ := q) ?_ hpriv fun h => ?_
+  · clear hpriv
+    rw [centralCycleState_privileged_iff hK]
+    split_ifs
+    · have := centralCycleVal_cases n K r 0
+      have := centralCycleVal_cases n K r (n - 1)
+      omega
+    · have := centralCycleVal_cases n K r q
+      have := centralCycleVal_cases n K r (q - 1)
+      omega
+  · have := congrArg Fin.val h
     omega
-  · by_cases hrK : r ≤ K
-    · have hsched_val : (centralCycleSched n K hn r).val = n - r := by
-        simp only [centralCycleSched, hr0, hrK, ↓reduceDIte]
-      let p := centralCycleSched n K hn r
-      have hp_nz : p.val ≠ 0 := by rw [hsched_val]; omega
-      have hleft_val : (p - 1).val = n - r - 1 := by
-        simp only [fin_sub_one_eq, hp_nz, ↓reduceDIte]
-        rw [hsched_val]
-      have hp_priv : dijkstraPrivileged (centralCycleState n K r) p := by
-        simp only [dijkstraPrivileged, hp_nz, ↓reduceIte]
-        intro heq
-        have hv := congrArg Fin.val heq
-        simp only [centralCycleState, hr0, hrK, ↓reduceIte, hp_nz] at hv
-        have hp_gt_d : ¬ p.val ≤ n - (K + 2) + 1 := by rw [hsched_val]; omega
-        have hp_le_nr : p.val ≤ n - r := by rw [hsched_val]
-        simp only [hp_gt_d, hp_le_nr, ↓reduceIte] at hv
-        have hl_nz : (p - 1).val ≠ 0 := by rw [hleft_val]; omega
-        simp only [hl_nz, ↓reduceIte] at hv
-        by_cases hrrK : r = K
-        · have hl_le_d : (p - 1).val ≤ n - (K + 2) + 1 := by rw [hleft_val]; omega
-          simp only [hl_le_d, ↓reduceIte] at hv
-          have hsub : n - 1 - p.val = K - 1 := by rw [hsched_val]; omega
-          rw [hsub, Nat.mod_eq_of_lt (by omega)] at hv
-          omega
-        · have hl_gt_d : ¬ (p - 1).val ≤ n - (K + 2) + 1 := by rw [hleft_val]; omega
-          have hl_le_nr : (p - 1).val ≤ n - r := by rw [hleft_val]; omega
-          simp only [hl_gt_d, hl_le_nr, ↓reduceIte] at hv
-          have hs1 : n - 1 - p.val = r - 1 := by rw [hsched_val]; omega
-          have hs2 : n - 1 - (p - 1).val = r := by rw [hleft_val]; omega
-          rw [hs1, hs2, Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at hv
-          omega
-      have hstep_eq : centralCycleState n K (r + 1) =
-          dijkstraStep (centralCycleState n K r) p := by
-        funext i
-        ext
-        have hr1_nz : r + 1 ≠ 0 := by omega
-        by_cases hip : i = p
-        · subst hip
-          simp only [dijkstraStep, Function.update_self, dijkstraNextVal, hp_nz, ↓reduceIte]
-          have hnext_val : (centralCycleState n K r (p - 1)).val = (n - p.val) % K := by
-            have hl_nz : (p - 1).val ≠ 0 := by rw [hleft_val]; omega
-            simp only [centralCycleState, hr0, hrK, ↓reduceIte, hl_nz]
-            by_cases hrrK : r = K
-            · have hl_le_d : (p - 1).val ≤ n - (K + 2) + 1 := by rw [hleft_val]; omega
-              have hnp : n - p.val = K := by rw [hsched_val]; omega
-              simp only [hl_le_d, ↓reduceIte, hnp, Nat.mod_self]
-            · have hl_gt_d : ¬ (p - 1).val ≤ n - (K + 2) + 1 := by rw [hleft_val]; omega
-              have hl_le_nr : (p - 1).val ≤ n - r := by rw [hleft_val]; omega
-              have hs2 : n - 1 - (p - 1).val = n - p.val := by
-                rw [hleft_val, hsched_val]; omega
-              simp only [hl_gt_d, hl_le_nr, ↓reduceIte, hs2]
-          rw [hnext_val]
-          have hp_gt_d : ¬ p.val ≤ n - (K + 2) + 1 := by rw [hsched_val]; omega
-          by_cases hrrK : r = K
-          · have hnotK : ¬ r + 1 ≤ K := by omega
-            have hsub0 : r + 1 - (K + 1) = 0 := by omega
-            have hnot0 : ¬ p.val ≤ 0 := by omega
-            simp only [centralCycleState, hr1_nz, hnotK, ↓reduceIte, hsub0, hnot0, hp_gt_d]
-          · have hr1K : r + 1 ≤ K := by omega
-            have hnot_nr1 : ¬ p.val ≤ n - (r + 1) := by rw [hsched_val]; omega
-            simp only [centralCycleState, hr1_nz, hr1K, ↓reduceIte, hp_nz, hp_gt_d, hnot_nr1]
-        · rw [dijkstraStep, Function.update_of_ne hip]
-          have hi_lt := i.isLt
-          have hi_ne_val : i.val ≠ n - r := fun h => hip (Fin.ext (h.trans hsched_val.symm))
-          by_cases hrrK : r = K
-          · have hnotK : ¬ r + 1 ≤ K := by omega
-            have hsub0 : r + 1 - (K + 1) = 0 := by omega
-            simp only [centralCycleState, hr1_nz, hnotK, ↓reduceIte, hsub0, hr0, hrK]
-            by_cases hi0 : i.val = 0
-            · simp only [hi0, Nat.zero_le, ↓reduceIte]
-            · have hnot0 : ¬ i.val ≤ 0 := by omega
-              simp only [hi0, hnot0, ↓reduceIte]
-              split_ifs with hd hnr
-              · rfl
-              · exfalso; omega
-              · rfl
-          · have hr1K : r + 1 ≤ K := by omega
-            simp only [centralCycleState, hr1_nz, hr1K, ↓reduceIte, hr0, hrK]
-            by_cases hi0 : i.val = 0
-            · simp only [hi0, ↓reduceIte]
-            · simp only [hi0, ↓reduceIte]
-              by_cases hd : i.val ≤ n - (K + 2) + 1
-              · simp only [hd, ↓reduceIte]
-              · simp only [hd, ↓reduceIte]
-                have hiff : (i.val ≤ n - (r + 1)) ↔ (i.val ≤ n - r) := by omega
-                simp only [hiff]
-      have hnot_leg : centralCycleState n K r ∉ DijkstraLegitimate n K := by
-        by_cases hr1 : r = 1
-        · subst hr1
-          have hp1 : dijkstraPrivileged (centralCycleState n K 1) ⟨1, by omega⟩ := by
-            have h1le : 1 ≤ K := by omega
-            have h1d : 1 ≤ n - (K + 2) + 1 := by omega
-            simp only [dijkstraPrivileged, Nat.one_ne_zero, ↓reduceIte, fin_sub_one_eq, ↓reduceDIte,
-              Nat.sub_self, centralCycleState, h1le, h1d]
-            exact fun heq => Nat.zero_ne_one ((congrArg Fin.val heq).trans h1mod)
-          refine not_legit_of_two hp1 hp_priv (fun h => ?_)
-          have hv : 1 = p.val := congrArg Fin.val h
-          rw [hsched_val] at hv; omega
-        · have hp0 : dijkstraPrivileged (centralCycleState n K r) 0 := by
-            have hnot_d : ¬ n - 1 ≤ n - (K + 2) + 1 := by omega
-            have hnot_nr : ¬ n - 1 ≤ n - r := by omega
-            have hsub1 : n - (n - 1) = 1 := by omega
-            simp only [dijkstraPrivileged, Fin.val_zero, ↓reduceIte, fin_sub_one_eq, ↓reduceDIte,
-              centralCycleState, hr0, hrK, Nat.sub_ne_zero_of_lt (by omega : 1 < n), hnot_d,
-              hnot_nr, hsub1]
-          exact not_legit_of_two hp0 hp_priv (Ne.symm (fun h => hp_nz (by rw [h]; rfl)))
-      exact ⟨⟨hp_priv, hstep_eq⟩, hnot_leg⟩
-    · have hgtK : K + 1 ≤ r := by omega
-      have hnot_leK : ¬ r ≤ K := hrK
-      have hsched_val : (centralCycleSched n K hn r).val = r - K := by
-        simp only [centralCycleSched, hr0, hrK, hr, ↓reduceDIte]
-      let p := centralCycleSched n K hn r
-      have hp_nz : p.val ≠ 0 := by rw [hsched_val]; omega
-      have hleft_val : (p - 1).val = r - (K + 1) := by
-        simp only [fin_sub_one_eq, hp_nz, ↓reduceDIte]
-        rw [hsched_val]
-        omega
-      have hp_priv : dijkstraPrivileged (centralCycleState n K r) p := by
-        simp only [dijkstraPrivileged, hp_nz, ↓reduceIte]
-        intro heq
-        have hv := congrArg Fin.val heq
-        have hp_not_1 : ¬ p.val ≤ r - (K + 1) := by rw [hsched_val]; omega
-        have hp_le_d : p.val ≤ n - (K + 2) + 1 := by rw [hsched_val]; omega
-        have hl_le_1 : (p - 1).val ≤ r - (K + 1) := by rw [hleft_val]
-        simp only [centralCycleState, hr0, hnot_leK, ↓reduceIte, hp_not_1, hp_le_d,
-          hl_le_1, h1mod] at hv
-        omega
-      have hp0 : dijkstraPrivileged (centralCycleState n K r) 0 := by
-        have hnot1 : ¬ n - 1 ≤ r - (K + 1) := by omega
-        have hnotd : ¬ n - 1 ≤ n - (K + 2) + 1 := by omega
-        have hsub1 : n - (n - 1) = 1 := by omega
-        simp only [dijkstraPrivileged, Fin.val_zero, ↓reduceIte, fin_sub_one_eq, ↓reduceDIte,
-          centralCycleState, hr0, hnot_leK, Nat.zero_le, hnot1, hnotd, hsub1]
-      have hstep_eq : centralCycleState n K (r + 1) =
-          dijkstraStep (centralCycleState n K r) p := by
-        funext i
-        have hr1_nz : r + 1 ≠ 0 := by omega
-        have hnot_leK1 : ¬ r + 1 ≤ K := by omega
-        by_cases hip : i = p
-        · subst hip
-          ext
-          have hl_le_1 : (p - 1).val ≤ r - (K + 1) := by rw [hleft_val]
-          have hp_le_next : p.val ≤ r + 1 - (K + 1) := by rw [hsched_val]; omega
-          simp only [dijkstraStep, Function.update_self, dijkstraNextVal, hp_nz, ↓reduceIte,
-            centralCycleState, hr1_nz, hnot_leK1, hp_le_next, hr0, hnot_leK, hl_le_1]
-        · rw [dijkstraStep, Function.update_of_ne hip]
-          have hi_ne_val : i.val ≠ r - K := fun h => hip (Fin.ext (h.trans hsched_val.symm))
-          have hiff : (i.val ≤ r + 1 - (K + 1)) ↔ (i.val ≤ r - (K + 1)) := by omega
-          simp only [centralCycleState, hr1_nz, hnot_leK1, ↓reduceIte, hr0, hnot_leK, hiff]
-      exact ⟨⟨hp_priv, hstep_eq⟩,
-        not_legit_of_two hp0 hp_priv (Ne.symm (fun h => hp_nz (by rw [h]; rfl)))⟩
 
-private theorem centralCycleState_end {n K : ℕ} [NeZero K] (hn : K + 2 ≤ n) :
+private theorem centralCycleState_end {n K : ℕ} [NeZero K] (hK : 2 ≤ K) (hn : K + 2 ≤ n) :
     centralCycleState n K n = shiftVal 1 (centralCycleState n K 0) := by
   funext i
   apply Fin.ext
-  have hi_lt := i.isLt
-  have hn0 : n ≠ 0 := by omega
-  have hnot_leK : ¬ n ≤ K := by omega
-  have hsub_eq : n - (K + 1) = n - (K + 2) + 1 := by omega
-  simp only [centralCycleState, hn0, hnot_leK, ↓reduceIte, hsub_eq, shiftVal]
-  split_ifs with hd
-  · rfl
-  · dsimp only
-    have hni : n - i.val = n - 1 - i.val + 1 := by omega
-    rw [hni, Nat.mod_add_mod]
+  have := i.isLt
+  have := centralCycleVal_cases n K n i
+  have := centralCycleVal_cases n K 0 i
+  simp only [shiftVal, centralCycleState_val hK]
+  by_cases hi : i.val + K = n
+  · rw [show centralCycleVal n K 0 i + 1 = K by omega, Nat.mod_self]
+    omega
+  · rw [Nat.mod_eq_of_lt (by omega)]
+    omega
 
 /-- Original converse counterexample showing sharpness of Note 1 of [Dijkstra][Dijkstra1974]
 (p. 644): when `2 ≤ K` and `K + 1 < n` (`K < N`), Dijkstra's `K`-state ring admits an explicit
@@ -1528,7 +1411,7 @@ theorem dijkstraRing_not_selfStabilizing_of_lt_pred {n K : ℕ} [NeZero n] [NeZe
     · have heq : t % n + 1 = n := by
         have := Nat.mod_lt t hn_pos
         omega
-      rw [hdm.1, hdm.2, heq, centralCycleState_end hn, shiftVal_add, Nat.one_add]
+      rw [hdm.1, hdm.2, heq, centralCycleState_end hK hn, shiftVal_add, Nat.one_add]
   have hbad : ∀ t, ss t ∉ DijkstraLegitimate n K := by
     intro t
     change shiftVal (t / n) (centralCycleState n K (t % n)) ∉ DijkstraLegitimate n K
@@ -1613,11 +1496,8 @@ theorem dijkstraDistRing_not_selfStabilizing_of_lt {n K : ℕ} [NeZero n] [NeZer
       intro t
       change shiftVal t s₀ ∉ DijkstraLegitimate n K
       rw [mem_dijkstraLegitimate_shiftVal]
-      have hps : dijkstraPrivilegedSet s₀ = Finset.univ := by
-        ext i; simp [dijkstraPrivilegedSet, hpriv_all i]
-      change (dijkstraPrivilegedSet s₀).card ≠ 1
-      rw [hps, Finset.card_univ, Fintype.card_fin]
-      omega
+      exact not_mem_dijkstraLegitimate_of_ne (hpriv_all 0) (hpriv_all ⟨1, by omega⟩)
+        (by simp [Fin.ext_iff])
     exact not_selfStabilizing_of_omegaExecution hexec hbad
 
 /-- Original exact characterization in the simultaneous atomic-subset model (`2 ≤ n`, `2 ≤ K`):

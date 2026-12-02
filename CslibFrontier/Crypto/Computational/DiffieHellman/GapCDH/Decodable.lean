@@ -139,11 +139,11 @@ noncomputable def dhKEMCoinBudget (keyLen : ℕ → ℕ) (c deg n : ℕ) (d : F.
 
 theorem clock_le_dhKEMCoinBudget (keyLen : ℕ → ℕ) (c deg n : ℕ) (d : F.Desc)
     {w : List Bool} (hw : w.length ≤ F.maxChallengeLen keyLen n d) :
-    c * ((encPair encUnary encBits (n, w)).length + 1) ^ deg ≤
+    c * ((encProd encUnary encBits (n, w)).length + 1) ^ deg ≤
       F.dhKEMCoinBudget keyLen c deg n d := by
   apply Nat.mul_le_mul_left c
   apply Nat.pow_le_pow_left
-  simp only [length_encPair, encUnary_apply, List.length_replicate, encBits_apply]
+  simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply]
   omega
 
 /-- Fixed-coin typed KEM adversary obtained by replaying `machine` on the encoded challenge word
@@ -155,7 +155,7 @@ noncomputable def savedCoinDHKEMAdversary {k : ℕ} {Control : Type}
   fun ⟨h, cStar, key⟩ =>
     let challenge := encDHKEMChallenge F.toPrimeOrderGroupFamily
       ⟨d, F.encode d h, F.encode d cStar, List.ofFn key⟩
-    let input := encPair encUnary encBits (n, challenge)
+    let input := encProd encUnary encBits (n, challenge)
     Decoder.bool.decode <$>
       machine.runCoins (F.routeToTypedQuery d)
         (coins.take (c * (input.length + 1) ^ deg)) input
@@ -377,10 +377,10 @@ private theorem replay_runWith_eq (keyLen : ℕ → ℕ)
     (hrun : ∀ (x : ℕ × List Bool) (Store : Type)
       (oracle : DHKEMOp × List Bool → StateT Store PMF (List Bool)) (s : Store),
       ProbOracleComp.runWith oracle (encBool <$> adversary x.1 x.2) s =
-        (BitString.uniformList (c * ((encPair encUnary encBits x).length + 1) ^ deg)).bind
+        (BitString.uniformList (c * ((encProd encUnary encBits x).length + 1) ^ deg)).bind
           fun coins => ProbOracleComp.runWith oracle
             (machine.runCoins (fun op word => ProbOracleComp.query (op, word)) coins
-              (encPair encUnary encBits x)) s)
+              (encProd encUnary encBits x)) s)
     (n : ℕ) (d : F.Desc) (h cStar : F.Carrier d) (key : BitString (keyLen n))
     {σ σ' : Type} (rep : σ' → σ)
     (handler' : (q : PrimeOrderGroupFamily.DHKEMQuery (F.Carrier d)) →
@@ -457,10 +457,10 @@ private theorem dhKEMCCAWordIdealGameAt_eq_savedCoin (keyLen : ℕ → ℕ)
     (hrun : ∀ (x : ℕ × List Bool) (Store : Type)
       (oracle : DHKEMOp × List Bool → StateT Store PMF (List Bool)) (s : Store),
       ProbOracleComp.runWith oracle (encBool <$> adversary x.1 x.2) s =
-        (BitString.uniformList (c * ((encPair encUnary encBits x).length + 1) ^ deg)).bind
+        (BitString.uniformList (c * ((encProd encUnary encBits x).length + 1) ^ deg)).bind
           fun coins => ProbOracleComp.runWith oracle
             (machine.runCoins (fun op word => ProbOracleComp.query (op, word)) coins
-              (encPair encUnary encBits x)) s)
+              (encProd encUnary encBits x)) s)
     (bit : Bool) (n : ℕ) (d : F.Desc) :
     F.dhKEMCCAWordIdealGameAt keyLen adversary bit n d =
       letI : Fintype (F.Carrier d) := F.fintypeCarrier d
@@ -514,10 +514,10 @@ theorem eval_run_dhKEMToGapCDHWord_eq (keyLen : ℕ → ℕ)
     (hrun : ∀ (x : ℕ × List Bool) (Store : Type)
       (oracle : DHKEMOp × List Bool → StateT Store PMF (List Bool)) (s : Store),
       ProbOracleComp.runWith oracle (encBool <$> adversary x.1 x.2) s =
-        (BitString.uniformList (c * ((encPair encUnary encBits x).length + 1) ^ deg)).bind
+        (BitString.uniformList (c * ((encProd encUnary encBits x).length + 1) ^ deg)).bind
           fun coins => ProbOracleComp.runWith oracle
             (machine.runCoins (fun op word => ProbOracleComp.query (op, word)) coins
-              (encPair encUnary encBits x)) s)
+              (encProd encUnary encBits x)) s)
     (n : ℕ) (d : F.Desc) (a b : ZMod (F.order d)) :
     ProbComp.eval
         ((F.dhKEMToGapCDHWord keyLen adversary
@@ -573,10 +573,10 @@ theorem gapCDHWordGame_dhKEMToGapCDHWord_eq (setup : ℕ → PMF F.Desc) (keyLen
     (hrun : ∀ (x : ℕ × List Bool) (Store : Type)
       (oracle : DHKEMOp × List Bool → StateT Store PMF (List Bool)) (s : Store),
       ProbOracleComp.runWith oracle (encBool <$> adversary x.1 x.2) s =
-        (BitString.uniformList (c * ((encPair encUnary encBits x).length + 1) ^ deg)).bind
+        (BitString.uniformList (c * ((encProd encUnary encBits x).length + 1) ^ deg)).bind
           fun coins => ProbOracleComp.runWith oracle
             (machine.runCoins (fun op word => ProbOracleComp.query (op, word)) coins
-              (encPair encUnary encBits x)) s)
+              (encProd encUnary encBits x)) s)
     (n : ℕ) :
     F.gapCDHWordGame setup (F.dhKEMToGapCDHWord keyLen adversary) n =
       (setup n).bind fun d =>
