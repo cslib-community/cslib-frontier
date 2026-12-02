@@ -15,6 +15,9 @@ public import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 public import CslibFrontier.Foundations.Data.BitString.ZModTwo
 public import CslibFrontier.Foundations.Data.Code.ReedMuller
 import CslibFrontier.Computability.Circuit.Boolean.Synthesis
+import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
+import CslibFrontier.Foundations.Data.BitString.Sign.CharTwo
+import Mathlib.Algebra.Algebra.Pi
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.MvPolynomial.Rename
 import Mathlib.Tactic.FinCases
@@ -74,8 +77,7 @@ We also exhibit explicit point (`pointFn` for `d < m` and `3 ≤ m`), cubic (`mo
   and MCSP sparsity bound at degree `2`.
 * `Cslib.MCSP.PolynomialBarrier.complexity_isDeg_le`,
   `Cslib.MCSP.PolynomialBarrier.complexity_isDeg2_le`,
-  `Cslib.MCSP.PolynomialBarrier.formulaSize_isDeg_le`,
-  `Cslib.MCSP.PolynomialBarrier.formulaSize_isDeg2_le`: linear De Morgan circuit and formula size
+  `Cslib.MCSP.PolynomialBarrier.formulaSize_isDeg_le`: linear De Morgan circuit and formula size
   upper bounds for `isDeg d m`.
 * `Cslib.MCSP.PolynomialBarrier.mcspSquare_ne_isDeg_of_pointFn`,
   `Cslib.MCSP.PolynomialBarrier.isDeg_monomial3_false`,
@@ -98,6 +100,7 @@ namespace Cslib.MCSP.PolynomialBarrier
 
 open Cslib Cslib.BitString Cslib.Circuits Cslib.Circuits.Boolean
 open Cslib.MCSP.Restrictions Cslib.MCSP.CommunicationCut
+open scoped Finset
 
 /-! ### Recursive `𝔽₂`-degree-`≤ d` test and algebraic closure -/
 
@@ -118,231 +121,169 @@ open Cslib.MCSP.Restrictions Cslib.MCSP.CommunicationCut
     isDeg d m (MCSP.truthTable m f) = isDegFn d m f := by
   simp [isDeg]
 
-private theorem bitEquiv_comp_cons {m : ℕ} (a : ZMod 2) (y : Fin m → ZMod 2) :
-    bitEquiv ∘ Fin.cons a y = Fin.cons (bitEquiv a) (bitEquiv ∘ y) := by
-  ext i
-  exact Fin.cases rfl (fun _ => rfl) i
+private def degreeValues {m : ℕ} (f : BooleanFunction m) : BitString m → ZMod 2 :=
+  fun x => bitVal (ZMod 2) (f x)
 
-private theorem bitEquiv_symm_xor (a b : Bool) :
-    bitEquiv.symm (a ^^ b) = bitEquiv.symm a + bitEquiv.symm b := by
-  cases a <;> cases b <;> decide
+private theorem monomial_cons {m : ℕ} (S : Finset (Fin (m + 1))) :
+    let T := Finset.univ.filter fun i : Fin m => i.succ ∈ S
+    (#T + (if 0 ∈ S then 1 else 0) = #S) ∧
+      ∀ b y, monomial (ZMod 2) S (Fin.cons b y) =
+        (if 0 ∈ S then bitVal (ZMod 2) b else 1) * monomial (ZMod 2) T y := by
+  intro T
+  have hn : (0 : Fin (m + 1)) ∉ T.map (Fin.succEmb m) := by simp
+  have ht (i : Fin m) : i.succ ∈ T.map (Fin.succEmb m) ↔ i.succ ∈ S := by simp [T]
+  have hm (x : BitString (m + 1)) :
+      monomial (ZMod 2) (T.map (Fin.succEmb m)) x = monomial (ZMod 2) T (Fin.tail x) := by
+    simp [monomial, Finset.prod_map, Fin.tail]
+  by_cases h : (0 : Fin (m + 1)) ∈ S
+  · have he : insert 0 (T.map (Fin.succEmb m)) = S := by
+      ext i
+      refine Fin.cases ?_ (fun j => ?_) i
+      · simp [h]
+      · simp [ht]
+    constructor
+    · simpa only [h, ite_true, Finset.card_insert_of_notMem hn, Finset.card_map] using
+        (congrArg Finset.card he)
+    · intro b y
+      have hsplit (x : BitString (m + 1)) :
+          monomial (ZMod 2) S x =
+            bitVal (ZMod 2) (x 0) * monomial (ZMod 2) (T.map (Fin.succEmb m)) x := by
+        conv_lhs => rw [← he]
+        simp [monomial, Finset.prod_insert hn]
+      rw [hsplit, hm, Fin.cons_zero, Fin.tail_cons, ite_eq_left h]
+  · have he : T.map (Fin.succEmb m) = S := by
+      ext i
+      exact Fin.cases (by simp [h, hn]) ht i
+    refine ⟨?_, fun b y => by simpa [he, h] using hm (Fin.cons b y)⟩
+    simpa only [h, ite_false, Nat.add_zero, Finset.card_map] using congrArg Finset.card he
 
-private theorem zmod2_add_self (a : ZMod 2) : a + a = 0 := by
-  fin_cases a <;> decide
+private theorem lowDegree_tail {m d : ℕ} {u : BitString m → ZMod 2}
+    (hu : u ∈ lowDegree (ZMod 2) (Fin m) d) :
+    (fun x : BitString (m + 1) => u (Fin.tail x)) ∈ lowDegree (ZMod 2) (Fin (m + 1)) d := by
+  induction hu using Submodule.span_induction with
+  | mem g hg =>
+    obtain ⟨S, hS, rfl⟩ := hg
+    convert monomial_mem_lowDegree (R := ZMod 2) (S := S.map (Fin.succEmb m))
+      (by simpa using hS : #((S : Finset (Fin m)).map (Fin.succEmb m)) ≤ d) using 1
+    funext x
+    simp [monomial, Finset.prod_map, Fin.tail]
+  | zero => exact Submodule.zero_mem _
+  | add g h _ _ hg hh => exact Submodule.add_mem _ hg hh
+  | smul a g _ hg => exact Submodule.smul_mem _ a hg
 
-private theorem zmod2_eq_zero_or_one (a : ZMod 2) : a = 0 ∨ a = 1 := by
-  fin_cases a
-  · exact Or.inl rfl
-  · exact Or.inr rfl
+private theorem lowDegree_cons_iff {m d : ℕ} {f : BitString (m + 1) → ZMod 2} :
+    f ∈ lowDegree (ZMod 2) (Fin (m + 1)) (d + 1) ↔
+      (fun x => f (Fin.cons false x)) ∈ lowDegree (ZMod 2) (Fin m) (d + 1) ∧
+      (fun x => f (Fin.cons false x) + f (Fin.cons true x)) ∈ lowDegree (ZMod 2) (Fin m) d := by
+  constructor
+  · intro hf
+    induction hf using Submodule.span_induction with
+    | mem g hg =>
+      obtain ⟨S, hS, rfl⟩ := hg
+      change #S ≤ d + 1 at hS
+      obtain ⟨hc, he⟩ := monomial_cons S
+      by_cases h : (0 : Fin (m + 1)) ∈ S
+      · simp only [h, ite_true] at hc he
+        simp only [he, bitVal_false, bitVal_true, zero_mul, one_mul, zero_add]
+        exact ⟨Submodule.zero_mem _, monomial_mem_lowDegree (by omega)⟩
+      · simp only [h, ite_false, Nat.add_zero] at hc he
+        simp only [he, one_mul, CharTwo.add_self_eq_zero]
+        exact ⟨monomial_mem_lowDegree (by omega), Submodule.zero_mem _⟩
+    | zero =>
+      refine ⟨Submodule.zero_mem _, ?_⟩
+      simpa only [Pi.zero_apply, zero_add] using const_mem_lowDegree (ι := Fin m) d (0 : ZMod 2)
+    | add f g _ _ hf hg =>
+      refine ⟨Submodule.add_mem _ hf.1 hg.1, ?_⟩
+      convert Submodule.add_mem _ hf.2 hg.2 using 1
+      funext x
+      simp only [Pi.add_apply]
+      ring
+    | smul a f _ hf =>
+      refine ⟨Submodule.smul_mem _ a hf.1, ?_⟩
+      convert Submodule.smul_mem _ a hf.2 using 1
+      funext x
+      simp only [Pi.smul_apply, smul_eq_mul, mul_add]
+  · rintro ⟨h0, h1⟩
+    have H := Submodule.add_mem _ (lowDegree_tail h0) (by
+      simpa only [Nat.add_comm 1 d] using mul_mem_lowDegree (bitVal_mem_lowDegree
+        (R := ZMod 2) (0 : Fin (m + 1))) (lowDegree_tail h1))
+    convert H using 1
+    funext x
+    obtain ⟨b, y, rfl⟩ : ∃ (b : Bool) (y : BitString m), Fin.cons b y = x :=
+      ⟨x 0, Fin.tail x, Fin.cons_self_tail x⟩
+    cases b <;> simp [Fin.tail_cons, ← add_assoc, CharTwo.add_self_eq_zero]
 
-private noncomputable def tailDegExp {m : ℕ} (s : Fin (m + 1) →₀ ℕ) : Fin m →₀ ℕ :=
-  Finsupp.equivFunOnFinite.symm (fun i => s i.succ)
+private theorem lowDegree_zero_iff {m : ℕ} {f : BitString m → ZMod 2} :
+    f ∈ lowDegree (ZMod 2) (Fin m) 0 ↔ ∀ x, f x = f 0 := by
+  refine ⟨fun h => ?_, fun h => ?_⟩
+  · induction h using Submodule.span_induction with
+    | mem g hg =>
+      obtain ⟨S, hS, rfl⟩ := hg
+      have h : S = ∅ := Finset.card_eq_zero.mp (Nat.eq_zero_of_le_zero hS)
+      simp [h]
+    | zero => simp
+    | add g h _ _ hg hh => simp [hg, hh]
+    | smul a g _ hg => simp [hg]
+  · have he : f = fun _ => f 0 := funext h
+    rw [he]
+    exact const_mem_lowDegree _ _
 
-private theorem tailDegExp_apply {m : ℕ} (s : Fin (m + 1) →₀ ℕ) (i : Fin m) :
-    tailDegExp s i = s i.succ := rfl
+private theorem isDegFn_eq_true_iff_mem_lowDegree {d m : ℕ} {f : BooleanFunction m} :
+    isDegFn d m f = true ↔ degreeValues f ∈ lowDegree (ZMod 2) (Fin m) d := by
+  induction m generalizing d with
+  | zero =>
+    have h : degreeValues f ∈ lowDegree (ZMod 2) (Fin 0) d := by
+      rw [show degreeValues f = fun _ => degreeValues f 0 from
+        funext fun x => congrArg (degreeValues f) (Subsingleton.elim x 0)]
+      exact const_mem_lowDegree _ _
+    cases d with
+    | zero => simp [isDegFn, h]
+    | succ d => simp [isDegFn, h]
+  | succ m ih =>
+    cases d with
+    | zero => simp [isDegFn, lowDegree_zero_iff, degreeValues, bitVal_zmod_two_injective.eq_iff]
+    | succ d =>
+      simp only [isDegFn, Bool.and_eq_true, ih, lowDegree_cons_iff]
+      have he :
+          degreeValues (fun y => f (Fin.cons false y) ^^ f (Fin.cons true y)) =
+            (fun (y : BitString m) => degreeValues f (Fin.cons false y) +
+              degreeValues f (Fin.cons true y)) := funext fun _ => bitVal_xor_of_char_two _ _
+      rw [he]
+      rfl
 
-private theorem tailDegExp_sum_add {m : ℕ} (s : Fin (m + 1) →₀ ℕ) :
-    (tailDegExp s).sum (fun _ e => e) + s 0 = s.sum (fun _ e => e) := by
-  rw [Finsupp.sum_fintype _ _ (fun _ => rfl), Finsupp.sum_fintype _ _ (fun _ => rfl),
-    Fin.sum_univ_succ]
-  simp [tailDegExp_apply, add_comm]
+private theorem degreePoly_eval {m : ℕ} (P : MvPolynomial (Fin m) (ZMod 2)) (x : BitString m) :
+    MvPolynomial.aeval (fun (i : Fin m) (y : BitString m) => bitVal (ZMod 2) (y i)) P x =
+      MvPolynomial.eval (bitEquiv.symm ∘ x) P := by
+  change (Pi.evalAlgHom (ZMod 2) (fun _ : BitString m => ZMod 2) x)
+    (MvPolynomial.aeval _ P) = _
+  rw [MvPolynomial.comp_aeval_apply, MvPolynomial.aeval_def]
+  simp [Function.comp_def, bitEquiv_symm_apply, MvPolynomial.eval₂_id]
 
-private theorem eval_cons_monomial {m : ℕ} (a : ZMod 2) (y : Fin m → ZMod 2)
-    (s : Fin (m + 1) →₀ ℕ) (c : ZMod 2) :
-    MvPolynomial.eval (Fin.cons a y) (MvPolynomial.monomial s c) =
-      c * (a ^ s 0 *
-        MvPolynomial.eval y (MvPolynomial.monomial (tailDegExp s) (1 : ZMod 2))) := by
-  rw [MvPolynomial.eval_monomial, MvPolynomial.eval_monomial, one_mul]
-  rw [Finsupp.prod_fintype _ _ (fun _ => pow_zero _),
-    Finsupp.prod_fintype _ _ (fun _ => pow_zero _), Fin.prod_univ_succ]
-  simp [tailDegExp_apply]
-
-private theorem eval_cons_zero_poly {m : ℕ} (P : MvPolynomial (Fin (m + 1)) (ZMod 2))
-    (y : Fin m → ZMod 2) :
-    MvPolynomial.eval (Fin.cons (0 : ZMod 2) y) P =
-      MvPolynomial.eval y
-        (∑ s ∈ P.support.filter (fun s => s 0 = 0),
-          MvPolynomial.monomial (tailDegExp s) (P.coeff s)) := by
-  conv_lhs => rw [P.as_sum]
-  rw [map_sum, map_sum, ← Finset.sum_filter_add_sum_filter_not P.support (fun s => s 0 = 0)]
-  have hZero :
-      ∑ s ∈ P.support.filter (fun s => ¬s 0 = 0),
-          MvPolynomial.eval (Fin.cons (0 : ZMod 2) y)
-            (MvPolynomial.monomial s (P.coeff s)) = 0 := by
-    refine Finset.sum_eq_zero fun s hs => ?_
-    have hNe : s 0 ≠ 0 := (Finset.mem_filter.mp hs).2
-    rw [eval_cons_monomial, zero_pow hNe, zero_mul, mul_zero]
-  rw [hZero, add_zero]
-  refine Finset.sum_congr rfl fun s hs => ?_
-  have hZ : s 0 = 0 := (Finset.mem_filter.mp hs).2
-  rw [eval_cons_monomial, hZ, pow_zero, one_mul, MvPolynomial.eval_monomial,
-    MvPolynomial.eval_monomial, one_mul]
-
-private theorem eval_cons_one_poly {m : ℕ} (P : MvPolynomial (Fin (m + 1)) (ZMod 2))
-    (y : Fin m → ZMod 2) :
-    MvPolynomial.eval (Fin.cons (1 : ZMod 2) y) P =
-      MvPolynomial.eval y
-        (∑ s ∈ P.support.filter (fun s => s 0 = 0),
-          MvPolynomial.monomial (tailDegExp s) (P.coeff s)) +
-      MvPolynomial.eval y
-        (∑ s ∈ P.support.filter (fun s => ¬s 0 = 0),
-          MvPolynomial.monomial (tailDegExp s) (P.coeff s)) := by
-  conv_lhs => rw [P.as_sum]
-  rw [map_sum, map_sum, map_sum,
-    ← Finset.sum_filter_add_sum_filter_not P.support (fun s => s 0 = 0)]
-  congr 1 <;> refine Finset.sum_congr rfl fun s _ => ?_ <;>
-    rw [eval_cons_monomial, one_pow, one_mul, MvPolynomial.eval_monomial,
-      MvPolynomial.eval_monomial, one_mul]
-
-private theorem totalDegree_sum_tailDegExp_le {m d k : ℕ}
-    (P : MvPolynomial (Fin (m + 1)) (ZMod 2)) (p : (Fin (m + 1) →₀ ℕ) → Prop)
-    [DecidablePred p]
-    (hk : ∀ s ∈ P.support.filter p, k ≤ s 0) (hP : P.totalDegree ≤ d + k) :
-    (∑ s ∈ P.support.filter p, MvPolynomial.monomial (tailDegExp s) (P.coeff s)).totalDegree ≤
-      d := by
-  refine (MvPolynomial.totalDegree_finsetSum _ _).trans (Finset.sup_le fun s hs => ?_)
-  refine (MvPolynomial.totalDegree_monomial_le _ _).trans ?_
-  have hsSupp : s ∈ P.support := (Finset.mem_filter.mp hs).1
-  have hDeg : s.sum (fun _ e => e) ≤ P.totalDegree := MvPolynomial.le_totalDegree hsSupp
-  have hSum : (tailDegExp s).sum (fun _ => id) + s 0 = s.sum (fun _ e => e) :=
-    tailDegExp_sum_add s
-  have hS0 := hk s hs
-  omega
-
-/-- `isDegFn d m f = true` holds if and only if the `ZMod 2` evaluation table of `f` (via
-`bitEquiv`) is a codeword of the Reed–Muller code `Cslib.Code.reedMuller (ZMod 2) m d`. -/
+/-- `isDegFn d m f = true` holds exactly when the `ZMod 2` evaluation table of `f` is a
+Reed–Muller codeword. -/
 theorem isDegFn_eq_true_iff_mem_reedMuller {d m : ℕ} {f : BooleanFunction m} :
     isDegFn d m f = true ↔
       (fun x : Fin m → ZMod 2 => bitEquiv.symm (f (bitEquiv ∘ x))) ∈
         Cslib.Code.reedMuller (ZMod 2) m d := by
-  rw [Cslib.Code.mem_reedMuller]
-  induction m generalizing d with
-  | zero =>
-    constructor
-    · intro _
-      refine ⟨MvPolynomial.C (bitEquiv.symm (f 0)), by simp, ?_⟩
-      funext x
-      simp [Subsingleton.elim (bitEquiv ∘ x) (0 : BitString 0)]
-    · intro _
-      cases d with
-      | zero =>
-        simp only [isDegFn, decide_eq_true_eq]
-        intro z
-        exact congrArg f (Subsingleton.elim z 0)
-      | succ d => rfl
-  | succ m ih =>
-    cases d with
-    | zero =>
-      constructor
-      · intro h
-        have hConst : ∀ z, f z = f 0 := decide_eq_true_eq.mp h
-        refine ⟨MvPolynomial.C (bitEquiv.symm (f 0)), by simp, ?_⟩
-        funext x
-        simp [hConst (bitEquiv ∘ x)]
-      · rintro ⟨P, hP, hEval⟩
-        refine decide_eq_true (fun z => ?_)
-        have hConstEval : ∀ x₁ x₂ : Fin (m + 1) → ZMod 2,
-            MvPolynomial.eval x₁ P = MvPolynomial.eval x₂ P := fun x₁ x₂ => by
-          conv_lhs => rw [P.as_sum]
-          conv_rhs => rw [P.as_sum]
-          rw [map_sum, map_sum]
-          refine Finset.sum_congr rfl fun s hs => ?_
-          have hLe : s.sum (fun _ e => e) ≤ P.totalDegree := MvPolynomial.le_totalDegree hs
-          have hS0 : s = 0 := by
-            ext i
-            by_contra hi
-            have hiMem : i ∈ s.support := Finsupp.mem_support_iff.mpr hi
-            have hiLe : s i ≤ s.sum (fun _ e => e) :=
-              Finset.single_le_sum (fun _ _ => Nat.zero_le _) hiMem
-            have hZero : s i = 0 := by omega
-            exact hi hZero
-          simp [hS0]
-        have hz : bitEquiv.symm (f z) = bitEquiv.symm (f 0) := by
-          have hE1 : MvPolynomial.eval (bitEquiv.symm ∘ z) P = bitEquiv.symm (f z) := by
-            simpa [Function.comp_def] using congrFun hEval (bitEquiv.symm ∘ z)
-          have hZeroComp : (bitEquiv ∘ fun _ : Fin (m + 1) => (0 : ZMod 2)) =
-              (0 : BitString (m + 1)) := by
-            funext i
-            rfl
-          have hE0 : MvPolynomial.eval (fun _ : Fin (m + 1) => (0 : ZMod 2)) P =
-              bitEquiv.symm (f 0) := by
-            simpa [hZeroComp] using congrFun hEval (fun _ => (0 : ZMod 2))
-          rw [← hE1, ← hE0]
-          exact hConstEval _ _
-        exact bitEquiv.symm.injective hz
-    | succ d =>
-      let f₀ : BooleanFunction m := fun y => f (Fin.cons false y)
-      let f₁ : BooleanFunction m := fun y => f (Fin.cons false y) ^^ f (Fin.cons true y)
-      change isDegFn (d + 1) m f₀ && isDegFn d m f₁ = true ↔ _
-      rw [Bool.and_eq_true]
-      have hIH₀ := ih (d := d + 1) (f := f₀)
-      have hIH₁ := ih (d := d) (f := f₁)
-      constructor
-      · rintro ⟨h0, h1⟩
-        obtain ⟨P₀, hP₀, hE₀⟩ := hIH₀.mp h0
-        obtain ⟨P₁, hP₁, hE₁⟩ := hIH₁.mp h1
-        refine ⟨MvPolynomial.rename Fin.succ P₀ +
-            MvPolynomial.X 0 * MvPolynomial.rename Fin.succ P₁, ?_, ?_⟩
-        · refine (MvPolynomial.totalDegree_add _ _).trans (max_le ?_ ?_)
-          · exact (MvPolynomial.totalDegree_rename_le Fin.succ P₀).trans hP₀
-          · refine (MvPolynomial.totalDegree_mul _ _).trans ?_
-            have hX : (MvPolynomial.X (0 : Fin (m + 1)) :
-                MvPolynomial (Fin (m + 1)) (ZMod 2)).totalDegree ≤ 1 :=
-              (MvPolynomial.totalDegree_X (0 : Fin (m + 1))).le
-            have hR : (MvPolynomial.rename Fin.succ P₁).totalDegree ≤ d :=
-              (MvPolynomial.totalDegree_rename_le Fin.succ P₁).trans hP₁
-            omega
-        · funext x
-          let y : Fin m → ZMod 2 := Fin.tail x
-          have hxCons : Fin.cons (x 0) y = x := Fin.cons_self_tail x
-          have hXEval : MvPolynomial.eval x
-              (MvPolynomial.rename Fin.succ P₀ +
-                MvPolynomial.X 0 * MvPolynomial.rename Fin.succ P₁) =
-              MvPolynomial.eval y P₀ + x 0 * MvPolynomial.eval y P₁ := by
-            simp only [map_add, map_mul, MvPolynomial.eval_X, MvPolynomial.eval_rename]
-            rfl
-          rcases zmod2_eq_zero_or_one (x 0) with h0 | h1
-          · rw [hXEval, h0, zero_mul, add_zero, congrFun hE₀ y]
-            rw [h0] at hxCons
-            rw [← hxCons, bitEquiv_comp_cons]
-            rfl
-          · rw [hXEval, h1, one_mul, congrFun hE₀ y, congrFun hE₁ y]
-            rw [h1] at hxCons
-            rw [← hxCons, bitEquiv_comp_cons]
-            have hB : bitEquiv (1 : ZMod 2) = true := rfl
-            rw [hB]
-            simp only [f₀, f₁, bitEquiv_symm_xor, ← add_assoc, zmod2_add_self, zero_add]
-      · rintro ⟨P, hP, hEval⟩
-        let P₀ : MvPolynomial (Fin m) (ZMod 2) :=
-          ∑ s ∈ P.support.filter (fun s => s 0 = 0),
-            MvPolynomial.monomial (tailDegExp s) (P.coeff s)
-        let P₁ : MvPolynomial (Fin m) (ZMod 2) :=
-          ∑ s ∈ P.support.filter (fun s => ¬s 0 = 0),
-            MvPolynomial.monomial (tailDegExp s) (P.coeff s)
-        refine ⟨hIH₀.mpr ⟨P₀, ?_, ?_⟩, hIH₁.mpr ⟨P₁, ?_, ?_⟩⟩
-        · exact totalDegree_sum_tailDegExp_le P (fun s => s 0 = 0) (fun _ _ => Nat.zero_le _) hP
-        · funext y
-          change MvPolynomial.eval y P₀ = bitEquiv.symm (f (Fin.cons false (bitEquiv ∘ y)))
-          rw [← eval_cons_zero_poly, congrFun hEval (Fin.cons 0 y), bitEquiv_comp_cons]
-          rfl
-        · refine totalDegree_sum_tailDegExp_le P (fun s => ¬s 0 = 0) (fun s hs => ?_) hP
-          exact Nat.succ_le_of_lt (Nat.pos_of_ne_zero (Finset.mem_filter.mp hs).2)
-        · funext y
-          have h1 := eval_cons_one_poly P y
-          have h0 := eval_cons_zero_poly P y
-          change MvPolynomial.eval (Fin.cons 1 y) P =
-              MvPolynomial.eval y P₀ + MvPolynomial.eval y P₁ at h1
-          change MvPolynomial.eval (Fin.cons 0 y) P = MvPolynomial.eval y P₀ at h0
-          have hP1 : MvPolynomial.eval y P₁ =
-              MvPolynomial.eval (Fin.cons 0 y) P + MvPolynomial.eval (Fin.cons 1 y) P := by
-            rw [h1, h0, ← add_assoc, zmod2_add_self, zero_add]
-          rw [hP1, congrFun hEval (Fin.cons 0 y), congrFun hEval (Fin.cons 1 y),
-            bitEquiv_comp_cons, bitEquiv_comp_cons]
-          change bitEquiv.symm (f (Fin.cons false (bitEquiv ∘ y))) +
-              bitEquiv.symm (f (Fin.cons true (bitEquiv ∘ y))) =
-            bitEquiv.symm (f (Fin.cons false (bitEquiv ∘ y)) ^^
-              f (Fin.cons true (bitEquiv ∘ y)))
-          exact (bitEquiv_symm_xor _ _).symm
+  rw [isDegFn_eq_true_iff_mem_lowDegree, lowDegree_eq_map_restrictTotalDegree,
+    Submodule.mem_map, Cslib.Code.mem_reedMuller]
+  simp only [MvPolynomial.mem_restrictTotalDegree]
+  refine exists_congr fun P => and_congr_right fun _ => ?_
+  constructor
+  · intro h
+    funext x
+    have hx := congrFun h (bitEquiv ∘ x)
+    change MvPolynomial.aeval (fun (i : Fin m) (y : BitString m) => bitVal (ZMod 2) (y i)) P
+      (bitEquiv ∘ x) = degreeValues f (bitEquiv ∘ x) at hx
+    rw [degreePoly_eval] at hx
+    simpa [degreeValues, Function.comp_def, bitEquiv_symm_apply] using hx
+  · intro h
+    funext x
+    change MvPolynomial.aeval (fun (i : Fin m) (y : BitString m) => bitVal (ZMod 2) (y i)) P x =
+      degreeValues f x
+    rw [degreePoly_eval]
+    simpa [degreeValues, Function.comp_def, ← bitEquiv_symm_apply] using
+      congrFun h (bitEquiv.symm ∘ x)
 
 /-- `isDeg d m T = true` holds if and only if the `ZMod 2` truth-table function of `T` is a
 codeword of `Cslib.Code.reedMuller (ZMod 2) m d`. -/
@@ -359,92 +300,24 @@ theorem isDegFn_zero_iff {m : ℕ} {f : BooleanFunction m} :
 
 /-- Every constant function has degree at most `d`. -/
 theorem isDegFn_const (d m : ℕ) (c : Bool) :
-    isDegFn d m (fun _ => c) = true := by
-  induction m generalizing d c with
-  | zero =>
-    cases d with
-    | zero => simp [isDegFn]
-    | succ d => rfl
-  | succ m ih =>
-    cases d with
-    | zero => simp [isDegFn]
-    | succ d =>
-      have hL := ih (d + 1) c
-      have hR := ih d false
-      simpa only [isDegFn, Bool.and_eq_true, Bool.xor_self] using ⟨hL, hR⟩
+    isDegFn d m (fun _ => c) = true :=
+  isDegFn_eq_true_iff_mem_lowDegree.mpr (const_mem_lowDegree d (bitVal (ZMod 2) c))
 
 /-- Monotonicity of the degree bound `isDegFn d m`. -/
 theorem isDegFn_mono {d₁ d₂ m : ℕ} (hd : d₁ ≤ d₂) {f : BooleanFunction m}
-    (hf : isDegFn d₁ m f = true) : isDegFn d₂ m f = true := by
-  induction m generalizing d₁ d₂ with
-  | zero =>
-    cases d₂ with
-    | zero =>
-      obtain rfl : d₁ = 0 := by omega
-      exact hf
-    | succ d₂ => rfl
-  | succ m ih =>
-    cases d₁ with
-    | zero =>
-      have hConst : ∀ z, f z = f 0 := isDegFn_zero_iff.mp hf
-      cases d₂ with
-      | zero => exact hf
-      | succ d₂ =>
-        change isDegFn (d₂ + 1) m (fun y => f (Fin.cons false y)) &&
-            isDegFn d₂ m (fun y => f (Fin.cons false y) ^^ f (Fin.cons true y)) = true
-        rw [Bool.and_eq_true]
-        refine ⟨?_, ?_⟩
-        · have h0 : (fun y : BitString m => f (Fin.cons false y)) = fun _ => f 0 :=
-            funext fun y => hConst _
-          rw [h0]
-          exact isDegFn_const (d₂ + 1) m _
-        · have h1 : (fun y : BitString m => f (Fin.cons false y) ^^ f (Fin.cons true y)) =
-              fun _ => false := funext fun y => by
-            rw [hConst (Fin.cons false y), hConst (Fin.cons true y), Bool.xor_self]
-          rw [h1]
-          exact isDegFn_const d₂ m false
-    | succ a =>
-      cases d₂ with
-      | zero => omega
-      | succ b =>
-        change isDegFn (a + 1) m _ && isDegFn a m _ = true at hf
-        change isDegFn (b + 1) m _ && isDegFn b m _ = true
-        rw [Bool.and_eq_true] at hf ⊢
-        exact ⟨ih (by omega) hf.1, ih (by omega) hf.2⟩
+    (hf : isDegFn d₁ m f = true) : isDegFn d₂ m f = true :=
+  isDegFn_eq_true_iff_mem_lowDegree.mpr
+    (lowDegree_mono hd (isDegFn_eq_true_iff_mem_lowDegree.mp hf))
 
-/-- Pointwise XOR preserves `isDegFn d m`. -/
+/-- Pointwise XOR preserves the common degree bound. -/
 theorem isDegFn_xor {d m : ℕ} {f g : BooleanFunction m}
     (hf : isDegFn d m f = true) (hg : isDegFn d m g = true) :
-    isDegFn d m (fun z => f z ^^ g z) = true := by
-  induction m generalizing d with
-  | zero =>
-    cases d with
-    | zero =>
-      rw [isDegFn_zero_iff] at hf hg ⊢
-      intro z
-      rw [hf z, hg z]
-    | succ d => rfl
-  | succ m ih =>
-    cases d with
-    | zero =>
-      rw [isDegFn_zero_iff] at hf hg ⊢
-      intro z
-      rw [hf z, hg z]
-    | succ d =>
-      change isDegFn (d + 1) m _ && isDegFn d m _ = true at hf hg
-      change isDegFn (d + 1) m _ && isDegFn d m _ = true
-      rw [Bool.and_eq_true] at hf hg ⊢
-      refine ⟨ih hf.1 hg.1, ?_⟩
-      have hEq :
-          (fun y => (f (Fin.cons false y) ^^ g (Fin.cons false y)) ^^
-            (f (Fin.cons true y) ^^ g (Fin.cons true y))) =
-          (fun y => (f (Fin.cons false y) ^^ f (Fin.cons true y)) ^^
-            (g (Fin.cons false y) ^^ g (Fin.cons true y))) := by
-        funext y
-        cases f (Fin.cons false y) <;> cases g (Fin.cons false y) <;>
-          cases f (Fin.cons true y) <;> cases g (Fin.cons true y) <;> rfl
-      rw [hEq]
-      exact ih hf.2 hg.2
+    isDegFn d m (fun x => f x ^^ g x) = true := by
+  apply isDegFn_eq_true_iff_mem_lowDegree.mpr
+  convert Submodule.add_mem _ (isDegFn_eq_true_iff_mem_lowDegree.mp hf)
+    (isDegFn_eq_true_iff_mem_lowDegree.mp hg) using 1
+  funext x
+  exact bitVal_xor_of_char_two _ _
 
 /-- Complementing outputs preserves `isDegFn d m`. -/
 theorem isDegFn_not (d m : ℕ) (f : BooleanFunction m) :
@@ -461,107 +334,21 @@ theorem isDegFn_not (d m : ℕ) (f : BooleanFunction m) :
   rw [hEq]
   exact hInv (fun z => !(f z)) h
 
-private theorem bool_and_deriv_split (f0 f1 g0 g1 : Bool) :
-    ((f0 && g0) ^^ (f1 && g1)) =
-      (((f0 && (g0 ^^ g1)) ^^ ((f0 ^^ f1) && g0)) ^^ ((f0 ^^ f1) && (g0 ^^ g1))) := by
-  cases f0 <;> cases f1 <;> cases g0 <;> cases g1 <;> decide
-
 /-- Pointwise AND adds the degree bounds. -/
 theorem isDegFn_and {d₁ d₂ m : ℕ} {f g : BooleanFunction m}
     (hf : isDegFn d₁ m f = true) (hg : isDegFn d₂ m g = true) :
     isDegFn (d₁ + d₂) m (fun z => f z && g z) = true := by
-  induction m generalizing d₁ d₂ with
-  | zero =>
-    cases d₁ + d₂ with
-    | zero =>
-      rw [isDegFn_zero_iff]
-      intro z
-      rw [Subsingleton.elim z 0]
-    | succ _ => rfl
-  | succ m ih =>
-    cases d₁ with
-    | zero =>
-      have hfConst := isDegFn_zero_iff.mp hf
-      rw [Nat.zero_add]
-      cases hc : f 0 with
-      | false =>
-        have hEq : (fun z => f z && g z) = fun _ => false := funext fun z => by
-          rw [hfConst z, hc]; rfl
-        rw [hEq]
-        exact isDegFn_const d₂ (m + 1) false
-      | true =>
-        have hEq : (fun z => f z && g z) = g := funext fun z => by
-          rw [hfConst z, hc]; rfl
-        rw [hEq]
-        exact hg
-    | succ a =>
-      cases d₂ with
-      | zero =>
-        have hgConst := isDegFn_zero_iff.mp hg
-        rw [Nat.add_zero]
-        cases hc : g 0 with
-        | false =>
-          have hEq : (fun z => f z && g z) = fun _ => false := funext fun z => by
-            rw [hgConst z, hc]; exact Bool.and_false _
-          rw [hEq]
-          exact isDegFn_const (a + 1) (m + 1) false
-        | true =>
-          have hEq : (fun z => f z && g z) = f := funext fun z => by
-            rw [hgConst z, hc]; exact Bool.and_true _
-          rw [hEq]
-          exact hf
-      | succ b =>
-        change isDegFn (a + 1) m _ && isDegFn a m _ = true at hf
-        change isDegFn (b + 1) m _ && isDegFn b m _ = true at hg
-        rw [Bool.and_eq_true] at hf hg
-        rw [show (a + 1) + (b + 1) = (a + b + 1) + 1 by omega]
-        change isDegFn ((a + b + 1) + 1) m _ && isDegFn (a + b + 1) m _ = true
-        rw [Bool.and_eq_true]
-        refine ⟨?_, ?_⟩
-        · have h0 := ih (d₁ := a + 1) (d₂ := b + 1) hf.1 hg.1
-          rwa [show a + 1 + (b + 1) = a + b + 1 + 1 by omega] at h0
-        · have hDeriv :
-              (fun y => (f (Fin.cons false y) && g (Fin.cons false y)) ^^
-                (f (Fin.cons true y) && g (Fin.cons true y))) =
-              (fun y => ((f (Fin.cons false y) && (g (Fin.cons false y) ^^ g (Fin.cons true y))) ^^
-                ((f (Fin.cons false y) ^^ f (Fin.cons true y)) && g (Fin.cons false y))) ^^
-                ((f (Fin.cons false y) ^^ f (Fin.cons true y)) &&
-                  (g (Fin.cons false y) ^^ g (Fin.cons true y)))) :=
-            funext fun y => bool_and_deriv_split _ _ _ _
-          rw [hDeriv]
-          have hT1 := ih (d₁ := a + 1) (d₂ := b) hf.1 hg.2
-          rw [show a + 1 + b = a + b + 1 by omega] at hT1
-          have hT2 := ih (d₁ := a) (d₂ := b + 1) hf.2 hg.1
-          have hT3 := isDegFn_mono (by omega : a + b ≤ a + b + 1)
-            (ih (d₁ := a) (d₂ := b) hf.2 hg.2)
-          exact isDegFn_xor (isDegFn_xor hT1 hT2) hT3
+  apply isDegFn_eq_true_iff_mem_lowDegree.mpr
+  convert mul_mem_lowDegree (isDegFn_eq_true_iff_mem_lowDegree.mp hf)
+    (isDegFn_eq_true_iff_mem_lowDegree.mp hg) using 1
+  funext x
+  simp only [degreeValues, Pi.mul_apply, ← bitEquiv_symm_apply, ← map_mul]
+  rfl
 
 /-- Every coordinate projection has degree at most `1`. -/
 theorem isDegFn_one_coord (m : ℕ) (i : Fin m) :
-    isDegFn 1 m (fun z => z i) = true := by
-  induction m with
-  | zero => exact Fin.elim0 i
-  | succ m ih =>
-    cases i using Fin.cases with
-    | zero =>
-      have h0 : (fun y : BitString m => (Fin.cons false y : BitString (m + 1)) 0) =
-          fun _ => false := funext fun _ => rfl
-      have h1 : (fun y : BitString m =>
-          (Fin.cons false y : BitString (m + 1)) 0 ^^ (Fin.cons true y : BitString (m + 1)) 0) =
-          fun _ => true := funext fun _ => rfl
-      change isDegFn 1 m _ && isDegFn 0 m _ = true
-      rw [h0, h1, isDegFn_const 1 m false, isDegFn_const 0 m true]
-      rfl
-    | succ j =>
-      have h0 : (fun y : BitString m => (Fin.cons false y : BitString (m + 1)) j.succ) =
-          fun y => y j := funext fun _ => rfl
-      have h1 : (fun y : BitString m =>
-          (Fin.cons false y : BitString (m + 1)) j.succ ^^
-          (Fin.cons true y : BitString (m + 1)) j.succ) = fun _ => false := funext fun y =>
-        Bool.xor_self (y j)
-      change isDegFn 1 m _ && isDegFn 0 m _ = true
-      rw [h0, h1, ih j, isDegFn_const 0 m false]
-      rfl
+    isDegFn 1 m (fun z => z i) = true :=
+  isDegFn_eq_true_iff_mem_lowDegree.mpr (bitVal_mem_lowDegree i)
 
 /-- Sums of coordinate subsets over `𝔽₂` have degree at most `1`. -/
 private theorem isDegFn_one_add_sum (m : ℕ) (c : Bool) (T : Finset (Fin m)) :
@@ -769,13 +556,8 @@ theorem rmDim_eq_sum_choose (d m : ℕ) :
       rw [Finset.sum_add_distrib] at hSub
       omega
 
-/-- `rmDim 1 m = m + 1`. -/
-theorem rmDim_one (m : ℕ) : rmDim 1 m = m + 1 := by
-  rw [rmDim_eq_sum_choose, Finset.sum_range_succ, Finset.sum_range_one]
-  simp [Nat.add_comm]
-
 /-- `rmDim 2 m = 1 + m + m.choose 2`. -/
-theorem rmDim_two (m : ℕ) : rmDim 2 m = 1 + m + m.choose 2 := by
+private theorem rmDim_two (m : ℕ) : rmDim 2 m = 1 + m + m.choose 2 := by
   rw [rmDim_eq_sum_choose, Finset.sum_range_succ, Finset.sum_range_succ, Finset.sum_range_one]
   simp [Nat.add_assoc]
 
@@ -880,7 +662,7 @@ theorem card_accepting_isDeg (d m : ℕ) :
   rw [← hMap, Finset.card_map, card_isDegFn]
 
 /-- `rmDim 2 m` never exceeds `descriptionBitBound m`. -/
-theorem rmDim_two_le_descriptionBitBound (m : ℕ) :
+private theorem rmDim_two_le_descriptionBitBound (m : ℕ) :
     rmDim 2 m ≤ descriptionBitBound m := by
   rw [rmDim_two]
   have hChoose : m.choose 2 ≤ m ^ 2 := by
@@ -910,78 +692,71 @@ private def circBound : ℕ → ℕ → ℕ
 private def isDegOn {N : ℕ} (d m : ℕ) (w : BitString m → BooleanFunction N) : BooleanFunction N :=
   fun x => isDegFn d m (fun z => w z x)
 
-private theorem allTrue_synthesis {N : ℕ} (m : ℕ) {s : Set (BooleanFunction N)}
+private theorem foldBits_synthesis {N m : ℕ} {s : Set (BooleanFunction N)}
+    (op : Bool → Bool → Bool) [Std.Commutative op] [Std.Associative op]
+    (hop : ∀ f g : BooleanFunction N,
+      Synthesis interpretation {f, g} {fun x => op (f x) (g x)} 1)
     (w : BitString m → BooleanFunction N) (hw : ∀ z, w z ∈ s) :
-    Synthesis interpretation s {fun x => decide (∀ z : BitString m, w z x = true)} (2 ^ m - 1) := by
-  induction m with
-  | zero =>
-    have hEq : (fun x => decide (∀ z : BitString 0, w z x = true)) = w 0 :=
-      funext fun x => by
-        apply Bool.eq_iff_iff.mpr
-        simp only [decide_eq_true_eq]
-        exact ⟨fun h => h 0, fun h z => by rwa [Subsingleton.elim z 0]⟩
-    rw [hEq, show 2 ^ 0 - 1 = 0 by decide]
-    exact Synthesis.of_mem (hw _)
-  | succ m ih =>
-    have hL := ih (fun y => w (Fin.cons false y)) (fun y => hw _)
-    have hR := ih (fun y => w (Fin.cons true y)) (fun y => hw _)
-    have hComb := hL.and hR
-    have hEq :
-        (fun x => decide (∀ y : BitString m, w (Fin.cons false y) x = true) &&
-          decide (∀ y : BitString m, w (Fin.cons true y) x = true)) =
-        (fun x => decide (∀ z : BitString (m + 1), w z x = true)) := funext fun x => by
-      apply Bool.eq_iff_iff.mpr
-      simp only [Bool.and_eq_true, decide_eq_true_eq]
-      constructor
-      · rintro ⟨h0, h1⟩ z
-        have hz := Fin.cons_self_tail z
-        cases hZ0 : z 0
-        · have : z = Fin.cons false (Fin.tail z) := by simpa [hZ0] using hz.symm
-          rw [this]; exact h0 (Fin.tail z)
-        · have : z = Fin.cons true (Fin.tail z) := by simpa [hZ0] using hz.symm
-          rw [this]; exact h1 (Fin.tail z)
-      · intro h
-        exact ⟨fun y => h _, fun y => h _⟩
-    rw [hEq] at hComb
-    have hPos : 1 ≤ 2 ^ m := Nat.one_le_pow m 2 (by decide)
-    exact hComb.mono Set.Subset.rfl Set.Subset.rfl (by rw [pow_succ]; omega)
+    Synthesis interpretation s { (fun x => ((Finset.univ : Finset (BitString m)).erase 0).fold
+      op (w 0 x) (fun z => w z x)) } (2 ^ m - 1) := by
+  simpa [Finset.sum_const, nsmul_eq_mul, Finset.card_erase_of_mem (Finset.mem_univ _),
+    BitString.card] using Synthesis.finset_fold op 1 hop (Finset.univ.erase (0 : BitString m))
+      (Synthesis.of_mem (hw 0)) (fun z _ => Synthesis.of_mem (hw z))
 
-private theorem anyTrue_synthesis {N : ℕ} (m : ℕ) {s : Set (BooleanFunction N)}
+private theorem isDegOn_zero_synthesis {N m : ℕ} {s : Set (BooleanFunction N)}
     (w : BitString m → BooleanFunction N) (hw : ∀ z, w z ∈ s) :
-    Synthesis interpretation s {fun x => decide (∃ z : BitString m, w z x = true)} (2 ^ m - 1) := by
-  induction m with
-  | zero =>
-    have hEq : (fun x => decide (∃ z : BitString 0, w z x = true)) = w 0 :=
-      funext fun x => by
-        apply Bool.eq_iff_iff.mpr
-        simp only [decide_eq_true_eq]
-        exact ⟨fun ⟨z, hz⟩ => by rwa [Subsingleton.elim z 0] at hz, fun h => ⟨0, h⟩⟩
-    rw [hEq, show 2 ^ 0 - 1 = 0 by decide]
-    exact Synthesis.of_mem (hw _)
-  | succ m ih =>
-    have hL := ih (fun y => w (Fin.cons false y)) (fun y => hw _)
-    have hR := ih (fun y => w (Fin.cons true y)) (fun y => hw _)
-    have hComb := hL.or hR
-    have hEq :
-        (fun x => decide (∃ y : BitString m, w (Fin.cons false y) x = true) ||
-          decide (∃ y : BitString m, w (Fin.cons true y) x = true)) =
-        (fun x => decide (∃ z : BitString (m + 1), w z x = true)) := funext fun x => by
-      apply Bool.eq_iff_iff.mpr
-      simp only [Bool.or_eq_true, decide_eq_true_eq]
-      constructor
-      · rintro (⟨y, hy⟩ | ⟨y, hy⟩) <;> exact ⟨_, hy⟩
-      · rintro ⟨z, hz⟩
-        have hEqZ := Fin.cons_self_tail z
-        cases hZ0 : z 0
-        · left; refine ⟨Fin.tail z, ?_⟩
-          have : Fin.cons false (Fin.tail z) = z := by simpa [hZ0] using hEqZ
-          rwa [this]
-        · right; refine ⟨Fin.tail z, ?_⟩
-          have : Fin.cons true (Fin.tail z) = z := by simpa [hZ0] using hEqZ
-          rwa [this]
-    rw [hEq] at hComb
-    have hPos : 1 ≤ 2 ^ m := Nat.one_le_pow m 2 (by decide)
-    exact hComb.mono Set.Subset.rfl Set.Subset.rfl (by rw [pow_succ]; omega)
+    Synthesis interpretation s {isDegOn 0 m w} (circBound 0 m) := by
+  let I := (Finset.univ : Finset (BitString m)).erase 0
+  have hAll := foldBits_synthesis (· && ·)
+    (fun f g => (Synthesis.of_mem (by simp : f ∈ ({f, g} : Set _))).and
+      (Synthesis.of_mem (by simp : g ∈ ({f, g} : Set _)))) w hw
+  have hAny := foldBits_synthesis (· || ·)
+    (fun f g => (Synthesis.of_mem (by simp : f ∈ ({f, g} : Set _))).or
+      (Synthesis.of_mem (by simp : g ∈ ({f, g} : Set _)))) w hw
+  have hAllEval (x) : I.fold (· && ·) (w 0 x) (fun z => w z x) = true ↔
+      ∀ z, w z x = true := by
+    rw [Finset.fold_op_rel_iff_and (op := (· && ·)) (r := fun _ b => b = true)
+      (fun {_ a b} => (Bool.and_eq_true a b).to_iff) (c := true)]
+    refine ⟨fun ⟨h0, h⟩ z => ?_, fun h => ⟨h 0, fun z _ => h z⟩⟩
+    by_cases hz : z = 0
+    · simpa only [hz] using h0
+    · exact h z (by simp [I, hz])
+  have hAnyEval (x) : I.fold (· || ·) (w 0 x) (fun z => w z x) = true ↔
+      ∃ z, w z x = true := by
+    rw [Finset.fold_op_rel_iff_or (op := (· || ·)) (r := fun _ b => b = true)
+      (fun {_ a b} => (Bool.or_eq_true a b).to_iff) (c := true)]
+    constructor
+    · rintro (h0 | ⟨z, _, hz⟩)
+      · exact ⟨0, h0⟩
+      · exact ⟨z, hz⟩
+    · rintro ⟨z, hz⟩
+      by_cases h : z = 0
+      · exact Or.inl (h ▸ hz)
+      · exact Or.inr ⟨z, by simp [I, h], hz⟩
+  have hAnyFalse (x) : I.fold (· || ·) (w 0 x) (fun z => w z x) = false ↔
+      ∀ z, w z x = false := by
+    rw [← Bool.not_eq_true, hAnyEval, not_exists]
+    exact forall_congr' fun z => (Bool.not_eq_true (w z x)).to_iff
+  refine ((hAll.or hAny.not).congr_iff fun x => ?_).mono Set.Subset.rfl Set.Subset.rfl ?_
+  · change (I.fold (· && ·) (w 0 x) (fun z => w z x) ||
+        !(I.fold (· || ·) (w 0 x) (fun z => w z x))) = true ↔ _
+    simp only [Bool.or_eq_true, Bool.not_eq_true', hAllEval, hAnyFalse, isDegOn, isDegFn,
+      decide_eq_true_eq]
+    constructor
+    · rintro (h | h) z
+      · rw [h z, h 0]
+      · rw [h z, h 0]
+    · intro h
+      cases h0 : w 0 x
+      · right
+        intro z
+        simp [h z, h0]
+      · left
+        intro z
+        rw [h z, h0]
+  · have hpos : 1 ≤ 2 ^ m := Nat.one_le_pow m 2 (by decide)
+    rw [show circBound 0 m = 2 * 2 ^ m by cases m <;> rfl]
+    omega
 
 private theorem isDegOn_synthesis {N : ℕ} (d m : ℕ) {s : Set (BooleanFunction N)}
     (w : BitString m → BooleanFunction N) (hw : ∀ z, w z ∈ s) :
@@ -989,55 +764,13 @@ private theorem isDegOn_synthesis {N : ℕ} (d m : ℕ) {s : Set (BooleanFunctio
   induction m generalizing d s with
   | zero =>
     cases d with
-    | zero =>
-      have hAll := allTrue_synthesis 0 w hw
-      have hNotAny := (anyTrue_synthesis 0 w hw).not
-      have hOr := hAll.or hNotAny
-      have hEq :
-          (fun x => decide (∀ z : BitString 0, w z x = true) ||
-            !decide (∃ z : BitString 0, w z x = true)) =
-          isDegOn 0 0 w := funext fun x => by
-        apply Bool.eq_iff_iff.mpr
-        simp only [Bool.or_eq_true, Bool.not_eq_true', decide_eq_true_eq, decide_eq_false_iff_not,
-          not_exists, Bool.not_eq_true, isDegOn, isDegFn]
-        constructor
-        · rintro (hT | hF) z
-          · rw [hT z, hT 0]
-          · rw [hF z, hF 0]
-        · intro h
-          cases h0 : w 0 x
-          · right; intro z; rw [h z, h0]
-          · left; intro z; rw [h z, h0]
-      rw [hEq] at hOr
-      exact hOr.mono Set.Subset.rfl Set.Subset.rfl (by decide)
+    | zero => exact isDegOn_zero_synthesis w hw
     | succ d =>
       exact (Synthesis.of_forall_eq_const true (fun _ => rfl)).mono
         Set.Subset.rfl Set.Subset.rfl (by dsimp [circBound]; omega)
   | succ m ih =>
     cases d with
-    | zero =>
-      have hAll := allTrue_synthesis (m + 1) w hw
-      have hNotAny := (anyTrue_synthesis (m + 1) w hw).not
-      have hOr := hAll.or hNotAny
-      have hPos : 1 ≤ 2 ^ (m + 1) := Nat.one_le_pow (m + 1) 2 (by decide)
-      have hEq :
-          (fun x => decide (∀ z : BitString (m + 1), w z x = true) ||
-            !decide (∃ z : BitString (m + 1), w z x = true)) =
-          isDegOn 0 (m + 1) w := funext fun x => by
-        apply Bool.eq_iff_iff.mpr
-        simp only [Bool.or_eq_true, Bool.not_eq_true', decide_eq_true_eq, decide_eq_false_iff_not,
-          not_exists, Bool.not_eq_true, isDegOn, isDegFn]
-        constructor
-        · rintro (hT | hF) z
-          · rw [hT z, hT 0]
-          · rw [hF z, hF 0]
-        · intro h
-          cases h0 : w 0 x
-          · right; intro z; rw [h z, h0]
-          · left; intro z; rw [h z, h0]
-      rw [hEq] at hOr
-      have hCirc : circBound 0 (m + 1) = 2 * 2 ^ (m + 1) := rfl
-      exact hOr.mono Set.Subset.rfl Set.Subset.rfl (by rw [hCirc]; omega)
+    | zero => exact isDegOn_zero_synthesis w hw
     | succ d =>
       let w0 : BitString m → BooleanFunction N := fun y => w (Fin.cons false y)
       let w1 : BitString m → BooleanFunction N := fun y => w (Fin.cons true y)
@@ -1375,11 +1108,6 @@ theorem formulaSize_isDeg_le (d m : ℕ) :
     formulaSize (isDeg d m) ≤ 2 * 4 ^ d * 2 ^ m :=
   (formulaSize_le (degFormula_computes d m)).trans (leafSize_degFormula_le d m)
 
-/-- At `d = 2`, `isDeg 2 m` has De Morgan formula size at most `32 * 2 ^ m`. -/
-theorem formulaSize_isDeg2_le (m : ℕ) :
-    formulaSize (isDeg 2 m) ≤ 32 * 2 ^ m := by
-  simpa using formulaSize_isDeg_le 2 m
-
 /-! ### Explicit `mcspSquare` separation witnesses -/
 
 /-- Point-indicator function on `m` bits: `true` solely at `a : BitString m`. -/
@@ -1438,7 +1166,7 @@ theorem isDegFn_pointFn_false : ∀ {d m : ℕ} (_hdm : d < m) (a : BitString m)
     exact isDegFn_pointFn_false (by omega) (Fin.tail a)
 
 /-- For `3 ≤ m`, `mcspSquare m` accepts every point-indicator truth table. -/
-theorem mcspSquare_accepts_pointFn {m : ℕ} (hm : 3 ≤ m) (a : BitString m) :
+private theorem mcspSquare_accepts_pointFn {m : ℕ} (hm : 3 ≤ m) (a : BitString m) :
     mcspSquare m (MCSP.truthTable m (pointFn m a)) = true := by
   have hSyn := Boolean.synthesis_minterm (n := m) id a
   have hEq : (fun x : BitString m => decide ((fun i => x (id i)) = a)) = pointFn m a := rfl
@@ -1458,21 +1186,6 @@ theorem mcspSquare_ne_isDeg_of_pointFn {d m : ℕ} (hdm : d < m) (hm : 3 ≤ m) 
 /-- Explicit degree-`3` monomial `z₀ ∧ z₁ ∧ z₂`. -/
 @[expose] def monomial3 (m : ℕ) (hm : 3 ≤ m) : BooleanFunction m :=
   fun z => (z ⟨0, by omega⟩ && z ⟨1, by omega⟩) && z ⟨2, by omega⟩
-
-/-- For `3 ≤ m`, `mcspSquare m` accepts `monomial3 m hm` (gate cost `2 ≤ m ^ 2`). -/
-theorem mcspSquare_accepts_monomial3 {m : ℕ} (hm : 3 ≤ m) :
-    mcspSquare m (MCSP.truthTable m (monomial3 m hm)) = true := by
-  have h0 : Synthesis interpretation (inputs m) {fun z : BitString m => z ⟨0, by omega⟩} 0 :=
-    Synthesis.of_mem (s := inputs m) ⟨⟨0, by omega⟩, rfl⟩
-  have h1 : Synthesis interpretation (inputs m) {fun z : BitString m => z ⟨1, by omega⟩} 0 :=
-    Synthesis.of_mem (s := inputs m) ⟨⟨1, by omega⟩, rfl⟩
-  have h2 : Synthesis interpretation (inputs m) {fun z : BitString m => z ⟨2, by omega⟩} 0 :=
-    Synthesis.of_mem (s := inputs m) ⟨⟨2, by omega⟩, rfl⟩
-  have h012 : Synthesis interpretation (inputs m) {monomial3 m hm} 2 :=
-    (h0.and h1).and h2
-  have hBudget : 2 ≤ m ^ 2 := by nlinarith
-  rw [mcspSquare_eq_true_iff, Equiv.symm_apply_apply]
-  exact h012.complexity_le.trans hBudget
 
 /-- `isDeg 2 m` rejects `monomial3 m hm` for every `3 ≤ m`. -/
 theorem isDeg_monomial3_false {m : ℕ} (hm : 3 ≤ m) :
