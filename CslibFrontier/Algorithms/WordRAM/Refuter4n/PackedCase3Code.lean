@@ -142,7 +142,7 @@ private theorem exec_c3Prep {w N f s : ℕ} {fb sb : Bool} {r : GateRow} (z : Da
     rw [← Nat.bit_val, Nat.and_one_is_mod, Nat.bit_mod_two]
   have hm₂ : (2 * s + sb.toNat) &&& 1 = sb.toNat := by
     rw [← Nat.bit_val, Nat.and_one_is_mod, Nat.bit_mod_two]
-  have hn : sb.toNat ^^^ 1 = (!sb).toNat := by cases sb <;> decide
+  have hn : sb.toNat ^^^ 1 = (!sb).toNat := Bool.toNat_xor_one sb
   by_cases el : r.left = f + 2 <;> by_cases er : r.right = f + 2 <;>
     simp only [el, er, eq_self, decide_true, decide_false, Bool.toNat_true,
       Bool.toNat_false] <;>
