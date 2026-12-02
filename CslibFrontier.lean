@@ -11099,6 +11099,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeSide
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Avg
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Tower
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.PolyTime.Interpretation
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Reduction
 public import CslibFrontier.Computability.BusyBeaver.Partrec
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.SentinelRelative
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.EdgeSide

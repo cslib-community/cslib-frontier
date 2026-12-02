@@ -44,7 +44,8 @@ caller and the machine is placed in a finite register (`Wires`), the machine's w
 
 ## Main results
 
-* `QMachine.host_runFrom_wireMap`: `host` is natural in the caller's wires.
+* `QMachine.host_runFrom_wireMap`, `QMachine.host_link_wireMap`: `host` is natural in the caller's
+  wires.
 * `QMachine.host_comp_handle`, `QMachine.host_comp_link`: hosting a composition is composing the
   hosts, up to the order of the wires.
 * `QMachine.comp_handle_run_below`, `QMachine.host_comp_handle_inr`: one activation of a
@@ -63,6 +64,7 @@ caller and the machine is placed in a finite register (`Wires`), the machine's w
   once.
 * `QMachine.host_link_comp`, `QMachine.run_comp`: linking against and running against a
   composition, as `Machine.link_comp` and `Machine.run_comp`.
+* `QMachine.run_comp_assoc`: composition is associative when run.
 * `QMachine.IsBounded.host`, `QMachine.isQueryBounded_host_runFrom`,
   `QMachine.isQueryBounded_host_link`, `QMachine.IsBounded.comp`: budgets of the hosted machine and
   of compositions, as those of `CslibFrontier.Crypto.Protocols.UC.Linking`.
@@ -240,6 +242,17 @@ theorem host_runFrom_wireMap (M : QMachine O LI I LE E) {WC WC' β : Type}
     (wireMap (Function.Embedding.sumMap f (Function.Embedding.refl O)))
     (fun q s => (M.host_wireMap_handle f q s).trans (map_prodMap_id _).symm) Y s).trans ?_
   exact map_prodMap_id _
+
+/-- `host_runFrom_wireMap` for linking: a program with renamed wires, linked against the hosted
+machine, is the linked program with renamed wires. -/
+theorem host_link_wireMap (M : QMachine O LI I LE E) {WC WC' β : Type} (f : WC ↪ WC')
+    (Y : ProbOracleComp (QPorts WC LE E) β) :
+    (M.host WC').link (ProbOracleComp.simulate (wireMap f) Y) =
+      ProbOracleComp.simulate (wireMap (Function.Embedding.sumMap f (Function.Embedding.refl O)))
+        ((M.host WC).link Y) := by
+  simp only [Machine.link, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
+    ProbOracleComp.simulate_map]
+  exact bind_congr fun s => congrArg _ (M.host_runFrom_wireMap f Y s)
 
 /-- **Hosting a composition is composing the hosts**, activation by activation, up to the order
 of the wires. -/
@@ -965,6 +978,27 @@ theorem run_comp {WZ : Type} [Wires WZ] [Wires OA] [Wires OP] (A : QMachine OA L
     (A.comp P).run Z ρ = P.run ((A.host WZ).link Z) (zeroExtend ρ (Wires.card OA)) := by
   unfold QMachine.run
   rw [host_link_comp, ← relabelState_sumAssoc_zeroExtend, runWith_closedHandler_wireMap_fst]
+
+/-- **Composition is associative when run**: running a program against `(A.comp B).comp P` has the
+law of running it against `A.comp (B.comp P)`. The two registers, `(OA ⊕ OB) ⊕ OP` and
+`OA ⊕ (OB ⊕ OP)`, differ by `Equiv.sumAssoc`, which moves fresh wires to fresh wires. -/
+theorem run_comp_assoc {OB ιK : Type} {LK : ιK → Type} {K : ιK → Type} {WZ : Type} [Wires WZ]
+    [Wires OA] [Wires OB] [Wires OP] (A : QMachine OA LJ J LE E) (B : QMachine OB LK K LJ J)
+    (P : QMachine OP (fun _ : Empty => Empty) OracleSpec.empty LK K)
+    (Z : ProbOracleComp (QPorts WZ LE E) α) (ρ : DeviceState (Wires.card WZ) Ref Unit) :
+    ((A.comp B).comp P).run Z ρ = (A.comp (B.comp P)).run Z ρ := by
+  have hlink : (((A.comp B).comp P).host WZ).link Z =
+      ProbOracleComp.simulate
+        (wireMap (Equiv.sumCongr (Equiv.refl WZ) (Equiv.sumAssoc OA OB OP).symm).toEmbedding)
+        (((A.comp (B.comp P)).host WZ).link Z) := by
+    simp only [host_link_comp, host_link_wireMap, simulate_wireMap_wireMap]
+    congr 2
+    ext x
+    rcases x with ((w | a) | b) | p <;> rfl
+  unfold QMachine.run
+  rw [hlink, ← relabelState_zeroExtend
+    (Equiv.sumCongr (Equiv.refl WZ) (Equiv.sumAssoc OA OB OP).symm) (fun _ => rfl) ρ,
+    runWith_closedHandler_wireMap_fst]
 
 end QMachine
 
