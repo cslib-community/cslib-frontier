@@ -52,11 +52,12 @@ structure Counts where
   rear : ℕ
   deriving DecidableEq, Repr
 
-/-- Faithful two-word encoding of `Counts`. -/
-word_enc_structure encCounts : Counts where
+/-- The two returned count words (`front` at `0`, `rear` at `1`), preserving the exact word layout
+of `ℕ × ℕ`. -/
+word_enc_structure counts : Counts where
   front : wordWords, rear : wordWords
 
-instance : WordEncoding Counts := ⟨2, encCounts⟩
+instance : WordEncoding Counts := ⟨2, counts⟩
 
 /-- One exact source transfer step; the counts are values, not cells. -/
 def move (d : Input) : Memory.Prog Counts := do
@@ -67,10 +68,6 @@ def move (d : Input) : Memory.Prog Counts := do
 /-- The old capacity and allocation envelope, without extra count cells or zero memory. -/
 def domain (_w : ℕ) (d : Input) (s : Memory.State) : Prop :=
   0 < d 1 ∧ d 0 + d 1 ≤ d 3 ∧ d 2 + 2 * d 3 ≤ s.frontier
-
-/-- The two returned count words (`front` at `0`, `rear` at `1`), preserving the exact word layout
-of `ℕ × ℕ`. -/
-abbrev counts : Counts ↪ (Fin 2 → ℕ) := WordEncoding.encode
 
 /-- One emitter precedes every count, layout, width and initial memory. All native arithmetic
 and vector staging are charged by the memory-query budget; the body performs two queries. -/

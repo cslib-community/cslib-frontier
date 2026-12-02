@@ -34,7 +34,8 @@ certificates for `k`-kick tree slot tables ([BenderFarachColtonKuszmaulKuszmaulL
    `¬ReadsWidth`, instantiates `KickEnvGen`, `KickStepSafe`, and `iterationSafe` at `w = 64` via
    `validHistory_kickLoopProg`, and proves non-trivial native `ExecWithin 64` execution for
    `allocKickTableGenProg`, `querySlotGenProg` (`some 42`), and `clearSlotGenProg` (`y ≠ x`,
-   rejecting `.halt`) using `BitPackedArray.writePacked_lt_two_pow` and `fits_encode_*`.
+   rejecting `.halt`) using `BitPackedArray.writePacked_lt_two_pow`,
+   `fits_encode_mkKickRuntimeParams`, `encKickQueryInput_fits`, and `encKickClearInput_fits`.
 
 ## References
 
