@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger, Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Domain
+public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFree
 public import CslibFrontier.Crypto.Primitives.PRF.RandPrefixFreeEncoding
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
@@ -17,21 +17,23 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Probabilistic.Oracle.Memoize
 import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFree
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Choose
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
-# Randomized prefix-free encodings in the ideal PRF game
+# Randomized prefix-free precomposition for word PRFs
 
 The final cache of an ideal word PRF contains at most as many distinct messages as the
 program's query budget. An independent encoding key therefore makes a pair of cached messages
 prefix-compatible with probability at most `choose(Q, 2) * ε`. This is the ideal-game
 bound toward [BonehShoup2023], v0.6, Theorem 6.9, printed p. 238, equation (6.26).
-The full composition result is tracked in issue #5801.
+The asymptotic word-model composition theorem applies this bound and two certified prefix-free
+reductions. The comparison with the textbook domains and the CMAC instance are tracked in #5801.
 -/
 
 public section
@@ -622,8 +624,10 @@ private theorem runWith_unguardedReal {α : Type} (valid : List Bool → Bool)
   exact PMF.map_id _
 
 /-- The unguarded composition draws the two keys independently and applies the target
-PRF to the encoded message for each valid input. -/
-private noncomputable def randomizedPrecompositionRealGame (seed : ℕ → ProbComp (List Bool))
+PRF to the encoded message for each valid input. Invalid source queries return the empty word.
+The target oracle checks its own domain and truncates answers to `outLen n`; for encodings into
+that domain and a target PRF of width `outLen n`, a valid input receives the whole PRF reply. -/
+noncomputable def randomizedPrecompositionRealGame (seed : ℕ → ProbComp (List Bool))
     (valid targetValid : ℕ → List Bool → Bool)
     (encode : ℕ → List Bool → List Bool → List Bool) (outLen : ℕ → ℕ)
     (F : List Bool → List Bool → List Bool) (A : OracleDistinguisher) (n : ℕ) : ProbComp Bool := do
@@ -929,5 +933,48 @@ private theorem advantage_randomizedPrecomposition_le (seed : ℕ → ProbComp (
       (le_refl (Game.advantage (ProbComp.eval (prfRealGameOn targetValid F B n))
         (ProbComp.eval (prfIdealGameOn targetValid outLen B n))))
     simpa only [add_assoc, add_left_comm, add_comm] using h)
+
+/-- Asymptotic security of randomized precomposition in the uniform strict oracle-PPT word
+model. The encoding key has an independent efficiently samplable law. Randomized
+prefix-freeness is required only on the source query domain, and valid encodings must lie in
+the target query domain. Valid replies have `outLen n` bits. The concrete proof uses a guarded
+output reduction and a prefix-conflict reduction against the same target PRF. -/
+theorem randomizedPrecomposition_indistinguishable
+    {seed : ℕ → ProbComp (List Bool)} {valid targetValid : ℕ → List Bool → Bool}
+    {encode : ℕ → List Bool → List Bool → List Bool} {outLen : ℕ → ℕ}
+    {F : List Bool → List Bool → List Bool} {ε : ℕ → ℝ≥0}
+    (hseed : IsPPTOn encUnary encBits seed)
+    (hvalid : ComputableInPolyTime (fun p => valid p.1 p.2) (encProd encUnary encBits) encBool)
+    (heval : ComputableInPolyTime (fun p => encode p.1 p.2.1 p.2.2)
+      (encProd encUnary (encProd encBits encBits)) encBits)
+    (houtLen : ComputableInPolyTime outLen encUnary encUnary)
+    (hencode : ∀ n, IsRandPrefixFreeEncoding (ProbComp.eval (seed n))
+      (fun key (q : {w : List Bool // valid n w = true}) => encode n key q.val) (ε n : ℝ≥0∞))
+    (htarget : ∀ n key, key ∈ (ProbComp.eval (seed n)).support →
+      ∀ q, valid n q = true → targetValid n (encode n key q) = true)
+    (hε : Negligible ε) (hF : PrefixFreePseudorandomFunctionOn targetValid outLen F) :
+    Game.Indistinguishable
+      (fun A n => ProbComp.eval (randomizedPrecompositionRealGame seed valid targetValid
+        encode outLen F A n))
+      (fun A n => ProbComp.eval (prfIdealGameOn valid outLen A n))
+      (IsOraclePPT (Operation := Unit) encBool) := by
+  intro A hA
+  have hB : IsPrefixFreeOraclePPT targetValid outLen
+      (guardedReduction seed valid encode outLen A) :=
+    isPrefixFreeOraclePPT_guardedReductionWith (finish := fun _ _ => Prod.fst)
+      hseed hvalid heval houtLen (by fun_prop) hA targetValid outLen
+  have hC := isPrefixFreeOraclePPT_guardedConflictDistinguisher hseed hvalid heval houtLen hA
+    targetValid outLen
+  obtain ⟨c, d, hbudget⟩ := hA.query_bounds
+  let Q (n : ℕ) := c * (n + 2) ^ d
+  have hQpoly : PolynomiallyBounded Q := by
+    unfold Q
+    fun_prop
+  have herror : Negligible (fun n => (Q n).choose 2 * ε n) := by
+    simpa only [mul_comm] using hε.mul_polynomiallyBounded hQpoly.choose_two
+  refine negligible_of_le (((hF.secure _ hB).add (hF.secure _ hC)).add herror) fun n => ?_
+  exact advantage_randomizedPrecomposition_le seed valid targetValid encode outLen F A n (Q n)
+    (ε n) (hencode n) (htarget n) (by simpa only [Q, List.length_nil, Nat.add_zero]
+      using (hbudget n []).1)
 
 end Cslib.Crypto.PRF
