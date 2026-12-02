@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.Composition
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Time
+public import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
@@ -118,6 +119,42 @@ theorem exists_artifact_time_bound :
     have := hS j
     dsimp only [artifact, countBound, ctx, Function.comp_apply] at *
     nlinarith
+
+/-- Maximum of a primitive clock over the keys of the actual job, both messages and the exact
+encryption tapes. This is a mathematical bound on the machine; the evaluator does not enumerate. -/
+@[expose] def encryptionMax (F : (ℕ × List Bool × Bool) × List Bool → ℕ)
+    (j : ModLinkGuessJob) : ℕ :=
+  listMax (fun k => listMax (fun tape => max (F ((j.primitive.n, k.1, false), tape))
+    (F ((j.primitive.n, k.1, true), tape))) (BitString.enumList j.primitive.encCoins))
+    (keys (Scheme.linkStateDecoder.decode j.saved))
+
+/-- Characterize the maximum by exactly the encryption inputs available to the traversal. -/
+theorem encryptionMax_le_iff {F : (ℕ × List Bool × Bool) × List Bool → ℕ}
+    {j : ModLinkGuessJob} {B : ℕ} :
+    encryptionMax F j ≤ B ↔ ∀ k ∈ keys (Scheme.linkStateDecoder.decode j.saved),
+      ∀ b, ∀ tape : List Bool, tape.length = j.primitive.encCoins →
+        F ((j.primitive.n, k.1, b), tape) ≤ B := by
+  constructor
+  · intro h k hk b tape ht
+    have hm := le_listMax (f := fun t => max (F ((j.primitive.n, k.1, false), t))
+      (F ((j.primitive.n, k.1, true), t))) (BitString.mem_enumList.mpr ht)
+    have hkey := le_listMax (f := fun k : List Bool × List Bool => listMax (fun t =>
+      max (F ((j.primitive.n, k.1, false), t)) (F ((j.primitive.n, k.1, true), t)))
+      (BitString.enumList j.primitive.encCoins)) hk
+    have hbit : F ((j.primitive.n, k.1, b), tape) ≤
+        max (F ((j.primitive.n, k.1, false), tape)) (F ((j.primitive.n, k.1, true), tape)) := by
+      cases b <;> first | exact le_max_left _ _ | exact le_max_right _ _
+    exact hbit.trans (hm.trans (hkey.trans h))
+  · intro h
+    apply listMax_le
+    intro k hk
+    exact listMax_le fun t ht =>
+      max_le (h k hk false t (BitString.mem_enumList.mp ht))
+        (h k hk true t (BitString.mem_enumList.mp ht))
+
+/-- Maximum secret width in the reconstructed key chain. -/
+@[expose] def keyWidth (j : ModLinkGuessJob) : ℕ :=
+  listMax (fun k => k.2.length) (keys (Scheme.linkStateDecoder.decode j.saved))
 
 end ModLinkGuessJob
 
@@ -245,6 +282,60 @@ theorem exists_dispatch_time_bound :
     by_cases h₃ : (spliceLayout (x.1.primitive, x.2.1.tail.tail)).1 = true <;>
     simp (config := { failIfUnchanged := false }) only [Bool.not_eq_true] at h₁ h₂ h₃ <;>
     simp only [h₁, h₂, h₃, Bool.false_eq_true, ite_false, ite_true] <;> omega
+
+/-- Adaptive primitive, choice and guess clocks at the inputs actually evaluated in one
+public-key test. -/
+@[expose] def testCost (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+    (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
+    (C : (ℕ × List Bool) × List Bool → ℕ) (E : (ℕ × List Bool × Bool) × List Bool → ℕ)
+    (G : (ℕ × List Bool × List Bool) × List Bool → ℕ)
+    (bit : Bool) (p : ModLeveledGuessTestInput) : ℕ :=
+  let c := ((p.1.1, encPublicKey p.1.2), p.2.2.2.take p.2.1)
+  let choice := evalCh c.1 c.2
+  let rest := p.2.2.2.drop p.2.1
+  let e := ((p.1.1, p.1.2.1.getD 0 [], if bit then choice.1.2 else choice.1.1), rest.take p.2.2.1)
+  let g := ((p.1.1, choice.2, false :: evalE e.1 e.2), rest.drop p.2.2.1)
+  (encModLeveledGuessTestInput p).length + C c + E e + G g
+
+/-- The original tagged guessing stage has a native certificate from its three actual callbacks.
+The fixed polynomials take only primitive data, and the actual tape and adversary state enter
+the dispatch bound linearly. -/
+theorem exists_guess_time_bound :
+    ∃ P D : ℕ → ℕ, PolynomiallyBounded P ∧ PolynomiallyBounded D ∧
+      ∀ (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+        (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
+        (evalGu : (ℕ × List Bool × List Bool) → List Bool → Bool)
+        (TC SC : (ℕ × List Bool) × List Bool → ℕ)
+        (TE SE : (ℕ × List Bool × Bool) × List Bool → ℕ)
+        (TG SG : (ℕ × List Bool × List Bool) × List Bool → ℕ),
+      ComputableInO (fun p => evalCh p.1 p.2) (encProd (encProd encUnary encBits) encBits)
+        (Encryption.encChoiceOut encBool) TC SC →
+      ComputableInO (fun p => evalE p.1 p.2) (encProd (encKeyedInput encBool) encBits)
+        encBits TE SE →
+      ComputableInO (fun p => evalGu p.1 p.2) (encProd (encKeyedInput encBits) encBits)
+        encBool TG SG →
+      let overhead := fun j => P (encModLinkGuessJob j).length *
+        (j.encryptionMax (fun p => (evalE p.1 p.2).length) + 1)
+      ComputableInO (fun x : ModLeveledGuessInput => x.1.guess evalCh evalE evalGu
+        x.2.1 x.2.2.1 x.2.2.2) encModLeveledGuessReplay encBool
+        (cost D (fun j => overhead j + ModLinkGuessJob.countBound
+          (Scheme.linkStateDecoder.decode j.saved) j.keyWidth * j.encryptionMax TE) TG
+          (testCost evalCh evalE TC TE TG) evalE)
+        (cost D (fun j => overhead j + j.encryptionMax SE) SG
+          (testCost evalCh evalE SC SE SG) evalE) := by
+  obtain ⟨P, hP, ha⟩ := ModLinkGuessJob.exists_artifact_time_bound
+  obtain ⟨D, hD, hd⟩ := exists_dispatch_time_bound
+  refine ⟨P, D, hP, hD, ?_⟩
+  intro evalCh evalE evalGu TC SC TE SE TG SG hc he hg
+  refine hd evalCh evalE evalGu _ _ TG SG _ _ ?_ hg ?_
+  · apply ha evalE TE SE he (ModLinkGuessJob.encryptionMax TE) (ModLinkGuessJob.encryptionMax SE)
+      (ModLinkGuessJob.encryptionMax (fun p => (evalE p.1 p.2).length)) ModLinkGuessJob.keyWidth
+    · exact fun _ _ hk => le_listMax (f := fun k : List Bool × List Bool => k.2.length) hk
+    · exact fun j => (ModLinkGuessJob.encryptionMax_le_iff (F := TE) (j := j)).mp le_rfl
+    · exact fun j => (ModLinkGuessJob.encryptionMax_le_iff (F := SE) (j := j)).mp le_rfl
+    · exact fun j => (ModLinkGuessJob.encryptionMax_le_iff
+        (F := fun p => (evalE p.1 p.2).length) (j := j)).mp le_rfl
+  · exact computableInO_publicKeyGameCoins evalCh evalE evalGu TC SC TE SE TG SG hc he hg
 
 end ModLeveledGuessInput
 
