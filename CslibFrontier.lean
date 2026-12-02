@@ -8681,6 +8681,7 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.CoefficientDegree
 public import CslibFrontier.Foundations.Algebra.Quaternion.BpInfinity
 public import CslibFrontier.Foundations.Data.MvPolynomial.PDerivDegree
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
+public import CslibFrontier.Tactic.RealizePPT
 public import CslibFrontier.Computability.Circuit.Monotone.Clique.LogarithmicPetals
 public import CslibFrontier.Computability.Communication.Lifting.GeneralDiscrepancyLifting
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Normalization.Twist
