@@ -4692,6 +4692,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Fin
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Hardwire
 public import CslibFrontier.Computability.PolyTime.CommonCountingAccum
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.PlaneWord.Hardness
+public import CslibFrontier.Crypto.Protocols.Groth16
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Checker
 public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapshot.LinearizationChunks
 public import CslibFrontier.Computability.PropertyTesting.Monotonicity.EdgeTester
