@@ -124,6 +124,13 @@ theorem bitLength_add_le (m n : ℕ) : bitLength (m + n) ≤ bitLength m + bitLe
   rw [bitLength_le_iff (by have := one_le_bitLength m; omega), pow_add]
   nlinarith [lt_two_pow_bitLength m, lt_two_pow_bitLength n]
 
+/-- Adding two naturals increases the bit length by at most one over the longer operand. -/
+theorem bitLength_add_le_max (m n : ℕ) :
+    bitLength (m + n) ≤ max (bitLength m) (bitLength n) + 1 := by
+  have := Nat.size_add_le_max m n
+  simp only [bitLength_eq_max_size]
+  omega
+
 theorem bitLength_mul_le (m n : ℕ) : bitLength (m * n) ≤ bitLength m + bitLength n := by
   rw [bitLength_le_iff (by have := one_le_bitLength m; omega), pow_add]
   exact mul_lt_mul'' (lt_two_pow_bitLength m) (lt_two_pow_bitLength n) (Nat.zero_le _)

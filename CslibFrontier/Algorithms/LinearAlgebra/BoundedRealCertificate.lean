@@ -110,8 +110,9 @@ namespace Cslib.LinearAlgebra
 /-! ### Block layout -/
 
 /-- Laying out a matrix indexed by `Fin k ⊕ Fin l` as `k + l` rows through `finSumFinEquiv`, and
-reading them back with `ofLists`, gives the matrix. -/
-private theorem submatrix_ofLists_ofFn {α : Type*} [Zero α] {k l : ℕ}
+reading them back with `ofLists`, gives the matrix. The bounded-real and positive-real rows
+(`RatLTI.boundedRealRows`, `RatLTI.positiveRealRows`) are laid out this way. -/
+theorem submatrix_ofLists_ofFn {α : Type*} [Zero α] {k l : ℕ}
     (M : Matrix (Fin k ⊕ Fin l) (Fin k ⊕ Fin l) α) :
     (ofLists (k + l) (k + l) (List.ofFn fun i => List.ofFn fun j =>
         M (finSumFinEquiv.symm i) (finSumFinEquiv.symm j))).submatrix
@@ -280,12 +281,19 @@ end BoundedRealCert
 private theorem I_mul_I_eq : (I : ℂ) * I = (-1 : ℚ) • (1 : ℂ) + (0 : ℚ) • I := by simp
 
 /-- `ℚ(i) → ℂ`, sending the generator to `I`. -/
-private noncomputable def toComplex : QuadraticAlgebra ℚ (-1) 0 →ₐ[ℚ] ℂ :=
+noncomputable def toComplex : QuadraticAlgebra ℚ (-1) 0 →ₐ[ℚ] ℂ :=
   QuadraticAlgebra.lift ⟨I, I_mul_I_eq⟩
 
-private theorem toComplex_apply (z : QuadraticAlgebra ℚ (-1) 0) :
+/-- `toComplex ⟨a, b⟩ = a + b I`. -/
+theorem toComplex_apply (z : QuadraticAlgebra ℚ (-1) 0) :
     toComplex z = ((z.re : ℝ) : ℂ) + ((z.im : ℝ) : ℂ) * I := by
   simp [toComplex, Rat.smul_def]
+
+/-- `toComplex` commutes with conjugation. -/
+theorem toComplex_star (z : QuadraticAlgebra ℚ (-1) 0) :
+    toComplex (star z) = star (toComplex z) := by
+  rw [toComplex_apply, toComplex_apply, QuadraticAlgebra.re_star, QuadraticAlgebra.im_star]
+  apply Complex.ext <;> simp
 
 /-- The norm of `ℚ(i)` is the squared modulus. -/
 private theorem normSq_toComplex (z : QuadraticAlgebra ℚ (-1) 0) :
@@ -295,7 +303,7 @@ private theorem normSq_toComplex (z : QuadraticAlgebra ℚ (-1) 0) :
   ring
 
 /-- `evalImag` is the value of the polynomial at `i ω`. -/
-private theorem aeval_evalImag (cs : List ℚ) (ω : ℚ) :
+theorem aeval_evalImag (cs : List ℚ) (ω : ℚ) :
     aeval (((ω : ℝ) : ℂ) * I) (ofCoeffList cs) = toComplex (evalImag cs ω) := by
   rw [toComplex_apply, aeval_evenOdd, RatLTI.aeval_sq_ratCast, RatLTI.aeval_sq_ratCast]
   simp only [evalImag]
@@ -338,10 +346,10 @@ Here `‖v‖²` is the sum of the norms in `ℚ(i)` of the entries of `v`. -/
       w.outNormSq G)
 
 /-- Entry `j` of the phasor, in `ℚ(i)`. -/
-private def entry (j : ℕ) : QuadraticAlgebra ℚ (-1) 0 := ⟨w.re.getD j 0, w.im.getD j 0⟩
+@[expose] def entry (j : ℕ) : QuadraticAlgebra ℚ (-1) 0 := ⟨w.re.getD j 0, w.im.getD j 0⟩
 
 /-- Entry `i` of `χ(i ω) H(i ω) v = Σⱼ num_ij(i ω) vⱼ`, in `ℚ(i)`. -/
-private def response (i : Fin p) : QuadraticAlgebra ℚ (-1) 0 :=
+@[expose] def response (i : Fin p) : QuadraticAlgebra ℚ (-1) 0 :=
   ∑ j : Fin m, evalImag (G.numCoeffs i j) w.ω * w.entry j
 
 private theorem outNormSq_eq : w.outNormSq G = ∑ i, QuadraticAlgebra.norm (w.response G i) := by
@@ -357,7 +365,8 @@ private theorem check_eq (γsq : ℚ) :
 
 variable {w G}
 
-private theorem vec_eq (j : Fin m) : w.vec m j = toComplex (w.entry j) := by
+/-- Entry `j` of the phasor `v` is the image of `entry j`. -/
+theorem vec_eq (j : Fin m) : w.vec m j = toComplex (w.entry j) := by
   simp [vec, entry, toComplex_apply]
 
 private theorem sq_norm_vec :
@@ -370,7 +379,7 @@ private theorem sq_norm_vec :
 
 /-- The response at a witness point, exactly over `ℚ(i)`: entry `i` of `H(i ω) v` is the image in
 `ℂ` of `Σⱼ num_ij(i ω) vⱼ`, divided by `χ(i ω)`. -/
-private theorem transferFunction_mulVec_apply (h : G.pointOk ⟨0, none⟩ w.ω = true) (i : Fin p) :
+theorem transferFunction_mulVec_apply (h : G.pointOk ⟨0, none⟩ w.ω = true) (i : Fin p) :
     (G.toSystem.transferFunction (((w.ω : ℝ) : ℂ) * I) *ᵥ w.vec m) i =
       toComplex (w.response G i) / aeval (((w.ω : ℝ) : ℂ) * I) (ofCoeffList G.charCoeffs) := by
   obtain ⟨hc, -, hχ, -, -⟩ := G.pointOk_sound h

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhp
+import CslibFrontier.Computability.WordRAM.FlatEndpoint
 import CslibFrontier.Computability.WordRAM.Width
 
 /-!
@@ -685,19 +686,13 @@ trivial 1-instruction `[.halt outReg]` stub. -/
 theorem subroutineCode_program_ne_halt (c U V w n_max : ℕ) :
     (subroutineCode c U V w n_max).code.program outReg ≠ [.halt outReg] ∧
     (subroutineCode c U V w n_max).initFresh.program outReg ≠ [.halt outReg] := by
-  have hpos : ∀ t : Code .exact rWhp, 1 ≤ t.size := by
-    intro t
-    induction t with
-    | seq _ _ ih _ => simp only [Code.size]; omega
-    | _ => simp only [Code.size]; omega
-  have h_ne : ∀ s : Code .exact rWhp, s.program outReg ≠ [.halt outReg] := by
-    intro s heq
+  obtain ⟨hop, hinit⟩ := subroutineCode_size_pos c U V w n_max
+  have ne_halt (s : Code .exact rWhp) (hs : 0 < s.size) : s.program outReg ≠ [.halt outReg] := by
+    intro heq
     have hlen := congrArg List.length heq
-    have hs := hpos s
-    simp only [Code.program, List.length_append, Code.length_assemble, List.length_singleton]
-      at hlen
+    simp only [Code.length_program, List.length_singleton] at hlen
     omega
-  exact ⟨h_ne _, h_ne _⟩
+  exact ⟨ne_halt _ hop, ne_halt _ hinit⟩
 
 end CslibFrontierTests.DataStructure.SuccinctDictionaryWhp
 

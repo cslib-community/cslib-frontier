@@ -382,16 +382,8 @@ theorem isQueryBounded_cascadeChildChallengeWithIndex
     (by simp)
   unfold cascadeChildChallengeAtProgram
   apply (OracleComp.isCostBounded_map_iff _ _ _).mpr
-  refine OracleComp.IsCostBounded.run_interpret (fun query state => ?_) hbudget _
-  cases query with
-  | inl k =>
-    change ((StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))).run state).IsQueryBounded 0
-    rw [StateT.run_lift, bind_pure_comp]
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (ProbOracleComp.IsQueryBounded.sample _)
-  | inr request =>
-    exact isQueryBounded_cascadeChildChallengeHandler family width n count selected keys
-      request state
+  exact ProbOracleComp.IsCostBounded.run_interpret
+    (isQueryBounded_cascadeChildChallengeHandler family width n count selected keys) hbudget _
 
 /-- Local key and answer sampling consumes no external queries. The challenge channel forwards
 at most one external query per client query. -/

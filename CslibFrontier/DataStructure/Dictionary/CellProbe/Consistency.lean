@@ -60,8 +60,10 @@ hold.
   `MetaTree.quarter_fanout_le_sum_prob_isGoodSeg`: qualification, consistency, and Claim 4.1.
 * `insertQueryDeleteDist_eq_bind_keyVals`, `insertDeleteDist_eq_bind_keyVals`,
   `map_ops_uniformOfFintype_hardKeyValSeed`, `map_modeOps_uniformOfFintype_hardKeyValSeed`,
-  `HardKeyValSeed.run_take_modeOps_fst`: global-value reparametrization and prefix state
-  characterization of `insertQueryDeleteDist` and `insertDeleteDist`.
+  `HardKeyValSeed.run_take_modeOps_fst`, `HardKeyValSeed.windowDict_eq_ite`,
+  `HardKeyValSeed.decodeDict_memAt_modeOps`, `HardKeyValSeed.activeKeys_add`, `dom_ite_eq`:
+  global-value reparametrization and decoded prefix-state characterizations of
+  `insertQueryDeleteDist` and `insertDeleteDist`.
 
 ## References
 
@@ -623,6 +625,77 @@ theorem HardKeyValSeed.length_take_modeOps (withQueries : Bool) {U V n t : ℕ}
       n + modeStride withQueries * t := by
   rw [List.length_take, s.length_modeOps, Nat.min_eq_left]
   exact Nat.add_le_add_left (Nat.mul_le_mul_left _ ht) n
+
+open Classical in
+/-- Domain of an indicator dictionary `u ↦ if u ∈ S then some (kv u).val else none` is `S`. -/
+theorem dom_ite_eq {U V : ℕ} (S : Finset (Fin U)) (kv : Fin U → Fin V) :
+    Dictionary.dom (fun u => if u ∈ S then some (kv u).val else none) = S :=
+  Finset.ext fun u => by by_cases hu : u ∈ S <;> simp [hu]
+
+open Classical in
+/-- Pointwise indicator form of `windowDict` for a `HardKeyValSeed`. -/
+theorem HardKeyValSeed.windowDict_eq_ite {U V n t : ℕ} (s : HardKeyValSeed U V n)
+    (ht : t ≤ n) :
+    (windowDict s.permKeyEmb (fun idx => s.kv (s.permKeyEmb idx)) t ht).val =
+      fun u => if u ∈ s.activeKeys t ht then some (s.kv u).val else none := by
+  rw [windowDict_coe]; funext u; split_ifs with hu
+  · obtain ⟨k, _, rfl⟩ := Finset.mem_map.mp hu
+    rw [dictOfEmb_apply_self, windowVals_apply, windowEmb_apply]
+  · exact dictOfEmb_apply_eq_none _ _ fun k heq =>
+      hu (Finset.mem_map.mpr ⟨k, Finset.mem_univ k, heq⟩)
+
+open Classical in
+/-- Decoded dictionary at meta-step `t ≤ n` of `s.modeOps withQueries`. -/
+theorem HardKeyValSeed.decodeDict_memAt_modeOps (withQueries : Bool) {U V n t cells w : ℕ}
+    {D_det : IndexedScheme (Dynamic.Op U) Dynamic.Op.Result cells w}
+    (hcorr : ∀ ops ∈ validHistoriesUpTo U V n (modeHorizon withQueries n + 1),
+      (D_det.runSeq ops).1 = ((Dynamic.spec U V n).run (Dictionary.empty U) ops).2)
+    (s : HardKeyValSeed U V n) (ht : t ≤ n) :
+    decodeDict D_det (n + modeStride withQueries * t)
+        (memAt D_det (s.modeOps withQueries) (n + modeStride withQueries * t)) =
+      fun u => if u ∈ s.activeKeys t ht then some (s.kv u).val else none := by
+  have hlen := s.length_take_modeOps withQueries ht
+  have hdec := decodeDict_runSeq_eq hcorr (s.validHistory_take_modeOps withQueries ht)
+    (by rw [hlen]; exact Nat.add_le_add_left (Nat.mul_le_mul_left _ ht) n)
+  rw [hlen] at hdec
+  exact hdec.trans ((s.run_take_modeOps_fst withQueries ht).trans (s.windowDict_eq_ite ht))
+
+/-- Advancing the active window by `m` meta-operations deletes `segDeletedKeys` and inserts
+`insertedSet`. -/
+theorem HardKeyValSeed.activeKeys_add {U V n t₀ m : ℕ} (s : HardKeyValSeed U V n)
+    (ht₀ : t₀ + m ≤ n) :
+    s.activeKeys (t₀ + m) ht₀ =
+      (s.activeKeys t₀ (by omega) \
+        Finset.univ.image (segDeletedKeys s.keys s.delPerm t₀ m ht₀)) ∪
+      s.insertedSet t₀ m ht₀ := by
+  have hdel (r : Fin m) : segDeletedKeys s.keys s.delPerm t₀ m ht₀ r =
+      s.permKeyEmb ⟨t₀ + r.val, by omega⟩ := by
+    simp only [segDeletedKeys_apply, HardKeyValSeed.permKeyEmb, Function.Embedding.trans_apply,
+      Equiv.coe_toEmbedding]
+    rw [liftDelPerm_apply_lt s.delPerm (by omega)]
+  have hins (r : Fin m) : segInsertedKeys s.keys t₀ m ht₀ r =
+      s.permKeyEmb ⟨n + t₀ + r.val, by omega⟩ := by
+    simp only [segInsertedKeys_apply, HardKeyValSeed.permKeyEmb, Function.Embedding.trans_apply,
+      Equiv.coe_toEmbedding]
+    rw [liftDelPerm_apply_ge s.delPerm (by omega) (by omega)]
+    exact congrArg s.keys (Fin.ext (by dsimp; omega))
+  ext u
+  simp only [HardKeyValSeed.activeKeys, HardKeyValSeed.insertedSet, Finset.mem_map,
+    Finset.mem_union, Finset.mem_sdiff, Finset.mem_image, Finset.mem_univ, true_and,
+    windowEmb_apply, hdel, hins]
+  constructor
+  · rintro ⟨k, rfl⟩
+    by_cases hk : k.val < n - m
+    · refine Or.inl ⟨⟨⟨m + k.val, by omega⟩, congrArg s.permKeyEmb (Fin.ext (by dsimp; omega))⟩,
+        fun ⟨r, hr⟩ => by
+          have := congrArg Fin.val (s.permKeyEmb.injective hr); dsimp at this; omega⟩
+    · exact Or.inr ⟨⟨k.val - (n - m), by omega⟩,
+        congrArg s.permKeyEmb (Fin.ext (by dsimp; omega))⟩
+  · rintro (⟨⟨k, rfl⟩, hnotD⟩ | ⟨r, rfl⟩)
+    · have hge : m ≤ k.val := by
+        by_contra hlt; exact hnotD ⟨⟨k.val, by omega⟩, congrArg s.permKeyEmb (Fin.ext rfl)⟩
+      exact ⟨⟨k.val - m, by omega⟩, congrArg s.permKeyEmb (Fin.ext (by dsimp; omega))⟩
+    · exact ⟨⟨n - m + r.val, by omega⟩, congrArg s.permKeyEmb (Fin.ext (by dsimp; omega))⟩
 
 /-- Segment slice `[t₀, t₀ + m)` of `s.modeOps withQueries` equals `s.modeCandidateOps` on the true
 inserted key set `s.insertedSet t₀ m ht`. -/

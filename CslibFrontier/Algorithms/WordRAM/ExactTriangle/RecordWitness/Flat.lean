@@ -32,11 +32,12 @@ theorem entryProgram_fixed : (entryProgram.program Reg.found).length ≤ 133120 
     ¬(entryProgram.program Reg.found).ReadsWidth := by
   constructor
   · simp only [Code.program, List.length_append, Code.length_assemble,
-      List.length_singleton, entryProgram, Code.size, produce, RecordProduct.produce,
+      List.length_singleton, entryProgram, Program.Code.size, produce, RecordProduct.produce,
       program, Code.size_rename]
     have hc := RecordProduct.program_fixed.1
     have hp := Instances.program_fixed.1
     have hs := consume_fixed.1
+    simp only [Code.size] at hc hp hs ⊢
     omega
   · apply Code.not_readsWidth_program
     simp only [entryProgram, Code.ReadsWidth, produce, RecordProduct.produce,
