@@ -24,7 +24,7 @@ notation (`α • g` for textbook `g ^ α` and `pair π (pk + x • g₂)` for `
 
 ## Construction
 
-Given `P : Params G₁ G₂ GT` with generators `g₁ : G₁`, `g₂ : G₂`, target generator
+Given `P : Params q G₁ G₂ GT` with generators `g₁ : G₁`, `g₂ : G₂`, target generator
 `target := P.pair P.g₁ P.g₂`, and secret key `s : ZMod q`:
 
 * **Public key (`Params.pk`):** `s • P.g₂`.
@@ -37,13 +37,14 @@ Given `P : Params G₁ G₂ GT` with generators `g₁ : G₁`, `g₂ : G₂`, ta
 ## Scope
 
 * **Algebraic correctness, uniqueness & `PMF` uniformity:** We prove completeness
-  (`verify_eval_proof`), unconditional uniqueness across all inputs `x : ZMod q` including `x = -s`
+  (`verify_eval_proof`), uniqueness across all inputs `x : ZMod q` (including `x = -s`) for every
+  honest-form public key `P.pk s = s • P.g₂` (covering all `pk : G₂` when `P.g₂` generates `G₂`)
   under left non-degeneracy and `P.target ≠ 0` (`verify_unique`, `verify_iff_evalWithProof`), the
   exact `q`-SDH / `q`-DBDHI algebraic witness relations (`sdh_witness_of_verify`,
   `dbdhi_witness_of_verify`), injectivity (`eval_injective`), and exact uniformity of
-  `P.eval s x` over `P.nonzeroTargetSpan` (`⟨P.target⟩ \ {0}` when `P.target ≠ 0`, and `GT \ {0}`
-  when `Fintype.card GT = q`) under uniform valid `x` or uniform valid `s`
-  (`map_eval_validInputs`, `map_eval_validSecrets`).
+  `P.eval s x` over `P.nonzeroTargetSpan` (`⟨P.target⟩ \ {0}` when `q` is prime and
+  `P.target ≠ 0`, and `GT \ {0}` when `Fintype.card GT = q`) under uniform valid `x` or uniform
+  valid `s` (`map_eval_validInputs`, `map_eval_validSecrets`).
 * **Out of scope:** Computational pseudorandomness under the `q`-Decisional Bilinear
   Diffie–Hellman Inversion (`q`-DBDHI) assumption and word-level PPT pairing machines are not
   formalized here.
@@ -63,8 +64,8 @@ Given `P : Params G₁ G₂ GT` with generators `g₁ : G₁`, `g₂ : G₂`, ta
   verification interface.
 * `Cslib.Crypto.DodisYampolskiyVRF.Params.nonzeroTargetSpan`,
   `Cslib.Crypto.DodisYampolskiyVRF.validInputs`: the `(ZMod q)ˣ`-orbit
-  `{u • P.target | u ∈ (ZMod q)ˣ}` (equal to `⟨P.target⟩ \ {0}` when `P.target ≠ 0`) and
-  admissible input set `{x | s + x ≠ 0}`.
+  `{u • P.target | u ∈ (ZMod q)ˣ}` (equal to `⟨P.target⟩ \ {0}` when `q` is prime and
+  `P.target ≠ 0`) and admissible input set `{x | s + x ≠ 0}`.
 
 ## Main results
 
@@ -77,14 +78,14 @@ Given `P : Params G₁ G₂ GT` with generators `g₁ : G₁`, `g₂ : G₂`, ta
   exact `q`-DBDHI and `q`-SDH equations implied by verification.
 * `Cslib.Crypto.DodisYampolskiyVRF.Params.verify_unique`,
   `Cslib.Crypto.DodisYampolskiyVRF.Params.verify_iff_evalWithProof`:
-  unconditional output and proof uniqueness for all `x : ZMod q` under left non-degeneracy
-  and `P.target ≠ 0`.
+  output and proof uniqueness across all `x : ZMod q` for every honest-form public key
+  `P.pk s = s • P.g₂` under left non-degeneracy and `P.target ≠ 0`.
 * `Cslib.Crypto.DodisYampolskiyVRF.Params.eval_injective`,
   `Cslib.Crypto.DodisYampolskiyVRF.Params.map_eval_validInputs`,
   `Cslib.Crypto.DodisYampolskiyVRF.Params.map_eval_validSecrets`,
   `Cslib.Crypto.DodisYampolskiyVRF.Params.nonzeroTargetSpan_eq_erase_zero`:
   injectivity and exact `PMF` uniformity over `⟨P.target⟩ \ {0}` (and `GT \ {0}` for
-  prime-order `GT`) whenever `P.target ≠ 0`.
+  prime-order `GT`) whenever `q` is prime and `P.target ≠ 0`.
 -/
 
 public section
@@ -92,7 +93,6 @@ public section
 namespace Cslib.Crypto.DodisYampolskiyVRF
 
 open Cslib.Probability
-open scoped ENNReal
 
 /-! ### Parameters, outputs, and core VRF operations -/
 
@@ -146,7 +146,7 @@ variable {q : ℕ} {G₁ G₂ GT : Type*} [AddCommGroup G₁] [AddCommGroup G₂
   (s + x)⁻¹ • P.g₁
 
 /-- Total VRF evaluation with proof, returning `none` at the forbidden point `s + x = 0`. -/
-@[expose] def evalWithProof [DecidableEq (ZMod q)] (s x : ZMod q) : Option (VRFOut GT G₁) :=
+@[expose] def evalWithProof (s x : ZMod q) : Option (VRFOut GT G₁) :=
   if s + x = 0 then none else some { value := P.eval s x, proof := P.proof s x }
 
 /-- Verification predicate for `(y, π)` at input `x` against public key `pk`:
@@ -161,7 +161,7 @@ instance [DecidableEq GT] (pk : G₂) (x : ZMod q) (y : GT) (π : G₁) :
 
 /-- Total `evalWithProof` returns `some out` if and only if `s + x ≠ 0` and `out` holds
 `(eval s x, proof s x)`. -/
-theorem evalWithProof_eq_some_iff [DecidableEq (ZMod q)] (s x : ZMod q) (out : VRFOut GT G₁) :
+theorem evalWithProof_eq_some_iff (s x : ZMod q) (out : VRFOut GT G₁) :
     P.evalWithProof s x = some out ↔
       s + x ≠ 0 ∧ out = { value := P.eval s x, proof := P.proof s x } := by
   simp only [evalWithProof]
@@ -224,7 +224,7 @@ theorem verify_eval_proof {s x : ZMod q} (hadd : s + x ≠ 0) :
 
 /-- Under left non-degeneracy, any valid `(y, π)` at an admissible input `s + x ≠ 0` must equal
 `(eval s x, proof s x)`. -/
-theorem verify_eq_eval_proof (hnd : P.LeftNondegenerate) {s x : ZMod q} (hadd : s + x ≠ 0)
+private theorem verify_eq_eval_proof (hnd : P.LeftNondegenerate) {s x : ZMod q} (hadd : s + x ≠ 0)
     {y : GT} {π : G₁} (hv : P.verify (P.pk s) x y π) :
     y = P.eval s x ∧ π = P.proof s x := by
   have hsdh := P.sdh_witness_of_verify hnd hv
@@ -236,9 +236,9 @@ theorem verify_eq_eval_proof (hnd : P.LeftNondegenerate) {s x : ZMod q} (hadd : 
   refine ⟨?_, hpi⟩
   rw [← hv.right, hpi, proof, eval, LinearMap.map_smul, LinearMap.smul_apply, target]
 
-/-- **Unconditional VRF uniqueness** across all inputs `x : ZMod q` (including `x = -s`): under
-left non-degeneracy and `P.target ≠ 0`, any two verifying pairs `(y₁, π₁)` and `(y₂, π₂)` for the
-same `(pk s, x)` are equal. -/
+/-- **VRF uniqueness** across all inputs `x : ZMod q` (including `x = -s`): under left
+non-degeneracy and `P.target ≠ 0`, any two verifying pairs `(y₁, π₁)` and `(y₂, π₂)` for the
+same honest-form `(pk s, x)` are equal. -/
 theorem verify_unique (hnd : P.LeftNondegenerate) (hz : P.target ≠ 0) (s x : ZMod q)
     {y₁ y₂ : GT} {π₁ π₂ : G₁} (hv₁ : P.verify (P.pk s) x y₁ π₁)
     (hv₂ : P.verify (P.pk s) x y₂ π₂) :
@@ -251,8 +251,8 @@ theorem verify_unique (hnd : P.LeftNondegenerate) (hz : P.target ≠ 0) (s x : Z
 
 /-- Under left non-degeneracy and `P.target ≠ 0`, `verify (pk s) x y π` holds if and only if
 `evalWithProof s x = some { value := y, proof := π }`. -/
-theorem verify_iff_evalWithProof [DecidableEq (ZMod q)] (hnd : P.LeftNondegenerate)
-    (hz : P.target ≠ 0) (s x : ZMod q) (y : GT) (π : G₁) :
+theorem verify_iff_evalWithProof (hnd : P.LeftNondegenerate) (hz : P.target ≠ 0)
+    (s x : ZMod q) (y : GT) (π : G₁) :
     P.verify (P.pk s) x y π ↔ P.evalWithProof s x = some { value := y, proof := π } := by
   constructor
   · intro hv
@@ -263,9 +263,7 @@ theorem verify_iff_evalWithProof [DecidableEq (ZMod q)] (hnd : P.LeftNondegenera
       exact ⟨hadd, by rw [hy, hpi]⟩
   · intro heval
     obtain ⟨hadd, hEq⟩ := (P.evalWithProof_eq_some_iff s x { value := y, proof := π }).mp heval
-    have hy : y = P.eval s x := congrArg VRFOut.value hEq
-    have hpi : π = P.proof s x := congrArg VRFOut.proof hEq
-    rw [hy, hpi]
+    cases hEq
     exact P.verify_eval_proof hadd
 
 /-- Injectivity of `P.eval s` on `ZMod q` whenever `P.target ≠ 0`. -/
@@ -297,7 +295,8 @@ variable {G₁ G₂ GT : Type*} [AddCommGroup G₁] [AddCommGroup G₂] [AddComm
   [Module (ZMod q) G₁] [Module (ZMod q) G₂] [Module (ZMod q) GT] (P : Params q G₁ G₂ GT)
 
 /-- The `(ZMod q)ˣ`-orbit `{u • P.target | u ∈ (ZMod q)ˣ}` in `GT`, which equals
-`⟨P.target⟩ \ {0}` when `P.target ≠ 0` and `{0}` when `P.target = 0`. -/
+`⟨P.target⟩ \ {0}` when `q` is prime (`[Fact q.Prime]`) and `P.target ≠ 0`, and `{0}` when
+`P.target = 0`. -/
 @[expose] def nonzeroTargetSpan [DecidableEq GT] : Finset GT :=
   (Finset.univ : Finset (ZMod q)ˣ).image fun u => u • P.target
 
