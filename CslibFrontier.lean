@@ -1551,6 +1551,7 @@ public import CslibFrontier.DataStructure.KServer.Basic
 public import CslibFrontier.Computability.Complexity.Problems.STCON.Header
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.DifferenceAttachment
 public import CslibFrontier.Computability.Circuit.Boolean.PartialSynthesis
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SmallRegime
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.Pairs
 public import CslibFrontier.Foundations.Algebra.Covering.Basic
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Reduction
