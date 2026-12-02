@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictiona
 public import CslibFrontier.Foundations.Geometry.PointwiseCertificate
 
 /-!
-# The no-ports dictionary sources with the pointwise certificate proved
+# The no-ports dictionary bound from the lamp sources
 
 `Cslib.Circuits.PricedDictionarySources` takes the pointwise certificate
 [Anonymous, Theorem 17][Anonymous2026MonotoneCNF] as a hypothesis. Here it comes from
@@ -59,9 +59,10 @@ namespace Cslib.Circuits
 
 open Finset Real Filter Cslib.PartyTensor Cslib.Placement
 
-/-- **The dictionary sources with the certificate proved**, over an infinite field: lamp sources,
-and prices on the cones of their class. For unit centered sites `u_i` of a cone of the class,
-points `Z_f` and a dictionary, some priced space on the cone has
+/-- **Dictionary sources from the lamp sources.** An infinite field supplies prices on the cones
+of the lamp class. For unit centered sites `u_i` of a cone of the class,
+points `Z_f` and a Vandermonde dictionary with even site count and positive slot multiplicity,
+some priced space on the cone has
 
 * some Vandermonde matrix with exterior value at least `S - nearStar (1 + d / a) log² (d a)`, the
   slots of site `i` at `u_i` and the slot biases, where `S` is the star budget (the exterior
@@ -84,10 +85,11 @@ structure CertifiedDictionarySources (K : Type) [Field K] where
   sharing : ℝ
   sharing_nonneg : 0 ≤ sharing
   /-- Prices on the cones of the class. -/
-  pricing : ∀ (d a D L : ℕ) (Cn : Type) [MetricSpace Cn] (cone : CAT0.EuclideanCone Cn),
-    space.Mem Cn → ∀ u : Fin d → Cn, (∀ i, dist cone.tip (u i) = 1) → cone.Centered u →
+  pricing : ∀ (d a t D L : ℕ) (Cn : Type) [MetricSpace Cn] (cone : CAT0.EuclideanCone Cn),
+    Even d → 1 ≤ a → space.Mem Cn → ∀ u : Fin d → Cn,
+    (∀ i, dist cone.tip (u i) = 1) → cone.Centered u →
     ∀ (Z : Fin D → Cn) (A : Fin D → Finset (Fin (d * a))) (term : Fin L → Finset (Fin D)),
-    ∃ P : PricedSpace K Cn,
+    IsVandermondeDictionary K t A term → ∃ P : PricedSpace K Cn,
       (∃ v : Fin (d * a) → K, Function.Injective v ∧
         ((transportBudget (slotBias d a) - nearStar * ((1 + d / a) * log (d * a) ^ 2) : ℝ) :
           EReal) ≤
@@ -104,7 +106,8 @@ structure CertifiedDictionarySources (K : Type) [Field K] where
                 (binaryWeights (slotBias d a)) ≤
               ((B + sharing * √(log (2 * d)) * log (2 * L) : ℝ) : EReal)
 
-/-- **The no-ports dictionary bound from the certified sources.** The pointwise certificate
+/-- A conditional step of [Anonymous, Section 9][Anonymous2026MonotoneCNF] toward #8623.
+The pointwise certificate from the lamp sources
 (`Cslib.Placement.exists_certificate_eventually_of_lampSources`) supplies the sites and the
 suppliers of `Cslib.Circuits.PricedDictionarySources`. -/
 theorem noPortsDictionaryBound_of_certifiedDictionarySources {K : Type} [Field K]
@@ -125,7 +128,7 @@ theorem noPortsDictionaryBound_of_certifiedDictionarySources {K : Type} [Field K
       sharing_nonneg := S.sharing_nonneg
       exists_pricing := fun α η Cη hα hη hlt => ?_ }
   filter_upwards [hcert α η Cη hα hη hlt, eventually_ge_atTop 1] with d hd hd1
-  intro a t D L _ ha ht hD A term hdict
+  intro a t D L hde ha ht hD A term hdict
   -- The sites of the labels, at most `t ≤ d ^ α` of them each.
   set Ssite : Fin D → Finset (Fin d) := fun f => (A f).image siteOf
   have hSt (f : Fin D) : ((Ssite f).card : ℝ) ≤ (d : ℝ) ^ α :=
@@ -147,7 +150,7 @@ theorem noPortsDictionaryBound_of_certifiedDictionarySources {K : Type} [Field K
     · obtain ⟨Cn, _, cone, u, Z, hmem, hu, hcent, hZ, hpair⟩ :=
         hd (Fin D) Ssite ⟨⟨0, hD0⟩, (hdict.1 _).1.image _⟩ hSt (by simpa using hD)
       exact ⟨Cn, inferInstance, cone, u, Z, hmem, hu, hcent, fun f => by simpa using hZ f, hpair⟩
-  obtain ⟨P, h14, hup⟩ := S.pricing d a D L Cn cone hmem u hu hcent Z A term
+  obtain ⟨P, h14, hup⟩ := S.pricing d a t D L Cn cone hde ha hmem u hu hcent Z A term hdict
   refine ⟨Cn, inferInstance, P, u, cone.tip, fun f i => CAT0.pairing cone.tip (u i) (Z f),
     fun f => dist cone.tip (Z f), fun i => (dist_comm _ _).trans_le (hu i).le, fun f i => ?_,
     fun f k hk => hpair f (siteOf k) (mem_image.2 ⟨k, hk, rfl⟩), hZ, h14, hup⟩
