@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Tests for scripts/cache/ranged_artifact.py against a local server."""
+import errno
 import http.server
 import io
+import os
 from pathlib import Path
 import re
 import sys
@@ -9,6 +11,7 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.error
 from unittest.mock import patch
 import zipfile
 
@@ -36,7 +39,11 @@ class Server(http.server.ThreadingHTTPServer):
         super().__init__(("127.0.0.1", 0), Handler)
         self.blob, self.mode, self.requests, self.lock = blob, mode, [], threading.Lock()
         self.cut = set()
-        threading.Thread(target=self.serve_forever, daemon=True).start()
+        threading.Thread(target=self.serve_forever, args=(0.01,), daemon=True).start()
+
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exception(), (BrokenPipeError, ConnectionResetError)):
+            super().handle_error(request, client_address)
 
     @property
     def url(self) -> str:
@@ -71,6 +78,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         if server.mode == "slow" and large:
             time.sleep(0.3)
+        if server.mode == "refuse-last" and large and last >= len(server.blob) // 2:
+            self.send_error(403)
+            return
         if server.mode == "shifted":
             first, last = first + 1, last + 1
         data = server.blob[first:last + 1]
@@ -79,6 +89,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.send_header("ETag", '"v1"')
         self.end_headers()
+        if server.mode == "refuse-last" and large:
+            for index in range(0, len(data), 16 * 1024):  # the other part takes over 3 seconds
+                self.wfile.write(data[index:index + 16 * 1024])
+                self.wfile.flush()
+                time.sleep(0.1)
+            return
         self.wfile.write(data[:len(data) // 2] if cut else data)
         if cut:
             self.close_connection = True
@@ -143,6 +159,67 @@ class RangedArtifactTests(unittest.TestCase):
 
     def test_a_part_that_keeps_failing_makes_the_artifact_unavailable(self):
         self.assert_unavailable("cut short", self.serve(mode="cut-always"), workers=2)
+
+    def parts_requested(self, server):
+        return [request for request in server.requests
+                if request[1] - request[0] >= ranged.TAIL_BYTES][1:]  # without the zip directory
+
+    def test_a_connection_that_cannot_be_opened_is_retried(self):
+        server = self.serve()
+        opened, failed = ranged.urllib.request.urlopen, []
+
+        def flaky(request, **arguments):
+            first, last = map(int, request.headers["Range"][len("bytes="):].split("-"))
+            if last - first > ranged.TAIL_BYTES and first not in failed:
+                failed.append(first)
+                raise urllib.error.URLError("connection reset")
+            return opened(request, **arguments)
+        with patch.object(ranged.urllib.request, "urlopen", flaky):
+            self.fetch(server, workers=2)
+        self.assertEqual(len(failed), 2)  # each part's first connection
+        self.assertEqual((self.destination / "build.tar.gz").read_bytes(), ARCHIVE)
+
+    def test_a_connection_that_never_opens_makes_the_artifact_unavailable(self):
+        server = self.serve()
+        opened, attempts = ranged.urllib.request.urlopen, []
+
+        def down(request, **arguments):
+            first, last = map(int, request.headers["Range"][len("bytes="):].split("-"))
+            if last - first > ranged.TAIL_BYTES:
+                attempts.append(first)
+                raise urllib.error.URLError("connection refused")
+            return opened(request, **arguments)
+        with patch.object(ranged.urllib.request, "urlopen", down):
+            self.assert_unavailable("a range request failed: .*connection refused", server,
+                                    workers=1)
+        self.assertEqual(len(attempts), ranged.ATTEMPTS)
+
+    def test_a_failed_write_is_not_retried_over_the_network(self):
+        server = self.serve()
+
+        def full(*_):
+            raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+        with patch.object(ranged.os, "pwrite", full):
+            self.assert_unavailable("writing build.tar.gz failed: .*No space left", server, workers=2)
+        self.assertLessEqual(len(self.parts_requested(server)), 2)  # one request per part
+
+    def test_a_file_that_cannot_be_created_makes_the_artifact_unavailable(self):
+        (self.destination / "build.tar.gz").write_bytes(b"already here")
+        self.assert_unavailable("writing build.tar.gz failed", self.serve())
+        self.assertEqual((self.destination / "build.tar.gz").read_bytes(), b"already here")
+
+    def test_the_first_failed_part_stops_the_others(self):
+        server = self.serve(mode="refuse-last")
+        started = time.monotonic()
+        with patch.object(ranged, "CHUNK", 16 * 1024):
+            self.assert_unavailable("answered 403", server, workers=2)
+        self.assertLess(time.monotonic() - started, 2)
+
+    def test_directory_names_are_not_file_names(self):
+        for name in ("..", "."):
+            with self.subTest(name=name):
+                blob = bundle({name: b"data"})
+                self.assert_unavailable("unsafe file name", self.serve(blob), limits={name: 10})
 
     def test_a_server_that_ignores_ranges_is_unavailable(self):
         self.assert_unavailable("ignored the range", self.serve(mode="no-ranges"))

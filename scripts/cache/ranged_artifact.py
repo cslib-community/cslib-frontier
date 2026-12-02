@@ -11,7 +11,7 @@ against the limits it was given, and the caller validates their contents as it w
 other download. Every failure raises `Unavailable`, after which the caller may fall back to
 `gh run download`; `fetch` leaves the destination's files for the caller to delete.
 """
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import http.client
 import io
 import os
@@ -44,6 +44,10 @@ class Unavailable(RuntimeError):
     """The artifact could not be downloaded this way."""
 
 
+class _WriteFailed(Exception):
+    """Writing to the destination failed; asking the server again would not help."""
+
+
 def need(condition: bool, message: str) -> None:
     if not condition:
         raise Unavailable(message)
@@ -64,6 +68,7 @@ def signed_url(repository: str, artifact_id: int, token: str, *, api: str = API)
         with urllib.request.build_opener(_NoRedirect).open(request, timeout=SOCKET_SECONDS):
             pass
     except urllib.error.HTTPError as response:
+        response.close()
         location = response.headers.get("Location", "")
         if response.code == 302 and location.startswith("https://"):
             return location
@@ -79,11 +84,16 @@ class Blob:
     def __init__(self, url: str, deadline: float):
         self.url, self.deadline, self.etag = url, deadline, None
         self.stop = threading.Event()
-        with self.open(0, 0) as response:
-            self.size = self.check(response, 0, 0)
-            self.etag = response.headers.get("ETag")
+        try:
+            with self.open(0, 0) as response:
+                self.size = self.check(response, 0, 0)
+                self.etag = response.headers.get("ETag")
+        except TRANSPORT as error:
+            raise Unavailable(f"a range request failed: {error}") from None
 
     def open(self, first: int, last: int):
+        """Request a range. A status other than success is final; `TRANSPORT` errors, which
+        the caller may retry, pass through."""
         need(not self.stop.is_set(), "the download was stopped")
         remaining = self.deadline - time.monotonic()
         need(remaining > 0, "the download ran out of time")
@@ -94,9 +104,8 @@ class Blob:
             return urllib.request.urlopen(urllib.request.Request(self.url, headers=headers),
                                           timeout=min(SOCKET_SECONDS, remaining))
         except urllib.error.HTTPError as response:
+            response.close()
             raise Unavailable(f"a range request was answered {response.code}") from None
-        except TRANSPORT as error:
-            raise Unavailable(f"a range request failed: {error}") from None
 
     @staticmethod
     def check(response, first: int, last: int) -> int:
@@ -121,7 +130,11 @@ class Blob:
         return data
 
     def copy(self, first: int, length: int, descriptor: int, offset: int) -> None:
-        """Write `length` bytes from `first` to `descriptor` at `offset`, resuming on errors."""
+        """Write `length` bytes from `first` to `descriptor` at `offset`.
+
+        A connection that cannot be opened or that breaks is replaced, resuming where the part
+        stopped, for at most ATTEMPTS requests. A failed write is not retried.
+        """
         done, buffer = 0, bytearray(CHUNK)
         view = memoryview(buffer)
         for attempt in range(ATTEMPTS):
@@ -134,10 +147,13 @@ class Blob:
                         count = response.readinto(view[:min(CHUNK, length - done)])
                         if not count:
                             break
-                        written = 0
-                        while written < count:
-                            written += os.pwrite(descriptor, view[written:count],
-                                                 offset + done + written)
+                        try:
+                            written = 0
+                            while written < count:
+                                written += os.pwrite(descriptor, view[written:count],
+                                                     offset + done + written)
+                        except OSError as error:
+                            raise _WriteFailed(str(error)) from None
                         done += count
             except TRANSPORT as error:
                 need(attempt + 1 < ATTEMPTS, f"a range request failed: {error}")
@@ -230,17 +246,20 @@ def fetch(repository: str, artifact_id: int, destination: Path, limits: dict[str
     blob = Blob(signed_url(repository, artifact_id, token, api=api), deadline)
     found = members(blob, limits)
     for name, (first, size, crc) in found.items():
-        need(Path(name).name == name, f"unsafe file name: {name!r}")
-        descriptor = os.open(destination / name,
-                             os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0),
-                             0o644)
+        need(name not in (".", "..") and Path(name).name == name, f"unsafe file name: {name!r}")
+        descriptor = None
         try:
+            descriptor = os.open(
+                destination / name,
+                os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o644)
             os.ftruncate(descriptor, size)
             pieces = parts(size, workers)
             with ThreadPoolExecutor(len(pieces)) as pool:
                 try:
-                    for result in [pool.submit(blob.copy, first + offset, length, descriptor,
-                                               offset) for offset, length in pieces]:
+                    # In order of completion, so that the first failure stops the other parts.
+                    for result in as_completed([
+                            pool.submit(blob.copy, first + offset, length, descriptor, offset)
+                            for offset, length in pieces]):
                         result.result()
                 finally:
                     # Also on an interrupt: the pool waits for its threads, which stop here.
@@ -249,8 +268,9 @@ def fetch(repository: str, artifact_id: int, destination: Path, limits: dict[str
             if size <= check_crc:
                 need(zlib.crc32(os.pread(descriptor, size, 0)) == crc,
                      f"{name} does not match its checksum")
-        except OSError as error:
+        except (OSError, _WriteFailed) as error:
             raise Unavailable(f"writing {name} failed: {error}") from None
         finally:
-            os.close(descriptor)
+            if descriptor is not None:
+                os.close(descriptor)
     return sum(size for _, size, _ in found.values())

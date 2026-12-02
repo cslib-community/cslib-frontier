@@ -954,6 +954,8 @@ class HandoffTests(unittest.TestCase):
                 ({"env": {}}, "no GH_TOKEN"),
                 ({"listing": {"artifacts": [other]}}, "exactly one artifact"),
                 ({"listing": {"artifacts": [match, match]}}, "exactly one artifact"),
+                ({"listing": {"artifacts": ["lean-build-x", None]}}, "exactly one artifact"),
+                ({"listing": {"artifacts": None}}, "not iterable"),
                 ({"listing": {"artifacts": [{"name": "lean-build-x", "id": True}]}}, "exactly one"),
                 ({"listing": []}, "list indices"),
                 ({"fetch": fail(handoff.ranged_artifact.Unavailable("the server ignored the range"))},

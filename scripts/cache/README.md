@@ -288,8 +288,8 @@ It never waits for another run to finish and does not reuse artifacts from pull-
 
 A reader downloads the artifact with parallel range requests (`scripts/cache/ranged_artifact.py`,
 #10473). `gh run download` fetches the artifact's zip over one connection, at about 100 MB/s, and
-unzips it: 55 seconds for a 4.6 GB handoff on 2026-12-02, when sixteen concurrent ranges of the
-same zip took 3. The artifact is uploaded with `compression-level: 0`, so the zip stores
+unzips it. On 2026-12-02 that took 51 to 102 seconds for a 4.6 GB handoff on Namespace runners,
+where this download took 7 to 11, and 234 seconds on `ubuntu-24.04`, where it took 66. The artifact is uploaded with `compression-level: 0`, so the zip stores
 `build.tar.gz` and `metadata.json` as contiguous byte ranges. The reader asks the artifact API for
 the download URL without following the redirect, so the job's token goes to the API only; reads the
 zip's directory from its last 64 KiB; requires exactly those two files, stored uncompressed and

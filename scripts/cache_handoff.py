@@ -58,7 +58,8 @@ MAX_METADATA_BYTES = 64 * 1024
 # Download budget for an archive of up to MAX_ARCHIVE_BYTES, inside the step's 10 minutes.
 DOWNLOAD_SECONDS = 480
 # The part of that budget that parallel range requests may use before `gh run download` gets the
-# rest. They took 3 to 7 seconds for a 4.6 GB archive on 2026-12-02 (#10473).
+# rest. They took 7 to 11 seconds for a 4.6 GB archive on Namespace runners and 66 seconds on
+# `ubuntu-24.04` on 2026-12-02 (#10473).
 RANGED_SECONDS = 120
 # First-parent ancestors that `restore --ancestor` considers, nearest first. Every commit that
 # lands through the queue has a handoff for two days, so the nearest one is normally one or two
@@ -1041,7 +1042,8 @@ def ranged_download(repository: str, run_id: int, name: str, destination: Path, 
     try:
         listing = api(f"repos/{repository}/actions/runs/{run_id}/artifacts?"
                       + urlencode({"name": name, "per_page": 100}))
-        matches = [item for item in listing["artifacts"] if item.get("name") == name]
+        matches = [item for item in listing["artifacts"]
+                   if isinstance(item, dict) and item.get("name") == name]
         require(len(matches) == 1 and positive(matches[0].get("id")),
                 "the run does not list exactly one artifact of that name")
         size = fetch(repository, matches[0]["id"], destination,
