@@ -149,7 +149,9 @@ private meta def coreFoldedEncodings : Array Name := #[
   `Cslib.Encoding.encSum, `Cslib.Encoding.encOption, `Cslib.Encoding.encList,
   `Turing.MultiTapeTM.encUnary, `Turing.MultiTapeTM.encOption, `Turing.MultiTapeTM.encBits,
   `Turing.MultiTapeTM.encFinEnum, `Turing.MultiTapeTM.encFinite,
-  `Turing.MultiTapeTM.encPi, `Turing.MultiTapeTM.encDPi, `Turing.MultiTapeTM.encOfEquiv]
+  `Turing.MultiTapeTM.encPi, `Turing.MultiTapeTM.encDPi, `Turing.MultiTapeTM.encOfEquiv,
+  `Turing.MultiTapeTM.encBitString, `Turing.MultiTapeTM.encIntBin, `Turing.MultiTapeTM.encRat,
+  `Turing.MultiTapeTM.encSign]
 
 /-- Collect primitive encodings referenced by `target` or `lctx`, following encoding aliases. -/
 private meta def collectGoalPrimitiveEncodings (env : Environment) (target : Expr)
@@ -206,21 +208,22 @@ private meta def withEncodingGuard {α : Type} (action : TacticM α) : TacticM �
       let target ← instantiateMVars (← getMainTarget)
       withEnv (foldedEncodingEnvironment env target (← getLCtx)) action
 
-/-- Snapshot `(target, local decl types)` of a root goal whose pre-Aesop `fun_prop` fast path
-failed, so `compositional` skips repeating the identical search on an unchanged root. -/
+/-- Snapshot `(target, local decl types and let-values)` of a root goal whose pre-Aesop `fun_prop`
+fast path failed, so `compositional` skips repeating the identical search on an unchanged root. -/
 private meta initialize failedFastPathSnapshot :
-    EnvExtension (Option (Expr × Array Expr)) ←
+    EnvExtension (Option (Expr × Array (Expr × Option Expr))) ←
   registerEnvExtension (pure none) (asyncMode := .local)
 
-/-- Capture `(target, local decl types)` of `goal` for fast-path deduplication. -/
-private meta def captureGoalSnapshot (goal : MVarId) : MetaM (Expr × Array Expr) :=
+/-- Capture `(target, local decl types and let-values)` of `goal` for fast-path deduplication. -/
+private meta def captureGoalSnapshot (goal : MVarId) :
+    MetaM (Expr × Array (Expr × Option Expr)) :=
   goal.withContext do
     let target ← instantiateMVars (← goal.getType)
-    let mut declTypes : Array Expr := #[]
+    let mut decls : Array (Expr × Option Expr) := #[]
     for decl in ← getLCtx do
       unless decl.isImplementationDetail do
-        declTypes := declTypes.push (← instantiateMVars decl.type)
-    return (target, declTypes)
+        decls := decls.push (← instantiateMVars decl.type, ← decl.value?.mapM instantiateMVars)
+    return (target, decls)
 
 /-- Composition closes ordinary leaves; bounded construction is a separate alternative. -/
 @[aesop unsafe 95% tactic (rule_sets := [LogSpace])]
@@ -234,14 +237,14 @@ private meta def compositional : TacticM Unit := withMainContext <| withEncoding
   Term.withoutErrToSorry <| withoutRecover do
     evalTactic (← `(tactic| solve | fun_prop (config := { maxSteps := 256 })))
 
-/-- Try `fun_prop` directly before booting `aesop`, skipping duplicate work at the root on
-fallback. -/
+/-- Try `fun_prop` directly on the main goal before booting `aesop`, skipping duplicate work at the
+root on fallback. -/
 private meta def withFunPropFastPath (fallback : TacticM Unit) : TacticM Unit := do
   let goal ← getMainGoal
   let saved ← saveState
   let ok ←
     try
-      Term.withoutErrToSorry <| withoutRecover do
+      Term.withoutErrToSorry <| withoutRecover <| focus do
         evalTactic (← `(tactic| solve | fun_prop (config := { maxSteps := 256 })))
       pure true
     catch _ =>

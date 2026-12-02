@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Crypto.Computational.GGM.Evaluation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 
 /-! Ordinary probabilistic programs use `ppt`; deterministic callbacks reuse `polytime`. -/
 
@@ -288,6 +289,22 @@ example (f : List Bool → ProbComp Bool)
     IsPPTOn encBits encBool (fun word => do
       let bit ← ProbComp.uniform Bool
       if bit then f (encTagPair (word, bit)) else pure false) := by
+  ppt
+
+private structure TagPair where
+  word : List Bool
+  bit : Bool
+
+private enc_structure encTagPairStruct : TagPair where
+  word : encBits, bit : encBool
+
+-- Closed PPT normalization likewise preserves `enc_structure`-generated `_apply` lemmas
+-- (`Function.Embedding.trans` bodies).
+example (f : List Bool → ProbComp Bool)
+    (hf : IsPPTOn encTagPairStruct encBool (fun p => f (encTagPairStruct p))) :
+    IsPPTOn encBits encBool (fun word => do
+      let bit ← ProbComp.uniform Bool
+      if bit then f (encTagPairStruct ⟨word, bit⟩) else pure false) := by
   ppt
 
 end CslibFrontierTests.PPTTactic

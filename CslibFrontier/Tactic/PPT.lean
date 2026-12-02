@@ -521,7 +521,9 @@ built-in `norm simp` disabled so monad-map fusion does not rewrite encoded sampl
     let env := foldedPredicateEnvironment (← getEnv)
     withEnv env <| Cslib.Tactic.PolyTime.Internal.withEncodingGuard <|
       Cslib.Tactic.PolyTime.Internal.withFunPropFastPath pptFastEligible
-          (Cslib.Tactic.PolyTime.Internal.funPropWithPlainBoundary 128) do
+          (fun ranRoot => do
+            ranRoot.set true
+            Cslib.Tactic.PolyTime.Internal.funPropWithPlainBoundary 128) do
       Cslib.Tactic.PolyTime.Internal.withPlainRuleCache do
         if oracle then
           let env ← oraclePolyTimeEnvironment (← getEnv)

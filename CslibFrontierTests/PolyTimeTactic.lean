@@ -512,4 +512,41 @@ example (f : ℕ → Fin 16 × Fin 16)
     have : ComputableInPolyTime (fun n => decide (p n)) encUnary encBool := by polytime
   trivial
 
+-- `polytime` focuses strictly on the main goal and leaves sibling goals untouched.
+set_option linter.style.multiGoal false in
+example : ComputableInPolyTime (fun x : List Bool => x) encBits encBits ∧ True := by
+  constructor
+  polytime
+  trivial
+
+set_option linter.style.multiGoal false in
+example :
+    ComputableInPolyTime (fun x : List Bool => x) encBits encBits ∧
+    ComputableInPolyTime (fun x : List Bool => x) encBits encBits := by
+  constructor
+  polytime
+  polytime
+
+section
+
+private def uncompAppL (_ : List Bool) : List Bool := []
+private def uncompAppR (_ : List Bool) : List Bool := []
+
+@[local fun_prop]
+private theorem uncompApp_polytime :
+    ComputableInPolyTime (fun x => uncompAppL x ++ uncompAppR x) encBits encBits := by
+  change ComputableInPolyTime (fun _ => [] ++ []) encBits encBits
+  polytime
+
+attribute [irreducible] uncompAppL uncompAppR
+
+-- Constructor peeling in the pre-Aesop fast path must not suppress Aesop's un-peeled root
+-- `fun_prop` alternative when a competing local certificate defers `polytimeConstructFast`.
+example (_hcomp : ComputableInPolyTime (fun p : List Bool × List Bool => p.1 ++ p.2)
+    (encProd encBits (encList encBool)) encBits) :
+    ComputableInPolyTime (fun x => uncompAppL x ++ uncompAppR x) encBits encBits := by
+  polytime
+
+end
+
 end CslibFrontierTests.PolyTimeTactic
