@@ -51,11 +51,29 @@ node, and then scan the sorted lists once; the injectivity check sorts each node
 uses are read along the node maps, with each part's terminals sorted once and consumed in order.
 Renaming reads the node and input maps, and the probe check reads the list of parts and the
 branch maps (also for the bound on the branch of a current probe), through balanced trees
-(`List.IndexTree`) built once, in logarithmic time per read. With `m` branches, local nodes,
-terminals and probes in all, this is `O(m log m)` steps on natural numbers, plus one comparison of
-each renamed branch with the branch of `N` (rationals included). Only the fact that the sort
-returns a permutation of its input is used in the proofs: the scans check the order they rely on
-themselves, so a wrong order can only cause a rejection.
+(`List.IndexTree`) built once, with a logarithmic number of steps per read. Each stage also walks
+the list of parts, and the shape checks walk each part's maps and terminals. So the size that
+the cost depends on is `s`, the number of parts plus the number of probes plus, summed over the
+parts, the lengths of the node, input and branch maps and of the terminal lists. On an accepted
+decomposition these lengths are the numbers of local nodes, input ports and branches of each
+part, and the branch maps together have one entry per branch of `N`. Parts and input ports count
+even when they contribute no branch or node: appending parts with no nodes, branches or terminals
+to an accepted decomposition keeps it accepted and adds work to every stage, and so does a long
+input map that no branch reads. On an accepted decomposition, `validate` takes `O(s log s)`
+structural operations: steps over list and tree constructors, and comparisons and arithmetic on
+natural numbers, each counted as one operation. To these add a positivity test of each local
+resistance, capacitance and inductance (`Cslib.Electrical.Netlist.check`) and one comparison of
+each renamed branch with the branch of `N`, both on rationals. A rejection stops at the first
+failure, and then also builds its message, reading names of `N` by position.
+
+This counts operations; it is not a bound on the kernel's running time. The kernel computes on
+natural-number literals in binary, so an arithmetic step or comparison costs time growing with
+the length of the numbers, and the time of a rational comparison depends on its numerals. The
+count also takes each tree as built once, which in the kernel depends on its caching of
+reductions, not on these definitions.
+
+Only the fact that the sort returns a permutation of its input is used in the proofs: the scans
+check the order they rely on themselves, so a wrong order can only cause a rejection.
 
 **The exact-join theorem.** If `D.check N = true`, then the Kirchhoff trajectories of `N` are
 exactly the joins of the parts (`Cslib.Electrical.IsJoinOn`), with the part trajectories the
@@ -145,7 +163,7 @@ def branchName (N : ParsedNetlist) (j : ℕ) : String :=
   String.ofList (N.branchNames.getD j [])
 
 /-- A part with its node, input and branch maps as trees (`List.IndexTree`), which the checks
-read in logarithmic time. -/
+read in a logarithmic number of steps. -/
 structure Indexed where
   /-- The part. -/
   part : DecompositionPart
@@ -169,8 +187,8 @@ def Indexed.input (x : Indexed) (o : Option ℕ) : Option ℕ :=
   o.bind fun k => if k < x.part.netlist.inputs then x.inputs.get? k else none
 
 /-- `Cslib.Electrical.Probe.check` on the part's netlist, with the bound on a current probe's branch
-read from the tree of the branch map, in logarithmic time: the branch map has one entry per branch
-of a checked part. -/
+read from the tree of the branch map, in a logarithmic number of steps: the branch map has one
+entry per branch of a checked part. -/
 def Indexed.probeCheck (x : Indexed) : Probe → Bool
   | .voltage a b => a ≤ x.part.netlist.nodes && b ≤ x.part.netlist.nodes
   | .current l => (x.branches.get? l).isSome
