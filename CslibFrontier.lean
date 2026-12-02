@@ -439,6 +439,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Explici
 public import CslibFrontier.Computability.Automata.MPDA.Separation
 public import CslibFrontier.Computability.Complexity.Problems.SetCover
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Or
+public import CslibFrontier.Languages.Electrical.PortWiring
 public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.TableSearch
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Composition.Space
 public import CslibFrontier.Foundations.Combinatorics.InclusionExclusion
