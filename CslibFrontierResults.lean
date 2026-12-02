@@ -52,6 +52,7 @@ import CslibFrontierResults.Entries.EvolutionaryCliqueHardness
 import CslibFrontierResults.Entries.HalfBlockPRPCCA
 import CslibFrontierResults.Entries.WordsAvoidability
 import CslibFrontierResults.Entries.Original
+import CslibFrontierResults.Entries.FractionalBlockSensitivity
 import CslibFrontierResults.Entries.InductiveInference
 import CslibFrontierResults.Entries.SergeevUniqueDisjointness
 import CslibFrontierResults.Entries.DFSWordRAM
@@ -89,6 +90,7 @@ import CslibFrontierResults.Entries.HashThenPRF
 import CslibFrontierResults.Entries.ODonnellNearlyConstantNoise
 import CslibFrontierResults.Entries.Cooperative
 import CslibFrontierResults.Entries.InternalRegret
+import CslibFrontierResults.Entries.SparseIncidenceCounting
 import CslibFrontierResults.Entries.NCLBandwidth
 import CslibFrontierResults.Entries.LocalConnection
 import CslibFrontierResults.Entries.LovaszTheta

@@ -74,6 +74,48 @@ def IsTidyOraclePPTOn {Operation α β : Type} [DecidableEq Operation]
     (machine : MultiTapePTM k Bool Control Operation) (c d : ℕ),
     ∀ a, machine.ComputesTidily (input a) (c * ((input a).length + 1) ^ d) (output <$> program a)
 
+/-- A single finite oracle machine tidily computes each encoded program within the supplied
+input-dependent schedule. -/
+def ComputesTidilyInTimeOn {Operation α β : Type} [DecidableEq Operation]
+    (input : α ↪ List Bool) (output : β ↪ List Bool) (t : α → ℕ)
+    (program : α → WordOracleComp Operation β) : Prop :=
+  Finite Operation ∧ ∃ (k : ℕ) (Q : Type) (_ : Finite Q) (M : MultiTapePTM k Bool Q Operation),
+    ∀ a, M.ComputesTidily (input a) (t a) (output <$> program a)
+
+/-- Enlarge a tidy clock pointwise without changing the machine. -/
+theorem ComputesTidilyInTimeOn.mono {Operation α β : Type} [DecidableEq Operation]
+    {input : α ↪ List Bool} {output : β ↪ List Bool} {t u : α → ℕ}
+    {prog : α → WordOracleComp Operation β} (h : ComputesTidilyInTimeOn input output t prog)
+    (hle : ∀ a, t a ≤ u a) : ComputesTidilyInTimeOn input output u prog := by
+  obtain ⟨hop, _, _, _, M, hm⟩ := h
+  exact ⟨hop, _, _, inferInstance, M, fun a => (hm a).mono (hle a)⟩
+
+/-- A strict polynomial-time program has a tidy realization at a polynomial clock. -/
+theorem IsTidyOraclePPTOn.exists_tidy_clock {Operation α β : Type} [DecidableEq Operation]
+    {input : α ↪ List Bool} {output : β ↪ List Bool} {prog : α → WordOracleComp Operation β}
+    (h : IsTidyOraclePPTOn input output prog) :
+    ∃ c d, ComputesTidilyInTimeOn input output (fun a => c * ((input a).length + 1) ^ d) prog := by
+  obtain ⟨hops, k, Q, fin, M, c, d, hm⟩ := h
+  exact ⟨c, d, hops, k, Q, fin, M, hm⟩
+
+/-- Compose two tidy phases, charging the second clock on every possible result of the first. -/
+theorem ComputesTidilyInTimeOn.bind {Operation α β γ : Type} [DecidableEq Operation]
+    {input : α ↪ List Bool} {mid : β ↪ List Bool} {output : γ ↪ List Bool}
+    {t u : α → ℕ} {t' : β → ℕ} {prog : α → WordOracleComp Operation β}
+    {next : β → WordOracleComp Operation γ} (h : ComputesTidilyInTimeOn input mid t prog)
+    (h' : ComputesTidilyInTimeOn mid output t' next)
+    (hu : ∀ a (State : Type) (oracle : Operation × List Bool → StateT State PMF (List Bool)) s,
+      ∀ z ∈ (ProbOracleComp.runWith oracle (prog a) s).support, t' z.1 ≤ u a) :
+    ComputesTidilyInTimeOn input output (fun a => 5 * t a + u a + 9)
+      (fun a => prog a >>= next) := by
+  obtain ⟨hop, _, _, _, M, hm⟩ := h
+  obtain ⟨_, _, _, _, N, hn⟩ := h'
+  refine ⟨hop, _, _, inferInstance, N.tidyComp M true, fun a => ?_⟩
+  have hcomp := ComputesTidily.comp_encoded mid true (hm a) (tm₂ := N)
+    (prog₂ := fun b => output <$> next b) (t₂ := u a)
+    (fun b State oracle s s' hb => (hn b).mono (hu a State oracle s (b, s') hb))
+  simpa only [map_bind] using hcomp
+
 namespace IsTidyOraclePPTOn
 
 variable {Operation α β γ : Type} [DecidableEq Operation]

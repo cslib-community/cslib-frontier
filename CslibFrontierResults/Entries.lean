@@ -5035,10 +5035,10 @@ register_result "goldreich-kolmogorov-universal" where
   theorems := [Turing.MultiTapeTM.IsUniversal.exists_ecomplexity_le]
   scope := "The compared machine M is a deterministic native multi-tape machine over Bool with \
     finitely many states, run on arbitrary bit strings. The universal machine U is any \
-    deterministic native multi-tape machine over Bool, with any state type, satisfying \
-    IsUniversal (Definition 1.8): on encProd encBits encBits (eDesc (desc eS eBit M'), x) it \
-    halts with output o exactly when M' halts on x with o, for every finite-state binary M'; \
-    the finite-state case includes the source's machines. The pair encoding writes each \
+    deterministic native multi-tape machine over Bool satisfying IsUniversal (Definition 1.8), \
+    which requires Finite S on U's state type and that on \
+    encProd encBits encBits (eDesc (desc eS eBit M'), x) U halts with output o exactly when M' \
+    halts on x with o, for every finite-state binary M'. The pair encoding writes each \
     description bit b as 1b, then 0, so the constant is 2|<M>| + 1. Complexities are extended \
     naturals, top without a description. Universality is a hypothesis: an unclocked native \
     universal machine (Theorem 1.9) is not constructed. Outside-fleet source check: \
@@ -9389,7 +9389,9 @@ register_result "goldreich-proof-system-np-conp" where
   topic := "proof complexity"
   sources := [
     { paper := Goldreich2007DraftR6, theorem := "Theorem B.13 (with Definition B.12)",
-      locator := "May 2007 draft r6.pdf, PDF p. 19; printed p. 527" }
+      locator := "May 2007 draft r6.pdf, PDF p. 19; printed p. 527" },
+    { paper := CookReckhow1979, theorem := "Propositions 1.1 and 1.4 (with Definition 1.3)",
+      locator := "Section 1, pp. 37–38" }
   ]
   theorems := [
     Cslib.Complexity.ProofSystem.NP_eq_coNP_iff_exists_polynomiallyBounded

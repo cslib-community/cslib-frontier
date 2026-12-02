@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Analysis.ODE.LinearFlow
 public import Mathlib.Analysis.InnerProductSpace.Adjoint
 public import Mathlib.LinearAlgebra.Matrix.PosDef
+import CslibFrontier.Foundations.Analysis.Normed.Coercive
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.InnerProductSpace.Calculus
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
@@ -187,21 +188,10 @@ nonzero vectors of a finite-dimensional real inner product space is bounded belo
 theorem exists_pos_mul_norm_sq_le_inner_apply {E : Type*} [NormedAddCommGroup E]
     [InnerProductSpace ℝ E] [FiniteDimensional ℝ E] {P : E →L[ℝ] E}
     (hP : ∀ y ≠ 0, 0 < ⟪y, P y⟫) : ∃ m > 0, ∀ y, m * ‖y‖ ^ 2 ≤ ⟪y, P y⟫ := by
-  rcases subsingleton_or_nontrivial E with hE | hE
-  · exact ⟨1, one_pos, fun y => by simp [Subsingleton.elim y 0]⟩
-  have hf : Continuous fun y : E => ⟪y, P y⟫ := by fun_prop
-  obtain ⟨u, hu, hmin⟩ := (isCompact_sphere (0 : E) 1).exists_isMinOn
-    (NormedSpace.sphere_nonempty.2 zero_le_one) hf.continuousOn
-  refine ⟨⟪u, P u⟫, hP u (fun h => by simp [h] at hu), fun y => ?_⟩
-  rcases eq_or_ne y 0 with rfl | hy
-  · simp
-  have hny : 0 < ‖y‖ := norm_pos_iff.2 hy
-  have h : ⟪u, P u⟫ ≤ ⟪‖y‖⁻¹ • y, P (‖y‖⁻¹ • y)⟫ := hmin <| by
-    rw [mem_sphere_zero_iff_norm, norm_smul, norm_inv, norm_norm, inv_mul_cancel₀ hny.ne']
-  rw [map_smul, real_inner_smul_left, real_inner_smul_right,
-    show ‖y‖⁻¹ * (‖y‖⁻¹ * ⟪y, P y⟫) = ⟪y, P y⟫ / ‖y‖ ^ 2 by field_simp,
-    le_div_iff₀ (by positivity)] at h
-  exact h
+  obtain ⟨m, hm, h⟩ := isCoercive_of_forall_pos
+    (B := ((ContinuousLinearMap.compL ℝ E E ℝ).flip P).comp (innerSL ℝ)) fun y hy => by
+      simpa using hP y hy
+  exact ⟨m, hm, fun y => by simpa [sq, mul_assoc] using h y⟩
 
 namespace ContinuousLinearMap
 
