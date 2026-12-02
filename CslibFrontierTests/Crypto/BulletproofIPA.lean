@@ -9,18 +9,19 @@ module
 
 public import CslibFrontier.Crypto.Protocols.BulletproofIPA
 public import Mathlib.Algebra.Field.ZMod
+import Mathlib.Tactic.Module
+import Mathlib.Tactic.Ring
 
 /-!
 # Concrete and Boundary Tests for Bulletproofs IPA
 
 Concrete `ZMod 11` checks exercising `CslibFrontier.Crypto.Protocols.BulletproofIPA`:
-1. Single-round folding identity (`k = 1`, length `4 → 2`) and full 2-round `ipaProve` /
-   `ipaVerify` verification.
-2. Concrete `3 × 3` Vandermonde inversion at challenges `x = ![1, 2, 3] : (ZMod 11)ˣ`.
-3. Four-challenge `ipaExtractStep` recovering the exact opening witness at `x = ![1, 2, 3, 4]` and
+1. Full 2-round `ipaProve` / `ipaVerify` execution check (`decide`).
+2. Four-challenge `ipaExtractStep` recovering the exact opening witness at `x = ![1, 2, 3, 4]` and
    recovering an explicit nontrivial `DLRelation` when generators have a linear dependency.
-4. Negative boundary witnesses: tampering with `L` or `finalA` breaks `ipaVerify`, and three
-   challenges `![1, 2, 3]` admit a vanishing-discrepancy tuple with `P.z ≠ ipaInner P.a P.b`.
+3. Negative boundary witnesses: tampering with `L` or `finalA` breaks `ipaVerify`, and three
+   challenges `![1, 2, 3]` admit consistent folded transcripts whose target decomposition has
+   `decP.z ≠ dotProduct decP.a decP.b`.
 -/
 
 @[expose] public section
@@ -31,81 +32,36 @@ open Cslib.Crypto.Protocols.BulletproofIPA
 
 local instance : Fact (Nat.Prime 11) := ⟨by decide⟩
 
+/-- Helper constructing a nonzero `ZMod 11` unit from a literal and its inverse. -/
 def u11 (n invN : ℕ) (h : (n : ZMod 11) * (invN : ZMod 11) = 1 := by decide) : (ZMod 11)ˣ :=
   ⟨n, invN, h, by rw [mul_comm, h]⟩
 
+/-- Concrete length-4 `ZMod 11` generator vector. -/
 def gens4 : IPAGens (ZMod 11) (ZMod 11) 4 where
   g := ![2, 3, 5, 7]
   h := ![1, 4, 6, 8]
   u := 9
 
+/-- Concrete length-4 `ZMod 11` IPA witness vector pair. -/
 def w4 : IPAWitness (ZMod 11) 4 where
   a := ![2, 5, 1, 4]
   b := ![3, 1, 6, 2]
 
+/-- Two concrete nonzero challenges for 2-round `ipaProve` / `ipaVerify` checks. -/
 def xs2 : Fin 2 → (ZMod 11)ˣ := ![u11 2 6, u11 3 4]
 
-theorem ipaCommit_fold_zmod11 :
-    ipaCommit (ipaFoldGenerators (k := 1) gens4 (u11 2 6)) (ipaFoldWitness (k := 1) w4 (u11 2 6)) =
-      ipaFoldTarget (ipaCommit gens4 w4) (ipaCrossTerms (k := 1) gens4 w4) (u11 2 6) :=
-  ipaCommit_fold (k := 1) gens4 w4 (u11 2 6)
-
-theorem ipaProve_zmod11_verifies :
-    ipaVerify gens4 (ipaCommit gens4 w4) xs2 (ipaProve gens4 w4 xs2) = true :=
-  ipaVerify_ipaProve_eq_true (k := 2) gens4 w4 xs2
-
+/-- Concrete 2-round IPA completeness check in `ZMod 11`. -/
 theorem ipaProve_zmod11_decide :
     ipaVerify gens4 (ipaCommit gens4 w4) xs2 (ipaProve gens4 w4 xs2) = true := by
   decide
 
-theorem ipaVandermonde3_zmod11_inv :
-    ∀ k m : Fin 3,
-      (∑ j : Fin 3,
-        ipaVandermonde3Inv (![1, 4, 9] : Fin 3 → ZMod 11) k j *
-          ipaVandermonde3 (![1, 4, 9] : Fin 3 → ZMod 11) j m) =
-        if k = m then 1 else 0 :=
-  ipaVandermonde3Inv_mul (by
-    intro i j hij
-    fin_cases i <;> fin_cases j <;> first | exact absurd rfl hij | decide)
-
-theorem ipaVandermonde3Inv_zmod11_entry :
-    ipaVandermonde3Inv (![1, 4, 9] : Fin 3 → ZMod 11) 0 0 = 7 := by
-  have hden : lagrangeDenom (![1, 4, 9] : Fin 3 → ZMod 11) 0 = 2 := by decide
-  have hinv2 : (2 : ZMod 11)⁻¹ = 6 := inv_eq_of_mul_eq_one_right (by decide)
-  simp only [ipaVandermonde3Inv, ipaLagrangeR, hden, div_eq_mul_inv, hinv2,
-    Matrix.cons_val_one, Matrix.cons_val_two]
-  decide
-
+/-- Four nonzero `ZMod 11` challenges with pairwise distinct squares. -/
 def xsExtract4 : Fin 4 → (ZMod 11)ˣ := ![u11 1 1, u11 2 6, u11 3 4, u11 4 3]
 
 theorem xsExtract4_sq_pairwise :
     Pairwise (fun i j : Fin 4 => (xsExtract4 i).val ^ 2 ≠ (xsExtract4 j).val ^ 2) := by
   intro i j hij
   fin_cases i <;> fin_cases j <;> first | exact absurd rfl hij | decide
-
-private theorem inv_2_zmod11 : (2 : ZMod 11)⁻¹ = 6 :=
-  inv_eq_of_mul_eq_one_right (by decide)
-
-private theorem inv_7_zmod11 : (7 : ZMod 11)⁻¹ = 8 :=
-  inv_eq_of_mul_eq_one_right (by decide)
-
-private theorem denom_x3_0 :
-    ((xsExtract4 (Fin.castSucc 0)).val ^ 2 - (xsExtract4 (Fin.castSucc 1)).val ^ 2) *
-      ((xsExtract4 (Fin.castSucc 0)).val ^ 2 - (xsExtract4 (Fin.castSucc 2)).val ^ 2) =
-      (2 : ZMod 11) := by
-  decide
-
-private theorem denom_x3_1 :
-    ((xsExtract4 (Fin.castSucc 1)).val ^ 2 - (xsExtract4 (Fin.castSucc 0)).val ^ 2) *
-      ((xsExtract4 (Fin.castSucc 1)).val ^ 2 - (xsExtract4 (Fin.castSucc 2)).val ^ 2) =
-      (7 : ZMod 11) := by
-  decide
-
-private theorem denom_x3_2 :
-    ((xsExtract4 (Fin.castSucc 2)).val ^ 2 - (xsExtract4 (Fin.castSucc 0)).val ^ 2) *
-      ((xsExtract4 (Fin.castSucc 2)).val ^ 2 - (xsExtract4 (Fin.castSucc 1)).val ^ 2) =
-      (7 : ZMod 11) := by
-  decide
 
 theorem ipaExtractStep_zmod11_witness :
     let P := ipaCommit gens4 w4
@@ -118,59 +74,25 @@ theorem ipaExtractStep_zmod11_witness :
     | .witness w _ => w = w4 ∧ ipaCommit gens4 w = P
     | .relation _ => False := by
   dsimp only
-  let P := ipaCommit gens4 w4
-  let round := ipaCrossTerms (k := 1) gens4 w4
-  let w' := fun j : Fin 4 => ipaFoldWitness (k := 1) w4 (xsExtract4 j)
-  let hw : ∀ j : Fin 4, ipaCommit (ipaFoldGenerators (k := 1) gens4 (xsExtract4 j)) (w' j) =
-      ipaFoldTarget P round (xsExtract4 j) :=
-    fun j => ipaCommit_fold (k := 1) gens4 w4 (xsExtract4 j)
-  let x3 : Fin 3 → (ZMod 11)ˣ := fun j => xsExtract4 j.castSucc
-  have hfind : findNonzeroDiscrepancy (ipaExtract3 x3 (fun j => w' j.castSucc)) xsExtract4 w' =
-      none := by
-    simp only [findNonzeroDiscrepancy, stepDiscrepancy, ipaExtract3, weightedDecomp,
-      ipaLagrangeL, ipaLagrangeP, ipaLagrangeR, lagrangeDenom, div_eq_mul_inv]
-    rw [denom_x3_0, denom_x3_1, denom_x3_2, inv_2_zmod11, inv_7_zmod11]
-    decide
-  match h : ipaExtractStep (k := 1) gens4 P round xsExtract4 xsExtract4_sq_pairwise w' hw with
-  | .witness w hP =>
-    have hweq : w = ⟨(ipaExtract3 x3 (fun j => w' j.castSucc)).P.a,
-        (ipaExtract3 x3 (fun j => w' j.castSucc)).P.b⟩ := by
-      unfold ipaExtractStep at h
-      dsimp only at h
-      split at h
-      · cases h
-      · cases h
-        rfl
-    have hdec : (⟨(ipaExtract3 x3 (fun j => w' j.castSucc)).P.a,
-        (ipaExtract3 x3 (fun j => w' j.castSucc)).P.b⟩ : IPAWitness (ZMod 11) 4) = w4 := by
-      ext i
-      · fin_cases i <;>
-          (simp only [ipaExtract3, weightedDecomp, ipaLagrangeP, lagrangeDenom, div_eq_mul_inv]
-           rw [denom_x3_0, denom_x3_1, denom_x3_2, inv_2_zmod11, inv_7_zmod11]
-           decide)
-      · fin_cases i <;>
-          (simp only [ipaExtract3, weightedDecomp, ipaLagrangeP, lagrangeDenom, div_eq_mul_inv]
-           rw [denom_x3_0, denom_x3_1, denom_x3_2, inv_2_zmod11, inv_7_zmod11]
-           decide)
-    exact ⟨hweq.trans hdec, hP⟩
-  | .relation _ =>
-    unfold ipaExtractStep at h
-    dsimp only at h
-    split at h
-    · rename_i j heq
-      rw [hfind] at heq
-      cases heq
-    · cases h
+  obtain ⟨hP, heq⟩ := ipaExtractStep_of_foldWitness (k := 1) gens4 (ipaCommit gens4 w4)
+    (ipaCrossTerms (k := 1) gens4 w4) xsExtract4 xsExtract4_sq_pairwise w4
+    (fun j => ipaFoldWitness (k := 1) w4 (xsExtract4 j)) (fun _ => rfl)
+    (fun j => ipaCommit_fold (k := 1) gens4 w4 (xsExtract4 j))
+  rw [heq]
+  exact ⟨rfl, hP⟩
 
+/-- Linearly dependent length-2 `ZMod 11` generators for relation-extraction tests. -/
 def gensColl : IPAGens (ZMod 11) (ZMod 11) 2 where
   g := ![1, 1]
   h := ![1, 1]
   u := 1
 
+/-- Honest witness committed under `gensColl`. -/
 def wColl : IPAWitness (ZMod 11) 2 where
   a := ![1, 0]
   b := ![0, 0]
 
+/-- Colliding folded transcripts for `xsExtract4` that violate consistency at index `3`. -/
 def cheatW4 : Fin 4 → IPAWitness (ZMod 11) 1
   | 0 => ipaFoldWitness (k := 0) wColl (xsExtract4 0)
   | 1 => ipaFoldWitness (k := 0) wColl (xsExtract4 1)
@@ -192,25 +114,33 @@ theorem ipaExtractStep_zmod11_relation :
     | .witness _ _ => False
     | .relation rel => ipaBasisCommit gensColl rel.coeffs = 0 ∧
         ((∃ i, rel.coeffs.a i ≠ 0) ∨ (∃ i, rel.coeffs.b i ≠ 0) ∨ rel.coeffs.z ≠ 0) := by
-  let x3 : Fin 3 → (ZMod 11)ˣ := fun j => xsExtract4 j.castSucc
-  have hfind : findNonzeroDiscrepancy (ipaExtract3 (k := 0) x3 (fun j => cheatW4 j.castSucc))
-      xsExtract4 cheatW4 = some 3 := by
-    simp only [findNonzeroDiscrepancy, stepDiscrepancy, ipaExtract3, weightedDecomp,
-      ipaLagrangeL, ipaLagrangeP, ipaLagrangeR, lagrangeDenom, div_eq_mul_inv]
-    rw [denom_x3_0, denom_x3_1, denom_x3_2, inv_2_zmod11, inv_7_zmod11]
-    decide
-  match h : ipaExtractStep (k := 0) gensColl (ipaCommit gensColl wColl)
-      (ipaCrossTerms (k := 0) gensColl wColl)
-      xsExtract4 xsExtract4_sq_pairwise cheatW4 cheatW4_valid with
-  | .witness _ _ =>
-    unfold ipaExtractStep at h
-    dsimp only at h
-    split at h
-    · cases h
-    · rename_i heq
-      rw [hfind] at heq
-      cases heq
-  | .relation rel =>
+  split
+  · rename_i w _ heq
+    have hw := foldWitness_of_ipaExtractStep_eq_witness heq
+    have h0 : (0 : ZMod 11) = 1 * w.b 0 + 1 * w.b 1 := by
+      simpa [ipaFoldWitness, leftHalf, rightHalf, leftIdx, rightIdx,
+        show (cheatW4 0).b 0 = 0 by decide,
+        show ((xsExtract4 0)⁻¹ : (ZMod 11)ˣ).val = 1 by decide,
+        show (xsExtract4 0).val = 1 by decide] using congrArg (fun x => x.b 0) (hw 0)
+    have h1 : (0 : ZMod 11) = 6 * w.b 0 + 2 * w.b 1 := by
+      simpa [ipaFoldWitness, leftHalf, rightHalf, leftIdx, rightIdx,
+        show (cheatW4 1).b 0 = 0 by decide,
+        show ((xsExtract4 1)⁻¹ : (ZMod 11)ˣ).val = 6 by decide,
+        show (xsExtract4 1).val = 2 by decide] using congrArg (fun x => x.b 0) (hw 1)
+    have h3 : (4 : ZMod 11) = 3 * w.b 0 + 4 * w.b 1 := by
+      simpa [ipaFoldWitness, leftHalf, rightHalf, leftIdx, rightIdx,
+        show (cheatW4 3).b 0 = 4 by decide,
+        show ((xsExtract4 3)⁻¹ : (ZMod 11)ˣ).val = 3 by decide,
+        show (xsExtract4 3).val = 4 by decide] using congrArg (fun x => x.b 0) (hw 3)
+    have hcomb : (4 : ZMod 11) = 10 * 0 + 8 * 0 := by
+      have h58 : (3 : ZMod 11) = 10 * 1 + 8 * 6 := by decide
+      have h26 : (4 : ZMod 11) = 10 * 1 + 8 * 2 := by decide
+      calc (4 : ZMod 11) = 3 * w.b 0 + 4 * w.b 1 := h3
+        _ = 10 * (1 * w.b 0 + 1 * w.b 1) + 8 * (6 * w.b 0 + 2 * w.b 1) := by
+          rw [h58, h26]; ring
+        _ = 10 * 0 + 8 * 0 := by rw [← h0, ← h1]
+    exact absurd hcomb (by decide)
+  · rename_i rel _
     exact ⟨rel.sum_eq_zero, rel.nontrivial⟩
 
 theorem tamper_L_breaks_verify :
@@ -230,16 +160,48 @@ theorem three_challenges_insufficient_zmod11 :
     let decL : IPABasisDecomp (ZMod 11) 2 := ⟨![1, 4], ![0, 4], 3⟩
     let decP : IPABasisDecomp (ZMod 11) 2 := ⟨![1, 1], ![1, 10], 7⟩
     let decR : IPABasisDecomp (ZMod 11) 2 := ⟨![6, 3], ![1, 10], 6⟩
-    let dec : IPATripleDecomp (ZMod 11) 2 := ⟨decL, decP, decR⟩
     let w' : Fin 3 → IPAWitness (ZMod 11) 1 :=
       ![⟨![8], ![2]⟩, ⟨![2], ![2]⟩, ⟨![10], ![2]⟩]
-    (∀ j : Fin 3,
-      basisSub
-        (basisAdd (basisSMul ((x3 j).val ^ 2) dec.L)
-          (basisAdd dec.P (basisSMul (((x3 j)⁻¹ : (ZMod 11)ˣ).val ^ 2) dec.R)))
-        (foldDecomp (k := 0) (x3 j) (w' j)) = ⟨0, 0, 0⟩) ∧
-      decP.z ≠ ipaInner decP.a decP.b := by
-  refine ⟨fun j => ?_, by decide⟩
-  fin_cases j <;> ext i <;> (try fin_cases i) <;> decide
+    (∀ {G : Type*} [AddCommGroup G] [Module (ZMod 11) G] (gens : IPAGens (ZMod 11) G 2)
+        (j : Fin 3),
+      ipaCommit (ipaFoldGenerators (k := 0) gens (x3 j)) (w' j) =
+        ipaFoldTarget (ipaBasisCommit gens decP)
+          ⟨ipaBasisCommit gens decL, ipaBasisCommit gens decR⟩ (x3 j)) ∧
+      decP.z ≠ dotProduct decP.a decP.b := by
+  refine ⟨fun {G} _ _ gens j => ?_, by decide⟩
+  let x3 : Fin 3 → (ZMod 11)ˣ := ![u11 1 1, u11 2 6, u11 3 4]
+  let decL : IPABasisDecomp (ZMod 11) 2 := ⟨![1, 4], ![0, 4], 3⟩
+  let decP : IPABasisDecomp (ZMod 11) 2 := ⟨![1, 1], ![1, 10], 7⟩
+  let decR : IPABasisDecomp (ZMod 11) 2 := ⟨![6, 3], ![1, 10], 6⟩
+  let w' : Fin 3 → IPAWitness (ZMod 11) 1 :=
+    ![⟨![8], ![2]⟩, ⟨![2], ![2]⟩, ⟨![10], ![2]⟩]
+  have hlhs (j : Fin 3) :
+      ipaCommit (ipaFoldGenerators (k := 0) gens (x3 j)) (w' j) =
+        (((x3 j)⁻¹ : (ZMod 11)ˣ).val * (w' j).a 0) • gens.g 0 +
+          ((x3 j).val * (w' j).a 0) • gens.g 1 +
+          ((x3 j).val * (w' j).b 0) • gens.h 0 +
+          (((x3 j)⁻¹ : (ZMod 11)ˣ).val * (w' j).b 0) • gens.h 1 +
+          ((w' j).a 0 * (w' j).b 0) • gens.u := by
+    simp only [ipaCommit, ipaFoldGenerators, dotProduct, leftHalf, rightHalf, Nat.pow_zero,
+      Fin.sum_univ_one, show leftIdx (k := 0) 0 = 0 from rfl,
+      show rightIdx (k := 0) 0 = 1 from rfl, smul_add, smul_smul]
+    module
+  have hrhs (j : Fin 3) :
+      ipaFoldTarget (ipaBasisCommit gens decP)
+          ⟨ipaBasisCommit gens decL, ipaBasisCommit gens decR⟩ (x3 j) =
+        ((x3 j).val ^ 2 * decL.a 0 + decP.a 0 +
+            ((x3 j)⁻¹ : (ZMod 11)ˣ).val ^ 2 * decR.a 0) • gens.g 0 +
+          ((x3 j).val ^ 2 * decL.a 1 + decP.a 1 +
+            ((x3 j)⁻¹ : (ZMod 11)ˣ).val ^ 2 * decR.a 1) • gens.g 1 +
+          ((x3 j).val ^ 2 * decL.b 0 + decP.b 0 +
+            ((x3 j)⁻¹ : (ZMod 11)ˣ).val ^ 2 * decR.b 0) • gens.h 0 +
+          ((x3 j).val ^ 2 * decL.b 1 + decP.b 1 +
+            ((x3 j)⁻¹ : (ZMod 11)ˣ).val ^ 2 * decR.b 1) • gens.h 1 +
+          ((x3 j).val ^ 2 * decL.z + decP.z +
+            ((x3 j)⁻¹ : (ZMod 11)ˣ).val ^ 2 * decR.z) • gens.u := by
+    simp only [ipaFoldTarget, ipaBasisCommit, Fin.sum_univ_two, Fin.isValue]
+    module
+  rw [hlhs j, hrhs j]
+  congr <;> fin_cases j <;> decide
 
 end CslibFrontierTests.Crypto.BulletproofIPA
