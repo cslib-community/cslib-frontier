@@ -7,6 +7,7 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate (Mathlib, Mathlib/Combinatorics/SimpleGraph/Girth.lean)
 
+public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 public import Mathlib.Combinatorics.SimpleGraph.Girth
