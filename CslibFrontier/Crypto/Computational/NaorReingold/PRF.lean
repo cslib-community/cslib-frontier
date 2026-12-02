@@ -156,7 +156,7 @@ private theorem computableInPolyTime_parseNaorReingoldTape {α : Type} {input : 
     (htape : ComputableInPolyTime tape input encBits) :
     ComputableInPolyTime
       (fun a => parseNaorReingoldTape (count a) (expWidth a) (hashLen a) (tape a))
-      input (encPair encNat (encPair (encList encNat) encBits)) := by
+      input (encProd encNat (encProd (encList encNat) encBits)) := by
   unfold parseNaorReingoldTape
   fun_prop
 
@@ -413,11 +413,11 @@ theorem computableInPolyTime_naorReingoldSeededPRF {desc : ℕ → F.Desc} {boun
     ComputableInPolyTime
       (fun p : List Bool × List Bool =>
         F.naorReingoldSeededPRF desc bound expWidth expand p.1 p.2)
-      (encPair encBits encBits) encBits := by
+      (encProd encBits encBits) encBits := by
   change ComputableInPolyTime
     (fun p : List Bool × List Bool =>
       F.evalNaorReingoldTape id id desc bound expWidth p.1.length (expand p.1) p.2)
-    (encPair encBits encBits) encBits
+    (encProd encBits encBits) encBits
   fun_prop
 
 private noncomputable def prfTapeDistinguisher (F : PrimeOrderGroupFamily)
@@ -439,9 +439,9 @@ private theorem isPPT_prfTapeDistinguisher (F : PrimeOrderGroupFamily)
     (hexpWidth : ComputableInPolyTime expWidth encUnary encUnary)
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) :
     IsPPT encBool (prfTapeDistinguisher F desc bound expWidth adversary) := by
-  let ECaller := encPair encUnary encBits
-  let EHandler := encPair ECaller (encPair (encPair (encFinEnum Unit) encBits) (encFinEnum Unit))
-  have hhandler : IsPPTOn EHandler (encPair encBits (encFinEnum Unit))
+  let ECaller := encProd encUnary encBits
+  let EHandler := encProd ECaller (encProd (encProd (encFinEnum Unit) encBits) (encFinEnum Unit))
+  have hhandler : IsPPTOn EHandler (encProd encBits (encFinEnum Unit))
       (fun p : (ℕ × List Bool) × (Unit × List Bool) × Unit =>
         pure (if p.2.1.2.length = p.1.1 then
           F.evalNaorReingoldTape id id desc bound expWidth p.1.1 p.1.2 p.2.1.2
@@ -678,10 +678,10 @@ private theorem computableInPolyTime_ddhPRGCore (F : PrimeOrderGroupFamily)
     (hbound : ComputableInPolyTime bound F.encDesc encUnary)
     (hexp : ComputableInPolyTime expWidth encUnary encUnary)
     (hcnt : ComputableInPolyTime (fun p : ℕ × List Bool => seedLen p.1 + 1)
-      (encPair encUnary encBits) encUnary) :
+      (encProd encUnary encBits) encUnary) :
     ComputableInPolyTime (fun p : ℕ × List Bool =>
       ddhPRGCore F inBits desc bound expWidth seedLen p.1 p.2)
-      (encPair encUnary encBits) encBits := by
+      (encProd encUnary encBits) encBits := by
   unfold ddhPRGCore
   exact ComputableInPolyTime.mapToBitsWithInput (ComputableInPolyTime.range.comp hcnt)
     (by fun_prop)
@@ -689,7 +689,7 @@ private theorem computableInPolyTime_ddhPRGCore (F : PrimeOrderGroupFamily)
 private theorem isOraclePPT_ddhPRGAdv {inBits seedLen : ℕ → ℕ} {D : Distinguisher}
     (hinBits : ComputableInPolyTime inBits encUnary encUnary)
     (hcnt : ComputableInPolyTime (fun p : ℕ × List Bool => seedLen p.1 + 1)
-      (encPair encUnary encBits) encUnary)
+      (encProd encUnary encBits) encUnary)
     (hD : IsPPT encBool D) :
     IsOraclePPT encBool (fun n (_ : List Bool) => do
       let word ← KabanetsCai.queryTable
@@ -698,12 +698,12 @@ private theorem isOraclePPT_ddhPRGAdv {inBits seedLen : ℕ → ℕ} {D : Distin
   have hqueries : ComputableInPolyTime
       (fun p : ℕ × List Bool =>
         (List.range (seedLen p.1 + 1)).map (Cslib.BitString.lowBits (inBits p.1)))
-      (encPair encUnary encBits) (encList encBits) :=
+      (encProd encUnary encBits) (encList encBits) :=
     ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hcnt) (by fun_prop)
   exact ((KabanetsCai.isOraclePPTOn_queryTable.preprocess hqueries).bind_with
     (second := fun p word => ProbOracleComp.sample (D p.1 word))
     ((hD.on.preprocess
-      (input := encPair (encPair encUnary encBits) encBits)
+      (input := encProd (encProd encUnary encBits) encBits)
       (prepare := fun q : (ℕ × List Bool) × List Bool => (q.1.1, q.2))
       (by fun_prop)).isOraclePPTOn)).isOraclePPT
 
@@ -752,7 +752,7 @@ theorem DDH.exists_pseudorandomGenerator {F : PrimeOrderGroupFamily} {desc : ℕ
   have hseedLen_poly : ComputableInPolyTime seedLen encUnary encUnary :=
     hexp_poly.unary_add' ((hinBits_poly.unary_mul' hexp_poly).unary_add' hhash_poly)
   have hcnt : ComputableInPolyTime (fun p : ℕ × List Bool => seedLen p.1 + 1)
-      (encPair encUnary encBits) encUnary :=
+      (encProd encUnary encBits) encUnary :=
     (hseedLen_poly.comp (.fst _ _)).unary_add' (.const 1)
   have hge : ∀ n, n + 1 ≤ seedLen n := fun n => by dsimp only [seedLen, expWidth]; omega
   have hcore_poly :=

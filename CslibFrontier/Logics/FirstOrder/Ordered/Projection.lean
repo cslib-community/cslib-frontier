@@ -151,6 +151,7 @@ theorem isProjection_ofProjection
   fun R => ⟨p R, rel_ofProjection p R⟩
 
 /-- Quantifier-free projection formulas define a quantifier-free projection. -/
+@[aesop safe apply (rule_sets := [FirstOrder])]
 theorem isQFProjection_ofQFProjection
     (q : ∀ {r : ℕ}, L'.Relations r → ProjectionFormula qfNumericLanguage L (Fin r × Fin k))
     (hq : ∀ {r : ℕ} (R : L'.Relations r), (q R).IsQF) : (ofQFProjection q).IsQFProjection :=
@@ -180,6 +181,15 @@ theorem realize_rel_ofQFProjection {n : ℕ} [Fact (2 ≤ n)] [L.Structure (Fin 
     ProjectionFormula.realize_subst toNumeric .leaf x x (fun g => realize_toNumeric_formula g x)
       (fun l => ProjectionFormula.realize_toFormula_leaf l x),
     ProjectionFormula.realize_toFormula]
+
+/-- On `Fin n` with `2 ≤ n`, the relation formulas of `ofQFProjection q` are realized by
+`(q R).toFormula`. -/
+@[fo_realize]
+theorem realize_rel_ofQFProjection_toFormula {n : ℕ} [Fact (2 ≤ n)] [L.Structure (Fin n)]
+    (q : ∀ {r : ℕ}, L'.Relations r → ProjectionFormula qfNumericLanguage L (Fin r × Fin k))
+    {r : ℕ} (R : L'.Relations r) (x : Fin r × Fin k → Fin n) :
+    ((ofQFProjection q).rel R).Realize x ↔ (q R).toFormula.Realize x :=
+  (realize_rel_ofQFProjection q R x).trans (ProjectionFormula.realize_toFormula (q R) x).symm
 
 /-- **Each output bit is one input literal**
 [Immerman and Landau, Definition 3.6][ImmermanLandau1995]. For every output relation and every

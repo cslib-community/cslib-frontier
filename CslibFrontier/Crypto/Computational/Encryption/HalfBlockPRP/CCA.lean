@@ -276,13 +276,13 @@ theorem isQueryBounded_ccaToStrongPRPAdversary (bit : Bool) (adversary : CCAAdve
 theorem isOraclePPT_ccaToStrongPRPAdversary {adversary : CCAAdversary}
     (hadversary : IsOraclePPT encBool adversary) (bit : Bool) :
     IsOraclePPT encBool (ccaToStrongPRPAdversary bit adversary) := by
-  let EIn := encPair (encPair encUnary encBits)
-    (encPair (encPair encBool encBits) (encList encBits))
-  have hhandler : IsOraclePPTOn EIn (encPair encBits (encList encBits))
+  let EIn := encProd (encProd encUnary encBits)
+    (encProd (encProd encBool encBits) (encList encBits))
+  have hhandler : IsOraclePPTOn EIn (encProd encBits (encList encBits))
       (fun pair : (ℕ × List Bool) × ((Bool × List Bool) × List (List Bool)) =>
         ccaToStrongPRPHandler pair.1.1 bit pair.2.1 pair.2.2) := by
     ppt [ccaToStrongPRPHandler]
-  have hrun : IsOraclePPTOn (encPair encUnary encBits) (encPair encBool (encList encBits))
+  have hrun : IsOraclePPTOn (encProd encUnary encBits) (encProd encBool (encList encBits))
       (fun caller : ℕ × List Bool =>
         (OracleComp.interpret
           (OracleComp.sumHandler

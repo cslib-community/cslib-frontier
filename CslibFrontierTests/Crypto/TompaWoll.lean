@@ -14,10 +14,10 @@ public import Mathlib.Algebra.Field.ZMod
 # Tests for Tompa–Woll Attack and Cheating-Detectable Shamir Secret Sharing
 
 Concrete `(2, 3)` (`ZMod 7`) and `(3, 4)` (`ZMod 11`) test witnesses covering:
-- deterministic secret shifting via `tompaWollForge`,
-- completeness and exact `t`-threshold privacy for `AuthShamir` (`m = 1` and `m = 2` keys),
-- exact `1 / 7`, `1 / 11`, and `1 / 49` adaptive cheating-detection bounds,
-- negative witnesses for silent `Δ_s = 0` tampering vs rejected `Δ_s ≠ 0` Tompa–Woll forgery.
+- a multi-party coalition (`T = {0, 2}`) adaptive cheating-detection witness calling
+  `authReconstruct_forge_eq` directly by unfolding `forgeSecretShift`,
+- negative and boundary witnesses for silent `Δ_s = 0` tampering (`Δk = 2`) vs rejected `Δ_s ≠ 0`
+  Tompa–Woll forgery.
 -/
 
 public section
@@ -31,7 +31,7 @@ open scoped ENNReal
 instance : Fact (Nat.Prime 7) := ⟨by decide⟩
 instance : Fact (Nat.Prime 11) := ⟨by decide⟩
 
-/-! ### `(2, 3)` Shamir parameters over `ZMod 7` -/
+/-! ### `(2, 3)` and `(3, 4)` Shamir parameters -/
 
 /-- `(2, 3)` Shamir parameters over `ZMod 7` with points `1, 2, 3`. -/
 @[expose] def shamir23 : Shamir.Params (ZMod 7) (Fin 3) where
@@ -41,79 +41,6 @@ instance : Fact (Nat.Prime 11) := ⟨by decide⟩
   point_injective := by decide
   point_nonzero := by decide
 
-theorem tompaWoll_shift_23 (r : Shamir.Randomness shamir23) :
-    Shamir.reconstruct shamir23 ({0, 1} : Finset (Fin 3))
-        (Function.update (fun i : ↥({0, 1} : Finset (Fin 3)) => Shamir.share shamir23 r 3 i.val)
-          ⟨0, by decide⟩
-          (tompaWollForge shamir23 ({0, 1} : Finset (Fin 3)) ⟨0, by decide⟩ (5 - 3)
-            (Shamir.share shamir23 r 3 0))) = 5 := by
-  have h :=
-    reconstruct_tompaWollForge_share shamir23 r 3 (5 - 3) (S := {0, 1})
-      (by simp only [Shamir.authorized]; decide) ⟨0, by decide⟩
-  simpa using h
-
-theorem auth23_complete (r : AuthRandomness shamir23 1) (s : ZMod 7) :
-    authReconstruct shamir23 1 {0, 2}
-        (fun i : ↥({0, 2} : Finset (Fin 3)) => authShare shamir23 1 r s i.val) = some s :=
-  authReconstruct_share_eq shamir23 1 r s (by simp only [Shamir.authorized]; decide)
-
-theorem auth23_uniform_view (s : ZMod 7) :
-    viewDistOf (authGen shamir23 1) (authShare shamir23 1) {1} s =
-      PMF.uniformOfFintype (↥({1} : Finset (Fin 3)) → AuthShare (ZMod 7) 1) :=
-  auth_viewDist_eq_uniform shamir23 1 {1} (by decide) s
-
-theorem auth23_privacy :
-    viewDistOf (authGen shamir23 1) (authShare shamir23 1) {1} 0 =
-      viewDistOf (authGen shamir23 1) (authShare shamir23 1) {1} 5 :=
-  auth_viewDist_eq shamir23 1 (by simp only [Shamir.authorized]; decide) 0 5
-
-theorem auth23_tompaWoll_caught_prob
-    (newKey newTag : (↥({0} : Finset (Fin 3)) → AuthShare (ZMod 7) 1) → Fin 1 → ZMod 7) :
-    let T : Finset (Fin 3) := {0}
-    let forge : (↥T → AuthShare (ZMod 7) 1) → (↥T → AuthShare (ZMod 7) 1) := fun σ_T i =>
-      ⟨tompaWollForge shamir23 {0, 1} ⟨0, by decide⟩ 2 (σ_T i).secretShare,
-        newKey σ_T, newTag σ_T⟩
-    ((authGen shamir23 1).map fun r =>
-        (authReconstruct shamir23 1 {0, 1}
-          (submitForgedShares T {0, 1} (authShare shamir23 1 r 3)
-            (forge fun i : ↥T => authShare shamir23 1 r 3 i.val))).isSome) true =
-      (7 : ENNReal)⁻¹ := by
-  have h :=
-    authReconstruct_tompaWollForge_prob_eq shamir23 1 (by decide) (S := {0, 1})
-      (by simp only [Shamir.authorized]; decide) ⟨0, by decide⟩ 3 2 (by decide) newKey newTag
-  simpa using h
-
-theorem auth23_m2_tompaWoll_caught_prob
-    (newKey newTag : (↥({0} : Finset (Fin 3)) → AuthShare (ZMod 7) 2) → Fin 2 → ZMod 7) :
-    let T : Finset (Fin 3) := {0}
-    let forge : (↥T → AuthShare (ZMod 7) 2) → (↥T → AuthShare (ZMod 7) 2) := fun σ_T i =>
-      ⟨tompaWollForge shamir23 {0, 1} ⟨0, by decide⟩ 2 (σ_T i).secretShare,
-        newKey σ_T, newTag σ_T⟩
-    ((authGen shamir23 2).map fun r =>
-        (authReconstruct shamir23 2 {0, 1}
-          (submitForgedShares T {0, 1} (authShare shamir23 2 r 3)
-            (forge fun i : ↥T => authShare shamir23 2 r 3 i.val))).isSome) true =
-      (49 : ENNReal)⁻¹ := by
-  have h :=
-    authReconstruct_tompaWollForge_prob_eq shamir23 2 (by decide) (S := {0, 1})
-      (by simp only [Shamir.authorized]; decide) ⟨0, by decide⟩ 3 2 (by decide) newKey newTag
-  simpa [show ((7 : ENNReal) ^ 2) = 49 by norm_num] using h
-
-theorem auth23_adaptive_le (s : ZMod 7)
-    (forge : (↥({1} : Finset (Fin 3)) → AuthShare (ZMod 7) 1) →
-      (↥({1} : Finset (Fin 3)) → AuthShare (ZMod 7) 1)) :
-    ((authGen shamir23 1).map fun r =>
-        (authReconstruct shamir23 1 {0, 1}
-            (submitForgedShares {1} {0, 1} (authShare shamir23 1 r s)
-              (forge fun i : ↥({1} : Finset (Fin 3)) => authShare shamir23 1 r s i.val))).any
-          (fun s' => decide (s' ≠ s))) true ≤
-      (7 : ENNReal)⁻¹ := by
-  have h := authReconstruct_forge_le shamir23 1 {1} {0, 1} (by decide)
-    (by simp only [Shamir.authorized]; decide) s forge
-  simpa using h
-
-/-! ### `(3, 4)` Shamir parameters over `ZMod 11` -/
-
 /-- `(3, 4)` Shamir parameters over `ZMod 11` with points `1, 2, 3, 4`. -/
 @[expose] def shamir34 : Shamir.Params (ZMod 11) (Fin 4) where
   threshold := 2
@@ -122,48 +49,60 @@ theorem auth23_adaptive_le (s : ZMod 7)
   point_injective := by decide
   point_nonzero := by decide
 
-theorem tompaWoll_shift_34 (r : Shamir.Randomness shamir34) :
-    Shamir.reconstruct shamir34 ({0, 2, 3} : Finset (Fin 4))
-        (Function.update
-          (fun i : ↥({0, 2, 3} : Finset (Fin 4)) => Shamir.share shamir34 r 4 i.val)
-          ⟨2, by decide⟩
-          (tompaWollForge shamir34 ({0, 2, 3} : Finset (Fin 4)) ⟨2, by decide⟩ 5
-            (Shamir.share shamir34 r 4 2))) = 9 := by
-  have h :=
-    reconstruct_tompaWollForge_share shamir34 r 4 5 (S := {0, 2, 3})
-      (by simp only [Shamir.authorized]; decide) ⟨2, by decide⟩
-  simpa [show (4 + 5 : ZMod 11) = 9 by decide] using h
-
-theorem auth34_complete (r : AuthRandomness shamir34 2) (s : ZMod 11) :
-    authReconstruct shamir34 2 {0, 1, 3}
-        (fun i : ↥({0, 1, 3} : Finset (Fin 4)) => authShare shamir34 2 r s i.val) = some s :=
-  authReconstruct_share_eq shamir34 2 r s (by simp only [Shamir.authorized]; decide)
-
-theorem auth34_uniform_view (s : ZMod 11) :
-    viewDistOf (authGen shamir34 2) (authShare shamir34 2) {0, 2} s =
-      PMF.uniformOfFintype (↥({0, 2} : Finset (Fin 4)) → AuthShare (ZMod 11) 2) :=
-  auth_viewDist_eq_uniform shamir34 2 {0, 2} (by decide) s
-
-theorem auth34_tompaWoll_caught_prob
-    (newKey newTag : (↥({2} : Finset (Fin 4)) → AuthShare (ZMod 11) 1) → Fin 1 → ZMod 11) :
-    let T : Finset (Fin 4) := {2}
+/-- External-client witness calling `authReconstruct_forge_eq` directly: over `ZMod 11`, an
+unauthorized two-party coalition `T = {0, 2}` inside `S = {0, 2, 3}` combines secret shifts `2` and
+`3` so that the exposed `forgeSecretShift` evaluates to `5 ≠ 0`, yielding exact acceptance
+probability `1 / 11`. -/
+theorem auth34_two_cheater_forge_prob_eq :
+    let T : Finset (Fin 4) := {0, 2}
+    let S : Finset (Fin 4) := {0, 2, 3}
     let forge : (↥T → AuthShare (ZMod 11) 1) → (↥T → AuthShare (ZMod 11) 1) := fun σ_T i =>
-      ⟨tompaWollForge shamir34 {0, 2, 3} ⟨2, by decide⟩ 5 (σ_T i).secretShare,
-        newKey σ_T, newTag σ_T⟩
+      if i.val = 0 then
+        ⟨tompaWollForge shamir34 S ⟨0, by decide⟩ 2 (σ_T i).secretShare,
+          (σ_T i).keyShare, (σ_T i).tagShare⟩
+      else
+        ⟨tompaWollForge shamir34 S ⟨2, by decide⟩ 3 (σ_T i).secretShare,
+          (σ_T i).keyShare, (σ_T i).tagShare⟩
     ((authGen shamir34 1).map fun r =>
-        (authReconstruct shamir34 1 {0, 2, 3}
-          (submitForgedShares T {0, 2, 3} (authShare shamir34 1 r 4)
+        (authReconstruct shamir34 1 S
+          (submitForgedShares T S (authShare shamir34 1 r 4)
             (forge fun i : ↥T => authShare shamir34 1 r 4 i.val))).isSome) true =
       (11 : ENNReal)⁻¹ := by
-  have h :=
-    authReconstruct_tompaWollForge_prob_eq shamir34 1 (by decide) (S := {0, 2, 3})
-      (by simp only [Shamir.authorized]; decide) ⟨2, by decide⟩ 4 5 (by decide) newKey newTag
-  simpa using h
+  intro T S forge
+  refine (authReconstruct_forge_eq shamir34 1 T S (by decide)
+    (by simp only [Shamir.authorized]; decide) 4 forge fun σ_T => ?_).trans (by simp)
+  let c0 : ↥S := ⟨0, by decide⟩
+  let c2 : ↥S := ⟨2, by decide⟩
+  have hfun :
+      (fun i : ↥S =>
+        if hi : i.val ∈ T then (forge σ_T ⟨i.val, hi⟩ - σ_T ⟨i.val, hi⟩).secretShare else 0) =
+        Pi.single c0 (2 * (shamirLagrangeWeight shamir34 S c0)⁻¹) +
+          Pi.single c2 (3 * (shamirLagrangeWeight shamir34 S c2)⁻¹) := by
+    ext ⟨i, hiS⟩
+    fin_cases i
+    · simp [T, c0, c2, forge, tompaWollForge]
+    · simp [S] at hiS
+    · simp [T, c0, c2, forge, tompaWollForge]
+    · simp [T, c0, c2]
+  have hshift : forgeSecretShift shamir34 1 T S σ_T (forge σ_T) = (5 : ZMod 11) := by
+    unfold forgeSecretShift
+    rw [hfun, Shamir.reconstruct_add]
+    change Shamir.Polynomial.reconstruct (fun i : ↥S => shamir34.point i.val)
+          (Pi.single c0 (2 * (shamirLagrangeWeight shamir34 S c0)⁻¹)) +
+        Shamir.Polynomial.reconstruct (fun i : ↥S => shamir34.point i.val)
+          (Pi.single c2 (3 * (shamirLagrangeWeight shamir34 S c2)⁻¹)) = 5
+    rw [Shamir.Polynomial.reconstruct_single, Shamir.Polynomial.reconstruct_single,
+      ← shamirLagrangeWeight_eq, ← shamirLagrangeWeight_eq,
+      mul_assoc, inv_mul_cancel₀ (shamirLagrangeWeight_ne_zero shamir34 S c0), mul_one,
+      mul_assoc, inv_mul_cancel₀ (shamirLagrangeWeight_ne_zero shamir34 S c2), mul_one]
+    decide
+  rw [hshift]
+  decide
 
 /-! ### Negative and boundary witnesses -/
 
 /-- Boundary witness: tampering only `keyShare` and `tagShare` with zero secret shift
-(`Δs = 0`, `Δk = 3`, `Δh = s * Δk`) passes verification while preserving the true secret `s`. -/
+(`Δs = 0`, `Δk = 2`, `Δh = s * Δk`) passes verification while preserving the true secret `s`. -/
 theorem zero_secret_shift_accepts_true_secret (r : AuthRandomness shamir23 1) :
     let T : Finset (Fin 3) := {0}
     let S : Finset (Fin 3) := {0, 1}

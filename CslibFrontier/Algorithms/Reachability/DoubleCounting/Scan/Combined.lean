@@ -143,7 +143,7 @@ private theorem prefix_eq (x : Input) (j : ℕ) :
   have hh : (start x).skip = (delimit (encParameters x.parameters)).length := by
     simp [start]
   rw [encInput_apply]
-  simp only [encInputFields, encPair_apply, encBits_apply, List.take_append, List.foldl_append]
+  simp only [encInputFields, encProd_apply, encBits_apply, List.take_append, List.foldl_append]
   have hstart : start x = ⟨(delimit (encParameters x.parameters)).length, (start x).reader⟩ :=
     hh ▸ rfl
   rw [hstart]
@@ -207,7 +207,7 @@ private theorem reader_length_le (p : Parameters) (bits : List Bool) :
       List.take_length (l := bits) ▸ feed_run p.dimension bits bits.length le_rfl]
     have := length_run_le p.dimension bits bits.length
     have : p.dimension.size ≤ (encParameters p).length := by
-      simp only [encParameters_apply, encParametersFields, length_encPair,
+      simp only [encParameters_apply, encParametersFields, length_encProd,
         encNat_apply, ← Nat.size_eq_bits_len]
       omega
     have := Nat.log2_le_self p.dimension.size
@@ -224,13 +224,13 @@ theorem prefix_length_le (x : Input) (j : ℕ) :
     have hk := (length_encNat_le_self
       ((delimit (encParameters x.parameters)).length - j)).trans (Nat.sub_le _ _)
     simp only [length_delimit] at hk
-    simp only [encContext_apply, encContextFields, length_encPair, length_delimit]
+    simp only [encContext_apply, encContextFields, length_encProd, length_delimit]
     omega
   · have hr := reader_length_le x.parameters
       (x.choices.take (j - (delimit (encParameters x.parameters)).length))
     change (encState ((x.choices.take (j - (delimit (encParameters x.parameters)).length)).foldl
       feed (start x).reader)).length ≤ _ at hr
-    simp only [encContext_apply, encContextFields, length_encPair]
+    simp only [encContext_apply, encContextFields, length_encProd]
     have hz : (encNat 0).length = 0 := rfl
     rw [hz]
     omega
@@ -258,20 +258,20 @@ theorem start_inSpace : ComputableInSpace start encInput encContext
     apply congrArg encContext
     simp only [start]
     congr 1
-    simp only [encParameters_apply, encParametersFields, length_encPair,
+    simp only [encParameters_apply, encParametersFields, length_encProd,
       encNat_apply, ← Nat.size_eq_bits_len]
     omega
 
 private theorem feed_inSpace : ComputableInSpace (fun p : State × Bool => feed p.1 p.2)
-    (encPair encState encBool) encState (fun p => (encPair encState encBool p).length) := by
+    (encProd encState encBool) encState (fun p => (encProd encState encBool p).length) := by
   have hs := fst encState encBool
   have hb := snd encState encBool
   exact budget_ite (budget_comp_linear (halted_inSpace 0) hs) hs
     (budget_comp_linear (next_inSpace 0) (budget_prod hs (budget_optionSome hb)))
 
 /-- Native header skipping and bit delivery reuse the certified reader step. -/
-theorem step_inSpace : ComputableInSpace step (encPair encContext encBool) encContext
-    (fun p => (encPair encContext encBool p).length) := by
+theorem step_inSpace : ComputableInSpace step (encProd encContext encBool) encContext
+    (fun p => (encProd encContext encBool p).length) := by
   have hc := fst encContext encBool
   have hk := encContext_skip_budget hc
   have hr := encContext_reader_budget hc
@@ -301,7 +301,7 @@ theorem native_run : ∃ time c, ComputableInTimeAndSpace run encInput (encOptio
   obtain ⟨TN, cN, hN, _⟩ := Internal.NormalForm.space step_inSpace
   obtain ⟨TF, cF, hF, _⟩ := Internal.NormalForm.space finish_inSpace
   obtain ⟨cE, hE⟩ := computableInTimeAndSpace_of_const
-    (encIn := encPair encContext encBool) (encOut := encBits) ([] : List Bool)
+    (encIn := encProd encContext encBool) (encOut := encBits) ([] : List Bool)
   let B : Input → ℕ := fun x => 12 * ((encParameters x.parameters).length + 1)
   let R : Input → ℕ → ℕ := fun x j =>
     cN * (TN (streamState (start x) step (encInput x) j, (encInput x)[j]!) + 1) +
@@ -328,10 +328,10 @@ theorem native_run : ∃ time c, ComputableInTimeAndSpace run encInput (encOptio
     (fun x j hj => by
       have h0 := prefix_length_le x j
       have hm := Nat.mul_le_mul_left cN (show
-          (encPair encContext encBool
+          (encProd encContext encBool
             (streamState (start x) step (encInput x) j, (encInput x)[j])).length + 1 ≤
             2 * B x + 3 by
-        simp only [length_encPair, encBool_apply, List.length_singleton, streamState]
+        simp only [length_encProd, encBool_apply, List.length_singleton, streamState]
         dsimp only [B]
         omega)
       omega)

@@ -16,14 +16,11 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Geometry.Orthogonal.PointPolyTime
 import CslibFrontier.Foundations.Geometry.Orthogonal.Macrocell
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Native polynomial-time positive incidence drawing compilation
@@ -97,16 +94,9 @@ private theorem cutStart_eq (k radius : ℕ) (r : Route) :
 @[fun_prop]
 theorem cutStart (k radius : ℕ) :
     ComputableInPolyTime (Orthogonal.cutStart k radius) encRoute encRoute := by
-  have hget (i : ℕ) :=
-    (ComputableInPolyTime.listGetD (encA := encPoint) (encL := encRoute) (0, 0)).comp
-      ((ComputableInPolyTime.id' (encIn := encRoute)).prod (ComputableInPolyTime.const i))
-  have htest := ComputableInPolyTime.unary_lt.comp
-    ((ComputableInPolyTime.length_list encPoint).prod (ComputableInPolyTime.const 2))
   change ComputableInPolyTime (fun r => Orthogonal.cutStart k radius r) _ _
-  simpa only [cutStart_eq, Function.comp_def, encRoute] using
-    htest.ite_decide (route_dilate k)
-      (((point_cut k radius).comp ((hget 0).prod (hget 1))).cons'
-        ((route_dilate k).comp (ComputableInPolyTime.tail (encA := encPoint))))
+  simp only [cutStart_eq, encRoute]
+  fun_prop
 
 /-- The trimmed exterior of each indexed source edge is polynomial-time. -/
 @[fun_prop]
@@ -121,11 +111,8 @@ theorem sourceEdgeIndex :
     ComputableInPolyTime (fun p : CNF ℕ × (ℕ × ℕ) =>
       ExactOne.sourceEdgeIndex p.1 p.2.1 p.2.2)
       (encPair encCNF (encPair encUnary encUnary)) encUnary := by
-  refine ComputableInPolyTime.idxOfWithInput
-    ((Cslib.Logic.PL.computableInPolyTime_occurrences encNat).comp
-      (ComputableInPolyTime.fst encCNF (encPair encUnary encUnary))) ?_
-  have hc : ComputableInPolyTime (fun p : CNF ℕ × (ℕ × ℕ) => p.1.getD p.2.1 [])
-      (encPair encCNF (encPair encUnary encUnary)) DrawingFinitePolyTime.encClause := by fun_prop
+  have := Cslib.Logic.PL.computableInPolyTime_occurrences encNat
+  refine ComputableInPolyTime.idxOfWithInput (by polytime) ?_
   exact (by fun_prop : ComputableInPolyTime
     (fun p : CNF ℕ × (ℕ × ℕ) => (p.2.1, p.2.2, (p.1.getD p.2.1 []).getD p.2.2 (0, true)))
     (encPair encCNF (encPair encUnary encUnary))
@@ -186,9 +173,8 @@ theorem positiveExterior (j : ℕ) :
       (fun p : (CNF ℕ × Graph.OrthogonalDrawing) × ℕ =>
         ExactOne.positiveExterior p.1.1 p.1.2 p.2 j)
       (encPair encInput encUnary) encRoute := by
-  simpa only [Function.comp_def, ExactOne.positiveExterior] using
-    computableInPolyTime_translate.comp ((ComputableInPolyTime.const positiveTranslation).prod
-      ((exteriorRoute positiveScale positiveRadius).comp (sourceIndex j)))
+  have := (exteriorRoute positiveScale positiveRadius).comp (sourceIndex j)
+  polytime [ExactOne.positiveExterior]
 
 private theorem take_zipIdx {A : Type*} (xs : List A) (i start : ℕ) :
     (xs.zipIdx start).take i = (xs.take i).zipIdx start := by
@@ -207,14 +193,9 @@ private theorem signedOffset_eq_length (φ : CNF ℕ) (i : ℕ) :
 theorem signedOffset :
     ComputableInPolyTime (fun p : CNF ℕ × ℕ => CNF.PositiveExactOneCompile.signedOffset p.1 p.2)
       (encPair encCNF encUnary) encUnary := by
-  have ht : ComputableInPolyTime (fun p : CNF ℕ × ℕ => p.1.take p.2)
-      (encPair encCNF encUnary) encCNF :=
-    ComputableInPolyTime.listTakeWithInput (ComputableInPolyTime.fst _ _)
-      (ComputableInPolyTime.snd _ _)
-  simpa only [Function.comp_def, signedOffset_eq_length] using
-    (ComputableInPolyTime.length_list
-      (encList (encPair (CNF.FromSAT.encVariable encNat) encBool))).comp
-      ((CNF.FromSAT.computableInPolyTime_formula encNat).comp ht)
+  have := CNF.FromSAT.computableInPolyTime_formula encNat
+  simp only [signedOffset_eq_length]
+  polytime
 
 private abbrev BlockInput := (CNF ℕ × Graph.OrthogonalDrawing) × (ℕ × Clause ℕ)
 
@@ -425,24 +406,18 @@ private theorem sourceVariablePosition :
   have hi : ComputableInPolyTime
       (fun p : (CNF ℕ × Graph.OrthogonalDrawing) × ℕ => p.1.1.distinctVars.idxOf p.2)
       (encPair encInput encNat) encUnary := by fun_prop
-  have hb := ComputableInPolyTime.unary_to_binary.comp hi
-  have hg := graphDrawing.comp (ComputableInPolyTime.fst encInput encNat)
-  have hp := computableInPolyTime_drawingPosition.comp (hg.prod hb)
-  have h := computableInPolyTime_pointAdd.comp
-    (((point_scale positiveScale).comp hp).prod
-      (ComputableInPolyTime.const positiveTranslation))
-  simpa only [Function.comp_def] using h
+  have hp := computableInPolyTime_drawingPosition.comp
+    ((graphDrawing.comp (ComputableInPolyTime.fst encInput encNat)).prod
+      (ComputableInPolyTime.unary_to_binary.comp hi))
+  fun_prop
 
 private theorem positiveSourcePositions :
     ComputableInPolyTime
       (fun p : CNF ℕ × Graph.OrthogonalDrawing => ExactOne.positiveSourcePositions p.1 p.2)
       encInput (encList (encPair encRawVariable encPoint)) := by
-  have hv : ComputableInPolyTime
-      (fun p : (CNF ℕ × Graph.OrthogonalDrawing) × ℕ =>
-        (Sum.inl (Sum.inl p.2) : CNF.PositiveExactOneCompile.Variable ℕ))
-      (encPair encInput encNat) encRawVariable := by fun_prop
+  have := sourceVariablePosition
   simpa only [ExactOne.positiveSourcePositions] using
-    ComputableInPolyTime.mapWithInput sourceVariables (hv.prod sourceVariablePosition)
+    ComputableInPolyTime.mapWithInput sourceVariables (by fun_prop)
 
 private theorem positivePositionTable :
     ComputableInPolyTime
@@ -478,11 +453,8 @@ private theorem rawVariables :
       (fun p : CNF ℕ × Graph.OrthogonalDrawing =>
         (CNF.PositiveExactOneCompile.rawFormula p.1).distinctVars)
       encInput (encList encRawVariable) := by
-  have hf : ComputableInPolyTime
-      (fun p : CNF ℕ × Graph.OrthogonalDrawing => CNF.PositiveExactOneCompile.rawFormula p.1)
-      encInput (encList (encList (encPair encRawVariable encBool))) := by fun_prop
-  simpa only [Function.comp_def] using
-    (CNF.computableInPolyTime_distinctVars encRawVariable).comp hf
+  have := CNF.computableInPolyTime_distinctVars encRawVariable
+  polytime
 
 private theorem outputVariables :
     ComputableInPolyTime
@@ -498,22 +470,16 @@ private theorem outputClauses :
       (fun p : CNF ℕ × Graph.OrthogonalDrawing =>
         (ExactOne.positivePlacedClauses p.1 p.2).map fun c => c.2.1)
       encInput (encList encPoint) := by
-  have h := (ComputableInPolyTime.map
-    ((ComputableInPolyTime.snd (encList (encPair encRawVariable encBool))
-      (encPair encPoint (encList encRoute))).fst')).comp positivePlacedClauses
-  simpa only [Function.comp_def] using h
+  have := positivePlacedClauses
+  polytime
 
 private theorem outputRoutes :
     ComputableInPolyTime
       (fun p : CNF ℕ × Graph.OrthogonalDrawing =>
         (ExactOne.positivePlacedClauses p.1 p.2).flatMap fun c => c.2.2)
       encInput (encList encRoute) := by
-  have hm := (ComputableInPolyTime.map
-    ((ComputableInPolyTime.snd (encList (encPair encRawVariable encBool))
-      (encPair encPoint (encList encRoute))).snd')).comp positivePlacedClauses
-  have h := ComputableInPolyTime.flatMapWithInput
-    (f := fun _ (routes : List Route) => routes) hm (ComputableInPolyTime.snd _ _)
-  simpa only [Function.comp_def, List.flatten_eq_flatMap, List.flatMap_map, id_eq] using h
+  have := positivePlacedClauses
+  polytime
 
 /-- The actual emitted drawing is natively polynomial-time on binary coordinates and labels.
 The proof scans the explicit lists and dispatches among fixed local templates. -/

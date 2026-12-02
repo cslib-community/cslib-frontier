@@ -55,7 +55,7 @@ open Turing.MultiTapeTM
 /-- The encoding of an input: its framed cardinality in unary, then its framed tables. -/
 theorem encStructure_eq (a : EncodedStructure) :
     encStructure a = delimit (List.replicate a.1 true) ++ a.2.flatMap delimit := by
-  simp only [encStructure, encList, encPair_apply, encUnary_apply, encBits]
+  simp only [encStructure, encList, encProd_apply, encUnary_apply, encBits]
   rfl
 
 /-- The position of the `i`-th truth table in the encoding of an input; past the last table, the
@@ -193,7 +193,7 @@ theorem encStructurePrefix_succ (a : EncodedStructure) (i : Fin v.count) :
 
 theorem encStructurePrefix_count {a : EncodedStructure} (ha : v.WellFormed a) :
     v.encStructurePrefix a v.count = encStructure a := by
-  simp only [encStructurePrefix, encStructure, encPair_apply, encList]
+  simp only [encStructurePrefix, encStructure, encProd_apply, encList]
   congr 1
   have htables : (List.ofFn fun i : Fin v.count => v.table a (v.symbol i)) = a.2 := by
     refine List.ext_getElem (by simp [ha.1]) fun i hi hi' => ?_

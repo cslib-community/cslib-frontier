@@ -151,14 +151,14 @@ identity word, the two messages under `encMsg`, then the saved state word. The t
 identity and `m₀` are framed. -/
 abbrev encIBEChoice {Msg : Type} (encMsg : Msg ↪ List Bool) :
     (List Bool × Msg × Msg) × List Bool ↪ List Bool :=
-  encPair (encPair encBits (encPair encMsg encMsg)) encBits
+  encProd (encProd encBits (encProd encMsg encMsg)) encBits
 
 /-- Output `(((id₀, m₀), (id₁, m₁)), state)` of the first stage of a private-IBE adversary: the two
 (identity word, message) pairs, then the saved state word. The two pairs together, the first pair
 and both identities are framed; the second pair is not. -/
 abbrev encIBEPairChoice {Msg : Type} (encMsg : Msg ↪ List Bool) :
     ((List Bool × Msg) × (List Bool × Msg)) × List Bool ↪ List Bool :=
-  encPair (encPair (encPair encBits encMsg) (encPair encBits encMsg)) encBits
+  encProd (encProd (encProd encBits encMsg) (encProd encBits encMsg)) encBits
 
 /-- An adversary in Attack Game 15.6 (private IBE, [BonehShoup2023], Section 15.6.2, p. 646). Both
 stages query the key oracle: a query is an identity word and its reply is a secret-key word. -/
@@ -216,9 +216,9 @@ structure SelectiveIBEAdversaryOf (Msg : Type) where
 structure SelectiveIBEAdversaryOf.IsPPT {Msg : Type} (encMsg : Msg ↪ List Bool)
     (adversary : SelectiveIBEAdversaryOf Msg) : Prop where
   /-- The target stage is uniform strict PPT on `n`. -/
-  target : IsPPTOn encUnary (encPair encBits encBits) adversary.target
+  target : IsPPTOn encUnary (encProd encBits encBits) adversary.target
   /-- The message stage is uniform strict oracle PPT on `(n, state, mpk)`. -/
-  choose : IsOraclePPTOn (Operation := Unit) (encPair encUnary (encPair encBits encBits))
+  choose : IsOraclePPTOn (Operation := Unit) (encProd encUnary (encProd encBits encBits))
     (encChoiceOut encMsg) (fun ⟨n, state, mpk⟩ => adversary.choose n state mpk)
   /-- The guessing stage is uniform strict oracle PPT on `(n, state, ct)`. -/
   guess : IsOraclePPTOn (Operation := Unit) encGuessInput encBool
@@ -375,11 +375,11 @@ theorem SelectiveIBEAdversaryOf.IsPPT.toAdaptive {Msg : Type} {encMsg : Msg ↪ 
     have hchoose := hA.choose.preprocess
       (prepare := fun p : (ℕ × List Bool) × (List Bool × List Bool) => (p.1.1, p.2.2, p.1.2))
       (by fun_prop : ComputableInPolyTime _
-        (encPair (encPair encUnary encBits) (encPair encBits encBits)) _)
+        (encProd (encProd encUnary encBits) (encProd encBits encBits)) _)
     have hpost : ComputableInPolyTime
         (fun q : ((ℕ × List Bool) × (List Bool × List Bool)) × ((Msg × Msg) × List Bool) =>
           ((q.1.2.1, q.2.1), q.2.2))
-        (encPair (encPair (encPair encUnary encBits) (encPair encBits encBits))
+        (encProd (encProd (encProd encUnary encBits) (encProd encBits encBits))
           (encChoiceOut encMsg)) (encIBEChoice encMsg) := by
       fun_prop
     exact (htarget.bind_with (hchoose.bind_with hpost.isOraclePPTOn)).isOraclePPT

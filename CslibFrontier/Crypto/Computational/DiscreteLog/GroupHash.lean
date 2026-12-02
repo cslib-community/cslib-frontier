@@ -174,7 +174,7 @@ theorem computableInPolyTime_validGroupHashInput {blockLen : F.Desc → ℕ}
     ComputableInPolyTime
       (fun p : ℕ × (F.Desc × List Bool) × List Bool =>
         F.validGroupHashInput blockLen p.1 p.2.1 p.2.2)
-      (encPair encUnary (encPair (encPair F.encDesc encBits) encBits)) encBool := by
+      (encProd encUnary (encProd (encProd F.encDesc encBits) encBits)) encBool := by
   unfold validGroupHashInput
   polytime
 
@@ -184,7 +184,7 @@ theorem computableInPolyTime_groupHash {blockLen : F.Desc → ℕ}
     (hblock : ComputableInPolyTime blockLen F.encDesc encUnary) :
     ComputableInPolyTime
       (fun p : (F.Desc × List Bool) × List Bool => F.groupHash blockLen p.1 p.2)
-      (encPair (encPair F.encDesc encBits) encBits) encBits := by
+      (encProd (encProd F.encDesc encBits) encBits) encBits := by
   have _ := F.computableInPolyTime_encodePedersenCommit
   unfold groupHash
   polytime
@@ -270,9 +270,9 @@ time in unary and `adversary` is uniform strict PPT. -/
 theorem isPPTOn_groupHashToDLAdversary {blockLen : F.Desc → ℕ}
     (hblock : ComputableInPolyTime blockLen F.encDesc encUnary)
     {adversary : CollisionFinderFor (F.Desc × List Bool)}
-    (hA : IsPPTOn (encPair encUnary (encPair F.encDesc encBits)) (encPair encBits encBits)
+    (hA : IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) (encProd encBits encBits)
       (fun p => adversary p.1 p.2)) :
-    IsPPTOn (encPair encUnary (encPair F.encDesc encBits)) encBits
+    IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) encBits
       (fun p => F.groupHashToDLAdversary blockLen adversary p.1 p.2) := by
   unfold groupHashToDLAdversary
   exact hA.bind_with (ComputableInPolyTime.isPPTOn (by fun_prop))
@@ -289,7 +289,7 @@ theorem DiscreteLog.collisionResistantForOn_groupHash {F : PrimeOrderGroupFamily
     {blockLen : F.Desc → ℕ} (hblock : ComputableInPolyTime blockLen F.encDesc encUnary)
     (hsize : ∀ᶠ n in Filter.atTop, ∀ d ∈ (setup n).support, 2 ^ blockLen d ≤ F.order d) :
     CollisionResistantForOn (Param := F.Desc × List Bool) (Digest := fun _ => List Bool)
-      (encPair F.encDesc encBits) (F.groupHashSetup setup) (F.groupHash blockLen)
+      (encProd F.encDesc encBits) (F.groupHashSetup setup) (F.groupHash blockLen)
       (F.validGroupHashInput blockLen) := by
   refine CollisionResistantForOn.of_negligible fun adversary hA => negligible_of_eventually_le
     (hDL _ (F.isPPTOn_groupHashToDLAdversary hblock hA)) ?_
