@@ -41,9 +41,8 @@ This module eliminates both sources of per-proof boilerplate:
    cost-bounded liftings**: lifts `run_apply`, `symm`, `bind_apply_le`, `bad_eq`, `abs_sub_le`,
    `closeTo_run`, `closeTo_bind`, `runWith_map_fst`, `toOuterMeasure_bad_le`,
    `toOuterMeasure_bad_choose_two_cost_le`, `toOuterMeasure_bad_choose_two_le`,
-   `IsCostBounded.measure_runWith_le`, and `IsCostBounded.run_interpret` directly to
-   `ProbOracleComp.runWith` / stateful `ProbOracleComp` interpretation under external query
-   budgets (`ProbOracleComp.IsQueryBounded` / `OracleComp.IsCostBounded`), with no manual
+   and `IsCostBounded.measure_runWith_le` directly to `ProbOracleComp.runWith` under external
+   query budgets (`ProbOracleComp.IsQueryBounded` / `OracleComp.IsCostBounded`), with no manual
    `Sum.inl` case splits; adds `toOuterMeasure_runWith_le_of_good` for invariant-guarded two-cost
    residual-budget coupling (without requiring `¬good` absorption) and
    `toOuterMeasure_runWith_eq_zero_of_invariant` for zero-measure invariant discharge.
@@ -709,7 +708,7 @@ theorem toOuterMeasure_runWith_eq_zero_of_invariant
   rintro ⟨a, s'⟩ hsupp hev
   exact hdisj (a, s') hev (runWith_invariant oracle inv hstep prog s hs a s' hsupp)
 
-/-! ### Cost-bounded state measures and stateful handler composition for `ProbOracleComp` -/
+/-! ### Cost-bounded state measures for `ProbOracleComp` -/
 
 /-- If each external call `q` increases `size : State → ℕ` by at most `cost q` on every supported
 transition, then any `cost`-bounded `ProbOracleComp` increases `size` by at most `n` under
