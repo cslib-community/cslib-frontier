@@ -6,7 +6,9 @@ Authors: Erik Demaine
 
 module
 
+import CslibFrontier.Computability.PCP.BinaryEvaluationDomain
 import CslibFrontier.Computability.PCP.BinaryEvaluationRuntime
+import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Computability.PCP.VanishingReedSolomonCheck
 import Mathlib.Algebra.Field.Rat
 
@@ -43,11 +45,13 @@ example :
   have hcoeff := congrArg (fun p : (ZMod 2)[X] => p.coeff 1) (sub_eq_zero.mp h)
   simp [BitString.bitEquiv_symm_true] at hcoeff
 
--- Reduce X² modulo X² + 1 and discard the surplus coefficient of X³.
+-- Both channels get the reduced address and both replies are clipped to two bits.
 example :
-    BinaryEvaluationInput.remainder
-      { modulusTail := [true, false], width := 3, tape := [false, false, true, true] } =
-        [true, false] := by
-  decide
+    (BinaryEvaluationInput.readSymbols false true
+      { modulusTail := [true, false], width := 3, tape := [false, false, true, true] }).run
+      (fun call => pure (if call.2 = [true, false] then [call.1, true, false] else [])) =
+        pure ([false, true], [true, true]) := by
+  have haddress : modBits [true, false, true] [false, false, true] = [true, false] := by decide
+  simp [BinaryEvaluationInput.readSymbols, haddress]
 
 end CslibFrontierTests.PCPVanishingReedSolomonCheck

@@ -8,37 +8,38 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.PCP.BinaryEvaluationDomain
+public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
+public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.PolyTime.BinaryField
 
 /-!
-# A multitape certificate for binary evaluation coordinates
+# Reading the two symbols in the binary vanishing-code product check
 
-The decoder reads a prefix of a tape as binary polynomial coefficients and emits
-remainder coefficients for a supplied monic modulus. This gives the coordinate
-computation used in the wrapped de Bruijn evaluation domain in #8457.
+For a fixed random tape, compute the binary evaluation coordinate and query both the
+input word and the claimed quotient at that coordinate. Reply reads are capped at the
+modulus degree, so the time bound holds even for arbitrary word-oracle replies.
+This is the oracle-read phase of the verifier tracked in #8457.
 
 ## Main definitions
 
-* `Cslib.PCP.BinaryEvaluationInput`: the explicit monic modulus tail, unary width, and tape.
-* `Cslib.PCP.BinaryEvaluationInput.remainder`: the coefficient word for the selected point.
+* `Cslib.PCP.BinaryEvaluationInput`: monic modulus tail, unary prefix width, and tape.
+* `Cslib.PCP.BinaryEvaluationInput.readSymbols`: read both symbols on supplied oracle channels.
 
 ## Main results
 
-* `Cslib.PCP.BinaryEvaluationInput.computableInPolyTime_remainder`: the encoded computation
-  runs in multitape polynomial time.
-* `Cslib.PCP.BinaryEvaluationInput.mk_polyOfBits_remainder`: its output represents the
-  coordinate selected by the exact uniform decoder.
+* `Cslib.PCP.BinaryEvaluationInput.isOraclePPTOn_readSymbols`: a strict multitape oracle
+  certificate that charges construction of the address and reads of both capped replies.
 -/
 
 public section
 
 namespace Cslib.PCP
 
-open Turing.MultiTapeTM ComputableInPolyTime
+open Turing.MultiTapeTM Probability
 
 /-- Word inputs to binary evaluation, with the leading one of the modulus implicit. -/
 structure BinaryEvaluationInput where
@@ -51,33 +52,46 @@ structure BinaryEvaluationInput where
 
 namespace BinaryEvaluationInput
 
-/-- The framed lower coefficients, the framed unary width, and the framed tape, in that order. -/
+/-- The raw lower-coefficient word and unary width are each field-framed. The raw tape
+is the last field and is unframed. -/
 enc_structure enc : BinaryEvaluationInput where
-  modulusTail : (encList encBool), width : encUnary, tape : (encList encBool)
+  modulusTail : encBits, width : encUnary, tape : encBits
 
-/-- Remainder coefficients in increasing degree order, obtained after taking the requested
-prefix. Appending a one makes the supplied modulus monic, also for an empty tail. -/
-@[expose] def remainder (input : BinaryEvaluationInput) : List Bool :=
-  modBits (input.modulusTail ++ [true]) (input.tape.take input.width)
+/-- Read the input and quotient symbols at the field address selected by the tape prefix.
+The first call uses `wordChannel` and the second uses `quotientChannel`. Each reply is
+read up to the degree of the supplied monic modulus. -/
+@[expose] def readSymbols {Op : Type} (wordChannel quotientChannel : Op)
+    (input : BinaryEvaluationInput) : WordOracleComp Op (List Bool × List Bool) := do
+  let address := modBits (input.modulusTail ++ [true]) (input.tape.take input.width)
+  let limit := input.modulusTail.length
+  let word ← List.take limit <$> ProbOracleComp.query (wordChannel, address)
+  let quotient ← List.take limit <$> ProbOracleComp.query (quotientChannel, address)
+  return (word, quotient)
 
-/-- Compute the raw remainder bits from the encoded modulus tail, unary width, and tape. -/
-theorem computableInPolyTime_remainder : ComputableInPolyTime remainder enc encBits := by
-  have hmodulus : ComputableInPolyTime
-      (fun p : BinaryEvaluationInput => p.modulusTail ++ [true]) enc (encList encBool) := by
-    fun_prop
-  have hprefix : ComputableInPolyTime
-      (fun p : BinaryEvaluationInput => p.tape.take p.width) enc (encList encBool) := by
-    fun_prop
-  exact BinaryField.computableInPolyTime_modBits.comp
-    ((listToBits.comp hmodulus).prod (listToBits.comp hprefix))
-
-/-- The coefficient word computed by the machine gives the same quotient-ring element
-as the decoder used in the uniformity theorem. -/
-theorem mk_polyOfBits_remainder (input : BinaryEvaluationInput) :
-    let modulus := polyOfBits (input.modulusTail ++ [true])
-    AdjoinRoot.mk modulus (polyOfBits input.remainder) =
-      (decodeBinaryEvaluationPoint modulus input.width input.tape : AdjoinRoot modulus) :=
-  mk_polyOfBits_modBits input.modulusTail (input.tape.take input.width)
+/-- The fixed-tape oracle-read phase is strict oracle PPT. Only a degree-length prefix
+of each reply is read, even when the oracle returns a longer word. -/
+theorem isOraclePPTOn_readSymbols {Op : Type} [DecidableEq Op] [Finite Op]
+    (wordChannel quotientChannel : Op) :
+    IsOraclePPTOn enc (encProd encBits encBits) (readSymbols wordChannel quotientChannel) := by
+  open ComputableInPolyTime in
+  have haddress : ComputableInPolyTime
+      (fun p : BinaryEvaluationInput =>
+        modBits (p.modulusTail ++ [true]) (p.tape.take p.width)) enc encBits := by
+    exact BinaryField.computableInPolyTime_modBits.comp
+      (show ComputableInPolyTime
+        (fun p : BinaryEvaluationInput => (p.modulusTail ++ [true], p.tape.take p.width))
+        enc (encProd encBits encBits) from by fun_prop)
+  have hlimit : ComputableInPolyTime
+      (fun p : BinaryEvaluationInput => p.modulusTail.length) enc encUnary := by fun_prop
+  unfold readSymbols
+  refine IsOraclePPTOn.bind_with (middle := encBits)
+    (IsOraclePPTOn.query_take wordChannel haddress hlimit) ?_
+  exact (IsOraclePPTOn.query_take quotientChannel
+    (haddress.comp (.fst _ _)) (hlimit.comp (.fst _ _))).map_with
+      (f := fun (p : BinaryEvaluationInput × List Bool) quotient => (p.2, quotient))
+      (show ComputableInPolyTime
+        (fun p : (BinaryEvaluationInput × List Bool) × List Bool => (p.1.2, p.2))
+        (encProd (encProd enc encBits) encBits) (encProd encBits encBits) from by fun_prop)
 
 end BinaryEvaluationInput
 end Cslib.PCP
