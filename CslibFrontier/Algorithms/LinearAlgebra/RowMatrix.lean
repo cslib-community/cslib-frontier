@@ -85,6 +85,12 @@ theorem realOfRows_mulVec (m n : ℕ) (A : List (List ℚ)) (v : List ℚ) :
   rw [realOfList, ofList_rowsMulVec]
   exact (RingHom.map_mulVec (Rat.castHom ℝ) (ofLists m n A) (ofList n v) i).symm
 
+/-- An entry of `rowsMulVec`, read with `List.getD`, is the entry of the real product. -/
+theorem cast_getD_rowsMulVec (m n : ℕ) (A : List (List ℚ)) (v : List ℚ) (i : Fin m) :
+    ((rowsMulVec m n A v).getD i 0 : ℝ) = (realOfRows m n A *ᵥ realOfList n v) i := by
+  rw [realOfRows_mulVec]
+  simp [realOfList, ofList_apply]
+
 /-- An accepted `isZeroRows` gives the zero real matrix. -/
 theorem realOfRows_eq_zero {m n : ℕ} {rows : List (List ℚ)}
     (h : isZeroRows m n rows = true) : realOfRows m n rows = 0 := by

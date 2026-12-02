@@ -64,7 +64,7 @@ the integer truncated at zero; no positive-modulus hypothesis is required. -/
 @[fun_prop, program_certificate]
 theorem intBin_emodNat :
     ComputableInPolyTime (fun p : ℤ × ℕ => (p.1 % (p.2 : ℤ)).toNat)
-      (encPair encIntBin encNat) encNat := by
+      (encProd encIntBin encNat) encNat := by
   have hsign := intBin_isNeg.comp (fst encIntBin encNat)
   have hmodulus := snd encIntBin encNat
   have hremainder := binary_mod.comp ((intBin_natAbs.comp (fst encIntBin encNat)).prod hmodulus)

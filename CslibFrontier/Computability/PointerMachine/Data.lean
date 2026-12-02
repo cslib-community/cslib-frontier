@@ -39,12 +39,14 @@ variable {M : Model} {L : Layout}
 @[expose] def State.DataValid (x : State M L) (P : M.Value → Prop) : Prop :=
   (∀ s, P (x.data s)) ∧ ∀ n ∈ x.heap, ∀ f, P (n.data f)
 
-/-- An instruction transports a data predicate when old values, newly allocated values,
-and operation results all satisfy the target predicate. -/
-theorem Instr.effect_dataValid_of {P Q : M.Value → Prop}
-    (promote : ∀ a, P a → Q a) (undefined : Q M.undefined)
-    (operation : ∀ o a b, P a → P b → Q (M.evalOp o a b)) {i : Instr M L}
-    {x : State M L} (hx : x.DataValid P) : (i.effect x).DataValid Q := by
+/-- An instruction transports a data predicate when old values satisfy `Q`, newly allocated
+values (when `i` is `create`) satisfy `Q`, and operation results (when `i` is `op`) satisfy `Q`. -/
+theorem Instr.effect_dataValid_of_instr {P Q : M.Value → Prop}
+    (promote : ∀ a, P a → Q a) {i : Instr M L} {x : State M L}
+    (create : ∀ r, i = .create r → Q M.undefined)
+    (operation : ∀ o s s₁ s₂, i = .op o s s₁ s₂ → P (x.data s₁) → P (x.data s₂) →
+      Q (M.evalOp o (x.data s₁) (x.data s₂)))
+    (hx : x.DataValid P) : (i.effect x).DataValid Q := by
   obtain ⟨hr, hh⟩ := hx
   have old : x.DataValid Q := ⟨fun s => promote _ (hr s),
     fun n hn f => promote _ (hh n hn f)⟩
@@ -53,7 +55,7 @@ theorem Instr.effect_dataValid_of {P Q : M.Value → Prop}
       old.2⟩
   cases i <;> simp only [Instr.effect]
   case moveData s s' => exact set s (old.1 s')
-  case op o s s₁ s₂ => exact set s (operation o _ _ (hr s₁) (hr s₂))
+  case op o s s₁ s₂ => exact set s (operation o s s₁ s₂ rfl (hr s₁) (hr s₂))
   case loadData s f base =>
     cases hn : x.deref base with
     | none => exact old
@@ -74,8 +76,17 @@ theorem Instr.effect_dataValid_of {P Q : M.Value → Prop}
       · exact old.2 m hm f'
   case create r =>
     refine ⟨old.1, fun n hn f => (List.mem_append.mp hn).elim (old.2 n · f) fun h => ?_⟩
-    exact List.mem_singleton.mp h ▸ undefined
+    exact List.mem_singleton.mp h ▸ create r rfl
   all_goals exact old
+
+/-- An instruction transports a data predicate when old values, newly allocated values,
+and operation results all satisfy the target predicate. -/
+theorem Instr.effect_dataValid_of {P Q : M.Value → Prop}
+    (promote : ∀ a, P a → Q a) (undefined : Q M.undefined)
+    (operation : ∀ o a b, P a → P b → Q (M.evalOp o a b)) {i : Instr M L}
+    {x : State M L} (hx : x.DataValid P) : (i.effect x).DataValid Q :=
+  i.effect_dataValid_of_instr promote (fun _ _ => undefined)
+    (fun o _ _ _ _ ha hb => operation o _ _ ha hb) hx
 
 /-- Closed predicates on data survive every instruction. -/
 theorem Instr.effect_dataValid {P : M.Value → Prop} (closed : M.Closed P) {i : Instr M L}

@@ -256,7 +256,7 @@ private theorem multiPassFold_normalized :
         have hm₂ := hmul cN (by omega) _ h₁
         dsimp only [ms] at h₀ h₁ hs hm₁ hm₂
         simp only [Function.comp_apply, id_eq, encDelimited_apply, length_delimit,
-          ← streamState_succ (ps i) next l hj, encPair_apply, List.length_append]
+          ← streamState_succ (ps i) next l hj, encProd_apply, List.length_append]
         omega) (hmsS i hi) hAj
     simp only [Finset.sum_const, Finset.card_range, smul_eq_mul] at hloop
     rw [← hL x, ← hn] at hloop

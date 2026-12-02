@@ -352,7 +352,8 @@ def evalTime (a : α) : ℕ := 2 ^ ((fuel a + 1) * (2 * fuel a + 1))
 
 /-- The value computed by the evaluation of the game tree with leaf values `leaf a`. -/
 def evaluateWith (a : α) : ℕ :=
-  ((evalStepWith fuel leaf)^[evalTime fuel a] (a, [], none)).2.2.getD 0
+  let ⟨_, _, ret⟩ := (evalStepWith fuel leaf)^[evalTime fuel a] (a, [], none)
+  ret.getD 0
 
 /-- The evaluation keeps its instance and runs the game-tree evaluator. -/
 private theorem iterate_evalStepWith (a : α)
@@ -372,19 +373,8 @@ theorem evaluateWith_eq (a : α) : evaluateWith fuel leaf a =
     refine (GameTree.time_le _).trans (le_of_eq ?_)
     rw [evalTime, codeCount, Nat.sub_add_cancel Nat.one_le_two_pow, ← pow_mul]
   rw [evaluateWith, iterate_evalStepWith, GameTree.iterate_step_eval (codeCount_pos _)
-    (fun i hi => lastCode_iterate_firstCode hi) htime, Option.getD_some]
-
-/-- The current reply of a frame of the evaluator. -/
-private abbrev _root_.Cslib.Complexity.GameTree.Frame.reply {X : Type} (f : GameTree.Frame X) : X :=
-  f.2.1
-
-/-- The capped sum over the earlier messages, in a frame of the evaluator. -/
-private abbrev _root_.Cslib.Complexity.GameTree.Frame.total {X : Type} (f : GameTree.Frame X) : ℕ :=
-  f.2.2.1
-
-/-- The maximum over the earlier replies to the current message, in a frame of the evaluator. -/
-private abbrev _root_.Cslib.Complexity.GameTree.Frame.best {X : Type} (f : GameTree.Frame X) : ℕ :=
-  f.2.2.2
+    (fun i hi => lastCode_iterate_firstCode hi) htime]
+  rfl
 
 /-- Returning a value into the stack, with its explicit cases. -/
 private def returnStep (L cap : ℕ) (st : List (GameTree.Frame (List Bool))) (v : ℕ) :
@@ -550,7 +540,7 @@ private theorem length_encEvalState_iterate_with_le (a : α) (j : ℕ) :
     obtain ⟨hu, hw, hs, ha⟩ := hgood.frames f hf
     have hs' := length_encNat_le_of_le_two_pow hs
     have ha' := length_encNat_le_of_le_two_pow ha
-    enc_len [encFrame, hu, hw] at hs' ha' ⊢
+    enc_len [encFrame, hu, hw, GameTree.Frame.total, GameTree.Frame.best] at hs' ha' ⊢
   have hret : (encOption encNat st.2).length ≤ fuel a + 2 := by
     rcases hst : st.2 with _ | v
     · simp

@@ -363,11 +363,11 @@ private theorem zeroSize_le (j : ModLeveledChoiceJob)
   have hm : size ≤ 7 * v := by
     dsimp only [size, v, m]
     simp only [encModLeveledPrimitiveParameters_apply, encModLeveledPrimitiveParametersFields,
-      length_encPair, encUnary_apply, List.length_replicate]
+      length_encProd, encUnary_apply, List.length_replicate]
     omega
   have hj : job ≤ 2 * size + 2 * K + 2 + m.zeroLinkPrefix := by
     dsimp only [job]
-    simp only [encModLeveledChoiceJob_apply, encModLeveledChoiceJobFields, length_encPair,
+    simp only [encModLeveledChoiceJob_apply, encModLeveledChoiceJobFields, length_encProd,
       encBits_apply]
     dsimp only [size, m]
     omega

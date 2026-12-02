@@ -199,15 +199,11 @@ theorem expandEdges_subset (P : ∀ u v : V, G.Walk u v) (T : List (V × V)) :
 theorem reachable_expandEdges (P : ∀ u v : V, G.Walk u v) {T : List (V × V)} {a b : V}
     (h : Relation.EqvGen (fun x y => (x, y) ∈ T) a b) :
     (fromEdgeSet (↑(expandEdges P T) : Set (Sym2 V))).Reachable a b := by
-  induction h with
-  | rel x y hxy =>
-    refine ⟨(P x y).transfer _ fun e he => ?_⟩
-    rw [edgeSet_fromEdgeSet]
-    refine ⟨List.mem_toFinset.2 (List.mem_flatMap.2 ⟨(x, y), hxy, he⟩), ?_⟩
-    exact G.not_isDiag_of_mem_edgeSet ((P x y).edges_subset_edgeSet he)
-  | refl => exact .refl _
-  | symm _ _ _ ih => exact ih.symm
-  | trans _ _ _ _ _ ih1 ih2 => exact ih1.trans ih2
+  refine (reachable_is_equivalence _).eqvGen_iff.mp (h.mono fun x y hxy => ?_)
+  refine ⟨(P x y).transfer _ fun e he => ?_⟩
+  rw [edgeSet_fromEdgeSet]
+  refine ⟨List.mem_toFinset.2 (List.mem_flatMap.2 ⟨(x, y), hxy, he⟩), ?_⟩
+  exact G.not_isDiag_of_mem_edgeSet ((P x y).edges_subset_edgeSet he)
 
 /-- The expanded edges cost at most the walks: shared edges are paid for once. -/
 theorem sum_expandEdges_le (P : ∀ u v : V, G.Walk u v) (T : List (V × V)) :

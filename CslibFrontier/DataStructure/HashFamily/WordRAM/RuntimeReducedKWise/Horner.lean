@@ -91,21 +91,9 @@ private theorem realizesBounded_innerClmulStepGen :
     have _ : Fits w w := Nat.lt_two_pow_self
     have hpack_le : 2 ^ rPack w w₀ b b' * (2 * rChunk w₀ b b') ≤ w :=
       two_pow_reducedPackShift_mul_le (le_of_lt hc_lt)
-    have hpow2c : 2 ^ (2 * rChunk w₀ b b') < 2 ^ w := by wram_omega
-    have hpowc : 2 ^ rChunk w₀ b b' < 2 ^ w := by wram_omega
-    have hv_lt := and_two_pow_sub_one_lt curR (rChunk w₀ b b')
-    have hu_sh_lt : uLimb <<< rChunk w₀ b b' < 2 ^ (2 * rChunk w₀ b b') := by
-      rw [Nat.shiftLeft_eq, two_mul, pow_add]
-      exact Nat.mul_lt_mul_of_pos_right hu_lt (Nat.two_pow_pos _)
     have hidx_lt :
         (uLimb <<< rChunk w₀ b b') + (curR &&& (2 ^ rChunk w₀ b b' - 1)) <
-          2 ^ (2 * rChunk w₀ b b') := by
-      rw [Nat.shiftLeft_eq]
-      calc uLimb * 2 ^ rChunk w₀ b b' + (curR &&& (2 ^ rChunk w₀ b b' - 1))
-          < uLimb * 2 ^ rChunk w₀ b b' + 2 ^ rChunk w₀ b b' := Nat.add_lt_add_left hv_lt _
-        _ = (uLimb + 1) * 2 ^ rChunk w₀ b b' := by ring
-        _ ≤ 2 ^ rChunk w₀ b b' * 2 ^ rChunk w₀ b b' := Nat.mul_le_mul_right _ hu_lt
-        _ = 2 ^ (2 * rChunk w₀ b b') := by rw [← pow_add, two_mul]
+          2 ^ (2 * rChunk w₀ b b') := by fits
     have hwIdx_lt := shiftRight_lt_reducedTableWords (w := w) hidx_lt
     have hge_wIdx := Nat.zero_le (((uLimb <<< rChunk w₀ b b') +
       (curR &&& (2 ^ rChunk w₀ b b' - 1))) >>> rPack w w₀ b b')
@@ -116,13 +104,9 @@ private theorem realizesBounded_innerClmulStepGen :
         (have := reducedChunkBits_pos (rStep w₀ b b'); by omega)).trans_le hpack_le)
   all_goals try omega
   all_goals try fits [hmem.frontier_fits]
-  all_goals try wram_omega [hmem.frontier_fits]
-  all_goals (try
-    exact Nat.xor_lt_two_pow (hmem.mem_fits _)
-      ((and_two_pow_sub_one_lt _ (rChunk w₀ b b')).trans hpowc))
-  refine Nat.xor_lt_two_pow ?_ ((Nat.shiftRight_le _ _).trans_lt
-    ((and_two_pow_sub_one_lt _ (2 * rChunk w₀ b b')).trans hpow2c))
-  rw [Function.update_of_ne (by omega)]; exact hmem.mem_fits _
+  all_goals try (try rw [Function.update_of_ne (by omega)]
+                 exact Nat.xor_lt_two_pow (hmem.mem_fits _) (by fits))
+  wram_omega [hmem.frontier_fits]
 
 private theorem innerClmulLoop_spec {w w₀ b b' k hashBase prodBase i uLimb rVal : ℕ}
     {s₀ : Memory.State}
@@ -165,13 +149,7 @@ private theorem innerClmulLoop_spec {w w₀ b b' k hashBase prodBase i uLimb rVa
         let vLimb := curR &&& (2 ^ rChunk w₀ b b' - 1)
         have hv_lt : vLimb < 2 ^ rChunk w₀ b b' := and_two_pow_sub_one_lt curR _
         let idx := (uLimb <<< rChunk w₀ b b') + vLimb
-        have hidx_lt : idx < 2 ^ (2 * rChunk w₀ b b') := by
-          dsimp only [idx]; rw [Nat.shiftLeft_eq]
-          calc uLimb * 2 ^ rChunk w₀ b b' + vLimb
-              < uLimb * 2 ^ rChunk w₀ b b' + 2 ^ rChunk w₀ b b' := Nat.add_lt_add_left hv_lt _
-            _ = (uLimb + 1) * 2 ^ rChunk w₀ b b' := by ring
-            _ ≤ 2 ^ rChunk w₀ b b' * 2 ^ rChunk w₀ b b' := Nat.mul_le_mul_right _ hu_lt
-            _ = 2 ^ (2 * rChunk w₀ b b') := by rw [← pow_add, two_mul]
+        have hidx_lt : idx < 2 ^ (2 * rChunk w₀ b b') := by dsimp only [idx]; fits
         have hidx_u : idx >>> rChunk w₀ b b' = uLimb := by
           dsimp only [idx]; rw [Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq, mul_comm uLimb,
             Nat.mul_add_div (Nat.two_pow_pos _), Nat.div_eq_of_lt hv_lt, Nat.add_zero]
@@ -435,17 +413,10 @@ private theorem realizesBounded_reduceAddStepGen :
     dsimp only [hpL0_mk] at *
     dsimp only [accWords, prodWords, scratchWords] at *
     have hL_eq : rLimbs w₀ b b' = 2 * rHalf w₀ b b' := rfl
-    have hL0_le : rHalf w₀ b b' ≤ 27 := reducedHalfLimbs_le _
-    have hxor3 := Nat.xor_lt_two_pow
-      (Nat.xor_lt_two_pow (Nat.xor_lt_two_pow (hmem.mem_fits (scratchBase + accWords + m))
-        (hmem.mem_fits (scratchBase + accWords + (3 * rHalf w₀ b b' + m))))
-        (hmem.mem_fits (scratchBase + accWords + (2 * rHalf w₀ b b' + m))))
-      (hmem.mem_fits (hashBase + coeffOff + m)))
+    have hL0_le : rHalf w₀ b b' ≤ 27 := reducedHalfLimbs_le _)
   all_goals try omega
-  all_goals try wram_omega [hmem.frontier_fits]
-  all_goals try exact Nat.xor_lt_two_pow (hmem.mem_fits _) (hmem.mem_fits _)
-  all_goals exact Nat.xor_lt_two_pow (Nat.xor_lt_two_pow (hmem.mem_fits _)
-      (hmem.mem_fits _)) (hmem.mem_fits _)
+  all_goals try fits [hmem.frontier_fits]
+  wram_omega [hmem.frontier_fits]
 
 private theorem reduceAddLoop_spec {w w₀ b b' k hashBase scratchBase PVal : ℕ}
     {θ : ReducedPolySeed w₀ b b' k} {coeffIdx : Fin k} {s₀ : Memory.State}

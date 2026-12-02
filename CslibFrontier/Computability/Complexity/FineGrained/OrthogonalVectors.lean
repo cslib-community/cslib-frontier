@@ -12,18 +12,13 @@ import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import Mathlib.Data.Nat.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Logic.Function.Iterate
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Williams's split-and-list transfer from Orthogonal Vectors to SAT
@@ -243,38 +238,8 @@ theorem computableInPolyTime_clauseVector :
     funext s
     simp only [clauseVector, satisfiesOn, bitsAssignment_eq_getD, List.idxOf_lt_length_iff]
   rw [e]
-  let encC := encList (encProd encNat encBool)
-  let encL := encProd encNat encBool
-  have hbits : ComputableInPolyTime
-      (fun p : (StreamState × Clause ℕ) × Literal ℕ => p.1.1.2.bits)
-      (encProd (encProd encStreamState encC) encL) encBits :=
-    (of_eq (encIn := encNat) (encOut := encBits) fun _ => rfl).comp
-      (by unfold encStreamState; fun_prop)
-  have hidx : ComputableInPolyTime
-      (fun p : (StreamState × Clause ℕ) × Literal ℕ => p.1.1.1.2.idxOf p.2.1)
-      (encProd (encProd encStreamState encC) encL) encUnary :=
-    idxOfWithInput (by unfold encStreamState; fun_prop) (by unfold encL; fun_prop)
-  have hget : ComputableInPolyTime
-      (fun p : (StreamState × Clause ℕ) × Literal ℕ =>
-        p.1.1.2.bits.getD (p.1.1.1.2.idxOf p.2.1) false)
-      (encProd (encProd encStreamState encC) encL) encBool :=
-    bitsGetDWithInput hbits hidx false
-  have hlen : ComputableInPolyTime
-      (fun p : (StreamState × Clause ℕ) × Literal ℕ => p.1.1.1.2.length)
-      (encProd (encProd encStreamState encC) encL) encUnary :=
-    (length_list encNat).comp (by unfold encStreamState; fun_prop)
-  have hp22 : ComputableInPolyTime
-      (fun p : (StreamState × Clause ℕ) × Literal ℕ => p.2.2)
-      (encProd (encProd encStreamState encC) encL) encBool :=
-    by unfold encL; fun_prop
-  have hlit : ComputableInPolyTime
-      (fun p : (StreamState × Clause ℕ) × Literal ℕ =>
-        decide (p.1.1.1.2.idxOf p.2.1 < p.1.1.1.2.length) &&
-          p.1.1.2.bits.getD (p.1.1.1.2.idxOf p.2.1) false == p.2.2)
-      (encProd (encProd encStreamState encC) encL) encBool :=
-    bool_and' (unary_lt' hidx hlen) (hget.beq hp22)
-  exact mapToBitsWithInput (by unfold encStreamState encCNF; fun_prop)
-    (bool_not.comp (anyWithInput (snd encStreamState encC) hlit))
+  have : ComputableInPolyTime Nat.bits encNat encBits := of_eq fun _ => rfl
+  polytime
 
 private theorem stream_bound {cF a S P b k C : ℕ} (hs : S ≤ b) (hP : b + 1 ≤ P)
     (ha : a + cF + 1 ≤ C) : cF * (S + 1) + k * (a * P) + b + 1 ≤ C * ((k + 1) * P + 1) := by
@@ -427,23 +392,13 @@ theorem exists_computableInO_stream {half : CNF ℕ → List ℕ}
     omega
   simp [halfVectors, Function.comp_def]
 
-open ComputableInPolyTime in
 theorem computableInPolyTime_firstVars :
     ComputableInPolyTime firstVars encCNF (encList encNat) := by
-  have hvars := SAT.computableInPolyTime_distinctVars
-  have hdiv := unary_div_const 2
-  refine (listReverseWithInput ((dropUnary (encA := encNat)).comp
-    ((listReverseWithInput hvars).prod (by fun_prop : ComputableInPolyTime
-      (fun φ => φ.distinctVars.length - φ.distinctVars.length / 2) encCNF encUnary)))).of_enc_eq
-    fun φ => congrArg _ ?_
-  simp [firstVars, ← List.reverse_take]
+  polytime [firstVars]
 
-open ComputableInPolyTime in
 theorem computableInPolyTime_secondVars :
     ComputableInPolyTime secondVars encCNF (encList encNat) := by
-  have hdiv := unary_div_const 2
-  exact (dropUnary (encA := encNat)).comp (SAT.computableInPolyTime_distinctVars.prod
-    (by fun_prop : ComputableInPolyTime (fun φ => φ.distinctVars.length / 2) encCNF encUnary))
+  polytime [secondVars]
 
 theorem length_firstVars_le (φ : CNF ℕ) : (firstVars φ).length ≤ (encCNF φ).length := by
   rw [length_firstVars]

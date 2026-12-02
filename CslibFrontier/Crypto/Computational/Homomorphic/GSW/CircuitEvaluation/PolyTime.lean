@@ -12,15 +12,8 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Serialized.Eval
 public import CslibFrontier.Computability.Circuit.Boolean.Layered.PolyTime
 public import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile.PolyTime
 public import CslibFrontier.Computability.Circuit.Boolean.Encoding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
-import Mathlib.Data.List.GetD
 import CslibFrontier.Computability.Circuit.Boolean.Encoding.PolyTime
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Uniform native GSW circuit evaluation
@@ -52,6 +45,15 @@ open Circuits Circuits.Boolean Turing.MultiTapeTM Turing.MultiTapeTM.ComputableI
 
 variable {α : Type} {input : α ↪ List Bool} {n w : α → ℕ}
 
+attribute [local fun_prop] flatMapToBitsWithInput
+
+@[local fun_prop]
+private theorem listGetD_binary_bits {wires : α → List (List Bool)} {idx : α → ℕ}
+    (hwires : ComputableInPolyTime wires input (encList encBits))
+    (hidx : ComputableInPolyTime idx input encNat) :
+    ComputableInPolyTime (fun a => (wires a).getD (idx a) []) input encBits :=
+  listGetD_binary [] hwires hidx
+
 /-- Write a noiseless constant ciphertext, charging every output bit. -/
 @[fun_prop]
 theorem computableInPolyTime_constSerialized {μ : α → Bool}
@@ -59,17 +61,7 @@ theorem computableInPolyTime_constSerialized {μ : α → Bool}
     (hw : ComputableInPolyTime w input encUnary)
     (hμ : ComputableInPolyTime μ input encBool) :
     ComputableInPolyTime (fun a => constSerialized (n a) (w a) (μ a)) input encBits := by
-  unfold constSerialized
-  apply flatMapToBitsWithInput (range.comp (by fun_prop))
-  apply flatMapToBitsWithInput (range.comp (by fun_prop))
-  apply flatMapToBitsWithInput (range.comp (by fun_prop))
-  apply bitsLow (by fun_prop)
-  have hcondition : ComputableInPolyTime
-      (fun p : ((α × ℕ) × ℕ) × ℕ => μ p.1.1.1 && p.1.1.2 == p.2)
-      (encProd (encProd (encProd input encUnary) encUnary) encUnary) encBool :=
-    bool_and.comp ((hμ.comp (by fun_prop)).prod (beq (by fun_prop) (by fun_prop)))
-  simpa only [Bool.and_eq_true, beq_iff_eq, Function.comp_apply] using
-    ite' hcondition (binary_two_pow.comp (by fun_prop)) (const 0)
+  polytime [constSerialized]
 
 /-- Evaluate one node on arbitrary wires, including invalid binary references. -/
 @[fun_prop]
@@ -81,28 +73,14 @@ theorem computableInPolyTime_evaluateNode {wires : α → List (List Bool)}
     (hnode : ComputableInPolyTime node input Layered.encNode) :
     ComputableInPolyTime (fun a => evaluateNode (n a) (w a) (wires a) (node a))
       input encBits := by
-  have hcode := Layered.computableInPolyTime_nodeCode.comp hnode
-  have hfirst : ComputableInPolyTime
-      (fun a => (wires a).getD (node a).code.2.1 []) input encBits :=
-    listGetD_binary (encA := encBits) [] hwires hcode.snd'.fst'
-  have hsecond : ComputableInPolyTime
-      (fun a => (wires a).getD (node a).code.2.2 []) input encBits :=
-    listGetD_binary (encA := encBits) [] hwires hcode.snd'.snd'
-  have h : ComputableInPolyTime (fun a =>
+  refine (show ComputableInPolyTime (fun a =>
       if (node a).code.1.1 then
         if (node a).code.1.2 then
           nandSerialized (n a) (w a) ((wires a).getD (node a).code.2.1 [])
             ((wires a).getD (node a).code.2.2 [])
         else ((wires a).getD (node a).code.2.1 []).take (((n a + 1) * w a) ^ 2)
-      else constSerialized (n a) (w a) (node a).code.1.2) input encBits :=
-    ite' hcode.fst'.fst'
-      (ite' hcode.fst'.snd'
-        (computableInPolyTime_nandSerialized hn hw hfirst hsecond)
-        (bitsTakeWithInput hfirst (by fun_prop)))
-      (computableInPolyTime_constSerialized hn hw hcode.fst'.snd')
-  convert h using 1
-  funext a
-  cases node a <;> rfl
+      else constSerialized (n a) (w a) (node a).code.1.2) input encBits by fun_prop).of_enc_eq
+    fun a => by cases node a <;> rfl
 
 /-- Evaluate every node of a computed layer, charging the complete output list. -/
 @[fun_prop]
@@ -114,9 +92,7 @@ theorem computableInPolyTime_evaluateLayer {wires : α → List (List Bool)}
     (hlayer : ComputableInPolyTime layer input (encList Layered.encNode)) :
     ComputableInPolyTime (fun a => evaluateLayer (n a) (w a) (wires a) (layer a))
       input (encList encBits) := by
-  unfold evaluateLayer
-  exact mapWithInput hlayer (computableInPolyTime_evaluateNode (by fun_prop) (by fun_prop)
-    (by fun_prop) (snd input Layered.encNode))
+  polytime [evaluateLayer]
 
 /-- Every node output has at most the square ciphertext width, on arbitrary wires. -/
 theorem length_evaluateNode_le (n w : ℕ) (wires : List (List Bool)) (node : Layered.Node) :
@@ -125,15 +101,6 @@ theorem length_evaluateNode_le (n w : ℕ) (wires : List (List Bool)) (node : La
   | const μ => exact (length_constSerialized n w μ).le
   | copy i => exact List.length_take_le _ _
   | nand i j => exact (length_nandSerialized n w _ _).le
-
-private theorem length_encList_evaluateLayer_le (n w : ℕ) (wires : List (List Bool))
-    (layer : List Layered.Node) :
-    (encList encBits (evaluateLayer n w wires layer)).length ≤
-      layer.length * (2 * ((n + 1) * w) ^ 2 + 1) := by
-  simpa only [evaluateLayer, List.length_map] using
-    length_encList_le encBits (evaluateLayer n w wires layer) fun c hc => by
-      obtain ⟨node, _, rfl⟩ := List.mem_map.mp hc
-      simpa only [encBits_apply] using length_evaluateNode_le n w wires node
 
 /-- Evaluate all layers in order, with a uniform polynomial clock on arbitrary inputs. Each layer
 adds at most its node count times the encoded ciphertext width. -/
@@ -146,31 +113,26 @@ theorem computableInPolyTime_evaluateLayers {wires : α → List (List Bool)}
     (hlayers : ComputableInPolyTime layers input (encList (encList Layered.encNode))) :
     ComputableInPolyTime (fun a => evaluateLayers (n a) (w a) (wires a) (layers a))
       input (encList encBits) := by
-  let growth (a : α) := (encList (encList Layered.encNode) (layers a)).length *
-    (2 * ((n a + 1) * w a) ^ 2 + 1)
-  have hgrowth : ComputableInPolyTime growth input encUnary := by
-    have hencoded := (encoding_length (encList (encList Layered.encNode))).comp hlayers
-    dsimp only [growth]
-    fun_prop
-  have hstep : ComputableInPolyTime
-      (fun p : (α × List (List Bool)) × List Layered.Node =>
-        evaluateLayer (n p.1.1) (w p.1.1) p.1.2 p.2)
-      (encProd (encProd input (encList encBits)) (encList Layered.encNode))
-      (encList encBits) :=
-    computableInPolyTime_evaluateLayer (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+  let growth (a : α) :=
+    (encList (encList Layered.encNode) (layers a)).length * (2 * ((n a + 1) * w a) ^ 2 + 1)
   have hpoly : PolyBounded (fun a => (input a).length) growth :=
-    hgrowth.polyBounded_length.mono fun a => by simp [encUnary_apply]
+    (show ComputableInPolyTime growth input encUnary by
+      dsimp only [growth]
+      fun_prop).polyBounded_length.mono fun _ => by simp [encUnary_apply]
   unfold evaluateLayers
-  refine foldlWithInput_of_bounded_growth (step := fun a => evaluateLayer (n a) (w a)) hwires
-    ⟨hlayers, hstep, inferInstance, inferInstance⟩ ⟨hpoly, ?_⟩
-  intro a state layer hlayer
-  have hrow := length_encList_evaluateLayer_le (n a) (w a) state layer
+  refine foldlWithInput_of_bounded_growth (encA := encList Layered.encNode)
+    (step := fun a => evaluateLayer (n a) (w a)) hwires
+    ⟨hlayers, by fun_prop, inferInstance, inferInstance⟩ ⟨hpoly, fun a state layer hlayer => ?_⟩
+  have hrow : (encList encBits (evaluateLayer (n a) (w a) state layer)).length ≤
+      layer.length * (2 * ((n a + 1) * w a) ^ 2 + 1) := by
+    simpa only [evaluateLayer, List.length_map] using
+      length_encList_le encBits (evaluateLayer (n a) (w a) state layer) fun c hc => by
+        obtain ⟨node, _, rfl⟩ := List.mem_map.mp hc
+        simpa only [encBits_apply] using length_evaluateNode_le (n a) (w a) state node
   have hle : layer.length ≤ (encList (encList Layered.encNode) (layers a)).length :=
     (length_le_length_encList Layered.encNode _).trans
       (length_le_encList_of_mem (encList Layered.encNode) hlayer)
-  have := Nat.mul_le_mul_right (2 * ((n a + 1) * w a) ^ 2 + 1) hle
-  dsimp only [growth]
-  omega
+  exact hrow.trans (Nat.le_add_left_of_le (Nat.mul_le_mul_right _ hle))
 
 /-- Compile a circuit given by its unary arity and code, evaluate it on arbitrary ciphertext
 words and select its first designated output, in native polynomial time. -/
@@ -183,13 +145,9 @@ theorem computableInPolyTime_evaluateCircuit {C : α → Σ k, Circuit signature
     (hinputs : ComputableInPolyTime inputs input (encList encBits)) :
     ComputableInPolyTime (fun a => evaluateCircuit (n a) (w a) (C a) (inputs a))
       input encBits := by
-  have hview := Boolean.computableInPolyTime_arity_code 1
-  have hv := hview.comp hC
+  have hv := (Boolean.computableInPolyTime_arity_code 1).comp hC
   have hcompiled := Layered.computableInPolyTime_compile hv.fst' hv.snd'
-  have hlayers := computableInPolyTime_evaluateLayers hn hw hinputs hcompiled.fst'
-  have hindex : ComputableInPolyTime
-      (fun a => (Layered.compile (C a).1 (C a).2.code).2.headD 0) input encNat :=
-    (headD (encA := encNat) 0).comp hcompiled.snd'
-  exact listGetD_binary (encA := encBits) [] hlayers hindex
+  exact listGetD_binary_bits (computableInPolyTime_evaluateLayers hn hw hinputs hcompiled.fst')
+    (by fun_prop)
 
 end Cslib.Crypto.Homomorphic.GSW

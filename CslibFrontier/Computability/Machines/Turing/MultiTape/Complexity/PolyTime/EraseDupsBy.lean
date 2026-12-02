@@ -44,14 +44,14 @@ theorem eraseDupsByWithInput {γ α : Type} {encIn : γ ↪ List Bool} {encA : �
     {list : γ → List α} {r : γ → α → α → Bool}
     (hlist : ComputableInPolyTime list encIn (encList encA))
     (hr : ComputableInPolyTime (fun p : (γ × α) × α => r p.1.1 p.1.2 p.2)
-      (encPair (encPair encIn encA) encA) encBool) :
+      (encProd (encProd encIn encA) encA) encBool) :
     ComputableInPolyTime (fun x => (list x).eraseDupsBy (r x)) encIn (encList encA) := by
   have hstep : ComputableInPolyTime
       (fun q : (γ × List α) × α => if q.1.2.any (r q.1.1 q.2) then q.1.2 else q.1.2 ++ [q.2])
-      (encPair (encPair encIn (encList encA)) encA) (encList encA) := by
+      (encProd (encProd encIn (encList encA)) encA) (encList encA) := by
     have htest : ComputableInPolyTime
         (fun q : ((γ × List α) × α) × α => r q.1.1.1 q.1.2 q.2)
-        (encPair (encPair (encPair encIn (encList encA)) encA) encA) encBool :=
+        (encProd (encProd (encProd encIn (encList encA)) encA) encA) encBool :=
       hr.comp (((fst _ _).fst'.fst'.prod (fst _ _).snd').prod (snd _ _))
     exact ite (anyWithInput (fst _ _).snd' htest) (fst _ _).snd'
       (listAppend' (fst _ _).snd' (cons' (snd _ _) (const [])))
