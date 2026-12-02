@@ -39,6 +39,10 @@ frequencies are labels, and only the listed values are used.
 * `deembed_terminate_pad`: loading `padA` at its first point by a load and de-embedding the input
   reflection coefficient returns the load.
 
+The last section checks that an ordinary `module` client (this file has no `import all`) can
+unfold the defining equations of `SatisfiesScattering`, `scatteringOfImpedance`,
+`scatteringOfAdmittance`, `impedanceOfScattering`, `TwoPort.SatisfiesABCD` and `TwoPort.cascade`.
+
 The three `decide +kernel` checks are fast: the whole file takes about `3 s`.
 -/
 
@@ -108,5 +112,46 @@ theorem deembed_terminate_pad :
     deembed (padA[0]'(by decide)).S (terminate (padA[0]'(by decide)).S ⟨0.2, 0.1⟩) =
       ⟨0.2, 0.1⟩ := by
   decide +kernel
+
+section Unfold
+
+open Matrix
+
+variable {K : Type*} [Field K] {n : Type*} [Fintype n] [DecidableEq n]
+
+omit [DecidableEq n] in
+/-- `SatisfiesScattering` unfolds by `Iff.rfl` outside its module. -/
+theorem satisfiesScattering_unfold (z0 : K) (S : Matrix n n K) (V I : n → K) :
+    SatisfiesScattering z0 S V I ↔ V - z0 • I = S *ᵥ (V + z0 • I) :=
+  Iff.rfl
+
+/-- The three `n`-port conversions unfold to their closed forms outside their module. -/
+theorem conversions_unfold (z0 : K) (M : Matrix n n K) :
+    scatteringOfImpedance z0 M = (M - z0 • 1) * (M + z0 • 1)⁻¹ ∧
+      scatteringOfAdmittance z0 M = (1 - z0 • M) * (1 + z0 • M)⁻¹ ∧
+      impedanceOfScattering z0 M = z0 • (1 + M) * (1 - M)⁻¹ :=
+  ⟨rfl, by rw [scatteringOfAdmittance], by unfold impedanceOfScattering; rfl⟩
+
+/-- `TwoPort.SatisfiesABCD` unfolds by `Iff.rfl` outside its module. -/
+theorem satisfiesABCD_unfold (M : Matrix (Fin 2) (Fin 2) K) (V I : Fin 2 → K) :
+    SatisfiesABCD M V I ↔ ![V 0, I 0] = M *ᵥ ![V 1, -I 1] :=
+  Iff.rfl
+
+/-- `TwoPort.cascade` is built and destructured with anonymous-constructor syntax outside its
+module: two through connections in cascade are a through connection. -/
+theorem cascade_thru (V I : Fin 2 → K) :
+    cascade (SatisfiesABCD 1) (SatisfiesABCD 1) V I ↔ SatisfiesABCD 1 V I := by
+  constructor
+  · rintro ⟨v, i, hP, hQ⟩
+    simp only [SatisfiesABCD, Matrix.one_mulVec, Matrix.cons_val_zero, Matrix.cons_val_one]
+      at hP hQ ⊢
+    exact hP.trans hQ
+  · intro h
+    refine ⟨V 1, I 1, ?_, ?_⟩
+    · simpa only [SatisfiesABCD, Matrix.one_mulVec, Matrix.cons_val_zero, Matrix.cons_val_one]
+        using h
+    · simp only [SatisfiesABCD, Matrix.one_mulVec, Matrix.cons_val_zero, Matrix.cons_val_one]
+
+end Unfold
 
 end CslibFrontierTests.Scattering
