@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.BinaryEvaluationDomain
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
+public import CslibFrontier.Languages.Probabilistic.BitString
 public import Mathlib.LinearAlgebra.Lagrange
 public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
@@ -18,6 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.PolyTime.BinaryField
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Data.List.GetD
@@ -28,13 +30,15 @@ import Mathlib.Data.List.GetD
 For a fixed random tape, read the input and quotient at the same binary evaluation point
 and check the product with the nodal factors. The reply reads are capped at the modulus
 degree, and reduction fills missing coefficients of short replies with zeros. This is the
-product-test phase of the verifier tracked in #8457.
+product-test phase of the verifier tracked in #8457. A randomized composition supplies both
+this check and a quotient verifier with prefixes of one sampled tape.
 
 ## Main definitions
 
 * `Cslib.PCP.BinaryEvaluationInput`: the supplied modulus, prefix width, vanishing points,
   and tape.
 * `Cslib.PCP.BinaryEvaluationInput.productCheck`: the encoded fixed-tape product test.
+* `Cslib.PCP.binaryVanishingRandomCheck`: the quotient and product checks on one tape.
 
 ## Main results
 
@@ -42,6 +46,8 @@ product-test phase of the verifier tracked in #8457.
   bound includes the address and the product computation.
 * `Cslib.PCP.BinaryEvaluationInput.run_productCheck`: with fixed replies the program tests
   the nodal-product equation modulo the supplied polynomial at the decoded point.
+* `Cslib.PCP.isOraclePPTOn_binaryVanishingRandomCheck`: strict oracle time for the composition.
+* `Cslib.PCP.run_binaryVanishingRandomCheck`: the resulting check against fixed replies.
 -/
 
 public section
@@ -248,4 +254,85 @@ theorem run_productCheck {Op : Type} (wordChannel quotientChannel : Op)
   exact ⟨congrArg value, bits_eq_of_residue_eq (length_modBits _ _) hlen⟩
 
 end BinaryEvaluationInput
+section RandomCheck
+
+open scoped BinaryEvaluationInput
+
+variable {Op α : Type} (wordChannel quotientChannel : Op)
+  (modulusTail : α → List Bool) (roots : α → List (List Bool))
+  (quotientWidth pointWidth : α → ℕ)
+  (checkQuotient : α × List Bool → WordOracleComp Op Bool)
+
+/-- Use one tape for the supplied quotient verifier and the encoded nodal-product check.
+The two checks use their respective prefixes. On quotient rejection the program returns
+immediately, before any product queries. -/
+noncomputable def binaryVanishingRandomCheck (a : α) : WordOracleComp Op Bool := do
+  let tape ← ProbOracleComp.sample (BitString.sampleList (max (quotientWidth a) (pointWidth a)))
+  if ← checkQuotient (a, tape.take (quotientWidth a)) then
+    BinaryEvaluationInput.productCheck wordChannel quotientChannel
+      ⟨modulusTail a, pointWidth a, roots a, tape⟩
+  else
+    return false
+
+/-- Strict multitape oracle polynomial time composes the supplied quotient verifier with
+the sampled tape and the encoded product check. The two widths are computed in unary. -/
+theorem isOraclePPTOn_binaryVanishingRandomCheck [DecidableEq Op] [Finite Op]
+    {enc : α ↪ List Bool}
+    (hmod : ComputableInPolyTime modulusTail enc encBits)
+    (hroots : ComputableInPolyTime roots enc (encList encBits))
+    (hquotientWidth : ComputableInPolyTime quotientWidth enc encUnary)
+    (hpointWidth : ComputableInPolyTime pointWidth enc encUnary)
+    (hquotient : IsOraclePPTOn (encProd enc encBits) encBool checkQuotient) :
+    IsOraclePPTOn enc encBool
+      (binaryVanishingRandomCheck wordChannel quotientChannel modulusTail roots quotientWidth
+        pointWidth checkQuotient) := by
+  have hwidth : ComputableInPolyTime (fun a => max (quotientWidth a) (pointWidth a))
+      enc encUnary := unary_max.comp (hquotientWidth.prod hpointWidth)
+  have hsample : IsOraclePPTOn (Operation := Op) enc encBits
+      (fun a => ProbOracleComp.sample
+        (BitString.sampleList (max (quotientWidth a) (pointWidth a)))) :=
+    (hwidth.sampleList).isOraclePPTOn
+  have hprepare : ComputableInPolyTime
+      (fun p : α × List Bool => (p.1, p.2.take (quotientWidth p.1)))
+      (encProd enc encBits) (encProd enc encBits) := by fun_prop
+  have hproduct : IsOraclePPTOn (encProd enc encBits) encBool
+      (fun p : α × List Bool => BinaryEvaluationInput.productCheck wordChannel quotientChannel
+        ⟨modulusTail p.1, pointWidth p.1, roots p.1, p.2⟩) :=
+    (BinaryEvaluationInput.isOraclePPTOn_productCheck wordChannel quotientChannel).preprocess
+      (by fun_prop)
+  unfold binaryVanishingRandomCheck
+  refine IsOraclePPTOn.bind_with hsample ?_
+  exact IsOraclePPTOn.bind_with (hquotient.preprocess hprepare)
+    (IsOraclePPTOn.cond (snd _ _) (hproduct.preprocess (fst _ _)) (by fun_prop))
+
+/-- For fixed oracle replies, the run samples the shared tape, then uses the quotient
+verifier's result to gate the quotient-ring equation at the decoded point. -/
+theorem run_binaryVanishingRandomCheck (a : α) (reply : Op × List Bool → List Bool)
+    (hroots : ((roots a).map
+      (AdjoinRoot.mk (polyOfBits (modulusTail a ++ [true])) ∘ polyOfBits)).Nodup) :
+    let g := polyOfBits (modulusTail a ++ [true])
+    let H := ((roots a).map (AdjoinRoot.mk g ∘ polyOfBits)).toFinset
+    let oracle := fun q => pure (reply q)
+    (binaryVanishingRandomCheck wordChannel quotientChannel modulusTail roots quotientWidth
+      pointWidth checkQuotient a).run oracle = do
+        let tape ← BitString.sampleList (max (quotientWidth a) (pointWidth a))
+        let accepted ← (checkQuotient (a, tape.take (quotientWidth a))).run oracle
+        let point : AdjoinRoot g := decodeBinaryEvaluationPoint g (pointWidth a) tape
+        let request := modBits (modulusTail a ++ [true]) (tape.take (pointWidth a))
+        let value (op : Op) := AdjoinRoot.mk g (polyOfBits
+          ((reply (op, request)).take (modulusTail a).length))
+        return accepted && decide (value wordChannel =
+          (Lagrange.nodal H id).eval point * value quotientChannel) := by
+  simp only [binaryVanishingRandomCheck, ProbOracleComp.run_bind, ProbOracleComp.run_sample]
+  congr 1
+  funext tape
+  congr 1
+  funext accepted
+  cases accepted
+  · simp
+  · simpa using BinaryEvaluationInput.run_productCheck wordChannel quotientChannel
+      ⟨modulusTail a, pointWidth a, roots a, tape⟩ reply hroots
+
+end RandomCheck
+
 end Cslib.PCP
