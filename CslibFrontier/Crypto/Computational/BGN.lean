@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Probability.Uniform
+public import Cslib.Probability.PMF
 public import Mathlib.Algebra.Module.ZMod
 public import Mathlib.LinearAlgebra.BilinearMap
+import CslibFrontier.Probability.Uniform
 import Mathlib.Tactic.Module
 
 /-!
@@ -43,16 +44,20 @@ product gives exactly the distribution of a fresh encryption of the same message
   encryption in the source and target groups and the homomorphic product.
 * `Cslib.Crypto.BGN.dlog`, `Cslib.Crypto.BGN.Params.decrypt`, `Cslib.Crypto.BGN.Params.decryptT`:
   decryption by exhaustive search for the discrete logarithm after multiplying by `q₁`.
-* `Cslib.Crypto.BGN.Literal`, `Cslib.Crypto.BGN.Clause`, `Cslib.Crypto.BGN.satisfiedCount`,
-  `Cslib.Crypto.BGN.bit`, `Cslib.Crypto.BGN.Params.encLiteral`,
-  `Cslib.Crypto.BGN.Params.evalDNF`: 2-DNF formulas, the number of clauses an assignment
-  satisfies, bits as messages, and homomorphic evaluation.
+* `Cslib.Crypto.BGN.Literal`, `Cslib.Crypto.BGN.Clause`, `Cslib.Crypto.BGN.Literal.holds`,
+  `Cslib.Crypto.BGN.Clause.holds`, `Cslib.Crypto.BGN.satisfiedCount`,
+  `Cslib.Crypto.BGN.Params.encLiteral`, `Cslib.Crypto.BGN.Params.evalDNF`: 2-DNF formulas,
+  evaluation, the number of clauses an assignment satisfies, and homomorphic evaluation.
 
 ## Main results
 
+* `Cslib.Crypto.BGN.Params.natCast_q₁_smul_h`, `Cslib.Crypto.BGN.Params.pair_h_g`,
+  `Cslib.Crypto.BGN.Params.pair_h_h`, `Cslib.Crypto.BGN.Params.natCast_q₁_smul_hT`: blinding-element
+  identities and pairing relations.
 * `Cslib.Crypto.BGN.Params.enc_add`, `Cslib.Crypto.BGN.Params.smul_enc`,
-  `Cslib.Crypto.BGN.Params.encT_add`, `Cslib.Crypto.BGN.Params.smul_encT`: the additive
-  homomorphisms.
+  `Cslib.Crypto.BGN.Params.enc_sub`, `Cslib.Crypto.BGN.Params.encT_add`,
+  `Cslib.Crypto.BGN.Params.smul_encT`, `Cslib.Crypto.BGN.Params.encT_zero_zero`: the additive
+  homomorphisms and zero identity.
 * `Cslib.Crypto.BGN.Params.pair_enc_enc`, `Cslib.Crypto.BGN.Params.mul_enc_enc`: the pairing of
   two ciphertexts is a target encryption of the product, with explicit randomness.
 * `Cslib.Crypto.BGN.Params.natCast_q₁_smul_enc`, `Cslib.Crypto.BGN.Params.natCast_q₁_smul_encT`:
@@ -60,7 +65,7 @@ product gives exactly the distribution of a fresh encryption of the same message
 * `Cslib.Crypto.BGN.dlog_eq_some`, `Cslib.Crypto.BGN.Params.decrypt_enc`,
   `Cslib.Crypto.BGN.Params.decryptT_encT`, `Cslib.Crypto.BGN.Params.decryptT_mul_enc_enc`:
   decryption returns the message modulo `q₂` when the generator has order `n`.
-* `Cslib.Crypto.BGN.Params.natCast_q₁_smul_evalDNF`,
+* `Cslib.Crypto.BGN.satisfiedCount_nil`, `Cslib.Crypto.BGN.Params.natCast_q₁_smul_evalDNF`,
   `Cslib.Crypto.BGN.Params.decryptT_evalDNF`,
   `Cslib.Crypto.BGN.Params.decryptT_evalDNF_eq_zero_iff`: evaluating a 2-DNF formula on encrypted
   bits and decrypting gives the number of satisfied clauses modulo `q₂`; with fewer than `q₂`
@@ -71,19 +76,19 @@ product gives exactly the distribution of a fresh encryption of the same message
 
 ## Scope
 
-The scheme and its conventions follow Boneh, Goh and Nissim (TCC 2005) as the authors of this
-module recall them. The paper was not at hand, so no section or page locators are given, the
-paper has no entry in `references.bib`, and nothing here is claimed to be a word-for-word
-rendering.
+This module formalizes only the fixed-group algebraic and exact-`PMF` core of the Boneh–Goh–Nissim
+(TCC 2005) 2-DNF scheme, and holds for every bilinear `pair`. Nothing is proved about security:
+the subgroup decision assumption, semantic security, a group family with a security parameter, and
+key generation are out of scope. No section or theorem numbers of Boneh, Goh, and Nissim
+(TCC 2005) are cited here.
 
-Everything here is algebra in one fixed pair of groups, and holds for every bilinear `pair`.
-Nothing is proved about security: the subgroup decision assumption, semantic security, a group
-family with a security parameter and key generation are not formalized. `decrypt` searches all of
-`Fin q₂`; the paper restricts messages to a short range and uses a square-root discrete-logarithm
-method, and no running time is claimed here. The second generator is `a • g` for a fixed exponent
-`a`, so `h = (a * q₂) • g`; the paper draws it at random, which does not affect any identity. No
-assumption relates `q₁` and `q₂` beyond `q₁ * q₂ = n`: primality and coprimality matter for
-security, not for the identities below.
+`decrypt` searches all of `Fin q₂`, and no running time is claimed here. The second generator is
+`a • g` for a fixed exponent `a`, so `h = (a * q₂) • g`. No assumption relates `q₁` and `q₂`
+beyond `q₁ * q₂ = n`: primality and coprimality matter for security, not for the identities below.
+`Literal` and `Clause` are defined locally rather than reusing `Cslib.Logic.PL.Literal`
+(`Std.Sat.Literal`) and `Cslib.Logic.PL.DNF`: `Literal` uses named fields (`var`, `positive`)
+instead of numeric projections, and `Clause` models an exact-width-2 DNF conjunction without
+width-2 invariants (whereas `Cslib.Logic.PL.Clause` is a CNF disjunction).
 
 ## References
 
@@ -140,7 +145,7 @@ ciphertext. -/
 @[expose] def mul (c₁ c₂ : G) (r : ZMod n) : GT := P.pair c₁ c₂ + r • P.hT
 
 /-- The two factors multiply to zero in `ZMod n`. -/
-theorem natCast_q₁_mul_natCast_q₂ : (P.q₁ : ZMod n) * (P.q₂ : ZMod n) = 0 := by
+private theorem natCast_q₁_mul_natCast_q₂ : (P.q₁ : ZMod n) * (P.q₂ : ZMod n) = 0 := by
   rw [← Nat.cast_mul, P.mul_eq, ZMod.natCast_self]
 
 /-- The secret key annihilates the blinding element. -/
@@ -181,7 +186,7 @@ theorem enc_sub (m₁ r₁ m₂ r₂ : ZMod n) :
   abel
 
 /-- The generator is the encryption of `1` with no randomness. -/
-theorem enc_one_zero : P.enc 1 0 = P.g := by
+private theorem enc_one_zero : P.enc 1 0 = P.g := by
   rw [enc, one_smul, zero_smul, add_zero]
 
 /-- Adding target ciphertexts adds messages and randomness. -/
@@ -244,8 +249,8 @@ logarithm of `q₁ • c` to the base `q₁ • base`, found by exhaustive searc
 
 /-- When `base` has order `n = q₁ * q₂`, two natural multiples of `q₁ • base` agree iff the
 multipliers agree modulo `q₂`. -/
-theorem natCast_smul_natCast_smul_eq_iff [NeZero n] {q₁ q₂ : ℕ} (hn : q₁ * q₂ = n) {base : M}
-    (hbase : Function.Injective fun x : ZMod n => x • base) (k k' : ℕ) :
+private theorem natCast_smul_natCast_smul_eq_iff [NeZero n] {q₁ q₂ : ℕ} (hn : q₁ * q₂ = n)
+    {base : M} (hbase : Function.Injective fun x : ZMod n => x • base) (k k' : ℕ) :
     (k : ZMod n) • ((q₁ : ZMod n) • base) = (k' : ZMod n) • ((q₁ : ZMod n) • base) ↔
       k ≡ k' [MOD q₂] := by
   have hq₁ : q₁ ≠ 0 := fun h0 => NeZero.ne n (by rw [← hn, h0, Nat.zero_mul])
@@ -345,32 +350,14 @@ satisfies. The formula holds iff this number is positive. -/
 @[expose] def satisfiedCount {ι : Type*} (φ : List (Clause ι)) (x : ι → Bool) : ℕ :=
   φ.countP fun c => c.holds x
 
-/-- An assignment satisfies at most all clauses. -/
-theorem satisfiedCount_le_length {ι : Type*} (φ : List (Clause ι)) (x : ι → Bool) :
-    satisfiedCount φ x ≤ φ.length :=
-  List.countP_le_length
-
 @[simp]
 theorem satisfiedCount_nil {ι : Type*} (x : ι → Bool) :
     satisfiedCount ([] : List (Clause ι)) x = 0 :=
   rfl
 
-/-- A clause adds `1` to the count when it holds. -/
-theorem satisfiedCount_cons {ι : Type*} (c : Clause ι) (φ : List (Clause ι)) (x : ι → Bool) :
-    satisfiedCount (c :: φ) x = satisfiedCount φ x + if c.holds x then 1 else 0 :=
-  List.countP_cons
-
-/-- A 2-DNF formula holds under an assignment iff some clause is satisfied. -/
-theorem satisfiedCount_pos_iff {ι : Type*} (φ : List (Clause ι)) (x : ι → Bool) :
-    0 < satisfiedCount φ x ↔ ∃ c ∈ φ, c.holds x = true :=
-  List.countP_pos_iff
-
-/-- The bit `b` as a message: `1` or `0`. -/
-@[expose] def bit {n : ℕ} (b : Bool) : ZMod n := if b then 1 else 0
-
 /-- The randomness of an evaluated literal: that of the variable, negated for a negated
 literal. -/
-@[expose] def literalRand {n : ℕ} {ι : Type*} (l : Literal ι) (ρ : ι → ZMod n) : ZMod n :=
+private def literalRand {n : ℕ} {ι : Type*} (l : Literal ι) (ρ : ι → ZMod n) : ZMod n :=
   if l.positive then ρ l.var else -ρ l.var
 
 namespace Params
@@ -389,50 +376,54 @@ by `r`: the sum over the clauses of the pairings of their two evaluated literals
   (φ.map fun cl => P.pair (P.encLiteral cl.left c) (P.encLiteral cl.right c)).sum + r • P.hT
 
 /-- An evaluated literal is an encryption of its truth value. -/
-theorem encLiteral_enc (l : Literal ι) (x : ι → Bool) (ρ : ι → ZMod n) :
-    P.encLiteral l (fun i => P.enc (bit (x i)) (ρ i)) =
-      P.enc (bit (l.holds x)) (literalRand l ρ) := by
+private theorem encLiteral_enc (l : Literal ι) (x : ι → Bool) (ρ : ι → ZMod n) :
+    P.encLiteral l (fun i => P.enc ((x i).toNat : ZMod n) (ρ i)) =
+      P.enc ((l.holds x).toNat : ZMod n) (literalRand l ρ) := by
   cases hp : l.positive
   · simp only [encLiteral, Literal.holds, literalRand, hp, Bool.false_eq_true, ↓reduceIte]
     rw [← P.enc_one_zero, enc_sub, zero_sub]
-    cases x l.var <;> simp [bit]
+    cases x l.var <;> simp
   · simp only [encLiteral, Literal.holds, literalRand, hp, ↓reduceIte]
 
 /-- The randomness of an evaluated clause, as a target ciphertext. -/
-@[expose] def clauseRand (cl : Clause ι) (x : ι → Bool) (ρ : ι → ZMod n) : ZMod n :=
-  bit (cl.left.holds x) * literalRand cl.right ρ + literalRand cl.left ρ * bit (cl.right.holds x) +
+private def clauseRand (cl : Clause ι) (x : ι → Bool) (ρ : ι → ZMod n) : ZMod n :=
+  ((cl.left.holds x).toNat : ZMod n) * literalRand cl.right ρ +
+    literalRand cl.left ρ * ((cl.right.holds x).toNat : ZMod n) +
     P.a * (P.q₂ : ZMod n) * literalRand cl.left ρ * literalRand cl.right ρ
 
 /-- The pairing of the two evaluated literals of a clause is a target encryption of the truth
 value of the clause. -/
-theorem pair_encLiteral_encLiteral (cl : Clause ι) (x : ι → Bool) (ρ : ι → ZMod n) :
-    P.pair (P.encLiteral cl.left fun i => P.enc (bit (x i)) (ρ i))
-        (P.encLiteral cl.right fun i => P.enc (bit (x i)) (ρ i)) =
-      P.encT (bit (cl.holds x)) (P.clauseRand cl x ρ) := by
+private theorem pair_encLiteral_encLiteral (cl : Clause ι) (x : ι → Bool) (ρ : ι → ZMod n) :
+    P.pair (P.encLiteral cl.left fun i => P.enc ((x i).toNat : ZMod n) (ρ i))
+        (P.encLiteral cl.right fun i => P.enc ((x i).toNat : ZMod n) (ρ i)) =
+      P.encT ((cl.holds x).toNat : ZMod n) (P.clauseRand cl x ρ) := by
   rw [encLiteral_enc, encLiteral_enc, pair_enc_enc, clauseRand, Clause.holds]
-  cases cl.left.holds x <;> cases cl.right.holds x <;> simp [bit]
+  cases cl.left.holds x <;> cases cl.right.holds x <;> simp
 
 /-- Evaluating a 2-DNF formula on encrypted bits gives a target encryption of the number of
 satisfied clauses. -/
-theorem evalDNF_enc (φ : List (Clause ι)) (x : ι → Bool) (ρ : ι → ZMod n) (r : ZMod n) :
-    P.evalDNF φ (fun i => P.enc (bit (x i)) (ρ i)) r =
+private theorem evalDNF_enc (φ : List (Clause ι)) (x : ι → Bool) (ρ : ι → ZMod n) (r : ZMod n) :
+    P.evalDNF φ (fun i => P.enc ((x i).toNat : ZMod n) (ρ i)) r =
       P.encT (satisfiedCount φ x) ((φ.map fun cl => P.clauseRand cl x ρ).sum + r) := by
-  have hsum : (φ.map fun cl => P.pair (P.encLiteral cl.left fun i => P.enc (bit (x i)) (ρ i))
-        (P.encLiteral cl.right fun i => P.enc (bit (x i)) (ρ i))).sum =
+  have hsum : (φ.map fun cl =>
+        P.pair (P.encLiteral cl.left fun i => P.enc ((x i).toNat : ZMod n) (ρ i))
+          (P.encLiteral cl.right fun i => P.enc ((x i).toNat : ZMod n) (ρ i))).sum =
       P.encT (satisfiedCount φ x) (φ.map fun cl => P.clauseRand cl x ρ).sum := by
     induction φ with
     | nil => simp
     | cons cl φ ih =>
       rw [List.map_cons, List.sum_cons, ih, pair_encLiteral_encLiteral, encT_add, List.map_cons,
-        List.sum_cons, satisfiedCount_cons]
-      cases cl.holds x <;> simp [bit, add_comm]
+        List.sum_cons]
+      dsimp only [satisfiedCount]
+      rw [List.countP_cons]
+      cases cl.holds x <;> simp [add_comm]
   rw [evalDNF, hsum, encT, encT, add_smul _ r, add_assoc]
 
 /-- Multiplying an evaluated 2-DNF formula by the secret key leaves the number of satisfied
 clauses in the exponent of `q₁ • gT`. -/
 theorem natCast_q₁_smul_evalDNF (φ : List (Clause ι)) (x : ι → Bool) (ρ : ι → ZMod n)
     (r : ZMod n) :
-    (P.q₁ : ZMod n) • P.evalDNF φ (fun i => P.enc (bit (x i)) (ρ i)) r =
+    (P.q₁ : ZMod n) • P.evalDNF φ (fun i => P.enc ((x i).toNat : ZMod n) (ρ i)) r =
       (satisfiedCount φ x : ZMod n) • ((P.q₁ : ZMod n) • P.gT) := by
   rw [evalDNF_enc, natCast_q₁_smul_encT]
 
@@ -441,7 +432,7 @@ clauses modulo `q₂`, when `gT` has order `n`. -/
 theorem decryptT_evalDNF [NeZero n] [DecidableEq GT]
     (hgT : Function.Injective fun x : ZMod n => x • P.gT) (φ : List (Clause ι)) (x : ι → Bool)
     (ρ : ι → ZMod n) (r : ZMod n) :
-    (P.decryptT (P.evalDNF φ (fun i => P.enc (bit (x i)) (ρ i)) r)).map Fin.val =
+    (P.decryptT (P.evalDNF φ (fun i => P.enc ((x i).toNat : ZMod n) (ρ i)) r)).map Fin.val =
       some (satisfiedCount φ x % P.q₂) := by
   rw [evalDNF_enc]
   exact P.decryptT_encT hgT _ _
@@ -451,10 +442,11 @@ assignment satisfies no clause, that is iff the formula is false. -/
 theorem decryptT_evalDNF_eq_zero_iff [NeZero n] [DecidableEq GT]
     (hgT : Function.Injective fun x : ZMod n => x • P.gT) (φ : List (Clause ι))
     (hφ : φ.length < P.q₂) (x : ι → Bool) (ρ : ι → ZMod n) (r : ZMod n) :
-    (P.decryptT (P.evalDNF φ (fun i => P.enc (bit (x i)) (ρ i)) r)).map Fin.val = some 0 ↔
+    (P.decryptT (P.evalDNF φ (fun i => P.enc ((x i).toNat : ZMod n) (ρ i)) r)).map Fin.val =
+        some 0 ↔
       ∀ c ∈ φ, c.holds x = false := by
-  rw [P.decryptT_evalDNF hgT, Nat.mod_eq_of_lt ((satisfiedCount_le_length φ x).trans_lt hφ),
-    Option.some.injEq, satisfiedCount, List.countP_eq_zero]
+  rw [P.decryptT_evalDNF hgT, satisfiedCount,
+    Nat.mod_eq_of_lt (List.countP_le_length.trans_lt hφ), Option.some.injEq, List.countP_eq_zero]
   simp
 
 /-! ### Re-randomization -/
@@ -470,7 +462,7 @@ theorem map_enc_add_smul_h [NeZero n] (m r₀ : ZMod n) :
 
 /-- A target encryption with uniform randomness shifted by a fixed amount is a fresh target
 encryption. -/
-theorem map_encT_add [NeZero n] (m s : ZMod n) :
+private theorem map_encT_add [NeZero n] (m s : ZMod n) :
     (PMF.uniformOfFintype (ZMod n)).map (fun r => P.encT m (s + r)) =
       (PMF.uniformOfFintype (ZMod n)).map (P.encT m) := by
   conv_rhs => rw [← PMF.uniformOfFintype_map_add_left s, PMF.map_comp]
@@ -488,7 +480,8 @@ theorem map_mul_enc_enc [NeZero n] (m₁ r₁ m₂ r₂ : ZMod n) :
 fresh target encryption of the number of satisfied clauses: the result reveals nothing else about
 the formula, the assignment or the randomness of the inputs. -/
 theorem map_evalDNF [NeZero n] (φ : List (Clause ι)) (x : ι → Bool) (ρ : ι → ZMod n) :
-    (PMF.uniformOfFintype (ZMod n)).map (P.evalDNF φ fun i => P.enc (bit (x i)) (ρ i)) =
+    (PMF.uniformOfFintype (ZMod n)).map
+        (P.evalDNF φ fun i => P.enc ((x i).toNat : ZMod n) (ρ i)) =
       (PMF.uniformOfFintype (ZMod n)).map (P.encT (satisfiedCount φ x)) := by
   rw [← P.map_encT_add (satisfiedCount φ x) (φ.map fun cl => P.clauseRand cl x ρ).sum]
   exact congrArg (PMF.map · _) (funext fun r => P.evalDNF_enc φ x ρ r)

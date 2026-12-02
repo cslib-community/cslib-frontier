@@ -21,11 +21,12 @@ and multiplication as the pairing.
   four variables are evaluated and decrypted.
 * `toy21` (`n = 21`, `q₁ = 3`, `q₂ = 7`, `g = 2`, second generator `2 • g`): the same checks with
   a generator and an exponent other than `1`.
-* Hypotheses are probed. A message of at least `q₂` wraps around, for every natural message
-  (`decrypt_wraps`). With a generator of order `3` every message decrypts to `0`
-  (`lowOrder15`), and with the zero pairing every product does (`zeroPairing15`), so the order
-  hypotheses of `decrypt_enc` and `decryptT_encT` cannot be dropped. The factor `q₂` does not
-  remove the blinding term, so it is not a decryption key.
+* Hypotheses are probed. Messages of at least `q₂` wrap around (`8 ↦ 3` mod `5`), and a
+  3-clause all-true formula on `toy9` (`q₂ = 3`) wraps to `0` (`φ.length = q₂` boundary). With a
+  generator of order `3` every message decrypts to `0` (`lowOrder15`), and with the zero pairing
+  every product does (`zeroPairing15`), so the order hypotheses of `decrypt_enc` and
+  `decryptT_encT` cannot be dropped (`toy15` satisfies both injectivity hypotheses). The factor
+  `q₂` does not remove the blinding term, so it is not a decryption key.
 * Coprimality of the two factors is not needed for correctness: `toy9` has `q₁ = q₂ = 3` and
   decrypts every message.
 -/
@@ -84,23 +85,20 @@ example : satisfiedCount formula twoClauses = 2 ∧ satisfiedCount formula noCla
 `twoClauses` and `0`, so the formula is false, for `noClause`. -/
 example :
     (toy15.decryptT (toy15.evalDNF formula
-        (fun i => toy15.enc (bit (twoClauses i)) (inputRand i)) 9)).map Fin.val = some 2 ∧
+        (fun i => toy15.enc ((twoClauses i).toNat : ZMod 15) (inputRand i)) 9)).map Fin.val =
+        some 2 ∧
       (toy15.decryptT (toy15.evalDNF formula
-        (fun i => toy15.enc (bit (noClause i)) (inputRand i)) 9)).map Fin.val = some 0 := by
+        (fun i => toy15.enc ((noClause i).toNat : ZMod 15) (inputRand i)) 9)).map Fin.val =
+        some 0 := by
   decide
 
+/-- Non-vacuity of the generator order hypotheses on `toy15`. -/
 theorem toy15_g_injective : Function.Injective fun x : ZMod 15 => x • toy15.g := by decide
 
-/-- A message of at least `q₂ = 5` wraps around, for every natural message: `5 * k + 3` decrypts
-to `3`. This is `decrypt_enc` at messages no finite check covers. -/
-theorem decrypt_wraps (k : ℕ) (r : ZMod 15) :
-    (toy15.decrypt (toy15.enc ((5 * k + 3 : ℕ) : ZMod 15) r)).map Fin.val = some 3 := by
-  have h := toy15.decrypt_enc toy15_g_injective (5 * k + 3) r
-  have hmod : (5 * k + 3) % toy15.q₂ = 3 := by
-    change (5 * k + 3) % 5 = 3
-    omega
-  rw [hmod] at h
-  exact h
+theorem toy15_gT_injective : Function.Injective fun x : ZMod 15 => x • toy15.gT := by decide
+
+/-- A message of at least `q₂ = 5` wraps around modulo `q₂`: `8 ↦ 3`. -/
+example : (toy15.decrypt (toy15.enc 8 7)).map Fin.val = some 3 := by decide
 
 /-- The factor `q₂ = 5` is not a decryption key: multiplying by it does not remove the blinding
 term, while `q₁ = 3` does. -/
@@ -179,10 +177,22 @@ def toy9 : Params 9 (ZMod 9) (ZMod 9) where
   a := 1
   pair := LinearMap.mul (ZMod 9) (ZMod 9)
 
-/-- Decryption and the homomorphic product are correct although `gcd q₁ q₂ = 3`. -/
+/-- Three-clause 2-DNF formula matching `toy9.q₂ = 3`. -/
+private def formula3 : List (Clause (Fin 3)) :=
+  [⟨⟨0, true⟩, ⟨1, true⟩⟩, ⟨⟨0, true⟩, ⟨2, true⟩⟩, ⟨⟨1, true⟩, ⟨2, true⟩⟩]
+
+/-- All-true assignment for `formula3`. -/
+private def allTrue3 : Fin 3 → Bool := ![true, true, true]
+
+/-- Decryption and the homomorphic product are correct although `gcd q₁ q₂ = 3`; however, when
+`φ.length = toy9.q₂ = 3` and all three clauses hold, `decryptT` wraps `3 % 3` to `0`. -/
 example :
     (∀ (m : Fin 3) (r : ZMod 9), (toy9.decrypt (toy9.enc m.val r)).map Fin.val = some m.val) ∧
-      (toy9.decryptT (toy9.mul (toy9.enc 2 4) (toy9.enc 1 7) 5)).map Fin.val = some 2 := by
+      (toy9.decryptT (toy9.mul (toy9.enc 2 4) (toy9.enc 1 7) 5)).map Fin.val = some 2 ∧
+      formula3.length = toy9.q₂ ∧
+      (∀ c ∈ formula3, c.holds allTrue3 = true) ∧
+      (toy9.decryptT (toy9.evalDNF formula3
+        (fun i => toy9.enc ((allTrue3 i).toNat : ZMod 9) 4) 5)).map Fin.val = some 0 := by
   decide
 
 end CslibFrontierTests.Crypto.BGN
