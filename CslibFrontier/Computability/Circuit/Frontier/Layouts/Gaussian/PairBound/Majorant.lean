@@ -177,17 +177,12 @@ private theorem ediv_real_le (a b : Int) (hb : 0 < b) :
 
 private theorem le_cdiv_real (a b : Int) (hb : 0 < b) :
     (a : ℝ) / (b : ℝ) ≤ (Cert.cdiv a b : ℝ) := by
-  unfold Cert.cdiv
-  simp only [bindInt_eq]
-  change (a : ℝ) / (b : ℝ) ≤ (Int.ediv (a + b - 1) b : ℝ)
-  have hb_r : (0 : ℝ) < (b : ℝ) := by exact_mod_cast hb
-  rw [div_le_iff₀ hb_r]
-  have hge : a ≤ Int.ediv (a + b - 1) b * b := by
-    have h1 := Int.mul_ediv_add_emod (a + b - 1) b
-    have h2 := Int.emod_lt_of_pos (a + b - 1) hb
-    change b * Int.ediv (a + b - 1) b + (a + b - 1) % b = a + b - 1 at h1
-    linarith [mul_comm b (Int.ediv (a + b - 1) b)]
-  exact_mod_cast hge
+  cases b with
+  | ofNat n =>
+    change (a : ℝ) / (Int.ofNat n : ℝ) ≤ (-(Int.ediv (-a) (.ofNat n)) : Int)
+    simpa only [Int.cast_neg, neg_div, neg_neg] using
+      neg_le_neg (ediv_real_le (-a) (.ofNat n) hb)
+  | negSucc n => omega
 
 -- Transfer the integer rounding inequalities to the fixed-point interpretation.
 private theorem valI_ediv_le (a b : Int) (hb : 0 < b) :

@@ -156,10 +156,12 @@ namespace Cslib.Circuits.Frontier.Gaussian.PairBound.Cert
 @[expose] def imin (a b : Int) : Int :=
   if ible a b then a else b
 
-/-- Ceiling Euclidean division for `b > 0`: `(a + b - 1) / b`. -/
+/-- Ceiling Euclidean division for `b > 0`. For every integer divisor the result equals
+`(a + b - 1) / b`. -/
 @[expose] def cdiv (a b : Int) : Int :=
-  bindInt a fun a' => bindInt b fun b' =>
-  Int.ediv (Int.sub (Int.add a' b') 1) b'
+  Int.casesOn b
+    (fun n => Int.neg (Int.ediv (Int.neg a) (.ofNat n)))
+    (fun n => Int.ediv (Int.sub (Int.add a (.negSucc n)) 1) (.negSucc n))
 
 /-- Closed real interval `[lo / 10 ^ 8, hi / 10 ^ 8]`. -/
 structure Ival where
