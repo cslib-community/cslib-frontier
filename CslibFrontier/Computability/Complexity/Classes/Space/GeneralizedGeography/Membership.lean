@@ -493,7 +493,7 @@ private theorem length_encNat_le_of_mem {G : Graph} {e : ℕ × ℕ} (he : e ∈
 theorem length_encPlay_step_le (G : Graph) (B : ℕ) (st : Play) (block : List Bool) :
     (encPlay (step G B st block)).length ≤ (encPlay st).length + 5 * (encGraph G).length + 4 := by
   obtain ⟨o, first, vis, v⟩ := st
-  unfold step
+  simp only [step]
   split_ifs with ho
   · omega
   · have ho' : o = none := by cases o <;> simp_all
