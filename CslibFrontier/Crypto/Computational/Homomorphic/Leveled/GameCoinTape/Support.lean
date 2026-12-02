@@ -58,7 +58,7 @@ theorem modLeveledGameCoins_intermediate_support (E : Scheme)
     (evaluateEncrypt : (ℕ × List Bool × Bool) → List Bool → List Bool)
     (evaluateChoose : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
     (coins depth capacity keyCoins encCoins chooseCoins guessCoins : ℕ → ℕ)
-    (bit : Bool) (n pkBound : ℕ)
+    (bit : Bool) (n pkBound : ℕ) {ctBound stateBound : ℕ}
     (hkey : ProbComp.eval (E.keyGen n) =
       (BitString.uniformList (keyCoins n)).map (evaluateKey n))
     (hkeys : ∀ key ∈ (ProbComp.eval (E.keyGen n)).support,
@@ -67,13 +67,13 @@ theorem modLeveledGameCoins_intermediate_support (E : Scheme)
       ProbComp.eval (E.encrypt n pk message) =
         (BitString.uniformList (encCoins n)).map (evaluateEncrypt (n, pk, message)) ∧
       ∀ ciphertext ∈ (ProbComp.eval (E.encrypt n pk message)).support,
-        ciphertext.length ≤ encCoins n)
+        ciphertext.length ≤ ctBound)
     (hchoose : ∀ artifact, (encPublicKey artifact).length ≤
-        publicKeyLengthBound (depth n) (capacity n) pkBound (encCoins n) →
+        publicKeyLengthBound (depth n) (capacity n) pkBound ctBound →
       ProbComp.eval (adversary.choose n (encPublicKey artifact)) =
         (BitString.uniformList (chooseCoins n)).map (evaluateChoose (n, encPublicKey artifact)) ∧
       ∀ chosen ∈ (ProbComp.eval (adversary.choose n (encPublicKey artifact))).support,
-        chosen.2.length ≤ chooseCoins n)
+        chosen.2.length ≤ stateBound)
     (tape : List Bool)
     (htape : tape.length = modLeveledGameCoinBudget (coins n) (depth n) (capacity n)
       (keyCoins n) (encCoins n) (chooseCoins n) (guessCoins n)) :

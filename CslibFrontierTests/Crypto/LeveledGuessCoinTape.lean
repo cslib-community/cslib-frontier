@@ -189,7 +189,8 @@ example (bit : Bool) (n : ℕ) : ProbComp.eval (Encryption.game fixture.keyGen f
     (BitString.uniformList 24).map (Leveled.modLeveledGameCoins (fun _ _ => key) paddedEncrypt
       evaluateChoose evaluateGuess (fun _ => 1) (fun _ => 2) (fun _ => 2) (fun _ => 0)
       (fun _ => 2) (fun _ => 1) (fun _ => 1) bit n) := by
-  apply Leveled.eval_game_modLeveledAdversary_eq_map_coins fixture adversary
+  apply Leveled.eval_game_modLeveledAdversary_eq_map_coins (ctBound := 2) (stateBound := 1)
+    fixture adversary
     (fun _ _ => key) paddedEncrypt evaluateChoose evaluateGuess
     (fun _ => 1) (fun _ => 2) (fun _ => 2) (fun _ => 0) (fun _ => 2)
     (fun _ => 1) (fun _ => 1) bit n 1
@@ -373,7 +374,8 @@ example (bit : Bool) (n : ℕ) (tape : List Bool) (htape : tape.length = 24) :
         (fun _ => 2) (fun _ => 2) adversary).choose n key.1)).support ∧
       paddedEncrypt (n, key.1, message) ((tape.drop 12).take 2) ∈
         (ProbComp.eval (fixture.encrypt n key.1 message)).support := by
-  refine Leveled.modLeveledGameCoins_intermediate_support fixture adversary
+  refine Leveled.modLeveledGameCoins_intermediate_support (ctBound := 2) (stateBound := 1)
+    fixture adversary
     (fun _ _ => key) paddedEncrypt evaluateChoose (fun _ => 1) (fun _ => 2) (fun _ => 2)
     (fun _ => 0) (fun _ => 2) (fun _ => 1) (fun _ => 1) bit n 1 ?_ ?_ ?_ ?_ tape htape
   · simp [fixture, ProbComp.eval_pure, PMF.map]
@@ -422,7 +424,8 @@ example (D C : ℕ) (bit : Bool) (n : ℕ) (tape : List Bool)
         (fun _ => D) (fun _ => C) adversary).choose n [])).support ∧
       paddedEncrypt (n, [], message) ((tape.drop q).take 2) ∈
         (ProbComp.eval (emptyFixture.encrypt n [] message)).support := by
-  refine Leveled.modLeveledGameCoins_intermediate_support emptyFixture adversary
+  refine Leveled.modLeveledGameCoins_intermediate_support (ctBound := 2) (stateBound := 1)
+    emptyFixture adversary
     (fun _ _ => ([], [])) paddedEncrypt evaluateChoose (fun _ => 1) (fun _ => D) (fun _ => C)
     (fun _ => 0) (fun _ => 2) (fun _ => 1) (fun _ => 1) bit n 0 ?_ ?_ ?_ ?_ tape htape
   · simp [emptyFixture, fixture, ProbComp.eval_pure, PMF.map]
