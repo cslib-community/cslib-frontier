@@ -20,24 +20,20 @@ states, with at most `d ≥ 1` positive entries in each row, has a squared-dista
 `n` is at most exponential in `β log d` (`Cslib.RotationMap.card_lt_pow_of_sparse`).
 
 The proof is the paper's. Put `⌈d P_ij⌉` edges between `i ≠ j` and pad each vertex with loops to
-degree `2d`; this is possible because the row has at most `d` positive entries summing to one
-(`Cslib.RotationMap.sum_arcs_le`). The walk on this `2d`-regular multigraph
-(`Cslib.RotationMap.ofSparse`) dominates `P / 2` off the diagonal, so it has Poincaré bound
-`2β`, and the port obstruction for regular graphs (`Cslib.RotationMap.card_lt_pow_of_not_hasPorts`)
-applies.
-
-## Main definitions
-
-* `Cslib.RotationMap.ofSparse`: the regular multigraph of a sparse symmetric matrix.
+degree `2d`; this is possible because the row has at most `d` positive entries summing to one.
+The walk on this `2d`-regular multigraph dominates `P / 2` off the diagonal, so it has
+Poincaré bound `2β`. The port obstruction for regular graphs
+(`Cslib.RotationMap.card_lt_pow_of_not_hasPorts`) applies.
 
 ## Main results
 
-* `Cslib.RotationMap.card_lt_pow_of_sparse`: Corollary 4.3.
+* `Cslib.RotationMap.card_lt_pow_of_sparse`: the explicit sparse-row bound.
 
 ## References
 
 * [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*,
-  Corollary 4.3][OpenAI2026HamiltonianPermanent]
+  Corollary 4.3 (openai/math revision `3344da5`, `build/entropy.tex`,
+  lines 164–177)][OpenAI2026HamiltonianPermanent]
 -/
 
 public section
@@ -50,11 +46,11 @@ namespace Cslib.RotationMap
 variable {V : Type} [Fintype V] [DecidableEq V]
 
 /-- The number of edges between `i` and `j ≠ i`: `⌈d P_ij⌉`. -/
-@[expose] noncomputable def arcs (P : V → V → ℝ) (d : ℕ) (i j : V) : ℕ :=
+private noncomputable def arcs (P : V → V → ℝ) (d : ℕ) (i j : V) : ℕ :=
   if i = j then 0 else ⌈(d : ℝ) * P i j⌉₊
 
 omit [Fintype V] in
-theorem arcs_symm {P : V → V → ℝ} (hsym : ∀ i j, P i j = P j i) (d : ℕ) (i j : V) :
+private theorem arcs_symm {P : V → V → ℝ} (hsym : ∀ i j, P i j = P j i) (d : ℕ) (i j : V) :
     arcs P d i j = arcs P d j i := by
   unfold arcs
   by_cases h : i = j
@@ -62,7 +58,8 @@ theorem arcs_symm {P : V → V → ℝ} (hsym : ∀ i j, P i j = P j i) (d : ℕ
   · rw [ite_eq_right h, ite_eq_right (Ne.symm h), hsym]
 
 /-- **A row of a sparse stochastic matrix needs at most `2d` edges.** -/
-theorem sum_arcs_le {P : V → V → ℝ} {d : ℕ} (hP0 : ∀ i j, 0 ≤ P i j) (hrow : ∀ i, ∑ j, P i j = 1)
+private theorem sum_arcs_le {P : V → V → ℝ} {d : ℕ} (hP0 : ∀ i j, 0 ≤ P i j)
+    (hrow : ∀ i, ∑ j, P i j = 1)
     (hsparse : ∀ i, #{j | 0 < P i j} ≤ d) (i : V) : ∑ j, arcs P d i j ≤ 2 * d := by
   have hle : ∀ j, (arcs P d i j : ℝ) ≤ d * P i j + if 0 < P i j then 1 else 0 := by
     intro j
@@ -87,24 +84,24 @@ theorem sum_arcs_le {P : V → V → ℝ} {d : ℕ} (hP0 : ∀ i j, 0 ≤ P i j)
   exact_mod_cast hsum
 
 /-- The darts at `i`: an edge towards some `j` with its index, or a loop. -/
-abbrev Dart (P : V → V → ℝ) (d : ℕ) (i : V) : Type :=
+private abbrev Dart (P : V → V → ℝ) (d : ℕ) (i : V) : Type :=
   (Σ j : V, Fin (arcs P d i j)) ⊕ Fin (2 * d - ∑ j, arcs P d i j)
 
 variable {P : V → V → ℝ} {d : ℕ}
 
-theorem card_dart (hP0 : ∀ i j, 0 ≤ P i j) (hrow : ∀ i, ∑ j, P i j = 1)
+private theorem card_dart (hP0 : ∀ i j, 0 ≤ P i j) (hrow : ∀ i, ∑ j, P i j = 1)
     (hsparse : ∀ i, #{j | 0 < P i j} ≤ d) (i : V) : Fintype.card (Dart P d i) = 2 * d := by
   simp only [Fintype.card_sum, Fintype.card_sigma, Fintype.card_fin]
   have := sum_arcs_le hP0 hrow hsparse i
   omega
 
 /-- The labelling of the darts at each vertex by `Fin (2d)`. -/
-@[expose] noncomputable def dartEquiv (hP0 : ∀ i j, 0 ≤ P i j) (hrow : ∀ i, ∑ j, P i j = 1)
+private noncomputable def dartEquiv (hP0 : ∀ i j, 0 ≤ P i j) (hrow : ∀ i, ∑ j, P i j = 1)
     (hsparse : ∀ i, #{j | 0 < P i j} ≤ d) (i : V) : Dart P d i ≃ Fin (2 * d) :=
   Fintype.equivFinOfCardEq (card_dart hP0 hrow hsparse i)
 
 /-- The rotation map on darts: an edge towards `j` is seen from `j`; a loop stays. -/
-@[expose] noncomputable def rotDart (hsym : ∀ i j, P i j = P j i) (hP0 : ∀ i j, 0 ≤ P i j)
+private noncomputable def rotDart (hsym : ∀ i j, P i j = P j i) (hP0 : ∀ i j, 0 ≤ P i j)
     (hrow : ∀ i, ∑ j, P i j = 1) (hsparse : ∀ i, #{j | 0 < P i j} ≤ d) (p : V × Fin (2 * d)) :
     V × Fin (2 * d) :=
   match (dartEquiv hP0 hrow hsparse p.1).symm p.2 with
@@ -112,7 +109,7 @@ theorem card_dart (hP0 : ∀ i j, 0 ≤ P i j) (hrow : ∀ i, ∑ j, P i j = 1)
       (.inl ⟨p.1, Fin.cast (arcs_symm hsym d p.1 j) k⟩))
   | .inr _ => p
 
-theorem rotDart_involutive (hsym : ∀ i j, P i j = P j i) (hP0 : ∀ i j, 0 ≤ P i j)
+private theorem rotDart_involutive (hsym : ∀ i j, P i j = P j i) (hP0 : ∀ i j, 0 ≤ P i j)
     (hrow : ∀ i, ∑ j, P i j = 1) (hsparse : ∀ i, #{j | 0 < P i j} ≤ d) :
     Function.Involutive (rotDart hsym hP0 hrow hsparse) := by
   rintro ⟨i, a⟩
@@ -123,14 +120,14 @@ theorem rotDart_involutive (hsym : ∀ i j, P i j = P j i) (hP0 : ∀ i j, 0 ≤
   · simp only [h]
 
 /-- **The `2d`-regular multigraph of a sparse symmetric stochastic matrix.** -/
-@[expose] noncomputable def ofSparse (hsym : ∀ i j, P i j = P j i) (hP0 : ∀ i j, 0 ≤ P i j)
+private noncomputable def ofSparse (hsym : ∀ i j, P i j = P j i) (hP0 : ∀ i j, 0 ≤ P i j)
     (hrow : ∀ i, ∑ j, P i j = 1) (hsparse : ∀ i, #{j | 0 < P i j} ≤ d) :
     RotationMap V (Fin (2 * d)) where
   rot := rotDart hsym hP0 hrow hsparse
   rot_involutive := rotDart_involutive hsym hP0 hrow hsparse
 
 /-- The squared edge lengths at a vertex: `⌈d P_ij⌉` copies of each `|f i, f j|²`. -/
-theorem sum_dist_ofSparse (hsym : ∀ i j, P i j = P j i) (hP0 : ∀ i j, 0 ≤ P i j)
+private theorem sum_dist_ofSparse (hsym : ∀ i j, P i j = P j i) (hP0 : ∀ i j, 0 ≤ P i j)
     (hrow : ∀ i, ∑ j, P i j = 1) (hsparse : ∀ i, #{j | 0 < P i j} ≤ d) {X : Type*}
     [PseudoMetricSpace X] (f : V → X) (i : V) :
     ∑ a, dist (f i) (f ((ofSparse hsym hP0 hrow hsparse).rot (i, a)).1) ^ 2 =
@@ -141,7 +138,7 @@ theorem sum_dist_ofSparse (hsym : ∀ i j, P i j = P j i) (hP0 : ∀ i j, 0 ≤ 
   simp
 
 /-- **Domination**: the walk on the multigraph has at least half the energy of `P`. -/
-theorem energy_le_ofSparse (hsym : ∀ i j, P i j = P j i) (hP0 : ∀ i j, 0 ≤ P i j)
+private theorem energy_le_ofSparse (hsym : ∀ i j, P i j = P j i) (hP0 : ∀ i j, 0 ≤ P i j)
     (hrow : ∀ i, ∑ j, P i j = 1) (hsparse : ∀ i, #{j | 0 < P i j} ≤ d) (hd : 1 ≤ d)
     [Nonempty V] {X : Type*} [PseudoMetricSpace X] (f : V → X) :
     𝔼 i, ∑ j, P i j * dist (f i) (f j) ^ 2 ≤

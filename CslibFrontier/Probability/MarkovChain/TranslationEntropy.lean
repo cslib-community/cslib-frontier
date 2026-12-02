@@ -8,9 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Probability.Entropy
 public import CslibFrontier.Probability.MarkovChain.SparseObstruction
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.Data.Finset.Markov
 
 /-!
 # Random translations that spread every placement carry entropy
@@ -44,48 +46,29 @@ the `+1` here avoids the case `H = 0`.)
 public section
 
 open Finset Real
+open Cslib.Probability.PMF
 open scoped BigOperators
 
 namespace Cslib.RotationMap
 
 variable {G : Type} [Fintype G]
 
-/-- **Markov's inequality for the information**: the weights below `2^{-t}` sum to at most `H/t`
-for `t > 0`, where `H = ∑ -w log₂ w`. -/
-theorem sum_small_le {w : G → ℝ} (hw0 : ∀ z, 0 ≤ w z) (hw1 : ∀ z, w z ≤ 1) (t : ℝ) :
-    (∑ z ∈ univ.filter (fun z => w z < 2 ^ (-t)), w z) * t ≤
-      ∑ z, -(w z * logb 2 (w z)) := by
-  have hterm : ∀ z, 0 ≤ -(w z * logb 2 (w z)) := fun z => by
-    rcases (hw0 z).lt_or_eq with hpos | h0
-    · have := logb_nonpos one_lt_two hpos.le (hw1 z)
-      nlinarith
-    · rw [← h0]; simp
-  calc (∑ z ∈ univ.filter (fun z => w z < 2 ^ (-t)), w z) * t
-      = ∑ z ∈ univ.filter (fun z => w z < 2 ^ (-t)), w z * t := sum_mul _ _ _
-    _ ≤ ∑ z ∈ univ.filter (fun z => w z < 2 ^ (-t)), -(w z * logb 2 (w z)) := by
-        refine sum_le_sum fun z hz => ?_
-        rw [mem_filter] at hz
-        rcases (hw0 z).lt_or_eq with hpos | h0
-        · have hlog : logb 2 (w z) < -t := by
-            rw [logb_lt_iff_lt_rpow one_lt_two hpos]
-            exact hz.2
-          nlinarith
-        · rw [← h0]; simp
-    _ ≤ ∑ z, -(w z * logb 2 (w z)) :=
-        sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun z _ _ => hterm z
-
-/-- The number of weights at least `τ > 0` is at most `1/τ`. -/
-theorem card_large_le {w : G → ℝ} (hw0 : ∀ z, 0 ≤ w z) (hw : ∑ z, w z = 1) {τ : ℝ} (hτ : 0 < τ) :
-    (#(univ.filter fun z => τ ≤ w z) : ℝ) ≤ 1 / τ := by
-  rw [le_div_iff₀ hτ]
-  calc (#(univ.filter fun z => τ ≤ w z) : ℝ) * τ = ∑ z ∈ univ.filter (fun z => τ ≤ w z), τ := by
-        rw [sum_const, nsmul_eq_mul]
-    _ ≤ ∑ z ∈ univ.filter (fun z => τ ≤ w z), w z := sum_le_sum fun z hz => (mem_filter.1 hz).2
-    _ ≤ ∑ z, w z := sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun z _ _ => hw0 z
-    _ = 1 := hw
+/-- The surprisal bound controls the total probability of discarded atoms. -/
+private theorem sum_small_le (p : PMF G) (t : ℝ) :
+    (∑ z ∈ univ.filter (fun z => (p z).toReal < 2 ^ (-t)), (p z).toReal) * t ≤ entropy p := by
+  rw [entropy_eq_sum_surprisal, sum_mul]
+  refine (sum_le_sum fun z hz => ?_).trans
+    (sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun z _ _ =>
+      mul_nonneg ENNReal.toReal_nonneg (surprisal_nonneg p z))
+  by_cases hp : z ∈ p.support
+  · have ht : t ≤ surprisal p z :=
+      le_of_lt (lt_of_not_ge fun h =>
+        (mem_filter.mp hz).2.not_ge ((surprisal_le_iff_mass_ge p z hp).mp h))
+    exact mul_le_mul_of_nonneg_left ht ENNReal.toReal_nonneg
+  · simp [not_not.mp hp]
 
 /-- A fixed translation costs at most four times the mean squared distance. -/
-theorem expect_dist_add_le [AddCommGroup G] [Nonempty G] {X : Type*} [PseudoMetricSpace X]
+private theorem expect_dist_add_le [AddCommGroup G] [Nonempty G] {X : Type*} [PseudoMetricSpace X]
     (f : G → X) (z : G) :
     𝔼 s, dist (f s) (f (s + z)) ^ 2 ≤ 4 * 𝔼 s, 𝔼 t, dist (f s) (f t) ^ 2 := by
   have hpt : ∀ s t, dist (f s) (f (s + z)) ^ 2 ≤
@@ -106,15 +89,6 @@ theorem expect_dist_add_le [AddCommGroup G] [Nonempty G] {X : Type*} [PseudoMetr
   simp only [expect_add_distrib, ← mul_expect] at h1
   linarith
 
-/-- The entropy `∑ -w log₂ w` of weights in `[0, 1]` is nonnegative. -/
-theorem entropy_nonneg' {w : G → ℝ} (hw0 : ∀ z, 0 ≤ w z) (hw1 : ∀ z, w z ≤ 1) :
-    0 ≤ ∑ z, -(w z * logb 2 (w z)) := by
-  refine sum_nonneg fun z _ => ?_
-  rcases (hw0 z).lt_or_eq with hpos | h0
-  · have := logb_nonpos one_lt_two hpos.le (hw1 z)
-    nlinarith
-  · rw [← h0]; simp
-
 variable {ι : Type*} {X : ι → Type*} [∀ i, MetricSpace (X i)] [∀ i, CompleteCAT0Space (X i)]
 
 /-- **Random translations that spread every placement carry entropy**: for a group `G` of exponent
@@ -123,33 +97,32 @@ distance of two independent uniform points is at most `K` times the mean squared
 random translation for every placement in every space of a family without ports, then
 `|G| < (16 (2^{8K(H+1)} + 1))^{2⌈7000(1 + 4K)⌉}`. -/
 theorem card_lt_of_translation [AddCommGroup G] (hno : ¬HasPorts X)
-    (h2 : ∀ g : G, g + g = 0) (hG : 2 ≤ Fintype.card G) {w : G → ℝ} (hw0 : ∀ z, 0 ≤ w z)
-    (hw : ∑ z, w z = 1) {K : ℝ} (hK : 0 < K)
+    (h2 : ∀ g : G, g + g = 0) (hG : 2 ≤ Fintype.card G) (p : PMF G) {K : ℝ} (hK : 0 < K)
     (hcomp : ∀ k (f : G → X k), (𝔼 s, 𝔼 t, dist (f s) (f t) ^ 2) ≤
-      K * 𝔼 s, ∑ z, w z * dist (f s) (f (s + z)) ^ 2) :
-    (Fintype.card G : ℝ) < (16 * (2 ^ (8 * K * (∑ z, -(w z * logb 2 (w z)) + 1)) + 1)) ^
+      K * 𝔼 s, ∑ z, (p z).toReal * dist (f s) (f (s + z)) ^ 2) :
+    (Fintype.card G : ℝ) < (16 * (2 ^ (8 * K * (entropy p + 1)) + 1)) ^
       (2 * ⌈7000 * (1 + 4 * K)⌉₊) := by
   classical
   have : Nonempty G := Fintype.card_pos_iff.1 (by omega)
-  have hw1 : ∀ z, w z ≤ 1 := fun z => by
-    rw [← hw]; exact single_le_sum (fun z _ => hw0 z) (mem_univ z)
-  set H := ∑ z, -(w z * logb 2 (w z)) with hH
-  have hH0 : 0 ≤ H := entropy_nonneg' hw0 hw1
-  set t := 8 * K * (H + 1) with ht
-  have ht0 : 0 < t := by positivity
-  set τ : ℝ := 2 ^ (-t) with hτ
-  have hτ0 : 0 < τ := by positivity
-  -- The kept translations, and the mass of the dropped ones.
-  set S := univ.filter fun z => τ ≤ w z with hS
-  set out := ∑ z ∈ univ.filter (fun z => w z < τ), w z with hout
+  let w : G → ℝ := fun z => (p z).toReal
+  have hw0 (z : G) : 0 ≤ w z := ENNReal.toReal_nonneg
+  have hw : ∑ z, w z = 1 := sum_toReal p
+  have hH0 := entropy_nonneg p
+  let t := 8 * K * (entropy p + 1)
+  let τ : ℝ := 2 ^ (-t)
+  let S := univ.filter fun z => τ ≤ w z
+  let out := ∑ z ∈ Sᶜ, w z
+  have hScompl : Sᶜ = univ.filter (fun z => w z < τ) := by
+    ext z
+    simp [S, not_le]
   have hout0 : 0 ≤ out := sum_nonneg fun z _ => hw0 z
-  have hout_le : out ≤ 1 / (8 * K) := by
-    have h := sum_small_le hw0 hw1 t
-    rw [← hτ, ← hout, ← hH] at h
-    rw [le_div_iff₀ (by positivity)]
-    have : out * t ≤ H := h
-    rw [ht] at this
-    nlinarith
+  have hout_le : out * (8 * K) ≤ 1 := by
+    have h : out * t ≤ entropy p := by
+      simpa only [out, hScompl] using sum_small_le p t
+    have hKout : 0 ≤ out * (8 * K) := by positivity
+    by_contra! hlt
+    dsimp only [t] at h
+    nlinarith [mul_nonneg (sub_nonneg.mpr hlt.le) hH0]
   -- The truncated kernel.
   set w' : G → ℝ := fun z => (if τ ≤ w z then w z else 0) + (if z = 0 then out else 0) with hw'
   set P : G → G → ℝ := fun s u => w' (u - s) with hP
@@ -160,41 +133,29 @@ theorem card_lt_of_translation [AddCommGroup G] (hno : ¬HasPorts X)
   have hw'0 : ∀ z, 0 ≤ w' z := fun z => by
     simp only [hw']
     split_ifs <;> linarith [hw0 z]
-  have hP0 : ∀ s u, 0 ≤ P s u := fun s u => hw'0 _
   have hsum_shift : ∀ (s : G) (g : G → ℝ), ∑ u, P s u * g u = ∑ z, w' z * g (s + z) := by
     intro s g
     exact (Fintype.sum_equiv (Equiv.addLeft s) _ _ fun z => by
       simp only [hP, Equiv.coe_addLeft, add_sub_cancel_left]).symm
-  have hsplitw : ∑ z ∈ S, w z + out = 1 := by
-    rw [hS, hout, ← hw, ← sum_filter_add_sum_filter_not univ (fun z => τ ≤ w z)]
-    congr 1
-    exact sum_congr (filter_congr fun z _ => not_le.symm) fun _ _ => rfl
   have hw'sum : ∑ z, w' z = 1 := by
     simp only [hw', sum_add_distrib]
     rw [← sum_filter, sum_ite_eq', ite_eq_left (mem_univ _)]
-    exact hsplitw
+    exact (sum_add_sum_compl S w).trans hw
   have hrow : ∀ s, ∑ u, P s u = 1 := fun s => by
     have := hsum_shift s fun _ => 1
     simp only [mul_one] at this
     rw [this, hw'sum]
   have hsparse : ∀ s, #{u | 0 < P s u} ≤ #S + 1 := by
     intro s
-    have hsub : univ.filter (fun u => 0 < P s u) ⊆ (insert (0 : G) S).image (s + ·) := by
-      intro u hu
-      rw [mem_filter] at hu
-      rw [mem_image]
-      refine ⟨u - s, ?_, by simp⟩
-      rw [mem_insert, hS, mem_filter]
-      by_contra hcon
-      push Not at hcon
-      have hz : u - s ≠ 0 := hcon.1
-      have : P s u = 0 := by
-        simp only [hP, hw', ite_eq_right hz, add_zero]
-        rw [ite_eq_right (not_le.2 (hcon.2 (mem_univ _)))]
-      linarith [hu.2]
-    calc #{u | 0 < P s u} ≤ #((insert (0 : G) S).image (s + ·)) := card_le_card hsub
-      _ ≤ #(insert (0 : G) S) := card_image_le
-      _ ≤ #S + 1 := card_insert_le _ _
+    refine (card_le_card (t := (insert (0 : G) S).image (s + ·)) ?_).trans
+      (card_image_le.trans (card_insert_le _ _))
+    intro u hu
+    refine mem_image.mpr ⟨u - s, ?_, by simp⟩
+    by_cases hz : u - s = 0
+    · exact mem_insert.mpr (Or.inl hz)
+    · refine mem_insert.mpr (Or.inr (mem_filter.mpr ⟨mem_univ _, le_of_not_gt fun h => ?_⟩))
+      simp only [mem_filter, hP, hw', hz, ite_eq_right h.not_ge, ite_false, add_zero,
+        lt_self_iff_false, and_false] at hu
   -- The comparison for the truncated kernel, with constant `2K`.
   have hpoinc : ∀ k (f : G → X k), (𝔼 s, 𝔼 u, dist (f s) (f u) ^ 2) ≤
       (2 * K) * 𝔼 s, ∑ u, P s u * dist (f s) (f u) ^ 2 := by
@@ -202,36 +163,38 @@ theorem card_lt_of_translation [AddCommGroup G] (hno : ¬HasPorts X)
     set V := 𝔼 s, 𝔼 u, dist (f s) (f u) ^ 2
     have hsplit : ∀ s, ∑ z, w z * dist (f s) (f (s + z)) ^ 2 =
         ∑ u, P s u * dist (f s) (f u) ^ 2 +
-          ∑ z ∈ univ.filter (fun z => w z < τ), w z * dist (f s) (f (s + z)) ^ 2 := by
+          ∑ z ∈ Sᶜ, w z * dist (f s) (f (s + z)) ^ 2 := by
       intro s
       rw [hsum_shift s fun u => dist (f s) (f u) ^ 2]
       simp only [hw', add_mul, sum_add_distrib, ite_mul, zero_mul, sum_ite_eq', mem_univ,
         ite_true, add_zero, dist_self]
-      rw [sq, mul_zero, mul_zero, add_zero, ← sum_filter,
-        ← sum_filter_add_sum_filter_not univ (fun z => τ ≤ w z)]
-      congr 1
-      exact sum_congr (filter_congr fun z _ => not_le) fun _ _ => rfl
-    have hout_term : 𝔼 s, ∑ z ∈ univ.filter (fun z => w z < τ),
+      rw [sq, mul_zero, mul_zero, add_zero, ← sum_filter]
+      exact (sum_add_sum_compl S _).symm
+    have hout_term : 𝔼 s, ∑ z ∈ Sᶜ,
         w z * dist (f s) (f (s + z)) ^ 2 ≤ out * (4 * V) := by
-      rw [expect_sum_comm, hout, sum_mul]
+      rw [expect_sum_comm]
+      change _ ≤ (∑ z ∈ Sᶜ, w z) * (4 * V)
+      rw [sum_mul]
       refine sum_le_sum fun z _ => ?_
       rw [← mul_expect]
       exact mul_le_mul_of_nonneg_left (expect_dist_add_le f z) (hw0 z)
     have h := hcomp k f
+    change V ≤ K * 𝔼 s, ∑ z, w z * dist (f s) (f (s + z)) ^ 2 at h
     simp only [hsplit, expect_add_distrib] at h
-    have hE0 : 0 ≤ 𝔼 s, ∑ u, P s u * dist (f s) (f u) ^ 2 :=
-      expect_nonneg fun s _ => sum_nonneg fun u _ => mul_nonneg (hP0 s u) (sq_nonneg _)
     have hV0 : 0 ≤ V := expect_nonneg fun s _ => expect_nonneg fun u _ => sq_nonneg _
     have hKout : K * (out * (4 * V)) ≤ V / 2 := by
-      have h8 : out * (8 * K) ≤ 1 := by rwa [le_div_iff₀ (by positivity)] at hout_le
-      nlinarith
+      nlinarith [mul_le_mul_of_nonneg_right hout_le hV0]
     nlinarith
   -- The sparse-row obstruction.
-  have hS1 : 1 ≤ #S + 1 := by omega
-  have hmain := card_lt_pow_of_sparse hno hG hsym hP0 hrow hsparse hS1 (by positivity) hpoinc
+  have hmain := card_lt_pow_of_sparse hno hG hsym (fun _ _ => hw'0 _) hrow hsparse
+    (by omega) (by positivity) hpoinc
   have hcardS : (#S : ℝ) ≤ 2 ^ t := by
-    have h1 : 1 / τ = 2 ^ t := by rw [hτ, Real.rpow_neg (by norm_num), one_div, inv_inv]
-    exact (card_large_le hw0 hw hτ0).trans_eq h1
+    have hcard := card_filter_mul_le_sum univ (fun z => τ ≤ w z) w (fun z _ => hw0 z)
+      (fun _ _ hz => hz)
+    rw [hw] at hcard
+    have hτ0 : 0 < τ := Real.rpow_pos_of_pos (by norm_num) _
+    have hdiv := (le_div_iff₀ hτ0).mpr hcard
+    simpa only [S, τ, Real.rpow_neg (show (0 : ℝ) ≤ 2 by norm_num), one_div, inv_inv] using hdiv
   have hexp : 2 * ⌈7000 * (1 + 2 * (2 * K))⌉₊ = 2 * ⌈7000 * (1 + 4 * K)⌉₊ := by ring_nf
   rw [hexp] at hmain
   calc (Fintype.card G : ℝ) < ((8 * (2 * (#S + 1)) : ℕ) : ℝ) ^ (2 * ⌈7000 * (1 + 4 * K)⌉₊) := by
