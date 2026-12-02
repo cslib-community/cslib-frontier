@@ -26,8 +26,8 @@ import Mathlib.Tactic.Ring
 A list encoded as the concatenation of the *tokens* of its elements, each read by a finite-state
 input reader, can be folded in one pass over the input. The fold keeps a state, starting with
 `init l`; for each element `a` it moves from the state `s` to `next (s, a)` and emits `emit (s, a)`;
-at the end it emits `finish` of the final state. Only the state and one element are ever held on
-the work tapes.
+at the end it emits `finish` of the final state. The streaming loop holds the current state and
+element between calls. The initializer and callbacks also use their own bounded workspace.
 
 ## Main definitions
 
@@ -351,7 +351,7 @@ starts at the start of the input on blank tapes, writes the framed initial state
 head just past `pre x`, in time `tI x` and space `sI x` plus one cell for each unselected tape. If
 `next`, `emit` and `finish` are computable, and `g x` is encoded by the words emitted by the
 fold over `elems x` followed by `finish` of its final state, then `g` is computable. The
-tokens are streamed directly from the input tape, which is never copied. The time bound sums the
+loop reads the tokens at the input cursor. The time bound sums the
 initialization, the actual round costs `roundCost` (each round's computation, current and next
 states, decoded element storage and control), finalization, input scanning and cleanup. Workspace
 adds the initialization's to the peak callback workspace `sMax` and the stored-word bound `lMax`;
@@ -373,8 +373,8 @@ public theorem ComputableInTimeAndSpace.streamFold_sum_after {α : Type u} {σ :
       (fun _ _ _ p' ws' em => p'.val = 1 + (pre x).length ∧
         ws' = Function.update (fun _ => []) (e (Fin.last kI)) (delimit (encS (init x))) ∧ em = [])
       (tI x) (sI x + (K - (kI + 1))))
-    (hnext : ComputableInTimeAndSpace next (encPair encS encA) encS tN sN)
-    (hemit : ComputableInTimeAndSpace emit (encPair encS encA) encE tE sE)
+    (hnext : ComputableInTimeAndSpace next (encProd encS encA) encS tN sN)
+    (hemit : ComputableInTimeAndSpace emit (encProd encS encA) encE tE sE)
     (hfinish : ComputableInTimeAndSpace finish encS encF tF sF)
     (hg : ∀ x, encOut (g x) = streamEmit next (fun p => encE (emit p)) (init x) (elems x) ++
       encF (finish (streamState (init x) next (elems x) (elems x).length)))
@@ -603,8 +603,8 @@ public theorem ComputableInTimeAndSpace.streamFold_sum {α : Type u} {σ : Type 
     {init : γ → σ} {next : σ × α → σ} {emit : σ × α → ε} {finish : σ → φ} {g : γ → ω}
     {tI sI : γ → ℕ} {tN sN tE sE : σ × α → ℕ} {tF sF : σ → ℕ}
     (hinit : ComputableInTimeAndSpace init encIn encS tI sI)
-    (hnext : ComputableInTimeAndSpace next (encPair encS encA) encS tN sN)
-    (hemit : ComputableInTimeAndSpace emit (encPair encS encA) encE tE sE)
+    (hnext : ComputableInTimeAndSpace next (encProd encS encA) encS tN sN)
+    (hemit : ComputableInTimeAndSpace emit (encProd encS encA) encE tE sE)
     (hfinish : ComputableInTimeAndSpace finish encS encF tF sF)
     (hg : ∀ x, encOut (g x) = streamEmit next (fun p => encE (emit p)) (init x) (elems x) ++
       encF (finish (streamState (init x) next (elems x) (elems x).length)))
@@ -680,8 +680,8 @@ public theorem ComputableInTimeAndSpace.streamFold {α : Type u} {σ : Type v}
     {init : γ → σ} {next : σ × α → σ} {emit : σ × α → ε} {finish : σ → φ} {g : γ → ω}
     {tI sI : γ → ℕ} {tN sN tE sE : σ × α → ℕ} {tF sF : σ → ℕ}
     (hinit : ComputableInTimeAndSpace init encIn encS tI sI)
-    (hnext : ComputableInTimeAndSpace next (encPair encS encA) encS tN sN)
-    (hemit : ComputableInTimeAndSpace emit (encPair encS encA) encE tE sE)
+    (hnext : ComputableInTimeAndSpace next (encProd encS encA) encS tN sN)
+    (hemit : ComputableInTimeAndSpace emit (encProd encS encA) encE tE sE)
     (hfinish : ComputableInTimeAndSpace finish encS encF tF sF)
     (hg : ∀ x, encOut (g x) = streamEmit next (fun p => encE (emit p)) (init x) (elems x) ++
       encF (finish (streamState (init x) next (elems x) (elems x).length)))
@@ -734,8 +734,8 @@ public theorem ComputableInTimeAndSpace.streamFold_pair_sum {α : Type u} {σ : 
     (hL : ∀ x, encIn x = delimit (encS (init x)) ++ (elems x).flatMap tok)
     {next : σ × α → σ} {emit : σ × α → ε} {finish : σ → φ} {g : γ → ω}
     {tN sN tE sE : σ × α → ℕ} {tF sF : σ → ℕ}
-    (hnext : ComputableInTimeAndSpace next (encPair encS encA) encS tN sN)
-    (hemit : ComputableInTimeAndSpace emit (encPair encS encA) encE tE sE)
+    (hnext : ComputableInTimeAndSpace next (encProd encS encA) encS tN sN)
+    (hemit : ComputableInTimeAndSpace emit (encProd encS encA) encE tE sE)
     (hfinish : ComputableInTimeAndSpace finish encS encF tF sF)
     (hg : ∀ x, encOut (g x) = streamEmit next (fun p => encE (emit p)) (init x) (elems x) ++
       encF (finish (streamState (init x) next (elems x) (elems x).length)))

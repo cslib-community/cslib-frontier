@@ -115,7 +115,7 @@ theorem streamAcceptCount_eq_acceptCount (V : α × List Bool → Bool) (a : α)
 The binary counter reuses the verifier workspace; no polynomial bound on its time is needed.
 The result uses binary output, including when the certificate length is zero. -/
 theorem computableInPolySpace_acceptCount {V : α × List Bool → Bool} {r : α → ℕ}
-    (hV : Turing.MultiTapeTM.ComputableInPolySpace V (encPair enc encBits) encBool)
+    (hV : Turing.MultiTapeTM.ComputableInPolySpace V (encProd enc encBits) encBool)
     (hr : Turing.MultiTapeTM.ComputableInPolyTime r enc encUnary) :
     Turing.MultiTapeTM.ComputableInPolySpace (fun a => acceptCount V a (r a)) enc encNat := by
   classical
@@ -125,20 +125,20 @@ theorem computableInPolySpace_acceptCount {V : α × List Bool → Bool} {r : α
   let _ : Inhabited α := Classical.inhabited_of_nonempty hα
   have hinit : ComputableInPolyTime
       (fun a => (a, List.replicate (r a) false, 0)) enc
-      (encPair enc (encPair encBits encNat)) :=
+      (encProd enc (encProd encBits encNat)) :=
     ComputableInPolyTime.id'.prod
       (((ComputableInPolyTime.bitsReplicate false).comp hr).prod
         (ComputableInPolyTime.const 0))
   have hfirst : ComputableInPolySpace (fun s : α × List Bool × ℕ => s.1)
-      (encPair enc (encPair encBits encNat)) enc := .of_polyTime (by fun_prop)
+      (encProd enc (encProd encBits encNat)) enc := .of_polyTime (by fun_prop)
   have hword : ComputableInPolySpace (fun s : α × List Bool × ℕ => s.2.1)
-      (encPair enc (encPair encBits encNat)) encBits := .of_polyTime (by fun_prop)
+      (encProd enc (encProd encBits encNat)) encBits := .of_polyTime (by fun_prop)
   have hacc : ComputableInPolySpace (fun s : α × List Bool × ℕ => s.2.2)
-      (encPair enc (encPair encBits encNat)) encNat := .of_polyTime (by fun_prop)
+      (encProd enc (encProd encBits encNat)) encNat := .of_polyTime (by fun_prop)
   have hinc := ComputableInPolySpace.of_polyTime ComputableInPolyTime.increment
   have hadd := ComputableInPolySpace.of_polyTime ComputableInPolyTime.binary_add
   have hstep : ComputableInPolySpace (acceptCountStep V)
-      (encPair enc (encPair encBits encNat)) (encPair enc (encPair encBits encNat)) := by
+      (encProd enc (encProd encBits encNat)) (encProd enc (encProd encBits encNat)) := by
     unfold acceptCountStep
     fun_prop
   refine ((ComputableInPolySpace.of_polyTime ((ComputableInPolyTime.snd _ _).snd')).comp

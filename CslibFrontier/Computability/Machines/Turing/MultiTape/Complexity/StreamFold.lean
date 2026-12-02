@@ -46,10 +46,10 @@ theorem ComputableInTimeAndSpace.streamFold_pair_list {α σ β γ : Type}
       (fun x => c * ((encIn x).length + ((elems x).length + 1) * (lMax x + 1) ^ d + 1))
       (fun x => c * ((lMax x + 1) ^ d + 1)) := by
   have commonBounds {β : Type} {e : β ↪ List Bool} {f : σ × α → β}
-      (h : ComputableInPolyTime f (encPair encS encA) e) :
-      ∃ c d, ComputableInTimeAndSpace f (encPair encS encA) e
-        (fun a => c * ((encPair encS encA a).length + 1) ^ d)
-        (fun a => c * ((encPair encS encA a).length + 1) ^ d) := by
+      (h : ComputableInPolyTime f (encProd encS encA) e) :
+      ∃ c d, ComputableInTimeAndSpace f (encProd encS encA) e
+        (fun a => c * ((encProd encS encA a).length + 1) ^ d)
+        (fun a => c * ((encProd encS encA a).length + 1) ^ d) := by
     obtain ⟨d, _, ⟨⟨t, s, ⟨ct, ht⟩, ⟨cs, hs⟩, hm⟩, _⟩⟩ := h.exists_degree
     exact ⟨ct + cs, d, hm.mono
       (fun a => (ht a).trans (Nat.mul_le_mul_right _ (Nat.le_add_right ct cs)))

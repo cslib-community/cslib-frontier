@@ -349,7 +349,7 @@ theorem ComputableInTimeAndSpace.iterate_unary_stream_sum {σ : Type} {enc : σ 
       (fun x => c * (tF (f^[x.2] x.1) + (∑ i ∈ Finset.range x.2, R x i) + B x + 1))
       (fun x => c * (sF (f^[x.2] x.1) + Q x + B x + 1)) := by
   have hfst := (PairEncoding.fst (enc₁ := enc) (enc₂ := encBool)
-    (enc := encPair enc encBool)).inO_one.computableInBigO
+    (enc := encProd enc encBool)).inO_one.computableInBigO
   obtain ⟨cN, hN⟩ := (ComputableInBigO.of_bounds hnext (.of_le fun _ => le_rfl)
     (.of_le fun _ => le_rfl)).comp hfst
   obtain ⟨cE, hE⟩ := (ComputableInBigO.of_bounds hemit (.of_le fun _ => le_rfl)
