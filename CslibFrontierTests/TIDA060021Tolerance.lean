@@ -18,12 +18,13 @@ import CslibFrontierTests.TIDA060021Board
 The tolerance corners of the pilot #9374 (milestone 6), for the flattened fourth-order board of
 `CslibFrontierTests.TIDA060021Board`. That file certifies the nominal design against the
 stop-band target of TIDUEH7B Table 1 (p. 2), 40 dB from 4.53 MHz, under several readings. Here
-the component values move within declared boxes, and for each reading the file gives a corner of
-the box where it holds on all of `[4.53 MHz, ∞)` and a corner where it fails at an exact witness
-frequency. Every corner is a netlist text read by `Cslib.Electrical.Text.parse`, accepted by
-`checkText` (exponential stability and the realization), shown to lie in its box by `withinBox`,
-and checked by the kernel (`decide +kernel`). The certificates come from an untrusted exact
-generator.
+the component values move within declared boxes, and for each of the two readings below the file
+gives a corner of the box where it holds on all of `[4.53 MHz, ∞)` and a corner where it fails at
+an exact witness frequency. (The third reading of that file, `‖H‖ ≤ 1` at J3 with the output
+divider counted as attenuation, is not treated here.) Every corner is a netlist text read by
+`Cslib.Electrical.Text.parse`, accepted by `checkText` (exponential stability and the
+realization), shown to lie in its box by `withinBox`, and checked by the kernel
+(`decide +kernel`). The certificates come from an untrusted exact generator.
 
 **Scope.** These are statements about the nominal design under the macromodel of
 `CslibFrontierTests.TIDA060021` and the boxes below, evaluated at corners. They are not a
@@ -69,8 +70,8 @@ unity rows, the margin below `‖H‖ = 1`; negative means above):
 
 A `≥` entry holds on all of `[4.53 MHz, ∞)` (`_stopband_db`); a `≤` entry is the attenuation at
 the witness `f₀ = 28462896 / (2π) Hz ≈ 4.530010 MHz` (`_violation_db`), where the reading fails
-(`_violation`). The nominal column is from the monolithic file. So no reading is decided by the
-BOM box alone: each holds at the slow corner and fails at the fast corner
+(`_violation`). The nominal column is from the monolithic file. So neither of these two readings
+is decided by the BOM box alone: each holds at the slow corner and fails at the fast corner
 (`board_bom_corners`, `ideal_bom_corners`, and the same for the joint box).
 
 ## Kernel cost (`decide +kernel`, one thread)
@@ -101,10 +102,13 @@ def Element.within (lo hi : ℚ) : Element → Element → Bool
 
 /-- **Membership in a box of component values.** The netlist `c` is the nominal netlist `nom`
 with the same nodes, inputs, branch names, terminals and elements, except that the value of each
-branch named in `tol` with factors `[lo, hi]` is within `[lo, hi]` times its nominal value. -/
+branch named in `tol` with factors `[lo, hi]` is within `[lo, hi]` times its nominal value. The
+node names and the probes are not compared: the corners probe `voB`, while `boardParsed` and
+`idealParsed` probe `out`. -/
 def withinBox (tol : List (List Char × ℚ × ℚ)) (nom c : ParsedNetlist) : Bool :=
   decide (c.netlist.nodes = nom.netlist.nodes) && decide (c.netlist.inputs = nom.netlist.inputs) &&
     decide (c.branchNames = nom.branchNames) &&
+    decide (nom.branchNames.length = nom.netlist.branches.length) &&
     decide (c.netlist.branches.length = nom.netlist.branches.length) &&
     (nom.branchNames.zip (nom.netlist.branches.zip c.netlist.branches)).all fun (nm, b, b') =>
       decide (b'.pos = b.pos) && decide (b'.neg = b.neg) &&
@@ -132,13 +136,14 @@ def opTol : List (List Char × ℚ × ℚ) :=
   [("CPA".toList, 5 / 6, 5 / 4), ("CXA".toList, 5 / 6, 5 / 4), ("CPB".toList, 5 / 6, 5 / 4),
     ("CXB".toList, 5 / 6, 5 / 4)]
 
-variable {n m : ℕ} {G : RatLTI n m 1} {j : Fin m}
-
-/-- A lower decibel level at a witness point. -/
-theorem db_le_norm_of_pointOk {B : FreqBand} {ω g₀ L : ℚ} (hω : G.pointOk B ω = true)
-    (hg : 0 < g₀) (h : dbGe (G.sqGainAt 0 j ω / g₀ ^ 2) L = true) :
-    (10 : ℝ) ^ ((L : ℝ) / 20) * g₀ ≤ ‖hzGain G.toSystem j ((ω : ℝ) / (2 * π))‖ :=
-  db_le_of_le_sq (norm_nonneg _) (sq_norm_hzGain_of_pointOk hω).ge hg h
+/-- The gain at DC of a rational model with an accepted DC check and DC gain `g ≥ 0` is `g`. -/
+theorem norm_hzGain_zero {n : ℕ} {G : RatLTI n 1 1} {g : ℚ} (hc : G.dcCheck = true)
+    (hg : G.dcGain = [[g]]) (h0 : 0 ≤ g) : ‖hzGain G.toSystem 0 0‖ = (g : ℝ) := by
+  have h : hzGain G.toSystem 0 0 = (g : ℂ) := by
+    simp only [hzGain, mul_zero, Complex.ofReal_zero, zero_mul]
+    rw [G.transferFunction_zero_eq hc, hg]
+    norm_num [Mathlib.Tactic.Matrix.ofLists_apply, Mathlib.Tactic.Matrix.ofList_apply]
+  rw [h, Complex.norm_ratCast, abs_of_nonneg (by exact_mod_cast h0)]
 
 /-! ### The slow corner of the BOM box, 50 Ω generator -/
 
@@ -749,21 +754,13 @@ theorem slowBoard_checks :
       slowBoardBands.all (·.check slowBoardLTI 0) = true := by
   decide +kernel
 
-/-- The DC gain of the corner `slowBoardText`: `H 0 =
-7633440457501511101878090276/82459328340380121935796299 ≈ 92.5722`
-(`39.3296 dB`), exactly. -/
+/-- The DC gain of the corner `slowBoardText`:
+`H 0 = 7633440457501511101878090276/82459328340380121935796299 ≈ 92.5722` (`39.3296 dB`),
+exactly. -/
 theorem slowBoardGain_zero : slowBoardGain 0 =
-    ((7633440457501511101878090276/82459328340380121935796299 : ℚ) : ℝ) := by
-  have h : hzGain (slowBoardParsed.netlist.sparseRealization slowBoardCert.dec slowBoardCert.real
-      slowBoardParsed.probes) 0 0 = 7633440457501511101878090276/82459328340380121935796299 := by
-    rw [slowBoard_realization]
-    simp only [hzGain, mul_zero, Complex.ofReal_zero, zero_mul]
-    change LTISystem.transferFunction (n := Fin 10) (m := Fin 1) (p := Fin 1)
-      slowBoardLTI.toSystem 0 0 0 = _
-    rw [slowBoardLTI.transferFunction_zero_eq slowBoard_checks.1.1, slowBoard_checks.1.2]
-    norm_num [Mathlib.Tactic.Matrix.ofLists_apply, Mathlib.Tactic.Matrix.ofList_apply]
-  rw [slowBoardGain, h]
-  norm_num
+    ((7633440457501511101878090276/82459328340380121935796299 : ℚ) : ℝ) :=
+  (slowBoardGain_eq 0).trans
+    (norm_hzGain_zero slowBoard_checks.1.1 slowBoard_checks.1.2 (by norm_num))
 
 /-- The bands of `slowBoardBands` cover the stop band `[4.53 MHz, ∞)`, and their upper bounds
 against the levels. -/
@@ -778,8 +775,8 @@ theorem slowBoard_levels :
   decide +kernel
 
 /-- **Both stop-band readings hold at this corner** (slow BOM corner, `50 Ω` generator): from
-`4.53 MHz` on, the gain is
-at least `40 dB` below the DC gain and at most unity (`0 dB`) at the op-amp output. -/
+`4.53 MHz` on, the gain is at least `40 dB` below the DC gain and at most unity (`0 dB`) at the
+op-amp output. -/
 theorem slowBoard_stopband {f : ℝ} (h : 4530000 ≤ f) :
     slowBoardGain f ≤ slowBoardGain 0 / 100 ∧ slowBoardGain f ≤ 1 := by
   have hf := exists_mem_of_coversFrom slowBoard_levels.1 (by simpa using h)
@@ -790,9 +787,8 @@ theorem slowBoard_stopband {f : ℝ} (h : 4530000 ≤ f) :
   · simpa using norm_le_of_cover hT (List.all_eq_true.1 slowBoard_levels.2.2.2.1) hf
   · simpa using norm_le_of_cover hT (List.all_eq_true.1 slowBoard_levels.2.2.2.2) hf
 
-/-- **The margins at this corner** (slow BOM corner, `50 Ω` generator): from `4.53 MHz` on, the
-gain is at least
-`41.15 dB` below the DC gain and at least `1.82 dB` below unity. -/
+/-- **The margins at this corner** (slow BOM corner, `50 Ω` generator): from `4.53 MHz` on, the gain
+is at least `41.15 dB` below the DC gain and at least `1.82 dB` below unity. -/
 theorem slowBoard_stopband_db {f : ℝ} (h : 4530000 ≤ f) :
     slowBoardGain f ≤ (10 : ℝ) ^ (((-(823/20) : ℚ) : ℝ) / 20) * slowBoardGain 0 ∧
       slowBoardGain f ≤ (10 : ℝ) ^ (((-(91/50) : ℚ) : ℝ) / 20) := by
@@ -1418,26 +1414,18 @@ theorem fastBoard_checks :
       dbGe (fastBoardLTI.sqGainAt 0 0 28462896 / 1 ^ 2) (6/5) = true := by
   decide +kernel
 
-/-- The DC gain of the corner `fastBoardText`: `H 0 =
-2469251594381743700631311508/28832946767046981478739195 ≈ 85.6399`
-(`38.6535 dB`), exactly. -/
+/-- The DC gain of the corner `fastBoardText`:
+`H 0 = 2469251594381743700631311508/28832946767046981478739195 ≈ 85.6399` (`38.6535 dB`),
+exactly. -/
 theorem fastBoardGain_zero : fastBoardGain 0 =
-    ((2469251594381743700631311508/28832946767046981478739195 : ℚ) : ℝ) := by
-  have h : hzGain (fastBoardParsed.netlist.sparseRealization fastBoardCert.dec fastBoardCert.real
-      fastBoardParsed.probes) 0 0 = 2469251594381743700631311508/28832946767046981478739195 := by
-    rw [fastBoard_realization]
-    simp only [hzGain, mul_zero, Complex.ofReal_zero, zero_mul]
-    change LTISystem.transferFunction (n := Fin 10) (m := Fin 1) (p := Fin 1)
-      fastBoardLTI.toSystem 0 0 0 = _
-    rw [fastBoardLTI.transferFunction_zero_eq fastBoard_checks.1.1, fastBoard_checks.1.2]
-    norm_num [Mathlib.Tactic.Matrix.ofLists_apply, Mathlib.Tactic.Matrix.ofList_apply]
-  rw [fastBoardGain, h]
-  norm_num
+    ((2469251594381743700631311508/28832946767046981478739195 : ℚ) : ℝ) :=
+  (fastBoardGain_eq 0).trans
+    (norm_hzGain_zero fastBoard_checks.1.1 fastBoard_checks.1.2 (by norm_num))
 
 /-- **Both stop-band readings fail at this corner** (fast BOM corner, `50 Ω` generator): at the
-exact frequency
-`f₀ = 28462896 / (2π) Hz ≈ 4.530010 MHz ≥ 4.53 MHz` the gain is more than `‖H 0‖ / 100` and more
-than unity at the op-amp output. A violation witness (#8991, `RatLTI.pointOk`). -/
+exact frequency `f₀ = 28462896 / (2π) Hz ≈ 4.530010 MHz ≥ 4.53 MHz` the gain is more than
+`‖H 0‖ / 100` and more than unity at the op-amp output. A violation witness (#8991,
+`RatLTI.pointOk`). -/
 theorem fastBoard_violation :
     4530000 ≤ 28462896 / (2 * π) ∧ fastBoardGain 0 / 100 < fastBoardGain (28462896 / (2 * π)) ∧
       1 < fastBoardGain (28462896 / (2 * π)) := by
@@ -1450,8 +1438,7 @@ theorem fastBoard_violation :
     simpa using lt_norm_of_pointOk hω (c := 1) (by norm_num) h1
 
 /-- **The size of the violation** (fast BOM corner, `50 Ω` generator): at `f₀` the gain is at most
-`37.45 dB` below
-the DC gain and at least `1.20 dB` above unity. -/
+`37.45 dB` below the DC gain and at least `1.20 dB` above unity. -/
 theorem fastBoard_violation_db :
     (10 : ℝ) ^ (((-(749/20) : ℚ) : ℝ) / 20) * fastBoardGain 0 ≤ fastBoardGain (28462896 / (2 * π)) ∧
       (10 : ℝ) ^ (((6/5 : ℚ) : ℝ) / 20) ≤ fastBoardGain (28462896 / (2 * π)) := by
@@ -2066,21 +2053,12 @@ theorem slowIdeal_checks :
       slowIdealBands.all (·.check slowIdealLTI 0) = true := by
   decide +kernel
 
-/-- The DC gain of the corner `slowIdealText`: `H 0 =
-2544480152500503700626030092/24485007829825682344922933 ≈ 103.92`
-(`40.3340 dB`), exactly. -/
+/-- The DC gain of the corner `slowIdealText`:
+`H 0 = 2544480152500503700626030092/24485007829825682344922933 ≈ 103.92` (`40.3340 dB`), exactly. -/
 theorem slowIdealGain_zero : slowIdealGain 0 =
-    ((2544480152500503700626030092/24485007829825682344922933 : ℚ) : ℝ) := by
-  have h : hzGain (slowIdealParsed.netlist.sparseRealization slowIdealCert.dec slowIdealCert.real
-      slowIdealParsed.probes) 0 0 = 2544480152500503700626030092/24485007829825682344922933 := by
-    rw [slowIdeal_realization]
-    simp only [hzGain, mul_zero, Complex.ofReal_zero, zero_mul]
-    change LTISystem.transferFunction (n := Fin 10) (m := Fin 1) (p := Fin 1)
-      slowIdealLTI.toSystem 0 0 0 = _
-    rw [slowIdealLTI.transferFunction_zero_eq slowIdeal_checks.1.1, slowIdeal_checks.1.2]
-    norm_num [Mathlib.Tactic.Matrix.ofLists_apply, Mathlib.Tactic.Matrix.ofList_apply]
-  rw [slowIdealGain, h]
-  norm_num
+    ((2544480152500503700626030092/24485007829825682344922933 : ℚ) : ℝ) :=
+  (slowIdealGain_eq 0).trans
+    (norm_hzGain_zero slowIdeal_checks.1.1 slowIdeal_checks.1.2 (by norm_num))
 
 /-- The bands of `slowIdealBands` cover the stop band `[4.53 MHz, ∞)`, and their upper bounds
 against the levels. -/
@@ -2095,8 +2073,8 @@ theorem slowIdeal_levels :
   decide +kernel
 
 /-- **Both stop-band readings hold at this corner** (slow BOM corner, ideal source at J4): from
-`4.53 MHz` on, the gain is
-at least `40 dB` below the DC gain and at most unity (`0 dB`) at the op-amp output. -/
+`4.53 MHz` on, the gain is at least `40 dB` below the DC gain and at most unity (`0 dB`) at the
+op-amp output. -/
 theorem slowIdeal_stopband {f : ℝ} (h : 4530000 ≤ f) :
     slowIdealGain f ≤ slowIdealGain 0 / 100 ∧ slowIdealGain f ≤ 1 := by
   have hf := exists_mem_of_coversFrom slowIdeal_levels.1 (by simpa using h)
@@ -2108,8 +2086,7 @@ theorem slowIdeal_stopband {f : ℝ} (h : 4530000 ≤ f) :
   · simpa using norm_le_of_cover hT (List.all_eq_true.1 slowIdeal_levels.2.2.2.2) hf
 
 /-- **The margins at this corner** (slow BOM corner, ideal source at J4): from `4.53 MHz` on, the
-gain is at least
-`41.27 dB` below the DC gain and at least `0.94 dB` below unity. -/
+gain is at least `41.27 dB` below the DC gain and at least `0.94 dB` below unity. -/
 theorem slowIdeal_stopband_db {f : ℝ} (h : 4530000 ≤ f) :
     slowIdealGain f ≤ (10 : ℝ) ^ (((-(4127/100) : ℚ) : ℝ) / 20) * slowIdealGain 0 ∧
       slowIdealGain f ≤ (10 : ℝ) ^ (((-(47/50) : ℚ) : ℝ) / 20) := by
@@ -2727,26 +2704,17 @@ theorem fastIdeal_checks :
       dbGe (fastIdealLTI.sqGainAt 0 0 28462896 / 1 ^ 2) (41/20) = true := by
   decide +kernel
 
-/-- The DC gain of the corner `fastIdealText`: `H 0 =
-2469251594381743700631311508/25740133791991576468616695 ≈ 95.93`
-(`39.6391 dB`), exactly. -/
+/-- The DC gain of the corner `fastIdealText`:
+`H 0 = 2469251594381743700631311508/25740133791991576468616695 ≈ 95.93` (`39.6391 dB`), exactly. -/
 theorem fastIdealGain_zero : fastIdealGain 0 =
-    ((2469251594381743700631311508/25740133791991576468616695 : ℚ) : ℝ) := by
-  have h : hzGain (fastIdealParsed.netlist.sparseRealization fastIdealCert.dec fastIdealCert.real
-      fastIdealParsed.probes) 0 0 = 2469251594381743700631311508/25740133791991576468616695 := by
-    rw [fastIdeal_realization]
-    simp only [hzGain, mul_zero, Complex.ofReal_zero, zero_mul]
-    change LTISystem.transferFunction (n := Fin 10) (m := Fin 1) (p := Fin 1)
-      fastIdealLTI.toSystem 0 0 0 = _
-    rw [fastIdealLTI.transferFunction_zero_eq fastIdeal_checks.1.1, fastIdeal_checks.1.2]
-    norm_num [Mathlib.Tactic.Matrix.ofLists_apply, Mathlib.Tactic.Matrix.ofList_apply]
-  rw [fastIdealGain, h]
-  norm_num
+    ((2469251594381743700631311508/25740133791991576468616695 : ℚ) : ℝ) :=
+  (fastIdealGain_eq 0).trans
+    (norm_hzGain_zero fastIdeal_checks.1.1 fastIdeal_checks.1.2 (by norm_num))
 
 /-- **Both stop-band readings fail at this corner** (fast BOM corner, ideal source at J4): at the
-exact frequency
-`f₀ = 28462896 / (2π) Hz ≈ 4.530010 MHz ≥ 4.53 MHz` the gain is more than `‖H 0‖ / 100` and more
-than unity at the op-amp output. A violation witness (#8991, `RatLTI.pointOk`). -/
+exact frequency `f₀ = 28462896 / (2π) Hz ≈ 4.530010 MHz ≥ 4.53 MHz` the gain is more than
+`‖H 0‖ / 100` and more than unity at the op-amp output. A violation witness (#8991,
+`RatLTI.pointOk`). -/
 theorem fastIdeal_violation :
     4530000 ≤ 28462896 / (2 * π) ∧ fastIdealGain 0 / 100 < fastIdealGain (28462896 / (2 * π)) ∧
       1 < fastIdealGain (28462896 / (2 * π)) := by
@@ -2758,12 +2726,11 @@ theorem fastIdeal_violation :
   · rw [fastIdealGain_eq]
     simpa using lt_norm_of_pointOk hω (c := 1) (by norm_num) h1
 
-/-- **The size of the violation** (fast BOM corner, ideal source at J4): at `f₀` the gain is at
-most `37.59 dB` below
-the DC gain and at least `2.05 dB` above unity. -/
+/-- **The size of the violation** (fast BOM corner, ideal source at J4): at `f₀` the gain is at most
+`37.59 dB` below the DC gain and at least `2.05 dB` above unity. -/
 theorem fastIdeal_violation_db :
-    (10 : ℝ) ^ (((-(3759/100) : ℚ) : ℝ) / 20) * fastIdealGain 0 ≤ fastIdealGain (28462896 / (2 *
-    π)) ∧
+    (10 : ℝ) ^ (((-(3759/100) : ℚ) : ℝ) / 20) * fastIdealGain 0 ≤
+        fastIdealGain (28462896 / (2 * π)) ∧
       (10 : ℝ) ^ (((41/20 : ℚ) : ℝ) / 20) ≤ fastIdealGain (28462896 / (2 * π)) := by
   obtain ⟨-, hω, -, -, hA, hU⟩ := fastIdeal_checks
   refine ⟨?_, ?_⟩
@@ -2870,8 +2837,8 @@ theorem slowOpBoardText_parse : parse slowOpBoardText = .ok slowOpBoardParsed :=
   Except.toOption_eq_some_iff.mp (by decide +kernel)
 
 /-- **`slowOpBoardText` lies in the BOM box and the declared op-amp box**: it is `boardText` with
-the values listed in
-`bomTol` and `opTol` moved within their ranges, and everything else unchanged. -/
+the values listed in `bomTol` and `opTol` moved within their ranges, and everything else
+unchanged. -/
 theorem slowOpBoard_mem : withinBox (bomTol ++ opTol) boardParsed slowOpBoardParsed = true := by
     decide +kernel
 
@@ -3391,22 +3358,13 @@ theorem slowOpBoard_checks :
       slowOpBoardBands.all (·.check slowOpBoardLTI 0) = true := by
   decide +kernel
 
-/-- The DC gain of the corner `slowOpBoardText`: `H 0 =
-7633440457501511101878090276/82459328340380121935796299 ≈ 92.5722`
-(`39.3296 dB`), exactly. -/
+/-- The DC gain of the corner `slowOpBoardText`:
+`H 0 = 7633440457501511101878090276/82459328340380121935796299 ≈ 92.5722` (`39.3296 dB`),
+exactly. -/
 theorem slowOpBoardGain_zero : slowOpBoardGain 0 =
-    ((7633440457501511101878090276/82459328340380121935796299 : ℚ) : ℝ) := by
-  have h : hzGain (slowOpBoardParsed.netlist.sparseRealization slowOpBoardCert.dec
-    slowOpBoardCert.real
-      slowOpBoardParsed.probes) 0 0 = 7633440457501511101878090276/82459328340380121935796299 := by
-    rw [slowOpBoard_realization]
-    simp only [hzGain, mul_zero, Complex.ofReal_zero, zero_mul]
-    change LTISystem.transferFunction (n := Fin 10) (m := Fin 1) (p := Fin 1)
-      slowOpBoardLTI.toSystem 0 0 0 = _
-    rw [slowOpBoardLTI.transferFunction_zero_eq slowOpBoard_checks.1.1, slowOpBoard_checks.1.2]
-    norm_num [Mathlib.Tactic.Matrix.ofLists_apply, Mathlib.Tactic.Matrix.ofList_apply]
-  rw [slowOpBoardGain, h]
-  norm_num
+    ((7633440457501511101878090276/82459328340380121935796299 : ℚ) : ℝ) :=
+  (slowOpBoardGain_eq 0).trans
+    (norm_hzGain_zero slowOpBoard_checks.1.1 slowOpBoard_checks.1.2 (by norm_num))
 
 /-- The bands of `slowOpBoardBands` cover the stop band `[4.53 MHz, ∞)`, and their upper bounds
 against the levels. -/
@@ -3421,8 +3379,8 @@ theorem slowOpBoard_levels :
   decide +kernel
 
 /-- **Both stop-band readings hold at this corner** (slow joint corner, `50 Ω` generator): from
-`4.53 MHz` on, the gain is
-at least `40 dB` below the DC gain and at most unity (`0 dB`) at the op-amp output. -/
+`4.53 MHz` on, the gain is at least `40 dB` below the DC gain and at most unity (`0 dB`) at the
+op-amp output. -/
 theorem slowOpBoard_stopband {f : ℝ} (h : 4530000 ≤ f) :
     slowOpBoardGain f ≤ slowOpBoardGain 0 / 100 ∧ slowOpBoardGain f ≤ 1 := by
   have hf := exists_mem_of_coversFrom slowOpBoard_levels.1 (by simpa using h)
@@ -3434,8 +3392,7 @@ theorem slowOpBoard_stopband {f : ℝ} (h : 4530000 ≤ f) :
   · simpa using norm_le_of_cover hT (List.all_eq_true.1 slowOpBoard_levels.2.2.2.2) hf
 
 /-- **The margins at this corner** (slow joint corner, `50 Ω` generator): from `4.53 MHz` on, the
-gain is at least
-`42.35 dB` below the DC gain and at least `3.02 dB` below unity. -/
+gain is at least `42.35 dB` below the DC gain and at least `3.02 dB` below unity. -/
 theorem slowOpBoard_stopband_db {f : ℝ} (h : 4530000 ≤ f) :
     slowOpBoardGain f ≤ (10 : ℝ) ^ (((-(847/20) : ℚ) : ℝ) / 20) * slowOpBoardGain 0 ∧
       slowOpBoardGain f ≤ (10 : ℝ) ^ (((-(151/50) : ℚ) : ℝ) / 20) := by
@@ -3546,8 +3503,8 @@ theorem fastOpBoardText_parse : parse fastOpBoardText = .ok fastOpBoardParsed :=
   Except.toOption_eq_some_iff.mp (by decide +kernel)
 
 /-- **`fastOpBoardText` lies in the BOM box and the declared op-amp box**: it is `boardText` with
-the values listed in
-`bomTol` and `opTol` moved within their ranges, and everything else unchanged. -/
+the values listed in `bomTol` and `opTol` moved within their ranges, and everything else
+unchanged. -/
 theorem fastOpBoard_mem : withinBox (bomTol ++ opTol) boardParsed fastOpBoardParsed = true := by
     decide +kernel
 
@@ -4071,27 +4028,18 @@ theorem fastOpBoard_checks :
       dbGe (fastOpBoardLTI.sqGainAt 0 0 28462896 / 1 ^ 2) (213/100) = true := by
   decide +kernel
 
-/-- The DC gain of the corner `fastOpBoardText`: `H 0 =
-2469251594381743700631311508/28832946767046981478739195 ≈ 85.6399`
-(`38.6535 dB`), exactly. -/
+/-- The DC gain of the corner `fastOpBoardText`:
+`H 0 = 2469251594381743700631311508/28832946767046981478739195 ≈ 85.6399` (`38.6535 dB`),
+exactly. -/
 theorem fastOpBoardGain_zero : fastOpBoardGain 0 =
-    ((2469251594381743700631311508/28832946767046981478739195 : ℚ) : ℝ) := by
-  have h : hzGain (fastOpBoardParsed.netlist.sparseRealization fastOpBoardCert.dec
-    fastOpBoardCert.real
-      fastOpBoardParsed.probes) 0 0 = 2469251594381743700631311508/28832946767046981478739195 := by
-    rw [fastOpBoard_realization]
-    simp only [hzGain, mul_zero, Complex.ofReal_zero, zero_mul]
-    change LTISystem.transferFunction (n := Fin 10) (m := Fin 1) (p := Fin 1)
-      fastOpBoardLTI.toSystem 0 0 0 = _
-    rw [fastOpBoardLTI.transferFunction_zero_eq fastOpBoard_checks.1.1, fastOpBoard_checks.1.2]
-    norm_num [Mathlib.Tactic.Matrix.ofLists_apply, Mathlib.Tactic.Matrix.ofList_apply]
-  rw [fastOpBoardGain, h]
-  norm_num
+    ((2469251594381743700631311508/28832946767046981478739195 : ℚ) : ℝ) :=
+  (fastOpBoardGain_eq 0).trans
+    (norm_hzGain_zero fastOpBoard_checks.1.1 fastOpBoard_checks.1.2 (by norm_num))
 
 /-- **Both stop-band readings fail at this corner** (fast joint corner, `50 Ω` generator): at the
-exact frequency
-`f₀ = 28462896 / (2π) Hz ≈ 4.530010 MHz ≥ 4.53 MHz` the gain is more than `‖H 0‖ / 100` and more
-than unity at the op-amp output. A violation witness (#8991, `RatLTI.pointOk`). -/
+exact frequency `f₀ = 28462896 / (2π) Hz ≈ 4.530010 MHz ≥ 4.53 MHz` the gain is more than
+`‖H 0‖ / 100` and more than unity at the op-amp output. A violation witness (#8991,
+`RatLTI.pointOk`). -/
 theorem fastOpBoard_violation :
     4530000 ≤ 28462896 / (2 * π) ∧ fastOpBoardGain 0 / 100 < fastOpBoardGain (28462896 / (2 * π)) ∧
       1 < fastOpBoardGain (28462896 / (2 * π)) := by
@@ -4103,12 +4051,11 @@ theorem fastOpBoard_violation :
   · rw [fastOpBoardGain_eq]
     simpa using lt_norm_of_pointOk hω (c := 1) (by norm_num) h1
 
-/-- **The size of the violation** (fast joint corner, `50 Ω` generator): at `f₀` the gain is at
-most `36.52 dB` below
-the DC gain and at least `2.13 dB` above unity. -/
+/-- **The size of the violation** (fast joint corner, `50 Ω` generator): at `f₀` the gain is at most
+`36.52 dB` below the DC gain and at least `2.13 dB` above unity. -/
 theorem fastOpBoard_violation_db :
-    (10 : ℝ) ^ (((-(913/25) : ℚ) : ℝ) / 20) * fastOpBoardGain 0 ≤ fastOpBoardGain (28462896 / (2 *
-    π)) ∧
+    (10 : ℝ) ^ (((-(913/25) : ℚ) : ℝ) / 20) * fastOpBoardGain 0 ≤
+        fastOpBoardGain (28462896 / (2 * π)) ∧
       (10 : ℝ) ^ (((213/100 : ℚ) : ℝ) / 20) ≤ fastOpBoardGain (28462896 / (2 * π)) := by
   obtain ⟨-, hω, -, -, hA, hU⟩ := fastOpBoard_checks
   refine ⟨?_, ?_⟩
@@ -4213,8 +4160,8 @@ theorem slowOpIdealText_parse : parse slowOpIdealText = .ok slowOpIdealParsed :=
   Except.toOption_eq_some_iff.mp (by decide +kernel)
 
 /-- **`slowOpIdealText` lies in the BOM box and the declared op-amp box**: it is `idealText` with
-the values listed in
-`bomTol` and `opTol` moved within their ranges, and everything else unchanged. -/
+the values listed in `bomTol` and `opTol` moved within their ranges, and everything else
+unchanged. -/
 theorem slowOpIdeal_mem : withinBox (bomTol ++ opTol) idealParsed slowOpIdealParsed = true := by
     decide +kernel
 
@@ -4729,22 +4676,12 @@ theorem slowOpIdeal_checks :
       slowOpIdealBands.all (·.check slowOpIdealLTI 0) = true := by
   decide +kernel
 
-/-- The DC gain of the corner `slowOpIdealText`: `H 0 =
-2544480152500503700626030092/24485007829825682344922933 ≈ 103.92`
-(`40.3340 dB`), exactly. -/
+/-- The DC gain of the corner `slowOpIdealText`:
+`H 0 = 2544480152500503700626030092/24485007829825682344922933 ≈ 103.92` (`40.3340 dB`), exactly. -/
 theorem slowOpIdealGain_zero : slowOpIdealGain 0 =
-    ((2544480152500503700626030092/24485007829825682344922933 : ℚ) : ℝ) := by
-  have h : hzGain (slowOpIdealParsed.netlist.sparseRealization slowOpIdealCert.dec
-    slowOpIdealCert.real
-      slowOpIdealParsed.probes) 0 0 = 2544480152500503700626030092/24485007829825682344922933 := by
-    rw [slowOpIdeal_realization]
-    simp only [hzGain, mul_zero, Complex.ofReal_zero, zero_mul]
-    change LTISystem.transferFunction (n := Fin 10) (m := Fin 1) (p := Fin 1)
-      slowOpIdealLTI.toSystem 0 0 0 = _
-    rw [slowOpIdealLTI.transferFunction_zero_eq slowOpIdeal_checks.1.1, slowOpIdeal_checks.1.2]
-    norm_num [Mathlib.Tactic.Matrix.ofLists_apply, Mathlib.Tactic.Matrix.ofList_apply]
-  rw [slowOpIdealGain, h]
-  norm_num
+    ((2544480152500503700626030092/24485007829825682344922933 : ℚ) : ℝ) :=
+  (slowOpIdealGain_eq 0).trans
+    (norm_hzGain_zero slowOpIdeal_checks.1.1 slowOpIdeal_checks.1.2 (by norm_num))
 
 /-- The bands of `slowOpIdealBands` cover the stop band `[4.53 MHz, ∞)`, and their upper bounds
 against the levels. -/
@@ -4759,8 +4696,8 @@ theorem slowOpIdeal_levels :
   decide +kernel
 
 /-- **Both stop-band readings hold at this corner** (slow joint corner, ideal source at J4): from
-`4.53 MHz` on, the gain is
-at least `40 dB` below the DC gain and at most unity (`0 dB`) at the op-amp output. -/
+`4.53 MHz` on, the gain is at least `40 dB` below the DC gain and at most unity (`0 dB`) at the
+op-amp output. -/
 theorem slowOpIdeal_stopband {f : ℝ} (h : 4530000 ≤ f) :
     slowOpIdealGain f ≤ slowOpIdealGain 0 / 100 ∧ slowOpIdealGain f ≤ 1 := by
   have hf := exists_mem_of_coversFrom slowOpIdeal_levels.1 (by simpa using h)
@@ -4771,9 +4708,8 @@ theorem slowOpIdeal_stopband {f : ℝ} (h : 4530000 ≤ f) :
   · simpa using norm_le_of_cover hT (List.all_eq_true.1 slowOpIdeal_levels.2.2.2.1) hf
   · simpa using norm_le_of_cover hT (List.all_eq_true.1 slowOpIdeal_levels.2.2.2.2) hf
 
-/-- **The margins at this corner** (slow joint corner, ideal source at J4): from `4.53 MHz` on,
-the gain is at least
-`42.46 dB` below the DC gain and at least `2.13 dB` below unity. -/
+/-- **The margins at this corner** (slow joint corner, ideal source at J4): from `4.53 MHz` on, the
+gain is at least `42.46 dB` below the DC gain and at least `2.13 dB` below unity. -/
 theorem slowOpIdeal_stopband_db {f : ℝ} (h : 4530000 ≤ f) :
     slowOpIdealGain f ≤ (10 : ℝ) ^ (((-(2123/50) : ℚ) : ℝ) / 20) * slowOpIdealGain 0 ∧
       slowOpIdealGain f ≤ (10 : ℝ) ^ (((-(213/100) : ℚ) : ℝ) / 20) := by
@@ -4882,8 +4818,8 @@ theorem fastOpIdealText_parse : parse fastOpIdealText = .ok fastOpIdealParsed :=
   Except.toOption_eq_some_iff.mp (by decide +kernel)
 
 /-- **`fastOpIdealText` lies in the BOM box and the declared op-amp box**: it is `idealText` with
-the values listed in
-`bomTol` and `opTol` moved within their ranges, and everything else unchanged. -/
+the values listed in `bomTol` and `opTol` moved within their ranges, and everything else
+unchanged. -/
 theorem fastOpIdeal_mem : withinBox (bomTol ++ opTol) idealParsed fastOpIdealParsed = true := by
     decide +kernel
 
@@ -5403,27 +5339,17 @@ theorem fastOpIdeal_checks :
       dbGe (fastOpIdealLTI.sqGainAt 0 0 28462896 / 1 ^ 2) (149/50) = true := by
   decide +kernel
 
-/-- The DC gain of the corner `fastOpIdealText`: `H 0 =
-2469251594381743700631311508/25740133791991576468616695 ≈ 95.93`
-(`39.6391 dB`), exactly. -/
+/-- The DC gain of the corner `fastOpIdealText`:
+`H 0 = 2469251594381743700631311508/25740133791991576468616695 ≈ 95.93` (`39.6391 dB`), exactly. -/
 theorem fastOpIdealGain_zero : fastOpIdealGain 0 =
-    ((2469251594381743700631311508/25740133791991576468616695 : ℚ) : ℝ) := by
-  have h : hzGain (fastOpIdealParsed.netlist.sparseRealization fastOpIdealCert.dec
-    fastOpIdealCert.real
-      fastOpIdealParsed.probes) 0 0 = 2469251594381743700631311508/25740133791991576468616695 := by
-    rw [fastOpIdeal_realization]
-    simp only [hzGain, mul_zero, Complex.ofReal_zero, zero_mul]
-    change LTISystem.transferFunction (n := Fin 10) (m := Fin 1) (p := Fin 1)
-      fastOpIdealLTI.toSystem 0 0 0 = _
-    rw [fastOpIdealLTI.transferFunction_zero_eq fastOpIdeal_checks.1.1, fastOpIdeal_checks.1.2]
-    norm_num [Mathlib.Tactic.Matrix.ofLists_apply, Mathlib.Tactic.Matrix.ofList_apply]
-  rw [fastOpIdealGain, h]
-  norm_num
+    ((2469251594381743700631311508/25740133791991576468616695 : ℚ) : ℝ) :=
+  (fastOpIdealGain_eq 0).trans
+    (norm_hzGain_zero fastOpIdeal_checks.1.1 fastOpIdeal_checks.1.2 (by norm_num))
 
-/-- **Both stop-band readings fail at this corner** (fast joint corner, ideal source at J4): at
-the exact frequency
-`f₀ = 28462896 / (2π) Hz ≈ 4.530010 MHz ≥ 4.53 MHz` the gain is more than `‖H 0‖ / 100` and more
-than unity at the op-amp output. A violation witness (#8991, `RatLTI.pointOk`). -/
+/-- **Both stop-band readings fail at this corner** (fast joint corner, ideal source at J4): at the
+exact frequency `f₀ = 28462896 / (2π) Hz ≈ 4.530010 MHz ≥ 4.53 MHz` the gain is more than
+`‖H 0‖ / 100` and more than unity at the op-amp output. A violation witness (#8991,
+`RatLTI.pointOk`). -/
 theorem fastOpIdeal_violation :
     4530000 ≤ 28462896 / (2 * π) ∧ fastOpIdealGain 0 / 100 < fastOpIdealGain (28462896 / (2 * π)) ∧
       1 < fastOpIdealGain (28462896 / (2 * π)) := by
@@ -5436,11 +5362,10 @@ theorem fastOpIdeal_violation :
     simpa using lt_norm_of_pointOk hω (c := 1) (by norm_num) h1
 
 /-- **The size of the violation** (fast joint corner, ideal source at J4): at `f₀` the gain is at
-most `36.66 dB` below
-the DC gain and at least `2.98 dB` above unity. -/
+most `36.66 dB` below the DC gain and at least `2.98 dB` above unity. -/
 theorem fastOpIdeal_violation_db :
-    (10 : ℝ) ^ (((-(1833/50) : ℚ) : ℝ) / 20) * fastOpIdealGain 0 ≤ fastOpIdealGain (28462896 / (2
-    * π)) ∧
+    (10 : ℝ) ^ (((-(1833/50) : ℚ) : ℝ) / 20) * fastOpIdealGain 0 ≤
+        fastOpIdealGain (28462896 / (2 * π)) ∧
       (10 : ℝ) ^ (((149/50 : ℚ) : ℝ) / 20) ≤ fastOpIdealGain (28462896 / (2 * π)) := by
   obtain ⟨-, hω, -, -, hA, hU⟩ := fastOpIdeal_checks
   refine ⟨?_, ?_⟩
@@ -5452,10 +5377,8 @@ theorem fastOpIdeal_violation_db :
 /-! ### Summary -/
 
 /-- **The stop-band readings are not decided by the BOM box** (`50 Ω` generator): `slowBoardText`
-and
-`fastBoardText` are corners of the BOM box around `boardText`; at the first both readings hold on
-    all of
-`[4.53 MHz, ∞)`, at the second both fail at `f₀ = 28462896 / (2π) Hz`. -/
+and `fastBoardText` are corners of the BOM box around `boardText`; at the first both readings hold
+on all of `[4.53 MHz, ∞)`, at the second both fail at `f₀ = 28462896 / (2π) Hz`. -/
 theorem board_bom_corners :
     withinBox bomTol boardParsed slowBoardParsed = true ∧
       withinBox bomTol boardParsed fastBoardParsed = true ∧
@@ -5464,11 +5387,9 @@ theorem board_bom_corners :
         1 < fastBoardGain (28462896 / (2 * π)) :=
   ⟨slowBoard_mem, fastBoard_mem, fun _ h => slowBoard_stopband h, fastBoard_violation⟩
 
-/-- **The stop-band readings are not decided by the BOM box** (ideal source at J4):
-`slowIdealText` and
-`fastIdealText` are corners of the BOM box around `idealText`; at the first both readings hold on
-    all of
-`[4.53 MHz, ∞)`, at the second both fail at `f₀ = 28462896 / (2π) Hz`. -/
+/-- **The stop-band readings are not decided by the BOM box** (ideal source at J4): `slowIdealText`
+and `fastIdealText` are corners of the BOM box around `idealText`; at the first both readings hold
+on all of `[4.53 MHz, ∞)`, at the second both fail at `f₀ = 28462896 / (2π) Hz`. -/
 theorem ideal_bom_corners :
     withinBox bomTol idealParsed slowIdealParsed = true ∧
       withinBox bomTol idealParsed fastIdealParsed = true ∧
@@ -5478,30 +5399,28 @@ theorem ideal_bom_corners :
   ⟨slowIdeal_mem, fastIdeal_mem, fun _ h => slowIdeal_stopband h, fastIdeal_violation⟩
 
 /-- **The stop-band readings are not decided by the BOM box and the declared op-amp box** (`50 Ω`
-generator): `slowOpBoardText` and
-`fastOpBoardText` are corners of the BOM box and the declared op-amp box around `boardText`; at
-    the first both readings hold on all of
-`[4.53 MHz, ∞)`, at the second both fail at `f₀ = 28462896 / (2π) Hz`. -/
+generator): `slowOpBoardText` and `fastOpBoardText` are corners of the BOM box and the declared
+op-amp box around `boardText`; at the first both readings hold on all of `[4.53 MHz, ∞)`, at the
+second both fail at `f₀ = 28462896 / (2π) Hz`. -/
 theorem board_joint_corners :
     withinBox (bomTol ++ opTol) boardParsed slowOpBoardParsed = true ∧
       withinBox (bomTol ++ opTol) boardParsed fastOpBoardParsed = true ∧
       (∀ f : ℝ, 4530000 ≤ f → slowOpBoardGain f ≤ slowOpBoardGain 0 / 100 ∧ slowOpBoardGain f ≤ 1) ∧
-      4530000 ≤ 28462896 / (2 * π) ∧ fastOpBoardGain 0 / 100 < fastOpBoardGain (28462896 / (2 *
-    π)) ∧
+      4530000 ≤ 28462896 / (2 * π) ∧
+      fastOpBoardGain 0 / 100 < fastOpBoardGain (28462896 / (2 * π)) ∧
         1 < fastOpBoardGain (28462896 / (2 * π)) :=
   ⟨slowOpBoard_mem, fastOpBoard_mem, fun _ h => slowOpBoard_stopband h, fastOpBoard_violation⟩
 
 /-- **The stop-band readings are not decided by the BOM box and the declared op-amp box** (ideal
-source at J4): `slowOpIdealText` and
-`fastOpIdealText` are corners of the BOM box and the declared op-amp box around `idealText`; at
-    the first both readings hold on all of
-`[4.53 MHz, ∞)`, at the second both fail at `f₀ = 28462896 / (2π) Hz`. -/
+source at J4): `slowOpIdealText` and `fastOpIdealText` are corners of the BOM box and the declared
+op-amp box around `idealText`; at the first both readings hold on all of `[4.53 MHz, ∞)`, at the
+second both fail at `f₀ = 28462896 / (2π) Hz`. -/
 theorem ideal_joint_corners :
     withinBox (bomTol ++ opTol) idealParsed slowOpIdealParsed = true ∧
       withinBox (bomTol ++ opTol) idealParsed fastOpIdealParsed = true ∧
       (∀ f : ℝ, 4530000 ≤ f → slowOpIdealGain f ≤ slowOpIdealGain 0 / 100 ∧ slowOpIdealGain f ≤ 1) ∧
-      4530000 ≤ 28462896 / (2 * π) ∧ fastOpIdealGain 0 / 100 < fastOpIdealGain (28462896 / (2 *
-    π)) ∧
+      4530000 ≤ 28462896 / (2 * π) ∧
+      fastOpIdealGain 0 / 100 < fastOpIdealGain (28462896 / (2 * π)) ∧
         1 < fastOpIdealGain (28462896 / (2 * π)) :=
   ⟨slowOpIdeal_mem, fastOpIdeal_mem, fun _ h => slowOpIdeal_stopband h, fastOpIdeal_violation⟩
 
