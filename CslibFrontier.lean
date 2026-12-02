@@ -9456,6 +9456,7 @@ public import CslibFrontier.Algorithms.Reachability.DoubleCounting.Round
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.Route
 public import CslibFrontier.Foundations.Analysis.LaplaceTransform.Deriv
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Base
+public import CslibFrontier.Computability.PCP.ReedSolomonRowsColumns
 public import CslibFrontier.Crypto.Computational.Rompel
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.SelfImprovementConsistency
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.InputPrefix
