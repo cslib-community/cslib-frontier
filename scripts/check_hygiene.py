@@ -525,11 +525,6 @@ def option_budgets(code_lines: list[str], value_re: re.Pattern[str]) -> list[tup
     return budgets
 
 
-def heartbeat_budgets(code_lines: list[str]) -> list[tuple[int, int | None]]:
-    """Find inline/multiline `maxHeartbeats` budgets in masked code; None denotes an unparsed value."""
-    return option_budgets(code_lines, HEARTBEAT_VALUE_RE)
-
-
 def check_option_allowlist_stale(
     spec: OptionLimit,
     caps: dict[str, int],

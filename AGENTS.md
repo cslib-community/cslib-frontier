@@ -258,14 +258,14 @@ statement worse, deviate, say why in the PR, and propose amending the rule. Revi
 deviation by the rule's purpose.
 
 - No `sorry` on `main`, no custom `axiom`, no `native_decide`.
-- `set_option maxHeartbeats` / `maxRecDepth` need a justifying comment; values above default
-  (200000 / 512) or 0 (unlimited) need a reviewed entry in `scripts/heartbeat_allowlist.txt` /
+- `set_option maxHeartbeats` / `maxRecDepth` need a justifying comment; values >200000 / 512 or 0
+  (unlimited) need a reviewed entry in `scripts/heartbeat_allowlist.txt` /
   `scripts/rec_depth_allowlist.txt` (`check_hygiene.py`); prefer reducing cost.
 - Never put `[simp]` on machine step functions or transition tables (goals explode).
-- Non-terminal `simp` only as `simp only`. `simp` closed by `omega`, `linarith`, `nlinarith`,
-  `norm_num`, `ring`, `grind` or `tauto` is terminal (`linter.flexible`); `check_hygiene.py` also
-  accepts CDCL `lrat_tauto` (no `using`), but `linter.flexible` still flags bare `simp` on the
-  goal or a hypothesis named in `lrat_tauto [...]`.
+- Non-terminal `simp` only as `simp only`. Closed by `omega`, `linarith`, `nlinarith`, `norm_num`,
+  `ring`, `grind` or `tauto`, `simp` is terminal (`linter.flexible`); `check_hygiene.py` also
+  accepts CDCL `lrat_tauto` (no `using`), but `linter.flexible` flags `simp` on the goal or a
+  `[...]` hypothesis.
 - Definitions as terms, not `by` blocks, where possible.
 - Prefer `do` notation for sequential monadic computations, including probabilistic experiments
   in statements. Keep explicit `bind` in bind laws and the proof steps that use them and for
