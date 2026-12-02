@@ -92,7 +92,7 @@ enc_structure eRunInput : RunInput where
 /-- Encoding of the runtime source clock, source input and reply-copy budget after the separately
 framed supplied description. -/
 def eRunParameters : (ℕ × (List ℕ × ℕ)) ↪ List Bool :=
-  encPair encUnary (encPair (encList encUnary) encUnary)
+  encProd encUnary (encProd (encList encUnary) encUnary)
 
 /-- The supplied descriptor's unary model-code size. This exposes its source/adversary program
 size even though the descriptor is runtime data here. Hardwiring it moves this charge into the
@@ -110,12 +110,12 @@ def runParameterSize (i : RunInput) : ℕ :=
   (eRunParameters (i.fuel, i.input, i.replyBits)).length
 
 /-- The encoded runtime input is the framed supplied description followed by the remaining
-runtime parameters. The factor `2` and delimiter bit are the actual `encPair` framing charge; in
+runtime parameters. The factor `2` and delimiter bit are the actual `encProd` framing charge; in
 particular, the supplied description is already included in `runInputSize`. -/
 theorem runInputSize_eq_framed (i : RunInput) :
     runInputSize i = 2 * suppliedDescSize i + 1 + runParameterSize i := by
   simp only [runInputSize, suppliedDescSize, runParameterSize, eRunInput_apply,
-    eRunParameters, descLen, length_encPair]
+    eRunParameters, descLen, length_encProd]
 
 /-- Maximum unary framed bits in one encoded request. Each request has at most `fuel` symbols, and
 every symbol written into a request buffer comes from the supplied description. This is a traffic
@@ -183,14 +183,14 @@ description. -/
 private theorem length_selectedAct_le {d : Desc} {entry : Key × Branches}
     (hentry : entry ∈ d.table) (coin : Bool) :
     (eAct (entry.2.get coin)).length ≤ descLen d := by
-  have hentryLength := length_le_encList_of_mem (encPair eKey eBranches) hentry
-  have htable : (encList (encPair eKey eBranches) d.table).length ≤ descLen d := by
-    simp only [descLen, eDesc_apply, length_encPair]
+  have hentryLength := length_le_encList_of_mem (encProd eKey eBranches) hentry
+  have htable : (encList (encProd eKey eBranches) d.table).length ≤ descLen d := by
+    simp only [descLen, eDesc_apply, length_encProd]
     omega
-  have hbranches := length_le_encPair_right eKey eBranches entry
+  have hbranches := length_le_encProd_right eKey eBranches entry
   have hbranch : (eAct (entry.2.get coin)).length ≤ (eBranches entry.2).length := by
     cases coin <;>
-      simp only [Branches.get_false, Branches.get_true, eBranches_apply, length_encPair] <;>
+      simp only [Branches.get_false, Branches.get_true, eBranches_apply, length_encProd] <;>
       omega
   exact hbranch.trans (hbranches.trans (hentryLength.trans htable))
 
@@ -207,15 +207,15 @@ private theorem querySymbol_le_descLen {d : Desc} {entry : Key × Branches} {coi
   have hvalueLength := Turing.MultiTapeTM.Universal.getD_le_length_eSym symbol
   have hactionLength := length_selectedAct_le hentry coin
   rw [haction] at hactionLength
-  have hquery := length_le_encPair_left
+  have hquery := length_le_encProd_left
     (encList Turing.MultiTapeTM.Universal.eSym) (encList encSign)
     (querySymbols, answerMoves)
-  have hright := length_le_encPair_right Turing.MultiTapeTM.Universal.eAct
-    (encPair (encList Turing.MultiTapeTM.Universal.eSym) (encList encSign))
+  have hright := length_le_encProd_right Turing.MultiTapeTM.Universal.eAct
+    (encProd (encList Turing.MultiTapeTM.Universal.eSym) (encList encSign))
     (ordinary, querySymbols, answerMoves)
   have hsum :
-      (encPair Turing.MultiTapeTM.Universal.eAct
-        (encPair (encList Turing.MultiTapeTM.Universal.eSym) (encList encSign))
+      (encProd Turing.MultiTapeTM.Universal.eAct
+        (encProd (encList Turing.MultiTapeTM.Universal.eSym) (encList encSign))
         (ordinary, querySymbols, answerMoves)).length ≤
         (eAct (.step ordinary querySymbols answerMoves)).length := by
     rw [eAct_apply]

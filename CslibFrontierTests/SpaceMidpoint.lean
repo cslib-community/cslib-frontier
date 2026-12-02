@@ -69,37 +69,37 @@ example : connected (2, broken) = false := by decide
 words and the logarithm of the length of the matrix. -/
 theorem edge_inSpace : ComputableInSpace
     (fun q : ((List Bool × List Bool) × ℕ) × List Bool => edge q.2 q.1.1.1 q.1.1.2)
-    (encPair (encPair (encPair encBits encBits) encUnary) encBits) encBool
-    fun q => (encPair (encPair encBits encBits) encUnary q.1).length +
+    (encProd (encProd (encProd encBits encBits) encUnary) encBits) encBool
+    fun q => (encProd (encProd encBits encBits) encUnary q.1).length +
       Nat.log2 (encBits q.2).length := by
-  have hreg := budget_registers (encR := encPair (encPair encBits encBits) encUnary)
+  have hreg := budget_registers (encR := encProd (encProd encBits encBits) encUnary)
     (encA := encBits) (.refl _)
   have hbit : ComputableInSpace
       (fun q : ((List Bool × List Bool) × ℕ) × List Bool => q.2[ofBits (q.1.1.2 ++ q.1.1.1)]?)
-      (encPair (encPair (encPair encBits encBits) encUnary) encBits) (encOption encBool)
-      fun q => (encPair (encPair encBits encBits) encUnary q.1).length +
+      (encProd (encProd (encProd encBits encBits) encUnary) encBits) (encOption encBool)
+      fun q => (encProd (encProd encBits encBits) encUnary q.1).length +
         Nat.log2 (encBits q.2).length :=
     budget_inputBit (budget_ofBits (budget_bitsAppend hreg.fst'.snd' hreg.fst'.fst')) (.refl _)
   space [edge]
 
 /-- **Reachability in a graph given by its adjacency matrix**, within the space of the frames of
 the midpoint recursion and the logarithm of the length of the matrix. -/
-theorem connected_inSpace : ComputableInSpace connected (encPair encUnary encBits) encBool
+theorem connected_inSpace : ComputableInSpace connected (encProd encUnary encBits) encBool
     fun a => (a.1 + 1) ^ 2 + Nat.log2 a.2.length := by
   have hW := budget_registers (encR := encUnary) (encA := encBits)
     (Bs := fun a => (encUnary a.1).length + Nat.log2 (encBits a.2).length) (.refl _)
-  have hreach := reach (encA := encPair encUnary encBits) (edge := fun a => edge a.2)
+  have hreach := reach (encA := encProd encUnary encBits) (edge := fun a => edge a.2)
     (S := fun a => (encUnary a.1).length + Nat.log2 (encBits a.2).length)
     (E := fun a => 13 * a.1 + 2 * Nat.log2 a.2.length + 12)
     hW (budget_unaryToNat hW) (budget_bitsReplicate false hW) (budget_bitsReplicate true hW)
     (assoc_context edge_inSpace)
     (fun a x y hx hy => by
-      simp only [length_encPair, encBits_apply, encUnary_apply, List.length_replicate, hx, hy]
+      simp only [length_encProd, encBits_apply, encUnary_apply, List.length_replicate, hx, hy]
       omega)
     fun a => ⟨List.length_replicate, List.length_replicate⟩
   refine (hreach.of_enc_eq fun _ => rfl).weaken ⟨16, fun a => ?_⟩
   have h₁ := Nat.log2_le_self a.1
-  have h₂ := log2_length_encPair_le encUnary encBits a
+  have h₂ := log2_length_encProd_le encUnary encBits a
   simp only [encUnary_apply, List.length_replicate, encBits_apply] at h₂ ⊢
   nlinarith
 

@@ -48,7 +48,7 @@ private def tuple (ts : Array Term) : MacroM Term := do
 private def tupleEnc (es : Array Term) : MacroM Term := do
   if es.isEmpty then return ← `(encUnit)
   let mut r := es.back!
-  for e in es.pop.reverse do r ← `(encPair $e $r)
+  for e in es.pop.reverse do r ← `(encProd $e $r)
   return r
 
 private def inject (t : Term) (i n : Nat) : MacroM Term := do

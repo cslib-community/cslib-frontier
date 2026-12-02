@@ -40,7 +40,7 @@ abbrev Word := List Bool
 theorem forward_ppt {Q R : Type} (port : WordPort Q R) (req : Q → Q) (ans : Q → R → R)
     (hreq : ComputableInPolyTime req port.query port.query)
     (hans : ComputableInPolyTime (fun x : Q × R => ans x.1 x.2)
-      (encPair port.query port.reply) port.reply) :
+      (encProd port.query port.reply) port.reply) :
     (forward req ans).IsPPT port port := by
   let T := PPTParam 1 × (Unit × Word) × Word
   let enc := encHandlerCall (encPPTParam 1) (encFinite Unit) encBits
@@ -54,13 +54,13 @@ theorem forward_ppt {Q R : Type} (port : WordPort Q R) (req : Q → Q) (ans : Q 
   have hcalc := (hans.comp ((hr.comp (ComputableInPolyTime.fst enc port.reply)).prod
     (ComputableInPolyTime.snd enc port.reply))).encoding_comp
   have impl := send.map_with (f := fun x r => (port.reply (ans (read x) r), ([] : Word)))
-    (hcalc.prod (ComputableInPolyTime.const (encIn := encPair enc port.reply)
+    (hcalc.prod (ComputableInPolyTime.const (encIn := encProd enc port.reply)
       (encOut := encBits) []))
   refine ⟨{ codec := fun _ _ => punitWordCodec
             init := (ComputableInPolyTime.const (encIn := encPPTParam 1)
                (encOut := encBits) []).isPPTOn
             handle := ?_
-            normalize := ComputableInPolyTime.const (encIn := encPair (encPPTParam 1) encBits) []
+            normalize := ComputableInPolyTime.const (encIn := encProd (encPPTParam 1) encBits) []
             growth _ _ := 0
             growth_poly := PolyBounded.const 0
             preserve := ?_ }⟩
@@ -96,7 +96,7 @@ local notation "inner" => WordPort.sum raw child
 
 private theorem project_ppt :
     ComputableInPolyTime (fun x => project x.1 x.2)
-      (encPair (net).query (net).reply) (net).reply := by
+      (encProd (net).query (net).reply) (net).reply := by
   have tag : ComputableInPolyTime childQuery (net).query encBool := by
     let left := ComputableInPolyTime.const (encIn := party.query) (encOut := encBool) false
     let mid := ComputableInPolyTime.const (encIn := raw.query) (encOut := encBool) false
@@ -348,7 +348,7 @@ theorem compSim_relay_ppt {I O N B U V : Type} (outerParty : WordPort (Fin 1 × 
       (Computational.outerNetPort outerParty outerRaw party raw) control :=
   Relay.compSim_rewrite_ppt outerParty outerRaw party raw control flip flip_ppt A ha
 
-private abbrev stateEncoding := encPair encBool encBool
+private abbrev stateEncoding := encProd encBool encBool
 private abbrev stateDecoder := Decoder.pair Decoder.bool Decoder.bool
 private def stateCodec : WordCodec (Bool × Bool) :=
   ⟨stateEncoding, stateDecoder.decode, stateDecoder.decode_enc⟩
@@ -387,16 +387,16 @@ theorem service_ppt (inverted : Bool) :
   have cmd : ComputableInPolyTime (setting inverted) eX encBool := by
     exact (ComputableInPolyTime.of_finite (fun b : Bool => if inverted then !b else b)
       (encIn := encBool) (encOut := encBool)).comp (raw.queryDecoder.computableInPolyTime.comp word)
-  have spentP : ComputableInPolyTime spent eX (encPair encBits encBits) :=
+  have spentP : ComputableInPolyTime spent eX (encProd encBits encBits) :=
     (ComputableInPolyTime.const (party.reply none)).prod hs.encoding_comp
-  have setP : ComputableInPolyTime set eX (encPair encBits encBits) :=
+  have setP : ComputableInPolyTime set eX (encProd encBits encBits) :=
     (ComputableInPolyTime.const (raw.reply true)).prod (cmd.prod used).encoding_comp
   have tagged := ComputableInPolyTime.bitsCons stored hp
-  have hreply := ((ComputableInPolyTime.optionSome (encPair encBits encBits)).comp
+  have hreply := ((ComputableInPolyTime.optionSome (encProd encBits encBits)).comp
     ((tagged.comp (ComputableInPolyTime.fst eX encBits)).prod
       (ComputableInPolyTime.snd eX encBits))).encoding_comp
   have sendP : ComputableInPolyTime (fun x : X × Word => send x.1 x.2)
-      (encPair eX encBits) (encPair encBits encBits) :=
+      (encProd eX encBits) (encProd encBits encBits) :=
     hreply.prod (((stored.prod (ComputableInPolyTime.const true)).encoding_comp).comp
       (ComputableInPolyTime.fst eX encBits))
   have readP : IsOraclePPTOn eX encBits query := IsOraclePPTOn.query_take () (.const _) (by

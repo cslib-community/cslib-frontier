@@ -23,8 +23,8 @@ private def code (enabled : Bool) (j : ℕ) : Bool :=
   enabled && !(decide (j = 1))
 
 private theorem code_inSpace :
-    ComputableInSpace (fun p : Bool × ℕ => code p.1 p.2) (encPair encBool encNat) encBool
-      (fun p => (encPair encBool encNat p).length) :=
+    ComputableInSpace (fun p : Bool × ℕ => code p.1 p.2) (encProd encBool encNat) encBool
+      (fun p => (encProd encBool encNat p).length) :=
   budget_boolAnd (fst encBool encNat)
     (budget_boolNot (budget_natEq (snd encBool encNat) (budget_const 1)))
 
@@ -85,7 +85,7 @@ example :
       let raw := List.ofFn seed
       let M := SeedWeight.machine ctx
       let enc := SeedDigits.encState SeedWeight.Context SeedWeight.encContext
-      let budget := (encPair encNat encNat (w, n)).length + 1
+      let budget := (encProd encNat encNat (w, n)).length + 1
       (∀ t, (enc (M.run raw t)).length ≤ C * budget) ∧
         (M.output raw (raw.length + 1)).length ≤ C * budget := by
   obtain ⟨C, hC⟩ := SeedWeight.generatedWeight_run_length_le_encodedDimensions
@@ -116,7 +116,7 @@ example :
       ∀ seed : Fin (codeLength 1 1) → Bool,
         let z : Fin 2 × Fin 1 := (1, 0)
         let x := canonicalInput seed z
-        let budget := C * ((encPair encNat encNat (1, 1)).length + 1)
+        let budget := C * ((encProd encNat encNat (1, 1)).length + 1)
         tm.ComputesInTimeAndSpace (encInput x) (encNat (generatedWeight seed z)) (time x) budget ∧
           (encNat (generatedWeight seed z)).length ≤ budget := by
   obtain ⟨time, C, k, State, hfinite, tm, h⟩ := generatedWeight_computesInTimeAndSpace

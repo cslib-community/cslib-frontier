@@ -98,7 +98,7 @@ def additivePrimeGroups : PrimeOrderGroupFamily where
       (ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_add' hx hy) hd).encoding_comp
   computableInPolyTime_smul := by
     have hp := ComputableInPolyTime.id'
-      (encIn := encPair encPrimeDesc (encPair encNat encBits))
+      (encIn := encProd encPrimeDesc (encProd encNat encBits))
     have hd := computableInPolyTime_primeDesc_val.comp hp.fst'
     have ha := hp.snd'.fst'
     have hx := ComputableInPolyTime.bitsToNat.comp hp.snd'.snd'
@@ -211,7 +211,7 @@ unconditional `KeyDerivation.Secure` instance via `secureKDF_iff_keyDerivation`.
 theorem keyDerivation_secure_additivePrimeGroups :
     ComputableInPolyTime
         (additivePrimeGroups.linearHashKDF halfOrderBitsLen orderBitsBound)
-        (encPair additivePrimeGroups.withSeed.encDesc encBits) encBits ∧
+        (encProd additivePrimeGroups.withSeed.encDesc encBits) encBits ∧
       KeyDerivation.Secure additivePrimeGroups.withSeed.encCDHInput encBits
         (additivePrimeGroups.withSeed.kdfSecret
           (additivePrimeGroups.seededSetup bertrandSetup

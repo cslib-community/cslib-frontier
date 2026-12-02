@@ -794,12 +794,12 @@ private theorem computableInPolyTime_validEdgesRange :
     ComputableInPolyTime (fun G : Graph => List.range (validEdges G).length)
       encGraph (encList encNat) :=
   ComputableInPolyTime.range_binary.comp
-    ((ComputableInPolyTime.length_list (encPair encNat encNat)).comp
+    ((ComputableInPolyTime.length_list (encProd encNat encNat)).comp
       computableInPolyTime_validEdges)
 
 private theorem computableInPolyTime_indexedValidEdges :
     ComputableInPolyTime indexedValidEdges encGraph
-      (encList (encPair (encPair encNat encNat) encNat)) := by
+      (encList (encProd (encProd encNat encNat) encNat)) := by
   unfold indexedValidEdges
   have hve := computableInPolyTime_validEdges
   have hrng := computableInPolyTime_validEdgesRange
@@ -807,7 +807,7 @@ private theorem computableInPolyTime_indexedValidEdges :
 
 private theorem computableInPolyTime_edgeSegment :
     ComputableInPolyTime (fun p : ℕ × ((ℕ × ℕ) × ℕ) => edgeSegment p.1 p.2)
-      (encPair encNat (encPair (encPair encNat encNat) encNat)) (encList encNat) := by
+      (encProd encNat (encProd (encProd encNat encNat) encNat)) (encList encNat) := by
   have hen := computableInPolyTime_routingEdgeNode
   have hl := computableInPolyTime_routingExitLeft
   have hr := computableInPolyTime_routingExitRight
@@ -821,7 +821,7 @@ private theorem computableInPolyTime_edgeSegment :
 
 private theorem computableInPolyTime_vertexDesiredPath :
     ComputableInPolyTime (fun p : Graph × ℕ => vertexDesiredPath p.1 p.2)
-      (encPair encGraph encNat) (encList encNat) := by
+      (encProd encGraph encNat) (encList encNat) := by
   have hvn := computableInPolyTime_routingVertexNode
   have hive := computableInPolyTime_indexedValidEdges
   have hseg := computableInPolyTime_edgeSegment

@@ -283,8 +283,22 @@ class WorkflowParityTests(unittest.TestCase):
         report = steps["Open or update the failure issue"]
         self.assertEqual(report["if"], "failure() && github.event_name == 'schedule'")
         self.assertGreater(names.index(report["name"]), names.index("lake lint"))
+        self.assertEqual(steps["lake build"]["id"], "build")
+        reports = {
+            "Security premise report": "python3 -B scripts/check_security_premises.py --report",
+            "Reduction witness report": "python3 -B scripts/check_reduction_witnesses.py --report",
+            "Named assumptions report": "python3 -B scripts/check_hardness_assumptions.py --report",
+        }
+        for name, command in reports.items():
+            with self.subTest(report=name):
+                self.assertEqual(steps[name]["run"], command)
+                self.assertEqual(steps[name]["continue-on-error"], "true")
+                self.assertEqual(steps[name]["if"],
+                                 "${{ !cancelled() && steps.build.outcome == 'success' }}")
+                self.assertGreater(names.index(name), names.index("lake lint"))
+                self.assertLess(names.index(name), names.index(report["name"]))
 
-    def test_fused_build_tooling_gates_and_push_only_advisory_reports(self):
+    def test_fused_build_and_tooling_gates(self):
         select_header = "\n".join(job_lines(self.text, "select-checks"))
         self.assertIn("tooling: ${{ steps.select.outputs.tooling }}", select_header)
         source_header = "\n".join(
@@ -304,9 +318,38 @@ class WorkflowParityTests(unittest.TestCase):
             with self.subTest(step=name):
                 self.assertEqual(lean[name]["if"],
                                  "needs.select-checks.outputs.tooling == 'true'")
-        for name in ("Security premise report", "Reduction witness report"):
+
+    def test_whole_library_reports_run_only_in_the_daily_workflow(self):
+        # The three reports never gate a merge; daily-lint.yml prints them once a day
+        # (test_daily_workflow_lints_main_and_reports_failures), and no event repeats them here.
+        names = {step["name"] for step in self.named}
+        for name in ("Security premise report", "Reduction witness report",
+                     "Named assumptions report"):
             with self.subTest(report=name):
-                self.assertEqual(lean[name]["if"], "github.event_name == 'push'")
+                self.assertNotIn(name, names)
+                self.assertNotIn(name, full.CI_ONLY)
+        for script in ("check_security_premises", "check_reduction_witnesses",
+                       "check_hardness_assumptions"):
+            self.assertEqual(self.text.count(f"scripts/{script}.py --report"), 0)
+        self.assertEqual(self.text.count("queue-verified"), 0)
+
+    def test_publishers_run_after_a_skipped_ancestor(self):
+        # `lean-checks` needs `cold-cache-gate`, which a push to `main` skips. GitHub skips a job
+        # whose `if:` has no status function when any job in its dependency chain was skipped, so
+        # each publisher must name one and then require the aggregator's success itself (#10416).
+        for job in ("publish-gcs-cache", "publish-mit-cache"):
+            with self.subTest(job=job):
+                lines = job_lines(self.text, job)
+                header = " ".join(line.strip() for line in lines[:lines.index("    steps:")])
+                condition = header[header.index(" if: "):header.index(" runs-on: ")]
+                self.assertIn("!cancelled()", condition)
+                self.assertNotRegex(condition, r"always\(\)|failure\(\)")
+                for required in ("github.event_name == 'push'",
+                                 "github.ref == 'refs/heads/main'",
+                                 "needs.ci-checks.result == 'success'",
+                                 "needs.ci-checks.outputs.publication != ''"):
+                    self.assertIn(required, condition)
+                self.assertNotIn("||", condition)
 
     def test_merge_groups_build_the_same_targets_with_fail_fast(self):
         # The merge-group build must check exactly what the mirrored build checks; it may only
@@ -602,29 +645,18 @@ class SplitLakeRestoreTests(unittest.TestCase):
         self.assertEqual(fallback["with"], snapshot["with"])
         self.assertEqual(fallback["uses"], snapshot["uses"])
 
-    def test_only_main_pushes_save_the_packages_entry_once_per_pins_with_the_lint_driver(self):
-        driver = self.step("Build the lint driver for the packages entry")
+    def test_only_main_pushes_save_the_packages_entry_once_per_pins(self):
         save = self.step("Save .lake/packages to the Actions cache")
-        self.assertEqual(driver.get("id"), "lint-driver")
-        self.assertEqual(driver["run"], "lake build batteries/runLinter")
-        for required in ("!cancelled()", self.MAIN, self.ENABLED,
-                         "steps.packages-cache.outputs.cache-primary-key != ''",
-                         "steps.packages-cache.outputs.cache-hit != 'true'",
-                         "steps.build.outcome == 'success'"):
-            self.assertIn(required, driver["if"])
-        # The save needs the link to have succeeded. The driver step tolerates a failure, so its
-        # `conclusion` is a success either way and only its `outcome` tells the two apart.
-        self.assertEqual(save["if"], "${{ !cancelled() && " + self.MAIN + " && "
-                         "steps.build.outcome == 'success' && "
-                         "steps.lint-driver.outcome == 'success' }}")
-        self.assertNotIn("steps.lint-driver.conclusion", self.text)
-        for step in (driver, save):
-            self.assertEqual(step["continue-on-error"], "true")
+        self.assertEqual(save["if"], "${{ !cancelled() && " + self.MAIN + " && " + self.ENABLED
+                         + " && steps.packages-cache.outputs.cache-primary-key != ''"
+                         " && steps.packages-cache.outputs.cache-hit != 'true'"
+                         " && steps.build.outcome == 'success' }}")
+        self.assertEqual(save["continue-on-error"], "true")
         self.assertEqual(save["with"], "\n".join([
             "path: ./.lake/packages", "key: ${{ steps.packages-cache.outputs.cache-primary-key }}"]))
-        index = self.at("Build the lint driver for the packages entry")
-        self.assertEqual(self.at("Save .lake/packages to the Actions cache"), index + 1)
-        self.assertLess(self.at("lake build"), index)
+        self.assertLess(self.at("lake build"), self.at("Save .lake/packages to the Actions cache"))
+        # `main` does not lint, so it does not build the lint driver either.
+        self.assertNotIn("lake build batteries/runLinter", self.text)
 
     def test_superseded_entries_are_deleted_by_a_main_push_job_after_the_snapshot_save(self):
         name = "Delete superseded .lake entries from the Actions cache"

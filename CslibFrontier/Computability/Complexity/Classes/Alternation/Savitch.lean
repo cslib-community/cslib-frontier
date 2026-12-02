@@ -280,8 +280,8 @@ open _root_.Turing _root_.Turing.MultiTapeTM
 @[fun_prop]
 theorem computableInPolyTime_midpointStep :
     Turing.MultiTapeTM.ComputableInPolyTime (fun p : ℕ × List Bool × List Bool × List Bool =>
-      midpointStep p.1 p.2) (encPair encUnary (encPair encBits (encPair encBits encBits)))
-      (encPair encBits (encPair encBits encBits)) := by
+      midpointStep p.1 p.2) (encProd encUnary (encProd encBits (encProd encBits encBits)))
+      (encProd encBits (encProd encBits encBits)) := by
   unfold midpointStep midpointMoves
   fun_prop
 
@@ -333,20 +333,20 @@ noncomputable def savitchVerifier (x : α × List Bool) : Bool :=
 /-- The verifier of the midpoint game is polynomial-time. -/
 theorem computableInPolyTime_savitchVerifier :
     Turing.MultiTapeTM.ComputableInPolyTime (savitchVerifier (enc := enc) ntm c d)
-      (encPair enc encBits)
+      (encProd enc encBits)
       encBool := by
   have hword := (ComputableInPolyTime.fst enc encBits).encoding_comp
   have hwidth : ComputableInPolyTime (fun x : α × List Bool => ntm.codeWidth c d (enc x.1))
-      (encPair enc encBits) encUnary :=
+      (encProd enc encBits) encUnary :=
     (MultiTapeNTM.computableInPolyTime_codeWidth c d).comp (ComputableInPolyTime.fst enc encBits)
   have hw : ComputableInPolyTime
-      (fun x : α × List Bool => ntm.viewCodeWidth c d (enc x.1)) (encPair enc encBits)
+      (fun x : α × List Bool => ntm.viewCodeWidth c d (enc x.1)) (encProd enc encBits)
       encUnary :=
     (ntm.computableInPolyTime_viewCodeWidth c d).comp hword
   have hinit : ComputableInPolyTime (fun x : α × List Bool =>
       (MultiTapeNTM.viewCode (ntm.codeWidth c d (enc x.1)) (ntm.initView (enc x.1)),
         MultiTapeNTM.acceptCode (ntm.codeWidth c d (enc x.1)), x.2))
-      (encPair enc encBits) (encPair encBits (encPair encBits encBits)) :=
+      (encProd enc encBits) (encProd encBits (encProd encBits encBits)) :=
     (MultiTapeNTM.computableInPolyTime_viewCode_initView hwidth hword).prod
       ((MultiTapeNTM.computableInPolyTime_acceptCode hwidth).prod
         (ComputableInPolyTime.snd enc encBits))
@@ -355,13 +355,13 @@ theorem computableInPolyTime_savitchVerifier :
     (growth := fun x => 2 * ntm.viewCodeWidth c d (enc x.1))
     (ComputableInPolyTime.polyBounded (by fun_prop)) fun x s => by
       unfold midpointStep
-      split <;> simp only [length_encPair, encBits_apply, List.length_drop,
+      split <;> simp only [length_encProd, encBits_apply, List.length_drop,
         length_midpointMoves] <;> omega
-  have hfst := ComputableInPolyTime.fst encBits (encPair encBits encBits)
+  have hfst := ComputableInPolyTime.fst encBits (encProd encBits encBits)
   have hsnd := (ComputableInPolyTime.fst encBits encBits).comp
-    (ComputableInPolyTime.snd encBits (encPair encBits encBits))
+    (ComputableInPolyTime.snd encBits (encProd encBits encBits))
   have hfinal : ComputableInPolyTime (fun s : List Bool × List Bool × List Bool =>
-      decide (s.1 = s.2.1) || ntm.codeEdge s.1 s.2.1) (encPair encBits (encPair encBits encBits))
+      decide (s.1 = s.2.1) || ntm.codeEdge s.1 s.2.1) (encProd encBits (encProd encBits encBits))
       encBool :=
     ComputableInPolyTime.bool_or.comp ((ComputableInPolyTime.decide_eq' hfst hsnd).prod
       (ntm.computableInPolyTime_codeEdge hfst hsnd))
@@ -379,7 +379,7 @@ space. The game has `2 * ((W + 1) * W)` moves for the width `W` of the codes, pa
 polynomial number. -/
 theorem exists_isGameVerifier_of_mem_PSPACE (h : A ∈ PSPACE enc) :
     ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-      Turing.MultiTapeTM.ComputableInPolyTime V (encPair enc encBits) encBool ∧ IsGameVerifier enc p
+      Turing.MultiTapeTM.ComputableInPolyTime V (encProd enc encBits) encBool ∧ IsGameVerifier enc p
         V A := by
   obtain ⟨k, State, _, ntm, s, hs, hA⟩ := PSPACE_subset_NPSPACE h
   obtain ⟨c, d, hcd⟩ := hs.exists_le
@@ -418,7 +418,7 @@ theorem AP_eq_PSPACE : AP enc = PSPACE enc :=
 /-- **The problems with polynomial-time game verifiers are exactly those in `PSPACE`.** -/
 theorem mem_PSPACE_iff_exists_isGameVerifier : A ∈ PSPACE enc ↔
     ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-      Turing.MultiTapeTM.ComputableInPolyTime V (encPair enc encBits) encBool ∧ IsGameVerifier enc p
+      Turing.MultiTapeTM.ComputableInPolyTime V (encProd enc encBits) encBool ∧ IsGameVerifier enc p
         V A :=
   ⟨exists_isGameVerifier_of_mem_PSPACE, fun ⟨_, _, hV, h⟩ => h.mem_PSPACE hV⟩
 

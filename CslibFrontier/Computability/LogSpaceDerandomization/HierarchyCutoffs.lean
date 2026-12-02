@@ -102,7 +102,8 @@ theorem aux_zero_on_detector {v r : ℝ} (hv : v ≤ P.δ₁) :
     polynomialAuxCutoff4 P.θ v r = 0 :=
   polynomialAuxCutoff4_eq_zero_of_entry_le P.θ_pos (by linarith [P.δ₁_lt, P.θ_pos])
 
-private theorem τ₁_le_one : P.τ₁ ≤ 1 := by
+/-- The upper threshold of the incoming cutoff is at most one. -/
+theorem τ₁_le_one : P.τ₁ ≤ 1 := by
   rw [P.τ₁_eq]
   norm_num
 

@@ -61,7 +61,7 @@ variable {α : Type} {enc : α ↪ List Bool} {k : ℕ}
 by the number of `true` bits in a universally quantified word. -/
 theorem mem_PiP_of_forall_lt {N : α → ℕ}
     (hN : ComputableInPolyTime N enc encUnary) {B : Set (α × ℕ)}
-    (hB : B ∈ PiP k (encPair enc encUnary)) :
+    (hB : B ∈ PiP k (encProd enc encUnary)) :
     {a | ∀ i < N a, (a, i) ∈ B} ∈ PiP k enc := by
   by_cases hk : k = 0
   · subst k
@@ -70,12 +70,12 @@ theorem mem_PiP_of_forall_lt {N : α → ℕ}
     exact ⟨fun a => (List.range (N a)).all fun i => V (a, i), by fun_prop, fun a => by simp [hB]⟩
   let C : Set (α × List Bool) :=
     {x | x.2.count true < N x.1 → (x.1, x.2.count true) ∈ B}
-  have hred : PolyTimeReducible (encPair enc encBits) (encPair enc encUnary)
+  have hred : PolyTimeReducible (encProd enc encBits) (encProd enc encUnary)
       {x : α × List Bool | (x.1, x.2.count true) ∈ B} B :=
     ⟨fun x => (x.1, x.2.count true), by fun_prop, fun _ => Iff.rfl⟩
-  have hguard : {x : α × List Bool | ¬ x.2.count true < N x.1} ∈ P (encPair enc encBits) :=
+  have hguard : {x : α × List Bool | ¬ x.2.count true < N x.1} ∈ P (encProd enc encBits) :=
     ⟨fun x => !(decide (x.2.count true < N x.1)), by fun_prop, by simp⟩
-  have hC : C ∈ PiP k (encPair enc encBits) := by
+  have hC : C ∈ PiP k (encProd enc encBits) := by
     convert union_mem_PiP (PiP_mono (Nat.zero_le k) (PiP_zero ▸ hguard))
       (hred.mem_PiP hB) using 1
     ext x
@@ -91,7 +91,7 @@ theorem mem_PiP_of_forall_lt {N : α → ℕ}
 word stores one padded certificate per index; the remaining universal level checks every slice. -/
 theorem mem_SigmaP_of_forall_lt {N : α → ℕ}
     (hN : ComputableInPolyTime N enc encUnary) {B : Set (α × ℕ)}
-    (hB : B ∈ SigmaP k (encPair enc encUnary)) :
+    (hB : B ∈ SigmaP k (encProd enc encUnary)) :
     {a | ∀ i < N a, (a, i) ∈ B} ∈ SigmaP k enc := by
   cases k with
   | zero =>
@@ -104,14 +104,14 @@ theorem mem_SigmaP_of_forall_lt {N : α → ℕ}
       (ComputableInPolyTime.unary_eval p).comp (by fun_prop)
     let C : Set ((α × List Bool) × ℕ) := {x |
       ((x.1.1, x.2), (((x.1.2.drop (x.2 * M x.1.1)).take (M x.1.1)).take
-        (p.eval (encPair enc encUnary (x.1.1, x.2)).length))) ∈ D}
-    have hred : PolyTimeReducible (encPair (encPair enc encBits) encUnary)
-        (encPair (encPair enc encUnary) encBits) C D :=
+        (p.eval (encProd enc encUnary (x.1.1, x.2)).length))) ∈ D}
+    have hred : PolyTimeReducible (encProd (encProd enc encBits) encUnary)
+        (encProd (encProd enc encUnary) encBits) C D :=
       ⟨_, by
         have hpair : ComputableInPolyTime
             (fun x : (α × List Bool) × ℕ => (x.1.1, x.2))
-            (encPair (encPair enc encBits) encUnary) (encPair enc encUnary) := by fun_prop
-        have hm := hM.comp (ComputableInPolyTime.fst (encPair enc encBits) encUnary).fst'
+            (encProd (encProd enc encBits) encUnary) (encProd enc encUnary) := by fun_prop
+        have hm := hM.comp (ComputableInPolyTime.fst (encProd enc encBits) encUnary).fst'
         exact hpair.prod (((((ComputableInPolyTime.fst _ encUnary).snd').bitsDropWithInput
           (ComputableInPolyTime.unary_mul.comp
             ((ComputableInPolyTime.snd _ _).prod hm))).bitsTakeWithInput hm).bitsTakeWithInput
@@ -124,14 +124,14 @@ theorem mem_SigmaP_of_forall_lt {N : α → ℕ}
         (hred.mem_PiP hD))) using 1
     ext a
     simp only [Set.mem_ofPred_eq, hBD, C]
-    change (∀ i < N a, ∃ w : List Bool, w.length = p.eval (encPair enc encUnary (a, i)).length ∧
+    change (∀ i < N a, ∃ w : List Bool, w.length = p.eval (encProd enc encUnary (a, i)).length ∧
       ((a, i), w) ∈ D) ↔ ∃ w : List Bool, w.length = N a * M a ∧
         ∀ i < N a, ((a, i), (((w.drop (i * M a)).take (M a)).take
-          (p.eval (encPair enc encUnary (a, i)).length))) ∈ D
+          (p.eval (encProd enc encUnary (a, i)).length))) ∈ D
     rw [exists_word_slices (N a) (M a)
-      fun i w => ((a, i), w.take (p.eval (encPair enc encUnary (a, i)).length)) ∈ D]
+      fun i w => ((a, i), w.take (p.eval (encProd enc encUnary (a, i)).length)) ∈ D]
     refine forall₂_congr fun i hi => (List.exists_length_eq_take_iff
       (P := fun w => ((a, i), w) ∈ D) (Polynomial.eval_mono (p := p) (by
-        simp only [length_encPair, encUnary_apply, List.length_replicate]; omega))).symm
+        simp only [length_encProd, encUnary_apply, List.length_replicate]; omega))).symm
 
 end Cslib.Complexity

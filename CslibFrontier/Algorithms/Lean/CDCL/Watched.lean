@@ -14,6 +14,7 @@ public import CslibFrontier.Algorithms.Lean.CDCL.Phase
 public import CslibFrontier.Algorithms.Lean.CDCL.Luby
 public import CslibFrontier.Logics.Propositional.CNF.DenseRenaming
 public import CslibFrontier.Logics.Propositional.CNF.LRATRelabel
+public import CslibFrontier.Foundations.Data.List.SortBy
 import CslibFrontier.Foundations.Data.List.Fold
 import Mathlib.Tactic.Linarith
 
@@ -271,35 +272,6 @@ structure Stats where
 
 /-- One more decision. -/
 @[expose] def Stats.decision (s : Stats) : Stats := { s with decisions := s.decisions + 1 }
-
-/-- Merging two lists sorted by `le`, in at most `fuel` steps. A loop of `sortBy`, which supplies
-enough fuel. -/
-@[expose, specialize] def sortBy.merge {α : Type} (le : α → α → Bool) :
-    (fuel : ℕ) → List α → List α → List α
-  | 0, xs, ys => xs ++ ys
-  | _ + 1, [], ys => ys
-  | _ + 1, xs, [] => xs
-  | n + 1, x :: xs, y :: ys =>
-    if le x y then x :: sortBy.merge le n xs (y :: ys) else y :: sortBy.merge le n (x :: xs) ys
-
-/-- The elements of a list at even positions, and those at odd positions. -/
-@[expose] def splitAlternate {α : Type} : List α → List α × List α
-  | [] => ([], [])
-  | x :: xs => let p := splitAlternate xs; (x :: p.2, p.1)
-
-/-- Merge sort by `le`, to depth `fuel`. A loop of `sortBy`, which supplies enough fuel. -/
-@[expose, specialize] def sortBy.go {α : Type} (le : α → α → Bool) : (fuel : ℕ) → List α → List α
-  | 0, xs => xs
-  | _ + 1, [] => []
-  | _ + 1, [x] => [x]
-  | n + 1, xs =>
-    let p := splitAlternate xs
-    sortBy.merge le xs.length (sortBy.go le n p.1) (sortBy.go le n p.2)
-
-/-- **Merge sort by `le`**, to the depth of the length of the list, which is enough. Unlike
-`List.mergeSort`, it is structurally recursive, so the kernel can run it. -/
-@[expose, specialize] def sortBy {α : Type} (le : α → α → Bool) (xs : List α) : List α :=
-  sortBy.go le xs.length xs
 
 /-- Whether the clause numbered `id` is a learned clause of a formula of `n` clauses: the clauses of
 the formula are numbered `1` to `n`. Counting the learned clauses at insertion and in the store
@@ -2368,7 +2340,7 @@ literals whose activity is below `inc / learnts.length`. -/
   let learnts := S.store.codes.foldr (fun a acc =>
     if isLearntId n (clauseId a) then (clauseId a, a.size - 1) :: acc else acc) []
   let tier (k : ℕ) : ℕ := if k ≤ 2 then 2 else if k == 3 then 1 else 0
-  let sorted := sortBy (fun a b =>
+  let sorted := List.sortBy (fun a b =>
     let ta := tier a.2
     let tb := tier b.2
     if ta == tb then (act.get a.1 >>> 10) * b.2 ≤ (act.get b.1 >>> 10) * a.2

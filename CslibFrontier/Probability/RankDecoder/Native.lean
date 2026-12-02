@@ -59,7 +59,7 @@ abbrev State.rank (s : State α) : ℕ := s.2.2
 
 /-- A framed input, followed by the raw prefix and binary residual rank. -/
 @[expose] def stateEncoding (enc : α ↪ List Bool) : State α ↪ List Bool :=
-  encPair enc (encPair encBits encNat)
+  encProd enc (encProd encBits encNat)
 
 /-- One binary split, with an unchanged state once the requested output length is reached. -/
 @[expose] def step (mass : α → List Bool → ℕ) (depth : α → ℕ) (s : State α) : State α :=
@@ -109,7 +109,7 @@ private theorem state_length_step_le (enc : α ↪ List Bool) (mass : α → Lis
       Nat.size_le_size (Nat.sub_le rank (mass a (pre ++ [false])))
   simp only [step]
   split_ifs <;>
-    simp only [stateEncoding, length_encPair, encBits_apply,
+    simp only [stateEncoding, length_encProd, encBits_apply,
       List.length_append, List.length_singleton] <;> omega
 
 private theorem state_length_iterate_le (enc : α ↪ List Bool) (mass : α → List Bool → ℕ)
@@ -136,7 +136,7 @@ private theorem length_polyTime : ComputableInPolyTime List.length encBits encNa
 
 private theorem finish_polyTime {enc : α ↪ List Bool} {depth : α → ℕ}
     (hd : ComputableInPolyTime depth enc encNat) :
-    ComputableInPolyTime (finish depth) (encPair (stateEncoding enc) encNat)
+    ComputableInPolyTime (finish depth) (encProd (stateEncoding enc) encNat)
       (stateEncoding enc) := by
   open ComputableInPolyTime in
     have hstate := fst (stateEncoding enc) encNat

@@ -148,6 +148,33 @@ theorem wordQueryRunDist_mapM_query_pure {α β : Type} (oracle : List Bool → 
     simp only [List.mapM_cons, map_eq_bind_pure_comp, bind_assoc, pure_bind,
       Function.comp_def, wordQueryRunDist_query_bind, htail, PMF.pure_map, List.map_cons]
 
+/-- Every word in a supported query log satisfies a structural predicate on the program's
+external queries. -/
+theorem mem_wordQueryRunDist_of_queriesSatisfy {α : Type} {p : Unit × List Bool → Prop}
+    (oracle : List Bool → List Bool) {program : WordOracleComp Unit α}
+    (hp : program.QueriesSatisfy p) {result : α × List (List Bool)}
+    (hmem : result ∈ (wordQueryRunDist oracle program).support) {word : List Bool}
+    (hw : word ∈ result.2) : p ((), word) := by
+  induction program generalizing result with
+  | pure a =>
+    simp only [wordQueryRunDist, PMF.mem_support_pure_iff] at hmem
+    subst result
+    cases hw
+  | liftBind op cont ih =>
+    obtain ⟨hq, hcont⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hp
+    cases op with
+    | inl k =>
+      simp only [wordQueryRunDist, PMF.mem_support_bind_iff] at hmem
+      obtain ⟨c, _, hc⟩ := hmem
+      exact ih c (hcont c) hc hw
+    | inr request =>
+      simp only [wordQueryRunDist, PMF.mem_support_map_iff] at hmem
+      obtain ⟨⟨a, log⟩, hlog, rfl⟩ := hmem
+      rcases List.mem_cons.mp hw with rfl | hw
+      · obtain ⟨⟨⟩, request⟩ := request
+        exact hq
+      · exact ih _ (hcont _) hlog hw
+
 /-- `IsPrefixFreeOn valid outLen program` holds when, against every deterministic word oracle that
 maps valid words to `outLen`-bit replies and invalid words to `[]`, every supported query log of
 `program` satisfies `WordPrefixFree valid`. This is the domain-relative prefix condition from
@@ -223,7 +250,7 @@ structure PrefixFreePseudorandomFunctionOn (valid : ℕ → List Bool → Bool) 
     (family : List Bool → List Bool → List Bool) : Prop where
   /-- Deterministic polynomial-time evaluation from `(key, query)`. -/
   polyTime : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-    (encPair encBits encBits) encBits
+    (encProd encBits encBits) encBits
   /-- Valid queries under a key receive `outLen key.length`-bit answers. -/
   length_eq : ∀ key query, valid key.length query = true →
     (family key query).length = outLen key.length

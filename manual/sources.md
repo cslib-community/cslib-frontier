@@ -396,12 +396,32 @@ The proof stops the expansion of a large gate when the level `⌊|scope| / t⌋`
 [LampGraph.lean](../CslibFrontier/Foundations/Geometry/LampGraph.lean) defines the graph of lists as lamp reports in the proof of Theorem 17 (arrays of digits and list labels, label changes and digit moves by an element of the current list) and proves that it is connected when the lists contain every increment, that every move changes the label or one digit, and that the budgets with a one-bit hold satisfy the Kraft inequality, the condition for the prefix code of the proof.
 [VandermondeDictionary.lean](../CslibFrontier/Computability/Circuit/Arithmetic/VandermondeDictionary.lean) defines one dictionary writing every Vandermonde minor table as a sum of products of its factors (the decomposition of Section 7.1, with the label sets, their scopes and the products fixed before the parameters), and [IncidenceCNF/Vandermonde.lean](../CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF/Vandermonde.lean) derives it from Lemma 16 and Corollary 8 for a circuit with `s` gates and `N` inputs, with at most `(N + s)(s + 1) + d` labels and `(2 s + 2)^(2 ⌊d / t⌋)` products, which gives the counts of Section 7.1.
 [CAT0/CheapCenter.lean](../CslibFrontier/Foundations/Geometry/CAT0/CheapCenter.lean) proves the geometric core of the step from the placement to a supplier for each list in the proof of Theorem 17 in a complete CAT(0) space: a point of a ball that is the barycenter of its nearest points on the cheap sets of a family of isometries, with the projection inequality and the bound `κ₀ - s ≤ 2σ` from the spread; it uses the cheap sets of the isometries in place of the closed convex hulls of the report points.
+[CommonSuppliers.lean](../CslibFrontier/Foundations/Geometry/CommonSuppliers.lean) proves the step from the placement to a supplier for each list in the proof of Theorem 17, from a placement in which label changes and digit moves are short, with the coordinate exchange inequality (Equation (7.1)) of *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent* from [CAT0/Exchange.lean](../CslibFrontier/Foundations/Geometry/CAT0/Exchange.lean) and its tangent cones (Section 7.4) as a hypothesis whose proof is open; distances in the power `X^G` are summed rather than averaged, and the cheap sets of the shifts replace the closed convex hulls.
+[PointwiseCertificate.lean](../CslibFrontier/Foundations/Geometry/PointwiseCertificate.lean) is a conditional step towards Theorem 17, not Theorem 17 itself: it proves the certificate, with natural logarithms and `c_* = min(1, c₀) / 32`, for a class of spaces with the lamp placement lemma (Lemma 7.3) and tangent cones of *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent* as hypotheses (`LampSources`), where the manuscript uses the spaces of a characteristic without ports; proving these results for those spaces is open.
+The hypothesis states Lemma 7.3 with the prefix code by which the manuscript checks its entropy-rate condition, and the budgets `Q` and `b` are real numbers instead of integers.
 [VandermondeDictionary/NoPorts.lean](../CslibFrontier/Computability/Circuit/Arithmetic/VandermondeDictionary/NoPorts.lean) proves the comparison of Section 9 before the choice of parameters, `c d a ≤ Q (d + (1 + d / a) log² (d a) + √m log (2 L))` for every dictionary with `D` labels and `L` products, where `m = log (2 d)` and `Q = log (2 d D)`.
 It takes as hypotheses the pointwise certificate (Theorem 17), the lower price from Theorem 14 and the parity correction (Lemma 15), and the weighted price rules for the upper price.
 Theorem 17 and Lemma 15 are results of the manuscript itself, and are hypotheses here too.
 It computes the saving of a product by the second-order expansion of the transport cost instead of Corollary 18.
 [IncidenceCNF/AllCharacteristics.lean](../CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF/AllCharacteristics.lean) derives the `2^{N^δ}` bound for syntactically multilinear circuits, in every characteristic, and the corresponding bound for d-Ds, from the bound of the ports case or the dictionary bound of the no-ports case over an infinite field; these case bounds are hypotheses, so this is a step of Theorem 1 and Corollary 2, not those results.
 It chooses `d ≈ √n / 4` sites instead of the manuscript's `d ≈ n / (2a)`, so its exponent is smaller than `α / (6 + 3α)`.
+[IncidenceCNF/OtherModels.lean](../CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF/OtherModels.lean) transfers that bound, from the same two case bounds as hypotheses, to read-once algebraic branching programs and decomposable probabilistic circuits through the simulations of Section 10; this is a step of Corollaries 4 and 5, not those results, and the probabilistic bound counts units where Corollary 5 counts edges.
+[VandermondeDictionary/Exterior.lean](../CslibFrontier/Computability/Circuit/Arithmetic/VandermondeDictionary/Exterior.lean) defines the exterior form `Ω_h(C)` of Section 4.4 (from Section 8 of *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*) on the wedge monomials, as the determinant of the occupied vectors `c_l ⊗ e_e` in column order, in the basis of `K^k ⊗ K^h` listed copy by copy, and proves the algebraic identity in the proof of Lemma 15: on each wedge monomial the exterior form is a sign times the product of the minor tables of the `h` copies, and with the columns grouped into `d` sites of `a` slots the sign is a sign for each site, from its own word, times a sign of the parities of the numbers of occupied slots of the sites in the copies.
+The price inequality of Lemma 15 is not formalized there; it remains open in #8623.
+[Price/Placed.lean](../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/Price/Placed.lean) defines priced spaces, prices of placed tensors and weighted prices after Section 2.1 and Equation (11.1) of *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*: each finite placement `z` has a spectral point `φ_z` and a scale `D_z`, with the price `D_z log φ_z`.
+The prices are unchanged by grouping legs and adding one-dimensional slots, and a wire costs at most its length; the paper's spectral spaces, with `D_z` the diagonal rate `δ(A)` of the occupied sites, are of this kind (there the wire prices equal the distances), but that construction is not formalized.
+The rules (P1) follow from the axioms of spectral points, and the transport rule (P2) of its Lemma 2.1 by the paper's proof.
+The cover inequality is a step toward HC Lemma 2.1, Equation (2.2), labelled (P3) in Section 4.1 of the multilinear circuit manuscript.
+It uses the abstract placement scale `D_z`.
+Constructing the spectral-space instance, identifying its scale with the occupied sites' diagonal rate, and proving closedness of price sublevels remain open in #8623.
+[VandermondeDictionary/ParityCorrection.lean](../CslibFrontier/Computability/Circuit/Arithmetic/VandermondeDictionary/ParityCorrection.lean) proves the inequality of Lemma 15 in every priced space, a step toward Lemma 15: the exterior value of a matrix is at most the weighted price of its minor table plus `d log 2`, and at most that weighted price in characteristic two, there for any placement of the columns.
+It places the sites within distance one of a point instead of at unit sites of a priced cone, and does not use the rank of the matrix; that the priced cones of the manuscript are priced spaces is not formalized, so Lemma 15 itself remains open in #8623.
+[VandermondeDictionary/PricedSources.lean](../CslibFrontier/Computability/Circuit/Arithmetic/VandermondeDictionary/PricedSources.lean) derives the hypotheses of `DictionarySources` from sources stated in a priced space (`PricedDictionarySources`): the pointwise certificate (Theorem 17), the exterior near-star estimate (Theorem 14) as a lower bound on the exterior value, and the upper price rules on the weighted price.
+In a priced space the inequality of Lemma 15 is proved, so it is no longer a hypothesis there, and the deficit of the lower price grows by `d log 2`.
+The three sources remain hypotheses, open in #8623, and they are stated in a priced space, which the manuscript's priced cones are not yet shown to be.
+[VandermondeDictionary/CertifiedSources.lean](../CslibFrontier/Computability/Circuit/Arithmetic/VandermondeDictionary/CertifiedSources.lean) derives the pointwise certificate for a Vandermonde dictionary from the lamp sources and obtains the conditional Section 9 no-ports dictionary bound.
+The lamp placement, tangent cones and price hypotheses for these dictionaries remain open under #8623.
+These remain open in #8623, and the prices are stated in a priced space on the cone, where the manuscript prices the product of the cone with `ℓ²` by priced cones not yet shown to be priced spaces.
 [BranchingProgram/Algebraic.lean](../CslibFrontier/Computability/BranchingProgram/Algebraic.lean) defines the syntactic read-once algebraic branching programs of Section 10.1, with edges labelled by constants or by univariate polynomials in one coordinate, and [BranchingProgram/AlgebraicArithmetic.lean](../CslibFrontier/Computability/BranchingProgram/AlgebraicArithmetic.lean) proves the simulation in the proof of Corollary 4: reducing every label modulo `z² - z` and computing, at each node, the sum over the paths from the node to the target, a read-once program over any commutative ring with `s` edges agreeing with a Boolean function on the cube gives a syntactically multilinear circuit with at most `2 + 6 s` gates computing its multilinear representative.
 [Matrix/HamiltonianCycleSplit.lean](../CslibFrontier/Foundations/Data/Matrix/HamiltonianCycleSplit.lean) proves the padding step of Section 11: splitting a vertex along a forced arc of weight one keeps the Hamiltonian cycle sum.
 [Arithmetic/Homogenization.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Homogenization.lean) proves that homogenization keeps a circuit syntactically multilinear, as Section 11 uses.
@@ -409,6 +429,8 @@ It chooses `d ≈ √n / 4` sites instead of the manuscript's `d ≈ n / (2a)`, 
 The component of degree `m` of `B_m`, the padding, the substitution and the count are proved, with sizes counted in gates where the manuscript counts wires.
 [BooleanAnalysis/IndicatorComponent.lean](../CslibFrontier/Foundations/BooleanAnalysis/IndicatorComponent.lean) proves that the homogeneous component of an indicator polynomial at its number of ones is the product of the variables where the point is one, which Section 11 uses to read `HC_m` off the multilinear representative of `B_m`.
 [IncidenceCNF/UpperBound.lean](../CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF/UpperBound.lean) proves the `2 ^ O(√N)` upper bound of Remark 20 (at most `2 ^ n (5 N + 3)` gates over every commutative ring) by a formula that adds up the `2 ^ n` terms of the value of `P` at every point, rather than through the remark's read-once branching programs and the prefix simulation of Section 10.1 (the branching programs and their bound are not formalized), and concludes, as an immediate consequence not stated in the manuscript, that a `2 ^ (N ^ δ)` lower bound for every large `n` has `δ ≤ 1 / 2`.
+[IncidenceCNF/Verifier.lean](../CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF/Verifier.lean) proves the verifier step of Section 11: weighted Boolean verifiers of fan-in two (the model of Section 3.3 of *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*), and the manuscript's verifier for `P_n` over pairs of disjoint vertex sets, with value `P_n` over every commutative ring and length at most `15 N + 3`.
+With the Hamiltonian-cycle step toward that paper's Lemma 3.4 ([openai-metric-ports26](#openai-metric-ports26)), it proves `VerifierProjection` over every commutative ring, so the Section 11 transfer rests on `SMLBound` alone; Section 11 uses no other part of Lemma 3.4, and its degree bound, disjoint endpoints of the variable arcs, permanent part and polynomial-time construction are not proved here.
 This is the source tracked by #8623; its Theorem 1 and the remaining steps are not formalized here.
 
 <a id="anshelevichdktwr08"></a>
@@ -3606,6 +3628,16 @@ Scientific Report AFCRL-65-758, Air Force Cambridge Research Laboratory, Bedford
 Bibliographic metadata was checked against secondary sources on 2026-11-08; the report was not inspected.
 It is cited, with [Younger 1967](#younger67), as an original source of the CYK algorithm.
 
+<a id="katona1968"></a>
+## katona1968
+
+Gyula O. H. Katona.
+"A Theorem of Finite Sets."
+In Paul Erdős and Gyula Katona, eds., *Theory of Graphs (Proceedings of the Colloquium Held at Tihany, Hungary, September 1966)*, Academic Press, New York, pp. 187–207, 1968.
+Library bibliography key `Katona1968`.
+Inspected the 21-page published PDF hosted at MTA REAL (https://real.mtak.hu/21121/1/paper_7.pdf, SHA-256 `196c87cac4631c09c2afd92c97feaf02da0619c432602a2b0ab5abe9dee85e34`) on 2026-12-01 UTC for §2 ("The main result"): Lemma 1 (p. 187, unique cascade representation) and Theorem 1 (p. 189, exact minimum lower-shadow cardinality `min |c(𝒜)| = F_l(n)` for `n` distinct `l`-subsets of an `h`-element set with `h ≥ 1`, `1 ≤ l ≤ h`, `1 ≤ n ≤ C(h, l)`).
+[SetFamily/KruskalKatonaDensity.lean](../CslibFrontier/Foundations/Combinatorics/SetFamily/KruskalKatonaDensity.lean) proves the strictly weaker real-exponent slice-density corollary on `Cslib.BitString n` (stated in [odonnellwimmer2013](#odonnellwimmer2013), §1.2, p. 3 and footnote 5); Mathlib's `Finset.kruskal_katona` already formalizes the exact cascade form.
+
 <a id="katzlindell20"></a>
 ## katzlindell20
 
@@ -5041,6 +5073,16 @@ Exercise 2.50's value `17/18` is checked in the module's test file.
 [CondorcetLimits](../CslibFrontier/Foundations/BooleanAnalysis/CondorcetLimits.lean) proves Guilbaud's Formula from Theorem 2.56 and Theorem 2.45 along `n = 2m + 1`, and Theorem 2.57 from Proposition 2.58 and Corollary 2.59.
 Full book coverage audit checked firsthand on 2026-11-29 UTC against the arXiv PDF https://arxiv.org/pdf/2105.10386v1.pdf (419 pages, SHA-256 `624b33577351086b7d8140d288af81ea9d60150ee1e56c5645060a45b4c9acb6`, where printed page numbers coincide with PDF page numbers across Chapters 1–11, pp. 19–388): [odonnell-2014.md](../results/odonnell-2014.md) accounts for all 523 numbered body items, 78 unnumbered named results, and 440 end-of-chapter exercises (1,041 items total; 827 formalizable, 214 non-reusable with per-item rationales; 281 covered including 4 source-corrected items, 175 partial, 371 not located, linking all 96 registered `ODonnell2014` entries).
 
+<a id="odonnellwimmer2013"></a>
+## odonnellwimmer2013
+
+Ryan O'Donnell and Karl Wimmer.
+"KKL, Kruskal–Katona, and Monotone Nets."
+*SIAM Journal on Computing* 42(6), 2375–2399, 2013. https://doi.org/10.1137/100787325 ; CMU preprint dated August 15, 2009 at https://www.cs.cmu.edu/~odonnell/papers/kkl-kk.pdf (SHA-256 `e3b2f3328b5cd49ae9087729580dc387f5e975612e897da6388be12da33ecca6`).
+Library bibliography key `ODonnellWimmer2013`.
+Inspected the CMU preprint PDF on 2026-12-01 UTC for §1.2 ("The Kruskal-Katona Theorem", p. 3): the "Kruskal-Katona Corollary" (credited there to Bollobás and Thomason 1987) states `μ_{k+1}(∂^u A) ≥ μ_k(A)^{1 - 1/(n - k)} ≥ μ_k(A) + μ_k(A) ln(1 / μ_k(A)) / (n - k)` for `A ⊆ ([n] choose k)`, and footnote 5 on p. 3 states the dual lower-shadow inequality `μ_{k-1}(∂ A) ≥ μ_k(A)^{1 - 1/k}`.
+[SetFamily/KruskalKatonaDensity.lean](../CslibFrontier/Foundations/Combinatorics/SetFamily/KruskalKatonaDensity.lean) proves the sharp real-exponent bounds (`kruskalKatona_lower_sharp` for `2 ≤ k ≤ n`, `kruskalKatona_upper_sharp` for `k + 2 ≤ n`, excluding the exponent-0 endpoints `k = 1` and `k = n - 1` where `0 ^ 0 = 1` in Lean on `A = ∅`) and the additive-logarithmic upper-shadow bound (`kruskalKatona_upper_add_log` for all `k < n`, including `k = n - 1`); the paper's robust Kruskal–Katona theorem (Theorem 1.3) and monotone-net application are not formalized here.
+
 <a id="oliveirapichsanthanam2019"></a>
 ## oliveirapichsanthanam2019
 
@@ -5109,6 +5151,20 @@ Every variable lies in a row there, where the paper first sets the other variabl
 The lemma's claim for degree-component border size (closures) is not formalized; it remains open in [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
 [Balanced cuts](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/comparison.tex#L63-L98).
 
+<a id="openai-diagonal26"></a>
+## openai-diagonal26
+
+OpenAI.
+*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Lemma 2.2 (diagonal price in a ball).
+AI-authored, unrefereed preprint dated 24 November 2026.
+Bibliography key `OpenAI2026HamiltonianPermanent`; the companion paper it cites for submodularity and the flat law has key `OpenAI2026EuclideanSpectrum`.
+[DiagonalRate.lean](../CslibFrontier/Foundations/Geometry/DiagonalRate.lean) proves a step of the lemma, conditional on three hypotheses (`DiagonalRate.Axioms.le_of_dist_le`).
+For any function `δ` on the finite sets of `Y × E` that is monotone, submodular on intersecting sets and equal to the Gaussian mean width on isometric copies of finite subsets of convex Euclidean sets (the paper's patch formula), `n ≥ 1` sites within distance `r` of a point of a geodesic space `Y`, placed at coordinate zero of a real normed space `E` that contains every `ℝ^k`, have `δ(A) ≤ r (2 √(π log n) + 1)`.
+This is the lemma's order bound `O(r √(log n))`, from the paper's choice `t = √(2 log n)`; its sharper bound `√(2π) r n φ(Φ⁻¹(1 - 1/n))` is not formalized.
+The proof is the second half of the paper's, with the vertices of a cube `{-c, c}^j` as the base set in place of a finite net of a ball, before letting `j → ∞`.
+The first half, which derives the patch formula from the flat law of *Euclidean Geometry in the Asymptotic Spectrum of Tensors*, the submodularity taken from that paper, and the connection between `δ` and spectral prices are not formalized; they remain open in [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
+[Diagonal price in a ball](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/prices.tex#L183-L267).
+
 <a id="openai-distinctness26"></a>
 ## openai-distinctness26
 
@@ -5151,7 +5207,10 @@ OpenAI.
 AI-authored, unrefereed preprint dated 24 November 2026.
 Bibliography key `OpenAI2026HamiltonianPermanent`.
 [BalancedHash.lean](../CslibFrontier/Probability/BalancedHash.lean) proves the existence of the hash maps between successive batches: a map whose fibers on every prescribed cell are within a factor `1 ± ε` of their means, by the multiplicative Chernoff bound and a union bound, as in the paper.
-The reports, the lamp graph of Lemma 7.2 and the rest of Theorem 7.1 are not formalized there.
+[HashChain.lean](../CslibFrontier/Probability/HashChain.lean) proves the list bound for a chain of hashed batches: at most the size of the last batch space times the product of the fiber bounds of the hashes on the report cells, by guessing the last batch and working backwards.
+[HashStep.lean](../CslibFrontier/Probability/HashStep.lean) proves one step of the near-uniformity of the chain: for a uniform batch, the joint law of its report and the next batch is within `ε + 2τ` in `L¹` of the report law times a uniform batch, and `L¹` distances do not grow under the deterministic maps that propagate the comparison.
+[HashChainLaw.lean](../CslibFrontier/Probability/HashChainLaw.lean) iterates the steps over the whole chain: the joint law of a batch and the reports before it is within the sum of the one-step errors in `L¹` of a fresh uniform batch and the reports of independent batches.
+The typical reports, the lamp graph of Lemma 7.2 and the rest of Theorem 7.1 are not formalized there.
 [Hash maps between batches](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/lamps.tex#L121-L131), in [Identifying a word from its reports](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/lamps.tex#L84-L152).
 
 <a id="openai-logspace26"></a>
@@ -5179,6 +5238,10 @@ It is not the predicate of Section 2.2, whose class is defined with spectral poi
 [Coordinate exchange](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/entropy.tex#L327-L341).
 [Sparse completeness projections](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/gadgets.tex#L12-L20).
 [Ports](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Euclidean-geometry-in-the-asymptotic-spectrum-of-tensors-November-24-2026/build/port-graphs.tex#L10-L36).
+[BarycenterCoupling.lean](../CslibFrontier/Foundations/Geometry/CAT0/BarycenterCoupling.lean) proves the squared-distance bound for finite couplings used in the proof of Lemma 7.2 of *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*.
+Sturm's Theorem 6.3, equation (6.1) (bibliography key `Sturm2003`), bounds the mean distance.
+Weighted Cauchy–Schwarz gives the root-mean-square bound.
+[NestedBarycenter.lean](../CslibFrontier/Foundations/Geometry/CAT0/NestedBarycenter.lean) defines the successive barycenters over the layouts of a chart used in that proof, the last coordinate first, and proves that they fix constants, contract mean squared distances and commute with expectations over other coordinates.
 
 <a id="openai-packing26"></a>
 ## openai-packing26
@@ -5649,6 +5712,16 @@ Aviad Rubinstein, Jack Z. Wang and S. Matthew Weinberg.
 "Optimal Single-Choice Prophet Inequalities from Samples."
 *11th Innovations in Theoretical Computer Science Conference (ITCS 2020)*, LIPIcs 151, 60:1–60:10, 2020. https://doi.org/10.4230/LIPIcs.ITCS.2020.60 ; cited from https://arxiv.org/pdf/1911.07945v2 (11 pp., SHA-256 `abd52c22bd65f4748fbc1f45430a689008892b1cb172eab1ee59ceeef7c5baaf`), inspected on 2026-11-24 for §1 (Definition 1 and Theorem 1, p. 1), §2 ("Continuous vs. Discrete Distributions" uniform tie-breaking reduction, p. 2), and §3 (Observation 3, Propositions 4 and 5, and Proof of Theorem 1, pp. 3–4).
 
+<a id="ruszinko1994"></a>
+## ruszinko1994
+
+Miklós Ruszinkó.
+"On the Upper Bound of the Size of the $r$-Cover-Free Families."
+*Journal of Combinatorial Theory, Series A* 66(2), 302–310, 1994. https://doi.org/10.1016/0097-3165(94)90067-1 ; open-access published PDF hosted at MTA REAL (https://real.mtak.hu/8000/1/On%20the%20upper%20bound%20of%20the%20size%20of%20the%20r-cover-free%20families.pdf, 9 pp., SHA-256 `3191ad5afba282f369c3e44899269e3bd6d0dce8e16c2c2de20db2a6c1cdd8e7`).
+Library bibliography key `Ruszinko1994`.
+Inspected the REAL MTA published PDF on 2026-12-01 UTC: §2 (p. 303) defines `r`-cover-free families (without a `|F| ≥ r + 1` requirement) and `T(r, n)`, and eq. (2) (p. 304) quotes D'yachkov–Rykov's upper bound as `log T(r, n) / n ≤ c₃ · log r / r²` for some absolute constant `c₃` and any `n`; §3, Lemma 3.3 (p. 307) gives the set-compression peeling step; and §3, Theorem 3.1, eq. (6) (p. 307; proof pp. 307–308; "for `n` sufficiently large" in Abstract, p. 302 and §2, p. 303) proves `log₂ T(r, n) / n ≤ 8 log₂ r / r²`.
+[SetFamily/CoverFree.lean](../CslibFrontier/Foundations/Combinatorics/SetFamily/CoverFree.lean) proves a library-original non-asymptotic explicit-constant bound `(1 / 64) * r ^ 2 * log₂ |F| / log₂ r ≤ |S|` (`log₂ |F| / |S| ≤ 64 log₂ r / r²`) for all finite `S`, `2 ≤ r`, and `r ^ 2 ≤ |F|` (`coverFree_groundSet_lower`, where `IsRCoverFree` includes an added `r + 1 ≤ |F|` non-degeneracy guard), together with the singleton boundary counterexample showing `r + 1 ≤ |F|` does not suffice (`coverFree_boundary_counterexample`); it does not formalize Theorem 3.1's `8×` tighter asymptotic constant `8 log₂ r / r²`.
+
 <a id="saglam27"></a>
 ## saglam27
 
@@ -6069,6 +6142,15 @@ Perspectives in Mathematical Logic, Springer, 1987. https://doi.org/10.1007/978-
 It is cited as a standard reference for oracle computations, the use principle and finite extension constructions.
 No chapter or theorem locator is claimed.
 
+<a id="srivastava2025"></a>
+## srivastava2025
+
+Shashank Srivastava.
+"Improved List Size for Folded Reed-Solomon Codes."
+*Proceedings of the 2025 Annual ACM-SIAM Symposium on Discrete Algorithms (SODA)*, 2040–2050, SIAM, 2025. https://doi.org/10.1137/1.9781611978322.64 ; preprint arXiv:2410.09031v1 (11 October 2024), https://arxiv.org/abs/2410.09031 . The library's key is `Srivastava2025`.
+Checked firsthand on 2026-12-01 against the arXiv:2410.09031v1 PDF (`2410.09031.pdf`, SHA-256 `58b0f58b32b193a53d11ec8fff6d546965e99dc4994f41cb51fa7d9b006f7d74`): Definition 3.3 (p. 5, open list `L(g, η) = {h ∈ C : Δ(g, h) < η}`) and Lemma 4.1 (p. 6, `|H ∩ L(g, (k / (k + 1)) * Δ)| ≤ k` for a one-dimensional affine subspace `H ⊆ C` and `k ≥ 1`), formalized in arbitrary-field/direction form in [CertificateBound.lean](../CslibFrontier/Foundations/Data/Code/ListDecoding/CertificateBound.lean) (`Cslib.Code.encard_affine_line_inter_lt_le`, `Cslib.Code.isListDecodable_affine_line`).
+Conference metadata (DOI and SODA 2025 pagination) was verified against Crossref on 2026-12-01; the published SODA proceedings PDF was not inspected.
+
 <a id="stanley13"></a>
 ## stanley13
 
@@ -6135,6 +6217,16 @@ Michel Talagrand, “Are Many Small Sets Explicitly Small?”, STOC 2010.
 Proposition 6.2 on p. 6 converts a small cover into a witness for weak smallness.
 In the [author manuscript](https://michel.talagrand.net/preprints/small.pdf), Proposition 6.7 on p. 7 relates weak smallness to the existence of a spread probability measure supported on the family.
 The proofs on pp. 10–11 give the equivalence of Conjectures 7.8 and 7.11 and derive Conjecture 7.3 with half the constant from Conjecture 7.8.
+
+<a id="tamo2024"></a>
+## tamo2024
+
+Itzhak Tamo.
+"Tighter List-Size Bounds for List-Decoding and Recovery of Folded Reed-Solomon and Multiplicity Codes."
+*IEEE Transactions on Information Theory* 70(12), 8659–8668, 2024. https://doi.org/10.1109/TIT.2024.3402171 ; preprint arXiv:2312.17097v1 (28 December 2023), https://arxiv.org/abs/2312.17097 . The library's key is `Tamo2024`.
+Checked firsthand on 2026-12-01 against the arXiv:2312.17097v1 PDF (`2312.17097.pdf`, SHA-256 `298c9f1e760982cd7cb5e2fcf07a8a96a1cd11cb997823071b7e8381a738f599`): Section 2.1 (p. 6, closed-ball list-decoding definition `dist(c, w) ≤ ρ`), Lemma 3.1 (p. 8, `(ℓ / ε)^r` list-size bound for a linear code of relative minimum distance `δ` whose list at radius `δ - ε` lies in an `r`-dimensional subspace), and Observation 3.2 (p. 8).
+[CertificateBound.lean](../CslibFrontier/Foundations/Data/Code/ListDecoding/CertificateBound.lean) (`Cslib.Code.encard_affineSubspace_inter_le_of_finrank_le`, `Cslib.Code.isListDecodable_of_forall_affineSubspace_finrank_le`) formalizes the combinatorial list-decoding (`ℓ = 1`) bound over arbitrary fields and affine subspaces; list recovery (`ℓ > 1`) and the randomized pruning algorithm of Lemma 3.1 are not formalized.
+Journal metadata (DOI, volume, issue, and pages) was verified against Crossref on 2026-12-01; the published IEEE PDF was not inspected.
 
 <a id="tardosvazirani07"></a>
 ## tardosvazirani07

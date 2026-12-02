@@ -60,7 +60,7 @@ theorem UnitarySpaceCircuitDescription.gates_length_le_encoding_length
     D.gates.length ≤ (encUnitarySpaceCircuitDescription D).length := by
   have h := length_le_length_encList encPhaseGateCode D.gates
   simp only [encUnitarySpaceCircuitDescription_apply, encUnitarySpaceCircuitDescriptionFields,
-    length_encPair]
+    length_encProd]
   omega
 
 /-- A circuit family with a shared space budget for the classical generator and quantum

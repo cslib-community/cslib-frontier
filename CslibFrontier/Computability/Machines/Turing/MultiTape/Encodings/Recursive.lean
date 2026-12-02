@@ -246,7 +246,7 @@ open ComputableInPolyTime
 private theorem scanStep_polyTime {encToken : τ ↪ List Bool} {arity : τ → ℕ}
     (harity : ComputableInPolyTime arity encToken encUnary) :
     ComputableInPolyTime (fun p : ScanState × τ => scanStep arity p.1 p.2)
-      (encPair encScanState encToken) encScanState := by
+      (encProd encScanState encToken) encScanState := by
   have hs := fst encScanState encToken
   have hp := encScanState_pending_polyTime hs
   have hc := encScanState_consumed_polyTime hs
@@ -271,7 +271,7 @@ private theorem scan_polyTime {encToken : τ ↪ List Bool} {arity : τ → ℕ}
   have hi := (List.length_take_le' i tokens).trans
     (SizedListEncoding.length_le (encA := encToken) (encL := encList encToken) tokens)
   have hm := Nat.mul_le_mul_left maximum hi
-  simp only [encScanState_apply, encScanStateFields, length_encPair,
+  simp only [encScanState_apply, encScanStateFields, length_encProd,
     encUnary_apply, List.length_replicate] at hp hc ⊢
   rw [Nat.add_mul, Nat.one_mul, Nat.mul_assoc]
   omega
@@ -283,11 +283,11 @@ theorem splitTree_polyTime {encToken : τ ↪ List Bool} {arity : τ → ℕ}
     (harity : ComputableInPolyTime arity encToken encUnary)
     {maximum : ℕ} (hmax : ∀ token, arity token ≤ maximum) :
     ComputableInPolyTime (splitTree arity) (encList encToken)
-      (encOption (encPair (encList encToken) (encList encToken))) := by
+      (encOption (encProd (encList encToken) (encList encToken))) := by
   have hs := scan_polyTime harity hmax
   have hp := encScanState_pending_polyTime hs
   have hc := encScanState_consumed_polyTime hs
-  have hout := (optionSome (encPair (encList encToken) (encList encToken))).comp
+  have hout := (optionSome (encProd (encList encToken) (encList encToken))).comp
     ((listTakeWithInput id' hc).prod (listDropWithInput id' hc))
   apply (ite_decide (unary_decide_eq hp (const 0)) hout (const none)).of_enc_eq
   intro tokens
@@ -302,10 +302,10 @@ theorem isTree_polyTime {encToken : τ ↪ List Bool} {arity : τ → ℕ}
     {maximum : ℕ} (hmax : ∀ token, arity token ≤ maximum) :
     ComputableInPolyTime (isTree arity) (encList encToken) encBool := by
   have hrest : ComputableInPolyTime (fun p : List τ × (List τ × List τ) => p.2.2)
-      (encPair (encList encToken) (encPair (encList encToken) (encList encToken)))
+      (encProd (encList encToken) (encProd (encList encToken) (encList encToken)))
       (encList encToken) :=
     (snd (encList encToken) (encList encToken)).comp
-      (snd (encList encToken) (encPair (encList encToken) (encList encToken)))
+      (snd (encList encToken) (encProd (encList encToken) (encList encToken)))
   exact optionElimWithInput (splitTree_polyTime harity hmax) (const false)
     ((listIsEmpty (encA := encToken) (encL := encList encToken)).comp hrest)
 

@@ -22,7 +22,7 @@ import CslibFrontier.Tactic.ValidProg
 
 Implements three linear-time Word-RAM graph primitives over stride-4 `IndexedEdge` layouts and
 undirected CSR graphs, reusing `ArrayOps.fillConstProg`, `Memory.allocBlockDirty`,
-`Memory.FramedTriple`, `LoopFrame.iterate_potential_spec`, and
+`Memory.FramedTriple`, `FramedTriple.iterate_state_potential`, and
 `LoopFrame.boundedWhile_potential_spec`.
 
 ## Main definitions
@@ -414,24 +414,14 @@ private theorem ccRelax_spec {w n offBase adjBase compBase queueBase cid startJ 
           hcsr.congr (fun a _ ha => hframe a (by omega)) (fun a _ ha => hframe a (by omega))
         have hs1 : t.mem (offBase + u.val) = startJ := by rw [hframe _ (by omega), hslice_start]
         have hs2 : t.mem (offBase + u.val + 1) = endJ := by rw [hframe _ (by omega), hslice_end]
-        have hmem_slice : (t.mem (adjBase + 2 * (startJ + k)),
-            t.mem (adjBase + 2 * (startJ + k) + 1)) ∈
-            (List.range (t.mem (offBase + u.val + 1) - t.mem (offBase + u.val))).map (fun k' =>
-              let p := t.mem (offBase + u.val) + k'
-              (t.mem (adjBase + 2 * p), t.mem (adjBase + 2 * p + 1))) :=
-          List.mem_map.mpr ⟨k, List.mem_range.mpr (by rw [hs1, hs2]; exact hk), by rw [hs1]⟩
-        obtain ⟨eIdx, _, h_uv⟩ := (hcsr_t.mem_slice_iff u _ _).mp hmem_slice
-        have hv_lt : t.mem (adjBase + 2 * (startJ + k)) < n := by
-          rcases h_uv with ⟨_, hveq⟩ | ⟨_, hueq⟩
-          · rw [← hveq]; exact (es[eIdx.val]'eIdx.isLt).v.isLt
-          · rw [← hueq]; exact (es[eIdx.val]'eIdx.isLt).u.isLt
-        let v : Fin n := ⟨t.mem (adjBase + 2 * (startJ + k)), hv_lt⟩
+        obtain ⟨eIdx, x, hx, -, h_uv⟩ := hcsr_t.slot u (p := startJ + k) (by rw [hs1]; omega)
+          (by rw [hs2]; omega)
+        let v : Fin n := ⟨t.mem (adjBase + 2 * (startJ + k)), hx ▸ x.isLt⟩
         have hrel_uv : (edgePartition (es.map IndexedEdge.toWeighted)).rel u v = true := by
-          rcases h_uv with ⟨rfl, hveq⟩ | ⟨rfl, hueq⟩
-          · rw [show v = (es[eIdx.val]'eIdx.isLt).v from Fin.ext hveq.symm]
-            exact rel_of_indexedEdge _ (List.getElem_mem eIdx.isLt)
-          · rw [show v = (es[eIdx.val]'eIdx.isLt).u from Fin.ext hueq.symm]
-            exact (edgePartition _).symm (rel_of_indexedEdge _ (List.getElem_mem eIdx.isLt))
+          rw [show v = x from Fin.ext hx]
+          rcases h_uv with ⟨hu', hx'⟩ | ⟨hu', hx'⟩ <;> rw [← hu', ← hx']
+          · exact rel_of_indexedEdge _ (List.getElem_mem eIdx.isLt)
+          · exact (edgePartition _).symm (rel_of_indexedEdge _ (List.getElem_mem eIdx.isLt))
         have hrel_rv := (edgePartition _).trans hr_rel hrel_uv
         have hq_len_le : q.length ≤ n := by simpa only [Fintype.card_fin] using hb.nd.length_le_card
         have hnb_eq : t.mem (adjBase + 2 * (startJ + k)) = v.val := rfl
@@ -490,15 +480,12 @@ private theorem ccRelax_spec {w n offBase adjBase compBase queueBase cid startJ 
         ⟨startJ, q₀.length⟩)).mem (adjBase + 2 * (startJ + k)) = w'.val → w' ∈ q₁ :=
     fun w' k hk h =>
       let ⟨v', hv', hv'_q⟩ := hvis₁ k hk; (Fin.ext (hv'.symm.trans h) : v' = w') ▸ hv'_q
-  exact ⟨fun heu => by
-    obtain ⟨k, hk, hp⟩ := List.mem_map.mp
-      ((hcsr'.mem_slice_iff u (es[i]'hi).v.val i).mpr ⟨⟨i, hi⟩, rfl, .inl ⟨heu, rfl⟩⟩)
-    rw [List.mem_range, hs_end, he_end] at hk; rw [hs_end] at hp
-    exact hmem_v _ k hk (congrArg Prod.fst hp), fun hev => by
-    obtain ⟨k, hk, hp⟩ := List.mem_map.mp
-      ((hcsr'.mem_slice_iff u (es[i]'hi).u.val i).mpr ⟨⟨i, hi⟩, rfl, .inr ⟨hev, rfl⟩⟩)
-    rw [List.mem_range, hs_end, he_end] at hk; rw [hs_end] at hp
-    exact hmem_v _ k hk (congrArg Prod.fst hp)⟩
+  have hslot : ∀ x : Fin n, ((es[i]'hi).u = u ∧ (es[i]'hi).v = x) ∨
+      ((es[i]'hi).v = u ∧ (es[i]'hi).u = x) → x ∈ q₁ := fun x hx => by
+    obtain ⟨p, hp₁, hp₂, hp, -⟩ := hcsr'.exists_slot u x ⟨i, hi⟩ hx
+    rw [hs_end] at hp₁; rw [he_end] at hp₂
+    exact hmem_v x (p - startJ) (by omega) (by rwa [Nat.add_sub_cancel' hp₁])
+  exact ⟨fun heu => hslot _ (.inl ⟨heu, rfl⟩), fun hev => hslot _ (.inr ⟨hev, rfl⟩)⟩
 
 private structure BfsCfg where
   offBase : ℕ
@@ -871,7 +858,7 @@ private theorem ccOuter_spec {w n offBase adjBase compBase queueBase : ℕ}
   let pot (_ : ℕ) (st : OuterPos) (t : Memory.State) : ℕ :=
     ccPot (n := n) offBase compBase queueBase st.cid 0 t.mem
   let inv (k : ℕ) (st : OuterPos) (t : Memory.State) : Prop :=
-    t.frontier = s.frontier ∧ Memory.WellFormed w t ∧ (∀ a, a < compBase → t.mem a = s.mem a) ∧
+    t.frontier = s.frontier ∧ Memory.WellFormed w t ∧
     ∃ cid : ℕ, st = ⟨k, cid⟩ ∧ cid ≤ k ∧
       (∀ x : Fin n, t.mem (compBase + x.val) = n ∨ t.mem (compBase + x.val) < cid) ∧
       (∀ x : Fin n, x.val < k → t.mem (compBase + x.val) < cid) ∧
@@ -879,98 +866,78 @@ private theorem ccOuter_spec {w n offBase adjBase compBase queueBase : ℕ}
       ∀ x : Fin n, t.mem (compBase + x.val) < cid →
         ∀ y : Fin n, (edgePartition (es.map IndexedEdge.toWeighted)).rel x y = true ↔
           t.mem (compBase + y.val) = t.mem (compBase + x.val)
-  obtain ⟨hsafe, hv, hm_pot, hmod, hfr, hwf', _, cid, hres_eq, hcid_le, _, hvis_all, hsurj_all,
-      hconn_all⟩ := iterate_potential_spec ccOuterStep ccOuterStepSafe w cfg 3 n inv pot S
-      (fun k hk st t ⟨htfr, hwt, hframe, cid, hst_eq, hcid_le, hcr, hvis, hsurj, hconn⟩ => by
-        subst st
-        have hcsr_t : HoldsUndirCSR offBase adjBase es t.mem :=
-          hcsr.congr (fun a _ ha => hframe a (by omega)) (fun a _ ha => hframe a (by omega))
-        have hconn' : ∀ x : Fin n, t.mem (compBase + x.val) < cid →
-            ∀ y : Fin n, (edgePartition (es.map IndexedEdge.toWeighted)).rel x y = true →
-              t.mem (compBase + y.val) = t.mem (compBase + x.val) := fun x hx y hxy =>
-          (hconn x hx y).mp hxy
-        let stepProg := ccOuterStep (cfg, ⟨k, cid⟩)
-        by_cases hcv : t.mem (compBase + k) = n
-        · let r : Fin n := ⟨k, hk⟩
-          obtain ⟨hsafe_bw, hv_bw, hmod_bw, hfr_bw, hwf', hm_pot, hold_bw, hcr', hrel'⟩ :=
-            @ccBfs_spec w n offBase adjBase compBase queueBase cid es r t h16 hwt hfit_n1 hfit_2m1
-              hcsr_t hoff_lt hadj_lt hcomp_lt (by rw [htfr]; exact hq_lt) (by omega) hcr hconn' hcv
-          let mem₁ := Function.update t.mem (compBase + k) cid
-          let s₀ : Memory.State := ⟨Function.update mem₁ queueBase k, t.frontier⟩
-          let bwProg := boundedWhile (fun (_ : BfsCfg) (b : BfsPos) => b.edgePos < b.tail)
-            ccBfsStep ⟨offBase, adjBase, compBase, queueBase, n, cid⟩ n ⟨0, 1⟩
-          have hft_bw : Memory.FramedTriple w s₀ bwProg (memoryCost bwProg s₀)
-              (Set.Ico compBase t.frontier) fun r' t' =>
-                r' = (Memory.spec 0).clientResult s₀ bwProg ∧
-                  t' = (Memory.spec 0).clientState s₀ bwProg :=
-            framedTriple_iff_realization.mpr ⟨hv_bw, le_rfl, hmod_bw, rfl, rfl⟩
-          have hsafe : ccOuterStepSafe w (cfg, ⟨k, cid⟩) t := by
-            dsimp only [ccOuterStepSafe, cfg]
-            exact ⟨h16, hfit_n1.of_le (by omega), hfit_n1.of_le (by omega), by rw [htfr]; omega,
-              fun _ => ⟨by rw [htfr]; omega, hsafe_bw⟩⟩
-          obtain ⟨hvh, hcost, hmod_step, hres, hst⟩ := (framedTriple_iff_realization (w := w)
-            (s := t) (p := stepProg) (c := 3 + memoryCost bwProg s₀) (S := S) (Q := fun r' t' =>
-              r' = ⟨k + 1, cid + 1⟩ ∧ t' = (Memory.spec 0).clientState s₀ bwProg)).mp
-            (by unfold stepProg ccOuterStep; dsimp only [cfg]; framed_triple)
-          refine ⟨hsafe, hvh, ?_, hmod_step, by rw [hst]; exact hfr_bw.trans htfr,
-            by rw [hst]; exact hwf', fun a ha => (hmod_step.mem_eq_of_not_mem
-              (by omega) (by region_omega)).trans (hframe a ha),
-            cid + 1, hres, by omega, fun x => by rw [hst]; exact hcr' x, fun x hx => ?_,
-            fun c hc => ?_, fun x hx y => ?_⟩
-          · rw [hst, hres]
-            dsimp only [stepProg, s₀, mem₁, bwProg, pot, r] at hcost hm_pot ⊢; omega
-          · rw [hst]; by_cases hxk : x.val < k
-            · have hx_old := hvis x hxk; have hhold := (hold_bw x).2 hx_old
-              dsimp only [s₀, mem₁, bwProg, r] at hhold ⊢; omega
-            · have hxr : x = r := Fin.ext (by dsimp only [r]; omega)
-              subst hxr; have hr_cid := (hrel' r).mpr ((edgePartition _).refl r)
-              dsimp only [s₀, mem₁, bwProg, r] at hr_cid ⊢; omega
-          · rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hc) with hc_lt | rfl
-            · obtain ⟨x, hx⟩ := hsurj c hc_lt
-              exact ⟨x, by rw [hst, (hold_bw x).2 (by omega), hx]⟩
-            · exact ⟨r, by rw [hst]; exact (hrel' r).mpr ((edgePartition _).refl r)⟩
-          · rw [hst] at hx ⊢
-            rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hx) with hx_lt | hx_eq
-            · have hx_old := (hold_bw x).1.mp hx_lt; have hconn_xy := hconn x hx_old y
-              refine ⟨fun hxy => ?_, fun heq => ?_⟩
-              · have hy_old := hconn_xy.mp hxy
-                rw [(hold_bw y).2 (by omega), (hold_bw x).2 hx_old, hy_old]
-              · have hy_old := (hold_bw y).1.mp (heq ▸ hx_lt)
-                rw [(hold_bw y).2 hy_old, (hold_bw x).2 hx_old] at heq; exact hconn_xy.mpr heq
-            · rw [hx_eq]; have hrx := (hrel' x).mp hx_eq
-              exact ⟨fun hxy => (hrel' y).mpr ((edgePartition _).trans hrx hxy),
-                fun hy => (edgePartition _).trans ((edgePartition _).symm hrx) ((hrel' y).mp hy)⟩
-        · have hc_lt : t.mem (compBase + k) < cid := (hcr ⟨k, hk⟩).elim (fun h => absurd h hcv) id
-          have hsafe : ccOuterStepSafe w (cfg, ⟨k, cid⟩) t := by
-            dsimp only [ccOuterStepSafe, cfg]
-            exact ⟨h16, hfit_n1.of_le (by omega), hfit_n1.of_le (by omega), by rw [htfr]; omega,
-              fun h => absurd h hcv⟩
-          obtain ⟨hvh, hcost, hmod_step, hres, hst⟩ := (framedTriple_iff_realization (w := w)
-            (s := t) (p := stepProg) (c := 1) (S := S)
-            (Q := fun r' t' => r' = ⟨k + 1, cid⟩ ∧ t' = t)).mp
-            (by
-              unfold stepProg ccOuterStep; dsimp only [cfg]
-              exact Memory.FramedTriple.read_bind (by omega) (Memory.FramedTriple.ite
-                (fun h => absurd h hcv) fun _ => Memory.FramedTriple.pure ⟨rfl, rfl⟩))
-          refine ⟨hsafe, hvh, by rw [hst, hres]; dsimp only [stepProg, pot] at hcost ⊢; omega,
-            hmod_step, by rw [hst]; exact htfr,
-            by rw [hst]; exact hwt, fun a ha => by rw [hst]; exact hframe a ha, cid, hres, by omega,
-            fun x => by rw [hst]; exact hcr x, fun x hx => ?_,
-            fun c hc => let ⟨x, hx⟩ := hsurj c hc; ⟨x, by rw [hst]; exact hx⟩,
-            fun x hx y => by rw [hst] at hx ⊢; exact hconn x hx y⟩
-          rw [hst]; by_cases hxk : x.val < k
-          · exact hvis x hxk
-          · exact (Fin.ext (by dsimp only; omega) : x = ⟨k, hk⟩) ▸ hc_lt)
-      ⟨0, 0⟩ s ⟨rfl, hwf, fun _ _ => rfl, 0, rfl, le_rfl, fun x => .inl (hinit x),
-        fun _ h => absurd h (Nat.not_lt_zero _), fun _ h => absurd h (Nat.not_lt_zero _),
-        fun _ h => absurd h (Nat.not_lt_zero _)⟩
   have hpot0 : pot 0 ⟨0, 0⟩ s = 4 * n + 8 * es.length := ccPot_zero hcsr hinit
-  have hm : memoryCost (iterate ccOuterStep cfg n ⟨0, 0⟩) s ≤ 7 * n + 8 * es.length := by
-    dsimp only [pot] at hm_pot hpot0; omega
-  refine ⟨hsafe, framedTriple_iff_realization.mpr ⟨hv, hm, hmod, hfr, hwf', by rw [hres_eq],
-    by rw [hres_eq]; exact hcid_le, fun x => by rw [hres_eq]; exact hvis_all x x.isLt,
-    fun c hc => by rw [hres_eq] at hc; exact hsurj_all c hc,
-    fun x y => by rw [eq_comm]; exact (hconn_all x (hvis_all x x.isLt) y).symm⟩⟩
+  refine And.imp_right (fun h => h.mono (by omega) fun _ _ => id)
+    (Memory.FramedTriple.iterate_state_potential (B := 3) (S := S) pot inv
+      ⟨rfl, hwf, 0, rfl, le_rfl, fun x => .inl (hinit x), fun _ h => absurd h (Nat.not_lt_zero _),
+        fun _ h => absurd h (Nat.not_lt_zero _), fun _ h => absurd h (Nat.not_lt_zero _)⟩ ?_ ?_)
+  · rintro k hk _ t ⟨htfr, hwt, cid, rfl, hcid_le, hcr, hvis, hsurj, hconn⟩ hm
+    have hcsr_t : HoldsUndirCSR offBase adjBase es t.mem :=
+      hcsr.congr (fun a _ ha => hm.mem_eq_of_not_mem (by omega) (by region_omega))
+        (fun a _ ha => hm.mem_eq_of_not_mem (by omega) (by region_omega))
+    have hconn' : ∀ x : Fin n, t.mem (compBase + x.val) < cid →
+        ∀ y : Fin n, (edgePartition (es.map IndexedEdge.toWeighted)).rel x y = true →
+          t.mem (compBase + y.val) = t.mem (compBase + x.val) := fun x hx y hxy =>
+      (hconn x hx y).mp hxy
+    by_cases hcv : t.mem (compBase + k) = n
+    · let r : Fin n := ⟨k, hk⟩
+      obtain ⟨hsafe_bw, hv_bw, hmod_bw, hfr_bw, hwf', hm_pot, hold_bw, hcr', hrel'⟩ :=
+        @ccBfs_spec w n offBase adjBase compBase queueBase cid es r t h16 hwt hfit_n1 hfit_2m1
+          hcsr_t hoff_lt hadj_lt hcomp_lt (by rw [htfr]; exact hq_lt) (by omega) hcr hconn' hcv
+      let mem₁ := Function.update t.mem (compBase + k) cid
+      let s₀ : Memory.State := ⟨Function.update mem₁ queueBase k, t.frontier⟩
+      let bwProg := boundedWhile (fun (_ : BfsCfg) (b : BfsPos) => b.edgePos < b.tail)
+        ccBfsStep ⟨offBase, adjBase, compBase, queueBase, n, cid⟩ n ⟨0, 1⟩
+      have hft_bw : Memory.FramedTriple w s₀ bwProg (memoryCost bwProg s₀)
+          (Set.Ico compBase t.frontier) fun r' t' =>
+            r' = (Memory.spec 0).clientResult s₀ bwProg ∧
+              t' = (Memory.spec 0).clientState s₀ bwProg :=
+        framedTriple_iff_realization.mpr ⟨hv_bw, le_rfl, hmod_bw, rfl, rfl⟩
+      have hsafe : ccOuterStepSafe w (cfg, ⟨k, cid⟩) t := by
+        dsimp only [ccOuterStepSafe, cfg]
+        exact ⟨h16, hfit_n1.of_le (by omega), hfit_n1.of_le (by omega), by rw [htfr]; omega,
+          fun _ => ⟨by rw [htfr]; omega, hsafe_bw⟩⟩
+      refine ⟨hsafe, 3 + memoryCost bwProg s₀, ?_⟩
+      unfold ccOuterStep; dsimp only [cfg]
+      framed_triple
+      refine ⟨⟨hfr_bw.trans htfr, hwf', cid + 1, rfl, by omega, hcr', fun x hx => ?_,
+        fun c hc => ?_, fun x hx y => ?_⟩, by
+          dsimp only [s₀, mem₁, bwProg, pot, r] at hm_pot ⊢; omega⟩
+      · by_cases hxk : x.val < k
+        · have hx_old := hvis x hxk; have hhold := (hold_bw x).2 hx_old
+          dsimp only [s₀, mem₁, bwProg, r] at hhold ⊢; omega
+        · have hxr : x = r := Fin.ext (by dsimp only [r]; omega)
+          subst hxr; have hr_cid := (hrel' r).mpr ((edgePartition _).refl r)
+          dsimp only [s₀, mem₁, bwProg, r] at hr_cid ⊢; omega
+      · rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hc) with hc_lt | rfl
+        · obtain ⟨x, hx⟩ := hsurj c hc_lt
+          exact ⟨x, by rw [(hold_bw x).2 (by omega), hx]⟩
+        · exact ⟨r, (hrel' r).mpr ((edgePartition _).refl r)⟩
+      · rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hx) with hx_lt | hx_eq
+        · have hx_old := (hold_bw x).1.mp hx_lt; have hconn_xy := hconn x hx_old y
+          refine ⟨fun hxy => ?_, fun heq => ?_⟩
+          · have hy_old := hconn_xy.mp hxy
+            rw [(hold_bw y).2 (by omega), (hold_bw x).2 hx_old, hy_old]
+          · have hy_old := (hold_bw y).1.mp (heq ▸ hx_lt)
+            rw [(hold_bw y).2 hy_old, (hold_bw x).2 hx_old] at heq; exact hconn_xy.mpr heq
+        · rw [hx_eq]; have hrx := (hrel' x).mp hx_eq
+          exact ⟨fun hxy => (hrel' y).mpr ((edgePartition _).trans hrx hxy),
+            fun hy => (edgePartition _).trans ((edgePartition _).symm hrx) ((hrel' y).mp hy)⟩
+    · have hc_lt : t.mem (compBase + k) < cid := (hcr ⟨k, hk⟩).elim (fun h => absurd h hcv) id
+      have hsafe : ccOuterStepSafe w (cfg, ⟨k, cid⟩) t := by
+        dsimp only [ccOuterStepSafe, cfg]
+        exact ⟨h16, hfit_n1.of_le (by omega), hfit_n1.of_le (by omega), by rw [htfr]; omega,
+          fun h => absurd h hcv⟩
+      refine ⟨hsafe, 1, ?_⟩
+      unfold ccOuterStep; dsimp only [cfg]
+      refine .read_bind (by omega) (.ite (fun h => absurd h hcv) fun _ => .pure ⟨⟨htfr, hwt,
+        cid, rfl, by omega, hcr, fun x hx => ?_, hsurj, hconn⟩, by dsimp only [pot]; omega⟩)
+      by_cases hxk : x.val < k
+      · exact hvis x hxk
+      · exact (Fin.ext (by dsimp only; omega) : x = ⟨k, hk⟩) ▸ hc_lt
+  · rintro _ t ⟨hfr, hwf', cid, rfl, hcid_le, -, hvis_all, hsurj_all, hconn_all⟩ -
+    exact ⟨hfr, hwf', rfl, hcid_le, fun x => hvis_all x x.isLt, hsurj_all,
+      fun x y => by rw [eq_comm]; exact (hconn_all x (hvis_all x x.isLt) y).symm⟩
 
 /-! ## `connectedComponentsProg`: Program, Realization, and Framed Specification -/
 

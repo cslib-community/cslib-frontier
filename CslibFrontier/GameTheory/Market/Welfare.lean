@@ -229,6 +229,21 @@ theorem HasConvexPreferences.of_quasiconcaveOn {u : (G → ℝ) → ℝ}
     (lt_min hb₁.2 hb₂.2).trans_le
       (hq _ ⟨hb₁.1, min_le_left _ _⟩ ⟨hb₂.1, min_le_right _ _⟩ ha hc hac).2⟩
 
+/-- Convex strictly-preferred upper contour sets imply quasiconcavity on `ℝ_+^G`. -/
+theorem HasConvexPreferences.quasiconcaveOn {u : (G → ℝ) → ℝ}
+    (hconv : HasConvexPreferences u) :
+    QuasiconcaveOn ℝ {b : G → ℝ | ∀ g, 0 ≤ b g} u := by
+  intro c x hx y hy a b ha hb hab
+  refine ⟨fun g => add_nonneg (mul_nonneg ha (hx.1 g)) (mul_nonneg hb (hy.1 g)), ?_⟩
+  by_contra! hlt
+  let z := a • x + b • y
+  have hz_nn : ∀ g, 0 ≤ z g := fun g => add_nonneg (mul_nonneg ha (hx.1 g)) (mul_nonneg hb (hy.1 g))
+  have hx' : x ∈ {w : G → ℝ | (∀ g, 0 ≤ w g) ∧ u z < u w} :=
+    ⟨hx.1, lt_of_lt_of_le hlt hx.2⟩
+  have hy' : y ∈ {w : G → ℝ | (∀ g, 0 ≤ w g) ∧ u z < u w} :=
+    ⟨hy.1, lt_of_lt_of_le hlt hy.2⟩
+  exact lt_irrefl (u z) ((hconv hz_nn) hx' hy' ha hb hab).2
+
 theorem HasConvexPreferences.of_concaveOn {u : (G → ℝ) → ℝ}
     (hc : ConcaveOn ℝ {b : G → ℝ | ∀ g, 0 ≤ b g} u) :
     HasConvexPreferences u := by
@@ -426,14 +441,8 @@ at most the market value of total supply. -/
 theorem IsFeasibleAllocation.sum_expenditure_le_totalSupply
     {E : ExchangeMarket I G} {x : I → G → ℝ} {p : G → ℝ}
     (hx : E.IsFeasibleAllocation x) (hp : ∀ g, 0 ≤ p g) :
-    ∑ i : I, expenditure p (x i) ≤ expenditure p E.totalSupply := by
-  calc
-    ∑ i : I, expenditure p (x i) = ∑ g : G, p g * ∑ i : I, x i g := by
-      simp only [expenditure_eq_sum, mul_sum]
-      exact sum_comm
-    _ ≤ ∑ g : G, p g * E.totalSupply g :=
-      sum_le_sum fun g _ => mul_le_mul_of_nonneg_left (hx.2 g) (hp g)
-    _ = expenditure p E.totalSupply := (expenditure_eq_sum p E.totalSupply).symm
+    ∑ i : I, expenditure p (x i) ≤ expenditure p E.totalSupply :=
+  sum_expenditure_le hp hx.2
 
 /-- For any feasible allocation `x` and nonnegative price vector `p`, zero aggregate excess-demand
 value `expenditure p (E.excessDemand x) = 0` forces pointwise complementary slackness
@@ -590,8 +599,8 @@ theorem exists_priceQuasiEquilibrium_reendow_of_isParetoOptimal [Nonempty I]
   have hexp_excess : ∀ y : I → G → ℝ,
       expenditure p (fun g => (∑ i : I, y i g) - E.totalSupply g) =
         (∑ i : I, expenditure p (y i)) - expenditure p E.totalSupply := fun y => by
-    simp only [expenditure_eq_sum, mul_sub, sum_sub_distrib, mul_sum]
-    rw [sum_comm]
+    rw [← expenditure_sum, ← expenditure_sub]
+    rfl
   -- Approximate `x` via `exists_forall_lt_sum_expenditure_sub_le` to extract supply-value
   -- exhaustion and individual quasi-demands.
   have hsum_ge : expenditure p E.totalSupply ≤ ∑ i : I, expenditure p (x i) := by

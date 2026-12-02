@@ -121,8 +121,8 @@ example : (forwardEavesdrop.toDirect id id).IsPPT :=
 /-- Native fair-coin Schnorr key generation (`schnorrSigKeyGen`) is uniformly strict PPT in
 `(n, d)`, and `encodeSchnorrVerify` accepts an honest conversation `(t, c, z) = (2 ^ 4 = 16, 1, 7)`
 on `d23` under public key `2 ^ 3 = 8`. -/
-example : IsPPTOn (encPair encUnary schnorrGroups.encDesc)
-    (encPair encBits encBits)
+example : IsPPTOn (encProd encUnary schnorrGroups.encDesc)
+    (encProd encBits encBits)
     (fun p : ℕ × schnorrGroups.Desc => schnorrGroups.schnorrSigKeyGen p.1 p.2) :=
   schnorrGroups.isPPTOn_schnorrSigKeyGen
 
@@ -133,13 +133,13 @@ example :
 
 /-- Both the native direct-attack experiment and the native eavesdropping experiment are uniformly
 strict PPT on `(n, d)` for strict-PPT adversaries. -/
-example : IsPPTOn (encPair encUnary schnorrGroups.encDesc) encBool
+example : IsPPTOn (encProd encUnary schnorrGroups.encDesc) encBool
     (fun p : ℕ × schnorrGroups.Desc =>
       schnorrGroups.schnorrDirectProbExperiment id silent p.1 p.2) :=
   schnorrGroups.isPPTOn_schnorrDirectProbExperiment
     (ComputableInPolyTime.of_eq fun _ => rfl) silent_isPPT
 
-example : IsPPTOn (encPair encUnary schnorrGroups.encDesc) encBool
+example : IsPPTOn (encProd encUnary schnorrGroups.encDesc) encBool
     (fun p : ℕ × schnorrGroups.Desc =>
       schnorrGroups.schnorrEavesdropProbExperiment id id forwardEavesdrop p.1 p.2) :=
   schnorrGroups.isPPTOn_schnorrEavesdropProbExperiment

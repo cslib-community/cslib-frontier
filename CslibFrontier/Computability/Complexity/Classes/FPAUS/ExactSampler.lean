@@ -125,16 +125,16 @@ structure ConditionalWalkState (α : Type) where
 @[expose]
 def encConditionalWalkState {α : Type} (enc : α ↪ List Bool) :
     ConditionalWalkState α ↪ List Bool :=
-  ⟨fun s => encPair enc (encPair encNat (encPair encBits encBool))
+  ⟨fun s => encProd enc (encProd encNat (encProd encBits encBool))
       (s.node, s.countVal, s.revBits, s.active),
    fun x y h => by
-     have h' := (encPair enc (encPair encNat (encPair encBits encBool))).injective h
+     have h' := (encProd enc (encProd encNat (encProd encBits encBool))).injective h
      cases x; cases y; simp_all⟩
 
 @[simp] theorem encConditionalWalkState_apply {α : Type} (enc : α ↪ List Bool)
     (s : ConditionalWalkState α) :
     encConditionalWalkState enc s =
-      encPair enc (encPair encNat (encPair encBits encBool))
+      encProd enc (encProd encNat (encProd encBits encBool))
         (s.node, s.countVal, s.revBits, s.active) :=
   rfl
 
@@ -142,7 +142,7 @@ private theorem computableInDegree_conditionalWalkStateFields {α : Type} (enc :
     ComputableInDegree
       (fun s : ConditionalWalkState α => (s.node, s.countVal, s.revBits, s.active))
       (encConditionalWalkState enc)
-      (encPair enc (encPair encNat (encPair encBits encBool))) 1 1 :=
+      (encProd enc (encProd encNat (encProd encBits encBool))) 1 1 :=
   ComputableInDegree.of_eq fun _ => rfl
 
 @[scoped fun_prop]
@@ -734,10 +734,10 @@ private theorem computableInPolyTime_advanceConditionalState (R : SelfReducible 
     ComputableInPolyTime
       (fun x : (ConditionalWalkState α × ℕ) × Option ℕ =>
         R.advanceConditionalState x.1.1 x.1.2 x.2)
-      (encPair (encPair (encConditionalWalkState enc) encNat) (encOption encNat))
+      (encProd (encProd (encConditionalWalkState enc) encNat) (encOption encNat))
       (encConditionalWalkState enc) := by
-  let EP := encPair (encConditionalWalkState enc) encNat
-  let E := encPair EP (encOption encNat)
+  let EP := encProd (encConditionalWalkState enc) encNat
+  let E := encProd EP (encOption encNat)
   have hst := (fst (encConditionalWalkState enc) encNat).comp (fst EP (encOption encNat))
   have hc1 := (snd (encConditionalWalkState enc) encNat).comp (fst EP (encOption encNat))
   have hnd := encConditionalWalkState_node_polyTime hst
@@ -839,12 +839,12 @@ private theorem exists_len_poly_bound (R : SelfReducible enc W) :
 
 open ComputableInPolyTime in
 private theorem isPPTOn_drawAndAdvance (R : SelfReducible enc W) :
-    IsPPTOn (encPair (encPair (encPair enc encUnary) (encConditionalWalkState enc)) encNat)
+    IsPPTOn (encProd (encProd (encProd enc encUnary) (encConditionalWalkState enc)) encNat)
       (encConditionalWalkState enc)
       (fun pc : ((α × ℕ) × ConditionalWalkState α) × ℕ =>
         R.advanceConditionalState pc.1.2 pc.2 <$>
           sampleUniformIntervalRetry pc.1.2.countVal (pc.1.1.2 + R.len pc.1.1.1)) := by
-  let E := encPair (encPair (encPair enc encUnary) (encConditionalWalkState enc)) encNat
+  let E := encProd (encProd (encProd enc encUnary) (encConditionalWalkState enc)) encNat
   have hlen : ComputableInPolyTime (fun pc : ((α × ℕ) × ConditionalWalkState α) × ℕ =>
       R.len pc.1.1.1) E encUnary :=
     R.len_polytime.comp (by fun_prop : ComputableInPolyTime _ E enc)
@@ -858,21 +858,21 @@ private theorem isPPTOn_drawAndAdvance (R : SelfReducible enc W) :
     (by fun_prop : ComputableInPolyTime
       (fun x : (((α × ℕ) × ConditionalWalkState α) × ℕ) × Option ℕ =>
         ((x.1.1.2, x.1.2), x.2))
-      (encPair E (encOption encNat)) _)
+      (encProd E (encOption encNat)) _)
   exact hdraw.map_with hadv
 
 open ComputableInPolyTime in
 /-- **Strict PPT certificate for `boundedConditionalSample`** when `count` is polynomial-time. -/
 theorem isPPTOn_boundedConditionalSample (R : SelfReducible enc W) {count : α → ℕ}
     (hcount : ComputableInPolyTime count enc encNat) :
-    IsPPTOn (encPair enc encUnary) (encOption encBits)
+    IsPPTOn (encProd enc encUnary) (encOption encBits)
       (Function.uncurry (R.boundedConditionalSample count)) := by
-  let E := encPair enc encUnary
-  let ES := encPair E (encConditionalWalkState enc)
+  let E := encProd enc encUnary
+  let ES := encProd E (encConditionalWalkState enc)
   have hy1 : ComputableInPolyTime
       (fun pair : (α × ℕ) × ConditionalWalkState α => R.child pair.2.node true) ES enc :=
     R.child_polytime.comp (by fun_prop : ComputableInPolyTime
-      (fun pair : (α × ℕ) × ConditionalWalkState α => (pair.2.node, true)) ES (encPair enc encBool))
+      (fun pair : (α × ℕ) × ConditionalWalkState α => (pair.2.node, true)) ES (encProd enc encBool))
   have hstep : IsPPTOn ES (encConditionalWalkState enc)
       (fun pair => R.conditionalWalkStep count (pair.1.2 + R.len pair.1.1) pair.2) := by
     have hcond : ComputableInPolyTime
@@ -1040,22 +1040,22 @@ private theorem isOraclePPTOn_conditionalWalkOracleStep (R : SelfReducible enc W
     {countProg : α → WordQueryComp Unit ℕ}
     (hcount : IsOraclePPTOn enc encNat
       (fun y => OracleComp.interpret ProbOracleComp.query (countProg y))) :
-    IsOraclePPTOn (encPair (encPair enc encUnary) (encConditionalWalkState enc))
+    IsOraclePPTOn (encProd (encProd enc encUnary) (encConditionalWalkState enc))
       (encConditionalWalkState enc)
       (fun pair => R.conditionalWalkOracleStep countProg (pair.1.2 + R.len pair.1.1) pair.2) := by
-  let E := encPair enc encUnary
-  let ES := encPair E (encConditionalWalkState enc)
+  let E := encProd enc encUnary
+  let ES := encProd E (encConditionalWalkState enc)
   have hc1 : IsOraclePPTOn ES encNat
       (fun pair =>
         OracleComp.interpret ProbOracleComp.query (countProg (R.child pair.2.node true))) :=
     hcount.preprocess (R.child_polytime.comp (by fun_prop : ComputableInPolyTime
       (fun pair : (α × ℕ) × ConditionalWalkState α => (pair.2.node, true))
-      ES (encPair enc encBool)))
+      ES (encProd enc encBool)))
   have hcond : ComputableInPolyTime
       (fun pair : (α × ℕ) × ConditionalWalkState α => pair.2.active && decide (0 < pair.2.countVal))
       ES encBool := by fun_prop
   have hdraw_oracle : IsOraclePPTOn (Operation := Unit)
-      (encPair ES encNat) (encConditionalWalkState enc)
+      (encProd ES encNat) (encConditionalWalkState enc)
       (fun pc : ((α × ℕ) × ConditionalWalkState α) × ℕ => do
         let ro ← ProbOracleComp.sample
           (sampleUniformIntervalRetry pc.1.2.countVal (pc.1.1.2 + R.len pc.1.1.1))
@@ -1080,10 +1080,10 @@ theorem isOraclePPTOn_boundedConditionalOracleSample (R : SelfReducible enc W)
     {countProg : α → WordQueryComp Unit ℕ}
     (hcount : IsOraclePPTOn enc encNat
       (fun y => OracleComp.interpret ProbOracleComp.query (countProg y))) :
-    IsOraclePPTOn (encPair enc encUnary) (encOption encBits)
+    IsOraclePPTOn (encProd enc encUnary) (encOption encBits)
       (Function.uncurry (R.boundedConditionalOracleSample countProg)) := by
-  let E := encPair enc encUnary
-  let EC := encPair E encNat
+  let E := encProd enc encUnary
+  let EC := encProd E encNat
   obtain ⟨cC, dC, hlen_run⟩ := hcount.length_le
   have hcount_len : ∀ y, ∀ res ∈ OracleComp.support
       (OracleComp.interpret ProbOracleComp.query (countProg y)),
@@ -1113,8 +1113,8 @@ theorem isOraclePPTOn_boundedConditionalOracleSample (R : SelfReducible enc W)
     have hstep_pc := hstep_oracle.preprocess
       (by fun_prop : ComputableInPolyTime
         (fun pair : ((α × ℕ) × ℕ) × ConditionalWalkState α => (pair.1.1, pair.2))
-        (encPair EC (encConditionalWalkState enc))
-        (encPair E (encConditionalWalkState enc)))
+        (encProd EC (encConditionalWalkState enc))
+        (encProd E (encConditionalWalkState enc)))
     have hsize_pc : PolyBounded
         (fun pc : (α × ℕ) × ℕ => (EC pc).length)
         (fun pc => 16 * ((enc pc.1.1).length +
@@ -1147,7 +1147,7 @@ theorem isOraclePPTOn_boundedConditionalOracleSample (R : SelfReducible enc W)
       hsize_pc
       (fun pc i st hi hinv => R.conditionalWalkInv_length_le hi (hlenL pc.1.1) hinv)
     exact hit.1.map R.computableInPolyTime_finishConditionalWalk
-  have hroot : IsOraclePPTOn (encPair enc encUnary) encNat
+  have hroot : IsOraclePPTOn (encProd enc encUnary) encNat
       (fun p : α × ℕ => OracleComp.interpret ProbOracleComp.query (countProg p.1)) :=
     hcount.preprocess (fst enc encUnary)
   exact (hroot.bind_with (second := fun (p : α × ℕ) (c : ℕ) =>
@@ -1165,7 +1165,7 @@ theorem exists_oraclePPTSampler_of_oracle_count (R : SelfReducible enc W) (A : S
     (hcount_oracle : ComputableInPolyTimeWithOracle A count enc encNat)
     (hcount_eq : ∀ x, count x = (W x).card) :
     ∃ sampler : α → ℕ → WordOracleComp Unit (Option (List Bool)),
-      IsOraclePPTOn (encPair enc encUnary) (encOption encBits) (Function.uncurry sampler) ∧
+      IsOraclePPTOn (encProd enc encUnary) (encOption encBits) (Function.uncurry sampler) ∧
       ∀ x q, CloseTo
         (OracleComp.interpret
           (OracleComp.sumHandler ProbComp.unifOracle

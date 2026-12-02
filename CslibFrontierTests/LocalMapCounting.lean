@@ -25,17 +25,17 @@ open Cslib.Complexity Cslib.Logic.PL Turing.MultiTapeTM
 /-- `encLocalOutput` and `encLocalMap` preserve the former tuple encodings identically. -/
 example (scope : List ℕ) (accepts : List (List Bool)) :
     encLocalOutput ⟨scope, accepts⟩ =
-      encPair (encList encNat) (encList (encList encBool)) (scope, accepts) := rfl
+      encProd (encList encNat) (encList (encList encBool)) (scope, accepts) := rfl
 
 example (numVars : ℕ) (outputs : List LocalOutput) :
     encLocalMap ⟨numVars, outputs⟩ =
-      encPair encUnary (encList encLocalOutput) (numVars, outputs) := rfl
+      encProd encUnary (encList encLocalOutput) (numVars, outputs) := rfl
 
 example (numVars : ℕ) (outputs : List LocalOutput) :
     encLocalMap ⟨numVars, outputs⟩ =
-      encPair encUnary (encList (encPair (encList encNat) (encList (encList encBool))))
+      encProd encUnary (encList (encProd (encList encNat) (encList (encList encBool))))
         (numVars, outputs.map fun c => (c.scope, c.accepts)) := by
-  simp only [encLocalMap_apply, encLocalMapFields, encPair_apply]
+  simp only [encLocalMap_apply, encLocalMapFields, encProd_apply]
   congr 1
   induction outputs with
   | nil => rfl

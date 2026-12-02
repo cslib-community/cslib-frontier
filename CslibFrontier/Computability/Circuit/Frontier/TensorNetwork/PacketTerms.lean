@@ -185,16 +185,16 @@ variable {α : Type} {encIn : α ↪ List Bool}
 
 /-- **The `2`-adic valuation is polynomial-time**, on binary integers, in unary. -/
 theorem twoVal_polyTime : ComputableInPolyTime twoVal encIntBin encUnary := by
-  let encS := encPair encNat (encPair encUnary encBool)
+  let encS := encProd encNat (encProd encUnary encBool)
   have hstep : ComputableInPolyTime (fun q : (ℤ × (ℕ × ℕ × Bool)) × ℕ => twoValStep q.1.2)
-      (encPair (encPair encIntBin encS) encUnary) encS := by
+      (encProd (encProd encIntBin encS) encUnary) encS := by
     have hs := (ComputableInPolyTime.snd encIntBin encS).comp
-      (ComputableInPolyTime.fst (encPair encIntBin encS) encUnary)
-    have hm := (ComputableInPolyTime.fst encNat (encPair encUnary encBool)).comp hs
+      (ComputableInPolyTime.fst (encProd encIntBin encS) encUnary)
+    have hm := (ComputableInPolyTime.fst encNat (encProd encUnary encBool)).comp hs
     have hv := (ComputableInPolyTime.fst encUnary encBool).comp
-      ((ComputableInPolyTime.snd encNat (encPair encUnary encBool)).comp hs)
+      ((ComputableInPolyTime.snd encNat (encProd encUnary encBool)).comp hs)
     have hb := (ComputableInPolyTime.snd encUnary encBool).comp
-      ((ComputableInPolyTime.snd encNat (encPair encUnary encBool)).comp hs)
+      ((ComputableInPolyTime.snd encNat (encProd encUnary encBool)).comp hs)
     have hgo := (ComputableInPolyTime.binary_div.comp
       (hm.prod (ComputableInPolyTime.const 2))).prod
       ((ComputableInPolyTime.unary_succ.comp hv).prod
@@ -218,7 +218,7 @@ theorem twoVal_polyTime : ComputableInPolyTime twoVal encIntBin encUnary := by
       hstep, inferInstance, inferInstance⟩
     (growth := fun _ => 2) ⟨PolyBounded.const 2, fun z s _ _ => ?_⟩
   · refine ((ComputableInPolyTime.fst encUnary encBool).comp
-      ((ComputableInPolyTime.snd encNat (encPair encUnary encBool)).comp hfold)).of_enc_eq
+      ((ComputableInPolyTime.snd encNat (encProd encUnary encBool)).comp hfold)).of_enc_eq
       fun z => ?_
     simp only [Function.comp_apply, twoVal_eq_foldl]
   · obtain ⟨m, v, b⟩ := s
@@ -228,7 +228,7 @@ theorem twoVal_polyTime : ComputableInPolyTime twoVal encIntBin encUnary := by
       exact Nat.size_le_size (Nat.div_le_self _ _)
     simp only [twoValStep]
     split_ifs <;> cases b <;>
-      simp only [length_encPair, encUnary_apply, List.length_replicate, encBool_apply,
+      simp only [length_encProd, encUnary_apply, List.length_replicate, encBool_apply,
         List.length_cons, List.length_nil] <;> omega
 
 end PolyTime
@@ -429,7 +429,7 @@ theorem kernelValueList_polyTime {p : α → ℕ} {fl : α → List ℕ} {a L : 
   have h1 := ComputableInPolyTime.fst encIn encIntBin
   have h2 := ComputableInPolyTime.snd encIn encIntBin
   have htest : ComputableInPolyTime (fun z : α × ℤ => decide (z.2 ≠ d z.1 ∧ z.2 ≠ t z.1))
-      (encPair encIn encIntBin) encBool :=
+      (encProd encIn encIntBin) encBool :=
     (ComputableInPolyTime.ite (ComputableInPolyTime.beq h2 (hd.comp h1))
       (ComputableInPolyTime.const (encOut := encBool) false) (ComputableInPolyTime.ite
         (ComputableInPolyTime.beq h2 (ht.comp h1))
@@ -473,7 +473,7 @@ end PolyTime
 /-- Ports with the bits on them, such as the column ports of a packet context: each port is the pair
 `(slot, b)` of its slot in binary and the bit `b` on it. The pairs are framed and concatenated in
 port order, each with its slot framed. -/
-abbrev encPortBits : List (ℕ × Bool) ↪ List Bool := encList (encPair encNat encBool)
+abbrev encPortBits : List (ℕ × Bool) ↪ List Bool := encList (encProd encNat encBool)
 
 section PolyTime
 
@@ -491,11 +491,11 @@ theorem localFormList_polyTime {p : α → ℕ} {fl : α → List ℕ} {a L : α
     (hζ : ComputableInPolyTime ζ encIn (encList encNat)) :
     ComputableInPolyTime (fun z => localFormList (p z) (fl z) (a z) (L z) (t z) (cols z) (x z)
       (ζ z)) encIn (encList encNat) := by
-  have h1 := ComputableInPolyTime.fst encIn (encPair encNat encBool)
-  have h2 := ComputableInPolyTime.snd encIn (encPair encNat encBool)
+  have h1 := ComputableInPolyTime.fst encIn (encProd encNat encBool)
+  have h2 := ComputableInPolyTime.snd encIn (encProd encNat encBool)
   have hf : ComputableInPolyTime (fun q : α × (ℕ × Bool) =>
       if q.2.2 then kernelValueList (p q.1) (fl q.1) (a q.1) (L q.1) (t q.1) ((q.2.1 : ℤ) - x q.1)
-        (ζ q.1) else zero (fl q.1)) (encPair encIn (encPair encNat encBool)) (encList encNat) :=
+        (ζ q.1) else zero (fl q.1)) (encProd encIn (encProd encNat encBool)) (encList encNat) :=
     ComputableInPolyTime.ite ((ComputableInPolyTime.snd _ _).comp h2)
       (kernelValueList_polyTime (hp.comp h1) (hfl.comp h1) (ha.comp h1) (hL.comp h1) (ht.comp h1)
         (by fun_prop) (hζ.comp h1))
@@ -543,8 +543,8 @@ theorem modeValueList_polyTime {p : α → ℕ} {fl : α → List ℕ} {i : α �
     (hy₀ : ComputableInPolyTime y₀ encIn encNat) (hb : ComputableInPolyTime b encIn encUnary) :
     ComputableInPolyTime (fun z => modeValueList (p z) (fl z) (i z) (differ z) (cols z) (y₀ z)
       (b z)) encIn (encList encNat) := by
-  have h1 := ComputableInPolyTime.fst encIn (encPair encNat encBool)
-  have h2 := ComputableInPolyTime.snd encIn (encPair encNat encBool)
+  have h1 := ComputableInPolyTime.fst encIn (encProd encNat encBool)
+  have h2 := ComputableInPolyTime.snd encIn (encProd encNat encBool)
   have hc := (ComputableInPolyTime.fst encNat encBool).comp h2
   have hbit := (ComputableInPolyTime.snd encNat encBool).comp h2
   have hT := ComputableInPolyTime.binary_two_pow.comp
@@ -557,7 +557,7 @@ theorem modeValueList_polyTime {p : α → ℕ} {fl : α → List ℕ} {i : α �
   have hf : ComputableInPolyTime (fun q : α × (ℕ × Bool) =>
       if q.2.2 = true ∧ differ q.1 = true ∧ q.2.1 % 2 ^ (i q.1 + 1) = y₀ q.1 then
         pow (p q.1) (fl q.1) (intConst (p q.1) (fl q.1) ((q.2.1 / 2 ^ (i q.1 + 1) : ℕ) : ℤ)) (b q.1)
-      else zero (fl q.1)) (encPair encIn (encPair encNat encBool)) (encList encNat) := by
+      else zero (fl q.1)) (encProd encIn (encProd encNat encBool)) (encList encNat) := by
     refine (ComputableInPolyTime.ite hbit (ComputableInPolyTime.ite (hdiffer.comp h1)
       (ComputableInPolyTime.ite (ComputableInPolyTime.beq
         (ComputableInPolyTime.binary_mod.comp (hc.prod hT)) (hy₀.comp h1)) hpow hzero) hzero)
@@ -581,7 +581,7 @@ theorem rowTermList_polyTime {p : α → ℕ} {fl : α → List ℕ} {a L i nb :
     (hdiffer : ComputableInPolyTime differ encIn encBool)
     (hcols : ComputableInPolyTime cols encIn encPortBits)
     (hζ : ComputableInPolyTime ζ encIn (encList encNat))
-    (hr : ComputableInPolyTime r encIn (encPair encNat encBool))
+    (hr : ComputableInPolyTime r encIn (encProd encNat encBool))
     (ho : ComputableInPolyTime o encIn (encOption encNat)) :
     ComputableInPolyTime (fun z => rowTermList (p z) (fl z) (a z) (L z) (i z) (t z) (nb z)
       (differ z) (cols z) (ζ z) (r z) (o z)) encIn (encList encNat) := by
@@ -666,10 +666,10 @@ def equivProd : PacketCtx ≃ (ℕ × List ℕ) × ((ℕ × ℕ) × ((ℕ × ℕ
 /-- The encoding of the nested pairs of a packet context. -/
 abbrev encFields : (ℕ × List ℕ) × ((ℕ × ℕ) × ((ℕ × ℕ) × (ℤ × (ℕ ×
     ((Bool × Bool × Bool) × (List (ℕ × Bool) × List ℕ)))))) ↪ List Bool :=
-  encPair (encPair encUnary (encList encNat))
-    (encPair (encPair encUnary encUnary) (encPair (encPair encUnary encUnary)
-      (encPair encIntBin (encPair encUnary (encPair (encPair encBool (encPair encBool encBool))
-        (encPair encPortBits (encList encNat)))))))
+  encProd (encProd encUnary (encList encNat))
+    (encProd (encProd encUnary encUnary) (encProd (encProd encUnary encUnary)
+      (encProd encIntBin (encProd encUnary (encProd (encProd encBool (encProd encBool encBool))
+        (encProd encPortBits (encList encNat)))))))
 
 /-- **The encoding of a packet context**: the counts in unary, `t` in binary sign-magnitude
 form, and the lists in binary. -/
@@ -704,8 +704,8 @@ private theorem toProd_polyTime : ComputableInPolyTime equivProd enc encFields :
 
 private theorem rest_polyTime :
     ComputableInPolyTime (fun c : PacketCtx => (equivProd c).2.2.2.2.2) enc
-      (encPair (encPair encBool (encPair encBool encBool))
-        (encPair encPortBits (encList encNat))) :=
+      (encProd (encProd encBool (encProd encBool encBool))
+        (encProd encPortBits (encList encNat))) :=
   (ComputableInPolyTime.snd _ _).comp ((ComputableInPolyTime.snd _ _).comp
     ((ComputableInPolyTime.snd _ _).comp ((ComputableInPolyTime.snd _ _).comp
       ((ComputableInPolyTime.snd _ _).comp toProd_polyTime))))
@@ -773,7 +773,7 @@ def packetTerms : CoeffScheme.Terms PacketCtx (ℕ × Bool) where
   term c r o := rowTermList c.p c.fl c.a c.L c.i c.t c.nb c.differ c.cols c.ζ r o
 
 /-- **The data of coefficient extraction for a packet are polynomial-time.** -/
-theorem packetTerms_polyTime : packetTerms.PolyTime PacketCtx.enc (encPair encNat encBool) where
+theorem packetTerms_polyTime : packetTerms.PolyTime PacketCtx.enc (encProd encNat encBool) where
   prec := PacketCtx.p_polyTime.prod PacketCtx.fl_polyTime
   modes := by
     have hrange : ComputableInPolyTime (fun c : PacketCtx => List.range (c.tiles * c.nb))
@@ -786,21 +786,21 @@ theorem packetTerms_polyTime : packetTerms.PolyTime PacketCtx.enc (encPair encNa
     have hy := ComputableInPolyTime.binary_div.comp
       (h2.prod (ComputableInPolyTime.unary_to_binary.comp (PacketCtx.nb_polyTime.comp h1)))
     have htest : ComputableInPolyTime (fun q : PacketCtx × ℕ =>
-        modeTargets q.1.i q.1.e₁ q.1.e₂ (q.2 / q.1.nb)) (encPair PacketCtx.enc encNat)
+        modeTargets q.1.i q.1.e₁ q.1.e₂ (q.2 / q.1.nb)) (encProd PacketCtx.enc encNat)
         encBool :=
       ComputableInPolyTime.ite (ComputableInPolyTime.binary_testBit hy
         (PacketCtx.i_polyTime.comp h1)) (PacketCtx.e₂_polyTime.comp h1)
         (PacketCtx.e₁_polyTime.comp h1)
     exact ComputableInPolyTime.filterWithInput hrange htest
   term := by
-    let E := encPair PacketCtx.enc (encPair (encPair encNat encBool) (encOption encNat))
+    let E := encProd PacketCtx.enc (encProd (encProd encNat encBool) (encOption encNat))
     have hc := ComputableInPolyTime.fst PacketCtx.enc
-      (encPair (encPair encNat encBool) (encOption encNat))
-    have hr := (ComputableInPolyTime.fst (encPair encNat encBool) (encOption encNat)).comp
-      (ComputableInPolyTime.snd PacketCtx.enc (encPair (encPair encNat encBool)
+      (encProd (encProd encNat encBool) (encOption encNat))
+    have hr := (ComputableInPolyTime.fst (encProd encNat encBool) (encOption encNat)).comp
+      (ComputableInPolyTime.snd PacketCtx.enc (encProd (encProd encNat encBool)
         (encOption encNat)))
-    have ho := (ComputableInPolyTime.snd (encPair encNat encBool) (encOption encNat)).comp
-      (ComputableInPolyTime.snd PacketCtx.enc (encPair (encPair encNat encBool)
+    have ho := (ComputableInPolyTime.snd (encProd encNat encBool) (encOption encNat)).comp
+      (ComputableInPolyTime.snd PacketCtx.enc (encProd (encProd encNat encBool)
         (encOption encNat)))
     exact rowTermList_polyTime (PacketCtx.p_polyTime.comp hc) (PacketCtx.fl_polyTime.comp hc)
       (PacketCtx.a_polyTime.comp hc) (PacketCtx.L_polyTime.comp hc)
@@ -885,21 +885,21 @@ section Certificate
 /-- The input of the native packet evaluator: a context, the row ports and the dense exponents,
 the exponents in unary. -/
 abbrev encEntryInput : PacketCtx × (List (ℕ × Bool) × List ℕ) ↪ List Bool :=
-  encPair PacketCtx.enc (encPair (encList (encPair encNat encBool)) (encList encUnary))
+  encProd PacketCtx.enc (encProd (encList (encProd encNat encBool)) (encList encUnary))
 
 /-- The root of coefficient extraction, with the exponents re-encoded in binary. -/
 theorem node_polyTime :
     ComputableInPolyTime (fun q : PacketCtx × (List (ℕ × Bool) × List ℕ) => q)
-      encEntryInput (CoeffScheme.Terms.encNode PacketCtx.enc (encPair encNat encBool)) := by
-  have hβ := (ComputableInPolyTime.snd (encList (encPair encNat encBool)) (encList encUnary)).comp
+      encEntryInput (CoeffScheme.Terms.encNode PacketCtx.enc (encProd encNat encBool)) := by
+  have hβ := (ComputableInPolyTime.snd (encList (encProd encNat encBool)) (encList encUnary)).comp
     (ComputableInPolyTime.snd PacketCtx.enc
-      (encPair (encList (encPair encNat encBool)) (encList encUnary)))
+      (encProd (encList (encProd encNat encBool)) (encList encUnary)))
   have hβ' : ComputableInPolyTime (fun q : PacketCtx × (List (ℕ × Bool) × List ℕ) => q.2.2)
       encEntryInput (encList encNat) :=
     ((ComputableInPolyTime.map ComputableInPolyTime.unary_to_binary).comp hβ).of_enc_eq
       fun _ => by simp
   exact (ComputableInPolyTime.fst _ _).prod
-    (((ComputableInPolyTime.fst (encList (encPair encNat encBool)) (encList encUnary)).comp
+    (((ComputableInPolyTime.fst (encList (encProd encNat encBool)) (encList encUnary)).comp
       (ComputableInPolyTime.snd _ _)).prod hβ')
 
 /-- The source product is polynomial-time, with the exponents in unary. -/
@@ -907,10 +907,10 @@ theorem sourceProduct_polyTime :
     ComputableInPolyTime (fun q : PacketCtx × (List (ℕ × Bool) × List ℕ) =>
       sourceProduct q.1 q.2.2) encEntryInput (encList encNat) := by
   have hc := ComputableInPolyTime.fst PacketCtx.enc
-    (encPair (encList (encPair encNat encBool)) (encList encUnary))
-  have hβ := (ComputableInPolyTime.snd (encList (encPair encNat encBool)) (encList encUnary)).comp
+    (encProd (encList (encProd encNat encBool)) (encList encUnary))
+  have hβ := (ComputableInPolyTime.snd (encList (encProd encNat encBool)) (encList encUnary)).comp
     (ComputableInPolyTime.snd PacketCtx.enc
-      (encPair (encList (encPair encNat encBool)) (encList encUnary)))
+      (encProd (encList (encProd encNat encBool)) (encList encUnary)))
   have hp := PacketCtx.p_polyTime.comp hc
   have hfl := PacketCtx.fl_polyTime.comp hc
   have hrange : ComputableInPolyTime (fun q : PacketCtx × (List (ℕ × Bool) × List ℕ) =>
@@ -924,7 +924,7 @@ theorem sourceProduct_polyTime :
   have hnb := ComputableInPolyTime.unary_to_binary.comp (PacketCtx.nb_polyTime.comp (hc.comp h1))
   have hy := ComputableInPolyTime.binary_div.comp (h2.prod hnb)
   have htest : ComputableInPolyTime (fun z : (PacketCtx × (List (ℕ × Bool) × List ℕ)) × ℕ =>
-      modeSources z.1.1.i z.1.1.e₁ z.1.1.e₂ (z.2 / z.1.1.nb)) (encPair encEntryInput encNat)
+      modeSources z.1.1.i z.1.1.e₁ z.1.1.e₂ (z.2 / z.1.1.nb)) (encProd encEntryInput encNat)
       encBool :=
     ComputableInPolyTime.ite (ComputableInPolyTime.binary_testBit hy
       (PacketCtx.i_polyTime.comp (hc.comp h1))) (PacketCtx.e₁_polyTime.comp (hc.comp h1))
@@ -939,7 +939,7 @@ theorem sourceProduct_polyTime :
     (PacketCtx.i_polyTime.comp (hc.comp h1)) (PacketCtx.differ_polyTime.comp (hc.comp h1))
     (PacketCtx.cols_polyTime.comp (hc.comp h1)) hy hexp
   have hβk : ComputableInPolyTime (fun z : (PacketCtx × (List (ℕ × Bool) × List ℕ)) × ℕ =>
-      z.1.2.2.getD z.2 0) (encPair encEntryInput encNat) encUnary :=
+      z.1.2.2.getD z.2 0) (encProd encEntryInput encNat) encUnary :=
     ComputableInPolyTime.listGetD_binary (encA := encUnary) 0 (hβ.comp h1) h2
   have hlist := ComputableInPolyTime.mapWithInput
     (f := fun q k => pow q.1.p q.1.fl (modeValueList q.1.p q.1.fl q.1.i q.1.differ q.1.cols
@@ -957,11 +957,11 @@ theorem sourceProduct_polyTime :
 theorem mulFinal_polyTime :
     ComputableInPolyTime (fun z : (PacketCtx × (List (ℕ × Bool) × List ℕ)) × (List ℕ × List ℕ) =>
       mul z.1.1.p z.1.1.fl z.2.1 z.2.2)
-      (encPair encEntryInput (encPair (encList encNat) (encList encNat))) (encList encNat) := by
+      (encProd encEntryInput (encProd (encList encNat) (encList encNat))) (encList encNat) := by
   have hc := (ComputableInPolyTime.fst PacketCtx.enc
-    (encPair (encList (encPair encNat encBool)) (encList encUnary))).comp
-    (ComputableInPolyTime.fst encEntryInput (encPair (encList encNat) (encList encNat)))
-  have hy := ComputableInPolyTime.snd encEntryInput (encPair (encList encNat) (encList encNat))
+    (encProd (encList (encProd encNat encBool)) (encList encUnary))).comp
+    (ComputableInPolyTime.fst encEntryInput (encProd (encList encNat) (encList encNat)))
+  have hy := ComputableInPolyTime.snd encEntryInput (encProd (encList encNat) (encList encNat))
   exact computableInPolyTime_mul (PacketCtx.p_polyTime.comp hc) (PacketCtx.fl_polyTime.comp hc)
     ((ComputableInPolyTime.fst _ _).comp hy) ((ComputableInPolyTime.snd _ _).comp hy)
 
@@ -1011,12 +1011,12 @@ theorem entryCertificate_le :
   let cN := NativeCertificate.ofPolyTime node_polyTime
   let cP := NativeCertificate.ofPolyTime sourceProduct_polyTime
   let cM := NativeCertificate.ofPolyTime mulFinal_polyTime
-  let encMul := encPair encEntryInput (encPair (encList encNat) (encList encNat))
+  let encMul := encProd encEntryInput (encProd (encList encNat) (encList encNat))
   let overhead (z : (PacketCtx × (List (ℕ × Bool) × List ℕ)) × (List ℕ × List ℕ)) :=
     cI.time z.1 + cI.space z.1 + (cN.time z.1 + cN.space z.1) +
       (cP.time z.1 + cP.space z.1) + (cM.time z + cM.space z)
   have hq := (ComputableInPolyTime.fst encEntryInput
-    (encPair (encList encNat) (encList encNat))).polyBounded_length
+    (encProd (encList encNat) (encList encNat))).polyBounded_length
   have hI := NativeCertificate.ofPolyTime_isPolynomial
     (ComputableInPolyTime.id' (encIn := encEntryInput))
   have hN := NativeCertificate.ofPolyTime_isPolynomial node_polyTime
@@ -1036,7 +1036,7 @@ theorem entryCertificate_le :
   let E := ((targetModes q.1).length + 2) ^ q.2.1.length
   let z := (q, (packetTerms.value q.1 q.2.1 q.2.2, sourceProduct q.1 q.2.2))
   have hE : 1 ≤ E := Nat.one_le_pow _ _ (by omega)
-  have hnode : (CoeffScheme.Terms.encNode PacketCtx.enc (encPair encNat encBool) q).length ≤
+  have hnode : (CoeffScheme.Terms.encNode PacketCtx.enc (encProd encNat encBool) q).length ≤
       (encEntryInput q).length := by
     obtain ⟨ctx, rows, β⟩ := q
     have hβ : (encList encNat β).length ≤ (encList encUnary β).length := by
@@ -1051,16 +1051,16 @@ theorem entryCertificate_le :
   have hred1 := hRv _ (reduced_value packetTerms q.1 q.2.1 q.2.2)
   have hred2 := hRv _ (reduced_sourceProduct q.1 q.2.2)
   have hmul : (encMul z).length + 1 ≤ 8 * Z := by
-    have e1 := length_encPair (enc₁ := encEntryInput)
-      (enc₂ := encPair (encList encNat) (encList encNat)) z
-    have e2 := length_encPair (enc₁ := encList encNat) (enc₂ := encList encNat) z.2
+    have e1 := length_encProd (enc₁ := encEntryInput)
+      (enc₂ := encProd (encList encNat) (encList encNat)) z
+    have e2 := length_encProd (enc₁ := encList encNat) (enc₂ := encList encNat) z.2
     simp only [encMul, z, packetTerms] at hred1 e1 e2 ⊢
     dsimp only [Z]
     omega
   have ho : overhead z ≤ c * (8 * Z) ^ d :=
     (hover z).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hmul _))
   have hv := hK₁ q Rv (by simpa only [packetTerms] using hRv)
-  have hz : (CoeffScheme.Terms.encNode PacketCtx.enc (encPair encNat encBool) q).length +
+  have hz : (CoeffScheme.Terms.encNode PacketCtx.enc (encProd encNat encBool) q).length +
       (targetModes q.1).length + Rv + 2 ≤ Z := by dsimp only [Z]; omega
   have hvt : (CoeffScheme.Terms.valueCertificate packetTerms_polyTime).time q ≤
       E * (K₁ * Z ^ K₁) := by
@@ -1134,19 +1134,19 @@ def packetVertexEntry (d : PacketDesc) (bs : List Bool) : List ℕ :=
 /-- The encoding of a packet descriptor: the context, the ports in binary, and the exponents in
 unary. -/
 abbrev encPacketDesc : PacketDesc ↪ List Bool :=
-  encPair PacketCtx.enc (encPair (encList (encPair encBool encNat)) (encList encUnary))
+  encProd PacketCtx.enc (encProd (encList (encProd encBool encNat)) (encList encUnary))
 
 /-- The ports of one side are polynomial-time. -/
 theorem sidePorts_polyTime {α : Type} {encIn : α ↪ List Bool} {ports : α → List (Bool × ℕ)}
     {bs : α → List Bool} {side : α → Bool}
-    (hports : ComputableInPolyTime ports encIn (encList (encPair encBool encNat)))
+    (hports : ComputableInPolyTime ports encIn (encList (encProd encBool encNat)))
     (hbs : ComputableInPolyTime bs encIn encBits)
     (hside : ComputableInPolyTime side encIn encBool) :
     ComputableInPolyTime (fun x => sidePorts (ports x) (bs x) (side x)) encIn encPortBits := by
   have h1 := ComputableInPolyTime.fst encIn encUnary
   have h2 := ComputableInPolyTime.snd encIn encUnary
-  have hport := (ComputableInPolyTime.listGetD (encA := encPair encBool encNat)
-    (encL := encList (encPair encBool encNat)) (false, 0)).comp ((hports.comp h1).prod h2)
+  have hport := (ComputableInPolyTime.listGetD (encA := encProd encBool encNat)
+    (encL := encList (encProd encBool encNat)) (false, 0)).comp ((hports.comp h1).prod h2)
   have htest := ComputableInPolyTime.beq ((ComputableInPolyTime.fst _ _).comp hport)
     (hside.comp h1)
   have hfilt := ComputableInPolyTime.filterWithInput
@@ -1163,13 +1163,13 @@ theorem entryInput_polyTime :
     ComputableInPolyTime (fun q : PacketDesc × List Bool =>
       (({ q.1.1 with cols := sidePorts q.1.2.1 q.2 false } : PacketCtx),
         (sidePorts q.1.2.1 q.2 true, q.1.2.2)))
-      (encPair encPacketDesc encBits) encEntryInput := by
+      (encProd encPacketDesc encBits) encEntryInput := by
   have hd := ComputableInPolyTime.fst encPacketDesc encBits
   have hbs := ComputableInPolyTime.snd encPacketDesc encBits
   have hc := (ComputableInPolyTime.fst _ _).comp hd
-  have hports := (ComputableInPolyTime.fst (encList (encPair encBool encNat))
+  have hports := (ComputableInPolyTime.fst (encList (encProd encBool encNat))
     (encList encUnary)).comp ((ComputableInPolyTime.snd _ _).comp hd)
-  have hβ := (ComputableInPolyTime.snd (encList (encPair encBool encNat))
+  have hβ := (ComputableInPolyTime.snd (encList (encProd encBool encNat))
     (encList encUnary)).comp ((ComputableInPolyTime.snd _ _).comp hd)
   have hcols := sidePorts_polyTime hports hbs (ComputableInPolyTime.const false)
   have hrows := sidePorts_polyTime hports hbs (ComputableInPolyTime.const true)
@@ -1186,7 +1186,7 @@ vertex at the bits on its ports, the `ev` of the direct summation of
 `Cslib.Circuits.Frontier.DescribedNetwork` at coefficient lists (`SumOps.galois`). -/
 noncomputable def vertexCertificate :
     NativeCertificate (fun q : PacketDesc × List Bool => packetVertexEntry q.1 q.2)
-      (encPair encPacketDesc encBits) (encList encNat) :=
+      (encProd encPacketDesc encBits) (encList encNat) :=
   (entryCertificate.comp (NativeCertificate.ofPolyTime entryInput_polyTime)).congr fun _ => rfl
 
 /-- **The resources of the native packet evaluator on descriptors.** There is `K` such that on a
@@ -1198,8 +1198,8 @@ theorem vertexCertificate_le :
       (∀ y, SumOps.galois.Reduced (q.1.ctx.p, q.1.ctx.fl) y → (encList encNat y).length ≤ Rv) →
       vertexCertificate.time q ≤ K * ((targetModes q.1.ctx).length + 2) ^
           (sidePorts q.1.ports q.2 true).length *
-          ((encPair encPacketDesc encBits q).length + (targetModes q.1.ctx).length + Rv + 2) ^ K ∧
-        vertexCertificate.space q ≤ K * ((encPair encPacketDesc encBits q).length +
+          ((encProd encPacketDesc encBits q).length + (targetModes q.1.ctx).length + Rv + 2) ^ K ∧
+        vertexCertificate.space q ≤ K * ((encProd encPacketDesc encBits q).length +
           (targetModes q.1.ctx).length + Rv + 2) ^ K := by
   obtain ⟨K₀, hK₀⟩ := entryCertificate_le
   let cI := NativeCertificate.ofPolyTime entryInput_polyTime
@@ -1207,11 +1207,11 @@ theorem vertexCertificate_le :
     (({ q.1.1 with cols := sidePorts q.1.2.1 q.2 false } : PacketCtx),
       (sidePorts q.1.2.1 q.2 true, q.1.2.2))
   let size (x : (PacketDesc × List Bool) × (ℕ × ℕ)) :=
-    (encPair encPacketDesc encBits x.1).length + x.2.1 + x.2.2 + 2
+    (encProd encPacketDesc encBits x.1).length + x.2.1 + x.2.2 + 2
   let bound (x : (PacketDesc × List Bool) × (ℕ × ℕ)) :=
     cI.time x.1 + cI.space x.1 +
       K₀ * ((encEntryInput (prepare x.1)).length + x.2.1 + x.2.2 + 2) ^ K₀
-  have hbase : PolyBounded size (fun x => (encPair encPacketDesc encBits x.1).length) :=
+  have hbase : PolyBounded size (fun x => (encProd encPacketDesc encBits x.1).length) :=
     PolyBounded.self.mono fun x => by dsimp only [size]; omega
   have hm : PolyBounded size (fun x => x.2.1) :=
     PolyBounded.self.mono fun x => by dsimp only [size]; omega

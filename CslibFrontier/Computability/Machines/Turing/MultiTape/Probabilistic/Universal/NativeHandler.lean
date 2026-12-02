@@ -170,17 +170,17 @@ private abbrev QueryTail₄ (HandlerState : Type) := ICfg × HandlerState
 
 private def eQueryTail₁ (r : ℕ) (encHandlerState : HandlerState ↪ List Bool) :
     QueryTail₁ r HandlerState ↪ List Bool :=
-  encPair (eOperation r)
-    (encPair (encList encUnary) (encPair encUnary (encPair eICfg encHandlerState)))
+  encProd (eOperation r)
+    (encProd (encList encUnary) (encProd encUnary (encProd eICfg encHandlerState)))
 private def eQueryTail₂ (encHandlerState : HandlerState ↪ List Bool) :
     QueryTail₂ HandlerState ↪ List Bool :=
-  encPair (encList encUnary) (encPair encUnary (encPair eICfg encHandlerState))
+  encProd (encList encUnary) (encProd encUnary (encProd eICfg encHandlerState))
 private def eQueryTail₃ (encHandlerState : HandlerState ↪ List Bool) :
     QueryTail₃ HandlerState ↪ List Bool :=
-  encPair encUnary (encPair eICfg encHandlerState)
+  encProd encUnary (encProd eICfg encHandlerState)
 private def eQueryTail₄ (encHandlerState : HandlerState ↪ List Bool) :
     QueryTail₄ HandlerState ↪ List Bool :=
-  encPair eICfg encHandlerState
+  encProd eICfg encHandlerState
 
 private def queryFields (input : QueryInput r HandlerState) :
     NativeInterpreter.LoopState × QueryTail₁ r HandlerState :=
@@ -289,7 +289,7 @@ private abbrev PostInput (r : ℕ) (HandlerState : Type) :=
   QueryInput r HandlerState × HandlerResult HandlerState
 private def ePostInput (r : ℕ) (encHandlerState : HandlerState ↪ List Bool) :
     PostInput r HandlerState ↪ List Bool :=
-  encPair (eQueryInput r encHandlerState) (eHandlerResult encHandlerState)
+  encProd (eQueryInput r encHandlerState) (eHandlerResult encHandlerState)
 
 private noncomputable def postQueryCompiler (r : ℕ)
     (encHandlerState : HandlerState ↪ List Bool) :
@@ -355,7 +355,7 @@ private noncomputable def installReplyCompiler (r : ℕ)
     (postHandlerStateCompiler r encHandlerState)
   let result := advanced.pair state
   let present := (ClassifiedCompiler.inPhase .controller
-    (NativeCompiler.optionSome (encPair eLoopState encHandlerState))).comp result
+    (NativeCompiler.optionSome (encProd eLoopState encHandlerState))).comp result
   exact classifiedOfOutputEq present fun _ => rfl
 
 /-- The deterministic retained continuation after a local handler returns. -/
@@ -364,7 +364,7 @@ noncomputable def installReplyArtifact (external r : ℕ)
     NativeOracleProgram external
       (fun input : QueryInput r HandlerState × HandlerResult HandlerState =>
         pure (installReply input.1 input.2))
-      (encPair (eQueryInput r encHandlerState) (eHandlerResult encHandlerState))
+      (encProd (eQueryInput r encHandlerState) (eHandlerResult encHandlerState))
       (eQueryResult encHandlerState) :=
   NativeOracleProgram.ofCompiler (r := external)
     (installReplyCompiler r encHandlerState)
@@ -702,7 +702,7 @@ private noncomputable opaque retainedSourceCompiler
 private noncomputable def localUpdateCompiler
     (encHandlerState : HandlerState ↪ List Bool) :
     NativeCompiler (localUpdate : RetainedState HandlerState × ICfg → RetainedState HandlerState)
-      (encPair (eRetainedState encHandlerState) eICfg)
+      (encProd (eRetainedState encHandlerState) eICfg)
       (eRetainedState encHandlerState) := by
   let retained := NativeCompiler.first (eRetainedState encHandlerState) eICfg
   let source := (retainedSourceCompiler encHandlerState).comp retained
@@ -1506,7 +1506,7 @@ theorem installed_add_input_bits [Inhabited HandlerState] (r : ℕ)
       descLen installed.description +
         (2 * (2 * suppliedDescSize input.source + 1 + runParameterSize input.source) +
           1 + (encHandlerState input.handlerState).length) := by
-  simp only [eHandlerRunInput_apply, length_encPair, ← runInputSize_eq_framed, runInputSize]
+  simp only [eHandlerRunInput_apply, length_encProd, ← runInputSize_eq_framed, runInputSize]
   rfl
 
 /-- Exact final composition time, with the initialized loop and support-local output copy kept as

@@ -35,21 +35,21 @@ variable {Req : Type} {enc : Req ↪ List Bool} {F : Type} {encF : F ↪ List Bo
 
 /-- The request in control, from the registers of the parameters. -/
 theorem request_space : ComputableInSpace (fun x : (Req × List F) × ℕ => x.1.1)
-    (encPair (encPair enc (encList encF)) encUnary) enc fun x =>
-      (encPair enc (encList encF) x.1).length + Nat.log2 (encUnary x.2).length := by
-  have h := budget_registers (encA := encUnary) (encR := encPair enc (encList encF))
-    (Bs := fun x => (encPair enc (encList encF) x.1).length + Nat.log2 (encUnary x.2).length)
+    (encProd (encProd enc (encList encF)) encUnary) enc fun x =>
+      (encProd enc (encList encF) x.1).length + Nat.log2 (encUnary x.2).length := by
+  have h := budget_registers (encA := encUnary) (encR := encProd enc (encList encF))
+    (Bs := fun x => (encProd enc (encList encF) x.1).length + Nat.log2 (encUnary x.2).length)
     (.of_le fun _ => le_rfl)
   exact h.fst'
 
 /-- The request in control and the state, from the registers of a leaf. -/
 theorem leafRegs_space : ComputableInSpace
     (fun x : ((Req × List F) × Unit) × ℕ => (x.1.1.1, x.1.2))
-    (encPair (encPair (encPair enc (encList encF)) encUnit) encUnary) (encPair enc encUnit) fun x =>
-      (encPair (encPair enc (encList encF)) encUnit x.1).length +
+    (encProd (encProd (encProd enc (encList encF)) encUnit) encUnary) (encProd enc encUnit) fun x =>
+      (encProd (encProd enc (encList encF)) encUnit x.1).length +
         Nat.log2 (encUnary x.2).length := by
-  have h := budget_registers (encA := encUnary) (encR := encPair (encPair enc (encList encF))
-    encUnit) (Bs := fun x => (encPair (encPair enc (encList encF)) encUnit x.1).length +
+  have h := budget_registers (encA := encUnary) (encR := encProd (encProd enc (encList encF))
+    encUnit) (Bs := fun x => (encProd (encProd enc (encList encF)) encUnit x.1).length +
       Nat.log2 (encUnary x.2).length) (.of_le fun _ => le_rfl)
   exact budget_prod h.fst'.fst' h.snd'
 
@@ -61,10 +61,10 @@ end Registers
 noncomputable abbrev encQ : Option ℕ ↪ List Bool := encOption encNat
 
 /-- A round: ask for a number, and add it. -/
-noncomputable def round : Proc (encPair encNat (encPair encNat encNat)) encQ encNat encNat :=
+noncomputable def round : Proc (encProd encNat (encProd encNat encNat)) encQ encNat encNat :=
   Proc.ask (fun (_, _, i) => some i) (fun ((_, r, _), v) => r + v)
-    (budget_optionSome (snd encNat (encPair encNat encNat)).snd')
-    (budget_natAdd (fst (encPair encNat (encPair encNat encNat)) encNat).snd'.fst' (snd _ _))
+    (budget_optionSome (snd encNat (encProd encNat encNat)).snd')
+    (budget_natAdd (fst (encProd encNat (encProd encNat encNat)) encNat).snd'.fst' (snd _ _))
 
 /-- The sum of the first `n` answers. -/
 noncomputable def sum : Proc encNat encQ encNat encNat :=
@@ -94,13 +94,13 @@ theorem length_sum {n i : ℕ} {z : sum.Z} (h : sum.Saves n z (some i)) :
   exact ⟨r, hj, hz⟩
 
 /-- The requests of the system of the loop: a bound of a sum, or the index of a summand. -/
-abbrev encB : Bool × ℕ ↪ List Bool := encPair encBool encNat
+abbrev encB : Bool × ℕ ↪ List Bool := encProd encBool encNat
 
 /-- The round of the loop: add a summand. -/
-noncomputable def addRound : Proc (encPair encB (encPair encNat encNat)) encB encNat encNat :=
+noncomputable def addRound : Proc (encProd encB (encProd encNat encNat)) encB encNat encNat :=
   Proc.ask (fun (_, _, i) => (false, i)) (fun ((_, r, _), v) => (r + v) % 3)
-    (budget_prod (budget_const false) (snd encB (encPair encNat encNat)).snd')
-    (budget_natMod (budget_natAdd (fst (encPair encB (encPair encNat encNat)) encNat).snd'.fst'
+    (budget_prod (budget_const false) (snd encB (encProd encNat encNat)).snd')
+    (budget_natMod (budget_natAdd (fst (encProd encB (encProd encNat encNat)) encNat).snd'.fst'
       (snd _ _)) (budget_const 3))
 
 /-- The remainder of a sum modulo three, with a loop. -/
@@ -142,7 +142,7 @@ theorem length_residue {n : ℕ} {z : residue.Z} {q : Bool × ℕ} (h : residue.
 /-- The length of the frames of the system of the loop. -/
 theorem length_residues {b : Bool} {n : ℕ} (z : Option (Σ _ : Unit, residue.Z)) {m : ℕ}
     (hz : ∀ u z', z = some ⟨u, z'⟩ → (residue.enc z').length ≤ m) :
-    (encPair encB (encOption (Cslib.Encoding.encSigma (encFinite Unit) fun _ => residue.enc))
+    (encProd encB (encOption (Cslib.Encoding.encSigma (encFinite Unit) fun _ => residue.enc))
       ((b, n), z)).length ≤ 2 * (encNat n).length + m + 20 := by
   have hb : (encBool b).length = 1 := by cases b <;> rfl
   have ho : (encOption (Cslib.Encoding.encSigma (encFinite Unit) fun _ => residue.enc)
@@ -157,7 +157,7 @@ theorem length_residues {b : Bool} {n : ℕ} (z : Option (Σ _ : Unit, residue.Z
       have := hz u z rfl
       rw [encOption_some, List.length_cons, h₅]
       omega
-  rw [length_encPair, length_encPair]
+  rw [length_encProd, length_encProd]
   dsimp only
   omega
 
@@ -189,7 +189,7 @@ theorem calls_residues (n : ℕ) : Calls residues.body residues.encFrame encUnit
 abbrev Req : Type := ℕ × ℕ
 
 /-- The encoding of the requests. -/
-abbrev encReq : Req ↪ List Bool := encPair encNat encNat
+abbrev encReq : Req ↪ List Bool := encProd encNat encNat
 
 /-- The value of a gate. The inputs are the parities of their indices. -/
 @[expose] def tree : ℕ → ℕ → Bool
@@ -206,14 +206,14 @@ abbrev encReq : Req ↪ List Bool := encPair encNat encNat
     (snd encReq encBool)
 
 /-- The value of a gate from its first operand. -/
-@[expose] noncomputable def second : Proc (encPair encReq encBool) encReq encBool encBool :=
+@[expose] noncomputable def second : Proc (encProd encReq encBool) encReq encBool encBool :=
   Proc.ask (fun ((l, i), _) => (l - 1, 2 * i + 1)) (fun ((_, b), b') => !(b && b'))
     (by
       have hq := fst encReq encBool
       exact budget_prod (budget_natSub hq.fst' (budget_const 1))
         (budget_natAdd (budget_natMul (budget_const 2) hq.snd') (budget_const 1)))
     (by
-      have hb := (fst (encPair encReq encBool) encBool).snd'
+      have hb := (fst (encProd encReq encBool) encBool).snd'
       exact budget_boolNot (budget_boolAnd hb (snd _ _)))
 
 /-- The value of a gate from those of its operands. -/
@@ -241,13 +241,13 @@ noncomputable abbrev encZ : (Σ _ : Unit, gate.Z) ↪ List Bool :=
 
 theorem length_gate (z : gate.Z) : (gate.enc z).length ≤ 10 := by
   change Unit ⊕ Bool × Option Unit at z
-  change (encSum encUnit (encPair encBool (encOption encUnit)) z).length ≤ 10
+  change (encSum encUnit (encProd encBool (encOption encUnit)) z).length ≤ 10
   rcases z with z | ⟨b, _ | z⟩ <;>
     simp [encSum_inl, encSum_inr, encOption_some, encOption_none]
 
 /-- The length of the frames of the depth `D`. -/
 theorem length_frame {D n i : ℕ} (hn : n ≤ D) (hi : i < 2 ^ D) (z : Option (Σ _ : Unit, gate.Z)) :
-    (encPair encReq (encOption encZ) ((n, i), z)).length ≤ 6 * D + 30 := by
+    (encProd encReq (encOption encZ) ((n, i), z)).length ≤ 6 * D + 30 := by
   have h₁ : (encNat n).length ≤ D := (length_encNat_le_self n).trans hn
   have h₂ : (encNat i).length ≤ D := by
     rw [length_encNat_eq_size]
@@ -262,7 +262,7 @@ theorem length_frame {D n i : ℕ} (hn : n ≤ D) (hi : i < 2 ^ D) (z : Option (
         Cslib.Encoding.length_encSigma ..
       rw [encOption_some, List.length_cons, h₅]
       omega
-  rw [length_encPair, length_encPair]
+  rw [length_encProd, length_encProd]
   dsimp only
   omega
 
@@ -312,10 +312,10 @@ theorem calls_tree (D : ℕ) : ∀ (n i : ℕ) (l : List gates.Frame), n ≤ D �
           (length_frame (Nat.zero_le _) (by positivity) none) (Nat.zero_le _))
 
 /-- **The value of a tree** of depth `n` in quadratic space. -/
-theorem tree_space : ComputableInSpace (fun n => (tree n 0, ())) encUnary (encPair encBool encUnit)
+theorem tree_space : ComputableInSpace (fun n => (tree n 0, ())) encUnary (encProd encBool encUnit)
     fun n => n + (6 * n + 30) + n * (6 * n + 31) + Nat.log2 (encUnary n).length := by
   have hinit : ComputableInSpace (fun n : ℕ => (((n, 0) : Req), ())) encUnary
-      (encPair encReq encUnit) fun n => n :=
+      (encProd encReq encUnit) fun n => n :=
     budget_prod (budget_prod (budget_unaryToNat ((budget_id (.refl _)).mono_le fun n => by simp))
       (budget_const 0)) (budget_const ())
   exact gates.computableInSpace (init := fun n => ((n, 0), ())) (W := fun n => 6 * n + 30)

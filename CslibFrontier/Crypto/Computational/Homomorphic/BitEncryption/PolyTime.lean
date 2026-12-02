@@ -38,7 +38,7 @@ namespace Cslib.Crypto.Homomorphic.Scheme
 open Probability Turing.MultiTapeTM
 
 variable {E : Scheme}
-  (hencrypt : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+  (hencrypt : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
     (fun p => E.encrypt p.1 p.2.1 p.2.2))
   {α : Type} {input : α ↪ List Bool} {n cut before : α → ℕ}
   {pk bits after challenge : α → List Bool}

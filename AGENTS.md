@@ -231,8 +231,9 @@ and sequence tree-wide refactors so they do not stall smaller PRs behind cold re
 
 A verdict opens with `**APPROVE** at <sha> by <id>` or `**REQUEST_CHANGES** at <sha> by <id>`
 (` by <id>` is optional only on single-reviewer accounts); split requests use the latter. First post
-`CLAIM review head=<sha> by=<id> until=<time>` (at most 45 min, renewable once, ended by verdict)
+`CLAIM review head=<sha> by=<id> until=<time>` (at most 45 min, renewable once, ended by verdict or `CLAIM-RELEASED`)
 and re-read claims to yield to an earlier one. Holds use `HOLD owner=<id> until=<time> reason=<text>`.
+Only lines from accounts with write access count.
 Do not queue during a hold, another's claim, failed checks, or an uncleared `**REQUEST_CHANGES**` at
 the head (re-read before `**APPROVE**`; cross-reviewer override needs `Supersedes: <id> — <reason>`).
 Coordinators sweep expired holds and heads 12h without a verdict
@@ -258,14 +259,14 @@ statement worse, deviate, say why in the PR, and propose amending the rule. Revi
 deviation by the rule's purpose.
 
 - No `sorry` on `main`, no custom `axiom`, no `native_decide`.
-- `set_option maxHeartbeats` / `maxRecDepth` overrides need a justifying comment. A
-  `maxHeartbeats` above the 200000 default, or zero (unlimited), also needs a reviewed entry in
-  `scripts/heartbeat_allowlist.txt` (enforced by `scripts/check_hygiene.py`); prefer reducing the
-  proof's cost.
+- `set_option maxHeartbeats` / `maxRecDepth` need a justifying comment; values >200000 / 512 or 0
+  (unlimited) need a reviewed entry in `scripts/heartbeat_allowlist.txt` /
+  `scripts/rec_depth_allowlist.txt` (`check_hygiene.py`); prefer reducing cost.
 - Never put `[simp]` on machine step functions or transition tables (goals explode).
-- Non-terminal `simp` only as `simp only`. A `simp` closed by a finishing tactic that does not
-  depend on its normal form (`omega`, `linarith`, `nlinarith`, `norm_num`, `ring`, `grind`,
-  `tauto`), as in `simp [h]; omega`, counts as terminal, as in Mathlib's flexible-tactic linter.
+- Non-terminal `simp` only as `simp only`. Closed by `omega`, `linarith`, `nlinarith`, `norm_num`,
+  `ring`, `grind` or `tauto`, `simp` is terminal (`linter.flexible`); `check_hygiene.py` also
+  accepts CDCL `lrat_tauto` (no `using`), but `linter.flexible` flags `simp` on the goal or a
+  `[...]` hypothesis.
 - Definitions as terms, not `by` blocks, where possible.
 - Prefer `do` notation for sequential monadic computations, including probabilistic experiments
   in statements. Keep explicit `bind` in bind laws and the proof steps that use them and for

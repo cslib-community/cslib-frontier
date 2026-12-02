@@ -30,7 +30,7 @@ example : Circuit.eval (Circuit.ofCodes 1 (hadamardCodes 0 1)) (ket fun _ => fal
 def andCoin : List Bool × List Bool → Bool := fun x => x.2.headD false && x.2.tail.headD false
 
 theorem computableInPolyTime_andCoin :
-    ComputableInPolyTime andCoin (encPair encBits encBits) encBool := by
+    ComputableInPolyTime andCoin (encProd encBits encBits) encBool := by
   unfold andCoin
   fun_prop
 

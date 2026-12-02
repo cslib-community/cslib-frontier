@@ -79,7 +79,7 @@ structure WalkCode where
 
 /-- A binary start, framed, followed by framed pairs of binary global occurrence indices. -/
 enc_structure encWalkCode : WalkCode where
-  start : encNat, steps : (encList (encPair encNat encNat))
+  start : encNat, steps : (encList (encProd encNat encNat))
 
 /-- Project the existing walk to global occurrence indices. -/
 @[expose] def code {F : CSP Table ℕ} (w : Walk F) : WalkCode :=
@@ -160,7 +160,7 @@ def run (input : Input) : Option WalkCode :=
 /-- Work representation: the binary start is framed, and bounded occurrence positions are
 unary. This internal representation is converted to the binary `encWalkCode` on output. -/
 enc_structure encWalkCodeWork : WalkCode where
-  start : encNat, steps : (encList (encPair encUnary encUnary))
+  start : encNat, steps : (encList (encProd encUnary encUnary))
 
 attribute [local fun_prop] poly_zipIdx poly_product poly_idxOf poly_records
   poly_readRecord poly_readWith poly_semWith poly_valid poly_inconsistent poly_flip
@@ -168,18 +168,18 @@ attribute [local fun_prop] poly_zipIdx poly_product poly_idxOf poly_records
 
 private theorem poly_distance :
     ComputableInPolyTime (fun p : List Bool × List Bool => distance p.1 p.2)
-      (encPair (encList encBool) (encList encBool)) encUnary := by
+      (encProd (encList encBool) (encList encBool)) encUnary := by
   unfold distance
   fun_prop
 
 attribute [local fun_prop] poly_distance
 
-private abbrev encRepairArgs := encPair (encCSP encTable encNat)
-  (encPair (encList encBool) (encList encBool))
+private abbrev encRepairArgs := encProd (encCSP encTable encNat)
+  (encProd (encList encBool) (encList encBool))
 
 private theorem poly_repairPair :
     ComputableInPolyTime (fun p : CSP Table ℕ × List Bool × List Bool =>
-      repairPair p.1 p.2.1 p.2.2) encRepairArgs (encOption (encPair encRecord encRecord)) := by
+      repairPair p.1 p.2.1 p.2.2) encRepairArgs (encOption (encProd encRecord encRecord)) := by
   unfold repairPair
   apply ComputableInPolyTime.findWithInput
   · exact (poly_product encRecord encRecord).comp
@@ -188,11 +188,11 @@ private theorem poly_repairPair :
 
 attribute [local fun_prop] poly_repairPair
 
-private abbrev encRepairState := encPair (encList encBool) encUnary
+private abbrev encRepairState := encProd (encList encBool) encUnary
 
 private theorem poly_repairStep :
     ComputableInPolyTime (fun p : Input × (List Bool × ℕ) => repairStep p.1 p.2)
-      (encPair encInput encRepairState) encRepairState := by
+      (encProd encInput encRepairState) encRepairState := by
   unfold repairStep
   fun_prop
 
@@ -216,20 +216,20 @@ attribute [local fun_prop] poly_repair
 
 private theorem poly_findStart :
     ComputableInPolyTime (fun p : Input × List Bool => findStart p.1 p.2)
-      (encPair encInput (encList encBool)) (encOption encRecord) := by
+      (encProd encInput (encList encBool)) (encOption encRecord) := by
   unfold findStart
   apply ComputableInPolyTime.findWithInput (poly_records.comp (by fun_prop))
   fun_prop
 
 private theorem poly_flipped :
     ComputableInPolyTime (fun p : Input × WalkCode => flipped p.1 p.2)
-      (encPair encInput encWalkCodeWork) (encList encBool) := by
+      (encProd encInput encWalkCodeWork) (encList encBool) := by
   unfold flipped
   fun_prop
 
 private theorem poly_recordAt :
     ComputableInPolyTime (fun p : CSP Table ℕ × ℕ => recordAt p.1 p.2)
-      (encPair (encCSP encTable encNat) encUnary) encRecord := by
+      (encProd (encCSP encTable encNat) encUnary) encRecord := by
   unfold recordAt
   exact ComputableInPolyTime.listGetD_binary (0, 0, 0)
     (poly_records.comp (by fun_prop))
@@ -239,18 +239,18 @@ attribute [local fun_prop] poly_findStart poly_flipped poly_recordAt
 
 private theorem poly_finish :
     ComputableInPolyTime (fun p : Input × WalkCode => finish p.1 p.2)
-      (encPair encInput encWalkCodeWork) encNat := by
+      (encProd encInput encWalkCodeWork) encNat := by
   unfold finish
-  exact ComputableInPolyTime.optionElimWithInput (encB := encPair encUnary encUnary)
+  exact ComputableInPolyTime.optionElimWithInput (encB := encProd encUnary encUnary)
     (by fun_prop) (by fun_prop) (by fun_prop)
 
 attribute [local fun_prop] poly_finish
 
-private abbrev encWalkArgs := encPair (encPair encInput (encList encBool)) encWalkCodeWork
+private abbrev encWalkArgs := encProd (encProd encInput (encList encBool)) encWalkCodeWork
 
 private theorem poly_walkPair :
     ComputableInPolyTime (fun p : (Input × List Bool) × WalkCode =>
-      walkPair p.1.1 p.1.2 p.2) encWalkArgs (encOption (encPair encRecord encRecord)) := by
+      walkPair p.1.1 p.1.2 p.2) encWalkArgs (encOption (encProd encRecord encRecord)) := by
   unfold walkPair
   dsimp only
   apply ComputableInPolyTime.findWithInput
@@ -264,21 +264,21 @@ private theorem poly_walkPairWith {α : Type} {e : α ↪ List Bool}
     (hb : ComputableInPolyTime bits e (encList encBool))
     (hw : ComputableInPolyTime w e encWalkCodeWork) :
     ComputableInPolyTime (fun x => walkPair (input x) (bits x) (w x))
-      e (encOption (encPair encRecord encRecord)) :=
+      e (encOption (encProd encRecord encRecord)) :=
 by
   simpa only [Function.comp_def] using poly_walkPair.comp ((hi.prod hb).prod hw)
 
 attribute [local fun_prop] poly_walkPair poly_walkPairWith
 
-private abbrev encWalkState := encPair encWalkCodeWork encBool
+private abbrev encWalkState := encProd encWalkCodeWork encBool
 
 private theorem poly_walkStep :
     ComputableInPolyTime (fun p : (Input × List Bool) × (WalkCode × Bool) =>
       walkStep p.1.1 p.1.2 p.2)
-      (encPair (encPair encInput (encList encBool)) encWalkState) encWalkState := by
+      (encProd (encProd encInput (encList encBool)) encWalkState) encWalkState := by
   unfold walkStep
   apply ComputableInPolyTime.ite (by fun_prop) (by fun_prop)
-  apply ComputableInPolyTime.optionElimWithInput (encB := encPair encRecord encRecord)
+  apply ComputableInPolyTime.optionElimWithInput (encB := encProd encRecord encRecord)
   · fun_prop
   · fun_prop
   · fun_prop
@@ -286,28 +286,28 @@ private theorem poly_walkStep :
 private theorem poly_buildWalk :
     ComputableInPolyTime (fun p : (Input × List Bool) × ℕ =>
       buildWalk p.1.1 p.1.2 p.2)
-      (encPair (encPair encInput (encList encBool)) encNat) (encOption encWalkCodeWork) := by
+      (encProd (encProd encInput (encList encBool)) encNat) (encOption encWalkCodeWork) := by
   have hloop : ComputableInPolyTime
       (fun p : (Input × List Bool) × ℕ =>
         (walkStep p.1.1 p.1.2)^[distance p.1.1.labels p.1.2] (⟨p.2, []⟩, false))
-      (encPair (encPair encInput (encList encBool)) encNat) encWalkState := by
+      (encProd (encProd encInput (encList encBool)) encNat) encWalkState := by
     apply ComputableInPolyTime.iterateWith_of_bounded_growth
       (par := fun p : (Input × List Bool) × ℕ => p.1)
       (step := fun p : Input × List Bool => walkStep p.1 p.2)
       (count := fun p : (Input × List Bool) × ℕ => distance p.1.1.labels p.1.2)
       (init := fun p : (Input × List Bool) × ℕ => ((⟨p.2, []⟩ : WalkCode), false))
-      (ComputableInPolyTime.fst (encPair encInput (encList encBool)) encNat)
+      (ComputableInPolyTime.fst (encProd encInput (encList encBool)) encNat)
       (by fun_prop : ComputableInPolyTime
         (fun p : (Input × List Bool) × ℕ => distance p.1.1.labels p.1.2)
-        (encPair (encPair encInput (encList encBool)) encNat) encUnary)
+        (encProd (encProd encInput (encList encBool)) encNat) encUnary)
       (by fun_prop : ComputableInPolyTime
         (fun p : (Input × List Bool) × ℕ => ((⟨p.2, []⟩ : WalkCode), false))
-        (encPair (encPair encInput (encList encBool)) encNat) encWalkState)
+        (encProd (encProd encInput (encList encBool)) encNat) encWalkState)
       poly_walkStep
       (growth := fun p => (CSP.occurrences p.1.1.body).length * 12 + 6)
     · have hr : ComputableInPolyTime
           (fun p : (Input × List Bool) × ℕ => (CSP.occurrences p.1.1.body).length)
-          (encPair (encPair encInput (encList encBool)) encNat) encUnary := by fun_prop
+          (encProd (encProd encInput (encList encBool)) encNat) encUnary := by fun_prop
       exact (hr.polyBounded.mul (.const 12)).add (.const 6)
     · intro p state
       rcases state with ⟨w, stopped⟩
@@ -322,7 +322,7 @@ private theorem poly_buildWalk :
           have hq : (CSP.occurrences p.1.1.body).idxOf q ≤ (CSP.occurrences p.1.1.body).length :=
             List.idxOf_le_length
           simp only [walkStep, hs, hp, Option.elim_some]
-          simp only [length_encPair, encWalkCodeWork_apply, length_encList,
+          simp only [length_encProd, encWalkCodeWork_apply, length_encList,
             encUnary_apply, List.length_replicate]
           cases inconsistent p.1.1.body p.1.1.labels q.2.2 <;> simp <;> omega
   unfold buildWalk
@@ -342,13 +342,13 @@ attribute [local fun_prop] poly_buildWalk poly_buildWalkWith
 private theorem poly_output : ComputableInPolyTime (fun w : WalkCode => w)
     encWalkCodeWork encWalkCode := by
   have hsteps : ComputableInPolyTime (fun w : WalkCode => w.steps)
-      encWalkCodeWork (encList (encPair encNat encNat)) := by
+      encWalkCodeWork (encList (encProd encNat encNat)) := by
     have hb := ComputableInPolyTime.unary_to_binary
     have hm := ComputableInPolyTime.map
       ((hb.comp (ComputableInPolyTime.fst encUnary encUnary)).prod
         (hb.comp (ComputableInPolyTime.snd encUnary encUnary)) :
         ComputableInPolyTime (fun p : ℕ × ℕ => (p.1, p.2))
-        (encPair encUnary encUnary) (encPair encNat encNat))
+        (encProd encUnary encUnary) (encProd encNat encNat))
     simpa only [Function.comp_def, List.map_id'] using
       hm.comp (encWalkCodeWork_steps_polyTime .id')
   exact encWalkCode_mk_polyTime (by fun_prop) hsteps
