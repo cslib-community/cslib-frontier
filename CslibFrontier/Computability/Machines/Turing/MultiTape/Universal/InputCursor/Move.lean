@@ -58,9 +58,7 @@ private theorem run_liftCursor {input : List Bool} (b : Bool)
     (c : Cfg 0 Bool (Option Bool ⊕ Unit) input) (t : ℕ) :
     directedUnaryCursor.toTM.runFrom (liftCursor [b] c) t =
       liftCursor [b] ((unaryCursor (if b then 1 else -1)).toTM.runFrom c t) := by
-  induction t with
-  | zero => rfl
-  | succ t ih => rw [runFrom_succ, ih, step_liftCursor, runFrom_succ]
+  exact (Function.Semiconj.iterate_right (fun c => (step_liftCursor b c).symm) t c).symm
 
 private theorem support_move (d : Desc) (x : List ℕ) (j : ℕ) (hj : j ≤ x.length + 1)
     (b : Bool) :

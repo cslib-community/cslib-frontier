@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputCursor
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.AppendOutput
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.UnaryCursorRead
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendCursor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.InputHead
 
 /-!
@@ -72,13 +73,14 @@ theorem exists_time_sampleInput (d : Desc) (x : List ℕ) (j cap : ℕ) (hj : j 
   have h₀ : TransformsWordsAt (MultiTapeMachine.unaryCursor 0).toTM (eCursorInput (d, x))
       pos pos Fin.elim0 Fin.elim0 [flag] tp 0 :=
     hp.wordsAt (fun _ h => ⟨rfl, h⟩) fun _ _ _ _ _ ⟨hpos, hw, he⟩ => ⟨hpos, hw, by simpa using he⟩
-  have h₁ := (h₀.appendOutput v).tapeEmb (1 : Fin 2)
   have h₂ : TransformsWordsAt _ (eCursorInput (d, x)) pos pos
       (Fin.snoc budget v) (Fin.snoc budget word) [] _ _ :=
-    h₁.wordsAt (fun q hq => ⟨rfl, hq, by funext i; fin_cases i; rfl⟩) (by
-      rintro q q' ws e hq ⟨w, ⟨_, hpos, rfl, he⟩, rfl⟩
-      refine ⟨hpos, ?_, he⟩
-      funext i; fin_cases i <;> rfl)
+    (h₀.appendOutput v).extendTapes (tapeEmb (1 : Fin 2)) (fun _ => rfl) (fun _ => rfl)
+      (by
+        intro i hi
+        fin_cases i
+        · rfl
+        · exact (hi ⟨0, rfl⟩).elim)
   obtain ⟨tr, hr⟩ := read_token d x j cap hj
   have h₃ := h₂.seq (hr.appendOutput word)
   refine ⟨_, h₃.imp (fun _ _ _ h => h) (fun _ _ _ _ _ _ _ h => h) le_rfl ?_⟩
