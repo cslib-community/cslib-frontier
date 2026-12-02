@@ -51,17 +51,17 @@ def negacyclicMulResidues (n q : ℕ) (a b : List ℕ) : List ℕ :=
 
 private theorem takeCast_polytime :
     ComputableInPolyTime (fun x : ℕ × List ℕ => (x.2.take x.1).map Int.ofNat)
-      (encPair encUnary (encList encNat)) (encList encIntBin) := by
+      (encProd encUnary (encList encNat)) (encList encIntBin) := by
   apply ComputableInPolyTime.mapWithInput
     (show ComputableInPolyTime (fun x : ℕ × List ℕ => x.2.take x.1)
-      (encPair encUnary (encList encNat)) (encList encNat) by fun_prop)
+      (encProd encUnary (encList encNat)) (encList encNat) by fun_prop)
   exact ComputableInPolyTime.intBin_natCast.comp (ComputableInPolyTime.snd _ _)
 
 private theorem reduce_polytime :
     ComputableInPolyTime
       (fun x : (ℕ × ℕ) × List ℤ => (List.range x.1.1).map fun i =>
         ((x.2.getD i 0 - x.2.getD (x.1.1 + i) 0) % (x.1.2 : ℤ)).toNat)
-      (encPair (encPair encUnary encNat) (encList encIntBin)) (encList encNat) := by
+      (encProd (encProd encUnary encNat) (encList encIntBin)) (encList encNat) := by
   fun_prop
 
 private theorem product_polytime :
@@ -69,12 +69,12 @@ private theorem product_polytime :
       (fun x : (ℕ × ℕ) × List ℕ × List ℕ =>
         mulZJet (2 * x.1.1) ((x.2.1.take x.1.1).map Int.ofNat)
           ((x.2.2.take x.1.1).map Int.ofNat))
-      (encPair (encPair encUnary encNat) (encPair (encList encNat) (encList encNat)))
+      (encProd (encProd encUnary encNat) (encProd (encList encNat) (encList encNat)))
       (encList encIntBin) := by
-  have hpar := ComputableInPolyTime.fst (encPair encUnary encNat)
-    (encPair (encList encNat) (encList encNat))
-  have hlists := ComputableInPolyTime.snd (encPair encUnary encNat)
-    (encPair (encList encNat) (encList encNat))
+  have hpar := ComputableInPolyTime.fst (encProd encUnary encNat)
+    (encProd (encList encNat) (encList encNat))
+  have hlists := ComputableInPolyTime.snd (encProd encUnary encNat)
+    (encProd (encList encNat) (encList encNat))
   have ha := takeCast_polytime.comp (hpar.fst'.prod hlists.fst')
   have hb := takeCast_polytime.comp (hpar.fst'.prod hlists.snd')
   have hc := computableInPolyTime_mulZJet
@@ -86,11 +86,11 @@ charges the complete input lists, including coefficients beyond the requested di
 @[fun_prop] theorem computableInPolyTime_negacyclicMulResidues :
     ComputableInPolyTime
       (fun x : (ℕ × ℕ) × List ℕ × List ℕ => negacyclicMulResidues x.1.1 x.1.2 x.2.1 x.2.2)
-      (encPair (encPair encUnary encNat) (encPair (encList encNat) (encList encNat)))
+      (encProd (encProd encUnary encNat) (encProd (encList encNat) (encList encNat)))
       (encList encNat) := by
   have h := reduce_polytime.comp
-    ((ComputableInPolyTime.fst (encPair encUnary encNat)
-      (encPair (encList encNat) (encList encNat))).prod product_polytime)
+    ((ComputableInPolyTime.fst (encProd encUnary encNat)
+      (encProd (encList encNat) (encList encNat))).prod product_polytime)
   simpa only [Function.comp_def, negacyclicMulResidues] using h
 
 end Cslib

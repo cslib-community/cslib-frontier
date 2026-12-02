@@ -924,7 +924,7 @@ private theorem gateVisitCase_or_of_prefixQuery {Q : Type} (tm : MultiTapeTM (k 
     (queryClock : ℕ)
     (hquery : ∀ guess : List Bool, guess.length = count.size →
       let parentWord := finWord parent
-      let pre := delimit (encPair encBits encBits (parentWord, guess))
+      let pre := delimit (encProd encBits encBits (parentWord, guess))
       let ready := packedPrefixQueryReady (input := input) e parentWord guess otherTapes otherHeads
       let init := InputPrefix.config pre (tm.initCfg (pre ++ input))
       let answer := encOption encBits (C.replayOrFrame parent guess)
@@ -937,12 +937,12 @@ private theorem gateVisitCase_or_of_prefixQuery {Q : Type} (tm : MultiTapeTM (k 
             pendingGateBits pending⟩) :
     let parentWord := finWord parent
     let queryEntry (guess : List Bool) : AuxPDA.Cfg N Bool Bool _ input :=
-      let pre := delimit (encPair encBits encBits (parentWord, guess))
+      let pre := delimit (encProd encBits encBits (parentWord, guess))
       let ready := packedPrefixQueryReady (input := input) e parentWord guess otherTapes otherHeads
       ⟨embed layout (InputPrefix.config pre (tm.initCfg (pre ++ input)))
         ready.workTapes ready.workTapePos, pendingGateBits pending⟩
     let reply (guess : List Bool) :=
-      let pre := delimit (encPair encBits encBits (parentWord, guess))
+      let pre := delimit (encProd encBits encBits (parentWord, guess))
       let ready := packedPrefixQueryReady (input := input) e parentWord guess otherTapes otherHeads
       let words := Function.update (fun _ => []) (Fin.last k)
         (encOption encBits (C.replayOrFrame parent guess))
@@ -990,12 +990,12 @@ private theorem gateVisitCase_or_of_prefixQuery {Q : Type} (tm : MultiTapeTM (k 
             (max (r + (28 * count.size + 41)) q + (count.size + 3) : ℕ) := by
   let parentWord := finWord parent
   let queryEntry (guess : List Bool) : AuxPDA.Cfg N Bool Bool _ input :=
-    let pre := delimit (encPair encBits encBits (parentWord, guess))
+    let pre := delimit (encProd encBits encBits (parentWord, guess))
     let ready := packedPrefixQueryReady (input := input) e parentWord guess otherTapes otherHeads
     ⟨embed layout (InputPrefix.config pre (tm.initCfg (pre ++ input)))
       ready.workTapes ready.workTapePos, pendingGateBits pending⟩
   let reply (guess : List Bool) :=
-    let pre := delimit (encPair encBits encBits (parentWord, guess))
+    let pre := delimit (encProd encBits encBits (parentWord, guess))
     let ready := packedPrefixQueryReady (input := input) e parentWord guess otherTapes otherHeads
     let words := Function.update (fun _ => []) (Fin.last k)
       (encOption encBits (C.replayOrFrame parent guess))
@@ -1031,7 +1031,7 @@ private theorem gateVisitCase_or_of_prefixQuery {Q : Type} (tm : MultiTapeTM (k 
             (max (r + (28 * count.size + 41)) q + (count.size + 3) : ℕ) := by
     let child := C.replayOrChild parent guess
     let answer := encOption encBits (C.replayOrFrame parent guess)
-    let pre := delimit (encPair encBits encBits (parentWord, guess))
+    let pre := delimit (encProd encBits encBits (parentWord, guess))
     let ready := packedPrefixQueryReady (input := input) e parentWord guess otherTapes otherHeads
     let answerCfg := wordsCfg (pre ++ input) (none : Option Q)
       (Function.update (fun _ => []) (Fin.last k) answer) []
@@ -1059,7 +1059,7 @@ private theorem gateVisitCase_or_of_prefixQuery {Q : Type} (tm : MultiTapeTM (k 
       tm layout e tapes hguess hstatus parentWord marks guess hm child pending
       otherTapes otherHeads hcheck hh hs hword
     have hsteps := hc.length_le hcheck
-    rw [length_encPair, length_delimit, encBits_apply, encBits_apply, hparent, hlen] at hsteps
+    rw [length_encProd, length_delimit, encBits_apply, encBits_apply, hparent, hlen] at hsteps
     have htail : tail.length ≤ fuel := by
       dsimp only [fuel]
       omega
@@ -1075,8 +1075,8 @@ private theorem gateVisitCase_or_of_prefixQuery {Q : Type} (tm : MultiTapeTM (k 
     · rw [hfheads, hp, hleftPos, zero_add]
       rfl
     · intro r q hstart hquerySpace js result hexec i
-      have he : (encPair encBits encBits (parentWord, guess)).length = 3 * count.size + 1 := by
-        rw [length_encPair, encBits_apply, encBits_apply, hparent, hlen]
+      have he : (encProd encBits encBits (parentWord, guess)).length = 3 * count.size + 1 := by
+        rw [length_encProd, encBits_apply, encBits_apply, hparent, hlen]
         omega
       have hb := hspace hstart (hpackedSpace hstart hquerySpace) js result hexec i
       have hshift : (delimit parentWord).length = 2 * count.size + 1 := by
@@ -1680,7 +1680,7 @@ private theorem advanceNativeReplayWeight_runBranch {Q : Type} (tm : MultiTapeTM
     (gate old next : List Bool) (tapes : Fin N → ℤ → Option Bool) (heads : Fin N → ℤ)
     (hblank : ∀ i : Fin (k + 1), tapes (layout i.castSucc) = fun _ => none)
     (hhead : ∀ i : Fin (k + 1), heads (layout i.castSucc) = 0) (stack : List Bool) :
-    let word := encPair encBits encBits (gate, old)
+    let word := encProd encBits encBits (gate, old)
     let pre := delimit word
     let ready := packedPrefixQueryReady (input := input) registers gate old tapes heads
     let initial := InputPrefix.config pre (tm.initCfg (pre ++ input))
@@ -1722,7 +1722,7 @@ private theorem advanceNativeReplayWeight_runBranch {Q : Type} (tm : MultiTapeTM
             storeSteps : ℕ) := by
   dsimp only
   intro indices hquery
-  let word := encPair encBits encBits (gate, old)
+  let word := encProd encBits encBits (gate, old)
   let pre := delimit word
   let ready := packedPrefixQueryReady (input := input) registers gate old tapes heads
   let words := Function.update (fun _ => []) (Fin.last k) next
@@ -2650,7 +2650,7 @@ open MultiTapeTM MultiTapeTM.ComputableInSpace in
 private theorem exists_replayBufferedQuery_of_inSpace {Register Input Answer : Type}
     {encR : Register ↪ List Bool} {encI : Input ↪ List Bool} {encA : Answer ↪ List Bool}
     {f : Register × Input → Answer} (live : Register × Input → Prop) (s : ℕ)
-    (h : ComputableInSpace f (encPair encR encI) encA (replayQueryBudget encR encI))
+    (h : ComputableInSpace f (encProd encR encI) encA (replayQueryBudget encR encI))
     (hctx : CoversContext encR encI (replayQueryBudget encR encI))
     (hlive : ∀ p, live p → (encR p.1).length ≤ s * ((encI p.2).length.log2 + 1)) :
     ∃ (k : ℕ) (Q : Type) (_ : Finite Q) (tm : MultiTapeTM (k + 1) Bool Q) (C d W : ℕ),
@@ -2678,9 +2678,9 @@ private theorem replayQuery_parameters {R A : Type}
     (hradius : s ≼ fun a => ((encA a).length.log2 + 1)) :
     let budget := replayQueryBudget encR encA
     CoversContext encR encA budget ∧
-      ComputableInSpace (fun p => s p.2) (encPair encR encA) encNat budget ∧
+      ComputableInSpace (fun p => s p.2) (encProd encR encA) encNat budget ∧
       (fun p : R × A => s p.2) ≼ budget ∧
-      ComputableInSpace (fun p => t p.2) (encPair encR encA) encNat budget := by
+      ComputableInSpace (fun p => t p.2) (encProd encR encA) encNat budget := by
   intro budget
   have hlog : (fun p : R × A => ((encA p.2).length.log2 + 1)) ≼ budget :=
     .of_le fun _ => Nat.le_add_left _ _
@@ -2737,11 +2737,11 @@ private theorem exists_compiledReplayOrQuery {A : Type} {encA : A ↪ List Bool}
         (guess : List Bool), guess.length =
           (compiledGateCount mStack mState k (encA a).length (s a) (t a)).size →
         let C := compileAuxPDA M eStack eState (encA a) (s a) (t a)
-        ReplayBufferedQuery orTM (encA a) (encPair encBits encBits (finWord g, guess))
+        ReplayBufferedQuery orTM (encA a) (encProd encBits encBits (finWord g, guess))
           (encOption encBits (@replayOrFrame _ C (fun g c =>
             Classical.propDecidable (C.orChild g c)) g guess))
           (B * ((encA a).length + 1) ^ d) (W * ((encA a).length.log2 + 1)) := by
-  let encR := encPair encBits encBits
+  let encR := encProd encBits encBits
   let live (p : (List Bool × List Bool) × A) :=
     (encR p.1).length ≤ (3 * widthFactor + 1) * ((encA p.2).length.log2 + 1)
   obtain ⟨hcontext, hs', hradius', ht'⟩ := replayQuery_parameters encR encA s t hs ht hradius
@@ -2751,7 +2751,7 @@ private theorem exists_compiledReplayOrQuery {A : Type} {encA : A ↪ List Bool}
   refine ⟨ko, Qo, hQo, tm, B, d, W, fun a g guess hguess => ?_⟩
   have hreq : live ((finWord g, guess), a) := by
     dsimp only [live, encR, Prod.fst, Prod.snd]
-    simp only [length_encPair, encBits_apply, length_finWord, hguess, Nat.add_mul, Nat.one_mul,
+    simp only [length_encProd, encBits_apply, length_finWord, hguess, Nat.add_mul, Nat.one_mul,
       Nat.mul_assoc]
     have := hwidth a
     omega
@@ -2812,7 +2812,7 @@ private theorem exists_compiledReplayWeightQuery {A : Type} {encA : A ↪ List B
   refine ⟨kw, Qw, hQw, tm, B, d, W, fun a g seed total htotal => ?_⟩
   have hreq : live ((finWord g, ⟨List.ofFn seed, total⟩), a) := by
     dsimp only [live, widthFactor, encReplayWeightQuery, Prod.fst, Prod.snd]
-    simp only [length_encPair, encBits_apply, length_finWord, Nat.add_mul, Nat.one_mul,
+    simp only [length_encProd, encBits_apply, length_finWord, Nat.add_mul, Nat.one_mul,
       Nat.mul_assoc]
     have hgate := hgateWidth a
     have hweightWord := (length_encReplayWeightState_le seed htotal).trans (hwordWidth a)
@@ -2824,7 +2824,7 @@ private theorem exists_compiledReplayWeightQuery {A : Type} {encA : A ↪ List B
 open MultiTapeTM in
 private def replayWeightPreparationSteps (gate old : List Bool) : ℕ :=
   6 * gate.length + 15 + ((delimit gate).length + 1 + ((delimit gate).length + 2)) +
-    (6 * (encPair encBits encBits (gate, old)).length + 15)
+    (6 * (encProd encBits encBits (gate, old)).length + 15)
 
 private def replayWeightInstallationSteps (gate old next : List Bool) : ℕ :=
   (2 * gate.length + 1) + ((0 + 2 + 3 * (old.length + 1) + 1) + (3 * next.length + 10))
@@ -2885,7 +2885,7 @@ private theorem compiledReplayVisit_weight_part {kw ki ko count : ℕ} {Q : Type
     (tm : MultiTapeTM (kw + 1) Bool Q) (g : Fin count) (pending : List (Fin count))
     (old next : ReplayWeightState) (clock space : ℕ)
     (hquery : ReplayBufferedQuery tm input
-      (encPair encBits encBits (finWord g, encReplayWeightState old))
+      (encProd encBits encBits (finWord g, encReplayWeightState old))
       (encReplayWeightState next) clock space)
     (cfg : AuxPDA.Cfg (replayWorkTapes kw ki ko) Bool Bool Unit input)
     (ready : ReplayVisitReady (compiledReplayLayout kw ki ko) cfg (g :: pending) old)
@@ -2901,7 +2901,7 @@ private theorem compiledReplayVisit_weight_part {kw ki ko count : ℕ} {Q : Type
     let newWord := encReplayWeightState next
     let pack := replayWeightPreparationSteps gate oldWord
     let store := replayWeightInstallationSteps gate oldWord newWord
-    let scratchWidth := (delimit (encPair encBits encBits (gate, oldWord))).length + newWord.length
+    let scratchWidth := (delimit (encProd encBits encBits (gate, oldWord))).length + newWord.length
     let popClock := 2 * count.size + 3
     let radius := replayWeightHeadBound gate oldWord newWord
       (space + (replayWorkTapes kw ki ko - (kw + 1 + 1)))
@@ -3041,7 +3041,7 @@ private theorem compiledReplayVisit_weight_part {kw ki ko count : ℕ} {Q : Type
     let q := max 1 (delimit gate).length + (space + (replayWorkTapes kw ki ko - (kw + 1 + 1)))
     have hpacked := packedPrefixQueryReady_abs_workTapePos_le (input := input)
       registers gate oldWord tapes heads hheads
-    let pre := delimit (encPair encBits encBits (gate, oldWord))
+    let pre := delimit (encProd encBits encBits (gate, oldWord))
     have hinit := prefixQuery_initial_abs_workTapePos_le (input := input)
       tm pre (delimit_ne_nil _) query packed.workTapes packed.workTapePos hpacked
     have hpos' := hwork (r := 1) (q := q) hheads (fun js out hj j =>
@@ -3072,7 +3072,7 @@ private theorem compiledReplayVisit_weight_part {kw ki ko count : ℕ} {Q : Type
       rw [htapes, hpos, Function.update_of_ne hcopy, Function.update_of_ne hcopy]
       exact replayQuery_scratchWord (Q := Q) query layout.origin hprefixPos
         (fun j => ((compiledReplayLayout_query_scratch kw ki ko).1 j).2)
-        (delimit (encPair encBits encBits (gate, oldWord))) newWord (delimit_ne_nil _)
+        (delimit (encProd encBits encBits (gate, oldWord))) newWord (delimit_ne_nil _)
         packed.workTapes packed.workTapePos scratchWidth
         (Nat.le_add_right _ _) (Nat.le_add_left _ _) j
     by_cases he : i ∈ Set.range registers
@@ -3508,7 +3508,7 @@ private theorem compiledReplayVisit_dispatch {kw ki ko count : ℕ} {Qw Qi Qo : 
     (orTM : MultiTapeTM (ko + 1) Bool Qo) (g : Fin count) (pending : List (Fin count))
     (old next : ReplayWeightState) (kind : GateKind (List Bool)) (clockW spaceW clockI spaceI : ℕ)
     (hweight : ReplayBufferedQuery weightTM input
-      (encPair encBits encBits (finWord g, encReplayWeightState old))
+      (encProd encBits encBits (finWord g, encReplayWeightState old))
       (encReplayWeightState next) clockW spaceW)
     (hkind : ReplayBufferedQuery kindTM input (finWord g) (encGateKind encBits kind) clockI spaceI)
     (cfg : AuxPDA.Cfg (replayWorkTapes kw ki ko) Bool Bool Unit input)
@@ -3540,7 +3540,7 @@ private theorem compiledReplayVisit_dispatch {kw ki ko count : ℕ} {Qw Qi Qo : 
       (spaceW + (replayWorkTapes kw ki ko - (kw + 1 + 1)))
     let radius := replayInspectionHeadBound gate kind radiusW
       (spaceI + (replayWorkTapes kw ki ko - (ki + 1 + 1)))
-    let scratchWidth := (delimit (encPair encBits encBits (gate, oldWord))).length +
+    let scratchWidth := (delimit (encProd encBits encBits (gate, oldWord))).length +
       newWord.length +
       (delimit gate).length + replayGateAnswerScratchWidth kind
     let config := (fun {State : Type} (_ : CountingAuxPDA _ Bool Bool State) =>
@@ -3835,7 +3835,7 @@ private theorem compiledReplayVisit_or_reply_scratch {kw ki ko count : ℕ} {Q S
     let child := C.replayOrChild g guess
     let packed := packedPrefixQueryReady (input := input) registers (finWord g) guess
       inspected.tapes.workTapes inspected.tapes.workTapePos
-    let pre := delimit (encPair encBits encBits (finWord g, guess))
+    let pre := delimit (encProd encBits encBits (finWord g, guess))
     let answer := encOption encBits (C.replayOrFrame g guess)
     let work := Function.update (fun _ => []) (Fin.last ko) answer
     let reply := embed query (InputPrefix.config pre
@@ -3857,7 +3857,7 @@ private theorem compiledReplayVisit_or_reply_scratch {kw ki ko count : ℕ} {Q S
   have hpre : pre.length ≤ cap := by
     have he : pre.length = 6 * count.size + 3 := by
       dsimp only [pre]
-      rw [length_delimit, length_encPair]
+      rw [length_delimit, length_encProd]
       simp only [encBits, Function.Embedding.refl_apply, length_finWord, hguess]
       omega
     dsimp only [cap, replayOrScratchWidth]
@@ -3983,7 +3983,7 @@ private theorem compiledReplayVisit_or_reset {kw ki ko count : ℕ} {Q S T : Typ
     let child := C.replayOrChild g guess
     let packed := packedPrefixQueryReady (input := input) registers (finWord g) guess
       inspected.tapes.workTapes inspected.tapes.workTapePos
-    let pre := delimit (encPair encBits encBits (finWord g, guess))
+    let pre := delimit (encProd encBits encBits (finWord g, guess))
     let answer := encOption encBits (C.replayOrFrame g guess)
     let work := Function.update (fun _ => []) (Fin.last ko) answer
     let reply := embed query (InputPrefix.config pre
@@ -4100,7 +4100,7 @@ private theorem compiledReplayVisit_or_case {kw ki ko count : ℕ} {Q S : Type}
     (g : Fin count) (pending : List (Fin count)) (old next : ReplayWeightState)
     (clock space radius : ℕ)
     (hquery : ∀ guess : List Bool, guess.length = count.size →
-      ReplayBufferedQuery tm input (encPair encBits encBits (finWord g, guess))
+      ReplayBufferedQuery tm input (encProd encBits encBits (finWord g, guess))
         (encOption encBits (C.replayOrFrame g guess)) clock space)
     (cfg : AuxPDA.Cfg (replayWorkTapes kw ki ko) Bool Bool Unit input)
     (inspected : AuxPDA.Cfg (replayWorkTapes kw ki ko) Bool Bool S input)
@@ -4131,7 +4131,7 @@ private theorem compiledReplayVisit_or_case {kw ki ko count : ℕ} {Q S : Type}
     let rest (guess : List Bool) := packedPrefixQueryReady (input := input) registers
       (finWord g) guess inspected.tapes.workTapes inspected.tapes.workTapePos
     let reply (guess : List Bool) :=
-      let pre := delimit (encPair encBits encBits (finWord g, guess))
+      let pre := delimit (encProd encBits encBits (finWord g, guess))
       let words := Function.update (fun _ => []) (Fin.last ko)
         (encOption encBits (C.replayOrFrame g guess))
       embed query (InputPrefix.config pre (wordsCfg (pre ++ input) (none : Option Q) words []))
@@ -4185,7 +4185,7 @@ private theorem compiledReplayVisit_or_case {kw ki ko count : ℕ} {Q S : Type}
     change 12 + (kw + 1 + 1) + (ki + 1 + 1) + ko = 2 at h
     omega
   have hqueryTrace (guess : List Bool) (hlen : guess.length = count.size) :
-      let pre := delimit (encPair encBits encBits (finWord g, guess))
+      let pre := delimit (encProd encBits encBits (finWord g, guess))
       let init := InputPrefix.config pre (tm.initCfg (pre ++ input))
       let start : AuxPDA.Cfg (replayWorkTapes kw ki ko) Bool Bool _ input :=
         ⟨embed query init (rest guess).workTapes (rest guess).workTapePos, pendingGateBits pending⟩
@@ -4232,7 +4232,7 @@ private theorem compiledReplayVisit_or_case {kw ki ko count : ℕ} {Q S : Type}
       exact hheads i
     apply hwork (r := radius) (q := queryRadius) hs
     intro guess hlen indices out hr i
-    let pre := delimit (encPair encBits encBits (finWord g, guess))
+    let pre := delimit (encProd encBits encBits (finWord g, guess))
     obtain ⟨_, _, hclock, hspace, _, _⟩ :=
       hquery guess hlen query (rest guess).workTapes (rest guess).workTapePos
         (pendingGateBits pending)
@@ -4598,7 +4598,7 @@ private def compiledReplayVisitBounds (kw ki ko count : ℕ) (gate oldWord newWo
     (answer : GateKind (List Bool)) (clockW spaceW clockI spaceI clockO spaceO : ℕ) :
     ReplayVisitBounds :=
   let layout := compiledReplayLayout kw ki ko
-  let width := (delimit (encPair encBits encBits (gate, oldWord))).length + newWord.length +
+  let width := (delimit (encProd encBits encBits (gate, oldWord))).length + newWord.length +
     (delimit gate).length + replayGateAnswerScratchWidth answer
   let popClock := 2 * count.size + 3
   let preludeClock := replayWeightPreparationSteps gate oldWord + clockW +
@@ -4626,7 +4626,7 @@ private theorem compiledReplayVisit_nonOr_runBranch {kw ki ko count : ℕ} {Qw Q
     (kind : GateKind (Fin count)) (hne : kind ≠ .or)
     (old next : ReplayWeightState) (clockW spaceW clockI spaceI : ℕ)
     (hweight : ReplayBufferedQuery weightTM input
-      (encPair encBits encBits (finWord g, encReplayWeightState old))
+      (encProd encBits encBits (finWord g, encReplayWeightState old))
       (encReplayWeightState next) clockW spaceW)
     (hkind : ReplayBufferedQuery kindTM input (finWord g)
       (encGateKind encBits (kind.map fun child => (finWord child).reverse)) clockI spaceI)
@@ -4895,12 +4895,12 @@ private theorem compiledReplayVisit_or_runBranches {kw ki ko count : ℕ} {Qw Qi
     (g : Fin count) (pending : List (Fin count)) (old next : ReplayWeightState)
     (clockW spaceW clockI spaceI clockO spaceO : ℕ)
     (hweight : ReplayBufferedQuery weightTM input
-      (encPair encBits encBits (finWord g, encReplayWeightState old))
+      (encProd encBits encBits (finWord g, encReplayWeightState old))
       (encReplayWeightState next) clockW spaceW)
     (hkind : ReplayBufferedQuery kindTM input (finWord g)
       (encGateKind encBits .or) clockI spaceI)
     (hor : ∀ guess : List Bool, guess.length = count.size →
-      ReplayBufferedQuery orTM input (encPair encBits encBits (finWord g, guess))
+      ReplayBufferedQuery orTM input (encProd encBits encBits (finWord g, guess))
         (encOption encBits (C.replayOrFrame g guess)) clockO spaceO)
     (cfg : AuxPDA.Cfg (replayWorkTapes kw ki ko) Bool Bool Unit input)
     (ready : ReplayVisitReady (compiledReplayLayout kw ki ko) cfg (g :: pending) old)
@@ -5080,8 +5080,8 @@ private theorem compiledReplayVisitBounds_le {kw ki ko count width : ℕ}
   have hgate : gate.length = digits := length_finWord g
   have hframe : (delimit gate).length = 2 * digits + 1 := by rw [length_delimit, hgate]
   have hpair :
-      (encPair encBits encBits (gate, oldWord)).length = 2 * digits + 1 + oldWord.length := by
-    rw [length_encPair, encBits_apply, encBits_apply, hgate]
+      (encProd encBits encBits (gate, oldWord)).length = 2 * digits + 1 + oldWord.length := by
+    rw [length_encProd, encBits_apply, encBits_apply, hgate]
   have hanswer : (encGateKind encBits answer).length ≤ 3 * digits + 4 := by
     cases kind with
     | leaf b => change 2 ≤ _; omega
@@ -5093,9 +5093,9 @@ private theorem compiledReplayVisitBounds_le {kw ki ko count width : ℕ}
         rw [List.length_reverse, length_finWord]
         omega
       | binary left right =>
-        change (encPair encBits encBits ((finWord left).reverse, (finWord right).reverse)).length
+        change (encProd encBits encBits ((finWord left).reverse, (finWord right).reverse)).length
           + 1 + 1 + 1 ≤ _
-        simp only [length_encPair, encBits_apply, List.length_reverse, length_finWord]
+        simp only [length_encProd, encBits_apply, List.length_reverse, length_finWord]
         omega
   have hpart (left : Bool) : (gateAnswerWord (.inr left) answer).length ≤ digits := by
     cases kind with
@@ -5107,7 +5107,7 @@ private theorem compiledReplayVisitBounds_le {kw ki ko count width : ℕ}
           ite_false, ite_true, List.length_reverse, length_finWord, List.length_nil, Nat.zero_le,
           digits, le_refl]
   have hscratch : bounds.scratchWidth ≤ 11 * digits + 3 * width + 9 := by
-    change (delimit (encPair encBits encBits (gate, oldWord))).length + newWord.length +
+    change (delimit (encProd encBits encBits (gate, oldWord))).length + newWord.length +
       (delimit gate).length + replayGateAnswerScratchWidth answer ≤ _
     rw [length_delimit, hpair, hframe]
     unfold replayGateAnswerScratchWidth
@@ -5186,12 +5186,12 @@ private theorem compiledReplayVisit_correct {kw ki ko count : ℕ} {Qw Qi Qo : T
     (g : Fin count) (pending : List (Fin count)) (old next : ReplayWeightState)
     (clockW spaceW clockI spaceI clockO spaceO : ℕ)
     (hweight : ReplayBufferedQuery weightTM input
-      (encPair encBits encBits (finWord g, encReplayWeightState old))
+      (encProd encBits encBits (finWord g, encReplayWeightState old))
       (encReplayWeightState next) clockW spaceW)
     (hkind : ReplayBufferedQuery kindTM input (finWord g)
       (encGateKind encBits ((C.kind g).map fun child => (finWord child).reverse)) clockI spaceI)
     (hor : ∀ guess : List Bool, guess.length = count.size →
-      ReplayBufferedQuery orTM input (encPair encBits encBits (finWord g, guess))
+      ReplayBufferedQuery orTM input (encProd encBits encBits (finWord g, guess))
         (encOption encBits (C.replayOrFrame g guess)) clockO spaceO)
     (cfg : AuxPDA.Cfg (replayWorkTapes kw ki ko) Bool Bool Unit input)
     (ready : ReplayVisitReady (compiledReplayLayout kw ki ko) cfg (g :: pending) old)
@@ -5681,12 +5681,12 @@ private theorem compiledReplayLoop_correct {kw ki ko count : ℕ} {Qw Qi Qo : Ty
     (clockW spaceW clockI spaceI clockO spaceO : ℕ)
     (hweight : ∀ g n, n ≤ potential → n + w g ≤ potential →
       ReplayBufferedQuery weightTM input
-        (encPair encBits encBits (finWord g, encReplayWeightState ⟨seed, n⟩))
+        (encProd encBits encBits (finWord g, encReplayWeightState ⟨seed, n⟩))
         (encReplayWeightState ⟨seed, n + w g⟩) clockW spaceW)
     (hkind : ∀ g, ReplayBufferedQuery kindTM input (finWord g)
       (encGateKind encBits ((C.kind g).map fun child => (finWord child).reverse)) clockI spaceI)
     (hor : ∀ g (guess : List Bool), guess.length = count.size →
-      ReplayBufferedQuery orTM input (encPair encBits encBits (finWord g, guess))
+      ReplayBufferedQuery orTM input (encProd encBits encBits (finWord g, guess))
         (encOption encBits (C.replayOrFrame g guess)) clockO spaceO)
     (cfg : AuxPDA.Cfg (replayWorkTapes kw ki ko) Bool Bool Unit input)
     (pending : List (Fin count)) (initialWeight : ℕ)
