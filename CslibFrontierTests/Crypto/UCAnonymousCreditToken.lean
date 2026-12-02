@@ -10,7 +10,6 @@ module
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousCreditToken
-meta import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousCreditToken
 
 /-!
 # Behavioral and Strict-PPT Tests for `fact` (`AnonymousCreditToken`)
@@ -33,7 +32,6 @@ Dedicated test suite for the note-faithful `(V4)` ideal anonymous credit token f
 -/
 
 set_option linter.privateModule false
-set_option linter.hashCommand false
 
 namespace Cslib.Crypto.Protocols.UC.Tests.UCAnonymousCreditToken
 
@@ -297,19 +295,25 @@ private theorem fact_immediate_spend_views_swap_equal :
   exact ⟨hFunded, hne, hsw.1, rfl, hsw.2, rfl, rfl, rfl, rfl, rfl, rfl,
     by rw [factOnInput_zero_spendRefund_mapSpendPrivate]⟩
 
--- Pin concrete wire bit-lists and empty-word decoder conventions independently of `decode_enc`.
-#guard (actBackPort 2).query .poll == [false]
-#guard (actBackPort 2).query (.deliverIssue 1) == [true, false, true]
-#guard (actBackPort 2).query (.deliverSpend 2) == [true, true, false, true]
-#guard (actInputPort 2).query (.issueReq [true] 1) == [false, true, true, false, true]
-#guard (actInputPort 2).reply (.issueResult (some 2)) == [true, false, true, false, true]
-#guard (actInputPort 2).reply (.spendResult (some ⟨1, 3⟩)) ==
-  [true, true, true, false, true, true, true, false, true, true]
-#guard (actBackPort 2).queryDecoder.decode [] == .poll
-#guard (actInputPort 2).queryDecoder.decode [] == .issueReq [] 0
-#guard (actBackPort 2).queryDecoder.decode [true, true, false, true] == .deliverSpend 2
-#guard (actInputPort 2).replyDecoder.decode
-  [true, true, true, false, true, true, true, false, true, true] == .spendResult (some ⟨1, 3⟩)
+-- Pin concrete wire bit-lists, reply lengths, and empty-word decoder conventions via the public
+-- module API (without `meta import` or `#guard`).
+private theorem fact_wordPort_wire_and_reply_len :
+    (actBackPort 2).query .poll = [false] ∧
+    (actBackPort 2).query (.deliverIssue 1) = [true, false, true] ∧
+    (actBackPort 2).query (.deliverSpend 2) = [true, true, false, true] ∧
+    (actInputPort 2).query (.issueReq [true] 1) = [false, true, true, false, true] ∧
+    (actInputPort 2).reply (.issueResult (some 2)) = [true, false, true, false, true] ∧
+    (actInputPort 2).reply (.spendResult (some ⟨1, 3⟩)) =
+      [true, true, true, false, true, true, true, false, true, true] ∧
+    ((actBackPort 2).reply .ack).length = 1 ∧
+    ((actPartyPort 2).reply (some (.issueId 0))).length = 2 ∧
+    (actBackPort 2).queryDecoder.decode [] = .poll ∧
+    (actInputPort 2).queryDecoder.decode [] = .issueReq [] 0 ∧
+    (actBackPort 2).queryDecoder.decode [true, true, false, true] = .deliverSpend 2 ∧
+    (actInputPort 2).replyDecoder.decode
+      [true, true, true, false, true, true, true, false, true, true] =
+      .spendResult (some ⟨1, 3⟩) :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem fact_exponential_isPPT :
     (fact 2 (fun κ => 2 ^ κ) (fun κ => κ + 8)).toProtocol.IsPPT
