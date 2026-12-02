@@ -27,10 +27,8 @@ pp. 342–343), whose open loop at the nominal gain `K₀ = KPD KVCO` is
 The jitter transfer, from reference phase to divided output phase, is
 `H_κ = κ L₀ / (1 + κ L₀) = κ n / (χ + κ n)` (Banerjee Eqs. 15.8–15.9, p. 116), the parametric
 transfer function `pllClosed`, whose numerator and denominator are polynomials in `(s, κ)`;
-`pllClosed_eval` checks it against `pll`'s transfer function. This is the closed loop of the
-pilot branch `feat/pll-banerjee` (not yet a PR), whose checked realization of the netlist text
-has the state matrix `A (κ)` with the transfer function `H_κ`; that identification is left to
-the pilot, and the theorems here are about `pllClosed`, or equivalently about `pll`.
+`pllClosed_eval` checks it against `pll`'s transfer function, and the theorems here are about
+`pllClosed`, or equivalently about `pll`.
 
 ## What is certified
 
@@ -104,10 +102,6 @@ private theorem aeval_χL_ne_zero {ω : ℝ} (hω : ω ≠ 0) :
     add_zero, zero_re] at this
   have : ω ^ 2 = 0 := by linarith [sq_nonneg ω]
   exact hω (pow_eq_zero_iff two_ne_zero |>.1 this)
-
-private theorem sEval_num (κ : ℝ) (s : ℂ) :
-    sEval [[], nL] κ s = κ * aeval s (ofCoeffList nL) := by
-  simp [sEval]
 
 /-- **`pllClosed` is the closed loop of `pll`**: at every `ω ≠ 0` (where `L₀` has no pole),
 `H_κ (i ω) = κ L₀ (i ω) / (1 + κ L₀ (i ω))`. -/
