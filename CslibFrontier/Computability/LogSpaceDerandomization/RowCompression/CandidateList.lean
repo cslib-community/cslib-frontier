@@ -106,21 +106,6 @@ theorem exists_nthCand {N : ℕ} {p : ℕ → Prop} {c : ℕ} (hc : c < N) (hp :
   ext c
   simp
 
-/-- Order statistics do not see values that are replaced by zero outside of a set. -/
-private theorem kthLargest_guard {C : Type*} {k : ℕ} (hk : 0 < k) (T : Finset C) (p : C → Prop)
-    [DecidablePred p] (f : C → ℝ) :
-    kthLargest k T (fun c => if p c then f c else 0) = kthLargest k {c ∈ T | p c} f := by
-  refine eq_of_forall_lt_iff fun t => ?_
-  rcases lt_or_ge t 0 with ht | ht
-  · exact ⟨fun _ => ht.trans_le kthLargest_nonneg, fun _ => ht.trans_le kthLargest_nonneg⟩
-  · rw [lt_kthLargest_iff hk ht, lt_kthLargest_iff hk ht, filter_filter]
-    have : {c ∈ T | t < if p c then f c else 0} = {c ∈ T | p c ∧ t < f c} := by
-      refine filter_congr fun c _ => ?_
-      by_cases hp : p c
-      · simp [hp]
-      · simp [hp, ht]
-    rw [this]
-
 namespace PosList
 
 variable {s : Finset ι} {z ρ : ℝ} {w : ι → Fin 2 → ℝ} {N n k K : ℕ} {pos : ℕ → Option ι}
@@ -135,27 +120,6 @@ theorem lists (h : PosList s z w N pos) : Lists s z w
     exact (Option.some_get o'.property).symm.trans (congrArg some he.symm)
   mem o _ := h.mem _ o.val.isLt _ (Option.some_get o.property).symm
   cover y hy := h.cover y fun o ho hp => hy ⟨⟨o, ho⟩, by simp [hp]⟩ (mem_univ _) (by simp [hp])
-
-open Classical in
-/-- An order statistic of the list, as one of guarded values. -/
-private theorem kthLargest_lists (hk : 0 < k) (f : ℕ → ℝ) :
-    kthLargest k (univ : Finset {o : Fin N // (pos o.val).isSome}) (fun o => f o.val.val) =
-      kthLargest k (range N) fun c => if pos c ≠ none then f c else 0 := by
-  rw [kthLargest_guard hk]
-  refine eq_of_forall_lt_iff fun t => ?_
-  rcases lt_or_ge t 0 with ht | ht
-  · exact ⟨fun _ => ht.trans_le kthLargest_nonneg, fun _ => ht.trans_le kthLargest_nonneg⟩
-  · rw [lt_kthLargest_iff hk ht, lt_kthLargest_iff hk ht]
-    have hcard : #{o ∈ (univ : Finset {o : Fin N // (pos o.val).isSome}) | t < f o.val.val} =
-        #{c ∈ {c ∈ range N | pos c ≠ none} | t < f c} := by
-      refine card_bij (fun o _ => o.val.val) (fun o ho => ?_) (fun o _ o' _ he =>
-        Subtype.ext (Fin.ext he)) fun c hc => ?_
-      · rw [mem_filter, mem_filter, mem_range]
-        exact ⟨⟨o.val.isLt, Option.isSome_iff_ne_none.1 o.property⟩, (mem_filter.1 ho).2⟩
-      · rw [mem_filter, mem_filter, mem_range] at hc
-        exact ⟨⟨⟨c, hc.1.1⟩, Option.isSome_iff_ne_none.2 hc.1.2⟩,
-          mem_filter.2 ⟨mem_univ _, hc.2⟩, rfl⟩
-    rw [hcard]
 
 /-- **The representatives** of the old list and the terms list the row with the increment. -/
 theorem reps (h : PosList s z w N pos) {T : ℕ} {new : ℕ → Option ι} {Δ : ι → Fin 2 → ℝ}
@@ -265,13 +229,20 @@ theorem kthLargest_eq (h : PosList s z w N pos) (hz : 0 ≤ z) (hk : 0 < k) {f :
   classical
   rw [h.lists.max_kthLargest hz hk hf]
   congr 1
-  have hg : (fun c => if pos c ≠ none then guarded pos (fun y => f (w y)) c else 0) =
-      guarded pos fun y => f (w y) := by
-    funext c
-    rcases hc : pos c with _ | y <;> simp [guarded, hc]
-  rw [← hg, ← kthLargest_lists hk]
+  let e : {o : Fin N // (pos o.val).isSome} ↪ ℕ :=
+    ⟨fun o => o.val.val, fun _ _ he => Subtype.ext (Fin.ext he)⟩
+  have he : (range N).preimage e e.injective.injOn = univ := by
+    ext o
+    exact ⟨fun _ => mem_univ _, fun _ => mem_preimage.mpr (mem_range.mpr o.val.isLt)⟩
+  have hoff : ∀ c ∈ range N, c ∉ Set.range e → guarded pos (fun y => f (w y)) c ≤ 0 := by
+    intro c hc hnot
+    cases hpos : pos c with
+    | none => simp [guarded, hpos]
+    | some y => exact (hnot ⟨⟨⟨c, mem_range.mp hc⟩, by simp [hpos]⟩, rfl⟩).elim
+  rw [← kthLargest_preimage e hk (range N) _ hoff, he]
   refine kthLargest_congr fun o _ => ?_
-  obtain ⟨y, hy⟩ := Option.isSome_iff_exists.1 o.property
+  obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp o.property
+  change f (w ((pos o.val.val).get o.property)) = guarded pos (fun y => f (w y)) o.val.val
   simp [guarded, hy]
 
 /-- **The threshold** from the guarded sizes of the candidates. -/
