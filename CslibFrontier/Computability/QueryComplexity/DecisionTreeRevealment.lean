@@ -11,10 +11,10 @@ public import CslibFrontier.Computability.DecisionTree.Basic
 public import CslibFrontier.Computability.QueryComplexity.Randomized
 public import CslibFrontier.Foundations.BooleanAnalysis.Influence
 public import CslibFrontier.Foundations.BooleanAnalysis.LevelWeight
-public import CslibFrontier.Foundations.BooleanAnalysis.Variance
 import CslibFrontier.Computability.DecisionTree.Prune
 import CslibFrontier.Foundations.BooleanAnalysis.Decomposition
 import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
+import CslibFrontier.Foundations.BooleanAnalysis.Variance
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.Variance
 import Mathlib.Tactic.Linarith
@@ -25,17 +25,16 @@ import Mathlib.Tactic.Ring
 
 Revealment measures how likely a deterministic or randomized decision tree is to query each
 coordinate of a uniformly random Boolean input (`DecisionTree.revealment`,
-`RandomizedDecisionTree.revealment`, and their coordinate maxima `DecisionTree.maxRevealment`,
+`RandomizedDecisionTree.revealment`, and the coordinate maximum
 `RandomizedDecisionTree.maxRevealment`). Coupling independent uniform inputs `x, y : ι → Bool`
 along `t.queries x` via `Finset.piecewise` yields three fundamental revealment inequalities on the
 uniform Boolean hypercube:
 
 * **Schramm–Steif level-`k` Fourier weight inequality**
-  [Schramm and Steif, Theorem 1.8][SchrammSteif2010] (`decisionTree_schramm_steif`,
-  `randomizedDecisionTree_schramm_steif`): for any exact deterministic decision tree or finite
-  zero-error mixture (`μ.Computes 0 f`) computing `f : (ι → Bool) → ℝ` and any `k ≥ 1`,
-  `levelWeight k f ≤ δ * k * 𝔼 x, f x ^ 2` (eq. (1.3) in Section 1, proved in Section 2.2 of
-  `arXiv:math/0504586v2`).
+  [Schramm and Steif, Theorem 1.8][SchrammSteif2010] (`randomizedDecisionTree_schramm_steif`): for
+  any finite zero-error mixture (`μ.Computes 0 f`) computing `f : (ι → Bool) → ℝ` and any `k ≥ 1`,
+  `levelWeight k f ≤ μ.maxRevealment * k * 𝔼 x, f x ^ 2` (eq. (1.3) in Section 1, proved in
+  Section 2.2 of `arXiv:math/0504586v2`).
 * **O'Donnell–Saks–Schramm–Servedio (OSSS) inequality (uniform cube)**
   [O'Donnell, Saks, Schramm, and Servedio, Theorem 1.1][ODonnellSaksSchrammServedio2005],
   [O'Donnell, Section 8.6][ODonnell2014] (`decisionTree_osss`, `randomizedDecisionTree_osss`): for
@@ -53,18 +52,16 @@ uniform Boolean hypercube:
 
 ## Main definitions
 
-* `Cslib.DecisionTree.revealment`, `Cslib.DecisionTree.maxRevealment`: coordinate revealment
-  `δ_i(t) = Pr_x[i ∈ t.queries x]` and maximum revealment `max_i δ_i(t)` of a deterministic
-  decision tree on uniform inputs [O'Donnell, Definition 8.62][ODonnell2014].
+* `Cslib.DecisionTree.revealment`: coordinate revealment `δ_i(t) = Pr_x[i ∈ t.queries x]` of a
+  deterministic decision tree on uniform inputs [O'Donnell, Definition 8.62][ODonnell2014].
 * `Cslib.RandomizedDecisionTree.revealment`, `Cslib.RandomizedDecisionTree.maxRevealment`,
   `Cslib.RandomizedDecisionTree.avgError`: coordinate revealment, maximum revealment, and uniform
   average error probability of a randomized decision tree (`StdSimplex ℝ (DecisionTree ι β)`).
 
 ## Main results
 
-* `Cslib.QueryComplexity.randomizedDecisionTree_schramm_steif`,
-  `Cslib.QueryComplexity.decisionTree_schramm_steif`: level-`k` Fourier weight bounded by
-  `δ * k * 𝔼[f^2]` for `k ≥ 1` [SchrammSteif2010, Theorem 1.8].
+* `Cslib.QueryComplexity.randomizedDecisionTree_schramm_steif`: level-`k` Fourier weight bounded by
+  `μ.maxRevealment * k * 𝔼[f^2]` for `k ≥ 1` [SchrammSteif2010, Theorem 1.8].
 * `Cslib.QueryComplexity.decisionTree_osss`,
   `Cslib.QueryComplexity.randomizedDecisionTree_osss`: uniform-cube OSSS variance-influence
   inequality [ODonnellSaksSchrammServedio2005, Theorem 1.1], [ODonnell2014, Section 8.6].
@@ -100,19 +97,8 @@ under the uniform distribution on `ι → Bool` [O'Donnell, Definition 8.62][ODo
 @[expose] noncomputable def revealment (t : DecisionTree ι β) (i : ι) : ℝ :=
   𝔼 x : ι → Bool, if i ∈ t.queries x then (1 : ℝ) else 0
 
-/-- Maximum coordinate revealment `δ(t) = max_i δ_i(t)` of a deterministic decision tree `t`. -/
-@[expose] noncomputable def maxRevealment (t : DecisionTree ι β) : ℝ :=
-  Finset.univ.fold max 0 t.revealment
-
 theorem revealment_nonneg (t : DecisionTree ι β) (i : ι) : 0 ≤ t.revealment i :=
   Finset.expect_nonneg fun _ _ => by split_ifs <;> norm_num
-
-theorem revealment_le_maxRevealment (t : DecisionTree ι β) (i : ι) :
-    t.revealment i ≤ t.maxRevealment :=
-  (Finset.le_fold_max (t.revealment i)).mpr (Or.inr ⟨i, Finset.mem_univ i, le_rfl⟩)
-
-theorem maxRevealment_nonneg (t : DecisionTree ι β) : 0 ≤ t.maxRevealment :=
-  (Finset.le_fold_max (f := t.revealment) 0).mpr (Or.inl le_rfl)
 
 end DecisionTree
 
@@ -146,13 +132,6 @@ theorem maxRevealment_nonneg (μ : RandomizedDecisionTree ι β) : 0 ≤ μ.maxR
 @[simp] theorem revealment_single (t : DecisionTree ι β) (i : ι) :
     revealment (StdSimplex.single t : RandomizedDecisionTree ι β) i = t.revealment i :=
   (Finsupp.sum_single_index (zero_mul _)).trans (one_mul _)
-
-@[simp] theorem maxRevealment_single (t : DecisionTree ι β) :
-    maxRevealment (StdSimplex.single t : RandomizedDecisionTree ι β) = t.maxRevealment := by
-  simp only [maxRevealment, DecisionTree.maxRevealment]
-  congr 1
-  funext i
-  exact revealment_single t i
 
 end RandomizedDecisionTree
 
@@ -354,15 +333,6 @@ theorem randomizedDecisionTree_schramm_steif (f : (ι → Bool) → ℝ)
       (Finset.expect_nonneg fun _ _ => sq_nonneg _)
   · refine le_of_mul_le_mul_right ?_ hpos
     nlinarith
-
-/-- **Schramm–Steif level-`k` Fourier weight inequality** for deterministic decision trees
-[Schramm and Steif, Theorem 1.8][SchrammSteif2010]: if `t.Computes f` and `k ≥ 1`, then
-`levelWeight k f ≤ t.maxRevealment * k * 𝔼 x, f x ^ 2`. -/
-theorem decisionTree_schramm_steif (f : (ι → Bool) → ℝ) (t : DecisionTree ι ℝ)
-    (ht : t.Computes f) {k : ℕ} (hk : 1 ≤ k) :
-    levelWeight k f ≤ t.maxRevealment * (k : ℝ) * 𝔼 x : ι → Bool, f x ^ 2 := by
-  simpa using randomizedDecisionTree_schramm_steif f (StdSimplex.single t)
-    (RandomizedDecisionTree.computes_single ht le_rfl) hk
 
 end SchrammSteif
 

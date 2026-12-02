@@ -17,17 +17,13 @@ register_result "schramm-steif-revealment" where
     { paper := SchrammSteif2010, theorem := "Theorem 1.8, equation (1.3)",
       locator := "arXiv:math/0504586v2, Section 1, p. 6; proof in Section 2.2, pp. 13–15" }
   ]
-  theorems := [
-    Cslib.QueryComplexity.randomizedDecisionTree_schramm_steif,
-    Cslib.QueryComplexity.decisionTree_schramm_steif
-  ]
+  theorems := [Cslib.QueryComplexity.randomizedDecisionTree_schramm_steif]
   scope := "Applies to any real-valued function f : (ι → Bool) → ℝ over a finite decidable \
-    index type ι under the uniform measure on ι → Bool and any k ≥ 1. Covers exact \
-    deterministic decision trees (DecisionTree.Computes) and finite-support zero-error \
-    randomized decision trees (RandomizedDecisionTree.Computes 0, where RandomizedDecisionTree \
-    is Convexity.StdSimplex ℝ (DecisionTree ι ℝ)); general countably/continuously supported \
-    randomized algorithms and the approximate/witness extensions discussed in Section 2.2 are \
-    not included."
+    index type ι under the uniform measure on ι → Bool, any finite-support zero-error randomized \
+    decision tree μ computing f (RandomizedDecisionTree.Computes 0, where RandomizedDecisionTree \
+    is Convexity.StdSimplex ℝ (DecisionTree ι ℝ), with μ.maxRevealment = 0 when ι is empty), and \
+    any k ≥ 1. General countably/continuously supported randomized algorithms and the \
+    approximate/witness extensions discussed in Section 2.2 are not included."
 
 register_result "osss-inequality-uniform" where
   title := "OSSS variance-influence inequality for decision trees on the uniform cube"
@@ -37,7 +33,8 @@ register_result "osss-inequality-uniform" where
       theorem := "Theorem 1.1 (with RDT linearity remark after Corollary 1.2)",
       locator := "Author manuscript dt-influences.pdf, Section 1.2, printed p. 2 (PDF p. 3)" },
     { paper := ODonnell2014, theorem := "OSSS Inequality",
-      locator := "Chapter 8, Section 8.6, p. 232 (with Definition 8.62, p. 230)" }
+      locator := "arXiv:2105.10386v1, Chapter 8, Section 8.6, p. 232 \
+        (with Definition 8.62, p. 230)" }
   ]
   theorems := [
     Cslib.QueryComplexity.decisionTree_osss,

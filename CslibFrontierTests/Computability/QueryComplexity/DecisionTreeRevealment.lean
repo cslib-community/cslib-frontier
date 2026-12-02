@@ -13,7 +13,7 @@ import Mathlib.Tactic.Ring
 /-!
 # Ordinary-Import Boundary Tests for Decision Tree Revealment
 
-Checks the exact numeric values of `DecisionTree.revealment`, `DecisionTree.maxRevealment`,
+Checks the exact numeric values of `DecisionTree.revealment`,
 `RandomizedDecisionTree.revealment`, `RandomizedDecisionTree.maxRevealment`, and
 `RandomizedDecisionTree.avgError` on constant, adaptive short-circuiting, and randomized
 half-weight mixture trees.
@@ -26,37 +26,20 @@ open scoped Finset
 
 namespace CslibFrontierTests.Computability.QueryComplexity.DecisionTreeRevealment
 
-/-- A constant leaf queries no coordinates, so every coordinate revealment and `maxRevealment`
-vanish. -/
-example :
-    let t : DecisionTree (Fin 2) Bool := .leaf true
-    (∀ i, t.revealment i = 0) ∧ t.maxRevealment = 0 := by
-  intro t
-  have h0 (i : Fin 2) : t.revealment i = 0 := by simp [t, DecisionTree.revealment]
-  refine ⟨h0, le_antisymm ?_ t.maxRevealment_nonneg⟩
-  rw [DecisionTree.maxRevealment, Finset.fold_max_le]
-  exact ⟨le_rfl, fun i _ => (h0 i).le⟩
+/-- A constant leaf queries no coordinates, so every coordinate revealment vanishes. -/
+example (i : Fin 2) : (DecisionTree.leaf true : DecisionTree (Fin 2) Bool).revealment i = 0 := by
+  simp [DecisionTree.revealment]
 
 /-- A short-circuiting depth-2 tree for `x 0 && x 1` queries coordinate `0` always (`δ_0 = 1`)
-and coordinate `1` only when `x 0 = true` (`δ_1 = 1 / 2`), with `maxRevealment = 1`. -/
+and coordinate `1` only when `x 0 = true` (`δ_1 = 1 / 2`). -/
 private def shortCircuitAnd : DecisionTree (Fin 2) Bool :=
   .node 0 (.leaf false) (.node 1 (.leaf false) (.leaf true))
 
 example :
-    shortCircuitAnd.revealment 0 = 1 ∧
-      shortCircuitAnd.revealment 1 = 1 / 2 ∧
-      shortCircuitAnd.maxRevealment = 1 := by
-  have h0 : shortCircuitAnd.revealment 0 = 1 := by
-    simp [shortCircuitAnd, DecisionTree.revealment]
-  have h1 : shortCircuitAnd.revealment 1 = 1 / 2 := by
-    rw [DecisionTree.revealment, Fin.expect_univ_cons_bool]
-    simp [shortCircuitAnd]
-  refine ⟨h0, h1, le_antisymm ?_ (h0 ▸ shortCircuitAnd.revealment_le_maxRevealment 0)⟩
-  rw [DecisionTree.maxRevealment, Finset.fold_max_le]
-  refine ⟨by norm_num, fun i _ => ?_⟩
-  fin_cases i
-  · exact h0.le
-  · exact h1.le.trans (by norm_num)
+    shortCircuitAnd.revealment 0 = 1 ∧ shortCircuitAnd.revealment 1 = 1 / 2 := by
+  refine ⟨by simp [shortCircuitAnd, DecisionTree.revealment], ?_⟩
+  rw [DecisionTree.revealment, Fin.expect_univ_cons_bool]
+  simp [shortCircuitAnd]
 
 /-- A fair mixture of the two single-coordinate projections `x 0` and `x 1` has uniform coordinate
 revealment `1 / 2`, `maxRevealment = 1 / 2`, and uniform `avgError = 1 / 4` against

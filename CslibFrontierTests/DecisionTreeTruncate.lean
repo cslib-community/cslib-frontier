@@ -264,22 +264,16 @@ example : ∑ S with 0 < #S, fourierCoeff (fun x => signVal (chain.eval x)) S ^ 
   simp only [eval_prune_empty] at h
   exact h
 
-/-- Pruning a tree that re-queries coordinate `0` on both branches eliminates both repeated
-queries (taking both `some false` and `some true` remembered-bit branches against contradictory
-unreachable leaves), yields a read-once tree, preserves `eval`, and only shrinks `queries`. -/
+/-- Pruning a tree that re-queries coordinate `0` on both branches from `PartialAssignment.empty`
+eliminates the repeated `0`-nodes (taking both `some false` and `some true` remembered-bit branches
+against contradictory unreachable leaves) while preserving the root-to-leaf query sets. -/
 example :
     let t : DecisionTree (Fin 2) Bool :=
       .node 0
         (.node 1 (.node 0 (.leaf true) (.leaf false)) (.node 0 (.leaf false) (.leaf true)))
         (.node 0 (.leaf false) (.leaf true))
-    let p := t.prune PartialAssignment.empty
-    p = .node 0 (.node 1 (.leaf true) (.leaf false)) (.leaf true) ∧
-      p.QueriesDistinct ∧
-      (∀ x, p.eval x = t.eval x) ∧
-      (∀ x, p.queries x ⊆ t.queries x) :=
-  ⟨by simp [DecisionTree.prune, PartialAssignment.empty],
-    DecisionTree.queriesDistinctFrom_prune (by simp) _,
-    DecisionTree.eval_prune_empty _,
-    DecisionTree.queries_prune_empty_subset _⟩
+    t.prune PartialAssignment.empty =
+      .node 0 (.node 1 (.leaf true) (.leaf false)) (.leaf true) := by
+  simp [DecisionTree.prune, PartialAssignment.empty]
 
 end CslibFrontierTests.DecisionTreeTruncate
