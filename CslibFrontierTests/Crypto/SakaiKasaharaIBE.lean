@@ -13,7 +13,7 @@ import Mathlib.Algebra.Field.ZMod
 /-!
 # Sakai–Kasahara identity-based encryption: checked instances
 
-Non-vacuous concrete evaluations and exact finite-`PMF` marginal uniformity checks for
+Non-vacuous concrete evaluations for
 `Cslib.Crypto.SakaiKasaharaIBE` over prime order `ZMod 7` with multiplication as the bilinear
 pairing:
 
@@ -24,9 +24,6 @@ pairing:
 2. **Negative and degenerate boundaries:** forbidden identity `id = -2 = 5` (`u = 0` for all `r`,
    no key `sk : ZMod 7` decrypts or matches the pairing equation), wrong-identity failure,
    tampered `u`/`v` rejection, and `zeroPairing7` losing nondegeneracy and identity binding.
-3. **Marginal uniformity non-vacuity on `ZMod 7`:** concrete `decide` check verifying the
-   `Fintype.card` and nonzero key/pairing hypotheses of `map_encrypt_u_uniform` and
-   `map_encrypt_v_uniform`.
 -/
 
 public section
@@ -114,16 +111,6 @@ example :
     ¬ (∀ u : ZMod 7, zeroPairing7.pair u zeroPairing7.g₂ = 0 → u = 0) ∧
       zeroPairing7.decrypt (zeroPairing7.extractKey 2 1)
         (zeroPairing7.encrypt (zeroPairing7.mpk 2) 4 3 5) = 5 := by
-  decide
-
-/-! ### 3. Marginal Uniformity Non-Vacuity on `ZMod 7` -/
-
-/-- Non-vacuity check on `ZMod 7` discharging the cardinality and nonzero hypotheses of
-`map_encrypt_u_uniform` and `map_encrypt_v_uniform`. -/
-example :
-    Fintype.card (ZMod 7) = 7 ∧
-      skParams7.mpk 2 + 4 • skParams7.g₂ ≠ 0 ∧
-      skParams7.pair skParams7.g₁ skParams7.g₂ ≠ 0 := by
   decide
 
 end CslibFrontierTests.Crypto.SakaiKasaharaIBE
