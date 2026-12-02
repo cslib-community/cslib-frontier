@@ -36,11 +36,20 @@ example : QBF.ex 0 (.var 1) ∉ SigmaSAT 1 := by decide
 example : QBF.ex 0 (.all 1 (.top)) ∉ SigmaSAT 1 := by decide
 example : QBF.and (.ex 0 (.var 0)) .top ∉ SigmaSAT 2 := by decide
 
--- Zero levels and empty-block padding have explicit behavior.
+-- Zero levels and empty-block padding allow fewer effective quantifier blocks
+-- (`SigmaSAT_mono`, `PiSAT_mono`, `PiSAT_subset_SigmaSAT_succ`, `SigmaSAT_subset_PiSAT_succ`).
 example : (QBF.top : QBF ℕ) ∈ SigmaSAT 0 := by decide
 example : (QBF.bot : QBF ℕ) ∉ PiSAT 0 := by decide
 example : (QBF.top : QBF ℕ) ∈ SigmaSAT 3 := by decide
-example : QBF.all 0 (.or (.var 0) (.not (.var 0))) ∉ SigmaSAT 2 := by decide
+example : QBF.all 0 (.or (.var 0) (.not (.var 0))) ∉ SigmaSAT 1 := by decide
+example : QBF.all 0 (.or (.var 0) (.not (.var 0))) ∈ SigmaSAT 2 := by decide
+example : QBF.ex 0 (.var 0) ∈ PiSAT 2 := by decide
+example : QBF.ex 0 (.var 0) ∈ SigmaSAT 3 :=
+  PiSAT_subset_SigmaSAT_succ 2 (show QBF.ex 0 (.var 0) ∈ PiSAT 2 by decide)
+example {i j : ℕ} (hij : i ≤ j) : SigmaSAT i ⊆ SigmaSAT j ∧ PiSAT i ⊆ PiSAT j :=
+  ⟨SigmaSAT_mono hij, PiSAT_mono hij⟩
+example (i : ℕ) : PiSAT i ⊆ SigmaSAT (i + 1) ∧ SigmaSAT i ⊆ PiSAT (i + 1) :=
+  ⟨PiSAT_subset_SigmaSAT_succ i, SigmaSAT_subset_PiSAT_succ i⟩
 
 -- Parsing and the record encoding retain the actual syntax and declared field layout.
 example : PrenexQBF.parse true 2 (.ex 7 (.all 9 (.or (.var 7) (.var 9)))) =
