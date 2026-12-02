@@ -4111,6 +4111,7 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Computational
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.Sparse
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.DominatingSet
 public import CslibFrontier.Foundations.Data.Nat.ConstantDivision
+public import CslibFrontier.Crypto.Computational.ProxyReEncryption
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Operators
 public import CslibFrontier.Probability.MedianOfMeans
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Certificate
