@@ -131,7 +131,7 @@ enc_structure encAddress : Address where
 /-- The standard address encoding recovers both the round and the bit position. -/
 theorem decodeAddress_encAddress (q : Address) : decodeAddress (encAddress q) = q := by
   obtain ⟨r, i⟩ := q
-  simp only [decodeAddress, encAddress_apply, encAddressFields, encPair_apply, frame,
+  simp only [decodeAddress, encAddress_apply, encAddressFields, encProd_apply,
     undelimit_delimit_append, dropDelimited_delimit_append, ofBits_encNat]
 
 /-- Read a committed bit within its prescribed proof length. Missing bits are zero. -/
@@ -185,7 +185,7 @@ private theorem isOraclePPTOn_readProofBit :
       (encAddress_mk_polyTime (ComputableInPolyTime.const 0)
         (ComputableInPolyTime.unary_to_binary.comp ComputableInPolyTime.length_bits))
   have hbit : ComputableInPolyTime (fun p : List Bool × List Bool => [p.2.headD false])
-      (encPair encBits encBits) encBits :=
+      (encProd encBits encBits) encBits :=
     (ComputableInPolyTime.of_finite (encIn := encBool) (encOut := encBits)
       (fun b : Bool => [b])).comp
       ((ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp
@@ -196,7 +196,7 @@ private theorem isOraclePPTOn_readProofBit :
 
 private theorem isOraclePPTOn_npVerifier {α : Type} {enc : α ↪ List Bool}
     {p : Polynomial ℕ} {V : α × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool) :
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) :
     IsOraclePPTOn enc encBool (npVerifier enc p V) := by
   unfold npVerifier
   have hloop : IsOraclePPTOn enc encBits
@@ -291,7 +291,8 @@ theorem PromiseNP_subset_PromiseIOP {α : Type} {enc : α ↪ List Bool} :
   · obtain ⟨w, hw, hVw⟩ := hyes a ha
     refine ⟨Prover.const w, ?_⟩
     rw [InteractiveOracleProof.acceptProb_npVerifier]
-    simp only [Prover.const, StateT.run, PMF.pure_map, List.ofFn_getD_eq_of_length false hw, hVw]
+    simp only [Prover.const, Prover.stateless, StateT.run, PMF.pure_map,
+      List.ofFn_getD_eq_of_length false hw, hVw]
     exact PMF.pure_apply_self true
   · rw [InteractiveOracleProof.acceptProb_npVerifier]
     have hfalse : (fun x : List Bool × P.State =>

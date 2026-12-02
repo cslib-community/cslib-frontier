@@ -83,8 +83,8 @@ example :
         pure (inRange == [true] && pastEnd == [false]))
       (Prover.const [true, true]) = 1 := by
   simp only [InteractiveOracleProof.acceptProb, Prover.run_bind, Prover.run_pure,
-    Prover.run_query, proverOracle, Prover.const, StateT.run, PMF.pure_bind, PMF.pure_map,
-    decodeAddress_encAddress]
+    Prover.run_query, proverOracle, Prover.const, Prover.stateless, StateT.run, PMF.pure_bind,
+    PMF.pure_map, decodeAddress_encAddress]
   change PMF.pure true true = 1
   exact PMF.pure_apply_self _
 
