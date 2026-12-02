@@ -9,14 +9,14 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.Conditioning
-public import CslibFrontier.Probability.RandomColoring
 public import CslibFrontier.Probability.EntropyConcentration
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.RandomColoring
 
 /-!
 # A hash that spreads every conditional law
 
-The hashing step of the proof of [OpenAI2026HamiltonianPermanent, Theorem 5.1] (equation (5.2)):
+The hashing step of the proof of [OpenAI2026HamiltonianPermanent, Theorem 5.1] (equation (5.1)):
 for a joint law `R` of a start and a destination on finite sets, and `θ ≥ 0`, let `δ` be the mass of
 the pairs whose conditional probability (given the start) exceeds `θ`. Then some map `b` from
 destinations to a set `A` of `q` colors, and some set `B` of starts of mass at least
@@ -30,7 +30,8 @@ coloring spreads the small atoms of all but an `8θq²` fraction of the others e
 
 ## Main results
 
-* `Cslib.Probability.PMF.exists_hash_spread`.
+* `Cslib.Probability.PMF.exists_hash_spread`: a hash spreading a finite family of conditional laws.
+* `Cslib.Probability.PMF.exists_hash_pi`: the bound for independent copies.
 
 ## References
 
@@ -104,46 +105,28 @@ theorem exists_hash_spread (R : _root_.PMF (S × T)) {A : Type} [Fintype A] [Dec
           nlinarith [hπ0 s]
   obtain ⟨b, hb⟩ := Coloring.exists_coloring (A := A) π hπ0 p hp0 hθ hpθ U₀ fun s hs =>
     (mem_filter.1 hs).2
-  set B := U₀.filter fun s => ¬ ∃ a, Coloring.weight (p s) a b <
-    (∑ t, p s t) / (2 * Fintype.card A) with hB
-  refine ⟨b, B, ?_, fun s hs a => ?_⟩
-  · -- The mass of `B`.
-    have hsplit1 := sum_filter_add_sum_filter_not univ (fun s => 1 / 2 ≤ ∑ t, p s t) π
-    have hsplit2 := sum_filter_add_sum_filter_not U₀ (fun s => ¬ ∃ a, Coloring.weight (p s) a b <
-      (∑ t, p s t) / (2 * Fintype.card A)) π
-    have hbad : ∑ s ∈ U₀.filter (fun s => ¬ ¬ ∃ a, Coloring.weight (p s) a b <
-        (∑ t, p s t) / (2 * Fintype.card A)), π s ≤ 8 * θ * q ^ 2 := by
-      have hU₀π : ∑ s ∈ U₀, π s ≤ 1 := by
-        rw [← hπsum]
-        exact sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun s _ _ => hπ0 s
-      calc ∑ s ∈ U₀.filter (fun s => ¬ ¬ ∃ a, Coloring.weight (p s) a b <
-            (∑ t, p s t) / (2 * Fintype.card A)), π s
-          = ∑ s ∈ U₀, π s * (if ∃ a, Coloring.weight (p s) a b <
-            (∑ t, p s t) / (2 * Fintype.card A) then 1 else 0) := by
-            rw [sum_filter]
-            refine sum_congr rfl fun s _ => ?_
-            simp only [not_not]
-            split_ifs <;> ring
-        _ ≤ 8 * θ * q ^ 2 * ∑ s ∈ U₀, π s := hb
-        _ ≤ 8 * θ * q ^ 2 := by
-            have : 0 ≤ 8 * θ * q ^ 2 := by positivity
-            nlinarith
+  let bad (s : S) := ∃ a, ∑ t ∈ univ.filter (fun t => b t = a), p s t <
+    (∑ t, p s t) / (2 * Fintype.card A)
+  refine ⟨b, U₀.filter (fun s => ¬ bad s), ?_, fun s hs a => ?_⟩
+  · have hsplit1 := sum_filter_add_sum_filter_not univ (fun s => 1 / 2 ≤ ∑ t, p s t) π
+    have hsplit2 := sum_filter_add_sum_filter_not U₀ bad π
+    have hU₀π : ∑ s ∈ U₀, π s ≤ 1 := by
+      rw [← hπsum]
+      exact sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun s _ _ => hπ0 s
+    have hbad : ∑ s ∈ U₀.filter bad, π s ≤ 8 * θ * q ^ 2 :=
+      hb.trans (mul_le_of_le_one_right (by positivity) hU₀π)
     rw [hπsum] at hsplit1
     linarith
-  · -- Every color gets at least `1/(4q)`.
-    rw [hB, mem_filter] at hs
-    have hgood : ¬ Coloring.weight (p s) a b < (∑ t, p s t) / (2 * Fintype.card A) :=
-      fun h => hs.2 ⟨a, h⟩
-    have hhalf : 1 / 2 ≤ ∑ t, p s t := (mem_filter.1 hs.1).2
-    have hw : Coloring.weight (p s) a b ≤ ∑ t ∈ univ.filter (fun t => b t = a), c s t := by
-      rw [Coloring.weight, sum_filter]
-      refine sum_le_sum fun t _ => ?_
-      simp only [Coloring.ind, hp]
-      split_ifs <;> linarith [hc0 s t]
+  · obtain ⟨hs₀, hgood⟩ := mem_filter.mp hs
+    have hmass := not_lt.mp fun h => hgood ⟨a, h⟩
+    have hhalf : 1 / 2 ≤ ∑ t, p s t := (mem_filter.1 hs₀).2
+    have hw : (∑ t ∈ univ.filter (fun t => b t = a), p s t) ≤
+        ∑ t ∈ univ.filter (fun t => b t = a), c s t :=
+      sum_le_sum fun t _ => by simp only [hp]; split_ifs <;> linarith [hc0 s t]
     have h4 : 1 / (4 * q) ≤ (∑ t, p s t) / (2 * Fintype.card A) := by
       rw [← hq, div_le_div_iff₀ (by positivity) (by positivity)]
       nlinarith
-    linarith [not_lt.1 hgood]
+    exact h4.trans (hmass.trans hw)
 
 /-- **The hash for independent copies**: for a joint law `J` of a start and a destination label,
 with positive masses at least `2^{-b}` and conditional entropy `H`, and `r` independent copies,
@@ -175,14 +158,8 @@ theorem exists_hash_pi {U L : Type} [Finite U] [Fintype L] (J : _root_.PMF (U ×
     have hδ : (∑ pair : (Fin r → U) × (Fin r → L), if θ < (conditionalSnd R pair.1 pair.2).toReal
         then (R pair).toReal else 0) ≤ Real.exp (-(r * H ^ 2) / (8 * b ^ 2)) := by
       refine le_trans (le_of_eq ?_) (hconc.trans (le_of_eq ?_))
-      · rw [PMF.toOuterMeasure_apply_fintype, ENNReal.toReal_sum fun x _ => by
-          simp only [Set.indicator]
-          split_ifs
-          · exact PMF.apply_ne_top _ _
-          · exact ENNReal.zero_ne_top]
-        refine sum_congr rfl fun pair _ => ?_
-        simp only [Set.indicator, Set.mem_ofPred_eq, hθ]
-        split_ifs <;> rfl
+      · rw [toOuterMeasure_apply_toReal]
+        rfl
       · congr 1
         field_simp
         ring
