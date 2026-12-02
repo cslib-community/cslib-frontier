@@ -808,7 +808,6 @@ theorem mulVec_solveVec_eq_iff_exists_mulVec_eq {A : Matrix (Fin m) (Fin n) K}
 on pivot rows in the last column, and vanishes on unpivoted rows iff `A *ᵥ solveVec A S C b = b`. -/
 theorem rrefOfBareiss_augmentCol {A : Matrix (Fin m) (Fin n) K}
     {S : Fin k → Fin m} {C : Fin k → Fin n} (hΔ : pivotDet A S C ≠ 0)
-    (hterm : ∀ i : Fin m, (∀ a : Fin k, S a ≠ i) → ∀ j : Fin n, bareissMatrix A S C i j = 0)
     (b : Fin m → K) :
     let Aaug := augmentCol A b
     let Caug := Fin.castSucc ∘ C
@@ -816,10 +815,6 @@ theorem rrefOfBareiss_augmentCol {A : Matrix (Fin m) (Fin n) K}
       (A *ᵥ solveVec A S C b = b ↔
         ∀ i : Fin m, (∀ a : Fin k, S a ≠ i) →
           bareissMatrix Aaug S Caug i (Fin.last n) = 0) := by
-  -- `hterm` is no longer needed since `dotProduct_solveVec hΔ` discharges `hnon` directly;
-  -- retained here to preserve the public signature (to be dropped alongside its sole caller
-  -- `BareissElimination.lean:934` in a follow-up).
-  have _ := hterm
   intro Aaug Caug
   have hsub : Aaug.submatrix S Caug = A.submatrix S C := ext fun _ _ => by
     simp [Aaug, Caug, augmentCol]
