@@ -24,9 +24,10 @@ import Mathlib.Tactic.Ring
 The number of true entries in an exact MCSP slice is bounded by the circuit description
 count. Thus a restriction with an accepting completion must keep its formula dependent on
 all but at most the description bit bound of its free inputs. This is the finite counting
-argument used in [HiraharaSanthanam2017, Section 4.2, Lemma 29], for the library's exact
-threshold slice and its De Morgan gate-count convention. Polynomial restriction rounds
-combine that lower bound with the `3/2` Subbotovskaya shrinkage estimate.
+argument underlying [HiraharaSanthanam2017, Section 4.2, Lemma 29, p. 7:13]. The Lean statement
+assumes an accepted completion directly and uses the exact threshold slice and De Morgan
+gate-count convention. The asymptotic bounds below use the `3/2` Subbotovskaya shrinkage estimate
+with polynomial restriction rounds.
 
 For truth tables of length `N = 2^m`, this gives an unconditional `Ω(N^(4/3))` leaf-size
 lower bound at an explicit cubic circuit cutoff. Varying the cutoff coefficient gives
@@ -151,7 +152,7 @@ theorem expect_card_free_le_formulaSize_add_description
     s hm b (List.ofFn cs) (by simpa using hcutoff)
 
 /-- Iterate a uniform one-round formula-size estimate over independent polynomial seeds. -/
-theorem expect_formulaSize_polynomialRestrictions_le_of_round
+private theorem expect_formulaSize_polynomialRestrictions_le_of_round
     {m d : ℕ} (hm : m ≠ 0) (b : Fin m) (a c : ℚ≥0)
     (hround : ∀ g : BooleanFunction (2 ^ m),
       (𝔼 k : Fin d → BinaryField m,
@@ -304,6 +305,15 @@ private theorem description_with_slack_eventually (k : ℕ) :
     _ ≤ 2 * ((s (M r) + 1) * (2 * (M r + s (M r) + 1) + 3) + 8) := by gcongr
     _ ≤ _ := hm.le
 
+private theorem survival_expectation_lower_bound {m k r : ℕ} (hm' : (2 * k + 1) * r ≤ m) :
+    (2 : ℚ≥0) ^ r ≤ (2 : ℚ≥0) ^ m * (((2 : ℚ≥0) ^ (2 * k))⁻¹) ^ r := by
+  calc
+    _ = (2 : ℚ≥0) ^ ((2 * k + 1) * r) * (((2 : ℚ≥0) ^ (2 * k))⁻¹) ^ r := by
+      simp only [Nat.add_mul, one_mul, pow_add, inv_pow, ← pow_mul]
+      field_simp
+    _ ≤ _ := mul_le_mul_of_nonneg_right
+      (pow_le_pow_right₀ (by decide : (1 : ℚ≥0) ≤ 2) hm') (by positivity)
+
 /-- Write `r = m / (2*k+1)` for the number of rounds at arity `m`. Exact MCSP at the
 stated cubic cutoff needs at least `2^((3*k-4)*r-1)` De Morgan formula leaves for all
 sufficiently large `m`. For fixed `k ≥ 6` the exponent in the truth-table length is
@@ -333,13 +343,7 @@ theorem eventually_formulaSize_slice_ge_exponential (k : ℕ) (hk : 6 ≤ k) :
     gcongr
   have hlo := formulaSize_slice_lower_bound s (m := m) (k := k) (by omega) hm r hcut
   change _ ≤ a ^ r * L + (computableFunctionsLogBound m (s m) : ℚ≥0) + 8 at hlo
-  have hfree : (2 : ℚ≥0) ^ r ≤ (2 : ℚ≥0) ^ m * (((2 : ℚ≥0) ^ (2 * k))⁻¹) ^ r := by
-    calc
-      _ = (2 : ℚ≥0) ^ ((2 * k + 1) * r) * (((2 : ℚ≥0) ^ (2 * k))⁻¹) ^ r := by
-        simp only [Nat.add_mul, one_mul, pow_add, inv_pow, ← pow_mul]
-        field_simp
-      _ ≤ _ := mul_le_mul_of_nonneg_right
-        (pow_le_pow_right₀ (by decide : (1 : ℚ≥0) ≤ 2) hm') (by positivity)
+  have hfree := survival_expectation_lower_bound hm'
   have hlo := hfree.trans hlo
   have hD : (computableFunctionsLogBound m (s m) : ℚ≥0) + 8 ≤ (2 : ℚ≥0) ^ r / 2 := by
     apply (le_div_iff₀ (by decide : (0 : ℚ≥0) < 2)).mpr

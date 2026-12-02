@@ -288,7 +288,7 @@ private theorem BlockTree.expect_restrictedCost_le
     {P q : ℚ≥0} (hP : 0 < P) (hn : P ^ 2 ≤ n)
     (hp : (𝔼 y, if decode y = none then (1 : ℚ≥0) else 0) = (P ^ 2)⁻¹)
     (hq : ∀ b : Bool, (𝔼 y, if decode y = some b then (1 : ℚ≥0) else 0) = q)
-    {d : ℕ} (T : BlockTree n) (hT : T.IsValid d) :
+    (T : BlockTree n) :
     (𝔼 y : Fin n → Y, (T.restrictedCost (fun j => decode (y j)) : ℚ≥0)) ≤
       (6 / P ^ 3) * T.origLeaves + 2 * T.numBlocks := by
   let c : ℚ≥0 := 3 / P ^ 3
@@ -314,13 +314,13 @@ private theorem BlockTree.expect_restrictedCost_le
   | unary F t ih =>
     simp only [BlockTree.restrictedCost, BlockTree.origLeaves, BlockTree.numBlocks,
       Nat.cast_add, Nat.cast_one, Finset.expect_add_distrib]
-    have hF (b) := hcofactor (F.lastCofactor b)
-    simp only [Formula.leafSize_lastCofactor] at hF
-    exact (add_le_add (add_le_add (hF false) (hF true)) (ih hT.2.2)).trans_eq (by ring)
+    have hF (b) := hcofactor (F.substLast (Formula.const b))
+    simp only [Formula.leafSize_substLast_const] at hF
+    exact (add_le_add (add_le_add (hF false) (hF true)) ih).trans_eq (by ring)
   | binary _ t₁ t₂ ih₁ ih₂ =>
     simp only [BlockTree.restrictedCost, BlockTree.origLeaves, BlockTree.numBlocks,
       Nat.cast_add, Finset.expect_add_distrib]
-    exact (add_le_add (ih₁ hT.1) (ih₂ hT.2)).trans_eq (by ring)
+    exact (add_le_add ih₁ ih₂).trans_eq (by ring)
 
 /-- For limited-independence restrictions with free rate `p = 1 / P²`, the expected De Morgan
 formula size is at most `(19 / P³) * formulaSize f + 4`, with shrinkage exponent `3/2`. -/
@@ -346,7 +346,7 @@ theorem expect_formulaSize_comp_hashFill_le {ι Y : Type*} [Fintype ι] [Fintype
       exact_mod_cast T.formulaSize_restrict_le_sum ht _)).trans ?_
   rw [T.expect_restrictedCost_comp_hash_eq hh decode ht]
   refine (T.expect_restrictedCost_le decode ((by decide : (0 : ℚ≥0) < 1).trans_le hP)
-    hn hp hq ht).trans ?_
+    hn hp hq).trans ?_
   let L : ℚ≥0 := formulaSize f
   let D : ℚ≥0 := d
   let B : ℚ≥0 := T.numBlocks

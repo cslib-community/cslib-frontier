@@ -86,7 +86,7 @@ the empty word, so two ensembles built from the same `select` agree there. -/
 
 /-- The prover family `P` is **auxiliary-input computational zero knowledge** on the instances
 `yes`: for every strict oracle PPT verifier `V` reading the instance and an auxiliary word,
-encoded as the pair `encPair enc encBits`, and every polynomial `p`, a strict PPT simulator `S`
+encoded as the pair `encProd enc encBits`, and every polynomial `p`, a strict PPT simulator `S`
 on the same input samples an output that is nonuniformly indistinguishable from the output of `V`
 after interacting with `P` (`Cslib.Crypto.zkRealView`), over the instances in `yes` with auxiliary
 words of length `p` of the encoded instance length. The simulator is chosen after `V` and `p` and
@@ -101,9 +101,9 @@ hold that choice; ranging over all `select` gives the source's uniform bound. -/
 @[expose] def HasSimulation {α : Type} (enc : α ↪ List Bool) (yes : Set α)
     (P : α → Prover Unit) : Prop :=
   ∀ V : α × List Bool → WordOracleComp Unit (List Bool),
-    IsOraclePPTOn (encPair enc encBits) encBits V →
+    IsOraclePPTOn (encProd enc encBits) encBits V →
     ∀ p : Polynomial ℕ, ∃ S : α × List Bool → ProbComp (List Bool),
-      IsPPTOn (encPair enc encBits) encBits S ∧
+      IsPPTOn (encProd enc encBits) encBits S ∧
       ∀ select : ℕ → Option (α × List Bool),
         (∀ n a z, select n = some (a, z) → a ∈ yes ∧ (enc a).length = n ∧ z.length = p.eval n) →
         Crypto.NonuniformlyIndistinguishable

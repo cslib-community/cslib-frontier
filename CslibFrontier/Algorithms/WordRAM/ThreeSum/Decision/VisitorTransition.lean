@@ -59,41 +59,31 @@ theorem live_transition {r κ n w : ℕ} {target : List Node} {a : Arena}
     (c.time (Host.sideLength (4 * a.N)) (2 * (n + 2) ^ envelopeExponent κ + 1)) + 8
   obtain ⟨p, hp, hstack, hl, hframe, hpr, hpm⟩ := pop_entry x e es h2 hcap h.stack
   obtain ⟨(ph : p.regs (preprocessingRegisters r heap) = x.regs (preprocessingRegisters r heap)),
-      -, hc, frame, gap, oldStored, oldEnds, oldBitmap, hfloor⟩ :=
+      -, hc, frame, -, oldStored, oldEnds, oldBitmap, hfloor⟩ :=
     Arena.preserved_of_stack_frame _ (p.comap (preprocessingRegisters r)) ha h.controls h.bitmap
       h.stored h.around h.ends h.floor hframe (fun i hi hi' => hpr i (Or.inl hi') (Or.inr hi))
-  have hwork : 1 ≤ (Cursor.mk (e :: es) ns).work :=
-    Nat.le_add_right_of_le (Math.work_pos e.fuel)
   have hbudget : p.regs (preprocessingRegisters r heap) + allocationSize a.n a.m a.N ≤
       a.ceiling := by
-    have := h.heapBudget; have := Nat.mul_le_mul_right (allocationSize a.n a.m a.N) hwork
+    have := h.heapBudget
+    have hwork : 1 ≤ (Cursor.mk (e :: es) ns).work :=
+      Nat.le_add_right_of_le (Math.work_pos e.fuel)
+    have := Nat.mul_le_mul_right (allocationSize a.n a.m a.N) hwork
     rw [ph]; omega
   obtain ⟨q, v, hq, hv, ⟨em⟩, hvb, hva, hvr, hvm, hvf⟩ :=
     construct_consume c e p hw ha hresources hready hc hl
-    (h.valid e (by simp)) (oldStored e (by simp)) oldBitmap hfloor hbudget
-    (oldEnds e (by simp))
+    (h.valid e (by simp)) (oldStored e (by simp)) oldBitmap hfloor hbudget (oldEnds e (by simp))
     ((hpr _ (Or.inr (by decide)) (Or.inr (by decide))).trans h.packedLength)
     ((hpm _).trans h.envelopeValue) ((hpm _).trans h.unit) (by rw [hpm]; exact h.boolean)
   let s : Cursor := ⟨em.children ++ es, ns ++ [e.task.node (Nat.primesLE a.m) a.Λ]⟩
-  have mathStep := em.math_step es hf hn
-  have hdec : s.work + 1 ≤ (Cursor.mk (e :: es) ns).work := by
-    have hstep := Math.potential_step (Nat.primesLE a.m) a.Λ e.task (es.map Entry.task)
-    rwa [mathStep] at hstep
-  have depth : Math.Bounded a.fuel (s.pending.map Entry.task) := by
-    have hd := Math.bounded_step (Nat.primesLE a.m) a.Λ e.task (es.map Entry.task) h.depth
-    rwa [mathStep] at hd
-  have capacity : 21 + (es.flatMap Entry.words).length ≤ a.capacity := by
-    have hd : (em.children ++ es).length ≤ 2 * a.fuel + 1 := by
-      simpa only [List.length_map] using depth.length_le
-    simp only [Emission.children, List.length_append, List.length_cons, List.length_nil] at hd
-    have hh := ha.2.2.2; rw [length_serialized]; omega
+  obtain ⟨hdec, depth, capacity, newValid, newAround, hremaining, hheapBudget⟩ :=
+    em.worklist_step ha hc hl hf hn h.depth h.valid h.around hfloor (ph ▸ h.heapBudget)
   have qb := hq.bounded (hp.bounded h.bounded)
   have vb := hv.bounded qb
   have vc : a.Controls (v.comap (preprocessingRegisters r)) :=
     (em.controls hc).congr (fun i _ => hvr i)
-  have qstack := em.stack ha hc
-    ⟨fun i => qb.1 (preprocessingRegisters r i), qb.2⟩ (es.flatMap Entry.words) hstack (by
-      have hs := ha.2.1; have hf := ha.2.2.1; simp only [Data.comap_regs] at *; omega)
+  have qstack := em.stack ha hc ⟨fun i => qb.1 (preprocessingRegisters r i), qb.2⟩
+    (es.flatMap Entry.words) hstack (by
+      have := ha.2.1; have := ha.2.2.1; simp only [Data.comap_regs] at *; omega)
   have vstack : WordStack.Rep (w + 2) a.stack a.capacity (es.flatMap Entry.words)
       ((v.comap (preprocessingRegisters r)).comap registers) :=
     ⟨⟨fun i => vb.1 (preprocessingRegisters r (registers i)), vb.2⟩,
@@ -120,23 +110,21 @@ theorem live_transition {r κ n w : ℕ} {target : List Node} {a : Arena}
   have ym (i : Fin 16) : y.regs (controllerRegisters r i) = v.regs (controllerRegisters r i) :=
     (hyouter _ (fun j => (controller_ne_preprocessing i j).symm)).trans
       (releaseState_regs v _ (controller_ne_preprocessing i heap))
-  have yframe (q' : ℕ) (hq' : q' < a.stack ∨ a.stack + a.capacity ≤ q') : y.mem q' = v.mem q' :=
-    a.stack_frame hyframe q' hq'
+  have ylow (q' : ℕ) (hq' : q' < a.stack) : y.mem q' = p.mem q' :=
+    (a.stack_frame hyframe q' (.inl hq')).trans
+      ((hvf q' ((by have := ha.2.1; have := ha.2.2.1; simp only [Data.comap_regs] at *; omega :
+        q' < p.regs (preprocessingRegisters r heap)).trans_le em.heap_mono)).trans
+        (em.local_prefix q' (by
+          have := ha.2.1; have := ha.2.2.1; simp only [Data.comap_regs] at *; omega)))
   have hvisit : ExecWithin (w + 2) (visit c.code) p y (visitTime a.n a.m a.N + T + 207) :=
     (hq.seq (hv.seq (hrelease.within.seq hy.within))).mono
       (by simp only [T, Data.comap_regs] at *; omega)
-  have oldPrefix (q' : ℕ) (hq' : q' < p.regs (preprocessingRegisters r heap)) :
-      v.mem q' = p.mem q' :=
-    (hvf q' (hq'.trans_le em.heap_mono)).trans (em.local_prefix q' hq')
   have hbody := body_live c.code hp hl hc.2.2.2.2.2.2.2.2.2.1 hf hn hvisit
   have retainedStored (d : Entry) (hd : d ∈ e :: es) : d.Stored q.mem :=
     (oldStored d hd).of_prefix (oldEnds d hd) em.local_prefix
   have newStored : ∀ d ∈ s.pending, d.Stored q.mem := fun d hd =>
     (List.mem_append.mp hd).elim (em.children_stored (retainedStored e (by simp)) d)
       fun hd => retainedStored d (List.mem_cons_of_mem e hd)
-  have newAround : ∀ d ∈ s.pending, d.Around a.stack (a.floor - a.stack) := fun d hd =>
-    (List.mem_append.mp hd).elim (em.children_around (h.around e (by simp))
-      (by simp only [T, Data.comap_regs] at *; omega) d) fun hd => h.around d (.tail e hd)
   have newEnds : ∀ d ∈ s.pending, ∀ j,
       d.source j + (d.data j).length ≤ u.regs (preprocessingRegisters r heap) := fun d hd j =>
     (List.mem_append.mp hd).elim (release_children_ends em hvr hl (oldEnds e (by simp)) d · j)
@@ -148,29 +136,12 @@ theorem live_transition {r κ n w : ℕ} {target : List Node} {a : Arena}
         ((e.data 0).length + (e.data 1).length + (e.data 2).length) := by
     rw [yh]; refine (release_frontier em hvr).trans ?_
     dsimp only [Data.comap_regs]; rw [ph, ← hl.2.2 0, ← hl.2.2 1, ← hl.2.2 2]; rfl
-  have heapAllocation : u.regs (preprocessingRegisters r heap) ≤
-      p.regs (preprocessingRegisters r heap) + allocationSize a.n a.m a.N := by
-    refine (release_heap_le em hvr).trans ?_
-    have heh := em.heap_eq; simp only [Data.comap_regs] at heh
-    rw [hvr, heh]
-    exact allocation_le _ _ _ _ _ (fun j => (hl.2.2 j).trans_le ((h.valid e (by simp)).length_le j))
-      hc.2.2.2.1.le (by simpa only [hc.1] using em.upper)
-  have hremaining : (Cursor.mk (e :: es) ns).remaining a =
-      e.task.node (Nat.primesLE a.m) a.Λ :: s.remaining a := by
-    have he := Math.output_step (Nat.primesLE a.m) a.Λ e.task (es.map Entry.task)
-    rw [mathStep] at he
-    simpa only [Cursor.remaining, s, List.map_cons, Option.toList_some,
-      List.singleton_append] using he
   refine ⟨s, y, hbody.mono (by simp only [T, Data.comap_regs] at *; omega), ?_,
     hremaining, hdec, bodyFrontier⟩
   refine {
     bounded := hbody.bounded h.bounded
     controls := uc.of_regs_71_96 yreg
-    bitmap := fun q' hq' => by
-      rw [yframe _ (Or.inl (by have := ha.1; omega))]
-      exact (oldPrefix _ (by
-        have := ha.1; have := ha.2.1; simp only [Data.comap_regs] at *; omega)).trans
-        (oldBitmap q' hq')
+    bitmap := fun q' hq' => (ylow _ (by have := ha.1; omega)).trans (oldBitmap q' hq')
     stack := by
       have words (j : Fin 3) : childWords (v.comap (preprocessingRegisters r)) j =
           childWords (q.comap (preprocessingRegisters r)) j := by
@@ -178,8 +149,7 @@ theorem live_transition {r κ n w : ℕ} {target : List Node} {a : Arena}
       simpa only [s, u, release_childWords, words, em.children_words hl, List.flatMap_append,
         List.append_assoc] using hystack
     depth := depth
-    valid := fun d hd => (List.mem_append.mp hd).elim (em.children_valid (h.valid e (by simp)) d)
-      fun hd => h.valid d (.tail e hd)
+    valid := newValid
     stored := fun d hd =>
       ((newStored d hd).of_prefix (fun j =>
         (newEnds d hd j).trans ((release_heap_le em hvr).trans_eq (hvr heap))) hvf).of_arena_frame
@@ -187,10 +157,8 @@ theorem live_transition {r κ n w : ℕ} {target : List Node} {a : Arena}
     around := newAround
     ends := fun d hd j => yh.symm ▸ newEnds d hd j
     floor := yh.symm ▸ hfloor.trans (release_heap_mono em hvr)
-    heapBudget := by
-      have := h.heapBudget; have hd := Nat.mul_le_mul_right (allocationSize a.n a.m a.N) hdec
-      rw [Nat.add_mul, Nat.one_mul] at hd
-      rw [yh]; rw [ph] at heapAllocation; omega
+    heapBudget := yh.symm ▸ hheapBudget _ ((release_heap_le em hvr).trans_eq
+      ((hvr heap).trans em.heap_eq))
     packedLength := (hyr ChanHe.Preprocessing.packedLength (Or.inr (by decide))).trans
       ((ur _ (by decide)).trans ((hvr _).trans
         ((em.registers ChanHe.Preprocessing.packedLength (by decide) (by decide)
@@ -204,10 +172,9 @@ theorem live_transition {r κ n w : ℕ} {target : List Node} {a : Arena}
       simp only [s, List.mem_append, List.mem_singleton, or_and_right, exists_or, exists_eq_left]
     exactOutput := by
       change (ns ++ [e.task.node (Nat.primesLE a.m) a.Λ]) ++ s.remaining a = target
-      rw [List.append_assoc, List.singleton_append, ← hremaining]; exact h.exactOutput
-    protectedMemory := fun q' hq' => by
-      rw [yframe q' (Or.inl hq')]
-      exact (oldPrefix q' (by have := ha.2.1; simp only [Data.comap_regs] at *; omega)).trans
-        ((frame q' (Or.inl hq')).trans (h.protectedMemory q' hq')) }
+      rw [List.append_assoc, List.singleton_append]
+      simpa only [Cursor.remaining, s, ← hremaining] using h.exactOutput
+    protectedMemory := fun q' hq' =>
+      (ylow q' hq').trans ((frame q' (.inl hq')).trans (h.protectedMemory q' hq')) }
 
 end Cslib.Algorithms.WordRAM.ThreeSum.Decision.Visitor

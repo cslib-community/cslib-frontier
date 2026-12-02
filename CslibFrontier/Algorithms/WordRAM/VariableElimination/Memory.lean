@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.CSP.VariableElimination
 public import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 public import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
-public import CslibFrontier.Computability.WordRAM.Realization.WordEncoding.Equiv
+public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.Computability.WordRAM.Realization.PrefixFrame
 public import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
@@ -119,13 +119,10 @@ private structure ScanState where
   cur : ℕ
   found : ℕ
 
-private def ScanState.equiv : ScanState ≃ ℕ × ℕ where
-  toFun s := (s.cur, s.found)
-  invFun := fun (cur, found) => ⟨cur, found⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encScanState : ScanState where
+  cur : wordWords, found : wordWords
 
-private instance : WordEncoding ScanState := .ofEquiv ScanState.equiv
+private instance : WordEncoding ScanState := ⟨2, encScanState⟩
 
 /-- Arguments `(ptr, len, key)` for `memScan` and `filterNe`. -/
 structure MemScanArgs where
@@ -136,14 +133,11 @@ structure MemScanArgs where
   /-- Field `len` of `MemScanArgs`. -/
   len : ℕ
 
-/-- Product equivalence encoding `MemScanArgs` as words. -/
-@[expose] def MemScanArgs.equiv : MemScanArgs ≃ (ℕ × ℕ) × ℕ where
-  toFun a := ((a.target, a.base), a.len)
-  invFun := fun ((target, base), len) => ⟨target, base, len⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful three-word encoding of `MemScanArgs`. -/
+word_enc_structure encMemScanArgs : MemScanArgs where
+  target : wordWords, base : wordWords, len : wordWords
 
-instance : WordEncoding MemScanArgs := .ofEquiv MemScanArgs.equiv
+instance : WordEncoding MemScanArgs := ⟨3, encMemScanArgs⟩
 
 private def memScanStep (env : ℕ × ScanState) : Memory.Prog ScanState := do
   let v ← Memory.read env.2.cur
@@ -348,14 +342,11 @@ structure WriteDescArgs where
   /-- Field `enLen` of `WriteDescArgs`. -/
   enLen : ℕ
 
-/-- Product equivalence encoding `WriteDescArgs` as words. -/
-@[expose] def WriteDescArgs.equiv : WriteDescArgs ≃ (((ℕ × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun s := ((((s.dst, s.scPtr), s.scLen), s.enPtr), s.enLen)
-  invFun := fun ((((dst, scPtr), scLen), enPtr), enLen) => ⟨dst, scPtr, scLen, enPtr, enLen⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful five-word encoding of `WriteDescArgs`. -/
+word_enc_structure encWriteDescArgs : WriteDescArgs where
+  dst : wordWords, scPtr : wordWords, scLen : wordWords, enPtr : wordWords, enLen : wordWords
 
-instance : WordEncoding WriteDescArgs := .ofEquiv WriteDescArgs.equiv
+instance : WordEncoding WriteDescArgs := ⟨5, encWriteDescArgs⟩
 
 /-- Write a 4-word factor descriptor `(scPtr, scLen, enPtr, enLen)` at `dst`. -/
 @[expose] def writeDesc (args : WriteDescArgs) : Memory.Prog Unit :=

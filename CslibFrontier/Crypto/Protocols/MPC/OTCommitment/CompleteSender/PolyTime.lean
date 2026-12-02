@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Probabilistic.QueryBounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Native complete-sender execution
@@ -106,75 +107,12 @@ private theorem sessionOpening_polyTime :
     ComputableInPolyTime (fun p : ℕ × Session => p.2.opening p.1)
       (encProd encUnary encSession)
       (encOption (encProd encBool encOpeningPairs)) := by
-  let encInput := encProd encUnary encSession
-  let encSubmission := encProd encBool encBits
-  have hinput := ComputableInPolyTime.fst encInput encSubmission
-  have hvalue := ComputableInPolyTime.snd encInput encSubmission
-  have hcount := (ComputableInPolyTime.fst encUnary encSession).comp hinput
-  have hbit := (ComputableInPolyTime.fst encBool encBits).comp hvalue
-  have hword := (ComputableInPolyTime.snd encBool encBits).comp hvalue
-  have htake := ComputableInPolyTime.bitsToList.comp
-    (ComputableInPolyTime.bitsTakeWithInput hword hcount)
-  have hdrop := ComputableInPolyTime.bitsToList.comp
-    (ComputableInPolyTime.bitsDropWithInput hword hcount)
-  have hpairs := (ComputableInPolyTime.zip encBool encBool).comp (htake.prod hdrop)
-  have hlength := (ComputableInPolyTime.length_bits.comp hword).decide_eq'
-    (ComputableInPolyTime.unary_mul.comp ((ComputableInPolyTime.const 2).prod hcount))
-  have hbody := hlength.ite_decide
-    ((ComputableInPolyTime.optionSome (encProd encBool encOpeningPairs)).comp
-      (hbit.prod hpairs)) (ComputableInPolyTime.const none)
-  unfold Session.opening
-  convert ComputableInPolyTime.optionElimWithInput
-    (body := fun p value => if value.2.length = 2 * p.1 then
-      some (value.1, (value.2.take p.1).zip (value.2.drop p.1)) else none)
-    (encSession_submission_polyTime (ComputableInPolyTime.snd encUnary encSession))
-    (ComputableInPolyTime.const none) (by simpa only [Function.comp_def] using hbody) using 1
-  funext p
-  dsimp only [Function.comp_def]
-  cases p.2.submission with
-  | none => rfl
-  | some value => cases value; rfl
+  realize_ppt [Session.opening]
 
 private theorem sessionExtracted_polyTime :
     ComputableInPolyTime Session.extracted encSession encBool := by
-  apply extractPairs_polyTime.comp
-  apply ComputableInPolyTime.mapWithInput (encA := encFinEnum (Fin 4 → Bool))
-    (encSession_tables_polyTime ComputableInPolyTime.id')
-  exact (ComputableInPolyTime.of_finite
-    (fun t : Fin 4 → Bool =>
-      (t (boolPairToFin4 (false, false)), t (boolPairToFin4 (false, true))))).comp (.snd _ _)
-
-private theorem sessionView_polyTime (ideal : Bool) :
-    ComputableInPolyTime (fun p : ℕ × List Bool × Session =>
-      (p.2.2.receipt, if ideal then
-        Phased.observe (p.2.2.idealStore p.1 p.2.1 (selectedBits p.2.2.tables p.2.1))
-      else p.2.2.observation p.1 p.2.1 (selectedBits p.2.2.tables p.2.1)))
-      (encProd encUnary (encProd encBits encSession))
-      (encProd (encFinite Phased.Observation) (encFinite Phased.Observation)) := by
-  let encInput := encProd encUnary (encProd encBits encSession)
-  have hcount := ComputableInPolyTime.fst encUnary (encProd encBits encSession)
-  have hchoices := (ComputableInPolyTime.snd encUnary (encProd encBits encSession)).fst'
-  have hstate := (ComputableInPolyTime.snd encUnary (encProd encBits encSession)).snd'
-  have hreceived := selectedBits_polyTime.comp ((encSession_tables_polyTime hstate).prod hchoices)
-  have hopening := sessionOpening_polyTime.comp (hcount.prod hstate)
-  have hresult := openPairs_polyTime.comp (hchoices.prod (hreceived.prod hopening))
-  have hsealed := encSession_sealed_polyTime hstate
-  have hstopped := encSession_stopped_polyTime hstate
-  have hextracted := sessionExtracted_polyTime.comp hstate
-  have hreceipt : ComputableInPolyTime
-      (fun sealed : Bool => if sealed then Phased.Observation.receipt else .idle)
-      encBool (encFinite Phased.Observation) := .of_finite _
-  have hterminal : ComputableInPolyTime
-      (fun p : Bool × Bool × Option Bool × Bool =>
-        if ideal then Phased.observe (if p.2.1 then
-          if p.1 && (p.2.2.1 == some p.2.2.2) then .opened p.2.2.2 else .aborted
-        else if p.1 then .committed p.2.2.2 else .idle)
-        else if p.2.1 then if p.1 then p.2.2.1.elim .aborted .opened else .aborted
-        else if p.1 then .receipt else .idle)
-      (encProd encBool (encProd encBool (encProd (encOption encBool) encBool)))
-      (encFinite Phased.Observation) := .of_finite _
-  exact (hreceipt.comp hsealed).prod
-    (hterminal.comp (hsealed.prod (hstopped.prod (hresult.prod hextracted))))
+  have := extractPairs_polyTime
+  realize_ppt [Session.extracted]
 
 private noncomputable def completeSenderPost {Input Output : Type} (ideal : Bool)
     (program : (ℕ × Input) → WordOracleComp SenderOperation Output) (p : ℕ × Input) :
@@ -192,19 +130,14 @@ private theorem completeSenderPost_isPPT {Input Output : Type} (ideal : Bool)
     IsPPTOn (encProd encUnary input)
       (encProd (encFinite Phased.Observation) (encProd (encFinite Phased.Observation) output))
       (completeSenderPost ideal program) := by
+  have := sessionProgram_isPPT input output program hprogram
+  have := selectedBits_polyTime
+  have := sessionOpening_polyTime
+  have := openPairs_polyTime
+  have := sessionExtracted_polyTime
   unfold completeSenderPost
-  apply (sessionProgram_isPPT input output program hprogram).bind_with
-  apply IsPPTOn.bind_with (left := encBits)
-  · exact isPPTOn_sampleList.preprocess
-      (prepare := fun p : (ℕ × Input) × (Output × Session) => p.1.1) (by fun_prop)
-  apply ComputableInPolyTime.isPPTOn
-  have hprepare : ComputableInPolyTime
-      (fun p : ((ℕ × Input) × (Output × Session)) × List Bool =>
-        (p.1.1.1, p.2, p.1.2.2))
-      (encProd (encProd (encProd encUnary input) (encProd output encSession)) encBits)
-      (encProd encUnary (encProd encBits encSession)) := by fun_prop
-  have hview := (sessionView_polyTime ideal).comp hprepare
-  exact hview.fst'.prod (hview.snd'.prod (by fun_prop))
+  simp only [Session.receipt, Session.idealStore, Session.observation]
+  realize_ppt
 
 /-- Both actual complete executions are uniformly strict PPT from the adversary's existing
 global certificate alone. Unary `k`, all auxiliary input, query words, internal computation,

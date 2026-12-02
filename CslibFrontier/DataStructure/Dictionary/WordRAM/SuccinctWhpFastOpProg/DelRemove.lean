@@ -195,7 +195,7 @@ private theorem delRemCoreGenProg_fastStep {c U V w n_max base b loc_del : ℕ}
       (2 * cTabWhp c + 573) := by
     unfold delRemCoreGenProg
     exact .mono (.bind ⟨rfl, rfl, hmc1, hvp1⟩ <|
-      .bind ⟨rfl, rfl, hmc2, hvp2⟩ ⟨rfl, rfl, hmc3, hvp3⟩) (by omega)
+      .bind ⟨rfl, rfl, hmc2, hvp2⟩ ⟨rfl, rfl, hmc3, hvp3⟩)
   dsimp only
   rw [hcore.clientState_eq]
   refine ⟨hfp_lt, hcore, (hst1.trans hst2).trans hst3, hv.curEp_or, hr_lt, fun hrbt => ?_⟩

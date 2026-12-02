@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.PCP.Approximation.MaxExactThreeSAT
 public import CslibFrontier.Computability.Complexity.Problems.XORSAT
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # A gap problem on linear systems over GF(2) is NP-hard
@@ -240,25 +241,16 @@ open GapLin
 theorem GapLin.computableInPolyTime_reduce :
     ComputableInPolyTime reduce encCNF XORSAT.encoding := by
   have := XORSAT.computableInPolyTime_sum
-  have hodd : ComputableInPolyTime oddEquation (encList (encProd encNat encBool))
-      (encAffineEquation encNat) := by
-    unfold oddEquation
-    fun_prop
+  have hempty : ComputableInPolyTime (fun φ : CNF ℕ => φ.isEmpty) encCNF encBool := by
+    unfold encCNF
+    exact ComputableInPolyTime.listIsEmpty' _
+  have hne : ComputableInPolyTime nonempty encCNF encCNF :=
+    ComputableInPolyTime.ite hempty (.const _) (by polytime)
   have hclause : ComputableInPolyTime clauseEquations (encList (encProd encNat encBool))
       XORSAT.encoding := by
-    unfold clauseEquations XORSAT.encoding
+    unfold clauseEquations oddEquation XORSAT.encoding
     fun_prop
-  have hne : ComputableInPolyTime nonempty encCNF encCNF :=
-    ComputableInPolyTime.ite
-      (by
-        unfold encCNF
-        exact (ListEncoding.isEmpty (enc₁ := encList (encProd encNat encBool))
-          (enc := encList (encList (encProd encNat encBool)))).computableInPolyTime)
-      (.const _) (ComputableInPolyTime.id' (encIn := encCNF))
-  unfold reduce XORSAT.encoding
-  unfold encCNF at hne
-  unfold XORSAT.encoding at hclause
-  fun_prop
+  polytime [reduce, XORSAT.encoding]
 
 /-- **MAX-E3SAT reduces to `gapLin`** [Goldreich2007DraftR5], Exercise 10.5: for soundness
 `s₀ < 1` of MAX-E3SAT and every `4 / 7 · s₀ < s ≤ 4 / 7`, `GapLin.reduce` maps satisfiable

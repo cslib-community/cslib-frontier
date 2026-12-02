@@ -33,7 +33,8 @@ Taking `k = 1` gives Subbotovskaya's `n ^ (3 / 2)` lower bound for parity
 (`Boolean.pow_three_le_formulaSize_parity_sq`), the first superlinear formula lower bound.
 Averaging over all extensions with `k` free bits bounds the average restricted formula size, ready
 to be combined with a union bound in Andreev's theorem
-(`Boolean.sum_extensions_formulaSize_sub_sq_le`, `Boolean.exists_mem_formulaSize_sub_sq_le`).
+(`Boolean.sum_extensions_formulaSize_sub_card_sq_le`,
+`Boolean.exists_mem_formulaSize_sub_sq_le`).
 
 ## Main definitions
 
@@ -55,7 +56,7 @@ to be combined with a union bound in Andreev's theorem
 * `Cslib.Circuits.Boolean.pow_three_le_formulaSize_parity_sq`,
   `Cslib.Circuits.Boolean.pow_three_le_leafSize_sq_of_computes_parity`: Subbotovskaya's
   `n ^ (3 / 2)` formula leaf-size lower bound for parity.
-* `Cslib.Circuits.Boolean.sum_extensions_formulaSize_sub_sq_le`,
+* `Cslib.Circuits.Boolean.sum_extensions_formulaSize_sub_card_sq_le`,
   `Cslib.Circuits.Boolean.exists_mem_formulaSize_sub_sq_le`: average shrinkage over all extensions
   leaving `k` inputs free, and existence of a small restriction inside any dense subset.
 
@@ -605,19 +606,6 @@ theorem sum_extensions_formulaSize_sub_card_sq_le (f : BooleanFunction n)
       _ = 4 * k ^ 3 * (L₀ ^ 2 * t ^ 3 * ((s - k) * N_k) ^ 2) := by rw [← hcard_rec]
       _ = L₀ ^ 2 * k ^ 3 * N_k ^ 2 * (4 * t ^ 3 * (s - k) ^ 2) := by ring
 
-/-- **Subbotovskaya's average shrinkage** over all extensions of `ρ₀` with `k` free inputs:
-for `1 ≤ k ≤ |ρ₀.free|`, the sum `S_k = ∑ ρ ∈ ρ₀.extensions k, L(f↾ρ)` and the count
-`N_k = |ρ₀.extensions k|` satisfy
-`(S_k - k * N_k) ^ 2 * |ρ₀.free| ^ 3 ≤ L(f↾ρ₀) ^ 2 * k ^ 3 * N_k ^ 2`. -/
-theorem sum_extensions_formulaSize_sub_sq_le (f : BooleanFunction n)
-    (ρ₀ : PartialAssignment (Fin n)) {k : ℕ} (hk1 : 1 ≤ k) (hk : k ≤ #ρ₀.free) :
-    (∑ ρ ∈ ρ₀.extensions k, formulaSize (f ∘ ρ.fill) - k * #(ρ₀.extensions k)) ^ 2 *
-        (#ρ₀.free) ^ 3 ≤
-      formulaSize (f ∘ ρ₀.fill) ^ 2 * k ^ 3 * #(ρ₀.extensions k) ^ 2 := by
-  refine le_trans ?_ (sum_extensions_formulaSize_sub_card_sq_le f ρ₀ hk1 hk)
-  gcongr
-  simpa only [one_mul] using Nat.mul_le_mul_right (#(ρ₀.extensions k)) hk1
-
 /-- If a subset `A ⊆ ρ₀.extensions k` has at least half the extensions
 (`|ρ₀.extensions k| ≤ 2 |A|`), then some `ρ ∈ A` has formula size bounded by Subbotovskaya's
 shrinkage: `(L(f↾ρ) - 2 k) ^ 2 * |ρ₀.free| ^ 3 ≤ 4 * L(f↾ρ₀) ^ 2 * k ^ 3`. -/
@@ -648,7 +636,11 @@ theorem exists_mem_formulaSize_sub_sq_le (f : BooleanFunction n)
     rw [Nat.sub_mul, Nat.mul_sub_left_distrib, ← mul_assoc]
     omega
   have hsq : ((L' - 2 * k) * N_k) ^ 2 ≤ (2 * (S_k - k * N_k)) ^ 2 := by gcongr
-  have havg := sum_extensions_formulaSize_sub_sq_le f ρ₀ hk1 hk
+  have havg : (S_k - k * N_k) ^ 2 * (#ρ₀.free) ^ 3 ≤
+      formulaSize (f ∘ ρ₀.fill) ^ 2 * k ^ 3 * N_k ^ 2 := by
+    refine le_trans ?_ (sum_extensions_formulaSize_sub_card_sq_le f ρ₀ hk1 hk)
+    gcongr
+    simpa only [one_mul] using Nat.mul_le_mul_right N_k hk1
   refine Nat.le_of_mul_le_mul_right ?_ (by positivity : 0 < N_k ^ 2)
   calc (L' - 2 * k) ^ 2 * (#ρ₀.free) ^ 3 * N_k ^ 2
       = ((L' - 2 * k) * N_k) ^ 2 * (#ρ₀.free) ^ 3 := by ring

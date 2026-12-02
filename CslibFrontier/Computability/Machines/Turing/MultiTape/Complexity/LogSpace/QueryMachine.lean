@@ -95,7 +95,7 @@ open MultiTapeTM in
 `none` past the end of the input. The state is framed and the optional bit takes at most two
 bits, so the encoded length is `2 * (encS s).length + 1` plus at most `2`. -/
 abbrev encStateRead {τ : Type} (encS : τ ↪ List Bool) : τ × Option Bool ↪ List Bool :=
-  encPair encS (encOption encBool)
+  encProd encS (encOption encBool)
 
 variable {σ : Type*} (M : QueryMachine σ) (w : List Bool)
 
@@ -264,14 +264,14 @@ open MultiTapeTM ComputableInSpace
 
 /-- The encoding of the states of a pass. -/
 abbrev encPass {τ : Type} (encS : τ ↪ List Bool) : PassState τ ↪ List Bool :=
-  encPair encS (encPair encNat (encOption encBool))
+  encProd encS (encProd encNat (encOption encBool))
 
 variable {σ' : Type} {M' : QueryMachine σ'} {encS' : σ' ↪ List Bool}
 
 theorem passNext_inSpace
     (hquery : ComputableInSpace M'.query encS' encNat fun s => (encS' s).length) :
-    ComputableInSpace (passNext M') (encPair (encPass encS') encBool) (encPass encS')
-      fun p => (encPair (encPass encS') encBool p).length := by
+    ComputableInSpace (passNext M') (encProd (encPass encS') encBool) (encPass encS')
+      fun p => (encProd (encPass encS') encBool p).length := by
   have hq1 := fst (encPass encS') encBool
   have hs := fst' hq1
   have hrest := snd' hq1
@@ -369,13 +369,13 @@ theorem computableInSpaceFrom {α β : Type} {enc : α ↪ List Bool} {encOut : 
       exact hS a _ le_rfl
   -- the parts of the simulation
   have hrest : ComputableInSpace (fun _ : α => ((0, none) : ℕ × Option Bool)) enc
-      (encPair encNat (encOption encBool)) S :=
+      (encProd encNat (encOption encBool)) S :=
     ComputableInSpace.budget_const _
   have hinitial : ComputableInSpace initial enc (encPass encS) S :=
     ComputableInSpace.budget_prod hinit hrest
   obtain ⟨_, cI, hI, -⟩ := hinitial
   obtain ⟨cE, hE⟩ := computableInTimeAndSpace_of_const
-    (encIn := encPair (encPass encS) encBool) (encOut := encBits) ([] : List Bool)
+    (encIn := encProd (encPass encS) encBool) (encOut := encBits) ([] : List Bool)
   obtain ⟨tN, cN, hN, -⟩ := passNext_inSpace (M' := M) hquery
   obtain ⟨tPE, cPE, hPE, -⟩ := passEmit_inSpace (M' := M) hemit hhalted
   obtain ⟨tPN, cPN, hPN, -⟩ := passEnd_inSpace (M' := M) hnext hhalted
@@ -492,7 +492,7 @@ theorem computableInSpaceFrom {α β : Type} {enc : α ↪ List Bool} {encOut : 
       (Finset.mem_range.mpr hj)
   · intro a i hi j hj
     have h := hlenQ a i hj.le
-    simp only [length_encPair, encBool_apply, List.length_singleton] at h ⊢
+    simp only [length_encProd, encBool_apply, List.length_singleton] at h ⊢
     nlinarith
   · intro a i hi
     refine le_trans ?_ (Finset.single_le_sum (fun _ _ => Nat.zero_le _)

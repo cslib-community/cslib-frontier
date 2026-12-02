@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.VisitorInitiali
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.VisitorForest
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.VisitorCost
 import CslibFrontier.Computability.WordRAM.Call
+import CslibFrontier.Computability.WordRAM.Sequence
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Registers
 
 /-!
@@ -134,15 +135,11 @@ theorem exec_large {κ w r : ℕ} (input : List ℤ) (c : Host.Callee r)
           (fun i : Fin n => input[i])).length := by
       dsimp only [largeCost, forestCost, S, l, m, F, U]; omega
     have hcost := allNodes_cost_le κ c n (fun i : Fin n => input[i])
-    obtain ⟨tf, htf, hfe⟩ := hq
-    obtain ⟨ts, hts, hse⟩ := hb
-    obtain ⟨tl, htl, hle⟩ := he
-    cases hse with
-    | seq hprepare hrest =>
-      cases hrest with
-      | seq henvelope hpower =>
-        exact (hfe.seq (hprepare.seq (henvelope.seq (hpower.seq hle)))).within.mono (by
-          dsimp only [n, U, m, F, S, l] at htf hts htl hbudget hcost ⊢; omega)
+    obtain ⟨_, _, _, hprepare, hrest, hsetup⟩ := ExecWithin.seq_iff.mp hb
+    obtain ⟨_, _, _, henvelope, hpower, hrestTime⟩ := ExecWithin.seq_iff.mp hrest
+    exact (hq.seq (hprepare.seq (henvelope.seq (hpower.seq he)))).mono (by
+      dsimp only [n, U, m, F, S, l] at hsetup hrestTime hbudget hcost ⊢
+      omega)
   · have hv : y.regs (controllerRegisters r answer) = 1 ↔
         ∃ node ∈ s.nodes, Convolution (instanceLength κ n) (node.oneArray (2 * U)) := by
       have hv := hy.verdict
