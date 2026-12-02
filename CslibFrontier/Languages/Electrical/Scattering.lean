@@ -330,18 +330,6 @@ private theorem satisfiesScattering_iff {V I : Fin 2 → K} :
   simp [SatisfiesScattering, funext_iff, Fin.forall_fin_two, Matrix.mulVec, dotProduct,
     Fin.sum_univ_two]
 
-/-- A two-port behaviour has at most one transmission matrix. -/
-private theorem abcd_ext (h : ∀ V I, SatisfiesABCD M V I ↔ SatisfiesABCD N V I) : M = N := by
-  refine Matrix.toLin'.injective (LinearMap.ext fun x => ?_)
-  simp only [Matrix.toLin'_apply]
-  have hx : ![x 0, -(-x 1)] = x := by ext i; fin_cases i <;> simp
-  have hM := (h ![(M *ᵥ x) 0, x 0] ![(M *ᵥ x) 1, -x 1]).1 (by
-    simp only [SatisfiesABCD, Matrix.cons_val_zero, Matrix.cons_val_one, hx]
-    ext i; fin_cases i <;> simp)
-  simp only [SatisfiesABCD, Matrix.cons_val_zero, Matrix.cons_val_one, hx] at hM
-  rw [← hM]
-  ext i; fin_cases i <;> simp
-
 /-- A scattering matrix with `S₂₁ ≠ 0` satisfies its transmission matrix (one direction). -/
 private theorem satisfiesABCD_toABCD_of [NeZero (2 : K)] (hz0 : z0 ≠ 0) (hS : S 1 0 ≠ 0)
     {V I : Fin 2 → K} (h : SatisfiesScattering z0 S V I) : SatisfiesABCD (toABCD z0 S) V I := by

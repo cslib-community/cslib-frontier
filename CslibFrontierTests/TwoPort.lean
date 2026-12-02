@@ -28,7 +28,8 @@ behaviour of the netlist. Values are in ohms, volts and amperes.
   the classification reports it, and it has neither a Thévenin nor a Norton equivalent.
 * **Loaded cascade** (`stage`, `cascade2`): a 1 kΩ / 1 kΩ L-section has the impedance matrix
   `[[2000, 1000], [1000, 1000]]` and the transmission matrix `[[2, 1000], [1/1000, 1]]`; its
-  computed admittance and hybrid matrices agree with the conversions of `Z`. The
+  computed admittance matrix is the inverse of `Z` (`stage_admittance_eq_inv`) and its computed
+  hybrid matrix the conversion of `Z`. The
   whole netlist of two such sections, computed by MNA, has the transmission matrix
   `[[5, 3000], [3/1000, 2]]`, which is the product. So its port behaviour is the cascade of the
   stages' (`cascade2_iff_cascade`), and its open-circuit voltage gain is `1/5`
@@ -163,11 +164,25 @@ theorem stage_admittance_portForm :
       some ⟨[0, 0], [[1 / 1000, -1 / 1000], [-1 / 1000, 1 / 500]]⟩ := by
   decide +kernel
 
-/-- The computed admittance matrix is the inverse of the computed impedance matrix. -/
-theorem stage_admittance_mul_impedance :
-    (!![1 / 1000, -1 / 1000; -1 / 1000, 1 / 500] * !![2000, 1000; 1000, 1000] :
-      Matrix (Fin 2) (Fin 2) ℚ) = 1 := by
-  ext i j; fin_cases i <;> fin_cases j <;> norm_num [Matrix.mul_apply, Fin.sum_univ_two]
+/-- The admittance matrix of the stage, from its computed admittance parameters. -/
+theorem stage_admittance (V I : Fin 2 → ℝ) :
+    stage.DCPortBehavior stagePorts 0 V I ↔
+      SatisfiesAdmittance !![1 / 1000, -1 / 1000; -1 / 1000, 1 / 500] V I := by
+  rw [Netlist.dcPortBehavior_iff_admittance (by decide +kernel) (by decide)
+    stage_admittance_portForm, realOfList_zero_two, zero_add, SatisfiesAdmittance]
+  have : realOfRows 2 2 [[1 / 1000, -1 / 1000], [-1 / 1000, 1 / 500]] =
+      !![1 / 1000, -1 / 1000; -1 / 1000, 1 / 500] := by
+    ext i j; fin_cases i <;> fin_cases j <;> norm_num [ofLists_apply, ofList_apply]
+  rw [this]
+
+/-- **The computed admittance matrix is the inverse of the computed impedance matrix**: both
+describe the stage's port behaviour (`satisfiesAdmittance_inv_iff`, `admittance_ext`). -/
+theorem stage_admittance_eq_inv :
+    (!![1 / 1000, -1 / 1000; -1 / 1000, 1 / 500] : Matrix (Fin 2) (Fin 2) ℝ) =
+      (!![2000, 1000; 1000, 1000])⁻¹ :=
+  admittance_ext fun V I => by
+    rw [← stage_admittance, satisfiesAdmittance_inv_iff (by
+      rw [isUnit_iff_ne_zero, det_fin_two_of]; norm_num), stage_impedance]
 
 /-- The hybrid parameters of the stage, by MNA with a test current source at port 1 and a test
 voltage source at port 2. -/
@@ -385,5 +400,39 @@ theorem seriesBad_ne_seriesConn :
   simp only [seriesConn_satisfiesImpedance_iff] at h
   have := congrFun (congrFun (impedance_ext h) 0) 0
   norm_num at this
+
+/-! ### The port predicates unfold outside their modules -/
+
+/-- `Netlist.OneDC` unfolds to the DC port behaviour of the one-port. -/
+theorem oneDC_unfold (c : Netlist) (p : Port) (v i : ℝ) :
+    c.OneDC p v i ↔ c.DCPortBehavior ![p] 0 ![v] ![i] :=
+  Iff.rfl
+
+/-- `Netlist.DCPortBehavior` unfolds to an operating point of the netlist with its ports
+driven. -/
+theorem dcPortBehavior_unfold (c : Netlist) {n : ℕ} (ports : Fin n → Port)
+    (u : Fin c.inputs → ℝ) (V I : Fin n → ℝ) :
+    c.DCPortBehavior ports u V I ↔ ∃ φ i, (c.withPorts ports).IsOperatingPoint u φ i ∧ ∀ k,
+      V k = potential φ (ports k).pos - potential φ (ports k).neg ∧
+        I k = potential φ (c.portNode k) :=
+  Iff.rfl
+
+/-- `Netlist.IsOperatingPoint` unfolds to a constant trajectory. -/
+theorem isOperatingPoint_unfold (c : Netlist) (u : Fin c.inputs → ℝ) (φ : Fin c.nodes → ℝ)
+    (i : Fin c.branches.length → ℝ) :
+    c.IsOperatingPoint u φ i ↔ c.IsTrajectoryOn (fun _ => u) (fun _ => φ) (fun _ => i) Set.univ :=
+  Iff.rfl
+
+/-- `seriesConn` and `parallelConn` unfold outside their module. -/
+theorem seriesConn_parallelConn_unfold (P Q : (Fin 2 → ℝ) → (Fin 2 → ℝ) → Prop)
+    (V I : Fin 2 → ℝ) :
+    (seriesConn P Q V I ↔ ∃ V₁ V₂, P V₁ I ∧ Q V₂ I ∧ V = V₁ + V₂) ∧
+      (parallelConn P Q V I ↔ ∃ I₁ I₂, P V I₁ ∧ Q V I₂ ∧ I = I₁ + I₂) :=
+  ⟨Iff.rfl, Iff.rfl⟩
+
+/-- `TwoPort.SatisfiesHybrid` unfolds outside its module. -/
+theorem satisfiesHybrid_unfold (H : Matrix (Fin 2) (Fin 2) ℝ) (V I : Fin 2 → ℝ) :
+    SatisfiesHybrid H V I ↔ ![V 0, I 1] = H *ᵥ ![I 0, V 1] :=
+  Iff.rfl
 
 end Cslib.Electrical.TwoPortTests

@@ -72,8 +72,10 @@ driven has **no operating point at all**, as for two ideal voltage sources of di
 parallel. Such a one-port is reported (`OnePortForm.noOperatingPoint`), not given an equivalent;
 anything else is `OnePortForm.unclassified`.
 
-Joining netlists at ports is the work of cslib-community/cslib-frontier#9703 and is not done
-here; `CslibFrontier.Languages.Electrical.TwoPort` gives the connections of port behaviours.
+Joining netlists at ports (with the open-terminal semantics of
+`CslibFrontier.Languages.Electrical.NetlistJoin`) is not done here; it is tracked in
+cslib-community/cslib-frontier#9014. `CslibFrontier.Languages.Electrical.TwoPort` gives the
+connections of port behaviours.
 
 ## Main definitions
 
@@ -93,6 +95,19 @@ here; `CslibFrontier.Languages.Electrical.TwoPort` gives the connections of port
   admittance forms `Netlist.dcPortBehavior_iff_impedance`, `Netlist.dcPortBehavior_iff_admittance`.
 * `Netlist.oneDC_iff_of_classify_thevenin`, `Netlist.oneDC_iff_of_classify_norton`,
   `Netlist.not_oneDC_of_classify_noOperatingPoint`.
+
+## References
+
+* [DesoerKuh1969], Ch. 16, §3 (pp. 667–678): the Thévenin–Norton theorem, stated on p. 669 and
+  proved in §3.3 (p. 675), for one terminal pair of a linear network that may contain dependent
+  sources, under the hypothesis that the network has a unique solution when the port is driven by
+  a source (p. 669; Remark 1, p. 671). `Netlist.exists_impedance_of_unique` and
+  `Netlist.exists_admittance_of_unique` state it for DC operating points and for `n` ports, which
+  the book does not state, and assume only that the port signals, not the internal potentials and
+  currents, are unique. The port convention (the two currents of a port paired, the current
+  entering at `pos`) is Ch. 17, §2, Eq. 2.1 (pp. 715–716) and p. 746.
+
+The computation and the proofs do not follow a source.
 -/
 
 public section
@@ -131,13 +146,14 @@ the potential of that node. -/
 
 /-- An **operating point**: constant potentials and branch currents that form a circuit
 trajectory, at all times, with the constant input `u`. -/
-def IsOperatingPoint (u : Fin c.inputs → ℝ) (φ : Fin c.nodes → ℝ)
+@[expose] def IsOperatingPoint (u : Fin c.inputs → ℝ) (φ : Fin c.nodes → ℝ)
     (i : Fin c.branches.length → ℝ) : Prop :=
   c.IsTrajectoryOn (fun _ => u) (fun _ => φ) (fun _ => i) univ
 
 /-- The **DC port behaviour**: the port voltages `V` and inward port currents `I` for which the
 netlist with its ports driven has an operating point with input `u`. -/
-def DCPortBehavior (ports : Fin n → Port) (u : Fin c.inputs → ℝ) (V I : Fin n → ℝ) : Prop :=
+@[expose] def DCPortBehavior (ports : Fin n → Port) (u : Fin c.inputs → ℝ) (V I : Fin n → ℝ) :
+    Prop :=
   ∃ φ i, (c.withPorts ports).IsOperatingPoint u φ i ∧ ∀ k,
     V k = potential φ (ports k).pos - potential φ (ports k).neg ∧
       I k = potential φ (c.portNode k)
@@ -266,14 +282,11 @@ theorem exists_admittance_of_unique (hc : c.check = true) {ports : Fin n → Por
 
 variable (c)
 
-/-- The probe of `c.withPorts ports` that reads the signal of port `k` selected by `b`: the
-port node's potential (the current) for `b = true`, the port voltage for `b = false`. -/
-@[expose] def portProbe (ports : Fin n → Port) (b : Bool) (k : Fin n) : Probe :=
-  if b then .voltage (c.portNode k) 0 else .voltage (ports k).pos (ports k).neg
-
-/-- The rows of `c.withPorts ports` that read the selected signals. -/
+/-- The rows of `c.withPorts ports` that read the selected signals: for port `k`, the port
+node's potential (the current) where `s k`, the port voltage elsewhere. -/
 @[expose] def portRows (ports : Fin n → Port) (s : Fin n → Bool) : List (List ℚ) :=
-  (c.withPorts ports).probeRows (List.ofFn fun k => c.portProbe ports (s k) k)
+  (c.withPorts ports).probeRows (List.ofFn fun k =>
+    if s k then .voltage (c.portNode k) 0 else .voltage (ports k).pos (ports k).neg)
 
 /-- A certificate for the port behaviour of a netlist with a selection of free signals: a
 solution `y₀` with zero free signals, the solutions `d_k` for unit free signals (the columns of
@@ -297,9 +310,6 @@ rows `S` (free signals) and `D` (dependent signals) of `n` ports, with `K = D ·
     isZeroRows n N (rowsMap₂ (· - ·) n N (rowsMul n N N cert.dual F)
       (rowsMap₂ (· - ·) n N D (rowsMul n n N (rowsMul n N n D cert.dirs) S)))
 
-/-- The column with entry `1` at `k` and `0` elsewhere, of length `n`. -/
-@[expose] def unitList (n k : ℕ) : List ℚ := (List.range n).map fun j => if j = k then 1 else 0
-
 /-- **The generator** (untrusted): solves the equations of `c.withPorts ports` by Gaussian
 elimination (`Cslib.LinearAlgebra.ratSolve`). -/
 @[expose] def portCert (ports : Fin n → Port) (s : Fin n → Bool) : PortCert :=
@@ -310,7 +320,8 @@ elimination (`Cslib.LinearAlgebra.ratSolve`). -/
   let A : RatTable := ⟨N + n, N, c'.fRows ++ S⟩
   let solve (rhs : List ℚ) := ((ratSolve ⟨A, rhs⟩).solution).getD []
   let y₀ := solve (c'.bList.map (- ·) ++ List.replicate n 0)
-  let ds := (List.range n).map fun k => solve (List.replicate N 0 ++ unitList n k)
+  let ds := (List.range n).map fun k =>
+    solve (List.replicate N 0 ++ (List.range n).map fun j => if j = k then 1 else 0)
   let dirs := (List.range N).map fun j => ds.map (·.getD j 0)
   let T := rowsMap₂ (· - ·) n N D (rowsMul n n N (rowsMul n N n D dirs) S)
   let Ft : RatTable := ⟨N, N, ListMatrix.transpose N c'.fRows⟩
@@ -392,7 +403,7 @@ private theorem portRows_mulVec (ports : Fin n → Port) (s : Fin n → Bool)
   rw [portRows, probeRows_mulVec_of_length _ (List.length_ofFn) φ i]
   funext k
   rw [List.get_ofFn, key]
-  simp only [portProbe, portSelect]
+  simp only [portSelect]
   split_ifs <;> simp [Probe.eval, potential]
 
 private theorem portSelect_eq_iff {s : Fin n → Bool} {V I V' I' : Fin n → ℝ} :
@@ -497,7 +508,7 @@ theorem dcPortBehavior_iff_admittance (hc : c.check = true) {ports : Fin n → P
 
 /-- The DC port behaviour of the one-port `p` with zero input, in scalars: port voltage `v`,
 current `i` into `p.pos`. -/
-def OneDC (c : Netlist) (p : Port) (v i : ℝ) : Prop := c.DCPortBehavior ![p] 0 ![v] ![i]
+@[expose] def OneDC (c : Netlist) (p : Port) (v i : ℝ) : Prop := c.DCPortBehavior ![p] 0 ![v] ![i]
 
 /-- The form of a one-port found by `classifyOnePort`. -/
 inductive OnePortForm where

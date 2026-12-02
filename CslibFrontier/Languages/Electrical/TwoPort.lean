@@ -24,7 +24,8 @@ numbers at one frequency).
 * **Impedance** `V = Z I` (`Cslib.Electrical.SatisfiesImpedance`) and **admittance** `I = Y V`
   (`Cslib.Electrical.SatisfiesAdmittance`), for any number of ports. `Y = Z⁻¹` when `det Z` is a
   unit (`satisfiesAdmittance_inv_iff`), and a behaviour has at most one impedance matrix and at
-  most one admittance matrix (`impedance_ext`, `admittance_ext`).
+  most one admittance matrix (`impedance_ext`, `admittance_ext`); a two-port behaviour has at
+  most one transmission matrix (`TwoPort.abcd_ext`).
 * **Series and parallel connections** of two behaviours with the same ports
   (`Cslib.Electrical.seriesConn`, `Cslib.Electrical.parallelConn`). In a series connection both
   behaviours carry the port current `I` and their voltages add; in a parallel connection both see
@@ -63,7 +64,7 @@ for them.
 
 ## Main results
 
-* `satisfiesAdmittance_inv_iff`, `impedance_ext`, `admittance_ext`.
+* `satisfiesAdmittance_inv_iff`, `impedance_ext`, `admittance_ext`, `TwoPort.abcd_ext`.
 * `seriesConn_satisfiesImpedance_iff`, `parallelConn_satisfiesAdmittance_iff`.
 * `TwoPort.satisfiesABCD_abcdOfImpedance_iff`, `TwoPort.satisfiesImpedance_impedanceOfABCD_iff`,
   `TwoPort.satisfiesABCD_abcdOfAdmittance_iff`,
@@ -76,8 +77,16 @@ for them.
 
 ## References
 
-The conversion formulas are the standard ones (C. A. Desoer and E. S. Kuh, *Basic Circuit
-Theory*, McGraw-Hill, 1969, the chapter on two-ports; cited from memory, locators not checked).
+* [DesoerKuh1969], Ch. 17. A two-port is a four-terminal network whose two currents at each
+  port are equal and opposite (§2, Eq. 2.1, pp. 715–716), each port current entering the
+  two-port (p. 746). The impedance and admittance matrices are §5.1 (p. 735) and §5.2 (p. 738),
+  with `Z = Y⁻¹` when the inverse exists (Eq. 5.7, p. 741; `satisfiesAdmittance_inv_iff`). The
+  hybrid matrix is §6.1, Eq. 6.2a (pp. 744–745), and the transmission matrix §6.2, Eq. 6.7
+  (p. 746), with `-I₂` the current leaving port 2. The conversions are Table 17.1 (p. 747); the
+  book does not list their denominators as conditions, and states them here as the hypotheses.
+  The cascade product is §6.2, Eqs. 6.8–6.9 (pp. 746–748). The book does not treat series and
+  parallel connections of two-ports.
+
 The proofs do not follow a source.
 -/
 
@@ -132,13 +141,13 @@ theorem admittance_ext {Y Y' : Matrix n n K}
 omit [Fintype n] [DecidableEq n] in
 /-- The **series connection** of two behaviours with the same ports: both carry the port
 currents `I`, and the port voltages are the sums `V = V₁ + V₂`. -/
-def seriesConn (P Q : (n → K) → (n → K) → Prop) (V I : n → K) : Prop :=
+@[expose] def seriesConn (P Q : (n → K) → (n → K) → Prop) (V I : n → K) : Prop :=
   ∃ V₁ V₂, P V₁ I ∧ Q V₂ I ∧ V = V₁ + V₂
 
 omit [Fintype n] [DecidableEq n] in
 /-- The **parallel connection** of two behaviours with the same ports: both see the port
 voltages `V`, and the port currents are the sums `I = I₁ + I₂`. -/
-def parallelConn (P Q : (n → K) → (n → K) → Prop) (V I : n → K) : Prop :=
+@[expose] def parallelConn (P Q : (n → K) → (n → K) → Prop) (V I : n → K) : Prop :=
   ∃ I₁ I₂, P V I₁ ∧ Q V I₂ ∧ I = I₁ + I₂
 
 omit [DecidableEq n] in
@@ -173,7 +182,7 @@ variable {M N Z Y H : Matrix (Fin 2) (Fin 2) K}
 
 /-- The port voltages `V` and currents `I` of a two-port **satisfy the hybrid matrix** `H`:
 `(V₁, I₂) = H (I₁, V₂)`. -/
-def SatisfiesHybrid (H : Matrix (Fin 2) (Fin 2) K) (V I : Fin 2 → K) : Prop :=
+@[expose] def SatisfiesHybrid (H : Matrix (Fin 2) (Fin 2) K) (V I : Fin 2 → K) : Prop :=
   ![V 0, I 1] = H *ᵥ ![I 0, V 1]
 
 /-- The port voltages `V` and currents `I` of a two-port (currents into the ports) **satisfy the
@@ -241,6 +250,18 @@ theorem satisfiesABCD_iff {V I : Fin 2 → K} :
       V 0 = M 0 0 * V 1 - M 0 1 * I 1 ∧ I 0 = M 1 0 * V 1 - M 1 1 * I 1 := by
   simp [SatisfiesABCD, funext_iff, Fin.forall_fin_two, Matrix.mulVec, dotProduct,
     Fin.sum_univ_two, sub_eq_add_neg]
+
+/-- A two-port behaviour has at most one transmission matrix. -/
+theorem abcd_ext (h : ∀ V I, SatisfiesABCD M V I ↔ SatisfiesABCD N V I) : M = N := by
+  refine Matrix.toLin'.injective (LinearMap.ext fun x => ?_)
+  simp only [Matrix.toLin'_apply]
+  have hx : ![x 0, -(-x 1)] = x := by ext i; fin_cases i <;> simp
+  have hM := (h ![(M *ᵥ x) 0, x 0] ![(M *ᵥ x) 1, -x 1]).1 (by
+    simp only [SatisfiesABCD, Matrix.cons_val_zero, Matrix.cons_val_one, hx]
+    ext i; fin_cases i <;> simp)
+  simp only [SatisfiesABCD, Matrix.cons_val_zero, Matrix.cons_val_one, hx] at hM
+  rw [← hM]
+  ext i; fin_cases i <;> simp
 
 /-- **Impedance to transmission parameters**, when `Z₂₁ ≠ 0`. -/
 theorem satisfiesABCD_abcdOfImpedance_iff (hZ : Z 1 0 ≠ 0) (V I : Fin 2 → K) :
