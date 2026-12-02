@@ -7,8 +7,8 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: local-only (test)
 
-public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterProofs
-public meta import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterProofs
+public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterSizes
+public meta import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterSizes
 
 /-!
 # Tests for the deterministic `4n - 9d` refuter
@@ -173,5 +173,102 @@ one of them is a disagreement. The search returns the first such candidate. -/
     terminalAndOnPairState ==
   (candidates 1 terminalAndOnPairState).find? fun x =>
     terminalAndOnPairCircuit.eval fullInterpretation x 0 != x ⟨2, by decide⟩
+
+/-! `refuteSearch` is the search of `refute` with the failure case visible. From the terminal
+`proj100Circuit` the run takes no step; from `xor3Circuit` it takes at least one. In both cases
+the search returns a disagreement when a candidate is one, and `none` against the function the
+circuit computes. -/
+
+#guard
+  match refuteSearch proj100Circuit (fun x => !x ⟨0, by decide⟩) 0 with
+  | some x => proj100Circuit.eval fullInterpretation x 0 != !x ⟨0, by decide⟩
+  | none => false
+#guard (refuteSearch proj100Circuit (fun x => x ⟨0, by decide⟩) 2).isNone
+#guard
+  match refuteSearch xor3Circuit (fun x => !(x ⟨0, by decide⟩ ^^ x ⟨1, by decide⟩)) 1 with
+  | some x =>
+    xor3Circuit.eval fullInterpretation x 0 != !(x ⟨0, by decide⟩ ^^ x ⟨1, by decide⟩)
+  | none => false
+#guard (refuteSearch xor3Circuit (fun x => x ⟨0, by decide⟩ ^^ x ⟨1, by decide⟩) 2).isNone
+#guard List.ofFn (@refute 3 1 xor3Circuit fun x => !(x ⟨0, by decide⟩ ^^ x ⟨1, by decide⟩)) ==
+  List.ofFn ((refuteSearch xor3Circuit (fun x => !(x ⟨0, by decide⟩ ^^ x ⟨1, by decide⟩)) 1).getD
+    fun _ => false)
+
+/-- Against a genuine `11`-affine disperser on `100` bits, `refuteSearch` returns a point, and
+the point is a disagreement. -/
+theorem exists_disperser_refuteSearch_disagrees :
+    ∃ f : BitString 100 → Bool, IsAffineDisperser f 11 ∧
+      ∃ x, refuteSearch proj100Circuit f 11 = some x ∧
+        proj100Circuit.eval fullInterpretation x 0 ≠ f x := by
+  obtain ⟨f, hf⟩ := exists_isAffineDisperser (n := 100) (d := 11) (by norm_num)
+  obtain ⟨x, hx⟩ :=
+    Option.isSome_iff_exists.1 (refuteSearch_isSome proj100Circuit f hf (by decide))
+  exact ⟨f, hf, x, hx, refuteSearch_spec hx⟩
+
+/-- Module client: when the search finds a point, `refute` returns it. -/
+example {n d : ℕ} (C : Circuit (fullSignature 2 Bool) n 1) (f : BitString n → Bool)
+    {x : BitString n} (hx : refuteSearch C f d = some x) : @refute n d C f = x := by
+  rw [refute, hx, Option.getD_some]
+
+/-- Module client: the search finds a point under the cost hypothesis. -/
+example {n d : ℕ} (C : Circuit (fullSignature 2 Bool) n 1) {f : BitString n → Bool}
+    (hf : IsAffineDisperser f d) (hC : C.program.cost binaryB2Cost + 9 * d < 4 * n) :
+    ∃ x, refuteSearch C f d = some x ∧ C.eval fullInterpretation x 0 ≠ f x := by
+  obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 (refuteSearch_isSome_of_cost_lt C f hf hC)
+  exact ⟨x, hx, refuteSearch_spec hx⟩
+
+/-! The run as iterates of `loopStep`: the first state of `xor3Circuit` chooses a step and its
+fresh equation name is below `5 n + 7 C.size`; the iterate after `refuterMeasure` steps chooses
+none, and searching it gives the result of `refuteSearch`. -/
+
+#guard (chooseStep? (loopStep^[0] (initialState xor3Circuit))).isSome
+#guard (loopStep^[0] (initialState xor3Circuit)).freshEqn < 5 * 3 + 7 * xor3Circuit.size
+#guard (chooseStep? (loopStep^[refuterMeasure (initialState xor3Circuit)]
+  (initialState xor3Circuit))).isNone
+#guard
+  (refuteSearch xor3Circuit (fun x => !(x ⟨0, by decide⟩ ^^ x ⟨1, by decide⟩)) 1).map List.ofFn ==
+    (findCounterexample xor3Circuit (fun x => !(x ⟨0, by decide⟩ ^^ x ⟨1, by decide⟩)) 1
+      (loopStep^[refuterMeasure (initialState xor3Circuit)] (initialState xor3Circuit))).map
+      List.ofFn
+#guard (chooseStep? (loopStep^[0] (initialState proj100Circuit))).isNone
+
+/-! After one step of the run of `xor3Circuit` a step is still chosen: the measure has dropped by
+at least one, an equation name has been used, and the fresh one is below `5 n + 7 C.size`. The
+run ends after the second step. -/
+
+#guard (chooseStep? (loopStep^[1] (initialState xor3Circuit))).isSome
+#guard refuterMeasure (loopStep^[1] (initialState xor3Circuit)) + 1 ≤
+  refuterMeasure (initialState xor3Circuit)
+#guard (loopStep^[1] (initialState xor3Circuit)).freshEqn == 1
+#guard (loopStep^[1] (initialState xor3Circuit)).freshEqn < 5 * 3 + 7 * xor3Circuit.size
+#guard (chooseStep? (loopStep^[2] (initialState xor3Circuit))).isNone
+#guard refuterMeasure (loopStep^[2] (initialState xor3Circuit)) + 2 ≤
+  refuterMeasure (initialState xor3Circuit)
+
+example {n : ℕ} (C : Circuit (fullSignature 2 Bool) n 1) {k : ℕ}
+    (hk : chooseStep? (loopStep^[k] (initialState C)) = none) :
+    refuteSearch C (fun _ => false) 0 =
+      findCounterexample C (fun _ => false) 0 (loopStep^[k] (initialState C)) := by
+  rw [refuteSearch,
+    refuterLoop_eq_iterate_of_terminal (S := initialState C) (valid_iterate C 0).1 hk le_rfl]
+
+example {n : ℕ} (C : Circuit (fullSignature 2 Bool) n 1) {k : ℕ} {c : StepChoice}
+    (hc : chooseStep? (loopStep^[k] (initialState C)) = some c) :
+    (loopStep^[k] (initialState C)).freshEqn < 5 * n + 7 * C.size :=
+  freshEqn_iterate_lt C hc
+
+/-! `allAssignments d` lists the assignments in the order of their binary expansions, most
+significant bit first. -/
+
+#guard allAssignments 0 == [[]]
+#guard allAssignments 2 == [[false, false], [false, true], [true, false], [true, true]]
+#guard (List.range 8).all fun i => (List.range 3).all fun j =>
+  ((allAssignments 3).getD i []).getD j false == i.testBit (3 - 1 - j)
+
+example : ((allAssignments 3).getD 5 []).getD 0 false = true := by
+  rw [getD_allAssignments (by decide) 0 (by decide)]
+  decide
+
+example : (allAssignments 5).length = 32 := length_allAssignments 5
 
 end CslibFrontierTests.AffineDisperser4nRefuter
