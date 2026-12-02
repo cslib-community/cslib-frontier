@@ -8,38 +8,48 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
+public import CslibFrontier.Computability.PCP.BinaryEvaluationDomain
+public import CslibFrontier.Languages.Probabilistic.Oracle.Run
+public import Mathlib.LinearAlgebra.Lagrange
 public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.PolyTime.BinaryField
+import Mathlib.Algebra.CharP.Two
+import Mathlib.Data.List.GetD
 
 /-!
-# Reading the two symbols in the binary vanishing-code product check
+# Encoded binary vanishing-code product check
 
-For a fixed random tape, compute the binary evaluation coordinate and query both the
-input word and the claimed quotient at that coordinate. Reply reads are capped at the
-modulus degree, so the time bound holds even for arbitrary word-oracle replies.
-This is the oracle-read phase of the verifier tracked in #8457.
+For a fixed random tape, read the input and quotient at the same binary evaluation point
+and check the product with the nodal factors. The reply reads are capped at the modulus
+degree, and reduction fills missing coefficients of short replies with zeros. This is the
+product-test phase of the verifier tracked in #8457.
 
 ## Main definitions
 
-* `Cslib.PCP.BinaryEvaluationInput`: monic modulus tail, unary prefix width, and tape.
-* `Cslib.PCP.BinaryEvaluationInput.readSymbols`: read both symbols on supplied oracle channels.
+* `Cslib.PCP.BinaryEvaluationInput`: the supplied modulus, prefix width, vanishing points,
+  and tape.
+* `Cslib.PCP.BinaryEvaluationInput.productCheck`: the encoded fixed-tape product test.
 
 ## Main results
 
-* `Cslib.PCP.BinaryEvaluationInput.isOraclePPTOn_readSymbols`: a strict multitape oracle
-  certificate that charges construction of the address and reads of both capped replies.
+* `Cslib.PCP.BinaryEvaluationInput.isOraclePPTOn_productCheck`: the strict oracle running-time
+  bound includes the address and the product computation.
+* `Cslib.PCP.BinaryEvaluationInput.run_productCheck`: with fixed replies the program tests
+  the vanishing-code field equation at the point selected by the uniform decoder.
 -/
 
 public section
 
 namespace Cslib.PCP
 
-open Turing.MultiTapeTM Probability
+open Turing.MultiTapeTM Probability ComputableInPolyTime Polynomial
+open scoped Polynomial
 
 /-- Word inputs to binary evaluation, with the leading one of the modulus implicit. -/
 structure BinaryEvaluationInput where
@@ -47,51 +57,198 @@ structure BinaryEvaluationInput where
   modulusTail : List Bool
   /-- Number of usable tape bits. -/
   width : ℕ
-  /-- Coefficients of the input polynomial, constant coefficient first. -/
+  /-- The points of the vanishing set, as raw coefficient words. -/
+  roots : List (List Bool)
+  /-- The fixed random tape whose prefix selects the evaluation point. -/
   tape : List Bool
 
 namespace BinaryEvaluationInput
 
-/-- The raw lower-coefficient word and unary width are each field-framed. The raw tape
-is the last field and is unframed. -/
+/-- The lower-coefficient word, unary width and root list are field-framed in that order.
+The list also frames each root word. The final tape is raw and unframed. -/
 enc_structure enc : BinaryEvaluationInput where
-  modulusTail : encBits, width : encUnary, tape : encBits
+  modulusTail : encBits, width : encUnary, roots : (encList encBits), tape : encBits
+
+private def residue (p : BinaryEvaluationInput) (bits : List Bool) : List Bool :=
+  modBits (p.modulusTail ++ [true]) bits
+
+@[local fun_prop] private theorem polyTime_residue :
+    ComputableInPolyTime (fun p : BinaryEvaluationInput × List Bool => residue p.1 p.2)
+      (encProd enc encBits) encBits := by
+  unfold residue
+  fun_prop
+
+private def address (p : BinaryEvaluationInput) : List Bool := p.residue (p.tape.take p.width)
+
+@[local fun_prop] private theorem polyTime_address : ComputableInPolyTime address enc encBits :=
+  polyTime_residue.comp (show ComputableInPolyTime (fun p => (p, p.tape.take p.width))
+    enc (encProd enc encBits) from by fun_prop)
 
 /-- Read the input and quotient symbols at the field address selected by the tape prefix.
 The first call uses `wordChannel` and the second uses `quotientChannel`. Each reply is
 read up to the degree of the supplied monic modulus. -/
-@[expose] def readSymbols {Op : Type} (wordChannel quotientChannel : Op)
+private def readSymbols {Op : Type} (wordChannel quotientChannel : Op)
     (input : BinaryEvaluationInput) : WordOracleComp Op (List Bool × List Bool) := do
-  let address := modBits (input.modulusTail ++ [true]) (input.tape.take input.width)
+  let point := input.address
   let limit := input.modulusTail.length
-  let word ← List.take limit <$> ProbOracleComp.query (wordChannel, address)
-  let quotient ← List.take limit <$> ProbOracleComp.query (quotientChannel, address)
+  let word ← List.take limit <$> ProbOracleComp.query (wordChannel, point)
+  let quotient ← List.take limit <$> ProbOracleComp.query (quotientChannel, point)
   return (word, quotient)
 
 /-- The fixed-tape oracle-read phase is strict oracle PPT. Only a degree-length prefix
 of each reply is read, even when the oracle returns a longer word. -/
-theorem isOraclePPTOn_readSymbols {Op : Type} [DecidableEq Op] [Finite Op]
+private theorem isOraclePPTOn_readSymbols {Op : Type} [DecidableEq Op] [Finite Op]
     (wordChannel quotientChannel : Op) :
     IsOraclePPTOn enc (encProd encBits encBits) (readSymbols wordChannel quotientChannel) := by
-  open ComputableInPolyTime in
-  have haddress : ComputableInPolyTime
-      (fun p : BinaryEvaluationInput =>
-        modBits (p.modulusTail ++ [true]) (p.tape.take p.width)) enc encBits := by
-    exact BinaryField.computableInPolyTime_modBits.comp
-      (show ComputableInPolyTime
-        (fun p : BinaryEvaluationInput => (p.modulusTail ++ [true], p.tape.take p.width))
-        enc (encProd encBits encBits) from by fun_prop)
+  have haddress := polyTime_address
   have hlimit : ComputableInPolyTime
       (fun p : BinaryEvaluationInput => p.modulusTail.length) enc encUnary := by fun_prop
   unfold readSymbols
   refine IsOraclePPTOn.bind_with (middle := encBits)
     (IsOraclePPTOn.query_take wordChannel haddress hlimit) ?_
-  exact (IsOraclePPTOn.query_take quotientChannel
-    (haddress.comp (.fst _ _)) (hlimit.comp (.fst _ _))).map_with
-      (f := fun (p : BinaryEvaluationInput × List Bool) quotient => (p.2, quotient))
-      (show ComputableInPolyTime
-        (fun p : (BinaryEvaluationInput × List Bool) × List Bool => (p.1.2, p.2))
-        (encProd (encProd enc encBits) encBits) (encProd encBits encBits) from by fun_prop)
+  exact ((IsOraclePPTOn.query_take quotientChannel haddress hlimit).preprocess
+    (.fst _ _)).pair' (.snd _ _)
+
+private def productStep (p : BinaryEvaluationInput) (acc root : List Bool) : List Bool :=
+  modMulBits (p.modulusTail ++ [true]) acc (p.address.zipWith xor (p.residue root))
+
+private theorem length_productStep (p : BinaryEvaluationInput) {acc : List Bool}
+    (hacc : acc.length = p.modulusTail.length) (root : List Bool) :
+    (productStep p acc root).length = p.modulusTail.length :=
+  (modMulBits_spec p.modulusTail acc _ hacc).2.1
+
+private def product (p : BinaryEvaluationInput) (quotient : List Bool) : List Bool :=
+  p.roots.foldl (productStep p) (p.residue quotient)
+
+@[local fun_prop] private theorem polyTime_product :
+    ComputableInPolyTime (fun p : BinaryEvaluationInput × List Bool => product p.1 p.2)
+      (encProd enc encBits) encBits := by
+  unfold product
+  have hstep : ComputableInPolyTime
+      (fun t : (BinaryEvaluationInput × List Bool) × List Bool => productStep t.1.1 t.1.2 t.2)
+      (encProd (encProd enc encBits) encBits) encBits := by
+    unfold productStep
+    fun_prop
+  refine foldlWith_inv (fst _ _) (by fun_prop) polyTime_residue hstep
+    (fun p acc => acc.length = p.1.modulusTail.length)
+    (fun _ => length_modBits _ _) (fun p _ root _ hacc => length_productStep p.1 hacc root)
+    (size := fun p => (encProd enc encBits p).length) PolyBounded.self ?_
+  intro p acc hacc
+  rw [encBits_apply, hacc]
+  refine (enc_modulusTail_length_le p.1).trans ?_
+  rw [length_encProd]
+  omega
+
+/-- Read the input and quotient symbols at the sampled point. Accept when the input symbol
+equals the quotient symbol multiplied by the product of all point-minus-root factors. -/
+def productCheck {Op : Type} (wordChannel quotientChannel : Op)
+    (p : BinaryEvaluationInput) : WordOracleComp Op Bool :=
+  (fun (word, quotient) => p.residue word == product p quotient) <$>
+    readSymbols wordChannel quotientChannel p
+
+/-- For a fixed tape, the encoded product check is strict multitape oracle polynomial time,
+including address computation and all field arithmetic. -/
+theorem isOraclePPTOn_productCheck {Op : Type} [DecidableEq Op] [Finite Op]
+    (wordChannel quotientChannel : Op) :
+    IsOraclePPTOn enc encBool (productCheck wordChannel quotientChannel) := by
+  let compare := fun (p : BinaryEvaluationInput) (words : List Bool × List Bool) =>
+    p.residue words.1 == product p words.2
+  have hcompare : ComputableInPolyTime (fun p => compare p.1 p.2)
+      (encProd enc (encProd encBits encBits)) encBool := by
+    dsimp only [compare]
+    fun_prop
+  exact (isOraclePPTOn_readSymbols wordChannel quotientChannel).map_with hcompare
+
+private theorem bits_eq_of_residue_eq {l a b : List Bool}
+    (ha : a.length = l.length) (hb : b.length = l.length)
+    (h : AdjoinRoot.mk (polyOfBits (l ++ [true])) (polyOfBits a) =
+      AdjoinRoot.mk (polyOfBits (l ++ [true])) (polyOfBits b)) : a = b := by
+  let g := polyOfBits (l ++ [true])
+  have hmonic : g.Monic := Cslib.monic_of_ne_zero
+    (polyOfBits_ne_zero_of_mem (by simp))
+  have hdegree : g.degree = (l.length : WithBot ℕ) := by
+    rw [degree_eq_natDegree hmonic.ne_zero, natDegree_polyOfBits_append_true]
+  have hpoly : polyOfBits a = polyOfBits b := by
+    apply sub_eq_zero.mp (eq_zero_of_dvd_of_degree_lt (AdjoinRoot.mk_eq_mk.mp h) ?_)
+    rw [hdegree]
+    exact (degree_sub_le _ _).trans_lt (max_lt (ha ▸ degree_polyOfBits_lt a)
+      (hb ▸ degree_polyOfBits_lt b))
+  apply List.ext_getElem (ha.trans hb.symm)
+  intro i hi hj
+  have he := congrArg (fun f : (ZMod 2)[X] => f.coeff i) hpoly
+  simpa only [coeff_polyOfBits, List.getD_eq_getElem _ _ hi, List.getD_eq_getElem _ _ hj,
+    BitString.bitEquiv.symm.injective.eq_iff] using he
+
+/-- With fixed replies, the encoded check is the field equation used by the vanishing-code
+verifier. The vanishing set is supplied as a list with distinct decoded roots. Both the
+request address and the tested point denote the uniform decoder's field element. -/
+theorem run_productCheck {Op : Type} (wordChannel quotientChannel : Op)
+    (p : BinaryEvaluationInput) [Fact (Irreducible (polyOfBits (p.modulusTail ++ [true])))]
+    (reply : Op × List Bool → List Bool)
+    (hroots : (p.roots.map
+      (AdjoinRoot.mk (polyOfBits (p.modulusTail ++ [true])) ∘ polyOfBits)).Nodup) :
+    let g := polyOfBits (p.modulusTail ++ [true])
+    let point : AdjoinRoot g := decodeBinaryEvaluationPoint g p.width p.tape
+    let request := modBits (p.modulusTail ++ [true]) (p.tape.take p.width)
+    let value (op : Op) := AdjoinRoot.mk g (polyOfBits ((reply (op, request)).take
+      p.modulusTail.length))
+    let roots := p.roots.map (AdjoinRoot.mk g ∘ polyOfBits)
+    (productCheck wordChannel quotientChannel p).run (fun call => pure (reply call)) =
+      pure (decide (value wordChannel = (Lagrange.nodal roots.toFinset id).eval point *
+        value quotientChannel)) := by
+  classical
+  dsimp only
+  let g := polyOfBits (p.modulusTail ++ [true])
+  let n := p.modulusTail.length
+  let value := AdjoinRoot.mk g ∘ polyOfBits
+  let point : AdjoinRoot g := decodeBinaryEvaluationPoint g p.width p.tape
+  have hresidue (bits : List Bool) : value (p.residue bits) = value bits :=
+    mk_polyOfBits_modBits _ _
+  have hpoint : value p.address = point := hresidue _
+  have hfactor (root : List Bool) :
+      value (p.address.zipWith xor (p.residue root)) = point - value root := by
+    have hlen : p.address.length = (p.residue root).length :=
+      (length_modBits _ _).trans (length_modBits _ _).symm
+    have : CharP (AdjoinRoot g) 2 :=
+      charP_of_injective_algebraMap (algebraMap (ZMod 2) (AdjoinRoot g)).injective 2
+    change AdjoinRoot.mk g (polyOfBits _) = _
+    rw [polyOfBits_zipWith_xor hlen, map_add, CharTwo.sub_eq_add]
+    exact congrArg₂ (· + ·) hpoint (hresidue root)
+  have hfold (roots : List (List Bool)) (acc : List Bool) (hacc : acc.length = n) :
+      let result := roots.foldl (productStep p) acc
+      result.length = n ∧
+        value result = ((roots.map fun root => point - value root).prod) * value acc := by
+    induction roots generalizing acc with
+    | nil => simp [hacc]
+    | cons root roots ih =>
+      obtain ⟨hlen, hp⟩ := ih _ (length_productStep p hacc root)
+      refine ⟨hlen, ?_⟩
+      rw [List.foldl_cons, hp, List.map_cons, List.prod_cons]
+      have hstep : value (productStep p acc root) = value acc * (point - value root) := by
+        have hm := (modMulBits_spec p.modulusTail acc
+          (p.address.zipWith xor (p.residue root)) hacc).2.2
+        rw [map_mul] at hm
+        exact hm.trans (congrArg (value acc * ·) (hfactor root))
+      rw [hstep]
+      ac_rfl
+  have hnodal :
+      (Lagrange.nodal (p.roots.map value).toFinset id).eval point =
+        (p.roots.map fun root => point - value root).prod := by
+    rw [Lagrange.eval_nodal, List.prod_toFinset _ hroots, List.map_map]
+    rfl
+  let word := (reply (wordChannel, p.address)).take n
+  let quot := (reply (quotientChannel, p.address)).take n
+  obtain ⟨hlen, hprod⟩ := hfold p.roots (p.residue quot) (length_modBits _ _)
+  simp only [productCheck, readSymbols, ProbOracleComp.run_bind, ProbOracleComp.run_map,
+    ProbOracleComp.run_query, ProbOracleComp.run_pure, map_pure, pure_bind]
+  change pure (p.residue word == product p quot) =
+    pure (decide (value word = (Lagrange.nodal (p.roots.map value).toFinset id).eval point *
+      value quot))
+  apply congrArg pure
+  apply Bool.eq_iff_iff.mpr
+  simp only [beq_iff_eq, decide_eq_true_eq]
+  rw [hnodal, ← hresidue quot, ← hprod, ← hresidue word]
+  exact ⟨congrArg value, bits_eq_of_residue_eq (length_modBits _ _) hlen⟩
 
 end BinaryEvaluationInput
 end Cslib.PCP
