@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Complexity.FineGrained
 public import CslibFrontier.Computability.Complexity.Problems.Graph
 public import Mathlib.Combinatorics.SimpleGraph.Diam
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
 import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming
@@ -762,18 +761,14 @@ theorem computableInO_parseRun {β : Type} {enc : β ↪ List Bool} {f : ℕ →
       encBits (encList enc) (fun x => (x.length + 1) * (Nat.size x.length + 1) ^ D)
       fun x => (x.length + 1) * (Nat.size x.length + 1) ^ D := by
   obtain ⟨dN, _, hN_deg⟩ := computableInPolyTime_parseStep.exists_degree
-  obtain ⟨tN, sN, ⟨cN, htN⟩, ⟨cN', hsN⟩, hN⟩ := Internal.NormalForm.degree hN_deg
+  obtain ⟨tN, sN, ⟨cN, htN⟩, ⟨cN', hsN⟩, hN⟩ := hN_deg.1
   obtain ⟨dE, _, hE_deg⟩ := hfg.exists_degree
-  obtain ⟨tE, sE, ⟨cE, htE⟩, ⟨cE', hsE⟩, hE⟩ := Internal.NormalForm.degree hE_deg
+  obtain ⟨tE, sE, ⟨cE, htE⟩, ⟨cE', hsE⟩, hE⟩ := hE_deg.1
   obtain ⟨cI, hI⟩ := computableInTimeAndSpace_of_const (α := List Bool) (encIn := encBits)
     (encOut := encParseState) ((((false, false), false), 0), 0)
   obtain ⟨cF, hF⟩ := computableInTimeAndSpace_of_const (α := ParseState) (encIn := encParseState)
     (encOut := encList enc) fin
   let reader : InputReader Bool Unit := ⟨(), fun _ b => (none, some b)⟩
-  have hI' : ComputableTidilyInTimeAndSpace (fun _ : List Bool => ((((false, false), false), 0), 0))
-      encBits encParseState (fun _ => 2 * cI + 2) (fun _ => 0) := hI.computableTidilyInTimeAndSpace
-  have hF' : ComputableTidilyInTimeAndSpace (fun _ : ParseState => fin) encParseState (encList enc)
-      (fun _ => 2 * cF + 2) (fun _ => 0) := hF.computableTidilyInTimeAndSpace
   -- the rounds take time polylogarithmic in the input length
   have hpow (x : List Bool) (d : ℕ) (hd : d ≤ dN + dE + 1) :
       (2 * (43 + 3 * Nat.size x.length) + 3) ^ d ≤
@@ -800,11 +795,11 @@ theorem computableInO_parseRun {β : Type} {enc : β ↪ List Bool} {f : ℕ →
       omega
     exact Nat.add_le_add ((h₁ _).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left e _)))
       ((h₂ _).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left e _)))
-  obtain ⟨c, h⟩ := ComputableTidilyInTimeAndSpace.streamFold reader (fun b => [b])
+  obtain ⟨c, h⟩ := ComputableInTimeAndSpace.streamFold reader (fun b => [b])
     (fun _ => List.cons_ne_nil _ _) (fun a rest => by simp [reader, InputReader.read])
-    (encA := encBool) (fun x => x) (fun x => by simp) hI' hN hE hF'
+    (encA := encBool) (encOut := encList enc) (fun x => x) (fun x => by simp) hI hN hE hF
     (g := fun x : List Bool => parseRun f g ((((false, false), false), 0), 0) x ++ fin)
-    (fun x => by rw [encList_append, streamEmit_eq_parseRun])
+    (fun x => by simp only [encList_append, streamEmit_eq_parseRun, Function.const_apply])
     (tMax := fun x => cN * (2 * (43 + 3 * Nat.size x.length) + 3) ^ dN +
       cE * (2 * (43 + 3 * Nat.size x.length) + 3) ^ dE)
     (sMax := fun x => cN' * (2 * (43 + 3 * Nat.size x.length) + 3) ^ dN +
@@ -835,10 +830,9 @@ theorem computableInO_parseRun {β : Type} {enc : β ↪ List Bool} {f : ℕ →
     omega
   have ht := hlin cN cE (by simp only [M]; omega)
   have hs := hlin cN' cE' (by simp only [M]; omega)
-  refine ⟨dN + dE + 1, ComputableInO.of_bounds
-    (ComputableTidilyInTimeAndSpace.computableInTimeAndSpace h)
-    (c * (2 * cI + 2 + (2 * cF + 2) + M + 100)) (fun x => ?_) (fun x => ?_)
-    (fun x => ((ComputableTidilyInTimeAndSpace.computableInTimeAndSpace h).length_le x).trans ?_)⟩
+  refine ⟨dN + dE + 1, ComputableInO.of_bounds h
+    (c * (cI + cF + M + 100)) (fun x => ?_) (fun x => ?_)
+    (fun x => (h.length_le x).trans ?_)⟩
   · rw [Nat.mul_assoc, encBits_apply]
     exact Nat.mul_le_mul_left _ (key _ _ _ _ _ _ (hY x) (ht x) (hl x))
   · rw [Nat.mul_assoc]
