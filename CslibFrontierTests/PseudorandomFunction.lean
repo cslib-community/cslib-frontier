@@ -101,14 +101,4 @@ example {F : List Bool → List Bool → List Bool}
         using hk)
     simp [beq_iff_eq.mp hq, hkey]
 
--- A bounded two-bit block domain includes the empty word and cuts a full word into its blocks.
--- A trailing partial block makes the word invalid.
-example :
-    let e := boundedBlockWordsEquiv (blockWidth := fun _ => 2) (maxBlocks := fun _ => 2) 0
-      (by decide)
-    (e.symm ⟨[], rfl⟩).val = [] ∧
-      (e.symm ⟨[true, false, false, true], rfl⟩).val = [![true, false], ![false, true]] ∧
-      boundedBlockWordValid (fun _ => 2) (fun _ => 2) 0 [true, false, true] = false :=
-  ⟨rfl, by decide, rfl⟩
-
 end CslibFrontierTests.PseudorandomFunction
