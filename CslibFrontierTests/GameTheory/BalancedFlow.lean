@@ -10,6 +10,7 @@ module
 public import CslibFrontier.GameTheory.Market.BalancedFlow
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Data.Fin.VecNotation
+import CslibFrontier.Foundations.Data.Rat.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
@@ -55,18 +56,8 @@ open Cslib.Algorithms.Lean.MaxFlow Cslib.WeightedCut
 private theorem fin_two_cases (x : Fin 2) : x = 0 ∨ x = 1 := by omega
 
 private theorem rat_num_den_le {a b B : ℕ} (hb : 0 < b) (haB : a ≤ B) (hbB : b ≤ B) :
-    ((a : ℚ) / (b : ℚ)).num.natAbs ≤ B ∧ ((a : ℚ) / (b : ℚ)).den ≤ B := by
-  let q : ℚ := (a : ℚ) / (b : ℚ)
-  have hcross : q.num.natAbs * b = a * q.den := by
-    have hq : (q.num : ℚ) * (b : ℚ) = (a : ℚ) * (q.den : ℚ) :=
-      (div_eq_div_iff (Nat.cast_ne_zero.2 q.den_nz) (Nat.cast_ne_zero.2 hb.ne')).1
-        (Rat.num_div_den q)
-    have hz : q.num * (b : ℤ) = (a : ℤ) * (q.den : ℤ) := by exact_mod_cast hq
-    simpa [Int.natAbs_mul] using congrArg Int.natAbs hz
-  have hden : q.den ≤ b := Nat.le_of_dvd hb (q.reduced.symm.dvd_of_dvd_mul_left ⟨a, by linarith⟩)
-  have hnum : q.num.natAbs ≤ a :=
-    Nat.le_of_mul_le_mul_right (hcross.le.trans (Nat.mul_le_mul_left a hden)) hb
-  exact ⟨hnum.trans haB, hden.trans hbB⟩
+    ((a : ℚ) / (b : ℚ)).HeightLe B := by
+  simpa using Rat.HeightLe.intCast_div (m := a) (n := b) (by omega) (by simpa) (by simpa)
 
 /-! ### 1. Base `2 × 2` market and Lemma 5.2 -/
 
