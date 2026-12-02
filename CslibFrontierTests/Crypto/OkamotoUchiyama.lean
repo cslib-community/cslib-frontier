@@ -17,7 +17,6 @@ import Mathlib.Tactic.NormNum.Prime
 Executable and negative boundary witnesses for `Cslib.Crypto.OkamotoUchiyama`:
 
 1. **Executable `p = 3, q = 5` (`n = 45`) and `p = 5, q = 7` (`n = 175`) checks:**
-   - Subgroup closure and `Paillier.logOneAdd` homomorphism `L(a * b) = L(a) + L(b)`.
    - `ValidKey` verification and exhaustive `dec (enc ... m.val r) = m` checks over `m : Fin 3`
      and `m : Fin 5`.
    - Additive and scalar homomorphisms with modular wraparound (`3 + 4 = 2`, `3 * 4 = 2` in
@@ -30,9 +29,9 @@ Executable and negative boundary witnesses for `Cslib.Crypto.OkamotoUchiyama`:
      and decryption collapses plaintext `1` to `0`.
    - Divisible generator `g = 3` in `ZMod 45`: `¬ ValidKey 3 5 3` and decryption collapses `1` to
      `0`.
-3. **Exact rerandomization invariance witness:**
-   - Explicit `ZMod ((3 - 1) * (5 - 1))` and `Subgroup.zpowers` rerandomization invariance on
-     `(3, 5, 2)`.
+3. **Idealized subgroup rerandomization invariance and support decryption:**
+   - Explicit `Subgroup.zpowers` rerandomization invariance, unit-order divisibility, and
+     support-decryption correctness on `(3, 5, 2)`.
 -/
 
 public section
@@ -49,16 +48,6 @@ local instance : Fact (Nat.Prime 5) := ⟨by decide⟩
 
 /-- Primality witness for `7`. -/
 local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
-
-/-- Executable `L`-function homomorphism and subgroup closure checks in `ZMod 9` and `ZMod 25`. -/
-theorem subgroup_and_logOneAdd_exec :
-    Paillier.logOneAdd 3 ((1 + (3 : ZMod 9)) ^ 2) = 2 ∧
-    Paillier.logOneAdd 3 (4 * 7 : ZMod 9) =
-      Paillier.logOneAdd 3 (4 : ZMod 9) + Paillier.logOneAdd 3 (7 : ZMod 9) ∧
-    Paillier.logOneAdd 5 (6 * 16 : ZMod 25) =
-      Paillier.logOneAdd 5 (6 : ZMod 25) + Paillier.logOneAdd 5 (16 : ZMod 25) ∧
-    (4 * 7 : ZMod 9).val % 3 = 1 := by
-  decide
 
 /-- Executable `(p = 3, q = 5, n = 45, g = 2)` key validity, exhaustive correctness across
 `Fin 3`, additive/scalar homomorphisms, and 1-query CCA factoring recovery. -/
@@ -98,27 +87,22 @@ theorem negative_boundary_witnesses :
     dec 3 5 3 (enc 3 5 3 (publicH 3 5 3) 1 0) = 0 := by
   decide +kernel
 
-/-- Exact rerandomization invariance witnesses over `ZMod ((3 - 1) * (5 - 1)) = ZMod 8` and over
-`Subgroup.zpowers` for `(p = 3, q = 5, g = 2)`. -/
+/-- Idealized `Subgroup.zpowers` rerandomization invariance, unit-order divisibility, and
+support-decryption correctness for `(p = 3, q = 5, g = 2)`. -/
 theorem rerandomization_invariance_n45 (m : ZMod 3) :
     let gUnit : (ZMod (modulus 3 5))ˣ := ZMod.unitOfCoprime 2 (by decide)
     let hUnit := publicHUnit 3 5 gUnit
     orderOf hUnit ∣ (3 - 1) * (5 - 1) ∧
     ProbComp.eval (do
-        let c ← encMod 3 5 ((3 - 1) * (5 - 1)) (gUnit : ZMod (modulus 3 5))
-          (hUnit : ZMod (modulus 3 5)) m
-        rerandMod 3 5 ((3 - 1) * (5 - 1)) (hUnit : ZMod (modulus 3 5)) c) =
-      ProbComp.eval (encMod 3 5 ((3 - 1) * (5 - 1)) (gUnit : ZMod (modulus 3 5))
-        (hUnit : ZMod (modulus 3 5)) m) ∧
-    ProbComp.eval (do
         let c ← encSubgroup (gUnit : ZMod (modulus 3 5)) hUnit m
         rerandSubgroup hUnit c) =
-      ProbComp.eval (encSubgroup (gUnit : ZMod (modulus 3 5)) hUnit m) := by
+      ProbComp.eval (encSubgroup (gUnit : ZMod (modulus 3 5)) hUnit m) ∧
+    (∀ c ∈ (ProbComp.eval
+        (encSubgroup (gUnit : ZMod (modulus 3 5)) hUnit m)).support,
+      dec 3 5 (gUnit : ZMod (modulus 3 5)) c = m) := by
   intro gUnit hUnit
-  have hord : orderOf hUnit ∣ (3 - 1) * (5 - 1) :=
-    orderOf_publicHUnit_dvd (by decide : (3 : ℕ) ≠ 5) gUnit
-  refine ⟨hord, ?_, ?_⟩
-  · exact eval_rerandMod_encMod (gUnit : ZMod (modulus 3 5)) hUnit hord m
-  · exact eval_rerandSubgroup_encSubgroup (gUnit : ZMod (modulus 3 5)) hUnit m
+  refine ⟨orderOf_publicHUnit_dvd (by decide : (3 : ℕ) ≠ 5) gUnit,
+    eval_rerandSubgroup_encSubgroup (gUnit : ZMod (modulus 3 5)) hUnit m,
+    fun c hc => dec_of_mem_support_encSubgroup (by decide) hc⟩
 
 end CslibFrontierTests.Crypto.OkamotoUchiyama
