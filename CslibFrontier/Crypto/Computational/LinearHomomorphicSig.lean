@@ -13,6 +13,7 @@ public import Mathlib.LinearAlgebra.BilinearMap
 public import Mathlib.LinearAlgebra.Span.Basic
 public import Mathlib.LinearAlgebra.LinearIndependent.Defs
 import Mathlib.Algebra.Module.BigOperators
+import Mathlib.Algebra.Module.Torsion.Field
 
 /-!
 # Linearly homomorphic signatures for network coding
@@ -26,37 +27,29 @@ Each signed packet is represented as an augmented `TaggedVec q d m` pairing a `d
 payload `data : Fin d → ZMod q` with an `m`-coordinate basis-coefficient tag `coeff : Fin m →
 ZMod q`. Intermediate nodes combine previously verified signatures via `combine` without knowing
 the signing key `sk`, producing the exact signature of the combined vector (`verify_combine`,
-`combine_signBasis_eq`), while cross-subspace mixing (`verify_cross_id_sub`,
-`not_verify_cross_id`) and out-of-span tampering (`extract_tag_diff_of_forgery`,
-`extract_tag_diff_ne_zero_of_not_mem_span`, `ne_combine_of_not_mem_span`) fail algebraically.
+`combine_signBasis_eq`). Cross-subspace mixing fails when the weighted tag difference pairs
+nontrivially (`verify_cross_id_sub`, `not_verify_cross_id`), while for out-of-span vectors
+`extract_tag_diff_of_forgery` isolates the data-generator discrepancy and separation from
+`combine α sigs` holds under `LinearIndependent` generator hypotheses
+(`extract_tag_diff_ne_zero_of_not_mem_span`, `ne_combine_of_not_mem_span`).
 
 ## Main definitions
 
 * `Cslib.Crypto.LinearHomomorphicSig.Params`,
   `Cslib.Crypto.LinearHomomorphicSig.TaggedVec`: scheme parameters and augmented payload/tag
   vectors with computable equality.
-* `Cslib.Crypto.LinearHomomorphicSig.TaggedVec.add`,
-  `Cslib.Crypto.LinearHomomorphicSig.TaggedVec.smul`,
-  `Cslib.Crypto.LinearHomomorphicSig.TaggedVec.linComb`: linear operations on `TaggedVec`.
+* `Cslib.Crypto.LinearHomomorphicSig.combine`,
+  `Cslib.Crypto.LinearHomomorphicSig.combineVec`: signature and tagged-vector linear combinations.
 * `Cslib.Crypto.LinearHomomorphicSig.pkGen`, `Cslib.Crypto.LinearHomomorphicSig.hashVec`,
   `Cslib.Crypto.LinearHomomorphicSig.sign`, `Cslib.Crypto.LinearHomomorphicSig.signBasis`,
-  `Cslib.Crypto.LinearHomomorphicSig.combine`,
-  `Cslib.Crypto.LinearHomomorphicSig.combineVec`,
-  `Cslib.Crypto.LinearHomomorphicSig.Verify`,
-  `Cslib.Crypto.LinearHomomorphicSig.verifyBool`: key generation, vector hashing, signing, basis
-  signing, signature/vector linear combination, and verification.
+  `Cslib.Crypto.LinearHomomorphicSig.Verify`: key generation, vector hashing, signing, basis
+  signing, and verification.
 
 ## Main results
 
-* `Cslib.Crypto.LinearHomomorphicSig.verifyBool_eq_true_iff`: equivalence between `verifyBool`
-  and `Verify`.
-* `Cslib.Crypto.LinearHomomorphicSig.hashVec_add`,
-  `Cslib.Crypto.LinearHomomorphicSig.hashVec_smul`,
-  `Cslib.Crypto.LinearHomomorphicSig.hashVec_combineVec`,
+* `Cslib.Crypto.LinearHomomorphicSig.hashVec_combineVec`,
   `Cslib.Crypto.LinearHomomorphicSig.sign_combineVec`: linearity of vector hashing and signing.
 * `Cslib.Crypto.LinearHomomorphicSig.verify_sign`,
-  `Cslib.Crypto.LinearHomomorphicSig.verify_add`,
-  `Cslib.Crypto.LinearHomomorphicSig.verify_smul`,
   `Cslib.Crypto.LinearHomomorphicSig.verify_combine`: signing correctness and homomorphic closure
   under arbitrary linear combinations.
 * `Cslib.Crypto.LinearHomomorphicSig.combineVec_basis`,
@@ -113,19 +106,11 @@ structure Params (G₁ G₂ GT : Type*) (q d m : ℕ) (Id : Type*)
 
 /-- Augmented network-coding vector `(data, coeff)` carrying `d` payload coordinates and `m` basis
 tag coordinates over `ZMod q`. -/
-structure TaggedVec (q d m : ℕ) where
+@[ext] structure TaggedVec (q d m : ℕ) where
   /-- Payload data vector in `(ZMod q)^d`. -/
   data : Fin d → ZMod q
   /-- Augmented subspace basis coefficients in `(ZMod q)^m`. -/
   coeff : Fin m → ZMod q
-
-/-- Extensionality for `TaggedVec`. -/
-@[ext] theorem TaggedVec.ext {q d m : ℕ} {u v : TaggedVec q d m}
-    (hdata : u.data = v.data) (hcoeff : u.coeff = v.coeff) : u = v := by
-  cases u
-  cases v
-  simp only at hdata hcoeff
-  rw [hdata, hcoeff]
 
 /-- Handwritten decidable equality for `TaggedVec` so `decide` reduces cleanly. -/
 instance instDecidableEqTaggedVec {q d m : ℕ} : DecidableEq (TaggedVec q d m) :=
@@ -135,24 +120,6 @@ instance instDecidableEqTaggedVec {q d m : ℕ} : DecidableEq (TaggedVec q d m) 
       else isFalse fun h => hcoeff (by cases h; rfl)
     else isFalse fun h => hdata (by cases h; rfl)
 
-namespace TaggedVec
-
-/-- Componentwise addition of tagged vectors. -/
-@[expose] def add {q d m : ℕ} (u v : TaggedVec q d m) : TaggedVec q d m :=
-  ⟨fun i => u.data i + v.data i, fun j => u.coeff j + v.coeff j⟩
-
-/-- Componentwise scalar multiplication of a tagged vector. -/
-@[expose] def smul {q d m : ℕ} (a : ZMod q) (u : TaggedVec q d m) : TaggedVec q d m :=
-  ⟨fun i => a * u.data i, fun j => a * u.coeff j⟩
-
-/-- Linear combination of `k` tagged vectors with scalar weights `α : Fin k → ZMod q`. -/
-@[expose] def linComb {q d m k : ℕ} (α : Fin k → ZMod q) (vecs : Fin k → TaggedVec q d m) :
-    TaggedVec q d m :=
-  ⟨fun i => ∑ j : Fin k, α j * (vecs j).data i,
-    fun r => ∑ j : Fin k, α j * (vecs j).coeff r⟩
-
-end TaggedVec
-
 /-- Combine `k` `G₁`-signatures with scalar weights `α : Fin k → ZMod q`. -/
 @[expose] def combine {q k : ℕ} {G₁ : Type*} [AddCommGroup G₁] [Module (ZMod q) G₁]
     (α : Fin k → ZMod q) (sigs : Fin k → G₁) : G₁ :=
@@ -161,7 +128,8 @@ end TaggedVec
 /-- Combine `k` tagged vectors with scalar weights `α : Fin k → ZMod q`. -/
 @[expose] def combineVec {q d m k : ℕ} (α : Fin k → ZMod q)
     (vecs : Fin k → TaggedVec q d m) : TaggedVec q d m :=
-  TaggedVec.linComb α vecs
+  ⟨fun i => ∑ j : Fin k, α j * (vecs j).data i,
+    fun r => ∑ j : Fin k, α j * (vecs j).coeff r⟩
 
 end Types
 
@@ -201,17 +169,6 @@ instance instDecidableVerify [DecidableEq GT] (P : Params G₁ G₂ GT q d m Id)
     (id : Id) (tv : TaggedVec q d m) (σ : G₁) : Decidable (Verify P pk id tv σ) :=
   inferInstanceAs (Decidable (P.pair σ P.g₂ = P.pair (hashVec P id tv) pk))
 
-/-- Computable Boolean verifier matching `Verify`. -/
-@[expose] def verifyBool [DecidableEq GT] (P : Params G₁ G₂ GT q d m Id) (pk : G₂)
-    (id : Id) (tv : TaggedVec q d m) (σ : G₁) : Bool :=
-  decide (P.pair σ P.g₂ = P.pair (hashVec P id tv) pk)
-
-/-- `verifyBool` returns `true` if and only if `Verify` holds. -/
-theorem verifyBool_eq_true_iff [DecidableEq GT] (P : Params G₁ G₂ GT q d m Id) (pk : G₂)
-    (id : Id) (tv : TaggedVec q d m) (σ : G₁) :
-    verifyBool P pk id tv σ = true ↔ Verify P pk id tv σ := by
-  simp only [verifyBool, Verify, decide_eq_true_eq]
-
 end Operations
 
 section Algebra
@@ -221,23 +178,11 @@ variable {G₁ G₂ GT : Type*} {q d m : ℕ} {Id : Type*}
   [AddCommGroup G₂] [Module (ZMod q) G₂]
   [AddCommGroup GT] [Module (ZMod q) GT]
 
-/-- Vector hashing respects tagged-vector addition. -/
-theorem hashVec_add (P : Params G₁ G₂ GT q d m Id) (id : Id) (u v : TaggedVec q d m) :
-    hashVec P id (TaggedVec.add u v) = hashVec P id u + hashVec P id v := by
-  simp only [hashVec, TaggedVec.add, add_smul, Finset.sum_add_distrib]
-  exact add_add_add_comm _ _ _ _
-
-/-- Vector hashing respects scalar multiplication. -/
-theorem hashVec_smul (P : Params G₁ G₂ GT q d m Id) (id : Id) (a : ZMod q)
-    (u : TaggedVec q d m) :
-    hashVec P id (TaggedVec.smul a u) = a • hashVec P id u := by
-  simp only [hashVec, TaggedVec.smul, mul_smul, ← Finset.smul_sum, smul_add]
-
 /-- Vector hashing respects arbitrary linear combinations of tagged vectors. -/
 theorem hashVec_combineVec {k : ℕ} (P : Params G₁ G₂ GT q d m Id) (id : Id)
     (α : Fin k → ZMod q) (vecs : Fin k → TaggedVec q d m) :
     hashVec P id (combineVec α vecs) = ∑ j : Fin k, α j • hashVec P id (vecs j) := by
-  simp only [hashVec, combineVec, TaggedVec.linComb, Finset.sum_smul, mul_smul]
+  simp only [hashVec, combineVec, Finset.sum_smul, mul_smul]
   rw [Finset.sum_comm (s := Finset.univ) (t := Finset.univ)
       (f := fun i j => α j • (vecs j).data i • P.g i),
     Finset.sum_comm (s := Finset.univ) (t := Finset.univ)
@@ -258,21 +203,6 @@ theorem verify_sign (P : Params G₁ G₂ GT q d m Id) (sk : ZMod q) (id : Id)
     Verify P (pkGen P sk) id tv (sign P sk id tv) := by
   simp only [Verify, pkGen, sign, map_smul, LinearMap.smul_apply]
 
-/-- Verification is closed under vector and signature addition. -/
-theorem verify_add {P : Params G₁ G₂ GT q d m Id} {pk : G₂} {id : Id}
-    {u v : TaggedVec q d m} {σ₁ σ₂ : G₁}
-    (h₁ : Verify P pk id u σ₁) (h₂ : Verify P pk id v σ₂) :
-    Verify P pk id (TaggedVec.add u v) (σ₁ + σ₂) := by
-  rw [Verify] at h₁ h₂ ⊢
-  rw [map_add, LinearMap.add_apply, h₁, h₂, hashVec_add, map_add, LinearMap.add_apply]
-
-/-- Verification is closed under scalar multiplication. -/
-theorem verify_smul {P : Params G₁ G₂ GT q d m Id} {pk : G₂} {id : Id}
-    {u : TaggedVec q d m} {σ : G₁} (a : ZMod q) (h : Verify P pk id u σ) :
-    Verify P pk id (TaggedVec.smul a u) (a • σ) := by
-  rw [Verify] at h ⊢
-  rw [map_smul, LinearMap.smul_apply, h, hashVec_smul, map_smul, LinearMap.smul_apply]
-
 /-- Homomorphic closure: any linear combination of valid `(vecs j, sigs j)` pairs verifies
 under `pk` for the combined tagged vector `combineVec α vecs`. -/
 theorem verify_combine {k : ℕ} {P : Params G₁ G₂ GT q d m Id} {pk : G₂} {id : Id}
@@ -290,7 +220,7 @@ theorem combineVec_basis (α : Fin m → ZMod q) (basis : Fin m → Fin d → ZM
       ⟨fun i => ∑ j : Fin m, α j * basis j i, α⟩ := by
   ext i
   · rfl
-  · simp only [combineVec, TaggedVec.linComb, Pi.single_apply, mul_ite, mul_one, mul_zero,
+  · simp only [combineVec, Pi.single_apply, mul_ite, mul_one, mul_zero,
       Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
 
 /-- History-hiding / signature uniqueness on basis combinations: combining basis signatures with
@@ -318,7 +248,7 @@ theorem data_mem_span_of_combine_basis (α : Fin m → ZMod q) (basis : Fin m �
   have hdata : (combineVec α (fun j : Fin m => ⟨basis j, Pi.single j 1⟩)).data =
       ∑ j : Fin m, α j • basis j := by
     ext i
-    simp only [combineVec, TaggedVec.linComb, Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
+    simp only [combineVec, Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
   rw [hdata]
   exact Submodule.sum_mem _ fun j _ =>
     Submodule.smul_mem _ (α j) (Submodule.subset_span ⟨j, rfl⟩)
@@ -364,11 +294,18 @@ theorem not_verify_cross_id [Fact q.Prime] {P : Params G₁ G₂ GT q d m Id}
     change P.pair (hashVec P id₂ tv) (pkGen P sk) -
       P.pair (hashVec P id₁ tv) (pkGen P sk) = 0
     rw [← h₂, ← h₁, sub_self]
-  exact hpair (by
-    calc P.pair (∑ j : Fin m, tv.coeff j • (P.H id₂ j - P.H id₁ j)) P.g₂
-        = sk⁻¹ • (sk • P.pair (∑ j : Fin m, tv.coeff j • (P.H id₂ j - P.H id₁ j)) P.g₂) := by
-            rw [smul_smul, inv_mul_cancel₀ hsk, one_smul]
-      _ = 0 := by rw [hzero, smul_zero])
+  exact hpair ((smul_eq_zero.mp hzero).resolve_left hsk)
+
+/-- Valid basis signatures combine to the direct signature of their spanned vector. -/
+private theorem combine_eq_of_verify {P : Params G₁ G₂ GT q d m Id}
+    (hnd : ∀ a : G₁, P.pair a P.g₂ = 0 → a = 0)
+    {sk : ZMod q} {id : Id} {basis : Fin m → Fin d → ZMod q}
+    {α : Fin m → ZMod q} {sigs : Fin m → G₁}
+    (hsigs : ∀ j : Fin m, Verify P (pkGen P sk) id ⟨basis j, Pi.single j 1⟩ (sigs j)) :
+    combine α sigs = sign P sk id ⟨fun i => ∑ j : Fin m, α j * basis j i, α⟩ := by
+  have hsigs_eq : sigs = fun j => signBasis P sk id basis j :=
+    funext fun j => (eq_sign_of_verify hnd).mp (hsigs j)
+  rw [hsigs_eq, combine_signBasis_eq]
 
 /-- Out-of-span forgery discrepancy: given a valid signature `σStar` on `⟨w, α⟩` and valid basis
 signatures `sigs` under a left-nondegenerate pairing, subtracting `combine α sigs` from `σStar`
@@ -381,10 +318,7 @@ theorem extract_tag_diff_of_forgery {P : Params G₁ G₂ GT q d m Id}
     (hsigs : ∀ j : Fin m, Verify P (pkGen P sk) id ⟨basis j, Pi.single j 1⟩ (sigs j)) :
     σStar - combine α sigs =
       sk • ∑ i : Fin d, (w i - ∑ j : Fin m, α j * basis j i) • P.g i := by
-  have hsigs_eq : sigs = fun j => signBasis P sk id basis j := by
-    funext j
-    exact (eq_sign_of_verify hnd).mp (hsigs j)
-  rw [(eq_sign_of_verify hnd).mp hσ, hsigs_eq, combine_signBasis_eq, sign, sign, ← smul_sub]
+  rw [(eq_sign_of_verify hnd).mp hσ, combine_eq_of_verify hnd hsigs, sign, sign, ← smul_sub]
   congr 1
   simp only [hashVec, add_sub_add_right_eq_sub, ← Finset.sum_sub_distrib, ← sub_smul]
 
@@ -401,21 +335,14 @@ theorem extract_tag_diff_ne_zero_of_not_mem_span [Fact q.Prime] {P : Params G₁
     σStar - combine α sigs ≠ 0 := by
   rw [extract_tag_diff_of_forgery hnd hσ hsigs]
   intro hzero
-  have hsum : ∑ i : Fin d, (w i - ∑ j : Fin m, α j * basis j i) • P.g i = 0 := by
-    calc ∑ i : Fin d, (w i - ∑ j : Fin m, α j * basis j i) • P.g i
-        = sk⁻¹ • (sk • ∑ i : Fin d, (w i - ∑ j : Fin m, α j * basis j i) • P.g i) := by
-            rw [smul_smul, inv_mul_cancel₀ hsk, one_smul]
-      _ = 0 := by rw [hzero, smul_zero]
+  have hsum : ∑ i : Fin d, (w i - ∑ j : Fin m, α j * basis j i) • P.g i = 0 :=
+    (smul_eq_zero.mp hzero).resolve_left hsk
   have hcoeff : ∀ i : Fin d, w i - ∑ j : Fin m, α j * basis j i = 0 := fun i =>
     (linearIndependent_iff'.mp hg) Finset.univ
       (fun r => w r - ∑ j : Fin m, α j * basis j r) hsum i (Finset.mem_univ i)
-  have hw_eq : w = ∑ j : Fin m, α j • basis j := by
-    ext i
-    rw [Finset.sum_apply]
-    simp only [Pi.smul_apply, smul_eq_mul]
-    exact sub_eq_zero.mp (hcoeff i)
-  exact hw (hw_eq ▸ Submodule.sum_mem _ fun j _ =>
-    Submodule.smul_mem _ (α j) (Submodule.subset_span ⟨j, rfl⟩))
+  have hw_eq : w = (combineVec α (fun j : Fin m => ⟨basis j, Pi.single j 1⟩)).data :=
+    funext fun i => sub_eq_zero.mp (hcoeff i)
+  exact hw (hw_eq ▸ data_mem_span_of_combine_basis α basis)
 
 /-- Full `(g, H id)` separation: if `Sum.elim P.g (P.H id)` is linearly independent, any valid
 signature `σStar` on `⟨w, α'⟩` with `w ∉ span basis` is distinct from `combine α sigs` even when
@@ -430,20 +357,11 @@ theorem ne_combine_of_not_mem_span [Fact q.Prime] {P : Params G₁ G₂ GT q d m
     (hsigs : ∀ j : Fin m, Verify P (pkGen P sk) id ⟨basis j, Pi.single j 1⟩ (sigs j)) :
     σStar ≠ combine α sigs := by
   intro heq
-  have hsigs_eq : sigs = fun j => signBasis P sk id basis j := by
-    funext j
-    exact (eq_sign_of_verify hnd).mp (hsigs j)
   have hhash : hashVec P id ⟨w, α'⟩ =
       hashVec P id ⟨fun i => ∑ j : Fin m, α j * basis j i, α⟩ := by
-    have hsmul : sk • hashVec P id ⟨w, α'⟩ =
-        sk • hashVec P id ⟨fun i => ∑ j : Fin m, α j * basis j i, α⟩ := by
-      rw [← sign, ← (eq_sign_of_verify hnd).mp hσ, heq, hsigs_eq, combine_signBasis_eq, sign]
-    calc hashVec P id ⟨w, α'⟩
-        = sk⁻¹ • (sk • hashVec P id ⟨w, α'⟩) := by rw [smul_smul, inv_mul_cancel₀ hsk, one_smul]
-      _ = sk⁻¹ • (sk • hashVec P id ⟨fun i => ∑ j : Fin m, α j * basis j i, α⟩) := by
-            rw [hsmul]
-      _ = hashVec P id ⟨fun i => ∑ j : Fin m, α j * basis j i, α⟩ := by
-            rw [smul_smul, inv_mul_cancel₀ hsk, one_smul]
+    apply smul_right_injective G₁ hsk
+    change sign P sk id ⟨w, α'⟩ = sign P sk id ⟨fun i => ∑ j : Fin m, α j * basis j i, α⟩
+    rw [← (eq_sign_of_verify hnd).mp hσ, heq, combine_eq_of_verify hnd hsigs]
   have hsum : ∑ x : Fin d ⊕ Fin m,
       Sum.elim (fun i => w i - ∑ j : Fin m, α j * basis j i)
         (fun r => α' r - α r) x • Sum.elim P.g (P.H id) x = 0 := by
@@ -460,13 +378,9 @@ theorem ne_combine_of_not_mem_span [Fact q.Prime] {P : Params G₁ G₂ GT q d m
   have hcoeff : ∀ i : Fin d, w i - ∑ j : Fin m, α j * basis j i = 0 := fun i =>
     (linearIndependent_iff'.mp hgh) Finset.univ _ hsum (Sum.inl i)
       (Finset.mem_univ (Sum.inl i))
-  have hw_eq : w = ∑ j : Fin m, α j • basis j := by
-    ext i
-    rw [Finset.sum_apply]
-    simp only [Pi.smul_apply, smul_eq_mul]
-    exact sub_eq_zero.mp (hcoeff i)
-  exact hw (hw_eq ▸ Submodule.sum_mem _ fun j _ =>
-    Submodule.smul_mem _ (α j) (Submodule.subset_span ⟨j, rfl⟩))
+  have hw_eq : w = (combineVec α (fun j : Fin m => ⟨basis j, Pi.single j 1⟩)).data :=
+    funext fun i => sub_eq_zero.mp (hcoeff i)
+  exact hw (hw_eq ▸ data_mem_span_of_combine_basis α basis)
 
 end Algebra
 
