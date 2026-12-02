@@ -89,6 +89,19 @@ private theorem input_layout (d : Desc) (x : List ℕ) :
     change _ = _ ++ ([false] ++ encList encUnary x)
     simp [List.append_assoc]
 
+/-- Every represented separator is a valid cell of the physical read-only input. -/
+theorem physicalInputPos_lt (d : Desc) (x : List ℕ) (j : ℕ) :
+    physicalInputPos d x j < (eCursorInput (d, x)).length + 2 := by
+  obtain ⟨pre, n, hlen, hbits⟩ := input_layout d x
+  let y := 0 :: x
+  have hprefix : (encList encUnary (y.take j)).length ≤ (encList encUnary y).length := by
+    conv_rhs => rw [← List.take_append_drop j y, encList_append, List.length_append]
+    omega
+  rw [hbits, List.length_append, hlen]
+  change 2 * descLen d + (encList encUnary (y.take j)).length < 2 * descLen d +
+    (encList encUnary y).length + 2
+  omega
+
 /-- The gap to the next physical separator is the doubled unary code of the current token.
 The dummy token at the simulated left blank has value zero. -/
 theorem physicalInputPos_token (d : Desc) (x : List ℕ) (j : ℕ) (hj : j < (0 :: x).length) :
@@ -213,6 +226,23 @@ private theorem exists_inputMove (d : Desc) (c : SCfg) (a : Option ℕ) :
     · exact ⟨0, rfl⟩
     · exact ⟨_, rfl⟩
 
+/-- The direction recovered from a local marker implements the actual next input position. -/
+theorem moveInput_markerMove (d : Desc) (x : List ℕ) (c : SCfg) :
+    let a := inputSymbol x c.inputPos
+    let next := stepWith d c.withInputMarker a
+    moveInput c.inputPos a (markerMove c.withInputMarker.inputPos next.1.inputPos) =
+      (step d x c).1.inputPos := by
+  let a := inputSymbol x c.inputPos
+  let next := stepWith d c.withInputMarker a
+  change moveInput c.inputPos a (markerMove (min c.inputPos 1) next.1.inputPos) = _
+  obtain ⟨mv, hmv⟩ := exists_inputMove d c.withInputMarker a
+  change next.1.inputPos = moveInput (min c.inputPos 1) a mv at hmv
+  have hpos : (step d x c).1.inputPos = c.inputPos - 1 + next.1.inputPos := by
+    rw [step_eq_stepWith, stepWith_withInputMarker]
+  rw [hpos, hmv]
+  generalize c.inputPos = p
+  cases p <;> cases a <;> cases mv <;> simp [moveInput, markerMove]
+
 /-- Starting at the physical separator of a simulated configuration, the motion computed from
 its local marker transition reaches the separator of the actual next configuration. This holds
 on every valid configuration, including a halted state and a missing transition. On a stay, the
@@ -229,16 +259,7 @@ theorem exists_time_unaryCursor_step (d : Desc) (x : List ℕ) (c : SCfg)
   dsimp only
   let a := inputSymbol x c.inputPos
   let next := stepWith d c.withInputMarker a
-  obtain ⟨mv, hmv⟩ := exists_inputMove d c.withInputMarker a
-  change next.1.inputPos = moveInput (min c.inputPos 1) a mv at hmv
-  have hpos : (step d x c).1.inputPos = c.inputPos - 1 + next.1.inputPos := by
-    rw [step_eq_stepWith, stepWith_withInputMarker]
-  have heq : moveInput c.inputPos a (markerMove (min c.inputPos 1) next.1.inputPos) =
-      (step d x c).1.inputPos := by
-    rw [hpos, hmv]
-    generalize c.inputPos = p
-    cases p <;> cases a <;> cases mv <;> simp [moveInput, markerMove]
-  rw [← heq]
+  rw [← moveInput_markerMove d x c]
   exact exists_time_unaryCursor_moveInput d x c.inputPos hc
     (markerMove (min c.inputPos 1) next.1.inputPos)
 
