@@ -68,65 +68,23 @@ def otInputZ2 : (s : Fin 2) → (batchOTSpec 3 (ZMod 2)).Query () s :=
 def allCoalitions : List (Finset (Fin 2)) :=
   [∅, {0}, {1}, {0, 1}]
 
-/-- Positive witness: `senderBatchOTCombiner` over `ZMod 7` (`k = 2`) with one `.senderLeaky` and
-one `.ideal` candidate achieves perfect semi-honest privacy across all coalitions and computes
-expected `batchOTAnswer` values `(5, 4)` on `otInputZ7`. -/
-theorem senderBatchOTCombiner_zmod7_witness :
-    batchOTAnswer otInputZ7 1 0 = 5 ∧ batchOTAnswer otInputZ7 1 1 = 4 ∧
-      ∃ S,
-        PerfectSemiHonestPrivate (senderBatchOTCombiner Bool false true 2 (ZMod 7))
-          (otBehaviorWorld 2 (ZMod 7) (fun b => if b then .ideal else .senderLeaky))
-          (batchOTFunctionality 2 (ZMod 7)) S ∧
-        ∀ I ∈ allCoalitions,
-          ProbComp.eval (idealJoint (batchOTFunctionality 2 (ZMod 7)) I (S I) otInputZ7) =
-            (senderBatchOTCombiner Bool false true 2 (ZMod 7)).realJoint
-              (otBehaviorWorld 2 (ZMod 7) (fun b => if b then .ideal else .senderLeaky)) I
-              otInputZ7 := by
-  have h := perfectSemiHonestPrivate_senderBatchOTCombiner Bool false true 2 (ZMod 7)
-    (fun b => if b then .ideal else .senderLeaky) (by decide) (by decide) (by decide)
-  exact ⟨rfl, rfl, _, h, fun I _ => h I otInputZ7⟩
-
-/-- Positive witness: `senderBatchOTCombiner` over `ZMod 2` (`k = 3`) with swapped `.ideal` and
-`.senderLeaky` candidates achieves perfect semi-honest privacy across all coalitions and computes
-expected `batchOTAnswer` values `(1, 1, 1)` on `otInputZ2`. -/
-theorem senderBatchOTCombiner_zmod2_witness :
-    batchOTAnswer otInputZ2 1 0 = 1 ∧ batchOTAnswer otInputZ2 1 1 = 1 ∧
-      batchOTAnswer otInputZ2 1 2 = 1 ∧
-      ∃ S,
-        PerfectSemiHonestPrivate (senderBatchOTCombiner Bool false true 3 (ZMod 2))
-          (otBehaviorWorld 3 (ZMod 2) (fun b => if b then .senderLeaky else .ideal))
-          (batchOTFunctionality 3 (ZMod 2)) S ∧
-        ∀ I ∈ allCoalitions,
-          ProbComp.eval (idealJoint (batchOTFunctionality 3 (ZMod 2)) I (S I) otInputZ2) =
-            (senderBatchOTCombiner Bool false true 3 (ZMod 2)).realJoint
-              (otBehaviorWorld 3 (ZMod 2) (fun b => if b then .senderLeaky else .ideal)) I
-              otInputZ2 := by
-  have h := perfectSemiHonestPrivate_senderBatchOTCombiner Bool false true 3 (ZMod 2)
-    (fun b => if b then .senderLeaky else .ideal) (by decide) (by decide) (by decide)
-  exact ⟨rfl, rfl, rfl, _, h, fun I _ => h I otInputZ2⟩
-
-/-- Positive witness: `receiverBatchOTCombiner` over `ZMod 7` (`k = 2`) with one `.receiverLeaky`
-and one `.ideal` candidate achieves perfect semi-honest privacy across all coalitions on
-`otInputZ7`. -/
-theorem receiverBatchOTCombiner_zmod7_witness :
-    ∃ S,
-      PerfectSemiHonestPrivate (receiverBatchOTCombiner Bool false true 2 (ZMod 7))
-        (otBehaviorWorld 2 (ZMod 7) (fun b => if b then .ideal else .receiverLeaky))
+/-- Positive witness: `batchOTAnswer`, `senderBatchOTCombiner`, `receiverBatchOTCombiner`, and
+`robust23OTBatchProtocol` evaluate cleanly across all 4 coalitions over `ZMod 7` (`k = 2`) and
+`ZMod 2` (`k = 3`, `k = 1`), tolerating a `.bothLeaky` fault at every index `0`, `1`, `2`. -/
+theorem combiners_zmod7_and_zmod2_witness :
+    (batchOTAnswer otInputZ7 1 0 = 5 ∧ batchOTAnswer otInputZ7 1 1 = 4) ∧
+    (batchOTAnswer otInputZ2 1 0 = 1 ∧ batchOTAnswer otInputZ2 1 1 = 1 ∧
+      batchOTAnswer otInputZ2 1 2 = 1) ∧
+    (∃ S,
+      PerfectSemiHonestPrivate (senderBatchOTCombiner Bool false true 2 (ZMod 7))
+        (otBehaviorWorld 2 (ZMod 7) (fun b => if b then .ideal else .senderLeaky))
         (batchOTFunctionality 2 (ZMod 7)) S ∧
       ∀ I ∈ allCoalitions,
         ProbComp.eval (idealJoint (batchOTFunctionality 2 (ZMod 7)) I (S I) otInputZ7) =
-          (receiverBatchOTCombiner Bool false true 2 (ZMod 7)).realJoint
-            (otBehaviorWorld 2 (ZMod 7) (fun b => if b then .ideal else .receiverLeaky)) I
-            otInputZ7 := by
-  have h := perfectSemiHonestPrivate_receiverBatchOTCombiner Bool false true 2 (ZMod 7)
-    (fun b => if b then .ideal else .receiverLeaky) (by decide) (by decide) (by decide)
-  exact ⟨_, h, fun I _ => h I otInputZ7⟩
-
-/-- Positive witness: `receiverBatchOTCombiner` over `ZMod 2` (`k = 3`) with swapped `.ideal` and
-`.receiverLeaky` candidates achieves perfect semi-honest privacy across all coalitions on
-`otInputZ2`. -/
-theorem receiverBatchOTCombiner_zmod2_witness :
-    ∃ S,
+          (senderBatchOTCombiner Bool false true 2 (ZMod 7)).realJoint
+            (otBehaviorWorld 2 (ZMod 7) (fun b => if b then .ideal else .senderLeaky)) I
+            otInputZ7) ∧
+    (∃ S,
       PerfectSemiHonestPrivate (receiverBatchOTCombiner Bool false true 3 (ZMod 2))
         (otBehaviorWorld 3 (ZMod 2) (fun b => if b then .receiverLeaky else .ideal))
         (batchOTFunctionality 3 (ZMod 2)) S ∧
@@ -134,39 +92,19 @@ theorem receiverBatchOTCombiner_zmod2_witness :
         ProbComp.eval (idealJoint (batchOTFunctionality 3 (ZMod 2)) I (S I) otInputZ2) =
           (receiverBatchOTCombiner Bool false true 3 (ZMod 2)).realJoint
             (otBehaviorWorld 3 (ZMod 2) (fun b => if b then .receiverLeaky else .ideal)) I
-            otInputZ2 := by
-  have h := perfectSemiHonestPrivate_receiverBatchOTCombiner Bool false true 3 (ZMod 2)
-    (fun b => if b then .receiverLeaky else .ideal) (by decide) (by decide) (by decide)
-  exact ⟨_, h, fun I _ => h I otInputZ2⟩
-
-/-- Positive witness: `robust23OTBatchProtocol` tolerates a single `.bothLeaky` candidate at every
-position `0`, `1`, `2` over `ZMod 7` (`k = 2`) and evaluates cleanly on all 4 coalitions. -/
-theorem robust23OTBatchProtocol_zmod7_witness :
+            otInputZ2) ∧
     (∀ idx : Fin 3,
       let mode : Fin 3 → OTLeakage := fun j => if j = idx then .bothLeaky else .ideal
       AtMostOneFaulty mode ∧
-        ∃ S,
+        (∃ S,
           PerfectSemiHonestPrivate (robust23OTBatchProtocol 2 (ZMod 7))
             (otBehaviorWorld 2 (ZMod 7) mode) (batchOTFunctionality 2 (ZMod 7)) S ∧
           ∀ I ∈ allCoalitions,
             ProbComp.eval (idealJoint (batchOTFunctionality 2 (ZMod 7)) I (S I) otInputZ7) =
               (robust23OTBatchProtocol 2 (ZMod 7)).realJoint
-                (otBehaviorWorld 2 (ZMod 7) mode) I otInputZ7) := by
-  intro idx mode
-  have hfault : AtMostOneFaulty mode := by
-    intro i j hij
-    fin_cases idx <;> fin_cases i <;> fin_cases j <;> simp [mode] at hij ⊢
-  refine ⟨hfault, ?_⟩
-  obtain ⟨S, hS⟩ := perfectSemiHonestPrivate_robust23OTBatchProtocol 2 (ZMod 7) mode hfault
-  exact ⟨S, hS, fun I _ => hS I otInputZ7⟩
-
-/-- Positive witness: `robust23OTBatchProtocol` tolerates a single `.bothLeaky` candidate at every
-position `0`, `1`, `2` over `ZMod 2` for both `k = 3` and `k = 1`. -/
-theorem robust23OTBatchProtocol_zmod2_witness :
-    (∀ idx : Fin 3,
-      let mode : Fin 3 → OTLeakage := fun j => if j = idx then .bothLeaky else .ideal
-      AtMostOneFaulty mode ∧
-        (∃ S, PerfectSemiHonestPrivate (robust23OTBatchProtocol 3 (ZMod 2))
+                (otBehaviorWorld 2 (ZMod 7) mode) I otInputZ7) ∧
+        (∃ S,
+          PerfectSemiHonestPrivate (robust23OTBatchProtocol 3 (ZMod 2))
             (otBehaviorWorld 3 (ZMod 2) mode) (batchOTFunctionality 3 (ZMod 2)) S ∧
           ∀ I ∈ allCoalitions,
             ProbComp.eval (idealJoint (batchOTFunctionality 3 (ZMod 2)) I (S I) otInputZ2) =
@@ -174,13 +112,21 @@ theorem robust23OTBatchProtocol_zmod2_witness :
                 (otBehaviorWorld 3 (ZMod 2) mode) I otInputZ2) ∧
         (∃ S, PerfectSemiHonestPrivate (robust23OTBatchProtocol 1 (ZMod 2))
             (otBehaviorWorld 1 (ZMod 2) mode) (batchOTFunctionality 1 (ZMod 2)) S)) := by
-  intro idx mode
+  have hsc7 := perfectSemiHonestPrivate_senderBatchOTCombiner Bool false true 2 (ZMod 7)
+    (fun b => if b then .ideal else .senderLeaky) (by decide) (by decide) (by decide)
+  have hrc2 := perfectSemiHonestPrivate_receiverBatchOTCombiner Bool false true 3 (ZMod 2)
+    (fun b => if b then .receiverLeaky else .ideal) (by decide) (by decide) (by decide)
+  refine ⟨⟨rfl, rfl⟩, ⟨rfl, rfl, rfl⟩, ⟨_, hsc7, fun I _ => hsc7 I otInputZ7⟩,
+    ⟨_, hrc2, fun I _ => hrc2 I otInputZ2⟩, fun idx => ?_⟩
+  let mode : Fin 3 → OTLeakage := fun j => if j = idx then .bothLeaky else .ideal
   have hfault : AtMostOneFaulty mode := by
     intro i j hij
     fin_cases idx <;> fin_cases i <;> fin_cases j <;> simp [mode] at hij ⊢
+  obtain ⟨S7, hS7⟩ := perfectSemiHonestPrivate_robust23OTBatchProtocol 2 (ZMod 7) mode hfault
   obtain ⟨S3, hS3⟩ := perfectSemiHonestPrivate_robust23OTBatchProtocol 3 (ZMod 2) mode hfault
   obtain ⟨S1, hS1⟩ := perfectSemiHonestPrivate_robust23OTBatchProtocol 1 (ZMod 2) mode hfault
-  exact ⟨hfault, ⟨S3, hS3, fun I _ => hS3 I otInputZ2⟩, ⟨S1, hS1⟩⟩
+  exact ⟨hfault, ⟨S7, hS7, fun I _ => hS7 I otInputZ7⟩,
+    ⟨S3, hS3, fun I _ => hS3 I otInputZ2⟩, ⟨S1, hS1⟩⟩
 
 /-- Positive witness: `receiverOTMaskTable` unmasking recovers the chosen batch OT messages over
 `ZMod 7` (`k = 2`) and `ZMod 2` (`k = 3`) for concrete random pads and masking bits. -/

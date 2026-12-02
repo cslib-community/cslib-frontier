@@ -19,39 +19,47 @@ import CslibFrontier.Probability.PMF.Uniform
 This module formalizes semi-honest information-theoretic oblivious transfer (OT) combiners in the
 `CslibFrontier.Crypto.Protocols.MPC` hybrid-oracle framework over `batchOTFunctionality k R`:
 
-1. **Leaky Candidate OT World (`OTLeakage`, `leakyBatchOTSpec`, `candidateOTAnswer`,
-   `otBehaviorWorld`, `unleakOTProtocol`, `unleakOTSim`):**
-   models candidate `k`-parallel 1-out-of-2 OT oracles indexed by `op : Op` that always return the
-   correct chosen values `fun j => q 0 j (q 1 j)` to slot `1`, while optionally leaking the
-   receiver's choice bits `q 1` to slot `0` (`receiverLeaky`), all sender message tables `q 0` to
-   slot `1` (`senderLeaky`), or both (`bothLeaky`). `unleakOTProtocol` strips the leakage fields
-   to realize `batchOTFunctionality k R` when the underlying oracle is `.ideal` (and against single
-   corrupted parties when the uncorrupted direction is private).
-2. **(1, 2)-Sender-Privacy Combiner (`senderOTCombiner`, `scLeakage`, `senderOTCombinerSim`,
-   `perfectSemiHonestPrivate_senderOTCombiner`):**
-   combines two candidate OTs (`op₀, op₁ : Op`) by additively splitting each message pair
-   `m = r + (m - r)` and querying both candidates on the receiver's choice bits `c`. It realizes
-   `otBehaviorWorld (fun _ => scLeakage (mode op₀) (mode op₁))` whenever at least one candidate is
-   sender-private, and realizes `batchOTFunctionality k R` when both are also receiver-private.
-3. **(1, 2)-Receiver-Privacy Combiner (`receiverOTCombiner`, `rcLeakage`, `receiverOTCombinerSim`,
-   `perfectSemiHonestPrivate_receiverOTCombiner`):**
-   combines two candidate OTs (`op₀, op₁ : Op`) over any finite additive commutative group `R` by
-   splitting choice bits `c = xor b₀ b₁`, calling `op₀` twice with `b₀` and `op₁` once with `b₁`
-   on independent uniform masks `(r₀₀, r₀₁, t)`, and sending the 4-entry masked table
-   `fun u₀ u₁ j => m j (xor u₀ u₁) + (if u₁ then r₀₁ j u₀ else r₀₀ j u₀) + t j u₁`. It realizes
-   `otBehaviorWorld (fun _ => rcLeakage (mode op₀) (mode op₁))` whenever both candidates are
-   sender-private, hiding choice bits `c` whenever at least one candidate is receiver-private.
-4. **Full (2, 3)-Robust OT Combiner (`rc3OTProtocol`, `robust23OTProtocol`,
-   `robust23OTBatchProtocol`) and (1, 2)-Composition Counterexamples:**
-   following Harnik, Kilian, Naor, Reingold, and Rosen (EUROCRYPT 2005) and Meier, Przydatek, and
-   Wullschleger (TCC 2007), composing `receiverOTCombiner` into a 3-candidate receiver combiner
-   `rc3OTProtocol` and replacing its 3 sub-oracles with pairwise `senderOTCombiner` calls on
-   `(0, 1)`, `(1, 2)`, and `(2, 0)` yields `robust23OTBatchProtocol`, proved
-   `PerfectSemiHonestPrivate` for `batchOTFunctionality k R` via
-   `PerfectSemiHonestPrivate.compose` whenever at most 1 of the 3 candidates is non-`.ideal` (even
-   `.bothLeaky`). Conversely, `rcOfSC_leaks_to_corrupt_sender` and
-   `scOfRC_leaks_to_corrupt_receiver` prove that `2×2` compositions over only 2 candidates break
-   privacy when the faulty candidate leaks in the opposite direction.
+## Main definitions
+
+* `OTLeakage`, `OTLeakage.senderPrivate`, `OTLeakage.receiverPrivate`, `leakyBatchOTSpec`,
+  `candidateOTAnswer`, `otBehaviorWorld`: leaky candidate `k`-parallel 1-out-of-2 OT oracle
+  interface where each candidate `op : Op` returns correct chosen messages while optionally
+  leaking choice bits (`receiverLeaky`), full sender tables (`senderLeaky`), or both (`bothLeaky`).
+* `unleakOTProtocol`, `unleakOTSim`: single-call wrapper stripping the leakage fields to realize
+  `batchOTFunctionality k R`.
+* `senderOTCombiner`, `senderBatchOTCombiner`, `scLeakage`, `senderOTCombinerSim`:
+  `(1, 2)`-sender-privacy combiner via additive message splitting `m = r + (m - r)`.
+* `receiverOTCombiner`, `receiverOTMaskTable`, `receiverBatchOTCombiner`, `rcLeakage`,
+  `receiverOTCombinerSim`: `(1, 2)`-receiver-privacy combiner over any finite additive commutative
+  group `R` via choice-bit splitting `c = xor b₀ b₁` and a 4-entry masked table.
+* `robust23OTBatchProtocol`, `AtMostOneFaulty`: `(2, 3)`-robust OT combiner tolerating up to one
+  arbitrary (`.senderLeaky`, `.receiverLeaky`, or `.bothLeaky`) candidate fault.
+* `rcOfSCProtocol`, `scOfRCProtocol`: direct `2×2` compositions `RC(SC, SC)` and `SC(RC, RC)`.
+
+## Main results
+
+* `perfectSemiHonestPrivate_singleLeakyOT`, `perfectSemiHonestPrivate_unleakOT`: baseline
+  simulation lemmas for candidate OT wrappers.
+* `perfectSemiHonestPrivate_senderOTCombiner`, `perfectSemiHonestPrivate_senderBatchOTCombiner`:
+  sender-privacy combiner security and leakage characterization (`scLeakage_senderPrivate`,
+  `scLeakage_eq_ideal_iff`).
+* `perfectSemiHonestPrivate_receiverOTCombiner`, `perfectSemiHonestPrivate_receiverBatchOTCombiner`:
+  receiver-privacy combiner security and leakage characterization (`rcLeakage_senderPrivate`,
+  `rcLeakage_eq_ideal_iff`).
+* `perfectSemiHonestPrivate_robust23OTBatchProtocol`: full 4-coalition `PerfectSemiHonestPrivate`
+  realizing `batchOTFunctionality k R` whenever `AtMostOneFaulty mode` holds.
+* `rcOfSC_leaks_to_corrupt_sender`, `scOfRC_leaks_to_corrupt_receiver`: impossibility proofs
+  showing that `2×2` compositions over two candidates fail privacy when a faulty candidate leaks
+  in the opposite direction.
+
+## Scope
+
+`OTLeakage` models functionally-correct passive/semi-honest candidate OT oracles under
+`PerfectSemiHonestPrivate`: malicious/active output corruption, adaptive corruption, and
+computational/PPT OT combiners are out of scope. `[Goldreich2004]` is cited from `references.bib`,
+while Harnik–Kilian–Naor–Reingold–Rosen (EUROCRYPT 2005) and Meier–Przydatek–Wullschleger
+(TCC 2007) are cited in plain prose because those bibliographic entries are not yet in
+`references.bib` (no PDF section locators are claimed).
 
 ## References
 
@@ -62,7 +70,7 @@ This module formalizes semi-honest information-theoretic oblivious transfer (OT)
 * R. Meier, B. Przydatek, and J. Wullschleger, "Robust Combiners for Oblivious Transfer", TCC 2007.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Protocols.MPC
 
@@ -83,14 +91,14 @@ inductive OTLeakage where
   deriving DecidableEq, Repr
 
 /-- Whether `mode` hides unchosen sender inputs from the receiver (`slot 1`). -/
-def OTLeakage.senderPrivate : OTLeakage → Bool
+@[expose] def OTLeakage.senderPrivate : OTLeakage → Bool
   | .ideal => true
   | .receiverLeaky => true
   | .senderLeaky => false
   | .bothLeaky => false
 
 /-- Whether `mode` hides receiver choice bits from the sender (`slot 0`). -/
-def OTLeakage.receiverPrivate : OTLeakage → Bool
+@[expose] def OTLeakage.receiverPrivate : OTLeakage → Bool
   | .ideal => true
   | .senderLeaky => true
   | .receiverLeaky => false
@@ -99,7 +107,7 @@ def OTLeakage.receiverPrivate : OTLeakage → Bool
 /-- Multi-oracle specification for candidate `k`-parallel 1-out-of-2 OT oracles indexed by
 `op : Op`, returning optional choice-bit leakage to slot `0` and chosen outputs paired with
 optional full-table leakage to slot `1`. -/
-@[reducible] def leakyBatchOTSpec (Op : Type) (k : ℕ) (L : Type) : MultiOracleSpec where
+@[expose, reducible] def leakyBatchOTSpec (Op : Type) (k : ℕ) (L : Type) : MultiOracleSpec where
   Op := Op
   arity _ := 2
   Query _ := (batchOTSpec k L).Query ()
@@ -107,7 +115,7 @@ optional full-table leakage to slot `1`. -/
     Fin.cases (Option (Fin k → Bool)) (fun _ => (Fin k → L) × Option (Fin k → Bool → L))
 
 /-- Deterministic answer of a candidate OT oracle with leakage profile `mode`. -/
-def candidateOTAnswer {k : ℕ} {L : Type} (mode : OTLeakage)
+@[expose] def candidateOTAnswer {k : ℕ} {L : Type} (mode : OTLeakage)
     (q : (s : Fin 2) → (batchOTSpec k L).Query () s) (s : Fin 2) :
     (leakyBatchOTSpec Unit k L).Answer () s :=
   let chosen : Fin k → L := fun j => q 0 j (q 1 j)
@@ -125,17 +133,17 @@ private theorem candidateOTAnswer_1 {k : ℕ} {L : Type} (mode : OTLeakage)
       (fun j => q 0 j (q 1 j), if mode.senderPrivate then none else some (q 0)) := rfl
 
 /-- Memoryless candidate OT world with per-oracle leakage `mode : Op → OTLeakage`. -/
-def otBehaviorWorld {Op : Type} (k : ℕ) (L : Type) (mode : Op → OTLeakage) :
+@[expose] def otBehaviorWorld {Op : Type} (k : ℕ) (L : Type) (mode : Op → OTLeakage) :
     MultiOracleWorld (leakyBatchOTSpec Op k L) :=
   fun op q => pure (candidateOTAnswer (mode op) q)
 
 /-- Single-round oracle schedule calling `op : Op` on parties `0` and `1`. -/
-@[reducible] def singleOTSchedule (Op : Type) (op : Op) (k : ℕ) (L : Type) :
+@[expose, reducible] def singleOTSchedule (Op : Type) (op : Op) (k : ℕ) (L : Type) :
     Schedule 2 (leakyBatchOTSpec Op k L) :=
   [Round.oracle op (Function.Embedding.refl (Fin 2))]
 
 /-- Shared query adapter forwarding party `s`'s state across `Function.Embedding.refl (Fin 2)`. -/
-def singleOTQuery (k : ℕ) (L : Type) (s : Fin 2)
+@[expose] def singleOTQuery (k : ℕ) (L : Type) (s : Fin 2)
     (st : (batchOTSpec k L).Query () ((Function.Embedding.refl (Fin 2)) s) × Unit) :
     (batchOTSpec k L).Query () s :=
   let hrefl : (Function.Embedding.refl (Fin 2)) s = s := rfl
@@ -169,6 +177,82 @@ def singleLeakyOTSim (Op : Type) (op : Op) (k : ℕ) (L : Type) (I : Finset (Fin
           exact yI ⟨⟨i0, hilt⟩, hi⟩
       ⟨xI i, (), (recv, ())⟩
 
+private theorem singleOT_view_ext {Op : Type} {op : Op} {k : ℕ} {L : Type}
+    (mode : Op → OTLeakage) (x : (s : Fin 2) → (batchOTSpec k L).Query () s)
+    {Out : Fin 2 → Type}
+    (outf : (i : Fin 2) →
+      PartyView ((batchOTSpec k L).Query ()) (fun _ => Unit) (singleOTSchedule Op op k L) i →
+      Out i)
+    (ansf : (i : Fin 2) → Out i)
+    (hans : ∀ i : Fin 2,
+      outf i ⟨x i, (), ((fun s (hs : (Function.Embedding.refl (Fin 2)) s = i) =>
+        Eq.rec (motive := fun x _ => (Function.Embedding.refl (Fin 2)) s = x →
+          (leakyBatchOTSpec Op k L).Answer op s)
+          (fun _ => candidateOTAnswer (mode op) x s) hs hs :
+        (Round.oracle (m := 2) (spec := leakyBatchOTSpec Op k L) op
+          (Function.Embedding.refl (Fin 2))).Received i), ())⟩ = ansf i) :
+    (fun i : Fin 2 =>
+        (⟨x i, (),
+          (Round.deliverOracle (m := 2) (spec := leakyBatchOTSpec Op k L) (op := op)
+            (Function.Embedding.refl (Fin 2))
+            (candidateOTAnswer (mode op)
+              (fun s => x ((Function.Embedding.refl (Fin 2)) s))) i,
+           ())⟩ :
+          PartyView ((batchOTSpec k L).Query ()) (fun _ => Unit)
+            (singleOTSchedule Op op k L) i),
+      fun i : Fin 2 =>
+        outf i ⟨x i, (),
+          (Round.deliverOracle (m := 2) (spec := leakyBatchOTSpec Op k L) (op := op)
+            (Function.Embedding.refl (Fin 2))
+            (candidateOTAnswer (mode op)
+              (fun s => x ((Function.Embedding.refl (Fin 2)) s))) i,
+           ())⟩) =
+      (fun i : Fin 2 =>
+        (⟨x i, (),
+          ((fun s (hs : (Function.Embedding.refl (Fin 2)) s = i) =>
+            Eq.rec (motive := fun x _ => (Function.Embedding.refl (Fin 2)) s = x →
+              (leakyBatchOTSpec Op k L).Answer op s)
+              (fun _ => candidateOTAnswer (mode op) x s) hs hs :
+            (Round.oracle (m := 2) (spec := leakyBatchOTSpec Op k L) op
+              (Function.Embedding.refl (Fin 2))).Received i),
+           ())⟩ :
+          PartyView ((batchOTSpec k L).Query ()) (fun _ => Unit)
+            (singleOTSchedule Op op k L) i),
+       ansf) := by
+  have hrecv (i : Fin 2) :
+      (Round.deliverOracle (m := 2) (spec := leakyBatchOTSpec Op k L) (op := op)
+        (Function.Embedding.refl (Fin 2))
+        (candidateOTAnswer (mode op)
+          (fun s => x ((Function.Embedding.refl (Fin 2)) s))) i :
+        (Round.oracle (m := 2) (spec := leakyBatchOTSpec Op k L) op
+          (Function.Embedding.refl (Fin 2))).Received i) =
+        fun s (hs : (Function.Embedding.refl (Fin 2)) s = i) =>
+          Eq.rec (motive := fun x _ => (Function.Embedding.refl (Fin 2)) s = x →
+            (leakyBatchOTSpec Op k L).Answer op s)
+            (fun _ => candidateOTAnswer (mode op) x s) hs hs := by
+    refine Round.received_oracle_ext fun s hs => ?_
+    subst hs
+    rfl
+  refine Prod.ext (funext fun i => ?_) (funext fun i => ?_)
+  · exact PartyView.ext rfl rfl (Prod.ext (hrecv i) rfl)
+  · have hview :
+        (⟨x i, (),
+          (Round.deliverOracle (m := 2) (spec := leakyBatchOTSpec Op k L) (op := op)
+            (Function.Embedding.refl (Fin 2))
+            (candidateOTAnswer (mode op)
+              (fun s => x ((Function.Embedding.refl (Fin 2)) s))) i,
+           ())⟩ :
+          PartyView ((batchOTSpec k L).Query ()) (fun _ => Unit)
+            (singleOTSchedule Op op k L) i) =
+          ⟨x i, (), ((fun s (hs : (Function.Embedding.refl (Fin 2)) s = i) =>
+            Eq.rec (motive := fun x _ => (Function.Embedding.refl (Fin 2)) s = x →
+              (leakyBatchOTSpec Op k L).Answer op s)
+              (fun _ => candidateOTAnswer (mode op) x s) hs hs :
+            (Round.oracle (m := 2) (spec := leakyBatchOTSpec Op k L) op
+              (Function.Embedding.refl (Fin 2))).Received i), ())⟩ :=
+      PartyView.ext rfl rfl (Prod.ext (hrecv i) rfl)
+    exact (congrArg (outf i) hview).trans (hans i)
+
 private theorem evalWith_singleLeakyOTProtocol (Op : Type) (op : Op) (k : ℕ) (L : Type)
     (mode : Op → OTLeakage) (x : (s : Fin 2) → (batchOTSpec k L).Query () s) :
     (singleLeakyOTProtocol Op op k L).evalWith (otBehaviorWorld k L mode) x =
@@ -186,14 +270,8 @@ private theorem evalWith_singleLeakyOTProtocol (Op : Type) (op : Op) (k : ℕ) (
   simp only [singleLeakyOTProtocol, singleOTSchedule, singleOTQuery, otBehaviorWorld,
     ProbComp.eval_pi_pure, PMF.pure_bind, Steps.evalWith_oracle, Steps.evalWith_done,
     ProbComp.eval_pure, PMF.pure_map]
-  refine congrArg PMF.pure ?_
-  refine Prod.ext (funext fun i => ?_) (funext fun i => ?_)
-  · refine PartyView.ext rfl rfl (Prod.ext ?_ rfl)
-    refine Round.received_oracle_ext fun s hs => ?_
-    have hs' : s = i := hs
-    subst hs'
-    rfl
-  · fin_cases i <;> rfl
+  refine congrArg PMF.pure (singleOT_view_ext mode x _ _ fun i => ?_)
+  fin_cases i <;> rfl
 
 /-- `singleLeakyOTProtocol Op op k L` trivially realizes `otBehaviorWorld k L mode op`. -/
 theorem perfectSemiHonestPrivate_singleLeakyOT (Op : Type) (op : Op) (k : ℕ) (L : Type)
@@ -218,7 +296,7 @@ theorem perfectSemiHonestPrivate_singleLeakyOT (Op : Type) (op : Op) (k : ℕ) (
 
 /-- Single-round protocol unwrapping an ideal `leakyBatchOTSpec` oracle into `batchOTFunctionality`
 by discarding the auxiliary leakage slots. -/
-def unleakOTProtocol (Op : Type) (op : Op) (k : ℕ) (L : Type) :
+@[expose] def unleakOTProtocol (Op : Type) (op : Op) (k : ℕ) (L : Type) :
     Protocol 2 (leakyBatchOTSpec Op k L) (singleOTSchedule Op op k L)
       ((batchOTSpec k L).Query ()) (fun _ => Unit) ((batchOTSpec k L).Answer ()) where
   sampleCoins _ := pure ()
@@ -268,14 +346,8 @@ private theorem evalWith_unleakOTProtocol (Op : Type) (op : Op) (k : ℕ) (L : T
   simp only [unleakOTProtocol, singleOTSchedule, singleOTQuery, otBehaviorWorld,
     ProbComp.eval_pi_pure, PMF.pure_bind, Steps.evalWith_oracle, Steps.evalWith_done,
     ProbComp.eval_pure, PMF.pure_map]
-  refine congrArg PMF.pure ?_
-  refine Prod.ext (funext fun i => ?_) (funext fun i => ?_)
-  · refine PartyView.ext rfl rfl (Prod.ext ?_ rfl)
-    refine Round.received_oracle_ext fun s hs => ?_
-    have hs' : s = i := hs
-    subst hs'
-    rfl
-  · fin_cases i <;> rfl
+  refine congrArg PMF.pure (singleOT_view_ext mode x _ _ fun i => ?_)
+  fin_cases i <;> rfl
 
 /-- When `mode op = .ideal`, `unleakOTProtocol` is fully `PerfectSemiHonestPrivate` for
 `batchOTFunctionality k L`. -/
@@ -301,50 +373,12 @@ theorem perfectSemiHonestPrivate_unleakOT (Op : Type) (op : Op) (k : ℕ) (L : T
     simp only [candidateOTAnswer, hideal]
     rfl
 
-/-- For coalition `{1}` (corrupted receiver), `unleakOTProtocol` simulates `batchOTFunctionality`
-whenever `(mode op).senderPrivate = true` (even if `mode op = .receiverLeaky`). -/
-theorem unleakOT_idealJoint_receiver {Op : Type} {op : Op} {k : ℕ} {L : Type}
-    {mode : Op → OTLeakage} (hsp : (mode op).senderPrivate = true)
-    (x : (s : Fin 2) → (batchOTSpec k L).Query () s) :
-    ProbComp.eval (idealJoint (batchOTFunctionality k L) {1} (unleakOTSim Op op k L {1}) x) =
-      (unleakOTProtocol Op op k L).realJoint (otBehaviorWorld k L mode) {1} x := by
-  simp only [idealJoint, batchOTFunctionality, Functionality.ofDeterministic, unleakOTSim,
-    pure_bind, ProbComp.eval_pure, Protocol.realJoint, evalWith_unleakOTProtocol, PMF.pure_map]
-  refine congrArg PMF.pure (Prod.ext (funext fun ⟨i, hi⟩ => ?_) rfl)
-  fin_cases i
-  · exact absurd hi (by decide)
-  · refine PartyView.ext rfl rfl (Prod.ext ?_ rfl)
-    refine Round.received_oracle_ext fun s hs => ?_
-    have hs' : s = 1 := hs
-    subst hs'
-    simp only [candidateOTAnswer, hsp, ↓reduceIte]
-    rfl
-
-/-- For coalition `{0}` (corrupted sender), `unleakOTProtocol` simulates `batchOTFunctionality`
-whenever `(mode op).receiverPrivate = true` (even if `mode op = .senderLeaky`). -/
-theorem unleakOT_idealJoint_sender {Op : Type} {op : Op} {k : ℕ} {L : Type}
-    {mode : Op → OTLeakage} (hrp : (mode op).receiverPrivate = true)
-    (x : (s : Fin 2) → (batchOTSpec k L).Query () s) :
-    ProbComp.eval (idealJoint (batchOTFunctionality k L) {0} (unleakOTSim Op op k L {0}) x) =
-      (unleakOTProtocol Op op k L).realJoint (otBehaviorWorld k L mode) {0} x := by
-  simp only [idealJoint, batchOTFunctionality, Functionality.ofDeterministic, unleakOTSim,
-    pure_bind, ProbComp.eval_pure, Protocol.realJoint, evalWith_unleakOTProtocol, PMF.pure_map]
-  refine congrArg PMF.pure (Prod.ext (funext fun ⟨i, hi⟩ => ?_) rfl)
-  fin_cases i
-  · refine PartyView.ext rfl rfl (Prod.ext ?_ rfl)
-    refine Round.received_oracle_ext fun s hs => ?_
-    have hs' : s = 0 := hs
-    subst hs'
-    simp only [candidateOTAnswer, hrp, ↓reduceIte]
-    rfl
-  · exact absurd hi (by decide)
-
 /-! ### 2. (1, 2)-Sender-Privacy OT Combiner -/
 
 /-- Effective leakage of `senderOTCombiner` on two candidate leakage profiles `a, b` when at
 least one is sender-private: sender-privacy is always preserved, while receiver-privacy holds iff
 both `a` and `b` are receiver-private. -/
-def scLeakage (a b : OTLeakage) : OTLeakage :=
+@[expose] def scLeakage (a b : OTLeakage) : OTLeakage :=
   if a.receiverPrivate && b.receiverPrivate then .ideal else .receiverLeaky
 
 theorem scLeakage_senderPrivate (a b : OTLeakage) : (scLeakage a b).senderPrivate = true := by
@@ -357,19 +391,19 @@ theorem scLeakage_eq_ideal_iff (a b : OTLeakage) :
   cases ha : a.receiverPrivate <;> cases hb : b.receiverPrivate <;> simp
 
 /-- Synchronous schedule of `senderOTCombiner`: call `op₀` then call `op₁`. -/
-@[reducible] def senderOTSchedule (Op : Type) (op₀ op₁ : Op) (k : ℕ) (L : Type) :
+@[expose, reducible] def senderOTSchedule (Op : Type) (op₀ op₁ : Op) (k : ℕ) (L : Type) :
     Schedule 2 (leakyBatchOTSpec Op k L) :=
   [ .oracle op₀ (Function.Embedding.refl (Fin 2)),
     .oracle op₁ (Function.Embedding.refl (Fin 2)) ]
 
 /-- Party coin type family for `senderOTCombiner`: sender `0` samples an additive split mask
 `r : Fin k → Bool → R`, receiver `1` is deterministic. -/
-@[reducible] def senderOTCoins (k : ℕ) (R : Type) : Fin 2 → Type
+@[expose, reducible] def senderOTCoins (k : ℕ) (R : Type) : Fin 2 → Type
   | ⟨0, _⟩ => Fin k → Bool → R
   | ⟨1, _⟩ => Unit
 
 /-- Round-0 query map for `senderOTCombiner`: sender queries `op₀` on its pad `r`. -/
-def senderOTQuery0 (k : ℕ) (R : Type) (s : Fin 2)
+@[expose] def senderOTQuery0 (k : ℕ) (R : Type) (s : Fin 2)
     (st : (batchOTSpec k R).Query () ((Function.Embedding.refl (Fin 2)) s) ×
       senderOTCoins k R ((Function.Embedding.refl (Fin 2)) s)) :
     (batchOTSpec k R).Query () s :=
@@ -379,7 +413,8 @@ def senderOTQuery0 (k : ℕ) (R : Type) (s : Fin 2)
   | ⟨1, _⟩, (c, _) => c
 
 /-- Round-1 query map for `senderOTCombiner`: sender queries `op₁` on `m - r`. -/
-def senderOTQuery1 {Op : Type} (op₀ : Op) (k : ℕ) (R : Type) [AddCommGroup R] (s : Fin 2)
+@[expose] def senderOTQuery1 {Op : Type} (op₀ : Op) (k : ℕ) (R : Type) [AddCommGroup R]
+    (s : Fin 2)
     (st : ((batchOTSpec k R).Query () ((Function.Embedding.refl (Fin 2)) s) ×
       senderOTCoins k R ((Function.Embedding.refl (Fin 2)) s)) ×
       (Round.oracle (m := 2) (spec := leakyBatchOTSpec Op k R) op₀
@@ -391,7 +426,7 @@ def senderOTQuery1 {Op : Type} (op₀ : Op) (k : ℕ) (R : Type) [AddCommGroup R
   | ⟨1, _⟩, ((c, _), _) => c
 
 /-- Output map for `senderOTCombiner`: receiver sums the two candidate OT outputs. -/
-def senderOTDone {Op : Type} (op₀ op₁ : Op) (k : ℕ) (R : Type) [AddCommGroup R] :
+@[expose] def senderOTDone {Op : Type} (op₀ op₁ : Op) (k : ℕ) (R : Type) [AddCommGroup R] :
     (i : Fin 2) →
       ((((batchOTSpec k R).Query () i × senderOTCoins k R i) ×
         (Round.oracle (m := 2) (spec := leakyBatchOTSpec Op k R) op₀
@@ -411,7 +446,7 @@ def senderOTDone {Op : Type} (op₀ op₁ : Op) (k : ℕ) (R : Type) [AddCommGro
 /-- Steps of `senderOTCombiner`: split sender input `m = r + (m - r)` across `op₀` and `op₁`
 while passing choice bits `c` to both, combining outputs additively and propagating any slot-0
 choice-bit leakage. -/
-def senderOTSteps (Op : Type) (op₀ op₁ : Op) (k : ℕ) (R : Type) [AddCommGroup R] :
+@[expose] def senderOTSteps (Op : Type) (op₀ op₁ : Op) (k : ℕ) (R : Type) [AddCommGroup R] :
     Steps (fun i => (batchOTSpec k R).Query () i × senderOTCoins k R i)
       ((leakyBatchOTSpec Unit k R).Answer ()) (senderOTSchedule Op op₀ op₁ k R) :=
   @Steps.oracle 2 (leakyBatchOTSpec Op k R)
@@ -423,7 +458,7 @@ def senderOTSteps (Op : Type) (op₀ op₁ : Op) (k : ℕ) (R : Type) [AddCommGr
       (Steps.done (senderOTDone op₀ op₁ k R)))
 
 /-- (1, 2)-Sender-privacy OT combiner over `leakyBatchOTSpec Op k R`. -/
-noncomputable def senderOTCombiner (Op : Type) (op₀ op₁ : Op) (k : ℕ) (R : Type)
+@[expose] noncomputable def senderOTCombiner (Op : Type) (op₀ op₁ : Op) (k : ℕ) (R : Type)
     [AddCommGroup R] [Fintype R] :
     Protocol 2 (leakyBatchOTSpec Op k R) (senderOTSchedule Op op₀ op₁ k R)
       ((batchOTSpec k R).Query ()) (senderOTCoins k R)
@@ -433,8 +468,7 @@ noncomputable def senderOTCombiner (Op : Type) (op₀ op₁ : Op) (k : ℕ) (R :
     | ⟨1, _⟩ => pure ()
   steps := senderOTSteps Op op₀ op₁ k R
 
-/-- Explicit party-`0` view in `senderOTCombiner`. -/
-def senderOTView0 {Op : Type} {op₀ op₁ : Op} {k : ℕ} {R : Type} [AddCommGroup R]
+private def senderOTView0 {Op : Type} {op₀ op₁ : Op} {k : ℕ} {R : Type} [AddCommGroup R]
     (m : (batchOTSpec k R).Query () 0) (r : Fin k → Bool → R)
     (l₀ l₁ : Option (Fin k → Bool)) :
     PartyView ((batchOTSpec k R).Query ()) (senderOTCoins k R)
@@ -448,8 +482,7 @@ def senderOTView0 {Op : Type} {op₀ op₁ : Op} {k : ℕ} {R : Type} [AddCommGr
       (Function.Embedding.refl (Fin 2)) (Fin.cases l₁ (fun _ => (fun _ => 0, none))) 0,
       ()))
 
-/-- Explicit party-`1` view in `senderOTCombiner`. -/
-def senderOTView1 {Op : Type} {op₀ op₁ : Op} {k : ℕ} {R : Type}
+private def senderOTView1 {Op : Type} {op₀ op₁ : Op} {k : ℕ} {R : Type}
     (c : (batchOTSpec k R).Query () 1) (z₀ z₁ : Fin k → R)
     (ml₀ ml₁ : Option (Fin k → Bool → R)) :
     PartyView ((batchOTSpec k R).Query ()) (senderOTCoins k R)
@@ -463,6 +496,20 @@ def senderOTView1 {Op : Type} {op₀ op₁ : Op} {k : ℕ} {R : Type}
       (Function.Embedding.refl (Fin 2)) (Fin.cases none (fun _ => (z₁, ml₁))) 1,
       ()))
 
+private theorem deliverOracle_0_eq {Op : Type} {op : Op} {k : ℕ} {R : Type} [AddCommGroup R]
+    (mode : OTLeakage) (q : (s : Fin 2) → (batchOTSpec k R).Query () s)
+    (l : Option (Fin k → Bool))
+    (hl : (candidateOTAnswer mode q 0 : Option (Fin k → Bool)) = l) :
+    Round.deliverOracle (spec := leakyBatchOTSpec Op k R) (op := op)
+        (Function.Embedding.refl (Fin 2)) (candidateOTAnswer mode q) 0 =
+      Round.deliverOracle (spec := leakyBatchOTSpec Op k R) (op := op)
+        (Function.Embedding.refl (Fin 2)) (Fin.cases l (fun _ => (fun _ => 0, none))) 0 :=
+  Round.received_oracle_ext fun s hs => by
+    fin_cases s
+    · exact hl
+    · have hcontra : (1 : ℕ) = 0 := congrArg Fin.val hs
+      omega
+
 private theorem senderOTView0_eq {Op : Type} {op₀ op₁ : Op} {k : ℕ} {R : Type} [AddCommGroup R]
     (m : (batchOTSpec k R).Query () 0) (r : Fin k → Bool → R) (mode₀ mode₁ : OTLeakage)
     (q₀ : (s : Fin 2) → (batchOTSpec k R).Query () s)
@@ -475,18 +522,9 @@ private theorem senderOTView0_eq {Op : Type} {op₀ op₁ : Op} {k : ℕ} {R : T
           (Function.Embedding.refl (Fin 2)) (candidateOTAnswer mode₀ q₀) 0,
          (Round.deliverOracle (spec := leakyBatchOTSpec Op k R) (op := op₁)
           (Function.Embedding.refl (Fin 2)) (candidateOTAnswer mode₁ q₁) 0, ())) =
-      senderOTView0 m r l₀ l₁ := by
-  refine PartyView.ext rfl rfl (Prod.ext ?_ (Prod.ext ?_ rfl))
-  · exact Round.received_oracle_ext fun s hs => by
-      fin_cases s
-      · exact hl₀
-      · have hcontra : (1 : ℕ) = 0 := congrArg Fin.val hs
-        omega
-  · exact Round.received_oracle_ext fun s hs => by
-      fin_cases s
-      · exact hl₁
-      · have hcontra : (1 : ℕ) = 0 := congrArg Fin.val hs
-        omega
+      senderOTView0 m r l₀ l₁ :=
+  PartyView.ext rfl rfl (Prod.ext (deliverOracle_0_eq mode₀ q₀ l₀ hl₀)
+    (Prod.ext (deliverOracle_0_eq mode₁ q₁ l₁ hl₁) rfl))
 
 private theorem senderOTView1_eq {Op : Type} {op₀ op₁ : Op} {k : ℕ} {R : Type}
     (c : (batchOTSpec k R).Query () 1) (mode₀ mode₁ : OTLeakage)
@@ -761,7 +799,7 @@ theorem perfectSemiHonestPrivate_senderOTCombiner (Op : Type) (op₀ op₁ : Op)
     rfl
 
 /-- Composed `(1, 2)`-sender-privacy combiner realizing `batchOTFunctionality k R`. -/
-noncomputable def senderBatchOTCombiner (Op : Type) (op₀ op₁ : Op) (k : ℕ) (R : Type)
+@[expose] noncomputable def senderBatchOTCombiner (Op : Type) (op₀ op₁ : Op) (k : ℕ) (R : Type)
     [AddCommGroup R] [Fintype R] :=
   (unleakOTProtocol Unit () k R).compose (fun _ => senderOTCombiner Op op₀ op₁ k R)
 
@@ -780,25 +818,12 @@ theorem perfectSemiHonestPrivate_senderBatchOTCombiner (Op : Type) (op₀ op₁ 
       ((scLeakage_eq_ideal_iff _ _).mpr ⟨hrp0, hrp1⟩))
     (fun _ => perfectSemiHonestPrivate_senderOTCombiner Op op₀ op₁ k R mode hsp)
 
-/-- Even if one candidate leaks to the sender (`receiverLeaky`), `senderOTCombiner` still
-preserves sender privacy (`I = {1}`) against a corrupted receiver whenever at least one candidate
-is sender-private. -/
-theorem senderOTCombiner_receiverCorrupt_private (Op : Type) (op₀ op₁ : Op)
-    (k : ℕ) (R : Type) [AddCommGroup R] [Fintype R] (mode : Op → OTLeakage)
-    (hsp : (mode op₀).senderPrivate = true ∨ (mode op₁).senderPrivate = true)
-    (x : (s : Fin 2) → (batchOTSpec k R).Query () s) :
-    ProbComp.eval (idealJoint (fun q => otBehaviorWorld k R
-        (fun _ => scLeakage (mode op₀) (mode op₁)) () q) {1}
-        (senderOTCombinerSim Op op₀ op₁ k R (mode op₀) (mode op₁) {1}) x) =
-      (senderOTCombiner Op op₀ op₁ k R).realJoint (otBehaviorWorld k R mode) {1} x :=
-  perfectSemiHonestPrivate_senderOTCombiner Op op₀ op₁ k R mode hsp {1} x
-
 /-! ### 3. (1, 2)-Receiver-Privacy OT Combiner -/
 
 /-- Effective leakage of `receiverOTCombiner` on two candidate leakage profiles `a, b` when both
 are sender-private: sender-privacy is always preserved, while receiver-privacy holds iff at least
 one of `a` or `b` is receiver-private. -/
-def rcLeakage (a b : OTLeakage) : OTLeakage :=
+@[expose] def rcLeakage (a b : OTLeakage) : OTLeakage :=
   if a.receiverPrivate || b.receiverPrivate then .ideal else .receiverLeaky
 
 theorem rcLeakage_senderPrivate (a b : OTLeakage) : (rcLeakage a b).senderPrivate = true := by
@@ -812,7 +837,7 @@ theorem rcLeakage_eq_ideal_iff (a b : OTLeakage) :
 
 /-- Synchronous schedule of `receiverOTCombiner`: call `op₀` twice, call `op₁` once, then send
 the 4-entry masked payload table from sender `0` to receiver `1`. -/
-@[reducible] def receiverOTSchedule (Op : Type) (op₀ op₁ : Op) (k : ℕ) (L : Type) :
+@[expose, reducible] def receiverOTSchedule (Op : Type) (op₀ op₁ : Op) (k : ℕ) (L : Type) :
     Schedule 2 (leakyBatchOTSpec Op k L) :=
   [ .oracle op₀ (Function.Embedding.refl (Fin 2)),
     .oracle op₀ (Function.Embedding.refl (Fin 2)),
@@ -821,17 +846,16 @@ the 4-entry masked payload table from sender `0` to receiver `1`. -/
 
 /-- Party coin type family for `receiverOTCombiner`: sender `0` samples three independent random
 pad tables `(r₀₀, r₀₁, t)`, receiver `1` samples one masking bit vector `b₀ : Fin k → Bool`. -/
-@[reducible] def receiverOTCoins (k : ℕ) (R : Type) : Fin 2 → Type
+@[expose, reducible] def receiverOTCoins (k : ℕ) (R : Type) : Fin 2 → Type
   | ⟨0, _⟩ => (Fin k → Bool → R) × (Fin k → Bool → R) × (Fin k → Bool → R)
   | ⟨1, _⟩ => Fin k → Bool
 
 /-- Sender's 4-entry masked table for `receiverOTCombiner`. -/
-def receiverOTMaskTable {k : ℕ} {R : Type} [AddCommGroup R]
+@[expose] def receiverOTMaskTable {k : ℕ} {R : Type} [AddCommGroup R]
     (m r₀₀ r₀₁ t : Fin k → Bool → R) : Bool → Bool → Fin k → R :=
   fun u₀ u₁ j => m j (xor u₀ u₁) + (if u₁ then r₀₁ j u₀ else r₀₀ j u₀) + t j u₁
 
-/-- Round-0 query map for `receiverOTCombiner`: sender queries `op₀` on pad table `r₀₀`. -/
-def receiverOTQuery0 (k : ℕ) (R : Type) (s : Fin 2)
+private def receiverOTQuery0 (k : ℕ) (R : Type) (s : Fin 2)
     (st : (batchOTSpec k R).Query () ((Function.Embedding.refl (Fin 2)) s) ×
       receiverOTCoins k R ((Function.Embedding.refl (Fin 2)) s)) :
     (batchOTSpec k R).Query () s :=
@@ -840,8 +864,7 @@ def receiverOTQuery0 (k : ℕ) (R : Type) (s : Fin 2)
   | ⟨0, _⟩, (_, (r₀₀, _, _)) => r₀₀
   | ⟨1, _⟩, (_, b₀) => b₀
 
-/-- Round-1 query map for `receiverOTCombiner`: sender queries `op₀` on pad table `r₀₁`. -/
-def receiverOTQuery1 {Op : Type} (op₀ : Op) (k : ℕ) (R : Type) (s : Fin 2)
+private def receiverOTQuery1 {Op : Type} (op₀ : Op) (k : ℕ) (R : Type) (s : Fin 2)
     (st : ((batchOTSpec k R).Query () ((Function.Embedding.refl (Fin 2)) s) ×
       receiverOTCoins k R ((Function.Embedding.refl (Fin 2)) s)) ×
       (Round.oracle (m := 2) (spec := leakyBatchOTSpec Op k R) op₀
@@ -852,8 +875,7 @@ def receiverOTQuery1 {Op : Type} (op₀ : Op) (k : ℕ) (R : Type) (s : Fin 2)
   | ⟨0, _⟩, ((_, (_, r₀₁, _)), _) => r₀₁
   | ⟨1, _⟩, ((_, b₀), _) => b₀
 
-/-- Round-2 query map for `receiverOTCombiner`: sender queries `op₁` on `t` and `b ⊕ b₀`. -/
-def receiverOTQuery2 {Op : Type} (op₀ : Op) (k : ℕ) (R : Type) (s : Fin 2)
+private def receiverOTQuery2 {Op : Type} (op₀ : Op) (k : ℕ) (R : Type) (s : Fin 2)
     (st : (((batchOTSpec k R).Query () ((Function.Embedding.refl (Fin 2)) s) ×
       receiverOTCoins k R ((Function.Embedding.refl (Fin 2)) s)) ×
       (Round.oracle (m := 2) (spec := leakyBatchOTSpec Op k R) op₀
@@ -867,7 +889,7 @@ def receiverOTQuery2 {Op : Type} (op₀ : Op) (k : ℕ) (R : Type) (s : Fin 2)
   | ⟨1, _⟩, (((c, b₀), _), _) => fun j => xor (c j) (b₀ j)
 
 /-- Output map for `receiverOTCombiner`: receiver unmasks the selected table entry. -/
-def receiverOTDone {Op : Type} (op₀ op₁ : Op) (k : ℕ) (R : Type) [AddCommGroup R] :
+private def receiverOTDone {Op : Type} (op₀ op₁ : Op) (k : ℕ) (R : Type) [AddCommGroup R] :
     (i : Fin 2) →
       (((((batchOTSpec k R).Query () i × receiverOTCoins k R i) ×
         (Round.oracle (m := 2) (spec := leakyBatchOTSpec Op k R) op₀
@@ -899,7 +921,7 @@ def receiverOTDone {Op : Type} (op₀ op₁ : Op) (k : ℕ) (R : Type) [AddCommG
     (fun j => table (b₀ j) (b₁ j) j - (if b₁ j then z₀₁ j else z₀₀ j) - z₁ j, none)
 
 /-- Steps of `receiverOTCombiner`. -/
-def receiverOTSteps (Op : Type) (op₀ op₁ : Op) (k : ℕ) (R : Type) [AddCommGroup R] :
+private def receiverOTSteps (Op : Type) (op₀ op₁ : Op) (k : ℕ) (R : Type) [AddCommGroup R] :
     Steps (fun i => (batchOTSpec k R).Query () i × receiverOTCoins k R i)
       ((leakyBatchOTSpec Unit k R).Answer ()) (receiverOTSchedule Op op₀ op₁ k R) :=
   @Steps.oracle 2 (leakyBatchOTSpec Op k R)
@@ -938,8 +960,7 @@ noncomputable def receiverOTCombiner (Op : Type) (op₀ op₁ : Op) (k : ℕ) (R
     | ⟨1, _⟩ => ProbComp.uniform (Fin k → Bool)
   steps := receiverOTSteps Op op₀ op₁ k R
 
-/-- Explicit party-`0` view in `receiverOTCombiner`. -/
-def receiverOTView0 {Op : Type} {op₀ op₁ : Op} {k : ℕ} {R : Type} [AddCommGroup R]
+private def receiverOTView0 {Op : Type} {op₀ op₁ : Op} {k : ℕ} {R : Type} [AddCommGroup R]
     (m : (batchOTSpec k R).Query () 0) (r₀₀ r₀₁ t : Fin k → Bool → R)
     (l₀ l'₀ l₁ : Option (Fin k → Bool)) :
     PartyView ((batchOTSpec k R).Query ()) (receiverOTCoins k R)
@@ -956,8 +977,7 @@ def receiverOTView0 {Op : Type} {op₀ op₁ : Op} {k : ℕ} {R : Type} [AddComm
      (Round.deliverMessage (spec := leakyBatchOTSpec Op k R) (sender := 0) (receiver := 1)
         (fun _ _ _ => 0) 0, ()))))
 
-/-- Explicit party-`1` view in `receiverOTCombiner`. -/
-def receiverOTView1 {Op : Type} {op₀ op₁ : Op} {k : ℕ} {R : Type}
+private def receiverOTView1 {Op : Type} {op₀ op₁ : Op} {k : ℕ} {R : Type}
     (c : (batchOTSpec k R).Query () 1) (b₀ : Fin k → Bool) (z₀₀ z₀₁ z₁ : Fin k → R)
     (table : Bool → Bool → Fin k → R) :
     PartyView ((batchOTSpec k R).Query ()) (receiverOTCoins k R)
@@ -991,24 +1011,11 @@ private theorem receiverOTView0_eq {Op : Type} {op₀ op₁ : Op} {k : ℕ} {R :
           (Function.Embedding.refl (Fin 2)) (candidateOTAnswer mode₁ qB) 0,
          (Round.deliverMessage (spec := leakyBatchOTSpec Op k R) (sender := 0) (receiver := 1)
             table 0, ())))) =
-      receiverOTView0 m r₀₀ r₀₁ t l₀ l'₀ l₁ := by
-  refine PartyView.ext rfl rfl (Prod.ext ?_ (Prod.ext ?_ (Prod.ext ?_ (Prod.ext ?_ rfl))))
-  · exact Round.received_oracle_ext fun s hs => by
-      fin_cases s
-      · exact hl₀
-      · have hcontra : (1 : ℕ) = 0 := congrArg Fin.val hs
-        omega
-  · exact Round.received_oracle_ext fun s hs => by
-      fin_cases s
-      · exact hl'₀
-      · have hcontra : (1 : ℕ) = 0 := congrArg Fin.val hs
-        omega
-  · exact Round.received_oracle_ext fun s hs => by
-      fin_cases s
-      · exact hl₁
-      · have hcontra : (1 : ℕ) = 0 := congrArg Fin.val hs
-        omega
-  · exact Round.received_message_eq_of_ne (by decide : (0 : Fin 2) ≠ 1) _ _
+      receiverOTView0 m r₀₀ r₀₁ t l₀ l'₀ l₁ :=
+  PartyView.ext rfl rfl (Prod.ext (deliverOracle_0_eq mode₀ qA0 l₀ hl₀)
+    (Prod.ext (deliverOracle_0_eq mode₀ qA1 l'₀ hl'₀)
+      (Prod.ext (deliverOracle_0_eq mode₁ qB l₁ hl₁)
+        (Prod.ext (Round.received_message_eq_of_ne (by decide : (0 : Fin 2) ≠ 1) _ _) rfl))))
 
 private theorem receiverOTView1_eq {Op : Type} {op₀ op₁ : Op} {k : ℕ} {R : Type}
     (c : (batchOTSpec k R).Query () 1) (b₀ : Fin k → Bool) (mode₀ mode₁ : OTLeakage)
@@ -1460,32 +1467,16 @@ theorem perfectSemiHonestPrivate_receiverBatchOTCombiner (Op : Type) (op₀ op�
       ((rcLeakage_eq_ideal_iff _ _).mpr hrp))
     (fun _ => perfectSemiHonestPrivate_receiverOTCombiner Op op₀ op₁ k R mode hsp0 hsp1)
 
-/-- Even when one candidate leaks sender inputs to receiver (`senderLeaky`), `receiverOTCombiner`
-still hides choice bits against a corrupted sender (`I = {0}`) whenever at least one candidate is
-receiver-private (and `senderPrivate` is only needed for `{1}`, shown here for any `mode` pair
-whose slot-1 answers do not feed back into slot 0). -/
-theorem receiverBatchOTCombiner_senderCorrupt_private (Op : Type) (op₀ op₁ : Op)
-    (k : ℕ) (R : Type) [AddCommGroup R] [Fintype R] (mode : Op → OTLeakage)
-    (hsp0 : (mode op₀).senderPrivate = true) (hsp1 : (mode op₁).senderPrivate = true)
-    (hrp : (mode op₀).receiverPrivate = true ∨ (mode op₁).receiverPrivate = true)
-    (x : (s : Fin 2) → (batchOTSpec k R).Query () s) :
-    ProbComp.eval (idealJoint (batchOTFunctionality k R) {0}
-        (composeSim (unleakOTProtocol Unit () k R) (unleakOTSim Unit () k R)
-          (fun _ => receiverOTCombinerSim Op op₀ op₁ k R (mode op₀) (mode op₁)) {0}) x) =
-      (receiverBatchOTCombiner Op op₀ op₁ k R).realJoint (otBehaviorWorld k R mode) {0} x :=
-  perfectSemiHonestPrivate_receiverBatchOTCombiner Op op₀ op₁ k R mode hsp0 hsp1 hrp {0} x
-
 /-! ### 4. Full (2, 3)-Robust OT Combiner and (1, 2)-Composition Counterexamples -/
 
-/-- Subprotocol schedule family for `rc3OTProtocol`. -/
-@[reducible] def rc3SubSchedule (k : ℕ) (L : Type) :
+/-- Schedule for `rc3OTProtocol`: one `receiverOTSchedule` on candidates `0, 1` followed by one
+direct `singleOTSchedule` on candidate `2`. -/
+@[expose, reducible] def rc3SubSchedule (k : ℕ) (L : Type) :
     Bool → Schedule 2 (leakyBatchOTSpec (Fin 3) k L)
   | false => receiverOTSchedule (Fin 3) 0 1 k L
   | true => singleOTSchedule (Fin 3) 2 k L
 
-/-- Three-candidate receiver-privacy combiner built by composing `receiverOTCombiner` on `{0, 1}`
-inside `receiverOTCombiner` against candidate `2`. -/
-noncomputable def rc3OTProtocol (k : ℕ) (R : Type) [AddCommGroup R] [Fintype R] :=
+private noncomputable def rc3OTProtocol (k : ℕ) (R : Type) [AddCommGroup R] [Fintype R] :=
   @Protocol.compose 2 (leakyBatchOTSpec Bool k R) (leakyBatchOTSpec (Fin 3) k R)
     (receiverOTSchedule Bool false true k R) (rc3SubSchedule k R)
     ((batchOTSpec k R).Query ()) (receiverOTCoins k R) ((leakyBatchOTSpec Unit k R).Answer ())
@@ -1495,21 +1486,19 @@ noncomputable def rc3OTProtocol (k : ℕ) (R : Type) [AddCommGroup R] [Fintype R
       | false => receiverOTCombiner (Fin 3) 0 1 k R
       | true => singleLeakyOTProtocol (Fin 3) 2 k R)
 
-/-- Resulting middle-oracle leakage for `rc3OTProtocol` when `cand : Bool → OTLeakage`
-is `false ↦ rcLeakage (mode 0) (mode 1)` and `true ↦ mode 2`. -/
-def rc3MidLeakage (mode : Fin 3 → OTLeakage) : Bool → OTLeakage
+private def rc3MidLeakage (mode : Fin 3 → OTLeakage) : Bool → OTLeakage
   | false => rcLeakage (mode 0) (mode 1)
   | true => mode 2
 
-/-- Subprotocol schedule family for `robust23OTProtocol`. -/
-@[reducible] def robust23SubSchedule (k : ℕ) (L : Type) :
+/-- Schedule for `robust23OTProtocol`: three pairwise `senderOTSchedule` instances over `{0,1}`,
+`{1,2}`, and `{2,0}`. -/
+@[expose, reducible] def robust23SubSchedule (k : ℕ) (L : Type) :
     Fin 3 → Schedule 2 (leakyBatchOTSpec (Fin 3) k L)
   | ⟨0, _⟩ => senderOTSchedule (Fin 3) 0 1 k L
   | ⟨1, _⟩ => senderOTSchedule (Fin 3) 1 2 k L
   | ⟨2, _⟩ => senderOTSchedule (Fin 3) 2 0 k L
 
-/-- Subprotocol family for `robust23OTProtocol`. -/
-noncomputable def robust23Sub (k : ℕ) (R : Type) [AddCommGroup R] [Fintype R] :
+private noncomputable def robust23Sub (k : ℕ) (R : Type) [AddCommGroup R] [Fintype R] :
     (i : Fin 3) → Protocol 2 (leakyBatchOTSpec (Fin 3) k R) (robust23SubSchedule k R i)
       ((batchOTSpec k R).Query ()) (senderOTCoins k R)
       ((leakyBatchOTSpec Unit k R).Answer ())
@@ -1517,8 +1506,7 @@ noncomputable def robust23Sub (k : ℕ) (R : Type) [AddCommGroup R] [Fintype R] 
   | ⟨1, _⟩ => senderOTCombiner (Fin 3) 1 2 k R
   | ⟨2, _⟩ => senderOTCombiner (Fin 3) 2 0 k R
 
-/-- Simulator family for `robust23Sub`. -/
-noncomputable def robust23SubSim (k : ℕ) (R : Type) [AddCommGroup R] [Fintype R]
+private noncomputable def robust23SubSim (k : ℕ) (R : Type) [AddCommGroup R] [Fintype R]
     (mode : Fin 3 → OTLeakage) :
     (i : Fin 3) → (J : Finset (Fin 2)) →
       CoalitionSimulator (robust23SubSchedule k R i) ((batchOTSpec k R).Query ())
@@ -1527,21 +1515,36 @@ noncomputable def robust23SubSim (k : ℕ) (R : Type) [AddCommGroup R] [Fintype 
   | ⟨1, _⟩ => senderOTCombinerSim (Fin 3) 1 2 k R (mode 1) (mode 2)
   | ⟨2, _⟩ => senderOTCombinerSim (Fin 3) 2 0 k R (mode 2) (mode 0)
 
-/-- Full `(2, 3)`-robust OT combiner (`RC₃ ∘ SC`) over `3` candidate OT oracles (`Fin 3`),
-pairing `(0, 1)`, `(1, 2)`, and `(2, 0)` in `senderOTCombiner` and combining the 3 pairs with
-`rc3OTProtocol`. -/
-noncomputable def robust23OTProtocol (k : ℕ) (R : Type) [AddCommGroup R] [Fintype R] :=
+private noncomputable def robust23OTProtocol (k : ℕ) (R : Type) [AddCommGroup R] [Fintype R] :=
   @Protocol.compose 2 (leakyBatchOTSpec (Fin 3) k R) (leakyBatchOTSpec (Fin 3) k R)
     _ (robust23SubSchedule k R) _ _ _ (fun _ => senderOTCoins k R)
     (rc3OTProtocol k R) (robust23Sub k R)
 
 /-- Unwrapped `(2, 3)`-robust OT combiner realizing `batchOTFunctionality k R`. -/
-noncomputable def robust23OTBatchProtocol (k : ℕ) (R : Type) [AddCommGroup R] [Fintype R] :=
+noncomputable def robust23OTBatchProtocol (k : ℕ) (R : Type) [AddCommGroup R] [Fintype R] :
+    Protocol 2 (leakyBatchOTSpec (Fin 3) k R)
+      (Schedule.compose
+        (fun _ =>
+          Schedule.compose (robust23SubSchedule k R)
+            (Schedule.compose (rc3SubSchedule k R)
+              (receiverOTSchedule Bool false true k R)))
+        (singleOTSchedule Unit () k R))
+      ((batchOTSpec k R).Query ())
+      (Schedule.ComposedCoins
+        (fun _ =>
+          Schedule.ComposedCoins (fun _ => senderOTCoins k R)
+            (Schedule.ComposedCoins
+              (fun b => Bool.casesOn b (receiverOTCoins k R) (fun _ => Unit))
+              (receiverOTCoins k R)
+              (receiverOTSchedule Bool false true k R))
+            (Schedule.compose (rc3SubSchedule k R)
+              (receiverOTSchedule Bool false true k R)))
+        (fun _ => Unit)
+        (singleOTSchedule Unit () k R))
+      ((batchOTSpec k R).Answer ()) :=
   (unleakOTProtocol Unit () k R).compose (fun _ => robust23OTProtocol k R)
 
-/-- Middle-layer leakage profile after running pairwise `senderOTCombiner` on `(0, 1)`, `(1, 2)`,
-and `(2, 0)` from `mode : Fin 3 → OTLeakage`. -/
-def scPairLeakage (mode : Fin 3 → OTLeakage) : Fin 3 → OTLeakage
+private def scPairLeakage (mode : Fin 3 → OTLeakage) : Fin 3 → OTLeakage
   | ⟨0, _⟩ => scLeakage (mode 0) (mode 1)
   | ⟨1, _⟩ => scLeakage (mode 1) (mode 2)
   | ⟨2, _⟩ => scLeakage (mode 2) (mode 0)
@@ -1549,8 +1552,15 @@ def scPairLeakage (mode : Fin 3 → OTLeakage) : Fin 3 → OTLeakage
 /-- At-most-one-faulty predicate on 3 candidate OT oracles: at least 2 of the 3 candidates are
 `.ideal`, while the single faulty oracle may be arbitrarily leaky (`bothLeaky`, `senderLeaky`, or
 `receiverLeaky`). -/
-def AtMostOneFaulty (mode : Fin 3 → OTLeakage) : Prop :=
+@[expose] def AtMostOneFaulty (mode : Fin 3 → OTLeakage) : Prop :=
   ∀ i j : Fin 3, i ≠ j → mode i = .ideal ∨ mode j = .ideal
+
+private theorem senderPrivate_or_of_atMostOneFaulty {mode : Fin 3 → OTLeakage}
+    (hfault : AtMostOneFaulty mode) {i j : Fin 3} (hij : i ≠ j) :
+    (mode i).senderPrivate = true ∨ (mode j).senderPrivate = true := by
+  rcases hfault i j hij with h | h
+  · exact Or.inl (by simp only [h, OTLeakage.senderPrivate])
+  · exact Or.inr (by simp only [h, OTLeakage.senderPrivate])
 
 /-- Whenever at most 1 of the 3 candidate OT oracles is faulty (even `.bothLeaky`),
 `robust23OTBatchProtocol k R` achieves full 4-coalition `PerfectSemiHonestPrivate` realizing
@@ -1560,18 +1570,9 @@ theorem perfectSemiHonestPrivate_robust23OTBatchProtocol (k : ℕ) (R : Type)
     (hfault : AtMostOneFaulty mode) :
     ∃ S, PerfectSemiHonestPrivate (robust23OTBatchProtocol k R) (otBehaviorWorld k R mode)
       (batchOTFunctionality k R) S := by
-  have h01 : (mode 0).senderPrivate = true ∨ (mode 1).senderPrivate = true := by
-    rcases hfault 0 1 (by decide) with h | h
-    · exact Or.inl (by simp only [h, OTLeakage.senderPrivate])
-    · exact Or.inr (by simp only [h, OTLeakage.senderPrivate])
-  have h12 : (mode 1).senderPrivate = true ∨ (mode 2).senderPrivate = true := by
-    rcases hfault 1 2 (by decide) with h | h
-    · exact Or.inl (by simp only [h, OTLeakage.senderPrivate])
-    · exact Or.inr (by simp only [h, OTLeakage.senderPrivate])
-  have h20 : (mode 2).senderPrivate = true ∨ (mode 0).senderPrivate = true := by
-    rcases hfault 2 0 (by decide) with h | h
-    · exact Or.inl (by simp only [h, OTLeakage.senderPrivate])
-    · exact Or.inr (by simp only [h, OTLeakage.senderPrivate])
+  have h01 := senderPrivate_or_of_atMostOneFaulty hfault (by decide : (0 : Fin 3) ≠ 1)
+  have h12 := senderPrivate_or_of_atMostOneFaulty hfault (by decide : (1 : Fin 3) ≠ 2)
+  have h20 := senderPrivate_or_of_atMostOneFaulty hfault (by decide : (2 : Fin 3) ≠ 0)
   have hmidSp : ∀ i : Fin 3, (scPairLeakage mode i).senderPrivate = true := by
     intro i
     fin_cases i <;> exact scLeakage_senderPrivate _ _
@@ -1757,6 +1758,16 @@ private theorem rcOfSC_extractChoice (c : Fin 1 → Bool) :
   change some (xor (b₀ 0) (xor (c 0) (b₀ 0))) = some (c 0)
   cases c 0 <;> cases b₀ 0 <;> rfl
 
+private theorem idealJoint_batchOT_eq_of_eq {spec : MultiOracleSpec}
+    {sc : Schedule 2 spec} {Coins : Fin 2 → Type} {I : Finset (Fin 2)}
+    (sim : CoalitionSimulator sc ((batchOTSpec 1 (ZMod 2)).Query ()) Coins
+      ((batchOTSpec 1 (ZMod 2)).Answer ()) I)
+    {x₀ x₁ : (s : Fin 2) → (batchOTSpec 1 (ZMod 2)).Query () s}
+    (hx : I.restrict x₀ = I.restrict x₁) (hout : batchOTAnswer x₀ = batchOTAnswer x₁) :
+    ProbComp.eval (idealJoint (batchOTFunctionality 1 (ZMod 2)) I sim x₀) =
+      ProbComp.eval (idealJoint (batchOTFunctionality 1 (ZMod 2)) I sim x₁) := by
+  simp only [idealJoint, batchOTFunctionality, Functionality.ofDeterministic, pure_bind, hx, hout]
+
 /-- Counterexample: `RC(SC(false, true), SC(false, true))` fails receiver privacy (`I = {0}`) when
 candidate `false` is `.receiverLeaky` and candidate `true` is `.ideal`: sender `0`'s view leaks
 choice-bit shares `b₀, b₀, b₁` across the 3 `SC` calls (`xor b₀ b₁ = x 1`), distinguishing `x 1 = 0`
@@ -1768,23 +1779,16 @@ theorem rcOfSC_leaks_to_corrupt_sender :
   rintro ⟨S, hS⟩
   let cFalse : Fin 1 → Bool := fun _ => false
   let cTrue : Fin 1 → Bool := fun _ => true
-  have hideal :
-      ProbComp.eval
-          (idealJoint (batchOTFunctionality 1 (ZMod 2)) {0} (S {0}) (rcOfSCInput cFalse)) =
-        ProbComp.eval
-          (idealJoint (batchOTFunctionality 1 (ZMod 2)) {0} (S {0}) (rcOfSCInput cTrue)) := by
-    have hx :
-        ({0} : Finset (Fin 2)).restrict (rcOfSCInput cFalse) =
-          ({0} : Finset (Fin 2)).restrict (rcOfSCInput cTrue) := by
+  have hideal := idealJoint_batchOT_eq_of_eq (I := {0})
+    (x₀ := rcOfSCInput cFalse) (x₁ := rcOfSCInput cTrue) (S {0})
+    (by
       funext ⟨i, hi⟩
       fin_cases i
       · rfl
-      · exact absurd hi (by decide)
-    have hout : batchOTAnswer (rcOfSCInput cFalse) = batchOTAnswer (rcOfSCInput cTrue) := by
+      · exact absurd hi (by decide))
+    (by
       funext s
-      fin_cases s <;> rfl
-    simp only [idealJoint, batchOTFunctionality, Functionality.ofDeterministic, pure_bind,
-      hx, hout]
+      fin_cases s <;> rfl)
   have hreal :
       (rcOfSCProtocol 1 (ZMod 2)).realJoint
           (otBehaviorWorld 1 (ZMod 2) (fun b => if b then .ideal else .receiverLeaky)) {0}
@@ -2078,23 +2082,16 @@ theorem scOfRC_leaks_to_corrupt_receiver :
   rintro ⟨S, hS⟩
   let m₀ : Fin 1 → Bool → ZMod 2 := fun _ bit => if bit then 0 else 0
   let m₁ : Fin 1 → Bool → ZMod 2 := fun _ bit => if bit then 1 else 0
-  have hideal :
-      ProbComp.eval
-          (idealJoint (batchOTFunctionality 1 (ZMod 2)) {1} (S {1}) (scOfRCInput m₀)) =
-        ProbComp.eval
-          (idealJoint (batchOTFunctionality 1 (ZMod 2)) {1} (S {1}) (scOfRCInput m₁)) := by
-    have hx :
-        ({1} : Finset (Fin 2)).restrict (scOfRCInput m₀) =
-          ({1} : Finset (Fin 2)).restrict (scOfRCInput m₁) := by
+  have hideal := idealJoint_batchOT_eq_of_eq (I := {1})
+    (x₀ := scOfRCInput m₀) (x₁ := scOfRCInput m₁) (S {1})
+    (by
       funext ⟨i, hi⟩
       fin_cases i
       · exact absurd hi (by decide)
-      · rfl
-    have hout : batchOTAnswer (scOfRCInput m₀) = batchOTAnswer (scOfRCInput m₁) := by
+      · rfl)
+    (by
       funext s
-      fin_cases s <;> rfl
-    simp only [idealJoint, batchOTFunctionality, Functionality.ofDeterministic, pure_bind,
-      hx, hout]
+      fin_cases s <;> rfl)
   have hreal :
       (scOfRCProtocol 1 (ZMod 2)).realJoint
           (otBehaviorWorld 1 (ZMod 2) (fun b => if b then .ideal else .senderLeaky)) {1}
