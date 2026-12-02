@@ -13,7 +13,8 @@ public import CslibFrontier.Foundations.Control.Monad.Memoize
 -- `detCommitmentBindingReduction`, `saltedCommitmentBindingReduction`, `romFindBindingCollision`)
 -- from the unmodified typed `HashAndSign.lean` module.
 import all CslibFrontier.Crypto.Protocols.UOV.HashAndSign
--- Reads internal `Basic.lean` bounded-word, cache-splitting, and length-bound helpers.
+-- Reads internal `Basic.lean` bounded-word, cache-splitting, length-bound, and
+-- `computableInPolyTime_wordCheck_comp` helpers.
 import all CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Basic
 -- Reads private `ConservationForger.lean` `WordIssueReq` alias and local polytime bridges
 -- (`computableInPolyTime_reqToSpendDefault`, `computableInPolyTime_wordIssueReq`,
@@ -40,6 +41,7 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.OptionMatch
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Verify predicates, tag parsers, and commitment-binding word reductions
@@ -61,7 +63,7 @@ open scoped ENNReal NNReal
 attribute [local fun_prop]
   AnonymousToken.Conservation.computableInPolyTime_findNoteForgery
   AnonymousToken.Conservation.computableInPolyTime_requestOutputPayload
-  computableInPolyTime_reqToSpendDefault
+  computableInPolyTime_wordCheck_comp
   computableInPolyTime_wordIssueReq
   computableInPolyTime_wordSpendReq
   computableInPolyTime_wordTag_app
@@ -70,18 +72,6 @@ attribute [local fun_prop]
 attribute [local aesop safe apply (rule_sets := [PolyTime])] ComputableInPolyTime.bool_and'
 attribute [local aesop unsafe 90% apply (rule_sets := [PolyTime])]
   computableInPolyTime_decide_eq_nat
-
-@[local fun_prop]
-private theorem computableInPolyTime_wordCheck_app {γ : Type} {encIn : γ ↪ List Bool}
-    (sys : WordTrapdoorPreimageSystem)
-    {n : γ → ℕ} {pk y : γ → List Bool} {xOpt : γ → Option (List Bool)}
-    (hn : ComputableInPolyTime n encIn encUnary)
-    (hpk : ComputableInPolyTime pk encIn encBits)
-    (hy : ComputableInPolyTime y encIn encBits)
-    (hx : ComputableInPolyTime xOpt encIn (encOption encBits)) :
-    ComputableInPolyTime (fun a => sys.wordCheck (n a) (pk a) (y a) (xOpt a)) encIn encBool := by
-  refine sys.computableInPolyTime_wordCheck.comp (g := fun a => ((n a, pk a, y a), xOpt a)) ?_
-  fun_prop
 
 /-! ### Verify-query / check certificates, tag parsing, and commitment-binding reductions -/
 
@@ -628,6 +618,31 @@ private theorem bindingSpend_wordTag_len_le
       AnonymousToken.Conservation.SpendRequest.inputNote]
   · enc_len [AnonymousToken.Conservation.wordTag, AnonymousToken.Conservation.encTagPair]
 
+private theorem bindingCaller_step_bounds {sys : WordTrapdoorPreimageSystem}
+    {cT dT cDec dDec n : ℕ} {ck pk sk word : List Bool}
+    (hTB : ∀ m, (encUnary (sys.targetLen m)).length ≤ cT * ((encUnary m).length + 1) ^ dT)
+    (hDecB : ∀ w, (AnonymousToken.Conservation.encWordRequest
+        (AnonymousToken.Conservation.wordRequestDecoder.decode w)).length ≤
+      cDec * ((encBits w).length + 1) ^ dDec)
+    {L : ℕ} (hLdef : L = (encProd bindingCallerEnc encBits (((n, ck), (pk, sk)), word)).length) :
+    (n ≤ L ∧ ck.length ≤ L ∧ pk.length ≤ L ∧ sk.length ≤ L ∧ word.length ≤ L) ∧
+      sys.targetLen n ≤ cT * (L + 1) ^ dT ∧
+      (AnonymousToken.Conservation.encWordRequest
+        (AnonymousToken.Conservation.wordRequestDecoder.decode word)).length ≤
+        cDec * (L + 1) ^ dDec := by
+  subst hLdef
+  have hL : n ≤ (encProd bindingCallerEnc encBits (((n, ck), (pk, sk)), word)).length ∧
+      ck.length ≤ (encProd bindingCallerEnc encBits (((n, ck), (pk, sk)), word)).length ∧
+      pk.length ≤ (encProd bindingCallerEnc encBits (((n, ck), (pk, sk)), word)).length ∧
+      sk.length ≤ (encProd bindingCallerEnc encBits (((n, ck), (pk, sk)), word)).length ∧
+      word.length ≤ (encProd bindingCallerEnc encBits (((n, ck), (pk, sk)), word)).length := by
+    dsimp only [bindingCallerEnc, AnonymousToken.encParamInput]; enc_len
+  refine ⟨hL, ?_, ?_⟩
+  · have h := hTB n; simp only [encUnary_apply, List.length_replicate] at h
+    exact h.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _))
+  · have h := hDecB word; simp only [encBits_apply] at h
+    exact h.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _))
+
 /-- Uniform strict PPT certificate for `detCommitmentBindingReductionWord`. -/
 @[program_certificate]
 theorem isPPT_detCommitmentBindingReductionWord (sys : WordTrapdoorPreimageSystem)
@@ -677,16 +692,7 @@ theorem isPPT_detCommitmentBindingReductionWord (sys : WordTrapdoorPreimageSyste
       ⟨out, ⟨⟨ro', inv'⟩, acc'⟩⟩ hsupp
     dsimp only at hinv
     let L := (encProd bindingCallerEnc encBits (((n, ck), (pk, sk)), word)).length
-    have hL : n ≤ L ∧ ck.length ≤ L ∧ pk.length ≤ L ∧ sk.length ≤ L ∧ word.length ≤ L := by
-      dsimp only [L, bindingCallerEnc, AnonymousToken.encParamInput]; enc_len
-    have htLen : sys.targetLen n ≤ cT * (L + 1) ^ dT := by
-      have h := hTB n; simp only [encUnary_apply, List.length_replicate] at h
-      exact h.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _))
-    have hDec : (AnonymousToken.Conservation.encWordRequest
-        (AnonymousToken.Conservation.wordRequestDecoder.decode word)).length ≤
-        cDec * (L + 1) ^ dDec := by
-      have h := hDecB word; simp only [encBits_apply] at h
-      exact h.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _))
+    obtain ⟨hL, htLen, hDec⟩ := bindingCaller_step_bounds (L := L) hTB hDecB rfl
     have hInvOf : ∀ y : List Bool, y.length ≤ sys.targetLen n →
         ∀ xOpt ∈ (sys.invert n sk y).eval.support,
           (encOption encBits xOpt).length ≤ cInv * (4 * L + 2 * (cT * (L + 1) ^ dT) + 10) ^ dInv :=
@@ -703,56 +709,40 @@ theorem isPPT_detCommitmentBindingReductionWord (sys : WordTrapdoorPreimageSyste
           (stateEnc ((roCache, invCache), accepted)).length + (4 * Δr + 2 * Δi + Δa) := by
       dsimp only [stateEnc, cacheEnc]
       rw [length_encProd, length_encProd, length_encProd, length_encProd]; dsimp only; omega
-    dsimp only [detBindingHandlerWord] at hsupp
     cases isHash
-    · simp only [Bool.false_eq_true, ↓reduceIte] at hsupp
-      cases hreq : AnonymousToken.Conservation.wordRequestDecoder.decode word with
+    · cases hreq : AnonymousToken.Conservation.wordRequestDecoder.decode word with
       | issue ir =>
-        rw [hreq] at hsupp hDec; dsimp only at hsupp
+        rw [hreq] at hDec
         have htag := bindingIssue_wordTag_len_le hDec
-        split_ifs at hsupp
-        · simp only [ProbComp.eval_bind, PMF.mem_support_bind_iff, ProbComp.eval_pure,
-            PMF.mem_support_pure_iff, Prod.mk.injEq] at hsupp
-          rcases hsupp with ⟨⟨y, ro₁⟩, hy, ⟨xOpt, inv₁⟩, hx, _, ⟨rfl, rfl⟩, rfl⟩
-          rcases lookupOrSampleWord_support hinv hy with ⟨hyL, hroInv, hroL⟩
-          have hinvL := lazyInvertWord_support (hInvOf y hyL) hx
+        supp_cases hsupp [detBindingHandlerWord, hreq, apply_ite ProbComp.eval,
+          Bool.false_eq_true, Prod.exists]
+        · rcases lookupOrSampleWord_support hinv ‹_› with ⟨hyL, hroInv, hroL⟩
+          have hinvL := lazyInvertWord_support (hInvOf _ hyL) ‹_›
           have haccL := AnonymousToken.length_encList_append_singleton
             AnonymousToken.Conservation.encWordRequest accepted (.issue ir)
           refine ⟨hroInv, (hPairGrowth _ _ _ _ _ _ hroL hinvL haccL.le).trans ?_⟩
           change _ ≤ _ + polyG L; dsimp only [polyG]; omega
-        · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hsupp
-          rcases hsupp with ⟨_, ⟨rfl, rfl⟩, rfl⟩
-          exact ⟨hinv, Nat.le_add_right _ _⟩
+        · exact ⟨hinv, Nat.le_add_right _ _⟩
       | spend sr =>
-        rw [hreq] at hsupp hDec; dsimp only at hsupp
+        rw [hreq] at hDec
         obtain ⟨hm1L, hm2L⟩ := bindingSpend_wordTag_len_le hL.1 hL.2.1 hDec hComB
-        split_ifs at hsupp
-        · rw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hsupp
-          rcases hsupp with ⟨⟨y₁, ro₁⟩, hy₁, hrest⟩
-          rcases lookupOrSampleWord_support hinv hy₁ with ⟨_, hro₁Inv, hro₁L⟩
-          split_ifs at hrest
-          · simp only [ProbComp.eval_bind, PMF.mem_support_bind_iff, ProbComp.eval_pure,
-              PMF.mem_support_pure_iff, Prod.mk.injEq] at hrest
-            rcases hrest with ⟨⟨y₂, ro₂⟩, hy₂, ⟨xOpt, inv₁⟩, hx, _, ⟨rfl, rfl⟩, rfl⟩
-            rcases lookupOrSampleWord_support hro₁Inv hy₂ with ⟨hy₂L, hro₂Inv, hro₂L⟩
-            have hinvL := lazyInvertWord_support (hInvOf y₂ hy₂L) hx
-            have haccL := AnonymousToken.length_encList_append_singleton
-              AnonymousToken.Conservation.encWordRequest accepted (.spend sr)
-            have hroTot := (hro₂L.trans (Nat.add_le_add_right hro₁L _)).trans_eq
-              (Nat.add_assoc _ _ _)
-            refine ⟨hro₂Inv, (hPairGrowth _ _ _ _ _ _ hroTot hinvL haccL.le).trans ?_⟩
-            change _ ≤ _ + polyG L; dsimp only [polyG]; omega
-          · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hrest
-            rcases hrest with ⟨_, ⟨rfl, rfl⟩, rfl⟩
-            refine ⟨hro₁Inv, (hPairGrowth _ _ _ _ 0 0 hro₁L le_rfl le_rfl).trans ?_⟩
-            change _ ≤ _ + polyG L; dsimp only [polyG]; omega
-        · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hsupp
-          rcases hsupp with ⟨_, ⟨rfl, rfl⟩, rfl⟩
-          exact ⟨hinv, Nat.le_add_right _ _⟩
-    · simp only [↓reduceIte, ProbComp.eval_bind, PMF.mem_support_bind_iff, ProbComp.eval_pure,
-        PMF.mem_support_pure_iff, Prod.mk.injEq] at hsupp
-      rcases hsupp with ⟨⟨y, ro₁⟩, hy, _, ⟨rfl, rfl⟩, rfl⟩
-      rcases lookupOrSampleWord_support hinv hy with ⟨_, hroInv, hroL⟩
+        supp_cases hsupp [detBindingHandlerWord, hreq, apply_ite ProbComp.eval,
+          Bool.false_eq_true, Prod.exists]
+        · rcases lookupOrSampleWord_support hinv ‹_› with ⟨_, hro₁Inv, hro₁L⟩
+          rcases lookupOrSampleWord_support hro₁Inv ‹_› with ⟨hy₂L, hro₂Inv, hro₂L⟩
+          have hinvL := lazyInvertWord_support (hInvOf _ hy₂L) ‹_›
+          have haccL := AnonymousToken.length_encList_append_singleton
+            AnonymousToken.Conservation.encWordRequest accepted (.spend sr)
+          have hroTot := (hro₂L.trans (Nat.add_le_add_right hro₁L _)).trans_eq
+            (Nat.add_assoc _ _ _)
+          refine ⟨hro₂Inv, (hPairGrowth _ _ _ _ _ _ hroTot hinvL haccL.le).trans ?_⟩
+          change _ ≤ _ + polyG L; dsimp only [polyG]; omega
+        · rcases lookupOrSampleWord_support hinv ‹_› with ⟨_, hro₁Inv, hro₁L⟩
+          refine ⟨hro₁Inv, (hPairGrowth _ _ _ _ 0 0 hro₁L le_rfl le_rfl).trans ?_⟩
+          change _ ≤ _ + polyG L; dsimp only [polyG]; omega
+        · exact ⟨hinv, Nat.le_add_right _ _⟩
+    · supp_cases hsupp [detBindingHandlerWord, apply_ite ProbComp.eval, Prod.exists]
+      rcases lookupOrSampleWord_support hinv ‹_› with ⟨_, hroInv, hroL⟩
       refine ⟨hroInv, (hPairGrowth _ _ _ _ 0 0 hroL le_rfl le_rfl).trans ?_⟩
       change _ ≤ _ + polyG L; dsimp only [polyG]; omega
   exact isPPTOn_bindingReduction_of_run cacheEnc sys hcom A ([], [])
@@ -908,21 +898,10 @@ theorem isPPT_saltedCommitmentBindingReductionWord (sys : WordTrapdoorPreimageSy
     rintro ⟨⟨n, ck⟩, ⟨pk, sk⟩⟩ ⟨isHash, word⟩ ⟨roCache, accepted⟩ hinv ⟨out, ⟨ro', acc'⟩⟩ hsupp
     dsimp only at hinv
     let L := (encProd bindingCallerEnc encBits (((n, ck), (pk, sk)), word)).length
-    have hL : n ≤ L ∧ ck.length ≤ L ∧ pk.length ≤ L ∧ sk.length ≤ L ∧ word.length ≤ L := by
-      dsimp only [L, bindingCallerEnc, AnonymousToken.encParamInput]; enc_len
-    have htLen : sys.targetLen n ≤ cT * (L + 1) ^ dT := by
-      have h := hTB n
-      simp only [encUnary_apply, List.length_replicate] at h
-      exact h.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _))
+    obtain ⟨hL, htLen, hDec⟩ := bindingCaller_step_bounds (L := L) hTB hDecB rfl
     have hsLen : saltLen n ≤ cS * (L + 1) ^ dS := by
       have h := hSB n
       simp only [encUnary_apply, List.length_replicate] at h
-      exact h.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _))
-    have hDec : (AnonymousToken.Conservation.encWordRequest
-        (AnonymousToken.Conservation.wordRequestDecoder.decode word)).length ≤
-        cDec * (L + 1) ^ dDec := by
-      have h := hDecB word
-      simp only [encBits_apply] at h
       exact h.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _))
     have hPairGrowth (r₁ a₁ Δr Δa : _)
         (hr : (encList (encProd encBits encBits) r₁).length ≤
@@ -931,70 +910,41 @@ theorem isPPT_saltedCommitmentBindingReductionWord (sys : WordTrapdoorPreimageSy
           (encList AnonymousToken.Conservation.encWordRequest accepted).length + Δa) :
         (stateEnc (r₁, a₁)).length ≤ (stateEnc (roCache, accepted)).length + (2 * Δr + Δa) := by
       dsimp only [stateEnc, cacheEnc]; enc_len [length_encProd]
-    dsimp only [saltedBindingHandlerWord] at hsupp
     cases isHash
-    · simp only [Bool.false_eq_true, ↓reduceIte] at hsupp
-      cases hreq : AnonymousToken.Conservation.wordRequestDecoder.decode word with
+    · cases hreq : AnonymousToken.Conservation.wordRequestDecoder.decode word with
       | issue ir =>
-        rw [hreq] at hsupp hDec; dsimp only at hsupp
+        rw [hreq] at hDec
         have htag := bindingIssue_wordTag_len_le hDec
-        split_ifs at hsupp
-        · simp only [ProbComp.eval_bind, PMF.mem_support_bind_iff, ProbComp.eval_pure,
-            PMF.mem_support_pure_iff, Prod.mk.injEq] at hsupp
-          rcases hsupp with ⟨r, hr, ⟨y, ro₁⟩, hy, _, _, _, rfl, rfl⟩
-          have hrLen : r.length = saltLen n := support_sampleList_length hr
-          rcases lookupOrSampleWord_support hinv hy with ⟨_, hroInv, hroL⟩
+        supp_cases hsupp [saltedBindingHandlerWord, hreq, apply_ite ProbComp.eval,
+          Bool.false_eq_true, Prod.exists, BitString.eval_sampleList,
+          BitString.mem_support_uniformList_iff]
+        · rcases lookupOrSampleWord_support hinv ‹_› with ⟨_, hroInv, hroL⟩
           have haccL := AnonymousToken.length_encList_append_singleton
             AnonymousToken.Conservation.encWordRequest accepted (.issue ir)
-          have hqL : (encProd encBits encBits
-              (AnonymousToken.Conservation.wordTag ir.commitment 0, r)).length ≤
-              4 * (cDec * (L + 1) ^ dDec) + saltLen n + 3 := by enc_len
           refine ⟨hroInv, (hPairGrowth _ _ _ _ hroL haccL.le).trans ?_⟩
-          change _ ≤ _ + polyG L; dsimp only [polyG]; omega
-        · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hsupp
-          rcases hsupp with ⟨_, rfl, rfl⟩
-          exact ⟨hinv, Nat.le_add_right _ _⟩
+          change _ ≤ _ + polyG L; dsimp only [polyG]; enc_len
+        · exact ⟨hinv, Nat.le_add_right _ _⟩
       | spend sr =>
-        rw [hreq] at hsupp hDec; dsimp only at hsupp
+        rw [hreq] at hDec
         obtain ⟨hm1L, hm2L⟩ := bindingSpend_wordTag_len_le hL.1 hL.2.1 hDec hComB
-        split_ifs at hsupp
-        · rw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hsupp
-          rcases hsupp with ⟨⟨y₁, ro₁⟩, hy₁, hrest⟩
-          rcases lookupOrSampleWord_support hinv hy₁ with ⟨_, hro₁Inv, hro₁L⟩
-          have hq1L : (encProd encBits encBits
-              (AnonymousToken.Conservation.wordTag
-                (com n ck sr.inputNote.nullifier sr.inputNote.context
-                  sr.inputNote.credit sr.oldOpening) sr.inputNote.refund,
-                (parseSaltedSigWord (saltLen n) sr.signature).1)).length ≤
-              4 * (cCom * (8 * L + 8 * (cDec * (L + 1) ^ dDec) + 20) ^ dCom) +
-                2 * (cDec * (L + 1) ^ dDec) + saltLen n + 5 := by
-            have hsp := parseSaltedSigWord_length (saltLen n) sr.signature; enc_len
-          split_ifs at hrest
-          · simp only [ProbComp.eval_bind, PMF.mem_support_bind_iff, ProbComp.eval_pure,
-              PMF.mem_support_pure_iff, Prod.mk.injEq] at hrest
-            rcases hrest with ⟨r, hr, ⟨y₂, ro₂⟩, hy₂, _, _, _, rfl, rfl⟩
-            have hrLen : r.length = saltLen n := support_sampleList_length hr
-            rcases lookupOrSampleWord_support hro₁Inv hy₂ with ⟨_, hro₂Inv, hro₂L⟩
-            have haccL := AnonymousToken.length_encList_append_singleton
-              AnonymousToken.Conservation.encWordRequest accepted (.spend sr)
-            have hq2L : (encProd encBits encBits
-                (AnonymousToken.Conservation.wordTag sr.changeCommitment sr.refund, r)).length ≤
-                4 * (cDec * (L + 1) ^ dDec) + saltLen n + 3 := by enc_len
-            have hroTot := (hro₂L.trans (Nat.add_le_add_right hro₁L _)).trans_eq
-              (Nat.add_assoc _ _ _)
-            refine ⟨hro₂Inv, (hPairGrowth _ _ _ _ hroTot haccL.le).trans ?_⟩
-            change _ ≤ _ + polyG L; dsimp only [polyG]; omega
-          · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hrest
-            rcases hrest with ⟨_, rfl, rfl⟩
-            refine ⟨hro₁Inv, (hPairGrowth _ _ _ 0 hro₁L le_rfl).trans ?_⟩
-            change _ ≤ _ + polyG L; dsimp only [polyG]; omega
-        · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hsupp
-          rcases hsupp with ⟨_, rfl, rfl⟩
-          exact ⟨hinv, Nat.le_add_right _ _⟩
-    · simp only [↓reduceIte, ProbComp.eval_bind, PMF.mem_support_bind_iff, ProbComp.eval_pure,
-        PMF.mem_support_pure_iff, Prod.mk.injEq] at hsupp
-      rcases hsupp with ⟨⟨y, ro₁⟩, hy, _, rfl, rfl⟩
-      rcases lookupOrSampleWord_support hinv hy with ⟨_, hroInv, hroL⟩
+        have hsp := parseSaltedSigWord_length (saltLen n) sr.signature
+        supp_cases hsupp [saltedBindingHandlerWord, hreq, apply_ite ProbComp.eval,
+          Bool.false_eq_true, Prod.exists, BitString.eval_sampleList,
+          BitString.mem_support_uniformList_iff]
+        · rcases lookupOrSampleWord_support hinv ‹_› with ⟨_, hro₁Inv, hro₁L⟩
+          rcases lookupOrSampleWord_support hro₁Inv ‹_› with ⟨_, hro₂Inv, hro₂L⟩
+          have haccL := AnonymousToken.length_encList_append_singleton
+            AnonymousToken.Conservation.encWordRequest accepted (.spend sr)
+          have hroTot := (hro₂L.trans (Nat.add_le_add_right hro₁L _)).trans_eq
+            (Nat.add_assoc _ _ _)
+          refine ⟨hro₂Inv, (hPairGrowth _ _ _ _ hroTot haccL.le).trans ?_⟩
+          change _ ≤ _ + polyG L; dsimp only [polyG]; enc_len
+        · rcases lookupOrSampleWord_support hinv ‹_› with ⟨_, hro₁Inv, hro₁L⟩
+          refine ⟨hro₁Inv, (hPairGrowth _ _ _ 0 hro₁L le_rfl).trans ?_⟩
+          change _ ≤ _ + polyG L; dsimp only [polyG]; enc_len
+        · exact ⟨hinv, Nat.le_add_right _ _⟩
+    · supp_cases hsupp [saltedBindingHandlerWord, apply_ite ProbComp.eval, Prod.exists]
+      rcases lookupOrSampleWord_support hinv ‹_› with ⟨_, hroInv, hroL⟩
       refine ⟨hroInv, (hPairGrowth _ _ _ 0 hroL le_rfl).trans ?_⟩
       change _ ≤ _ + polyG L; dsimp only [polyG]; omega
   exact isPPTOn_bindingReduction_of_run cacheEnc sys hcom A []

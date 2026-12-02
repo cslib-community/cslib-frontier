@@ -22,6 +22,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.OptionMatch
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Word-level target forger for extracted-ROM VOLE-ACT credit conservation
@@ -143,7 +144,6 @@ abbrev WordSpendReq :=
 
 attribute [local fun_prop]
   AnonymousToken.Conservation.computableInPolyTime_findNoteForgery
-  AnonymousToken.Conservation.computableInPolyTime_requestOutputPayload
 
 attribute [local aesop safe apply (rule_sets := [PolyTime])] ComputableInPolyTime.bool_and'
 
@@ -155,7 +155,6 @@ private theorem computableInPolyTime_decide_eq_nat {γ : Type} {encIn : γ ↪ L
     ComputableInPolyTime (fun x => decide (f x = g x)) encIn encBool :=
   ComputableInPolyTime.decide_eq' hf hg
 
-@[local fun_prop]
 private theorem computableInPolyTime_reqToSpendDefault :
     ComputableInPolyTime reqToSpendDefault AnonymousToken.Conservation.encWordRequest
       AnonymousToken.Conservation.encSpendRequest :=
@@ -429,29 +428,14 @@ theorem isOraclePPTOn_romTargetForgerWord {sigBound : ℕ → ℕ → ℕ} {dige
         simpa only [hr, encBits_apply] using hbound reqWord
       dsimp only [AnonymousToken.Conservation.encRequestLog, growth] at hlen ⊢
       omega
-    simp only [romTargetForgerHandlerWord] at hres
-    split_ifs at hres with hIs
-    · rcases by simpa [OracleComp.support] using hres with ⟨_, _, rfl⟩
+    cases isHash
+    · cases hr : AnonymousToken.Conservation.wordRequestDecoder.decode reqWord <;>
+      · supp_cases hres [romTargetForgerHandlerWord, hr, OracleComp.support,
+          ProbOracleComp.supportWith_query]
+        all_goals first | exact Nat.le_add_right _ _ | exact happ _ hr
+    · supp_cases hres [romTargetForgerHandlerWord, OracleComp.support,
+        ProbOracleComp.supportWith_query]
       exact Nat.le_add_right _ _
-    · cases hr : AnonymousToken.Conservation.wordRequestDecoder.decode reqWord with
-      | issue ir =>
-        rw [hr] at hres; dsimp only at hres
-        split_ifs at hres
-        · rcases by simpa [OracleComp.support] using hres with ⟨_, _, rfl⟩
-          exact happ (.issue ir) hr
-        · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hres
-          exact Nat.le_add_right _ _
-      | spend sr =>
-        rw [hr] at hres; dsimp only at hres
-        split_ifs at hres
-        · rcases OracleComp.mem_supportWith_bind_iff.mp hres with ⟨_, _, hif⟩
-          split_ifs at hif
-          · rcases by simpa [OracleComp.support] using hif with ⟨_, _, rfl⟩
-            exact happ (.spend sr) hr
-          · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hif
-            exact Nat.le_add_right _ _
-        · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hres
-          exact Nat.le_add_right _ _
   let postFn : (ℕ × List Bool × List Bool) → List Bool × List WordConservationRequest →
       List Bool × List Bool :=
     fun caller res =>
