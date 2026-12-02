@@ -3675,6 +3675,7 @@ public import CslibFrontier.Foundations.Analysis.SpecialFunctions.SmoothSwitch
 public import CslibFrontier.Computability.PointerMachine.Symbols
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.PaddedCount
 public import CslibFrontier.Computability.MCSP.MultiNPHard.Window
+public import CslibFrontier.Computability.Circuit.Boolean.Formula.PseudorandomShrinkage
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Word.CompilePolyTime
 public import CslibFrontier.Logics.FirstOrder.Raw.Levels
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Basic
@@ -7722,6 +7723,7 @@ public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Com
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Scan
 public import CslibFrontier.Algorithms.Lean.TreeDecomposition.BagMask
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NisanGenerator
+public import CslibFrontier.Computability.Circuit.Boolean.Formula.PseudorandomShrinkage.Averaging
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.DemoteStepRealize
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.LTF
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Probabilistic
