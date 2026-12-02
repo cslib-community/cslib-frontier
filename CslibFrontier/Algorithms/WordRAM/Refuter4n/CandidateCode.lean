@@ -282,14 +282,11 @@ private theorem exec_freeLoop {w N d F i : ℕ} (x : Data 48) (hN : x.regs SReg.
       rcases hs : (List.range k).foldl (freeStep d F) (0, i) with ⟨W, Y⟩
       rw [hs] at hWz hYz b₁ b₂ c₁ c₂ hstep
       rw [freeStep_words F W k b₂] at c₁ c₂ hstep
-      have hH : (F >>> k) &&& 1 ≤ 1 := Nat.and_le_right
-      have hT : (Y >>> (d - 1)) &&& ((F >>> k) &&& 1) ≤ 1 := Nat.and_le_right.trans hH
       have hd1 : (2 : ℕ) ^ d ≤ 2 ^ w :=
         (Nat.pow_le_pow_right (by decide) (Nat.le_succ d)).trans hdw2
-      have f₁ : Fits w (F >>> k) := (Nat.shiftRight_le _ _).trans_lt hFw
-      have f₂ : Fits w ((F >>> k) &&& 1) := hf1.of_le hH
-      have f₃ : Fits w (Y >>> (d - 1)) := ((Nat.shiftRight_le _ _).trans_lt b₂).trans_le hd1
-      have f₄ : Fits w ((Y >>> (d - 1)) &&& ((F >>> k) &&& 1)) := hf1.of_le hT
+      have hNw' : N < 2 ^ w := Nat.lt_of_lt_of_le Nat.lt_two_pow_self hNw
+      have hH : (F >>> k) &&& 1 ≤ 1 := Nat.and_le_right
+      have hT : (Y >>> (d - 1)) &&& ((F >>> k) &&& 1) ≤ 1 := Nat.and_le_right.trans hH
       have f₅ : Fits w (((Y >>> (d - 1)) &&& ((F >>> k) &&& 1)) <<< k) := by
         refine Nat.lt_of_le_of_lt ?_ (Nat.lt_of_lt_of_le
           (Nat.pow_lt_pow_right (by decide : 1 < 2) hlt) hNw)
@@ -301,19 +298,10 @@ private theorem exec_freeLoop {w N d F i : ℕ} (x : Data 48) (hN : x.regs SReg.
         rw [Nat.shiftLeft_eq, pow_succ]
         exact Nat.mul_lt_mul_of_lt_of_le b₂
           ((Nat.pow_le_pow_right (by decide) hH).trans (by simp)) (by decide)
-      have f₈ : Fits w ((Y <<< ((F >>> k) &&& 1)) &&& (2 ^ d - 1)) := c₂.trans_le hd1
-      have f₉ : Fits w (k + 1) := Nat.lt_of_le_of_lt (Nat.succ_le_of_lt hlt)
-        (Nat.lt_of_lt_of_le Nat.lt_two_pow_self hNw)
       refine WP.exists_execWithin ?_
-      wram_exec [freeBody, kF, k1, kd, km, hk, hWz, hYz, f₁, f₂, f₃, f₄, f₅, f₆, f₇, f₈, f₉]
-      refine ⟨⟨hmz, ?_, ?_, fun j h₁ h₂ h₃ h₄ h₅ => ?_⟩, by wram_simp⟩
-      · wram_simp
-        rw [hstep]
-      · wram_simp
-        rw [hstep]
-      · rw [← hr j h₁ h₂ h₃ h₄ h₅]
-        fin_cases j <;> first | exact absurd rfl h₁ | exact absurd rfl h₂ | exact absurd rfl h₃ |
-          exact absurd rfl h₄ | exact absurd rfl h₅ | wram_simp)
+      wram_exec [freeBody, kF, k1, kd, km, hk, hWz, hYz, f₅, f₆, f₇]
+      exact ⟨⟨hmz, by wram_simp [hstep], by wram_simp [hstep], fun j h₁ h₂ h₃ h₄ h₅ => by
+        wram_simp [hr j h₁ h₂ h₃ h₄ h₅]⟩, by wram_simp⟩)
     (x := x) (by rw [hx]; exact Nat.zero_le _)
     ⟨rfl, by rw [hx, hW]; rfl, by rw [hx, hY]; rfl, fun _ _ _ _ _ _ => rfl⟩
   exact ⟨y, ey.mono (by rw [hx]; omega), my, Wy, ry⟩
@@ -446,14 +434,10 @@ private theorem exec_assignCode (d : ℕ) {w N i : ℕ} {W : FamilyWords} (x : D
       y.mem = x.mem ∧ y.regs pOne = 1 ∧ y.regs fDm1 = d - 1 ∧ y.regs fMask = 2 ^ d - 1 ∧
       y.regs pLim = N + 1 ∧ y.regs fX = 0 ∧ y.regs fW = 0 ∧ y.regs fY = i ∧
       ∀ j : Fin 48, 12 ≤ j.val → y.regs j = x.regs j := by
-    have f₁ : Fits w 1 := Nat.one_lt_two_pow (by omega)
-    have f₂ : Fits w (d - 1) := Nat.lt_of_le_of_lt (Nat.sub_le _ _)
-      (Nat.lt_of_lt_of_le Nat.lt_two_pow_self hdw2.le)
-    have f₃ : Fits w (2 ^ d - 1) := Nat.lt_of_le_of_lt (Nat.sub_le _ _) hdw2
-    have f₄ : Fits w (N + 1) := Nat.lt_of_lt_of_le Nat.lt_two_pow_self hNw1
-    have f₅ : Fits w 0 := Nat.two_pow_pos w
+    have hdw' : d < 2 ^ w := Nat.lt_of_lt_of_le Nat.lt_two_pow_self hdw2.le
+    have hNw' : N + 1 < 2 ^ w := Nat.lt_of_lt_of_le Nat.lt_two_pow_self hNw1
     refine WP.exists_execWithin ?_
-    wram_exec [candInit, hN, hidx, f₁, f₂, f₃, f₄, f₅]
+    wram_exec [candInit, hN, hidx]
     exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
       by wram_simp, by wram_simp, fun j hj => by
         fin_cases j <;> first | exact absurd hj (by decide) | wram_simp⟩
@@ -472,52 +456,28 @@ private theorem exec_assignCode (d : ℕ) {w N i : ℕ} {W : FamilyWords} (x : D
     have kfix : y₂.regs SReg.fixed = W.fixed := by regs_frame
     have kN : y₂.regs SReg.argN = N := by regs_frame
     have k1 : y₂.regs pOne = 1 := by regs_frame
-    have f₁ : Fits w (W.fixed ||| freeScan N d W.free i) := hbase.trans_le hNw
-    have f₂ : Fits w (1 <<< N) := by
-      rw [Nat.one_shiftLeft]
-      exact Nat.pow_lt_pow_right (by decide) (by omega)
-    have f₃ : Fits w (W.fixed ||| freeScan N d W.free i ||| 1 <<< N) := by
-      rw [Nat.one_shiftLeft]
-      exact (Nat.or_lt_two_pow (hbase.trans (Nat.pow_lt_pow_right (by decide) (by omega)))
-        (Nat.pow_lt_pow_right (by decide) (by omega))).trans_le hNw1
     refine WP.exists_execWithin ?_
-    wram_exec [candMid, kfix, kN, k1, W₂, f₁, f₂, f₃]
+    wram_exec [candMid, kfix, kN, k1, W₂]
     exact ⟨rfl, by wram_simp; rw [Nat.one_shiftLeft]; rfl, by wram_simp; rfl,
       fun j h₁ h₂ h₃ => by
         fin_cases j <;> first | exact absurd rfl h₁ | exact absurd rfl h₂ | exact absurd rfl h₃ |
           wram_simp⟩
   have hbase' : W.base N d i < 2 ^ N := hbase
-  have hS : W.base N d i ||| 2 ^ N < 2 ^ w :=
-    (Nat.or_lt_two_pow (hbase'.trans (Nat.pow_lt_pow_right (by decide) (by omega)))
-      (Nat.pow_lt_pow_right (by decide) (by omega))).trans_le hNw1
-  have keep₃ : ∀ j : Fin 48, 18 ≤ j.val → y₃.regs j = x.regs j := fun j hj => by
-    rw [r₃ j (by rintro rfl; revert hj; decide) (by rintro rfl; revert hj; decide)
-        (by rintro rfl; revert hj; decide),
-      r₂ j (by rintro rfl; revert hj; decide) (by rintro rfl; revert hj; decide)
-        (by rintro rfl; revert hj; decide) (by rintro rfl; revert hj; decide)
-        (by rintro rfl; revert hj; decide),
-      r₁ j (by omega)]
   have o₃ : y₃.regs pOne = 1 := by regs_frame
   have l₃ : y₃.regs pLim = N + 1 := by regs_frame
   -- the second pin, then the first
   obtain ⟨y₄, e₄, m₄, H₄, r₄⟩ := exec_pinCode (w := w) (N := N) (.inr ⟨rfl, rfl⟩) y₃ S₃ H₃
-    (by regs_frame) (by regs_frame) l₃ o₃ hw hS
+    (by regs_frame) (by regs_frame) l₃ o₃ hw (by fits)
     (hbase'.trans_le hNw) (lp₂.trans_le hNw)
   have hV₄ : pinWord N (W.base N d i) (W.base N d i) W.pin₂ W.row₂ < 2 ^ N :=
     pinWord_lt hbase' lp₂
-  have keep₄ : ∀ j : Fin 48, 18 ≤ j.val → y₄.regs j = x.regs j := fun j hj => by
-    rw [r₄ j (by rintro rfl; revert hj; decide) (by rintro rfl; revert hj; decide)
-        (by rintro rfl; revert hj; decide) (by rintro rfl; revert hj; decide)
-        (by rintro rfl; revert hj; decide) (by rintro rfl; revert hj; decide), keep₃ j hj]
   obtain ⟨y₅, e₅, m₅, H₅, r₅⟩ := exec_pinCode (w := w) (N := N) (.inl ⟨rfl, rfl⟩) y₄
     (by regs_frame) H₄ (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
-    hw hS (hV₄.trans_le hNw) (lp₁.trans_le hNw)
+    hw (by fits) (hV₄.trans_le hNw) (lp₁.trans_le hNw)
   refine ⟨y₅, (e₁.seq (e₂.seq (e₃.seq (e₄.seq e₅)))).mono (by omega),
     by rw [m₅, m₄, m₃, m₂, m₁], H₅, pinWord_lt hV₄ lp₁, by regs_frame, by regs_frame,
-    fun j hj => ?_⟩
-  rw [r₅ j (by rintro rfl; revert hj; decide) (by rintro rfl; revert hj; decide)
-        (by rintro rfl; revert hj; decide) (by rintro rfl; revert hj; decide)
-        (by rintro rfl; revert hj; decide) (by rintro rfl; revert hj; decide), keep₄ j hj]
+    fun j hj => by
+      rw [r₅ j, r₄ j, r₃ j, r₂ j, r₁ j (by omega)] <;> rintro rfl <;> revert hj <;> decide⟩
 
 /-! ### The point word -/
 
