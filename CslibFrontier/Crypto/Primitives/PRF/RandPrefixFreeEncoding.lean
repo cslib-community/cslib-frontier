@@ -11,7 +11,9 @@ public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.Data.BitString.Pad10Star
 import CslibFrontier.Foundations.Data.List.ModifyLast
 public import Cslib.Probability.PMF
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Uniform
+import Mathlib.Data.Finset.Powerset
 
 /-!
 # Randomized prefix-free encodings
@@ -113,6 +115,52 @@ theorem of_card_le [Fintype K] [Nonempty K] [DecidableEq X] (hne : ∀ k m, rpf 
   rw [Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype, div_eq_mul_inv]
   gcongr
   exact_mod_cast hc m₀ m₁ hm
+
+/-- Union-bound step toward the ideal game in [BonehShoup2023], v0.6, equation (6.26),
+printed p. 238. Draw a set of at most `Q` distinct messages and independently draw the encoding
+key. The probability that some pair has prefix-compatible encodings is at most
+`(Q.choose 2) * ε`. The transcript law may be arbitrary. This bounds the event once independence
+has been established in the PRF game. -/
+theorem prob_prefixCompatible_of_independent_messages_le (h : IsRandPrefixFreeEncoding seed rpf ε)
+    (messages : PMF (Finset M)) (Q : ℕ) (hQ : ∀ s ∈ messages.support, s.card ≤ Q) :
+    (messages.bind fun s => seed.map (s, ·)).toOuterMeasure
+      {outcome | ∃ a ∈ outcome.1, ∃ b ∈ outcome.1, a ≠ b ∧
+        PrefixCompatible (rpf outcome.2 a) (rpf outcome.2 b)} ≤ (Q.choose 2 : ℝ≥0∞) * ε := by
+  classical
+  rw [PMF.toOuterMeasure_bind_apply]
+  refine Cslib.Probability.PMF.tsum_mul_le_of_support messages fun s hs => ?_
+  rw [PMF.toOuterMeasure_map_apply]
+  let events (pair : Finset M) : Set K :=
+    {k | ∃ a ∈ pair, ∃ b ∈ pair, a ≠ b ∧ PrefixCompatible (rpf k a) (rpf k b)}
+  have hcover : {k | ∃ a ∈ s, ∃ b ∈ s, a ≠ b ∧ PrefixCompatible (rpf k a) (rpf k b)} ⊆
+      ⋃ pair ∈ s.powersetCard 2, events pair := by
+    rintro k ⟨a, ha, b, hb, hne, hp⟩
+    have hsub : ({a, b} : Finset M) ⊆ s := Finset.insert_subset_iff.mpr
+      ⟨ha, Finset.singleton_subset_iff.mpr hb⟩
+    exact Set.mem_iUnion₂.mpr ⟨{a, b},
+      Finset.mem_powersetCard.mpr ⟨hsub, Finset.card_pair hne⟩,
+      a, by simp, b, by simp, hne, hp⟩
+  have hpair (pair : Finset M) (hp : pair ∈ s.powersetCard 2) :
+      seed.toOuterMeasure (events pair) ≤ ε := by
+    obtain ⟨a, b, hab, rfl⟩ := Finset.card_eq_two.mp (Finset.mem_powersetCard.mp hp).2
+    refine (MeasureTheory.measure_mono ?_).trans (h.prob_le hab)
+    rintro k ⟨x, hx, y, hy, hxy, hpre⟩
+    simp only [Finset.mem_insert, Finset.mem_singleton] at hx hy
+    rcases hx with rfl | rfl <;> rcases hy with rfl | rfl
+    · exact (hxy rfl).elim
+    · exact hpre
+    · exact (prefixCompatible_comm _ _).mp hpre
+    · exact (hxy rfl).elim
+  exact ((MeasureTheory.measure_mono hcover).trans
+    (MeasureTheory.measure_biUnion_finset_le _ _)).trans (calc
+      ∑ pair ∈ s.powersetCard 2, seed.toOuterMeasure (events pair) ≤
+          ∑ _pair ∈ s.powersetCard 2, ε := Finset.sum_le_sum hpair
+      _ = (s.card.choose 2 : ℝ≥0∞) * ε := by
+        rw [Finset.sum_const, nsmul_eq_mul, Finset.card_powersetCard]
+      _ ≤ (Q.choose 2 : ℝ≥0∞) * ε := by
+        have hcard : (s.card.choose 2 : ℝ≥0∞) ≤ Q.choose 2 := by
+          exact_mod_cast Nat.choose_le_choose 2 (hQ s hs)
+        exact mul_le_mul_left hcard ε)
 
 end IsRandPrefixFreeEncoding
 
