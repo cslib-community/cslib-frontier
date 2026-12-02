@@ -193,7 +193,7 @@ example (step : List Bool → ProbComp (List Bool))
     (hgrowth : ∀ state next, next ∈ (ProbComp.eval (step state)).support →
       next.length ≤ state.length + growth)
     (step2 : List Bool → List Bool → ProbComp (List Bool))
-    (hstep2 : IsPPTOn (encPair encBits encBits) encBits (fun pair => step2 pair.1 pair.2))
+    (hstep2 : IsPPTOn (encProd encBits encBits) encBits (fun pair => step2 pair.1 pair.2))
     (growth2 : List Bool → ℕ) (hpoly2 : PolyBounded List.length growth2)
     (hgrowth2 : ∀ word state next, next ∈ (ProbComp.eval (step2 word state)).support →
       next.length ≤ state.length + growth2 word) :
@@ -250,7 +250,7 @@ example : IsPPTOn encBits encBits implicationResult := by
 -- A local implication alone cannot launch raw search during nested preprocessing.
 example (h : RawAliasFull rawOnlyReverse encBits encBits →
     ComputableInPolyTime rawOnlyReverse encBits encBits) :
-    IsPPTOn (encPair encBits encBool) encBits (fun p => consume rawOnlyReverse p.1) := by
+    IsPPTOn (encProd encBits encBool) encBits (fun p => consume rawOnlyReverse p.1) := by
   fail_if_success ppt
   exact consume_ppt (h rawOnlyReverse_tidy) |>.preprocess
     (ComputableInPolyTime.fst encBits encBool)
@@ -264,9 +264,9 @@ example (h : RawAliasFull rawOnlyReverse encBits encBits →
     (callback : List Bool → List Bool) (hcb : RawAliasFull callback encBits encBits) :
     IsPPTOn encBits encBits implicationResult ∧
     IsPPTOn encBits encBits (consume (family n)) ∧
-    IsPPTOn (encPair encBits encBool) encBits (fun p => consume callback p.1) ∧
-    IsPPTOn (encPair encBits encBool) encBits (fun p => consume (family n) p.1) ∧
-    IsPPTOn (encPair encBits encBool) encBits (fun p => consume rawOnlyReverse p.1) := by
+    IsPPTOn (encProd encBits encBool) encBits (fun p => consume callback p.1) ∧
+    IsPPTOn (encProd encBits encBool) encBits (fun p => consume (family n) p.1) ∧
+    IsPPTOn (encProd encBits encBool) encBits (fun p => consume rawOnlyReverse p.1) := by
   refine ⟨?_, by ppt, by ppt, by ppt, ?_⟩
   · fail_if_success (clear hf; ppt)
     ppt
@@ -284,13 +284,13 @@ private meta def scanTwoLocalCallbacks : Aesop.RuleTac := fun input => do
   return result
 
 example (test : List Bool × Bool × ℕ → Bool) (list : List Bool × Bool → List ℕ)
-    (_hu : ComputableInPolyTime test (encPair encBits (encPair encBool encUnary)) encBool)
-    (_hb : ComputableInPolyTime test (encPair encBits (encPair encBool encNat)) encBool)
-    (_hlu : ComputableInPolyTime list (encPair encBits encBool) (encList encUnary))
-    (_hlb : ComputableInPolyTime list (encPair encBits encBool) (encList encNat)) :
+    (_hu : ComputableInPolyTime test (encProd encBits (encProd encBool encUnary)) encBool)
+    (_hb : ComputableInPolyTime test (encProd encBits (encProd encBool encNat)) encBool)
+    (_hlu : ComputableInPolyTime list (encProd encBits encBool) (encList encUnary))
+    (_hlb : ComputableInPolyTime list (encProd encBits encBool) (encList encNat)) :
     ComputableInPolyTime
       (fun pair : List Bool × Bool => (list pair).any fun i => test (pair.1, pair.2, i))
-      (encPair encBits encBool) encBool ∧
+      (encProd encBits encBool) encBool ∧
     ComputableInPolyTime
       (fun word : List Bool => [false, true].any fun bit => bit && word.isEmpty)
       encBits encBool := by

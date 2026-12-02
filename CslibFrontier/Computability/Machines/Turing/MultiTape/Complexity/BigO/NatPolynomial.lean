@@ -51,24 +51,24 @@ theorem nat_inO {β : Type} {encOut : β ↪ List Bool} {f : ℕ → β}
 /-- Every polynomial-time computation on a pair of binary naturals has time and space bounded
 by `O(a + b + 1)`, where `a` and `b` are their numeric values. -/
 theorem natPair_inO {β : Type} {encOut : β ↪ List Bool} {f : ℕ × ℕ → β}
-    (hf : ComputableInPolyTime f (encPair encNat encNat) encOut) :
-    ComputableInO f (encPair encNat encNat) encOut (fun p => p.1 + p.2)
+    (hf : ComputableInPolyTime f (encProd encNat encNat) encOut) :
+    ComputableInO f (encProd encNat encNat) encOut (fun p => p.1 + p.2)
       fun p => p.1 + p.2 := by
   obtain ⟨d, e, hf⟩ := hf.exists_degree
   obtain ⟨C, hC⟩ := exists_pow_length_encNat_le d
   have hbound (p : ℕ × ℕ) :
-      ((encPair encNat encNat p).length + 1) ^ d ≤ 3 ^ d * C * (p.1 + p.2 + 1) := by
+      ((encProd encNat encNat p).length + 1) ^ d ≤ 3 ^ d * C * (p.1 + p.2 + 1) := by
     have hleft : (encNat p.1).length ≤ (encNat (p.1 + p.2)).length := by
       simpa only [encNat_apply, Nat.size_eq_bits_len] using
         Nat.size_le_size (Nat.le_add_right p.1 p.2)
     have hright : (encNat p.2).length ≤ (encNat (p.1 + p.2)).length := by
       simpa only [encNat_apply, Nat.size_eq_bits_len] using
         Nat.size_le_size (Nat.le_add_left p.2 p.1)
-    have hlen : (encPair encNat encNat p).length + 1 ≤
+    have hlen : (encProd encNat encNat p).length + 1 ≤
         3 * ((encNat (p.1 + p.2)).length + 1) := by
-      rw [length_encPair]
+      rw [length_encProd]
       omega
-    calc ((encPair encNat encNat p).length + 1) ^ d
+    calc ((encProd encNat encNat p).length + 1) ^ d
         ≤ (3 * ((encNat (p.1 + p.2)).length + 1)) ^ d := Nat.pow_le_pow_left hlen d
       _ = 3 ^ d * ((encNat (p.1 + p.2)).length + 1) ^ d := mul_pow _ _ _
       _ ≤ 3 ^ d * (C * (p.1 + p.2 + 1)) := Nat.mul_le_mul_left _ (hC _)

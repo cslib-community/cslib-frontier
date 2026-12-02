@@ -79,14 +79,14 @@ private def verifier (i : ℕ) (p : Polynomial ℕ) (x : PrenexQBF × List Bool)
       []).headD false
 
 private theorem verifier_polyTime (i : ℕ) (p : Polynomial ℕ) :
-    ComputableInPolyTime (verifier i p) (encPair encPrenexQBF encBits) encBool := by
+    ComputableInPolyTime (verifier i p) (encProd encPrenexQBF encBits) encBool := by
   have htake : ComputableInPolyTime
       (fun x : PrenexQBF × List Bool =>
         takeBlocks (lengths i x.1 (p.eval (encPrenexQBF x.1).length)) x.2)
-      (encPair encPrenexQBF encBits) encBits := by
+      (encProd encPrenexQBF encBits) encBits := by
     have hp : ComputableInPolyTime
         (fun x : PrenexQBF × List Bool => p.eval (encPrenexQBF x.1).length)
-        (encPair encPrenexQBF encBits) encUnary :=
+        (encProd encPrenexQBF encBits) encUnary :=
       (unary_eval p).comp ((encoding_length encPrenexQBF).comp (fst _ _))
     unfold lengths
     simpa only [List.map_map, Function.comp_def] using computableInPolyTime_takeBlocks
@@ -130,7 +130,7 @@ private theorem verifier_spec (i : ℕ) (p : Polynomial ℕ)
 
 private theorem exists_verifier (i : ℕ) (q : Bool) :
     ∃ (ps : List (Polynomial ℕ)) (V : PrenexQBF × List Bool → Bool),
-      ps.length = i ∧ ComputableInPolyTime V (encPair encPrenexQBF encBits) encBool ∧
+      ps.length = i ∧ ComputableInPolyTime V (encProd encPrenexQBF encBits) encBool ∧
         IsAlternatingVerifier encPrenexQBF q ps V
           {a | a.WellFormed i ∧ (a.formula q).eval (fun _ => false) = true} := by
   have hlen : ComputableInPolyTime (fun a : PrenexQBF => a.blocks.flatten.length)

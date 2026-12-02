@@ -79,10 +79,10 @@ variable {σ : Signature} {U α : Type} [Finite σ.Op] [Finite U]
 private theorem polyTime_step (I : Interpretation σ U) (d : U) :
     ComputableInPolyTime (fun p : List U × (σ.Op × List ℕ) =>
       p.1 ++ [I p.2.1 fun a => p.2.2[a.val]?.elim d (p.1.getD · d)])
-      (encPair (encList eU) (Circuit.encGate eOp)) (encList eU) := by
+      (encProd (encList eU) (Circuit.encGate eOp)) (encList eU) := by
   have harg (i : ℕ) : ComputableInPolyTime (fun p : List U × (σ.Op × List ℕ) =>
       p.2.2[i]?.elim d (p.1.getD · d))
-      (encPair (encList eU) (Circuit.encGate eOp)) eU :=
+      (encProd (encList eU) (Circuit.encGate eOp)) eU :=
     optionElimWithInput (getElem? (snd _ _).snd' (const i)) (const d)
       (listGetD_binary d (fst _ _).fst' (snd _ _))
   exact listAppend' (.fst _ _) (cons' (finite_cases (tagEncoding := eOp)

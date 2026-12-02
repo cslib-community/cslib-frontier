@@ -146,7 +146,7 @@ theorem native_interpreter_typed :
     _ = PMF.pure ([9], [[], [7]]) := by
       simpa only [runInput] using CslibFrontierTests.OracleDescription.run_description
 
-/-- The actual runtime word charges the supplied description once, including the `encPair`
+/-- The actual runtime word charges the supplied description once, including the `encProd`
 framing overhead, and then the clock/input/reply-budget tail. -/
 theorem run_input_size_partition :
     runInputSize runInput =

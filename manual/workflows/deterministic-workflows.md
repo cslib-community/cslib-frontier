@@ -15,9 +15,9 @@ The input obligation in this excerpt is a polynomial-time certificate for `routi
 <!-- excerpt: deterministic-compose -->
 ```lean
 example (routine : ℕ × ℕ → ℕ)
-    (hroutine : ComputableInPolyTime routine (encPair encNat encNat) encNat) :
+    (hroutine : ComputableInPolyTime routine (encProd encNat encNat) encNat) :
     ComputableInPolyTime (fun p : ℕ × ℕ => routine (p.2, p.1))
-      (encPair encNat encNat) encNat := by polytime
+      (encProd encNat encNat) encNat := by polytime
 ```
 
 Prove certificates for opaque subroutines, then let `fun_prop` compose registered rules or use `polytime` for the richer certificate search. For an explicit `ComputableInDegree … 1 1` contract, import `CslibFrontier.Tactic.Degree` and use `degree`; the [degree workflow](../design-and-assurance/automation.md#preserve-explicit-polynomial-degrees) gives the complete checked client and its limits.

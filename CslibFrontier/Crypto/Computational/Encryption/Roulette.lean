@@ -283,7 +283,7 @@ private theorem isPPT_rouletteToDEMAdversary_choose {encIndex : Fin 37 ↪ List 
     Probability.IsPPT (encChoiceOut encIndex)
       (rouletteToDEMAdversary width A).choose := by
   have hsample :
-      IsPPTOn (encPair encUnary encBits) encNat
+      IsPPTOn (encProd encUnary encBits) encNat
         (fun p : ℕ × List Bool => ProbComp.sampleModNat (width p.1) 37) :=
     isPPTOn_sampleModNat (hwidth.comp (ComputableInPolyTime.fst encUnary encBits))
       (ComputableInPolyTime.const 37)
@@ -318,7 +318,7 @@ private theorem isPPT_rouletteToDEMAdversary_guess (width : ℕ → ℕ)
       ComputableInPolyTime
         (fun p : (ℕ × List Bool × List Bool) × RouletteBet =>
           (⟨p.1.2.1.length % 37, Nat.mod_lt _ (by decide)⟩ : Fin 37))
-        (encPair encGuessInput encBet) encFin37 :=
+        (encProd encGuessInput encBet) encFin37 :=
     (ComputableInPolyTime.unary_finMod (by decide : 0 < 37) encFin37).comp
       (ComputableInPolyTime.length_bits_comp (by fun_prop))
   simpa [rouletteToDEMAdversary] using hfirst.map_with

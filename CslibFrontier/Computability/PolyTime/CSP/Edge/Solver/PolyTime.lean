@@ -38,7 +38,7 @@ namespace Cslib.Complexity.CSP.EdgeSolver.Program
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Turing.MultiTapeTM
 
 /-- Current original occurrence bits are framed, followed by the stopped flag. -/
-abbrev encOptimizeState := encPair (encList encBool) encBool
+abbrev encOptimizeState := encProd (encList encBool) encBool
 
 private def checkedStep (F : CSP Table ℕ) (state : OptimizeState) : OptimizeState :=
   if state.2 then state else
@@ -46,13 +46,13 @@ private def checkedStep (F : CSP Table ℕ) (state : OptimizeState) : OptimizeSt
 
 private theorem poly_checkedStep : ComputableInPolyTime
     (fun p : CSP Table ℕ × OptimizeState => checkedStep p.1 p.2)
-    (encPair (encCSP encTable encNat) encOptimizeState) encOptimizeState := by
+    (encProd (encCSP encTable encNat) encOptimizeState) encOptimizeState := by
   unfold checkedStep
   have hm := EdgeForest.encInput_mk_deg.computableInPolyTime
   have hi := computableInPolyTime_safeImprove.comp
     (show ComputableInPolyTime
       (fun p : CSP Table ℕ × OptimizeState => EdgeForest.Input.mk p.1 p.2.1)
-      (encPair (encCSP encTable encNat) encOptimizeState) EdgeForest.encInput from by fun_prop)
+      (encProd (encCSP encTable encNat) encOptimizeState) EdgeForest.encInput from by fun_prop)
   fun_prop
 
 private theorem checkedStep_growth (F : CSP Table ℕ) (state : OptimizeState) :
@@ -68,7 +68,7 @@ private theorem checkedStep_growth (F : CSP Table ℕ) (state : OptimizeState) :
     | some out =>
       have hw := safeImprove_width ⟨F, bits⟩ hi
       simp only [checkedStep, Bool.false_eq_true, ↓reduceIte, hi, Option.elim_some,
-        encOptimizeState, length_encPair, length_encList_encBool, encBool_apply, List.length_cons,
+        encOptimizeState, length_encProd, length_encList_encBool, encBool_apply, List.length_cons,
         List.length_nil, occurrences_eq_map_incidenceList, List.length_map] at hw ⊢
       omega
 

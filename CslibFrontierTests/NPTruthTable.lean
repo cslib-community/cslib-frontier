@@ -61,7 +61,7 @@ example : SATᶜ ∈ coNP encCNF := by
 def wordOrReverse (p : List Bool × ℕ) : List Bool := if p.2 = 0 then p.1 else p.1.reverse
 
 theorem computableInPolyTime_wordOrReverse :
-    ComputableInPolyTime wordOrReverse (encPair encBits encUnary) encBits := by
+    ComputableInPolyTime wordOrReverse (encProd encBits encUnary) encBits := by
   unfold wordOrReverse
   fun_prop
 

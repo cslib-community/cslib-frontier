@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger
 
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Computability.LocallyDecodable.LinearTwoQuery
 import CslibFrontier.Computability.LocallyDecodable.LowerBound
 import CslibFrontier.Computability.LocallyDecodable.Smoothing
 
@@ -88,3 +89,29 @@ register_result "katz-trevisan-ldc-lower-bound" where
     4) nor two-query exponential lower bounds (#2929) are covered. Checked against Yekhanin2012 \
     (author draft LDC_now.pdf, §5.2, pp. 61–63; published monograph pagination unverified); \
     KatzTrevisan2000 theorem numbering and page locators remain unverified."
+
+register_result "gkst-linear-two-query-combinatorial-lemma" where
+  title := "Goldreich–Karloff–Schulman–Trevisan combinatorial lemma for linear 2-query decoding \
+    matchings"
+  topic := "codes"
+  sources := [
+    { paper := GoldreichKarloffSchulmanTrevisan2006,
+      theorem := "Lemma 3.3",
+      locator := "Section 3.2, p. 9 of ECCC TR01-080 (author copy dated November 14, 2001)" }
+  ]
+  theorems := [
+    Cslib.Code.linear_two_wldc_lower_bound
+  ]
+  scope := "Combinatorial matching-family lower bound for linear codes over ZMod 2: given a linear \
+    map C : (Fin k → ZMod 2) →ₗ[ZMod 2] (Fin n → ZMod 2) with 1 ≤ n admitting 2-uniform \
+    pairwise-disjoint families H i on Fin n whose edges linearly decode message bit i \
+    (∑ v ∈ e, C b v = b i for all b) and whose sizes satisfy δ * n * k ≤ ∑ i, (H i).card (the \
+    average-matching-size 'Furthermore' premise of Lemma 3.3, with Lean's k, n, δ matching GKST's \
+    n, m, γ), proves the sharp exponential bound 2 ^ (2 * δ * k) ≤ n for all real δ (sharpening \
+    GKST's stated 2 ^ (γ * n) by a factor of 2 in the exponent and attaining equality on the \
+    Hadamard code at δ = 1 / 2). Proved via Cslib.BitString.sum_mul_logb_add_sum_min_le. \
+    Formalizes Lemma 3.3 (Combinatorial Lemma) only; the full reduction from \
+    Cslib.Code.IsLocallyDecodable to linear 2-query matchings (GKST Lemmas 3.1–3.2, Corollary \
+    3.4, and Theorem 1.3) remains open under #2929. Checked against ECCC TR01-080 / author copy \
+    dated November 14, 2001 (§3.2, Lemma 3.3, p. 9; §§3.3–3.4, pp. 9–11); published journal \
+    pagination unverified."

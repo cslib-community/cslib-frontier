@@ -89,12 +89,12 @@ theorem isPPTOn_parityPredictionGame {f : List Bool → List Bool} {adversary : 
     (ComputableInPolyTime.fst encUnary encBits)).bind_with
   simpa only [bind_pure_comp, Function.comp_def] using (ha.preprocess
     (ComputableInPolyTime.fst encUnary encBits |>.comp
-      (ComputableInPolyTime.fst (encPair encUnary encBits) encBits))
+      (ComputableInPolyTime.fst (encProd encUnary encBits) encBits))
     (by fun_prop : ComputableInPolyTime (fun q : (ℕ × List Bool) × List Bool => f q.1.2 ++ q.2)
-      (encPair (encPair encUnary encBits) encBits) encBits)).map_with
+      (encProd (encProd encUnary encBits) encBits) encBits)).map_with
     (by fun_prop : ComputableInPolyTime
       (fun q : ((ℕ × List Bool) × List Bool) × Bool => q.2 == listDot q.1.1.2 q.1.2)
-      (encPair (encPair (encPair encUnary encBits) encBits) encBool) encBool)
+      (encProd (encProd (encProd encUnary encBits) encBits) encBool) encBool)
 
 /-- Sample one sign, one predictor seed and independent masks, then decode and check candidates. -/
 noncomputable def wordInverter (f : List Bool → List Bool)
@@ -112,17 +112,17 @@ theorem isPPT_wordInverter {f : List Bool → List Bool}
     (hf : ComputableInPolyTime f encBits encBits)
     (hevaluate : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool => evaluate p.1 p.2)
-      (encPair (encPair encUnary encBits) encBits) encBool)
+      (encProd (encProd encUnary encBits) encBits) encBool)
     (c d degree : ℕ) : IsPPT encBits (wordInverter f evaluate c d degree) := by
   have hdecode : ComputableInPolyTime
       (fun p : (((ℕ × List Bool) × Bool) × List Bool) × List Bool =>
         wordDecode f
           (fun query => evaluate (p.1.1.1.1, p.1.1.1.2 ++ query) p.1.2 ^^ p.1.1.2)
           degree p.1.1.1.1 p.1.1.1.2 p.2)
-      (encPair (encPair (encPair (encPair encUnary encBits) encBool) encBits) encBits)
+      (encProd (encProd (encProd (encProd encUnary encBits) encBool) encBits) encBits)
       encBits := by
     have hp := ComputableInPolyTime.id'
-      (encIn := encPair (encPair (encPair (encPair (encPair encUnary encBits) encBool)
+      (encIn := encProd (encProd (encProd (encProd (encProd encUnary encBits) encBool)
         encBits) encBits) encBits)
     have hn := hp.fst'.fst'.fst'.fst'.fst'
     have himage := hp.fst'.fst'.fst'.fst'.snd'
@@ -133,12 +133,12 @@ theorem isPPT_wordInverter {f : List Bool → List Bool}
     have hpredict := ComputableInPolyTime.bool_xor.comp
       ((hevaluate.comp hprepare).prod hflip)
     have hinput := ComputableInPolyTime.id'
-      (encIn := encPair (encPair (encPair (encPair encUnary encBits) encBool) encBits) encBits)
+      (encIn := encProd (encProd (encProd (encProd encUnary encBits) encBool) encBits) encBits)
     exact polyTime_wordDecode degree hf hpredict
       hinput.fst'.fst'.fst'.fst' hinput.fst'.fst'.fst'.snd' hinput.snd'
   unfold wordInverter
   apply IsPPTOn.isPPT
-  apply (isPPTOn_uniform_bool (encPair encUnary encBits)).bind_with
+  apply (isPPTOn_uniform_bool (encProd encUnary encBits)).bind_with
   refine (ComputableInPolyTime.sampleList (by unfold coinBudget; fun_prop)).bind_with ?_
   simpa only [bind_pure_comp] using
     (ComputableInPolyTime.sampleList (by fun_prop)).map_with hdecode
@@ -164,13 +164,13 @@ theorem wordInverter_eval (f : List Bool → List Bool)
 theorem fixedPredictor_distribution (adversary : Distinguisher)
     (evaluate : (ℕ × List Bool) → List Bool → Bool) (c d : ℕ)
     (hrealize : ∀ n input, ProbComp.eval (adversary n input) =
-      (uniformList (c * ((encPair encUnary encBits (n, input)).length + 1) ^ d)).map
+      (uniformList (c * ((encProd encUnary encBits (n, input)).length + 1) ^ d)).map
         (evaluate (n, input)))
     (n : ℕ) (image : List Bool) (query : BitString n) :
     (PMF.uniformOfFintype (BitString (coinBudget c d n image.length))).map
         (fun coins => fixedPredictor evaluate c d n image coins query) =
       ProbComp.eval (adversary n (image ++ List.ofFn query)) := by
-  rw [hrealize, show (encPair encUnary encBits (n, image ++ List.ofFn query)).length + 1 =
+  rw [hrealize, show (encProd encUnary encBits (n, image ++ List.ofFn query)).length + 1 =
     3 * n + image.length + 2 by enc_len [List.length_ofFn]]
   simp only [uniformList, PMF.map_comp, Function.comp_def, coinBudget, fixedPredictor]
   rfl
@@ -179,7 +179,7 @@ theorem fixedPredictor_distribution (adversary : Distinguisher)
 theorem eval_parityPredictionGame (f : List Bool → List Bool) (adversary : Distinguisher)
     (evaluate : (ℕ × List Bool) → List Bool → Bool) (c d : ℕ)
     (hrealize : ∀ n input, ProbComp.eval (adversary n input) =
-      (uniformList (c * ((encPair encUnary encBits (n, input)).length + 1) ^ d)).map
+      (uniformList (c * ((encProd encUnary encBits (n, input)).length + 1) ^ d)).map
         (evaluate (n, input)))
     (n : ℕ) :
     ProbComp.eval (parityPredictionGame f adversary n) =
@@ -208,7 +208,7 @@ theorem eval_wordInversionGame (f : List Bool → List Bool)
 theorem word_prediction_advantage_le (f : List Bool → List Bool) (adversary : Distinguisher)
     (evaluate : (ℕ × List Bool) → List Bool → Bool) (c d : ℕ)
     (hrealize : ∀ n input, ProbComp.eval (adversary n input) =
-      (uniformList (c * ((encPair encUnary encBits (n, input)).length + 1) ^ d)).map
+      (uniformList (c * ((encProd encUnary encBits (n, input)).length + 1) ^ d)).map
         (evaluate (n, input)))
     (degree n : ℕ) :
     |Pr[parityPredictionGame f adversary n] - 1 / 2| ≤
@@ -238,7 +238,7 @@ theorem exists_word_reduction (f : List Bool → List Bool) (adversary : Disting
     (hPPT : IsPPT encBool adversary) :
     ∃ (c d : ℕ) (evaluate : (ℕ × List Bool) → List Bool → Bool),
       ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => evaluate p.1 p.2)
-        (encPair (encPair encUnary encBits) encBits) encBool ∧
+        (encProd (encProd encUnary encBits) encBits) encBool ∧
       ∀ degree n, |Pr[parityPredictionGame f adversary n] - 1 / 2| ≤
         1 / (precision degree n : ℝ) +
           8 * Pr[inversionGame f (wordInverter f evaluate c d degree) n] := by

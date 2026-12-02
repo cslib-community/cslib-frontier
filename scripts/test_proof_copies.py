@@ -88,6 +88,23 @@ class ScanTests(unittest.TestCase):
 
     def test_unterminated_comment_is_skipped(self) -> None:
         self.assertEqual(pc.scan_file("theorem t : True := by\n  /- open\n", "X.lean"), [])
+        self.assertEqual(pc.scan_shapes("theorem t : True := by\n  /- open\n", 4), [])
+
+    def test_scan_shapes_matches_scan_file_on_unicode_and_continuations(self) -> None:
+        text = HEADER + (
+            "theorem tricky (x : Nat) (h : x < 5) : x ≤ 5 := by\n"
+            "  · by\n"
+            "  have h1 := (x + 1)⁻¹\n"
+            "  have h2 := «unclosed\n"
+            "  have «quoted» := (Nat.add_comm\n"
+            "    (x + 1) 2)\n"
+            "  refine ?_ <;>\n"
+            "    <;> exact ?m\n"
+            "  exact Nat.le_of_lt h\n")
+        expected = [[line.shape for line in p.lines]
+                    for p in pc.scan_file(text, "CslibFrontier/A.lean") if len(p.lines) >= 4]
+        self.assertEqual(pc.scan_shapes(text, 4), expected)
+        self.assertEqual(len(expected[0]), 5)
 
 
 class DetectionTests(unittest.TestCase):
@@ -103,13 +120,14 @@ class DetectionTests(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(HEADER + "\n".join(theorems), encoding="utf-8")
 
-    def find(self, **thresholds: int) -> list[pc.Copy]:
+    def find(self, *, scope: str = "repo", **thresholds: int) -> list[pc.Copy]:
         paths = sorted(str(p.relative_to(self.root))
                        for p in (self.root / "CslibFrontier").rglob("*.lean"))
-        return pc.find(self.root, paths, None, **thresholds)[0]
+        return pc.find(self.root, paths, None, scope=scope, **thresholds)[0]
 
-    def pairs(self, **thresholds: int) -> list[tuple[str, str]]:
-        return sorted(tuple(sorted((c.a.name, c.b.name))) for c in self.find(**thresholds))
+    def pairs(self, *, scope: str = "repo", **thresholds: int) -> list[tuple[str, str]]:
+        return sorted(tuple(sorted((c.a.name, c.b.name)))
+                      for c in self.find(scope=scope, **thresholds))
 
     def test_copy_in_one_file_with_renamed_locals(self) -> None:
         self.write("CslibFrontier/Area/A.lean",
@@ -125,13 +143,110 @@ class DetectionTests(unittest.TestCase):
         self.assertIn("`first` (lines 8–12) and `second` (lines 17–21) share 5 tactic lines",
                       copy.text())
 
-    def test_copy_across_files_of_a_directory_only(self) -> None:
+    def test_copy_across_directories_and_dir_scope(self) -> None:
         self.write("CslibFrontier/Area/A.lean", theorem("first", block()))
         self.write("CslibFrontier/Area/B.lean", theorem("second", block(indent="    ")))
         self.write("CslibFrontier/Other/C.lean", theorem("third", block()))
-        self.assertEqual(self.pairs(), [("first", "second")])
-        copy = self.find()[0]
+        self.assertEqual(self.pairs(scope="repo"),
+                         [("first", "second"), ("first", "third"), ("second", "third")])
+        self.assertEqual(self.pairs(scope="dir"), [("first", "second")])
+        copy = self.find(scope="dir")[0]
         self.assertIn("(CslibFrontier/Area/B.lean, lines 8–12)", copy.text())
+        cross = [c for c in self.find(scope="repo") if c.b.path == "CslibFrontier/Other/C.lean"]
+        self.assertEqual(len(cross), 2)
+        self.assertIn("(CslibFrontier/Other/C.lean, lines 8–12)", cross[0].text())
+
+    def test_invalid_scope_raises(self) -> None:
+        self.write("CslibFrontier/Area/A.lean", theorem("first", block()))
+        with self.assertRaises(ValueError):
+            self.find(scope="bogus")
+
+    def test_cross_dir_negative_filtering_and_global_max_copies(self) -> None:
+        # Common plumbing spread across distinct directories is suppressed by global `max_copies`.
+        for i in range(4):
+            self.write(f"CslibFrontier/Dir{i}/F.lean", theorem(f"t{i}", block()))
+        self.assertEqual(len(self.pairs(scope="repo", max_copies=4)), 6)
+        self.assertEqual(self.pairs(scope="repo", max_copies=3), [])
+        # Trivial repetition across directories is not reported either.
+        trivial = ("  intro x hx\n  simp only [Nat.add_zero, Nat.zero_add, Nat.add_comm, "
+                   "Nat.mul_one]\n  simp only [Nat.one_mul, Nat.mul_comm] at hx\n  constructor\n"
+                   "  · omega\n  · rfl\n  exact hx\n")
+        self.write("CslibFrontier/Triv1/A.lean", theorem("triv1", trivial))
+        self.write("CslibFrontier/Triv2/B.lean", theorem("triv2", trivial))
+        self.assertEqual(self.pairs(scope="repo", max_copies=3), [])
+
+    def test_subset_repo_scan_preserves_global_max_copies(self) -> None:
+        # `Other/B.lean` shares both a rare block `rare` (2 copies total) and a common block
+        # `block()` (4 copies across directories, exceeding `max_copies=3`) with examined
+        # `Area/A.lean`. Scanning only `Area/A.lean` as examined must report `rare` without
+        # resurrecting the globally over-cap `block()` in `Other/B.lean`.
+        rare = ("  have hr := Nat.lt_of_lt_of_le (Nat.zero_lt_succ 4) (Nat.le_refl 5)\n"
+                "  rw [Nat.mul_comm, Nat.mul_one] at hr\n"
+                "  refine Nat.le_trans (Nat.le_of_lt hr) (Nat.le_succ 5)\n"
+                "  exact Nat.le_succ_of_le (Nat.le_refl 5)\n")
+        self.write("CslibFrontier/Area/A.lean", theorem("exam_rare", rare),
+                   theorem("exam_common", block()))
+        self.write("CslibFrontier/Other/B.lean", theorem("bg_rare", rare),
+                   theorem("bg_common", block()))
+        self.write("CslibFrontier/Extra1/C.lean", theorem("c_common", block()))
+        self.write("CslibFrontier/Extra2/D.lean", theorem("d_common", block()))
+        found, examined = pc.find(self.root, ["CslibFrontier/Area/A.lean"], None,
+                                  scope="repo", max_copies=3)
+        self.assertEqual(examined, 2)
+        self.assertEqual([(c.a.name, c.b.name) for c in found], [("exam_rare", "bg_rare")])
+
+    def test_subset_repo_scan_matches_full_scan_when_bg_precedes_exam(self) -> None:
+        # When `bg_file < exam_file` alphabetically and one side binds `V` locally while the
+        # other uses a section `variable`, `score()` is asymmetric in `(copy.a, copy.b)` and
+        # `Copy.swapped()` reverses `renamed` without re-sorting. Sorting `exam_proofs + bg_proofs`
+        # by path keeps subset `--base` mode identical to full-repo scanning in `weight`,
+        # `substantive`, `renamed` ordering, and `reportable()` boundary decisions.
+        def body(lem1: str, lem2: str) -> str:
+            return (f"  have h1 := accepts_mono V (Nat.le_of_lt_succ h)\n"
+                    f"  rw [accepts_def V, {lem1}, Nat.add_sub_cancel] at h1\n"
+                    f"  refine Nat.le_trans (bound_le V 1) (Nat.le_add_right 5 1)\n"
+                    f"  have h2 := {lem2} V n\n"
+                    f"  exact Nat.succ_le_succ (Nat.zero_le (List.length (List.replicate 3 true)))\n")
+
+        bg_path = "CslibFrontier/Alpha/Bg.lean"
+        exam_path = "CslibFrontier/Zeta/Exam.lean"
+        # Cross-ordered constant renamings make `renamed` tuple ordering orientation-sensitive.
+        self.write(bg_path, "variable (V : Verifier)\n\n"
+                   + theorem("bg_thm", body("Nat.add_comm", "Nat.mul_assoc")))
+        self.write(exam_path,
+                   theorem("exam_thm", body("Nat.mul_comm", "Nat.add_assoc")).replace(
+                       "(n : Nat)", "(V : Verifier) (n : Nat)"))
+
+        full_all, _ = pc.find(self.root, [bg_path, exam_path], None, scope="repo")
+        sub_all, _ = pc.find(self.root, [exam_path], None, scope="repo")
+        self.assertEqual(len(full_all), 1)
+        self.assertEqual(len(sub_all), 1)
+        # In full scan, `bg_thm` is `a` and `exam_thm` is `b`; in subset scan, `exam_thm` is
+        # swapped to `a`, so `sub_all[0]` must equal `full_all[0].swapped()` on every field.
+        full_swapped = full_all[0].swapped()
+        self.assertEqual(
+            (sub_all[0].a.path, sub_all[0].a.name, sub_all[0].b.path, sub_all[0].b.name,
+             sub_all[0].weight, sub_all[0].substantive, sub_all[0].renamed),
+            (full_swapped.a.path, full_swapped.a.name, full_swapped.b.path, full_swapped.b.name,
+             full_swapped.weight, full_swapped.substantive, full_swapped.renamed),
+        )
+        # Confirm both orientations genuinely diverge in `weight` and `renamed` ordering, and
+        # check `reportable()` parity at a `min_weight` strictly between the two weights.
+        bg_proof = pc.scan_file((self.root / bg_path).read_text(), bg_path)[0]
+        exam_proof = pc.scan_file((self.root / exam_path).read_text(), exam_path)[0]
+        bg_first = pc.score(pc.Copy(bg_proof, exam_proof, 0, 0, 5))
+        exam_first = pc.score(pc.Copy(exam_proof, bg_proof, 0, 0, 5))
+        self.assertNotEqual(bg_first.weight, exam_first.weight)
+        self.assertNotEqual(bg_first.swapped().renamed, exam_first.renamed)
+        mid = min(bg_first.weight, exam_first.weight) + 1
+        self.assertLessEqual(mid, max(bg_first.weight, exam_first.weight))
+        full_mid, _ = pc.find(self.root, [bg_path, exam_path], None, scope="repo", min_weight=mid)
+        sub_mid, _ = pc.find(self.root, [exam_path], None, scope="repo", min_weight=mid)
+        self.assertEqual(len(sub_mid), len(full_mid))
+        self.assertEqual(
+            [(c.a.path, c.b.path, c.weight, c.substantive, c.renamed) for c in sub_mid],
+            [(c.b.path, c.a.path, c.weight, c.substantive, c.swapped().renamed) for c in full_mid],
+        )
 
     def test_renamed_constants(self) -> None:
         self.write("CslibFrontier/Area/A.lean", theorem("first", block()),
@@ -252,6 +367,52 @@ class ChangedLinesTests(unittest.TestCase):
             self.assertIn("::notice file=CslibFrontier/Area/Other.lean,line=11,endLine=15,"
                           "title=Possible repeated proof block::`fresh`", text)
             self.assertNotIn("`old_one` (lines", text)
+
+    def test_new_copy_of_old_block_in_another_directory(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+
+            def git(*args: str) -> None:
+                subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+            def write(rel: str, *theorems: str) -> None:
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                (root / rel).write_text(HEADER + "\n".join(theorems), encoding="utf-8")
+
+            git("init", "-q", "-b", "main")
+            git("config", "user.name", "Fixture")
+            git("config", "user.email", "fixture@example.invalid")
+            # Untouched cross-directory repetition in base must not be reported.
+            write("CslibFrontier/AreaA/Old.lean", theorem("old_a", block()))
+            write("CslibFrontier/AreaB/Old.lean", theorem("old_b", block(k="m", hk="hm")))
+            write("CslibFrontier/AreaC/Topic.lean",
+                  theorem("existing", "  exact Nat.le_of_lt (Nat.lt_succ_of_lt h)"))
+            git("add", ".")
+            git("commit", "-q", "-m", "base")
+            git("checkout", "-q", "-b", "topic")
+            write("CslibFrontier/AreaC/Topic.lean",
+                  theorem("existing", "  exact Nat.le_of_lt (Nat.lt_succ_of_lt h)"),
+                  theorem("fresh_c", block(k="j", hk="hj")))
+            git("commit", "-qam", "cross-dir copy")
+
+            # Default (`--scope repo`) finds cross-directory clones and skips untouched old ones.
+            out_repo = io.StringIO()
+            with contextlib.redirect_stdout(out_repo):
+                self.assertEqual(pc.main(["--base", "main", "--root", tmp, "--github"]), 0)
+            repo_text = out_repo.getvalue()
+            self.assertIn("2 candidate pair(s) of repeated proof blocks in the 2 proofs", repo_text)
+            self.assertIn("CslibFrontier/AreaA/Old.lean, lines 8–12", repo_text)
+            self.assertIn("CslibFrontier/AreaB/Old.lean, lines 8–12", repo_text)
+            self.assertIn("::notice file=CslibFrontier/AreaC/Topic.lean,line=11,endLine=15,"
+                          "title=Possible repeated proof block::`fresh_c`", repo_text)
+            self.assertNotIn("`old_a` (lines", repo_text)
+
+            # `--scope dir` preserves single-directory behavior (no hit in AreaC alone).
+            out_dir = io.StringIO()
+            with contextlib.redirect_stdout(out_dir):
+                self.assertEqual(
+                    pc.main(["--base", "main", "--root", tmp, "--scope", "dir"]), 0)
+            self.assertIn("No repeated proof block in the 2 proofs examined.", out_dir.getvalue())
 
 
 class ReportTests(unittest.TestCase):

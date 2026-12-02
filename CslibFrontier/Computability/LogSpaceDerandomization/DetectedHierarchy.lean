@@ -33,8 +33,8 @@ rewards are deterministic functions of `S`, the parameters and the channel laws:
 the seeds has to be excluded, and the channel interface is the only probabilistic input.
 
 **The stage bound** (`Matrix.sub_hierarchyReward_le`). Let `q = 2 ^ (c + 1)`, let the channels
-of every stage `l` satisfy `Cslib.Probability.RetentionChannels` at rate `q⁻¹ ^ l` with the
-bundled constants, and let `(1 - S) p = e₀` with `0 ≤ p ≤ 1`. Then at the all-primary copy
+of every stage `l'` before `l` satisfy `Cslib.Probability.RetentionChannels` at rate `q⁻¹ ^ l'` with
+the bundled constants, and let `(1 - S) p = e₀` with `0 ≤ p ≤ 1`. Then at the all-primary copy
 `Matrix.primaryCopy P e x l` of a base vertex `x`,
 
 `0 ≤ p x - W_l (x̄_l) ≤ |V 0| (2 ^ c)⁻¹ ^ l`,
@@ -181,51 +181,87 @@ private theorem mem_active {W : Type*} [Fintype W] {C : Matrix W W ℝ} {x y : W
   simp only [active, mem_filter, mem_univ, true_and]
   exact ⟨⟨y, Or.inl h⟩, ⟨x, Or.inr h⟩⟩
 
+section Reward
+
+variable (he : ∀ l a b, e l a < e l b → a < b) {π : ℕ → ℝ} {l : ℕ}
+  (hch : ∀ l' < l, RetentionChannels (X l') (Y l') (q⁻¹ ^ l') (π l') cπ Cπ Cpair Cvar)
+  (hCπ : 0 < Cπ) (hS : S.IsStrictUpperTriangular) (hS0 : ∀ x y, 0 ≤ S x y) (hS1 : S *ᵥ 1 ≤ 1)
+  {p e₀ : V 0 → ℝ} (hp : (1 - S) *ᵥ p = e₀) (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
+include he hch hCπ hS hS0 hS1
+
+/-- **A stage intertwines with its projection**: the corrected matrix of a stage before `l` is that
+of the next stage on the copies [OpenAI2026LogSpace, (4.26)]. -/
+private theorem hierarchy_succ_mul_proj (hq : 0 < q) {l' : ℕ} (hl' : l' < l) :
+    hierarchy P e X Y S (l' + 1) * hierarchyProj P e X Y S l' =
+      hierarchyProj P e X Y S l' * (hierarchy P e X Y S l' - hierarchyCorrection P e X Y S l' +
+        hierarchyCorrection P e X Y S l' * hierarchy P e X Y S l') := by
+  obtain ⟨hC, hC0, hC1, hCf⟩ := hierarchy_invariant he hq hCπ hS hS0 hS1 l'
+    fun k hk => hch k (hk.trans hl')
+  calc hierarchy P e X Y S (l' + 1) * hierarchyProj P e X Y S l'
+      = (P.next (X l') (Y l') (q⁻¹ ^ l') (hierarchy P e X Y S l') *
+          P.proj (X l') (Y l') (q⁻¹ ^ l') (hierarchy P e X Y S l')).submatrix (e l') id :=
+        (submatrix_mul _ _ _ _ _ (e l').bijective).symm
+    _ = _ := by
+      rw [(P.stage_rates (hch l' hl') hCπ (by positivity) hC hC0 hCf hC1 (A := univ)
+        fun _ _ _ => ⟨mem_univ _, mem_univ _⟩).2.1, HierarchyParams.residual_eq]
+      ext a z
+      rfl
+
+include hp hp0 hp1
+
 /-- **The stage bound from the construction** [OpenAI2026LogSpace, Proposition 4.7]. Let
 `q = 2 ^ (c + 1)`, let `S` be strictly upper triangular, nonnegative and substochastic, let the
-equivalences `e l` reflect the order, let the channels of every stage `l` satisfy the interface at
-rate `q⁻¹ ^ l`, and let `(1 - S) p = e₀` with `0 ≤ p ≤ 1`. Then the reward `W_l = B_l e₀`,
-transported along the hierarchy, satisfies `0 ≤ p x - W_l (x̄_l) ≤ |V 0| (2 ^ c)⁻¹ ^ l` at the
-all-primary copy of every base vertex `x`. -/
-theorem sub_hierarchyReward_le (he : ∀ l a b, e l a < e l b → a < b) {π : ℕ → ℝ} {c : ℕ}
-    (hq : q = 2 ^ (c + 1))
-    (hch : ∀ l, RetentionChannels (X l) (Y l) (q⁻¹ ^ l) (π l) cπ Cπ Cpair Cvar) (hCπ : 0 < Cπ)
-    (hS : S.IsStrictUpperTriangular) (hS0 : ∀ x y, 0 ≤ S x y) (hS1 : S *ᵥ 1 ≤ 1)
-    {p e₀ : V 0 → ℝ} (hp : (1 - S) *ᵥ p = e₀) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (x : V 0) (l : ℕ) :
+equivalences `e l` reflect the order, let the channels of every stage `l'` before `l` satisfy the
+interface at rate `q⁻¹ ^ l'`, and let `(1 - S) p = e₀` with `0 ≤ p ≤ 1`. Then the reward
+`W_l = B_l e₀`, transported along the hierarchy, satisfies
+`0 ≤ p x - W_l (x̄_l) ≤ |V 0| (2 ^ c)⁻¹ ^ l` at the all-primary copy of every base vertex `x`. -/
+theorem sub_hierarchyReward_le {c : ℕ} (hq : q = 2 ^ (c + 1)) (x : V 0) :
     0 ≤ p x - (rewardTransport (hierarchyProj P e X Y S) (hierarchyCorrection P e X Y S) l *ᵥ
         e₀) (primaryCopy P e x l) ∧
       p x - (rewardTransport (hierarchyProj P e X Y S) (hierarchyCorrection P e X Y S) l *ᵥ e₀)
         (primaryCopy P e x l) ≤ Fintype.card (V 0) * ((2 : ℝ) ^ c)⁻¹ ^ l := by
   have hq0 : 0 < q := by rw [hq]; positivity
-  have hinv := fun l => hierarchy_invariant he hq0 hCπ hS hS0 hS1 l fun l' _ => hch l'
-  have hrates := fun l => P.stage_rates (hch l) hCπ (by positivity) (hinv l).1 (hinv l).2.1
-    (hinv l).2.2.2 (hinv l).2.2.1 (A := active (hierarchy P e X Y S l)) fun _ _ => mem_active
+  have hinv (l' : ℕ) (hl' : l' ≤ l) := hierarchy_invariant he hq0 hCπ hS hS0 hS1 l'
+    fun k hk => hch k (hk.trans_le hl')
   refine sub_rewardTransport_mulVec_le_of_rates (V := V) (C := hierarchy P e X Y S)
     (E := hierarchyCorrection P e X Y S) (P := hierarchyProj P e X Y S)
     (fun l a w => P.proj_nonneg _ _) (fun l a => P.proj_mulVec_one_le (e l a))
-    (fun l => (hinv l).2.1) (fun l => ?_) hp hp0 hp1 (z := primaryCopy P e x)
-    (fun l w => ?_) (fun a b => by simpa using (hinv 0).2.2.2 a b)
-    (fun l _ a b => hq ▸ (hinv (l + 1)).2.2.2 a b)
-    (fun l => active (hierarchy P e X Y S l)) (fun l _ _ h => (mem_active h).2)
-    (card_le_univ _) (fun l => ?_) l
-  · -- the intertwining, transported by `e l`
-    calc hierarchy P e X Y S (l + 1) * hierarchyProj P e X Y S l
-        = (P.next (X l) (Y l) (q⁻¹ ^ l) (hierarchy P e X Y S l) *
-            P.proj (X l) (Y l) (q⁻¹ ^ l) (hierarchy P e X Y S l)).submatrix (e l) id :=
-          (submatrix_mul _ _ _ _ _ (e l).bijective).symm
-      _ = _ := by
-        rw [(hrates l).2.1, HierarchyParams.residual_eq]
-        ext a z
-        rfl
+    (hinv l le_rfl).2.1 (fun l' hl' => hierarchy_succ_mul_proj he hch hCπ hS hS0 hS1 hq0 hl')
+    hp hp0 hp1 (z := primaryCopy P e x) (fun l w => ?_)
+    (fun a b => by simpa using (hinv 0 (Nat.zero_le l)).2.2.2 a b)
+    (fun l' hl' _ a b => hq ▸ (hinv (l' + 1) hl').2.2.2 a b)
+    (fun l => active (hierarchy P e X Y S l)) (fun _ _ h => (mem_active h).2)
+    (card_le_univ _) fun l' hl' => ?_
   · -- primary copies project to their parents
     simpa only [hierarchyProj, primaryCopy, submatrix_apply, id, Equiv.apply_symm_apply] using
       P.proj_primary _ w
   · -- the active vertices of the next stage map injectively into the copy cover
     classical
-    refine (card_le_card_of_injOn (fun a => ofLex (e l a)) (fun a ha => mem_coe.mpr ?_)
-      fun _ _ _ _ h => (e l).injective (ofLex.injective h)).trans (hrates l).2.2.2
+    obtain ⟨hC, hC0, hC1, hCf⟩ := hinv l' hl'.le
+    obtain ⟨-, -, hcover, hcard⟩ := P.stage_rates (hch l' hl') hCπ (by positivity) hC hC0 hCf hC1
+      (A := active (hierarchy P e X Y S l')) fun _ _ => mem_active
+    refine (card_le_card_of_injOn (fun a => ofLex (e l' a)) (fun a ha => mem_coe.mpr ?_)
+      fun _ _ _ _ h => (e l').injective (ofLex.injective h)).trans hcard
     obtain ⟨b, hb | hb⟩ := (mem_filter.mp (mem_coe.mp ha)).2
-    · exact ((hrates l).2.2.1 (e l a) (e l b) hb).1
-    · exact ((hrates l).2.2.1 (e l b) (e l a) hb).2
+    · exact (hcover (e l' a) (e l' b) hb).1
+    · exact (hcover (e l' b) (e l' a) hb).2
+
+/-- **The rewards of stage `l` are in the unit interval**, at every vertex, under the assumptions
+of `Matrix.sub_hierarchyReward_le` and for a nonnegative `e₀`. -/
+theorem hierarchyReward_mem_Icc (hq : 0 < q) (he₀ : 0 ≤ e₀) (a : V l) :
+    (rewardTransport (hierarchyProj P e X Y S) (hierarchyCorrection P e X Y S) l *ᵥ e₀) a ∈
+      Set.Icc 0 1 := by
+  have hP (l : ℕ) (a : V (l + 1)) (w : V l) : 0 ≤ hierarchyProj P e X Y S l a w :=
+    P.proj_nonneg _ _
+  have hE (l : ℕ) (x y : V l) : 0 ≤ hierarchyCorrection P e X Y S l x y := by
+    rw [hierarchyCorrection_eq, P.correction_eq]
+    exact cutoffCorrectionIter_nonneg (fun y t => mul_nonneg (P.cutoff_nonneg (by positivity) t)
+      (P.γ_nonneg _)) P.k x y
+  have hle := rewardTransport_mulVec_le hP (fun l a => P.proj_mulVec_one_le (e l a))
+    (hierarchy_invariant he hq hCπ hS hS0 hS1 l hch).2.1
+    (fun l' hl' => hierarchy_succ_mul_proj he hch hCπ hS hS0 hS1 hq hl') hp hp0 hp1
+  exact ⟨rewardTransport_mulVec_nonneg hP hE he₀ l a, (hle.1 a).trans (hle.2 a)⟩
+
+end Reward
 
 end Matrix
