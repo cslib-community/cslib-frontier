@@ -694,9 +694,7 @@ private theorem lookupOrSampleWord_support {tLen : ℕ} {q : List Bool}
   obtain ⟨hy, hinv', hsize⟩ :=
     memoize_call_size_le encBits encBits _ q cache tLen hinv hvalues (y, cache') hsupp
   refine ⟨hy, hinv', ?_⟩
-  simp only [encBits_apply] at hsize
-  replace hsize : (encList (encProd encBits encBits) cache').length ≤
-      (encList (encProd encBits encBits) cache).length + 4 * q.length + 2 * tLen + 3 := hsize
+  simp only [encMemoCache, encBits_apply] at hsize
   omega
 
 private theorem lazyInvertWord_support {sys : WordTrapdoorPreimageSystem} {n invB : ℕ}
@@ -711,10 +709,7 @@ private theorem lazyInvertWord_support {sys : WordTrapdoorPreimageSystem} {n inv
   rw [lazyInvertWord, ProbComp.eval_memoize] at hsupp
   have hsize := memoize_cache_growth_le encBits (encOption encBits) _ y invCache invB
     hInvMax (xOpt, invCache') hsupp
-  simp only [encBits_apply] at hsize
-  replace hsize : (encList (encProd encBits (encOption encBits)) invCache').length ≤
-      (encList (encProd encBits (encOption encBits)) invCache).length + 4 * y.length +
-        2 * invB + 3 := hsize
+  simp only [encMemoCache, encBits_apply] at hsize
   omega
 
 private def wordTagZero (c : List Bool) : List Bool :=
