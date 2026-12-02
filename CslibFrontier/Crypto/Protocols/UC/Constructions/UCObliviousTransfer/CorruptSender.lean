@@ -24,13 +24,12 @@ hybrid UC port model (#8377 / #5293).
 
 In Decryption Mode `(α • g, y • g, (α * y) • g)`, `pvwOTSimIdeal` posts `(w • g, w • h)` for
 uniform `w ← ZMod q` and holds the dual decryption trapdoor `(w, w - y)`. Since `r ↦ r + b * y` is
-a bijection on `ZMod q`, `(w • g, w • h)` matches `pvwChoosePK crs b r`, and
-`pvw_dual_trapdoor_extract` recovers the exact bit an honest receiver with `r = w - b * y` outputs
-on **any** adversarial ciphertext `ct : PVWSendMsg` (including non-canonical words).
+a bijection on `ZMod q`, `(w • g, w • h)` matches `pvwChoosePK crs b r`, and dual-trapdoor
+extraction recovers the exact bit an honest receiver with `r = w - b * y` outputs on **any**
+adversarial ciphertext `ct : PVWSendMsg` (including non-canonical words).
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.pvw_dual_trapdoor_extract`: dual-trapdoor decryption equality.
 * `Cslib.Crypto.Protocols.UC.eval_exec_pvwOT_corruptSender_ideal`: exact `0`-error PMF equality
   for every `C` with `0 ∈ C` and any (even unbounded) environment `Z`.
 
@@ -55,7 +54,7 @@ open Cslib.Crypto Probability PVWOTInternal
 /-- **Dual-trapdoor extraction (Decryption Mode):** for `w = if b then r + y else r` in `ZMod q`,
 extracting branch `false` with `w.val` and branch `true` with `(w.val + q - y.val) % q` matches
 decrypting branch `b` with `r.val` on **any** `ct : PVWSendMsg` (including non-canonical words). -/
-theorem pvw_dual_trapdoor_extract (F : PrimeOrderGroupFamily) (desc : F.Desc)
+private theorem pvw_dual_trapdoor_extract (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (y r : ZMod (F.order desc)) (b : Bool) (ct : PVWSendMsg) :
     let q := F.order desc
     let w : ZMod q := if b then r + y else r

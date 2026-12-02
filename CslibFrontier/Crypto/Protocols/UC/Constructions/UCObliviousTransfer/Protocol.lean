@@ -11,25 +11,23 @@ public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Crypto.Protocols.UC.Composition
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.DualMode
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.CRS
-import CslibFrontier.Languages.Probabilistic.QueryCount.Support
-import CslibFrontier.Probability.PMF.Bind
 
 /-!
-# Shifted-Key Dual-Mode DDH 1-out-of-2 OT Protocol, Simulator, and Call Budgets
+# Shifted-Key Dual-Mode DDH 1-out-of-2 OT Protocol and Simulator
 
 Defines the network and state types, the ideal-sampling local $\mathcal{F}_{\mathrm{crs}}$-hybrid
 protocol `pvwOTHybridIdeal` / `pvwOTProtocolIdeal`, the unified straight-line dummy-adversary
-simulator `pvwOTSimIdeal`, the fixed-CRS closed execution machine `pvwFixedCRSMachine`, and
-constant polynomial call-budget proofs (`5`, `20`, `8`) for a shifted-key variant of the dual-mode
-DDH cryptosystem of [PeikertVaikuntanathanWaters2008] (Sections 3–5) in the single-session local
-$\mathcal{F}_{\mathrm{crs}}$-hybrid UC port model (#8377 / #5293).
+simulator `pvwOTSimIdeal`, and the fixed-CRS closed execution machine `pvwFixedCRSMachine` for a
+shifted-key variant of the dual-mode DDH cryptosystem of [PeikertVaikuntanathanWaters2008]
+(Sections 3–5) in the single-session local $\mathcal{F}_{\mathrm{crs}}$-hybrid UC port model
+(#8377 / #5293).
 
 ## Modelling notes
 
 * **Exact uniform exponents (ideal sampling)**: Setup, parties, and simulator draw exponents via
-  `pvwUnifExp` (`Fin.val <$> ProbComp.unifFin (q - 1)`, cost `1` per draw). Replacing `pvwUnifExp`
-  with `PrimeOrderGroupFamily.sampleExp` for strict-PPT `UC.Computational.EmulatesOn` certificates
-  is deferred to follow-up work tracked in #8377 / #5293; that change replaces `pvwOTProtocolIdeal`
+  `pvwUnifExp` (`Fin.val <$> ProbComp.unifFin (q - 1)`). Replacing `pvwUnifExp` with
+  `PrimeOrderGroupFamily.sampleExp` for strict-PPT `UC.Computational.EmulatesOn` certificates is
+  deferred to follow-up work tracked in #8377 / #5293; that change replaces `pvwOTProtocolIdeal`
   and turns the exact `0` corrupted-sender simulation error into a statistical term.
 * **Authenticated channels and validation**: Honest `1 → 0` (`deliverPK`) and `0 → 1` (`deliverCT`)
   messages are authenticated. Only a corrupted receiver's public key (`1 ∈ C`) is validated via
@@ -52,12 +50,6 @@ $\mathcal{F}_{\mathrm{crs}}$-hybrid UC port model (#8377 / #5293).
 * `Cslib.Crypto.Protocols.UC.pvwOTHybridAtIdeal`, `Cslib.Crypto.Protocols.UC.pvwOTHybridIdeal`,
   `Cslib.Crypto.Protocols.UC.pvwOTProtocolIdeal`, `Cslib.Crypto.Protocols.UC.pvwOTSimAtIdeal`,
   `Cslib.Crypto.Protocols.UC.pvwOTSimIdeal`, `Cslib.Crypto.Protocols.UC.pvwFixedCRSMachine`.
-
-## Main results
-
-* `Cslib.Crypto.Protocols.UC.pvwOTHybridIdeal_polyBounded`,
-  `Cslib.Crypto.Protocols.UC.pvwOTProtocolIdeal_polyBounded`,
-  `Cslib.Crypto.Protocols.UC.pvwOTSimIdeal_polyBounded`: constant polynomial call budgets.
 
 ## References
 
@@ -410,187 +402,5 @@ exponents via `pvwUnifExp`). -/
     | .inr (.inr (.inr (.inl (i, ())))), st =>
       pure (.inr (.inr (.inl (if i ∈ C then some crs else none))), st)
     | .inr (.inr (.inr (.inr ()))), st => pure (.inr (.inr (.inr crs)), st)
-
-/-! ### Polynomial call-budget bounds -/
-
-/-- `pvwUnifExp q` makes at most `1` coin call. -/
-private theorem isQueryBounded_pvwUnifExp (q : ℕ) : (pvwUnifExp q).IsQueryBounded 1 :=
-  (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbComp.isQueryBounded_unifFin (q - 1))
-
-private theorem isQueryBounded_pvwSampleEncPair (F : PrimeOrderGroupFamily) (desc : F.Desc)
-    (crs : PVWCRS) (pk : PVWRecvMsg) (msgs : OTMessages Bool) :
-    (pvwSampleEncPair F desc crs pk msgs).IsQueryBounded 4 :=
-  ((isQueryBounded_pvwUnifExp _).bind fun _ =>
-    (isQueryBounded_pvwUnifExp _).bind fun _ =>
-      (isQueryBounded_pvwUnifExp _).bind fun _ =>
-        (isQueryBounded_pvwUnifExp _).bind fun _ =>
-          OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-
-private theorem qb_sample {ι : Type} {I : ι → Type} {α β : Type} {sp : ProbComp α} {a b : ℕ}
-    (hsp : OracleComp.IsQueryBounded sp a) {k : α → ProbOracleComp I β}
-    (hk : ∀ x, OracleComp.IsQueryBounded (k x) b) :
-    OracleComp.IsQueryBounded (ProbOracleComp.sample sp >>= k) (a + b) :=
-  (Machine.isQueryBounded_sample (I := I) hsp).bind hk
-
-private theorem qb_query {ι : Type} {I : ι → Type} {α : Type} (q : ι) {b : ℕ}
-    {k : I q → ProbOracleComp I α} (hk : ∀ r, OracleComp.IsQueryBounded (k r) b) :
-    OracleComp.IsQueryBounded (ProbOracleComp.query (spec := I) q >>= k) (b + 1) :=
-  (((OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)).bind hk).mono
-    (by omega)
-
-private theorem isQueryBounded_pvwRealCRS (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (κ : ℕ) :
-    (pvwRealCRS F d κ).IsQueryBounded 2 :=
-  ((isQueryBounded_pvwUnifExp _).bind fun _ =>
-    (isQueryBounded_pvwUnifExp _).bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-
-/-- `pvwOTHybridIdeal` has constant per-activation call budget `5`. -/
-theorem pvwOTHybridIdeal_polyBounded (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) :
-    (pvwOTHybridIdeal F d).PolyBounded 5 := fun κ C => by
-  simp only [Polynomial.eval_ofNat]
-  refine ⟨OracleComp.IsCostBounded.pure _ 5, fun q st => ?_⟩
-  rcases q with ⟨i, x⟩ | (⟨⟩ | pk | ⟨⟩ | ct | ⟨⟩) <;>
-    dsimp only [pvwOTHybridIdeal, pvwOTHybridAtIdeal, StateT.run]
-  · split_ifs
-    · exact OracleComp.IsCostBounded.pure _ 5
-    · cases x <;> cases st.senderMsgs <;> exact OracleComp.IsCostBounded.pure _ 5
-    · cases x with
-      | choose b =>
-        cases st.recvChoice with
-        | none =>
-          apply qb_query; intro r
-          cases r with
-          | none => exact OracleComp.IsCostBounded.pure _ 4
-          | some _ => exact (qb_sample (isQueryBounded_pvwUnifExp _)
-              fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-        | some _ => exact OracleComp.IsCostBounded.pure _ 5
-      | query | send _ => exact OracleComp.IsCostBounded.pure _ 5
-  · exact OracleComp.IsCostBounded.pure _ 5
-  · by_cases h0 : (0 : Fin 2) ∈ C
-    · simp only [h0, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ 5
-    · simp only [h0, ↓reduceIte]
-      cases st.senderMsgs <;> cases st.senderCT <;>
-        try exact OracleComp.IsCostBounded.pure _ 5
-      dsimp only
-      cases (if (1 : Fin 2) ∈ C then F.isElem (d κ, pk.a) && F.isElem (d κ, pk.b)
-        else st.recvChoice.map (·.pk) == some pk) with
-      | false => exact OracleComp.IsCostBounded.pure _ 5
-      | true =>
-        apply qb_query; intro r
-        cases r with
-        | none => exact OracleComp.IsCostBounded.pure _ 4
-        | some _ =>
-          exact qb_sample (isQueryBounded_pvwSampleEncPair ..)
-            fun _ => OracleComp.IsCostBounded.pure _ 0
-  · exact OracleComp.IsCostBounded.pure _ 5
-  · split_ifs <;> cases st.recvOut <;> cases st.recvChoice <;>
-      exact OracleComp.IsCostBounded.pure _ 5
-  · split_ifs; · exact OracleComp.IsCostBounded.pure _ 5
-    cases st.recvOut <;> exact OracleComp.IsCostBounded.pure _ 5
-
-/-- `pvwOTProtocolIdeal` has constant per-activation call budget `20`. -/
-theorem pvwOTProtocolIdeal_polyBounded (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) :
-    (pvwOTProtocolIdeal F d).PolyBounded 20 := by
-  have hfcrs : (fcrs 2 (pvwRealCRS F.toPrimeOrderGroupFamily d)).toProtocol.PolyBounded 2 :=
-    fcrs_polyBounded fun κ => by
-      simp only [Polynomial.eval_ofNat]; exact isQueryBounded_pvwRealCRS ..
-  intro κ C
-  exact (compose_polyBounded (pvwOTHybridIdeal_polyBounded F d) hfcrs κ C).mono (by simp)
-
-private theorem pvwOTSimAtIdeal_deliverPK_qb (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
-    (C : Finset (Fin 2)) (pk : PVWRecvMsg) (st : PVWSimState) :
-    OracleComp.IsQueryBounded
-      (((pvwOTSimAtIdeal F desc C).handle (.inr (.inl (.deliverPK pk)))).run st) 8 := by
-  dsimp only [pvwOTSimAtIdeal, StateT.run, queryNet]
-  by_cases h0 : (0 : Fin 2) ∈ C
-  · simp only [h0, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ 8
-  · simp only [h0, ↓reduceIte]
-    cases st.simCT with
-    | some _ => exact OracleComp.IsCostBounded.pure _ 8
-    | none =>
-      by_cases h1 : (1 : Fin 2) ∈ C
-      · simp only [h1, ↓reduceIte]
-        by_cases hv : (F.isElem (desc, pk.a) && F.isElem (desc, pk.b)) = true
-        · simp only [hv, ↓reduceIte]
-          apply qb_query; intro r
-          rcases r with _ | (s | ⟨⟩) <;> try exact OracleComp.IsCostBounded.pure _ 7
-          dsimp only; by_cases hs : s.senderReady = true
-          · simp only [hs, ↓reduceIte]
-            apply qb_query; intro _; apply qb_query; intro _; apply qb_query; intro _
-            exact qb_sample (isQueryBounded_pvwSampleEncPair ..)
-              fun _ => OracleComp.IsCostBounded.pure _ 0
-          · simp only [hs]; exact OracleComp.IsCostBounded.pure _ 7
-        · simp only [hv]; exact OracleComp.IsCostBounded.pure _ 8
-      · simp only [h1, ↓reduceIte]
-        apply qb_query; intro r
-        rcases r with _ | (s | ⟨⟩) <;> try exact OracleComp.IsCostBounded.pure _ 7
-        dsimp only; split_ifs
-        · cases st.simPK with
-          | some _ =>
-            dsimp only; simp only [pure_bind]; split_ifs
-            · exact (qb_sample (isQueryBounded_pvwSampleEncPair ..)
-                fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-            · exact OracleComp.IsCostBounded.pure _ 7
-          | none =>
-            dsimp only
-            refine (qb_sample (isQueryBounded_pvwUnifExp _) fun _ =>
-              qb_sample (isQueryBounded_pvwUnifExp _) fun _ => by
-                simp only [pure_bind]; split_ifs
-                · exact qb_sample (isQueryBounded_pvwSampleEncPair ..)
-                    fun _ => OracleComp.IsCostBounded.pure _ 0
-                · exact OracleComp.IsCostBounded.pure _ 4).mono (by omega)
-        · exact OracleComp.IsCostBounded.pure _ 7
-
-/-- `pvwOTSimIdeal` has constant per-activation call budget `8`. -/
-theorem pvwOTSimIdeal_polyBounded (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) :
-    (pvwOTSimIdeal F d).PolyBounded 8 := fun κ C => by
-  simp only [Polynomial.eval_ofNat]
-  refine ⟨?_, fun q st => ?_⟩
-  · dsimp only [pvwOTSimIdeal, pvwOTSimAtIdeal]; split_ifs
-    · exact ((isQueryBounded_pvwUnifExp _).bind fun _ => (isQueryBounded_pvwUnifExp _).bind fun _ =>
-        (isQueryBounded_pvwUnifExp _).bind fun _ =>
-          OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-    · exact ((isQueryBounded_pvwUnifExp _).bind fun _ => (isQueryBounded_pvwUnifExp _).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-  · rcases q with _ | (⟨⟩ | pk | ⟨⟩ | ct | ⟨⟩) | ⟨_, ⟨⟩⟩ | ⟨⟩ <;>
-      try exact OracleComp.IsCostBounded.pure _ 8
-    · dsimp only [pvwOTSimIdeal, pvwOTSimAtIdeal, StateT.run, queryNet]
-      by_cases h1 : (1 : Fin 2) ∈ C
-      · simp only [h1, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ 8
-      · simp only [h1, ↓reduceIte]; cases st.simPK with
-        | some _ => exact OracleComp.IsCostBounded.pure _ 8
-        | none =>
-          apply qb_query; intro r
-          rcases r with _ | (s | ⟨⟩) <;> try exact OracleComp.IsCostBounded.pure _ 7
-          dsimp only; split_ifs
-          · exact (qb_sample (isQueryBounded_pvwUnifExp _) fun _ =>
-              OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-          · exact (qb_sample (isQueryBounded_pvwUnifExp _) fun _ =>
-              qb_sample (isQueryBounded_pvwUnifExp _) fun _ =>
-                OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-          · exact OracleComp.IsCostBounded.pure _ 7
-    · exact pvwOTSimAtIdeal_deliverPK_qb F (d κ) C pk st
-    · dsimp only [pvwOTSimIdeal, pvwOTSimAtIdeal, StateT.run, queryNet]
-      split_ifs
-      · exact OracleComp.IsCostBounded.pure _ 8
-      · apply qb_query; intro r
-        rcases r with _ | (s | ⟨⟩) <;> try exact OracleComp.IsCostBounded.pure _ 7
-        dsimp only; split_ifs
-        · cases st.simPK with
-          | some _ =>
-            dsimp only; simp only [pure_bind]
-            apply qb_query; intro _; apply qb_query; intro _
-            exact OracleComp.IsCostBounded.pure _ 5
-          | none =>
-            dsimp only
-            refine (qb_sample (isQueryBounded_pvwUnifExp _) fun _ => by
-              simp only [pure_bind]
-              apply qb_query; intro _; apply qb_query; intro _
-              exact OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-        · exact OracleComp.IsCostBounded.pure _ 7
-      · apply qb_query; intro _; exact OracleComp.IsCostBounded.pure _ 7
-      · exact OracleComp.IsCostBounded.pure _ 8
-    · dsimp only [pvwOTSimIdeal, pvwOTSimAtIdeal, StateT.run, queryNet]; split_ifs
-      · exact OracleComp.IsCostBounded.pure _ 8
-      · apply qb_query; intro _; exact OracleComp.IsCostBounded.pure _ 7
 
 end Cslib.Crypto.Protocols.UC

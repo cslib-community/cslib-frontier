@@ -303,7 +303,7 @@ private theorem eval_fixedCRS_eq_ideal_corruptReceiver_of_ne (F : DecodablePrime
       CRStepProp F d κ α y z q s := by
     intro q ⟨stS, fSt⟩ hs
     have hcrs : stS.crs = crs := hs.hcrs
-    rcases q with ⟨i, x⟩ | (⟨i, x⟩ | (⟨⟩ | pk | ⟨⟩ | ct | ⟨⟩) | ⟨i, ⟨⟩⟩ | ⟨⟩)
+    rcases q with ⟨i, x⟩ | qNet
     · fin_cases i
       · change CRStepProp F d κ α y z (.inl (0, x)) (stS, fSt)
         rw [CRStepProp, pvwIdealStep_inl_of_notMem _ _ _ h0]
@@ -323,21 +323,12 @@ private theorem eval_fixedCRS_eq_ideal_corruptReceiver_of_ne (F : DecodablePrime
       · change CRStepProp F d κ α y z (.inl (1, x)) (stS, fSt)
         rw [CRStepProp, pvwIdealStep_inl_of_mem _ _ _ h1]
         simp [pvwFixedStep, crRep, pvwFixedCRSMachine, h1, StateT.run, hs]
-    · rw [CRStepProp, pvwIdealStep_inr]
-      simp [pvwFixedStep, crRep, pvwFixedCRSMachine, pvwOTSimAtIdeal, StateT.run, hs]
-    · rw [CRStepProp, pvwIdealStep_inr]
-      simp [pvwFixedStep, crRep, pvwFixedCRSMachine, pvwOTSimAtIdeal, h1, StateT.run, hs]
-    · exact cr_step_deliverPK F d κ α y z hz pk stS fSt hs
-    · rw [CRStepProp, pvwIdealStep_inr]
-      simp [pvwFixedStep, crRep, pvwFixedCRSMachine, pvwOTSimAtIdeal, h0, StateT.run, hs]
-    · rw [CRStepProp, pvwIdealStep_inr]
-      simp [pvwFixedStep, crRep, pvwFixedCRSMachine, pvwOTSimAtIdeal, h1, StateT.run, hs]
-    · rw [CRStepProp, pvwIdealStep_inr]
-      simp [pvwFixedStep, crRep, pvwFixedCRSMachine, pvwOTSimAtIdeal, h1, StateT.run, hs]
-    · rw [CRStepProp, pvwIdealStep_inr]
-      simp [pvwFixedStep, crRep, pvwFixedCRSMachine, pvwOTSimAtIdeal, hcrs, crs, StateT.run, hs]
-    · rw [CRStepProp, pvwIdealStep_inr]
-      simp [pvwFixedStep, crRep, pvwFixedCRSMachine, pvwOTSimAtIdeal, hcrs, crs, StateT.run, hs]
+    · rcases qNet with ⟨i, x⟩ | (⟨⟩ | pk | ⟨⟩ | ct | ⟨⟩) | ⟨i, ⟨⟩⟩ | ⟨⟩
+      case inr.inl.deliverPK => exact cr_step_deliverPK F d κ α y z hz pk stS fSt hs
+      all_goals
+        rw [CRStepProp, pvwIdealStep_inr]
+        simp [pvwFixedStep, crRep, pvwFixedCRSMachine, pvwOTSimAtIdeal, h0, h1, hcrs, crs,
+          StateT.run, hs]
   refine Machine.eval_run_eq_of_kernel
     (pvwFixedCRSMachine F (d κ) crs {1})
     (pvwIdealFromInit F d κ {1} { crs := crs, alpha := α.val, y := y.val })

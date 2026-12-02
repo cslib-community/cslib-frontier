@@ -25,7 +25,7 @@ Concrete boundary checks exercising
 * Delivery/abort boundaries (`C = {0}`): arbitrary/malformed ciphertext delivery applies total
   `pvwDecrypt` without validation, repeated delivery and early delivery before choice are ignored,
   and `abort` is ignored after delivery while setting `.aborted` before delivery.
-* Public-API non-vacuity check instantiating `advantage_pvwOT_dummy_le_ideal` on `d23`.
+* Public-API non-vacuity check instantiating `advantage_pvwOT_dummy_sampled_le_ideal` on `d23`.
 -/
 
 set_option linter.privateModule false
@@ -140,18 +140,23 @@ example (crs : PVWCRS) (rc : PVWRecvChoice) (m : Bool) :
 
 /-! ### Public-API non-vacuity check on `d23` -/
 
-example (C : Finset (Fin 2)) (Z : PVWEnvironment) (κ : ℕ) (z : List Bool) :
-    advantage (pvwOTProtocolIdeal schnorrDecodableGroups dConst) (fot Bool).toProtocol
-        (dummyAdversary 2 _ _) (pvwOTSimIdeal schnorrDecodableGroups dConst) C Z κ z ≤
+example (C : Finset (Fin 2)) (Z : PVWEnvironment) (draw : ℕ → ProbComp (List Bool)) (κ : ℕ) :
+    Game.advantage
+      ((draw κ).eval.bind fun z =>
+        (exec (pvwOTProtocolIdeal schnorrDecodableGroups dConst) (dummyAdversary 2 _ _) C Z κ
+          z).eval)
+      ((draw κ).eval.bind fun z =>
+        (exec (fot Bool).toProtocol (pvwOTSimIdeal schnorrDecodableGroups dConst) C Z κ
+          z).eval) ≤
       if (0 : Fin 2) ∈ C then 0
       else
         Game.advantage
           (sg.ddhRealGame (fun _ => PMF.pure d23)
-            (pvwDDHDistinguisher schnorrDecodableGroups C Z (fun _ => pure z)) κ)
+            (pvwDDHDistinguisher schnorrDecodableGroups C Z draw) κ)
           (sg.ddhRandomGame (fun _ => PMF.pure d23)
-            (pvwDDHDistinguisher schnorrDecodableGroups C Z (fun _ => pure z)) κ) +
+            (pvwDDHDistinguisher schnorrDecodableGroups C Z draw) κ) +
         (11 : ℝ≥0)⁻¹ := by
   simpa only [dConst, d23_order, Nat.cast_ofNat] using
-    advantage_pvwOT_dummy_le_ideal schnorrDecodableGroups dConst C Z κ z
+    advantage_pvwOT_dummy_sampled_le_ideal schnorrDecodableGroups dConst C Z draw κ
 
 end CslibFrontierTests.Crypto.UCObliviousTransfer

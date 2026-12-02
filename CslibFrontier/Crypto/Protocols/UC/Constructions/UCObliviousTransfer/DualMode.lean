@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Protocols.UC.ObliviousTransfer
+import CslibFrontier.Crypto.Computational.CramerShoup.ProjectiveHash
 import CslibFrontier.Foundations.Data.ZMod.Basic
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Probability.PMF.Bind
@@ -21,8 +22,8 @@ Defines a shifted-key variant of the dual-mode DDH cryptosystem of
 [PeikertVaikuntanathanWaters2008] (Sections 3–5) over `PrimeOrderGroupFamily`: the exact uniform
 exponent sampler `pvwUnifExp`, core wire record types (`PVWCRS`, `PVWRecvMsg`, `PVWCiphertext`,
 `PVWSendMsg`), the decryption-mode CRS sampler `pvwRealCRS`, encryption/decryption/choice-
-extraction primitives, exact algebraic decryption correctness (`pvw_decrypt_correct`), and the 2×2
-determinant messy-branch uniformity lemma (`messy_branch_uniform`, `pvwEncryptBranch_messy_eq`).
+extraction primitives, exact algebraic decryption correctness (`pvw_decrypt_correct`), and
+messy-branch message hiding (`pvwEncryptBranch_messy_eq`, via `ProjectiveHash`).
 
 ## Protocol overview (additive `ZMod q`-module notation)
 
@@ -72,17 +73,16 @@ Compared with the DDH instantiation of [PeikertVaikuntanathanWaters2008] (Sectio
 * `Cslib.Crypto.Protocols.UC.PVWCRS`, `Cslib.Crypto.Protocols.UC.PVWRecvMsg`,
   `Cslib.Crypto.Protocols.UC.PVWCiphertext`, `Cslib.Crypto.Protocols.UC.PVWSendMsg`: wire records.
 * `Cslib.Crypto.Protocols.UC.pvwCRSOfExponents`, `Cslib.Crypto.Protocols.UC.pvwRealCRS`,
-  `Cslib.Crypto.Protocols.UC.pvwWordSub`, `Cslib.Crypto.Protocols.UC.pvwEncodeBit`,
-  `Cslib.Crypto.Protocols.UC.pvwDecodeBit`, `Cslib.Crypto.Protocols.UC.pvwChoosePK`,
-  `Cslib.Crypto.Protocols.UC.pvwBranchPK`, `Cslib.Crypto.Protocols.UC.pvwEncryptBranch`,
-  `Cslib.Crypto.Protocols.UC.pvwEncryptPair`, `Cslib.Crypto.Protocols.UC.pvwSampleEncPair`,
-  `Cslib.Crypto.Protocols.UC.pvwDecrypt`, `Cslib.Crypto.Protocols.UC.pvwExtractChoice`.
+  `Cslib.Crypto.Protocols.UC.pvwWordSub`, `Cslib.Crypto.Protocols.UC.pvwDecodeBit`,
+  `Cslib.Crypto.Protocols.UC.pvwChoosePK`, `Cslib.Crypto.Protocols.UC.pvwBranchPK`,
+  `Cslib.Crypto.Protocols.UC.pvwEncryptBranch`, `Cslib.Crypto.Protocols.UC.pvwEncryptPair`,
+  `Cslib.Crypto.Protocols.UC.pvwSampleEncPair`, `Cslib.Crypto.Protocols.UC.pvwDecrypt`,
+  `Cslib.Crypto.Protocols.UC.pvwExtractChoice`.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.pvw_decrypt_correct`: exact correctness in both modes.
-* `Cslib.Crypto.Protocols.UC.messy_branch_uniform`,
-  `Cslib.Crypto.Protocols.UC.pvwEncryptBranch_messy_eq`: 2×2 determinant lemma and hiding.
+* `Cslib.Crypto.Protocols.UC.pvwEncryptBranch_messy_eq`: word-level messy-branch message hiding.
 
 ## References
 
@@ -184,7 +184,7 @@ private theorem pvwWordSub_encode (F : PrimeOrderGroupFamily) (desc : F.Desc)
     sub_eq_add_neg]
 
 /-- Encode a bit into the prime-order group: `false ↦ 0`, `true ↦ g`. -/
-@[expose] def pvwEncodeBit (F : PrimeOrderGroupFamily) (desc : F.Desc) (b : Bool) :
+private def pvwEncodeBit (F : PrimeOrderGroupFamily) (desc : F.Desc) (b : Bool) :
     F.Carrier desc :=
   if b then F.generator desc else 0
 
@@ -193,7 +193,7 @@ private theorem pvwWordSub_encode (F : PrimeOrderGroupFamily) (desc : F.Desc)
   decide (w = F.encode desc (F.generator desc))
 
 /-- `pvwDecodeBit` is a left inverse to `F.encode desc ∘ pvwEncodeBit`. -/
-@[simp] theorem pvwDecodeBit_encodeBit (F : PrimeOrderGroupFamily) (desc : F.Desc) (b : Bool) :
+private theorem pvwDecodeBit_encodeBit (F : PrimeOrderGroupFamily) (desc : F.Desc) (b : Bool) :
     pvwDecodeBit F desc (F.encode desc (pvwEncodeBit F desc b)) = b := by
   cases b
   · simp only [pvwDecodeBit, pvwEncodeBit, Bool.false_eq_true, ↓reduceIte, decide_eq_false_iff_not]
@@ -331,28 +331,9 @@ theorem pvw_decrypt_correct (F : PrimeOrderGroupFamily) (desc : F.Desc)
     exact pvwDecodeBit_encodeBit F desc m
   cases b <;> [exact hbr s₀ t₀ msgs.m₀; exact hbr s₁ t₁ msgs.m₁]
 
-/-! ### 2×2 determinant lemma (`messy_branch_uniform`) -/
+/-! ### Messy-branch hiding (via `ProjectiveHash`) -/
 
-private def messyLinearEquiv {q : ℕ} [Fact q.Prime] (α a b m : ZMod q) (hd : b - α * a ≠ 0) :
-    ZMod q × ZMod q ≃ ZMod q × ZMod q where
-  toFun p := (p.1 + α * p.2, a * p.1 + b * p.2 + m)
-  invFun p :=
-    ((b - α * a)⁻¹ * (b * p.1 - α * (p.2 - m)), (b - α * a)⁻¹ * (-a * p.1 + (p.2 - m)))
-  left_inv p := by
-    have h := inv_mul_cancel₀ hd
-    ext <;> dsimp only
-    · linear_combination p.1 * h
-    · linear_combination p.2 * h
-  right_inv p := by
-    have h := inv_mul_cancel₀ hd
-    ext <;> dsimp only
-    · linear_combination p.1 * h
-    · linear_combination (p.2 - m) * h
-
-/-- **Messy-branch uniformity (2×2 determinant lemma):** whenever `B ≠ α • A`, for independent
-uniform `s, t : ZMod q`, `(s • g + t • (α • g), s • A + t • B + M)` is identically distributed to
-`(x • g, y • g)` for independent uniform `x, y : ZMod q`, independent of `M`. -/
-theorem messy_branch_uniform (F : PrimeOrderGroupFamily) (desc : F.Desc)
+private theorem messy_branch_uniform (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (α : ZMod (F.order desc)) {A B : F.Carrier desc} (hAB : B ≠ α • A) (M : F.Carrier desc) :
     let uQ := PMF.uniformOfFintype (ZMod (F.order desc))
     let g := F.generator desc
@@ -360,28 +341,23 @@ theorem messy_branch_uniform (F : PrimeOrderGroupFamily) (desc : F.Desc)
       (uQ.bind fun x => uQ.bind fun y => PMF.pure (x • g, y • g)) := by
   obtain ⟨a, rfl⟩ := F.smul_generator_surjective desc A
   obtain ⟨b, rfl⟩ := F.smul_generator_surjective desc B
-  obtain ⟨m, rfl⟩ := F.smul_generator_surjective desc M
-  have hd : b - α * a ≠ 0 := fun h0 => hAB (by rw [smul_smul, sub_eq_zero.mp h0])
-  let e := messyLinearEquiv α a b m hd
-  have hprod : ∀ f : ZMod (F.order desc) × ZMod (F.order desc) →
-        PMF (F.Carrier desc × F.Carrier desc),
+  have hd : b ≠ α * a := fun h0 => hAB (by rw [smul_smul, h0])
+  dsimp only; rw [PMF.bind_comm]
+  have hstep : ∀ t : ZMod (F.order desc),
       ((PMF.uniformOfFintype (ZMod (F.order desc))).bind fun s =>
-        (PMF.uniformOfFintype (ZMod (F.order desc))).bind fun t => f (s, t)) =
-      (PMF.uniformOfFintype (ZMod (F.order desc) × ZMod (F.order desc))).bind f := fun f => by
-    rw [← PMF.uniformOfFintype_prod, PMF.bind_bind]
-    exact congrArg _ (funext fun s => (PMF.bind_map _ _ _).symm)
-  dsimp only
-  have hL : ∀ s t : ZMod (F.order desc),
-      (s • F.generator desc + t • (α • F.generator desc),
-        s • (a • F.generator desc) + t • (b • F.generator desc) + m • F.generator desc) =
-      ((e (s, t)).1 • F.generator desc, (e (s, t)).2 • F.generator desc) := fun s t => by
-    apply Prod.ext <;> simp only [e, messyLinearEquiv, Equiv.coe_fn_mk, smul_smul, ← add_smul] <;>
-      congr 1 <;> ring
-  simp_rw [hL]
-  rw [hprod (fun p => PMF.pure ((e p).1 • F.generator desc, (e p).2 • F.generator desc)),
-    hprod (fun p => PMF.pure (p.1 • F.generator desc, p.2 • F.generator desc))]
-  exact PMF.uniformOfFintype_bind_equiv e
-    (fun p => PMF.pure (p.1 • F.generator desc, p.2 • F.generator desc))
+        PMF.pure (s • F.generator desc + t • (α • F.generator desc),
+          s • (a • F.generator desc) + t • (b • F.generator desc) + M)) =
+      (PMF.uniformOfFintype (ZMod (F.order desc))).bind fun δ =>
+        PMF.pure (δ • F.generator desc,
+          ProjectiveHash.projHash F desc (δ - α * t) t (a • F.generator desc)
+            (b • F.generator desc) + M) := fun t => by
+    rw [← PMF.uniformOfFintype_bind_equiv (Equiv.subRight (α * t))]
+    exact congrArg _ (funext fun δ => congrArg PMF.pure (Prod.ext
+      (ProjectiveHash.projHashAux_fiber_eq F desc α δ t) rfl))
+  simp_rw [hstep]; rw [PMF.bind_comm]
+  exact congrArg _ (funext fun δ =>
+    ProjectiveHash.uniform_projHash_fiber_add F desc hd δ M (fun z =>
+      PMF.pure (δ • F.generator desc, z)))
 
 /-- Word-level message independence on a messy branch: encrypting `m` equals encrypting `false`. -/
 theorem pvwEncryptBranch_messy_eq (F : PrimeOrderGroupFamily) (desc : F.Desc)

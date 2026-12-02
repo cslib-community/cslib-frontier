@@ -63,10 +63,6 @@ no `UC.Realizes` or `UC.Computational.EmulatesOn` statement is proved here.
   `some .aborted` with probability `1`.
 * `Cslib.Crypto.Protocols.UC.advantage_pvwOT_dummy_sampled_le_ideal`: unified 4-corruption concrete
   bound against `dummyAdversary` under any auxiliary-input sampler `draw`.
-* `Cslib.Crypto.Protocols.UC.advantage_pvwOT_dummy_le_ideal`: pointwise (`z : List Bool`)
-  specialization.
-* `Cslib.Crypto.Protocols.UC.advantage_pvwOT_compSim_le_ideal`: arbitrary-adversary black-box
-  corollary using `compSim (pvwOTSimIdeal F d) A` and `absorbAdversary C A Z`.
 
 ## References
 
@@ -223,57 +219,5 @@ theorem advantage_pvwOT_dummy_sampled_le_ideal (F : DecodablePrimeOrderGroupFami
     rw [heq, Game.advantage_self]
   · simp only [h0, ↓reduceIte]
     exact advantage_pvwOT_honestSender_ideal F d h0 Z draw κ
-
-/-- Library construction (no cited result; ideal-sampling concrete step towards
-[PeikertVaikuntanathanWaters2008] in this library's static-corruption port model): pointwise
-(`z : List Bool`) unified four-corruption concrete advantage bound for `pvwOTProtocolIdeal` against
-`fot Bool` with `dummyAdversary` and `pvwOTSimIdeal`, in the static-corruption, pull-based
-`fcrs`-hybrid port model for every environment `Z` (no call bound is assumed): the bound is `0` if
-`0 ∈ C`, otherwise the DDH advantage of `pvwDDHDistinguisher F C Z (fun _ => pure z)` plus
-`(F.order (d κ))⁻¹`. Not Canetti (2020) ITM UC; authenticated honest channels, explicit abort, and
-exact uniform exponent sampling. No `DDHDistinguisher.IsPPT` hypothesis is assumed, and the
-efficiency witness is deferred to follow-up work tracked in #8377 / #5293. -/
-theorem advantage_pvwOT_dummy_le_ideal (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (C : Finset (Fin 2)) (Z : PVWEnvironment) (κ : ℕ) (z : List Bool) :
-    advantage (pvwOTProtocolIdeal F d) (fot Bool).toProtocol (dummyAdversary 2 _ _)
-      (pvwOTSimIdeal F d) C Z κ z ≤
-      if (0 : Fin 2) ∈ C then 0
-      else
-        Game.advantage
-          (F.toPrimeOrderGroupFamily.ddhRealGame (fun n => PMF.pure (d n))
-            (pvwDDHDistinguisher F C Z (fun _ => pure z)) κ)
-          (F.toPrimeOrderGroupFamily.ddhRandomGame (fun n => PMF.pure (d n))
-            (pvwDDHDistinguisher F C Z (fun _ => pure z)) κ) +
-        (F.order (d κ) : ℝ≥0)⁻¹ := by
-  simpa only [advantage, ProbComp.eval_pure, PMF.pure_bind] using
-    advantage_pvwOT_dummy_sampled_le_ideal F d C Z (fun _ => pure z) κ
-
-/-- Library construction (no cited result; ideal-sampling concrete step towards
-[PeikertVaikuntanathanWaters2008] in this library's static-corruption port model):
-arbitrary-adversary black-box concrete advantage corollary for `pvwOTProtocolIdeal` against
-`fot Bool` via `compSim (pvwOTSimIdeal F d) A` and `absorbAdversary C A Z`, in the
-static-corruption, pull-based `fcrs`-hybrid port model for every environment `Z` (no call bound is
-assumed): the bound is `0` if `0 ∈ C`, otherwise the DDH advantage of
-`pvwDDHDistinguisher F C (absorbAdversary C A Z) (fun _ => pure z)` plus `(F.order (d κ))⁻¹`. Not
-Canetti (2020) ITM UC; authenticated honest channels, explicit abort, and exact uniform exponent
-sampling. No `DDHDistinguisher.IsPPT` hypothesis is assumed, and the efficiency witness is deferred
-to follow-up work tracked in #8377 / #5293. -/
-theorem advantage_pvwOT_compSim_le_ideal {AdvQ AdvR : Type} (F : DecodablePrimeOrderGroupFamily)
-    (d : ℕ → F.Desc)
-    (A : ExecAdversary 2 (OTInput Bool) (OTOutput Bool) PVWFullNetQ PVWFullNetR AdvQ AdvR)
-    (C : Finset (Fin 2)) (Z : Environment 2 (OTInput Bool) (OTOutput Bool) AdvQ AdvR)
-    (κ : ℕ) (z : List Bool) :
-    advantage (pvwOTProtocolIdeal F d) (fot Bool).toProtocol A
-        (compSim (pvwOTSimIdeal F d) A) C Z κ z ≤
-      if (0 : Fin 2) ∈ C then 0
-      else
-        Game.advantage
-          (F.toPrimeOrderGroupFamily.ddhRealGame (fun n => PMF.pure (d n))
-            (pvwDDHDistinguisher F C (absorbAdversary C A Z) (fun _ => pure z)) κ)
-          (F.toPrimeOrderGroupFamily.ddhRandomGame (fun n => PMF.pure (d n))
-            (pvwDDHDistinguisher F C (absorbAdversary C A Z) (fun _ => pure z)) κ) +
-        (F.order (d κ) : ℝ≥0)⁻¹ := by
-  rw [advantage_compSim]
-  exact advantage_pvwOT_dummy_le_ideal F d C (absorbAdversary C A Z) κ z
 
 end Cslib.Crypto.Protocols.UC
