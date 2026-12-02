@@ -63,7 +63,6 @@ structure PhaseRegisters {s r : ℕ} (fr : Fin s) (args : Fin 5 ↪ Fin s) (g : 
     d.regs (augmentReg 0) = predAddr c 0 ∧ d.regs (augmentReg 6) = b.base ∧
       d.regs (augmentReg 7) = sb + ekScratch (2 + b.length)
 
-
 /-- All phase register assumptions survive a complete restore of the register bank,
 independently of the contents of memory. -/
 theorem PhaseRegisters.of_regs {s r : ℕ} {fr : Fin s} {args : Fin 5 ↪ Fin s}
@@ -81,7 +80,7 @@ theorem PhaseRegisters.of_regs {s r : ℕ} {fr : Fin s} {args : Fin 5 ↪ Fin s}
   · simpa only [heq] using aug
 
 /-- A stopping phase outputs both bitmaps witnessing the min–max theorem. -/
-def CertifiedOutput {n : ℕ} (M₁ M₂ : Matroid (Fin n)) (I : Finset (Fin n))
+@[expose] def CertifiedOutput {n : ℕ} (M₁ M₂ : Matroid (Fin n)) (I : Finset (Fin n))
     (mb sb : ℕ) (mem : ℕ → ℕ) : Prop :=
   let c : Ctx := ⟨2 + n, mb, sb, 1⟩
   ∃ U : Finset (Fin n), (∀ i : Fin n, mem (distAddr c (2 + i.val)) = membership U i) ∧
@@ -91,7 +90,7 @@ def CertifiedOutput {n : ℕ} (M₁ M₂ : Matroid (Fin n)) (I : Finset (Fin n))
 
 /-- A phase either returns a strictly larger represented common independent set with flag one,
 or returns flag zero, the current bitmap and a rank-tight partition. -/
-def PhaseResult {k : ℕ} (b : Block) (M₁ M₂ : Matroid (Fin b.length))
+@[expose] def PhaseResult {k : ℕ} (b : Block) (M₁ M₂ : Matroid (Fin b.length))
     (I : Finset (Fin b.length)) (mb sb : ℕ) (z : Data (13 + k)) : Prop :=
   (z.regs (finishReg 4) = 1 ∧ ∃ J : Finset (Fin b.length), b.Realizes z.mem (membership J) ∧
     IsCommonIndep M₁ M₂ J ∧ J.card = I.card + 1) ∨

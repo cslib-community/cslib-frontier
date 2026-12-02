@@ -2783,6 +2783,7 @@ public import CslibFrontier.Computability.PCP.Encoded.Size
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Rotation
 public import CslibFrontier.DataStructure.BTree.Comparisons.Erase
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Commitment
+public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Solve
 public import CslibFrontier.Foundations.Data.BitString.Propagation
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Program
@@ -7304,6 +7305,7 @@ public import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient
 public import CslibFrontier.Computability.Machines.Turing.TM2.PolySpace
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian
 public import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
+public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.SolveInput
 public import CslibFrontier.Computability.Complexity.Classes.BPP.Amplification
 public import CslibFrontier.Foundations.Data.MvPolynomial.InitialMonomial
 public import CslibFrontier.Computability.Complexity.Classes.BQP.Time
@@ -9063,6 +9065,7 @@ public import CslibFrontier.Algorithms.WordRAM.Hungarian.Dual
 public import CslibFrontier.Foundations.Geometry.Polygonal.CrossingSplice
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.SignParameters
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Monomial
+public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Phase
 public import CslibFrontier.Computability.Circuit.Quantum.PathNetworkPolyTime
 public import CslibFrontier.Algorithms.Lean.DPLL.SearchTree
 public import CslibFrontier.Computability.Circuit.DecomposableFormula
