@@ -258,6 +258,32 @@ requests and merge groups) makes those jobs try the handoff first and restore th
 when the handoff installed no build. Jobs without a usable handoff, pushes to `main`, manual runs
 and pull requests from forks keep the default order.
 
+### Packages on a runner's cache volume
+
+A Namespace runner whose profile has a cache volume mounts it at `/cache` (`NSC_CACHE_PATH`): a
+local disk that starts with what an earlier job left on it, so nothing is downloaded or unpacked.
+With the repository variable `NAMESPACE_CACHE_VOLUME` set to `merge-group`
+(`gh variable set NAMESPACE_CACHE_VOLUME --body merge-group`), a merge-group job keeps
+`.lake/packages` there (`scripts/ci/cache_volume.py`, #10370):
+
+1. Before the packages restore, the job bind-mounts
+   `/cache/cslib-frontier/lake-packages/<packages key>` on `.lake/packages` and deletes the
+   directories of other keys, so the volume holds one set of packages (about 2.3 GB of the
+   volume's 20 GB).
+2. When an earlier job sealed that directory, the Actions cache restore is skipped.
+3. Otherwise the directory starts empty and the Actions cache restore fills it through the mount.
+   After a successful build the job seals it, and only when the Actions cache supplied the
+   packages: the volume holds a copy of an entry that `main` saved, never packages that a merge
+   group cloned or compiled itself.
+
+Namespace commits a job's writes only when the job succeeds, starts each job from a private copy
+of some committed state, and does not promise the newest one: of three probe jobs on December 2,
+2026 that started after another job had written to the volume, one saw those contents and two
+started empty. A job without a volume, on another runner or with an empty volume runs the same
+steps as with the variable unset. Pushes to `main`, pull requests and manual runs never use the
+volume. The volume belongs to the runner profile in the Namespace dashboard; restrict its commits
+there to the merge-queue branches. Delete the variable to stop using it without a commit.
+
 The Guide and daily-lint workflows restore both entries and save neither. The cold-cache gate
 waits for the packages entry. `DISABLE_CACHE_RESTORE` disables all of these steps, and
 `CACHE_RECOVERY_GENERATION` is part of both keys.

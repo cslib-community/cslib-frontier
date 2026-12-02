@@ -544,8 +544,36 @@ class SplitLakeRestoreTests(unittest.TestCase):
         step = self.step("Restore .lake/packages from the Actions cache")
         self.assertEqual(step.get("id"), "packages-cache")
         self.assertEqual(step["continue-on-error"], "true")
-        self.assertEqual(step["if"], self.ENABLED)
+        self.assertEqual(step["if"],
+                         f"{self.ENABLED} && steps.packages-volume.outputs.hit != 'true'")
         self.assertEqual(step["with"], f"path: ./.lake/packages\nkey: {self.PACKAGES_KEY}")
+
+    def test_only_merge_groups_with_the_variable_use_the_cache_volume(self):
+        """#10370: with NAMESPACE_CACHE_VOLUME unset, both steps are skipped and the packages
+        restore's condition reduces to the earlier one, since a skipped step has no outputs."""
+        attach = self.step("Attach .lake/packages from the runner's cache volume")
+        self.assertEqual(attach.get("id"), "packages-volume")
+        self.assertEqual(attach["if"],
+                         "github.event_name == 'merge_group' && "
+                         f"vars.NAMESPACE_CACHE_VOLUME == 'merge-group' && {self.ENABLED}")
+        self.assertEqual(attach["run"], "python3 -B scripts/ci/cache_volume.py attach")
+        seal = self.step("Keep .lake/packages on the cache volume")
+        self.assertEqual(seal["run"], "python3 -B scripts/ci/cache_volume.py seal")
+        for step in (attach, seal):
+            self.assertEqual(step["continue-on-error"], "true")
+            self.assertEqual(step["env"], [f"PACKAGES_KEY: {self.PACKAGES_KEY}"])
+        self.assertLess(self.at("Attach .lake/packages from the runner's cache volume"),
+                        self.at("Restore .lake/packages from the Actions cache"))
+        self.assertLess(self.at("lake build (merge group, fail fast)"),
+                        self.at("Keep .lake/packages on the cache volume"))
+
+    def test_the_volume_keeps_only_packages_that_the_actions_cache_supplied(self):
+        """A merge group that cloned or compiled its dependencies must not pass them on (#9983)."""
+        self.assertEqual(self.step("Keep .lake/packages on the cache volume")["if"],
+                         "steps.packages-volume.outputs.attached == 'true' && "
+                         "steps.packages-volume.outputs.hit != 'true' && "
+                         "steps.packages-cache.outputs.cache-hit == 'true' && "
+                         "steps.build-fail-fast.outcome == 'success'")
 
     def test_handoff_first_order_needs_the_variable_and_a_usable_handoff(self):
         step = self.step("Choose the restore order")

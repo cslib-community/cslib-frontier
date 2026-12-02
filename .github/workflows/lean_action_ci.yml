@@ -226,9 +226,24 @@ jobs:
       # restore and save `.lake` in the Actions cache, then build, test and lint. `.lake` is two
       # entries (scripts/cache/README.md): `.lake/packages`, saved once per toolchain and manifest,
       # and `.lake/build`, saved by every push to `main`.
+      # With the repository variable NAMESPACE_CACHE_VOLUME set to `merge-group`, a merge group on
+      # a runner with a cache volume keeps `.lake/packages` there instead of downloading it
+      # (#10370, scripts/ci/cache_volume.py). The volume may be missing, empty or for other pins;
+      # the Actions cache restore below then fills it through the mount.
+      - name: Attach .lake/packages from the runner's cache volume
+        id: packages-volume
+        if: >-
+          github.event_name == 'merge_group' && vars.NAMESPACE_CACHE_VOLUME == 'merge-group' &&
+          vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
+        continue-on-error: true
+        env:
+          PACKAGES_KEY: lake-packages-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
+        run: python3 -B scripts/ci/cache_volume.py attach
       - name: Restore .lake/packages from the Actions cache
         id: packages-cache
-        if: vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
+        if: >-
+          vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
+          steps.packages-volume.outputs.hit != 'true'
         continue-on-error: true
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
@@ -415,6 +430,19 @@ jobs:
         id: build-fail-fast
         if: github.event_name == 'merge_group'
         run: lake build --wfail --iofail --fail-fast @cslib-frontier CslibFrontierTests @/mk_all @/checkInitImports @mathlib/lint-style
+      # Later merge groups reuse the volume's packages only after this step, and only when the
+      # Actions cache supplied them: the volume then holds a copy of an entry that `main` saved,
+      # never packages that a merge group cloned or compiled itself (#9983).
+      - name: Keep .lake/packages on the cache volume
+        if: >-
+          steps.packages-volume.outputs.attached == 'true' &&
+          steps.packages-volume.outputs.hit != 'true' &&
+          steps.packages-cache.outputs.cache-hit == 'true' &&
+          steps.build-fail-fast.outcome == 'success'
+        continue-on-error: true
+        env:
+          PACKAGES_KEY: lake-packages-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
+        run: python3 -B scripts/ci/cache_volume.py seal
       # On pull requests, lint only the affected library modules and their local importing clients
       # (#5163), falling back to whole-library `lake lint` on deletions/renames, config/linter edits,
       # ambiguous imports, or wide changes above quick_check.py's thresholds. Merge groups and pushes
