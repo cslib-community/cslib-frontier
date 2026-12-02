@@ -746,49 +746,14 @@ theorem IsLocalDecoder.rpow_le_card_of_nonadaptivePlan [Fintype ι] [Fintype P]
     (δ * ε ^ (2 * q + 1) / ((q : ℝ) ^ 2 * (4 * Real.logb 2 (Fintype.card Γ)) ^ q)) ^
         (1 / ((q : ℝ) - 1)) * (Fintype.card ι : ℝ) ^ ((q : ℝ) / ((q : ℝ) - 1)) ≤
       Fintype.card P := by
-  have : Nonempty Γ := Fintype.card_pos_iff.mp (by omega)
-  have hlog_pos : 0 < Real.logb 2 (Fintype.card Γ) :=
-    Real.logb_pos one_lt_two (by exact_mod_cast (by omega : 1 < Fintype.card Γ))
-  have hqpos : (0 : ℝ) < q := by exact_mod_cast (by omega : 0 < q)
-  have hB : 0 < (q : ℝ) ^ 2 * (4 * Real.logb 2 (Fintype.card Γ)) ^ q := by positivity
-  rcases Nat.eq_zero_or_pos (Fintype.card ι) with hk0 | hkpos
-  · have hq1 : (0 : ℝ) < (q : ℝ) - 1 := by
-      have : (2 : ℝ) ≤ q := by exact_mod_cast hq
-      linarith
-    rw [hk0, Nat.cast_zero, Real.zero_rpow (div_pos hqpos hq1).ne', mul_zero]
-    exact Nat.cast_nonneg _
-  · obtain ⟨i₀⟩ := Fintype.card_pos_iff.mp hkpos
-    have hε_le : ε ≤ 1 / 2 := by
-      have hc := hA.correct (fun _ => false) (C fun _ => false) i₀
-        (by simp [mul_nonneg hδ.le (Nat.cast_nonneg _)])
-      linarith [Probability.PMF.toReal_apply_le_one
-        (decodeLaw (nonadaptivePlan (planLaw i₀)) (C fun _ => false)) false]
-    have hpinsker : ε ^ 2 / 2 ≤ 1 - Real.binEntropy (1 / 2 + ε / 2) / Real.log 2 := by
-      linarith [two_mul_sq_le_one_sub_binEntropy (η := ε / 2) (by linarith) (by linarith),
-        show 2 * (ε / 2) ^ 2 = ε ^ 2 / 2 by ring]
-    have h1 := (mul_le_mul_of_nonneg_left
-      (pow_le_pow_left₀ (by positivity) (mul_le_mul_of_nonneg_left hpinsker (Nat.cast_nonneg _)) q)
-      (mul_pos hδ hε).le).trans (hA.pow_le_pow_of_nonadaptivePlan (by omega) hδ hε)
-    have h2 := mul_le_mul_of_nonneg_left h1 (pow_nonneg zero_le_two q)
-    have hpoly : δ * ε ^ (2 * q + 1) * (Fintype.card ι : ℝ) ^ q ≤
-        (q : ℝ) ^ 2 * (4 * Real.logb 2 (Fintype.card Γ)) ^ q * (Fintype.card P : ℝ) ^ (q - 1) := by
-      have hlhs : (2 : ℝ) ^ q * (δ * ε * ((Fintype.card ι : ℝ) * (ε ^ 2 / 2)) ^ q) =
-          δ * ε ^ (2 * q + 1) * (Fintype.card ι : ℝ) ^ q := by
-        rw [mul_pow, div_pow, ← pow_mul, pow_add, pow_one]
-        field_simp
-      have h4 : (4 * Real.logb 2 (Fintype.card Γ)) ^ q =
-          (2 : ℝ) ^ q * (2 * Real.logb 2 (Fintype.card Γ)) ^ q := by
-        rw [← mul_pow]
-        congr 1
-        ring
-      have hrhs : (2 : ℝ) ^ q * ((q : ℝ) ^ 2 * (2 * Real.logb 2 (Fintype.card Γ)) ^ q *
-          (Fintype.card P : ℝ) ^ (q - 1)) =
-          (q : ℝ) ^ 2 * (4 * Real.logb 2 (Fintype.card Γ)) ^ q *
-            (Fintype.card P : ℝ) ^ (q - 1) := by
-        rw [h4]
-        ring
-      rwa [hlhs, hrhs] at h2
-    exact rpow_le_of_pow_le_pow hq (by positivity) hB (Nat.cast_nonneg _) (Nat.cast_nonneg _) hpoly
+  classical
+  have hsmooth := (isSmoothDecoder_mask_nonadaptivePlan hA hδ (C fun _ => false)).isSmoothCode
+  have hbound := hsmooth.rpow_le_card hq hΓ (div_pos (by exact_mod_cast (by omega : 0 < q)) hδ) hε
+  have hfrac : ε ^ (2 * q + 1) /
+        ((q : ℝ) * ((q : ℝ) / δ) * (4 * Real.logb 2 (Fintype.card Γ)) ^ q) =
+      δ * ε ^ (2 * q + 1) / ((q : ℝ) ^ 2 * (4 * Real.logb 2 (Fintype.card Γ)) ^ q) := by
+    field_simp [hδ.ne']
+  simpa only [hfrac] using hbound
 
 /-- **Katz–Trevisan bound for arbitrary (possibly adaptive) locally decodable codes**
 [KatzTrevisan2000], [Yekhanin2012]: every `(q, δ, ε)` locally decodable code (`1 ≤ q`, `0 < δ`,

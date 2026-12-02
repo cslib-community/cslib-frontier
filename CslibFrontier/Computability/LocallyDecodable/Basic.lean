@@ -53,7 +53,7 @@ one (`Code.hasObliviousReads_nonadaptive`).
 * `Cslib.Code.IsSmoothDecoder`, `Cslib.Code.IsSmoothCode`: `(q, c, ε)` non-adaptive smooth decoding.
 * `Cslib.Code.HasObliviousReads`: reads that do not depend on the received word.
 * `Cslib.Code.readAll`, `Cslib.Code.nonadaptive`, `Cslib.Code.NonadaptivePlan`,
-  `Cslib.Code.nonadaptivePlan`, `Cslib.Code.nonadaptivePlanOf`, `Cslib.Code.IsNonadaptive`:
+  `Cslib.Code.nonadaptivePlan`, `Cslib.Code.IsNonadaptive`:
   non-adaptive decoders, query plans, and behavioral non-adaptivity.
 
 ## Main results
@@ -178,7 +178,7 @@ instance [Finite P] [Finite Γ] : Finite (NonadaptivePlan P Γ q) := by
   plan.decide fun k => (plan.queries k).map y
 
 /-- The set of positions queried by a non-adaptive query plan. -/
-@[expose] def querySet [DecidableEq P] (plan : NonadaptivePlan P Γ q) : Finset P :=
+def querySet [DecidableEq P] (plan : NonadaptivePlan P Γ q) : Finset P :=
   Finset.univ.biUnion fun k => (plan.queries k).toFinset
 
 theorem mem_querySet_iff [DecidableEq P] (plan : NonadaptivePlan P Γ q) (j : P) :
@@ -202,7 +202,7 @@ theorem eval_eq_of_eqOn [DecidableEq P] (plan : NonadaptivePlan P Γ q) {y y' : 
   | some j => exact congrArg some (h j ((mem_querySet_iff plan j).mpr ⟨k, hk⟩))
 
 /-- Evaluate a non-adaptive plan given only the symbols on its query set. -/
-@[expose] def restrictEval [DecidableEq P] (plan : NonadaptivePlan P Γ q)
+def restrictEval [DecidableEq P] (plan : NonadaptivePlan P Γ q)
     (w : plan.querySet → Γ) : Bool :=
   plan.decide fun k =>
     match hk : plan.queries k with
@@ -217,11 +217,15 @@ theorem restrictEval_restrict [DecidableEq P] (plan : NonadaptivePlan P Γ q) (y
   split <;> simp_all [Finset.restrict]
 
 /-- Convert a fixed-tuple non-adaptive decision `(Q, output)` into a `NonadaptivePlan`. -/
-@[expose] def ofTuple (Q : Fin q → P) (output : (Fin q → Γ) → Bool) :
+def ofTuple (Q : Fin q → P) (output : (Fin q → Γ) → Bool) :
     NonadaptivePlan P Γ q where
   queries k := some (Q k)
   decide vals :=
     if h : ∀ k, (vals k).isSome then output fun k => (vals k).get (h k) else false
+
+@[simp] theorem queries_ofTuple (Q : Fin q → P) (output : (Fin q → Γ) → Bool) (k : Fin q) :
+    (ofTuple Q output).queries k = some (Q k) := by
+  rfl
 
 theorem eval_ofTuple (Q : Fin q → P) (output : (Fin q → Γ) → Bool) (y : P → Γ) :
     (ofTuple Q output).eval y = output (y ∘ Q) := by
@@ -267,11 +271,6 @@ same joint `(queryTrace, output)` law (`decodeTraceLaw`) against every word. -/
     ∃ planLaw : ProbComp (NonadaptivePlan P Γ q),
       ∀ y, decodeTraceLaw program y = decodeTraceLaw (nonadaptivePlan planLaw) y
 
-theorem IsNonadaptive.isQueryBounded {q : ℕ}
-    {program : ProbOracleComp (fun _ : P => Γ) Bool} (h : IsNonadaptive q program) :
-    program.IsQueryBounded q :=
-  h.1
-
 end NonadaptivePlanDef
 
 section Defs
@@ -293,9 +292,9 @@ structure IsLocalDecoder [DecidableEq Γ] (C : (ι → Bool) → P → Γ) (q : 
   correct : ∀ x y i, (hammingDist y (C x) : ℝ) ≤ δ * Fintype.card P →
     1 / 2 + ε ≤ (decodeLaw (A i) y (x i)).toReal
 
-/-- `A` is a `(q, c, ε)` smooth decoder for the code `C` [KatzTrevisan2000, Definition 2.2;
-Kerenidis and de Wolf, Definition 3][KerenidisDeWolf2004]: it makes at most `q` queries
-non-adaptively (`IsNonadaptive q`), outputs each bit of `x` from the codeword of `x` with
+/-- `A` is a `(q, c, ε)` smooth decoder for the code `C` ([Kerenidis and de Wolf, Definition 3]
+[KerenidisDeWolf2004] (arXiv:quant-ph/0208062v2), after [KatzTrevisan2000]): it makes at most `q`
+queries non-adaptively (`IsNonadaptive q`), outputs each bit of `x` from the codeword of `x` with
 probability at least `1 / 2 + ε`, and on codewords reads each position at most `c / |P|` times in
 expectation. Expected reads upper-bound per-position query probability, so the read-probability
 clause of the source definition follows. -/
@@ -766,13 +765,6 @@ theorem decodeTraceLaw_nonadaptivePlan (planLaw : ProbComp (NonadaptivePlan P Γ
     decodeTraceLaw_pure, PMF.pure_map, List.nil_append, List.append_nil]
   rfl
 
-theorem filterMap_ofFn_some :
-    ∀ {q : ℕ} (Q : Fin q → P), (List.ofFn fun k => some (Q k)).filterMap id = List.ofFn Q
-  | 0, _ => rfl
-  | _ + 1, Q => by
-    rw [List.ofFn_succ, List.ofFn_succ, List.filterMap_cons_some (rfl : id (some (Q 0)) = _)]
-    exact congrArg (Q 0 :: ·) (filterMap_ofFn_some (Fin.tail Q))
-
 private theorem expectedReads_readOption [DecidableEq P] (o : Option P) (y : P → Γ) (j : P) :
     expectedReads (readOption (Γ := Γ) o) y j = if o = some j then 1 else 0 := by
   cases o with
@@ -830,31 +822,22 @@ theorem IsNonadaptive.hasObliviousReads [DecidableEq P]
   exact (hasObliviousReads_nonadaptivePlan planLaw).expectedReads_eq y y' j
 
 /-- Convert a `Code.nonadaptive` decoder into an equivalent `NonadaptivePlan` sampler. -/
-def nonadaptivePlanOf (coins : ProbComp R) (Q : R → Fin q → P)
+private def nonadaptivePlanOf (coins : ProbComp R) (Q : R → Fin q → P)
     (output : R → (Fin q → Γ) → Bool) : ProbComp (NonadaptivePlan P Γ q) :=
   (fun r => NonadaptivePlan.ofTuple (Q r) (output r)) <$> coins
 
-theorem decodeTraceLaw_nonadaptivePlanOf (coins : ProbComp R) (Q : R → Fin q → P)
+private theorem decodeTraceLaw_nonadaptivePlanOf (coins : ProbComp R) (Q : R → Fin q → P)
     (output : R → (Fin q → Γ) → Bool) (y : P → Γ) :
     decodeTraceLaw (nonadaptivePlan (nonadaptivePlanOf coins Q output)) y =
       decodeTraceLaw (nonadaptive coins Q output) y := by
   rw [decodeTraceLaw_nonadaptivePlan, decodeTraceLaw_nonadaptive, nonadaptivePlanOf,
     ProbComp.eval_map, PMF.map_comp]
   refine congrArg (PMF.map · (ProbComp.eval coins)) (funext fun r => ?_)
-  exact (Prod.mk.injEq _ _ _ _).mpr
-    ⟨filterMap_ofFn_some (Q r), NonadaptivePlan.eval_ofTuple (Q r) (output r) y⟩
-
-theorem decodeLaw_nonadaptivePlanOf (coins : ProbComp R) (Q : R → Fin q → P)
-    (output : R → (Fin q → Γ) → Bool) (y : P → Γ) :
-    decodeLaw (nonadaptivePlan (nonadaptivePlanOf coins Q output)) y =
-      decodeLaw (nonadaptive coins Q output) y :=
-  decodeLaw_eq_of_decodeTraceLaw_eq y (decodeTraceLaw_nonadaptivePlanOf coins Q output y)
-
-theorem expectedReads_nonadaptivePlanOf [DecidableEq P] (coins : ProbComp R)
-    (Q : R → Fin q → P) (output : R → (Fin q → Γ) → Bool) (y : P → Γ) (j : P) :
-    expectedReads (nonadaptivePlan (nonadaptivePlanOf coins Q output)) y j =
-      expectedReads (nonadaptive coins Q output) y j :=
-  expectedReads_eq_of_decodeTraceLaw_eq (decodeTraceLaw_nonadaptivePlanOf coins Q output y) j
+  refine (Prod.mk.injEq _ _ _ _).mpr ⟨?_, NonadaptivePlan.eval_ofTuple (Q r) (output r) y⟩
+  have hq : (NonadaptivePlan.ofTuple (Q r) (output r)).queries = fun k => some (Q r k) :=
+    funext (NonadaptivePlan.queries_ofTuple (Q r) (output r))
+  rw [hq, show (fun k => some (Q r k)) = some ∘ Q r from rfl, ← List.map_ofFn, List.filterMap_map]
+  simp
 
 theorem isNonadaptive_nonadaptive (coins : ProbComp R) (Q : R → Fin q → P)
     (output : R → (Fin q → Γ) → Bool) :

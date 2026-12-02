@@ -268,7 +268,7 @@ namespace NonadaptivePlan
 
 /-- Mask the positions in `H` using the fixed word `z`: queries to `H` are skipped and answered
 directly from `z`. -/
-@[expose] def mask {q : ℕ} (H : Finset P) (z : P → Γ) (plan : NonadaptivePlan P Γ q) :
+def mask {q : ℕ} (H : Finset P) (z : P → Γ) (plan : NonadaptivePlan P Γ q) :
     NonadaptivePlan P Γ q where
   queries k := match plan.queries k with
     | none => none
@@ -325,31 +325,23 @@ theorem expectedReads_nonadaptivePlan_mask {q : ℕ} (H : Finset P) (z : P → �
   simp_rw [hqmask]
   by_cases hj : j ∈ H <;> simp [hj]
 
-private theorem filterMap_ofFn_maskQueries (H : Finset P) :
-    ∀ {q : ℕ} (Q : Fin q → Option P),
-      (List.ofFn fun k => match Q k with
-        | none => none
-        | some j => if j ∈ H then none else some j).filterMap id =
-        ((List.ofFn Q).filterMap id).filter (· ∉ H)
-  | 0, _ => rfl
-  | _ + 1, Q => by
-    rw [List.ofFn_succ, List.ofFn_succ]
-    cases h0 : Q 0 with
-    | none =>
-      rw [List.filterMap_cons_none rfl, List.filterMap_cons_none rfl]
-      exact filterMap_ofFn_maskQueries H (Fin.tail Q)
-    | some j =>
-      rw [List.filterMap_cons_some (rfl : id (some j) = _)]
-      by_cases hj : j ∈ H
-      · simp only [hj, ↓reduceIte]
-        rw [List.filterMap_cons_none rfl, List.filter_cons_of_neg (by simp [hj])]
-        exact filterMap_ofFn_maskQueries H (Fin.tail Q)
-      · simp only [hj, ↓reduceIte]
-        rw [List.filterMap_cons_some (rfl : id (some j) = _),
-          List.filter_cons_of_pos (by simp [hj])]
-        exact congrArg (j :: ·) (filterMap_ofFn_maskQueries H (Fin.tail Q))
+private theorem filterMap_ofFn_maskQueries (H : Finset P) {q : ℕ} (Q : Fin q → Option P) :
+    (List.ofFn fun k => match Q k with
+      | none => none
+      | some j => if j ∈ H then none else some j).filterMap id =
+      ((List.ofFn Q).filterMap id).filter (· ∉ H) := by
+  let g : Option P → Option P := fun o =>
+    match o with | none => none | some j => if j ∈ H then none else some j
+  rw [show (fun k => match Q k with
+        | none => none | some j => if j ∈ H then none else some j) = g ∘ Q from rfl,
+      ← List.map_ofFn, List.filterMap_map, List.filter_filterMap]
+  congr 1
+  funext o
+  cases o with
+  | none => rfl
+  | some j => by_cases hj : j ∈ H <;> simp [g, hj, Option.filter]
 
-theorem decodeTraceLaw_nonadaptivePlan_mask {q : ℕ} (H : Finset P) (z : P → Γ)
+private theorem decodeTraceLaw_nonadaptivePlan_mask {q : ℕ} (H : Finset P) (z : P → Γ)
     (planLaw : ProbComp (NonadaptivePlan P Γ q)) (y : P → Γ) :
     decodeTraceLaw (nonadaptivePlan (NonadaptivePlan.mask H z <$> planLaw)) y =
       (decodeTraceLaw (nonadaptivePlan planLaw) (splice H z y)).map

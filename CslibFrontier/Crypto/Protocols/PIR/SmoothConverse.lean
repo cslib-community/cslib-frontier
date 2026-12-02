@@ -15,7 +15,6 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Semantics
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.Linarith
@@ -49,7 +48,8 @@ Given a one-round scheme `P : PIR.Scheme ι S R Q A` over finite server and quer
   `P.reconstruct i r`; if any slot was rejected, it enters failure mode without querying the
   codeword and outputs `guess`. Thus:
   - each execution makes at most `|S|` non-adaptive queries with oblivious expected reads
-    (`isQueryBounded_smoothDecoder`, `hasObliviousReads_smoothDecoder`);
+    (`isQueryBounded_smoothDecoder`, `isNonadaptive_smoothDecoder`,
+    `hasObliviousReads_smoothDecoder`);
   - each codeword position is read at most `min(p₀, pᵢ) / smoothCopies ≤ 1 / l ≤ (|S| + 1) / m`
     times in expectation (`expectedReads_smoothDecoder_le`);
   - when each server's query distributions are `δ`-close in total variation (`CloseTo`) to those
@@ -320,33 +320,14 @@ theorem isQueryBounded_smoothDecoder (P : Scheme ι S R Q A) [Fintype S] [Fintyp
       fun _ => IsCostBounded.pure _ 0).mono (Nat.add_zero _).le
   · exact (IsCostBounded.pure _ 0).mono (Nat.zero_le _)
 
-theorem hasObliviousReads_smoothDecoder (P : Scheme ι S R Q A) [Fintype S] [DecidableEq S]
-    [Fintype Q] [DecidableEq Q] (i₀ : ι) (i : ι) :
-    HasObliviousReads (smoothDecoder P i₀ i) := by
-  refine hasObliviousReads_iff.mpr fun y y' j => ?_
-  simp only [smoothDecoder, expectedReads_bind, expectedReads_sample, zero_add, decodeLaw_sample]
-  refine tsum_congr fun st => congrArg _ ?_
-  split_ifs with h
-  · simp only [expectedReads_bind, expectedReads_readAll, expectedReads_pure, mul_zero, tsum_zero,
-      add_zero]
-  · simp
-
 private noncomputable def smoothPlan (P : Scheme ι S R Q A) [Fintype S] [Fintype Q] [DecidableEq Q]
     (i₀ i : ι) (st : SmoothCoins R (Fintype.card S) (SmoothPos P i₀)) :
-    NonadaptivePlan (SmoothPos P i₀) A (Fintype.card S) where
-  queries idx := if ∀ k, (st.slots k).isSome then st.slots idx else none
-  decide vals :=
-    if h : (∀ k, (st.slots k).isSome) ∧ (∀ k, (vals k).isSome) then
-      P.reconstruct i st.state fun s => (vals (Fintype.equivFin S s)).get (h.2 _)
-    else
-      st.guess
-
-private theorem filterMap_ofFn_none {α : Type} :
-    ∀ n : ℕ, (List.ofFn fun _ : Fin n => (none : Option α)).filterMap id = []
-  | 0 => rfl
-  | n + 1 => by
-    rw [List.ofFn_succ, List.filterMap_cons_none rfl]
-    exact filterMap_ofFn_none n
+    NonadaptivePlan (SmoothPos P i₀) A (Fintype.card S) :=
+  if h : ∀ k, (st.slots k).isSome then
+    NonadaptivePlan.ofTuple (fun idx => (st.slots idx).get (h idx))
+      (fun ans => P.reconstruct i st.state fun s => ans (Fintype.equivFin S s))
+  else
+    ⟨fun _ => none, fun _ => st.guess⟩
 
 theorem isNonadaptive_smoothDecoder (P : Scheme ι S R Q A) [Fintype S]
     [Fintype Q] [DecidableEq Q] (i₀ : ι) (i : ι) :
@@ -360,44 +341,30 @@ theorem isNonadaptive_smoothDecoder (P : Scheme ι S R Q A) [Fintype S]
   change PMF.map id _ = _
   rw [PMF.map_id]
   split_ifs with h
-  · have hq : ∀ k, (smoothPlan P i₀ i st).queries k = st.slots k := fun k => by
-      unfold smoothPlan; simp [h]
-    have hqsome : (smoothPlan P i₀ i st).queries = fun idx => some ((st.slots idx).get (h idx)) :=
-      funext fun idx => by rw [hq idx, Option.some_get]
-    have hval : ∀ k, (((smoothPlan P i₀ i st).queries k).map y).isSome := fun k => by
-      rw [hq k]; simp [h k]
-    have hget : ∀ k, (((smoothPlan P i₀ i st).queries k).map y).get (hval k) =
-        y ((st.slots k).get (h k)) := fun k => by
-      obtain ⟨pos, hpos⟩ := Option.isSome_iff_exists.mp (h k)
-      simp [hq k, hpos]
+  · rw [smoothPlan, dite_eq_left h]
     simp only [decodeTraceLaw_bind, decodeTraceLaw_readAll, PMF.pure_bind, decodeTraceLaw_pure,
-      PMF.pure_map, List.append_nil, NonadaptivePlan.eval]
+      PMF.pure_map, List.append_nil, NonadaptivePlan.eval_ofTuple, Function.comp_apply]
     congr 1
-    refine (Prod.mk.injEq _ _ _ _).mpr ⟨?_, ?_⟩
-    · rw [hqsome, filterMap_ofFn_some]
-    · change _ = (if hb : (∀ k, (st.slots k).isSome) ∧
-          (∀ k, (((smoothPlan P i₀ i st).queries k).map y).isSome) then
-          P.reconstruct i st.state fun s =>
-            (((smoothPlan P i₀ i st).queries (Fintype.equivFin S s)).map y).get (hb.2 _)
-        else st.guess)
-      split_ifs with hb
-      · congr 1 with s
-        exact (hget (Fintype.equivFin S s)).symm
-      · exact absurd ⟨h, hval⟩ hb
-  · have hqnone : (smoothPlan P i₀ i st).queries = fun _ => none :=
-      funext fun idx => by unfold smoothPlan; simp [h]
+    refine (Prod.mk.injEq _ _ _ _).mpr ⟨?_, rfl⟩
+    have hq : (NonadaptivePlan.ofTuple (fun idx => (st.slots idx).get (h idx))
+        (fun ans => P.reconstruct i st.state fun s => ans (Fintype.equivFin S s))).queries =
+        fun idx => some ((st.slots idx).get (h idx)) :=
+      funext (NonadaptivePlan.queries_ofTuple _ _)
+    rw [hq, show (fun idx => some ((st.slots idx).get (h idx))) =
+          some ∘ fun idx => (st.slots idx).get (h idx) from rfl,
+        ← List.map_ofFn, List.filterMap_map]
+    simp
+  · rw [smoothPlan, dite_eq_right h]
     simp only [decodeTraceLaw_pure, NonadaptivePlan.eval]
     congr 1
-    refine (Prod.mk.injEq _ _ _ _).mpr ⟨?_, ?_⟩
-    · rw [hqnone, filterMap_ofFn_none]
-    · change _ = (if hb : (∀ k, (st.slots k).isSome) ∧
-          (∀ k, (((smoothPlan P i₀ i st).queries k).map y).isSome) then
-          P.reconstruct i st.state fun s =>
-            (((smoothPlan P i₀ i st).queries (Fintype.equivFin S s)).map y).get (hb.2 _)
-        else st.guess)
-      split_ifs with hb
-      · exact absurd hb.1 h
-      · rfl
+    refine (Prod.mk.injEq _ _ _ _).mpr ⟨?_, rfl⟩
+    exact (List.filterMap_eq_nil_iff.mpr fun _ hx => by
+      obtain ⟨_, rfl⟩ := List.mem_ofFn.mp hx; rfl).symm
+
+theorem hasObliviousReads_smoothDecoder (P : Scheme ι S R Q A) [Fintype S] [DecidableEq S]
+    [Fintype Q] [DecidableEq Q] (i₀ : ι) (i : ι) :
+    HasObliviousReads (smoothDecoder P i₀ i) :=
+  (isNonadaptive_smoothDecoder P i₀ i).hasObliviousReads
 
 private theorem toReal_eval_smoothSlotCoins_some (P : Scheme ι S R Q A) [Fintype S] [DecidableEq S]
     [Fintype Q] [DecidableEq Q] (i₀ i : ι) (s : S) (q : Q) (j : SmoothPos P i₀) :
