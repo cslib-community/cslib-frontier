@@ -13,50 +13,49 @@ import CslibFrontier.Foundations.Data.Nat.BinarySize
 /-!
 # CostedIR: result sizes, key comparators, the dictionary contract of maps
 
-For the language of `CslibFrontier/Computability/CostedIR/Core.lean` this file defines size bounds
-on values (`Ty.Fits`, `Env.Fits`), the size-honesty condition on interpretations of atomic
-operations (`OpsInterp.SizeHonest`), lawful key comparators (`LawfulMapOrd`,
-`Expr.MapOrdsValid`), and the contract under which the association lists behind `Ty.map` behave
-as persistent dictionaries (`MapWellFormed`, `MapEquiv`).
+For the expression language of `CslibFrontier/Computability/CostedIR/Core.lean` this file defines
+size bounds on values (`Ty.Fits`, `Env.Fits`), the size-honesty condition on interpretations of
+atomic operations (`OpsInterp.SizeHonest`), lawful key comparators (`LawfulMapEq`, `LawfulMapOrd`),
+and the contract under which the association lists behind `Ty.map` behave as persistent
+dictionaries (`MapWellFormed`, `MapEquiv`).
 
 **The map contract.** `Expr.eval` implements `Expr.mGet` and `Expr.mSet` by `mapLookup` and
 `mSetVal` on association lists clamped to the capacity of the map type. An update moves the
 updated key to the front, so the list itself changes even when the dictionary it represents does
-not. On lists satisfying `MapWellFormed` (at most `cap` entries, pairwise distinct keys), under
-one comparator satisfying `LawfulMapOrd`, the two operations obey the laws of a persistent
-dictionary up to `MapEquiv` (equal lookups): `MapWellFormed.mSetVal` (updates preserve
-well-formedness), `mapLookup_mSetVal` (a lookup after an update) and `MapEquiv.mSetVal`
-(equivalent maps have equally many entries and equivalent updates). The order of the list is thus
-not observable through the map operations of the language. The empty list is well-formed and, by
-the first law, updates keep a list well-formed; a map value that enters through the environment
-or is returned by an interpretation need not be, and the laws do not apply to it: at capacity 2
-the lists `[(1, a), (1, b)]` and `[(1, a)]` have equal lookups, but an update of key `2` extends
-only the second. The interpretations receive a map value as its list: an atomic operation, also a
-size-honest one (`OpsInterp`), a sampler (`SampInterp`), and the encoding and decoding of an
-oracle query (`IfaceInterp`) can observe the order. An implementation by balanced trees in
-follow-up work therefore needs one consistent comparator per map, well-formed map values wherever
-they enter from outside, and interpretations that respect `MapEquiv`; its correctness is a
-statement up to `MapEquiv`, not an equality of lists.
+not. Under a key-equality test satisfying `LawfulMapEq`, `mapLookup` and `mSetVal` obey the laws
+of a persistent dictionary up to `MapEquiv` (equal lookups): `MapWellFormed.mSetVal` (updates
+preserve `MapWellFormed`: at most `cap` entries and pairwise distinct keys), `mapLookup_mSetVal`
+(a lookup after an update on any list within capacity), `MapEquiv.length_eq` (equivalent lists
+with pairwise distinct keys have equally many entries), and `MapEquiv.mSetVal` (updating
+equivalent well-formed maps gives equivalent maps). The order of the list is thus not observable
+through the map operations of the language. The empty list is well-formed and, by the first law,
+updates keep a list well-formed; a map value that enters through the environment or is returned by
+an interpretation need not be, and the laws do not apply to it: at capacity 2 the lists
+`[(1, a), (1, b)]` and `[(1, a)]` have equal lookups, but an update of key `2` extends only the
+second. An atomic operation (`OpsInterp`), even a size-honest one, receives a map value as its
+list and can observe the order. A balanced-tree implementation and downstream WordRAM compilation
+in follow-up work (#2205) therefore need one consistent comparator satisfying `LawfulMapOrd` per
+map, well-formed map values wherever they enter from outside, and interpretations that respect
+`MapEquiv`; its correctness is a statement up to `MapEquiv`, not an equality of lists.
 
 **Scope note.** `Expr.fits_eval_at` bounds the size of the evaluated result of an expression, as
 measured by `Ty.Fits`: the bit length of natural numbers, the entry counts and component sizes of
 lists and maps, and `S.words` on base sorts. It says nothing about machine registers, about sizes
 during an execution, or about memory. `Expr.costAt` is a declared annotation, not a running-time
-bound.
+bound; compilation to `Cslib.WordRAM` is tracked in #2205.
 
 ## Main definitions
 
 - `Ty.Fits`, `Env.Fits`: recursive size bounds on values and environments.
 - `OpsInterp.SizeHonest`: the size-honesty obligation on interpretations of atomic operations.
-- `LawfulMapOrd`, `Expr.MapOrdsValid`: lawful key comparators, and their validity at every map
-  node of an expression.
+- `LawfulMapEq`, `LawfulMapOrd`: lawful key-equality tests and strict total-order comparators.
 - `MapWellFormed`, `MapEquiv`: well-formed association lists, and equality of all lookups.
 
 ## Main results
 
 - `LawfulMapOrd.nat`: the built-in comparator on `.nat` is lawful.
-- `MapWellFormed.mSetVal`, `mapLookup_mSetVal`, `MapEquiv.mSetVal`: the dictionary laws.
-- `bitLength_add_le_max`: the bit length of a sum.
+- `MapWellFormed.mSetVal`, `mapLookup_mSetVal`, `MapEquiv.length_eq`, `MapEquiv.mSetVal`: the
+  dictionary laws.
 - `Ty.fits_mono`, `Env.fits_mono`, `Env.fits_get`: monotonicity and projection of size bounds;
   `Ty.fits_of_sublist`, `Ty.fits_length`, `Ty.fits_cons`, `Ty.fits_take_append`,
   `Ty.fits_foldr_take`, `Ty.fits_mapLookup`, `Ty.fits_mSetVal`: closure of size bounds under
@@ -101,12 +100,11 @@ most its declared cost annotation `O.cost o`. -/
     (OI : OpsInterp S O) : Prop :=
   ∀ o x W, (O.dom o).Fits S W x → (O.cod o).Fits S (W + O.cost o) (OI.eval o x)
 
-/-! ## 2. Lawful Key Comparators (`LawfulMapOrd`, `Expr.MapOrdsValid`) -/
+/-! ## 2. Lawful Key Comparators (`LawfulMapEq`, `LawfulMapOrd`) -/
 
-/-- Lawful comparator on `k.denote S`: `eqE` is an equivalence relation and `ltE` a strict total
-order modulo `eqE`. -/
-structure LawfulMapOrd {B : Type} {S : SortInterp B} {O : OpSig B}
-    (OI : OpsInterp S O) {k : Ty B} (eqE ltE : Expr O [k, k] .bool) : Prop where
+/-- Lawful key-equality test on `k.denote S`: `eqE` is a Boolean equivalence relation. -/
+structure LawfulMapEq {B : Type} {S : SortInterp B} {O : OpSig B}
+    (OI : OpsInterp S O) {k : Ty B} (eqE : Expr O [k, k] .bool) : Prop where
   /-- Reflexivity of `eqE`. -/
   eq_refl : ∀ x : k.denote S, eqE.eval OI (.cons x (.cons x .nil)) = true
   /-- Symmetry of `eqE`. -/
@@ -117,6 +115,13 @@ structure LawfulMapOrd {B : Type} {S : SortInterp B} {O : OpSig B}
     eqE.eval OI (.cons x (.cons y .nil)) = true →
     eqE.eval OI (.cons y (.cons z .nil)) = true →
     eqE.eval OI (.cons x (.cons z .nil)) = true
+
+/-- Lawful comparator on `k.denote S`: `eqE` is an equivalence relation (`LawfulMapEq`) and `ltE`
+is a strict total order modulo `eqE`, as required for balanced-tree map realizations in follow-up
+work (#2205). -/
+structure LawfulMapOrd {B : Type} {S : SortInterp B} {O : OpSig B}
+    (OI : OpsInterp S O) {k : Ty B} (eqE ltE : Expr O [k, k] .bool) : Prop
+    extends LawfulMapEq OI eqE where
   /-- Irreflexivity of `ltE`. -/
   lt_irrefl : ∀ x : k.denote S, ltE.eval OI (.cons x (.cons x .nil)) = false
   /-- Transitivity of `ltE`. -/
@@ -137,32 +142,6 @@ structure LawfulMapOrd {B : Type} {S : SortInterp B} {O : OpSig B}
     ltE.eval OI (.cons x (.cons y .nil)) = true ∨
     eqE.eval OI (.cons x (.cons y .nil)) = true ∨
     ltE.eval OI (.cons y (.cons x .nil)) = true
-
-/-- Every `.mGet` / `.mSet` node inside `e` carries a comparator `(eqE, ltE)` that satisfies
-`LawfulMapOrd OI`. This certifies each occurrence of a comparator separately; it does not say
-that all operations on one map use the same comparator. -/
-@[expose, reducible] def Expr.MapOrdsValid {B : Type} {S : SortInterp B} {O : OpSig B}
-    (OI : OpsInterp S O) : {Γ : List (Ty B)} → {t : Ty B} → Expr O Γ t → Prop
-  | _, _, .var _ | _, _, .unit | _, _, .bool _ | _, _, .nat _
-  | _, _, .none | _, _, .nil | _, _, .mEmpty => True
-  | _, _, .mulK _ a | _, _, .divK _ a | _, _, .modK _ a | _, _, .not a
-  | _, _, .fst a | _, _, .snd a | _, _, .inl a | _, _, .inr a
-  | _, _, .some a | _, _, .op _ a | _, _, .len a =>
-      a.MapOrdsValid OI
-  | _, _, .add a b | _, _, .sub a b | _, _, .lt a b | _, _, .eqN a b
-  | _, _, .and a b | _, _, .pair a b | _, _, .letE a b | _, _, .cons a b
-  | _, _, .take _ a b | _, _, .appendL _ a b | _, _, .findB _ a b
-  | _, _, .anyB _ a b | _, _, .mapB _ a b =>
-      a.MapOrdsValid OI ∧ b.MapOrdsValid OI
-  | _, _, .ite a b c | _, _, .caseOpt a b c | _, _, .caseSum a b c
-  | _, _, .foldrB _ a b c =>
-      a.MapOrdsValid OI ∧ b.MapOrdsValid OI ∧ c.MapOrdsValid OI
-  | _, _, .mGet eqE ltE m key =>
-      LawfulMapOrd OI eqE ltE ∧ eqE.MapOrdsValid OI ∧ ltE.MapOrdsValid OI ∧
-        m.MapOrdsValid OI ∧ key.MapOrdsValid OI
-  | _, _, .mSet eqE ltE m key val =>
-      LawfulMapOrd OI eqE ltE ∧ eqE.MapOrdsValid OI ∧ ltE.MapOrdsValid OI ∧
-        m.MapOrdsValid OI ∧ key.MapOrdsValid OI ∧ val.MapOrdsValid OI
 
 /-- The built-in `.nat` map comparator `MapKeyOrd.nat` satisfies `LawfulMapOrd`. -/
 theorem LawfulMapOrd.nat {B : Type} {S : SortInterp B} {O : OpSig B} (OI : OpsInterp S O) :
@@ -259,27 +238,27 @@ theorem mSetVal_of_length_le (OI : OpsInterp S O) {cap : ℕ} (eqE : Expr O [k, 
     simp
   simp only [mSetVal, List.take_of_length_le h, hiff]
 
-variable {OI : OpsInterp S O} {cap : ℕ} {eqE ltE : Expr O [k, k] .bool}
+variable {OI : OpsInterp S O} {cap : ℕ} {eqE : Expr O [k, k] .bool}
 
 /-- Lookups do not distinguish matching keys. -/
-theorem mapLookup_congr (hord : LawfulMapOrd OI eqE ltE) {key key' : k.denote S}
+theorem mapLookup_congr (heq : LawfulMapEq OI eqE) {key key' : k.denote S}
     (h : eqE.eval OI (.cons key' (.cons key .nil)) = true) (l : List (k.denote S × v.denote S)) :
     mapLookup OI eqE l key' = mapLookup OI eqE l key := by
   have hp : ∀ a, eqE.eval OI (.cons a (.cons key' .nil)) = eqE.eval OI (.cons a (.cons key .nil)) :=
-    fun a => Bool.eq_iff_iff.2 ⟨fun ha => hord.eq_trans _ _ _ ha h,
-      fun ha => hord.eq_trans _ _ _ ha ((hord.eq_symm _ _).trans h)⟩
+    fun a => Bool.eq_iff_iff.2 ⟨fun ha => heq.eq_trans _ _ _ ha h,
+      fun ha => heq.eq_trans _ _ _ ha ((heq.eq_symm _ _).trans h)⟩
   simp only [mapLookup, hp]
 
 /-- Removing the entries that match `key` does not change the lookup of a key that does not
 match `key`. -/
-theorem mapLookup_filter_of_ne (hord : LawfulMapOrd OI eqE ltE) {key key' : k.denote S}
+private theorem mapLookup_filter_of_ne (heq : LawfulMapEq OI eqE) {key key' : k.denote S}
     (h : eqE.eval OI (.cons key' (.cons key .nil)) = false) (l : List (k.denote S × v.denote S)) :
     mapLookup OI eqE (l.filter fun e => !(eqE.eval OI (.cons e.1 (.cons key .nil)))) key' =
       mapLookup OI eqE l key' := by
   have hp : ∀ a : k.denote S, eqE.eval OI (.cons a (.cons key' .nil)) = true →
       eqE.eval OI (.cons a (.cons key .nil)) = false := fun a ha =>
     Bool.eq_false_iff.2 fun hk => Bool.false_ne_true
-      (h.symm.trans (hord.eq_trans _ _ _ ((hord.eq_symm _ _).trans ha) hk))
+      (h.symm.trans (heq.eq_trans _ _ _ ((heq.eq_symm _ _).trans ha) hk))
   simp only [mapLookup, List.find?_filter]
   congr 2
   funext e
@@ -289,43 +268,43 @@ theorem mapLookup_filter_of_ne (hord : LawfulMapOrd OI eqE ltE) {key key' : k.de
 
 /-- **Updates preserve well-formedness.** -/
 theorem MapWellFormed.mSetVal {l : List (k.denote S × v.denote S)}
-    (hord : LawfulMapOrd OI eqE ltE) (hl : MapWellFormed OI cap eqE l) (key : k.denote S)
+    (heq : LawfulMapEq OI eqE) (hl : MapWellFormed OI cap eqE l) (key : k.denote S)
     (val : v.denote S) : MapWellFormed OI cap eqE (mSetVal OI cap eqE l key val) := by
   refine ⟨length_mSetVal_le .., ?_⟩
   rw [mSetVal_of_length_le OI eqE hl.1]
   split_ifs with h₁ h₂
   · refine List.pairwise_cons.2 ⟨fun e he => ?_, hl.2.filter _⟩
-    rw [hord.eq_symm]
+    rw [heq.eq_symm]
     simpa using (List.mem_filter.1 he).2
   · refine List.pairwise_cons.2 ⟨fun e he => ?_, hl.2⟩
-    rw [hord.eq_symm]
+    rw [heq.eq_symm]
     exact Bool.eq_false_iff.2 fun hk => h₁ ((isSome_mapLookup ..).2 ⟨e, he, hk⟩)
   · exact hl.2
 
-/-- **Lookup after update.** On a well-formed map, a key matching the updated key finds the new
-value if the key was present or there was room, and nothing otherwise; any other key finds what
-it found before. -/
+/-- **Lookup after update.** On a list within capacity, a key matching the updated key finds the
+new value if the key was present or there was room, and nothing otherwise; any other key finds
+what it found before. -/
 theorem mapLookup_mSetVal {l : List (k.denote S × v.denote S)}
-    (hord : LawfulMapOrd OI eqE ltE) (hl : MapWellFormed OI cap eqE l) (key : k.denote S)
+    (heq : LawfulMapEq OI eqE) (hl : l.length ≤ cap) (key : k.denote S)
     (val : v.denote S) (key' : k.denote S) :
     mapLookup OI eqE (mSetVal OI cap eqE l key val) key' =
       if eqE.eval OI (.cons key' (.cons key .nil)) then
         if (mapLookup OI eqE l key).isSome ∨ l.length < cap then some val else none
       else mapLookup OI eqE l key' := by
-  rw [mSetVal_of_length_le OI eqE hl.1]
-  have hk' := hord.eq_symm key key'
+  rw [mSetVal_of_length_le OI eqE hl]
+  have hk' := heq.eq_symm key key'
   by_cases h₁ : (mapLookup OI eqE l key).isSome
   · simp only [h₁, ↓reduceIte, true_or, mapLookup_cons, hk']
     cases hk : eqE.eval OI (.cons key' (.cons key .nil))
     · simp only [Bool.false_eq_true, ↓reduceIte]
-      exact mapLookup_filter_of_ne hord hk l
+      exact mapLookup_filter_of_ne heq hk l
     · rfl
   · by_cases h₂ : l.length < cap
     · simp only [h₁, h₂, Bool.false_eq_true, ↓reduceIte, or_true, mapLookup_cons, hk']
     · simp only [h₁, h₂, Bool.false_eq_true, ↓reduceIte, or_self]
       cases hk : eqE.eval OI (.cons key' (.cons key .nil))
       · rfl
-      · rw [mapLookup_congr hord hk]
+      · rw [mapLookup_congr heq hk]
         exact Option.not_isSome_iff_eq_none.1 h₁
 
 /-- Pigeonhole for lists: if no two entries of `l₁` are related by a symmetric and transitive
@@ -348,43 +327,37 @@ private theorem length_le_of_forall_exists_rel {α : Type} {r : α → α → Bo
     · rfl
     · exact absurd (htrans a b a' hr ((hsymm b a').trans hab)) (by simp [hpa a' ha'])
 
-/-- Equivalent well-formed maps have equally many entries. -/
+/-- Equivalent lists with pairwise distinct keys have equally many entries. -/
 theorem MapEquiv.length_eq {l₁ l₂ : List (k.denote S × v.denote S)}
-    (hord : LawfulMapOrd OI eqE ltE) (h₁ : MapWellFormed OI cap eqE l₁)
-    (h₂ : MapWellFormed OI cap eqE l₂) (h : MapEquiv OI eqE l₁ l₂) : l₁.length = l₂.length := by
+    (heq : LawfulMapEq OI eqE)
+    (h₁ : l₁.Pairwise fun a b => eqE.eval OI (.cons a.1 (.cons b.1 .nil)) = false)
+    (h₂ : l₂.Pairwise fun a b => eqE.eval OI (.cons a.1 (.cons b.1 .nil)) = false)
+    (h : MapEquiv OI eqE l₁ l₂) : l₁.length = l₂.length := by
   have key : ∀ l l' : List (k.denote S × v.denote S), MapEquiv OI eqE l l' → ∀ a ∈ l,
       ∃ b ∈ l', eqE.eval OI (.cons a.1 (.cons b.1 .nil)) = true := fun l l' hll a ha => by
-    have hs := (isSome_mapLookup OI eqE l a.1).2 ⟨a, ha, hord.eq_refl a.1⟩
+    have hs := (isSome_mapLookup OI eqE l a.1).2 ⟨a, ha, heq.eq_refl a.1⟩
     rw [hll a.1] at hs
     obtain ⟨b, hb, hba⟩ := (isSome_mapLookup OI eqE l' a.1).1 hs
-    exact ⟨b, hb, (hord.eq_symm _ _).trans hba⟩
+    exact ⟨b, hb, (heq.eq_symm _ _).trans hba⟩
   have hle := length_le_of_forall_exists_rel
     (r := fun a b : k.denote S × v.denote S => eqE.eval OI (.cons a.1 (.cons b.1 .nil)))
-    (fun a b => hord.eq_symm a.1 b.1) (fun a b c => hord.eq_trans a.1 b.1 c.1)
-  exact le_antisymm (hle l₁ l₂ h₁.2 (key l₁ l₂ h)) (hle l₂ l₁ h₂.2 (key l₂ l₁ fun x => (h x).symm))
+    (fun a b => heq.eq_symm a.1 b.1) (fun a b c => heq.eq_trans a.1 b.1 c.1)
+  exact le_antisymm (hle l₁ l₂ h₁ (key l₁ l₂ h)) (hle l₂ l₁ h₂ (key l₂ l₁ fun x => (h x).symm))
 
-/-- **Updates respect equivalence.** Equivalent well-formed maps have equally many entries, and
-updating both with the same key and value gives equivalent maps. -/
+/-- **Updates respect equivalence.** Updating equivalent well-formed maps with the same key and
+value gives equivalent maps. -/
 theorem MapEquiv.mSetVal {l₁ l₂ : List (k.denote S × v.denote S)}
-    (hord : LawfulMapOrd OI eqE ltE) (h₁ : MapWellFormed OI cap eqE l₁)
+    (heq : LawfulMapEq OI eqE) (h₁ : MapWellFormed OI cap eqE l₁)
     (h₂ : MapWellFormed OI cap eqE l₂) (h : MapEquiv OI eqE l₁ l₂) (key : k.denote S)
     (val : v.denote S) :
-    l₁.length = l₂.length ∧
-      MapEquiv OI eqE (mSetVal OI cap eqE l₁ key val) (mSetVal OI cap eqE l₂ key val) := by
-  have hlen := h.length_eq hord h₁ h₂
-  refine ⟨hlen, fun x => ?_⟩
-  rw [mapLookup_mSetVal hord h₁, mapLookup_mSetVal hord h₂, h key, h x, hlen]
+    MapEquiv OI eqE (mSetVal OI cap eqE l₁ key val) (mSetVal OI cap eqE l₂ key val) := by
+  have hlen := h.length_eq heq h₁.2 h₂.2
+  intro x
+  rw [mapLookup_mSetVal heq h₁.1, mapLookup_mSetVal heq h₂.1, h key, h x, hlen]
 
 end MapContract
 
 /-! ## 4. Monotonicity and Closure of Size Bounds -/
-
-/-- Adding two naturals increases the bit length by at most one over the longer operand. -/
-theorem bitLength_add_le_max (a b : ℕ) :
-    RAM.bitLength (a + b) ≤ max (RAM.bitLength a) (RAM.bitLength b) + 1 := by
-  have := Nat.size_add_le_max a b
-  simp only [RAM.bitLength_eq_max_size]
-  omega
 
 /-- Size bounds on values are monotone in the bound `W`. -/
 theorem Ty.fits_mono {B : Type} {S : SortInterp B} {W W' : ℕ} (h : W ≤ W') :
@@ -405,13 +378,6 @@ theorem Ty.fits_mono {B : Type} {S : SortInterp B} {W W' : ℕ} (h : W ≤ W') :
     simp only [Ty.Fits] at hx ⊢
     exact ⟨by omega, fun p hp =>
       ⟨Ty.fits_mono h k p.1 (hx.2 p hp).1, Ty.fits_mono h v p.2 (hx.2 p hp).2⟩⟩
-
-/-- Extending an environment that fits at `W` by a value that fits at `W` gives an environment
-that fits at `W`. -/
-theorem Env.fits_cons {B : Type} {S : SortInterp B} {W : ℕ}
-    {Γ : List (Ty B)} {t : Ty B} {x : t.denote S} {ρ : Env S Γ}
-    (hx : t.Fits S W x) (hρ : Env.Fits S W ρ) : Env.Fits S W (.cons x ρ) :=
-  ⟨hx, hρ⟩
 
 /-- Size bounds on environments are monotone in the bound `W`. -/
 theorem Env.fits_mono {B : Type} {S : SortInterp B} {W W' : ℕ} (h : W ≤ W') :
@@ -533,7 +499,7 @@ theorem Expr.fits_eval_at {OI : OpsInterp S O} (hO : OI.SizeHonest)
     exact Ty.fits_mono (by omega) _ _ (ihb _ _ ⟨ihe W ρ hρ, Env.fits_mono (by omega) ρ hρ⟩)
   | add a b iha ihb =>
     have h := max_le_max (iha W ρ hρ) (ihb W ρ hρ)
-    exact (bitLength_add_le_max _ _).trans (by omega)
+    exact (RAM.bitLength_add_le_max _ _).trans (by omega)
   | mulK k a ih =>
     exact (RAM.bitLength_mul_le k _).trans ((Nat.add_le_add_left (ih W ρ hρ) _).trans (by omega))
   | sub a _ ih | divK _ a ih | modK _ a ih =>
