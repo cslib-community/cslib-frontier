@@ -154,7 +154,9 @@ theorem ves_zmod7_pmf_and_api :
   have hver : params7.verifyVES ((3 : ZMod 7) • params7.g₂) ((4 : ZMod 7) • params7.g₂) 5
       ves7Sample := params7.verifyVES_createVES hkey
   have hrerand := params7.reRandDist_eq_createVESDist (ZMod.card 7) (by decide) hnd 3 4 5 hver
-  have hcard := params7.card_validVESFinset (ZMod.card 7) (by decide) hnd 3 4 5
+  have hcard : (params7.validVESFinset ((3 : ZMod 7) • params7.g₂)
+      ((4 : ZMod 7) • params7.g₂) 5).card = 7 :=
+    (params7.card_validVESFinset hnd 3 4 5).trans (ZMod.card 7)
   have hunif := params7.createVESDist_eq_uniform_valid (ZMod.card 7) (by decide) hnd 3 4 5
   have hmem : ves7Sample ∈
       params7.validVESFinset ((3 : ZMod 7) • params7.g₂) ((4 : ZMod 7) • params7.g₂) 5 := by

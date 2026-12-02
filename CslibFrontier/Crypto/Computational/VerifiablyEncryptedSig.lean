@@ -53,11 +53,13 @@ aggregation via `adjudicate_aggregateVES`).
 * Exact `PMF` rerandomization hiding is proved both generally for any ciphertext whose blinding
   component lies in `⟨g₁⟩` (`Params.reRandDist_eq_createVESDist_of_eq_smul`, `[NeZero q]`) and for
   every valid ciphertext in a prime-order cyclic group (`Params.reRandDist_eq_createVESDist`,
-  `[Fact q.Prime]`, `Fintype.card G₁ = q`, `g₁ ≠ 0`, `LeftNondegenerate`). Under the same
-  prime-order hypotheses, `Params.createVESDist` is exact uniform over `Params.validVESFinset` of
-  cardinality `q` (`Params.card_validVESFinset`, `Params.createVESDist_eq_uniform_valid`).
-  Conversely, if `ves.mu` lies outside `⟨g₁⟩` (e.g., in a non-cyclic cofactor group), rerandomizing
-  `ves` never matches `Params.createVESDist` (`Params.reRandDist_ne_createVESDist_of_not_smul`).
+  `[Fact q.Prime]`, `Fintype.card G₁ = q`, `g₁ ≠ 0`, `LeftNondegenerate`). For arbitrary modulus
+  `q : ℕ` and finite `G₁` under `LeftNondegenerate`, `Params.validVESFinset` has cardinality
+  `Fintype.card G₁` (`Params.card_validVESFinset`); under the prime-order hypotheses,
+  `Params.createVESDist` is exact uniform over `Params.validVESFinset`
+  (`Params.createVESDist_eq_uniform_valid`). Conversely, if `ves.mu` lies outside `⟨g₁⟩` (e.g., in
+  a non-cyclic cofactor group), rerandomizing `ves` never matches `Params.createVESDist`
+  (`Params.reRandDist_ne_createVESDist_of_not_smul`).
 * Asymptotic polynomial-time-encoded pairing families are modeled separately in
   `CslibFrontier.Crypto.Computational.Pairing` (`Cslib.Crypto.PairingGroupFamily`). This module
   isolates only the fixed-group algebraic and exact-`PMF` core: computational co-CDH unforgeability
@@ -117,8 +119,8 @@ aggregation via `adjudicate_aggregateVES`).
   rerandomization hiding whenever `ves.mu ∈ ⟨g₁⟩` and `adjudicate skA ves = skS • h`.
 * `Cslib.Crypto.VerifiablyEncryptedSig.Params.reRandDist_eq_createVESDist`: exact `PMF`
   rerandomization hiding for every valid VES in a prime-order cyclic group.
-* `Cslib.Crypto.VerifiablyEncryptedSig.Params.card_validVESFinset`: the set of valid VES values in
-  a prime-order cyclic group has cardinality `q`.
+* `Cslib.Crypto.VerifiablyEncryptedSig.Params.card_validVESFinset`: under `LeftNondegenerate`,
+  the set of valid VES values over finite `G₁` has cardinality `Fintype.card G₁`.
 * `Cslib.Crypto.VerifiablyEncryptedSig.Params.createVESDist_eq_uniform_valid`: `createVESDist` is
   uniform over `validVESFinset`.
 * `Cslib.Crypto.VerifiablyEncryptedSig.Params.reRandDist_ne_createVESDist_of_not_smul`: failure of
@@ -444,19 +446,26 @@ private theorem image_createVES_eq_validVESFinset [Fact q.Prime] [Fintype G₁] 
     have hadj := P.adjudicate_eq_sign_of_verifyVES hnd hver
     have hω : skS • h + r • (skA • P.g₁) = v.omega := by
       rw [eq_add_of_sub_eq hadj, ← hr, smul_comm]
-    cases v
-    exact congrArg₂ VES.mk hω hr
+    exact VES.ext hω hr
 
-/-- In a prime-order cyclic group of order `q`, there are exactly `q` valid verifiably encrypted
-signatures for any `(skS • g₂, skA • g₂, h)`. -/
-theorem card_validVESFinset [Fact q.Prime] [Fintype G₁] [DecidableEq GT]
-    (hcard : Fintype.card G₁ = q) (hg₁ : P.g₁ ≠ 0) (hnd : P.LeftNondegenerate)
-    (skS skA : ZMod q) (h : G₁) :
-    (P.validVESFinset (skS • P.g₂) (skA • P.g₂) h).card = q := by
+/-- Under left non-degeneracy, for arbitrary modulus `q : ℕ` and finite `G₁`, there are exactly
+`Fintype.card G₁` valid verifiably encrypted signatures for any `(skS • g₂, skA • g₂, h)`. -/
+theorem card_validVESFinset [Fintype G₁] [DecidableEq GT]
+    (hnd : P.LeftNondegenerate) (skS skA : ZMod q) (h : G₁) :
+    (P.validVESFinset (skS • P.g₂) (skA • P.g₂) h).card = Fintype.card G₁ := by
   classical
-  rw [← P.image_createVES_eq_validVESFinset hcard hg₁ hnd skS skA h,
-    Finset.card_image_of_injective _ (P.createVES_injective hg₁ skS (skA • P.g₁) h),
-    Finset.card_univ, ZMod.card]
+  let φ : G₁ → VES G₁ := fun μ => ⟨skS • h + skA • μ, μ⟩
+  have hmem : Finset.univ.image φ = P.validVESFinset (skS • P.g₂) (skA • P.g₂) h := by
+    ext v
+    simp only [Finset.mem_image, Finset.mem_univ, true_and, validVESFinset, Finset.mem_filter]
+    constructor
+    · rintro ⟨μ, rfl⟩
+      simp only [verifyVES, φ, map_add, LinearMap.add_apply, map_smul, LinearMap.smul_apply]
+    · intro hver
+      refine ⟨v.mu,
+        VES.ext (eq_add_of_sub_eq (P.adjudicate_eq_sign_of_verifyVES hnd hver)).symm rfl⟩
+  rw [← hmem, Finset.card_image_of_injective _ (fun _ _ heq => congrArg VES.mu heq),
+    Finset.card_univ]
 
 /-- In a prime-order cyclic group of order `q`, `createVESDist` is the exact uniform distribution
 over `validVESFinset` (assigning mass `q⁻¹` to each valid ciphertext and `0` outside). -/
@@ -466,7 +475,7 @@ theorem createVESDist_eq_uniform_valid [Fact q.Prime] [Fintype G₁] [DecidableE
     P.createVESDist skS (skA • P.g₁) h =
       PMF.uniformOfFinset (P.validVESFinset (skS • P.g₂) (skA • P.g₂) h)
         (Finset.card_pos.mp (by
-          rw [P.card_validVESFinset hcard hg₁ hnd skS skA h]
+          rw [P.card_validVESFinset hnd skS skA h, hcard]
           exact (Fact.out : q.Prime).pos)) := by
   classical
   have himg := P.image_createVES_eq_validVESFinset hcard hg₁ hnd skS skA h
@@ -476,7 +485,7 @@ theorem createVESDist_eq_uniform_valid [Fact q.Prime] [Fintype G₁] [DecidableE
       by rw [← himg]; exact Finset.mem_image_of_mem _ (Finset.mem_univ r)⟩
   have hbij : Function.Bijective f := (Fintype.bijective_iff_injective_and_card f).mpr
     ⟨fun _ _ heq => hinj (congrArg Subtype.val heq), by
-      rw [Fintype.card_coe, P.card_validVESFinset hcard hg₁ hnd skS skA h, ZMod.card]⟩
+      rw [Fintype.card_coe, P.card_validVESFinset hnd skS skA h, hcard, ZMod.card]⟩
   have : Nonempty (P.validVESFinset (skS • P.g₂) (skA • P.g₂) h) := ⟨f 0⟩
   let e : ZMod q ≃ P.validVESFinset (skS • P.g₂) (skA • P.g₂) h := Equiv.ofBijective f hbij
   rw [createVESDist, show P.createVES skS (skA • P.g₁) h = Subtype.val ∘ e from rfl,
