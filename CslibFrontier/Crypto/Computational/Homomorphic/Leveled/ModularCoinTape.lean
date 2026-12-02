@@ -34,7 +34,8 @@ The zero-range fallback still runs the zero-link adversary, including at depth z
 * `Cslib.Crypto.Homomorphic.Leveled.eval_modLeveledAdversary_guess_eq_map_coins`: supported
   guessing replay from bounded component laws.
 * `Cslib.Crypto.Homomorphic.Leveled.eval_modLeveledAdversary_choose_eq_map_coins`: exact choice
-  law with three selector blocks and a common padded payload.
+  law with three selector blocks and a common padded payload. It uses the zero-link law when the
+  selector can reach the fallback.
 * `Cslib.Crypto.Homomorphic.Leveled.computableInPolyTime_modLeveledGuessCoins`,
   `Cslib.Crypto.Homomorphic.Leveled.computableInPolyTime_modLeveledChooseCoins`: native dispatch.
 -/
@@ -107,26 +108,27 @@ theorem eval_modLeveledAdversary_guess_eq_map_coins (E : Scheme)
     (evaluateChoose : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
     (evaluateEncrypt : (ℕ × List Bool × Bool) → List Bool → List Bool)
     (evaluateGuess : (ℕ × List Bool × List Bool) → List Bool → Bool)
-    (n pkBound encCoins chooseCoins guessCoins : ℕ) (target : List Bool × List Bool)
+    (n pkBound encCoins chooseCoins guessCoins : ℕ) {ctBound stateBound : ℕ}
+    (target : List Bool × List Bool)
     (choice : (Bool × Bool) × List Bool) (challenge : List Bool)
     (hkeys : ∀ key ∈ (ProbComp.eval (E.keyGen n)).support,
       key.1.length ≤ pkBound ∧ key.2.length ≤ capacity n)
     (htarget : target ∈ (ProbComp.eval (E.keyGen n)).support)
     (hchoice : choice ∈ (ProbComp.eval
       ((modLeveledAdversary E coins depth capacity adversary).choose n target.1)).support)
-    (hchallenge : challenge.length ≤ encCoins)
+    (hchallenge : challenge.length ≤ ctBound)
     (hencrypt : ∀ pk, pk.length ≤ pkBound → ∀ message,
       ProbComp.eval (E.encrypt n pk message) =
         (BitString.uniformList encCoins).map (evaluateEncrypt (n, pk, message)) ∧
       ∀ ciphertext ∈ (ProbComp.eval (E.encrypt n pk message)).support,
-        ciphertext.length ≤ encCoins)
+        ciphertext.length ≤ ctBound)
     (hchoose : ∀ artifact, (encPublicKey artifact).length ≤
-        publicKeyLengthBound (depth n) (capacity n) pkBound encCoins →
+        publicKeyLengthBound (depth n) (capacity n) pkBound ctBound →
       ProbComp.eval (adversary.choose n (encPublicKey artifact)) =
         (BitString.uniformList chooseCoins).map (evaluateChoose (n, encPublicKey artifact)) ∧
       ∀ chosen ∈ (ProbComp.eval (adversary.choose n (encPublicKey artifact))).support,
-        chosen.2.length ≤ chooseCoins)
-    (hguess : ∀ state ciphertext, state.length ≤ chooseCoins → ciphertext.length ≤ encCoins + 1 →
+        chosen.2.length ≤ stateBound)
+    (hguess : ∀ state ciphertext, state.length ≤ stateBound → ciphertext.length ≤ ctBound + 1 →
       ProbComp.eval (adversary.guess n state ciphertext) =
         (BitString.uniformList guessCoins).map (evaluateGuess (n, state, ciphertext))) :
     ProbComp.eval ((modLeveledAdversary E coins depth capacity adversary).guess n
@@ -154,7 +156,7 @@ theorem eval_modLeveledAdversary_guess_eq_map_coins (E : Scheme)
       List.headD_cons, List.tail_cons, Bool.false_eq_true, ↓reduceIte, Scheme.modLinkAdversary,
       Scheme.linkAdversary] using hlink hchosen
   · have hstate := zeroLinkAdversary_choose_state_length_le E adversary depth n
-      (capacity n) pkBound encCoins chooseCoins target.1 (hkeys target htarget).1 hkeys
+      (capacity n) pkBound ctBound stateBound target.1 (hkeys target htarget).1 hkeys
       (fun pk hpk message => (hencrypt pk hpk message).2)
       (fun artifact hbound => (hchoose artifact hbound).2) hchosen
     have hlaw := hguess chosen.2 (false :: challenge) hstate (Nat.succ_le_succ hchallenge)
@@ -174,9 +176,9 @@ including arbitrary malformed words. The small allocated seed law separately req
     (hchoose : ComputableInPolyTime (fun (input, tape) => evaluateChoose input tape)
       encChooseCoinsInput (Encryption.encChoiceOut encBool))
     (hencrypt : ComputableInPolyTime (fun (input, tape) => evaluateEncrypt input tape)
-      (encPair (encKeyedInput encBool) encBits) encBits)
+      (encProd (encKeyedInput encBool) encBits) encBits)
     (hguess : ComputableInPolyTime (fun (input, tape) => evaluateGuess input tape)
-      (encPair Encryption.encGuessInput encBits) encBool)
+      (encProd Encryption.encGuessInput encBits) encBool)
     {chooseCoins encCoins guessCoins capacity : ℕ → ℕ}
     (hchooseCoins : ComputableInPolyTime chooseCoins encUnary encUnary)
     (hencCoins : ComputableInPolyTime encCoins encUnary encUnary)
@@ -206,7 +208,7 @@ including arbitrary malformed words. The small allocated seed law separately req
   · refine .ite_decide (by simpa [Function.comp_def] using hsecond) (.const _)
       (hguess.comp (show ComputableInPolyTime (fun a =>
         ((n a, (state a).tail.tail, false :: challenge a), (tape a).take (guessCoins (n a))))
-        input (encPair Encryption.encGuessInput encBits) by fun_prop))
+        input (encProd Encryption.encGuessInput encBits) by fun_prop))
   · exact .ite_decide (by simpa [Function.comp_def] using hsecond) (hlink true) (hlink false)
 
 /-- Replay the actual modular selector and the selected branch. Link branches use a prefix
@@ -238,9 +240,8 @@ three-way selector replaces binary decoding modulo three. -/
       else rejectLeveledChoice
   else tagLeveledChoice true false (evaluateZero (n, challengePk) (tape.drop (3 * indexCoins)))
 
-/-- A common payload bounds the link key blocks and realizes the original zero-link choice.
-The unified modular selector adds three allocated index blocks. Unselected regions are ignored,
-including all selector blocks in the original zero-range fallback. -/
+/-- With positive depth and capacity, a zero-link sampler law is needed only if an allocated
+first selector block can select the third hop. An empty depth or capacity always selects it. -/
 theorem eval_modLeveledAdversary_choose_eq_map_coins (E : Scheme)
     (adversary : Encryption.Adversary) (coins depth capacity : ℕ → ℕ)
     (evaluateKey : ℕ → List Bool → List Bool × List Bool)
@@ -248,7 +249,10 @@ theorem eval_modLeveledAdversary_choose_eq_map_coins (E : Scheme)
     (n keyCoins zeroCoins : ℕ) (challengePk : List Bool)
     (hkey : ProbComp.eval (E.keyGen n) =
       (BitString.uniformList keyCoins).map (evaluateKey n))
-    (hzero : ProbComp.eval ((zeroLinkAdversary E depth adversary).choose n challengePk) =
+    (hzero : (¬(0 < depth n ∧ 0 < capacity n) ∨
+      ∃ s : List Bool, s.length = coins n ∧ min 3 (BitString.binaryValue s % 3) ≠ 0 ∧
+        min 3 (BitString.binaryValue s % 3) ≠ 1) →
+      ProbComp.eval ((zeroLinkAdversary E depth adversary).choose n challengePk) =
       (BitString.uniformList zeroCoins).map (evaluateZero (n, challengePk)))
     (hfits : depth n * keyCoins ≤ zeroCoins) :
     ProbComp.eval ((modLeveledAdversary E coins depth capacity adversary).choose n challengePk) =
@@ -288,9 +292,11 @@ theorem eval_modLeveledAdversary_choose_eq_map_coins (E : Scheme)
         have hlen3 := BitString.length_of_mem_support_uniformList hthird_mem
         simp only [PMF.map_comp, Function.comp_def, List.take_left' hlen2, List.drop_left' hlen2,
           List.take_left' hlen3, List.drop_left' hlen3]
-        split_ifs <;> simp [hzero, PMF.map, Function.comp_def]
-  · unfold modLeveledChooseCoins
-    simp only [modLeveledAdversary, hpos, ↓reduceIte, ProbComp.eval_map, hzero,
+        have hz := hzero (Or.inr ⟨first, hlen1, hfirst, hsecond⟩)
+        split_ifs <;> simp [hz, PMF.map, Function.comp_def]
+  · have hz := hzero (Or.inl hpos)
+    unfold modLeveledChooseCoins
+    simp only [modLeveledAdversary, hpos, ↓reduceIte, ProbComp.eval_map, hz,
       ← BitString.uniformList_drop (3 * coins n) zeroCoins, PMF.map_comp]
     rfl
 
@@ -300,7 +306,7 @@ unary caps. The zero-link callback supplies its own already-certified actual rep
     {evaluateKey : ℕ → List Bool → List Bool × List Bool}
     {evaluateZero : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool}
     (hkey : ComputableInPolyTime (fun (n, tape) => evaluateKey n tape)
-      (encPair encUnary encBits) (encPair encBits encBits))
+      (encProd encUnary encBits) (encProd encBits encBits))
     (hzero : ComputableInPolyTime (fun (input, tape) => evaluateZero input tape)
       encChooseCoinsInput (Encryption.encChoiceOut encBool))
     {α : Type} {input : α ↪ List Bool} {n indexCoins depth capacity keyCoins : α → ℕ}

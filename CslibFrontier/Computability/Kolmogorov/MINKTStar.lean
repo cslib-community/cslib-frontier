@@ -197,20 +197,20 @@ theorem consistentCheck_eq_true_iff {x : List (Option Bool)} {y : List Bool} :
 /-- The consistency test is computable in polynomial time. -/
 theorem computableInPolyTime_consistentCheck :
     ComputableInPolyTime (fun p : List (Option Bool) × List Bool => consistentCheck p.1 p.2)
-      (encPair (encList (encOption encBool)) encBits) encBool := by
+      (encProd (encList (encOption encBool)) encBits) encBool := by
   open ComputableInPolyTime in
   have hx := fst (encList (encOption encBool)) encBits
   have hy := snd (encList (encOption encBool)) encBits
   have hyl : ComputableInPolyTime (fun p : List (Option Bool) × List Bool => p.2)
-      (encPair (encList (encOption encBool)) encBits) (encList encBool) :=
+      (encProd (encList (encOption encBool)) encBits) (encList encBool) :=
     (bits_encList_polyTime encBool).1.comp hy
   have hzip := (zip (encOption encBool) encBool).comp (hx.prod hyl)
   have hall : ComputableInPolyTime
       (fun p : List (Option Bool) × List Bool =>
         (p.1.zip p.2).all fun q => q.1.getD q.2 == q.2)
-      (encPair (encList (encOption encBool)) encBits) encBool :=
+      (encProd (encList (encOption encBool)) encBits) encBool :=
     allWithInput hzip ((of_finite (fun q : Option Bool × Bool => q.1.getD q.2 == q.2)
-      (encIn := encPair (encOption encBool) encBool) (encOut := encBool)).comp (snd _ _))
+      (encIn := encProd (encOption encBool) encBool) (encOut := encBool)).comp (snd _ _))
   have hlen := unary_decide_eq ((length_list (encOption encBool)).comp hx) (length_bits.comp hy)
   exact bool_and.comp (hlen.prod hall)
 
@@ -229,10 +229,10 @@ theorem check_eq_true_iff {i : Instance} {y p : List Bool} :
 
 /-- The witness check for `MINKT*` is computable in polynomial time. -/
 theorem computableInPolyTime_check :
-    ComputableInPolyTime check (encPair enc (encPair encBits encBits)) encBool := by
+    ComputableInPolyTime check (encProd enc (encProd encBits encBits)) encBool := by
   open ComputableInPolyTime in
-  have hi := fst enc (encPair encBits encBits)
-  have hw := snd enc (encPair encBits encBits)
+  have hi := fst enc (encProd encBits encBits)
+  have hw := snd enc (encProd encBits encBits)
   have hy := (fst encBits encBits).comp hw
   have hp := (snd encBits encBits).comp hw
   have hcons := computableInPolyTime_consistentCheck.comp ((enc_pattern_polyTime hi).prod hy)

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Ports
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
+import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Sampling
@@ -99,11 +100,11 @@ private def simStateOfRep : SimStateRep → CoinTossSimState
       aborted1 := aborted1 }
 
 private def encSimStateRep : SimStateRep ↪ List Bool :=
-  encPair encBool
-    (encPair encBool
-      (encPair encBool
-        (encPair (encOption encBool)
-          (encOption (encPair encBool (encPair encBool (encPair encBool encBool)))))))
+  encProd encBool
+    (encProd encBool
+      (encProd encBool
+        (encProd (encOption encBool)
+          (encOption (encProd encBool (encProd encBool (encProd encBool encBool)))))))
 
 private def decSimStateRep : Decoder encSimStateRep :=
   Decoder.pair Decoder.bool
@@ -131,19 +132,14 @@ private def simStateDecoder : Decoder simStateEnc :=
       rcases r with ⟨_, _, _, _, _ | ⟨_, _, _, _⟩⟩ <;>
         rfl)
 
-private def simStateCodec : StateCodec coinTossSim := fun _ _ =>
-  { enc := simStateEnc
-    decode := simStateDecoder.decode
-    decode_enc := simStateDecoder.decode_enc }
-
 private theorem length_simStateEnc_le (s : CoinTossSimState) : (simStateEnc s).length ≤ 25 := by
   rcases s with ⟨fc, sb, _, _, _⟩
   have hsb : (encOption encBool sb).length ≤ 2 := by cases sb <;> simp
-  have hfc : (encOption (encPair encBool (encPair encBool (encPair encBool encBool)))
+  have hfc : (encOption (encProd encBool (encProd encBool (encProd encBool encBool)))
       (comStateToRep fc)).length ≤ 11 := by
     rcases fc with _ | ⟨_, ⟨_, _, _⟩⟩ <;> simp [comStateToRep]
   change (encSimStateRep (simStateToRep _)).length ≤ 25
-  simp only [encSimStateRep, simStateToRep, length_encPair, encBool_apply, List.length_singleton]
+  simp only [encSimStateRep, simStateToRep, length_encProd, encBool_apply, List.length_singleton]
   omega
 
 private theorem length_realNetReply_le (r : RealNetR) :
@@ -183,7 +179,7 @@ private theorem lower_bind {α β : Type} [Finite α] {mid : α ↪ List Bool} {
     IsOraclePPTOn (Operation := Unit) encUnary out
       (fun limit => ProbOracleComp.lowerWith (WordInterface.net coinTossIdealNetPort) limit
         (p >>= k)) := by
-  have hcont : IsOraclePPTOn (Operation := Unit) (encPair encUnary mid) out
+  have hcont : IsOraclePPTOn (Operation := Unit) (encProd encUnary mid) out
       (fun pair => ProbOracleComp.lowerWith (WordInterface.net coinTossIdealNetPort) pair.1
         (k pair.2)) :=
     IsOraclePPTOn.finite_cases (tagEncoding := mid) (tag := Prod.snd)
@@ -228,7 +224,7 @@ private theorem lower_pollFcoin :
     | inr st => exact lower_pure st
 
 private theorem lower_simFinishOpen (b : Bool) (ph : CommitmentPhase) (s : CoinTossSimState) :
-    IsOraclePPTOn (Operation := Unit) encUnary (encPair coinTossRealNetPort.reply simStateEnc)
+    IsOraclePPTOn (Operation := Unit) encUnary (encProd coinTossRealNetPort.reply simStateEnc)
       (fun limit => ProbOracleComp.lowerWith (WordInterface.net coinTossIdealNetPort) limit
         (simFinishOpen b ph s)) := by
   have : Finite CoinTossOutput := finite_coinTossOutput
@@ -237,7 +233,7 @@ private theorem lower_simFinishOpen (b : Bool) (ph : CommitmentPhase) (s : CoinT
     lower_bind lower_pollFcoin fun _ => lower_pure _
 
 private theorem lower_simEnsureReceiverBit (C : Finset (Fin 2)) (s : CoinTossSimState) :
-    IsOraclePPTOn (Operation := Unit) encUnary (encPair (encOption encBool) simStateEnc)
+    IsOraclePPTOn (Operation := Unit) encUnary (encProd (encOption encBool) simStateEnc)
       (fun limit => ProbOracleComp.lowerWith (WordInterface.net coinTossIdealNetPort) limit
         (simEnsureReceiverBit C s)) := by
   have : Finite CoinTossStatus := finite_coinTossStatus
@@ -259,7 +255,7 @@ private theorem lower_simEnsureReceiverBit (C : Finset (Fin 2)) (s : CoinTossSim
           (lower_pure _)
 
 private theorem lower_simStep (C : Finset (Fin 2)) (q : RealNetQ) (s : CoinTossSimState) :
-    IsOraclePPTOn (Operation := Unit) encUnary (encPair coinTossRealNetPort.reply simStateEnc)
+    IsOraclePPTOn (Operation := Unit) encUnary (encProd coinTossRealNetPort.reply simStateEnc)
       (fun limit => ProbOracleComp.lowerWith (WordInterface.net coinTossIdealNetPort) limit
         (((coinTossSim 0 C).handle q).run s)) := by
   have : Finite CoinTossOutput := finite_coinTossOutput
@@ -316,63 +312,15 @@ Uses a constant-bounded finite-state codec (`≤ 25` bits) and finite branch dis
 `(C, q, s)`. -/
 def coinTossSimCertificate :
     PPTCertificate coinTossSim
-      (WordInterface.net coinTossIdealNetPort) (WordInterface.net coinTossRealNetPort) where
-  codec := simStateCodec
-  init :=
-    (ComputableInPolyTime.const (encIn := encPPTParam 2) (encOut := encBits)
-      (simStateEnc {})).isPPTOn
-  normalize :=
-    simStateDecoder.computableInPolyTime.encoding_comp.comp
-      (ComputableInPolyTime.snd (encPPTParam 2) encBits)
-  handle := by
-    have : Finite CoinTossInput := finite_coinTossInput
-    have : Finite CoinTossNetQ := finite_coinTossNetQ
-    have : Finite CommitmentInput := finite_commitmentInput
-    have : Finite CommitmentBackdoor := finite_commitmentBackdoor
-    have : Finite CoinTossSimState := finite_simState
-    let CallT := PPTParam 2 × (Unit × List Bool) × List Bool
-    let encCall := encHandlerCall (encPPTParam 2) (encFinite Unit) encBits
-    let tag : CallT → Finset (Fin 2) × RealNetQ × CoinTossSimState := fun x =>
-      (x.1.corrupted, coinTossRealNetPort.queryDecoder.decode x.2.1.2,
-        simStateDecoder.decode x.2.2)
-    let encTag :=
-      encPair (encFinite (Finset (Fin 2))) (encPair coinTossRealNetPort.query simStateEnc)
-    have hC : ComputableInPolyTime (fun x : CallT => x.1.corrupted)
-        encCall (encFinite (Finset (Fin 2))) := by
-      unfold CallT encCall encHandlerCall; fun_prop
-    have hQ : ComputableInPolyTime
-        (fun x : CallT => coinTossRealNetPort.queryDecoder.decode x.2.1.2)
-        encCall coinTossRealNetPort.query :=
-      coinTossRealNetPort.queryDecoder.computableInPolyTime.comp
-        (by unfold CallT encCall encHandlerCall; fun_prop)
-    have hS : ComputableInPolyTime (fun x : CallT => simStateDecoder.decode x.2.2)
-        encCall simStateEnc :=
-      simStateDecoder.computableInPolyTime.comp
-        (by unfold CallT encCall encHandlerCall; fun_prop)
-    have hlimit : ComputableInPolyTime (fun x : CallT => x.1.replyBound) encCall encUnary := by
-      unfold CallT encCall encHandlerCall; fun_prop
-    have hpost : ComputableInPolyTime
-        (fun r : RealNetR × CoinTossSimState => (coinTossRealNetPort.reply r.1, simStateEnc r.2))
-        (encPair coinTossRealNetPort.reply simStateEnc) (encPair encBits encBits) :=
-      (ComputableInPolyTime.fst coinTossRealNetPort.reply simStateEnc).encoding_comp.prod
-        (ComputableInPolyTime.snd coinTossRealNetPort.reply simStateEnc).encoding_comp
-    let branch : Finset (Fin 2) × RealNetQ × CoinTossSimState → CallT →
-        WordOracleComp Unit (List Bool × List Bool) :=
-      fun ⟨C, q, s⟩ x =>
-        (fun r : RealNetR × CoinTossSimState =>
-          (coinTossRealNetPort.reply r.1, simStateEnc r.2)) <$>
-        ProbOracleComp.lowerWith (WordInterface.net coinTossIdealNetPort) x.1.replyBound
-          (((coinTossSim 0 C).handle q).run s)
-    have hcases : IsOraclePPTOn encCall (encPair encBits encBits) (fun x => branch (tag x) x) :=
-      IsOraclePPTOn.finite_cases (tagEncoding := encTag) (tag := tag) (branch := branch)
-        (hC.prod (hQ.prod hS))
-        (fun ⟨C, q, s⟩ => ((lower_simStep C q s).map hpost).preprocess hlimit)
-    exact hcases.congr fun _ _ _ _ => rfl
-  growth _ _ := 25
-  growth_poly := PolyBounded.const 25
-  preserve p req s r hr := by
-    obtain ⟨v, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
-    exact (length_simStateEnc_le v.2).trans (Nat.le_add_left _ _)
+      (WordInterface.net coinTossIdealNetPort) (WordInterface.net coinTossRealNetPort) := by
+  letI : Finite CoinTossInput := finite_coinTossInput
+  letI : Finite CoinTossNetQ := finite_coinTossNetQ
+  letI : Finite CommitmentInput := finite_commitmentInput
+  letI : Finite CommitmentBackdoor := finite_commitmentBackdoor
+  letI : Finite CoinTossSimState := finite_simState
+  exact PPTCertificate.ofFiniteNetwork ({} : CoinTossSimState)
+    (fun C q => (coinTossSim 0 C).handle q) coinTossIdealNetPort coinTossRealNetPort
+    simStateEnc simStateDecoder 25 length_simStateEnc_le lower_simStep
 
 /-- Every encoded reply exported by `coinTossSim` on `coinTossRealNetPort` has length at most `6`
 bits, yielding a global constant `Machine.IsReplyBounded` witness in the static-corruption,

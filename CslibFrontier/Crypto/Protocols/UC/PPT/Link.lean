@@ -146,7 +146,7 @@ theorem WordInterface.exists_polyBounded_reply_take {n : ℕ} {ι : Type} {E : �
   have hch := length_encFinite_lt (I.channel q)
   refine (hnorm (I.channel q, List.take p.replyBound w)).trans
     (Nat.mul_le_mul_left c (Nat.pow_le_pow_left ?_ d))
-  simp only [length_encPair, encBits_apply, List.length_take]; omega
+  simp only [length_encProd, encBits_apply, List.length_take]; omega
 
 /-- Every supported output of forwarding a single lowered query and keeping state `s` decodes a
 reply word truncated at `limit`. -/
@@ -298,6 +298,31 @@ theorem RepliesFitOn.of_global
     | inr q =>
       exact .query (fun x hx => bound q s0 x.1 (ProbOracleComp.mem_support_of_mem oracle hx))
         (fun ((reply, nextMachine), nextOracle) _ => ih reply nextMachine nextOracle)
+
+/-- Lowering a closed program (`OracleSpec.empty`) through `WordInterface.empty` and running it
+against any stateful word oracle leaves the oracle state untouched and agrees with
+`Machine.closeEval`. -/
+theorem runWith_lowerWith_empty {α State : Type} (b : ℕ)
+    (oracle : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool))
+    (prog : ProbOracleComp OracleSpec.empty α) (sO : State) :
+    ProbOracleComp.runWith oracle (ProbOracleComp.lowerWith WordInterface.empty b prog) sO =
+      (Machine.closeEval prog).map fun a => (a, sO) := by
+  induction prog with
+  | pure a =>
+    change ProbOracleComp.runWith oracle (pure a) sO = (Machine.closeEval (pure a)).map (·, sO)
+    rw [ProbOracleComp.runWith_pure, Machine.closeEval_pure, PMF.pure_map]
+  | liftBind q cont ih =>
+    cases q with
+    | inl k =>
+      have heq : PFunctor.FreeM.liftBind (Sum.inl k : ℕ ⊕ Empty) cont =
+          (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont) := rfl
+      rw [heq]
+      simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+        ProbOracleComp.simulate_sample, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
+        Machine.closeEval_bind, Machine.closeEval_sample, PMF.map_bind, PMF.bind_map,
+        Function.comp_def]
+      exact congrArg (PMF.bind _) (funext ih)
+    | inr e => exact e.elim
 
 /-- Truncating exported replies preserves the full joint distribution of result,
 encoded machine state and imported-oracle state on a supported execution. -/

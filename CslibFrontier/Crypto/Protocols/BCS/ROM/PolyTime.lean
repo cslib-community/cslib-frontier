@@ -120,7 +120,7 @@ theorem computableInPolyTime_bcsExtractWitness (r d : ℕ)
     {decSym : List Bool → Sym} (defaultSym : Sym)
     (hiopExtract : ComputableInPolyTime
       (fun p : Stmt × (Fin r → OracleTable d Sym) => iopExtract p.1 p.2)
-      (encPair encStmt (encFinFn r (encOracleTable d encSym))) encWit)
+      (encProd encStmt (encFinFn r (encOracleTable d encSym))) encWit)
     (hdec : ComputableInPolyTime decSym encBits encSym)
     {tr_MT : γ → List (List Bool × List Bool)} {x : γ → Stmt}
     {roots : γ → Fin r → List Bool}
@@ -151,7 +151,7 @@ theorem computableInPolyTime_bcsFindTraceConflict
     ComputableInPolyTime
       (fun a => bcsFindTraceConflict iop encSym hFS (tr_MT a) (x a) (prf a))
       encIn
-      (encOption (encPair (encIOPQuery r d) (encMerkleOpeningOf Sym encSym))) :=
+      (encOption (encProd (encIOPQuery r d) (encMerkleOpeningOf Sym encSym))) :=
   ComputableInPolyTime.findWithInput
     ((ComputableInPolyTime.zip (encIOPQuery r d) (encMerkleOpeningOf Sym encSym)).comp
       ((hqueries.comp (hx.prod (computableInPolyTime_bcsChallenge hhFS hx
@@ -173,7 +173,7 @@ theorem computableInPolyTime_bcsExtractTraceCollision
     {iop : PublicCoinIOP r d Stmt Wit Sym Chal} {H : List Bool → List Bool → List Bool}
     {hFS : Stmt → List (List Bool) → Chal}
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ k x, (H k x).length = k.length)
     (hqueries : ComputableInPolyTime (fun p : Stmt × (Fin r → Chal) => iop.queries p.1 p.2)
       (encIOPTranscript r encStmt encChal) (encIOPQueryList r d))
@@ -187,15 +187,15 @@ theorem computableInPolyTime_bcsExtractTraceCollision
     (hprf : ComputableInPolyTime prf encIn (encBCSProof r Sym encSym)) :
     ComputableInPolyTime
       (fun a => bcsExtractTraceCollision iop H (k a) encSym hFS (tr_MT a) (x a) (prf a))
-      encIn (encPair encBits encBits) := by
+      encIn (encProd encBits encBits) := by
   let encElem : ((Fin r × Fin (2 ^ d)) × MerkleOpening Sym) ↪ List Bool :=
-    encPair (encIOPQuery r d) (encMerkleOpeningOf Sym encSym)
+    encProd (encIOPQuery r d) (encMerkleOpeningOf Sym encSym)
   have hfind := computableInPolyTime_bcsFindTraceConflict hqueries hhFS htr hx hprf
   have hfst := ComputableInPolyTime.fst encIn encElem
   have hcol : ComputableInPolyTime
       (fun p : γ × ((Fin r × Fin (2 ^ d)) × MerkleOpening Sym) =>
         extractTraceCollision H (k p.1) (tr_MT p.1) p.2.1.2.val (encSym p.2.2.leaf) p.2.2.path)
-      (encPair encIn encElem) (encPair encBits encBits) :=
+      (encProd encIn encElem) (encProd encBits encBits) :=
     computableInPolyTime_extractTraceCollision hH hlen
       (hk.comp hfst) (htr.comp hfst) (by fun_prop) (by fun_prop) (by fun_prop)
   convert hfind.optionElimWithInput
@@ -315,7 +315,7 @@ theorem isPPT_bcsTraceCollisionFinder {encStmt : Stmt ↪ List Bool} {encSym : S
     {iop : PublicCoinIOP r d Stmt Wit Sym Chal} {H : List Bool → List Bool → List Bool}
     {hFS : Stmt → List (List Bool) → Chal}
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ k x, (H k x).length = k.length)
     (hqueries : ComputableInPolyTime (fun p : Stmt × (Fin r → Chal) => iop.queries p.1 p.2)
       (encIOPTranscript r encStmt encChal) (encIOPQueryList r d))
@@ -323,7 +323,7 @@ theorem isPPT_bcsTraceCollisionFinder {encStmt : Stmt ↪ List Bool} {encSym : S
       (encFSTranscript encStmt) encChal)
     {adversary : BCSTraceAdversary r Stmt Sym}
     (hadversary : IsPPT (encBCSTraceOutput r Stmt Sym encStmt encSym) adversary) :
-    IsPPT (encPair encBits encBits) (bcsTraceCollisionFinder iop H encSym hFS adversary) :=
+    IsPPT (encProd encBits encBits) (bcsTraceCollisionFinder iop H encSym hFS adversary) :=
   hadversary.bind_with (computableInPolyTime_bcsExtractTraceCollision hH hlen hqueries hhFS
     (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)).isPPTOn
 
@@ -337,7 +337,7 @@ theorem CollisionResistant.bcsTraceBinding_negligible
     {hFS : Stmt → List (List Bool) → Chal}
     (hcr : CollisionResistant H)
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ k x, (H k x).length = k.length)
     (hqueries : ComputableInPolyTime (fun p : Stmt × (Fin r → Chal) => iop.queries p.1 p.2)
       (encIOPTranscript r encStmt encChal) (encIOPQueryList r d))

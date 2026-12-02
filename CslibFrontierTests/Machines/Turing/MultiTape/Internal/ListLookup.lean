@@ -27,10 +27,10 @@ example {α γ : Type} [DecidableEq α] {encA : α ↪ List Bool} {encL : List �
     (hv : ComputableInPolyTime value input encA)
     (encEmpty : Empty ↪ List Bool) :
     ComputableInPolyTime (fun p : List α × ℕ => p.1.getD p.2 fallback)
-      (encPair encL encUnary) encA ∧
+      (encProd encL encUnary) encA ∧
     ComputableInPolyTime (fun x => (values x).getD (index x) fallback) input encA ∧
     ComputableInPolyTime (fun p : List α × α => p.1.idxOf p.2)
-      (encPair (encList encA) encA) encUnary ∧
+      (encProd (encList encA) encA) encUnary ∧
     ComputableInPolyTime (fun x => (values x).idxOf (value x)) input encUnary ∧
     ([3, 4, 3] : List ℕ).idxOf 3 = 0 ∧
     ([3, 4, 3] : List ℕ).idxOf 7 = 3 ∧

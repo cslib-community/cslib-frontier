@@ -6,6 +6,11 @@ name: Daily lint
 # linters (`simpNF`, `simpComm`) over the combined environment of changes that were linted apart.
 # A failed scheduled run opens an issue, or comments on the open one. A manual run lints the
 # branch it is started on and opens no issue.
+#
+# The run also prints the whole-library security-premise, reduction-witness and named-assumption
+# reports, which no run of lean_action_ci.yml prints: pull requests check the modules they change,
+# and what the reports list has already passed the pull request and its merge group. The reports
+# never fail the run and never open the issue.
 on:
   schedule:
     - cron: "23 4 * * *"
@@ -42,14 +47,22 @@ jobs:
           SDK_CLEANUP_MIN_GIB: ${{ vars.SDK_CLEANUP_MIN_GIB }}
         run: scripts/ci/prepare-runner.sh
       # The same cache entries, in the same order, as `lean-checks` in lean_action_ci.yml. This
-      # job saves nothing: `main` pushes own the `.lake` snapshot and the remote cache.
-      - name: Restore .lake from the Actions cache
+      # job saves nothing: `main` pushes own the two `.lake` entries and the remote cache.
+      - name: Restore .lake/packages from the Actions cache
         if: vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
+        continue-on-error: true
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
-          path: ./.lake
-          key: lake-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}-${{ github.sha }}
-          restore-keys: lake-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
+          path: ./.lake/packages
+          key: lake-packages-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
+      - name: Restore .lake/build from the Actions cache
+        if: vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
+        continue-on-error: true
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ./.lake/build
+          key: lake-build-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}-${{ github.sha }}
+          restore-keys: lake-build-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
       - uses: ./.github/actions/install-lean
       - name: Restore Mathlib cache with retries
         if: vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
@@ -64,9 +77,24 @@ jobs:
       # The linter reads the compiled default targets. Warnings are the business of
       # lean_action_ci.yml, so this build does not pass `--wfail`.
       - name: "lake build"
+        id: build
         run: lake build @cslib-frontier
       - name: "lake lint"
         run: lake lint
+      # Report-only: each step needs the build, runs even when `lake lint` failed, and never fails
+      # the job, so it never opens the issue below.
+      - name: "Security premise report"
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        continue-on-error: true
+        run: python3 -B scripts/check_security_premises.py --report
+      - name: "Reduction witness report"
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        continue-on-error: true
+        run: python3 -B scripts/check_reduction_witnesses.py --report
+      - name: "Named assumptions report"
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        continue-on-error: true
+        run: python3 -B scripts/check_hardness_assumptions.py --report
       # One open issue at a time: later failures comment on it until someone closes it.
       - name: Open or update the failure issue
         if: failure() && github.event_name == 'schedule'

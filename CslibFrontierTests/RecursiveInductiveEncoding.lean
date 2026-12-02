@@ -91,7 +91,7 @@ example : encFormula 0 .false = [true, false, false] := by
 example (α : Type) (encoding : α ↪ List Bool) (left middle right : Tree α)
     (flag : Bool) (label : α) :
     encTree α encoding (.fork left flag middle label right) =
-      delimit (true :: true :: encPair encBool encoding (flag, label)) ++
+      delimit (true :: true :: encProd encBool encoding (flag, label)) ++
         encTree α encoding left ++ encTree α encoding middle ++ encTree α encoding right := by
   simp [encTreeTokenEncoding, List.append_assoc]
 

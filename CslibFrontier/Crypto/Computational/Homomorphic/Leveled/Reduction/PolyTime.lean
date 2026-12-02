@@ -43,7 +43,7 @@ namespace Cslib.Crypto.Homomorphic.Leveled
 open Probability Turing.MultiTapeTM
 
 variable {E : Scheme}
-  (hencrypt : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+  (hencrypt : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
     (fun p => E.encrypt p.1 p.2.1 p.2.2))
   {adversary : Encryption.Adversary} (hadversary : adversary.IsPPT)
 
@@ -51,10 +51,10 @@ include hencrypt hadversary
 
 /-- Both stages of the adversary run after complete public-artifact serialization. -/
 theorem isPPTOn_publicKeyGame (bit : Bool) :
-    IsPPTOn (encPair encUnary encPublicKey) encBool
+    IsPPTOn (encProd encUnary encPublicKey) encBool
       (fun p => publicKeyGame E adversary bit p.1 p.2) := by
-  let baseEncoding := encPair encUnary encPublicKey
-  let choiceEncoding := encPair (encPair encBool encBool) encBits
+  let baseEncoding := encProd encUnary encPublicKey
+  let choiceEncoding := encProd (encProd encBool encBool) encBits
   have hn := ComputableInPolyTime.fst encUnary encPublicKey
   have hartifact := ComputableInPolyTime.snd encUnary encPublicKey
   have hpublic := (ComputableInPolyTime.snd encUnary encPublicKey).encoding_comp
@@ -65,7 +65,7 @@ theorem isPPTOn_publicKeyGame (bit : Bool) :
       (fun p : (ℕ × (List (List Bool) × List (List (List Bool)))) ×
         ((Bool × Bool) × List Bool) =>
         (p.1.1, p.1.2.1.getD 0 [], if bit then p.2.1.2 else p.2.1.1))
-      (encPair baseEncoding choiceEncoding) (encPair encUnary (encPair encBits encBool)) := by
+      (encProd baseEncoding choiceEncoding) (encProd encUnary (encProd encBits encBool)) := by
     have houter := ComputableInPolyTime.fst baseEncoding choiceEncoding
     apply ComputableInPolyTime.prod (hn.comp houter)
     apply ComputableInPolyTime.prod (hfirst.comp houter)
@@ -73,8 +73,8 @@ theorem isPPTOn_publicKeyGame (bit : Bool) :
   have hguessArg : ComputableInPolyTime
       (fun p : ((ℕ × (List (List Bool) × List (List (List Bool)))) ×
         ((Bool × Bool) × List Bool)) × List Bool =>
-        (p.1.1.1, p.1.2.2, false :: p.2)) (encPair (encPair baseEncoding choiceEncoding) encBits)
-      (encPair encUnary (encPair encBits encBits)) := by
+        (p.1.1.1, p.1.2.2, false :: p.2)) (encProd (encProd baseEncoding choiceEncoding) encBits)
+      (encProd encUnary (encProd encBits encBits)) := by
     dsimp only [baseEncoding, choiceEncoding, encPublicKey]
     fun_prop
   simpa only [publicKeyGame, baseEncoding, choiceEncoding, Function.comp_def] using
@@ -89,11 +89,11 @@ theorem isPPTOn_publicKeyGame (bit : Bool) :
 /-- The all-zero simulation is strict PPT with the parameter, complete input public key and
 saved state charged. The supported-width hypothesis is needed only for the semantic proof. -/
 theorem isPPT_zeroLinkAdversary
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) E.keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
     {depth : ℕ → ℕ} (hdepth : ComputableInPolyTime depth encUnary encUnary) :
     (zeroLinkAdversary E depth adversary).IsPPT := by
   constructor
-  · change IsPPTOn (encPair encUnary encBits) (encPair (encPair encBool encBool) encBits)
+  · change IsPPTOn (encProd encUnary encBits) (encProd (encProd encBool encBool) encBits)
       (fun p => (zeroLinkAdversary E depth adversary).choose p.1 p.2)
     dsimp only [zeroLinkAdversary]
     have hrest := (hkeyGen.preprocess
@@ -101,7 +101,7 @@ theorem isPPT_zeroLinkAdversary
         (hdepth.comp (ComputableInPolyTime.fst encUnary encBits))
     apply hrest.bind_with
     have hlinks : IsPPTOn
-        (encPair (encPair encUnary encBits) (encList (encPair encBits encBits)))
+        (encProd (encProd encUnary encBits) (encList (encProd encBits encBits)))
         (encList (encList encBits))
         (fun p => E.encryptZeroKeyLinks p.1.1 ((p.1.2, (p.2.headD ([], [])).2) :: p.2)) := by
       apply Scheme.isPPTOn_encryptZeroKeyLinks hencrypt <;> fun_prop
@@ -109,13 +109,13 @@ theorem isPPT_zeroLinkAdversary
     have hpublic : ComputableInPolyTime
         (fun p : ((ℕ × List Bool) × List (List Bool × List Bool)) ×
           List (List (List Bool)) => (p.1.1.2 :: p.1.2.map Prod.fst, p.2))
-        (encPair (encPair (encPair encUnary encBits) (encList (encPair encBits encBits)))
+        (encProd (encProd (encProd encUnary encBits) (encList (encProd encBits encBits)))
           (encList (encList encBits))) encPublicKey := by
       unfold encPublicKey
       fun_prop
     exact hadversary.choose.on.preprocess
       (((ComputableInPolyTime.fst _ _).fst'.fst').prod (hpublic.of_enc_eq fun _ => rfl))
-  · change IsPPTOn (encPair encUnary (encPair encBits encBits)) encBool
+  · change IsPPTOn (encProd encUnary (encProd encBits encBits)) encBool
       (fun p => adversary.guess p.1 p.2.1 (false :: p.2.2))
     ppt
 
@@ -123,16 +123,16 @@ omit hencrypt hadversary in
 /-- Prepending the two selector bits to a chosen message pair's saved state is polynomial time. -/
 theorem computableInPolyTime_tagLeveledChoice (first second : Bool) :
     ComputableInPolyTime (tagLeveledChoice first second)
-      (encPair (encPair encBool encBool) encBits)
-      (encPair (encPair encBool encBool) encBits) := by
+      (encProd (encProd encBool encBool) encBits)
+      (encProd (encProd encBool encBool) encBits) := by
   fun_prop [tagLeveledChoice]
 
 omit hencrypt hadversary in
 /-- Swapping the two chosen messages is polynomial time. -/
 theorem computableInPolyTime_swapLeveledChoice :
     ComputableInPolyTime swapLeveledChoice
-      (encPair (encPair encBool encBool) encBits)
-      (encPair (encPair encBool encBool) encBits) := by
+      (encProd (encProd encBool encBool) encBits)
+      (encProd (encProd encBool encBool) encBits) := by
   unfold swapLeveledChoice
   fun_prop
 
@@ -141,7 +141,7 @@ selector coins, the dyadic index coins, and the selected sub-reduction (`zeroLin
 `E.linkAdversary`), while its guessing stage inspects the two prefix bits and charges the
 forwarded saved state and challenge ciphertext. -/
 theorem isPPT_leveledAdversary
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) E.keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
     {depth capacity : ℕ → ℕ}
     (hdepth : ComputableInPolyTime depth encUnary encUnary)
     (hcapacity : ComputableInPolyTime capacity encUnary encUnary) :
@@ -152,12 +152,12 @@ theorem isPPT_leveledAdversary
   have hlinkTrue := Scheme.isPPT_linkAdversary hkeyGen hencrypt
     (isPPTOn_publicKeyGame hencrypt hadversary true) hdepth hcapacity
   constructor
-  · change IsPPTOn (encPair encUnary encBits) (encPair (encPair encBool encBool) encBits)
+  · change IsPPTOn (encProd encUnary encBits) (encProd (encProd encBool encBool) encBits)
       (fun p => (leveledAdversary E depth capacity adversary).choose p.1 p.2)
     dsimp only [leveledAdversary]
-    apply (isPPTOn_uniform_bool (input := encPair encUnary encBits)).bind_with
+    apply (isPPTOn_uniform_bool (input := encProd encUnary encBits)).bind_with
     apply (isPPTOn_uniform_bool
-      (input := encPair (encPair encUnary encBits) encBool)).bind_with
+      (input := encProd (encProd encUnary encBits) encBool)).bind_with
     apply IsPPTOn.cond (by fun_prop)
     · apply IsPPTOn.cond (by fun_prop)
       · exact (ComputableInPolyTime.const rejectLeveledChoice).isPPTOn
@@ -178,8 +178,8 @@ theorem isPPT_leveledAdversary
   · dsimp only [leveledAdversary]
     have hforward : ComputableInPolyTime
         (fun p : ℕ × List Bool × List Bool => (p.1, p.2.1.tail.tail, p.2.2))
-        (encPair encUnary (encPair encBits encBits))
-        (encPair encUnary (encPair encBits encBits)) := by fun_prop
+        (encProd encUnary (encProd encBits encBits))
+        (encProd encUnary (encProd encBits encBits)) := by fun_prop
     refine .cond (by polytime) ?_ (.cond
       (by polytime) (hlinkTrue.guess.preprocess hforward) (hlinkFalse.guess.preprocess hforward))
     exact .cond (by polytime) (ComputableInPolyTime.const false).isPPTOn

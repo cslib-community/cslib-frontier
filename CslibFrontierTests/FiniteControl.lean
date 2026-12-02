@@ -19,7 +19,7 @@ open Turing.MultiTapeTM Cslib Cslib.Probability
 -- Stored table/index pairs use ordinary function application.
 example : ComputableInPolyTime
     (fun pair : (Bool → List Bool) × Bool => pair.1 pair.2)
-    (encPair (encPi encBits) encBool) encBits := by polytime
+    (encProd (encPi encBits) encBool) encBits := by polytime
 
 -- Computed tables and indices use the general application rule without a default value.
 example {α Index Value : Type} [Fintype Index] {input : α ↪ List Bool}
@@ -52,7 +52,7 @@ example {α Index Value : Type} [Fintype Index] {input : α ↪ List Bool}
 -- A different encoding of the same index type uses the same lookup rule.
 example : ComputableInPolyTime
     (fun pair : (Bool → List Bool) × Bool => pair.1 pair.2)
-    (encPair (encPi encBits) (encFinEnum Bool)) encBits := by polytime
+    (encProd (encPi encBits) (encFinEnum Bool)) encBits := by polytime
 
 /-- info: [true, true] -/
 #guard_msgs in
@@ -66,21 +66,21 @@ example : ComputableInPolyTime
 example : ComputableInPolyTime
     (fun pair : (Bool → List Bool) × Bool =>
       Function.update pair.1 pair.2 (pair.1 pair.2).reverse)
-    (encPair (encPi encBits) encBool) (encPi encBits) := by polytime
+    (encProd (encPi encBits) encBool) (encPi encBits) := by polytime
 
 -- Naming the shared tuple gives the same program certificate.
 example : ComputableInPolyTime
     (fun pair : (Bool → List Bool) × Bool =>
       let data := pair
       Function.update data.1 data.2 (data.1 data.2).reverse)
-    (encPair (encPi encBits) encBool) (encPi encBits) := by polytime
+    (encProd (encPi encBits) encBool) (encPi encBits) := by polytime
 
 -- Update and reversal expose their inner computed lookup to the same application rule.
 example : ComputableInPolyTime
     (fun pair : (Bool → List Bool) × Bool =>
       let data := (pair.1, !pair.2)
       Function.update data.1 data.2 (data.1 data.2).reverse)
-    (encPair (encPi encBits) encBool) (encPi encBits) := by
+    (encProd (encPi encBits) encBool) (encPi encBits) := by
   polytime
 
 -- The same nested update works with arbitrary framed element and index encodings.
@@ -111,7 +111,7 @@ example : ComputableInPolyTime
     (by fun_prop) (fun choice => by cases choice <;> fun_prop)
 
 -- Probabilistic branches may return both output and private state.
-example : IsPPTOn encBits (encPair encBits encBits)
+example : IsPPTOn encBits (encProd encBits encBits)
     (fun word : List Bool =>
       (fun choice w => if choice then pure (w.reverse, w) else pure (w, w.reverse))
         word.isEmpty word) :=
@@ -140,7 +140,7 @@ private noncomputable def choose (tag : Bool) (word : List Bool) :
     return (bit :: word, word)
   else pure (word.reverse, word)
 
-example : IsPPTOn encBits (encPair encBits encBits) (fun word => choose word.isEmpty word) := by
+example : IsPPTOn encBits (encProd encBits encBits) (fun word => choose word.isEmpty word) := by
   apply IsPPTOn.finite_cases (tagEncoding := encBool)
   · fun_prop
   · intro tag

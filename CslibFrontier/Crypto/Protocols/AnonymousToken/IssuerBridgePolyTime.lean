@@ -159,22 +159,22 @@ abbrev encDraftQuery :
     DraftQuery (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) ↪
       List Bool :=
   draftQueryEquiv.toEmbedding.trans
-    (encSum (encPair encBits encBits) (encSum encDraftIssueRequest encDraftSpendRequest))
+    (encSum (encProd encBits encBits) (encSum encDraftIssueRequest encDraftSpendRequest))
 
 private theorem encDraftQuery_agreeIssue (ctx hint : List Bool) :
     encDraftQuery (.agreeIssue ctx hint) =
-      encSum (encPair encBits encBits) (encSum encDraftIssueRequest encDraftSpendRequest)
+      encSum (encProd encBits encBits) (encSum encDraftIssueRequest encDraftSpendRequest)
         (.inl (ctx, hint)) := rfl
 
 private theorem encDraftQuery_issue (req : DraftIssueRequest (List Bool) (List Bool) (List Bool)) :
     encDraftQuery (.issue req) =
-      encSum (encPair encBits encBits) (encSum encDraftIssueRequest encDraftSpendRequest)
+      encSum (encProd encBits encBits) (encSum encDraftIssueRequest encDraftSpendRequest)
         (.inr (.inl req)) := rfl
 
 private theorem encDraftQuery_spend
     (req : DraftSpendRequest (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)) :
     encDraftQuery (.spend req) =
-      encSum (encPair encBits encBits) (encSum encDraftIssueRequest encDraftSpendRequest)
+      encSum (encProd encBits encBits) (encSum encDraftIssueRequest encDraftSpendRequest)
         (.inr (.inr req)) := rfl
 
 private theorem encWordRequest_issue
@@ -260,14 +260,14 @@ structure WordIssuerPolicy.IsPPT {PolicyState : Type} {encP : PolicyState ↪ Li
   init : IsPPTOn encParamInput encP (fun p => (W.policy p.1 p.2).init)
   /-- Initial-balance agreement is uniform strict PPT in `(n, ck, ctx, hint, pst)`. -/
   agreeIssue : IsPPTOn
-    (encPair encParamInput (encPair (encPair encBits encBits) encP))
-    (encPair (encOption encNat) encP)
+    (encProd encParamInput (encProd (encProd encBits encBits) encP))
+    (encProd (encOption encNat) encP)
     (fun ⟨⟨n, ck⟩, ⟨ctx, hint⟩, pst⟩ => ((W.policy n ck).agreeIssue ctx hint).run pst)
   /-- Spend-refund choice is uniform strict PPT in `(n, ck, ctx, nf, debit, cc, pst)`. -/
   chooseRefund : IsPPTOn
-    (encPair encParamInput
-      (encPair (encPair encBits (encPair encBits (encPair encNat encBits))) encP))
-    (encPair (encOption encNat) encP)
+    (encProd encParamInput
+      (encProd (encProd encBits (encProd encBits (encProd encNat encBits))) encP))
+    (encProd (encOption encNat) encP)
     (fun ⟨⟨n, ck⟩, ⟨ctx, nf, debit, cc⟩, pst⟩ =>
       ((W.policy n ck).chooseRefund ctx nf debit cc).run pst)
   /-- Per-call encoded `PolicyState` growth allowance is polynomially bounded. -/
@@ -278,14 +278,14 @@ structure WordIssuerPolicy.IsPPT {PolicyState : Type} {encP : PolicyState ↪ Li
   agreeIssue_state_le : ∀ n ck ctx hint pst res,
     res ∈ (ProbComp.eval (((W.policy n ck).agreeIssue ctx hint).run pst)).support →
       (encP res.2).length ≤ (encP pst).length +
-        policyGrowth n (encPair encBits encBits (ctx, hint))
+        policyGrowth n (encProd encBits encBits (ctx, hint))
   /-- Every `.chooseRefund` outcome grows `encP pst` by at most
   `policyGrowth n (ctx, nf, debit, cc)`. -/
   chooseRefund_state_le : ∀ n ck ctx nf debit cc pst res,
     res ∈ (ProbComp.eval (((W.policy n ck).chooseRefund ctx nf debit cc).run pst)).support →
       (encP res.2).length ≤ (encP pst).length +
         policyGrowth n
-          (encPair encBits (encPair encBits (encPair encNat encBits)) (ctx, nf, debit, cc))
+          (encProd encBits (encProd encBits (encProd encNat encBits)) (ctx, nf, debit, cc))
 
 private def issueBranchHandler {PolicyState : Type}
     (sigBound : ℕ → ℕ → ℕ)
@@ -419,7 +419,7 @@ private theorem computableInPolyTime_toSpendRequest :
     ComputableInPolyTime
       (fun p : DraftSpendRequest (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) × ℕ =>
         p.1.toSpendRequest p.2)
-      (encPair encDraftSpendRequest encNat) Conservation.encSpendRequest := by
+      (encProd encDraftSpendRequest encNat) Conservation.encSpendRequest := by
   have h1 := ComputableInPolyTime.fst encDraftSpendRequest encNat
   have h2 := ComputableInPolyTime.snd encDraftSpendRequest encNat
   dsimp only [DraftSpendRequest.toSpendRequest]
@@ -454,9 +454,9 @@ private theorem computableInPolyTime_acceptDraftIssue {PolicyState : Type}
       (fun p : ((ℕ × List Bool) × IssuerState (List Bool) (List Bool) (List Bool) (List Bool)
           (List Bool) PolicyState) × DraftIssueRequest (List Bool) (List Bool) (List Bool) =>
         acceptDraftIssue (com p.1.1.1 p.1.1.2) (bound p.1.1.1) p.2 p.1.2)
-      (encPair (encPair encParamInput (encIssuerState encP)) encDraftIssueRequest)
+      (encProd (encProd encParamInput (encIssuerState encP)) encDraftIssueRequest)
       (encOption Conservation.encWordRequest) := by
-  let EIn := encPair (encPair encParamInput (encIssuerState encP)) encDraftIssueRequest
+  let EIn := encProd (encProd encParamInput (encIssuerState encP)) encDraftIssueRequest
   have hlkp : ComputableInPolyTime (fun p : IssueCall PolicyState =>
       (p.1.2.pending.map some).getD p.2.ticket none) EIn (encOption encAgreedTicket) :=
     .listGetD_binary none (.mapWith ((ComputableInPolyTime.optionSome encAgreedTicket).comp
@@ -469,7 +469,7 @@ private theorem computableInPolyTime_acceptDraftIssue {PolicyState : Type}
   have hcomVal : ComputableInPolyTime (fun q : (((ℕ × List Bool) × BridgeState PolicyState) ×
         DraftIssueRequest (List Bool) (List Bool) (List Bool)) × AgreedTicket (List Bool) =>
       com q.1.1.1.1 q.1.1.1.2 q.1.2.nullifier q.2.ctx q.2.amount q.1.2.opening)
-      (encPair EIn encAgreedTicket) encBits := by
+      (encProd EIn encAgreedTicket) encBits := by
     refine hcom.comp (g := fun q : IssueCall PolicyState × AgreedTicket (List Bool) =>
       (q.1.1.1, ⟨q.1.2.nullifier, q.2.ctx, q.2.amount, q.1.2.opening⟩)) ?_
     fun_prop
@@ -497,11 +497,11 @@ private theorem computableInPolyTime_acceptDraftSpendPre {PolicyState : Type}
           DraftSpendRequest (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) =>
         acceptDraftSpendPre (com p.1.1.1.1 p.1.1.1.2) Prod.mk
           (Conservation.pairScheme S tag p.1.1.1.1) (bound p.1.1.1.1) p.1.1.2 p.1.2 p.2)
-      (encPair (encPair (encPair encParamInput encBits) (encIssuerState encP))
+      (encProd (encProd (encProd encParamInput encBits) (encIssuerState encP))
         encDraftSpendRequest)
       encBool := by
   have hacc := (Conservation.computableInPolyTime_acceptRequest com hcom tag htag S).comp
-    (encIn := encPair (encPair (encPair encParamInput encBits) (encIssuerState encP))
+    (encIn := encProd (encProd (encProd encParamInput encBits) (encIssuerState encP))
       encDraftSpendRequest) (g := fun p : SpendCall PolicyState =>
       ((p.1.1.1, p.1.1.2), p.1.2.accepted, .spend (p.2.toSpendRequest 0))) (by fun_prop)
   dsimp only [acceptDraftSpendPre, DraftSpendRequest.withinRange]
@@ -514,7 +514,7 @@ private theorem isOraclePPTOn_optionElim {Caller α β Operation : Type} [Decida
     {onSome : Caller → α → WordOracleComp Operation β}
     (hopt : ComputableInPolyTime opt encIn (encOption encA))
     (hNone : IsOraclePPTOn encIn encOut onNone)
-    (hSome : IsOraclePPTOn (encPair encIn encA) encOut (fun p => onSome p.1 p.2)) :
+    (hSome : IsOraclePPTOn (encProd encIn encA) encOut (fun p => onSome p.1 p.2)) :
     IsOraclePPTOn encIn encOut fun a => (opt a).elim (onNone a) (onSome a) := by
   rcases isEmpty_or_nonempty α with hα | hα
   · refine hNone.congr fun a State oracle s => ?_
@@ -542,17 +542,17 @@ private theorem isOraclePPTOn_draftQueryCases {Caller β : Type}
     {onSpend : Caller ×
       DraftSpendRequest (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) →
       WordOracleComp Unit β}
-    (hAgree : IsOraclePPTOn (encPair encIn (encPair encBits encBits)) encOut onAgree)
-    (hIssue : IsOraclePPTOn (encPair encIn encDraftIssueRequest) encOut onIssue)
-    (hSpend : IsOraclePPTOn (encPair encIn encDraftSpendRequest) encOut onSpend) :
+    (hAgree : IsOraclePPTOn (encProd encIn (encProd encBits encBits)) encOut onAgree)
+    (hIssue : IsOraclePPTOn (encProd encIn encDraftIssueRequest) encOut onIssue)
+    (hSpend : IsOraclePPTOn (encProd encIn encDraftSpendRequest) encOut onSpend) :
     IsOraclePPTOn encIn encOut fun a => match q a with
       | .agreeIssue ctx hint => onAgree (a, ctx, hint)
       | .issue req => onIssue (a, req)
       | .spend req => onSpend (a, req) := by
   have hsum : ComputableInPolyTime (fun a => draftQueryEquiv (q a)) encIn
-      (encSum (encPair encBits encBits) (encSum encDraftIssueRequest encDraftSpendRequest)) :=
+      (encSum (encProd encBits encBits) (encSum encDraftIssueRequest encDraftSpendRequest)) :=
     (ComputableInPolyTime.of_eq (f := draftQueryEquiv)
-      (encOut := encSum (encPair encBits encBits)
+      (encOut := encSum (encProd encBits encBits)
         (encSum encDraftIssueRequest encDraftSpendRequest)) fun _ => rfl).comp hq
   have hcond := IsOraclePPTOn.cond (condition := fun a => (draftQueryEquiv (q a)).getLeft?.isSome)
     (by fun_prop)
@@ -583,8 +583,8 @@ private theorem isOraclePPTOn_issueBranchHandler {PolicyState : Type}
       Conservation.encTagPair encBits)
     (bound : ℕ → ℕ) (hbound : ComputableInPolyTime bound encUnary encNat) :
     IsOraclePPTOn
-      (encPair (encPair encParamInput (encIssuerState encP)) encDraftIssueRequest)
-      (encPair encBits (encIssuerState encP))
+      (encProd (encProd encParamInput (encIssuerState encP)) encDraftIssueRequest)
+      (encProd encBits (encIssuerState encP))
       (fun ⟨⟨⟨n, ck⟩, st⟩, ireq⟩ => issueBranchHandler sigBound com tag bound n ck ireq st) := by
   have hacc := computableInPolyTime_acceptDraftIssue encP com hcom bound hbound
   dsimp only [issueBranchHandler]
@@ -609,15 +609,15 @@ private theorem isOraclePPTOn_spendBranchHandler {PolicyState : Type}
     (hpolicy : policy.IsPPT policyGrowth) (bound : ℕ → ℕ)
     (hbound : ComputableInPolyTime bound encUnary encNat) :
     IsOraclePPTOn
-      (encPair (encPair (encPair encParamInput encBits) (encIssuerState encP))
+      (encProd (encProd (encProd encParamInput encBits) (encIssuerState encP))
         encDraftSpendRequest)
-      (encPair encBits (encIssuerState encP))
+      (encProd encBits (encIssuerState encP))
       (fun ⟨⟨⟨⟨n, ck⟩, spk⟩, st⟩, sreq⟩ =>
         spendBranchHandler sigBound com tag S policy bound n spk ck sreq st) := by
   have hpre := computableInPolyTime_acceptDraftSpendPre encP com hcom tag htag S bound hbound
   have hchoose : IsOraclePPTOn (Operation := Unit)
-      (encPair (encPair (encPair encParamInput encBits) (encIssuerState encP))
-        encDraftSpendRequest) (encPair (encOption encNat) encP) fun p =>
+      (encProd (encProd (encProd encParamInput encBits) (encIssuerState encP))
+        encDraftSpendRequest) (encProd (encOption encNat) encP) fun p =>
       ProbOracleComp.sample
         (((policy.policy p.1.1.1.1 p.1.1.1.2).chooseRefund p.2.ctx p.2.nullifier p.2.debit
           p.2.changeCommitment).run p.1.2.policyState) :=
@@ -652,20 +652,20 @@ private theorem isOraclePPTOn_bridgeHandlerWord {PolicyState : Type}
     (hbound : ComputableInPolyTime bound encUnary encNat) :
     IsOraclePPTOn
       (encHandlerCall encParamInput (encFinEnum Unit) (encIssuerState encP))
-      (encPair encBits (encIssuerState encP))
+      (encProd encBits (encIssuerState encP))
       (fun ⟨caller, req, st⟩ =>
         bridgeHandlerWord sigBound com tag S policy bound caller.1 caller.2 req st) := by
   let EIn := encHandlerCall encParamInput (encFinEnum Unit) (encIssuerState encP)
-  have hsamp : IsOraclePPTOn (Operation := Unit) (encPair EIn (encPair encBits encBits))
-      (encPair (encOption encNat) encP) fun x : HandlerCall PolicyState × (List Bool × List Bool) =>
+  have hsamp : IsOraclePPTOn (Operation := Unit) (encProd EIn (encProd encBits encBits))
+      (encProd (encOption encNat) encP) fun x : HandlerCall PolicyState × (List Bool × List Bool) =>
         ProbOracleComp.sample (((policy.policy x.1.1.1
           (wordPairDecoder.decode x.1.1.2).2).agreeIssue x.2.1 x.2.2).run x.1.2.2.policyState) :=
     (IsPPTOn.isOraclePPTOn hpolicy.agreeIssue).preprocess
       (prepare := fun x : HandlerCall PolicyState × (List Bool × List Bool) =>
         ((x.1.1.1, (wordPairDecoder.decode x.1.1.2).2), x.2, x.1.2.2.policyState))
       (by dsimp only [EIn, encHandlerCall]; fun_prop)
-  have hagree : IsOraclePPTOn (Operation := Unit) (encPair EIn (encPair encBits encBits))
-      (encPair encBits (encIssuerState encP))
+  have hagree : IsOraclePPTOn (Operation := Unit) (encProd EIn (encProd encBits encBits))
+      (encProd encBits (encIssuerState encP))
       fun x : HandlerCall PolicyState × (List Bool × List Bool) =>
         (fun res =>
           match res.1 with
@@ -730,7 +730,7 @@ theorem isOraclePPT_bridgeAdversaryWord {PolicyState : Type}
     {bound : ℕ → ℕ} (hbound : ComputableInPolyTime bound encUnary encNat)
     {A : WordDraftAdversary} (hA : IsOraclePPT encBits A) :
     IsOraclePPT encBits (bridgeAdversaryWord sigBound com tag S policy bound A) := by
-  let encCaller : BridgeCaller PolicyState ↪ List Bool := encPair encParamInput encP
+  let encCaller : BridgeCaller PolicyState ↪ List Bool := encProd encParamInput encP
   let encSt : BridgeState PolicyState ↪ List Bool := encIssuerState encP
   obtain ⟨qC, qD, hqb⟩ := hA.query_bounds
   obtain ⟨pc, pd, hkeysBound⟩ := wordPairDecoder.computableInPolyTime.polyBounded_length.exists_le
@@ -784,12 +784,12 @@ theorem isOraclePPT_bridgeAdversaryWord {PolicyState : Type}
         {C D : ℕ} (hx : (encX x).length ≤ qDecBound a)
         (hgrow : (encP polRes.2).length ≤ (encP st.policyState).length +
           policyGrowth a.1.1 (encX x))
-        (hout : (encPair (encOption encNat) encP polRes).length ≤ C * ((encPair encParamInput
-          (encPair encX encP) ((a.1.1, (wordPairDecoder.decode a.1.2).2), x,
+        (hout : (encProd (encOption encNat) encP polRes).length ≤ C * ((encProd encParamInput
+          (encProd encX encP) ((a.1.1, (wordPairDecoder.decode a.1.2).2), x,
             st.policyState)).length + 1) ^ D) :
         (encP polRes.2).length ≤ (encP st.policyState).length + pStep a ∧
         (encP polRes.2).length ≤ (encP a.2).length + (k + 1) * pStep a ∧
-        (encPair (encOption encNat) encP polRes).length ≤ C * polIn a ^ D := by
+        (encProd (encOption encNat) encP polRes).length ≤ C * polIn a ^ D := by
       have hg : policyGrowth a.1.1 (encX x) ≤ pStep a :=
         (hpgBound (a.1.1, encX x)).trans (by dsimp only [pStep]; gcongr gC * ?_ ^ gD; enc_len)
       refine ⟨by omega, by rw [Nat.succ_mul]; omega, hout.trans ?_⟩
@@ -802,7 +802,7 @@ theorem isOraclePPT_bridgeAdversaryWord {PolicyState : Type}
       rw [hq, OracleComp.mem_supportWith_map_iff] at hres
       obtain ⟨polRes, hpolS, rfl⟩ := hres
       have hpol := (ProbOracleComp.support_sample _).subset hpolS
-      have hx : (encPair encBits encBits (ctx, hint)).length ≤ qDecBound a := by
+      have hx : (encProd encBits encBits (ctx, hint)).length ≤ qDecBound a := by
         rw [hq, encDraftQuery_agreeIssue] at hqdec; enc_len at hqdec ⊢
       obtain ⟨hgrow, hpst', hout⟩ := hpolicyStep _ (ctx, hint) polRes hx
         (hpolicy.agreeIssue_state_le _ _ ctx hint _ polRes hpol) (hagreeLen _ polRes hpol)
@@ -1271,7 +1271,7 @@ theorem negligible_extractedDraftConservationWordGame
     (S : WordSignatureScheme) (hS : S.EUFCMA)
     (H : List Bool → List Bool → List Bool)
     (hHPoly : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hH : CollisionResistant H)
     {PolicyState : Type} {encP : PolicyState ↪ List Bool}
     (policy : WordIssuerPolicy PolicyState encP) {policyGrowth : ℕ → List Bool → ℕ}

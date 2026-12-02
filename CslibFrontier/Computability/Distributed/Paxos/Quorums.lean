@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Finset.Powerset
 public import Mathlib.Data.Fintype.Card
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Phase-specific Paxos quorums
@@ -117,13 +118,10 @@ system when each threshold is feasible and their sum exceeds the number of accep
   acceptQuorums := Finset.univ.powerset.filter fun Q => qAccept ≤ Q.card
   prepare_nonempty := ⟨Finset.univ, by simp [hPrepare]⟩
   accept_nonempty := ⟨Finset.univ, by simp [hAccept]⟩
-  inter_nonempty := by
-    intro Q₁ h₁ Q₂ h₂
-    have h₁card := (Finset.mem_filter.mp h₁).2
-    have h₂card := (Finset.mem_filter.mp h₂).2
-    have hcard := Finset.card_inter_add_card_union Q₁ Q₂
-    have hbound := Finset.card_le_univ (s := Q₁ ∪ Q₂)
-    exact Finset.card_pos.mp (by omega)
+  inter_nonempty := fun Q₁ h₁ Q₂ h₂ => by
+    have := (Finset.mem_filter.mp h₁).2
+    have := (Finset.mem_filter.mp h₂).2
+    finset_card
 
 /-- Membership in the prepare family is exactly the prepare cardinality threshold. -/
 @[simp] theorem mem_thresholdQuorums_prepare_iff (hPrepare : qPrepare ≤ Fintype.card P)
@@ -151,31 +149,14 @@ theorem exists_thresholdQuorums_iff (hPrepare : qPrepare ≤ Fintype.card P)
   · rintro ⟨qs, hp, ha⟩
     by_contra! hle
     obtain ⟨Q, _, hcard⟩ := Finset.exists_subset_card_eq
-      (s := (Finset.univ : Finset P)) (n := qPrepare) (by simpa using hPrepare)
-    have hcomp : qAccept ≤ (Finset.univ \ Q).card := by
-      rw [Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_univ, hcard]
-      omega
-    have hinter := qs.inter_nonempty Q ((hp Q).mpr (by omega))
-      (Finset.univ \ Q) ((ha _).mpr hcomp)
-    simp at hinter
+      (s := (Finset.univ : Finset P)) (n := qPrepare) (by finset_card)
+    have := qs.inter_nonempty Q ((hp Q).mpr hcard.ge)
+      (Finset.univ \ Q) ((ha _).mpr (by finset_card))
+    finset_card
   · intro hInter
     exact ⟨thresholdQuorums hPrepare hAccept hInter,
       mem_thresholdQuorums_prepare_iff hPrepare hAccept hInter,
       mem_thresholdQuorums_accept_iff hPrepare hAccept hInter⟩
-
-omit [DecidableEq P] in
-private theorem exists_disjoint_threshold_iff (q : ℕ) (F : Finset P) :
-    (∃ Q : Finset P, q ≤ Q.card ∧ Disjoint Q F) ↔ q + F.card ≤ Fintype.card P := by
-  classical
-  constructor
-  · rintro ⟨Q, hQ, hdisj⟩
-    have hbound := Finset.card_le_univ (s := Q ∪ F)
-    rw [Finset.card_union_of_disjoint hdisj] at hbound
-    omega
-  · intro h
-    refine ⟨Finset.univ \ F, ?_, Finset.sdiff_disjoint⟩
-    rw [Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_univ]
-    omega
 
 /-- A threshold family remains available precisely when each permitted fault set leaves enough
 acceptors for that phase's threshold. The two phases may use different failure families. -/
@@ -187,7 +168,10 @@ theorem thresholdQuorums_availableFor_iff (hPrepare : qPrepare ≤ Fintype.card 
       (∀ F ∈ acceptFaults, qAccept + F.card ≤ Fintype.card P) := by
   have key {q : ℕ} {S : Finset (Finset P)} (hS : ∀ Q, Q ∈ S ↔ q ≤ Q.card) (B : Set (Finset P)) :
       (∀ F ∈ B, ∃ Q ∈ S, Disjoint Q F) ↔ ∀ F ∈ B, q + F.card ≤ Fintype.card P :=
-    forall₂_congr fun F _ => by simp only [hS]; exact exists_disjoint_threshold_iff q F
+    forall₂_congr fun F _ => by
+      simp only [hS]
+      exact ⟨fun ⟨Q, _, _⟩ => by finset_card,
+        fun _ => ⟨Finset.univ \ F, by finset_card, Finset.sdiff_disjoint⟩⟩
   have kp := key (mem_thresholdQuorums_prepare_iff hPrepare hAccept hInter) prepareFaults
   have ka := key (mem_thresholdQuorums_accept_iff hPrepare hAccept hInter) acceptFaults
   exact ⟨fun h => ⟨kp.mp h.prepare, ka.mp h.accept⟩, fun h => ⟨kp.mpr h.1, ka.mpr h.2⟩⟩
@@ -229,11 +213,8 @@ theorem exists_availableFor_iff (prepareFaults acceptFaults : Set (Finset P))
   · rintro ⟨qs, hav⟩ F₁ hF₁ F₂ hF₂ hcover
     obtain ⟨Q₁, hQ₁, hd₁⟩ := hav.prepare F₁ hF₁
     obtain ⟨Q₂, hQ₂, hd₂⟩ := hav.accept F₂ hF₂
-    obtain ⟨p, hp⟩ := qs.inter_nonempty Q₁ hQ₁ Q₂ hQ₂
-    obtain ⟨hp₁, hp₂⟩ := Finset.mem_inter.mp hp
-    rcases Finset.mem_union.mp (hcover ▸ Finset.mem_univ p : p ∈ F₁ ∪ F₂) with hpF | hpF
-    · exact Finset.disjoint_left.mp hd₁ hp₁ hpF
-    · exact Finset.disjoint_left.mp hd₂ hp₂ hpF
+    have := qs.inter_nonempty Q₁ hQ₁ Q₂ hQ₂
+    finset_card
   · intro hcover
     let complements (B : Set (Finset P)) : Finset (Finset P) :=
       (Finset.univ.powerset.filter (· ∈ B)).image (Finset.univ \ ·)
@@ -253,11 +234,8 @@ theorem exists_availableFor_iff (prepareFaults acceptFaults : Set (Finset P))
           intro Q₁ hQ₁ Q₂ hQ₂
           obtain ⟨F₁, hF₁, rfl⟩ := (hmem _ _).mp hQ₁
           obtain ⟨F₂, hF₂, rfl⟩ := (hmem _ _).mp hQ₂
-          have hnot : ¬ (Finset.univ : Finset P) ⊆ F₁ ∪ F₂ :=
-            fun h => hcover F₁ hF₁ F₂ hF₂ (Finset.Subset.antisymm (Finset.subset_univ _) h)
-          obtain ⟨p, hp⟩ := Finset.sdiff_nonempty.mpr hnot
-          exact ⟨p, by simpa only [Finset.mem_inter, Finset.mem_sdiff, Finset.mem_univ,
-            true_and, Finset.mem_union, not_or] using hp⟩ }
+          have := hcover F₁ hF₁ F₂ hF₂
+          finset_card }
     refine ⟨qs, fun F hF => ?_, fun F hF => ?_⟩ <;>
       exact ⟨Finset.univ \ F, (hmem _ _).mpr ⟨F, hF, rfl⟩, Finset.sdiff_disjoint⟩
 
@@ -276,17 +254,12 @@ theorem exists_availableFor_card_iff (fPrepare fAccept : ℕ) :
     by_cases hp : Fintype.card P ≤ fPrepare
     · exact h Finset.univ (by simpa using hp) ∅ (by simp) (by simp)
     · obtain ⟨F, _, hF⟩ := Finset.exists_subset_card_eq
-        (s := (Finset.univ : Finset P)) (n := fPrepare) (by simpa using le_of_not_ge hp)
-      have hcomp : (Finset.univ \ F).card ≤ fAccept := by
-        rw [Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_univ, hF]
-        omega
-      exact h F (by simp [hF]) (Finset.univ \ F) hcomp (by simp)
+        (s := (Finset.univ : Finset P)) (n := fPrepare) (by finset_card)
+      exact h F (by simp [hF]) (Finset.univ \ F) (by change _ ≤ fAccept; finset_card) (by simp)
   · intro h F₁ hF₁ F₂ hF₂ hcover
-    have hcard := Finset.card_union_le F₁ F₂
-    rw [hcover, Finset.card_univ] at hcard
     change F₁.card ≤ fPrepare at hF₁
     change F₂.card ≤ fAccept at hF₂
-    omega
+    finset_card
 
 end Availability
 

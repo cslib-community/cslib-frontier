@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Fintype.Card
 import Mathlib.Data.List.Dedup
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Partial synchrony and unconditional pre-GST quorum-locking safety
@@ -301,9 +302,7 @@ theorem solvesByzantinePartialSync_ownInput {P V : Type*} [DecidableEq P] [Subsi
 theorem quorum_inter_notMem {P : Type*} [Fintype P] [DecidableEq P]
     {F S₁ S₂ : Finset P} (h : Fintype.card P + F.card < S₁.card + S₂.card) :
     ∃ p ∈ S₁ ∩ S₂, p ∉ F := by
-  have hiu := Finset.card_union_add_card_inter S₁ S₂
-  have hu : (S₁ ∪ S₂).card ≤ Fintype.card P := Finset.card_le_univ _
-  exact Finset.exists_mem_notMem_of_card_lt_card (by omega)
+  finset_card
 
 /-- Counting elements of `procs.dedup` satisfying `p` agrees with `(Finset.univ.filter p).card`
 whenever `procs` enumerates every `P`. -/
@@ -356,15 +355,11 @@ theorem findQuorumVal_eq_some_iff {P V : Type*} [Fintype P] [DecidableEq P] [Dec
   have huniq (v₁ v₂ : V)
       (h₁ : q ≤ (Finset.univ.filter fun j => f j = some v₁).card)
       (h₂ : q ≤ (Finset.univ.filter fun j => f j = some v₂).card) : v₁ = v₂ := by
-    obtain ⟨j, hj, -⟩ := quorum_inter_notMem (F := ∅)
-      (S₁ := Finset.univ.filter fun j => f j = some v₁)
-      (S₂ := Finset.univ.filter fun j => f j = some v₂)
-      (by simp only [Finset.card_empty]; omega)
-    simp only [Finset.mem_inter, Finset.mem_filter, Finset.mem_univ, true_and] at hj
-    exact Option.some.inj (hj.1.symm.trans hj.2)
+    by_contra hne
+    have : some v₁ ≠ some v₂ := fun h => hne (Option.some.inj h)
+    finset_card
   refine ⟨fun h => countVal_eq_card hprocs f v ▸ findQuorumVal_sound h, fun hv => ?_⟩
-  obtain ⟨j₀, hj₀⟩ := Finset.card_pos.1
-    (by omega : 0 < (Finset.univ.filter fun j => f j = some v).card)
+  obtain ⟨j₀, hj₀⟩ : (Finset.univ.filter fun j => f j = some v).Nonempty := by finset_card
   simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj₀
   have hnone : findQuorumVal procs q f ≠ none := fun hn => by
     have hj := (List.findSome?_eq_none_iff.1 hn) j₀ (List.mem_dedup.2 (hprocs j₀))
@@ -395,9 +390,8 @@ theorem prevoteQuorum_unique {P V : Type*} [Fintype P] [DecidableEq V]
     (hq₂ : Fintype.card P - t ≤ (Finset.univ.filter fun j => m₂ j = some v₂).card) :
     v₁ = v₂ := by
   classical
-  obtain ⟨h, hh, hhF⟩ := quorum_inter_notMem (F := F)
-    (S₁ := Finset.univ.filter fun j => m₁ j = some v₁)
-    (S₂ := Finset.univ.filter fun j => m₂ j = some v₂) (by omega)
+  obtain ⟨h, hh, hhF⟩ : ∃ h ∈ (Finset.univ.filter fun j => m₁ j = some v₁) ∩
+      (Finset.univ.filter fun j => m₂ j = some v₂), h ∉ F := by finset_card
   simp only [Finset.mem_inter, Finset.mem_filter, Finset.mem_univ, true_and] at hh
   exact Option.some.inj ((h₁_honest h hhF v₁ hh.1).symm.trans (h₂_honest h hhF v₂ hh.2))
 
@@ -1017,10 +1011,8 @@ theorem byzState_locked_witness [Fintype P] {F : Finset P} {deliver : ℕ → P 
           · cases hmv
         · simp [extractVote] at hv
       have := findQuorumVal_dedup_sub hprocs (by omega) _ hfq
-      have := Finset.le_card_sdiff F (Finset.univ.filter fun j =>
-        extractVote (r / 6) (byzIncoming procs leader t F deliver adv x r i j) = some val)
       have := (Finset.card_le_card hsub).trans (hmono _)
-      exact ⟨by dsimp only; omega, by omega⟩
+      exact ⟨by dsimp only; omega, by finset_card⟩
     · exact absurd hlk hkeep
 
 /-- A lock held by any process is backed by a correct process's Stage-2 vote. -/
@@ -1087,10 +1079,8 @@ private theorem decision_step_locks [Fintype P] {F : Finset P} {deliver : ℕ �
         · cases hmc
       · simp [extractCommit] at hc
     have := findQuorumVal_dedup_sub hprocs (by omega) _ hfq
-    have := Finset.le_card_sdiff F (Finset.univ.filter fun j =>
-      extractCommit (r / 6) (byzIncoming procs leader t F deliver adv x r i j) = some w)
     have := Finset.card_le_card hsub
-    omega
+    finset_card
   · simp only [hnone, reduceCtorEq] at hsome
 
 /-- Any `.echo v val` received from a correct sender `h ∉ F` in Subround 3 (`6 * v + 3`) came from a
@@ -1150,11 +1140,9 @@ theorem byzQuorum_lock_preservation [Fintype P] {F : Finset P} {deliver : ℕ �
       dsimp only at hq_echo
       set v := v₀ + d
       -- Some correct process `qStar ∈ L₀` echoed `val`, so it accepted a proposal for `val`.
-      obtain ⟨qStar, hqInter, -⟩ := quorum_inter_notMem (F := ∅)
-        (S₁ := Finset.univ.filter fun j =>
-          extractEcho v (byzIncoming procs leader t F deliver adv x (6 * v + 3) p j) = some val)
-        (S₂ := L₀)
-        (by simp only [Finset.card_empty]; omega)
+      obtain ⟨qStar, hqInter⟩ : ((Finset.univ.filter fun j =>
+          extractEcho v (byzIncoming procs leader t F deliver adv x (6 * v + 3) p j) = some val) ∩
+          L₀).Nonempty := by finset_card
       simp only [Finset.mem_inter, Finset.mem_filter, Finset.mem_univ, true_and] at hqInter
       rcases hqInter with ⟨hqE, hqL₀⟩
       have hqF : qStar ∉ F := (Finset.mem_sdiff.1 (hL₀_sub hqL₀)).2
@@ -1306,10 +1294,9 @@ theorem byzQuorum_validity [Fintype P] {F : Finset P} (hprocs : ∀ p : P, p ∈
       intro r p w hmem
       obtain ⟨_, hq⟩ := votedViews_origin leader hprocs hn r p hmem
       dsimp only at hq
-      obtain ⟨h, hh, hhF⟩ := Finset.exists_mem_notMem_of_card_lt_card
-        (show F.card < (Finset.univ.filter fun j =>
-          extractEcho u (byzIncoming procs leader t F deliver adv x (6 * u + 3) p j) =
-            some w).card by omega)
+      obtain ⟨h, hh, hhF⟩ : ∃ h ∈ (Finset.univ.filter fun j =>
+          extractEcho u (byzIncoming procs leader t F deliver adv x (6 * u + 3) p j) = some w),
+          h ∉ F := by finset_card
       rw [Finset.mem_filter] at hh
       obtain ⟨prop, hprop_val, hacc⟩ := honest_echo_accepted leader hhF hh.2
       subst hprop_val
@@ -1668,11 +1655,9 @@ private theorem omission_lock_preservation [Fintype P] (hprocs : ∀ p : P, p �
       split_ifs at hlp with hcnt
       rw [dedup_length_eq_card hprocs, length_filter_dedup_eq_card hprocs] at hcnt
       -- Some `qStar ∈ Q₀` reported its lock `⟨u_q, val₀⟩` (`v₀ ≤ u_q`) to the coordinator.
-      obtain ⟨qStar, hqInter, -⟩ := quorum_inter_notMem (F := ∅)
-        (S₁ := Finset.univ.filter fun j =>
+      obtain ⟨qStar, hqInter⟩ : ((Finset.univ.filter fun j =>
           isOmissionStatus (omissionIncoming procs leader t deliver x (3 * v) (leader v) j) =
-            true)
-        (S₂ := Q₀) (by simp only [Finset.card_empty]; omega)
+            true) ∩ Q₀).Nonempty := by finset_card
       simp only [Finset.mem_inter, Finset.mem_filter, Finset.mem_univ, true_and] at hqInter
       obtain ⟨hqS, hqQ₀⟩ := hqInter
       obtain ⟨u_q, hu_ge, hqlk⟩ := (ih (d - 1) (by omega)).2 qStar hqQ₀

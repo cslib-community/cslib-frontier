@@ -29,14 +29,14 @@ open Turing.MultiTapeTM
 example :
     ComputableInPolyTime
       (fun p : Bool × List Bool => p.2.map (fun bit => p.1 ^^ bit))
-      (encPair encBool encBits) encBits ∧
+      (encProd encBool encBits) encBits ∧
     ComputableInPolyTime
       (fun p : Option ℕ × ℕ => p.1.getD (p.2 + 1))
-      (encPair (encOption encUnary) encUnary) encUnary ∧
+      (encProd (encOption encUnary) encUnary) encUnary ∧
     ComputableInPolyTime (fun n => Nat.log 2 n + 1) encNat encUnary ∧
     ComputableInPolyTime (fun n => Nat.log 2 (n ^ 2 + 1)) encUnary encUnary ∧
     ComputableInPolyTime (fun p : ℕ × ℕ => (p.2, p.1 + 1 + 1))
-      (encPair encNat encNat) (encPair encNat encNat) :=
+      (encProd encNat encNat) (encProd encNat encNat) :=
   ⟨by fun_prop, by fun_prop, by fun_prop, by fun_prop, by fun_prop⟩
 
 example {c : ℕ → Bool} (hc : ComputableInPolyTime c encNat encBool) :
@@ -48,16 +48,16 @@ example :
     ComputableInPolyTime (List.map (fun n : ℕ => n + 1))
       (encList encNat) (encList encNat) ∧
     ComputableInPolyTime (fun p : List ℕ × ℕ => p.1.idxOf p.2)
-      (encPair (encList encNat) encNat) encUnary ∧
+      (encProd (encList encNat) encNat) encUnary ∧
     ComputableInPolyTime (fun p : List Bool × ℕ => p.1.getD p.2 false)
-      (encPair encBits encUnary) encBool ∧
+      (encProd encBits encUnary) encBool ∧
     ComputableInPolyTime (fun p : List ℕ × ℕ => p.1.getD (p.1.idxOf p.2) 0)
-      (encPair (encList encNat) encNat) encNat :=
+      (encProd (encList encNat) encNat) encNat :=
   ⟨by fun_prop, by fun_prop, by fun_prop, by fun_prop⟩
 
 -- Scans, like folds, use an explicit rule for the captured parameter.
 example : ComputableInPolyTime (fun p : List ℕ × ℕ => p.1.any fun n => decide (p.2 = n))
-    (encPair (encList encNat) encNat) encBool :=
+    (encProd (encList encNat) encNat) encBool :=
   ComputableInPolyTime.anyWith
     ((ComputableInPolyTime.fst encNat encNat).decide_eq'
       (ComputableInPolyTime.snd encNat encNat))
@@ -72,10 +72,10 @@ example :
     ComputableInPolyTime (fun l : List ℕ => List.range l.length)
       (encList encNat) (encList encUnary) ∧
     ComputableInPolyTime (fun n => (List.range n).map fun i => (n, i))
-      encUnary (encList (encPair encUnary encUnary)) ∧
+      encUnary (encList (encProd encUnary encUnary)) ∧
     ComputableInPolyTime
       (fun p : ℕ × List ℕ => (List.range p.1).flatMap fun i => p.2.map fun j => i + j)
-      (encPair encUnary (encList encUnary)) (encList encUnary) :=
+      (encProd encUnary (encList encUnary)) (encList encUnary) :=
   ⟨by fun_prop, by fun_prop, by fun_prop, by fun_prop⟩
 
 example : ComputableInPolyTime (fun n => (List.range n).flatMap fun i => List.replicate i n)
@@ -87,7 +87,7 @@ example : ComputableInPolyTime
     (fun n => (List.range (n * n)).filter fun i => decide (i < n))
     encUnary (encList encUnary) := by
   have htest : ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.2 < p.1))
-      (encPair encUnary encUnary) encBool :=
+      (encProd encUnary encUnary) encBool :=
     ComputableInPolyTime.unary_lt.comp
       ((ComputableInPolyTime.snd encUnary encUnary).prod
         (ComputableInPolyTime.fst encUnary encUnary))
@@ -100,20 +100,20 @@ example {ι : Type 1} (l : List ι) :
 
 -- Signed subtraction feeds the magnitude operation, with both natural results in unary.
 example : ComputableInPolyTime (fun p : ℕ × ℕ => ((p.1 : ℤ) - p.2).natAbs)
-    (encPair encUnary encUnary) encUnary := by
+    (encProd encUnary encUnary) encUnary := by
   fun_prop
 
 example : ComputableInPolyTime (fun z : ℤ => (z + 1, (z - 1).natAbs))
-    encIntUnary (encPair encIntUnary encUnary) := by
+    encIntUnary (encProd encIntUnary encUnary) := by
   fun_prop
 
 -- Plain integer rules compose without tidy hypotheses or registrations.
 example : ComputableInPolyTime (fun z : ℤ => (z.toNat, z.natAbs))
-    encIntUnary (encPair encUnary encUnary) := by
+    encIntUnary (encProd encUnary encUnary) := by
   fun_prop
 
 example : ComputableInPolyTime (fun p : ℤ × ℕ => decide (|p.1 + 1| ≤ (p.2 : ℤ)))
-    (encPair encIntUnary encUnary) encBool := by
+    (encProd encIntUnary encUnary) encBool := by
   fun_prop
 
 -- The negative sign's offset is not the magnitude or nonnegative truncation.
@@ -153,7 +153,7 @@ example : ComputableInPolyTime (fun n => (List.range n).map fun i => Nat.pair n 
     .id' ComputableInPolyTime.range
 
 example : ComputableInPolyTime (fun q : ℕ × ℕ => (decide (q.1 < q.2), q.1 - q.2))
-    (encPair encUnary encUnary) (encPair encBool encUnary) := by
+    (encProd encUnary encUnary) (encProd encBool encUnary) := by
   fun_prop
 
 -- This uses the parameter function called by `reduce`, with an arbitrary instance encoding.
@@ -194,7 +194,7 @@ example (divisor : ℕ) :
     ComputableInPolyTime (fun n : ℕ => n / 1) encUnary encUnary ∧
     ComputableInPolyTime
       (fun p : ℕ × ℕ => ((p.1 + p.2) / divisor == p.2, (p.1 * p.2 + 1) / 2))
-      (encPair encUnary encUnary) (encPair encBool encUnary) :=
+      (encProd encUnary encUnary) (encProd encBool encUnary) :=
   ⟨by fun_prop, by fun_prop, by fun_prop⟩
 
 end CslibFrontierTests.MultiTapePolyTime

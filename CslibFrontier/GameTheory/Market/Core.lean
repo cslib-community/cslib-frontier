@@ -14,8 +14,8 @@ import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Floor.Ring
 import Mathlib.Analysis.Convex.Jensen
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Module
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -144,15 +144,8 @@ theorem IsCompetitiveEquilibrium.isInCore {E : ExchangeMarket I G} {x : I → G 
   refine ⟨heq.isFeasibleAllocation, fun S z hblock => ?_⟩
   obtain ⟨_, hz_nn, hz_endow, hz_le, ⟨i₀, hi₀S, hi₀_lt⟩⟩ := hblock
   have hsum_le : ∑ i ∈ S, expenditure p (z i) ≤ ∑ i ∈ S, E.income p i := by
-    calc
-      ∑ i ∈ S, expenditure p (z i) = ∑ g : G, p g * ∑ i ∈ S, z i g := by
-        simp only [expenditure_eq_sum, mul_sum]
-        exact sum_comm
-      _ ≤ ∑ g : G, p g * ∑ i ∈ S, E.endowment i g :=
-        sum_le_sum fun g _ => mul_le_mul_of_nonneg_left (hz_endow g) (heq.1 g)
-      _ = ∑ i ∈ S, E.income p i := by
-        simp only [income_eq, expenditure_eq_sum, mul_sum]
-        exact sum_comm
+    simp only [income_eq, ← expenditure_sum]
+    exact expenditure_mono heq.1 hz_endow
   exact not_exists_paretoImprovementOn (X := fun _ => {b | ∀ g, 0 ≤ b g})
     (fun i _ => mem_demandSetOn.2 <| by
       obtain ⟨hx, hmax⟩ := Market.mem_demandSet.1 ((E.mem_demandSet).1 (heq.2.1 i))
@@ -307,190 +300,101 @@ theorem exists_priceQuasiEquilibrium_of_forall_replica_isInCore [Nonempty I] [No
     ⟨fun i g => hfeas1.1 (i, 0) g, fun g => by
       simpa only [E.replica_totalSupply 1 g, Nat.cast_one, one_mul, Fintype.sum_prod_type,
         Fin.sum_univ_one] using hfeas1.2 g⟩
-  -- Convex hull of strictly-preferred net trades with free disposal, represented directly via
-  -- nonempty `S : Finset I` and convex weights `α`.
+  -- `P i`: trader `i`'s strictly preferred nonnegative bundles, convex by `hconv i`.
+  let P : I → Set (G → ℝ) := fun i => {b | (∀ g, 0 ≤ b g) ∧ E.utility i (x i) < E.utility i b}
+  -- Convex combinations (weights `w`) of preferred net trades, with free disposal.
   let K : Set (G → ℝ) :=
-    {z | ∃ (S : Finset I) (α : I → ℝ) (b : I → G → ℝ),
-      S.Nonempty ∧ (∀ i ∈ S, 0 < α i) ∧ ∑ i ∈ S, α i = 1 ∧
-      (∀ i ∈ S, ∀ g, 0 ≤ b i g) ∧
-      (∀ i ∈ S, E.utility i (x i) < E.utility i (b i)) ∧
-      ∀ g : G, ∑ i ∈ S, α i * (b i g - E.endowment i g) ≤ z g}
+    {z | ∃ (w : I → ℝ) (b : I → G → ℝ), (∀ i, 0 ≤ w i) ∧ ∑ i, w i = 1 ∧ (∀ i, b i ∈ P i) ∧
+      ∑ i, w i • (b i - E.endowment i) ≤ z}
   have hK_conv : Convex ℝ K := by
-    rintro z₁ ⟨S₁, α₁, b₁, hS₁, hα₁_pos, hα₁_sum, hb₁_nn, hb₁_gt, hz₁⟩
-      z₂ ⟨S₂, α₂, b₂, hS₂, hα₂_pos, hα₂_sum, hb₂_nn, hb₂_gt, hz₂⟩ t₁ t₂ ht₁ ht₂ ht
-    rcases eq_or_lt_of_le ht₁ with rfl | ht₁_pos
-    · obtain rfl : t₂ = 1 := by linarith
-      simpa using ⟨S₂, α₂, b₂, hS₂, hα₂_pos, hα₂_sum, hb₂_nn, hb₂_gt, hz₂⟩
-    rcases eq_or_lt_of_le ht₂ with rfl | ht₂_pos
-    · obtain rfl : t₁ = 1 := by linarith
-      simpa using ⟨S₁, α₁, b₁, hS₁, hα₁_pos, hα₁_sum, hb₁_nn, hb₁_gt, hz₁⟩
-    · let S : Finset I := S₁ ∪ S₂
-      let w₁ : I → ℝ := fun i => if i ∈ S₁ then t₁ * α₁ i else 0
-      let w₂ : I → ℝ := fun i => if i ∈ S₂ then t₂ * α₂ i else 0
-      let α : I → ℝ := fun i => w₁ i + w₂ i
-      have hw_nn {S' : Finset I} {t : ℝ} {α' : I → ℝ} (ht' : 0 ≤ t) (hα' : ∀ i ∈ S', 0 < α' i)
-          (i : I) : 0 ≤ if i ∈ S' then t * α' i else 0 := by
-        split_ifs with h
-        exacts [mul_nonneg ht' (hα' i h).le, le_rfl]
-      have hα_pos : ∀ i ∈ S, 0 < α i := fun i hi => by
-        rcases mem_union.1 hi with hi₁ | hi₂
-        · exact add_pos_of_pos_of_nonneg
-            (lt_of_lt_of_eq (mul_pos ht₁_pos (hα₁_pos i hi₁)) (ite_eq_left hi₁).symm)
-            (hw_nn ht₂_pos.le hα₂_pos i)
-        · exact add_pos_of_nonneg_of_pos (hw_nn ht₁_pos.le hα₁_pos i)
-            (lt_of_lt_of_eq (mul_pos ht₂_pos (hα₂_pos i hi₂)) (ite_eq_left hi₂).symm)
-      have hsum_w₁ : ∑ i ∈ S, w₁ i = t₁ := by
-        rw [sum_ite_mem, inter_eq_right.2 subset_union_left, ← mul_sum, hα₁_sum, mul_one]
-      have hsum_w₂ : ∑ i ∈ S, w₂ i = t₂ := by
-        rw [sum_ite_mem, inter_eq_right.2 subset_union_right, ← mul_sum, hα₂_sum, mul_one]
-      have hα_sum : ∑ i ∈ S, α i = 1 := by
-        simp only [α, sum_add_distrib, hsum_w₁, hsum_w₂, ht]
-      let b : I → G → ℝ := fun i =>
-        if i ∈ S₁ then
-          if i ∈ S₂ then (w₁ i / α i) • b₁ i + (w₂ i / α i) • b₂ i
-          else b₁ i
-        else b₂ i
-      have hb_props : ∀ i ∈ S, (∀ g, 0 ≤ b i g) ∧ E.utility i (x i) < E.utility i (b i) ∧
-          ∀ g, α i * (b i g - E.endowment i g) =
-            w₁ i * (b₁ i g - E.endowment i g) + w₂ i * (b₂ i g - E.endowment i g) := by
-        intro i hi
-        by_cases hi₁ : i ∈ S₁
-        · by_cases hi₂ : i ∈ S₂
-          · have hαi : 0 < α i := hα_pos i hi
-            obtain ⟨h1, h2⟩ := hconv i (hx_feas.1 i) ⟨hb₁_nn i hi₁, hb₁_gt i hi₁⟩
-              ⟨hb₂_nn i hi₂, hb₂_gt i hi₂⟩ (div_nonneg (hw_nn ht₁_pos.le hα₁_pos i) hαi.le)
-              (div_nonneg (hw_nn ht₂_pos.le hα₂_pos i) hαi.le)
-              (by rw [← add_div, div_self hαi.ne'])
-            simp only [b, hi₁, hi₂, ↓reduceIte]
-            refine ⟨h1, h2, fun g => ?_⟩
-            simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-            field_simp [hαi.ne']
-            dsimp only [α]
-            ring
-          · simp only [b, w₂, α, hi₁, hi₂, ↓reduceIte, add_zero, zero_mul]
-            exact ⟨hb₁_nn i hi₁, hb₁_gt i hi₁, fun _ => trivial⟩
-        · have hi₂ : i ∈ S₂ := (mem_union.1 hi).resolve_left hi₁
-          simp only [b, w₁, α, hi₁, ↓reduceIte, zero_add, zero_mul]
-          exact ⟨hb₂_nn i hi₂, hb₂_gt i hi₂, fun _ => trivial⟩
-      refine ⟨S, α, b, hS₁.mono subset_union_left, hα_pos, hα_sum,
-        fun i hi => (hb_props i hi).1, fun i hi => (hb_props i hi).2.1, fun g => ?_⟩
-      have hsum_eq : ∑ i ∈ S, α i * (b i g - E.endowment i g) =
-          t₁ * (∑ i ∈ S₁, α₁ i * (b₁ i g - E.endowment i g)) +
-            t₂ * (∑ i ∈ S₂, α₂ i * (b₂ i g - E.endowment i g)) := by
-        rw [sum_congr rfl fun i hi => (hb_props i hi).2.2 g, sum_add_distrib]
-        simp only [w₁, w₂, ite_mul, zero_mul]
-        rw [sum_ite_mem, sum_ite_mem, inter_eq_right.2 subset_union_left,
-          inter_eq_right.2 subset_union_right, mul_sum, mul_sum]
-        congr 1 <;> exact sum_congr rfl fun i _ => by ring
-      rw [hsum_eq]
-      simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-      nlinarith [hz₁ g, hz₂ g]
-  have hK_ne : K.Nonempty := by
-    obtain ⟨i₀⟩ := ‹Nonempty I›
-    obtain ⟨b₀, hb₀_nn, -, hb₀_gt⟩ := hlns i₀ (x i₀) (hx_feas.1 i₀) 1 zero_lt_one
-    refine ⟨fun g => b₀ g - E.endowment i₀ g, {i₀}, fun _ => 1, fun _ => b₀,
-      singleton_nonempty i₀, fun _ _ => zero_lt_one, by simp, fun _ _ => hb₀_nn,
-      fun i hi => by rw [mem_singleton.1 hi]; exact hb₀_gt, fun g => by simp⟩
-  -- Key Debreu–Scarf step: `K` is disjoint from `negOrthant G` by rounding `M * α i` up to `k i`!
+    rintro z₁ ⟨w₁, b₁, hw₁, hw₁_sum, hb₁, hz₁⟩ z₂ ⟨w₂, b₂, hw₂, hw₂_sum, hb₂, hz₂⟩ t₁ t₂ ht₁ ht₂ ht
+    -- Merge each trader's two bundles into one preferred bundle `b i` by convexity of `P i`.
+    choose b hb hb_eq using fun i => (hconv i (hx_feas.1 i)).exists_mem_add_smul_eq
+      (hb₁ i) (hb₂ i) (mul_nonneg ht₁ (hw₁ i)) (mul_nonneg ht₂ (hw₂ i))
+    refine ⟨t₁ • w₁ + t₂ • w₂, b, fun i => add_nonneg (mul_nonneg ht₁ (hw₁ i))
+      (mul_nonneg ht₂ (hw₂ i)), ?_, hb, ?_⟩
+    · simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, sum_add_distrib, ← mul_sum, hw₁_sum,
+        hw₂_sum, mul_one, ht]
+    calc ∑ i, (t₁ • w₁ + t₂ • w₂) i • (b i - E.endowment i)
+        = t₁ • ∑ i, w₁ i • (b₁ i - E.endowment i) + t₂ • ∑ i, w₂ i • (b₂ i - E.endowment i) := by
+          rw [smul_sum, smul_sum, ← sum_add_distrib]
+          refine sum_congr rfl fun i _ => ?_
+          rw [Pi.add_apply, Pi.smul_apply, Pi.smul_apply, smul_eq_mul, smul_eq_mul, smul_sub,
+            hb_eq i]
+          module
+      _ ≤ t₁ • z₁ + t₂ • z₂ :=
+          add_le_add (smul_le_smul_of_nonneg_left hz₁ ht₁) (smul_le_smul_of_nonneg_left hz₂ ht₂)
+  -- Key Debreu–Scarf step: `K` misses `negOrthant G`, by rounding `M * w i` up to replica counts.
   have hdisj : Disjoint (negOrthant G) K := by
     rw [Set.disjoint_left]
-    rintro z hz_neg ⟨S, α, b, hS, hα_pos, _, hb_nn, hb_gt, hz_le⟩
-    rw [mem_negOrthant] at hz_neg
-    let D : G → ℝ := fun g => ∑ i ∈ S, α i * (b i g - E.endowment i g)
-    have hD_neg : ∀ g : G, 0 < -D g := fun g => neg_pos.2 (lt_of_le_of_lt (hz_le g) (hz_neg g))
-    obtain ⟨g₀, hg₀⟩ := Finite.exists_min (fun g : G => -D g)
-    set δ : ℝ := -D g₀
-    have hδ_pos : 0 < δ := hD_neg g₀
-    have hD_le : ∀ g : G, D g ≤ -δ := fun g => by linarith [hg₀ g]
-    set B : ℝ := ∑ i ∈ S, ∑ g : G, |b i g - E.endowment i g|
-    set M : ℕ := Nat.floor ((B + 1) / δ) + 1
-    have hMδ_gt : B + 1 < (M : ℝ) * δ :=
-      (div_lt_iff₀ hδ_pos).1 (by exact_mod_cast Nat.lt_floor_add_one ((B + 1) / δ))
-    let k : I → ℕ := fun i => Nat.floor ((M : ℝ) * α i) + 1
-    have hk_pos : ∀ i ∈ S, 0 < k i := fun _ _ => Nat.succ_pos _
-    set r : ℕ := S.sup' hS k
-    obtain ⟨i₀, hi₀S⟩ := hS
-    have hr_pos : 0 < r := lt_of_lt_of_le (hk_pos i₀ hi₀S) (le_sup' k hi₀S)
-    have : NeZero r := ⟨hr_pos.ne'⟩
-    -- Build blocking coalition `C ⊆ I × Fin r` taking the first `k i` replicas of each `i ∈ S`.
-    let slice : I → Finset (I × Fin r) := fun i =>
-      (univ.filter (fun c : Fin r => c.val < k i)).map ⟨fun c => (i, c), Prod.mk_right_injective i⟩
-    let C : Finset (I × Fin r) := S.biUnion slice
-    have hslice_disj : (S : Set I).PairwiseDisjoint slice := fun i₁ _ i₂ _ hne =>
-      Finset.disjoint_left.2 fun _ hic₁ hic₂ => by
-        obtain ⟨_, -, rfl⟩ := mem_map.1 hic₁
-        obtain ⟨_, -, heq⟩ := mem_map.1 hic₂
-        exact hne (Prod.mk.inj heq).1.symm
-    have hcard_slice : ∀ i ∈ S, (slice i).card = k i := by
-      intro i hi
-      have hki_le : k i ≤ r := le_sup' k hi
-      simp only [slice, card_map]
-      rw [Fin.card_filter_val_lt, min_eq_right hki_le]
-    have hmem_C : ∀ {ic : I × Fin r}, ic ∈ C ↔ ic.1 ∈ S ∧ ic.2.val < k ic.1 := by
-      intro ⟨i, c⟩
-      simp [C, slice]
-    have hic₀_mem : (i₀, (⟨0, hr_pos⟩ : Fin r)) ∈ C :=
-      hmem_C.2 ⟨hi₀S, hk_pos i₀ hi₀S⟩
-    refine (hcore r).2 C (fun ic => b ic.1)
-      ⟨⟨_, hic₀_mem⟩, fun ic hic g => hb_nn ic.1 (hmem_C.1 hic).1 g, ?_,
-        fun ic hic => (hb_gt ic.1 (hmem_C.1 hic).1).le, _, hic₀_mem, hb_gt i₀ hi₀S⟩
-    · intro g
-      have hsum_C (f : I → ℝ) : ∑ ic ∈ C, f ic.1 = ∑ i ∈ S, (k i : ℝ) * f i := by
-        rw [Finset.sum_biUnion hslice_disj]
-        refine sum_congr rfl fun i hi => ?_
-        rw [← hcard_slice i hi, ← nsmul_eq_mul, ← sum_const]
-        simp [slice]
-      simp only [replica_endowment]
-      rw [hsum_C (fun i => b i g), hsum_C (fun i => E.endowment i g)]
-      -- Bound `∑ i ∈ S, k i * (b i g - w i g) = M * D g + ∑ i ∈ S, (k i - M * α i) * (...) < 0`.
-      suffices hneg_diff : ∑ i ∈ S, (k i : ℝ) * (b i g - E.endowment i g) ≤ 0 by
-        simp only [mul_sub, sum_sub_distrib] at hneg_diff; linarith
-      have hsplit_k : ∑ i ∈ S, (k i : ℝ) * (b i g - E.endowment i g) =
-          (M : ℝ) * D g + ∑ i ∈ S, ((k i : ℝ) - (M : ℝ) * α i) * (b i g - E.endowment i g) := by
-        dsimp only [D]
-        rw [mul_sum, ← sum_add_distrib]
-        exact sum_congr rfl fun i _ => by ring
-      have herr_le_B :
-          ∑ i ∈ S, ((k i : ℝ) - (M : ℝ) * α i) * (b i g - E.endowment i g) ≤ B :=
-        calc ∑ i ∈ S, ((k i : ℝ) - (M : ℝ) * α i) * (b i g - E.endowment i g)
-            ≤ ∑ i ∈ S, |b i g - E.endowment i g| := sum_le_sum fun i hi => by
-              have hk_cast : (k i : ℝ) = ↑⌊(M : ℝ) * α i⌋₊ + 1 := by simp [k]
-              have hrem_nn : 0 ≤ (k i : ℝ) - (M : ℝ) * α i := by
-                linarith [hk_cast, Nat.lt_floor_add_one ((M : ℝ) * α i)]
-              have hrem_le_1 : (k i : ℝ) - (M : ℝ) * α i ≤ 1 := by
-                linarith [hk_cast, Nat.floor_le (mul_nonneg (Nat.cast_nonneg M) (hα_pos i hi).le)]
-              calc ((k i : ℝ) - (M : ℝ) * α i) * (b i g - E.endowment i g)
-                  ≤ ((k i : ℝ) - (M : ℝ) * α i) * |b i g - E.endowment i g| :=
-                    mul_le_mul_of_nonneg_left (le_abs_self _) hrem_nn
-                _ ≤ |b i g - E.endowment i g| :=
-                    mul_le_of_le_one_left (abs_nonneg _) hrem_le_1
-          _ ≤ B := sum_le_sum fun i _ =>
-              single_le_sum (fun l _ => abs_nonneg (b i l - E.endowment i l)) (mem_univ g)
-      linarith [mul_le_mul_of_nonneg_left (hD_le g) (Nat.cast_nonneg M)]
+    rintro z hz_neg ⟨w, b, hw, hw_sum, hb, hz_le⟩
+    obtain ⟨δ, hδ, hD_le⟩ : ∃ δ > 0, ∀ g, ∑ i, w i * (b i g - E.endowment i g) ≤ -δ := by
+      obtain ⟨g₀, hg₀⟩ := Finite.exists_max z
+      refine ⟨-z g₀, neg_pos.2 (mem_negOrthant.1 hz_neg g₀), fun g => ?_⟩
+      simpa only [Finset.sum_apply, Pi.smul_apply, Pi.sub_apply, smul_eq_mul, neg_neg] using
+        (hz_le g).trans (hg₀ g)
+    set B : ℝ := ∑ i, ∑ g, |b i g - E.endowment i g|
+    obtain ⟨M, hM⟩ := exists_nat_gt (B / δ)
+    let k : I → ℕ := fun i => ⌊(M : ℝ) * w i⌋₊ + 1
+    have hk : ∀ i, 0 ≤ (k i : ℝ) - M * w i ∧ (k i : ℝ) - M * w i ≤ 1 ∧ k i ≤ M + 1 := fun i => by
+      have hMw := mul_nonneg M.cast_nonneg (hw i)
+      refine ⟨by push_cast [k]; linarith [Nat.lt_floor_add_one ((M : ℝ) * w i)],
+        by push_cast [k]; linarith [Nat.floor_le hMw], Nat.succ_le_succ (Nat.floor_le_of_le ?_)⟩
+      exact mul_le_of_le_one_right M.cast_nonneg
+        (hw_sum ▸ single_le_sum (fun j _ => hw j) (mem_univ i))
+    -- The coalition `C` of the first `k i` replicas of each type `i` in `E.replica (M + 1)`.
+    let C : Finset (I × Fin (M + 1)) := {ic | ic.2.val < k ic.1}
+    have hsum_C (f : I → ℝ) : ∑ ic ∈ C, f ic.1 = ∑ i, (k i : ℝ) * f i := by
+      rw [sum_filter, Fintype.sum_prod_type]
+      refine sum_congr rfl fun i _ => ?_
+      simp only [← sum_filter, sum_const, Fin.card_filter_val_lt, min_eq_right (hk i).2.2,
+        nsmul_eq_mul]
+    obtain ⟨i₀⟩ := ‹Nonempty I›
+    have hmem : (i₀, (0 : Fin (M + 1))) ∈ C := by simp [C, k]
+    refine (hcore (M + 1)).2 C (fun ic => b ic.1) ⟨⟨_, hmem⟩, fun ic _ g => (hb ic.1).1 g,
+      fun g => ?_, fun ic _ => (hb ic.1).2.le, _, hmem, (hb i₀).2⟩
+    simp only [replica_endowment]
+    rw [hsum_C (fun i => b i g), hsum_C (fun i => E.endowment i g), ← sub_nonpos,
+      ← sum_sub_distrib]
+    -- `∑ k i (b i - e i) = M D + ∑ (k i - M w i) (b i - e i) ≤ -M δ + B < 0`.
+    have herr : ∑ i, ((k i : ℝ) - M * w i) * (b i g - E.endowment i g) ≤ B :=
+      sum_le_sum fun i _ => ((mul_le_mul_of_nonneg_left (le_abs_self _) (hk i).1).trans
+        (mul_le_of_le_one_left (abs_nonneg _) (hk i).2.1)).trans
+          (single_le_sum (fun g _ => abs_nonneg (b i g - E.endowment i g)) (mem_univ g))
+    calc ∑ i, ((k i : ℝ) * b i g - k i * E.endowment i g)
+        = M * ∑ i, w i * (b i g - E.endowment i g) +
+            ∑ i, ((k i : ℝ) - M * w i) * (b i g - E.endowment i g) := by
+          rw [mul_sum, ← sum_add_distrib]
+          exact sum_congr rfl fun i _ => by ring
+      _ ≤ 0 := by
+          linarith [mul_le_mul_of_nonneg_left (hD_le g) M.cast_nonneg, (div_lt_iff₀ hδ).1 hM]
   have hzero : ∀ ε : ℝ, 0 < ε → ∃ z ∈ K, ∀ g : G, |z g| < ε := fun ε hε => by
     obtain ⟨b, hb_nn, hb_gt, hb_le⟩ :=
       hx_feas.exists_forall_utility_lt_sum_sub_totalSupply_le hlns (half_pos hε)
     set m : ℝ := (Fintype.card I : ℝ)
     have hm_ge_1 : 1 ≤ m := Nat.one_le_cast.2 Fintype.card_pos
-    have hm_pos : 0 < m := lt_of_lt_of_le zero_lt_one hm_ge_1
-    let α : I → ℝ := fun _ => 1 / m
-    refine ⟨fun g => max (∑ i : I, α i * (b i g - E.endowment i g)) 0,
-      ⟨univ, α, b, univ_nonempty, fun _ _ => one_div_pos.2 hm_pos, by simp [α, m, hm_pos.ne'],
-        fun i _ => hb_nn i, fun i _ => hb_gt i, fun g => le_max_left _ _⟩, fun g => ?_⟩
-    have havg_le : ∑ i : I, α i * (b i g - E.endowment i g) ≤ ε / 2 := by
-      simp only [α, ← mul_sum, sum_sub_distrib, ← E.totalSupply_eq_sum]
-      exact (mul_le_mul_of_nonneg_left (hb_le g) (one_div_nonneg.2 hm_pos.le)).trans
-        (mul_le_of_le_one_left (half_pos hε).le (div_le_one_of_le₀ hm_ge_1 hm_pos.le))
+    let y : G → ℝ := ∑ i, (1 / m) • (b i - E.endowment i)
+    refine ⟨fun g => max (y g) 0, ⟨fun _ => 1 / m, b, fun _ => by positivity, by simp [m],
+      fun i => ⟨hb_nn i, hb_gt i⟩, fun g => le_max_left _ _⟩, fun g => ?_⟩
+    have hy_le : y g ≤ ε / 2 := by
+      simp only [y, ← smul_sum, sum_sub_distrib, Pi.smul_apply, Pi.sub_apply, Finset.sum_apply,
+        ← E.totalSupply_eq_sum, smul_eq_mul]
+      exact (mul_le_mul_of_nonneg_left (hb_le g) (by positivity)).trans
+        (mul_le_of_le_one_left (half_pos hε).le (div_le_one_of_le₀ hm_ge_1 (by positivity)))
     rw [abs_of_nonneg (le_max_right _ _)]
-    exact max_lt (havg_le.trans_lt (half_lt_self hε)) hε
+    exact max_lt (hy_le.trans_lt (half_lt_self hε)) hε
   obtain ⟨p, hp_nn, hp_pos, hsep⟩ :=
-    exists_price_of_convex_disjoint_negOrthant hK_conv hK_ne hdisj hzero
-  -- Singleton `S = {i}` gives `E.income p i ≤ expenditure p b` whenever `u_i(x_i) < u_i(b)`.
+    exists_price_of_convex_disjoint_negOrthant hK_conv
+      (let ⟨z, hz, _⟩ := hzero 1 one_pos; ⟨z, hz⟩) hdisj hzero
+  -- Weight `Pi.single i 1` gives `E.income p i ≤ expenditure p b` whenever `u_i(x_i) < u_i(b)`.
+  obtain ⟨b₀, hb₀_nn, hb₀_gt, -⟩ :=
+    hx_feas.exists_forall_utility_lt_sum_sub_totalSupply_le hlns one_pos
   have hsupp_i : ∀ (i : I) (b : G → ℝ), (∀ g, 0 ≤ b g) → E.utility i (x i) < E.utility i b →
       E.income p i ≤ expenditure p b := fun i b hb_nn hub => by
-    have hge0 := hsep (b - E.endowment i)
-      ⟨{i}, fun _ => 1, fun _ => b, singleton_nonempty i, fun _ _ => zero_lt_one, by simp,
-        fun _ _ => hb_nn, fun j hj => mem_singleton.1 hj ▸ hub, fun _ => by simp⟩
+    have hge0 := hsep (b - E.endowment i) ⟨Pi.single i 1, Function.update b₀ i b,
+      Pi.single_nonneg.2 zero_le_one, by simp, (Function.forall_update_iff b₀
+        (p := fun j c => c ∈ P j)).2 ⟨⟨hb_nn, hub⟩, fun j _ => ⟨hb₀_nn j, hb₀_gt j⟩⟩,
+      by simp [Pi.single_apply]⟩
     rw [expenditure_sub, ← E.income_eq] at hge0; linarith
   -- Approaching `x i` via `hlns i` gives `E.income p i ≤ expenditure p (x i)` for every `i`.
   have hinc_le_exp : ∀ i : I, E.income p i ≤ expenditure p (x i) := fun i => by
@@ -504,10 +408,9 @@ theorem exists_priceQuasiEquilibrium_of_forall_replica_isInCore [Nonempty I] [No
   have hexp_eq_inc : ∀ i : I, expenditure p (x i) = E.income p i := fun i =>
     ((sum_eq_sum_iff_of_le fun j _ => hinc_le_exp j).1
       (le_antisymm (sum_le_sum fun j _ => hinc_le_exp j) hsum_le) i (mem_univ i)).symm
-  have hex0 : expenditure p (E.excessDemand x) = 0 :=
-    (E.expenditure_excessDemand p x).trans (sum_eq_zero fun i _ => sub_eq_zero.2 (hexp_eq_inc i))
   have hcs : ∀ g : G, p g * E.excessDemand x g = 0 :=
-    hx_feas.price_mul_excessDemand_eq_zero hp_nn hex0
+    hx_feas.price_mul_excessDemand_eq_zero hp_nn <| (E.expenditure_excessDemand p x).trans <|
+      sum_eq_zero fun i _ => sub_eq_zero.2 (hexp_eq_inc i)
   refine ⟨p, ⟨hp_nn, hp_pos, fun i => ⟨⟨hx_feas.1 i, (hexp_eq_inc i).le⟩, hsupp_i i⟩,
     fun g => by rw [E.excessDemand_eq]; exact sub_nonpos.2 (hx_feas.2 g), hcs⟩, hexp_eq_inc⟩
 

@@ -175,7 +175,7 @@ theorem computableInPolyTime_tabulateTable {r c : α → ℕ} {g : α → ℕ �
     (hc : ComputableInPolyTime c encIn encUnary)
     (hg : ComputableInPolyTime
       (fun p : TableIndex α => g p.ctx p.row p.col)
-      (encPair (encPair encIn encUnary) encUnary) encIntBin) :
+      (encProd (encProd encIn encUnary) encUnary) encIntBin) :
     ComputableInPolyTime (fun x => tabulateTable (r x) (c x) (g x))
       encIn encIntTable :=
   ComputableInPolyTime.mapWithInput

@@ -101,13 +101,13 @@ theorem PolyTimeReducible.mem_PPolyOn {β : Type} {encB : β ↪ List Bool} {A :
     simpa [N] using hf' a
   let g : List Bool × α → Bool := fun x =>
     evalAdvice (S.eval (enc x.2).length) (W.eval (enc x.2).length) x.1 (encB (f x.2))
-  have hg : ComputableInPolyTime g (encPair encBits enc) encBool := by fun_prop
+  have hg : ComputableInPolyTime g (encProd encBits enc) encBool := by fun_prop
   obtain ⟨M, hM, hgM⟩ := PPoly.exists_of_polyTime hg
   let L : Language Bool := {x : List Bool | delimit (α_adv x.length) ++ x ∈ M}
   refine ⟨L, PPoly.of_advice hM α_adv hα (fun _ => Iff.rfl), fun a => ?_⟩
   change a ∈ A ↔ delimit (α_adv (enc a).length) ++ enc a ∈ M
   have hgM' := hgM (α_adv (enc a).length, a)
-  rw [encPair_apply, encBits_apply] at hgM'
+  rw [encProd_apply, encBits_apply] at hgM'
   rw [hiff a, hLB (f a), ← hgM']
   exact (h_eval (enc a).length (encB (f a)) (hN a)).symm
 
@@ -130,7 +130,7 @@ theorem mem_PPoly_of_exists_delimit_append
     evalAdvice (S.eval (dropDelimited z.1).length) (W.eval (dropDelimited z.1).length)
       (undelimit z.1)
       (delimit (dropDelimited z.1) ++ z.2.take (p.eval (dropDelimited z.1).length))
-  have hV : ComputableInPolyTime V (encPair encBits encBits) encBool := by fun_prop
+  have hV : ComputableInPolyTime V (encProd encBits encBits) encBool := by fun_prop
   let D : Language Bool := {z : List Bool | ∃ w : List Bool, w.length = p.eval z.length ∧
     V (z, w) = true}
   have hD : D ∈ PPoly := mem_PPolyOn_encBits_iff.1 (hNP ⟨p, V, hV, fun _ => Iff.rfl⟩)
@@ -151,31 +151,31 @@ theorem mem_PPoly_of_exists_delimit_append
       hle).symm
 
 /-- **Nonuniform existential quantifier elimination in `PPolyOn`.** Under `NP ⊆ P/poly`, if a
-relation `P : α → List Bool → Prop` is in `PPolyOn (encPair enc encBits)` and the witness length
+relation `P : α → List Bool → Prop` is in `PPolyOn (encProd enc encBits)` and the witness length
 `N : α → ℕ` is computable in polynomial time in unary, then `{a | ∃ u, u.length = N a ∧ P a u}` is
 in `PPolyOn enc`. -/
 theorem PPolyOn.exists_of_computableInPolyTime_length
     (hNP : NP encBits ⊆ PPolyOn encBits) {N : α → ℕ}
     (hN : ComputableInPolyTime N enc encUnary) {P : α → List Bool → Prop}
-    (hP : {p : α × List Bool | P p.1 p.2} ∈ PPolyOn (encPair enc encBits)) :
+    (hP : {p : α × List Bool | P p.1 p.2} ∈ PPolyOn (encProd enc encBits)) :
     {a : α | ∃ u : List Bool, u.length = N a ∧ P a u} ∈ PPolyOn enc := by
   obtain ⟨M, hM, hBM⟩ := (polyTimeReducible_take hN {p : α × List Bool | P p.1 p.2}).mem_PPolyOn hP
   obtain ⟨p, hp⟩ := hN.polyBounded.exists_polynomial
   refine ⟨{x : List Bool | ∃ w : List Bool, w.length = p.eval x.length ∧ delimit x ++ w ∈ M},
     mem_PPoly_of_exists_delimit_append hNP hM p, fun a => ?_⟩
   have hBM' (w : List Bool) : P a (w.take (N a)) ↔ delimit (enc a) ++ w ∈ M := by
-    simpa [encPair_apply, encBits_apply] using hBM (a, w)
+    simpa [encProd_apply, encBits_apply] using hBM (a, w)
   exact (List.exists_length_eq_take_iff (P := P a) (hp a)).symm.trans
     (exists_congr fun w => and_congr_right fun _ => hBM' w)
 
 /-- **Nonuniform universal quantifier elimination in `PPolyOn`.** Under `NP ⊆ P/poly`, if a
-relation `P : α → List Bool → Prop` is in `PPolyOn (encPair enc encBits)` and the bound `N : α → ℕ`
+relation `P : α → List Bool → Prop` is in `PPolyOn (encProd enc encBits)` and the bound `N : α → ℕ`
 is computable in polynomial time in unary, then `{a | ∀ u, u.length = N a → P a u}` is in
 `PPolyOn enc`. -/
 theorem PPolyOn.forall_of_computableInPolyTime_length
     (hNP : NP encBits ⊆ PPolyOn encBits) {N : α → ℕ}
     (hN : ComputableInPolyTime N enc encUnary) {P : α → List Bool → Prop}
-    (hP : {p : α × List Bool | P p.1 p.2} ∈ PPolyOn (encPair enc encBits)) :
+    (hP : {p : α × List Bool | P p.1 p.2} ∈ PPolyOn (encProd enc encBits)) :
     {a : α | ∀ u : List Bool, u.length = N a → P a u} ∈ PPolyOn enc := by
   convert PPolyOn.compl (PPolyOn.exists_of_computableInPolyTime_length
     (P := fun a u => ¬ P a u) hNP hN (PPolyOn.compl hP)) using 1

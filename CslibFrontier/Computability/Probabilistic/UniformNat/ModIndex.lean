@@ -39,7 +39,7 @@ theorem isPPTOn_sampleModIndex {α : Type} {input : α ↪ List Bool}
     IsPPTOn input encUnary (fun a => sampleModIndex (width a) (bound a)) := by
   have hmod := isPPTOn_sampleModNat hwidth (ComputableInPolyTime.unary_to_binary.comp hbound)
   have hmin : ComputableInPolyTime (fun p : α × ℕ => min (bound p.1) p.2)
-      (encPair input encNat) encUnary :=
+      (encProd input encNat) encUnary :=
     ComputableInPolyTime.binary_min_unary'
       (hbound.comp (ComputableInPolyTime.fst input encNat))
       (ComputableInPolyTime.snd input encNat)

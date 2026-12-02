@@ -333,11 +333,11 @@ theorem computableInPolyTime_cauchyCoeff {p j : α → ℕ} {fl : α → List �
   have hstep : ComputableInPolyTime (fun q : (α × List ℕ) × ℕ =>
       add (p q.1.1) (fl q.1.1) q.1.2 (mul (p q.1.1) (fl q.1.1) ((P q.1.1).getD q.2 [])
         ((R q.1.1).getD (j q.1.1 - q.2) [])))
-      (encPair (encPair encIn (encList encNat)) encUnary) (encList encNat) := by
-    have hq := ComputableInPolyTime.fst (encPair encIn (encList encNat)) encUnary
+      (encProd (encProd encIn (encList encNat)) encUnary) (encList encNat) := by
+    have hq := ComputableInPolyTime.fst (encProd encIn (encList encNat)) encUnary
     have hx := (ComputableInPolyTime.fst encIn (encList encNat)).comp hq
     have hacc := (ComputableInPolyTime.snd encIn (encList encNat)).comp hq
-    have hi := ComputableInPolyTime.snd (encPair encIn (encList encNat)) encUnary
+    have hi := ComputableInPolyTime.snd (encProd encIn (encList encNat)) encUnary
     exact computableInPolyTime_add (hp.comp hx) (hfl.comp hx) hacc
       (computableInPolyTime_mul (hp.comp hx) (hfl.comp hx) (getDPolyTime (hP.comp hx) hi)
         (getDPolyTime (hR.comp hx) (ComputableInPolyTime.unary_sub' (hj.comp hx) hi)))

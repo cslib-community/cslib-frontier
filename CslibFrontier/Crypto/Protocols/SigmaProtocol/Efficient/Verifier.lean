@@ -46,7 +46,7 @@ polynomial-time function of the index and words computes `(P i).verify` on encod
 def EfficientVerifier (P : ∀ i, SigmaProtocol (X i) (Y i) (T i) (C i) (Z i))
     (enc : Encoding I Y T C Z) : Prop :=
   ∃ f, ComputableInPolyTime f
-      (encPair enc.index (encPair encBits (encPair encBits (encPair encBits encBits)))) encBool ∧
+      (encProd enc.index (encProd encBits (encProd encBits (encProd encBits encBits)))) encBool ∧
     VerifierRealizedBy P enc f
 
 end Cslib.Crypto.Protocols.SigmaProtocol

@@ -136,23 +136,22 @@ private theorem readGM_eq {U V w n_max h_space base idx : ℕ} (s : Memory.State
 /-- Parameter-free `Memory.Prog` operation allocating a new full slab `p_new = gm 0` as the new top
 slab `s_new = gm (gmQIdx b)` of bucket `b = d.2.2` at `base = d.2.1`. -/
 @[expose]
-def gmPushSlabGenProg (d : DictParams × (ℕ × ℕ)) : Memory.Prog Unit := do
-  let q_b ← readGMGenProg (d.1, (d.2.1, 4 + 3 * d.2.2))
-  let p_new ← readGMGenProg (d.1, (d.2.1, 0))
-  let top_old ← readGMGenProg (d.1, (d.2.1, 4 + 3 * d.2.2 + 2))
-  writeGMGenProg (d.1, ((d.2.1, dpGmSlabMetaBase d.1 + 4 * p_new), d.2.2))
-  writeGMGenProg (d.1, ((d.2.1, dpGmSlabMetaBase d.1 + 4 * p_new + 1), q_b))
-  writeGMGenProg (d.1, ((d.2.1, dpGmSlabMetaBase d.1 + 4 * p_new + 2), top_old))
+def gmPushSlabGenProg : DictParams × (ℕ × ℕ) → Memory.Prog Unit := fun (dp, (base, b)) => do
+  let q_b ← readGMGenProg (dp, (base, 4 + 3 * b))
+  let p_new ← readGMGenProg (dp, (base, 0))
+  let top_old ← readGMGenProg (dp, (base, 4 + 3 * b + 2))
+  writeGMGenProg (dp, ((base, dpGmSlabMetaBase dp + 4 * p_new), b))
+  writeGMGenProg (dp, ((base, dpGmSlabMetaBase dp + 4 * p_new + 1), q_b))
+  writeGMGenProg (dp, ((base, dpGmSlabMetaBase dp + 4 * p_new + 2), top_old))
   (if 0 < q_b then
-    writeGMGenProg (d.1, ((d.2.1, dpGmSlabMetaBase d.1 + 4 * top_old + 3), p_new))
+    writeGMGenProg (dp, ((base, dpGmSlabMetaBase dp + 4 * top_old + 3), p_new))
   else pure ()) >>= fun _ => do
-  (if q_b < dpDirSlabs d.1 then
-    writeGMGenProg (d.1,
-      ((d.2.1, dpGmSlabDirBase d.1 + d.2.2 * dpDirSlabs d.1 + q_b), p_new))
+  (if q_b < dpDirSlabs dp then
+    writeGMGenProg (dp, ((base, dpGmSlabDirBase dp + b * dpDirSlabs dp + q_b), p_new))
   else pure ()) >>= fun _ => do
-  writeGMGenProg (d.1, ((d.2.1, 4 + 3 * d.2.2 + 2), p_new))
-  writeGMGenProg (d.1, ((d.2.1, 4 + 3 * d.2.2), q_b + 1))
-  writeGMGenProg (d.1, ((d.2.1, 0), p_new + 1))
+  writeGMGenProg (dp, ((base, 4 + 3 * b + 2), p_new))
+  writeGMGenProg (dp, ((base, 4 + 3 * b), q_b + 1))
+  writeGMGenProg (dp, ((base, 0), p_new + 1))
 
 /-- `Memory.Prog` operation allocating a new full slab `p_new = gm 0` as the new top slab
 `s_new = gm (gmQIdx b)` of bucket `b = d.2` at `base = d.1`. -/
@@ -186,17 +185,12 @@ def GmPushSlabPre (U V w₀ n_max h_space w base b : ℕ) (s : Memory.State) : P
 
 /-- Parameter-free precondition for `gmPushSlabGenProg`. -/
 @[expose]
-def GmPushSlabGenPre (w : ℕ) (d : DictParams × (ℕ × ℕ)) (s : Memory.State) : Prop :=
-  DictEnvGen w d.1 d.2.1 ∧
-  SlabBijection (dpNMax d.1)
-    (gmAt d.2.1 (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem)
-    (fun b' => gmAt d.2.1 (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1)
-      s.mem (gmQIdx b'))
-    (gmAt d.2.1 (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem 0) ∧
-  d.2.2 < numBuckets (dpNMax d.1) ∧
-  gmAt d.2.1 (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem 0 <
-    maxFullSlabs (dpNMax d.1) ∧
-  0 < bucketBits (dpNMax d.1)
+def GmPushSlabGenPre (w : ℕ) : DictParams × (ℕ × ℕ) → Memory.State → Prop :=
+  fun (dp, (base, b)) s =>
+  let gm := gmAt base (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) s.mem
+  DictEnvGen w dp base ∧
+  SlabBijection (dpNMax dp) gm (fun b' => gm (gmQIdx b')) (gm 0) ∧ b < numBuckets (dpNMax dp) ∧
+  gm 0 < maxFullSlabs (dpNMax dp) ∧ 0 < bucketBits (dpNMax dp)
 
 @[simp] theorem gmPushSlabGenPre_mk (U V w₀ n_max h_space w : ℕ) (d : ℕ × ℕ) (s : Memory.State) :
     GmPushSlabGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔
@@ -328,12 +322,12 @@ theorem realizes_gmPushSlabGen :
 /-- Parameter-free `Memory.Prog` operation unlinking the top slab of bucket `b = d.2.2` at
 `base = d.2.1`. -/
 @[expose]
-def gmUnlinkTopSlabGenProg (d : DictParams × (ℕ × ℕ)) : Memory.Prog ℕ := do
-  let q_b ← readGMGenProg (d.1, (d.2.1, 4 + 3 * d.2.2))
-  let p_del ← readGMGenProg (d.1, (d.2.1, 4 + 3 * d.2.2 + 2))
-  let bel_del ← readGMGenProg (d.1, (d.2.1, dpGmSlabMetaBase d.1 + 4 * p_del + 2))
-  writeGMGenProg (d.1, ((d.2.1, 4 + 3 * d.2.2 + 2), bel_del))
-  let _ ← writeGMGenProg (d.1, ((d.2.1, 4 + 3 * d.2.2), q_b - 1))
+def gmUnlinkTopSlabGenProg : DictParams × (ℕ × ℕ) → Memory.Prog ℕ := fun (dp, (base, b)) => do
+  let q_b ← readGMGenProg (dp, (base, 4 + 3 * b))
+  let p_del ← readGMGenProg (dp, (base, 4 + 3 * b + 2))
+  let bel_del ← readGMGenProg (dp, (base, dpGmSlabMetaBase dp + 4 * p_del + 2))
+  writeGMGenProg (dp, ((base, 4 + 3 * b + 2), bel_del))
+  let _ ← writeGMGenProg (dp, ((base, 4 + 3 * b), q_b - 1))
   pure p_del
 
 /-- `Memory.Prog` operation unlinking the top slab of bucket `b = d.2` at `base = d.1` and
@@ -365,16 +359,11 @@ def GmPopSlabPre (U V w₀ n_max h_space w base b : ℕ) (s : Memory.State) : Pr
 
 /-- Parameter-free precondition for `gmUnlinkTopSlabGenProg` and `gmPopSlabGenProg`. -/
 @[expose]
-def GmPopSlabGenPre (w : ℕ) (d : DictParams × (ℕ × ℕ)) (s : Memory.State) : Prop :=
-  DictEnvGen w d.1 d.2.1 ∧
-  SlabBijection (dpNMax d.1)
-    (gmAt d.2.1 (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem)
-    (fun b' => gmAt d.2.1 (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1)
-      s.mem (gmQIdx b'))
-    (gmAt d.2.1 (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem 0) ∧
-  d.2.2 < numBuckets (dpNMax d.1) ∧
-  1 ≤ gmAt d.2.1 (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem (gmQIdx d.2.2) ∧
-  0 < bucketBits (dpNMax d.1)
+def GmPopSlabGenPre (w : ℕ) : DictParams × (ℕ × ℕ) → Memory.State → Prop := fun (dp, (base, b)) s =>
+  let gm := gmAt base (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) s.mem
+  DictEnvGen w dp base ∧
+  SlabBijection (dpNMax dp) gm (fun b' => gm (gmQIdx b')) (gm 0) ∧ b < numBuckets (dpNMax dp) ∧
+  1 ≤ gm (gmQIdx b) ∧ 0 < bucketBits (dpNMax dp)
 
 @[simp] theorem gmPopSlabGenPre_mk (U V w₀ n_max h_space w : ℕ) (d : ℕ × ℕ) (s : Memory.State) :
     GmPopSlabGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔
@@ -539,19 +528,16 @@ theorem gmCompactSlab_eq_parts {n_max : ℕ} (gmA : ℕ → ℕ) {p_del : ℕ}
 /-- Parameter-free `Memory.Prog` helper performing `gmRelinkMovedSlab` for
 `d = (dp, ((base, p_del), p_last))`. -/
 @[expose]
-def gmRelinkMovedSlabGenProg (d : DictParams × ((ℕ × ℕ) × ℕ)) : Memory.Prog Unit := do
-  let base := d.2.1.1
-  let p_del := d.2.1.2
-  let p_last := d.2.2
-  let b_last ← readGMGenProg (d.1, (base, dpGmSlabMetaBase d.1 + 4 * p_last))
-  let s_last ← readGMGenProg (d.1, (base, dpGmSlabMetaBase d.1 + 4 * p_last + 1))
-  let q_last ← readGMGenProg (d.1, (base, 4 + 3 * b_last))
-  (if s_last < dpDirSlabs d.1 then
-    writeGMGenProg (d.1,
-      ((base, dpGmSlabDirBase d.1 + b_last * dpDirSlabs d.1 + s_last), p_del))
+def gmRelinkMovedSlabGenProg : DictParams × ((ℕ × ℕ) × ℕ) → Memory.Prog Unit :=
+  fun (dp, ((base, p_del), p_last)) => do
+  let b_last ← readGMGenProg (dp, (base, dpGmSlabMetaBase dp + 4 * p_last))
+  let s_last ← readGMGenProg (dp, (base, dpGmSlabMetaBase dp + 4 * p_last + 1))
+  let q_last ← readGMGenProg (dp, (base, 4 + 3 * b_last))
+  (if s_last < dpDirSlabs dp then
+    writeGMGenProg (dp, ((base, dpGmSlabDirBase dp + b_last * dpDirSlabs dp + s_last), p_del))
   else pure ()) >>= fun _ => do
     if s_last + 1 = q_last then
-      writeGMGenProg (d.1, ((base, 4 + 3 * b_last + 2), p_del))
+      writeGMGenProg (dp, ((base, 4 + 3 * b_last + 2), p_del))
     else pure ()
 
 /-- `Memory.Prog` helper performing `gmRelinkMovedSlab` for `d = ((base, p_del), p_last)`. -/
@@ -597,15 +583,15 @@ def GmMovedSlabPre (U V w₀ n_max h_space w base p_del p_last : ℕ) (s : Memor
 
 /-- Parameter-free precondition for `gmRelinkMovedSlabGenProg` and `gmLinkMovedNeighborsGenProg`. -/
 @[expose]
-def GmMovedSlabGenPre (w : ℕ) (d : DictParams × ((ℕ × ℕ) × ℕ)) (s : Memory.State) : Prop :=
-  DictEnvGen w d.1 d.2.1.1 ∧
-  GmMovedSlabInv (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1)
-    d.2.1.1 d.2.1.2 d.2.2 s
+def GmMovedSlabGenPre (w : ℕ) : DictParams × ((ℕ × ℕ) × ℕ) → Memory.State → Prop :=
+  fun (dp, ((base, p_del), p_last)) s =>
+  DictEnvGen w dp base ∧
+  GmMovedSlabInv (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) base p_del p_last s
 
 @[simp] theorem gmMovedSlabGenPre_mk (U V w₀ n_max h_space w : ℕ) (d : (ℕ × ℕ) × ℕ)
     (s : Memory.State) :
     GmMovedSlabGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔
-      GmMovedSlabPre U V w₀ n_max h_space w d.1.1 d.1.2 d.2 s := Iff.rfl
+      GmMovedSlabPre U V w₀ n_max h_space w (dictArgBase d) (dictArgIdx d) d.2 s := Iff.rfl
 
 theorem gmRelinkMovedSlabProg_effect {U V w n_max h_space base p_del p_last : ℕ}
     (hw : 0 < w) (hb_pos : 0 < bucketBits n_max)
@@ -701,25 +687,23 @@ theorem realizes_gmRelinkMovedSlabGen :
 /-- Parameter-free `Memory.Prog` helper performing `gmLinkMovedNeighbors` for
 `d = (dp, ((base, p_del), p_last))`. -/
 @[expose]
-def gmLinkMovedNeighborsGenProg (d : DictParams × ((ℕ × ℕ) × ℕ)) : Memory.Prog Unit := do
-  let base := d.2.1.1
-  let p_del := d.2.1.2
-  let p_last := d.2.2
-  let b_last ← readGMGenProg (d.1, (base, dpGmSlabMetaBase d.1 + 4 * p_last))
-  let s_last ← readGMGenProg (d.1, (base, dpGmSlabMetaBase d.1 + 4 * p_last + 1))
-  let bel_last ← readGMGenProg (d.1, (base, dpGmSlabMetaBase d.1 + 4 * p_last + 2))
-  let abv_last ← readGMGenProg (d.1, (base, dpGmSlabMetaBase d.1 + 4 * p_last + 3))
-  let q_last ← readGMGenProg (d.1, (base, 4 + 3 * b_last))
+def gmLinkMovedNeighborsGenProg : DictParams × ((ℕ × ℕ) × ℕ) → Memory.Prog Unit :=
+  fun (dp, ((base, p_del), p_last)) => do
+  let b_last ← readGMGenProg (dp, (base, dpGmSlabMetaBase dp + 4 * p_last))
+  let s_last ← readGMGenProg (dp, (base, dpGmSlabMetaBase dp + 4 * p_last + 1))
+  let bel_last ← readGMGenProg (dp, (base, dpGmSlabMetaBase dp + 4 * p_last + 2))
+  let abv_last ← readGMGenProg (dp, (base, dpGmSlabMetaBase dp + 4 * p_last + 3))
+  let q_last ← readGMGenProg (dp, (base, 4 + 3 * b_last))
   (if 0 < s_last then
-    writeGMGenProg (d.1, ((base, dpGmSlabMetaBase d.1 + 4 * bel_last + 3), p_del))
+    writeGMGenProg (dp, ((base, dpGmSlabMetaBase dp + 4 * bel_last + 3), p_del))
   else pure ()) >>= fun _ => do
     (if s_last + 1 < q_last then
-      writeGMGenProg (d.1, ((base, dpGmSlabMetaBase d.1 + 4 * abv_last + 2), p_del))
+      writeGMGenProg (dp, ((base, dpGmSlabMetaBase dp + 4 * abv_last + 2), p_del))
     else pure ()) >>= fun _ => do
-      writeGMGenProg (d.1, ((base, dpGmSlabMetaBase d.1 + 4 * p_del), b_last))
-      writeGMGenProg (d.1, ((base, dpGmSlabMetaBase d.1 + 4 * p_del + 1), s_last))
-      writeGMGenProg (d.1, ((base, dpGmSlabMetaBase d.1 + 4 * p_del + 2), bel_last))
-      writeGMGenProg (d.1, ((base, dpGmSlabMetaBase d.1 + 4 * p_del + 3), abv_last))
+      writeGMGenProg (dp, ((base, dpGmSlabMetaBase dp + 4 * p_del), b_last))
+      writeGMGenProg (dp, ((base, dpGmSlabMetaBase dp + 4 * p_del + 1), s_last))
+      writeGMGenProg (dp, ((base, dpGmSlabMetaBase dp + 4 * p_del + 2), bel_last))
+      writeGMGenProg (dp, ((base, dpGmSlabMetaBase dp + 4 * p_del + 3), abv_last))
 
 /-- `Memory.Prog` helper performing `gmLinkMovedNeighbors` for `d = ((base, p_del), p_last)`. -/
 @[expose]
@@ -869,15 +853,15 @@ theorem realizes_gmLinkMovedNeighborsGen :
 /-- Parameter-free `Memory.Prog` operation compacting the slab pool by relocating the metadata of
 `p_last = gm 0 - 1` into `p_del = d.2.2` (when `p_del < p_last`) and decrementing `gm 0`. -/
 @[expose]
-def gmCompactSlabGenProg (d : DictParams × (ℕ × ℕ)) : Memory.Prog Unit := do
-  let n_slabs ← readGMGenProg (d.1, (d.2.1, 0))
+def gmCompactSlabGenProg : DictParams × (ℕ × ℕ) → Memory.Prog Unit := fun (dp, (base, p_del)) => do
+  let n_slabs ← readGMGenProg (dp, (base, 0))
   let p_last := n_slabs - 1
-  if d.2.2 < p_last then
-    gmRelinkMovedSlabGenProg (d.1, (d.2, p_last))
-    gmLinkMovedNeighborsGenProg (d.1, (d.2, p_last))
-    writeGMGenProg (d.1, ((d.2.1, 0), p_last))
+  if p_del < p_last then
+    gmRelinkMovedSlabGenProg (dp, ((base, p_del), p_last))
+    gmLinkMovedNeighborsGenProg (dp, ((base, p_del), p_last))
+    writeGMGenProg (dp, ((base, 0), p_last))
   else
-    writeGMGenProg (d.1, ((d.2.1, 0), p_last))
+    writeGMGenProg (dp, ((base, 0), p_last))
 
 /-- `Memory.Prog` operation compacting the slab pool by relocating the metadata of
 `p_last = gm 0 - 1` into `p_del = d.2` (when `p_del < p_last`) and decrementing `gm 0`. -/
@@ -925,14 +909,12 @@ def GmCompactSlabPre (U V w₀ n_max h_space w base p_del : ℕ) (s : Memory.Sta
 
 /-- Parameter-free precondition for `gmCompactSlabGenProg`. -/
 @[expose]
-def GmCompactSlabGenPre (w : ℕ) (d : DictParams × (ℕ × ℕ)) (s : Memory.State) : Prop :=
-  let gm := gmAt d.2.1 (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem
+def GmCompactSlabGenPre (w : ℕ) : DictParams × (ℕ × ℕ) → Memory.State → Prop :=
+  fun (dp, (base, p_del)) s =>
+  let gm := gmAt base (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) s.mem
   let p_last := gm 0 - 1
-  DictEnvGen w d.1 d.2.1 ∧
-  1 ≤ gm 0 ∧
-  gm 0 ≤ maxFullSlabs (dpNMax d.1) ∧
-  d.2.2 < gm 0 ∧
-  (d.2.2 < p_last → GmMovedSlabGenPre w (d.1, (d.2, p_last)) s)
+  DictEnvGen w dp base ∧ 1 ≤ gm 0 ∧ gm 0 ≤ maxFullSlabs (dpNMax dp) ∧ p_del < gm 0 ∧
+  (p_del < p_last → GmMovedSlabGenPre w (dp, ((base, p_del), p_last)) s)
 
 @[simp] theorem gmCompactSlabGenPre_mk (U V w₀ n_max h_space w : ℕ) (d : ℕ × ℕ)
     (s : Memory.State) :
@@ -1023,9 +1005,9 @@ theorem realizes_gmCompactSlabGen :
 /-- Parameter-free `Memory.Prog` operation popping the top slab of bucket `b = d.2.2` at
 `base = d.2.1` and compacting the physical slab pool. -/
 @[expose]
-def gmPopSlabGenProg (d : DictParams × (ℕ × ℕ)) : Memory.Prog Unit := do
-  let p_del ← gmUnlinkTopSlabGenProg d
-  gmCompactSlabGenProg (d.1, (d.2.1, p_del))
+def gmPopSlabGenProg : DictParams × (ℕ × ℕ) → Memory.Prog Unit := fun (dp, (base, b)) => do
+  let p_del ← gmUnlinkTopSlabGenProg (dp, (base, b))
+  gmCompactSlabGenProg (dp, (base, p_del))
 
 /-- `Memory.Prog` operation popping the top slab of bucket `b = d.2` at `base = d.1` and compacting
 the physical slab pool. -/

@@ -20,7 +20,7 @@ commitment therefore has a group meaning without a group decoder. Response words
 modulo the group order, including noncanonical scalar representations.
 
 The Fiat–Shamir instance retains the entire word hash domain. Only signer/verifier hash points use
-`encPair encBits encBits`; other words remain ordinary keys in the same random oracle. The finite
+`encProd encBits encBits`; other words remain ordinary keys in the same random oracle. The finite
 bound uses ideal uniform scalar sampling. Native forger composition, efficient forking and the
 actual key-generation/signing approximation hops are separate obligations.
 
@@ -162,7 +162,7 @@ Key generation and signing randomness use the ideal uniform scalar law. -/
 noncomputable def schnorrWordROMScheme :
     Scheme (F.Carrier d) (ZMod (F.order d) × F.Carrier d) (List Bool)
       (List Bool × List Bool) (List Bool) (BitString m) :=
-  fiatShamir (encPair encBits encBits) (F.schnorrWordSigma d hm)
+  fiatShamir (encProd encBits encBits) (F.schnorrWordSigma d hm)
     (schnorrKeyGen (F.generator d))
 
 /-- Final verification queries the encoded message/commitment pair and invokes the native verifier.
@@ -171,7 +171,7 @@ theorem schnorrWordROMScheme_verify (u : F.Carrier d) (msg : List Bool)
     (sig : List Bool × List Bool) :
     (F.schnorrWordROMScheme d hm).verify u msg sig =
       (fun c => F.schnorrSigVerifyBits (d, F.encode d u, msg, sig, List.ofFn c)) <$>
-        OracleComp.query (encPair encBits encBits (msg, sig.1)) := rfl
+        OracleComp.query (encProd encBits encBits (msg, sig.1)) := rfl
 
 /-- With canonical commitment coins, signing invokes the existing native signing arithmetic on
 exactly the challenge returned by the shared random oracle. -/
@@ -179,14 +179,14 @@ theorem schnorrWordROMScheme_sign (x r : ZMod (F.order d)) (u : F.Carrier d)
     (msg : List Bool) :
     (F.schnorrWordROMScheme d hm).sign (x, u) msg (F.encode d (r • F.generator d), r) =
       (fun c => F.schnorrSignCoins (d, F.encScalar d x, msg, F.encScalar d r, List.ofFn c)) <$>
-        OracleComp.query (encPair encBits encBits (msg, F.encode d (r • F.generator d))) := by
+        OracleComp.query (encProd encBits encBits (msg, F.encode d (r • F.generator d))) := by
   simp only [schnorrWordROMScheme, fiatShamir, schnorrWordSigma, schnorrBitSigma, schnorr,
     linear, schnorrSignCoins_encScalar, challengeEmbedding, smul_eq_mul]
   rfl
 
 /-- Honest word signatures verify in the shared cache. -/
 theorem schnorrWordROMScheme_correct : (F.schnorrWordROMScheme d hm).Correct :=
-  fiatShamir_correct (encPair encBits encBits) (F.schnorrWordSigma_complete d hm)
+  fiatShamir_correct (encProd encBits encBits) (F.schnorrWordSigma_complete d hm)
     fun _ h => mem_support_schnorrKeyGen h
 
 /-- The existing generic forking reduction instantiated with arbitrary word transcripts and hash
@@ -195,7 +195,7 @@ native efficiency certificate. -/
 noncomputable def schnorrWordROMSchemeReduction
     (A : Forger (F.Carrier d) (List Bool) (List Bool × List Bool) (List Bool) (BitString m))
     (Qs Qro : ℕ) : F.Carrier d → PMF (ZMod (F.order d)) :=
-  FiatShamir.reduction (encPair encBits encBits) (F.schnorrWordSigma d hm)
+  FiatShamir.reduction (encProd encBits encBits) (F.schnorrWordSigma d hm)
     (F.schnorrWordSimulate d hm) (F.schnorrWordExtract d hm) 0 A Qs Qro
 
 /-- The finite-query Schnorr bound for the actual word verifier. All hash words count, including
@@ -212,7 +212,7 @@ theorem succProbability_eufCmaGame_schnorrWordROMScheme_le
           (fun α u => α • F.generator d = u) (F.schnorrWordROMSchemeReduction d hm A Qs Qro))) := by
   have hq : (F.order d : ℝ≥0) ≠ 0 := by exact_mod_cast (F.prime_order d).ne_zero
   have h := succProbability_eufCmaGame_le (P := F.schnorrWordSigma d hm)
-    (δ := (F.order d : ℝ≥0)⁻¹) (encPair encBits encBits)
+    (δ := (F.order d : ℝ≥0)⁻¹) (encProd encBits encBits)
     (fun _ h => mem_support_schnorrKeyGen h)
     ((F.schnorrWordSigma_specialSoundness d hm).specialSoundOn (schnorrKeyGen (F.generator d)))
     (F.schnorrWordSigma_specialHVZK d hm)

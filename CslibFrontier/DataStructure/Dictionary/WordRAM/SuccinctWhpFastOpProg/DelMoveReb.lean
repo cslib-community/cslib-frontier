@@ -331,7 +331,7 @@ private theorem realizes_delMoveRebActive :
     | exact ⟨c, U, V, w, n_max, θ, fs, rm, henv, rfl, hseed, hrep, hrIdx, hld, hfp, hins_lt, hv_r⟩
   )
 
-/-- Sub-helper 6.2c: relocate `loc_last → loc_del` in `rebSlice[b]` (`rebQuad`). -/
+/-- Sub-helper 6.2c: relocate `loc_last → loc_del` in the candidate rebuild slice. -/
 @[irreducible] def delMoveRebGenProg :
     (((WhpCoreParams × ℕ) × ℕ) × (ℕ × ℕ)) × ((ℕ × ℕ) × ℕ) → Memory.Prog Unit
   | ((((cp, base), b), (loc_del, loc_last)), ((rebAct, st_last), fp_cand_last)) => do
@@ -412,35 +412,16 @@ theorem delMoveRebGenProg_fastStep
       ((((mkWhpCoreParams c U V w n_max, base), b), (loc_del, loc_last)),
         ((rebAct, st_last), fp_cand_last))
     let s' := (Memory.spec 0).clientState s prog
-    let rIdx := fs.rebSliceIdx b
-    let (slices', (rebCandSalt', (rebScanCursor', rebInsCount'))) :=
-      if rebActiveB && decide (st_last = 1 ∨ st_last = 2 + fs.oldEp) then
-        if loc_last < fs.rebScanCursor then
-          (Function.update fs.slices rIdx
-            (btreeUpdate (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
-              (fs.slices rIdx) fp_cand_last loc_del),
-           (fs.rebCandSalt, (fs.rebScanCursor, fs.rebInsCount)))
-        else if loc_del < fs.rebScanCursor then
-          match btreeLookup (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
-              (fs.slices rIdx) fp_cand_last with
-          | some _ =>
-            (Function.update fs.slices rIdx (resetBTreeSlice (fs.slices rIdx)),
-             (fs.rebCandSalt + 1, (0, 0)))
-          | none =>
-            (Function.update fs.slices rIdx
-              (btreeInsert (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
-                (fs.slices rIdx) fp_cand_last loc_del),
-             (fs.rebCandSalt, (fs.rebScanCursor, fs.rebInsCount + 1)))
-        else (fs.slices, (fs.rebCandSalt, (fs.rebScanCursor, fs.rebInsCount)))
-      else (fs.slices, (fs.rebCandSalt, (fs.rebScanCursor, fs.rebInsCount)))
+    let rebuild :=
+      fastDeleteMoveRebuild n_max b loc_del loc_last st_last fp_cand_last fs rebActiveB fs.slices
     memoryCost prog s ≤ 2696 ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
     FastStateStep base c U V w n_max θ
       { fs with
-        slices := slices'
-        rebCandSalt := rebCandSalt'
-        rebScanCursor := rebScanCursor'
-        rebInsCount := rebInsCount' } s s' := by
+        slices := rebuild.slices
+        rebCandSalt := rebuild.salt
+        rebScanCursor := rebuild.cursor
+        rebInsCount := rebuild.insertions } s s' := by
   have hth := henv.2.2.2.1
   have h32_sp := headerWords_le_largeSpaceWhp c U V w n_max
   have hval_ld := loc_lt_two_pow_valLaneBits hld
@@ -452,7 +433,7 @@ theorem delMoveRebGenProg_fastStep
       ((if rebActiveB then 1 else 0) = 1 ∧ (st_last = 1 ∨ st_last = 2 + fs.oldEp)) ↔
       (rebActiveB && decide (st_last = 1 ∨ st_last = 2 + fs.oldEp)) = true := by
     cases rebActiveB <;> simp
-  simp only [delMoveRebGenProg, pure_bind]
+  simp only [delMoveRebGenProg, fastDeleteMoveRebuild, pure_bind]
   rw [(hO _ _).1, (hO _ _).2.2.1, (hO _ _).2.2.2, hmc_o]
   by_cases hcond : (rebActiveB && decide (st_last = 1 ∨ st_last = 2 + fs.oldEp)) = true
   · rw [ite_eq_left hcond, ite_eq_left (hcond_iff.mpr hcond)]

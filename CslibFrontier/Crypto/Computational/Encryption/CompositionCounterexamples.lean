@@ -386,8 +386,8 @@ noncomputable def tailTagForger (adversary : Forger) : Forger :=
 
 /-- `tailTagForger` preserves strict oracle-PPT admissibility (`IsOraclePPT`). -/
 theorem isOraclePPT_tailTagForger {adversary : Forger}
-    (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
-    IsOraclePPT (encPair encBits encBits) (tailTagForger adversary) :=
+    (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
+    IsOraclePPT (encProd encBits encBits) (tailTagForger adversary) :=
   (hadversary.on.map (by fun_prop)).isOraclePPT
 
 private theorem succProbability_redundantTag_runDist_le (M : MACScheme)
@@ -469,7 +469,7 @@ noncomputable def redundantTagForger (M : MACScheme) (tagBound : ℕ → ℕ) : 
 time. -/
 theorem isOraclePPT_redundantTagForger (M : MACScheme) {tagBound : ℕ → ℕ}
     (htagBound : ComputableInPolyTime tagBound encUnary encUnary) :
-    IsOraclePPT (encPair encBits encBits) (M.redundantTagForger tagBound) := by
+    IsOraclePPT (encProd encBits encBits) (M.redundantTagForger tagBound) := by
   ppt [redundantTagForger]
 
 /-- In `sufOneTimeGame` against `M.redundantTag`, `M.redundantTagForger tagBound` wins with
@@ -539,11 +539,11 @@ theorem encForge_encryptThenMAC_redundantTag (E : SymmetricCipher) (M : MACSchem
 
 /-- One-query ciphertext-integrity adversary against `encryptThenMAC E M.redundantTag hctLen`
 ([KatzLindell2020], Exercise 5.4, printed p. 164): queries encryption on `0^n` (truncating the
-reply to `ctBound n`) to obtain `ct = encPair encBits encBits (c, tag)`, and outputs
-`encPair encBits encBits (undelimit ct, false :: dropDelimited ct)`. -/
+reply to `ctBound n`) to obtain `ct = encProd encBits encBits (c, tag)`, and outputs
+`encProd encBits encBits (undelimit ct, false :: dropDelimited ct)`. -/
 def etmRedundantCIAdversary (ctBound : ℕ → ℕ) : CIAdversary :=
   SymmetricCipher.maulCIAdversary
-    (fun _ ct => encPair encBits encBits (undelimit ct, false :: dropDelimited ct)) false ctBound
+    (fun _ ct => encProd encBits encBits (undelimit ct, false :: dropDelimited ct)) false ctBound
 
 /-- `etmRedundantCIAdversary` is strict oracle-PPT whenever `ctBound` is computable in plain
 polynomial time. -/
@@ -553,7 +553,7 @@ theorem isOraclePPT_etmRedundantCIAdversary {ctBound : ℕ → ℕ}
   SymmetricCipher.isOraclePPT_maulCIAdversary (by fun_prop) false hctBound
 
 private abbrev etmRedundantMaul (ct : List Bool) : List Bool :=
-  encPair encBits encBits (undelimit ct, false :: dropDelimited ct)
+  encProd encBits encBits (undelimit ct, false :: dropDelimited ct)
 
 private theorem decrypt_encryptThenMAC_redundantTag_of_mem_support (E : SymmetricCipher)
     (M : MACScheme)
@@ -569,9 +569,9 @@ private theorem decrypt_encryptThenMAC_redundantTag_of_mem_support (E : Symmetri
     PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hk hct ⊢
   obtain ⟨ke, hke, km, hkm, rfl⟩ := hk
   obtain ⟨c, hc, tag, htag, rfl⟩ := hct
-  rw [undelimit_encPair_encBits] at hc; rw [dropDelimited_encPair_encBits] at htag
-  rw [undelimit_encPair_encBits, dropDelimited_encPair_encBits]
-  refine ⟨fun h => List.ne_cons_self.symm (Prod.mk.inj ((encPair encBits encBits).injective h)).2,
+  rw [undelimit_encProd_encBits] at hc; rw [dropDelimited_encProd_encBits] at htag
+  rw [undelimit_encProd_encBits, dropDelimited_encProd_encBits]
+  refine ⟨fun h => List.ne_cons_self.symm (Prod.mk.inj ((encProd encBits encBits).injective h)).2,
     ?_⟩
   have hcLen : c.length = M.msgLen n := hctLen n ke hke msg hmsg c hc
   have hver : M.verify km c tag = true := M.verify_sign n km hkm c hcLen tag htag
@@ -648,11 +648,11 @@ theorem not_authenticatedEncryption_encryptThenMAC_redundantTag
 /-- Two-query CCA adversary against `encryptThenMAC E M.redundantTag hctLen`
 ([KatzLindell2020], Exercise 5.4, printed p. 164): queries left-or-right encryption on
 `(0^n, 1^n)` to obtain `ct`, queries decryption on
-`encPair encBits encBits (undelimit ct, false :: dropDelimited ct)`, and outputs whether the
+`encProd encBits encBits (undelimit ct, false :: dropDelimited ct)`, and outputs whether the
 decrypted message equals `some 1^n`. -/
 def etmRedundantCCAAdversary (ctBound : ℕ → ℕ) : CCAAdversary :=
   SymmetricCipher.maulCCAAdversary
-    (fun _ ct => encPair encBits encBits (undelimit ct, false :: dropDelimited ct)) true ctBound
+    (fun _ ct => encProd encBits encBits (undelimit ct, false :: dropDelimited ct)) true ctBound
 
 /-- `etmRedundantCCAAdversary` is strict oracle-PPT whenever `ctBound` is computable in plain
 polynomial time. -/
@@ -742,7 +742,7 @@ theorem PseudorandomFunction.tailFallback_prfEncryptThenMAC_counterexample
 ([KatzLindell2020], Exercise 5.4, printed p. 164). -/
 noncomputable def prfEncryptThenMACRedundantTag (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length) :
     SymmetricCipher :=
   encryptThenMAC

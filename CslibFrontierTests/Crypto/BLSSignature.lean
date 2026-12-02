@@ -89,14 +89,14 @@ private theorem primeEncode_eq_of_decode_eq_some {p : PrimeDesc} {w : List Bool}
 
 private theorem computableInPolyTime_primeIsElem :
     ComputableInPolyTime (fun p : PrimeDesc × List Bool => (primeDecode p.1 p.2).isSome)
-      (encPair encPrime encBits) encBool := by
+      (encProd encPrime encBits) encBool := by
   have h1 : ComputableInPolyTime (fun p : PrimeDesc × List Bool => p.1)
-      (encPair encPrime encBits) encPrime := by fun_prop
+      (encProd encPrime encBits) encPrime := by fun_prop
   have h2 : ComputableInPolyTime (fun p : PrimeDesc × List Bool => p.2)
-      (encPair encPrime encBits) encBits := by fun_prop
+      (encProd encPrime encBits) encBits := by fun_prop
   have hmodBits :
       ComputableInPolyTime (fun p : PrimeDesc × List Bool => ((ofBits p.2 % p.1.val).bits))
-        (encPair encPrime encBits) encBits :=
+        (encProd encPrime encBits) encBits :=
     ((Decoder.nat.computableInPolyTime.comp h2).binary_mod'
       (computableInPolyTime_val.comp h1)).encoding_comp
   refine (h2.beq hmodBits).of_enc_eq fun p => ?_
@@ -281,7 +281,7 @@ private def nativeForger (_ : ℕ) (_ : List Bool) :
   let digest ← List.take 3 <$> ProbOracleComp.query (true, sig)
   return (digest, sig)
 
-private theorem nativeForger_ppt : IsOraclePPT (encPair encBits encBits) nativeForger := by
+private theorem nativeForger_ppt : IsOraclePPT (encProd encBits encBits) nativeForger := by
   unfold IsOraclePPT nativeForger
   apply IsOraclePPTOn.bind_with (middle := encBits)
   · fun_prop

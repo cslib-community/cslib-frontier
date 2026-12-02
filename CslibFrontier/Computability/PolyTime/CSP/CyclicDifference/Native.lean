@@ -36,7 +36,7 @@ open Graph.RotationCertificate
 variable {Rel : Type}
 
 /-- Unary fresh offset followed by a framed list of binary boundary names. -/
-abbrev encParityChain := encPair encUnary (encList encNat)
+abbrev encParityChain := encProd encUnary (encList encNat)
 
 /-- Native construction of the actual chain, including empty and malformed boundary lists. -/
 theorem computableInPolyTime_parityChain :
@@ -77,7 +77,7 @@ private theorem whiteTable_polyTime (encRel : Rel ↪ List Bool) :
   have hinv : ComputableInPolyTime
       (fun p : (CSP Rel ℕ × Graph.RotationCertificate) × ℕ =>
         p.1.2.successor.idxOf (2 * p.2))
-      (encPair (encCSPRotationCertificate encRel encNat) encUnary) encUnary := by
+      (encProd (encCSPRotationCertificate encRel encNat) encUnary) encUnary := by
     apply (ComputableInPolyTime.idxOf encNat).comp
       (g := fun p : (CSP Rel ℕ × Graph.RotationCertificate) × ℕ =>
         (p.1.2.successor, 2 * p.2))
@@ -88,7 +88,7 @@ private theorem whiteTable_polyTime (encRel : Rel ↪ List Bool) :
   have hhalf : ComputableInPolyTime
       (fun p : (CSP Rel ℕ × Graph.RotationCertificate) × ℕ =>
         p.1.2.successor.idxOf (2 * p.2) / 2)
-      (encPair (encCSPRotationCertificate encRel encNat) encUnary) encNat :=
+      (encProd (encCSPRotationCertificate encRel encNat) encUnary) encNat :=
     ComputableInPolyTime.binary_div.comp
       ((ComputableInPolyTime.unary_to_binary.comp
         hinv).prod (ComputableInPolyTime.const 2))
@@ -98,7 +98,7 @@ private theorem whiteTable_polyTime (encRel : Rel ↪ List Bool) :
 private theorem whiteScope_polyTime (encRel : Rel ↪ List Bool) :
     ComputableInPolyTime (fun p : (CSP Rel ℕ × Graph.RotationCertificate) × ℕ =>
       whiteScope p.1.1 p.1.2 p.2)
-      (encPair (encCSPRotationCertificate encRel encNat) encNat) (encList encNat) := by
+      (encProd (encCSPRotationCertificate encRel encNat) encNat) (encList encNat) := by
   have ho := computableInPolyTime_occurrences encRel encNat
   have ht := whiteTable_polyTime encRel
   unfold whiteScope
@@ -119,14 +119,14 @@ private theorem whiteScopes_polyTime (encRel : Rel ↪ List Bool) :
   have hrep : ComputableInPolyTime
       (fun p : (CSP Rel ℕ × Graph.RotationCertificate) × ℕ =>
         faceRepBool p.1.1.occurrences.length (whiteTable p.1.1 p.1.2) p.2)
-      (encPair (encCSPRotationCertificate encRel encNat) encNat) encBool := by
+      (encProd (encCSPRotationCertificate encRel encNat) encNat) encBool := by
     unfold faceRepBool
     apply ComputableInPolyTime.allWithInput (hr.comp (by fun_prop))
     have horb : ComputableInPolyTime
         (fun p : ((CSP Rel ℕ × Graph.RotationCertificate) × ℕ) × ℕ =>
           orbitBool p.1.1.1.occurrences.length (whiteTable p.1.1.1 p.1.1.2)
             p.1.2 p.2)
-        (encPair (encPair (encCSPRotationCertificate encRel encNat) encNat) encNat)
+        (encProd (encProd (encCSPRotationCertificate encRel encNat) encNat) encNat)
         encBool :=
       orbitBool_polyTime (by unfold encCSPRotationCertificate; fun_prop)
         (ht.comp (g := fun p : ((CSP Rel ℕ × Graph.RotationCertificate) × ℕ) × ℕ =>
@@ -136,7 +136,7 @@ private theorem whiteScopes_polyTime (encRel : Rel ↪ List Bool) :
         (ComputableInPolyTime.binary_le.comp
           ((show ComputableInPolyTime
             (fun p : ((CSP Rel ℕ × Graph.RotationCertificate) × ℕ) × ℕ => p.1.2)
-            (encPair (encPair (encCSPRotationCertificate encRel encNat) encNat) encNat)
+            (encProd (encProd (encCSPRotationCertificate encRel encNat) encNat) encNat)
             encNat by fun_prop).prod (ComputableInPolyTime.snd _ _))))
   unfold whiteScopes
   exact ComputableInPolyTime.mapWithInput
@@ -145,17 +145,17 @@ private theorem whiteScopes_polyTime (encRel : Rel ↪ List Bool) :
 private theorem blackScope_polyTime (encRel : Rel ↪ List Bool) :
     ComputableInPolyTime (fun p : (CSP Rel ℕ × ℕ) × List ℕ =>
       blackScope p.1.1 p.1.2 p.2)
-      (encPair (encPair (encCSP encRel encNat) encUnary) (encList encNat)) (encList encNat) := by
+      (encProd (encProd (encCSP encRel encNat) encUnary) (encList encNat)) (encList encNat) := by
   have hp := argumentPositions_polyTime encRel encNat
   unfold blackScope
   apply ComputableInPolyTime.mapWithInput (encA := encUnary) (by fun_prop)
   exact ComputableInPolyTime.unary_to_binary.comp
-    ((ComputableInPolyTime.idxOf (encPair encUnary encUnary)).comp
+    ((ComputableInPolyTime.idxOf (encProd encUnary encUnary)).comp
       ((hp.comp (g := fun p : ((CSP Rel ℕ × ℕ) × List ℕ) × ℕ => p.1.1.1) (by fun_prop)).prod
       (show ComputableInPolyTime
         (fun p : ((CSP Rel ℕ × ℕ) × List ℕ) × ℕ => (p.1.1.2, p.2))
-        (encPair (encPair (encPair (encCSP encRel encNat) encUnary) (encList encNat)) encUnary)
-        (encPair encUnary encUnary) by fun_prop)))
+        (encProd (encProd (encProd (encCSP encRel encNat) encUnary) (encList encNat)) encUnary)
+        (encProd encUnary encUnary) by fun_prop)))
 
 private theorem blackConstraints_polyTime [Finite Rel] (encRel : Rel ↪ List Bool)
     (arity : Rel → ℕ) (sem : Rel → List Bool → Bool) :
@@ -175,7 +175,7 @@ private theorem blackConstraints_polyTime [Finite Rel] (encRel : Rel ↪ List Bo
 
 private theorem auxiliaryPrefix_polyTime :
     ComputableInPolyTime (fun p : List (List ℕ) × ℕ => auxiliaryPrefix p.1 p.2)
-      (encPair (encList (encList encNat)) encUnary) encUnary := by
+      (encProd (encList (encList encNat)) encUnary) encUnary := by
   have heq (p : List (List ℕ) × ℕ) : auxiliaryPrefix p.1 p.2 =
       ((p.1.take p.2).flatMap fun scope => scope.drop 3).length := by
     simp only [auxiliaryPrefix, List.length_flatMap, List.length_drop]
@@ -184,10 +184,10 @@ private theorem auxiliaryPrefix_polyTime :
 
 private theorem whiteConstraints_polyTime :
     ComputableInPolyTime (fun p : ℕ × List (List ℕ) => whiteConstraints p.1 p.2)
-      (encPair encUnary (encList (encList encNat))) (encCSP encTable encNat) := by
+      (encProd encUnary (encList (encList encNat))) (encCSP encTable encNat) := by
   have hz : ComputableInPolyTime (fun p : ℕ × List (List ℕ) => p.2.zipIdx)
-      (encPair encUnary (encList (encList encNat)))
-      (encList (encPair (encList encNat) encUnary)) :=
+      (encProd encUnary (encList (encList encNat)))
+      (encList (encProd (encList encNat) encUnary)) :=
     ((ComputableInPolyTime.zipIdx (encList encNat)).comp (by fun_prop))
   unfold whiteConstraints
   apply ComputableInPolyTime.flatMapWithInput hz
@@ -195,9 +195,9 @@ private theorem whiteConstraints_polyTime :
     (g := fun p : (ℕ × List (List ℕ)) × (List ℕ × ℕ) => (p.1.2, p.2.2))
     (show ComputableInPolyTime
       (fun p : (ℕ × List (List ℕ)) × (List ℕ × ℕ) => (p.1.2, p.2.2))
-      (encPair (encPair encUnary (encList (encList encNat)))
-        (encPair (encList encNat) encUnary))
-      (encPair (encList (encList encNat)) encUnary) by fun_prop)
+      (encProd (encProd encUnary (encList (encList encNat)))
+        (encProd (encList encNat) encUnary))
+      (encProd (encList (encList encNat)) encUnary) by fun_prop)
   exact computableInPolyTime_parityChain.comp
     (g := fun p : (ℕ × List (List ℕ)) × (List ℕ × ℕ) =>
       (p.1.1 + auxiliaryPrefix p.1.2 p.2.2, p.2.1)) (by
@@ -219,7 +219,7 @@ theorem computableInPolyTime_body [Finite Rel] (encRel : Rel ↪ List Bool)
       (fun p : CSP Rel ℕ × Graph.RotationCertificate =>
         (p.1.occurrences.length, whiteScopes p.1 p.2))
       (encCSPRotationCertificate encRel encNat)
-      (encPair encUnary (encList (encList encNat))) := by
+      (encProd encUnary (encList (encList encNat))) := by
     unfold encCSPRotationCertificate
     fun_prop
   have hc := whiteConstraints_polyTime.comp harg

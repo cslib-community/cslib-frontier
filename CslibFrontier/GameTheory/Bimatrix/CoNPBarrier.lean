@@ -56,7 +56,7 @@ theorem NP_eq_coNP_of_SAT_forall_bimatrixNash
     {f : Cslib.Logic.PL.CNF ℕ → BimatrixCode}
     (hf : ComputableInPolyTime f encCNF encBimatrix)
     {P : Cslib.Logic.PL.CNF ℕ × List Bool → Bool}
-    (hP : ComputableInPolyTime P (encPair encCNF encBits) encBool)
+    (hP : ComputableInPolyTime P (encProd encCNF encBits) encBool)
     (hiff : ∀ φ, φ ∈ SAT ↔ ∀ w, BimatrixNash (f φ) w → P (φ, w) = true) :
     ∀ {γ : Type} (encC : γ ↪ List Bool), NP encC = coNP encC :=
   NP_eq_coNP_of_NPHard_forall_rel_iff CookLevin.SAT_npHard BimatrixNash_mem_FNP hf hP hiff

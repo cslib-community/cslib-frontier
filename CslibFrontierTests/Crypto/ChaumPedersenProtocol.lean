@@ -105,7 +105,7 @@ example (n : ℕ) (d : F.Desc) (β : ZMod (F.order d)) (u : F.Carrier d) (c : ZM
 agree with `chaumPedersenCommit` and `respond` on encodings. -/
 example (i : ℕ × F.Desc) (β r c : ZMod (F.order i.2))
     (y : F.Carrier i.2 × F.Carrier i.2 × F.Carrier i.2) :
-    IsPPTOn (encPair F.chaumPedersenEncoding.index encBits) (encPair encBits encBits)
+    IsPPTOn (encProd F.chaumPedersenEncoding.index encBits) (encProd encBits encBits)
         F.chaumPedersenCommitWord ∧
       ProbComp.eval (F.chaumPedersenCommitWord (i, F.chaumPedersenEncoding.statement i y)) =
         (ProbComp.eval (F.chaumPedersenCommit i β y)).map

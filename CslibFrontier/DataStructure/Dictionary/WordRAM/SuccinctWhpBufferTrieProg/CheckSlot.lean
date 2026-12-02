@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Rt
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Helpers
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Tables
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -37,7 +39,6 @@ open Finset
 open scoped BigOperators
 open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.DataStructure Cslib.DataStructure.Memory
-open Cslib.DataStructure.StateTransitionSpec (clientState_bind clientResult_bind)
 open Cslib.DataStructure.Dictionary.FeistelQuotient
 open Cslib.DataStructure.Dictionary.SuccinctBucket
 open Cslib.DataStructure.Dictionary.SuccinctWhp
@@ -66,25 +67,6 @@ attribute [local simp] clientResult_pure_whp clientState_pure_whp
       bufReadItemPairRtProg (rt, id)
   else
     pure (0, (0, 0))
-
-private theorem bufCheckSlotLeafRtProg_eq (d : (BufRt × ℕ) × ℕ) :
-    bufCheckSlotLeafRtProg d = (do
-      let rt := d.1.1
-      let id ← pure d.1.2
-      let leaf ← pure d.2
-      let idxLI ← pure (4 * leaf + 2)
-      let li ← readPackedGenProg (((brBase rt, brOffMeta rt), (brGBits rt, brW rt)), idxLI)
-      let id1 ← pure (id + 1)
-      if li = id1 then
-        let idxAct ← pure (4 * leaf + 3)
-        let act ← readPackedGenProg (((brBase rt, brOffMeta rt), (brGBits rt, brW rt)), idxAct)
-        if act = 0 then
-          pure (0, (0, 0))
-        else
-          bufReadItemPairRtProg (rt, id)
-      else
-        pure (0, (0, 0))) := by
-  unfold bufCheckSlotLeafRtProg; rfl
 
 private theorem realizes_bufCheckSlotLeafRt :
     Realizes .exact bufCheckSlotLeafRtProg
@@ -128,19 +110,6 @@ private theorem realizes_bufCheckSlotLeafRt :
     bufCheckSlotLeafRtProg ((rt, id), leaf)
   else
     pure (0, (0, 0))
-
-private theorem bufCheckSlotInBoundsRtProg_eq (d : BufRt × ℕ) :
-    bufCheckSlotInBoundsRtProg d = (do
-      let rt := d.1
-      let id ← pure d.2
-      let leaf ← readPackedGenProg (((brBase rt, brOffItems rt), (brGBits rt, brW rt)), id)
-      let addrNA ← pure (brBase rt + brHdrNA rt)
-      let na ← Memory.read addrNA
-      if leaf < na then
-        bufCheckSlotLeafRtProg ((rt, id), leaf)
-      else
-        pure (0, (0, 0))) := by
-  unfold bufCheckSlotInBoundsRtProg; rfl
 
 private theorem realizes_bufCheckSlotInBoundsRt :
     Realizes .exact bufCheckSlotInBoundsRtProg
@@ -202,149 +171,41 @@ theorem bufCheckSlotGenProg_spec {c U V w n_max base ep id : ℕ}
        | some (b, loc) => (1, (b, loc))) ∧
     memoryCost prog s ≤ 12 ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
-  have hth := henv.2.2.2.1
   have hw := henv.2.1
-  obtain ⟨hna_lt_sp, hia_lt_sp, _, hm_seg, hi_seg⟩ := rt_seg_le c U V w n_max base ep hep
-  obtain ⟨hrt_st, hrt_res, hrt_mc, hrt_vp⟩ := mkBufRtGenProg_spec (c := c) (U := U) (V := V)
-    (w := w) (n_max := n_max) (base := base) (ep := ep) hth s
+  obtain ⟨hna_lt_sp, hia_lt_sp, -, hm_seg, hi_seg⟩ := rt_seg_le c U V w n_max base ep hep
   obtain ⟨hna_max, hia_le, hmem_na, hmem_ia, -, -, hrep_meta, hrep_items⟩ :=
     bufTrieMemRep_iff_rt.mp hrep
-  set rt := mkBufRt c U V w n_max base ep
-  unfold bufCheckSlotGenProg
+  -- Every run builds the table layout and reads `itemAlloc` first.
+  have hrt := CostBoundedStep.of (mkBufRtGenProg_spec (c := c) (U := U) (V := V) (w := w)
+    (n_max := n_max) (base := base) (ep := ep) henv.2.2.2.1 s)
+  have hia := CostBoundedStep.memRead (w := w) hia_lt_sp hmem_ia
+  unfold bufCheckSlotGenProg bufCheckSlotInBoundsRtProg bufCheckSlotLeafRtProg
   simp only [pure_bind]
-  dsimp only [bufCheckSlot]
   by_cases hid : id < tr.itemAlloc
-  · obtain ⟨hlf_r, hb_r, hloc_r⟩ := hrep_items id hid
-    set leaf := tr.itemLeaf id
-    have hid6 : id < 6 * qEpochWhp n_max + 6 := by omega
-    have hidB : brQEp rt + id < 6 * qEpochWhp n_max + 6 := by dsimp [rt, mkBufRt, brQEp]; omega
-    have hidL : 2 * brQEp rt + id < 6 * qEpochWhp n_max + 6 := by dsimp [rt, mkBufRt, brQEp]; omega
-    refine ⟨?_, ?_, ?_, ?_⟩
-    · rw [clientState_bind, hrt_st, hrt_res,
-        clientState_bind, clientState_memRead, clientResult_memRead,
-        show brBase rt = base from rfl, hmem_ia, ite_eq_left hid, bufCheckSlotInBoundsRtProg_eq]
-      simp only [pure_bind]
-      rw [clientState_bind, clientState_readPackedGen,
-        clientResult_readPackedGen, clientState_bind, clientState_memRead,
-        clientResult_memRead]
-      split_ifs with h1
-      · rw [bufCheckSlotLeafRtProg_eq]
-        simp only [pure_bind]
-        rw [clientState_bind, clientState_readPackedGen]
-        split_ifs with h2
-        · rw [clientState_bind, clientState_readPackedGen]
-          split_ifs with h3
-          · rfl
-          · rw [bufReadItemPairRtProg_eq]
-            simp only [pure_bind]
-            rw [clientState_bind, clientState_readPackedGen,
-              clientState_bind, clientState_readPackedGen]
-            rfl
-        · rfl
-      · rfl
-    · rw [clientResult_bind, hrt_st, hrt_res,
-        clientResult_bind, clientState_memRead, clientResult_memRead,
-        show brBase rt = base from rfl, hmem_ia, ite_eq_left hid, ite_eq_left hid,
-        bufCheckSlotInBoundsRtProg_eq]
-      simp only [pure_bind]
-      rw [clientResult_bind, clientState_readPackedGen,
-        clientResult_readPackedGen, clientResult_bind, clientState_memRead,
-        clientResult_memRead, show brBase rt = base from rfl,
-        show brGBits rt = globalPtrBits n_max from rfl,
-        show brW rt = w from rfl, hlf_r, hmem_na]
-      by_cases hlf_lt : leaf < tr.nodeAlloc
-      · rw [ite_eq_left hlf_lt, bufCheckSlotLeafRtProg_eq]
-        simp only [pure_bind]
-        rw [clientResult_bind, clientState_readPackedGen,
-          clientResult_readPackedGen, show brBase rt = base from rfl,
-          show brGBits rt = globalPtrBits n_max from rfl, show brW rt = w from rfl]
-        obtain ⟨hli_eq, hact_eq⟩ := hrep_meta leaf hlf_lt
-        rw [hli_eq]
-        by_cases hli_id : tr.nodeLeafItem leaf = id + 1
-        · rw [ite_eq_left hli_id, clientResult_bind, clientState_readPackedGen,
-            clientResult_readPackedGen, hact_eq (by omega)]
-          by_cases hact0 : tr.nodeActive leaf = 0
-          · simp [hli_id, hact0]
-          · simp only [hli_id, hact0, ne_eq, not_false_eq_true, and_self, ↓reduceIte]
-            rw [bufReadItemPairRtProg_eq]
-            simp only [pure_bind, clientResult_bind,
-              clientResult_readPackedGen, StateTransitionSpec.clientResult_pure]
-            exact Prod.ext rfl (Prod.ext hb_r hloc_r)
-        · simp [hli_id]
-      · rw [ite_eq_right hlf_lt]
-        have hz := hv.bounds.2.1 leaf (Nat.not_lt.mp hlf_lt)
-        simp [leaf, hz]
-    · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-      rw [hrt_st, hrt_res, hrt_mc, clientState_memRead, clientResult_memRead,
-        show brBase rt = base from rfl, hmem_ia, memoryCost_memRead_and_write.1, ite_eq_left hid,
-        bufCheckSlotInBoundsRtProg_eq]
-      simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind,
-        memoryCost_readPackedGen, memoryCost_memRead_and_write.1]
-      split_ifs with h1
-      · rw [bufCheckSlotLeafRtProg_eq]
-        simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind,
-          memoryCost_readPackedGen]
-        split_ifs with h2
-        · simp only [memoryCost_bind, memoryCost_readPackedGen]
-          split_ifs with h3
-          · change 0 + (1 + (2 + (1 + (2 + (2 + 0))))) ≤ 12; omega
-          · rw [bufReadItemPairRtProg_eq]
-            simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind,
-              memoryCost_readPackedGen]
-            change 0 + (1 + (2 + (1 + (2 + (2 + (2 + (2 + 0))))))) ≤ 12; omega
-        · change 0 + (1 + (2 + (1 + (2 + 0)))) ≤ 12; omega
-      · change 0 + (1 + (2 + (1 + 0))) ≤ 12; omega
-    · refine validProg_bind hrt_vp ?_
-      rw [hrt_st, hrt_res]
-      refine validProg_bind (validProg_read hia_lt_sp) ?_
-      rw [clientState_memRead, clientResult_memRead, show brBase rt = base from rfl, hmem_ia,
-        ite_eq_left hid, bufCheckSlotInBoundsRtProg_eq]
-      simp only [pure_bind]
-      refine validProg_bind (validProg_readPacked hw hid6 hi_seg) ?_
-      rw [clientState_readPackedGen, clientResult_readPackedGen, show brBase rt = base from rfl,
-        show brGBits rt = globalPtrBits n_max from rfl, show brW rt = w from rfl, hlf_r]
-      refine validProg_bind (validProg_read hna_lt_sp) ?_
-      rw [clientState_memRead, clientResult_memRead, hmem_na]
-      split_ifs with hlf_lt
-      · rw [bufCheckSlotLeafRtProg_eq]
-        simp only [pure_bind]
-        refine validProg_bind
-          (validProg_readPacked hw (show 4 * leaf + 2 < 6 * maxTrieNodesWhp c n_max by omega)
-            hm_seg) ?_
-        rw [clientState_readPackedGen]
-        split_ifs with h2
-        · refine validProg_bind
-            (validProg_readPacked hw (show 4 * leaf + 3 < 6 * maxTrieNodesWhp c n_max by omega)
-              hm_seg) ?_
-          rw [clientState_readPackedGen]
-          split_ifs with h3
-          · exact validProg_pure _
-          · rw [bufReadItemPairRtProg_eq]
-            simp only [pure_bind]
-            refine validProg_bind (validProg_readPacked hw hidB hi_seg) ?_
-            rw [clientState_readPackedGen]
-            exact validProg_bind (validProg_readPacked hw hidL hi_seg) (validProg_pure _)
-        · exact validProg_pure _
-      · exact validProg_pure _
-  · refine ⟨?_, ?_, ?_, ?_⟩
-    · rw [clientState_bind, hrt_st, hrt_res,
-        clientState_bind, clientState_memRead, clientResult_memRead,
-        show brBase rt = base from rfl, hmem_ia, ite_eq_right hid]
-      rfl
-    · rw [clientResult_bind, hrt_st, hrt_res,
-        clientResult_bind, clientState_memRead, clientResult_memRead,
-        show brBase rt = base from rfl, hmem_ia, ite_eq_right hid, ite_eq_right hid]
-      rfl
-    · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-      rw [hrt_st, hrt_res, hrt_mc, clientState_memRead, clientResult_memRead,
-        show brBase rt = base from rfl, hmem_ia, memoryCost_memRead_and_write.1, ite_eq_right hid]
-      change 0 + (1 + 0) ≤ 12; omega
-    · refine validProg_bind hrt_vp ?_
-      rw [hrt_st, hrt_res]
-      refine validProg_bind (validProg_read hia_lt_sp) ?_
-      rw [clientState_memRead, clientResult_memRead, show brBase rt = base from rfl, hmem_ia,
-        ite_eq_right hid]
-      exact validProg_pure _
+  swap
+  · exact (hrt.bind (hia.bind (.if_neg hid (.pure s _)))).toSpec
+      (by simp [bufCheckSlot, hid]) (by norm_num)
+  obtain ⟨hlf_r, hb_r, hloc_r⟩ := hrep_items id hid
+  have hlf := CostBoundedStep.readPackedGen hw (show id < 6 * qEpochWhp n_max + 6 by omega)
+    hi_seg hlf_r
+  have hna := CostBoundedStep.memRead (w := w) hna_lt_sp hmem_na
+  by_cases hleaf : tr.itemLeaf id < tr.nodeAlloc
+  swap
+  · exact (hrt.bind (hia.bind (.if_pos hid (hlf.bind (hna.bind (.if_neg hleaf
+      (.pure s _))))))).toSpec
+      (by simp [bufCheckSlot, hid, hv.bounds.2.1 _ (Nat.not_lt.mp hleaf)]) (by norm_num)
+  obtain ⟨hli, hact⟩ := hrep_meta _ hleaf
+  -- The flag word is read raw; it is `nodeActive` once the slot check has passed.
+  refine (hrt.bind (hia.bind (.if_pos hid (hlf.bind (hna.bind (.if_pos hleaf
+    ((CostBoundedStep.readPackedGen hw (by omega) hm_seg hli).bind (.ite
+      ((CostBoundedStep.readPackedGen hw (by omega) hm_seg rfl).bind
+        (.ite ((CostBoundedStep.pure s _).mono (Nat.zero_le _))
+          (bufReadItemPairRtProg_step henv hep (by omega) hb_r hloc_r)))
+      ((CostBoundedStep.pure s _).mono (Nat.zero_le _)))))))))).toSpec ?_ (by norm_num)
+  by_cases hli1 : tr.nodeLeafItem (tr.itemLeaf id) = id + 1
+  · by_cases ha : tr.nodeActive (tr.itemLeaf id) = 0 <;>
+      simp [bufCheckSlot, hid, hli1, hact (by omega), ha]
+  · simp [bufCheckSlot, hid, hli1]
 
 theorem realizes_bufCheckSlotGen :
     Realizes .exact bufCheckSlotGenProg

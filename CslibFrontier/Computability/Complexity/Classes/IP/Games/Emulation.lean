@@ -499,7 +499,7 @@ theorem computableInPolyTime_shape {γ : Type} {encIn : γ ↪ List Bool}
     | .verifier => [(.verifier, B x * (y.2 + Z x) + B x), (.prover, B x + (y.2 + Z x))]
     | .prover => [(.prover, y.2)]
   have hf : ComputableInPolyTime (fun p : γ × (GamePlayer × ℕ) => stepFn p.1 p.2)
-      (encPair encIn (encPair encGamePlayer encUnary)) encGameShape :=
+      (encProd encIn (encProd encGamePlayer encUnary)) encGameShape :=
     GamePlayer.computableInPolyTime_cases (encOut := encGameShape)
       (f := fun (p : γ × (GamePlayer × ℕ)) (m : GamePlayer) => stepFn p.1 (m, p.2.2))
       (by fun_prop) (by dsimp only [stepFn]; fun_prop) (by dsimp only [stepFn]; fun_prop)
@@ -559,7 +559,7 @@ private theorem foldl_checkStep (par : CheckParam) (V : List Bool → Bool)
 private theorem computableInPolyTime_checkStep :
     ComputableInPolyTime
       (fun q : (CheckParam × CheckState) × (GamePlayer × ℕ) => checkStep q.1.1 q.1.2 q.2)
-      (encPair (encPair encCheckParam encCheckState) (encPair encGamePlayer encUnary))
+      (encProd (encProd encCheckParam encCheckState) (encProd encGamePlayer encUnary))
       encCheckState :=
   GamePlayer.computableInPolyTime_cases
     (m := fun q : (CheckParam × CheckState) × (GamePlayer × ℕ) => q.2.1)
@@ -590,7 +590,7 @@ theorem computableInPolyTime_check {γ : Type} {encIn : γ ↪ List Bool}
         (.const 8)
   have hspec := ComputableInPolyTime.foldlWith_spec
     (encP := encCheckParam) (encB := encCheckState)
-    (encA := encPair encGamePlayer encUnary) (encL := encGameShape)
+    (encA := encProd encGamePlayer encUnary) (encL := encGameShape)
     (par := fun x => { B := B x, Z := Z x, K := K x }) (list := g)
     (init := fun x => { κ := κ x, p := p x, w := w x, ok := true })
     (step := checkStep)
@@ -611,7 +611,7 @@ theorem computableInPolyTime_check {γ : Type} {encIn : γ ↪ List Bool}
     (fun x pre st hpre ⟨hκ', hp', hw'⟩ => by
       have htr : transcriptLength pre ≤ (encGameShape (g x)).length :=
         (transcriptLength_le_of_prefix hpre).trans (transcriptLength_le_length_encGameShape (g x))
-      simp only [encCheckState_apply, length_encPair, encUnary_apply, List.length_replicate,
+      simp only [encCheckState_apply, length_encProd, encUnary_apply, List.length_replicate,
         encBits_apply, encBool_apply, List.length_singleton]
       omega)
   have hst := hspec.1

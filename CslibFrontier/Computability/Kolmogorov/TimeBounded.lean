@@ -209,7 +209,7 @@ polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_universalTMRunFor :
     ComputableInPolyTime (fun pt : List Bool × ℕ => universalTMRunFor pt.1 pt.2)
-      (encPair encBits encUnary) (encOption encBits) := by
+      (encProd encBits encUnary) (encOption encBits) := by
   open ComputableInPolyTime in
   have hp := fst encBits encUnary
   have ht := snd encBits encUnary
@@ -228,7 +228,7 @@ theorem computableInPolyTime_universalTMRunFor :
 /-- `universalTMRunFor` is computable in Mathlib's sense (`Computable₂`). -/
 theorem computable_universalTMRunFor : Computable₂ universalTMRunFor :=
   computableInPolyTime_universalTMRunFor.isComputable.computable_option_bits
-    (computable_encPair Computable.id computable_encUnary)
+    (computable_encProd Computable.id computable_encUnary)
 
 private def universalTMEval (p : List Bool) : Part (List Bool) :=
   Nat.rfindOpt (universalTMRunFor p)

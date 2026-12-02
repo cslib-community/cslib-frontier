@@ -48,8 +48,8 @@ example {α β : Type} (a : α ↪ List Bool) (b : β ↪ List Bool)
     ComputableInPolyTime (Decoder.option D₁).decode encBits (encOption a) ∧
     (Decoder.pair Decoder.bool Decoder.bool).decode [] = (false, false) ∧
     (Decoder.pair Decoder.bool Decoder.bool).decode [true] = (false, false) ∧
-    (Decoder.pair D₁ D₂).decode (encPair a b x) = x ∧
-    ComputableInPolyTime (Decoder.pair D₁ D₂).decode encBits (encPair a b) ∧
+    (Decoder.pair D₁ D₂).decode (encProd a b x) = x ∧
+    ComputableInPolyTime (Decoder.pair D₁ D₂).decode encBits (encProd a b) ∧
     (∃ (u : Unit ↪ List Bool) (Du : Decoder u), ComputableInDegree Du.decode encBits u 0 0) := by
   refine ⟨rfl, rfl, rfl, (Decoder.option Decoder.bool).decode_enc (some bit),
     (Decoder.option D₁).computableInPolyTime, rfl, rfl, (Decoder.pair D₁ D₂).decode_enc x,

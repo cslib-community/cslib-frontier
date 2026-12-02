@@ -112,7 +112,8 @@ public theorem SavedGroups.position_lt_span {L m N Q : ℕ} {old μ : ℕ → �
     (Nat.count_mono_left fun k _ hkt => hkt.trans_le hk)
 
 /-- Decode the protected words at a tile's actual saved offsets. The decoded queries have
-exactly the original tile's finite request set, including when its span is empty. -/
+exactly the original tile's finite request set, including when its span is empty, and every
+request routed to the tile is decoded at its grouped position, in the tile's two bands. -/
 public theorem SavedGroups.decode_span {L m N t : ℕ} (hm : m ≤ L)
     (qs : List (Fin N × Fin N)) {old μ : ℕ → ℕ} (h : SavedGroups L m N qs.length old μ)
     (hvalues : ∀ i : Fin qs.length,
@@ -132,7 +133,13 @@ public theorem SavedGroups.decode_span {L m N t : ℕ} (hm : m ≤ L)
       ∃ queries : Fin (b - a) → OutStr L,
         (∀ i, μ (codeBase L m N qs.length + (a + i.val)) =
           (PrunedQuery.queryIndex (queries i)).val) ∧
-        Finset.univ.image queries = wantedStrings (MaskTable.layout hm) qs.toFinset T.1 T.2 := by
+        Finset.univ.image queries = wantedStrings (MaskTable.layout hm) qs.toFinset T.1 T.2 ∧
+        ∀ i : Fin qs.length, (Wanted.tileKey L m N ∘ Wanted.inputPairs qs) i.val = t →
+          ∃ k : Fin (b - a),
+            a + k.val =
+              CountingSort.position (Wanted.tileKey L m N ∘ Wanted.inputPairs qs) qs.length i ∧
+            queries k = outStrOfPos (MaskTable.layout hm) (qs.get i).1 (qs.get i).2 ∧
+            bandOf L m (qs.get i).1.val = t / B ∧ bandOf L m (qs.get i).2.val = t % B := by
   intro B T a b
   have hB : 0 < B := Nat.pos_of_ne_zero fun h₀ : numBands L m N = 0 => by simp [h₀] at ht
   have hT : T ∈ tiles L m N :=
@@ -152,30 +159,38 @@ public theorem SavedGroups.decode_span {L m N t : ℕ} (hm : m ≤ L)
   have hinput (i : Fin (b - a)) : μ (codeBase L m N qs.length + (a + i.val)) =
       (PrunedQuery.queryIndex (queries i)).val := by
     simp only [queries, PrunedQuery.queryIndex_queryAt]
-  refine ⟨hT, hnum, habQ, queries, hinput, ?_⟩
-  have hspan := Wanted.code_span_eq_wantedStrings hm qs old T hT hvalues hoffsets
   have ha : old (Wanted.offsetAddress L m N qs.length + t) = a := (h.offsets _ ht.le).symm
   have hb : old (Wanted.offsetAddress L m N qs.length + (t + 1)) = b := by
     simpa only [b, Nat.add_assoc] using (h.offsets (t + 1) ht).symm
-  rw [hnum, ha, hb] at hspan
   have hword (i : Fin (b - a)) : old (Wanted.codeAddress L m N qs.length + (a + i.val)) =
       (PrunedQuery.queryIndex (queries i)).val :=
     (h.codes _ (hpos i)).symm.trans (hinput i)
   have hinj : Function.Injective (fun v : OutStr L => (PrunedQuery.queryIndex v).val) :=
     fun u v he => by
       simpa only [PrunedQuery.queryAt_queryIndex] using congrArg PrunedQuery.queryAt (Fin.ext he)
-  apply Finset.image_injective hinj
-  rw [Finset.image_image, ← hspan]
-  ext word
-  simp only [Finset.mem_image, Function.comp_apply]
-  constructor
-  · rintro ⟨i, _, rfl⟩
-    exact ⟨a + i.val, Finset.mem_Ico.mpr ⟨Nat.le_add_right _ _, by have hi := i.isLt; lia⟩,
-      hword i⟩
-  · rintro ⟨j, hj, rfl⟩
-    obtain ⟨hlo, hhi⟩ := Finset.mem_Ico.mp hj
-    let i : Fin (b - a) := ⟨j - a, by lia⟩
-    refine ⟨i, Finset.mem_univ _, ?_⟩
-    rw [← hword i, show a + i.val = j from Nat.add_sub_of_le hlo]
+  refine ⟨hT, hnum, habQ, queries, hinput, ?_, fun i hkey => ?_⟩
+  · have hspan := Wanted.code_span_eq_wantedStrings hm qs old T hT hvalues hoffsets
+    rw [hnum, ha, hb] at hspan
+    apply Finset.image_injective hinj
+    rw [Finset.image_image, ← hspan]
+    ext word
+    simp only [Finset.mem_image, Function.comp_apply]
+    constructor
+    · rintro ⟨i, _, rfl⟩
+      exact ⟨a + i.val, Finset.mem_Ico.mpr ⟨Nat.le_add_right _ _, by have hi := i.isLt; lia⟩,
+        hword i⟩
+    · rintro ⟨j, hj, rfl⟩
+      obtain ⟨hlo, hhi⟩ := Finset.mem_Ico.mp hj
+      let i : Fin (b - a) := ⟨j - a, by lia⟩
+      refine ⟨i, Finset.mem_univ _, ?_⟩
+      rw [← hword i, show a + i.val = j from Nat.add_sub_of_le hlo]
+  · let p := CountingSort.position (Wanted.tileKey L m N ∘ Wanted.inputPairs qs) qs.length i
+    have hspan := (CountingSort.position_mem_iff _ i.isLt t).mpr hkey
+    rw [← hoffsets t ht.le, ← hoffsets (t + 1) ht, ha, hb] at hspan
+    let k : Fin (b - a) := ⟨p - a, by lia⟩
+    have hak : a + k.val = p := Nat.add_sub_of_le hspan.1
+    refine ⟨k, hak, hinj ((hword k).symm.trans ?_), (Wanted.tileKey_eq_iff hm _ _ T hT).mp ?_⟩
+    · rw [hak, hvalues i]
+    · simpa only [Function.comp_apply, Wanted.inputPairs_get, hnum] using hkey
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.QueriedProduct

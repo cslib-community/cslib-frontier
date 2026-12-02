@@ -148,19 +148,8 @@ theorem range_eq (h : IsWF t tr) (lo hi : α) :
 omit [LinearOrder α] in
 /-- An occupied tree has no empty leaf when `2 ≤ t`. -/
 theorem Occupied.ne_nil_of_mem_leaves (ht : 2 ≤ t) (ho : Occupied t tr) :
-    ∀ l ∈ tr.leaves, l ≠ [] := by
-  induction tr with
-  | leaf entries =>
-    have := ho.le_width
-    simp only [leaves_leaf, List.mem_singleton, width_leaf] at *
-    rintro _ rfl
-    exact List.ne_nil_of_length_pos (by omega)
-  | node first rest ih₁ ih₂ =>
-    simp only [leaves_node, leavesRest_eq_flatMap, List.mem_append, List.mem_flatMap]
-    rintro l (hl | ⟨e, he, hl⟩)
-    · exact ih₁ ho.first l hl
-    · exact ih₂ e he
-        (ho.of_mem_children (List.mem_cons_of_mem _ (List.mem_map_of_mem he))) l hl
+    ∀ l ∈ tr.leaves, l ≠ [] :=
+  fun l hl => List.ne_nil_of_length_pos (by have := ho.le_length_of_mem_leaves l hl; omega)
 
 /-- On a well-formed tree, the output of a range query is the restriction of a contiguous run of
 leaves in which every leaf contributes and every leaf other than the first and last is returned

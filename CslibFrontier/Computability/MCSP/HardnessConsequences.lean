@@ -123,38 +123,38 @@ open Filter _root_.Turing _root_.Turing.MultiTapeTM Circuits Circuits.Boolean
 private def decodePair (w : List Bool) : List Bool × List Bool :=
   (undelimit w, dropDelimited w)
 
-/-- `decodePair` is a left inverse of `encPair encBits encBits`. -/
-private theorem decodePair_encPair (p : List Bool × List Bool) :
-    decodePair (encPair encBits encBits p) = p :=
+/-- `decodePair` is a left inverse of `encProd encBits encBits`. -/
+private theorem decodePair_encProd (p : List Bool × List Bool) :
+    decodePair (encProd encBits encBits p) = p :=
   Prod.ext (by simp [decodePair]) (by simp [decodePair])
 
 /-- `decodePair` is computable in polynomial time. -/
 private theorem computableInPolyTime_decodePair :
-    ComputableInPolyTime decodePair encBits (encPair encBits encBits) :=
+    ComputableInPolyTime decodePair encBits (encProd encBits encBits) :=
   ComputableInPolyTime.undelimit.prod ComputableInPolyTime.dropDelimited
 
 /-- Re-encoding `decodePair w` increases the word length by at most `1`. -/
-private theorem length_encPair_decodePair_le :
-    ∀ w : List Bool, (encPair encBits encBits (decodePair w)).length ≤ w.length + 1
+private theorem length_encProd_decodePair_le :
+    ∀ w : List Bool, (encProd encBits encBits (decodePair w)).length ≤ w.length + 1
   | [] => by simp [decodePair]
   | [false] => by simp [decodePair]
   | [true] => by simp [decodePair]
   | false :: b :: v => by simp [decodePair]
   | true :: b :: v => by
-    have ih := length_encPair_decodePair_le v
+    have ih := length_encProd_decodePair_le v
     enc_len [decodePair, undelimit_true_cons_cons, dropDelimited_true_cons_cons] at ih ⊢
 
-/-- If `EXP encBits ⊆ PPolyOn encBits`, then `EXP` on paired bitstrings `encPair encBits encBits`
-also lies in `PPolyOn (encPair encBits encBits)`. -/
-private theorem EXP_encPair_subset_PPolyOn_of_EXP_subset_PPoly
+/-- If `EXP encBits ⊆ PPolyOn encBits`, then `EXP` on paired bitstrings `encProd encBits encBits`
+also lies in `PPolyOn (encProd encBits encBits)`. -/
+private theorem EXP_encProd_subset_PPolyOn_of_EXP_subset_PPoly
     (hEXP : EXP encBits ⊆ PPolyOn encBits) :
-    EXP (encPair encBits encBits) ⊆ PPolyOn (encPair encBits encBits) := by
+    EXP (encProd encBits encBits) ⊆ PPolyOn (encProd encBits encBits) := by
   intro L hL
   obtain ⟨k, hk⟩ := mem_EXP_iff.mp hL
-  have hk' : L ∈ DTIME (encPair encBits encBits) fun m => 2 ^ m ^ (k + 1) :=
+  have hk' : L ∈ DTIME (encProd encBits encBits) fun m => 2 ^ m ^ (k + 1) :=
     DTIME_mono_of_eventually_le (eventually_atTop.mpr ⟨1, fun m hm =>
       Nat.pow_le_pow_right (by norm_num) (Nat.pow_le_pow_right hm (Nat.le_succ k))⟩) hk
-  have hdecO : ComputableInO decodePair encBits (encPair encBits encBits)
+  have hdecO : ComputableInO decodePair encBits (encProd encBits encBits)
       (fun w => w.length + w.length) (fun w => w.length + w.length) := by
     unfold decodePair; fun_prop
   have hpre : decodePair ⁻¹' L ∈ DTIME encBits fun n => 2 ^ (n + 1) ^ (k + 1) := by
@@ -162,19 +162,19 @@ private theorem EXP_encPair_subset_PPolyOn_of_EXP_subset_PPoly
     set n := w.length
     have h₁ : n + 1 ≤ 2 ^ (n + 1) ^ (k + 1) :=
       (Nat.le_self_pow (by omega) (n + 1)).trans Nat.lt_two_pow_self.le
-    have h₄ : 2 ^ (encPair encBits encBits (decodePair w)).length ^ (k + 1) ≤
+    have h₄ : 2 ^ (encProd encBits encBits (decodePair w)).length ^ (k + 1) ≤
         2 ^ (n + 1) ^ (k + 1) :=
       Nat.pow_le_pow_right (by norm_num)
-        (Nat.pow_le_pow_left (length_encPair_decodePair_le w) (k + 1))
-    change n + n + 2 ^ (encPair encBits encBits (decodePair w)).length ^ (k + 1) ≤
+        (Nat.pow_le_pow_left (length_encProd_decodePair_le w) (k + 1))
+    change n + n + 2 ^ (encProd encBits encBits (decodePair w)).length ^ (k + 1) ≤
       3 * 2 ^ (n + 1) ^ (k + 1) + 3
     omega
   have hpre_PPoly : decodePair ⁻¹' L ∈ PPolyOn encBits :=
     hEXP (DTIME_two_pow_subset_EXP (by fun_prop) hpre)
   exact PolyTimeReducible.mem_PPolyOn
-    ⟨encPair encBits encBits, .of_eq fun _ => rfl, fun p => by
-      change p ∈ L ↔ decodePair (encPair encBits encBits p) ∈ L
-      rw [decodePair_encPair]⟩ hpre_PPoly
+    ⟨encProd encBits encBits, .of_eq fun _ => rfl, fun p => by
+      change p ∈ L ↔ decodePair (encProd encBits encBits p) ∈ L
+      rw [decodePair_encProd]⟩ hpre_PPoly
 
 end Cslib.Complexity
 
@@ -259,31 +259,31 @@ theorem computableInPolyTime_boundedMCSPSearch {γ : Type} {encIn : γ ↪ List 
     unfold size_T
     fun_prop
   have hbudget_T (p : γ × List Bool) :
-      2 ^ m p.1 * (2 * m p.1 + 1) ≤ size_T (encPair encIn encBits p).length := by
+      2 ^ m p.1 * (2 * m p.1 + 1) ≤ size_T (encProd encIn encBits p).length := by
     set lenT := (T p.1).length
-    have hlen_p : (encIn p.1).length ≤ (encPair encIn encBits p).length :=
-      length_le_encPair_left encIn encBits p
-    have hlenT_le : lenT + 1 ≤ c_T * ((encPair encIn encBits p).length + 1) ^ d_T + 1 := by
+    have hlen_p : (encIn p.1).length ≤ (encProd encIn encBits p).length :=
+      length_le_encProd_left encIn encBits p
+    have hlenT_le : lenT + 1 ≤ c_T * ((encProd encIn encBits p).length + 1) ^ d_T + 1 := by
       calc lenT + 1
           ≤ c_T * ((encIn p.1).length + 1) ^ d_T + 1 := Nat.add_le_add_right (hT_len p.1) 1
-        _ ≤ c_T * ((encPair encIn encBits p).length + 1) ^ d_T + 1 := by gcongr
+        _ ≤ c_T * ((encProd encIn encBits p).length + 1) ^ d_T + 1 := by gcongr
     calc 2 ^ m p.1 * (2 * m p.1 + 1)
         ≤ 2 * (lenT + 1) ^ 2 := two_pow_mul_le_of_le_log le_rfl
-      _ ≤ 2 * (c_T * ((encPair encIn encBits p).length + 1) ^ d_T + 1) ^ 2 := by gcongr
+      _ ≤ 2 * (c_T * ((encProd encIn encBits p).length + 1) ^ d_T + 1) ^ 2 := by gcongr
   have haccept : ComputableInPolyTime
       (fun q : ((γ × List Bool) × List Bool) × Bool =>
         q.2 == tableValue (T q.1.1.1) q.1.2)
-      (encPair (encPair (encPair encIn encBits) encBits) encBool) encBool := by
+      (encProd (encProd (encProd encIn encBits) encBits) encBool) encBool := by
     have hval : ComputableInPolyTime
         (fun q : ((γ × List Bool) × List Bool) × Bool => tableValue (T q.1.1.1) q.1.2)
-        (encPair (encPair (encPair encIn encBits) encBits) encBool) encBool :=
+        (encProd (encProd (encProd encIn encBits) encBits) encBool) encBool :=
       computableInPolyTime_tableValue.comp
         ((hT.comp (fst _ _).fst'.fst').prod (fst _ _).snd')
     exact (snd _ _).beq hval
   have hcheck : ComputableInPolyTime
       (fun p : γ × List Bool =>
         checkCertificate (fun y out => out == tableValue (T p.1) y) (m p.1) (S p.1) p.2)
-      (encPair encIn encBits) encBool :=
+      (encProd encIn encBits) encBool :=
     computableInPolyTime_checkCertificate
       (hm.comp (fst _ _)) (hS.comp (fst _ _)) (snd _ _)
       hsize_T hbudget_T haccept
@@ -361,8 +361,8 @@ theorem NEXP_subset_EXP_of_MCSP_npHard_of_EXP_subset_PPoly
   let z (x : List Bool) : List Bool := delimit x ++ List.replicate (2 ^ f x.length) true
   have hR_pair : ComputableInPolyTime
       (fun w : List Bool => (List.ofFn (R w).table, (R w).threshold))
-      encBits (encPair encBits encNat) :=
-    hR.of_enc_eq (encD := encPair encBits encNat) fun _ => rfl
+      encBits (encProd encBits encNat) :=
+    hR.of_enc_eq (encD := encProd encBits encNat) fun _ => rfl
   have hR_table : ComputableInPolyTime (fun w : List Bool => List.ofFn (R w).table)
       encBits encBits :=
     (ComputableInPolyTime.fst encBits encNat).comp hR_pair
@@ -371,7 +371,7 @@ theorem NEXP_subset_EXP_of_MCSP_npHard_of_EXP_subset_PPoly
     (ComputableInPolyTime.snd encBits encNat).comp hR_pair
   let B_bit : Set (List Bool × List Bool) :=
     {q : List Bool × List Bool | tableValue (List.ofFn (R q.1).table) q.2 = true}
-  have hB_bit : B_bit ∈ P (encPair encBits encBits) :=
+  have hB_bit : B_bit ∈ P (encProd encBits encBits) :=
     ⟨fun q => tableValue (List.ofFn (R q.1).table) q.2,
       computableInPolyTime_tableValue.comp
         ((hR_table.comp (ComputableInPolyTime.fst encBits encBits)).prod
@@ -379,9 +379,9 @@ theorem NEXP_subset_EXP_of_MCSP_npHard_of_EXP_subset_PPoly
       fun _ => Iff.rfl⟩
   let L_pad : Set (List Bool × List Bool) :=
     (fun p : List Bool × List Bool => (z p.1, p.2)) ⁻¹' B_bit
-  have hL_pad_EXP : L_pad ∈ EXP (encPair encBits encBits) :=
+  have hL_pad_EXP : L_pad ∈ EXP (encProd encBits encBits) :=
     preimage_pad_prod_id_mem_EXP (enc := encBits) hB_bit hf
-  obtain ⟨M, hM_PPoly, hM⟩ := EXP_encPair_subset_PPolyOn_of_EXP_subset_PPoly hEXP hL_pad_EXP
+  obtain ⟨M, hM_PPoly, hM⟩ := EXP_encProd_subset_PPolyOn_of_EXP_subset_PPoly hEXP hL_pad_EXP
   obtain ⟨c_R, d_R, hR_len⟩ := hR.polyBounded_length.exists_le
   simp only [encBits_apply] at hR_len
   obtain ⟨c_M, d_M, hM_size⟩ := polynomiallyBounded_iff_le.mp hM_PPoly
@@ -415,7 +415,7 @@ theorem NEXP_subset_EXP_of_MCSP_npHard_of_EXP_subset_PPoly
           (substitute (prependInputs a_frame) y) := by
       funext y
       have hMx := hM (x, List.ofFn y)
-      rw [encPair_apply, encBits_apply] at hMx
+      rw [encProd_apply, encBits_apply] at hMx
       rw [Bool.eq_iff_iff, ← tableValue_ofFn, Language.slice_eq_true_iff,
         substitute_prependInputs, List.ofFn_fin_append, ha_frame]
       exact hMx
@@ -449,8 +449,8 @@ theorem NEXP_subset_EXP_of_MCSP_npHard_of_EXP_subset_PPoly
     {p : List Bool × ℕ |
       boundedMCSPSearch (List.ofFn (R p.1).table)
         (min (s_bound (undelimit p.1).length) (R p.1).threshold) p.2 = true}
-  have hB_search : B_search ∈ P (encPair encBits encUnary) := by
-    let encIn := encPair encBits encUnary
+  have hB_search : B_search ∈ P (encProd encBits encUnary) := by
+    let encIn := encProd encBits encUnary
     have hundelimit_len : ComputableInPolyTime (fun p : List Bool × ℕ => (undelimit p.1).length)
         encIn encUnary :=
       ComputableInPolyTime.length_bits.comp

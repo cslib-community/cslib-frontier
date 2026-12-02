@@ -89,6 +89,7 @@ variable {N L : Language} {α : Type*}
 theorem isQF_const (b : Bool) : (const b : ProjectionFormula N L α).IsQF :=
   trivial
 
+@[aesop safe apply (rule_sets := [FirstOrder])]
 theorem isQF_posLit {r : ℕ} (R : L.Relations r) (args : Fin r → α) :
     (posLit R args : ProjectionFormula N L α).IsQF :=
   trivial
@@ -107,29 +108,29 @@ section Realize
 
 variable {M : Type*} [N.Structure M] [L.Structure M]
 
-@[simp]
+@[simp, fo_realize]
 theorem realize_const_true (x : α → M) :
     (const true : ProjectionFormula N L α).toFormula.Realize x := by
   simp [const, realize_toFormula_leaf, InputLiteral.realize_const]
 
-@[simp]
+@[simp, fo_realize]
 theorem realize_const_false (x : α → M) :
     ¬ (const false : ProjectionFormula N L α).toFormula.Realize x := by
   simp [const, realize_toFormula_leaf, InputLiteral.realize_const]
 
-@[simp]
+@[simp, fo_realize]
 theorem realize_posLit {r : ℕ} (R : L.Relations r) (args : Fin r → α) (x : α → M) :
     (posLit R args : ProjectionFormula N L α).toFormula.Realize x ↔
       RelMap R (fun i => x (args i)) := by
   rw [posLit, realize_toFormula_leaf, InputLiteral.realize_rel_false]
 
-@[simp]
+@[simp, fo_realize]
 theorem realize_negLit {r : ℕ} (R : L.Relations r) (args : Fin r → α) (x : α → M) :
     (negLit R args : ProjectionFormula N L α).toFormula.Realize x ↔
       ¬ RelMap R (fun i => x (args i)) := by
   rw [negLit, realize_toFormula_leaf, InputLiteral.realize_rel_true]
 
-@[simp]
+@[simp, fo_realize]
 theorem realize_guardAnd (g : N.Formula α) (p : ProjectionFormula N L α) (x : α → M) :
     (guardAnd g p).toFormula.Realize x ↔ g.Realize x ∧ p.toFormula.Realize x := by
   rw [guardAnd, realize_toFormula_branch, realize_toFormula_leaf, InputLiteral.realize_const]
@@ -194,26 +195,26 @@ theorem zero_ne_maxFin : (0 : Fin n) ≠ maxFin n := by
   have := (Fact.out : 2 ≤ n)
   exact Fin.ne_of_val_ne (by dsimp [maxFin]; omega)
 
-@[simp]
+@[simp, fo_realize]
 theorem realize_varEq (a b : α) (v : α → Fin n) :
     (varEq a b).Realize v ↔ v a = v b := by
   simp [varEq]
 
-@[simp]
+@[simp, fo_realize]
 theorem realize_isZero (a : α) (v : α → Fin n) :
     (isZero a).Realize v ↔ v a = 0 := by
   rw [isZero, Formula.realize_equal, Term.realize_var]
   exact ⟨fun h => Fin.ext ((congrArg Fin.val h).trans (realize_zero_val v)),
     fun h => h ▸ Fin.ext (realize_zero_val v).symm⟩
 
-@[simp]
+@[simp, fo_realize]
 theorem realize_isMax (a : α) (v : α → Fin n) :
     (isMax a).Realize v ↔ v a = maxFin n := by
   rw [isMax, Formula.realize_equal, Term.realize_var]
   exact ⟨fun h => Fin.ext ((congrArg Fin.val h).trans (realize_max_val v)),
     fun h => h ▸ Fin.ext (realize_max_val v).symm⟩
 
-@[simp]
+@[simp, fo_realize]
 theorem realize_varSucc (a b : α) (v : α → Fin n) :
     (varSucc a b).Realize v ↔ (v a).val + 1 = (v b).val := by
   simp [varSucc]
@@ -234,6 +235,14 @@ def tupleStructure (I : FullTupleInterpretation L L' k) (M : Ordered.Structure L
     L'.Structure (Fin k → Fin M.size) where
   funMap f := isEmptyElim f
   RelMap R u := (I.rel R).Realize (fun p => u p.1 p.2)
+
+/-- An output relation holds in `I.tupleStructure M` iff its defining formula holds on the tuples.
+-/
+@[fo_realize]
+theorem relMap_tupleStructure (I : FullTupleInterpretation L L' k) (M : Ordered.Structure L)
+    {r : ℕ} (R : L'.Relations r) (u : Fin r → Fin k → Fin M.size) :
+    (I.tupleStructure M).RelMap R u ↔ (I.rel R).Realize (fun p => u p.1 p.2) :=
+  Iff.rfl
 
 /-- Isomorphism of `L'`-structures between `Fin k → Fin M.size` (with `I.tupleStructure M`) and
 the canonical ordered image `I.toDomainInterpretation.map _ M`. -/
@@ -265,9 +274,8 @@ theorem relMap_tupleStructure_ofQFProjection
     (q : ∀ {r : ℕ}, L'.Relations r → ProjectionFormula qfNumericLanguage L (Fin r × Fin k))
     (M : Ordered.Structure L) {r : ℕ} (R : L'.Relations r) (u : Fin r → Fin k → Fin M.size) :
     ((ofQFProjection q).tupleStructure M).RelMap R u ↔
-      (q R).toFormula.Realize (fun p => u p.1 p.2) := by
-  change ((ofQFProjection q).rel R).Realize (fun p => u p.1 p.2) ↔ _
-  rw [realize_rel_ofQFProjection, ProjectionFormula.realize_toFormula]
+      (q R).toFormula.Realize (fun p => u p.1 p.2) :=
+  realize_rel_ofQFProjection_toFormula q R _
 
 /-- Membership of `I.toDomainInterpretation.map hI M` in the ordered query of an isomorphism-closed
 class `S` is equivalent to membership of `(Fin k → Fin M.size)` with `I.tupleStructure M`. -/
@@ -302,7 +310,7 @@ theorem mkTagged_tag {n d m : ℕ} [Fact (2 ≤ n)] (bs : Fin d → Bool) (paylo
     mkTagged bs payload (Fin.castAdd m i) = (if bs i then QFNumeric.maxFin n else 0) :=
   Fin.append_left _ _ i
 
-@[simp]
+@[simp, fo_realize]
 theorem mkTagged_payload {n d m : ℕ} [Fact (2 ≤ n)] (bs : Fin d → Bool) (payload : Fin m → Fin n)
     (j : Fin m) :
     mkTagged bs payload (Fin.natAdd d j) = payload j :=
@@ -361,6 +369,7 @@ noncomputable def hasBinaryTag {r d : ℕ} (m : ℕ) (bs : Fin d → Bool) (a : 
     if bs i then QFNumeric.isMax (a, Fin.castAdd m i)
     else QFNumeric.isZero (a, Fin.castAdd m i)
 
+@[aesop safe apply (rule_sets := [FirstOrder])]
 theorem isQF_hasBinaryTag {r d : ℕ} (m : ℕ) (bs : Fin d → Bool) (a : Fin r) :
     (hasBinaryTag m bs a).IsQF := by
   refine Formula.isQF_iInf _ fun i => ?_
@@ -368,7 +377,7 @@ theorem isQF_hasBinaryTag {r d : ℕ} (m : ℕ) (bs : Fin d → Bool) (a : Fin r
   · exact QFNumeric.isQF_isMax _
   · exact QFNumeric.isQF_isZero _
 
-@[simp]
+@[simp, fo_realize]
 theorem realize_hasBinaryTag {n r d : ℕ} [Fact (2 ≤ n)] (m : ℕ) (bs : Fin d → Bool) (a : Fin r)
     (x : Fin r × Fin (d + m) → Fin n) :
     (hasBinaryTag m bs a).Realize x ↔ MatchBinaryTag bs (fun j => x (a, j)) := by

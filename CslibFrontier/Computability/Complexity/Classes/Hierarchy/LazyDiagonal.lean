@@ -118,7 +118,7 @@ agree with a member of `NTIME encBits T` on all long enough inputs. -/
 theorem exists_length_ge_lazyLanguage_disagree {β : List Bool → List Bool → ℕ} {L H T : ℕ → ℕ}
     (hL : ∀ c, ∃ M, ∀ m, M ≤ m → c * T m + c ≤ L m)
     (hβ : ∀ c₂, ∃ M, ∀ y v : List Bool, M ≤ y.length → v.length = L y.length →
-      c₂ * ((encPair encBits encBits (y, v)).length + 1) ≤ β y v)
+      c₂ * ((encProd encBits encBits (y, v)).length + 1) ≤ β y v)
     (hH : ∀ P, P + 1 < 2 ^ H P) {B : Set (List Bool)} (hB : B ∈ NTIME encBits T) (N₀ : ℕ) :
     ∃ y : List Bool, N₀ ≤ y.length ∧ ¬ (y ∈ lazyLanguage β L H ↔ y ∈ B) := by
   by_contra hcon
@@ -135,7 +135,7 @@ theorem exists_length_ge_lazyLanguage_disagree {β : List Bool → List Bool →
   have hsim (y v : List Bool) (hy : M ≤ y.length) (hv : v.length = L y.length) :
       lazyAccepts β code y v = V (y, v) := by
     obtain ⟨hhalt, hout⟩ := (htm (y, v)).runFrom_of_le (hM₂ y v (by omega) hv)
-    simp only [encPair_apply, encBits_apply, encBool_apply] at hhalt hout
+    simp only [encProd_apply, encBits_apply, encBool_apply] at hhalt hout
     rw [lazyAccepts, hcode, decodeDesc_eDesc, universal_desc, hout]
     simp only [List.map_cons, List.map_nil, Cfg.Halted] at hhalt ⊢
     rw [hhalt]
@@ -209,7 +209,7 @@ of `Cslib.Complexity.exists_verifier_of_mem_NTIME`, and every interval is nonemp
 theorem lazyLanguage_notMem_NTIME {β : List Bool → List Bool → ℕ} {L H T : ℕ → ℕ}
     (hL : ∀ c, ∃ M, ∀ m, M ≤ m → c * T m + c ≤ L m)
     (hβ : ∀ c₂, ∃ M, ∀ y v : List Bool, M ≤ y.length → v.length = L y.length →
-      c₂ * ((encPair encBits encBits (y, v)).length + 1) ≤ β y v)
+      c₂ * ((encProd encBits encBits (y, v)).length + 1) ≤ β y v)
     (hH : ∀ P, P + 1 < 2 ^ H P) :
     lazyLanguage β L H ∉ NTIME encBits T := fun hD =>
   let ⟨_, _, hy⟩ := exists_length_ge_lazyLanguage_disagree hL hβ hH hD 0

@@ -219,11 +219,11 @@ example :
       (prgFromPRFReduction (fun _ => 2) (fun n => n + 1) (fun n => n + 1) twoWordPts
         (fun _ _ => pure false)) := by
   have hzero :
-      IsPPTOn (encPair encUnary encBits) encBool
+      IsPPTOn (encProd encUnary encBits) encBool
         (fun p : ℕ × List Bool => (fun (_ : ℕ) (_ : List Bool) => pure false) p.1 p.2) :=
     (ComputableInPolyTime.const false :
       ComputableInPolyTime (fun _ : ℕ × List Bool => false)
-        (encPair encUnary encBits) encBool).isPPTOn
+        (encProd encUnary encBits) encBool).isPPTOn
   exact isOraclePPT_prgFromPRFReduction hx_twoWordPts (by fun_prop) hzero
 
 -- Instantiating `PseudorandomFunctionOver.toPRG` yields a `PseudorandomGenerator` of

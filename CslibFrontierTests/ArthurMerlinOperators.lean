@@ -24,12 +24,12 @@ private theorem univ_mem_AM {α : Type} (enc : α ↪ List Bool) (p q : Polynomi
   · simp
 
 -- Both message lengths vary, with an encoding of instances that is not the identity.
-example : Set.univ ∈ BPOp encUnary (NP (encPair encUnary encBits)) := by
+example : Set.univ ∈ BPOp encUnary (NP (encProd encUnary encBits)) := by
   rw [BPOp_NP]
   exact univ_mem_AM encUnary Polynomial.X (Polynomial.X ^ 2 + 1)
 
 -- Empty coin and reply blocks are allowed.
-example : Set.univ ∈ BPOp encUnary (NP (encPair encUnary encBits)) := by
+example : Set.univ ∈ BPOp encUnary (NP (encProd encUnary encBits)) := by
   rw [BPOp_NP]
   exact univ_mem_AM encUnary 0 0
 
@@ -47,5 +47,5 @@ example : (∅ : Set ℕ) ∈ AM encUnary := by
 
 -- A library consumer transfers membership and obtains advice without reconstructing blocks.
 example {α : Type} {enc : α ↪ List Bool} {A : Set α}
-    (hA : A ∈ BPOp enc (NP (encPair enc encBits))) : A ∈ NPPoly enc :=
+    (hA : A ∈ BPOp enc (NP (encProd enc encBits))) : A ∈ NPPoly enc :=
   BPOp_NP_subset_NPPoly hA

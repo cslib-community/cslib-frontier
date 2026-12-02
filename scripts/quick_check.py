@@ -49,7 +49,7 @@ DATA_CHECKS = {
 # files under these roots (its default selection), the ratchets the modules under `RATCHET_ROOT`.
 # Each takes seconds; the post-build audits need whole-library outputs that quick mode does not
 # build, so they stay in the full check.
-HYGIENE_ROOTS = ("CslibFrontier/", "CslibFrontierTests/")
+HYGIENE_ROOTS = ("CslibFrontier/", "CslibFrontierTests/", "CslibFrontierKiCadTests/")
 RATCHET_ROOT = "CslibFrontier/"
 
 
@@ -128,6 +128,64 @@ def imports_from_lean(root: Path, paths: list[str]) -> dict[str, list[str]]:
         raise FullCheck(f"invalid native header-parser response: {error}") from error
 
 
+# A Lake target name; `needs` refers to a target of this package as `@/name`.
+TARGET_NAME = r"[A-Za-z_][A-Za-z_0-9]*"
+
+
+def library_inputs(root: Path) -> dict[str, list[str]]:
+    """The files each library `needs` as `[[input_file]]` targets, as checkout-relative paths.
+
+    A library's `needs` makes every one of its modules depend on the listed targets, so Lake
+    rebuilds all of them when such a file changes (as for a file read with `include_str`, which
+    Lake does not track by itself). Only `needs` entries naming a declared input file of this
+    package are in quick-check scope; any other need, or an input file outside the checkout, falls
+    back to the full check, and so does a `.lean` file declared as an input file.
+    """
+    try:
+        config = tomllib.loads((root / "lakefile.toml").read_text())
+    except (OSError, ValueError) as error:
+        raise FullCheck(f"cannot read Lake configuration: {error}") from error
+    declared = config.get("input_file", [])
+    if not isinstance(declared, list):
+        raise FullCheck("invalid input file configuration")
+    files: dict[str, str] = {}
+    for entry in declared:
+        if not isinstance(entry, dict) or set(entry) - {"name", "path", "text"}:
+            raise FullCheck("custom Lake input file options need full checks")
+        name, path = entry.get("name"), entry.get("path")
+        if not isinstance(name, str) or not re.fullmatch(TARGET_NAME, name) or name in files:
+            raise FullCheck("unsupported or duplicate input file name")
+        # A normalized checkout-relative path, so that it equals Git's name for the file.
+        if (not isinstance(path, str) or Path(path).as_posix() != path or Path(path).is_absolute()
+                or ".." in Path(path).parts):
+            raise FullCheck(f"unsupported input file path {path!r}")
+        # A Lean source is a module too: as an input file it would leave the module selection,
+        # the hygiene checks and the reverse-import traversal below, so it needs full checks.
+        if path.endswith(".lean"):
+            raise FullCheck(f"Lean source declared as an input file: {path}")
+        # Resolving changes the path if any component is a symlink.
+        if not (root / path).is_file() or (root / path).resolve() != root.resolve() / path:
+            raise FullCheck(f"missing or symlinked input file {path}")
+        files[name] = path
+    libraries = config.get("lean_lib", [])
+    needs: dict[str, list[str]] = {}
+    for library in libraries if isinstance(libraries, list) else []:
+        if not isinstance(library, dict) or "needs" not in library:
+            continue
+        targets = library["needs"]
+        if not isinstance(targets, list) or not targets:
+            raise FullCheck("invalid Lake library needs")
+        paths = []
+        for target in targets:
+            match = re.fullmatch(f"@/({TARGET_NAME})", target) if isinstance(target, str) else None
+            if not match or match[1] not in files:
+                raise FullCheck(f"Lake library needs {target!r}, which is not a declared input "
+                                "file; other needs need full checks")
+            paths.append(files[match[1]])
+        needs[library.get("name", "")] = paths
+    return needs
+
+
 SLICE_GLOB = re.compile(r"([A-Za-z_][A-Za-z_0-9]*(?:\.[A-Za-z_][A-Za-z_0-9]*)+)\.([+*])\Z")
 
 
@@ -187,7 +245,9 @@ def source_modules(root: Path) -> tuple[dict[str, str], set[str], set[str]]:
     aggregates: set[str] = set()
     roots: set[str] = set()
     default_plain_roots: set[str] = set()
-    allowed = {"name", "srcDir", "leanOptions", "allowNonModules", "roots", "globs"}
+    # `needs` is supported only on declared input files; `library_inputs` checks it.
+    allowed = {"name", "srcDir", "leanOptions", "allowNonModules", "roots", "globs", "needs"}
+    library_inputs(root)
     for library in libraries:
         if not isinstance(library, dict) or set(library) - allowed:
             raise FullCheck("custom Lake library options need full checks")
@@ -354,6 +414,11 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
         raise FullCheck("unexpected Git change-list format")
     changes = list(zip(fields[::2], fields[1::2]))
     changes += [("A", p) for p in git(root, "ls-files", "--others", "--exclude-standard", "-z").split("\0") if p]
+    # An input file a library needs rebuilds all of that library's modules (`library_inputs`).
+    needed_inputs: dict[str, set[str]] = defaultdict(set)
+    for library, paths in library_inputs(root).items():
+        for path in paths:
+            needed_inputs[path].add(library)
     mixed = allow_prose_only or any(path.endswith(".lean") for _, path in changes)
     prose = {path for _, path in changes if mixed_prose(path)} if mixed else set()
     for status, path in changes:
@@ -362,7 +427,8 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
         source = root / path
         if path in prose and (source.resolve() != root.resolve() / path or not source.is_file()):
             raise FullCheck(f"symlinked or missing prose input: {path}")
-        if not path.endswith(".lean") and path not in DATA_CHECKS and path not in prose:
+        if (not path.endswith(".lean") and path not in DATA_CHECKS and path not in prose
+                and path not in needed_inputs):
             raise FullCheck(f"non-Lean change: {path}")
     checks = [(label, [base if part == "{base}" else part for part in command])
               for path, (label, command) in DATA_CHECKS.items() if path in {p for _, p in changes}]
@@ -374,7 +440,9 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
             raise FullCheck("existing bibliography entries changed")
         checks.append(("documentation configuration and bibliography",
                        [sys.executable, "-B", "scripts/check_docs.py", "--config-only"]))
-    changes = [(status, path) for status, path in changes if path not in DATA_CHECKS and path not in prose]
+    changed_inputs = {path for _, path in changes if path in needed_inputs}
+    changes = [(status, path) for status, path in changes
+               if path not in DATA_CHECKS and path not in prose and path not in changed_inputs]
     hygiene = sorted(path for _, path in changes if path.startswith(HYGIENE_ROOTS))
     metadata = any(p in {"references.bib", "ROADMAP.md"} or p.startswith("roadmap/") for p in prose)
     if hygiene or metadata:
@@ -399,6 +467,8 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
     by_path = {path: module for module, path in modules.items()}
     if set(by_path) - visible:
         raise FullCheck("ignored local Lean source has no reliable Git change record")
+    if set(needed_inputs) - visible:
+        raise FullCheck("ignored input file has no reliable Git change record")
     changed: set[str] = set()
     for _, path in changes:
         if path not in by_path:
@@ -415,7 +485,12 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
                                  (root / modules[aggregate]).read_text(), added - aggregates):
             raise FullCheck(f"library import aggregate {aggregate} changed beyond imports of "
                             "modules this change adds")
-    if allow_prose_only and not changed:
+    # The modules to rebuild: the changed ones and every module of a library needing a changed
+    # input file. Only `changed` holds edited sources, for the aggregate and linter checks above.
+    rebuilt = changed | {module for path in changed_inputs for library in needed_inputs[path]
+                         for module in modules
+                         if module == library or module.startswith(library + ".")}
+    if allow_prose_only and not rebuilt:
         lint = lint_scope(root, aggregates, set(), defaultdict(set))
         return Plan(base, [], checks, lint)
     executables = executable_sources(root)
@@ -431,8 +506,8 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
                 if dependency not in modules:
                     raise FullCheck(f"missing local import {dependency} in {path}")
                 reverse[dependency].add(consumer)
-    affected = set(changed)
-    queue = deque(sorted(changed))
+    affected = set(rebuilt)
+    queue = deque(sorted(rebuilt))
     while queue:
         for consumer in sorted(reverse[queue.popleft()]):
             if consumer not in affected:
@@ -450,14 +525,14 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
                 executable_local_imports.add(dependency)
                 if dependency in affected:
                     exe_affected = True
-            elif changed and any(
+            elif rebuilt and any(
                     (directory / Path(*dependency.split(".")).with_suffix(".lean")).exists()
                     for directory in (exe.source, root)):
                 # A helper outside the library graph may import a changed module indirectly.
                 # Build its executable conservatively instead of silently omitting that client.
                 unindexed_executable_helper = True
                 exe_affected = True
-        if changed and exe_affected:
+        if rebuilt and exe_affected:
             executable_targets.add(exe.target)
     # Only named whole-library tests with no importing client may be deferred. Keep directly
     # edited tests and every ordinary client, including clients that import the aggregate.
@@ -466,7 +541,7 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
     # library imports of executables are checked explicitly via `executable_local_imports`.
     if focused and not unindexed_executable_helper:
         global_tests = {"CslibFrontierTests.Axioms", "CslibFrontierTests.Smoke"}
-        deferred = {test for test in (affected & global_tests) - changed - executable_local_imports
+        deferred = {test for test in (affected & global_tests) - rebuilt - executable_local_imports
                     if not reverse[test]}
         affected -= deferred
     # Traverse aggregates above: a real client importing one must never disappear from the plan.

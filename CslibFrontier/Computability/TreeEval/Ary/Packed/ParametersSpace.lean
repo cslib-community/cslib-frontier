@@ -36,14 +36,14 @@ open Turing MultiTapeTM ComputableInSpace
 /-- Runtime chunk width is computed by measuring the binary product, not by a finite lookup. -/
 theorem chunkWidth_inSpace :
     ComputableInSpace (fun q : ℕ × ℕ => chunkWidth q.1 q.2)
-      (encPair encNat encNat) encNat (fun q => (encPair encNat encNat q).length) :=
+      (encProd encNat encNat) encNat (fun q => (encProd encNat encNat q).length) :=
   (budget_comp_linear natSize
     (budget_natMul (fst encNat encNat) (snd encNat encNat))).of_enc_eq fun _ => rfl
 
 /-- Ceiling division uses binary addition, predecessor and division at runtime. -/
 theorem chunkCount_inSpace :
     ComputableInSpace (fun q : ℕ × ℕ => chunkCount q.1 q.2)
-      (encPair encNat encNat) encNat (fun q => (encPair encNat encNat q).length) := by
+      (encProd encNat encNat) encNat (fun q => (encProd encNat encNat q).length) := by
   have hb := snd encNat encNat
   exact (budget_natDiv (budget_natPred (budget_natAdd hb chunkWidth_inSpace))
     chunkWidth_inSpace).of_enc_eq fun q => by
@@ -52,7 +52,7 @@ theorem chunkCount_inSpace :
 /-- The chunk alphabet size has only `chunkWidth + 1` binary digits. -/
 theorem alphabetSize_inSpace :
     ComputableInSpace (fun q : ℕ × ℕ => 2 ^ chunkWidth q.1 q.2)
-      (encPair encNat encNat) encNat (fun q => (encPair encNat encNat q).length) := by
+      (encProd encNat encNat) encNat (fun q => (encProd encNat encNat q).length) := by
   refine budget_natPow_variable (budget_const (encB := encNat) 2)
     chunkWidth_inSpace ?_
   refine .of_le_linear 8 8 fun q => ?_
@@ -64,7 +64,7 @@ theorem alphabetSize_inSpace :
 /-- The corrected strict degree threshold is computed from the runtime packed parameters. -/
 theorem gateDegree_inSpace :
     ComputableInSpace (fun q : ℕ × ℕ => gateDegree q.1 q.2)
-      (encPair encNat encNat) encNat (fun q => (encPair encNat encNat q).length) :=
+      (encProd encNat encNat) encNat (fun q => (encProd encNat encNat q).length) :=
   (budget_natMul (budget_natMul (fst encNat encNat) chunkCount_inSpace)
     (budget_natPred alphabetSize_inSpace)).of_enc_eq fun _ => rfl
 
@@ -82,7 +82,7 @@ theorem fieldModulus_eq_boundedFirstPrime (d b : ℕ) :
 The hidden constant is uniform in both runtime parameters. -/
 theorem fieldModulus_inSpace :
     ComputableInSpace (fun q : ℕ × ℕ => fieldModulus q.1 q.2)
-      (encPair encNat encNat) encNat (fun q => (encPair encNat encNat q).length) := by
+      (encProd encNat encNat) encNat (fun q => (encProd encNat encNat q).length) := by
   have hsucc := budget_natSucc gateDegree_inSpace
   have hlo := budget_natSucc hsucc
   have hbound := budget_natAdd hsucc hsucc
@@ -99,12 +99,12 @@ theorem fieldModulus_inSpace :
 
 /-- Framed binary encoding of width, chunk count, alphabet size and modulus. -/
 abbrev encParameters : ℕ × ℕ × ℕ × ℕ ↪ List Bool :=
-  encPair encNat (encPair encNat (encPair encNat encNat))
+  encProd encNat (encProd encNat (encProd encNat encNat))
 
 /-- All four parameters can be initialized uniformly with their encoded output charged. -/
 theorem parameters_inSpace :
     ComputableInSpace (fun q : ℕ × ℕ => parameters q.1 q.2)
-      (encPair encNat encNat) encParameters (fun q => (encPair encNat encNat q).length) :=
+      (encProd encNat encNat) encParameters (fun q => (encProd encNat encNat q).length) :=
   budget_prod chunkWidth_inSpace
     (budget_prod chunkCount_inSpace (budget_prod alphabetSize_inSpace fieldModulus_inSpace))
 

@@ -33,11 +33,11 @@ run_meta do
 
 example (S : SignatureScheme) : ComputableInPolyTime
     (fun p : List Bool × List Bool × List Bool => S.verify p.1 p.2.1 p.2.2)
-    (encPair encBits (encPair encBits encBits)) encBool := by polytime
+    (encProd encBits (encProd encBits encBits)) encBool := by polytime
 
 example (M : MACScheme) : ComputableInPolyTime
     (fun p : List Bool × List Bool × List Bool => M.verify p.1 p.2.1 p.2.2)
-    (encPair encBits (encPair encBits encBits)) encBool := by polytime
+    (encProd encBits (encProd encBits encBits)) encBool := by polytime
 
 -- This existing irreducible routine and certificate come from another ordinary module import.
 -- The eager contract prevents fun_prop alone from hiding an inert named-certificate path.

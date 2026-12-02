@@ -19,6 +19,7 @@ class SelectionTests(unittest.TestCase):
             self.assertEqual(classify("pull_request", [path]), (False, False, False))
             self.assertEqual(classify("merge_group", [path]), (True, False, False))
         for path in ("CslibFrontier/Algorithms/Example.lean", "CslibFrontierTests/A.lean",
+                     "CslibFrontierKiCadTests/NetlistSubckt.lean",
                      "CslibFrontierResults/Entries/FGLSS.lean", "CslibFrontierResults.lean",
                      "CslibFrontier.lean", "references.bib"):
             self.assertEqual(classify("pull_request", ["README.md", path]), (True, False, False))

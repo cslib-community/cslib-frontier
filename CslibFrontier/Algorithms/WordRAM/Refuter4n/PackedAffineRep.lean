@@ -60,6 +60,9 @@ is below `N`, so the extra columns are zero and the answer is the same
 * `Cslib.Algorithms.WordRAM.Refuter4n.Rep.pAuxArgs_eq`, `Rep.pPaired_eq`: auxiliary arguments and
   pairing.
 * `Cslib.Algorithms.WordRAM.Refuter4n.Rep.applyStep_swapAuxIn`: the packed `.swapAuxIn` step.
+
+Supporting lemma, not a result: `maskOf_eq_zero_iff` (the mask of a set is zero exactly when the
+set is empty).
 -/
 
 public section
@@ -390,7 +393,8 @@ of `T` other than `b`, if there is one. -/
       | none => P
   | none => P
 
-private theorem maskOf_eq_zero_iff (s : Finset ℕ) : maskOf s = 0 ↔ s = ∅ := by
+/-- The mask of a set is zero exactly when the set is empty. -/
+theorem maskOf_eq_zero_iff (s : Finset ℕ) : maskOf s = 0 ↔ s = ∅ := by
   rw [maskOf, Finset.sum_eq_zero_iff, ← Finset.not_nonempty_iff_eq_empty]
   exact ⟨fun H ⟨i, hi⟩ => pow_ne_zero i two_ne_zero (H i hi),
     fun H i hi => absurd ⟨i, hi⟩ H⟩
@@ -420,11 +424,9 @@ theorem pAuxArgs_eq (h : Rep N E P S) (g : Gate) : pAuxArgs P (rowOf g) = auxArg
 /-- The packed pairing test is `State.Paired`. -/
 theorem pPaired_eq (h : Rep N E P S) (y : ℕ) : pPaired P y = decide (S.Paired y) := by
   obtain ⟨l, -, hS, hP⟩ := h.pairs
-  have hdiv : ∀ (a : ℕ) (b : Bool), (2 * a + b.toNat) / 2 = a := fun a b => by
-    cases b <;> simp [Nat.mul_add_div two_pos]
   rw [pPaired, hP, List.any_map, Bool.eq_iff_iff, List.any_eq_true, decide_eq_true_eq]
-  simp only [Function.comp_apply, pairAvoids, pairCode, hdiv, bne, Bool.not_and, Bool.not_not,
-    Bool.or_eq_true, beq_iff_eq]
+  simp only [Function.comp_apply, pairAvoids, pairCode, ← Nat.bit_val, Nat.bit_div_two, bne,
+    Bool.not_and, Bool.not_not, Bool.or_eq_true, beq_iff_eq]
   refine ⟨fun ⟨pr, hpr, hc⟩ => ⟨pr, hS ▸ List.mem_toFinset.2 hpr, hc⟩,
     fun ⟨pr, hpr, hc⟩ => ⟨pr, List.mem_toFinset.1 (hS ▸ hpr), hc⟩⟩
 

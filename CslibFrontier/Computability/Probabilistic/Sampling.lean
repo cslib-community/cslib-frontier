@@ -70,7 +70,7 @@ theorem IsPPTOn.of_seeded {α β : Type} {input : α ↪ List Bool} {output : β
     {count : α → ℕ} {f : α × List Bool → β}
     (hcount : Turing.MultiTapeTM.ComputableInPolyTime count input Turing.MultiTapeTM.encUnary)
     (hf : Turing.MultiTapeTM.ComputableInPolyTime f
-      (Turing.MultiTapeTM.encPair input Turing.MultiTapeTM.encBits) output) :
+      (Cslib.Encoding.encProd input Turing.MultiTapeTM.encBits) output) :
     IsPPTOn input output (fun a => (fun w => f (a, w)) <$> BitString.sampleList (count a)) :=
   (isPPTOn_sampleList.preprocess hcount).map_with hf
 
