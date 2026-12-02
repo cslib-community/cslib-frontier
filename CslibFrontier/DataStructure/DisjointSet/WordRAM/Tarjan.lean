@@ -13,12 +13,14 @@ public import CslibFrontier.DataStructure.DisjointSet.WordRAM.Spec
 /-!
 # Native Word-RAM inverse-Ackermann amortized bounds for Union–Find
 
-This module transfers the abstract step-count bounds of `Cslib.DataStructure.DisjointSet.UnionFind`
-and `Cslib.DataStructure.DisjointSet.Tarjan` directly to executed machine instructions of the fixed
+This module is Milestone 1 / an unregistered Word-RAM step toward `#10382`, `#3558`, and `#5441`
+(not yet a registered cited endpoint of [Tarjan1975] or [CLRS2009] §21.4 Theorem 21.14): it
+transfers the abstract step-count bounds of `Cslib.DataStructure.DisjointSet.UnionFind` and
+`Cslib.DataStructure.DisjointSet.Tarjan` directly to executed machine instructions of the fixed
 17-register Word-RAM disjoint-set program `subroutineCode` (over `Basis.exact`, lifted to
 `Basis.standard` via `StateTransitionImpl.toStandard`) using `implOfAmortized`.
 
-## Resource bounds and cost model
+## Resource bounds, cost model, and scope differences
 
 Every operation runs on the same fixed `m`-independent machine program (`subroutineCode` /
 `dynamicProgram n`) in `2 * n + 1` words `[b, b + 2 * n + 1)` whenever `Fits w (b + 2 * n + 1)`:
@@ -42,19 +44,24 @@ Every operation runs on the same fixed `m`-independent machine program (`subrout
 * **Dense linear `O(m)` corollary (`tarjan_client_linear_of_dense`):** whenever
   `n * Nat.log 2 n ≤ m`, total operation instructions are at most `128 * m`.
 
-Note on conventions: `Nat.inverseAckermannTwo m n` uses shift `d = m / n + 1` in the [CLRS2009]
-Ackermann recurrence rather than [Tarjan1975]'s `4 * ⌈m / n⌉` threshold convention, matching
-Tarjan's `O(m α(m, n))` bound up to constant factors/shifts while charging every machine
-instruction including initialization and halting.
+Scope differences relative to [CLRS2009] §21.4 Theorem 21.14 and [Tarjan1975] (whose journal PDF
+is recorded as not directly inspected in `manual/sources.md`):
+1. Upfront batch initialization of all `n` singletons (`initFresh` / `initClear`) rather than
+   interleaved dynamic `MAKE-SET` operations.
+2. Representation-independent `DisjointSet.spec n` interface (`same`, `union`, `numComponents`)
+   rather than raw `FIND-SET` root handles.
+3. Operation count `m = history.length` counts post-initialization operations; initialization is
+   charged separately (`≤ 5 * n + 11` fresh or `≤ 13 * n + 21` dirty-memory).
+4. `Nat.inverseAckermannTwo m n` uses shift `d = m / n + 1` in the [CLRS2009] recurrence rather
+   than [Tarjan1975]'s `4 * ⌈m / n⌉` threshold convention, matching the `O(m α(m, n))` bound up to
+   constant shifts/factors while charging every executed machine instruction.
 
 ## Main definitions
 
-* `Cslib.DataStructure.DisjointSet.WordRAM.impl`, `implAt`, `implWorstCase` (and the `.toStandard`
-  lift `implStandard`): `WordRAM.StateTransitionImpl` certificates over the same fixed
-  `subroutineCode`.
-* `Cslib.DataStructure.DisjointSet.WordRAM.recoding`, `dynamicProgram`, `certificate`: paid
-  1-instruction canonical native recoding, fixed `Basis.standard` `DynamicProgram`, and standalone
-  `DynamicCertificate`.
+* `Cslib.DataStructure.DisjointSet.WordRAM.impl`, `implAt`, `implWorstCase`:
+  `WordRAM.StateTransitionImpl` certificates over the same fixed `subroutineCode`.
+* `Cslib.DataStructure.DisjointSet.WordRAM.dynamicProgram`, `certificate`: fixed `Basis.standard`
+  `DynamicProgram` and standalone `DynamicCertificate`.
 
 ## Main results
 
@@ -62,11 +69,11 @@ instruction including initialization and halting.
 * `tarjan_amortized`, `tarjan_amortizedAt`: single-parameter and rank-shifted `Amortized`
   instruction certificates on `certificate`.
 * `tarjan_client_two_param`, `tarjan_initFresh_client_two_param`,
-  `tarjan_initClear_client_two_param`: native adaptive-client `O(m α(m, n))` instruction bounds
-  with charged `O(n)` fresh and dirty-memory initialization.
+  `tarjan_initClear_client_two_param`: Word-RAM adaptive-client `O(m α(m, n))` step bounds toward
+  `#10382`, `#3558`, `#5441`, with charged `O(n)` fresh and dirty-memory initialization.
 * `tarjan_client_linear_of_dense`: `128 * m` linear instruction bound when `n * Nat.log 2 n ≤ m`.
-* `tarjan_run_ops_fresh`, `tarjan_run_ops_reusable`: flat-program `RunsOps` two-parameter bounds
-  over `Basis.exact` with charged `initFreshProg` / `initClearProg`.
+* `tarjan_run_ops_fresh`, `tarjan_run_ops_reusable`: flat-program `RunsOps` two-parameter step
+  bounds over `Basis.exact` with charged `initFreshProg` / `initClearProg`.
 
 ## References
 
@@ -146,8 +153,7 @@ private theorem worstCase_step_ineq (n : ℕ) (p : Partition n) (s : UnionFind.S
     (by simp only [Nat.mul_zero, le_refl])
     (by exact worstCase_step_ineq n)
 
-/-- Standard-basis lift of `impl`. -/
-noncomputable abbrev implStandard {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1)) :
+private noncomputable abbrev implStandard {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1)) :
     Cslib.DataStructure.WordRAM.StateTransitionImpl subroutineCode.toStandard (spec n) w b ![n]
       (Partition.discrete n) :=
   (impl hfit).toStandard
@@ -173,12 +179,6 @@ private def recodingOf {w b n : ℕ} {pot : Data 17 → ℕ} :
       | union _ _ => exact hd
       | numComponents => exact hd
 
-/-- Paid 1-instruction canonical result recoding for `implStandard`. -/
-noncomputable def recoding {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1)) :
-    NativeResultRecoding (spec n).Result .standard 17 w
-      (implStandard hfit).decode (implStandard hfit).rep (implStandard hfit).potential :=
-  recodingOf
-
 /-- Fixed standalone `DynamicProgram` over `Basis.standard` serving `DisjointSet.spec n`.
 Independent of word width `w`, base address `b`, operation count `m`, and potential choice. -/
 @[expose] def dynamicProgram (n : ℕ) : DynamicProgram (spec n) 17 .standard where
@@ -193,7 +193,7 @@ Independent of word width `w`, base address `b`, operation count `m`, and potent
 /-- Standalone `DynamicCertificate` over `Basis.standard` for `dynamicProgram n`. -/
 noncomputable def certificate {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1)) :
     DynamicCertificate (D := spec n) (dynamicProgram n) w :=
-  (implStandard hfit).toCertificate (recoding hfit) (fun _ _ _ _ => trivial)
+  (implStandard hfit).toCertificate (recodingOf (b := b) (n := n)) (fun _ _ _ _ => trivial)
 
 /-! ## Worst-case `O(log n)` and Tarjan `O(α(n))` / `O(α_d(n))` certificates -/
 
@@ -227,15 +227,17 @@ theorem worstCase_bound {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1)) :
   dsimp only
   omega
 
-/-- Single-parameter `O(α(n))` amortized Word-RAM instruction certificate on `certificate`. -/
+/-- Single-parameter `O(α(n))` amortized Word-RAM instruction certificate on `certificate`
+(unregistered Word-RAM step toward `#10382`, `#3558`, `#5441`). -/
 theorem tarjan_amortized {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1)) :
     DataStructure.Amortized (certificate hfit).impl
       DynamicProgram.OperationTrace.instructions
       (fun _ x => 15 * UnionFind.tarjanPotential n (Partition.discrete n) (stateOfMem b n x.mem))
       (fun p o => scaledCharge (UnionFind.tarjanCharge n) p o + 2) :=
-  (implStandard hfit).toAmortized (recoding hfit) (fun _ _ _ _ => trivial)
+  (implStandard hfit).toAmortized (recodingOf (b := b) (n := n)) (fun _ _ _ _ => trivial)
 
-/-- Rank-shifted `O(α_d(n))` amortized Word-RAM instruction certificate on `certificate`. -/
+/-- Rank-shifted `O(α_d(n))` amortized Word-RAM instruction certificate on `certificate`
+(unregistered Word-RAM step toward `#10382`, `#3558`, `#5441`). -/
 theorem tarjan_amortizedAt (d : ℕ) {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1)) :
     DataStructure.Amortized (certificate hfit).impl
       DynamicProgram.OperationTrace.instructions
@@ -245,6 +247,42 @@ theorem tarjan_amortizedAt (d : ℕ) {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1
   (implAtStandard d hfit).toAmortized (recodingOf (b := b) (n := n)) (fun _ _ _ _ => trivial)
 
 /-! ## Adaptive-client `O(m α(m, n))` and dense `O(m)` instruction bounds -/
+
+private theorem stateOfMem_eq_init_of_rep_discrete {w b n : ℕ} {x₀ : Data 17}
+    (hr₀ : Rep b n w (Partition.discrete n) x₀) :
+    stateOfMem b n x₀.mem = UnionFind.init n := by
+  set s := stateOfMem b n x₀.mem
+  have hm := hr₀.matchesState
+  have hnc : x₀.mem b = n :=
+    hm.numComp_eq.trans (hr₀.uf_rep.numComp_eq.trans (Partition.numComponents_discrete n))
+  have hpar : ∀ i < n, s.uf.parent i = i := fun i hi => by
+    have hp_lt : s.uf.parent i < n := by
+      have := s.size_eq
+      have := (s.uf.parent_lt i).mpr (by omega)
+      omega
+    have heq : s.uf.Equiv i (s.uf.parent i) := (Batteries.UnionFind.rootD_parent s.uf i).symm
+    have hrel := (hr₀.uf_rep.rel_iff_equiv ⟨i, hi⟩ ⟨s.uf.parent i, hp_lt⟩).mpr heq
+    exact (congrArg Fin.val (Partition.rel_discrete_eq_true.mp hrel)).symm
+  have hrk : ∀ i < n, s.uf.rank i = 0 := fun i hi => by
+    have hsub : UnionFind.equivClass s.uf i ⊆ {i} := fun j hj => by
+      obtain ⟨hj_lt, hroot⟩ := UnionFind.mem_equivClass.mp hj
+      have hj_n : j < n := s.size_eq ▸ hj_lt
+      have heq : s.uf.Equiv j i :=
+        hroot.trans (Batteries.UnionFind.rootD_eq_self.mpr (hpar i hi)).symm
+      have hrel := (hr₀.uf_rep.rel_iff_equiv ⟨j, hj_n⟩ ⟨i, hi⟩).mpr heq
+      exact Finset.mem_singleton.mpr (congrArg Fin.val (Partition.rel_discrete_eq_true.mp hrel))
+    have h2pow : 2 ^ s.uf.rank i ≤ 1 :=
+      (hr₀.uf_rep.validRank (s.size_eq.symm ▸ hi) (hpar i hi)).trans
+        ((Finset.card_le_card hsub).trans (by simp only [Finset.card_singleton, le_refl]))
+    cases h : s.uf.rank i with
+    | zero => rfl
+    | succ k =>
+      rw [h, Nat.pow_succ] at h2pow
+      have hpos : 0 < 2 ^ k := Nat.two_pow_pos k
+      omega
+  exact (MatchesState.init hnc
+    (fun i hi => (hm.parent_eq i hi).trans (hpar i hi))
+    (fun i hi => (hm.rank_eq i hi).trans (hrk i hi))).stateOfMem_eq
 
 /-- Algebraic combination step for the scaled two-parameter Tarjan bound when `n ≤ m`:
 absorbing the initial rank-shifted potential `15 * n * α(m, n) * max 1 (m / n + 1)` into
@@ -269,15 +307,15 @@ theorem tarjan_two_param_combine (m n c : ℕ) (hge : n ≤ m) :
         ≤ m * (45 * α + (51 + c)) + m * (30 * α) := Nat.add_le_add_left hinit _
     _ = m * (75 * α + (51 + c)) := by ring
 
-/-- Native Word-RAM two-parameter `O(m α(m, n))` adaptive-client theorem: from any machine state
-`x₀` representing the initial discrete forest (`stateOfMem b n x₀.mem = UnionFind.init n`), the
-fixed `dynamicProgram n` executes every adaptive client `client : (spec n).Client β` returning
+/-- Unregistered Word-RAM two-parameter `O(m α(m, n))` adaptive-client step toward `#10382`,
+`#3558`, and `#5441` (not yet a registered cited endpoint of [Tarjan1975] or [CLRS2009] §21.4):
+from any machine state `x₀` satisfying `Rep b n w (Partition.discrete n) x₀`, the fixed
+`dynamicProgram n` executes every adaptive client `client : (spec n).Client β` returning
 `(spec n).clientResult (Partition.discrete n) client` within
-`m * (75 * Nat.inverseAckermannTwo m n + 53)` total instructions (where `m = history.length`). -/
+`m * (75 * Nat.inverseAckermannTwo m n + 53)` total instructions (`m = history.length`). -/
 theorem tarjan_client_two_param {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
     {β : Type*} (client : (spec n).Client β) {x₀ : Data 17}
-    (hr₀ : Rep b n w (Partition.discrete n) x₀)
-    (hinit_mem : stateOfMem b n x₀.mem = UnionFind.init n) :
+    (hr₀ : Rep b n w (Partition.discrete n) x₀) :
     let m := ((spec n).clientHistory (Partition.discrete n) client).length
     ∃ y traces,
       DataStructure.Executes ((dynamicProgram n).ExecOp w) client x₀
@@ -286,12 +324,14 @@ theorem tarjan_client_two_param {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
       DataStructure.total DynamicProgram.OperationTrace.instructions traces ≤
         m * (75 * Nat.inverseAckermannTwo m n + 53) := by
   intro m
+  have hinit_mem : stateOfMem b n x₀.mem = UnionFind.init n :=
+    stateOfMem_eq_init_of_rep_discrete hr₀
   have hv := (spec n).validHistory_of_forall_valid (fun _ _ => trivial)
     (Partition.discrete n) ((spec n).clientHistory (Partition.discrete n) client)
   rcases Nat.lt_or_ge m n with hlt | hge
   · obtain ⟨y, traces, he, hr_y, htot⟩ :=
-      (implStandard hfit).run_client_amortized (recoding hfit) (fun _ _ _ _ => trivial)
-        client hr₀ hv
+      (implStandard hfit).run_client_amortized (recodingOf (b := b) (n := n))
+        (fun _ _ _ _ => trivial) client hr₀ hv
     refine ⟨y, traces, he, hr_y, ?_⟩
     have hcost := (spec n).totalCost_le_length_mul _ _
       (fun p o _ => Nat.add_le_add_right (scaledCharge_tarjan_le n p o) 2) hv
@@ -317,9 +357,10 @@ theorem tarjan_client_two_param {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
     have hstep := (Nat.le_add_right _ _).trans (htot.trans (Nat.add_le_add_right hcost _))
     exact hstep.trans (tarjan_two_param_combine m n 2 hge)
 
-/-- End-to-end Word-RAM adaptive-client theorem with charged `O(n)` fresh initialization on zeroed
-`[b, b + 2 * n + 1)`: `initFresh` runs in `≤ 5 * n + 11` instructions and `dynamicProgram n` runs
-`client` in `≤ m * (75 * α(m, n) + 53)` instructions. -/
+/-- Unregistered Word-RAM end-to-end adaptive-client step toward `#10382`, `#3558`, and `#5441`
+with charged `O(n)` fresh initialization on zeroed `[b, b + 2 * n + 1)`: `initFresh` runs in
+`≤ 5 * n + 11` instructions and `dynamicProgram n` runs `client` in `≤ m * (75 * α(m, n) + 53)`
+instructions. -/
 theorem tarjan_initFresh_client_two_param {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
     {d₀ : Data 17} (hd₀ : d₀.Bounded w) (hfr : d₀.regs rFrontier = b) (hn : d₀.regs rLen = n)
     (hzero : ∀ a ∈ (Block.mk b (2 * n + 1)).footprint, d₀.mem a = 0)
@@ -337,15 +378,15 @@ theorem tarjan_initFresh_client_two_param {w b n : ℕ} (hfit : Fits w (b + 2 * 
   have hbdd₁ : x₁.Bounded w := he₁.bounded hd₀
   have hzero₁ : ∀ a ∈ (Block.mk b (2 * n + 1)).footprint, x₁.mem a = 0 := fun a ha =>
     hmem₁.symm ▸ hzero a ha
-  obtain ⟨x₀, he₂, _, hr₀, hm₀, hmod₀⟩ := initSetupCode_exec hfit hbdd₁ hb₁ hfr₁ hn₁ hzero₁
-  obtain ⟨y, traces, he_cl, hr_y, htot⟩ :=
-    tarjan_client_two_param hfit client hr₀ hm₀.stateOfMem_eq
+  obtain ⟨x₀, he₂, _, hr₀, _, hmod₀⟩ := initSetupCode_exec hfit hbdd₁ hb₁ hfr₁ hn₁ hzero₁
+  obtain ⟨y, traces, he_cl, hr_y, htot⟩ := tarjan_client_two_param hfit client hr₀
   refine ⟨x₀, y, traces, ((he₁.seq he₂).mono (by omega)).mapSimulates .exactStandard,
     hmem₁ ▸ hmod₀, he_cl, hr_y, htot⟩
 
-/-- End-to-end Word-RAM adaptive-client theorem with charged `O(n)` dirty-memory initialization on
-arbitrary `w`-bounded memory: `initClear` runs in `≤ 13 * n + 21` instructions and
-`dynamicProgram n` runs `client` in `≤ m * (75 * α(m, n) + 53)` instructions. -/
+/-- Unregistered Word-RAM end-to-end adaptive-client step toward `#10382`, `#3558`, and `#5441`
+with charged `O(n)` dirty-memory initialization on arbitrary `w`-bounded memory: `initClear` runs
+in `≤ 13 * n + 21` instructions and `dynamicProgram n` runs `client` in
+`≤ m * (75 * α(m, n) + 53)` instructions. -/
 theorem tarjan_initClear_client_two_param {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
     {d₀ : Data 17} (hd₀ : d₀.Bounded w) (hfr : d₀.regs rFrontier = b) (hn : d₀.regs rLen = n)
     {β : Type*} (client : (spec n).Client β) :
@@ -363,22 +404,21 @@ theorem tarjan_initClear_client_two_param {w b n : ℕ} (hfit : Fits w (b + 2 * 
     subroutineCode.zeroFillCode_exec (params := ![n]) (impl hfit).clear_nodup
       (impl hfit).params_not_clear (impl hfit).incCur_eval (he₁.bounded hd₀) hb₁ hfr₁
       (fun j => by fin_cases j; exact hn₁)
-  obtain ⟨x₀, he₃, _, hr₀, hm₀, hmod₃⟩ :=
+  obtain ⟨x₀, he₃, _, hr₀, _, hmod₃⟩ :=
     initSetupCode_exec hfit hbdd₂ hb₂ hfr₂ (hpar₂ 0) hzero₂
-  obtain ⟨y, traces, he_cl, hr_y, htot⟩ :=
-    tarjan_client_two_param hfit client hr₀ hm₀.stateOfMem_eq
+  obtain ⟨y, traces, he_cl, hr_y, htot⟩ := tarjan_client_two_param hfit client hr₀
   have hmod : Modifies (Block.mk b (2 * n + 1)).footprint d₀.mem x₀.mem := by
     rw [hmem₁] at hmod₂
     simpa only [Finset.union_self] using hmod₂.trans hmod₃
   refine ⟨x₀, y, traces, ((he₁.seq (he₂.seq he₃)).mono (by omega)).mapSimulates .exactStandard,
     hmod, he_cl, hr_y, htot⟩
 
-/-- Dense linear `O(m)` Word-RAM instruction corollary: whenever `n * Nat.log 2 n ≤ m`, total
-operation instructions of `dynamicProgram n` are at most `128 * m`. -/
+/-- Dense linear `O(m)` Word-RAM instruction corollary of `tarjan_client_two_param` (step toward
+`#10382`, `#3558`, `#5441`): whenever `n * Nat.log 2 n ≤ m`, total operation instructions of
+`dynamicProgram n` are at most `128 * m`. -/
 theorem tarjan_client_linear_of_dense {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
     {β : Type*} (client : (spec n).Client β) {x₀ : Data 17}
     (hr₀ : Rep b n w (Partition.discrete n) x₀)
-    (hinit_mem : stateOfMem b n x₀.mem = UnionFind.init n)
     (hdense : n * Nat.log 2 n ≤ ((spec n).clientHistory (Partition.discrete n) client).length) :
     ∃ y traces,
       DataStructure.Executes ((dynamicProgram n).ExecOp w) client x₀
@@ -386,7 +426,7 @@ theorem tarjan_client_linear_of_dense {w b n : ℕ} (hfit : Fits w (b + 2 * n + 
       Rep b n w ((spec n).clientState (Partition.discrete n) client) y ∧
       DataStructure.total DynamicProgram.OperationTrace.instructions traces ≤
         128 * ((spec n).clientHistory (Partition.discrete n) client).length := by
-  obtain ⟨y, traces, he, hr_y, htot⟩ := tarjan_client_two_param hfit client hr₀ hinit_mem
+  obtain ⟨y, traces, he, hr_y, htot⟩ := tarjan_client_two_param hfit client hr₀
   rw [Nat.inverseAckermannTwo_eq_one_of_mul_log_le hdense] at htot
   exact ⟨y, traces, he, hr_y, by omega⟩
 
@@ -428,10 +468,11 @@ private theorem run_ops_time_ge {n t_ops pot : ℕ} {ops : List (Op n)}
   exact ((Nat.le_add_right _ _).trans (ht.trans (Nat.add_le_add_right hcost _))).trans
     (tarjan_two_param_combine ops.length n 1 hge)
 
-/-- Flat-program sequence execution over `Basis.exact` with fresh zeroed-memory initialization:
-`subroutineCode.initFreshProg` runs in `t_init ≤ 5 * n + 11` steps and `subroutineCode.opProg`
-serves `ops` in `t_ops ≤ ops.length * (75 * Nat.inverseAckermannTwo ops.length n + 52)` total
-instructions (including every operation's trailing `halt`). -/
+/-- Unregistered flat-program sequence execution step over `Basis.exact` toward `#10382`, `#3558`,
+and `#5441` with fresh zeroed-memory initialization: `subroutineCode.initFreshProg` runs in
+`t_init ≤ 5 * n + 11` steps and `subroutineCode.opProg` serves `ops` in
+`t_ops ≤ ops.length * (75 * Nat.inverseAckermannTwo ops.length n + 52)` total instructions
+(including every operation's trailing `halt`). -/
 theorem tarjan_run_ops_fresh {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
     {d₀ : Data 17} (hd₀ : d₀.Bounded w) (hfr : d₀.regs rFrontier = b) (hn : d₀.regs rLen = n)
     (hzero : ∀ a ∈ (Block.mk b (2 * n + 1)).footprint, d₀.mem a = 0)
@@ -461,10 +502,11 @@ theorem tarjan_run_ops_fresh {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
       dsimp only [SubroutineBase.initTime, implAt, implOfAmortized] at ht_init; omega,
       run_ops_time_ge hge hv ht_ops⟩
 
-/-- Flat-program sequence execution over `Basis.exact` with dirty-memory reusable initialization:
-`subroutineCode.initClearProg` runs in `t_init ≤ 13 * n + 21` steps on arbitrary `w`-bounded memory
-and `subroutineCode.opProg` serves `ops` in
-`t_ops ≤ ops.length * (75 * Nat.inverseAckermannTwo ops.length n + 52)` total instructions. -/
+/-- Unregistered flat-program sequence execution step over `Basis.exact` toward `#10382`, `#3558`,
+and `#5441` with dirty-memory reusable initialization: `subroutineCode.initClearProg` runs in
+`t_init ≤ 13 * n + 21` steps on arbitrary `w`-bounded memory and `subroutineCode.opProg` serves
+`ops` in `t_ops ≤ ops.length * (75 * Nat.inverseAckermannTwo ops.length n + 52)` total
+instructions. -/
 theorem tarjan_run_ops_reusable {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
     {d₀ : Data 17} (hd₀ : d₀.Bounded w) (hfr : d₀.regs rFrontier = b) (hn : d₀.regs rLen = n)
     (ops : List (Op n)) :

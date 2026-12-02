@@ -730,7 +730,7 @@ state-only potential `pot : UnionFind.State n → ℕ` and abstract step inequal
     (bounded := Rep.bounded)
     (arguments_fit := by
       intro _ o _ i _
-      have hf1 : Fits w 1 := fits_one_of_block hfit
+      have hf1 : Fits w 1 := hfit.of_le (by omega)
       cases o with
       | same x y =>
         simp only [encodeOp]

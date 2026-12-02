@@ -14,9 +14,13 @@ public import CslibFrontier.DataStructure.CellProbe.OfWordRAM
 /-!
 # Deterministic Cell-Probe Disjoint-Set Realization with `O(m α(m, n))` Amortized Probes
 
-This module connects the Word-RAM disjoint-set `StateTransitionImpl` certificates of
+This module is part of Milestone 1 / an unregistered deterministic cell-probe step toward `#10382`,
+`#3558`, and `#5441` (not yet a registered cited endpoint of [Tarjan1975] or [CLRS2009] §21.4): it
+connects the Word-RAM disjoint-set `StateTransitionImpl` certificates of
 `CslibFrontier.DataStructure.DisjointSet.WordRAM.Tarjan` to the deterministic cell-probe model via
-`Cslib.DataStructure.WordRAM.StateTransitionImpl.toCellProbe` and `toCellProbeWide`.
+`Cslib.DataStructure.WordRAM.StateTransitionImpl.toCellProbe` and `toCellProbeWide`, inheriting the
+same upfront batch initialization, `same`/`union`/`numComponents` interface, separately charged
+initialization, and `Nat.inverseAckermannTwo` shift convention documented there.
 
 Because `subroutineCode` marks only `rBase` and `rLen` as persistent (`persistentRegCount = 2`),
 and `toCellProbe_fst_heq` / `toCellProbeWide_fst_heq` identify the induced cell-probe schemes
@@ -70,8 +74,7 @@ namespace Cslib.DataStructure.DisjointSet.WordRAM
 
 open Cslib.WordRAM Cslib.CellProbe Cslib.DataStructure Cslib.DataStructure.DisjointSet Reg
 
-/-- `Op.Result o` is inhabited (`false` for `same`/`union`, `0` for `numComponents`). -/
-instance instInhabitedOpResult {n : ℕ} (o : Op n) : Inhabited (Op.Result o) :=
+private local instance instInhabitedOpResult {n : ℕ} (o : Op n) : Inhabited (Op.Result o) :=
   match o with
   | .same _ _ => inferInstanceAs (Inhabited Bool)
   | .union _ _ => inferInstanceAs (Inhabited Bool)
@@ -269,8 +272,9 @@ private theorem cellProbe_probes_le_ge {w b n probes pot : ℕ} (hfit : Fits w (
     (Nat.add_comm _ _)
   exact hstep.trans (tarjan_two_param_combine ops.length n 4 hge)
 
-/-- Two-parameter `O(m α(m, n))` deterministic cell-probe sequence theorem on `cellProbeScheme`:
-every operation sequence `ops` returns the exact canonical transcript and incurs at most
+/-- Unregistered deterministic cell-probe two-parameter `O(m α(m, n))` sequence step toward
+`#10382`, `#3558`, and `#5441` on `cellProbeScheme`: every operation sequence `ops` returns the
+exact canonical transcript and incurs at most
 `ops.length * (75 * Nat.inverseAckermannTwo ops.length n + 55)` cell probes. -/
 theorem cellProbe_seqProbes_two_param {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
     (ops : List (Op n)) :
@@ -284,7 +288,8 @@ theorem cellProbe_seqProbes_two_param {w b n : ℕ} (hfit : Fits w (b + 2 * n + 
   · obtain ⟨hlbl, _, hpr⟩ := (cellProbeImplAt (ops.length / n + 1) hfit).runSeq_ofFn ops hv
     exact ⟨hlbl, cellProbe_probes_le_ge hfit hge hv hpr⟩
 
-/-- Two-parameter `O(m α(m, n))` adaptive-client cell-probe theorem on `cellProbeScheme hfit`. -/
+/-- Unregistered deterministic cell-probe two-parameter `O(m α(m, n))` adaptive-client step toward
+`#10382`, `#3558`, and `#5441` on `cellProbeScheme hfit`. -/
 theorem cellProbe_client_two_param {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
     {β : Type*} (client : (spec n).Client β) :
     let m := ((spec n).clientHistory (Partition.discrete n) client).length
@@ -304,8 +309,9 @@ theorem cellProbe_client_two_param {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
       (cellProbeImplAt (m / n + 1) hfit).run_client_amortized client hv
     exact ⟨m', traces, he, cellProbe_probes_le_ge hfit hge hv hpr⟩
 
-/-- Dense linear `O(m)` cell-probe corollary: whenever `n * Nat.log 2 n ≤ ops.length`, total cell
-probes on `cellProbeScheme hfit` are at most `130 * ops.length`. -/
+/-- Dense linear `O(m)` cell-probe corollary of `cellProbe_seqProbes_two_param` (step toward
+`#10382`, `#3558`, `#5441`): whenever `n * Nat.log 2 n ≤ ops.length`, total cell probes on
+`cellProbeScheme hfit` are at most `130 * ops.length`. -/
 theorem cellProbe_seqProbes_linear_of_dense {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
     (ops : List (Op n)) (hdense : n * Nat.log 2 n ≤ ops.length) :
     (cellProbeScheme hfit).seqProbes ops ≤ 130 * ops.length := by
@@ -322,8 +328,8 @@ noncomputable def cellProbeSchemeWide {w b n : ℕ} (hfit : Fits w (b + 2 * n + 
   ((impl hfit).toCellProbeWide (initData_bounded hfit) (initData_frontier b n)
     (initData_params b n)).1
 
-/-- Wide-cell `O(m α(m, n))` deterministic cell-probe sequence theorem: every sequence `ops`
-returns the exact canonical transcript within
+/-- Unregistered wide-cell `O(m α(m, n))` deterministic cell-probe sequence step toward `#10382`,
+`#3558`, and `#5441`: every sequence `ops` returns the exact canonical transcript within
 `ops.length * (75 * Nat.inverseAckermannTwo ops.length n + 53)` cell probes. -/
 theorem cellProbeWide_seqProbes_two_param {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
     (ops : List (Op n)) :

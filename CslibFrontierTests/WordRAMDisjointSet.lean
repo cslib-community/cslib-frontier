@@ -251,12 +251,12 @@ example :
   have hfit : Fits 4 (0 + 2 * 4 + 1) := by decide
   obtain ⟨x₁, he₁, hmem₁, hb₁, hfr₁, hn₁⟩ := allocSpanCode_exec (w := 4) (b := 0) (n := 4) hfit
     (x := initData 0 4) rfl rfl
-  obtain ⟨x₀, he₂, _, hr₀, hm₀, _⟩ := initSetupCode_exec (w := 4) (b := 0) (n := 4) hfit
+  obtain ⟨x₀, he₂, _, hr₀, _, _⟩ := initSetupCode_exec (w := 4) (b := 0) (n := 4) hfit
     (he₁.bounded (initData_bounded hfit)) hb₁ hfr₁ hn₁ (fun _ _ => hmem₁.symm ▸ rfl)
   have hlen : ((spec 4).clientHistory (Partition.discrete 4) denseClient4).length = 8 := by decide
   have hres : (spec 4).clientResult (Partition.discrete 4) denseClient4 = (false, 1) := by decide
   obtain ⟨y, traces, hex, _, htot⟩ := tarjan_client_linear_of_dense hfit denseClient4 hr₀
-    hm₀.stateOfMem_eq (by rw [hlen]; decide)
+    (by rw [hlen]; decide)
   rw [hres] at hex
   rw [hlen] at htot
   exact ⟨x₀, y, traces, ((he₁.seq he₂).mono (by omega)).mapSimulates .exactStandard, hex, htot,

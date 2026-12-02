@@ -114,11 +114,7 @@ end Reg
 
 open Reg
 
-/-! ## Word-fit and `Batteries.UnionFind` helpers -/
-
-/-- `Fits w (b + 2 * n + 1)` implies `Fits w 1` (and hence `0 < w`) for every `b, n`. -/
-theorem fits_one_of_block {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1)) : Fits w 1 :=
-  hfit.of_le (by omega)
+/-! ## `Batteries.UnionFind` helpers -/
 
 /-- Under `ValidRank`, two distinct equal-rank roots in `uf` satisfy `uf.rank ry + 1 < uf.size`. -/
 theorem rank_succ_lt_of_ne_roots {uf : Batteries.UnionFind} (hvalid : UnionFind.ValidRank uf)
