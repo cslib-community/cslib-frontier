@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Domain
 public import CslibFrontier.Crypto.Primitives.PRF.RandPrefixFreeEncoding
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
-import CslibFrontier.Languages.Probabilistic.RandomOracle
 
 /-!
 # Randomized prefix-free encodings in the ideal PRF game
@@ -53,17 +52,7 @@ theorem toOuterMeasure_prefixCompatible_cachedIdealQueries_le {K X : Type*} {α 
     simpa only [List.length_nil, zero_add] using
       ProbOracleComp.measure_runState_le hQ
         (fun req => cachedRandomFunctionOracle valid outLen req.2) List.length
-        (fun req cache reply hreply => by
-          change reply ∈ (ProbComp.eval
-            (cachedRandomFunctionOracle valid outLen req.2 cache)).support at hreply
-          rw [cachedRandomFunctionOracle, eval_cachedSamplerOracle,
-            BitString.eval_sampleList] at hreply
-          by_cases hv : valid req.2 = true
-          · simp only [cachedDistOracle, hv, ↓reduceIte] at hreply
-            exact RandomOracle.length_le_of_mem_support_memoize _ _ _ hreply
-          · simp only [cachedDistOracle, ite_eq_right hv, PMF.mem_support_pure_iff] at hreply
-            rw [hreply]
-            exact Nat.le_succ _) [] result hresult
+        (fun _ _ _ hreply => (cachedSamplerOracle_support hreply).1) [] result hresult
   exact (List.toFinset_card_le _).trans (by simpa only [List.length_map] using hlen)
 
 end Cslib.Crypto.PRF

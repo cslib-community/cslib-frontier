@@ -52,6 +52,21 @@ example {n ℓ : ℕ} (hn : 0 < n) (hℓ : 1 ≤ ℓ) :
   ⟨(isRandPrefixFreeEncoding_cmacRpf hn).comp_injective Subtype.val_injective,
     fun k m => length_cmacRpf_le hn hℓ k m.property⟩
 
+/-- Repeating a single message introduces no pair of distinct messages in the ideal transcript. -/
+example {K X : Type} {seed : PMF K} {rpf : K → Bool → List X} {ε : ℝ≥0∞}
+    (h : IsRandPrefixFreeEncoding seed rpf ε) :
+    ((PMF.pure ([true, true] : List Bool).toFinset).bind fun s => seed.map (s, ·)).toOuterMeasure
+      {outcome | ∃ a ∈ outcome.1, ∃ b ∈ outcome.1, a ≠ b ∧
+        PrefixCompatible (rpf outcome.2 a) (rpf outcome.2 b)} = 0 := by
+  have hQ (s : Finset Bool) (hs : s ∈ (PMF.pure ([true, true] : List Bool).toFinset).support) :
+      s.card ≤ 1 := by
+    rw [PMF.mem_support_pure_iff] at hs
+    subst s
+    decide
+  have hzero := h.prob_prefixCompatible_of_independent_messages_le _ 1 hQ
+  exact le_antisymm (by simpa only [show Nat.choose 1 2 = 0 by decide, Nat.cast_zero,
+    zero_mul] using hzero) zero_le
+
 /-! ### Concrete values -/
 
 /-- `+` on `BitString 2` is bitwise XOR: `01 + 11 = 10`. -/
@@ -118,20 +133,5 @@ example {n : ℕ} (hn : 0 < n) {ε : ℝ≥0∞} (hε : ε < 1) :
     Set.eq_univ_of_forall fun k => Or.inl (by rw [cmacRpf_nil_eq_single_key hn])
   rw [hall, (PMF.toOuterMeasure_apply_eq_one_iff _ _).mpr (by simp)] at hprob
   exact hprob.not_gt hε
-
-/-- Repeating a single message introduces no pair of distinct messages in the ideal transcript. -/
-example {K X : Type} {seed : PMF K} {rpf : K → Bool → List X} {ε : ℝ≥0∞}
-    (h : IsRandPrefixFreeEncoding seed rpf ε) :
-    ((PMF.pure ([true, true] : List Bool).toFinset).bind fun s => seed.map (s, ·)).toOuterMeasure
-      {outcome | ∃ a ∈ outcome.1, ∃ b ∈ outcome.1, a ≠ b ∧
-        PrefixCompatible (rpf outcome.2 a) (rpf outcome.2 b)} = 0 := by
-  have hQ (s : Finset Bool) (hs : s ∈ (PMF.pure ([true, true] : List Bool).toFinset).support) :
-      s.card ≤ 1 := by
-    rw [PMF.mem_support_pure_iff] at hs
-    subst s
-    decide
-  have hzero := h.prob_prefixCompatible_of_independent_messages_le _ 1 hQ
-  exact le_antisymm (by simpa only [show Nat.choose 1 2 = 0 by decide, Nat.cast_zero,
-    zero_mul] using hzero) zero_le
 
 end Cslib.Tests.RandPrefixFreeEncoding
