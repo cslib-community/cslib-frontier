@@ -14,6 +14,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Probabilistic.Oracle.Memoize
 import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFree
 import CslibFrontier.Languages.Probabilistic.RandomOracle
 
 /-!
@@ -82,6 +83,40 @@ private theorem queriesSatisfy_guardedOracleStep (valid : List Bool → Bool)
         exact hconflict (List.any_eq_true.mpr
           ⟨prior, hprior, (prefixConflict_eq_true _ _).mpr hprefix⟩)
   next => exact OracleComp.QueriesSatisfy.pure _
+
+/-- The cache retains all earlier entries and records the original message for every forwarded
+word. A guarded call forwards at most one word. -/
+private theorem guardedOracleStep_log (valid : List Bool → Bool) (encode : List Bool → List Bool)
+    (outLen : ℕ) (query : List Bool) (cache : ReplyCache) (oracle : List Bool → List Bool)
+    {result : (List Bool × ReplyCache) × List (List Bool)}
+    (hresult : result ∈ (wordQueryRunDist oracle
+      (guardedOracleStep valid encode outLen query cache)).support) :
+    cache ⊆ result.1.2 ∧ result.2.length ≤ 1 ∧
+      ∀ word ∈ result.2, ∃ entry ∈ result.1.2, encode entry.1 = word := by
+  unfold guardedOracleStep at hresult
+  split at hresult
+  · rw [memoize] at hresult
+    split at hresult
+    · simp only [wordQueryRunDist_pure, PMF.mem_support_pure_iff] at hresult
+      subst result
+      simp
+    · simp only [guardedOracleReply] at hresult
+      split at hresult
+      · simp only [wordQueryRunDist_sample_bind, wordQueryRunDist_pure,
+          PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hresult
+        obtain ⟨reply, _, rfl⟩ := hresult
+        exact ⟨List.subset_cons_self _ _, by simp⟩
+      · simp only [map_eq_bind_pure_comp, bind_assoc, Function.comp_def, pure_bind,
+          wordQueryRunDist_query_bind, wordQueryRunDist_pure, PMF.pure_map,
+          PMF.mem_support_pure_iff] at hresult
+        subst result
+        refine ⟨List.subset_cons_self _ _, Nat.le_refl _, ?_⟩
+        intro word hword
+        rw [List.mem_singleton] at hword
+        exact ⟨(query, (oracle (encode query)).take outLen), List.mem_cons_self, hword.symm⟩
+  · simp only [wordQueryRunDist_pure, PMF.mem_support_pure_iff] at hresult
+    subst result
+    simp
 
 open Turing.MultiTapeTM in
 open Cslib.Encoding (encProd) in
