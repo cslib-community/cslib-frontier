@@ -348,7 +348,7 @@ private theorem consequences_of_declared_contract
     obtain ⟨count, T, S, A, c, e, a, b, hc, hspec, hT, hS⟩ := h k
     exact KSAT_of_declared_contract hc hspec hT hS
   exact ⟨fun k => satExponent_eq_zero_of_decidableInSubexpTime (hSAT k),
-    not_ETH_of_decidableInSubexpTime (hSAT 3), not_SETH_of_forall_decidableInSubexpTime hSAT⟩
+    not_not_intro (hSAT 3), not_SETH_of_forall_decidableInSubexpTime hSAT⟩
 
 end Cslib.Complexity.CountingNativeEndpointConsequencesPrep
 
@@ -669,7 +669,7 @@ public theorem satExponent_eq_zero (k : ℕ) : satExponent k = 0 :=
 
 /-- The native counting construction refutes the Exponential Time Hypothesis. -/
 public theorem not_ETH : ¬ETH :=
-  not_ETH_of_decidableInSubexpTime (decidableInSubexpTime_KSAT 3)
+  not_not_intro (decidableInSubexpTime_KSAT 3)
 
 /-- The native counting construction refutes the Strong Exponential Time Hypothesis. -/
 public theorem not_SETH : ¬SETH :=
