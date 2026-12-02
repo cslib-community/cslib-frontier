@@ -73,8 +73,8 @@ theorem hadamard_det_sq_le {K : Type*} [RCLike K] {n : ℕ} (A : Matrix (Fin n) 
       Matrix.mul_apply, Matrix.conjTranspose_apply]
     rfl
   have hdet_eq : (Matrix.gram K v).det = ((‖A.det‖ ^ 2 : ℝ) : K) := by
-    rw [hgram, Matrix.det_transpose, Matrix.det_mul, Matrix.det_conjTranspose]
-    rw [RCLike.star_def, RCLike.mul_conj, RCLike.ofReal_pow]
+    rw [hgram, Matrix.det_transpose, Matrix.det_mul, Matrix.det_conjTranspose,
+      RCLike.star_def, RCLike.mul_conj, RCLike.ofReal_pow]
   have hgs := InnerProductSpace.det_gram_eq_prod_norm_gramSchmidt_sq (𝕜 := K) v
   rw [hdet_eq] at hgs
   have hreal : ‖A.det‖ ^ 2 = ∏ i : Fin n, ‖InnerProductSpace.gramSchmidt K v i‖ ^ 2 := by
