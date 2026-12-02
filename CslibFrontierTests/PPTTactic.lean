@@ -307,4 +307,15 @@ example (f : List Bool → ProbComp Bool)
       if bit then f (encTagPairStruct ⟨word, bit⟩) else pure false) := by
   ppt
 
+-- Closed PPT normalization preserves core encoding-unfolding `@[simp]` lemmas (`encProd_apply`,
+-- `encBits_apply`), so a local `let` using `encProd` still unifies under `withEncodingGuard`.
+example (g : (List Bool × List Bool → List Bool) → List Bool → ProbComp Bool) :
+    let norm : List Bool × List Bool → List Bool := fun p => encProd encBits encBits p
+    IsPPTOn encBits encBool (fun w => g norm w) →
+    IsPPTOn encBits encBool (fun word => do
+      let bit ← ProbComp.uniform Bool
+      if bit then g (fun p => encProd encBits encBits p) word else pure false) := by
+  intro norm h
+  ppt
+
 end CslibFrontierTests.PPTTactic

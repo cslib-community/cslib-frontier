@@ -38,9 +38,9 @@ PPT goals (`IsPPTOn`, `IsPPT`) likewise disable Aesop's built-in `norm simp`, wh
 `zetaDelta` stays off, whereas all five were off before — needed so `CslibFrontierTests.MemoizePPT`
 does not time out at `whnf`) and erase the monad-map fusion lemmas (`bind_map_left`,
 `LawfulMonad.bind_pure_comp`, `Functor.map_map`, `LawfulMonad.map_map`, `map_bind`,
-`PFunctor.FreeM.bind_pure_comp`, `PFunctor.FreeM.map_bind`) as well as `encOfEquiv_apply` and
-custom/structure `<enc>_apply` `@[simp]` lemmas so encoded samplers (`enc _ <$> sample _`) and
-encoded arguments stay intact. Before booting Aesop, `ppt`
+`PFunctor.FreeM.bind_pure_comp`, `PFunctor.FreeM.map_bind`) as well as core, custom, and
+structure encoding-unfolding `@[simp]` lemmas so encoded samplers (`enc _ <$> sample _`) and
+encoded arguments stay intact under `withEncodingGuard`. Before booting Aesop, `ppt`
 keeps primitive encodings irreducible and tries bounded `fun_prop` directly
 on eligible `IsPPTOn`/`IsOraclePPTOn` goals, falling back to Aesop without duplicating the root
 search. Local

@@ -699,6 +699,31 @@ private meta def coreFoldedEncodings : Array Name := #[
   `Turing.MultiTapeTM.encSign]
 
 open Lean in
+/-- `@[simp]` lemmas that unfold encodings kept irreducible by `coreFoldedEncodings`.
+Erased during `polytimeSimpAll` when `preserveDefinitions = true` so `simp_all` never rewrites a
+folded encoding into its body while `withEncodingGuard` prevents `isDefEq` from re-unifying the
+two forms (for instance when one copy sits behind a local `let`). -/
+private meta def coreFoldedEncodingSimpLemmas : Array Name := #[
+  `Cslib.Encoding.encDelimited_apply, `Cslib.Encoding.encBool_apply,
+  `Cslib.Encoding.encBits_apply, `Cslib.Encoding.encNat_apply,
+  `Cslib.Encoding.encFin_apply, `Cslib.Encoding.encFin_eq_nil,
+  `Cslib.Encoding.encFintype_apply, `Cslib.Encoding.encFintype_eq_nil,
+  `Cslib.Encoding.encSubsingleton_apply, `Cslib.Encoding.encProd_apply,
+  `Cslib.Encoding.encSigma_apply, `Cslib.Encoding.encSum_inl, `Cslib.Encoding.encSum_inr,
+  `Cslib.Encoding.encOption_none, `Cslib.Encoding.encOption_some,
+  `Cslib.Encoding.encList_nil, `Cslib.Encoding.encList_cons, `Cslib.Encoding.encList_append,
+  `Turing.MultiTapeTM.encDelimited_apply, `Turing.MultiTapeTM.encBool_apply,
+  `Turing.MultiTapeTM.encBits_apply, `Turing.MultiTapeTM.encNat_apply,
+  `Turing.MultiTapeTM.encPair_apply, `Turing.MultiTapeTM.encProd_apply,
+  `Turing.MultiTapeTM.encSigma_apply, `Turing.MultiTapeTM.encUnary_apply,
+  `Turing.MultiTapeTM.encOption_apply, `Turing.MultiTapeTM.encOption_none,
+  `Turing.MultiTapeTM.encOption_some, `Turing.MultiTapeTM.encPi_apply,
+  `Turing.MultiTapeTM.encDPi_apply, `Turing.MultiTapeTM.encFinFn_apply,
+  `Turing.MultiTapeTM.encOfEquiv_apply, `Turing.MultiTapeTM.encBitString_apply,
+  `Turing.MultiTapeTM.encIntBin_apply, `Turing.MultiTapeTM.encRat_apply,
+  `Turing.MultiTapeTM.encSign_apply, `Turing.MultiTapeTM.encFinEnum_fin_apply]
+
+open Lean in
 /-- Walk constants referenced by `target` or `lctx`, following encoding aliases (definitions
 returning `α ↪ List Bool` whose body is not itself `Function.Embedding.mk`) up to 3 hops.
 Returns `(primitiveEncodings, nonCoreEncodings)`, where `primitiveEncodings` have
@@ -881,6 +906,19 @@ private meta def tryLocalCertificate (goal : MVarId) : MetaM Bool := goal.withCo
     saved.restore
   return false
 
+open Lean Meta in
+/-- Whether `goal`'s target or local context contains any unassigned expression metavariable.
+Skipping the pre-Aesop fast path on such goals preserves Aesop's local-certificate priority for
+encoding metavariables and Aesop's dropped-metavariable handling for local-context metavariables. -/
+private meta def goalHasExprMVar (goal : MVarId) : MetaM Bool := goal.withContext do
+  if (← instantiateMVars (← goal.getType)).hasExprMVar then return true
+  for decl in ← getLCtx do
+    unless decl.isImplementationDetail do
+      if (← instantiateMVars decl.type).hasExprMVar then return true
+      if let some val := decl.value? then
+        if (← instantiateMVars val).hasExprMVar then return true
+  return false
+
 open Lean Meta Elab Tactic in
 /-- Try `attempt` on the main goal (leaving sibling goals untouched) before booting `aesop`.
 `attempt` sets `ranRootFunProp` to `true` only when it invokes `funPropWithPlainBoundary` directly
@@ -891,7 +929,7 @@ without recording a more specific subterm hint. -/
 meta def Internal.withFunPropFastPath (eligible : MVarId → MetaM Bool)
     (attempt : IO.Ref Bool → TacticM Unit) (fallback : TacticM Unit) : TacticM Unit := do
   let goal ← getMainGoal
-  unless ← eligible goal do
+  if (← goalHasExprMVar goal) || !(← eligible goal) then
     fallback
     return
   let saved ← saveState
@@ -1110,7 +1148,7 @@ private meta def polytimeSimpAll (preserveDefinitions : Bool) : TacticM Unit := 
         `Functor.map_map, `LawfulMonad.map_map, `map_bind,
         `PFunctor.FreeM.bind_pure_comp, `PFunctor.FreeM.map_bind]
     if preserveDefinitions then
-      erased := erased.push `Turing.MultiTapeTM.encOfEquiv_apply
+      erased := erased ++ coreFoldedEncodingSimpLemmas
       let env ← getEnv
       let target ← instantiateMVars (← goal.getType)
       for enc in (collectGoalEncodings env target (← getLCtx)).2 do
@@ -1141,7 +1179,7 @@ private meta def polytimeSimpAll (preserveDefinitions : Bool) : TacticM Unit := 
   | (some newGoal, _) =>
     if newGoal == goal then
       throwError "polytime simp left goal unchanged"
-    if closedPPT then
+    if closedPPT || !goalMVars.isEmpty then
       -- `Lean.Meta.simpAll` cannot clear a rewritten hypothesis whose fvar still sits in an
       -- unassigned metavariable's local context, so it leaves the old hypothesis and appends a
       -- simplified copy; drop newly appended duplicates and detect no-op passes.

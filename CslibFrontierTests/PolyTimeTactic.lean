@@ -563,4 +563,36 @@ example (_hcomp : ComputableInPolyTime (fun p : List Bool × List Bool => p.1 ++
 
 end
 
+section
+
+private def dualEncStep (n : ℕ) : ℕ := n
+
+@[local fun_prop]
+private theorem dualEncStep_binary :
+    ComputableInPolyTime dualEncStep encNat encNat := ComputableInPolyTime.id'
+
+attribute [irreducible] dualEncStep
+
+private theorem consumeUnaryPair {encV : ℕ ↪ List Bool} {f : ℕ × List Bool → ℕ}
+    (_hf : ComputableInPolyTime f (encProd encNat encBits) encV)
+    (_huse : ComputableInPolyTime (fun p : (ℕ × List Bool) × ℕ => p.1.2.getD p.2 false)
+      (encProd (encProd encNat encBits) encV) encBool) : True := trivial
+
+-- Goals with an unassigned encoding metavariable fall back to Aesop so a local routine certificate
+-- still takes priority over global `fun_prop` rules.
+example (hlocal : ComputableInPolyTime dualEncStep encNat encUnary) : True :=
+  consumeUnaryPair (f := fun p => dualEncStep p.1) (by polytime) (by polytime)
+
+private def consumeFinIndex {m : ℕ}
+    (_h : ∀ _ : Fin m, ComputableInPolyTime (fun n : ℕ => n) encUnary encUnary) :
+    Fin m → Unit := fun _ => ()
+
+-- Goals whose local context contains an unassigned metavariable (`Fin ?m`) fall back to Aesop so
+-- Aesop's dropped-metavariable handling resolves `?m` from the enclosing context.
+example (m : ℕ) : Fin m → Unit := by
+  have h := consumeFinIndex (fun _ => by polytime)
+  exact h
+
+end
+
 end CslibFrontierTests.PolyTimeTactic

@@ -236,10 +236,23 @@ private meta def compositional : TacticM Unit := withMainContext <| withEncoding
   Term.withoutErrToSorry <| withoutRecover do
     evalTactic (← `(tactic| solve | fun_prop (config := { maxSteps := 256 })))
 
+/-- Whether `goal`'s target or local context contains any unassigned expression metavariable. -/
+private meta def goalHasExprMVar (goal : MVarId) : MetaM Bool := goal.withContext do
+  if (← instantiateMVars (← goal.getType)).hasExprMVar then return true
+  for decl in ← getLCtx do
+    unless decl.isImplementationDetail do
+      if (← instantiateMVars decl.type).hasExprMVar then return true
+      if let some val := decl.value? then
+        if (← instantiateMVars val).hasExprMVar then return true
+  return false
+
 /-- Try `fun_prop` directly on the main goal before booting `aesop`, skipping duplicate work at the
 root on fallback. -/
 private meta def withFunPropFastPath (fallback : TacticM Unit) : TacticM Unit := do
   let goal ← getMainGoal
+  if ← goalHasExprMVar goal then
+    fallback
+    return
   let saved ← saveState
   let ok ←
     try
