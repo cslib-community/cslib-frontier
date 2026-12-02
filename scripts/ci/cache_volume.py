@@ -37,6 +37,7 @@ import shutil
 import stat
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 NAMESPACE = "cslib-frontier/lake-packages"
@@ -45,6 +46,7 @@ DIGEST = Path(".lake/packages-digest/sha256")
 SCRATCH = Path("/mnt/lake-packages-scratch")
 KEY = re.compile(r"lake-packages-[A-Za-z0-9._-]+")
 SHA256 = re.compile(r"[0-9a-f]{64}")
+SHA256_LINE = re.compile(rb"[0-9a-f]{64}  ")
 
 
 def output(**values) -> None:
@@ -55,28 +57,39 @@ def output(**values) -> None:
             stream.write(lines)
 
 
+def hash_files(root: Path, files: list[str]) -> list[bytes]:
+    """One `sha256sum` line for each of `files`, relative to `root`, from one process."""
+    names = b"".join(os.fsencode(name) + b"\0" for name in files)
+    hashed = subprocess.run(["xargs", "-0", "-n", "256", "sha256sum", "-z", "--"], input=names,
+                            cwd=root, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    return hashed.stdout.split(b"\0")[:-1]
+
+
 def file_digests(root: Path, files: list[str]) -> list[bytes]:
     """One `sha256sum` line for each of `files`, relative to `root`, in any order."""
-    if not files:
-        return []
-    names = b"".join(os.fsencode(name) + b"\0" for name in files)
+    workers = os.cpu_count() or 1
     try:
         # Sixteen processes hash the 8.3 GB of packages in seconds; one Python process does not.
-        hashed = subprocess.run(
-            ["xargs", "-0", "-n", "256", "-P", str(os.cpu_count() or 1), "sha256sum", "-z", "--"],
-            input=names, cwd=root, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        return hashed.stdout.split(b"\0")[:-1]
+        # Each has its own pipe: processes that share one interleave their lines.
+        batches = [files[index::workers] for index in range(workers)]
+        with ThreadPoolExecutor(workers) as pool:
+            parts = pool.map(lambda batch: hash_files(root, batch), filter(None, batches))
+            lines = [line for part in parts for line in part]
+        if sorted(line[66:] for line in lines) == sorted(map(os.fsencode, files)) and all(
+                SHA256_LINE.match(line) for line in lines):
+            return lines
     except (OSError, subprocess.CalledProcessError):
-        lines = []
-        for name in files:
-            with open(root / name, "rb") as stream:
-                content = hashlib.file_digest(stream, "sha256").hexdigest()
-            lines.append(f"{content}  ".encode() + os.fsencode(name))
-        return lines
+        pass
+    lines = []
+    for name in files:
+        with open(root / name, "rb") as stream:
+            content = hashlib.file_digest(stream, "sha256").hexdigest()
+        lines.append(f"{content}  ".encode() + os.fsencode(name))
+    return lines
 
 
-def digest(root: Path) -> str:
-    """A SHA-256 over every path under `root`: file contents and whether a file is executable,
+def manifest(root: Path) -> list[bytes]:
+    """One line for every path under `root`: file contents and whether a file is executable,
     link targets and directory names. Modification times and ownership are left out."""
     lines, files, pending = [], [], [""]
     while pending:
@@ -96,8 +109,12 @@ def digest(root: Path) -> str:
                         lines.append(os.fsencode(f"executable {name}"))
                 else:
                     lines.append(os.fsencode(f"other {name}"))
-    lines += file_digests(root, files)
-    return hashlib.sha256(b"\n".join(sorted(lines))).hexdigest()
+    return sorted(lines + file_digests(root, files))
+
+
+def digest(root: Path) -> str:
+    """A SHA-256 over the manifest of `root`."""
+    return hashlib.sha256(b"\n".join(manifest(root))).hexdigest()
 
 
 def trusted(path: Path):
@@ -148,8 +165,8 @@ class Mounts:
         sudo("install", "-d", "-o", os.getuid(), "-g", os.getgid(),
              SCRATCH / "upper", SCRATCH / "work")
         sudo("mount", "-t", "overlay", "overlay", "-o",
-             f"lowerdir={lower},upperdir={SCRATCH / 'upper'},workdir={SCRATCH / 'work'},metacopy=on",
-             target)
+             f"lowerdir={lower},upperdir={SCRATCH / 'upper'},workdir={SCRATCH / 'work'},"
+             "metacopy=on", target)
 
 
 def remove(path: Path) -> None:

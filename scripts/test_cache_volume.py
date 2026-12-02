@@ -98,6 +98,22 @@ class DigestTests(unittest.TestCase):
         with mock.patch.object(cache_volume.subprocess, "run", side_effect=FileNotFoundError):
             self.assertEqual(cache_volume.digest(self.root), self.digest)
 
+    def test_garbled_or_incomplete_sha256sum_output_is_not_used(self):
+        """Parallel `sha256sum` processes that share a pipe interleave their lines."""
+        good = cache_volume.hash_files
+        for garble in (lambda lines: lines[:-1], lambda lines: [b"  " + lines[0][66:]] + lines[1:],
+                       lambda lines: [lines[0][:70]] + lines[1:], lambda lines: lines + lines):
+            with mock.patch.object(cache_volume, "hash_files",
+                                   lambda root, files: garble(good(root, files))):
+                self.assertEqual(cache_volume.digest(self.root), self.digest)
+
+    def test_many_files_hash_the_same_in_parallel_and_in_one_process(self):
+        for index in range(600):
+            (self.root / f"mathlib/file-{index}").write_text(str(index) * 50)
+        parallel = cache_volume.digest(self.root)
+        with mock.patch.object(cache_volume.subprocess, "run", side_effect=FileNotFoundError):
+            self.assertEqual(cache_volume.digest(self.root), parallel)
+
     def test_record_writes_the_digest_for_main_to_save(self):
         destination = self.root.parent / "packages-digest/sha256"
         with contextlib.redirect_stdout(io.StringIO()):
