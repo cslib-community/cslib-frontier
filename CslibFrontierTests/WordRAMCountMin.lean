@@ -153,23 +153,23 @@ private def dirtyInit : Data rCM where
 private def sampleStream : List (Fin (2 ^ 6) × ℕ) :=
   [(⟨1, by decide⟩, 4), (⟨2, by decide⟩, 7), (⟨1, by decide⟩, 3)]
 
-private def sampleQueryKey : Fin (2 ^ 6) := ⟨5, by decide⟩
+private def sampleQueryKey : Fin (2 ^ 6) := ⟨1, by decide⟩
 
 -- Non-vacuous witness for `initRand_wordRAM_accuracy` with dirty initial memory (`mem a = a % 256`)
--- at `w = 16`, `base = 10`, `d = 3`, `w₀ = 6`, `M = 3`, `ε = 1 / 2` (`4 ≤ 2 ^ 3 * (1 / 2)`):
--- initialization halts in `143` instructions (`3` `rand` calls), stream execution takes at most
--- `297` instructions, external memory is untouched, and error `> 0 + (1 / 2) * 14` has probability
--- `≤ 1 / 8`.
+-- at `w = 16`, `base = 10`, `d = 3`, `w₀ = 6`, `M = 3`, `ε = 1 / 2` (`4 ≤ 2 ^ 3 * (1 / 2)`) on a
+-- positive-frequency key (`key = 1`, `frequency = 7`, `mass = 14`): initialization halts in `171`
+-- instructions (`3` `rand` calls), every supported answer satisfies `7 ≤ a` (nontrivial
+-- non-underestimation), and error `> 7 + (1 / 2) * 14` has probability `≤ 1 / 8`.
 example :
     let prog := initRandCodeStandard.program rBase
     let initRun := runRand 16 prog (initRandSteps 3 3 + 1) (.running ⟨0, dirtyInit⟩)
     let answerDist : PMF ℕ :=
       initRun.eval.map (sketchAnswer 10 3 6 3 (by decide) sampleStream sampleQueryKey)
-    RandHaltsWithin 16 prog ⟨0, dirtyInit⟩ 143 ∧
-    RandCallsBounded 16 prog ⟨0, dirtyInit⟩ 143 3 ∧
-    (∀ a ∈ answerDist.support, 0 ≤ a) ∧
+    RandHaltsWithin 16 prog ⟨0, dirtyInit⟩ 171 ∧
+    RandCallsBounded 16 prog ⟨0, dirtyInit⟩ 171 3 ∧
+    (∀ a ∈ answerDist.support, 7 ≤ a) ∧
     (answerDist.toOuterMeasure
-      {a : ℕ | (0 : ℝ) + (1 / 2 : ℝ) * (14 : ℕ) < (a : ℝ)}).toReal ≤ (8 : ℝ)⁻¹ := by
+      {a : ℕ | (7 : ℝ) + (1 / 2 : ℝ) * (14 : ℕ) < (a : ℝ)}).toReal ≤ (8 : ℝ)⁻¹ := by
   have hfit : Fits 16 (10 + sketchSpace 3 3) := by decide
   have hbdd : dirtyInit.Bounded 16 := by
     refine ⟨fun i => ?_, fun a => ?_⟩
@@ -182,12 +182,12 @@ example :
       (by decide) (by decide) (by decide) hfit hbdd
       (by decide) (by decide) (by decide) (by decide)
       sampleStream hmass sampleQueryKey (ε := (1 / 2 : ℝ)) (by norm_num) (by norm_num)
-  have hfreq : CountMin.frequency sampleStream sampleQueryKey = 0 := by decide
+  have hfreq : CountMin.frequency sampleStream sampleQueryKey = 7 := by decide
   have hm : CountMin.mass sampleStream = 14 := by decide
-  have hsteps : initRandSteps 3 3 + 1 = 143 := by decide
+  have hsteps : initRandSteps 3 3 + 1 = 171 := by decide
   refine ⟨hsteps ▸ hHalt, hsteps ▸ hCalls, ?_, ?_⟩
   · simpa only [hfreq] using hNoUnder
-  · simpa only [hfreq, hm, Nat.cast_zero, show (2 ^ 3 : ℝ) = 8 by norm_num] using hTail
+  · simpa only [hfreq, hm, Nat.cast_ofNat, show (2 ^ 3 : ℝ) = 8 by norm_num] using hTail
 
 -- Non-vacuous witness for `cellProbe_seq_bound` (`31` cells of width `16`, `O(d)` probes/op) and
 -- `cellProbe_init_probes` (`≤ 15` probes).

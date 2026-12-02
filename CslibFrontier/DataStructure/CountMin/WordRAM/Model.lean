@@ -53,8 +53,6 @@ program to serve all `(d, w₀, M)` with only `1` persistent register (`rBase`).
 
 * `Cslib.DataStructure.CountMin.WordRAM.isUniversalHash_rowHash`: `rowHash` is
   `(2 / 2 ^ M)`-universal ([DietzfelbingerHagerupKatajainenPenttonen1997], Lemma 2.4).
-* `Cslib.DataStructure.CountMin.WordRAM.frequency_le_stepFn_query`: point queries in `spec` never
-  underestimate the true stream frequency ([CormodeMuthukrishnan2005], Section 3).
 
 ## References
 
@@ -86,6 +84,16 @@ def counterBase (base d : ℕ) : ℕ := base + 3 + d
 /-- Address of counter `(r, j)` in row-major order. -/
 def counterAddr (base d M r j : ℕ) : ℕ := base + 3 + d + r * 2 ^ M + j
 
+/-- Expanded word footprint `sketchSpace d M = 3 + d + d * 2 ^ M`. -/
+theorem sketchSpace_eq (d M : ℕ) : sketchSpace d M = 3 + d + d * 2 ^ M := by
+  unfold sketchSpace; rw [Nat.mul_add, Nat.mul_one, Nat.add_assoc]
+
+theorem counterBase_add_mul_le {base d M k : ℕ} (hk : k ≤ d) :
+    counterBase base d + k * 2 ^ M ≤ base + sketchSpace d M := by
+  rw [counterBase, sketchSpace_eq]
+  have := Nat.mul_le_mul_right (2 ^ M) hk
+  omega
+
 theorem seedAddr_lt_counterBase {base d r : ℕ} (hr : r < d) :
     seedAddr base r < counterBase base d := by
   unfold seedAddr counterBase; omega
@@ -96,16 +104,15 @@ theorem counterBase_le_counterAddr (base d M r j : ℕ) :
 
 theorem counterAddr_lt_base_add_space {base d M r j : ℕ} (hr : r < d) (hj : j < 2 ^ M) :
     counterAddr base d M r j < base + sketchSpace d M := by
-  unfold counterAddr sketchSpace
-  have h1 : (r + 1) * 2 ^ M ≤ d * 2 ^ M := Nat.mul_le_mul_right _ hr
-  have h2 : d * (1 + 2 ^ M) = d + d * 2 ^ M := by rw [Nat.mul_add, Nat.mul_one]
-  rw [Nat.add_mul, Nat.one_mul] at h1
+  have hle := counterBase_add_mul_le (base := base) (M := M) (k := r + 1) hr
+  unfold counterBase at hle
+  unfold counterAddr
+  rw [Nat.add_mul, Nat.one_mul] at hle
   omega
 
 theorem seedAddr_mem_footprint {base d M r : ℕ} (hr : r < d) :
     seedAddr base r ∈ (Block.mk base (sketchSpace d M)).footprint := by
-  have h2 : d * (1 + 2 ^ M) = d + d * 2 ^ M := by rw [Nat.mul_add, Nat.mul_one]
-  simp [Block.mem_footprint, Block.Owns, seedAddr, sketchSpace, h2]; omega
+  simp [Block.mem_footprint, Block.Owns, seedAddr, sketchSpace_eq]; omega
 
 theorem counterAddr_mem_footprint {base d M r j : ℕ} (hr : r < d) (hj : j < 2 ^ M) :
     counterAddr base d M r j ∈ (Block.mk base (sketchSpace d M)).footprint := by
@@ -125,19 +132,9 @@ theorem counterAddr_inj {base d M r₁ r₂ j₁ j₂ : ℕ} (hj₁ : j₁ < 2 ^
 
 /-! ## Multiply-shift row hash family -/
 
-/-- `multiplyShift w₀ M b x` lands in `[0, 2 ^ M)` whenever `M ≤ w₀`. -/
-theorem multiplyShift_lt (w₀ M : ℕ) (hM : M ≤ w₀) (b : Fin (2 ^ (w₀ - 1))) (x : Fin (2 ^ w₀)) :
-    multiplyShift w₀ M b x < 2 ^ M := by
-  unfold multiplyShift
-  refine Nat.div_lt_of_lt_mul ?_
-  have hpow : 2 ^ (w₀ - M) * 2 ^ M = 2 ^ w₀ := by
-    rw [← pow_add, Nat.sub_add_cancel hM]
-  rw [hpow]
-  exact Nat.mod_lt _ (by positivity)
-
 /-- `Fin (2 ^ M)`-valued multiply-shift hash function for one Count-Min row. -/
 def rowHash (w₀ M : ℕ) (hM : M ≤ w₀) (b : Fin (2 ^ (w₀ - 1))) (x : Fin (2 ^ w₀)) : Fin (2 ^ M) :=
-  ⟨multiplyShift w₀ M b x, multiplyShift_lt w₀ M hM b x⟩
+  ⟨multiplyShift w₀ M b x, multiplyShift_lt hM b x⟩
 
 /-- Bank of `d` multiply-shift row hash functions indexed by `seeds`. -/
 def rowHashBank {d w₀ M : ℕ} (hM : M ≤ w₀) (seeds : Fin d → Fin (2 ^ (w₀ - 1))) :
@@ -246,13 +243,6 @@ abbrev spec (w d w₀ M : ℕ) (hM : M ≤ w₀) [NeZero d] : StateTransitionSpe
       | .update x c => x < 2 ^ w₀ ∧ Fits w (CountMin.mass s.stream + c)
       | .query x => x < 2 ^ w₀)
     (stepFn hM)
-
-/-- Point queries in `spec` never underestimate the true stream frequency. -/
-theorem frequency_le_stepFn_query {d w₀ M : ℕ} (hM : M ≤ w₀) [NeZero d]
-    (s : SketchState d w₀ M) {x : ℕ} (hx : x < 2 ^ w₀) :
-    CountMin.frequency s.stream ⟨x, hx⟩ ≤ (stepFn hM s (.query x)).2 := by
-  simp only [stepFn, hx, ↓reduceDIte]
-  exact CountMin.frequency_le_estimate_run (rowHashBank hM s.seeds) s.stream ⟨x, hx⟩
 
 /-- Representation invariant linking an abstract `SketchState d w₀ M` to a Word-RAM machine state
 `x : Data rCM` whose sketch block lives at `[base, base + sketchSpace d M)`. -/

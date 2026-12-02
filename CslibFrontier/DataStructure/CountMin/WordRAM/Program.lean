@@ -463,66 +463,46 @@ private theorem updateBodyCode_exec {base d w₀ M w k c : ℕ}
     simpa [j₀, old] using hinv.counters_mem ⟨k, hk⟩ j₀
   have hold_fit : Fits w (old + c) :=
     hmass.of_le (Nat.add_le_add_right (CountMin.run_get_le_mass _ _ _ _) c)
-  have hrow_fit : Fits w (counterBase base d + k * 2 ^ M + 2 ^ M) := hfit.of_le (by
-    unfold counterBase sketchSpace
-    have h1 : (k + 1) * 2 ^ M ≤ d * 2 ^ M := Nat.mul_le_mul_right _ hk
-    have h2 : d * (1 + 2 ^ M) = d + d * 2 ^ M := by rw [Nat.mul_add, Nat.mul_one]
-    rw [Nat.add_mul, Nat.one_mul] at h1
-    omega)
-  have hk_fit : Fits w (k + 1) := hfit.of_le (by
-    unfold sketchSpace
-    have h2 : d * (1 + 2 ^ M) = d + d * 2 ^ M := by rw [Nat.mul_add, Nat.mul_one]
-    omega)
+  have hrow_fit : Fits w (counterBase base d + k * 2 ^ M + 2 ^ M) :=
+    hfit.of_le (by simpa only [Nat.add_mul, Nat.one_mul, ← Nat.add_assoc] using
+      counterBase_add_mul_le (base := base) (M := M) (k := k + 1) hk)
+  have hk_fit : Fits w (k + 1) := hfit.of_le (by rw [sketchSpace_eq]; omega)
   apply WP.Exact.exists_exec
   rw [updateBodyCode]
   refine WP.Exact.seq (WP.Exact.of_exec hhash ?_)
   wram_exec [hinv.val_eq, hinv.rowPtr_eq, hinv.width_eq, hinv.cur_eq, hinv.one_eq, hmem_old]
-  have hcb_le := counterBase_le_counterAddr base d M k (rowHash w₀ M hM (s.seeds ⟨k, hk⟩) u).val
-  have hne_lt : ∀ a < counterBase base d,
-      a ≠ counterAddr base d M k (rowHash w₀ M hM (s.seeds ⟨k, hk⟩) u).val := fun a ha => by omega
-  have hne0 := hne_lt base (by unfold counterBase; omega)
-  have hne1 := hne_lt (base + 1) (by unfold counterBase; omega)
-  have hne2 := hne_lt (base + 2) (by unfold counterBase; omega)
+  have hcb_le := counterBase_le_counterAddr base d M k j₀.val
+  have hne_lt : ∀ a < counterBase base d, a ≠ counterAddr base d M k j₀.val := fun _ _ => by omega
+  have hupd : ∀ a, a ≠ counterAddr base d M k j₀.val →
+      Function.update x.mem (counterAddr base d M k j₀.val)
+        (x.mem (counterAddr base d M k j₀.val) + c) a = x.mem a :=
+    fun _ hne => Function.update_of_ne hne _ _
   refine ⟨hk, by wram_simp [hinv.base_eq], by wram_simp [hinv.key_eq],
     by wram_simp [hinv.val_eq], by wram_simp [hinv.one_eq], by wram_simp [hinv.d_eq],
     by wram_simp [hinv.mask_eq], by wram_simp [hinv.shift_eq], by wram_simp [hinv.width_eq],
     by wram_simp [Nat.add_mul, Nat.one_mul, Nat.add_assoc], by wram_simp,
-    by simp only [Data.set_mem, Data.write_mem, Function.update_apply, hne0, ↓reduceIte,
-      hinv.header_d],
-    by simp only [Data.set_mem, Data.write_mem, Function.update_apply, hne1, ↓reduceIte,
-      hinv.header_w0],
-    by simp only [Data.set_mem, Data.write_mem, Function.update_apply, hne2, ↓reduceIte,
-      hinv.header_M],
-    fun r => by
-      have hne := hne_lt (seedAddr base r.val) (seedAddr_lt_counterBase r.isLt)
-      simp only [Data.set_mem, Data.write_mem, Function.update_apply, hne, ↓reduceIte,
-        hinv.seeds_mem r],
+    (hupd _ (hne_lt base (by unfold counterBase; omega))).trans hinv.header_d,
+    (hupd _ (hne_lt (base + 1) (by unfold counterBase; omega))).trans hinv.header_w0,
+    (hupd _ (hne_lt (base + 2) (by unfold counterBase; omega))).trans hinv.header_M,
+    fun r => (hupd _ (hne_lt _ (seedAddr_lt_counterBase r.isLt))).trans (hinv.seeds_mem r),
     fun r j => ?_,
-    fun a ha => by
-      have hne : a ≠ counterAddr base d M k (rowHash w₀ M hM (s.seeds ⟨k, hk⟩) u).val :=
-        fun heq => ha (heq ▸ counterAddr_mem_footprint hk j₀.isLt)
-      simp only [Data.set_mem, Data.write_mem, Function.update_apply, hne, ↓reduceIte,
-        hinv.modifies a ha]⟩
-  by_cases heq :
-      counterAddr base d M r.val j.val =
-        counterAddr base d M k (rowHash w₀ M hM (s.seeds ⟨k, hk⟩) u).val
-  · simp only [Data.set_mem, Data.write_mem, Function.update_apply, heq, ↓reduceIte]
-    obtain ⟨hrk, hjj⟩ := counterAddr_inj j.isLt j₀.isLt heq
-    have hr_eq : r = ⟨k, hk⟩ := Fin.ext hrk
-    have hj_eq : j = j₀ := Fin.ext hjj
-    subst hr_eq hj_eq
-    simpa [j₀] using congrArg (· + c) hmem_old
-  · simp only [Data.set_mem, Data.write_mem, Function.update_apply, heq, ↓reduceIte,
-      hinv.counters_mem r j]
+    fun a ha => (hupd a fun h => ha (h ▸ counterAddr_mem_footprint hk j₀.isLt)).trans
+      (hinv.modifies a ha)⟩
+  by_cases heq : counterAddr base d M r.val j.val = counterAddr base d M k j₀.val
+  · obtain ⟨hrk, hjj⟩ := counterAddr_inj j.isLt j₀.isLt heq
+    obtain rfl : r = ⟨k, hk⟩ := Fin.ext hrk
+    obtain rfl : j = j₀ := Fin.ext hjj
+    simpa [j₀, old] using congrArg (· + c) hmem_old
+  · rw [Data.set_mem, Data.set_mem, Data.write_mem, Data.set_mem, Data.set_mem, Data.set_mem,
+      hupd _ heq, hinv.counters_mem r j]
+    have hnot : ¬(r.val = k ∧ rowHash w₀ M hM (s.seeds r) u = j) := by
+      rintro ⟨hrk, rfl⟩
+      obtain rfl : r = ⟨k, hk⟩ := Fin.ext hrk
+      exact heq rfl
     have hiff : (r.val < k + 1 ∧ rowHash w₀ M hM (s.seeds r) u = j) ↔
-        (r.val < k ∧ rowHash w₀ M hM (s.seeds r) u = j) := by
-      refine ⟨fun ⟨hlt, hhash_eq⟩ => ⟨?_, hhash_eq⟩, fun ⟨hlt, hhash_eq⟩ => ⟨by omega, hhash_eq⟩⟩
-      rcases Nat.lt_succ_iff_lt_or_eq.mp hlt with h | rfl
-      · exact h
-      · exfalso; apply heq
-        have hj_val : j.val = (rowHash w₀ M hM (s.seeds ⟨r.val, hk⟩) u).val := by
-          simpa [Fin.ext_iff] using hhash_eq.symm
-        simp [hj_val]
+        (r.val < k ∧ rowHash w₀ M hM (s.seeds r) u = j) :=
+      ⟨fun ⟨h1, h2⟩ => ⟨Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp h1) fun h => hnot ⟨h, h2⟩, h2⟩,
+       fun ⟨h1, h2⟩ => ⟨Nat.lt_succ_of_lt h1, h2⟩⟩
     simp only [hiff]
 
 private theorem updateLoopCode_exec {base d w₀ M w k c : ℕ}
@@ -586,16 +566,10 @@ private theorem queryBodyCode_exec {base d w₀ M w k : ℕ}
     rw [hinv.mem_eq]; exact hrep₀.counters_mem ⟨k, hk⟩ j₀
   have hv_fit : Fits w v := hrep₀.mass_fits.of_le (CountMin.run_get_le_mass _ _ _ _)
   have h0_fit : Fits w 0 := fits_zero w
-  have hrow_fit : Fits w (counterBase base d + k * 2 ^ M + 2 ^ M) := hfit.of_le (by
-    unfold counterBase sketchSpace
-    have h1 : (k + 1) * 2 ^ M ≤ d * 2 ^ M := Nat.mul_le_mul_right _ hk
-    have h2 : d * (1 + 2 ^ M) = d + d * 2 ^ M := by rw [Nat.mul_add, Nat.mul_one]
-    rw [Nat.add_mul, Nat.one_mul] at h1
-    omega)
-  have hk_fit : Fits w (k + 1) := hfit.of_le (by
-    unfold sketchSpace
-    have h2 : d * (1 + 2 ^ M) = d + d * 2 ^ M := by rw [Nat.mul_add, Nat.mul_one]
-    omega)
+  have hrow_fit : Fits w (counterBase base d + k * 2 ^ M + 2 ^ M) :=
+    hfit.of_le (by simpa only [Nat.add_mul, Nat.one_mul, ← Nat.add_assoc] using
+      counterBase_add_mul_le (base := base) (M := M) (k := k + 1) hk)
+  have hk_fit : Fits w (k + 1) := hfit.of_le (by rw [sketchSpace_eq]; omega)
   have hv_f : v = f k := by simp [f, v, j₀, hk]
   apply WP.exists_execWithin
   rw [queryBodyCode]

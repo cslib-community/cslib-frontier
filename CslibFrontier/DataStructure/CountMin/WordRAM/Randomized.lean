@@ -22,44 +22,55 @@ import Mathlib.Tactic.Linarith
 # Randomized Word-RAM Count-Min sketch and end-to-end accuracy guarantee
 
 This module implements randomized initialization for the Word-RAM Count-Min sketch over arbitrary
-(possibly dirty) initial memory, lifts it to `Cslib.WordRAM.Basis.standard`, and combines it with
-the deterministic `O(d)`-per-operation `implStandard` implementation to prove the end-to-end
-Count-Min accuracy theorem ([CormodeMuthukrishnan2005], Section 4.1, Theorem 1) directly on the
-standard Word-RAM machine model with Dietzfelbinger multiply-shift hashing
+(possibly dirty) initial memory by composing `subroutineCode.initClear` with a randomized
+multiply-shift seed sampler `sampleSeedsCode`, lifts it to `Cslib.WordRAM.Basis.standard`, and
+combines it with the deterministic `O(d)`-per-operation `implStandard` implementation to prove the
+end-to-end Count-Min accuracy theorem ([CormodeMuthukrishnan2005], Section 4.1, Theorem 1) directly
+on the standard Word-RAM machine model with Dietzfelbinger multiply-shift hashing
 ([DietzfelbingerHagerupKatajainenPenttonen1997], Lemma 2.4).
 
 ## Architecture
 
-* `initRandCode` (`4 * (d * 2 ^ M) + 6 * d + 28` instructions, `d` `rand` calls):
-  1. `allocSpanCode` (`8` instructions): reserves `[base, base + sketchSpace d M)`.
-  2. `initSetupCode` (`6` instructions): stores the 3-word header `[d, w₀, M]` at `base + 0..2`.
-  3. `sampleSeedsCode` (`6 * d + 10` instructions, `d` `rand` calls): draws `d` independent
-     uniform multiply-shift seeds in `Fin (2 ^ (w₀ - 1))` into `base + 3 .. base + 2 + d`.
-  4. `zeroCountersCode` (`4 * (d * 2 ^ M) + 4` instructions): zeroes all `d * 2 ^ M` counters
-     regardless of prior memory contents.
+* `initRandCode := .seq subroutineCode.initClear sampleSeedsCode`
+  (`≤ initRandSteps d M = 4 * sketchSpace d M + 6 * d + 32 = 4 * (d * 2 ^ M) + 10 * d + 44`
+  instructions, `d` `rand` calls):
+  1. `subroutineCode.initClear` (`≤ 4 * sketchSpace d M + 20` instructions): allocates
+     `[base, base + sketchSpace d M)`, zeroes the entire block via `SubroutineCode.zeroFillCode`
+     regardless of prior dirty memory, and writes the 3-word header `[d, w₀, M]` at `base + 0..2`.
+  2. `sampleSeedsCode` (`6 * d + 12` instructions, `d` `rand` calls): reads `(d, w₀)` from the
+     header at `rBase` and draws `d` independent uniform multiply-shift seeds in
+     `Fin (2 ^ (w₀ - 1))` into `base + 3 .. base + 2 + d`, leaving header, zeroed counters, and
+     all memory outside `[base, base + sketchSpace d M)` untouched.
 * Lifting to `Basis.standard` via `Code.mapSimulates .exactStandard` (`initRandCodeStandard`) and
-  compiling with `Code.program rBase` gives flat `runRand` halting in
-  `4 * (d * 2 ^ M) + 6 * d + 29` instructions with at most `d` `rand` calls, leaving memory outside
-  `[base, base + sketchSpace d M)` untouched, establishing `Rep` on every supported halted state,
-  and inducing the exact uniform seed distribution
-  `PMF.uniformOfFintype (Fin d → Fin (2 ^ (w₀ - 1)))`.
+  compiling with `Code.program rBase` gives flat `runRand` halting within
+  `initRandSteps d M + 1 = 4 * sketchSpace d M + 6 * d + 33` instructions (`O(d * 2 ^ M)`) with at
+  most `d` `rand` calls, establishing `Rep` on every supported halted state and inducing the exact
+  uniform seed distribution `PMF.uniformOfFintype (Fin d → Fin (2 ^ (w₀ - 1)))`.
 * For any fixed insertion stream `s` (with `Fits w (CountMin.mass s)`) and fixed queried key `q`,
   running `streamQueryClient s q` on the standard-basis `DynamicProgram` executes from every
   supported halted state in at most `s.length * (17 * d + 21) + (20 * d + 21)` instructions,
   never underestimates `CountMin.frequency s q`, and under `0 < ε` and `4 ≤ (2 ^ M : ℝ) * ε`
   exceeds `frequency s q + ε * mass s` with probability at most `2⁻ᵈ`.
 
+## Deviations from [CormodeMuthukrishnan2005], Section 4.1, Theorem 1
+
+Cormode–Muthukrishnan Section 4.1 Theorem 1 uses 2-universal hashing with width `⌈e / ε⌉`, depth
+`⌈ln(1 / δ)⌉`, and failure bound `e⁻ᵈ ≤ δ` on unbounded integer counters. Here we use
+Dietzfelbinger `(2 / 2 ^ M)`-universal multiply-shift hashing with base-2 Markov threshold `1 / 2`,
+yielding width `2 ^ M ≥ 4 / ε` and failure bound `2⁻ᵈ` (same `O(1 / ε)` width, `O(log(1 / δ))`
+depth, and `O(d)` operation time), together with explicit `w`-bit Word-RAM no-overflow conditions
+`2 * w₀ ≤ w`, `Fits w (base + sketchSpace d M)`, and `Fits w (CountMin.mass s)`. This theorem is
+not yet registered in `CslibFrontierResults/`.
+
 ## Main definitions
 
 * `Cslib.DataStructure.CountMin.WordRAM.sampleSeedsLoopCode`,
   `Cslib.DataStructure.CountMin.WordRAM.sampleSeedsCode`,
-  `Cslib.DataStructure.CountMin.WordRAM.zeroCountersLoopCode`,
-  `Cslib.DataStructure.CountMin.WordRAM.zeroCountersCode`,
   `Cslib.DataStructure.CountMin.WordRAM.initRandCode`,
   `Cslib.DataStructure.CountMin.WordRAM.initRandCodeStandard`,
   `Cslib.DataStructure.CountMin.WordRAM.initRandSteps`: fixed runtime-parameterized randomized
-  initialization code over `Basis.exact` / `Basis.standard` and its exact `O(d * 2 ^ M)`
-  instruction count.
+  initialization code over `Basis.exact` / `Basis.standard` and its `O(d * 2 ^ M)` instruction
+  bound.
 * `Cslib.DataStructure.CountMin.WordRAM.extractSeed`,
   `Cslib.DataStructure.CountMin.WordRAM.extractSeeds`,
   `Cslib.DataStructure.CountMin.WordRAM.cfgSeeds`: decode row seeds from Word-RAM memory and
@@ -104,13 +115,16 @@ def sampleSeedsLoopCode : Code .exact rCM := ram_exact[
     rRowPtr ← rRowPtr + rOne;
     rCur ← rCur + rOne ] ]
 
-/-- Prepare the seed-sampling loop bounds from `(rBase, rKey = d, rVal = w₀)` and draw all `d`
-row seeds (`6 * d + 10` instructions, `d` `rand` calls). -/
+/-- Read `(d, w₀)` from the 3-word header at `rBase` and draw `d` independent uniform
+multiply-shift row seeds into `base + 3 .. base + 2 + d` (`6 * d + 12` instructions, `d` `rand`
+calls). -/
 def sampleSeedsCode : Code .exact rCM :=
   .seq (ram_exact[
-    rD ← rKey;
+    rD ← *rBase;
     rOne ← #1;
-    rTmp2 ← rVal - rOne;
+    rTmp1 ← rBase + rOne;
+    rTmp2 ← *rTmp1;
+    rTmp2 ← rTmp2 - rOne;
     rMask ← rOne <<< rTmp2;
     rMask ← rMask - rOne;
     rTmp1 ← #3;
@@ -118,33 +132,20 @@ def sampleSeedsCode : Code .exact rCM :=
     rCur ← #0 ])
     sampleSeedsLoopCode
 
-/-- Loop zeroing the counter range `[rRowPtr, rFrontier)` (`4 * (d * 2 ^ M) + 2` instructions). -/
-def zeroCountersLoopCode : Code .exact rCM := ram_exact[
-  while rRowPtr < rFrontier do [
-    *rRowPtr ← rZero;
-    rRowPtr ← rRowPtr + rOne ] ]
-
-/-- Zero all `d * 2 ^ M` counters starting at `rRowPtr = counterBase base d`
-(`4 * (d * 2 ^ M) + 4` deterministic instructions). -/
-def zeroCountersCode : Code .exact rCM :=
-  .seq (ram_exact[
-    rZero ← #0;
-    rOne ← #1 ])
-    zeroCountersLoopCode
-
-/-- Full randomized Word-RAM Count-Min initialization program over `Basis.exact`: reserves
-`[base, base + sketchSpace d M)`, writes the 3-word header `[d, w₀, M]`, samples `d` independent
-uniform multiply-shift seeds, and zeroes all `d * 2 ^ M` counters on arbitrary dirty memory. -/
+/-- Full randomized Word-RAM Count-Min initialization program over `Basis.exact`: runs
+`subroutineCode.initClear` (allocating `[base, base + sketchSpace d M)`, zeroing all words on
+arbitrary dirty memory, and storing the header `[d, w₀, M]`), then samples `d` independent uniform
+multiply-shift seeds via `sampleSeedsCode`. -/
 def initRandCode : Code .exact rCM :=
-  .seq (.seq (.seq allocSpanCode initSetupCode) sampleSeedsCode) zeroCountersCode
+  .seq subroutineCode.initClear sampleSeedsCode
 
 /-- Standard-basis lift of `initRandCode` via `Basis.Simulates.exactStandard`. -/
 abbrev initRandCodeStandard : Code .standard rCM :=
   initRandCode.mapSimulates .exactStandard
 
-/-- Exact instruction count of `initRandCode` (excluding the final `halt` of `Code.program`):
-`4 * (d * 2 ^ M) + 6 * d + 28`. -/
-def initRandSteps (d M : ℕ) : ℕ := 4 * (d * 2 ^ M) + 6 * d + 28
+/-- Worst-case instruction budget of `initRandCode` (excluding the final `halt` of `Code.program`):
+`4 * sketchSpace d M + 6 * d + 32` (`= 4 * (d * 2 ^ M) + 10 * d + 44`). -/
+def initRandSteps (d M : ℕ) : ℕ := 4 * sketchSpace d M + 6 * d + 32
 
 /-! ## Extracting row seeds from Word-RAM memory -/
 
@@ -158,11 +159,19 @@ def extractSeed (base w₀ : ℕ) (mem : ℕ → ℕ) (r : ℕ) : Fin (2 ^ (w₀
 def extractSeeds (base d w₀ : ℕ) (mem : ℕ → ℕ) : Fin d → Fin (2 ^ (w₀ - 1)) :=
   fun r => extractSeed base w₀ mem r.val
 
-/-! ## Seed-sampling execution and exact uniform distribution -/
+/-! ## Seed-sampling execution, support invariants, and exact uniform distribution -/
 
 private def seedBodyData (base k : ℕ) (x : Data rCM) (v : ℕ) : Data rCM :=
   ((((x.set rTmp1 v).write (seedAddr base k) v).set rRowPtr (seedAddr base (k + 1))).set
     rCur (k + 1))
+
+private def sampleSeedsLoopComp (base w₀ : ℕ) :
+    ℕ → ℕ → Data rCM → ProbComp (Data rCM × ℕ)
+  | 0, _, x => pure (x, 2)
+  | n + 1, k, x => do
+      let v ← ProbComp.unifFin (2 ^ (w₀ - 1) - 1)
+      let z₂ ← sampleSeedsLoopComp base w₀ n (k + 1) (seedBodyData base k x v.val)
+      pure (z₂.1, 4 + z₂.2 + 2)
 
 private theorem fits_seed_bound {w₀ w : ℕ} (hw₀ : 0 < w₀) (hw : 2 * w₀ ≤ w) :
     Fits w (2 ^ (w₀ - 1) - 1) := by
@@ -184,9 +193,9 @@ private theorem sampleSeedsBody_execRand {w base d w₀ M k : ℕ}
         let v ← ProbComp.unifFin (2 ^ (w₀ - 1) - 1)
         pure (seedBodyData base k x v.val, 4)) := by
   have hmask_fit : Fits w (2 ^ (w₀ - 1) - 1) := fits_seed_bound hw₀ hw
-  have hmul : d * (1 + 2 ^ M) = d + d * 2 ^ M := by rw [Nat.mul_add, Nat.mul_one]
-  have hptr_fit : Fits w (seedAddr base k + 1) := hfit.of_le (by unfold seedAddr sketchSpace; omega)
-  have hcur_fit : Fits w (k + 1) := hfit.of_le (by unfold sketchSpace; omega)
+  have hptr_fit : Fits w (seedAddr base k + 1) :=
+    hfit.of_le (by rw [seedAddr, sketchSpace_eq]; omega)
+  have hcur_fit : Fits w (k + 1) := hfit.of_le (by rw [sketchSpace_eq]; omega)
   let mRand : ProbComp (Data rCM × ℕ) := do
     let v ← ProbComp.unifFin (2 ^ (w₀ - 1) - 1)
     pure (x.set rTmp1 v.val, 1)
@@ -215,175 +224,144 @@ private theorem sampleSeedsBody_execRand {w base d w₀ M k : ℕ}
   simpa only [mRand, bind_assoc, pure_bind, Data.set_regs_self] using
     ExecRand.seq (m₂ := fun y => pure (seedBodyData base k x (y.regs rTmp1), 3)) hrand htail
 
-private theorem sampleSeedsLoop_step_dist {w₀ n base k : ℕ}
-    {ml : Fin (2 ^ (w₀ - 1) - 1 + 1) → ProbComp (Data rCM × ℕ)}
-    (hhead : ∀ v z₂, z₂ ∈ (ml v).support → z₂.1.mem (seedAddr base k) = v.val)
-    (htail : ∀ v,
-      ((ml v).eval).map (fun z (r : Fin n) => extractSeed base w₀ z.1.mem (k + 1 + r.val)) =
-        PMF.uniformOfFintype (Fin n → Fin (2 ^ (w₀ - 1)))) :
-    (((do
-        let v ← ProbComp.unifFin (2 ^ (w₀ - 1) - 1)
-        let z₂ ← ml v
-        pure (z₂.1, 4 + z₂.2 + 2)).eval).map
-      (fun (z : Data rCM × ℕ) (r : Fin (n + 1)) => extractSeed base w₀ z.1.mem (k + r.val))) =
-      PMF.uniformOfFintype (Fin (n + 1) → Fin (2 ^ (w₀ - 1))) := by
-  have hpow : 2 ^ (w₀ - 1) - 1 + 1 = 2 ^ (w₀ - 1) := Nat.sub_add_cancel Nat.one_le_two_pow
-  let eFin : Fin (2 ^ (w₀ - 1) - 1 + 1) ≃ Fin (2 ^ (w₀ - 1)) := finCongr hpow
-  simp only [ProbComp.eval_bind, ProbComp.eval_unifFin, ProbComp.eval_pure, PMF.map_bind,
-    PMF.pure_map]
-  have hbind : (fun v : Fin (2 ^ (w₀ - 1) - 1 + 1) =>
-      (ml v).eval.bind fun z₂ => PMF.pure (fun r : Fin (n + 1) =>
-        extractSeed base w₀ z₂.1.mem (k + r.val))) =
-      fun v => (PMF.uniformOfFintype (Fin n → Fin (2 ^ (w₀ - 1)))).map
-        (fun tail => Fin.cons (eFin v) tail) := by
-    funext v
-    rw [← htail v, PMF.map_comp, ← PMF.bind_pure_comp]
-    refine Cslib.Probability.PMF.bind_congr_on_support (ml v).eval _ _ fun z₂ hz₂ => ?_
-    have hz₂' : z₂ ∈ (ml v).support := (ProbComp.support_eval _).symm ▸ hz₂
-    congr 1
-    funext r
-    dsimp only [Function.comp_def]
-    refine Fin.cases ?_ (fun j => ?_) r
-    · have hvlt : v.val < 2 ^ (w₀ - 1) := Nat.lt_of_lt_of_le v.isLt hpow.le
-      ext
-      simp only [Fin.val_zero, Nat.add_zero, Fin.cons_zero, eFin, finCongr_apply, Fin.val_cast,
-        extractSeed, hhead v z₂ hz₂', hvlt, ↓reduceDIte]
-    · simp only [Fin.val_succ, Fin.cons_succ]
-      congr 1; omega
-  rw [hbind]
-  refine (PMF.uniformOfFintype_bind_bijective eFin.bijective
-    (k := fun b => (PMF.uniformOfFintype (Fin n → Fin (2 ^ (w₀ - 1)))).map
-      (fun tail => Fin.cons (α := fun _ : Fin (n + 1) => Fin (2 ^ (w₀ - 1))) b tail))
-    (fun _ => rfl)).trans ?_
-  rw [PMF.uniformOfFintype_bind_map,
-    ← PMF.uniformOfFintype_map_equiv (Fin.consEquiv (fun _ : Fin (n + 1) => Fin (2 ^ (w₀ - 1))))]
-  rfl
-
-private theorem sampleSeedsLoop_support_step {base d w₀ M n k : ℕ} {x : Data rCM}
-    (hkd : k + (n + 1) = d) {v : Fin (2 ^ (w₀ - 1) - 1 + 1)} {z₂ : Data rCM × ℕ}
-    (ht : z₂.2 = 6 * n + 2)
-    (hb : z₂.1.regs rBase = base) (hfr : z₂.1.regs rFrontier = base + sketchSpace d M)
-    (hptr : z₂.1.regs rRowPtr = counterBase base d)
-    (hlt : ∀ r < n, z₂.1.mem (seedAddr base (k + 1 + r)) < 2 ^ (w₀ - 1))
-    (hout : ∀ a, (a < seedAddr base (k + 1) ∨ counterBase base d ≤ a) →
-      z₂.1.mem a = (seedBodyData base k x v.val).mem a) :
-    4 + z₂.2 + 2 = 6 * (n + 1) + 2 ∧
-    z₂.1.regs rBase = base ∧ z₂.1.regs rFrontier = base + sketchSpace d M ∧
-    z₂.1.regs rRowPtr = counterBase base d ∧
-    (∀ r < n + 1, z₂.1.mem (seedAddr base (k + r)) < 2 ^ (w₀ - 1)) ∧
-    (∀ a, (a < seedAddr base k ∨ counterBase base d ≤ a) → z₂.1.mem a = x.mem a) := by
-  have hvlt : v.val < 2 ^ (w₀ - 1) :=
-    Nat.lt_of_lt_of_le v.isLt (Nat.sub_add_cancel Nat.one_le_two_pow).le
-  refine ⟨by omega, hb, hfr, hptr, fun r hr => ?_, fun a ha => ?_⟩
-  · cases r with
-    | zero =>
-      have hmem := hout (seedAddr base k) (Or.inl (by unfold seedAddr; omega))
-      simpa [seedBodyData, Data.write, hmem] using hvlt
-    | succ r =>
-      simpa only [show k + (r + 1) = k + 1 + r by omega] using hlt r (by omega)
-  · have hmem := hout a (by
-      rcases ha with ha | ha
-      · exact Or.inl (by unfold seedAddr at ha ⊢; omega)
-      · exact Or.inr ha)
-    have hne : a ≠ seedAddr base k := by
-      rcases ha with ha | ha
-      · omega
-      · have := seedAddr_lt_counterBase (base := base) (d := d) (r := k) (by omega); omega
-    simpa [seedBodyData, Data.write, Function.update_of_ne hne] using hmem
-
 private theorem sampleSeedsLoopCode_execRand {w base d w₀ M : ℕ}
     (hw₀ : 0 < w₀) (hw : 2 * w₀ ≤ w) (hfit : Fits w (base + sketchSpace d M)) :
     ∀ (n k : ℕ) (x : Data rCM),
-      k + n = d →
-      x.regs rBase = base → x.regs rFrontier = base + sketchSpace d M →
-      x.regs rD = d → x.regs rMask = 2 ^ (w₀ - 1) - 1 → x.regs rOne = 1 →
+      k + n = d → x.regs rD = d → x.regs rMask = 2 ^ (w₀ - 1) - 1 → x.regs rOne = 1 →
       x.regs rRowPtr = seedAddr base k → x.regs rCur = k →
-      ∃ m, ExecRand w sampleSeedsLoopCode x m ∧ m.IsQueryBounded n ∧
-        (∀ z ∈ m.support,
-          z.2 = 6 * n + 2 ∧
-          z.1.regs rBase = base ∧ z.1.regs rFrontier = base + sketchSpace d M ∧
-          z.1.regs rRowPtr = counterBase base d ∧
-          (∀ r < n, z.1.mem (seedAddr base (k + r)) < 2 ^ (w₀ - 1)) ∧
-          (∀ a, (a < seedAddr base k ∨ counterBase base d ≤ a) → z.1.mem a = x.mem a)) ∧
-        ((m.eval).map (fun z (r : Fin n) => extractSeed base w₀ z.1.mem (k + r.val)) =
-          PMF.uniformOfFintype (Fin n → Fin (2 ^ (w₀ - 1)))) := by
+      ExecRand w sampleSeedsLoopCode x (sampleSeedsLoopComp base w₀ n k x) := by
   intro n
   induction n with
   | zero =>
-    intro k x hkd hBase hFr hD _ _ hPtr hCur
-    refine ⟨pure (x, 2), .loop_exit (by change ¬(x.regs rCur < x.regs rD); omega), .pure _ 0,
-      fun z hz => ?_, ?_⟩
-    · cases OracleComp.eq_of_mem_supportWith_pure hz
-      exact ⟨rfl, hBase, hFr, by rw [hPtr]; unfold seedAddr counterBase; omega,
-        fun _ hr => by omega, fun _ _ => rfl⟩
-    · rw [ProbComp.eval_pure, PMF.pure_map]
-      ext f
-      rw [Subsingleton.elim f (fun r : Fin 0 => extractSeed base w₀ x.mem (k + r.val))]
-      simp [PMF.uniformOfFintype_apply]
+    intro k x hkd hD _ _ _ hCur
+    exact .loop_exit (by change ¬(x.regs rCur < x.regs rD); omega)
   | succ n ih =>
-    intro k x hkd hBase hFr hD hMask hOne hPtr hCur
+    intro k x hkd hD hMask hOne hPtr hCur
     have hbody := sampleSeedsBody_execRand hw₀ hw hfit (by omega) hMask hOne hPtr hCur
-    have hstep (v : Fin (2 ^ (w₀ - 1) - 1 + 1)) :=
-      ih (k + 1) (seedBodyData base k x v.val) (by omega)
-        (by simp +decide [seedBodyData, Data.write, hBase])
-        (by simp +decide [seedBodyData, Data.write, hFr])
-        (by simp +decide [seedBodyData, Data.write, hD])
-        (by simp +decide [seedBodyData, Data.write, hMask])
-        (by simp +decide [seedBodyData, Data.write, hOne])
-        (by simp +decide [seedBodyData, Data.write])
-        (by simp +decide [seedBodyData, Data.write])
-    have hcc (v : Fin (2 ^ (w₀ - 1) - 1 + 1)) :
-        codeComp w sampleSeedsLoopCode (seedBodyData base k x v.val) = (hstep v).choose :=
-      (hstep v).choose_spec.1.codeComp_eq
-    have hloop : ExecRand w sampleSeedsLoopCode x (do
-        let v ← ProbComp.unifFin (2 ^ (w₀ - 1) - 1)
-        let z₂ ← (hstep v).choose
-        pure (z₂.1, 4 + z₂.2 + 2)) := by
-      have hl := ExecRand.loop_iter (c := .lt rCur rD) (ml := codeComp w sampleSeedsLoopCode)
-        (by change x.regs rCur < x.regs rD; omega) hbody fun z hz => by
-          supp_cases hz with ⟨v, rfl⟩
-          rw [hcc v]
-          exact (hstep v).choose_spec.1
-      have heq : (do
-          let z₁ ← (do let v ← ProbComp.unifFin (2 ^ (w₀ - 1) - 1)
-                       pure (seedBodyData base k x v.val, 4))
-          let z₂ ← codeComp w sampleSeedsLoopCode z₁.1
-          pure (z₂.1, z₁.2 + z₂.2 + 2)) = (do
-          let v ← ProbComp.unifFin (2 ^ (w₀ - 1) - 1)
-          let z₂ ← (hstep v).choose
-          pure (z₂.1, 4 + z₂.2 + 2)) := by
-        simp only [bind_assoc, pure_bind]
-        exact OracleComp.bind_congr_on_support fun v _ => by rw [hcc v]
-      rwa [heq] at hl
-    refine ⟨_, hloop, ?_, fun z hz => ?_, ?_⟩
-    · refine (OracleComp.IsCostBounded.bind_on_support (n := 1) (m := n)
-        (ProbComp.isQueryBounded_unifFin _) fun v _ => ?_).mono (by omega)
-      simpa only [Nat.add_zero] using (hstep v).choose_spec.2.1.bind fun _ => .pure _ 0
-    · supp_cases hz with ⟨v, z₂, hz₂, rfl⟩
-      obtain ⟨ht, hb, hfr, hptr, hlt, hout⟩ := (hstep v).choose_spec.2.2.1 z₂ hz₂
-      exact sampleSeedsLoop_support_step hkd ht hb hfr hptr hlt hout
-    · refine sampleSeedsLoop_step_dist (ml := fun v => (hstep v).choose) (fun v z₂ hz₂ => ?_)
-        (fun v => (hstep v).choose_spec.2.2.2)
-      have hmem := ((hstep v).choose_spec.2.2.1 z₂ hz₂).2.2.2.2.2 (seedAddr base k)
-        (Or.inl (by unfold seedAddr; omega))
-      simpa [seedBodyData, Data.write] using hmem
+    have hl := ExecRand.loop_iter (c := .lt rCur rD)
+      (ml := sampleSeedsLoopComp base w₀ n (k + 1))
+      (by change x.regs rCur < x.regs rD; omega) hbody fun z hz => by
+        supp_cases hz with ⟨v, rfl⟩
+        exact ih (k + 1) (seedBodyData base k x v.val) (by omega)
+          (by simp +decide [seedBodyData, Data.write, hD])
+          (by simp +decide [seedBodyData, Data.write, hMask])
+          (by simp +decide [seedBodyData, Data.write, hOne])
+          (by simp +decide [seedBodyData, Data.write])
+          (by simp +decide [seedBodyData, Data.write])
+    simpa only [sampleSeedsLoopCode, sampleSeedsLoopComp, bind_assoc, pure_bind] using hl
+
+private theorem sampleSeedsLoopComp_queryBounded (base w₀ : ℕ) :
+    ∀ (n k : ℕ) (x : Data rCM), (sampleSeedsLoopComp base w₀ n k x).IsQueryBounded n
+  | 0, _, _ => .pure _ 0
+  | n + 1, k, x =>
+    (OracleComp.IsCostBounded.bind_on_support (n := 1) (m := n)
+      (ProbComp.isQueryBounded_unifFin _) fun v _ => by
+        simpa only [Nat.add_zero] using
+          (sampleSeedsLoopComp_queryBounded base w₀ n (k + 1) (seedBodyData base k x v.val)).bind
+            fun _ => .pure _ 0).mono (by omega)
+
+private theorem sampleSeedsLoopComp_support (base w₀ : ℕ) :
+    ∀ (n k : ℕ) (x : Data rCM) {z : Data rCM × ℕ},
+      z ∈ (sampleSeedsLoopComp base w₀ n k x).support →
+      z.2 = 6 * n + 2 ∧
+      z.1.regs rBase = x.regs rBase ∧
+      (∀ r < n, z.1.mem (seedAddr base (k + r)) < 2 ^ (w₀ - 1)) ∧
+      (∀ a, (a < seedAddr base k ∨ seedAddr base (k + n) ≤ a) → z.1.mem a = x.mem a) := by
+  intro n
+  induction n with
+  | zero =>
+    intro k x z hz
+    cases OracleComp.eq_of_mem_supportWith_pure hz
+    exact ⟨rfl, rfl, fun _ hr => by omega, fun _ _ => rfl⟩
+  | succ n ih =>
+    intro k x z hz
+    dsimp only [sampleSeedsLoopComp] at hz
+    supp_cases hz with ⟨v, z₂, hz₂, rfl⟩
+    obtain ⟨ht, hb, hlt, hout⟩ := ih (k + 1) (seedBodyData base k x v.val) hz₂
+    have hvlt : v.val < 2 ^ (w₀ - 1) :=
+      Nat.lt_of_lt_of_le v.isLt (Nat.sub_add_cancel Nat.one_le_two_pow).le
+    have hbase_step : (seedBodyData base k x v.val).regs rBase = x.regs rBase := by
+      simp +decide [seedBodyData, Data.write]
+    refine ⟨by omega, hb.trans hbase_step, fun r hr => ?_, fun a ha => ?_⟩
+    · cases r with
+      | zero =>
+        have hmem := hout (seedAddr base k) (Or.inl (by unfold seedAddr; omega))
+        simpa [seedBodyData, Data.write, hmem] using hvlt
+      | succ r =>
+        simpa only [show k + (r + 1) = k + 1 + r by omega] using hlt r (by omega)
+    · have hmem := hout a (by
+        rcases ha with ha | ha
+        · exact Or.inl (by unfold seedAddr at ha ⊢; omega)
+        · exact Or.inr (by unfold seedAddr at ha ⊢; omega))
+      have hne : a ≠ seedAddr base k := by
+        rcases ha with ha | ha <;> (unfold seedAddr at ha ⊢; omega)
+      simpa [seedBodyData, Data.write, Function.update_of_ne hne] using hmem
+
+private theorem sampleSeedsLoopComp_dist (base w₀ : ℕ) :
+    ∀ (n k : ℕ) (x : Data rCM),
+      ((sampleSeedsLoopComp base w₀ n k x).eval).map
+        (fun z (r : Fin n) => extractSeed base w₀ z.1.mem (k + r.val)) =
+        PMF.uniformOfFintype (Fin n → Fin (2 ^ (w₀ - 1))) := by
+  intro n
+  induction n with
+  | zero =>
+    intro k x
+    rw [sampleSeedsLoopComp, ProbComp.eval_pure, PMF.pure_map]
+    ext f
+    rw [Subsingleton.elim f (fun r : Fin 0 => extractSeed base w₀ x.mem (k + r.val))]
+    simp [PMF.uniformOfFintype_apply]
+  | succ n ih =>
+    intro k x
+    have hpow : 2 ^ (w₀ - 1) - 1 + 1 = 2 ^ (w₀ - 1) := Nat.sub_add_cancel Nat.one_le_two_pow
+    let eFin : Fin (2 ^ (w₀ - 1) - 1 + 1) ≃ Fin (2 ^ (w₀ - 1)) := finCongr hpow
+    simp only [sampleSeedsLoopComp, ProbComp.eval_bind, ProbComp.eval_unifFin, ProbComp.eval_pure,
+      PMF.map_bind, PMF.pure_map]
+    have hbind : (fun v : Fin (2 ^ (w₀ - 1) - 1 + 1) =>
+        (sampleSeedsLoopComp base w₀ n (k + 1) (seedBodyData base k x v.val)).eval.bind fun z₂ =>
+          PMF.pure (fun r : Fin (n + 1) => extractSeed base w₀ z₂.1.mem (k + r.val))) =
+        fun v => (PMF.uniformOfFintype (Fin n → Fin (2 ^ (w₀ - 1)))).map
+          (fun tail =>
+            Fin.cons (α := fun _ : Fin (n + 1) => Fin (2 ^ (w₀ - 1))) (eFin v) tail) := by
+      funext v
+      rw [← ih (k + 1) (seedBodyData base k x v.val), PMF.map_comp, ← PMF.bind_pure_comp]
+      refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun z₂ hz₂ => ?_
+      have hsup := sampleSeedsLoopComp_support base w₀ n (k + 1) (seedBodyData base k x v.val)
+        ((ProbComp.support_eval _).symm ▸ hz₂)
+      have hhead : z₂.1.mem (seedAddr base k) = v.val := by
+        simpa [seedBodyData, Data.write] using hsup.2.2.2 (seedAddr base k)
+          (Or.inl (by unfold seedAddr; omega))
+      congr 1; funext r; dsimp only [Function.comp_def]
+      refine Fin.cases ?_ (fun j => ?_) r
+      · have hvlt : v.val < 2 ^ (w₀ - 1) := Nat.lt_of_lt_of_le v.isLt hpow.le
+        ext
+        simp only [Fin.val_zero, Nat.add_zero, Fin.cons_zero, eFin, finCongr_apply, Fin.val_cast,
+          extractSeed, hhead, hvlt, ↓reduceDIte]
+      · simp only [Fin.val_succ, Fin.cons_succ]; congr 1; omega
+    rw [hbind]
+    refine (PMF.uniformOfFintype_bind_bijective eFin.bijective
+      (k := fun b => (PMF.uniformOfFintype (Fin n → Fin (2 ^ (w₀ - 1)))).map
+        (fun tail => Fin.cons (α := fun _ : Fin (n + 1) => Fin (2 ^ (w₀ - 1))) b tail))
+      (fun _ => rfl)).trans ?_
+    rw [PMF.uniformOfFintype_bind_map,
+      ← PMF.uniformOfFintype_map_equiv
+        (Fin.consEquiv (fun _ : Fin (n + 1) => Fin (2 ^ (w₀ - 1))))]
+    rfl
 
 private theorem sampleSeedsCode_execRand {w base d w₀ M : ℕ}
-    (hw₀ : 0 < w₀) (hw : 2 * w₀ ≤ w) (hfit : Fits w (base + sketchSpace d M))
-    {x : Data rCM} (hBase : x.regs rBase = base) (hFr : x.regs rFrontier = base + sketchSpace d M)
-    (hD : x.regs rKey = d) (hW0 : x.regs rVal = w₀) :
+    (hw₀ : 0 < w₀) (hM : M ≤ w₀) (hw : 2 * w₀ ≤ w) (hfit : Fits w (base + sketchSpace d M))
+    {s : SketchState d w₀ M} {x : Data rCM} (hrep : Rep base d w₀ M w hM s x) :
     ∃ m, ExecRand w sampleSeedsCode x m ∧ m.IsQueryBounded d ∧
       (∀ z ∈ m.support,
-        z.2 = 6 * d + 10 ∧
-        z.1.regs rBase = base ∧ z.1.regs rFrontier = base + sketchSpace d M ∧
-        z.1.regs rRowPtr = counterBase base d ∧
+        z.2 = 6 * d + 12 ∧
+        z.1.regs rBase = base ∧
         (∀ r < d, z.1.mem (seedAddr base r) < 2 ^ (w₀ - 1)) ∧
         (∀ a, (a < seedAddr base 0 ∨ counterBase base d ≤ a) → z.1.mem a = x.mem a)) ∧
       ((m.eval).map (fun z => extractSeeds base d w₀ z.1.mem) =
         PMF.uniformOfFintype (Fin d → Fin (2 ^ (w₀ - 1)))) := by
-  have hmul : d * (1 + 2 ^ M) = d + d * 2 ^ M := by rw [Nat.mul_add, Nat.mul_one]
-  have h3 : Fits w 3 := hfit.of_le (by unfold sketchSpace; omega)
-  have hd_fit : Fits w d := hfit.of_le (by unfold sketchSpace; omega)
+  have h3 : Fits w 3 := hfit.of_le (by rw [sketchSpace_eq]; omega)
+  have hd_fit : Fits w d := hfit.of_le (by rw [sketchSpace_eq]; omega)
+  have hbase1_fit : Fits w (base + 1) := hfit.of_le (by rw [sketchSpace_eq]; omega)
+  have hbase3_fit : Fits w (base + 3) := hfit.of_le (by rw [sketchSpace_eq]; omega)
   have hw0_fit : Fits w w₀ := by
     change w₀ < 2 ^ w
     exact Nat.lt_two_pow_self.trans (Nat.pow_lt_pow_right (by omega) (by omega))
@@ -392,145 +370,35 @@ private theorem sampleSeedsCode_execRand {w base d w₀ M : ℕ}
     exact Nat.pow_lt_pow_right (by omega) (by omega)
   have hshift : 1 <<< (w₀ - 1) = 2 ^ (w₀ - 1) := by rw [Nat.shiftLeft_eq, one_mul]
   have h1_le_pow : 1 ≤ 2 ^ (w₀ - 1) := Nat.one_le_two_pow
-  have hbase3_fit : Fits w (base + 3) := hfit.of_le (by unfold sketchSpace; omega)
   let x₁ : Data rCM :=
-    (((((((x.set rD d).set rOne 1).set rTmp2 (w₀ - 1)).set rMask (2 ^ (w₀ - 1))).set
-      rMask (2 ^ (w₀ - 1) - 1)).set rTmp1 3).set rRowPtr (seedAddr base 0)).set rCur 0
+    (((((((((x.set rD d).set rOne 1).set rTmp1 (base + 1)).set rTmp2 w₀).set rTmp2 (w₀ - 1)).set
+      rMask (2 ^ (w₀ - 1))).set rMask (2 ^ (w₀ - 1) - 1)).set rTmp1 3).set
+        rRowPtr (seedAddr base 0)).set rCur 0
   have he₁ : Exec (B := .exact) w (ram_exact[
-      rD ← rKey; rOne ← #1; rTmp2 ← rVal - rOne; rMask ← rOne <<< rTmp2;
-      rMask ← rMask - rOne; rTmp1 ← #3; rRowPtr ← rBase + rTmp1; rCur ← #0 ]) x x₁ 8 := by
-    wram_exec [hW0, hshift]
+      rD ← *rBase; rOne ← #1; rTmp1 ← rBase + rOne; rTmp2 ← *rTmp1; rTmp2 ← rTmp2 - rOne;
+      rMask ← rOne <<< rTmp2; rMask ← rMask - rOne; rTmp1 ← #3;
+      rRowPtr ← rBase + rTmp1; rCur ← #0 ]) x x₁ 10 := by
+    wram_exec [hrep.base_eq, hrep.header_d, hrep.header_w0, hshift]
     ext i : 2
-    · fin_cases i <;> simp +decide [x₁, seedAddr, hBase, hD]
+    · fin_cases i <;> simp +decide [x₁, seedAddr, hrep.base_eq]
     · rfl
-  obtain ⟨m₀, hm₀, hq₀, hsup₀, hdist₀⟩ :=
-    sampleSeedsLoopCode_execRand hw₀ hw hfit d 0 x₁ (Nat.zero_add d)
-      (by simp +decide [x₁, hBase]) (by simp +decide [x₁, hFr]) (by simp +decide [x₁])
-      (by simp +decide [x₁]) (by simp +decide [x₁]) (by simp +decide [x₁]) (by simp +decide [x₁])
-  refine ⟨(fun z => (z.1, 8 + z.2)) <$> m₀, ?_,
-    (OracleComp.isCostBounded_map_iff _ _ _).mpr hq₀, fun z hz => ?_, ?_⟩
-  · simpa only [sampleSeedsCode] using he₁.seqRand hm₀
+  have hloop := sampleSeedsLoopCode_execRand hw₀ hw hfit d 0 x₁ (Nat.zero_add d)
+    (by simp +decide [x₁]) (by simp +decide [x₁]) (by simp +decide [x₁])
+    (by simp +decide [x₁]) (by simp +decide [x₁])
+  refine ⟨(fun z => (z.1, 10 + z.2)) <$> sampleSeedsLoopComp base w₀ d 0 x₁,
+    by simpa only [sampleSeedsCode] using he₁.seqRand hloop,
+    (OracleComp.isCostBounded_map_iff _ _ _).mpr (sampleSeedsLoopComp_queryBounded base w₀ d 0 x₁),
+    fun z hz => ?_, ?_⟩
   · supp_cases hz with ⟨z₀, hz₀, rfl⟩
-    obtain ⟨ht, hb, hfr, hptr, hlt, hout⟩ := hsup₀ z₀ hz₀
-    exact ⟨by omega, hb, hfr, hptr, fun r hr => by simpa using hlt r hr, fun a ha => hout a ha⟩
+    obtain ⟨ht, hb, hlt, hout⟩ := sampleSeedsLoopComp_support base w₀ d 0 x₁ hz₀
+    have hx₁_base : x₁.regs rBase = base := by simp +decide [x₁, hrep.base_eq]
+    exact ⟨by omega, hb.trans hx₁_base, fun r hr => by simpa using hlt r hr,
+      fun a ha => hout a (by simpa only [Nat.zero_add, seedAddr, counterBase] using ha)⟩
   · rw [ProbComp.eval_map, PMF.map_comp]
-    change PMF.map (fun z (r : Fin d) => extractSeed base w₀ z.1.mem r.val) m₀.eval = _
-    simpa only [Nat.zero_add] using hdist₀
-
-/-! ## Deterministic counter-zeroing loop (`zeroCountersCode`) -/
-
-private theorem zeroCountersLoopCode_exec {w base d M : ℕ}
-    (hfit : Fits w (base + sketchSpace d M)) :
-    ∀ (n p : ℕ) (x : Data rCM),
-      p + n = base + sketchSpace d M →
-      x.regs rBase = base → x.regs rFrontier = base + sketchSpace d M →
-      x.regs rZero = 0 → x.regs rOne = 1 → x.regs rRowPtr = p →
-      ∃ y, Exec w zeroCountersLoopCode x y (4 * n + 2) ∧
-        y.regs rBase = base ∧ y.regs rFrontier = base + sketchSpace d M ∧
-        (∀ a, p ≤ a → a < base + sketchSpace d M → y.mem a = 0) ∧
-        (∀ a, (a < p ∨ base + sketchSpace d M ≤ a) → y.mem a = x.mem a) := by
-  intro n
-  induction n with
-  | zero =>
-    intro p x hpn hBase hFr _ _ hPtr
-    refine ⟨x, .loop_exit (by change ¬(x.regs rRowPtr < x.regs rFrontier); omega),
-      hBase, hFr, fun _ h1 h2 => by omega, fun _ _ => rfl⟩
-  | succ n ih =>
-    intro p x hpn hBase hFr hZero hOne hPtr
-    have hstep_fit : Fits w (p + 1) := hfit.of_le (by omega)
-    let x₁ : Data rCM := (x.write p 0).set rRowPtr (p + 1)
-    have heb : Exec w (ram_exact[ *rRowPtr ← rZero; rRowPtr ← rRowPtr + rOne ]) x x₁ 2 := by
-      wram_exec
-      ext i : 2
-      · fin_cases i <;> simp +decide [x₁, Data.write, hPtr, hOne]
-      · simp +decide [x₁, Data.write, hPtr, hZero]
-    obtain ⟨y, hel, hby, hfry, hzero_y, hout_y⟩ :=
-      ih (p + 1) x₁ (by omega)
-        (by simp +decide [x₁, Data.write, hBase]) (by simp +decide [x₁, Data.write, hFr])
-        (by simp +decide [x₁, Data.write, hZero]) (by simp +decide [x₁, Data.write, hOne])
-        (by simp +decide [x₁])
-    have hl : Exec w zeroCountersLoopCode x y (4 * (n + 1) + 2) := by
-      have h := Exec.loop_iter (by change x.regs rRowPtr < x.regs rFrontier; omega) heb hel
-      simpa only [zeroCountersLoopCode, show 2 + (4 * n + 2) + 2 = 4 * (n + 1) + 2 by omega] using h
-    refine ⟨y, hl, hby, hfry, fun a ha₁ ha₂ => ?_, fun a ha => ?_⟩
-    · rcases eq_or_lt_of_le ha₁ with rfl | hlt
-      · rw [hout_y p (Or.inl (by omega))]
-        simp [x₁, Data.write]
-      · exact hzero_y a hlt ha₂
-    · have hne : a ≠ p := by omega
-      have ha' : a < p + 1 ∨ base + sketchSpace d M ≤ a := by
-        rcases ha with ha | ha
-        · exact Or.inl (by omega)
-        · exact Or.inr ha
-      rw [hout_y a ha']
-      simp [x₁, Data.write, Function.update_of_ne hne]
-
-private theorem zeroCountersCode_exec {w base d M : ℕ}
-    (hfit : Fits w (base + sketchSpace d M)) {x : Data rCM}
-    (hBase : x.regs rBase = base) (hFr : x.regs rFrontier = base + sketchSpace d M)
-    (hPtr : x.regs rRowPtr = counterBase base d) :
-    ∃ y, Exec w zeroCountersCode x y (4 * (d * 2 ^ M) + 4) ∧
-      y.regs rBase = base ∧ y.regs rFrontier = base + sketchSpace d M ∧
-      (∀ a, counterBase base d ≤ a → a < base + sketchSpace d M → y.mem a = 0) ∧
-      (∀ a, (a < counterBase base d ∨ base + sketchSpace d M ≤ a) → y.mem a = x.mem a) := by
-  have h1 : Fits w 1 := hfit.of_le (by unfold sketchSpace; omega)
-  let x₁ : Data rCM := (x.set rZero 0).set rOne 1
-  have hep : Exec (B := .exact) w (ram_exact[ rZero ← #0; rOne ← #1 ]) x x₁ 2 := by
-    wram_exec
-  have hspan : counterBase base d + d * 2 ^ M = base + sketchSpace d M := by
-    unfold counterBase sketchSpace
-    have hmul : d * (1 + 2 ^ M) = d + d * 2 ^ M := by rw [Nat.mul_add, Nat.mul_one]
-    omega
-  obtain ⟨y, hel, hby, hfry, hzero, hout⟩ :=
-    zeroCountersLoopCode_exec hfit (d * 2 ^ M) (counterBase base d) x₁ hspan
-      (by simp +decide [x₁, hBase]) (by simp +decide [x₁, hFr])
-      (by simp +decide [x₁]) (by simp +decide [x₁]) (by simp +decide [x₁, hPtr])
-  refine ⟨y, ?_, hby, hfry, hzero, fun a ha => hout a ha⟩
-  simpa only [zeroCountersCode, show 2 + (4 * (d * 2 ^ M) + 2) = 4 * (d * 2 ^ M) + 4 by omega] using
-    hep.seq hel
+    change PMF.map (fun (z : Data rCM × ℕ) (r : Fin d) => extractSeed base w₀ z.1.mem r.val) _ = _
+    simpa only [Nat.zero_add] using sampleSeedsLoopComp_dist base w₀ d 0 x₁
 
 /-! ## Full randomized initialization (`initRandCode`) and standard-basis lifting -/
-
-private theorem initRand_rep_and_frame {w base d w₀ M : ℕ} {hM : M ≤ w₀}
-    {x x₁ x₂ y₃ y : Data rCM}
-    (hmem₁ : x₁.mem = x.mem)
-    (hd_m : x₂.mem base = d) (hw0_m : x₂.mem (base + 1) = w₀) (hM_m : x₂.mem (base + 2) = M)
-    (hrest₂ : ∀ a, base + 3 ≤ a → x₂.mem a = x₁.mem a)
-    (hmod₂ : ∀ a, a < base → x₂.mem a = x₁.mem a)
-    (hlt₃ : ∀ r < d, y₃.mem (seedAddr base r) < 2 ^ (w₀ - 1))
-    (hout₃ : ∀ a, (a < seedAddr base 0 ∨ counterBase base d ≤ a) → y₃.mem a = x₂.mem a)
-    (hbdd : y.Bounded w) (hb : y.regs rBase = base)
-    (hzero : ∀ a, counterBase base d ≤ a → a < base + sketchSpace d M → y.mem a = 0)
-    (hout : ∀ a, (a < counterBase base d ∨ base + sketchSpace d M ≤ a) → y.mem a = y₃.mem a) :
-    Rep base d w₀ M w hM ⟨extractSeeds base d w₀ y.mem, []⟩ y ∧
-      ∀ a ∉ (Block.mk base (sketchSpace d M)).footprint, y.mem a = x.mem a := by
-  have hcb_lt (a : ℕ) (ha : a < counterBase base d) : y.mem a = y₃.mem a := hout a (Or.inl ha)
-  have hsd_lt (a : ℕ) (ha : a < seedAddr base 0) : y₃.mem a = x₂.mem a := hout₃ a (Or.inl ha)
-  refine ⟨⟨hbdd, hb, ?_, ?_, ?_, fun r => ?_, fun r j => ?_, by simp [CountMin.mass, fits_zero]⟩,
-    fun a ha => ?_⟩
-  · rw [hcb_lt base (by unfold counterBase; omega), hsd_lt base (by unfold seedAddr; omega), hd_m]
-  · rw [hcb_lt (base + 1) (by unfold counterBase; omega),
-      hsd_lt (base + 1) (by unfold seedAddr; omega), hw0_m]
-  · rw [hcb_lt (base + 2) (by unfold counterBase; omega),
-      hsd_lt (base + 2) (by unfold seedAddr; omega), hM_m]
-  · have hse : y.mem (seedAddr base r.val) = y₃.mem (seedAddr base r.val) :=
-      hcb_lt _ (seedAddr_lt_counterBase r.isLt)
-    simp [extractSeeds, extractSeed, hse, hlt₃ r.val r.isLt]
-  · rw [hzero _ (counterBase_le_counterAddr base d M r.val j.val)
-      (counterAddr_lt_base_add_space r.isLt j.isLt)]
-    simp [CountMin.run, CountMin.get_zero]
-  · simp only [Block.mem_footprint, Block.Owns, not_and, not_lt] at ha
-    by_cases hlt : a < base
-    · rw [hout a (Or.inl (by unfold counterBase; omega)),
-        hout₃ a (Or.inl (by unfold seedAddr; omega)), hmod₂ a hlt, congrFun hmem₁ a]
-    · have hge : base + sketchSpace d M ≤ a := ha (Nat.le_of_not_lt hlt)
-      have hmul : d * (1 + 2 ^ M) = d + d * 2 ^ M := by rw [Nat.mul_add, Nat.mul_one]
-      have hcb_le : counterBase base d ≤ a := by
-        unfold counterBase
-        unfold sketchSpace at hge
-        omega
-      rw [hout a (Or.inr hge), hout₃ a (Or.inr hcb_le),
-        hrest₂ a (by unfold sketchSpace at hge; omega), congrFun hmem₁ a]
 
 private theorem initRandCode_execRand {w base d w₀ M : ℕ} [NeZero d]
     (hw₀ : 0 < w₀) (hM : M ≤ w₀) (hw : 2 * w₀ ≤ w) (hfit : Fits w (base + sketchSpace d M))
@@ -538,71 +406,46 @@ private theorem initRandCode_execRand {w base d w₀ M : ℕ} [NeZero d]
     (hD : x.regs rKey = d) (hW0 : x.regs rVal = w₀) (hMreg : x.regs rAns = M) :
     ∃ m, ExecRand w initRandCode x m ∧ m.IsQueryBounded d ∧
       (∀ z ∈ m.support,
-        z.2 = initRandSteps d M ∧
+        z.2 ≤ initRandSteps d M ∧
         Rep base d w₀ M w hM ⟨extractSeeds base d w₀ z.1.mem, []⟩ z.1 ∧
         (∀ a ∉ (Block.mk base (sketchSpace d M)).footprint, z.1.mem a = x.mem a)) ∧
       ((m.eval).map (fun z => extractSeeds base d w₀ z.1.mem) =
         PMF.uniformOfFintype (Fin d → Fin (2 ^ (w₀ - 1)))) := by
-  obtain ⟨x₁, he₁, hmem₁, hb₁, hfr₁, hk₁, hv₁, ha₁⟩ :=
-    allocSpanCode_exec (NeZero.pos d) hfit hFr hD hW0 hMreg
-  obtain ⟨x₂, he₂, hb₂, hfr₂, hk₂, hv₂, _, hd_m, hw0_m, hM_m, hrest₂, hmod₂⟩ :=
-    initSetupCode_exec hfit hb₁ hfr₁ hk₁ hv₁ ha₁
-  obtain ⟨m₃, hm₃, hq₃, hsup₃, hdist₃⟩ :=
-    sampleSeedsCode_execRand hw₀ hw hfit hb₂ hfr₂ hk₂ hv₂
-  have hpre : ExecRand w (.seq (.seq allocSpanCode initSetupCode) sampleSeedsCode) x
-      ((fun z => (z.1, 14 + z.2)) <$> m₃) :=
-    (he₁.seq he₂).seqRand hm₃
-  have hzero_step (z : Data rCM × ℕ) (hz : z ∈ ((fun z => (z.1, 14 + z.2)) <$> m₃).support) :
-      ∃ y, Exec w zeroCountersCode z.1 y (4 * (d * 2 ^ M) + 4) ∧
-        y.regs rBase = base ∧ y.regs rFrontier = base + sketchSpace d M ∧
-        (∀ a, counterBase base d ≤ a → a < base + sketchSpace d M → y.mem a = 0) ∧
-        (∀ a, (a < counterBase base d ∨ base + sketchSpace d M ≤ a) → y.mem a = z.1.mem a) := by
-    supp_cases hz with ⟨z₃, hz₃, rfl⟩
-    obtain ⟨_, hb₃, hfr₃, hptr₃, _, _⟩ := hsup₃ z₃ hz₃
-    exact zeroCountersCode_exec hfit hb₃ hfr₃ hptr₃
-  let zeroOut (y : Data rCM) : ProbComp (Data rCM × ℕ) := codeComp w zeroCountersCode y
-  have hfull : ExecRand w initRandCode x (do
-      let z₁ ← (fun z => (z.1, 14 + z.2)) <$> m₃
-      let z₂ ← zeroOut z₁.1
-      pure (z₂.1, z₁.2 + z₂.2)) :=
-    ExecRand.seq hpre fun z hz => by
-      have hz_ex := (hzero_step z hz).choose_spec.1.execRand
-      simpa only [zeroOut, hz_ex.codeComp_eq] using hz_ex
-  refine ⟨_, hfull, ?_, fun z hz => ?_, ?_⟩
-  · refine (OracleComp.IsCostBounded.bind_on_support (n := d) (m := 0)
-      ((OracleComp.isCostBounded_map_iff _ _ _).mpr hq₃) fun z₁ hz₁ => ?_).mono (by omega)
-    have hz_eq := (hzero_step z₁ hz₁).choose_spec.1.execRand.codeComp_eq
-    rw [show zeroOut z₁.1 = _ from hz_eq]
-    simpa only [pure_bind] using OracleComp.IsCostBounded.pure _ 0
+  have hpar (j : Fin 3) : x.regs (subroutineCode.initParams j) = ![d, w₀, M] j := by
+    fin_cases j <;> simpa [subroutineCode] using ‹_›
+  obtain ⟨y₀, ⟨n₀, hn₀, he₀⟩, -, hrep₀, -, hmod₀⟩ :=
+    (impl hw₀ hM hw hfit).initClear_exec hbdd hFr hpar
+  obtain ⟨m_s, hm_s, hq_s, hsup_s, hdist_s⟩ := sampleSeedsCode_execRand hw₀ hM hw hfit hrep₀
+  have hfull : ExecRand w initRandCode x ((fun z => (z.1, n₀ + z.2)) <$> m_s) :=
+    he₀.seqRand hm_s
+  refine ⟨_, hfull, (OracleComp.isCostBounded_map_iff _ _ _).mpr hq_s, fun z hz => ?_, ?_⟩
   · have hbdd_z : z.1.Bounded w := hfull.bounded hbdd hz
-    supp_cases hz with ⟨z₁, hz₁, z₂, hz₂, rfl⟩
-    have hz₁_supp : z₁ ∈ ((fun z => (z.1, 14 + z.2)) <$> m₃).support :=
-      OracleComp.mem_supportWith_map_iff.mpr hz₁
-    obtain ⟨hb_z, _, hzero_z, hout_z⟩ := (hzero_step z₁ hz₁_supp).choose_spec.2
-    rw [show zeroOut z₁.1 = _ from
-      (hzero_step z₁ hz₁_supp).choose_spec.1.execRand.codeComp_eq] at hz₂
-    cases OracleComp.eq_of_mem_supportWith_pure hz₂
-    rcases hz₁ with ⟨z₃, hz₃, rfl⟩
-    obtain ⟨ht₃, _, _, _, hlt₃, hout₃⟩ := hsup₃ z₃ hz₃
-    have hlt_base (a : ℕ) (ha : a < base) : x₂.mem a = x₁.mem a :=
-      hmod₂ a (by simp [Block.mem_footprint, Block.Owns]; omega)
-    obtain ⟨hrep, hframe⟩ := initRand_rep_and_frame (hM := hM) hmem₁ hd_m hw0_m hM_m hrest₂
-      hlt_base hlt₃ hout₃ hbdd_z hb_z hzero_z hout_z
-    exact ⟨by dsimp only [initRandSteps]; omega, hrep, hframe⟩
-  · simp only [ProbComp.eval_bind, ProbComp.eval_map, PMF.map_bind, PMF.bind_map]
-    rw [← hdist₃, ← PMF.bind_pure_comp]
-    refine Cslib.Probability.PMF.bind_congr_on_support m₃.eval _ _ fun z₃ hz₃ => ?_
-    have hz₃' : z₃ ∈ m₃.support := (ProbComp.support_eval _).symm ▸ hz₃
-    have hz₁' : (z₃.1, 14 + z₃.2) ∈ ((fun z => (z.1, 14 + z.2)) <$> m₃).support :=
-      OracleComp.mem_supportWith_map_iff.mpr ⟨z₃, hz₃', rfl⟩
-    have hz_eq := (hzero_step (z₃.1, 14 + z₃.2) hz₁').choose_spec.1.execRand.codeComp_eq
-    have hout_z := (hzero_step (z₃.1, 14 + z₃.2) hz₁').choose_spec.2.2.2.2
-    dsimp only [Function.comp_def]
-    rw [show zeroOut z₃.1 = _ from hz_eq]
-    simp only [ProbComp.eval_pure, PMF.pure_bind, PMF.pure_map]
-    congr 1
-    funext r
-    simp only [extractSeeds, extractSeed, hout_z _ (Or.inl (seedAddr_lt_counterBase r.isLt))]
+    supp_cases hz with ⟨z₀, hz₀, rfl⟩
+    obtain ⟨ht_s, hb_s, hlt_s, hout_s⟩ := hsup_s z₀ hz₀
+    have hrep : Rep base d w₀ M w hM ⟨extractSeeds base d w₀ z₀.1.mem, []⟩ z₀.1 := by
+      refine ⟨hbdd_z, hb_s,
+        (hout_s base (Or.inl (by unfold seedAddr; omega))).trans hrep₀.header_d,
+        (hout_s (base + 1) (Or.inl (by unfold seedAddr; omega))).trans hrep₀.header_w0,
+        (hout_s (base + 2) (Or.inl (by unfold seedAddr; omega))).trans hrep₀.header_M,
+        fun r => by simp [extractSeeds, extractSeed, hlt_s r.val r.isLt],
+        fun r j => (hout_s _ (Or.inr (counterBase_le_counterAddr base d M r.val j.val))).trans
+          (hrep₀.counters_mem r j),
+        by simp [CountMin.mass, fits_zero]⟩
+    refine ⟨?_, hrep, fun a ha => ?_⟩
+    · dsimp only [initRandSteps]
+      change n₀ ≤ 8 + 6 + 4 * sketchSpace d M + 6 at hn₀
+      omega
+    · have hmod_a : y₀.mem a = x.mem a := hmod₀ a ha
+      simp only [Block.mem_footprint, Block.Owns, not_and, not_lt] at ha
+      have ha' : a < seedAddr base 0 ∨ counterBase base d ≤ a := by
+        by_cases hlt : a < base
+        · exact Or.inl (by unfold seedAddr; omega)
+        · have hge := ha (Nat.le_of_not_lt hlt)
+          rw [sketchSpace_eq] at hge
+          exact Or.inr (by unfold counterBase; omega)
+      exact (hout_s a ha').trans hmod_a
+  · rw [ProbComp.eval_map, PMF.map_comp]
+    exact hdist_s
 
 /-- Extract the row-seed bank from a halted randomized Word-RAM configuration (defaulting to the
 all-zero seed bank on non-halted configurations). -/
@@ -613,7 +456,7 @@ def cfgSeeds (base d w₀ : ℕ) : RandCfg rCM → Fin d → Fin (2 ^ (w₀ - 1)
 /-- **Standard-basis randomized initialization theorem**: compiling `initRandCodeStandard` with
 `Code.program rBase` produces a flat standard Word-RAM program that, from arbitrary bounded dirty
 memory carrying `(base, d, w₀, M)`:
-1. halts within `initRandSteps d M + 1 = 4 * (d * 2 ^ M) + 6 * d + 29` instructions
+1. halts within `initRandSteps d M + 1 = 4 * sketchSpace d M + 6 * d + 33` instructions
    (`O(d * 2 ^ M)`),
 2. makes at most `d` `rand` calls,
 3. leaves every word outside `[base, base + sketchSpace d M)` untouched and establishes
@@ -639,7 +482,7 @@ theorem initRandCode_standard_spec {w base d w₀ M : ℕ} [NeZero d]
   have hm_std : ExecRand w initRandCodeStandard x m := hm.mapSimulates .exactStandard
   have hrun : runRand w (initRandCodeStandard.program rBase) (initRandSteps d M + 1)
       (.running ⟨0, x⟩) = (fun z => RandCfg.halted (z.1.regs rBase) z.1) <$> m :=
-    hm_std.runRand_program rBase fun z hz => by rw [(hsup z hz).1]
+    hm_std.runRand_program rBase fun z hz => Nat.add_le_add_right (hsup z hz).1 1
   refine ⟨?_, ?_, ?_, ?_⟩
   · rw [RandHaltsWithin, hrun]
     intro cfg hcfg
@@ -715,7 +558,8 @@ def sketchAnswer (base d w₀ M : ℕ) (hM : M ≤ w₀) [NeZero d]
 
 From arbitrary bounded (possibly dirty) initial memory carrying `(base, d, w₀, M)`:
 1. Flat standard-basis `runRand` on `initRandCodeStandard.program rBase` halts within
-   `4 * (d * 2 ^ M) + 6 * d + 29` instructions (`O(d * 2 ^ M)`) using at most `d` `rand` calls.
+   `initRandSteps d M + 1 = 4 * sketchSpace d M + 6 * d + 33` instructions (`O(d * 2 ^ M)`) using
+   at most `d` `rand` calls.
 2. On every supported halted configuration `cfg = .halted base y₀`, external memory outside
    `[base, base + sketchSpace d M)` is untouched, and executing `streamQueryClient s q` on the
    standalone standard-basis Word-RAM `DynamicProgram` from `y₀` returns
@@ -723,8 +567,14 @@ From arbitrary bounded (possibly dirty) initial memory carrying `(base, d, w₀,
    never underestimates `CountMin.frequency s q`, and executes in at most
    `s.length * (17 * d + 21) + (20 * d + 21)` instructions (`O(d)` per operation).
 3. For any fixed stream `s`, fixed query `q`, and `0 < ε` with `4 ≤ (2 ^ M : ℝ) * ε`, the induced
-   Word-RAM answer distribution `μ` satisfies zero underestimation on its entire support and
-   `Pr[answer > frequency s q + ε * mass s] ≤ 2⁻ᵈ`. -/
+   Word-RAM answer distribution `answerDist` satisfies zero underestimation on its entire support
+   and `Pr[answer > frequency s q + ε * mass s] ≤ 2⁻ᵈ`.
+
+**Deviations from [CormodeMuthukrishnan2005] §4.1 Theorem 1:** Uses `(2 / 2 ^ M)`-universal
+multiply-shift hashing and base-2 Markov threshold `1 / 2` (`2 ^ M ≥ 4 / ε`, failure `≤ 2⁻ᵈ`) in
+place of 2-universal hashing (`⌈e / ε⌉`, failure `≤ e⁻ᵈ`), and requires explicit `w`-bit Word-RAM
+overflow bounds (`2 * w₀ ≤ w`, `Fits w (base + sketchSpace d M)`, `Fits w (CountMin.mass s)`).
+Not yet registered in `CslibFrontierResults/`. -/
 theorem initRand_wordRAM_accuracy {w base d w₀ M : ℕ} [NeZero d]
     (hw₀ : 0 < w₀) (hM : M ≤ w₀) (hw : 2 * w₀ ≤ w) (hfit : Fits w (base + sketchSpace d M))
     {x : Data rCM} (hbdd : x.Bounded w) (hFr : x.regs rFrontier = base)

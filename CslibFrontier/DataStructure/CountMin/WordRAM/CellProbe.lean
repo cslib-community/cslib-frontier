@@ -12,7 +12,7 @@ public import CslibFrontier.DataStructure.CountMin.WordRAM.Spec
 public import CslibFrontier.DataStructure.CellProbe.OfWordRAM
 
 /-!
-# Cell-probe bridge for the Word-RAM Count-Min sketch
+# Cell-probe bridge for the deterministic Word-RAM Count-Min sketch
 
 This module lifts the deterministic standard-basis Word-RAM Count-Min implementation
 (`Cslib.DataStructure.CountMin.WordRAM.implStandard`) to a deterministic adaptive cell-probe
@@ -22,27 +22,42 @@ Because `subroutineCode` stores `(d, w₀, M)` in the 3-word header and maintain
 persistent register (`rBase`), the lifted cell-probe scheme uses `sketchSpace d M + 1 =
 4 + d * (1 + 2 ^ M)` cells of width `w` (`O(d * 2 ^ M)` cells) and incurs at most `opCharge d o + 2`
 cell probes per operation (`≤ 17 * d + 21` per `update`, `≤ 20 * d + 21` per `query`, i.e., `O(d)`
-probes per operation). A single fixed cell-probe scheme `cellProbeScheme` serves all admissible
-operation sequences and adaptive clients.
+probes per operation).
+
+**Deterministic initialization scope:** `cellProbeScheme` starts from `SketchState.empty d w₀ M`
+(fixed all-zero row seeds `0` in every row, obtained via fresh zeroed-memory initialization without
+seed sampling). Consequently, `cellProbeScheme` realizes exact `spec` transitions for that fixed
+deterministic seed bank with `O(d)` probes/op, and makes no randomized accuracy claim; randomized
+seed initialization and the fixed-query error bound live in `CountMin.WordRAM.Randomized`.
+Similarly, `cellProbe_init_probes` (`≤ 15` probes) counts only the fresh header writes (`initFresh`)
+plus `rBase` spill on pre-zeroed cell memory (not seed sampling or dirty-memory counter clearing).
 
 ## Main definitions
 
+* `Cslib.DataStructure.CountMin.WordRAM.initData`: zeroed-memory initial Word-RAM data carrying
+  `(base, d, w₀, M)`.
 * `Cslib.DataStructure.CountMin.WordRAM.cellProbeScheme`: fixed deterministic cell-probe scheme on
-  `sketchSpace d M + 1` cells of width `w`.
+  `sketchSpace d M + 1` cells of width `w`, initialized at fixed all-zero seeds
+  (`SketchState.empty d w₀ M`).
 * `Cslib.DataStructure.CountMin.WordRAM.cellProbeImpl`: certified
-  `Cslib.DataStructure.CellProbe.StateTransitionImpl` realizing `spec w d w₀ M hM`.
+  `Cslib.DataStructure.CellProbe.StateTransitionImpl` realizing `spec w d w₀ M hM` from
+  `SketchState.empty d w₀ M`.
 
 ## Main results
 
-* `Cslib.DataStructure.CountMin.WordRAM.cellProbeImpl_charge`: worst-case per-operation probe
-  charge is `opCharge d o + 2` (`≤ 20 * d + 21`).
+* `Cslib.DataStructure.CountMin.WordRAM.persistentRegCount_subroutineCode`:
+  `subroutineCode.toStandard` has `1` persistent register (`rBase`).
+* `Cslib.DataStructure.CountMin.WordRAM.cellProbeImpl_initPotential`,
+  `Cslib.DataStructure.CountMin.WordRAM.cellProbeImpl_charge`: zero initial potential and
+  worst-case per-operation probe charge `opCharge d o + 2` (`≤ 20 * d + 21`).
 * `Cslib.DataStructure.CountMin.WordRAM.cellProbe_seq_bound`: for any admissible operation
-  sequence `ops`, `cellProbeScheme.runSeq ops` matches `spec` identically in at most
-  `ops.length * (20 * d + 21)` total cell probes.
+  sequence `ops`, `cellProbeScheme.runSeq ops` matches `spec` from `SketchState.empty d w₀ M`
+  (fixed all-zero seeds) in at most `ops.length * (20 * d + 21)` total cell probes.
 * `Cslib.DataStructure.CountMin.WordRAM.cellProbe_client_bound`: adaptive-client worst-case `O(d)`
-  probe bound.
-* `Cslib.DataStructure.CountMin.WordRAM.cellProbe_init_probes`: fresh initialization from zeroed
-  cell memory takes at most `15` cell probes.
+  probe bound from `SketchState.empty d w₀ M` (fixed all-zero seeds).
+* `Cslib.DataStructure.CountMin.WordRAM.cellProbe_init_probes`: fresh header setup plus `rBase`
+  spill from pre-zeroed cell memory (`initFresh`) takes at most `15` cell probes (no seed sampling
+  or counter clearing).
 
 ## References
 
@@ -71,10 +86,7 @@ def initData (base d w₀ M : ℕ) : Data rCM where
 private theorem initData_bounded {w base d w₀ M : ℕ}
     (hw₀ : 0 < w₀) (hM : M ≤ w₀) (hw : 2 * w₀ ≤ w) (hfit : Fits w (base + sketchSpace d M)) :
     (initData base d w₀ M).Bounded w := by
-  have hd : Fits w d := hfit.of_le (by
-    unfold sketchSpace
-    have : d * (1 + 2 ^ M) = d + d * 2 ^ M := by rw [Nat.mul_add, Nat.mul_one]
-    omega)
+  have hd : Fits w d := hfit.of_le (by rw [sketchSpace_eq]; omega)
   have hw0_fit : Fits w w₀ := by
     change w₀ < 2 ^ w
     exact Nat.lt_two_pow_self.trans (Nat.pow_lt_pow_right (by omega) (by omega))
@@ -109,7 +121,8 @@ private noncomputable def cellProbePair {w base d w₀ M : ℕ} [NeZero d]
     (initData_params base d w₀ M)
 
 /-- Single fixed deterministic cell-probe scheme realizing the Count-Min sketch on
-`sketchSpace d M + 1` cells of width `w` (`4 + d * (1 + 2 ^ M)` cells). -/
+`sketchSpace d M + 1` cells of width `w` (`4 + d * (1 + 2 ^ M)` cells), initialized at the fixed
+all-zero seed bank `SketchState.empty d w₀ M` (no seed sampling or randomized accuracy claim). -/
 noncomputable def cellProbeScheme {w base d w₀ M : ℕ} [NeZero d]
     (hw₀ : 0 < w₀) (hM : M ≤ w₀) (hw : 2 * w₀ ≤ w) (hfit : Fits w (base + sketchSpace d M)) :
     Scheme CountMinOp CountMinOp.Result
@@ -150,9 +163,10 @@ private theorem totalCost_cp_le_mul {w base d w₀ M : ℕ} [NeZero d]
     have ho : opCharge d o + 2 ≤ 20 * d + 21 := by cases o <;> (simp only [opCharge]; omega)
     exact (Nat.add_le_add ho (ih _)).trans_eq (Nat.add_comm _ _)
 
-/-- **Multi-operation cell-probe Count-Min theorem**: the single fixed scheme `cellProbeScheme`
-on `sketchSpace d M + 1` cells serves every admissible sequence `ops` matching `spec` identically
-in at most `ops.length * (20 * d + 21)` total cell probes (`O(d)` probes per operation). -/
+/-- **Multi-operation deterministic cell-probe Count-Min theorem**: starting from the fixed all-zero
+seed bank `SketchState.empty d w₀ M` (deterministic, without seed sampling), `cellProbeScheme` on
+`sketchSpace d M + 1` cells serves every admissible sequence `ops` matching `spec` identically in
+at most `ops.length * (20 * d + 21)` total cell probes (`O(d)` probes per operation). -/
 theorem cellProbe_seq_bound {w base d w₀ M : ℕ} [NeZero d]
     (hw₀ : 0 < w₀) (hM : M ≤ w₀) (hw : 2 * w₀ ≤ w) (hfit : Fits w (base + sketchSpace d M))
     (ops : List CountMinOp)
@@ -165,9 +179,10 @@ theorem cellProbe_seq_bound {w base d w₀ M : ℕ} [NeZero d]
   have hcost := totalCost_cp_le_mul hw₀ hM hw hfit (SketchState.empty d w₀ M) ops
   exact ⟨htr, by omega⟩
 
-/-- **Adaptive-client cell-probe Count-Min theorem**: every admissible adaptive client executes on
-`cellProbeScheme` with exact specification answers and at most `history.length * (20 * d + 21)`
-total cell probes. -/
+/-- **Adaptive-client deterministic cell-probe Count-Min theorem**: starting from the fixed all-zero
+seed bank `SketchState.empty d w₀ M` (deterministic, without seed sampling), every admissible
+adaptive client executes on `cellProbeScheme` with exact specification answers and at most
+`history.length * (20 * d + 21)` total cell probes. -/
 theorem cellProbe_client_bound {w base d w₀ M : ℕ} [NeZero d]
     (hw₀ : 0 < w₀) (hM : M ≤ w₀) (hw : 2 * w₀ ≤ w) (hfit : Fits w (base + sketchSpace d M))
     {β : Type*} (p : (spec w d w₀ M hM).Client β)
@@ -186,7 +201,9 @@ theorem cellProbe_client_bound {w base d w₀ M : ℕ} [NeZero d]
     ((spec w d w₀ M hM).clientHistory (SketchState.empty d w₀ M) p)
   exact ⟨m', traces, hexec, by omega⟩
 
-/-- Initializing `cellProbeScheme.init` from zeroed cell memory takes at most `15` cell probes. -/
+/-- Fresh zeroed-memory initialization (`initFresh`: 3-word header setup plus `rBase` spill, with no
+seed sampling or counter clearing, leaving all `d` row seeds at `0`) takes at most `15` cell
+probes. -/
 theorem cellProbe_init_probes {w base d w₀ M : ℕ} [NeZero d]
     (hw₀ : 0 < w₀) (hM : M ≤ w₀) (hw : 2 * w₀ ≤ w) (hfit : Fits w (base + sketchSpace d M)) :
     ((implStandard hw₀ hM hw hfit).simInit (initData base d w₀ M)).run (fun _ => 0) =

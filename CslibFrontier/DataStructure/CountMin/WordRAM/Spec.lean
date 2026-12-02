@@ -135,21 +135,15 @@ abbrev implStandard {w base d w₀ M : ℕ} [NeZero d]
       base ![d, w₀, M] (SketchState.empty d w₀ M) :=
   (impl hw₀ hM hw hfit).toStandard
 
-/-- Canonical native result format for `CountMinOp.Result`. -/
-def resultType : CountMinOp → ResultType
-  | .update _ _ => .unit
-  | .query _ => .nat
-
-theorem resultType_eq (o : CountMinOp) : o.Result = (resultType o).Value := by
-  cases o <;> rfl
-
 /-- Paid 1-instruction canonical result recoding for standalone `DynamicProgram` projection. -/
 def recoding {w base d w₀ M : ℕ} [NeZero d]
     (hw₀ : 0 < w₀) (hM : M ≤ w₀) (hw : 2 * w₀ ≤ w) (hfit : Fits w (base + sketchSpace d M)) :
     NativeResultRecoding CountMinOp.Result .standard rCM w
       (implStandard hw₀ hM hw hfit).decode (implStandard hw₀ hM hw hfit).rep
       (implStandard hw₀ hM hw hfit).potential :=
-  NativeResultRecoding.ofCanonical rAns (fun _ => rAns) resultType resultType_eq
+  NativeResultRecoding.ofCanonical rAns (fun _ => rAns)
+    (fun | .update _ _ => .unit | .query _ => .nat)
+    (fun o => by cases o <;> rfl)
     fun {s x} o a _ hd => by
       cases o with
       | update _ _ => cases a; rfl
