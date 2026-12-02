@@ -326,21 +326,6 @@ of `E`, with the denominator cleared, is a polynomial nonnegative on the band (`
     E.absHi.all (fun c => decide (0 ≤ c) && nonnegOrZero
       (CoeffList.sub (CoeffList.smul (c * c) F.absDen) F.absNum) (B.lo * B.lo) B.sqHi)
 
-private theorem aeval_spreadSq (P : List ℚ) (x : ℝ) :
-    aeval x (ofCoeffList (spreadSq P)) = aeval (x ^ 2) (ofCoeffList P) := by
-  induction P with
-  | nil => simp [spreadSq]
-  | cons a l ih =>
-    simp only [spreadSq, ofCoeffList_cons, map_add, map_mul, aeval_C, aeval_X, ih]
-    simp only [eq_ratCast, map_zero, zero_add]
-    ring
-
-private theorem mem_bandSet_of_mem {B : FreqBand} {ω : ℝ} (h0 : 0 ≤ ω) (hω : B.Mem ω) :
-    ω ∈ bandSet B.lo B.hi := by
-  obtain ⟨h1, h2⟩ := hω
-  rw [abs_of_nonneg h0] at h1 h2
-  exact ⟨h1, h2⟩
-
 /-- **Soundness of the band check**: at every `ω ≥ 0` of the band, `den (i ω) ≠ 0` and `F (i ω)`
 satisfies the bounds. -/
 theorem encloses_of_checkOn {F : Immittance} {B : FreqBand} {E : ImmittanceBounds}
@@ -349,7 +334,7 @@ theorem encloses_of_checkOn {F : Immittance} {B : FreqBand} {E : ImmittanceBound
   simp only [checkOn, Bool.and_eq_true, decide_eq_true_eq, Option.all_eq_true] at h
   obtain ⟨⟨⟨⟨⟨⟨⟨hlo, hQ⟩, hrl⟩, hrh⟩, hil⟩, hih⟩, hal⟩, hah⟩ := h
   have hu := FreqBand.sq_mem_bandSet hlo hω
-  have hw := mem_bandSet_of_mem h0 hω
+  have hw := FreqBand.mem_bandSet h0 hω
   obtain ⟨hre, him, habs, hQd⟩ := F.parts_eval ω
   set Q := aeval (ω ^ 2) (ofCoeffList F.absDen)
   have hQne : Q ≠ 0 := by
@@ -401,12 +386,6 @@ theorem encloses_of_checkOn {F : Immittance} {B : FreqBand} {E : ImmittanceBound
     exact (pow_le_pow_iff_left₀ (norm_nonneg _) hc0' two_ne_zero).1 hsq
 
 /-! ### Violation witnesses -/
-
-private theorem aeval_ratCast (cs : List ℚ) (q : ℚ) :
-    aeval (q : ℝ) (ofCoeffList cs) = ((evalAt cs q : ℚ) : ℝ) := by
-  rw [show (q : ℝ) = algebraMap ℚ ℝ q from rfl, aeval_algebraMap_apply, coe_aeval_eq_eval,
-    eval_ofCoeffList]
-  rfl
 
 /-- **Witness-point check**: `0 ≤ ω`, `ω` in the band, and `absDen (ω²) ≠ 0`, so that
 `den (i ω) ≠ 0`. -/
@@ -648,8 +627,9 @@ private theorem mul_le_max {b x p q t : ℝ} (hx : x ≤ b) (hp : 0 ≤ p) (hpt 
   · exact (by nlinarith : x * t ≤ b * q).trans (le_max_right _ _)
   · exact (by nlinarith : x * t ≤ b * p).trans (le_max_left _ _)
 
-/-- **Composition for the reciprocal** (from `Z` to `Y = 1 / Z`, or back): if `z` satisfies `E`
-and `E` bounds `‖z‖` below by some `m > 0`, then `z⁻¹` satisfies `E.inv`. -/
+/-- **Composition for the reciprocal** (from `Z` to `Y = 1 / Z`, or back): if `z` satisfies `E`,
+then `z⁻¹` satisfies `E.inv`. The bounds `E.inv` are empty unless `E` bounds `‖z‖` below by some
+`m > 0` (`awayFromZero`). -/
 theorem Holds.inv {E : ImmittanceBounds} {z : ℂ} (h : E.Holds z) : E.inv.Holds z⁻¹ := by
   unfold ImmittanceBounds.inv
   rcases hm : E.absLo with _ | m
@@ -664,20 +644,16 @@ theorem Holds.inv {E : ImmittanceBounds} {z : ℂ} (h : E.Holds z) : E.inv.Holds
     have hz : 0 < ‖z‖ := hm'.trans_le hmz
     set t : ℝ := 1 / ‖z‖ ^ 2
     set p : ℚ := (E.absHi.map fun H => 1 / (H * H)).getD 0
-    have hp0 : (0 : ℝ) ≤ p := by
+    obtain ⟨hp0, hpt⟩ : (0 : ℝ) ≤ p ∧ (p : ℝ) ≤ t := by
       rcases hH : E.absHi with _ | H
-      · simp [p, hH]
-      · simp only [p, hH, Option.map_some, Option.getD_some, Rat.cast_div, Rat.cast_one,
-          Rat.cast_mul]
-        exact div_nonneg zero_le_one (mul_self_nonneg _)
-    have hpt : (p : ℝ) ≤ t := by
-      rcases hH : E.absHi with _ | H
-      · simp only [p, hH, Option.map_none, Option.getD_none, Rat.cast_zero, t]; positivity
+      · simp only [p, hH, Option.map_none, Option.getD_none, Rat.cast_zero, t]
+        exact ⟨le_rfl, by positivity⟩
       · have := h6 H hH
         simp only [p, hH, Option.map_some, Option.getD_some, Rat.cast_div, Rat.cast_one,
           Rat.cast_mul, t]
         rw [← sq]
-        exact one_div_le_one_div_of_le (pow_pos hz 2) (pow_le_pow_left₀ (norm_nonneg _) this 2)
+        exact ⟨div_nonneg zero_le_one (sq_nonneg _),
+          one_div_le_one_div_of_le (pow_pos hz 2) (pow_le_pow_left₀ (norm_nonneg _) this 2)⟩
     have htq : t ≤ 1 / ((m : ℝ) * m) := by
       rw [← sq]
       exact one_div_le_one_div_of_le (pow_pos hm' 2) (pow_le_pow_left₀ hm'.le hmz 2)
@@ -726,8 +702,8 @@ theorem Encloses.inv {F : Immittance} {E : ImmittanceBounds} {s : ℂ} (h : F.En
   refine ⟨?_, ?_⟩
   · simp only [ImmittanceBounds.awayFromZero, Option.any_eq_true, decide_eq_true_eq] at hm
     obtain ⟨m, hm, hm0⟩ := hm
-    have hpos : (0 : ℝ) < ‖F.eval s‖ := (by exact_mod_cast hm0 : (0 : ℝ) < m).trans_le
-      (h.2.2.2.2.2.1 m hm)
+    obtain ⟨-, -, -, -, h5, -⟩ := h.2
+    have hpos : (0 : ℝ) < ‖F.eval s‖ := (by exact_mod_cast hm0 : (0 : ℝ) < m).trans_le (h5 m hm)
     intro h0
     rw [inv_den] at h0
     simp [eval, h0] at hpos
@@ -799,19 +775,22 @@ theorem charCoeffs_ne_zero_of_poleFreeOn {n : ℕ} {G : RatLTI n 1 1} {B : FreqB
   rw [eval_map_algebraMap, RatLTI.gainDen, ← normSq_aeval, h0, map_zero] at this
   exact this rfl
 
-/-- **Bounds on the driving-point admittance of a realization**: if `poleFreeOn` accepts and the
-band check of `portAdmittance G` accepts `E`, then at every `ω ≥ 0` of the band the
-driving-point admittance at `i ω` satisfies `E`. -/
+/-- **Bounds on the driving-point admittance of a realization**: if the resolvent check and the
+band check of `portAdmittance G` accept `E`, then at every `ω ≥ 0` of the band the
+driving-point admittance at `i ω` satisfies `E`. The band check already rules out a root of the
+denominator `χ` of `portAdmittance G` on the band, so `poleFreeOn` is not needed. -/
 theorem drivingPointAdmittance_holds {n : ℕ} {G : RatLTI n 1 1} {B : FreqBand}
-    {E : ImmittanceBounds} (hG : poleFreeOn G B = true) (h : (portAdmittance G).checkOn B E = true)
-    {ω : ℝ} (h0 : 0 ≤ ω) (hω : B.Mem ω) :
+    {E : ImmittanceBounds} (hc : G.resolventOk = true)
+    (h : (portAdmittance G).checkOn B E = true) {ω : ℝ} (h0 : 0 ≤ ω) (hω : B.Mem ω) :
     E.Holds (drivingPointAdmittance G.toSystem (ω * I)) := by
-  obtain ⟨hc, hs⟩ := charCoeffs_ne_zero_of_poleFreeOn hG hω
+  obtain ⟨hs, hE⟩ := Immittance.encloses_of_checkOn h h0 hω
   rw [drivingPointAdmittance_eq hc hs]
-  exact (Immittance.encloses_of_checkOn h h0 hω).2
+  exact hE
 
-/-- **Bounds on the driving-point impedance of a realization**: as
-`drivingPointAdmittance_holds`, with the band check of `(portAdmittance G)⁻¹`. -/
+/-- **Bounds on the driving-point impedance of a realization**: if `poleFreeOn` accepts and the
+band check of `(portAdmittance G)⁻¹` accepts `E`, then at every `ω ≥ 0` of the band the
+driving-point impedance at `i ω` satisfies `E`. Here `poleFreeOn` is needed: the band check sees
+only the denominator `-num` of `(portAdmittance G)⁻¹`, not `χ`. -/
 theorem drivingPointImpedance_holds {n : ℕ} {G : RatLTI n 1 1} {B : FreqBand}
     {E : ImmittanceBounds} (hG : poleFreeOn G B = true)
     (h : (portAdmittance G)⁻¹.checkOn B E = true) {ω : ℝ} (h0 : 0 ≤ ω) (hω : B.Mem ω) :

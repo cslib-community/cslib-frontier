@@ -582,6 +582,13 @@ theorem sq_mem_bandSet {B : FreqBand} (hlo : 0 ≤ B.lo) {ω : ℝ} (hω : B.Mem
     have := h2 b hb'
     rw [← sq_abs ω]; push_cast; nlinarith [abs_nonneg ω]
 
+/-- A frequency `ω ≥ 0` of the band lies in the set `[B.lo, B.hi]` that `nonnegOn` sees. -/
+theorem mem_bandSet {B : FreqBand} {ω : ℝ} (h0 : 0 ≤ ω) (hω : B.Mem ω) :
+    ω ∈ Cslib.RealRoot.bandSet B.lo B.hi := by
+  obtain ⟨h1, h2⟩ := hω
+  rw [abs_of_nonneg h0] at h1 h2
+  exact ⟨h1, h2⟩
+
 end FreqBand
 
 namespace RatLTI
@@ -898,7 +905,7 @@ namespace FreqBand
 @[expose] def memRat (B : FreqBand) (ω : ℚ) : Bool :=
   decide (B.lo ≤ |ω|) && B.hi.all fun b => decide (|ω| ≤ b)
 
-/-- An accepted rational frequency is in the band. -/
+/-- **Soundness of `memRat`**: an accepted rational frequency lies in the band. -/
 theorem mem_of_memRat {B : FreqBand} {ω : ℚ} (h : B.memRat ω = true) :
     B.Mem (ω : ℝ) := by
   simp only [memRat, Bool.and_eq_true, decide_eq_true_eq, Option.all_eq_true] at h
@@ -958,6 +965,16 @@ end GainVerdict
 @[expose] def spreadSq : List ℚ → List ℚ
   | [] => []
   | a :: l => a :: 0 :: spreadSq l
+
+/-- The value at `ω` of `P (ω²)`, from the coefficient list `spreadSq P`. -/
+theorem aeval_spreadSq (P : List ℚ) (ω : ℝ) :
+    aeval ω (ofCoeffList (spreadSq P)) = aeval (ω ^ 2) (ofCoeffList P) := by
+  induction P with
+  | nil => simp [spreadSq]
+  | cons a l ih =>
+    simp only [spreadSq, ofCoeffList_cons, map_add, map_mul, aeval_C, aeval_X, ih, map_zero,
+      zero_add]
+    ring
 
 /-- Sign bisection of `[a, b]` for the polynomial with coefficient list `P`: while the values at the
 ends have strictly opposite signs, keep the half on which they still do, for at most `fuel`
