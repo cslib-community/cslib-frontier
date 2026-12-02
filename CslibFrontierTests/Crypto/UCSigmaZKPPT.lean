@@ -14,7 +14,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Realize
@@ -34,8 +33,8 @@ Ordinary `module` client (zero public declarations, zero linter suppressions) ex
 4. Admissibility of both `dummyAdversary` and a concrete non-dummy stateless adversary dropping
    routed party queries (`.inl _ ↦ .inl none`).
 5. Non-vacuous end-to-end instantiation of `sigmaZK_emulatesOn_admissible` and
-   `sigmaZKDummyWitness` (with `pollEnv`)
-   on an empty-relation protocol with `(κ + 1)`-bit uniform challenges over unbounded `List Bool`
+   `sigmaZKDummyWitness` (with `pollEnv`) on the non-empty equality relation `w = x` over `Bool`
+   with `(κ + 1)`-bit uniform challenges (`BitString.sampleList`) over unbounded `List Bool`
    carriers.
 -/
 
@@ -213,27 +212,28 @@ example :
 /-! ### 5. Non-vacuous end-to-end witness for `sigmaZK_emulatesOn_admissible` -/
 
 example (C : Finset (Fin 2)) :
-    let decE := Decoder.list Decoder.bool
+    let decE := Decoder.bits
     let pParty := zkPartyPort Decoder.bool Decoder.bool
     let pReal := sigmaZKRealNetPort Decoder.bool Decoder.bool Decoder.bool decE Decoder.bool
-    let emptyProto : SigmaProtocol Bool Bool Bool (List Bool) Bool := {
+    let idProto : SigmaProtocol Bool Bool Bool (List Bool) Bool := {
       State := Unit
-      commit := fun _ _ => PMF.pure (false, ())
-      respond := fun _ _ _ _ => false
-      verify := fun _ _ _ _ => false
+      commit := fun _ x => PMF.pure (x, ())
+      respond := fun w _ _ _ => w
+      verify := fun x t _ z => decide (x = t ∧ x = z)
     }
     let cfg : SigmaZKParams Bool Bool Bool (List Bool) Bool := {
-      rel := fun _ _ => False
-      proto := fun _ => emptyProto
-      sampleCommit := fun _ _ _ => pure (false, ())
-      sampleChallenge := fun κ => OracleComp.replicate (κ + 1) (ProbComp.uniform Bool)
+      rel := fun w x => w = x
+      proto := fun _ => idProto
+      sampleCommit := fun _ _ x => pure (x, ())
+      sampleChallenge := fun κ => BitString.sampleList (κ + 1)
     }
     let simComp : ℕ → Bool → List Bool → ProbComp (Bool × Bool) :=
-      fun _ _ _ => pure (false, false)
+      fun _ x _ => pure (x, x)
     let pollEnv : Environment 2 (ZKInput Bool Bool) (ZKOutput Bool) _ _ := fun _ _ => do
       let out ← ProbOracleComp.query (Sum.inl ((1 : Fin 2), ZKInput.query))
       return out.isSome
-    (sigmaZKTargetProfile Decoder.bool Decoder.bool _ _).Eligible pReal
+    (∃ w x, cfg.rel w x) ∧
+      (sigmaZKTargetProfile Decoder.bool Decoder.bool _ _).Eligible pReal
         (sigmaZKSim cfg simComp) ∧
       ∃ S,
       (sigmaZKTargetProfile Decoder.bool Decoder.bool _ _).Eligible pReal S ∧
@@ -242,39 +242,39 @@ example (C : Finset (Fin 2)) :
         (Computational.sampled
           (exec (sigmaZKProtocol cfg) (dummyAdversary 2 _ _) C pollEnv) (fun _ => pure []) κ)
         (Computational.sampled
-          (exec (fzkMembership (fun _ _ : Bool => False)).toProtocol S C pollEnv)
+          (exec (fzkMembership (fun w x : Bool => w = x)).toProtocol S C pollEnv)
           (fun _ => pure []) κ)) := by
-  intro decE pParty pReal emptyProto cfg simComp pollEnv
-  have hppt : cfg.IsPPT simComp encBool encBool (encList encBool) encBool :=
-    { verify := .const false
-      sampleChallenge := (isPPTOn_uniform_bool encUnary).replicate (by fun_prop)
-      sim := (ComputableInPolyTime.const (false, false)).isPPTOn }
-  have hrep : ∀ k (es : List Bool),
-      ProbComp.eval (OracleComp.replicate k (ProbComp.uniform Bool)) es ≤
-        (((2 : ℝ≥0)⁻¹ ^ k : ℝ≥0) : ℝ≥0∞) := by
-    intro k; induction k with
-    | zero => intro es; cases es <;> simp [OracleComp.replicate_zero]
-    | succ k ih =>
-      intro es; rw [OracleComp.replicate_succ, ProbComp.eval_bind]
-      cases es with
-      | nil => simp [ProbComp.eval_map, PMF.bind_apply, PMF.map_apply]
-      | cons b rest =>
-        simp only [ProbComp.eval_map, PMF.bind_apply, PMF.map_apply]
-        rw [tsum_eq_single b, tsum_eq_single rest]
-        · simp only [↓reduceIte, pow_succ', ENNReal.coe_mul]
-          refine mul_le_mul' ?_ (ih rest)
-          rw [ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply]; norm_num
-        · intro r hr; simp [hr.symm]
-        · intro a ha; simp [ha.symm]
-  have hsec : SigmaZKSecurity cfg simComp (fun _ => 0) (fun κ => (2 : ℝ≥0)⁻¹ ^ (κ + 1)) :=
+  intro decE pParty pReal idProto cfg simComp pollEnv
+  have hproj : ComputableInPolyTime
+      (fun p : ℕ × Bool × Bool × List Bool × Bool => (p.2.1, p.2.2.1, p.2.2.2.2))
+      (encSigmaZKVerifyIn encBool encBool encBits encBool)
+      (encProd encBool (encProd encBool encBool)) := by
+    unfold encSigmaZKVerifyIn; fun_prop
+  have hppt : cfg.IsPPT simComp encBool encBool encBits encBool :=
+    { verify := (ComputableInPolyTime.of_finite
+          (fun q : Bool × Bool × Bool => decide (q.1 = q.2.1 ∧ q.1 = q.2.2))).comp hproj
+      sampleChallenge :=
+        (by fun_prop : ComputableInPolyTime (fun κ : ℕ => κ + 1) encUnary encUnary).sampleList
+      sim := (by unfold encSigmaZKSimIn; fun_prop :
+        ComputableInPolyTime (fun p : ℕ × Bool × List Bool => (p.2.1, p.2.1))
+          (encSigmaZKSimIn encBool encBits) (encProd encBool encBool)).isPPTOn }
+  have hsec : SigmaZKSecurity cfg simComp (fun _ => 0) (fun κ => (1 : ℝ≥0) / 2 ^ (κ + 1)) :=
     { commit_realized := fun _ _ _ => rfl
-      sound := fun _ => ⟨fun _ _ _ _ _ _ => false, fun _ _ _ _ _ _ _ hv => by cases hv⟩
-      hvzk := fun _ _ _ hR => False.elim hR
-      challenge_atom := fun κ es => hrep (κ + 1) es }
-  have hα : Negligible (fun κ => (2 : ℝ≥0)⁻¹ ^ (κ + 1)) :=
+      sound := fun _ =>
+        ⟨fun _ _ _ z _ _ => z, fun _ _ _ _ _ _ _ hv _ => (of_decide_eq_true hv).2.symm⟩
+      hvzk := fun _ w x hR _ => by
+        subst hR
+        simp only [cfg, idProto, simComp, SigmaProtocol.transcript, PMF.pure_map,
+          ProbComp.eval_pure, ENNReal.coe_zero]
+        exact CloseTo.refl _
+      challenge_atom := fun κ es => by
+        simpa [cfg, BitString.eval_sampleList, ENNReal.coe_div] using
+          BitString.uniformList_apply_le (κ + 1) es }
+  have hα : Negligible (fun κ => (1 : ℝ≥0) / 2 ^ (κ + 1)) :=
     negligible_of_le negligible_one_div_two_pow fun κ => by
-      rw [pow_succ, one_div, ← inv_pow]
-      exact mul_le_of_le_one_right zero_le (by norm_num)
+      gcongr
+      · norm_num
+      · omega
   have hemul := sigmaZK_emulatesOn_admissible cfg Decoder.bool Decoder.bool Decoder.bool decE
     Decoder.bool pReal hppt hsec negligible_zero hα
   obtain ⟨S, hw⟩ := hemul (dummyAdversary 2 _ _)
@@ -295,7 +295,7 @@ example (C : Finset (Fin 2)) :
     (ComputableInPolyTime.const ([] : List Bool)).isPPTOn
   have hdw := sigmaZKDummyWitness cfg Decoder.bool Decoder.bool Decoder.bool decE Decoder.bool
     hppt hsec negligible_zero hα
-  exact ⟨hdw.eligible, S, hw.eligible, hw.carry C pollEnv ⟨hpoll, trivial⟩,
+  exact ⟨⟨true, true, rfl⟩, hdw.eligible, S, hw.eligible, hw.carry C pollEnv ⟨hpoll, trivial⟩,
     hw.close C pollEnv ⟨hpoll, trivial⟩ (fun _ => pure []) hdraw⟩
 
 end CslibFrontierTests.Crypto.UCSigmaZKPPT

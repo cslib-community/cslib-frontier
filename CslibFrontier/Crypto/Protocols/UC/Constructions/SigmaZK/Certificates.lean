@@ -49,8 +49,6 @@ Internal state-codec, invariant, pure-helper, and branch-computability lemmas li
 
 * `Cslib.Crypto.Protocols.UC.SigmaZKParams.IsPPT`: minimal uniform strict-PPT efficiency bundle for
   the three components consumed by `sigmaZKSim` (`verify`, `sampleChallenge`, `sim`).
-* `Cslib.Crypto.Protocols.UC.sigmaZKSimCertificate`: uniform strict-PPT `PPTCertificate` for
-  `sigmaZKSim cfg simComp`.
 * `Cslib.Crypto.Protocols.UC.SigmaZKAdversaryAdmissible`: structural admissibility predicate on a
   real-world adversary `A`.
 
@@ -152,7 +150,7 @@ private theorem queryPayloadPred_decode (decX : Decoder encX) (decW : Decoder en
 over `zkIdealNetPort` and `sigmaZKRealNetPort` in this library's static-corruption, two-party,
 pull-based word model (#8377, #5293; not Definition 6 of [Canetti2020]). Uses the pre-padded
 state codec so additive state growth holds over arbitrary unbounded carrier types. -/
-noncomputable def sigmaZKSimCertificate (cfg : SigmaZKParams W X T E Z)
+private noncomputable def sigmaZKSimCertificate (cfg : SigmaZKParams W X T E Z)
     [DecidableEq X] [DecidableEq T] [DecidableEq Z] (simComp : ℕ → X → E → ProbComp (T × Z))
     (decX : Decoder encX) (decW : Decoder encW) (decT : Decoder encT)
     (decE : Decoder encE) (decZ : Decoder encZ)

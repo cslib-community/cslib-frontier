@@ -214,12 +214,6 @@ def decPaddedRep {X T E Z : Type} {encX : X ↪ List Bool} {encT : T ↪ List Bo
     congr; cases fc₁ <;> cases tr₁ <;> cases tr₂ <;> simp only [stateTail, reduceCtorEq,
       Sum.inr.injEq, Option.some.injEq] at htl ⊢ <;> exact htl
 
-/-- Reconstruct `SigmaZKSimState` from a decoded pre-padded representation tuple. -/
-@[expose] def ofPaddedRep {X T E Z : Type} :
-    Bool × ValComState E × ZKVerifierState X T E × (ℕ ⊕ (X × T × Z)) →
-      SigmaZKSimState X T E Z
-  | (rs, fc, v, tail) => ⟨fc, v, tail.getRight?, rs⟩
-
 /-- Pre-padded `WordCodec` for `SigmaZKSimState`. On off-image words (for example, an active
 commitment encoded with an empty unary pad), `enc (decode w)` can be polynomially longer than `w`
 because re-encoding restores the `padK * |encE e|^ds` reserve bits; `PPTCertificate.normalize`
@@ -229,7 +223,9 @@ requires only polynomial time and `preserve` quantifies over image states. -/
     (decX : Decoder encX) (decT : Decoder encT) (decE : Decoder encE) (decZ : Decoder encZ) :
     WordCodec (SigmaZKSimState X T E Z) where
   enc := encSimState padK ds encX encT encE encZ
-  decode w := ofPaddedRep ((decPaddedRep decX decT decE decZ).decode w)
+  decode w :=
+    match (decPaddedRep decX decT decE decZ).decode w with
+    | (rs, fc, v, tail) => ⟨fc, v, tail.getRight?, rs⟩
   decode_enc s := by
     have hd : (decPaddedRep decX decT decE decZ).decode
         (encSimState padK ds encX encT encE encZ s) =

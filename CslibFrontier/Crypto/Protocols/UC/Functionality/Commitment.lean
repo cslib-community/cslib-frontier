@@ -62,10 +62,13 @@ commit and opening messages sent by honest committer `0`.
 
 * `Cslib.Crypto.Protocols.UC.fcomVal_polyBounded`,
   `Cslib.Crypto.Protocols.UC.PlainCommitmentScheme.toProtocol_polyBounded`: call-budget bounds.
-* `Cslib.Crypto.Protocols.UC.CommitmentBackdoor.equivOptionBool`,
+* `Cslib.Crypto.Protocols.UC.ValComInput.equivSum`,
+  `Cslib.Crypto.Protocols.UC.ValComOutput.equivOption`,
+  `Cslib.Crypto.Protocols.UC.CommitmentBackdoor.equivOptionBool`,
   `Cslib.Crypto.Protocols.UC.finite_commitmentBackdoor`,
-  `Cslib.Crypto.Protocols.UC.instFiniteCommitmentPhase`: bijective payload equivalence and
-  finiteness witnesses for `CommitmentBackdoor` and `CommitmentPhase`.
+  `Cslib.Crypto.Protocols.UC.instFiniteCommitmentPhase`: bijective payload equivalences and
+  finiteness witnesses for `ValComInput`, `ValComOutput`, `CommitmentBackdoor`, and
+  `CommitmentPhase`.
 * `Cslib.Crypto.Protocols.UC.finset_fin2_cases`: exhaustive 4-way split on static corruption
   subsets of `Fin 2`.
 
@@ -94,6 +97,20 @@ inductive ValComInput (E : Type) : Type
   | query
   deriving DecidableEq, Repr
 
+/-- Bijective payload representation of `ValComInput E` as `E ⊕ Bool`:
+`commit v ↦ .inl v`, `openCom ↦ .inr false`, `query ↦ .inr true`. -/
+def ValComInput.equivSum {E : Type} : ValComInput E ≃ E ⊕ Bool where
+  toFun
+    | .commit v => .inl v
+    | .openCom => .inr false
+    | .query => .inr true
+  invFun
+    | .inl v => .commit v
+    | .inr false => .openCom
+    | .inr true => .query
+  left_inv := by rintro (_ | _ | _) <;> rfl
+  right_inv := by rintro (_ | (_ | _)) <;> rfl
+
 /-- Outputs of the two-party commitment functionality over `E`: `receipt` acknowledges that a
 commitment has been recorded without revealing the value, and `opened v` reveals the committed
 value `v`. -/
@@ -101,6 +118,18 @@ inductive ValComOutput (E : Type) : Type
   | receipt
   | opened (v : E)
   deriving DecidableEq, Repr
+
+/-- Bijective payload representation of `ValComOutput E` as `Option E`:
+`receipt ↦ none`, `opened v ↦ some v`. -/
+def ValComOutput.equivOption {E : Type} : ValComOutput E ≃ Option E where
+  toFun
+    | .receipt => none
+    | .opened v => some v
+  invFun
+    | none => .receipt
+    | some v => .opened v
+  left_inv := by rintro (_ | _) <;> rfl
+  right_inv := by rintro (_ | _) <;> rfl
 
 /-- Backdoor queries of `fcomVal` and `fcom`: the simulator can `query` the commitment status
 (`none` when idle, `some .receipt` when committed, `some (.opened v)` when opened), `deliverCommit`

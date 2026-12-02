@@ -20,8 +20,10 @@ single-session, pull-based word model (#8377, #5293; no equivalence with ITM UC 
 claimed).
 
 Each finite message type is mapped bijectively onto a nested combination of `Bool`, `Option`,
-`Sum`, and `Prod` words through one explicit `Equiv`, deriving its encoder by composition with the
-representation encoding and its total decoder via `Decoder.mapEquiv`. Every
+`Sum`, and `Prod` words through one explicit `Equiv` (reusing `ValComInput.equivSum`,
+`ValComOutput.equivOption`, and `CommitmentBackdoor.equivOptionBool` from
+`CslibFrontier/Crypto/Protocols/UC/Functionality/Commitment.lean`), deriving its encoder by
+composition with the representation encoding and its total decoder via `Decoder.mapEquiv`. Every
 sub-port uses `WordPort.party` and `WordPort.sum`, so `coinTossRealNetPort` matches the sum layout
 of `Computational.outerNetPort` and `coinTossPartyPort` exposes the decoded party index in
 polynomial time via `WordPort.computable_partyIndex`.
@@ -98,19 +100,6 @@ open Turing.MultiTapeTM
   left_inv := by rintro (_ | _ | _ | _) <;> rfl
   right_inv := by rintro (_ | _ | (_ | _)) <;> rfl
 
-/-- Bijective payload representation of `CommitmentInput` as `Bool ⊕ Bool`. -/
-@[expose] def CommitmentInput.equivSum : CommitmentInput ≃ Bool ⊕ Bool where
-  toFun
-    | .commit b => .inl b
-    | .openCom => .inr false
-    | .query => .inr true
-  invFun
-    | .inl b => .commit b
-    | .inr false => .openCom
-    | .inr true => .query
-  left_inv := by rintro (_ | _ | _) <;> rfl
-  right_inv := by rintro (_ | (_ | _)) <;> rfl
-
 /-- Bijective payload representation of `CoinTossNetR` as `Option (Option Bool)`. -/
 @[expose] def CoinTossNetR.equivOptionOptionBool : CoinTossNetR ≃ Option (Option Bool) where
   toFun
@@ -119,17 +108,6 @@ open Turing.MultiTapeTM
   invFun
     | none => .ack
     | some o => .bitMsg o
-  left_inv := by rintro (_ | _) <;> rfl
-  right_inv := by rintro (_ | _) <;> rfl
-
-/-- Bijective payload representation of `CommitmentOutput` as `Option Bool`. -/
-@[expose] def CommitmentOutput.equivOptionBool : CommitmentOutput ≃ Option Bool where
-  toFun
-    | .receipt => none
-    | .opened b => some b
-  invFun
-    | none => .receipt
-    | some b => .opened b
   left_inv := by rintro (_ | _) <;> rfl
   right_inv := by rintro (_ | _) <;> rfl
 
@@ -149,17 +127,17 @@ theorem finite_coinTossStatus : Finite CoinTossStatus :=
 theorem finite_coinTossNetQ : Finite CoinTossNetQ :=
   Finite.of_equiv _ CoinTossNetQ.equivOptionSum.symm
 
-/-- `CommitmentInput` is finite, witnessed by `CommitmentInput.equivSum`. -/
+/-- `CommitmentInput` is finite, witnessed by `ValComInput.equivSum`. -/
 theorem finite_commitmentInput : Finite CommitmentInput :=
-  Finite.of_equiv _ CommitmentInput.equivSum.symm
+  Finite.of_equiv _ (ValComInput.equivSum (E := Bool)).symm
 
 /-- `CoinTossNetR` is finite, witnessed by `CoinTossNetR.equivOptionOptionBool`. -/
 theorem finite_coinTossNetR : Finite CoinTossNetR :=
   Finite.of_equiv _ CoinTossNetR.equivOptionOptionBool.symm
 
-/-- `CommitmentOutput` is finite, witnessed by `CommitmentOutput.equivOptionBool`. -/
+/-- `CommitmentOutput` is finite, witnessed by `ValComOutput.equivOption`. -/
 theorem finite_commitmentOutput : Finite CommitmentOutput :=
-  Finite.of_equiv _ CommitmentOutput.equivOptionBool.symm
+  Finite.of_equiv _ (ValComOutput.equivOption (E := Bool)).symm
 
 /-! ### Certified binary word ports -/
 
@@ -234,13 +212,14 @@ backdoor ports. Every encoded reply has length at most `6` bits. -/
     replyDecoder :=
       (Decoder.option (Decoder.option Decoder.bool)).mapEquiv CoinTossNetR.equivOptionOptionBool
   }
-  let encComOut := CommitmentOutput.equivOptionBool.toEmbedding.trans (encOption encBool)
+  let encComOut := (ValComOutput.equivOption (E := Bool)).toEmbedding.trans (encOption encBool)
   let decComOut : Decoder encComOut :=
-    (Decoder.option Decoder.bool).mapEquiv CommitmentOutput.equivOptionBool
+    (Decoder.option Decoder.bool).mapEquiv (ValComOutput.equivOption (E := Bool))
   let comPartyPort : WordPort (Fin 2 × CommitmentInput) (Option CommitmentOutput) :=
     WordPort.party {
-      query := CommitmentInput.equivSum.toEmbedding.trans (encSum encBool encBool)
-      queryDecoder := (Decoder.sum Decoder.bool Decoder.bool).mapEquiv CommitmentInput.equivSum
+      query := (ValComInput.equivSum (E := Bool)).toEmbedding.trans (encSum encBool encBool)
+      queryDecoder :=
+        (Decoder.sum Decoder.bool Decoder.bool).mapEquiv (ValComInput.equivSum (E := Bool))
       reply := encComOut
       replyDecoder := decComOut
     }

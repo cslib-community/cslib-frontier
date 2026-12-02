@@ -18,9 +18,10 @@ for the party, backdoor, commitment-hybrid, and routed network interfaces of `si
 `fzkMembership` in this library's static-corruption, two-party, single-session, pull-based word
 model (#8377, #5293; no equivalence with polynomial-time ITM UC [Canetti2020] is claimed).
 
-Each payload inductive (`ZKInput`, `ZKOutput`, `ZKBackdoor`, `ValComInput`, `ValComOutput`,
-`SigmaZKNetQ`, `SigmaZKNetR`) is mapped bijectively onto nested `Bool`, `Option`, `Sum`, and `Prod`
-representations via an explicit `Equiv` (reusing `CommitmentBackdoor.equivOptionBool` from
+Each payload inductive (`ZKInput`, `ZKOutput`, `ZKBackdoor`, `SigmaZKNetQ`, `SigmaZKNetR`) is
+mapped bijectively onto nested `Bool`, `Option`, `Sum`, and `Prod` representations via an explicit
+`Equiv` (reusing `ValComInput.equivSum`, `ValComOutput.equivOption`, and
+`CommitmentBackdoor.equivOptionBool` from
 `CslibFrontier/Crypto/Protocols/UC/Functionality/Commitment.lean`), deriving its injective encoder
 and total polynomial-time decoder via `Decoder.mapEquiv` from caller-supplied total `Decoder`s on
 `X`, `W`, `T`, `E`, and `Z`.
@@ -95,32 +96,6 @@ variable {W X T E Z : Type}
     | .inr x => .corruptProve x
   left_inv := by rintro (_ | _ | _) <;> rfl
   right_inv := by rintro ((_ | _) | _) <;> rfl
-
-/-- Bijective payload representation of `ValComInput E` as `E ⊕ Bool`:
-`commit v ↦ .inl v`, `openCom ↦ .inr false`, `query ↦ .inr true`. -/
-@[expose] def ValComInput.equivSum : ValComInput E ≃ E ⊕ Bool where
-  toFun
-    | .commit v => .inl v
-    | .openCom => .inr false
-    | .query => .inr true
-  invFun
-    | .inl v => .commit v
-    | .inr false => .openCom
-    | .inr true => .query
-  left_inv := by rintro (_ | _ | _) <;> rfl
-  right_inv := by rintro (_ | (_ | _)) <;> rfl
-
-/-- Bijective payload representation of `ValComOutput E` as `Option E`:
-`receipt ↦ none`, `opened v ↦ some v`. -/
-@[expose] def ValComOutput.equivOption : ValComOutput E ≃ Option E where
-  toFun
-    | .receipt => none
-    | .opened v => some v
-  invFun
-    | none => .receipt
-    | some v => .opened v
-  left_inv := by rintro (_ | _) <;> rfl
-  right_inv := by rintro (_ | _) <;> rfl
 
 /-- Bijective payload representation of `SigmaZKNetQ X T Z` as `Option Bool ⊕ ((X × T) ⊕ Z)`:
 `initChallenge ↦ .inl none`, `readCommit ↦ .inl (some false)`, `readResp ↦ .inl (some true)`,
