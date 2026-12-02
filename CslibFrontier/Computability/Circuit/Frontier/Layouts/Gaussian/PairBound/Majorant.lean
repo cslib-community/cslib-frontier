@@ -2573,10 +2573,10 @@ private theorem planarModelOut_sound {b : Cert.BoxI} {st : Cert.PlanarStep}
                   (pairO2 u - boxMid b.o20 b.o21) ^ 2)) *
                 (valI st.expectation.upper * √(K00 * K11))
             = (bK0_m * K00 + bK1_m * K11 + vExM * (valI st.expectation.upper * √(K00 * K11))) +
-              ((valI s2.cxU.hi * valI mK0_i * √D + cExSl2_r * (valI st.expectation.upper * √(K00 * K11))) *
-                  (pairO2 u - boxMid b.o20 b.o21) +
-                (valI s2.ceU.hi * valI mK1_i * √D + cExSl1_r * (valI st.expectation.upper * √(K00 * K11))) *
-                  (pairO1 u - boxMid b.o10 b.o11) +
+              ((valI s2.cxU.hi * valI mK0_i * √D + cExSl2_r *
+                  (valI st.expectation.upper * √(K00 * K11))) * (pairO2 u - boxMid b.o20 b.o21) +
+                (valI s2.ceU.hi * valI mK1_i * √D + cExSl1_r *
+                  (valI st.expectation.upper * √(K00 * K11))) * (pairO1 u - boxMid b.o10 b.o11) +
                 cExCurv_r * (valI st.expectation.upper * √(K00 * K11)) *
                   ((pairO1 u - boxMid b.o10 b.o11) ^ 2 +
                     (pairO2 u - boxMid b.o20 b.o21) ^ 2) +
@@ -3326,7 +3326,8 @@ private theorem planarStage4_sound {b : Cert.BoxI} {st : Cert.PlanarStep}
       hamgm_KK.trans ((div_le_div_of_nonneg_right
         (add_le_add (mul_le_mul_of_nonneg_left hk00_hi hv1.hrxy.le)
           (mul_le_mul_of_nonneg_left hk11_hi hinvRxy_nn)) zero_le_two).trans hsKK_iv.2)
-    set cSKK_i := (Cert.ivDivPos (Cert.ivMul (Cert.ivConst st.expectation.upper) (Cert.ivConst sKKHi_i))
+    set cSKK_i := (Cert.ivDivPos
+      (Cert.ivMul (Cert.ivConst st.expectation.upper) (Cert.ivConst sKKHi_i))
       (Cert.ivMul (Cert.ivScaleInt 4 Cert.ivPi) (Cert.ivConst st.slo))).hi
     have hW_mem : MemI W ⟨0, cSKK_i⟩ := by
       have hW_nn : valI 0 ≤ W := by
