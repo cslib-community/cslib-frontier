@@ -13,7 +13,7 @@ import CslibFrontier.Foundations.Data.List.ModifyLast
 public import Cslib.Probability.PMF
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Data.Finset.Powerset
+import CslibFrontier.Probability.PMF.Union
 
 /-!
 # Randomized prefix-free encodings
@@ -130,37 +130,13 @@ theorem prob_prefixCompatible_of_independent_messages_le (h : IsRandPrefixFreeEn
   rw [PMF.toOuterMeasure_bind_apply]
   refine Cslib.Probability.PMF.tsum_mul_le_of_support messages fun s hs => ?_
   rw [PMF.toOuterMeasure_map_apply]
-  let events (pair : Finset M) : Set K :=
-    {k | ∃ a ∈ pair, ∃ b ∈ pair, a ≠ b ∧ PrefixCompatible (rpf k a) (rpf k b)}
-  have hcover : {k | ∃ a ∈ s, ∃ b ∈ s, a ≠ b ∧ PrefixCompatible (rpf k a) (rpf k b)} ⊆
-      ⋃ pair ∈ s.powersetCard 2, events pair := by
-    rintro k ⟨a, ha, b, hb, hne, hp⟩
-    have hsub : ({a, b} : Finset M) ⊆ s := Finset.insert_subset_iff.mpr
-      ⟨ha, Finset.singleton_subset_iff.mpr hb⟩
-    exact Set.mem_iUnion₂.mpr ⟨{a, b},
-      Finset.mem_powersetCard.mpr ⟨hsub, Finset.card_pair hne⟩,
-      a, by simp, b, by simp, hne, hp⟩
-  have hpair (pair : Finset M) (hp : pair ∈ s.powersetCard 2) :
-      seed.toOuterMeasure (events pair) ≤ ε := by
-    obtain ⟨a, b, hab, rfl⟩ := Finset.card_eq_two.mp (Finset.mem_powersetCard.mp hp).2
-    refine (MeasureTheory.measure_mono ?_).trans (h.prob_le hab)
-    rintro k ⟨x, hx, y, hy, hxy, hpre⟩
-    simp only [Finset.mem_insert, Finset.mem_singleton] at hx hy
-    rcases hx with rfl | rfl <;> rcases hy with rfl | rfl
-    · exact (hxy rfl).elim
-    · exact hpre
-    · exact (prefixCompatible_comm _ _).mp hpre
-    · exact (hxy rfl).elim
-  exact ((MeasureTheory.measure_mono hcover).trans
-    (MeasureTheory.measure_biUnion_finset_le _ _)).trans (calc
-      ∑ pair ∈ s.powersetCard 2, seed.toOuterMeasure (events pair) ≤
-          ∑ _pair ∈ s.powersetCard 2, ε := Finset.sum_le_sum hpair
-      _ = (s.card.choose 2 : ℝ≥0∞) * ε := by
-        rw [Finset.sum_const, nsmul_eq_mul, Finset.card_powersetCard]
-      _ ≤ (Q.choose 2 : ℝ≥0∞) * ε := by
-        have hcard : (s.card.choose 2 : ℝ≥0∞) ≤ Q.choose 2 := by
-          exact_mod_cast Nat.choose_le_choose 2 (hQ s hs)
-        exact mul_le_mul_left hcard ε)
+  refine (Cslib.Probability.PMF.toOuterMeasure_exists_pair_le seed s
+    (fun k a b => PrefixCompatible (rpf k a) (rpf k b))
+    (fun k a b => (prefixCompatible_comm (rpf k a) (rpf k b)).mp)
+    (fun _ _ _ _ hne => h.prob_le hne)).trans ?_
+  have hcard : (s.card.choose 2 : ℝ≥0∞) ≤ Q.choose 2 := by
+    exact_mod_cast Nat.choose_le_choose 2 (hQ s hs)
+  exact mul_le_mul_left hcard ε
 
 end IsRandPrefixFreeEncoding
 

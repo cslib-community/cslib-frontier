@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Event
+import Mathlib.Data.Finset.Powerset
 import Mathlib.Probability.ProbabilityMassFunction.Basic
 
 /-!
@@ -29,6 +30,8 @@ generalizes the disjoint case to events that overlap at most `Q` times.
   disjoint events add up to at most `1`.
 * `Cslib.Probability.PMF.toOuterMeasure_toReal_biUnion_finset_le`: the union bound for
   real-valued probabilities of finitely many events.
+* `Cslib.Probability.PMF.toOuterMeasure_exists_pair_le`: the union bound for a symmetric event
+  indexed by distinct pairs from a finite set.
 * `Cslib.Probability.PMF.sum_toReal_indicator_le`: if every outcome satisfies at most `Q` of
   finitely many predicates, their probabilities add up to at most `Q`.
 * `Cslib.Probability.PMF.toOuterMeasure_lookup_isSome_le`: the union bound for finding a random
@@ -70,6 +73,45 @@ theorem toOuterMeasure_toReal_biUnion_finset_le {ι : Type*} (p : PMF α) (J : F
   rw [← ENNReal.toReal_sum fun j _ => toOuterMeasure_ne_top p (B j)]
   exact ENNReal.toReal_mono (ENNReal.sum_ne_top.2 fun j _ => toOuterMeasure_ne_top p (B j))
     (MeasureTheory.measure_biUnion_finset_le J B)
+
+/-- If a symmetric event has probability at most `ε` for each pair of distinct elements of
+`s`, it holds for some such pair with probability at most `(s.card.choose 2) * ε`. -/
+theorem toOuterMeasure_exists_pair_le {ι : Type*} (p : PMF α) (s : Finset ι)
+    (event : α → ι → ι → Prop) (hsymm : ∀ ω a b, event ω a b → event ω b a)
+    {ε : ℝ≥0∞}
+    (h : ∀ a ∈ s, ∀ b ∈ s, a ≠ b → p.toOuterMeasure {ω | event ω a b} ≤ ε) :
+    p.toOuterMeasure {ω | ∃ a ∈ s, ∃ b ∈ s, a ≠ b ∧ event ω a b} ≤
+      (s.card.choose 2 : ℝ≥0∞) * ε := by
+  classical
+  let events (pair : Finset ι) : Set α :=
+    {ω | ∃ a ∈ pair, ∃ b ∈ pair, a ≠ b ∧ event ω a b}
+  have hcover : {ω | ∃ a ∈ s, ∃ b ∈ s, a ≠ b ∧ event ω a b} ⊆
+      ⋃ pair ∈ s.powersetCard 2, events pair := by
+    rintro ω ⟨a, ha, b, hb, hne, hp⟩
+    have hsub : ({a, b} : Finset ι) ⊆ s := Finset.insert_subset_iff.mpr
+      ⟨ha, Finset.singleton_subset_iff.mpr hb⟩
+    exact Set.mem_iUnion₂.mpr ⟨{a, b},
+      Finset.mem_powersetCard.mpr ⟨hsub, Finset.card_pair hne⟩,
+      a, by simp, b, by simp, hne, hp⟩
+  have hpair (pair : Finset ι) (hp : pair ∈ s.powersetCard 2) :
+      p.toOuterMeasure (events pair) ≤ ε := by
+    obtain ⟨hsub, hcard⟩ := Finset.mem_powersetCard.mp hp
+    obtain ⟨a, b, hab, rfl⟩ := Finset.card_eq_two.mp hcard
+    refine (MeasureTheory.measure_mono ?_).trans (h a (hsub (by simp)) b (hsub (by simp)) hab)
+    rintro ω ⟨x, hx, y, hy, hxy, he⟩
+    simp only [Finset.mem_insert, Finset.mem_singleton] at hx hy
+    rcases hx with rfl | rfl <;> rcases hy with rfl | rfl
+    · exact (hxy rfl).elim
+    · exact he
+    · exact hsymm _ _ _ he
+    · exact (hxy rfl).elim
+  calc
+    _ ≤ p.toOuterMeasure (⋃ pair ∈ s.powersetCard 2, events pair) :=
+      MeasureTheory.measure_mono hcover
+    _ ≤ ∑ pair ∈ s.powersetCard 2, p.toOuterMeasure (events pair) :=
+      MeasureTheory.measure_biUnion_finset_le _ _
+    _ ≤ ∑ _pair ∈ s.powersetCard 2, ε := Finset.sum_le_sum hpair
+    _ = _ := by rw [Finset.sum_const, nsmul_eq_mul, Finset.card_powersetCard]
 
 /-- If each outcome in the support of `p : PMF α` satisfies `pred x m = true` for at most `Q`
 indices `m : M`, then the sum over `m : M` of `Pr_{x ← p}[pred x m = true]` is at most `Q`. -/
