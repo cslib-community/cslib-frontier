@@ -297,18 +297,14 @@ private theorem rangeR_spec_linked {t : ℕ} {s : Store α β H} {lo hi : α} (h
         tr.height + (SortedAssoc.range lo hi (tr.toList ++ post.flatten)).length / (t - 1) + 1 := by
   induction tr generalizing fuel h fl after post with
   | leaf entries =>
+    simp only [BPlusTree.height_leaf, BPlusTree.leaves_leaf, List.length_singleton] at hf
     cases fuel with
-    | zero =>
-      simp only [BPlusTree.height_leaf, BPlusTree.leaves_leaf, List.length_singleton] at hf
-      omega
+    | zero => omega
     | succ fuel =>
       obtain ⟨hsh, _⟩ := (denotesLinked_leaf_iff s h entries fl after).mp hd
-      have hpf : post.length ≤ fuel := by
-        simp only [BPlusTree.height_leaf, BPlusTree.leaves_leaf, List.length_singleton] at hf
-        omega
       rw [BPlusTree.toList_leaf] at hs ⊢
       rw [BPlusTree.height_leaf]
-      exact rangeR_leaf_spec hsi.two_le hlohi hsh hlc hs hpost hlen hpf
+      exact rangeR_leaf_spec hsi.two_le hlohi hsh hlc hs hpost hlen (by omega)
   | node first rest ih₁ ih₂ =>
     have hfirst_pos := BPlusTree.height_pos (tr := first)
     have hpos := BPlusTree.height_first_succ_le (first := first) (rest := rest)
@@ -322,28 +318,19 @@ private theorem rangeR_spec_linked {t : ℕ} {s : Store α β H} {lo hi : α} (h
       have hto_eq : (BPlusTree.node first rest).toList ++ post.flatten =
           pre₁.flatten ++ (c.toList ++ (post₁ ++ post).flatten) := by
         simp only [BPlusTree.toList, hlv₁, List.flatten_append, List.append_assoc]
-      have hpre_nil : SortedAssoc.range lo hi pre₁.flatten = [] :=
-        SortedAssoc.range_eq_nil_iff.mpr fun p hp => Or.inl (hpre₁ p hp)
       have hrange_eq :
           SortedAssoc.range lo hi ((BPlusTree.node first rest).toList ++ post.flatten) =
             SortedAssoc.range lo hi (c.toList ++ (post₁ ++ post).flatten) := by
-        rw [hto_eq, SortedAssoc.range_append, hpre_nil, List.nil_append]
-      have hsc : (c.toList ++ (post₁ ++ post).flatten).IsSortedAssoc := by
-        rw [hto_eq] at hs
-        exact (List.isSortedAssoc_append_iff.mp hs).2.1
-      have hpost' : ∀ p ∈ (post₁ ++ post).flatten, lo < p.1 := fun p hp => by
-        rw [List.flatten_append, List.mem_append] at hp
-        rcases hp with hp | hp
-        · exact hpost₁ p hp
-        · exact hpost p hp
-      have hlen' : ∀ l ∈ post₁ ++ post, t - 1 ≤ l.length := fun l hl => by
-        rcases List.mem_append.mp hl with hl | hl
-        · exact hlen₁ l hl
-        · exact hlen l hl
-      have hlv_len :
-          c.leaves.length + post₁.length ≤ (BPlusTree.node first rest).leaves.length := by
-        rw [hlv₁, List.length_append, List.length_append]; omega
+        rw [hto_eq, SortedAssoc.range_append,
+          SortedAssoc.range_eq_nil_iff.mpr fun p hp => Or.inl (hpre₁ p hp), List.nil_append]
+      have hsc : (c.toList ++ (post₁ ++ post).flatten).IsSortedAssoc :=
+        (List.isSortedAssoc_append_iff.mp (hto_eq ▸ hs)).2.1
+      have hpost' : ∀ p ∈ (post₁ ++ post).flatten, lo < p.1 := fun p hp =>
+        (List.mem_append.mp (List.flatten_append ▸ hp)).elim (hpost₁ p) (hpost p)
+      have hlen' : ∀ l ∈ post₁ ++ post, t - 1 ≤ l.length := fun l hl =>
+        (List.mem_append.mp hl).elim (hlen₁ l) (hlen l)
       have hcf : c.height + c.leaves.length + (post₁ ++ post).length - 1 ≤ fuel := by
+        rw [hlv₁, List.length_append, List.length_append] at hf
         rw [List.length_append]; omega
       have hrec : eval s (rangeR fuel lo hi (routeChild lo f rs)) =
             SortedAssoc.range lo hi (c.toList ++ (post₁ ++ post).flatten) ∧
