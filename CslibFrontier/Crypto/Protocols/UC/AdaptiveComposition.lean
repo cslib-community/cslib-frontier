@@ -28,8 +28,10 @@ An `AdaptiveHybridProtocol ρ` is an `n`-party adaptive calling protocol whose m
 subroutine's `partySpec n SubIn SubOut` port. `composeAdaptive ρ σ` composes `ρ` over an inner
 `AdaptiveProtocol σ`, exposing `ρ`'s network port beside `σ`'s routed network port
 (`NetQ ⊕ RoutedNetQ n SubIn NQ`). A single `.corrupt i` query corrupts party `i` consistently
-across both `ρ` and `σ`, returning `AdaptiveHybridView Viewρ Viewσ` pairing `ρ`'s and `σ`'s
-`CorruptionReport`s without leaking uncorrupted party state or erased histories.
+across both `ρ` and `σ`, returning `AdaptiveHybridView Viewρ Viewσ`, pairing `ρ`'s and `σ`'s
+`CorruptionReport`s and exposing nothing else of the composed state (what each report reveals about
+other parties or past snapshots is determined by that protocol's own `view`, `onCorrupt`, and
+`memory`).
 
 Because `adaptiveRouter` in `UC.Adaptive` runs `P.applyInitialCorruptions` before recording the
 initial snapshot `trace[0]`, composition preserves initial snapshots under
