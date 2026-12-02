@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Op
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.MultiPass
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace
 import Mathlib.Data.List.GetD
 import CslibFrontier.Tactic.EncLen
 
@@ -374,14 +373,14 @@ theorem computableInSpaceFrom {α β : Type} {enc : α ↪ List Bool} {encOut : 
     ComputableInSpace.budget_const _
   have hinitial : ComputableInSpace initial enc (encPass encS) S :=
     ComputableInSpace.budget_prod hinit hrest
-  obtain ⟨_, cI, hI, -⟩ := hinitial.exists_inO
+  obtain ⟨_, cI, hI, -⟩ := hinitial
   obtain ⟨cE, hE⟩ := computableInTimeAndSpace_of_const
     (encIn := encPair (encPass encS) encBool) (encOut := encBits) ([] : List Bool)
-  obtain ⟨TN, cN, hN, -⟩ := (passNext_inSpace (M' := M) hquery).exists_inO
-  obtain ⟨TPE, cPE, hPE, -⟩ := (passEmit_inSpace (M' := M) hemit hhalted).exists_inO
-  obtain ⟨TPN, cPN, hPN, -⟩ := (passEnd_inSpace (M' := M) hnext hhalted).exists_inO
-  obtain ⟨TC, cC, hC, -⟩ := (passCont_inSpace (M' := M) hhalted).exists_inO
-  obtain ⟨TF, cF, hF, -⟩ := (passFinish_inSpace (M' := M) hfinish).exists_inO
+  obtain ⟨tN, cN, hN, -⟩ := passNext_inSpace (M' := M) hquery
+  obtain ⟨tPE, cPE, hPE, -⟩ := passEmit_inSpace (M' := M) hemit hhalted
+  obtain ⟨tPN, cPN, hPN, -⟩ := passEnd_inSpace (M' := M) hnext hhalted
+  obtain ⟨tC, cC, hC, -⟩ := passCont_inSpace (M' := M) hhalted
+  obtain ⟨_, cF, hF, -⟩ := passFinish_inSpace (M' := M) hfinish
   -- the states of the passes
   have hP (a : α) (i : ℕ) :
       passState (initial a) (passNext M) (passEnd M) (enc a) i =
@@ -457,10 +456,6 @@ theorem computableInSpaceFrom {α β : Type} {enc : α ↪ List Bool} {encOut : 
       simp only [hlive, Bool.false_eq_true, ↓reduceIte]
       rfl
   -- the bounds of the simulation
-  set tN : PassState σ × Bool → ℕ := fun p => cN * (TN p + 1)
-  set tPE : PassState σ → ℕ := fun q => cPE * (TPE q + 1)
-  set tPN : PassState σ → ℕ := fun q => cPN * (TPN q + 1)
-  set tC : PassState σ → ℕ := fun q => cC * (TC q + 1)
   have key := ComputableInTimeAndSpace.multiPassFold (encA := encBool)
     (encS := encPass encS) (encE := encBits) (encE' := encBits) (encF := encBits)
     (encIn := enc) (encOut := encOut)

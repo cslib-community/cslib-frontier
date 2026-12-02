@@ -295,7 +295,7 @@ public theorem ComputableInTimeAndSpace.multiPassFold_translate {Q E σ γ ε' �
   obtain ⟨cI, hI : ComputableInTimeAndSpace (fun x => (tr.q₀, init x)) encIn
     (encProd encQ encS) _ _, -⟩ := hpre.comp hinit
   obtain ⟨cN, hN, -⟩ := ComputableInO.lift (encQ := encQ) tr hnext
-  obtain ⟨cE, hE, -⟩ := ComputableInO.of_linear <| ComputableInDegree.const (α := (Q × σ) × Bool)
+  obtain ⟨cE, hE, -⟩ := ComputableInO.const (α := (Q × σ) × Bool)
     (encIn := encProd (encProd encQ encS) encBool) (encMid := encBits) ([] : List Bool)
   obtain ⟨cPE, hPE : ComputableInTimeAndSpace (fun p : Q × σ => passEmit p.2)
     (encProd encQ encS) encE' _ _, -⟩ := hpassEmit.comp hsnd
