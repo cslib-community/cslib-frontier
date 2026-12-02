@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.WordRAM.ExactNotation
 public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.Layout
 public import CslibFrontier.DataStructure.WordRAM.StateTransition
 import CslibFrontier.Computability.WordRAM.SymbolicExec
-import CslibFrontier.Tactic.Fits
+import CslibFrontier.DataStructure.StateTransition.TotalCost
 
 /-!
 # Fixed `O(1)` Word-RAM lookup program for FKS perfect hashing
@@ -261,25 +261,6 @@ theorem mulShiftInline_exec {w₀ M w : ℕ} (hw₀ : 0 < w₀) (hw : 2 * w₀ �
     Exec w mulShiftInline d (d.set regTmp (multiplyShift w₀ M b x)) 5 := by
   have hb_lt : b.val < 2 ^ (w₀ - 1) := b.isLt
   have hx_lt : x.val < 2 ^ w₀ := x.isLt
-  have h2b1 : 2 * b.val + 1 < 2 ^ w₀ := by
-    have : 2 * 2 ^ (w₀ - 1) = 2 ^ w₀ := by rw [← pow_succ', Nat.sub_add_cancel hw₀]
-    omega
-  have hprod : (2 * b.val + 1) * x.val < 2 ^ w := by
-    have hpow : 2 ^ w₀ * 2 ^ w₀ ≤ 2 ^ w := by
-      rw [← pow_add, ← two_mul]; exact Nat.pow_le_pow_right two_pos hw
-    exact lt_of_lt_of_le (Nat.mul_lt_mul'' h2b1 hx_lt) hpow
-  have hfit_2b : Fits w (2 * b.val) := lt_of_lt_of_le (by omega)
-    (Nat.pow_le_pow_right two_pos (show w₀ ≤ w by omega))
-  have hfit_2b1 : Fits w (2 * b.val + 1) := lt_of_lt_of_le h2b1
-    (Nat.pow_le_pow_right two_pos (show w₀ ≤ w by omega))
-  have hfit_prod : Fits w ((2 * b.val + 1) * x.val) := hprod
-  have hfit_low : Fits w (((2 * b.val + 1) * x.val) &&& (2 ^ w₀ - 1)) := by
-    rw [Nat.and_two_pow_sub_one_eq_mod]
-    exact lt_of_lt_of_le (Nat.mod_lt _ (by positivity))
-      (Nat.pow_le_pow_right two_pos (show w₀ ≤ w by omega))
-  have hfit_res : Fits w ((((2 * b.val + 1) * x.val) &&& (2 ^ w₀ - 1)) >>> (w₀ - M)) := by
-    rw [Nat.shiftRight_eq_div_pow]
-    exact hfit_low.of_le (Nat.div_le_self _ _)
   wram_exec [mulShiftInline, h1, h2, hb, hx, hmask, hshift]
   ext i : 2
   · fin_cases i <;>
@@ -303,38 +284,22 @@ private theorem lookupNonemptyCode_wp {w₀ w base : ℕ}
         y.regs regOut = if x.val ∈ keySet keys then 1 else 0) := by
   set j := T.topHash x
   have hj : j.val < 2 ^ T.topBits := j.isLt
-  have hhdr_le : headerSize T.topBits ≤ T.wordSize keys := T.headerSize_le_wordSize keys
+  have hhdr_le : 3 + 3 * 2 ^ T.topBits ≤ T.wordSize keys := T.headerSize_le_wordSize keys
   have hsecBits_le : T.secBits j ≤ w₀ := T.secBits_le j
+  have hx_lt : x.val < 2 ^ w₀ := x.isLt
   have hhdr_mem : ∀ r < 3,
-      d.mem (base + 3 + 3 * j.val + r) = T.wordAt keys (3 + 3 * j.val + r) := by
-    intro r hr
-    have hlt : 3 + 3 * j.val + r < T.wordSize keys := by unfold headerSize at hhdr_le; omega
-    have hst := hstored (3 + 3 * j.val + r) hlt
+      d.mem (base + 3 + 3 * j.val + r) = T.wordAt keys (3 + 3 * j.val + r) := fun r hr => by
+    have hst := hstored (3 + 3 * j.val + r) (by omega)
     rwa [show base + (3 + 3 * j.val + r) = base + 3 + 3 * j.val + r by omega] at hst
   have hmem_secBits : d.mem (base + 3 + 3 * j.val + 1) = T.secBits j := by
     rw [hhdr_mem 1 (by decide), T.wordAt_bucket_secBits, ite_eq_right hne]
   have hmem_secSeed : d.mem (base + 3 + 3 * j.val + 2) = (T.secSeed j).val := by
     rw [hhdr_mem 2 (by decide), T.wordAt_bucket_secSeed, ite_eq_right hne]
-  have hfit_hdr1 : Fits w (base + 3 + 3 * j.val + 1) := by
-    unfold headerSize at hhdr_le; exact hfit_end.of_le (by omega)
-  have hfit_hdr2 : Fits w (base + 3 + 3 * j.val + 2) := by
-    unfold headerSize at hhdr_le; exact hfit_end.of_le (by omega)
-  have hfit_shift : Fits w (w₀ - T.secBits j) := by
-    have : w₀ < 2 ^ w := lt_trans Nat.lt_two_pow_self
-      (Nat.pow_lt_pow_right (by decide) (show w₀ < w by omega))
-    exact Fits.of_le this (Nat.sub_le _ _)
-  have hfit_0 : Fits w 0 := fits_zero w
-  have hfit_1 : Fits w 1 := Nat.one_lt_two_pow (by omega)
-  have hfit_key1 : Fits w (x.val + 1) :=
-    lt_of_le_of_lt x.isLt (Nat.pow_lt_pow_right (by decide) (show w₀ < w by omega))
   have hslot_lt : T.relOffset keys j + (T.secHash j x).val < T.wordSize keys := by
     have hle := T.relOffset_add_width_le_wordSize keys j
     rw [Table.width, ite_eq_right hne] at hle
-    have hsec_lt := (T.secHash j x).isLt
+    have := (T.secHash j x).isLt
     omega
-  have hfit_block : Fits w (base + T.relOffset keys j) := hfit_end.of_le (by omega)
-  have hfit_slot : Fits w (base + T.relOffset keys j + (T.secHash j x).val) :=
-    hfit_end.of_le (by omega)
   have hslot_mem : d.mem (base + T.relOffset keys j + (T.secHash j x).val) =
       T.wordAt keys (T.relSlot keys x) := by
     have hst := hstored (T.relOffset keys j + (T.secHash j x).val) hslot_lt
@@ -352,14 +317,11 @@ private theorem lookupNonemptyCode_wp {w₀ w base : ℕ}
   · have hmem_x : x.val ∈ keySet keys := by
       rw [mem_keySet_iff]
       exact T.mem_of_wordAt_eq_succ (T.headerSize_le_relSlot keys x) hc
-    refine ⟨rfl, by wram_simp [hbase], by wram_simp [hkey], ?_⟩
-    wram_simp [hmem_x]
+    refine ⟨rfl, by wram_simp [hbase], by wram_simp [hkey], by wram_simp [hmem_x]⟩
   · have hnotmem_x : x.val ∉ keySet keys := by
       rw [mem_keySet_val_iff]
-      intro hx
-      exact hc (T.wordAt_relSlot hT hx)
-    refine ⟨rfl, by wram_simp [hbase], by wram_simp [hkey], ?_⟩
-    wram_simp [hnotmem_x]
+      exact fun hx => hc (T.wordAt_relSlot hT hx)
+    refine ⟨rfl, by wram_simp [hbase], by wram_simp [hkey], by wram_simp [hnotmem_x]⟩
 
 /-- **Exact correctness and worst-case `O(1)` (`≤ 41`) instruction bound for `lookupCode`**:
 given any secondary-injective Word-RAM FKS table `T` stored at `[base, base + T.wordSize keys)`
@@ -382,50 +344,25 @@ theorem lookupCode_execWithin {w₀ w base key : ℕ}
       y.regs regKey = key ∧
       y.regs regOut = if key ∈ keySet keys then 1 else 0 := by
   have h6 : 6 ≤ T.wordSize keys := T.six_le_wordSize keys
-  have hhdr_le : headerSize T.topBits ≤ T.wordSize keys := T.headerSize_le_wordSize keys
-  have hfit_0 : Fits w 0 := fits_zero w
-  have hfit_1 : Fits w 1 := Nat.one_lt_two_pow (by omega)
-  have hfit_2 : Fits w 2 := lt_of_lt_of_le (by decide : 2 < 2 ^ 2)
-    (Nat.pow_le_pow_right two_pos (by omega))
-  have hfit_3 : Fits w 3 := lt_of_lt_of_le (by decide : 3 < 2 ^ 2)
-    (Nat.pow_le_pow_right two_pos (by omega))
-  have hfit_limit : Fits w (1 <<< w₀) := by
-    rw [Nat.shiftLeft_eq, one_mul]
-    exact Nat.pow_lt_pow_right (by decide) (by omega)
-  have hfit_mask : Fits w (1 <<< w₀ - 1) := hfit_limit.of_le (Nat.sub_le _ _)
-  have h1_le_limit : 1 ≤ 1 <<< w₀ := by rw [Nat.shiftLeft_eq, one_mul]; exact Nat.one_le_two_pow
+  have hhdr_le : 3 + 3 * 2 ^ T.topBits ≤ T.wordSize keys := T.headerSize_le_wordSize keys
+  have htop_le : T.topBits ≤ w₀ := T.topBits_le
   have hmem0 : d.mem base = w₀ := by
     simpa only [add_zero, Table.wordAt_zero] using hstored 0 (by omega)
   have hmem1 : d.mem (base + 1) = T.topBits := hstored 1 (by omega)
   have hmem2 : d.mem (base + 2) = T.topSeed.val := hstored 2 (by omega)
-  have hfit_b1 : Fits w (base + 1) := hfit_end.of_le (by omega)
-  have hfit_b2 : Fits w (base + 2) := hfit_end.of_le (by omega)
-  have hfit_b3 : Fits w (base + 3) := hfit_end.of_le (by omega)
-  have htop_le : T.topBits ≤ w₀ := T.topBits_le
-  have hfit_topShift : Fits w (w₀ - T.topBits) := by
-    have : w₀ < 2 ^ w := lt_trans Nat.lt_two_pow_self
-      (Nat.pow_lt_pow_right (by decide) (show w₀ < w by omega))
-    exact Fits.of_le this (Nat.sub_le _ _)
   refine WP.exists_execWithin ?_
-  wram_exec [lookupCode, hbase, hkey, hmem0, hmem1, hmem2]
-  · have hkey_lt : key < 2 ^ w₀ := by rwa [Nat.shiftLeft_eq, one_mul] at hc
-    let x : Fin (2 ^ w₀) := ⟨key, hkey_lt⟩
+  wram_exec [lookupCode, hbase, hkey, hmem0, hmem1, hmem2, Nat.shiftLeft_eq, one_mul]
+  · let x : Fin (2 ^ w₀) := ⟨key, hc⟩
     set j := T.topHash x
     have hj : j.val < 2 ^ T.topBits := j.isLt
-    have hfit_3j : Fits w (3 * j.val) := by
-      unfold headerSize at hhdr_le; exact hfit_end.of_le (by omega)
-    have hfit_hdr : Fits w (base + 3 + 3 * j.val) := by
-      unfold headerSize at hhdr_le; exact hfit_end.of_le (by omega)
     have hmem_rel : d.mem (base + 3 + 3 * j.val) =
         if (T.bucket keys j).card = 0 then 0 else T.relOffset keys j := by
-      have hlt : 3 + 3 * j.val < T.wordSize keys := by unfold headerSize at hhdr_le; omega
-      have hst := hstored (3 + 3 * j.val) hlt
+      have hst := hstored (3 + 3 * j.val) (by omega)
       rw [show base + (3 + 3 * j.val) = base + 3 + 3 * j.val by omega] at hst
       rw [hst, T.wordAt_bucket_relOffset]
     refine WP.of_execWithin
       (mulShiftInline_exec (M := T.topBits) hw₀ hw T.topSeed x (by wram_simp) (by wram_simp)
-        (by wram_simp) (by wram_simp [hkey]; rfl)
-        (by wram_simp [Nat.shiftLeft_eq, one_mul]) (by wram_simp)).within ?_
+        (by wram_simp) (by wram_simp [hkey]; rfl) (by wram_simp) (by wram_simp)).within ?_
     wram_exec [hbase, hmem_rel, show multiplyShift w₀ T.topBits T.topSeed x = j.val from rfl]
     · have hcard0 : (T.bucket keys j).card = 0 := by
         by_contra hne
@@ -437,29 +374,18 @@ theorem lookupCode_execWithin {w₀ w base key : ℕ}
         have hpos : 0 < (T.bucket keys j).card :=
           Finset.card_pos.mpr ⟨x, Table.mem_bucket.mpr ⟨hx, rfl⟩⟩
         omega
-      refine ⟨rfl, by wram_simp [hbase], by wram_simp [hkey], ?_⟩
-      wram_simp [hnotmem]
-    · have hne : (T.bucket keys j).card ≠ 0 := by
-        intro h0; rw [ite_eq_left h0] at hc; exact hc rfl
+      exact ⟨rfl, by wram_simp [hbase], by wram_simp [hkey], by wram_simp [hnotmem]⟩
+    · have hne : (T.bucket keys j).card ≠ 0 := fun h0 => by rw [ite_eq_left h0] at hc; exact hc rfl
       refine WP.mono (lookupNonemptyCode_wp hw₀ hw hfit_end hT x hstored hne
         ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_)
-        fun y t ⟨ht, hmem, hb', hk', hout⟩ =>
-          ⟨by dsimp only [lookupTime]; omega, hmem, hb', hk', hout⟩
-      · wram_simp [hbase]
-      · wram_simp [hkey]; rfl
-      · wram_simp
-      · wram_simp
-      · wram_simp
-      · wram_simp [Nat.shiftLeft_eq, one_mul]
-      · wram_simp; rfl
-      · wram_simp [hne]; rfl
+        (fun y t ⟨ht, hmem, hb', hk', hout⟩ =>
+          ⟨by dsimp only [lookupTime]; omega, hmem, hb', hk', hout⟩) <;>
+        wram_simp [hbase, hkey, hne, x, j]
   · have hnotmem : key ∉ keySet keys := by
       rw [mem_keySet_iff]
       rintro ⟨x, _, rfl⟩
-      rw [Nat.shiftLeft_eq, one_mul] at hc
       exact hc x.isLt
-    refine ⟨rfl, by wram_simp [hbase], by wram_simp [hkey], ?_⟩
-    wram_simp [hnotmem]
+    exact ⟨rfl, by wram_simp [hbase], by wram_simp [hkey], by wram_simp [hnotmem]⟩
 
 /-- Standard-basis execution corollary for `lookupCode.toStandard` (`≤ 41` instructions). -/
 theorem lookupCode_toStandard_execWithin {w₀ w base key : ℕ}
@@ -654,16 +580,9 @@ theorem client_spec {w₀ w base space : ℕ} (hw₀ : 0 < w₀) (hw : 2 * w₀ 
   obtain ⟨y, traces, he, hy, htot⟩ :=
     (implStandard hw₀ hw hspace hfit_end).run_client_bound
       (recoding hw₀ hw hspace hfit_end) (fun _ _ _ _ => trivial) (fun _ => rfl) p hr hv
-  refine ⟨y, traces, he, hy, htot.trans_eq ?_⟩
-  have hconst : ∀ (st : Finset ℕ) (os : List Query),
-      (staticMemberSpec w).totalCost (fun _ _ => lookupTime + 1 + 1) st os =
-        os.length * (lookupTime + 2) := by
-    intro st os
-    induction os generalizing st with
-    | nil => rfl
-    | cons o os ih =>
-      simp only [StateTransitionSpec.totalCost_cons, ih, List.length_cons, Nat.add_mul, one_mul]
-      omega
-  exact hconst s ((staticMemberSpec w).clientHistory s p)
+  refine ⟨y, traces, he, hy, htot.trans ?_⟩
+  exact (DataStructure.StateTransitionSpec.totalCost_le_sum_map
+    (fun _ _ => lookupTime + 1 + 1) (fun _ => lookupTime + 2) fun _ _ _ => le_rfl).trans_eq
+    (by simp [List.map_const'])
 
 end Cslib.DataStructure.Dictionary.PerfectHashing.WordRAM

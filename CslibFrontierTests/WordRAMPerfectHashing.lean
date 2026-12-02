@@ -13,29 +13,29 @@ public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.Cell
 /-!
 # Tests for Word-RAM FKS two-level perfect hashing and `w`-bit cell-probe bridge
 
-Exercises `Cslib.DataStructure.Dictionary.PerfectHashing.WordRAM`:
+Exercises `Cslib.DataStructure.Dictionary.PerfectHashing.WordRAM` on boundary and non-vacuity
+witnesses:
 
 * **Concrete multi-bucket table (`sampleTable` on `keys = [0, 1, 7, 15]` in `Fin 16`, `w₀ = 4`,
   `w = 8`):**
   - Bucket `0` has a real top-level collision `{0, 1}` resolved by secondary multiply-shift seed
     `b = 2` (`a = 5`) into `4` slots (`0 ↦ 0`, `1 ↦ 1`);
-  - Bucket `1` is singleton `{7}` (`1` slot, `secBits = 0`);
+  - Bucket `1` is singleton `{7}` (`1` slot, `secBits = 0`), with absent key `5` colliding into the
+    same secondary slot;
   - Bucket `2` is empty (`0` slots, header `[0, 0, 0]`);
   - Bucket `3` is singleton `{15}` (boundary key `2 ^ 4 - 1`, `1` slot).
   - Total word size is `21 ≤ 28 * 4 + 6 = 118`.
-* **Fixed `O(1)` Word-RAM lookup (`lookupCode` & `lookupCode.toStandard` at `base = 100`):**
-  verifies membership for every stored key (including `0` and `15`), absent keys in empty buckets
-  (`8`), absent keys in occupied buckets hitting empty slots (`2`), absent keys colliding directly
-  into occupied slots (`5` into `7`'s slot, `12` into `15`'s slot), and out-of-universe `8`-bit
-  keys (`16 = 2 ^ 4` and `255 = 2 ^ 8 - 1`).
 * **Negative boundary witness (`badTable`):** with non-injective secondary seed `0` on bucket
   `{0, 1}`, keys `0` and `1` collide in slot `0`, so `SecondaryInjective` fails and key `1`'s slot
-  does not hold `1 + 1`.
-* **Standalone `DynamicCertificate` + adaptive client (`client_spec`)**: runs a multi-query client
-  over `Basis.standard` starting from `sampleTable` at `base = 100`.
-* **Existence & `w`-bit Cell-Probe bridge**: instantiates `exists_valid_table`,
-  `staticScheme_step`, `exists_static_cellProbe` (exact 6-query transcript in `≤ 246` probes over
-  `118` cells of `8` bits), `impl_toCellProbe_charge`, and abstract `runLookup_toDescription`.
+  holds `0 + 1 = 1 ≠ 1 + 1`.
+* **Standalone `DynamicCertificate` + adaptive client (`sampleClient_exec`)**: runs a multi-query
+  client over `Basis.standard` at relocated `base = 100` testing key `0`, colliding miss `5`,
+  boundary key `15`, and out-of-universe key `16`.
+* **Fixed table-independent `w`-bit Cell-Probe query algorithm (`sampleTable_cellProbe_fixedStep`,
+  `exists_static_cellProbe_two_sets`)**: executes `staticStep` on `tableMem 32 sampleTable`, and
+  instantiates `exists_static_cellProbe` with a single fixed `step` answering a 6-query sequence on
+  two distinct stored sets (`sampleKeys` and `[2, 8]`) over `118` cells of `8` bits in `≤ 246`
+  probes each.
 -/
 
 public section
@@ -90,18 +90,6 @@ theorem sampleTable_valid : sampleTable.Valid sampleKeys where
       decide
     exact fun x hx y hy hxy => h j x hx y hy hxy
 
-/-- Linear word-space bound holds (`21 ≤ 118`). -/
-example : sampleTable.wordSize sampleKeys ≤ spaceBound sampleKeys.length :=
-  sampleTable.wordSize_le_of_valid sampleTable_valid
-
-/-- Abstract `PerfectHashing.runLookup` agrees with membership on the entire universe `Fin 16`. -/
-example (x : Fin 16) :
-    Cslib.DataStructure.Dictionary.PerfectHashing.runLookup
-      (Table.multiplyShiftFamily 4)
-      (Cslib.DataStructure.Dictionary.PerfectHashing.memory sampleTable.toDescription sampleKeys)
-      x = decide (x ∈ sampleKeys) :=
-  sampleTable.runLookup_toDescription sampleTable_valid.secondaryInjective x
-
 /-! ### Negative boundary witness: non-injective secondary hash fails -/
 
 /-- Variant of `sampleTable` with secondary seed `0` (`a = 1`) on bucket `0`, colliding `0` and `1`.
@@ -126,7 +114,7 @@ theorem badTable_not_secondaryInjective : ¬badTable.SecondaryInjective sampleKe
 /-- Because `0` precedes `1` in `sampleKeys`, key `1`'s slot holds `0 + 1 = 1 ≠ 1 + 1`. -/
 example : badTable.wordAt sampleKeys (badTable.relSlot sampleKeys 1) = 1 := by decide
 
-/-! ### Fixed `O(1)` Word-RAM lookup tests at relocated `base = 100`, `w = 8` -/
+/-! ### Standalone `DynamicCertificate` adaptive-client test at relocated `base = 100`, `w = 8` -/
 
 /-- Relocated Word-RAM state storing `sampleTable` at `[100, 121)` with query key `k`. -/
 def sampleData (k : ℕ) : Data rLookup where
@@ -153,42 +141,6 @@ theorem sampleData_bounded {k : ℕ} (hk : Fits 8 k) : (sampleData k).Bounded 8 
     · exact sampleTable.wordAt_fits (by decide) (by decide)
         (by rw [sampleTable_wordSize]; decide) (a - 100)
     · decide
-
-/-- Helper instantiating `lookupCode_toStandard_execWithin` on `sampleData k`. -/
-theorem sampleLookup (k : ℕ) :
-    ∃ y, ExecWithin 8 (lookupCode.mapSimulates .exactStandard) (sampleData k) y lookupTime ∧
-      y.mem = (sampleData k).mem ∧
-      y.regs regOut = if k ∈ keySet sampleKeys then 1 else 0 := by
-  obtain ⟨y, he, hmem, _, _, hout⟩ :=
-    lookupCode_toStandard_execWithin (w₀ := 4) (w := 8) (base := 100) (key := k)
-      (by decide) (by decide) (by rw [sampleTable_wordSize]; decide)
-      sampleTable_valid.secondaryInjective (sampleData_storedAt k)
-      (by simp [sampleData, encode]) (by simp [sampleData, encode])
-  exact ⟨y, he, hmem, hout⟩
-
-/-- Stored keys `0`, `1`, `7`, and boundary key `15` all return `1` in `≤ 41` steps. -/
-example : ∃ y, ExecWithin 8 (lookupCode.mapSimulates .exactStandard) (sampleData 0) y 41 ∧
-    y.regs regOut = 1 := by
-  obtain ⟨y, he, _, hout⟩ := sampleLookup 0
-  exact ⟨y, he, by simpa [show (0 : ℕ) ∈ keySet sampleKeys by decide] using hout⟩
-
-example : ∃ y, ExecWithin 8 (lookupCode.mapSimulates .exactStandard) (sampleData 15) y 41 ∧
-    y.regs regOut = 1 := by
-  obtain ⟨y, he, _, hout⟩ := sampleLookup 15
-  exact ⟨y, he, by simpa [show (15 : ℕ) ∈ keySet sampleKeys by decide] using hout⟩
-
-/-- Absent keys in empty bucket (`8`), occupied bucket empty slot (`2`), colliding into an occupied
-slot (`5` and `12`), and out-of-universe boundary keys (`16 = 2 ^ 4`, `255 = 2 ^ 8 - 1`) all return
-`0` in `≤ 41` steps without faulting. -/
-example (k : ℕ) (hk : k ∈ ([2, 5, 8, 12, 16, 255] : List ℕ)) :
-    ∃ y, ExecWithin 8 (lookupCode.mapSimulates .exactStandard) (sampleData k) y 41 ∧
-      y.regs regOut = 0 := by
-  obtain ⟨y, he, _, hout⟩ := sampleLookup k
-  have hnot : k ∉ keySet sampleKeys := by
-    fin_cases hk <;> decide
-  exact ⟨y, he, by simpa [hnot] using hout⟩
-
-/-! ### Standalone `DynamicCertificate` adaptive-client test -/
 
 /-- Adaptive 4-query client exercising a hit (`0`), colliding miss (`5`), boundary hit (`15`), and
 out-of-universe miss (`16`). -/
@@ -229,62 +181,68 @@ theorem sampleClient_exec :
   rw [hhist] at htot
   exact ⟨y, traces, he, htot⟩
 
-/-! ### Existence and `w`-bit Cell-Probe bridge tests -/
+/-! ### Fixed table-independent `w`-bit Cell-Probe query algorithm tests -/
 
-/-- Existence theorem instantiated on `sampleKeys` (`w₀ = 4`): a valid table of size `≤ 118` words
-exists. -/
-example : ∃ T : Table 4, T.Valid sampleKeys ∧ T.wordSize sampleKeys ≤ 118 := by
-  obtain ⟨T, hv, _, hsz⟩ := exists_valid_table (w₀ := 4) (by decide) sampleKeys
-  exact ⟨T, hv, hsz⟩
+/-- Concrete `staticScheme 32 sampleTable sampleKeys 8` executes the fixed `(32, 8)` query tree
+`staticStep 32 8` on hits (`0`, `15`), empty-bucket miss (`8`), colliding miss (`5`), and
+out-of-universe boundary (`16`, `255`) in `≤ 41` probes without modifying memory. -/
+theorem sampleTable_cellProbe_fixedStep :
+    let m := tableMem 32 sampleTable sampleKeys 8
+    ((staticStep 32 8 (.member 0)).run m = (true, m) ∧
+      (staticStep 32 8 (.member 0)).probes m ≤ 41) ∧
+    ((staticStep 32 8 (.member 5)).run m = (false, m) ∧
+      (staticStep 32 8 (.member 5)).probes m ≤ 41) ∧
+    ((staticStep 32 8 (.member 8)).run m = (false, m) ∧
+      (staticStep 32 8 (.member 8)).probes m ≤ 41) ∧
+    ((staticStep 32 8 (.member 15)).run m = (true, m) ∧
+      (staticStep 32 8 (.member 15)).probes m ≤ 41) ∧
+    ((staticStep 32 8 (.member 16)).run m = (false, m) ∧
+      (staticStep 32 8 (.member 16)).probes m ≤ 41) ∧
+    ((staticStep 32 8 (.member 255)).run m = (false, m) ∧
+      (staticStep 32 8 (.member 255)).probes m ≤ 41) := by
+  have hrun (k : ℕ) (hk : Fits 8 k) :=
+    staticStep_run (space := 32) (T := sampleTable) (keys := sampleKeys) (w := 8)
+      (by decide) (by decide) (by rw [sampleTable_wordSize]; decide) (by decide)
+      sampleTable_valid.secondaryInjective hk
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simpa [show (0 : ℕ) ∈ keySet sampleKeys by decide] using hrun 0 (by decide)
+  · simpa [show (5 : ℕ) ∉ keySet sampleKeys by decide] using hrun 5 (by decide)
+  · simpa [show (8 : ℕ) ∉ keySet sampleKeys by decide] using hrun 8 (by decide)
+  · simpa [show (15 : ℕ) ∈ keySet sampleKeys by decide] using hrun 15 (by decide)
+  · simpa [show (16 : ℕ) ∉ keySet sampleKeys by decide] using hrun 16 (by decide)
+  · simpa [show (255 : ℕ) ∉ keySet sampleKeys by decide] using hrun 255 (by decide)
 
-/-- Direct `w`-bit cell-probe lookup on `sampleTable` (`21` cells of `8` bits, `≤ 41` probes)
-covering hits, colliding misses, empty-bucket misses, and out-of-universe keys. -/
-example (k : ℕ) (hk : Fits 8 k) :
-    ((staticScheme sampleTable sampleKeys 8).step (.member k)).run
-        (tableMem sampleTable sampleKeys 8) =
-      (decide (k ∈ keySet sampleKeys), tableMem sampleTable sampleKeys 8) ∧
-    ((staticScheme sampleTable sampleKeys 8).step (.member k)).probes
-        (tableMem sampleTable sampleKeys 8) ≤ 41 :=
-  staticScheme_step (by decide) (by decide) (by rw [sampleTable_wordSize]; decide)
-    sampleTable_valid.secondaryInjective hk
-
-/-- Unconditional `8`-bit static cell-probe FKS dictionary for `sampleKeys` in `118` cells of `8`
-bits answering a 6-query sequence with exact membership results in at most `246` probes. -/
-theorem sampleKeys_cellProbe_seq :
-    ∃ P : Scheme Query (fun _ => Bool) (spaceBound sampleKeys.length) 8,
-      let ops : List Query := [.member 0, .member 1, .member 5, .member 8, .member 15, .member 16]
-      (P.runSeq ops).1 =
-        [⟨.member 0, true⟩, ⟨.member 1, true⟩, ⟨.member 5, false⟩,
-         ⟨.member 8, false⟩, ⟨.member 15, true⟩, ⟨.member 16, false⟩] ∧
-      P.seqProbes ops ≤ 246 := by
-  obtain ⟨P, _, _, _, _, hseq⟩ :=
-    exists_static_cellProbe (w₀ := 4) (w := 8) (by decide) (by decide) sampleKeys (by decide)
-  let ops : List Query := [.member 0, .member 1, .member 5, .member 8, .member 15, .member 16]
-  have hv : (staticMemberSpec 8).ValidHistory (keySet sampleKeys) ops := by
-    simp only [ops, StateTransitionSpec.ValidHistory, Fits]
-    decide
-  obtain ⟨htr, hpr⟩ := hseq ops hv
-  refine ⟨P, ?_, hpr⟩
-  rw [htr]
-  decide
-
-/-- `implStandard.toCellProbe` has `0` additive probe overhead (`charge = 41`). -/
-example :
-    let d₀ : Data rLookup :=
-      { regs := fun i =>
-          if i = subroutineCode.toStandard.frontierReg then 100
-          else if i = subroutineCode.toStandard.initParams 0 then 4
-          else if i = subroutineCode.toStandard.initParams 1 then 32
-          else 0
-        mem := fun _ => 0 }
-    let bundle :=
-      (implStandard (w₀ := 4) (w := 8) (base := 100) (space := 32)
-        (by decide) (by decide) (by decide) (by decide)).toCellProbe
-        (d₀ := d₀)
-        ⟨fun i => by dsimp only [d₀]; split_ifs <;> decide, fun _ => fits_zero 8⟩
-        (by simp [d₀])
-        (fun j => by fin_cases j <;> decide)
-    ∀ s q, bundle.2.val.charge s q = 41 :=
-  impl_toCellProbe_charge (by decide) (by decide) (by decide) (by decide) _ _ _
+/-- Non-degeneracy witness for `exists_static_cellProbe`: a **single fixed** query algorithm `step`
+over `118` cells of `8` bits distinguishes two distinct stored sets (`sampleKeys = [0, 1, 7, 15]`
+and `altKeys = [2, 8]`) solely via their preprocessed memories `init₁` and `init₂`, answering a
+6-query sequence in `≤ 246` probes each. -/
+theorem exists_static_cellProbe_two_sets :
+    ∃ step : Query → ProbeTree (spaceBound 4) 8 Bool,
+      ∃ init₁ init₂ : Mem (spaceBound 4) 8,
+        let ops : List Query := [.member 0, .member 2, .member 5, .member 8, .member 15, .member 16]
+        let P₁ : Scheme Query (fun _ => Bool) (spaceBound 4) 8 := ⟨init₁, step⟩
+        let P₂ : Scheme Query (fun _ => Bool) (spaceBound 4) 8 := ⟨init₂, step⟩
+        (P₁.runSeq ops).1 =
+          [⟨.member 0, true⟩, ⟨.member 2, false⟩, ⟨.member 5, false⟩,
+           ⟨.member 8, false⟩, ⟨.member 15, true⟩, ⟨.member 16, false⟩] ∧
+        P₁.seqProbes ops ≤ 246 ∧
+        (P₂.runSeq ops).1 =
+          [⟨.member 0, false⟩, ⟨.member 2, true⟩, ⟨.member 5, false⟩,
+           ⟨.member 8, true⟩, ⟨.member 15, false⟩, ⟨.member 16, false⟩] ∧
+        P₂.seqProbes ops ≤ 246 := by
+  obtain ⟨step, hstep⟩ := exists_static_cellProbe (n := 4) (w := 8) (by decide)
+  let altKeys : List (Fin (2 ^ 4)) := [2, 8]
+  obtain ⟨init₁, _, _, _, _, hseq₁⟩ := hstep (by decide) (by decide) sampleKeys (by decide)
+  obtain ⟨init₂, _, _, _, _, hseq₂⟩ := hstep (by decide) (by decide) altKeys (by decide)
+  let ops : List Query := [.member 0, .member 2, .member 5, .member 8, .member 15, .member 16]
+  have hv₁ : (staticMemberSpec 8).ValidHistory (keySet sampleKeys) ops := by
+    simp only [ops, StateTransitionSpec.ValidHistory, Fits]; decide
+  have hv₂ : (staticMemberSpec 8).ValidHistory (keySet altKeys) ops := by
+    simp only [ops, StateTransitionSpec.ValidHistory, Fits]; decide
+  obtain ⟨htr₁, hpr₁⟩ := hseq₁ ops hv₁
+  obtain ⟨htr₂, hpr₂⟩ := hseq₂ ops hv₂
+  refine ⟨step, init₁, init₂, ?_, hpr₁, ?_, hpr₂⟩
+  · rw [htr₁]; decide
+  · rw [htr₂]; decide
 
 end CslibFrontierTests.WordRAMPerfectHashing

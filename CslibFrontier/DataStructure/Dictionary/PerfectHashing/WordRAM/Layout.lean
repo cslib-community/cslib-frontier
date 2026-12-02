@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Defs
-public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.Table
 public import CslibFrontier.Probability.HashFamily.MultiplyShift
-import Mathlib.Data.Nat.Log
+import CslibFrontier.Foundations.Data.Nat.Log
 
 /-!
 # Concrete `w`-bit Word-RAM layout for FKS two-level perfect hashing
@@ -54,8 +53,6 @@ on nonempty buckets, yielding the linear word-space bound `T.wordSize keys ≤ 2
   `wordSize`, `relSlot`, `SecondaryInjective`, `Valid`: bucket layout and validity predicate.
 * `Cslib.DataStructure.Dictionary.PerfectHashing.WordRAM.Table.wordAt`, `StoredAt`, `emptyTable`:
   relocation-invariant word array, Word-RAM memory representation, and empty table.
-* `Cslib.DataStructure.Dictionary.PerfectHashing.WordRAM.Table.multiplyShiftFamily`,
-  `Table.toDescription`: connection to the abstract `PerfectHashing.Description` interface.
 
 ## Main results
 
@@ -68,8 +65,6 @@ on nonempty buckets, yielding the linear word-space bound `T.wordSize keys ≤ 2
   word-space bound `T.wordSize keys ≤ 28 * keys.length + 6`.
 * `Cslib.DataStructure.Dictionary.PerfectHashing.WordRAM.Table.wordAt_fits`: every stored word
   fits in `w` bits when `0 < w₀`, `2 * w₀ ≤ w`, and `Fits w (T.wordSize keys)`.
-* `Cslib.DataStructure.Dictionary.PerfectHashing.WordRAM.Table.runLookup_toDescription`:
-  correspondence with abstract `PerfectHashing.runLookup`.
 
 ## References
 
@@ -116,24 +111,13 @@ theorem secBits_of_le_one {w₀ b : ℕ} (hb : b ≤ 1) : secBits w₀ b = 0 := 
     rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hb with rfl | rfl <;> rfl
   simp [secBits, h0]
 
-/-- Helper: `2 ^ (Nat.clog 2 m) ≤ 2 * m` whenever `1 ≤ m`. -/
-private theorem two_pow_clog_le_two_mul {m : ℕ} (hm : 1 ≤ m) : 2 ^ Nat.clog 2 m ≤ 2 * m := by
-  rcases eq_or_lt_of_le hm with rfl | hgt
-  · simp
-  · have hpos : 0 < Nat.clog 2 m := (Nat.clog_pos (by decide) hgt)
-    have hlt : 2 ^ (Nat.clog 2 m - 1) < m :=
-      (Nat.lt_clog_iff_pow_lt (by decide : 1 < 2)).mp (Nat.sub_lt hpos Nat.one_pos)
-    calc 2 ^ Nat.clog 2 m = 2 * 2 ^ (Nat.clog 2 m - 1) := by
-          rw [← pow_succ', Nat.sub_add_cancel hpos]
-      _ ≤ 2 * m := by omega
-
 /-- The canonical top-level bucket count satisfies `2 ^ topBits w₀ n ≤ 4 * n + 1`. -/
 theorem two_pow_topBits_le (w₀ n : ℕ) : 2 ^ topBits w₀ n ≤ 4 * n + 1 := by
   rcases eq_or_ne n 0 with rfl | hn
   · simp [topBits]
   · calc 2 ^ topBits w₀ n ≤ 2 ^ Nat.clog 2 (2 * n) :=
           Nat.pow_le_pow_right two_pos (min_le_right _ _)
-      _ ≤ 2 * (2 * n) := two_pow_clog_le_two_mul (by omega)
+      _ ≤ 2 * (2 * n) := Nat.pow_clog_le_mul Nat.one_lt_two (by omega)
       _ ≤ 4 * n + 1 := by omega
 
 /-- For every nonempty bucket of `b` keys, `2 ^ secBits w₀ b ≤ 4 * b ^ 2`. -/
@@ -143,13 +127,13 @@ theorem two_pow_secBits_le {w₀ b : ℕ} (hb : b ≠ 0) : 2 ^ secBits w₀ b �
     have : 1 ≤ b ^ 2 := Nat.one_le_pow 2 b (Nat.pos_of_ne_zero hb)
     omega
   · have hb1 : 1 ≤ b - 1 := by omega
-    have hmul1 : 1 ≤ 2 * b * (b - 1) := by nlinarith
+    have hmul0 : 2 * b * (b - 1) ≠ 0 := by nlinarith
     have hmul2 : 2 * (2 * b * (b - 1)) ≤ 4 * b ^ 2 := by
       have hle : b - 1 ≤ b := Nat.sub_le b 1
       nlinarith
     calc 2 ^ secBits w₀ b ≤ 2 ^ Nat.clog 2 (2 * b * (b - 1)) :=
           Nat.pow_le_pow_right two_pos (min_le_right _ _)
-      _ ≤ 2 * (2 * b * (b - 1)) := two_pow_clog_le_two_mul hmul1
+      _ ≤ 2 * (2 * b * (b - 1)) := Nat.pow_clog_le_mul Nat.one_lt_two hmul0
       _ ≤ 4 * b ^ 2 := hmul2
 
 /-! ### Concrete Word-RAM FKS table descriptor -/
@@ -516,90 +500,6 @@ theorem emptyTable_storedAt_of_zero {w₀ base : ℕ} {mem : ℕ → ℕ}
       simpa only [emptyTable_bucket, card_empty, ↓reduceIte] using h.symm
     · have h := wordAt_bucket_secSeed (emptyTable w₀) [] ⟨0, Nat.two_pow_pos _⟩
       simpa only [emptyTable_bucket, card_empty, ↓reduceIte] using h.symm
-
-/-! ### Connection to abstract `PerfectHashing.Table` -/
-
-/-- Range-indexed `PerfectHashing.Family` backed by 1-word multiply-shift seeds on `Fin (2 ^ w₀)`.
-For range `r`, hashes into `2 ^ min w₀ (Nat.log 2 (r + 1)) ≤ r + 1` values; in particular, at a
-power-of-two range `r = 2 ^ M - 1` with `M ≤ w₀`, this agrees exactly with `multiplyShift w₀ M`. -/
-noncomputable def multiplyShiftFamily (w₀ : ℕ) : PerfectHashing.Family (Fin (2 ^ w₀)) where
-  Seed _ := Fin (2 ^ (w₀ - 1))
-  seed _ := PMF.uniformOfFintype (Fin (2 ^ (w₀ - 1)))
-  hash r b x :=
-    ⟨multiplyShift w₀ (min w₀ (Nat.log 2 (r + 1))) b x, by
-      have hdiv : multiplyShift w₀ (min w₀ (Nat.log 2 (r + 1))) b x <
-          2 ^ min w₀ (Nat.log 2 (r + 1)) :=
-        Nat.div_lt_of_lt_mul <| by
-          rw [← pow_add, Nat.sub_add_cancel (min_le_left _ _)]
-          exact Nat.mod_lt _ (by positivity)
-      have hpow : 2 ^ min w₀ (Nat.log 2 (r + 1)) ≤ r + 1 :=
-        (Nat.pow_le_pow_right two_pos (min_le_right _ _)).trans
-          (Nat.pow_log_le_self 2 (Nat.succ_ne_zero r))
-      exact lt_of_lt_of_le hdiv hpow⟩
-
-/-- Convert a Word-RAM `Table w₀` into an abstract `PerfectHashing.Description` over
-`multiplyShiftFamily w₀`. -/
-noncomputable def toDescription (T : Table w₀) :
-    PerfectHashing.Description (multiplyShiftFamily w₀) where
-  top := ⟨2 ^ T.topBits - 1, T.topSeed⟩
-  secondary j :=
-    let j' : Fin (2 ^ T.topBits) := finCongr (Nat.sub_add_cancel Nat.one_le_two_pow) j
-    ⟨2 ^ T.secBits j' - 1, T.secSeed j'⟩
-
-private theorem min_log_two_pow {M : ℕ} (hM : M ≤ w₀) :
-    min w₀ (Nat.log 2 (2 ^ M - 1 + 1)) = M := by
-  rw [Nat.sub_add_cancel Nat.one_le_two_pow, Nat.log_pow (by decide : 1 < 2), min_eq_right hM]
-
-theorem toDescription_top_apply (T : Table w₀) (x : Fin (2 ^ w₀)) :
-    (T.toDescription.top.apply x).val = (T.topHash x).val := by
-  simp [toDescription, PerfectHashing.Member.apply, multiplyShiftFamily, topHash,
-    min_log_two_pow T.topBits_le]
-
-theorem toDescription_secondary_apply (T : Table w₀)
-    (j : Fin (T.toDescription.top.range + 1)) (x : Fin (2 ^ w₀)) :
-    ((T.toDescription.secondary j).apply x).val =
-      (T.secHash (finCongr (Nat.sub_add_cancel Nat.one_le_two_pow) j) x).val := by
-  simp [toDescription, PerfectHashing.Member.apply, multiplyShiftFamily, secHash,
-    min_log_two_pow (T.secBits_le _)]
-
-/-- Secondary injectivity of `T` coincides with `PerfectHashing.SecondaryInjective` of its abstract
-description `T.toDescription`. -/
-theorem secondaryInjective_iff_description (T : Table w₀) (keys : List (Fin (2 ^ w₀))) :
-    T.SecondaryInjective keys ↔ PerfectHashing.SecondaryInjective T.toDescription keys := by
-  let e : Fin (T.toDescription.top.range + 1) ≃ Fin (2 ^ T.topBits) :=
-    finCongr (Nat.sub_add_cancel Nat.one_le_two_pow)
-  have hbuck : ∀ j, PerfectHashing.bucket T.toDescription keys j = T.bucket keys (e j) := by
-    intro j
-    ext x
-    simp only [PerfectHashing.mem_bucket, mem_bucket, and_congr_right_iff]
-    intro _
-    constructor
-    · intro h; exact Fin.ext (by rw [← toDescription_top_apply, h]; rfl)
-    · intro h; exact Fin.ext (by rw [toDescription_top_apply, h]; rfl)
-  constructor
-  · intro hT j x hx y hy hxy
-    rw [Finset.mem_coe, hbuck] at hx hy
-    refine hT (e j) hx hy (Fin.ext ?_)
-    exact (toDescription_secondary_apply T j x).symm.trans
-      ((congrArg Fin.val hxy).trans (toDescription_secondary_apply T j y))
-  · intro hD j x hx y hy hxy
-    have hx' : x ∈ PerfectHashing.bucket T.toDescription keys (e.symm j) := by
-      simpa [hbuck] using hx
-    have hy' : y ∈ PerfectHashing.bucket T.toDescription keys (e.symm j) := by
-      simpa [hbuck] using hy
-    refine hD (e.symm j) hx' hy' (Fin.ext ?_)
-    have he : finCongr (Nat.sub_add_cancel Nat.one_le_two_pow) (e.symm j) = j :=
-      e.apply_symm_apply j
-    rw [toDescription_secondary_apply, toDescription_secondary_apply, he]
-    exact congrArg Fin.val hxy
-
-/-- Abstract FKS lookup on `T.toDescription` answers exact membership whenever
-`T.SecondaryInjective keys`. -/
-theorem runLookup_toDescription {T : Table w₀} {keys : List (Fin (2 ^ w₀))}
-    (hT : T.SecondaryInjective keys) (x : Fin (2 ^ w₀)) :
-    PerfectHashing.runLookup (multiplyShiftFamily w₀)
-      (PerfectHashing.memory T.toDescription keys) x = decide (x ∈ keys) :=
-  PerfectHashing.runLookup_memory ((T.secondaryInjective_iff_description keys).mp hT) x
 
 end Table
 
