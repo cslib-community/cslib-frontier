@@ -2857,6 +2857,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDr
 public import CslibFrontier.Foundations.Data.Polynomial.Chebyshev
 public import CslibFrontier.DataStructure.BTree.Comparisons.Erase
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Commitment
+public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.CandidateList
 public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Solve
 public import CslibFrontier.Foundations.Data.BitString.Propagation
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration
