@@ -665,6 +665,12 @@ an exact existing cache key is not overwritten, and ordinary save failures are w
 archives increase snapshot size and can evict older entries. The retired
 `RETAIN_PUBLICATION_ARCHIVES` variable no longer changes the ordering.
 
+Every push to `main` saves this snapshot, and that is deliberate
+([#9913](https://github.com/cslib-community/cslib-frontier/issues/9913)). Staging needs one archive
+for every module, and the snapshot is what carries them: a push that kept 16,489 archives packed
+the few missing ones in 11 s, while packing all of them after a complete restore from a remote origin
+took 21 to 33 minutes (December 2026).
+
 Compare representative runs with the same toolchain, thread settings, recovery generation and
 comparable source changes. Record source SHA, restored cache key, archive counts, and Actions
 restore/save time and bytes. Include the merge group's build and handoff pack/upload and `main`'s
@@ -673,35 +679,6 @@ platform/configuration miss. A shorter `main` stage alone does not establish a f
 cycle; unchanged archives, source invalidations and a cold cache can have very different costs.
 Both remote publishers still consume the same staged files, so their upload improvements do not
 remove archive preparation cost.
-
-## Cache canary
-
-`.github/workflows/cache-canary.yml` runs once a day on `main`, on manual dispatch, and on pull
-requests that change it. It is not a required check and publishes nothing. One job for each
-origin (MIT, GCS), with no fallback to the other:
-
-1. restores `.lake/packages` and Mathlib, deletes any root build, and runs
-   `scripts/cache/get-missing.sh`, which then downloads a complete set of root outputs for the
-   nearest published ancestor (Lean CI only tops up a restored build);
-2. checks out the restored revision and builds what the restore left with the targets of Lean
-   CI's `lake build` step, within 30 minutes (both skipped unless the origin completed the
-   restore);
-3. deletes the root build's `.ltar` archives and runs `publish.py stage` with an empty
-   `LAKE_CACHE_DIR`, so that staging packs every archive, as `main` would on each push without
-   the archives its `.lake` snapshot carries over.
-
-The build and staging times are those at the restored revision. They exclude the cost of the
-changes since that revision, which a push to `main` restoring from the remote cache would also
-pay: in the first run, five commits behind, that was more than 1,340 modules. Each job's summary
-gives the outcome of the origin, the matched revision and module counts, the
-number of modules compiled, and the staging report; the step durations are the measurements.
-Every measured step is optional, so a failed origin never fails the job. The summary opens with
-"Measured" or "No measurement", and a job whose origin restored nothing, or whose build or
-staging did not finish, also raises a warning annotation on the run: a green canary alone is not
-a measurement. Each run downloads about 775 MB from each origin (December 2026). The canary informs
-whether Lean CI can stop saving the root build to the Actions cache
-([#9913](https://github.com/cslib-community/cslib-frontier/issues/9913)); delete the workflow
-when that is decided.
 
 ## Maintainer runbook
 

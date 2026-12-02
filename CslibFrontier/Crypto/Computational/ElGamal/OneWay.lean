@@ -232,7 +232,8 @@ theorem isPPT_elGamalOWToCDHAdversary {F : PrimeOrderGroupFamily} {A : F.ElGamal
       ((hd.comp (ComputableInPolyTime.fst _ _)).prod ((ComputableInPolyTime.const 1).prod
         ((ComputableInPolyTime.snd _ _).prod (hy.comp (ComputableInPolyTime.fst _ _)))))
   refine (IsPPTOn.bind_pair hsample (hrunA.map_with (f := fpost) hpost)).congr fun x => ?_
-  simp only [fpost, PMF.map, F.decodeElGamal_encode, elGamalDecrypt, Nat.cast_one, one_smul,
+  simp only [fpost, PMF.map, F.decodeElGamal_encode, elGamalDecrypt, ElGamal.decrypt,
+    Nat.cast_one, one_smul,
     pmf_norm]
 
 /-- **Attack Game 12.6 for multiplicative ElGamal over a group family** ([BonehShoup2023],

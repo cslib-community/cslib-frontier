@@ -63,6 +63,11 @@ Acceptance gives `‖H (ω * I) i j‖ ≤ γ` (`RatLTI.norm_le_of_gainLe`) or `
 band, or at an endpoint where `γ² Q - N` has a multiple root, is rejected (see `nonnegOn`), so a
 tight bound may need a slightly larger `γ`.
 
+A list of band records with lower edges `lo₀ = 0, lo₁, …, lo_k` stands for `[lo₀, lo₁], [lo₁, lo₂],
+…, [lo_k, ∞)` in `|ω|` (`Cslib.LinearAlgebra.coverBands`); every real `ω` lies in one of them
+(`Cslib.LinearAlgebra.exists_mem_coverBands`). The edges need not be increasing: a band whose
+upper edge lies below its lower edge is empty, and the covering argument does not need it.
+
 ## Decibels
 
 A rational level `L = p / q` dB bounds the gain by `10 ^ (L / 20)`, which is irrational in general.
@@ -106,8 +111,9 @@ operator norm of `H (ω * I)`; a SISO `violated ω` lifts to one
   data and its check.
 * `Cslib.LinearAlgebra.mulConjParts`, `Cslib.LinearAlgebra.sqAbsImag`,
   `Cslib.LinearAlgebra.RatLTI.numCoeffs`, `RatLTI.gainNum`, `RatLTI.gainDen`.
-* `Cslib.LinearAlgebra.FreqBand`, `RatLTI.gainLe`, `RatLTI.gainGe`, `Cslib.LinearAlgebra.dbLe`,
-  `Cslib.LinearAlgebra.dbGe`, `RatLTI.dcGain`, `RatLTI.dcCheck`.
+* `Cslib.LinearAlgebra.FreqBand`, `Cslib.LinearAlgebra.coverBands`, `RatLTI.gainLe`,
+  `RatLTI.gainGe`, `Cslib.LinearAlgebra.dbLe`, `Cslib.LinearAlgebra.dbGe`, `RatLTI.dcGain`,
+  `RatLTI.dcCheck`.
 * `Cslib.LinearAlgebra.GainVerdict`, `GainVerdict.Holds`, `RatLTI.sqGainAt`, `RatLTI.pointOk`,
   `RatLTI.gainLeVerdict`, `RatLTI.gainGeVerdict`, `RatLTI.dbLeVerdict`, `RatLTI.dbGeVerdict`, and
   the untrusted search `Cslib.LinearAlgebra.witnessCandidates`.
@@ -119,6 +125,7 @@ operator norm of `H (ω * I)`; a SISO `violated ω` lifts to one
 * `RatLTI.gainDen_eq_normSq_det`, `RatLTI.gainDen_ne_zero_iff`,
   `RatLTI.sq_norm_transferFunction`: `Q (ω²) = |det (iωI - A)|²`, and
   `‖H (ω * I) i j‖² = N (ω²) / Q (ω²)` wherever `iωI - A` is invertible.
+* `Cslib.LinearAlgebra.exists_mem_coverBands`: the bands of a list cover the frequency axis.
 * `RatLTI.sq_norm_le_of_gainLe`, `RatLTI.norm_le_of_gainLe`, `RatLTI.le_sq_norm_of_gainGe`,
   `RatLTI.le_norm_of_gainGe`: gain bounds on a band.
 * `RatLTI.isUnit_of_gainGe`: no pole on the band of an accepted lower gain check.
@@ -587,6 +594,41 @@ theorem sq_mem_bandSet {B : FreqBand} (hlo : 0 ≤ B.lo) {ω : ℝ} (hω : B.Mem
     rw [← sq_abs ω]; push_cast; nlinarith [abs_nonneg ω]
 
 end FreqBand
+
+/-! ### Covering the frequency axis -/
+
+section Cover
+
+variable {α : Type*} (lo : α → ℚ)
+
+/-- The bands of a list of band records with lower edges `lo a₀, …, lo a_k`:
+`[lo a₀, lo a₁], …, [lo a_{k-1}, lo a_k], [lo a_k, ∞)` in `|ω|`, each paired with its record. -/
+@[expose] def coverBands : List α → List (FreqBand × α)
+  | [] => []
+  | [a] => [(⟨lo a, none⟩, a)]
+  | a :: b :: rest => (⟨lo a, some (lo b)⟩, a) :: coverBands (b :: rest)
+
+variable {lo}
+
+private theorem exists_mem_coverBands_aux (ω : ℝ) :
+    ∀ (a : α) (l : List α), (lo a : ℝ) ≤ |ω| → ∃ x ∈ coverBands lo (a :: l), x.1.Mem ω
+  | a, [], h => ⟨(⟨lo a, none⟩, a), by simp [coverBands], h, by simp⟩
+  | a, b :: rest, h => by
+    by_cases hb : |ω| ≤ (lo b : ℝ)
+    · exact ⟨(⟨lo a, some (lo b)⟩, a), by simp [coverBands], h, by simpa using hb⟩
+    · obtain ⟨x, hx, hxω⟩ := exists_mem_coverBands_aux ω b rest (le_of_lt (not_le.1 hb))
+      exact ⟨x, by simp only [coverBands]; exact List.mem_cons_of_mem _ hx, hxω⟩
+
+/-- **The bands cover the frequency axis.** If the first lower edge is `0`, every real `ω` lies
+in one of the bands. -/
+theorem exists_mem_coverBands {l : List α} (h : (l.head?.map lo) = some 0) (ω : ℝ) :
+    ∃ x ∈ coverBands lo l, x.1.Mem ω := by
+  obtain _ | ⟨a, l⟩ := l
+  · simp at h
+  · simp only [List.head?_cons, Option.map_some, Option.some.injEq] at h
+    exact exists_mem_coverBands_aux ω a l (by rw [h]; simp)
+
+end Cover
 
 namespace RatLTI
 
