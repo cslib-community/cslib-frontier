@@ -34,17 +34,17 @@ private def leafBox_0 : BoxI :=
   ⟨94280000, 95710000, 94280000, 95710000, 82498250, 84998500,
    0, 2500250, 2500250, 5000500, (-1439010), 1358403⟩
 
-private def leafProg_0 : Certificate :=
+private def leafTree_0 : Certificate :=
   .clamp .empty
 
 private theorem leafCert_0 : Certified1 leafBox_0 :=
-  ⟨leafProg_0, by decide⟩
+  ⟨leafTree_0, by decide⟩
 
 private def leafBox_1 : BoxI :=
   ⟨95710000, 97140000, 94280000, 95710000, 82498250, 83748374,
    0, 2500250, 2500250, 5000500, (-1432935), 1355511⟩
 
-private def leafProg_1 : Certificate :=
+private def leafTree_1 : Certificate :=
   .clamp
     (.split 1 94995000
       (.schur false)
@@ -73,13 +73,13 @@ private def leafProg_1 : Certificate :=
                       .determinant 71436221⟩)))))))))
 
 private theorem leafCert_1 : Certified1 leafBox_1 :=
-  ⟨leafProg_1, by decide⟩
+  ⟨leafTree_1, by decide⟩
 
 private def leafBox_2 : BoxI :=
   ⟨95710000, 96425000, 94280000, 95710000, 83748374, 84998500,
    0, 2500250, 2500250, 5000500, (-1431395), 1354562⟩
 
-private def leafProg_2 : Certificate :=
+private def leafTree_2 : Certificate :=
   .clamp
     (.split 1 94995000
       (.clamp .empty)
@@ -223,13 +223,13 @@ private def leafProg_2 : Certificate :=
                 (.clamp .empty)))))))
 
 private theorem leafCert_2 : Certified1 leafBox_2 :=
-  ⟨leafProg_2, by decide⟩
+  ⟨leafTree_2, by decide⟩
 
 private def leafBox_3 : BoxI :=
   ⟨96425000, 97140000, 94280000, 94995000, 83748374, 84998500,
    0, 2500250, 2500250, 3750374, (-1387575), 1327117⟩
 
-private def leafProg_3 : Certificate :=
+private def leafTree_3 : Certificate :=
   .clamp
     (.split 2 84373436
       (.clamp .empty)
@@ -304,13 +304,13 @@ private def leafProg_3 : Certificate :=
                         .determinant 77035965⟩))))))))))
 
 private theorem leafCert_3 : Certified1 leafBox_3 :=
-  ⟨leafProg_3, by decide⟩
+  ⟨leafTree_3, by decide⟩
 
 private def leafBox_4 : BoxI :=
   ⟨96425000, 97140000, 94995000, 95710000, 83748374, 84998500,
    0, 2500250, 2500250, 3750374, (-1387575), 1327117⟩
 
-private def leafProg_4 : Certificate :=
+private def leafTree_4 : Certificate :=
   .clamp
     (.split 3 1250124
       (.split 2 84373436
@@ -498,13 +498,13 @@ private def leafProg_4 : Certificate :=
                   .unit⟩)))))))
 
 private theorem leafCert_4 : Certified1 leafBox_4 :=
-  ⟨leafProg_4, by decide⟩
+  ⟨leafTree_4, by decide⟩
 
 private def leafBox_5 : BoxI :=
   ⟨96425000, 97140000, 94280000, 95710000, 83748374, 84998500,
    0, 2500250, 3750374, 5000500, (-1429085), 1353514⟩
 
-private def leafProg_5 : Certificate :=
+private def leafTree_5 : Certificate :=
   .clamp
     (.split 1 94995000
       (.split 3 1250124
@@ -599,13 +599,13 @@ private def leafProg_5 : Certificate :=
                 .unit⟩))))))
 
 private theorem leafCert_5 : Certified1 leafBox_5 :=
-  ⟨leafProg_5, by decide⟩
+  ⟨leafTree_5, by decide⟩
 
 private def leafBox_6 : BoxI :=
   ⟨94280000, 95710000, 95710000, 97140000, 82498250, 83748374,
    0, 2500250, 2500250, 5000500, (-1434104), 1356272⟩
 
-private def leafProg_6 : Certificate :=
+private def leafTree_6 : Certificate :=
   .clamp
     (.split 0 94995000
       (.schur false)
@@ -642,13 +642,13 @@ private def leafProg_6 : Certificate :=
                             (.clamp .empty)))))))))))))
 
 private theorem leafCert_6 : Certified1 leafBox_6 :=
-  ⟨leafProg_6, by decide⟩
+  ⟨leafTree_6, by decide⟩
 
 private def leafBox_7 : BoxI :=
   ⟨94280000, 95710000, 95710000, 96425000, 83748374, 84998500,
    0, 2500250, 2500250, 3750374, (-1389063), 1327736⟩
 
-private def leafProg_7 : Certificate :=
+private def leafTree_7 : Certificate :=
   .clamp
     (.split 0 94995000
       (.clamp .empty)
@@ -754,13 +754,13 @@ private def leafProg_7 : Certificate :=
                         .determinant 75579939⟩))))))))))
 
 private theorem leafCert_7 : Certified1 leafBox_7 :=
-  ⟨leafProg_7, by decide⟩
+  ⟨leafTree_7, by decide⟩
 
 private def leafBox_8 : BoxI :=
   ⟨94280000, 94995000, 96425000, 97140000, 83748374, 84998500,
    0, 2500250, 2500250, 3750374, (-1388800), 1327638⟩
 
-private def leafProg_8 : Certificate :=
+private def leafTree_8 : Certificate :=
   .clamp
     (.split 2 84373436
       (.clamp .empty)
@@ -862,13 +862,13 @@ private def leafProg_8 : Certificate :=
                       .correlation 80405612 20570408 61869767⟩)))))))))
 
 private theorem leafCert_8 : Certified1 leafBox_8 :=
-  ⟨leafProg_8, by decide⟩
+  ⟨leafTree_8, by decide⟩
 
 private def leafBox_9 : BoxI :=
   ⟨94995000, 95710000, 96425000, 97140000, 83748374, 84373436,
    0, 1250124, 2500250, 3750374, (-1325816), 1299524⟩
 
-private def leafProg_9 : Certificate :=
+private def leafTree_9 : Certificate :=
   .clamp
     (.split 1 96782500
       (.clamp
@@ -938,13 +938,13 @@ private def leafProg_9 : Certificate :=
                             .correlation 80809374 25997565 62890962⟩))))))))))))
 
 private theorem leafCert_9 : Certified1 leafBox_9 :=
-  ⟨leafProg_9, by decide⟩
+  ⟨leafTree_9, by decide⟩
 
 private def leafBox_10 : BoxI :=
   ⟨94995000, 95710000, 96425000, 97140000, 84373436, 84998500,
    0, 1250124, 2500250, 3750374, (-1325816), 1299524⟩
 
-private def leafProg_10 : Certificate :=
+private def leafTree_10 : Certificate :=
   .split 1 96782500
     (.clamp
       (.split 0 95352500
@@ -1102,13 +1102,13 @@ private def leafProg_10 : Certificate :=
             .unit⟩))))
 
 private theorem leafCert_10 : Certified1 leafBox_10 :=
-  ⟨leafProg_10, by decide⟩
+  ⟨leafTree_10, by decide⟩
 
 private def leafBox_11 : BoxI :=
   ⟨94995000, 95710000, 96425000, 97140000, 83748374, 84998500,
    1250124, 2500250, 2500250, 3750374, (-1359705), 1299553⟩
 
-private def leafProg_11 : Certificate :=
+private def leafTree_11 : Certificate :=
   .clamp
     (.split 5 15300
       (.split 5 (-617412)
@@ -1200,13 +1200,13 @@ private def leafProg_11 : Certificate :=
               .unit⟩)))))
 
 private theorem leafCert_11 : Certified1 leafBox_11 :=
-  ⟨leafProg_11, by decide⟩
+  ⟨leafTree_11, by decide⟩
 
 private def leafBox_12 : BoxI :=
   ⟨94280000, 95710000, 95710000, 96425000, 83748374, 84998500,
    0, 2500250, 3750374, 5000500, (-1250126), 1354450⟩
 
-private def leafProg_12 : Certificate :=
+private def leafTree_12 : Certificate :=
   .clamp
     (.split 0 94995000
       (.clamp .empty)
@@ -1263,13 +1263,13 @@ private def leafProg_12 : Certificate :=
             (.clamp .empty)))))
 
 private theorem leafCert_12 : Certified1 leafBox_12 :=
-  ⟨leafProg_12, by decide⟩
+  ⟨leafTree_12, by decide⟩
 
 private def leafBox_13 : BoxI :=
   ⟨94280000, 95710000, 96425000, 97140000, 83748374, 84998500,
    0, 2500250, 3750374, 5000500, (-1250126), 1354450⟩
 
-private def leafProg_13 : Certificate :=
+private def leafTree_13 : Certificate :=
   .split 3 1250124
     (.split 0 94995000
       (.clamp
@@ -1403,13 +1403,13 @@ private def leafProg_13 : Certificate :=
               .unit⟩)))))
 
 private theorem leafCert_13 : Certified1 leafBox_13 :=
-  ⟨leafProg_13, by decide⟩
+  ⟨leafTree_13, by decide⟩
 
 private def leafBox_14 : BoxI :=
   ⟨95710000, 97140000, 95710000, 97140000, 82498250, 84998500,
    0, 2500250, 2500250, 5000500, (-1995501), (-191264)⟩
 
-private def leafProg_14 : Certificate :=
+private def leafTree_14 : Certificate :=
   .split 5 (-1093030)
     (.split 4 3750374
       (.planar ⟨.exterior, 3, 3, 3, 1, 2, 10,
@@ -1533,13 +1533,13 @@ private def leafProg_14 : Certificate :=
           (.clamp .empty))))
 
 private theorem leafCert_14 : Certified1 leafBox_14 :=
-  ⟨leafProg_14, by decide⟩
+  ⟨leafTree_14, by decide⟩
 
 private def leafBox_15 : BoxI :=
   ⟨95710000, 97140000, 95710000, 97140000, 82498250, 84998500,
    0, 1250124, 2500250, 3750374, (-191264), 708208⟩
 
-private def leafProg_15 : Certificate :=
+private def leafTree_15 : Certificate :=
   .split 2 83748374
     (.split 5 258472
       (.split 4 3125312
@@ -1653,13 +1653,13 @@ private def leafProg_15 : Certificate :=
               .correlation 89169105 28940388 80648516⟩)))))
 
 private theorem leafCert_15 : Certified1 leafBox_15 :=
-  ⟨leafProg_15, by decide⟩
+  ⟨leafTree_15, by decide⟩
 
 private def leafBox_16 : BoxI :=
   ⟨95710000, 97140000, 95710000, 97140000, 82498250, 84998500,
    1250124, 2500250, 2500250, 3750374, (-191264), 708208⟩
 
-private def leafProg_16 : Certificate :=
+private def leafTree_16 : Certificate :=
   .split 2 83748374
     (.split 4 3125312
       (.split 3 1875186
@@ -1895,13 +1895,13 @@ private def leafProg_16 : Certificate :=
             .unit⟩))))
 
 private theorem leafCert_16 : Certified1 leafBox_16 :=
-  ⟨leafProg_16, by decide⟩
+  ⟨leafTree_16, by decide⟩
 
 private def leafBox_17 : BoxI :=
   ⟨95710000, 97140000, 95710000, 97140000, 82498250, 84998500,
    0, 2500250, 2500250, 3750374, 708208, 1607681⟩
 
-private def leafProg_17 : Certificate :=
+private def leafTree_17 : Certificate :=
   .split 5 1157902
     (.split 1 96425000
       (.split 2 83748374
@@ -1947,13 +1947,13 @@ private def leafProg_17 : Certificate :=
       .unit⟩)
 
 private theorem leafCert_17 : Certified1 leafBox_17 :=
-  ⟨leafProg_17, by decide⟩
+  ⟨leafTree_17, by decide⟩
 
 private def leafBox_18 : BoxI :=
   ⟨95710000, 97140000, 95710000, 97140000, 82498250, 84998500,
    0, 2500250, 3750374, 5000500, (-191264), 1612665⟩
 
-private def leafProg_18 : Certificate :=
+private def leafTree_18 : Certificate :=
   .split 5 657232
     (.split 2 83748374
       (.split 3 1250124
@@ -2106,13 +2106,13 @@ private def leafProg_18 : Certificate :=
         .unit⟩))
 
 private theorem leafCert_18 : Certified1 leafBox_18 :=
-  ⟨leafProg_18, by decide⟩
+  ⟨leafTree_18, by decide⟩
 
 private def leafBox_19 : BoxI :=
   ⟨94280000, 94995000, 94280000, 94995000, 88748874, 89999000,
    0, 1250124, 2500250, 3750374, (-194308), 1112832⟩
 
-private def leafProg_19 : Certificate :=
+private def leafTree_19 : Certificate :=
   .split 5 459262
     (.split 2 89373936
       (.split 1 94637500
@@ -2182,13 +2182,13 @@ private def leafProg_19 : Certificate :=
           .correlation 86524893 17981993 75505247⟩)))
 
 private theorem leafCert_19 : Certified1 leafBox_19 :=
-  ⟨leafProg_19, by decide⟩
+  ⟨leafTree_19, by decide⟩
 
 private def leafBox_20 : BoxI :=
   ⟨94280000, 94995000, 94280000, 94995000, 88748874, 89373936,
    1250124, 2500250, 2500250, 3750374, (-194308), 1112832⟩
 
-private def leafProg_20 : Certificate :=
+private def leafTree_20 : Certificate :=
   .split 5 459262
     (.split 1 94637500
       (.split 0 94637500
@@ -2474,13 +2474,13 @@ private def leafProg_20 : Certificate :=
                   .correlation 96077481 56350544 93161601⟩)))))))
 
 private theorem leafCert_20 : Certified1 leafBox_20 :=
-  ⟨leafProg_20, by decide⟩
+  ⟨leafTree_20, by decide⟩
 
 private def leafBox_21 : BoxI :=
   ⟨94280000, 94995000, 94280000, 94995000, 89373936, 89999000,
    1250124, 2500250, 2500250, 3750374, (-194308), 1112832⟩
 
-private def leafProg_21 : Certificate :=
+private def leafTree_21 : Certificate :=
   .split 5 459262
     (.split 1 94637500
       (.split 4 3125312
@@ -2654,13 +2654,13 @@ private def leafProg_21 : Certificate :=
             .correlation 99019104 29927771 98295465⟩))))
 
 private theorem leafCert_21 : Certified1 leafBox_21 :=
-  ⟨leafProg_21, by decide⟩
+  ⟨leafTree_21, by decide⟩
 
 private def leafBox_22 : BoxI :=
   ⟨94995000, 95710000, 94280000, 94995000, 88748874, 89999000,
    0, 2500250, 2500250, 3750374, (-194308), 1112832⟩
 
-private def leafProg_22 : Certificate :=
+private def leafTree_22 : Certificate :=
   .split 3 1250124
     (.split 2 89373936
       (.split 4 3125312
@@ -2738,13 +2738,13 @@ private def leafProg_22 : Certificate :=
             .unit⟩))))
 
 private theorem leafCert_22 : Certified1 leafBox_22 :=
-  ⟨leafProg_22, by decide⟩
+  ⟨leafTree_22, by decide⟩
 
 private def leafBox_23 : BoxI :=
   ⟨94280000, 95710000, 94995000, 95710000, 88748874, 89999000,
    0, 2500250, 2500250, 3750374, (-194308), 1112832⟩
 
-private def leafProg_23 : Certificate :=
+private def leafTree_23 : Certificate :=
   .split 0 94995000
     (.split 2 89373936
       (.split 3 1250124
@@ -2830,13 +2830,13 @@ private def leafProg_23 : Certificate :=
         .unit⟩))
 
 private theorem leafCert_23 : Certified1 leafBox_23 :=
-  ⟨leafProg_23, by decide⟩
+  ⟨leafTree_23, by decide⟩
 
 private def leafBox_24 : BoxI :=
   ⟨94280000, 95710000, 94280000, 95710000, 88748874, 89999000,
    0, 1250124, 2500250, 3750374, 1112832, 2419854⟩
 
-private def leafProg_24 : Certificate :=
+private def leafTree_24 : Certificate :=
   .split 5 1766342
     (.split 1 94995000
       (.split 0 94995000
@@ -2914,13 +2914,13 @@ private def leafProg_24 : Certificate :=
       .unit⟩)
 
 private theorem leafCert_24 : Certified1 leafBox_24 :=
-  ⟨leafProg_24, by decide⟩
+  ⟨leafTree_24, by decide⟩
 
 private def leafBox_25 : BoxI :=
   ⟨94280000, 95710000, 94280000, 95710000, 88748874, 89999000,
    1250124, 2500250, 2500250, 3750374, 1112832, 2419854⟩
 
-private def leafProg_25 : Certificate :=
+private def leafTree_25 : Certificate :=
   .split 1 94995000
     (.split 0 94995000
       (.split 5 1672094
@@ -3182,13 +3182,13 @@ private def leafProg_25 : Certificate :=
         .unit⟩))
 
 private theorem leafCert_25 : Certified1 leafBox_25 :=
-  ⟨leafProg_25, by decide⟩
+  ⟨leafTree_25, by decide⟩
 
 private def leafBox_26 : BoxI :=
   ⟨94280000, 94995000, 94280000, 94995000, 88748874, 89999000,
    0, 1250124, 3750374, 5000500, (-194308), 1016260⟩
 
-private def leafProg_26 : Certificate :=
+private def leafTree_26 : Certificate :=
   .split 2 89373936
     (.split 5 410976
       (.split 4 4375436
@@ -3286,13 +3286,13 @@ private def leafProg_26 : Certificate :=
           .unit⟩)))
 
 private theorem leafCert_26 : Certified1 leafBox_26 :=
-  ⟨leafProg_26, by decide⟩
+  ⟨leafTree_26, by decide⟩
 
 private def leafBox_27 : BoxI :=
   ⟨94280000, 94995000, 94280000, 94995000, 88748874, 89373936,
    1250124, 2500250, 3750374, 4375436, (-194308), 1016260⟩
 
-private def leafProg_27 : Certificate :=
+private def leafTree_27 : Certificate :=
   .split 5 410976
     (.split 3 1875186
       (.split 1 94637500
@@ -3510,13 +3510,13 @@ private def leafProg_27 : Certificate :=
                   .unit⟩)))))))
 
 private theorem leafCert_27 : Certified1 leafBox_27 :=
-  ⟨leafProg_27, by decide⟩
+  ⟨leafTree_27, by decide⟩
 
 private def leafBox_28 : BoxI :=
   ⟨94280000, 94995000, 94280000, 94995000, 88748874, 89373936,
    1250124, 2500250, 4375436, 5000500, (-194308), 1016260⟩
 
-private def leafProg_28 : Certificate :=
+private def leafTree_28 : Certificate :=
   .split 1 94637500
     (.split 5 410976
       (.split 3 1875186
@@ -3738,13 +3738,13 @@ private def leafProg_28 : Certificate :=
           .unit⟩)))
 
 private theorem leafCert_28 : Certified1 leafBox_28 :=
-  ⟨leafProg_28, by decide⟩
+  ⟨leafTree_28, by decide⟩
 
 private def leafBox_29 : BoxI :=
   ⟨94280000, 94995000, 94280000, 94995000, 89373936, 89999000,
    1250124, 2500250, 3750374, 5000500, (-194308), 1016260⟩
 
-private def leafProg_29 : Certificate :=
+private def leafTree_29 : Certificate :=
   .split 4 4375436
     (.split 1 94637500
       (.split 5 410976
@@ -3934,13 +3934,13 @@ private def leafProg_29 : Certificate :=
           .unit⟩)))
 
 private theorem leafCert_29 : Certified1 leafBox_29 :=
-  ⟨leafProg_29, by decide⟩
+  ⟨leafTree_29, by decide⟩
 
 private def leafBox_30 : BoxI :=
   ⟨94280000, 94995000, 94280000, 94995000, 88748874, 89999000,
    0, 2500250, 3750374, 5000500, 1016260, 2226828⟩
 
-private def leafProg_30 : Certificate :=
+private def leafTree_30 : Certificate :=
   .split 3 1250124
     (.split 5 1621448
       (.split 4 4375436
@@ -4090,13 +4090,13 @@ private def leafProg_30 : Certificate :=
             .unit⟩))))
 
 private theorem leafCert_30 : Certified1 leafBox_30 :=
-  ⟨leafProg_30, by decide⟩
+  ⟨leafTree_30, by decide⟩
 
 private def leafBox_31 : BoxI :=
   ⟨94995000, 95710000, 94280000, 94995000, 88748874, 89999000,
    0, 2500250, 3750374, 5000500, (-194308), 2236313⟩
 
-private def leafProg_31 : Certificate :=
+private def leafTree_31 : Certificate :=
   .split 2 89373936
     (.split 3 1250124
       (.split 1 94637500
@@ -4194,13 +4194,13 @@ private def leafProg_31 : Certificate :=
           .unit⟩)))
 
 private theorem leafCert_31 : Certified1 leafBox_31 :=
-  ⟨leafProg_31, by decide⟩
+  ⟨leafTree_31, by decide⟩
 
 private def leafBox_32 : BoxI :=
   ⟨94280000, 95710000, 94995000, 95710000, 88748874, 89999000,
    0, 2500250, 3750374, 5000500, (-194308), 2243277⟩
 
-private def leafProg_32 : Certificate :=
+private def leafTree_32 : Certificate :=
   .split 0 94995000
     (.split 2 89373936
       (.split 3 1250124
@@ -4295,13 +4295,13 @@ private def leafProg_32 : Certificate :=
         .unit⟩))
 
 private theorem leafCert_32 : Certified1 leafBox_32 :=
-  ⟨leafProg_32, by decide⟩
+  ⟨leafTree_32, by decide⟩
 
 private def leafBox_33 : BoxI :=
   ⟨94280000, 94995000, 94280000, 94995000, 87498750, 88123812,
    2500250, 3125312, 3750374, 4375436, (-378908), 599238⟩
 
-private def leafProg_33 : Certificate :=
+private def leafTree_33 : Certificate :=
   .split 5 110164
     (.split 5 (-134372)
       (.split 1 94637500
@@ -4428,13 +4428,13 @@ private def leafProg_33 : Certificate :=
             .correlation 89210927 40558767 80727710⟩))))
 
 private theorem leafCert_33 : Certified1 leafBox_33 :=
-  ⟨leafProg_33, by decide⟩
+  ⟨leafTree_33, by decide⟩
 
 private def leafBox_34 : BoxI :=
   ⟨94280000, 94995000, 94280000, 94995000, 87498750, 88123812,
    3125312, 3750374, 3750374, 4375436, (-378908), 599238⟩
 
-private def leafProg_34 : Certificate :=
+private def leafTree_34 : Certificate :=
   .split 5 110164
     (.split 5 (-134372)
       (.split 4 4062904
@@ -4598,13 +4598,13 @@ private def leafProg_34 : Certificate :=
               .correlation 97001009 50116799 94779186⟩)))))
 
 private theorem leafCert_34 : Certified1 leafBox_34 :=
-  ⟨leafProg_34, by decide⟩
+  ⟨leafTree_34, by decide⟩
 
 private def leafBox_35 : BoxI :=
   ⟨94280000, 94995000, 94280000, 94995000, 87498750, 88123812,
    2500250, 3750374, 4375436, 5000500, (-378908), 599238⟩
 
-private def leafProg_35 : Certificate :=
+private def leafTree_35 : Certificate :=
   .split 5 110164
     (.split 3 3125312
       (.split 4 4687968
@@ -4842,13 +4842,13 @@ private def leafProg_35 : Certificate :=
             .unit⟩))))
 
 private theorem leafCert_35 : Certified1 leafBox_35 :=
-  ⟨leafProg_35, by decide⟩
+  ⟨leafTree_35, by decide⟩
 
 private def leafBox_36 : BoxI :=
   ⟨94280000, 94995000, 94280000, 94995000, 88123812, 88748874,
    2500250, 3125312, 3750374, 4375436, (-378908), 599238⟩
 
-private def leafProg_36 : Certificate :=
+private def leafTree_36 : Certificate :=
   .split 5 110164
     (.split 4 4062904
       (.split 5 (-134372)
@@ -5062,13 +5062,13 @@ private def leafProg_36 : Certificate :=
                 .correlation 92329480 51202779 86491814⟩))))))
 
 private theorem leafCert_36 : Certified1 leafBox_36 :=
-  ⟨leafProg_36, by decide⟩
+  ⟨leafTree_36, by decide⟩
 
 private def leafBox_37 : BoxI :=
   ⟨94280000, 94995000, 94280000, 94995000, 88123812, 88748874,
    3125312, 3750374, 3750374, 4375436, (-378908), 110164⟩
 
-private def leafProg_37 : Certificate :=
+private def leafTree_37 : Certificate :=
   .split 4 4062904
     (.split 5 (-134372)
       (.split 3 3437842
@@ -5222,13 +5222,13 @@ private def leafProg_37 : Certificate :=
               .correlation 84075451 30861284 70426134⟩)))))
 
 private theorem leafCert_37 : Certified1 leafBox_37 :=
-  ⟨leafProg_37, by decide⟩
+  ⟨leafTree_37, by decide⟩
 
 private def leafBox_38 : BoxI :=
   ⟨94280000, 94995000, 94280000, 94995000, 88123812, 88748874,
    3125312, 3750374, 3750374, 4375436, 110164, 599238⟩
 
-private def leafProg_38 : Certificate :=
+private def leafTree_38 : Certificate :=
   .split 5 354700
     (.split 4 4062904
       (.split 3 3437842
@@ -5498,13 +5498,13 @@ private def leafProg_38 : Certificate :=
                 .unit⟩))))))
 
 private theorem leafCert_38 : Certified1 leafBox_38 :=
-  ⟨leafProg_38, by decide⟩
+  ⟨leafTree_38, by decide⟩
 
 private def leafBox_39 : BoxI :=
   ⟨94280000, 94995000, 94280000, 94995000, 88123812, 88748874,
    2500250, 3125312, 4375436, 5000500, (-378908), 599238⟩
 
-private def leafProg_39 : Certificate :=
+private def leafTree_39 : Certificate :=
   .split 5 110164
     (.split 4 4687968
       (.split 5 (-134372)
@@ -5766,13 +5766,13 @@ private def leafProg_39 : Certificate :=
               .unit⟩)))))
 
 private theorem leafCert_39 : Certified1 leafBox_39 :=
-  ⟨leafProg_39, by decide⟩
+  ⟨leafTree_39, by decide⟩
 
 private def leafBox_40 : BoxI :=
   ⟨94280000, 94995000, 94280000, 94995000, 88123812, 88748874,
    3125312, 3750374, 4375436, 5000500, (-378908), 110164⟩
 
-private def leafProg_40 : Certificate :=
+private def leafTree_40 : Certificate :=
   .split 4 4687968
     (.split 3 3437842
       (.split 5 (-134372)
@@ -5953,13 +5953,13 @@ private def leafProg_40 : Certificate :=
             .correlation 94993977 22565845 91253406⟩))))
 
 private theorem leafCert_40 : Certified1 leafBox_40 :=
-  ⟨leafProg_40, by decide⟩
+  ⟨leafTree_40, by decide⟩
 
 private def leafBox_41 : BoxI :=
   ⟨94280000, 94995000, 94280000, 94995000, 88123812, 88748874,
    3125312, 3750374, 4375436, 5000500, 110164, 599238⟩
 
-private def leafProg_41 : Certificate :=
+private def leafTree_41 : Certificate :=
   .split 4 4687968
     (.split 5 354700
       (.split 1 94637500
@@ -6197,13 +6197,13 @@ private def leafProg_41 : Certificate :=
             .unit⟩))))
 
 private theorem leafCert_41 : Certified1 leafBox_41 :=
-  ⟨leafProg_41, by decide⟩
+  ⟨leafTree_41, by decide⟩
 
 private def leafBox_42 : BoxI :=
   ⟨94995000, 95710000, 94280000, 94995000, 87498750, 88123812,
    2500250, 3750374, 3750374, 4375436, (-378908), 599238⟩
 
-private def leafProg_42 : Certificate :=
+private def leafTree_42 : Certificate :=
   .split 3 3125312
     (.split 5 110164
       (.split 5 (-134372)
@@ -6473,13 +6473,13 @@ private def leafProg_42 : Certificate :=
                 .unit⟩))))))
 
 private theorem leafCert_42 : Certified1 leafBox_42 :=
-  ⟨leafProg_42, by decide⟩
+  ⟨leafTree_42, by decide⟩
 
 private def leafBox_43 : BoxI :=
   ⟨94995000, 95710000, 94280000, 94995000, 87498750, 88123812,
    2500250, 3750374, 4375436, 5000500, (-378908), 599238⟩
 
-private def leafProg_43 : Certificate :=
+private def leafTree_43 : Certificate :=
   .split 3 3125312
     (.split 5 110164
       (.split 1 94637500
@@ -6734,13 +6734,13 @@ private def leafProg_43 : Certificate :=
             .unit⟩))))
 
 private theorem leafCert_43 : Certified1 leafBox_43 :=
-  ⟨leafProg_43, by decide⟩
+  ⟨leafTree_43, by decide⟩
 
 private def leafBox_44 : BoxI :=
   ⟨94995000, 95710000, 94280000, 94995000, 88123812, 88748874,
    2500250, 3750374, 3750374, 5000500, (-378908), 599238⟩
 
-private def leafProg_44 : Certificate :=
+private def leafTree_44 : Certificate :=
   .split 4 4375436
     (.split 0 95352500
       (.split 3 3125312
@@ -6946,13 +6946,13 @@ private def leafProg_44 : Certificate :=
           .unit⟩)))
 
 private theorem leafCert_44 : Certified1 leafBox_44 :=
-  ⟨leafProg_44, by decide⟩
+  ⟨leafTree_44, by decide⟩
 
 private def leafBox_45 : BoxI :=
   ⟨94280000, 94995000, 94995000, 95710000, 87498750, 88123812,
    2500250, 3750374, 3750374, 4375436, (-378908), 599238⟩
 
-private def leafProg_45 : Certificate :=
+private def leafTree_45 : Certificate :=
   .split 5 110164
     (.split 3 3125312
       (.split 1 95352500
@@ -7242,13 +7242,13 @@ private def leafProg_45 : Certificate :=
                 .unit⟩))))))
 
 private theorem leafCert_45 : Certified1 leafBox_45 :=
-  ⟨leafProg_45, by decide⟩
+  ⟨leafTree_45, by decide⟩
 
 private def leafBox_46 : BoxI :=
   ⟨94280000, 94995000, 94995000, 95710000, 87498750, 88123812,
    2500250, 3750374, 4375436, 5000500, (-378908), 599238⟩
 
-private def leafProg_46 : Certificate :=
+private def leafTree_46 : Certificate :=
   .split 3 3125312
     (.split 5 110164
       (.split 1 95352500
@@ -7488,13 +7488,13 @@ private def leafProg_46 : Certificate :=
           .unit⟩)))
 
 private theorem leafCert_46 : Certified1 leafBox_46 :=
-  ⟨leafProg_46, by decide⟩
+  ⟨leafTree_46, by decide⟩
 
 private def leafBox_47 : BoxI :=
   ⟨94280000, 94995000, 94995000, 95710000, 88123812, 88748874,
    2500250, 3750374, 3750374, 5000500, (-378908), 599238⟩
 
-private def leafProg_47 : Certificate :=
+private def leafTree_47 : Certificate :=
   .split 4 4375436
     (.split 1 95352500
       (.split 3 3125312
@@ -7684,13 +7684,13 @@ private def leafProg_47 : Certificate :=
           .unit⟩)))
 
 private theorem leafCert_47 : Certified1 leafBox_47 :=
-  ⟨leafProg_47, by decide⟩
+  ⟨leafTree_47, by decide⟩
 
 private def leafBox_48 : BoxI :=
   ⟨94995000, 95710000, 94995000, 95710000, 87498750, 88748874,
    2500250, 3750374, 3750374, 5000500, (-378908), 599238⟩
 
-private def leafProg_48 : Certificate :=
+private def leafTree_48 : Certificate :=
   .split 2 88123812
     (.split 1 95352500
       (.split 4 4375436
@@ -7760,13 +7760,13 @@ private def leafProg_48 : Certificate :=
         .unit⟩))
 
 private theorem leafCert_48 : Certified1 leafBox_48 :=
-  ⟨leafProg_48, by decide⟩
+  ⟨leafTree_48, by decide⟩
 
 private def leafBox_49 : BoxI :=
   ⟨94280000, 94995000, 94280000, 95710000, 87498750, 88748874,
    2500250, 3750374, 3750374, 5000500, 599238, 1577349⟩
 
-private def leafProg_49 : Certificate :=
+private def leafTree_49 : Certificate :=
   .split 4 4375436
     (.split 5 1080538
       (.split 1 94995000
@@ -7977,13 +7977,13 @@ private def leafProg_49 : Certificate :=
         .unit⟩))
 
 private theorem leafCert_49 : Certified1 leafBox_49 :=
-  ⟨leafProg_49, by decide⟩
+  ⟨leafTree_49, by decide⟩
 
 private def leafBox_50 : BoxI :=
   ⟨94995000, 95710000, 94280000, 95710000, 87498750, 88748874,
    2500250, 3750374, 3750374, 5000500, 599238, 1577349⟩
 
-private def leafProg_50 : Certificate :=
+private def leafTree_50 : Certificate :=
   .split 1 94995000
     (.split 5 1080900
       (.split 4 4375436
@@ -8165,13 +8165,13 @@ private def leafProg_50 : Certificate :=
           .unit⟩)))
 
 private theorem leafCert_50 : Certified1 leafBox_50 :=
-  ⟨leafProg_50, by decide⟩
+  ⟨leafTree_50, by decide⟩
 
 private def leafBox_51 : BoxI :=
   ⟨94280000, 95710000, 94280000, 95710000, 89999000, 92499250,
    0, 2500250, 5000500, 7500750, (-3570500), (-730968)⟩
 
-private def leafProg_51 : Certificate :=
+private def leafTree_51 : Certificate :=
   .split 2 91249124
     (.split 4 6250624
       (.split 1 94995000
@@ -8293,13 +8293,13 @@ private def leafProg_51 : Certificate :=
       .gram)
 
 private theorem leafCert_51 : Certified1 leafBox_51 :=
-  ⟨leafProg_51, by decide⟩
+  ⟨leafTree_51, by decide⟩
 
 private def leafBox_52 : BoxI :=
   ⟨94280000, 95710000, 94280000, 95710000, 89999000, 92499250,
    2500250, 5000500, 5000500, 7500750, (-3570500), (-730968)⟩
 
-private def leafProg_52 : Certificate :=
+private def leafTree_52 : Certificate :=
   .split 2 91249124
     (.split 5 (-2150734)
       (.split 3 3750374
@@ -8379,13 +8379,13 @@ private def leafProg_52 : Certificate :=
       (.shep 5 1 1 14 1 10 13))
 
 private theorem leafCert_52 : Certified1 leafBox_52 :=
-  ⟨leafProg_52, by decide⟩
+  ⟨leafTree_52, by decide⟩
 
 private def leafBox_53 : BoxI :=
   ⟨94280000, 95710000, 95710000, 97140000, 89999000, 92499250,
    0, 5000500, 5000500, 7500750, (-3570500), (-730968)⟩
 
-private def leafProg_53 : Certificate :=
+private def leafTree_53 : Certificate :=
   .split 4 6250624
     (.split 3 2500250
       (.split 2 91249124
@@ -8404,13 +8404,13 @@ private def leafProg_53 : Certificate :=
     .gram
 
 private theorem leafCert_53 : Certified1 leafBox_53 :=
-  ⟨leafProg_53, by decide⟩
+  ⟨leafTree_53, by decide⟩
 
 private def leafBox_54 : BoxI :=
   ⟨95710000, 97140000, 94280000, 97140000, 89999000, 92499250,
    0, 5000500, 5000500, 7500750, (-3570500), (-730968)⟩
 
-private def leafProg_54 : Certificate :=
+private def leafTree_54 : Certificate :=
   .split 1 95710000
     (.split 3 2500250
       (.split 0 96425000
@@ -8456,13 +8456,13 @@ private def leafProg_54 : Certificate :=
       (.shep 0 3 2 6 1 2 5))
 
 private theorem leafCert_54 : Certified1 leafBox_54 :=
-  ⟨leafProg_54, by decide⟩
+  ⟨leafTree_54, by decide⟩
 
 private def leafBox_55 : BoxI :=
   ⟨94280000, 95710000, 94280000, 97140000, 89999000, 92499250,
    0, 5000500, 5000500, 7500750, (-730968), 2108564⟩
 
-private def leafProg_55 : Certificate :=
+private def leafTree_55 : Certificate :=
   .split 1 95710000
     (.split 3 2500250
       (.split 2 91249124
@@ -8633,13 +8633,13 @@ private def leafProg_55 : Certificate :=
           (.shep 5 1 2 14 1 3 10))))
 
 private theorem leafCert_55 : Certified1 leafBox_55 :=
-  ⟨leafProg_55, by decide⟩
+  ⟨leafTree_55, by decide⟩
 
 private def leafBox_56 : BoxI :=
   ⟨95710000, 97140000, 94280000, 97140000, 89999000, 92499250,
    0, 5000500, 5000500, 7500750, (-730968), 2108564⟩
 
-private def leafProg_56 : Certificate :=
+private def leafTree_56 : Certificate :=
   .clamp
     (.split 3 2500250
       (.split 1 95710000
@@ -8677,13 +8677,13 @@ private def leafProg_56 : Certificate :=
         (.shep 5 2 1 14 1 3 10)))
 
 private theorem leafCert_56 : Certified1 leafBox_56 :=
-  ⟨leafProg_56, by decide⟩
+  ⟨leafTree_56, by decide⟩
 
 private def leafBox_57 : BoxI :=
   ⟨94280000, 97140000, 94280000, 97140000, 92499250, 94999500,
    0, 5000500, 5000500, 7500750, (-3570500), 2108564⟩
 
-private def leafProg_57 : Certificate :=
+private def leafTree_57 : Certificate :=
   .split 0 95710000
     (.split 1 95710000
       (.split 3 2500250
@@ -8711,17 +8711,17 @@ private def leafProg_57 : Certificate :=
     (.shep 0 2 1 6 1 2 5)
 
 private theorem leafCert_57 : Certified1 leafBox_57 :=
-  ⟨leafProg_57, by decide⟩
+  ⟨leafTree_57, by decide⟩
 
 private def leafBox_58 : BoxI :=
   ⟨94280000, 97140000, 94280000, 97140000, 89999000, 94999500,
    0, 5000500, 7500750, 10001000, (-3570500), 2108564⟩
 
-private def leafProg_58 : Certificate :=
+private def leafTree_58 : Certificate :=
   .gram
 
 private theorem leafCert_58 : Certified1 leafBox_58 :=
-  ⟨leafProg_58, by decide⟩
+  ⟨leafTree_58, by decide⟩
 
 private def localSubs : SubTree :=
   .node 29
@@ -8908,7 +8908,7 @@ private theorem localSubs_ok : SubTreeAll Certified1 localSubs :=
   ⟨94280000, 97140000, 94280000, 97140000, 82498250, 84998500,
    0, 2500250, 2500250, 5000500, (-2114376), 1708014⟩
 
-private def midProg_0 : Certificate :=
+private def midTree_0 : Certificate :=
   .clamp
     (.split 1 95710000
       (.clamp
@@ -8965,14 +8965,14 @@ private def midProg_0 : Certificate :=
                   (.subbox 18))))))))
 
 theorem midCert_5_0 : Certified2 midBox5b0 :=
-  ⟨localSubs, midProg_0, localSubs_ok, by decide⟩
+  ⟨localSubs, midTree_0, localSubs_ok, by decide⟩
 
 /-- Certified intermediate sub-box 5.1 of the 6D Gram domain. -/
 @[expose] def midBox5b1 : BoxI :=
   ⟨94280000, 95710000, 94280000, 95710000, 88748874, 89999000,
    0, 2500250, 2500250, 5000500, (-194308), 2441878⟩
 
-private def midProg_1 : Certificate :=
+private def midTree_1 : Certificate :=
   .clamp
     (.split 4 3750374
       (.clamp
@@ -9008,14 +9008,14 @@ private def midProg_1 : Certificate :=
           (.subbox 32))))
 
 theorem midCert_5_1 : Certified2 midBox5b1 :=
-  ⟨localSubs, midProg_1, localSubs_ok, by decide⟩
+  ⟨localSubs, midTree_1, localSubs_ok, by decide⟩
 
 /-- Certified intermediate sub-box 5.2 of the 6D Gram domain. -/
 @[expose] def midBox5b2 : BoxI :=
   ⟨94280000, 95710000, 94280000, 95710000, 87498750, 88748874,
    2500250, 3750374, 3750374, 5000500, (-378908), 1577395⟩
 
-private def midProg_2 : Certificate :=
+private def midTree_2 : Certificate :=
   .clamp
     (.split 5 599238
       (.split 1 94995000
@@ -9055,14 +9055,14 @@ private def midProg_2 : Certificate :=
           (.subbox 50))))
 
 theorem midCert_5_2 : Certified2 midBox5b2 :=
-  ⟨localSubs, midProg_2, localSubs_ok, by decide⟩
+  ⟨localSubs, midTree_2, localSubs_ok, by decide⟩
 
 /-- Certified intermediate sub-box 5.3 of the 6D Gram domain. -/
 @[expose] def midBox5b3 : BoxI :=
   ⟨94280000, 97140000, 94280000, 97140000, 89999000, 94999500,
    0, 5000500, 5000500, 10001000, (-3570500), 2860000⟩
 
-private def midProg_3 : Certificate :=
+private def midTree_3 : Certificate :=
   .clamp
     (.split 4 7500750
       (.split 2 92499250
@@ -9081,6 +9081,6 @@ private def midProg_3 : Certificate :=
       (.subbox 58))
 
 theorem midCert_5_3 : Certified2 midBox5b3 :=
-  ⟨localSubs, midProg_3, localSubs_ok, by decide⟩
+  ⟨localSubs, midTree_3, localSubs_ok, by decide⟩
 
 end Cslib.Circuits.Frontier.Gaussian.PairBound.Cert

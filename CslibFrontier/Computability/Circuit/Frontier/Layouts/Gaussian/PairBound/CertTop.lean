@@ -165,7 +165,7 @@ private theorem topSubs_ok : SubTreeAll Certified2 topSubs :=
   ⟨midCert_1_5,
   midCert_7_6⟩⟩⟩⟩⟩⟩
 
-private def topProg : Certificate :=
+private def topCertificate : Certificate :=
   .split 2 89999000
     (.clamp
       (.split 2 84998500
@@ -291,6 +291,6 @@ private def topProg : Certificate :=
 theorem rootBoxI_certified :
     ∃ (subs : SubTree) (p : Certificate),
       SubTreeAll Certified2 subs ∧ checkBox subs p rootBoxI = true :=
-  ⟨topSubs, topProg, topSubs_ok, by decide⟩
+  ⟨topSubs, topCertificate, topSubs_ok, by decide⟩
 
 end Cslib.Circuits.Frontier.Gaussian.PairBound.Cert
