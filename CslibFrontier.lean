@@ -456,6 +456,7 @@ public import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle
 public import CslibFrontier.Probability.Pinsker
 public import CslibFrontier.Crypto.Computational.MLDSA.Decompose
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Loop
+public import CslibFrontier.Foundations.Topology.NonnegSumCompact
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.LocPoolArrays
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.OutputContext
 public import CslibFrontier.Computability.Circuit.Boolean.AC0

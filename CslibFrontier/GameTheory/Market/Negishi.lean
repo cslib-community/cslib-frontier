@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Analysis.Berge
 import CslibFrontier.Foundations.Analysis.Kakutani
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.WeightedGeomMean
+import CslibFrontier.Foundations.Topology.NonnegSumCompact
 import Mathlib.Algebra.BigOperators.Pi
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -260,14 +261,6 @@ private theorem negishiLagrangian_term_le [Fintype G] {α : I → ℝ} {lam : G 
   rw [negishiLagrangian, negishiLagrangian, sum_apply_update_of_mem (mem_univ i)
     (fun j v => α j * E.utility j v - expenditure lam v), ← add_sum_erase _ _ (mem_univ i)] at h
   linarith
-
-/-- The nonnegative vectors with coordinate sum at most `c` form a compact set. -/
-private theorem isCompact_nonneg_sum_le {ι : Type*} [Fintype ι] (c : ℝ) :
-    IsCompact {v : ι → ℝ | (∀ i, 0 ≤ v i) ∧ ∑ i, v i ≤ c} :=
-  (isCompact_univ_pi fun _ => isCompact_Icc).of_isClosed_subset
-    (isClosed_Ici.inter
-      (isClosed_le (continuous_finsetSum _ fun i _ => continuous_apply i) continuous_const))
-    fun _ hv i _ => ⟨hv.1 i, (single_le_sum (fun k _ => hv.1 k) (mem_univ i)).trans hv.2⟩
 
 /-- States `(α, x, lam)` of the Negishi fixed-point argument: welfare weights, an allocation and
 multipliers on goods. -/
