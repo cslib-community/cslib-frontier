@@ -45,8 +45,8 @@ frames as `k` consecutive words at an address `addr`. This module provides:
   `writeWords`.
 * `Cslib.WordRAM.RecordSpec.HoldsAt.unique`, `Cslib.WordRAM.RecordSpec.holdsAt_write_iff`:
   uniqueness of decoded records and read-after-write characterization.
-* `Cslib.WordRAM.exec_append`, `Cslib.WordRAM.WP.of_exec_spec`, `Cslib.WordRAM.WP.of_append_exec`:
-  exact and weakest-precondition composition along `appendCode`.
+* `Cslib.WordRAM.WP.of_exec_spec`, `Cslib.WordRAM.WP.of_append_exec`: weakest-precondition
+  composition along `appendCode`.
 * `Cslib.WordRAM.storeCursor_exec`, `Cslib.WordRAM.storeRecord_exec`,
   `Cslib.WordRAM.RecordSpec.store_exec`: exact-step execution of sequential record stores.
 * `Cslib.WordRAM.loadCursor_exec`, `Cslib.WordRAM.loadRecord_exec`,

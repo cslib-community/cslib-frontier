@@ -343,11 +343,6 @@ theorem head {i : RInstr B r} (h : p.Contains base (i :: q)) : p[base]? = some i
 
 end RProgram.Contains
 
-/-- Embed a flat Word-RAM instruction in the resizable instruction set. -/
-def RInstr.ofInstr : Instr B r → RInstr B r
-  | .op o => .op o | .jump target => .jump target | .branch c target => .branch c target
-  | .halt i => .halt i | .rand dst src => .rand dst src
-
 /-- Whether a flat resizable instruction inspects the ambient word width `w`. -/
 def RInstr.ReadsWidth : RInstr B r → Prop | .op o => o.ReadsWidth | _ => False
 /-- Map a basis simulation across a flat resizable instruction. -/
@@ -387,10 +382,6 @@ def ofCode : Code B r → RCode B r
   | .skip => 0 | .loopUntil _ body => body.size + 2
   | .loop _ body => body.size + 3 | .op _ | .rand _ _ | .grow _ | .shrink => 1
 
-/-- Embedding structured Word-RAM code preserves its compiled length. -/
-@[simp] theorem size_ofCode (c : Code B r) : (ofCode c).size = c.size := by
-  induction c <;> simp_all [ofCode, Code.size, Cslib.Program.Code.size]
-
 /-- Assemble a structured `RCode B r` at instruction index `pc`. -/
 def assemble : RCode B r → ℕ → RProgram B r
   | .skip, _ => []
@@ -411,13 +402,6 @@ def assemble : RCode B r → ℕ → RProgram B r
   | branch _ _ _ ihp ihn =>
     simp only [assemble, List.length_append, List.length_cons, ihp, ihn, size]; omega
   | _ => simp_all [assemble]
-
-/-- Embedding commutes with assembly, preserving every instruction and jump target. -/
-theorem assemble_ofCode (c : Code B r) (pc : ℕ) :
-    (ofCode c).assemble pc = (c.assemble pc).map RInstr.ofInstr := by
-  induction c generalizing pc <;>
-    simp_all [ofCode, assemble, Code.assemble, Cslib.Program.Code.assemble, RInstr.ofInstr,
-      flatMachine, Nat.add_assoc]
 
 /-- Complete flat Resizable Word RAM program: `c.assemble 0` followed by `halt out`. -/
 def program (c : RCode B r) (out : Fin r) : RProgram B r := c.assemble 0 ++ [.halt out]

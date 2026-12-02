@@ -111,6 +111,9 @@ addressable universe/value/footprint bounds `Fits w U`, `Fits w V`, and
 
 ## Main results
 
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.subroutineCode_size_pos`:
+  the operation body and fresh initializer of `subroutineCode` are nonempty, so neither compiles
+  to a bare `halt` stub.
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.not_readsWidth_subroutineCode`:
   width independence (`¬ReadsWidth`) of `initFresh`, `initClear`, and `code`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.initTime_impl_le`:

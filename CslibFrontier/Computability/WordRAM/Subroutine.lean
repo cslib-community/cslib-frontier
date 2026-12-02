@@ -21,7 +21,7 @@ import CslibFrontier.Tactic.WramOmega
 
 This file provides the step-independent Word-RAM machine infrastructure for relocatable bounded-span
 subroutines (`SubroutineCode`, `SubroutineBase`), along with general structured-code helpers
-(`appendCode`, `execWithin_append`, `ExecWithin.loop_potential_retain`, `Data.*`).
+(`appendCode`, `exec_append`, `execWithin_append`, `ExecWithin.loop_potential_retain`, `Data.*`).
 
 State-transition data-structure implementations built on `SubroutineBase` live in
 `CslibFrontier/DataStructure/WordRAM/StateTransition.lean`
@@ -44,6 +44,8 @@ State-transition data-structure implementations built on `SubroutineBase` live i
 ## Main results
 
 * `Cslib.WordRAM.ExecWithin.loop_potential_retain`: potential-retaining loop rule for nested loops.
+* `Cslib.WordRAM.exec_append`, `Cslib.WordRAM.execWithin_append`: exact and bounded
+  instruction-count composition along `appendCode`.
 * `Cslib.WordRAM.SubroutineCode.zeroFillCode_exec`: generic `4 * space + 6` zero-fill execution.
 * `Cslib.WordRAM.SubroutineBase.initFresh_exec`, `Cslib.WordRAM.SubroutineBase.initFresh_rename`,
   `Cslib.WordRAM.SubroutineBase.initClear_exec`, `Cslib.WordRAM.SubroutineBase.initClear_rename`,

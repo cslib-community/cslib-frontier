@@ -985,46 +985,32 @@ theorem ExecRCodeDist.of_execRandBounded {w L_peak L : ℕ} {c : Code B r} {x : 
       fun z₁ hz₁ => ih₂ z₁ hz₁ (x := ⟨z₁.1.regs, z₁.1.mem, x.frontier⟩) hL_peak hL rfl
     simp only [CharP.cast_eq_zero, add_zero] at hμ hT
     exact (ExecRCodeDist.seq (ih₁ hL_peak hL rfl) hcont).congr_dist hμ hT.le
-  | @branch_pos cond pos neg _ m hc _ ih =>
+  | @branch_pos _ _ _ _ _ hc _ ih | @branch_neg _ _ _ _ _ hc _ ih =>
     subst hx0
-    exact (ExecRCodeDist.branch_pos hc (ih hL_peak hL rfl)).congr_dist
-      (by simp only [ProbComp.eval_map, PMF.map_comp, Function.comp_def])
-      (by simp [ProbComp.expect_map, ProbComp.expect_add])
-  | @branch_neg cond pos neg _ m hc _ ih =>
+    first
+      | refine (ExecRCodeDist.branch_pos hc (ih hL_peak hL rfl)).congr_dist ?_ ?_
+      | refine (ExecRCodeDist.branch_neg hc (ih hL_peak hL rfl)).congr_dist ?_ ?_
+    · simp only [ProbComp.eval_map, PMF.map_comp, Function.comp_def]
+    · simp [ProbComp.expect_map, ProbComp.expect_add]
+  | skip | @loop_exit _ _ _ hc | @loopUntil_exit _ _ _ hc =>
     subst hx0
-    exact (ExecRCodeDist.branch_neg hc (ih hL_peak hL rfl)).congr_dist
-      (by simp only [ProbComp.eval_map, PMF.map_comp, Function.comp_def])
-      (by simp [ProbComp.expect_map, ProbComp.expect_add])
-  | @loop_exit cond body _ hc =>
-    subst hx0
-    exact (ExecRCodeDist.loop_exit hL_peak hc).congr_dist
-      (by cases x; simp [ProbComp.eval_pure]) (by simp [ProbComp.expect_pure])
-  | @loop_iter cond body _ m₁ m₂ hc _ _ ih₁ ih₂ =>
+    first
+      | refine (ExecRCodeDist.of_demonicExec (.skip hL_peak rfl)).congr_dist ?_ ?_
+      | refine (ExecRCodeDist.loop_exit hL_peak hc).congr_dist ?_ ?_
+      | refine (ExecRCodeDist.loopUntil_exit hL_peak hc).congr_dist ?_ ?_
+    · cases x; simp [ProbComp.eval_pure]
+    · simp [ProbComp.expect_pure]
+  | @loop_iter _ _ _ m₁ m₂ hc _ _ ih₁ ih₂ | @loopUntil_iter _ _ _ m₁ m₂ hc _ _ ih₁ ih₂ =>
     subst hx0
     obtain ⟨hcont, hμ, hT⟩ := lift_bind_dist (extra := 2) x.frontier m₁ m₂
-      (P := fun u => ExecRCodeDist w (RCode.ofCode (.loop cond body)) u
+      (P := fun u => ExecRCodeDist w (RCode.ofCode _) u
         ((m₂ u.toData).eval.map fun z => ⟨z.1.regs, z.1.mem, x.frontier⟩)
         (ProbComp.expect (m₂ u.toData) fun z => (z.2 : ℝ≥0∞)) L_peak)
       fun z₁ hz₁ => ih₂ z₁ hz₁ (x := ⟨z₁.1.regs, z₁.1.mem, x.frontier⟩) hL_peak hL rfl
     simp only [RCode.ofCode, Nat.cast_ofNat] at hcont hT ⊢
-    exact (ExecRCodeDist.loop_iter hc (ih₁ hL_peak hL rfl) hcont).congr_dist hμ hT.le
-  | skip =>
-    subst hx0
-    exact (ExecRCodeDist.of_demonicExec (.skip hL_peak rfl)).congr_dist
-      (by cases x; simp [ProbComp.eval_pure]) (by simp [ProbComp.expect_pure])
-  | @loopUntil_exit cond body _ hc =>
-    subst hx0
-    exact (ExecRCodeDist.loopUntil_exit hL_peak hc).congr_dist
-      (by cases x; simp [ProbComp.eval_pure]) (by simp [ProbComp.expect_pure])
-  | @loopUntil_iter cond body _ m₁ m₂ hc _ _ ih₁ ih₂ =>
-    subst hx0
-    obtain ⟨hcont, hμ, hT⟩ := lift_bind_dist (extra := 2) x.frontier m₁ m₂
-      (P := fun u => ExecRCodeDist w (RCode.ofCode (.loopUntil cond body)) u
-        ((m₂ u.toData).eval.map fun z => ⟨z.1.regs, z.1.mem, x.frontier⟩)
-        (ProbComp.expect (m₂ u.toData) fun z => (z.2 : ℝ≥0∞)) L_peak)
-      fun z₁ hz₁ => ih₂ z₁ hz₁ (x := ⟨z₁.1.regs, z₁.1.mem, x.frontier⟩) hL_peak hL rfl
-    simp only [RCode.ofCode, Nat.cast_ofNat] at hcont hT ⊢
-    exact (ExecRCodeDist.loopUntil_iter hc (ih₁ hL_peak hL rfl) hcont).congr_dist hμ hT.le
+    first
+      | exact (ExecRCodeDist.loop_iter hc (ih₁ hL_peak hL rfl) hcont).congr_dist hμ hT.le
+      | exact (ExecRCodeDist.loopUntil_iter hc (ih₁ hL_peak hL rfl) hcont).congr_dist hμ hT.le
 
 /-- Lift a frontier-bounded randomized execution `ExecRandBounded w L c (x.toData.comap f) m` along
 any injective register renaming `f : Fin r → Fin r'` directly into `ExecRCodeDist` on
