@@ -167,7 +167,7 @@ theorem length_le {program : α → WordOracleComp Operation γ}
 /-- One external call submits `query` on channel `op` and returns at most `limit` reply bits.
 Unframing the request, the call and scanning the unary limit are all charged. -/
 theorem query_take [Finite Operation] (op : Operation) :
-    IsTidyOraclePPTOn (encPair encBits encUnary) encBits (fun request : List Bool × ℕ =>
+    IsTidyOraclePPTOn (encProd encBits encUnary) encBits (fun request : List Bool × ℕ =>
       List.take request.2 <$>
         ProbOracleComp.query (spec := fun _ : Operation × List Bool => List Bool)
           (op, request.1)) := by
@@ -175,7 +175,7 @@ theorem query_take [Finite Operation] (op : Operation) :
     fun request =>
       ((runsWords_queryTakePTM op request.1 request.2 []).computesTidily_map.mono ?_).congr
         fun State oracle s => by simp [encBits]⟩
-  simp only [encPair_apply, encBits_apply, encUnary_apply, List.length_append, length_delimit,
+  simp only [encProd_apply, encBits_apply, encUnary_apply, List.length_append, length_delimit,
     List.length_replicate]
   lia
 
@@ -217,7 +217,7 @@ private theorem exists_computesTidily_pure [Finite Operation] {f : α → γ}
 theorem pair {program : α → WordOracleComp Operation γ} {f : α → β}
     (hprogram : IsTidyOraclePPTOn input output program)
     (hf : ComputableInPolyTime f input middle) :
-    IsTidyOraclePPTOn input (encPair middle output)
+    IsTidyOraclePPTOn input (encProd middle output)
       (fun a => (fun b => (f a, b)) <$> program a) := by
   have := hprogram.1
   have hframe := ComputableInPolyTime.bitsFrame middle
@@ -267,7 +267,7 @@ theorem bind {first : α → WordOracleComp Operation β} {second : β → WordO
 theorem bind_with {first : α → WordOracleComp Operation β}
     {second : α → β → WordOracleComp Operation γ}
     (hfirst : IsTidyOraclePPTOn input middle first)
-    (hsecond : IsTidyOraclePPTOn (encPair input middle) output
+    (hsecond : IsTidyOraclePPTOn (encProd input middle) output
       (fun pair => second pair.1 pair.2)) :
     IsTidyOraclePPTOn input output (fun a => first a >>= second a) := by
   simpa only [bind_map_left] using
@@ -292,7 +292,7 @@ theorem map {program : α → WordOracleComp Operation β} {f : β → γ}
 /-- A deterministic callback may capture the original argument. -/
 theorem map_with {program : α → WordOracleComp Operation β} {f : α → β → γ}
     (hprogram : IsTidyOraclePPTOn input middle program)
-    (hf : ComputableInPolyTime (fun pair => f pair.1 pair.2) (encPair input middle) output) :
+    (hf : ComputableInPolyTime (fun pair => f pair.1 pair.2) (encProd input middle) output) :
     IsTidyOraclePPTOn input output (fun a => f a <$> program a) := by
   have := hprogram.1
   simpa only [bind_pure_comp] using

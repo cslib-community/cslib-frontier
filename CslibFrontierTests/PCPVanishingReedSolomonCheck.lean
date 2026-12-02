@@ -6,6 +6,7 @@ Authors: Erik Demaine
 
 module
 
+import CslibFrontier.Computability.PCP.BinaryEvaluationDomain
 import CslibFrontier.Computability.PCP.VanishingReedSolomonCheck
 import Mathlib.Algebra.Field.Rat
 
@@ -29,5 +30,17 @@ example (reply : Bool) :
         (fun _ : Bool => (0 : ℚ)) ∅ (fun _ => true) (fun _ => query (Sum.inr ())) ()) = reply := by
   rw [evalPure_vanishingReedSolomonOracleCheck]
   simp [vanishingReedSolomonCheck, Lagrange.nodal_empty]
+
+open scoped Polynomial
+
+-- Modulo zero the surplus bit survives reduction, so truncating the tape changes the result.
+example :
+    (decodeBinaryEvaluationPoint (0 : (ZMod 2)[X]) 1 [true, true] : AdjoinRoot 0) ≠
+      AdjoinRoot.mk 0 (polyOfBits [true, true]) := by
+  change AdjoinRoot.mk 0 (polyOfBits [true]) ≠ AdjoinRoot.mk 0 (polyOfBits [true, true])
+  rw [ne_eq, AdjoinRoot.mk_eq_mk, zero_dvd_iff]
+  intro h
+  have hcoeff := congrArg (fun p : (ZMod 2)[X] => p.coeff 1) (sub_eq_zero.mp h)
+  simp [BitString.bitEquiv_symm_true] at hcoeff
 
 end CslibFrontierTests.PCPVanishingReedSolomonCheck

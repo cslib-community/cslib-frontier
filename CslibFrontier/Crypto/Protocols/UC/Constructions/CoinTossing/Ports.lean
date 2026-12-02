@@ -20,10 +20,8 @@ single-session, pull-based word model (#8377, #5293; no equivalence with ITM UC 
 claimed).
 
 Each finite message type is mapped bijectively onto a nested combination of `Bool`, `Option`,
-`Sum`, and `Prod` words through one explicit `Equiv` (reusing `ValComInput.equivSum`,
-`ValComOutput.equivOption`, and `CommitmentBackdoor.equivOptionBool` from
-`CslibFrontier/Crypto/Protocols/UC/Functionality/Commitment.lean`), deriving its encoder by
-composition with the representation encoding and its total decoder via `Decoder.mapEquiv`. Every
+`Sum`, and `Prod` words through one explicit `Equiv`, deriving its encoder by composition with the
+representation encoding and its total decoder via `Decoder.mapEquiv`. Every
 sub-port uses `WordPort.party` and `WordPort.sum`, so `coinTossRealNetPort` matches the sum layout
 of `Computational.outerNetPort` and `coinTossPartyPort` exposes the decoded party index in
 polynomial time via `WordPort.computable_partyIndex`.
@@ -44,7 +42,7 @@ polynomial time via `WordPort.computable_partyIndex`.
   `Cslib.Crypto.Protocols.UC.finite_coinTossOutput`,
   `Cslib.Crypto.Protocols.UC.finite_coinTossStatus`,
   `Cslib.Crypto.Protocols.UC.finite_coinTossNetQ`,
-  `Cslib.Crypto.Protocols.UC.finite_commitmentInput`: finiteness witnesses derived from the
+  `Cslib.Crypto.Protocols.UC.finite_coinTossNetR`: finiteness witnesses derived from the
   port equivalences.
 -/
 
@@ -127,17 +125,9 @@ theorem finite_coinTossStatus : Finite CoinTossStatus :=
 theorem finite_coinTossNetQ : Finite CoinTossNetQ :=
   Finite.of_equiv _ CoinTossNetQ.equivOptionSum.symm
 
-/-- `CommitmentInput` is finite, witnessed by `ValComInput.equivSum`. -/
-theorem finite_commitmentInput : Finite CommitmentInput :=
-  Finite.of_equiv _ (ValComInput.equivSum (E := Bool)).symm
-
 /-- `CoinTossNetR` is finite, witnessed by `CoinTossNetR.equivOptionOptionBool`. -/
 theorem finite_coinTossNetR : Finite CoinTossNetR :=
   Finite.of_equiv _ CoinTossNetR.equivOptionOptionBool.symm
-
-/-- `CommitmentOutput` is finite, witnessed by `ValComOutput.equivOption`. -/
-theorem finite_commitmentOutput : Finite CommitmentOutput :=
-  Finite.of_equiv _ (ValComOutput.equivOption (E := Bool)).symm
 
 /-! ### Certified binary word ports -/
 
@@ -212,25 +202,8 @@ backdoor ports. Every encoded reply has length at most `6` bits. -/
     replyDecoder :=
       (Decoder.option (Decoder.option Decoder.bool)).mapEquiv CoinTossNetR.equivOptionOptionBool
   }
-  let encComOut := (ValComOutput.equivOption (E := Bool)).toEmbedding.trans (encOption encBool)
-  let decComOut : Decoder encComOut :=
-    (Decoder.option Decoder.bool).mapEquiv (ValComOutput.equivOption (E := Bool))
-  let comPartyPort : WordPort (Fin 2 × CommitmentInput) (Option CommitmentOutput) :=
-    WordPort.party {
-      query := (ValComInput.equivSum (E := Bool)).toEmbedding.trans (encSum encBool encBool)
-      queryDecoder :=
-        (Decoder.sum Decoder.bool Decoder.bool).mapEquiv (ValComInput.equivSum (E := Bool))
-      reply := encComOut
-      replyDecoder := decComOut
-    }
-  let comBackPort : WordPort CommitmentBackdoor (Option CommitmentOutput) := {
-    query := CommitmentBackdoor.equivOptionBool.toEmbedding.trans (encOption encBool)
-    queryDecoder := (Decoder.option Decoder.bool).mapEquiv CommitmentBackdoor.equivOptionBool
-    reply := encOption encComOut
-    replyDecoder := Decoder.option decComOut
-  }
   WordPort.sum coinTossPartyPort
-    (WordPort.sum rawPort (WordPort.sum comPartyPort comBackPort))
+    (WordPort.sum rawPort (WordPort.sum fcomPartyPort fcomBackPort))
 
 end Cslib.Crypto.Protocols.UC
 

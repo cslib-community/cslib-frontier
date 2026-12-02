@@ -14,7 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreePrim
 /-!
 # Degree-one views of dependent pairs
 
-An `encSigma` word under a uniform family `enc i = e ∘ code i` is the `encPair` word of the plain
+An `encSigma` word under a uniform family `enc i = e ∘ code i` is the `encProd` word of the plain
 pair `(i, code i b)`, so reading it as that pair copies the input (`sigmaView`), and the pair
 projections then read the index and the code. The index can be read under any family
 (`sigmaFst`).
@@ -37,8 +37,8 @@ its index and code. The encoded words are the same. -/
 theorem sigmaView (encI : ι ↪ List Bool) (e : γ ↪ List Bool) (code : ∀ i, β i → γ)
     (h : ∀ i b, enc i b = e (code i b)) :
     ComputableInDegree (fun x : Σ i, β i => (x.1, code x.1 x.2)) (encSigma encI enc)
-      (encPair encI e) 1 1 :=
-  .of_eq fun x => (encSigma_eq_encPair e code h x).symm
+      (encProd encI e) 1 1 :=
+  .of_eq fun x => (encSigma_eq_encProd e code h x).symm
 
 /-- The index of a dependent pair, under any family of encodings, has degree one. -/
 @[fun_prop]

@@ -37,8 +37,8 @@ private theorem iterate_powStep (a n : ℕ) : powStep^[n] (a, 1) = (a, a ^ n) :=
   | succ n ih => rw [Function.iterate_succ_apply', ih]; rfl
 
 private theorem powStep_inSpace :
-    ComputableInSpace powStep (encPair encNat encNat) (encPair encNat encNat)
-      fun q => (encPair encNat encNat q).length := by
+    ComputableInSpace powStep (encProd encNat encNat) (encProd encNat encNat)
+      fun q => (encProd encNat encNat q).length := by
   have hbase := fst encNat encNat
   have hacc := snd encNat encNat
   exact (budget_prod hbase (budget_natMul hacc hbase)).of_enc_eq fun _ => rfl
@@ -46,20 +46,20 @@ private theorem powStep_inSpace :
 /-- A runtime exponent is evaluated by repeated multiplication within the possible output
 length plus the binary counter length. The bound is valid also at base or exponent zero. -/
 theorem natPow :
-    ComputableInSpace (fun q : ℕ × ℕ => q.1 ^ q.2) (encPair encNat encNat) encNat
+    ComputableInSpace (fun q : ℕ × ℕ => q.1 ^ q.2) (encProd encNat encNat) encNat
       fun q => (q.2 + 1) * (encNat q.1).length + (encNat q.2).length + 1 := by
   let B (q : ℕ × ℕ) := (q.2 + 1) * (encNat q.1).length + (encNat q.2).length + 1
-  have hin : (fun q : ℕ × ℕ => (encPair encNat encNat q).length) ≼ B :=
+  have hin : (fun q : ℕ × ℕ => (encProd encNat encNat q).length) ≼ B :=
     .of_le_linear 2 0 fun q => by
       dsimp only [B]
-      rw [length_encPair]
+      rw [length_encProd]
       nlinarith
   have hbase := (fst encNat encNat).weaken hin
   have hn := (snd encNat encNat).weaken hin
   have hinit := budget_prod hbase (budget_const (encB := encNat) 1)
   have hstates (q : ℕ × ℕ) (j : ℕ) (hj : j ≤ q.2) :
-      (encPair encNat encNat (powStep^[j] (q.1, 1))).length ≤ 2 * B q := by
-    rw [iterate_powStep, length_encPair]
+      (encProd encNat encNat (powStep^[j] (q.1, 1))).length ≤ 2 * B q := by
+    rw [iterate_powStep, length_encProd]
     have hp := Nat.size_pow_le q.1 j
     have hmul := Nat.mul_le_mul_right q.1.size hj
     simp only [length_encNat_eq_size, B] at *

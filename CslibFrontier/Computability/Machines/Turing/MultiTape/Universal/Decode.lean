@@ -53,7 +53,7 @@ def signOf (q : Bool × Bool) : SignType := if q.1 then 0 else if q.2 then 1 els
 def signDecoder : Decoder encSign where
   decode w := signOf (w.isEmpty, w.headD false)
   decode_enc m := by cases m <;> rfl
-  computable := ⟨_, _, (ComputableInDegree.of_finite (encIn := encPair encBool encBool)
+  computable := ⟨_, _, (ComputableInDegree.of_finite (encIn := encProd encBool encBool)
     (encMid := encSign) signOf).comp
       (Internal.DecoderWords.empty_degree.prod Internal.DecoderWords.bool_degree)⟩
 

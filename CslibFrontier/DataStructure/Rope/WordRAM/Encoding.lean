@@ -79,8 +79,10 @@ theorem Encodes.congr {L : ℕ} {mem mem' : ℕ → ℕ} (hm : ∀ b < L, mem b 
   | .leaf xs => xs.length + 2
   | .node _ _ l r => words l + words r + 5
 
+/-- Every rope's records take at least two words. -/
 theorem words_pos (t : Rope ℕ) : 2 ≤ words t := by
   cases t <;> simp only [words] <;> omega
+
 /-- A non-empty rope is a leaf, of height `0`, or a node whose height word is its cached height. -/
 theorem Encodes.tag {L : ℕ} {mem : ℕ → ℕ} {a : ℕ} {t : Rope ℕ} (he : Encodes L mem a t)
     (h0 : t.isEmpty = false) : mem a = 1 ∧ t.height = 0 ∨ mem a = 2 ∧ mem (a + 2) = t.height := by
