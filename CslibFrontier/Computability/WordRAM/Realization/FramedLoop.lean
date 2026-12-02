@@ -7,10 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.WordRAM.Realization.FramedLoop.Init
 public import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 public import CslibFrontier.Tactic.Fits
 public import CslibFrontier.Tactic.WramOmega
 public meta import Lean.Elab.Tactic.Basic
+public meta import Lean.Elab.Tactic.Simp
 
 /-!
 # Loops, calls and a `do`-block driver for framed memory triples
@@ -40,9 +42,9 @@ final state, and by `FramedTriple.seq` otherwise. Side conditions are tried with
 which proves address, region and word-size bounds (`a < s.frontier`, `a ∈ S`, `a ∉ S` and
 `S ⊆ T` for regions built from `Set.Ico`, unions, insertions and set-builder intervals, and
 `Fits w v`) by linear arithmetic over the plain arithmetic hypotheses, unfolding the
-`@[wram_arith]` layout definitions and local definitions. The goals it cannot close remain in
-the order of the program: postconditions at each `pure`, and unsolved side conditions where they
-arise.
+`@[wram_arith]` layout definitions, the `@[region_simps]` region definitions and local
+definitions. The goals it cannot close remain in the order of the program: postconditions at each
+`pure`, and unsolved side conditions where they arise.
 
 ## Usage
 
@@ -76,14 +78,22 @@ far and returns the body's safety predicate and its triple, and the last derives
 postcondition. `framed_triple` closes the step's address, region and word-size conditions and its
 cost, and leaves the postcondition of the step.
 
+Given facts, as in `framed_triple [h₁, h₂]`, the walk rewrites the program with them by
+`simp only` before each step, so that a value read mid-walk takes the form a later call's triple
+expects and a conditional that an earlier result decides is settled without walking its dead
+branch.
+
 ## Main results
 
 * `Cslib.DataStructure.Memory.FramedTriple.iterate`: bounded iteration with the loop's safety
   predicate.
 * `Cslib.DataStructure.Memory.FramedTriple.iterate_sum`: bounded iteration whose step `k` costs
   `cost k`, for a total of `∑ k ∈ Finset.range n, cost k`.
-* `Cslib.DataStructure.Memory.FramedTriple.iterate_potential`: bounded iteration amortized by a
-  potential `Φ` of the step index, for a total of `Φ 0 + B * n`.
+* `Cslib.DataStructure.Memory.FramedTriple.iterate_state_potential`: bounded iteration amortized
+  by a potential `Φ k a t` of the step index, loop value and state, for a total of
+  `Φ 0 a₀ s + B * n`; each step's postcondition bounds its cost by the potential drop.
+* `Cslib.DataStructure.Memory.FramedTriple.iterate_potential`: the same with a potential `Φ` of the
+  step index only, for a total of `Φ 0 + B * n`.
 * `Cslib.DataStructure.Memory.FramedTriple.call`, `Cslib.DataStructure.Memory.FramedTriple.call_eq`,
   `Cslib.DataStructure.Memory.FramedTriple.seq`,
   `Cslib.DataStructure.Memory.FramedTriple.call_eq_tail`: calling a sub-program through its triple.
@@ -105,10 +115,12 @@ cost, and leaves the postcondition of the step.
 ## Main definitions
 
 * `region_omega`: closes address, region and word-size side conditions; `region_prune` clears the
-  hypotheses that are not plain arithmetic before it calls the arithmetic closers.
+  hypotheses that are not plain arithmetic and `region_simp` rewrites membership with the simp set
+  `region_simps` before it calls the arithmetic closers.
 * `framed_triple_step`, `framed_triple`, `framed_walk`, `framed_close`: one structural step, the
   walk of a `do` block, the walk that leaves every postcondition to the author, and the closer of
-  the goals the walk leaves.
+  the goals the walk leaves. The first three take an optional list of facts that rewrite the
+  program before each step.
 
 The rules and tactics are original infrastructure over the existing memory clients.
 -/
@@ -223,26 +235,27 @@ theorem iterate {δ σ : Type} {body : δ × σ → Prog σ} {safe : ℕ → δ 
     a₀ s ⟨h₀, Modifies.refl S s⟩
   exact ⟨hsafe, h.mono le_rfl fun a t ⟨hi, hm⟩ => hpost a t hi hm⟩
 
-/-- **Bounded iteration with varying step costs.** As `FramedTriple.iterate`, but step `k` meets a
-framed triple of cost `cost k`, and the loop costs `∑ k ∈ Finset.range n, cost k`. -/
-theorem iterate_sum {δ σ : Type} {body : δ × σ → Prog σ} {safe : ℕ → δ × σ → State → Prop}
-    {d : δ} {n : ℕ} {a₀ : σ} {Q : σ → State → Prop} (cost : ℕ → ℕ)
-    (inv : ℕ → σ → State → Prop) (h₀ : inv 0 a₀ s)
+/-- **Bounded iteration amortized by a potential of the loop state.** As `FramedTriple.iterate`,
+but step `k`, run from `a` and `t`, meets a framed triple of some cost `c'` whose postcondition
+gives the next invariant together with `c' + Φ (k + 1) a' t' ≤ Φ k a t + B` at the result `a'` and
+state `t'` it reaches. The loop costs `Φ 0 a₀ s + B * n`. -/
+theorem iterate_state_potential {δ σ : Type} {body : δ × σ → Prog σ}
+    {safe : ℕ → δ × σ → State → Prop} {d : δ} {n B : ℕ} {a₀ : σ} {Q : σ → State → Prop}
+    (Φ : ℕ → σ → State → ℕ) (inv : ℕ → σ → State → Prop) (h₀ : inv 0 a₀ s)
     (hstep : ∀ k < n, ∀ a t, inv k a t → Memory.Modifies S s t →
-      safe w (d, a) t ∧ FramedTriple w t (body (d, a)) (cost k) S (inv (k + 1)))
+      safe w (d, a) t ∧ ∃ c', FramedTriple w t (body (d, a)) c' S fun a' t' =>
+        inv (k + 1) a' t' ∧ c' + Φ (k + 1) a' t' ≤ Φ k a t + B)
     (hpost : ∀ a t, inv n a t → Memory.Modifies S s t → Q a t) :
     iterationSafe body safe w d n a₀ s ∧
-      FramedTriple w s (Realization.iterate body d n a₀) (∑ k ∈ Finset.range n, cost k) S Q := by
-  obtain ⟨hsafe, hv, hc, hm, hi, hm'⟩ := iterate_potential_spec body safe w d 0 n
-    (fun k a t => inv k a t ∧ Memory.Modifies S s t) (fun k _ _ => ∑ j ∈ Finset.Ico k n, cost j) S
+      FramedTriple w s (Realization.iterate body d n a₀) (Φ 0 a₀ s + B * n) S Q := by
+  obtain ⟨hsafe, hv, hc, hm, hi, hm'⟩ := iterate_potential_spec body safe w d B n
+    (fun k a t => inv k a t ∧ Memory.Modifies S s t) Φ S
     (fun k hk a t ⟨hi, hm⟩ => by
-      obtain ⟨hs, hft⟩ := hstep k hk a t hi hm
-      obtain ⟨hv, hc, hm', hi'⟩ := framedTriple_iff_realization.mp hft
-      refine ⟨hs, hv, ?_, hm', hi', hm.trans hm'⟩
-      rw [Finset.sum_eq_sum_Ico_succ_bot hk]; omega)
+      obtain ⟨hs, c', hft⟩ := hstep k hk a t hi hm
+      obtain ⟨hv, hc, hm', hi', hle⟩ := framedTriple_iff_realization.mp hft
+      exact ⟨hs, hv, by omega, hm', hi', hm.trans hm'⟩)
     a₀ s ⟨h₀, Modifies.refl S s⟩
-  exact ⟨hsafe, framedTriple_iff_realization.mpr
-    ⟨hv, by simpa using hc, hm, hpost _ _ hi hm'⟩⟩
+  exact ⟨hsafe, framedTriple_iff_realization.mpr ⟨hv, by omega, hm, hpost _ _ hi hm'⟩⟩
 
 /-- **Bounded iteration amortized by a potential of the step index.** As
 `FramedTriple.iterate`, but step `k` meets a framed triple of some cost `c'` with
@@ -255,15 +268,24 @@ theorem iterate_potential {δ σ : Type} {body : δ × σ → Prog σ}
         FramedTriple w t (body (d, a)) c' S (inv (k + 1)))
     (hpost : ∀ a t, inv n a t → Memory.Modifies S s t → Q a t) :
     iterationSafe body safe w d n a₀ s ∧
-      FramedTriple w s (Realization.iterate body d n a₀) (Φ 0 + B * n) S Q := by
-  obtain ⟨hsafe, hv, hc, hm, hi, hm'⟩ := iterate_potential_spec body safe w d B n
-    (fun k a t => inv k a t ∧ Memory.Modifies S s t) (fun k _ _ => Φ k) S
-    (fun k hk a t ⟨hi, hm⟩ => by
-      obtain ⟨hs, c', hle, hft⟩ := hstep k hk a t hi hm
-      obtain ⟨hv, hc, hm', hi'⟩ := framedTriple_iff_realization.mp hft
-      exact ⟨hs, hv, by omega, hm', hi', hm.trans hm'⟩)
-    a₀ s ⟨h₀, Modifies.refl S s⟩
-  exact ⟨hsafe, framedTriple_iff_realization.mpr ⟨hv, by omega, hm, hpost _ _ hi hm'⟩⟩
+      FramedTriple w s (Realization.iterate body d n a₀) (Φ 0 + B * n) S Q :=
+  iterate_state_potential (fun k _ _ => Φ k) inv h₀ (fun k hk a t hi hm =>
+    let ⟨hs, c', hle, hft⟩ := hstep k hk a t hi hm
+    ⟨hs, c', hft.mono le_rfl fun _ _ h => ⟨h, hle⟩⟩) hpost
+
+/-- **Bounded iteration with varying step costs.** As `FramedTriple.iterate`, but step `k` meets a
+framed triple of cost `cost k`, and the loop costs `∑ k ∈ Finset.range n, cost k`. -/
+theorem iterate_sum {δ σ : Type} {body : δ × σ → Prog σ} {safe : ℕ → δ × σ → State → Prop}
+    {d : δ} {n : ℕ} {a₀ : σ} {Q : σ → State → Prop} (cost : ℕ → ℕ)
+    (inv : ℕ → σ → State → Prop) (h₀ : inv 0 a₀ s)
+    (hstep : ∀ k < n, ∀ a t, inv k a t → Memory.Modifies S s t →
+      safe w (d, a) t ∧ FramedTriple w t (body (d, a)) (cost k) S (inv (k + 1)))
+    (hpost : ∀ a t, inv n a t → Memory.Modifies S s t → Q a t) :
+    iterationSafe body safe w d n a₀ s ∧
+      FramedTriple w s (Realization.iterate body d n a₀) (∑ k ∈ Finset.range n, cost k) S Q := by
+  simpa using iterate_potential (B := 0) (fun k => ∑ j ∈ Finset.Ico k n, cost j) inv h₀
+    (fun k hk a t hi hm => ⟨(hstep k hk a t hi hm).1, cost k,
+      (Finset.sum_eq_sum_Ico_succ_bot hk cost).ge, (hstep k hk a t hi hm).2⟩) hpost
 
 /-- Allocate a dirty block of `k` cells at a frontier `fr` known by an equation, then continue
 from the enlarged state with the block `⟨fr, k⟩`. Stating the frontier as `fr` avoids rewriting a
@@ -363,36 +385,78 @@ elab (name := regionPrune) "region_prune" : tactic => liftMetaTactic1 fun g => g
       unless ← isPlainArith d.type do drop := drop.push d.fvarId
   g.tryClearMany drop
 
+/-- The local definitions that `region_simp` unfolds: all of them except a definition whose type
+is a structure other than `Set` and `Fin` (a memory state, a record) and whose value is neither a
+constructor application nor written out in `types` or in another local definition. Unfolding such
+a definition, as a `set t := …` naming the state after a call, copies a large term into every fact
+that names it, while `omega` reads `t.frontier` and the copy alike as an unknown. -/
+private def regionLets (types : Array Expr) : MetaM FVarIdSet := do
+  let env ← getEnv
+  let lets ← ((← getLCtx).foldl (init := #[]) fun acc d =>
+    if d.isImplementationDetail || !d.isLet then acc else acc.push d).mapM fun d =>
+    return (d, ← instantiateMVars d.value)
+  let mut out : FVarIdSet := {}
+  for (d, value) in lets do
+    let unfold ← do
+      let .const name _ := (← whnfR (← instantiateMVars d.type)).getAppFn | pure true
+      if !isStructure env name || isClass env name || name == ``Set || name == ``Fin then
+        pure true
+      else if ← isConstructorApp (← whnfCore value) then pure true
+      else
+        pure (types.any value.occurs ||
+          lets.any fun (d', v') => d'.fvarId != d.fvarId && value.occurs v')
+    if unfold then out := out.insert d.fvarId
+  return out
+
+/-- Rewrite the goal and the propositional hypotheses with the simp set `region_simps` (interval
+membership and the region definitions of a development), unfolding the local definitions that
+`regionLets` selects, with no default simprocs. It never fails. -/
+elab (name := regionSimp) "region_simp" : tactic => liftMetaTactic fun g => g.withContext do
+  let hyps ← g.getNondepPropHyps
+  let types ← (#[← g.getType] ++ (← hyps.mapM (·.getType))).mapM instantiateMVars
+  let lets ← regionLets types
+  let some ext ← getSimpExtension? `region_simps
+    | throwError "region_simp: the simp set `region_simps` is not registered"
+  let thms := lets.foldl (init := ({} : SimpTheorems)) fun thms x => thms.addLetDeclToUnfold x
+  let ctx ← Simp.mkContext (config := { failIfUnchanged := false })
+    (simpTheorems := #[thms, ← ext.getTheorems])
+    (congrTheorems := ← getSimpCongrTheorems)
+  let ctx := ctx.setZetaDeltaSet lets {}
+  match ← simpGoal g ctx #[] (fvarIdsToSimp := hyps) with
+  | (none, _) => return []
+  | (some (_, g), _) => return [g]
+
 end Cslib.WordRAM.Realization.FramedLoop
 
 end
+
+attribute [region_simps] Set.mem_Ico Set.mem_Iio Set.mem_Ici Set.mem_union Set.mem_insert_iff
+  Set.mem_singleton_iff Set.mem_ofPred_eq Set.mem_univ Set.mem_empty_iff_false or_true true_or
 
 namespace Cslib.WordRAM.Realization.FramedLoop
 
 /-- Close an address, region or word-size side condition: `a < s.frontier`, `a ∈ S`, `a ∉ S`,
 `S ⊆ T` for regions built from `Set.Ico`, `∪`, `insert`, singletons and set-builder intervals, or
 `Fits w v`. It keeps only the plain arithmetic hypotheses (`region_prune`), unfolds interval
-membership, structure projections and local `let` definitions (so a region may be named by a
-`let`), and closes the goal by `omega`, by `fits`, or by
-`wram_omega` over the `@[wram_arith]` layout definitions and the local definitions in context. -/
+membership, the region definitions tagged `@[region_simps]`, structure projections and local `let`
+definitions (so a region may be named by a `let`) other than a memory state or record named by a
+`set` (`region_simp`), and closes the goal by `omega`, by `fits`, or by `wram_omega` over the
+`@[wram_arith]` layout definitions and the local definitions in context. A goal `S ⊆ T` is
+introduced first. -/
 macro (name := regionOmega) "region_omega" : tactic => `(tactic|
   first
   | assumption
+  | (intro _ _
+     region_prune
+     region_simp <;>
+     first
+     | omega
+     | wram_omega_silent)
   | (region_prune
-     (try simp +zetaDelta only [Set.mem_Ico, Set.mem_Iio, Set.mem_Ici, Set.mem_union,
-       Set.mem_insert_iff, Set.mem_singleton_iff, Set.mem_ofPred_eq, Set.mem_univ,
-       Set.mem_empty_iff_false, or_true, true_or] at *) <;>
+     region_simp <;>
      first
      | omega
      | fits
-     | wram_omega_silent)
-  | (intro _ _
-     region_prune
-     (try simp +zetaDelta only [Set.mem_Ico, Set.mem_Iio, Set.mem_Ici, Set.mem_union,
-       Set.mem_insert_iff, Set.mem_singleton_iff, Set.mem_ofPred_eq, Set.mem_univ,
-       Set.mem_empty_iff_false, or_true, true_or] at *) <;>
-     first
-     | omega
      | wram_omega_silent))
 
 /-- A primitive step of `framed_triple_step`: a read, write, allocation or return, with its side
@@ -422,8 +486,24 @@ framed triple for it in the local context (`FramedTriple.call_eq` when the tripl
 result and final state, `FramedTriple.seq` otherwise, and `FramedTriple.call_eq_tail` for a call
 in tail position); then conditionals; and only then a
 primitive rule up to unfolding of definitions, which enters a sub-program that has no triple in
-context. Side conditions are tried with `region_omega` and left open otherwise. -/
-macro (name := framedTripleStep) "framed_triple_step" : tactic => `(tactic|
+context. Side conditions are tried with `region_omega` and left open otherwise.
+
+`framed_triple_step [h₁, …, hₙ]` first rewrites the program of a `Memory.FramedTriple` goal by
+`simp only [↓reduceIte, ↓reduceDIte, h₁, …, hₙ]` and counts that as the step when it changes the
+program; otherwise it takes the structural step. The facts rewrite a value read earlier into the
+form that a later call's triple or a later bound uses, and settle each conditional that they decide,
+so that the dead branch is not walked. Only the program is rewritten, never the state or the
+postcondition. -/
+syntax (name := framedTripleStep) "framed_triple_step" (" [" Lean.Parser.Tactic.simpLemma,* "]")? :
+  tactic
+
+macro_rules
+  | `(tactic| framed_triple_step [$hs,*]) => `(tactic|
+    first
+    | (guard_target =~ Cslib.DataStructure.Memory.FramedTriple _ _ _ _ _ _
+       fail_if_no_progress conv => arg 3; simp only [↓reduceIte, ↓reduceDIte, $hs,*])
+    | framed_triple_step)
+  | `(tactic| framed_triple_step) => `(tactic|
   first
   | with_reducible framed_triple_prim
   | (eapply Cslib.DataStructure.Memory.FramedTriple.call_eq
@@ -461,21 +541,33 @@ synthesized and compared with the stated bound at the end by `omega`; side condi
 with `region_omega`; postconditions are tried with `framed_close`, and the remaining goals are left
 to the author in the order of the program. A sub-program call is taken through a triple for it in
 the local context; a call whose continuation needs the sub-program's postcondition at an arbitrary
-result is composed with `FramedTriple.call` by hand. -/
-macro (name := framedTriple) "framed_triple" : tactic => `(tactic|
+result is composed with `FramedTriple.call` by hand.
+
+`framed_triple [h₁, …, hₙ]` walks with `framed_triple_step [h₁, …, hₙ]`: before each step the
+program is rewritten by `simp only` with the facts, so that a value read mid-walk takes the form a
+later call's triple expects and a conditional that an earlier result decides loses its dead
+branch. -/
+syntax (name := framedTriple) "framed_triple" (" [" Lean.Parser.Tactic.simpLemma,* "]")? : tactic
+
+macro_rules
+  | `(tactic| framed_triple $[[$hs,*]]?) => `(tactic|
   focus
     eapply Cslib.DataStructure.Memory.FramedTriple.mono (hQ := fun _ _ => id)
-    on_goal 1 => (try dsimp only); repeat' framed_triple_step
+    on_goal 1 => (try dsimp only); repeat' framed_triple_step $[[$hs,*]]?
     all_goals try framed_close)
 
 /-- `framed_triple` without its attempts on the postconditions: walk the `do` block with
 `framed_triple_step`, compare the synthesized cost with the stated bound by `omega`, and leave every
 postcondition to the author. Use it when the postconditions are large invariants, on which even
-failing closers cost time. -/
-macro (name := framedWalk) "framed_walk" : tactic => `(tactic|
+failing closers cost time. `framed_walk [h₁, …, hₙ]` rewrites the program with the facts before
+each step, as `framed_triple [h₁, …, hₙ]` does. -/
+syntax (name := framedWalk) "framed_walk" (" [" Lean.Parser.Tactic.simpLemma,* "]")? : tactic
+
+macro_rules
+  | `(tactic| framed_walk $[[$hs,*]]?) => `(tactic|
   focus
     eapply Cslib.DataStructure.Memory.FramedTriple.mono (hQ := fun _ _ => id)
-    on_goal 1 => (try dsimp only); repeat' framed_triple_step
+    on_goal 1 => (try dsimp only); repeat' framed_triple_step $[[$hs,*]]?
     on_goal -1 => omega)
 
 end Cslib.WordRAM.Realization.FramedLoop

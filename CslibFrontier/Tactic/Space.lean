@@ -19,9 +19,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 `space` proves a `ComputableInSpace` goal by the existing budget-preserving `fun_prop` rules.
 `space [f, g]` first unfolds `f` and then `g` in the goal, as `unfold f g` and `polytime [f, g]`
 do: every occurrence in the goal is unfolded before the search, and a name that does not occur
-at its turn is an error. Every form then runs the preparation shared with `polytime`, `ppt` and
-`logspace` (`Cslib.Tactic.prepareCertificateGoal`): it inlines literal `let`s in the goal and
-local encoding `let`s, and adds the certificates stored in local structures as local facts.
+at its turn is an error. Every form then runs the preparation shared with `polytime`, `ppt`,
+`logspace` and `degree` (`Cslib.Tactic.prepareCertificateGoal`): it inlines literal `let`s in the
+goal and local encoding `let`s, and adds the certificates stored in local structures as local facts.
 The discharger handles reflexive bounds and sums of terms covered by the given budget. Supply
 other size inequalities and iteration invariants explicitly.
 
@@ -35,10 +35,10 @@ encoding and budget. In particular, a Savitch callback is linear-space in the st
 while a separate invariant bounds that state's length by a quadratic logarithm.
 
 During the search, `space` does not unfold a primitive encoding, a definition whose body is an
-embedding `⟨fun a => …, _⟩` into `List Bool` such as `encPair`, `encList` or `encFinEnum`.
-Definitions that merely name an encoding, such as `encTuple := encPair …` or
+embedding `⟨fun a => …, _⟩` into `List Bool` such as `encProd`, `encList` or `encFinEnum`.
+Definitions that merely name an encoding, such as `encTuple := encProd …` or
 `encLab := encFinEnum Label`, still unfold. Two different primitive encodings are therefore never
-unified by unfolding both: without this, matching `encPair ?e₁ ?e₂` against `encFinEnum (A × B)`
+unified by unfolding both: without this, matching `encProd ?e₁ ?e₂` against `encFinEnum (A × B)`
 evaluates the enumeration of `A × B` until `maximum recursion depth`, and nested pair encodings
 fail exponentially slowly. Nor does it unfold `decide`, which would evaluate the decision
 procedure of a condition that a rule does not match. Side conditions are first tried with
@@ -60,23 +60,6 @@ which on a long condition chain can cost several times a hand-written proof.
 public meta section
 
 open Lean Meta Elab Tactic Turing.MultiTapeTM
-
-/-- Whether `e`, under binders, `let`s and metadata, is an embedding `⟨_, _⟩ : α ↪ List Bool`. -/
-private partial def isEncodingBody (e : Expr) : Bool :=
-  match e.consumeMData with
-  | .lam _ _ b _ | .letE _ _ _ b _ => isEncodingBody b
-  | e => e.isAppOfArity ``Function.Embedding.mk 4 &&
-      (e.getArg! 1).isAppOfArity ``List 1 && (e.getArg! 1).appArg!.isConstOf ``Bool
-
-/-- The unfolding predicate of `space`: the usual one, except that primitive encodings stay
-folded. -/
-private def spaceCanUnfold (cfg : Config) (info : ConstantInfo) : CoreM Bool := do
-  if info.name == ``Decidable.decide then return false
-  if let .defnInfo d := info then
-    if isEncodingBody d.value then return false
-  match cfg.canUnfoldPredicateConfig with
-  | .default => canUnfoldDefault cfg info
-  | .atMatcher => canUnfoldAtMatcher cfg info
 
 /-- Whether `e`, the value of a budget at a point, is visibly arithmetic: a sum, a product, a
 power, a logarithm or a numeral, after unfolding reducible definitions and local `let`s. -/
@@ -264,7 +247,7 @@ elab_rules : tactic
         within the goal's budget. Supply a certificate for each local routine, unfold a program \
         definition with `space [f]`, and supply a nontrivial input-length allowance \
         `(fun a => (encIn a).length) ≼ S` as a hypothesis." do
-      withCanUnfoldPred spaceCanUnfold do
+      withCanUnfoldPred (Cslib.Tactic.canUnfoldWithoutPrimitiveEncodings #[``Decidable.decide]) do
         let funProp ← `(tactic| fun_prop (config := { maxSteps := 256 })
           (disch := space_discharge))
         let s ← saveState

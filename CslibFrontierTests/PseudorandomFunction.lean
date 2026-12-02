@@ -5,11 +5,12 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomOracle
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomizedPrefixFree
 import CslibFrontier.Tactic.PPT
 
 namespace CslibFrontierTests.PseudorandomFunction
 
-open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+open Cslib Cslib.Crypto Cslib.Crypto.PRF Cslib.Probability Turing.MultiTapeTM
 
 -- The parameterized predicate has concrete uniform witnesses with unbounded auxiliary input.
 example : IsOraclePPT (Operation := Unit) encBits (fun n word =>
@@ -64,5 +65,40 @@ example : ¬ PseudorandomFunction (fun _ _ => []) := by
   intro h
   have := h.length_eq [false] [false] rfl
   simp at this
+
+-- Appending an independent random suffix to one-bit messages is prefix-free on that domain,
+-- including at security parameter zero, where the empty message would encode to the empty word.
+example {F : List Bool → List Bool → List Bool}
+    (hF : PrefixFreePseudorandomFunctionOn (fun n q => q.length == 1 + n) id F) :
+    Game.Indistinguishable
+      (fun A n => ProbComp.eval (randomizedPrecompositionRealGame BitString.sampleList
+        (fun _ q => q.length == 1) (fun _ key q => q ++ key) F A n))
+      (fun A n => ProbComp.eval (prfIdealGameOn (fun _ q => q.length == 1) id A n))
+      (IsOraclePPT (Operation := Unit) encBool) := by
+  refine randomizedPrecomposition_indistinguishable (ε := fun _ => 0)
+    (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) ?_ ?_ negligible_zero hF
+  · intro n
+    refine ⟨fun key msg => ?_, fun a b hne => ?_⟩
+    · have hm := beq_iff_eq.mp msg.property
+      intro hn
+      have hlen := congrArg List.length hn
+      simp [hm] at hlen
+    · have ha := beq_iff_eq.mp a.property
+      have hb := beq_iff_eq.mp b.property
+      have hempty : {key : List Bool |
+          PrefixCompatible (a.val ++ key) (b.val ++ key)} = ∅ := by
+        apply Set.eq_empty_iff_forall_notMem.mpr
+        intro key hcompat
+        have hlen : (a.val ++ key).length = (b.val ++ key).length := by simp [ha, hb]
+        have heq := hcompat.elim (fun h => h.eq_of_length hlen)
+          (fun h => (h.eq_of_length hlen.symm).symm)
+        exact hne (Subtype.ext (List.append_cancel_right heq))
+      rw [hempty]
+      simp
+  · intro n key hk q hq
+    have hkey : key.length = n :=
+      BitString.length_of_mem_support_uniformList (by simpa only [BitString.eval_sampleList]
+        using hk)
+    simp [beq_iff_eq.mp hq, hkey]
 
 end CslibFrontierTests.PseudorandomFunction

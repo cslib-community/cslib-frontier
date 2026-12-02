@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Algebra.MvPolynomial.Eval
 public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import Lean.Elab.Tactic.Omega
 
 /-!
@@ -67,16 +68,9 @@ private theorem target_degree (ell : ℕ) (j : Fin n → ℕ) :
 theorem numerator_degree {ell : ℕ} (r : Fin n → MvPolynomial (Fin n) S)
     (hr : ∀ i, (r i).totalDegree < ell) (v : MvPolynomial (Fin n) S) (j : Fin n → ℕ) :
     (v * ∏ i, r i ^ j i).totalDegree ≤ v.totalDegree + (ell - 1) * (∑ i, j i) := by
-  have hprod : (∏ i, r i ^ j i).totalDegree ≤ ∑ i, j i * (ell - 1) := by
-    apply (MvPolynomial.totalDegree_finsetProd Finset.univ (fun i => r i ^ j i)).trans
-    apply Finset.sum_le_sum
-    intro i _
-    exact (MvPolynomial.totalDegree_pow (r i) (j i)).trans
-      (Nat.mul_le_mul_left (j i) (by have := hr i; omega))
-  calc
-    _ ≤ v.totalDegree + (∏ i, r i ^ j i).totalDegree := MvPolynomial.totalDegree_mul _ _
-    _ ≤ v.totalDegree + ∑ i, j i * (ell - 1) := Nat.add_le_add_left hprod _
-    _ = _ := by rw [← Finset.sum_mul]; congr 1; exact Nat.mul_comm _ _
+  refine (totalDegree_mul_le le_rfl <| totalDegree_finsetProd_le fun i _ =>
+    totalDegree_pow_le (Nat.le_sub_one_of_lt (hr i))).trans_eq ?_
+  rw [← Finset.sum_mul, Nat.mul_comm]
 
 /-- The total-degree decrease bounds every contributing geometric-series index. -/
 theorem term_eq_zero_of_degree_lt {ell : ℕ} (hell : 1 ≤ ell)
@@ -132,13 +126,10 @@ theorem residue_eq_truncated {ell B : ℕ} (hell : 1 ≤ ell)
 theorem residue_add {ell : ℕ} (hell : 1 ≤ ell)
     (r : Fin n → MvPolynomial (Fin n) S) (hr : ∀ i, (r i).totalDegree < ell)
     (v w : MvPolynomial (Fin n) S) : residue ell r (v + w) = residue ell r v + residue ell r w := by
-  let B := v.totalDegree + w.totalDegree
-  have hv : v.totalDegree ≤ B := by dsimp [B]; omega
-  have hw : w.totalDegree ≤ B := by dsimp [B]; omega
-  have ha : (v + w).totalDegree ≤ B :=
-    (MvPolynomial.totalDegree_add v w).trans (max_le hv hw)
-  rw [residue_eq_truncated hell r hr (v + w) ha,
-    residue_eq_truncated hell r hr v hv, residue_eq_truncated hell r hr w hw, map_add]
+  rw [residue_eq_truncated hell r hr (v + w)
+      (totalDegree_add_le (le_max_left ..) (le_max_right ..)),
+    residue_eq_truncated hell r hr v (le_max_left ..),
+    residue_eq_truncated hell r hr w (le_max_right ..), map_add]
 
 theorem residue_smul {ell : ℕ} (hell : 1 ≤ ell)
     (r : Fin n → MvPolynomial (Fin n) S) (hr : ∀ i, (r i).totalDegree < ell)

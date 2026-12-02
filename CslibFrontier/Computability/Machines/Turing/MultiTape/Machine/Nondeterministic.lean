@@ -64,6 +64,19 @@ take the action selected by either coin. -/
 def toNTM (machine : MultiTapePTM k Symbol State) : MultiTapeNTM k Symbol State :=
   machine.branches.toNTM
 
+/-- The nondeterministic view of a deterministic machine run as a fair-coin machine is the
+deterministic machine itself. -/
+theorem toNTM_ofDeterministic (tm : MultiTapeTM k Bool State) :
+    (ofDeterministic tm : MultiTapePTM k Bool State).toNTM = tm.toMultiTapeNTM := by
+  cases tm with
+  | mk ntm det =>
+  simp only [toNTM, branches, MultiTapeMachine.toNTM, ofDeterministic]
+  congr with q s w a : 4
+  simp only [Set.mem_range, exists_const]
+  apply propext
+  rw [eq_comm, Equiv.symm_apply_eq]
+  exact eq_comm.trans (MultiTapeTM.tr_iff (tm := ⟨ntm, det⟩)).symm
+
 variable (machine : MultiTapePTM k Symbol State)
 
 /-- The nondeterministic machine starts where the fair-coin table does. -/

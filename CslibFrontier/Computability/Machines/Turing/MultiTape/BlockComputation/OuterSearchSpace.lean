@@ -58,7 +58,7 @@ theorem caller_encoding_le (N G guess : ℕ) (result : Option Bool) (hguess : gu
   have hr : (encOption encBool result).length ≤ 2 := by
     cases result <;> simp only [encOption_none, encOption_some, List.length_nil,
       List.length_cons, encBool_apply] <;> omega
-  simp only [encCaller, length_encPair, callerSpace]
+  simp only [encCaller, length_encProd, callerSpace]
   omega
 
 /-- Every physical clock of a bounded candidate call charges its suspended caller and callee. -/

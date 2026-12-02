@@ -11,6 +11,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.CNF.PCR
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Composition
 import CslibFrontier.Foundations.Data.MvPolynomial.CoefficientDegree
 import CslibFrontier.Foundations.Data.MvPolynomial.Support
+import CslibFrontier.Tactic.CircuitBound
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Tactic.Ring
 
@@ -57,6 +58,9 @@ public section
 namespace Cslib.Logic.PL
 
 open MvPolynomial
+
+attribute [local circuit_bound] card_support_add_le totalDegree_add totalDegree_mul
+  totalDegree_X_le
 
 variable {V R : Type*} [DecidableEq V] [CommRing R]
 
@@ -135,28 +139,15 @@ theorem PC.IsProof.exists_toPCRPoly_resolvent
     heq ▸ hsum.linear 1 (-1) List.mem_cons_self (List.mem_cons_of_mem _ hq)
   have hMsize : M.support.card ≤ 1 := d.card_support_toPCRPoly_le
   have hMdeg : M.totalDegree ≤ d.width := d.totalDegree_toPCRPoly_le
-  have hbounds (sign : Bool) :
-      (X (v, sign) * M).support.card ≤ 1 ∧ (X (v, sign) * M).totalDegree ≤ d.width + 1 := by
-    refine ⟨by simpa only [support_X_mul, Finset.card_map] using hMsize,
-      (totalDegree_mul _ _).trans ?_⟩
-    rw [Nat.add_comm (X (v, sign) : MvPolynomial (Literal V) R).totalDegree]
-    exact Nat.add_le_add hMdeg (totalDegree_X_le _)
-  obtain ⟨hasize, hadeg⟩ := hbounds false
-  obtain ⟨hbsize, hbdeg⟩ := hbounds true
-  have hsumsize : (a + b).support.card ≤ 2 :=
-    (card_support_add_le a b).trans (Nat.add_le_add hasize hbsize)
-  have hsumdeg : (a + b).totalDegree ≤ d.width + 1 :=
-    (totalDegree_add _ _).trans (max_le hadeg hbdeg)
   have hcsize := PCR.card_support_complementAxiom_le (R := R) v
   have hcdeg := PCR.totalDegree_complementAxiom_le (R := R) v
   simp only [Finset.card_insert_of_notMem hposS, Finset.card_insert_of_notMem hnegS, hS]
     at hs₁ hs₂ hd₁ hd₂
-  refine ⟨M :: (a + b) :: ms₃, hfinal, fun p hp => ?_, List.mem_cons_self, ?_, ?_⟩
-  · exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _
-      (hls₃ (List.mem_cons_of_mem _ (hls₂ (hls₁ hp)))))
-  · have hmul := Nat.mul_le_mul_left (S.card + 1) hcsize
-    simp only [base, PC.size_cons, hS] at hs₃ hmul ⊢; omega
-  · simp only [base, PC.degree_cons, hS] at hd₃ ⊢; omega
+  refine ⟨M :: (a + b) :: ms₃, hfinal, fun p hp => ?_, List.mem_cons_self,
+    by circuit_bound [PC.size_cons, base, a, b, support_X_mul, Finset.card_map, hS],
+    by circuit_bound [PC.degree_cons, base, a, b, hS]⟩
+  exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _
+    (hls₃ (List.mem_cons_of_mem _ (hls₂ (hls₁ hp)))))
 
 variable [Fintype V]
 

@@ -38,6 +38,7 @@ import CslibFrontier.Probability.BitString.UniformSplit
 import CslibFrontier.Probability.DDGTree.Rejection
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
 
@@ -155,42 +156,35 @@ private theorem lt_sampleZRadius_sub_one (inp : SampleZInput) (hsSq : 0 < inp.sS
   have hden_r : (0 : ℝ) < (inp.sSq.den : ℝ) := by exact_mod_cast hden_pos
   have hsq_lt :
       ((inp.tail : ℝ) * Real.sqrt (inp.sSq : ℝ)) ^ 2 < ((Nat.sqrt m + 1 : ℕ) : ℝ) ^ 2 := by
-    have h1 := sampleZRadius_target_sq inp hsSq
     have h2 : ((inp.tail ^ 2 * inp.sSq.num.natAbs : ℕ) : ℝ) / (inp.sSq.den : ℝ) < (m : ℝ) + 1 := by
       rw [div_lt_iff₀' hden_r]
       exact_mod_cast Nat.lt_mul_div_succ (inp.tail ^ 2 * inp.sSq.num.natAbs) hden_pos
-    have h3 : (m : ℝ) + 1 ≤ ((Nat.sqrt m + 1 : ℕ) : ℝ) ^ 2 := by exact_mod_cast Nat.lt_succ_sqrt' m
-    linarith only [h1, h2, h3]
+    cast_linarith only [sampleZRadius_target_sq inp hsSq, h2, Nat.lt_succ_sqrt' m]
   have hlt : (inp.tail : ℝ) * Real.sqrt (inp.sSq : ℝ) < ((Nat.sqrt m + 1 : ℕ) : ℝ) :=
     lt_of_pow_lt_pow_left₀ 2 (Nat.cast_nonneg _) hsq_lt
-  have hR : (sampleZRadius inp : ℝ) - 1 = ((Nat.sqrt m + 1 : ℕ) : ℝ) := by
-    unfold sampleZRadius; push_cast; ring
-  linarith only [hlt, hR]
+  unfold sampleZRadius
+  cast_linarith only [hlt]
 
 private theorem sampleZRadius_le (inp : SampleZInput) (hsSq : 0 < inp.sSq) :
     (sampleZRadius inp : ℝ) ≤ (inp.tail : ℝ) * Real.sqrt (inp.sSq : ℝ) + 2 := by
   set m : ℕ := (inp.tail ^ 2 * inp.sSq.num.natAbs) / inp.sSq.den
   have hden_r : (0 : ℝ) < (inp.sSq.den : ℝ) := by exact_mod_cast inp.sSq.den_pos
   have hsq_le : ((Nat.sqrt m : ℕ) : ℝ) ^ 2 ≤ ((inp.tail : ℝ) * Real.sqrt (inp.sSq : ℝ)) ^ 2 := by
-    have h1 : ((Nat.sqrt m : ℕ) : ℝ) ^ 2 ≤ (m : ℝ) := by exact_mod_cast Nat.sqrt_le' m
     have h2 : (m : ℝ) ≤ ((inp.tail ^ 2 * inp.sSq.num.natAbs : ℕ) : ℝ) / (inp.sSq.den : ℝ) := by
       rw [le_div_iff₀ hden_r]
       exact_mod_cast Nat.div_mul_le_self (inp.tail ^ 2 * inp.sSq.num.natAbs) inp.sSq.den
-    linarith only [h1, h2, sampleZRadius_target_sq inp hsSq]
+    cast_linarith only [Nat.sqrt_le' m, h2, sampleZRadius_target_sq inp hsSq]
   have hle : (Nat.sqrt m : ℝ) ≤ (inp.tail : ℝ) * Real.sqrt (inp.sSq : ℝ) :=
     le_of_pow_le_pow_left₀ two_ne_zero (by positivity) hsq_le
   unfold sampleZRadius
-  push_cast
-  linarith only [hle]
+  cast_linarith only [hle]
 
 private theorem two_mul_sampleZRadius_add_one_le (inp : SampleZInput) (hsSq : 0 < inp.sSq)
     (hs1 : 1 ≤ Real.sqrt (inp.sSq : ℝ)) :
     ((2 * sampleZRadius inp + 1 : ℕ) : ℝ) ≤
       (2 * (inp.tail : ℝ) + 6) * Real.sqrt (inp.sSq : ℝ) := by
-  have hR := sampleZRadius_le inp hsSq
   rw [add_mul]
-  push_cast
-  linarith only [hR, hs1]
+  cast_linarith only [sampleZRadius_le inp hsSq, hs1]
 
 /-- Extra internal fixed-point guard bits for `sampleZWeightNum`. -/
 private def sampleZShift (tail prec : ℕ) : ℕ :=
@@ -341,11 +335,8 @@ private theorem finToInt_abs_sub_le (inp : SampleZInput) (hsSq : 0 < inp.sSq)
       (inp.tail : ℝ) * Real.sqrt (inp.sSq : ℝ) + 3 := by
   have hR := sampleZRadius_le inp hsSq
   have hfl := center_floor_bounds inp
-  have hi_le : (i.val : ℝ) ≤ 2 * (sampleZRadius inp : ℝ) := by
-    exact_mod_cast (by omega : i.val ≤ 2 * sampleZRadius inp)
   rw [finToInt, abs_le]
-  push_cast
-  constructor <;> linarith only [hR, hfl.1, hfl.2, hi_le, (Nat.cast_nonneg i.val : (0 : ℝ) ≤ _)]
+  constructor <;> cast_linarith only [hR, hfl.1, hfl.2, show i.val ≤ 2 * sampleZRadius inp by omega]
 
 private theorem abs_sampleZWeightNum_div_sub_gaussianWeight_le
     (inp : SampleZInput) (hsSq : 0 < inp.sSq) (hs1 : 1 ≤ Real.sqrt (inp.sSq : ℝ))
@@ -444,12 +435,10 @@ private theorem abs_sampleZWeightNum_div_sub_gaussianWeight_le
       gaussianWeight s ((x : ℝ) - (inp.center : ℝ))| ≤ (1 / 2 : ℝ) / (2 : ℝ) ^ inp.prec := by
     have hb_nat : 2 * (K * (4 * (qBits + 2) + 4)) ≤ 2 ^ shift := by
       simpa only [K, qBits, shift, Nat.mul_assoc] using sampleZShift_bound inp.tail inp.prec
-    have hb_r : 2 * ((K : ℝ) * (4 * ((qBits : ℝ) + 2) + 4)) ≤ (2 : ℝ) ^ shift := by
-      exact_mod_cast hb_nat
     have hbound : (K : ℝ) * (4 * ((qBits : ℝ) + 2) + 4) / (2 : ℝ) ^ qBits ≤
         (1 / 2 : ℝ) / (2 : ℝ) ^ inp.prec := by
       rw [div_le_div_iff₀ h2q_pos h2p_pos, h2q]
-      linarith only [mul_le_mul_of_nonneg_left hb_r h2p_pos.le]
+      cast_linarith only [Nat.mul_le_mul_left (2 ^ inp.prec) hb_nat]
     unfold gaussianWeight
     rw [← hKz]
     exact hexp_err.trans hbound
@@ -724,10 +713,8 @@ theorem closeTo_eval_sampleZ_discreteGaussian
     by_contra hlt
     push Not at hlt
     have hR := lt_sampleZRadius_sub_one inp hsSq
-    have hlow : cF - (R : ℤ) - 1 < x := Int.cast_lt (R := ℝ) |>.mp <| by
-      push_cast; linarith only [hfloor.1, hR, (abs_lt.mp hlt).1]
-    have hhigh : x < cF + (R : ℤ) + 1 := Int.cast_lt (R := ℝ) |>.mp <| by
-      push_cast; linarith only [hfloor.2, hR, (abs_lt.mp hlt).2]
+    have hlow : cF - (R : ℤ) - 1 < x := by cast_linarith only [hfloor.1, hR, (abs_lt.mp hlt).1]
+    have hhigh : x < cF + (R : ℤ) + 1 := by cast_linarith only [hfloor.2, hR, (abs_lt.mp hlt).2]
     refine hx (Finset.mem_image.mpr ⟨⟨(x - (cF - (R : ℤ))).toNat, by omega⟩, Finset.mem_univ _, ?_⟩)
     dsimp only [f, finToInt]
     omega
@@ -767,10 +754,9 @@ theorem closeTo_eval_sampleZ_discreteGaussian
     _ = ((2 * R + 1 : ℕ) : ℝ) / 2 ^ inp.prec := by simp [div_eq_mul_inv]
     _ ≤ T * s / 2 ^ inp.prec := by gcongr; exact two_mul_sampleZRadius_add_one_le inp hsSq hs1
   have hU_ge : s / 8 ≤ U := by
-    have hprec_r : 8 * T ≤ (2 : ℝ) ^ inp.prec := by dsimp only [T]; exact_mod_cast hprec
     have hdiff_le : T * s / 2 ^ inp.prec ≤ s / 8 := by
       rw [div_le_div_iff₀ (by positivity) (by norm_num)]
-      linarith only [mul_le_mul_of_nonneg_right hprec_r hs.le]
+      cast_nlinarith only [hprec, hs]
     have hsub : V - U ≤ ∑ i, |u i - v i| := by
       rw [← Finset.sum_sub_distrib]
       exact Finset.sum_le_sum fun i _ => (le_abs_self _).trans_eq (abs_sub_comm _ _)
@@ -799,8 +785,7 @@ theorem closeTo_eval_sampleZ_discreteGaussian
       have hk_pos : 0 < k := Nat.clog_pos Nat.one_lt_two hR1
       rw [← Nat.succ_pred_eq_of_pos hk_pos, pow_succ]
       omega
-    have hclog_r : (2 : ℝ) ^ k < 2 * ((2 * R + 1 : ℕ) : ℝ) := by exact_mod_cast hclog_lt
-    linarith only [hclog_r, two_mul_sampleZRadius_add_one_le inp hsSq hs1]
+    cast_linarith only [hclog_lt, two_mul_sampleZRadius_add_one_le inp hsSq hs1]
   have haccept_ge : 1 / (16 * T) ≤ U / 2 ^ k := calc
     1 / (16 * T) = (s / 8) / (2 * T * s) := by field_simp; ring
     _ ≤ U / 2 ^ k := div_le_div₀ (by positivity) hU_ge (by positivity) h2k_lt.le

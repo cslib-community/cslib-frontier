@@ -107,7 +107,7 @@ theorem traceLogarithmResidue_mem {p k t : α → ℕ}
 theorem traceExponentialCoefficient_mem (E : Decoder enc) {p D d : α → ℕ}
     {t : α × ℕ → ℕ} (hp : ComputableInPolyTime p enc encNat)
     (hD : ComputableInPolyTime D enc encNat) (hd : ComputableInPolyTime d enc encNat)
-    (ht : t ∈ CountingFunction a (encPair enc encNat) encNat) :
+    (ht : t ∈ CountingFunction a (encProd enc encNat) encNat) :
     (fun w => traceExponentialCoefficient (p w) (D w) (d w) (fun k => t (w, k))) ∈
       CountingFunction (max (a + 1) 3 + 2) enc encNat := by
   have hc := truncatedExponentialCoefficient_mem E hp hD (ComputableInPolyTime.binary_sub' hD hd)

@@ -155,8 +155,8 @@ seed length `seed x` be computable in unary in polynomial time. When `2 ^ seed x
 bounded in the length of the instance, `seedDecider V gen seed` is polynomial-time. -/
 theorem computableInPolyTime_seedDecider {V : α × List Bool → Bool}
     {gen : α → List Bool → List Bool} {seed : α → ℕ}
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool)
-    (hgen : ComputableInPolyTime (fun p : α × List Bool => gen p.1 p.2) (encPair enc encBits)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool)
+    (hgen : ComputableInPolyTime (fun p : α × List Bool => gen p.1 p.2) (encProd enc encBits)
       encBits)
     (hseed : ComputableInPolyTime seed enc encUnary)
     (hbudget : PolyBounded (fun x => (enc x).length) fun x => 2 ^ seed x) :
@@ -173,20 +173,20 @@ running in time `2 ^ O(k)` on seeds of `k` bits has such a padded form. Then
 some constants `C` and `D`: on the padded instance it is polynomial-time. -/
 theorem exists_computableInO_seedDecider {V : α × List Bool → Bool}
     {gen : α → List Bool → List Bool} {seed : α → ℕ} (gen' : α × ℕ → List Bool → List Bool)
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool)
     (hgen : ComputableInPolyTime (fun q : (α × ℕ) × List Bool => gen' q.1 q.2)
-      (encPair (encPair enc encUnary) encBits) encBits)
+      (encProd (encProd enc encUnary) encBits) encBits)
     (hgen' : ∀ x z, z.length = seed x → gen' (x, 2 ^ seed x) z = gen x z)
     (hseed : ComputableInPolyTime seed enc encUnary) :
     ∃ C D : ℕ, ComputableInO (seedDecider V gen seed) enc encBool
       (fun x => C * 2 ^ (D * seed x) * ((enc x).length + 1) ^ D)
       (fun x => C * 2 ^ (D * seed x) * ((enc x).length + 1) ^ D) := by
   -- the decider on padded instances `(x, N)`, with seeds of `⌊log₂ N⌋` bits
-  set encP := encPair enc encUnary
+  set encP := encProd enc encUnary
   have hfst : ComputableInPolyTime (fun p : (α × ℕ) × List Bool => p.1.1)
-      (encPair encP encBits) enc := (fst enc encUnary).comp (fst encP encBits)
+      (encProd encP encBits) enc := (fst enc encUnary).comp (fst encP encBits)
   have hV' : ComputableInPolyTime (fun p : (α × ℕ) × List Bool => V (p.1.1, p.2))
-      (encPair encP encBits) encBool := hV.comp (hfst.prod (snd encP encBits))
+      (encProd encP encBits) encBool := hV.comp (hfst.prod (snd encP encBits))
   have hlog : ComputableInPolyTime (fun q : α × ℕ => Nat.log 2 q.2) encP encUnary :=
     binary_log_two.comp (unary_to_binary.comp (snd enc encUnary))
   have hbudget : PolyBounded (fun q : α × ℕ => (encP q).length) fun q => 2 ^ Nat.log 2 q.2 := by

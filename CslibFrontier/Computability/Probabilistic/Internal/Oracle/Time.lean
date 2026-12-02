@@ -463,7 +463,7 @@ theorem computesOracleInTimeAndQueriesOn (h : ComputesOracleInTimeOn input outpu
 theorem uniform_bool [Finite Operation] (input : α ↪ List Bool) :
     ComputesOracleInTimeOn (Operation := Operation) input encBool (fun _ => 1)
       (fun _ => ProbOracleComp.sample (ProbComp.uniform Bool)) :=
-  of_computesTidily coinMachine fun a => computesTidily_coinMachine (input a)
+  of_computesTidily coinMachine fun a => (runsWords_coinMachine (input a) []).computesTidily_map
 
 /-- One bounded-prefix external query `(op, q)` reading at most `limit` reply bits runs in
 `4 * q.length + 2 * limit + 6` steps. -/
@@ -474,7 +474,7 @@ theorem query_take_pair [Finite Operation] (op : Operation) :
         ProbOracleComp.query (spec := fun _ : Operation × List Bool => List Bool)
           (op, request.1)) :=
   of_computesTidily (queryTakePTM op) fun request =>
-    (computesTidily_queryTakePTM op request.1 request.2).congr fun _ _ _ => by
+    (runsWords_queryTakePTM op request.1 request.2 []).computesTidily_map.congr fun _ _ _ => by
       simp only [encBits, Function.Embedding.coe_refl, id_map]
 
 -- Unconditional `ComputesOracleInTimeOn.bind` at `2 * t₁ a + t₂' a + 4` does not hold because

@@ -34,7 +34,7 @@ public section
 namespace Cslib.Tests.FOLocalityReachability
 
 open FirstOrder Language Structure SimpleGraph
-open Cslib.Logic.FO Cslib.Logic.FO.Locality
+open Cslib.Logic Cslib.Logic.FO Cslib.Logic.FO.Locality
 
 /-! ### Quantifier rank `1` -/
 
@@ -128,7 +128,7 @@ example (k : ℕ) : 2 ^ k ≤ (3 ^ (k + 1 + 1) - 1) / 2 :=
 example : ∃ φ : Operator.Formula Language.graph TC.shape [] (Fin 2),
     φ.wellFormed TC.policy = true ∧ ∀ (N : ℕ) (a b : Fin N),
       (letI := relStructure (M := Fin N) (· ⋖ ·);
-        φ.Realize TC.interpretation Operator.RelEnv.empty ![a, b]) ↔ a ≤ b := by
+        φ.Realize TC.interpretation ScopedEnv.empty ![a, b]) ↔ a ≤ b := by
   obtain ⟨φ, hwf, hφ⟩ := TC.exists_formula_reflTransGen.{0}
   refine ⟨φ, hwf, fun N a b => ?_⟩
   let := relStructure (M := Fin N) (· ⋖ ·)

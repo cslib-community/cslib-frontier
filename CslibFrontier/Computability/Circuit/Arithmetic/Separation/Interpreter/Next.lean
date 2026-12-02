@@ -58,6 +58,26 @@ theorem cst_bounds {u : ℕ} (h : cst ≤ u) :
     ∃ sU sW, sU = UF.code.size ∧ sW = WF.code.size ∧ sW + sU + 2000 ≤ u :=
   ⟨_, _, rfl, rfl, h⟩
 
+/-- Round-by-round program size stays within `u ^ (4 * h * α)`. -/
+theorem round_size_le {h u α n : ℕ} (hh : 17 ≤ h) (hα : 5 ≤ α) (hu : 2000 ≤ u) (hn : n ≤ u) :
+    u + n * (u ^ (h * α + 2) + u ^ (16 * h + 1)) ≤ u ^ (4 * h * α) := by
+  have hu1 : 1 ≤ u := by omega
+  have pbig := (scale_bounds hu).1
+  have hh1 : 5 * h ≤ h * α := by rw [Nat.mul_comm h α]; exact Nat.mul_le_mul_right _ hα
+  have hαh : 17 * α ≤ h * α := Nat.mul_le_mul_right _ hh
+  have e4 : 4 * h * α = 4 * (h * α) := by ring
+  obtain ⟨a, ha⟩ : ∃ a, 4 * h * α = a + 1 := ⟨4 * h * α - 1, by omega⟩
+  have t1 : n * (u ^ (h * α + 2) + u ^ (16 * h + 1)) ≤
+      u * (u ^ (h * α + 2) + u ^ (16 * h + 1)) := Nat.mul_le_mul_right _ hn
+  have t2 : u * (u ^ (h * α + 2) + u ^ (16 * h + 1)) = u ^ (h * α + 3) + u ^ (16 * h + 2) := by
+    rw [mul_add, ← pow_succ', ← pow_succ']
+  have t3 : u ^ (h * α + 3) ≤ u ^ a := Nat.pow_le_pow_right hu1 (by omega)
+  have t4 : u ^ (16 * h + 2) ≤ u ^ a := Nat.pow_le_pow_right hu1 (by omega)
+  have t5 : u ≤ u ^ a := by simpa using Nat.pow_le_pow_right hu1 (show 1 ≤ a by omega)
+  have t6 := pbig a
+  rw [ha]
+  omega
+
 /-- **Paper: proof of Proposition K.5, one round.** "One round, from f+8 to f, for f ≥ α(H−32)+40":
 from values in v^(f+8) steps to values in v^f steps, with exponent bound max(B_p+J, B); the program
 grows by v^(h₀α+2) + v^(H+1). Here e is the paper's f. -/
@@ -287,7 +307,6 @@ theorem prop_next {h : ℕ} (hh : 17 ≤ h) {C₀ v₀ : ℕ} (hcut : CutHyp θ 
     obtain ⟨_, _, rfl, -, h⟩ := cst_bounds hcst
     omega
   have hu1 : 1 ≤ v := by omega
-  have pu : ∀ a, v ^ (a + 1) = v * v ^ a := pow_succ' v
   have pbig : ∀ a, 2000 * v ^ a ≤ v ^ (a + 1) := fun a =>
     (Nat.mul_le_mul_right _ hu4).trans_eq (pow_succ' v a).symm
   have hαX : 3 * α + 1 ≤ X := by
@@ -309,20 +328,8 @@ theorem prop_next {h : ℕ} (hh : 17 ≤ h) {C₀ v₀ : ℕ} (hcut : CutHyp θ 
   have e4 : 4 * h * α = 4 * (h * α) := by ring
   have e17 : 16 * h * (2 * α) = 32 * (h * α) := by ring
   -- sizes stay small
-  have hsize : ∀ n ≤ 3 * α, v + n * (v ^ (h * α + 2) + v ^ (16 * h + 1)) ≤ v ^ (4 * h * α) := by
-    intro n hn
-    obtain ⟨a, ha⟩ : ∃ a, 4 * h * α = a + 1 := ⟨4 * h * α - 1, by omega⟩
-    have t1 : n * (v ^ (h * α + 2) + v ^ (16 * h + 1)) ≤ v * (v ^ (h * α + 2) + v ^ (16 * h + 1)) :=
-      Nat.mul_le_mul_right _ (by omega)
-    have t2 : v * (v ^ (h * α + 2) + v ^ (16 * h + 1)) = v ^ (h * α + 3) + v ^ (16 * h + 2) := by
-      rw [mul_add, ← pu, ← pu]
-    have t3 : v ^ (h * α + 3) ≤ v ^ a := Nat.pow_le_pow_right hu1 (by omega)
-    have t4 : v ^ (16 * h + 2) ≤ v ^ a := Nat.pow_le_pow_right hu1 (by omega)
-    have t5 : v ^ 1 ≤ v ^ a := Nat.pow_le_pow_right hu1 (by omega)
-    have t6 := pbig a
-    rw [pow_one] at t5
-    rw [ha]
-    omega
+  have hsize : ∀ n ≤ 3 * α, v + n * (v ^ (h * α + 2) + v ^ (16 * h + 1)) ≤ v ^ (4 * h * α) :=
+    fun _ hn => round_size_le hh hα hu4 (by omega)
   -- the rounds
   have rounds : ∀ n ≤ 3 * α, ∃ p,
       IsPre θ (16 * h) (v ^ α) (v ^ (16 * h * α + 1 - 8 * n)) K (B + n * J) p ∧
