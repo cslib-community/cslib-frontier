@@ -13,8 +13,6 @@ public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Order.Interval.Finset.Nat
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Fintype.Prod
-import Mathlib.Data.Fintype.Sigma
 import Mathlib.Tactic.Ring
 
 /-!
@@ -43,9 +41,10 @@ an algebraic bilinear recurrence.
 Proofs work with the `ℕ`-indexed functions `SliceCfg.l`, `SliceCfg.r`, `SliceCfg.Wint` and
 `SliceCfg.Wleaf` rather than the `Fin`-offset fields: `SliceCfg.ofFun` builds a configuration
 from such functions and `SliceCfg.Agrees` records agreement on a sub-interval. The main identity
-expands the root indicator over root splits `m₀`; configurations rooted at `m₀` with nonzero
-weight are exactly the gluings (`SliceCfg.glue`) of configurations on `[a, m₀]` and
-`[m₀ + 1, b]`, by `interval_split_unique_decomp`.
+expands the root indicator over root splits `m₀`. By `interval_split_unique_decomp`, nonzero
+contributions at root split `m₀` come from configurations split at `m₀` (`SliceCfg.SplitsAt`),
+and those split configurations are in bijection via `SliceCfg.glue` with pairs of child
+configurations on `[a, m₀]` and `[m₀ + 1, b]`.
 -/
 
 public section
@@ -216,7 +215,7 @@ private theorem intervalTreeWeight_congr {l r l' r' : ℕ → ℕ} {Wint Wleaf W
     Finset.prod_congr rfl fun i hi => congrArg (H · 1) (hleaf (mem_Icc.1 hi))]
 
 /-- If the tree weight on `[a, b]` is nonzero and the split `m₀` spans `[a, b]`, then every split
-of `[a, m₀)` stays in `[a, m₀]` and every split of `(m₀, b)` stays in `[m₀ + 1, b]`. -/
+of `[a, m₀)` has endpoints `≤ m₀` and every split of `(m₀, b)` has endpoints `> m₀`. -/
 private theorem splits_of_intervalTreeWeight_ne_zero {l r : ℕ → ℕ} {Wint Wleaf : ℕ → W}
     {a b m₀ : ℕ} (h : intervalTreeWeight H β l r Wint Wleaf a b ≠ 0) (hm₀ : m₀ ∈ Ico a b)
     (hl : l m₀ = a) (hr : r m₀ = b) :
@@ -267,7 +266,6 @@ private theorem intervalTreeWeight_eq_sum_of_root {l r : ℕ → ℕ} {Wint Wlea
   exact Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => by ring
 
 end TreeWeight
-
 
 /-- Bounded interval-split configurations on `[a, b]` (`a ≤ b`): functions `l, r, Wint` on
 `Fin (b - a)` (representing splits `a + j` with `a ≤ l ≤ a + j < r ≤ b`) and `Wleaf` on
@@ -569,9 +567,10 @@ private theorem glue_spec {m₀ : ℕ} (w : W) (cL : SliceCfg W a m₀) (cR : Sl
 variable [Fintype W] [DecidableEq W] {P : Type*} [CommRing P] [Algebra K P]
   (H : W → ℕ → P) (β : W → ℕ → ℕ → W → W → K)
 
-/-- Configurations on `[a, b]` with root `w` at the split `m₀`, weighted without their root
-indicator, are in weight-preserving bijection (by `glue`) with pairs of configurations on
-`[a, m₀]` and `[m₀ + 1, b]` weighted by the root's bilinear coefficients. -/
+/-- Summing `intervalTreeWeight` over configurations on `[a, b]` with root `w` at `m₀` equals the
+bilinear sum over pairs of child configurations on `[a, m₀]` and `[m₀ + 1, b]`: nonzero
+contributions come from configurations satisfying `SplitsAt m₀ w`, which `glue` puts in bijection
+with child pairs. -/
 private theorem sum_rootAt_eq {m₀ : ℕ} (w : W) (hm₀ : m₀ ∈ Ico a b) :
     (∑ c : SliceCfg W a b, if c.l m₀ = a ∧ c.r m₀ = b ∧ c.Wint m₀ = w then
       intervalTreeWeight H β c.l c.r c.Wint c.Wleaf a b else 0) =
