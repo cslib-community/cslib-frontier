@@ -3915,6 +3915,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Computability.PolyTime.ZMod.ModulusSwitch
 public import CslibFrontier.Computability.Probabilistic.IntBox
 public import CslibFrontier.Foundations.Data.Code.SudanInterpolant
+public import CslibFrontier.Crypto.Computational.PointchevalSandersSig
 public import CslibFrontier.Computability.Communication.Lifting.DenseDiscrepancy
 public import CslibFrontier.DataStructure.FusionTree.Correction
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.Join
