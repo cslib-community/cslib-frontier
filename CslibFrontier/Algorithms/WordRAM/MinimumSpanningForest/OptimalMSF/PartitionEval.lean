@@ -209,12 +209,6 @@ private word_enc_structure encEvalDTLoopState : EvalDTLoopState where
 
 private instance : WordEncoding EvalDTLoopState := ⟨2, encEvalDTLoopState⟩
 
-private theorem HoldsIndexedEdges.endpoints_lt {n base : ℕ} {es : List (IndexedEdge n)}
-    {m : ℕ → ℕ} (h : HoldsIndexedEdges base es m) :
-    ∀ j < es.length, m (base + 4 * j) < n ∧ m (base + 4 * j + 1) < n := fun j hj => by
-  obtain ⟨hu, hv, _, _⟩ := h j hj
-  exact ⟨hu ▸ (es[j]'hj).u.isLt, hv ▸ (es[j]'hj).v.isLt⟩
-
 private theorem sum_verts_sub_one_take_le {n : ℕ} (rounds : List (PartitionRoundWitness n))
     (hinter : ∀ i : Fin rounds.length,
       (rounds[i.val].verts ∩ PartitionRoundWitness.prevVerts rounds i.val).card ≤ 1)
@@ -814,7 +808,7 @@ theorem pr02SolveHRemProg_spec {w n' nConglom n₀ r0 hRemBase conglomBase : ℕ
           cr.numVertices + 3)) :=
       hfit.of_le (by rw [hs3_fr, hs2_fr, hs1_fr, Nat.mul_assoc 76]; omega)
     -- Stage 4: solve the dense contracted graph.
-    obtain ⟨dr, s₄, h_dr, h_s4, h4, hmod4, hdr_n, -, hdr_fr_ed, hs4_fr, hwf4, msf_a, hmsfa_len,
+    obtain ⟨dr, s₄, h_dr, h_s4, h4, hmod4, -, -, hdr_fr_ed, hs4_fr, hwf4, msf_a, hmsfa_len,
       hmsfa_holds, hmsfa_sub, hmsfa_msf⟩ :=
       (denseCaseProg_spec h16 hwf3 hholds3 (by rw [hcr1_eq, hs3_fr, hHa_len])
         (by rw [hHa_len]; exact hfit4)).exists_eq
