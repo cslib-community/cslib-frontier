@@ -57,17 +57,79 @@ abbrev LoopAccArgs.idx (d : ℕ × (ℕ × ℕ)) : ℕ := d.2.1
 /-- Current accumulator or carry encoded in a `(n, (idx, acc))` step-argument tuple. -/
 abbrev LoopAccArgs.acc (d : ℕ × (ℕ × ℕ)) : ℕ := d.2.2
 
+/-- Forward-counting invariant induction for an `iterate` loop on `ℕ` whose step increments its
+counter (`0 .. m - 1`). -/
+theorem iterate_nat_inv {δ : Type} (body : δ × ℕ → Memory.Prog ℕ) (d : δ) (m : ℕ)
+    (Inv : ℕ → Memory.State → Prop)
+    (hstep : ∀ i < m, ∀ t, Inv i t →
+      (Memory.spec 0).clientResult t (body (d, i)) = i + 1 ∧
+        Inv (i + 1) ((Memory.spec 0).clientState t (body (d, i))))
+    {s : Memory.State} (h₀ : Inv 0 s) :
+    (Memory.spec 0).clientResult s (iterate body d m 0) = m ∧
+      Inv m ((Memory.spec 0).clientState s (iterate body d m 0)) := by
+  have h := iterate_invariant_of body d
+    (fun rem i t => i + rem = m ∧ Inv i t)
+    (fun rem i t ⟨hsum, hi⟩ => by
+      obtain ⟨hres, hinv⟩ := hstep i (by omega) t hi
+      exact ⟨by rw [hres]; omega, hres ▸ hinv⟩)
+    (n := m) (a := 0) (s := s) ⟨Nat.zero_add _, h₀⟩
+  have heq : (Memory.spec 0).clientResult s (iterate body d m 0) = m := by omega
+  exact ⟨heq, by rw [heq] at h; exact h.2⟩
+
+/-- Forward-counting invariant induction for an `iterate` loop on `ℕ × β` whose step increments
+its first coordinate (`0 .. m - 1`). -/
+theorem iterate_fst_inv {δ β : Type} (body : δ × (ℕ × β) → Memory.Prog (ℕ × β)) (d : δ)
+    (m : ℕ) (b₀ : β) (Inv : ℕ → β → Memory.State → Prop)
+    (hstep : ∀ i < m, ∀ b t, Inv i b t →
+      let r := (Memory.spec 0).clientResult t (body (d, (i, b)))
+      r.1 = i + 1 ∧ Inv (i + 1) r.2 ((Memory.spec 0).clientState t (body (d, (i, b)))))
+    {s : Memory.State} (h₀ : Inv 0 b₀ s) :
+    let r := (Memory.spec 0).clientResult s (iterate body d m (0, b₀))
+    r.1 = m ∧ Inv m r.2 ((Memory.spec 0).clientState s (iterate body d m (0, b₀))) := by
+  have h := iterate_invariant_of body d
+    (fun rem (ib : ℕ × β) t => ib.1 + rem = m ∧ Inv ib.1 ib.2 t)
+    (fun rem ib t ⟨hsum, hi⟩ => by
+      obtain ⟨hres, hinv⟩ := hstep ib.1 (by omega) ib.2 t hi
+      exact ⟨by rw [hres]; omega, hres ▸ hinv⟩)
+    (n := m) (a := (0, b₀)) (s := s) ⟨Nat.zero_add _, h₀⟩
+  have heq : ((Memory.spec 0).clientResult s (iterate body d m (0, b₀))).1 = m := by omega
+  exact ⟨heq, by rw [heq] at h; exact h.2⟩
+
 /-- Frame lemma along an indexed iteration preserving the first state coordinate. -/
 theorem preservesAt_iterate_fst {a : ℕ} {δ β : Type}
     {body : δ × (ℕ × β) → Memory.Prog (ℕ × β)} {d : δ}
     {m : ℕ} (b₀ : β) (hstep : ∀ i < m, ∀ b, PreservesAt a (body (d, (i, b))) ∧
       ∀ s, ((Memory.spec 0).clientResult s (body (d, (i, b)))).1 = i + 1) :
     PreservesAt a (iterate body d m (0, b₀)) := fun s =>
-  (iterate_invariant_of body d (fun rem (ib : ℕ × β) t => ib.1 + rem = m ∧ t.mem a = s.mem a)
-    (fun rem ib t ⟨hsum, hmem⟩ => by
-      obtain ⟨hp, hr⟩ := hstep ib.1 (by omega) ib.2
-      exact ⟨by rw [hr]; omega, (hp t).trans hmem⟩)
-    ⟨Nat.zero_add _, rfl⟩).2
+  (iterate_fst_inv body d m b₀ (fun _ _ t => t.mem a = s.mem a)
+    (fun i hi b t hmem => ⟨(hstep i hi b).2 t, ((hstep i hi b).1 t).trans hmem⟩) rfl).2
+
+/-- Splitting a universal quantifier over `v : Fin n` with `v.val < k + 1`. -/
+theorem forall_fin_lt_succ {n k : ℕ} (hk : k < n) {P : Fin n → Prop} :
+    (∀ v : Fin n, v.val < k + 1 → P v) ↔ (∀ v : Fin n, v.val < k → P v) ∧ P ⟨k, hk⟩ :=
+  ⟨fun h => ⟨fun v hv => h v (by omega), h ⟨k, hk⟩ (Nat.lt_succ_self k)⟩,
+   fun ⟨hprev, hlast⟩ v hv => by
+     rcases Nat.lt_succ_iff_lt_or_eq.mp hv with hlt | heq
+     · exact hprev v hlt
+     · exact (Fin.ext heq : v = ⟨k, hk⟩) ▸ hlast⟩
+
+/-- Incrementing the prefix-cardinality of a `Finset (Fin n)` by one index. -/
+theorem card_filter_val_lt_succ {n i : ℕ} (hi : i < n) (S : Finset (Fin n)) :
+    (S.filter fun v => v.val < i + 1).card =
+      (S.filter fun v => v.val < i).card + if ⟨i, hi⟩ ∈ S then 1 else 0 := by
+  let x : Fin n := ⟨i, hi⟩
+  by_cases h : x ∈ S
+  · rw [ite_eq_left h, ← Finset.card_insert_of_notMem (a := x) (by simp [x])]
+    congr 1; ext v; simp only [Finset.mem_filter, Finset.mem_insert, Fin.ext_iff, x]
+    exact ⟨fun ⟨hv, hlt⟩ =>
+        (Nat.lt_succ_iff_lt_or_eq.mp hlt).elim (fun h' => Or.inr ⟨hv, h'⟩) Or.inl,
+      fun hc => hc.elim (fun heq => ⟨(Fin.ext heq : v = x) ▸ h, by omega⟩)
+        fun ⟨hv, hlt⟩ => ⟨hv, by omega⟩⟩
+  · rw [ite_eq_right h, add_zero]
+    congr 1; ext v; simp only [Finset.mem_filter]
+    exact ⟨fun ⟨hv, hlt⟩ => ⟨hv, (Nat.lt_succ_iff_lt_or_eq.mp hlt).resolve_right
+        fun heq => h ((Fin.ext heq : v = x) ▸ hv)⟩,
+      fun ⟨hv, hlt⟩ => ⟨hv, by omega⟩⟩
 
 /-! ### Array fill and copy helpers -/
 
@@ -202,38 +264,33 @@ theorem copyRange_spec {srcB dstB len : ℕ} (hdisj : srcB + len ≤ dstB) (s : 
     let s' := (Memory.spec 0).clientState s (copyRange ((srcB, dstB), len))
     (∀ i < len, s'.mem (dstB + i) = s.mem (srcB + i)) ∧
       (∀ a, (a < dstB ∨ dstB + len ≤ a) → s'.mem a = s.mem a) := by
-  intro s'
   refine ⟨?_, fun a ha => preservesAt_copyRange ha s⟩
-  unfold s' copyRange
+  unfold copyRange
   rw [StateTransitionSpec.clientState_bind]
-  change ∀ i < len, ((Memory.spec 0).clientState s (iterate copyStep (srcB, dstB) len 0)).mem
-    (dstB + i) = s.mem (srcB + i)
-  have hinv := iterate_invariant_of copyStep (srcB, dstB)
-    (fun rem (idx : ℕ) t => idx + rem = len ∧
-      (∀ i < len, t.mem (srcB + i) = s.mem (srcB + i)) ∧
+  refine (iterate_nat_inv copyStep (srcB, dstB) len
+    (fun idx t => (∀ i < len, t.mem (srcB + i) = s.mem (srcB + i)) ∧
       (∀ i < idx, t.mem (dstB + i) = s.mem (srcB + i)))
-    (fun rem idx t ⟨hsum, hsrc, hdst⟩ => by
+    (fun idx hidx t ⟨hsrc, hdst⟩ => by
       unfold copyStep
       rw [clientResult_bind_read, clientState_bind_read, clientResult_bind_write,
         clientState_bind_write, clientResult_pure, clientState_pure]
-      dsimp only
-      refine ⟨by omega, fun i hi => ?_, fun i hi => ?_⟩
-      · rw [Function.update_of_ne (by omega)]
-        exact hsrc i hi
-      · by_cases h : i = idx
-        · subst h
-          simpa using hsrc i (by omega)
-        · rw [Function.update_of_ne (by omega)]
-          exact hdst i (by omega))
-    (n := len) (a := 0) (s := s)
-    ⟨Nat.zero_add _, fun _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
-  intro i hi
-  exact hinv.2.2 i (by omega)
+      refine ⟨rfl, fun i hi => (Function.update_of_ne (by omega) _ _).trans (hsrc i hi),
+        fun i hi => ?_⟩
+      by_cases h : i = idx
+      · subst h; simpa using hsrc i hidx
+      · exact (Function.update_of_ne (by omega) _ _).trans (hdst i (by omega)))
+    ⟨fun _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩).2.2
 
 /-- Invariant asserting that row-major adjacency matrix of `G` resides at memory offset `3`. -/
 @[expose] def MatrixLoaded {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
     (s : Memory.State) : Prop :=
   ∀ u v : Fin n, s.mem (3 + u.val * n + v.val) = if G.Adj u v then 1 else 0
+
+/-- `MatrixLoaded` depends only on addresses below `sepBase n`. -/
+theorem MatrixLoaded.congr {n : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
+    {s₁ s₂ : Memory.State} (hG : MatrixLoaded G s₁)
+    (heq : ∀ a < sepBase n, s₂.mem a = s₁.mem a) : MatrixLoaded G s₂ :=
+  fun u v => (heq _ (by dsimp only [sepBase]; nlinarith [u.isLt, v.isLt])).trans (hG u v)
 
 theorem matrixLoaded_init {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] (k : ℕ) :
     MatrixLoaded G (Memory.State.init (encodeInput G k)) := by
