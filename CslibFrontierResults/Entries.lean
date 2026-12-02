@@ -4841,8 +4841,9 @@ register_result "formula-magnification-ternary" where
     answer formula) with o(2^n) total leaves solves MCSP[⌊2^√n⌋] on 2^n-bit truth tables with \
     zero error, answering ? on at most a 1/n fraction of truth tables for every large n \
     (Definition 43), then some binary NP language has no polynomial-size De Morgan formulas; \
-    the general form takes any subexponential threshold. Circuit size counts every De Morgan \
-    gate. Conditional: no formula lower bound for MCSP is proved."
+    the general form takes any subexponential threshold and nontrivial unknown fraction 1 / k n \
+    with 2 <= k n <= 2^n. Circuit size counts every De Morgan gate. Conditional: no formula lower \
+    bound for MCSP is proved."
 
 register_result "formula-magnification-locality" where
   title := "Chen–Hirahara–Oliveira–Pich–Rajgopal–Santhanam: the Oliveira–Santhanam formula \
