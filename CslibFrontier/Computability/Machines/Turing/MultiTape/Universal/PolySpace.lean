@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.BitString.ShortWords
 import Mathlib.Data.List.GetD
@@ -60,6 +61,8 @@ certificates for `Turing.MultiTapeTM.Universal`:
   within `s` visited cells with that output by step `2 ^ (b + 1)`.
 * `Turing.MultiTapeTM.Universal.exists_budgetedUniversal_eq_true_iff`: clocked equivalence for
   `budgetedUniversal`.
+* `Turing.MultiTapeTM.Universal.exists_inPlace_computes_at_spaceClock`: one fixed interpreter
+  streams the full output of a halting space-bounded run at its configuration-count clock.
 * `Turing.MultiTapeTM.Universal.spaceBoundedUniversal_eq_singleton_true_iff`:
   `spaceBoundedUniversal (d, x, t, s) = ([n], true) ↔
     simSpace d x t ≤ s ∧ universal (d, x, t) = ([n], true)`.
@@ -199,6 +202,39 @@ theorem exists_simSpace_le_and_universal_eq_true_iff (s : ℕ) (out : List ℕ) 
   have hT_le : t₀ ≤ T := ht₀_le.trans hT
   exact ⟨simSpace_eq_of_state_eq_none d x (Option.isNone_iff_eq_none.mp ht₀_halt) hT_le ▸ ht₀_sp,
     (universal_eq_of_snd d x ht₀_halt hT_le).trans (ht₀_eq.trans ht)⟩
+
+/-- One fixed native interpreter streams the whole output of a computation halting in `s` visited
+work cells. Its request carries the configuration-count clock in binary. The workspace pays for
+the description times the visited-cell bound, the binary input-head position, and the largest
+unary input symbol. It is independent of the halting time and the output length. -/
+theorem exists_inPlace_computes_at_spaceClock :
+    ∃ (c k : ℕ) (State : Type) (_ : Finite State) (machine : MultiTapeTM k Bool State),
+      ∀ (d : Desc) (x out : List ℕ) (s : ℕ),
+        (∃ t, simSpace d x t ≤ s ∧ universal (d, x, t) = (out, true)) →
+        let clock := 2 ^ (cfgSpaceBound (descLen d) x.length d.tapes s + 1)
+        ∃ time, machine.ComputesInTimeAndSpace (eIn (d, x, clock)) (eOut (out, true)) time
+          (c * ((descLen d + 1) * (s + 1) + (encNat (x.length + 1)).length +
+            x.foldr max 0 + 1)) := by
+  obtain ⟨c, k, State, hfinite, machine, hmachine⟩ := computableInTimeAndSpace_universal_inPlace
+  refine ⟨c * 120, k, State, hfinite, machine, ?_⟩
+  intro d x out s hhalt
+  let b := cfgSpaceBound (descLen d) x.length d.tapes s
+  let clock := 2 ^ (b + 1)
+  obtain ⟨hspace, houtput⟩ := (exists_simSpace_le_and_universal_eq_true_iff d x s out
+    (b := b) (T := clock) le_rfl le_rfl).mp hhalt
+  have hstate := stateSpace_le d x clock
+  have hclock : (encNat clock).length = b + 1 + 1 := length_encNat_two_pow (b + 1)
+  rw [hclock] at hstate
+  have hmul := Nat.mul_le_mul_left (60 * (descLen d + 1)) (Nat.succ_le_succ hspace)
+  dsimp only [b, cfgSpaceBound] at hstate
+  have hbound : stateSpace d x clock + 1 ≤
+      120 * ((descLen d + 1) * (s + 1) + (encNat (x.length + 1)).length + x.foldr max 0 + 1) := by
+    nlinarith [tapes_le d]
+  have hrun := hmachine (d, x, clock)
+  rw [houtput] at hrun
+  exact ⟨_, hrun.1, hrun.2.1, hrun.2.2.mono (by
+    rw [Nat.mul_assoc]
+    exact Nat.mul_le_mul_left c hbound)⟩
 
 /-! ### Configuration-count clock and polynomial-space certificate for `budgetedUniversal` -/
 

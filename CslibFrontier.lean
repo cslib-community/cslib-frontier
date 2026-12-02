@@ -1382,6 +1382,7 @@ public import CslibFrontier.Computability.Distributed.Paxos.Quorums
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Program
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Script
 public import CslibFrontier.Algorithms.WordRAM.DFS.Visit
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputHead
 public import CslibFrontier.Computability.WangTile.Robinson.Canonical.Patches
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.InductiveCounting.Encoding
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Ancestry
