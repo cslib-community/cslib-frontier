@@ -8,8 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Analysis.LocallyConvex.Separation
-public import Mathlib.Analysis.Normed.Group.Constructions
+public import Mathlib.Analysis.Convex.Basic
+public import Mathlib.Basic.Real.Basic
+import Mathlib.Algebra.BigOperators.Field
+import Mathlib.Analysis.LocallyConvex.Separation
+import Mathlib.LinearAlgebra.Pi
 
 /-!
 # Edge weights from a bounded demand
@@ -18,8 +21,8 @@ The convex minimax step in the proof of [OpenAI2026HamiltonianPermanent, Lemma 7
 convex cone of pairs `(y, d)` of nonnegative edge loads `y : E → ℝ` and a demand `d`, such that
 loads at most one on every edge force demand at most `B > 0`. Then some probability weighting `w`
 of the edges bounds every demand by `B` times the weighted load
-(`Cslib.Geometry.exists_edgeWeights`). The proof separates the slice of demand one from the open
-set of loads below `1 / B` on every edge.
+(`Cslib.Geometry.exists_edgeWeights`). The proof separates the vectors `e ↦ B * y e - d` from the
+open negative orthant.
 
 ## Main results
 
@@ -37,19 +40,8 @@ open Finset
 
 namespace Cslib.Geometry
 
-variable {E : Type*} [Fintype E] [DecidableEq E]
+variable {E : Type*} [Fintype E]
 
-/-- A continuous linear functional on `E → ℝ` is the weighted sum with weights its values on the
-coordinate vectors. -/
-theorem dual_apply_eq_sum (f : StrongDual ℝ (E → ℝ)) (x : E → ℝ) :
-    f x = ∑ e, f (Pi.single e 1) * x e := by
-  conv_lhs => rw [← Finset.univ_sum_single x]
-  rw [map_sum]
-  refine sum_congr rfl fun e _ => ?_
-  rw [show (Pi.single e (x e) : E → ℝ) = x e • Pi.single e 1 by
-    rw [← Pi.single_smul]; simp, map_smul, smul_eq_mul, mul_comm]
-
-omit [DecidableEq E] in
 /-- **Edge weights from a bounded demand** [OpenAI2026HamiltonianPermanent, proof of Lemma 7.3]:
 for a convex cone `K` of nonnegative edge loads with demands, in which loads at most one on every
 edge force demand at most `B > 0`, some probability weighting of the edges bounds every demand by
@@ -59,135 +51,74 @@ theorem exists_edgeWeights [Nonempty E] (K : Set ((E → ℝ) × ℝ)) (hconv : 
     {B : ℝ} (hB : 0 < B) (hbound : ∀ p ∈ K, (∀ e, p.1 e ≤ 1) → p.2 ≤ B) :
     ∃ w : E → ℝ, (∀ e, 0 ≤ w e) ∧ ∑ e, w e = 1 ∧ ∀ p ∈ K, p.2 ≤ B * ∑ e, w e * p.1 e := by
   classical
-  -- The slice of demand one, as loads.
-  set C : Set (E → ℝ) := Prod.fst '' {p ∈ K | p.2 = 1}
-  set O : Set (E → ℝ) := {x | ∀ e, x e < 1 / B}
-  by_cases hC : C.Nonempty
-  swap
-  · -- No positive demand: any weighting works.
-    refine ⟨fun _ => 1 / Fintype.card E, fun _ => by positivity, ?_, fun p hp => ?_⟩
-    · simp [Fintype.card_ne_zero]
-    have hle : p.2 ≤ 0 := by
-      by_contra h
-      push Not at h
-      refine hC ⟨(p.2)⁻¹ • p.1, (p.2)⁻¹ • p, ⟨hcone p hp _ (inv_pos.mpr h), ?_⟩, rfl⟩
-      simp [h.ne']
-    have : 0 ≤ B * ∑ e, 1 / (Fintype.card E : ℝ) * p.1 e :=
-      mul_nonneg hB.le (sum_nonneg fun e _ => mul_nonneg (by positivity) (hnonneg p hp e))
-    linarith
-  -- Separation.
-  have hCconv : Convex ℝ C := by
-    have h := (hconv.inter (convex_hyperplane (f := Prod.snd)
-      (LinearMap.snd ℝ (E → ℝ) ℝ).isLinear (1 : ℝ))).linear_image (LinearMap.fst ℝ (E → ℝ) ℝ)
-    exact h
-  have hOconv : Convex ℝ O := by
-    simp only [O, Set.ofPred_forall]
-    exact convex_iInter fun e => convex_halfSpace_lt (f := fun x : E → ℝ => x e)
-      (by exact (LinearMap.proj e : (E → ℝ) →ₗ[ℝ] ℝ).isLinear) _
-  have hOopen : IsOpen O := by
-    simp only [O, Set.ofPred_forall]
-    exact isOpen_iInter_of_finite fun e => isOpen_lt (continuous_apply e) continuous_const
-  have hdisj : Disjoint O C := by
+  rcases K.eq_empty_or_nonempty with rfl | ⟨p₀, hp₀⟩
+  · exact ⟨fun _ => 1 / Fintype.card E, fun _ => by positivity,
+      by simp [Fintype.card_ne_zero], by simp⟩
+  let L : ((E → ℝ) × ℝ) →ₗ[ℝ] (E → ℝ) :=
+    B • LinearMap.fst ℝ (E → ℝ) ℝ - LinearMap.pi (fun _ => LinearMap.snd ℝ (E → ℝ) ℝ)
+  have hL (p : (E → ℝ) × ℝ) (e : E) : L p e = B * p.1 e - p.2 := rfl
+  let O : Set (E → ℝ) := Set.univ.pi fun _ => Set.Iio 0
+  have hdisj : Disjoint O (L '' K) := by
     rw [Set.disjoint_left]
-    rintro x hxO ⟨p, ⟨hpK, hp1⟩, rfl⟩
-    -- Scale the loads up to the constraints.
-    set M := univ.sup' univ_nonempty p.1
-    have hM : M < 1 / B := (sup'_lt_iff _).mpr fun e _ => hxO e
-    rcases le_or_gt M 0 with hM0 | hM0
-    · have h := hbound _ (hcone p hpK (2 * B) (by positivity)) fun e => by
-        have : p.1 e ≤ 0 := (le_sup' p.1 (mem_univ e)).trans hM0
-        simp only [Prod.smul_fst, Pi.smul_apply, smul_eq_mul]
-        nlinarith
-      simp only [Prod.smul_snd, smul_eq_mul, hp1, mul_one] at h
+    rintro _ hO ⟨p, hp, rfl⟩
+    have hload (e : E) : p.1 e < p.2 / B := by
+      have he : L p e < 0 := hO e (Set.mem_univ e)
+      rw [hL] at he
+      rw [lt_div_iff₀ hB, mul_comm]
       linarith
-    · have h := hbound _ (hcone p hpK M⁻¹ (inv_pos.mpr hM0)) fun e => by
-        simp only [Prod.smul_fst, Pi.smul_apply, smul_eq_mul]
-        rw [inv_mul_le_iff₀ hM0, mul_one]
-        exact le_sup' p.1 (mem_univ e)
-      simp only [Prod.smul_snd, smul_eq_mul, hp1, mul_one] at h
-      rw [lt_div_iff₀ hB] at hM
-      rw [inv_le_iff_one_le_mul₀ hM0] at h
-      linarith
-  obtain ⟨f, u, hfO, hfC⟩ := geometric_hahn_banach_open hOconv hOopen hCconv hdisj
-  set w : E → ℝ := fun e => f (Pi.single e 1)
-  have hf : ∀ x, f x = ∑ e, w e * x e := dual_apply_eq_sum f
-  have hconst : ∀ k : ℝ, f (fun _ => k) = k * ∑ e, w e := fun k => by
-    rw [hf, mul_sum]; exact sum_congr rfl fun e _ => mul_comm _ _
-  -- The weights are nonnegative.
-  have hw0 : ∀ e, 0 ≤ w e := by
-    intro e
-    by_contra hneg
-    push Not at hneg
-    set K0 := 1 / (2 * B) * ∑ e, w e
-    set lam := max 0 ((u - K0) / (-w e))
-    have hmem : (fun e' => 1 / (2 * B) - lam * (Pi.single e 1 : E → ℝ) e') ∈ O := fun e' => by
-      have : 0 ≤ lam * (Pi.single e 1 : E → ℝ) e' :=
-        mul_nonneg (le_max_left _ _) (by by_cases h : e' = e <;> simp [h])
-      have : 1 / (2 * B) < 1 / B := by
-        rw [div_lt_div_iff₀ (by positivity) hB]; linarith
-      linarith
-    have hval : f (fun e' => 1 / (2 * B) - lam * (Pi.single e 1 : E → ℝ) e') = K0 - lam * w e := by
-      rw [hf]
-      simp only [mul_sub, sum_sub_distrib, K0, mul_sum]
-      congr 1
-      · exact sum_congr rfl fun _ _ => mul_comm _ _
-      · rw [sum_eq_single e (fun b _ hb => by simp [hb]) (by simp)]
-        simp
-        ring
-    have h1 := hfO _ hmem
-    rw [hval] at h1
-    have h2 : (u - K0) / (-w e) ≤ lam := le_max_right _ _
-    rw [div_le_iff₀ (by linarith)] at h2
+    let M := univ.sup' univ_nonempty p.1
+    have hM : M < p.2 / B := (sup'_lt_iff _).2 fun e _ => hload e
+    obtain ⟨e₀⟩ := ‹Nonempty E›
+    have hM₀ : 0 ≤ M := (hnonneg p hp e₀).trans (le_sup' p.1 (mem_univ e₀))
+    obtain ⟨s, hMs, hsd⟩ := exists_between hM
+    have hs : 0 < s := hM₀.trans_lt hMs
+    have hscaled := hbound _ (hcone p hp _ (inv_pos.mpr hs)) fun e => by
+      simp only [Prod.smul_fst, Pi.smul_apply, smul_eq_mul, inv_mul_le_iff₀ hs, mul_one]
+      exact (le_sup' p.1 (mem_univ e)).trans hMs.le
+    simp only [Prod.smul_snd, smul_eq_mul, inv_mul_le_iff₀ hs] at hscaled
+    rw [lt_div_iff₀ hB] at hsd
     linarith
-  -- The total weight is positive and controls the threshold.
-  obtain ⟨x₀, hx₀⟩ := hC
-  have hsum_pos : 0 < ∑ e, w e := by
-    rcases (sum_nonneg fun e (_ : e ∈ univ) => hw0 e).lt_or_eq with h | h
-    · exact h
-    · have hw : ∀ e, w e = 0 := fun e =>
-        (sum_eq_zero_iff_of_nonneg fun e _ => hw0 e).mp h.symm e (mem_univ e)
-      have h1 := hfC x₀ hx₀
-      have h2 := hfO (fun _ => 0) fun e => by positivity
-      rw [hf] at h1 h2
-      simp only [hw, zero_mul, sum_const_zero] at h1 h2
-      linarith
-  have hu : 1 / B * ∑ e, w e ≤ u := by
-    by_contra hlt
-    push Not at hlt
-    set ε := (1 / B * ∑ e, w e - u) / (2 * ∑ e, w e)
-    have hε : 0 < ε := div_pos (by linarith) (by positivity)
-    have h1 := hfO (fun _ => 1 / B - ε) fun e => by linarith
-    rw [hconst] at h1
-    have : (1 / B - ε) * ∑ e, w e = 1 / B * ∑ e, w e - (1 / B * ∑ e, w e - u) / 2 := by
-      simp only [ε]; field_simp
-    linarith
-  set Wt := ∑ e, w e
-  refine ⟨fun e => w e / Wt, fun e => div_nonneg (hw0 e) hsum_pos.le, ?_, fun p hp => ?_⟩
-  · simp only [div_eq_mul_inv]
-    rw [← sum_mul, mul_inv_cancel₀ hsum_pos.ne']
-  have hsplit : ∑ e, w e / Wt * p.1 e = (∑ e, w e * p.1 e) / Wt := by
-    simp only [div_eq_mul_inv, sum_mul]
-    exact sum_congr rfl fun e _ => by ring
-  rw [hsplit]
-  have hS : 0 ≤ B * ((∑ e, w e * p.1 e) / Wt) :=
-    mul_nonneg hB.le (div_nonneg (sum_nonneg fun e _ => mul_nonneg (hw0 e) (hnonneg p hp e))
-      hsum_pos.le)
-  rcases le_or_gt p.2 0 with hp0 | hp0
-  · linarith
-  -- Normalize the demand to one.
-  have hmem : (p.2)⁻¹ • p.1 ∈ C :=
-    ⟨(p.2)⁻¹ • p, ⟨hcone p hp _ (inv_pos.mpr hp0), by simp [hp0.ne']⟩, rfl⟩
-  have h1 := hfC _ hmem
-  rw [hf] at h1
-  simp only [Pi.smul_apply, smul_eq_mul] at h1
-  have h2 : ∑ e, w e * ((p.2)⁻¹ * p.1 e) = (p.2)⁻¹ * ∑ e, w e * p.1 e := by
-    rw [mul_sum]; exact sum_congr rfl fun e _ => by ring
-  rw [h2] at h1
-  have h4 : 1 / B * Wt ≤ (p.2)⁻¹ * ∑ e, w e * p.1 e := hu.trans h1
-  rw [mul_div_assoc', le_div_iff₀ hsum_pos]
-  have h5 := mul_le_mul_of_nonneg_left h4 (mul_nonneg hB.le hp0.le)
-  have h6 : B * p.2 * (1 / B * Wt) = p.2 * Wt := by field_simp
-  have h7 : B * p.2 * ((p.2)⁻¹ * ∑ e, w e * p.1 e) = B * ∑ e, w e * p.1 e := by field_simp
+  obtain ⟨f, u, hlt, hge⟩ := geometric_hahn_banach_open
+    (convex_pi fun _ _ => convex_Iio _) (isOpen_set_pi Set.finite_univ fun _ _ => isOpen_Iio)
+    (hconv.linear_image L) hdisj
+  have hclosed (x : E → ℝ) (hx : ∀ e, x e ≤ 0) : f x ≤ u := by
+    apply closure_minimal (t := f ⁻¹' Set.Iic u) (fun y hy => (hlt y hy).le)
+      (isClosed_Iic.preimage f.continuous)
+    simpa only [O, closure_pi_set, closure_Iio, Set.mem_pi, Set.mem_Iic] using fun e _ => hx e
+  have hu₀ : 0 ≤ u := by simpa using hclosed 0 (fun _ => le_rfl)
+  have hu₁ : u ≤ 0 := by
+    apply le_of_forall_pos_le_add
+    intro ε hε
+    let c := ε / (|f (L p₀)| + 1)
+    have hc : 0 < c := div_pos hε (by positivity)
+    have h := hge _ ⟨c • p₀, hcone p₀ hp₀ c hc, rfl⟩
+    rw [map_smul, map_smul, smul_eq_mul] at h
+    have hε' : c * (|f (L p₀)| + 1) = ε := div_mul_cancel₀ _ (by positivity)
+    linarith [mul_le_mul_of_nonneg_left (le_abs_self (f (L p₀))) hc.le, h]
+  let w : E → ℝ := fun e => f (Pi.single e 1)
+  have hw (e : E) : 0 ≤ w e := by
+    have h := hclosed (-Pi.single e 1) fun j => by
+      simp only [Pi.neg_apply, neg_nonpos, Pi.single_apply]
+      split_ifs <;> norm_num
+    simpa [w, le_antisymm hu₁ hu₀] using h
+  have hf (x : E → ℝ) : f x = ∑ e, w e * x e := by
+    change f.toLinearMap x = _
+    rw [LinearMap.pi_apply_eq_sum_univ]
+    refine sum_congr rfl fun e _ => ?_
+    have hb : (fun j : E => if e = j then (1 : ℝ) else 0) = Pi.single e 1 := by
+      funext j
+      simp only [Pi.single_apply, eq_comm]
+    rw [hb, smul_eq_mul, mul_comm]
+    rfl
+  have hsum : 0 < ∑ e, w e := by
+    have h := hlt (fun _ => -1) (fun _ _ => neg_lt_zero.mpr zero_lt_one)
+    simp only [hf, mul_neg, mul_one, Finset.sum_neg_distrib, le_antisymm hu₁ hu₀] at h
+    exact neg_neg_iff_pos.mp h
+  refine ⟨fun e => w e / ∑ e, w e, fun e => div_nonneg (hw e) hsum.le, ?_, fun p hp => ?_⟩
+  · rw [← sum_div, div_self hsum.ne']
+  have h := hu₀.trans (hge _ ⟨p, hp, rfl⟩)
+  simp_rw [hf, hL, mul_sub, sum_sub_distrib, ← sum_mul, mul_left_comm _ B, ← mul_sum] at h
+  simp_rw [div_mul_eq_mul_div, ← sum_div, mul_div_assoc', le_div_iff₀ hsum]
   linarith
 
 end Cslib.Geometry
