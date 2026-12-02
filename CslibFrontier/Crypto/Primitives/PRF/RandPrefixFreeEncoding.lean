@@ -20,8 +20,8 @@ Boneh and Shoup turn a PRF that is secure only on prefix-free query sets into a 
 by encoding its inputs with a keyed encoding that is prefix-free with high probability
 ([BonehShoup2023], §6.7, pp. 236–237, and §6.10, p. 242). This file defines the notion and proves
 collision bounds for last-block masking, CMAC's encoding, and a uniform appended block. The
-appended-block lemma is a step toward Exercise 6.15. The exercise's source check and registration
-are tracked in #5801 along with the PRF composition theorem, Theorem 6.9.
+appended-block lemma is Exercise 6.15. The PRF composition theorem (Theorem 6.9) remains
+tracked in #5801.
 
 ## Main definitions
 
@@ -40,7 +40,7 @@ are tracked in #5801 along with the PRF composition theorem, Theorem 6.9.
   non-empty message, `rpf(k, (a₁, …, aᵥ)) = (a₁, …, aᵥ₋₁, aᵥ ⊕ k)`, is a randomized
   `1/|X|`-prefix-free encoding (§6.7, "A simple rpf").
 * `isRandPrefixFreeEncoding_append_singleton`: appending a uniform block is randomized
-  `1/|X|`-prefix-free, including for the empty message. This is a step toward Exercise 6.15.
+  `1/|X|`-prefix-free, including for the empty message (Exercise 6.15).
 * `isRandPrefixFreeEncoding_cmacRpf`: for `0 < n` and two independent uniform keys, CMAC's
   encoding is randomized `2⁻ⁿ`-prefix-free.
 * `length_cmacRpf_le`: for `0 < n` and `1 ≤ ℓ`, CMAC's encoding of a message of at most `nℓ` bits
@@ -195,9 +195,8 @@ theorem isRandPrefixFreeEncoding_modifyLast_add (X : Type*) [Fintype X] [Nonempt
 
 /-! ### Appending a uniform block -/
 
-/-- Appending a uniform block gives randomized `1/|X|`-prefix-freeness, a library step toward
-[BonehShoup2023], v0.6, Exercise 6.15 (printed p. 250). Independent source verification and
-registration of the exercise are tracked in #5801.
+/-- Appending a uniform block gives randomized `1/|X|`-prefix-freeness
+([BonehShoup2023], v0.6, Exercise 6.15, printed p. 250).
 
 The lemma holds on all lists over a nonempty finite block alphabet `X`, including the book's
 lists of length at most `ℓ`. Appending one block makes each encoding nonempty and increases
