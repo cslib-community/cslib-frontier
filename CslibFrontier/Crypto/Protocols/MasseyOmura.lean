@@ -19,33 +19,38 @@ two classical passive structural weaknesses.
 
 ## Main definitions
 
-- `Cslib.Crypto.MasseyOmura.ValidKey`: key-validity predicate stating that raising any
+- `Cslib.Crypto.Protocols.MasseyOmura.ValidKey`: key-validity predicate stating that raising any
   element to `e` then `d` acts as the identity.
-- `Cslib.Crypto.MasseyOmura.Transcript`: three-message public transcript of a protocol run.
-- `Cslib.Crypto.MasseyOmura.run`: three-pass multiplicative protocol execution over a monoid.
-- `Cslib.Crypto.MasseyOmura.decrypt`: recipient final decryption of pass 3.
-- `Cslib.Crypto.MasseyOmura.addRun`: additive-group analogue of the three-pass execution.
-- `Cslib.Crypto.MasseyOmura.addDecrypt`: recipient final subtraction in the additive analogue.
-- `Cslib.Crypto.MasseyOmura.addRecover`: passive eavesdropper recovery `c₁ - c₂ + c₃`
+- `Cslib.Crypto.Protocols.MasseyOmura.Transcript`: three-message public transcript of a protocol
+  run.
+- `Cslib.Crypto.Protocols.MasseyOmura.run`: three-pass multiplicative protocol execution over a
+  monoid.
+- `Cslib.Crypto.Protocols.MasseyOmura.decrypt`: recipient final decryption of pass 3.
+- `Cslib.Crypto.Protocols.MasseyOmura.addRun`: additive-group analogue of the three-pass
+  execution.
+- `Cslib.Crypto.Protocols.MasseyOmura.addDecrypt`: recipient final subtraction in the additive
+  analogue.
+- `Cslib.Crypto.Protocols.MasseyOmura.addRecover`: passive eavesdropper recovery `c₁ - c₂ + c₃`
   for the additive/XOR-OTP three-pass variant.
 
 ## Main results
 
-- `Cslib.Crypto.MasseyOmura.validKey_of_modEq_card`: modular exponent inverse mod
+- `Cslib.Crypto.Protocols.MasseyOmura.validKey_of_modEq_card`: modular exponent inverse mod
   `Nat.card G` yields a valid key on any group `G`.
-- `Cslib.Crypto.MasseyOmura.validKey_zmodUnits`: modular inverse mod `Nat.totient n` yields
-  a valid key on `(ZMod n)ˣ`.
-- `Cslib.Crypto.MasseyOmura.decrypt_run`: correctness of three-pass decryption under valid
-  keys in any monoid.
-- `Cslib.Crypto.MasseyOmura.isSquare_pow_iff`: valid exponents preserve `IsSquare`, leaking
-  quadratic residuosity on every pass.
-- `Cslib.Crypto.MasseyOmura.mem_subgroup_pow_iff`: valid exponents preserve membership in
-  any subgroup `H`.
-- `Cslib.Crypto.MasseyOmura.map_pow_uniform`: raising a uniform group element to a valid key
-  exponent yields the uniform `PMF`.
-- `Cslib.Crypto.MasseyOmura.addDecrypt_addRun`: correctness of the additive-group analogue.
-- `Cslib.Crypto.MasseyOmura.addRecover_addRun`: complete passive transcript key-cancellation
-  recovery for the additive/XOR-OTP three-pass protocol.
+- `Cslib.Crypto.Protocols.MasseyOmura.validKey_zmodUnits`: modular inverse mod `Nat.totient n`
+  yields a valid key on `(ZMod n)ˣ`.
+- `Cslib.Crypto.Protocols.MasseyOmura.decrypt_run`: correctness of three-pass decryption under
+  valid keys in any monoid.
+- `Cslib.Crypto.Protocols.MasseyOmura.isSquare_pow_iff`: valid exponents preserve `IsSquare`,
+  leaking quadratic residuosity on every pass.
+- `Cslib.Crypto.Protocols.MasseyOmura.mem_subgroup_pow_iff`: valid exponents preserve membership
+  in any subgroup `H`.
+- `Cslib.Crypto.Protocols.MasseyOmura.map_pow_uniform`: raising a uniform monoid element to a
+  valid key exponent yields the uniform `PMF`.
+- `Cslib.Crypto.Protocols.MasseyOmura.addDecrypt_addRun`: correctness of the additive-group
+  analogue.
+- `Cslib.Crypto.Protocols.MasseyOmura.addRecover_addRun`: complete passive transcript
+  key-cancellation recovery for the additive/XOR-OTP three-pass protocol.
 
 ## Scope
 
@@ -70,7 +75,7 @@ man-in-the-middle can intercept pass 1 (`m ^ eA`), play Bob using its own key, a
 
 public section
 
-namespace Cslib.Crypto.MasseyOmura
+namespace Cslib.Crypto.Protocols.MasseyOmura
 
 open Cslib.Probability.PMF
 
@@ -171,4 +176,4 @@ theorem addRecover_addRun {A : Type*} [AddCommGroup A] (kA kB m : A) :
   dsimp only [addRecover, addRun]
   abel
 
-end Cslib.Crypto.MasseyOmura
+end Cslib.Crypto.Protocols.MasseyOmura

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.MasseyOmura
 
 /-!
-# Tests for `Cslib.Crypto.MasseyOmura`
+# Tests for `Cslib.Crypto.Protocols.MasseyOmura`
 
 Concrete checked witnesses and negative boundary tests for
 `CslibFrontier.Crypto.Protocols.MasseyOmura`:
@@ -27,7 +27,7 @@ public section
 
 namespace CslibFrontierTests.Crypto.MasseyOmura
 
-open Cslib.Crypto.MasseyOmura
+open Cslib.Crypto.Protocols.MasseyOmura
 open Cslib.Probability.PMF
 
 /-- Quadratic-residue sample plaintext `3 ∈ (ZMod 11)ˣ` (`5^2 = 3`). -/
