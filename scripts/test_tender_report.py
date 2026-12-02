@@ -170,7 +170,7 @@ class TenderReportTests(unittest.TestCase):
             # Approved, then an outside request for changes, hold and claim: still ready, but
             # listed for a person to read.
             44: [approve(44), comment(f"**REQUEST_CHANGES** at {sha(44)} by rev-44", 2, "mallory"),
-                 comment("HOLD owner=m until=2026-11-30T00:00Z reason=mine", 3, "gone"),
+                 comment("HOLD owner=m until=2026-11-30T00:00Z reason=mine", 3, "drive-by"),
                  comment(f"CLAIM review head={sha(44)} by=m until=2026-11-21T12:40Z", 23.5,
                          "mallory")],
             # The maintainer's hold: released from the maintainer's account, and from no other.
@@ -181,31 +181,30 @@ class TenderReportTests(unittest.TestCase):
         gh = fake_github(routes(
             [pr(n) for n in cases], cases, checks={n: runs() for n in cases},
             mergeable={n: {"mergeable": True} for n in cases},
-            extra={**permission("mallory", "read"), **permission("gone", None)}))
+            extra={**permission("mallory", "read"), **permission("drive-by", "none")}))
         report = tr.build_report(gh, NOW, sleep=lambda s: None)
         self.assertEqual([e["number"] for e in report["ready"]], [47])
         self.assertEqual([e["number"] for e in report["needs_check"]], [44])
         self.assertEqual(report["needs_check"][0]["reasons"], [
-            "[review records](https://x/c/23.5) from `gone`, `mallory`, without write access, do "
-            f"not count: CLAIM review head={sha(44)} by=m until=2026-11-21T12:40Z"])
+            "[review records](https://x/c/23.5) from `drive-by`, `mallory`, without write access, "
+            f"do not count: CLAIM review head={sha(44)} by=m until=2026-11-21T12:40Z"])
         blocked = {e["number"]: e["reasons"] for e in report["blocked"]}
         self.assertEqual(sorted(blocked), [45, 46])
         self.assertEqual(blocked[45], blocked[46])
         self.assertIn("HOLD by `maintainer`", blocked[45][0])
         self.assertEqual((report["restack"], report["expired_holds"], report["stale_claims"]),
                          ([], [], []))
-        # A permission that cannot be read stops the report: it must not drop the hold on #45.
+        # A permission that cannot be read, a 404 included, stops the report: it must not drop
+        # the hold on #45.
         unreadable = fake_github(routes(
-            [pr(45)], {45: cases[45]},
-            extra={**permission("SamuelSchlesinger", None),
-                   "users/SamuelSchlesinger": {"login": "SamuelSchlesinger"}}))
+            [pr(45)], {45: cases[45]}, extra=permission("SamuelSchlesinger", None)))
         with self.assertRaisesRegex(gr.GitHubError, "HTTP 404"):
             tr.build_report(unreadable, NOW, sleep=lambda s: None)
         # One permission lookup per account across the whole scan.
         lookups = [e for _, e, _ in gh._run.calls if "/collaborators/" in e]
         self.assertEqual(sorted(lookups), sorted(
             f"repos/{REPO}/collaborators/{login}/permission"
-            for login in ("SamuelSchlesinger", "author", "gone", "mallory", "other-fleet")))
+            for login in ("SamuelSchlesinger", "author", "drive-by", "mallory", "other-fleet")))
 
     def test_blocked_rows_name_their_reasons(self):
         reasons = {e["number"]: e["reasons"] for e in self.report["blocked"]}

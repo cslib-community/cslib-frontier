@@ -31,8 +31,7 @@ def not_found(command) -> subprocess.CalledProcessError:
 
 
 def permission(login: str, level: str | None) -> dict:
-    """A route answering the permission lookup for `login`; `None` for an account that is gone
-    (the users endpoint then answers 404 too, like every unknown route)."""
+    """A route answering the permission lookup for `login`; `None` for a 404."""
     return {f"repos/{REPO}/collaborators/{login}/permission":
             not_found("gh") if level is None else {"permission": level, "role_name": level}}
 
@@ -173,28 +172,24 @@ class ClientTests(unittest.TestCase):
 
     def test_can_write_asks_once_per_account_for_its_base_role(self):
         gh = fake_github({**permission("owner-a", "admin"), **permission("fleet", "write"),
-                          **permission("reader", "read"), **permission("app%5Bbot%5D", "none"),
-                          **permission("gone", None)})
-        accounts = ("owner-a", "fleet", "reader", "app[bot]", "gone")
+                          **permission("reader", "read"), **permission("app%5Bbot%5D", "none")})
+        accounts = ("owner-a", "fleet", "reader", "app[bot]")
         self.assertEqual([gh.can_write(login) for login in accounts],
-                         [True, True, False, False, False])
-        # One lookup each, and one more to confirm that `gone` is no account at all.
-        self.assertEqual(gh.calls, 6)
-        self.assertEqual(gh._run.calls[-1][1], "users/gone")
-        self.assertEqual([gh.can_write(login) for login in ("Fleet", "gone", "READER")],
+                         [True, True, False, False])
+        self.assertEqual(gh.calls, 4)
+        self.assertEqual([gh.can_write(login) for login in ("Fleet", "app[bot]", "READER")],
                          [True, False, False])
-        self.assertEqual(gh.calls, 6)
+        self.assertEqual(gh.calls, 4)
 
-    def test_a_404_for_an_account_that_exists_is_an_error(self):
-        # GitHub also answers 404 to a token that may not read the permission. Unless the users
-        # endpoint confirms that the account is gone, its records must not be dropped.
-        unavailable = subprocess.CalledProcessError(1, "gh", stderr="gh: Bad Gateway (HTTP 502)")
-        for users_answer, status in (({"login": "x", "type": "User"}, 404), (unavailable, 502)):
-            gh = fake_github({**permission("x", None), "users/x": users_answer})
-            for _ in range(2):  # and the failure is not remembered as an answer
-                with self.subTest(status=status), self.assertRaises(gr.GitHubError) as caught:
-                    gh.can_write("x")
-                self.assertEqual(caught.exception.status, status)
+    def test_a_404_for_a_permission_is_an_error_like_any_other_failure(self):
+        # GitHub answers 404 to a token that may not read the permission as well as for a name it
+        # does not know, so it does not show that the account is gone: nothing is dropped, no
+        # other endpoint is asked, and the failure is not remembered as an answer.
+        gh = fake_github({**permission("x", None), "users/x": not_found("gh")})
+        for calls in (1, 2):
+            with self.assertRaises(gr.GitHubError) as caught:
+                gh.can_write("x")
+            self.assertEqual((caught.exception.status, gh.calls), (404, calls))
 
     def test_an_unreadable_permission_is_an_error(self):
         forbidden = subprocess.CalledProcessError(

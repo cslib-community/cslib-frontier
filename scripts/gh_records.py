@@ -162,45 +162,27 @@ class GitHub:
                               f"{fmt_time(reset)}, below the floor of {floor}; rerun later "
                               "or lower --min-remaining")
 
-    def _no_such_account(self, login: str) -> bool:
-        """Whether GitHub's users endpoint, which needs no permission, answers 404 for `login`."""
-        try:
-            self.get(f"users/{quote(login, safe='')}")
-        except GitHubError as error:
-            if error.status == 404:
-                return True
-            raise
-        return False
-
     def can_write(self, login: str) -> bool:
         """Whether the account `login` has write access to the repository; one GET per account.
 
-        GitHub answers only a caller that has write access itself. An account that no longer
-        exists has none. GitHub also answers 404 to a token that may not read the permission, so
-        a 404 means "no such account" only when the users endpoint confirms it. Any other failure
-        raises: reading it as "no" would silently drop that account's holds and requests for
-        changes.
+        GitHub answers only a caller that has write access itself. Any failure raises, a 404
+        included: GitHub answers 404 to a token that may not read the permission as well as for
+        a name it does not know, and reading either as "no" would silently drop that account's
+        holds and requests for changes. (The posts of a deleted account belong to `ghost`, which
+        GitHub answers for like any other account.)
         """
         key = login.lower()
         with self._lock:
             known = self._writers.get(key)
         if known is not None:
             return known
-        try:
-            answer = self.get(
-                f"repos/{self.repo}/collaborators/{quote(login, safe='')}/permission")
-        except GitHubError as error:
-            if error.status != 404 or not self._no_such_account(login):
-                raise
-            allowed = False
-        else:
-            permission = answer.get("permission") if isinstance(answer, dict) else None
-            if permission not in PERMISSIONS:
-                raise GitHubError(f"GitHub returned no repository permission for `{login}`")
-            allowed = permission in WRITE_PERMISSIONS
+        answer = self.get(f"repos/{self.repo}/collaborators/{quote(login, safe='')}/permission")
+        permission = answer.get("permission") if isinstance(answer, dict) else None
+        if permission not in PERMISSIONS:
+            raise GitHubError(f"GitHub returned no repository permission for `{login}`")
         with self._lock:
-            self._writers[key] = allowed
-        return allowed
+            self._writers[key] = permission in WRITE_PERMISSIONS
+        return permission in WRITE_PERMISSIONS
 
     def timeline(self, number: int) -> list[dict]:
         return self.get_all(f"repos/{self.repo}/issues/{number}/timeline?per_page=100")
