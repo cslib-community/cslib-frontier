@@ -65,8 +65,8 @@ For two-ports (`Fin 2`; the engineering index `S₁₁` is `S 0 0`):
   the three loop factors are nonzero (`TwoPort.star_assoc`).
 * **Transfer (`T`) parameters** `(a₁, b₁) = T (b₂, a₂)`, so that the waves leaving one stage
   enter the next and cascading multiplies `T` matrices: `TwoPort.toTransfer` (defined when
-  `S₂₁ ≠ 0`), `TwoPort.ofTransfer`, `TwoPort.ofTransfer_toTransfer` and
-  `TwoPort.toTransfer_star`.
+  `S₂₁ ≠ 0`), `TwoPort.ofTransfer`, `TwoPort.ofTransfer_toTransfer`, `TwoPort.toTransfer_star`
+  and `star A B = ofTransfer (toTransfer A * toTransfer B)` (`TwoPort.star_eq_ofTransfer_mul`).
 * **Termination.** A load with reflection coefficient `Γ` on port 2 (`a₂ = Γ b₂`) leaves the
   one-port `b₁ = Γ_in a₁` with `Γ_in = S₁₁ + S₁₂ S₂₁ Γ / (1 - S₂₂ Γ)`
   (`TwoPort.terminate`, `TwoPort.satisfiesScattering_terminate_iff`), a Möbius map in `Γ`. When
@@ -91,7 +91,8 @@ conversions are checked exactly by the kernel; see `CslibFrontierTests.Scatterin
   `eq_impedanceOfScattering_mulVec_iff` and the round trips.
 * `TwoPort.satisfiesABCD_toABCD_iff`, `TwoPort.satisfiesScattering_ofABCD_iff`.
 * `TwoPort.satisfiesABCD_mul_iff`, `TwoPort.satisfiesScattering_star_iff`, `TwoPort.toABCD_star`,
-  `TwoPort.star_eq_ofABCD_mul`, `TwoPort.toTransfer_star`, `TwoPort.star_assoc`.
+  `TwoPort.star_eq_ofABCD_mul`, `TwoPort.toTransfer_star`, `TwoPort.star_eq_ofTransfer_mul`,
+  `TwoPort.star_assoc`.
 * `TwoPort.satisfiesScattering_terminate_iff`, `TwoPort.deembed_terminate`,
   `TwoPort.terminate_deembed`.
 
@@ -118,7 +119,7 @@ omit [DecidableEq n] in
 /-- The port voltages `V` and currents `I` (each current into its port) **satisfy the scattering
 matrix** `S` for the reference impedance `z0`: the reflected waves `V - z0 I` are `S` times the
 incident waves `V + z0 I`. -/
-def SatisfiesScattering (z0 : K) (S : Matrix n n K) (V I : n → K) : Prop :=
+@[expose] def SatisfiesScattering (z0 : K) (S : Matrix n n K) (V I : n → K) : Prop :=
   V - z0 • I = S *ᵥ (V + z0 • I)
 
 omit [DecidableEq n] in
@@ -146,15 +147,15 @@ theorem scattering_ext [NeZero (2 : K)] {z0 : K} (hz0 : z0 ≠ 0) {S S' : Matrix
   exact hS
 
 /-- The **scattering matrix of an impedance matrix** `Z`: `(Z - z0 1) (Z + z0 1)⁻¹`. -/
-noncomputable def scatteringOfImpedance (z0 : K) (Z : Matrix n n K) : Matrix n n K :=
+@[expose] noncomputable def scatteringOfImpedance (z0 : K) (Z : Matrix n n K) : Matrix n n K :=
   (Z - z0 • 1) * (Z + z0 • 1)⁻¹
 
 /-- The **scattering matrix of an admittance matrix** `Y`: `(1 - z0 Y) (1 + z0 Y)⁻¹`. -/
-noncomputable def scatteringOfAdmittance (z0 : K) (Y : Matrix n n K) : Matrix n n K :=
+@[expose] noncomputable def scatteringOfAdmittance (z0 : K) (Y : Matrix n n K) : Matrix n n K :=
   (1 - z0 • Y) * (1 + z0 • Y)⁻¹
 
 /-- The **impedance matrix of a scattering matrix** `S`: `z0 (1 + S) (1 - S)⁻¹`. -/
-noncomputable def impedanceOfScattering (z0 : K) (S : Matrix n n K) : Matrix n n K :=
+@[expose] noncomputable def impedanceOfScattering (z0 : K) (S : Matrix n n K) : Matrix n n K :=
   z0 • (1 + S) * (1 - S)⁻¹
 
 /-- `scatteringOfImpedance z0 Z` describes the port behaviour `V = Z I`, when
@@ -189,7 +190,6 @@ theorem satisfiesScattering_scatteringOfAdmittance_iff [NeZero (2 : K)] {z0 : K}
     {Y : Matrix n n K} (hY : (1 + z0 • Y).det ≠ 0) (V I : n → K) :
     SatisfiesScattering z0 (scatteringOfAdmittance z0 Y) V I ↔ I = Y *ᵥ V := by
   have hu : IsUnit (1 + z0 • Y).det := isUnit_iff_ne_zero.2 hY
-  have h2z : (2 : K) * z0 ≠ 0 := mul_ne_zero two_ne_zero hz0
   rw [SatisfiesScattering, scatteringOfAdmittance, ← Matrix.mulVec_mulVec]
   set w := (1 + z0 • Y)⁻¹ *ᵥ (V + z0 • I) with hw
   have hPw : (1 + z0 • Y) *ᵥ w = V + z0 • I := by
@@ -211,37 +211,25 @@ theorem satisfiesScattering_scatteringOfAdmittance_iff [NeZero (2 : K)] {z0 : K}
 
 /-- `impedanceOfScattering z0 S` describes the same port behaviour as `S`, when
 `det (1 - S) ≠ 0`. -/
-theorem eq_impedanceOfScattering_mulVec_iff [NeZero (2 : K)] {z0 : K} {S : Matrix n n K}
+theorem eq_impedanceOfScattering_mulVec_iff {z0 : K} {S : Matrix n n K}
     (hS : (1 - S).det ≠ 0) (V I : n → K) :
     V = impedanceOfScattering z0 S *ᵥ I ↔ SatisfiesScattering z0 S V I := by
   have hu : IsUnit (1 - S).det := isUnit_iff_ne_zero.2 hS
-  set u := (1 - S)⁻¹ *ᵥ (z0 • I) with hu'
-  have hQu : (1 - S) *ᵥ u = z0 • I := by
-    rw [hu', Matrix.mulVec_mulVec, Matrix.mul_nonsing_inv _ hu, Matrix.one_mulVec]
-  rw [Matrix.sub_mulVec, Matrix.one_mulVec] at hQu
-  have hZI : impedanceOfScattering z0 S *ᵥ I = u + S *ᵥ u := by
-    rw [impedanceOfScattering, ← Matrix.mulVec_mulVec, Matrix.smul_mulVec,
-      ← Matrix.mulVec_smul, ← Matrix.mulVec_smul, ← hu', Matrix.add_mulVec, Matrix.one_mulVec]
-  rw [hZI, SatisfiesScattering]
-  constructor
-  · intro h
-    rw [h, show u + S *ᵥ u + z0 • I = (2 : K) • u by
-        linear_combination (norm := module) -hQu,
-      show u + S *ᵥ u - z0 • I = (2 : K) • S *ᵥ u by
-        linear_combination (norm := module) hQu,
-      Matrix.mulVec_smul]
-  · intro h
-    have ha : (1 - S) *ᵥ (V + z0 • I) = (2 : K) • (z0 • I) := by
-      rw [Matrix.sub_mulVec, Matrix.one_mulVec, ← h]
-      module
-    have ha' : V + z0 • I = (2 : K) • u := by
-      calc V + z0 • I = (1 - S)⁻¹ *ᵥ ((1 - S) *ᵥ (V + z0 • I)) := by
-            rw [Matrix.mulVec_mulVec, Matrix.nonsing_inv_mul _ hu, Matrix.one_mulVec]
-        _ = (2 : K) • u := by rw [ha, Matrix.mulVec_smul]
-    rw [ha', Matrix.mulVec_smul] at h
-    have h2V : (2 : K) • V = (2 : K) • (u + S *ᵥ u) := by
-      linear_combination (norm := module) ha' + h
-    exact smul_right_injective _ two_ne_zero h2V
+  -- `1 - S` commutes with `1 + S`, so `(1 - S) Z = z0 (1 + S)`
+  have hc : (1 - S) * (1 + S) = (1 + S) * (1 - S) := by
+    simp only [mul_add, mul_sub, add_mul, sub_mul, mul_one, one_mul]
+    abel
+  have hZ : (1 - S) * impedanceOfScattering z0 S = z0 • (1 + S) := by
+    rw [impedanceOfScattering, ← Matrix.mul_assoc, Matrix.mul_smul, hc, Matrix.smul_mul,
+      Matrix.mul_assoc, Matrix.mul_nonsing_inv _ hu, Matrix.mul_one]
+  have hinj : Function.Injective ((1 - S) *ᵥ ·) := fun x y h => by
+    have h' := congrArg ((1 - S)⁻¹ *ᵥ ·) h
+    simp only [Matrix.mulVec_mulVec] at h'
+    rwa [Matrix.nonsing_inv_mul _ hu, Matrix.one_mulVec, Matrix.one_mulVec] at h'
+  rw [← hinj.eq_iff, Matrix.mulVec_mulVec, hZ, SatisfiesScattering]
+  simp only [Matrix.sub_mulVec, Matrix.add_mulVec, Matrix.smul_mulVec, Matrix.one_mulVec,
+    Matrix.mulVec_add, Matrix.mulVec_smul]
+  constructor <;> intro h <;> linear_combination (norm := module) h
 
 /-- Converting an impedance matrix to a scattering matrix and back returns it. -/
 theorem impedanceOfScattering_scatteringOfImpedance [NeZero (2 : K)] {z0 : K} (hz0 : z0 ≠ 0)
@@ -286,12 +274,12 @@ variable {z0 : K} {S A B C M N : Matrix (Fin 2) (Fin 2) K}
 /-- The port voltages `V` and currents `I` of a two-port (currents into the ports) **satisfy the
 transmission matrix** `M = [[A, B], [C, D]]`: `(V₁, I₁) = M (V₂, -I₂)`, with the current at port 2
 taken outward. -/
-def SatisfiesABCD (M : Matrix (Fin 2) (Fin 2) K) (V I : Fin 2 → K) : Prop :=
+@[expose] def SatisfiesABCD (M : Matrix (Fin 2) (Fin 2) K) (V I : Fin 2 → K) : Prop :=
   ![V 0, I 0] = M *ᵥ ![V 1, -I 1]
 
 /-- The **cascade** of two two-port behaviours: port 2 of `P` is joined to port 1 of `Q`, at a
 common voltage `v`, with the current `i` into `P`'s port 2 leaving through `Q`'s port 1. -/
-def cascade (P Q : (Fin 2 → K) → (Fin 2 → K) → Prop) (V I : Fin 2 → K) : Prop :=
+@[expose] def cascade (P Q : (Fin 2 → K) → (Fin 2 → K) → Prop) (V I : Fin 2 → K) : Prop :=
   ∃ v i : K, P ![V 0, v] ![I 0, i] ∧ Q ![v, V 1] ![-i, I 1]
 
 /-- The **transmission (`ABCD`) matrix of a scattering matrix**, defined when `S₂₁ ≠ 0`:
@@ -499,13 +487,9 @@ theorem satisfiesScattering_star_iff [NeZero (2 : K)] (hz0 : z0 ≠ 0)
   constructor
   · rintro ⟨h1, h2'⟩
     -- `y`, the wave entering `B` at the junction, and `x`, the wave entering `A` there
-    refine ⟨((B 0 0 * ((A 1 0 * (V 0 + z0 * I 0) + A 1 1 * B 0 1 * (V 1 + z0 * I 1)) / d) +
-          B 0 1 * (V 1 + z0 * I 1)) +
-        (A 1 0 * (V 0 + z0 * I 0) + A 1 1 * B 0 1 * (V 1 + z0 * I 1)) / d) / 2,
-      ((B 0 0 * ((A 1 0 * (V 0 + z0 * I 0) + A 1 1 * B 0 1 * (V 1 + z0 * I 1)) / d) +
-          B 0 1 * (V 1 + z0 * I 1)) -
-        (A 1 0 * (V 0 + z0 * I 0) + A 1 1 * B 0 1 * (V 1 + z0 * I 1)) / d) / (2 * z0),
-      ⟨?_, ?_⟩, ?_, ?_⟩
+    let y := (A 1 0 * (V 0 + z0 * I 0) + A 1 1 * B 0 1 * (V 1 + z0 * I 1)) / d
+    let x := B 0 0 * y + B 0 1 * (V 1 + z0 * I 1)
+    refine ⟨(x + y) / 2, (x - y) / (2 * z0), ⟨?_, ?_⟩, ?_, ?_⟩ <;> simp only [x, y]
     · linear_combination (norm := skip) h1
       field_simp
       subst hD
