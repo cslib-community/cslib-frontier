@@ -10973,6 +10973,7 @@ public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.TreeM
 public import CslibFrontier.Computability.Complexity.Classes.IP.TQBF
 public import CslibFrontier.Foundations.Analysis.Asymptotics.CostBoundCombinators
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Solve
+public import CslibFrontier.Crypto.Primitives.HORS
 public import CslibFrontier.Computability.Communication.Randomized
 public import CslibFrontier.Computability.Complexity.Classes.BPP.Reduction
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.SelfReduction
