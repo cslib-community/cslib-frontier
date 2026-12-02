@@ -1395,6 +1395,7 @@ public import CslibFrontier.Foundations.GroupTheory.SLTower.Chain
 public import CslibFrontier.Computability.Complexity.Classes.RP.Amplification
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Basic
 public import CslibFrontier.Logics.Propositional.Resolution.TreeLikePigeonhole
+public import CslibFrontier.Foundations.Data.Matrix.Permanent.TwoEntrySelector
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CornerFaces
 public import CslibFrontier.Probability.MoserTardos.TotalVariation
 public import CslibFrontier.Algorithms.WordRAM.NatNthRoot
