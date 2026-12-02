@@ -11,8 +11,8 @@ module
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTime.SimLoops
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTime.ZKDistinguisher
 -- `import all`: reads private `Encoding` branch/cap/step helpers
--- (`isPPTOn_*`, `length_encCommitMsg_le`, `simNoteMax`, `simStepMax`,
--- `simStep_iteCommit_bounds`, `WordSimContinuation.toTyped`).
+-- (`isPPTOn_sumPairBranch`, `length_encCommitMsg_le`, `length_encSimNote_le`, `simNoteMax`,
+-- `simStepMax`, `simStep_iteCommit_bounds`, `WordPauseResult.toTyped`).
 import all CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTime.Encoding
 -- `import all`: reads private `SimLoops` cap/loop helpers (`computableInPolyTime_sim*Caps`,
 -- `defaultSim*State`, `isPPTOn_*`, `eval_resumeAfterComWord_eq`, `simChal*`, `simPre*`).
@@ -23,10 +23,14 @@ import all CslibFrontier.Crypto.Protocols.AnonymousToken.Unlinkability
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Adaptive
+import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Computability.Probabilistic.PPT.Composition
+import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Game.Order
@@ -35,8 +39,6 @@ import CslibFrontier.Crypto.Negligible
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.OptionMatch
-import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.PolyTime
 
 
 /-!
@@ -56,14 +58,6 @@ open Probability Turing.MultiTapeTM
 open scoped NNReal ENNReal
 
 section HidingReduction
-
--- Prevent `polytimeNormSimp` on closed `IsPPTOn` goals from unfolding encodings before
--- `encoding_comp` and `encProofStatement_*_polyTime` can fire.
-attribute [-simp] encCommitMsg_apply encOfEquiv_apply encWordUnlinkHidingState_apply
-attribute [local fun_prop] WordSignatureScheme.computableInPolyTime_verify_comp
-  computableInPolyTime_comEval
-attribute [local aesop safe apply (rule_sets := [PolyTime])]
-  ComputableInPolyTime.bool_and' WordSignatureScheme.computableInPolyTime_verify_comp
 
 /-! ##### 4c. Pause simulators and hiding reduction -/
 
@@ -307,9 +301,11 @@ private theorem isPPTOn_chalPauseStepBody (preRounds : ℕ → ℕ)
       (fun p => chalPauseStepBody preRounds Com tag S bound sys nfGen adv p.1 p.2) := by
   have hafter := isPPTOn_simChalStepAfterOpen preRounds hpreRounds Com tag htag S bound hbound
     sys adv hadv
+  have := hadv.chooseChallenge
+  have := Com.openSample_ppt
   unfold chalPauseStepBody
   option_match_to_elim
-  ppt
+  fun_prop
 
 private def defaultPauseResult : WordPauseResult :=
   ⟨⟨[], [], 0⟩, ⟨[], [], 0⟩, .done false⟩
@@ -342,7 +338,7 @@ private theorem isPPTOn_chalPauseStepWord (preRounds : ℕ → ℕ)
     (inrFn := fun p => pure (.inr p.2))
     (isPPTOn_chalPauseStepBody preRounds hpreRounds Com tag htag S bound hbound sys nfGen hnfGen
       adv hadv)
-    (by ppt)
+    (by fun_prop)
     (chalPauseStepWord preRounds Com tag S bound sys nfGen adv)
     (fun _ _ => rfl) (fun _ _ => rfl)
 
@@ -526,9 +522,8 @@ private theorem isPPTOn_runChalPauseWord (preRounds : ℕ → ℕ)
           subst hnext
           have hdmLe := simPause_dummyMsg_le hctxL hdn
           have hrealLe := simPause_realMsg_le hctxL hnfPLen htPLen
-          have hsnLen : (encSimNote cs.noteAct).length ≤ noteMax a := by
-            dsimp only [nfCap, balCap, refCap] at hnf hbal href
-            enc_len [encSimNote_apply, noteMax, simChalNoteMax, simNoteMax]
+          have hsnLen : (encSimNote cs.noteAct).length ≤ noteMax a :=
+            length_encSimNote_le hnf hbal href
           have hbb : cb * (a.n + 1) ^ db ≤ balCap a := le_max_right _ _
           have hchSt : choice.st.length ≤ stMax a := by
             dsimp only [stMax, simChalStMax]; exact hchSt_raw
@@ -580,10 +575,8 @@ private theorem isPPTOn_runChalPauseWord (preRounds : ℕ → ℕ)
         subst hnext
         exact encWordPauseResult_done_false_le hctxL hdn
   have hsize : PolyBounded (fun a => (encWordSimChalArgs a).length) sumSize := by
-    obtain ⟨_, hbalCapP, hrefCapP, hnoteMaxP, hstMaxP⟩ :=
+    obtain ⟨hnfCapP, hbalCapP, hrefCapP, hnoteMaxP, hstMaxP⟩ :=
       computableInPolyTime_simChalCaps cnf dnf copen dopen cb db ceval deval cpi dpi cg dg
-    have hnfCapP : ComputableInPolyTime nfCap encWordSimChalArgs encUnary :=
-      (computableInPolyTime_simChalCaps cnf dnf copen dopen cb db ceval deval cpi dpi cg dg).1
     have hpoly : ComputableInPolyTime sumSize encWordSimChalArgs encUnary := by
       dsimp only [sumSize, stateSize, pauseResSize, simPauseResMax, jMax]
       fun_prop
@@ -599,9 +592,8 @@ private theorem isPPTOn_runChalPauseWord (preRounds : ℕ → ℕ)
       omega
     | inl cs =>
       rcases hs with ⟨hpk, hctx, hj, hnf, hbal, href, hbalO, hrefO, hst⟩
-      have hsn : (encSimNote cs.noteAct).length ≤ noteMax a := by
-        dsimp only [nfCap, balCap, refCap] at hnf hbal href
-        enc_len [encSimNote_apply, noteMax, simChalNoteMax, simNoteMax]
+      have hsn : (encSimNote cs.noteAct).length ≤ noteMax a :=
+        length_encSimNote_le hnf hbal href
       have hcs : (encWordSimChalState cs).length ≤ stateSize a := by
         have hj' : cs.j ≤ jMax a := by dsimp only [jMax]; omega
         have hst' : cs.st.length ≤ stMax a :=
@@ -624,7 +616,7 @@ private theorem isPPTOn_runChalPauseWord (preRounds : ℕ → ℕ)
         let dummyMsg : CommitMsg (List Bool) (List Bool) := ⟨p.1.dummyNf, p.2.ctx, 0⟩
         return ⟨dummyMsg, dummyMsg, .done g⟩)
       (inrFn := fun p : WordSimChalArgs × WordPauseResult => pure p.2)
-      (by ppt) (by ppt)
+      (by have := hadv.guess; dsimp only; fun_prop) (by fun_prop)
       (fun (a : WordSimChalArgs) (s : WordSimChalState ⊕ WordPauseResult) => match s with
         | .inr res => pure res
         | .inl cs => do
@@ -792,9 +784,11 @@ private theorem isPPTOn_prePauseStepBody
       (encSum encWordSimPreState encWordPauseResult)
       (fun p => prePauseStepBody Com tag S bound sys nfGen adv p.1 p.2) := by
   have hafter := isPPTOn_simPreStepAfterOpen Com tag htag S bound hbound sys adv hadv
+  have := hadv.choosePre
+  have := Com.openSample_ppt
   unfold prePauseStepBody
   option_match_to_elim
-  ppt
+  fun_prop
 
 /-- Iteration step of `runPrePauseWord` on `WordSimPreState ⊕ WordPauseResult`. -/
 noncomputable def prePauseStepWord
@@ -822,7 +816,7 @@ private theorem isPPTOn_prePauseStepWord
     (inlFn := fun p => prePauseStepBody Com tag S bound sys nfGen adv p.1 p.2)
     (inrFn := fun p => pure (.inr p.2))
     (isPPTOn_prePauseStepBody Com tag htag S bound hbound sys nfGen hnfGen adv hadv)
-    (by ppt)
+    (by fun_prop)
     (prePauseStepWord Com tag S bound sys nfGen adv)
     (fun _ _ => rfl) (fun _ _ => rfl)
 
@@ -950,14 +944,10 @@ private theorem isPPTOn_runPrePauseWord
           have hdmLe := simPause_dummyMsg_le hctxL hdn
           have hrealLe := simPause_realMsg_le hctxL hnfPLen htPLen
           have hpkL : ps.pk.length = a.init.pk.length := congrArg List.length hpk
-          have hsn0 : (encSimNote ps.note0).length ≤ noteMax a := by
-            obtain ⟨hn0Nf, hn0Bal, hn0Ref⟩ := hn0
-            dsimp only [nfCap, balCap, refCap] at hn0Nf hn0Bal hn0Ref
-            enc_len [encSimNote_apply, noteMax, simPreNoteMax, simNoteMax]
-          have hsn1 : (encSimNote ps.note1).length ≤ noteMax a := by
-            obtain ⟨hn1Nf, hn1Bal, hn1Ref⟩ := hn1
-            dsimp only [nfCap, balCap, refCap] at hn1Nf hn1Bal hn1Ref
-            enc_len [encSimNote_apply, noteMax, simPreNoteMax, simNoteMax]
+          have hsn0 : (encSimNote ps.note0).length ≤ noteMax a :=
+            length_encSimNote_le hn0.1 hn0.2.1 hn0.2.2
+          have hsn1 : (encSimNote ps.note1).length ≤ noteMax a :=
+            length_encSimNote_le hn1.1 hn1.2.1 hn1.2.2
           have hbb : cb * (a.n + 1) ^ db ≤ balCap a := le_max_right _ _
           have hchSt : choice.st.length ≤ stMax a := by
             dsimp only [stMax, simPreStMax]; exact hchSt_raw
@@ -1010,10 +1000,8 @@ private theorem isPPTOn_runPrePauseWord
         subst hnext
         exact encWordPauseResult_done_false_le hctxL hdn
   have hsize : PolyBounded (fun a => (encWordSimPreArgs a).length) sumSize := by
-    obtain ⟨_, hbalCapP, hrefCapP, hnoteMaxP, hstMaxP⟩ :=
+    obtain ⟨hnfCapP, hbalCapP, hrefCapP, hnoteMaxP, hstMaxP⟩ :=
       computableInPolyTime_simPreCaps cnf dnf copen dopen cb db ceval deval cpi dpi cg dg
-    have hnfCapP : ComputableInPolyTime nfCap encWordSimPreArgs encUnary :=
-      (computableInPolyTime_simPreCaps cnf dnf copen dopen cb db ceval deval cpi dpi cg dg).1
     have hpoly : ComputableInPolyTime sumSize encWordSimPreArgs encUnary := by
       dsimp only [sumSize, stateSize, pauseResSize, simPauseResMax, iMax]
       fun_prop
@@ -1029,12 +1017,10 @@ private theorem isPPTOn_runPrePauseWord
       omega
     | inl ps =>
       rcases hs with ⟨hpk, hctx, hi, ⟨hnf0, hbal0, href0⟩, ⟨hnf1, hbal1, href1⟩, hst⟩
-      have hsn0 : (encSimNote ps.note0).length ≤ noteMax a := by
-        dsimp only [nfCap, balCap, refCap] at hnf0 hbal0 href0
-        enc_len [encSimNote_apply, noteMax, simPreNoteMax, simNoteMax]
-      have hsn1 : (encSimNote ps.note1).length ≤ noteMax a := by
-        dsimp only [nfCap, balCap, refCap] at hnf1 hbal1 href1
-        enc_len [encSimNote_apply, noteMax, simPreNoteMax, simNoteMax]
+      have hsn0 : (encSimNote ps.note0).length ≤ noteMax a :=
+        length_encSimNote_le hnf0 hbal0 href0
+      have hsn1 : (encSimNote ps.note1).length ≤ noteMax a :=
+        length_encSimNote_le hnf1 hbal1 href1
       have hps : (encWordSimPreState ps).length ≤ stateSize a := by
         have hi' : ps.i ≤ iMax a := by dsimp only [iMax]; omega
         have hst' : ps.st.length ≤ stMax a :=
@@ -1072,7 +1058,7 @@ private theorem isPPTOn_runPrePauseWord
           { n := p.1.n, ck := p.1.ck, dummyNf := p.1.dummyNf, cutoff := p.1.cutoff,
             rem := challengeSpends p.1.n, init := chalInit })
       (inrFn := fun p : WordSimPreArgs × WordPauseResult => pure p.2)
-      (hchal.preprocess (by polytime)) (by ppt)
+      (hchal.preprocess (by fun_prop)) (by fun_prop)
       (fun (a : WordSimPreArgs) (s : WordSimPreState ⊕ WordPauseResult) => match s with
         | .inr res => pure res
         | .inl ps =>
@@ -1302,7 +1288,12 @@ private theorem isPPTOn_runPauseAfterNf1Word
       (runPauseAfterNf1Word Com tag S bound sys nfGen preRounds challengeSpends adv) := by
   have hpre := isPPTOn_runPrePauseWord Com tag htag S bound hbound sys nfGen hnfGen
     preRounds challengeSpends hpreRounds hchallengeSpends adv hadv
-  ppt [runPauseAfterNf1Word]
+  have := Com.openSample_ppt
+  have := sys.simulate_ppt
+  have := hadv.issue
+  unfold runPauseAfterNf1Word
+  dsimp only
+  fun_prop
 
 /-- Top-level pause prefix matching `Unlinkability.runPause`. -/
 noncomputable def runPauseWord
@@ -1351,7 +1342,12 @@ private theorem isPPTOn_runPauseWord
       (runPauseWord Com tag S bound sys nfGen preRounds challengeSpends adv) := by
   have hafterNf1 := isPPTOn_runPauseAfterNf1Word Com tag htag S bound hbound sys nfGen hnfGen
     preRounds challengeSpends hpreRounds hchallengeSpends adv hadv
-  ppt [runPauseWord]
+  have := hadv.init
+  have := Com.openSample_ppt
+  have := sys.simulate_ppt
+  unfold runPauseWord
+  dsimp only
+  fun_prop
 
 private theorem eval_runPauseWord_eq
     (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
@@ -1456,14 +1452,18 @@ theorem isPPT_unlinkHidingReductionWord
   constructor
   · have hhop : IsPPTOn (encProd encUnary encBits) encUnary
         (fun p => ProbComp.sampleDyadicIndex (2 + preRounds p.1 + challengeSpends p.1)) :=
-      Cslib.Probability.isPPTOn_sampleDyadicIndex (by polytime)
+      Cslib.Probability.isPPTOn_sampleDyadicIndex (by fun_prop)
     have hpause := isPPTOn_runPauseWord Com tag htag S bound hbound sys nfGen hnfGen
       preRounds challengeSpends hpreRounds hchallengeSpends adv hadv
+    have := isPPTOn_uniform_bool encUnary
     refine IsPPTOn.bind_with hhop ?_
-    ppt
+    dsimp only
+    fun_prop
   · have hres := isPPTOn_resumeAfterComWord Com tag htag S bound hbound sys nfGen hnfGen
       preRounds challengeSpends hpreRounds hchallengeSpends adv hadv
-    ppt [unlinkHidingReductionWord]
+    unfold unlinkHidingReductionWord
+    dsimp only
+    fun_prop
 
 /-- Exact scaled hiding-advantage correspondence between `Unlinkability.unlinkHidingReduction`
 and `unlinkHidingReductionWord` at security parameter `n`. -/

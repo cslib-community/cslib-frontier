@@ -9,23 +9,25 @@ module
 
 
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTime.Encoding
--- `import all`: reads private `Encoding` cap/branch/step helpers (`computableInPolyTime_*`,
--- `isPPTOn_*`, `simComMax`/`simNoteMax`/`simPiMax`/`simQMax`/`simStepMax`,
--- `eval_ite_pure_option_bind`, `simSpendAfterOpen_bind_congr`, `simStep_iteCommit_bounds`,
--- `length_encOption_*`, `WordSimContinuation.toTyped`).
+-- `import all`: reads private `Encoding` cap/branch/step helpers (`isPPTOn_optionBranch`,
+-- `isPPTOn_wordSimContElimSnd`, `length_encSimNote_le`,
+-- `simComMax`/`simNoteMax`/`simPiMax`/`simQMax`/`simStepMax`,
+-- `eval_ite_pure_option_bind`, `simSpendAfterOpen_bind_congr`, `simStep_iteCommit_bounds`).
 import all CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTime.Encoding
 -- `import all`: reads private `Unlinkability` simulator hybrids (`runPause`, `resumeAfterCom`,
 -- `preLoopSim`, `challengeLoopSim`) for exact law equalities.
 import all CslibFrontier.Crypto.Protocols.AnonymousToken.Unlinkability
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Probabilistic.Adaptive
+import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.PolyTime
 
 
 /-!
@@ -44,23 +46,6 @@ open Probability Turing.MultiTapeTM
 open scoped NNReal ENNReal
 
 section SimLoops
-
--- Prevent `polytimeNormSimp` on closed `IsPPTOn` goals from unfolding `encCommitMsg` and
--- `encProofStatement` before `encoding_comp` and `encProofStatement_*_polyTime` can fire.
-attribute [-simp] encCommitMsg_apply encOfEquiv_apply
-attribute [local fun_prop] WordSignatureScheme.computableInPolyTime_verify_comp
-attribute [local aesop safe apply (rule_sets := [PolyTime])]
-  ComputableInPolyTime.bool_and' WordSignatureScheme.computableInPolyTime_verify_comp
-
-@[local fun_prop]
-private theorem computableInPolyTime_comEval {α : Type} {encIn : α ↪ List Bool}
-    (Com : WordOpeningCommitment) {n : α → ℕ} {ck msg r : α → List Bool}
-    (hn : ComputableInPolyTime n encIn encUnary)
-    (hck : ComputableInPolyTime ck encIn encBits)
-    (hmsg : ComputableInPolyTime msg encIn encBits)
-    (hr : ComputableInPolyTime r encIn encBits) :
-    ComputableInPolyTime (fun a => Com.eval (n a) (ck a) (msg a) (r a)) encIn encBits :=
-  Com.eval_polyTime.comp (hn.prod (hck.prod (hmsg.prod hr)))
 
 /-- Word-level challenge-spend simulator loop state. -/
 structure WordSimChalState where
@@ -226,7 +211,11 @@ private theorem isPPTOn_simChalStepAfterOpen (preRounds : ℕ → ℕ)
     (sys : WordProverSystem) (adv : WordUnlinkAdversary) (hadv : adv.IsPPT) :
     IsPPTOn encWordSimChalCtx (encOption encWordSimChalState)
       (simChalStepAfterOpen preRounds Com tag S bound sys adv) := by
-  ppt [simChalStepAfterOpen]
+  have := hadv.finalizeChallenge
+  have := sys.simulate_ppt
+  unfold simChalStepAfterOpen
+  dsimp only
+  fun_prop
 
 /-- One step body of `simChalLoopStepWord` on active challenge loop state `cs`. -/
 noncomputable def simChalLoopStepBody (preRounds : ℕ → ℕ)
@@ -259,7 +248,11 @@ private theorem isPPTOn_simChalLoopStepBody (preRounds : ℕ → ℕ)
       (fun p => simChalLoopStepBody preRounds Com tag S bound sys nfGen adv p.1 p.2) := by
   have hafter := isPPTOn_simChalStepAfterOpen preRounds hpreRounds Com tag htag S bound hbound
     sys adv hadv
-  ppt [simChalLoopStepBody]
+  have := hadv.chooseChallenge
+  have := Com.openSample_ppt
+  unfold simChalLoopStepBody
+  dsimp only
+  fun_prop
 
 /-- Iteration step of `runSimChalLoopWord` on `Option WordSimChalState`. -/
 noncomputable def simChalLoopStepWord (preRounds : ℕ → ℕ)
@@ -292,7 +285,8 @@ private theorem isPPTOn_simChalLoopStepWord (preRounds : ℕ → ℕ)
     (opt := fun p : WordSimChalArgs × Option WordSimChalState => p.2)
     (onNone := fun _ => return none)
     (onSome := fun p cs => simChalLoopStepBody preRounds Com tag S bound sys nfGen adv p.1 cs)
-    (by fun_prop) (by ppt) (by ppt)).congr fun p => by rcases p with ⟨_, _ | _⟩ <;> rfl
+    (by fun_prop) (by fun_prop) (by fun_prop)).congr
+      fun p => by rcases p with ⟨_, _ | _⟩ <;> rfl
 
 /-- Standalone word-level simulator challenge loop matching `challengeLoopSim`. -/
 noncomputable def runSimChalLoopWord (preRounds : ℕ → ℕ)
@@ -343,18 +337,18 @@ private theorem computableInPolyTime_simChalCaps
       (simChalStMax cnf dnf copen dopen cb db ceval deval cpi dpi cg dg)
       encWordSimChalArgs encUnary := by
   have hnfCapP : ComputableInPolyTime (simChalNfCap cnf dnf) encWordSimChalArgs encUnary := by
-    polytime [simChalNfCap]
+    unfold simChalNfCap; fun_prop
   have hbalCapP : ComputableInPolyTime (simChalBalCap cb db) encWordSimChalArgs encUnary := by
-    polytime [simChalBalCap]
+    unfold simChalBalCap; fun_prop
   have hrefCapP : ComputableInPolyTime (simChalRefCap cb db) encWordSimChalArgs encUnary := by
-    polytime [simChalRefCap]
+    unfold simChalRefCap; fun_prop
   have hnoteP : ComputableInPolyTime (simChalNoteMax cnf dnf cb db)
       encWordSimChalArgs encUnary := by
-    polytime [simChalNoteMax, simNoteMax]
+    unfold simChalNoteMax simNoteMax; fun_prop
   have hstMaxP : ComputableInPolyTime
       (simChalStMax cnf dnf copen dopen cb db ceval deval cpi dpi cg dg)
       encWordSimChalArgs encUnary := by
-    polytime [simChalStMax, simChalStepMax, simStepMax, simPiMax, simQMax, simComMax]
+    unfold simChalStMax simChalStepMax simStepMax simPiMax simQMax simComMax; fun_prop
   exact ⟨hnfCapP, hbalCapP, hrefCapP, hnoteP, hstMaxP⟩
 
 private theorem isPPTOn_runSimChalLoopWord (preRounds : ℕ → ℕ)
@@ -511,9 +505,7 @@ private theorem isPPTOn_runSimChalLoopWord (preRounds : ℕ → ℕ)
       have hctxL : cs.ctx.length = a.init.ctx.length := congrArg List.length hctx
       have hstMax : cs.st.length ≤ stMax a :=
         hst.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ hi) _)
-      have hnote : (encSimNote cs.noteAct).length ≤ noteMax a := by
-        dsimp only [nfCap, balCap, refCap] at hnf hbal href
-        enc_len [encSimNote_apply, noteMax, simChalNoteMax, simNoteMax]
+      have hnote : (encSimNote cs.noteAct).length ≤ noteMax a := length_encSimNote_le hnf hbal href
       enc_len [encWordSimChalState_apply, stateSize]
   have hloop := (IsPPTOn.iterateWith_spec (input := encWordSimChalArgs)
     (stateEncoding := encOption encWordSimChalState) (step := fun a =>
@@ -528,7 +520,8 @@ private theorem isPPTOn_runSimChalLoopWord (preRounds : ℕ → ℕ)
       (opt := fun p : WordSimChalArgs × Option WordSimChalState => p.2)
       (onNone := fun _ => pure false)
       (onSome := fun p cs => adv.guess p.1.n cs.st)
-      (by fun_prop) (by ppt) (by ppt)).congr fun p => by cases p.2 <;> rfl
+      (by fun_prop) (by fun_prop) (by have := hadv.guess; fun_prop)).congr
+        fun p => by cases p.2 <;> rfl
   exact IsPPTOn.bind_pair hloop hguess
 
 private theorem simChalLoopStepWord_eq {preRounds : ℕ → ℕ}
@@ -704,7 +697,11 @@ private theorem isPPTOn_simPreStepAfterOpen
     (sys : WordProverSystem) (adv : WordUnlinkAdversary) (hadv : adv.IsPPT) :
     IsPPTOn encWordSimPreCtx (encOption encWordSimPreState)
       (simPreStepAfterOpen Com tag S bound sys adv) := by
-  ppt [simPreStepAfterOpen]
+  have := hadv.finalizePre
+  have := sys.simulate_ppt
+  unfold simPreStepAfterOpen
+  dsimp only
+  fun_prop
 
 /-- One step body of `simPreLoopStepWord` on active pre-challenge state `ps`. -/
 noncomputable def simPreLoopStepBody
@@ -734,7 +731,11 @@ private theorem isPPTOn_simPreLoopStepBody
     IsPPTOn (encProd encWordSimPreArgs encWordSimPreState) (encOption encWordSimPreState)
       (fun p => simPreLoopStepBody Com tag S bound sys nfGen adv p.1 p.2) := by
   have hafter := isPPTOn_simPreStepAfterOpen Com tag htag S bound hbound sys adv hadv
-  ppt [simPreLoopStepBody]
+  have := hadv.choosePre
+  have := Com.openSample_ppt
+  unfold simPreLoopStepBody
+  dsimp only
+  fun_prop
 
 /-- Iteration step of `runSimPreLoopWord` on `Option WordSimPreState`. -/
 noncomputable def simPreLoopStepWord
@@ -765,7 +766,8 @@ private theorem isPPTOn_simPreLoopStepWord
     (opt := fun p : WordSimPreArgs × Option WordSimPreState => p.2)
     (onNone := fun _ => return none)
     (onSome := fun p ps => simPreLoopStepBody Com tag S bound sys nfGen adv p.1 ps)
-    (by fun_prop) (by ppt) (by ppt)).congr fun p => by rcases p with ⟨_, _ | _⟩ <;> rfl
+    (by fun_prop) (by fun_prop) (by fun_prop)).congr
+      fun p => by rcases p with ⟨_, _ | _⟩ <;> rfl
 
 /-- Standalone word-level simulator pre-challenge loop followed by `runSimChalLoopWord`. -/
 noncomputable def runSimPreLoopWord
@@ -828,17 +830,17 @@ private theorem computableInPolyTime_simPreCaps
       (simPreStMax cnf dnf copen dopen cb db ceval deval cpi dpi cg dg)
       encWordSimPreArgs encUnary := by
   have hnfCapP : ComputableInPolyTime (simPreNfCap cnf dnf) encWordSimPreArgs encUnary := by
-    polytime [simPreNfCap]
+    unfold simPreNfCap; fun_prop
   have hbalCapP : ComputableInPolyTime (simPreBalCap cb db) encWordSimPreArgs encUnary := by
-    polytime [simPreBalCap]
+    unfold simPreBalCap; fun_prop
   have hrefCapP : ComputableInPolyTime (simPreRefCap cb db) encWordSimPreArgs encUnary := by
-    polytime [simPreRefCap]
+    unfold simPreRefCap; fun_prop
   have hnoteP : ComputableInPolyTime (simPreNoteMax cnf dnf cb db) encWordSimPreArgs encUnary := by
-    polytime [simPreNoteMax, simNoteMax]
+    unfold simPreNoteMax simNoteMax; fun_prop
   have hstMaxP : ComputableInPolyTime
       (simPreStMax cnf dnf copen dopen cb db ceval deval cpi dpi cg dg)
       encWordSimPreArgs encUnary := by
-    polytime [simPreStMax, simPreStepMax, simStepMax, simPiMax, simQMax, simComMax]
+    unfold simPreStMax simPreStepMax simStepMax simPiMax simQMax simComMax; fun_prop
   exact ⟨hnfCapP, hbalCapP, hrefCapP, hnoteP, hstMaxP⟩
 
 private theorem isPPTOn_runSimPreLoopWord
@@ -1010,12 +1012,8 @@ private theorem isPPTOn_runSimPreLoopWord
       have hctxL : ps.ctx.length = a.init.ctx.length := congrArg List.length hctx
       have hstMax : ps.st.length ≤ stMax a :=
         hst.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ hi) _)
-      have hnote0 : (encSimNote ps.note0).length ≤ noteMax a := by
-        dsimp only [nfCap, balCap, refCap] at hn0f hn0b hn0r
-        enc_len [encSimNote_apply, noteMax, simPreNoteMax, simNoteMax]
-      have hnote1 : (encSimNote ps.note1).length ≤ noteMax a := by
-        dsimp only [nfCap, balCap, refCap] at hn1f hn1b hn1r
-        enc_len [encSimNote_apply, noteMax, simPreNoteMax, simNoteMax]
+      have hnote0 : (encSimNote ps.note0).length ≤ noteMax a := length_encSimNote_le hn0f hn0b hn0r
+      have hnote1 : (encSimNote ps.note1).length ≤ noteMax a := length_encSimNote_le hn1f hn1b hn1r
       enc_len [encWordSimPreState_apply, stateSize]
   have hloop := (IsPPTOn.iterateWith_spec (input := encWordSimPreArgs)
     (stateEncoding := encOption encWordSimPreState) (step := fun a =>
@@ -1052,7 +1050,8 @@ private theorem isPPTOn_runSimPreLoopWord
         runSimChalLoopWord preRounds Com tag S bound sys nfGen adv
           { n := p.1.n, ck := p.1.ck, dummyNf := p.1.dummyNf, cutoff := p.1.cutoff,
             rem := challengeSpends p.1.n, init := chalInit })
-      (by fun_prop) (by ppt) (by ppt)).congr fun p => by cases p.2 <;> rfl
+      (by fun_prop) (by fun_prop) (hchal.preprocess (by fun_prop))).congr
+        fun p => by cases p.2 <;> rfl
   exact IsPPTOn.bind_pair hloop htail
 
 private theorem simPreLoopStepWord_eq
@@ -1368,7 +1367,11 @@ private theorem isPPTOn_resumeAfterComWord
     sys nfGen hnfGen adv hadv
   have h0After : IsPPTOn encWordResumeIssue0Ctx encBool
       (resumeIssue0AfterOpen Com tag S bound sys nfGen preRounds challengeSpends adv) := by
-    ppt [resumeIssue0AfterOpen]
+    have := sys.simulate_ppt
+    have := hadv.issue
+    unfold resumeIssue0AfterOpen
+    dsimp only
+    fun_prop
   have h0 : IsPPTOn (encProd EC encWordContIssue0) encBool fun q =>
       resumeIssue0Word Com tag S bound sys nfGen preRounds challengeSpends
         adv q.1.1 q.1.2.1 q.1.2.2 q.2 := by
@@ -1382,21 +1385,35 @@ private theorem isPPTOn_resumeAfterComWord
           pi0, nf1, r1⟩) ?_ fun q => by
       rcases q with ⟨⟨_, _, _⟩, _⟩
       simp only [resumeIssue0Word, resumeIssue0AfterOpen]
-    ppt
+    have := sys.simulate_ppt
+    have := Com.openSample_ppt
+    fun_prop
   have h1 : IsPPTOn (encProd EC encWordContIssue1) encBool fun q =>
       resumeIssue1Word Com tag S bound sys nfGen preRounds challengeSpends
         adv q.1.1 q.1.2.1 q.1.2.2 q.2 := by
-    ppt [resumeIssue1Word]
+    have := sys.simulate_ppt
+    have := hadv.issue
+    unfold resumeIssue1Word
+    dsimp only
+    fun_prop
   have hpre : IsPPTOn (encProd EC encWordContPre) encBool fun q =>
       resumePreWord Com tag S bound sys nfGen preRounds challengeSpends
         adv q.1.1 q.1.2.1 q.1.2.2 q.2 := by
-    ppt [resumePreWord]
+    have := sys.simulate_ppt
+    have := hadv.finalizePre
+    unfold resumePreWord
+    dsimp only
+    fun_prop
   have hchal : IsPPTOn (encProd EC encWordContChal) encBool fun q =>
       resumeChalWord Com tag S bound sys nfGen preRounds challengeSpends
         adv q.1.1 q.1.2.1 q.1.2.2 q.2 := by
-    ppt [resumeChalWord]
+    have := sys.simulate_ppt
+    have := hadv.finalizeChallenge
+    unfold resumeChalWord
+    dsimp only
+    fun_prop
   have helim := isPPTOn_wordSimContElimSnd (encC := EC) (encG := encBool)
-    h0 h1 hpre hchal (onDone := fun q => pure q.2) (by ppt)
+    h0 h1 hpre hchal (onDone := fun q => pure q.2) (by fun_prop)
   exact (helim.preprocess (by fun_prop : ComputableInPolyTime
       (fun p : ℕ × WordUnlinkHidingState × List Bool => (p, p.2.1.cont))
       EC (encProd EC encWordSimContinuation))).congr fun ⟨n, st, cStar⟩ => by
