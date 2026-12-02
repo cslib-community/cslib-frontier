@@ -379,10 +379,18 @@ inductive SubTree
 @[expose] def rootBoxI : BoxI :=
   ⟨sminI, certScale, sminI, certScale, cminI, certScale, 0, maxoI, 0, maxoI, -maxoI, maxoI⟩
 
+/-- The planar volume bound used by a certificate leaf. -/
+inductive PlanarRegion
+  /-- Use the exterior volume bound. -/
+  | exterior
+  /-- Use the interior volume bound, with an upper bound on `1 / √(det K)`. -/
+  | interior (invSdetK : Int)
+  deriving DecidableEq, Repr
+
 /-- Witness parameters for a planar-volume leaf (`volume_planarRectSet_le_out` or `_in`). -/
 structure PlanarStep where
-  /-- Whether to use the interior (`true`) or exterior (`false`) planar volume bound. -/
-  isIn : Bool
+  /-- The chosen planar volume bound and its region-specific witness. -/
+  region : PlanarRegion
   /-- Index in `starQI` for `sab`. -/
   ia : Nat
   /-- Index in `starQI` for `scd`. -/
@@ -415,8 +423,6 @@ structure PlanarStep where
   rhoLo : Int
   /-- Certified upper bound on `|ρ|` in `cexMode = 2`. -/
   rhoHi : Int
-  /-- Certified lower bound on `(det K) ^ (-1 / 2)` when `isIn = true`. -/
-  invSdetK : Int
   deriving DecidableEq, Repr
 
 /-- A subdivision proof for one box. A clamp certifies the tightened box, and a split supplies
@@ -1233,7 +1239,7 @@ structure ModelOut1 where
   /-- Half-width of `K_{11} / √D`. -/
   vK1 : Int
 
-/-- First stage of exterior planar model (`isIn = false`). -/
+/-- First stage of exterior planar model. -/
 @[expose] def planarModelOut1 (st : PlanarStep) (s1 : PlanarS1) (s2 : PlanarS2)
     (s3 : PlanarS3) : Option ModelOut1 :=
   let sRange : Ival := ⟨st.slo, st.shi⟩
@@ -1262,7 +1268,7 @@ structure ModelOut2 where
   /-- Upper bound on bilinear `o1 * o2` coefficient of `pairCAB`. -/
   cO12Hi : Int
 
-/-- Second stage of exterior planar model (`isIn = false`). -/
+/-- Second stage of exterior planar model. -/
 @[expose] def planarModelOut2 (b : BoxI) (s1 : PlanarS1) (s2 : PlanarS2) (s3 : PlanarS3)
     (m1 : ModelOut1) : Option ModelOut2 :=
   let fourPi := ivScaleInt 4 ivPi
@@ -1310,16 +1316,16 @@ structure ModelIn1 where
   /-- Upper bound on `pairCxe`. -/
   cExMHi : Int
 
-/-- First stage of interior planar model (`isIn = true`). -/
-@[expose] def planarModelIn1 (b : BoxI) (st : PlanarStep) (s1 : PlanarS1)
+/-- First stage of interior planar model. -/
+@[expose] def planarModelIn1 (b : BoxI) (invSdetK : Int) (s1 : PlanarS1)
     (s2 : PlanarS2) : Option ModelIn1 :=
   let one := ivConst certScale
   let rb : Ival := ⟨b.r0, b.r1⟩
   let o1 : Ival := ⟨b.o10, b.o11⟩
   bindIval (ivSub s2.detM s2.pIv) fun detM2 =>
   bindIval (ivSub s1.kk (ivSq s1.absK01)) fun detK =>
-  if ible detM2.lo 0 || ible detK.lo 0 || ible st.invSdetK 0 then none
-  else if iblt (ivMul (ivSq (ivConst st.invSdetK)) detK).lo one.lo then none
+  if ible detM2.lo 0 || ible detK.lo 0 || ible invSdetK 0 then none
+  else if iblt (ivMul (ivSq (ivConst invSdetK)) detK).lo one.lo then none
   else
     bindIval (ivMul (ivSq s2.u2) (ivSq (ivAdd rb o1))) fun s2Iv =>
     bindIval (ivSub (ivSq s2.omx1) s2Iv) fun qp =>
@@ -1351,7 +1357,7 @@ structure ModelIn2 where
   /-- Nonnegative-clamped enclosure of `cAB - 4`. -/
   cabM4 : Ival
 
-/-- Second stage of interior planar model (`isIn = true`). -/
+/-- Second stage of interior planar model. -/
 @[expose] def planarModelIn2 (b : BoxI) (s1 : PlanarS1) (s2 : PlanarS2)
     (mi1 : ModelIn1) : Option ModelIn2 :=
   let one := ivConst certScale
@@ -1373,9 +1379,9 @@ structure ModelIn2 where
   some ⟨acx, ace, k2, k1, cxmB, cemB, cabM4⟩
 
 /-- Assemble validated interior planar volume model (`volume_planarRectSet_le_in`). -/
-@[expose] def planarModelIn (b : BoxI) (st : PlanarStep) (s1 : PlanarS1)
+@[expose] def planarModelIn (b : BoxI) (invSdetK : Int) (s1 : PlanarS1)
     (s2 : PlanarS2) : Option PlanarModel :=
-  match planarModelIn1 b st s1 s2 with
+  match planarModelIn1 b invSdetK s1 s2 with
   | none => none
   | some mi1 =>
     match planarModelIn2 b s1 s2 mi1 with
@@ -1386,20 +1392,21 @@ structure ModelIn2 where
       bindIval (ivAdd mi2.cemB (ivAdd (ivMul mi2.cabM4 mi2.k1)
         (ivMul mi2.cxmB (ivSq mi2.k1)))) fun tce =>
       bindIval (ivMul (ivDivPos (ivScaleInt 4 (ivMul mi2.k2 s1.k00)) ivPi)
-        (ivConst st.invSdetK)) fun facX =>
+        (ivConst invSdetK)) fun facX =>
       bindIval (ivMul (ivDivPos (ivScaleInt 4 (ivMul mi2.k1 s1.k11)) ivPi)
-        (ivConst st.invSdetK)) fun facE =>
+        (ivConst invSdetK)) fun facE =>
       bindInt (ivAdd mi2.acx (ivMul tcx facX)).hi fun bK0MHi =>
       bindInt (ivAdd mi2.ace (ivMul tce facE)).hi fun bK1MHi =>
       let zIv := ivConst 0
       some ⟨ivConst bK0MHi, ivConst bK1MHi, ivConst mi1.cExMHi,
         zIv, zIv, 0, 0, zIv, zIv, zIv⟩
 
-/-- Dispatch to `planarModelOut` (`isIn = false`) or `planarModelIn` (`isIn = true`). -/
+/-- Dispatch to the planar model for the region chosen by the certificate. -/
 @[expose] def planarStageModel (b : BoxI) (st : PlanarStep) (s1 : PlanarS1) (s2 : PlanarS2)
     (s3 : PlanarS3) : Option PlanarModel :=
-  if !st.isIn then planarModelOut b st s1 s2 s3
-  else planarModelIn b st s1 s2
+  match st.region with
+  | .exterior => planarModelOut b st s1 s2 s3
+  | .interior invSdetK => planarModelIn b invSdetK s1 s2
 
 /-- First half of `planarStage4`. -/
 structure PlanarS4a where

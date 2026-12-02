@@ -2600,7 +2600,7 @@ private theorem planarModelOut_sound {b : Cert.BoxI} {st : Cert.PlanarStep}
       dsimp only [W, K00, K11, D, vx, vy, rb, o1_m, o2_m] at hstep hsplit hbK0_rem' hbK1_rem'
       linarith only [hstep, hsplit, hbK0_rem', hbK1_rem']
 
-private structure ModelIn1Valid (u : Fin 4 → E) (st : Cert.PlanarStep)
+private structure ModelIn1Valid (u : Fin 4 → E) (invSdetK : Int)
     (mi1 : Cert.ModelIn1) : Prop where
   hm :
     let vx := (1 + pairSab u) / 2
@@ -2618,18 +2618,18 @@ private structure ModelIn1Valid (u : Fin 4 → E) (st : Cert.PlanarStep)
     let K01 := pairTau u + pairO1 u * pairO2 u * rb / D
     let detK := K00 * K11 - K01 ^ 2
     0 < mi1.detM2.lo ∧ 0 < detM2 ∧ MemI detM2 mi1.detM2 ∧
-    0 < detK ∧ 1 / √detK ≤ valI st.invSdetK ∧
+    0 < detK ∧ 1 / √detK ≤ valI invSdetK ∧
     0 < mi1.qpQm.lo ∧ 4 ≤ pairCxe u1 u2 rb D ∧ pairCxe u1 u2 rb D ≤ valI mi1.cExMHi ∧
     ∃ qpQm_lb : ℝ, 0 < qpQm_lb ∧ MemI qpQm_lb mi1.qpQm ∧
       qpQm_lb ≤ pairQp u1 u2 rb D * pairQm u1 u2 rb D
 
 omit [BorelSpace E] in
-private theorem planarModelIn1_sound {b : Cert.BoxI} {st : Cert.PlanarStep}
+private theorem planarModelIn1_sound {b : Cert.BoxI} {st : Cert.PlanarStep} {invSdetK : Int}
     {s1 : Cert.PlanarS1} {s2 : Cert.PlanarS2} {mi1 : Cert.ModelIn1}
-    (hmi1 : Cert.planarModelIn1 b st s1 s2 = some mi1)
+    (hmi1 : Cert.planarModelIn1 b invSdetK s1 s2 = some mi1)
     {u : Fin 4 → E} (ho1 : 0 ≤ pairO1 u) (hm : MemBox u b)
     (hv1 : PlanarS1Valid u b st s1) (hv2 : PlanarS2Valid u s2) :
-    ModelIn1Valid u st mi1 := by
+    ModelIn1Valid u invSdetK mi1 := by
   unfold Cert.planarModelIn1 at hmi1
   simp only [bindIval_eq, bindInt_eq] at hmi1
   split_ifs at hmi1 with g1 g2 g3
@@ -2664,15 +2664,15 @@ private theorem planarModelIn1_sound {b : Cert.BoxI} {st : Cert.PlanarStep}
   rw [sq_abs] at hdetK_m
   have hdetK_pos := lt_of_lt_of_le (valI_pos g1.1.2) hdetK_m.1
   have hinvS_pos := valI_pos g1.2
-  have hinvS_ge : 1 / √detK ≤ valI st.invSdetK := by
-    have h1_le : (1 : ℝ) ≤ (valI st.invSdetK) ^ 2 * detK := by
-      have hm_inv := memI_mul (memI_sq (memI_const st.invSdetK)) hdetK_m
+  have hinvS_ge : 1 / √detK ≤ valI invSdetK := by
+    have h1_le : (1 : ℝ) ≤ (valI invSdetK) ^ 2 * detK := by
+      have hm_inv := memI_mul (memI_sq (memI_const invSdetK)) hdetK_m
       have hone : (1 : ℝ) = valI (Cert.ivConst Cert.certScale).lo := by
         unfold valI Cert.ivConst Cert.certScale; norm_num
       rw [hone]; exact (valI_mono g2).trans hm_inv.1
     rw [div_le_iff₀ (sqrt_pos.mpr hdetK_pos)]
-    have hnn : 0 ≤ valI st.invSdetK * √detK := mul_nonneg hinvS_pos.le (sqrt_nonneg detK)
-    have hsq : (valI st.invSdetK * √detK) ^ 2 = (valI st.invSdetK) ^ 2 * detK := by
+    have hnn : 0 ≤ valI invSdetK * √detK := mul_nonneg hinvS_pos.le (sqrt_nonneg detK)
+    have hsq : (valI invSdetK * √detK) ^ 2 = (valI invSdetK) ^ 2 * detK := by
       rw [mul_pow, sq_sqrt hdetK_pos.le]
     nlinarith only [h1_le, hsq, hnn]
   have hu1D : u1 * D = pairO1 u := div_mul_cancel₀ _ hv1.hD_pos.ne'
@@ -2784,15 +2784,15 @@ private theorem planarModelIn1_sound {b : Cert.BoxI} {st : Cert.PlanarStep}
   exact ⟨⟨g1.1.1, hdetM2_pos, hdetM2_m, hdetK_pos, hinvS_ge,
     g3.2, hcxe_ge4, hcxe_le, qpQm_lb, hqpQm_lb_pos, hqpQm_m, hqpQm_le⟩⟩
 
-private theorem planarModelIn_sound {b : Cert.BoxI} {st : Cert.PlanarStep}
+private theorem planarModelIn_sound {b : Cert.BoxI} {st : Cert.PlanarStep} {invSdetK : Int}
     {s1 : Cert.PlanarS1} {s2 : Cert.PlanarS2} {md : Cert.PlanarModel}
-    (hmd : Cert.planarModelIn b st s1 s2 = some md)
+    (hmd : Cert.planarModelIn b invSdetK s1 s2 = some md)
     {u : Fin 4 → E} (hadm : IsAdmissiblePair u)
     (ho1 : 0 ≤ pairO1 u) (ho12 : pairO1 u ≤ pairO2 u) (hm : MemBox u b)
     (hv1 : PlanarS1Valid u b st s1) (hv2 : PlanarS2Valid u s2) :
     PlanarModelValid u b st md := by
   unfold Cert.planarModelIn at hmd
-  cases hmi1 : Cert.planarModelIn1 b st s1 s2 with
+  cases hmi1 : Cert.planarModelIn1 b invSdetK s1 s2 with
   | none => rw [hmi1] at hmd; cases hmd
   | some mi1 =>
     rw [hmi1] at hmd; dsimp only at hmd
@@ -2909,13 +2909,13 @@ private theorem planarModelIn_sound {b : Cert.BoxI} {st : Cert.PlanarStep}
         have hm0 := mul_le_mul_of_nonneg_right hcab_sub_le hk1_nn
         linarith only [hm0]
       have hfacX_le : 4 * k2 * K00 / (π * √detK) ≤
-          4 * (k2 * K00) / π * valI st.invSdetK := by
+          4 * (k2 * K00) / π * valI invSdetK := by
         have hrew : 4 * k2 * K00 / (π * √detK) = 4 * (k2 * K00) / π * (1 / √detK) := by ring
         rw [hrew]
         exact mul_le_mul_of_nonneg_left hinvS_ge
           (div_nonneg (mul_nonneg (by norm_num) (mul_nonneg hk2_nn hK00_nn)) hpi.le)
       have hfacE_le : 4 * k1 * K11 / (π * √detK) ≤
-          4 * (k1 * K11) / π * valI st.invSdetK := by
+          4 * (k1 * K11) / π * valI invSdetK := by
         have hrew : 4 * k1 * K11 / (π * √detK) = 4 * (k1 * K11) / π * (1 / √detK) := by ring
         rw [hrew]
         exact mul_le_mul_of_nonneg_left hinvS_ge
@@ -2945,10 +2945,10 @@ private theorem planarModelIn_sound {b : Cert.BoxI} {st : Cert.PlanarStep}
         (memI_add (memI_mul hcabM4_m hk1_m) (memI_mul hcxm_m (memI_sq hk1_m)))
       have hfacX_m := memI_mul
         (memI_divPos (memI_scaleNat 4 (memI_mul hk2_m hv1.hk00_m)) memI_pi (by decide))
-        (memI_const st.invSdetK)
+        (memI_const invSdetK)
       have hfacE_m := memI_mul
         (memI_divPos (memI_scaleNat 4 (memI_mul hk1_m hv1.hk11_m)) memI_pi (by decide))
-        (memI_const st.invSdetK)
+        (memI_const invSdetK)
       have hbK0_iv := memI_add hacx_m (memI_mul htcx_m hfacX_m)
       have hbK1_iv := memI_add hace_m (memI_mul htce_m hfacE_m)
       obtain ⟨vBK0, hvBK0, hbK0_hi⟩ := hide_valI hbK0_iv.2
@@ -2996,10 +2996,15 @@ private theorem planarStageModel_sound {b : Cert.BoxI} {st : Cert.PlanarStep}
     (ho1 : 0 ≤ pairO1 u) (ho12 : pairO1 u ≤ pairO2 u) (hm : MemBox u b)
     (hv1 : PlanarS1Valid u b st s1) (hv2 : PlanarS2Valid u s2) (hv3 : PlanarS3Valid u b s3) :
     PlanarModelValid u b st md := by
-  unfold Cert.planarStageModel at hmd
-  split_ifs at hmd with h_out
-  · exact planarModelOut_sound hmd hadm ho1 ho12 hm hv1 hv2 hv3
-  · exact planarModelIn_sound hmd hadm ho1 ho12 hm hv1 hv2
+  cases hregion : st.region with
+  | exterior =>
+    have hout : Cert.planarModelOut b st s1 s2 s3 = some md := by
+      simpa only [Cert.planarStageModel, hregion] using hmd
+    exact planarModelOut_sound hout hadm ho1 ho12 hm hv1 hv2 hv3
+  | interior invSdetK =>
+    have hin : Cert.planarModelIn b invSdetK s1 s2 = some md := by
+      simpa only [Cert.planarStageModel, hregion] using hmd
+    exact planarModelIn_sound hin hadm ho1 ho12 hm hv1 hv2
 
 private structure PlanarS4Valid (u : Fin 4 → E) (b : Cert.BoxI)
     (s3 : Cert.PlanarS3) (md : Cert.PlanarModel) (s4 : Cert.PlanarS4) : Prop where
