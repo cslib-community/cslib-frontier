@@ -434,7 +434,7 @@ open ComputableInPolyTime in
 @[fun_prop]
 theorem computableInPolyTime_add :
     ComputableInPolyTime (fun p : CappedNatAcc × ℕ => p.1.add p.2)
-      (encPair encCappedNatAcc encNat) encCappedNatAcc := by
+      (encProd encCappedNatAcc encNat) encCappedNatAcc := by
   have hsum := binary_add' (encCappedNatAcc_total_polyTime (fst encCappedNatAcc encNat))
     (snd encCappedNatAcc encNat)
   have hcap := encCappedNatAcc_cap_polyTime (fst encCappedNatAcc encNat)
@@ -606,7 +606,7 @@ private theorem exists_computableInO_foldl_of_ansBound
     {init : α → δ} (hinit : ComputableInPolyTime init encA encD)
     {combine : δ → γ → δ}
     (hcombine : ComputableInPolyTime (fun p : δ × γ => combine p.1 p.2)
-      (encPair encD encG) encD)
+      (encProd encD encG) encD)
     {g : β → γ} {Tg Sg : β → ℕ} (hg : ComputableInO g encB encG Tg Sg)
     {accBound ansMax sgMax : α → ℕ}
     (haccPoly : PolyBounded (fun a => (encA a).length) accBound)
@@ -639,13 +639,13 @@ private theorem exists_computableInO_foldl_of_ansBound
   let Q (a : α) : ℕ := stepPoly a + sgMax a
   have hbase (a : α) {i : ℕ} (hi : i < (r.toBatch a).items.length) {F : β → ℕ} {fBound : ℕ}
       (hf : F (r.toBatch a).items[i] ≤ fBound) :
-      (encPair encD encB
+      (encProd encD encB
           (((r.toBatch a).items.take i).foldl (fun s b => combine s (g b)) (init a),
             (r.toBatch a).items[i])).length +
-        ((encPair encD encB
+        ((encProd encD encB
             (((r.toBatch a).items.take i).foldl (fun s b => combine s (g b)) (init a),
               (r.toBatch a).items[i])).length + F (r.toBatch a).items[i]) +
-        ((encPair encD encG
+        ((encProd encD encG
           (((r.toBatch a).items.take i).foldl (fun s b => combine s (g b)) (init a),
             g (r.toBatch a).items[i])).length + 1) ^ dc ≤
         stepPoly a + fBound := by
@@ -653,11 +653,11 @@ private theorem exists_computableInO_foldl_of_ansBound
       length_le_encList_of_mem encB (List.getElem_mem hi)
     have hacc_i := hacc a i hi.le
     have hg_i := hans a _ (List.getElem_mem hi)
-    have hp : (encPair encD encB
+    have hp : (encProd encD encB
         (((r.toBatch a).items.take i).foldl (fun s b => combine s (g b)) (init a),
           (r.toBatch a).items[i])).length ≤ pairBound a := by
       enc_len [pairBound]
-    have hp_ans : (encPair encD encG
+    have hp_ans : (encProd encD encG
         (((r.toBatch a).items.take i).foldl (fun s b => combine s (g b)) (init a),
           g (r.toBatch a).items[i])).length ≤ ansPairBound a := by
       enc_len [ansPairBound]
@@ -691,7 +691,7 @@ theorem exists_computableInO_foldl (r : DisjointBatchReduction encA encB μA μB
     {init : α → δ} (hinit : ComputableInPolyTime init encA encD)
     {combine : δ → γ → δ}
     (hcombine : ComputableInPolyTime (fun p : δ × γ => combine p.1 p.2)
-      (encPair encD encG) encD)
+      (encProd encD encG) encD)
     {g : β → γ} {Tg Sg : β → ℕ} (hg : ComputableInO g encB encG Tg Sg)
     (hSg : PolyBounded (fun b => (encB b).length) Sg)
     {accBound : α → ℕ} (haccPoly : PolyBounded (fun a => (encA a).length) accBound)
@@ -846,13 +846,13 @@ def encStackSearchState {κ σ δ : Type} (encK : κ ↪ List Bool) (encS : σ �
     (encD : δ ↪ List Bool) : StackSearchState κ σ δ ↪ List Bool :=
   (⟨fun s => (s.ctx, s.stack, s.acc),
     fun x y h => by cases x; cases y; simp_all⟩ : StackSearchState κ σ δ ↪ _).trans
-    (encPair encK (encPair (encList encS) encD))
+    (encProd encK (encProd (encList encS) encD))
 
 @[simp]
 theorem encStackSearchState_apply {κ σ δ : Type} (encK : κ ↪ List Bool) (encS : σ ↪ List Bool)
     (encD : δ ↪ List Bool) (s : StackSearchState κ σ δ) :
     encStackSearchState encK encS encD s =
-      encPair encK (encPair (encList encS) encD) (s.ctx, s.stack, s.acc) := rfl
+      encProd encK (encProd (encList encS) encD) (s.ctx, s.stack, s.acc) := rfl
 
 /-- Framed encoding of `StackNodeInput κ σ`. -/
 @[expose]
@@ -860,12 +860,12 @@ def encStackNodeInput {κ σ : Type} (encK : κ ↪ List Bool) (encS : σ ↪ Li
     StackNodeInput κ σ ↪ List Bool :=
   (⟨fun s => (s.ctx, s.node),
     fun x y h => by cases x; cases y; simp_all⟩ : StackNodeInput κ σ ↪ _).trans
-    (encPair encK encS)
+    (encProd encK encS)
 
 @[simp]
 theorem encStackNodeInput_apply {κ σ : Type} (encK : κ ↪ List Bool) (encS : σ ↪ List Bool)
     (s : StackNodeInput κ σ) :
-    encStackNodeInput encK encS s = encPair encK encS (s.ctx, s.node) := rfl
+    encStackNodeInput encK encS s = encProd encK encS (s.ctx, s.node) := rfl
 
 /-- Framed encoding of `StackCombineInput κ δ γ`. -/
 @[expose]
@@ -873,7 +873,7 @@ def encStackCombineInput {κ δ γ : Type} (encK : κ ↪ List Bool) (encD : δ 
     (encG : γ ↪ List Bool) : StackCombineInput κ δ γ ↪ List Bool :=
   (⟨fun s => (s.ctx, s.acc, s.leafVal),
     fun x y h => by cases x; cases y; simp_all⟩ : StackCombineInput κ δ γ ↪ _).trans
-    (encPair encK (encPair encD encG))
+    (encProd encK (encProd encD encG))
 
 section StackEncPolyTime
 
@@ -884,7 +884,7 @@ variable {α κ σ δ γ : Type} {encIn : α ↪ List Bool}
 
 private theorem stackSearchState_parts :
     ComputableInPolyTime (fun s : StackSearchState κ σ δ => (s.ctx, s.stack, s.acc))
-      (encStackSearchState encK encS encD) (encPair encK (encPair (encList encS) encD)) :=
+      (encStackSearchState encK encS encD) (encProd encK (encProd (encList encS) encD)) :=
   of_eq fun _ => rfl
 
 @[fun_prop]
@@ -917,7 +917,7 @@ theorem computableInPolyTime_stackSearchState_mk
 
 private theorem stackNodeInput_parts :
     ComputableInPolyTime (fun s : StackNodeInput κ σ => (s.ctx, s.node))
-      (encStackNodeInput encK encS) (encPair encK encS) :=
+      (encStackNodeInput encK encS) (encProd encK encS) :=
   of_eq fun _ => rfl
 
 @[fun_prop]
@@ -941,7 +941,7 @@ theorem computableInPolyTime_stackNodeInput_mk {c : α → κ} {nd : α → σ}
 
 private theorem stackCombineInput_parts :
     ComputableInPolyTime (fun s : StackCombineInput κ δ γ => (s.ctx, s.acc, s.leafVal))
-      (encStackCombineInput encK encD encG) (encPair encK (encPair encD encG)) :=
+      (encStackCombineInput encK encD encG) (encProd encK (encProd encD encG)) :=
   of_eq fun _ => rfl
 
 @[fun_prop]

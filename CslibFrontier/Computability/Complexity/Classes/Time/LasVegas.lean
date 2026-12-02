@@ -102,7 +102,7 @@ theorem exists_mem_ZTIME_pow_of_mem_ZPP {A : Set α} (hA : A ∈ ZPP enc) :
   classical
   obtain ⟨p, V, hV, hA⟩ := hA
   -- the words `(a, o)` of the iteration
-  let encode : α × Option Bool ↪ List Bool := encPair enc (encOption encBool)
+  let encode : α × Option Bool ↪ List Bool := encProd enc (encOption encBool)
   let sv (a : α) : ProbComp (Option Bool) :=
     (fun w => V (a, w)) <$> BitString.sampleList (p.eval (enc a).length)
   have hsv : IsPPTOn enc (encOption encBool) sv := IsPPTOn.of_seeded
@@ -113,7 +113,7 @@ theorem exists_mem_ZTIME_pow_of_mem_ZPP {A : Set α} (hA : A ∈ ZPP enc) :
     else pure []
   have hencW : ComputableInPolyTime encode encode encBits := .of_eq fun _ => rfl
   have hencode : ComputableInPolyTime (fun x : (α × Option Bool) × Option Bool =>
-      encode (x.1.1, x.2)) (encPair encode (encOption encBool)) encBits :=
+      encode (x.1.1, x.2)) (encProd encode (encOption encBool)) encBits :=
     hencW.comp (by fun_prop)
   have hbody : IsTidyOraclePPTOn encode encBits body :=
     IsTidyOraclePPTOn.cond (ComputableInPolyTime.decide_eq'

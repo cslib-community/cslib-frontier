@@ -80,15 +80,15 @@ namespace Ladner
 exponential unary budget with `exists_computableInO_unary_two_pow` and computing `capPow` within
 that budget. -/
 theorem isComputable_clock :
-    IsComputable (fun p : ℕ × ℕ => clock p.1 p.2) (encPair encUnary encUnary) encUnary := by
+    IsComputable (fun p : ℕ × ℕ => clock p.1 p.2) (encProd encUnary encUnary) encUnary := by
   have hL : ComputableInPolyTime (fun p : ℕ × ℕ => (p.2 + 1) * p.1)
-      (encPair encUnary encUnary) encUnary := by fun_prop
+      (encProd encUnary encUnary) encUnary := by fun_prop
   obtain ⟨_, _, hpad, -⟩ := hL.exists_computableInO_unary_two_pow
   have hcap : ComputableInPolyTime
       (fun q : (ℕ × ℕ) × ℕ => capPow (2 * q.1.2 + 2) q.1.1 q.2)
-      (encPair (encPair encUnary encUnary) encUnary) encUnary := by fun_prop
-  convert hcap.isComputable.comp ((isComputable_id (encPair encUnary encUnary)).prod
-    (enc := encPair (encPair encUnary encUnary) encUnary) hpad.isComputable) using 1
+      (encProd (encProd encUnary encUnary) encUnary) encUnary := by fun_prop
+  convert hcap.isComputable.comp ((isComputable_id (encProd encUnary encUnary)).prod
+    (enc := encProd (encProd encUnary encUnary) encUnary) hpad.isComputable) using 1
   funext p
   simp only [Function.comp_apply, id_eq, capPow, clock,
     min_eq_left (show (2 * p.2 + 2) ^ p.1 ≤ _ from clock_le_two_pow p.1 p.2)]
@@ -96,9 +96,9 @@ theorem isComputable_clock :
 /-- Pairing `(i, w)` with its polynomial clock `clock i |w|` is computable. -/
 theorem isComputable_withClock :
     IsComputable (fun p : ℕ × List Bool => (p, clock p.1 p.2.length))
-      (encPair encUnary encBits) (encPair (encPair encUnary encBits) encUnary) :=
-  (isComputable_id (encPair encUnary encBits)).prod
-    (enc := encPair (encPair encUnary encBits) encUnary)
+      (encProd encUnary encBits) (encProd (encProd encUnary encBits) encUnary) :=
+  (isComputable_id (encProd encUnary encBits)).prod
+    (enc := encProd (encProd encUnary encBits) encUnary)
     (isComputable_clock.comp (show ComputableInPolyTime
       (fun p : ℕ × List Bool => (p.1, p.2.length)) _ _ by fun_prop).isComputable)
 
@@ -137,7 +137,7 @@ def pIndexedCap : (ℕ × List Bool) × ℕ → Bool
 
 /-- `pIndexedCap` is computable in polynomial time when the cap is given in unary. -/
 theorem computableInPolyTime_pIndexedCap :
-    ComputableInPolyTime pIndexedCap (encPair (encPair encUnary encBits) encUnary) encBool := by
+    ComputableInPolyTime pIndexedCap (encProd (encProd encUnary encBits) encUnary) encBool := by
   fun_prop [pIndexedCap]
 
 /-- Once the cap `c` is at least `clock i |w|`, `pIndexedCap` agrees with `pIndexed`. -/
@@ -150,13 +150,13 @@ theorem pIndexedCap_eq_pIndexed_of_le {i : ℕ} {w : List Bool} {c : ℕ}
 
 /-- **The presentation of `P` is computable**, by computing `clock` via `isComputable_withClock` and
 running the universal simulator for that many steps. -/
-theorem isComputable_pIndexed : IsComputable pIndexed (encPair encUnary encBits) encBool := by
+theorem isComputable_pIndexed : IsComputable pIndexed (encProd encUnary encBits) encBool := by
   rw [show pIndexed =
     (fun q : (ℕ × List Bool) × ℕ => decide (runIndexed q.1.1 q.1.2 q.2 = ([eBit true], true))) ∘
       fun p => (p, clock p.1 p.2.length) from rfl]
   exact (show ComputableInPolyTime
     (fun q : (ℕ × List Bool) × ℕ => decide (runIndexed q.1.1 q.1.2 q.2 = ([eBit true], true)))
-    (encPair (encPair encUnary encBits) encUnary) encBool by fun_prop).isComputable.comp
+    (encProd (encProd encUnary encBits) encUnary) encBool by fun_prop).isComputable.comp
     isComputable_withClock
 
 end UniformDiagonalization
@@ -219,13 +219,13 @@ theorem exists_transducerIndexed_eq {f : List Bool → List Bool}
 
 /-- **The enumeration of polynomial-time transducers is computable**, with the index in unary. -/
 theorem isComputable_transducerIndexed :
-    IsComputable transducerIndexed (encPair encUnary encBits) encBits := by
+    IsComputable transducerIndexed (encProd encUnary encBits) encBits := by
   rw [show transducerIndexed =
     (decodeRunOutput ∘ fun q : (ℕ × List Bool) × ℕ => runIndexed q.1.1 q.1.2 q.2) ∘
       fun p => (p, clock p.1 p.2.length) from rfl]
   exact (computableInPolyTime_decodeRunOutput.comp (show ComputableInPolyTime
     (fun q : (ℕ × List Bool) × ℕ => runIndexed q.1.1 q.1.2 q.2)
-    (encPair (encPair encUnary encBits) encUnary) eOut by fun_prop)).isComputable.comp
+    (encProd (encProd encUnary encBits) encUnary) eOut by fun_prop)).isComputable.comp
     isComputable_withClock
 
 end Ladner

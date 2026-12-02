@@ -117,7 +117,7 @@ structure LocalOutput where
   deriving DecidableEq, Repr
 
 /-- Framed encoding of a single local output coordinate (`scope`, then `accepts`); encoded words
-match `encPair (encList encNat) (encList (encList encBool))`. -/
+match `encProd (encList encNat) (encList (encList encBool))`. -/
 enc_structure encLocalOutput : LocalOutput where
   scope : (encList encNat),
   accepts : (encList (encList encBool))
@@ -132,14 +132,14 @@ structure LocalMap where
   deriving DecidableEq, Repr
 
 /-- Framed encoding of a local map, with the declared variable count `numVars` in unary and
-`outputs` in a framed list; encoded words match `encPair encUnary (encList encLocalOutput)`. -/
+`outputs` in a framed list; encoded words match `encProd encUnary (encList encLocalOutput)`. -/
 enc_structure encLocalMap : LocalMap where
   numVars : encUnary,
   outputs : (encList encLocalOutput)
 
 /-- Framed encoding of a local map inversion / preimage query `(G, target)`. -/
 abbrev encLocalMapQuery : LocalMap × List Bool ↪ List Bool :=
-  encPair encLocalMap encBits
+  encProd encLocalMap encBits
 
 namespace LocalOutput
 
@@ -181,7 +181,7 @@ namespace LocalMap
 
 /-- Framed encoding of a CSP relation `(accepts, targetBit)` for local map inversion. -/
 abbrev encCSPRel : (List (List Bool) × Bool) ↪ List Bool :=
-  encPair (encList (encList encBool)) encBool
+  encProd (encList (encList encBool)) encBool
 
 /-- Number of output bits $m$ of $G : \{0, 1\}^n \to \{0, 1\}^m$. -/
 def numOutputs (G : LocalMap) : ℕ := G.outputs.length
@@ -357,11 +357,11 @@ private theorem list_contains_eq_any {α : Type*} [BEq α] [LawfulBEq α] (l : L
 @[fun_prop]
 theorem computableInPolyTime_localOutput_evalLocal :
     ComputableInPolyTime (fun p : LocalOutput × List Bool => p.1.evalLocal p.2)
-      (encPair encLocalOutput (encList encBool)) encBool := by
+      (encProd encLocalOutput (encList encBool)) encBool := by
   have haccepts := encLocalOutput_accepts_polyTime (fst encLocalOutput (encList encBool))
   have hany : ComputableInPolyTime
       (fun p : LocalOutput × List Bool => p.1.accepts.any fun β => β == p.2)
-      (encPair encLocalOutput (encList encBool)) encBool :=
+      (encProd encLocalOutput (encList encBool)) encBool :=
     anyWithInput haccepts (beq (snd _ _) ((snd encLocalOutput (encList encBool)).comp (fst _ _)))
   exact hany.of_enc_eq fun p => by simp only [LocalOutput.evalLocal, list_contains_eq_any]
 
@@ -370,16 +370,16 @@ theorem computableInPolyTime_localOutput_evalLocal :
 theorem computableInPolyTime_cspSem :
     ComputableInPolyTime (fun p : (List (List Bool) × Bool) × List Bool =>
       LocalMap.cspSem p.1 p.2)
-      (encPair LocalMap.encCSPRel encBits) encBool := by
+      (encProd LocalMap.encCSPRel encBits) encBool := by
   have hbits : ComputableInPolyTime
       (fun p : (List (List Bool) × Bool) × List Bool => p.2)
-      (encPair LocalMap.encCSPRel encBits) (encList encBool) :=
+      (encProd LocalMap.encCSPRel encBits) (encList encBool) :=
     (bits_encList_polyTime encBool).1.comp (snd LocalMap.encCSPRel encBits)
   have hrel1 := (fst (encList (encList encBool)) encBool).comp (fst LocalMap.encCSPRel encBits)
   have hrel2 := (snd (encList (encList encBool)) encBool).comp (fst LocalMap.encCSPRel encBits)
   have hcontains : ComputableInPolyTime
       (fun p : (List (List Bool) × Bool) × List Bool => p.1.1.any fun β => β == p.2)
-      (encPair LocalMap.encCSPRel encBits) encBool :=
+      (encProd LocalMap.encCSPRel encBits) encBool :=
     anyWithInput hrel1 (beq (snd _ _) (hbits.comp (fst _ _)))
   exact (beq hcontains hrel2).of_enc_eq fun p => by
     simp only [LocalMap.cspSem, list_contains_eq_any, Function.comp_apply]
@@ -388,16 +388,16 @@ theorem computableInPolyTime_cspSem :
 @[fun_prop]
 theorem computableInPolyTime_localOutput_valid (k : ℕ) :
     ComputableInPolyTime (fun p : ℕ × LocalOutput => p.2.Valid k p.1)
-      (encPair encUnary encLocalOutput) encBool := by
+      (encProd encUnary encLocalOutput) encBool := by
   have hN : ComputableInPolyTime (fun p : ℕ × LocalOutput => p.1)
-      (encPair encUnary encLocalOutput) encNat :=
+      (encProd encUnary encLocalOutput) encNat :=
     unary_to_binary.comp (fst encUnary encLocalOutput)
   have hscope : ComputableInPolyTime (fun p : ℕ × LocalOutput => p.2.scope)
-      (encPair encUnary encLocalOutput) (encList encNat) :=
+      (encProd encUnary encLocalOutput) (encList encNat) :=
     encLocalOutput_scope_polyTime (snd encUnary encLocalOutput)
   have hall : ComputableInPolyTime
       (fun p : ℕ × LocalOutput => p.2.scope.all fun v => decide (v < p.1))
-      (encPair encUnary encLocalOutput) encBool :=
+      (encProd encUnary encLocalOutput) encBool :=
     allWithInput hscope (binary_lt.comp ((snd _ _).prod (hN.comp (fst _ _))))
   unfold LocalOutput.Valid
   fun_prop
@@ -420,7 +420,7 @@ theorem computableInPolyTime_localMap_toCSP :
   have hp1 := fst encLocalOutput encBool
   have hentry : ComputableInPolyTime
       (fun p : LocalOutput × Bool => (⟨(p.1.accepts, p.2), p.1.scope⟩ : Constraint _ ℕ))
-      (encPair encLocalOutput encBool) (encConstraint LocalMap.encCSPRel encNat) :=
+      (encProd encLocalOutput encBool) (encConstraint LocalMap.encCSPRel encNat) :=
     encConstraint_mk_polyTime
       ((encLocalOutput_accepts_polyTime hp1).prod (snd encLocalOutput encBool))
       (encLocalOutput_scope_polyTime hp1)
@@ -433,18 +433,18 @@ theorem computableInPolyTime_localMap_evalBits :
       encLocalMapQuery (encList encBool) := by
   have hget : ComputableInPolyTime
       (fun p : (LocalMap × List Bool) × ℕ => p.1.2.getD p.2 false)
-      (encPair encLocalMapQuery encNat) encBool :=
+      (encProd encLocalMapQuery encNat) encBool :=
     listGetD_binary false ((snd encLocalMap encBits).comp (fst _ _)) (snd _ _)
   have hscope : ComputableInPolyTime
       (fun p : (LocalMap × List Bool) × LocalOutput =>
         p.2.scope.map fun v => p.1.2.getD v false)
-      (encPair encLocalMapQuery encLocalOutput) (encList encBool) :=
+      (encProd encLocalMapQuery encLocalOutput) (encList encBool) :=
     mapWithInput (encLocalOutput_scope_polyTime (snd _ _))
       (hget.comp (((fst _ _).comp (fst _ _)).prod (snd _ _)))
   have hcoord : ComputableInPolyTime
       (fun p : (LocalMap × List Bool) × LocalOutput =>
         p.2.evalLocal (p.2.scope.map fun v => p.1.2.getD v false))
-      (encPair encLocalMapQuery encLocalOutput) encBool :=
+      (encProd encLocalMapQuery encLocalOutput) encBool :=
     computableInPolyTime_localOutput_evalLocal.comp ((snd _ _).prod hscope)
   exact mapWithInput (encLocalMap_outputs_polyTime (fst encLocalMap encBits))
     hcoord
@@ -775,7 +775,7 @@ structure PreimageSearchState where
 instance : Inhabited PreimageSearchState := ⟨⟨⟨0, []⟩, []⟩⟩
 
 /-- Encoding of `LocalMap.PreimageSearchState`; encoded words match the left-grouped tuple
-`encPair (encPair encUnary encCNF) encBits`. -/
+`encProd (encProd encUnary encCNF) encBits`. -/
 private enc_structure encPreimageSearchState : PreimageSearchState where
   cnf : encDeclaredCNF,
   prefixBits : encBits
@@ -960,13 +960,13 @@ private theorem computableInPolyTime_prefixUnits :
   have hrange : ComputableInPolyTime (fun u : List Bool => List.range u.length)
       encBits (encList encUnary) := by fun_prop
   have hj : ComputableInPolyTime (fun p : List Bool × ℕ => p.2)
-      (encPair encBits encUnary) encNat := by fun_prop
+      (encProd encBits encUnary) encNat := by fun_prop
   have hbit : ComputableInPolyTime (fun p : List Bool × ℕ => p.1.getD p.2 false)
-      (encPair encBits encUnary) encBool := by fun_prop
+      (encProd encBits encUnary) encBool := by fun_prop
   exact mapWithInput hrange (by fun_prop)
 
 private theorem computableInPolyTime_makePreimageQuery :
-    ComputableInPolyTime makePreimageQuery encPreimageSearchState (encPair encUnary encCNF) := by
+    ComputableInPolyTime makePreimageQuery encPreimageSearchState (encProd encUnary encCNF) := by
   have hunits : ComputableInPolyTime
       (fun st : PreimageSearchState => prefixUnits (st.prefixBits ++ [false]))
       encPreimageSearchState encCNF :=
@@ -980,8 +980,8 @@ private theorem computableInPolyTime_finishPreimageSearch :
   have hget : ComputableInPolyTime
       (fun p : (PreimageSearchState × Clause ℕ) × Literal ℕ =>
         (p.1.1.prefixBits.getD p.2.1 false) == p.2.2)
-      (encPair (encPair encPreimageSearchState (encList (encPair encNat encBool)))
-        (encPair encNat encBool))
+      (encProd (encProd encPreimageSearchState (encList (encProd encNat encBool)))
+        (encProd encNat encBool))
       encBool :=
     beq (listGetD_binary false
       (encPreimageSearchState_prefixBits_polyTime ((fst _ _).comp (fst _ _)))
@@ -1006,7 +1006,7 @@ open SubexponentialSAT ComputableInPolyTime LocalMap
 
 private theorem numVars_le_length_encLocalMapQuery (q : LocalMap × List Bool) :
     q.1.numVars ≤ (encLocalMapQuery q).length := by
-  simp only [encLocalMapQuery, encLocalMap_apply, encLocalMapFields, length_encPair,
+  simp only [encLocalMapQuery, encLocalMap_apply, encLocalMapFields, length_encProd,
     encUnary_apply, List.length_replicate]
   omega
 
@@ -1052,7 +1052,7 @@ public theorem exists_localMapPreimageFinder_declared (k : ℕ) :
     (ComputableInO.of_eq (encIn := encPreimageSearchState) (encMid := encPreimageSearchState)
       fun _ => rfl).append hnext fun st => by
         simp [preimageStepWith, encPreimageSearchState_apply, encPreimageSearchStateFields,
-          encPair_apply, encBits_apply, encBool_apply, List.append_assoc]
+          encProd_apply, encBits_apply, encBool_apply, List.append_assoc]
   -- Step 4: Trajectory bounds B, M, R, Q
   let B (q : LocalMap × List Bool) : ℕ :=
     2 * (encDeclaredCNF (toDeclaredCNF k q)).length + 1 + q.1.numVars
@@ -1060,13 +1060,13 @@ public theorem exists_localMapPreimageFinder_declared (k : ℕ) :
       (encPreimageSearchState
         ((preimageStepWith count)^[i] ⟨toDeclaredCNF k q, []⟩)).length ≤ B q := by
     intro q i hi
-    simp only [encPreimageSearchState_apply, encPreimageSearchStateFields, length_encPair,
+    simp only [encPreimageSearchState_apply, encPreimageSearchStateFields, length_encProd,
       iterate_preimageStepWith_cnf, encBits_apply, length_prefixBits_iterate_preimageStepWith,
       List.length_nil, Nat.zero_add, B]
     omega
   let M (q : LocalMap × List Bool) : ℕ := p_mk * (B q + 1) ^ q_mk
   have hM_le : ∀ (q : LocalMap × List Bool) (i : ℕ), i ≤ q.1.numVars →
-      (encPair encUnary encCNF
+      (encProd encUnary encCNF
         (makePreimageQuery ((preimageStepWith count)^[i] ⟨toDeclaredCNF k q, []⟩))).length ≤
         M q :=
     fun q i hi => (hp_mk _).trans
@@ -1096,7 +1096,7 @@ public theorem exists_localMapPreimageFinder_declared (k : ℕ) :
       have h := hT₀ (makePreimageQuery ((preimageStepWith count)^[i] ⟨toDeclaredCNF k q, []⟩))
       rw [hmk_fst] at h
       have hpow :
-          (((encPair encUnary encCNF
+          (((encProd encUnary encCNF
             (makePreimageQuery
               ((preimageStepWith count)^[i] ⟨toDeclaredCNF k q, []⟩))).length : ℝ)
               + 1) ^ e ≤ ((M q : ℝ) + 1) ^ e := by

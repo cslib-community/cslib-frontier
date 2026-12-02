@@ -320,89 +320,45 @@ theorem cloneD2_subset_iff (C : BooleanClone) :
         · rw [hfg 0 (by simp [h01])]; exact C.projection 0
         · rw [hfg 1 (by simp [h01])]; exact C.projection 1
       | m + 2 =>
-        let r0 : Fin (m + 3) → Fin (m + 2) := fun i ↦
-          if h : i.val = 0 then ⟨0, by omega⟩ else ⟨i.val - 1, by omega⟩
-        let e0 : Fin (m + 2) → Fin (m + 3) := fun j ↦
-          if h : j.val = 0 then ⟨1, by omega⟩ else ⟨j.val + 1, by omega⟩
-        let r1 : Fin (m + 3) → Fin (m + 2) := fun i ↦
-          if h : i.val = 0 then ⟨0, by omega⟩
-          else if h1 : i.val = 1 then ⟨1, by omega⟩
-          else ⟨i.val - 1, by omega⟩
-        let e1 : Fin (m + 2) → Fin (m + 3) := fun j ↦
-          if h : j.val = 0 then ⟨0, by omega⟩ else ⟨j.val + 1, by omega⟩
-        let r2 : Fin (m + 3) → Fin (m + 2) := fun i ↦
-          if h : i.val = 2 then ⟨0, by omega⟩
-          else if hlt : i.val < 2 then ⟨i.val, by omega⟩
-          else ⟨i.val - 1, by omega⟩
-        let e2 : Fin (m + 2) → Fin (m + 3) := fun j ↦
-          if h : j.val < 2 then ⟨j.val, by omega⟩ else ⟨j.val + 1, by omega⟩
-        have mkMem (r : Fin (m + 3) → Fin (m + 2)) (e : Fin (m + 2) → Fin (m + 3)) :
-            (fun a : Fin (m + 3) → Bool ↦ f (a ∘ e ∘ r)) ∈ C.operations (m + 3) := by
-          have hg : (fun b : Fin (m + 2) → Bool ↦ f (b ∘ r)) ∈ cloneD2.operations (m + 2) := by
+        -- Identify two coordinates to obtain a minor of arity `m + 2`, then
+        -- evaluate it on the input tuple with the updated coordinate omitted.
+        have update_mem (i j : Fin (m + 3)) (hne : j ≠ i) :
+            (fun a ↦ f (Function.update a i (a j))) ∈ C.operations (m + 3) := by
+          obtain ⟨j', hj⟩ := Fin.exists_succAbove_eq hne
+          let r : Fin (m + 3) → Fin (m + 2) := i.insertNth j' id
+          have hminor : (fun b : Fin (m + 2) → Bool ↦ f (b ∘ r)) ∈
+              cloneD2.operations (m + 2) := by
             simp only [cloneD2, Nat.succ_ne_zero, ↓reduceIte, Set.mem_ofPred_eq]
-            exact ⟨fun b₁ b₂ hb ↦ hM fun i ↦ hb (r i), fun b ↦ hSD (b ∘ r)⟩
-          exact C.minor (by omega) (by omega) (ih hg) e
-        have h0 := mkMem r0 e0
-        have h1 := mkMem r1 e1
-        have h2 := mkMem r2 e2
+            exact ⟨fun b₁ b₂ hb ↦ hM fun k ↦ hb (r k), fun b ↦ hSD (b ∘ r)⟩
+          have hmem := C.minor (by omega) (by omega) (ih hminor) i.succAbove
+          have hrestore (a : Fin (m + 3) → Bool) :
+              (a ∘ i.succAbove) ∘ r = Function.update a i (a j) := by
+            rw [funext_iff, Fin.forall_iff_succAbove i]
+            simp [r, hj]
+          simpa only [hrestore] using hmem
+        have htwo : 2 < m + 3 := by omega
         have hcomp := C.comp (by decide) (by omega) hmaj
-          (g := ![(fun a ↦ f (a ∘ e0 ∘ r0)), (fun a ↦ f (a ∘ e1 ∘ r1)),
-                  (fun a ↦ f (a ∘ e2 ∘ r2))])
-          (Fin.forall_fin_succ.mpr ⟨h0, Fin.forall_fin_two.mpr ⟨h1, h2⟩⟩)
+          (g := ![(fun a ↦ f (Function.update a 0 (a 1))),
+                  (fun a ↦ f (Function.update a 1 (a 2))),
+                  (fun a ↦ f (Function.update a 2 (a 0)))])
+          (Fin.forall_fin_succ.mpr ⟨update_mem 0 1 (by simp),
+            Fin.forall_fin_two.mpr ⟨update_mem 1 2 (by simp [Fin.ext_iff, Nat.mod_eq_of_lt htwo]),
+              update_mem 2 0 (by simp [Fin.ext_iff, Nat.mod_eq_of_lt htwo])⟩⟩)
         convert hcomp using 1
         funext a
         rw [majority_three_eq_formula]
         simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two,
           Matrix.head_cons, Matrix.tail_cons]
-        have ha0 : a ∘ e0 ∘ r0 = Function.update a 0 (a 1) := by
-          funext i
-          by_cases h0i : i.val = 0
-          · have hi : i = 0 := Fin.ext h0i
-            subst hi; rfl
-          · have hi : i ≠ 0 := fun h ↦ h0i (congrArg Fin.val h)
-            simp only [Function.comp_apply, Function.update_of_ne hi, r0, h0i, ↓reduceDIte, e0]
-            split_ifs with hsub
-            · congr 1; apply Fin.ext; dsimp only at hsub ⊢; omega
-            · congr 1; apply Fin.ext; dsimp only at hsub ⊢; omega
-        have ha1 : a ∘ e1 ∘ r1 = Function.update a 1 (a 2) := by
-          funext i
-          by_cases h0i : i.val = 0
-          · have hi : i = 0 := Fin.ext h0i
-            subst hi; simp [r1, e1]
-          · by_cases h1i : i.val = 1
-            · have hi : i = 1 := Fin.ext h1i
-              subst hi
-              simp only [Function.comp_apply, Function.update_self, r1, h1i, ↓reduceDIte, e1,
-                Fin.val_mk, Nat.one_ne_zero]
-              congr 1
-            · have hi : i ≠ 1 := fun h ↦ h1i (congrArg Fin.val h)
-              simp only [Function.comp_apply, Function.update_of_ne hi, r1, h0i, h1i,
-                ↓reduceDIte, e1]
-              have hne : (⟨i.val - 1, by omega⟩ : Fin (m + 2)).val ≠ 0 := by dsimp only; omega
-              simp only [hne, ↓reduceDIte]
-              congr 1; apply Fin.ext; dsimp only; omega
-        have ha2 : a ∘ e2 ∘ r2 = Function.update a 2 (a 0) := by
-          funext i
-          by_cases h2i : i.val = 2
-          · have hi : i = 2 := Fin.ext h2i
-            subst hi; simp [r2, e2]
-          · have hi : i ≠ 2 := fun h ↦ h2i (congrArg Fin.val h)
-            simp only [Function.comp_apply, Function.update_of_ne hi, r2, h2i, ↓reduceDIte, e2]
-            split_ifs with hlt hge
-            · rfl
-            · exfalso; dsimp only at hge; omega
-            · congr 1; apply Fin.ext; dsimp only; omega
-        rw [ha0, ha1, ha2]
         have hmed (x y z w : Bool)
             (h : (x = w ∧ ((y ≤ w ∧ w ≤ z) ∨ (z ≤ w ∧ w ≤ y))) ∨
               (y = w ∧ ((x ≤ w ∧ w ≤ z) ∨ (z ≤ w ∧ w ≤ x))) ∨
               (z = w ∧ ((x ≤ w ∧ w ≤ y) ∨ (y ≤ w ∧ w ≤ x)))) :
             ((x && y) || (y && z) || (x && z)) = w := by
           cases x <;> cases y <;> cases z <;> cases w <;> simp_all [Bool.le_iff_imp]
-        have hle_upd (i : Fin (m + 3)) (b : Bool) (hb : a i ≤ b) : a ≤ Function.update a i b := by
-          intro j; by_cases hj : j = i <;> simp [hj, hb]
-        have hge_upd (i : Fin (m + 3)) (b : Bool) (hb : b ≤ a i) : Function.update a i b ≤ a := by
-          intro j; by_cases hj : j = i <;> simp [hj, hb]
+        have hle_upd (i : Fin (m + 3)) (b : Bool) (hb : a i ≤ b) :
+            a ≤ Function.update a i b := le_update_self_iff.mpr hb
+        have hge_upd (i : Fin (m + 3)) (b : Bool) (hb : b ≤ a i) :
+            Function.update a i b ≤ a := update_le_self_iff.mpr hb
         refine (hmed _ _ _ (f a) ?_).symm
         rcases eq_or_ne (a 0) (a 1) with h01 | h01
         · left

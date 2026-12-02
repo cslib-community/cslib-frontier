@@ -59,7 +59,7 @@ theorem isPPTOn_gameOn {Msg : Type} {encMsg : Msg ↪ List Bool}
       (encChallengePairInput encMsg) encBool)
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
     {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)}
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encMsg) encBits
       (fun ⟨n, pk, msg⟩ => encrypt n pk msg))
     {adversary : AdversaryOf Msg} (hadversary : AdversaryOf.IsPPT encMsg adversary)
@@ -78,7 +78,7 @@ input. -/
 theorem isPPTOn_game {Msg : Type} {encMsg : Msg ↪ List Bool}
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
     {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)}
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encMsg) encBits
       (fun ⟨n, pk, msg⟩ => encrypt n pk msg))
     {adversary : AdversaryOf Msg} (hadversary : AdversaryOf.IsPPT encMsg adversary)
@@ -133,7 +133,7 @@ theorem INDCPAOf.wordINDCPA
 /-- Strict PPT key generation supplies an executable unary polynomial bounding the total public
 and secret key material on every supported execution. No width function is assumed computable. -/
 theorem exists_keyLength_bound {keyGen : ℕ → ProbComp (List Bool × List Bool)}
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen) :
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen) :
     ∃ c d : ℕ,
       ComputableInPolyTime (fun n => c * (n + 1) ^ d) encUnary encUnary ∧
       ∀ n keys, keys ∈ (ProbComp.eval (keyGen n)).support →

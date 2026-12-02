@@ -203,7 +203,7 @@ theorem witnessLanguage_not_mem_SIZE {H : Set (List Bool)} (R : LinearReduction 
     have hq : c.1 ≤ Lq n := by rw [hc1, hLq]; exact R.addressBits_le x
     have hsz : c.2.size ≤ Sq n := by rw [hSq]; exact hcs.trans (hsize_query x)
     have hlen : (encCircuit 1 c).length ≤ Benc n := by
-      rw [encCircuit_apply, length_encPair]
+      rw [encCircuit_apply, length_encProd]
       simp only [encUnary_apply, List.length_replicate]
       have h3 := length_encCode_le c.2
       rw [hBenc_def]

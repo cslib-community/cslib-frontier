@@ -221,7 +221,7 @@ def npVerifier (enc : α ↪ List Bool) (p : Polynomial ℕ) (V : α × List Boo
 /-- The one-message verifier of a polynomial-time `NP` verifier is strict oracle PPT: it reads only
 a polynomially long prefix of the prover's reply. -/
 theorem isOraclePPTOn_npVerifier {p : Polynomial ℕ} {V : α × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool) :
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) :
     IsOraclePPTOn enc encBool (npVerifier enc p V) := by
   unfold npVerifier
   refine IsOraclePPTOn.map_with (IsOraclePPTOn.query_take () (by fun_prop) ?_) ?_
@@ -273,7 +273,7 @@ private noncomputable def bppVerifier (enc : α ↪ List Bool) (p : Polynomial �
 
 /-- The verifier without messages of a polynomial-time decider is strict oracle PPT. -/
 private theorem isOraclePPTOn_bppVerifier {p : Polynomial ℕ} {V : α × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool) :
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) :
     IsOraclePPTOn enc encBool (bppVerifier enc p V) :=
   (isPPTOn_sampleVerify p hV).isOraclePPTOn
 
