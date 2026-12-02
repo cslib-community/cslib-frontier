@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT
 import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.Hardness
 import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.Membership
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
-import CslibFrontier.Computability.Complexity.Classes.PH.Closure
 
 /-!
 # Quantified SAT is complete at every positive level of the polynomial hierarchy

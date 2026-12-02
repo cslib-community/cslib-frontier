@@ -122,7 +122,7 @@ private theorem initial_not_of_initialVars_ne_nil {q : Bool} {φ : QBF ℕ}
 
 /-- Incrementing the requested block count on a formula whose extracted `i`-block matrix is already
 quantifier-free appends a trailing empty block and preserves the matrix. -/
-theorem parse_succ_of_quantifierFree {q : Bool} {i : ℕ} {φ : QBF ℕ}
+private theorem parse_succ_of_quantifierFree {q : Bool} {i : ℕ} {φ : QBF ℕ}
     (hqf : (parse q i φ).matrix.QuantifierFree) :
     parse q (i + 1) φ = ⟨(parse q i φ).blocks ++ [[]], (parse q i φ).matrix⟩ := by
   induction i generalizing q φ with
@@ -139,7 +139,7 @@ theorem parse_succ_of_quantifierFree {q : Bool} {i : ℕ} {φ : QBF ℕ}
     rfl
 
 /-- Increasing the block budget preserves well-formedness for the same polarity. -/
-theorem wellFormed_parse_succ {q : Bool} {i : ℕ} {φ : QBF ℕ}
+private theorem wellFormed_parse_succ {q : Bool} {i : ℕ} {φ : QBF ℕ}
     (hwf : (parse q i φ).WellFormed i) : (parse q (i + 1) φ).WellFormed (i + 1) := by
   refine ⟨length_parse q (i + 1) φ, ?_, ?_⟩
   · rw [parse_succ_of_quantifierFree hwf.2.1]
@@ -150,7 +150,7 @@ theorem wellFormed_parse_succ {q : Bool} {i : ℕ} {φ : QBF ℕ}
 /-- Increasing the block budget by one also accommodates switching the leading quantifier polarity
 (either via a leading empty block or, when `φ` begins with polarity `q`, via trailing empty-block
 padding). -/
-theorem wellFormed_parse_not_succ {q : Bool} {i : ℕ} {φ : QBF ℕ}
+private theorem wellFormed_parse_not_succ {q : Bool} {i : ℕ} {φ : QBF ℕ}
     (hwf : (parse (!q) i φ).WellFormed i) : (parse q (i + 1) φ).WellFormed (i + 1) := by
   by_cases hv : initialVars q φ = []
   · have hb : initialBody q φ = φ := initialBody_of_initialVars_eq_nil hv
@@ -264,21 +264,15 @@ instance (i : ℕ) : DecidablePred (fun φ => φ ∈ PiSAT i) := fun φ =>
   inferInstanceAs (Decidable ((PrenexQBF.parse false i φ).WellFormed i ∧
     ((PrenexQBF.parse false i φ).formula false).eval (fun _ => false) = true))
 
-/-- `SigmaSAT` is monotone in the alternation bound (`SigmaSAT i ⊆ SigmaSAT (i + 1)`). -/
-theorem SigmaSAT_subset_succ (i : ℕ) : SigmaSAT i ⊆ SigmaSAT (i + 1) := fun _ ⟨hwf, heval⟩ =>
-  ⟨PrenexQBF.wellFormed_parse_succ hwf, by simpa only [PrenexQBF.formula_parse] using heval⟩
-
 /-- `SigmaSAT` is monotone across all levels `i ≤ j`. -/
 theorem SigmaSAT_mono : Monotone SigmaSAT :=
-  monotone_nat_of_le_succ SigmaSAT_subset_succ
-
-/-- `PiSAT` is monotone in the alternation bound (`PiSAT i ⊆ PiSAT (i + 1)`). -/
-theorem PiSAT_subset_succ (i : ℕ) : PiSAT i ⊆ PiSAT (i + 1) := fun _ ⟨hwf, heval⟩ =>
-  ⟨PrenexQBF.wellFormed_parse_succ hwf, by simpa only [PrenexQBF.formula_parse] using heval⟩
+  monotone_nat_of_le_succ fun _ _ ⟨hwf, heval⟩ =>
+    ⟨PrenexQBF.wellFormed_parse_succ hwf, by simpa only [PrenexQBF.formula_parse] using heval⟩
 
 /-- `PiSAT` is monotone across all levels `i ≤ j`. -/
 theorem PiSAT_mono : Monotone PiSAT :=
-  monotone_nat_of_le_succ PiSAT_subset_succ
+  monotone_nat_of_le_succ fun _ _ ⟨hwf, heval⟩ =>
+    ⟨PrenexQBF.wellFormed_parse_succ hwf, by simpa only [PrenexQBF.formula_parse] using heval⟩
 
 /-- Every level-`i` universal-first true prenex QBF lies in `SigmaSAT (i + 1)` via an empty leading
 existential block (or greedy shift when the formula already starts existentially). -/
