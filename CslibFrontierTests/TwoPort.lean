@@ -198,18 +198,21 @@ def cascade2Cert : Netlist.PortCert :=
     [[-5000 / 3, -2000 / 3, -1000 / 3, 0, 0, 1, 2 / 3, 1 / 3, 1 / 3, -5000 / 3, -1000 / 3],
       [-1000 / 3, -1000 / 3, -2000 / 3, 0, 0, 0, 1 / 3, -1 / 3, 2 / 3, -1000 / 3, -2000 / 3]]⟩
 
-theorem cascade2_checkPortCert : cascade2.checkPortCert cascade2Ports (fun _ => true) cascade2Cert = true := by
+theorem cascade2_checkPortCert :
+    cascade2.checkPortCert cascade2Ports (fun _ => true) cascade2Cert = true := by
   decide +kernel
 
 theorem cascade2_portCertForm :
-    cascade2.portCertForm cascade2Ports (fun _ => true) cascade2Cert = ⟨[0, 0], [[5000 / 3, 1000 / 3], [1000 / 3, 2000 / 3]]⟩ := by
+    cascade2.portCertForm cascade2Ports (fun _ => true) cascade2Cert =
+      ⟨[0, 0], [[5000 / 3, 1000 / 3], [1000 / 3, 2000 / 3]]⟩ := by
   decide +kernel
 
 /-- The impedance matrix of the whole netlist, by MNA. -/
 theorem cascade2_impedance (V I : Fin 2 → ℝ) :
     cascade2.DCPortBehavior cascade2Ports 0 V I ↔
       SatisfiesImpedance !![5000 / 3, 1000 / 3; 1000 / 3, 2000 / 3] V I := by
-  rw [impedance_of (by decide +kernel) (by decide) cascade2_checkPortCert cascade2_portCertForm]
+  rw [impedance_of (by decide +kernel) (by decide) cascade2_checkPortCert
+    cascade2_portCertForm]
   norm_num
 
 /-- **The loaded cascade, checked against MNA**: the transmission matrix of the whole netlist is
@@ -290,11 +293,13 @@ def teeCert : Netlist.PortCert :=
     [[2, 1], [1, 2], [1, 1], [1, 0], [0, 1], [1, 0], [0, -1], [1, 1], [1, 0], [0, 1]],
     [[-2, -1, -1, 0, 0, 1, 0, 1, -2, -1], [-1, -2, -1, 0, 0, 0, -1, 1, -1, -2]]⟩
 
-theorem tee_checkPortCert : tee.checkPortCert teePorts (fun _ => true) teeCert = true := by
+theorem tee_checkPortCert :
+    tee.checkPortCert teePorts (fun _ => true) teeCert = true := by
   decide +kernel
 
 theorem tee_portCertForm :
-    tee.portCertForm teePorts (fun _ => true) teeCert = ⟨[0, 0], [[2, 1], [1, 2]]⟩ := by
+    tee.portCertForm teePorts (fun _ => true) teeCert =
+      ⟨[0, 0], [[2, 1], [1, 2]]⟩ := by
   decide +kernel
 
 /-- The certificate for `teeInv` from `Netlist.portCert` (printed by `#eval`, rechecked here). -/
@@ -303,14 +308,17 @@ def teeInvCert : Netlist.PortCert :=
     [[-1, -1], [-2, -1], [-1, -2], [1, 0], [0, 1], [1, 1], [1, 0], [0, 1], [1, 0], [0, 1]],
     [[1, 2, 1, 0, 0, 1, 1, 0, -2, -1], [1, 1, 2, 0, 0, 1, 0, 1, -1, -2]]⟩
 
-theorem teeInv_checkPortCert : teeInv.checkPortCert teeInvPorts (fun _ => true) teeInvCert = true := by
+theorem teeInv_checkPortCert :
+    teeInv.checkPortCert teeInvPorts (fun _ => true) teeInvCert = true := by
   decide +kernel
 
 theorem teeInv_portCertForm :
-    teeInv.portCertForm teeInvPorts (fun _ => true) teeInvCert = ⟨[0, 0], [[2, 1], [1, 2]]⟩ := by
+    teeInv.portCertForm teeInvPorts (fun _ => true) teeInvCert =
+      ⟨[0, 0], [[2, 1], [1, 2]]⟩ := by
   decide +kernel
 
-/-- The certificate for `seriesGood` from `Netlist.portCert` (printed by `#eval`, rechecked here). -/
+/-- The certificate for `seriesGood` from `Netlist.portCert` (printed by `#eval`, rechecked
+here). -/
 def seriesGoodCert : Netlist.PortCert :=
   ⟨[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     [[2, 1], [1, 2], [1, 1], [-1, -1], [-2, -1], [-1, -2], [1, 0], [0, 1], [1, 0], [0, -1],
@@ -318,11 +326,13 @@ def seriesGoodCert : Netlist.PortCert :=
     [[-2, -1, -1, 1, 2, 1, 0, 0, 1, 0, 1, 1, 1, 0, -4, -2],
       [-1, -2, -1, 1, 1, 2, 0, 0, 0, -1, 1, 1, 0, 1, -2, -4]]⟩
 
-theorem seriesGood_checkPortCert : seriesGood.checkPortCert seriesGoodPorts (fun _ => true) seriesGoodCert = true := by
+theorem seriesGood_checkPortCert :
+    seriesGood.checkPortCert seriesGoodPorts (fun _ => true) seriesGoodCert = true := by
   decide +kernel
 
 theorem seriesGood_portCertForm :
-    seriesGood.portCertForm seriesGoodPorts (fun _ => true) seriesGoodCert = ⟨[0, 0], [[4, 2], [2, 4]]⟩ := by
+    seriesGood.portCertForm seriesGoodPorts (fun _ => true) seriesGoodCert =
+      ⟨[0, 0], [[4, 2], [2, 4]]⟩ := by
   decide +kernel
 
 /-- The certificate for `seriesBad` from `Netlist.portCert` (printed by `#eval`, rechecked here). -/
@@ -333,11 +343,13 @@ def seriesBadCert : Netlist.PortCert :=
     [[-7 / 2, -5 / 2, -5 / 2, -3 / 2, -1, 0, 0, 1, 0, 1, 1 / 2, -1 / 2, 1, -7 / 2, -5 / 2],
       [-5 / 2, -7 / 2, -5 / 2, -3 / 2, -1, 0, 0, 0, -1, 1, 1 / 2, -1 / 2, 1, -5 / 2, -7 / 2]]⟩
 
-theorem seriesBad_checkPortCert : seriesBad.checkPortCert teePorts (fun _ => true) seriesBadCert = true := by
+theorem seriesBad_checkPortCert :
+    seriesBad.checkPortCert teePorts (fun _ => true) seriesBadCert = true := by
   decide +kernel
 
 theorem seriesBad_portCertForm :
-    seriesBad.portCertForm teePorts (fun _ => true) seriesBadCert = ⟨[0, 0], [[7 / 2, 5 / 2], [5 / 2, 7 / 2]]⟩ := by
+    seriesBad.portCertForm teePorts (fun _ => true) seriesBadCert =
+      ⟨[0, 0], [[7 / 2, 5 / 2], [5 / 2, 7 / 2]]⟩ := by
   decide +kernel
 
 
