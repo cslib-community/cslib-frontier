@@ -17,7 +17,6 @@ import Mathlib.Data.Finset.Pairwise
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Fintype.Sum
-import Mathlib.Tactic.Linarith
 
 /-!
 # Nechiporuk's bound for deterministic branching programs
@@ -27,11 +26,13 @@ a deterministic jump, contracting any `BranchingProgram ι Bool` with `k` nodes 
 in `Y` to a program over `Y` of `k` query nodes and at most `2` sink outcomes. Each such
 restricted program is determined by the contracted start target (`k + 2` choices) together with the
 two contracted outgoing targets of each of the `k` `Y`-query nodes (`(k + 2) ^ (2 * k)` choices),
-yielding `#(BitString.subfunctions P.eval Y) ≤ (k + 2) ^ (2 * k + 1)` [Nechiporuk1966],
-[Jukna, Section 15.1, Theorem 15.1][Jukna2012].
+yielding `#(BitString.subfunctions P.eval Y) ≤ (k + 2) ^ (2 * k + 1)`.
 
-Summing over pairwise disjoint blocks `Y₁, …, Y_m` yields Nechiporuk's `Ω(n² / log² n)`
-deterministic branching program size lower bound, instantiated here for `elementDistinctness`.
+Summing over pairwise disjoint blocks gives the deterministic branching-program part of
+[Jukna, Section 15.1, Theorem 15.1][Jukna2012] in integer-rounded form. The size is the number of
+nodes, including sinks. The proof contracts nodes directly and allows inessential variables.
+The element-distinctness specialization gives the finite bound underlying the deterministic
+`Ω(n² / log² n)` bound in [Jukna, Section 15.1, Theorem 15.3][Jukna2012].
 
 ## Main definitions
 
@@ -42,7 +43,7 @@ deterministic branching program size lower bound, instantiated here for `element
 
 * `Cslib.BranchingPrograms.card_subfunctions_le_of_branchingProgram`: at most `(k + 2) ^ (2 k + 1)`
   subfunctions on a block queried at `k` nodes.
-* `Cslib.BranchingPrograms.sum_log_div_le_two_mul_size_add`,
+* `Cslib.BranchingPrograms.sum_log_div_le_three_mul_size`,
   `Cslib.BranchingPrograms.card_mul_le_two_mul_size_add_mul_clog`: Nechiporuk's bound over
   pairwise disjoint blocks.
 * `Cslib.BranchingPrograms.mul_le_size_of_branchingProgram_elementDistinctness`,
@@ -80,11 +81,13 @@ def queriesIn (Y : Finset ι) : {n : ℕ} → Nodes ι α n → Finset (Fin n)
     (Nodes.empty : Nodes ι α 0).queriesIn Y = ∅ :=
   rfl
 
-theorem queriesIn_node_sink (Y : Finset ι) {n : ℕ} (P : Nodes ι α n) (b : Bool) :
+/-- A new sink keeps exactly the earlier query indices. -/
+@[simp] theorem queriesIn_node_sink (Y : Finset ι) {n : ℕ} (P : Nodes ι α n) (b : Bool) :
     (P.node (.sink b)).queriesIn Y = (P.queriesIn Y).map Fin.castSuccEmb :=
   rfl
 
-theorem queriesIn_node_branch (Y : Finset ι) {n : ℕ} (P : Nodes ι α n)
+/-- A new branch adds its index exactly when its variable lies in the block. -/
+@[simp] theorem queriesIn_node_branch (Y : Finset ι) {n : ℕ} (P : Nodes ι α n)
     (i : ι) (next : α → Fin n) :
     (P.node (.branch i next)).queriesIn Y =
       if i ∈ Y then insert (Fin.last n) ((P.queriesIn Y).map Fin.castSuccEmb)
@@ -107,20 +110,24 @@ private theorem mem_queriesIn_castSucc {Y : Finset ι} {n : ℕ} {P : Nodes ι �
 private theorem mem_queriesIn_last_branch {Y : Finset ι} {n : ℕ} {P : Nodes ι α n}
     {i : ι} {next : α → Fin n} (hi : i ∈ Y) :
     Fin.last n ∈ (P.node (.branch i next)).queriesIn Y := by
-  simp [queriesIn_node_branch, hi]
+  simp [hi]
+
+private theorem last_notMem_map_castSucc {n : ℕ} (s : Finset (Fin n)) :
+    Fin.last n ∉ s.map Fin.castSuccEmb := by
+  intro h
+  obtain ⟨u, -, hu⟩ := Finset.mem_map.mp h
+  exact Fin.castSucc_ne_last u hu
 
 private theorem last_notMem_queriesIn_sink {Y : Finset ι} {n : ℕ} {P : Nodes ι α n}
-    {b : Bool} (hlast : Fin.last n ∈ (P.node (.sink b)).queriesIn Y) : False := by
-  rw [queriesIn_node_sink, Finset.mem_map] at hlast
-  obtain ⟨u, -, hu⟩ := hlast
-  exact Fin.castSucc_ne_last u hu
+    {b : Bool} : Fin.last n ∉ (P.node (.sink b)).queriesIn Y := by
+  simpa only [queriesIn_node_sink] using last_notMem_map_castSucc (P.queriesIn Y)
 
 private theorem mem_queriesIn_of_castSucc {Y : Finset ι} {n : ℕ} {P : Nodes ι α n}
     {step : Step ι α (Fin n)} {u : Fin n} (hu : u.castSucc ∈ (P.node step).queriesIn Y) :
     u ∈ P.queriesIn Y := by
   cases step with
   | sink b =>
-    simpa [queriesIn_node_sink] using hu
+    simpa using hu
   | branch i next =>
     rw [queriesIn_node_branch] at hu
     split_ifs at hu with hi
@@ -135,9 +142,7 @@ private theorem mem_of_last_mem_queriesIn_branch {Y : Finset ι} {n : ℕ} {P : 
   rw [queriesIn_node_branch] at hlast
   split_ifs at hlast with hi
   · exact hi
-  · rw [Finset.mem_map] at hlast
-    obtain ⟨u, -, hu⟩ := hlast
-    exact absurd hu (Fin.castSucc_ne_last u)
+  · exact (last_notMem_map_castSucc (P.queriesIn Y) hlast).elim
 
 /-- For pairwise disjoint variable blocks, total query-node counts are at most the number of
 nodes in the branching program. -/
@@ -149,40 +154,22 @@ theorem sum_card_queriesIn_le {κ : Type*} {s : Finset κ} {Y : κ → Finset ι
     classical
     have ih := sum_card_queriesIn_le hY P
     cases step with
-    | sink b =>
-      calc ∑ k ∈ s, #((P.node (.sink b)).queriesIn (Y k))
-          = ∑ k ∈ s, #(P.queriesIn (Y k)) := by
-            refine Finset.sum_congr rfl fun k _ => ?_
-            simp [queriesIn_node_sink]
-        _ ≤ n := ih
-        _ ≤ n + 1 := Nat.le_succ n
+    | sink b => simpa only [queriesIn_node_sink, Finset.card_map] using ih.trans (Nat.le_succ n)
     | branch i next =>
       have hcard (k : κ) :
           #((P.node (.branch i next)).queriesIn (Y k)) =
             #(P.queriesIn (Y k)) + if i ∈ Y k then 1 else 0 := by
         rw [queriesIn_node_branch]
         split_ifs with hk
-        · have hnot : Fin.last n ∉ (P.queriesIn (Y k)).map Fin.castSuccEmb := by
-            rw [Finset.mem_map]
-            rintro ⟨u, -, hu⟩
-            exact Fin.castSucc_ne_last u hu
-          rw [Finset.card_insert_of_notMem hnot, Finset.card_map]
+        · rw [Finset.card_insert_of_notMem (last_notMem_map_castSucc _), Finset.card_map]
         · rw [Finset.card_map, Nat.add_zero]
       simp_rw [hcard, Finset.sum_add_distrib]
       have hones : (∑ k ∈ s, if i ∈ Y k then (1 : ℕ) else 0) ≤ 1 := by
-        by_cases hex : ∃ k₀ ∈ s, i ∈ Y k₀
-        · obtain ⟨k₀, hk₀s, hk₀i⟩ := hex
-          have hzero : ∀ k ∈ s, k ≠ k₀ → (if i ∈ Y k then (1 : ℕ) else 0) = 0 := by
-            intro k hks hne
-            have hdisj : Disjoint (Y k) (Y k₀) := hY hks hk₀s hne
-            have hki : i ∉ Y k := fun hik => (Finset.disjoint_left.mp hdisj hik) hk₀i
-            simp [hki]
-          rw [← Finset.add_sum_erase s _ hk₀s, Finset.sum_eq_zero fun k hk =>
-            hzero k (Finset.mem_of_mem_erase hk) (Finset.ne_of_mem_erase hk)]
-          simp [hk₀i]
-        · push Not at hex
-          rw [Finset.sum_eq_zero fun k hk => by simp [hex k hk]]
-          exact Nat.zero_le 1
+        rw [← Finset.card_filter]
+        refine Finset.card_le_one.2 fun a ha b hb => ?_
+        by_contra hab
+        exact Finset.disjoint_left.mp (hY (Finset.mem_filter.mp ha).1
+          (Finset.mem_filter.mp hb).1 hab) (Finset.mem_filter.mp ha).2 (Finset.mem_filter.mp hb).2
       omega
 
 /-! ### Contracting transitions outside `Y` -/
@@ -197,30 +184,27 @@ the first reachable node querying `Y`. -/
 private def follow (Y : Finset ι) (z : ι → Bool) :
     {n : ℕ} → (P : Nodes ι Bool n) → Fin n → Bool ⊕ {v : Fin n // v ∈ P.queriesIn Y}
   | 0, .empty, v => v.elim0
-  | _, .node P (.sink b), v =>
-    Fin.lastCases (Sum.inl b)
-      (fun u => Sum.map id (liftQuery (.sink b)) (P.follow Y z u)) v
-  | n + 1, .node P (.branch i next), v =>
+  | n + 1, .node P step, v =>
     Fin.lastCases
-      (if hi : i ∈ Y then Sum.inr ⟨Fin.last n, mem_queriesIn_last_branch hi⟩
-       else Sum.map id (liftQuery (.branch i next)) (P.follow Y z (next (z i))))
-      (fun u => Sum.map id (liftQuery (.branch i next)) (P.follow Y z u)) v
+      (match step with
+       | .sink b => Sum.inl b
+       | .branch i next =>
+         if hi : i ∈ Y then Sum.inr ⟨Fin.last n, mem_queriesIn_last_branch hi⟩
+         else Sum.map id (liftQuery (.branch i next)) (P.follow Y z (next (z i))))
+      (fun u => Sum.map id (liftQuery step) (P.follow Y z u)) v
 
 /-- The contracted target of taking branch `b` out of a `Y`-query node `u`. -/
 private def branchDest (Y : Finset ι) (z : ι → Bool) :
     {n : ℕ} → (P : Nodes ι Bool n) →
       {v : Fin n // v ∈ P.queriesIn Y} → Bool → Bool ⊕ {w : Fin n // w ∈ P.queriesIn Y}
   | 0, .empty, u, _ => u.val.elim0
-  | _, .node P (.sink c), ⟨v, hv⟩, b =>
+  | _, .node P step, ⟨v, hv⟩, b =>
     Fin.lastCases
-      (fun hlast => absurd hlast last_notMem_queriesIn_sink)
-      (fun u' hu' => Sum.map id (liftQuery (.sink c))
-        (P.branchDest Y z ⟨u', mem_queriesIn_of_castSucc hu'⟩ b))
-      v hv
-  | _, .node P (.branch i next), ⟨v, hv⟩, b =>
-    Fin.lastCases
-      (fun _ => Sum.map id (liftQuery (.branch i next)) (P.follow Y z (next b)))
-      (fun u' hu' => Sum.map id (liftQuery (.branch i next))
+      (match step with
+       | .sink _ => fun hlast => (last_notMem_queriesIn_sink hlast).elim
+       | .branch i next => fun _ =>
+         Sum.map id (liftQuery (.branch i next)) (P.follow Y z (next b)))
+      (fun u' hu' => Sum.map id (liftQuery step)
         (P.branchDest Y z ⟨u', mem_queriesIn_of_castSucc hu'⟩ b))
       v hv
 
@@ -228,47 +212,76 @@ private def branchDest (Y : Finset ι) (z : ι → Bool) :
 private def queryVar (Y : Finset ι) :
     {n : ℕ} → (P : Nodes ι Bool n) → {v : Fin n // v ∈ P.queriesIn Y} → ι
   | 0, .empty, u => u.val.elim0
-  | _, .node P (.sink _), ⟨v, hv⟩ =>
+  | _, .node P step, ⟨v, hv⟩ =>
     Fin.lastCases
-      (fun hlast => absurd hlast last_notMem_queriesIn_sink)
+      (match step with
+       | .sink _ => fun hlast => (last_notMem_queriesIn_sink hlast).elim
+       | .branch i _ => fun _ => i)
       (fun u' hu' => P.queryVar Y ⟨u', mem_queriesIn_of_castSucc hu'⟩)
       v hv
-  | _, .node P (.branch i _), ⟨v, hv⟩ =>
-    Fin.lastCases
-      (fun _ => i)
-      (fun u' hu' => P.queryVar Y ⟨u', mem_queriesIn_of_castSucc hu'⟩)
-      v hv
+
+private theorem follow_node_castSucc (Y : Finset ι) (z : ι → Bool) {n : ℕ}
+    (P : Nodes ι Bool n) (step : Step ι Bool (Fin n)) (u : Fin n) :
+    (P.node step).follow Y z u.castSucc = Sum.map id (liftQuery step) (P.follow Y z u) := by
+  simp only [follow.eq_def Y z (n + 1) (P.node step) u.castSucc, Fin.lastCases_castSucc]
+
+private theorem branchDest_node_castSucc (Y : Finset ι) (z : ι → Bool) {n : ℕ}
+    (P : Nodes ι Bool n) (step : Step ι Bool (Fin n)) (u : Fin n)
+    (hu : u.castSucc ∈ (P.node step).queriesIn Y) (b : Bool) :
+    (P.node step).branchDest Y z ⟨u.castSucc, hu⟩ b =
+      Sum.map id (liftQuery step) (P.branchDest Y z ⟨u, mem_queriesIn_of_castSucc hu⟩ b) := by
+  simp only [branchDest.eq_def Y z (n + 1) (P.node step) ⟨u.castSucc, hu⟩ b,
+    Fin.lastCases_castSucc]
+
+private theorem queryVar_node_castSucc (Y : Finset ι) {n : ℕ}
+    (P : Nodes ι Bool n) (step : Step ι Bool (Fin n)) (u : Fin n)
+    (hu : u.castSucc ∈ (P.node step).queriesIn Y) :
+    (P.node step).queryVar Y ⟨u.castSucc, hu⟩ =
+      P.queryVar Y ⟨u, mem_queriesIn_of_castSucc hu⟩ := by
+  simp only [queryVar.eq_def Y (n + 1) (P.node step) ⟨u.castSucc, hu⟩, Fin.lastCases_castSucc]
+
+private def evalQueryTarget {Y : Finset ι} {n : ℕ} (P : Nodes ι Bool n) (x : ι → Bool) :
+    Bool ⊕ {v : Fin n // v ∈ P.queriesIn Y} → Bool
+  | .inl b => b
+  | .inr v => P.eval x v.val
+
+private theorem eval_liftQuery {Y : Finset ι} {n : ℕ} (P : Nodes ι Bool n)
+    (step : Step ι Bool (Fin n)) (x : ι → Bool)
+    (target : Bool ⊕ {v : Fin n // v ∈ P.queriesIn Y}) :
+    (P.node step).evalQueryTarget x (Sum.map id (liftQuery step) target) =
+      P.evalQueryTarget x target := by
+  cases target with
+  | inl b => rfl
+  | inr v => exact eval_node_castSucc P step x v.val
 
 private theorem branchDest_val_lt (Y : Finset ι) (z : ι → Bool) :
     ∀ {n : ℕ} (P : Nodes ι Bool n) (u : {v : Fin n // v ∈ P.queriesIn Y}) (b : Bool)
       {w : {v : Fin n // v ∈ P.queriesIn Y}},
       P.branchDest Y z u b = Sum.inr w → w.val.val < u.val.val
   | 0, .empty, u, _, _, _ => u.val.elim0
-  | _, .node P (.sink c), ⟨v, hv⟩, b, w, h => by
-    induction v using Fin.lastCases with
-    | last => exact absurd hv last_notMem_queriesIn_sink
-    | cast u' =>
-      simp only [branchDest, Fin.lastCases_castSucc] at h
-      cases hb : P.branchDest Y z ⟨u', mem_queriesIn_of_castSucc hv⟩ b with
-      | inl d => simp [hb] at h
-      | inr w' =>
-        simp only [hb, Sum.map_inr, Sum.inr.injEq] at h
-        subst h
-        exact branchDest_val_lt Y z P ⟨u', mem_queriesIn_of_castSucc hv⟩ b hb
-  | n + 1, .node P (.branch i next), ⟨v, hv⟩, b, w, h => by
+  | _, .node P step, ⟨v, hv⟩, b, w, h => by
     induction v using Fin.lastCases with
     | last =>
-      simp only [branchDest, Fin.lastCases_last] at h
-      cases hf : P.follow Y z (next b) with
-      | inl c => simp [hf] at h
-      | inr u' =>
-        simp only [hf, Sum.map_inr, Sum.inr.injEq] at h
-        subst h
-        simp [liftQuery]
+      cases step with
+      | sink c => exact (last_notMem_queriesIn_sink hv).elim
+      | branch i next =>
+        simp only [branchDest, Fin.lastCases_last] at h
+        cases hf : P.follow Y z (next b) with
+        | inl c =>
+          rw [hf] at h
+          change Sum.inl c = Sum.inr w at h
+          cases h
+        | inr u' =>
+          simp only [hf, Sum.map_inr, Sum.inr.injEq] at h
+          subst h
+          simp [liftQuery]
     | cast u' =>
-      simp only [branchDest, Fin.lastCases_castSucc] at h
+      rw [branchDest_node_castSucc] at h
       cases hb : P.branchDest Y z ⟨u', mem_queriesIn_of_castSucc hv⟩ b with
-      | inl c => simp [hb] at h
+      | inl c =>
+        rw [hb] at h
+        change Sum.inl c = Sum.inr w at h
+        cases h
       | inr w' =>
         simp only [hb, Sum.map_inr, Sum.inr.injEq] at h
         subst h
@@ -276,73 +289,41 @@ private theorem branchDest_val_lt (Y : Finset ι) (z : ι → Bool) :
 
 private theorem eval_eq_of_follow (Y : Finset ι) (x z : ι → Bool) :
     ∀ {n : ℕ} (P : Nodes ι Bool n) (v : Fin n),
-      P.eval (Y.piecewise x z) v =
-        match P.follow Y z v with
-        | Sum.inl b => b
-        | Sum.inr u => P.eval (Y.piecewise x z) u.val
+      P.eval (Y.piecewise x z) v = P.evalQueryTarget (Y.piecewise x z) (P.follow Y z v)
   | 0, .empty, v => v.elim0
-  | _, .node P (.sink b), v => by
-    induction v using Fin.lastCases with
-    | last => simp [follow]
-    | cast u =>
-      have ih := eval_eq_of_follow Y x z P u
-      simp only [follow, Fin.lastCases_castSucc, eval_node_castSucc]
-      cases hf : P.follow Y z u with
-      | inl c => simpa [hf] using ih
-      | inr w => simpa [hf, liftQuery, eval_node_castSucc] using ih
-  | n + 1, .node P (.branch i next), v => by
+  | _, .node P step, v => by
     induction v using Fin.lastCases with
     | last =>
-      by_cases hi : i ∈ Y
-      · simp [follow, hi]
-      · have hpiece : Y.piecewise x z i = z i := by simp [Finset.piecewise, hi]
-        have ih := eval_eq_of_follow Y x z P (next (z i))
-        simp only [follow, Fin.lastCases_last, hi, ↓reduceDIte,
-          eval_node_last_branch, hpiece]
-        cases hf : P.follow Y z (next (z i)) with
-        | inl b => simpa [hf] using ih
-        | inr u => simpa [hf, liftQuery, eval_node_castSucc] using ih
+      cases step with
+      | sink b => simp [follow, evalQueryTarget]
+      | branch i next =>
+        by_cases hi : i ∈ Y
+        · simp [follow, hi, evalQueryTarget]
+        · have hpiece : Y.piecewise x z i = z i := by simp [Finset.piecewise, hi]
+          simpa only [follow, Fin.lastCases_last, hi, ↓reduceDIte, eval_node_last_branch,
+            hpiece, eval_liftQuery] using eval_eq_of_follow Y x z P (next (z i))
     | cast u =>
-      have ih := eval_eq_of_follow Y x z P u
-      simp only [follow, Fin.lastCases_castSucc, eval_node_castSucc]
-      cases hf : P.follow Y z u with
-      | inl b => simpa [hf] using ih
-      | inr w => simpa [hf, liftQuery, eval_node_castSucc] using ih
+      simpa only [follow_node_castSucc, eval_node_castSucc, eval_liftQuery] using
+        eval_eq_of_follow Y x z P u
 
 private theorem eval_eq_of_branchDest (Y : Finset ι) (x z : ι → Bool) :
     ∀ {n : ℕ} (P : Nodes ι Bool n) (u : {v : Fin n // v ∈ P.queriesIn Y}),
       P.eval (Y.piecewise x z) u.val =
-        match P.branchDest Y z u (x (P.queryVar Y u)) with
-        | Sum.inl b => b
-        | Sum.inr w => P.eval (Y.piecewise x z) w.val
+        P.evalQueryTarget (Y.piecewise x z) (P.branchDest Y z u (x (P.queryVar Y u)))
   | 0, .empty, u => u.val.elim0
-  | _, .node P (.sink c), ⟨v, hv⟩ => by
-    induction v using Fin.lastCases with
-    | last => exact absurd hv last_notMem_queriesIn_sink
-    | cast u' =>
-      have ih := eval_eq_of_branchDest Y x z P ⟨u', mem_queriesIn_of_castSucc hv⟩
-      simp only [branchDest, queryVar, Fin.lastCases_castSucc, eval_node_castSucc]
-      cases hbd : P.branchDest Y z ⟨u', mem_queriesIn_of_castSucc hv⟩
-          (x (P.queryVar Y ⟨u', mem_queriesIn_of_castSucc hv⟩)) with
-      | inl b => simpa [hbd] using ih
-      | inr w => simpa [hbd, liftQuery, eval_node_castSucc] using ih
-  | _, .node P (.branch i next), ⟨v, hv⟩ => by
+  | _, .node P step, ⟨v, hv⟩ => by
     induction v using Fin.lastCases with
     | last =>
-      have hi : i ∈ Y := mem_of_last_mem_queriesIn_branch hv
-      have hpiece : Y.piecewise x z i = x i := by simp [Finset.piecewise, hi]
-      have hf := eval_eq_of_follow Y x z P (next (x i))
-      simp only [branchDest, queryVar, Fin.lastCases_last, eval_node_last_branch, hpiece]
-      cases hfol : P.follow Y z (next (x i)) with
-      | inl b => simpa [hfol] using hf
-      | inr w => simpa [hfol, liftQuery, eval_node_castSucc] using hf
+      cases step with
+      | sink c => exact (last_notMem_queriesIn_sink hv).elim
+      | branch i next =>
+        have hi : i ∈ Y := mem_of_last_mem_queriesIn_branch hv
+        have hpiece : Y.piecewise x z i = x i := by simp [Finset.piecewise, hi]
+        simpa only [branchDest, queryVar, Fin.lastCases_last, eval_node_last_branch, hpiece,
+          eval_liftQuery] using eval_eq_of_follow Y x z P (next (x i))
     | cast u' =>
-      have ih := eval_eq_of_branchDest Y x z P ⟨u', mem_queriesIn_of_castSucc hv⟩
-      simp only [branchDest, queryVar, Fin.lastCases_castSucc, eval_node_castSucc]
-      cases hbd : P.branchDest Y z ⟨u', mem_queriesIn_of_castSucc hv⟩
-          (x (P.queryVar Y ⟨u', mem_queriesIn_of_castSucc hv⟩)) with
-      | inl b => simpa [hbd] using ih
-      | inr w => simpa [hbd, liftQuery, eval_node_castSucc] using ih
+      simpa only [branchDest_node_castSucc, queryVar_node_castSucc, eval_node_castSucc,
+        eval_liftQuery] using eval_eq_of_branchDest Y x z P ⟨u', mem_queriesIn_of_castSucc hv⟩
 
 private theorem eval_query_eq_of_branchDest_eq {Y : Finset ι} {z₁ z₂ : ι → Bool}
     {n : ℕ} (P : Nodes ι Bool n)
@@ -358,11 +339,11 @@ private theorem eval_query_eq_of_branchDest_eq {Y : Finset ι} {z₁ z₂ : ι �
     cases h1 : P.branchDest Y z₁ u (x (P.queryVar Y u)) with
     | inl b =>
       have h2 : P.branchDest Y z₂ u (x (P.queryVar Y u)) = Sum.inl b := hEq.symm.trans h1
-      simp [h2]
+      simp [h2, evalQueryTarget]
     | inr w =>
       have h2 : P.branchDest Y z₂ u (x (P.queryVar Y u)) = Sum.inr w := hEq.symm.trans h1
       have hlt : w.val.val < m := hm ▸ branchDest_val_lt Y z₁ P u _ h1
-      simpa [h2] using ih w.val.val hlt w rfl
+      simpa [h2, evalQueryTarget] using ih w.val.val hlt w rfl
 
 private theorem eval_eq_of_follow_and_branchDest_eq {Y : Finset ι} {z₁ z₂ : ι → Bool}
     {n : ℕ} (P : Nodes ι Bool n) (v : Fin n)
@@ -372,7 +353,8 @@ private theorem eval_eq_of_follow_and_branchDest_eq {Y : Finset ι} {z₁ z₂ :
   rw [eval_eq_of_follow Y x z₁ P v, eval_eq_of_follow Y x z₂ P v, ← hf]
   cases P.follow Y z₁ v with
   | inl b => rfl
-  | inr u => exact eval_query_eq_of_branchDest_eq P hbd x u.val.val u rfl
+  | inr u =>
+    exact eval_query_eq_of_branchDest_eq P hbd x u.val.val u rfl
 
 end Nodes
 
@@ -382,9 +364,8 @@ end BranchingProgram
 
 open BranchingProgram
 
-/-- **Nechiporuk's lemma for deterministic branching programs**: if `P` has `k` query nodes
-reading variables in `Y`, then `P.eval` has at most `(k + 2) ^ (2 * k + 1)` subfunctions on `Y`
-[Nechiporuk1966; Jukna2012, Section 15.1, Theorem 15.1]. -/
+/-- Counting contracted transitions gives at most `(k + 2) ^ (2 * k + 1)` subfunctions on `Y`
+when `P` has `k` nodes querying variables in `Y`. -/
 theorem card_subfunctions_le_of_branchingProgram {ι : Type*} [Fintype ι] [DecidableEq ι]
     (P : BranchingProgram ι Bool) (Y : Finset ι) :
     #(BitString.subfunctions P.eval Y) ≤
@@ -424,7 +405,7 @@ theorem card_subfunctions_le_of_branchingProgram {ι : Type*} [Fintype ι] [Deci
 
 /-- Translating a lower bound `2 ^ r ≤ #(subfunctions P.eval Y)` into a query-count bound
 using base-2 ceiling logarithms. -/
-theorem le_two_mul_queriesIn_add_one_mul_clog {ι : Type*} [Fintype ι] [DecidableEq ι]
+private theorem le_two_mul_queriesIn_add_one_mul_clog {ι : Type*} [Fintype ι] [DecidableEq ι]
     (P : BranchingProgram ι Bool) (Y : Finset ι) {r : ℕ}
     (hr : 2 ^ r ≤ #(BitString.subfunctions P.eval Y)) :
     r ≤ (2 * #(P.nodes.queriesIn Y) + 1) * Nat.clog 2 (r + 2) := by
@@ -467,40 +448,51 @@ theorem card_mul_le_two_mul_size_add_mul_clog {ι κ : Type*} [Fintype ι] [Deci
         rw [Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_const, smul_eq_mul, mul_one]
     _ ≤ (2 * P.size + #s) * Nat.clog 2 (r + 2) := by gcongr
 
-/-- **Nechiporuk's bound for branching programs**, general logarithmic-sum form over pairwise
-disjoint blocks `Y i` [Nechiporuk1966; Jukna2012, Section 15.1, Theorem 15.1]. -/
-theorem sum_log_div_le_two_mul_size_add {ι κ : Type*} [Fintype ι] [DecidableEq ι]
+/-- The deterministic branching-program bound of [Jukna2012, Section 15.1, Theorem 15.1,
+printed pp. 430–431] in integer-rounded form. The sum uses floor log in the numerator and
+ceiling log with a shift of two in the denominator, so blocks with at most two subfunctions
+contribute zero. Size counts all program nodes, including sinks. -/
+theorem sum_log_div_le_three_mul_size {ι κ : Type*} [Fintype ι] [DecidableEq ι]
     (P : BranchingProgram ι Bool) {s : Finset κ} {Y : κ → Finset ι}
     (hY : (s : Set κ).PairwiseDisjoint Y) :
     ∑ i ∈ s, (Nat.log 2 #(BitString.subfunctions P.eval (Y i)) /
-      Nat.clog 2 (Nat.log 2 #(BitString.subfunctions P.eval (Y i)) + 2)) ≤ 2 * P.size + #s := by
+      Nat.clog 2 (Nat.log 2 #(BitString.subfunctions P.eval (Y i)) + 2)) ≤ 3 * P.size := by
   have hterm (i : κ) :
       Nat.log 2 #(BitString.subfunctions P.eval (Y i)) /
         Nat.clog 2 (Nat.log 2 #(BitString.subfunctions P.eval (Y i)) + 2) ≤
-        2 * #(P.nodes.queriesIn (Y i)) + 1 := by
+        3 * #(P.nodes.queriesIn (Y i)) := by
     let c := #(BitString.subfunctions P.eval (Y i))
-    have hcpos : c ≠ 0 := by
-      rw [Finset.card_ne_zero]
-      exact ⟨fun x => P.eval ((Y i).piecewise x (fun _ => false)),
-        BitString.mem_subfunctions.mpr ⟨fun _ => false, rfl⟩⟩
-    have hpow : 2 ^ Nat.log 2 c ≤ c := Nat.pow_log_le_self 2 hcpos
-    have hmul := le_two_mul_queriesIn_add_one_mul_clog P (Y i) hpow
-    exact Nat.div_le_of_le_mul (by simpa only [Nat.mul_comm] using hmul)
+    let k := #(P.nodes.queriesIn (Y i))
+    change Nat.log 2 c / Nat.clog 2 (Nat.log 2 c + 2) ≤ 3 * k
+    rcases Nat.eq_zero_or_pos k with hk | hk
+    · have hcount : c ≤ 2 := by
+        have h := card_subfunctions_le_of_branchingProgram P (Y i)
+        change c ≤ (k + 2) ^ (2 * k + 1) at h
+        simpa only [hk, Nat.reduceAdd, Nat.reduceMul, Nat.pow_one] using h
+      have hlog : Nat.log 2 c ≤ 1 :=
+        (Nat.log_mono_right hcount).trans (by decide)
+      have hcases : Nat.log 2 c = 0 ∨ Nat.log 2 c = 1 := by omega
+      rcases hcases with h | h <;> rw [h, hk] <;> decide
+    · have hc : c ≠ 0 := by
+        rw [Finset.card_ne_zero]
+        exact ⟨fun x => P.eval ((Y i).piecewise x (fun _ => false)),
+          BitString.mem_subfunctions.mpr ⟨fun _ => false, rfl⟩⟩
+      have hmul := le_two_mul_queriesIn_add_one_mul_clog P (Y i) (Nat.pow_log_le_self 2 hc)
+      change Nat.log 2 c ≤ (2 * k + 1) * Nat.clog 2 (Nat.log 2 c + 2) at hmul
+      have hdiv : Nat.log 2 c / Nat.clog 2 (Nat.log 2 c + 2) ≤ 2 * k + 1 :=
+        Nat.div_le_of_le_mul (by simpa only [Nat.mul_comm] using hmul)
+      omega
   calc ∑ i ∈ s, _
-      ≤ ∑ i ∈ s, (2 * #(P.nodes.queriesIn (Y i)) + 1) :=
-        Finset.sum_le_sum fun i _ => hterm i
-    _ = 2 * (∑ i ∈ s, #(P.nodes.queriesIn (Y i))) + #s := by
-        rw [Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_const, smul_eq_mul, mul_one]
-    _ ≤ 2 * P.size + #s := by
-        gcongr
-        exact Nodes.sum_card_queriesIn_le hY P.nodes
+      ≤ ∑ i ∈ s, 3 * #(P.nodes.queriesIn (Y i)) := Finset.sum_le_sum fun i _ => hterm i
+    _ = 3 * (∑ i ∈ s, #(P.nodes.queriesIn (Y i))) := (Finset.mul_sum _ _ _).symm
+    _ ≤ 3 * P.size := Nat.mul_le_mul_left _ (Nodes.sum_card_queriesIn_le hY P.nodes)
 
 /-! ### `Ω(n² / log² n)` lower bound for element distinctness -/
 
 /-- **Nechiporuk's branching program lower bound for element distinctness**: for `m ≤ 2 ^ t`, a
 deterministic branching program deciding whether `m` blocks of `2 t` bits are pairwise distinct has
 size `P.size` satisfying `m * (t * (m - 1)) ≤ (2 * P.size + m) * Nat.clog 2 (t * (m - 1) + 2)`
-[Nechiporuk1966; Jukna2012, Section 15.1]. -/
+[Jukna2012, Section 15.1, Theorem 15.3, printed p. 432]. -/
 theorem mul_le_size_of_branchingProgram_elementDistinctness {m t : ℕ} (hm : m ≤ 2 ^ t)
     {P : BranchingProgram (Fin (m * (t + t))) Bool}
     (hP : P.eval = Circuits.Boolean.elementDistinctness m (t + t)) :
@@ -511,8 +503,10 @@ theorem mul_le_size_of_branchingProgram_elementDistinctness {m t : ℕ} (hm : m 
       simpa only [hP] using Circuits.Boolean.two_pow_le_card_subfunctions_elementDistinctness hm i
   simpa only [Finset.card_univ, Fintype.card_fin] using h
 
-/-- With blocks of `2 ⌈log₂ m⌉` bits (`n = 2 m ⌈log₂ m⌉` total inputs), any deterministic
-branching program for element distinctness satisfies `Ω(n² / log² n)` size. -/
+/-- At `t = ⌈log₂ m⌉`, element distinctness on `m` blocks of `2 t` bits requires
+`m * (t * (m - 1)) ≤ (2 * P.size + m) * Nat.clog 2 (t * (m - 1) + 2)`.
+This is the finite inequality underlying the deterministic `Ω(n² / log² n)` bound
+for this family of input lengths. -/
 theorem mul_clog_le_size_of_branchingProgram_elementDistinctness {m : ℕ}
     {P : BranchingProgram (Fin (m * (Nat.clog 2 m + Nat.clog 2 m))) Bool}
     (hP : P.eval = Circuits.Boolean.elementDistinctness m (Nat.clog 2 m + Nat.clog 2 m)) :
