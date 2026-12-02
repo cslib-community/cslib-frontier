@@ -14,7 +14,7 @@ public import CslibFrontier.Crypto.Protocols.ShamirIBS
 
 Concrete executable checks over `(ZMod 35)ˣ` (`N = 35 = 5 * 7`, `φ(35) = 24`, `e = d = 5`),
 two-fork secret-key extraction, uniformity hypothesis non-vacuity, and negative boundary
-witnesses for `Cslib.Crypto.ShamirIBS`:
+witnesses for `Cslib.Crypto.Protocols.ShamirIBS`:
 
 1. **Signing, verification, and two-fork extraction over `(ZMod 35)ˣ`:**
    valid `(idVal2, idVal2 ^ 5)` signing (`m = 4`), distinct-message two-fork extraction from
@@ -31,7 +31,7 @@ witnesses for `Cslib.Crypto.ShamirIBS`:
 
 namespace CslibFrontierTests.Crypto.ShamirIBS
 
-open Cslib.Crypto.ShamirIBS
+open Cslib.Crypto.Protocols.ShamirIBS
 
 public section
 

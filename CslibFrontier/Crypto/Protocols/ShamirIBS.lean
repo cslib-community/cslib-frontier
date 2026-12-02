@@ -25,25 +25,30 @@ user key `sk : G` satisfying `sk ^ e = idVal` (over `(ZMod N)ˣ`, `sk = idVal ^ 
 
 ## Main definitions
 
-* `Cslib.Crypto.ShamirIBS.Signature`: signature pair `(t, s)` with computable `DecidableEq`.
-* `Cslib.Crypto.ShamirIBS.sign`: Shamir IBS signing `⟨r ^ e, sk * r ^ H id (r ^ e) m⟩`.
-* `Cslib.Crypto.ShamirIBS.Verify`: verification predicate `sig.s ^ e = idVal * sig.t ^ H id
-  sig.t m` with computable `Decidable` instance `instDecidableVerify`.
-* `Cslib.Crypto.ShamirIBS.extractKey`: algebraic two-fork secret-key extractor over any
+* `Cslib.Crypto.Protocols.ShamirIBS.Signature`: signature pair `(t, s)` with computable
+  `DecidableEq`.
+* `Cslib.Crypto.Protocols.ShamirIBS.sign`: Shamir IBS signing `⟨r ^ e, sk * r ^ H id (r ^ e) m⟩`.
+* `Cslib.Crypto.Protocols.ShamirIBS.Verify`: verification predicate
+  `sig.s ^ e = idVal * sig.t ^ H id sig.t m` with computable `Decidable` instance
+  `instDecidableVerify`.
+* `Cslib.Crypto.Protocols.ShamirIBS.extractKey`: algebraic two-fork secret-key extractor over any
   commutative group `G` via extended Euclidean Bézout coefficients on `(e, c₁ - c₂)`.
 
 ## Main results
 
-* `Cslib.Crypto.ShamirIBS.verify_sign`, `Cslib.Crypto.ShamirIBS.verify_sign_zmodUnits`:
+* `Cslib.Crypto.Protocols.ShamirIBS.verify_sign`,
+  `Cslib.Crypto.Protocols.ShamirIBS.verify_sign_zmodUnits`:
   verification completeness over `[CommMonoid G]` when `sk ^ e = idVal`, and over `(ZMod N)ˣ`
   when `e * d ≡ 1 [MOD N.totient]`.
-* `Cslib.Crypto.ShamirIBS.extractKey_pow_e`: two-fork extraction from `s₁ ^ e = idVal * t ^ c₁`
-  and `s₂ ^ e = idVal * t ^ c₂` with `Nat.Coprime e ((c₁ : ℤ) - c₂).natAbs` recovers a root
-  `w` satisfying `w ^ e = idVal`.
-* `Cslib.Crypto.ShamirIBS.eq_sign_of_verify_of_coprime`: when `Nat.Coprime e (Nat.card G)`,
-  any valid signature with `sig.t = r ^ e` is uniquely determined as `sign H e id sk m r`.
-* `Cslib.Crypto.ShamirIBS.map_sign_t_uniform`: for uniform `r : G`, the commitment `(sign ...
-  r).t = r ^ e` is exact `PMF.uniformOfFintype G` whenever `Nat.Coprime e (Fintype.card G)`.
+* `Cslib.Crypto.Protocols.ShamirIBS.extractKey_pow_e`: two-fork extraction from
+  `s₁ ^ e = idVal * t ^ c₁` and `s₂ ^ e = idVal * t ^ c₂` with
+  `Nat.Coprime e ((c₁ : ℤ) - c₂).natAbs` recovers a root `w` satisfying `w ^ e = idVal`.
+* `Cslib.Crypto.Protocols.ShamirIBS.eq_sign_of_verify_of_coprime`:
+  when `Nat.Coprime e (Nat.card G)`, any valid signature with `sig.t = r ^ e` is uniquely
+  determined as `sign H e id sk m r`.
+* `Cslib.Crypto.Protocols.ShamirIBS.map_sign_t_uniform`: for uniform `r : G`, the commitment
+  `(sign ... r).t = r ^ e` is exact `PMF.uniformOfFintype G` whenever
+  `Nat.Coprime e (Fintype.card G)`.
 
 ## Scope
 
@@ -67,7 +72,7 @@ user key `sk : G` satisfying `sk ^ e = idVal` (over `(ZMod N)ˣ`, `sk = idVal ^ 
 
 public section
 
-namespace Cslib.Crypto.ShamirIBS
+namespace Cslib.Crypto.Protocols.ShamirIBS
 
 open Cslib.Probability
 
@@ -177,4 +182,4 @@ theorem map_sign_t_uniform {ID G M : Type*} [CommGroup G] [Fintype G] (H : ID �
 
 end GroupCore
 
-end Cslib.Crypto.ShamirIBS
+end Cslib.Crypto.Protocols.ShamirIBS
