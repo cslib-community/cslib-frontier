@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.Analysis.Calculus.MeanValue
+import Mathlib.Analysis.Calculus.Deriv.MeanValue
+import Mathlib.Analysis.Calculus.Deriv.Pow
 import Mathlib.Analysis.Complex.Exponential
-import Mathlib.Analysis.SpecialFunctions.Exponential
-import Mathlib.Analysis.SpecialFunctions.Log.Deriv
+import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 
 /-!
 # Polynomial bounds on the real exponential
@@ -24,8 +24,8 @@ multiplicative Chernoff bounds and the Johnson–Lindenstrauss lemma.
 * `exp (-x) ≤ 1 - x + x² / 2` (`Real.exp_neg_le_one_sub_add_sq_div_two`): multiply by
   `exp x ≥ 1 + x + x² / 2`.
 * `1 + x ≤ exp (x - x² / 2 + x³ / 3)` (`Real.one_add_le_exp_sub_sq_div_two_add_cube_div_three`)
-  for every real `x`, equivalently `log (1 + x) ≤ x - x² / 2 + x³ / 3`: the difference has
-  derivative `x³ / (1 + x)` and vanishes at `0`.
+  for every real `x`, equivalently `log (1 + x) ≤ x - x² / 2 + x³ / 3` for `-1 < x`: the radial
+  product `(1 + x t) exp (-(x t - (x t)² / 2 + (x t)³ / 3))` has nonpositive derivative on `[0, 1]`.
 
 `CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpLogQuadratic` has the weaker
 `Real.exp_neg_le_one_sub_add_sq`, `exp (-y) ≤ 1 - y + y²`, valid for all `-1 ≤ y`.
@@ -60,61 +60,36 @@ theorem exp_neg_le_one_sub_add_sq_div_two {x : ℝ} (hx : 0 ≤ x) :
     mul_le_mul_of_nonneg_left hq (show (0 : ℝ) ≤ 1 - x + x ^ 2 / 2 by nlinarith)]
 
 /-- `1 + x ≤ exp (x - x² / 2 + x³ / 3)` for every real `x`; equivalently
-`log (1 + x) ≤ x - x² / 2 + x³ / 3` for `-1 < x`. The difference
-`g x = x - x² / 2 + x³ / 3 - log (1 + x)` has derivative `x³ / (1 + x)`, so it is antitone on
-`(-1, 0]`, monotone on `[0, ∞)`, and vanishes at `0`. -/
+`log (1 + x) ≤ x - x² / 2 + x³ / 3` for `-1 < x`. Proved by showing
+`f t = (1 + x * t) * exp (-(x * t - (x * t) ^ 2 / 2 + (x * t) ^ 3 / 3))` is antitone on `[0, 1]`
+since `f'(t) = -(x ^ 4 * t ^ 3) * exp (...) ≤ 0`. -/
 theorem one_add_le_exp_sub_sq_div_two_add_cube_div_three (x : ℝ) :
     1 + x ≤ exp (x - x ^ 2 / 2 + x ^ 3 / 3) := by
-  by_cases h : 1 + x ≤ 0
-  · exact h.trans (exp_pos _).le
-  push Not at h
-  rw [← log_le_iff_le_exp h]
-  let g : ℝ → ℝ := fun s => (s - s ^ 2 / 2 + s ^ 3 / 3) - log (1 + s)
-  have hderiv : ∀ s : ℝ, -1 < s → HasDerivAt g (s ^ 3 / (1 + s)) s := fun s hs => by
-    have h1 : HasDerivAt (fun y : ℝ => y - y ^ 2 / 2 + y ^ 3 / 3) (1 - s + s ^ 2) s := by
-      have hpoly := ((hasDerivAt_id' s).sub ((hasDerivAt_pow 2 s).div_const 2)).add
-        ((hasDerivAt_pow 3 s).div_const 3)
-      convert hpoly using 1
-      norm_num
-    have h2 : HasDerivAt (fun y : ℝ => log (1 + y)) (1 / (1 + s)) s := by
-      have hpos : (1 : ℝ) + s ≠ 0 := by linarith
-      simpa only [one_div] using ((hasDerivAt_id' s).const_add 1).log hpos
-    convert h1.sub h2 using 1
-    field_simp [(by linarith : (1 : ℝ) + s ≠ 0)]
-    ring
-  have hg0 : g 0 = 0 := by simp only [g]; norm_num
-  have hge0 : 0 ≤ g x := by
-    rcases le_total 0 x with hx | hx
-    · have hcont : ContinuousOn g (Set.Icc 0 x) := fun s hs =>
-        (hderiv s (by linarith [hs.1])).continuousAt.continuousWithinAt
-      have hmono : MonotoneOn g (Set.Icc 0 x) :=
-        monotoneOn_of_deriv_nonneg (convex_Icc 0 x) hcont
-          (fun s hs => by
-            rw [interior_Icc] at hs
-            exact (hderiv s (by linarith [hs.1])).differentiableAt.differentiableWithinAt)
-          (fun s hs => by
-            rw [interior_Icc] at hs
-            rw [(hderiv s (by linarith [hs.1])).deriv]
-            have h1 : 0 ≤ s := hs.1.le
-            have h2 : 0 < 1 + s := by linarith
-            positivity)
-      simpa only [hg0] using hmono ⟨le_rfl, hx⟩ ⟨hx, le_rfl⟩ hx
-    · have hcont : ContinuousOn g (Set.Icc x 0) := fun s hs =>
-        (hderiv s (by linarith [hs.1])).continuousAt.continuousWithinAt
-      have hanti : AntitoneOn g (Set.Icc x 0) :=
-        antitoneOn_of_deriv_nonpos (convex_Icc x 0) hcont
-          (fun s hs => by
-            rw [interior_Icc] at hs
-            exact (hderiv s (by linarith [hs.1])).differentiableAt.differentiableWithinAt)
-          (fun s hs => by
-            rw [interior_Icc] at hs
-            rw [(hderiv s (by linarith [hs.1])).deriv]
-            have h1 : s ≤ 0 := hs.2.le
-            have h2 : 0 < 1 + s := by linarith [hs.1]
-            exact div_nonpos_of_nonpos_of_nonneg (by nlinarith [sq_nonneg s]) h2.le)
-      simpa only [hg0] using hanti ⟨le_rfl, hx⟩ ⟨hx, le_rfl⟩ hx
-  dsimp only [g] at hge0
-  linarith only [hge0]
+  let f : ℝ → ℝ := fun t =>
+    (1 + x * t) * exp (-(x * t - (x * t) ^ 2 / 2 + (x * t) ^ 3 / 3))
+  have hderiv : ∀ t : ℝ,
+      HasDerivAt f (-(x ^ 4 * t ^ 3) * exp (-(x * t - (x * t) ^ 2 / 2 + (x * t) ^ 3 / 3))) t :=
+    fun t => by
+      have hxt : HasDerivAt (fun s => x * s) x t := by
+        simpa only [mul_one] using (hasDerivAt_id' t).const_mul x
+      have h1 : HasDerivAt (fun s => 1 + x * s) x t := hxt.const_add 1
+      have hpoly : HasDerivAt (fun s => -(x * s - (x * s) ^ 2 / 2 + (x * s) ^ 3 / 3))
+          (-(x - x ^ 2 * t + x ^ 3 * t ^ 2)) t :=
+        ((hxt.sub ((hxt.pow 2).div_const 2)).add ((hxt.pow 3).div_const 3)).neg.congr_deriv
+          (by ring)
+      exact (h1.mul hpoly.exp).congr_deriv (by ring)
+  have hle : f 1 ≤ f 0 :=
+    antitoneOn_of_hasDerivWithinAt_nonpos (convex_Icc 0 1)
+      (fun t _ => (hderiv t).continuousAt.continuousWithinAt)
+      (fun t _ => (hderiv t).hasDerivWithinAt)
+      (fun t ht => by
+        rw [interior_Icc] at ht
+        have ht0 : 0 ≤ t := ht.1.le
+        exact mul_nonpos_of_nonpos_of_nonneg (neg_nonpos.mpr (by positivity)) (exp_pos _).le)
+      ⟨le_rfl, zero_le_one⟩ ⟨zero_le_one, le_rfl⟩ zero_le_one
+  simp only [f, mul_one, mul_zero, zero_pow, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true,
+    zero_div, sub_zero, add_zero, neg_zero, exp_zero] at hle
+  rwa [exp_neg, ← div_eq_mul_inv, div_le_one (exp_pos _)] at hle
 
 /-- `exp (-2) ≤ 1 / 3`. -/
 theorem exp_neg_two_le_one_third : exp (-2) ≤ 1 / 3 := by
