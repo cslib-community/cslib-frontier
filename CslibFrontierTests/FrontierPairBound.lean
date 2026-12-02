@@ -23,6 +23,10 @@ open Cslib.Circuits Cslib.Circuits.Frontier Matrix Real Filter Set
 
 namespace CslibFrontierTests.FrontierPairBound
 
+-- Fixed-point rounding keeps the executable values at zero and negative divisors.
+open Gaussian.PairBound.Cert in
+example : cdiv (-4) 3 = -1 ∧ cdiv 7 0 = 0 ∧ cdiv (-4) (-3) = 3 := by decide
+
 -- A root split must discharge each child with the reference to that child's box.
 open Gaussian.PairBound.Cert in
 example :
