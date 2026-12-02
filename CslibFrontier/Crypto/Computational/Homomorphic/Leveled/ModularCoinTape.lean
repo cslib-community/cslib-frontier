@@ -34,7 +34,8 @@ The zero-range fallback still runs the zero-link adversary, including at depth z
 * `Cslib.Crypto.Homomorphic.Leveled.eval_modLeveledAdversary_guess_eq_map_coins`: supported
   guessing replay from bounded component laws.
 * `Cslib.Crypto.Homomorphic.Leveled.eval_modLeveledAdversary_choose_eq_map_coins`: exact choice
-  law with three selector blocks and a common padded payload.
+  law with three selector blocks and a common padded payload. It uses the zero-link law when the
+  selector can reach the fallback.
 * `Cslib.Crypto.Homomorphic.Leveled.computableInPolyTime_modLeveledGuessCoins`,
   `Cslib.Crypto.Homomorphic.Leveled.computableInPolyTime_modLeveledChooseCoins`: native dispatch.
 -/
@@ -239,9 +240,8 @@ three-way selector replaces binary decoding modulo three. -/
       else rejectLeveledChoice
   else tagLeveledChoice true false (evaluateZero (n, challengePk) (tape.drop (3 * indexCoins)))
 
-/-- A common payload bounds the link key blocks and realizes the original zero-link choice.
-The unified modular selector adds three allocated index blocks. Unselected regions are ignored,
-including all selector blocks in the original zero-range fallback. -/
+/-- With positive depth and capacity, a zero-link sampler law is needed only if an allocated
+first selector block can select the third hop. An empty depth or capacity always selects it. -/
 theorem eval_modLeveledAdversary_choose_eq_map_coins (E : Scheme)
     (adversary : Encryption.Adversary) (coins depth capacity : ℕ → ℕ)
     (evaluateKey : ℕ → List Bool → List Bool × List Bool)
@@ -249,7 +249,10 @@ theorem eval_modLeveledAdversary_choose_eq_map_coins (E : Scheme)
     (n keyCoins zeroCoins : ℕ) (challengePk : List Bool)
     (hkey : ProbComp.eval (E.keyGen n) =
       (BitString.uniformList keyCoins).map (evaluateKey n))
-    (hzero : ProbComp.eval ((zeroLinkAdversary E depth adversary).choose n challengePk) =
+    (hzero : (¬(0 < depth n ∧ 0 < capacity n) ∨
+      ∃ s : List Bool, s.length = coins n ∧ min 3 (BitString.binaryValue s % 3) ≠ 0 ∧
+        min 3 (BitString.binaryValue s % 3) ≠ 1) →
+      ProbComp.eval ((zeroLinkAdversary E depth adversary).choose n challengePk) =
       (BitString.uniformList zeroCoins).map (evaluateZero (n, challengePk)))
     (hfits : depth n * keyCoins ≤ zeroCoins) :
     ProbComp.eval ((modLeveledAdversary E coins depth capacity adversary).choose n challengePk) =
@@ -289,9 +292,11 @@ theorem eval_modLeveledAdversary_choose_eq_map_coins (E : Scheme)
         have hlen3 := BitString.length_of_mem_support_uniformList hthird_mem
         simp only [PMF.map_comp, Function.comp_def, List.take_left' hlen2, List.drop_left' hlen2,
           List.take_left' hlen3, List.drop_left' hlen3]
-        split_ifs <;> simp [hzero, PMF.map, Function.comp_def]
-  · unfold modLeveledChooseCoins
-    simp only [modLeveledAdversary, hpos, ↓reduceIte, ProbComp.eval_map, hzero,
+        have hz := hzero (Or.inr ⟨first, hlen1, hfirst, hsecond⟩)
+        split_ifs <;> simp [hz, PMF.map, Function.comp_def]
+  · have hz := hzero (Or.inl hpos)
+    unfold modLeveledChooseCoins
+    simp only [modLeveledAdversary, hpos, ↓reduceIte, ProbComp.eval_map, hz,
       ← BitString.uniformList_drop (3 * coins n) zeroCoins, PMF.map_comp]
     rfl
 

@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.GameTheory.Market.BalancedFlow
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
-import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Chebyshev
@@ -167,11 +165,6 @@ private theorem exists_isEqualityEdge [Finite G] [Nonempty G] (M : LinearFisherM
   exact ⟨g, (isEqualityEdge_iff_eq_maxBangPerBuck i g).2 (by
     simpa only [maxBangPerBuck, Finset.univ_nonempty, ↓reduceDIte] using hg.symm)⟩
 
-private theorem IsEqualityFlow.surplus_nonneg [Fintype I] [Fintype G]
-    {M : LinearFisherMarket I G} {p : G → ℝ} {f : G → I → ℝ} (hf : M.IsEqualityFlow p f) (i : I) :
-    0 ≤ M.surplus f i :=
-  sub_nonneg.2 (hf.2.2.2 i)
-
 private theorem IsBalancedFlow.surplus_le_of_residualReachable [Fintype I] [Fintype G]
     {M : LinearFisherMarket I G} {p : G → ℝ} {f : G → I → ℝ} (hp : ∀ g, 0 ≤ p g)
     (hbal : M.IsBalancedFlow p f) {u v : I} (hreach : M.ResidualReachable p f u v) :
@@ -216,6 +209,22 @@ private theorem sum_surplus_eq [Fintype I] [Fintype G] [DecidableEq I] [Decidabl
   rw [Finset.sum_comm]
   exact congrArg _ (Finset.sum_congr rfl fun g _ => hfmax.sum_buyer_eq hp hinv g)
 
+/-- An equality flow leaves every buyer a nonnegative surplus. -/
+private theorem IsEqualityFlow.surplus_nonneg [Fintype I] [Fintype G]
+    {M : LinearFisherMarket I G} {p : G → ℝ} {f : G → I → ℝ} (hf : M.IsEqualityFlow p f)
+    (i : I) : 0 ≤ M.surplus f i :=
+  sub_nonneg.2 (hf.2.2.2 i)
+
+/-- With unit supplies, the total surplus of a balanced flow is the gap between total budget and
+total price. -/
+private theorem sum_surplus_eq_sub_sum_price [Fintype I] [Fintype G] [DecidableEq I]
+    [DecidableEq G] {M : LinearFisherMarket I G} (hsup : ∀ g, M.supply g = 1) {p : G → ℝ}
+    (hp : ∀ g, 0 < p g) (hinv : M.SatisfiesInvariant p) {f : G → I → ℝ}
+    (hbal : M.IsBalancedFlow p f) :
+    ∑ i : I, M.surplus f i = (∑ i : I, M.budget i) - ∑ g : G, p g := by
+  simpa [hsup] using
+    sum_surplus_eq (fun g => (hp g).le) hinv (hbal.isMaxEqualityFlow fun g => (hp g).le)
+
 end Helpers
 
 /-! ### Section 5.10: Lemmas 5.13, 5.15, and 5.16 -/
@@ -252,7 +261,7 @@ theorem price_sub_ge_inv_sq_of_isTightSet [Fintype I] [Fintype G] [DecidableEq I
     (div_lt_div_iff₀ hd₁ hd₂).1 (by rwa [← Rat.cast_def, ← Rat.cast_def, hq₁, hq₂])
   have hnum_lt : q₁.num * (q₂.den : ℤ) < q₂.num * (q₁.den : ℤ) := by exact_mod_cast hlt_mul
   have hdiff_r : (1 : ℝ) ≤ (q₂.num : ℝ) * q₁.den - q₁.num * q₂.den := by
-    cast_linarith only [hnum_lt]
+    exact_mod_cast (show (1 : ℤ) ≤ q₂.num * q₁.den - q₁.num * q₂.den by omega)
   have hq_diff : p₂ g - p₁ g =
       ((q₂.num : ℝ) * q₁.den - q₁.num * q₂.den) / ((q₁.den : ℝ) * q₂.den) := by
     rw [← hq₁, ← hq₂, Rat.cast_def, Rat.cast_def]
@@ -1118,9 +1127,7 @@ private theorem surplusSqNorm_drop_of_event1 {M : LinearFisherMarket I G} {p : G
   let ftilde : G → I → ℝ := fun g i => if g ∈ S1 ∨ i ∈ T1 then fsub g i else f g i
   have hf_feas' := isEqualityFlow_scaleActivePrices hp hbuyer hbal.1 hclosed hx1_gt1.le hx1_le2
   have hfsub_zero {g : G} {i : I} (h : g ∉ S1 ∨ i ∉ T1) : fsub g i = 0 :=
-    le_antisymm (not_lt.1 fun hpos =>
-      h.elim (fun hg => hg (hbip.2.1 g i hpos).1) (fun hi => hi (hbip.2.1 g i hpos).2.1))
-      (hbip.1 g i)
+    hbip.eq_zero_of_not_support fun ⟨hg, hi, _⟩ => h.elim (· hg) (· hi)
   have hftilde_le {g : G} {i : I} (h : g ∉ S1 ∨ i ∉ T1) : ftilde g i ≤ f g i := by
     dsimp only [ftilde]; split_ifs
     · rw [hfsub_zero h]; exact hbal.1.1 g i
@@ -1251,7 +1258,7 @@ private theorem dpsvPhaseLoop_spec {M : LinearFisherMarket I G}
       set δ' := H'.inf' hH' (M.surplus f')
       set r := ((dpsvPhaseLoop M k p' f' H').eval oracle).iters
       have hδ_pos : 0 < δ := by rw [Finset.lt_inf'_iff]; exact hpos
-      have hr_pos : (0 : ℝ) < r := by cast_linarith only [hih_it1]
+      have hr_pos : (0 : ℝ) < r := Nat.cast_pos.2 hih_it1
       have htotal_drop : M.surplusSqNorm ((dpsvPhaseLoop M k p' f' H').eval oracle).flow ≤
           M.surplusSqNorm f - δ ^ 2 / ((r + 1 : ℕ) : ℝ) := by
         push_cast
@@ -1408,8 +1415,7 @@ theorem dpsvPhaseProgram_spec {M : LinearFisherMarket I G}
   have hdrop_factor : M.surplusSqNorm ((dpsvPhaseLoop M n p f H0).eval oracle).flow ≤
       (1 - 1 / ((m : ℝ) * (n : ℝ))) * M.surplusSqNorm f := by
     rw [hinf0] at hdrop
-    have hit_pos : (0 : ℝ) < ((dpsvPhaseLoop M n p f H0).eval oracle).iters := by
-      cast_linarith only [hit1]
+    have hit_pos : (0 : ℝ) < ((dpsvPhaseLoop M n p f H0).eval oracle).iters := Nat.cast_pos.2 hit1
     have hdiv : M.surplusSqNorm f / ((m : ℝ) * n) ≤
         δ ^ 2 / ((dpsvPhaseLoop M n p f H0).eval oracle).iters := calc
       M.surplusSqNorm f / ((m : ℝ) * n) ≤ δ ^ 2 / n :=
@@ -1475,29 +1481,61 @@ noncomputable def dpsvProgram (M : LinearFisherMarket I G) :
     else pure ⟨0, 0, 0⟩
   else pure ⟨0, 0, 0⟩
 
-/-- Invariant on goods already seen in a tight set during the endgame: each `g ∈ seen` belonged to
-a tight set at some positive Invariant-preserving price `p_g` with `p_start g ≤ p_g g ≤ p g`. -/
-private def EndgameSeen (M : LinearFisherMarket I G) (p_start p : G → ℝ) (seen : Finset G) : Prop :=
-  ∀ g ∈ seen, ∃ (p_g : G → ℝ) (S_g : Finset G),
-    (∀ g', 0 < p_g g') ∧ M.SatisfiesInvariant p_g ∧ M.IsTightSet p_g S_g ∧
-    g ∈ S_g ∧ p_start g ≤ p_g g ∧ p_g g ≤ p g
+omit [Fintype I] [Fintype G] [DecidableEq I] [DecidableEq G] in
+private theorem one_le_budget {M : LinearFisherMarket I G} (hnd : M.IsNonDegenerate)
+    {e : I → ℕ} (he : ∀ i, M.budget i = (e i : ℝ)) (i : I) : 1 ≤ M.budget i := by
+  have hpos : 0 < e i := by exact_mod_cast he i ▸ hnd.budget_pos i
+  rw [he i]
+  exact_mod_cast hpos
 
-private theorem dpsvLoop_succ_of_zero {M : LinearFisherMarket I G} {k : ℕ}
-    {p : G → ℝ} {f : G → I → ℝ} (h : ∀ i : I, M.surplus f i = 0) :
-    dpsvLoop M (k + 1) p f = pure ⟨moneyFlowToAlloc f p, p, 0⟩ := by
-  simp [dpsvLoop, h]
+/-- The potential-decay factor `1 - 1 / (m * n)` of Lemma 5.21 is nonnegative (for `m * n = 0`
+it is `1`, since `1 / 0 = 0`). -/
+private theorem one_sub_one_div_natCast_mul_nonneg (m n : ℕ) :
+    0 ≤ 1 - 1 / ((m : ℝ) * (n : ℝ)) :=
+  sub_nonneg.2 (by simpa using Nat.cast_inv_le_one (α := ℝ) (m * n))
 
-private theorem dpsvLoop_succ_eval_count {M : LinearFisherMarket I G} {k : ℕ}
-    {p : G → ℝ} {f : G → I → ℝ}
-    {oracle : {ι : Type u} → MaxFlowQuery I G ι → ι}
-    (h : ¬ ∀ i : I, M.surplus f i = 0) :
+/-- `dpsvLoop` stops at once, at an equilibrium, when every surplus vanishes; so its output meets
+every phase bound `B` and every per-phase query bound `c`. -/
+private theorem dpsvLoop_of_surplus_eq_zero {M : LinearFisherMarket I G}
+    (hnd : M.IsNonDegenerate) {oracle : {ι : Type u} → MaxFlowQuery I G ι → ι}
+    {p : G → ℝ} {f : G → I → ℝ} (hp : ∀ g, 0 < p g) (hinv : M.SatisfiesInvariant p)
+    (hbal : M.IsBalancedFlow p f) (hsurp : ∀ i, M.surplus f i = 0) (k B c : ℕ) :
+    let prog := dpsvLoop M k p f
+    let res := prog.eval oracle
+    M.IsEquilibrium res.alloc res.price ∧ res.phases ≤ B ∧
+      prog.countQueries oracle ≤ c * res.phases := by
+  have heq := isEquilibrium_of_surplus_eq_zero hp hnd.buyer_nonsatiated hnd.good_desired hinv
+    (hbal.isMaxEqualityFlow fun g => (hp g).le) hsurp
+  cases k <;> simp [dpsvLoop, hsurp, heq]
+
+/-- One non-terminal step of `dpsvLoop`: a phase (at most `2 * n ^ 2` oracle calls by
+Lemma 5.14), then the loop from the phase's output. -/
+private theorem dpsvLoop_succ {M : LinearFisherMarket I G} (hnd : M.IsNonDegenerate)
+    {oracle : {ι : Type u} → MaxFlowQuery I G ι → ι} (horacle : IsValidMaxFlowOracle oracle)
+    {p : G → ℝ} {f : G → I → ℝ} (hp : ∀ g, 0 < p g) (hinv : M.SatisfiesInvariant p)
+    (hbal : M.IsBalancedFlow p f) (hpos : ∃ i, 0 < M.surplus f i) (k : ℕ) :
     let res := (M.dpsvPhaseProgram p f).eval oracle
-    let final := (dpsvLoop M k res.price res.flow).eval oracle
-    (dpsvLoop M (k + 1) p f).eval oracle = ⟨final.alloc, final.price, final.phases + 1⟩ ∧
-      (dpsvLoop M (k + 1) p f).countQueries oracle =
-        (M.dpsvPhaseProgram p f).countQueries oracle +
-          (dpsvLoop M k res.price res.flow).countQueries oracle := by
-  simp [dpsvLoop, h]
+    let rest := dpsvLoop M k res.price res.flow
+    (dpsvLoop M (k + 1) p f).eval oracle =
+        ⟨(rest.eval oracle).alloc, (rest.eval oracle).price, (rest.eval oracle).phases + 1⟩ ∧
+      (dpsvLoop M (k + 1) p f).countQueries oracle ≤
+        2 * Fintype.card G ^ 2 + rest.countQueries oracle := by
+  obtain ⟨-, -, -, -, -, hit_le, hq, -⟩ := dpsvPhaseProgram_spec hnd.supply_pos
+    hnd.budget_pos hnd.buyer_nonsatiated hp hinv hbal hpos horacle
+  have hne : ¬ ∀ i, M.surplus f i = 0 := fun h => hpos.elim fun i hi => hi.ne' (h i)
+  have hit : 2 * Fintype.card G * ((M.dpsvPhaseProgram p f).eval oracle).iters ≤
+      2 * Fintype.card G ^ 2 := by
+    rw [sq, ← mul_assoc]; exact Nat.mul_le_mul_left _ hit_le
+  refine ⟨by simp [dpsvLoop, hne], ?_⟩
+  simp only [dpsvLoop, hne, ite_false, FreeM.countQueries_bind, FreeM.countQueries_pure]
+  omega
+
+/-- Endgame record ([Vazirani2007], proof of Theorem 5.22): each good of `seen` lies in a tight
+set at some positive Invariant-preserving price vector `q` with `p_start g ≤ q g ≤ p g`. -/
+private def SeenTight (M : LinearFisherMarket I G) (p_start p : G → ℝ) (seen : Finset G) :
+    Prop :=
+  ∀ g ∈ seen, ∃ (q : G → ℝ) (S : Finset G), (∀ g', 0 < q g') ∧ M.SatisfiesInvariant q ∧
+    M.IsTightSet q S ∧ g ∈ S ∧ p_start g ≤ q g ∧ q g ≤ p g
 
 /-- Helper for `dpsvLoop_endgame`: under low starting gap `< 1 / Δ^2`, any non-terminal phase
 produces a genuine tight set `res.tightSet` at `res.price` whose goods cannot already lie in
@@ -1514,45 +1552,32 @@ private theorem endgame_phase_tight_not_seen {M : LinearFisherMarket I G}
       1 / ((Fintype.card G * U ^ Fintype.card G : ℕ) : ℝ) ^ 2)
     (hp : ∀ g, 0 < p g) (hp_start : ∀ g, p_start g ≤ p g)
     (hinv : M.SatisfiesInvariant p) (hbal : M.IsBalancedFlow p f)
-    (hnot_eq : ∃ i, 0 < M.surplus f i)
-    (hseen : EndgameSeen M p_start p seen) :
+    (hnot_eq : ∃ i, 0 < M.surplus f i) (hseen : M.SeenTight p_start p seen) :
     let res := (M.dpsvPhaseProgram p f).eval oracle
     M.IsTightSet res.price res.tightSet ∧
       ∃ g₀ ∈ res.tightSet, g₀ ∉ seen := by
-  classical
-  set n := Fintype.card G
-  set Δ : ℕ := n * U ^ n
-  have hbud_ge1 (i : I) : 1 ≤ M.budget i :=
-    he i ▸ Nat.one_le_cast.2 (Nat.cast_pos.1 (he i ▸ hnd.budget_pos i))
-  obtain ⟨hp', hp_le, hinv', -, -, -, -, -, hSne, hSstr, hStight⟩ :=
+  obtain ⟨hp', hp_le, hinv', hbal', -, -, -, -, ⟨g₀, hg₀⟩, hSstr, hStight⟩ :=
     dpsvPhaseProgram_spec hnd.supply_pos hnd.budget_pos hnd.buyer_nonsatiated
       hp hinv hbal hnot_eq horacle
   set res := (M.dpsvPhaseProgram p f).eval oracle
-  obtain ⟨g₀, hg₀⟩ := hSne
-  have hlow (i : I) : ∑ j : I, M.surplus f j < M.budget i := by
-    have hsum_eq := sum_surplus_eq (fun g => (hp g).le) hinv
-      (hbal.isMaxEqualityFlow fun g => (hp g).le)
-    simp only [hsup, mul_one] at hsum_eq
-    obtain ⟨j₀, hj₀⟩ := hnd.good_desired g₀
-    have hU_ge1 : 1 ≤ U := Nat.succ_le_of_lt (Nat.cast_pos.1 (hu j₀ g₀ ▸ hj₀)) |>.trans (hU j₀ g₀)
-    have hΔ_ge1 : (1 : ℝ) ≤ Δ := Nat.one_le_cast.2
-      (Nat.mul_pos (Fintype.card_pos_iff.2 ⟨g₀⟩) (Nat.pow_pos hU_ge1))
-    have hinv_le1 : 1 / (Δ : ℝ) ^ 2 ≤ 1 :=
-      (div_le_one (by positivity)).2 (by nlinarith only [hΔ_ge1])
-    linarith [hbud_ge1 i, Finset.sum_le_sum fun g (_ : g ∈ Finset.univ) => hp_start g]
-  have htight' : M.IsTightSet res.price res.tightSet := hStight hlow
+  have hsum_start : ∑ g : G, p_start g ≤ ∑ g : G, p g := Finset.sum_le_sum fun g _ => hp_start g
+  have hinv_sq_le : 1 / ((Fintype.card G * U ^ Fintype.card G : ℕ) : ℝ) ^ 2 ≤ 1 := by
+    rw [one_div, ← Nat.cast_pow]
+    exact Nat.cast_inv_le_one _
+  -- Total surplus is below `1 / Δ ^ 2 ≤ 1 ≤` every budget, so the phase's tight set is genuine.
+  have htight' : M.IsTightSet res.price res.tightSet := hStight fun i => by
+    linarith [sum_surplus_eq_sub_sum_price hsup hp hinv hbal, one_le_budget hnd he i]
   refine ⟨htight', g₀, hg₀, fun hg₀_mem => ?_⟩
-  obtain ⟨p_g, S_g, hpg_pos, hpg_inv, hpg_tight, hg₀S, hpg_start, hpg_le⟩ := hseen g₀ hg₀_mem
+  obtain ⟨q, S, hq_pos, hq_inv, hq_tight, hg₀S, hq_start, hq_le⟩ := hseen g₀ hg₀_mem
+  -- Lemma 5.13: `g₀` rose by at least `1 / Δ ^ 2` since `q`, more than the whole starting gap.
   have h513 := price_sub_ge_inv_sq_of_isTightSet hsup hu hU he hnd.buyer_nonsatiated
-    hpg_pos hp' hpg_inv hinv' hpg_tight htight' hg₀S hg₀ (by linarith [hSstr g₀ hg₀])
-  have h1 := (satisfiesInvariant_iff fun g => (hp' g).le).1 hinv' Finset.univ
-  simp only [goodValue, budgetSum, hsup, mul_one] at h1
-  have hbud := Finset.sum_le_univ_sum_of_nonneg (s := M.buyerNeighborhood res.price Finset.univ)
-    M.budget_nonneg
-  have hle := Finset.single_le_sum (fun g _ => sub_nonneg.2 ((hp_start g).trans (hp_le g)))
-    (Finset.mem_univ g₀)
-  rw [Finset.sum_sub_distrib] at hle
-  linarith
+    hq_pos hp' hq_inv hinv' hq_tight htight' hg₀S hg₀ (hq_le.trans_lt (hSstr g₀ hg₀))
+  have hrise : res.price g₀ - p_start g₀ ≤ ∑ g : G, (res.price g - p_start g) :=
+    Finset.single_le_sum (fun g _ => sub_nonneg.2 ((hp_start g).trans (hp_le g)))
+      (Finset.mem_univ g₀)
+  rw [Finset.sum_sub_distrib] at hrise
+  linarith [sum_surplus_eq_sub_sum_price hsup hp' hinv' hbal',
+    Finset.sum_nonneg fun i (_ : i ∈ Finset.univ) => hbal'.1.surplus_nonneg i]
 
 omit [DecidableEq I] [DecidableEq G] in
 private theorem exists_surplus_pos_of_not_all_zero
@@ -1561,7 +1586,7 @@ private theorem exists_surplus_pos_of_not_all_zero
     ∃ i : I, 0 < M.surplus f i := by
   push Not at h
   obtain ⟨i, hi⟩ := h
-  exact ⟨i, (hf.surplus_nonneg i).lt_of_ne (Ne.symm hi)⟩
+  exact ⟨i, lt_of_le_of_ne (hf.surplus_nonneg i) (Ne.symm hi)⟩
 
 /-- **Endgame termination** ([Vazirani2007], Theorem 5.22, p. 121): once total surplus drops below
 `1 / Δ ^ 2`, every subsequent phase creates a genuine tight set on a good not previously tight
@@ -1582,59 +1607,51 @@ private theorem dpsvLoop_endgame {M : LinearFisherMarket I G}
       (∀ g, p_start g ≤ p g) →
       M.SatisfiesInvariant p →
       M.IsBalancedFlow p f →
-      EndgameSeen M p_start p seen →
+      M.SeenTight p_start p seen →
       Fintype.card G - seen.card ≤ k →
       let prog := dpsvLoop M k p f
       let res := prog.eval oracle
       M.IsEquilibrium res.alloc res.price ∧
         res.phases ≤ Fintype.card G - seen.card ∧
         prog.countQueries oracle ≤ 2 * (Fintype.card G) ^ 2 * res.phases := by
-  classical
-  set n := Fintype.card G
   intro k
   induction k with
   | zero =>
     intro seen p f hp hp_start hinv hbal hseen hk
-    have hall_seen : seen = Finset.univ :=
-      Finset.eq_univ_of_card _ (by have := Finset.card_le_univ seen; omega)
-    have hsurp0 : ∀ i : I, M.surplus f i = 0 := by
-      by_contra hnot
-      obtain ⟨-, g₀, -, hg₀⟩ := endgame_phase_tight_not_seen hnd hsup hu hU he horacle hstart_gap
-        hp hp_start hinv hbal (exists_surplus_pos_of_not_all_zero hbal.1 hnot) hseen
-      exact hg₀ (hall_seen ▸ Finset.mem_univ g₀)
-    simp only [dpsvLoop, FreeM.eval_pure, FreeM.countQueries_pure]
-    exact ⟨isEquilibrium_of_surplus_eq_zero hp hnd.buyer_nonsatiated hnd.good_desired hinv
-      (hbal.isMaxEqualityFlow fun g => (hp g).le) hsurp0, Nat.zero_le _, by simp⟩
+    by_cases hsurp0 : ∀ i : I, M.surplus f i = 0
+    · exact dpsvLoop_of_surplus_eq_zero hnd hp hinv hbal hsurp0 _ _ _
+    -- A further phase would make a good outside `seen` tight, but `seen` is everything.
+    obtain ⟨-, g₀, -, hg₀⟩ := endgame_phase_tight_not_seen hnd hsup hu hU he horacle hstart_gap
+      hp hp_start hinv hbal (exists_surplus_pos_of_not_all_zero hbal.1 hsurp0) hseen
+    have := Finset.card_le_univ (insert g₀ seen)
+    rw [Finset.card_insert_of_notMem hg₀] at this
+    omega
   | succ k ih =>
     intro seen p f hp hp_start hinv hbal hseen hk
     by_cases hsurp0 : ∀ i : I, M.surplus f i = 0
-    · dsimp only
-      rw [dpsvLoop_succ_of_zero hsurp0, FreeM.eval_pure, FreeM.countQueries_pure]
-      exact ⟨isEquilibrium_of_surplus_eq_zero hp hnd.buyer_nonsatiated hnd.good_desired hinv
-        (hbal.isMaxEqualityFlow fun g => (hp g).le) hsurp0, Nat.zero_le _, by simp⟩
-    · have hnot_eq := exists_surplus_pos_of_not_all_zero hbal.1 hsurp0
-      obtain ⟨hp', hp_le, hinv', hbal', -, hit_le, hq_phase, -, -, -, -⟩ :=
-        dpsvPhaseProgram_spec hnd.supply_pos hnd.budget_pos hnd.buyer_nonsatiated
-          hp hinv hbal hnot_eq horacle
-      obtain ⟨htight', g₀, hg₀, hg₀_not_seen⟩ :=
-        endgame_phase_tight_not_seen hnd hsup hu hU he horacle hstart_gap hp hp_start hinv hbal
-          hnot_eq hseen
-      obtain ⟨heval, hcount⟩ := dpsvLoop_succ_eval_count (k := k) (oracle := oracle) hsurp0
-      set res := (M.dpsvPhaseProgram p f).eval oracle
-      have hcard_seen' := Finset.card_insert_of_notMem hg₀_not_seen
-      have hle_univ := Finset.card_le_univ (insert g₀ seen)
-      have hseen' : EndgameSeen M p_start res.price (insert g₀ seen) := fun g hg => by
-        rcases Finset.mem_insert.1 hg with rfl | hg_old
-        · exact ⟨res.price, res.tightSet, hp', hinv', htight', hg₀,
-            (hp_start g).trans (hp_le g), le_rfl⟩
-        · obtain ⟨p_g, S_g, h1, h2, h3, h4, h5, h6⟩ := hseen g hg_old
-          exact ⟨p_g, S_g, h1, h2, h3, h4, h5, h6.trans (hp_le g)⟩
-      obtain ⟨hih_eq, hih_ph, hih_q⟩ := ih (insert g₀ seen) res.price res.flow hp'
-        (fun g => (hp_start g).trans (hp_le g)) hinv' hbal' hseen' (by omega)
-      dsimp only
-      rw [heval, hcount]
-      dsimp only
-      exact ⟨hih_eq, by omega, by nlinarith only [hq_phase, hit_le, hih_q]⟩
+    · exact dpsvLoop_of_surplus_eq_zero hnd hp hinv hbal hsurp0 _ _ _
+    have hpos := exists_surplus_pos_of_not_all_zero hbal.1 hsurp0
+    obtain ⟨hp', hp_le, hinv', hbal', -⟩ := dpsvPhaseProgram_spec hnd.supply_pos
+      hnd.budget_pos hnd.buyer_nonsatiated hp hinv hbal hpos horacle
+    obtain ⟨htight', g₀, hg₀, hg₀_not_seen⟩ := endgame_phase_tight_not_seen hnd hsup hu hU he
+      horacle hstart_gap hp hp_start hinv hbal hpos hseen
+    obtain ⟨hstep, hcount⟩ := dpsvLoop_succ hnd horacle hp hinv hbal hpos k
+    set res := (M.dpsvPhaseProgram p f).eval oracle
+    have hseen' : M.SeenTight p_start res.price (insert g₀ seen) := by
+      intro g hg
+      rcases Finset.mem_insert.1 hg with rfl | hg
+      · exact ⟨res.price, res.tightSet, hp', hinv', htight', hg₀,
+          (hp_start g).trans (hp_le g), le_rfl⟩
+      · obtain ⟨q, S, h1, h2, h3, h4, h5, h6⟩ := hseen g hg
+        exact ⟨q, S, h1, h2, h3, h4, h5, h6.trans (hp_le g)⟩
+    have hcard := Finset.card_insert_of_notMem hg₀_not_seen
+    have := Finset.card_le_univ (insert g₀ seen)
+    obtain ⟨heq, hph, hq⟩ := ih (insert g₀ seen) res.price res.flow hp'
+      (fun g => (hp_start g).trans (hp_le g)) hinv' hbal' hseen' (by omega)
+    dsimp only
+    rw [hstep]
+    dsimp only
+    exact ⟨heq, by omega, by nlinarith⟩
 
 /-- **Geometric decay prefix** for `dpsvLoop`: after at most `t` phases, either `dpsvLoop` has
 already terminated at equilibrium, or it continues from `(p_t, f_t)` whose squared `ℓ₂` surplus
@@ -1663,7 +1680,6 @@ private theorem dpsvLoop_decay {M : LinearFisherMarket I G}
           ((dpsvLoop M r p' f').eval oracle).phases + t⟩ ∧
         prog.countQueries oracle ≤
           2 * n ^ 2 * t + (dpsvLoop M r p' f').countQueries oracle := by
-  classical
   intro t
   induction t with
   | zero =>
@@ -1671,41 +1687,26 @@ private theorem dpsvLoop_decay {M : LinearFisherMarket I G}
     exact Or.inr ⟨p, f, hp, hinv, hbal, by simp, by simp, by simp⟩
   | succ t ih =>
     intro r p f hp hinv hbal
-    set m := Fintype.card I
-    set n := Fintype.card G
-    have hadd : t + 1 + r = (t + r) + 1 := by omega
+    dsimp only
+    rw [show t + 1 + r = t + r + 1 by omega]
     by_cases hsurp0 : ∀ i : I, M.surplus f i = 0
-    · left
-      rw [hadd, dpsvLoop_succ_of_zero hsurp0, FreeM.eval_pure, FreeM.countQueries_pure]
-      exact ⟨isEquilibrium_of_surplus_eq_zero hp hnd.buyer_nonsatiated hnd.good_desired hinv
-        (hbal.isMaxEqualityFlow fun g => (hp g).le) hsurp0, Nat.zero_le _, by simp⟩
-    · obtain ⟨i₀, hpos_i₀⟩ := exists_surplus_pos_of_not_all_zero hbal.1 hsurp0
-      obtain ⟨hp₁, -, hinv₁, hbal₁, -, hit_le, hq_phase, hdrop₁, -, -, -⟩ :=
-        dpsvPhaseProgram_spec hnd.supply_pos hnd.budget_pos hnd.buyer_nonsatiated
-          hp hinv hbal ⟨i₀, hpos_i₀⟩ horacle
-      obtain ⟨heval_step, hcount_step⟩ :=
-        dpsvLoop_succ_eval_count (k := t + r) (oracle := oracle) hsurp0
-      set res₁ := (M.dpsvPhaseProgram p f).eval oracle
-      rcases ih r res₁.price res₁.flow hp₁ hinv₁ hbal₁ with
-          ⟨heq, hph, hq⟩ | ⟨p', f', hp', hinv', hbal', hnorm', hres', hq'⟩
-      · left
-        rw [hadd, heval_step, hcount_step]
-        dsimp only
-        exact ⟨heq, by omega, by nlinarith only [hq_phase, hit_le, hq]⟩
-      · right
-        have hmn1 : (1 : ℝ) ≤ (m : ℝ) * n := by
-          obtain ⟨g₀, -⟩ := hnd.buyer_nonsatiated i₀
-          exact_mod_cast Nat.mul_pos (Fintype.card_pos_iff.2 ⟨i₀⟩) (Fintype.card_pos_iff.2 ⟨g₀⟩)
-        have hfactor_nn : 0 ≤ 1 - 1 / ((m : ℝ) * n) :=
-          sub_nonneg.2 ((div_le_one (by linarith)).2 hmn1)
-        refine ⟨p', f', hp', hinv', hbal', ?_, ?_, ?_⟩
-        · calc
-            M.surplusSqNorm f' ≤ (1 - 1 / ((m : ℝ) * n)) ^ t * M.surplusSqNorm res₁.flow := hnorm'
-            _ ≤ (1 - 1 / ((m : ℝ) * n)) ^ t * ((1 - 1 / ((m : ℝ) * n)) * M.surplusSqNorm f) :=
-              mul_le_mul_of_nonneg_left hdrop₁ (pow_nonneg hfactor_nn t)
-            _ = (1 - 1 / ((m : ℝ) * n)) ^ (t + 1) * M.surplusSqNorm f := by rw [pow_succ]; ring
-        · rw [hadd, heval_step, hres']; simp [Nat.add_assoc]
-        · rw [hadd, hcount_step]; nlinarith only [hq_phase, hit_le, hq']
+    · exact Or.inl (dpsvLoop_of_surplus_eq_zero hnd hp hinv hbal hsurp0 _ _ _)
+    have hpos := exists_surplus_pos_of_not_all_zero hbal.1 hsurp0
+    obtain ⟨hp₁, -, hinv₁, hbal₁, -, -, -, hdrop₁, -⟩ := dpsvPhaseProgram_spec hnd.supply_pos
+      hnd.budget_pos hnd.buyer_nonsatiated hp hinv hbal hpos horacle
+    obtain ⟨hstep, hcount⟩ := dpsvLoop_succ hnd horacle hp hinv hbal hpos (t + r)
+    rw [hstep]
+    dsimp only
+    rcases ih r _ _ hp₁ hinv₁ hbal₁ with
+        ⟨heq, hph, hq⟩ | ⟨p', f', hp', hinv', hbal', hnorm', hres', hq'⟩
+    · exact Or.inl ⟨heq, by omega, by nlinarith⟩
+    refine Or.inr ⟨p', f', hp', hinv', hbal', ?_, by rw [hres']; rfl, by nlinarith⟩
+    calc
+      _ ≤ _ := hnorm'
+      _ ≤ (1 - 1 / ((Fintype.card I : ℝ) * (Fintype.card G : ℝ))) ^ t *
+            ((1 - 1 / ((Fintype.card I : ℝ) * (Fintype.card G : ℝ))) * M.surplusSqNorm f) :=
+        mul_le_mul_of_nonneg_left hdrop₁ (pow_nonneg (one_sub_one_div_natCast_mul_nonneg _ _) t)
+      _ = _ := by ring
 
 /-- **Theorem 5.22** ([Vazirani2007], Section 5.10, p. 121): for every non-degenerate unit-supply
 linear Fisher market with integer utilities `u i g ≤ U` and integer budgets `e i`
@@ -1737,108 +1738,99 @@ theorem dpsvProgram_spec {M : LinearFisherMarket I G}
   classical
   intro m n M_tot res
   by_cases hG : (Finset.univ : Finset G).Nonempty
-  · set g_any := hG.choose
-    obtain ⟨i_any, -⟩ := hnd.good_desired g_any
-    have hI : (Finset.univ : Finset I).Nonempty := ⟨i_any, Finset.mem_univ i_any⟩
-    set Umax : ℕ := ⌈(Finset.univ ×ˢ Finset.univ).sup' (hI.product hG)
-      (fun ig : I × G => M.utility ig.1 ig.2)⌉₊
-    set Mtot : ℕ := ⌈∑ i : I, M.budget i⌉₊
-    have hMtot_eq : Mtot = M_tot := by simp [Mtot, M_tot, he, ← Nat.cast_sum]
-    have hu_le_Umax (i : I) (g : G) : u i g ≤ Umax := Nat.cast_le.1 <| by
-      have h1 : M.utility i g ≤ (Finset.univ ×ˢ Finset.univ).sup' (hI.product hG)
-          (fun ig : I × G => M.utility ig.1 ig.2) :=
-        Finset.le_sup' (f := fun ig : I × G => M.utility ig.1 ig.2)
-          (show (i, g) ∈ (Finset.univ : Finset I) ×ˢ (Finset.univ : Finset G) from
-            Finset.mem_product.2 ⟨Finset.mem_univ i, Finset.mem_univ g⟩)
-      exact (hu i g ▸ h1).trans (Nat.le_ceil _)
-    have hUmax_le_U : Umax ≤ U :=
-      Nat.ceil_le.2 <| Finset.sup'_le _ _ fun ig _ => hu ig.1 ig.2 ▸ Nat.cast_le.2 (hU ig.1 ig.2)
-    have hbud_ge1 (i : I) : 1 ≤ M.budget i :=
-      he i ▸ Nat.one_le_cast.2 (Nat.cast_pos.1 (he i ▸ hnd.budget_pos i))
-    obtain ⟨hp0_pos, -, -, -, hinv0⟩ := dpsvInitPrice_spec hnd hsup hbud_ge1
-    obtain ⟨-, hbal0, hq0⟩ :=
-      balancedFlowProgram_spec (M := M) (p := M.dpsvInitPrice) (fun g => (hp0_pos g).le)
-        hinv0 horacle
-    set f0 := (M.balancedFlowProgram M.dpsvInitPrice).eval oracle
-    set Δm : ℕ := n * Umax ^ n
-    set K : ℕ := Nat.log 2 (m * Δm ^ 4 * Mtot ^ 2) + 1
-    set T1 : ℕ := m * n * K
-    have hprog_eq : M.dpsvProgram = (do
-        let f0' ← M.balancedFlowProgram M.dpsvInitPrice
-        dpsvLoop M (T1 + n) M.dpsvInitPrice f0') := by
-      simp only [dpsvProgram, hG, hI, ↓reduceDIte]; rfl
-    have hbound_mono : dpsvPhaseBound m n Umax Mtot ≤ dpsvPhaseBound m n U M_tot := by
-      rw [hMtot_eq, dpsvPhaseBound, dpsvPhaseBound]
-      gcongr
-    dsimp only [res]
-    rw [hprog_eq, FreeM.eval_bind, FreeM.countQueries_bind]
-    rcases dpsvLoop_decay hnd horacle T1 n M.dpsvInitPrice f0 hp0_pos hinv0 hbal0 with
-        ⟨heq, hph, hq⟩ | ⟨p1, f1, hp1, hinv1, hbal1, hnorm1, hres1, hq1⟩
-    · exact ⟨heq, (hph.trans (Nat.le_add_right T1 n)).trans hbound_mono,
-        by dsimp only [n, f0] at *; omega⟩
-    · have hm_pos : 1 ≤ m := Finset.card_pos.2 hI
-      have hn_pos : 1 ≤ n := Finset.card_pos.2 hG
-      have hUmax_pos : 1 ≤ Umax :=
-        let ⟨i₀, hi₀⟩ := hnd.good_desired g_any
-        (Nat.succ_le_of_lt (Nat.cast_pos.1 (hu i₀ g_any ▸ hi₀))).trans (hu_le_Umax i₀ g_any)
-      have hΔm_pos : 1 ≤ Δm := Nat.mul_pos hn_pos (Nat.pow_pos hUmax_pos)
-      have hMtot_pos : 1 ≤ Mtot := hMtot_eq ▸
-        (Nat.succ_le_of_lt (Nat.cast_pos.1 (he i_any ▸ hnd.budget_pos i_any))).trans
-          (Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ i_any))
-      have hnorm0_le : M.surplusSqNorm f0 ≤ (Mtot : ℝ) ^ 2 := calc
-        M.surplusSqNorm f0 ≤ ∑ i : I, (M.budget i) ^ 2 := Finset.sum_le_sum fun i _ => by
-          have hnn := hbal0.1.surplus_nonneg i
-          have hle : M.surplus f0 i ≤ M.budget i :=
-            sub_le_self _ (Finset.sum_nonneg fun g _ => hbal0.1.1 g i)
-          nlinarith only [hnn, hle]
-        _ ≤ (∑ i : I, M.budget i) ^ 2 :=
-            Finset.sum_sq_le_sq_sum_of_nonneg fun i _ => M.budget_nonneg i
-        _ = (Mtot : ℝ) ^ 2 := by rw [hMtot_eq]; simp [M_tot, he]
-      have hmn_r : (1 : ℝ) ≤ (m : ℝ) * n := by cast_nlinarith only [hm_pos, hn_pos]
-      have hbase_nn : 0 ≤ 1 - 1 / ((m : ℝ) * n) :=
-        sub_nonneg.2 ((div_le_one (by positivity)).2 hmn_r)
-      have hblock : (1 - 1 / ((m : ℝ) * n)) ^ (m * n) ≤ 1 / 2 := by
-        have h1 := Real.one_sub_pow_le_one_div_one_add_mul (by positivity)
-          ((div_le_one (by positivity)).2 hmn_r) (m * n)
-        have hmul : ((m * n : ℕ) : ℝ) * (1 / ((m : ℝ) * n)) = 1 := by push_cast; field_simp
-        linarith [hmul ▸ h1]
-      have hnorm1_lt : M.surplusSqNorm f1 < 1 / ((m : ℝ) * (Δm : ℝ) ^ 4) := calc
-        M.surplusSqNorm f1 ≤ ((1 - 1 / ((m : ℝ) * n)) ^ (m * n)) ^ K * (Mtot : ℝ) ^ 2 := by
-          rw [← pow_mul]
-          exact hnorm1.trans (mul_le_mul_of_nonneg_left hnorm0_le (pow_nonneg hbase_nn _))
-        _ ≤ (1 / 2 : ℝ) ^ K * (Mtot : ℝ) ^ 2 := by gcongr
-        _ = 1 / (2 : ℝ) ^ K * (Mtot : ℝ) ^ 2 := by rw [one_div_pow]
-        _ < 1 / ((m * Δm ^ 4 * Mtot ^ 2 : ℕ) : ℝ) * (Mtot : ℝ) ^ 2 := by
-            gcongr; exact_mod_cast Nat.lt_pow_succ_log_self (by decide : 1 < 2) _
-        _ = 1 / ((m : ℝ) * (Δm : ℝ) ^ 4) := by push_cast; field_simp
-      have hgap_p1 : (∑ i : I, M.budget i) - ∑ g : G, p1 g < 1 / (Δm : ℝ) ^ 2 := by
-        have hsum_eq := sum_surplus_eq (fun g => (hp1 g).le) hinv1
-          (hbal1.isMaxEqualityFlow fun g => (hp1 g).le)
-        simp only [hsup, mul_one] at hsum_eq
-        have hcs : (∑ i : I, M.surplus f1 i) ^ 2 < (1 / (Δm : ℝ) ^ 2) ^ 2 := calc
-          (∑ i : I, M.surplus f1 i) ^ 2 ≤ (m : ℝ) * M.surplusSqNorm f1 := by
-            simpa [m, surplusSqNorm] using
-              sq_sum_le_card_mul_sum_sq (s := Finset.univ) (f := M.surplus f1)
-          _ < (m : ℝ) * (1 / ((m : ℝ) * (Δm : ℝ) ^ 4)) := by gcongr
-          _ = (1 / (Δm : ℝ) ^ 2) ^ 2 := by field_simp
-        nlinarith only [hsum_eq, hcs,
-          Finset.sum_nonneg (s := Finset.univ) fun i _ => hbal1.1.surplus_nonneg i,
-          show (0 : ℝ) < 1 / (Δm : ℝ) ^ 2 by positivity]
-      obtain ⟨hend_eq, hend_ph, hend_q⟩ :=
-        dpsvLoop_endgame hnd hsup hu hu_le_Umax he horacle hgap_p1 n ∅ p1 f1
-          hp1 (fun _ => le_rfl) hinv1 hbal1 (fun _ h => absurd h (Finset.notMem_empty _))
-          (by simp [n])
-      rw [hres1]
-      dsimp only
-      simp only [Finset.card_empty, Nat.sub_zero] at hend_ph
-      exact ⟨hend_eq, (show _ + T1 ≤ T1 + n by omega).trans hbound_mono,
-        by dsimp only [n, f0] at *; nlinarith only [hq0, hq1, hend_q]⟩
+  swap
   · have : IsEmpty G := ⟨fun g => hG ⟨g, Finset.mem_univ g⟩⟩
     have : IsEmpty I := ⟨fun i => let ⟨g, _⟩ := hnd.buyer_nonsatiated i; isEmptyElim g⟩
-    rw [show res = ⟨0, 0, 0⟩ by simp [res, dpsvProgram],
-      show M.dpsvProgram.countQueries oracle = 0 by simp [dpsvProgram]]
-    exact ⟨(isEquilibrium_iff_bangPerBuck hnd.buyer_nonsatiated hnd.good_desired).2
-      ⟨isEmptyElim, isEmptyElim, isEmptyElim, isEmptyElim, isEmptyElim⟩, Nat.zero_le _, by simp⟩
+    have heval : res = ⟨0, 0, 0⟩ := by simp [res, dpsvProgram]
+    have hcount : M.dpsvProgram.countQueries oracle = 0 := by simp [dpsvProgram]
+    rw [heval, hcount]
+    refine ⟨?_, Nat.zero_le _, by simp⟩
+    exact (isEquilibrium_iff_bangPerBuck hnd.buyer_nonsatiated hnd.good_desired).2
+      ⟨fun g => isEmptyElim g, fun i => isEmptyElim i, fun g => isEmptyElim g,
+        fun i => isEmptyElim i, fun i => isEmptyElim i⟩
+  obtain ⟨g_any, -⟩ := id hG
+  obtain ⟨i_any, hi_any⟩ := hnd.good_desired g_any
+  have hI : (Finset.univ : Finset I).Nonempty := ⟨i_any, Finset.mem_univ i_any⟩
+  -- The program reads `U` and `M_tot` off the market; its `U` is at most ours.
+  set Umax : ℕ := ⌈(Finset.univ ×ˢ Finset.univ).sup' (hI.product hG)
+    (fun ig : I × G => M.utility ig.1 ig.2)⌉₊
+  have hsum_e : ∑ i : I, M.budget i = (M_tot : ℝ) := by simp [M_tot, he]
+  have hu_le_Umax : ∀ i g, u i g ≤ Umax := fun i g => by
+    rw [← Nat.cast_le (α := ℝ), ← hu]
+    exact (Finset.le_sup' (fun ig : I × G => M.utility ig.1 ig.2) (b := (i, g))
+      (Finset.mem_product.2 ⟨Finset.mem_univ i, Finset.mem_univ g⟩)).trans (Nat.le_ceil _)
+  have hUmax_le_U : Umax ≤ U := Nat.ceil_le.2 <| Finset.sup'_le _ _ fun ig _ => by
+    rw [hu]; exact_mod_cast hU ig.1 ig.2
+  obtain ⟨hp0_pos, -, -, -, hinv0⟩ := dpsvInitPrice_spec hnd hsup (one_le_budget hnd he)
+  obtain ⟨-, hbal0, hq0⟩ := balancedFlowProgram_spec (M := M) (p := M.dpsvInitPrice)
+    (fun g => (hp0_pos g).le) hinv0 horacle
+  set Δm : ℕ := n * Umax ^ n
+  set K : ℕ := Nat.log 2 (m * Δm ^ 4 * M_tot ^ 2) + 1
+  set T1 : ℕ := m * n * K
+  have hprog : M.dpsvProgram = (do
+      let f0' ← M.balancedFlowProgram M.dpsvInitPrice
+      dpsvLoop M (T1 + n) M.dpsvInitPrice f0') := by
+    simp only [dpsvProgram, hG, hI, ↓reduceDIte, hsum_e, Nat.ceil_natCast]
+    rfl
+  have hbound : T1 + n ≤ dpsvPhaseBound m n U M_tot := by
+    change dpsvPhaseBound m n Umax M_tot ≤ _
+    unfold dpsvPhaseBound
+    gcongr
+  rw [show res = M.dpsvProgram.eval oracle from rfl, hprog, FreeM.eval_bind,
+    FreeM.countQueries_bind]
+  set f0 := (M.balancedFlowProgram M.dpsvInitPrice).eval oracle
+  -- Run a decay prefix of `T1` phases, followed by an endgame of at most `n` phases.
+  rcases dpsvLoop_decay hnd horacle T1 n M.dpsvInitPrice f0 hp0_pos hinv0 hbal0 with
+      ⟨heq, hph, hq⟩ | ⟨p1, f1, hp1, hinv1, hbal1, hnorm1, hres1, hq1⟩
+  · dsimp only [n] at *
+    exact ⟨heq, by omega, by omega⟩
+  -- The decay leaves total surplus below `1 / Δm ^ 2`.
+  have hΔm : 0 < Δm := Nat.mul_pos (Fintype.card_pos_iff.2 ⟨g_any⟩) <| Nat.pow_pos <|
+    (show 0 < u i_any g_any by exact_mod_cast hu i_any g_any ▸ hi_any).trans_le
+      (hu_le_Umax _ _)
+  have hmn : (1 : ℝ) ≤ (m : ℝ) * (n : ℝ) := by
+    exact_mod_cast Nat.mul_pos (Fintype.card_pos_iff.2 ⟨i_any⟩) (Fintype.card_pos_iff.2 ⟨g_any⟩)
+  have hc0 := one_sub_one_div_natCast_mul_nonneg m n
+  have hblock := Real.one_sub_pow_le_one_div_one_add_mul (by positivity)
+    ((div_le_one (by linarith)).2 hmn) (m * n)
+  rw [Nat.cast_mul, mul_one_div_cancel (by linarith)] at hblock
+  have hnorm0 : M.surplusSqNorm f0 ≤ (M_tot : ℝ) ^ 2 := by
+    rw [← hsum_e, surplusSqNorm]
+    refine (Finset.sum_le_sum fun i _ => ?_).trans
+      (Finset.sum_sq_le_sq_sum_of_nonneg fun i _ => M.budget_nonneg i)
+    exact pow_le_pow_left₀ (hbal0.1.surplus_nonneg i)
+      (sub_le_self _ (Finset.sum_nonneg fun g _ => hbal0.1.1 g i)) 2
+  have hN : ((m * Δm ^ 4 * M_tot ^ 2 : ℕ) : ℝ) < 2 ^ K := by
+    exact_mod_cast Nat.lt_pow_succ_log_self one_lt_two _
+  have hsq : ((Δm : ℝ) ^ 2 * ∑ i : I, M.surplus f1 i) ^ 2 < 1 := calc
+    ((Δm : ℝ) ^ 2 * ∑ i : I, M.surplus f1 i) ^ 2
+        = (Δm : ℝ) ^ 4 * (∑ i : I, M.surplus f1 i) ^ 2 := by ring
+    _ ≤ (Δm : ℝ) ^ 4 * (m * M.surplusSqNorm f1) := by
+      gcongr
+      simpa [m, surplusSqNorm] using sq_sum_le_card_mul_sum_sq (s := Finset.univ)
+        (f := M.surplus f1)
+    _ ≤ (Δm : ℝ) ^ 4 * (m * ((1 - 1 / ((m : ℝ) * (n : ℝ))) ^ T1 * (M_tot : ℝ) ^ 2)) := by
+      gcongr
+      exact hnorm1.trans (mul_le_mul_of_nonneg_left hnorm0 (pow_nonneg hc0 _))
+    _ = ((m * Δm ^ 4 * M_tot ^ 2 : ℕ) : ℝ) * ((1 - 1 / ((m : ℝ) * (n : ℝ))) ^ (m * n)) ^ K := by
+      push_cast; rw [← pow_mul]; ring
+    _ ≤ ((m * Δm ^ 4 * M_tot ^ 2 : ℕ) : ℝ) * (1 / 2) ^ K := by
+      gcongr
+      linarith
+    _ < 1 := by
+      rw [one_div_pow, mul_one_div, div_lt_one (by positivity)]
+      exact hN
+  have hgap_p1 : (∑ i : I, M.budget i) - ∑ g : G, p1 g < 1 / (Δm : ℝ) ^ 2 := by
+    rw [← sum_surplus_eq_sub_sum_price hsup hp1 hinv1 hbal1, lt_div_iff₀ (by positivity),
+      mul_comm]
+    exact (abs_lt_of_sq_lt_sq' (by rwa [one_pow]) zero_le_one).2
+  obtain ⟨hend_eq, hend_ph, hend_q⟩ :=
+    dpsvLoop_endgame hnd hsup hu hu_le_Umax he horacle (by exact_mod_cast hgap_p1) n ∅ p1 f1
+      hp1 (fun _ => le_rfl) hinv1 hbal1 (fun _ h => absurd h (Finset.notMem_empty _)) (by simp [n])
+  rw [hres1]
+  dsimp only [n] at *
+  simp only [Finset.card_empty, Nat.sub_zero] at hend_ph
+  exact ⟨hend_eq, by omega, by nlinarith⟩
 
 end MainAlgorithm
 

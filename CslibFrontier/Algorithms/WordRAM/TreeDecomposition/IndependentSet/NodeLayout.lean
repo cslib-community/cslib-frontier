@@ -235,26 +235,20 @@ structure InitNodesArgs where
   /-- Number of tree-decomposition nodes `numNodes + 1`. -/
   count : ℕ
 
-/-- Tuple equivalence encoding `InitNodesArgs` into Word-RAM registers. -/
-@[expose] def InitNodesArgs.equiv : InitNodesArgs ≃ ℕ × ℕ where
-  toFun a := (a.rawBagsPtr, a.count)
-  invFun := fun (r, c) => ⟨r, c⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful two-word encoding of `InitNodesArgs`. -/
+word_enc_structure encInitNodesArgs : InitNodesArgs where
+  rawBagsPtr : wordWords, count : wordWords
 
-instance : WordEncoding InitNodesArgs := .ofEquiv InitNodesArgs.equiv
+instance : WordEncoding InitNodesArgs := ⟨2, encInitNodesArgs⟩
 
 private structure InitNodeState where
   curRaw : ℕ
   curIdx : ℕ
 
-private def InitNodeState.equiv : InitNodeState ≃ ℕ × ℕ where
-  toFun s := (s.curRaw, s.curIdx)
-  invFun := fun (r, i) => ⟨r, i⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encInitNodeState : InitNodeState where
+  curRaw : wordWords, curIdx : wordWords
 
-private instance : WordEncoding InitNodeState := .ofEquiv InitNodeState.equiv
+private instance : WordEncoding InitNodeState := ⟨2, encInitNodeState⟩
 
 private def initNodeStep (p : ℕ × InitNodeState) : Memory.Prog InitNodeState := do
   let descBase := p.1
@@ -456,9 +450,7 @@ theorem initNodesProg_spec {w : ℕ} (inst : MWISInstance) {s₀ : Memory.State}
             exact hdisj i j hi_lt_k hj_lt_k hij
       unfold initNodeStep
       dsimp only
-      refine Memory.FramedTriple.read_bind (by omega) ?_
-      rw [hmem_len]
-      framed_walk
+      framed_walk [hmem_len]
       exact ⟨rfl, hfr_next_le, hrest_st₁, by dsimp only [bagPtr, bagLen] at *; omega, hinv₁⟩⟩)
     fun _ t ⟨_, hfr, _, _, hinv⟩ hmod => ⟨hmod.1, hfr, hinv⟩
   have hft : Memory.FramedTriple w s₀ (initNodesProg ⟨rawBagsPtr, count⟩)

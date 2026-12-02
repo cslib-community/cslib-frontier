@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Combinatorics.SimpleGraph.Clique
-import Mathlib.Data.Finset.Card
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Recovering a clique from an approximate vertex set
@@ -43,8 +43,6 @@ theorem recoverCliqueByDegree_eq_of_overlap {S T : Finset V} {k : ℕ}
     (hmiss : 4 * ((S \ T).card + 1) ≤ k)
     (hout : ∀ v ∉ S, 4 * ((S.filter (G.Adj v)).card + (S \ T).card) < 3 * k) :
     G.recoverCliqueByDegree k T = S := by
-  have hdiff : (S \ T).card = (T \ S).card :=
-    Finset.card_sdiff_comm (hS.trans hT.symm)
   ext v
   simp only [recoverCliqueByDegree, Finset.mem_filter, Finset.mem_univ, true_and]
   constructor
@@ -56,18 +54,13 @@ theorem recoverCliqueByDegree_eq_of_overlap {S T : Finset V} {k : ℕ}
       by_cases hwS : w ∈ S
       · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨hwS, hvw⟩)
       · exact Finset.mem_union_right _ (Finset.mem_sdiff.mpr ⟨hwT, hwS⟩)
-    have hdegree := (Finset.card_le_card hsub).trans (Finset.card_union_le _ _)
-    have ho := hout v hvS
-    omega
+    finset_card [hout v hvS]
   · intro hvS
     have hsub : (S ∩ T).erase v ⊆ T.filter (G.Adj v) := by
       intro w hw
       obtain ⟨hwv, hw⟩ := Finset.mem_erase.mp hw
       obtain ⟨hwS, hwT⟩ := Finset.mem_inter.mp hw
       exact Finset.mem_filter.mpr ⟨hwT, hclique hvS hwS hwv.symm⟩
-    have hdegree := Finset.card_le_card hsub
-    have herase := Finset.pred_card_le_card_erase (a := v) (s := S ∩ T)
-    have hsplit := Finset.card_inter_add_card_sdiff S T
-    omega
+    finset_card
 
 end SimpleGraph

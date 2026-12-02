@@ -54,17 +54,12 @@ private structure JoinFillArgs where
   tblPtr : ℕ
   tblLen : ℕ
 
-private def JoinFillArgs.equiv :
-    JoinFillArgs ≃ (((((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun a :=
-    ((((((((a.q, a.lBagPtr), a.lBagLen), a.lTblPtr), a.rBagPtr), a.rBagLen), a.rTblPtr),
-      a.tblPtr), a.tblLen)
-  invFun := fun ((((((((q, lbp), lbl), ltp), rbp), rbl), rtp), tp), tl) =>
-    ⟨q, lbp, lbl, ltp, rbp, rbl, rtp, tp, tl⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encJoinFillArgs : JoinFillArgs where
+  q : wordWords, lBagPtr : wordWords, lBagLen : wordWords, lTblPtr : wordWords,
+  rBagPtr : wordWords, rBagLen : wordWords, rTblPtr : wordWords, tblPtr : wordWords,
+  tblLen : wordWords
 
-private instance : WordEncoding JoinFillArgs := .ofEquiv JoinFillArgs.equiv
+private instance : WordEncoding JoinFillArgs := ⟨9, encJoinFillArgs⟩
 
 private def joinFillStep (p : JoinFillArgs × ℕ) : Memory.Prog ℕ := do
   let a := p.1
@@ -230,14 +225,11 @@ structure JoinNodeArgs where
   /-- Base address of the current node's 4-word descriptor slot. -/
   dCur : ℕ
 
-/-- Tuple equivalence encoding `JoinNodeArgs` into Word-RAM registers. -/
-@[expose] def JoinNodeArgs.equiv : JoinNodeArgs ≃ ((ℕ × ℕ) × ℕ) × ℕ where
-  toFun a := (((a.q, a.dLeft), a.dRight), a.dCur)
-  invFun := fun (((q, dl), dr), dc) => ⟨q, dl, dr, dc⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful four-word encoding of `JoinNodeArgs`. -/
+word_enc_structure encJoinNodeArgs : JoinNodeArgs where
+  q : wordWords, dLeft : wordWords, dRight : wordWords, dCur : wordWords
 
-instance : WordEncoding JoinNodeArgs := .ofEquiv JoinNodeArgs.equiv
+instance : WordEncoding JoinNodeArgs := ⟨4, encJoinNodeArgs⟩
 
 /-- Combine two child DP tables entrywise via `radixProjProg` and write the descriptor for a
 `join` node. -/

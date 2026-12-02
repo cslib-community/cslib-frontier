@@ -9,9 +9,6 @@ module
 
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Guard
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
@@ -31,24 +28,17 @@ namespace Cslib.Complexity.CSP.EdgeSolver
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Turing.MultiTapeTM Cslib.BitString
 
+@[local fun_prop]
 private theorem poly_parity :
     ComputableInPolyTime wordParity (encList encBool) encBool := by
   unfold wordParity
   simp only [List.foldr_eq_foldl]
-  exact ComputableInPolyTime.foldl_of_bounded_growth
-    (ComputableInPolyTime.id' (encIn := encList encBool))
-    (ComputableInPolyTime.const false)
-    (show ComputableInPolyTime (fun p : Bool × Bool => p.1 ^^ p.2)
-      (encProd encBool encBool) encBool from by fun_prop)
-    (growth := 0) (by decide)
+  exact ComputableInPolyTime.foldl_of_bounded_growth .id' (.const false)
+    (by fun_prop) (growth := 0) (by decide)
 
-private theorem poly_parityWith {α : Type} {e : α ↪ List Bool} {f : α → List Bool}
-    (hf : ComputableInPolyTime f e (encList encBool)) :
-    ComputableInPolyTime (fun x => wordParity (f x)) e encBool := poly_parity.comp hf
+attribute [local fun_prop] EdgeAugmenting.poly_zipIdx EdgeAugmenting.poly_flip
 
-attribute [local fun_prop] poly_parityWith EdgeAugmenting.poly_zipIdx EdgeAugmenting.poly_flip
-  EdgeAugmenting.poly_semWith
-
+@[local fun_prop]
 private theorem poly_lookupWith {α : Type} {e : α ↪ List Bool}
     {bits : α → List Bool} {index : α → ℕ}
     (hb : ComputableInPolyTime bits e (encList encBool))
@@ -56,33 +46,11 @@ private theorem poly_lookupWith {α : Type} {e : α ↪ List Bool}
     ComputableInPolyTime (fun x => (bits x).getD (index x) false) e encBool :=
   ComputableInPolyTime.listGetDWithInput hb hi false
 
-private theorem poly_flipWith {α : Type} {e : α ↪ List Bool}
-    {bits : α → List Bool} {indices : α → List ℕ}
-    (hb : ComputableInPolyTime bits e (encList encBool))
-    (hi : ComputableInPolyTime indices e (encList encUnary)) :
-    ComputableInPolyTime (fun x => EdgeAugmenting.flip (bits x) (indices x)) e
-      (encList encBool) := EdgeAugmenting.poly_flip.comp (hb.prod hi)
-
-attribute [local fun_prop] poly_lookupWith poly_flipWith
-
-/-- Table first, then the two framed Boolean rows in order. -/
-private abbrev encPairInput := encProd encTable
-  (encProd (encList encBool) (encList encBool))
-
+@[local fun_prop]
 private theorem poly_checkPair : ComputableInPolyTime
     (fun p : Table × List Bool × List Bool => checkPair p.1 p.2.1 p.2.2)
-    encPairInput encBool := by
+    (encProd encTable (encProd (encList encBool) (encList encBool))) encBool := by
   fun_prop [checkPair]
-
-private theorem poly_checkPairWith {α : Type} {e : α ↪ List Bool}
-    {t : α → Table} {x y : α → List Bool}
-    (ht : ComputableInPolyTime t e encTable)
-    (hx : ComputableInPolyTime x e (encList encBool))
-    (hy : ComputableInPolyTime y e (encList encBool)) :
-    ComputableInPolyTime (fun a => checkPair (t a) (x a) (y a)) e encBool :=
-  poly_checkPair.comp (ht.prod (hx.prod hy))
-
-attribute [local fun_prop] poly_checkPairWith
 
 /-- A full constraint guard is ordinary native polynomial-time on all raw tables and scopes. -/
 @[fun_prop] theorem computableInPolyTime_checkConstraint :
@@ -92,9 +60,7 @@ attribute [local fun_prop] poly_checkPairWith
       (fun c : Constraint Table ℕ => decide (c.rel.arity = c.scope.length))
       (encConstraint encTable encNat) encBool :=
     ComputableInPolyTime.decide_eq' (by fun_prop)
-      (ComputableInPolyTime.unary_to_binary.comp
-        (show ComputableInPolyTime (fun c : Constraint Table ℕ => c.scope.length)
-          (encConstraint encTable encNat) encUnary from by fun_prop))
+      (ComputableInPolyTime.unary_to_binary.comp (by fun_prop))
   fun_prop
 
 /-- The edge incidence check scans actual scopes and names, including arbitrarily sparse
@@ -106,17 +72,12 @@ binary names. Its count results are unary and bounded by the explicit occurrence
       (fun p : CSP Table ℕ × Constraint Table ℕ => decide p.2.scope.Nodup)
       (encProd (encCSP encTable encNat) (encConstraint encTable encNat)) encBool :=
     ComputableInPolyTime.decide_nodup (by fun_prop)
-  have hcount : ComputableInPolyTime
-      (fun p : CSP Table ℕ × ℕ => p.1.vars.count p.2)
-      (encProd (encCSP encTable encNat) encNat) encUnary :=
-    ComputableInPolyTime.countWithInput (by fun_prop) (ComputableInPolyTime.snd _ _)
   fun_prop
 
 /-- Every check in the full model guard is supplied internally by native machines.
 No input validity or relation-recognition premise appears in the runtime certificate. -/
 @[fun_prop] theorem computableInPolyTime_checkModel :
     ComputableInPolyTime checkModel (encCSP encTable encNat) encBool := by
-  unfold checkModel
-  fun_prop
+  fun_prop [checkModel]
 
 end Cslib.Complexity.CSP.EdgeSolver

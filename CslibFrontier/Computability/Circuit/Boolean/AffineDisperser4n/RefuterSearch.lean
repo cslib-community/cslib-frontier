@@ -23,6 +23,9 @@ enumerated points.
 
 * `Cslib.Circuits.Boolean.AffineDisperser4n.findReader_spec`: a gate found by `findReader S G` is
   another gate of `S` reading `G`.
+* `Cslib.Circuits.Boolean.AffineDisperser4n.length_allAssignments`,
+  `Cslib.Circuits.Boolean.AffineDisperser4n.getD_allAssignments`: `allAssignments d` has `2^d`
+  entries, and entry `j < d` of the assignment at index `i < 2^d` is bit `d - 1 - j` of `i`.
 * `Cslib.Circuits.Boolean.AffineDisperser4n.length_candidates_le`: at most `2^d` candidates.
 * `Cslib.Circuits.Boolean.AffineDisperser4n.exists_mem_candidates_ne`: on a valid terminal state
   with `d < S.a`, some candidate is a counterexample.
@@ -53,9 +56,47 @@ private theorem mem_allAssignments : ∀ {d : ℕ} {A : List Bool}, A.length = d
     cases b <;> simp [allAssignments, hA]
 
 /-- There are `2^d` assignments of length `d`. -/
-private theorem length_allAssignments : ∀ d : ℕ, (allAssignments d).length = 2 ^ d
+theorem length_allAssignments : ∀ d : ℕ, (allAssignments d).length = 2 ^ d
   | 0 => rfl
   | d + 1 => by simp [allAssignments, length_allAssignments d, pow_succ, Nat.mul_two]
+
+/-- Entry `j < d` of the assignment at index `i < 2^d` of `allAssignments d` is bit `d - 1 - j` of
+`i` (the most significant of the low `d` bits comes first). -/
+theorem getD_allAssignments : ∀ {d i : ℕ}, i < 2 ^ d → ∀ j < d,
+    ((allAssignments d).getD i []).getD j false = i.testBit (d - 1 - j)
+  | 0, _, _, _, hj => absurd hj (Nat.not_lt_zero _)
+  | d + 1, i, hi, j, _ => by
+    have hlen : ((allAssignments d).map (false :: ·)).length = 2 ^ d := by
+      rw [List.length_map, length_allAssignments]
+    have hrec : ∀ {i : ℕ}, i < 2 ^ d → ∃ A, (allAssignments d)[i]? = some A ∧
+        ∀ j < d, A[j]?.getD false = i.testBit (d - 1 - j) := fun {i} hlt => by
+      have hA := List.getElem?_eq_getElem ((length_allAssignments d).symm ▸ hlt)
+      refine ⟨_, hA, fun j hj => ?_⟩
+      have h := getD_allAssignments hlt j hj
+      simp only [List.getD_eq_getElem?_getD, hA, Option.getD_some] at h
+      exact h
+    simp only [allAssignments, List.getD_eq_getElem?_getD]
+    rcases Nat.lt_or_ge i (2 ^ d) with hlt | hge
+    · obtain ⟨A, hA, hbits⟩ := hrec hlt
+      rw [List.getElem?_append_left (hlen.symm ▸ hlt), List.getElem?_map, hA, Option.map_some,
+        Option.getD_some]
+      cases j with
+      | zero => simpa using (Nat.testBit_lt_two_pow hlt).symm
+      | succ j =>
+        rw [List.getElem?_cons_succ, hbits j (by omega)]
+        congr 1
+        omega
+    · obtain ⟨x, rfl⟩ := Nat.exists_eq_add_of_le hge
+      have hlt : x < 2 ^ d := by rw [pow_succ] at hi; omega
+      obtain ⟨A, hA, hbits⟩ := hrec hlt
+      rw [List.getElem?_append_right (hlen.symm ▸ hge), hlen, Nat.add_sub_cancel_left,
+        List.getElem?_map, hA, Option.map_some, Option.getD_some]
+      cases j with
+      | zero => simp [Nat.testBit_two_pow_add_eq, Nat.testBit_lt_two_pow hlt]
+      | succ j =>
+        rw [List.getElem?_cons_succ, hbits j (by omega), Nat.testBit_two_pow_add_gt (by omega)]
+        congr 1
+        omega
 
 /-! ### `findPair` and `terminalVal` -/
 

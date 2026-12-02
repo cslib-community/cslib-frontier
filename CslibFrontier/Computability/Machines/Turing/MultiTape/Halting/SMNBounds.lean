@@ -85,11 +85,11 @@ private theorem length_redirect_le (table : List (Key × Act)) :
 the redirected source table. Each table is measured by its actual framed encoding. -/
 theorem descLen_hardwire_eq (d : Desc) (p : List Bool) :
     descLen (hardwire d p) = 2 * (d.tapes + 1) + 2 +
-      (encList (encPair eKey eAct) (writeEntries p d.tapes)).length +
-      (encList (encPair eKey eAct) (copyEntries d.tapes)).length +
-      (encList (encPair eKey eAct)
+      (encList (encProd eKey eAct) (writeEntries p d.tapes)).length +
+      (encList (encProd eKey eAct) (copyEntries d.tapes)).length +
+      (encList (encProd eKey eAct)
         (rewindEntries 2 none (List.replicate d.tapes none) (2 * d.q₀ + 1))).length +
-      (encList (encPair eKey eAct)
+      (encList (encProd eKey eAct)
         (redirect (fun q => 2 * q + 1) none [] 0 id d.table)).length := by
   enc_len [descLen, hardwire, eDesc_apply, encList_append]
 
@@ -98,8 +98,8 @@ private theorem length_encSign_le (m : SignType) : (encSign m).length ≤ 1 := b
 
 private theorem length_redirectEntry_le (e : Key × Act) (s : Option ℕ)
     (hs : s ∈ vlift e.1.input) :
-    (encPair eKey eAct (redirectEntry (fun q => 2 * q + 1) none [] 0 id e s)).length ≤
-      50 * ((encPair eKey eAct e).length + 1) := by
+    (encProd eKey eAct (redirectEntry (fun q => 2 * q + 1) none [] 0 id e s)).length ≤
+      50 * ((encProd eKey eAct e).length + 1) := by
   rcases e with ⟨⟨q, i, work⟩, ⟨move, actions, output, next⟩⟩
   have hs_le : (eSym s).length ≤ (eSym i).length + 3 := by
     rcases i with _ | b
@@ -112,17 +112,17 @@ private theorem length_redirectEntry_le (e : Key × Act) (s : Option ℕ)
   enc_len [redirectEntry_hardwire, eKey_apply, eAct_apply, show encSign .zero = [] from rfl]
 
 private theorem length_encList_redirect_le (d : Desc) :
-    (encList (encPair eKey eAct)
+    (encList (encProd eKey eAct)
       (redirect (fun q => 2 * q + 1) none [] 0 id d.table)).length ≤
         (2 * d.table.length) * (2 * (50 * (descLen d + 1)) + 1) := by
-  refine (length_encList_le (encPair eKey eAct) _ (b := 50 * (descLen d + 1)) ?_).trans
+  refine (length_encList_le (encProd eKey eAct) _ (b := 50 * (descLen d + 1)) ?_).trans
     (Nat.mul_le_mul_right _ (length_redirect_le d.table))
   intro e' he'
   simp only [redirect, List.mem_flatMap, List.mem_map] at he'
   obtain ⟨e, he, s, hs, rfl⟩ := he'
   have htable := eDesc_table_length_le d
   exact (length_redirectEntry_le e s hs).trans (Nat.mul_le_mul_left 50
-    (Nat.add_le_add_right ((length_le_encList_of_mem (encPair eKey eAct) he).trans htable) 1))
+    (Nat.add_le_add_right ((length_le_encList_of_mem (encProd eKey eAct) he).trans htable) 1))
 
 private theorem length_eSym_of_mem_bitSyms {s : Option ℕ} (hs : s ∈ bitSyms) :
     (eSym s).length ≤ 2 := by
@@ -132,7 +132,7 @@ private theorem length_prepEntry_of_bounds {q k next : ℕ} {r s : Option ℕ} {
     {acts : List TapeAct} {B : ℕ} (hq : q ≤ 2 * B + 4) (hk : k ≤ B) (hnext : next ≤ 2 * B + 4)
     (hr : (eSym r).length ≤ 2) (hs : (eSym s).length ≤ 3)
     (hacts : (encList eTA acts).length ≤ 21) :
-    (encPair eKey eAct (⟨q, r, s :: List.replicate k none⟩,
+    (encProd eKey eAct (⟨q, r, s :: List.replicate k none⟩,
       ⟨mv, acts, none, some next⟩)).length ≤ 100 * (B + 1) := by
   have hmv := length_encSign_le mv
   have hrep : (encList eSym (List.replicate k none)).length = k := by simp [length_encList]
@@ -140,7 +140,7 @@ private theorem length_prepEntry_of_bounds {q k next : ℕ} {r s : Option ℕ} {
 
 private theorem length_prepEntry_le {d : Desc} {p : List Bool} {e : Key × Act}
     (he : e ∈ prep d p) :
-    (encPair eKey eAct e).length ≤ 100 * (descLen d + p.length + 1) := by
+    (encProd eKey eAct e).length ≤ 100 * (descLen d + p.length + 1) := by
   have htapes := tapes_le d
   have hq₀ := q₀_le d
   simp only [prep, writeEntries, copyEntries, rewindEntries, List.mem_append,
@@ -168,27 +168,27 @@ private theorem length_prep (d : Desc) (p : List Bool) :
   omega
 
 private theorem length_encList_prep_le (d : Desc) (p : List Bool) :
-    (encList (encPair eKey eAct) (prep d p)).length ≤
+    (encList (encProd eKey eAct) (prep d p)).length ≤
       (3 * p.length + 10) * (2 * (100 * (descLen d + p.length + 1)) + 1) := by
   rw [← length_prep]
-  exact length_encList_le (encPair eKey eAct) _ fun _ he => length_prepEntry_le he
+  exact length_encList_le (encProd eKey eAct) _ fun _ he => length_prepEntry_le he
 
 /-- The encoded hardwired description has quadratic size in the encoded source description and
 the prefix. The constant `2500` is a proved coarse upper bound, not a tightness claim. Both sides
 use the library's unary `eDesc` coding, not an implementation-size estimate. -/
 theorem descLen_hardwire_le (d : Desc) (p : List Bool) :
     descLen (hardwire d p) ≤
-      2500 * ((encPair eDesc encBits (d, p)).length) ^ 2 := by
+      2500 * ((encProd eDesc encBits (d, p)).length) ^ 2 := by
   have hprep := length_encList_prep_le d p
   have hredirect := length_encList_redirect_le d
   have htapes := tapes_le d
   have htable := table_le d
-  have hinput : descLen d + p.length + 1 ≤ (encPair eDesc encBits (d, p)).length := by
+  have hinput : descLen d + p.length + 1 ≤ (encProd eDesc encBits (d, p)).length := by
     enc_len [descLen]
   rw [descLen_hardwire_eq]
   simp only [prep, encList_append, List.length_append] at hprep
   nlinarith [sq_nonneg (descLen d + p.length + 1),
-    sq_nonneg ((encPair eDesc encBits (d, p)).length)]
+    sq_nonneg ((encProd eDesc encBits (d, p)).length)]
 
 end Hardwire
 

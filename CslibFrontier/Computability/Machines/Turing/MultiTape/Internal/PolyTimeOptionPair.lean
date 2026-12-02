@@ -14,7 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Pol
 
 `ComputableInPolyTime.optionPair` assembles two computed optional fields into one optional pair.
 It returns `none` when either field is absent, retains the original input for both computations,
-and requires no inhabitant of either field type. The result uses the existing `encPair` layout
+and requires no inhabitant of either field type. The result uses the existing `encProd` layout
 inside `encOption`.
 -/
 
@@ -29,13 +29,13 @@ namespace Turing.MultiTapeTM.ComputableInPolyTime
     (hg : ComputableInPolyTime g encA (encOption encC)) :
     ComputableInPolyTime
       (fun a => (f a).elim none fun b => (g a).map fun c => (b, c))
-      encA (encOption (encPair encB encC)) := by
+      encA (encOption (encProd encB encC)) := by
   have hbody : ComputableInPolyTime
       (fun p : α × β => (g p.1).map fun c => (p.2, c))
-      (encPair encA encB) (encOption (encPair encB encC)) :=
+      (encProd encA encB) (encOption (encProd encB encC)) :=
     optionMapWithInput (hg.comp (fst encA encB))
-      (((snd encA encB).comp (fst (encPair encA encB) encC)).prod
-        (snd (encPair encA encB) encC))
+      (((snd encA encB).comp (fst (encProd encA encB) encC)).prod
+        (snd (encProd encA encB) encC))
   exact hf.optionElimWithInput (const none) hbody
 
 end Turing.MultiTapeTM.ComputableInPolyTime
