@@ -11,6 +11,8 @@ public import CslibFrontier.Computability.Interactive.GKR.WiringDelegation
 public import CslibFrontier.Computability.Interactive.GKR.Protocol
 public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Computability.Complexity.Classes.IP.Shamir
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Tabulation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
@@ -138,11 +140,18 @@ theorem LineEquation.correct_ofSumcheckEnd_iff {I : Type} (C : I → LayeredCirc
 
 variable {I : Type} {C : I → LayeredCircuit} {encI : I ↪ List Bool}
 
-private theorem lineEquation_mem_PSPACE (hu : LayeredCircuit.IsLogSpaceUniform encI C) :
+private theorem lineEquation_mem_PSPACE_of_evaluator {wiring : WiringQuery I → Bool}
+    {encLayer : ℕ ↪ List Bool}
+    (hs : ComputableInPolySpace (evalWiringByEnumeration C wiring)
+      (encWiringMLEQuery I encI encLayer) encNat)
+    (hc : ∀ n g i, i < (C n).depth →
+      ∀ (a : Fin ((C n).width (i + 1)) → Bool) (b c : Fin ((C n).width i) → Bool),
+        wiring ⟨n, g, i, List.ofFn a, List.ofFn b, List.ofFn c⟩ = (C n).isWiring g i a b c)
+    (hdepth : ComputableInPolyTime (fun n => (C n).depth) encI encNat)
+    (hclamp : ComputableInPolyTime (fun q : LineEquation I => min (C q.index).depth q.layer)
+      (encLineEquation I encI) encLayer) :
     {q : LineEquation I | q.Correct C} ∈ PSPACE (encLineEquation I encI) := by
   open ComputableInPolyTime in
-  obtain ⟨wiring, hw, hc⟩ := hu.wiring
-  have hs := computableInPolySpace_evalWiringByEnumeration hu hw
   have hi := encLineEquation_layer_polyTime I encI id'
   have hidx := encLineEquation_index_polyTime I encI id'
   have hmod := encLineEquation_modulus_polyTime I encI id'
@@ -150,11 +159,9 @@ private theorem lineEquation_mem_PSPACE (hu : LayeredCircuit.IsLogSpaceUniform e
   have hone := encLineEquation_atOne_polyTime I encI id'
   have hsum := ComputableInPolySpace.of_polyTime (binary_add' hzero hone)
   have hprod := ComputableInPolySpace.of_polyTime (binary_mul' hzero hone)
-  have hd := hu.depth_polyTime.comp hidx
-  have hiu := binary_min_unary' hd hi
   have hW (g : Gate) : ComputableInPolySpace (fun q => evalWiringByEnumeration C wiring
       (q.wiring g (min (C q.index).depth q.layer))) (encLineEquation I encI) encNat :=
-    hs.comp (.of_polyTime (encWiringMLEQuery_mk_polyTime I encI hidx (const g) hiu hmod
+    hs.comp (.of_polyTime (encWiringMLEQuery_mk_polyTime I encI encLayer hidx (const g) hclamp hmod
       (encLineEquation_point_polyTime I encI id') (encLineEquation_left_polyTime I encI id')
       (encLineEquation_right_polyTime I encI id')))
   have hmul := ComputableInPolySpace.of_polyTime binary_mul
@@ -165,7 +172,7 @@ private theorem lineEquation_mem_PSPACE (hu : LayeredCircuit.IsLogSpaceUniform e
   have hlhs := binary_mod' (encLineEquation_claim_polyTime I encI id') hmod
   have heq := (ComputableInPolySpace.of_polyTime (decide_eq' (fst encNat encNat)
     (snd encNat encNat))).comp ((ComputableInPolySpace.of_polyTime hlhs).prod hrhs)
-  have hvalid := bool_and.comp ((binary_lt' hi (unary_to_binary.comp hd)).prod
+  have hvalid := bool_and.comp ((binary_lt' hi (hdepth.comp hidx)).prod
     (binary_lt' (const 0) hmod))
   refine ⟨_, (ComputableInPolySpace.of_polyTime bool_and).comp
     ((ComputableInPolySpace.of_polyTime hvalid).prod heq), ?_⟩
@@ -190,6 +197,48 @@ private theorem lineEquation_mem_PSPACE (hu : LayeredCircuit.IsLogSpaceUniform e
       with_unfolding_all rfl
     · simp [hm]
   · simp [hi]
+
+private theorem lineEquation_mem_PSPACE (hu : LayeredCircuit.IsLogSpaceUniform encI C) :
+    {q : LineEquation I | q.Correct C} ∈ PSPACE (encLineEquation I encI) := by
+  open ComputableInPolyTime in
+  obtain ⟨wiring, hw, hc⟩ := hu.wiring
+  exact lineEquation_mem_PSPACE_of_evaluator (computableInPolySpace_evalWiringByEnumeration hu hw)
+    hc (unary_to_binary.comp hu.depth_polyTime)
+    (binary_min_unary' (hu.depth_polyTime.comp (encLineEquation_index_polyTime I encI id'))
+      (encLineEquation_layer_polyTime I encI id'))
+
+/-- For a circuit family indexed by the input length, a Boolean wiring decider on the unary
+length and binary layer suffices to decide each delegated line equation in polynomial space
+on its binary index and layer. The public depth is computed in binary and layer address widths
+in unary on the compact parameters. These are the arithmetic dimensions needed to enumerate
+the three gate labels in the Boolean-grid version of [GoldwasserKalaiRothblum2015]. See Claim 4.6
+in the [authors' ECCC revision](https://eccc.weizmann.ac.il/report/2017/108/revision/1/download/#page=45).
+-/
+theorem lineEquation_mem_PSPACE_of_unaryWiring {C : ℕ → LayeredCircuit}
+    (hdepth : ComputableInPolyTime (fun n => (C n).depth) encNat encNat)
+    (hwidth : ComputableInPolyTime (fun p : ℕ × ℕ => (C p.1).width p.2)
+      (encProd encNat encNat) encUnary)
+    {wiring : WiringQuery ℕ → Bool}
+    (hw : ComputableInLogSpace wiring (encWiringQuery ℕ encUnary encNat) encBool)
+    (hc : ∀ n g i, i < (C n).depth →
+      ∀ (a : Fin ((C n).width (i + 1)) → Bool) (b c : Fin ((C n).width i) → Bool),
+        wiring ⟨n, g, i, List.ofFn a, List.ofFn b, List.ofFn c⟩ = (C n).isWiring g i a b c) :
+    {q : LineEquation ℕ | q.Correct C} ∈ PSPACE (encLineEquation ℕ encNat) := by
+  open ComputableInPolyTime in
+  let payload := encProd encGate (encProd encNat (encProd encBits (encProd encBits encBits)))
+  let pack : ℕ × Gate × ℕ × List Bool × List Bool × List Bool → WiringQuery ℕ
+    | (n, g, i, a, b, c) => ⟨n, g, i, a, b, c⟩
+  let fields (q : WiringQuery ℕ) := (q.index, q.gate, q.layer, q.outGate, q.leftGate, q.rightGate)
+  have hpack : ComputableInLogSpace pack (encProd encUnary payload)
+      (encWiringQuery ℕ encUnary encNat) := ComputableInLogSpace.of_eq fun ⟨_, _, _, _, _, _⟩ => rfl
+  have hfields : ComputableInPolyTime fields (encWiringQuery ℕ encNat encNat)
+      (encProd encNat payload) := of_eq (encWiringQuery_apply ℕ encNat encNat)
+  have hbinary : ComputableInPolySpace wiring (encWiringQuery ℕ encNat encNat) encBool :=
+    (hw.comp hpack).binaryParameter.comp (.of_polyTime hfields)
+  exact lineEquation_mem_PSPACE_of_evaluator
+    (computableInPolySpace_evalWiringByEnumeration_binaryLayer hwidth hbinary) hc hdepth
+    (binary_min' (hdepth.comp (encLineEquation_index_polyTime ℕ encNat id'))
+      (encLineEquation_layer_polyTime ℕ encNat id'))
 
 /-- For any uniform circuit family a strict polynomial-time verifier checks a GKR line equation.
 The per-layer error is at most `1 / (100 * max 1 depth)`. -/

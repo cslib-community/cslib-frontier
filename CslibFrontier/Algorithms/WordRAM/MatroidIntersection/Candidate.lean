@@ -160,13 +160,14 @@ private theorem edit_restore {n : ℕ} (I : Finset (Fin n)) (x : Option (Fin n))
 /-- At the call boundary the bitmap encodes precisely the solver's independence query.
 For every actual run of the supplied program preserving that buffer and its register arguments,
 its answer registers and private memory survive restoration. The two indexed writes around
-an insertion cost four instructions in total, and the four around an exchange cost eight. -/
+an insertion cost four instructions in total, and the four around an exchange cost eight.
+The caller's boundedness is also available to the supplied program on the prepared state. -/
 theorem withCandidate_exec {g : Fin 6 ↪ Fin r} {b : Block} {x : Option (Fin b.length)}
     {y : Fin b.length} {d : Data r} (ask : Code .standard r) (I : Finset (Fin b.length))
     (p : Positioned g b x y d) (hw : ∀ i : Fin b.length, Fits w (b.base + i.val))
     (hm : b.Realizes d.mem fun i => if i ∈ I then 1 else 0)
     (hx : ∀ i ∈ x, i ∈ I) (hy : y ∉ I) :
-    ∃ a, Positioned g b x y a ∧
+    ∃ a, (d.Bounded w → a.Bounded w) ∧ Positioned g b x y a ∧
       b.Realizes a.mem (fun i => if i ∈ exchangeCandidate I y x then 1 else 0) ∧
       (∀ k ≠ g 5, a.regs k = d.regs k) ∧ (∀ k, ¬b.Owns k → a.mem k = d.mem k) ∧
       ∀ z t, Exec w ask a z t → Positioned g b x y z →
@@ -177,7 +178,7 @@ theorem withCandidate_exec {g : Fin 6 ↪ Fin r} {b : Block} {x : Option (Fin b.
   obtain ⟨a, ha, habits, haregs, hamem⟩ := edits_exec false p hw (f := membership I) hm
   rw [show Bool.false.toNat = 0 from rfl, show (!false).toNat = 1 from rfl,
     edit_prepare] at habits
-  refine ⟨a, p.of_frame haregs, habits, haregs, hamem, ?_⟩
+  refine ⟨a, ha.bounded, p.of_frame haregs, habits, haregs, hamem, ?_⟩
   intro z t hrun pz hz
   obtain ⟨z', hz', hzbits, hzregs, hzmem⟩ :=
     edits_exec true pz hw (f := membership (exchangeCandidate I y x)) hz

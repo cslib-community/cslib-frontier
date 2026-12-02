@@ -296,7 +296,7 @@ theorem length_encFrame_le (hc : Reach (w a) D c) :
     (encFrame c.1).length ≤ 6 * w a + 2 * Nat.log2 D + 12 := by
   obtain ⟨h₁, h₂, h₃, h₄, -⟩ := hc
   have hl := length_encNat_le_log2 h₁
-  simp only [encFrame_apply, encFrameFields, length_encPair, encBits_apply, encBool_apply,
+  simp only [encFrame_apply, encFrameFields, length_encProd, encBits_apply, encBool_apply,
     List.length_singleton]
   omega
 
@@ -320,7 +320,7 @@ theorem start_inSpace {d : α → ℕ} {u v : α → List Bool}
 the frame, and the logarithm of the length of the input. -/
 abbrev answerBudget (encA : α ↪ List Bool) (S : α → ℕ) (T : (List Bool × List Bool) × α → ℕ)
     (p : (Frame × Option Bool) × α) : ℕ :=
-  (encPair encFrame (encOption encBool) p.1).length + S p.2 + T ((p.1.1.src, p.1.1.dst), p.2) +
+  (encProd encFrame (encOption encBool) p.1).length + S p.2 + T ((p.1.1.src, p.1.1.dst), p.2) +
     Nat.log2 (encA p.2).length
 
 /-- **The answer of a frame within its budget.** The leaves are the registers, the width, a
@@ -328,17 +328,17 @@ function of the input alone, and the edge test on the endpoints of the frame; `s
 the rest. -/
 theorem answer_inSpace (hw : ComputableInSpace w encA encUnary S)
     (hedge : ComputableInSpace (fun q : (List Bool × List Bool) × α => edge q.2 q.1.1 q.1.2)
-      (encPair (encPair encBits encBits) encA) encBool T) :
-    ComputableInSpace (answer edge w) (encPair (encPair encFrame (encOption encBool)) encA)
-      (encSum (encPair encFrame encFrame) encBool) (answerBudget encA S T) := by
-  have hctx : CoversContext (encPair encFrame (encOption encBool)) encA (answerBudget encA S T) :=
+      (encProd (encProd encBits encBits) encA) encBool T) :
+    ComputableInSpace (answer edge w) (encProd (encProd encFrame (encOption encBool)) encA)
+      (encSum (encProd encFrame encFrame) encBool) (answerBudget encA S T) := by
+  have hctx : CoversContext (encProd encFrame (encOption encBool)) encA (answerBudget encA S T) :=
     .of_le fun p => by dsimp only [answerBudget]; omega
   have hreg := budget_registers hctx
   have hwidth := budget_ofInput hw hctx (.of_le fun p => by dsimp only [answerBudget]; omega)
   have hframe : ComputableInLogSpace
       (fun p : (Frame × Option Bool) × α =>
         (p.1.1.level, p.1.1.src, p.1.1.dst, p.1.1.mid, p.1.1.phase))
-      (encPair (encPair encFrame (encOption encBool)) encA) encFrameFields :=
+      (encProd (encProd encFrame (encOption encBool)) encA) encFrameFields :=
     (ComputableInLogSpace.of_eq (f := fun f : Frame => (f.level, f.src, f.dst, f.mid, f.phase))
       fun f => (encFrame_apply f).symm).comp'
       ((ComputableInLogSpace.fst encFrame _).comp' (.fst _ encA))
@@ -372,7 +372,7 @@ theorem reach {edge : α → List Bool → List Bool → Bool} {w d : α → ℕ
     (hw : ComputableInSpace w encA encUnary S) (hd : ComputableInSpace d encA encNat S)
     (hu : ComputableInSpace u encA encBits S) (hv : ComputableInSpace v encA encBits S)
     (hedge : ComputableInSpace (fun q : (List Bool × List Bool) × α => edge q.2 q.1.1 q.1.2)
-      (encPair (encPair encBits encBits) encA) encBool T)
+      (encProd (encProd encBits encBits) encA) encBool T)
     (hT : ∀ a x y, x.length = w a → y.length = w a → T ((x, y), a) ≤ E a)
     (hlen : ∀ a, (u a).length = w a ∧ (v a).length = w a) :
     ComputableInSpace (fun a => Cslib.Reachability.reach (edge a) (w a) (d a) (u a) (v a))
@@ -402,7 +402,7 @@ theorem reach {edge : α → List Bool → List Bool → Bool} {w d : α → ℕ
       have hsize := length_encFrame_le hc
       have ho : (encOption encBool c.2).length ≤ 2 := by rcases c.2 with _ | b <;> simp
       have hedge := hT a c.1.src c.1.dst hc.2.1 hc.2.2.1
-      simp only [answerBudget, length_encPair]
+      simp only [answerBudget, length_encProd]
       nlinarith)
     (fun a => le_rfl)
   refine (hrec.of_enc_eq fun _ => rfl).weaken ⟨32, fun a => ?_⟩

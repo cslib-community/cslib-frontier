@@ -51,33 +51,33 @@ theorem fieldContext_indexedBit_eq {w n : ℕ} (label : Fin w) (index : Fin (cod
   rw [length_fieldContext_modulus, Nat.add_sub_cancel, fieldContext_eq]
 
 /-- Framed (retained field context, binary label), followed by the binary bit index. -/
-abbrev encIndexedBitInput := encPair (encPair encFieldContext encNat) encNat
+abbrev encIndexedBitInput := encProd (encProd encFieldContext encNat) encNat
 
 /-- The indexed bit uses workspace linear in the encoded context, label and index. -/
 theorem fieldContext_indexedBit_inSpace :
     ComputableInSpace (fun ((ctx, label), index) => ctx.indexedBit label index)
       encIndexedBitInput encBool (fun p => (encIndexedBitInput p).length) := by
-  let encPrepared := encPair (encPair encFieldContext encNat) encCoordinateWord
+  let encPrepared := encProd (encProd encFieldContext encNat) encCoordinateWord
   have hmodulus : ComputableInSpace (fun word : List Bool => word) encBits encCoefficients
       (fun word => (encBits word).length) :=
     of_inO ComputableInDegree.bitsToList.inO_one
-  let encOperands := encPair encCoefficients (encPair encCoefficients encCoefficients)
+  let encOperands := encProd encCoefficients (encProd encCoefficients encCoefficients)
   have hmul :
       ComputableInSpace
         (fun p : List Bool × List Bool × List Bool => BinaryField.fieldMulMod p.1 p.2.1 p.2.2)
         encOperands encCoefficients (fun p => (encOperands p).length) := by
-    have hm := fst encCoefficients (encPair encCoefficients encCoefficients)
-    have hab := snd encCoefficients (encPair encCoefficients encCoefficients)
+    have hm := fst encCoefficients (encProd encCoefficients encCoefficients)
+    have hab := snd encCoefficients (encProd encCoefficients encCoefficients)
     exact budget_comp_linear fieldMulMod_inSpace (encMulInput_mk_budget hm
       (budget_comp_linear (fst encCoefficients encCoefficients) hab)
       (budget_comp_linear (snd encCoefficients encCoefficients) hab))
   have hselect :
       ComputableInSpace (fun ((ctx, label), coord) => selectBit ctx label coord)
         encPrepared encBool (fun p => (encPrepared p).length) := by
-    have hctxLabel := fst (encPair encFieldContext encNat) encCoordinateWord
+    have hctxLabel := fst (encProd encFieldContext encNat) encCoordinateWord
     have hctx := budget_comp_linear (fst encFieldContext encNat) hctxLabel
     have hlabel := budget_comp_linear (snd encFieldContext encNat) hctxLabel
-    have hcoord := snd (encPair encFieldContext encNat) encCoordinateWord
+    have hcoord := snd (encProd encFieldContext encNat) encCoordinateWord
     have hm := budget_comp_linear hmodulus (encFieldContext_modulus_budget hctx)
     have hx := encCoordinateWord_point_budget hcoord
     have hy := budget_comp_linear HornerInput.evaluate_inSpace
@@ -86,9 +86,9 @@ theorem fieldContext_indexedBit_inSpace :
       (encCoordinateWord_half_budget hcoord) (encCoordinateWord_bit_budget hcoord)
     exact (budget_comp_linear (Turing.Wozencraft.bitWith_inSpace hmul) hreq).of_enc_eq
       fun ⟨⟨_, _⟩, _⟩ => rfl
-  have hctxLabel := fst (encPair encFieldContext encNat) encNat
+  have hctxLabel := fst (encProd encFieldContext encNat) encNat
   have hctx := budget_comp_linear (fst encFieldContext encNat) hctxLabel
-  have hindex := snd (encPair encFieldContext encNat) encNat
+  have hindex := snd (encProd encFieldContext encNat) encNat
   have hcoord := budget_comp_linear fieldContext_decodeWord_inSpace (budget_prod hctx hindex)
   exact (budget_comp_linear hselect (budget_prod hctxLabel hcoord)).of_enc_eq
     fun ⟨⟨_, _⟩, _⟩ => rfl

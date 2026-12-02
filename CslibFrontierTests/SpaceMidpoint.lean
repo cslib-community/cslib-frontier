@@ -99,7 +99,7 @@ theorem connected_inSpace : ComputableInSpace connected (encProd encUnary encBit
     fun a => ⟨List.length_replicate, List.length_replicate⟩
   refine (hreach.of_enc_eq fun _ => rfl).weaken ⟨16, fun a => ?_⟩
   have h₁ := Nat.log2_le_self a.1
-  have h₂ := log2_length_encPair_le encUnary encBits a
+  have h₂ := log2_length_encProd_le encUnary encBits a
   simp only [encUnary_apply, List.length_replicate, encBits_apply] at h₂ ⊢
   nlinarith
 

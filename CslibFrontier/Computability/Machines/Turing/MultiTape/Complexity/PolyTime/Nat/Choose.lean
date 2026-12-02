@@ -23,7 +23,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 /-!
 # Polynomial-time binomial coefficients in binary
 
-`n.choose k` is computable in binary (`encNat`) from `(n, k)` in unary (`encPair encUnary encUnary`)
+`n.choose k` is computable in binary (`encNat`) from `(n, k)` in unary (`encProd encUnary encUnary`)
 in polynomial time via `n.factorial / (k.factorial * (n - k).factorial)` when `k ≤ n` and `0`
 otherwise.
 
@@ -41,11 +41,11 @@ namespace Turing.MultiTapeTM.ComputableInPolyTime
 @[fun_prop, program_certificate]
 theorem binary_choose :
     ComputableInPolyTime (fun p : ℕ × ℕ => p.1.choose p.2)
-      (encPair encUnary encUnary) encNat := by
+      (encProd encUnary encUnary) encNat := by
   have hformula : ComputableInPolyTime
       (fun p : ℕ × ℕ =>
         if decide (p.2 ≤ p.1) then p.1.factorial / (p.2.factorial * (p.1 - p.2).factorial) else 0)
-      (encPair encUnary encUnary) encNat := by fun_prop
+      (encProd encUnary encUnary) encNat := by fun_prop
   refine hformula.of_enc_eq fun p => congrArg encNat ?_
   split_ifs with hle
   · exact Nat.choose_eq_factorial_div_factorial (by simpa only [decide_eq_true_eq] using hle)

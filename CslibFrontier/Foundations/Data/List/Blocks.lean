@@ -32,7 +32,8 @@ Small facts about list sums and lists of natural numbers.
 * **Residue classes.** `List.residueClass J m g` is the numbers `i` below `m` with `i % J = g`.
   Summing over the residue classes modulo `J > 0` sums over the list (`List.sum_filter_mod`),
   and a residue class below `m` has at most `m / J + 1` numbers
-  (`List.length_residueClass_le`).
+  (`List.length_residueClass_le`). The indexed positions in the residue lists are in bijection
+  with the original indices (`List.bijective_residueIndex`).
 
 ## Main definitions
 
@@ -142,6 +143,35 @@ theorem flatMap_range_mul (G J : ℕ) :
 /-- **The residue class of `g` modulo `J` below `m`**: the numbers `i` below `m` with
 `i % J = g`, in increasing order. It is empty when `0 < J ≤ g`. -/
 @[expose] def residueClass (J m g : ℕ) : List ℕ := (List.range m).filter (· % J = g)
+
+/-- A position in one of the residue groups, interpreted in the original list. -/
+@[expose] def residueIndex {J m : ℕ} (p : (g : Fin J) × Fin (residueClass J m g).length) :
+    Fin m :=
+  let i := (List.residueClass J m p.1).get p.2
+  ⟨i, List.mem_range.mp (List.mem_filter.mp (List.get_mem _ p.2)).1⟩
+
+theorem residueIndex_mod {J m : ℕ} (p : (g : Fin J) × Fin (List.residueClass J m g).length) :
+    (residueIndex p).val % J = p.1.val := by
+  exact of_decide_eq_true (List.mem_filter.mp (List.get_mem (List.residueClass J m p.1) p.2)).2
+
+/-- The partition into residue classes is a bijection between local positions and the original
+indices, for any positive number of groups. -/
+theorem bijective_residueIndex {J : ℕ} (hJ : 0 < J) (m : ℕ) :
+    Function.Bijective (residueIndex (J := J) (m := m)) := by
+  constructor
+  · rintro ⟨g, t⟩ ⟨h, u⟩ he
+    have he' := congrArg (fun i : Fin m => i.val % J) he
+    have hgh : g = h := Fin.ext ((residueIndex_mod ⟨g, t⟩).symm.trans
+      (he'.trans (residueIndex_mod ⟨h, u⟩)))
+    subst h
+    congr 1
+    exact (List.nodup_iff_injective_get.mp (List.nodup_range.filter _)) (congrArg Fin.val he)
+  · intro i
+    let g : Fin J := ⟨i.val % J, Nat.mod_lt _ hJ⟩
+    have hi : i.val ∈ List.residueClass J m g := by simp [List.residueClass, g, i.isLt]
+    obtain ⟨t, ht⟩ := List.mem_iff_get.mp hi
+    exact ⟨⟨g, t⟩, Fin.ext ht⟩
+
 
 /-- Summing over the residue classes modulo `J > 0` sums over the list. -/
 theorem sum_filter_mod {J : ℕ} (hJ : 0 < J) (l : List ℕ) (f : ℕ → ℕ) :
