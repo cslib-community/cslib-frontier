@@ -4,7 +4,10 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Matthew Doty
 -/
 
-import CslibFrontier.Languages.Electrical.FracNSpur
+module
+-- upstream: local-only (tests)
+
+public import CslibFrontier.Languages.Electrical.FracNSpur
 
 /-! # Cell certificates for `CslibFrontierTests.LibreVNASpur`
 
@@ -14,14 +17,17 @@ Every endpoint is in the unit `1 / 6552000` Hz of that file. The `vco…` lists 
 that measures at the VCO, the `fw…` lists for the rule as the firmware applies it (after the
 output divider), split at 3 GHz; `100` and `99` name the starting reference in MHz. The source
 partitions start at 25 MHz and the LO1 partitions at 62 MHz.
+
+The lists are data for the kernel checks only, so the section is `noncomputable`: compiling a list
+literal of a few thousand entries exceeds the default `maxRecDepth`, and nothing evaluates these
+lists in compiled code. The bodies are exposed so that the kernel checks can unfold them.
 -/
+
+@[expose] public noncomputable section
 
 namespace LibreVNASpur
 
 open Cslib.Electrical
-
--- The cell lists have up to 3200 entries; elaborating such list literals needs a deeper stack.
-set_option maxRecDepth 100000
 
 /-- `vcoPlan` cells for the source from `sourceLo`, starting reference 100 MHz. -/
 def vcoSource100 : List SpurCell := [
@@ -12495,4 +12501,5 @@ def fwLO99High : List SpurCell := [
   ⟨39307006013104000, .good⟩,
   ⟨39562533986896000, .good⟩,
   ⟨39718224000000000, .good⟩]
+
 end LibreVNASpur

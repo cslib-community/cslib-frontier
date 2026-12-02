@@ -4,16 +4,17 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Matthew Doty
 -/
 
-import CslibFrontierTests.LibreVNASpur.Cells
+module
+-- upstream: local-only (tests)
+
+public import CslibFrontierTests.LibreVNASpur.Cells
 
 /-! # LibreVNA: integer-boundary spur offsets of the two MAX2871 synthesizers
 
 A client of `Cslib.Electrical.FracNPlan` (cslib-community/cslib-frontier#9978, optional
 milestone 10). It states the frequency plan of the LibreVNA's stimulus source and first LO as
-facts read from the firmware at commit `e21e2fe218b7cc61dca85f3897a945711118389d` of
-jankae/LibreVNA (paths under `Software/VNA_embedded/Application/`); no firmware code is copied.
-LibreVNA is GPL-3.0; whether this file may be committed is the licence decision recorded in
-#9978.
+facts of the firmware at commit `e21e2fe218b7cc61dca85f3897a945711118389d` of jankae/LibreVNA,
+with locators (paths under `Software/VNA_embedded/Application/`).
 
 ## The plan (facts, with locators)
 
@@ -21,19 +22,20 @@ LibreVNA is GPL-3.0; whether this file may be committed is the licence decision 
   `32`, `16`, `8`, `4`, `2` with band edges doubling up to 3 GHz, and `1` from 3 GHz. Requests
   are limited to 23.5 MHz - 6.1 GHz (`max2871.cpp:136`, `max2871.hpp:72`).
 * VCO `x = (N + F / M) f_PFD` with `M ≤ 4095` (`max2871.cpp:187-222`), `f_PFD` the reference
-  (doubler off, `R = 1`; `Hardware.cpp:176,193`). The fraction comes from
-  `BestRationalApproximation(rem, f_PFD, 4095)` (`max2871.cpp:203-206`; `Drivers/algorithm.cpp`
-  was not read). **Assumption:** it returns a closest fraction with denominator at most 4095, so
-  that `|x - D f| ≤ f_PFD / 8190 ≤ 10^8 / 8190` Hz (`vcoErr`). The special cases of
+  (doubler off, `R = 1`; `Hardware.cpp:176,193`). The fraction comes from a best rational
+  approximation with denominator bound 4095 (`max2871.cpp:203-206`). **Assumption:** that
+  approximation is a closest fraction with denominator at most 4095, so that
+  `|x - D f| ≤ f_PFD / 8190 ≤ 10^8 / 8190` Hz (`vcoErr`). The special cases of
   `max2871.cpp:208-217` do not change `x`.
 * References `100` and `99` MHz (`Hardware.hpp:43`; `VNA.cpp:53`).
 * With "suppress peaks" on, after setting the source to `f` (for `f ≥ 25 MHz`) and LO1 to
   `f + IF1`, `IF1 = 62 MHz` (`VNA.cpp:78-93`, `Hardware.hpp:38`), each synthesizer whose
-  `DistanceToIntegerSpur()` is in `(0, 3 · IF2)`, `IF2 = 250 kHz` (`Hardware.hpp:39`), toggles
-  its reference and is set again, without a further check (`VNA.cpp:95-116`). The reference index
-  persists between points (`VNA.cpp:53-54`), so both starting references are covered.
-* `DistanceToIntegerSpur()` is the distance of the set **output** frequency to the nearest
-  multiple of `f_PFD` (`max2871.hpp:63-70`), with the set frequency
+  distance to the nearest integer spur is in `(0, 3 · IF2)`, `IF2 = 250 kHz`
+  (`Hardware.hpp:39`), toggles its reference and is set again, without a further check
+  (`VNA.cpp:95-116`). The reference index persists between points (`VNA.cpp:53-54`), so both
+  starting references are covered.
+* That distance is the distance of the set **output** frequency to the nearest multiple of
+  `f_PFD` (`max2871.hpp:63-70`), with the set frequency
   `floor((N f_PFD + floor(f_PFD F / M)) / D)` (`max2871.cpp:219-234`), which is within 2 Hz
   of `x / D` (`obsErr`).
 
@@ -65,9 +67,9 @@ firmware's rule (its reading is off by up to 2 Hz, so `750 kHz` itself is not gu
 This does not say that the firmware is wrong: the spur level drops by `20 log₁₀ D` through the
 divider, and amplitudes are not modelled. The alias clause of #9978 (spurs that fold outside the
 IF bandwidth after sampling) is not certified here.
-
-Kernel time (`decide +kernel`): see the pull request.
 -/
+
+public section
 
 namespace LibreVNASpur
 
@@ -114,10 +116,11 @@ def loLo : ℤ := 62000000 * 6552000
 def split : ℤ := 3000000000 * 6552000
 
 /-- The firmware certificate of the source below 3 GHz from the starting reference `s`. -/
-def fwSourceLow (s : Bool) : List SpurCell := if s then fwSource99Low else fwSource100Low
+noncomputable def fwSourceLow (s : Bool) : List SpurCell :=
+  if s then fwSource99Low else fwSource100Low
 
 /-- The firmware certificate of LO1 below 3 GHz from the starting reference `s`. -/
-def fwLOLow (s : Bool) : List SpurCell := if s then fwLO99Low else fwLO100Low
+noncomputable def fwLOLow (s : Bool) : List SpurCell := if s then fwLO99Low else fwLO100Low
 
 /-- The total width of the cells with verdict `v`. -/
 def verdictWidth (v : SpurVerdict) : ℤ → List SpurCell → ℤ
@@ -163,6 +166,11 @@ theorem fw_ends :
     spurCellsEnd split fwSource99High = 6000000000 * 6552000 ∧
     spurCellsEnd split fwLO100High = 6062000000 * 6552000 ∧
     spurCellsEnd split fwLO99High = 6062000000 * 6552000 := by
+  decide +kernel
+
+theorem fw_low_ends :
+    spurCellsEnd sourceLo fwSource100Low = split ∧ spurCellsEnd sourceLo fwSource99Low = split ∧
+    spurCellsEnd loLo fwLO100Low = split ∧ spurCellsEnd loLo fwLO99Low = split := by
   decide +kernel
 
 theorem all_good :

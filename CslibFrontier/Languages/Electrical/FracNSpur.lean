@@ -82,7 +82,7 @@ namespace Cslib.Electrical
 /-! ### Distance to the nearest multiple -/
 
 /-- The distance `dist(x, r ℤ)` from `x` to the nearest integer multiple of `r`. -/
-def distMul (x r : ℚ) : ℚ := |x - r * round (x / r)|
+@[expose] def distMul (x r : ℚ) : ℚ := |x - r * round (x / r)|
 
 section distMul
 
@@ -219,7 +219,7 @@ structure OffsetBand where
 namespace OffsetBand
 
 /-- Membership of a rational offset in the band. -/
-def Mem (b : OffsetBand) (δ : ℚ) : Prop :=
+@[expose] def Mem (b : OffsetBand) (δ : ℚ) : Prop :=
   if b.closed then (b.lo : ℚ) ≤ δ ∧ δ ≤ b.hi else (b.lo : ℚ) < δ ∧ δ < b.hi
 
 /-- The interval `[u, v]` misses the band. -/
@@ -232,14 +232,14 @@ def Mem (b : OffsetBand) (δ : ℚ) : Prop :=
   if b.closed then decide (b.lo ≤ u) && decide (v ≤ b.hi)
   else decide (b.lo < u) && decide (v < b.hi)
 
-theorem not_mem_of_disjointIcc {b : OffsetBand} {u v : ℤ} {δ : ℚ}
+private lemma not_mem_of_disjointIcc {b : OffsetBand} {u v : ℤ} {δ : ℚ}
     (h : b.disjointIcc u v = true) (hu : (u : ℚ) ≤ δ) (hv : δ ≤ v) : ¬ b.Mem δ := by
   unfold disjointIcc at h; unfold Mem
   intro hm
   split_ifs at h hm <;> simp only [Bool.or_eq_true, decide_eq_true_eq] at h <;>
     rcases h with h | h <;> qify at h <;> linarith [hm.1, hm.2]
 
-theorem mem_of_containsIcc {b : OffsetBand} {u v : ℤ} {δ : ℚ}
+private lemma mem_of_containsIcc {b : OffsetBand} {u v : ℤ} {δ : ℚ}
     (h : b.containsIcc u v = true) (hu : (u : ℚ) ≤ δ) (hv : δ ≤ v) : b.Mem δ := by
   unfold containsIcc at h; unfold Mem
   split_ifs at h ⊢ <;> simp only [Bool.and_eq_true, decide_eq_true_eq] at h
@@ -254,7 +254,7 @@ end OffsetBand
 
 /-- A spur offset is **bad** for the bands `bad` when it is nonzero and lies in one of them.
 Offset `0` is the integer-N case, which has no fractional spur. -/
-def IsBadOffset (bad : List OffsetBand) (δ : ℚ) : Prop :=
+@[expose] def IsBadOffset (bad : List OffsetBand) (δ : ℚ) : Prop :=
   δ ≠ 0 ∧ ∃ b ∈ bad, b.Mem δ
 
 /-- Every offset in `[lo, hi]` that is `0` or at least `lb` is good. -/
@@ -265,7 +265,7 @@ def IsBadOffset (bad : List OffsetBand) (δ : ℚ) : Prop :=
 @[expose] def surelyBad (bad : List OffsetBand) (lo hi lb : ℤ) : Bool :=
   decide (0 < lo) && bad.any (·.containsIcc (max lo lb) hi)
 
-theorem not_isBadOffset_of_surelyGood {bad : List OffsetBand} {lo hi lb : ℤ} {δ : ℚ}
+private lemma not_isBadOffset_of_surelyGood {bad : List OffsetBand} {lo hi lb : ℤ} {δ : ℚ}
     (h : surelyGood bad lo hi lb = true) (hlo : (lo : ℚ) ≤ δ) (hhi : δ ≤ hi)
     (hδ : δ = 0 ∨ (lb : ℚ) ≤ δ) : ¬ IsBadOffset bad δ := by
   rintro ⟨hne, b, hb, hm⟩
@@ -276,7 +276,7 @@ theorem not_isBadOffset_of_surelyGood {bad : List OffsetBand} {lo hi lb : ℤ} {
     linarith
   · exact OffsetBand.not_mem_of_disjointIcc (h b hb) (by push_cast; exact max_le hlo hδ') hhi hm
 
-theorem isBadOffset_of_surelyBad {bad : List OffsetBand} {lo hi lb : ℤ} {δ : ℚ}
+private lemma isBadOffset_of_surelyBad {bad : List OffsetBand} {lo hi lb : ℤ} {δ : ℚ}
     (h : surelyBad bad lo hi lb = true) (hlo : (lo : ℚ) ≤ δ) (hhi : δ ≤ hi)
     (hδ : δ = 0 ∨ (lb : ℚ) ≤ δ) : IsBadOffset bad δ := by
   simp only [surelyBad, Bool.and_eq_true, decide_eq_true_eq, List.any_eq_true] at h
@@ -330,7 +330,7 @@ namespace FracNPlan
 variable (p : FracNPlan)
 
 /-- `D` is an output divider that the plan may use for the request `f`. -/
-def HasDivider (f : ℚ) (D : ℕ) : Prop :=
+@[expose] def HasDivider (f : ℚ) (D : ℕ) : Prop :=
   ∃ b ∈ p.bands, (b.lo : ℚ) ≤ f ∧ f < b.hi ∧ b.div = D
 
 /-- The divisor of the rule's reading: `D` after the output divider, `1` at the VCO. -/
@@ -341,18 +341,18 @@ def HasDivider (f : ℚ) (D : ℕ) : Prop :=
 
 /-- An admissible realization of the request `f` with divider `D` and reference `r`: a VCO
 frequency `x = (N + F / M) r` with `0 < M ≤ maxDen`, within `vcoErr` of `D f`. -/
-def IsRealization (f : ℚ) (D : ℕ) (r : ℤ) (x : ℚ) : Prop :=
+@[expose] def IsRealization (f : ℚ) (D : ℕ) (r : ℤ) (x : ℚ) : Prop :=
   (∃ (N F : ℤ) (M : ℕ), 0 < M ∧ M ≤ p.maxDen ∧ x = r * (N + F / M)) ∧ |x - D * f| ≤ p.vcoErr
 
 /-- The rule fires on the reading `y` with reference `r`. -/
-def Flags (r : ℤ) (y : ℚ) : Prop := 0 < distMul y r ∧ distMul y r < p.threshold
+@[expose] def Flags (r : ℤ) (y : ℚ) : Prop := 0 < distMul y r ∧ distMul y r < p.threshold
 
 /-- `δ` is the integer-boundary spur offset after the rule, for some admissible run on the
 request `f` that starts with the reference `ref s`: realize `f` with `ref s` and read the result
 (the reading `y₀` is within `obsErr` of `x₀ / obsDiv D`); if the rule does not fire, the offset
 is that of the realization, and if it fires, the request is realized again with the other
 reference, without a further check. -/
-def Outcome (s : Bool) (f δ : ℚ) : Prop :=
+@[expose] def Outcome (s : Bool) (f δ : ℚ) : Prop :=
   ∃ D, p.HasDivider f D ∧ ∃ x₀ y₀, p.IsRealization f D (p.ref s) x₀ ∧
     |y₀ - x₀ / p.obsDiv D| ≤ p.obsErr ∧
     ((¬ p.Flags (p.ref s) y₀ ∧ δ = distMul x₀ (p.ref s)) ∨
@@ -360,11 +360,11 @@ def Outcome (s : Bool) (f δ : ℚ) : Prop :=
         δ = distMul x₁ (p.ref !s)))
 
 /-- No admissible run on `f` from `ref s` ends with a bad spur offset. -/
-def SpurFree (bad : List OffsetBand) (s : Bool) (f : ℚ) : Prop :=
+@[expose] def SpurFree (bad : List OffsetBand) (s : Bool) (f : ℚ) : Prop :=
   ∀ δ, p.Outcome s f δ → ¬ IsBadOffset bad δ
 
 /-- Some admissible run on `f` from `ref s` exists, and every one ends with a bad offset. -/
-def SpurForced (bad : List OffsetBand) (s : Bool) (f : ℚ) : Prop :=
+@[expose] def SpurForced (bad : List OffsetBand) (s : Bool) (f : ℚ) : Prop :=
   (∃ δ, p.Outcome s f δ) ∧ ∀ δ, p.Outcome s f δ → IsBadOffset bad δ
 
 /-- The side conditions of the checker, for both references `r`: `r > 0` is even and a multiple
@@ -577,10 +577,7 @@ private lemma quiet_bound (hF : ValidFacts p) {f x y : ℚ} {D : ℕ} (s : Bool)
     rw [abs_sub_comm] at l1
     simp only [Flags, not_and_or, not_lt] at hq
     rcases hq with hq | hq
-    · left
-      by_contra hne
-      have := (grid_bound hF s hx).resolve_left hne
-      linarith [distMul_nonneg (x := y) (r := (p.ref s : ℚ))]
+    · linarith [distMul_nonneg (x := y) (r := (p.ref s : ℚ))]
     · right
       simp only [quietLowerBound]
       split_ifs
@@ -714,14 +711,14 @@ theorem exists_outcome (hv : p.valid = true) {f : ℚ} {D : ℕ} (hD : p.HasDivi
     exact ⟨_, D, hD, x₀, _, hx₀, hy, Or.inr ⟨hfl, x₁, hx₁, rfl⟩⟩
   · exact ⟨_, D, hD, x₀, _, hx₀, hy, Or.inl ⟨hfl, rfl⟩⟩
 
-theorem spurFree_of_cellGood (hv : p.valid = true) {bad : List OffsetBand} {s : Bool}
+private lemma spurFree_of_cellGood (hv : p.valid = true) {bad : List OffsetBand} {s : Bool}
     {lo hi : ℤ} {f : ℚ} (hc : p.cellGood bad s lo hi = true) (hf : (lo : ℚ) ≤ f ∧ f ≤ hi) :
     p.SpurFree bad s f := by
   rintro δ ⟨D, hD, x₀, y₀, hx₀, hy₀, hδ⟩
   simp only [cellGood, List.all_eq_true] at hc
   exact spurFree_of_cellGoodAt (validFacts hv) hD hf (hc D (cellDividers_mem hf hD)) hx₀ hy₀ hδ
 
-theorem spurForced_of_cellBad (hv : p.valid = true) {bad : List OffsetBand} {s : Bool}
+private lemma spurForced_of_cellBad (hv : p.valid = true) {bad : List OffsetBand} {s : Bool}
     {lo hi : ℤ} {f : ℚ} (hc : p.cellBad bad s lo hi = true) (hf : (lo : ℚ) ≤ f ∧ f ≤ hi) :
     p.SpurForced bad s f := by
   simp only [cellBad, Bool.and_eq_true, List.any_eq_true, decide_eq_true_eq,
