@@ -202,8 +202,8 @@ theorem encBoundedSTCON_toBoundedSTCON : encBoundedSTCON I.toBoundedSTCON = encU
   rfl
 
 /-- The encoding of an instance as a pair. -/
-theorem encUDistance_eq_encPair :
-    encUDistance I = Turing.MultiTapeTM.encPair encSTCON Turing.MultiTapeTM.encNat
+theorem encUDistance_eq_encProd :
+    encUDistance I = Cslib.Encoding.encProd encSTCON Turing.MultiTapeTM.encNat
       (I.graph.toSTCONInstance, I.bound) :=
   rfl
 

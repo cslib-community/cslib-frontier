@@ -39,11 +39,11 @@ private theorem fixedList {α β ι : Type} (encA : α ↪ List Bool) (encB : β
   | cons i items ih => exact budget_cons (hf i) ih
 
 /-- Binary schedule and current source interval. -/
-@[expose] noncomputable def encProviderArgs : (ℕ × ℕ) ↪ List Bool := encPair encNat encNat
+@[expose] noncomputable def encProviderArgs : (ℕ × ℕ) ↪ List Bool := encProd encNat encNat
 
 /-- Source schedule, horizon, current interval and requested child. -/
 @[expose] noncomputable def encChildArgs : (ℕ × ℕ × ℕ × ℕ) ↪ List Bool :=
-  encPair encNat (encPair encNat (encPair encNat encNat))
+  encProd encNat (encProd encNat (encProd encNat encNat))
 
 /-- One fixed work-head provider is computed in native linear space. -/
 theorem provider_inSpace (k : ℕ) (p : Fin (k * 3)) :
@@ -75,8 +75,8 @@ theorem providers_inSpace (k : ℕ) :
 /-- Child navigation uses only binary comparisons and the fixed provider family. -/
 theorem child_inSpace (k : ℕ) :
     ComputableInSpace (child k) encChildArgs encNat (fun a => (encChildArgs a).length) := by
-  have hs := fst encNat (encPair encNat (encPair encNat encNat))
-  have hr := snd encNat (encPair encNat (encPair encNat encNat))
+  have hs := fst encNat (encProd encNat (encProd encNat encNat))
+  have hr := snd encNat (encProd encNat (encProd encNat encNat))
   have hq := hr.fst'
   have hn := hr.snd'.fst'
   have hj := hr.snd'.snd'
@@ -100,15 +100,15 @@ theorem child_inSpace (k : ℕ) :
 
 /-- The actual path and its binary schedule/horizon storage. -/
 @[expose] noncomputable def encWalkArgs : WalkArgs ↪ List Bool :=
-  encPair encNat (encPair encNat (encList encNat))
+  encProd encNat (encProd encNat (encList encNat))
 
 private theorem pathStep_inSpace (k : ℕ) :
     ComputableInSpace (fun p : ((ℕ × ℕ) × ℕ) × ℕ =>
       child k (p.1.1.1, p.1.1.2, p.1.2, p.2))
-      (encPair (encPair encProviderArgs encNat) encNat) encNat
-      (fun p => (encPair (encPair encProviderArgs encNat) encNat p).length) := by
-  have hp := fst (encPair encProviderArgs encNat) encNat
-  have hj := snd (encPair encProviderArgs encNat) encNat
+      (encProd (encProd encProviderArgs encNat) encNat) encNat
+      (fun p => (encProd (encProd encProviderArgs encNat) encNat p).length) := by
+  have hp := fst (encProd encProviderArgs encNat) encNat
+  have hj := snd (encProd encProviderArgs encNat) encNat
   exact budget_comp_linear (child_inSpace k)
     (budget_prod hp.fst'.fst' (budget_prod hp.fst'.snd' (budget_prod hp.snd' hj)))
 
@@ -116,8 +116,8 @@ private theorem pathStep_inSpace (k : ℕ) :
 /-- Walking a stored path keeps only its decreasing binary interval cursor and fixed metadata. -/
 theorem walk_inSpace (k : ℕ) :
     ComputableInSpace (walk k) encWalkArgs encNat (fun a => (encWalkArgs a).length) := by
-  have hs := fst encNat (encPair encNat (encList encNat))
-  have hr := snd encNat (encPair encNat (encList encNat))
+  have hs := fst encNat (encProd encNat (encList encNat))
+  have hr := snd encNat (encProd encNat (encList encNat))
   have hq := hr.fst'
   have hpath := hr.snd'
   have hpar := budget_prod hs hq
@@ -126,7 +126,7 @@ theorem walk_inSpace (k : ℕ) :
         a.2.1)).length ≤ (encNat a.2.1).length :=
     length_encNat_mono (walk_le k a.1 a.2.1 (a.2.2.take i))
   have hspace (a : WalkArgs) (i : ℕ) (hi : i < a.2.2.length) :
-      (encPair (encPair encProviderArgs encNat) encNat
+      (encProd (encProd encProviderArgs encNat) encNat
         (((a.1, a.2.1), (a.2.2.take i).foldl
           (fun n j => child k (a.1, a.2.1, n, j)) a.2.1), a.2.2[i])).length ≤
             16 * ((encWalkArgs a).length + 1) := by

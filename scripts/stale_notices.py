@@ -33,8 +33,14 @@ left out of activity, and the report gives the age of the last one. Under AGENTS
 its owner has not responded; this script only reports that the window has passed, and never takes
 anything over.
 
+A verdict, `HOLD` or `CLAIM` line counts only in a post from a GitHub account with write access to
+the repository (`gh_records.posts`), so a request for changes from any other account starts no
+clock here.
+
 Cost: one REST call per scanned draft, non-draft PR or issue with comments or a claim line (two for
-long timelines). It refuses to start below `--min-remaining` REST calls. Exit status: 0 when the
+long timelines), plus one per account that posted in the scanned PRs (GitHub answers that
+permission lookup only for a caller with write access). It refuses to start below
+`--min-remaining` REST calls. Exit status: 0 when the
 scan (and any posting) completed, 2 when GitHub could not be read or a write failed.
 """
 
@@ -242,7 +248,7 @@ def scan(gh: gr.GitHub, kinds: set[str], now: datetime, args) -> list[dict]:
         ready = [p for p in pulls if not p.get("draft")] if "changes" in kinds else []
         timelines = gr.parallel(lambda p: gh.timeline(p["number"]), drafts + ready, args.jobs)
         for pr, events in zip(drafts + ready, timelines):
-            items = gr.posts(pr, events)
+            items = gr.posts(pr, events, gh.can_write)
             notice = last_notice(items, marker)
             if pr.get("draft"):
                 author = (pr.get("user") or {}).get("login", "")

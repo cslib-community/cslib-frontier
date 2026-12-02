@@ -158,7 +158,7 @@ private theorem exists_check {P : IntegerProgram} (hP : P ∈ Feasible) :
 
 /-- The integer feasibility verifier runs in native polynomial time. -/
 theorem computableInPolyTime_check :
-    ComputableInPolyTime check (encPair enc (encList encIntBin)) encBool := by
+    ComputableInPolyTime check (encProd enc (encList encIntBin)) encBool := by
   fun_prop [check]
 
 /-- General integer inequality feasibility is in NP, with unary dimension and signed-binary

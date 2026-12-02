@@ -116,12 +116,12 @@ structure LoRAdversaryOf (Msg : Type) where
 in unary, then the adversary's saved state word and the reverse list of challenge ciphertext words.
 Both the parameter and the state word are framed. -/
 abbrev encLoRStageInput : ℕ × List Bool × List (List Bool) ↪ List Bool :=
-  encPair encUnary (encPair encBits (encList encBits))
+  encProd encUnary (encProd encBits (encList encBits))
 
 /-- Adaptive loop state `(state, transcript)`: the adversary's saved state word paired with the
 reverse list of challenge ciphertext words received so far. -/
 abbrev encLoRLoopState : List Bool × List (List Bool) ↪ List Bool :=
-  encPair encBits (encList encBits)
+  encProd encBits (encList encBits)
 
 /-- Uniform strict PPT certificate for a stateful `LoRAdversaryOf Msg` over message encoding
 `encMsg`: all three stages (`start`, `query`, `guess`) are uniform strict PPT on their complete
@@ -152,7 +152,7 @@ structure LoRAdversaryOf.IsPPT {Msg : Type} (encMsg : Msg ↪ List Bool)
   terms of the security parameter and current saved state length. -/
   msg_length_le : ∃ cm dm : ℕ, ∀ n state transcript choice,
     choice ∈ (ProbComp.eval (adversary.query n state transcript)).support →
-    (encPair encMsg encMsg (ChoiceOut.msgs choice)).length ≤ cm * (n + state.length + 2) ^ dm
+    (encProd encMsg encMsg (ChoiceOut.msgs choice)).length ≤ cm * (n + state.length + 2) ^ dm
 
 /-- A stateful adaptive left-or-right adversary for single-bit messages (`Bool`). -/
 abbrev LoRAdversary : Type := LoRAdversaryOf Bool
@@ -420,13 +420,13 @@ theorem isPPTOn_lorRunOn {α : Type} {input : α ↪ List Bool}
     IsPPTOn input encLoRLoopState
       (fun a => lorRunOn valid encrypt adversary (security a) (pk a) (bit a)
         (count a) (initial a)) := by
-  let stepMidEnc := encPair (encPair input encLoRLoopState) (encChoiceOut encMsg)
+  let stepMidEnc := encProd (encProd input encLoRLoopState) (encChoiceOut encMsg)
   have hfst := fst input encLoRLoopState
-  have hq1 := hfst.comp (fst (encPair input encLoRLoopState) (encChoiceOut encMsg))
-  have hquery : IsPPTOn (encPair input encLoRLoopState) (encChoiceOut encMsg)
+  have hq1 := hfst.comp (fst (encProd input encLoRLoopState) (encChoiceOut encMsg))
+  have hquery : IsPPTOn (encProd input encLoRLoopState) (encChoiceOut encMsg)
       (fun p => adversary.query (security p.1) p.2.1 p.2.2) :=
     hadversary.query.preprocess ((hsecurity.comp hfst).prod (snd input encLoRLoopState))
-  have hstep : IsPPTOn (encPair input encLoRLoopState) encLoRLoopState
+  have hstep : IsPPTOn (encProd input encLoRLoopState) encLoRLoopState
       (fun p => lorStepOn valid encrypt adversary (security p.1) (pk p.1) (bit p.1) p.2) := by
     have henc : IsPPTOn stepMidEnc encBits
         (fun q => if valid (security q.1.1) (pk q.1.1)
@@ -473,7 +473,7 @@ theorem isPPTOn_lorRunOn {α : Type} {input : α ↪ List Bool}
     have hst := hstLen (security a) loopState.1 loopState.2 choice hchoice_supp
     have hst_le : loopState.1.length ≤ stMax a :=
       hinv.1.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ hi.le) _)
-    have hmsg_pair : (encPair encMsg encMsg (ChoiceOut.msgs choice)).length ≤ msgMax a :=
+    have hmsg_pair : (encProd encMsg encMsg (ChoiceOut.msgs choice)).length ≤ msgMax a :=
       (hmsgLen (security a) loopState.1 loopState.2 choice hchoice_supp).trans
         (Nat.mul_le_mul_left cm (Nat.pow_le_pow_left (by omega) dm))
     have hct : c.length ≤ ctMax a := by
@@ -486,16 +486,16 @@ theorem isPPTOn_lorRunOn {α : Type} {input : α ↪ List Bool}
               msgMax a := by
           have hm_pair :
               (encMsg (if bit a then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice)).length ≤
-                (encPair encMsg encMsg (ChoiceOut.msgs choice)).length := by
+                (encProd encMsg encMsg (ChoiceOut.msgs choice)).length := by
             cases bit a <;>
-              simp only [ChoiceOut.msgs, ChoiceOut.msg₀, ChoiceOut.msg₁, encPair_apply,
+              simp only [ChoiceOut.msgs, ChoiceOut.msg₀, ChoiceOut.msg₁, encProd_apply,
                 List.length_append, length_delimit, Bool.false_eq_true, ↓reduceIte] <;> omega
           exact hm_pair.trans hmsg_pair
         have hkeyed : (encKeyedInput encMsg
             (security a, pk a,
               if bit a then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice)).length + 1 ≤
             2 * security a + 2 * (pk a).length + msgMax a + 3 := by
-          simp only [encKeyedInput, encPair_apply, encUnary_apply, encBits_apply,
+          simp only [encKeyedInput, encProd_apply, encUnary_apply, encBits_apply,
             List.length_append, List.length_replicate, length_delimit]
           omega
         exact (hencLen (security a, pk a, _) c hc_supp).trans
@@ -512,7 +512,7 @@ theorem isPPTOn_lorRunOn {α : Type} {input : α ↪ List Bool}
         Nat.succ_mul i (2 * ctMax a + 1)
       omega
   · intro a i loopState hi hinv
-    simp only [encLoRLoopState, encPair_apply, encBits_apply, List.length_append, length_delimit,
+    simp only [encLoRLoopState, encProd_apply, encBits_apply, List.length_append, length_delimit,
       size, stMax]
     have h1 := Nat.mul_le_mul_right (stBound (security a)) hi
     have h2 := Nat.mul_le_mul_right (2 * ctMax a + 1) hi
@@ -610,7 +610,7 @@ theorem isPPT_lorKeyDistinguisherOn {encMsg : Msg ↪ List Bool}
     (hQ : ComputableInPolyTime Q encUnary encUnary)
     (hadversary : adversary.IsPPT encMsg) :
     IsPPT encBool (lorKeyDistinguisherOn valid encrypt Q adversary) := by
-  have hdist : IsPPTOn (encPair (encPair encUnary encBits) encBool) encBool
+  have hdist : IsPPTOn (encProd (encProd encUnary encBits) encBool) encBool
       (fun p => lorDistinguisherOn valid encrypt Q adversary p.2 p.1.1 p.1.2) :=
     isPPTOn_lorDistinguisherOn hvalid hencrypt hQ hadversary
       ((fst encUnary encBits).comp (fst _ encBool))
@@ -618,7 +618,7 @@ theorem isPPT_lorKeyDistinguisherOn {encMsg : Msg ↪ List Bool}
   simpa only [IsPPT, lorKeyDistinguisherOn, bind_pure_comp] using
     (isPPTOn_uniform_bool _).bind_with <|
       hdist.map_with (f := fun p guess => guess ^^ p.2) <|
-        (of_finite (encIn := encPair encBool encBool) (encOut := encBool)
+        (of_finite (encIn := encProd encBool encBool) (encOut := encBool)
           fun p : Bool × Bool => p.1 ^^ p.2).comp
           ((snd _ encBool).prod ((snd _ encBool).comp (fst _ encBool)))
 

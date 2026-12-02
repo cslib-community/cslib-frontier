@@ -71,17 +71,17 @@ namespace ComputableInDegree
 /-- Equality of bit words in quadratic time/space and constant output length. -/
 theorem eqWords :
     ComputableInDegree (fun p : List Bool × List Bool => decide (p.1 = p.2))
-      (encPair encBits encBits) encBool 2 0 := by
+      (encProd encBits encBits) encBool 2 0 := by
   have hfold := foldl' (encA := encBool) (encL := encBits)
-    (encB := encPair encBits encBool) (fst encBits encBits)
+    (encB := encProd encBits encBool) (fst encBits encBits)
     ((snd encBits encBits).prod (const true)) eqWordsStep
-    (B := fun p => 2 * (encPair encBits encBits p).length + 2)
+    (B := fun p => 2 * (encProd encBits encBits p).length + 2)
     ((DegreeBounded.self.smul 2).add_const 2)
     (fun p i _ => by
       rw [show ((p.1.take i).foldl EqWords.step (p.2, true)) =
         ((p.2.drop (p.1.take i).length), ((p.1.take i).foldl EqWords.step (p.2, true)).2) from
           Prod.ext (EqWords.foldl_fst _ _ _) rfl]
-      simp only [encPair_apply, encBits_apply, encBool_apply, List.length_append, length_delimit,
+      simp only [encProd_apply, encBits_apply, encBool_apply, List.length_append, length_delimit,
         List.length_drop, List.length_singleton]
       omega)
   have h : ComputableInDegree (_ ∘ _) _ encBool 2 0 := (eqWordsResult.comp hfold).mono
@@ -91,10 +91,10 @@ theorem eqWords :
 
 /-- Equality for any encoding in quadratic time/space and constant output length. -/
 theorem eq {α : Type} [DecidableEq α] (enc : α ↪ List Bool) :
-    ComputableInDegree (fun p : α × α => decide (p.1 = p.2)) (encPair enc enc) encBool 2 0 := by
+    ComputableInDegree (fun p : α × α => decide (p.1 = p.2)) (encProd enc enc) encBool 2 0 := by
   have h : ComputableInDegree (_ ∘ _) _ encBool 2 0 := (eqWords.comp (of_eq
-    (f := fun p : α × α => (enc p.1, enc p.2)) (encIn := encPair enc enc)
-    (encMid := encPair encBits encBits) fun _ => rfl)).mono
+    (f := fun p : α × α => (enc p.1, enc p.2)) (encIn := encProd enc enc)
+    (encMid := encProd encBits encBits) fun _ => rfl)).mono
   convert h using 1
   funext p
   simp [enc.injective.eq_iff]
@@ -104,14 +104,14 @@ end ComputableInDegree
 /-- **Addition is computable in quadratic time and space**, with linear output length, in the
 binary encoding. -/
 theorem computableInDegree_add :
-    ComputableInDegree (fun p : ℕ × ℕ => p.1 + p.2) (encPair encNat encNat) encNat 2 1 :=
+    ComputableInDegree (fun p : ℕ × ℕ => p.1 + p.2) (encProd encNat encNat) encNat 2 1 :=
   ComputableInO.natAdd.computableInDegree
     ⟨1, fun _ => by simp⟩ ⟨1, fun _ => by simp⟩ (by decide)
 
 /-- **Multiplication is computable in cubic time and space**, with linear output length, in the
 binary encoding. -/
 theorem computableInDegree_mul :
-    ComputableInDegree (fun p : ℕ × ℕ => p.1 * p.2) (encPair encNat encNat) encNat 3 1 :=
+    ComputableInDegree (fun p : ℕ × ℕ => p.1 * p.2) (encProd encNat encNat) encNat 3 1 :=
   ComputableInO.natMul.computableInDegree ⟨1, fun _ => by simp⟩ ⟨1, fun _ => by simp⟩ (by decide)
 
 attribute [fun_prop] ComputableInDegree.const ComputableInDegree.fst
@@ -209,7 +209,7 @@ theorem prod_le {α β γ : Type u} {encIn : α ↪ List Bool} {encF : β ↪ Li
     (hf : ComputableInDegree f encIn encF df ef)
     (hg : ComputableInDegree g encIn encG dg eg)
     (hd : max df dg ≤ d) (he : max ef eg ≤ e) :
-    ComputableInDegree (fun x => (f x, g x)) encIn (encPair encF encG) d e :=
+    ComputableInDegree (fun x => (f x, g x)) encIn (encProd encF encG) d e :=
   (hf.prod hg).mono hd he
 
 /-- Branching on a computed Boolean, retaining each branch's output degree. -/
@@ -253,9 +253,9 @@ private theorem foldl_double (n m : ℕ) :
 `O(2 ^ n)`. -/
 theorem unary_two_pow : ComputableInO (fun n : ℕ => 2 ^ n) encUnary encUnary
     (fun n => (n + 1) * 2 ^ n) fun n => 2 ^ n := by
-  have hstep : ComputableInO (fun p : ℕ × Bool => p.1 + p.1) (encPair encUnary encBool)
-      encUnary (fun p => (encPair encUnary encBool p).length)
-      fun p => (encPair encUnary encBool p).length :=
+  have hstep : ComputableInO (fun p : ℕ × Bool => p.1 + p.1) (encProd encUnary encBool)
+      encUnary (fun p => (encProd encUnary encBool p).length)
+      fun p => (encProd encUnary encBool p).length :=
     (ComputableInDegree.unaryAdd (ComputableInDegree.fst encUnary encBool)
       (ComputableInDegree.fst encUnary encBool) le_rfl le_rfl).inO_one
   have hstate (n i : ℕ) : (encUnary (((List.replicate n true).take i).foldl
@@ -270,11 +270,11 @@ theorem unary_two_pow : ComputableInO (fun n : ℕ => 2 ^ n) encUnary encUnary
     (R := fun n => 2 * 2 ^ n + 2) (Q := fun n => 2 * 2 ^ n + 2) (B := fun n => 2 ^ n)
     (fun n i _ => by
       have := hstate n i
-      simp only [length_encPair, encBool_apply, List.length_singleton]
+      simp only [length_encProd, encBool_apply, List.length_singleton]
       omega)
     (fun n i _ => by
       have := hstate n i
-      simp only [length_encPair, encBool_apply, List.length_singleton]
+      simp only [length_encProd, encBool_apply, List.length_singleton]
       omega)
     fun n i _ => hstate n i
   refine (h.mono 8 (fun n => ?_) fun n => ?_).of_enc_eq fun n => ?_

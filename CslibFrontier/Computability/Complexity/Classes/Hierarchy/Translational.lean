@@ -16,7 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Sqrt
-import Mathlib.Analysis.Complex.ExponentialBounds
+import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
 import Mathlib.Analysis.SpecialFunctions.Log.Base
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
@@ -231,15 +231,15 @@ private theorem eventually_iterSqrtLog_pow_le (p : ℕ) {a : ℕ} {ε : ℝ}
   have hT : Tendsto (fun n : ℕ => Real.log n ^ (ε - δ)) atTop atTop :=
     (tendsto_rpow_atTop (sub_pos.2 hδ)).comp
       (Real.tendsto_log_atTop.comp tendsto_natCast_atTop_atTop)
-  filter_upwards [hT.eventually_ge_atTop (K ^ δ), eventually_ge_atTop 3] with n hK hn
-  have hlog1 : 1 ≤ Real.log n := Real.log_exp 1 ▸ Real.log_le_log (Real.exp_pos 1)
-    ((Real.exp_one_lt_d9.trans (by norm_num)).le.trans (Nat.cast_le.mpr hn))
+  filter_upwards [hT.eventually_ge_atTop (K ^ δ),
+    tendsto_natCast_atTop_atTop.eventually (Real.tendsto_log_atTop.eventually_ge_atTop 1)]
+    with n hK hlog1
   have hlog0 : 0 < Real.log n := by linarith
   have hL : ((Nat.log 2 n : ℕ) : ℝ) + 1 ≤ 3 * Real.log n := by
     have h1 : (Nat.log 2 n : ℝ) * Real.log 2 ≤ Real.log n :=
       (le_div_iff₀ (Real.log_pos one_lt_two)).1 (by simpa [Real.logb] using Real.natLog_le_logb n 2)
-    linarith [mul_le_mul_of_nonneg_left Real.log_two_gt_d9.le
-      (Nat.cast_nonneg (α := ℝ) (Nat.log 2 n))]
+    nlinarith [Real.one_sub_inv_le_log_of_pos (two_pos : (0 : ℝ) < 2),
+      Nat.cast_nonneg (α := ℝ) (Nat.log 2 n)]
   have hr : (iterSqrtLog p n : ℝ) ^ 2 ^ p ≤ 4 ^ 2 ^ p * ((Nat.log 2 n : ℝ) + 1) := by
     exact_mod_cast iterSqrtLog_pow_le p n
   have hr0 : (0 : ℝ) ≤ iterSqrtLog p n := Nat.cast_nonneg _
@@ -375,11 +375,8 @@ private theorem eventually_two_pow_log_div_le {q : ℕ} (hq : 1 ≤ q) {ε : ℝ
     (hε : 1 / (q : ℝ) < ε) :
     ∀ᶠ n : ℕ in atTop, ((2 ^ (Nat.log 2 (n + 1) / q) : ℕ) : ℝ) ≤ (n : ℝ) ^ ε := by
   have hq0 : (0 : ℝ) < q := by exact_mod_cast hq
-  have hT : Tendsto (fun n : ℕ => (n : ℝ) ^ (ε - 1 / q)) atTop atTop :=
-    (tendsto_rpow_atTop (sub_pos.2 hε)).comp tendsto_natCast_atTop_atTop
-  filter_upwards [hT.eventually_ge_atTop ((2 : ℝ) ^ (1 / (q : ℝ))), eventually_ge_atTop 1]
-    with n hT hn
-  have hn0 : (0 : ℝ) < n := by exact_mod_cast hn
+  filter_upwards [Cslib.eventually_mul_rpow_le_rpow hε ((2 : ℝ) ^ (1 / (q : ℝ))),
+    eventually_ge_atTop 1] with n hT hn
   set x : ℝ := ((2 ^ (Nat.log 2 (n + 1) / q) : ℕ) : ℝ)
   have hx0 : 0 ≤ x := Nat.cast_nonneg _
   have hxq : x ^ q ≤ 2 * n := by
@@ -393,10 +390,8 @@ private theorem eventually_two_pow_log_div_le {q : ℕ} (hq : 1 ≤ q) {ε : ℝ
   calc x = (x ^ q) ^ (1 / (q : ℝ)) := by
         rw [← Real.rpow_natCast, ← Real.rpow_mul hx0, mul_one_div_cancel hq0.ne', Real.rpow_one]
     _ ≤ (2 * n) ^ (1 / (q : ℝ)) := Real.rpow_le_rpow (pow_nonneg hx0 _) hxq (by positivity)
-    _ = 2 ^ (1 / (q : ℝ)) * (n : ℝ) ^ (1 / (q : ℝ)) := Real.mul_rpow (by norm_num) hn0.le
-    _ ≤ (n : ℝ) ^ (ε - 1 / q) * (n : ℝ) ^ (1 / (q : ℝ)) :=
-        mul_le_mul_of_nonneg_right hT (Real.rpow_nonneg hn0.le _)
-    _ = (n : ℝ) ^ ε := by rw [← Real.rpow_add hn0]; congr 1; ring
+    _ = 2 ^ (1 / (q : ℝ)) * (n : ℝ) ^ (1 / (q : ℝ)) := Real.mul_rpow (by norm_num) (by positivity)
+    _ ≤ (n : ℝ) ^ ε := hT
 
 /-- **Deterministic exponential-time hierarchy below every power of `n`.** For every real
 `ε > 0`, if `g n ≥ 2 ^ n * n ^ ε` for all large `n`, then `DTIME (2 ^ n) ⊊ DTIME g`; at

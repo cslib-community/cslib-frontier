@@ -27,9 +27,6 @@ open Cslib.WordRAM
 open Cslib.Algorithms.Lean.DFS
 open Reg
 
-local macro "mem_upd" : tactic =>
-  `(tactic| simp only [Data.set_mem, Data.set_mem_apply, Data.write_mem])
-
 /-! ### Explicit-stack iterative CSR depth-first search (`O(N + M)`) -/
 
 /-- Pure depth-first search over the successor list `es` from the visited set `vis` with an empty

@@ -49,7 +49,7 @@ variable {α : Type} {enc : α ↪ List Bool} {O : Set (List Bool)}
 @[expose]
 def SigmaPWithOracle (O : Set (List Bool)) (k : ℕ) (enc : α ↪ List Bool) : Set (Set α) :=
   {L | ∃ (ps : List (Polynomial ℕ)) (V : α × List Bool → Bool), ps.length = k ∧
-    ComputableInPolyTimeWithOracle O V (encPair enc encBits) encBool ∧
+    ComputableInPolyTimeWithOracle O V (encProd enc encBits) encBool ∧
       IsAlternatingVerifier enc true ps V L}
 
 /-- The polynomial hierarchy relative to `O`, with respect to the instance encoding `enc`. -/
@@ -65,7 +65,7 @@ private theorem npWithOracle_subset_pWithOracle
   rintro L ⟨p, V, hV, hL⟩
   obtain ⟨W, hW, hWV⟩ := hV.exists_bool_extension
   let B : Set (List Bool) := {u | ∃ w : List Bool, w.length = p.eval u.length ∧
-    W (encPair encBits encBits (u, w)) = true}
+    W (encProd encBits encBits (u, w)) = true}
   have hB : B ∈ NPWithOracle O encBits :=
     ⟨p, _, hW.preprocess (ComputableInPolyTime.of_eq fun _ => rfl), fun _ => Iff.rfl⟩
   refine PolyTimeReducible.mem_PWithOracle
@@ -76,7 +76,7 @@ private theorem npWithOracle_subset_pWithOracle
 private theorem pWithOracle_of_alternatingVerifier
     (h : NPWithOracle O encBits ⊆ PWithOracle O encBits)
     {ps : List (Polynomial ℕ)} {q : Bool} {L : Set α} {V : α × List Bool → Bool}
-    (hV : ComputableInPolyTimeWithOracle O V (encPair enc encBits) encBool)
+    (hV : ComputableInPolyTimeWithOracle O V (encProd enc encBits) encBool)
     (hL : IsAlternatingVerifier enc q ps V L) :
     L ∈ PWithOracle O enc := by
   induction ps generalizing α q with

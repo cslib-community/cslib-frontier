@@ -16,11 +16,9 @@ import CslibFrontier.Computability.Complexity.FineGrained.CountingNativeEndpoint
 strong as the definitions of `Cslib.Complexity.ETH` and `Cslib.Complexity.SETH`. This file restates
 what the two theorems say with those definitions unfolded, and proves each restatement from the
 library theorem. The checks are definitional: `ETH` and `SETH` equal their restatements by
-`Iff.rfl`. A change to `ETH`, `SETH`, `DecidableInExpTime`, `DecidableInTimeO`, `ThreeSAT`, `KSAT`,
-`CNF.numVars`, `CNF.Satisfiable` or `encCNF` therefore makes this file fail to compile unless the
-new definition unfolds to the same statement, so the meaning of the two theorems cannot change
-unnoticed. The file is a strict `module` with plain imports, so it also fails when one of these
-definitions stops being exposed.
+`Iff.rfl`. These checks cover `ETH`, `SETH`, `DecidableInSubexpTime`, `DecidableInExpTime`,
+`DecidableInTimeO`, `ThreeSAT`, `KSAT`, `CNF.numVars`, `CNF.Satisfiable` and `encCNF`. The file is
+a strict `module` with plain imports, so the checks also require those definitions to be exposed.
 
 The restatement uses two notions from outside this file:
 
@@ -62,7 +60,7 @@ private def DecidableAtRate (k : ℕ) (r : ℝ) : Prop :=
 
 /-! ### The hypotheses are their restatements, definitionally -/
 
-example : Cslib.Complexity.ETH ↔ ∃ δ : ℝ, 0 < δ ∧ ¬DecidableAtRate 3 δ := Iff.rfl
+example : Cslib.Complexity.ETH ↔ ¬(∀ δ : ℝ, 0 < δ → DecidableAtRate 3 δ) := Iff.rfl
 
 example : Cslib.Complexity.SETH ↔ ∀ ε : ℝ, 0 < ε → ∃ k : ℕ, ¬DecidableAtRate k (1 - ε) := Iff.rfl
 
@@ -70,8 +68,8 @@ example : Cslib.Complexity.SETH ↔ ∀ ε : ℝ, 0 < ε → ∃ k : ℕ, ¬Deci
 
 /-- `¬ETH`, unfolded: for every `δ > 0`, 3SAT is decidable within time `2 ^ (δ * n)` times a
 polynomial in the length of the encoded formula. -/
-private theorem decidableAtRate_three (δ : ℝ) (hδ : 0 < δ) : DecidableAtRate 3 δ :=
-  of_not_not fun h => Cslib.Complexity.CountingNativeEndpoint.not_ETH ⟨δ, hδ, h⟩
+private theorem decidableAtRate_three : ∀ δ : ℝ, 0 < δ → DecidableAtRate 3 δ :=
+  of_not_not Cslib.Complexity.CountingNativeEndpoint.not_ETH
 
 /-- `¬SETH`, unfolded: for some `ε > 0` and every width `k`, `k`-SAT is decidable within time
 `2 ^ ((1 - ε) * n)` times a polynomial in the length of the encoded formula. -/

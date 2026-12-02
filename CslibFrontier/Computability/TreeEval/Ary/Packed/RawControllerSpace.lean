@@ -155,10 +155,8 @@ private theorem bankMap_inSpace :
     ComputableInSpace (fun q : BankPar × List ℕ => q.2.mapIdx (bankCell q.1))
       (encProd encBankPar (encList encNat)) (encList encNat) bankUpdateSpace := by
   let encIn := encProd encBankPar (encList encNat)
-  have hpar : ComputableInSpace Prod.fst (encProd encBankPar (encList encNat)) encBankPar
-      (fun q => (encProd encBankPar (encList encNat) q).length) := fst encBankPar (encList encNat)
-  have hlist : ComputableInSpace Prod.snd (encProd encBankPar (encList encNat)) (encList encNat)
-      (fun q => (encProd encBankPar (encList encNat) q).length) := snd encBankPar (encList encNat)
+  have hpar := fst encBankPar (encList encNat)
+  have hlist := snd encBankPar (encList encNat)
   have hinit : ComputableInSpace (fun _ : BankPar × List ℕ => (0, ([] : List ℕ)))
       encIn encBankAcc (fun q => (encIn q).length) := budget_const (0, [])
   have hstate (q : BankPar × List ℕ) (i : ℕ) (hi : i ≤ q.2.length) :
@@ -220,11 +218,9 @@ private theorem padding_inSpace :
       (encProd encBankPar (encList encNat)) encBool
       (fun q => (encProd encBankPar (encList encNat) q).length) := by
   let encIn := encProd encBankPar (encList encNat)
-  have hfst : ComputableInSpace Prod.fst (encProd encBankPar (encList encNat)) encBankPar
-      (fun q => (encProd encBankPar (encList encNat) q).length) := fst encBankPar (encList encNat)
-  have hpar := encBankParams_modulus_budget (encBankPar_params_budget hfst)
-  have hlist : ComputableInSpace Prod.snd (encProd encBankPar (encList encNat)) (encList encNat)
-      (fun q => (encProd encBankPar (encList encNat) q).length) := snd encBankPar (encList encNat)
+  have hpar := encBankParams_modulus_budget
+    (encBankPar_params_budget (fst encBankPar (encList encNat)))
+  have hlist := snd encBankPar (encList encNat)
   have hinit : ComputableInSpace (fun _ : BankPar × List ℕ => true) encIn encBool
       (fun q => (encIn q).length) := budget_const true
   have hstep : ComputableInSpace
@@ -274,9 +270,7 @@ private def checkedBankMap (q : BankPar × List ℕ) : List ℕ :=
 private theorem checkedBankMap_inSpace :
     ComputableInSpace checkedBankMap (encProd encBankPar (encList encNat)) (encList encNat)
       (fun q => (encProd encBankPar (encList encNat) q).length) := by
-  have hsnd : ComputableInSpace Prod.snd (encProd encBankPar (encList encNat)) (encList encNat)
-      (fun q => (encProd encBankPar (encList encNat) q).length) := snd encBankPar (encList encNat)
-  have h := padding_inSpace.ite bankMap_inSpace hsnd
+  have h := padding_inSpace.ite bankMap_inSpace (snd encBankPar (encList encNat))
   refine h.weaken ?_ |>.of_enc_eq fun _ => rfl
   refine .of_le_linear 8 8 fun q => ?_
   have hl := length_le_encProd_right encBankPar (encList encNat) q
