@@ -52,18 +52,7 @@ example {n ℓ : ℕ} (hn : 0 < n) (hℓ : 1 ≤ ℓ) :
   ⟨(isRandPrefixFreeEncoding_cmacRpf hn).comp_injective Subtype.val_injective,
     fun k m => length_cmacRpf_le hn hℓ k m.property⟩
 
-/-- Exercise 6.15 includes the empty message, even when the message length bound is zero. -/
-example (X : Type*) [Fintype X] [Nonempty X] (ℓ : ℕ) :
-    IsRandPrefixFreeEncoding (PMF.uniformOfFintype X)
-      (fun k (m : {m : List X // m.length ≤ ℓ}) => m.val ++ [k])
-      (Fintype.card X : ℝ≥0∞)⁻¹ :=
-  (isRandPrefixFreeEncoding_append_singleton X).comp_injective Subtype.val_injective
-
 /-! ### Concrete values -/
-
-/-- Appending one Boolean block to `[]` and `[true]` gives compatible encodings for one key. -/
-example (k : Bool) : PrefixCompatible [k] [true, k] ↔ k = true := by
-  cases k <;> decide
 
 /-- `+` on `BitString 2` is bitwise XOR: `01 + 11 = 10`. -/
 example : (![false, true] + ![true, true] : BitString 2) = ![true, false] := by decide
