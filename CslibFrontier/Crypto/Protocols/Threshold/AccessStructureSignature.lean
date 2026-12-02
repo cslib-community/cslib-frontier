@@ -214,12 +214,10 @@ variable [DecidableEq Party] [DecidableEq M] [Inhabited (Sigma PSig)]
 theorem eval_experiment (S : AccessSignatureScheme Party PK SK M PSig Sig)
     (A : AccessSignatureAdversary Party PK SK M PSig Sig) :
     ProbComp.eval (S.experiment A) =
-      (ProbComp.eval S.keyGen).bind fun keys =>
-        (ProbComp.eval ((A.forge (Prod.fst keys) fun i => Prod.snd keys i).runLogWith
-          (S.shareSigner (Prod.snd keys)))).map fun out =>
-            S.verify (Prod.fst keys) (Prod.fst (Prod.fst out)) (Prod.snd (Prod.fst out)) &&
-              S.fresh A.corrupt (Prod.fst (Prod.fst out)) (Prod.snd (Prod.fst out))
-                (Prod.snd out) := by
+      (ProbComp.eval S.keyGen).bind fun ⟨pk, sk⟩ =>
+        (ProbComp.eval ((A.forge pk fun i => sk i).runLogWith
+          (S.shareSigner sk))).map fun ⟨⟨m, σ⟩, log⟩ =>
+            S.verify pk m σ && S.fresh A.corrupt m σ log := by
   simp only [experiment, ProbComp.eval_bind, ProbComp.eval_pure]
   rfl
 
