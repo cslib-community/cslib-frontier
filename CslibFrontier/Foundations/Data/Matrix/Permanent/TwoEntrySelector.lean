@@ -70,16 +70,16 @@ private def kept (s : Finset (Fin 2)) : List (Fin 3) :=
 private theorem kept_spec : ∀ s : Finset (Fin 2),
     (kept s).Nodup ∧ ∀ i, i ∈ kept s ↔ i ∉ s.map port := by decide +kernel
 
-private theorem port_sets : ∀ s : Finset (Fin 2),
-    s = ∅ ∨ s = {0} ∨ s = {1} ∨ s = {0, 1} := by decide +kernel
-
 private theorem minors (t : R) (O I : Finset (Fin 2)) :
     permOnList (block t) (kept O) (kept I) =
       permOnList (1 : Matrix (Fin 3) (Fin 3) R) (kept O) (kept I) +
         if I = ∅ ∧ O = ∅ then 2 * t else 0 := by
-  rcases port_sets O with rfl | rfl | rfl | rfl <;>
-    rcases port_sets I with rfl | rfl | rfl | rfl <;>
-    simp [kept, block, permOnList, Matrix.one_apply, Matrix.of_apply, List.erase_cons]
+  have empty (s : Finset (Fin 2)) : s = ∅ ↔ 0 ∉ s ∧ 1 ∉ s := by
+    simp [Finset.eq_empty_iff_forall_notMem, Fin.forall_fin_two]
+  by_cases ho₀ : 0 ∈ O <;> by_cases ho₁ : 1 ∈ O <;>
+    by_cases hi₀ : 0 ∈ I <;> by_cases hi₁ : 1 ∈ I <;>
+    simp [empty, kept, ho₀, ho₁, hi₀, hi₁, block, permOnList, Matrix.one_apply, Matrix.of_apply,
+      List.erase_cons]
   ring
 
 /-- Compare the port minors with those of the identity block, keeping the exterior fixed. -/
