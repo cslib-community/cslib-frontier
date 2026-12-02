@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Languages.Probabilistic.Basic
-import CslibFrontier.Probability.PMF.Bool
+public import CslibFrontier.Crypto.Game.Inversion
 
 /-!
 # Lamport Hash-Chain Authentication (S/KEY) and TESLA Broadcast Authentication
@@ -20,37 +19,37 @@ IEEE S&P 2000 / IEEE/ACM Transactions on Networking 2002) over an arbitrary tran
 `f : H → H`.
 
 Both protocols authenticate future tokens or disclosed keys backward along a one-way chain
-`chain f seed k := f^[k] seed` anchored at `anchor f seed n := chain f seed n`:
-* **Stateful S/KEY verifier (`VerifierState H`):** maintains the latest accepted token `current`
-  and step counter `step`, advancing either one step (`verifyNext` / `advanceNext` /
-  `authenticateSeq`) or across lost tokens (`verifySkip` / `advanceSkip`).
+`otp f seed n i := f^[n - i] seed` anchored at `otp f seed n 0 = f^[n] seed`:
+* **Stateful S/KEY verifier (`VerifierState H`):** maintains the latest accepted token `current`,
+  consumed step count `step`, and chain length bound `limit`, advancing one step (`verifyNext` /
+  `advanceNext` / `authenticateSeq`) or checking skipped tokens (`verifySkip`).
 * **Anti-replay and orbit acyclicity (`ChainAcyclic`):** any prefix without collisions rejects
   replays of previously consumed tokens or the current anchor once `n - i' + skip` stays within the
-  acyclic bound; conversely, short cycles permit replay even when `f` is injective.
-* **Preimage reductions:** any accepted skip token (`skip ≥ 1`) immediately yields a one-step
-  `f`-preimage `f^[skip - 1] tok` of `st.current`, lifting pointwise to a `PMF`/`ProbComp`
-  inequality (`pmf_map_verifySkip_le_preimage`, `probComp_verifySkip_le_preimage`).
+  acyclic bound; conversely, short cycles permit replay both for injective maps whose orbit returns
+  to the seed and for non-injective maps entering a cycle after step `0`.
+* **Preimage reductions (`preimage_of_verifySkip`, `probComp_verifySkip_le_inversionExperiment`):**
+  any accepted skip token (`skip ≥ 1`) immediately yields a one-step `f`-preimage `f^[skip - 1] tok`
+  of `st.current`, lifting for `s < n` over any `ProbComp` seed sampler to a reduction into
+  `Cslib.Crypto.inversionExperiment`.
 * **TESLA delayed key disclosure (`Packet M T`, `teslaAuthenticate`):** buffers packets arriving
   strictly before `discloseTime pkt.interval` (`teslaBufferOk`) and verifies disclosed keys
-  backward against `(anchorInterval, anchorVal)` (`teslaVerifyKey`), yielding a sharp security
-  dichotomy (`tesla_forgery_dichotomy`): any accepted pre-disclosure packet yields either a valid
-  MAC tag under the undisclosed honest interval key `otp f seed n pkt.interval` or a strict
-  second-preimage collision against an honest link of the chain.
+  backward against `(anchorInterval, anchorVal)` (`teslaVerifyKey`), yielding a sharp dichotomy
+  (`tesla_forgery_dichotomy`): any accepted pre-disclosure packet yields either a valid MAC tag
+  under the undisclosed honest interval key `otp f seed n pkt.interval` or a strict second-preimage
+  collision against an honest link of the chain (so injective chains force key binding,
+  `tesla_of_injective`).
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.HashChainAuth.chain`,
-  `Cslib.Crypto.Protocols.HashChainAuth.anchor`,
-  `Cslib.Crypto.Protocols.HashChainAuth.otp`: hash-chain iterates `f^[k] seed`, root commitment
-  `f^[n] seed`, and `i`-th one-time token `f^[n - i] seed`.
+* `Cslib.Crypto.Protocols.HashChainAuth.otp`: `i`-th one-time token `f^[n - i] seed` (`i = 0`
+  gives the root commitment `f^[n] seed`).
 * `Cslib.Crypto.Protocols.HashChainAuth.VerifierState`,
   `Cslib.Crypto.Protocols.HashChainAuth.initState`,
   `Cslib.Crypto.Protocols.HashChainAuth.verifyNext`,
   `Cslib.Crypto.Protocols.HashChainAuth.advanceNext`,
   `Cslib.Crypto.Protocols.HashChainAuth.verifySkip`,
-  `Cslib.Crypto.Protocols.HashChainAuth.advanceSkip`,
-  `Cslib.Crypto.Protocols.HashChainAuth.authenticateSeq`: stateful single-step, multi-skip, and
-  sequential S/KEY verification.
+  `Cslib.Crypto.Protocols.HashChainAuth.authenticateSeq`: stateful step-bounded single-step,
+  multi-skip, and sequential S/KEY verification.
 * `Cslib.Crypto.Protocols.HashChainAuth.ChainAcyclic`: absence of collisions on `{0, ..., m}`.
 * `Cslib.Crypto.Protocols.HashChainAuth.Packet`,
   `Cslib.Crypto.Protocols.HashChainAuth.teslaMakePacket`,
@@ -64,19 +63,20 @@ Both protocols authenticate future tokens or disclosed keys backward along a one
 
 * `Cslib.Crypto.Protocols.HashChainAuth.verifyNext_otp`,
   `Cslib.Crypto.Protocols.HashChainAuth.verifySkip_otp`,
-  `Cslib.Crypto.Protocols.HashChainAuth.authenticateSeq_otp`: completeness for single-step,
-  multi-skip, and `N`-step sequences walking `anchor f seed n` down to `seed`.
+  `Cslib.Crypto.Protocols.HashChainAuth.authenticateSeq_otp`,
+  `Cslib.Crypto.Protocols.HashChainAuth.authenticateSeq_step_le_limit`: completeness for
+  single-step, multi-skip, and `N`-step sequences walking `initState f seed n` down to
+  `⟨seed, n, n⟩`, and preservation of the `step ≤ limit` invariant.
 * `Cslib.Crypto.Protocols.HashChainAuth.not_verifySkip_replay`: acyclicity up to `n - i' + skip`
-  strictly rejects replays of consumed tokens and the anchor (`i' ≤ s ≤ n`).
+  strictly rejects replays of consumed tokens and the anchor (`i' ≤ s`).
 * `Cslib.Crypto.Protocols.HashChainAuth.preimage_of_verifySkip`,
-  `Cslib.Crypto.Protocols.HashChainAuth.pmf_map_verifySkip_le_preimage`,
-  `Cslib.Crypto.Protocols.HashChainAuth.probComp_verifySkip_le_preimage`: deterministic and
-  randomized `ProbComp` reductions from `verifySkip` forgery to one-step `f`-preimage inversion.
+  `Cslib.Crypto.Protocols.HashChainAuth.probComp_verifySkip_le_inversionExperiment`: deterministic
+  one-step preimage extraction and seed-sampled `ProbComp` reduction to `inversionExperiment`.
 * `Cslib.Crypto.Protocols.HashChainAuth.teslaAuthenticate_makePacket`,
   `Cslib.Crypto.Protocols.HashChainAuth.tesla_forgery_dichotomy`,
-  `Cslib.Crypto.Protocols.HashChainAuth.tesla_of_injective`,
-  `Cslib.Crypto.Protocols.HashChainAuth.tesla_late_packet_rejected`: TESLA completeness, exact
-  MAC-vs-collision forgery dichotomy, injective-chain unforgeability, and late-packet rejection.
+  `Cslib.Crypto.Protocols.HashChainAuth.tesla_of_injective`: TESLA completeness, exact
+  MAC-vs-collision forgery dichotomy, and key binding for injective chains (`k = otp f seed n
+  pkt.interval`, hence `mac (otp ...) msg = tag`).
 
 ## Scope
 
@@ -84,11 +84,12 @@ Both protocols authenticate future tokens or disclosed keys backward along a one
   and `Cslib.Crypto.repeatedIterateExperiment` (asymptotic multi-chain inversion games).
 * Computational one-wayness / collision resistance of `f`, existential EUF-CMA MAC games, clock
   synchronization drift tolerances, and PPT machine encodings are out of scope.
-* Anti-replay of the root anchor or skipped tokens with `skip > i'` applies `f` past iterate `n`,
-  so `not_verifySkip_replay` requires acyclicity up to `n - i' + skip` rather than `n` alone (a
-  cycle entered at step `n + 1`, even for bijective `f`, permits anchor replay). Late TESLA
-  packets arriving at `discloseTime pkt.interval ≤ arrivalTime` fail `teslaBufferOk`, whereas
-  dropping that timing check allows arbitrary post-disclosure forgery.
+* Anti-replay of consumed tokens or the root anchor applies `f` past iterate `n`, so
+  `not_verifySkip_replay` requires acyclicity up to `n - i' + skip` rather than `n` alone:
+  bijective/injective maps with a short cycle permit replay once `n - i' + skip` wraps around the
+  cycle, while non-injective maps can enter a cycle strictly past the seed after `n` steps and
+  immediately permit replay. Late TESLA packets with `discloseTime pkt.interval ≤ arrivalTime`
+  fail `teslaBufferOk`, whereas dropping that timing check allows post-disclosure forgery.
 -/
 
 public section
@@ -101,54 +102,39 @@ section ChainsAndSKey
 
 variable {H : Type*}
 
-/-- `k`-th hash-chain iterate `f^[k] seed` forward from `seed`. -/
-@[expose] def chain (f : H → H) (seed : H) (k : ℕ) : H :=
-  f^[k] seed
-
-/-- Trusted root commitment `anchor f seed n = f^[n] seed` for a length-`n` chain. -/
-@[expose] def anchor (f : H → H) (seed : H) (n : ℕ) : H :=
-  chain f seed n
-
-/-- `i`-th S/KEY one-time password `f^[n - i] seed` (`1 ≤ i ≤ n`, with `i = 0` giving
-`anchor f seed n`). -/
+/-- `i`-th S/KEY one-time password `f^[n - i] seed` (`1 ≤ i ≤ n`, with `i = 0` giving the root
+anchor `f^[n] seed`). -/
 @[expose] def otp (f : H → H) (seed : H) (n i : ℕ) : H :=
-  chain f seed (n - i)
+  f^[n - i] seed
 
-/-- Stateful S/KEY verifier state holding the last accepted token `current` and consumed step count
-`step`. -/
+/-- Stateful S/KEY verifier state holding the last accepted token `current`, consumed step count
+`step`, and maximum chain bound `limit`. -/
 @[ext] structure VerifierState (H : Type*) where
-  /-- Current trusted hash-chain value (initially the commitment `anchor`). -/
+  /-- Current trusted hash-chain value (initially the commitment `otp f seed n 0`). -/
   current : H
   /-- Number of authentication steps consumed so far. -/
   step : ℕ
+  /-- Maximum number of authentication steps permitted on this chain (`step ≤ limit`). -/
+  limit : ℕ
+  deriving DecidableEq
 
-instance [DecidableEq H] : DecidableEq (VerifierState H)
-  | ⟨c₁, s₁⟩, ⟨c₂, s₂⟩ =>
-      if hc : c₁ = c₂ then
-        if hs : s₁ = s₂ then isTrue (by cases hc; cases hs; rfl)
-        else isFalse fun h => hs (congrArg VerifierState.step h)
-      else isFalse fun h => hc (congrArg VerifierState.current h)
-
-/-- Initial verifier state anchored at `anchor f seed n` with `step = 0`. -/
+/-- Initial verifier state anchored at `otp f seed n 0` with `step = 0` and `limit = n`. -/
 @[expose] def initState (f : H → H) (seed : H) (n : ℕ) : VerifierState H :=
-  ⟨anchor f seed n, 0⟩
+  ⟨otp f seed n 0, 0, n⟩
 
-/-- Single-step S/KEY verification checking `f tok = st.current`. -/
+/-- Single-step S/KEY verification checking `st.step + 1 ≤ st.limit` and `f tok = st.current`. -/
 @[expose] def verifyNext [DecidableEq H] (f : H → H) (st : VerifierState H) (tok : H) : Bool :=
-  decide (f tok = st.current)
+  decide (st.step + 1 ≤ st.limit ∧ f tok = st.current)
 
 /-- Advance the verifier state by one accepted token. -/
 @[expose] def advanceNext (tok : H) (st : VerifierState H) : VerifierState H :=
-  ⟨tok, st.step + 1⟩
+  ⟨tok, st.step + 1, st.limit⟩
 
-/-- Multi-skip S/KEY verification checking `0 < skip` and `f^[skip] tok = st.current`. -/
+/-- Multi-skip S/KEY verification checking `0 < skip`, `st.step + skip ≤ st.limit`, and
+`f^[skip] tok = st.current`. -/
 @[expose] def verifySkip [DecidableEq H] (f : H → H) (st : VerifierState H) (skip : ℕ)
     (tok : H) : Bool :=
-  decide (0 < skip ∧ f^[skip] tok = st.current)
-
-/-- Advance the verifier state across `skip` authentication steps. -/
-@[expose] def advanceSkip (skip : ℕ) (tok : H) (st : VerifierState H) : VerifierState H :=
-  ⟨tok, st.step + skip⟩
+  decide (0 < skip ∧ st.step + skip ≤ st.limit ∧ f^[skip] tok = st.current)
 
 /-- Run a sequence of single-step S/KEY tokens starting from `st`, returning `none` if any check
 fails. -/
@@ -158,35 +144,35 @@ fails. -/
   | tok :: rest =>
       if verifyNext f st tok then authenticateSeq f (advanceNext tok st) rest else none
 
-/-- Prefix acyclicity up to `m`: distinct indices `a < b ≤ m` never collide along the chain. -/
+/-- Prefix acyclicity up to `m`: distinct indices `a < b ≤ m` never collide along `f^[·] seed`. -/
 @[expose] def ChainAcyclic (f : H → H) (seed : H) (m : ℕ) : Prop :=
-  ∀ ⦃a b : ℕ⦄, a < b → b ≤ m → chain f seed a ≠ chain f seed b
+  ∀ ⦃a b : ℕ⦄, a < b → b ≤ m → f^[a] seed ≠ f^[b] seed
 
 /-- Single-step S/KEY completeness: token `otp f seed n (s + 1)` passes `verifyNext` from state
-`⟨otp f seed n s, s⟩` whenever `s < n`. -/
+`⟨otp f seed n s, s, n⟩` whenever `s < n`. -/
 theorem verifyNext_otp [DecidableEq H] (f : H → H) (seed : H) {n s : ℕ} (hs : s < n) :
-    verifyNext f ⟨otp f seed n s, s⟩ (otp f seed n (s + 1)) = true := by
+    verifyNext f ⟨otp f seed n s, s, n⟩ (otp f seed n (s + 1)) = true := by
   have heq : (n - (s + 1)).succ = n - s := by omega
-  simp only [verifyNext, decide_eq_true_eq, otp, chain, ← Function.iterate_succ_apply' f]
-  exact congrArg (fun k => f^[k] seed) heq
+  simp only [verifyNext, decide_eq_true_eq, otp, ← Function.iterate_succ_apply' f]
+  exact ⟨hs, congrArg (fun k => f^[k] seed) heq⟩
 
 /-- Multi-skip S/KEY completeness: token `otp f seed n (s + skip)` passes `verifySkip` with
-`0 < skip` from `⟨otp f seed n s, s⟩` whenever `s + skip ≤ n`. -/
+`0 < skip` from `⟨otp f seed n s, s, n⟩` whenever `s + skip ≤ n`. -/
 theorem verifySkip_otp [DecidableEq H] (f : H → H) (seed : H) {n s skip : ℕ} (hpos : 0 < skip)
     (hle : s + skip ≤ n) :
-    verifySkip f ⟨otp f seed n s, s⟩ skip (otp f seed n (s + skip)) = true := by
+    verifySkip f ⟨otp f seed n s, s, n⟩ skip (otp f seed n (s + skip)) = true := by
   have heq : skip + (n - (s + skip)) = n - s := by omega
-  simp only [verifySkip, decide_eq_true_eq, otp, chain, ← Function.iterate_add_apply f, heq]
-  exact ⟨hpos, trivial⟩
+  simp only [verifySkip, decide_eq_true_eq, otp, ← Function.iterate_add_apply f, heq]
+  exact ⟨hpos, hle, trivial⟩
 
 /-- Inductive multi-step S/KEY completeness: authenticating `N` consecutive tokens starting after
-step `s` (`s + N ≤ n`) advances `⟨otp f seed n s, s⟩` to `⟨otp f seed n (s + N), s + N⟩` (in
-particular from `initState f seed n` down to `⟨seed, n⟩` when `s = 0, N = n`). -/
+step `s` (`s + N ≤ n`) advances `⟨otp f seed n s, s, n⟩` to `⟨otp f seed n (s + N), s + N, n⟩`
+(walking `initState f seed n` down to `⟨seed, n, n⟩` when `s = 0, N = n`). -/
 theorem authenticateSeq_otp [DecidableEq H] (f : H → H) (seed : H) (n : ℕ) :
     ∀ N s : ℕ, s + N ≤ n →
-      authenticateSeq f ⟨otp f seed n s, s⟩
+      authenticateSeq f ⟨otp f seed n s, s, n⟩
           ((List.range N).map fun k => otp f seed n (s + k + 1)) =
-        some ⟨otp f seed n (s + N), s + N⟩
+        some ⟨otp f seed n (s + N), s + N, n⟩
   | 0, s, _ => by simp [authenticateSeq]
   | N + 1, s, hle => by
     have hstep := verifyNext_otp f seed (n := n) (s := s) (by omega)
@@ -202,19 +188,41 @@ theorem authenticateSeq_otp [DecidableEq H] (f : H → H) (seed : H) (n : ℕ) :
     rw [show s + (N + 1) = s + 1 + N by omega]
     exact hih
 
+/-- Sequential S/KEY authentication advances `step` by `toks.length` while preserving `limit` and
+the `step ≤ limit` invariant. -/
+theorem authenticateSeq_step_le_limit [DecidableEq H] (f : H → H) :
+    ∀ (toks : List H) (st st' : VerifierState H),
+      st.step ≤ st.limit → authenticateSeq f st toks = some st' →
+        st'.step = st.step + toks.length ∧ st'.step ≤ st'.limit ∧ st'.limit = st.limit
+  | [], st, st', hle, heq => by
+    simp only [authenticateSeq, Option.some.injEq] at heq
+    subst heq
+    simp [hle]
+  | tok :: rest, st, st', hle, heq => by
+    simp only [authenticateSeq] at heq
+    split_ifs at heq with hstep
+    · have hok : st.step + 1 ≤ st.limit :=
+        (by simpa [verifyNext] using hstep : st.step + 1 ≤ st.limit ∧ f tok = st.current).left
+      obtain ⟨hsum, hlim, hkeep⟩ :=
+        authenticateSeq_step_le_limit f rest (advanceNext tok st) st' hok heq
+      refine ⟨?_, hlim, hkeep⟩
+      dsimp only [advanceNext] at hsum
+      simp only [List.length_cons]
+      omega
+
 /-- Anti-replay under chain acyclicity: if the chain from `seed` has no cycle up to index `m` with
 `n - i' + skip ≤ m`, replaying any already-consumed token or root anchor `otp f seed n i'`
-(`i' ≤ s ≤ n`) is strictly rejected by `verifySkip`. -/
+(`i' ≤ s`) is strictly rejected by `verifySkip`. -/
 theorem not_verifySkip_replay [DecidableEq H] (f : H → H) (seed : H) {n m s i' skip : ℕ}
-    (hi' : i' ≤ s) (hs : s ≤ n) (hm : n - i' + skip ≤ m) (hacyc : ChainAcyclic f seed m) :
-    verifySkip f ⟨otp f seed n s, s⟩ skip (otp f seed n i') = false := by
+    (hi' : i' ≤ s) (hm : n - i' + skip ≤ m) (hacyc : ChainAcyclic f seed m) :
+    verifySkip f ⟨otp f seed n s, s, n⟩ skip (otp f seed n i') = false := by
   refine Bool.eq_false_iff.mpr fun hacc => ?_
   rw [verifySkip, decide_eq_true_eq] at hacc
-  obtain ⟨hpos, heq⟩ := hacc
+  obtain ⟨hpos, _, heq⟩ := hacc
   have hlt : n - s < skip + (n - i') := by omega
   have hbm : skip + (n - i') ≤ m := by omega
-  have hcol : chain f seed (n - s) = chain f seed (skip + (n - i')) := by
-    rw [chain, chain, Function.iterate_add_apply]
+  have hcol : f^[n - s] seed = f^[skip + (n - i')] seed := by
+    rw [Function.iterate_add_apply]
     exact heq.symm
   exact hacyc hlt hbm hcol
 
@@ -222,38 +230,47 @@ end ChainsAndSKey
 
 section PreimageReduction
 
-variable {H : Type}
-
 /-- Every accepting `verifySkip` token directly yields a one-step preimage `f^[skip - 1] tok` of
 `st.current` under `f` (together with `0 < skip`). -/
-theorem preimage_of_verifySkip [DecidableEq H] (f : H → H) (st : VerifierState H) (skip : ℕ)
-    (tok : H) (hacc : verifySkip f st skip tok = true) :
+theorem preimage_of_verifySkip {H : Type*} [DecidableEq H] (f : H → H) (st : VerifierState H)
+    (skip : ℕ) (tok : H) (hacc : verifySkip f st skip tok = true) :
     0 < skip ∧ f (f^[skip - 1] tok) = st.current := by
   rw [verifySkip, decide_eq_true_eq] at hacc
-  obtain ⟨hpos, heq⟩ := hacc
+  obtain ⟨hpos, _, heq⟩ := hacc
   have hsub : (skip - 1).succ = skip := by omega
   refine ⟨hpos, ?_⟩
   rw [← Function.iterate_succ_apply' f (skip - 1), hsub]
   exact heq
 
-/-- Distributional reduction from `verifySkip` forgery to one-step `f`-preimage inversion. -/
-theorem pmf_map_verifySkip_le_preimage [DecidableEq H] (f : H → H) (st : VerifierState H)
-    (skip : ℕ) (p : PMF H) :
-    (p.map fun tok => verifySkip f st skip tok) true ≤
-      ((p.map (f^[skip - 1])).map fun w => decide (f w = st.current)) true := by
-  rw [PMF.map_comp]
-  exact Cslib.Probability.PMF.map_true_mono p fun tok _ hacc =>
-    decide_eq_true (preimage_of_verifySkip f st skip tok hacc).right
-
-/-- Randomized `ProbComp` preimage reduction: any `ProbComp H` forger's `verifySkip` acceptance
-probability is bounded above by wrapping its output in `f^[skip - 1]` for one-step `f`-inversion
-of `st.current`. -/
-theorem probComp_verifySkip_le_preimage [DecidableEq H] (f : H → H) (st : VerifierState H)
-    (skip : ℕ) (A : ProbComp H) :
-    (ProbComp.eval (verifySkip f st skip <$> A)) true ≤
-      (ProbComp.eval ((fun w => decide (f w = st.current)) <$> (f^[skip - 1] <$> A))) true := by
-  rw [ProbComp.eval_map, ProbComp.eval_map, ProbComp.eval_map]
-  exact pmf_map_verifySkip_le_preimage f st skip (ProbComp.eval A)
+/-- Seed-sampled `ProbComp` preimage reduction: any randomized skip adversary given
+`⟨otp f seed n s, s, n⟩` (`s < n`) reduces its `verifySkip` acceptance probability to
+`Cslib.Crypto.inversionExperiment` on the `(n - s - 1)`-th iterate of `seedSample`. -/
+theorem probComp_verifySkip_le_inversionExperiment {H : Type} [DecidableEq H]
+    (seedSample : ProbComp H) (f : H → H) {n s : ℕ} (hs : s < n)
+    (A : VerifierState H → ProbComp (ℕ × H)) :
+    (ProbComp.eval do
+      let seed ← seedSample
+      let p ← A ⟨otp f seed n s, s, n⟩
+      return verifySkip f ⟨otp f seed n s, s, n⟩ p.fst p.snd) true ≤
+    (ProbComp.eval (inversionExperiment (f^[n - s - 1] <$> seedSample) f fun y => do
+      let p ← A ⟨y, s, n⟩
+      return f^[p.fst - 1] p.snd)) true := by
+  have hsucc (seed : H) : f (f^[n - s - 1] seed) = otp f seed n s := by
+    have heq : (n - s - 1).succ = n - s := by omega
+    rw [← Function.iterate_succ_apply' f (n - s - 1), heq, otp]
+  rw [ProbComp.eval_inversionExperiment, inversionExperiment_eq_bind_map,
+    ProbComp.eval_map, PMF.bind_map, ProbComp.eval_bind, PMF.bind_apply, PMF.bind_apply]
+  refine tsum_le_tsum fun seed => mul_le_mul_of_nonneg_left ?_ zero_le
+  simp only [Function.comp_apply, ProbComp.eval_bind, ProbComp.eval_pure, hsucc seed]
+  rw [PMF.map_bind]
+  simp only [PMF.pure_map, PMF.bind_apply, PMF.pure_apply]
+  refine tsum_le_tsum fun p => mul_le_mul_of_nonneg_left ?_ zero_le
+  split_ifs with h1 h2
+  · exact le_rfl
+  · exact absurd (beq_iff_eq.mpr
+      (preimage_of_verifySkip f ⟨otp f seed n s, s, n⟩ p.fst p.snd h1.symm).right).symm h2
+  · exact zero_le_one
+  · exact le_rfl
 
 end PreimageReduction
 
@@ -269,15 +286,7 @@ variable {H M T : Type*}
   msg : M
   /-- MAC tag `mac k_i msg`. -/
   tag : T
-
-instance [DecidableEq M] [DecidableEq T] : DecidableEq (Packet M T)
-  | ⟨i₁, m₁, t₁⟩, ⟨i₂, m₂, t₂⟩ =>
-      if hi : i₁ = i₂ then
-        if hm : m₁ = m₂ then
-          if ht : t₁ = t₂ then isTrue (by cases hi; cases hm; cases ht; rfl)
-          else isFalse fun h => ht (congrArg Packet.tag h)
-        else isFalse fun h => hm (congrArg Packet.msg h)
-      else isFalse fun h => hi (congrArg Packet.interval h)
+  deriving DecidableEq
 
 /-- Construct a TESLA packet for interval `interval`, key `key`, and payload `msg`. -/
 @[expose] def teslaMakePacket (mac : H → M → T) (interval : ℕ) (key : H) (msg : M) :
@@ -329,7 +338,7 @@ theorem teslaAuthenticate_makePacket [DecidableEq H] [DecidableEq T] (f : H → 
   have heq : interval - j + (n - interval) = n - j := by omega
   simp only [teslaAuthenticate, teslaBufferOk, teslaVerifyKey, teslaMakePacket, Bool.and_eq_true]
   refine ⟨⟨decide_eq_true htime, decide_eq_true ⟨hj, ?_⟩⟩, decide_eq_true trivial⟩
-  simp only [otp, chain]
+  simp only [otp]
   rw [← Function.iterate_add_apply f, heq]
 
 /-- Exact TESLA security dichotomy: any packet authenticated before its key-disclosure time against
@@ -361,33 +370,34 @@ theorem tesla_forgery_dichotomy [DecidableEq H] [DecidableEq T] (f : H → H) (m
       exact hchain
     · have hexp : pkt.interval - j + (n - pkt.interval) = n - j := by omega
       have hdiff : f^[pkt.interval - j] k = f^[pkt.interval - j] (otp f seed n pkt.interval) := by
-        rw [otp, chain, ← Function.iterate_add_apply f, hexp]
+        rw [otp, ← Function.iterate_add_apply f, hexp]
         exact hchain
       obtain ⟨m, hm, hne, hcol⟩ := iterate_collision_of_ne f (pkt.interval - j) k
         (otp f seed n pkt.interval) hk hdiff
       have hstep1 : m + (n - pkt.interval) = n - (pkt.interval - m) := by omega
       have hstep2 : (n - (pkt.interval - m)).succ = n - (pkt.interval - m - 1) := by omega
       refine ⟨m, hm, ?_, ?_⟩
-      · simpa only [otp, chain, ← Function.iterate_add_apply f, hstep1] using hne
-      · rw [hcol, otp, chain, otp, chain, ← Function.iterate_add_apply f, hstep1,
+      · simpa only [otp, ← Function.iterate_add_apply f, hstep1] using hne
+      · rw [hcol, otp, otp, ← Function.iterate_add_apply f, hstep1,
           ← Function.iterate_succ_apply' f, hstep2]
 
-/-- On an injective hash map `f`, no second-preimage collision exists, so any accepted
-pre-disclosure TESLA packet carries a genuine MAC tag under the honest undisclosed key. -/
+/-- Key binding for injective chains: when `f` is injective, any accepted pre-disclosure TESLA
+packet forces the disclosed key `k` to equal `otp f seed n pkt.interval`, so `pkt.tag` verifies
+under that honest undisclosed key. -/
 theorem tesla_of_injective [DecidableEq H] [DecidableEq T] (f : H → H) (hinj : Function.Injective f)
     (mac : H → M → T) (discloseTime : ℕ → ℕ) (seed : H) {n j arrivalTime : ℕ}
     (pkt : Packet M T) (k : H) (hle : pkt.interval ≤ n)
     (hauth : teslaAuthenticate f mac discloseTime j (otp f seed n j) arrivalTime pkt k = true) :
     arrivalTime < discloseTime pkt.interval ∧ j < pkt.interval ∧
-      mac (otp f seed n pkt.interval) pkt.msg = pkt.tag := by
-  obtain ⟨⟨htime, hj⟩, hbranch⟩ :=
-    tesla_forgery_dichotomy f mac discloseTime seed pkt k hle hauth
-  refine ⟨htime, hj, ?_⟩
-  rcases hbranch with hmac | ⟨_, _, m, _, hne, hcol⟩
-  · exact hmac
-  · refine absurd (hinj ?_) hne
-    have hadd : (n - (pkt.interval - m)).succ = n - (pkt.interval - m - 1) := by omega
-    rw [hcol, otp, chain, otp, chain, ← Function.iterate_succ_apply' f, hadd]
+      k = otp f seed n pkt.interval ∧ mac (otp f seed n pkt.interval) pkt.msg = pkt.tag := by
+  simp only [teslaAuthenticate, teslaBufferOk, teslaVerifyKey, Bool.and_eq_true,
+    decide_eq_true_eq] at hauth
+  obtain ⟨⟨htime, hj, hchain⟩, hmac⟩ := hauth
+  have hexp : pkt.interval - j + (n - pkt.interval) = n - j := by omega
+  have hk : k = otp f seed n pkt.interval := (hinj.iterate (pkt.interval - j)) (by
+    rw [otp, ← Function.iterate_add_apply f, hexp]
+    exact hchain)
+  exact ⟨htime, hj, hk, hk ▸ hmac⟩
 
 /-- Late-packet rejection: any TESLA packet arriving at or after key disclosure fails
 authentication regardless of key or tag validity. -/
