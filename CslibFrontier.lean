@@ -8817,6 +8817,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSeedChec
 public import CslibFrontier.Computability.MCSP.PartialHardness.Seeded
 public import CslibFrontier.Computability.Distributed.ConcurrentObjects.Linearizability.Register
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.BorderCover
+public import CslibFrontier.Crypto.Protocols.NybergRueppelSig
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.AllCharacteristics
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps
 public import CslibFrontier.Foundations.Data.Finset.Finpartition
