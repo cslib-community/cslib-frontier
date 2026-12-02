@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
@@ -15,9 +15,8 @@ import Mathlib.Tactic.NormNum.Prime
 
 Exercises `Cslib.Crypto.Protocols.AdaptorSig` over `ZMod 7`, `ZMod 11`, `ZMod 11 × ZMod 11`,
 and composite `ZMod 6`: pre-sign / pre-verify / adapt / verify / extract round-trips, reverse
-adaptation, cross-module atomic-swap transfer, fixed-challenge SHVZK and adapted-vs-fresh `PMF`
-equality, and negative boundaries (wrong witness, tampered `sHat`, mismatched nonce, `g = 0`
-degeneracy, and `ZMod 6` non-unique extraction).
+adaptation, cross-module atomic-swap transfer, and negative boundaries (wrong witness, tampered
+`sHat`, mismatched nonce, `g = 0` degeneracy, and `ZMod 6` non-unique extraction).
 -/
 
 public section
@@ -25,8 +24,6 @@ public section
 namespace CslibFrontierTests.Crypto.AdaptorSig
 
 open Cslib.Crypto.Protocols.AdaptorSig
-open Cslib.Probability
-open scoped ENNReal
 
 /-- Proof that `11` is prime. -/
 theorem prime11 : Nat.Prime 11 := by norm_num
@@ -82,60 +79,37 @@ theorem prime11 : Nat.Prime 11 := by norm_num
 reverse adaptation `adaptEquiv`, and negative boundaries (wrong witness, tampered `sHat`,
 mismatched nonce). -/
 example :
-    preVerifyBool g7 H7 ((3 : ZMod 7) • g7) 2 (t7 • g7) ps7 = true ∧
-      verifyBool g7 H7 ((3 : ZMod 7) • g7) 2 sig7 = true ∧
+    preVerify g7 H7 ((3 : ZMod 7) • g7) 2 (t7 • g7) ps7 ∧
+      verify g7 H7 ((3 : ZMod 7) • g7) 2 sig7 ∧
       extract ps7 sig7 = t7 ∧
       (adaptEquiv g7 t7).symm sig7 = ps7 ∧
-      preVerifyBool g7 H7 ((3 : ZMod 7) • g7) 2 (t7 • g7) ((adaptEquiv g7 t7).symm sig7) =
-        true ∧
-      verifyBool g7 H7 ((3 : ZMod 7) • g7) 2 (adapt g7 ps7 6) = false ∧
-      preVerifyBool g7 H7 ((3 : ZMod 7) • g7) 2 (t7 • g7) ⟨ps7.R, ps7.sHat + 1⟩ = false ∧
-      verifyBool g7 H7 ((3 : ZMod 7) • g7) 2 (schnorrSign g7 H7 3 2 1) = true ∧
+      preVerify g7 H7 ((3 : ZMod 7) • g7) 2 (t7 • g7) ((adaptEquiv g7 t7).symm sig7) ∧
+      ¬ verify g7 H7 ((3 : ZMod 7) • g7) 2 (adapt g7 ps7 6) ∧
+      ¬ preVerify g7 H7 ((3 : ZMod 7) • g7) 2 (t7 • g7) ⟨ps7.R, ps7.sHat + 1⟩ ∧
+      verify g7 H7 ((3 : ZMod 7) • g7) 2 (schnorrSign g7 H7 3 2 1) ∧
       extract ps7 (schnorrSign g7 H7 3 2 1) ≠ t7 := by
   decide
 
 /-! ### Cross-chain atomic swap (`ZMod 11` ↔ `ZMod 11 × ZMod 11`) -/
 
-/-- Executable `decide` round-trip for cross-module atomic swap across distinct groups,
-generators, keys, hashes, and messages. -/
-example :
-    preVerifyBool (2 : ZMod 11) H11 ((4 : ZMod 11) • 2) 1 ((5 : ZMod 11) • 2) psSwapA = true ∧
-      preVerifyBool g11B H11Pair ((6 : ZMod 11) • g11B) 9 ((5 : ZMod 11) • g11B) psSwapB = true ∧
-      verifyBool g11B H11Pair ((6 : ZMod 11) • g11B) 9 sigSwapB = true ∧
-      extract psSwapB sigSwapB = 5 ∧
-      verifyBool (2 : ZMod 11) H11 ((4 : ZMod 11) • 2) 1
-        (adapt (2 : ZMod 11) psSwapA (extract psSwapB sigSwapB)) = true := by
-  decide
-
-/-- Cross-chain atomic swap theorem instantiated via `atomicSwap_extract_and_adapt`. -/
+/-- Cross-module atomic swap across distinct groups, generators, keys, hashes, and messages, via
+`atomicSwap_extract_and_adapt` from executable checks of both pre-signatures and the settled
+signature. -/
 theorem atomicSwap_zmod11_cross_module :
     extract psSwapB sigSwapB = 5 ∧
       verify (2 : ZMod 11) H11 ((4 : ZMod 11) • 2) 1
         (adapt (2 : ZMod 11) psSwapA (extract psSwapB sigSwapB)) := by
   have hgB : g11B ≠ (0, 0) := by decide
   have hpsA : preVerify (2 : ZMod 11) H11 ((4 : ZMod 11) • 2) 1 ((5 : ZMod 11) • 2) psSwapA := by
-    rw [← preVerifyBool_eq_true_iff]
     decide
   have hpsB :
       preVerify g11B H11Pair ((6 : ZMod 11) • g11B) 9 ((5 : ZMod 11) • g11B) psSwapB := by
-    rw [← preVerifyBool_eq_true_iff]
     decide
   have hsigB : verify g11B H11Pair ((6 : ZMod 11) • g11B) 9 sigSwapB := by
-    rw [← verifyBool_eq_true_iff]
     decide
   have hRB : sigSwapB.R = psSwapB.R + (5 : ZMod 11) • g11B := by decide
   have hf : Fact (Nat.Prime 11) := ⟨prime11⟩
   exact atomicSwap_extract_and_adapt hgB hpsA hpsB hsigB hRB
-
-/-! ### `PMF` SHVZK and adapted-signature unlinkability -/
-
-/-- Instantiation of fixed-challenge SHVZK over `ZMod 7` and adapted-vs-fresh `PMF`
-unlinkability over `ZMod 11`. -/
-theorem adaptor_pmf_shvzk_and_unlinkability :
-    preSignAtProb g7 (3 : ZMod 7) 4 = preSimAtProb g7 ((3 : ZMod 7) • g7) (4 : ZMod 7) ∧
-      preSignAdaptProb (2 : ZMod 11) H11 4 1 5 = schnorrSignProb (2 : ZMod 11) H11 4 1 :=
-  ⟨preSignAtProb_eq_preSimAtProb g7 (3 : ZMod 7) 4,
-    preSignAdaptProb_eq_schnorrSignProb (2 : ZMod 11) H11 4 1 5⟩
 
 /-! ### Negative boundaries: `g = 0` degeneracy and composite `ZMod 6` zero divisors -/
 
@@ -150,8 +124,8 @@ theorem adaptor_pmf_shvzk_and_unlinkability :
 /-- Degenerate `g = 0` boundary over `ZMod 7`: any `t` adapts cleanly while witness scalar
 extraction fails uniqueness (`2 ≠ 5` both verify with identical adapted nonce). -/
 example :
-    preVerifyBool (0 : ZMod 7) H7 ((3 : ZMod 7) • 0) 2 ((5 : ZMod 7) • 0) ps0 = true ∧
-      verifyBool (0 : ZMod 7) H7 ((3 : ZMod 7) • 0) 2 sig0 = true ∧
+    preVerify (0 : ZMod 7) H7 ((3 : ZMod 7) • 0) 2 ((5 : ZMod 7) • 0) ps0 ∧
+      verify (0 : ZMod 7) H7 ((3 : ZMod 7) • 0) 2 sig0 ∧
       sig0.R = ps0.R + (5 : ZMod 7) • (0 : ZMod 7) ∧
       extract ps0 sig0 ≠ 5 := by
   decide
@@ -169,8 +143,8 @@ for `T = 5 • 2` with matching adapted nonce, refuting unique witness extractio
 prime. -/
 example :
     (2 : ZMod 6) ≠ 0 ∧
-      preVerifyBool (2 : ZMod 6) H6 ((1 : ZMod 6) • 2) 0 ((5 : ZMod 6) • 2) ps6 = true ∧
-      verifyBool (2 : ZMod 6) H6 ((1 : ZMod 6) • 2) 0 sig6 = true ∧
+      preVerify (2 : ZMod 6) H6 ((1 : ZMod 6) • 2) 0 ((5 : ZMod 6) • 2) ps6 ∧
+      verify (2 : ZMod 6) H6 ((1 : ZMod 6) • 2) 0 sig6 ∧
       sig6.R = ps6.R + (5 : ZMod 6) • (2 : ZMod 6) ∧
       extract ps6 sig6 • (2 : ZMod 6) = (5 : ZMod 6) • 2 ∧
       extract ps6 sig6 ≠ 5 := by

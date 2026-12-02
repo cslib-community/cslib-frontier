@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import Cslib.Probability.PMF
 public import Mathlib.Algebra.Field.ZMod
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.Uniform
 
 /-!
@@ -26,18 +25,14 @@ over an additive `ZMod q`-module `G` with base point `g : G` and explicit challe
 * `Cslib.Crypto.Protocols.AdaptorSig.SchnorrSig`,
   `Cslib.Crypto.Protocols.AdaptorSig.PreSig`: standard Schnorr signature and adaptor pre-signature
   structures with computable equality.
-* `Cslib.Crypto.Protocols.AdaptorSig.schnorrSign`, `Cslib.Crypto.Protocols.AdaptorSig.verify`,
-  `Cslib.Crypto.Protocols.AdaptorSig.verifyBool`: standard Schnorr signing and verification.
+* `Cslib.Crypto.Protocols.AdaptorSig.schnorrSign`, `Cslib.Crypto.Protocols.AdaptorSig.verify`:
+  standard Schnorr signing and verification.
 * `Cslib.Crypto.Protocols.AdaptorSig.preSign`, `Cslib.Crypto.Protocols.AdaptorSig.preVerify`,
-  `Cslib.Crypto.Protocols.AdaptorSig.preVerifyBool`, `Cslib.Crypto.Protocols.AdaptorSig.adapt`,
-  `Cslib.Crypto.Protocols.AdaptorSig.extract`, `Cslib.Crypto.Protocols.AdaptorSig.adaptEquiv`:
-  pre-signing, pre-verification, witness adaptation, witness extraction, and equivalence.
-* `Cslib.Crypto.Protocols.AdaptorSig.preSignAt`,
-  `Cslib.Crypto.Protocols.AdaptorSig.preSimAt`,
-  `Cslib.Crypto.Protocols.AdaptorSig.preSignAtProb`,
-  `Cslib.Crypto.Protocols.AdaptorSig.preSimAtProb`,
-  `Cslib.Crypto.Protocols.AdaptorSig.preSignAdaptProb`,
-  `Cslib.Crypto.Protocols.AdaptorSig.schnorrSignProb`: fixed-challenge and adapted-signature
+  `Cslib.Crypto.Protocols.AdaptorSig.adapt`, `Cslib.Crypto.Protocols.AdaptorSig.extract`,
+  `Cslib.Crypto.Protocols.AdaptorSig.adaptEquiv`: pre-signing, pre-verification, witness
+  adaptation, witness extraction, and equivalence.
+* `Cslib.Crypto.Protocols.AdaptorSig.preSignAdaptProb`,
+  `Cslib.Crypto.Protocols.AdaptorSig.schnorrSignProb`: adapted-signature and fresh-signature
   `PMF` distributions.
 
 ## Main results
@@ -45,22 +40,24 @@ over an additive `ZMod q`-module `G` with base point `g : G` and explicit challe
 * `Cslib.Crypto.Protocols.AdaptorSig.preVerify_preSign`,
   `Cslib.Crypto.Protocols.AdaptorSig.verify_adapt_of_preVerify`: pre-signature correctness and
   adaptor completeness from any valid pre-signature.
-* `Cslib.Crypto.Protocols.AdaptorSig.extract_adapt`,
-  `Cslib.Crypto.Protocols.AdaptorSig.extract_smul_eq_of_verify`,
+* `Cslib.Crypto.Protocols.AdaptorSig.extract_smul_eq_of_verify`,
   `Cslib.Crypto.Protocols.AdaptorSig.extract_eq_of_verify`: exact witness extraction.
 * `Cslib.Crypto.Protocols.AdaptorSig.preVerify_of_verify_sub`: reverse adaptation from a valid
   signature.
 * `Cslib.Crypto.Protocols.AdaptorSig.atomicSwap_extract_and_adapt`: cross-chain atomic-swap
   witness transfer across two independent Schnorr chains.
-* `Cslib.Crypto.Protocols.AdaptorSig.preSignAtProb_eq_preSimAtProb`,
-  `Cslib.Crypto.Protocols.AdaptorSig.preSignAdaptProb_eq_schnorrSignProb`: fixed-challenge SHVZK
-  and exact marginal unlinkability of adapted signatures from standard Schnorr signatures.
+* `Cslib.Crypto.Protocols.AdaptorSig.preSignAdaptProb_eq_schnorrSignProb`: exact marginal
+  unlinkability of adapted signatures from standard Schnorr signatures.
 
 ## Scope
 
-Purely algebraic and finite-`PMF` formalization over additive `ZMod q`-modules `G`. Computational
-unforgeability, arbitrary-adversary witness extractability, random-oracle rewinding (forking lemma),
-and full atomic-swap UC security are out of scope.
+Purely algebraic and finite-`PMF` formalization over additive `ZMod q`-modules `G`: the file
+formalizes the standard additive Schnorr adaptor-signature algebra. No section, figure, or theorem
+numbers of Poelstra (2017) or Aumayr et al. (EUROCRYPT 2021) are cited, and the definitions are not
+a line-by-line rendering of either source. Computational unforgeability, arbitrary-adversary
+witness extractability, random-oracle rewinding (forking lemma), and full atomic-swap UC security
+are out of scope. The fixed-challenge zero-knowledge simulation of the underlying Schnorr protocol
+is `Cslib.Crypto.Protocols.SigmaProtocol.schnorr_specialHVZK` and is not repeated here.
 
 ## References
 
@@ -147,17 +144,6 @@ instance instDecidableVerify [DecidableEq G] (g : G) (H : G → G → M → ZMod
     (sig : SchnorrSig G q) : Decidable (verify g H pk m sig) :=
   inferInstanceAs (Decidable (sig.s • g = sig.R + H pk sig.R m • pk))
 
-/-- Computable Boolean standard Schnorr verifier. -/
-@[expose] def verifyBool [DecidableEq G] (g : G) (H : G → G → M → ZMod q) (pk : G) (m : M)
-    (sig : SchnorrSig G q) : Bool :=
-  decide (sig.s • g = sig.R + H pk sig.R m • pk)
-
-/-- `verifyBool` holds if and only if `verify` holds. -/
-theorem verifyBool_eq_true_iff [DecidableEq G] (g : G) (H : G → G → M → ZMod q) (pk : G) (m : M)
-    (sig : SchnorrSig G q) :
-    verifyBool g H pk m sig = true ↔ verify g H pk m sig := by
-  simp only [verifyBool, verify, decide_eq_true_eq]
-
 /-- Schnorr adaptor pre-signing under statement point `T`, secret key `sk`, message `m`, and
 nonce `r`. -/
 @[expose] def preSign (g : G) (H : G → G → M → ZMod q) (sk : ZMod q) (m : M) (T : G)
@@ -174,17 +160,6 @@ nonce `r`. -/
 instance instDecidablePreVerify [DecidableEq G] (g : G) (H : G → G → M → ZMod q) (pk : G) (m : M)
     (T : G) (ps : PreSig G q) : Decidable (preVerify g H pk m T ps) :=
   inferInstanceAs (Decidable (ps.sHat • g = ps.R + H pk (ps.R + T) m • pk))
-
-/-- Computable Boolean Schnorr adaptor pre-verifier. -/
-@[expose] def preVerifyBool [DecidableEq G] (g : G) (H : G → G → M → ZMod q) (pk : G) (m : M)
-    (T : G) (ps : PreSig G q) : Bool :=
-  decide (ps.sHat • g = ps.R + H pk (ps.R + T) m • pk)
-
-/-- `preVerifyBool` holds if and only if `preVerify` holds. -/
-theorem preVerifyBool_eq_true_iff [DecidableEq G] (g : G) (H : G → G → M → ZMod q) (pk : G)
-    (m : M) (T : G) (ps : PreSig G q) :
-    preVerifyBool g H pk m T ps = true ↔ preVerify g H pk m T ps := by
-  simp only [preVerifyBool, preVerify, decide_eq_true_eq]
 
 /-- Adapt a pre-signature `ps` with secret witness `t : ZMod q` (for statement `T = t • g`). -/
 @[expose] def adapt (g : G) (ps : PreSig G q) (t : ZMod q) : SchnorrSig G q :=
@@ -206,14 +181,6 @@ theorem preVerifyBool_eq_true_iff [DecidableEq G] (g : G) (H : G → G → M →
     ext
     · simp only [adapt, sub_add_cancel]
     · simp only [adapt, sub_add_cancel]
-
-/-- Explicit-challenge pre-signature transcript `(r • g, r + c * sk)`. -/
-@[expose] def preSignAt (g : G) (sk c r : ZMod q) : PreSig G q :=
-  ⟨r • g, r + c * sk⟩
-
-/-- Explicit-challenge zero-knowledge pre-signature simulator `(sHat • g - c • pk, sHat)`. -/
-@[expose] def preSimAt (g : G) (pk : G) (c sHat : ZMod q) : PreSig G q :=
-  ⟨sHat • g - c • pk, sHat⟩
 
 end Operations
 
@@ -268,15 +235,8 @@ theorem extract_eq_of_verify [Fact q.Prime] {g : G} (hg : g ≠ 0) {H : G → G 
     {pk : G} {m : M} {t : ZMod q} {ps : PreSig G q} {sig : SchnorrSig G q}
     (hpre : preVerify g H pk m (t • g) ps) (hsig : verify g H pk m sig)
     (hR : sig.R = ps.R + t • g) :
-    extract ps sig = t := by
-  have hsmul : (extract ps sig - t) • g = 0 := by
-    rw [sub_smul, extract_smul_eq_of_verify hpre hsig hR, sub_self]
-  by_contra hne
-  have hsub : extract ps sig - t ≠ 0 := sub_ne_zero.mpr hne
-  exact hg (by
-    calc g = (extract ps sig - t)⁻¹ • ((extract ps sig - t) • g) := by
-          rw [smul_smul, inv_mul_cancel₀ hsub, one_smul]
-      _ = 0 := by rw [hsmul, smul_zero])
+    extract ps sig = t :=
+  smul_left_injective (ZMod q) hg (extract_smul_eq_of_verify hpre hsig hR)
 
 /-- Two-party cross-chain atomic-swap transfer: given Alice's pre-signature `psA` on chain `(G₁,
 g₁, H₁, pkA, mA)` and Bob's pre-signature `psB` on chain `(G₂, g₂, H₂, pkB, mB)` both locked to
@@ -305,25 +265,6 @@ end Algebra
 section Probabilistic
 
 variable {q : ℕ} [NeZero q] {G M : Type*} [AddCommGroup G] [Module (ZMod q) G]
-
-/-- Distribution of fixed-challenge pre-signatures `preSignAt g sk c r` for uniform `r`. -/
-@[expose] noncomputable def preSignAtProb (g : G) (sk c : ZMod q) : PMF (PreSig G q) :=
-  (PMF.uniformOfFintype (ZMod q)).map (preSignAt g sk c)
-
-/-- Distribution of fixed-challenge simulated pre-signatures `preSimAt g pk c sHat` for uniform
-`sHat`. -/
-@[expose] noncomputable def preSimAtProb (g : G) (pk : G) (c : ZMod q) : PMF (PreSig G q) :=
-  (PMF.uniformOfFintype (ZMod q)).map (preSimAt g pk c)
-
-/-- Exact fixed-challenge SHVZK of `preSignAt`: `preSignAtProb` and `preSimAtProb` are identical
-`PMF` distributions for `pk = sk • g`. -/
-theorem preSignAtProb_eq_preSimAtProb (g : G) (sk c : ZMod q) :
-    preSignAtProb g sk c = preSimAtProb g (sk • g) c := by
-  rw [preSignAtProb, preSimAtProb]
-  conv_rhs => rw [← Cslib.Probability.PMF.uniformOfFintype_map_add_right (c * sk), PMF.map_comp]
-  congr 1
-  funext r
-  simp only [Function.comp_apply, preSignAt, preSimAt, add_smul, mul_smul, add_sub_cancel_right]
 
 /-- Distribution of adapted signatures `adapt g (preSign g H sk m (t • g) r) t` for uniform
 `r : ZMod q`. -/
