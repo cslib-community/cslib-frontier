@@ -897,7 +897,8 @@ namespace FreqBand
 @[expose] def memRat (B : FreqBand) (ω : ℚ) : Bool :=
   decide (B.lo ≤ |ω|) && B.hi.all fun b => decide (|ω| ≤ b)
 
-private theorem mem_of_memRat {B : FreqBand} {ω : ℚ} (h : B.memRat ω = true) :
+/-- **Soundness of `memRat`**: an accepted rational frequency lies in the band. -/
+theorem mem_of_memRat {B : FreqBand} {ω : ℚ} (h : B.memRat ω = true) :
     B.Mem (ω : ℝ) := by
   simp only [memRat, Bool.and_eq_true, decide_eq_true_eq, Option.all_eq_true] at h
   obtain ⟨h1, h2⟩ := h
