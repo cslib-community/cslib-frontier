@@ -68,9 +68,9 @@ theorem fastDelete_afterDel_reloc_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_m
   set lIdx := fs.liveSliceIdx b
   set omIdx := fs.overmarsSliceIdx b
   set rIdx := fs.rebSliceIdx b
-  set slices1 := fastDeleteLiveSlice n_max b loc_del fp_live_u fs
-  set slices2 := fastDeleteOvermarsSlice n_max b loc_del fp_live_u fs slices1
-  set slices3 := fastDeleteRebuildSlice n_max b loc_del
+  set slices1 := fastDeleteLiveSlice n_max b st_del fp_live_u fs
+  set slices2 := fastDeleteOvermarsSlice n_max b loc_del st_del fp_live_u fs slices1
+  set slices3 := fastDeleteRebuildSlice n_max b loc_del st_del
     (fpOfSalt c U n_max θ.2 fs.rebCandSalt u) fs rebActiveB slices2
   set fs1 : FastState := { fs with buf := buf1, slices := slices3 }
   have hfs1_eq : fastDeleteRemove c U n_max θ fs u b loc_del = fs1 := rfl

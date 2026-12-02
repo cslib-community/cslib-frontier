@@ -60,13 +60,13 @@ theorem fastDelete_afterDel_last_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_ma
   set lIdx := fs.liveSliceIdx b
   set omIdx := fs.overmarsSliceIdx b
   set rIdx := fs.rebSliceIdx b
-  set slices1 := fastDeleteLiveSlice n_max b loc_del fp_live_u fs
-  set slices2 := fastDeleteOvermarsSlice n_max b loc_del fp_live_u fs slices1
+  set slices1 := fastDeleteLiveSlice n_max b st_del fp_live_u fs
+  set slices2 := fastDeleteOvermarsSlice n_max b loc_del st_del fp_live_u fs slices1
   set rebActiveB : Bool :=
     decide (fs.rebStage = 2 ∧ fs.dirtyIdx < fs.dirtyCount ∧
       fs.dirtyBuckets fs.dirtyIdx = b ∧ fs.rebCandSalt < sMaxWhp c n_max ∧
       fs.rebCollision = 0)
-  set slices3 := fastDeleteRebuildSlice n_max b loc_del
+  set slices3 := fastDeleteRebuildSlice n_max b loc_del st_del
     (fpOfSalt c U n_max θ.2 fs.rebCandSalt u) fs rebActiveB slices2
   set fs1_loc : FastState := { fs with buf := buf1, slices := slices3 }
   have hfs1_eq : fastDeleteRemove c U n_max θ fs u b loc_del = fs1_loc := rfl

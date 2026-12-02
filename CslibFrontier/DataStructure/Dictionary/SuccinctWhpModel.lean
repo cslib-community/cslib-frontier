@@ -585,28 +585,27 @@ slice. -/
   epochTickRollover n_max (epochTickStage c U n_max θ fs)
 
 /-- Delete a fingerprint from the live slice if the coordinate is stored there. -/
-@[expose] def fastDeleteLiveSlice (n_max b loc fp : ℕ) (fs : FastState) :
+@[expose] def fastDeleteLiveSlice (n_max b tag fp : ℕ) (fs : FastState) :
     ℕ → BTreeSlice :=
-  if inLiveTree fs.rebStage fs.oldEp (fs.rebDoneFlag b) (fs.locState b loc) then
+  if inLiveTree fs.rebStage fs.oldEp (fs.rebDoneFlag b) tag then
     Function.update fs.slices (fs.liveSliceIdx b)
       (btreeDelete (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
         (fs.slices (fs.liveSliceIdx b)) fp)
   else fs.slices
 
 /-- Delete the fingerprint from the Overmars slice if its scan has copied the live coordinate. -/
-@[expose] def fastDeleteOvermarsSlice (n_max b loc fp : ℕ) (fs : FastState)
+@[expose] def fastDeleteOvermarsSlice (n_max b loc tag fp : ℕ) (fs : FastState)
     (slices : ℕ → BTreeSlice) : ℕ → BTreeSlice :=
   if fs.overmarsActive b = 1 ∧ loc < fs.overmarsCursor b ∧
-      inLiveTree fs.rebStage fs.oldEp (fs.rebDoneFlag b) (fs.locState b loc) then
+      inLiveTree fs.rebStage fs.oldEp (fs.rebDoneFlag b) tag then
     Function.update slices (fs.overmarsSliceIdx b)
       (btreeDelete (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
         (slices (fs.overmarsSliceIdx b)) fp)
   else slices
 
 /-- Delete the candidate fingerprint if the epoch rebuild has scanned the coordinate. -/
-@[expose] def fastDeleteRebuildSlice (n_max b loc fp : ℕ) (fs : FastState)
+@[expose] def fastDeleteRebuildSlice (n_max b loc tag fp : ℕ) (fs : FastState)
     (rebActive : Bool) (slices : ℕ → BTreeSlice) : ℕ → BTreeSlice :=
-  let tag := fs.locState b loc
   if rebActive && decide (loc < fs.rebScanCursor ∧ (tag = 1 ∨ tag = 2 + fs.oldEp)) then
     Function.update slices (fs.rebSliceIdx b)
       (btreeDelete (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
@@ -625,8 +624,8 @@ slice. -/
     else if st_del = 3 then
       Function.update fs.buf 1 (bufDelete (cTabWhp c) (bCharWhp n_max) (fs.buf 1) rKey_u)
     else fs.buf
-  let live := fastDeleteLiveSlice n_max b loc_del fp_live_u fs
-  let overmars := fastDeleteOvermarsSlice n_max b loc_del fp_live_u fs live
+  let live := fastDeleteLiveSlice n_max b st_del fp_live_u fs
+  let overmars := fastDeleteOvermarsSlice n_max b loc_del st_del fp_live_u fs live
   let rebActiveB : Bool :=
     decide (fs.rebStage = 2 ∧ fs.dirtyIdx < fs.dirtyCount ∧
       fs.dirtyBuckets fs.dirtyIdx = b ∧ fs.rebCandSalt < sMaxWhp c n_max ∧
@@ -634,7 +633,7 @@ slice. -/
   let fp_cand := fpOfSalt c U n_max θ.2 fs.rebCandSalt u
   { fs with
     buf := buf1
-    slices := fastDeleteRebuildSlice n_max b loc_del fp_cand fs rebActiveB overmars }
+    slices := fastDeleteRebuildSlice n_max b loc_del st_del fp_cand fs rebActiveB overmars }
 
 /-- Redirect the live slice's fingerprint to the coordinate filled by the terminal item. -/
 @[expose] def fastDeleteMoveLiveSlice (n_max b loc_del loc_last fp : ℕ) (fs : FastState) :

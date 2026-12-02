@@ -133,8 +133,8 @@ private theorem delRemCoreGenProg_fastStep {c U V w n_max base b loc_del : ℕ}
       else if st_del = 3 then
         Function.update fs.buf 1 (bufDelete (cTabWhp c) (bCharWhp n_max) (fs.buf 1) rKey_u)
       else fs.buf
-    let slices1 := fastDeleteLiveSlice n_max b loc_del fp_live_u fs
-    let slices2 := fastDeleteOvermarsSlice n_max b loc_del fp_live_u fs slices1
+    let slices1 := fastDeleteLiveSlice n_max b st_del fp_live_u fs
+    let slices2 := fastDeleteOvermarsSlice n_max b loc_del st_del fp_live_u fs slices1
     let fs_o : FastState := { fs with buf := buf1, slices := slices2 }
     let prog := delRemCoreGenProg
       ((((mkWhpCoreParams c U V w n_max, base), b), loc_del), (st_del, (rKey_u, fp_live_u)))
@@ -174,7 +174,7 @@ private theorem delRemCoreGenProg_fastStep {c U V w n_max base b loc_del : ℕ}
     (hv.roles_valid b hb).1 hlic_le hv_l hfp_lt hst1.2.1 hst1.2.2.1 (st_del := st_del) (s := s1)
   set s2 := (Memory.spec 0).clientState s1
     (delRemLiveGenProg (((cp, base), b), (st_del, fp_live_u)))
-  set slices1 := fastDeleteLiveSlice n_max b loc_del fp_live_u fs
+  set slices1 := fastDeleteLiveSlice n_max b st_del fp_live_u fs
   set fs_l : FastState := { fs_b with slices := slices1 }
   have hom_fn2 : fs_l.overmarsActive b = 1 →
       fs_l.overmarsInsCount b ≤ 8 * (slabScale n_max) ^ 12 ∧
