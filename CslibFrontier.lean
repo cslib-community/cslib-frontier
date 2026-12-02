@@ -10629,6 +10629,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Permanent
 public import CslibFrontier.Foundations.Data.Nat.ChineseRemainder
 public import CslibFrontier.GameTheory.Strategic.SinkEquilibrium
 public import CslibFrontier.Computability.Complexity.Problems.Graph.SpanningTrees
+public import CslibFrontier.Crypto.Primitives.AuthCodes
 public import CslibFrontier.Algorithms.Lean.CDCL.Phase
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Count
 public import CslibFrontier.Algorithms.WordRAM.Quicksort.StackInvariant
