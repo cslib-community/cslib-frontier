@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 public import CslibFrontier.Init
 
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.ExtendBlock
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
@@ -236,18 +237,6 @@ private theorem FinMatroid.sum_nonloop_extCount {E : Type*} [Fintype E] [Decidab
   exact (sum_subtype_of_zero _ _ fun u hu => M.extCount_of_loop r hu A).symm
 
 /-! ### 2. Symmetric Quadratic Form, Connected Rational Laplacian, and Contraction Matrix -/
-
-/-- A bilinear form vanishing off the range of an injective reindexing `e` restricts along `e`. -/
-private lemma dotProduct_submatrix_mulVec {ι κ : Type*} [Fintype ι] [Fintype κ] {e : ι → κ}
-    (he : e.Injective) (A : Matrix κ κ ℚ)
-    (hA : ∀ i j, i ∉ Set.range e ∨ j ∉ Set.range e → A i j = 0) (v w : κ → ℚ) :
-    (v ∘ e) ⬝ᵥ (A.submatrix e e *ᵥ (w ∘ e)) = v ⬝ᵥ (A *ᵥ w) := by
-  refine Fintype.sum_of_injective e he _ _ (fun i hi => ?_) fun i => ?_
-  · simp [mulVec, dotProduct, hA i _ (Or.inl hi)]
-  · simp only [mulVec, dotProduct, submatrix_apply, Function.comp_apply]
-    congr 1
-    exact Fintype.sum_of_injective e he _ _ (fun j hj => by simp [hA _ j (Or.inr hj)])
-      fun _ => rfl
 
 private lemma dotProduct_mulVec_comm {ι : Type*} [Fintype ι] {M : Matrix ι ι ℚ}
     (hsym : M.IsSymm) (v w : ι → ℚ) :
@@ -798,19 +787,19 @@ private theorem dotProduct_matroidMat_contract {E : Type*} [Fintype E] [Decidabl
     (v w : E ⊕ Unit → ℚ) :
     restrictVec u v ⬝ᵥ (matroidMat (M.contract u hu) (k - 1) *ᵥ restrictVec u w) =
       v ⬝ᵥ (pullMat M k u *ᵥ w) := by
-  have hres : ∀ x : E ⊕ Unit → ℚ, restrictVec u x = x ∘ Sum.map Subtype.val id := fun x => by
+  let e : { e : E // e ≠ u } ⊕ Unit → E ⊕ Unit := Sum.map Subtype.val id
+  have he : Function.Injective e :=
+    Sum.map_injective.mpr ⟨Subtype.val_injective, Function.injective_id⟩
+  have hres : ∀ x : E ⊕ Unit → ℚ, restrictVec u x = x ∘ e := fun x => by
     funext i; rcases i with _ | ⟨⟩ <;> rfl
-  have hmat : matroidMat (M.contract u hu) (k - 1) =
-      (pullMat M k u).submatrix (Sum.map Subtype.val id) (Sum.map Subtype.val id) := by
-    ext i j; exact matroidMat_contract M hk u hu i j
-  have hrange : ∀ i ∉ Set.range (Sum.map Subtype.val id : { e : E // e ≠ u } ⊕ Unit → _),
-      i = Sum.inl u := by
+  have hmat : (pullMat M k u).submatrix e e = matroidMat (M.contract u hu) (k - 1) := by
+    ext i j; exact (matroidMat_contract M hk u hu i j).symm
+  have hrange : ∀ i ∉ Set.range e, i = Sum.inl u := by
     rintro (x | ⟨⟩) hi
     · by_contra hx; exact hi ⟨Sum.inl ⟨x, fun h => hx (h ▸ rfl)⟩, rfl⟩
     · exact absurd ⟨Sum.inr (), rfl⟩ hi
-  rw [hres, hres, hmat]
-  refine dotProduct_submatrix_mulVec
-    (Sum.map_injective.mpr ⟨Subtype.val_injective, Function.injective_id⟩) _ ?_ v w
+  rw [hres, hres]
+  refine (dotProduct_mulVec_eq_of_submatrix he he hmat ?_ v w).symm
   rintro i j (hi | hj)
   · rw [hrange i hi]; rcases j with _ | ⟨⟩ <;> simp [pullMat, FinMatroid.extCount]
   · rw [hrange j hj]; rcases i with _ | ⟨⟩ <;> simp [pullMat, FinMatroid.extCount]

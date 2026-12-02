@@ -283,11 +283,7 @@ theorem dotProduct_mulVec_self_eq_of_submatrix {S : Type*} [CommSemiring S] [Fin
     [Fintype κ] [Fintype κ'] {R : Matrix κ κ' S} {M : Matrix ι ι S} {f : κ → ι} {g : κ' → ι}
     (hf : Function.Injective f) (hg : Function.Injective g) (hMR : M.submatrix f g = R)
     (hM : ∀ i j, i ∉ Set.range f ∨ j ∉ Set.range g → M i j = 0) (v : ι → S) :
-    v ⬝ᵥ M *ᵥ v = (v ∘ f) ⬝ᵥ R *ᵥ (v ∘ g) := by
-  simp only [dotProduct, mulVec, Function.comp_apply]
-  refine (Fintype.sum_of_injective f hf _ _ (fun i hi => by simp [hM i _ (Or.inl hi)])
-    fun a => congrArg (v (f a) * ·) ?_).symm
-  exact Fintype.sum_of_injective g hg _ _ (fun j hj => by simp [hM _ j (Or.inr hj)])
-    fun b => by rw [← hMR, submatrix_apply]
+    v ⬝ᵥ M *ᵥ v = (v ∘ f) ⬝ᵥ R *ᵥ (v ∘ g) :=
+  dotProduct_mulVec_eq_of_submatrix hf hg hMR hM v v
 
 end Matrix
