@@ -12,12 +12,12 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.Combinators
 /-!
 # The quantum UC execution
 
-The UC execution of `UC/Execution.lean`, with quantum machines (`QMachine`) in place of machines.
-Every participant has a register of wires, and every port may lend wires: a call of a protocol's
-party port `(i, x)` lends `LP κ (i, x)` wires of the environment, a call of its network port `q`
-lends `LN κ q` wires of the adversary, and a call of the adversary's port `a` lends `LAdv κ a` wires
-of the environment. A classical participant has no register and its ports lend nothing
-(`Protocol.toQ`, `ExecAdversary.toQ`, `Environment.toQ`).
+The UC execution of `CslibFrontier.Crypto.Protocols.UC.Execution`, with quantum machines
+(`QMachine`) in place of machines. Every participant has a register of wires, and every port may
+lend wires: a call of a protocol's party port `(i, x)` lends `LP κ (i, x)` wires of the environment,
+a call of its network port `q` lends `LN κ q` wires of the adversary, and a call of the adversary's
+port `a` lends `LAdv κ a` wires of the environment. A classical participant has no register and its
+ports lend nothing (`Protocol.toQ`, `ExecAdversary.toQ`, `Environment.toQ`).
 
 The execution is defined for every lending type. But a call lends an embedding of its lending type
 into the caller's register, and every register of an execution is finite (`Wires`), so a port whose
@@ -44,10 +44,10 @@ The environment holds the initial state: its wires start in a state `Z.init κ z
 which may depend on the input, and every machine's register starts in `|0⟩`.
 
 **Cost model.** Budgets (`QAdversary.PolyBounded`, `QEnvironmentOn.PolyBounded`) count calls, as
-in `UC/Execution.lean`: device operations, port calls and private samples. One device operation,
-whatever its unitary, is one call, so these budgets bound queries and calls, not time. A classical
-participant has its classical budgets (`Protocol.toQ_polyBounded`, `ExecAdversary.toQ_polyBounded`,
-`Environment.toQ_polyBounded`).
+in `CslibFrontier.Crypto.Protocols.UC.Execution`: device operations, port calls and private samples.
+One device operation, whatever its unitary, is one call, so these budgets bound queries and calls,
+not time. A classical participant has its classical budgets (`Protocol.toQ_polyBounded`,
+`ExecAdversary.toQ_polyBounded`, `Environment.toQ_polyBounded`).
 
 ## Main definitions
 

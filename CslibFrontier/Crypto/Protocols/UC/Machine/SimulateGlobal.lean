@@ -14,9 +14,9 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 /-!
 # The global-setup lifting as a substitution
 
-`liftNetWithG` of `UC/GlobalSetup.lean` is defined by interpretation. This file states it as a
-substitution of calls (`ProbOracleComp.simulate`), the form in which the lemmas of
-`UC/Machine/Simulate.lean` apply.
+`liftNetWithG` of `CslibFrontier.Crypto.Protocols.UC.GlobalSetup` is defined by interpretation. This
+file states it as a substitution of calls (`ProbOracleComp.simulate`), the form in which the lemmas
+of `CslibFrontier.Crypto.Protocols.UC.Machine.Simulate` apply.
 
 ## Main results
 

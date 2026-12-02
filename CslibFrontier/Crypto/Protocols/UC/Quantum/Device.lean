@@ -22,11 +22,11 @@ A quantum port of another machine is called with a query together with wires of 
 lent for the duration of the call (`QCall`). The lent wires may depend on the query: a call of
 the query `q` lends `L q` wires. The callee acts on them as its own wires `L q`.
 
-A quantum machine (`QMachine`, in `Quantum/Machine.lean`) is a `Machine` whose activations import
-`QPorts W L Q`. The only interpreter is the existing `ProbOracleComp.runWith`, against the device
-handler `qHandler`, which reuses the native `DeviceState.evolve` (with `place`) and
-`DeviceState.measure`. Machine registers start in `|0⟩`: `zeroExtend` appends fresh wires to a
-state.
+A quantum machine (`QMachine`, in `CslibFrontier.Crypto.Protocols.UC.Quantum.Machine`) is a
+`Machine` whose activations import `QPorts W L Q`. The only interpreter is the existing
+`ProbOracleComp.runWith`, against the device handler `qHandler`, which reuses the native
+`DeviceState.evolve` (with `place`) and `DeviceState.measure`. Machine registers start in `|0⟩`:
+`zeroExtend` appends fresh wires to a state.
 
 **Cost model.** Every device operation is one call, whatever its unitary. The budgets built on
 these ports therefore bound calls, not time: they are query- and call-bounded notions.

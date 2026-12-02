@@ -65,7 +65,7 @@ caller and the machine is placed in a finite register (`Wires`), the machine's w
   composition, as `Machine.link_comp` and `Machine.run_comp`.
 * `QMachine.IsBounded.host`, `QMachine.isQueryBounded_host_runFrom`,
   `QMachine.isQueryBounded_host_link`, `QMachine.IsBounded.comp`: budgets of the hosted machine and
-  of compositions, as those of `UC/Linking.lean`.
+  of compositions, as those of `CslibFrontier.Crypto.Protocols.UC.Linking`.
 * `QMachine.isBounded_ofMachine`: a classical machine has its classical budgets.
 -/
 
@@ -336,8 +336,9 @@ abbrev below (P : QMachine OP LI I LJ J) (OA : Type) {L V : Type}
     | .inr ⟨j, f⟩ => fun s =>
         ProbOracleComp.simulate (wireMap (innerWires ρ f)) ((P.handle j).run s)
 
-/-- A device call of the outer activation acts on its wires `compWires.trans ρ`. -/
-@[simp] theorem below_handle_inl (P : QMachine OP LI I LJ J) (OA : Type) {L V : Type}
+/-- A device call of the outer activation acts on its wires `compWires.trans ρ`. Not `@[simp]`:
+`simp` proves it by unfolding `below`. -/
+theorem below_handle_inl (P : QMachine OP LI I LJ J) (OA : Type) {L V : Type}
     (ρ : (OA ⊕ OP) ⊕ L ↪ V) (op : QOp (OA ⊕ L)) (s : P.State) :
     ((P.below OA ρ).handle (.inl op)).run s = (fun a => (a, s)) <$>
       ProbOracleComp.query (spec := QPorts V LI I) (.inl (op.map (compWires.trans ρ))) :=
@@ -971,14 +972,15 @@ end RunComp
 
 /-! ### Budgets
 
-The budgets of the hosted machine and of compositions, as those of `UC/Linking.lean`. As in
-`Machine.IsBounded`, every call counts: device operations, port calls and private samples
-(`OracleComp.IsQueryBounded`). A device call of the caller passes through a hosted machine as one
-call, so a machine with budget `t`, hosted below a caller, is a `Machine` with budget `t + 1`
-(`QMachine.IsBounded.host`, the twin of `Machine.isBounded_liftRight`), and a call of a program run
-against it costs at most `t + 1` calls, as a call against a classical machine does
-(`QMachine.isQueryBounded_host_runFrom`, the twin of `Machine.isQueryBounded_runFrom`). A classical
-machine has its classical budgets (`QMachine.isBounded_ofMachine`). -/
+The budgets of the hosted machine and of compositions, as those of
+`CslibFrontier.Crypto.Protocols.UC.Linking`. As in `Machine.IsBounded`, every call counts: device
+operations, port calls and private samples (`OracleComp.IsQueryBounded`). A device call of the
+caller passes through a hosted machine as one call, so a machine with budget `t`, hosted below a
+caller, is a `Machine` with budget `t + 1` (`QMachine.IsBounded.host`, the twin of
+`Machine.isBounded_liftRight`), and a call of a program run against it costs at most `t + 1` calls,
+as a call against a classical machine does (`QMachine.isQueryBounded_host_runFrom`, the twin of
+`Machine.isQueryBounded_runFrom`). A classical machine has its classical budgets
+(`QMachine.isBounded_ofMachine`). -/
 
 section Budgets
 

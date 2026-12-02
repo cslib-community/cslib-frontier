@@ -16,11 +16,11 @@ public import CslibFrontier.Crypto.Protocols.UC.Composition
 Each combinator of the classical UC execution has the same formula on quantum machines, with the
 wires lent to a port that passes through re-lent to the port it reaches.
 
-* `QMachine.liftRight`, as `Machine.liftRight` of `UC/Linking.lean`.
+* `QMachine.liftRight`, as `Machine.liftRight` of `CslibFrontier.Crypto.Protocols.UC.Linking`.
 * `QMachine.shareRight`, `QMachine.passRight`, `QMachine.gLiftAdversary`, as `shareRight`,
-  `passRight` and `gLiftAdversary` of `UC/GlobalSetup.lean`.
+  `passRight` and `gLiftAdversary` of `CslibFrontier.Crypto.Protocols.UC.GlobalSetup`.
 * `QMachine.routeCorrupt`, `QMachine.hybridWrap`, as `routeCorrupt` and `hybridWrap` of
-  `UC/Composition.lean`.
+  `CslibFrontier.Crypto.Protocols.UC.Composition`.
 
 On a classical machine (`QMachine.ofMachine`), a combinator is the classical one
 (`QMachine.liftRight_ofMachine`, `QMachine.routeCorrupt_ofMachine`).
@@ -74,7 +74,8 @@ namespace QMachine
         (.inr ⟨.inl p, Function.Embedding.inr⟩))
     | .inr q => fun s => ProbOracleComp.simulate (liftImports LL L) ((M.handle q).run s)
 
-/-- `shareRight` of `UC/GlobalSetup.lean`: the imports are also exported, re-lent. -/
+/-- `shareRight` of `CslibFrontier.Crypto.Protocols.UC.GlobalSetup`: the imports are also exported,
+re-lent. -/
 @[expose] def shareRight (M : QMachine O LI I LE E) :
     QMachine O LI I (Sum.elim LE LI) (E ⊕ₒ I) where
   State := M.State
@@ -84,8 +85,8 @@ namespace QMachine
     | .inr i => StateT.lift (ProbOracleComp.query (spec := QPorts (O ⊕ LI i) LI I)
         (.inr ⟨i, Function.Embedding.inr⟩))
 
-/-- `passRight` of `UC/GlobalSetup.lean`: the shared right-hand import `R` is also exported,
-re-lent, without being intercepted. -/
+/-- `passRight` of `CslibFrontier.Crypto.Protocols.UC.GlobalSetup`: the shared right-hand import `R`
+is also exported, re-lent, without being intercepted. -/
 @[expose] def passRight {LL : ιL → Type} {L : ιL → Type}
     (M : QMachine O (Sum.elim LL LR) (L ⊕ₒ R) LE E) :
     QMachine O (Sum.elim LL LR) (L ⊕ₒ R) (Sum.elim LE LR) (E ⊕ₒ R) where
@@ -140,8 +141,8 @@ section UC
 
 variable {n : ℕ} {In Out NetQ NetR : Type} {LP : Fin n × In → Type} {LN : NetQ → Type}
 
-/-- `routeCorrupt` of `UC/Composition.lean`: the routed network port lends, for a corrupted
-party's input, what that party's port lends.
+/-- `routeCorrupt` of `CslibFrontier.Crypto.Protocols.UC.Composition`: the routed network port
+lends, for a corrupted party's input, what that party's port lends.
 
 Routing restricts who may activate party `i`: the environment for an honest party, the adversary
 for a corrupted one. It does not restrict which wires an activation acts on: every activation of
@@ -208,8 +209,8 @@ end RouteCorrupt
 
 variable {SubIn SubOut NQ NR : Type} {LS : Fin n × SubIn → Type} {LNQ : NQ → Type}
 
-/-- `liftParty` of `UC/Composition.lean`: the subroutine's party port, among the ports of a
-protocol, keeping its lending. -/
+/-- `liftParty` of `CslibFrontier.Crypto.Protocols.UC.Composition`: the subroutine's party port,
+among the ports of a protocol, keeping its lending. -/
 @[expose] def liftSub {V : Type} :
     (q : QOp V ⊕ (Σ g : Fin n × SubIn, LS g ↪ V)) →
       ProbOracleComp (QPorts V (Sum.elim LS LNQ) (protocolSpec n SubIn SubOut NQ NR))
@@ -219,9 +220,9 @@ protocol, keeping its lending. -/
   | .inr ⟨g, e⟩ => ProbOracleComp.query
       (spec := QPorts V (Sum.elim LS LNQ) (protocolSpec n SubIn SubOut NQ NR)) (.inr ⟨.inl g, e⟩)
 
-/-- `hybridWrap` of `UC/Composition.lean`: the hybrid protocol's subroutine calls go to the party
-port of an imported protocol, whose network port is exposed beside the hybrid protocol's own,
-re-lent. -/
+/-- `hybridWrap` of `CslibFrontier.Crypto.Protocols.UC.Composition`: the hybrid protocol's
+subroutine calls go to the party port of an imported protocol, whose network port is exposed beside
+the hybrid protocol's own, re-lent. -/
 @[expose] def QMachine.hybridWrap
     (M : QMachine O LS (partySpec n SubIn SubOut) (Sum.elim LP LN)
       (protocolSpec n In Out NetQ NetR)) :
@@ -249,8 +250,9 @@ section Global
 variable {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type} {ιG : Type} {LG : ιG → Type}
   {GSpec : ιG → Type} {V : Type} {LP : Fin n × In → Type} {LN : NetQ → Type} {LAdv : AdvQ → Type}
 
-/-- `liftNetWithG` of `UC/GlobalSetup.lean`, for the imports of an adversary: the network port
-goes to the protocol's network port, the global port stays direct, both keeping their lending. -/
+/-- `liftNetWithG` of `CslibFrontier.Crypto.Protocols.UC.GlobalSetup`, for the imports of an
+adversary: the network port goes to the protocol's network port, the global port stays direct, both
+keeping their lending. -/
 @[expose] def liftNetImportsWithG :
     (q : QOp V ⊕ (Σ j : NetQ ⊕ ιG, Sum.elim LN LG j ↪ V)) →
       ProbOracleComp
@@ -266,8 +268,8 @@ goes to the protocol's network port, the global port stays direct, both keeping 
       (spec := QPorts V (Sum.elim (Sum.elim LP LN) LG)
         (protocolSpec n In Out NetQ NetR ⊕ₒ GSpec)) (.inr ⟨.inr g, e⟩)
 
-/-- `gLiftAdversary` of `UC/GlobalSetup.lean`: the party port and the global port pass by the
-adversary, re-lent. -/
+/-- `gLiftAdversary` of `CslibFrontier.Crypto.Protocols.UC.GlobalSetup`: the party port and the
+global port pass by the adversary, re-lent. -/
 @[expose] def QMachine.gLiftAdversary
     (A : QMachine O (Sum.elim LN LG) (netSpec NetQ NetR ⊕ₒ GSpec) LAdv (netSpec AdvQ AdvR)) :
     QMachine O (Sum.elim (Sum.elim LP LN) LG) (protocolSpec n In Out NetQ NetR ⊕ₒ GSpec)
@@ -398,9 +400,9 @@ end QMachine
 
 The budgets of the combinators, with the overheads of their classical twins
 (`Machine.isBounded_liftRight`, `isBounded_routeCorrupt`, `isBounded_hybridWrap` and the budgets of
-`gLiftAdversary`, `shareRight` and `passRight` in `UC/GlobalSetup.lean`). As there, every call
-counts, private samples included: a port that passes through, re-lent, is one call, and a
-substitution of the imports by single calls keeps the budget
+`gLiftAdversary`, `shareRight` and `passRight` in `CslibFrontier.Crypto.Protocols.UC.GlobalSetup`).
+As there, every call counts, private samples included: a port that passes through, re-lent, is one
+call, and a substitution of the imports by single calls keeps the budget
 (`isQueryBounded_simulate_withSamples`). -/
 
 section Budgets

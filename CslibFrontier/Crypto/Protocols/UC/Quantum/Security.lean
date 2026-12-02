@@ -14,7 +14,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Emulation
 # Quantum UC emulation
 
 Concrete security notions for protocols against quantum environments and adversaries, with the
-definitions of `UC/Emulation.lean`.
+definitions of `CslibFrontier.Crypto.Protocols.UC.Emulation`.
 
 * `QEmulatesWithin π φ g ε` is `EmulatesWithin` with the quantum execution `qExec`: for every
   adversary `A` with per-activation budget `pA` there is a simulator `S` with budget
@@ -148,7 +148,9 @@ notion restricted to classical participants is `EmulatesWithin`
 (`emulatesWithin_iff_qAdvantage_toQ`); no implication between `QEmulatesWithin` itself and
 `EmulatesWithin` is proved. It is reflexive and transitive (`QEmulatesWithin.refl`,
 `QEmulatesWithin.trans`). Quantum composition is not established here. -/
-@[expose] def QEmulatesWithin [∀ κ x, Finite (LP κ x)] [∀ κ q, Finite (LN₁ κ q)]
+-- The `Finite` instances are guards: they restrict the notion to callable ports.
+@[expose, nolint unusedArguments]
+def QEmulatesWithin [∀ κ x, Finite (LP κ x)] [∀ κ q, Finite (LN₁ κ q)]
     [∀ κ q, Finite (LN₂ κ q)] (π : QProtocol n In Out NetQ₁ NetR₁ O₁ LP LN₁)
     (φ : QProtocol n In Out NetQ₂ NetR₂ O₂ LP LN₂) (g : Polynomial ℕ)
     (ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) : Prop :=
