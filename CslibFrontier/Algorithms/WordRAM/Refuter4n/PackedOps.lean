@@ -187,7 +187,7 @@ theorem substOut_litCode (v : ℕ) (ℓ o : Lit) :
   obtain ⟨oa, on⟩ := o
   obtain ⟨la, ln⟩ := ℓ
   have hon := Bool.toNat_le on
-  have h2 : litCode ⟨oa, on⟩ / 2 = argCode oa := by simp only [litCode]; omega
+  have h2 : litCode ⟨oa, on⟩ / 2 = argCode oa := litCode_div_two _
   have hm : litCode ⟨oa, on⟩ % 2 = on.toNat := by simp only [litCode]; omega
   unfold substOut Lit.subst
   dsimp only

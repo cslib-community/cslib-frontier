@@ -201,7 +201,7 @@ structure WiringQuery (I : Type) where
   index : I
   /-- Gate kind (`Gate.add` or `Gate.mul`). -/
   gate : Gate
-  /-- Layer index `i < depth`, encoded in unary. -/
+  /-- Layer index `i < depth`. -/
   layer : ℕ
   /-- Bit label `a` of a gate in layer `i + 1`. -/
   outGate : List Bool
@@ -210,11 +210,12 @@ structure WiringQuery (I : Type) where
   /-- Bit label `c` of the right candidate in-neighbour in layer `i`. -/
   rightGate : List Bool
 
-/-- Tuple encoding of `WiringQuery I`, with `layer` in unary and gate labels as raw bit words. -/
-enc_structure encWiringQuery (I : Type) (encI : I ↪ List Bool) : WiringQuery I where
+/-- Tuple encoding with the given index and layer encodings and raw gate labels. -/
+enc_structure encWiringQuery (I : Type) (encI : I ↪ List Bool) (encLayer : ℕ ↪ List Bool) :
+    WiringQuery I where
   index : encI,
   gate : encGate,
-  layer : encUnary,
+  layer : encLayer,
   outGate : encBits,
   leftGate : encBits,
   rightGate : encBits
@@ -231,7 +232,7 @@ structure LayeredCircuit.IsLogSpaceUniform {I : Type} (encI : I ↪ List Bool)
   width : ComputableInLogSpace (fun p : I × ℕ => (C p.1).width p.2) (encProd encI encUnary) encUnary
   /-- One log-space decider computes `isWiring` on valid gate labels of every layer `i < depth`. -/
   wiring : ∃ decideWiring : WiringQuery I → Bool,
-    ComputableInLogSpace decideWiring (encWiringQuery I encI) encBool ∧
+    ComputableInLogSpace decideWiring (encWiringQuery I encI encUnary) encBool ∧
     ∀ (ι : I) (g : Gate) (i : ℕ), i < (C ι).depth →
       ∀ (a : Fin ((C ι).width (i + 1)) → Bool) (b c : Fin ((C ι).width i) → Bool),
         decideWiring ⟨ι, g, i, List.ofFn a, List.ofFn b, List.ofFn c⟩ =
@@ -274,18 +275,19 @@ theorem of_neighbours
   have hWq : ComputableInLogSpace
       (fun q : WiringQuery I =>
         (q.index, q.gate, q.layer, q.outGate, q.leftGate, q.rightGate))
-      (encWiringQuery I encI) (encWiringQueryFields I encI) :=
-    of_eq (encWiringQuery_apply I encI)
+      (encWiringQuery I encI encUnary) (encWiringQueryFields I encI encUnary) :=
+    of_eq (encWiringQuery_apply I encI encUnary)
   have hRest2 := snd' (snd' hWq)
   have hRest4 := snd' (snd' hRest2)
-  have hToGq : ComputableInLogSpace toGateQuery (encWiringQuery I encI) (encGateQuery I encI) :=
+  have hToGq : ComputableInLogSpace toGateQuery (encWiringQuery I encI encUnary)
+      (encGateQuery I encI) :=
     (pair (fst' hWq) (pair (fst' hRest2) (fst' (snd' hRest2)))).congr
       fun q => (encGateQuery_apply I encI (toGateQuery q)).symm
   let decideWiring : WiringQuery I → Bool := fun q =>
     decide (gateAt (toGateQuery q) = q.gate) &&
       (decide (leftAt (toGateQuery q) = q.leftGate) &&
         decide (rightAt (toGateQuery q) = q.rightGate))
-  have hDec : ComputableInLogSpace decideWiring (encWiringQuery I encI) encBool :=
+  have hDec : ComputableInLogSpace decideWiring (encWiringQuery I encI encUnary) encBool :=
     bool_and (equal (hgate.comp' hToGq) (fst' (snd' hWq)))
       (bool_and (equal (hleft.comp' hToGq) (fst' hRest4))
         (equal (hright.comp' hToGq) (snd' hRest4)))
@@ -302,7 +304,7 @@ structure WiringMLEQuery (I : Type) where
   index : I
   /-- Gate kind (`Gate.add` for `ãdd_i`, `Gate.mul` for `m̃ult_i`). -/
   gate : Gate
-  /-- Layer index `i < depth`, encoded in unary. -/
+  /-- Layer index `i < depth`. -/
   layer : ℕ
   /-- Ring modulus `p`, encoded in binary (`encNat`). -/
   modulus : ℕ
@@ -313,11 +315,12 @@ structure WiringMLEQuery (I : Type) where
   /-- Right point `w` in layer `i`, as binary natural representatives. -/
   w : List ℕ
 
-/-- Tuple encoding of `WiringMLEQuery I`, keeping `modulus` and all coordinates in binary. -/
-enc_structure encWiringMLEQuery (I : Type) (encI : I ↪ List Bool) : WiringMLEQuery I where
+/-- Tuple encoding with the given index and layer encodings and binary modulus and coordinates. -/
+enc_structure encWiringMLEQuery (I : Type) (encI : I ↪ List Bool) (encLayer : ℕ ↪ List Bool) :
+    WiringMLEQuery I where
   index : encI,
   gate : encGate,
-  layer : encUnary,
+  layer : encLayer,
   modulus : encNat,
   z : encNatList,
   y : encNatList,
@@ -330,7 +333,7 @@ returns a canonical representative `< p`, and agrees with the multilinear extens
 structure LayeredCircuit.HasPolyTimeWiringMLE {I : Type} (encI : I ↪ List Bool)
     (C : I → LayeredCircuit) (evalWiring : WiringMLEQuery I → ℕ) : Prop where
   /-- Polynomial-time native Turing-machine certificate. -/
-  polyTime : ComputableInPolyTime evalWiring (encWiringMLEQuery I encI) encNat
+  polyTime : ComputableInPolyTime evalWiring (encWiringMLEQuery I encI encUnary) encNat
   /-- Output is reduced modulo `modulus` whenever `0 < modulus`. -/
   lt_modulus : ∀ q : WiringMLEQuery I, 0 < q.modulus → evalWiring q < q.modulus
   /-- Exact agreement with `multilinearExtension ((C ι).wiringPred g i)` in `ZMod p`. -/
@@ -986,19 +989,19 @@ theorem hasPolyTimeWiringMLE_ofClauses {I : Type} {encI : I ↪ List Bool}
       (fun q => evalClausesMod q.modulus (width q.index (q.layer + 1)) (width q.index q.layer)
         q.gate (clauses q.index q.layer) q.z q.y q.w) where
   polyTime := by
-    have hidx := encWiringMLEQuery_index_polyTime I encI ComputableInPolyTime.id'
-    have hlayer := encWiringMLEQuery_layer_polyTime I encI ComputableInPolyTime.id'
+    have hidx := encWiringMLEQuery_index_polyTime I encI encUnary ComputableInPolyTime.id'
+    have hlayer := encWiringMLEQuery_layer_polyTime I encI encUnary ComputableInPolyTime.id'
     have hlayerSucc : ComputableInPolyTime (fun q : WiringMLEQuery I => q.layer + 1)
-        (encWiringMLEQuery I encI) encUnary := by fun_prop
+        (encWiringMLEQuery I encI encUnary) encUnary := by fun_prop
     exact computableInPolyTime_evalClausesMod
-      (encWiringMLEQuery_modulus_polyTime I encI .id')
+      (encWiringMLEQuery_modulus_polyTime I encI encUnary .id')
       (hwidth.comp (hidx.prod hlayerSucc))
       (hwidth.comp (hidx.prod hlayer))
-      (encWiringMLEQuery_gate_polyTime I encI .id')
+      (encWiringMLEQuery_gate_polyTime I encI encUnary .id')
       (hclauses.comp (hidx.prod hlayer))
-      (encWiringMLEQuery_z_polyTime I encI .id')
-      (encWiringMLEQuery_y_polyTime I encI .id')
-      (encWiringMLEQuery_w_polyTime I encI .id')
+      (encWiringMLEQuery_z_polyTime I encI encUnary .id')
+      (encWiringMLEQuery_y_polyTime I encI encUnary .id')
+      (encWiringMLEQuery_w_polyTime I encI encUnary .id')
   lt_modulus q hp := evalClausesMod_lt hp _ _ _ _ _ _ _
   eval_eq ι p _ g i hi zs ys ws := (natCast_evalClausesMod _ _ g _ zs ys ws).trans
     (eval_multilinearExtension_wiringPred_ofClauses (depth := depth ι) (hpart ι i hi) g

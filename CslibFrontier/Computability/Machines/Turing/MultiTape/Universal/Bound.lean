@@ -62,7 +62,7 @@ public lemma state_le {d : Desc} {e : Key × Act} (he : e ∈ d.table) :
     e.2.state.getD 0 ≤ descLen d := by
   have := length_act_le he
   have := getD_le_length_eSym e.2.state
-  simp only [eAct_apply, length_encPair] at *
+  simp only [eAct_apply, length_encProd] at *
   omega
 
 /-- The output symbol of a transition of a description is within its length. -/
@@ -70,7 +70,7 @@ public lemma output_le {d : Desc} {e : Key × Act} (he : e ∈ d.table) :
     e.2.output.getD 0 ≤ descLen d := by
   have := length_act_le he
   have := getD_le_length_eSym e.2.output
-  simp only [eAct_apply, length_encPair] at *
+  simp only [eAct_apply, length_encProd] at *
   omega
 
 /-- A symbol written by a transition of a description is within its length. -/
@@ -81,16 +81,16 @@ public lemma write_le {d : Desc} {e : Key × Act} (he : e ∈ d.table) {ta : Tap
   have h₃ := getD_le_length_eSym (ta.1.getD none)
   have h₄ : (eSym (ta.1.getD none)).length ≤ (encOption eSym ta.1).length := by
     cases ta.1 <;> simp
-  simp only [eAct_apply, length_encPair] at *
+  simp only [eAct_apply, length_encProd] at *
   omega
 
 /-- The initial state of a description is within its length. -/
 public lemma q₀_le : d.q₀ ≤ descLen d := by
-  simp only [descLen, eDesc_apply, length_encPair, encUnary_apply, List.length_replicate]; omega
+  simp only [descLen, eDesc_apply, length_encProd, encUnary_apply, List.length_replicate]; omega
 
 /-- The number of work tapes of a description is within its length. -/
 public lemma tapes_le : d.tapes ≤ descLen d := by
-  simp only [descLen, eDesc_apply, length_encPair, encUnary_apply, List.length_replicate]; omega
+  simp only [descLen, eDesc_apply, length_encProd, encUnary_apply, List.length_replicate]; omega
 
 /-- The number of transitions of a description is within its length. -/
 public lemma table_le : d.table.length ≤ descLen d :=
@@ -257,7 +257,7 @@ lemma length_eTape_le {D j : ℕ} {t : Tape} (h : TapeInv D j t) :
   have h₃ := length_cells_le fun o ho => h.val o (List.mem_append_right t.left ho)
   have h₄ := Nat.mul_le_mul_right (2 * D + 3) h.length
   have := h.head
-  simp only [eTape_apply, length_encPair, tapeBound]
+  simp only [eTape_apply, length_encProd, tapeBound]
   nlinarith
 
 /-- The bound on the encoded configurations, after `j` steps. -/
@@ -270,7 +270,7 @@ lemma length_eCfg_le {D X j : ℕ} {c : SCfg} (h : Inv D X j c) :
   have h₂ := (length_encNat_le c.inputPos).trans h.inputPos
   have h₃ := (length_encList_le eTape c.workTapes (b := tapeBound D j) fun t ht =>
     length_eTape_le (h.workTapes t ht)).trans (Nat.mul_le_mul_right _ h.tapes)
-  simp only [eCfg_apply, length_encPair, cfgBound]
+  simp only [eCfg_apply, length_encProd, cfgBound]
   omega
 
 /-- **The size of the simulated configurations** after `j` steps. -/
@@ -305,7 +305,7 @@ public lemma length_eCtx_le (x : List ℕ) {j : ℕ} {c : SCfg} (h : Inv (descLe
     have := length_le_length_encList encUnary x
     unfold cfgBound
     omega
-  simp only [eCtx, length_encPair, descLen, ctxBound] at h₁ h₂ ⊢
+  simp only [eCtx, length_encProd, descLen, ctxBound] at h₁ h₂ ⊢
   omega
 
 /-- **The time of a step** after `j` steps, in the length of the description, the length of the

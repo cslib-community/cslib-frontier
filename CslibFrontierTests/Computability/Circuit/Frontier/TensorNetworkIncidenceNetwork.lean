@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetworkIndex
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceBlockIndex
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetworkCorrect
 
 /-!
 # Tests for the incidence network of Lemma D.2
@@ -103,5 +104,18 @@ example : Nat.ceilQuarter 16 = 2 :=
 -- `16 ≤ J ^ 4` and `J ² ≤ 4 · 16` at `J = ⌈16 ^ (1/4)⌉`.
 example : 16 ≤ Nat.ceilQuarter 16 ^ 4 ∧ Nat.ceilQuarter 16 * Nat.ceilQuarter 16 ≤ 4 * 16 :=
   ⟨Nat.le_ceilQuarter_pow 16, Nat.ceilQuarter_mul_self_le (by norm_num)⟩
+
+/-! ### Recovering the number of assignments -/
+
+-- The absent variable is still free. A constant-one test leaves no assignments.
+example : incidenceCount (5, 2, [[[0]]]) = 2 := by
+  rw [incidenceCount_eq_rootCount 1 5 2 (by decide) [[[0]]]
+    (by simp [IsCanonicalEquation, IsCanonicalMonomial]) (by simp) (by simp) (by decide)]
+  decide
+
+example : incidenceCount (0, 1, [[[]]]) = 0 := by
+  rw [incidenceCount_eq_rootCount 0 0 1 (by decide) [[[]]]
+    (by simp [IsCanonicalEquation, IsCanonicalMonomial]) (by simp) (by simp) (by decide)]
+  decide
 
 end CslibFrontierTests.TensorNetworkIncidenceNetwork

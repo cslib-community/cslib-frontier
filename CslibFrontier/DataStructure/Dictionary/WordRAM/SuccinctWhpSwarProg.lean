@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctValidHistory
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpLayout
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -652,13 +653,7 @@ theorem realizes_laneGetGen :
       (WordEncoding.encode (α := (ℕ × ℕ) × ℕ)) (WordEncoding.encode (α := ℕ))
       (fun w ((W, _), j) _ => W < w ∧ Fits w (j * W))
       (fun _ _ => 0) := by
-  realize
-  all_goals
-    rcases d with ⟨⟨W, _⟩, _⟩
-    simp only [Fits, Nat.one_shiftLeft]
-  · exact h.2
-  · exact Nat.two_pow_pos _
-  · exact Nat.pow_lt_pow_right (by decide) h.1
+  realize <;> first | exact Nat.one_shiftLeft _ ▸ Nat.two_pow_pos _ | fits [h.1, h.2]
 
 /-- Parameter-free `wordTakeLow` (`d = ((W, j), word)`). -/
 @[expose] def wordTakeLowGenProg : (ℕ × ℕ) × ℕ → Memory.Prog ℕ
@@ -687,13 +682,8 @@ private theorem realizes_wordTakeLowGen :
       (WordEncoding.encode (α := (ℕ × ℕ) × ℕ)) (WordEncoding.encode (α := ℕ))
       (fun w ((W, j), _) _ => j * W < w)
       (fun _ _ => 0) := by
-  realize
-  all_goals
-    rcases d with ⟨⟨W, j⟩, _⟩
-    simp only [Fits, Nat.one_shiftLeft]
-  · exact h.trans Nat.lt_two_pow_self
-  · exact Nat.two_pow_pos _
-  · exact Nat.pow_lt_pow_right (by decide) h
+  realize <;> (rcases d with ⟨⟨W, j⟩, _⟩; dsimp only at h ⊢) <;>
+    first | exact Nat.one_shiftLeft _ ▸ Nat.two_pow_pos _ | fits
 
 /-- Parameter-free `wordDropLow` (`d = ((W, j), word)`). -/
 @[expose] def wordDropLowGenProg : (ℕ × ℕ) × ℕ → Memory.Prog ℕ
@@ -796,14 +786,13 @@ theorem realizes_wordDeleteAtGen :
     obtain ⟨m, hW, hj, hmW, hword⟩ := h
     have hsh1 : (j + 1) * W < w := (Nat.mul_le_mul_right _ (Nat.succ_le_succ hj)).trans_lt hmW
     have hsh : j * W < w := (Nat.mul_le_mul_right _ (Nat.le_succ j)).trans_lt hsh1
-    simp only [Fits, Nat.one_shiftLeft]
-  · exact hsh.trans Nat.lt_two_pow_self
-  · exact hsh1.trans Nat.lt_two_pow_self
-  · exact ((Nat.le_mul_of_pos_right _ hW).trans_lt hsh1).trans Nat.lt_two_pow_self
-  · exact Nat.two_pow_pos _
-  · exact Nat.pow_lt_pow_right (by decide) hsh
-  · exact (wordDeleteAt_lt hj hword).trans (Nat.pow_lt_pow_right (by decide)
-      ((Nat.mul_le_mul_right _ (Nat.le_succ m)).trans_lt hmW))
+    dsimp only
+    first
+    | exact Nat.one_shiftLeft _ ▸ Nat.two_pow_pos _
+    | fits [Nat.le_mul_of_pos_right (j + 1) hW]
+    | (simp only [Nat.one_shiftLeft]
+       exact (wordDeleteAt_lt hj hword).trans (Nat.pow_lt_pow_right (by decide)
+         ((Nat.mul_le_mul_right _ (Nat.le_succ m)).trans_lt hmW)))
 
 /-- Parameter-free `wordUpdateAt` (`d = (((W, j), v), word)`). -/
 @[expose] def wordUpdateAtGenProg : ((ℕ × ℕ) × ℕ) × ℕ → Memory.Prog ℕ
@@ -841,13 +830,12 @@ theorem realizes_wordUpdateAtGen :
     obtain ⟨m, hW, hj, hmW, hv, hword⟩ := h
     have hsh1 : (j + 1) * W < w := (Nat.mul_le_mul_right _ hj).trans_lt hmW
     have hsh : j * W < w := (Nat.mul_le_mul_right _ (Nat.le_succ j)).trans_lt hsh1
-    simp only [Fits, Nat.one_shiftLeft]
-  · exact hsh.trans Nat.lt_two_pow_self
-  · exact hsh1.trans Nat.lt_two_pow_self
-  · exact ((Nat.le_mul_of_pos_right _ hW).trans_lt hsh1).trans Nat.lt_two_pow_self
-  · exact Nat.two_pow_pos _
-  · exact Nat.pow_lt_pow_right (by decide) hsh
-  · exact (wordUpdateAt_lt hj hv hword).trans (Nat.pow_lt_pow_right (by decide) hmW)
+    dsimp only
+    first
+    | exact Nat.one_shiftLeft _ ▸ Nat.two_pow_pos _
+    | fits [Nat.le_mul_of_pos_right (j + 1) hW]
+    | (simp only [Nat.one_shiftLeft]
+       exact (wordUpdateAt_lt hj hv hword).trans (Nat.pow_lt_pow_right (by decide) hmW))
 
 /-- Borrow-free subtraction definedness and upper bound for `swarRank`. -/
 private theorem swarRank_lhs_bounds {fpBits m q keysWord : ℕ}
@@ -932,43 +920,27 @@ theorem realizes_swarRankGen :
     have hconv_lt : 4 * tMinWhp n_max * keyLaneBitsWhp n_max < w :=
       (swarConvBits_lt_log hth).trans hlog
     simp only [wp_large_wKey hth, wp_large_maskWKey hth, wp_large_powFp hth, wp_large_fpBits hth,
-      wp_large_swarOnesCap hth, wp_large_capLanes hth, Fits, Nat.one_shiftLeft]
-      at hm hq hkw hlanes ⊢
+      wp_large_swarOnesCap hth, wp_large_capLanes hth] at hm hq hkw hlanes ⊢
     have hmW : m * keyLaneBitsWhp n_max < w := (Nat.mul_le_mul_right _ hm.le).trans_lt hkw_lt
-  · exact hmW.trans Nat.lt_two_pow_self
-  · exact Nat.two_pow_pos _
+    try first
+      | exact Nat.one_shiftLeft _ ▸ Nat.two_pow_pos _
+      | exact Nat.le_of_lt (by have := eight_le_tMinWhp hth; omega)
+      | fits [Nat.mul_le_mul_right (keyLaneBitsWhp n_max) (Nat.sub_le (2 * tMinWhp n_max) 1)]
+      | fits [show fpBitsWhp n_max + 2 < w from
+          (Nat.le_mul_of_pos_left (keyLaneBitsWhp n_max)
+            (by have := eight_le_tMinWhp hth; omega)).trans_lt hkw_lt]
   · have hkl : 2 ≤ keyLaneBitsWhp n_max := by unfold keyLaneBitsWhp fpBitsWhp; omega
     have hpow : 4 ≤ 2 ^ keyLaneBitsWhp n_max :=
       (by decide : 4 = 2 ^ 2).trans_le (Nat.pow_le_pow_right (by decide) hkl)
     omega
-  · exact Nat.pow_lt_pow_right (by decide) hmW
-  · exact (swarRank_lhs_bounds hq hkw hlanes).2.trans (Nat.pow_lt_pow_right (by decide) hmW)
-  · have hkl_lt : keyLaneBitsWhp n_max < w :=
-      (Nat.le_mul_of_pos_left _ (by have := eight_le_tMinWhp hth; omega)).trans_lt hkw_lt
-    have hsum : 2 ^ fpBitsWhp n_max + q < 2 ^ keyLaneBitsWhp n_max := by
-      rw [keyLaneBitsWhp, Nat.pow_add]; omega
-    exact hsum.trans (Nat.pow_lt_pow_right (by decide) hkl_lt)
-  · have hones_lt : swarOnes (keyLaneBitsWhp n_max) m < 2 ^ (m * keyLaneBitsWhp n_max) :=
-      (Nat.div_le_self _ _).trans_lt (Nat.sub_lt (Nat.two_pow_pos _) Nat.zero_lt_one)
-    have hmW1 : m * keyLaneBitsWhp n_max + 1 ≤ 2 * tMinWhp n_max * keyLaneBitsWhp n_max := by
-      have hkl : 1 ≤ keyLaneBitsWhp n_max := by unfold keyLaneBitsWhp fpBitsWhp; omega
-      calc m * keyLaneBitsWhp n_max + 1
-          ≤ m * keyLaneBitsWhp n_max + keyLaneBitsWhp n_max := Nat.add_le_add_left hkl _
-        _ = (m + 1) * keyLaneBitsWhp n_max := by ring
-        _ ≤ 2 * tMinWhp n_max * keyLaneBitsWhp n_max := Nat.mul_le_mul_right _ hm
-    have hsum : kw + swarOnes (keyLaneBitsWhp n_max) m < 2 ^ (m * keyLaneBitsWhp n_max + 1) := by
-      rw [Nat.pow_succ]; omega
-    exact hsum.trans (Nat.pow_lt_pow_right (by decide) (hmW1.trans_lt hkw_lt))
-  · exact (swarRank_lhs_bounds hq hkw hlanes).1
-  · have hexp : (2 * (2 * tMinWhp n_max) - 1) * (fpBitsWhp n_max + 2) < w :=
-      (Nat.mul_le_mul_right (keyLaneBitsWhp n_max) (by omega)).trans_lt hconv_lt
-    exact (ltMask_mul_swarOnes_lt_two_pow
-      (fpBits := fpBitsWhp n_max) (capLanes := 2 * tMinWhp n_max) (q := q) (keysWord := kw)
-      hm).trans (Nat.pow_lt_pow_right (by decide) hexp)
-  · exact Nat.le_of_lt (by have := eight_le_tMinWhp hth; omega)
-  · have hsh : (2 * tMinWhp n_max - 1) * keyLaneBitsWhp n_max < w :=
-      (Nat.mul_le_mul_right _ (Nat.sub_le _ _)).trans_lt hkw_lt
-    exact hsh.trans Nat.lt_two_pow_self
+  · simp only [Nat.one_shiftLeft]
+    exact (swarRank_lhs_bounds hq hkw hlanes).2.trans (Nat.pow_lt_pow_right (by decide) hmW)
+  · simp only [Nat.one_shiftLeft]; exact (swarRank_lhs_bounds hq hkw hlanes).1
+  · simp only [Nat.one_shiftLeft]
+    exact (ltMask_mul_swarOnes_lt_two_pow (fpBits := fpBitsWhp n_max)
+      (capLanes := 2 * tMinWhp n_max) (q := q) (keysWord := kw) hm).trans
+      (Nat.pow_lt_pow_right (by decide)
+        ((Nat.mul_le_mul_right (keyLaneBitsWhp n_max) (by omega)).trans_lt hconv_lt))
 
 /-- Parameter-free `splitFullNode` (`d = (cp, (metaW, (keysW, valsW)))`), returning
 `((leftMeta, (leftKeys, leftVals)), (sep, (rightMeta, (rightKeys, rightVals))))`. -/

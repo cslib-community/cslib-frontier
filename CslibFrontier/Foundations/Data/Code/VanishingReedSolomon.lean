@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
+public import Mathlib.InformationTheory.Hamming
 public import Mathlib.LinearAlgebra.Lagrange
 import CslibFrontier.Foundations.Data.Polynomial.RingLagrange
 
@@ -30,6 +31,8 @@ The evaluation points need not contain the prescribed roots.
   quotient word whose coordinatewise nodal product recovers it.
 * `Cslib.Code.mem_vanishingReedSolomon`: the code consists exactly of evaluations
   of polynomials of degree below the original bound that vanish at the prescribed roots.
+* `Cslib.Code.exists_mem_vanishingReedSolomon_hammingDist_le_of_quotient`: the distance
+  to the vanishing code is bounded by the quotient error and the product-check error.
 
 ## References
 
@@ -93,5 +96,22 @@ theorem mem_vanishingReedSolomon {α : ι → F} {H : Finset F} {k : ℕ} {w : �
     refine ⟨fun i => q.eval (α i), mem_reedSolomon.mpr ⟨q, (hdegree q).mp hp, rfl⟩, ?_⟩
     funext i
     simp
+
+/-- The Hamming-distance estimate in the proof of [BenSassonSudan2008], §4.1.
+Given a purported quotient and a nearby Reed–Solomon word, the nodal product of
+that codeword is a vanishing codeword. Its distance from the given word is at most
+the number of failed product checks plus the quotient's Hamming error. -/
+theorem exists_mem_vanishingReedSolomon_hammingDist_le_of_quotient [Fintype ι]
+    [DecidableEq F] {α : ι → F} {H : Finset F} {k : ℕ} (word quotient : ι → F)
+    {v : ι → F} (hv : v ∈ reedSolomon α (k - H.card)) :
+    let product (q : ι → F) (i : ι) := (Lagrange.nodal H id).eval (α i) * q i
+    ∃ w ∈ vanishingReedSolomon α H k,
+      hammingDist word w ≤ hammingDist word (product quotient) + hammingDist quotient v := by
+  intro product
+  refine ⟨product v, mem_vanishingReedSolomon_iff_quotient.mpr ⟨v, hv, rfl⟩, ?_⟩
+  exact (hammingDist_triangle word (product quotient) (product v)).trans
+    (Nat.add_le_add_left
+      (hammingDist_comp_le_hammingDist
+        (fun i (z : F) => (Lagrange.nodal H id).eval (α i) * z)) _)
 
 end Cslib.Code

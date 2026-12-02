@@ -8,13 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+public import CslibFrontier.Tactic.PolyTime.Init
 import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time association-list lookup
 
-Provides `Turing.MultiTapeTM.ComputableInPolyTime.listLookup`, certifying `List.lookup` on a
-computed key and framed association list for any lawful `BEq` key type with a readable encoding.
+Provides `Turing.MultiTapeTM.ComputableInPolyTime.listLookup` and its `@[program_certificate]`
+composition rule `Turing.MultiTapeTM.ComputableInPolyTime.listLookup_with`, certifying
+`List.lookup` on a computed key and framed association list for any lawful `BEq` key type with a
+readable encoding.
 -/
 
 public section
@@ -53,5 +56,16 @@ theorem listLookup {K V : Type} [BEq K] [LawfulBEq K]
   have hfind := findWithInput (test := fun x e => e.1 == x.1)
     (snd encK (encList (encProd encK encV))) hbeq
   fun_prop
+
+/-- Polynomial-time association-list lookup for computed keys and framed lists, registered as a
+`@[program_certificate]` so `polytime` and `ppt` certify lazy-cache handlers directly. -/
+@[program_certificate hlist]
+theorem listLookup_with {γ K V : Type} [BEq K] [LawfulBEq K]
+    {encIn : γ ↪ List Bool} {encK : K ↪ List Bool} {encV : V ↪ List Bool}
+    {key : γ → K} {list : γ → List (K × V)}
+    (hlist : ComputableInPolyTime list encIn (encList (encProd encK encV)))
+    (hkey : ComputableInPolyTime key encIn encK) :
+    ComputableInPolyTime (fun x => (list x).lookup (key x)) encIn (encOption encV) :=
+  (listLookup encK encV).comp (hkey.prod hlist)
 
 end Turing.MultiTapeTM.ComputableInPolyTime

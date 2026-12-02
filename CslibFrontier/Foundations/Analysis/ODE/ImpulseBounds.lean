@@ -93,6 +93,17 @@ public section
 
 open Set Filter Topology NormedSpace Matrix MeasureTheory
 
+/-- **Bounded partial integrals.** If `g ≥ 0` is integrable on every `(0, T]` and
+`∫₀ᵀ g ≤ I` for all large `T`, then `g` is integrable on `(0, ∞)` and `∫₀^∞ g ≤ I`. -/
+theorem MeasureTheory.integrableOn_Ioi_and_integral_le_of_intervalIntegral_le {g : ℝ → ℝ}
+    (hg : ∀ t, 0 ≤ g t) (hloc : ∀ T, IntegrableOn g (Ioc 0 T)) {I : ℝ}
+    (hI : ∀ᶠ T in atTop, ∫ t in 0..T, g t ≤ I) :
+    IntegrableOn g (Ioi 0) ∧ ∫ t in Ioi 0, g t ≤ I := by
+  have hint : IntegrableOn g (Ioi 0) :=
+    integrableOn_Ioi_of_intervalIntegral_norm_bounded I 0 hloc tendsto_id <| hI.mono fun T hT => by
+      simpa only [id, Real.norm_of_nonneg (hg _)] using hT
+  exact ⟨hint, le_of_tendsto (intervalIntegral_tendsto_integral_Ioi 0 hint tendsto_id) hI⟩
+
 namespace Matrix
 
 variable {n p : Type*} [Fintype n] [Fintype p]
@@ -143,13 +154,6 @@ private theorem integrableOn_Ioc_mulVec_dotProduct
     (continuous_dotProduct_mulVec (Cᵀ * C)).comp_continuousOn fun t (ht : t ∈ Icc 0 T) =>
       (hx t ht.1).continuousWithinAt.mono Icc_subset_Ici_self
 
-/-- Bounded partial integrals of a nonnegative density give integrability on `(0, ∞)`. -/
-private theorem integrableOn_Ioi_of_bounded {g : ℝ → ℝ} (hg : ∀ t, 0 ≤ g t)
-    (hloc : ∀ T, IntegrableOn g (Ioc 0 T)) {I : ℝ} (hI : ∀ᶠ T in atTop, ∫ t in 0..T, g t ≤ I) :
-    IntegrableOn g (Ioi 0) :=
-  integrableOn_Ioi_of_intervalIntegral_norm_bounded I 0 hloc tendsto_id <| hI.mono fun T hT => by
-    simpa only [id, Real.norm_of_nonneg (hg _)] using hT
-
 /-- **Dissipation inequality on `[0, ∞)`.** If `Aᵀ W + W A + Cᵀ C ⪯ 0` and `W ⪰ 0` as quadratic
 forms, then for every solution `x` of `x' = A *ᵥ x` on `[0, ∞)` the output energy `‖C x‖²` is
 integrable on `(0, ∞)` with integral at most `x 0 ⬝ᵥ W *ᵥ x 0`. No stability of `A` is assumed. -/
@@ -163,10 +167,9 @@ theorem integrableOn_Ioi_and_integral_le
     have := intervalIntegral.integral_nonneg_of_forall (μ := volume) hT fun t =>
       neg_nonneg.2 (hR (x t))
     rw [intervalIntegral.integral_neg] at this; linarith [hW (x T)]
-  have hint := integrableOn_Ioi_of_bounded (fun t => dotProduct_self_nonneg' _)
-    (integrableOn_Ioc_mulVec_dotProduct hx) (eventually_atTop.2 ⟨0, hbound⟩)
-  exact ⟨hint, le_of_tendsto (intervalIntegral_tendsto_integral_Ioi 0 hint tendsto_id)
-    (eventually_atTop.2 ⟨0, hbound⟩)⟩
+  exact integrableOn_Ioi_and_integral_le_of_intervalIntegral_le
+    (fun t => dotProduct_self_nonneg' _) (integrableOn_Ioc_mulVec_dotProduct hx)
+    (eventually_atTop.2 ⟨0, hbound⟩)
 
 /-- **Gramian equation on `[0, ∞)`.** If `Aᵀ W + W A + Cᵀ C = 0` and the solution `x` of
 `x' = A *ᵥ x` tends to `0`, then the output energy `‖C x‖²` is integrable on `(0, ∞)` with
@@ -183,8 +186,9 @@ theorem integrableOn_Ioi_and_integral_eq
     · simp [integral_mulVec_dotProduct_eq (W := W) hx hT, hR]
     · simpa [Function.comp_def] using
         (((continuous_dotProduct_mulVec W).tendsto 0).comp hx₀).const_sub (x 0 ⬝ᵥ W *ᵥ x 0)
-  have hint := integrableOn_Ioi_of_bounded (fun t => dotProduct_self_nonneg' _)
-    (integrableOn_Ioc_mulVec_dotProduct hx) (hlim.eventually (eventually_le_nhds (lt_add_one _)))
+  have hint := (integrableOn_Ioi_and_integral_le_of_intervalIntegral_le
+    (fun t => dotProduct_self_nonneg' _) (integrableOn_Ioc_mulVec_dotProduct hx)
+    (hlim.eventually (eventually_le_nhds (lt_add_one _)))).1
   exact ⟨hint, tendsto_nhds_unique (intervalIntegral_tendsto_integral_Ioi 0 hint tendsto_id) hlim⟩
 
 /-- **Energy decay in coordinates.** If `Aᵀ P + P A ⪯ K P` as quadratic forms, every solution of

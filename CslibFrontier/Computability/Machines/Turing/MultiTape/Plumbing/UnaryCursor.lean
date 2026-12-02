@@ -89,7 +89,8 @@ private theorem run_restore (move : SignType) (input out : List Bool) (n : ℕ)
   rw [runFrom_succ, hwalk n le_rfl, step_of_state rfl, inputSymbol_eq_inputSymbolAt]
   tm_step [unaryCursor, toTM_ofTr, cfg, wordsCfgAt, hfalse]
 
-private theorem bit_in_run (pre post : List Bool) (n j : ℕ) (hj : j ≤ n + 1) :
+/-- The bit at any offset from the opening to the closing separator of a unary cursor frame. -/
+theorem getElem?_unaryCursorFrame (pre post : List Bool) (n j : ℕ) (hj : j ≤ n + 1) :
     (pre ++ false :: (List.replicate n true ++ false :: post))[pre.length + j]? =
       some (decide (0 < j ∧ j ≤ n)) := by
   rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel_left]
@@ -128,7 +129,7 @@ theorem transformsTapesAt_unaryCursor (move : SignType) (pre post : List Bool) (
   let pos (j : ℕ) := point (if move = 1 then j else n + 1 - j)
   have hpoint (i : ℕ) (hi : i ≤ n + 1) :
       inputSymbolAt input (point i) = some (decide (0 < i ∧ i ≤ n)) := by
-    simpa [inputSymbolAt, point, Nat.min_eq_left hi] using bit_in_run pre post n i hi
+    simpa [inputSymbolAt, point, Nat.min_eq_left hi] using getElem?_unaryCursorFrame pre post n i hi
   have hrun := run_walk move input out n pos (fun i hi => by
     apply Fin.ext
     by_cases h : move = 1 <;>

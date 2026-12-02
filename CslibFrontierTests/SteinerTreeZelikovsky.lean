@@ -65,14 +65,10 @@ theorem steinerMST_star_cost : edgeCost δStar (steinerMST δStar [1, 2, 3]) = 4
   rw [h]
   decide
 
-theorem connects_star : Connects [(0, 1), (0, 2), (0, 3)] ([1, 2, 3] : List (Fin 4)) := by
-  have h : ∀ a ∈ ([1, 2, 3] : List (Fin 4)), Relation.EqvGen
-      (fun x y => (x, y) ∈ ([(0, 1), (0, 2), (0, 3)] : List (Fin 4 × Fin 4))) a 0 := by
-    intro a ha
+theorem connects_star : Connects [(0, 1), (0, 2), (0, 3)] ([1, 2, 3] : List (Fin 4)) :=
+  connects_of_forall_eqvGen (c := 0) fun a ha => by
     simp only [List.mem_cons, List.not_mem_nil, or_false] at ha
     rcases ha with rfl | rfl | rfl <;> exact .symm _ _ (.rel _ _ (by decide))
-  intro a ha b hb
-  exact .trans _ _ _ (h a ha) (.symm _ _ (h b hb))
 
 theorem steinerOpt_star : steinerOpt δStar [1, 2, 3] = 3 := by
   refine le_antisymm ((steinerOpt_le connects_star).trans_eq (by decide)) ?_
@@ -184,17 +180,12 @@ example : edgeCost δUnit5 (pruneNonTerminalLeaves ([0, 2] : List (Fin 5)) dangl
   rw [prune_danglingTree]
   decide
 
-example : Connects (pruneNonTerminalLeaves ([0, 2] : List (Fin 5)) danglingTree) [0, 2] := by
-  refine connects_pruneNonTerminalLeaves ?_
-  intro a ha b hb
-  have h : ∀ x ∈ ([0, 2] : List (Fin 5)),
-      Relation.EqvGen (fun u v => (u, v) ∈ danglingTree) x 1 := by
-    intro x hx
+example : Connects (pruneNonTerminalLeaves ([0, 2] : List (Fin 5)) danglingTree) [0, 2] :=
+  connects_pruneNonTerminalLeaves <| connects_of_forall_eqvGen (c := 1) fun x hx => by
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
     rcases hx with rfl | rfl
     · exact .rel _ _ (by decide)
     · exact .symm _ _ (.rel _ _ (by decide))
-  exact .trans _ _ _ (h a ha) (.symm _ _ (h b hb))
 
 example : ∀ v : Fin 5,
     degree (pruneNonTerminalLeaves ([0, 2] : List (Fin 5)) danglingTree) v = 1 →
@@ -228,17 +219,13 @@ example : leafCount pathTree3 * edgeCost δPath3 (steinerMST δPath3 [0, 1, 2]) 
   rw [leafCount_pathTree3, steinerMST_path3_cost]
   decide
 
-theorem connects_pathTree3 : Connects pathTree3 ([0, 1, 2] : List (Fin 3)) := by
-  have h : ∀ x ∈ ([0, 1, 2] : List (Fin 3)),
-      Relation.EqvGen (fun u v => (u, v) ∈ pathTree3) x 1 := by
-    intro x hx
+theorem connects_pathTree3 : Connects pathTree3 ([0, 1, 2] : List (Fin 3)) :=
+  connects_of_forall_eqvGen (c := 1) fun x hx => by
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
     rcases hx with rfl | rfl | rfl
     · exact .rel _ _ (by decide)
     · exact .refl _
     · exact .symm _ _ (.rel _ _ (by decide))
-  intro a ha b hb
-  exact .trans _ _ _ (h a ha) (.symm _ _ (h b hb))
 
 theorem isTreeEdges_pathTree3 : IsTreeEdges pathTree3 := by
   refine Or.inr ⟨?_, by decide⟩

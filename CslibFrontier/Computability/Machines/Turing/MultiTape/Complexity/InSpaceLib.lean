@@ -79,14 +79,14 @@ theorem budget_comp_lin {f : α → β} {g : β → γ} {Sg : β → ℕ}
 
 theorem budget_prod {f : α → β} {g : α → γ} (hf : ComputableInSpace f encIn encB Bs)
     (hg : ComputableInSpace g encIn encC Bs) :
-    ComputableInSpace (fun x => (f x, g x)) encIn (encPair encB encC) Bs :=
+    ComputableInSpace (fun x => (f x, g x)) encIn (encProd encB encC) Bs :=
   (hf.prod hg).weaken (.add (.refl _) (.refl _))
 
 /-- A binary operation computed in space linear in its paired arguments, applied to two values
 computed within the budget, stays within the budget. -/
 private theorem budget_binop {f : α → β} {g : α → γ} {op : β × γ → δ} {encD : δ ↪ List Bool}
-    {Sop : β × γ → ℕ} (hop : ComputableInSpace op (encPair encB encC) encD Sop)
-    (hSop : Sop ≼ fun p => (encPair encB encC p).length)
+    {Sop : β × γ → ℕ} (hop : ComputableInSpace op (encProd encB encC) encD Sop)
+    (hSop : Sop ≼ fun p => (encProd encB encC p).length)
     (hf : ComputableInSpace f encIn encB Bs)
     (hg : ComputableInSpace g encIn encC Bs) :
     ComputableInSpace (fun x => op (f x, g x)) encIn encD Bs :=
@@ -122,19 +122,19 @@ theorem budget_iterate [Inhabited β] {n : α → ℕ} {init : α → β} {step 
 
 /-- Prepending an element to an encoded list in linear space. -/
 theorem cons {ε : Type} (enc : ε ↪ List Bool) :
-    ComputableInSpace (fun p : ε × List ε => p.1 :: p.2) (encPair enc (encList enc))
-      (encList enc) fun p => (encPair enc (encList enc) p).length :=
+    ComputableInSpace (fun p : ε × List ε => p.1 :: p.2) (encProd enc (encList enc))
+      (encList enc) fun p => (encProd enc (encList enc) p).length :=
   of_inO (ComputableInO.of_eq fun _ => rfl)
 
 /-- Appending an element at the end of an encoded list in linear space. -/
 theorem snoc {ε : Type} (enc : ε ↪ List Bool) :
-    ComputableInSpace (fun p : List ε × ε => p.1 ++ [p.2]) (encPair (encList enc) enc)
-      (encList enc) fun p => (encPair (encList enc) enc p).length :=
+    ComputableInSpace (fun p : List ε × ε => p.1 ++ [p.2]) (encProd (encList enc) enc)
+      (encList enc) fun p => (encProd (encList enc) enc p).length :=
   of_inO (((ComputableInO.fst (encList enc) enc).append
     ((ComputableInO.of_linear (.of_delimit fun _ => rfl)).comp_linear
       (ComputableInO.snd (encList enc) enc))
     (enc₂ := encDelimited enc) fun _ => by simp).mono
-    (T' := fun p => (encPair (encList enc) enc p).length) 2
+    (T' := fun p => (encProd (encList enc) enc p).length) 2
     (fun _ => by omega) (fun _ => by omega))
 
 /-- Framing an encoded value in linear space. -/
@@ -156,24 +156,24 @@ theorem natIsZero :
   of_inO ComputableInO.natIsZero
 
 theorem natEq :
-    ComputableInSpace (fun p : ℕ × ℕ => decide (p.1 = p.2)) (encPair encNat encNat) encBool
-      fun p => (encPair encNat encNat p).length :=
+    ComputableInSpace (fun p : ℕ × ℕ => decide (p.1 = p.2)) (encProd encNat encNat) encBool
+      fun p => (encProd encNat encNat p).length :=
   of_inO (.of_linear ComputableInDegree.natEq)
 
 theorem natLt :
-    ComputableInSpace (fun p : ℕ × ℕ => decide (p.1 < p.2)) (encPair encNat encNat) encBool
-      fun p => (encPair encNat encNat p).length + 1 :=
+    ComputableInSpace (fun p : ℕ × ℕ => decide (p.1 < p.2)) (encProd encNat encNat) encBool
+      fun p => (encProd encNat encNat p).length + 1 :=
   of_inO ComputableInO.natLt
 
 /-- **Truncated subtraction.** -/
 theorem natSub :
-    ComputableInSpace (fun p : ℕ × ℕ => p.1 - p.2) (encPair encNat encNat) encNat
-      fun p => (encPair encNat encNat p).length :=
+    ComputableInSpace (fun p : ℕ × ℕ => p.1 - p.2) (encProd encNat encNat) encNat
+      fun p => (encProd encNat encNat p).length :=
   of_inO (.of_linear ComputableInDegree.natSub)
 
 theorem natAdd :
-    ComputableInSpace (fun p : ℕ × ℕ => p.1 + p.2) (encPair encNat encNat) encNat
-      fun p => (encPair encNat encNat p).length + 1 :=
+    ComputableInSpace (fun p : ℕ × ℕ => p.1 + p.2) (encProd encNat encNat) encNat
+      fun p => (encProd encNat encNat p).length + 1 :=
   of_inO ComputableInO.natAdd
 
 /-- **Dispatching on the element of a fixed list at a computed index**: if `F x` is computed in
@@ -234,7 +234,7 @@ theorem divStep_inSpace :
     omega
   have h₁ : ComputableInSpace (fun s : ℕ × ℕ × ℕ => s.1) encNat3 encNat
       fun s => (encNat3 s).length + 1 := (fst _ _).weaken hl
-  have h₂₂ : ComputableInSpace (fun s : ℕ × ℕ × ℕ => s.2) encNat3 (encPair encNat encNat)
+  have h₂₂ : ComputableInSpace (fun s : ℕ × ℕ × ℕ => s.2) encNat3 (encProd encNat encNat)
       fun s => (encNat3 s).length + 1 := (snd _ _).weaken hl
   have h₂ := fst' h₂₂
   have h₃ := snd' h₂₂
@@ -258,14 +258,14 @@ theorem divStep_inSpace :
 
 /-- **The quotient and the remainder**, `(r / d, r % d)` from `(r, d)`. -/
 theorem natDivMod :
-    ComputableInSpace (fun p : ℕ × ℕ => (p.1 / p.2, p.1 % p.2)) (encPair encNat encNat)
-      (encPair encNat encNat) fun p => 16 * ((encPair encNat encNat p).length + 1) := by
-  have hinit : ComputableInSpace (fun p : ℕ × ℕ => (p.2, 0, p.1)) (encPair encNat encNat)
-      encNat3 fun p => 2 * ((encPair encNat encNat p).length + 1) :=
+    ComputableInSpace (fun p : ℕ × ℕ => (p.1 / p.2, p.1 % p.2)) (encProd encNat encNat)
+      (encProd encNat encNat) fun p => 16 * ((encProd encNat encNat p).length + 1) := by
+  have hinit : ComputableInSpace (fun p : ℕ × ℕ => (p.2, 0, p.1)) (encProd encNat encNat)
+      encNat3 fun p => 2 * ((encProd encNat encNat p).length + 1) :=
     (budget_prod (snd _ _) (budget_prod (budget_const 0) (fst _ _))).weaken
       (.of_le fun p => by omega)
   have hlen (p : ℕ × ℕ) (k : ℕ) : (encNat3 (divStep^[k] (p.2, 0, p.1))).length ≤
-      3 * ((encPair encNat encNat p).length + 1) := by
+      3 * ((encProd encNat encNat p).length + 1) := by
     rw [iterate_divStep]
     have h₁ := Turing.MultiTapeTM.length_encNat_mono (show min k (p.1 / p.2) ≤ p.1 from
       (Nat.min_le_right _ _).trans (Nat.div_le_self _ _))
@@ -273,8 +273,8 @@ theorem natDivMod :
       (show p.1 - p.2 * min k (p.1 / p.2) ≤ p.1 from Nat.sub_le _ _)
     enc_len at h₁ h₂ ⊢
   have h := iterate (n := fun p : ℕ × ℕ => p.1) (fst _ _) hinit divStep_inSpace
-    (Q := fun p => 3 * ((encPair encNat encNat p).length + 1) + 1)
-    (B := fun p => 3 * ((encPair encNat encNat p).length + 1))
+    (Q := fun p => 3 * ((encProd encNat encNat p).length + 1) + 1)
+    (B := fun p => 3 * ((encProd encNat encNat p).length + 1))
     (fun p k _ => by have := hlen p k; omega) (fun p k _ => hlen p k)
   refine (snd' h).mono_le (fun p => ?_) |>.of_enc_eq fun p => ?_
   · enc_len
@@ -282,20 +282,20 @@ theorem natDivMod :
 
 /-- The quotient. -/
 theorem natDiv :
-    ComputableInSpace (fun p : ℕ × ℕ => p.1 / p.2) (encPair encNat encNat) encNat
-      fun p => 16 * ((encPair encNat encNat p).length + 1) :=
+    ComputableInSpace (fun p : ℕ × ℕ => p.1 / p.2) (encProd encNat encNat) encNat
+      fun p => 16 * ((encProd encNat encNat p).length + 1) :=
   fst' natDivMod
 
 /-- The remainder. -/
 theorem natMod :
-    ComputableInSpace (fun p : ℕ × ℕ => p.1 % p.2) (encPair encNat encNat) encNat
-      fun p => 16 * ((encPair encNat encNat p).length + 1) :=
+    ComputableInSpace (fun p : ℕ × ℕ => p.1 % p.2) (encProd encNat encNat) encNat
+      fun p => 16 * ((encProd encNat encNat p).length + 1) :=
   snd' natDivMod
 
 /-- **Multiplication in binary.** -/
 theorem natMul :
-    ComputableInSpace (fun p : ℕ × ℕ => p.1 * p.2) (encPair encNat encNat) encNat
-      fun p => 32 * ((encPair encNat encNat p).length + 1) :=
+    ComputableInSpace (fun p : ℕ × ℕ => p.1 * p.2) (encProd encNat encNat) encNat
+      fun p => 32 * ((encProd encNat encNat p).length + 1) :=
   (of_inO ComputableInO.natMul).weaken (.of_le fun _ => by omega)
 
 /-! ### Lists of naturals -/
@@ -303,8 +303,8 @@ theorem natMul :
 /-- **The element at an index**, `l.getD i 0` from `(l, i)`. -/
 theorem getD :
     ComputableInSpace (fun p : List ℕ × ℕ => p.1.getD p.2 0)
-      (encPair (encList encNat) encNat) encNat
-      fun p => 8 * ((encPair (encList encNat) encNat p).length + 1) := by
+      (encProd (encList encNat) encNat) encNat
+      fun p => 8 * ((encProd (encList encNat) encNat p).length + 1) := by
   have htail : ComputableInSpace List.tail (encList encNat) (encList encNat)
       fun l => (encList encNat l).length :=
     of_inO (.of_linear (ListEncoding.tail encNat))
@@ -346,14 +346,14 @@ theorem set_eq_mapIdx (l : List ℕ) (i v : ℕ) :
 
 /-- The encoding of the states of `setStep`. -/
 abbrev encSetState : (ℕ × ℕ) × ℕ × List ℕ ↪ List Bool :=
-  encPair (encPair encNat encNat) (encPair encNat (encList encNat))
+  encProd (encProd encNat encNat) (encProd encNat (encList encNat))
 
 theorem setStep_inSpace :
     ComputableInSpace (fun q : ((ℕ × ℕ) × ℕ × List ℕ) × ℕ => setStep q.1 q.2)
-      (encPair encSetState encNat) encSetState
-      fun q => 4 * ((encPair encSetState encNat q).length + 1) := by
-  have hl : (fun q => (encPair encSetState encNat q).length) ≼
-      fun q => 4 * ((encPair encSetState encNat q).length + 1) := .of_le fun _ => by omega
+      (encProd encSetState encNat) encSetState
+      fun q => 4 * ((encProd encSetState encNat q).length + 1) := by
+  have hl : (fun q => (encProd encSetState encNat q).length) ≼
+      fun q => 4 * ((encProd encSetState encNat q).length + 1) := .of_le fun _ => by omega
   have hs := (fst encSetState encNat).weaken hl
   have ha := (snd encSetState encNat).weaken hl
   have hiv := fst' hs
@@ -373,20 +373,20 @@ theorem setStep_inSpace :
 /-- **Replacing the element at an index**, `l.set i v` from `(l, i, v)`. -/
 theorem set :
     ComputableInSpace (fun p : List ℕ × ℕ × ℕ => p.1.set p.2.1 p.2.2)
-      (encPair (encList encNat) (encPair encNat encNat)) (encList encNat)
-      fun p => 128 * ((encPair (encList encNat) (encPair encNat encNat) p).length + 1) := by
+      (encProd (encList encNat) (encProd encNat encNat)) (encList encNat)
+      fun p => 128 * ((encProd (encList encNat) (encProd encNat encNat) p).length + 1) := by
   have hinit : ComputableInSpace (fun p : List ℕ × ℕ × ℕ => ((p.2.1, p.2.2), 0, []))
-      (encPair (encList encNat) (encPair encNat encNat)) encSetState
-      fun p => 4 * ((encPair (encList encNat) (encPair encNat encNat) p).length + 1) := by
-    have hl : (fun p => (encPair (encList encNat) (encPair encNat encNat) p).length) ≼
-        fun p => 4 * ((encPair (encList encNat) (encPair encNat encNat) p).length + 1) :=
+      (encProd (encList encNat) (encProd encNat encNat)) encSetState
+      fun p => 4 * ((encProd (encList encNat) (encProd encNat encNat) p).length + 1) := by
+    have hl : (fun p => (encProd (encList encNat) (encProd encNat encNat) p).length) ≼
+        fun p => 4 * ((encProd (encList encNat) (encProd encNat encNat) p).length + 1) :=
       .of_le fun _ => by omega
-    have h₂ := (snd (encList encNat) (encPair encNat encNat)).weaken hl
+    have h₂ := (snd (encList encNat) (encProd encNat encNat)).weaken hl
     exact budget_prod (budget_prod (fst' h₂) (snd' h₂))
       (budget_prod (budget_const 0) (budget_const []))
   have hstate (p : List ℕ × ℕ × ℕ) (k : ℕ) (hk : k ≤ p.1.length) :
       (encSetState ((p.1.take k).foldl setStep ((p.2.1, p.2.2), 0, []))).length ≤
-        6 * ((encPair (encList encNat) (encPair encNat encNat) p).length + 1) := by
+        6 * ((encProd (encList encNat) (encProd encNat encNat) p).length + 1) := by
     rw [foldl_setStep]
     simp only [zero_add, List.nil_append, List.length_take, Nat.min_eq_left hk]
     have hset : (p.1.take k).mapIdx (fun k a => if k = p.2.1 then p.2.2 else a) =
@@ -400,14 +400,14 @@ theorem set :
       (encNat p.1[i]).length ≤ (encList encNat p.1).length :=
     length_le_encList_of_mem encNat (List.getElem_mem hi)
   have h := foldl (list := fun p : List ℕ × ℕ × ℕ => p.1) (step := setStep)
-    (fst (encList encNat) (encPair encNat encNat)) hinit setStep_inSpace
-    (Q := fun p => 4 * (12 * ((encPair (encList encNat) (encPair encNat encNat) p).length + 1) +
+    (fst (encList encNat) (encProd encNat encNat)) hinit setStep_inSpace
+    (Q := fun p => 4 * (12 * ((encProd (encList encNat) (encProd encNat encNat) p).length + 1) +
       (encList encNat p.1).length + 4))
-    (B := fun p => 6 * ((encPair (encList encNat) (encPair encNat encNat) p).length + 1))
+    (B := fun p => 6 * ((encProd (encList encNat) (encProd encNat encNat) p).length + 1))
     (fun p i hi => by
       have h₁ := hstate p i hi.le
       have h₂ := hmem p i hi
-      rw [length_encPair]
+      rw [length_encProd]
       dsimp only
       omega)
     (fun p i hi => hstate p i hi)
@@ -430,36 +430,36 @@ theorem iterate_cons (a : ε) (l : List ε) (k : ℕ) :
 
 /-- **A list of copies**, `List.replicate n a` from `(n, a)`; its work space is that of the list. -/
 theorem replicate [Inhabited ε] :
-    ComputableInSpace (fun p : ℕ × ε => List.replicate p.1 p.2) (encPair encNat enc)
-      (encList enc) fun p => 64 * ((p.1 + 1) * ((encPair encNat enc p).length + 1)) := by
+    ComputableInSpace (fun p : ℕ × ε => List.replicate p.1 p.2) (encProd encNat enc)
+      (encList enc) fun p => 64 * ((p.1 + 1) * ((encProd encNat enc p).length + 1)) := by
   have hcons : ComputableInSpace (fun q : ε × List ε => (q.1, q.1 :: q.2))
-      (encPair enc (encList enc)) (encPair enc (encList enc))
-      fun q => 2 * ((encPair enc (encList enc) q).length + 1) := by
-    have hl : (fun q => (encPair enc (encList enc) q).length) ≼
-        fun q => 2 * ((encPair enc (encList enc) q).length + 1) := .of_le fun _ => by omega
+      (encProd enc (encList enc)) (encProd enc (encList enc))
+      fun q => 2 * ((encProd enc (encList enc) q).length + 1) := by
+    have hl : (fun q => (encProd enc (encList enc) q).length) ≼
+        fun q => 2 * ((encProd enc (encList enc) q).length + 1) := .of_le fun _ => by omega
     exact budget_prod ((fst _ _).weaken hl) ((cons enc).weaken hl)
   have hinit : ComputableInSpace (fun p : ℕ × ε => (p.2, ([] : List ε)))
-      (encPair encNat enc) (encPair enc (encList enc))
-      fun p => 2 * ((encPair encNat enc p).length + 1) :=
+      (encProd encNat enc) (encProd enc (encList enc))
+      fun p => 2 * ((encProd encNat enc p).length + 1) :=
     (budget_prod (snd _ _) (budget_const [])).weaken (.of_le fun p => by omega)
   have hlen (p : ℕ × ε) (k : ℕ) (hk : k ≤ p.1) :
-      (encPair enc (encList enc) ((fun q : ε × List ε => (q.1, q.1 :: q.2))^[k] (p.2, []))).length
-        ≤ 3 * ((p.1 + 1) * ((encPair encNat enc p).length + 1)) := by
-    rw [iterate_cons, List.append_nil, length_encPair, length_encList]
-    simp only [List.map_replicate, List.sum_replicate, smul_eq_mul, length_encPair]
+      (encProd enc (encList enc) ((fun q : ε × List ε => (q.1, q.1 :: q.2))^[k] (p.2, []))).length
+        ≤ 3 * ((p.1 + 1) * ((encProd encNat enc p).length + 1)) := by
+    rw [iterate_cons, List.append_nil, length_encProd, length_encList]
+    simp only [List.map_replicate, List.sum_replicate, smul_eq_mul, length_encProd]
     have := Nat.mul_le_mul_right (2 * (enc p.2).length + 1) hk
     nlinarith
   have h := iterate (n := fun p : ℕ × ε => p.1) (fst _ _) hinit hcons
-    (Q := fun p => 2 * (3 * ((p.1 + 1) * ((encPair encNat enc p).length + 1)) + 1))
-    (B := fun p => 3 * ((p.1 + 1) * ((encPair encNat enc p).length + 1)))
+    (Q := fun p => 2 * (3 * ((p.1 + 1) * ((encProd encNat enc p).length + 1)) + 1))
+    (B := fun p => 3 * ((p.1 + 1) * ((encProd encNat enc p).length + 1)))
     (fun p k hk => by have := hlen p k hk; omega) hlen
   refine (snd' h).mono_le (fun p => ?_) |>.of_enc_eq fun p => by
     rw [iterate_cons, List.append_nil]
-  have h₁ : (encPair encNat enc p).length ≤ (p.1 + 1) * ((encPair encNat enc p).length + 1) := by
+  have h₁ : (encProd encNat enc p).length ≤ (p.1 + 1) * ((encProd encNat enc p).length + 1) := by
     nlinarith
-  have h₂ : (encNat p.1).length ≤ (encPair encNat enc p).length := by
+  have h₂ : (encNat p.1).length ≤ (encProd encNat enc p).length := by
     enc_len
-  have h₃ : 1 ≤ (p.1 + 1) * ((encPair encNat enc p).length + 1) := Nat.one_le_iff_ne_zero.mpr
+  have h₃ : 1 ≤ (p.1 + 1) * ((encProd encNat enc p).length + 1) := Nat.one_le_iff_ne_zero.mpr
     (Nat.mul_ne_zero (by omega) (by omega))
   omega
 
@@ -469,8 +469,8 @@ theorem length :
       fun l => 8 * ((encList enc l).length + 1) := by
   have hl := length_le_length_encList enc
   have hbits := length_encNat_le_self
-  have hstep : ComputableInSpace (fun q : ℕ × ε => q.1 + 1) (encPair encNat enc) encNat
-      fun q => (encPair encNat enc q).length + 1 :=
+  have hstep : ComputableInSpace (fun q : ℕ × ε => q.1 + 1) (encProd encNat enc) encNat
+      fun q => (encProd encNat enc q).length + 1 :=
     budget_comp_lin natSucc linear_succ ((fst _ _).weaken (.of_le fun _ => by omega))
   have h := foldl (encL := encList enc) (list := fun l : List ε => l) (init := fun _ => 0)
     (step := fun n (_ : ε) => n + 1)
@@ -479,7 +479,7 @@ theorem length :
     (fun l i hi => by
       have h₁ := hbits i
       have h₂ := length_le_encList_of_mem enc (List.getElem_mem hi)
-      rw [length_encPair, List.foldl_const, List.length_take, Nat.min_eq_left hi.le,
+      rw [length_encProd, List.foldl_const, List.length_take, Nat.min_eq_left hi.le,
         ComputableInO.iterate_succ_eq, zero_add]
       have := hl l
       dsimp only
@@ -495,7 +495,7 @@ theorem length :
 and of the largest application. -/
 theorem mapWith {π κ : Type} {encP : π ↪ List Bool} {encK : κ ↪ List Bool} {f : π × ε → κ}
     {Sf : π × ε → ℕ} {par : α → π} {list : α → List ε} {Sp Sl : α → ℕ}
-    (hf : ComputableInSpace f (encPair encP enc) encK Sf)
+    (hf : ComputableInSpace f (encProd encP enc) encK Sf)
     (hpar : ComputableInSpace par encIn encP Sp)
     (hlist : ComputableInSpace list encIn (encList enc) Sl) :
     ComputableInSpace (fun x => (list x).map fun a => f (par x, a)) encIn (encList encK)

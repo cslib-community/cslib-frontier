@@ -961,7 +961,8 @@ private theorem length_encM_sortDedup_le (vs : List ℕ) :
     by simp only [enc_component, mem_sortDedup.mp hu]).trans
       (Nat.mul_le_mul_right _ (length_sortDedup_le vs))
 
-private theorem computableInPolyTime_sortDedup :
+/-- Sorting and deduplicating the variables of a monomial runs in polynomial time. -/
+theorem computableInPolyTime_sortDedup :
     ComputableInPolyTime sortDedup (encList encNat) (encList encNat) := by
   let eM := encList encNat
   exact foldl' (encA := encNat) (encL := eM) (encB := eM)

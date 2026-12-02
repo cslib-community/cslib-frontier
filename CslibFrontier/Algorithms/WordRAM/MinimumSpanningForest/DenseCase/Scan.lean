@@ -680,12 +680,8 @@ private theorem ftExtractAndAdvance_spec {w n K mRef nComp selLen0 selLen tl : �
   have hfit_id : Fits w es[eIdx.val].id := horig_eq ▸ hwf₁.mem_fits _
   have hrec : FramedTriple w s₁ (ftRecordSel ⟨ctx, yf.val, selLen⟩) 3 Set.univ
       fun r t => r = () ∧ t = s₂ := by
-    unfold ftRecordSel; dsimp only
-    refine .read_bind (by rw [hfr₁, hcn]; have := hs.auxFr; omega) ?_
-    rw [hs1_best]
-    refine .read_bind (by rw [hfr₁]; have := hs.edgeFr; have := eIdx.isLt; omega) ?_
-    rw [horig_eq]
-    exact .write_bind_of_mem (by rw [hfr₁]; exact hsel_buf_fr) hfit_id trivial (.pure ⟨rfl, rfl⟩)
+    have := hs.auxFr; have := hs.edgeFr; have := eIdx.isLt
+    unfold ftRecordSel; framed_triple [hs1_best, horig_eq]
   have hy_s2 : s₂.mem (ctx.auxBase + yf.val) = s.mem (ctx.auxBase + yf.val) :=
     (Function.update_of_ne (hsel_ne_aux _ (by omega) (by omega)) _ _).trans
       (hs1_aux _ (by omega) (by omega))

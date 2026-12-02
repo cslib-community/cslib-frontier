@@ -262,6 +262,18 @@ theorem length_exchPairs (V : List α) (I : Finset α) :
     (exchPairs V I).length = (V.filter (· ∈ I)).length * (V.filter (· ∉ I)).length := by
   simp [exchPairs, List.length_flatMap]
 
+/-- Each endpoint list is bounded by the candidate length and each arc list by its square. -/
+theorem exchTables_lengths (indep₁ indep₂ : Finset α → Bool) (V : List α) (I : Finset α) :
+    let T := exchTables indep₁ indep₂ V I
+    T.sources.length ≤ V.length ∧ T.sinks.length ≤ V.length ∧
+      T.arcs₁.length ≤ V.length ^ 2 ∧ T.arcs₂.length ≤ V.length ^ 2 := by
+  have hp : (exchPairs V I).length ≤ V.length ^ 2 := by
+    rw [length_exchPairs, Nat.pow_two]
+    exact Nat.mul_le_mul (List.length_filter_le ..) (List.length_filter_le ..)
+  exact ⟨(List.length_filter_le ..).trans (List.length_filter_le ..),
+    (List.length_filter_le ..).trans (List.length_filter_le ..),
+    (List.length_filter_le ..).trans hp, (List.length_filter_le ..).trans hp⟩
+
 private theorem src_exchTables_iff (h₁ : ∀ S, indep₁ S = true ↔ M₁.Indep (S : Set α))
     {V : List α} {I : Finset α} {v : α} :
     (exchTables indep₁ indep₂ V I).src v = true ↔ IsExchSource M₁ V.toFinset I v := by

@@ -31,6 +31,11 @@ uniform strict word-level PPT. The emulation premise is the pull-based, profile-
 of the source premise, with the reduction proving that `sigForgerEnv forger` meets the reply-length
 cap (`SigReplyFit`) and `dummyAdversary` satisfies `Computational.AdversaryCap`.
 
+As documented in `CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature.lean`, the
+corrupted-signer branch (`0 ∈ C`) of `sigProtocol S` keeps the key pair sealed inside
+`sigResource S`, so a corrupted signer is controlled only through its inputs and neither learns the
+secret key nor chooses the public key (the converse reduction below instantiates `C = ∅`).
+
 Using the shared typed signing handler `sigForgerSignHandler`, the environment `sigForgerEnv`, and
 its strict-PPT certificate `isPPT_sigForgerEnv` from
 `CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/ConverseEnv.lean` at `C = ∅` with
@@ -586,26 +591,6 @@ theorem eval_exec_fsig_sigForgerEnv
       exact absurd (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp (hfEq ▸ hver))).1 (by decide)
 
 /-! ### Reachable reply-length cap for `sigProtocol S` against `sigForgerEnv` -/
-
-private theorem runWith_lowerWith_empty {α State : Type} (b : ℕ)
-    (oracle : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool))
-    (prog : ProbOracleComp OracleSpec.empty α) (sO : State) :
-    ProbOracleComp.runWith oracle (ProbOracleComp.lowerWith WordInterface.empty b prog) sO =
-      (Machine.closeEval prog).map fun a => (a, sO) := by
-  induction prog with
-  | pure a => simp [ProbOracleComp.lowerWith, Machine.closeEval_pure]
-  | liftBind q cont ih =>
-    cases q with
-    | inl k =>
-      have heq : PFunctor.FreeM.liftBind (Sum.inl k : ℕ ⊕ Empty) cont =
-          (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont) := rfl
-      rw [heq]
-      simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_sample, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-        Machine.closeEval_bind, Machine.closeEval_sample, PMF.map_bind, PMF.bind_map,
-        Function.comp_def]
-      exact congrArg (PMF.bind _) (funext ih)
-    | inr e => exact e.elim
 
 private theorem repliesFitOn_query_bind {α State : Type} (S : WordSignatureScheme) (κ b cap : ℕ)
     (oracle : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool))

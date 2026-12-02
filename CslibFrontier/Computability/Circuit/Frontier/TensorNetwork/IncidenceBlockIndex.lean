@@ -81,6 +81,14 @@ theorem incidenceBlock_pair {J : ℕ} (sys : List (List (List ℕ))) (d : List �
   simp [incidenceBlock, finProdFinEquiv_apply_val, Nat.add_mul_div_left _ _ hJ,
     Nat.div_eq_of_lt h.isLt, Nat.mod_eq_of_lt h.isLt, Nat.add_comm, Nat.mul_comm]
 
+/-- The scope of a flattened block, expressed in the local test coordinates of its descriptor. -/
+@[expose] def blockScope (J : ℕ) (sys : List (List (List ℕ))) (b : Fin (J * J)) :
+    Finset (ℕ × ℕ) := (pairInc J sys (b.val / J) (b.val % J)).toFinset
+
+theorem blockScope_pair {J : ℕ} (sys : List (List (List ℕ))) (g h : Fin J) :
+    blockScope J sys (finProdFinEquiv (g, h)) = (pairInc J sys g h).toFinset := by
+  exact congrArg (fun b : Block => b.1.toFinset) (incidenceBlock_pair sys [] g h)
+
 theorem blockWires_incidenceBlock (J : ℕ) (sys : List (List (List ℕ))) (d : List ℕ) (b : ℕ) :
     blockWires (incidenceBlock J sys d b) = blockWidth J sys d b := by
   simp only [blockWires, incidenceBlock, blockWidth, width, Nat.div_add_mod' _ _]

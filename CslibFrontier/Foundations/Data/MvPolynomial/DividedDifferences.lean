@@ -77,17 +77,10 @@ private theorem monomial_divided_differences (x : Fin n → A) (e : Fin n →₀
       rw [hsum, ← hd, ← hq, map_mul, eval_X, map_mul]
       change C (eval x q) * C (x i) - q * X i = _
       ring
-    · have hX : (X i : MvPolynomial (Fin n) A).totalDegree ≤ 1 := totalDegree_X_le i
-      have hC :
-          (if j = i then C (eval x q) else (0 : MvPolynomial (Fin n) A)).totalDegree = 0 := by
-        split_ifs <;> simp
-      have hb : (d j * X i).totalDegree ≤ e'.degree := by
-        by_cases hz : e'.degree = 0
-        · simp [hzero hz j]
-        · have := totalDegree_mul (d j) (X i)
-          have := hbound j
-          omega
-      exact (totalDegree_add _ _).trans (by rw [hC]; omega)
+    · refine totalDegree_add_le ?_ (by split_ifs <;> simp)
+      by_cases hz : e'.degree = 0
+      · simp [hzero hz j]
+      · exact (totalDegree_mul_le (hbound j) (totalDegree_X_le i)).trans (by omega)
     · rw [← hq, pderiv_mul]
       simp only [D, map_add, map_mul, eval_X, hdiag]
       rcases eq_or_ne j i with rfl | hj
@@ -137,22 +130,20 @@ theorem purePowerDifference_mul (x : A) (i : Fin n) (d : ℕ) :
   simpa only [purePowerDifference, mul_comm] using h
 
 theorem purePowerDifference_degree (x : A) (i : Fin n) (d : ℕ) :
-    (purePowerDifference x i d).totalDegree ≤ d := by
-  classical
-  refine totalDegree_finsetSum_le fun k hk => ?_
-  rw [C_mul_X_pow_eq_monomial]
-  have := Finset.mem_range.mp hk
-  exact (totalDegree_monomial_le _ _).trans (by simp; omega)
+    (purePowerDifference x i d).totalDegree ≤ d :=
+  totalDegree_finsetSum_le fun k hk =>
+    (totalDegree_C_mul_le ..).trans <|
+      (totalDegree_X_pow_le i k).trans (Nat.le_of_lt_succ (Finset.mem_range.mp hk))
 
 theorem purePowerDifference_lower_degree (x : A) (i : Fin n) {d : ℕ} (hd : 1 ≤ d) :
     (purePowerDifference x i d - X i ^ d).totalDegree < d := by
   classical
   simp only [purePowerDifference, Finset.sum_range_succ, Nat.sub_self, pow_zero,
     C_1, one_mul, add_sub_cancel_right]
-  refine lt_of_le_of_lt (totalDegree_finsetSum_le (d := d - 1) fun k hk => ?_) (by omega)
-  rw [C_mul_X_pow_eq_monomial]
-  have := Finset.mem_range.mp hk
-  exact (totalDegree_monomial_le _ _).trans (by simp; omega)
+  exact (totalDegree_finsetSum_le (d := d - 1) fun k hk =>
+    (totalDegree_C_mul_le ..).trans <|
+      (totalDegree_X_pow_le i k).trans (Nat.le_sub_one_of_lt (Finset.mem_range.mp hk))).trans_lt
+    (by omega)
 
 theorem purePowerDifference_diagonal (x : Fin n → A) (i : Fin n) (d : ℕ) :
     eval x (purePowerDifference (x i) i d) = (d + 1 : ℕ) * x i ^ d := by

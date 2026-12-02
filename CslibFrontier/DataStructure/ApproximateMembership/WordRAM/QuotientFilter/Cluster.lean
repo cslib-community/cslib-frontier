@@ -283,17 +283,6 @@ private theorem masked_addr_lt {base idx mask sh bound : ℕ}
     exact Nat.div_le_div_right Nat.and_le_right
   omega
 
-private theorem fits_writeBit_diff_sh {w word sh val : ℕ} (hsh : sh < w)
-    (hval : val < 2) :
-    Fits w (((word >>> sh &&& 1) ^^^ val) <<< sh) :=
-  Fits.mono (Nat.shiftLeft_lt (n := 1)
-    (Nat.xor_lt_two_pow (Nat.and_lt_two_pow _ (by decide)) hval)) (by omega)
-
-private theorem fits_writeBit_newWord {w word sh val : ℕ} (hw : word < 2 ^ w)
-    (hsh : sh < w) (hval : val < 2) :
-    Fits w (word ^^^ (((word >>> sh &&& 1) ^^^ val) <<< sh)) :=
-  Nat.xor_lt_two_pow hw (fits_writeBit_diff_sh hsh hval)
-
 /-- Read `isFull` at slot index `x.2 &&& d.slotMask`. -/
 private def readFullProg (x : ClusterInput × ℕ) : Memory.Prog ℕ := do
   let idx := x.2 &&& x.1.slotMask
@@ -348,9 +337,10 @@ private def writeFullProg (x : ClusterInput × (ℕ × ℕ)) : Memory.Prog Unit 
 private theorem realizes_writeFull :
     Realizes .exact writeFullProg WordEncoding.encode WordEncoding.encode
       (fun w x _ => ClusterSafe w x.1 ∧ x.2.2 < 2) (fun _ _ => 0) := by
-  realize; exacts [masked_addr_lt h.1.full_lt,
-    fits_writeBit_newWord (hmem.mem_fits _) (Nat.and_le_right.trans_lt h.1.pBitMask_lt) h.2,
-    fits_writeBit_diff_sh (Nat.and_le_right.trans_lt h.1.pBitMask_lt) h.2, h.1.one_lt_two_pow]
+  realize <;> (rcases d with ⟨d, slot, bit⟩; dsimp only at h ⊢) <;> first
+    | exact masked_addr_lt h.1.full_lt
+    | fits [(Nat.and_le_right (n := slot &&& d.slotMask)).trans_lt h.1.pBitMask_lt,
+        show bit < 2 ^ 1 from h.2]
 
 /-- Write `isOcc` at slot index `slot &&& d.slotMask` with bit `bit`. -/
 private def writeOccProg (x : ClusterInput × (ℕ × ℕ)) : Memory.Prog Unit :=
@@ -367,9 +357,10 @@ private def writeOccProg (x : ClusterInput × (ℕ × ℕ)) : Memory.Prog Unit :
 private theorem realizes_writeOcc :
     Realizes .exact writeOccProg WordEncoding.encode WordEncoding.encode
       (fun w x _ => ClusterSafe w x.1 ∧ x.2.2 < 2) (fun _ _ => 0) := by
-  realize; exacts [masked_addr_lt h.1.occ_lt,
-    fits_writeBit_newWord (hmem.mem_fits _) (Nat.and_le_right.trans_lt h.1.pBitMask_lt) h.2,
-    fits_writeBit_diff_sh (Nat.and_le_right.trans_lt h.1.pBitMask_lt) h.2, h.1.one_lt_two_pow]
+  realize <;> (rcases d with ⟨d, slot, bit⟩; dsimp only at h ⊢) <;> first
+    | exact masked_addr_lt h.1.occ_lt
+    | fits [(Nat.and_le_right (n := slot &&& d.slotMask)).trans_lt h.1.pBitMask_lt,
+        show bit < 2 ^ 1 from h.2]
 
 /-- Write `isRunStart` at slot index `slot &&& d.slotMask` with bit `bit`. -/
 private def writeRunStartProg (x : ClusterInput × (ℕ × ℕ)) : Memory.Prog Unit :=
@@ -386,27 +377,16 @@ private def writeRunStartProg (x : ClusterInput × (ℕ × ℕ)) : Memory.Prog U
 private theorem realizes_writeRunStart :
     Realizes .exact writeRunStartProg WordEncoding.encode WordEncoding.encode
       (fun w x _ => ClusterSafe w x.1 ∧ x.2.2 < 2) (fun _ _ => 0) := by
-  realize; exacts [masked_addr_lt h.1.run_lt,
-    fits_writeBit_newWord (hmem.mem_fits _) (Nat.and_le_right.trans_lt h.1.pBitMask_lt) h.2,
-    fits_writeBit_diff_sh (Nat.and_le_right.trans_lt h.1.pBitMask_lt) h.2, h.1.one_lt_two_pow]
+  realize <;> (rcases d with ⟨d, slot, bit⟩; dsimp only at h ⊢) <;> first
+    | exact masked_addr_lt h.1.run_lt
+    | fits [(Nat.and_le_right (n := slot &&& d.slotMask)).trans_lt h.1.pBitMask_lt,
+        show bit < 2 ^ 1 from h.2]
 
-private theorem fits_rem_sh {w idx mask f : ℕ} (hf : f < w) (hm : (mask + 1) * f ≤ w) :
-    (idx &&& mask) * f < w := by
-  have h1 : idx &&& mask ≤ mask := Nat.and_le_right
-  have h2 : (idx &&& mask) * f ≤ mask * f := Nat.mul_le_mul_right f h1
-  have h3 : mask * f + f = (mask + 1) * f := by ring
-  rcases Nat.eq_zero_or_pos f with rfl | hf_pos
-  · simpa using hf
-  · omega
-
-private theorem fits_writeRem_diff_sh {w word idx mask f fMask val : ℕ}
-    (hm : (mask + 1) * f ≤ w) (hfMask : fMask < 2 ^ f) (hval : val ≤ fMask) :
-    Fits w (((word >>> ((idx &&& mask) * f) &&& fMask) ^^^ val) <<< ((idx &&& mask) * f)) :=
-  Fits.mono (Nat.shiftLeft_lt
-    (Nat.xor_lt_two_pow (Nat.and_le_right.trans_lt hfMask) (hval.trans_lt hfMask)))
-    (by
-      have := Nat.mul_le_mul_right f (Nat.and_le_right (n := idx) (m := mask))
-      linarith)
+private theorem rem_sh_add_le (idx : ℕ) {w mask f : ℕ} (hm : (mask + 1) * f ≤ w) :
+    (idx &&& mask) * f + f ≤ w := by
+  have := Nat.mul_le_mul_right f (Nat.and_le_right (n := idx) (m := mask))
+  rw [Nat.add_one_mul] at hm
+  omega
 
 /-- Read an `f`-bit remainder entry from `d.remBase` at slot index `x.2 &&& d.slotMask`. -/
 private def readRemProg (x : ClusterInput × ℕ) : Memory.Prog ℕ := do
@@ -419,7 +399,7 @@ private theorem realizes_readRem :
       (fun w x _ => ClusterSafe w x.1) (fun _ _ => 0) := by
   realize
   · exact masked_addr_lt h.rem_lt
-  · exact (fits_rem_sh h.f_lt h.remPack_le).trans Nat.lt_two_pow_self
+  · fits [h.f_lt, rem_sh_add_le (d.2 &&& d.1.slotMask) h.remPack_le]
 
 /-- Write an `f`-bit remainder entry `val ≤ d.fMask` into `d.remBase` at `slot &&& d.slotMask`. -/
 private def writeRemProg (x : ClusterInput × (ℕ × ℕ)) : Memory.Prog Unit :=
@@ -436,12 +416,9 @@ private def writeRemProg (x : ClusterInput × (ℕ × ℕ)) : Memory.Prog Unit :
 private theorem realizes_writeRem :
     Realizes .exact writeRemProg WordEncoding.encode WordEncoding.encode
       (fun w x _ => ClusterSafe w x.1 ∧ x.2.2 ≤ x.1.fMask) (fun _ _ => 0) := by
-  realize
-  · exact masked_addr_lt h.1.rem_lt
-  · exact Nat.xor_lt_two_pow (hmem.mem_fits _)
-      (fits_writeRem_diff_sh h.1.remPack_le h.1.fMask_lt_f h.2)
-  · exact fits_writeRem_diff_sh h.1.remPack_le h.1.fMask_lt_f h.2
-  · exact (fits_rem_sh h.1.f_lt h.1.remPack_le).trans Nat.lt_two_pow_self
+  realize <;> (rcases d with ⟨d, slot, val⟩; dsimp only at h ⊢) <;> first
+    | exact masked_addr_lt h.1.rem_lt
+    | fits [h.1.f_lt, rem_sh_add_le (slot &&& d.slotMask) h.1.remPack_le, h.1.fMask_lt_f, h.2]
 
 private theorem clientResult_readFull_le (s : Memory.State) (x : ClusterInput × ℕ) :
     (Memory.spec 0).clientResult s (readFullProg x) ≤ 1 :=
@@ -1573,9 +1550,9 @@ private theorem validHistory_writeBit {w : ℕ} {d : ClusterInput} {s : Memory.S
       let oldWord ← Memory.read addr
       Memory.write addr (oldWord ^^^ (((oldWord >>> sh) &&& 1 ^^^ val) <<< sh)))) :=
   have hlt := masked_addr_lt (idx := slot) harr
-  ⟨hlt, ⟨hlt,
-      fits_writeBit_newWord (hwf.mem_fits _) (Nat.and_le_right.trans_lt hcs.pBitMask_lt) hbit⟩,
-    trivial⟩
+  ⟨hlt, ⟨hlt, by
+    fits [(Nat.and_le_right (n := slot &&& d.slotMask)).trans_lt hcs.pBitMask_lt,
+      show val < 2 ^ 1 from hbit]⟩, trivial⟩
 
 @[local valid_prog]
 private theorem validHistory_writeFull {w : ℕ} {s : Memory.State} {x : ClusterInput × (ℕ × ℕ)}
@@ -1598,10 +1575,13 @@ private theorem validHistory_writeRunStart {w : ℕ} {s : Memory.State} {x : Clu
 @[local valid_prog]
 private theorem validHistory_writeRem {w : ℕ} {s : Memory.State} {x : ClusterInput × (ℕ × ℕ)}
     (hcs : ClusterSafe w x.1) (hms : ClusterMemSafe w x.1 s) (hval : x.2.2 ≤ x.1.fMask) :
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (writeRemProg x)) :=
-  have hlt := masked_addr_lt (idx := x.2.1) hms.2.2.2.2
-  ⟨hlt, ⟨hlt, Nat.xor_lt_two_pow (hms.1.mem_fits _)
-    (fits_writeRem_diff_sh hcs.remPack_le hcs.fMask_lt_f hval)⟩, trivial⟩
+    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (writeRemProg x)) := by
+  rcases x with ⟨d, slot, val⟩
+  dsimp only [writeRemProg] at hcs hval ⊢
+  have hlt := masked_addr_lt (idx := slot) hms.2.2.2.2
+  have := hms.1
+  exact ⟨hlt, ⟨hlt, by fits [rem_sh_add_le (slot &&& d.slotMask) hcs.remPack_le,
+    hcs.fMask_lt_f, hval]⟩, trivial⟩
 
 private abbrev copySlotProg (d : ClusterInput) (src dst next : ℕ) : Memory.Prog ℕ := do
   let runBit ← readRunStartProg (d, src)
