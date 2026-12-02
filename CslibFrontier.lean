@@ -6806,6 +6806,7 @@ public import CslibFrontier.Computability.Complexity.Problems.STCON.WeightedSubd
 public import CslibFrontier.Tactic.CircuitBound.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.ParamsCompute.TargetCap
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.ComponentRestriction
+public import CslibFrontier.Crypto.Protocols.WesolowskiVDF
 public import CslibFrontier.Crypto.Protocols.Commitment.IdealPerm
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PairedSize
 public import CslibFrontier.Foundations.Data.Polynomial.StagedJetArithmetic
