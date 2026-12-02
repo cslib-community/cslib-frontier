@@ -6831,6 +6831,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Mobius.Fibers
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Completeness
 public import CslibFrontier.Computability.Circuit.Boolean.CarrySave
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalOutput
+public import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
 public import CslibFrontier.Languages.Probabilistic.Iteration
 public import CslibFrontier.Computability.Circuit.Boolean.Braverman.Gates
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.Phase
