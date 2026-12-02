@@ -345,7 +345,7 @@ theorem delRemRebGenProg_fastStep {c U V w n_max base b loc_del st_del : ℕ}
     unfold delRemRebCheckProg; simp only [pure_bind]
     exact .mono (.bind ⟨hst_ra, hres_ra, hmc_ra, hvp_ra⟩ <|
       .bind ⟨hst_rc, hres_rc, hmc_rc.le, hvp_rc⟩ <|
-      .bind ⟨hst_o, hres_o, hmc_o.le, hvp_o⟩ (by split_ifs <;> exact .pure _ _)) (by omega)
+      .bind ⟨hst_o, hres_o, hmc_o.le, hvp_o⟩ (by split_ifs <;> exact .pure _ _))
   unfold delRemRebGenProg
   simp only [hwp1, fastDeleteRebuildSlice, pure_bind]
   by_cases hcond : (rebActiveB && decide (loc_del < fs.rebScanCursor ∧
@@ -376,7 +376,7 @@ theorem delRemRebGenProg_fastStep {c U V w n_max base b loc_del st_del : ℕ}
       simp only [hwp1]
       exact .mono (.bind (.bind ⟨hst_cs, hres_cs, hmc_cs.le, hvp_cs⟩ <|
         .bind ⟨hmh_st, hmh_res, hmh_mc.le, hmh_vp⟩ ⟨hfp_st, hfp_res, hfp_mc, hfp_vp⟩) <|
-        .bind ⟨hrs_st, hrs_res, hrs_mc.le, hrs_vp⟩ ⟨rfl, rfl, hbd_mc, hbd_vp⟩) (by omega)
+        .bind ⟨hrs_st, hrs_res, hrs_mc.le, hrs_vp⟩ ⟨rfl, rfl, hbd_mc, hbd_vp⟩)
     exact CostBoundedStep.elim (.bind hck hact) (by omega) hbd_step
   · rw [ite_eq_right hcond]
     rw [ite_eq_right (fun h => hcond (hcond_iff.mp h))] at hck
@@ -478,7 +478,7 @@ theorem delRemReadInfoGenProg_spec {c U V w n_max base b loc_del : ℕ}
   exact .mono (.bind ⟨hst_l, hres_l, hmc_l.le, hvp_l⟩ <|
     .bind ⟨hmh_st, hmh_res, hmh_mc.le, hmh_vp⟩ <| .bind ⟨hrk_st, hrk_res, hrk_mc, hrk_vp⟩ <|
     .bind ⟨hs1_st, hs1_res, hs1_mc.le, hs1_vp⟩ <|
-    .bind ⟨hfp_st, hfp_res, hfp_mc, hfp_vp⟩ (.pure _ _)) (by omega)
+    .bind ⟨hfp_st, hfp_res, hfp_mc, hfp_vp⟩ (.pure _ _))
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

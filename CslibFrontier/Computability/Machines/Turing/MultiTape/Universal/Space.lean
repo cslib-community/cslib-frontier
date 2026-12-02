@@ -247,7 +247,7 @@ lemma length_eTape_le_space {D : ℕ} {t : Tape} {V : Finset ℤ} (hc : t.Covere
   have h₅ := Nat.mul_le_mul_right (2 * D + 3) (show t.left.length ≤ V.card by omega)
   have h₆ := Nat.mul_le_mul_right (2 * D + 3) (show t.right.length ≤ V.card by omega)
   have h₇ : 3 * (2 * D + 5) * V.card = 3 * (V.card * (2 * D + 3)) + 6 * V.card := by ring
-  simp only [eTape_apply, length_encPair]
+  simp only [eTape_apply, length_encProd]
   omega
 
 lemma length_encList_eq_sum {α : Type} [Inhabited α] (enc : α ↪ List Bool) (l : List α) :
@@ -298,7 +298,7 @@ public theorem length_eCfg_le_of_covered {D X j k S : ℕ} {c : SCfg} (hinv : In
     exact (hinv.workTapes _ (List.getElem_mem hi')).val o ho
   rw [Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum] at h₃
   simp only [Finset.sum_const, Finset.card_range, smul_eq_mul, mul_one] at h₃
-  simp only [eCfg_apply, length_encPair, cfgSpaceBound]
+  simp only [eCfg_apply, length_encProd, cfgSpaceBound]
   nlinarith [Nat.mul_le_mul_left (3 * (2 * D + 5)) hS]
 
 /-- Changing the stored input position leaves the space charge for every work-tape zipper

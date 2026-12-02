@@ -203,7 +203,9 @@ theorem not_two_roots_of_width_le {cs : List ℚ} (hsep : (ofCoeffList cs).Separ
   rw [← hdepth, abs_of_neg (sub_neg.mpr hαβ), neg_sub] at hsep_w
   linarith [show (b : ℝ) - (a : ℝ) = (b - a : ℝ) from rfl]
 
-private theorem mem_roots_filter_iff {cs : List ℚ} (hsep : (ofCoeffList cs).Separable)
+/-- Membership characterization for the roots of `(ofCoeffList cs).map (algebraMap ℚ ℝ)`
+filtered to the half-open real interval `(u, v]`. -/
+theorem mem_roots_filter_iff {cs : List ℚ} (hsep : (ofCoeffList cs).Separable)
     {u v : ℚ} {r : ℝ} :
     r ∈ ((ofCoeffList cs).map (algebraMap ℚ ℝ)).roots.toFinset.filter
         (fun x : ℝ => (u : ℝ) < x ∧ x ≤ (v : ℝ)) ↔
@@ -286,45 +288,33 @@ private theorem refineLeftLoop_spec {cs : List ℚ} (hsep : (ofCoeffList cs).Sep
     exact (not_two_roots_of_width_le hsep ((eval_rat_eq_zero_iff cs u).mp hu_root) hr_root
       hur le_rfl hrv (by omega) hwidth).elim
   | fuel + 1, depth, u, v, vu, vv, hsum, huv, hvu, hvv, hcnt, hu_root, hwidth => by
-    let m := (u + v) / 2
-    let vm := sturmVariationsList (sturmSeqList cs) m
-    have hum : u < m := by dsimp only [m]; linarith
-    have hmv : m < v := by dsimp only [m]; linarith
-    have hleL : vm ≤ vu := hvu ▸ sturmVariationsList_antitone hsep hum.le
-    have hleR : vv ≤ vm := hvv ▸ sturmVariationsList_antitone hsep hmv.le
-    simp only [refineLeftLoop]
-    by_cases hvm_eq : vm = vu
-    · rw [ite_eq_left hvm_eq]
-      have hcntL : sturmVariationsList (sturmSeqList cs) u - vm = 0 := by rw [← hvu]; omega
-      have hcntR : vm - sturmVariationsList (sturmSeqList cs) v = 1 := by rw [← hvv]; omega
-      have hnoL {r : ℝ} := no_root_Ioc_of_card_eq_zero hsep hum.le hcntL (r := r)
+    subst hvu hvv
+    set m := (u + v) / 2 with hm_def
+    have hum : u < m := by rw [hm_def]; linarith
+    have hmv : m < v := by rw [hm_def]; linarith
+    have hleL := sturmVariationsList_antitone hsep hum.le
+    have hleR := sturmVariationsList_antitone hsep hmv.le
+    simp only [refineLeftLoop, ← hm_def]
+    split_ifs with hvm_eq hem
+    · have hnoL {r : ℝ} := no_root_Ioc_of_card_eq_zero hsep hum.le (by omega) (r := r)
       obtain ⟨hiso, heq_mv⟩ := closed_isolating_of_Ioc_not_left hmv.le
-        (hnoL (Rat.cast_lt.mpr hum) le_rfl) (unique_root_Ioc_of_card_eq_one hsep hmv.le hcntR)
+        (hnoL (Rat.cast_lt.mpr hum) le_rfl) (unique_root_Ioc_of_card_eq_one hsep hmv.le (by omega))
       refine ⟨hiso, hum, le_rfl, fun r => (heq_mv r).trans ⟨fun ⟨hmr, hrv, hrr⟩ =>
         ⟨(Rat.cast_lt.mpr hum).trans hmr, hrv, hrr⟩, fun ⟨hur, hrv, hrr⟩ =>
         ⟨lt_of_not_ge fun hrm => hnoL hur hrm hrr, hrv, hrr⟩⟩⟩
-    · rw [ite_eq_right hvm_eq]
-      have hcntL : sturmVariationsList (sturmSeqList cs) u - vm = 1 := by
-        rw [← hvu]; omega
-      have hcntR : vm - sturmVariationsList (sturmSeqList cs) v = 0 := by rw [← hvv]; omega
-      have hle_m : ∀ {r : ℝ}, r ≤ v →
-          ((ofCoeffList cs).map (algebraMap ℚ ℝ)).IsRoot r → r ≤ m := fun hrv hrr =>
-        le_of_not_gt fun hmr => no_root_Ioc_of_card_eq_zero hsep hmv.le hcntR hmr hrv hrr
-      by_cases hem : evalCoeffList m (CoeffList.trim cs) = 0
-      · rw [ite_eq_left hem]
-        have hm_root : ((ofCoeffList cs).map (algebraMap ℚ ℝ)).IsRoot (m : ℝ) :=
-          (eval_rat_eq_zero_iff cs m).mp hem
-        obtain ⟨_, _, hr₀_uniq⟩ := unique_root_Ioc_of_card_eq_one hsep hum.le hcntL
-        obtain ⟨hiso, hequiv⟩ := singleton_isolating_of_Ioc hum hmv.le hm_root fun r hur hrv hrr =>
-          (hr₀_uniq r ⟨hur, hle_m hrv hrr, hrr⟩).trans
-            (hr₀_uniq m ⟨Rat.cast_lt.mpr hum, le_rfl, hm_root⟩).symm
-        exact ⟨hiso, hum, hmv.le, hequiv⟩
-      · rw [ite_eq_right hem]
-        obtain ⟨ih_iso, ih_low, ih_up, ih_eq⟩ := refineLeftLoop_spec hsep fuel (depth + 1)
-          u m vu vm (by omega) hum hvu rfl (by omega) hu_root (dyadic_half_width_le hwidth).1
-        exact ⟨ih_iso, ih_low, ih_up.trans hmv.le, fun r => (ih_eq r).trans
-          ⟨fun ⟨hur, hrm, hrr⟩ => ⟨hur, hrm.trans (Rat.cast_le.mpr hmv.le), hrr⟩,
-            fun ⟨hur, hrv, hrr⟩ => ⟨hur, hle_m hrv hrr, hrr⟩⟩⟩
+    · have hm_root := (eval_rat_eq_zero_iff cs m).mp hem
+      obtain ⟨_, _, hr₀_uniq⟩ := unique_root_Ioc_of_card_eq_one hsep hum.le (by omega)
+      obtain ⟨hiso, hequiv⟩ := singleton_isolating_of_Ioc hum hmv.le hm_root fun r hur hrv hrr =>
+        (hr₀_uniq r ⟨hur, le_of_not_gt fun hmr =>
+          no_root_Ioc_of_card_eq_zero hsep hmv.le (by omega) hmr hrv hrr, hrr⟩).trans
+          (hr₀_uniq m ⟨Rat.cast_lt.mpr hum, le_rfl, hm_root⟩).symm
+      exact ⟨hiso, hum, hmv.le, hequiv⟩
+    · obtain ⟨ih_iso, ih_low, ih_up, ih_eq⟩ := refineLeftLoop_spec hsep fuel (depth + 1)
+        u m _ _ (by omega) hum rfl rfl (by omega) hu_root (dyadic_half_width_le hwidth).1
+      exact ⟨ih_iso, ih_low, ih_up.trans hmv.le, fun r => (ih_eq r).trans
+        ⟨fun ⟨hur, hrm, hrr⟩ => ⟨hur, hrm.trans (Rat.cast_le.mpr hmv.le), hrr⟩,
+          fun ⟨hur, hrv, hrr⟩ => ⟨hur, le_of_not_gt fun hmr =>
+            no_root_Ioc_of_card_eq_zero hsep hmv.le (by omega) hmr hrv hrr, hrr⟩⟩⟩
 
 private theorem refineLeftRoot_spec {cs : List ℚ} (hsep : (ofCoeffList cs).Separable)
     {u v : ℚ} (huv : u < v) {vu vv : ℕ}
@@ -613,24 +603,21 @@ noncomputable def isolatePolyRoots (p : ℚ[X]) : List RootInterval :=
 theorem isolatePolyRoots_eq (p : ℚ[X]) :
     isolatePolyRoots p = isolateRoots (p.coeffsBelow (p.natDegree + 1)) := by rfl
 
-/-- Soundness for `isolatePolyRoots p` on squarefree `p : ℚ[X]`. -/
-theorem isolatePolyRoots_isIsolatingFor {p : ℚ[X]} (hsq : Squarefree p) :
-    ∀ I ∈ isolatePolyRoots p, I.IsIsolatingFor (p.map (algebraMap ℚ ℝ)) := by
-  have heq := Polynomial.ofCoeffList_coeffsBelow (Nat.lt_succ_self p.natDegree)
-  exact fun I hI => by
-    rw [← heq]
-    exact isolateRoots_isIsolatingFor_of_squarefree (heq.symm ▸ hsq) I hI
-
-/-- Ordering: consecutive intervals in `isolatePolyRoots p` satisfy `I₁.upper ≤ I₂.lower`. -/
-theorem isolatePolyRoots_pairwise {p : ℚ[X]} (hsq : Squarefree p) :
-    (isolatePolyRoots p).Pairwise (fun I₁ I₂ => I₁.upper ≤ I₂.lower) :=
-  isolateRoots_pairwise (PerfectField.separable_iff_squarefree.mpr
-    ((Polynomial.ofCoeffList_coeffsBelow (Nat.lt_succ_self p.natDegree)).symm ▸ hsq))
-
 theorem polySeparable {p : ℚ[X]} (hsq : Squarefree p) :
     (ofCoeffList (p.coeffsBelow (p.natDegree + 1))).Separable :=
   PerfectField.separable_iff_squarefree.mpr
     ((Polynomial.ofCoeffList_coeffsBelow (Nat.lt_succ_self p.natDegree)).symm ▸ hsq)
+
+/-- Soundness for `isolatePolyRoots p` on squarefree `p : ℚ[X]`. -/
+theorem isolatePolyRoots_isIsolatingFor {p : ℚ[X]} (hsq : Squarefree p) :
+    ∀ I ∈ isolatePolyRoots p, I.IsIsolatingFor (p.map (algebraMap ℚ ℝ)) := by
+  simpa only [isolatePolyRoots, Polynomial.ofCoeffList_coeffsBelow (Nat.lt_succ_self p.natDegree)]
+    using isolateRoots_isIsolatingFor (polySeparable hsq)
+
+/-- Ordering: consecutive intervals in `isolatePolyRoots p` satisfy `I₁.upper ≤ I₂.lower`. -/
+theorem isolatePolyRoots_pairwise {p : ℚ[X]} (hsq : Squarefree p) :
+    (isolatePolyRoots p).Pairwise (fun I₁ I₂ => I₁.upper ≤ I₂.lower) :=
+  isolateRoots_pairwise (polySeparable hsq)
 
 /-- The unique real root of `p.map (algebraMap ℚ ℝ)` inside the `i`-th isolating interval of
 `isolatePolyRoots p`. -/

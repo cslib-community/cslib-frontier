@@ -136,7 +136,7 @@ variable {α : Type} [DecidableEq α] {enc : α ↪ List Bool}
 
 /-- Appending an element unless it is already in the list is polynomial-time. -/
 theorem insertNew : ComputableInPolyTime
-    (fun p : List α × α => Cslib.Reachability.insertNew p.1 p.2) (encPair (encList enc) enc)
+    (fun p : List α × α => Cslib.Reachability.insertNew p.1 p.2) (encProd (encList enc) enc)
     (encList enc) := by
   have hmem (l : List α) (a : α) : decide (a ∈ l) = l.any fun b => decide (b = a) := by grind
   have hfst := fst (encList enc) enc
@@ -188,7 +188,7 @@ theorem computableInPolyTime_viewSucc :
     (fun finite => branch (finite.state, finite.inputSymbol, finite.workTapeSymbols) finite)
     encFiniteCfg (encList encFiniteCfg)
   refine ComputableInPolyTime.finite_cases
-    (tagEncoding := encPair (encFinite _) (encPair (encFinEnum _) (encFinEnum _)))
+    (tagEncoding := encProd (encFinite _) (encProd (encFinEnum _) (encFinEnum _)))
     (ComputableInPolyTime.finiteCfg_state.prod
       (ComputableInPolyTime.finiteCfg_inputSymbol.prod
         ComputableInPolyTime.finiteCfg_workTapeSymbols)) ?_

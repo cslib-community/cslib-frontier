@@ -113,7 +113,7 @@ theorem prod {α β₁ β₂ : Type u} {encIn : α ↪ List Bool}
     {enc₁ : β₁ ↪ List Bool} {enc₂ : β₂ ↪ List Bool}
     {f : α → β₁} {g : α → β₂} {T₁ S₁ T₂ S₂ : α → ℕ}
     (hf : ComputableInO f encIn enc₁ T₁ S₁) (hg : ComputableInO g encIn enc₂ T₂ S₂) :
-    ComputableInO (fun a => (f a, g a)) encIn (encPair enc₁ enc₂)
+    ComputableInO (fun a => (f a, g a)) encIn (encProd enc₁ enc₂)
       (fun a => T₁ a + T₂ a) (fun a => S₁ a + S₂ a) := by
   have hframe : ComputableInO (fun x : β₁ => x) enc₁ (encDelimited enc₁)
       (fun a => (enc₁ a).length) (fun a => (enc₁ a).length) :=
@@ -127,24 +127,24 @@ theorem of_eq {f : α → β} (h : ∀ a, encMid (f a) = encIn a) :
 
 /-- The first component of a standard framed pair, with linear charged bounds. -/
 theorem fst {β₁ β₂ : Type u} (enc₁ : β₁ ↪ List Bool) (enc₂ : β₂ ↪ List Bool) :
-    ComputableInO Prod.fst (encPair enc₁ enc₂) enc₁
-      (fun p => (encPair enc₁ enc₂ p).length) (fun p => (encPair enc₁ enc₂ p).length) :=
+    ComputableInO Prod.fst (encProd enc₁ enc₂) enc₁
+      (fun p => (encProd enc₁ enc₂ p).length) (fun p => (encProd enc₁ enc₂ p).length) :=
   of_linear (.fst enc₁ enc₂)
 
 /-- The second component of a standard framed pair, with linear charged bounds. -/
 theorem snd {β₁ β₂ : Type u} (enc₁ : β₁ ↪ List Bool) (enc₂ : β₂ ↪ List Bool) :
-    ComputableInO Prod.snd (encPair enc₁ enc₂) enc₂
-      (fun p => (encPair enc₁ enc₂ p).length) (fun p => (encPair enc₁ enc₂ p).length) :=
+    ComputableInO Prod.snd (encProd enc₁ enc₂) enc₂
+      (fun p => (encProd enc₁ enc₂ p).length) (fun p => (encProd enc₁ enc₂ p).length) :=
   of_linear (.snd enc₁ enc₂)
 
 /-- Project the first computed component without changing either independent budget. -/
 theorem fst' {β₁ β₂ : Type u} {enc₁ : β₁ ↪ List Bool} {enc₂ : β₂ ↪ List Bool}
-    {f : α → β₁ × β₂} (h : ComputableInO f encIn (encPair enc₁ enc₂) T S) :
+    {f : α → β₁ × β₂} (h : ComputableInO f encIn (encProd enc₁ enc₂) T S) :
     ComputableInO (fun a => (f a).1) encIn enc₁ T S := (fst enc₁ enc₂).comp_linear h
 
 /-- Project the second computed component without changing either independent budget. -/
 theorem snd' {β₁ β₂ : Type u} {enc₁ : β₁ ↪ List Bool} {enc₂ : β₂ ↪ List Bool}
-    {f : α → β₁ × β₂} (h : ComputableInO f encIn (encPair enc₁ enc₂) T S) :
+    {f : α → β₁ × β₂} (h : ComputableInO f encIn (encProd enc₁ enc₂) T S) :
     ComputableInO (fun a => (f a).2) encIn enc₂ T S := (snd enc₁ enc₂).comp_linear h
 
 /-- Reinterpret an encoding along an equivalence, retaining the same machine and budgets. -/

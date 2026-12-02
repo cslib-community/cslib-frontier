@@ -36,7 +36,7 @@ abbrev Args := ℕ × ℕ × (ℕ × ℕ) × List Bool
 
 /-- Binary numeric metadata and the raw label word, without a copy of the original input. -/
 abbrev encArgs : Args ↪ List Bool :=
-  encPair encNat (encPair encNat (encPair (encPair encNat encNat) encBits))
+  encProd encNat (encProd encNat (encProd (encProd encNat encNat) encBits))
 
 /-- Validate the serialized block label and initialize a replay only from accepted data. -/
 @[expose] noncomputable def load (e : Q ≃ Fin s) : Args → Option (Config k Q) :=
@@ -53,8 +53,8 @@ theorem load_inSpace (e : Q ≃ Fin s) :
       (fun a => (encArgs a).length) := by
   classical
   let empty : RawResult k Q := (none, fun _ => 0, .empty, fun _ => [])
-  have hN := fst encNat (encPair encNat (encPair (encPair encNat encNat) encBits))
-  have hrest := snd encNat (encPair encNat (encPair (encPair encNat encNat) encBits))
+  have hN := fst encNat (encProd encNat (encProd (encProd encNat encNat) encBits))
+  have hrest := snd encNat (encProd encNat (encProd (encProd encNat encNat) encBits))
   have hb := hrest.fst'
   have horigins := hrest.snd'.fst'
   have hword := hrest.snd'.snd'

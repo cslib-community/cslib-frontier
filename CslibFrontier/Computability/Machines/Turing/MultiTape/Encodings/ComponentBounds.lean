@@ -21,7 +21,7 @@ The element rule uses `SizedListEncoding`, so it also applies to readable encodi
 `encList`. The set is opt-in and does not expand words or replace nonlinear arithmetic.
 
 Simp matching does not in general recover a pair from a reduced concrete projection: use
-`length_le_encPair_left ea eb (a, b)` (or the right-hand provider) for concrete pairs.
+`length_le_encProd_left ea eb (a, b)` (or the right-hand provider) for concrete pairs.
 List counts and suffixes require an explicit element encoding, which is absent from their goals.
 Use `SizedListEncoding.length_le (encA := ea) (encL := el) xs` and
 `SizedListEncoding.length_drop_le (encA := ea) (encL := el) xs i` directly.
@@ -31,8 +31,8 @@ The sparse CNF compiler uses these rules to obtain element bounds before transpo
 through its enclosing pair and polynomial growth estimates.
 -/
 
-attribute [enc_component] Turing.MultiTapeTM.length_le_encPair_left
-  Turing.MultiTapeTM.length_le_encPair_right
+attribute [enc_component] Turing.MultiTapeTM.length_le_encProd_left
+  Turing.MultiTapeTM.length_le_encProd_right
   Turing.MultiTapeTM.SizedListEncoding.length_elem_le
 
 attribute [enc_component] Turing.MultiTapeTM.length_le_encPi

@@ -333,7 +333,7 @@ theorem computableInPolySpace_budgetedUniversal :
 
 /-- Canonical encoding of per-tape head excursion bounds `List (ℕ × ℕ)`. -/
 abbrev eBounds : List (ℕ × ℕ) ↪ List Bool :=
-  encList (encPair encUnary encUnary)
+  encList (encProd encUnary encUnary)
 
 /-- Initial per-tape head excursion bounds `(leftMax, rightMax) = (0, 0)` for each of `d.tapes`
 work tapes. -/
@@ -615,7 +615,7 @@ theorem computableInPolyTime_init :
 /-- `step` is computable in polynomial time on contexts `eCtx`. -/
 @[fun_prop]
 theorem computableInPolyTime_step :
-    ComputableInPolyTime (fun c : Ctx => step c.desc c.input c.cfg) eCtx (encPair eCfg eSym) :=
+    ComputableInPolyTime (fun c : Ctx => step c.desc c.input c.cfg) eCtx (encProd eCfg eSym) :=
   step_inO.computableInPolyTime (by growth_poly [table_le]) (by growth_poly)
 
 /-- Keeping the first two output symbols after appending an optional symbol is computable in
@@ -623,7 +623,7 @@ polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_keepTwo :
     ComputableInPolyTime (fun p : List ℕ × Option ℕ => (p.1 ++ p.2.toList).take 2)
-      (encPair (encList encUnary) eSym) (encList encUnary) :=
+      (encProd (encList encUnary) eSym) (encList encUnary) :=
   keepTwo_inO.computableInPolyTime
     (PolyBounded.of_forall_le 1 1 fun _ => by simp)
     (PolyBounded.of_forall_le 1 1 fun _ => by simp)
@@ -638,7 +638,7 @@ theorem computableInPolyTime_initBounds :
 @[fun_prop]
 theorem computableInPolyTime_updateBounds :
     ComputableInPolyTime (fun p : List Tape × List (ℕ × ℕ) => updateBounds p.1 p.2)
-      (encPair (encList eTape) eBounds) eBounds := by
+      (encProd (encList eTape) eBounds) eBounds := by
   fun_prop [updateBounds, eBounds]
 
 /-- `boundsSpace` is computable in polynomial time. -/
@@ -659,7 +659,7 @@ theorem computableInPolyTime_spaceLoopInit :
 theorem computableInPolyTime_spaceLoopStep :
     ComputableInPolyTime spaceLoopStep eSpaceLoopState eSpaceLoopState := by
   have hstep : ComputableInPolyTime (fun st : SpaceLoopState => step st.desc st.input st.cfg)
-      eSpaceLoopState (encPair eCfg eSym) :=
+      eSpaceLoopState (encProd eCfg eSym) :=
     (computableInPolyTime_step.comp (g := fun st : SpaceLoopState => ((st.desc, st.input), st.cfg))
       (by fun_prop)).of_enc_eq fun _ => rfl
   have hout : ComputableInPolyTime
@@ -681,12 +681,12 @@ private lemma le_of_mem_boundsAt {j s : ℕ} (hsp : j = 0 ∨ simSpace d x j ≤
     omega
 
 private lemma length_boundsAt_le {j s : ℕ} (hsp : j = 0 ∨ simSpace d x j ≤ s) :
-    (encList (encPair encUnary encUnary) (boundsAt d x j)).length ≤
+    (encList (encProd encUnary encUnary) (boundsAt d x j)).length ≤
       descLen d * (6 * s + 3) := by
-  have hlen := length_encList_le (encPair encUnary encUnary) (boundsAt d x j) (b := 3 * s + 1)
+  have hlen := length_encList_le (encProd encUnary encUnary) (boundsAt d x j) (b := 3 * s + 1)
     fun p hp => by
       obtain ⟨h₁, h₂⟩ := le_of_mem_boundsAt d x hsp hp
-      simp only [length_encPair, encUnary_apply, List.length_replicate]
+      simp only [length_encProd, encUnary_apply, List.length_replicate]
       omega
   rw [length_boundsAt] at hlen
   exact hlen.trans (Nat.mul_le_mul (tapes_le d) (by omega))
@@ -699,11 +699,11 @@ private lemma length_eSpaceLoopState_iterate_le (i : Desc × List ℕ × ℕ × 
   rw [heq]
   set N := (eInS (d, x, t, s)).length
   have hd : descLen d ≤ N := by
-    simp only [N, descLen, length_encPair]; omega
+    simp only [N, descLen, length_encProd]; omega
   have hx : (encList encUnary x).length ≤ N := by
-    simp only [N, length_encPair]; omega
+    simp only [N, length_encProd]; omega
   have hs : s ≤ N := by
-    simp only [N, length_encPair, encUnary_apply, List.length_replicate]; omega
+    simp only [N, length_encProd, encUnary_apply, List.length_replicate]; omega
   have hxlen : x.length ≤ N := (length_le_length_encList encUnary x).trans hx
   have hnat : (encNat (x.length + 1)).length ≤ N + 1 :=
     (length_encNat_le_self (x.length + 1)).trans (by omega)
@@ -723,12 +723,12 @@ private lemma length_eSpaceLoopState_iterate_le (i : Desc × List ℕ × ℕ × 
         exact (inv_iterate d x j).2.2 o (List.mem_of_mem_take ho)).trans
       (Nat.mul_le_mul_right (2 * descLen d + 1) (List.length_take_le 2 _))
     nlinarith
-  have hbounds : (encList (encPair encUnary encUnary) (boundsAt d x j)).length ≤
+  have hbounds : (encList (encProd encUnary encUnary) (boundsAt d x j)).length ≤
       6 * N ^ 2 + 3 * N := by
     have h₁ := (length_boundsAt_le d x hsp).trans
       (Nat.mul_le_mul hd (show 6 * s + 3 ≤ 6 * N + 3 by omega))
     nlinarith
-  simp only [eSpaceLoopState_apply, length_encPair, encUnary_apply, List.length_replicate,
+  simp only [eSpaceLoopState_apply, length_encProd, encUnary_apply, List.length_replicate,
     encBool_apply, List.length_singleton, descLen] at *
   nlinarith
 

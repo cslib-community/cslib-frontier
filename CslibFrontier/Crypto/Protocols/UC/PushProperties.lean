@@ -18,14 +18,18 @@ import CslibFrontier.Probability.PMF.Bind
 This module proves fuel-monotonicity, truncation-error, and halting-stability properties for the
 single-token push runtime in `CslibFrontier/Crypto/Protocols/UC/PushExecution.lean`, together with
 a 3-node pull-to-push execution bridge from `Cslib.Crypto.Protocols.UC.exec` to `PushSystem`
-(call-bounded, fixed 3-node set, non-PPT scheduler step; `#6043` remains open).
+(call-bounded, fixed 3-node set, non-PPT scheduler step; open typed-port push follow-up is
+tracked in `#8377`, with `#6043` and `#8720` closed).
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.Push.UCMsg`: messages exchanged between environment, adversary, and
   corruption-routed protocol in the 3-node push embedding of `UC.exec`.
+* `Cslib.Crypto.Protocols.UC.Push.ucPushControl`: 3-node control function permitting only the six
+  directed `(sender, recipient, tape)` edges of the pull-to-push UC embedding.
 * `Cslib.Crypto.Protocols.UC.Push.ucPushSystem`: explicit 3-node `PushSystem` (`0` = environment,
-  `1` = adversary, `2` = `corruptRouter C (π κ C)`) realizing sequential `UC.exec`.
+  `1` = adversary, `2` = `corruptRouter C (π κ C)`) realizing sequential `UC.exec` under
+  `ucPushControl` and per-node `(sender, tape)` validation.
 
 ## Main results
 
@@ -39,6 +43,10 @@ a 3-node pull-to-push execution bridge from `Cslib.Crypto.Protocols.UC.exec` to 
 * `Cslib.Crypto.Protocols.UC.Push.eval_pushRun_eq_of_none_eq_zero`,
   `Cslib.Crypto.Protocols.UC.Push.eval_pushExec_eq_of_none_eq_zero`: halting stability once all
   reachable traces terminate within `fuel₀` steps.
+* `Cslib.Crypto.Protocols.UC.Push.ucPushSystem_control`,
+  `Cslib.Crypto.Protocols.UC.Push.ucPushSystem_node_2_handle_deliver_netQuery_of_ne`,
+  `Cslib.Crypto.Protocols.UC.Push.ucPushSystem_node_2_handle_deliver_partyQuery_of_ne`: control
+  function characterization and direct payload-routing rejection at protocol node `2`.
 * `Cslib.Crypto.Protocols.UC.Push.eval_pushRun_ucPushSystem`,
   `Cslib.Crypto.Protocols.UC.Push.eval_pushExec_ucPushSystem`,
   `Cslib.Crypto.Protocols.UC.Push.eval_pushExec_ucPushSystem_of_polyBounded`: exact output
@@ -318,13 +326,13 @@ private def envNode {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
   handle d state := match d, state with
     | .start z, _ => envAction <$> advance (Z κ z)
     | .deliver e, some ⟨.inl _, cont⟩ =>
-      match e.payload with
-      | .partyReply o => envAction <$> advance (cont o)
-      | _ => pure (.yield, state)
+      match e.sender, e.tape, e.payload with
+      | 2, .subroutineOutput, .partyReply o => envAction <$> advance (cont o)
+      | _, _, _ => pure (.yield, state)
     | .deliver e, some ⟨.inr _, cont⟩ =>
-      match e.payload with
-      | .advReply r => envAction <$> advance (cont r)
-      | _ => pure (.yield, state)
+      match e.sender, e.tape, e.payload with
+      | 1, .subroutineOutput, .advReply r => envAction <$> advance (cont r)
+      | _, _, _ => pure (.yield, state)
     | _, _ => pure (.halt false, state)
 
 private def advNode {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
@@ -334,13 +342,13 @@ private def advNode {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
   init := AdvState.idle <$> (A κ C).init
   handle d state := match d, state with
     | .deliver e, .idle sA =>
-      match e.payload with
-      | .advQuery q => advAction <$> advance (((A κ C).handle q).run sA)
-      | _ => pure (.yield, state)
+      match e.sender, e.tape, e.payload with
+      | 0, .backdoor, .advQuery q => advAction <$> advance (((A κ C).handle q).run sA)
+      | _, _, _ => pure (.yield, state)
     | .deliver e, .waiting cont =>
-      match e.payload with
-      | .netReply rr => advAction <$> advance (cont rr)
-      | _ => pure (.yield, state)
+      match e.sender, e.tape, e.payload with
+      | 2, .backdoor, .netReply rr => advAction <$> advance (cont rr)
+      | _, _, _ => pure (.yield, state)
     | _, _ => pure (.yield, state)
 
 private def protoNode {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
@@ -350,20 +358,42 @@ private def protoNode {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
   init := (π κ C).init
   handle d sP := match d with
     | .deliver e =>
-      match e.payload with
-      | .partyQuery i x => do
+      match e.sender, e.tape, e.payload with
+      | 0, .input, .partyQuery i x => do
         let (o, sP') ← ((corruptRouter C (π κ C)).handle (.inl (i, x))).run sP
         return (.write 0 .subroutineOutput (.partyReply o), sP')
-      | .netQuery rq => do
+      | 1, .backdoor, .netQuery rq => do
         let (rr, sP') ← ((corruptRouter C (π κ C)).handle (.inr rq)).run sP
         return (.write 1 .backdoor (.netReply rr), sP')
-      | _ => pure (.yield, sP)
+      | _, _, _ => pure (.yield, sP)
     | _ => pure (.yield, sP)
+
+/-- Library construction (no cited definition): 3-node control function permitting only the six
+directed `(sender, recipient, tape)` edges of `ucPushSystem` (`0` = environment `Z`,
+`1` = adversary `A`, `2` = routed protocol `corruptRouter C (π κ C)`):
+- `(0, 2, .input)` (environment party queries to the protocol);
+- `(2, 0, .subroutineOutput)` (protocol party replies to the environment);
+- `(0, 1, .backdoor)` (environment queries to the adversary);
+- `(1, 0, .subroutineOutput)` (adversary replies to the environment);
+- `(1, 2, .backdoor)` (adversary network queries to the protocol);
+- `(2, 1, .backdoor)` (protocol network replies to the adversary). -/
+@[expose] def ucPushControl {Msg : Type} : ControlFunction 3 Msg :=
+  fun _ e =>
+    match e.sender, e.recipient, e.tape with
+    | 0, 2, .input => true
+    | 2, 0, .subroutineOutput => true
+    | 0, 1, .backdoor => true
+    | 1, 0, .subroutineOutput => true
+    | 1, 2, .backdoor => true
+    | 2, 1, .backdoor => true
+    | _, _, _ => false
 
 /-- Library construction (no cited definition): explicit 3-node `PushSystem` embedding a
 sequential `UC.exec` execution (`0` = environment `Z`, `1` = adversary `A`, `2` = routed protocol
-`corruptRouter C (π κ C)`), with all writes allowed. Call-bounded, fixed 3-node set, non-PPT
-scheduler step (`#6043` remains open). -/
+`corruptRouter C (π κ C)`), with `ucPushControl` restricting external writes to the six allowed
+edges and each node handler checking `(e.sender, e.tape)` before accepting a delivered payload.
+Closed-world, call-bounded, fixed 3-node embedding with a non-PPT scheduler step (distinct from a
+general typed-port push redesign tracked in `#8377`; `#6043` and `#8720` are closed). -/
 def ucPushSystem {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
     (π : Protocol n In Out NetQ NetR) (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR)
     (C : Finset (Fin n)) (Z : Environment n In Out AdvQ AdvR) :
@@ -373,7 +403,41 @@ def ucPushSystem {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
     | 1 => advNode A κ C
     | 2 => protoNode π κ C
   initial := 0
-  control := fun _ _ => true
+  control := ucPushControl
+
+/-- The control function of `ucPushSystem` is `ucPushControl`. -/
+@[simp] theorem ucPushSystem_control {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
+    (π : Protocol n In Out NetQ NetR) (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR)
+    (C : Finset (Fin n)) (Z : Environment n In Out AdvQ AdvR) :
+    (ucPushSystem π A C Z).control = ucPushControl := by rfl
+
+/-- Even if `ucPushControl` is bypassed, delivering a `.netQuery` envelope to protocol node `2`
+from any sender other than adversary `1` or on any tape other than `.backdoor` yields without
+invoking `corruptRouter` or mutating protocol state. -/
+theorem ucPushSystem_node_2_handle_deliver_netQuery_of_ne
+    {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
+    (π : Protocol n In Out NetQ NetR) (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR)
+    (C : Finset (Fin n)) (Z : Environment n In Out AdvQ AdvR) (κ : ℕ)
+    (s r : Fin 3) (t : TapeName) (rq : RoutedNetQ n In NetQ)
+    (hbad : s ≠ 1 ∨ t ≠ .backdoor)
+    (sP : ((ucPushSystem π A C Z).node κ 2).State) :
+    (((ucPushSystem π A C Z).node κ 2).handle
+      (.deliver ⟨s, r, t, .netQuery rq⟩)).run sP = pure (.yield, sP) := by
+  fin_cases s <;> cases t <;> simp_all [ucPushSystem, protoNode, StateT.run]
+
+/-- Even when `ucPushControl` permits an edge such as `(1, 2, .backdoor)`, delivering a
+`.partyQuery` envelope to protocol node `2` from any sender other than environment `0` or on any
+tape other than `.input` yields without invoking `corruptRouter` or mutating protocol state. -/
+theorem ucPushSystem_node_2_handle_deliver_partyQuery_of_ne
+    {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
+    (π : Protocol n In Out NetQ NetR) (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR)
+    (C : Finset (Fin n)) (Z : Environment n In Out AdvQ AdvR) (κ : ℕ)
+    (s r : Fin 3) (t : TapeName) (i : Fin n) (x : In)
+    (hbad : s ≠ 0 ∨ t ≠ .input)
+    (sP : ((ucPushSystem π A C Z).node κ 2).State) :
+    (((ucPushSystem π A C Z).node κ 2).handle
+      (.deliver ⟨s, r, t, .partyQuery i x⟩)).run sP = pure (.yield, sP) := by
+  fin_cases s <;> cases t <;> simp_all [ucPushSystem, protoNode, StateT.run]
 
 section BridgeProof
 
@@ -413,15 +477,24 @@ private theorem update_ucState3_2 (s₀ : Option (EnvCont n In Out AdvQ AdvR))
       ucState3 π A C Z κ s₀ s₁ s₂' := by
   funext j; fin_cases j <;> rfl
 
-private theorem ucPushSystem_control (l : List (Envelope 3 (UCMsg n In Out NetQ NetR AdvQ AdvR)))
-    (e : Envelope 3 (UCMsg n In Out NetQ NetR AdvQ AdvR)) :
-    (ucPushSystem π A C Z).control l e = true := rfl
-
 private theorem ucPushSystem_initial :
     (ucPushSystem π A C Z).initial = 0 := rfl
 
 private theorem ucPushSystem_node_2 :
     (ucPushSystem π A C Z).node κ 2 = protoNode π κ C := rfl
+
+private theorem next_write_2_1 (d : Delivery 3 (UCMsg n In Out NetQ NetR AdvQ AdvR))
+    (l : List (Envelope 3 (UCMsg n In Out NetQ NetR AdvQ AdvR)))
+    (h : Finset (Fin 3)) (o : Option Bool) (p : UCMsg n In Out NetQ NetR AdvQ AdvR) :
+    TokenState.next (ucPushSystem π A C Z) ⟨2, d, l, h, o⟩ (.write 1 .backdoor p) =
+      ⟨1, .deliver ⟨2, 1, .backdoor, p⟩, l ++ [⟨2, 1, .backdoor, p⟩], h, o⟩ := rfl
+
+private theorem next_write_2_0 (d : Delivery 3 (UCMsg n In Out NetQ NetR AdvQ AdvR))
+    (l : List (Envelope 3 (UCMsg n In Out NetQ NetR AdvQ AdvR)))
+    (h : Finset (Fin 3)) (o : Option Bool) (p : UCMsg n In Out NetQ NetR AdvQ AdvR) :
+    TokenState.next (ucPushSystem π A C Z) ⟨2, d, l, h, o⟩ (.write 0 .subroutineOutput p) =
+      ⟨0, .deliver ⟨2, 0, .subroutineOutput, p⟩, l ++ [⟨2, 0, .subroutineOutput, p⟩], h, o⟩ :=
+  rfl
 
 private def runEnvStep (f : ℕ)
     (ts : TokenState 3 (UCMsg n In Out NetQ NetR AdvQ AdvR))
@@ -598,25 +671,22 @@ private theorem runAdvStep_eq_runFrom
   induction sub using OracleComp.induction generalizing bA f ts s₁ sP with
   | pure res =>
     rcases res with ⟨r, sA'⟩
+    rcases ts with ⟨_, delivery, log, halted, output⟩; dsimp only at htarg ho hh; subst htarg
     obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
     rw [runAdvStep, advance_pure, map_pure, pure_bind]
-    simp only [advAction, TokenState.next_write_of_control_eq_true _ _ _ _ _
-      (ucPushSystem_control π A C Z _ _), update_ucState3_1]
+    simp only [advAction, TokenState.next_write_of_control_eq_true (ucPushSystem π A C Z)
+      ⟨1, delivery, log, halted, output⟩ 0 .subroutineOutput (.advReply r) rfl, update_ucState3_1]
     conv_lhs =>
       rw [runFrom_iterate_step_succ_of_not_mem_halted (ucPushSystem π A C Z) κ f'
         (by dsimp; exact ho) (by simp [hh])]
-    trans runEnvStep π A C Z κ f' { ts with
-      target := 0
-      delivery := .deliver ⟨ts.target, 0, .subroutineOutput, .advReply r⟩
-      log := ts.log ++ [⟨ts.target, 0, .subroutineOutput, .advReply r⟩] }
+    let e : Envelope 3 (UCMsg n In Out NetQ NetR AdvQ AdvR) :=
+      ⟨1, 0, .subroutineOutput, .advReply r⟩
+    let ts' : TokenState 3 (UCMsg n In Out NetQ NetR AdvQ AdvR) :=
+      ⟨0, .deliver e, log ++ [e], halted, output⟩
+    trans runEnvStep π A C Z κ f' ts'
       (ucState3 π A C Z κ (some ⟨.inr q, cont⟩) (.idle sA') sP) (cont r)
     · rfl
-    · rw [houter r f' { ts with
-        target := 0
-        delivery := .deliver ⟨ts.target, 0, .subroutineOutput, .advReply r⟩
-        log := ts.log ++ [⟨ts.target, 0, .subroutineOutput, .advReply r⟩] }
-        (some ⟨.inr q, cont⟩) sA' sP rfl ho hh (by omega)]
-      rfl
+    · rw [houter r f' ts' (some ⟨.inr q, cont⟩) sA' sP rfl ho hh (by omega)]; rfl
   | query_bind u kA ih =>
     rcases u with k | rq
     · have hkA : ∀ a, ProbOracleComp.IsQueryBounded (kA a) bA :=
@@ -627,17 +697,18 @@ private theorem runAdvStep_eq_runFrom
       exact bind_congr fun a => ih a (hkA a) htarg ho hh hf
     · obtain ⟨hle, hkA⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hsub
       simp only [Sum.elim_inr] at hle hkA
+      rcases ts with ⟨_, delivery, log, halted, output⟩; dsimp only at htarg ho hh; subst htarg
       obtain ⟨f', rfl⟩ : ∃ f', f = f' + 2 := ⟨f - 2, by omega⟩
       rw [runAdvStep, advance_query, map_pure, pure_bind]
-      simp only [advAction, TokenState.next_write_of_control_eq_true _ _ _ _ _
-        (ucPushSystem_control π A C Z _ _), update_ucState3_1]
+      simp only [advAction, TokenState.next_write_of_control_eq_true (ucPushSystem π A C Z)
+        ⟨1, delivery, log, halted, output⟩ 2 .backdoor (.netQuery rq) rfl,
+        update_ucState3_1]
       conv_lhs =>
         erw [runFrom_iterate_step_succ_of_not_mem_halted (ucPushSystem π A C Z) κ (f' + 1)
           (by dsimp; exact ho) (by simp [hh])]
       dsimp only
       simp only [ucPushSystem_node_2, protoNode, StateT.run, ucState3_2, bind_assoc, pure_bind,
-        update_ucState3_2,
-        TokenState.next_write_of_control_eq_true _ _ _ _ _ (ucPushSystem_control π A C Z _ _)]
+        update_ucState3_2, next_write_2_1]
       erw [corruptRouter_runFrom_liftRight_query]
       simp only [bind_assoc, map_bind]
       conv_lhs =>
@@ -650,10 +721,10 @@ private theorem runAdvStep_eq_runFrom
       trans runAdvStep π A C Z κ f' {
         target := 1
         delivery := .deliver ⟨2, 1, .backdoor, .netReply y.1⟩
-        log := ts.log ++ [⟨ts.target, 2, .backdoor, .netQuery rq⟩] ++
+        log := log ++ [⟨1, 2, .backdoor, .netQuery rq⟩] ++
           [⟨2, 1, .backdoor, .netReply y.1⟩]
-        halted := ts.halted
-        output := ts.output }
+        halted := halted
+        output := output }
         (ucState3 π A C Z κ (some ⟨.inr q, cont⟩) (.waiting kA) y.2) (kA y.1)
       · conv_rhs => rw [runAdvStep]
         rfl
@@ -693,20 +764,21 @@ private theorem runEnvStep_eq_runFrom
     · obtain ⟨hle, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hprog
       simp only [Sum.elim_inr] at hle hcont
       rcases q with ⟨i, x⟩ | q
-      · obtain ⟨f', rfl⟩ : ∃ f', f = f' + 2 := by
+      · rcases ts with ⟨_, delivery, log, halted, output⟩; dsimp only at htarg ho hh; subst htarg
+        obtain ⟨f', rfl⟩ : ∃ f', f = f' + 2 := by
           have hb : 1 ≤ bZ := hle
           have h2 : 2 ≤ 2 * bZ * (tA + 1) := by nlinarith
           exact ⟨f - 2, by omega⟩
         rw [runEnvStep, advance_query, map_pure, pure_bind]
-        simp only [envAction, TokenState.next_write_of_control_eq_true _ _ _ _ _
-          (ucPushSystem_control π A C Z _ _), update_ucState3_0]
+        simp only [envAction, TokenState.next_write_of_control_eq_true (ucPushSystem π A C Z)
+          ⟨0, delivery, log, halted, output⟩ 2 .input (.partyQuery i x) rfl,
+          update_ucState3_0]
         conv_lhs =>
           erw [runFrom_iterate_step_succ_of_not_mem_halted (ucPushSystem π A C Z) κ (f' + 1)
             (by dsimp; exact ho) (by simp [hh])]
         dsimp only
         simp only [ucPushSystem_node_2, protoNode, StateT.run, ucState3_2, bind_assoc, pure_bind,
-          update_ucState3_2,
-          TokenState.next_write_of_control_eq_true _ _ _ _ _ (ucPushSystem_control π A C Z _ _)]
+          update_ucState3_2, next_write_2_0]
         erw [execMachine_runFrom_party]
         rw [map_bind]
         conv_lhs =>
@@ -723,24 +795,24 @@ private theorem runEnvStep_eq_runFrom
             simp only [Nat.add_sub_cancel] at *
             omega
           omega)
-      · have hsubB : ProbOracleComp.IsQueryBounded (((A κ C).handle q).run sA) tA :=
+      · rcases ts with ⟨_, delivery, log, halted, output⟩; dsimp only at htarg ho hh; subst htarg
+        have hsubB : ProbOracleComp.IsQueryBounded (((A κ C).handle q).run sA) tA :=
           (hA.2 q sA).of_le fun q' => by cases q' <;> simp
         obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := by
           have hb : 1 ≤ bZ := hle
           have h1 : 1 ≤ 2 * bZ * (tA + 1) := by nlinarith
           exact ⟨f - 1, by omega⟩
         rw [runEnvStep, advance_query, map_pure, pure_bind]
-        simp only [envAction, TokenState.next_write_of_control_eq_true _ _ _ _ _
-          (ucPushSystem_control π A C Z _ _), update_ucState3_0]
+        simp only [envAction, TokenState.next_write_of_control_eq_true (ucPushSystem π A C Z)
+          ⟨0, delivery, log, halted, output⟩ 1 .backdoor (.advQuery q) rfl,
+          update_ucState3_0]
         conv_lhs =>
           rw [runFrom_iterate_step_succ_of_not_mem_halted (ucPushSystem π A C Z) κ f'
             (by dsimp; exact ho) (by simp [hh])]
         erw [execMachine_runFrom_adv_split]
         rw [map_bind]
-        trans runAdvStep π A C Z κ f' { ts with
-          target := 1
-          delivery := .deliver ⟨ts.target, 1, .backdoor, .advQuery q⟩
-          log := ts.log ++ [⟨ts.target, 1, .backdoor, .advQuery q⟩] }
+        let e : Envelope 3 (UCMsg n In Out NetQ NetR AdvQ AdvR) := ⟨0, 1, .backdoor, .advQuery q⟩
+        trans runAdvStep π A C Z κ f' ⟨1, .deliver e, log ++ [e], halted, output⟩
           (ucState3 π A C Z κ (some ⟨.inr q, cont⟩) (.idle sA) sP) (((A κ C).handle q).run sA)
         · rw [runAdvStep, map_bind]
           rfl

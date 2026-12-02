@@ -20,8 +20,10 @@ This module defines the compositional transition invariant `FastStateStep` for f
 2. `FastStateStep` reflexivity/transitivity, `bTreeSliceMemRep_congr`, and `FastMemRep`
    slice/buffer projections (`FastMemRep.slice_rep`, `FastMemRep.buf_rep`).
 3. `CostBoundedStep`, the final state, result, cost bound and validity of one run of a
-   `Memory.Prog`, with its `pure`/`bind`/`if` composition rules, transport to a program that
-   runs like another one (`CostBoundedStep.of_run`), the single memory accesses as steps
+   `Memory.Prog`, with its `pure`/`bind`/`if` composition rules, bound relaxation
+   (`CostBoundedStep.mono`, and `.weaken`, which also rewrites the result; both close the bound
+   by `omega` by default), transport to a program that runs like another one
+   (`CostBoundedStep.of_run`), the single memory accesses as steps
    (`CostBoundedStep.memRead`, `.memWrite`, `.readPackedGen`, `.writePackedGen`), and
    `CostBoundedStep.runSpec` and `.toSpec`, which read a spec's conclusions (frontier or final
    state, result, cost, validity, final memory) off one step.
@@ -40,7 +42,8 @@ This module defines the compositional transition invariant `FastStateStep` for f
   `bTreeSliceMemRep_congr`, `bufTrie_caps_of_bounds`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.CostBoundedStep.memRead`,
   `CostBoundedStep.memWrite`, `CostBoundedStep.readPackedGen`, `CostBoundedStep.writePackedGen`,
-  `CostBoundedStep.of_run`, `CostBoundedStep.runSpec`, `CostBoundedStep.toSpec`.
+  `CostBoundedStep.mono`, `CostBoundedStep.weaken`, `CostBoundedStep.of_run`,
+  `CostBoundedStep.runSpec`, `CostBoundedStep.toSpec`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.readPacked_writePacked_update`.
 -/
 
@@ -227,10 +230,18 @@ theorem bind {β : Type} {C₁ C₂ : ℕ} {s₁ s₂ : Memory.State} {f : Memor
     rw [hf.clientState_eq, hf.clientResult_eq]
     exact hg.validProg)
 
-/-- Relax the memory-operation upper bound of a cost-bounded step. -/
-theorem mono {p : Memory.Prog α} {r : α} (h : CostBoundedStep w F s p s' r C) (hC : C ≤ C') :
-    CostBoundedStep w F s p s' r C' :=
+/-- Relax the memory-operation upper bound of a cost-bounded step (by `omega` unless given).
+Wrapping a `bind` chain as `.mono (…)` lets a goal state a literal bound such as `4` for a chain
+whose bound is the sum `2 + (2 + 0)`, which does not unify with it. -/
+theorem mono {p : Memory.Prog α} {r : α} (h : CostBoundedStep w F s p s' r C)
+    (hC : C ≤ C' := by omega) : CostBoundedStep w F s p s' r C' :=
   ⟨h.clientState_eq, h.clientResult_eq, h.memoryCost_le.trans hC, h.validProg⟩
+
+/-- Rewrite the result of a cost-bounded step along `r = r'` and relax its cost bound (by
+`omega` unless given). -/
+theorem weaken {p : Memory.Prog α} {r r' : α} (h : CostBoundedStep w F s p s' r C)
+    (hr : r = r') (hC : C ≤ C' := by omega) : CostBoundedStep w F s p s' r' C' :=
+  hr ▸ h.mono hC
 
 /-- Conditional execution with matching final state and cost bound across both branches. -/
 theorem ite {c : Prop} [Decidable c] {p₁ p₂ : Memory.Prog α} {r₁ r₂ : α}
@@ -307,9 +318,10 @@ theorem runSpec {p : Memory.Prog α} {r : α} {m : ℕ → ℕ} {P Q : (ℕ → 
   exact ⟨rfl, h.memoryCost_le.trans hC, h.validProg, hP, hQ⟩
 
 /-- The final-state, result, cost and validity conclusions of a program spec, read off a
-cost-bounded step whose result is `r'` and whose cost bound is at most `C'`. -/
+cost-bounded step whose result is `r'` and whose cost bound is at most `C'` (by `omega` unless
+given). -/
 theorem toSpec {p : Memory.Prog α} {r r' : α} (h : CostBoundedStep w F s p s' r C) (hr : r = r')
-    (hC : C ≤ C') :
+    (hC : C ≤ C' := by omega) :
     (Memory.spec 0).clientState s p = s' ∧ (Memory.spec 0).clientResult s p = r' ∧
       memoryCost p s ≤ C' ∧ ValidProg w F s p :=
   ⟨h.clientState_eq, h.clientResult_eq.trans hr, h.memoryCost_le.trans hC, h.validProg⟩

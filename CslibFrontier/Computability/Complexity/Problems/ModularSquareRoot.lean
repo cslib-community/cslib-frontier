@@ -10,15 +10,12 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PolyTime
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.NumberTheory.LegendreSymbol.Basic
 
@@ -259,25 +256,13 @@ end Correctness
 
 section RunningTime
 
+attribute [local fun_prop] ComputableInPolyTime.binary_mod' computableInPolyTime_powMod
+
 private theorem computableInPolyTime_descentStep :
     ComputableInPolyTime (fun p : (ℕ × ℕ × ℕ) × (ℕ × ℕ) => descentStep p.1.1 p.1.2.1 p.1.2.2 p.2)
       (encProd (encProd encNat (encProd encNat encNat)) (encProd encNat encNat))
       (encProd encNat encNat) := by
-  let enc := encProd (encProd encNat (encProd encNat encNat)) (encProd encNat encNat)
-  have two : ComputableInPolyTime (fun _ : (ℕ × ℕ × ℕ) × (ℕ × ℕ) => (2 : ℕ)) enc encNat :=
-    .const 2
-  have hP : ComputableInPolyTime (fun p : (ℕ × ℕ × ℕ) × (ℕ × ℕ) => p.1.1) enc encNat := by
-    fun_prop
-  have he : ComputableInPolyTime (fun p : (ℕ × ℕ × ℕ) × (ℕ × ℕ) => p.2.1 / 2) enc encNat :=
-    .binary_div' (by fun_prop) two
-  have he' : ComputableInPolyTime (fun p : (ℕ × ℕ × ℕ) × (ℕ × ℕ) => p.2.2 / 2) enc encNat :=
-    .binary_div' (by fun_prop) two
-  have hs := computableInPolyTime_powMod hP (x := fun p => p.1.2.1) (by fun_prop) he
-  have ht := computableInPolyTime_powMod hP (x := fun p => p.1.2.2) (by fun_prop) he'
-  exact .ite_decide (.decide_eq' (.binary_mod' (by fun_prop) two) (.const 0))
-    (.ite_decide (.decide_eq' (.binary_mod' (.binary_mul' hs ht) hP) (.const 1))
-      (he.prod he') (he.prod (.binary_add' he' (.binary_div' hP two))))
-    (by fun_prop)
+  fun_prop [descentStep]
 
 /-- The descent keeps both exponents at most `P`. -/
 private theorem descentStep_le {P s t : ℕ} {st : ℕ × ℕ} (h : st.1 ≤ P ∧ st.2 ≤ P) :
@@ -294,7 +279,7 @@ private theorem computableInPolyTime_descentExponents_triple :
   refine (ComputableInPolyTime.iterateWith_spec (par := fun x : ℕ × ℕ × ℕ => x)
     (count := fun x => x.1.size) (init := fun x => (x.1 / 2, 0))
     (step := fun x st => descentStep x.1 x.2.1 x.2.2 st)
-    ComputableInPolyTime.id' (by fun_prop) (by fun_prop) computableInPolyTime_descentStep
+    (by fun_prop) (by fun_prop) (by fun_prop) computableInPolyTime_descentStep
     (fun x _ st => st.1 ≤ x.1 ∧ st.2 ≤ x.1)
     (fun x => ⟨Nat.div_le_self _ _, Nat.zero_le _⟩)
     (fun _ _ _ _ h => descentStep_le h)
@@ -312,22 +297,16 @@ theorem computableInPolyTime_descentExponents {α : Type} {input : α ↪ List B
     {P s t : α → ℕ} (hP : ComputableInPolyTime P input encNat)
     (hs : ComputableInPolyTime s input encNat) (ht : ComputableInPolyTime t input encNat) :
     ComputableInPolyTime (fun a => descentExponents (P a) (s a) (t a)) input
-      (encProd encNat encNat) := by
-  simpa only [Function.comp_def] using
-    computableInPolyTime_descentExponents_triple.comp (hP.prod (hs.prod ht))
+      (encProd encNat encNat) :=
+  computableInPolyTime_descentExponents_triple.comp (hP.prod (hs.prod ht))
 
 /-- **The square-root algorithm runs in polynomial time**, on binary naturals. -/
 theorem computableInPolyTime_sqrtMod {α : Type} {input : α ↪ List Bool} {P s t : α → ℕ}
     (hP : ComputableInPolyTime P input encNat) (hs : ComputableInPolyTime s input encNat)
     (ht : ComputableInPolyTime t input encNat) :
     ComputableInPolyTime (fun a => sqrtMod (P a) (s a) (t a)) input encNat := by
-  have hd := computableInPolyTime_descentExponents hP hs ht
-  have h1 := computableInPolyTime_powMod hP hs
-    (e := fun a => ((descentExponents (P a) (s a) (t a)).1 + 1) / 2) (by fun_prop)
-  have h2 := computableInPolyTime_powMod hP ht
-    (e := fun a => (descentExponents (P a) (s a) (t a)).2 / 2) (by fun_prop)
-  simp only [sqrtMod]
-  exact ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul' h1 h2) hP
+  have := computableInPolyTime_descentExponents hP hs ht
+  fun_prop [sqrtMod]
 
 end RunningTime
 

@@ -648,7 +648,7 @@ theorem getD_evalClearedEquationJet_of_lt {J k j : ℕ} (hj : j < J) (dDen : ℤ
   rw [getD_evalClearedEquationJet_eq_list_sum hj, clearedMonomialSumPoly,
     Polynomial.finsetSum_coeff]
   have hnd : (eq.map List.toFinset).Nodup :=
-    heq.1.map_on fun m₁ hm₁ m₂ hm₂ h => (heq.2 m₁ hm₁).eq_of_toFinset_eq (heq.2 m₂ hm₂) h
+    heq.nodup_map_toFinset
   rw [List.sum_toFinset (fun M => (clearedMonomialPoly dDen k θ M).coeff j) hnd, List.map_map]
   exact congrArg List.sum (List.map_congr_left fun mon hmon =>
     getD_evalClearedMonomialJet_of_lt hj dDen (heq.2 mon hmon) (hdeg mon hmon) (hθ mon hmon))
