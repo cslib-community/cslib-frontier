@@ -37,9 +37,10 @@ rule, with determinant `oslDenom c m`. This is the same expression as the `denom
 `R = D S - δ` is its line 815.
 
 * `oslDenom_mul_prod`: on data measured through an error box,
-  `oslDenom c m · ∏ (1 - S cᵢ) = -R (c₀ - c₁)(c₁ - c₂)(c₂ - c₀)`. So `denom` is the Vandermonde
-  determinant of the definitions times a nonzero factor, and (`oslDenom_ne_zero_iff`) the
-  system is nonsingular iff the three definitions are pairwise distinct.
+  `oslDenom c m (1 - S c₀)(1 - S c₁)(1 - S c₂) = -R (c₀ - c₁)(c₁ - c₂)(c₂ - c₀)`. So `denom`
+  is the Vandermonde determinant of the definitions times a nonzero factor, and
+  (`oslDenom_ne_zero_iff`) the system is nonsingular iff the three definitions are pairwise
+  distinct.
 * `oslSolve_eq_of_measure`: a nonsingular solve has exactly one solution;
   `measure_oslSolve`: the solve reproduces the measurements.
 * `oslSolve_measure`: **exact recovery**. With pairwise distinct definitions, the solve returns
@@ -69,17 +70,18 @@ LibreVNA's `correctMeasurement` (`calibration.cpp`, lines 378–398).
 ## Sensitivity to the standards' definitions
 
 Suppose the standards' true reflection coefficients are `x` but they are defined as `c'`, with
-errors `ε = c' - x`. With the nodes `x`, let `κᵢ(z) = (z - xᵢ) / ((xᵢ - xᵢ₊₁)(xᵢ - xᵢ₊₂))`
+errors `ε = c' - x`. With the nodes `x` and `j`, `k` the other two indices, let
+`κᵢ(z) = (z - xᵢ) / ((xᵢ - xⱼ)(xᵢ - x k))`
 (`nodeFactor`) and `ℓᵢ` the Lagrange basis (`lagrangeFactor`).
 
 * `correct_oslSolve_sub`: the corrected value of a load `z` is off by exactly
-  `(Σ εᵢ ℓᵢ(z) + Σ εᵢ₊₁ εᵢ₊₂ κᵢ(z)) / (1 - Σ εᵢ κᵢ(z))` (`oslErrNum / oslErrDen`). It does **not
+  `(Σ εᵢ ℓᵢ(z) + Σ εⱼ (ε k) κᵢ(z)) / (1 - Σ εᵢ κᵢ(z))` (`oslErrNum / oslErrDen`). It does **not
   depend on the error box**: the corrected value is the Möbius map taking `xᵢ` to `c'ᵢ`.
 * `sub_correct_oslSolve`: the same identity with the roles swapped, with nodes at the defined
   standards `c'` and the point at the corrected value. Both are known after calibration.
-* `norm_oslErr_le`, `norm_sub_correct_oslSolve_le`: over a normed field, if `‖εᵢ‖ ≤ ρᵢ` and
-  `Σ ρᵢ ‖κᵢ‖ < 1`, the error is at most
-  `(Σ ρᵢ ‖ℓᵢ‖ + Σ ρᵢ₊₁ ρᵢ₊₂ ‖κᵢ‖) / (1 - Σ ρᵢ ‖κᵢ‖)`. This is a closed-form bound, without
+* `norm_oslErr_le`, `norm_sub_correct_oslSolve_le`: over a normed field, writing `|a|` for the
+  norm, if `|εᵢ| ≤ rᵢ` and `Σ rᵢ |κᵢ| < 1`, the error is at most
+  `(Σ rᵢ |ℓᵢ| + Σ rⱼ (r k) |κᵢ|) / (1 - Σ rᵢ |κᵢ|)`. This is a closed-form bound, without
   derivatives. It blows up when two standards are defined close together, since then `κ` and
   `ℓ` are large.
 
@@ -273,7 +275,7 @@ theorem oslSolve_eq_of_measure {c m : Fin 3 → K} (hd : oslDenom c m ≠ 0) {e 
 
 /-- **The firmware's `denom` is a Vandermonde determinant.** On data measured through an error
 box `e` (with `1 - S cᵢ ≠ 0`),
-`oslDenom c m · ∏ᵢ (1 - S cᵢ) = -R (c₀ - c₁)(c₁ - c₂)(c₂ - c₀)`. -/
+`oslDenom c m (1 - S c₀)(1 - S c₁)(1 - S c₂) = -R (c₀ - c₁)(c₁ - c₂)(c₂ - c₀)`. -/
 theorem oslDenom_mul_prod {e : OnePortError K} {c m : Fin 3 → K} (hS : ∀ i, 1 - e.S * c i ≠ 0)
     (hm : ∀ i, m i = e.measure (c i)) :
     oslDenom c m * ((1 - e.S * c 0) * (1 - e.S * c 1) * (1 - e.S * c 2)) =
@@ -330,17 +332,18 @@ theorem correct_oslSolve {c m : Fin 3 → K} (hd : oslDenom c m ≠ 0) (w : K) :
       field_simp,
     div_div_div_cancel_right₀ hd]
 
-/-- The node factor `κᵢ(z) = (z - xᵢ) / ((xᵢ - xᵢ₊₁)(xᵢ - xᵢ₊₂))` of three nodes `x`
+/-- The node factor `κᵢ(z) = (z - xᵢ) / ((xᵢ - x (i+1))(xᵢ - x (i+2)))` of three nodes `x`
 (indices mod 3). -/
 @[expose] def nodeFactor (x : Fin 3 → K) (z : K) (i : Fin 3) : K :=
   (z - x i) / ((x i - x (i + 1)) * (x i - x (i + 2)))
 
-/-- The Lagrange basis `ℓᵢ(z) = (z - xᵢ₊₁)(z - xᵢ₊₂) / ((xᵢ - xᵢ₊₁)(xᵢ - xᵢ₊₂))` of three nodes
+/-- The Lagrange basis `ℓᵢ(z) = (z - x (i+1))(z - x (i+2)) / ((xᵢ - x (i+1))(xᵢ - x (i+2)))` of
+three nodes
 `x` (indices mod 3). -/
 @[expose] def lagrangeFactor (x : Fin 3 → K) (z : K) (i : Fin 3) : K :=
   (z - x (i + 1)) * (z - x (i + 2)) / ((x i - x (i + 1)) * (x i - x (i + 2)))
 
-/-- The numerator of the OSL error: `Σᵢ (εᵢ ℓᵢ(z) + εᵢ₊₁ εᵢ₊₂ κᵢ(z))`. -/
+/-- The numerator of the OSL error: `Σᵢ (εᵢ ℓᵢ(z) + ε (i+1) ε (i+2) κᵢ(z))`. -/
 @[expose] def oslErrNum (x ε : Fin 3 → K) (z : K) : K :=
   ∑ i, (ε i * lagrangeFactor x z i + ε (i + 1) * ε (i + 2) * nodeFactor x z i)
 
@@ -371,7 +374,8 @@ private theorem osl_err_identities {x ε : Fin 3 → K} (hx : x 0 ≠ x 1 ∧ x 
   constructor <;> field_simp <;> ring
 
 /-- The OSL solve on data measured through `e`, against definitions `c'`, in terms of the solve
-on the true standards `x`: the Cramer combinations scale by `R² / (∏ (1 - S xᵢ) (1 - S z))`. -/
+on the true standards `x`: the Cramer combinations scale by
+`R² / ((1 - S x₀)(1 - S x₁)(1 - S x₂)(1 - S z))`. -/
 private theorem osl_box_identities {e : OnePortError K} {x c' : Fin 3 → K} {z : K}
     (hS : ∀ i, 1 - e.S * x i ≠ 0) (hz : 1 - e.S * z ≠ 0) :
     (e.measure z * oslDenom c' (fun i => e.measure (x i)) -
@@ -422,33 +426,34 @@ theorem correct_oslSolve_sub {e : OnePortError K} (hR : e.R ≠ 0) {x c' : Fin 3
   ring
 
 /-- **The OSL error in terms of known quantities.** In the setting of `correct_oslSolve_sub`,
-let `ψ` be the solved error box and `Γ̂` the corrected value. Then the true load is
-`z = Γ̂ + oslErrNum c' (x - c') Γ̂ / oslErrDen c' (x - c') Γ̂`: the nodes are the *defined*
+let `g` be the corrected value, computed with the solved error box. Then the true load is
+`z = g + oslErrNum c' (x - c') g / oslErrDen c' (x - c') g`: the nodes are the *defined*
 standards `c'` and the point is the *corrected* value, both known to the user, and only the
-definition errors `x - c'` are unknown. The hypotheses on `ψ` and `Γ̂` are checkable on the data. -/
+definition errors `x - c'` are unknown. The hypotheses on the solved box and on `g` are
+checkable on the data. -/
 theorem sub_correct_oslSolve {e : OnePortError K} (hR : e.R ≠ 0) {x c' : Fin 3 → K}
     (hx : x 0 ≠ x 1 ∧ x 1 ≠ x 2 ∧ x 2 ≠ x 0) (hc' : c' 0 ≠ c' 1 ∧ c' 1 ≠ c' 2 ∧ c' 2 ≠ c' 0)
     (hS : ∀ i, 1 - e.S * x i ≠ 0) {z : K} (hz : 1 - e.S * z ≠ 0)
     (hd : oslDenom c' (fun i => e.measure (x i)) ≠ 0)
-    (hψR : (oslSolve c' fun i => e.measure (x i)).R ≠ 0)
-    (hψS : ∀ i, 1 - (oslSolve c' fun i => e.measure (x i)).S * c' i ≠ 0)
-    (hψz : 1 - (oslSolve c' fun i => e.measure (x i)).S *
+    (hPR : (oslSolve c' fun i => e.measure (x i)).R ≠ 0)
+    (hPS : ∀ i, 1 - (oslSolve c' fun i => e.measure (x i)).S * c' i ≠ 0)
+    (hPz : 1 - (oslSolve c' fun i => e.measure (x i)).S *
       (oslSolve c' fun i => e.measure (x i)).correct (e.measure z) ≠ 0)
-    (hψw : (oslSolve c' fun i => e.measure (x i)).R + (oslSolve c' fun i => e.measure (x i)).S *
+    (hPw : (oslSolve c' fun i => e.measure (x i)).R + (oslSolve c' fun i => e.measure (x i)).S *
       (e.measure z - (oslSolve c' fun i => e.measure (x i)).D) ≠ 0)
     (hQ : oslErrDen c' (x - c')
       ((oslSolve c' fun i => e.measure (x i)).correct (e.measure z)) ≠ 0) :
     z - (oslSolve c' fun i => e.measure (x i)).correct (e.measure z) =
       oslErrNum c' (x - c') ((oslSolve c' fun i => e.measure (x i)).correct (e.measure z)) /
         oslErrDen c' (x - c') ((oslSolve c' fun i => e.measure (x i)).correct (e.measure z)) := by
-  set ψ := oslSolve c' fun i => e.measure (x i)
-  have hmψ : (fun i => ψ.measure (c' i)) = fun i => e.measure (x i) :=
-    funext fun i => measure_oslSolve hd (hψS i)
-  have hdx : oslDenom x (fun i => ψ.measure (c' i)) ≠ 0 := by
-    rw [hmψ]
+  set P := oslSolve c' fun i => e.measure (x i)
+  have hmP : (fun i => P.measure (c' i)) = fun i => e.measure (x i) :=
+    funext fun i => measure_oslSolve hd (hPS i)
+  have hdx : oslDenom x (fun i => P.measure (c' i)) ≠ 0 := by
+    rw [hmP]
     exact (oslDenom_ne_zero_iff hR hS fun _ => rfl).2 hx
-  have key := correct_oslSolve_sub hψR hc' hψS hψz hdx hQ
-  rw [hmψ, oslSolve_measure hR hS hx, OnePortError.measure_correct hψR hψw,
+  have key := correct_oslSolve_sub hPR hc' hPS hPz hdx hQ
+  rw [hmP, oslSolve_measure hR hS hx, OnePortError.measure_correct hPR hPw,
     OnePortError.correct_measure hR hz] at key
   exact key
 
@@ -736,62 +741,62 @@ section Bound
 
 variable {𝕜 : Type*} [NormedField 𝕜]
 
-/-- **Closed-form bound on the OSL error.** If the definition errors satisfy `‖εᵢ‖ ≤ ρᵢ` and
-`Σ ρᵢ ‖κᵢ(z)‖ < 1`, then `oslErrDen x ε z ≠ 0` and
-`‖oslErrNum / oslErrDen‖ ≤ (Σ (ρᵢ ‖ℓᵢ(z)‖ + ρᵢ₊₁ ρᵢ₊₂ ‖κᵢ(z)‖)) / (1 - Σ ρᵢ ‖κᵢ(z)‖)`. -/
-theorem norm_oslErr_le {x ε : Fin 3 → 𝕜} {z : 𝕜} {ρ : Fin 3 → ℝ} (hε : ∀ i, ‖ε i‖ ≤ ρ i)
-    (h1 : ∑ i, ρ i * ‖nodeFactor x z i‖ < 1) :
+/-- **Closed-form bound on the OSL error.** Writing `|a|` for the norm: if the definition errors
+satisfy `|εᵢ| ≤ rᵢ` and `Σ rᵢ |κᵢ(z)| < 1`, then `oslErrDen x ε z ≠ 0` and
+`|oslErrNum / oslErrDen| ≤ (Σ (rᵢ |ℓᵢ(z)| + r (i+1) r (i+2) |κᵢ(z)|)) / (1 - Σ rᵢ |κᵢ(z)|)`. -/
+theorem norm_oslErr_le {x ε : Fin 3 → 𝕜} {z : 𝕜} {r : Fin 3 → ℝ} (hε : ∀ i, ‖ε i‖ ≤ r i)
+    (h1 : ∑ i, r i * ‖nodeFactor x z i‖ < 1) :
     oslErrDen x ε z ≠ 0 ∧ ‖oslErrNum x ε z / oslErrDen x ε z‖ ≤
-      (∑ i, (ρ i * ‖lagrangeFactor x z i‖ + ρ (i + 1) * ρ (i + 2) * ‖nodeFactor x z i‖)) /
-        (1 - ∑ i, ρ i * ‖nodeFactor x z i‖) := by
-  have hρ : ∀ i, 0 ≤ ρ i := fun i => (norm_nonneg _).trans (hε i)
-  have hs : ‖∑ i, ε i * nodeFactor x z i‖ ≤ ∑ i, ρ i * ‖nodeFactor x z i‖ :=
+      (∑ i, (r i * ‖lagrangeFactor x z i‖ + r (i + 1) * r (i + 2) * ‖nodeFactor x z i‖)) /
+        (1 - ∑ i, r i * ‖nodeFactor x z i‖) := by
+  have hr : ∀ i, 0 ≤ r i := fun i => (norm_nonneg _).trans (hε i)
+  have hs : ‖∑ i, ε i * nodeFactor x z i‖ ≤ ∑ i, r i * ‖nodeFactor x z i‖ :=
     (norm_sum_le _ _).trans (Finset.sum_le_sum fun i _ => by
       rw [norm_mul]; exact mul_le_mul_of_nonneg_right (hε i) (norm_nonneg _))
-  have hQ : 1 - ∑ i, ρ i * ‖nodeFactor x z i‖ ≤ ‖oslErrDen x ε z‖ := by
+  have hQ : 1 - ∑ i, r i * ‖nodeFactor x z i‖ ≤ ‖oslErrDen x ε z‖ := by
     have := norm_sub_norm_le (1 : 𝕜) (∑ i, ε i * nodeFactor x z i)
     rw [norm_one] at this
     rw [oslErrDen]
     linarith
-  have hpos : 0 < 1 - ∑ i, ρ i * ‖nodeFactor x z i‖ := by linarith
+  have hpos : 0 < 1 - ∑ i, r i * ‖nodeFactor x z i‖ := by linarith
   have hN : ‖oslErrNum x ε z‖ ≤
-      ∑ i, (ρ i * ‖lagrangeFactor x z i‖ + ρ (i + 1) * ρ (i + 2) * ‖nodeFactor x z i‖) :=
+      ∑ i, (r i * ‖lagrangeFactor x z i‖ + r (i + 1) * r (i + 2) * ‖nodeFactor x z i‖) :=
     (norm_sum_le _ _).trans (Finset.sum_le_sum fun i _ => (norm_add_le _ _).trans
       (add_le_add (by rw [norm_mul]; exact mul_le_mul_of_nonneg_right (hε i) (norm_nonneg _))
         (by
           rw [norm_mul, norm_mul]
           exact mul_le_mul_of_nonneg_right
-            (mul_le_mul (hε _) (hε _) (norm_nonneg _) (hρ _)) (norm_nonneg _))))
+            (mul_le_mul (hε _) (hε _) (norm_nonneg _) (hr _)) (norm_nonneg _))))
   refine ⟨norm_pos_iff.1 (hpos.trans_le hQ), ?_⟩
   rw [norm_div]
   exact div_le_div₀ ((norm_nonneg _).trans hN) hN hpos hQ
 
 /-- **A posteriori bound on the OSL error**: in the setting of `sub_correct_oslSolve`, with the
-definition errors bounded by `‖xᵢ - c'ᵢ‖ ≤ ρᵢ`, the distance from the corrected value `Γ̂` to the
-true load is at most the bound of `norm_oslErr_le` at nodes `c'` and point `Γ̂`, whenever
-`Σ ρᵢ ‖κᵢ(Γ̂)‖ < 1`. Everything in the bound is known after calibration. -/
+definition errors bounded in norm by `rᵢ`, the distance from the corrected value `g` to the
+true load is at most the bound of `norm_oslErr_le` at nodes `c'` and point `g`, whenever
+`Σ rᵢ |κᵢ(g)| < 1`. Everything in the bound is known after calibration. -/
 theorem norm_sub_correct_oslSolve_le {e : OnePortError 𝕜} (hR : e.R ≠ 0) {x c' : Fin 3 → 𝕜}
     (hx : x 0 ≠ x 1 ∧ x 1 ≠ x 2 ∧ x 2 ≠ x 0) (hc' : c' 0 ≠ c' 1 ∧ c' 1 ≠ c' 2 ∧ c' 2 ≠ c' 0)
     (hS : ∀ i, 1 - e.S * x i ≠ 0) {z : 𝕜} (hz : 1 - e.S * z ≠ 0)
     (hd : oslDenom c' (fun i => e.measure (x i)) ≠ 0)
-    (hψR : (oslSolve c' fun i => e.measure (x i)).R ≠ 0)
-    (hψS : ∀ i, 1 - (oslSolve c' fun i => e.measure (x i)).S * c' i ≠ 0)
-    (hψz : 1 - (oslSolve c' fun i => e.measure (x i)).S *
+    (hPR : (oslSolve c' fun i => e.measure (x i)).R ≠ 0)
+    (hPS : ∀ i, 1 - (oslSolve c' fun i => e.measure (x i)).S * c' i ≠ 0)
+    (hPz : 1 - (oslSolve c' fun i => e.measure (x i)).S *
       (oslSolve c' fun i => e.measure (x i)).correct (e.measure z) ≠ 0)
-    (hψw : (oslSolve c' fun i => e.measure (x i)).R + (oslSolve c' fun i => e.measure (x i)).S *
+    (hPw : (oslSolve c' fun i => e.measure (x i)).R + (oslSolve c' fun i => e.measure (x i)).S *
       (e.measure z - (oslSolve c' fun i => e.measure (x i)).D) ≠ 0)
-    {ρ : Fin 3 → ℝ} (hε : ∀ i, ‖x i - c' i‖ ≤ ρ i)
-    (h1 : ∑ i, ρ i * ‖nodeFactor c'
+    {r : Fin 3 → ℝ} (hε : ∀ i, ‖x i - c' i‖ ≤ r i)
+    (h1 : ∑ i, r i * ‖nodeFactor c'
       ((oslSolve c' fun i => e.measure (x i)).correct (e.measure z)) i‖ < 1) :
     ‖z - (oslSolve c' fun i => e.measure (x i)).correct (e.measure z)‖ ≤
-      (∑ i, (ρ i * ‖lagrangeFactor c'
+      (∑ i, (r i * ‖lagrangeFactor c'
           ((oslSolve c' fun i => e.measure (x i)).correct (e.measure z)) i‖ +
-        ρ (i + 1) * ρ (i + 2) * ‖nodeFactor c'
+        r (i + 1) * r (i + 2) * ‖nodeFactor c'
           ((oslSolve c' fun i => e.measure (x i)).correct (e.measure z)) i‖)) /
-        (1 - ∑ i, ρ i * ‖nodeFactor c'
+        (1 - ∑ i, r i * ‖nodeFactor c'
           ((oslSolve c' fun i => e.measure (x i)).correct (e.measure z)) i‖) := by
   obtain ⟨hQ, hb⟩ := norm_oslErr_le (x := c') (ε := x - c') hε h1
-  rw [sub_correct_oslSolve hR hx hc' hS hz hd hψR hψS hψz hψw hQ]
+  rw [sub_correct_oslSolve hR hx hc' hS hz hd hPR hPS hPz hPw hQ]
   exact hb
 
 end Bound
