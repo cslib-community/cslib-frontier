@@ -7708,6 +7708,7 @@ public import CslibFrontier.Computability.Circuit.Depth
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Reduction.CoinTape
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime.NumericBounds
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.Scan
+public import CslibFrontier.Crypto.Protocols.BatchVerify
 public import CslibFrontier.Foundations.Combinatorics.MajorityVote.Weighted
 public import CslibFrontier.Crypto.Computational.MLDSA.RandomXof
 public import CslibFrontier.Foundations.Topology.Path
