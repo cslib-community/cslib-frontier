@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Market.GrossSubstitutes
 public import Mathlib.Analysis.Convex.Function
-import CslibFrontier.Foundations.Analysis.Brouwer.Simplex
+import CslibFrontier.GameTheory.Market.GaleNikaidoDebreu
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -40,8 +40,8 @@ discrete-tâtonnement pipeline:
 3. **Phantom Cobb–Douglas regularization `M' → M̂` (`Lemma 6.6`, pp. 143–144; `Exercise 6.4`,
    p. 158):** adjoining an extra trader `none` with uniform endowment `(η, …, η)` (`0 < η ≤ 1`) and
    uniform Cobb–Douglas utility guarantees:
-   * `(1)` existence of a positive Walrasian equilibrium in `Δ = [η/(2n), 1]^G` via Brouwer's
-     fixed-point theorem on a trimmed price simplex
+   * `(1)` existence of a positive Walrasian equilibrium in `Δ = [η/(2n), 1]^G` via the
+     Gale–Nikaido–Debreu lemma on a trimmed price simplex
      (`exists_mem_tatonnementBox_isWalrasianEquilibrium`),
    * `(2)` equilibrium price-ratio bound `p j / p k ≤ 2n / η`
      (`priceRatio_le_of_isWalrasianEquilibrium_phantomExcessDemand`),
@@ -525,22 +525,6 @@ theorem satisfiesWalrasLaw_phantomExcessDemand [Nonempty G] {Z' : (G → ℝ) �
     sum_sub_distrib]
   simp only [← expenditure_eq_sum, hW hp, hexp_ph, sub_self, add_zero]
 
-private theorem sum_add_phantomExcessDemand_le [Nonempty G] {Z' : (G → ℝ) → G → ℝ} {η c : ℝ}
-    (hη : 0 ≤ η) (hW' : SatisfiesWalrasLaw Z')
-    (hX_nn : ∀ ⦃q : G → ℝ⦄, (∀ g, 0 < q g) → ∀ g, -1 ≤ Z' q g)
-    {p : G → ℝ} (hc : 0 < c) (hp_low : ∀ g, c ≤ p g) :
-    ∑ g : G, (phantomExcessDemand Z' η p g + (1 + η)) ≤ (∑ g : G, p g) * (1 + η) / c := by
-  have hp_pos : ∀ g, 0 < p g := fun g => hc.trans_le (hp_low g)
-  have hwal : ∑ g : G, p g * (phantomExcessDemand Z' η p g + (1 + η)) =
-      (∑ g : G, p g) * (1 + η) := by
-    have hw0 : ∑ g : G, p g * phantomExcessDemand Z' η p g = 0 :=
-      expenditure_eq_sum p (phantomExcessDemand Z' η p) ▸
-        satisfiesWalrasLaw_phantomExcessDemand hW' η hp_pos
-    simp only [mul_add, sum_add_distrib, ← sum_mul, hw0, zero_add]
-  rw [le_div_iff₀' hc, mul_sum, ← hwal]
-  exact sum_le_sum fun g _ => mul_le_mul_of_nonneg_right (hp_low g)
-    (by linarith [neg_one_add_le_phantomExcessDemand hη hX_nn hp_pos g])
-
 /-- **Lemma 6.6 (4) / Exercise 6.4** ([CodenottiVaradarajan2007], pp. 144, 158): adding the phantom
 Cobb–Douglas trader preserves weak gross substitutability. -/
 theorem isWeakGrossSubstitutes_phantomExcessDemand {Z' : (G → ℝ) → G → ℝ} {η : ℝ}
@@ -603,9 +587,9 @@ theorem mem_tatonnementBox_smul_of_isWalrasianEquilibrium [Nonempty G]
 /-- **Lemma 6.6 (1)** ([CodenottiVaradarajan2007], p. 144): if `Z'` is homogeneous of degree `0`,
 satisfies Walras's law, has nonnegative underlying demand (`∀ g, -1 ≤ Z' p g`), and is continuous on
 strictly positive price vectors, then `phantomExcessDemand Z' η` (`0 < η ≤ 1`) admits a Walrasian
-equilibrium `pStar ∈ tatonnementBox G η`. Proved directly from
-`Cslib.Brouwer.exists_isFixedPt_pi_simplex` via Gale–Nikaido price adjustment on the trimmed simplex
-`{p | ∑ g, p g = 1 ∧ ∀ g, δ ≤ p g}` with `δ = η / (8 |G|^2)`. -/
+equilibrium `pStar ∈ tatonnementBox G η`. Proved via
+`Cslib.GameTheory.Market.exists_excessDemand_le_zero_of_continuousOn` applied to the mean-shifted
+excess demand on the affine trimmed simplex `y ↦ δ + (1 - |G| * δ) * y` with `δ = η / (3 |G|)`. -/
 theorem exists_mem_tatonnementBox_isWalrasianEquilibrium [Nonempty G]
     {Z' : (G → ℝ) → G → ℝ} {η : ℝ} (hη0 : 0 < η) (hη1 : η ≤ 1)
     (hH : IsHomogeneousDegZero Z') (hW : SatisfiesWalrasLaw Z')
@@ -614,119 +598,63 @@ theorem exists_mem_tatonnementBox_isWalrasianEquilibrium [Nonempty G]
     ∃ pStar ∈ tatonnementBox G η,
       IsWalrasianEquilibrium (phantomExcessDemand Z' η) pStar := by
   set n : ℝ := (Fintype.card G : ℝ)
-  have hn_ge_1 : 1 ≤ n := Nat.one_le_cast.2 Fintype.card_pos
-  have hn_pos : 0 < n := by linarith
+  have hn_pos : 0 < n := Nat.cast_pos.2 Fintype.card_pos
   set Z := phantomExcessDemand Z' η
   have hWZ : SatisfiesWalrasLaw Z := satisfiesWalrasLaw_phantomExcessDemand hW η
-  set δ : ℝ := η / (8 * n ^ 2)
+  set δ : ℝ := η / (3 * n)
   have hδ_pos : 0 < δ := by positivity
-  have hnδ_eq : n * δ = η / (8 * n) := by dsimp only [δ]; field_simp [hn_pos.ne']
-  have h1_sub_pos : 0 < 1 - n * δ :=
-    sub_pos.2 (hnδ_eq ▸ (div_lt_one (by positivity)).2 (by linarith))
-  set τ : ℝ := δ / 2
-  have hτ_pos : 0 < τ := half_pos hδ_pos
+  have hnδ : n * δ = η / 3 := by dsimp only [δ]; field_simp [hn_pos.ne']
+  have h1_sub_pos : 0 < 1 - n * δ := by linarith
   let toTrimmed : (G → ℝ) → G → ℝ := fun y g => δ + (1 - n * δ) * y g
-  let fromTrimmed : (G → ℝ) → G → ℝ := fun p g => (p g - δ) / (1 - n * δ)
-  let posPart : (G → ℝ) → G → ℝ := fun p g => max 0 (Z p g)
-  let gnMap : (G → ℝ) → G → ℝ := fun p g =>
-    (p g + τ * posPart p g) / (1 + τ * ∑ k : G, posPart p k)
-  have hden_pos (p : G → ℝ) : 0 < 1 + τ * ∑ k : G, posPart p k :=
-    add_pos_of_pos_of_nonneg one_pos
-      (mul_nonneg hτ_pos.le (sum_nonneg fun k _ => le_max_left 0 _))
-  -- Key invariance: `gnMap` maps `{p | (∀ g, δ ≤ p g) ∧ ∑ g, p g = 1}` into itself.
-  have hgn_maps : ∀ p : G → ℝ, (∀ g, δ ≤ p g) → ∑ g : G, p g = 1 →
-      (∀ g, δ ≤ gnMap p g) ∧ ∑ g : G, gnMap p g = 1 := by
-    intro p hp_low hp_sum
-    have hp_pos : ∀ g, 0 < p g := fun g => hδ_pos.trans_le (hp_low g)
-    have hpos_le : ∑ k : G, posPart p k ≤ 2 / δ :=
-      calc ∑ k : G, posPart p k
-          ≤ ∑ k : G, (Z p k + (1 + η)) := sum_le_sum fun k _ => max_le
-            (by linarith [neg_one_add_le_phantomExcessDemand hη0.le hX_nn hp_pos k])
-            (le_add_of_nonneg_right (by positivity))
-        _ ≤ (∑ k : G, p k) * (1 + η) / δ :=
-            sum_add_phantomExcessDemand_le hη0.le hW hX_nn hδ_pos hp_low
-        _ ≤ 2 / δ := by
-            rw [hp_sum, one_mul]
-            exact div_le_div_of_nonneg_right (by linarith) hδ_pos.le
-    have hden_le_2 : 1 + τ * ∑ k : G, posPart p k ≤ 2 := by
-      have h1 : τ * (2 / δ) = 1 := by dsimp only [τ]; field_simp [hδ_pos.ne']
-      linarith [mul_le_mul_of_nonneg_left hpos_le hτ_pos.le]
-    refine ⟨fun g => ?_, ?_⟩
-    · have hnum : 2 * δ ≤ p g + τ * posPart p g := by
-        by_cases hpg2 : 2 * δ ≤ p g
-        · linarith [mul_nonneg hτ_pos.le (le_max_left 0 (Z p g))]
-        · push Not at hpg2
-          have hph_gt : 4 * n < phantomDemand η p g := by
-            rw [phantomDemand_apply, expenditure_eq_sum, ← sum_mul, hp_sum, one_mul,
-              lt_div_iff₀ (hp_pos g)]
-            have : 4 * n * (2 * δ) = (1 / n) * η := by
-              dsimp only [δ]
-              field_simp [hn_pos.ne']
-              ring
-            linarith [mul_lt_mul_of_pos_left hpg2 (by positivity : 0 < 4 * n)]
-          have hZg_ge_2 : 2 ≤ posPart p g :=
-            le_trans (by simp only [Z, phantomExcessDemand_apply]; linarith [hX_nn hp_pos g])
-              (le_max_right 0 (Z p g))
-          have hτ2 : τ * 2 = δ := by dsimp only [τ]; ring
-          linarith [hp_low g, mul_le_mul_of_nonneg_left hZg_ge_2 hτ_pos.le]
-      exact (le_div_iff₀ (hden_pos p)).2
-        ((mul_le_mul_of_nonneg_left hden_le_2 hδ_pos.le).trans (by linarith))
-    · simp only [gnMap, ← sum_div, sum_add_distrib, hp_sum, ← mul_sum, div_self (hden_pos p).ne']
-  -- Apply Brouwer's fixed-point theorem on the trimmed simplex via `exists_isFixedPt_of_leftInvOn`.
-  have htoTrimmed : Set.MapsTo toTrimmed
-      {y : G → ℝ | (∀ g, 0 ≤ y g) ∧ ∑ g, y g = 1}
-      {p : G → ℝ | (∀ g, δ ≤ p g) ∧ ∑ g, p g = 1} := fun y hy =>
-    ⟨fun g => le_add_of_nonneg_right (mul_nonneg h1_sub_pos.le (hy.1 g)), by
-      simp only [toTrimmed, sum_add_distrib, sum_const, card_univ, nsmul_eq_mul, ← mul_sum, hy.2,
-        mul_one, n]
-      ring⟩
-  have hfromTrimmed : Set.MapsTo fromTrimmed
-      {p : G → ℝ | (∀ g, δ ≤ p g) ∧ ∑ g, p g = 1}
-      {y : G → ℝ | (∀ g, 0 ≤ y g) ∧ ∑ g, y g = 1} := fun p hp =>
-    ⟨fun g => div_nonneg (sub_nonneg.2 (hp.1 g)) h1_sub_pos.le, by
-      simp only [fromTrimmed, ← sum_div, sum_sub_distrib, hp.2, sum_const, card_univ,
-        nsmul_eq_mul, n, div_self h1_sub_pos.ne']⟩
-  have hcont_pos : ∀ k : G, ContinuousOn (fun p : G → ℝ => posPart p k)
-      {p : G → ℝ | (∀ g, δ ≤ p g) ∧ ∑ g, p g = 1} := by
-    have hsub : {p : G → ℝ | (∀ g, δ ≤ p g) ∧ ∑ g, p g = 1} ⊆ {p : G → ℝ | ∀ g, 0 < p g} :=
-      fun _ hp g => hδ_pos.trans_le (hp.1 g)
-    have hcont_Z : ContinuousOn Z {p : G → ℝ | ∀ g, 0 < p g} := continuousOn_pi.2 fun g => by
-      simp_rw [Z, phantomExcessDemand_apply, phantomDemand_apply]
-      exact ((continuous_apply g).comp_continuousOn hcont).add
-        (((continuous_const.mul (continuous_expenditure_left _)).continuousOn.div₀
-          (continuous_apply g).continuousOn fun p hp => (hp g).ne').sub continuousOn_const)
-    exact fun k =>
-      ((continuous_const.max (continuous_apply k)).comp_continuousOn hcont_Z).mono hsub
-  obtain ⟨pFix, hpFix_mem, hgn_fix⟩ := Cslib.Brouwer.exists_isFixedPt_of_leftInvOn
-    (fun _ => Cslib.Brouwer.exists_isFixedPt_simplex) htoTrimmed hfromTrimmed
-    (continuous_pi fun g =>
-      continuous_const.add (continuous_const.mul (continuous_apply g))).continuousOn
-    (continuous_pi fun g =>
-      ((continuous_apply g).sub continuous_const).div_const _).continuousOn
-    (fun p _ => funext fun g => by
-      simp only [toTrimmed, fromTrimmed, mul_div_cancel₀ _ h1_sub_pos.ne', add_sub_cancel])
-    (fun p hp => hgn_maps p hp.1 hp.2)
-    (continuousOn_pi.2 fun g =>
-      ((continuous_apply g).continuousOn.add (continuousOn_const.mul (hcont_pos g))).div₀
-        (continuousOn_const.add (continuousOn_const.mul
-          (continuousOn_finsetSum univ fun k _ => hcont_pos k)))
-        fun p _ => (hden_pos p).ne')
-  have hpFix_pos : ∀ g, 0 < pFix g := fun g => hδ_pos.trans_le (hpFix_mem.1 g)
-  refine mem_tatonnementBox_smul_of_isWalrasianEquilibrium hη0 hη1 hH hX_nn ⟨hpFix_pos, fun g => ?_⟩
-  set S := ∑ k : G, posPart pFix k
-  have hcoord : ∀ k : G, posPart pFix k = pFix k * S := fun k =>
-    mul_left_cancel₀ hτ_pos.ne'
-      (by linarith [(div_eq_iff (hden_pos pFix).ne').1 (congrFun hgn_fix k)])
-  have hterm : ∀ k : G, (posPart pFix k) ^ 2 = (pFix k * Z pFix k) * S := fun k => by
-    have hsq : (posPart pFix k) ^ 2 = Z pFix k * posPart pFix k := by
-      rcases le_total (Z pFix k) 0 with h | h <;> simp [posPart, h, sq]
-    rw [hsq, hcoord k]
+  let z : (G → ℝ) → G → ℝ := fun y g => Z (toTrimmed y) g - expenditure y (Z (toTrimmed y))
+  have hto_pos : ∀ y ∈ priceSimplex G, ∀ g, 0 < toTrimmed y g := fun y hy g =>
+    add_pos_of_pos_of_nonneg hδ_pos (mul_nonneg h1_sub_pos.le (hy.1 g))
+  have hZ_cont : ContinuousOn Z {p : G → ℝ | ∀ g, 0 < p g} := continuousOn_pi.2 fun g => by
+    simp_rw [Z, phantomExcessDemand_apply, phantomDemand_apply]
+    exact ((continuous_apply g).comp_continuousOn hcont).add
+      (((continuous_const.mul (continuous_expenditure_left _)).continuousOn.div₀
+        (continuous_apply g).continuousOn fun p hp => (hp g).ne').sub continuousOn_const)
+  have hZt_cont : ContinuousOn (fun y => Z (toTrimmed y)) (priceSimplex G) :=
+    hZ_cont.comp (continuous_pi fun g =>
+      continuous_const.add (continuous_const.mul (continuous_apply g))).continuousOn hto_pos
+  have hz_cont : ContinuousOn z (priceSimplex G) := continuousOn_pi.2 fun g =>
+    ((continuous_apply g).comp_continuousOn hZt_cont).sub
+      (continuous_expenditure.comp_continuousOn (continuousOn_id.prodMk hZt_cont))
+  have hz_walras : ∀ y ∈ priceSimplex G, expenditure y (z y) ≤ 0 := fun y hy => le_of_eq <| by
+    simp only [z, expenditure_eq_sum, mul_sub, sum_sub_distrib, ← sum_mul, hy.2, one_mul, sub_self]
+  obtain ⟨y, hy, hz_le⟩ := exists_excessDemand_le_zero_of_continuousOn hz_cont hz_walras
+  set p := toTrimmed y
+  have hp_pos : ∀ g, 0 < p g := hto_pos y hy
+  have hp_sum : ∑ g : G, p g = 1 := by
+    simp only [p, toTrimmed, sum_add_distrib, sum_const, card_univ, nsmul_eq_mul, ← mul_sum, hy.2,
+      mul_one, n]
     ring
-  have hsq0 : ∑ k : G, (posPart pFix k) ^ 2 = 0 := by
-    rw [sum_congr rfl fun k _ => hterm k, ← sum_mul, ← expenditure_eq_sum, hWZ hpFix_pos, zero_mul]
-  have hpos0 : posPart pFix g = 0 := sq_eq_zero_iff.1 <|
-    (sum_eq_zero_iff_of_nonneg fun k _ => sq_nonneg (posPart pFix k)).1 hsq0 g (mem_univ g)
-  linarith [le_max_right 0 (Z pFix g)]
+  set M := expenditure y (Z p)
+  have hZ_le : ∀ g, Z p g ≤ M := fun g => sub_nonpos.1 (hz_le g)
+  have hM_le : M ≤ 0 := by
+    by_contra hM_pos
+    push Not at hM_pos
+    have hcomp0 : ∑ g : G, y g * (M - Z p g) = 0 := by
+      simp only [mul_sub, sum_sub_distrib, ← sum_mul, hy.2, one_mul, ← expenditure_eq_sum, M,
+        sub_self]
+    have hZ_pos : ∀ g, 0 < Z p g := fun g => by
+      have hterm := (sum_eq_zero_iff_of_nonneg fun k _ =>
+        mul_nonneg (hy.1 k) (sub_nonneg.2 (hZ_le k))).1 hcomp0 g (mem_univ g)
+      rcases mul_eq_zero.1 hterm with hy0 | hZM
+      · have hpg : p g = δ := by simp only [p, toTrimmed, hy0, mul_zero, add_zero]
+        have hph : phantomDemand η p g = 3 := by
+          rw [phantomDemand_apply, expenditure_eq_sum, ← sum_mul, hp_sum, one_mul, hpg]
+          change (1 / n) * η / δ = 3
+          dsimp only [δ]
+          field_simp [hn_pos.ne', hη0.ne']
+        simp only [Z, phantomExcessDemand_apply, hph]
+        linarith [hX_nn hp_pos g]
+      · linarith
+    have hpos : 0 < ∑ g : G, p g * Z p g :=
+      sum_pos (fun g _ => mul_pos (hp_pos g) (hZ_pos g)) univ_nonempty
+    linarith [expenditure_eq_sum p (Z p) ▸ hWZ hp_pos]
+  exact mem_tatonnementBox_smul_of_isWalrasianEquilibrium hη0 hη1 hH hX_nn
+    ⟨hp_pos, fun g => (hZ_le g).trans hM_le⟩
 
 namespace ExchangeMarket
 
@@ -1046,10 +974,16 @@ theorem sum_sq_phantomExcessDemand_le [Nonempty G] {Z' : (G → ℝ) → G → �
           simp only [sum_const, card_univ, nsmul_eq_mul, n]
           field_simp [hn_pos.ne']
       _ ≤ 5 * n / 4 := by linarith
+  have hwal : ∑ g : G, p g * (Z p g + (1 + η)) = (∑ g : G, p g) * (1 + η) := by
+    have hw0 : ∑ g : G, p g * Z p g = 0 :=
+      expenditure_eq_sum p (Z p) ▸ satisfiesWalrasLaw_phantomExcessDemand hW' η hp_pos
+    simp only [mul_add, sum_add_distrib, ← sum_mul, hw0, zero_add]
   have hX_sum : ∑ g : G, (Z p g + (1 + η)) ≤ 10 * n ^ 2 / η :=
     calc ∑ g : G, (Z p g + (1 + η))
-        ≤ (∑ g : G, p g) * (1 + η) / (η / (4 * n)) :=
-          sum_add_phantomExcessDemand_le hη0.le hW' hX_nn (by positivity) fun g => (hp g).1
+        ≤ (∑ g : G, p g) * (1 + η) / (η / (4 * n)) := by
+          rw [le_div_iff₀' (by positivity : 0 < η / (4 * n)), mul_sum, ← hwal]
+          exact sum_le_sum fun g _ => mul_le_mul_of_nonneg_right (hp g).1
+            (by linarith [neg_one_add_le_phantomExcessDemand hη0.le hX_nn hp_pos g])
       _ ≤ (5 * n / 4) * 2 / (η / (4 * n)) :=
           div_le_div_of_nonneg_right
             (mul_le_mul hsum_p (by linarith) (by positivity) (by positivity)) (by positivity)
