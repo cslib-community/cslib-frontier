@@ -9,13 +9,14 @@ module
 
 public import CslibFrontier.Crypto.Protocols.MPC.Replicated3PC
 public import Mathlib.Data.ZMod.Basic
+import Mathlib.Data.Fin.VecNotation
 
 /-!
 # Concrete Tests for 3-Party 1-Private Replicated Secret Sharing and 1-Round Multiplication
 
 Concrete `decide` evaluations over the prime field `ZMod 7` and the composite zero-divisor ring
 `ZMod 8` (`6 * 4 = 0 : ZMod 8`), together with a concrete `evalWith` execution check and one
-non-vacuity instantiation of `perfectSemiHonestPrivateLeWithSetup_rss3Mul` over `ZMod 8`.
+non-vacuity instantiation of `perfectSemiHonestPrivateWithSetup_rss3Mul` over `ZMod 8`.
 -/
 
 public section
@@ -53,21 +54,15 @@ example : reconstruct shareA7 = (5 : ZMod 7) := by decide
 
 example : reconstruct shareB7 = (4 : ZMod 7) := by decide
 
-example : zero7 0 + zero7 1 + zero7 2 = (0 : ZMod 7) := by decide
-
 example : reconstruct shareA8 = (6 : ZMod 8) := by decide
 
 example : reconstruct shareB8 = (4 : ZMod 8) := by decide
 
 example : reconstruct shareC8 = (7 : ZMod 8) := by decide
 
-example : zero8 0 + zero8 1 + zero8 2 = (0 : ZMod 8) := by decide
-
 example : reconstruct (shareA8 + shareB8) = (2 : ZMod 8) := by decide
 
 example : reconstruct ((3 : ZMod 8) • shareA8) = (2 : ZMod 8) := by decide
-
-example : reconstruct (addConst shareA8 (5 : ZMod 8)) = (3 : ZMod 8) := by decide
 
 example :
     reconstructTwo 1 2 (partyHold shareA8 1) (partyHold shareA8 2) = (6 : ZMod 8) := by decide
@@ -87,7 +82,7 @@ example :
     ∃ res ∈ ((rss3MulProtocol (ZMod 8)).evalWith noOracleWorld
         (fun i => ⟨partyHold shareA8 i, partyHold shareC8 i, zero8 i⟩)).support,
       res.snd = (fun i => partyHold (rss3MulLocal shareA8 shareC8 zero8) i) ∧
-        reconstruct (rss3MulLocal shareA8 shareC8 zero8) = (2 : ZMod 8) := by
+        reconstruct (fun i => (res.snd i).fst) = (2 : ZMod 8) := by
   obtain ⟨res, hres⟩ :=
     PMF.support_nonempty ((rss3MulProtocol (ZMod 8)).evalWith noOracleWorld
       (fun i => ⟨partyHold shareA8 i, partyHold shareC8 i, zero8 i⟩))
@@ -97,7 +92,7 @@ example :
   rw [hout.right]
   decide
 
-/-- Non-vacuity instantiation of exact 1-private semi-honest simulation over composite ring
+/-- Non-vacuity instantiation of exact semi-honest share-to-share simulation over composite ring
 `ZMod 8` on singleton coalition `{1}`. -/
 example :
     let I : Finset (Fin 3) := {1}
@@ -106,6 +101,6 @@ example :
           (fun i => ⟨partyHold shareA8 i, partyHold shareC8 i⟩)) =
       (ProbComp.eval (rss3ZeroSetup (ZMod 8) (shareA8, shareC8))).bind
         ((rss3MulProtocol (ZMod 8)).realJoint noOracleWorld I) :=
-  perfectSemiHonestPrivateLeWithSetup_rss3Mul (ZMod 8) {1} (by decide) shareA8 shareC8
+  perfectSemiHonestPrivateWithSetup_rss3Mul (ZMod 8) {1} shareA8 shareC8
 
 end CslibFrontierTests.Crypto.MPCReplicated3PC
