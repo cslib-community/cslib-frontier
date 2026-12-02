@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.MarkovChain.MetricSmoothing
 public import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Probability.PMF.Map
 
 /-!
 # Walks that translate the lamps
@@ -86,15 +87,9 @@ theorem IsEquivariant.pow {K : MarkovChain (R × Λ)} (hK : IsEquivariant K) (t 
   | zero => exact isEquivariant_one
   | succ t ih => rw [pow_succ]; exact ih.mul hK
 
-theorem map_shift_apply (μ : PMF (R × Λ)) (s : Λ) (q : R × Λ) :
-    (μ.map (shift s)) q = μ (shift (-s) q) := by
-  classical
-  rw [PMF.map_apply, tsum_eq_single (shift (-s) q)]
-  · rw [ite_eq_left]; simp [shift]
-  · intro b hb
-    rw [ite_eq_right]
-    rintro rfl
-    exact hb (by simp [shift])
+private theorem map_shift_apply (μ : PMF (R × Λ)) (s : Λ) (q : R × Λ) :
+    (μ.map (shift s)) q = μ (shift (-s) q) :=
+  PMF.map_equiv_apply μ ((Equiv.refl R).prodCongr (Equiv.addLeft s)) q
 
 theorem IsEquivariant.lazy {K : MarkovChain (R × Λ)} (hK : IsEquivariant K) :
     IsEquivariant K.lazy := by
