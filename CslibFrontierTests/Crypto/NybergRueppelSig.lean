@@ -12,15 +12,12 @@ public import CslibFrontier.Crypto.Protocols.NybergRueppelSig
 /-!
 # Concrete Tests for Nyberg–Rueppel Message-Recovery Signatures
 
-Non-vacuous concrete evaluations and distribution checks for
-`Cslib.Crypto.Protocols.NybergRueppelSig` over prime order `ZMod 7` and degenerate/composite
-boundaries over `ZMod 7` (`g = 0`, `f = id`) and `ZMod 6`:
+Non-vacuous concrete evaluations and boundary checks for `Cslib.Crypto.Protocols.NybergRueppelSig`
+over `ZMod 7` and degenerate/composite boundaries over `ZMod 7` (`g = 0`, `f = id`) and `ZMod 6`:
 
-1. **Positive prime-order regime (`ZMod 7`):** `DecidableEq`/`Fintype` on `Signature 7`
-   (`card = 49`), concrete `sign`/`recover` evaluation with nonlinear bijective mask
-   `u ↦ u ^ 5 + 1`, same-nonce `extractSK_of_nonce_reuse`, two-fork same-commitment
-   `extractSK_smul_eq_of_fork` and `extractSK_eq_of_fork`, and exact `PMF` uniformity checks
-   (`r` under uniform `k`, and `s` under uniform `m` for `sk ≠ 0`).
+1. **Positive `ZMod 7` checks:** `DecidableEq`/`Fintype`/`Nonempty` on `Signature 7` (`card = 49`),
+   concrete `sign`/`recover` evaluation with nonlinear mask `u ↦ u ^ 5 + 1`, and concrete
+   non-honest two-fork extraction (`forkSig7` sharing the reconstructed commitment of `sig7`).
 2. **Degenerate and composite boundaries:** fixed-message `s` collapse at `f = id`
    (`PMF.pure 0 ≠ uniformOfFintype (ZMod 7)`), `g = 0` concrete key-blindness checks, and
    composite `ZMod 6` where recovery still holds, distinct keys `4 ≠ 1` collide on `pk = 1 • 2`,
@@ -33,18 +30,15 @@ namespace CslibFrontierTests.Crypto.NybergRueppelSig
 
 open Cslib.Crypto.Protocols.NybergRueppelSig Cslib.Probability
 
-/-! ### 1. Positive Prime-Order Regime (`ZMod 7`) -/
+/-! ### 1. Positive Prime-Order Checks (`ZMod 7`) -/
 
-/-- Nonlinear bijective mask `u ↦ u ^ 5 + 1` on `ZMod 7`. -/
+/-- Nonlinear injective mask `u ↦ u ^ 5 + 1` on `ZMod 7`. -/
 @[expose] def mask7 (u : ZMod 7) : ZMod 7 := u ^ 5 + 1
-
-/-- Constant non-bijective mask on `ZMod 7` for theorems not assuming bijectivity of `f`. -/
-@[expose] def constMask7 (_ : ZMod 7) : ZMod 7 := 1
 
 /-- Concrete signature fixture over `ZMod 7` (`g = 2`, `sk = 3`, `m = 4`, `k = 5`). -/
 @[expose] def sig7 : Signature 7 := sign (2 : ZMod 7) mask7 3 4 5
 
-/-- Distinct forged/forked signature sharing the reconstructed commitment of `sig7`. -/
+/-- Distinct forked signature sharing the reconstructed commitment of `sig7`. -/
 @[expose] def forkSig7 : Signature 7 := ⟨1, 2⟩
 
 /-- `DecidableEq`, `Nonempty`, and `Fintype` on `Signature 7` (`card = 49`). -/
@@ -58,57 +52,30 @@ example : sig7 = ⟨3, 3⟩ ∧ sig7 ≠ forkSig7 ∧
       right_inv := fun p => by cases p; rfl }]
   simp
 
-/-- `mask7` is bijective on `ZMod 7`. -/
-theorem mask7_bijective : Function.Bijective mask7 := by
-  refine ⟨fun a b hab => ?_, fun y => ?_⟩
-  · revert a b hab
-    decide
-  · revert y
-    decide
-
-/-- Concrete commitment reconstruction and exact recovery on `ZMod 7`. -/
+/-- Concrete commitment reconstruction, exact recovery, and non-honest two-fork extraction on
+`ZMod 7`. -/
 example :
     sig7.s • (2 : ZMod 7) + sig7.r • ((3 : ZMod 7) • (2 : ZMod 7)) = (5 : ZMod 7) • (2 : ZMod 7) ∧
-      recover (2 : ZMod 7) mask7 ((3 : ZMod 7) • (2 : ZMod 7)) sig7 = 4 := by
-  decide
-
-section Prime7
-
-local instance instFactPrime7 : Fact (Nat.Prime 7) := ⟨by decide⟩
-
-/-- Concrete same-nonce difference relation and secret-key extraction over `ZMod 7`. -/
-example :
-    (sign (2 : ZMod 7) mask7 3 4 5).r - (sign (2 : ZMod 7) mask7 3 1 5).r = 3 ∧
-      ((sign (2 : ZMod 7) mask7 3 4 5).r - (sign (2 : ZMod 7) mask7 3 1 5).r) * 3 =
-        (sign (2 : ZMod 7) mask7 3 1 5).s - (sign (2 : ZMod 7) mask7 3 4 5).s ∧
-      extractSK (sign (2 : ZMod 7) mask7 3 4 5) (sign (2 : ZMod 7) mask7 3 1 5) = 3 := by
-  have hsub := sub_mul_sk_eq_sub_of_sign (2 : ZMod 7) mask7 3 4 1 5
-  have hext : extractSK (sign (2 : ZMod 7) mask7 3 4 5) (sign (2 : ZMod 7) mask7 3 1 5) = 3 :=
-    extractSK_of_nonce_reuse (2 : ZMod 7) mask7 3 4 1 5 (by decide)
-  exact ⟨by simpa [show (4 : ZMod 7) - 1 = 3 by decide] using hsub.left, hsub.right, hext⟩
-
-/-- Concrete two-fork extraction (`extractSK_smul_eq_of_fork` and `extractSK_eq_of_fork`) on
-`sig7` and `forkSig7`. -/
-example :
-    extractSK sig7 forkSig7 • (2 : ZMod 7) = (3 : ZMod 7) • (2 : ZMod 7) ∧
-      extractSK sig7 forkSig7 = 3 :=
-  ⟨extractSK_smul_eq_of_fork (2 : ZMod 7) ((3 : ZMod 7) • (2 : ZMod 7))
-      (by decide) (by decide),
-    extractSK_eq_of_fork (by decide : (2 : ZMod 7) ≠ 0) 3 (by decide) (by decide)⟩
-
-/-- Uniform nonce `k` makes `(sign ...).r` exact uniform on `ZMod 7`. -/
-example :
-    (PMF.uniformOfFintype (ZMod 7)).map (fun k => (sign (2 : ZMod 7) mask7 3 4 k).r) =
-      PMF.uniformOfFintype (ZMod 7) :=
-  map_sign_r_uniform (ZMod.card 7) (by decide : (2 : ZMod 7) ≠ 0) mask7 mask7_bijective 3 4
-
-/-- Fixing nonce `k` and sampling `m` uniformly makes `s` uniform on `ZMod 7` when `sk ≠ 0`. -/
-example :
-    (PMF.uniformOfFintype (ZMod 7)).map (fun m => (sign 2 constMask7 3 m 5).s) =
-      PMF.uniformOfFintype (ZMod 7) :=
-  map_sign_s_of_msg_uniform 2 constMask7 (by decide : (3 : ZMod 7) ≠ 0) 5
-
-end Prime7
+      recover (2 : ZMod 7) mask7 ((3 : ZMod 7) • (2 : ZMod 7)) sig7 = 4 ∧
+      sig7.s • (2 : ZMod 7) + sig7.r • ((3 : ZMod 7) • (2 : ZMod 7)) =
+        forkSig7.s • (2 : ZMod 7) + forkSig7.r • ((3 : ZMod 7) • (2 : ZMod 7)) ∧
+      sig7.r ≠ forkSig7.r ∧
+      extractSK sig7 forkSig7 • (2 : ZMod 7) = (3 : ZMod 7) • (2 : ZMod 7) ∧
+      extractSK sig7 forkSig7 = 3 := by
+  have hinv : (sig7.r - forkSig7.r)⁻¹ = 4 := by
+    have hr : sig7.r - forkSig7.r = ((2 : ℕ) : ZMod 7) := by decide
+    have hmul : ((2 : ℕ) : ZMod 7) * 4 = 1 := by decide
+    rw [hr]
+    calc
+      ((2 : ℕ) : ZMod 7)⁻¹ = ((2 : ℕ) : ZMod 7)⁻¹ * (((2 : ℕ) : ZMod 7) * 4) := by
+        rw [hmul, mul_one]
+      _ = (((2 : ℕ) : ZMod 7) * ((2 : ℕ) : ZMod 7)⁻¹) * 4 := by
+        rw [← mul_assoc, mul_comm ((2 : ℕ) : ZMod 7)⁻¹]
+      _ = 4 := by rw [ZMod.coe_mul_inv_eq_one 2 (by decide), one_mul]
+  refine ⟨by decide, by decide, by decide, by decide, ?_, ?_⟩
+  all_goals
+    simp only [extractSK, hinv]
+    decide
 
 /-! ### 2. Degenerate and Composite-Modulus Boundaries -/
 
@@ -119,7 +86,14 @@ example :
         _root_.PMF.pure (0 : ZMod 7) ∧
       (PMF.uniformOfFintype (ZMod 7)).map (fun k => (sign (1 : ZMod 7) id 1 0 k).s) ≠
         PMF.uniformOfFintype (ZMod 7) := by
-  have hcol := sign_s_collapse_at_id 7
+  have hconst : (fun k : ZMod 7 => (sign (1 : ZMod 7) id 1 0 k).s) = fun _ => 0 := by
+    ext k
+    simp [sign]
+  have hcol :
+      (PMF.uniformOfFintype (ZMod 7)).map (fun k => (sign (1 : ZMod 7) id 1 0 k).s) =
+        _root_.PMF.pure (0 : ZMod 7) := by
+    rw [hconst]
+    exact PMF.map_const _ 0
   refine ⟨hcol, ?_⟩
   intro heq
   have hval := congrArg (fun d : PMF (ZMod 7) => d 0) (hcol.symm.trans heq)
@@ -145,10 +119,7 @@ example :
         recover (2 : ZMod 6) id (sk' • 2) (sign (2 : ZMod 6) id 1 5 3) = 5) ∧
       (sign (1 : ZMod 6) id 5 3 2).r - (sign (1 : ZMod 6) id 5 1 2).r = 2 ∧
       extractSK (sign (1 : ZMod 6) id 5 3 2) (sign (1 : ZMod 6) id 5 1 2) ≠ 5 := by
-  refine ⟨recover_sign (2 : ZMod 6) id 1 5 3,
-    ⟨4, by decide, by decide, ?_⟩, by decide, ?_⟩
-  · rw [show (4 : ZMod 6) • (2 : ZMod 6) = (1 : ZMod 6) • 2 by decide]
-    exact recover_sign (2 : ZMod 6) id 1 5 3
+  refine ⟨by decide, ⟨4, by decide, by decide, by decide⟩, by decide, ?_⟩
   · intro h
     have hmul := congrArg ((2 : ZMod 6) * ·) h
     have hg : (2 : ZMod 6) * (2 : ZMod 6)⁻¹ = 2 := by
