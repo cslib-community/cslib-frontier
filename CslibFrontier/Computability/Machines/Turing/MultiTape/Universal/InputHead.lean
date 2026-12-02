@@ -70,13 +70,9 @@ private theorem stepWith_clip (d : Desc) (c : SCfg) (a : Option ℕ) (n : ℕ)
           change _ ≤ (encProd encUnary (encProd eSym (encList eSym))
             (e.1.state, e.1.input, e.1.work)).length
           simp only [length_encProd]; omega
-        have htable : (encList (encProd eKey eAct) d.table).length ≤ descLen d := by
-          change _ ≤ (encProd encUnary (encProd encUnary (encList (encProd eKey eAct)))
-            (d.tapes, d.q₀, d.table)).length
-          simp only [length_encProd]; omega
         have hinput := (getD_le_length_eSym e.1.input).trans <| hkey.trans <|
           (length_le_encProd_left eKey eAct e).trans <|
-          (length_le_encList_of_mem (encProd eKey eAct) he).trans htable
+          (length_le_encList_of_mem (encProd eKey eAct) he).trans (length_table_le_length_eDesc d)
         rw [show e.1.input = some w from congrArg Key.input heq] at hinput
         exact (Nat.not_lt_of_le hinput) hw
       cases h : c.state with

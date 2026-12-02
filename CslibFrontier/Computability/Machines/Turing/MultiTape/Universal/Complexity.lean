@@ -68,6 +68,14 @@ namespace Turing.MultiTapeTM.Universal
 enc_structure eDesc : Desc where
   tapes : encUnary, q₀ : encUnary, table : (encList (encPair eKey eAct))
 
+/-- The encoded transition table is a field of the description. -/
+public lemma length_table_le_length_eDesc (d : Desc) :
+    (encList (encProd eKey eAct) d.table).length ≤ (eDesc d).length := by
+  change _ ≤ (encProd encUnary (encProd encUnary (encList (encProd eKey eAct)))
+    (d.tapes, d.q₀, d.table)).length
+  simp only [length_encProd]
+  omega
+
 /-- Work tapes, as their fields. -/
 enc_structure eTape : Tape where head : encIntUnary, left : (encList eSym), right : (encList eSym)
 
@@ -433,8 +441,8 @@ public theorem stepWith_inO :
     have hcfg : (eCfg c.cfg).length ≤ (eWCtx c).length := by ctx_len
     have hdesc : (eDesc c.desc).length ≤ (eWCtx c).length := by ctx_len
     have htapes : (encList eTape c.cfg.workTapes).length ≤ (eWCtx c).length := by ctx_len
-    have htable : (encList (encPair eKey eAct) c.desc.table).length ≤ (eDesc c.desc).length := by
-      ctx_len
+    have htable : (encList (encPair eKey eAct) c.desc.table).length ≤ (eDesc c.desc).length :=
+      length_table_le_length_eDesc c.desc
     have hsq : ((encNat c.cfg.inputPos).length + 1) ^ 2 ≤ wTime c := Nat.le_add_left _ _
     rcases hq : c.cfg.state with _ | q
     · simp only [Option.elim_none]
