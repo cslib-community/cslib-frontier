@@ -8,9 +8,9 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Foundations.Control.Except
-import CslibFrontier.Languages.Electrical.NetlistCertificate
-import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
-import CslibFrontierTests.TIDA060021
+public import CslibFrontier.Languages.Electrical.NetlistCertificate
+public import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
+public import CslibFrontierTests.TIDA060021
 import Mathlib.Analysis.Real.Pi.Bounds
 
 /-! # TIDA-060021: the frequency specification of the flattened fourth-order board
@@ -118,9 +118,11 @@ open CslibFrontierTests.TIDA060021
 
 /-! ### Sections of a band list and decibel levels -/
 
+public section
+
 /-- Whether a list of gain bands covers `[a, e]`: the first starts at `a`, each next one starts
 where the previous one ends, and the last one ends at `e`. -/
-def coversTo (a e : ℚ) : List GainBand → Bool
+@[expose] def coversTo (a e : ℚ) : List GainBand → Bool
   | [] => false
   | b :: bs => decide (b.flo = a) && match b.fhi with
     | none => false
@@ -246,6 +248,8 @@ theorem le_stop_witness : 4530000 ≤ 28462896 / (2 * π) := by
   rw [le_div_iff₀ (by positivity)]
   nlinarith [Real.pi_lt_d4]
 
+end
+
 /-! ### The flattened board with a 50 Ω generator -/
 
 /-- The flattened TIDA-060021 fourth-order board: the `50 Ω` generator `V1`–`RS`, both MFB stages
@@ -290,7 +294,7 @@ RLOAD out 0 50
 "
 
 /-- The netlist that `boardText` describes (nodes numbered in order of appearance). -/
-abbrev boardParsed : ParsedNetlist where
+public abbrev boardParsed : ParsedNetlist where
   netlist := { nodes := 19, inputs := 1
                branches := [
                  ⟨1, 0, .voltageSource 0 (some 0)⟩,
@@ -1122,7 +1126,7 @@ RLOAD out 0 50
 "
 
 /-- The netlist that `idealText` describes (nodes numbered in order of appearance). -/
-abbrev idealParsed : ParsedNetlist where
+public abbrev idealParsed : ParsedNetlist where
   netlist := { nodes := 18, inputs := 1
                branches := [
                  ⟨1, 0, .voltageSource 0 (some 0)⟩,
