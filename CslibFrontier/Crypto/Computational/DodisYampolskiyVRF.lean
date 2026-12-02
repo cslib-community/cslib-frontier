@@ -12,15 +12,15 @@ public import CslibFrontier.Probability.PMF
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.LinearAlgebra.BilinearMap
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.PMF.UniformSubset
 
 /-!
 # Dodis–Yampolskiy Pairing-Based Verifiable Random Function (`VRF`)
 
-This module formalizes the pairing-based Verifiable Random Function of Dodis and Yampolskiy
-(PKC 2005) over additive `ZMod q`-modules `G₁`, `G₂`, and `GT` connected by a bilinear pairing
-`pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT`, using additive group notation (`α • g` for textbook
-`g ^ α` and `pair π (pk + x • g₂)` for `e(π, pk · g₂ ^ x)`).
+This module formalizes an asymmetric-pairing (`(G₁, G₂, GT)`) generalization of the
+pairing-based Verifiable Random Function of Dodis and Yampolskiy (PKC 2005; originally presented
+over a symmetric pairing `G₁ = G₂`). It works over additive `ZMod q`-modules `G₁`, `G₂`, and `GT`
+connected by a bilinear pairing `pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT`, using additive group
+notation (`α • g` for textbook `g ^ α` and `pair π (pk + x • g₂)` for `e(π, pk · g₂ ^ x)`).
 
 ## Construction
 
@@ -31,8 +31,8 @@ Given `P : Params G₁ G₂ GT` with generators `g₁ : G₁`, `g₂ : G₂`, ta
 * **Evaluation (`Params.eval`) & proof (`Params.proof`):** for `s + x ≠ 0`, `eval s x = (s + x)⁻¹ •
   P.target` and `proof s x = (s + x)⁻¹ • P.g₁`; `Params.evalWithProof` returns `none` when
   `s + x = 0`.
-* **Verification (`Params.verify` / `Params.verifyBool`):** checks
-  `P.pair π (pk + x • P.g₂) = P.target` and `P.pair π P.g₂ = y`.
+* **Verification (`Params.verify`):** checks `P.pair π (pk + x • P.g₂) = P.target` and
+  `P.pair π P.g₂ = y`, equipped with a computable `Decidable` instance when `GT` has `DecidableEq`.
 
 ## Scope
 
@@ -40,9 +40,10 @@ Given `P : Params G₁ G₂ GT` with generators `g₁ : G₁`, `g₂ : G₂`, ta
   (`verify_eval_proof`), unconditional uniqueness across all inputs `x : ZMod q` including `x = -s`
   under left non-degeneracy and `P.target ≠ 0` (`verify_unique`, `verify_iff_evalWithProof`), the
   exact `q`-SDH / `q`-DBDHI algebraic witness relations (`sdh_witness_of_verify`,
-  `dbdhi_witness_of_verify`), injectivity on valid inputs (`eval_injOn_validInputs`), and exact
-  uniformity of `P.eval s x` over `⟨P.target⟩ \ {0}` (and `GT \ {0}` when `Fintype.card GT = q`)
-  under uniform valid `x` or uniform valid `s` (`map_eval_validInputs`, `map_eval_validSecrets`).
+  `dbdhi_witness_of_verify`), injectivity (`eval_injective`), and exact uniformity of
+  `P.eval s x` over `P.nonzeroTargetSpan` (`⟨P.target⟩ \ {0}` when `P.target ≠ 0`, and `GT \ {0}`
+  when `Fintype.card GT = q`) under uniform valid `x` or uniform valid `s`
+  (`map_eval_validInputs`, `map_eval_validSecrets`).
 * **Out of scope:** Computational pseudorandomness under the `q`-Decisional Bilinear
   Diffie–Hellman Inversion (`q`-DBDHI) assumption and word-level PPT pairing machines are not
   formalized here.
@@ -58,11 +59,11 @@ Given `P : Params G₁ G₂ GT` with generators `g₁ : G₁`, `g₂ : G₂`, ta
   `Cslib.Crypto.DodisYampolskiyVRF.Params.pk`, `Cslib.Crypto.DodisYampolskiyVRF.Params.eval`,
   `Cslib.Crypto.DodisYampolskiyVRF.Params.proof`,
   `Cslib.Crypto.DodisYampolskiyVRF.Params.evalWithProof`,
-  `Cslib.Crypto.DodisYampolskiyVRF.Params.verify`,
-  `Cslib.Crypto.DodisYampolskiyVRF.Params.verifyBool`: VRF key, evaluation, proof, and
+  `Cslib.Crypto.DodisYampolskiyVRF.Params.verify`: VRF key, evaluation, proof, and
   verification interface.
 * `Cslib.Crypto.DodisYampolskiyVRF.Params.nonzeroTargetSpan`,
-  `Cslib.Crypto.DodisYampolskiyVRF.validInputs`: nonzero target cyclic subgroup `⟨z⟩ \ {0}` and
+  `Cslib.Crypto.DodisYampolskiyVRF.validInputs`: the `(ZMod q)ˣ`-orbit
+  `{u • P.target | u ∈ (ZMod q)ˣ}` (equal to `⟨P.target⟩ \ {0}` when `P.target ≠ 0`) and
   admissible input set `{x | s + x ≠ 0}`.
 
 ## Main results
@@ -78,12 +79,12 @@ Given `P : Params G₁ G₂ GT` with generators `g₁ : G₁`, `g₂ : G₂`, ta
   `Cslib.Crypto.DodisYampolskiyVRF.Params.verify_iff_evalWithProof`:
   unconditional output and proof uniqueness for all `x : ZMod q` under left non-degeneracy
   and `P.target ≠ 0`.
-* `Cslib.Crypto.DodisYampolskiyVRF.Params.eval_injOn_validInputs`,
+* `Cslib.Crypto.DodisYampolskiyVRF.Params.eval_injective`,
   `Cslib.Crypto.DodisYampolskiyVRF.Params.map_eval_validInputs`,
   `Cslib.Crypto.DodisYampolskiyVRF.Params.map_eval_validSecrets`,
   `Cslib.Crypto.DodisYampolskiyVRF.Params.nonzeroTargetSpan_eq_erase_zero`:
-  injectivity on admissible inputs and exact `PMF` uniformity over `⟨z⟩ \ {0}` (and `GT \ {0}`
-  for prime-order `GT`).
+  injectivity and exact `PMF` uniformity over `⟨P.target⟩ \ {0}` (and `GT \ {0}` for
+  prime-order `GT`) whenever `P.target ≠ 0`.
 -/
 
 public section
@@ -115,13 +116,7 @@ structure VRFOut (GT G₁ : Type*) where
   proof : G₁
 
 instance {GT G₁ : Type*} [DecidableEq GT] [DecidableEq G₁] : DecidableEq (VRFOut GT G₁) :=
-  fun o₁ o₂ => decidable_of_iff (o₁.value = o₂.value ∧ o₁.proof = o₂.proof) (by
-    constructor
-    · rintro ⟨h₁, h₂⟩
-      exact VRFOut.ext h₁ h₂
-    · intro h
-      subst h
-      exact ⟨rfl, rfl⟩)
+  fun o₁ o₂ => decidable_of_iff (o₁.value = o₂.value ∧ o₁.proof = o₂.proof) VRFOut.ext_iff.symm
 
 namespace Params
 
@@ -159,14 +154,10 @@ variable {q : ℕ} {G₁ G₂ GT : Type*} [AddCommGroup G₁] [AddCommGroup G₂
 @[expose] def verify (pk : G₂) (x : ZMod q) (y : GT) (π : G₁) : Prop :=
   P.pair π (pk + x • P.g₂) = P.target ∧ P.pair π P.g₂ = y
 
-/-- Computable Boolean verifier matching `Params.verify`. -/
-@[expose] def verifyBool [DecidableEq GT] (pk : G₂) (x : ZMod q) (y : GT) (π : G₁) : Bool :=
-  decide (P.pair π (pk + x • P.g₂) = P.target) && decide (P.pair π P.g₂ = y)
-
-/-- `Params.verifyBool` returns `true` if and only if `Params.verify` holds. -/
-theorem verifyBool_eq_true_iff [DecidableEq GT] (pk : G₂) (x : ZMod q) (y : GT) (π : G₁) :
-    P.verifyBool pk x y π = true ↔ P.verify pk x y π := by
-  simp only [verifyBool, verify, Bool.and_eq_true, decide_eq_true_eq]
+/-- Computable decidability for `Params.verify` when `GT` has decidable equality. -/
+instance [DecidableEq GT] (pk : G₂) (x : ZMod q) (y : GT) (π : G₁) :
+    Decidable (P.verify pk x y π) :=
+  inferInstanceAs (Decidable (P.pair π (pk + x • P.g₂) = P.target ∧ P.pair π P.g₂ = y))
 
 /-- Total `evalWithProof` returns `some out` if and only if `s + x ≠ 0` and `out` holds
 `(eval s x, proof s x)`. -/
@@ -277,23 +268,10 @@ theorem verify_iff_evalWithProof [DecidableEq (ZMod q)] (hnd : P.LeftNondegenera
     rw [hy, hpi]
     exact P.verify_eval_proof hadd
 
-/-- Injectivity of `P.eval s` on admissible inputs `{x : ZMod q | s + x ≠ 0}` whenever
-`P.target ≠ 0`. -/
-theorem eval_injOn_validInputs (hz : P.target ≠ 0) (s : ZMod q) {x₁ x₂ : ZMod q}
-    (_hx₁ : s + x₁ ≠ 0) (_hx₂ : s + x₂ ≠ 0) (heq : P.eval s x₁ = P.eval s x₂) :
-    x₁ = x₂ := by
-  have hsub : ((s + x₁)⁻¹ - (s + x₂)⁻¹) • P.target = 0 := by
-    rw [sub_smul]
-    exact sub_eq_zero.mpr heq
-  have hinv : (s + x₁)⁻¹ = (s + x₂)⁻¹ := by
-    by_contra hne
-    have hcoeff : (s + x₁)⁻¹ - (s + x₂)⁻¹ ≠ 0 := sub_ne_zero.mpr hne
-    have h0 : P.target = 0 := by
-      simpa only [inv_smul_smul₀ hcoeff, smul_zero] using
-        congrArg (((s + x₁)⁻¹ - (s + x₂)⁻¹)⁻¹ • ·) hsub
-    exact hz h0
-  have hsum : s + x₁ = s + x₂ := inv_injective hinv
-  exact add_left_cancel hsum
+/-- Injectivity of `P.eval s` on `ZMod q` whenever `P.target ≠ 0`. -/
+theorem eval_injective (hz : P.target ≠ 0) (s : ZMod q) : Function.Injective (P.eval s) := by
+  intro x₁ x₂ heq
+  exact add_left_cancel (inv_injective (smul_left_injective (ZMod q) hz heq))
 
 end PrimeField
 
@@ -318,7 +296,8 @@ namespace Params
 variable {G₁ G₂ GT : Type*} [AddCommGroup G₁] [AddCommGroup G₂] [AddCommGroup GT]
   [Module (ZMod q) G₁] [Module (ZMod q) G₂] [Module (ZMod q) GT] (P : Params q G₁ G₂ GT)
 
-/-- The nonzero elements `⟨target⟩ \ {0}` of the cyclic subgroup generated by `P.target`. -/
+/-- The `(ZMod q)ˣ`-orbit `{u • P.target | u ∈ (ZMod q)ˣ}` in `GT`, which equals
+`⟨P.target⟩ \ {0}` when `P.target ≠ 0` and `{0}` when `P.target = 0`. -/
 @[expose] def nonzeroTargetSpan [DecidableEq GT] : Finset GT :=
   (Finset.univ : Finset (ZMod q)ˣ).image fun u => u • P.target
 
@@ -352,101 +331,47 @@ private def validInputsEquivUnits (s : ZMod q) : validInputs s ≃ (ZMod q)ˣ wh
       ← Units.val_inv_eq_inv_val, inv_inv])
 
 private theorem eval_inv_add_uniform {GT : Type*} [AddCommGroup GT] [Module (ZMod q) GT]
-    [DecidableEq GT] (z : GT) (s : ZMod q) :
+    [DecidableEq GT] {z : GT} (hz : z ≠ 0) (s : ZMod q) :
     ((PMF.uniformOfFinset (validInputs s) (validInputs_nonempty s)).map
         fun x => (s + x)⁻¹ • z) =
       PMF.uniformOfFinset ((Finset.univ : Finset (ZMod q)ˣ).image fun u => u • z)
         ⟨(1 : (ZMod q)ˣ) • z, Finset.mem_image_of_mem _ (Finset.mem_univ _)⟩ := by
   let S : Finset GT := (Finset.univ : Finset (ZMod q)ˣ).image fun u => u • z
-  have hS : S.Nonempty := ⟨(1 : (ZMod q)ˣ) • z, Finset.mem_image_of_mem _ (Finset.mem_univ _)⟩
-  let e : validInputs s ≃ (ZMod q)ˣ := validInputsEquivUnits s
+  let f : (ZMod q)ˣ → S := fun u => ⟨u • z, Finset.mem_image_of_mem _ (Finset.mem_univ _)⟩
+  have hfbij : Function.Bijective f := by
+    refine ⟨fun u₁ u₂ h => Units.ext (smul_left_injective (ZMod q) hz (congrArg Subtype.val h)), ?_⟩
+    rintro ⟨y, hy⟩
+    obtain ⟨u, _, rfl⟩ := Finset.mem_image.mp hy
+    exact ⟨u, rfl⟩
+  let e : validInputs s ≃ S := (validInputsEquivUnits s).trans (Equiv.ofBijective f hfbij)
   have : Nonempty (validInputs s) := Finset.nonempty_coe_sort.mpr (validInputs_nonempty s)
-  have hmap1 :
-      (PMF.uniformOfFinset (validInputs s) (validInputs_nonempty s)).map
-          (fun x => (s + x)⁻¹ • z) =
-        ((PMF.uniformOfFintype (validInputs s)).map Subtype.val).map
-          (fun x => (s + x)⁻¹ • z) := by
-    rw [PMF.uniformOfFintype_finset_map_val]
+  have : Nonempty S := ⟨⟨(1 : (ZMod q)ˣ) • z, Finset.mem_image_of_mem _ (Finset.mem_univ _)⟩⟩
   have hcomp :
-      ((fun x => (s + x)⁻¹ • z) ∘ (Subtype.val : validInputs s → ZMod q)) =
-        (fun u : (ZMod q)ˣ => u • z) ∘ e := by
-    funext ⟨x, hx⟩
-    simp only [Function.comp_def, e, validInputsEquivUnits, Equiv.coe_fn_mk, Units.smul_def,
-      Units.val_inv_eq_inv_val, Units.val_mk0]
-  have hunits :
-      ((PMF.uniformOfFintype (ZMod q)ˣ).map fun u => u • z) =
-        PMF.uniformOfFinset S hS := by
-    by_cases hz : z = 0
-    · subst hz
-      ext y
-      simp only [smul_zero, PMF.map_apply]
-      have hS0 : S = {0} := by
-        ext w
-        simp only [S, Finset.mem_image, Finset.mem_univ, true_and, smul_zero,
-          Finset.mem_singleton]
-        exact ⟨fun ⟨_, hw⟩ => hw.symm, fun hw => ⟨1, hw.symm⟩⟩
-      simp only [PMF.uniformOfFinset_apply, hS0, Finset.mem_singleton, Finset.card_singleton,
-        Nat.cast_one, inv_one]
-      by_cases hy : y = 0
-      · subst hy
-        simp only [↓reduceIte]
-        exact (PMF.uniformOfFintype (ZMod q)ˣ).tsum_coe
-      · simp only [ite_eq_right hy, tsum_zero]
-    · have hginj : Function.Injective (fun u : (ZMod q)ˣ => u • z) := by
-        intro u₁ u₂ heq
-        have hsub : ((u₁ : ZMod q) - (u₂ : ZMod q)) • z = 0 := by
-          rw [sub_smul]
-          exact sub_eq_zero.mpr heq
-        by_contra hne
-        have hdiff : (u₁ : ZMod q) - (u₂ : ZMod q) ≠ 0 :=
-          sub_ne_zero.mpr fun h => hne (Units.ext h)
-        have hmul := congrArg (fun v : GT => ((u₁ : ZMod q) - (u₂ : ZMod q))⁻¹ • v) hsub
-        rw [inv_smul_smul₀ hdiff, smul_zero] at hmul
-        exact hz hmul
-      refine PMF.pmf_eq_uniformOfFinset_of_ite_const hS
-        (c := ((PMF.uniformOfFintype (ZMod q)ˣ).map fun u => u • z)
-          ((1 : (ZMod q)ˣ) • z)) fun y => ?_
-      split_ifs with hyS
-      · simp only [S, Finset.mem_image, Finset.mem_univ, true_and] at hyS
-        obtain ⟨u, rfl⟩ := hyS
-        simp only [PMF.map_apply, PMF.uniformOfFintype_apply]
-        rw [tsum_eq_single u (fun v hv => ite_eq_right (hginj.ne hv).symm),
-          tsum_eq_single 1 (fun v hv => ite_eq_right (hginj.ne hv).symm)]
-        simp only [↓reduceIte]
-      · simp only [PMF.map_apply]
-        refine tsum_eq_zero_iff.mpr fun u => ?_
-        have hne : y ≠ u • z := fun heq =>
-          hyS (by rw [heq]; exact Finset.mem_image_of_mem _ (Finset.mem_univ _))
-        exact ite_eq_right hne
-  calc ((PMF.uniformOfFinset (validInputs s) (validInputs_nonempty s)).map
-          fun x => (s + x)⁻¹ • z)
-      = ((PMF.uniformOfFintype (validInputs s)).map Subtype.val).map
-          (fun x => (s + x)⁻¹ • z) := hmap1
-    _ = (PMF.uniformOfFintype (validInputs s)).map
-          ((fun u : (ZMod q)ˣ => u • z) ∘ e) := by
-          rw [PMF.map_comp, hcomp]
-    _ = ((PMF.uniformOfFintype (validInputs s)).map e).map fun u : (ZMod q)ˣ => u • z := by
-          rw [← PMF.map_comp]
-    _ = (PMF.uniformOfFintype (ZMod q)ˣ).map fun u : (ZMod q)ˣ => u • z := by
-          rw [PMF.uniformOfFintype_map_equiv e]
-    _ = PMF.uniformOfFinset S hS := hunits
+      ((fun x => (s + x)⁻¹ • z) ∘ (Subtype.val : validInputs s → ZMod q)) = Subtype.val ∘ e := by
+    funext ⟨x, _⟩
+    simp only [Function.comp_def, e, Equiv.trans_apply, validInputsEquivUnits, Equiv.coe_fn_mk,
+      Equiv.ofBijective_apply, f, Units.smul_def, Units.val_inv_eq_inv_val, Units.val_mk0]
+  rw [← PMF.uniformOfFintype_finset_map_val (validInputs s),
+    ← PMF.uniformOfFintype_finset_map_val S, PMF.map_comp, hcomp, ← PMF.map_comp,
+    PMF.uniformOfFintype_map_equiv e]
 
 namespace Params
 
 variable {G₁ G₂ GT : Type*} [AddCommGroup G₁] [AddCommGroup G₂] [AddCommGroup GT]
   [Module (ZMod q) G₁] [Module (ZMod q) G₂] [Module (ZMod q) GT] (P : Params q G₁ G₂ GT)
 
-/-- **Exact VRF output uniformity (over inputs):** for any secret key `s : ZMod q`, sampling `x`
-uniformly over `{x | s + x ≠ 0}` yields the exact uniform distribution on `⟨P.target⟩ \ {0}`
-(`P.nonzeroTargetSpan`). -/
-theorem map_eval_validInputs [DecidableEq GT] (s : ZMod q) :
+/-- **Exact VRF output uniformity (over inputs):** for any secret key `s : ZMod q`, whenever
+`P.target ≠ 0`, sampling `x` uniformly over `{x | s + x ≠ 0}` yields the exact uniform
+distribution on `P.nonzeroTargetSpan` (`⟨P.target⟩ \ {0}`). -/
+theorem map_eval_validInputs [DecidableEq GT] (hz : P.target ≠ 0) (s : ZMod q) :
     ((PMF.uniformOfFinset (validInputs s) (validInputs_nonempty s)).map (P.eval s)) =
       PMF.uniformOfFinset P.nonzeroTargetSpan P.nonzeroTargetSpan_nonempty :=
-  eval_inv_add_uniform P.target s
+  eval_inv_add_uniform hz s
 
-/-- **Exact VRF output uniformity (over secret keys):** for any fixed input `x : ZMod q`, sampling
-`s` uniformly over `{s | x + s ≠ 0}` yields the exact uniform distribution on `⟨P.target⟩ \ {0}`. -/
-theorem map_eval_validSecrets [DecidableEq GT] (x : ZMod q) :
+/-- **Exact VRF output uniformity (over secret keys):** for any fixed input `x : ZMod q`, whenever
+`P.target ≠ 0`, sampling `s` uniformly over `{s | x + s ≠ 0}` yields the exact uniform
+distribution on `P.nonzeroTargetSpan` (`⟨P.target⟩ \ {0}`). -/
+theorem map_eval_validSecrets [DecidableEq GT] (hz : P.target ≠ 0) (x : ZMod q) :
     ((PMF.uniformOfFinset (validInputs x) (validInputs_nonempty x)).map
         fun s => P.eval s x) =
       PMF.uniformOfFinset P.nonzeroTargetSpan P.nonzeroTargetSpan_nonempty := by
@@ -454,7 +379,7 @@ theorem map_eval_validSecrets [DecidableEq GT] (x : ZMod q) :
     funext s
     simp only [eval, add_comm]
   rw [hcomm]
-  exact P.map_eval_validInputs x
+  exact P.map_eval_validInputs hz x
 
 /-- Whenever `GT` is finite of prime order `q` and `P.target ≠ 0`, `P.nonzeroTargetSpan` equals all
 nonzero elements `GT \ {0}` (`Finset.univ.erase 0`). -/
@@ -462,24 +387,15 @@ theorem nonzeroTargetSpan_eq_erase_zero [Fintype GT] [DecidableEq GT]
     (hq : Fintype.card GT = q) (hz : P.target ≠ 0) :
     P.nonzeroTargetSpan = (Finset.univ : Finset GT).erase 0 := by
   let f : ZMod q → GT := fun c => c • P.target
-  have hinj : Function.Injective f := by
-    intro c₁ c₂ heq
-    dsimp only [f] at heq
-    have hsub : (c₁ - c₂) • P.target = 0 := by rw [sub_smul, heq, sub_self]
-    by_contra hne
-    have hc : c₁ - c₂ ≠ 0 := sub_ne_zero.mpr hne
-    exact hz (by
-      have hmul := congrArg (fun v : GT => (c₁ - c₂)⁻¹ • v) hsub
-      rwa [inv_smul_smul₀ hc, smul_zero] at hmul)
   have hbij : Function.Bijective f :=
-    (Fintype.bijective_iff_injective_and_card f).mpr ⟨hinj, by rw [ZMod.card, hq]⟩
+    (Fintype.bijective_iff_injective_and_card f).mpr
+      ⟨smul_left_injective (ZMod q) hz, by rw [ZMod.card, hq]⟩
   ext y
   simp only [nonzeroTargetSpan, Finset.mem_image, Finset.mem_univ, true_and, Finset.mem_erase]
   constructor
   · rintro ⟨u, rfl⟩
-    refine ⟨fun h0 => hz ?_, trivial⟩
-    have hmul := congrArg (fun v : GT => u⁻¹ • v) h0
-    rwa [inv_smul_smul, smul_zero] at hmul
+    rw [Units.smul_def]
+    exact ⟨smul_ne_zero u.ne_zero hz, trivial⟩
   · rintro ⟨hy0, -⟩
     obtain ⟨c, rfl⟩ := hbij.surjective y
     have hc0 : c ≠ 0 := by
