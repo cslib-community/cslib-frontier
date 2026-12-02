@@ -6162,6 +6162,11 @@ public import CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.PrvSim
 public import CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.Reduction
 public import CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.Scheme
 public import CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.Simulator
+public import CslibFrontier.Crypto.Primitives.Garbling.GRR3
+public import CslibFrontier.Crypto.Primitives.Garbling.GRR3.Privacy
+public import CslibFrontier.Crypto.Primitives.Garbling.GRR3.Reduction
+public import CslibFrontier.Crypto.Primitives.Garbling.GRR3.Scheme
+public import CslibFrontier.Crypto.Primitives.Garbling.GRR3.Simulator
 public import CslibFrontier.Crypto.Primitives.Garbling.Games
 public import CslibFrontier.Crypto.Primitives.Garbling.HalfGates
 public import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Conventional
