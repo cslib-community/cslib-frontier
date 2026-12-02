@@ -7,8 +7,9 @@ Authors: Ryan Anderson
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedMaskCode
+public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedChoose
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedDispatchCode
+import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedMaskCode
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
@@ -47,12 +48,11 @@ of the name found. The masks stay in registers, so the program writes no memory 
   widths of the theorem, `chooseCode` leaves `pChooseStep? N E P` in the registers (`ChoiceRegs`)
   within `chooseTime N E k` instructions, `k` the number of pair records. It keeps the memory and
   the four registers that `stepCode` keeps.
-* `Cslib.Algorithms.WordRAM.Refuter4n.chooseTime_mono`: `chooseTime` is monotone in the number of
-  pair records.
-* `Cslib.Algorithms.WordRAM.Refuter4n.ChoiceRegs.argA_lt_iff`: the tag is below `11` exactly when
-  there is a step.
 * `Cslib.Algorithms.WordRAM.Refuter4n.Rep.exec_chooseCode`: on the image of a packed state that
   represents a valid state `S`, `chooseCode` leaves `chooseStep? S` in the registers.
+
+Supporting lemmas, not results: `ChoiceRegs.argA_lt_iff` (the tag is below `11` exactly when
+there is a step) and `chooseTime_mono` (`chooseTime` is monotone in the number of pair records).
 -/
 
 public section
@@ -244,12 +244,6 @@ private theorem exec_outCode {w b N E n : ℕ} {P : PackedState} {mem₀ : ℕ �
 
 /-! ### The tests of the row and word scans -/
 
-private theorem toNat_or_toNat (a b : Bool) : a.toNat ||| b.toNat = (a || b).toNat := by
-  cases a <;> cases b <;> rfl
-
-private theorem toNat_xor_one (a : Bool) : a.toNat ^^^ 1 = (!a).toNat := by
-  cases a <;> rfl
-
 /-- The parity of the four bits of a truth table, as the affine test computes it. -/
 private theorem parity_and_one (r : GateRow) :
     (r.tt ^^^ r.tt >>> 1 ^^^ r.tt >>> 2 ^^^ r.tt >>> 3) &&& 1 = (!rowAffine r).toNat := by
@@ -381,7 +375,7 @@ private theorem exec_movScan {w b N E n : ℕ} {P : PackedState} (x : Data 32)
       have hbit : ∀ d : Bool, Fits w d.toNat := fun d => h1.of_le (Bool.toNat_le d)
       refine WP.exists_execWithin ?_
       wram_exec [movTest, hbz, hpz, hK, ho, g₁, g₂, g₃, hg, f₁, f₂, f₃, f₄, h1, h2, h3, h11, h21,
-        hbit, Nat.shiftRight_and_one, parity_and_one, toNat_xor_one, Bool.toNat_and_toNat]
+        hbit, Nat.shiftRight_and_one, parity_and_one, Bool.toNat_xor_one, Bool.toNat_and_toNat]
       exact ⟨rfl, by wram_simp; simp [rowMovable, codeIn, Bool.and_assoc], fun i hi => by
         rcases hi with rfl | rfl | rfl | rfl | hi
         all_goals first | wram_simp |
@@ -446,7 +440,7 @@ private theorem exec_aopScan {w b N E n M : ℕ} {P : PackedState} (x : Data 32)
       by_cases h₁ : (P.gateRows.getD K ⟨0, 0, 0⟩).left = (P.gateRows.getD K ⟨0, 0, 0⟩).right <;>
         wram_exec [hbz, hpz, hMz, hK, ho, g₁, g₂, g₃, hg, hpm, f₁, f₂, f₃, f₄, f₅, hMw, h0, h1,
           h2, h3, h11, h21, hbit, h₁, Nat.shiftRight_and_one, parity_and_one, Bool.toNat_and_toNat,
-          toNat_or_toNat] <;>
+          Bool.toNat_or_toNat] <;>
         refine ⟨rfl, ?_, fun i hi => ?_⟩ <;>
         first
           | (rcases hi with rfl | rfl | rfl | rfl | hi
@@ -856,7 +850,7 @@ private theorem exec_minHit (hV : Env w b N E n P mem₀) {G : ℕ} (hG : G < N)
       by_cases hu : P.out / 2 - 2 = G
     all_goals
       wram_exec [hC.base, hC.u, hF, g₂, g₃, ha, f₁, f₂, f₃, f₉, f₁₀, f₁₁, h1, hbit, hax, hu,
-        Nat.shiftRight_and_one, toNat_or_toNat]
+        Nat.shiftRight_and_one, Bool.toNat_or_toNat]
       refine ⟨rfl, ?_, by wram_simp, fun i hi => by
         fin_cases i <;> first | exact absurd hi (by decide) | wram_simp⟩
       wram_simp

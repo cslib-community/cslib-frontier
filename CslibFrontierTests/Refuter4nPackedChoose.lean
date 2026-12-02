@@ -7,7 +7,9 @@ Authors: Ryan Anderson
 module
 -- upstream: local-only (test)
 
+public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedMaskCode
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedChooseCode
+public meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedMaskCode
 public meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedChooseCode
 
 /-!
