@@ -147,6 +147,16 @@ example : andGame.expectedPayoff (andProver true)
   refine h.trans ?_
   simp [Game.treeValue, andGame, andProver, andTuples]
 
+/-- The hypothesis `hroot` of `Game.expectedPayoff_ofAnswers_le`, with `L` constantly `true`:
+announcing `true` agrees with the root answer of the prover's own tree, and `true` is `L`. So the
+prover is paid at most `r ^ 2`. -/
+example : andGame.expectedPayoff (andProver true)
+    (andGame.ofAnswers fun k x v => andGame.treeValue true andTuples (fun _ => true) x k v) () ≤
+      andGame.ratio ^ 2 := by
+  have h := andGame.expectedPayoff_ofAnswers_le (fun _ => true)
+    (andGame.consistent_treeValue (isContextFree_andProver true) ()) fun _ => rfl
+  simpa [andProver, show andGame.depth = 1 from rfl] using h
+
 /-- Announcing `false` against the same estimator pays exactly `0`. -/
 example : andGame.expectedPayoff (andProver false)
     (andGame.ofAnswers fun k x v => andGame.treeValue false andTuples (fun _ => true) x k v) () =
