@@ -59,7 +59,7 @@ theorem getElem?_splitAlternate (l : List α) (j : ℕ) :
     · simp [splitAlternate]
     · simpa [splitAlternate, Nat.mul_succ] using (ih j).2
 
-/-- The halves have lengths `⌈n / 2⌉` and `⌊n / 2⌋`. -/
+/-- For a list of length `n`, the halves have lengths `(n + 1) / 2` and `n / 2`. -/
 theorem length_splitAlternate (l : List α) :
     (splitAlternate l).1.length = (l.length + 1) / 2 ∧
       (splitAlternate l).2.length = l.length / 2 := by
