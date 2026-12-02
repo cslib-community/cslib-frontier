@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceL
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.SmallSpace
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Basic
 import Mathlib.Data.Nat.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 
@@ -37,6 +38,8 @@ emitter accept the ordinary unary encodings, even for tuples of parameters in ne
   binary counter.
 * `ComputableInLogSpace.toUnary_of_polyBounded` expands a binary result of polynomial value on
   the write-only output tape.
+* `ComputableInLogSpace.binaryParameter` evaluates a predicate with a unary first parameter
+  directly on its binary encoding in polynomial space.
 -/
 
 public section
@@ -247,10 +250,13 @@ inductive UnaryTupleEncoding : {α : Type} → (α ↪ List Bool) → Prop
   | pair {α β : Type} {e : α ↪ List Bool} {e' : β ↪ List Bool} :
     UnaryTupleEncoding e → UnaryTupleEncoding e' → UnaryTupleEncoding (encProd e e')
 
-private structure Reencoding {α : Type} (wide compact : α ↪ List Bool) : Prop where
-  compress : ComputableInSpace id wide compact (fun x => Nat.log2 (wide x).length)
+private structure Expansion {α : Type} (wide compact : α ↪ List Bool) : Prop where
   expand : ∃ t, ComputableInBigO id compact wide t fun x => (compact x).length
   address : ∃ K, ∀ x, (encNat ((wide x).length + 1)).length ≤ K * ((compact x).length + 1)
+
+private structure Reencoding {α : Type} (wide compact : α ↪ List Bool) : Prop
+    extends Expansion wide compact where
+  compress : ComputableInSpace id wide compact (fun x => Nat.log2 (wide x).length)
 
 private theorem unary_reencoding : Reencoding encUnary encNat where
   compress := ComputableInLogSpace.unaryToBinary_inSpace .id
@@ -273,12 +279,9 @@ private theorem Reencoding.compactAfter {α β : Type} {wide compact : α ↪ Li
   exact ⟨c, fun b => (hlen (f b)).trans (Nat.mul_le_mul_left _ (Nat.succ_le_succ
     (by simpa only [Nat.log2_eq_log_two] using Nat.log_mono_right (b := 2) (hl b))))⟩
 
-private theorem Reencoding.pair {α β : Type} {a a' : α ↪ List Bool} {b b' : β ↪ List Bool}
-    (ra : Reencoding a a') (rb : Reencoding b b') :
-    Reencoding (encProd a b) (encProd a' b') where
-  compress := budget_prod
-    (ra.compactAfter (.fst a b) (length_le_encProd_left a b))
-    (rb.compactAfter (.snd a b) (length_le_encProd_right a b))
+private theorem Expansion.pair {α β : Type} {a a' : α ↪ List Bool} {b b' : β ↪ List Bool}
+    (ra : Expansion a a') (rb : Expansion b b') :
+    Expansion (encProd a b) (encProd a' b') where
   expand := by
     have hf : ComputableInLogSpace id a (encDelimited a) := .of_delimit fun _ => rfl
     have hfr := after_expansion ra.expand ra.address hf
@@ -308,6 +311,37 @@ private theorem Reencoding.pair {α β : Type} {a a' : α ↪ List Bool} {b b' :
     have hy' := Nat.mul_le_mul_left cb (Nat.succ_le_succ (length_le_encProd_right a' b' (x, y)))
     generalize (encProd a' b' (x, y)).length = L at *
     nlinarith
+
+private theorem Reencoding.pair {α β : Type} {a a' : α ↪ List Bool} {b b' : β ↪ List Bool}
+    (ra : Reencoding a a') (rb : Reencoding b b') :
+    Reencoding (encProd a b) (encProd a' b') where
+  toExpansion := ra.toExpansion.pair rb.toExpansion
+  compress := budget_prod
+    (ra.compactAfter (.fst a b) (length_le_encProd_left a b))
+    (rb.compactAfter (.snd a b) (length_le_encProd_right a b))
+
+/-- A logspace decision procedure on a unary size parameter and an arbitrary encoded query
+can be run in polynomial space when the size parameter is supplied in binary. The native
+composition recomputes each requested bit of the expanded frame; its address has only
+linear length in the compact input. -/
+theorem ComputableInLogSpace.binaryParameter {σ : Type} {e : σ ↪ List Bool}
+    {f : ℕ × σ → Bool} (hf : ComputableInLogSpace f (encProd encUnary e) encBool) :
+    ComputableInPolySpace f (encProd encNat e) encBool := by
+  have same : Expansion e e := by
+    have hi : ComputableInSpace (fun x => x) e e (fun x => (e x).length) :=
+      of_inO (ComputableInO.of_eq (f := fun x : σ => x) fun _ => rfl)
+    obtain ⟨_, h⟩ := hi.exists_inO
+    refine ⟨⟨_, h.computableInBigO⟩, 1, fun x => ?_⟩
+    simpa using (length_encNat_le_of_lt_two_pow Nat.lt_two_pow_self :
+      (encNat ((e x).length + 1)).length ≤ (e x).length + 1)
+  have pair := unary_reencoding.toExpansion.pair same
+  obtain ⟨_, c, h⟩ := after_expansion pair.expand pair.address hf
+  apply ComputableInPolySpace.of_inSpace (S := fun a => (encProd encNat e a).length)
+    ⟨fun n => n, by fun_prop, fun _ => le_rfl⟩
+  refine ⟨_, c + 1, h.mono (fun _ => le_rfl) (fun a => ?_), fun a => ?_⟩
+  · exact Nat.mul_le_mul_right _ (Nat.le_succ c)
+  · simp only [encBool_apply, List.length_cons, List.length_nil]
+    exact Nat.one_le_iff_ne_zero.mpr (Nat.mul_ne_zero (by omega) (by omega))
 
 private theorem UnaryTupleEncoding.reencoding {α : Type} {e : α ↪ List Bool}
     (h : UnaryTupleEncoding e) : ∃ compact, Reencoding e compact := by

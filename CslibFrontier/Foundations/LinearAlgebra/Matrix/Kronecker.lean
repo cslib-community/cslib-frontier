@@ -5,7 +5,7 @@ Authors: Karn Seth
 -/
 
 module
--- upstream: candidate (Mathlib, negation, rank and action on vectors of a Kronecker product)
+-- upstream: candidate (Mathlib, the rank and the action on vectors of a Kronecker product)
 
 public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Matrix.Kronecker
@@ -13,10 +13,7 @@ public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 
 /-!
-# Negation, rank and action on vectors of a Kronecker product
-
-Negating either factor negates a Kronecker product (`Matrix.neg_kronecker`,
-`Matrix.kronecker_neg`), as for scalar multiplication in Mathlib's `Matrix.smul_kronecker`.
+# The rank of a Kronecker product, and its action on vectors
 
 Over a commutative semiring, a Kronecker product acts on vectors indexed by pairs factor by factor:
 `(A ⊗ₖ B) v` is computed by applying `A` to the first index and `B` to the second
@@ -31,7 +28,7 @@ Over a field, a matrix of rank `r` factors through `r`-dimensional space
 
 ## Main results
 
-* `Matrix.neg_kronecker`, `Matrix.kronecker_neg`: `(-A) ⊗ₖ B = -(A ⊗ₖ B) = A ⊗ₖ (-B)`.
+* `Matrix.neg_kronecker`, `Matrix.kronecker_neg`: negation pulls out of either Kronecker factor.
 * `Matrix.kronecker_mulVec_mul`: `(A ⊗ₖ B)(x ⊗ y) = Ax ⊗ By`.
 * `Matrix.kronecker_one_mulVec_apply`, `Matrix.one_kronecker_mulVec_apply`: the action of `A ⊗ₖ 1`
   and `1 ⊗ₖ B`.
@@ -51,23 +48,19 @@ namespace Matrix
 
 open Kronecker
 
-section Neg
-
-variable {α : Type*} {l m n p : Type*} [Mul α] [HasDistribNeg α]
-
-/-- Negating the left factor negates a Kronecker product. -/
-theorem neg_kronecker (A : Matrix l m α) (B : Matrix n p α) : (-A) ⊗ₖ B = -(A ⊗ₖ B) :=
-  ext fun _ _ => neg_mul _ _
-
-/-- Negating the right factor negates a Kronecker product. -/
-theorem kronecker_neg (A : Matrix l m α) (B : Matrix n p α) : A ⊗ₖ (-B) = -(A ⊗ₖ B) :=
-  ext fun _ _ => mul_neg _ _
-
-end Neg
-
 section MulVec
 
 variable {R : Type*} {l m n p : Type*}
+
+/-- Negation pulls out of the left factor of a Kronecker product. -/
+theorem neg_kronecker [NonUnitalNonAssocRing R] (A : Matrix l m R) (B : Matrix n p R) :
+    (-A) ⊗ₖ B = -(A ⊗ₖ B) :=
+  Matrix.ext fun _ _ => neg_mul _ _
+
+/-- Negation pulls out of the right factor of a Kronecker product. -/
+theorem kronecker_neg [NonUnitalNonAssocRing R] (A : Matrix l m R) (B : Matrix n p R) :
+    A ⊗ₖ (-B) = -(A ⊗ₖ B) :=
+  Matrix.ext fun _ _ => mul_neg _ _
 
 /-- `(A ⊗ₖ B)(x ⊗ y) = Ax ⊗ By`: a Kronecker product maps a product vector to the product of the
 images. -/

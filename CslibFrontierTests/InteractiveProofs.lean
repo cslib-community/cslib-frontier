@@ -105,7 +105,7 @@ private noncomputable def alwaysSecond : Prover Unit := Prover.const [true]
 
 private theorem guessProb_alwaysSecond (m : List Bool) (b : Bool) :
     alwaysSecond.guessProb alwaysSecond.init m b = if b = true then 1 else 0 := by
-  cases b <;> simp [Prover.guessProb, alwaysSecond, Prover.const, StateT.run]
+  cases b <;> simp [Prover.guessProb, alwaysSecond, Prover.const, Prover.stateless, StateT.run]
 
 /-- The cheating prover passes every guessing round with probability exactly one half. -/
 private theorem acceptProb_guessingRound_alwaysSecond (message : Bool → ProbComp (List Bool)) :
