@@ -52,7 +52,7 @@ condition `n > 3t` is `3 * params.threshold < Fintype.card Party`.
 
 3. **Conditional reconstruction, weak binding, and Shamir-share privacy (`wss_valid`,
    `wss_weak_binding_of_consistentCore`, `wss_weak_binding_can_output_some_and_none`,
-   `wss_sharingView_eq`, `wss_privacy_fails_of_authorized`):**
+   `wss_sharingView_eq`):**
    - **Conditional validity (`wss_valid`):** for an honest Shamir sharing `(s, r)` with
      `disputed ⊆ corrupt`, `acceptsSharing` holds and `wssReconstruct` outputs `some s` whenever
      `corrupt.card ≤ t`, `w` matches honest shares outside `corrupt`, honest peers do not accuse
@@ -67,19 +67,19 @@ condition `n > 3t` is `3 * params.threshold < Fintype.card Party`.
      `1 ≤ t` and `3 * t < n`, an explicit corrupt-dealer vector `v` passing `acceptsSharing` and
      `HasConsistentCore` (with one party `d ∈ disputed` receiving `share + 1`) yields `some s` under
      one admissible accusation matrix and `none` under another (both quiet on `honestCore`).
-   - **Shamir-share privacy (`wss_sharingView_eq`, `wss_privacy_fails_of_authorized`):** for an
-     honest Shamir dealing and any `corrupt` with `corrupt.card ≤ t`, the joint `PMF` of `corrupt`'s
-     Shamir shares paired with any deterministic `corruptDispute` function of those corrupt shares
-     (with no interactive verification transcript) is identical for any two secrets `s₀, s₁ : F`
-     (via `Shamir.uniformOfFintype_map_restrict_share`); for any authorized `corrupt`
-     (`t + 1 ≤ corrupt.card`) and `s₀ ≠ s₁`, the restricted Shamir share distributions differ.
+   - **Shamir-share privacy (`wss_sharingView_eq`):** for an honest Shamir dealing and any
+     `corrupt` with `corrupt.card ≤ t`, the joint `PMF` of `corrupt`'s Shamir shares paired with
+     any deterministic `corruptDispute` function of those corrupt shares (with no interactive
+     verification transcript) is identical for any two secrets `s₀, s₁ : F`, by postprocessing
+     Shamir privacy (`Shamir.uniformOfFintype_map_restrict_share`).
 
 4. **Unfiltered Berlekamp–Welch comparison and tightness bounds
-   (`berlekampWelch_weak_binding_of_core`, `berlekampWelch_valid_of_honest`,
-   `not_valid_with_t_plus_one_corrupt`, `core_ambiguous_at_three_mul_threshold`):**
+   (`berlekampWelch_weak_binding_of_core`, `not_valid_with_t_plus_one_corrupt`,
+   `core_ambiguous_at_three_mul_threshold`):**
    - Without the accusation filter, `Cslib.Code.berlekampWelch` achieves weak binding when at least
-     `2 * t + 1` parties in a core `G` match a degree-`≤ t` polynomial (and validity when all
-     `≥ 2 * t + 1` honest parties do); under the accusation interface, the required consistent core
+     `2 * t + 1` parties in a core `G` match a degree-`≤ t` polynomial (honest-dealer validity is
+     already provided by `Shamir.robustReconstruct_bgw_eq_some`); under the accusation interface,
+     the required consistent core
      drops to `t + 1`. (The companion test file exhibits a concrete `n = 4, t = 1` non-collinear
      dealing where unfiltered `berlekampWelch` flips between `some 0` and `some 3`.)
    - **`t + 1` corruptions break validity (`not_valid_with_t_plus_one_corrupt`):** for `1 ≤ t`, a
@@ -107,10 +107,10 @@ condition `n > 3t` is `3 * params.threshold < Fintype.card Party`.
   Likewise, `wss_sharingView_eq` covers only `corrupt`'s raw Shamir shares paired with a
   deterministic function `corruptDispute : (corrupt → F) → Finset Party`, omitting any interactive
   verification messages.
-* **Reuse note on Berlekamp–Welch:** Standalone `Shamir.robustReconstruct` lives on newer
-  `upstream/main` (the `Shamir.Robust` module, absent on this branch's base commit), so this module
-  calls `Cslib.Code.berlekampWelch` and `Cslib.Code.card_filter_eval_eq_eval_le` directly without
-  re-defining a `robustReconstruct` wrapper.
+* **Reuse note on Berlekamp–Welch:** Standalone `Shamir.robustReconstruct` and honest-dealer
+  validity (`Shamir.robustReconstruct_bgw_eq_some`) are provided by `Shamir.Robust` on
+  `upstream/main` and are not duplicated here; this module keeps only the separate consistent-core
+  comparison `berlekampWelch_weak_binding_of_core`.
 * **Computability:** `reconstructFiltered` and `wssReconstruct` are `noncomputable` (selecting a
   decidable existence test via `Classical` and evaluating `Shamir.reconstruct`); `acceptsSharing`,
   `honestCore`, `accuserCount`, `acceptedParties`, and `matchesCoeffs` are computable.
@@ -154,13 +154,12 @@ condition `n > 3t` is `3 * params.threshold < Fintype.card Party`.
 * `Cslib.Crypto.Protocols.SecretSharing.WSS.wss_weak_binding_can_output_some_and_none`: under the
   dispute/accusation interface, an accepted corrupt-dealer vector can yield either `some s` or
   `none` depending on the accusation matrix.
-* `Cslib.Crypto.Protocols.SecretSharing.WSS.wss_sharingView_eq`,
-  `Cslib.Crypto.Protocols.SecretSharing.WSS.wss_privacy_fails_of_authorized`: exact `t`-threshold
-  privacy for the Shamir shares paired with a deterministic `corruptDispute` function of those
-  shares (without an interactive verification transcript), and failure above `t`.
-* `Cslib.Crypto.Protocols.SecretSharing.WSS.berlekampWelch_weak_binding_of_core`,
-  `Cslib.Crypto.Protocols.SecretSharing.WSS.berlekampWelch_valid_of_honest`: unfiltered
-  Berlekamp–Welch weak binding (`2 * t + 1` honest agreement) and honest validity.
+* `Cslib.Crypto.Protocols.SecretSharing.WSS.wss_sharingView_eq`: exact `t`-threshold privacy for
+  the Shamir shares paired with a deterministic `corruptDispute` function of those shares (without
+  an interactive verification transcript), as postprocessing of
+  `Shamir.uniformOfFintype_map_restrict_share`.
+* `Cslib.Crypto.Protocols.SecretSharing.WSS.berlekampWelch_weak_binding_of_core`: unfiltered
+  Berlekamp–Welch weak binding under a `2 * t + 1` consistent core.
 * `Cslib.Crypto.Protocols.SecretSharing.WSS.not_valid_with_t_plus_one_corrupt`: `t + 1` corrupt
   parties force `wssReconstruct = none` on any broadcast (in particular an honest sharing).
 * `Cslib.Crypto.Protocols.SecretSharing.WSS.core_ambiguous_at_three_mul_threshold`: at `n = 3t`,
@@ -675,31 +674,9 @@ theorem berlekampWelch_weak_binding_of_core (params : Params F Party)
       ⟨hdegQ, fun i hi => (Finset.mem_filter.mp hi).right⟩
     rw [eq_of_matchesPolyOn params hagreeCard hqA hpA]
 
-/-- **Unfiltered Berlekamp–Welch honest validity** (`3 * t < n`): for an honest Shamir sharing
-`(s, r)` and any `w` agreeing with `share params r s` outside a coalition `corrupt` of size at most
-`t`, `berlekampWelch` recovers `some s`. -/
-theorem berlekampWelch_valid_of_honest (params : Params F Party)
-    (hn : 3 * params.threshold < Fintype.card Party) {corrupt : Finset Party}
-    (hc : corrupt.card ≤ params.threshold) (r : Randomness params) (s : F) {w : Party → F}
-    (hw : ∀ i ∉ corrupt, w i = share params r s i) :
-    (berlekampWelch params.point params.threshold (params.threshold + 1) w).map
-        (fun q => q.eval 0) = some s := by
-  let p := Polynomial.sharingPolynomial s (Polynomial.tailPolynomial params.threshold r)
-  have hdeg : p.degree < (params.threshold + 1 : ℕ) :=
-    (matchesPolyOn_share params Finset.univ r s).left
-  have hdist : hammingDist (fun i => p.eval (params.point i)) w ≤ params.threshold := by
-    have hsub : (Finset.univ.filter fun i => p.eval (params.point i) ≠ w i) ⊆ corrupt := by
-      intro i hi
-      by_contra hiC
-      exact (Finset.mem_filter.mp hi).right (hw i hiC).symm
-    exact (Finset.card_le_card hsub).trans hc
-  have hbw := berlekampWelch_eq_some params.point_injective (by omega) hdeg hdist
-  rw [hbw]
-  simp [p, Polynomial.sharingPolynomial_eval]
-
 end BerlekampWelchComparison
 
-/-! ### Exact `t`-Threshold Privacy and Above-Threshold Failure -/
+/-! ### Exact `t`-Threshold Shamir-Share Privacy -/
 
 section Privacy
 
@@ -709,8 +686,8 @@ variable {F Party : Type*} [Field F] [Fintype F] [Fintype Party]
 tail coefficients, any coalition `corrupt` with `corrupt.card ≤ params.threshold`, any
 deterministic function `corruptDispute : (corrupt → F) → Finset Party` of the corrupt Shamir
 shares, and any two secrets `s₀, s₁ : F`, the joint `PMF` of `corrupt`'s Shamir shares paired with
-`corruptDispute` (without any interactive verification transcript) is identical for `s₀` and
-`s₁`. -/
+`corruptDispute` (without any interactive verification transcript) is identical for `s₀` and `s₁`,
+by postprocessing `Shamir.uniformOfFintype_map_restrict_share`. -/
 theorem wss_sharingView_eq (params : Params F Party) (corrupt : Finset Party)
     (hc : corrupt.card ≤ params.threshold)
     (corruptDispute : (corrupt → F) → Finset Party) (s₀ s₁ : F) :
@@ -729,27 +706,6 @@ theorem wss_sharingView_eq (params : Params F Party) (corrupt : Finset Party)
   rw [← PMF.map_comp, ← PMF.map_comp,
     uniformOfFintype_map_restrict_share params corrupt hc s₀,
     uniformOfFintype_map_restrict_share params corrupt hc s₁]
-
-/-- **Above-threshold privacy failure**: whenever `authorized params corrupt`
-(`params.threshold + 1 ≤ corrupt.card`) and `s₀ ≠ s₁`, the restricted share distributions of `s₀`
-and `s₁` on `corrupt` are distinct. -/
-theorem wss_privacy_fails_of_authorized (params : Params F Party) {corrupt : Finset Party}
-    (hauth : authorized params corrupt) {s₀ s₁ : F} (hne : s₀ ≠ s₁) :
-    (PMF.uniformOfFintype (Randomness params)).map
-        (fun r (c : corrupt) => share params r s₀ c.val) ≠
-      (PMF.uniformOfFintype (Randomness params)).map
-        (fun r (c : corrupt) => share params r s₁ c.val) := by
-  intro heq
-  have hrec := congrArg (fun μ => μ.map (reconstruct params corrupt)) heq
-  rw [PMF.map_comp, PMF.map_comp] at hrec
-  have hconst : ∀ s : F,
-      (reconstruct params corrupt ∘ fun r (c : corrupt) => share params r s c.val) =
-        Function.const (Randomness params) s := fun s => by
-    funext r
-    exact reconstruct_share_eq_secret params r s hauth
-  rw [hconst s₀, hconst s₁, PMF.map_const, PMF.map_const] at hrec
-  have happ := congrArg (fun μ => μ s₀) hrec
-  simp only [PMF.pure_apply, ↓reduceIte, hne, one_ne_zero] at happ
 
 end Privacy
 
