@@ -19,11 +19,11 @@ import CslibFrontier.Probability.PMF.Support
 /-!
 # UC Symmetric Authenticated Encryption: Endpoints and Corrupted-Case Equality
 
-This module re-exports the ideal and real endpoint machines (`fae`, `faeWord`, `faeFixedLen`,
-`aeProtocol`), their standalone strict-PPT certificates (`fae_isPPT`, `aeProtocol_isPPT`), and the
-designated simulator (`aeSimOf`, `aeSim`, `keyLenBound`), and establishes exact output-distribution
-equality (`eval_exec_aeProtocol_of_nonempty`, advantage `0`) for every nonempty static corruption
-set (`{0}`, `{1}`, or `{0, 1}`).
+This module re-exports the ideal and real endpoint machines (`fae`, `faeFixedLen`, `aeProtocol`),
+their standalone strict-PPT certificates (`fae_isPPT`, `aeProtocol_isPPT`), and the designated
+simulator (`aeSimOf`, `aeSim`, `keyLenBound`), and establishes exact output-distribution equality
+(`eval_exec_aeProtocol_of_nonempty`, advantage `0`) for every nonempty static corruption set
+(`{0}`, `{1}`, or `{0, 1}`).
 
 ## Scope
 
@@ -57,6 +57,12 @@ private def corruptAEState (E : SymmetricCipher) (κ : ℕ) (s : RealAEState) : 
     ready1 := s.ready1.map fun c => .plaintext (decryptChecked E κ s.key c), table := [] }
 private def corruptRep (E : SymmetricCipher) (C : Finset (Fin 2)) (κ : ℕ) (s : RealAEState) :
     (execMachine faeFixedLen.toProtocol (aeSim E) κ C).State := (s.key, corruptAEState E κ s)
+
+private theorem decryptChecked_filter_length (E : SymmetricCipher) (κ : ℕ) (k c : List Bool) :
+    (decryptChecked E κ k c).filter (fun m => m.length == κ) = decryptChecked E κ k c := by
+  unfold decryptChecked; cases E.decrypt κ k c with
+  | none => rfl
+  | some m => by_cases h : (m.length == κ) = true <;> simp [Option.filter, h]
 
 private theorem corruptInv_partyStep (E : SymmetricCipher) (κ : ℕ) (i : Fin 2) (inp : AEInput)
     (s : RealAEState) (hs : corruptInv E κ s) :
@@ -105,28 +111,33 @@ private theorem closeEval_real_handle (E : SymmetricCipher) (C : Finset (Fin 2))
       | .inr (.inr nq) =>
         (RealAEState.netStep E κ C nq s).eval.map fun r => (.inr r.1, r.2) := by
   rcases q with ⟨i, inp⟩ | (⟨i, inp⟩ | nq)
-  · by_cases hiC : i ∈ C <;>
-      simp only [corruptRouter, hiC, ↓reduceIte, aeProtocol, StateT.run] <;>
+  · by_cases hiC : i ∈ C
+    · simp only [corruptRouter_handle_inl_of_mem C _ hiC, hiC, ↓reduceIte]
+      erw [StateT.run_pure, Machine.closeEval_pure]
+    · simp only [corruptRouter_handle_inl_of_notMem C _ hiC, hiC, ↓reduceIte, aeProtocol]
       erw [Machine.closeEval_pure]
-  · by_cases hiC : i ∈ C <;>
-      simp only [corruptRouter, routeNet, hiC, ↓reduceIte, aeProtocol, StateT.run,
-        Functor.map, StateT.map]
-    · erw [Machine.closeEval_bind, Machine.closeEval_pure, PMF.pure_bind, Machine.closeEval_pure]
-    · erw [Machine.closeEval_pure]
-  · simp only [corruptRouter, routeNet, aeProtocol, StateT.run, Functor.map, StateT.map]
-    erw [Machine.closeEval_bind, Machine.closeEval_sample]
-    refine PMF.bind_congr_on_support _ _ _ fun _ _ => ?_
-    erw [Machine.closeEval_pure]; rfl
+  · by_cases hiC : i ∈ C
+    · simp only [corruptRouter_handle_inr_inl_of_mem C _ hiC, hiC, ↓reduceIte, aeProtocol]
+      erw [StateT.run_map, Machine.closeEval_map, Machine.closeEval_pure, PMF.pure_map]
+    · simp only [corruptRouter_handle_inr_inl_of_notMem C _ hiC, hiC, ↓reduceIte]
+      erw [StateT.run_pure, Machine.closeEval_pure]
+  · simp only [corruptRouter_handle_inr_inr, aeProtocol]
+    erw [StateT.run_map, Machine.closeEval_map, Machine.closeEval_sample]; rfl
+
+private theorem closeEval_runFrom_liftRight_pure {α : Type} (C : Finset (Fin 2)) (κ : ℕ)
+    (a : α) (s : AEState) :
+    Machine.closeEval ((corruptRouter C (faeFixedLen.toProtocol κ C)).runFrom
+      (Machine.liftRightProgram (partySpec 2 AEInput AEOutput)
+        (pure a : ProbOracleComp (netSpec _ _) α)) s) =
+      PMF.pure (a, s) := by
+  erw [Machine.liftRightProgram_pure, Machine.runFrom_pure, Machine.closeEval_pure]; rfl
 
 private theorem closeEval_runFrom_ideal_query {α : Type} (C : Finset (Fin 2)) (κ : ℕ)
     (q : RoutedNetQ 2 AEInput AEBackQ)
-    (k : RoutedNetR AEOutput AEBackR →
-      ProbOracleComp (execSpec 2 AEInput AEOutput
-        (RoutedNetQ 2 AEInput AEBackQ) (RoutedNetR AEOutput AEBackR)) α)
-    (s : AEState) :
-    Machine.closeEval
-        ((corruptRouter C (faeFixedLen.toProtocol κ C)).runFrom
-          (ProbOracleComp.query (.inr q) >>= k) s) =
+    (k : RoutedNetR AEOutput AEBackR → ProbOracleComp (netSpec _ _) α) (s : AEState) :
+    Machine.closeEval ((corruptRouter C (faeFixedLen.toProtocol κ C)).runFrom
+      (Machine.liftRightProgram (partySpec 2 AEInput AEOutput)
+        (ProbOracleComp.query q >>= k)) s) =
       ((match q with
         | .inl (i, inp) =>
           if i ∈ C then
@@ -134,23 +145,23 @@ private theorem closeEval_runFrom_ideal_query {α : Type} (C : Finset (Fin 2)) (
             PMF.pure (Sum.inl r.1, r.2)
           else PMF.pure (Sum.inl none, s)
         | .inr bq =>
-          let r := AEState.backdoor bq s
-          PMF.pure (Sum.inr r.1, r.2)) : PMF (RoutedNetR AEOutput AEBackR × AEState)).bind fun r =>
-        Machine.closeEval ((corruptRouter C (faeFixedLen.toProtocol κ C)).runFrom (k r.1) r.2) := by
+          let r := AEState.backdoor (fun κ m => m.length == κ) bq s
+          PMF.pure (Sum.inr r.1, r.2)) : PMF (RoutedNetR AEOutput AEBackR × AEState)).bind
+        fun r => Machine.closeEval ((corruptRouter C (faeFixedLen.toProtocol κ C)).runFrom
+          (Machine.liftRightProgram (partySpec 2 AEInput AEOutput) (k r.1)) r.2) := by
+  simp only [Machine.liftRightProgram_bind, Machine.liftRightProgram_query]
   erw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind]
   rcases q with ⟨i, inp⟩ | bq
-  · by_cases hiC : i ∈ C <;>
-      simp only [corruptRouter, routeNet, hiC, ↓reduceIte, IdealFunctionality.toProtocol,
-        faeFixedLen, fae,
-        StateT.run, Functor.map, StateT.map]
-    · erw [Machine.closeEval_bind, Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_bind,
-        Machine.closeEval_pure]
-    · erw [Machine.closeEval_pure]
-  · simp only [corruptRouter, routeNet, IdealFunctionality.toProtocol, faeFixedLen, fae,
-      StateT.run,
-      Functor.map, StateT.map]
-    erw [Machine.closeEval_bind, Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_bind,
-      Machine.closeEval_pure]
+  · by_cases hiC : i ∈ C
+    · simp only [corruptRouter_handle_inr_inl_of_mem C _ hiC, hiC, ↓reduceIte,
+        IdealFunctionality.toProtocol, faeFixedLen, fae]
+      erw [StateT.run_map, Machine.closeEval_map, Machine.closeEval_sample, ProbComp.eval_pure,
+        PMF.pure_map]; rfl
+    · simp only [corruptRouter_handle_inr_inl_of_notMem C _ hiC, hiC, ↓reduceIte]
+      erw [StateT.run_pure, Machine.closeEval_pure]; rfl
+  · simp only [corruptRouter_handle_inr_inr, IdealFunctionality.toProtocol, faeFixedLen, fae]
+    erw [StateT.run_map, Machine.closeEval_map, Machine.closeEval_sample, ProbComp.eval_pure,
+      PMF.pure_map]; rfl
 
 private theorem corruptStep (E : SymmetricCipher) {C : Finset (Fin 2)} (hC : C.Nonempty) (κ : ℕ)
     (q : Fin 2 × AEInput ⊕ RoutedNetQ 2 AEInput AENetQ) (s : RealAEState) (hs : corruptInv E κ s) :
@@ -160,43 +171,31 @@ private theorem corruptStep (E : SymmetricCipher) {C : Finset (Fin 2)} (hC : C.N
       (Machine.closeEval (((corruptRouter C (aeProtocol E κ C)).handle q).run s)).bind
         fun y => (PMF.pure (corruptRep E C κ y.2)).map fun s₁ => (y.1, s₁) := by
   rw [PMF.pure_bind, closeEval_real_handle]
-  rcases q with ⟨i, inp⟩ | (⟨i, inp⟩ | nq)
+  rcases q with ⟨i, inp⟩ | q
   · by_cases hiC : i ∈ C
     · rw [execMachine_handle_inl_of_mem _ _ _ _ hiC]
-      simp only [hiC, ↓reduceIte, PMF.pure_bind, PMF.pure_map]
-      erw [StateT.run_pure, Machine.closeEval_pure]
+      simp only [hiC, ↓reduceIte, StateT.run_pure, Machine.closeEval_pure, PMF.pure_bind,
+        PMF.pure_map]
     · obtain ⟨hstep, hkey⟩ := partyStep_corruptRep E κ i inp s
       rw [execMachine_handle_inl_of_notMem _ _ _ _ hiC]
-      simp only [hiC, ↓reduceIte, corruptRep]
-      dsimp only [IdealFunctionality.toProtocol, faeFixedLen, fae, StateT.run, Functor.map]
+      simp only [hiC, ↓reduceIte, corruptRep, IdealFunctionality.toProtocol, faeFixedLen, fae,
+        StateT.run, Functor.map]
       erw [Machine.closeEval_map, Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_map,
-        PMF.pure_bind, PMF.pure_map]
-      simp only [hstep, hkey]
-  · rw [execMachine_handle_inr]
-    dsimp only [corruptRep, aeSim, aeSimOf, liftNet, StateT.run]
-    simp only [Machine.liftRightProgram_bind, Machine.liftRightProgram_query, Machine.closeEval_map]
-    erw [closeEval_runFrom_ideal_query]
-    by_cases hiC : i ∈ C
-    · obtain ⟨hstep, hkey⟩ := partyStep_corruptRep E κ i inp s
-      simp only [hiC, ↓reduceIte, PMF.pure_bind, hstep, hkey]
-      erw [Machine.liftRightProgram_pure, Machine.runFrom_pure, Machine.closeEval_pure,
-        PMF.pure_map, PMF.pure_map]
-    · simp only [hiC, ↓reduceIte, PMF.pure_bind]
-      erw [Machine.liftRightProgram_pure, Machine.runFrom_pure, Machine.closeEval_pure,
-        PMF.pure_map, PMF.pure_map]
-  · rw [execMachine_handle_inr]
-    dsimp only [corruptRep, aeSim, aeSimOf, liftNet, StateT.run]
-    cases nq with
-    | deliverSend =>
-      simp only [Machine.liftRightProgram_bind, Machine.liftRightProgram_query,
-        Machine.closeEval_map]
-      erw [closeEval_runFrom_ideal_query]
-      cases hp : s.pending0 with
+        PMF.pure_bind, PMF.pure_map]; simp only [hstep, hkey]
+  · rw [execMachine_handle_inr]; dsimp only [corruptRep, aeSim, aeSimOf, liftNet, StateT.run]
+    rw [Machine.closeEval_map]
+    rcases q with ⟨i, inp⟩ | (⟨⟩ | c | ⟨⟩)
+    · rw [closeEval_runFrom_ideal_query]; by_cases hiC : i ∈ C
+      · obtain ⟨hstep, hkey⟩ := partyStep_corruptRep E κ i inp s
+        simp only [hiC, ↓reduceIte, PMF.pure_bind, hstep, hkey, closeEval_runFrom_liftRight_pure]
+        erw [PMF.pure_map, PMF.pure_map]
+      · simp only [hiC, ↓reduceIte, PMF.pure_bind, closeEval_runFrom_liftRight_pure]
+        erw [PMF.pure_map, PMF.pure_map]
+    · rw [closeEval_runFrom_ideal_query]; cases hp : s.pending0 with
       | none =>
         simp only [RealAEState.netStep, AEState.backdoor, corruptAEState, hp, Option.map_none,
-          ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind]
-        erw [Machine.liftRightProgram_pure, Machine.runFrom_pure, Machine.closeEval_pure,
-          PMF.pure_map, PMF.pure_map]
+          ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, closeEval_runFrom_liftRight_pure]
+        erw [PMF.pure_map, PMF.pure_map]
       | some m =>
         have hmlen : (m.length == κ) = true := beq_iff_eq.mpr (hs.2 m hp)
         simp only [RealAEState.netStep, AEState.backdoor, corruptAEState, hp, hmlen, hs.1,
@@ -205,23 +204,17 @@ private theorem corruptStep (E : SymmetricCipher) {C : Finset (Fin 2)} (hC : C.N
           Machine.runFrom_sample, Machine.closeEval_bind, Machine.closeEval_map,
           Machine.closeEval_sample, PMF.bind_map, PMF.map_bind]
         refine PMF.bind_congr_on_support _ _ _ fun c _ => ?_
-        simp only [Function.comp_def, Machine.liftRightProgram_bind, Machine.liftRightProgram_query]
-        erw [closeEval_runFrom_ideal_query]
-        simp only [AEState.backdoor, ↓reduceIte, PMF.pure_bind, Machine.liftRightProgram_pure]
-        erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map, PMF.pure_map]
-    | deliverRecv c =>
-      simp only [Machine.liftRightProgram_bind, Machine.liftRightProgram_query,
-        Machine.closeEval_map]
-      erw [closeEval_runFrom_ideal_query]
+        dsimp only [Function.comp_def]; rw [closeEval_runFrom_ideal_query]
+        simp only [AEState.backdoor, ↓reduceIte, closeEval_runFrom_liftRight_pure]
+        erw [PMF.pure_bind, PMF.pure_map, PMF.pure_map]
+    · rw [closeEval_runFrom_ideal_query]
       simp only [RealAEState.netStep, AEState.backdoor, corruptAEState, hC, ↓reduceIte,
-        Option.map_some, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind]
-      erw [Machine.liftRightProgram_pure, Machine.runFrom_pure, Machine.closeEval_pure,
-        PMF.pure_map, PMF.pure_map]
-    | getKey =>
+        decryptChecked_filter_length, Option.map_some, ProbComp.eval_pure, PMF.pure_map,
+        PMF.pure_bind, closeEval_runFrom_liftRight_pure]
+      erw [PMF.pure_bind, PMF.pure_map, PMF.pure_map]
+    · rw [closeEval_runFrom_liftRight_pure]
       simp only [RealAEState.netStep, hC, hs.1, ↓reduceIte, decide_true, Bool.and_self,
-        ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, Machine.liftRightProgram_pure]
-      erw [Machine.runFrom_pure, Machine.closeEval_map, Machine.closeEval_pure, PMF.pure_map,
-        PMF.pure_map]
+        ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind]; erw [PMF.pure_map, PMF.pure_map]
 
 /-- Exact `PMF` equality (advantage `0`) whenever either party is statically corrupted
 (`C = {0}`, `C = {1}`, or `C = {0, 1}`). -/

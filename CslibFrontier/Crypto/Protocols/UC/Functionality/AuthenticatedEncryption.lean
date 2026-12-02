@@ -32,9 +32,8 @@ ready slot (`some (.received (some m))`, `some (.received none)`, or `none`).
 * **Plaintext domain and length leakage**: `fae validMsg` accepts an arbitrary validity predicate
   `validMsg : ℕ → List Bool → Bool`; if `validMsg` inspects message contents beyond length, even
   equal-length candidates can be distinguished by whether they are admitted. For *admitted*
-  messages (and in `faeWord` and `faeFixedLen`), `readPendingSend` leaks only `m.length` when
-  `C = ∅`. `faeWord` accepts arbitrary bit strings; `faeFixedLen` filters honest sender submissions
-  to `κ`-bit plaintexts (`m.length == κ`), matching `SymmetricCipher`.
+  messages (and in `faeFixedLen`), `readPendingSend` leaks only `m.length` when `C = ∅`.
+  `faeFixedLen` enforces `κ`-bit plaintexts (`m.length == κ`), matching `SymmetricCipher`.
 * **Poll-time freshness and lookup under `C = ∅`**: `deliverRecv c _` stores a delayed reference
   `AEReady1.tableRef c` without checking `table` (keeping state growth `O(|c|)` independent of
   `|table|` for `IdealFunctionality.IsPPT`), and **poll** (not delivery) evaluates `table.lookup c`.
@@ -49,9 +48,10 @@ ready slot (`some (.received (some m))`, `some (.received none)`, or `none`).
 * **Symmetric corruption threshold (`C.Nonempty`)**: because sender `0` and receiver `1` share a
   symmetric key, any nonempty static corruption set (`{0}`, `{1}`, or `{0, 1}`) sets
   `anyCorrupt := true` at `init κ C`. Then `readPendingSend` reveals the full pending plaintext and
-  `deliverRecv c m?` stores `AEReady1.plaintext m?` directly without length filtering:
-  `faeFixedLen` filters sender submissions, not arbitrary corrupted-backdoor receive payloads (only
-  the designated simulator `aeSim` filters those via `decryptChecked`).
+  `deliverRecv c m?` filters `m?` through `validMsg s.secParam`
+  (`AEReady1.plaintext (m?.filter (validMsg s.secParam))`), enforcing the `validMsg` plaintext
+  invariant under both honest and corrupted executions (closing both `C = {0}` invalid-length
+  injection and `C = {1}` unbounded payload echo).
 
 ## Main definitions
 
@@ -63,9 +63,8 @@ ready slot (`some (.received (some m))`, `some (.received none)`, or `none`).
 * `Cslib.Crypto.Protocols.UC.AEReady1.resolve`, `Cslib.Crypto.Protocols.UC.AEState.input`,
   `Cslib.Crypto.Protocols.UC.AEState.backdoor`: typed transitions shared between `fae` and its
   strict-PPT certificate.
-* `Cslib.Crypto.Protocols.UC.fae`, `Cslib.Crypto.Protocols.UC.faeWord`,
-  `Cslib.Crypto.Protocols.UC.faeFixedLen`: the ideal symmetric authenticated encryption
-  functionality and its word-domain and fixed-length specializations.
+* `Cslib.Crypto.Protocols.UC.fae`, `Cslib.Crypto.Protocols.UC.faeFixedLen`: the ideal symmetric
+  authenticated encryption functionality and its fixed-length specialization.
 * `Cslib.Crypto.Protocols.UC.aeInputPort`, `Cslib.Crypto.Protocols.UC.aePartyPort`,
   `Cslib.Crypto.Protocols.UC.aeNetPort`, `Cslib.Crypto.Protocols.UC.aeRealNetPort`,
   `Cslib.Crypto.Protocols.UC.aeBackPort`, `Cslib.Crypto.Protocols.UC.aeIdealNetPort`: total
@@ -167,11 +166,15 @@ def AEState.input (validMsg : ℕ → List Bool → Bool) (i : Fin 2) (x : AEInp
       | some r => (some (.received (r.resolve s.table)), { s with ready1 := none })
     | .send _ => (none, s)
 
-/-- Typed backdoor transition of `fae`. When `s.anyCorrupt = false`, `readPendingSend` leaks only
-`m.length`, `deliverSend c` inserts `(c, m)` via `insertTableIfAbsent`, and `deliverRecv c _`
-stores `AEReady1.tableRef c` for poll-time lookup. When `s.anyCorrupt = true`, `readPendingSend`
-reveals `m` and `deliverRecv c m?` stores `AEReady1.plaintext m?` without length filtering. -/
-def AEState.backdoor (q : AEBackQ) (s : AEState) : AEBackR × AEState :=
+/-- Typed backdoor transition of `fae validMsg`. When `s.anyCorrupt = false`, `readPendingSend`
+leaks only `m.length`, `deliverSend c` inserts `(c, m)` via `insertTableIfAbsent`, and
+`deliverRecv c _` stores `AEReady1.tableRef c` for poll-time lookup. When `s.anyCorrupt = true`,
+`readPendingSend` reveals `m` and `deliverRecv c m?` filters `m?` through `validMsg s.secParam`
+(`m?.filter (validMsg s.secParam)`), enforcing the `validMsg` plaintext invariant under both honest
+and corrupted executions (closing both `C = {0}` invalid-length injection and `C = {1}` unbounded
+payload echo). -/
+def AEState.backdoor (validMsg : ℕ → List Bool → Bool) (q : AEBackQ) (s : AEState) :
+    AEBackR × AEState :=
   match q with
   | .readPendingSend =>
     let p? := s.pending0.map fun m => if s.anyCorrupt then .plaintext m else .leakage m.length
@@ -183,7 +186,9 @@ def AEState.backdoor (q : AEBackQ) (s : AEState) : AEBackR × AEState :=
       let tbl' := if s.anyCorrupt then s.table else insertTableIfAbsent s.table c m
       (.ack, { s with pending0 := none, table := tbl' })
   | .deliverRecv c m? =>
-    let r1' := if s.anyCorrupt then AEReady1.plaintext m? else AEReady1.tableRef c
+    let r1' :=
+      if s.anyCorrupt then AEReady1.plaintext (m?.filter (validMsg s.secParam))
+      else AEReady1.tableRef c
     (.ack, { s with ready1 := some r1' })
 
 /-- Scheme-independent, single-session, pull-based, replay-tolerant ideal symmetric authenticated
@@ -193,15 +198,13 @@ def fae (validMsg : ℕ → List Bool → Bool) :
   State := AEState
   init κ C := pure { secParam := κ, anyCorrupt := decide C.Nonempty }
   onInput i x s := pure (AEState.input validMsg i x s)
-  onBackdoor q s := pure (AEState.backdoor q s)
-
-/-- Arbitrary-length bit-string ideal symmetric AE functionality leaking only `m.length` when
-`C = ∅`. -/
-abbrev faeWord : IdealFunctionality 2 AEInput AEOutput AEBackQ AEBackR :=
-  fae (fun _ _ => true)
+  onBackdoor q s := pure (AEState.backdoor validMsg q s)
 
 /-- Fixed `κ`-bit plaintext ideal symmetric AE functionality matching `SymmetricCipher`. Filters
-sender submissions (`m.length == κ`), not arbitrary corrupted-backdoor `deliverRecv` payloads. -/
+both honest sender submissions and corrupted-mode `deliverRecv` payloads through
+`fun κ m => m.length == κ` (`m?.filter (validMsg s.secParam)`), enforcing the `κ`-bit plaintext
+invariant under both honest and corrupted executions (closing both `C = {0}` invalid-length
+injection and `C = {1}` unbounded payload echo). -/
 abbrev faeFixedLen : IdealFunctionality 2 AEInput AEOutput AEBackQ AEBackR :=
   fae (fun κ m => m.length == κ)
 
@@ -213,13 +216,6 @@ def aeInputEquiv : AEInput ≃ List Bool ⊕ Unit where
   invFun | .inl m => .send m | .inr () => .poll
   left_inv x := by cases x <;> rfl
   right_inv x := by rcases x with _ | ⟨⟩ <;> rfl
-
-/-- Equivalence presenting `AEOutput` as `Option (List Bool)`. -/
-def aeOutputEquiv : AEOutput ≃ Option (List Bool) where
-  toFun | .received m? => m?
-  invFun m? := .received m?
-  left_inv x := by cases x; rfl
-  right_inv _ := rfl
 
 /-- Equivalence presenting `AENetQ` as `Unit ⊕ List Bool ⊕ Unit`. -/
 def aeNetQEquiv : AENetQ ≃ Unit ⊕ List Bool ⊕ Unit where
@@ -251,26 +247,38 @@ def aeBackREquiv : AEBackR ≃ Option AEBackPending ⊕ Unit where
   left_inv x := by cases x <;> rfl
   right_inv x := by rcases x with _ | ⟨⟩ <;> rfl
 
-/-- Encoding of `AEInput` as `List Bool ⊕ Unit`. -/
+/-- Wire encoding of `AEInput` via `encSum encBits encUnit`: tag bit `false` followed by raw bits
+`m` for `send m`, and `[true]` for `poll`. -/
 abbrev encAEInput : AEInput ↪ List Bool := aeInputEquiv.toEmbedding.trans (encSum encBits encUnit)
 
-/-- Encoding of `AEOutput` as `Option (List Bool)`. -/
-abbrev encAEOutput : AEOutput ↪ List Bool := aeOutputEquiv.toEmbedding.trans (encOption encBits)
+/-- Wire encoding of `AEOutput` via `encOption encBits`: `[]` for `received none`, and tag bit
+`true` followed by raw bits `m` for `received (some m)`. -/
+abbrev encAEOutput : AEOutput ↪ List Bool :=
+  ⟨fun | .received m? => encOption encBits m?, fun a b h => by
+    cases a; cases b; exact congrArg AEOutput.received ((encOption encBits).injective h)⟩
 
-/-- Encoding of `AENetQ` as `Unit ⊕ List Bool ⊕ Unit`. -/
+/-- Wire encoding of `AENetQ` via right-nested `encSum`: `[false]` for `deliverSend`, tag bits
+`true :: false` followed by raw bits `c` for `deliverRecv c`, and `[true, true]` for `getKey`. -/
 abbrev encAENetQ : AENetQ ↪ List Bool :=
   aeNetQEquiv.toEmbedding.trans (encSum encUnit (encSum encBits encUnit))
 
-/-- Encoding of `AEBackPending` as `ℕ ⊕ List Bool`. -/
+/-- Wire encoding of `AEBackPending` via `encSum encUnary encBits`: tag bit `false` followed by
+`len : ℕ` encoded in unary (`encUnary`, i.e., `len` `true` bits) for `leakage len`, and tag bit
+`true` followed by raw bits `m` for `plaintext m`. -/
 abbrev encAEBackPending : AEBackPending ↪ List Bool :=
   aeBackPendingEquiv.toEmbedding.trans (encSum encUnary encBits)
 
-/-- Encoding of `AEBackQ` as `Unit ⊕ List Bool ⊕ (List Bool × Option (List Bool))`. -/
+/-- Wire encoding of `AEBackQ` via right-nested `encSum`: `[false]` for `readPendingSend`,
+`true :: false :: c` for `deliverSend c`, and `true :: true` followed by
+`encProd encBits (encOption encBits) (c, m?)` (framing `c` before unframed `m?`) for
+`deliverRecv c m?`. -/
 abbrev encAEBackQ : AEBackQ ↪ List Bool :=
   aeBackQEquiv.toEmbedding.trans
     (encSum encUnit (encSum encBits (encProd encBits (encOption encBits))))
 
-/-- Encoding of `AEBackR` as `Option AEBackPending ⊕ Unit`. -/
+/-- Wire encoding of `AEBackR` via `encSum (encOption encAEBackPending) encUnit`: tag bit `false`
+followed by `encOption encAEBackPending p` (`[]` for `none`, `true :: encAEBackPending x` for
+`some x`) for `pendingSend p`, and `[true]` for `ack`. -/
 abbrev encAEBackR : AEBackR ↪ List Bool :=
   aeBackREquiv.toEmbedding.trans (encSum (encOption encAEBackPending) encUnit)
 
@@ -279,7 +287,8 @@ def aeInputPort : WordPort AEInput AEOutput where
   query := encAEInput
   queryDecoder := (Decoder.sum Decoder.bits Decoder.unit).mapEquiv aeInputEquiv
   reply := encAEOutput
-  replyDecoder := (Decoder.option Decoder.bits).mapEquiv aeOutputEquiv
+  replyDecoder := (Decoder.option Decoder.bits).map
+    AEOutput.received (fun | .received m? => m?) (fun | .received _ => rfl) (fun _ => rfl)
 
 /-- Total two-party word port for symmetric AE. -/
 abbrev aePartyPort : WordPort (Fin 2 × AEInput) (Option AEOutput) := WordPort.party aeInputPort

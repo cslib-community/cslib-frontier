@@ -16,15 +16,15 @@ import CslibFrontier.Tactic.PolyTime
 /-!
 # Tests for Ideal Symmetric AE (`fae`) and `aeProtocol` Endpoints
 
-Private client exercising `faeFixedLen`, `faeWord`, `aeProtocol`, `aeSim`, and the standalone
+Private client exercising `faeFixedLen`, `aeProtocol`, `aeSim`, and the standalone
 endpoint certificates on a concrete deterministic tagged cipher (`taggedCipher`):
 * honest (`C = ∅`) length-only leakage, replay tolerance, first-write-wins collision immutability,
   and immediate-poll rejection of an unknown ciphertext (`some (.received none)`);
 * late-registration freshness under `C = ∅`: delivering an initially unknown ciphertext and
   registering it before `poll` opens to the registered plaintext (poll-time lookup semantics);
-* arbitrary-length acceptance in `faeWord` versus `κ`-bit filtering in `faeFixedLen`;
-* corrupted-party (`C = {0}`, `C = {1}`) key exposure, plaintext leakage, forged delivery, and
-  exact distribution equality via `eval_exec_aeProtocol_of_nonempty`;
+* corrupted-party (`C = {0}`, `C = {1}`) key exposure, plaintext leakage, valid-length delivery,
+  invalid-length `deliverRecv` filtering, and exact distribution equality via
+  `eval_exec_aeProtocol_of_nonempty`;
 * standalone endpoint strict-PPT certificates `fae_isPPT` and `aeProtocol_isPPT`.
 -/
 
@@ -70,7 +70,7 @@ private theorem stateT_map_apply {σ α β : Type} {m : Type → Type} [Monad m]
 local macro "run_fae" : tactic => `(tactic| (
   rw [exec_dummyAdversary]
   simp only [Machine.run, Machine.link, corruptRouter, routeNet, IdealFunctionality.toProtocol,
-    faeFixedLen, faeWord, fae, AEState.input, AEState.backdoor, AEReady1.resolve,
+    faeFixedLen, fae, AEState.input, AEState.backdoor, AEReady1.resolve,
     insertTableIfAbsent, Machine.closeProgram_bind, Machine.closeProgram_map,
     Machine.closeProgram_pure, Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure,
     StateT.run_map, ProbOracleComp.sample_pure, ProbComp.eval_bind, ProbComp.eval_map,
@@ -119,17 +119,6 @@ ciphertext between `deliverRecv` and `poll` opens the pending slot to the regist
 example : (exec faeFixedLen.toProtocol (dummyAdversary 2 _ _) ∅ faeLateRegSchedule 2 []).eval =
     PMF.pure true := by unfold faeLateRegSchedule; run_fae
 
-private def faeWordSchedule :
-    Environment 2 AEInput AEOutput (RoutedNetQ 2 AEInput AEBackQ) (RoutedNetR AEOutput AEBackR) :=
-  fun _ _ => do
-    let _ ← ProbOracleComp.query (.inl (0, .send [true, false, true]))
-    let r ← ProbOracleComp.query (.inr (.inr .readPendingSend))
-    return decide (r = Sum.inr (.pendingSend (some (.leakage 3))))
-
-/-- `faeWord` accepts arbitrary-length bit strings (3 bits at `κ = 2`) and leaks length. -/
-example : (exec faeWord.toProtocol (dummyAdversary 2 _ _) ∅ faeWordSchedule 2 []).eval =
-    PMF.pure true := by unfold faeWordSchedule; run_fae
-
 private def faeCorruptSchedule :
     Environment 2 AEInput AEOutput (RoutedNetQ 2 AEInput AEBackQ) (RoutedNetR AEOutput AEBackR) :=
   fun _ _ => do
@@ -140,9 +129,22 @@ private def faeCorruptSchedule :
     return decide (r = Sum.inr (.pendingSend (some (.plaintext [true, false]))) ∧
       p = Sum.inl (some (.received (some [false, true]))))
 
-/-- Corrupted (`C = {1}`) behavior of `faeFixedLen`: plaintext leakage and backdoor delivery. -/
+/-- Corrupted (`C = {1}`) behavior of `faeFixedLen`: plaintext leakage and valid-length delivery. -/
 example : (exec faeFixedLen.toProtocol (dummyAdversary 2 _ _) {1} faeCorruptSchedule 2 []).eval =
     PMF.pure true := by unfold faeCorruptSchedule; run_fae
+
+private def faeCorruptInvalidLenSchedule :
+    Environment 2 AEInput AEOutput (RoutedNetQ 2 AEInput AEBackQ) (RoutedNetR AEOutput AEBackR) :=
+  fun _ _ => do
+    let _ ← ProbOracleComp.query (.inr (.inr (.deliverRecv [false] (some [true]))))
+    let p ← ProbOracleComp.query (.inr (.inl (1, .poll)))
+    return decide (p = Sum.inl (some (.received none)))
+
+/-- Corrupted (`C = {1}`) `deliverRecv` filters out invalid-length payloads on `faeFixedLen`. -/
+example :
+    (exec faeFixedLen.toProtocol (dummyAdversary 2 _ _) {1}
+      faeCorruptInvalidLenSchedule 2 []).eval = PMF.pure true := by
+  unfold faeCorruptInvalidLenSchedule; run_fae
 
 private def honestAESchedule :
     Environment 2 AEInput AEOutput (RoutedNetQ 2 AEInput AENetQ) (RoutedNetR AEOutput AENetR) :=
@@ -208,14 +210,6 @@ example :
   refine ⟨hReal, ?_⟩
   rw [← eval_exec_aeProtocol_of_nonempty taggedCipher (dummyAdversary 2 _ _)
     (by simp : ({0} : Finset (Fin 2)).Nonempty) corrupt0Schedule 2 []]; exact hReal
-
-/-- Corrupted-receiver (`C = {1}`) exact distribution equality. -/
-example (Z : Environment 2 AEInput AEOutput (RoutedNetQ 2 AEInput AENetQ)
-    (RoutedNetR AEOutput AENetR)) (κ : ℕ) (z : List Bool) :
-    (exec (aeProtocol taggedCipher) (dummyAdversary 2 _ _) {1} Z κ z).eval =
-      (exec faeFixedLen.toProtocol (compSim (aeSim taggedCipher) (dummyAdversary 2 _ _)) {1}
-        Z κ z).eval :=
-  eval_exec_aeProtocol_of_nonempty taggedCipher _ (by simp) Z κ z
 
 /-- Standalone endpoint strict-PPT certificates on `faeFixedLen` and `aeProtocol taggedCipher`. -/
 example : faeFixedLen.IsPPT aePartyPort aeBackPort ∧

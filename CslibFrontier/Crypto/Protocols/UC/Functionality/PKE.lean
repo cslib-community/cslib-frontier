@@ -70,7 +70,6 @@ validity `validMsg` and leakage function `dummy`. Static corruptions (`0 ∈ C`)
   `Cslib.Crypto.Protocols.UC.PKEReady0`, `Cslib.Crypto.Protocols.UC.PKEBackPending0`,
   `Cslib.Crypto.Protocols.UC.PKEBackQ`, `Cslib.Crypto.Protocols.UC.PKEBackR`,
   `Cslib.Crypto.Protocols.UC.PKEState`: typed interface and state of `fpke`.
-* `Cslib.Crypto.Protocols.UC.insertTableIfAbsent`: first-write-wins ciphertext-table insertion.
 * `Cslib.Crypto.Protocols.UC.fpke`, `Cslib.Crypto.Protocols.UC.fpkeWord`: scheme-independent ideal
   public-key encryption functionality and its bit-string specialization.
 * `Cslib.Crypto.Protocols.UC.pkeInputPort`, `Cslib.Crypto.Protocols.UC.pkePartyPort`,
@@ -80,9 +79,6 @@ validity `validMsg` and leakage function `dummy`. Static corruptions (`0 ∈ C`)
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.lookup_insertTableIfAbsent_of_some`,
-  `Cslib.Crypto.Protocols.UC.isSome_lookup_insertTableIfAbsent_self`: immutability and presence
-  properties of `insertTableIfAbsent`.
 * `Cslib.Crypto.Protocols.UC.fpke_isBounded`, `Cslib.Crypto.Protocols.UC.fpke_polyBounded`: zero
   oracle call budget for `fpke`.
 

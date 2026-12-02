@@ -9,11 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.Authenticated
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthenticatedEncryption
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -21,8 +18,8 @@ import CslibFrontier.Tactic.PolyTime
 
 This module defines the pre-shared-key two-party symmetric authenticated encryption protocol
 `aeProtocol E`, its designated ideal simulator `aeSimOf E` / `aeSim E` with canonical key-length
-guard `keyLenBound E`, and the polynomial-time and bit-length helpers consumed by
-`UCSymmetricAE.ProtocolPPT` and `UCSymmetricAE`.
+guard `keyLenBound E`, and the polynomial-time certificate `computable_decryptChecked` shared by
+`UCSymmetricAE.ProtocolPPT` and the simulator strict-PPT proof.
 
 ## Main definitions
 
@@ -33,7 +30,6 @@ guard `keyLenBound E`, and the polynomial-time and bit-length helpers consumed b
   pre-shared-key symmetric authenticated encryption protocol and its typed transitions.
 * `Cslib.Crypto.Protocols.UC.keyLenBound`, `Cslib.Crypto.Protocols.UC.aeSimOf`,
   `Cslib.Crypto.Protocols.UC.aeSim`: ideal simulator for `faeFixedLen`.
-* `Cslib.Crypto.Protocols.UC.encAETable`: framed list encoding of `(ciphertext, plaintext)` tables.
 -/
 
 @[expose] public section
@@ -149,83 +145,7 @@ noncomputable def aeSim (E : SymmetricCipher) :
       (RoutedNetQ 2 AEInput AENetQ) (RoutedNetR AEOutput AENetR) :=
   aeSimOf E (keyLenBound E)
 
-/-! ### Shared length-cancellation and polytime helpers -/
-
-/-- Wire encoding of the associative ciphertext-to-plaintext table `List (List Bool × List Bool)`
-as a framed list of `(ciphertext, plaintext)` bit-string pairs. -/
-abbrev encAETable : List (List Bool × List Bool) ↪ List Bool :=
-  encList (encProd encBits encBits)
-
-/-- Exact `2 * |m|` bit-length cancellation when `m` moves from a framed `Option (List Bool)`
-slot (`pending0`) into an unframed `List (List Bool × List Bool)` table via
-`insertTableIfAbsent`. -/
-theorem length_move_pending_to_table (table : List (List Bool × List Bool))
-    (c m : List Bool) (rLen : ℕ) :
-    (delimit (encOption encBits none)).length + (rLen + (encAETable
-      (insertTableIfAbsent table c m)).length) ≤
-    (delimit (encOption encBits (some m))).length + (rLen + (encAETable table).length) +
-      (4 * c.length + 1) := by
-  unfold insertTableIfAbsent
-  split_ifs
-  · simp only [encAETable, encOption_none, encOption_some, encBits_apply, length_delimit,
-      List.length_nil, List.length_cons]; omega
-  · simp only [encAETable, encOption_none, encOption_some, encBits_apply, encList_cons,
-      List.length_append, length_delimit, length_encProd, List.length_nil, List.length_cons]; omega
-
-/-- A decoded `.send m` payload on `aePartyPort` is no longer than the raw request word. -/
-theorem length_aePartyPort_send (req m : List Bool)
-    (hm : (aePartyPort.queryDecoder.decode req).2 = .send m) : m.length ≤ req.length := by
-  dsimp only [aePartyPort, WordPort.party, aeInputPort, Decoder.mapEquiv, Decoder.map,
-    Decoder.pair, Decoder.sum, Decoder.bits] at hm
-  rw [Equiv.symm_apply_eq] at hm; split_ifs at hm with h
-  · cases hm
-  · simp only [aeInputEquiv, Equiv.coe_fn_mk, Sum.inl.injEq, id_eq] at hm
-    subst hm; have h1 := length_dropDelimited_le req; simp only [List.length_tail]; omega
-
-/-- A decoded `.deliverSend c` payload on `aeBackPort` is no longer than the raw request word. -/
-theorem length_aeBackPort_deliverSend (req c : List Bool)
-    (hc : aeBackPort.queryDecoder.decode req = .deliverSend c) : c.length ≤ req.length := by
-  dsimp only [aeBackPort, Decoder.mapEquiv, Decoder.map, Decoder.sum, Decoder.bits] at hc
-  rw [Equiv.symm_apply_eq] at hc; split_ifs at hc with h1 h2
-  · cases hc
-  · simp only [aeBackQEquiv, Equiv.coe_fn_mk, Sum.inr.injEq, Sum.inl.injEq, id_eq] at hc
-    subst hc; simp only [List.length_tail]; omega
-  · cases hc
-
-/-- Decoded `.deliverRecv c m?` payloads on `aeBackPort` are bounded by the raw request length. -/
-theorem length_aeBackPort_deliverRecv (req c : List Bool) (m? : Option (List Bool))
-    (hc : aeBackPort.queryDecoder.decode req = .deliverRecv c m?) :
-    (match m? with | none => 1 | some m => m.length + 2) ≤ req.length + 1 ∧
-      c.length ≤ req.length := by
-  dsimp only [aeBackPort, Decoder.mapEquiv, Decoder.map, Decoder.sum, Decoder.pair, Decoder.bits,
-    Decoder.option] at hc
-  rw [Equiv.symm_apply_eq] at hc
-  split_ifs at hc with h1 h2 h3
-  · simp only [aeBackQEquiv, Equiv.coe_fn_mk, Sum.inr.injEq, Prod.mk.injEq, id_eq] at hc
-    rcases hc with ⟨rfl, rfl⟩
-    have hu := length_undelimit_le req.tail.tail; simp only [List.length_tail] at hu
-    exact ⟨by dsimp only; omega, by omega⟩
-  · simp only [aeBackQEquiv, Equiv.coe_fn_mk, Sum.inr.injEq, Prod.mk.injEq, id_eq] at hc
-    rcases hc with ⟨rfl, rfl⟩; dsimp only
-    have hu := length_undelimit_le req.tail.tail
-    have hd := length_dropDelimited_le req.tail.tail
-    simp only [List.length_tail] at hu hd
-    cases htail : dropDelimited req.tail.tail with
-    | nil => simp [htail] at h3
-    | cons _ _ =>
-      rw [htail, List.length_cons] at hd; simp only [List.tail_cons]; exact ⟨by omega, by omega⟩
-  · cases hc
-  · cases hc
-
-/-- A decoded `.deliverRecv c` payload on `aeNetPort` is no longer than the raw request word. -/
-theorem length_aeNetPort_deliverRecv (req c : List Bool)
-    (hc : aeNetPort.queryDecoder.decode req = .deliverRecv c) : c.length ≤ req.length := by
-  dsimp only [aeNetPort, Decoder.mapEquiv, Decoder.map, Decoder.sum, Decoder.bits] at hc
-  rw [Equiv.symm_apply_eq] at hc; split_ifs at hc with h1 h2
-  · cases hc
-  · simp only [aeNetQEquiv, Equiv.coe_fn_mk, Sum.inr.injEq, Sum.inl.injEq, id_eq] at hc
-    subst hc; simp only [List.length_tail]; omega
-  · cases hc
+/-! ### Shared polytime helper -/
 
 /-- Length-checked decryption `decryptChecked E` is computable in polynomial time. -/
 theorem computable_decryptChecked (E : SymmetricCipher) :
@@ -244,26 +164,5 @@ theorem computable_decryptChecked (E : SymmetricCipher) :
     E.decrypt_polyTime (ComputableInPolyTime.const (none : Option (List Bool))) hbody).of_enc_eq
     fun ⟨κ, k, c⟩ => by
       unfold decryptChecked; cases h : E.decrypt κ k c <;> simp [h, Option.filter_some]
-
-/-- Associative table lookup over bit strings is computable in polynomial time. -/
-theorem computable_lookup_bits :
-    ComputableInPolyTime (fun p : List (List Bool × List Bool) × List Bool => p.1.lookup p.2)
-      (encProd encAETable encBits) (encOption encBits) :=
-  (ComputableInPolyTime.listLookup encBits encBits).comp
-    ((ComputableInPolyTime.snd encAETable encBits).prod
-      (ComputableInPolyTime.fst encAETable encBits))
-
-/-- First-write-wins table insertion `insertTableIfAbsent` is computable in polynomial time. -/
-theorem computable_insertTableIfAbsent :
-    ComputableInPolyTime
-      (fun p : List (List Bool × List Bool) × (List Bool × List Bool) =>
-        insertTableIfAbsent p.1 p.2.1 p.2.2)
-      (encProd encAETable (encProd encBits encBits)) encAETable := by
-  have hpair : ComputableInPolyTime
-      (fun p : List (List Bool × List Bool) × (List Bool × List Bool) => (p.1, p.2.1))
-      (encProd encAETable (encProd encBits encBits)) (encProd encAETable encBits) := by polytime
-  exact ComputableInPolyTime.ite
-    (ComputableInPolyTime.optionIsSome (computable_lookup_bits.comp hpair))
-    (by fun_prop) (by polytime)
 
 end Cslib.Crypto.Protocols.UC
