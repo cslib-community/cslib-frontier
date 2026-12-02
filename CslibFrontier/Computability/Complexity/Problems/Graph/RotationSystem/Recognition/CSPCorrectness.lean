@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Correctness
 import CslibFrontier.Computability.Complexity.Problems.CSP.IncidencePrefix
+import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.VertexFibers
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Split
 import CslibFrontier.Tactic.FinIndex
 import Mathlib.Data.List.GetD
@@ -52,23 +53,9 @@ private theorem fiber_constraint (F : Cslib.Logic.PL.CSP Rel V) (i : Fin F.lengt
   constructor
   · intro ha
     obtain ⟨d, hd, hv⟩ := exists_dart_of_mem_fiber ha
-    obtain ⟨o, ho⟩ := CSP.exists_incidenceDart d
-    have hord := (congrArg Dart.vertex ho).trans hv
-    rw [CSP.vertex_incidenceDart] at hord
-    have hside : d.2 = true := by
-      cases hs : d.2 with
-      | true => rfl
-      | false =>
-        simp only [hs, Bool.false_eq_true, ite_false, v] at hord
-        have hlt := List.idxOf_lt_length_of_mem
-          (Cslib.Logic.PL.CSP.mem_distinctVars.mpr o.var_mem)
-        rw [F.length_distinctVars] at hlt
-        omega
-    rw [hside, ite_eq_left rfl] at hord
-    rcases o with ⟨k, j⟩
-    have hki : k = i := Fin.ext (Nat.add_left_cancel hord)
-    subst k
-    exact List.mem_ofFn.mpr ⟨j, (congrArg Dart.index (by simpa only [hside] using ho)).trans hd⟩
+    obtain ⟨⟨k, j⟩, hki, ho⟩ := CSP.exists_constraint_incidenceDart i d hv
+    obtain rfl : k = i := hki.symm
+    exact List.mem_ofFn.mpr ⟨j, (congrArg Dart.index ho).trans hd⟩
   · intro ha
     obtain ⟨j, rfl⟩ := List.mem_ofFn.mp ha
     simpa only [CSP.vertex_incidenceDart, ite_true, G, v] using
