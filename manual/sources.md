@@ -6130,6 +6130,15 @@ Perspectives in Mathematical Logic, Springer, 1987. https://doi.org/10.1007/978-
 It is cited as a standard reference for oracle computations, the use principle and finite extension constructions.
 No chapter or theorem locator is claimed.
 
+<a id="srivastava2025"></a>
+## srivastava2025
+
+Shashank Srivastava.
+"Improved List Size for Folded Reed-Solomon Codes."
+*Proceedings of the 2025 Annual ACM-SIAM Symposium on Discrete Algorithms (SODA)*, 2040–2050, SIAM, 2025. https://doi.org/10.1137/1.9781611978322.64 ; preprint arXiv:2410.09031v1 (11 October 2024), https://arxiv.org/abs/2410.09031 . The library's key is `Srivastava2025`.
+Checked firsthand on 2026-12-01 against the arXiv:2410.09031v1 PDF (`2410.09031.pdf`, SHA-256 `58b0f58b32b193a53d11ec8fff6d546965e99dc4994f41cb51fa7d9b006f7d74`): Definition 3.3 (p. 5, open list `L(g, η) = {h ∈ C : Δ(g, h) < η}`) and Lemma 4.1 (p. 6, `|H ∩ L(g, (k / (k + 1)) * Δ)| ≤ k` for a one-dimensional affine subspace `H ⊆ C` and `k ≥ 1`), formalized in arbitrary-field/direction form in [CertificateBound.lean](../CslibFrontier/Foundations/Data/Code/ListDecoding/CertificateBound.lean) (`Cslib.Code.encard_affine_line_inter_lt_le`, `Cslib.Code.isListDecodable_affine_line`).
+Conference metadata (DOI and SODA 2025 pagination) was verified against Crossref on 2026-12-01; the published SODA proceedings PDF was not inspected.
+
 <a id="stanley13"></a>
 ## stanley13
 
@@ -6196,6 +6205,16 @@ Michel Talagrand, “Are Many Small Sets Explicitly Small?”, STOC 2010.
 Proposition 6.2 on p. 6 converts a small cover into a witness for weak smallness.
 In the [author manuscript](https://michel.talagrand.net/preprints/small.pdf), Proposition 6.7 on p. 7 relates weak smallness to the existence of a spread probability measure supported on the family.
 The proofs on pp. 10–11 give the equivalence of Conjectures 7.8 and 7.11 and derive Conjecture 7.3 with half the constant from Conjecture 7.8.
+
+<a id="tamo2024"></a>
+## tamo2024
+
+Itzhak Tamo.
+"Tighter List-Size Bounds for List-Decoding and Recovery of Folded Reed-Solomon and Multiplicity Codes."
+*IEEE Transactions on Information Theory* 70(12), 8659–8668, 2024. https://doi.org/10.1109/TIT.2024.3402171 ; preprint arXiv:2312.17097v1 (28 December 2023), https://arxiv.org/abs/2312.17097 . The library's key is `Tamo2024`.
+Checked firsthand on 2026-12-01 against the arXiv:2312.17097v1 PDF (`2312.17097.pdf`, SHA-256 `298c9f1e760982cd7cb5e2fcf07a8a96a1cd11cb997823071b7e8381a738f599`): Section 2.1 (p. 6, closed-ball list-decoding definition `dist(c, w) ≤ ρ`), Lemma 3.1 (p. 8, `(ℓ / ε)^r` list-size bound for a linear code of relative minimum distance `δ` whose list at radius `δ - ε` lies in an `r`-dimensional subspace), and Observation 3.2 (p. 8).
+[CertificateBound.lean](../CslibFrontier/Foundations/Data/Code/ListDecoding/CertificateBound.lean) (`Cslib.Code.encard_affineSubspace_inter_le_of_finrank_le`, `Cslib.Code.isListDecodable_of_forall_affineSubspace_finrank_le`) formalizes the combinatorial list-decoding (`ℓ = 1`) bound over arbitrary fields and affine subspaces; list recovery (`ℓ > 1`) and the randomized pruning algorithm of Lemma 3.1 are not formalized.
+Journal metadata (DOI, volume, issue, and pages) was verified against Crossref on 2026-12-01; the published IEEE PDF was not inspected.
 
 <a id="tardosvazirani07"></a>
 ## tardosvazirani07
