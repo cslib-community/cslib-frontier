@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.Congestion.Nonatomic
 public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.Convex.Basic
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Foundations.Topology.NonnegSumCompact
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Convex.Deriv
@@ -477,20 +478,8 @@ variable {Link : Type*} [Fintype Link]
 
 /-- The set `{x : Link → ℝ | IsFeasiblePricedFlow d x}` of feasible priced flows is compact. -/
 theorem isCompact_feasiblePricedFlows {d : ℝ} :
-    IsCompact {x : Link → ℝ | IsFeasiblePricedFlow d x} := by
-  classical
-  by_cases hd : 0 ≤ d
-  · have hsub : {x : Link → ℝ | IsFeasiblePricedFlow d x} ⊆
-        Set.pi Set.univ fun _ => Set.Icc 0 d := fun x hx i _ =>
-      ⟨hx.1 i, (Finset.single_le_sum (fun j _ => hx.1 j) (Finset.mem_univ i)).trans hx.2⟩
-    have hclosed : IsClosed {x : Link → ℝ | IsFeasiblePricedFlow d x} :=
-      (isClosed_Ici (a := (0 : Link → ℝ))).inter
-        (isClosed_le (continuous_finsetSum Finset.univ fun i _ => continuous_apply i)
-          continuous_const)
-    exact (isCompact_univ_pi fun _ => isCompact_Icc).of_isClosed_subset hclosed hsub
-  · rw [Set.eq_empty_of_forall_notMem (s := {x : Link → ℝ | IsFeasiblePricedFlow d x})
-      fun x hx => hd ((Finset.sum_nonneg fun i _ => hx.1 i).trans hx.2)]
-    exact isCompact_empty
+    IsCompact {x : Link → ℝ | IsFeasiblePricedFlow d x} :=
+  isCompact_nonneg_sum_le d
 
 /-- A one-sided derivative inequality along `t ∈ (0, δ)` implies `0 ≤ g'`. -/
 theorem nonneg_of_hasDerivAt_of_forall_pos {g : ℝ → ℝ} {g' δ : ℝ} (hδ : 0 < δ)

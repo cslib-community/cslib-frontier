@@ -28,6 +28,7 @@ as they are between versions of a persistent rope.
 ## Main definitions
 
 * `Rope.WordRAM.Encodes`: the records of a rope start at a given address and lie below a bound.
+* `Rope.WordRAM.words`: the number of words that the records of a rope take.
 * `Rope.WordRAM.Stored`: a rope together with the address of its top record.
 -/
 
@@ -72,6 +73,14 @@ theorem Encodes.congr {L : ℕ} {mem mem' : ℕ → ℕ} (hm : ∀ b < L, mem b 
       by rw [← hm _ (by omega)]; exact Encodes.congr hm hl,
       by rw [← hm _ (by omega)]; exact Encodes.congr hm hr⟩
 
+/-- The number of words that the records of a rope take. -/
+@[expose] def words : Rope ℕ → ℕ
+  | .empty => 2
+  | .leaf xs => xs.length + 2
+  | .node _ _ l r => words l + words r + 5
+
+theorem words_pos (t : Rope ℕ) : 2 ≤ words t := by
+  cases t <;> simp only [words] <;> omega
 /-- A non-empty rope is a leaf, of height `0`, or a node whose height word is its cached height. -/
 theorem Encodes.tag {L : ℕ} {mem : ℕ → ℕ} {a : ℕ} {t : Rope ℕ} (he : Encodes L mem a t)
     (h0 : t.isEmpty = false) : mem a = 1 ∧ t.height = 0 ∨ mem a = 2 ∧ mem (a + 2) = t.height := by

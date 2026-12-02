@@ -134,21 +134,6 @@ def toListCode : Code .standard 14 := ram[
   ⟪WordStack.push rStack rTop rCursor rOne rOne ![rVal]⟫;
   ⟪toListLoop⟫ ]
 
-private theorem push_spec {w S cap a : ℕ} {as : List ℕ} {x : Data 14} (hS : x.regs rStack = S)
-    (htop : x.regs rTop = as.length) (hone : x.regs rOne = 1) (hv : x.regs rVal = a)
-    (hs : WordStack.Holds wordSpec S as x.mem) (hcap : as.length < cap)
-    (hfit : Fits w (S + cap)) :
-    ∃ y, ExecWithin w (WordStack.push rStack rTop rCursor rOne rOne ![rVal]) x y 4 ∧
-      y.regs rTop = as.length + 1 ∧ WordStack.Holds wordSpec S (a :: as) y.mem ∧
-      (∀ b, b < S ∨ S + cap ≤ b → y.mem b = x.mem b) ∧
-      ∀ i, i ≠ rTop → i ≠ rCursor → y.regs i = x.regs i := by
-  obtain ⟨y, hy, htop', hs', -, hmod, hregs⟩ := WordStack.push_exec wordSpec rStack rTop rCursor
-    rOne rOne ![rVal] as a x (by decide) (by decide) (by decide) (by decide) hS htop hone hone
-    (by simpa using hv) hs hcap (by simpa using hfit)
-  exact ⟨y, hy.within, htop', hs',
-    fun b hb => hmod b (by simp only [Block.mem_footprint, Block.Owns]; omega),
-    fun i h₁ h₂ => hregs i (by simp only [WordStack.PushLocal]; tauto)⟩
-
 private theorem pop_spec {w S a : ℕ} {as : List ℕ} {x : Data 14} (hS : x.regs rStack = S)
     (htop : x.regs rTop = as.length + 1) (hone : x.regs rOne = 1)
     (hs : WordStack.Holds wordSpec S (a :: as) x.mem) (hfit : Fits w (S + as.length)) :
@@ -240,21 +225,23 @@ private theorem pushChildren_spec {w L S O H n a m h₀ : ℕ} {l r : Rope ℕ} 
   have f4 : Fits w 4 := hfit.of_le (by omega)
   have fa4 : Fits w (a + 4) := hfit.of_le (by omega)
   wram_exec [pushChildren, hcur, hone, m4]
-  wram_call (push_spec (w := w) (cap := H + 1) (a := x₀.mem (a + 4)) (as := st.map Stored.addr)
-    (x := _) (by wram_simp [hstk]) (by wram_simp [htop, List.length_map]) (by wram_simp [hone])
-    (by wram_simp) hs
-    (by simp; omega) (hfit.of_le (by omega))) with y₁ ⟨htop₁, hs₁, hm₁, hr₁⟩
+  wram_call (WordStack.push_within (w := w) (cap := H + 1) wordSpec rStack rTop rCursor rOne rOne
+    ![rVal] (st.map Stored.addr) (x₀.mem (a + 4)) _ (by decide) (by decide) (by decide)
+    (by decide) (by wram_simp [hstk]) (by wram_simp [htop, List.length_map]) (by wram_simp [hone])
+    (by wram_simp [hone]) (by intro i; fin_cases i; wram_simp; simp) hs (by simp; omega)
+    (hfit.of_le (by omega))) with y₁ ⟨htop₁, hs₁, hm₁, hr₁⟩
   have m₁ : y₁.mem (a + 3) = x₀.mem (a + 3) := by rw [hm₁ _ (.inl (by omega))]; exact m3
   have t₁ : y₁.regs rTmp = a + 4 := by regs_frame
   have o₁ : y₁.regs rOne = 1 := by regs_frame
   wram_exec [t₁, o₁, show a + 4 - 1 = a + 3 by omega, m₁]
-  wram_call (push_spec (w := w) (cap := H + 1) (a := x₀.mem (a + 3))
-    (as := x₀.mem (a + 4) :: st.map Stored.addr) (x := _) (by wram_simp *)
-    (by wram_simp [htop₁, List.length_cons])
-    (by wram_simp [o₁]) (by wram_simp) hs₁ (by simp; omega) (hfit.of_le (by omega)))
+  wram_call (WordStack.push_within (w := w) (cap := H + 1) wordSpec rStack rTop rCursor rOne rOne
+    ![rVal] (x₀.mem (a + 4) :: st.map Stored.addr) (x₀.mem (a + 3)) _ (by decide) (by decide)
+    (by decide) (by decide) (by wram_simp *) (by wram_simp [htop₁, List.length_cons])
+    (by wram_simp [o₁]) (by wram_simp [o₁]) (by intro i; fin_cases i; wram_simp; simp) hs₁
+    (by simp; omega) (hfit.of_le (by omega)))
     with y₂ ⟨htop₂, hs₂, hm₂, hr₂⟩
   have hm : ∀ b, b < S ∨ S + H + 1 ≤ b → y₂.mem b = x.mem b := fun b hb => by
-    rw [hm₂ b hb]; simp only [Data.set_mem]; rw [hm₁ b hb]; rfl
+    rw [hm₂ b (by omega)]; simp only [Data.set_mem]; rw [hm₁ b (by omega)]; rfl
   refine ⟨by omega, by simpa using htop₂, hs₂, by regs_frame, by regs_frame, by regs_frame,
     by regs_frame, ?_,
     fun q hq => by rw [hm _ (.inr (by omega))]; exact hI.written q hq, ?_,
@@ -409,8 +396,9 @@ theorem toListCode_spec {w L S O a : ℕ} {t : Rope ℕ} {x : Data 14} (hLS : L 
   have f1 : Fits w 1 := hfit.of_le (by omega)
   unfold toListCode
   wram_exec [hcur, f0, f1]
-  wram_call (push_spec (w := w) (cap := t.structuralHeight + 1) (as := []) (x := _)
-    hstack rfl rfl rfl trivial (Nat.zero_lt_succ _) (hfit.of_le (by omega)))
+  wram_call (WordStack.push_within (w := w) (cap := t.structuralHeight + 1) wordSpec rStack rTop
+    rCursor rOne rOne ![rVal] [] a _ (by decide) (by decide) (by decide) (by decide) hstack rfl rfl
+    rfl (by intro i; fin_cases i; simp) trivial (Nat.zero_lt_succ _) (hfit.of_le (by omega)))
     with y₁ ⟨htop₁, hs₁, hm₁, hr₁⟩
   have hI : Inv L S O t.structuralHeight t.toList.length x y₁ [⟨a, t⟩] [] :=
     ⟨by regs_frame, by regs_frame, by regs_frame, by simpa using (by regs_frame :

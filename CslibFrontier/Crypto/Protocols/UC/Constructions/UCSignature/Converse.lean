@@ -592,26 +592,6 @@ theorem eval_exec_fsig_sigForgerEnv
 
 /-! ### Reachable reply-length cap for `sigProtocol S` against `sigForgerEnv` -/
 
-private theorem runWith_lowerWith_empty {α State : Type} (b : ℕ)
-    (oracle : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool))
-    (prog : ProbOracleComp OracleSpec.empty α) (sO : State) :
-    ProbOracleComp.runWith oracle (ProbOracleComp.lowerWith WordInterface.empty b prog) sO =
-      (Machine.closeEval prog).map fun a => (a, sO) := by
-  induction prog with
-  | pure a => simp [ProbOracleComp.lowerWith, Machine.closeEval_pure]
-  | liftBind q cont ih =>
-    cases q with
-    | inl k =>
-      have heq : PFunctor.FreeM.liftBind (Sum.inl k : ℕ ⊕ Empty) cont =
-          (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont) := rfl
-      rw [heq]
-      simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_sample, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-        Machine.closeEval_bind, Machine.closeEval_sample, PMF.map_bind, PMF.bind_map,
-        Function.comp_def]
-      exact congrArg (PMF.bind _) (funext ih)
-    | inr e => exact e.elim
-
 private theorem repliesFitOn_query_bind {α State : Type} (S : WordSignatureScheme) (κ b cap : ℕ)
     (oracle : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool))
     {q : (Fin 2 × SigInput) ⊕ SigRealQ} {cont : SigExecSpec q → ProbOracleComp SigExecSpec α}

@@ -38,6 +38,9 @@ tracked in #5801.
 
 ## Main results
 
+* `IsRandPrefixFreeEncoding.prob_prefixCompatible_of_independent_messages_le`: for at most
+  `Q` distinct messages drawn independently of the key, a prefix-compatible pair occurs with
+  probability at most `(Q.choose 2) * ε`.
 * `isRandPrefixFreeEncoding_modifyLast_add`: adding a uniform key to the last block of a
   non-empty message, `rpf(k, (a₁, …, aᵥ)) = (a₁, …, aᵥ₋₁, aᵥ ⊕ k)`, is a randomized
   `1/|X|`-prefix-free encoding (§6.7, "A simple rpf").
@@ -123,13 +126,12 @@ theorem of_card_le [Fintype K] [Nonempty K] [DecidableEq X] (hne : ∀ k m, rpf 
 printed p. 238. Draw a set of at most `Q` distinct messages and independently draw the encoding
 key. The probability that some pair has prefix-compatible encodings is at most
 `(Q.choose 2) * ε`. The transcript law may be arbitrary. This bounds the event once independence
-has been established in the PRF game. -/
+has been established in the PRF game (tracked in issue #5801). -/
 theorem prob_prefixCompatible_of_independent_messages_le (h : IsRandPrefixFreeEncoding seed rpf ε)
     (messages : PMF (Finset M)) (Q : ℕ) (hQ : ∀ s ∈ messages.support, s.card ≤ Q) :
     (messages.bind fun s => seed.map (s, ·)).toOuterMeasure
       {outcome | ∃ a ∈ outcome.1, ∃ b ∈ outcome.1, a ≠ b ∧
         PrefixCompatible (rpf outcome.2 a) (rpf outcome.2 b)} ≤ (Q.choose 2 : ℝ≥0∞) * ε := by
-  classical
   rw [PMF.toOuterMeasure_bind_apply]
   refine Cslib.Probability.PMF.tsum_mul_le_of_support messages fun s hs => ?_
   rw [PMF.toOuterMeasure_map_apply]

@@ -62,6 +62,9 @@ commit and opening messages sent by honest committer `0`.
 
 * `Cslib.Crypto.Protocols.UC.fcomVal_polyBounded`,
   `Cslib.Crypto.Protocols.UC.PlainCommitmentScheme.toProtocol_polyBounded`: call-budget bounds.
+* `Cslib.Crypto.Protocols.UC.CommitmentBackdoor.equivOptionBool`,
+  `Cslib.Crypto.Protocols.UC.finite_commitmentBackdoor`: bijective payload equivalence and
+  finiteness witness for `CommitmentBackdoor`.
 * `Cslib.Crypto.Protocols.UC.finset_fin2_cases`: exhaustive 4-way split on static corruption
   subsets of `Fin 2`.
 
@@ -107,6 +110,24 @@ inductive CommitmentBackdoor : Type
   | deliverCommit
   | deliverOpen
   deriving DecidableEq, Repr
+
+/-- Bijective payload representation of `CommitmentBackdoor` as `Option Bool`:
+`query ↦ none`, `deliverCommit ↦ some false`, `deliverOpen ↦ some true`. -/
+def CommitmentBackdoor.equivOptionBool : CommitmentBackdoor ≃ Option Bool where
+  toFun
+    | .query => none
+    | .deliverCommit => some false
+    | .deliverOpen => some true
+  invFun
+    | none => .query
+    | some false => .deliverCommit
+    | some true => .deliverOpen
+  left_inv := by rintro (_ | _ | _) <;> rfl
+  right_inv := by rintro (_ | (_ | _)) <;> rfl
+
+/-- `CommitmentBackdoor` is finite, witnessed by `CommitmentBackdoor.equivOptionBool`. -/
+theorem finite_commitmentBackdoor : Finite CommitmentBackdoor :=
+  Finite.of_equiv _ CommitmentBackdoor.equivOptionBool.symm
 
 /-- Post-commit phase of `fcomVal` and `fcom`: tracks whether the committer has opened (`opened`),
 whether the simulator has delivered the receipt to the receiver (`recDelivered`), and whether the

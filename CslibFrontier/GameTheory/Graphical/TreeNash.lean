@@ -32,10 +32,11 @@ Given a tree `G : SimpleGraph ι` (`hT : G.IsTree`) rooted at `r : ι`, Kearns's
 at the bottom and the leaves at the top ([Kearns2007], §7.3, p. 164):
 * for `v ≠ r`, `hT.parent r v` is the unique **downstream neighbor** ("child" `W` of `V`);
 * `UpstreamNeighbors hT r v = {u : ι // u ≠ r ∧ hT.parent r u = v}` is the set of **upstream
-  neighbors** ("parents" `U_1, …, U_k` of `V`);
+  neighbors** ("parents" `U_1, …, U_k` of `V`), each adjacent to `v` (`UpstreamNeighbors.adj`);
 * `hT.treeSide v (hT.parent r v)` is the upstream vertex set `UP_G(v)` (containing `v` and isolated
   from the rest of `G` once the strategy of `hT.parent r v` is fixed,
-  `SimpleGraph.IsTree.eq_of_mem_treeSide_of_adj_notMem`).
+  `SimpleGraph.IsTree.eq_of_mem_treeSide_of_adj_notMem`), made of `v` and the subtrees
+  `hT.treeSide c.1 v` of its upstream neighbors (`mem_treeSide_parent_iff`).
 
 ## Parameterized two-pass dynamic program
 
@@ -100,6 +101,11 @@ theorem UpstreamNeighbors.parent_eq {ι : Type*} {G : SimpleGraph ι} {hT : G.Is
     (c : UpstreamNeighbors hT r v) : hT.parent r c.val = v :=
   c.property.2
 
+/-- Every upstream neighbor `c` of `v` in a tree rooted at `r` is adjacent to `v`. -/
+theorem UpstreamNeighbors.adj {ι : Type*} {G : SimpleGraph ι} {hT : G.IsTree} {r v : ι}
+    (c : UpstreamNeighbors hT r v) : G.Adj c.val v :=
+  ((hT.adj_iff_parent r).mpr (Or.inr c.property)).symm
+
 /-- A non-root vertex's neighbors other than its downstream parent `hT.parent r v` are precisely its
 upstream neighbors in `UpstreamNeighbors hT r v`. -/
 theorem upstream_neighbor_iff {ι : Type*} {G : SimpleGraph ι} (hT : G.IsTree) (r : ι) {v c : ι}
@@ -116,8 +122,8 @@ theorem upstream_unique_of_mem_treeSide {ι : Type*} {G : SimpleGraph ι} {hT : 
     {r v : ι} {c c' : UpstreamNeighbors hT r v} {z : ι}
     (hz : z ∈ hT.treeSide c.val v) (hz' : z ∈ hT.treeSide c'.val v) : c = c' :=
   by_contra fun hne => Set.disjoint_left.mp
-    (hT.disjoint_treeSide_of_adj ((hT.adj_iff_parent r).mpr (Or.inr c.property))
-      ((hT.adj_iff_parent r).mpr (Or.inr c'.property)) fun h => hne (Subtype.ext h)) hz hz'
+    (hT.disjoint_treeSide_of_adj c.adj.symm
+      c'.adj.symm fun h => hne (Subtype.ext h)) hz hz'
 
 /-- Moving from `v` to an upstream neighbor `c` strictly decreases
 `Fintype.card ι - (hT.pathTo r ·).length`. -/
@@ -128,6 +134,17 @@ theorem UpstreamNeighbors.card_sub_length_pathTo_lt {ι : Type*} [Fintype ι] {G
   have hstep := hT.length_pathTo_parent r c.property.1
   rw [c.property.2] at hstep
   omega
+
+/-- **Upstream decomposition of a subtree.** For a non-root vertex `v ≠ r`, the upstream vertex
+set `hT.treeSide v (hT.parent r v)` consists of `v` and the subtrees `hT.treeSide c.1 v` of its
+upstream neighbors `c`. -/
+theorem mem_treeSide_parent_iff {ι : Type*} {G : SimpleGraph ι} (hT : G.IsTree) {r v z : ι}
+    (hv : v ≠ r) :
+    z ∈ hT.treeSide v (hT.parent r v) ↔
+      z = v ∨ ∃ c : UpstreamNeighbors hT r v, z ∈ hT.treeSide c.val v := by
+  rw [hT.treeSide_eq_insert_biUnion (hT.adj_parent r hv)]
+  simp only [Set.mem_insert_iff, Set.mem_iUnion, Set.mem_ofPred_eq, exists_prop, Subtype.exists,
+    upstream_neighbor_iff hT r hv]
 
 /-- For a non-root vertex `v ≠ r`, each upstream neighbor's subtree `hT.treeSide c.1 v` is
 contained in `hT.treeSide v (hT.parent r v)`. -/
@@ -328,21 +345,16 @@ theorem treePassTable_iff_exists_subtreeEquilibrium {M : GraphicalGame ι S}
       have hq_v : q v = xv := by simp [q]
       have hq_on_child : ∀ (c : UpstreamNeighbors hT r v) {z : ι},
           z ∈ hT.treeSide c.val v → q z = qc c z := fun c z hz => by
-        have hzv : z ≠ v := fun h =>
-          hT.not_mem_treeSide_other ((hT.adj_iff_parent r).mpr (Or.inr c.property)).symm (h ▸ hz)
+        have hzv : z ≠ v := fun h => hT.not_mem_treeSide_other c.adj (h ▸ hz)
         have hzp : z ≠ hT.parent r v := fun h => hp_notMem (hsub_up c (h ▸ hz))
         have hex : ∃ c' : UpstreamNeighbors hT r v, z ∈ hT.treeSide c'.val v := ⟨c, hz⟩
         simp only [q, hzv, hzp, hex, ↓reduceDIte]
         rw [upstream_unique_of_mem_treeSide (Classical.choose_spec hex) hz]
       refine ⟨hxw, q, hq_p, hq_v, fun z hz => ?_, fun z hz => ?_⟩
-      · rw [hT.treeSide_eq_insert_biUnion hadj_vp] at hz
-        rcases mem_insert_iff.mp hz with rfl | hz_union
+      · rcases (mem_treeSide_parent_iff hT hv).mp hz with rfl | ⟨c, hzc⟩
         · rwa [hq_v]
-        · obtain ⟨c₀, hc₀, hzc⟩ := mem_iUnion₂.mp hz_union
-          let c : UpstreamNeighbors hT r v := ⟨c₀, (upstream_neighbor_iff hT r hv).mp hc₀⟩
-          simpa only [hq_on_child c hzc] using hqc_allow c z hzc
-      · rw [hT.treeSide_eq_insert_biUnion hadj_vp] at hz
-        rcases mem_insert_iff.mp hz with rfl | hz_union
+        · simpa only [hq_on_child c hzc] using hqc_allow c z hzc
+      · rcases (mem_treeSide_parent_iff hT hv).mp hz with rfl | ⟨c, hzc⟩
         · have hnbr : (fun j : M.graph.neighborSet z => q j.val) =
               assembleNeighbors hT r hv xw u := funext fun ⟨j, hj⟩ => by
             rcases eq_or_ne j (hT.parent r z) with rfl | hjp
@@ -351,15 +363,11 @@ theorem treePassTable_iff_exists_subtreeEquilibrium {M : GraphicalGame ι S}
                 (hq_on_child ⟨j, ((hT.adj_iff_parent r).mp hj).resolve_left fun h => hjp h.2.symm⟩
                   (hT.self_mem_treeSide_of_adj hj.symm)).trans (hqc_c _)
           rwa [hq_v, hnbr]
-        · obtain ⟨c₀, hc₀, hzc⟩ := mem_iUnion₂.mp hz_union
-          let c : UpstreamNeighbors hT r v := ⟨c₀, (upstream_neighbor_iff hT r hv).mp hc₀⟩
-          have hnbr : (fun j : M.graph.neighborSet z => q j.val) =
+        · have hnbr : (fun j : M.graph.neighborSet z => q j.val) =
               (fun j : M.graph.neighborSet z => qc c j.val) := funext fun ⟨j, hj⟩ => by
             by_cases hjc : j ∈ hT.treeSide c.val v
             · exact hq_on_child c hjc
-            · have hadj_cv' : M.graph.Adj c.val v := by
-                simpa [c.property.2] using hT.adj_parent r c.property.1
-              obtain ⟨_, rfl⟩ := hT.eq_of_mem_treeSide_of_adj_notMem hadj_cv' hzc hjc hj
+            · obtain ⟨_, rfl⟩ := hT.eq_of_mem_treeSide_of_adj_notMem c.adj hzc hjc hj
               exact hq_v.trans (hqc_par c).symm
           simpa only [hq_on_child c hzc, hnbr] using hqc_br c z hzc
     · rintro ⟨hxw, q, hq_p, hq_v, hq_allow, hq_br⟩
@@ -404,7 +412,7 @@ theorem rootPassTable_iff_exists_isApproxNash {M : GraphicalGame ι S} {hT : M.g
     have hq_on_child : ∀ (c : UpstreamNeighbors hT r r) {z : ι},
         z ∈ hT.treeSide c.val r → q z = qc c z := fun c z hz => by
       have hzr : z ≠ r := fun h =>
-        hT.not_mem_treeSide_other ((hT.adj_iff_parent r).mpr (Or.inr c.property)).symm (h ▸ hz)
+        hT.not_mem_treeSide_other c.adj (h ▸ hz)
       simp only [q, hzr, ↓reduceDIte]
       rw [upstream_unique_of_mem_treeSide (Classical.choose_spec (hcover z hzr)) hz]
     refine ⟨q, hq_r, fun i => ?_, M.isApproxNash_iff_local.mpr fun z => ?_⟩
@@ -420,12 +428,11 @@ theorem rootPassTable_iff_exists_isApproxNash {M : GraphicalGame ι S} {hT : M.g
         rwa [hq_r, hnbr]
       · let c := Classical.choose (hcover z hzr)
         have hzc := Classical.choose_spec (hcover z hzr)
-        have hadj_cr : M.graph.Adj c.val r := ((hT.adj_iff_parent r).mpr (Or.inr c.property)).symm
         have hnbr : (fun j : M.graph.neighborSet z => q j.val) =
             (fun j : M.graph.neighborSet z => qc c j.val) := funext fun ⟨j, hj⟩ => by
           by_cases hjc : j ∈ hT.treeSide c.val r
           · exact hq_on_child c hjc
-          · obtain ⟨_, rfl⟩ := hT.eq_of_mem_treeSide_of_adj_notMem hadj_cr hzc hjc hj
+          · obtain ⟨_, rfl⟩ := hT.eq_of_mem_treeSide_of_adj_notMem c.adj hzc hjc hj
             exact hq_r.trans (hqc_r c).symm
         simpa only [hq_on_child c hzc, hnbr] using hqc_br c z hzc
   · rintro ⟨q, rfl, hq_allow, hq_nash⟩
