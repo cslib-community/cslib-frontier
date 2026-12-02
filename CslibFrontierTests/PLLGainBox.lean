@@ -51,7 +51,10 @@ the pilot, and the theorems here are about `pllClosed`, or equivalently about `p
 Every check here is accepted on the whole box with a single cell, except `pll_R4_tight`, which
 splits `κ` at `1`; the subdivisions were found by an untrusted search. The peak of each row
 sits at an end of the `κ`-interval, where the Bernstein coefficients are exact values, so little
-subdivision is needed. Kernel times (`decide +kernel`, one thread) are recorded at each check.
+subdivision is needed. Kernel times (`decide +kernel`, one thread, Lean profiler): `pll_coeffs`
+0.07 s, `pll_R4_check` 0.33 s, `pll_R4_tight_check` 0.46 s, `pll_R4_witness` 0.06 s,
+`pll_R6_check` 0.33 s, `pll_R6_tight_check` 0.33 s, `pll_R6_witness` 0.06 s and
+`pll_loop_ge_check` 0.20 s; about 1.9 s for the file.
 -/
 
 set_option linter.privateModule false

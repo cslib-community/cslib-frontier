@@ -126,8 +126,10 @@ private theorem uEval_mul (p q : List ℚ) : uEval u (CoeffList.mul p q) = uEval
 
 private theorem uEval_nil : uEval u [] = 0 := by simp [uEval]
 
+/-- The empty list is the zero polynomial. -/
 @[simp] theorem biEval_nil : biEval [] u κ = 0 := rfl
 
+/-- Horner's step in `κ`. -/
 @[simp] theorem biEval_cons (c : List ℚ) (P : List (List ℚ)) :
     biEval (c :: P) u κ = uEval u c + κ * biEval P u κ := rfl
 
@@ -231,13 +233,13 @@ section Bernstein
 
 variable {u x y : ℝ}
 
-theorem length_mulLinAux (a b : ℚ) (prev : List ℚ) (h : List (List ℚ)) :
+private theorem length_mulLinAux (a b : ℚ) (prev : List ℚ) (h : List (List ℚ)) :
     (mulLinAux a b prev h).length = h.length + 1 := by
   induction h generalizing prev with
   | nil => rfl
   | cons h t ih => simp [mulLinAux, ih]
 
-theorem length_mulLin (a b : ℚ) (h : List (List ℚ)) : (mulLin a b h).length = h.length + 1 :=
+private theorem length_mulLin (a b : ℚ) (h : List (List ℚ)) : (mulLin a b h).length = h.length + 1 :=
   length_mulLinAux a b [] h
 
 private theorem homEval_mulLinAux (a b : ℚ) (prev : List ℚ) (h : List (List ℚ)) :
@@ -254,7 +256,7 @@ theorem homEval_mulLin (a b : ℚ) (h : List (List ℚ)) :
     homEval u x y (mulLin a b h) = (a * x + b * y) * homEval u x y h := by
   rw [mulLin, homEval_mulLinAux, uEval_nil]; ring
 
-theorem length_homAdd {P Q : List (List ℚ)} (hl : P.length = Q.length) :
+private theorem length_homAdd {P Q : List (List ℚ)} (hl : P.length = Q.length) :
     (homAdd P Q).length = P.length := by
   induction P generalizing Q with
   | nil => cases Q <;> simp_all [homAdd]
@@ -263,7 +265,7 @@ theorem length_homAdd {P Q : List (List ℚ)} (hl : P.length = Q.length) :
     | nil => simp at hl
     | cons q Q => simp_all [homAdd]
 
-theorem homEval_homAdd {P Q : List (List ℚ)} (hl : P.length = Q.length) :
+private theorem homEval_homAdd {P Q : List (List ℚ)} (hl : P.length = Q.length) :
     homEval u x y (homAdd P Q) = homEval u x y P + homEval u x y Q := by
   induction P generalizing Q with
   | nil => cases Q <;> simp_all [homAdd, homEval]
@@ -275,12 +277,12 @@ theorem homEval_homAdd {P Q : List (List ℚ)} (hl : P.length = Q.length) :
       simp only [homAdd, homEval, length_homAdd hl, ih hl, uEval_add, hl]
       ring
 
-theorem length_binomHom (c : List ℚ) (m : ℕ) : (binomHom c m).length = m + 1 := by
+private theorem length_binomHom (c : List ℚ) (m : ℕ) : (binomHom c m).length = m + 1 := by
   induction m with
   | zero => rfl
   | succ m ih => rw [binomHom, Function.iterate_succ_apply', length_mulLin, ← binomHom, ih]
 
-theorem homEval_binomHom (c : List ℚ) (m : ℕ) :
+private theorem homEval_binomHom (c : List ℚ) (m : ℕ) :
     homEval u x y (binomHom c m) = uEval u c * (x + y) ^ m := by
   induction m with
   | zero => simp [binomHom, homEval]
@@ -288,6 +290,7 @@ theorem homEval_binomHom (c : List ℚ) (m : ℕ) :
     rw [binomHom, Function.iterate_succ_apply', homEval_mulLin, ← binomHom, ih]
     push_cast; ring
 
+/-- A polynomial of degree `m` in `κ` has `m + 1` Bernstein coefficients. -/
 theorem length_bernstein (lo hi : ℚ) (P : List (List ℚ)) :
     (bernstein lo hi P).length = P.length := by
   induction P with
@@ -409,12 +412,6 @@ inductive BoxTree where
   /-- A split of `[u₁, u₂]` at `m`, with the subdivisions of `[u₁, m]` and `[m, u₂]`. -/
   | splitU (m : ℚ) (lo hi : BoxTree)
   deriving Repr
-
-/-- The number of leaves of a subdivision. -/
-@[expose] def BoxTree.size : BoxTree → ℕ
-  | .leaf => 1
-  | .splitK _ l r => l.size + r.size
-  | .splitU _ l r => l.size + r.size
 
 /-- Runs the cell check `leaf κ₁ κ₂ u₁ u₂` on every cell of the subdivision `t` of
 `[κ₁, κ₂] × [u₁, u₂]` (with `u₂ = none` for `u ≥ u₁`). -/
