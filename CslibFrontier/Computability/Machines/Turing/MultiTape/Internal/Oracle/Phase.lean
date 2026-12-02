@@ -74,6 +74,48 @@ def IsTidyOraclePPTOn {Operation α β : Type} [DecidableEq Operation]
     (machine : MultiTapePTM k Bool Control Operation) (c d : ℕ),
     ∀ a, machine.ComputesTidily (input a) (c * ((input a).length + 1) ^ d) (output <$> program a)
 
+/-- A single finite oracle machine tidily computes each encoded program within the supplied
+input-dependent schedule. -/
+def ComputesTidilyInTimeOn {Operation α β : Type} [DecidableEq Operation]
+    (input : α ↪ List Bool) (output : β ↪ List Bool) (t : α → ℕ)
+    (program : α → WordOracleComp Operation β) : Prop :=
+  Finite Operation ∧ ∃ (k : ℕ) (Q : Type) (_ : Finite Q) (M : MultiTapePTM k Bool Q Operation),
+    ∀ a, M.ComputesTidily (input a) (t a) (output <$> program a)
+
+/-- Enlarge a tidy clock pointwise without changing the machine. -/
+theorem ComputesTidilyInTimeOn.mono {Operation α β : Type} [DecidableEq Operation]
+    {input : α ↪ List Bool} {output : β ↪ List Bool} {t u : α → ℕ}
+    {prog : α → WordOracleComp Operation β} (h : ComputesTidilyInTimeOn input output t prog)
+    (hle : ∀ a, t a ≤ u a) : ComputesTidilyInTimeOn input output u prog := by
+  obtain ⟨hop, _, _, _, M, hm⟩ := h
+  exact ⟨hop, _, _, inferInstance, M, fun a => (hm a).mono (hle a)⟩
+
+/-- A strict polynomial-time program has a tidy realization at a polynomial clock. -/
+theorem IsTidyOraclePPTOn.exists_tidy_clock {Operation α β : Type} [DecidableEq Operation]
+    {input : α ↪ List Bool} {output : β ↪ List Bool} {prog : α → WordOracleComp Operation β}
+    (h : IsTidyOraclePPTOn input output prog) :
+    ∃ c d, ComputesTidilyInTimeOn input output (fun a => c * ((input a).length + 1) ^ d) prog := by
+  obtain ⟨hops, k, Q, fin, M, c, d, hm⟩ := h
+  exact ⟨c, d, hops, k, Q, fin, M, hm⟩
+
+/-- Compose two tidy phases, charging the second clock on every possible result of the first. -/
+theorem ComputesTidilyInTimeOn.bind {Operation α β γ : Type} [DecidableEq Operation]
+    {input : α ↪ List Bool} {mid : β ↪ List Bool} {output : γ ↪ List Bool}
+    {t u : α → ℕ} {t' : β → ℕ} {prog : α → WordOracleComp Operation β}
+    {next : β → WordOracleComp Operation γ} (h : ComputesTidilyInTimeOn input mid t prog)
+    (h' : ComputesTidilyInTimeOn mid output t' next)
+    (hu : ∀ a (State : Type) (oracle : Operation × List Bool → StateT State PMF (List Bool)) s,
+      ∀ z ∈ (ProbOracleComp.runWith oracle (prog a) s).support, t' z.1 ≤ u a) :
+    ComputesTidilyInTimeOn input output (fun a => 5 * t a + u a + 9)
+      (fun a => prog a >>= next) := by
+  obtain ⟨hop, _, _, _, M, hm⟩ := h
+  obtain ⟨_, _, _, _, N, hn⟩ := h'
+  refine ⟨hop, _, _, inferInstance, N.tidyComp M true, fun a => ?_⟩
+  have hcomp := ComputesTidily.comp_encoded mid true (hm a) (tm₂ := N)
+    (prog₂ := fun b => output <$> next b) (t₂ := u a)
+    (fun b State oracle s s' hb => (hn b).mono (hu a State oracle s (b, s') hb))
+  simpa only [map_bind] using hcomp
+
 namespace IsTidyOraclePPTOn
 
 variable {Operation α β γ : Type} [DecidableEq Operation]
@@ -125,14 +167,15 @@ theorem length_le {program : α → WordOracleComp Operation γ}
 /-- One external call submits `query` on channel `op` and returns at most `limit` reply bits.
 Unframing the request, the call and scanning the unary limit are all charged. -/
 theorem query_take [Finite Operation] (op : Operation) :
-    IsTidyOraclePPTOn (encPair encBits encUnary) encBits (fun request : List Bool × ℕ =>
+    IsTidyOraclePPTOn (encProd encBits encUnary) encBits (fun request : List Bool × ℕ =>
       List.take request.2 <$>
         ProbOracleComp.query (spec := fun _ : Operation × List Bool => List Bool)
           (op, request.1)) := by
   refine ⟨inferInstance, 0, QueryTakeState ⊕ RewindState, inferInstance, queryTakePTM op, 4, 1,
-    fun request => ((computesTidily_queryTakePTM op request.1 request.2).mono ?_).congr
-      fun State oracle s => by simp [encBits]⟩
-  simp only [encPair_apply, encBits_apply, encUnary_apply, List.length_append, length_delimit,
+    fun request =>
+      ((runsWords_queryTakePTM op request.1 request.2 []).computesTidily_map.mono ?_).congr
+        fun State oracle s => by simp [encBits]⟩
+  simp only [encProd_apply, encBits_apply, encUnary_apply, List.length_append, length_delimit,
     List.length_replicate]
   lia
 
@@ -141,7 +184,8 @@ theorem uniform_bool [Finite Operation] (input : α ↪ List Bool) :
     IsTidyOraclePPTOn (Operation := Operation) input encBool
       (fun _ => ProbOracleComp.sample (ProbComp.uniform Bool)) :=
   ⟨inferInstance, 0, Unit, inferInstance, coinMachine, 1, 0, fun a => by
-    simpa only [pow_zero, Nat.mul_one] using computesTidily_coinMachine (input a)⟩
+    simpa only [pow_zero, Nat.mul_one] using
+      (runsWords_coinMachine (input a) []).computesTidily_map⟩
 
 /-- **Efficient deterministic programs are clean phases** that make no external call. A plain
 certificate is made tidy by the tidy normal form of its machine
@@ -173,7 +217,7 @@ private theorem exists_computesTidily_pure [Finite Operation] {f : α → γ}
 theorem pair {program : α → WordOracleComp Operation γ} {f : α → β}
     (hprogram : IsTidyOraclePPTOn input output program)
     (hf : ComputableInPolyTime f input middle) :
-    IsTidyOraclePPTOn input (encPair middle output)
+    IsTidyOraclePPTOn input (encProd middle output)
       (fun a => (fun b => (f a, b)) <$> program a) := by
   have := hprogram.1
   have hframe := ComputableInPolyTime.bitsFrame middle
@@ -223,7 +267,7 @@ theorem bind {first : α → WordOracleComp Operation β} {second : β → WordO
 theorem bind_with {first : α → WordOracleComp Operation β}
     {second : α → β → WordOracleComp Operation γ}
     (hfirst : IsTidyOraclePPTOn input middle first)
-    (hsecond : IsTidyOraclePPTOn (encPair input middle) output
+    (hsecond : IsTidyOraclePPTOn (encProd input middle) output
       (fun pair => second pair.1 pair.2)) :
     IsTidyOraclePPTOn input output (fun a => first a >>= second a) := by
   simpa only [bind_map_left] using
@@ -248,7 +292,7 @@ theorem map {program : α → WordOracleComp Operation β} {f : β → γ}
 /-- A deterministic callback may capture the original argument. -/
 theorem map_with {program : α → WordOracleComp Operation β} {f : α → β → γ}
     (hprogram : IsTidyOraclePPTOn input middle program)
-    (hf : ComputableInPolyTime (fun pair => f pair.1 pair.2) (encPair input middle) output) :
+    (hf : ComputableInPolyTime (fun pair => f pair.1 pair.2) (encProd input middle) output) :
     IsTidyOraclePPTOn input output (fun a => f a <$> program a) := by
   have := hprogram.1
   simpa only [bind_pure_comp] using

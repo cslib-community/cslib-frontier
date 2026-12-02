@@ -11,9 +11,9 @@ public import CslibFrontier.Crypto.Computational.Pairing
 public import CslibFrontier.Crypto.Protocols.PolynomialCommitment.Basic
 public import Mathlib.Algebra.Polynomial.FieldDivision
 public import Mathlib.LinearAlgebra.Lagrange
+import CslibFrontier.Foundations.Data.Polynomial.RingLagrange
 import Mathlib.Algebra.EuclideanDomain.Basic
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
-import Mathlib.Algebra.Polynomial.Roots
 
 /-!
 # Kate–Zaverucha–Goldberg (KZG) Polynomial Commitments
@@ -38,20 +38,20 @@ with `Cslib.Crypto.Protocols.PolyCommitScheme`:
    `C`, point `z`, and two accepting openings `(y₁, π₁)`, `(y₂, π₂)` with `y₁ ≠ y₂` under
    `KZGSRS.setup P desc d τ`, bilinear non-degeneracy forces `τ ≠ z` and explicitly extracts
    `(y₂ - y₁)⁻¹ • (π₁ - π₂) = (τ - z)⁻¹ • g₀` (a `1`-SDH / shifted inverse trapdoor witness).
-4. **Batch / multi-point opening (`kzgZeroPoly`, `kzgInterpPoly`, `kzgMultiQuotient`,
-   `kzgOpenMulti`, `kzgVerifyMulti`):** uses the vanishing polynomial `Z_S = ∏_{z ∈ S} (X - C z)`
-   and Lagrange interpolant `I_S` (`Lagrange.interpolate`), proving exact batch completeness
-   (`kzgVerifyMulti_openMulti`), singleton equivalence (`kzgVerifyMulti_singleton`), and algebraic
-   divisor trapdoor extraction (`extractDivisorTrapdoor_of_multiEquivocation`).
+4. **Batch / multi-point opening (`kzgMultiQuotient`, `kzgOpenMulti`, `kzgVerifyMulti`):** uses
+   Mathlib's vanishing polynomial `Lagrange.nodal S id` and Lagrange interpolant
+   `Lagrange.interpolate S id y`, proving exact batch completeness (`kzgVerifyMulti_openMulti`),
+   singleton correspondence (`kzgVerifyMulti_singleton`), and the algebraic multi-point
+   equivocation relation (`kzgVerifyMulti_equivocation_relation`).
 
 ## Scope
 
-This module formalizes the exact algebraic KZG commitment, single- and multi-point verification,
-homomorphism, and deterministic algebraic trapdoor extraction from equivocation (connecting to
-`PolyCommitScheme.EvaluationBindingExtract`). Computational `t`-SDH / `t`-polyDH hardness
-assumptions, strict PPT efficiency of the prover/verifier on bit-string encodings, and
-zero-knowledge / hiding against PPT adversaries ([KateZaveruchaGoldberg2010], Section 3.2) are
-outside this module's scope.
+This module formalizes only the standalone algebraic KZG construction
+([KateZaveruchaGoldberg2010]): exact completeness, homomorphism, algebraic single-point `1`-SDH
+equivocation extraction (`PolyCommitScheme.EvaluationBindingExtract`), and the multi-point
+verification relation. It makes no computational `t`-SDH / `t`-polyDH hardness reduction claims,
+PPT efficiency claims on bit-string encodings, zero-knowledge / hiding claims, or trapdoor-free
+batch-equivocation extraction claims.
 
 ## References
 
@@ -125,15 +125,6 @@ theorem kzgCommit_C (srs : KZGSRS P desc d) (c : ZMod (P.G₀.order desc)) :
     have hival : i.val ≠ 0 := Fin.val_ne_of_ne hi
     simp [coeff_C, hival]
 
-theorem kzgCommitG1_C (srs : KZGSRS P desc d) (c : ZMod (P.G₀.order desc)) :
-    kzgCommitG1 srs (C c) = c • srs.g1Pow 0 := by
-  simp only [kzgCommitG1]
-  rw [Finset.sum_eq_single_of_mem (0 : Fin (d + 1)) (Finset.mem_univ _)]
-  · simp
-  · intro i _ hi
-    have hival : i.val ≠ 0 := Fin.val_ne_of_ne hi
-    simp [coeff_C, hival]
-
 private theorem sum_coeff_smul_eq_eval {M : Type*} [AddCommGroup M]
     {q : ℕ} [Module (ZMod q) M] (g : M) (f : Polynomial (ZMod q)) {d : ℕ}
     (hf : f.natDegree ≤ d) (τ : ZMod q) :
@@ -162,6 +153,27 @@ private theorem pair_smul_generator_one {P : PairingGroupFamily} {desc : P.G₀.
   conv_lhs => rhs; rw [← one_smul (ZMod (P.G₀.order desc)) (P.G₁.generator desc)]
   rw [P.pair_smul_generator_smul_generator, mul_one]
 
+private theorem pairing_sub_generator_eq {P : PairingGroupFamily} {desc : P.G₀.Desc}
+    (comm : P.G₀.Carrier desc) (v₁ v₂ t : ZMod (P.G₀.order desc))
+    (π₁ π₂ : P.G₀.Carrier desc)
+    (hv₁ : P.pair desc (comm - v₁ • P.G₀.generator desc) (P.G₁.generator desc) =
+      P.pair desc π₁ (t • P.G₁.generator desc))
+    (hv₂ : P.pair desc (comm - v₂ • P.G₀.generator desc) (P.G₁.generator desc) =
+      P.pair desc π₂ (t • P.G₁.generator desc)) :
+    t • (π₁ - π₂) = (v₂ - v₁) • P.G₀.generator desc := by
+  obtain ⟨α, hα⟩ := P.G₀.smul_generator_surjective desc (π₁ - π₂)
+  dsimp only at hα
+  have hsub := congrArg₂ (· - ·) hv₁ hv₂
+  rw [← LinearMap.sub_apply, ← (P.pair desc).map_sub, ← LinearMap.sub_apply,
+    ← (P.pair desc).map_sub] at hsub
+  have hel : (comm - v₁ • P.G₀.generator desc) - (comm - v₂ • P.G₀.generator desc) =
+      (v₂ - v₁) • P.G₀.generator desc := by
+    rw [sub_smul]
+    abel
+  rw [hel, pair_smul_generator_one, ← hα, P.pair_smul_generator_smul_generator] at hsub
+  have heq := P.GT.toFamily.smul_generator_injective desc hsub
+  rw [← hα, smul_smul, mul_comm, ← heq]
+
 private theorem pairing_extract_inverse_eq {P : PairingGroupFamily} {desc : P.G₀.Desc}
     (comm : P.G₀.Carrier desc) (v₁ v₂ t : ZMod (P.G₀.order desc))
     (π₁ π₂ : P.G₀.Carrier desc) (hne : v₁ ≠ v₂)
@@ -171,43 +183,19 @@ private theorem pairing_extract_inverse_eq {P : PairingGroupFamily} {desc : P.G�
       P.pair desc π₂ (t • P.G₁.generator desc)) :
     t ≠ 0 ∧ (v₂ - v₁)⁻¹ • (π₁ - π₂) = t⁻¹ • P.G₀.generator desc ∧
       P.pair desc ((v₂ - v₁)⁻¹ • (π₁ - π₂)) (t • P.G₁.generator desc) = P.GT.generator desc := by
-  obtain ⟨α, hα⟩ := P.G₀.smul_generator_surjective desc (π₁ - π₂)
-  have hL :
-      P.pair desc (comm - v₁ • P.G₀.generator desc) (P.G₁.generator desc) -
-        P.pair desc (comm - v₂ • P.G₀.generator desc) (P.G₁.generator desc) =
-        (v₂ - v₁) • P.GT.generator desc := by
-    have hflip := ((P.pair desc).flip (P.G₁.generator desc)).map_sub
-      (comm - v₁ • P.G₀.generator desc) (comm - v₂ • P.G₀.generator desc)
-    simp only [LinearMap.flip_apply] at hflip
-    have hel : (comm - v₁ • P.G₀.generator desc) - (comm - v₂ • P.G₀.generator desc) =
-        (v₂ - v₁) • P.G₀.generator desc := by
-      rw [sub_smul]
-      abel
-    rw [← hflip, hel, pair_smul_generator_one]
-  have hR :
-      P.pair desc π₁ (t • P.G₁.generator desc) - P.pair desc π₂ (t • P.G₁.generator desc) =
-        (α * t) • P.GT.generator desc := by
-    have hflip := ((P.pair desc).flip (t • P.G₁.generator desc)).map_sub π₁ π₂
-    simp only [LinearMap.flip_apply] at hflip
-    rw [← hflip, ← hα, P.pair_smul_generator_smul_generator]
-  have heq : v₂ - v₁ = α * t := by
-    apply P.GT.toFamily.smul_generator_injective desc
-    calc (v₂ - v₁) • P.GT.generator desc
-        = P.pair desc (comm - v₁ • P.G₀.generator desc) (P.G₁.generator desc) -
-            P.pair desc (comm - v₂ • P.G₀.generator desc) (P.G₁.generator desc) := hL.symm
-      _ = P.pair desc π₁ (t • P.G₁.generator desc) -
-            P.pair desc π₂ (t • P.G₁.generator desc) := by rw [hv₁, hv₂]
-      _ = (α * t) • P.GT.generator desc := hR
+  have hrel := pairing_sub_generator_eq comm v₁ v₂ t π₁ π₂ hv₁ hv₂
   have hdv : v₂ - v₁ ≠ 0 := sub_ne_zero.mpr hne.symm
-  have ht : t ≠ 0 := fun h0 => hdv (by rw [heq, h0, mul_zero])
-  have hcoeff : (v₂ - v₁)⁻¹ * α = t⁻¹ := by
-    calc (v₂ - v₁)⁻¹ * α
-        = (v₂ - v₁)⁻¹ * (α * (t * t⁻¹)) := by rw [mul_inv_cancel₀ ht, mul_one]
-      _ = ((v₂ - v₁)⁻¹ * (α * t)) * t⁻¹ := by ring
-      _ = ((v₂ - v₁)⁻¹ * (v₂ - v₁)) * t⁻¹ := by rw [← heq]
-      _ = t⁻¹ := by rw [inv_mul_cancel₀ hdv, one_mul]
+  have ht : t ≠ 0 := by
+    intro h0
+    rw [h0, zero_smul] at hrel
+    exact hdv (P.G₀.smul_generator_injective desc (by simpa using hrel.symm))
   have hw : (v₂ - v₁)⁻¹ • (π₁ - π₂) = t⁻¹ • P.G₀.generator desc := by
-    rw [← hα, smul_smul, hcoeff]
+    calc (v₂ - v₁)⁻¹ • (π₁ - π₂)
+        = ((v₂ - v₁)⁻¹ * t⁻¹) • (t • (π₁ - π₂)) := by
+            rw [smul_smul, mul_assoc, inv_mul_cancel₀ ht, mul_one]
+      _ = ((v₂ - v₁)⁻¹ * t⁻¹) • ((v₂ - v₁) • P.G₀.generator desc) := by rw [hrel]
+      _ = t⁻¹ • P.G₀.generator desc := by
+            rw [smul_smul, mul_right_comm, inv_mul_cancel₀ hdv, one_mul]
   have hpair :
       P.pair desc ((v₂ - v₁)⁻¹ • (π₁ - π₂)) (t • P.G₁.generator desc) = P.GT.generator desc := by
     rw [hw, P.pair_smul_generator_smul_generator, inv_mul_cancel₀ ht, one_smul]
@@ -224,15 +212,11 @@ variable {P : PairingGroupFamily} {desc : P.G₀.Desc} {d : ℕ}
     (f : Polynomial F) (z : F) : Polynomial F :=
   (f - C (f.eval z)) / (X - C z)
 
-theorem X_sub_C_dvd_sub_C_eval {F : Type*} [Field F] (f : Polynomial F) (z : F) :
-    X - C z ∣ f - C (f.eval z) := by
-  rw [Polynomial.dvd_iff_isRoot, Polynomial.IsRoot, eval_sub, eval_C, sub_self]
-
 theorem kzgQuotient_mul_X_sub_C {F : Type*} [Field F] (f : Polynomial F) (z : F) :
     kzgQuotient f z * (X - C z) = f - C (f.eval z) := by
-  have hdvd := X_sub_C_dvd_sub_C_eval f z
   rw [kzgQuotient, mul_comm]
-  exact EuclideanDomain.mul_div_cancel' (Polynomial.X_sub_C_ne_zero z) hdvd
+  exact EuclideanDomain.mul_div_cancel' (Polynomial.X_sub_C_ne_zero z)
+    Polynomial.X_sub_C_dvd_sub_C_eval
 
 theorem kzgQuotient_natDegree_le {F : Type*} [Field F]
     {f : Polynomial F} {z : F} {d : ℕ} (hf : f.natDegree ≤ d) :
@@ -395,112 +379,60 @@ section MultiPoint
 
 variable {P : PairingGroupFamily} {desc : P.G₀.Desc} {d : ℕ}
 
-/-- Vanishing polynomial `Z_S = ∏ z ∈ S, (X - C z)` for evaluation subset `S`. -/
-@[expose] noncomputable def kzgZeroPoly {F : Type*} [CommRing F] (S : Finset F) : Polynomial F :=
-  ∏ z ∈ S, (X - C z)
-
-/-- Lagrange interpolant `I_S` matching `y` on all points `z ∈ S`. -/
-@[expose] noncomputable def kzgInterpPoly {F : Type*} [Field F]
-    (S : Finset F) (y : F → F) : Polynomial F :=
-  open scoped Classical in
-  _root_.Lagrange.interpolate S id y
-
-/-- Batch quotient polynomial `(f - I_S) / Z_S` for multi-point opening of `f` on `S`. -/
-@[expose] noncomputable def kzgMultiQuotient {F : Type*} [Field F]
+/-- Batch quotient polynomial `(f - Lagrange.interpolate S id (fun z => f.eval z)) /
+Lagrange.nodal S id` for multi-point opening of `f` on `S`. -/
+@[expose] noncomputable def kzgMultiQuotient {F : Type*} [Field F] [DecidableEq F]
     (f : Polynomial F) (S : Finset F) : Polynomial F :=
-  (f - kzgInterpPoly S (fun z => f.eval z)) / kzgZeroPoly S
+  (f - _root_.Lagrange.interpolate S id (fun z => f.eval z)) / _root_.Lagrange.nodal S id
 
-theorem kzgZeroPoly_monic {F : Type*} [CommRing F] (S : Finset F) :
-    (kzgZeroPoly S).Monic :=
-  monic_prod_of_monic _ _ (fun z _ => monic_X_sub_C z)
-
-theorem kzgZeroPoly_ne_zero {F : Type*} [Field F] (S : Finset F) :
-    kzgZeroPoly S ≠ 0 :=
-  (kzgZeroPoly_monic S).ne_zero
-
-theorem kzgZeroPoly_natDegree {F : Type*} [Field F] (S : Finset F) :
-    (kzgZeroPoly S).natDegree = S.card := by
-  rw [kzgZeroPoly, Polynomial.natDegree_prod _ _ (fun z _ => Polynomial.X_sub_C_ne_zero z)]
-  simp only [natDegree_X_sub_C, Finset.sum_const, smul_eq_mul, mul_one]
-
-theorem kzgZeroPoly_dvd_iff {F : Type*} [Field F] (S : Finset F) (g : Polynomial F) :
-    kzgZeroPoly S ∣ g ↔ ∀ z ∈ S, g.eval z = 0 := by
-  classical
-  constructor
-  · rintro ⟨q, rfl⟩ z hz
-    have hZ : (kzgZeroPoly S).eval z = 0 := by
-      rw [kzgZeroPoly, eval_prod]
-      exact Finset.prod_eq_zero hz (by simp)
-    simp [hZ]
-  · induction S using Finset.induction_on generalizing g with
-    | empty =>
-      intro _
-      simp [kzgZeroPoly]
-    | insert a s ha ih =>
-      intro hroots
-      have hSub : kzgZeroPoly s ∣ g := ih g fun z hz => hroots z (Finset.mem_insert_of_mem hz)
-      rcases hSub with ⟨q, rfl⟩
-      have haRoot : (kzgZeroPoly s * q).eval a = 0 := hroots a (Finset.mem_insert_self a s)
-      have hZa : (kzgZeroPoly s).eval a ≠ 0 := by
-        rw [kzgZeroPoly, eval_prod, Finset.prod_ne_zero_iff]
-        intro z hz
-        have hne : a ≠ z := fun h => ha (h ▸ hz)
-        simp [hne, sub_ne_zero]
-      have hqRoot : q.eval a = 0 := by
-        rw [eval_mul] at haRoot
-        exact (mul_eq_zero.mp haRoot).resolve_left hZa
-      have hdvdq : X - C a ∣ q := Polynomial.dvd_iff_isRoot.mpr hqRoot
-      rcases hdvdq with ⟨r, rfl⟩
-      refine ⟨r, ?_⟩
-      dsimp only [kzgZeroPoly]
-      rw [Finset.prod_insert ha]
-      ring
-
-theorem kzgInterpPoly_eval {F : Type*} [Field F] (S : Finset F) (y : F → F)
-    {z : F} (hz : z ∈ S) :
-    (kzgInterpPoly S y).eval z = y z := by
-  classical
-  simpa only [kzgInterpPoly, id_eq] using
-    _root_.Lagrange.eval_interpolate_at_node (s := S) (v := id) (r := y)
-      (Function.injective_id.injOn) hz
-
-theorem kzgInterpPoly_natDegree_le {F : Type*} [Field F] (S : Finset F) (y : F → F)
-    {d : ℕ} (hS : S.card ≤ d) :
-    (kzgInterpPoly S y).natDegree ≤ d := by
-  classical
-  by_cases h0 : kzgInterpPoly S y = 0
+private theorem natDegree_interpolate_le {F : Type*} [Field F] [DecidableEq F]
+    (S : Finset F) (y : F → F) {d : ℕ} (hS : S.card ≤ d) :
+    (_root_.Lagrange.interpolate S id y).natDegree ≤ d := by
+  by_cases h0 : _root_.Lagrange.interpolate S id y = 0
   · simp [h0]
-  · have hdeg : (kzgInterpPoly S y).degree < S.card := by
-      simpa only [kzgInterpPoly] using
-        _root_.Lagrange.degree_interpolate_lt (s := S) (v := id) (r := y)
-          (Function.injective_id.injOn)
-    rw [Polynomial.degree_eq_natDegree h0] at hdeg
-    have hlt : (kzgInterpPoly S y).natDegree < S.card := WithBot.coe_lt_coe.mp hdeg
-    exact Nat.le_trans (Nat.le_of_lt hlt) hS
+  · have hlt := _root_.Lagrange.degree_interpolate_lt y
+      (Function.injective_id.injOn (s := (S : Set F)))
+    rw [Polynomial.degree_eq_natDegree h0] at hlt
+    exact Nat.le_trans (Nat.le_of_lt (WithBot.coe_lt_coe.mp hlt)) hS
 
-theorem kzgZeroPoly_dvd_sub_interp {F : Type*} [Field F] (f : Polynomial F) (S : Finset F) :
-    kzgZeroPoly S ∣ f - kzgInterpPoly S (fun z => f.eval z) := by
-  rw [kzgZeroPoly_dvd_iff]
+private theorem nodal_dvd_sub_interpolate {F : Type*} [Field F] [DecidableEq F]
+    (f : Polynomial F) (S : Finset F) :
+    _root_.Lagrange.nodal S id ∣ f - _root_.Lagrange.interpolate S id (fun z => f.eval z) := by
+  rw [_root_.Lagrange.nodal_dvd_iff_eval_eq_zero
+    (fun _ _ _ _ hij => isUnit_iff_ne_zero.mpr (sub_ne_zero.mpr hij))]
   intro z hz
-  rw [eval_sub, kzgInterpPoly_eval S _ hz, sub_self]
+  rw [eval_sub, _root_.Lagrange.eval_interpolate_at_node _ Function.injective_id.injOn hz,
+    id_eq, sub_self]
 
-theorem kzgMultiQuotient_mul_zeroPoly {F : Type*} [Field F] (f : Polynomial F) (S : Finset F) :
-    kzgMultiQuotient f S * kzgZeroPoly S = f - kzgInterpPoly S (fun z => f.eval z) := by
+private theorem kzgMultiQuotient_mul_nodal {F : Type*} [Field F] [DecidableEq F]
+    (f : Polynomial F) (S : Finset F) :
+    kzgMultiQuotient f S * _root_.Lagrange.nodal S id =
+      f - _root_.Lagrange.interpolate S id (fun z => f.eval z) := by
   rw [kzgMultiQuotient, mul_comm]
-  exact EuclideanDomain.mul_div_cancel' (kzgZeroPoly_ne_zero S) (kzgZeroPoly_dvd_sub_interp f S)
+  exact EuclideanDomain.mul_div_cancel' _root_.Lagrange.nodal_ne_zero
+    (nodal_dvd_sub_interpolate f S)
 
-theorem kzgMultiQuotient_natDegree_le {F : Type*} [Field F]
-    {f : Polynomial F} {S : Finset F} {d : ℕ} (hf : f.natDegree ≤ d) (hS : S.card ≤ d) :
+private theorem kzgMultiQuotient_natDegree_le {F : Type*} [Field F] [DecidableEq F]
+    {f : Polynomial F} {S : Finset F} {d : ℕ} (hf : f.natDegree ≤ d) :
     (kzgMultiQuotient f S).natDegree ≤ d := by
-  by_cases hq : kzgMultiQuotient f S = 0
-  · simp [hq]
-  · have hmul : (kzgMultiQuotient f S * kzgZeroPoly S).natDegree =
-        (kzgMultiQuotient f S).natDegree + (kzgZeroPoly S).natDegree :=
-      natDegree_mul hq (kzgZeroPoly_ne_zero S)
-    rw [kzgMultiQuotient_mul_zeroPoly] at hmul
-    have hsub : (f - kzgInterpPoly S (fun z => f.eval z)).natDegree ≤ d :=
-      (natDegree_sub_le f _).trans (max_le hf (kzgInterpPoly_natDegree_le S _ hS))
-    omega
+  by_cases hS : S.card ≤ d
+  · by_cases hq : kzgMultiQuotient f S = 0
+    · simp [hq]
+    · have hmul : (kzgMultiQuotient f S * _root_.Lagrange.nodal S id).natDegree =
+          (kzgMultiQuotient f S).natDegree + (_root_.Lagrange.nodal S id).natDegree :=
+        natDegree_mul hq _root_.Lagrange.nodal_ne_zero
+      rw [kzgMultiQuotient_mul_nodal, _root_.Lagrange.natDegree_nodal] at hmul
+      have hsub : (f - _root_.Lagrange.interpolate S id (fun z => f.eval z)).natDegree ≤ d :=
+        (natDegree_sub_le f _).trans (max_le hf (natDegree_interpolate_le S _ hS))
+      omega
+  · have hlt : f.degree < S.card := by
+      by_cases hf0 : f = 0
+      · simp [hf0]
+      · rw [Polynomial.degree_eq_natDegree hf0]
+        exact_mod_cast lt_of_le_of_lt hf (Nat.lt_of_not_ge hS)
+    have heq : f = _root_.Lagrange.interpolate S id (fun z => f.eval z) :=
+      _root_.Lagrange.eq_interpolate Function.injective_id.injOn hlt
+    simp [kzgMultiQuotient, ← heq]
 
 /-- Batch multi-point KZG opening proof `kzgCommit srs (kzgMultiQuotient f S)` for subset `S`. -/
 @[expose] noncomputable def kzgOpenMulti (srs : KZGSRS P desc d)
@@ -513,16 +445,19 @@ theorem kzgMultiQuotient_natDegree_le {F : Type*} [Field F]
 @[expose] noncomputable def kzgVerifyMulti (srs : KZGSRS P desc d) (comm : P.G₀.Carrier desc)
     (S : Finset (ZMod (P.G₀.order desc)))
     (y : ZMod (P.G₀.order desc) → ZMod (P.G₀.order desc)) (π : P.G₀.Carrier desc) : Bool :=
-  open scoped Classical in
-  decide (P.pair desc (comm - kzgCommit srs (kzgInterpPoly S y)) (P.G₁.generator desc) =
-    P.pair desc π (kzgCommitG1 srs (kzgZeroPoly S)))
+  @decide
+    (P.pair desc (comm - kzgCommit srs (_root_.Lagrange.interpolate S id y))
+        (P.G₁.generator desc) =
+      P.pair desc π (kzgCommitG1 srs (_root_.Lagrange.nodal S id)))
+    (Classical.propDecidable _)
 
 theorem kzgVerifyMulti_eq_true_iff (srs : KZGSRS P desc d) (comm : P.G₀.Carrier desc)
     (S : Finset (ZMod (P.G₀.order desc)))
     (y : ZMod (P.G₀.order desc) → ZMod (P.G₀.order desc)) (π : P.G₀.Carrier desc) :
     kzgVerifyMulti srs comm S y π = true ↔
-      P.pair desc (comm - kzgCommit srs (kzgInterpPoly S y)) (P.G₁.generator desc) =
-        P.pair desc π (kzgCommitG1 srs (kzgZeroPoly S)) := by
+      P.pair desc (comm - kzgCommit srs (_root_.Lagrange.interpolate S id y))
+          (P.G₁.generator desc) =
+        P.pair desc π (kzgCommitG1 srs (_root_.Lagrange.nodal S id)) := by
   simp [kzgVerifyMulti]
 
 /-- Exact completeness for batch multi-point KZG openings (`f.natDegree ≤ d`, `S.card ≤ d`) under
@@ -534,44 +469,18 @@ theorem kzgVerifyMulti_openMulti (τ : ZMod (P.G₀.order desc))
     kzgVerifyMulti srs (kzgCommit srs f) S (fun z => f.eval z) (kzgOpenMulti srs f S) = true := by
   rw [kzgVerifyMulti_eq_true_iff]
   simp only [kzgOpenMulti]
-  have hIdeg : (kzgInterpPoly S (fun z => f.eval z)).natDegree ≤ d :=
-    kzgInterpPoly_natDegree_le S _ hS
-  have hZdeg : (kzgZeroPoly S).natDegree ≤ d := by
-    rw [kzgZeroPoly_natDegree]
+  have hIdeg := natDegree_interpolate_le S (fun z => f.eval z) hS
+  have hZdeg : (_root_.Lagrange.nodal S id).natDegree ≤ d := by
+    rw [_root_.Lagrange.natDegree_nodal]
     exact hS
-  have hQdeg : (kzgMultiQuotient f S).natDegree ≤ d :=
-    kzgMultiQuotient_natDegree_le hf hS
+  have hQdeg := kzgMultiQuotient_natDegree_le (S := S) hf
   rw [kzgCommit_setup hf, kzgCommit_setup hIdeg, kzgCommit_setup hQdeg, kzgCommitG1_setup hZdeg]
   rw [← sub_smul, pair_smul_generator_one, P.pair_smul_generator_smul_generator]
-  have heval : (kzgMultiQuotient f S).eval τ * (kzgZeroPoly S).eval τ =
-      f.eval τ - (kzgInterpPoly S (fun z => f.eval z)).eval τ := by
-    have hmul := congrArg (fun p => Polynomial.eval τ p) (kzgMultiQuotient_mul_zeroPoly f S)
+  have heval : (kzgMultiQuotient f S).eval τ * (_root_.Lagrange.nodal S id).eval τ =
+      f.eval τ - (_root_.Lagrange.interpolate S id (fun z => f.eval z)).eval τ := by
+    have hmul := congrArg (fun p => Polynomial.eval τ p) (kzgMultiQuotient_mul_nodal f S)
     simpa only [eval_mul, eval_sub] using hmul
   rw [heval]
-
-theorem kzgInterpPoly_singleton {F : Type*} [Field F] (z : F) (y : F → F) :
-    kzgInterpPoly ({z} : Finset F) y = C (y z) := by
-  classical
-  apply sub_eq_zero.mp
-  have hdeg1 : (kzgInterpPoly ({z} : Finset F) y - C (y z)).natDegree ≤ 0 := by
-    refine (natDegree_sub_le _ _).trans ?_
-    have h0 : (kzgInterpPoly ({z} : Finset F) y).natDegree ≤ 0 := by
-      by_cases hzero : kzgInterpPoly ({z} : Finset F) y = 0
-      · simp [hzero]
-      · have hlt : (kzgInterpPoly ({z} : Finset F) y).degree <
-            (({z} : Finset F).card : WithBot ℕ) := by
-          simpa only [kzgInterpPoly] using _root_.Lagrange.degree_interpolate_lt
-            (s := ({z} : Finset F)) (v := id) (r := y) (Function.injective_id.injOn)
-        rw [Polynomial.degree_eq_natDegree hzero, Finset.card_singleton] at hlt
-        have hn : (kzgInterpPoly ({z} : Finset F) y).natDegree < 1 :=
-          WithBot.coe_lt_coe.mp hlt
-        omega
-    simp [h0]
-  have hval : (kzgInterpPoly ({z} : Finset F) y - C (y z)).eval z = 0 := by
-    rw [eval_sub, kzgInterpPoly_eval _ _ (Finset.mem_singleton_self z), eval_C, sub_self]
-  have hct := Polynomial.eq_C_of_natDegree_eq_zero (Nat.eq_zero_of_le_zero hdeg1)
-  rw [hct, eval_C] at hval
-  rw [hct, hval, map_zero]
 
 /-- On a singleton set `{z}` under `KZGSRS.setup` (`1 ≤ d`), `kzgVerifyMulti` agrees identically
 with `kzgVerifySingle`. -/
@@ -580,44 +489,45 @@ theorem kzgVerifyMulti_singleton (τ : ZMod (P.G₀.order desc)) (hd : 1 ≤ d)
     (y : ZMod (P.G₀.order desc) → ZMod (P.G₀.order desc)) (π : P.G₀.Carrier desc) :
     let srs := KZGSRS.setup P desc d τ
     kzgVerifyMulti srs comm {z} y π = kzgVerifySingle srs comm z (y z) π := by
-  have hS : ({z} : Finset (ZMod (P.G₀.order desc))).card ≤ d := by simpa using hd
-  have hZ : kzgZeroPoly ({z} : Finset (ZMod (P.G₀.order desc))) = X - C z := by
-    simp [kzgZeroPoly]
-  have hZdeg : (kzgZeroPoly ({z} : Finset (ZMod (P.G₀.order desc)))).natDegree ≤ d := by
-    rw [kzgZeroPoly_natDegree]
-    exact hS
+  have hZ : _root_.Lagrange.nodal ({z} : Finset (ZMod (P.G₀.order desc))) id = X - C z := by
+    simp [_root_.Lagrange.nodal]
+  have hZdeg :
+      (_root_.Lagrange.nodal ({z} : Finset (ZMod (P.G₀.order desc))) id).natDegree ≤ d := by
+    rw [_root_.Lagrange.natDegree_nodal, Finset.card_singleton]
+    exact hd
   rw [Bool.eq_iff_iff, kzgVerifyMulti_eq_true_iff, kzgVerifySingle_eq_true_iff]
-  rw [kzgInterpPoly_singleton, kzgCommit_C, kzgCommitG1_setup hZdeg, hZ]
+  rw [_root_.Lagrange.interpolate_singleton, kzgCommit_C, kzgCommitG1_setup hZdeg, hZ]
   simp only [KZGSRS.setup, Fin.val_zero, pow_zero, one_smul, eval_sub, eval_X, eval_C, sub_smul]
 
-/-- Algebraic divisor trapdoor extraction for multi-point equivocation on subset `S` (`S.card ≤ d`):
-if two accepting batch openings `(y₁, π₁)` and `(y₂, π₂)` satisfy `(I₁).eval τ ≠ (I₂).eval τ`,
-then `(Z_S).eval τ ≠ 0` and
-`((I₂).eval τ - (I₁).eval τ)⁻¹ • (π₁ - π₂) = ((Z_S).eval τ)⁻¹ • g₀`. -/
-theorem extractDivisorTrapdoor_of_multiEquivocation (τ : ZMod (P.G₀.order desc))
+/-- Algebraic multi-point equivocation relation on subset `S` (`S.card ≤ d`): if two claimed
+evaluation maps `y₁, y₂` verify with proofs `π₁, π₂` for the same commitment `comm` under
+`KZGSRS.setup P desc d τ`, then
+`(Lagrange.nodal S id).eval τ • (π₁ - π₂) =
+  ((Lagrange.interpolate S id y₂ - Lagrange.interpolate S id y₁).eval τ) • P.G₀.generator desc`.
+In particular, if `(Lagrange.interpolate S id y₁).eval τ ≠ (Lagrange.interpolate S id y₂).eval τ`,
+this forces `(Lagrange.nodal S id).eval τ ≠ 0`. Unlike single-point
+`extractTrapdoor_of_equivocation`, for `#S ≥ 2` the right-hand scalar depends on the secret `τ`, so
+this relation is an algebraic exponent identity rather than trapdoor-free extraction. -/
+theorem kzgVerifyMulti_equivocation_relation (τ : ZMod (P.G₀.order desc))
     (comm : P.G₀.Carrier desc) (S : Finset (ZMod (P.G₀.order desc))) (hS : S.card ≤ d)
     (y₁ y₂ : ZMod (P.G₀.order desc) → ZMod (P.G₀.order desc)) (π₁ π₂ : P.G₀.Carrier desc)
-    (hne : (kzgInterpPoly S y₁).eval τ ≠ (kzgInterpPoly S y₂).eval τ)
     (hv₁ : kzgVerifyMulti (KZGSRS.setup P desc d τ) comm S y₁ π₁ = true)
     (hv₂ : kzgVerifyMulti (KZGSRS.setup P desc d τ) comm S y₂ π₂ = true) :
-    let srs := KZGSRS.setup P desc d τ
-    let δ := (kzgInterpPoly S y₂).eval τ - (kzgInterpPoly S y₁).eval τ
-    let w := δ⁻¹ • (π₁ - π₂)
-    (kzgZeroPoly S).eval τ ≠ 0 ∧
-      w = ((kzgZeroPoly S).eval τ)⁻¹ • P.G₀.generator desc ∧
-      P.pair desc w (kzgCommitG1 srs (kzgZeroPoly S)) = P.GT.generator desc := by
+    (_root_.Lagrange.nodal S id).eval τ • (π₁ - π₂) =
+      ((_root_.Lagrange.interpolate S id y₂ - _root_.Lagrange.interpolate S id y₁).eval τ) •
+        P.G₀.generator desc := by
   rw [kzgVerifyMulti_eq_true_iff] at hv₁ hv₂
-  have hI₁ : (kzgInterpPoly S y₁).natDegree ≤ d := kzgInterpPoly_natDegree_le S y₁ hS
-  have hI₂ : (kzgInterpPoly S y₂).natDegree ≤ d := kzgInterpPoly_natDegree_le S y₂ hS
-  have hZdeg : (kzgZeroPoly S).natDegree ≤ d := by
-    rw [kzgZeroPoly_natDegree]
+  have hI₁ := natDegree_interpolate_le S y₁ hS
+  have hI₂ := natDegree_interpolate_le S y₂ hS
+  have hZdeg : (_root_.Lagrange.nodal S id).natDegree ≤ d := by
+    rw [_root_.Lagrange.natDegree_nodal]
     exact hS
   rw [kzgCommit_setup hI₁, kzgCommitG1_setup hZdeg] at hv₁
   rw [kzgCommit_setup hI₂, kzgCommitG1_setup hZdeg] at hv₂
-  obtain ⟨ht, hw, hpair⟩ := pairing_extract_inverse_eq comm
-    ((kzgInterpPoly S y₁).eval τ) ((kzgInterpPoly S y₂).eval τ)
-    ((kzgZeroPoly S).eval τ) π₁ π₂ hne hv₁ hv₂
-  exact ⟨ht, hw, by simpa only [kzgCommitG1_setup hZdeg] using hpair⟩
+  simpa only [eval_sub] using pairing_sub_generator_eq comm
+    ((_root_.Lagrange.interpolate S id y₁).eval τ)
+    ((_root_.Lagrange.interpolate S id y₂).eval τ)
+    ((_root_.Lagrange.nodal S id).eval τ) π₁ π₂ hv₁ hv₂
 
 end MultiPoint
 

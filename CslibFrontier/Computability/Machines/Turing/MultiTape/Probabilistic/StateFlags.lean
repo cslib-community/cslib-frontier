@@ -121,7 +121,7 @@ theorem lastFlag (machine : MultiTapePTM k Bool State) (φ : Option State → Bo
     ComputableInSpace
       (fun p : List Bool × List Bool =>
         φ (machine.stepCoins p.1 (Cfg.init machine.initial p.2)).state)
-      (encPair encBits encBits) encBool fun p => (encPair encBits encBits p).length := by
+      (encProd encBits encBits) encBool fun p => (encProd encBits encBits p).length := by
   have hrun := of_inO (MultiTapePTM.computableInDegree_runClosedCoins (machine.flag φ)).inO_one
   have hrev := budget_comp_linear bitsReverse hrun
   have hbits : ComputableInSpace (fun l : List Bool => l) encBits (encList encBool)

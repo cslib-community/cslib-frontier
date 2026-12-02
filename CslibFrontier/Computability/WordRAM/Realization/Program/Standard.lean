@@ -113,13 +113,19 @@ private def standardInput {k l n : ℕ} (i : Fin k) : Fin (registers k l n) :=
 private def standardScratch {k l n : ℕ} (i : Fin (l + n + 1)) : Fin (registers k l n) :=
   Fin.natAdd 1 (Fin.natAdd k i)
 
-private theorem standardPlacement (k l n : ℕ) :
-    Function.Injective (standardInput (k := k) (l := l) (n := n)) ∧
-    Function.Injective (standardScratch (k := k) (l := l) (n := n)) ∧
-    (∀ i j, standardInput (l := l) (n := n) i ≠ standardScratch (k := k) j) ∧
-    (∀ j, standardScratch (k := k) (l := l) (n := n) j ≠ standardFrontier) ∧
-    (∀ i, standardInput (k := k) (l := l) (n := n) i ≠ standardFrontier) := by
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> fin_index [standardInput, standardScratch, standardFrontier]
+/-- Place input and scratch banks in disjoint registers, with a separate allocation frontier.
+This fixed placement serves both initialized programs and subroutines with prepared inputs. -/
+theorem exists_standardPlacement (k l n : ℕ) :
+    ∃ (r : ℕ) (frontier : Fin r) (input : Fin k ↪ Fin r) (scratch : Fin (l + n + 1) ↪ Fin r),
+      (∀ i j, input i ≠ scratch j) ∧ (∀ j, scratch j ≠ frontier) ∧
+        (∀ i, input i ≠ frontier) := by
+  have hi : Function.Injective (standardInput (k := k) (l := l) (n := n)) := by
+    fin_index [standardInput]
+  have ht : Function.Injective (standardScratch (k := k) (l := l) (n := n)) := by
+    fin_index [standardScratch]
+  refine ⟨registers k l n, standardFrontier, ⟨standardInput, hi⟩, ⟨standardScratch, ht⟩,
+    ?_, ?_, ?_⟩ <;> simp only [Function.Embedding.coeFn_mk] <;>
+      fin_index [standardInput, standardScratch, standardFrontier]
 
 namespace Realizes
 
@@ -150,11 +156,7 @@ theorem exists_standard_init_program_state_from_words
           n + 1 ≤ C * (memoryCost (p d) (Memory.State.init words) +
             work d (Memory.State.init words) + 1) + 1 := by
   obtain ⟨n, C, emit, he⟩ := h
-  let r := registers k l n
-  let frontier : Fin r := standardFrontier
-  let src : Fin k → Fin r := standardInput
-  let tmp : Fin (l + n + 1) → Fin r := standardScratch
-  obtain ⟨hsrc, htmp, hd, hf, hs⟩ := standardPlacement k l n
+  obtain ⟨r, frontier, src, tmp, hd, hf, hs⟩ := exists_standardPlacement k l n
   let code := Code.seq (inputPrefix frontier (tmp (Fin.last (l + n))) src)
     (emit frontier src tmp)
   let prog := code.program (tmp (Fin.castAdd (n + 1) i))
@@ -162,9 +164,9 @@ theorem exists_standard_init_program_state_from_words
     (fun j => tmp (Fin.castAdd (n + 1) j)), ?_⟩
   intro w d words hlayout hk hw hin hsafe hv
   obtain ⟨x, ex, hx, hm, hwords, _⟩ := inputPrefix_exec frontier (tmp (Fin.last (l + n)))
-    src words hsrc (hf _) (fun j => hd j _) hs hk hw hin
+    src words src.injective (hf _) (fun j => hd j _) hs hk hw hin
   have harg : x.regs ∘ src = input d := funext fun j => (hwords j).trans (hlayout j)
-  obtain ⟨y, ey, hmem, hout, _⟩ := (he frontier src tmp htmp hd hf hs).2 w d x hx harg
+  obtain ⟨y, ey, hmem, hout, _⟩ := (he frontier src tmp tmp.injective hd hf hs).2 w d x hx harg
     (hm.symm ▸ hsafe) (hm.symm ▸ hv)
   rw [hm] at ey hmem hout
   obtain ⟨steps, hsteps, erun⟩ := ex.seq ey
@@ -256,18 +258,14 @@ theorem exists_standard_basis_init_program_state_from_words
           n + 1 ≤ C * (memoryCost (p d) (Memory.State.init words) +
             work d (Memory.State.init words) + 1) + 1 := by
   obtain ⟨n, C, emit, he⟩ := h
-  let r := registers k l n
-  let frontier : Fin r := standardFrontier
-  let src : Fin k → Fin r := standardInput
-  let tmp : Fin (l + n + 1) → Fin r := standardScratch
-  obtain ⟨hsrc, htmp, hd, hf, hs⟩ := standardPlacement k l n
+  obtain ⟨r, frontier, src, tmp, hd, hf, hs⟩ := exists_standardPlacement k l n
   let code := Code.seq (inputPrefix frontier (tmp (Fin.last (l + n))) src)
     (emit frontier src tmp)
   let codeStd := code.mapSimulates .exactStandard
   let prog := codeStd.program (tmp (Fin.castAdd (n + 1) i))
   have hnw_exact : ¬code.ReadsWidth := by
     simp only [code, Code.ReadsWidth, not_or]
-    exact ⟨inputPrefix_not_readsWidth _ _ _, (he frontier src tmp htmp hd hf hs).1⟩
+    exact ⟨inputPrefix_not_readsWidth _ _ _, (he frontier src tmp tmp.injective hd hf hs).1⟩
   have hnw_std : ¬prog.ReadsWidth :=
     Code.not_readsWidth_program
       (fun h => hnw_exact (Code.readsWidth_of_mapSimulates .exactStandard h)) _
@@ -275,9 +273,9 @@ theorem exists_standard_basis_init_program_state_from_words
     (fun j => tmp (Fin.castAdd (n + 1) j)), ?_⟩
   intro w d words hlayout hk hw hin hsafe hv
   obtain ⟨x, ex, hx, hm, hwords, _⟩ := inputPrefix_exec frontier (tmp (Fin.last (l + n)))
-    src words hsrc (hf _) (fun j => hd j _) hs hk hw hin
+    src words src.injective (hf _) (fun j => hd j _) hs hk hw hin
   have harg : x.regs ∘ src = input d := funext fun j => (hwords j).trans (hlayout j)
-  obtain ⟨y, ey, hmem, hout, _⟩ := (he frontier src tmp htmp hd hf hs).2 w d x hx harg
+  obtain ⟨y, ey, hmem, hout, _⟩ := (he frontier src tmp tmp.injective hd hf hs).2 w d x hx harg
     (hm.symm ▸ hsafe) (hm.symm ▸ hv)
   rw [hm] at ey hmem hout
   obtain ⟨steps, hsteps, erun⟩ := ex.seq ey

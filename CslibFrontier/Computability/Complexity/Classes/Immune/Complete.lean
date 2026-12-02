@@ -87,7 +87,7 @@ private noncomputable def bermanTest (dA : Desc) (κ : ℕ → ℕ) (b : Bool) (
 
 private theorem computableInPolyTime_bermanTest (dA : Desc) {κ : ℕ → ℕ}
     (hκ : ComputableInPolyTime κ encUnary encUnary) (b : Bool) :
-    ComputableInPolyTime (bermanTest dA κ b) (encPair encBits encUnary) encBool := by
+    ComputableInPolyTime (bermanTest dA κ b) (encProd encBits encUnary) encBool := by
   unfold bermanTest simRun
   fun_prop
 
@@ -136,7 +136,7 @@ private theorem exists_infinite_subset_mem_P_of_reducible {A : Set (List Bool)}
     · -- a witness `m` is at most the length of `y`
       have htest : ComputableInPolyTime
           (fun q : List Bool × ℕ => decide (M ≤ q.2) && decide (f (pw q.2) = q.1))
-          (encPair encBits encUnary) encBool := by fun_prop
+          (encProd encBits encUnary) encBool := by fun_prop
       have hlist : ComputableInPolyTime (fun y : List Bool => List.range (y.length + 1))
           encBits (encList encUnary) := by fun_prop
       refine ⟨fun y => (List.range (y.length + 1)).any fun m => decide (M ≤ m) &&

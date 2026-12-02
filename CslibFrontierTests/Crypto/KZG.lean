@@ -19,18 +19,16 @@ import Mathlib.Tactic.NormNum.Prime
 # Concrete and Boundary Tests for KZG Polynomial Commitments
 
 Concrete `ZMod 11` pairing tests reusing `CslibFrontierTests.Crypto.PrimeFieldGroups.primeFields`:
-1. Single-point `kzgCommit`, `kzgOpenSingle`, `kzgVerifySingle` (both theorem-driven and kernel
-   `decide` evaluation), plus `Add`/`SMul` commitment and opening homomorphisms.
-2. Integration with `PolyCommitScheme` (`kzgScheme_evalComplete`, `kzgScheme_openValueCorrect`,
-   `kzgScheme_evaluationBindingExtract`).
-3. Batch multi-point opening on `S = {1, 3}` (`kzgVerifyMulti_openMulti`), singleton correspondence
-   (`kzgVerifyMulti_singleton`), and multi-point divisor trapdoor extraction.
-4. Equivocation `1`-SDH witness extraction (`extractTrapdoor_of_equivocation`) recovering
-   `(7 - 4)⁻¹ = 4 : ZMod 11`, plus negative checks for wrong evaluation, wrong proof, and
-   degree-bound violation (`f.natDegree > d`).
+1. Single-point concrete `kzgVerifySingle` evaluation via `decide`
+   (`kzgVerifySingle_concrete_decide`).
+2. Equivocation `1`-SDH witness extraction (`extractTrapdoor_of_equivocation`, tested by
+   `kzgExtractTrapdoor_equivocation_zmod11`) recovering `(7 - 4)⁻¹ = 4 : ZMod 11`.
+3. Negative and boundary checks for wrong evaluation (`kzgVerifySingle_wrong_value_false`),
+   wrong proof (`kzgVerifySingle_wrong_proof_false`), and degree-bound overflow
+   (`kzgCommit_degree_overflow_mismatch` with `f.natDegree > d`).
 -/
 
-@[expose] public section
+public section
 
 namespace CslibFrontierTests.Crypto.KZG
 
@@ -38,9 +36,11 @@ open Cslib Cslib.Crypto Cslib.Crypto.PrimeOrderGroupFamily Cslib.Crypto.Protocol
 open Cslib.Crypto.Protocols.KZG Polynomial Turing.MultiTapeTM
 open CslibFrontierTests.Crypto.PrimeFieldGroups
 
+/-- Encoded multiplication modulo `p` on binary representations. -/
 def kzgPairEncoded : PrimeDesc × List Bool × List Bool → List Bool
   | (p, x, y) => ((ofBits x * ofBits y) % p.val).bits
 
+/-- Toy prime-order symmetric pairing over `ZMod p` for concrete KZG tests. -/
 abbrev testPairing : PairingGroupFamily :=
   PairingGroupFamily.ofSmulGenerator primeFields primeFields.self primeFields.self
     (fun _ u v => u * v)
@@ -57,36 +57,20 @@ abbrev testPairing : PairingGroupFamily :=
           (Decoder.nat.computableInPolyTime.comp hp.snd'.snd'))
         (computableInPolyTime_val.comp hp.fst')).encoding_comp)
 
+/-- Test prime group parameter `p = 11`. -/
 abbrev d11 : PrimeDesc := ⟨11, by norm_num⟩
 
 local instance : Fact (Nat.Prime 11) := ⟨d11.property⟩
 
+/-- Honest degree-3 SRS over `ZMod 11` with trapdoor `τ = 7`. -/
 noncomputable def srs11 : KZGSRS testPairing d11 3 :=
   KZGSRS.setup testPairing d11 3 7
 
+/-- Explicit concrete SRS over `ZMod 11` matching `τ = 7`. -/
 def srs11Concrete : KZGSRS testPairing d11 3 where
   g0Pow := ![1, 7, 5, 2]
   g1Tau := 7
   g1Pow := ![1, 7, 5, 2]
-
-noncomputable def polyF : Polynomial (ZMod 11) :=
-  C 2 * X ^ 2 + C 3 * X + C 5
-
-noncomputable def polyG : Polynomial (ZMod 11) :=
-  X ^ 3 + C 2 * X + C 1
-
-private theorem polyF_deg : polyF.natDegree ≤ 3 := by
-  unfold polyF
-  compute_degree!
-
-private theorem polyG_deg : polyG.natDegree ≤ 3 := by
-  unfold polyG
-  compute_degree!
-
-theorem kzgVerifySingle_polyF_zmod11 :
-    kzgVerifySingle srs11 (kzgCommit srs11 polyF) 4 (polyF.eval 4)
-      (kzgOpenSingle srs11 polyF 4).proof = true :=
-  kzgVerifySingle_openSingle (P := testPairing) (desc := d11) (d := 3) 7 polyF_deg 4
 
 theorem kzgVerifySingle_concrete_decide :
     kzgVerifySingle srs11Concrete 3 4 5 3 = true := by
@@ -94,42 +78,6 @@ theorem kzgVerifySingle_concrete_decide :
   simp only [srs11Concrete, testPairing, PairingGroupFamily.ofSmulGenerator,
     bilinearOfSmulGenerator_apply, primeFields, self, smul_eq_mul, mul_one]
   decide
-
-theorem kzgCommit_homomorphism_zmod11 :
-    kzgCommit srs11 (polyF + polyG) = kzgCommit srs11 polyF + kzgCommit srs11 polyG ∧
-      kzgCommit srs11 ((5 : ZMod 11) • polyF) = (5 : ZMod 11) • kzgCommit srs11 polyF :=
-  ⟨kzgCommit_add srs11 polyF polyG, kzgCommit_smul srs11 5 polyF⟩
-
-theorem kzgOpenSingle_homomorphism_zmod11 :
-    (kzgOpenSingle srs11 (polyF + polyG) 4).proof =
-        (kzgOpenSingle srs11 polyF 4).proof + (kzgOpenSingle srs11 polyG 4).proof ∧
-      (kzgOpenSingle srs11 ((5 : ZMod 11) • polyF) 4).proof =
-        (5 : ZMod 11) • (kzgOpenSingle srs11 polyF 4).proof :=
-  ⟨kzgOpenSingle_add_proof srs11 polyF polyG 4, kzgOpenSingle_smul_proof srs11 5 polyF 4⟩
-
-theorem kzgScheme_properties_zmod11 :
-    (kzgScheme srs11).EvalComplete ∧
-      (kzgScheme srs11).OpenValueCorrect ∧
-      (kzgScheme srs11).EvaluationBindingExtract
-        (fun (w : ZMod 11 × ZMod 11) => (7 : ZMod 11) ≠ w.fst ∧ w.snd = (7 - w.fst)⁻¹)
-        (fun _ z y₁ π₁ y₂ π₂ => (z, kzgExtractTrapdoor y₁ π₁ y₂ π₂)) := by
-  refine ⟨kzgScheme_evalComplete (P := testPairing) (desc := d11) (d := 3) 7,
-    kzgScheme_openValueCorrect srs11, ?_⟩
-  simpa [srs11, testPairing, primeFields] using
-    kzgScheme_evaluationBindingExtract (P := testPairing) (desc := d11) (d := 3) 7
-
-theorem kzgVerifyMulti_batch_zmod11 :
-    kzgVerifyMulti srs11 (kzgCommit srs11 polyG) ({1, 3} : Finset (ZMod 11))
-      (fun z => polyG.eval z) (kzgOpenMulti srs11 polyG {1, 3}) = true :=
-  kzgVerifyMulti_openMulti (P := testPairing) (desc := d11) (d := 3) 7 polyG_deg (by decide)
-
-theorem kzgVerifyMulti_singleton_zmod11 :
-    kzgVerifyMulti srs11 (kzgCommit srs11 polyF) {4} (fun z => polyF.eval z)
-        (kzgOpenSingle srs11 polyF 4).proof =
-      kzgVerifySingle srs11 (kzgCommit srs11 polyF) 4 (polyF.eval 4)
-        (kzgOpenSingle srs11 polyF 4).proof :=
-  kzgVerifyMulti_singleton (P := testPairing) (desc := d11) (d := 3) 7 (by decide)
-    (kzgCommit srs11 polyF) 4 (fun z => polyF.eval z) (kzgOpenSingle srs11 polyF 4).proof
 
 theorem kzgExtractTrapdoor_equivocation_zmod11 :
     let w := kzgExtractTrapdoor (P := testPairing) (desc := d11) 5 3 8 2

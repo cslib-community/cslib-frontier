@@ -102,15 +102,12 @@ theorem sum_length_pairInc_col (hJ : 0 < J) (h : ℕ) :
 
 /-! ### Degrees -/
 
-/-- **The degree of a test group**: at most `(a / J + 1) S` for `a` tests, if every scope has at
-most `S` variables. -/
-theorem length_rowPorts_le (hJ : 0 < J) (g : ℕ) {S : ℕ}
+/-- Total incidences on a test-group row before choosing the subset in each pair. This bounds
+both the number of row ports and the exponent in the time to evaluate its descriptor. -/
+theorem sum_length_pairInc_row_le (hJ : 0 < J) (g : ℕ) {S : ℕ}
     (hS : ∀ eq ∈ sys, (equationVars eq).length ≤ S) :
-    (rowPorts J sys d g).length ≤ (sys.length / J + 1) * S := by
-  rw [length_rowPorts]
-  calc ∑ h ∈ range J, width J sys d g h ≤ ∑ h ∈ range J, (pairInc J sys g h).length :=
-        Finset.sum_le_sum fun h _ => width_le g h
-    _ = ((List.residueClass J sys.length g).map fun i =>
+    ∑ h ∈ range J, (pairInc J sys g h).length ≤ (sys.length / J + 1) * S := by
+  calc ∑ h ∈ range J, (pairInc J sys g h).length = ((List.residueClass J sys.length g).map fun i =>
           (equationVars (sys.getD i [])).length).sum :=
         sum_length_pairInc_row hJ g
     _ ≤ (List.residueClass J sys.length g).length * S := by
@@ -121,6 +118,16 @@ theorem length_rowPorts_le (hJ : 0 < J) (g : ℕ) {S : ℕ}
         exact hS _ (List.getElem_mem hi')
     _ ≤ (sys.length / J + 1) * S :=
         Nat.mul_le_mul_right _ (List.length_residueClass_le J sys.length g)
+
+/-- **The degree of a test group**: at most `(a / J + 1) S` for `a` tests, if every scope has at
+most `S` variables. -/
+theorem length_rowPorts_le (hJ : 0 < J) (g : ℕ) {S : ℕ}
+    (hS : ∀ eq ∈ sys, (equationVars eq).length ≤ S) :
+    (rowPorts J sys d g).length ≤ (sys.length / J + 1) * S := by
+  rw [length_rowPorts]
+  calc ∑ h ∈ range J, width J sys d g h ≤ ∑ h ∈ range J, (pairInc J sys g h).length :=
+        Finset.sum_le_sum fun h _ => width_le g h
+    _ ≤ _ := sum_length_pairInc_row_le hJ g hS
 
 /-- The number of scopes containing a variable, as a sum over the tests. -/
 theorem varDegree_eq_sum (v : ℕ) :

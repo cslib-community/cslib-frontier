@@ -10,21 +10,22 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import Mathlib.Analysis.Calculus.Deriv.MeanValue
+import Mathlib.Analysis.Calculus.Deriv.Pow
 import Mathlib.Analysis.Complex.Exponential
-import Mathlib.Analysis.SpecialFunctions.Exponential
+import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 
 /-!
 # Polynomial bounds on the real exponential
 
-Two Taylor-type bounds on the real exponential for nonnegative arguments. They are the scalar
-inequalities behind multiplicative Chernoff bounds and the Johnson–Lindenstrauss lemma.
+Two Taylor-type bounds on the real exponential. They are the scalar inequalities behind
+multiplicative Chernoff bounds and the Johnson–Lindenstrauss lemma.
 
 * `exp (-x) ≤ 1 - x + x² / 2` (`Real.exp_neg_le_one_sub_add_sq_div_two`): multiply by
   `exp x ≥ 1 + x + x² / 2`.
-* `1 + x ≤ exp (x - x² / 2 + x³ / 3)` (`Real.one_add_le_exp_sub_sq_div_two_add_cube_div_three`),
-  equivalently `log (1 + x) ≤ x - x² / 2 + x³ / 3`. The exponent `v` is nonnegative. The degree-four
-  Taylor polynomial `1 + v + v² / 2 + v³ / 6 + v⁴ / 24` is at most `exp v` and already dominates
-  `1 + x`, by an explicit sum of nonnegative terms.
+* `1 + x ≤ exp (x - x² / 2 + x³ / 3)` (`Real.one_add_le_exp_sub_sq_div_two_add_cube_div_three`)
+  for every real `x`, equivalently `log (1 + x) ≤ x - x² / 2 + x³ / 3` for `-1 < x`: the radial
+  product `(1 + x t) exp (-(x t - (x t)² / 2 + (x t)³ / 3))` has nonpositive derivative on `[0, 1]`.
 
 `CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpLogQuadratic` has the weaker
 `Real.exp_neg_le_one_sub_add_sq`, `exp (-y) ≤ 1 - y + y²`, valid for all `-1 ≤ y`.
@@ -36,7 +37,7 @@ A tail bound `c exp (-(a n))` with `c ≤ K` is at most `δ` once `n ≥ log (K 
 
 * `Real.exp_neg_le_one_sub_add_sq_div_two`: `exp (-x) ≤ 1 - x + x² / 2` for `0 ≤ x`.
 * `Real.one_add_le_exp_sub_sq_div_two_add_cube_div_three`: `1 + x ≤ exp (x - x² / 2 + x³ / 3)` for
-  `0 ≤ x`.
+  every real `x`.
 * `Real.exp_neg_two_le_one_third`: `exp (-2) ≤ 1 / 3`.
 * `Real.two_pow_le_exp`: `2 ^ n ≤ exp n`.
 * `Real.exp_le_half_pow`: `exp x ≤ (1 / 2) ^ n` for `x ≤ -n`.
@@ -58,21 +59,37 @@ theorem exp_neg_le_one_sub_add_sq_div_two {x : ℝ} (hx : 0 ≤ x) :
   nlinarith [sq_nonneg x, exp_pos x,
     mul_le_mul_of_nonneg_left hq (show (0 : ℝ) ≤ 1 - x + x ^ 2 / 2 by nlinarith)]
 
-/-- `1 + x ≤ exp (x - x² / 2 + x³ / 3)` for `0 ≤ x`; equivalently
-`log (1 + x) ≤ x - x² / 2 + x³ / 3`. -/
-theorem one_add_le_exp_sub_sq_div_two_add_cube_div_three {x : ℝ} (hx : 0 ≤ x) :
+/-- `1 + x ≤ exp (x - x² / 2 + x³ / 3)` for every real `x`; equivalently
+`log (1 + x) ≤ x - x² / 2 + x³ / 3` for `-1 < x`. Proved by showing
+`f t = (1 + x * t) * exp (-(x * t - (x * t) ^ 2 / 2 + (x * t) ^ 3 / 3))` is antitone on `[0, 1]`
+since `f'(t) = -(x ^ 4 * t ^ 3) * exp (...) ≤ 0`. -/
+theorem one_add_le_exp_sub_sq_div_two_add_cube_div_three (x : ℝ) :
     1 + x ≤ exp (x - x ^ 2 / 2 + x ^ 3 / 3) := by
-  have hv0 : 0 ≤ x - x ^ 2 / 2 + x ^ 3 / 3 := by nlinarith [sq_nonneg (x - 3 / 4), sq_nonneg x]
-  have h := sum_le_exp_of_nonneg hv0 4
-  simp only [Finset.sum_range_succ, Finset.sum_range_zero, Nat.factorial] at h
-  norm_num at h
-  refine le_trans ?_ h
-  -- `1296 (v + v² / 2 + v³ / 6 + v⁴ / 24 - x)` is a sum of nonnegative terms of degree at most 12.
-  have h1 : 0 ≤ x ^ 7 * (x - 9 / 4) ^ 2 := by positivity
-  have h2 : 0 ≤ x ^ 5 * (x - 1) ^ 2 := by positivity
-  have h3 : 0 ≤ x ^ 5 := by positivity
-  have h4 : 0 ≤ x ^ 4 := by positivity
-  linarith
+  let f : ℝ → ℝ := fun t =>
+    (1 + x * t) * exp (-(x * t - (x * t) ^ 2 / 2 + (x * t) ^ 3 / 3))
+  have hderiv : ∀ t : ℝ,
+      HasDerivAt f (-(x ^ 4 * t ^ 3) * exp (-(x * t - (x * t) ^ 2 / 2 + (x * t) ^ 3 / 3))) t :=
+    fun t => by
+      have hxt : HasDerivAt (fun s => x * s) x t := by
+        simpa only [mul_one] using (hasDerivAt_id' t).const_mul x
+      have h1 : HasDerivAt (fun s => 1 + x * s) x t := hxt.const_add 1
+      have hpoly : HasDerivAt (fun s => -(x * s - (x * s) ^ 2 / 2 + (x * s) ^ 3 / 3))
+          (-(x - x ^ 2 * t + x ^ 3 * t ^ 2)) t :=
+        ((hxt.sub ((hxt.pow 2).div_const 2)).add ((hxt.pow 3).div_const 3)).neg.congr_deriv
+          (by ring)
+      exact (h1.mul hpoly.exp).congr_deriv (by ring)
+  have hle : f 1 ≤ f 0 :=
+    antitoneOn_of_hasDerivWithinAt_nonpos (convex_Icc 0 1)
+      (fun t _ => (hderiv t).continuousAt.continuousWithinAt)
+      (fun t _ => (hderiv t).hasDerivWithinAt)
+      (fun t ht => by
+        rw [interior_Icc] at ht
+        have ht0 : 0 ≤ t := ht.1.le
+        exact mul_nonpos_of_nonpos_of_nonneg (neg_nonpos.mpr (by positivity)) (exp_pos _).le)
+      ⟨le_rfl, zero_le_one⟩ ⟨zero_le_one, le_rfl⟩ zero_le_one
+  simp only [f, mul_one, mul_zero, zero_pow, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true,
+    zero_div, sub_zero, add_zero, neg_zero, exp_zero] at hle
+  rwa [exp_neg, ← div_eq_mul_inv, div_le_one (exp_pos _)] at hle
 
 /-- `exp (-2) ≤ 1 / 3`. -/
 theorem exp_neg_two_le_one_third : exp (-2) ≤ 1 / 3 := by

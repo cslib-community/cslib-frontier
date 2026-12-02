@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.Quantum.OneTimePad
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.Holevo
 import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
+import CslibFrontier.Foundations.Quantum.DensityMatrix.Product
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.PMF.ToReal
 
@@ -154,13 +155,6 @@ private theorem mul_single_one_mul_apply {α β γ δ : Type*} [Fintype β] [Fin
       (fun x _ hx => by simp [Ne.symm hx]) (by simp),
     single_apply_same, mul_one]
 
-private theorem isDensityMatrix_kronecker {ι κ : Type*} [Fintype ι] [Fintype κ]
-    {A : Matrix ι ι ℂ} {B : Matrix κ κ ℂ}
-    (hA : IsDensityMatrix A) (hB : IsDensityMatrix B) :
-    IsDensityMatrix (A ⊗ₖ B) :=
-  ⟨hA.posSemidef.kronecker hB.posSemidef, by
-    rw [trace_kronecker, hA.trace_eq_one, hB.trace_eq_one, mul_one]⟩
-
 private theorem vonNeumannEntropy_conj_unitary_kronecker {ι κ : Type*} [Fintype ι] [DecidableEq ι]
     [Fintype κ] [DecidableEq κ] (U : unitaryGroup (ι × κ) ℂ) {A : Matrix ι ι ℂ} {B : Matrix κ κ ℂ}
     (hA : IsDensityMatrix A) (hB : IsDensityMatrix B) :
@@ -168,7 +162,7 @@ private theorem vonNeumannEntropy_conj_unitary_kronecker {ι κ : Type*} [Fintyp
         (U : Matrix (ι × κ) (ι × κ) ℂ)ᴴ) =
       vonNeumannEntropy A + vonNeumannEntropy B := by
   rw [vonNeumannEntropy_conj_isometry ((mem_unitaryGroup_iff').mp U.property)
-      (isDensityMatrix_kronecker hA hB).posSemidef.isHermitian,
+      (hA.kronecker hB).posSemidef.isHermitian,
     vonNeumannEntropy_kronecker hA hB]
 
 /-- **Quantum Shannon lower bound for classical basis messages**
@@ -184,7 +178,7 @@ theorem logb_card_le_entropy_of_basis [Nonempty ι]
   have hket_dens : IsDensityMatrix (pureState (ket x₀)) := isDensityMatrix_pureState (norm_ket x₀)
   have hupper : vonNeumannEntropy ρ₀ - vonNeumannEntropy ρa ≤ entropy p := by
     have hle := holevoInformation_le_entropy p fun k =>
-      (isDensityMatrix_kronecker hket_dens h.ancilla_density).conj_unitary (U k).property
+      (hket_dens.kronecker h.ancilla_density).conj_unitary (U k).property
     have hx₀ : ∑ k, (p k).toReal • ((U k : Matrix (ι × κ) (ι × κ) ℂ) *
         (pureState (ket x₀) ⊗ₖ ρa) * (U k : Matrix (ι × κ) (ι × κ) ℂ)ᴴ) = ρ₀ :=
       h.encryptAvg_eq (ket x₀) ⟨x₀, rfl⟩
@@ -214,7 +208,7 @@ theorem logb_card_le_entropy_of_basis [Nonempty ι]
       smul_eq_mul, inv_mul_cancel_left₀ hcard_ne]
   have hlower : Real.logb 2 (Fintype.card ι) + vonNeumannEntropy ρa ≤ vonNeumannEntropy ρ₀ := by
     have hnn := holevoInformation_nonneg p fun k =>
-      (isDensityMatrix_kronecker hπ_dens h.ancilla_density).conj_unitary (U k).property
+      (hπ_dens.kronecker h.ancilla_density).conj_unitary (U k).property
     have hπ_sum_avg : ∑ k, (p k).toReal • ((U k : Matrix (ι × κ) (ι × κ) ℂ) *
         (π ⊗ₖ ρa) * (U k : Matrix (ι × κ) (ι × κ) ℂ)ᴴ) = ρ₀ := hπ_avg
     rw [holevoInformation, hπ_sum_avg] at hnn

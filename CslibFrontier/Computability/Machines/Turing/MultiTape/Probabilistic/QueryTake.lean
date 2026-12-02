@@ -20,7 +20,7 @@ import CslibFrontier.Tactic.SuppCases
 # Fair-bit and bounded-prefix oracle query machines
 
 `coinMachine` emits a single fair bit in one step. `queryTakePTM op` realizes the primitive
-bounded-prefix oracle call on an encoded pair `encPair encBits encUnary (q, limit)`: it undelimits
+bounded-prefix oracle call on an encoded pair `encProd encBits encUnary (q, limit)`: it undelimits
 `q` into channel `op`'s query buffer, submits the query once, copies at most `limit` reply bits
 while scanning the unary limit, and rewinds the input head.
 
@@ -31,8 +31,8 @@ while scanning the unary limit, and rewinds the input head.
 
 ## Main results
 
-* `Turing.MultiTapePTM.computesTidily_coinMachine`: tidy specification of `coinMachine`.
-* `Turing.MultiTapePTM.computesTidily_queryTakePTM`: tidy specification of `queryTakePTM`.
+* `Turing.MultiTapePTM.runsWords_coinMachine`: the word emitted for a sampled bit.
+* `Turing.MultiTapePTM.runsWords_queryTakePTM`: the prefix emitted for an oracle reply.
 
 ## References
 
@@ -58,15 +58,15 @@ def coinMachine : MultiTapePTM 0 Bool Unit Operation where
     { inputTape := 0, workTapes := Fin.elim0, output := some bit, state := none }
     (fun _ => none) (fun _ => 0)
 
-/-- `coinMachine` tidily computes `encBool <$> sample (uniform Bool)` in `1` step. -/
-theorem computesTidily_coinMachine (x : List Bool) :
-    (coinMachine (Operation := Operation)).ComputesTidily x 1
-      (encBool <$> ProbOracleComp.sample (ProbComp.uniform Bool)) := by
-  intro out₀ OracleState oracle s cfg htapes hbuf
+/-- In one step, `coinMachine` appends the encoding of a uniformly sampled bit. -/
+theorem runsWords_coinMachine (x out₀ : List Bool) :
+    (coinMachine (Operation := Operation)).RunsWords x (fun _ => []) out₀ 1
+      (ProbOracleComp.sample (ProbComp.uniform Bool)) (fun _ _ => []) encBool := by
+  intro OracleState oracle s cfg htapes hbuf
   have hs : cfg.tapes.state = some () := by rw [htapes]; rfl
   dsimp only [runOracleConfigFrom, runConfigFrom]
   simp only [MultiTapeMachine.runConfigFrom, hs, coinMachine, bind_map_left,
-    ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, ProbOracleComp.runWith_map,
+    ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure,
     run_interpret_sample_uniform_bool, PMF.bind_map, PMF.map_bind, PMF.pure_map, PMF.map_comp,
     Function.comp_def]
   constructor
@@ -349,21 +349,21 @@ theorem run_delimit (x : List Bool)
 
 end QueryTakeCore
 
-/-- `queryTakePTM op` tidily computes `List.take limit <$> query (op, q)` on
-`encPair encBits encUnary (q, limit)` in `4 * q.length + 2 * limit + 6` steps. -/
-theorem computesTidily_queryTakePTM (op : Operation) (q : List Bool) (limit : ℕ) :
-    (queryTakePTM op).ComputesTidily (encPair encBits encUnary (q, limit))
-      (4 * q.length + 2 * limit + 6)
-      (List.take limit <$> ProbOracleComp.query (op, q)) := by
-  let x := encPair encBits encUnary (q, limit)
+/-- In `4 * q.length + 2 * limit + 6` steps, `queryTakePTM op` queries `(op, q)`
+and appends `answer.take limit` to the output tape. -/
+theorem runsWords_queryTakePTM (op : Operation) (q : List Bool) (limit : ℕ) (out₀ : List Bool) :
+    (queryTakePTM op).RunsWords (encProd encBits encUnary (q, limit)) (fun _ => []) out₀
+      (4 * q.length + 2 * limit + 6) (ProbOracleComp.query (op, q)) (fun _ _ => [])
+      (List.take limit) := by
+  let x := encProd encBits encUnary (q, limit)
   have hx : x = delimit q ++ List.replicate limit true := by
-    simp [x, encPair_apply, encBits_apply, encUnary_apply]
+    simp [x, encProd_apply, encBits_apply, encUnary_apply]
   have hxlen : x.length = 2 * q.length + 1 + limit := by simp [hx]
   let t₁ := 2 * q.length + 2
   let t₂ := limit + 1
   let tCore := t₁ + t₂
   let tRew := 2 * q.length + limit + 3
-  intro out₀ OracleState oracle s cfg htapes hbuf
+  intro OracleState oracle s cfg htapes hbuf
   let cfg₀ : Config 0 Bool QueryTakeState Operation x :=
     QueryTakeCore.config x (some .marker) 0 (Nat.zero_le _) out₀ cfg.channels
   have hcfg : cfg = Sequential.left (ofDeterministic (MultiTapeTM.rewindInput Bool)) cfg₀ := by
@@ -432,10 +432,10 @@ theorem computesTidily_queryTakePTM (op : Operation) (q : List Bool) (limit : �
       oracle cfg₀ tCore tRew s hhalt₁ hhalt₂,
     hcore]
   constructor
-  · simp only [PMF.bind_map, PMF.map_bind, PMF.map_comp, Function.comp_def,
+  · simp only [PMF.bind_map, PMF.map_bind, Function.comp_def,
       run_interpret_runOracleConfigFrom_ofDeterministic, hrew, PMF.pure_map,
-      ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, Sequential.right, Cfg.mapState,
-      wordsCfg_state, Option.map_none, id_eq]
+      ProbOracleComp.runWith_query, Sequential.right, Cfg.mapState,
+      wordsCfg_state, Option.map_none]
     rfl
   · rintro ⟨finalCfg, finalState⟩ hfinal other
     supp_cases hfinal [run_interpret_runOracleConfigFrom_ofDeterministic, hrew]

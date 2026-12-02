@@ -10,11 +10,7 @@ module
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Native
 import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.GuardPolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -31,7 +27,7 @@ public section
 namespace Cslib.Complexity.CSP.EdgeSolver.Program
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Turing.MultiTapeTM
-open scoped Cslib.Complexity.CSP.EdgeForest
+open scoped Cslib.Complexity.CSP.EdgeAugmenting.PolyTime Cslib.Complexity.CSP.EdgeForest
 
 private def start (input : EdgeForest.Input) : State :=
   ⟨input, [], (CSP.occurrences input.body).length + 1, none⟩
@@ -41,12 +37,11 @@ private def loop (input : EdgeForest.Input) (state : State) : State :=
 private def output (state : State) : Option (List Bool) :=
   if state.frames.isEmpty then state.status.elim none id else none
 
-attribute [local fun_prop] EdgeAugmenting.poly_records EdgeAugmenting.poly_validWith
-
+@[local fun_prop]
 private theorem poly_guard : ComputableInPolyTime inputGuard EdgeForest.encInput encBool := by
   polytime [inputGuard]
 
-attribute [local fun_prop] poly_guard computableInPolyTime_step
+attribute [local fun_prop] computableInPolyTime_step
 
 private theorem poly_start : ComputableInPolyTime start EdgeForest.encInput encState := by
   polytime [start]
@@ -56,13 +51,12 @@ private theorem poly_clock : ComputableInPolyTime clock EdgeForest.encInput encU
 
 private theorem poly_loop : ComputableInPolyTime
     (fun p : EdgeForest.Input × State => loop p.1 p.2)
-    (encPair EdgeForest.encInput encState) encState := by
+    (encProd EdgeForest.encInput encState) encState := by
   polytime [loop]
 
 private theorem poly_output : ComputableInPolyTime output encState
     (encOption (encList encBool)) := by
-  unfold output
-  exact ComputableInPolyTime.ite' (by fun_prop) (by fun_prop) (by fun_prop)
+  fun_prop [output]
 
 private theorem start_good (input : EdgeForest.Input) (h : inputGuard input = true) :
     StateGood input.body (defects (EdgeAugmenting.labeling input.body input.labels)).card
@@ -87,22 +81,21 @@ private theorem loop_states (input : EdgeForest.Input) (n : ℕ) :
 /-- The complete guarded one-improvement solver is ordinary native polynomial-time on all
 raw explicit-table inputs. The proof constructs its full model checks, actual stack bound and
 list-funded unary clock internally; no optimizer, rank or runtime certificate is input. -/
+@[scoped fun_prop]
 theorem computableInPolyTime_safeImprove : ComputableInPolyTime safeImprove EdgeForest.encInput
     (encOption (encList encBool)) := by
-  have hb := computableInPolyTime_stateBudget.comp
-    EdgeForest.encInput_body_deg.computableInPolyTime
+  have hb : ComputableInPolyTime (fun input : EdgeForest.Input => stateBudget input.body)
+      EdgeForest.encInput encUnary :=
+    computableInPolyTime_stateBudget.comp (by fun_prop)
   have hbudget : PolyBounded (fun input => (EdgeForest.encInput input).length)
       (fun input => stateBudget input.body + (encState (start input)).length) := by
-    have hb' : PolyBounded (fun input => (EdgeForest.encInput input).length)
-        (fun input => stateBudget input.body) := by
-      simpa only [encUnary_apply, List.length_replicate, Function.comp_def] using
-        hb.polyBounded_length
-    exact hb'.add poly_start.polyBounded_length
+    have := poly_start
+    growth_poly
   have hiter : ComputableInPolyTime (fun input => (loop input)^[clock input] (start input))
-      EdgeForest.encInput encState := (ComputableInPolyTime.iterateWith
-      (ComputableInPolyTime.id' (encIn := EdgeForest.encInput)) poly_clock
-      poly_start poly_loop hbudget (fun input n _ => loop_states input n))
-  have hresult := poly_guard.ite' (poly_output.comp hiter) (ComputableInPolyTime.const none)
+      EdgeForest.encInput encState :=
+    ComputableInPolyTime.iterateWith .id' poly_clock poly_start poly_loop hbudget
+      fun input n _ => loop_states input n
+  have hresult := poly_guard.ite' (poly_output.comp hiter) (.const none)
   apply hresult.of_enc_eq
   intro input
   by_cases hg : inputGuard input = true
@@ -113,10 +106,7 @@ theorem computableInPolyTime_safeImprove : ComputableInPolyTime safeImprove Edge
       (⟨input, [], (CSP.occurrences input.body).length + 1, none⟩ : State) = final
     dsimp only
     apply congrArg (encOption (encList encBool))
-    by_cases hf : final.frames.isEmpty = true
-    · simp only [hf, ↓reduceIte]
-      cases final.status <;> rfl
-    · simp only [hf, Bool.false_eq_true, ↓reduceIte]
+    cases final.frames.isEmpty <;> [rfl; cases final.status <;> rfl]
   · simp [safeImprove, hg]
 
 end Cslib.Complexity.CSP.EdgeSolver.Program

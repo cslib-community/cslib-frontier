@@ -426,7 +426,7 @@ theorem exists_compactTimeLayer_of_mem_RL (h : A ∈ RL enc) :
 /-- Port queries `(a, u, p)` of a `Cslib.Complexity.PairedTimeLayerFamily`: the instance `a` under
 `enc`, framed, then the vertex `u`, framed, and the port `p`, both in binary. -/
 abbrev encPortQuery {α : Type} (enc : α ↪ List Bool) : α × ℕ × ℕ ↪ List Bool :=
-  encPair enc (encPair encNat encNat)
+  encProd enc (encProd encNat encNat)
 
 /-- A Turing-machine-independent family of polynomial-size strict-upper-triangular substochastic
 matrices over `ℝ` indexed by `a : α` (under encoding `enc`), equipped with bounded-degree paired
@@ -522,18 +522,18 @@ structure PairedTimeLayerFamily {α : Type} (enc : α ↪ List Bool) where
   computableInLogSpace_startNat : ComputableInLogSpace startNat enc encNat
   /-- Deterministic logarithmic-space computability of `acceptBool`. -/
   computableInLogSpace_acceptBool :
-    ComputableInLogSpace (fun (a, u) => acceptBool a u) (encPair enc encNat) encBool
+    ComputableInLogSpace (fun (a, u) => acceptBool a u) (encProd enc encNat) encBool
   /-- Deterministic logarithmic-space computability of `outCount`. -/
   computableInLogSpace_outCount :
     ComputableInLogSpace (fun (a, u, p) => outCount a u p) (encPortQuery enc) encNat
   /-- Deterministic logarithmic-space computability of `outPortNat`. -/
   computableInLogSpace_outPortNat :
     ComputableInLogSpace (fun (a, u, p) => outPortNat a u p)
-      (encPortQuery enc) (encOption (encPair encNat encNat))
+      (encPortQuery enc) (encOption (encProd encNat encNat))
   /-- Deterministic logarithmic-space computability of `inPortNat`. -/
   computableInLogSpace_inPortNat :
     ComputableInLogSpace (fun (a, v, q) => inPortNat a v q)
-      (encPortQuery enc) (encOption (encPair encNat encNat))
+      (encPortQuery enc) (encOption (encProd encNat encNat))
 
 namespace PairedTimeLayerFamily
 
@@ -618,9 +618,9 @@ noncomputable def PairedTimeLayerFamily.ofMachine {k : ℕ} {State : Type} [Fint
       (vertexBound (k := k) (radix D (enc a).length))).symm
       (toLex (0, compactStart M c (hs a)))
   have hmap2 : ComputableInLogSpace (fun x : α × ℕ => (enc x.1, x.2))
-      (encPair enc encNat) (encPair encBits encNat) := by fun_prop
+      (encProd enc encNat) (encProd encBits encNat) := by fun_prop
   have hmap3 : ComputableInLogSpace (fun x : α × ℕ × ℕ => (enc x.1, x.2))
-      (encPortQuery enc) (encPair encBits (encPair encNat encNat)) := by fun_prop
+      (encPortQuery enc) (encProd encBits (encProd encNat encNat)) := by fun_prop
   { dIn := inPortBound M
     dIn_pos := inPortBound_pos M
     dimExp := D * Fintype.card (Register k) + d + 2

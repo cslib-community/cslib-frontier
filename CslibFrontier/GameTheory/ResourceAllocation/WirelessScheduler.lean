@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.ResourceAllocation.NUMTrajectoryExistence
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
+import CslibFrontier.Foundations.Topology.NonnegSumCompact
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.List.Sort
 import Mathlib.Tactic.FieldSimp
@@ -99,20 +100,8 @@ namespace Cslib.GameTheory
 /-! ### Part 1: Wireless Max-Weight trajectory existence, uniqueness, and Cesàro optimality -/
 
 theorem isCompact_isScheduleDist {S : Type*} [Fintype S] :
-    IsCompact {f : S → ℝ | IsScheduleDist f} := by
-  have hsub : {f : S → ℝ | IsScheduleDist f} ⊆ Set.pi Set.univ fun _ : S => Icc (0 : ℝ) 1 :=
-    fun f hf s _ => ⟨hf.1 s, (Finset.single_le_sum (fun s' _ => hf.1 s') (Finset.mem_univ s)).trans
-      hf.2⟩
-  have h1 : IsClosed {f : S → ℝ | ∀ s, 0 ≤ f s} := by
-    simpa only [Set.ofPred_forall] using
-      isClosed_iInter fun s => isClosed_le continuous_const (continuous_apply s)
-  have h2 : IsClosed {f : S → ℝ | ∑ s, f s ≤ 1} :=
-    isClosed_le (continuous_finsetSum _ fun s _ => continuous_apply s) continuous_const
-  have heq : {f : S → ℝ | IsScheduleDist f} =
-      {f : S → ℝ | ∀ s, 0 ≤ f s} ∩ {f : S → ℝ | ∑ s, f s ≤ 1} := by
-    ext f; rfl
-  rw [heq]
-  exact (isCompact_univ_pi fun _ => isCompact_Icc).of_isClosed_subset (h1.inter h2) hsub
+    IsCompact {f : S → ℝ | IsScheduleDist f} :=
+  isCompact_nonneg_sum_le 1
 
 theorem convex_isScheduleDist {S : Type*} [Fintype S] :
     Convex ℝ {f : S → ℝ | IsScheduleDist f} := by

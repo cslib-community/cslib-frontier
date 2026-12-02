@@ -500,11 +500,11 @@ private theorem isPPTOn_relabelMessage {γ : Type} {input : γ ↪ List Bool} {G
       keyWidth (G x).distinctVertices.length) input encUnary := by fun_prop
   have hkeys : ComputableInPolyTime (fun p : γ × List Bool =>
       keysOf (G p.1).distinctVertices.length (keyWidth (G p.1).distinctVertices.length) p.2)
-      (encPair input encBits) (encList encUnary) :=
+      (encProd input encBits) (encList encUnary) :=
     mapWithInput (bitsRowsWithInput (hn.comp (fst input encBits)) (hw.comp (fst input encBits))
       (snd input encBits))
       (bitsBoundedBinaryValueWithInput (hpow.comp ((fst input encBits).comp
-        (fst (encPair input encBits) encBits))) (snd (encPair input encBits) encBits))
+        (fst (encProd input encBits) encBits))) (snd (encProd input encBits) encBits))
   exact IsPPTOn.map_with (f := fun x bits => relabel (G x) (keysOf (G x).distinctVertices.length
     (keyWidth (G x).distinctVertices.length) bits)) hcount.sampleList
     (computableInPolyTime_relabel (hG.comp (fst input encBits)) hkeys)
@@ -512,7 +512,7 @@ private theorem isPPTOn_relabelMessage {γ : Type} {input : γ ↪ List Bool} {G
 /-- The verifier is strict oracle PPT. -/
 theorem isOraclePPTOn_verifier :
     IsOraclePPTOn encGraphIsomorphism encBool verifier := by
-  have hmessage : IsPPTOn (encPair encGraphIsomorphism encBool) encBits
+  have hmessage : IsPPTOn (encProd encGraphIsomorphism encBool) encBits
       (fun p => message p.1 p.2) :=
     isPPTOn_relabelMessage (G := fun p : GraphIsomorphismInstance × Bool =>
         if p.2 then p.1.second else p.1.first)

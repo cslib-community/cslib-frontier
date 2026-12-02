@@ -97,10 +97,10 @@ theorem length_enc_inr_le {fl : List ℕ} {m P k : ℕ} {d : PacketDesc} (h : Pa
   have hfl1' : ∀ z ∈ d.1.fl, z ≤ 1 := by rw [hfl']; exact hfl1
   have hctx := length_enc_packetCtx_le d.1 (B := B) (by omega) hflB hfl1' (by omega) (by omega)
     (by omega) (by omega) (by omega) (by omega) hcols (hζ.trans hfl) hζ1
-  have htg : (encList (encPair encBool encNat) d.2.1).length ≤ B * (2 * (B + 3) + 1) := by
+  have htg : (encList (encProd encBool encNat) d.2.1).length ≤ B * (2 * (B + 3) + 1) := by
     refine (length_encList_le _ _ (b := B + 3) fun b hb => ?_).trans
       (Nat.mul_le_mul_right _ (htags ▸ hk))
-    rw [length_encPair, encBool_apply, List.length_singleton]
+    rw [length_encProd, encBool_apply, List.length_singleton]
     have := length_encNat_le_of_lt_two_pow (hslots b hb)
     have := Nat.lt_two_pow_self (n := d.1.a)
     omega
@@ -112,7 +112,7 @@ theorem length_enc_inr_le {fl : List ℕ} {m P k : ℕ} {d : PacketDesc} (h : Pa
         _ ≤ 2 * (m + 1) * (P + 1) := Nat.mul_le_mul htiles (hp.trans (Nat.le_succ _))
         _ ≤ B := hB
   rw [length_encSum]
-  simp only [Sum.elim_inr, encPacketDesc, length_encPair]
+  simp only [Sum.elim_inr, encPacketDesc, length_encProd]
   linarith
 
 /-- **The encoded length of a call** is at most `64 (B + 1) ^ 3 + 2 B R` when its scale, depth,
@@ -126,15 +126,15 @@ theorem length_encCall_le {x : Call T} {B R : ℕ} (hs : x.scale ≤ B) (hd : x.
     (hdesc : ∀ v ∈ x.net.vertices, (VertexDesc.enc encT v.2).length ≤ R) :
     (encCall encT x).length ≤ 64 * (B + 1) ^ 3 + 2 * B * R := by
   have h1 := length_encList_le_of_le_one hfl1
-  have hv : ∀ v ∈ x.net.vertices, (encPair (encList encNat) (VertexDesc.enc encT) v).length ≤
+  have hv : ∀ v ∈ x.net.vertices, (encProd (encList encNat) (VertexDesc.enc encT) v).length ≤
       2 * (B * (2 * B + 1)) + 1 + R := fun v hv => by
-    rw [length_encPair]
+    rw [length_encProd]
     have := (length_encList_le encNat _ (b := B) fun i hi => length_encNat_le
       ((hports v hv).2 i hi)).trans (Nat.mul_le_mul_right _ (hports v hv).1)
     have := hdesc v hv
     omega
   have hvs := (length_encList_le _ _ hv).trans (Nat.mul_le_mul_right _ hV)
-  simp only [encCall, encParams, length_encPair, encUnary_apply, List.length_replicate,
+  simp only [encCall, encParams, length_encProd, encUnary_apply, List.length_replicate,
     DescribedNetwork.encDescribed, encOfEquiv, Function.Embedding.trans_apply,
     Equiv.coe_toEmbedding, DescribedNetwork.equivProd, Equiv.coe_fn_mk] at hvs ⊢
   have h2 : B * (2 * (2 * (B * (2 * B + 1)) + 1 + R) + 1) =
@@ -206,7 +206,7 @@ theorem length_encValue_le (ev : T → List Bool → List ℕ)
     (x : Call T) :
     (encValue (x.depth, value ev mk x)).length ≤
       2 * x.depth + 1 + x.fl.length * (2 * (x.prec + 1) + 1) := by
-  rw [length_encPair, encUnary_apply, List.length_replicate]
+  rw [length_encProd, encUnary_apply, List.length_replicate]
   have := length_encList_le_of_reducedAt (reducedAt_value ev mk x)
   simp only at this ⊢
   omega
@@ -266,13 +266,13 @@ theorem length_encFrame_le {o : Option ChildCursor.State} {acc : ChildCursor.Acc
       have hβ := (length_encList_le encNat _ (b := B) fun b hb => length_encNat_le (h4 b hb)).trans
         (Nat.mul_le_mul_right _ h3)
       simp only [encOption, Function.Embedding.coeFn_mk, Option.elim_some, List.length_cons,
-        ChildCursor.encState, length_encPair, encUnary_apply, List.length_replicate]
+        ChildCursor.encState, length_encProd, encUnary_apply, List.length_replicate]
       linarith
   have hstored := (length_encList_le (encList encNat) _ (b := B * (2 * B + 1)) fun y hy =>
     hred y (hacc.2.2 y hy)).trans (Nat.mul_le_mul_right _ hst')
   have h1 := hred _ hacc.1
   have h2 := hred _ hacc.2.1
-  simp only [encFrame, length_encPair]
+  simp only [encFrame, length_encProd]
   linarith
 
 end Frames
@@ -429,7 +429,7 @@ theorem Shape.length_le (ev : T → List Bool → List ℕ) (h₀s : x₀.scale 
     (encCall encT x).length ≤ 1000 * (Z + 1) ^ 3 ∧
       (encValue (x.depth, value ev nativeMk x)).length ≤ 1000 * (Z + 1) ^ 3 ∧
       (active x = true → ∀ vals c,
-        (encPair (encCall encT) encFrame (x, frameAt x vals c)).length ≤ 1000 * (Z + 1) ^ 3) := by
+        (encProd (encCall encT) encFrame (x, frameAt x vals c)).length ≤ 1000 * (Z + 1) ^ 3) := by
   set m := x₀.edges with hm
   set P := x₀.prec + (m + 1) * (40 * m ^ 2) with hP
   -- The numbers of `x`.
@@ -498,7 +498,7 @@ theorem Shape.length_le (ev : T → List Bool → List ℕ) (h₀s : x₀.scale 
       have : 256 * (m + 1) ^ 5 * (x.prec + 1) ≤ 256 * (m + 1) ^ 5 * (P + 1) := by gcongr
       omega
     have hfZ : (frameBound x + 1) ^ 3 ≤ (Z + 1) ^ 3 := Nat.pow_le_pow_left (by omega) 3
-    rw [length_encPair]
+    rw [length_encProd]
     dsimp only
     omega
 

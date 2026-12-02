@@ -56,14 +56,11 @@ structure LeafNodeArgs where
   /-- Base address of the 4-word destination descriptor slot. -/
   dCur : ℕ
 
-/-- Tuple equivalence encoding `LeafNodeArgs` into Word-RAM registers. -/
-@[expose] def LeafNodeArgs.equiv : LeafNodeArgs ≃ (ℕ × ℕ) × ℕ where
-  toFun a := ((a.consRawPtr, a.numCons), a.dCur)
-  invFun := fun ((cp, nc), dc) => ⟨cp, nc, dc⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful three-word encoding of `LeafNodeArgs`. -/
+word_enc_structure encLeafNodeArgs : LeafNodeArgs where
+  consRawPtr : wordWords, numCons : wordWords, dCur : wordWords
 
-instance : WordEncoding LeafNodeArgs := .ofEquiv LeafNodeArgs.equiv
+instance : WordEncoding LeafNodeArgs := ⟨3, encLeafNodeArgs⟩
 
 /-- Allocate and populate the 1-entry DP table and descriptor for a `leaf` node. -/
 def leafNodeProg (a : LeafNodeArgs) : Memory.Prog Unit := do
@@ -185,17 +182,11 @@ private structure IntroFillArgs where
   tblPtr : ℕ
   tblLen : ℕ
 
-private def IntroFillArgs.equiv :
-    IntroFillArgs ≃ (((((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun a :=
-    ((((((((a.q, a.v), a.bagPtr), a.bagLen), a.consRawPtr), a.numCons), a.cTblPtr), a.tblPtr),
-      a.tblLen)
-  invFun := fun ((((((((q, v), bp), bl), cp), nc), ctp), tp), tl) =>
-    ⟨q, v, bp, bl, cp, nc, ctp, tp, tl⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encIntroFillArgs : IntroFillArgs where
+  q : wordWords, v : wordWords, bagPtr : wordWords, bagLen : wordWords, consRawPtr : wordWords,
+  numCons : wordWords, cTblPtr : wordWords, tblPtr : wordWords, tblLen : wordWords
 
-private instance : WordEncoding IntroFillArgs := .ofEquiv IntroFillArgs.equiv
+private instance : WordEncoding IntroFillArgs := ⟨9, encIntroFillArgs⟩
 
 private def introFillStep (p : IntroFillArgs × ℕ) : Memory.Prog ℕ := do
   let a := p.1
@@ -374,26 +365,20 @@ private structure CopyBagState where
   srcCur : ℕ
   dstCur : ℕ
 
-private def CopyBagState.equiv : CopyBagState ≃ ℕ × ℕ where
-  toFun s := (s.srcCur, s.dstCur)
-  invFun := fun (srcCur, dstCur) => ⟨srcCur, dstCur⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encCopyBagState : CopyBagState where
+  srcCur : wordWords, dstCur : wordWords
 
-private instance : WordEncoding CopyBagState := .ofEquiv CopyBagState.equiv
+private instance : WordEncoding CopyBagState := ⟨2, encCopyBagState⟩
 
 private structure BagCopyArgs where
   src : ℕ
   dst : ℕ
   len : ℕ
 
-private def BagCopyArgs.equiv : BagCopyArgs ≃ (ℕ × ℕ) × ℕ where
-  toFun a := ((a.src, a.dst), a.len)
-  invFun := fun ((src, dst), len) => ⟨src, dst, len⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encBagCopyArgs : BagCopyArgs where
+  src : wordWords, dst : wordWords, len : wordWords
 
-private instance : WordEncoding BagCopyArgs := .ofEquiv BagCopyArgs.equiv
+private instance : WordEncoding BagCopyArgs := ⟨3, encBagCopyArgs⟩
 
 private def copyBagStep (env : Unit × CopyBagState) : Memory.Prog CopyBagState := do
   let v ← Memory.read env.2.srcCur
@@ -502,15 +487,12 @@ structure IntroNodeArgs where
   /-- Base address of the current node's 4-word descriptor slot. -/
   dCur : ℕ
 
-/-- Tuple equivalence encoding `IntroNodeArgs` into Word-RAM registers. -/
-@[expose] def IntroNodeArgs.equiv :
-    IntroNodeArgs ≃ ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun a := (((((a.q, a.v), a.consRawPtr), a.numCons), a.dChild), a.dCur)
-  invFun := fun (((((q, v), cp), nc), dch), dc) => ⟨q, v, cp, nc, dch, dc⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful six-word encoding of `IntroNodeArgs`. -/
+word_enc_structure encIntroNodeArgs : IntroNodeArgs where
+  q : wordWords, v : wordWords, consRawPtr : wordWords, numCons : wordWords,
+  dChild : wordWords, dCur : wordWords
 
-instance : WordEncoding IntroNodeArgs := .ofEquiv IntroNodeArgs.equiv
+instance : WordEncoding IntroNodeArgs := ⟨6, encIntroNodeArgs⟩
 
 /-- Materialize the bag `v :: childBag`, fill the expanded DP table, and write the descriptor
 for an `introduce` node. -/

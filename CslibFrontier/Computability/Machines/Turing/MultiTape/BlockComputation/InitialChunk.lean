@@ -33,7 +33,7 @@ variable {k s : ℕ} {Q : Type}
 abbrev Args := ℕ × ℕ
 
 /-- Both requested chunk coordinates are charged by actual binary storage. -/
-@[expose] noncomputable def encArgs : Args ↪ List Bool := encPair encNat encNat
+@[expose] noncomputable def encArgs : Args ↪ List Bool := encProd encNat encNat
 
 /-- Read an initial-source chunk without constructing the label's blank suffix. -/
 @[expose] def chunk (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) : Args → ℕ :=

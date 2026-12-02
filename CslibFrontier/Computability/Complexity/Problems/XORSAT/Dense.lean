@@ -245,7 +245,7 @@ theorem length_step_le (F : System) : (encSystem (step F)).length ≤ (encSystem
 
 /-- Clearing one dense `𝔽₂` row against a pivot row is computable in polynomial time. -/
 theorem clear_polyTime : ComputableInPolyTime
-    (fun q : Row × Row => clear q.1 q.2) (encPair encRow encRow) encRow := by
+    (fun q : Row × Row => clear q.1 q.2) (encProd encRow encRow) encRow := by
   unfold clear
   fun_prop
 
