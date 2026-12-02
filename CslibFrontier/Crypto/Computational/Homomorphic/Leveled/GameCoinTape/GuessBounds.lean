@@ -52,6 +52,8 @@ private theorem length_core_le (x : ModLeveledGuessInput) (pkBound : ℕ)
       Scheme.linkStateLengthBound x.1.primitive.depth x.1.primitive.capacity pkBound) :
     (encProd encModLeveledPrimitiveParameters encBits (core x)).length ≤
       primitiveSize x.1.primitive pkBound := by
+  obtain ⟨p, state, ct, tape⟩ := x
+  dsimp only at hstate
   simp only [core, length_encPair, encBits_apply, primitiveSize]
   omega
 
@@ -62,6 +64,8 @@ private theorem length_job_le (x : ModLeveledGuessInput) (pkBound : ℕ)
     (hseed : (job x).seed.length ≤ x.1.primitive.depth * x.1.primitive.capacity *
       x.1.primitive.encCoins) :
     (encModLinkGuessJob (job x)).length ≤ primitiveSize x.1.primitive pkBound := by
+  obtain ⟨p, state, ct, tape⟩ := x
+  dsimp only at hstate hchallenge
   simp only [encModLinkGuessJob_apply, encModLinkGuessJobFields, length_encPair,
     encBits_apply, primitiveSize]
   change _ ≤ _ at hseed
@@ -246,7 +250,9 @@ private theorem active_cost_le {E : Scheme} {adv : Encryption.Adversary}
   have hlen' : (encModLeveledGuessTestInput a).length ≤
       8 * (primitiveSize m pkBound + qCh + x.2.2.2.length + 1) := by
     apply hlen.trans
-    dsimp only [a, testArg]
+    change 8 * (x.1.primitive.n + publicKeyLengthBound j.primitive.depth j.primitive.capacity
+      pkBound m.encCoins + x.1.chooseCoins + x.1.primitive.encCoins +
+      (x.2.2.2.drop (spliceLayout (core x)).2).length + 1) ≤ _
     rw [hm, hCh, List.length_drop]
     dsimp only [primitiveSize]
     rw [hjd, hjc]

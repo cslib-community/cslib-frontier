@@ -49,24 +49,27 @@ namespace ModLinkGuessJob
 
 /-- The replacement secret key is an all-zero word of the predecessor secret key's length. -/
 @[expose] def replacement (ctx : Scheme.LinkState) : List Bool × List Bool :=
-  (ctx.2.2.2.1, List.replicate ctx.2.2.1.2.length false)
+  let (_, _, pred, target, _, _) := ctx
+  (target, List.replicate pred.2.length false)
 
 /-- The chain passed to the adaptive game, including the challenge public key. -/
 @[expose] def keys (ctx : Scheme.LinkState) : List (List Bool × List Bool) :=
-  ctx.2.1 ++ ctx.2.2.1 :: replacement ctx :: ctx.2.2.2.2.1
+  let (_, before, pred, _, after, _) := ctx
+  before ++ pred :: replacement ctx :: after
 
 /-- The original splice and public-key list used in either encrypted-link world. -/
 @[expose] def artifact (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
     (j : ModLinkGuessJob) : List (List Bool) × List (List (List Bool)) :=
   let ctx := Scheme.linkStateDecoder.decode j.saved
+  let (_, before, pred, _, after, cut) := ctx
   ((keys ctx).map Prod.fst, Scheme.spliceEncryptedKeyLinkCoins evalE j.primitive.n
-    j.primitive.encCoins j.primitive.capacity ctx.2.1 ctx.2.2.1 (replacement ctx)
-    ctx.2.2.2.2.1 ctx.2.2.2.2.2 j.challenge j.seed)
+    j.primitive.encCoins j.primitive.capacity before pred (replacement ctx) after cut
+    j.challenge j.seed)
 
 /-- The row traversal and the selected split row each retain their encryption clocks. -/
 @[expose] def countBound (ctx : Scheme.LinkState) (W : ℕ) : ℕ :=
-  (ctx.2.1.length + ctx.2.2.2.2.1.length + 2) * (W + 1) +
-    (ctx.2.2.2.2.2 + (ctx.2.2.1.2.drop (ctx.2.2.2.2.2 + 1)).length + 2)
+  let (_, before, pred, _, after, cut) := ctx
+  (before.length + after.length + 2) * (W + 1) + (cut + (pred.2.drop (cut + 1)).length + 2)
 
 /-- A fixed preprocessing polynomial suffices for the spliced artifact. Its argument is the
 encoded primitive job, which excludes the subsequent adversary tape and its allocations. -/
@@ -174,8 +177,8 @@ theorem supported_link_context (E : Scheme) (coins depth capacity : ℕ → ℕ)
     let ctx := Scheme.linkStateDecoder.decode j.saved
     let D := depth j.primitive.n
     let C := capacity j.primitive.n
-    ctx.2.1.length + ctx.2.2.2.2.1.length + 1 = D ∧
-      ctx.2.2.2.2.2 < ctx.2.2.1.2.length ∧
+    let (_, before, pred, _, after, cut) := ctx
+    before.length + after.length + 1 = D ∧ cut < pred.2.length ∧
       j.saved.length ≤ Scheme.linkStateLengthBound D C pkBound ∧
       (∀ k ∈ keys ctx, k.1.length ≤ pkBound ∧ k.2.length ≤ C) ∧
       j.keyWidth ≤ C ∧ countBound ctx j.keyWidth ≤ 8 * (D * C + 1) := by
@@ -218,10 +221,10 @@ theorem artifact_size_of_exact_seed (E : Scheme)
     (j : ModLinkGuessJob) (pkBound ctBound : ℕ)
     (hkeys : ∀ k ∈ keys (Scheme.linkStateDecoder.decode j.saved),
       k.1.length ≤ pkBound ∧ k.2.length ≤ j.primitive.capacity)
-    (hcut : (Scheme.linkStateDecoder.decode j.saved).2.2.2.2.2 <
-      (Scheme.linkStateDecoder.decode j.saved).2.2.1.2.length)
-    (hdepth : (Scheme.linkStateDecoder.decode j.saved).2.1.length +
-      (Scheme.linkStateDecoder.decode j.saved).2.2.2.2.1.length + 1 = j.primitive.depth)
+    (hcut : let (_, _, pred, _, _, cut) := Scheme.linkStateDecoder.decode j.saved
+      cut < pred.2.length)
+    (hdepth : let (_, before, _, _, after, _) := Scheme.linkStateDecoder.decode j.saved
+      before.length + after.length + 1 = j.primitive.depth)
     (hcipher : j.challenge.length ≤ ctBound)
     (hseed : j.seed.length = (j.primitive.depth * j.primitive.capacity - 1) * j.primitive.encCoins)
     (hencrypt : ∀ pk, pk.length ≤ pkBound → ∀ bit,
@@ -270,36 +273,43 @@ abbrev encModLeveledGuessTestInput := encProd (encProd encUnary encPublicKey)
 namespace ModLeveledGuessInput
 
 /-- Only primitive parameters and the untagged saved link state enter the decoder's polynomial. -/
-@[expose] def core (x : ModLeveledGuessInput) := (x.1.primitive, x.2.1.tail.tail)
+@[expose] def core (x : ModLeveledGuessInput) :=
+  let (p, state, _, _) := x
+  (p.primitive, state.tail.tail)
 
 /-- Enabled flag and encryption prefix length decoded from the saved link context. -/
 @[expose] def spliceLayout (p : ModLeveledPrimitiveParameters × List Bool) : Bool × ℕ :=
-  let ctx := Scheme.linkStateDecoder.decode p.2
-  (ctx.1, ((ctx.2.1.length + ctx.2.2.2.2.1.length + 1) * p.1.capacity - 1) * p.1.encCoins)
+  let (m, saved) := p
+  let (enabled, before, _, _, after, _) := Scheme.linkStateDecoder.decode saved
+  (enabled, ((before.length + after.length + 1) * m.capacity - 1) * m.encCoins)
 
 /-- The splice consumes the designated prefix of the actual tape. -/
 @[expose] def job (x : ModLeveledGuessInput) : ModLinkGuessJob :=
-  ⟨x.1.primitive, x.2.1.tail.tail, x.2.2.1, x.2.2.2.take (spliceLayout (core x)).2⟩
+  let (p, state, challenge, tape) := x
+  ⟨p.primitive, state.tail.tail, challenge, tape.take (spliceLayout (core x)).2⟩
 
 /-- Active-world input retains the adversary suffix after the actual splice. -/
 @[expose] def testArg (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
     (x : ModLeveledGuessInput) : ModLeveledGuessTestInput :=
-  ((x.1.primitive.n, (job x).artifact evalE), x.1.chooseCoins, x.1.primitive.encCoins,
-    x.2.2.2.drop (spliceLayout (core x)).2)
+  let (p, _, _, tape) := x
+  ((p.primitive.n, (job x).artifact evalE), p.chooseCoins, p.primitive.encCoins,
+    tape.drop (spliceLayout (core x)).2)
 
 /-- The zero-link branch sends only the designated guessing prefix to the adversary. -/
 @[expose] def directArg (x : ModLeveledGuessInput) :=
-  ((x.1.primitive.n, x.2.1.tail.tail, false :: x.2.2.1), x.2.2.2.take x.1.guessCoins)
+  let (p, state, challenge, tape) := x
+  ((p.primitive.n, state.tail.tail, false :: challenge), tape.take p.guessCoins)
 
 /-- Branch-sensitive resource bound. The decoder runs only on link tags, and each enabled
 link charges the actual spliced artifact and the matching adaptive game. -/
 @[expose] def cost (P : ℕ → ℕ) (A : ModLinkGuessJob → ℕ)
     (G : (ℕ × List Bool × List Bool) × List Bool → ℕ) (H : Bool → ModLeveledGuessTestInput → ℕ)
     (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool) (x : ModLeveledGuessInput) : ℕ :=
+  let (_, state, _, _) := x
   (encModLeveledGuessReplay x).length +
-    if x.2.1.headD true then (if x.2.1.tail.headD true then 0 else G (directArg x))
+    if state.headD true then (if state.tail.headD true then 0 else G (directArg x))
     else P (encProd encModLeveledPrimitiveParameters encBits (core x)).length +
-      if (spliceLayout (core x)).1 then A (job x) + H (x.2.1.tail.headD true) (testArg evalE x)
+      if (spliceLayout (core x)).1 then A (job x) + H (state.tail.headD true) (testArg evalE x)
       else 0
 
 /-- Native tag dispatch. Only an enabled encrypted link computes its artifact, and the direct
@@ -378,11 +388,11 @@ theorem exists_dispatch_time_bound :
     (encIn := encModLeveledGuessReplay) (encMid := encBool) false
   have hlink (bit : Bool) := hlc.fst'.ite ((htest bit).comp harg) hfalse
   have hall := hfirst.ite (hsecond.ite hfalse hdirect) (hsecond.ite (hlink true) (hlink false))
-  apply hall.mono 32 <;> intro x <;>
+  apply hall.mono 32 <;> rintro ⟨p, state, challenge, tape⟩ <;>
     dsimp only [Function.comp_apply, cost, core, job, testArg, directArg, encModLeveledGuessReplay,
       coreEnc, payload] <;>
-    by_cases h₁ : x.2.1.headD true = true <;> by_cases h₂ : x.2.1.tail.headD true = true <;>
-    by_cases h₃ : (spliceLayout (x.1.primitive, x.2.1.tail.tail)).1 = true <;>
+    by_cases h₁ : state.headD true = true <;> by_cases h₂ : state.tail.headD true = true <;>
+    by_cases h₃ : (spliceLayout (p.primitive, state.tail.tail)).1 = true <;>
     simp (config := { failIfUnchanged := false }) only [Bool.not_eq_true] at h₁ h₂ h₃ <;>
     simp only [h₁, h₂, h₃, Bool.false_eq_true, ite_false, ite_true] <;> omega
 
@@ -393,11 +403,12 @@ public-key test. -/
     (C : (ℕ × List Bool) × List Bool → ℕ) (E : (ℕ × List Bool × Bool) × List Bool → ℕ)
     (G : (ℕ × List Bool × List Bool) × List Bool → ℕ)
     (bit : Bool) (p : ModLeveledGuessTestInput) : ℕ :=
-  let c := ((p.1.1, encPublicKey p.1.2), p.2.2.2.take p.2.1)
-  let choice := evalCh c.1 c.2
-  let rest := p.2.2.2.drop p.2.1
-  let e := ((p.1.1, p.1.2.1.getD 0 [], if bit then choice.1.2 else choice.1.1), rest.take p.2.2.1)
-  let g := ((p.1.1, choice.2, false :: evalE e.1 e.2), rest.drop p.2.2.1)
+  let ((n, artifact), qCh, qE, tape) := p
+  let c := ((n, encPublicKey artifact), tape.take qCh)
+  let (messages, saved) := evalCh c.1 c.2
+  let rest := tape.drop qCh
+  let e := ((n, artifact.1.getD 0 [], if bit then messages.2 else messages.1), rest.take qE)
+  let g := ((n, saved, false :: evalE e.1 e.2), rest.drop qE)
   (encModLeveledGuessTestInput p).length + C c + E e + G g
 
 /-- The original tagged guessing stage has a native certificate from its three actual callbacks.
