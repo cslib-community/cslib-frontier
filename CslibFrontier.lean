@@ -1099,6 +1099,7 @@ public import CslibFrontier.Algorithms.Lean.Submodular.Queyranne
 public import CslibFrontier.DataStructure.Dictionary.KickTree.SmallUniversePerm
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.State
 public import CslibFrontier.Probability.PMF.Support
+public import CslibFrontier.Crypto.Computational.NaccacheStern
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Planarized.Instances
 public import CslibFrontier.Foundations.RingTheory.GaloisRing
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Monotone
