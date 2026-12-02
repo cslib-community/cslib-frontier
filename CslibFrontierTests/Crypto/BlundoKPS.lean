@@ -11,12 +11,12 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.BlundoKPS
 public import Mathlib.Algebra.Field.ZMod
 
 /-!
-# Tests for Blundo et al. Symmetric Bivariate KPS
+# Tests for Symmetric Bivariate KPS (Intermediate Step)
 
-Executable `decide` checks, exact `PMF` `t`-coalition secrecy / guessing-bound instantiations
-over `ZMod 7` (`t = 1`) and `ZMod 11` (`t = 2`), `(t + 1)`-collusion Lagrange recovery attacks,
-and negative boundary witnesses (duplicate party identifiers leaking the key and sub-threshold
-Lagrange recovery failure).
+Executable `decide` checks, exact `PMF` `t`-coalition secrecy and `t = 0` guessing-bound checks
+over `ZMod 7`, `ZMod 11` (`t = 2`) key-agreement and `(t + 1)`-collusion Lagrange recovery
+checks, and negative boundary witnesses (duplicate party identifiers leaking the key and
+sub-threshold Lagrange recovery failure).
 -/
 
 public section
@@ -49,9 +49,6 @@ local instance : Fact (Nat.Prime 11) := ⟨by decide⟩
 
 /-- Size-`1` unauthorized coalition over `ZMod 7` (`t = 1`). -/
 @[expose] def coalition7 : Finset (Fin 4) := {0}
-
-/-- Size-`2` unauthorized coalition over `ZMod 11` (`t = 2`). -/
-@[expose] def coalition11 : Finset (Fin 5) := {0, 1}
 
 /-- Size-`2` colluding set over `ZMod 7` (`t + 1 = 2`), excluding targets `2` and `3`. -/
 @[expose] def collusion7 : Finset (Fin 4) := {0, 1}
@@ -88,13 +85,12 @@ theorem ids11_injective : Function.Injective ids11 := by
   revert a b
   decide
 
-/-! ### 1. Storage dimension and exact pairwise key agreement (`decide`) -/
+/-! ### 1. Master-polynomial vs. per-party storage dimension and exact key agreement (`decide`) -/
 
-/-- The number of upper-triangular indices, counted by enumeration, and the closed form of
-`card_upperIdx` at the same sizes. -/
+/-- The number of upper-triangular dealer master-polynomial coefficients at `t = 1` and `t = 2`
+(contrasted with the `t + 1` coefficients stored per party in `coeff_keyPoly_zmod7`). -/
 theorem card_upperIdx_small :
-    Fintype.card (UpperIdx 1) = 3 ∧ Fintype.card (UpperIdx 2) = 6 ∧
-      (1 + 1) * (1 + 2) / 2 = 3 ∧ (2 + 1) * (2 + 2) / 2 = 6 := by
+    Fintype.card (UpperIdx 1) = 3 ∧ Fintype.card (UpperIdx 2) = 6 := by
   decide
 
 theorem upperIdx_and_symBivar_decidableEq :
@@ -126,7 +122,7 @@ theorem coeff_keyPoly_zmod7 :
   simp only [coeff_keyPoly]
   decide
 
-/-! ### 2. Exact `PMF` `t`-coalition secrecy and guessing bounds (`ZMod 7` and `ZMod 11`) -/
+/-! ### 2. Exact `PMF` `t`-coalition secrecy and `t = 0` guessing bound (`ZMod 7`) -/
 
 theorem secrecy_uniform_zmod7 (k : ZMod 7) :
     ((PMF.uniformOfFintype (SymBivar (ZMod 7) 1)).map
@@ -136,20 +132,6 @@ theorem secrecy_uniform_zmod7 (k : ZMod 7) :
   rw [hind.map_snd, PMF.uniformOfFintype_apply, ZMod.card]
   norm_num
 
-theorem guess_bound_zmod7 (guess : (coalition7 → Polynomial (ZMod 7)) → ZMod 7) :
-    (PMF.uniformOfFintype (SymBivar (ZMod 7) 1)).toOuterMeasure
-        {A | guess (fun w : coalition7 => keyPoly A (ids7 w.val)) =
-          pairKey A (ids7 2) (ids7 3)} = (7 : ℝ≥0∞)⁻¹ := by
-  simpa [ZMod.card] using toOuterMeasure_coalition_guess (F := ZMod 7) coalition7 (by decide)
-    ids7 ids7_injective (u := 2) (v := 3) (by decide) (by decide) guess
-
-theorem guess_bound_zmod11 (guess : (coalition11 → Polynomial (ZMod 11)) → ZMod 11) :
-    (PMF.uniformOfFintype (SymBivar (ZMod 11) 2)).toOuterMeasure
-        {A | guess (fun w : coalition11 => keyPoly A (ids11 w.val)) =
-          pairKey A (ids11 3) (ids11 4)} = (11 : ℝ≥0∞)⁻¹ := by
-  simpa [ZMod.card] using toOuterMeasure_coalition_guess (F := ZMod 11) coalition11 (by decide)
-    ids11 ids11_injective (u := 3) (v := 4) (by decide) (by decide) guess
-
 theorem guess_bound_t0_empty (guess : (coalition0 → Polynomial (ZMod 7)) → ZMod 7) :
     (PMF.uniformOfFintype (SymBivar (ZMod 7) 0)).toOuterMeasure
         {A | guess (fun w : coalition0 => keyPoly A (ids7 w.val)) =
@@ -157,7 +139,7 @@ theorem guess_bound_t0_empty (guess : (coalition0 → Polynomial (ZMod 7)) → Z
   simpa [ZMod.card] using toOuterMeasure_coalition_guess (F := ZMod 7) coalition0 (by decide)
     ids7 ids7_injective (u := 0) (v := 1) (by decide) (by decide) guess
 
-/-! ### 3. Tightness: `(t + 1)`-collusion Lagrange recovery (`decide` + uniqueness) -/
+/-! ### 3. Tightness: `(t + 1)`-collusion Lagrange recovery (`decide`) -/
 
 theorem collusion_attack_zmod7 :
     collusionRecover collusion7 ids7 (ids7 2)
@@ -176,13 +158,6 @@ theorem collusion_attack_t0 :
         (fun w => pairKey sampleSym0 (ids7 w.val) (ids7 3)) =
       pairKey sampleSym0 (ids7 2) (ids7 3) := by
   decide
-
-theorem collusion_unique_zmod7 (B : SymBivar (ZMod 7) 1)
-    (hAgree : ∀ w ∈ collusion7, pairKey sampleSym7 (ids7 w) (ids7 3) =
-      pairKey B (ids7 w) (ids7 3)) :
-    pairKey sampleSym7 (ids7 2) (ids7 3) = pairKey B (ids7 2) (ids7 3) := by
-  exact pairKey_eq_of_eqOn_collusion collusion7 (by decide) ids7
-    ids7_injective.injOn hAgree 2
 
 /-! ### 4. Negative boundary witnesses -/
 

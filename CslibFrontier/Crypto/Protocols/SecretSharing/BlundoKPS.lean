@@ -9,52 +9,63 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.PMF.Independence
-public import Mathlib.LinearAlgebra.Lagrange
+public import Mathlib.Algebra.Polynomial.Degree.Defs
+public import Mathlib.Algebra.Polynomial.Eval.Defs
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 import Mathlib.Data.Fintype.Sigma
+import Mathlib.LinearAlgebra.Lagrange
 
 /-!
-# Blundo et al. Symmetric Bivariate Key Predistribution Scheme (KPS)
+# Symmetric Bivariate Key Predistribution Scheme (Intermediate Step)
 
-This module formalizes the non-interactive symmetric bivariate polynomial key predistribution
-scheme (`KPS`) of Blundo, De Santis, Herzberg, Kutten, Vaccaro, and Yung (CRYPTO 1992 /
-*Information and Computation* 1998) over a finite field `F` (such as `ZMod q` for prime `q`):
+This module is an intermediate algebraic and exact-`PMF` formalization step toward the
+non-interactive `2`-party symmetric bivariate polynomial key predistribution scheme (`KPS`)
+following Blom (EUROCRYPT 1984) and Blundo, De Santis, Herzberg, Kutten, Vaccaro, and Yung
+(CRYPTO 1992 / *Information and Computation* 1998) over a finite field `F` (such as `ZMod q` for
+prime `q`), pending primary-source verification and result registration:
 
 * A trusted dealer samples a uniform symmetric bivariate polynomial `A : SymBivar F t` of
-  coordinatewise degree at most `t` (`(t + 1) * (t + 2) / 2` independent coefficients in the
-  upper triangle `UpperIdx t`).
-* Each party with identity `x : F` receives the univariate polynomial `keyPoly A x : Polynomial F`
-  of degree at most `t`.
+  coordinatewise degree at most `t`, determined by `(t + 1) * (t + 2) / 2` independent
+  coefficients in the upper triangle `UpperIdx t` (`card_upperIdx`, the dealer master-polynomial
+  dimension).
+* Each party with identity `x : F` stores only the univariate polynomial
+  `keyPoly A x : Polynomial F` of degree at most `t`, consisting of `t + 1` field coefficients
+  (`coeff_keyPoly`, `keyPoly_degree_lt`, the per-party share storage).
 * Any two parties `x, y : F` non-interactively derive the identical pairwise key
-  `pairKey A x y = (keyPoly A x).eval y = pairKey A y x` (`pairKey_symm`).
-* **Unconditional `t`-coalition secrecy (`coalition_indepUniform`)**: for any coalition `C` of at
+  `pairKey A x y = pairKey A y x` (`pairKey_symm`).
+* **Exact `PMF` `t`-coalition secrecy (`coalition_indepUniform`)**: for any coalition `C` of at
   most `t` parties, injective party identifiers `α`, and any pair `u, v ∉ C`, the pairwise key
-  `pairKey A (α u) (α v)` is uniformly distributed over `F` and unconditionally independent of
-  the coalition's entire key-polynomial tuple `fun w : C => keyPoly A (α w)` (via a symmetric
-  rank-1 vanishing-polynomial shift `rankOne (vanishPoly C α)` and the shift criterion
-  `Cslib.Probability.PMF.IndepUniform.of_shift`). Consequently, any coalition
-  guessing strategy succeeds with probability exactly `1 / |F|` (`toOuterMeasure_coalition_guess`).
-* **Tightness (`(t + 1)`-collusion attack, `collusionRecover_pairKey`)**: any `t + 1` parties `T`
-  can combine `{pairKey A (α w) (α v) : w ∈ T}` via Lagrange interpolation to uniquely recover
+  `pairKey A (α u) (α v)` is uniformly distributed over `F` and statistically independent of the
+  coalition's entire key-polynomial tuple `fun w : C => keyPoly A (α w)` (via a symmetric
+  rank-1 vanishing-polynomial shift and `Cslib.Probability.PMF.IndepUniform.of_shift`).
+  Consequently, any coalition guessing strategy succeeds with probability exactly `1 / |F|`
+  (`toOuterMeasure_coalition_guess`).
+* **Lagrange collusion recovery (`collusionRecover_pairKey`)**: any `t + 1` parties `T` can
+  combine `{pairKey A (α w) (α v) : w ∈ T}` via Lagrange interpolation to uniquely recover
   `pairKey A (α u) (α v)` for every party `u` (even `u, v ∉ T`).
 
 ## Scope
 
-This module captures the exact information-theoretic algebraic structure, storage dimension,
-perfect `t`-coalition secrecy (`PMF.IndepUniform`), and `(t + 1)`-collusion tightness of the
-Blundo et al. `1`-key-per-pair (`2`-party) symmetric bivariate `KPS`. General `k`-party
-conference keys (`k`-variate symmetric polynomials) and interactive / dynamic rekeying extensions
-are out of scope.
+This module is an intermediate algebraic and exact-`PMF` step toward the `2`-party symmetric
+bivariate `KPS` (Blom, EUROCRYPT 1984; Blundo et al., CRYPTO 1992 / *Information and Computation*
+1998), pending primary-source verification, BibTeX entry, and `register_result` registration. It
+captures exact pairwise key agreement (`pairKey_symm`), dealer master-polynomial dimension
+(`card_upperIdx = (t + 1) * (t + 2) / 2` coefficients in `UpperIdx t`) vs. per-party share storage
+(`t + 1` coefficients of `keyPoly A x` per `coeff_keyPoly`/`keyPoly_degree_lt`), exact-`PMF`
+`t`-coalition secrecy, and `(t + 1)`-collusion Lagrange interpolation. Here `t` denotes coalition
+resilience (`k` in Blundo et al.), and conference size is fixed to `2` (`1` pairwise key per pair,
+vs. `t` in Blundo et al.). Blundo et al.'s information-theoretic per-user storage entropy lower
+bound (`H(U_i) ≥ (t + 1) H(K)` for 2-party `KPS`, and `C(k + t - 1, t - 1) H(K)` in general),
+general `k`-party conference keys (`k`-variate symmetric polynomials), and interactive / dynamic
+rekeying extensions are out of scope.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.SecretSharing.BlundoKPS.UpperIdx`,
-  `Cslib.Crypto.Protocols.SecretSharing.BlundoKPS.upperIdxEquivSigma`: upper-triangular index
-  pairs `(row, col)` with `row ≤ col` in `Fin (t + 1) × Fin (t + 1)`, and their enumeration as
-  pairs `(row, col - row)`.
+* `Cslib.Crypto.Protocols.SecretSharing.BlundoKPS.UpperIdx`: upper-triangular index pairs
+  `(row, col)` with `row ≤ col` in `Fin (t + 1) × Fin (t + 1)`.
 * `Cslib.Crypto.Protocols.SecretSharing.BlundoKPS.SymBivar`: symmetric bivariate polynomials of
   coordinatewise degree at most `t`.
 * `Cslib.Crypto.Protocols.SecretSharing.BlundoKPS.symBivarEquivUpper`: equivalence between
@@ -62,28 +73,18 @@ are out of scope.
 * `Cslib.Crypto.Protocols.SecretSharing.BlundoKPS.keyPoly`,
   `Cslib.Crypto.Protocols.SecretSharing.BlundoKPS.pairKey`: party key polynomials and pairwise
   shared keys.
-* `Cslib.Crypto.Protocols.SecretSharing.BlundoKPS.rankOne`: symmetric rank-1 bivariate
-  polynomials.
 * `Cslib.Crypto.Protocols.SecretSharing.BlundoKPS.collusionRecover`: computable Lagrange
-  interpolation recovery map for a `(t + 1)`-coalition.
+  interpolation recovery map for a `(t + 1)`-collusion.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.SecretSharing.BlundoKPS.card_upperIdx`: `Fintype.card (UpperIdx t)` is
   `(t + 1) * (t + 2) / 2`.
-* `Cslib.Crypto.Protocols.SecretSharing.BlundoKPS.eval_keyPoly`,
-  `Cslib.Crypto.Protocols.SecretSharing.BlundoKPS.coeff_keyPoly`,
+* `Cslib.Crypto.Protocols.SecretSharing.BlundoKPS.coeff_keyPoly`,
   `Cslib.Crypto.Protocols.SecretSharing.BlundoKPS.keyPoly_degree_lt`: a party's key polynomial
-  evaluates to its pairwise keys, has the stated `t + 1` coefficients, and has degree at most `t`.
+  has the stated `t + 1` coefficients and degree at most `t`.
 * `Cslib.Crypto.Protocols.SecretSharing.BlundoKPS.pairKey_symm`: non-interactive pairwise key
   agreement `pairKey A x y = pairKey A y x`.
-* `Cslib.Crypto.Protocols.SecretSharing.BlundoKPS.keyPoly_add`,
-  `Cslib.Crypto.Protocols.SecretSharing.BlundoKPS.keyPoly_smul`,
-  `Cslib.Crypto.Protocols.SecretSharing.BlundoKPS.pairKey_add`,
-  `Cslib.Crypto.Protocols.SecretSharing.BlundoKPS.pairKey_smul`,
-  `Cslib.Crypto.Protocols.SecretSharing.BlundoKPS.keyPoly_rankOne`,
-  `Cslib.Crypto.Protocols.SecretSharing.BlundoKPS.pairKey_rankOne`: key polynomials and pairwise
-  keys are linear in the dealer's polynomial, and their values on `rankOne p`.
 * `Cslib.Crypto.Protocols.SecretSharing.BlundoKPS.coalition_indepUniform`: exact `PMF`
   `t`-coalition conditional independence and uniformity of `pairKey A (α u) (α v)`.
 * `Cslib.Crypto.Protocols.SecretSharing.BlundoKPS.toOuterMeasure_coalition_guess`: any coalition
@@ -94,9 +95,11 @@ are out of scope.
 
 ## References
 
+* Blom, R. "An optimal class of symmetric key generation systems." EUROCRYPT 1984.
 * Blundo, C., De Santis, A., Herzberg, A., Kutten, S., Vaccaro, U., and Yung, M.
   "Perfectly secure key distribution for dynamic conferences." CRYPTO 1992; *Information and
-  Computation*, 1998.
+  Computation*, 1998. (Formalized here without a primary-source theorem/page locator or BibTeX key
+  pending primary-source verification and registration.)
 -/
 
 public section
@@ -126,32 +129,27 @@ instance instDecidableEqUpperIdx {t : ℕ} : DecidableEq (UpperIdx t)
       else isFalse (fun h => hc (congrArg UpperIdx.col h))
     else isFalse (fun h => hr (congrArg UpperIdx.row h))
 
-/-- Equivalence between `UpperIdx t` and dependent offset pairs `(i, j - i)`. -/
-@[expose] def upperIdxEquivSigma (t : ℕ) :
-    UpperIdx t ≃ Σ i : Fin (t + 1), Fin (t + 1 - i.val) where
-  toFun u := ⟨u.row, ⟨u.col.val - u.row.val,
-    Nat.sub_lt_sub_right u.le u.col.isLt⟩⟩
-  invFun
-    | ⟨i, j⟩ =>
-      { row := i
-        col := ⟨i.val + j.val, by omega⟩
-        le := Fin.mk_le_mk.mpr (Nat.le_add_right _ _) }
-  left_inv u := by
-    ext
-    · rfl
-    · exact Nat.add_sub_cancel' u.le
-  right_inv p := by
-    rcases p with ⟨i, j⟩
-    ext <;> simp
-
 instance instFintypeUpperIdx {t : ℕ} : Fintype (UpperIdx t) :=
-  Fintype.ofEquiv (Σ i : Fin (t + 1), Fin (t + 1 - i.val)) (upperIdxEquivSigma t).symm
+  Fintype.ofEquiv (Σ i : Fin (t + 1), Fin (t + 1 - i.val))
+    { toFun := fun ⟨i, j⟩ =>
+        { row := i
+          col := ⟨i.val + j.val, by omega⟩
+          le := Fin.mk_le_mk.mpr (Nat.le_add_right _ _) }
+      invFun := fun u => ⟨u.row, ⟨u.col.val - u.row.val,
+        Nat.sub_lt_sub_right u.le u.col.isLt⟩⟩
+      left_inv := fun ⟨i, j⟩ => by ext <;> simp
+      right_inv := fun u => by
+        ext
+        · rfl
+        · exact Nat.add_sub_cancel' u.le }
 
 /-- There are `(t + 1) * (t + 2) / 2` independent coefficients in the upper triangle
 `UpperIdx t`. -/
 theorem card_upperIdx (t : ℕ) :
     Fintype.card (UpperIdx t) = (t + 1) * (t + 2) / 2 := by
-  rw [Fintype.card_congr (upperIdxEquivSigma t), Fintype.card_sigma,
+  rw [show Fintype.card (UpperIdx t) = Fintype.card (Σ i : Fin (t + 1), Fin (t + 1 - i.val))
+        from Finset.card_map _,
+    Fintype.card_sigma,
     Finset.sum_congr rfl (fun i _ => Fintype.card_fin _), Fin.sum_univ_eq_sum_range]
   have hflip :
       ∑ k ∈ Finset.range (t + 1), (t + 1 - k) = ∑ k ∈ Finset.range (t + 1), (k + 1) := by
@@ -293,8 +291,7 @@ identifier `x : F`. -/
 theorem coeff_keyPoly (A : SymBivar F t) (x : F) (k : ℕ) :
     (keyPoly A x).coeff k =
       if hk : k < t + 1 then ∑ i : Fin (t + 1), A.coeff i ⟨k, hk⟩ * x ^ (i : ℕ) else 0 := by
-  rw [keyPoly, ← Polynomial.lcoeff_apply (R := F) k, map_sum]
-  simp_rw [Polynomial.lcoeff_apply]
+  rw [keyPoly, Polynomial.finsetSum_coeff]
   split_ifs with hk
   · rw [Finset.sum_eq_single ⟨k, hk⟩]
     · rw [Polynomial.coeff_C_mul_X_pow]
@@ -332,7 +329,7 @@ end KeyAgreement
 
 section LinearAlgebra
 
-variable {F : Type*} [CommRing F] {t : ℕ}
+variable {F : Type*} [CommSemiring F] {t : ℕ}
 
 /-- The key polynomial of a sum of dealer polynomials is the sum of the key polynomials. -/
 theorem keyPoly_add (A B : SymBivar F t) (x : F) :
@@ -363,7 +360,7 @@ theorem pairKey_smul (c : F) (A : SymBivar F t) (x y : F) :
   rw [← eval_keyPoly, keyPoly_smul, Polynomial.eval_mul, Polynomial.eval_C, eval_keyPoly]
 
 /-- Symmetric rank-1 bivariate polynomial `p(X) p(Y)` truncated to degree `≤ t` in each variable. -/
-@[expose] noncomputable def rankOne (p : Polynomial F) : SymBivar F t where
+private noncomputable def rankOne (p : Polynomial F) : SymBivar F t where
   coeff i j := p.coeff (i : ℕ) * p.coeff (j : ℕ)
   symm _ _ := mul_comm _ _
 
@@ -383,7 +380,7 @@ private theorem sum_fin_coeff_mul_pow {p : Polynomial F} (hp : p.natDegree ≤ t
   simpa [Polynomial.eval_finsetSum] using h
 
 /-- For `p.natDegree ≤ t`, the key polynomial of `rankOne p` at `x` is `p(x) • p`. -/
-theorem keyPoly_rankOne {p : Polynomial F} (hp : p.natDegree ≤ t) (x : F) :
+private theorem keyPoly_rankOne {p : Polynomial F} (hp : p.natDegree ≤ t) (x : F) :
     keyPoly (rankOne (t := t) p) x = Polynomial.C (p.eval x) * p := by
   rw [keyPoly]
   have hinner (j : Fin (t + 1)) :
@@ -397,9 +394,15 @@ theorem keyPoly_rankOne {p : Polynomial F} (hp : p.natDegree ≤ t) (x : F) :
   simp_rw [hinner, map_mul, mul_assoc, ← Finset.mul_sum, sum_fin_coeff_mul_C_X_pow hp]
 
 /-- For `p.natDegree ≤ t`, `pairKey (rankOne p) x y = p.eval x * p.eval y`. -/
-theorem pairKey_rankOne {p : Polynomial F} (hp : p.natDegree ≤ t) (x y : F) :
+private theorem pairKey_rankOne {p : Polynomial F} (hp : p.natDegree ≤ t) (x y : F) :
     pairKey (rankOne (t := t) p) x y = p.eval x * p.eval y := by
   rw [← eval_keyPoly, keyPoly_rankOne hp, Polynomial.eval_mul, Polynomial.eval_C]
+
+end LinearAlgebra
+
+section VanishPoly
+
+variable {F : Type*} [CommRing F]
 
 /-- Coalition vanishing polynomial `∏ w ∈ C, (X - α w)` used for secrecy shifts. -/
 private noncomputable def vanishPoly {n : ℕ} (C : Finset (Fin n)) (α : Fin n → F) :
@@ -431,14 +434,14 @@ private theorem eval_vanishPoly_ne_zero [IsDomain F] {n : ℕ} (C : Finset (Fin 
   intro hEq
   exact hu (hα hEq ▸ hw)
 
-end LinearAlgebra
+end VanishPoly
 
 section CoalitionSecrecy
 
-/-- **Unconditional `t`-coalition secrecy**: for any coalition `C` of size `C.card ≤ t`,
-injective party identifiers `α : Fin n → F`, and any `u, v ∉ C`, under a uniformly random
-symmetric bivariate polynomial `A : SymBivar F t`, the pairwise key `pairKey A (α u) (α v)` is
-uniformly distributed over `F` and statistically independent of the coalition's entire joint key
+/-- **Exact `PMF` `t`-coalition secrecy (intermediate step)**: for any coalition `C` of size
+`C.card ≤ t`, injective party identifiers `α : Fin n → F`, and any `u, v ∉ C`, under a uniformly
+random symmetric bivariate polynomial `A : SymBivar F t`, the pairwise key `pairKey A (α u) (α v)`
+is uniformly distributed over `F` and statistically independent of the coalition's entire joint key
 view `fun w : C => keyPoly A (α w)`. -/
 theorem coalition_indepUniform {F : Type*} [Field F] [Fintype F] {n t : ℕ}
     (C : Finset (Fin n)) (hC : C.card ≤ t) (α : Fin n → F) (hα : Function.Injective α)
@@ -461,7 +464,7 @@ theorem coalition_indepUniform {F : Type*} [Field F] [Fintype F] {n t : ℕ}
   · intro A c
     rw [pairKey_add, pairKey_smul, pairKey_smul, inv_mul_cancel₀ hRnz, mul_one]
 
-/-- **Adversary key-guessing bound**: no matter what deterministic strategy
+/-- **Adversary key-guessing bound (intermediate step)**: no matter what deterministic strategy
 `guess : (C → Polynomial F) → F` a `t`-coalition `C` applies to its joint key polynomials,
 the exact probability that `guess` predicts `pairKey A (α u) (α v)` (`u, v ∉ C`) is
 `(|F| : ℝ≥0∞)⁻¹`. -/
@@ -500,9 +503,9 @@ pairwise keys `{pairKey A (α w) (α v) : w ∈ T}`. -/
     (shares : T → F) : F :=
   ∑ w ∈ T.attach, (∏ j ∈ T.erase w.val, (x - α j) / (α w.val - α j)) * shares w
 
-/-- **Tightness (`(t + 1)`-collusion attack)**: any coalition `T` of at least `t + 1` parties
-with distinct identifiers on `T` can interpolate `{pairKey A (α w) (α v) : w ∈ T}` to recover
-`pairKey A (α u) (α v)` for every `u, v : ι` (even when `u, v ∉ T`). -/
+/-- **Lagrange `(t + 1)`-collusion recovery (intermediate step)**: any coalition `T` of at least
+`t + 1` parties with distinct identifiers on `T` can interpolate `{pairKey A (α w) (α v) : w ∈ T}`
+to recover `pairKey A (α u) (α v)` for every `u, v : ι` (even when `u, v ∉ T`). -/
 theorem collusionRecover_pairKey [DecidableEq ι] {t : ℕ} (A : SymBivar F t) (T : Finset ι)
     (hT : t + 1 ≤ T.card) (α : ι → F) (hα : Set.InjOn α T) (u v : ι) :
     collusionRecover T α (α u) (fun w => pairKey A (α w.val) (α v)) =
@@ -519,9 +522,9 @@ theorem collusionRecover_pairKey [DecidableEq ι] {t : ℕ} (A : SymBivar F t) (
   rw [hsum, ← Lagrange.eval_eq_sum_eval_basis_mul_eval hα hdeg (α u), eval_keyPoly,
     pairKey_symm]
 
-/-- **Uniqueness under `(t + 1)`-collusion**: if two symmetric degree-`≤ t` KPS matrices agree on
-all pairs `{(w, v) | w ∈ T}` for `t + 1 ≤ T.card` and injective `α` on `T`, they yield the
-exact same pairwise key `pairKey · (α u) (α v)` for every party `u`. -/
+/-- **Uniqueness under `(t + 1)`-collusion (intermediate step)**: if two symmetric degree-`≤ t`
+KPS matrices agree on all pairs `{(w, v) | w ∈ T}` for `t + 1 ≤ T.card` and injective `α` on `T`,
+they yield the exact same pairwise key `pairKey · (α u) (α v)` for every party `u`. -/
 theorem pairKey_eq_of_eqOn_collusion {t : ℕ} {A B : SymBivar F t} (T : Finset ι)
     (hT : t + 1 ≤ T.card) (α : ι → F) (hα : Set.InjOn α T) {v : ι}
     (hAgree : ∀ w ∈ T, pairKey A (α w) (α v) = pairKey B (α w) (α v)) (u : ι) :

@@ -83,43 +83,32 @@ theorem map_snd (h : IndepUniform ν X Y) : ν.map Y = PMF.uniformOfFintype β :
 translating by `shift c` leaves the observable `X` unchanged and adds `c` to the observable `Y`.
 Then `Y` is uniform and independent of `X`. Secrecy proofs use it with `X` the adversary's view
 and `shift c` a perturbation of the secret randomness that the view cannot see. -/
-theorem of_shift {Ω : Type*} [Fintype Ω] [Nonempty Ω] [AddGroup Ω] [AddGroup β]
+theorem of_shift {Ω : Type*} [Fintype Ω] [AddGroup Ω] [AddGroup β]
     {X : Ω → α} {Y : Ω → β} (shift : β → Ω)
     (hX : ∀ ω c, X (ω + shift c) = X ω) (hY : ∀ ω c, Y (ω + shift c) = Y ω + c) :
     IndepUniform (PMF.uniformOfFintype Ω) X Y := by
   refine ⟨?_⟩
-  have step1 :
-      (PMF.uniformOfFintype Ω).map (fun ω => (X ω, Y ω)) =
-        (PMF.uniformOfFintype β).bind (fun c =>
+  calc (PMF.uniformOfFintype Ω).map (fun ω => (X ω, Y ω))
+      = (PMF.uniformOfFintype β).bind (fun _ =>
+          (PMF.uniformOfFintype Ω).map (fun ω => (X ω, Y ω))) :=
+        (PMF.bind_const _ _).symm
+    _ = (PMF.uniformOfFintype β).bind (fun c =>
           (PMF.uniformOfFintype Ω).map (fun ω => (X (ω + shift c), Y (ω + shift c)))) := by
-    calc (PMF.uniformOfFintype Ω).map (fun ω => (X ω, Y ω))
-        = (PMF.uniformOfFintype β).bind (fun _ =>
-            (PMF.uniformOfFintype Ω).map (fun ω => (X ω, Y ω))) :=
-          (PMF.bind_const _ _).symm
-      _ = (PMF.uniformOfFintype β).bind (fun c =>
-            (PMF.uniformOfFintype Ω).map (fun ω => (X (ω + shift c), Y (ω + shift c)))) := by
-          congr 1 with c : 1
-          conv_lhs => rw [← uniformOfFintype_map_add_right (shift c), PMF.map_comp]
-          rfl
-  have step2 :
-      (PMF.uniformOfFintype β).bind (fun c =>
-          (PMF.uniformOfFintype Ω).map (fun ω => (X (ω + shift c), Y (ω + shift c)))) =
-        (PMF.uniformOfFintype Ω).bind (fun ω =>
+        congr 1 with c : 1
+        conv_lhs => rw [← uniformOfFintype_map_add_right (shift c), PMF.map_comp]
+        rfl
+    _ = (PMF.uniformOfFintype Ω).bind (fun ω =>
           (PMF.uniformOfFintype β).map (fun c => (X ω, Y ω + c))) := by
-    simp_rw [hX, hY, ← PMF.bind_pure_comp]
-    exact PMF.bind_comm _ _ _
-  have step3 :
-      (PMF.uniformOfFintype Ω).bind (fun ω =>
-          (PMF.uniformOfFintype β).map (fun c => (X ω, Y ω + c))) =
-        ((PMF.uniformOfFintype Ω).map X).bind (fun x =>
+        simp_rw [hX, hY, ← PMF.bind_pure_comp]
+        exact PMF.bind_comm _ _ _
+    _ = ((PMF.uniformOfFintype Ω).map X).bind (fun x =>
           (PMF.uniformOfFintype β).map (fun c => (x, c))) := by
-    rw [PMF.bind_map]
-    congr 1 with ω : 1
-    change (PMF.uniformOfFintype β).map (fun c => (X ω, Y ω + c)) =
-      (PMF.uniformOfFintype β).map (fun c => (X ω, c))
-    conv_rhs => rw [← uniformOfFintype_map_add_left (Y ω), PMF.map_comp]
-    rfl
-  exact step1.trans (step2.trans step3)
+        rw [PMF.bind_map]
+        congr 1 with ω : 1
+        change (PMF.uniformOfFintype β).map (fun c => (X ω, Y ω + c)) =
+          (PMF.uniformOfFintype β).map (fun c => (X ω, c))
+        conv_rhs => rw [← uniformOfFintype_map_add_left (Y ω), PMF.map_comp]
+        rfl
 
 end IndepUniform
 
