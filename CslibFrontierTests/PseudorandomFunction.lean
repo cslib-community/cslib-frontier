@@ -59,6 +59,21 @@ example : cachedRandomFunctionOracle (·.length == 1) 1 [false]
       pure ([true], [([false], [true]), ([false], [false])]) := by
   simp [cachedRandomFunctionOracle, cachedSamplerOracle, memoize]
 
+-- The ideal bound reads the final cache as a set of messages. Even when all replies are empty,
+-- the malformed query is absent and the repeated valid query appears just once.
+example :
+    let program : WordOracleComp Unit Unit := do
+      let _ ← ProbOracleComp.query ((), [false])
+      let _ ← ProbOracleComp.query ((), [true])
+      let _ ← ProbOracleComp.query ((), [true])
+      pure ()
+    ProbComp.eval ((program.runState fun q =>
+      cachedRandomFunctionOracle (· == [true]) 0 q.2).run []) =
+      PMF.pure ((), [([true], [])]) := by
+  dsimp only
+  rw [ProbOracleComp.eval_runState]
+  simp [cachedRandomFunctionOracle, eval_cachedSamplerOracle, cachedDistOracle, memoize]
+
 -- A purported family must produce valid-width answers, even if it has a trivial evaluator.
 example : ¬ PseudorandomFunction (fun _ _ => []) := by
   intro h
