@@ -2021,6 +2021,7 @@ public import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.VerifierPasting
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 public import CslibFrontier.Foundations.Quantum.Algebra.MaxEntangled
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Composed.HybridCert
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.HeaderBkt
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Gather
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.SiftUp
@@ -3019,6 +3020,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Reduction
 public import CslibFrontier.Computability.QueryComplexity.Randomized.DistributionalCost
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Augmenting
 public import CslibFrontier.Computability.Complexity.Parameterized.ColorCoding
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Composed
 public import CslibFrontier.Crypto.Computational.SIS.ModuleEncryption
 public import CslibFrontier.Foundations.GroupTheory.Perm.SumCycles
 public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Basic
@@ -7174,6 +7176,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.PCP.Approximation.MaxExactThreeSAT
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.CharacteristicPorts
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.CopyBlock
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Composed.Realize
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Readback
 public import CslibFrontier.Computability.Communication.Lifting.DangerousProbability
 public import CslibFrontier.Probability.PMF.TailQuantile
@@ -10502,6 +10505,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.TrackedRun
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.FiniteEnvelope
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.ProofTreeReplay
 public import CslibFrontier.Crypto.Computational.OneWayToPRF
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Composed.SimulatorCert
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.GridRouting
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CriticalValueParameterDegree
 public import CslibFrontier.Computability.Kolmogorov.Incompressibility
@@ -12270,6 +12274,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Complexity.Problems.STCON.SeedScheduler.Replay
 public import CslibFrontier.Computability.Complexity.Problems.STCON.SeedSearchSetup
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.Source
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Composed.Simulator
 public import CslibFrontier.Crypto.Protocols.FRI.Soundness.SmoothInteractive
 public import CslibFrontier.Crypto.Primitives.Garbling.BMR16
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.ModularCoinTape
