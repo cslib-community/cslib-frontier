@@ -85,6 +85,12 @@ noncomputable def essentialPositions (f : BitString n → Bool) (free : Finset (
     Finset (Fin n) :=
   open scoped Classical in free.filter (EssentialAt f)
 
+/-- Membership in the essential positions means being free and essential. -/
+theorem mem_essentialPositions {f : BitString n → Bool} {free : Finset (Fin n)}
+    {i : Fin n} : i ∈ essentialPositions f free ↔ i ∈ free ∧ EssentialAt f i := by
+  classical
+  simp [essentialPositions]
+
 /-- Finset of all truth tables accepted by `f`. -/
 noncomputable def acceptingTables (f : BitString n → Bool) : Finset (BitString n) :=
   Finset.univ.filter fun t => f t = true
