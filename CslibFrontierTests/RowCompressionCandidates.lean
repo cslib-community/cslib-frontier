@@ -7,9 +7,9 @@ Authors: Christian Reitwiessner
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.CandidateList
+import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.CandidateRow
 
-/-! # Representatives of repeated row positions -/
+/-! # Representatives and retention in compressed row lists -/
 
 set_option linter.privateModule false
 
@@ -32,3 +32,35 @@ example :
     intro i hi
     have h : i = 0 ∨ i = 1 ∨ i = 2 := by omega
     rcases h with rfl | rfl | rfl <;> simp [candPos]
+
+private def zeroRow : CandidateRow (Finset.univ : Finset Unit) (fun _ _ _ => 0) where
+  terms _ := 1
+  term _ _ := some ()
+  keep _ _ := false
+  mem _ _ _ _ _ := Finset.mem_univ _
+  cover _ _ _ := rfl
+
+-- A zero increment may enumerate an endpoint. Rejecting that candidate satisfies the first
+-- group's retention tests and still gives a list of the clamped row.
+example :
+    let one : ℕ → ℕ := fun _ => 1
+    let floor : ℕ → ℝ := fun _ => 1
+    let prev := CandidateRow.state Finset.univ one one floor floor (fun _ _ _ => 0) 1
+    PosList Finset.univ prev.defaultValue prev.row 1 (zeroRow.pos one 1) := by
+  dsimp only
+  apply zeroRow.posList (fun _ => by decide) (fun _ => zero_le_one) 1
+  intro j hj
+  have hj0 : j = 0 := by omega
+  subst j
+  constructor
+  · intro _ _ hk
+    cases hk
+  · intro _ _ y _ hlarge
+    have hfloor : (1 : ℝ) ≤ CandidateRow.thresholdAt (Finset.univ : Finset Unit)
+        (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ _ _ => 0) 0 :=
+      floor_le_threshold
+    have hsize : entrySize (CandidateRow.input (Finset.univ : Finset Unit)
+        (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ _ _ => 0) 0 y) = 0 := by
+      simp [clampedIterate, entrySize]
+    rw [hsize] at hlarge
+    linarith
