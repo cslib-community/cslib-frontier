@@ -34,7 +34,8 @@ register_result "grigoriev-knapsack-sos" where
     knapsack system [Algebraic.subsetSumPoly (fun _ => 1) r] ++ Algebraic.boolAxioms ι F \
     (equation (0.7), p. 4) for equations-only static Positivstellensatz (PS_>, represented \
     natively by Cslib.Logic.PL.SOS = Cslib.Logic.PL.SOS.Psatz ∅) over any strictly ordered field \
-    F (generalizing the source's ℝ): \
+    F (generalizing the source's ℝ; SOS.Refutation uses nonnegative scalar weights C c * s ^ 2 \
+    with c ≥ 0, which agrees with Grigoriev's unweighted squares over ℝ): \
     (1) Direct from Grigoriev (2001): SOS.not_refutableInDegree_subsetSumPoly_one formalizes \
     Theorem (i) and Remark 0.8's staircase lower bound (p. 5) through the permutation-symmetric \
     pseudo-expectation SOS.knapsackPseudoExpectation (no refutation of degree at most \

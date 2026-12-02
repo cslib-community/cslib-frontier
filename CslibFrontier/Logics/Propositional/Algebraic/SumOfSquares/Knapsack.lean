@@ -9,12 +9,17 @@ module
 
 public import CslibFrontier.Logics.Propositional.Algebraic.SubsetSum
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Basic
+import CslibFrontier.Foundations.BooleanAnalysis.Mobius
+import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.CNF
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.MvPolynomial.Basic
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
+import Mathlib.Combinatorics.Nullstellensatz
+import Mathlib.Data.Nat.Choose.Sum
+import Mathlib.RingTheory.MvPolynomial.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.LinearCombination
@@ -82,7 +87,10 @@ The lower bound is proved directly through Grigoriev's permutation-symmetric pse
 
 * Part (i) (equations-only static Positivstellensatz `PS_>`, formalized here as
   `Cslib.Logic.PL.SOS` = `Cslib.Logic.PL.SOS.Psatz ∅`) is formalized over any strictly ordered
-  field `F`, generalizing the source's `ℝ`.
+  field `F`, generalizing the source's `ℝ`. In `SOS.Refutation`, square terms carry nonnegative
+  scalar weights `C c * s ^ 2` (`c ≥ 0`), which coincides with Grigoriev's unweighted sums of
+  squares over `ℝ` (and yields at least as strong a lower bound over non-real-closed strictly
+  ordered fields such as `ℚ`).
 * Positivstellensatz refutations with the explicit `0/1` box inequalities `Xᵢ ≥ 0`, `1 - Xᵢ ≥ 0`
   (`Cslib.Logic.PL.SOS.Psatz`) and part (ii) (dynamic Positivstellensatz calculus `PC_>`) are not
   formalized here.
@@ -90,7 +98,8 @@ The lower bound is proved directly through Grigoriev's permutation-symmetric pse
 ## Main definitions
 
 * `Cslib.Logic.PL.SOS.knapsackPseudoExpectation`: Grigoriev's permutation-symmetric
-  pseudo-expectation of degree `d ≤ min n (2 * k + 3)` for `k < r < n - k`.
+  pseudo-expectation of degree `d ≤ min n (2 * k + 3)` for `k < r < n - k` (with explicit monomial
+  evaluation `Cslib.Logic.PL.SOS.knapsackPseudoExpectation_monomial`).
 
 ## Main results
 
@@ -131,6 +140,12 @@ private def fallingFact (x : F) : ℕ → F
 private lemma fallingFact_succ (x : F) (s : ℕ) :
     fallingFact x (s + 1) = fallingFact x s * (x - s) := rfl
 
+private lemma fallingFact_eq_prod (x : F) (s : ℕ) :
+    fallingFact x s = ∏ j ∈ Finset.range s, (x - j) := by
+  induction s with
+  | zero => simp [fallingFact]
+  | succ s ih => rw [fallingFact_succ, ih, Finset.prod_range_succ]
+
 private lemma fallingFact_pos_of_forall_lt [LinearOrder F] [IsStrictOrderedRing F]
     {x : F} {s : ℕ} (h : ∀ j < s, (j : F) < x) :
     0 < fallingFact x s := by
@@ -160,6 +175,13 @@ private lemma knapsackMoment_succ {n s : ℕ} (r : F) :
     knapsackMoment n r (s + 1) = knapsackMoment n r s * ((r - s) / ((n : F) - s)) := by
   simp only [knapsackMoment, fallingFact_succ]
   rw [div_mul_div_comm]
+
+private lemma knapsackMoment_recurrence [LinearOrder F] [IsStrictOrderedRing F]
+    {n s : ℕ} (r : F) (hs : s < n) :
+    ((n - s : ℕ) : F) * knapsackMoment n r (s + 1) = (r - s) * knapsackMoment n r s := by
+  rw [knapsackMoment_succ r, Nat.cast_sub hs.le]
+  have hne : (n : F) - (s : F) ≠ 0 := sub_ne_zero.2 (Nat.cast_lt.2 hs).ne'
+  field_simp [hne]
 
 /-- Alternating forward difference `∑_{j=0}^k (-1)^j C(k, j) M(a + j)` evaluates to
 `(r)_a (n - r)_k / (n)_{a + k}` whenever `a + k ≤ n`. -/
@@ -207,85 +229,6 @@ private lemma knapsackMoment_forward_diff [LinearOrder F] [IsStrictOrderedRing F
     push_cast
     ring
 
-/-- Binomial inversion of forward differences:
-`∑_{j=0}^c C(c, j) ∑_{l=0}^j (-1)^l C(j, l) g(a - j + l) = g(a - c)` for `c ≤ a`. -/
-private lemma binomial_inv_forward_diff (g : ℕ → F) (a c : ℕ) (hc : c ≤ a) :
-    ∑ j ∈ range (c + 1), (Nat.choose c j : F) *
-        (∑ l ∈ range (j + 1), (-1 : F) ^ l * (Nat.choose j l : F) * g (a - j + l)) =
-      g (a - c) := by
-  -- Reindex each inner sum by `u = j - l` (`l = j - u`, `a - j + l = a - u`).
-  have hinner (j : ℕ) (hj : j ≤ c) :
-      ∑ l ∈ range (j + 1), (-1 : F) ^ l * (Nat.choose j l : F) * g (a - j + l) =
-        ∑ u ∈ range (c + 1),
-          if u ≤ j then (-1 : F) ^ (j - u) * (Nat.choose j u : F) * g (a - u) else 0 := by
-    rw [← Finset.sum_filter, show (range (c + 1)).filter (· ≤ j) = range (j + 1) by
-      ext u; simp only [mem_filter, mem_range]; omega]
-    rw [← Finset.sum_range_reflect (fun u => (-1 : F) ^ (j - u) * (Nat.choose j u : F) * g (a - u))
-      (j + 1)]
-    refine Finset.sum_congr rfl fun l hl => ?_
-    have hlj : l ≤ j := Nat.lt_succ_iff.1 (mem_range.1 hl)
-    have h1 : j + 1 - 1 - l = j - l := by omega
-    have h2 : j - (j - l) = l := by omega
-    have h3 : a - (j - l) = a - j + l := by omega
-    rw [h1, h2, h3, Nat.choose_symm hlj]
-  calc
-    ∑ j ∈ range (c + 1), (Nat.choose c j : F) *
-        (∑ l ∈ range (j + 1), (-1 : F) ^ l * (Nat.choose j l : F) * g (a - j + l))
-      = ∑ j ∈ range (c + 1), ∑ u ∈ range (c + 1),
-          if u ≤ j then
-            (Nat.choose c j : F) * ((-1 : F) ^ (j - u) * (Nat.choose j u : F) * g (a - u))
-          else 0 := by
-        refine Finset.sum_congr rfl fun j hj => ?_
-        rw [hinner j (Nat.lt_succ_iff.1 (mem_range.1 hj)), Finset.mul_sum]
-        refine Finset.sum_congr rfl fun u _ => by split_ifs <;> ring
-    _ = ∑ u ∈ range (c + 1),
-          (∑ j ∈ range (c + 1),
-            if u ≤ j then (Nat.choose c j : F) * (Nat.choose j u : F) * (-1 : F) ^ (j - u) else 0) *
-          g (a - u) := by
-        rw [Finset.sum_comm]
-        refine Finset.sum_congr rfl fun u _ => ?_
-        rw [Finset.sum_mul]
-        refine Finset.sum_congr rfl fun j _ => by split_ifs <;> ring
-    _ = ∑ u ∈ range (c + 1), (if u = c then (1 : F) else 0) * g (a - u) := by
-        refine Finset.sum_congr rfl fun u hu => ?_
-        congr 1
-        have huc : u ≤ c := Nat.lt_succ_iff.1 (mem_range.1 hu)
-        rw [← Finset.sum_filter]
-        have hbij :
-            ∑ j ∈ (range (c + 1)).filter (u ≤ ·),
-                (Nat.choose c j : F) * (Nat.choose j u : F) * (-1 : F) ^ (j - u) =
-              (Nat.choose c u : F) *
-                ∑ m ∈ range (c - u + 1), (Nat.choose (c - u) m : F) * (-1 : F) ^ m := by
-          rw [Finset.mul_sum]
-          refine Finset.sum_bij (fun j _ => j - u) ?_ ?_ ?_ ?_
-          · intro j hj
-            simp only [mem_filter, mem_range] at hj ⊢; omega
-          · intro j₁ hj₁ j₂ hj₂ h
-            simp only [mem_filter, mem_range] at hj₁ hj₂; omega
-          · intro m hm
-            refine ⟨u + m, ?_, by omega⟩
-            simp only [mem_filter, mem_range] at hm ⊢; omega
-          · intro j hj
-            simp only [mem_filter, mem_range] at hj
-            have hmul : Nat.choose c j * Nat.choose j u =
-                Nat.choose c u * Nat.choose (c - u) (j - u) :=
-              Nat.choose_mul (by omega)
-            rw [← Nat.cast_mul, hmul, Nat.cast_mul]
-            ring
-        rw [hbij]
-        by_cases h : u = c
-        · subst h; simp
-        · rw [ite_eq_right h]
-          have hpos : 0 < c - u := by omega
-          have halt :
-              ∑ m ∈ range (c - u + 1), (Nat.choose (c - u) m : F) * (-1 : F) ^ m =
-                ((-1 : F) + (1 : F)) ^ (c - u) := by
-            rw [add_pow]
-            refine Finset.sum_congr rfl fun m _ => by rw [one_pow, mul_one, mul_comm]
-          rw [halt, neg_add_cancel, zero_pow hpos.ne', mul_zero]
-    _ = g (a - c) := by
-        simp [Finset.sum_ite_eq']
-
 end FallingFact
 
 section LinearFunctional
@@ -299,42 +242,18 @@ private lemma support_card_le_degree (m : ι →₀ ℕ) : m.support.card ≤ m.
     _ ≤ ∑ i ∈ m.support, m i := Finset.sum_le_sum fun i hi =>
         Nat.succ_le_of_lt (Nat.pos_of_ne_zero (Finsupp.mem_support_iff.1 hi))
 
-variable [Fintype ι] [DecidableEq ι]
+variable [Fintype ι]
 
 /-- Grigoriev's permutation-symmetric linear functional on `MvPolynomial ι F`: each monomial
 `X^m` is reduced modulo `Xᵢ² - Xᵢ = 0` to its support `m.support` and mapped to
 `knapsackMoment (Fintype.card ι) r #m.support`. -/
-private noncomputable def knapsackLinearMap (r : F) : MvPolynomial ι F →ₗ[F] F where
-  toFun p := ∑ m ∈ p.support, p.coeff m * knapsackMoment (Fintype.card ι) r m.support.card
-  map_add' p q := by
-    let U := p.support ∪ q.support
-    have hsub (f : MvPolynomial ι F) (hf : f.support ⊆ U) :
-        ∑ m ∈ f.support, f.coeff m * knapsackMoment (Fintype.card ι) r m.support.card =
-          ∑ m ∈ U, f.coeff m * knapsackMoment (Fintype.card ι) r m.support.card :=
-      Finset.sum_subset hf fun m _ hm => by
-        rw [notMem_support_iff.1 hm, zero_mul]
-    rw [hsub (p + q) support_add, hsub p subset_union_left, hsub q subset_union_right,
-      ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun m _ => by
-      have hadd : (p + q).coeff m = p.coeff m + q.coeff m := by
-        simp [AddMonoidAlgebra.coeff_add]
-      rw [hadd, add_mul]
-  map_smul' c p := by
-    simp only [RingHom.id_apply, smul_eq_mul]
-    have hsmul (m : ι →₀ ℕ) : (c • p).coeff m = c * p.coeff m := by
-      simp [AddMonoidAlgebra.coeff_smul]
-    have hsub : (c • p).support ⊆ p.support := fun m hm => by
-      rw [mem_support_iff, hsmul] at hm
-      exact mem_support_iff.2 (right_ne_zero_of_mul hm)
-    rw [Finset.sum_subset hsub (fun m _ hm => by
-      rw [notMem_support_iff.1 hm, zero_mul]), Finset.mul_sum]
-    refine Finset.sum_congr rfl fun m _ => by rw [hsmul, mul_assoc]
+private noncomputable def knapsackLinearMap (r : F) : MvPolynomial ι F →ₗ[F] F :=
+  (basisMonomials ι F).constr F fun m => knapsackMoment (Fintype.card ι) r m.support.card
 
 private lemma knapsackLinearMap_monomial (r : F) (m : ι →₀ ℕ) (c : F) :
     knapsackLinearMap r (monomial m c) = c * knapsackMoment (Fintype.card ι) r m.support.card := by
-  by_cases hc : c = 0
-  · subst hc; simp [knapsackLinearMap]
-  · simp [knapsackLinearMap, hc]
+  rw [show monomial m c = c • basisMonomials ι F m by simp [smul_monomial],
+    map_smul, knapsackLinearMap, Module.Basis.constr_basis, smul_eq_mul]
 
 private lemma knapsackLinearMap_one (r : F) : knapsackLinearMap (ι := ι) r 1 = 1 := by
   rw [← C_1, ← monomial_zero', knapsackLinearMap_monomial]
@@ -342,6 +261,7 @@ private lemma knapsackLinearMap_one (r : F) : knapsackLinearMap (ι := ι) r 1 =
 
 private lemma knapsackLinearMap_mul_boolAxiom (r : F) (q : MvPolynomial ι F) (i : ι) :
     knapsackLinearMap r (q * boolAxiom i) = 0 := by
+  classical
   induction q using MvPolynomial.induction_on' with
   | monomial m c =>
     have h1 : monomial m c * (X i : MvPolynomial ι F) ^ 2 =
@@ -363,6 +283,7 @@ private lemma knapsackLinearMap_monomial_mul_subsetSumPoly_one [LinearOrder F]
     [IsStrictOrderedRing F] (r : F) (m : ι →₀ ℕ) (c : F)
     (hm : m.support.card < Fintype.card ι) :
     knapsackLinearMap r (monomial m c * subsetSumPoly (fun _ : ι => (1 : F)) r) = 0 := by
+  classical
   rw [subsetSumPoly, mul_sub, mul_sum]
   simp only [map_one, one_mul, map_sub, map_sum]
   have hC : monomial m c * (C r : MvPolynomial ι F) = monomial m (c * r) := by
@@ -406,13 +327,9 @@ private lemma knapsackLinearMap_monomial_mul_subsetSumPoly_one [LinearOrder F]
       exact Finset.sum_congr rfl fun i hi => by
         rw [card_insert_of_notMem (mem_sdiff.1 hi).2]
     rw [hcong, Finset.sum_const, nsmul_eq_mul, card_sdiff_of_subset (subset_univ _), card_univ]
-  rw [h1, h2, knapsackMoment_succ r, Nat.cast_sub (le_of_lt hm)]
-  have hne : (Fintype.card ι : F) - (m.support.card : F) ≠ 0 :=
-    sub_ne_zero.2 (Nat.cast_lt.2 hm).ne'
-  field_simp [hne]
-  ring
+  rw [h1, h2]
+  linear_combination -c * knapsackMoment_recurrence r hm
 
-omit [DecidableEq ι] in
 private lemma totalDegree_subsetSumPoly_one [Nonempty ι] (r : F) :
     (subsetSumPoly (fun _ : ι => (1 : F)) r).totalDegree = 1 := by
   classical
@@ -477,37 +394,22 @@ private lemma mlCoeff_eq_zero_of_totalDegree_lt [DecidableEq ι] (p : MvPolynomi
   omega
 
 /-- Symmetric knapsack bilinear form on multilinear coefficient functions `Finset ι → F`. -/
-private noncomputable def knapsackBilin [Fintype ι] [DecidableEq ι] (r : F)
-    (f g : Finset ι → F) : F :=
-  ∑ S : Finset ι, ∑ T : Finset ι, f S * g T * knapsackMoment (Fintype.card ι) r (S ∪ T).card
+private noncomputable def knapsackBilin [Fintype ι] [DecidableEq ι] (r : F) :
+    (Finset ι → F) →ₗ[F] (Finset ι → F) →ₗ[F] F :=
+  LinearMap.mk₂ F
+    (fun f g => ∑ S : Finset ι, ∑ T : Finset ι,
+      f S * g T * knapsackMoment (Fintype.card ι) r (S ∪ T).card)
+    (fun _ _ _ => by simp only [Pi.add_apply, add_mul, Finset.sum_add_distrib])
+    (fun _ _ _ => by simp only [Pi.smul_apply, smul_eq_mul, mul_assoc, Finset.mul_sum])
+    (fun _ _ _ => by simp only [Pi.add_apply, mul_add, add_mul, Finset.sum_add_distrib])
+    (fun _ _ _ => by
+      simp only [Pi.smul_apply, smul_eq_mul, Finset.mul_sum]
+      exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring)
 
-private lemma knapsackBilin_add_left [Fintype ι] [DecidableEq ι] (r : F)
-    (f₁ f₂ g : Finset ι → F) :
-    knapsackBilin r (f₁ + f₂) g = knapsackBilin r f₁ g + knapsackBilin r f₂ g := by
-  simp only [knapsackBilin, Pi.add_apply, add_mul, Finset.sum_add_distrib]
-
-private lemma knapsackBilin_add_right [Fintype ι] [DecidableEq ι] (r : F)
-    (f g₁ g₂ : Finset ι → F) :
-    knapsackBilin r f (g₁ + g₂) = knapsackBilin r f g₁ + knapsackBilin r f g₂ := by
-  simp only [knapsackBilin, Pi.add_apply, mul_add, add_mul, Finset.sum_add_distrib]
-
-private lemma knapsackBilin_sum_left [Fintype ι] [DecidableEq ι] {α : Type*} (s : Finset α)
-    (r : F) (f : α → Finset ι → F) (g : Finset ι → F) :
-    knapsackBilin r (∑ a ∈ s, f a) g = ∑ a ∈ s, knapsackBilin r (f a) g := by
-  classical
-  induction s using Finset.induction with
-  | empty => simp [knapsackBilin]
-  | insert a s ha ih =>
-    rw [Finset.sum_insert ha, knapsackBilin_add_left, ih, Finset.sum_insert ha]
-
-private lemma knapsackBilin_sum_right [Fintype ι] [DecidableEq ι] {α : Type*} (s : Finset α)
-    (r : F) (f : Finset ι → F) (g : α → Finset ι → F) :
-    knapsackBilin r f (∑ a ∈ s, g a) = ∑ a ∈ s, knapsackBilin r f (g a) := by
-  classical
-  induction s using Finset.induction with
-  | empty => simp [knapsackBilin]
-  | insert a s ha ih =>
-    rw [Finset.sum_insert ha, knapsackBilin_add_right, ih, Finset.sum_insert ha]
+private lemma knapsackBilin_apply [Fintype ι] [DecidableEq ι] (r : F) (f g : Finset ι → F) :
+    knapsackBilin r f g =
+      ∑ S : Finset ι, ∑ T : Finset ι, f S * g T * knapsackMoment (Fintype.card ι) r (S ∪ T).card :=
+  rfl
 
 private lemma knapsackLinearMap_mul_eq_bilin [Fintype ι] [DecidableEq ι] (r : F)
     (p q : MvPolynomial ι F) :
@@ -534,7 +436,7 @@ private lemma knapsackLinearMap_mul_eq_bilin [Fintype ι] [DecidableEq ι] (r : 
         refine Finset.sum_congr rfl fun T _ => Finset.sum_congr rfl fun m₂ hm₂ => ?_
         rw [(mem_filter.1 hm₁).2, (mem_filter.1 hm₂).2]
     _ = knapsackBilin r (mlCoeff p) (mlCoeff q) := by
-        simp only [knapsackBilin, mlCoeff]
+        simp only [knapsackBilin_apply, mlCoeff]
         refine Finset.sum_congr rfl fun S _ => ?_
         rw [Finset.sum_comm]
         refine Finset.sum_congr rfl fun T _ => ?_
@@ -544,51 +446,49 @@ private lemma knapsackLinearMap_mul_eq_bilin [Fintype ι] [DecidableEq ι] (r : 
 
 /-- Johnson raising operator on coefficient functions `Finset ι → F`:
 `(upOp g) S = ∑ i ∈ S, g (S.erase i)`. -/
-private def upOp [DecidableEq ι] (g : Finset ι → F) (S : Finset ι) : F :=
-  ∑ i ∈ S, g (S.erase i)
+private def upOp [DecidableEq ι] : Module.End F (Finset ι → F) where
+  toFun g S := ∑ i ∈ S, g (S.erase i)
+  map_add' _ _ := by ext S; simp [Finset.sum_add_distrib]
+  map_smul' _ _ := by ext S; simp [Finset.mul_sum]
 
 /-- Johnson lowering operator on coefficient functions `Finset ι → F`:
 `(downOp g) S = ∑ i ∉ S, g (insert i S)`. -/
-private def downOp [Fintype ι] [DecidableEq ι] (g : Finset ι → F) (S : Finset ι) : F :=
-  ∑ i ∈ Finset.univ \ S, g (insert i S)
+private def downOp [Fintype ι] [DecidableEq ι] : Module.End F (Finset ι → F) where
+  toFun g S := ∑ i ∈ Finset.univ \ S, g (insert i S)
+  map_add' _ _ := by ext S; simp only [Pi.add_apply, Finset.sum_add_distrib]
+  map_smul' _ _ := by
+    ext S
+    simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, Finset.mul_sum]
 
 /-- Action of multiplication by `∑ i, X i` on multilinear coefficients:
 `(mulSumX g) S = |S| * g S + upOp g S`. -/
-private def mulSumX [DecidableEq ι] (g : Finset ι → F) (S : Finset ι) : F :=
-  (S.card : F) * g S + upOp g S
+private def mulSumX [DecidableEq ι] : Module.End F (Finset ι → F) where
+  toFun g S := (S.card : F) * g S + upOp g S
+  map_add' _ _ := by ext S; simp [map_add]; ring
+  map_smul' _ _ := by ext S; simp [map_smul]; ring
 
-private lemma upOp_smul [DecidableEq ι] (c : F) (g : Finset ι → F) :
-    upOp (c • g) = c • upOp g := by
-  ext S; simp [upOp, Finset.mul_sum]
-
-private lemma upOp_zero [DecidableEq ι] : upOp (ι := ι) (F := F) 0 = 0 := by
-  ext S; simp [upOp]
-
-private lemma upOp_sum [DecidableEq ι] {α : Type*} (s : Finset α) (f : α → Finset ι → F) :
-    upOp (∑ a ∈ s, f a) = ∑ a ∈ s, upOp (f a) := by
-  ext S; simp only [upOp, Finset.sum_apply]; exact Finset.sum_comm
-
-private lemma downOp_sub [Fintype ι] [DecidableEq ι] (f g : Finset ι → F) :
-    downOp (f - g) = downOp f - downOp g := by
-  ext S; simp [downOp, Finset.sum_sub_distrib]
-
-private lemma downOp_smul [Fintype ι] [DecidableEq ι] (c : F) (g : Finset ι → F) :
-    downOp (c • g) = c • downOp g := by
-  ext S; simp only [downOp, Pi.smul_apply, smul_eq_mul, Finset.mul_sum]
-
-private lemma downOp_sum [Fintype ι] [DecidableEq ι] {α : Type*} (s : Finset α)
-    (f : α → Finset ι → F) :
-    downOp (∑ a ∈ s, f a) = ∑ a ∈ s, downOp (f a) := by
-  ext S; simp only [downOp, Finset.sum_apply]; exact Finset.sum_comm
-
-private lemma mulSumX_sub [DecidableEq ι] (f g : Finset ι → F) :
-    mulSumX (f - g) = mulSumX f - mulSumX g := by
-  ext S
-  simp only [mulSumX, upOp, Pi.sub_apply, Finset.sum_sub_distrib]
-  ring
-
-private lemma mulSumX_zero [DecidableEq ι] : mulSumX (ι := ι) (F := F) 0 = 0 := by
-  ext S; simp [mulSumX, upOp]
+/-- `upOp` and `downOp` are adjoint with respect to the standard inner product on `Finset ι → F`. -/
+private lemma sum_upOp_mul [Fintype ι] [DecidableEq ι] (g φ : Finset ι → F) :
+    ∑ S : Finset ι, upOp g S * φ S = ∑ U : Finset ι, g U * downOp φ U := by
+  simp only [upOp, downOp, LinearMap.coe_mk, AddHom.coe_mk, Finset.sum_mul, Finset.mul_sum]
+  have h1 (S : Finset ι) : ∑ i ∈ S, g (S.erase i) * φ S =
+      ∑ i : ι, if i ∈ S then g (S.erase i) * φ S else 0 := by
+    rw [← Finset.sum_filter]; simp
+  have h2 (U : Finset ι) : ∑ i ∈ Finset.univ \ U, g U * φ (insert i U) =
+      ∑ i : ι, if i ∉ U then g U * φ (insert i U) else 0 := by
+    rw [← Finset.sum_filter, show Finset.univ.filter (· ∉ U) = Finset.univ \ U by ext; simp]
+  simp_rw [h1, h2]
+  rw [Finset.sum_comm]
+  symm
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  simp only [← Finset.sum_filter]
+  exact Finset.sum_nbij' (insert i ·) (·.erase i)
+    (fun _ hU => by simp [mem_filter] at hU ⊢)
+    (fun _ hS => by simp [mem_filter] at hS ⊢)
+    (fun _ hU => erase_insert (mem_filter.1 hU).2)
+    (fun _ hS => insert_erase (mem_filter.1 hS).2)
+    (fun _ hU => by rw [erase_insert (mem_filter.1 hU).2])
 
 /-- The knapsack relation `r • g - mulSumX g` is left-orthogonal to `h` whenever every pair of
 supports `(S, T)` satisfies `|S ∪ T| < n`. -/
@@ -596,107 +496,58 @@ private lemma knapsackBilin_sub_mulSumX_left [Fintype ι] [DecidableEq ι]
     [LinearOrder F] [IsStrictOrderedRing F] (r : F) (g h : Finset ι → F)
     (hdeg : ∀ S T : Finset ι, g S ≠ 0 → h T ≠ 0 → (S ∪ T).card < Fintype.card ι) :
     knapsackBilin r (r • g - mulSumX g) h = 0 := by
-  -- Rewrite `∑_S (upOp g S) * M(|S ∪ T|)` by changing variables `S = insert i U` (`i ∉ U`).
-  have hup (T : Finset ι) :
-      ∑ S : Finset ι, upOp g S * knapsackMoment (Fintype.card ι) r (S ∪ T).card =
-        ∑ U : Finset ι, g U *
-          ∑ i ∈ Finset.univ \ U,
-            knapsackMoment (Fintype.card ι) r (insert i U ∪ T).card := by
-    simp only [upOp, Finset.sum_mul]
-    calc
-      ∑ S : Finset ι, ∑ i ∈ S, g (S.erase i) * knapsackMoment (Fintype.card ι) r (S ∪ T).card
-        = ∑ S : Finset ι, ∑ i : ι,
-            if i ∈ S then g (S.erase i) * knapsackMoment (Fintype.card ι) r (S ∪ T).card else 0 :=
-          Finset.sum_congr rfl fun S _ => by rw [← Finset.sum_filter]; simp
-      _ = ∑ i : ι, ∑ S ∈ Finset.univ.filter (i ∈ ·),
-            g (S.erase i) * knapsackMoment (Fintype.card ι) r (S ∪ T).card := by
-          rw [Finset.sum_comm]
-          refine Finset.sum_congr rfl fun i _ => by rw [Finset.sum_filter]
-      _ = ∑ i : ι, ∑ U ∈ Finset.univ.filter (i ∉ ·),
-            g U * knapsackMoment (Fintype.card ι) r (insert i U ∪ T).card := by
-          refine Finset.sum_congr rfl fun i _ => Finset.sum_bij (fun S _ => S.erase i) ?_ ?_ ?_ ?_
-          · intro S hS; simp [mem_filter] at hS ⊢
-          · intro S₁ hS₁ S₂ hS₂ h
-            rw [← insert_erase (mem_filter.1 hS₁).2, ← insert_erase (mem_filter.1 hS₂).2, h]
-          · intro U hU
-            refine ⟨insert i U, by simp, erase_insert (mem_filter.1 hU).2⟩
-          · intro S hS; rw [insert_erase (mem_filter.1 hS).2]
-      _ = ∑ i : ι, ∑ U : Finset ι,
-            if i ∉ U then g U * knapsackMoment (Fintype.card ι) r (insert i U ∪ T).card else 0 :=
-          Finset.sum_congr rfl fun i _ => by rw [Finset.sum_filter]
-      _ = ∑ U : Finset ι, g U *
-            ∑ i ∈ Finset.univ \ U, knapsackMoment (Fintype.card ι) r (insert i U ∪ T).card := by
-          rw [Finset.sum_comm]
-          refine Finset.sum_congr rfl fun U _ => ?_
-          rw [Finset.mul_sum, ← Finset.sum_filter]
-          have hfil : Finset.univ.filter (fun i : ι => i ∉ U) = Finset.univ \ U := by ext; simp
-          rw [hfil]
-  rw [knapsackBilin, Finset.sum_comm]
+  rw [knapsackBilin_apply, Finset.sum_comm]
   refine Finset.sum_eq_zero fun T _ => ?_
   by_cases hT : h T = 0
   · simp [hT]
+  let φ : Finset ι → F := fun S => knapsackMoment (Fintype.card ι) r (S ∪ T).card
   have hfactor :
-      ∑ S : Finset ι, (r • g - mulSumX g) S * h T *
-          knapsackMoment (Fintype.card ι) r (S ∪ T).card =
-        h T * (∑ S : Finset ι, (r - (S.card : F)) * g S *
-            knapsackMoment (Fintype.card ι) r (S ∪ T).card -
-          ∑ S : Finset ι, upOp g S * knapsackMoment (Fintype.card ι) r (S ∪ T).card) := by
+      ∑ S : Finset ι, (r • g - mulSumX g) S * h T * φ S =
+        h T * (∑ S : Finset ι, (r - (S.card : F)) * g S * φ S -
+          ∑ S : Finset ι, upOp g S * φ S) := by
     rw [← Finset.sum_sub_distrib, Finset.mul_sum]
     refine Finset.sum_congr rfl fun S _ => ?_
-    simp only [Pi.sub_apply, Pi.smul_apply, smul_eq_mul, mulSumX]
+    simp only [Pi.sub_apply, Pi.smul_apply, smul_eq_mul, mulSumX, LinearMap.coe_mk, AddHom.coe_mk]
     ring
-  rw [hfactor, hup T, ← Finset.sum_sub_distrib]
-  suffices hzero :
-      ∑ U : Finset ι,
-          ((r - (U.card : F)) * g U * knapsackMoment (Fintype.card ι) r (U ∪ T).card -
-            g U * ∑ i ∈ Finset.univ \ U,
-              knapsackMoment (Fintype.card ι) r (insert i U ∪ T).card) = 0 by
+  rw [hfactor, sum_upOp_mul g φ, ← Finset.sum_sub_distrib]
+  suffices hzero : ∑ U : Finset ι, ((r - (U.card : F)) * g U * φ U - g U * downOp φ U) = 0 by
     rw [hzero, mul_zero]
   refine Finset.sum_eq_zero fun U _ => ?_
   by_cases hU : g U = 0
   · simp [hU]
   have hlt : (U ∪ T).card < Fintype.card ι := hdeg U T hU hT
-  -- Split `univ \ U` into `T \ U` (where `insert i U ∪ T = U ∪ T`) and `univ \ (U ∪ T)`
-  -- (where `insert i U ∪ T = insert i (U ∪ T)` has cardinality `(U ∪ T).card + 1`).
-  have hsplit :
-      ∑ i ∈ Finset.univ \ U, knapsackMoment (Fintype.card ι) r (insert i U ∪ T).card =
-        ((T \ U).card : F) * knapsackMoment (Fintype.card ι) r (U ∪ T).card +
-          ((Fintype.card ι - (U ∪ T).card : ℕ) : F) *
-            knapsackMoment (Fintype.card ι) r ((U ∪ T).card + 1) := by
-    rw [← Finset.sum_filter_add_sum_filter_not (Finset.univ \ U) (· ∈ T)]
-    have hf1 : (Finset.univ \ U).filter (· ∈ T) = T \ U := by ext i; simp [and_comm]
-    have hf2 : (Finset.univ \ U).filter (· ∉ T) = Finset.univ \ (U ∪ T) := by
-      ext i; simp [not_or]
-    rw [hf1, hf2]
-    have hs1 :
-        ∑ i ∈ T \ U, knapsackMoment (Fintype.card ι) r (insert i U ∪ T).card =
-          ((T \ U).card : F) * knapsackMoment (Fintype.card ι) r (U ∪ T).card := by
-      have : ∀ i ∈ T \ U, insert i U ∪ T = U ∪ T := fun i hi => by
-        rw [insert_union, insert_eq_of_mem (mem_union_right U (mem_sdiff.1 hi).1)]
-      rw [Finset.sum_congr rfl fun i hi => by rw [this i hi], Finset.sum_const, nsmul_eq_mul]
-    have hs2 :
-        ∑ i ∈ Finset.univ \ (U ∪ T), knapsackMoment (Fintype.card ι) r (insert i U ∪ T).card =
-          ((Fintype.card ι - (U ∪ T).card : ℕ) : F) *
-            knapsackMoment (Fintype.card ι) r ((U ∪ T).card + 1) := by
-      have : ∀ i ∈ Finset.univ \ (U ∪ T), (insert i U ∪ T).card = (U ∪ T).card + 1 := fun i hi => by
-        rw [insert_union, card_insert_of_notMem (mem_sdiff.1 hi).2]
-      rw [Finset.sum_congr rfl fun i hi => by rw [this i hi], Finset.sum_const, nsmul_eq_mul,
-        card_sdiff_of_subset (subset_univ _), card_univ]
+  have hsplit : downOp φ U =
+      ((T \ U).card : F) * knapsackMoment (Fintype.card ι) r (U ∪ T).card +
+        ((Fintype.card ι - (U ∪ T).card : ℕ) : F) *
+          knapsackMoment (Fintype.card ι) r ((U ∪ T).card + 1) := by
+    change ∑ i ∈ Finset.univ \ U, φ (insert i U) = _
+    rw [← Finset.sum_filter_add_sum_filter_not (Finset.univ \ U) (· ∈ T),
+      show (Finset.univ \ U).filter (· ∈ T) = T \ U by ext; simp [and_comm],
+      show (Finset.univ \ U).filter (· ∉ T) = Finset.univ \ (U ∪ T) by ext; simp [not_or]]
+    have hs1 : ∑ i ∈ T \ U, φ (insert i U) = ((T \ U).card : F) * φ U := by
+      have hcongr : ∑ i ∈ T \ U, φ (insert i U) = ∑ _i ∈ T \ U, φ U :=
+        Finset.sum_congr rfl fun i hi => by
+          simp only [φ, insert_union, insert_eq_of_mem (mem_union_right U (mem_sdiff.1 hi).1)]
+      rw [hcongr, Finset.sum_const, nsmul_eq_mul]
+    have hs2 : ∑ i ∈ Finset.univ \ (U ∪ T), φ (insert i U) =
+        ((Fintype.card ι - (U ∪ T).card : ℕ) : F) *
+          knapsackMoment (Fintype.card ι) r ((U ∪ T).card + 1) := by
+      have hcongr : ∑ i ∈ Finset.univ \ (U ∪ T), φ (insert i U) =
+          ∑ _i ∈ Finset.univ \ (U ∪ T), knapsackMoment (Fintype.card ι) r ((U ∪ T).card + 1) :=
+        Finset.sum_congr rfl fun i hi => by
+          simp only [φ, insert_union, card_insert_of_notMem (mem_sdiff.1 hi).2]
+      rw [hcongr, Finset.sum_const, nsmul_eq_mul, card_sdiff_of_subset (subset_univ _), card_univ]
     rw [hs1, hs2]
-  have hcard : U.card + (T \ U).card = (U ∪ T).card := by
-    rw [← card_union_of_disjoint disjoint_sdiff_self_right, union_sdiff_self_eq_union]
   have hcardF : (U.card : F) + ((T \ U).card : F) = ((U ∪ T).card : F) := by
-    exact_mod_cast hcard
-  rw [hsplit, knapsackMoment_succ r, Nat.cast_sub (le_of_lt hlt)]
-  have hne : (Fintype.card ι : F) - ((U ∪ T).card : F) ≠ 0 :=
-    sub_ne_zero.2 (Nat.cast_lt.2 hlt).ne'
-  field_simp [hne]
-  rw [← hcardF]
-  ring
+    exact_mod_cast show U.card + (T \ U).card = (U ∪ T).card by
+      rw [← card_union_of_disjoint disjoint_sdiff_self_right, union_sdiff_self_eq_union]
+  rw [hsplit, knapsackMoment_recurrence r hlt]
+  dsimp only [φ]
+  linear_combination -g U * knapsackMoment (Fintype.card ι) r (U ∪ T).card * hcardF
 
 private lemma knapsackBilin_comm [Fintype ι] [DecidableEq ι] (r : F) (f g : Finset ι → F) :
     knapsackBilin r f g = knapsackBilin r g f := by
-  rw [knapsackBilin, Finset.sum_comm]
+  rw [knapsackBilin_apply, knapsackBilin_apply, Finset.sum_comm]
   refine Finset.sum_congr rfl fun T _ => Finset.sum_congr rfl fun S _ => by
     rw [union_comm, mul_comm (f S)]
 
@@ -709,7 +560,7 @@ private lemma downOp_upOp_sub_upOp_downOp [Fintype ι] [DecidableEq ι]
       downOp (upOp g) S =
         ((Fintype.card ι - S.card : ℕ) : F) * g S +
           ∑ i ∈ Finset.univ \ S, ∑ j ∈ S, g (insert i (S.erase j)) := by
-    simp only [downOp, upOp]
+    simp only [downOp, upOp, LinearMap.coe_mk, AddHom.coe_mk]
     have hterm (i : ι) (hi : i ∈ Finset.univ \ S) :
         ∑ j ∈ insert i S, g ((insert i S).erase j) =
           g S + ∑ j ∈ S, g (insert i (S.erase j)) := by
@@ -731,7 +582,7 @@ private lemma downOp_upOp_sub_upOp_downOp [Fintype ι] [DecidableEq ι]
       upOp (downOp g) S =
         (S.card : F) * g S +
           ∑ j ∈ S, ∑ i ∈ Finset.univ \ S, g (insert i (S.erase j)) := by
-    simp only [upOp, downOp]
+    simp only [upOp, downOp, LinearMap.coe_mk, AddHom.coe_mk]
     have hterm (j : ι) (hj : j ∈ S) :
         ∑ i ∈ Finset.univ \ S.erase j, g (insert i (S.erase j)) =
           g S + ∑ i ∈ Finset.univ \ S, g (insert i (S.erase j)) := by
@@ -782,40 +633,39 @@ private lemma isHomog_sum {α : Type*} (s : Finset α) {m : ℕ} (f : α → Fin
   rw [Finset.sum_apply]
   exact Finset.sum_eq_zero fun a ha => hf a ha S hS
 
-private lemma isHomog_iterate_upOp [DecidableEq ι] {t : ℕ} {h : Finset ι → F} (hh : IsHomog t h) :
-    ∀ a : ℕ, IsHomog (t + a) (upOp^[a] h)
+private lemma isHomog_pow_upOp [DecidableEq ι] {t : ℕ} {h : Finset ι → F} (hh : IsHomog t h) :
+    ∀ a : ℕ, IsHomog (t + a) ((upOp ^ a) h)
   | 0 => hh
   | a + 1 => by
-    rw [Function.iterate_succ_apply', ← Nat.add_assoc]
-    exact isHomog_upOp (isHomog_iterate_upOp hh a)
+    rw [pow_succ', mul_apply_eq_comp, ← Nat.add_assoc]
+    exact isHomog_upOp (isHomog_pow_upOp hh a)
 
-/-- Eigenvalue of `downOp ∘ upOp` on `upOp^[a] h` for a harmonic `h` of degree `t`. -/
-private lemma downOp_upOp_iterate_harmonic [Fintype ι] [DecidableEq ι]
+/-- Eigenvalue of `downOp ∘ upOp` on `(upOp ^ a) h` for a harmonic `h` of degree `t`. -/
+private lemma downOp_pow_upOp_harmonic [Fintype ι] [DecidableEq ι]
     {t : ℕ} {h : Finset ι → F} (hh : IsHarmonic t h) :
     ∀ a : ℕ,
-      downOp (upOp^[a + 1] h) =
-        (((a + 1 : ℕ) : F) * ((Fintype.card ι : F) - 2 * (t : F) - (a : F))) • upOp^[a] h
+      downOp ((upOp ^ (a + 1)) h) =
+        (((a + 1 : ℕ) : F) * ((Fintype.card ι : F) - 2 * (t : F) - (a : F))) • (upOp ^ a) h
   | 0 => by
     ext S
     have hcomm := downOp_upOp_sub_upOp_downOp h S
-    rw [hh.2, upOp_zero, Pi.zero_apply, sub_zero] at hcomm
-    change downOp (upOp h) S = _
-    simp only [Function.iterate_zero, id_eq, Pi.smul_apply, smul_eq_mul]
+    rw [hh.2, map_zero, Pi.zero_apply, sub_zero] at hcomm
+    simp only [zero_add, pow_one, pow_zero, one_apply_eq_self, Pi.smul_apply, smul_eq_mul]
     by_cases hS : S.card = t
     · rw [hcomm, hS]; push_cast; ring
     · rw [hcomm, hh.1 S hS]; ring
   | a + 1 => by
     ext S
-    have hcomm := downOp_upOp_sub_upOp_downOp (upOp^[a + 1] h) S
-    have ih := downOp_upOp_iterate_harmonic hh a
-    have hhom := isHomog_iterate_upOp hh.1 (a + 1)
-    rw [Function.iterate_succ_apply' upOp (a + 1)]
-    have hval : downOp (upOp (upOp^[a + 1] h)) S =
-        upOp (downOp (upOp^[a + 1] h)) S +
-          ((Fintype.card ι : F) - 2 * (S.card : F)) * (upOp^[a + 1] h) S := by
+    have hcomm := downOp_upOp_sub_upOp_downOp ((upOp ^ (a + 1)) h) S
+    have ih := downOp_pow_upOp_harmonic hh a
+    have hhom := isHomog_pow_upOp hh.1 (a + 1)
+    rw [pow_succ' upOp (a + 1), mul_apply_eq_comp]
+    have hval : downOp (upOp ((upOp ^ (a + 1)) h)) S =
+        upOp (downOp ((upOp ^ (a + 1)) h)) S +
+          ((Fintype.card ι : F) - 2 * (S.card : F)) * ((upOp ^ (a + 1)) h) S := by
       linear_combination hcomm
-    rw [hval, ih, upOp_smul]
-    simp only [Pi.smul_apply, smul_eq_mul, ← Function.iterate_succ_apply' upOp a]
+    rw [hval, ih, map_smul, ← mul_apply_eq_comp, ← pow_succ']
+    simp only [Pi.smul_apply, smul_eq_mul]
     by_cases hS : S.card = t + (a + 1)
     · rw [hS]; push_cast; ring
     · rw [hhom S hS]; ring
@@ -827,71 +677,57 @@ private lemma exists_homog_harmonic_decomp [Fintype ι] [DecidableEq ι]
     ∀ m : ℕ, 2 * m ≤ Fintype.card ι → ∀ g : Finset ι → F, IsHomog m g →
       ∃ H : ℕ → (Finset ι → F),
         (∀ t ≤ m, IsHarmonic t (H t)) ∧
-        g = ∑ t ∈ range (m + 1), upOp^[m - t] (H t)
+        g = ∑ t ∈ range (m + 1), (upOp ^ (m - t)) (H t)
   | 0, _, g, hg => by
     refine ⟨fun _ => g, fun t ht => ?_, by simp⟩
-    have ht0 : t = 0 := by omega
-    subst ht0
-    refine ⟨hg, ?_⟩
-    ext S
-    refine Finset.sum_eq_zero fun i hi => hg _ ?_
-    rw [card_insert_of_notMem (mem_sdiff.1 hi).2]
-    omega
+    obtain rfl : t = 0 := by omega
+    exact ⟨hg, by
+      ext S
+      exact Finset.sum_eq_zero fun i hi =>
+        hg _ (by rw [card_insert_of_notMem (mem_sdiff.1 hi).2]; omega)⟩
   | m + 1, hm, g, hg => by
     obtain ⟨H', hH', hdown⟩ :=
       exists_homog_harmonic_decomp m (by omega) (downOp g) (isHomog_downOp hg)
     let coeff (t : ℕ) : F :=
       (((m - t + 1 : ℕ) : F) * ((Fintype.card ι : F) - 2 * (t : F) - ((m - t : ℕ) : F)))⁻¹
-    let u : Finset ι → F :=
-      ∑ t ∈ range (m + 1), coeff t • upOp^[m - t] (H' t)
+    let u : Finset ι → F := ∑ t ∈ range (m + 1), coeff t • (upOp ^ (m - t)) (H' t)
     have hcoeff_ne (t : ℕ) (ht : t ≤ m) :
         (((m - t + 1 : ℕ) : F) *
           ((Fintype.card ι : F) - 2 * (t : F) - ((m - t : ℕ) : F))) ≠ 0 := by
-      apply mul_ne_zero
-      · exact Nat.cast_ne_zero.2 (by omega)
-      · have hlt : 2 * t + (m - t) < Fintype.card ι := by omega
-        have hltF : ((2 * t + (m - t) : ℕ) : F) < (Fintype.card ι : F) := Nat.cast_lt.2 hlt
-        push_cast at hltF
-        linarith
+      refine mul_ne_zero (Nat.cast_ne_zero.2 (by omega)) ?_
+      have hltF : ((2 * t + (m - t) : ℕ) : F) < (Fintype.card ι : F) := Nat.cast_lt.2 (by omega)
+      push_cast at hltF; linarith
     have hdu : downOp (upOp u) = downOp g := by
-      rw [hdown, upOp_sum, downOp_sum]
+      rw [hdown, map_sum, map_sum]
       refine Finset.sum_congr rfl fun t ht => ?_
       have htm : t ≤ m := Nat.lt_succ_iff.1 (mem_range.1 ht)
-      rw [upOp_smul, downOp_smul, ← Function.iterate_succ_apply' upOp (m - t),
-        downOp_upOp_iterate_harmonic (hH' t htm) (m - t), smul_smul,
+      rw [map_smul, map_smul, ← mul_apply_eq_comp upOp (upOp ^ (m - t)), ← pow_succ',
+        downOp_pow_upOp_harmonic (hH' t htm) (m - t), smul_smul,
         inv_mul_cancel₀ (hcoeff_ne t htm), one_smul]
-    have hu_hom : IsHomog m u := by
-      refine isHomog_sum _ _ fun t ht => ?_
+    have hu_hom : IsHomog m u := isHomog_sum _ _ fun t ht => by
       have htm : t ≤ m := Nat.lt_succ_iff.1 (mem_range.1 ht)
-      have := isHomog_iterate_upOp (hH' t htm).1 (m - t)
+      have := isHomog_pow_upOp (hH' t htm).1 (m - t)
       rw [show t + (m - t) = m by omega] at this
       exact isHomog_smul _ this
     let htop : Finset ι → F := g - upOp u
     have htop_harm : IsHarmonic (m + 1) htop :=
-      ⟨isHomog_sub hg (isHomog_upOp hu_hom), by rw [downOp_sub, hdu, sub_self]⟩
+      ⟨isHomog_sub hg (isHomog_upOp hu_hom), by rw [map_sub, hdu, sub_self]⟩
     refine ⟨fun t => if t = m + 1 then htop else coeff t • H' t, fun t ht => ?_, ?_⟩
     · by_cases htm : t = m + 1
       · subst htm; simpa using htop_harm
-      · simp only [htm, ↓reduceIte]
-        have htm' : t ≤ m := by omega
-        exact ⟨isHomog_smul _ (hH' t htm').1, by rw [downOp_smul, (hH' t htm').2, smul_zero]⟩
+      · have htm' : t ≤ m := by omega
+        simp only [htm, ↓reduceIte]
+        exact ⟨isHomog_smul _ (hH' t htm').1, by rw [map_smul, (hH' t htm').2, smul_zero]⟩
     · rw [Finset.sum_range_succ]
-      simp only [Nat.sub_self, Function.iterate_zero, id_eq, ↓reduceIte]
-      have htail :
-          ∑ t ∈ range (m + 1),
-              upOp^[m + 1 - t] (if t = m + 1 then htop else coeff t • H' t) = upOp u := by
-        rw [upOp_sum]
+      simp only [Nat.sub_self, pow_zero, one_apply_eq_self, ↓reduceIte]
+      have htail : ∑ t ∈ range (m + 1),
+          (upOp ^ (m + 1 - t)) (if t = m + 1 then htop else coeff t • H' t) = upOp u := by
+        rw [map_sum]
         refine Finset.sum_congr rfl fun t ht => ?_
         have htm : t ≤ m := Nat.lt_succ_iff.1 (mem_range.1 ht)
         rw [ite_eq_right (by omega : t ≠ m + 1), show m + 1 - t = (m - t) + 1 by omega,
-          Function.iterate_succ_apply', upOp_smul]
-        generalize m - t = k
-        induction k with
-        | zero => simp [upOp_smul]
-        | succ k ih => rw [Function.iterate_succ_apply', ih, upOp_smul,
-            Function.iterate_succ_apply']
-      rw [htail]
-      simp [htop]
+          pow_succ', mul_apply_eq_comp, map_smul, map_smul]
+      rw [htail]; simp [htop]
 
 /-- Every homogeneous function `g` of degree `m + 1` with `2 * (m + 1) ≤ n` splits as
 `g = h + upOp u` with `h` harmonic of degree `m + 1` and `u` homogeneous of degree `m`. -/
@@ -900,23 +736,24 @@ private lemma exists_harmonic_add_upOp [Fintype ι] [DecidableEq ι]
     {g : Finset ι → F} (hg : IsHomog (m + 1) g) :
     ∃ h u : Finset ι → F, IsHarmonic (m + 1) h ∧ IsHomog m u ∧ g = h + upOp u := by
   obtain ⟨H, hH, hsum⟩ := exists_homog_harmonic_decomp (m + 1) hm g hg
-  refine ⟨H (m + 1), ∑ t ∈ range (m + 1), upOp^[m - t] (H t), hH (m + 1) le_rfl, ?_, ?_⟩
+  refine ⟨H (m + 1), ∑ t ∈ range (m + 1), (upOp ^ (m - t)) (H t), hH (m + 1) le_rfl, ?_, ?_⟩
   · refine isHomog_sum _ _ fun t ht => ?_
     have htm : t ≤ m := Nat.lt_succ_iff.1 (mem_range.1 ht)
-    have := isHomog_iterate_upOp (hH t (by omega)).1 (m - t)
+    have := isHomog_pow_upOp (hH t (by omega)).1 (m - t)
     rwa [show t + (m - t) = m by omega] at this
-  · rw [hsum, Finset.sum_range_succ, Nat.sub_self, Function.iterate_zero, id_eq, add_comm, upOp_sum]
+  · rw [hsum, Finset.sum_range_succ, Nat.sub_self, pow_zero, one_apply_eq_self, add_comm,
+      map_sum]
     congr 1
     refine Finset.sum_congr rfl fun t ht => ?_
     have htm : t ≤ m := Nat.lt_succ_iff.1 (mem_range.1 ht)
-    rw [show m + 1 - t = (m - t) + 1 by omega, Function.iterate_succ_apply']
+    rw [show m + 1 - t = (m - t) + 1 by omega, pow_succ', mul_apply_eq_comp]
 
 /-- For homogeneous `u` of degree `m`, `upOp u = (r - m) • u - (r • u - mulSumX u)`. -/
 private lemma upOp_eq_sub_knapsack_rel [DecidableEq ι] (r : F) {m : ℕ} {u : Finset ι → F}
     (hu : IsHomog m u) :
     upOp u = (r - (m : F)) • u - (r • u - mulSumX u) := by
   ext S
-  simp only [Pi.sub_apply, Pi.smul_apply, smul_eq_mul, mulSumX]
+  simp only [Pi.sub_apply, Pi.smul_apply, smul_eq_mul, mulSumX, LinearMap.coe_mk, AddHom.coe_mk]
   by_cases hS : S.card = m
   · rw [hS]; ring
   · rw [hu S hS]; ring
@@ -941,7 +778,7 @@ private lemma exists_knapsack_harmonic_decomp [Fintype ι] [DecidableEq ι]
     refine ⟨fun _ => f, 0, fun t ht => by
       have : t = 0 := by omega
       subst this; exact hharm, fun _ _ => rfl, ?_⟩
-    simp [mulSumX_zero]
+    simp
   | d + 1, hd, f, hf => by
     let ftop : Finset ι → F := fun S => if S.card = d + 1 then f S else 0
     let flow : Finset ι → F := fun S => if S.card = d + 1 then 0 else f S
@@ -975,77 +812,72 @@ private lemma exists_knapsack_harmonic_decomp [Fintype ι] [DecidableEq ι]
       have hgoal : ftop + flow = htop + g - (r • u - mulSumX u) := by
         rw [hftop_eq, upOp_eq_sub_knapsack_rel r hu_hom]
         ext S; simp [g]; ring
-      rw [hsum_low, smul_sub, mulSumX_sub, hf_split, hgoal, hg_eq]
+      rw [hsum_low, smul_sub, map_sub, hf_split, hgoal, hg_eq]
       ext S; simp; ring
 
-/-- For a harmonic function `h` of degree `t`, its sum over all degree-`t` supersets of any
-strictly smaller set `U` vanishes. -/
+/-- For a harmonic function `h` of degree `t`, its sum over all supersets of any strictly smaller
+set `U` vanishes. -/
 private lemma harmonic_subset_sum_zero [Fintype ι] [DecidableEq ι]
     [LinearOrder F] [IsStrictOrderedRing F] {t : ℕ} {h : Finset ι → F} (hh : IsHarmonic t h) :
     ∀ k : ℕ, ∀ U : Finset ι, U.card + k + 1 = t →
-      ∑ T ∈ Finset.univ with U ⊆ T ∧ T.card = t, h T = 0
+      ∑ T ∈ Finset.univ with U ⊆ T, h T = 0
   | 0, U, hU => by
-    have hdown := congrFun hh.2 U
-    rw [Pi.zero_apply] at hdown
-    rw [← hdown, downOp]
+    have hdown : ∑ i ∈ Finset.univ \ U, h (insert i U) = 0 := congrFun hh.2 U
+    rw [← Finset.sum_filter_of_ne (p := fun T => T.card = t) fun T _ hT =>
+      not_ne_iff.1 (mt (hh.1 T) hT), Finset.filter_filter, ← hdown]
     symm
     refine Finset.sum_bij (fun i _ => insert i U) ?_ ?_ ?_ ?_
     · intro i hi
       simp only [mem_filter, mem_univ, true_and]
       exact ⟨subset_insert _ _, by rw [card_insert_of_notMem (mem_sdiff.1 hi).2]; omega⟩
-    · intro i₁ hi₁ i₂ hi₂ h
-      have h1 : i₁ ∉ U := (mem_sdiff.1 hi₁).2
-      have : i₁ ∈ insert i₂ U := h ▸ mem_insert_self i₁ U
-      exact (mem_insert.1 this).resolve_right h1
+    · intro i₁ hi₁ i₂ _ h
+      exact (mem_insert.1 (h ▸ mem_insert_self i₁ U)).resolve_right (mem_sdiff.1 hi₁).2
     · intro T hT
       simp only [mem_filter, mem_univ, true_and] at hT
-      have hdiff : (T \ U).card = 1 := by rw [card_sdiff_of_subset hT.1]; omega
-      obtain ⟨i, hi⟩ := Finset.card_eq_one.1 hdiff
+      obtain ⟨i, hi⟩ := Finset.card_eq_one.1 (by rw [card_sdiff_of_subset hT.1]; omega)
       have hiT : i ∈ T \ U := hi ▸ mem_singleton_self i
       refine ⟨i, mem_sdiff.2 ⟨mem_univ i, (mem_sdiff.1 hiT).2⟩, ?_⟩
       rw [← union_sdiff_of_subset hT.1, hi, union_comm, singleton_union]
     · intro _ _; rfl
   | k + 1, U, hU => by
-    -- Sum over `i ∉ U` of the IH for `insert i U` equals `(k + 2) * ∑_{T ⊇ U, |T|=t} h T`.
-    have h0 :
-        ∑ i ∈ Finset.univ \ U,
-          ∑ T ∈ Finset.univ with insert i U ⊆ T ∧ T.card = t, h T = 0 :=
+    have h0 : ∑ i ∈ Finset.univ \ U, ∑ T ∈ Finset.univ with insert i U ⊆ T, h T = 0 :=
       Finset.sum_eq_zero fun i hi =>
-        harmonic_subset_sum_zero hh k (insert i U) (by
-          rw [card_insert_of_notMem (mem_sdiff.1 hi).2]; omega)
-    have hswap :
-        ∑ i ∈ Finset.univ \ U,
-          ∑ T ∈ Finset.univ with insert i U ⊆ T ∧ T.card = t, h T =
-        (((k + 2 : ℕ) : F)) * ∑ T ∈ Finset.univ with U ⊆ T ∧ T.card = t, h T := by
-      calc
-        ∑ i ∈ Finset.univ \ U, ∑ T ∈ Finset.univ with insert i U ⊆ T ∧ T.card = t, h T
-          = ∑ i ∈ Finset.univ \ U, ∑ T : Finset ι,
-              if U ⊆ T ∧ T.card = t ∧ i ∈ T then h T else 0 := by
-            refine Finset.sum_congr rfl fun i _ => ?_
-            rw [Finset.sum_filter]
-            refine Finset.sum_congr rfl fun T _ => ?_
-            simp only [insert_subset_iff]
-            by_cases h1 : U ⊆ T <;> by_cases h2 : T.card = t <;> by_cases h3 : i ∈ T <;>
-              simp [h1, h2, h3]
-        _ = ∑ T : Finset ι,
-              if U ⊆ T ∧ T.card = t then ((T \ U).card : F) * h T else 0 := by
-            rw [Finset.sum_comm]
-            refine Finset.sum_congr rfl fun T _ => ?_
-            by_cases hT : U ⊆ T ∧ T.card = t
-            · simp only [hT, true_and, ↓reduceIte, ← Finset.sum_filter]
-              have hf : (Finset.univ \ U).filter (· ∈ T) = T \ U := by ext i; simp [and_comm]
-              rw [hf, Finset.sum_const, nsmul_eq_mul]
-            · rw [ite_eq_right hT]
-              exact Finset.sum_eq_zero fun i _ => ite_eq_right fun h => hT ⟨h.1, h.2.1⟩
-        _ = (((k + 2 : ℕ) : F)) * ∑ T ∈ Finset.univ with U ⊆ T ∧ T.card = t, h T := by
-            rw [Finset.mul_sum, Finset.sum_filter]
-            refine Finset.sum_congr rfl fun T _ => ?_
-            by_cases hT : U ⊆ T ∧ T.card = t
-            · rw [ite_eq_left hT, ite_eq_left hT, card_sdiff_of_subset hT.1, hT.2,
-                show t - U.card = k + 2 by omega]
-            · simp [hT]
+        harmonic_subset_sum_zero hh k (insert i U)
+          (by rw [card_insert_of_notMem (mem_sdiff.1 hi).2]; omega)
+    have hswap : ∑ i ∈ Finset.univ \ U, ∑ T ∈ Finset.univ with insert i U ⊆ T, h T =
+        ((k + 2 : ℕ) : F) * ∑ T ∈ Finset.univ with U ⊆ T, h T := by
+      simp_rw [Finset.sum_filter, insert_subset_iff]
+      rw [Finset.sum_comm, Finset.mul_sum]
+      refine Finset.sum_congr rfl fun T _ => ?_
+      by_cases hUT : U ⊆ T
+      · by_cases hTc : T.card = t
+        · simp only [hUT, and_true, ↓reduceIte, ← Finset.sum_filter,
+            show (Finset.univ \ U).filter (· ∈ T) = T \ U by ext; simp [and_comm],
+            Finset.sum_const, nsmul_eq_mul, card_sdiff_of_subset hUT, hTc,
+            show t - U.card = k + 2 by omega]
+        · simp [hh.1 T hTc]
+      · simp [hUT]
     rw [hswap] at h0
     exact (mul_eq_zero.1 h0).resolve_left (Nat.cast_ne_zero.2 (by omega))
+
+private lemma subsetMobius_knapsackMoment [Fintype ι] [LinearOrder F] [IsStrictOrderedRing F]
+    (r : F) {t : ℕ} {U : Finset ι} (hU : U.card = t) (ht : 2 * t ≤ Fintype.card ι) :
+    Cslib.BitString.subsetMobius (fun V : Finset ι =>
+        knapsackMoment (Fintype.card ι) r (t + t - V.card)) U =
+      fallingFact r t * fallingFact ((Fintype.card ι : F) - r) t /
+        fallingFact (Fintype.card ι : F) (2 * t) := by
+  simp only [Cslib.BitString.subsetMobius, zsmul_eq_mul, Int.cast_pow, Int.cast_neg, Int.cast_one]
+  rw [Finset.sum_powerset_apply_card (f := fun m => (-1 : F) ^ (U.card - m) *
+        knapsackMoment (Fintype.card ι) r (t + t - m)), hU,
+    ← Finset.sum_range_reflect (fun j => Nat.choose t j •
+        ((-1 : F) ^ (t - j) * knapsackMoment (Fintype.card ι) r (t + t - j))) (t + 1)]
+  convert knapsackMoment_forward_diff (n := Fintype.card ι) r t t (by omega) using 1
+  · refine Finset.sum_congr rfl fun j hj => ?_
+    have hjt : j ≤ t := Nat.lt_succ_iff.1 (mem_range.1 hj)
+    rw [show t + 1 - 1 - j = t - j by omega, show t - (t - j) = j by omega,
+      show t + t - (t - j) = t + j by omega, Nat.choose_symm hjt, nsmul_eq_mul]
+    ring
+  · rw [two_mul]
 
 /-- Exact evaluation of `knapsackBilin` on two harmonic functions: orthogonal for distinct degrees,
 and equal to `((r)_t (n - r)_t / (n)_{2t}) * ∑_{|U|=t} g U * h U` when `t₁ = t₂ = t`. -/
@@ -1058,140 +890,69 @@ private lemma knapsackBilin_harmonic_eq [Fintype ι] [DecidableEq ι]
           fallingFact (Fintype.card ι : F) (2 * t₁)) *
           ∑ U ∈ Finset.univ with U.card = t₁, g U * h U
       else 0 := by
-  let w (j : ℕ) : F :=
-    ∑ l ∈ range (j + 1), (-1 : F) ^ l * (Nat.choose j l : F) *
-      knapsackMoment (Fintype.card ι) r (t₁ + t₂ - j + l)
-  have hmoment (S T : Finset ι) (hS : S.card = t₁) (hT : T.card = t₂) :
-      knapsackMoment (Fintype.card ι) r (S ∪ T).card = ∑ U ∈ (S ∩ T).powerset, w U.card := by
-    have hcard_union : (S ∪ T).card = t₁ + t₂ - (S ∩ T).card := by
-      have := card_union_add_card_inter S T
-      omega
-    have hinter_le : (S ∩ T).card ≤ t₁ + t₂ := by
-      have := card_le_card (inter_subset_left (s₁ := S) (s₂ := T))
-      omega
-    rw [hcard_union, ← binomial_inv_forward_diff (knapsackMoment (Fintype.card ι) r) (t₁ + t₂)
-      (S ∩ T).card hinter_le]
+  let f : Finset ι → F := fun V => knapsackMoment (Fintype.card ι) r (t₁ + t₂ - V.card)
+  let w : Finset ι → F := Cslib.BitString.subsetMobius f
+  have hbilin : knapsackBilin r g h =
+      ∑ U : Finset ι, w U * ((∑ S ∈ Finset.univ with U ⊆ S, g S) *
+        ∑ T ∈ Finset.univ with U ⊆ T, h T) := by
+    have h1 : knapsackBilin r g h = ∑ S : Finset ι, ∑ T : Finset ι, ∑ U : Finset ι,
+        w U * ((if U ⊆ S then g S else 0) * (if U ⊆ T then h T else 0)) := by
+      refine Finset.sum_congr rfl fun S _ => Finset.sum_congr rfl fun T _ => ?_
+      by_cases hS : S.card = t₁
+      · by_cases hT : T.card = t₂
+        · have hcard : (S ∪ T).card = t₁ + t₂ - (S ∩ T).card := by
+            have := card_union_add_card_inter S T; omega
+          rw [hcard, show knapsackMoment (Fintype.card ι) r (t₁ + t₂ - (S ∩ T).card) =
+            ∑ U ∈ (S ∩ T).powerset, w U from
+              (Cslib.BitString.sum_powerset_subsetMobius f (S ∩ T)).symm, Finset.mul_sum,
+            ← Finset.sum_filter_of_ne (p := fun U => U ⊆ S ∧ U ⊆ T) (s := Finset.univ)
+              (fun _ _ h => by simp_all),
+            show Finset.univ.filter (fun U => U ⊆ S ∧ U ⊆ T) = (S ∩ T).powerset by
+              ext U; simp [subset_inter_iff]]
+          exact Finset.sum_congr rfl fun U hU => by
+            have ⟨h1, h2⟩ := subset_inter_iff.1 (mem_powerset.1 hU)
+            simp [h1, h2, mul_comm]
+        · simp [hh.1 T hT]
+      · simp [hg.1 S hS]
+    rw [h1]
+    simp_rw [Finset.sum_filter, Finset.sum_mul, Finset.mul_sum]
     symm
-    rw [← Finset.sum_fiberwise_of_maps_to (t := range ((S ∩ T).card + 1)) (g := Finset.card)
-      (fun U hU => mem_range.2 (Nat.lt_succ_of_le (card_le_card (mem_powerset.1 hU))))]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    have hfil : ((S ∩ T).powerset.filter fun U => U.card = j) = (S ∩ T).powersetCard j := by
-      ext U; simp [mem_powersetCard, mem_powerset]
-    rw [hfil, Finset.sum_congr rfl fun U hU => by rw [(mem_powersetCard.1 hU).2],
-      Finset.sum_const, nsmul_eq_mul, card_powersetCard]
-  -- Restrict bilinear form to `|S| = t₁`, `|T| = t₂`, expand `M(|S ∪ T|)` via `w`, and swap sums.
-  have hbilin :
-      knapsackBilin r g h =
-        ∑ U : Finset ι, w U.card *
-          ((∑ S ∈ Finset.univ with U ⊆ S ∧ S.card = t₁, g S) *
-            ∑ T ∈ Finset.univ with U ⊆ T ∧ T.card = t₂, h T) := by
-    calc
-      knapsackBilin r g h
-        = ∑ S ∈ Finset.univ with S.card = t₁, ∑ T ∈ Finset.univ with T.card = t₂,
-            g S * h T * ∑ U ∈ (S ∩ T).powerset, w U.card := by
-          rw [knapsackBilin, Finset.sum_filter]
-          refine Finset.sum_congr rfl fun S _ => ?_
-          by_cases hS : S.card = t₁
-          · rw [ite_eq_left hS, Finset.sum_filter]
-            refine Finset.sum_congr rfl fun T _ => ?_
-            by_cases hT : T.card = t₂
-            · rw [ite_eq_left hT, hmoment S T hS hT]
-            · rw [ite_eq_right hT, hh.1 T hT, mul_zero, zero_mul]
-          · rw [ite_eq_right hS]
-            exact Finset.sum_eq_zero fun T _ => by rw [hg.1 S hS, zero_mul, zero_mul]
-      _ = ∑ S : Finset ι, ∑ T : Finset ι, ∑ U : Finset ι,
-            if (U ⊆ S ∧ S.card = t₁) ∧ (U ⊆ T ∧ T.card = t₂) then
-              w U.card * (g S * h T)
-            else 0 := by
-          rw [Finset.sum_filter]
-          refine Finset.sum_congr rfl fun S _ => ?_
-          by_cases hS : S.card = t₁
-          · rw [ite_eq_left hS, Finset.sum_filter]
-            refine Finset.sum_congr rfl fun T _ => ?_
-            by_cases hT : T.card = t₂
-            · rw [ite_eq_left hT, Finset.mul_sum]
-              have hfil : Finset.univ.filter (fun U : Finset ι => U ⊆ S ∧ U ⊆ T) =
-                  (S ∩ T).powerset := by ext U; simp [subset_inter_iff]
-              rw [← hfil, Finset.sum_filter]
-              refine Finset.sum_congr rfl fun U _ => ?_
-              by_cases hU : U ⊆ S ∧ U ⊆ T
-              · simp [hS, hT, hU.1, hU.2, mul_comm]
-              · simp only [hS, hT, and_true]
-                rw [ite_eq_right hU, ite_eq_right hU]
-            · simp [hT]
-          · simp [hS]
-      _ = ∑ U : Finset ι, w U.card *
-            ((∑ S ∈ Finset.univ with U ⊆ S ∧ S.card = t₁, g S) *
-              ∑ T ∈ Finset.univ with U ⊆ T ∧ T.card = t₂, h T) := by
-          rw [Finset.sum_comm]
-          conv_lhs =>
-            arg 2; ext T
-            rw [Finset.sum_comm]
-          rw [Finset.sum_comm]
-          refine Finset.sum_congr rfl fun U _ => ?_
-          rw [Finset.sum_comm]
-          simp only [Finset.sum_filter]
-          conv_rhs =>
-            arg 2
-            rw [Finset.sum_mul]
-          conv_rhs => rw [Finset.mul_sum]
-          refine Finset.sum_congr rfl fun S _ => ?_
-          conv_rhs =>
-            arg 2
-            rw [Finset.mul_sum]
-          conv_rhs => rw [Finset.mul_sum]
-          refine Finset.sum_congr rfl fun T _ => ?_
-          by_cases h1 : U ⊆ S ∧ S.card = t₁ <;> by_cases h2 : U ⊆ T ∧ T.card = t₂ <;>
-            simp [h1, h2]
+    rw [Finset.sum_comm]
+    exact Finset.sum_congr rfl fun S _ => Finset.sum_comm
+  have hvanish {t : ℕ} {φ : Finset ι → F} (hφ : IsHarmonic t φ) {U : Finset ι} (hne : U.card ≠ t) :
+      ∑ S ∈ Finset.univ with U ⊆ S, φ S = 0 := by
+    rcases lt_or_gt_of_ne hne with hlt | hgt
+    · exact harmonic_subset_sum_zero hφ (t - U.card - 1) U (by omega)
+    · exact Finset.sum_eq_zero fun S hS =>
+        hφ.1 S (by have := card_le_card (mem_filter.1 hS).2; omega)
+  have hsing {t : ℕ} {φ : Finset ι → F} (hφ : IsHarmonic t φ) {U : Finset ι} (hU : U.card = t) :
+      ∑ S ∈ Finset.univ with U ⊆ S, φ S = φ U :=
+    Finset.sum_eq_single U (fun S hS hne => hφ.1 S (by
+      have := Finset.card_lt_card (Finset.ssubset_iff_subset_ne.2 ⟨(mem_filter.1 hS).2, hne.symm⟩)
+      omega)) (by simp)
   rw [hbilin]
-  -- Every term `U` with `U.card ≠ t₁` or `U.card ≠ t₂` vanishes!
-  have hterm_zero (U : Finset ι) (hU : U.card ≠ t₁ ∨ U.card ≠ t₂) :
-      w U.card * ((∑ S ∈ Finset.univ with U ⊆ S ∧ S.card = t₁, g S) *
-        ∑ T ∈ Finset.univ with U ⊆ T ∧ T.card = t₂, h T) = 0 := by
-    have hvanish {t : ℕ} {f : Finset ι → F} (hf : IsHarmonic t f) (hne : U.card ≠ t) :
-        ∑ S ∈ Finset.univ with U ⊆ S ∧ S.card = t, f S = 0 := by
-      rcases lt_or_gt_of_ne hne with hlt | hgt
-      · exact harmonic_subset_sum_zero hf (t - U.card - 1) U (by omega)
-      · refine Finset.sum_eq_zero fun S hS => ?_
-        have ⟨h1, h2⟩ := (mem_filter.1 hS).2
-        have := card_le_card h1
-        omega
-    rcases hU with h1 | h2
-    · rw [hvanish hg h1, zero_mul, mul_zero]
-    · rw [hvanish hh h2, mul_zero, mul_zero]
   by_cases hteq : t₁ = t₂
   · subst hteq
-    rw [ite_eq_left rfl]
-    have hwt :
-        w t₁ = fallingFact r t₁ * fallingFact ((Fintype.card ι : F) - r) t₁ /
-          fallingFact (Fintype.card ι : F) (2 * t₁) := by
-      have hfd := knapsackMoment_forward_diff (n := Fintype.card ι) r t₁ t₁ (by omega)
-      simp only [w]
-      rw [show t₁ + t₁ - t₁ = t₁ by omega, hfd, two_mul]
-    rw [← hwt, Finset.mul_sum, Finset.sum_filter]
+    rw [ite_eq_left rfl, Finset.mul_sum, Finset.sum_filter]
     refine Finset.sum_congr rfl fun U _ => ?_
     by_cases hU : U.card = t₁
-    · rw [ite_eq_left hU, hU]
-      have hsing : Finset.univ.filter (fun S : Finset ι => U ⊆ S ∧ S.card = t₁) = {U} := by
-        ext S
-        simp only [mem_filter, mem_univ, true_and, mem_singleton]
-        exact ⟨fun ⟨hsub, hcard⟩ => (eq_of_subset_of_card_le hsub (by omega)).symm,
-          fun h => by subst h; exact ⟨Subset.rfl, hU⟩⟩
-      rw [hsing, Finset.sum_singleton, Finset.sum_singleton]
-    · rw [ite_eq_right hU, hterm_zero U (Or.inl hU)]
+    · rw [ite_eq_left hU, hsing hg hU, hsing hh hU]
+      exact congrArg (· * (g U * h U)) (subsetMobius_knapsackMoment r hU (by omega))
+    · rw [ite_eq_right hU, hvanish hg hU, zero_mul, mul_zero]
   · rw [ite_eq_right hteq]
-    refine Finset.sum_eq_zero fun U _ => hterm_zero U ?_
+    refine Finset.sum_eq_zero fun U _ => ?_
     by_cases hU : U.card = t₁
-    · exact Or.inr (by omega)
-    · exact Or.inl hU
+    · rw [hvanish hh (by omega), mul_zero, mul_zero]
+    · rw [hvanish hg hU, zero_mul, mul_zero]
 
 /-- Positive semidefiniteness of `knapsackLinearMap r` on squares of degree `≤ min n (2k + 3)`
 whenever `k < r < n - k`. -/
-private lemma knapsackLinearMap_sq_nonneg [Fintype ι] [DecidableEq ι]
+private lemma knapsackLinearMap_sq_nonneg [Fintype ι]
     [LinearOrder F] [IsStrictOrderedRing F] {k : ℕ} {r : F}
     (hr₁ : (k : F) < r) (hr₂ : r < (Fintype.card ι : F) - (k : F))
     (s : MvPolynomial ι F) (hs : 2 * s.totalDegree ≤ min (Fintype.card ι) (2 * k + 3)) :
     0 ≤ knapsackLinearMap r (s ^ 2) := by
+  classical
   rw [sq, knapsackLinearMap_mul_eq_bilin]
   let d := s.totalDegree
   have hd_n : 2 * d ≤ Fintype.card ι := hs.trans (min_le_left _ _)
@@ -1223,15 +984,16 @@ private lemma knapsackLinearMap_sq_nonneg [Fintype ι] [DecidableEq ι]
     calc
       knapsackBilin r (mlCoeff s) (mlCoeff s)
         = knapsackBilin r (Hsum + (r • err - mulSumX err)) (mlCoeff s) := by rw [← hdecomp]
-      _ = knapsackBilin r Hsum (mlCoeff s) := by rw [knapsackBilin_add_left, hR_left, add_zero]
+      _ = knapsackBilin r Hsum (mlCoeff s) := by
+          rw [map_add, LinearMap.add_apply, hR_left, add_zero]
       _ = knapsackBilin r Hsum (Hsum + (r • err - mulSumX err)) := by rw [← hdecomp]
-      _ = knapsackBilin r Hsum Hsum := by rw [knapsackBilin_add_right, hR_right, add_zero]
-  rw [heq, knapsackBilin_sum_left]
-  refine Finset.sum_nonneg fun t₁ ht₁ => ?_
-  rw [knapsackBilin_sum_right]
-  have ht₁d : t₁ ≤ d := Nat.lt_succ_iff.1 (mem_range.1 ht₁)
+      _ = knapsackBilin r Hsum Hsum := by rw [map_add, hR_right, add_zero]
+  rw [heq, map_sum]
   refine Finset.sum_nonneg fun t₂ ht₂ => ?_
+  rw [map_sum, LinearMap.sum_apply]
   have ht₂d : t₂ ≤ d := Nat.lt_succ_iff.1 (mem_range.1 ht₂)
+  refine Finset.sum_nonneg fun t₁ ht₁ => ?_
+  have ht₁d : t₁ ≤ d := Nat.lt_succ_iff.1 (mem_range.1 ht₁)
   rw [knapsackBilin_harmonic_eq r (hH t₁ ht₁d) (hH t₂ ht₂d) (by omega)]
   by_cases hteq : t₁ = t₂
   · subst hteq
@@ -1280,6 +1042,19 @@ noncomputable def knapsackPseudoExpectation {k d : ℕ} {r : F}
         · obtain ⟨i, rfl⟩ := mem_boolAxioms.1 hf
           exact knapsackLinearMap_mul_boolAxiom r q i }
 
+/-- **Grigoriev's permutation-symmetric pseudo-expectation** evaluates each monomial `c * X^m` using
+only the support size `#m.support`:
+`c * (∏ j < #m.support, (r - j)) / (∏ j < #m.support, (n - j))`. -/
+theorem knapsackPseudoExpectation_monomial {k d : ℕ} {r : F}
+    (hr₁ : (k : F) < r) (hr₂ : r < (Fintype.card ι : F) - (k : F))
+    (hd : d ≤ min (Fintype.card ι) (2 * k + 3)) (m : ι →₀ ℕ) (c : F) :
+    (knapsackPseudoExpectation (ι := ι) hr₁ hr₂ hd).toLinearMap (monomial m c) =
+      c * ((∏ j ∈ Finset.range m.support.card, (r - j)) /
+        ∏ j ∈ Finset.range m.support.card, ((Fintype.card ι : F) - j)) := by
+  classical
+  change knapsackLinearMap r (monomial m c) = _
+  rw [knapsackLinearMap_monomial, knapsackMoment, fallingFact_eq_prod, fallingFact_eq_prod]
+
 /-- **Grigoriev's knapsack sum-of-squares degree lower bound**
 ([Grigoriev, Theorem (i), p. 5][Grigoriev2001Knapsack]): over any strictly ordered field `F`,
 for `k : ℕ` with `k < r < n - k`, the unit-weight `0/1` knapsack system `X₁ + … + Xₙ = r` has
@@ -1295,21 +1070,6 @@ end LowerBound
 section UpperBounds
 
 variable {ι F : Type*} [Field F]
-
-private lemma totalDegree_finsetProd_le {α : Type*} (s : Finset α)
-    (f : α → MvPolynomial ι F) :
-    (∏ a ∈ s, f a).totalDegree ≤ ∑ a ∈ s, (f a).totalDegree := by
-  classical
-  induction s using Finset.induction with
-  | empty => simp
-  | insert a s ha ih =>
-    rw [Finset.prod_insert ha, Finset.sum_insert ha]
-    exact (totalDegree_mul _ _).trans (Nat.add_le_add_left ih _)
-
-private lemma list_toList_map_sum {α : Type*} (s : Finset α) (f : α → MvPolynomial ι F) :
-    (s.toList.map f).sum = ∑ a ∈ s, f a := by
-  rw [← Multiset.sum_coe, ← Multiset.map_coe, Finset.coe_toList]
-  rfl
 
 /-- Every Nullstellensatz refutation of degree at most `d` is a sum-of-squares refutation of
 degree at most `d` (with no square terms). -/
@@ -1340,27 +1100,6 @@ private lemma totalDegree_one_sub_X_le (i : ι) :
     (1 - X i : MvPolynomial ι F).totalDegree ≤ 1 :=
   (totalDegree_sub _ _).trans (max_le (by rw [totalDegree_one]; omega)
     ((totalDegree_X (R := F) i).le))
-
-private lemma totalDegree_flipAlgHom_le (p : MvPolynomial ι F) :
-    (flipAlgHom p).totalDegree ≤ p.totalDegree := by
-  conv_lhs => rw [p.as_sum]
-  rw [map_sum]
-  refine totalDegree_finsetSum_le fun m hm => ?_
-  rw [monomial_eq, map_mul, map_finsuppProd]
-  have hC : flipAlgHom (C (p.coeff m) : MvPolynomial ι F) = C (p.coeff m) := by
-    simp [flipAlgHom, algebraMap_eq]
-  rw [hC]
-  refine (totalDegree_mul _ _).trans ?_
-  rw [totalDegree_C, zero_add]
-  simp only [Finsupp.prod, map_pow]
-  have hprod :
-      (∏ i ∈ m.support, (flipAlgHom (X i : MvPolynomial ι F)) ^ m i).totalDegree ≤
-        ∑ i ∈ m.support, m i := by
-    refine (totalDegree_finsetProd_le _ _).trans (Finset.sum_le_sum fun i _ => ?_)
-    refine (totalDegree_pow _ _).trans ?_
-    simp only [flipAlgHom, aeval_X]
-    exact (Nat.mul_le_mul_left (m i) (totalDegree_one_sub_X_le (F := F) i)).trans (Nat.mul_one _).le
-  exact hprod.trans (le_totalDegree hm)
 
 private lemma flipAlgHom_boolAxiom (i : ι) :
     flipAlgHom (boolAxiom i : MvPolynomial ι F) = boolAxiom i := by
@@ -1412,14 +1151,16 @@ private theorem refutableInDegree_subsetSumPoly_one_sub [Fintype ι] [LinearOrde
       ring
     · obtain ⟨j, hj⟩ := mem_boolAxioms.1 (hget_tail i h0)
       simp only [g, f, h0, ↓reduceIte, ← hj, map_mul, flipAlgHom_boolAxiom]
+  have hdeg_flip (p : MvPolynomial ι F) : (flipAlgHom p).totalDegree ≤ p.totalDegree :=
+    totalDegree_aeval_le (fun i => totalDegree_one_sub_X_le (F := F) i) p
   refine RefutableInDegree.of_sum g f hf_mem (fun i => ?_)
     (ref.squares.map fun p => (p.1, flipAlgHom p.2)) (fun p hp => ?_) (fun p hp => ?_) ?_
   · rw [hmul_eq]
-    exact (totalDegree_flipAlgHom_le _).trans (ref.totalDegree_mul_le i)
+    exact (hdeg_flip _).trans (ref.totalDegree_mul_le i)
   · obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hp
     exact ref.weight_nonneg q hq
   · obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hp
-    exact (Nat.mul_le_mul_left 2 (totalDegree_flipAlgHom_le q.2)).trans
+    exact (Nat.mul_le_mul_left 2 (hdeg_flip q.2)).trans
       (ref.two_mul_totalDegree_le q hq)
   · have hsq_eq :
         ((ref.squares.map fun p => (p.1, flipAlgHom p.2)).map fun p => C p.1 * p.2 ^ 2).sum =
@@ -1456,16 +1197,9 @@ theorem refutableInDegree_two_subsetSumPoly_one_of_lt_zero [Fintype ι]
     exact hc.le
   · obtain ⟨i, _, rfl⟩ := List.mem_map.1 hp
     exact Nat.mul_le_mul_left 2 (totalDegree_X (R := F) i).le
-  · simp only [L, sqs, List.map_cons, List.sum_cons, List.map_map, Function.comp_def]
-    have hsum1 : (Finset.univ.toList.map fun i : ι => C (-c) * boolAxiom i).sum =
-        ∑ i : ι, C (-c) * (X i ^ 2 - X i) := by
-      rw [list_toList_map_sum]; rfl
-    have hsum2 : (Finset.univ.toList.map fun i : ι => C c * (X i : MvPolynomial ι F) ^ 2).sum =
-        ∑ i : ι, C c * X i ^ 2 :=
-      list_toList_map_sum Finset.univ _
-    rw [hsum1, hsum2, subsetSumPoly]
-    simp only [map_one, one_mul, map_neg, neg_mul, Finset.sum_neg_distrib, mul_sub,
-      Finset.sum_sub_distrib]
+  · simp only [L, sqs, List.map_cons, List.sum_cons, List.map_map, Function.comp_def,
+      Finset.sum_map_toList, subsetSumPoly, boolAxiom, map_one, one_mul, map_neg, neg_mul,
+      Finset.sum_neg_distrib, mul_sub, Finset.sum_sub_distrib]
     have hcr : C c * C r = (-1 : MvPolynomial ι F) := by
       rw [← map_mul, show c * r = -1 by
         have h1 : (-r)⁻¹ * (-r) = 1 := inv_mul_cancel₀ (neg_ne_zero.2 hr.ne)
@@ -1529,6 +1263,14 @@ private noncomputable def fallingPoly (P : MvPolynomial ι F) : ℕ → MvPolyno
   | 0 => 1
   | s + 1 => fallingPoly P s * (P - C (s : F))
 
+private lemma totalDegree_fallingPoly_sum_X_le [Fintype ι] :
+    ∀ m : ℕ, (fallingPoly (∑ i : ι, (X i : MvPolynomial ι F)) m).totalDegree ≤ m
+  | 0 => by simp [fallingPoly]
+  | m + 1 => (totalDegree_mul _ _).trans (Nat.add_le_add (totalDegree_fallingPoly_sum_X_le m)
+      ((totalDegree_sub _ _).trans (max_le
+        (totalDegree_finsetSum_le fun i _ => (totalDegree_X (R := F) i).le)
+        (by rw [totalDegree_C]; omega))))
+
 /-- `fallingPoly (∑ Xᵢ) m - C (fallingFact r m)` is a multiple of `subsetSumPoly (fun _ => 1) r`
 of total degree at most `m`. -/
 private lemma exists_mul_subsetSumPoly_eq_fallingPoly_sub [Fintype ι] (r : F) :
@@ -1557,211 +1299,66 @@ private lemma exists_mul_subsetSumPoly_eq_fallingPoly_sub [Fintype ι] (r : F) :
           rw [totalDegree_C, zero_add]
           exact (totalDegree_subsetSumPoly_le _ _).trans (by omega))
 
-/-- Polynomial combinations of `boolAxioms ι F` of bounded product degree. -/
-private def IsBoolCombo [Fintype ι] (d : ℕ) (p : MvPolynomial ι F) : Prop :=
-  ∃ L : List (MvPolynomial ι F × MvPolynomial ι F),
-    (∀ t ∈ L, t.2 ∈ boolAxioms ι F ∧ (t.1 * t.2).totalDegree ≤ d) ∧
-    (L.map fun t => t.1 * t.2).sum = p
-
-private lemma isBoolCombo_zero [Fintype ι] (d : ℕ) : IsBoolCombo (ι := ι) (F := F) d 0 :=
-  ⟨[], by simp, rfl⟩
-
-private lemma isBoolCombo_single [Fintype ι] {d : ℕ} (q : MvPolynomial ι F) (i : ι)
-    (hdeg : (q * boolAxiom i).totalDegree ≤ d) :
-    IsBoolCombo d (q * boolAxiom i) :=
-  ⟨[(q, boolAxiom i)], by simpa using ⟨boolAxiom_mem_boolAxioms i, hdeg⟩, by simp⟩
-
-private lemma isBoolCombo_add [Fintype ι] {d : ℕ} {p₁ p₂ : MvPolynomial ι F}
-    (h₁ : IsBoolCombo d p₁) (h₂ : IsBoolCombo d p₂) : IsBoolCombo d (p₁ + p₂) := by
-  obtain ⟨L₁, hL₁, hs₁⟩ := h₁
-  obtain ⟨L₂, hL₂, hs₂⟩ := h₂
-  refine ⟨L₁ ++ L₂, fun t ht => (List.mem_append.1 ht).elim (hL₁ t) (hL₂ t), ?_⟩
-  rw [List.map_append, List.sum_append, hs₁, hs₂]
-
-private lemma isBoolCombo_sub [Fintype ι] {d : ℕ} {p₁ p₂ : MvPolynomial ι F}
-    (h₁ : IsBoolCombo d p₁) (h₂ : IsBoolCombo d p₂) : IsBoolCombo d (p₁ - p₂) := by
-  obtain ⟨L₂, hL₂, hs₂⟩ := h₂
-  have hneg : IsBoolCombo d (-p₂) := by
-    refine ⟨L₂.map fun t => (-t.1, t.2), fun t ht => ?_, ?_⟩
-    · obtain ⟨u, hu, rfl⟩ := List.mem_map.1 ht
-      exact ⟨(hL₂ u hu).1, by rw [neg_mul, totalDegree_neg]; exact (hL₂ u hu).2⟩
-    · rw [List.map_map, ← hs₂]
-      clear hL₂ hs₂
-      induction L₂ with
-      | nil => simp
-      | cons a l ih => simp [ih]; ring
-  simpa [sub_eq_add_neg] using isBoolCombo_add h₁ hneg
-
-private lemma isBoolCombo_mul_left [Fintype ι] {d₁ d₂ : ℕ} (q : MvPolynomial ι F)
-    (hq : q.totalDegree ≤ d₁) {p : MvPolynomial ι F} (hp : IsBoolCombo d₂ p) :
-    IsBoolCombo (d₁ + d₂) (q * p) := by
-  obtain ⟨L, hL, hs⟩ := hp
-  refine ⟨L.map fun t => (q * t.1, t.2), fun t ht => ?_, ?_⟩
-  · obtain ⟨u, hu, rfl⟩ := List.mem_map.1 ht
-    exact ⟨(hL u hu).1, by
-      rw [mul_assoc]
-      exact (totalDegree_mul _ _).trans (Nat.add_le_add hq (hL u hu).2)⟩
-  · rw [List.map_map, ← hs]
-    clear hL hs
-    induction L with
-    | nil => simp
-    | cons a l ih => simp [mul_add, mul_assoc, ih]
-
-private lemma isBoolCombo_mono [Fintype ι] {d₁ d₂ : ℕ} (hd : d₁ ≤ d₂) {p : MvPolynomial ι F}
-    (hp : IsBoolCombo d₁ p) : IsBoolCombo d₂ p := by
-  obtain ⟨L, hL, hs⟩ := hp
-  exact ⟨L, fun t ht => ⟨(hL t ht).1, (hL t ht).2.trans hd⟩, hs⟩
-
-private lemma isBoolCombo_sum [Fintype ι] {α : Type*} (s : Finset α) {d : ℕ}
-    (f : α → MvPolynomial ι F) (hf : ∀ a ∈ s, IsBoolCombo d (f a)) :
-    IsBoolCombo d (∑ a ∈ s, f a) := by
+/-- By the Combinatorial Nullstellensatz on `{0, 1} ^ ι`,
+`fallingPoly (∑ Xᵢ) m - m! * ∑_{|T|=m} (∏_{i ∈ T} Xᵢ)²` is a Boolean-axiom combination of
+degree at most `2 * m`. -/
+private lemma exists_boolAxiom_linComb_fallingPoly_sub_sq [Fintype ι] (m : ℕ) :
+    ∃ b : ι → MvPolynomial ι F,
+      (∀ i, (b i * boolAxiom i).totalDegree ≤ 2 * m) ∧
+      fallingPoly (∑ i : ι, X i) m -
+        C (m.factorial : F) * ∑ T ∈ Finset.univ.powersetCard m, (∏ i ∈ T, X i) ^ 2 =
+        ∑ i : ι, b i * boolAxiom i := by
   classical
-  induction s using Finset.induction with
-  | empty => simpa using isBoolCombo_zero d
-  | insert a s ha ih =>
-    rw [Finset.sum_insert ha]
-    exact isBoolCombo_add (hf a (mem_insert_self a s))
-      (ih fun b hb => hf b (mem_insert_of_mem hb))
-
-private lemma totalDegree_prod_X_le (T : Finset ι) :
-    (∏ i ∈ T, (X i : MvPolynomial ι F)).totalDegree ≤ T.card := by
-  refine (totalDegree_finsetProd_le _ _).trans ?_
-  calc
-    ∑ i ∈ T, (X i : MvPolynomial ι F).totalDegree ≤ ∑ _i ∈ T, 1 :=
-      Finset.sum_le_sum fun i _ => (totalDegree_X (R := F) i).le
-    _ = T.card := by simp
-
-/-- `(∏_{i ∈ T} Xᵢ)² - ∏_{i ∈ T} Xᵢ` is a Boolean-axiom combination of degree `≤ 2 |T|`. -/
-private lemma isBoolCombo_prod_X_sq_sub [Fintype ι] (T : Finset ι) :
-    IsBoolCombo (2 * T.card)
-      ((∏ i ∈ T, (X i : MvPolynomial ι F)) ^ 2 - ∏ i ∈ T, X i) := by
-  classical
-  induction T using Finset.induction with
-  | empty => simpa using isBoolCombo_zero 0
-  | insert a T ha ih =>
-    let P : MvPolynomial ι F := ∏ i ∈ T, X i
-    rw [Finset.prod_insert ha, card_insert_of_notMem ha]
-    have hsplit : (X a * P) ^ 2 - X a * P = P ^ 2 * boolAxiom a + X a * (P ^ 2 - P) := by
-      simp only [boolAxiom]; ring
-    rw [hsplit]
-    have h1 : IsBoolCombo (2 * (T.card + 1)) (P ^ 2 * boolAxiom a) :=
-      isBoolCombo_single (P ^ 2) a ((totalDegree_mul _ _).trans (by
-        have hP := (totalDegree_pow P 2).trans (Nat.mul_le_mul_left 2 (totalDegree_prod_X_le T))
-        have hB := totalDegree_boolAxiom_le (R := F) a
-        omega))
-    have h2 : IsBoolCombo (2 * (T.card + 1)) (X a * (P ^ 2 - P)) :=
-      isBoolCombo_mono (by omega)
-        (isBoolCombo_mul_left (X a) (totalDegree_X (R := F) a).le ih)
-    exact isBoolCombo_add h1 h2
-
-/-- `fallingPoly (∑ Xᵢ) s - s! * ∑_{|T|=s} ∏_{i ∈ T} Xᵢ` is a Boolean-axiom combination of
-degree at most `s`. -/
-private lemma isBoolCombo_fallingPoly_sub_elemSymm [Fintype ι] :
-    ∀ s : ℕ, IsBoolCombo s
-      (fallingPoly (∑ i : ι, X i) s -
-        C (s.factorial : F) * ∑ T ∈ Finset.univ.powersetCard s, ∏ i ∈ T, X i)
-  | 0 => by simp [fallingPoly, isBoolCombo_zero]
-  | s + 1 => by
-    classical
-    let S : MvPolynomial ι F := ∑ i : ι, X i
-    let E (m : ℕ) : MvPolynomial ι F := ∑ T ∈ Finset.univ.powersetCard m, ∏ i ∈ T, X i
-    have ih := isBoolCombo_fallingPoly_sub_elemSymm s
-    have hstep :
-        (E s) * (S - C (s : F)) - C ((s + 1 : ℕ) : F) * E (s + 1) =
-          ∑ T ∈ Finset.univ.powersetCard s,
-            ∑ j ∈ T, (∏ i ∈ T.erase j, X i) * boolAxiom j := by
-      have hT (T : Finset ι) (hT : T ∈ Finset.univ.powersetCard s) :
-          (∏ i ∈ T, (X i : MvPolynomial ι F)) * (S - C (s : F)) =
-            (∑ j ∈ T, (∏ i ∈ T.erase j, X i) * boolAxiom j) +
-              ∑ j ∈ Finset.univ \ T, ∏ i ∈ insert j T, X i := by
-        have hcard : T.card = s := (mem_powersetCard.1 hT).2
-        have hSsplit : S = (∑ j ∈ T, X j) + ∑ j ∈ Finset.univ \ T, X j := by
-          simp only [S]
-          rw [← Finset.sum_filter_add_sum_filter_not Finset.univ (· ∈ T)]
-          have h1 : Finset.univ.filter (· ∈ T) = T := by ext; simp
-          have h2 : Finset.univ.filter (· ∉ T) = Finset.univ \ T := by ext; simp
-          rw [h1, h2]
-        rw [hSsplit, show (∑ j ∈ T, (X j : MvPolynomial ι F)) + (∑ j ∈ Finset.univ \ T, X j) -
-          C (s : F) = (∑ j ∈ T, (X j - 1)) + ∑ j ∈ Finset.univ \ T, X j by
-          rw [Finset.sum_sub_distrib, Finset.sum_const, nsmul_eq_mul, mul_one, hcard,
-            map_natCast]; ring]
-        rw [mul_add, Finset.mul_sum, Finset.mul_sum]
-        congr 1
-        · refine Finset.sum_congr rfl fun j hj => ?_
-          rw [← Finset.mul_prod_erase T _ hj, boolAxiom]; ring
-        · refine Finset.sum_congr rfl fun j hj => ?_
-          rw [Finset.prod_insert (mem_sdiff.1 hj).2, mul_comm]
-      have hdouble :
-          ∑ T ∈ Finset.univ.powersetCard s, ∑ j ∈ Finset.univ \ T,
-              ∏ i ∈ insert j T, (X i : MvPolynomial ι F) =
-            C ((s + 1 : ℕ) : F) * E (s + 1) := by
-        calc
-          ∑ T ∈ Finset.univ.powersetCard s, ∑ j ∈ Finset.univ \ T,
-              ∏ i ∈ insert j T, (X i : MvPolynomial ι F)
-            = ∑ T ∈ Finset.univ.powersetCard s, ∑ U ∈ Finset.univ.powersetCard (s + 1),
-                if T ⊆ U then ∏ i ∈ U, (X i : MvPolynomial ι F) else 0 := by
-              refine Finset.sum_congr rfl fun T hT => ?_
-              have hcard := (mem_powersetCard.1 hT).2
-              rw [← Finset.sum_filter]
-              refine Finset.sum_bij (fun j _ => insert j T) ?_ ?_ ?_ ?_
-              · intro j hj
-                simp only [mem_filter, mem_powersetCard, subset_univ, true_and]
-                exact ⟨by rw [card_insert_of_notMem (mem_sdiff.1 hj).2, hcard], subset_insert _ _⟩
-              · intro j₁ hj₁ j₂ hj₂ h
-                have h1 : j₁ ∉ T := (mem_sdiff.1 hj₁).2
-                have : j₁ ∈ insert j₂ T := h ▸ mem_insert_self j₁ T
-                exact (mem_insert.1 this).resolve_right h1
-              · intro U hU
-                simp only [mem_filter, mem_powersetCard, subset_univ, true_and] at hU
-                have hdiff : (U \ T).card = 1 := by
-                  rw [card_sdiff_of_subset hU.2, hU.1, hcard]; omega
-                obtain ⟨j, hj⟩ := Finset.card_eq_one.1 hdiff
-                have hjU : j ∈ U \ T := hj ▸ mem_singleton_self j
-                refine ⟨j, mem_sdiff.2 ⟨mem_univ j, (mem_sdiff.1 hjU).2⟩, ?_⟩
-                rw [← union_sdiff_of_subset hU.2, hj, union_comm, singleton_union]
-              · intro _ _; rfl
-          _ = ∑ U ∈ Finset.univ.powersetCard (s + 1),
-                ((U.powersetCard s).card : MvPolynomial ι F) * ∏ i ∈ U, X i := by
-              rw [Finset.sum_comm]
-              refine Finset.sum_congr rfl fun U _ => ?_
-              rw [← Finset.sum_filter]
-              have hfil : (Finset.univ.powersetCard s).filter (· ⊆ U) = U.powersetCard s := by
-                ext T; simp [mem_powersetCard, and_comm]
-              rw [hfil, Finset.sum_const, nsmul_eq_mul]
-          _ = C ((s + 1 : ℕ) : F) * E (s + 1) := by
-              rw [Finset.mul_sum]
-              refine Finset.sum_congr rfl fun U hU => ?_
-              rw [card_powersetCard, (mem_powersetCard.1 hU).2, Nat.choose_succ_self_right,
-                map_natCast]
-      rw [Finset.sum_mul, Finset.sum_congr rfl hT, Finset.sum_add_distrib, hdouble]
-      ring
-    have hcombo_step : IsBoolCombo (s + 1)
-        (E s * (S - C (s : F)) - C ((s + 1 : ℕ) : F) * E (s + 1)) := by
-      rw [hstep]
-      refine isBoolCombo_sum _ _ fun T hT => isBoolCombo_sum _ _ fun j hj => ?_
-      have hcard := (mem_powersetCard.1 hT).2
-      refine isBoolCombo_single _ j ((totalDegree_mul _ _).trans ?_)
-      have h1 : (∏ i ∈ T.erase j, (X i : MvPolynomial ι F)).totalDegree ≤ (T.erase j).card :=
-        totalDegree_prod_X_le (T.erase j)
-      have h2 := card_erase_add_one hj
-      have h3 := totalDegree_boolAxiom_le (R := F) j
-      omega
-    have hSm : (S - C (s : F)).totalDegree ≤ 1 :=
-      (totalDegree_sub _ _).trans (max_le
-        (totalDegree_finsetSum_le fun i _ => (totalDegree_X (R := F) i).le)
-        (by rw [totalDegree_C]; omega))
-    have hident :
-        fallingPoly S (s + 1) - C ((s + 1).factorial : F) * E (s + 1) =
-          (S - C (s : F)) * (fallingPoly S s - C (s.factorial : F) * E s) +
-            C (s.factorial : F) * (E s * (S - C (s : F)) - C ((s + 1 : ℕ) : F) * E (s + 1)) := by
-      simp only [fallingPoly, Nat.factorial_succ, Nat.cast_mul, map_mul]
-      ring
-    rw [hident]
-    refine isBoolCombo_add ?_ ?_
-    · exact isBoolCombo_mono (by omega) (isBoolCombo_mul_left (S - C (s : F)) hSm ih)
-    · exact isBoolCombo_mono (by omega)
-        (isBoolCombo_mul_left (C (s.factorial : F))
-          (totalDegree_C (s.factorial : F)).le hcombo_step)
+  let g : MvPolynomial ι F := fallingPoly (∑ i : ι, X i) m -
+    C (m.factorial : F) * ∑ T ∈ Finset.univ.powersetCard m, (∏ i ∈ T, X i) ^ 2
+  have hG : ∀ z : ι → F, (∀ i, z i ∈ ({0, 1} : Finset F)) → eval z g = 0 := by
+    intro z hz
+    let A := Finset.univ.filter fun i => z i = 1
+    have hz_mem (i : ι) : z i = 0 ∨ z i = 1 := by simpa using hz i
+    have hsum : ∑ i : ι, z i = (A.card : F) := by
+      rw [← Finset.sum_filter_add_sum_filter_not Finset.univ (fun i => z i = 1),
+        Finset.sum_congr rfl fun i hi => (mem_filter.1 hi).2, Finset.sum_const, nsmul_eq_mul,
+        mul_one, Finset.sum_eq_zero fun i hi => (hz_mem i).resolve_right (mem_filter.1 hi).2,
+        add_zero]
+    have hfall : ∀ k, eval z (fallingPoly (∑ i : ι, X i) k) = (A.card.descFactorial k : F) := by
+      intro k; induction k with
+      | zero => simp [fallingPoly]
+      | succ k ih =>
+        rw [fallingPoly, map_mul, ih, map_sub, map_sum, eval_C]
+        simp only [eval_X, hsum, Nat.descFactorial_succ]
+        by_cases hk : k ≤ A.card
+        · rw [Nat.cast_mul, Nat.cast_sub hk]; ring
+        · simp [Nat.descFactorial_eq_zero_iff_lt.2 (by omega : A.card < k)]
+    have hsq : ∑ T ∈ Finset.univ.powersetCard m, (∏ i ∈ T, z i) ^ 2 = (A.card.choose m : F) := by
+      have hterm (T : Finset ι) : (∏ i ∈ T, z i) ^ 2 = if T ⊆ A then 1 else 0 := by
+        by_cases hTA : T ⊆ A
+        · rw [ite_eq_left hTA, Finset.prod_eq_one fun i hi => (mem_filter.1 (hTA hi)).2, one_pow]
+        · obtain ⟨i, hiT, hiA⟩ := not_subset.1 hTA
+          rw [ite_eq_right hTA,
+            Finset.prod_eq_zero hiT ((hz_mem i).resolve_right (by simpa [A] using hiA)),
+            zero_pow two_ne_zero]
+      simp_rw [hterm, ← Finset.sum_filter,
+        show (Finset.univ.powersetCard m).filter (· ⊆ A) = A.powersetCard m by
+          ext T; simp [mem_powersetCard, and_comm],
+        Finset.sum_const, nsmul_eq_mul, mul_one, card_powersetCard]
+    simp only [g, map_sub, map_mul, eval_C, map_sum, map_pow, map_prod, eval_X, hfall, hsq,
+      ← Nat.cast_mul, ← Nat.descFactorial_eq_factorial_mul_choose, sub_self]
+  obtain ⟨b, hb, hbeq⟩ := combinatorial_nullstellensatz_exists_linearCombination
+    (fun _ => ({0, 1} : Finset F)) (fun _ => Finset.insert_nonempty _ _) g hG
+  have hprod (i : ι) : ∏ r ∈ ({0, 1} : Finset F), (X i - C r : MvPolynomial ι F) = boolAxiom i := by
+    rw [Finset.prod_pair zero_ne_one, boolAxiom, C_0, C_1, sub_zero]; ring
+  simp only [hprod] at hb hbeq
+  rw [Finsupp.linearCombination_apply, Finsupp.sum_fintype _ _ (by simp)] at hbeq
+  have hgdeg : g.totalDegree ≤ 2 * m :=
+    (totalDegree_sub _ _).trans (max_le ((totalDegree_fallingPoly_sum_X_le m).trans (by omega))
+      ((totalDegree_mul _ _).trans (by
+        rw [totalDegree_C, zero_add]
+        refine totalDegree_finsetSum_le fun T hT => (totalDegree_pow _ _).trans ?_
+        have hTdeg : (∏ i ∈ T, (X i : MvPolynomial ι F)).totalDegree ≤ T.card :=
+          (totalDegree_finsetProd _ _).trans (by simp)
+        rw [(mem_powersetCard.1 hT).2] at hTdeg; omega)))
+  exact ⟨b, fun i => mul_comm (boolAxiom i) (b i) ▸ (hb i).trans hgdeg,
+    by simpa [g, smul_eq_mul] using hbeq⟩
 
 /-- Degree-`2j + 4` falling-factorial sum-of-squares refutation for `j < r < j + 1`. -/
 private theorem refutableInDegree_two_mul_add_four_of_lt_succ [Fintype ι]
@@ -1770,76 +1367,43 @@ private theorem refutableInDegree_two_mul_add_four_of_lt_succ [Fintype ι]
     RefutableInDegree ([subsetSumPoly (fun _ : ι => (1 : F)) r] ++ boolAxioms ι F)
       (2 * j + 4) := by
   classical
-  set m := j + 2 with hm_def
+  set m := j + 2
   have hneg : fallingFact r m < 0 := by
     rw [show m = (j + 1) + 1 by rfl, fallingFact_succ]
-    have hpos : 0 < fallingFact r (j + 1) :=
-      fallingFact_pos_of_forall_lt fun t ht => by
-        have htj : (t : F) ≤ (j : F) := Nat.cast_le.2 (by omega)
-        linarith
-    have hlast : r - ((j + 1 : ℕ) : F) < 0 := by push_cast; linarith
-    exact mul_neg_of_pos_of_neg hpos hlast
+    exact mul_neg_of_pos_of_neg
+      (fallingFact_pos_of_forall_lt fun t ht => by
+        have htj : (t : F) ≤ (j : F) := Nat.cast_le.2 (by omega); linarith)
+      (by push_cast; linarith)
   let c : F := (-fallingFact r m)⁻¹
   have hc : 0 < c := inv_pos.2 (neg_pos.2 hneg)
   obtain ⟨q, hq, hqdeg⟩ := exists_mul_subsetSumPoly_eq_fallingPoly_sub (ι := ι) r m
-  have hcb1 : IsBoolCombo (2 * m)
-      (fallingPoly (∑ i : ι, X i) m -
-        C (m.factorial : F) * ∑ T ∈ Finset.univ.powersetCard m, ∏ i ∈ T, X i) :=
-    isBoolCombo_mono (by omega) (isBoolCombo_fallingPoly_sub_elemSymm m)
-  have hcb2 : IsBoolCombo (2 * m)
-      (C (m.factorial : F) *
-        ∑ T ∈ Finset.univ.powersetCard m,
-          ((∏ i ∈ T, (X i : MvPolynomial ι F)) ^ 2 - ∏ i ∈ T, X i)) :=
-    isBoolCombo_mono (by omega)
-      (isBoolCombo_mul_left (C (m.factorial : F)) (totalDegree_C (m.factorial : F)).le
-        (isBoolCombo_sum (d := 2 * m) _ _ fun T hT => by
-          rw [← (mem_powersetCard.1 hT).2]
-          exact isBoolCombo_prod_X_sq_sub T))
-  have hcb : IsBoolCombo (2 * m)
-      (C c * (fallingPoly (∑ i : ι, X i) m -
-        C (m.factorial : F) *
-          ∑ T ∈ Finset.univ.powersetCard m, (∏ i ∈ T, (X i : MvPolynomial ι F)) ^ 2)) := by
-    have hsub := isBoolCombo_sub hcb1 hcb2
-    have halg :
-        (fallingPoly (∑ i : ι, X i) m -
-          C (m.factorial : F) * ∑ T ∈ Finset.univ.powersetCard m, ∏ i ∈ T, X i) -
-        C (m.factorial : F) *
-          ∑ T ∈ Finset.univ.powersetCard m,
-            ((∏ i ∈ T, (X i : MvPolynomial ι F)) ^ 2 - ∏ i ∈ T, X i) =
-        fallingPoly (∑ i : ι, X i) m -
-          C (m.factorial : F) *
-            ∑ T ∈ Finset.univ.powersetCard m, (∏ i ∈ T, (X i : MvPolynomial ι F)) ^ 2 := by
-      rw [Finset.sum_sub_distrib, mul_sub]; ring
-    rw [halg] at hsub
-    exact isBoolCombo_mono (by omega)
-      (isBoolCombo_mul_left (C c) (totalDegree_C c).le hsub)
-  obtain ⟨L, hL, hLsum⟩ := hcb
-  let Lall := (C c * q, subsetSumPoly (fun _ : ι => (1 : F)) r) :: L
+  obtain ⟨b, hbdeg, hb⟩ := exists_boolAxiom_linComb_fallingPoly_sub_sq (ι := ι) (F := F) m
+  let mult : Option ι → MvPolynomial ι F := Option.elim' (C c * q) (fun i => C c * b i)
+  let poly : Option ι → MvPolynomial ι F :=
+    Option.elim' (subsetSumPoly (fun _ : ι => (1 : F)) r) boolAxiom
   let sqs : List (F × MvPolynomial ι F) :=
     (Finset.univ.powersetCard m).toList.map fun T => (c * (m.factorial : F), ∏ i ∈ T, X i)
-  refine RefutableInDegree.of_list Lall (fun p hp => ?_) sqs (fun p hp => ?_) (fun p hp => ?_) ?_
-  · rcases List.mem_cons.1 hp with rfl | hp
-    · refine ⟨by simp, ?_⟩
-      dsimp only
-      rw [mul_assoc]
+  refine RefutableInDegree.of_sum mult poly ?_ ?_ sqs ?_ ?_ ?_
+  · rintro (_ | i)
+    · simp [poly]
+    · exact List.mem_append_right _ (boolAxiom_mem_boolAxioms i)
+  · rintro (_ | i)
+    · simp only [mult, poly, Option.elim'_none, mul_assoc]
       exact (totalDegree_mul _ _).trans (by rw [totalDegree_C, zero_add]; omega)
-    · exact ⟨List.mem_append_right _ (hL p hp).1, (hL p hp).2.trans (by omega)⟩
-  · obtain ⟨T, _, rfl⟩ := List.mem_map.1 hp
+    · simp only [mult, poly, Option.elim'_some, mul_assoc]
+      exact (totalDegree_mul _ _).trans (by rw [totalDegree_C, zero_add]; have := hbdeg i; omega)
+  · intro p hp
+    obtain ⟨T, _, rfl⟩ := List.mem_map.1 hp
     exact mul_nonneg hc.le (Nat.cast_nonneg _)
-  · obtain ⟨T, hT, rfl⟩ := List.mem_map.1 hp
-    dsimp only
-    have hcard := (mem_powersetCard.1 (Finset.mem_toList.1 hT)).2
-    have := totalDegree_prod_X_le (F := F) T
-    omega
-  · have hsqs :
-        (sqs.map fun p => C p.1 * p.2 ^ 2).sum =
-          C c * (C (m.factorial : F) *
-            ∑ T ∈ Finset.univ.powersetCard m, (∏ i ∈ T, (X i : MvPolynomial ι F)) ^ 2) := by
-      simp only [sqs, List.map_map, Function.comp_def, map_mul]
-      rw [list_toList_map_sum, Finset.mul_sum, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun T _ => by ring
-    simp only [Lall, List.map_cons, List.sum_cons]
-    rw [hLsum, hsqs, mul_assoc, hq]
+  · intro p hp
+    obtain ⟨T, hT, rfl⟩ := List.mem_map.1 hp
+    have hTdeg : (∏ i ∈ T, (X i : MvPolynomial ι F)).totalDegree ≤ m := by
+      rw [← (mem_powersetCard.1 (Finset.mem_toList.1 hT)).2]
+      exact (totalDegree_finsetProd _ _).trans (by simp)
+    dsimp only; omega
+  · rw [Fintype.sum_option]
+    simp only [mult, poly, sqs, Option.elim'_none, Option.elim'_some, List.map_map,
+      Function.comp_def, Finset.sum_map_toList, map_mul, mul_assoc, ← Finset.mul_sum, hq, ← hb]
     have hcf : C c * C (fallingFact r m) = (-1 : MvPolynomial ι F) := by
       rw [← map_mul, show c * fallingFact r m = -1 by
         have h1 : (-fallingFact r m)⁻¹ * (-fallingFact r m) = 1 :=
