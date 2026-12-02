@@ -18,9 +18,11 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Memoize
 import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFree
+import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
 # Randomized prefix-free encodings in the ideal PRF game
@@ -38,7 +40,7 @@ namespace Cslib.Crypto.PRF
 
 open Probability Turing.MultiTapeTM
 open Cslib.Encoding (encProd)
-open scoped ENNReal
+open scoped ENNReal NNReal
 
 private abbrev ReplyCache := List (List Bool × List Bool)
 
@@ -393,33 +395,35 @@ private theorem runWith_guardedRealCall (valid : List Bool → Bool)
 private theorem runWith_guardedReal {α : Type} (valid : List Bool → Bool)
     (encode oracle : List Bool → List Bool) (width : ℕ) (program : WordOracleComp Unit α) :
     (ProbOracleComp.runWith (fun req s => PMF.pure (oracle req.2, s))
-      ((guardedOracleRun valid encode width program).run []) ()).map (fun r => r.1.1) =
-    (ProbOracleComp.runWith (fun req => guardedRealCall valid encode oracle width req.2)
-      program []).map Prod.fst := by
+      ((guardedOracleRun valid encode width program).run []) ()).map Prod.fst =
+    ProbOracleComp.runWith (fun req => guardedRealCall valid encode oracle width req.2)
+      program [] := by
   rw [guardedOracleRun, ProbOracleComp.runWith_run_interpret, PMF.map_comp]
-  apply ProbOracleComp.runWith_map_fst_of_invariant _ _ (Prod.fst : ReplyCache × Unit → ReplyCache)
-    (fun _ => True) (by simp) ?_ program ([], ()) trivial
-  intro req state _
+  apply ProbOracleComp.runWith_map_state _ _ (Prod.fst : ReplyCache × Unit → ReplyCache)
+    ?_ program ([], ())
+  intro req state
   rw [PMF.map_comp]
   exact runWith_guardedRealCall valid encode oracle width req.2 state.1 state.2
 
 /-- The target real game on the guarded reduction is the closed guarded experiment with a
 uniform target PRF key and an independent encoding key. -/
-private theorem eval_prfRealGameOn_guardedReduction (seed : ℕ → ProbComp (List Bool))
+private theorem eval_prfRealGameOn_guardedReductionWith (seed : ℕ → ProbComp (List Bool))
     (valid targetValid : ℕ → List Bool → Bool)
     (encode : ℕ → List Bool → List Bool → List Bool) (outLen : ℕ → ℕ)
-    (F : List Bool → List Bool → List Bool) (A : OracleDistinguisher) (n : ℕ) :
+    (F : List Bool → List Bool → List Bool) (A : OracleDistinguisher)
+    (finish : ℕ → List Bool → Bool × ReplyCache → Bool) (n : ℕ) :
     ProbComp.eval
-      (prfRealGameOn targetValid F (guardedReduction seed valid encode outLen A) n) =
+      (prfRealGameOn targetValid F
+        (guardedReductionWith seed valid encode outLen A finish) n) =
     (BitString.uniformList n).bind fun k => (ProbComp.eval (seed n)).bind fun key =>
       (ProbOracleComp.runWith (fun req =>
         guardedRealCall (valid n) (encode n key) (prfOracleOn (targetValid n) F k)
-          (outLen n) req.2) (A n []) []).map Prod.fst := by
+          (outLen n) req.2) (A n []) []).map (finish n key) := by
   simp only [prfRealGameOn, ProbComp.eval_bind, BitString.eval_sampleList]
   apply congrArg (BitString.uniformList n).bind
   funext k
   let reply := prfOracleOn (targetValid n) F k
-  let reduced := guardedReduction seed valid encode outLen A n []
+  let reduced := guardedReductionWith seed valid encode outLen A finish n []
   have hrun :
       ProbComp.eval (reduced.run fun req => pure (reply req.2)) =
         (ProbOracleComp.runWith (fun req s => PMF.pure (reply req.2, s)) reduced ()).map
@@ -430,10 +434,12 @@ private theorem eval_prfRealGameOn_guardedReduction (seed : ℕ → ProbComp (Li
     rw [h, PMF.map_comp, ProbOracleComp.eval_run, ← OracleComp.evalWith_eq_interpret]
     exact (PMF.map_id _).symm
   rw [hrun]
-  simp only [reduced, guardedReduction, guardedReductionWith, ProbOracleComp.runWith_sample_bind,
+  simp only [reduced, guardedReductionWith, ProbOracleComp.runWith_sample_bind,
     PMF.map_bind, ProbOracleComp.runWith_map, PMF.map_comp]
-  exact congrArg (ProbComp.eval (seed n)).bind (funext fun key =>
-    runWith_guardedReal (valid n) (encode n key) reply (outLen n) (A n []))
+  apply congrArg (ProbComp.eval (seed n)).bind
+  funext key
+  rw [← runWith_guardedReal (valid n) (encode n key) reply (outLen n) (A n []), PMF.map_comp]
+  rfl
 
 /-- A bad cache contains two distinct messages with compatible encodings. -/
 private def GuardedBad (encode : List Bool → List Bool) (cache : ReplyCache) : Prop :=
@@ -615,6 +621,49 @@ private theorem runWith_unguardedReal {α : Type} (valid : List Bool → Bool)
   rw [h, PMF.map_comp, ProbOracleComp.eval_run, ← OracleComp.evalWith_eq_interpret]
   exact PMF.map_id _
 
+/-- The unguarded composition draws the two keys independently and applies the target
+PRF to the encoded message for each valid input. -/
+private noncomputable def randomizedPrecompositionRealGame (seed : ℕ → ProbComp (List Bool))
+    (valid targetValid : ℕ → List Bool → Bool)
+    (encode : ℕ → List Bool → List Bool → List Bool) (outLen : ℕ → ℕ)
+    (F : List Bool → List Bool → List Bool) (A : OracleDistinguisher) (n : ℕ) : ProbComp Bool := do
+  let k ← BitString.sampleList n
+  let key ← seed n
+  (A n []).run fun req => pure <|
+    if valid n req.2 then (prfOracleOn (targetValid n) F k (encode n key req.2)).take (outLen n)
+    else []
+
+/-- Averaging the fixed-key real-game comparison charges exactly the real acceptance of the
+prefix-conflict distinguisher. -/
+private theorem advantage_real_guardedReduction_le (seed : ℕ → ProbComp (List Bool))
+    (valid targetValid : ℕ → List Bool → Bool)
+    (encode : ℕ → List Bool → List Bool → List Bool) (outLen : ℕ → ℕ)
+    (F : List Bool → List Bool → List Bool) (A : OracleDistinguisher) (n : ℕ) :
+    Game.advantage
+      (ProbComp.eval (randomizedPrecompositionRealGame seed valid targetValid encode outLen F A n))
+      (ProbComp.eval (prfRealGameOn targetValid F (guardedReduction seed valid encode outLen A) n))
+      ≤ Game.succProbability (ProbComp.eval
+        (prfRealGameOn targetValid F
+          (guardedConflictDistinguisher seed valid encode outLen A) n)) := by
+  rw [guardedReduction, eval_prfRealGameOn_guardedReductionWith,
+    guardedConflictDistinguisher, eval_prfRealGameOn_guardedReductionWith]
+  simp only [randomizedPrecompositionRealGame, ProbComp.eval_bind, BitString.eval_sampleList]
+  refine Game.advantage_bind_le_succProbability_bind _ _ _ _ fun k => ?_
+  refine Game.bind_apply_le_add_bind_apply _ _ _ _ true fun key => ?_
+  have h := closeTo_guardedReal_unguardedReal (valid n) (encode n key)
+    (prfOracleOn (targetValid n) F k) (outLen n) (A n [])
+  rw [runWith_unguardedReal] at h
+  have hevent :
+      (fun result : Bool × ReplyCache => hasPrefixConflict (encode n key) result.2) ⁻¹' {true} =
+        {r | GuardedBad (encode n key) r.2} := by
+    ext result
+    exact hasPrefixConflict_eq_true (encode n key) result.2
+  refine ⟨?_, ?_⟩
+  · simpa only [← PMF.toOuterMeasure_apply_singleton (_ : PMF Bool) true,
+      PMF.toOuterMeasure_map_apply, hevent] using h.symm {true}
+  · simpa only [← PMF.toOuterMeasure_apply_singleton (_ : PMF Bool) true,
+      PMF.toOuterMeasure_map_apply, hevent] using h {true}
+
 /-- Every query recorded by the outer oracle came from a message in the inner cache. -/
 private def GuardedIdealInvariant (encode : List Bool → List Bool)
     (state : ReplyCache × ReplyCache) : Prop :=
@@ -793,18 +842,19 @@ private theorem ideal_guardedConflictDistinguisher_le (seed : ℕ → ProbComp (
     (valid targetValid : ℕ → List Bool → Bool)
     (encode : ℕ → List Bool → List Bool → List Bool) (outLen : ℕ → ℕ)
     (A : OracleDistinguisher) (n Q : ℕ) (ε : ℝ≥0∞)
-    (hencode : IsRandPrefixFreeEncoding (ProbComp.eval (seed n)) (encode n) ε)
+    (hencode : IsRandPrefixFreeEncoding (ProbComp.eval (seed n))
+      (fun key (q : {w : List Bool // valid n w = true}) => encode n key q.val) ε)
     (htarget : ∀ key ∈ (ProbComp.eval (seed n)).support,
       ∀ q, valid n q = true → targetValid n (encode n key q) = true)
     (hQ : (A n []).IsQueryBounded Q) :
     ProbComp.eval
       (prfIdealGameOn targetValid outLen (guardedConflictDistinguisher seed valid encode outLen A)
         n) true ≤ (Q.choose 2 : ℝ≥0∞) * ε := by
-  let event : Set (Finset (List Bool) × List Bool) :=
+  let event : Set (Finset {w : List Bool // valid n w = true} × List Bool) :=
     {outcome | ∃ a ∈ outcome.1, ∃ b ∈ outcome.1, a ≠ b ∧
-      PrefixCompatible (encode n outcome.2 a) (encode n outcome.2 b)}
+      PrefixCompatible (encode n outcome.2 a.val) (encode n outcome.2 b.val)}
   have hbound := toOuterMeasure_prefixCompatible_cachedIdealQueries_le
-    hencode (valid n) (outLen n) hQ
+    (valid n) hencode (outLen n) hQ
   change PMF.toOuterMeasure _ event ≤ _ at hbound
   rw [guardedConflictDistinguisher,
     eval_prfIdealGameOn_guardedReductionWith _ _ _ _ _ _ _ _ htarget,
@@ -820,17 +870,64 @@ private theorem ideal_guardedConflictDistinguisher_le (seed : ℕ → ProbComp (
     ).toOuterMeasure {true} ≤ _
   simp only [PMF.bind_map, PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_map_apply,
     Function.comp_def] at hbound ⊢
-  have hevent (result : Bool × ReplyCache) :
-      (fun key => hasPrefixConflict (encode n key) result.2) ⁻¹' {true} =
-        (fun key => ((result.2.map Prod.fst).toFinset, key)) ⁻¹' event := by
-    ext key
-    simp only [Set.mem_preimage, Set.mem_singleton_iff, hasPrefixConflict_eq_true, event,
-      Set.mem_ofPred_eq, List.mem_toFinset, List.mem_map, GuardedBad]
-    constructor
-    · rintro ⟨a, ha, b, hb, hne, hprefix⟩
-      exact ⟨a.1, ⟨a, ha, rfl⟩, b.1, ⟨b, hb, rfl⟩, hne, hprefix⟩
-    · rintro ⟨_, ⟨a, ha, rfl⟩, _, ⟨b, hb, rfl⟩, hne, hprefix⟩
-      exact ⟨a, ha, b, hb, hne, hprefix⟩
-  simpa only [hevent] using hbound
+  refine le_trans (le_of_eq (PMF.tsum_mul_congr_support run ?_)) hbound
+  intro result hresult
+  have hvalid := valid_of_mem_runState_cachedSamplerOracle (valid n)
+    (BitString.sampleList (outLen n)) (A n []) hresult
+  congr 1
+  ext key
+  simp only [Set.mem_preimage, Set.mem_singleton_iff, hasPrefixConflict_eq_true, event,
+    Set.mem_ofPred_eq, Finset.mem_subtype, List.mem_toFinset, List.mem_map, GuardedBad]
+  constructor
+  · rintro ⟨a, ha, b, hb, hne, hprefix⟩
+    exact ⟨⟨a.1, hvalid a ha⟩, ⟨a, ha, rfl⟩, ⟨b.1, hvalid b hb⟩,
+      ⟨b, hb, rfl⟩, fun h => hne (congrArg Subtype.val h), hprefix⟩
+  · rintro ⟨_, ⟨a, ha, hea⟩, _, ⟨b, hb, heb⟩, hne, hprefix⟩
+    exact ⟨a, ha, b, hb, fun h => hne (Subtype.ext (hea.symm.trans (h.trans heb))),
+      by simpa only [hea, heb] using hprefix⟩
+
+/-- Concrete advantage bound for the independently keyed word composition. The two terms
+from the target PRF are the guarded output advantage and the conflict monitor advantage. -/
+private theorem advantage_randomizedPrecomposition_le (seed : ℕ → ProbComp (List Bool))
+    (valid targetValid : ℕ → List Bool → Bool)
+    (encode : ℕ → List Bool → List Bool → List Bool) (outLen : ℕ → ℕ)
+    (F : List Bool → List Bool → List Bool) (A : OracleDistinguisher) (n Q : ℕ) (ε : ℝ≥0)
+    (hencode : IsRandPrefixFreeEncoding (ProbComp.eval (seed n))
+      (fun key (q : {w : List Bool // valid n w = true}) => encode n key q.val) (ε : ℝ≥0∞))
+    (htarget : ∀ key ∈ (ProbComp.eval (seed n)).support,
+      ∀ q, valid n q = true → targetValid n (encode n key q) = true)
+    (hQ : (A n []).IsQueryBounded Q) :
+    let B := guardedReduction seed valid encode outLen A
+    let C := guardedConflictDistinguisher seed valid encode outLen A
+    Game.advantage
+      (ProbComp.eval (randomizedPrecompositionRealGame seed valid targetValid encode outLen F A n))
+      (ProbComp.eval (prfIdealGameOn valid outLen A n)) ≤
+    Game.advantage (ProbComp.eval (prfRealGameOn targetValid F B n))
+        (ProbComp.eval (prfIdealGameOn targetValid outLen B n)) +
+      Game.advantage (ProbComp.eval (prfRealGameOn targetValid F C n))
+        (ProbComp.eval (prfIdealGameOn targetValid outLen C n)) + (Q.choose 2 : ℝ≥0) * ε := by
+  intro B C
+  have hreal := advantage_real_guardedReduction_le seed valid targetValid encode outLen F A n
+  have hideal :
+      Game.succProbability (ProbComp.eval (prfIdealGameOn targetValid outLen C n)) ≤
+        (Q.choose 2 : ℝ≥0) * ε := by
+    apply ENNReal.coe_le_coe.mp
+    rw [Game.coe_succProbability_ennreal, ENNReal.coe_mul, ENNReal.coe_natCast]
+    exact ideal_guardedConflictDistinguisher_le seed valid targetValid encode outLen A n Q ε
+      hencode htarget hQ
+  have hconflict := Game.advantage_triangle
+    (ProbComp.eval (prfRealGameOn targetValid F C n))
+    (ProbComp.eval (prfIdealGameOn targetValid outLen C n)) (PMF.pure false)
+  simp only [Game.advantage_pure_false] at hconflict
+  rw [← eval_prfIdealGameOn_guardedReduction seed valid targetValid encode outLen A n htarget]
+  have htriangle := Game.advantage_triangle
+    (ProbComp.eval (randomizedPrecompositionRealGame seed valid targetValid encode outLen F A n))
+    (ProbComp.eval (prfRealGameOn targetValid F B n))
+    (ProbComp.eval (prfIdealGameOn targetValid outLen B n))
+  exact htriangle.trans (by
+    have h := add_le_add (hreal.trans (hconflict.trans (add_le_add le_rfl hideal)))
+      (le_refl (Game.advantage (ProbComp.eval (prfRealGameOn targetValid F B n))
+        (ProbComp.eval (prfIdealGameOn targetValid outLen B n))))
+    simpa only [add_assoc, add_left_comm, add_comm] using h)
 
 end Cslib.Crypto.PRF
