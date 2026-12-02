@@ -59,8 +59,10 @@ on the modified nodal equations of `c.withPorts ports` with zero input:
   that every solution has the dependent signals `x₀ + K` times the free ones, even when the
   equations do not determine all potentials and currents.
 
-The result is checked exactly (`Netlist.PortCert.check`), and returned only when the check
-passes. `Netlist.dcPortBehavior_iff_of_portForm` proves that it is then the port behaviour:
+The result is checked exactly (`Netlist.checkPortCert`), and returned only when the check
+passes. `Netlist.dcPortBehavior_iff_of_checkPortCert` proves that an accepted certificate, from
+this generator or any other, describes the port behaviour, and
+`Netlist.dcPortBehavior_iff_of_portForm` that the computed result does:
 `V = x₀ + Z I` (impedance parameters, all `s k = true`), `I = x₀ + Y V` (admittance), or a hybrid
 form. `none` means only that no such form was found.
 
@@ -78,13 +80,15 @@ here; `CslibFrontier.Languages.Electrical.TwoPort` gives the connections of port
 * `Cslib.Electrical.Port`, `Cslib.Electrical.Netlist.withPorts`,
   `Cslib.Electrical.Netlist.IsOperatingPoint`, `Cslib.Electrical.Netlist.DCPortBehavior`.
 * `Cslib.Electrical.Netlist.PortCert`, `Netlist.portCert`, `Netlist.PortCert.check`,
-  `Netlist.portForm?`, `Cslib.Electrical.Netlist.classifyOnePort`.
+  `Netlist.checkPortCert`, `Netlist.portCertForm`, `Netlist.portForm?`,
+  `Cslib.Electrical.Netlist.classifyOnePort`.
 
 ## Main results
 
 * `Netlist.isOperatingPoint_iff`, `Netlist.withPorts_check`.
 * `Netlist.DCPortBehavior.affine`, `Netlist.exists_impedance_of_unique`,
   `Netlist.exists_admittance_of_unique`: Thévenin and Norton.
+* `Netlist.dcPortBehavior_iff_of_checkPortCert`: soundness of the certificate check.
 * `Netlist.dcPortBehavior_iff_of_portForm`: soundness of the computation, and its impedance and
   admittance forms `Netlist.dcPortBehavior_iff_impedance`, `Netlist.dcPortBehavior_iff_admittance`.
 * `Netlist.oneDC_iff_of_classify_thevenin`, `Netlist.oneDC_iff_of_classify_norton`,
@@ -313,6 +317,12 @@ elimination (`Cslib.LinearAlgebra.ratSolve`). -/
   let dual := (List.range n).map fun j => ((ratSolve ⟨Ft, T.getD j []⟩).solution).getD []
   { y₀, dirs, dual }
 
+/-- The check of a port certificate against the equations of `c.withPorts ports` with zero input
+and the rows of the free and dependent signals of the selection `s`. -/
+@[expose] def checkPortCert (ports : Fin n → Port) (s : Fin n → Bool) (cert : PortCert) : Bool :=
+  cert.check (c.withPorts ports).size n (c.withPorts ports).fRows (c.withPorts ports).bList
+    (c.portRows ports s) (c.portRows ports fun k => !s k)
+
 /-- An affine port relation: the dependent signals are `offset + matrix` times the free ones. -/
 structure PortForm where
   /-- The dependent signals when the free ones are zero. -/
@@ -326,16 +336,18 @@ deriving instance DecidableEq for PortForm
 
 end
 
+/-- The relation a port certificate describes: the offset `D y₀` and the matrix `D · dirs`, with
+`D` the rows of the dependent signals. -/
+@[expose] def portCertForm (ports : Fin n → Port) (s : Fin n → Bool) (cert : PortCert) :
+    PortForm :=
+  ⟨rowsMulVec n (c.withPorts ports).size (c.portRows ports fun k => !s k) cert.y₀,
+    rowsMul n (c.withPorts ports).size n (c.portRows ports fun k => !s k) cert.dirs⟩
+
 /-- **The port behaviour computed over `ℚ`**, for zero input and the selection `s` of free
 signals, or `none` if the generated certificate is not accepted. -/
 @[expose] def portForm? (ports : Fin n → Port) (s : Fin n → Bool) : Option PortForm :=
-  let c' := c.withPorts ports
-  let S := c.portRows ports s
-  let D := c.portRows ports fun k => !s k
   let cert := c.portCert ports s
-  if cert.check c'.size n c'.fRows c'.bList S D then
-    some ⟨rowsMulVec n c'.size D cert.y₀, rowsMul n c'.size n D cert.dirs⟩
-  else none
+  if c.checkPortCert ports s cert then some (c.portCertForm ports s cert) else none
 
 variable {c}
 
@@ -395,31 +407,26 @@ private theorem portSelect_eq_iff {s : Fin n → Bool} {V I V' I' : Fin n → �
   · rintro ⟨rfl, rfl⟩
     exact ⟨rfl, rfl⟩
 
-/-- **Soundness of the computed port behaviour.** For a well-formed netlist with well-formed
-ports, if `portForm? ports s` returns `f`, then with zero input the port voltages `V` and
-currents `I` are a DC port behaviour exactly when the dependent signals are `f.offset` plus
-`f.matrix` times the free signals. -/
-theorem dcPortBehavior_iff_of_portForm (hc : c.check = true) {ports : Fin n → Port}
-    (hp : ∀ k, (ports k).check c = true) {s : Fin n → Bool} {f : PortForm}
-    (h : c.portForm? ports s = some f) (V I : Fin n → ℝ) :
+/-- **Soundness of the port certificate check.** For a well-formed netlist with well-formed ports
+and an accepted certificate `cert` for the selection `s`, with zero input the port voltages `V`
+and currents `I` are a DC port behaviour exactly when the dependent signals are the offset plus
+the matrix of `portCertForm` times the free signals. -/
+theorem dcPortBehavior_iff_of_checkPortCert (hc : c.check = true) {ports : Fin n → Port}
+    (hp : ∀ k, (ports k).check c = true) {s : Fin n → Bool} {cert : PortCert}
+    (hcert : c.checkPortCert ports s cert = true) (V I : Fin n → ℝ) :
     c.DCPortBehavior ports 0 V I ↔
       portSelect (fun k => !s k) V I =
-        realOfList n f.offset + realOfRows n n f.matrix *ᵥ portSelect s V I := by
+        realOfList n (c.portCertForm ports s cert).offset +
+          realOfRows n n (c.portCertForm ports s cert).matrix *ᵥ portSelect s V I := by
   have hc' := withPorts_check hc hp
-  dsimp only [portForm?] at h
-  split at h
-  swap
-  · cases h
-  rename_i hcert
-  cases h
-  simp only [PortCert.check, Bool.and_eq_true] at hcert
+  simp only [checkPortCert, PortCert.check, Bool.and_eq_true] at hcert
   obtain ⟨⟨⟨⟨h0, h1⟩, h2⟩, h3⟩, h4⟩ := hcert
   have h0' : realOfRows (c.withPorts ports).size (c.withPorts ports).size
-      (c.withPorts ports).fRows *ᵥ realOfList _ (c.portCert ports s).y₀ +
+      (c.withPorts ports).fRows *ᵥ realOfList _ cert.y₀ +
       realOfList _ (c.withPorts ports).bList = 0 :=
     isEquilibrium_of_isEquilibriumRows (m := 0) (E := []) (G := []) h0
   have h1' : realOfRows n (c.withPorts ports).size (c.portRows ports s) *ᵥ
-      realOfList _ (c.portCert ports s).y₀ = 0 := by
+      realOfList _ cert.y₀ = 0 := by
     rw [realOfRows_mulVec]
     funext k
     have := sumIsZero_iff.1 h1 k k.is_lt
@@ -432,7 +439,7 @@ theorem dcPortBehavior_iff_of_portForm (hc : c.check = true) {ports : Fin n → 
   have h4' := realOfRows_eq_zero h4
   rw [← realOfRows_sub, ← realOfRows_sub, ← realOfRows_mul, ← realOfRows_mul,
     ← realOfRows_mul] at h4'
-  dsimp only
+  dsimp only [portCertForm]
   rw [← realOfRows_mulVec, ← realOfRows_mul, ← exists_solution_iff h0' h1' h2' h3' h4']
   constructor
   · rintro ⟨φ, i, hop, hk⟩
@@ -451,6 +458,22 @@ theorem dcPortBehavior_iff_of_portForm (hc : c.check = true) {ports : Fin n → 
     · rw [← hz', portRows_mulVec] at hS hD
       have := (portSelect_eq_iff.1 ⟨hS, hD⟩)
       exact ⟨(congrFun this.1 k).symm, (congrFun this.2 k).symm⟩
+
+/-- **Soundness of the computed port behaviour.** For a well-formed netlist with well-formed
+ports, if `portForm? ports s` returns `f`, then with zero input the port voltages `V` and
+currents `I` are a DC port behaviour exactly when the dependent signals are `f.offset` plus
+`f.matrix` times the free signals. -/
+theorem dcPortBehavior_iff_of_portForm (hc : c.check = true) {ports : Fin n → Port}
+    (hp : ∀ k, (ports k).check c = true) {s : Fin n → Bool} {f : PortForm}
+    (h : c.portForm? ports s = some f) (V I : Fin n → ℝ) :
+    c.DCPortBehavior ports 0 V I ↔
+      portSelect (fun k => !s k) V I =
+        realOfList n f.offset + realOfRows n n f.matrix *ᵥ portSelect s V I := by
+  dsimp only [portForm?] at h
+  split at h
+  · cases h
+    exact dcPortBehavior_iff_of_checkPortCert hc hp (by assumption) V I
+  · cases h
 
 /-- **Impedance parameters of a netlist**, computed with test current sources at all ports:
 `V = V₀ + Z I`, with `V₀` the open-circuit voltages. -/

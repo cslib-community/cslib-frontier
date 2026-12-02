@@ -12,10 +12,13 @@ import CslibFrontier.Languages.Electrical.TwoPort
 
 /-! # Tests for ports, Thévenin and Norton equivalents and two-port parameters
 
-Every port behaviour below is computed by `Cslib.Electrical.Netlist.portForm?` or
-`Cslib.Electrical.Netlist.classifyOnePort` in the kernel (`decide +kernel`), and turned into a
-statement about the DC port behaviour of the netlist by the soundness theorems of
-`CslibFrontier.Languages.Electrical.Port`. Values are in ohms, volts and amperes.
+The one-ports and the single L-section are computed by `Cslib.Electrical.Netlist.portForm?` or
+`Cslib.Electrical.Netlist.classifyOnePort` in the kernel (`decide +kernel`). For the larger
+netlists (11 to 16 unknowns), running the generator in the kernel costs several seconds each, so
+the tests check the certificates it printed (`Cslib.Electrical.Netlist.portCert`, by `#eval`)
+with `Cslib.Electrical.Netlist.checkPortCert` instead. Either way, the soundness theorems of
+`CslibFrontier.Languages.Electrical.Port` turn the result into a statement about the DC port
+behaviour of the netlist. Values are in ohms, volts and amperes.
 
 * **Divider** (`divider`): a 10 V source and two 1 kΩ resistors. Its output has the Thévenin
   equivalent `v = 5 + 500 i` and hence the Norton equivalent `i = -1/100 + v/500`.
@@ -110,6 +113,20 @@ theorem vpar_no_equivalent :
 private theorem realOfList_zero_two : realOfList 2 [0, 0] = 0 := by
   funext k; fin_cases k <;> simp [ofList_apply]
 
+private theorem impedance_of {c : Netlist} {ports : Fin 2 → Port} {cert : Netlist.PortCert}
+    {a b d e : ℚ} (hc : c.check = true) (hp : ∀ k, (ports k).check c = true)
+    (hcert : c.checkPortCert ports (fun _ => true) cert = true)
+    (hform : c.portCertForm ports (fun _ => true) cert = ⟨[0, 0], [[a, b], [d, e]]⟩) :
+    c.DCPortBehavior ports 0 = SatisfiesImpedance !![(a : ℝ), b; d, e] := by
+  funext V I
+  refine propext ?_
+  rw [Netlist.dcPortBehavior_iff_of_checkPortCert hc hp hcert, hform, realOfList_zero_two,
+    zero_add]
+  have : realOfRows 2 2 [[a, b], [d, e]] = !![(a : ℝ), b; d, e] := by
+    ext i j; fin_cases i <;> fin_cases j <;> simp [ofLists_apply, ofList_apply]
+  rw [this]
+  rfl
+
 /-- A 1 kΩ / 1 kΩ L-section: series arm from node 1 to node 2, shunt arm from node 2 to the
 ground; port 1 at node 1, port 2 at node 2. -/
 def stage : Netlist :=
@@ -173,21 +190,27 @@ def cascade2 : Netlist :=
 /-- The ports of `cascade2`. -/
 def cascade2Ports : Fin 2 → Port := ![⟨1, 0⟩, ⟨3, 0⟩]
 
-theorem cascade2_portForm :
-    cascade2.portForm? cascade2Ports (fun _ => true) =
-      some ⟨[0, 0], [[5000 / 3, 1000 / 3], [1000 / 3, 2000 / 3]]⟩ := by
+/-- The certificate for `cascade2` from `Netlist.portCert` (printed by `#eval`, rechecked here). -/
+def cascade2Cert : Netlist.PortCert :=
+  ⟨[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    [[5000 / 3, 1000 / 3], [2000 / 3, 1000 / 3], [1000 / 3, 2000 / 3], [1, 0], [0, 1], [1, 0],
+      [2 / 3, 1 / 3], [1 / 3, -1 / 3], [1 / 3, 2 / 3], [1, 0], [0, 1]],
+    [[-5000 / 3, -2000 / 3, -1000 / 3, 0, 0, 1, 2 / 3, 1 / 3, 1 / 3, -5000 / 3, -1000 / 3],
+      [-1000 / 3, -1000 / 3, -2000 / 3, 0, 0, 0, 1 / 3, -1 / 3, 2 / 3, -1000 / 3, -2000 / 3]]⟩
+
+theorem cascade2_checkPortCert : cascade2.checkPortCert cascade2Ports (fun _ => true) cascade2Cert = true := by
+  decide +kernel
+
+theorem cascade2_portCertForm :
+    cascade2.portCertForm cascade2Ports (fun _ => true) cascade2Cert = ⟨[0, 0], [[5000 / 3, 1000 / 3], [1000 / 3, 2000 / 3]]⟩ := by
   decide +kernel
 
 /-- The impedance matrix of the whole netlist, by MNA. -/
 theorem cascade2_impedance (V I : Fin 2 → ℝ) :
     cascade2.DCPortBehavior cascade2Ports 0 V I ↔
       SatisfiesImpedance !![5000 / 3, 1000 / 3; 1000 / 3, 2000 / 3] V I := by
-  rw [Netlist.dcPortBehavior_iff_impedance (by decide +kernel) (by decide) cascade2_portForm,
-    realOfList_zero_two, zero_add, SatisfiesImpedance]
-  have : realOfRows 2 2 [[5000 / 3, 1000 / 3], [1000 / 3, 2000 / 3]] =
-      !![5000 / 3, 1000 / 3; 1000 / 3, 2000 / 3] := by
-    ext i j; fin_cases i <;> fin_cases j <;> simp [ofLists_apply, ofList_apply]
-  rw [this]
+  rw [impedance_of (by decide +kernel) (by decide) cascade2_checkPortCert cascade2_portCertForm]
+  norm_num
 
 /-- **The loaded cascade, checked against MNA**: the transmission matrix of the whole netlist is
 the product of the stages' matrices, so its port behaviour is the cascade of theirs. -/
@@ -261,43 +284,74 @@ def seriesBad : Netlist :=
     branches := [⟨1, 3, .resistor 1⟩, ⟨3, 2, .resistor 1⟩, ⟨3, 4, .resistor 1⟩,
       ⟨4, 5, .resistor 1⟩, ⟨5, 4, .resistor 1⟩, ⟨5, 0, .resistor 1⟩] }
 
-theorem tee_portForm :
-    tee.portForm? teePorts (fun _ => true) = some ⟨[0, 0], [[2, 1], [1, 2]]⟩ := by
+/-- The certificate for `tee` from `Netlist.portCert` (printed by `#eval`, rechecked here). -/
+def teeCert : Netlist.PortCert :=
+  ⟨[0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    [[2, 1], [1, 2], [1, 1], [1, 0], [0, 1], [1, 0], [0, -1], [1, 1], [1, 0], [0, 1]],
+    [[-2, -1, -1, 0, 0, 1, 0, 1, -2, -1], [-1, -2, -1, 0, 0, 0, -1, 1, -1, -2]]⟩
+
+theorem tee_checkPortCert : tee.checkPortCert teePorts (fun _ => true) teeCert = true := by
   decide +kernel
 
-theorem teeInv_portForm :
-    teeInv.portForm? teeInvPorts (fun _ => true) = some ⟨[0, 0], [[2, 1], [1, 2]]⟩ := by
+theorem tee_portCertForm :
+    tee.portCertForm teePorts (fun _ => true) teeCert = ⟨[0, 0], [[2, 1], [1, 2]]⟩ := by
   decide +kernel
 
-theorem seriesGood_portForm :
-    seriesGood.portForm? seriesGoodPorts (fun _ => true) = some ⟨[0, 0], [[4, 2], [2, 4]]⟩ := by
+/-- The certificate for `teeInv` from `Netlist.portCert` (printed by `#eval`, rechecked here). -/
+def teeInvCert : Netlist.PortCert :=
+  ⟨[0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    [[-1, -1], [-2, -1], [-1, -2], [1, 0], [0, 1], [1, 1], [1, 0], [0, 1], [1, 0], [0, 1]],
+    [[1, 2, 1, 0, 0, 1, 1, 0, -2, -1], [1, 1, 2, 0, 0, 1, 0, 1, -1, -2]]⟩
+
+theorem teeInv_checkPortCert : teeInv.checkPortCert teeInvPorts (fun _ => true) teeInvCert = true := by
   decide +kernel
 
-theorem seriesBad_portForm :
-    seriesBad.portForm? teePorts (fun _ => true) =
-      some ⟨[0, 0], [[7 / 2, 5 / 2], [5 / 2, 7 / 2]]⟩ := by
+theorem teeInv_portCertForm :
+    teeInv.portCertForm teeInvPorts (fun _ => true) teeInvCert = ⟨[0, 0], [[2, 1], [1, 2]]⟩ := by
   decide +kernel
 
-private theorem impedance_of {c : Netlist} {ports : Fin 2 → Port} {a b d e : ℚ}
-    (hc : c.check = true) (hp : ∀ k, (ports k).check c = true)
-    (h : c.portForm? ports (fun _ => true) = some ⟨[0, 0], [[a, b], [d, e]]⟩) :
-    c.DCPortBehavior ports 0 = SatisfiesImpedance !![(a : ℝ), b; d, e] := by
-  funext V I
-  refine propext ?_
-  rw [Netlist.dcPortBehavior_iff_impedance hc hp h, realOfList_zero_two, zero_add,
-    SatisfiesImpedance]
-  have : realOfRows 2 2 [[a, b], [d, e]] = !![(a : ℝ), b; d, e] := by
-    ext i j; fin_cases i <;> fin_cases j <;> simp [ofLists_apply, ofList_apply]
-  rw [this]
+/-- The certificate for `seriesGood` from `Netlist.portCert` (printed by `#eval`, rechecked here). -/
+def seriesGoodCert : Netlist.PortCert :=
+  ⟨[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    [[2, 1], [1, 2], [1, 1], [-1, -1], [-2, -1], [-1, -2], [1, 0], [0, 1], [1, 0], [0, -1],
+      [1, 1], [1, 1], [1, 0], [0, 1], [1, 0], [0, 1]],
+    [[-2, -1, -1, 1, 2, 1, 0, 0, 1, 0, 1, 1, 1, 0, -4, -2],
+      [-1, -2, -1, 1, 1, 2, 0, 0, 0, -1, 1, 1, 0, 1, -2, -4]]⟩
+
+theorem seriesGood_checkPortCert : seriesGood.checkPortCert seriesGoodPorts (fun _ => true) seriesGoodCert = true := by
+  decide +kernel
+
+theorem seriesGood_portCertForm :
+    seriesGood.portCertForm seriesGoodPorts (fun _ => true) seriesGoodCert = ⟨[0, 0], [[4, 2], [2, 4]]⟩ := by
+  decide +kernel
+
+/-- The certificate for `seriesBad` from `Netlist.portCert` (printed by `#eval`, rechecked here). -/
+def seriesBadCert : Netlist.PortCert :=
+  ⟨[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    [[7 / 2, 5 / 2], [5 / 2, 7 / 2], [5 / 2, 5 / 2], [3 / 2, 3 / 2], [1, 1], [1, 0], [0, 1], [1, 0],
+      [0, -1], [1, 1], [1 / 2, 1 / 2], [-1 / 2, -1 / 2], [1, 1], [1, 0], [0, 1]],
+    [[-7 / 2, -5 / 2, -5 / 2, -3 / 2, -1, 0, 0, 1, 0, 1, 1 / 2, -1 / 2, 1, -7 / 2, -5 / 2],
+      [-5 / 2, -7 / 2, -5 / 2, -3 / 2, -1, 0, 0, 0, -1, 1, 1 / 2, -1 / 2, 1, -5 / 2, -7 / 2]]⟩
+
+theorem seriesBad_checkPortCert : seriesBad.checkPortCert teePorts (fun _ => true) seriesBadCert = true := by
+  decide +kernel
+
+theorem seriesBad_portCertForm :
+    seriesBad.portCertForm teePorts (fun _ => true) seriesBadCert = ⟨[0, 0], [[7 / 2, 5 / 2], [5 / 2, 7 / 2]]⟩ := by
+  decide +kernel
+
 
 /-- With Brune's condition, the series wiring of the netlists is the series connection of their
 port behaviours: `Z = Z₁ + Z₂`. -/
 theorem seriesGood_iff_seriesConn (V I : Fin 2 → ℝ) :
     seriesGood.DCPortBehavior seriesGoodPorts 0 V I ↔
       seriesConn (tee.DCPortBehavior teePorts 0) (teeInv.DCPortBehavior teeInvPorts 0) V I := by
-  rw [impedance_of (by decide +kernel) (by decide) seriesGood_portForm,
-    impedance_of (by decide +kernel) (by decide) tee_portForm,
-    impedance_of (by decide +kernel) (by decide) teeInv_portForm,
+  rw [impedance_of (by decide +kernel) (by decide) seriesGood_checkPortCert
+      seriesGood_portCertForm,
+    impedance_of (by decide +kernel) (by decide) tee_checkPortCert
+      tee_portCertForm,
+    impedance_of (by decide +kernel) (by decide) teeInv_checkPortCert
+      teeInv_portCertForm,
     seriesConn_satisfiesImpedance_iff]
   have : (!![((4 : ℚ) : ℝ), (2 : ℚ); (2 : ℚ), (4 : ℚ)] : Matrix (Fin 2) (Fin 2) ℝ) =
       !![((2 : ℚ) : ℝ), (1 : ℚ); (1 : ℚ), (2 : ℚ)] +
@@ -312,8 +366,10 @@ theorem seriesBad_ne_seriesConn :
     ¬ ∀ V I, seriesBad.DCPortBehavior teePorts 0 V I ↔
       seriesConn (tee.DCPortBehavior teePorts 0) (tee.DCPortBehavior teePorts 0) V I := by
   intro h
-  rw [impedance_of (by decide +kernel) (by decide) seriesBad_portForm,
-    impedance_of (by decide +kernel) (by decide) tee_portForm] at h
+  rw [impedance_of (by decide +kernel) (by decide) seriesBad_checkPortCert
+      seriesBad_portCertForm,
+    impedance_of (by decide +kernel) (by decide) tee_checkPortCert
+      tee_portCertForm] at h
   simp only [seriesConn_satisfiesImpedance_iff] at h
   have := congrFun (congrFun (impedance_ext h) 0) 0
   norm_num at this
