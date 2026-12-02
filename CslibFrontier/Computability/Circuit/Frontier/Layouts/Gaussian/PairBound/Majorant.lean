@@ -1678,6 +1678,7 @@ private theorem checkCexOk_sound {bound : Cert.ExpectationBound} {absK01 kk : Ce
   | correlation hi rhoLo rhoHi =>
     dsimp only [Cert.ExpectationBound.upper] at hcex_nn ⊢
     unfold Cert.checkCexOk at hok
+    dsimp only at hok
     split_ifs at hok with g1 g2
     simp only [bindIval_eq, Bool.and_eq_true, ible_iff] at hok
     simp only [Bool.or_eq_true, not_or, Bool.not_eq_true, iblt_false_iff, ible_false_iff] at g1 g2
@@ -2889,32 +2890,21 @@ private theorem planarModelIn_sound {b : Cert.BoxI} {st : Cert.PlanarStep} {invS
       have hcab_sub_le : max 0 (pairCAB x1 x2 P detM - pairCxe u1 u2 rb D) ≤
           max 0 (pairCAB x1 x2 P detM - 4) :=
         max_le_max le_rfl (by linarith only [hcxe_ge4])
-      have htcx_le : pairCxMax u2 vy x1 x2 detM +
-            max 0 (pairCAB x1 x2 P detM - pairCxe u1 u2 rb D) * k2 +
-            pairCxMax u1 vx x2 x1 detM * k2 ^ 2 ≤
-          pairCxMax u2 vy x1 x2 detM +
-            (max 0 (pairCAB x1 x2 P detM - 4) * k2 + pairCxMax u1 vx x2 x1 detM * k2 ^ 2) := by
-        have hm0 := mul_le_mul_of_nonneg_right hcab_sub_le hk2_nn
-        linarith only [hm0]
-      have htce_le : pairCxMax u1 vx x2 x1 detM +
-            max 0 (pairCAB x1 x2 P detM - pairCxe u1 u2 rb D) * k1 +
-            pairCxMax u2 vy x1 x2 detM * k1 ^ 2 ≤
-          pairCxMax u1 vx x2 x1 detM +
-            (max 0 (pairCAB x1 x2 P detM - 4) * k1 + pairCxMax u2 vy x1 x2 detM * k1 ^ 2) := by
-        have hm0 := mul_le_mul_of_nonneg_right hcab_sub_le hk1_nn
-        linarith only [hm0]
-      have hfacX_le : 4 * k2 * K00 / (π * √detK) ≤
-          4 * (k2 * K00) / π * valI invSdetK := by
-        have hrew : 4 * k2 * K00 / (π * √detK) = 4 * (k2 * K00) / π * (1 / √detK) := by ring
-        rw [hrew]
-        exact mul_le_mul_of_nonneg_left hinvS_ge
-          (div_nonneg (mul_nonneg (by norm_num) (mul_nonneg hk2_nn hK00_nn)) hpi.le)
-      have hfacE_le : 4 * k1 * K11 / (π * √detK) ≤
-          4 * (k1 * K11) / π * valI invSdetK := by
-        have hrew : 4 * k1 * K11 / (π * √detK) = 4 * (k1 * K11) / π * (1 / √detK) := by ring
-        rw [hrew]
-        exact mul_le_mul_of_nonneg_left hinvS_ge
-          (div_nonneg (mul_nonneg (by norm_num) (mul_nonneg hk1_nn hK11_nn)) hpi.le)
+      -- Both marginal bounds use the same mixed coefficient and inverse determinant.
+      have htc_le (a c k : ℝ) (hk : 0 ≤ k) :
+          a + max 0 (pairCAB x1 x2 P detM - pairCxe u1 u2 rb D) * k + c * k ^ 2 ≤
+            a + (max 0 (pairCAB x1 x2 P detM - 4) * k + c * k ^ 2) := by
+        linarith only [mul_le_mul_of_nonneg_right hcab_sub_le hk]
+      have hfac_le (k K : ℝ) (hk : 0 ≤ k) (hK : 0 ≤ K) :
+          4 * k * K / (π * √detK) ≤ 4 * (k * K) / π * valI invSdetK := by
+        calc
+          _ = 4 * (k * K) / π * (1 / √detK) := by ring
+          _ ≤ _ := mul_le_mul_of_nonneg_left hinvS_ge
+            (div_nonneg (mul_nonneg (by norm_num) (mul_nonneg hk hK)) hpi.le)
+      have htcx_le := htc_le (pairCxMax u2 vy x1 x2 detM) (pairCxMax u1 vx x2 x1 detM) k2 hk2_nn
+      have htce_le := htc_le (pairCxMax u1 vx x2 x1 detM) (pairCxMax u2 vy x1 x2 detM) k1 hk1_nn
+      have hfacX_le := hfac_le k2 K00 hk2_nn hK00_nn
+      have hfacE_le := hfac_le k1 K11 hk1_nn hK11_nn
       -- Interval enclosures:
       have hu1u2_m := memI_mul hv2.hu1_m hv2.hu2_m
       have hacx_num_m := memI_scaleNat 4
@@ -3922,12 +3912,14 @@ private theorem checkBox_sound {subs : Cert.SubTree}
     · exact boxValid_of_isEmptyBox hempty
     · cases hs : Cert.splitBox b d m with
       | mk bl br =>
-        simp only [Cert.checkBox, hempty, if_false, hs, evalBox_eq, Bool.and_eq_true_iff] at hchk
+        simp only [Cert.checkBox, hempty, hs, evalBox_eq] at hchk
+        obtain ⟨hl, hr⟩ := Bool.and_eq_true_iff.mp
+          (show (Cert.checkBox subs left bl && Cert.checkBox subs right br) = true from hchk)
         apply splitBox_sound d m
         · rw [hs]
-          exact ihl hchk.1
+          exact ihl hl
         · rw [hs]
-          exact ihr hchk.2
+          exact ihr hr
   | clamp child ih =>
     cases hc : Cert.clampBox b with
     | none => simp [Cert.checkBox, hc] at hchk
