@@ -159,7 +159,6 @@ private lemma mem_finsetOfList {m n : ℕ} {L : List ℕ} {r : Fin m ⊕ Fin n} 
     r ∈ finsetOfList m n L ↔ (finSumFinEquiv r).val ∈ L := by
   simp [finsetOfList]
 
-@[simp]
 private lemma mem_finsetOfList_symm {m n : ℕ} {L : List ℕ} {a : ℕ} (ha : a < m + n) :
     finSumFinEquiv.symm ⟨a, ha⟩ ∈ finsetOfList m n L ↔ a ∈ L := by
   simp [mem_finsetOfList]
