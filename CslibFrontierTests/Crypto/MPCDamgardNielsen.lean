@@ -112,7 +112,7 @@ example :
     ∀ {res},
       res ∈ ((dn07MulProtocol params3).evalWith (doubleShareWorld params3 h2t3)
         (fun j => (Shamir.share params3 rA3 4 j, Shamir.share params3 rB3 5 j))).support →
-      Shamir.Polynomial.reconstruct params3.point res.2 = (6 : ZMod 7) := by
+      Shamir.Polynomial.reconstruct params3.point res.snd = (6 : ZMod 7) := by
   intro res hres
   exact (reconstruct_output_dn07MulProtocol params3 h2t3 rA3 rB3 4 5 hres).trans (by decide)
 
@@ -126,7 +126,7 @@ example :
 example :
     ∀ {res},
       res ∈ ((additiveToShamirProtocol params3).evalWith noOracleWorld ![2, 3, 4]).support →
-      Shamir.Polynomial.reconstruct params3.point res.2 = (2 : ZMod 7) := by
+      Shamir.Polynomial.reconstruct params3.point res.snd = (2 : ZMod 7) := by
   intro res hres
   have hrec := reconstruct_output_additiveToShamirProtocol params3 ![2, 3, 4] hres
   simpa [Fin.sum_univ_three] using hrec.trans (by decide)
@@ -151,7 +151,7 @@ theorem h2t1_5 : 2 * params5.threshold + 1 = 5 := by decide
 
 /-- Adversarial dealt double-sharings for a size-2 coalition `I = {1, 3}` in `Fin 5`. -/
 noncomputable def adv5 : ({1, 3} : Finset (Fin 5)) → DealtDoubleShare params5 (h2tFin h2t5) :=
-  fun i => if i.1 = 1 then ⟨3, ![4, 7], ![2, 9, 1, 5]⟩ else ⟨8, ![1, 6], ![0, 3, 4, 2]⟩
+  fun i => if i.val = 1 then ⟨3, ![4, 7], ![2, 9, 1, 5]⟩ else ⟨8, ![1, 6], ![0, 3, 4, 2]⟩
 
 example :
     (ProbComp.eval (dealWithCorrupt params5 h2t5 {1, 3} adv5)).map
@@ -174,7 +174,7 @@ example :
     ∀ {res},
       res ∈ ((dn07MulProtocol params5).evalWith (doubleShareWorld params5 h2t5)
         (fun j => (Shamir.share params5 ![1, 4] 7 j, Shamir.share params5 ![3, 2] 8 j))).support →
-      Shamir.Polynomial.reconstruct params5.point res.2 = (1 : ZMod 11) := by
+      Shamir.Polynomial.reconstruct params5.point res.snd = (1 : ZMod 11) := by
   intro res hres
   exact (reconstruct_output_dn07MulProtocol params5 h2t5 ![1, 4] ![3, 2] 7 8 hres).trans (by decide)
 
@@ -217,7 +217,7 @@ example :
     Shamir.Polynomial.reconstruct params3.point out = (3 : ZMod 7) ∧
       Shamir.Polynomial.reconstruct params3.point out ≠ (4 * 5 : ZMod 7) := by
   intro rT r2T badDS xy msgs out
-  have hmul : ∀ j : Fin 3, (xy j).1 * (xy j).2 =
+  have hmul : ∀ j : Fin 3, (xy j).fst * (xy j).snd =
       Shamir.share (doubleParams params3 (h2tFin h2t3)) (Shamir.mulTailCoeffs 4 rA3 5 rB3)
         (4 * 5 : ZMod 7) j := fun j =>
     (Shamir.eval_sharingPolynomial_mul params3 rA3 rB3 4 5 j).symm
