@@ -88,7 +88,24 @@ maxima over the per-group box at about `11.5`, `16.5` and `26.2 mΩ`
 
 ## Kernel cost (`decide +kernel`, one thread)
 
-KERNEL
+Measured with one thread, as wall time less the `1.1 s` of loading the imports: about `5.5 s`
+and `1.8 GB` for this file, nearly all of it the six band checks (`91` pieces, each `5`
+quadratic checks). The checks are rational arithmetic only; their cost is linear in the number
+of pieces times the number of branch types.
+
+Against the number of distinct branches (untrusted benchmark files, not part of the library:
+the three bands for the target `12 / 20 / 40 mΩ`, `21` pieces, each part split into equal
+parallel copies with capacitances perturbed by up to `0.5 %` so that no two are equal):
+
+| distinct capacitor branches | kernel time, three bands | peak memory |
+|---|---|---|
+| `4` (`amBank`, grouped) | `0.8 s` | `1.6 GB` |
+| `24` | `4.2 s` | `2.0 GB` |
+| `48` | `8.7 s` | `2.5 GB` |
+| `96` | `18.6 s` | `3.7 GB` |
+
+The monolithic band check of `AM62PxPDN` takes `79 s` for one band at `11` distinct capacitor
+branches and runs out of memory at `14 GB` at `13`.
 -/
 
 set_option linter.privateModule false
