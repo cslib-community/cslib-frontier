@@ -30,9 +30,8 @@ The randomized encoding in [BonehShoup2023], §6.10 reads an encoding key as two
 blocks. It pads the message when needed and XORs the selected key block into the final block.
 The word evaluator agrees with `cmacRpf` on encoded keys and composes with prefix-free CBC-MAC
 using randomized prefix-free precomposition. This is a step toward the security analysis in
-§6.10. The security theorem uses independent keys for CBC and the two masks. The independent
-source check and registry entry are tracked in #5801. The standardized subkey derivation and
-output truncation are outside the scope of this result.
+§6.10, tracked in #5801. The security theorem uses independent keys for CBC and the two masks
+and the full CBC output.
 
 ## Main definitions
 
@@ -83,10 +82,12 @@ private theorem xorFinalBlock_eq_modifyLast {n : ℕ} {word : List Bool} (h : n 
     rw [← hrs, List.length_append, List.length_ofFn, Nat.add_sub_cancel,
       List.take_left, List.drop_left, BitString.ofFn_add]
 
-private theorem cmacRpfWord_eq_ofList {n : ℕ} (hn : 0 < n) (key msg : List Bool) :
+private theorem cmacRpfWord_eq_ofList (n : ℕ) (key msg : List Bool) :
     cmacRpfWord n key msg =
       (cmacRpf n (BitString.ofList n key, BitString.ofList n (key.drop n)) msg).flatMap
         List.ofFn := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · simp [cmacRpfWord, cmacRpf, cmacCore, BitString.toBlocks, BitString.padBlocks]
   have hrow : BitString.listRow n 1 key = List.ofFn (BitString.ofList n (key.drop n)) := by
     rw [BitString.listRow, Nat.one_mul, BitString.ofFn_ofList_eq_take]
   unfold cmacRpfWord cmacRpf cmacCore
@@ -101,10 +102,10 @@ private theorem cmacRpfWord_eq_ofList {n : ℕ} (hn : 0 < n) (key msg : List Boo
 
 /-- On concatenated key blocks the word evaluator returns the concatenation of the blocks
 from `cmacRpf`. -/
-theorem cmacRpfWord_eq_flatMap {n : ℕ} (hn : 0 < n) (k₁ k₂ : BitString n) (msg : List Bool) :
+theorem cmacRpfWord_eq_flatMap {n : ℕ} (k₁ k₂ : BitString n) (msg : List Bool) :
     cmacRpfWord n (List.ofFn k₁ ++ List.ofFn k₂) msg =
       (cmacRpf n (k₁, k₂) msg).flatMap List.ofFn := by
-  rw [cmacRpfWord_eq_ofList hn, BitString.ofList_ofFn_append, List.drop_left' List.length_ofFn,
+  rw [cmacRpfWord_eq_ofList n, BitString.ofList_ofFn_append, List.drop_left' List.length_ofFn,
     BitString.ofList_ofFn]
 
 /-- The word evaluator runs in polynomial time given the block width in unary. -/
@@ -123,22 +124,23 @@ private theorem eval_sampleList_cmac_masks (n : ℕ) :
   exact List.ofFn_fin_append k.1 k.2
 
 /-- Independent-mask word-model security, a step toward the analysis of CMAC in
-[BonehShoup2023], v0.6, §6.10, pp. 241–243. The independent source check and registration are
-tracked in #5801. The game samples the CBC key and both `n`-bit masks independently and uses
-the full CBC output. Valid messages have at most `ℓ n * n` bits at positive security levels.
-The ideal oracle answers with uniform `n`-bit words. The domain is empty at level zero. -/
+[BonehShoup2023], v0.6, §6.10, pp. 241–243, tracked in #5801. The game samples the CBC key and
+both `n`-bit masks independently and uses the full CBC output. Valid messages have at most
+`ℓ n * n` bits at positive security levels. Even at cap zero the empty message uses one padded
+block. The ideal oracle answers with uniform `n`-bit words. The domain is empty at level zero. -/
 theorem _root_.Cslib.Crypto.PseudorandomFunction.cmacIndependentMasks_word_indistinguishable
     {F : List Bool → List Bool → List Bool} (hF : PseudorandomFunction F) {ℓ : ℕ → ℕ}
-    (hℓ : ComputableInPolyTime ℓ encUnary encUnary) (hpos : ∀ n, 1 ≤ ℓ n) :
+    (hℓ : ComputableInPolyTime ℓ encUnary encUnary) :
     Game.Indistinguishable
       (fun A n => ProbComp.eval (randomizedPrecompositionRealGame
         (fun n => BitString.sampleList (n + n)) (boundedBitWordValid id ℓ) cmacRpfWord
         (cbcMacFamily F) A n))
       (fun A n => ProbComp.eval (prfIdealGameOn (boundedBitWordValid id ℓ) id A n))
       (IsOraclePPT (Operation := Unit) encBool) := by
+  have htarget := hF.prefixFreePRF_cbcMac (hℓ.unary_add' (ComputableInPolyTime.const 1))
   refine randomizedPrecomposition_indistinguishable (ε := fun n => ((2 : ℝ≥0) ^ n)⁻¹)
     (isPPTOn_sampleList.preprocess (by fun_prop)) ?_ computableInPolyTime_cmacRpfWord
-    (by fun_prop) ?_ ?_ negligible_inv_two_pow (hF.prefixFreePRF_cbcMac hℓ)
+    (by fun_prop) ?_ ?_ negligible_inv_two_pow htarget
   · polytime [boundedBitWordValid]
   · intro n
     rcases Nat.eq_zero_or_pos n with rfl | hn
@@ -148,11 +150,11 @@ theorem _root_.Cslib.Crypto.PseudorandomFunction.cmacIndependentMasks_word_indis
     have h := (isRandPrefixFreeEncoding_cmacRpf hn).flatMap_ofFn hn
     refine ⟨?_, ?_⟩
     · intro key msg
-      rw [cmacRpfWord_eq_ofList hn]
+      rw [cmacRpfWord_eq_ofList n]
       exact h.ne_nil _ msg.val
     · intro a b hab
       rw [eval_sampleList_cmac_masks, PMF.toOuterMeasure_map_apply]
-      simpa only [Set.preimage_ofPred_eq, cmacRpfWord_eq_flatMap hn,
+      simpa only [Set.preimage_ofPred_eq, cmacRpfWord_eq_flatMap,
         ENNReal.coe_inv (pow_ne_zero n two_ne_zero), ENNReal.coe_pow, ENNReal.coe_ofNat] using
         h.prob_le (Subtype.val_injective.ne hab)
   · intro n key _ msg hm
@@ -160,13 +162,14 @@ theorem _root_.Cslib.Crypto.PseudorandomFunction.cmacIndependentMasks_word_indis
     change 0 < n at hn
     change msg.length ≤ n * ℓ n at hm
     let masks := (BitString.ofList n key, BitString.ofList n (key.drop n))
-    rw [cmacRpfWord_eq_ofList hn]
-    change cbcBlockValid ℓ n ((cmacRpf n masks msg).flatMap List.ofFn) = true
+    rw [cmacRpfWord_eq_ofList n]
+    change cbcBlockValid (fun i => ℓ i + 1) n ((cmacRpf n masks msg).flatMap List.ofFn) = true
     have h := (isRandPrefixFreeEncoding_cmacRpf hn).flatMap_ofFn hn
     simp only [cbcBlockValid, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
     refine ⟨⟨List.length_pos_iff.mpr (h.ne_nil masks msg), ?_⟩, ?_⟩
     · simp [List.length_flatMap]
-    · simpa [List.length_flatMap] using
-        Nat.mul_le_mul_right n (length_cmacRpf_le hn (hpos n) masks hm)
+    · have hcap := hm.trans (Nat.mul_le_mul_left n (Nat.le_succ (ℓ n)))
+      simpa [List.length_flatMap] using
+        Nat.mul_le_mul_right n (length_cmacRpf_le hn (Nat.succ_pos (ℓ n)) masks hcap)
 
 end Cslib.Crypto.PRF
