@@ -89,7 +89,7 @@ end Diagonal
 coding `Turing.MultiTapeTM.Universal.eBit` of bits by `0` and `1`, for `J x.length` steps, and
 return `false` exactly when it has halted with output `[true]`. -/
 def clockedDiagonal (J : ℕ → ℕ) (x : List Bool) : Bool :=
-  Diagonal.verdict (universal (decodeDesc (unframe x), x.map eBit, J x.length))
+  Diagonal.verdict (universal (decodeDesc (undelimit x), x.map eBit, J x.length))
 
 /-- **The diagonal function**, the clocked diagonal with clock `2 ^ n`: run the machine described
 at the start of `x` on `x` for `2 ^ x.length` steps, and return `false` exactly when it has halted
@@ -103,12 +103,12 @@ theorem clockedDiagonal_two_pow : clockedDiagonal (2 ^ ·) = diagonal := rfl
 within the clock. -/
 theorem clockedDiagonal_desc {k : ℕ} {State : Type} [Fintype State] (eS : State ↪ ℕ)
     (tm : MultiTapeTM k Bool State) (pad : List Bool) (J : ℕ → ℕ) {b : Bool}
-    (hhalt : (tm.runFrom (tm.initCfg (frame (eDesc (desc eS eBit tm)) ++ pad))
-      (J (frame (eDesc (desc eS eBit tm)) ++ pad).length)).Halted)
-    (hout : (tm.runFrom (tm.initCfg (frame (eDesc (desc eS eBit tm)) ++ pad))
-      (J (frame (eDesc (desc eS eBit tm)) ++ pad).length)).output = [b]) :
-    clockedDiagonal J (frame (eDesc (desc eS eBit tm)) ++ pad) = !b := by
-  rw [clockedDiagonal, decodeDesc_unframe_frame_append, universal_desc, hout]
+    (hhalt : (tm.runFrom (tm.initCfg (delimit (eDesc (desc eS eBit tm)) ++ pad))
+      (J (delimit (eDesc (desc eS eBit tm)) ++ pad).length)).Halted)
+    (hout : (tm.runFrom (tm.initCfg (delimit (eDesc (desc eS eBit tm)) ++ pad))
+      (J (delimit (eDesc (desc eS eBit tm)) ++ pad).length)).output = [b]) :
+    clockedDiagonal J (delimit (eDesc (desc eS eBit tm)) ++ pad) = !b := by
+  rw [clockedDiagonal, decodeDesc_undelimit_delimit_append, universal_desc, hout]
   simp only [List.map_cons, List.map_nil, Cfg.Halted] at hhalt ⊢
   rw [hhalt]
   cases b <;> simp [Diagonal.verdict, eBit]
@@ -117,11 +117,11 @@ theorem clockedDiagonal_desc {k : ℕ} {State : Type} [Fintype State] (eS : Stat
 exponential clock. -/
 theorem diagonal_desc {k : ℕ} {State : Type} [Fintype State] (eS : State ↪ ℕ)
     (tm : MultiTapeTM k Bool State) (pad : List Bool) {b : Bool}
-    (hhalt : (tm.runFrom (tm.initCfg (frame (eDesc (desc eS eBit tm)) ++ pad))
-      (2 ^ (frame (eDesc (desc eS eBit tm)) ++ pad).length)).Halted)
-    (hout : (tm.runFrom (tm.initCfg (frame (eDesc (desc eS eBit tm)) ++ pad))
-      (2 ^ (frame (eDesc (desc eS eBit tm)) ++ pad).length)).output = [b]) :
-    diagonal (frame (eDesc (desc eS eBit tm)) ++ pad) = !b :=
+    (hhalt : (tm.runFrom (tm.initCfg (delimit (eDesc (desc eS eBit tm)) ++ pad))
+      (2 ^ (delimit (eDesc (desc eS eBit tm)) ++ pad).length)).Halted)
+    (hout : (tm.runFrom (tm.initCfg (delimit (eDesc (desc eS eBit tm)) ++ pad))
+      (2 ^ (delimit (eDesc (desc eS eBit tm)) ++ pad).length)).output = [b]) :
+    diagonal (delimit (eDesc (desc eS eBit tm)) ++ pad) = !b :=
   clockedDiagonal_desc eS tm pad (2 ^ ·) hhalt hout
 
 /-- **The diagonal argument.** No finite binary machine halts within a polynomially bounded time
@@ -137,7 +137,7 @@ theorem not_forall_halted_diagonal {k : ℕ} {State : Type} [Finite State]
   obtain ⟨c, d, hle⟩ := ht.exists_le
   obtain ⟨N, hN⟩ := Filter.eventually_atTop.mp
     (PolynomiallyBounded.eventually_lt_two_pow (f := fun n => c * (n + 1) ^ d) (by fun_prop))
-  set x := frame (eDesc (desc eS eBit tm)) ++ List.replicate N false with hx
+  set x := delimit (eDesc (desc eS eBit tm)) ++ List.replicate N false with hx
   have hlen : N ≤ x.length := by simp [x]
   have htime : t x ≤ 2 ^ x.length := (hle x).trans (hN _ hlen).le
   obtain ⟨hhalt, hout⟩ := h x
@@ -174,14 +174,14 @@ theorem computableInO_verdict :
   have heq := (ComputableInO.eq (encList encUnary)).comp
     ((ComputableInO.fst (encList encUnary) encBool).prod
       (ComputableInO.const (encMid := encList encUnary) [eBit true]))
-  have hfin := (ComputableInDegree.of_finite (encIn := encPair encBool encBool)
+  have hfin := (ComputableInDegree.of_finite (encIn := encProd encBool encBool)
     (encMid := encBool) fun q : Bool × Bool => !(q.1 && q.2)).inO_one
   refine (hfin.comp ((ComputableInO.snd (encList encUnary) encBool).prod heq)).mono 64
     (fun r => ?_) fun r => ?_
   all_goals
-    have h₁ := length_le_encPair_left (encList encUnary) encBool r
+    have h₁ := length_le_encProd_left (encList encUnary) encBool r
     have h₂ : (encList encUnary [eBit true]).length = 3 := rfl
-    simp only [Function.comp_apply, length_encPair, encBool_apply, List.length_singleton,
+    simp only [Function.comp_apply, length_encProd, encBool_apply, List.length_singleton,
       h₂] at h₁ ⊢
   · nlinarith
   · omega
@@ -251,18 +251,18 @@ theorem computableInO_diagonal :
     ComputableInO diagonal encBits encBool (fun x => 2 ^ (4 * x.length))
       fun x => 2 ^ (2 * x.length) := by
   obtain ⟨dd, ed, hdec⟩ := exists_computableInDegree_decodeDesc
-  have hdesc := (hdec.comp Internal.DecoderWords.unframe_degree).inO
+  have hdesc := (hdec.comp Internal.DecoderWords.undelimit_degree).inO
   have hpre : ComputableInO
-      (fun x : List Bool => (decodeDesc (unframe x), x.map eBit, 2 ^ x.length))
+      (fun x : List Bool => (decodeDesc (undelimit x), x.map eBit, 2 ^ x.length))
       encBits eIn _ _ :=
     hdesc.prod (Universal.computableInO_map_eBit.prod
       (ComputableInDegree.two_pow_length encBits).inO_one)
   have hU := computableInO_universal_polynomialBound.comp
     (f := universal)
-    (g := fun x : List Bool => (decodeDesc (unframe x), x.map eBit, 2 ^ x.length)) hpre
+    (g := fun x : List Bool => (decodeDesc (undelimit x), x.map eBit, 2 ^ x.length)) hpre
   have h := computableInO_verdict.comp
     (f := verdict)
-    (g := fun x : List Bool => universal (decodeDesc (unframe x), x.map eBit, 2 ^ x.length)) hU
+    (g := fun x : List Bool => universal (decodeDesc (undelimit x), x.map eBit, 2 ^ x.length)) hU
   -- the sizes of the decoded description and of the result
   obtain ⟨cD, hcD⟩ := hdesc.length_le
   obtain ⟨cO, hcO⟩ := hU.length_le
@@ -276,9 +276,9 @@ theorem computableInO_diagonal :
     have hE := hcO x
     simp only [Function.comp_apply, encBits, Function.Embedding.refl_apply] at hE
     exact bounds_aux
-      (I := (eIn (decodeDesc (unframe x), x.map eBit, 2 ^ x.length)).length) Nat.one_le_two_pow
+      (I := (eIn (decodeDesc (undelimit x), x.map eBit, 2 ^ x.length)).length) Nat.one_le_two_pow
       (hcD x) (length_encList_map_eBit_le x) (length_encNat_two_pow x.length)
-      (by rw [length_encPair, length_encPair]; rfl) rfl hK hE
+      (by rw [length_encProd, length_encProd]; rfl) rfl hK hE
   refine h.mono (K * C) (fun x => ?_) fun x => ?_
   · obtain ⟨h₁, -⟩ := hbounds x
     simp only [encBits, Function.Embedding.refl_apply] at h₁ ⊢

@@ -143,7 +143,7 @@ variable {p : Polynomial ℕ} {V : MCSP.Instance × List Bool → Bool}
 
 @[fun_prop]
 theorem isPPTOn_mcspRun
-    (hV : ComputableInPolyTime V (encPair MCSP.encInstance encBits) encBool) :
+    (hV : ComputableInPolyTime V (encProd MCSP.encInstance encBits) encBool) :
     IsPPTOn MCSP.encInstance encBool (mcspRun p V) := by
   ppt [mcspRun]
 
@@ -233,19 +233,17 @@ theorem computableInPolyTime_two_pow_tableArity (d : ℕ) :
 @[fun_prop]
 theorem computableInPolyTime_tableQueries (d : ℕ) :
     ComputableInPolyTime (fun input : ℕ × List Bool =>
-      tableQueries input.1 (tableArity d input.1)) (encPair encUnary encBits)
+      tableQueries input.1 (tableArity d input.1)) (encProd encUnary encBits)
       (encList encBits) := by
   unfold tableQueries
-  have harity : ComputableInPolyTime (fun input : ℕ × List Bool => tableArity d input.1)
-      (encPair encUnary encBits) encUnary :=
-    (computableInPolyTime_tableArity d).comp (fst _ _)
+  have harity := (computableInPolyTime_tableArity d).comp (fst encUnary encBits)
   refine mapWithInput (bitsEnumList harity
     (size := fun L => (2 * (L + 1)) ^ d * (2 * (d * (2 * (L + 1))) + 1)) (by fun_prop)
     fun input => ?_) ?_
   · obtain ⟨n, aux⟩ := input
     dsimp only [tableArity]
-    have hn : n ≤ (encPair encUnary encBits (n, aux)).length := by enc_len
-    set L := (encPair encUnary encBits (n, aux)).length
+    have hn : n ≤ (encProd encUnary encBits (n, aux)).length := by enc_len
+    set L := (encProd encUnary encBits (n, aux)).length
     have hpow : 2 ^ Nat.clog 2 n ≤ 2 * (L + 1) := (Nat.two_pow_clog_two_le n).trans (by omega)
     have hclog : Nat.clog 2 n ≤ 2 * (L + 1) := Nat.lt_two_pow_self.le.trans hpow
     exact Nat.mul_le_mul ((pow_mul' 2 d _).trans_le (Nat.pow_le_pow_left hpow d)) (by nlinarith)
@@ -256,24 +254,20 @@ theorem computableInPolyTime_tableQueries (d : ℕ) :
 @[fun_prop]
 theorem computableInPolyTime_tableInstance (d : ℕ) :
     ComputableInPolyTime (fun pair : (ℕ × List Bool) × List Bool =>
-      tableInstance (tableArity d pair.1.1) pair.2) (encPair (encPair encUnary encBits) encBits)
+      tableInstance (tableArity d pair.1.1) pair.2) (encProd (encProd encUnary encBits) encBits)
       MCSP.encInstance := by
-  have harity : ComputableInPolyTime (fun pair : (ℕ × List Bool) × List Bool =>
-      tableArity d pair.1.1) (encPair (encPair encUnary encBits) encBits) encUnary :=
-    (computableInPolyTime_tableArity d).comp (fst _ _).fst'
-  have hsize : ComputableInPolyTime (fun pair : (ℕ × List Bool) × List Bool =>
-      2 ^ tableArity d pair.1.1) (encPair (encPair encUnary encBits) encBits) encUnary :=
-    (computableInPolyTime_two_pow_tableArity d).comp (fst _ _).fst'
+  let p1 := (fst (encProd encUnary encBits) encBits).fst'
+  have hsize := (computableInPolyTime_two_pow_tableArity d).comp p1
   refine ((bitsTakeWithInput (bitsAppend (snd _ _) ((bitsReplicate false).comp hsize)) hsize).prod
     (unary_to_binary.comp (unary_div.comp (hsize.prod (unary_mul.comp
-      ((const 5).prod harity)))))).of_enc_eq fun pair => ?_
+      ((const 5).prod ((computableInPolyTime_tableArity d).comp p1))))))).of_enc_eq fun pair => ?_
   simp [MCSP.encInstance_apply, tableInstance, BitString.ofFn_ofList_eq_take]
 
 /-- **The Kabanets–Cai distinguisher is uniform strict oracle PPT**, for a polynomial-time
 decider `V`: it makes `2 ^ m ≤ (2 (n + 1)) ^ d` queries of length `n` and runs `V` on a truth table
 of `2 ^ m` bits. -/
 theorem isOraclePPT_mcspDistinguisher (d : ℕ)
-    (hV : ComputableInPolyTime V (encPair MCSP.encInstance encBits) encBool) :
+    (hV : ComputableInPolyTime V (encProd MCSP.encInstance encBits) encBool) :
     IsOraclePPT encBool (mcspDistinguisher p V d) := by
   ppt [mcspDistinguisher]
 

@@ -11,7 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.IP
 public import CslibFrontier.Computability.Interactive.Sumcheck.Words
 public import CslibFrontier.Computability.Interactive.GKR.Protocol
-public import CslibFrontier.Computability.Interactive.GKR.Uniform
+public import CslibFrontier.Computability.Interactive.GKR.DelegatedLine
+public import CslibFrontier.Computability.Interactive.GKR.TableEvaluation
 public import CslibFrontier.Computability.Interactive.ToIP
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time
 public import CslibFrontier.Languages.Probabilistic.Iteration
@@ -21,10 +22,10 @@ import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListSum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListProd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
@@ -33,9 +34,11 @@ import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Foundations.Data.BitString.List.Operations
+import CslibFrontier.Foundations.Data.Nat.BinarySize
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 public import Mathlib.Algebra.Polynomial.CoeffList
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Tactic.EncLen
@@ -43,13 +46,19 @@ import Mathlib.Data.Nat.Prime.Basic
 public import Mathlib.Algebra.Field.ZMod
 
 /-!
-# Polynomial-time word verifier from polynomial-time wiring extensions
+# Word GKR verifiers with direct or interactive wiring checks
+
+`verifierWithLineCheck` runs the output challenge, all layer reductions and the input table test.
+A uniform Boolean-wiring family yields a strict oracle-polynomial-time implementation using the
+interactive checker for each layer (`exists_isOraclePPTOn_verifierWithLineCheck`). This clock
+charges the full encoded instance, including its family index. The direct specialization below
+has the end-to-end completeness proof. The delegated loop is sound against stateful
+word provers (`acceptProb_verifierWithLineCheck_sound`).
 
 A verifier-side, efficient-wiring-MLE (`HasPolyTimeWiringMLE`) step toward
 [Goldwasser, Kalai, Rothblum][GoldwasserKalaiRothblum2015] Theorem 1.1 (§3; see also
 [Thaler, §4.6][Thaler2022]): given a `UniformGKRFamily I encI` (which pairs `IsLogSpaceUniform`
-with a caller-supplied `HasPolyTimeWiringMLE` oracle; compiling general `IsLogSpaceUniform` wiring
-without `HasPolyTimeWiringMLE` and `poly(S)` prover word-TM runtime remain open on `#892`), this
+with a caller-supplied `HasPolyTimeWiringMLE` evaluator), this
 module constructs the executable word-level interactive verifier `UniformGKRFamily.verifier` over
 prime fields `ZMod p` with `p` and field coordinates encoded in **binary** (`encNat`), and
 establishes its verifier runtime, completeness, and soundness:
@@ -57,8 +66,10 @@ establishes its verifier runtime, completeness, and soundness:
 * **Polynomial-time word verifier runtime** (`UniformGKRFamily.isOraclePPTOn_verifier`,
   `UniformGKRFamily.exists_computesOracleInTimeOn_verifier`): `F.verifier` is realized by a
   strict oracle PPT multi-tape Turing machine running in time polynomial in
-  `|encI ι| + log p + |input| log p + |claimedOutput| log p` — independent of the internal layer
-  widths `2 ^ width i` and total circuit size `S` whenever `|encI ι| = O(d + log S)`.
+  `|encI ι| + |encNat p| + |encNatList input| + |encNatList claimedOutput|`. For representatives
+  below `p`, the two list encodings occupy
+  `O((input.length + claimedOutput.length) · (1 + log₂ p))` bits. The bound is independent of the
+  internal layer widths `2 ^ width i` and total circuit size `S` whenever `|encI ι| = O(d + log S)`.
   (Note: `F.verifier` uses `F.uniform.depth_polyTime`, `F.uniform.width_polyTime`, and
   `F.wiringMLE`.) No `TimeM` charges are used; the runtime bound comes from the native multi-tape
   Turing machine semantics (`IsOraclePPTOn` / `ComputesOracleInTimeOn`).
@@ -77,15 +88,15 @@ establishes its verifier runtime, completeness, and soundness:
   general `Instance I` type and encoding `encInstance I encI`.
 
 Note: primary-source page/theorem locators in `[GoldwasserKalaiRothblum2015]` and `[Thaler2022]`
-are from recorded repository documentation (locator not re-verified against primary PDF). General
-`IsLogSpaceUniform` wiring compilation without `HasPolyTimeWiringMLE`, the prover's `poly(S)`
-word-TM accounting under `#892`, and `CslibFrontierResults` registration remain open for follow-up.
+are from recorded repository documentation (locator not re-verified against primary PDF). End-to-end
+correctness of the delegated verifier and source-level runtime, including the polynomial-time
+honest prover, remain open on `#892`.
 
 ## Main definitions
 
 * `Cslib.Interactive.GKR.Instance`, `Cslib.Interactive.GKR.encInstance`: instance record `(ι, p,
   input, claimedOutput)` with binary field modulus and coordinate lists.
-* `Cslib.Interactive.GKR.tableFn`, `Cslib.Interactive.GKR.Instance.CorrectOutput`: input/output
+* `Cslib.Interactive.GKR.tableFn`, `Cslib.Interactive.GKR.Instance.CorrectOutputFor`: input/output
   table representation on `{0, 1}^k` and output-correctness predicate.
 * `Cslib.Interactive.GKR.layerCost`, `Cslib.Interactive.GKR.minModulus`: soundness error numerator
   and `3 * layerCost C` modulus threshold for soundness error `≤ 1 / 3`.
@@ -159,17 +170,11 @@ def PrimeInstance (I : Type) : Type :=
 def encPrimeInstance (I : Type) (encI : I ↪ List Bool) : PrimeInstance I ↪ List Bool :=
   ⟨fun a => encInstance I encI a.val, fun _ _ h => Subtype.ext ((encInstance I encI).injective h)⟩
 
-/-- Interpret a list of field-element representatives `vals` as a Boolean-cube table
-`(Fin k → Bool) → ZMod p`, reading index `binaryValue (List.ofFn a)` and defaulting to `0`. -/
+/-- The represented output table equals the circuit evaluation on the represented input table. -/
 @[expose]
-def tableFn (p k : ℕ) (vals : List ℕ) (a : Fin k → Bool) : ZMod p :=
-  ((vals.getD (binaryValue (List.ofFn a)) 0 : ℕ) : ZMod p)
-
-/-- Correct-output predicate for `inst` with respect to `F : UniformGKRFamily I encI`. -/
-@[expose]
-def Instance.CorrectOutput {I : Type} {encI : I ↪ List Bool}
-    (F : UniformGKRFamily I encI) (inst : Instance I) : Prop :=
-  let C := F.circuit inst.index
+def Instance.CorrectOutputFor {I : Type} (circuit : I → LayeredCircuit)
+    (inst : Instance I) : Prop :=
+  let C := circuit inst.index
   tableFn inst.modulus (C.width C.depth) inst.claimedOutput =
     C.output (tableFn inst.modulus (C.width 0) inst.input)
 
@@ -216,20 +221,6 @@ private def decodeResidues (p D : ℕ) (word : List Bool) : List ℕ :=
 /-- Encode a list of residues `< p` into concatenated `elemWidth p`-bit big-endian words. -/
 private def encodeResidues (p : ℕ) (l : List ℕ) : List Bool :=
   l.flatMap (binaryWord (elemWidth p))
-
-/-- Sparse polynomial-time evaluator for `eval (vecOfList p k r) (multilinearExtension
-(tableFn p k vals))` modulo `p`: loops only over `idx < vals.length` with `idx.bits.length ≤ k`
-(i.e. `idx < 2 ^ k`), avoiding `2 ^ k` blowup when `k` is large. -/
-private def evalTableMLEMod (p k : ℕ) (vals r : List ℕ) : ℕ :=
-  if p = 0 then 0
-  else
-    ((List.range vals.length).map fun idx =>
-      if decide (idx.bits.length ≤ k) then
-        let w := binaryWord k idx
-        let basis := ((List.range k).map fun j =>
-          litFactorNat p (w.getD j false) (r.getD j 0)).prod % p
-        ((vals.getD idx 0 % p) * basis) % p
-      else 0).sum % p
 
 private theorem layerCost_pos (C : LayeredCircuit) : 0 < layerCost C := by
   unfold layerCost
@@ -342,83 +333,17 @@ private theorem decodeResidues_encodeResidues {p : ℕ} (hp : 0 < p) (D : ℕ) {
       rfl
     rw [hzero, Nat.zero_mod]
 
-private theorem evalTableMLEMod_lt {p : ℕ} (hp : 0 < p) (k : ℕ) (vals r : List ℕ) :
-    evalTableMLEMod p k vals r < p := by
-  simp only [evalTableMLEMod, hp.ne', ↓reduceIte]
-  exact Nat.mod_lt _ hp
-
-private theorem natCast_evalTableMLEMod {p : ℕ} [NeZero p] (k : ℕ) (vals r : List ℕ) :
-    ((evalTableMLEMod p k vals r : ℕ) : ZMod p) =
-      eval (vecOfList p k r) (multilinearExtension (tableFn p k vals)) := by
-  simp only [evalTableMLEMod, NeZero.ne p, ↓reduceIte, ZMod.natCast_mod]
-  rw [← List.sum_toFinset _ List.nodup_range, List.toFinset_range, Nat.cast_sum]
-  let term (idx : ℕ) : ZMod p :=
-    ((vals.getD idx 0 : ℕ) : ZMod p) *
-      ∏ j : Fin k, WireLit.litFactor ((binaryWord k idx).getD j.val false) (vecOfList p k r j)
-  have hcast : ∀ idx : ℕ,
-      (((if decide (idx.bits.length ≤ k) then
-          (vals.getD idx 0 % p *
-            (((List.range k).map fun j =>
-              litFactorNat p ((binaryWord k idx).getD j false) (r.getD j 0)).prod % p)) % p
-        else 0 : ℕ) : ZMod p)) =
-        if idx < 2 ^ k then term idx else 0 := by
-    intro idx
-    have hltIff : idx.bits.length ≤ k ↔ idx < 2 ^ k := by
-      rw [Nat.size_eq_bits_len, Nat.size_le]
-    by_cases h : idx < 2 ^ k
-    · have hb : idx.bits.length ≤ k := hltIff.mpr h
-      simp only [hb, decide_true, ↓reduceIte, h, term, ZMod.natCast_mod, Nat.cast_mul]
-      rw [← List.prod_toFinset _ List.nodup_range, List.toFinset_range, Nat.cast_prod,
-        Finset.prod_range]
-      simp only [natCast_litFactorNat, vecOfList]
-    · have hb : ¬ idx.bits.length ≤ k := mt hltIff.mp h
-      simp [hb, h]
-  simp_rw [hcast]
-  have hsum : (∑ idx ∈ Finset.range vals.length, if idx < 2 ^ k then term idx else 0) =
-      ∑ idx ∈ Finset.range (2 ^ k), term idx := by
-    have hmin : ∀ m, (∑ idx ∈ Finset.range m, if idx < 2 ^ k then term idx else 0) =
-        ∑ idx ∈ (Finset.range m).filter (· < 2 ^ k), term idx := fun m => by
-      rw [Finset.sum_filter]
-    rw [hmin]
-    have hflt : (Finset.range vals.length).filter (· < 2 ^ k) =
-        Finset.range (min vals.length (2 ^ k)) := by
-      ext idx
-      simp only [Finset.mem_filter, Finset.mem_range, Nat.lt_min]
-    rw [hflt]
-    by_cases hle : vals.length ≤ 2 ^ k
-    · rw [Nat.min_eq_left hle, ← Finset.sum_range_add_sum_Ico term hle]
-      have hzero : ∑ idx ∈ Finset.Ico vals.length (2 ^ k), term idx = 0 :=
-        Finset.sum_eq_zero fun idx hidx => by
-          have hi : vals.length ≤ idx := (Finset.mem_Ico.mp hidx).1
-          simp [term, List.getD_eq_getElem?_getD, List.getElem?_eq_none hi]
-      rw [hzero, add_zero]
-    · have hge : 2 ^ k ≤ vals.length := le_of_not_ge hle
-      rw [Nat.min_eq_right hge]
-  rw [hsum, eval_multilinearExtension_eq_sum]
-  symm
-  refine Finset.sum_bij (fun a _ => binaryValue (List.ofFn a)) ?_ ?_ ?_ ?_
-  · intro a _
-    have hlen : (List.ofFn a).length = k := List.length_ofFn
-    simpa only [Finset.mem_range, hlen] using binaryValue_lt_two_pow (List.ofFn a)
-  · intro a₁ _ a₂ _ hEq
-    exact List.ofFn_injective (binaryValue_injective_of_length_eq (by simp) hEq)
-  · intro idx hidx
-    rw [Finset.mem_range] at hidx
-    obtain ⟨a, ha⟩ := exists_binaryValue_eq hidx
-    exact ⟨a, Finset.mem_univ a, ha⟩
-  · intro a _
-    have hlt : binaryValue (List.ofFn a) < 2 ^ k := by
-      simpa only [List.length_ofFn] using binaryValue_lt_two_pow (List.ofFn a)
-    have hword : binaryWord k (binaryValue (List.ofFn a)) = List.ofFn a :=
-      binaryValue_injective_of_length_eq (by simp [length_binaryWord hlt])
-        (by rw [binaryValue_binaryWord])
-    rw [tableFn, eval_indicatorPoly_apply]
-    congr 1
-    refine Finset.prod_congr rfl fun j _ => ?_
-    have hj : (List.ofFn a).getD j.val false = a j := by
-      simp [List.getD_eq_getElem?_getD]
-    rw [hword, hj]
-    rfl
+private theorem evalTableMLEMod_eq_mod_iff (p k : ℕ) [NeZero p] (xs r : List ℕ) (v : ℕ) :
+    evalTableMLEMod p k xs r = v % p ↔
+      eval (vecOfList p k r) (multilinearExtension (tableFn p k xs)) = (v : ZMod p) := by
+  rw [← natCast_evalTableMLEMod]
+  constructor
+  · intro h
+    rw [h, ZMod.natCast_mod]
+  · intro h
+    have hlt := evalTableMLEMod_lt (Nat.pos_of_ne_zero (NeZero.ne p)) k xs r
+    exact (Nat.mod_eq_of_lt hlt).symm.trans
+      ((ZMod.natCast_eq_natCast_iff' _ _ _).mp h)
 
 /-! ### Polynomial-time certificates for verifier subroutines -/
 
@@ -450,64 +375,39 @@ private lemma polyLimit_pt {γ : Type} {encIn : γ ↪ List Bool} {p D : γ → 
   have hw := elemWidth_pt hp
   exact unary_mul.comp (h1.prod hw)
 
-private lemma unary_sum_pt : ComputableInPolyTime List.sum (encList encUnary) encUnary := by
-  have hfold := foldl' (encA := encUnary) (encL := encList encUnary) (encB := encUnary)
-    (list := fun l => l) (init := fun _ => 0) (step := (· + ·))
-    id' (const 0) unary_add
-    (B := fun l => (encList encUnary l).length) .self fun l i _ => by
-      have htake : ((l.take i).foldl (· + ·) 0) = (l.take i).sum :=
-        (List.sum_eq_foldl_nat (xs := l.take i)).symm
-      rw [htake]
-      simp only [encUnary_apply, List.length_replicate]
-      have hsub : (l.take i).sum ≤ l.sum := by
-        calc (l.take i).sum ≤ (l.take i).sum + (l.drop i).sum := Nat.le_add_right _ _
-          _ = ((l.take i) ++ l.drop i).sum := (List.sum_append).symm
-          _ = l.sum := by rw [List.take_append_drop]
-      have hlen : ∀ xs : List ℕ, xs.sum ≤ (encList encUnary xs).length := by
-        intro xs
-        rw [length_encList]
-        induction xs with
-        | nil => simp
-        | cons a xs ih =>
-          rw [List.sum_cons, List.map_cons, List.sum_cons]
-          have ha : (encUnary a).length = a := by simp [encUnary_apply]
-          omega
-      exact hsub.trans (hlen l)
-  simpa only [← List.sum_eq_foldl_nat, id_eq] using hfold
-
 private lemma challengeCount_pt {I : Type} {encI : I ↪ List Bool}
-    (F : UniformGKRFamily I encI) :
-    ComputableInPolyTime (fun ι => challengeCount (F.circuit ι)) encI encUnary := by
+    {C : I → LayeredCircuit} (uniform : LayeredCircuit.IsLogSpaceUniform encI C) :
+    ComputableInPolyTime (fun ι => challengeCount (C ι)) encI encUnary := by
   unfold challengeCount
-  have hd := F.uniform.depth_polyTime
-  have hw := F.uniform.width_polyTime
+  have hd := uniform.depth_polyTime
+  have hw := uniform.width_polyTime
   have hwd := hw.comp (id'.prod hd)
-  have hrng : ComputableInPolyTime (fun ι => List.range (F.circuit ι).depth)
+  have hrng : ComputableInPolyTime (fun ι => List.range (C ι).depth)
       encI (encList encUnary) := range.comp hd
-  have hterm : ComputableInPolyTime (fun q : I × ℕ => 2 * (F.circuit q.1).width q.2 + 1)
-      (encPair encI encUnary) encUnary :=
+  have hterm : ComputableInPolyTime (fun q : I × ℕ => 2 * (C q.1).width q.2 + 1)
+      (encProd encI encUnary) encUnary :=
     ((const 2).unary_mul' hw).unary_add' (const 1)
-  exact hwd.unary_add' (unary_sum_pt.comp (mapWith hterm id' hrng))
+  exact hwd.unary_add' (unary_sum.comp (mapWith hterm id' hrng))
 
 private lemma layerCost_pt {I : Type} {encI : I ↪ List Bool}
-    (F : UniformGKRFamily I encI) :
-    ComputableInPolyTime (fun ι => layerCost (F.circuit ι)) encI encUnary := by
+    {C : I → LayeredCircuit} (uniform : LayeredCircuit.IsLogSpaceUniform encI C) :
+    ComputableInPolyTime (fun ι => layerCost (C ι)) encI encUnary := by
   unfold layerCost
-  have hd := F.uniform.depth_polyTime
-  have hw := F.uniform.width_polyTime
+  have hd := uniform.depth_polyTime
+  have hw := uniform.width_polyTime
   have hwd := hw.comp (id'.prod hd)
-  have hrng : ComputableInPolyTime (fun ι => List.range (F.circuit ι).depth)
+  have hrng : ComputableInPolyTime (fun ι => List.range (C ι).depth)
       encI (encList encUnary) := range.comp hd
-  have hterm : ComputableInPolyTime (fun q : I × ℕ => 5 * (F.circuit q.1).width q.2)
-      (encPair encI encUnary) encUnary :=
+  have hterm : ComputableInPolyTime (fun q : I × ℕ => 5 * (C q.1).width q.2)
+      (encProd encI encUnary) encUnary :=
     (const 5).unary_mul' hw
-  exact ((const 1).unary_add' hwd).unary_add' (unary_sum_pt.comp (mapWith hterm id' hrng))
+  exact ((const 1).unary_add' hwd).unary_add' (unary_sum.comp (mapWith hterm id' hrng))
 
 private lemma minModulus_pt {I : Type} {encI : I ↪ List Bool}
-    (F : UniformGKRFamily I encI) :
-    ComputableInPolyTime (fun ι => minModulus (F.circuit ι)) encI encUnary := by
+    {C : I → LayeredCircuit} (uniform : LayeredCircuit.IsLogSpaceUniform encI C) :
+    ComputableInPolyTime (fun ι => minModulus (C ι)) encI encUnary := by
   unfold minModulus
-  exact (const 3).unary_mul' (layerCost_pt F)
+  exact (const 3).unary_mul' (layerCost_pt uniform)
 
 private lemma coinBits_pt {γ : Type} {encIn : γ ↪ List Bool} {p M : γ → ℕ}
     (hp : ComputableInPolyTime p encIn encNat)
@@ -537,7 +437,7 @@ private lemma lineMod_pt {γ : Type} {encIn : γ ↪ List Bool}
       (fun q : γ × ℕ =>
         ((y q.1).getD q.2 0 +
           t q.1 * subModNat (p q.1) ((w q.1).getD q.2 0) ((y q.1).getD q.2 0)) % p q.1)
-      (encPair encIn encUnary) encNat := by
+      (encProd encIn encUnary) encNat := by
     have hyj := listGetDWithInput (hy.comp (fst _ _)) (snd _ _) 0
     have hwj := listGetDWithInput (hw.comp (fst _ _)) (snd _ _) 0
     have hsub := computableInPolyTime_subModNat (hp.comp (fst _ _)) hwj hyj
@@ -567,61 +467,24 @@ private lemma evalTableMLEMod_pt {γ : Type} {encIn : γ ↪ List Bool}
     (hvals : ComputableInPolyTime vals encIn encNatList)
     (hr : ComputableInPolyTime r encIn encNatList) :
     ComputableInPolyTime (fun x => evalTableMLEMod (p x) (k x) (vals x) (r x)) encIn encNat := by
-  unfold evalTableMLEMod
-  have hp0 : ComputableInPolyTime (fun x => decide (p x = 0)) encIn encBool :=
-    decide_eq' hp (const 0)
-  have hlen : ComputableInPolyTime (fun x => (vals x).length) encIn encUnary :=
-    (length_list encNat).comp hvals
-  have hrngV : ComputableInPolyTime (fun x => List.range (vals x).length)
-      encIn (encList encUnary) :=
-    range.comp hlen
-  have hidxBits : ComputableInPolyTime (fun q : γ × ℕ => q.2.bits)
-      (encPair encIn encUnary) encBits :=
-    natBits.comp (unary_to_binary.comp (snd encIn encUnary))
-  have hcond : ComputableInPolyTime (fun q : γ × ℕ => decide (q.2.bits.length ≤ k q.1))
-      (encPair encIn encUnary) encBool :=
-    unary_le.comp ((length_bits.comp hidxBits).prod (hk.comp (fst _ _)))
-  have hw : ComputableInPolyTime (fun q : γ × ℕ => binaryWord (k q.1) q.2)
-      (encPair encIn encUnary) encBits := by
-    unfold binaryWord
-    have hpad := (bitsReplicate false).comp
-      (unary_sub.comp ((hk.comp (fst _ _)).prod (length_bits.comp hidxBits)))
-    have hrev := bitsReverse.comp hidxBits
-    exact bitsAppend hpad hrev
-  have hrngK : ComputableInPolyTime (fun q : γ × ℕ => List.range (k q.1))
-      (encPair encIn encUnary) (encList encUnary) :=
-    range.comp (hk.comp (fst _ _))
-  have hlit : ComputableInPolyTime
-      (fun u : (γ × ℕ) × ℕ =>
-        litFactorNat (p u.1.1) ((binaryWord (k u.1.1) u.1.2).getD u.2 false)
-          ((r u.1.1).getD u.2 0))
-      (encPair (encPair encIn encUnary) encUnary) encNat :=
-    computableInPolyTime_litFactorNat (hp.comp ((fst _ _).comp (fst _ _)))
-      (bitsGetDWithInput (hw.comp (fst _ _)) (snd _ _) false)
-      (listGetDWithInput (hr.comp ((fst _ _).comp (fst _ _))) (snd _ _) 0)
-  have hbasis : ComputableInPolyTime
-      (fun q : γ × ℕ =>
-        ((List.range (k q.1)).map fun j =>
-          litFactorNat (p q.1) ((binaryWord (k q.1) q.2).getD j false) ((r q.1).getD j 0)).prod %
-            p q.1)
-      (encPair encIn encUnary) encNat :=
-    binary_mod' (binary_prod.comp (mapWith hlit id' hrngK)) (hp.comp (fst _ _))
-  have hterm : ComputableInPolyTime
-      (fun q : γ × ℕ =>
-        if decide (q.2.bits.length ≤ k q.1) then
-          (((vals q.1).getD q.2 0 % p q.1) *
-            (((List.range (k q.1)).map fun j =>
-              litFactorNat (p q.1) ((binaryWord (k q.1) q.2).getD j false)
-                ((r q.1).getD j 0)).prod % p q.1)) % p q.1
-        else 0)
-      (encPair encIn encUnary) encNat :=
-    ite_decide hcond
-      (binary_mod'
-        (binary_mul' (binary_mod' (listGetDWithInput (hvals.comp (fst _ _)) (snd _ _) 0)
-          (hp.comp (fst _ _))) hbasis)
-        (hp.comp (fst _ _)))
-      (const 0)
-  exact ite_decide hp0 (const 0) (binary_mod' (binary_sum.comp (mapWith hterm id' hrngV)) hp)
+  obtain ⟨e, d, hm⟩ := exists_computableInO_evalTableMLEMod
+  let size (x : TablePoint × List ℕ) := (encProd encTablePoint encNatList x).length
+  have hQ : PolyBounded size (fun x => (encTablePoint x.1).length) :=
+    PolyBounded.self.mono fun x => by simp [size]; omega
+  have hV : PolyBounded size (fun x => (encNatList x.2).length) :=
+    PolyBounded.self.mono fun x => by simp [size]
+  have hB : PolyBounded size (fun x => x.1.width + x.1.modulus.log2) :=
+    hQ.mono fun x => by
+      have h := Nat.log2_le_size x.1.modulus
+      rw [← Nat.size_eq_bits_len] at h
+      simpa only [encTablePoint_apply, length_encProd, encNat_apply, encUnary_apply,
+        List.length_replicate] using (by omega :
+          x.1.width + x.1.modulus.log2 ≤ 2 * x.1.modulus.bits.length + 1 +
+            (2 * x.1.width + 1 + (encNatList x.1.point).length))
+  have hI := (hQ.add (.const 1)).pow e
+  have hR := (hB.add (.const 8)).pow d
+  exact (hm.computableInPolyTime (hI.add ((hV.add (.const 1)).mul hR))
+    ((hI.add hV).add hR)).comp ((encTablePoint_mk_polyTime hp hk hr).prod hvals)
 
 end PolyTime
 
@@ -656,40 +519,81 @@ private noncomputable def sumcheckStep (p coinWidth : ℕ) (sc : WordState) :
   let rs := decodeResidues p 2 raw
   return sc.advance p rs r
 
-/-- The GKR line-reduction step after layer `i := st.remaining - 1` sumcheck finishes: read the
-degree-`width i` line polynomial `q`, evaluate `F.evalWiring` for `.add` and `.mul` at `(z, y, w)`,
-draw `t ← sampleModNat coinWidth p`, send `encNat t`, check
-`sc.claim ≡ ãdd*(q 0 + q 1) + m̃ult*(q 0 * q 1)`, and output the reduced claim on `line y w t`. -/
-private noncomputable def lineStepExec {I : Type} {encI : I ↪ List Bool}
-    (F : UniformGKRFamily I encI) (inst : Instance I) (coinWidth : ℕ)
+private def directLineCheck {I : Type} {encI : I ↪ List Bool} (F : UniformGKRFamily I encI)
+    (q : LineEquation I) : Bool :=
+  let addVal := F.evalWiring ⟨q.index, .add, q.layer, q.modulus, q.point, q.left, q.right⟩
+  let mulVal := F.evalWiring ⟨q.index, .mul, q.layer, q.modulus, q.point, q.left, q.right⟩
+  let rhs := (addVal * ((q.atZero + q.atOne) % q.modulus) +
+    mulVal * ((q.atZero * q.atOne) % q.modulus)) % q.modulus
+  decide (q.claim % q.modulus = rhs)
+
+/-- Read the line polynomial and send its random field challenge. Only its endpoint
+equality depends on the Boolean wiring. The new claim is determined by the polynomial. -/
+private noncomputable def lineStepExecWith {I : Type}
+    (C : I → LayeredCircuit) (check : LineEquation I → WordOracleComp Unit Bool)
+    (inst : Instance I) (coinWidth : ℕ)
     (st : LayerState) (sc : WordState) : WordOracleComp Unit LayerState := do
   let p := inst.modulus
   let i := st.remaining - 1
-  let kIn := (F.circuit inst.index).width i
+  let kIn := (C inst.index).width i
   let y := sc.challenges.take kIn
   let w := (sc.challenges.drop kIn).take kIn
   let raw ← List.take (polyLimit p kIn) <$> ProbOracleComp.query ((), [])
   let t ← ProbOracleComp.sample (sampleModNat coinWidth p)
   let _ ← List.take 0 <$> ProbOracleComp.query ((), encNat t)
   let rs := decodeResidues p kIn raw
-  let addVal := F.evalWiring ⟨inst.index, .add, i, p, st.point, y, w⟩
-  let mulVal := F.evalWiring ⟨inst.index, .mul, i, p, st.point, y, w⟩
   let q0 := evalCoeffListMod p 0 rs
   let q1 := evalCoeffListMod p 1 rs
-  let rhs := (addVal * ((q0 + q1) % p) + mulVal * ((q0 * q1) % p)) % p
-  let lineOk := decide (sc.claim % p = rhs)
-  return ⟨i, lineMod p kIn y w t, evalCoeffListMod p t rs, sc.ok && lineOk⟩
+  (fun lineOk => ⟨i, lineMod p kIn y w t, evalCoeffListMod p t rs, sc.ok && lineOk⟩) <$>
+    check ⟨inst.index, i, p, st.point, y, w, sc.claim, q0, q1⟩
 
-/-- One complete GKR layer reduction (`sumcheckStage` followed by `lineStepExec`) descending from
-layer `st.remaining` to `st.remaining - 1`. -/
-private noncomputable def layerExec {I : Type} {encI : I ↪ List Bool}
-    (F : UniformGKRFamily I encI) (inst : Instance I) (coinWidth : ℕ)
+/-- Run sumcheck and its line test to descend from layer `st.remaining` to its predecessor. -/
+private noncomputable def layerExecWith {I : Type}
+    (C : I → LayeredCircuit) (check : LineEquation I → WordOracleComp Unit Bool)
+    (inst : Instance I) (coinWidth : ℕ)
     (st : LayerState) : WordOracleComp Unit LayerState := do
   let i := st.remaining - 1
-  let kIn := (F.circuit inst.index).width i
+  let kIn := (C inst.index).width i
   let sc ← OracleComp.iterate (2 * kIn) (sumcheckStep inst.modulus coinWidth)
     ⟨[], st.value, st.ok⟩
-  lineStepExec F inst coinWidth st sc
+  lineStepExecWith C check inst coinWidth st sc
+
+private theorem remaining_of_mem_layerExecWith {I : Type} (C : I → LayeredCircuit)
+    (check : LineEquation I → WordOracleComp Unit Bool) (inst : Instance I) (cw : ℕ)
+    (st next : LayerState) (h : next ∈ OracleComp.support (layerExecWith C check inst cw st)) :
+    next.remaining = st.remaining - 1 := by
+  simp only [layerExecWith, lineStepExecWith, OracleComp.mem_supportWith_bind_iff,
+    OracleComp.mem_supportWith_map_iff] at h
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := h
+  rfl
+
+private noncomputable abbrev layerExec {I : Type} {encI : I ↪ List Bool}
+    (F : UniformGKRFamily I encI) :=
+  layerExecWith F.circuit (fun q => pure (directLineCheck F q))
+
+private noncomputable def outputPrefix (C : LayeredCircuit) (p cw : ℕ)
+    (claimedOutput : List ℕ) : WordOracleComp Unit LayerState := do
+  let r ← ProbOracleComp.sample (OracleComp.replicate (C.width C.depth) (sampleModNat cw p))
+  let _ ← List.take 0 <$> ProbOracleComp.query ((), encNatList r)
+  pure ⟨C.depth, r, evalTableMLEMod p (C.width C.depth) claimedOutput r, true⟩
+
+/-- Execute GKR sumcheck and line reductions, using `check` at each layer for the
+wiring-dependent endpoint equation. -/
+noncomputable def verifierWithLineCheck {I : Type}
+    (circuit : I → LayeredCircuit) (check : LineEquation I → WordOracleComp Unit Bool)
+    (inst : Instance I) : WordOracleComp Unit Bool :=
+  let C := circuit inst.index
+  let d := C.depth
+  let kIn := C.width 0
+  let M := challengeCount C
+  let coinWidth := coinBits inst.modulus M
+  if decide (minModulus C ≤ inst.modulus) then do
+    let init ← outputPrefix C inst.modulus coinWidth inst.claimedOutput
+    let final ← OracleComp.iterate d (layerExecWith circuit check inst coinWidth) init
+    return final.ok && decide
+      (evalTableMLEMod inst.modulus kIn inst.input final.point = final.value % inst.modulus)
+  else
+    pure false
 
 /-- **Executable polynomial-time word GKR verifier** for a `UniformGKRFamily I encI`
 (a verifier-side, `HasPolyTimeWiringMLE` step toward
@@ -700,22 +604,7 @@ descends `depth` layers of sumcheck and line reduction using `F.evalWiring`, and
 input-layer evaluation against `inst.input`. -/
 noncomputable def UniformGKRFamily.verifier {I : Type} {encI : I ↪ List Bool}
     (F : UniformGKRFamily I encI) (inst : Instance I) : WordOracleComp Unit Bool :=
-  let C := F.circuit inst.index
-  let d := C.depth
-  let kOut := C.width d
-  let kIn := C.width 0
-  let M := challengeCount C
-  let coinWidth := coinBits inst.modulus M
-  if decide (minModulus C ≤ inst.modulus) then do
-    let r ← ProbOracleComp.sample (OracleComp.replicate kOut (sampleModNat coinWidth inst.modulus))
-    let _ ← List.take 0 <$> ProbOracleComp.query ((), encNatList r)
-    let init : LayerState :=
-      ⟨d, r, evalTableMLEMod inst.modulus kOut inst.claimedOutput r, true⟩
-    let final ← OracleComp.iterate d (layerExec F inst coinWidth) init
-    return final.ok && decide
-      (evalTableMLEMod inst.modulus kIn inst.input final.point = final.value % inst.modulus)
-  else
-    pure false
+  verifierWithLineCheck F.circuit (fun q => pure (directLineCheck F q)) inst
 
 /-- `UniformGKRFamily.verifier` rejects immediately whenever `inst.modulus` is below
 `minModulus (F.circuit inst.index)`. -/
@@ -724,7 +613,7 @@ theorem UniformGKRFamily.verifier_of_lt_minModulus {I : Type} {encI : I ↪ List
     (hlt : inst.modulus < minModulus (F.circuit inst.index)) :
     F.verifier inst = pure false := by
   have hnot : ¬ minModulus (F.circuit inst.index) ≤ inst.modulus := not_le.mpr hlt
-  simp [UniformGKRFamily.verifier, hnot]
+  simp [UniformGKRFamily.verifier, verifierWithLineCheck, hnot]
 
 /-! ### Native multi-tape Turing-machine polynomial-time runtime -/
 
@@ -760,25 +649,16 @@ private lemma evalTableMLEMod_size_le {p k : ℕ} {vals r : List ℕ} :
   · have hlt := evalTableMLEMod_lt hp k vals r
     exact (Nat.size_le_size hlt.le).trans (Nat.le_succ _)
 
-private lemma length_encNatList_of_forall_size {xs : List ℕ} {B : ℕ}
-    (hxs : ∀ v ∈ xs, (encNat v).length ≤ B) :
-    (encNatList xs).length ≤ xs.length * (2 * B + 1) := by
-  rw [length_encList]
-  calc (xs.map fun a => 2 * (encNat a).length + 1).sum
-      ≤ (xs.map fun _ => 2 * B + 1).sum :=
-        List.sum_le_sum fun a ha => by have := hxs a ha; omega
-    _ = xs.length * (2 * B + 1) := by simp
-
 private lemma uniform_width_polyBounded {I : Type} {encI : I ↪ List Bool}
-    (F : UniformGKRFamily I encI) :
-    ∃ cW dW : ℕ, ∀ (ι : I) (i : ℕ), i ≤ (F.circuit ι).depth →
-      (F.circuit ι).width i ≤ cW * ((encI ι).length + 1) ^ dW := by
-  obtain ⟨cD, dD, hD⟩ := F.uniform.depth_polyTime.polyBounded.exists_le
-  obtain ⟨cW, dW, hW⟩ := F.uniform.width_polyTime.polyBounded.exists_le
+    {C : I → LayeredCircuit} (uniform : LayeredCircuit.IsLogSpaceUniform encI C) :
+    ∃ cW dW : ℕ, ∀ (ι : I) (i : ℕ), i ≤ (C ι).depth →
+      (C ι).width i ≤ cW * ((encI ι).length + 1) ^ dW := by
+  obtain ⟨cD, dD, hD⟩ := uniform.depth_polyTime.polyBounded.exists_le
+  obtain ⟨cW, dW, hW⟩ := uniform.width_polyTime.polyBounded.exists_le
   refine ⟨cW * (2 * cD + 5) ^ dW, dD * dW + dW, fun ι i hi => ?_⟩
   have hwi := hW (ι, i)
   have hid : i ≤ cD * ((encI ι).length + 1) ^ dD := hi.trans (hD ι)
-  have hpair : (encPair encI encUnary (ι, i)).length = 2 * (encI ι).length + 1 + i := by
+  have hpair : (encProd encI encUnary (ι, i)).length = 2 * (encI ι).length + 1 + i := by
     simp [encUnary_apply, List.length_replicate]
   rw [hpair] at hwi
   set n := (encI ι).length + 1
@@ -803,17 +683,17 @@ private lemma uniform_width_polyBounded {I : Type} {encI : I ↪ List Bool}
     rcases Nat.eq_zero_or_pos dD with rfl | hpos
     · simp
     · rw [max_eq_right hpos]; exact Nat.le_add_right _ _
-  calc (F.circuit ι).width i
+  calc (C ι).width i
       ≤ cW * ((2 * cD + 5) ^ dW * n ^ (max 1 dD * dW)) := hw'
     _ = cW * (2 * cD + 5) ^ dW * n ^ (max 1 dD * dW) := by ring
     _ ≤ cW * (2 * cD + 5) ^ dW * n ^ (dD * dW + dW) :=
         Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hn1 hexp)
 
 private lemma sumcheckStep_ppt :
-    IsOraclePPTOn (encPair (encPair encNat encUnary) encWordState) encWordState
+    IsOraclePPTOn (encProd (encProd encNat encUnary) encWordState) encWordState
       (fun pair : (ℕ × ℕ) × WordState => sumcheckStep pair.1.1 pair.1.2 pair.2) := by
   unfold sumcheckStep
-  let encIn := encPair (encPair encNat encUnary) encWordState
+  let encIn := encProd (encProd encNat encUnary) encWordState
   have hp : ComputableInPolyTime (fun x : (ℕ × ℕ) × WordState => x.1.1) encIn encNat := by
     fun_prop
   have hcw : ComputableInPolyTime (fun x : (ℕ × ℕ) × WordState => x.1.2) encIn encUnary := by
@@ -824,15 +704,15 @@ private lemma sumcheckStep_ppt :
   have hAsk : IsOraclePPTOn encIn encBits
       (fun x => List.take (polyLimit x.1.1 2) <$> ProbOracleComp.query ((), [])) :=
     IsOraclePPTOn.query_take () (const []) (polyLimit_pt hp (const 2))
-  have hSample : IsOraclePPTOn (encPair encIn encBits) encNat
+  have hSample : IsOraclePPTOn (encProd encIn encBits) encNat
       (fun u => ProbOracleComp.sample (sampleModNat u.1.1.2 u.1.1.1)) :=
     (isPPTOn_sampleModNat (hcw.comp (fst _ _)) (hp.comp (fst _ _))).isOraclePPTOn
       (Operation := Unit)
-  have hSend : IsOraclePPTOn (encPair (encPair encIn encBits) encNat) encBits
+  have hSend : IsOraclePPTOn (encProd (encProd encIn encBits) encNat) encBits
       (fun u => List.take 0 <$> ProbOracleComp.query ((), encNat u.2)) :=
     IsOraclePPTOn.query_take ()
       ((of_eq (f := encNat) (encIn := encNat) (encOut := encBits) fun _ => rfl).comp
-        (snd (encPair encIn encBits) encNat))
+        (snd (encProd encIn encBits) encNat))
       (const 0)
   have hPost : ComputableInPolyTime
       (fun u : ((((ℕ × ℕ) × WordState) × List Bool) × ℕ) × List Bool =>
@@ -840,8 +720,8 @@ private lemma sumcheckStep_ppt :
         let raw := u.1.1.2
         let r := u.1.2
         x.2.advance x.1.1 (decodeResidues x.1.1 2 raw) r)
-      (encPair (encPair (encPair encIn encBits) encNat) encBits) encWordState := by
-    let encAll := encPair (encPair (encPair encIn encBits) encNat) encBits
+      (encProd (encProd (encProd encIn encBits) encNat) encBits) encWordState := by
+    let encAll := encProd (encProd (encProd encIn encBits) encNat) encBits
     have hx : ComputableInPolyTime (fun u => u.1.1.1) encAll encIn := by fun_prop
     have hp' := hp.comp hx
     have hsc' := hsc.comp hx
@@ -851,9 +731,39 @@ private lemma sumcheckStep_ppt :
   exact hAsk.bind_with (hSample.bind_with (hSend.bind_with
     (hPost.isOraclePPTOn (Operation := Unit))))
 
-private lemma lineStepExec_post_pt {I : Type} {encI : I ↪ List Bool}
+-- The direct evaluator takes a unary layer, which the running verifier already maintains.
+-- The delegated verifier uses only the compact query.
+private def LineCheckPPT {I : Type} (encI : I ↪ List Bool)
+    (check : LineEquation I → WordOracleComp Unit Bool) : Prop :=
+  ∀ {α : Type} {input : α ↪ List Bool} {q : α → LineEquation I},
+    ComputableInPolyTime q input (encLineEquation I encI) →
+    ComputableInPolyTime (fun a => (q a).layer) input encUnary →
+    IsOraclePPTOn input encBool (fun a => check (q a))
+
+private lemma directLineCheck_ppt {I : Type} {encI : I ↪ List Bool}
     (F : UniformGKRFamily I encI) :
-    ComputableInPolyTime
+    LineCheckPPT encI (fun q => pure (directLineCheck F q)) := by
+  intro α input q hq hi
+  have hp := encLineEquation_modulus_polyTime I encI hq
+  have hwire (g : Gate) := F.wiringMLE.polyTime.comp (encWiringMLEQuery_mk_polyTime I encI encUnary
+    (encLineEquation_index_polyTime I encI hq) (const g) hi hp
+    (encLineEquation_point_polyTime I encI hq) (encLineEquation_left_polyTime I encI hq)
+    (encLineEquation_right_polyTime I encI hq))
+  have h0 := encLineEquation_atZero_polyTime I encI hq
+  have h1 := encLineEquation_atOne_polyTime I encI hq
+  have hrhs := binary_mod' (binary_add'
+    (binary_mul' (hwire .add) (binary_mod' (binary_add' h0 h1) hp))
+    (binary_mul' (hwire .mul) (binary_mod' (binary_mul' h0 h1) hp))) hp
+  exact (decide_eq' (binary_mod' (encLineEquation_claim_polyTime I encI hq) hp) hrhs).isOraclePPTOn
+
+private lemma lineStepExec_post_pt {I : Type} {encI : I ↪ List Bool}
+    {C : I → LayeredCircuit} (uniform : LayeredCircuit.IsLogSpaceUniform encI C)
+    {check : LineEquation I → WordOracleComp Unit Bool}
+    (hcheck : LineCheckPPT encI check) :
+    IsOraclePPTOn
+      (encProd (encProd (encProd
+        (encProd (encProd (encInstance I encI) encUnary) (encProd encLayerState encWordState))
+        encBits) encNat) encBits) encLayerState
       (fun q :
           ((((Instance I × ℕ) × (LayerState × WordState)) × List Bool) × ℕ) × List Bool =>
         let u := q.1.1.1
@@ -861,27 +771,18 @@ private lemma lineStepExec_post_pt {I : Type} {encI : I ↪ List Bool}
         let t := q.1.2
         let p := u.1.1.modulus
         let i := u.2.1.remaining - 1
-        let kIn := (F.circuit u.1.1.index).width i
+        let kIn := (C u.1.1.index).width i
         let y := u.2.2.challenges.take kIn
         let w := (u.2.2.challenges.drop kIn).take kIn
         let rs := decodeResidues p kIn raw
-        let addVal := F.evalWiring ⟨u.1.1.index, .add, i, p, u.2.1.point, y, w⟩
-        let mulVal := F.evalWiring ⟨u.1.1.index, .mul, i, p, u.2.1.point, y, w⟩
         let q0 := evalCoeffListMod p 0 rs
         let q1 := evalCoeffListMod p 1 rs
-        let rhs := (addVal * ((q0 + q1) % p) + mulVal * ((q0 * q1) % p)) % p
-        let lineOk := decide (u.2.2.claim % p = rhs)
-        ({ remaining := i,
-           point := lineMod p kIn y w t,
-           value := evalCoeffListMod p t rs,
-           ok := u.2.2.ok && lineOk } : LayerState))
-      (encPair (encPair (encPair
-        (encPair (encPair (encInstance I encI) encUnary) (encPair encLayerState encWordState))
-        encBits) encNat) encBits)
-      encLayerState := by
+        (fun lineOk => (⟨i, lineMod p kIn y w t, evalCoeffListMod p t rs,
+          u.2.2.ok && lineOk⟩ : LayerState)) <$>
+          check ⟨u.1.1.index, i, p, u.2.1.point, y, w, u.2.2.claim, q0, q1⟩) := by
   let encIn :=
-    encPair (encPair (encInstance I encI) encUnary) (encPair encLayerState encWordState)
-  let encAll := encPair (encPair (encPair encIn encBits) encNat) encBits
+    encProd (encProd (encInstance I encI) encUnary) (encProd encLayerState encWordState)
+  let encAll := encProd (encProd (encProd encIn encBits) encNat) encBits
   have hu : ComputableInPolyTime
       (fun q : ((((Instance I × ℕ) × (LayerState × WordState)) × List Bool) × ℕ) × List Bool =>
         q.1.1.1) encAll encIn := by fun_prop
@@ -903,36 +804,35 @@ private lemma lineStepExec_post_pt {I : Type} {encI : I ↪ List Bool}
   have hp' := encInstance_modulus_polyTime I encI hInst'
   have hIdx' := encInstance_index_polyTime I encI hInst'
   have hi' := unary_sub.comp ((encLayerState_remaining_polyTime hSt').prod (const 1))
-  have hkIn' := F.uniform.width_polyTime.comp (ComputableInPolyTime.prod hIdx' hi')
+  have hkIn' := uniform.width_polyTime.comp (ComputableInPolyTime.prod hIdx' hi')
   have hCh := encWordState_challenges_polyTime hSc'
   have hy := listTakeWithInput hCh hkIn'
   have hw := listTakeWithInput (listDropWithInput hCh hkIn') hkIn'
   have hz := encLayerState_point_polyTime hSt'
-  have hAddQ := encWiringMLEQuery_mk_polyTime I encI hIdx' (const Gate.add) hi' hp' hz hy hw
-  have hMulQ := encWiringMLEQuery_mk_polyTime I encI hIdx' (const Gate.mul) hi' hp' hz hy hw
-  have hAdd := F.wiringMLE.polyTime.comp hAddQ
-  have hMul := F.wiringMLE.polyTime.comp hMulQ
   have hrs := decodeResidues_pt hp' hkIn' hraw
   have hq0 := ComputableInPolyTime.evalCoeffListMod hp' (const 0) hrs
   have hq1 := ComputableInPolyTime.evalCoeffListMod hp' (const 1) hrs
-  have hrhs := binary_mod' (binary_add'
-    (binary_mul' hAdd (binary_mod' (binary_add' hq0 hq1) hp'))
-    (binary_mul' hMul (binary_mod' (binary_mul' hq0 hq1) hp'))) hp'
-  have hlineOk := decide_eq' (binary_mod' (encWordState_claim_polyTime hSc') hp') hrhs
+  have hline := encLineEquation_mk_polyTime I encI hIdx' (unary_to_binary.comp hi') hp' hz hy hw
+    (encWordState_claim_polyTime hSc') hq0 hq1
+  have hprog := hcheck hline hi'
   have hLineMod := lineMod_pt hp' hkIn' hy hw ht
   have hVal := ComputableInPolyTime.evalCoeffListMod hp' ht hrs
-  have hOk := (encWordState_ok_polyTime hSc').bool_and' hlineOk
-  exact encLayerState_mk_polyTime hi' hLineMod hVal hOk
+  have hpre := fst encAll encBool
+  have hOk := ((encWordState_ok_polyTime hSc').comp hpre).bool_and' (snd encAll encBool)
+  exact hprog.map_with (encLayerState_mk_polyTime (hi'.comp hpre) (hLineMod.comp hpre)
+    (hVal.comp hpre) hOk)
 
 private lemma lineStepExec_ppt {I : Type} {encI : I ↪ List Bool}
-    (F : UniformGKRFamily I encI) :
+    {C : I → LayeredCircuit} (uniform : LayeredCircuit.IsLogSpaceUniform encI C)
+    {check : LineEquation I → WordOracleComp Unit Bool}
+    (hcheck : LineCheckPPT encI check) :
     IsOraclePPTOn
-      (encPair (encPair (encInstance I encI) encUnary) (encPair encLayerState encWordState))
+      (encProd (encProd (encInstance I encI) encUnary) (encProd encLayerState encWordState))
       encLayerState
-      (fun u => lineStepExec F u.1.1 u.1.2 u.2.1 u.2.2) := by
-  unfold lineStepExec
+      (fun u => lineStepExecWith C check u.1.1 u.1.2 u.2.1 u.2.2) := by
+  unfold lineStepExecWith
   let encIn :=
-    encPair (encPair (encInstance I encI) encUnary) (encPair encLayerState encWordState)
+    encProd (encProd (encInstance I encI) encUnary) (encProd encLayerState encWordState)
   have hInst : ComputableInPolyTime (fun u : (Instance I × ℕ) × (LayerState × WordState) =>
       u.1.1) encIn (encInstance I encI) := by fun_prop
   have hcw : ComputableInPolyTime (fun u : (Instance I × ℕ) × (LayerState × WordState) =>
@@ -944,34 +844,34 @@ private lemma lineStepExec_ppt {I : Type} {encI : I ↪ List Bool}
   have hLayer : ComputableInPolyTime (fun u => u.2.1.remaining - 1) encIn encUnary :=
     unary_sub.comp ((encLayerState_remaining_polyTime hSt).prod (const 1))
   have hkIn : ComputableInPolyTime
-      (fun u => (F.circuit u.1.1.index).width (u.2.1.remaining - 1)) encIn encUnary :=
-    F.uniform.width_polyTime.comp (ComputableInPolyTime.prod hIdx hLayer)
+      (fun u => (C u.1.1.index).width (u.2.1.remaining - 1)) encIn encUnary :=
+    uniform.width_polyTime.comp (ComputableInPolyTime.prod hIdx hLayer)
   have hAsk : IsOraclePPTOn encIn encBits
       (fun u =>
-        List.take (polyLimit u.1.1.modulus ((F.circuit u.1.1.index).width (u.2.1.remaining - 1)))
+        List.take (polyLimit u.1.1.modulus ((C u.1.1.index).width (u.2.1.remaining - 1)))
           <$> ProbOracleComp.query ((), [])) :=
     IsOraclePPTOn.query_take () (const []) (polyLimit_pt hP hkIn)
-  have hSample : IsOraclePPTOn (encPair encIn encBits) encNat
+  have hSample : IsOraclePPTOn (encProd encIn encBits) encNat
       (fun q => ProbOracleComp.sample (sampleModNat q.1.1.2 q.1.1.1.modulus)) :=
     (isPPTOn_sampleModNat (hcw.comp (fst _ _)) (hP.comp (fst _ _))).isOraclePPTOn
       (Operation := Unit)
-  have hSend : IsOraclePPTOn (encPair (encPair encIn encBits) encNat) encBits
+  have hSend : IsOraclePPTOn (encProd (encProd encIn encBits) encNat) encBits
       (fun q => List.take 0 <$> ProbOracleComp.query ((), encNat q.2)) :=
     IsOraclePPTOn.query_take ()
       ((of_eq (f := encNat) (encIn := encNat) (encOut := encBits) fun _ => rfl).comp
-        (snd (encPair encIn encBits) encNat))
+        (snd (encProd encIn encBits) encNat))
       (const 0)
   exact hAsk.bind_with (hSample.bind_with (hSend.bind_with
-    ((lineStepExec_post_pt F).isOraclePPTOn (Operation := Unit))))
+    (lineStepExec_post_pt uniform hcheck)))
 
 private lemma layerExec_sumcheckLoop_ppt {I : Type} {encI : I ↪ List Bool}
-    (F : UniformGKRFamily I encI) :
-    IsOraclePPTOn (encPair (encPair (encInstance I encI) encUnary) encLayerState) encWordState
+    {C : I → LayeredCircuit} (uniform : LayeredCircuit.IsLogSpaceUniform encI C) :
+    IsOraclePPTOn (encProd (encProd (encInstance I encI) encUnary) encLayerState) encWordState
       (fun pair => OracleComp.iterate
-        (2 * (F.circuit pair.1.1.index).width (pair.2.remaining - 1))
+        (2 * (C pair.1.1.index).width (pair.2.remaining - 1))
         (sumcheckStep pair.1.1.modulus pair.1.2)
         ⟨[], pair.2.value, pair.2.ok⟩) := by
-  let encOuter := encPair (encPair (encInstance I encI) encUnary) encLayerState
+  let encOuter := encProd (encProd (encInstance I encI) encUnary) encLayerState
   have hInst : ComputableInPolyTime (fun p : (Instance I × ℕ) × LayerState => p.1.1)
       encOuter (encInstance I encI) := by fun_prop
   have hcw : ComputableInPolyTime (fun p : (Instance I × ℕ) × LayerState => p.1.2)
@@ -980,13 +880,13 @@ private lemma layerExec_sumcheckLoop_ppt {I : Type} {encI : I ↪ List Bool}
       encOuter encLayerState := by fun_prop
   have hkIn : ComputableInPolyTime
       (fun p : (Instance I × ℕ) × LayerState =>
-        (F.circuit p.1.1.index).width (p.2.remaining - 1)) encOuter encUnary :=
-    F.uniform.width_polyTime.comp
+        (C p.1.1.index).width (p.2.remaining - 1)) encOuter encUnary :=
+    uniform.width_polyTime.comp
       (ComputableInPolyTime.prod (encInstance_index_polyTime I encI hInst)
         (unary_sub.comp ((encLayerState_remaining_polyTime hSt).prod (const 1))))
   have hCount : ComputableInPolyTime
       (fun p : (Instance I × ℕ) × LayerState =>
-        2 * (F.circuit p.1.1.index).width (p.2.remaining - 1)) encOuter encUnary :=
+        2 * (C p.1.1.index).width (p.2.remaining - 1)) encOuter encUnary :=
     (const 2).unary_mul' hkIn
   have hInit : ComputableInPolyTime
       (fun p : (Instance I × ℕ) × LayerState =>
@@ -994,13 +894,13 @@ private lemma layerExec_sumcheckLoop_ppt {I : Type} {encI : I ↪ List Bool}
       encOuter encWordState :=
     encWordState_mk_polyTime (const []) (encLayerState_value_polyTime hSt)
       (encLayerState_ok_polyTime hSt)
-  have hStep' : IsOraclePPTOn (encPair encOuter encWordState) encWordState
+  have hStep' : IsOraclePPTOn (encProd encOuter encWordState) encWordState
       (fun q => sumcheckStep q.1.1.1.modulus q.1.1.2 q.2) := by
     have hPre : ComputableInPolyTime
         (fun q : ((Instance I × ℕ) × LayerState) × WordState =>
           ((q.1.1.1.modulus, q.1.1.2), q.2))
-        (encPair encOuter encWordState)
-        (encPair (encPair encNat encUnary) encWordState) := by
+        (encProd encOuter encWordState)
+        (encProd (encProd encNat encUnary) encWordState) := by
       have hp := encInstance_modulus_polyTime I encI (hInst.comp (fst encOuter encWordState))
       have hc := hcw.comp (fst encOuter encWordState)
       exact (hp.prod hc).prod (snd encOuter encWordState)
@@ -1036,19 +936,19 @@ private lemma layerExec_sumcheckLoop_ppt {I : Type} {encI : I ↪ List Bool}
       · exact (evalCoeffListMod_size_le).trans (by omega))
     hSize
     (fun p j sc hj hsc => by
-      have hOuterLen : (encPair (encInstance I encI) encUnary p.1).length ≤
+      have hOuterLen : (encProd (encInstance I encI) encUnary p.1).length ≤
           (encOuter p).length :=
-        length_le_encPair_left _ _ p
+        length_le_encProd_left _ _ p
       have hInstLen : (encInstance I encI p.1.1).length ≤ (encOuter p).length :=
-        (length_le_encPair_left _ _ p.1).trans hOuterLen
+        (length_le_encProd_left _ _ p.1).trans hOuterLen
       have hcwLen : p.1.2 ≤ (encOuter p).length := by
-        refine le_trans ?_ ((length_le_encPair_right _ _ p.1).trans hOuterLen)
+        refine le_trans ?_ ((length_le_encProd_right _ _ p.1).trans hOuterLen)
         simp [encUnary_apply]
       have hModLen : (encNat p.1.1.modulus).length ≤ (encOuter p).length :=
         (encInstance_modulus_length_le I encI p.1.1).trans hInstLen
       have hStLen : (encLayerState p.2).length ≤ (encOuter p).length :=
-        length_le_encPair_right _ _ p
-      have hchLen := length_encNatList_of_forall_size hsc.2.1
+        length_le_encProd_right _ _ p
+      have hchLen := length_encList_le encNat sc.challenges hsc.2.1
       have hj' : j ≤ 2 * (cK * ((encOuter p).length + 1) ^ dK) :=
         hj.trans (Nat.mul_le_mul_left 2 (hK p))
       rw [hsc.1] at hchLen
@@ -1060,47 +960,51 @@ private lemma layerExec_sumcheckLoop_ppt {I : Type} {encI : I ↪ List Bool}
       enc_len [Sumcheck.encWordState_apply, Sumcheck.encWordStateFields])).1
 
 private lemma layerExec_ppt {I : Type} {encI : I ↪ List Bool}
-    (F : UniformGKRFamily I encI) :
-    IsOraclePPTOn (encPair (encPair (encInstance I encI) encUnary) encLayerState) encLayerState
-      (fun pair => layerExec F pair.1.1 pair.1.2 pair.2) := by
-  let encOuter := encPair (encPair (encInstance I encI) encUnary) encLayerState
+    {C : I → LayeredCircuit} (uniform : LayeredCircuit.IsLogSpaceUniform encI C)
+    {check : LineEquation I → WordOracleComp Unit Bool}
+    (hcheck : LineCheckPPT encI check) :
+    IsOraclePPTOn (encProd (encProd (encInstance I encI) encUnary) encLayerState) encLayerState
+      (fun pair => layerExecWith C check pair.1.1 pair.1.2 pair.2) := by
+  let encOuter := encProd (encProd (encInstance I encI) encUnary) encLayerState
   have h1 : ComputableInPolyTime (fun q : ((Instance I × ℕ) × LayerState) × WordState =>
-      q.1.1) (encPair encOuter encWordState) (encPair (encInstance I encI) encUnary) :=
-    (fst (encPair (encInstance I encI) encUnary) encLayerState).comp
+      q.1.1) (encProd encOuter encWordState) (encProd (encInstance I encI) encUnary) :=
+    (fst (encProd (encInstance I encI) encUnary) encLayerState).comp
       (fst encOuter encWordState)
   have h2 : ComputableInPolyTime (fun q : ((Instance I × ℕ) × LayerState) × WordState =>
-      q.1.2) (encPair encOuter encWordState) encLayerState :=
-    (snd (encPair (encInstance I encI) encUnary) encLayerState).comp
+      q.1.2) (encProd encOuter encWordState) encLayerState :=
+    (snd (encProd (encInstance I encI) encUnary) encLayerState).comp
       (fst encOuter encWordState)
   have h3 : ComputableInPolyTime (fun q : ((Instance I × ℕ) × LayerState) × WordState =>
-      q.2) (encPair encOuter encWordState) encWordState :=
+      q.2) (encProd encOuter encWordState) encWordState :=
     snd encOuter encWordState
   have hLinePre := h1.prod (h2.prod h3)
-  have hLine : IsOraclePPTOn (encPair encOuter encWordState) encLayerState
-      (fun q => lineStepExec F q.1.1.1 q.1.1.2 q.1.2 q.2) := by
-    refine ((lineStepExec_ppt F).preprocess hLinePre).congr fun q State oracle s =>
+  have hLine : IsOraclePPTOn (encProd encOuter encWordState) encLayerState
+      (fun q => lineStepExecWith C check q.1.1.1 q.1.1.2 q.1.2 q.2) := by
+    refine ((lineStepExec_ppt uniform hcheck).preprocess hLinePre).congr fun q State oracle s =>
       congrArg (fun p => ProbOracleComp.runWith oracle p s) ?_
     dsimp only [Function.comp_def]
-  have hBound := (layerExec_sumcheckLoop_ppt F).bind_with
-    (second := fun pair sc => lineStepExec F pair.1.1 pair.1.2 pair.2 sc) hLine
+  have hBound := (layerExec_sumcheckLoop_ppt uniform).bind_with
+    (second := fun pair sc => lineStepExecWith C check pair.1.1 pair.1.2 pair.2 sc) hLine
   refine hBound.congr fun pair State oracle s =>
     congrArg (fun p => ProbOracleComp.runWith oracle p s) ?_
-  dsimp only [layerExec]
+  dsimp only [layerExecWith]
 
 private lemma verifier_layerLoop_ppt {I : Type} {encI : I ↪ List Bool}
-    (F : UniformGKRFamily I encI) :
-    IsOraclePPTOn (encPair (encPair (encInstance I encI) encNatList) encBits) encLayerState
+    {C : I → LayeredCircuit} (uniform : LayeredCircuit.IsLogSpaceUniform encI C)
+    {check : LineEquation I → WordOracleComp Unit Bool}
+    (hcheck : LineCheckPPT encI check) :
+    IsOraclePPTOn (encProd (encProd (encInstance I encI) encNatList) encBits) encLayerState
       (fun p =>
-        OracleComp.iterate (F.circuit p.1.1.index).depth
-          (layerExec F p.1.1
-            (coinBits p.1.1.modulus (challengeCount (F.circuit p.1.1.index))))
-          ({ remaining := (F.circuit p.1.1.index).depth,
+        OracleComp.iterate (C p.1.1.index).depth
+          (layerExecWith C check p.1.1
+            (coinBits p.1.1.modulus (challengeCount (C p.1.1.index))))
+          ({ remaining := (C p.1.1.index).depth,
              point := p.1.2,
              value := evalTableMLEMod p.1.1.modulus
-               ((F.circuit p.1.1.index).width (F.circuit p.1.1.index).depth)
+               ((C p.1.1.index).width (C p.1.1.index).depth)
                p.1.1.claimedOutput p.1.2,
              ok := true } : LayerState)) := by
-  let encA := encPair (encPair (encInstance I encI) encNatList) encBits
+  let encA := encProd (encProd (encInstance I encI) encNatList) encBits
   have h1 : ComputableInPolyTime (fun p : (Instance I × List ℕ) × List Bool => p.1.1)
       encA (encInstance I encI) :=
     (fst (encInstance I encI) encNatList).comp (fst _ encBits)
@@ -1110,29 +1014,29 @@ private lemma verifier_layerLoop_ppt {I : Type} {encI : I ↪ List Bool}
   have hIdx := encInstance_index_polyTime I encI h1
   have hP := encInstance_modulus_polyTime I encI h1
   have hOut := encInstance_claimedOutput_polyTime I encI h1
-  have hd := F.uniform.depth_polyTime.comp hIdx
-  have hkOut := F.uniform.width_polyTime.comp (hIdx.prod hd)
-  have hcw := coinBits_pt hP ((challengeCount_pt F).comp hIdx)
+  have hd := uniform.depth_polyTime.comp hIdx
+  have hkOut := uniform.width_polyTime.comp (hIdx.prod hd)
+  have hcw := coinBits_pt hP ((challengeCount_pt uniform).comp hIdx)
   have hval := evalTableMLEMod_pt hP hkOut hOut hr
   have hInit : ComputableInPolyTime
       (fun p : (Instance I × List ℕ) × List Bool =>
-        ({ remaining := (F.circuit p.1.1.index).depth,
+        ({ remaining := (C p.1.1.index).depth,
            point := p.1.2,
            value := evalTableMLEMod p.1.1.modulus
-             ((F.circuit p.1.1.index).width (F.circuit p.1.1.index).depth)
+             ((C p.1.1.index).width (C p.1.1.index).depth)
              p.1.1.claimedOutput p.1.2,
            ok := true } : LayerState))
       encA encLayerState :=
     encLayerState_mk_polyTime hd hr hval (const true)
-  have hStep : IsOraclePPTOn (encPair encA encLayerState) encLayerState
-      (fun q => layerExec F q.1.1.1 (coinBits q.1.1.1.modulus
-        (challengeCount (F.circuit q.1.1.1.index))) q.2) :=
-    (layerExec_ppt F).preprocess
+  have hStep : IsOraclePPTOn (encProd encA encLayerState) encLayerState
+      (fun q => layerExecWith C check q.1.1.1 (coinBits q.1.1.1.modulus
+        (challengeCount (C q.1.1.1.index))) q.2) :=
+    (layerExec_ppt uniform hcheck).preprocess
       (((h1.comp (fst encA encLayerState)).prod
           (hcw.comp (fst encA encLayerState))).prod
         (snd encA encLayerState))
-  obtain ⟨cD, dD, hD⟩ := F.uniform.depth_polyTime.polyBounded.exists_le
-  obtain ⟨cW, dW, hW⟩ := uniform_width_polyBounded F
+  obtain ⟨cD, dD, hD⟩ := uniform.depth_polyTime.polyBounded.exists_le
+  obtain ⟨cW, dW, hW⟩ := uniform_width_polyBounded uniform
   let layerSizeFun : ℕ → ℕ := fun n =>
     2 * (cD * (n + 1) ^ dD) +
       2 * ((cW * (n + 1) ^ dW + n) * (2 * (n + 1) + 1)) +
@@ -1144,8 +1048,8 @@ private lemma verifier_layerLoop_ppt {I : Type} {encI : I ↪ List Bool}
       (fun a => layerSizeFun (encA a).length) :=
     PolyBounded.of_polynomiallyBounded (fun a => (encA a).length) hLayerSizeFun
   let lInv (a : (Instance I × List ℕ) × List Bool) (_ : ℕ) (st : LayerState) : Prop :=
-    st.remaining ≤ (F.circuit a.1.1.index).depth ∧
-      st.point.length ≤ (F.circuit a.1.1.index).width st.remaining + a.1.2.length ∧
+    st.remaining ≤ (C a.1.1.index).depth ∧
+      st.point.length ≤ (C a.1.1.index).width st.remaining + a.1.2.length ∧
       (∀ v ∈ st.point, (encNat v).length ≤ (encA a).length + 1) ∧
       (encNat st.value).length ≤ (encA a).length + 1
   have haBounds : ∀ a : (Instance I × List ℕ) × List Bool,
@@ -1154,12 +1058,12 @@ private lemma verifier_layerLoop_ppt {I : Type} {encI : I ↪ List Bool}
       a.1.2.length ≤ (encA a).length ∧
       (∀ v ∈ a.1.2, (encNat v).length ≤ (encA a).length) := by
     intro a
-    have hPair : (encPair (encInstance I encI) encNatList a.1).length ≤ (encA a).length :=
-      length_le_encPair_left _ _ a
+    have hPair : (encProd (encInstance I encI) encNatList a.1).length ≤ (encA a).length :=
+      length_le_encProd_left _ _ a
     have hInst : (encInstance I encI a.1.1).length ≤ (encA a).length :=
-      (length_le_encPair_left _ _ a.1).trans hPair
+      (length_le_encProd_left _ _ a.1).trans hPair
     have hList : (encNatList a.1.2).length ≤ (encA a).length :=
-      (length_le_encPair_right _ _ a.1).trans hPair
+      (length_le_encProd_right _ _ a.1).trans hPair
     refine ⟨(encInstance_index_length_le I encI a.1.1).trans hInst,
       (encInstance_modulus_length_le I encI a.1.1).trans hInst,
       (length_le_length_encList encNat a.1.2).trans hList, fun v hv => ?_⟩
@@ -1169,17 +1073,16 @@ private lemma verifier_layerLoop_ppt {I : Type} {encI : I ↪ List Bool}
       fun v hv => ((haBounds a).2.2.2 v hv).trans (Nat.le_succ _), by
         have hMod := (haBounds a).2.1
         have hSz := evalTableMLEMod_size_le (p := a.1.1.modulus)
-          (k := (F.circuit a.1.1.index).width (F.circuit a.1.1.index).depth)
+          (k := (C a.1.1.index).width (C a.1.1.index).depth)
           (vals := a.1.1.claimedOutput) (r := a.1.2)
         dsimp only
         exact hSz.trans (by omega)⟩)
     (fun a stepIdx st hstep hst next hnext => by
-      simp only [layerExec, OracleComp.mem_supportWith_bind_iff] at hnext
+      simp only [layerExecWith, OracleComp.mem_supportWith_bind_iff] at hnext
       obtain ⟨sc, -, hline⟩ := hnext
-      simp only [lineStepExec, OracleComp.mem_supportWith_bind_iff,
-        OracleComp.mem_supportWith_map_iff, OracleComp.supportWith_pure, Set.mem_singleton_iff,
-        ProbOracleComp.support_sample] at hline
-      obtain ⟨raw, -, t, -, _, -, rfl⟩ := hline
+      simp only [lineStepExecWith, OracleComp.mem_supportWith_bind_iff,
+        OracleComp.mem_supportWith_map_iff, ProbOracleComp.support_sample] at hline
+      obtain ⟨raw, -, t, -, _, -, ok, -, rfl⟩ := hline
       have hMod := (haBounds a).2.1
       refine ⟨Nat.le_trans (Nat.sub_le _ _) hst.1, ?_, fun v hv => ?_, ?_⟩
       · rw [length_lineMod]
@@ -1193,7 +1096,7 @@ private lemma verifier_layerLoop_ppt {I : Type} {encI : I ↪ List Bool}
           simp only [encNat_apply, Nat.size_eq_bits_len] at hMod ⊢
           exact (Nat.size_le_size hvlt.le).trans (by omega)
       · have hSz := evalCoeffListMod_size_le (p := a.1.1.modulus) (z := t)
-          (l := decodeResidues a.1.1.modulus ((F.circuit a.1.1.index).width (st.remaining - 1)) raw)
+          (l := decodeResidues a.1.1.modulus ((C a.1.1.index).width (st.remaining - 1)) raw)
         dsimp only
         exact hSz.trans (by omega))
     hLayerSize
@@ -1210,7 +1113,7 @@ private lemma verifier_layerLoop_ppt {I : Type} {encI : I ↪ List Bool}
         omega
       have hptLen : (encNatList st.point).length ≤
           (cW * ((encA a).length + 1) ^ dW + (encA a).length) * (2 * ((encA a).length + 1) + 1) :=
-        (length_encNatList_of_forall_size hst.2.2.1).trans
+        (length_encList_le encNat st.point hst.2.2.1).trans
           (Nat.mul_le_mul_right (2 * ((encA a).length + 1) + 1) hwLe)
       have hremLen : (encUnary st.remaining).length ≤ cD * ((encA a).length + 1) ^ dD := by
         simpa [encUnary_apply] using hdLe
@@ -1218,53 +1121,48 @@ private lemma verifier_layerLoop_ppt {I : Type} {encI : I ↪ List Bool}
       dsimp only [layerSizeFun]
       enc_len [encLayerState_apply, encLayerStateFields])).1
 
-/-- A verifier-side, efficient-wiring-MLE (`HasPolyTimeWiringMLE`) step toward
-[Goldwasser, Kalai, Rothblum][GoldwasserKalaiRothblum2015] Theorem 1.1 (§3; see also
-[Thaler, §4.6][Thaler2022] — locator not re-verified against primary PDF): `F.verifier` is realized
-by a strict oracle PPT multi-tape Turing machine relative to `encInstance I encI`, running in time
-polynomial in `|encI ι| + log p + |input| log p + |claimedOutput| log p` using `F.uniform` for
-`depth`/`width` and `F.wiringMLE` for `ãdd_i`/`m̃ult_i`. Compiling arbitrary `IsLogSpaceUniform`
-wiring without a supplied `HasPolyTimeWiringMLE` oracle and `poly(S)` prover word-TM runtime remain
-open on `#892`. -/
-theorem UniformGKRFamily.isOraclePPTOn_verifier {I : Type} {encI : I ↪ List Bool}
-    (F : UniformGKRFamily I encI) :
-    IsOraclePPTOn (encInstance I encI) encBool F.verifier := by
-  unfold UniformGKRFamily.verifier
+private theorem verifierWithLineCheck_ppt {I : Type} {encI : I ↪ List Bool}
+    {C : I → LayeredCircuit} (uniform : LayeredCircuit.IsLogSpaceUniform encI C)
+    {check : LineEquation I → WordOracleComp Unit Bool}
+    (hcheck : LineCheckPPT encI check) :
+    IsOraclePPTOn (encInstance I encI) encBool (verifierWithLineCheck C check) := by
+  unfold verifierWithLineCheck
+  simp only [outputPrefix, bind_assoc, pure_bind]
   have hIdx : ComputableInPolyTime (fun inst : Instance I => inst.index)
       (encInstance I encI) encI := encInstance_index_polyTime I encI id'
   have hP : ComputableInPolyTime (fun inst : Instance I => inst.modulus)
       (encInstance I encI) encNat := encInstance_modulus_polyTime I encI id'
   have hInput : ComputableInPolyTime (fun inst : Instance I => inst.input)
       (encInstance I encI) encNatList := encInstance_input_polyTime I encI id'
-  have hM := (challengeCount_pt F).comp hIdx
-  have hMin := (minModulus_pt F).comp hIdx
+  have hM := (challengeCount_pt uniform).comp hIdx
+  have hMin := (minModulus_pt uniform).comp hIdx
   have hcw := coinBits_pt hP hM
-  have hkOut := F.uniform.width_polyTime.comp (hIdx.prod (F.uniform.depth_polyTime.comp hIdx))
-  have hkIn := F.uniform.width_polyTime.comp (hIdx.prod (const 0))
+  have hkOut := uniform.width_polyTime.comp (hIdx.prod (uniform.depth_polyTime.comp hIdx))
+  have hkIn := uniform.width_polyTime.comp (hIdx.prod (const 0))
   have hCond : ComputableInPolyTime
-      (fun inst : Instance I => decide (minModulus (F.circuit inst.index) ≤ inst.modulus))
+      (fun inst : Instance I => decide (minModulus (C inst.index) ≤ inst.modulus))
       (encInstance I encI) encBool :=
     binary_le' (unary_to_binary.comp hMin) hP
   have hSampleVec : IsOraclePPTOn (encInstance I encI) encNatList
       (fun inst => ProbOracleComp.sample
-        (OracleComp.replicate ((F.circuit inst.index).width (F.circuit inst.index).depth)
-          (sampleModNat (coinBits inst.modulus (challengeCount (F.circuit inst.index)))
+        (OracleComp.replicate ((C inst.index).width (C inst.index).depth)
+          (sampleModNat (coinBits inst.modulus (challengeCount (C inst.index)))
             inst.modulus))) :=
     ((isPPTOn_sampleModNat hcw hP).replicate hkOut).isOraclePPTOn (Operation := Unit)
-  have hSend : IsOraclePPTOn (encPair (encInstance I encI) encNatList) encBits
+  have hSend : IsOraclePPTOn (encProd (encInstance I encI) encNatList) encBits
       (fun p => List.take 0 <$> ProbOracleComp.query ((), encNatList p.2)) :=
     IsOraclePPTOn.query_take ()
       ((of_eq (f := encNatList) (encIn := encNatList) (encOut := encBits) fun _ => rfl).comp
         (snd (encInstance I encI) encNatList))
       (const 0)
-  let encA := encPair (encPair (encInstance I encI) encNatList) encBits
+  let encA := encProd (encProd (encInstance I encI) encNatList) encBits
   have hFinal : ComputableInPolyTime
       (fun p : ((Instance I × List ℕ) × List Bool) × LayerState =>
         p.2.ok && decide
-          (evalTableMLEMod p.1.1.1.modulus ((F.circuit p.1.1.1.index).width 0)
+          (evalTableMLEMod p.1.1.1.modulus ((C p.1.1.1.index).width 0)
             p.1.1.1.input p.2.point = p.2.value % p.1.1.1.modulus))
-      (encPair encA encLayerState) encBool := by
-    let encB := encPair encA encLayerState
+      (encProd encA encLayerState) encBool := by
+    let encB := encProd encA encLayerState
     have hpa : ComputableInPolyTime (fun p : ((Instance I × List ℕ) × List Bool) × LayerState =>
         p.1.1.1) encB (encInstance I encI) :=
       (fst (encInstance I encI) encNatList).comp ((fst _ encBits).comp (fst encA encLayerState))
@@ -1274,50 +1172,59 @@ theorem UniformGKRFamily.isOraclePPTOn_verifier {I : Type} {encI : I ↪ List Bo
       (encLayerState_point_polyTime hpst)
     have hvalMod := binary_mod' (encLayerState_value_polyTime hpst) (hP.comp hpa)
     exact (encLayerState_ok_polyTime hpst).bool_and' (decide_eq' hmle hvalMod)
-  have hTail : IsOraclePPTOn (encPair (encInstance I encI) encNatList) encBool
+  have hTail : IsOraclePPTOn (encProd (encInstance I encI) encNatList) encBool
       (fun a : Instance I × List ℕ => do
         let _ ← List.take 0 <$> ProbOracleComp.query ((), encNatList a.2)
         let init : LayerState :=
-          ⟨(F.circuit a.1.index).depth, a.2, evalTableMLEMod a.1.modulus
-            ((F.circuit a.1.index).width (F.circuit a.1.index).depth) a.1.claimedOutput a.2, true⟩
-        let final ← OracleComp.iterate (F.circuit a.1.index).depth
-          (layerExec F a.1 (coinBits a.1.modulus (challengeCount (F.circuit a.1.index)))) init
+          ⟨(C a.1.index).depth, a.2, evalTableMLEMod a.1.modulus
+            ((C a.1.index).width (C a.1.index).depth) a.1.claimedOutput a.2, true⟩
+        let final ← OracleComp.iterate (C a.1.index).depth
+          (layerExecWith C check a.1 (coinBits a.1.modulus (challengeCount (C a.1.index)))) init
         return final.ok && decide
-          (evalTableMLEMod a.1.modulus ((F.circuit a.1.index).width 0) a.1.input final.point =
+          (evalTableMLEMod a.1.modulus ((C a.1.index).width 0) a.1.input final.point =
             final.value % a.1.modulus)) :=
     hSend.bind_with
-      ((verifier_layerLoop_ppt F).bind_with
+      ((verifier_layerLoop_ppt uniform hcheck).bind_with
         (second := fun pair final =>
           (pure (final.ok && decide
-            (evalTableMLEMod pair.1.1.modulus ((F.circuit pair.1.1.index).width 0)
+            (evalTableMLEMod pair.1.1.modulus ((C pair.1.1.index).width 0)
               pair.1.1.input final.point = final.value % pair.1.1.modulus)) :
             WordOracleComp Unit Bool))
         (hFinal.isOraclePPTOn (Operation := Unit)))
-  have hBody : IsOraclePPTOn (encInstance I encI) encBool
-      (fun inst => do
-        let r ← ProbOracleComp.sample (OracleComp.replicate
-          ((F.circuit inst.index).width (F.circuit inst.index).depth)
-          (sampleModNat (coinBits inst.modulus (challengeCount (F.circuit inst.index)))
-            inst.modulus))
-        let _ ← List.take 0 <$> ProbOracleComp.query ((), encNatList r)
-        let init : LayerState :=
-          ⟨(F.circuit inst.index).depth, r, evalTableMLEMod inst.modulus
-            ((F.circuit inst.index).width (F.circuit inst.index).depth) inst.claimedOutput r, true⟩
-        let final ← OracleComp.iterate (F.circuit inst.index).depth
-          (layerExec F inst (coinBits inst.modulus (challengeCount (F.circuit inst.index)))) init
-        return final.ok && decide
-          (evalTableMLEMod inst.modulus ((F.circuit inst.index).width 0) inst.input final.point =
-            final.value % inst.modulus)) :=
-    hSampleVec.bind_with hTail
-  exact IsOraclePPTOn.cond hCond hBody
+  exact IsOraclePPTOn.cond hCond (hSampleVec.bind_with hTail)
     (ComputableInPolyTime.isOraclePPTOn (f := fun _ : Instance I => false) (const false))
+
+/-- A uniform Boolean wiring family admits a per-line checker for which the entire GKR
+word verifier, including all layer iterations and both table evaluations, has a strict
+polynomial clock in the encoded instance. A false line check has depth-dependent error. -/
+theorem exists_isOraclePPTOn_verifierWithLineCheck {I : Type} {encI : I ↪ List Bool}
+    {C : I → LayeredCircuit} (uniform : LayeredCircuit.IsLogSpaceUniform encI C) :
+    ∃ check : LineEquation I → WordOracleComp Unit Bool,
+      IsOraclePPTOn (encInstance I encI) encBool (verifierWithLineCheck C check) ∧
+      IsOraclePPTOn (encLineEquation I encI) encBool check ∧
+      (∀ q, q.Correct C → ∃ P, acceptProb (check q) P = 1) ∧
+      ∀ q, ¬ q.Correct C → ∀ P, acceptProb (check q) P ≤
+        (100 * max 1 ((C q.index).depth) : ℝ≥0∞)⁻¹ := by
+  obtain ⟨check, hcheck, hcomplete, hsound⟩ := exists_delegatedLineVerifier uniform
+  have hcall : LineCheckPPT encI check := fun hq _ => hcheck.preprocess hq
+  exact ⟨check, verifierWithLineCheck_ppt uniform hcall,
+    hcheck, hcomplete, hsound⟩
+
+/-- A verifier-side, efficient-wiring-MLE (`HasPolyTimeWiringMLE`) step toward
+[Goldwasser, Kalai, Rothblum][GoldwasserKalaiRothblum2015] Theorem 1.1 (§3; see also
+[Thaler, §4.6][Thaler2022] — locator not re-verified against primary PDF): `F.verifier` is realized
+by a strict oracle PPT multi-tape Turing machine relative to `encInstance I encI`, running in time
+polynomial in the full `encInstance` length, including the bit lengths of the supplied table
+entries, using `F.uniform` for `depth`/`width` and `F.wiringMLE` for the two wiring extensions. -/
+theorem UniformGKRFamily.isOraclePPTOn_verifier {I : Type} {encI : I ↪ List Bool}
+    (F : UniformGKRFamily I encI) :
+    IsOraclePPTOn (encInstance I encI) encBool F.verifier :=
+  verifierWithLineCheck_ppt F.uniform (directLineCheck_ppt F)
 
 /-- A verifier-side, efficient-wiring-MLE (`HasPolyTimeWiringMLE`) step toward
 [Goldwasser, Kalai, Rothblum][GoldwasserKalaiRothblum2015] Theorem 1.1 (§3): there exists a
 polynomial-time step schedule `t` and a halting probabilistic multi-tape Turing machine realizing
-`F.verifier` on every `Instance I` within `t inst` steps across every stateful prover oracle
-(general `IsLogSpaceUniform` wiring compilation without `HasPolyTimeWiringMLE` and `poly(S)` prover
-runtime remain open on `#892`). -/
+`F.verifier` on every `Instance I` within `t inst` steps across every stateful prover oracle. -/
 theorem UniformGKRFamily.exists_computesOracleInTimeOn_verifier {I : Type} {encI : I ↪ List Bool}
     (F : UniformGKRFamily I encI) :
     ∃ t : Instance I → ℕ,
@@ -1326,6 +1233,144 @@ theorem UniformGKRFamily.exists_computesOracleInTimeOn_verifier {I : Type} {encI
   isOraclePPTOn_iff_exists_polyBounded_computesOracleInTimeOn.mp F.isOraclePPTOn_verifier
 
 end Runtime
+
+/-! ### Error accumulated by delegated line checks -/
+
+/-- Replacing the line subprotocol by one with a nearby joint law adds at most one copy of its
+error per circuit layer. The premise controls the full prover state after each call. -/
+private theorem closeTo_run_verifierWithLineCheck {I : Type} (C : I → LayeredCircuit)
+    (check actual : LineEquation I → WordOracleComp Unit Bool) (inst : Instance I)
+    (P : Complexity.Prover Unit) {δ : ℝ≥0∞}
+    (hcheck : ∀ q, q.index = inst.index → ∀ s : P.State,
+      CloseTo (P.run (check q) s) (P.run (actual q) s) δ) :
+    CloseTo (P.run (verifierWithLineCheck C check inst) P.init)
+      (P.run (verifierWithLineCheck C actual inst) P.init) ((C inst.index).depth * δ) := by
+  have hline (cw : ℕ) (st : LayerState) (sc : WordState) (s : P.State) :
+      CloseTo (P.run (lineStepExecWith C check inst cw st sc) s)
+        (P.run (lineStepExecWith C actual inst cw st sc) s) δ := by
+    simp only [Complexity.Prover.run, lineStepExecWith, ProbOracleComp.runWith_bind]
+    apply CloseTo.bind_right
+    intro a _
+    apply CloseTo.bind_right
+    intro r _
+    apply CloseTo.bind_right
+    intro b _
+    rw [ProbOracleComp.runWith_map, ProbOracleComp.runWith_map]
+    exact (hcheck _ rfl _).map _
+  have hlayer (cw : ℕ) (st : LayerState) (s : P.State) :
+      CloseTo (P.run (layerExecWith C check inst cw st) s)
+        (P.run (layerExecWith C actual inst cw st) s) δ := by
+    simp only [Complexity.Prover.run, layerExecWith, ProbOracleComp.runWith_bind]
+    exact CloseTo.bind_right _ (fun a _ => hline _ _ _ _)
+  have hloop (cw m : ℕ) (st : LayerState) (s : P.State) :
+      CloseTo (P.run (OracleComp.iterate m (layerExecWith C check inst cw) st) s)
+        (P.run (OracleComp.iterate m (layerExecWith C actual inst cw) st) s) (m * δ) := by
+    induction m generalizing st s with
+    | zero => simpa only [OracleComp.iterate_zero, Nat.cast_zero, zero_mul] using CloseTo.refl _
+    | succ m ih =>
+      simp only [OracleComp.iterate_succ_bind, Complexity.Prover.run, ProbOracleComp.runWith_bind,
+        Nat.cast_succ, add_mul, one_mul, add_comm (_ * _)]
+      exact (hlayer cw st s).bind (fun a _ => ih a.1 a.2)
+  by_cases h : minModulus (C inst.index) ≤ inst.modulus
+  · simp only [verifierWithLineCheck, decide_eq_true h, ↓reduceIte, Complexity.Prover.run,
+      ProbOracleComp.runWith_bind]
+    apply CloseTo.bind_right
+    intro a _
+    exact (hloop _ _ _ _).bind_left _
+  · simp only [verifierWithLineCheck, decide_eq_false h, Bool.false_eq_true, ↓reduceIte]
+    exact (CloseTo.refl _).mono bot_le
+
+open Classical in
+/-- Guard a delegated answer by its mathematical line equation and retain the entire subprotocol
+interaction. A delegated acceptance of a false equation is the only way the result can change. -/
+private noncomputable def LineEquation.guardCheck {I : Type} (C : I → LayeredCircuit)
+    (check : LineEquation I → WordOracleComp Unit Bool) (q : LineEquation I) :
+    WordOracleComp Unit Bool :=
+  (fun ok => ok && decide (q.Correct C)) <$> check q
+
+/-- Soundness cost of all delegated line tests in the native GKR loop. The comparison verifier
+communicates with the same stateful prover and guards each returned bit by the exact equation.
+The original acceptance probability is at most one percent above the guarded one. -/
+private theorem acceptProb_verifierWithLineCheck_le_guarded {I : Type} (C : I → LayeredCircuit)
+    (check : LineEquation I → WordOracleComp Unit Bool)
+    (hsound : ∀ q, ¬ q.Correct C → ∀ P, acceptProb (check q) P ≤
+      (100 * max 1 ((C q.index).depth) : ℝ≥0∞)⁻¹)
+    (inst : Instance I) (P : Complexity.Prover Unit) :
+    acceptProb (verifierWithLineCheck C check inst) P ≤
+      acceptProb (verifierWithLineCheck C (LineEquation.guardCheck C check) inst) P + 1 / 100 := by
+  classical
+  let d := (C inst.index).depth
+  let δ : ℝ≥0∞ := (100 * max 1 d : ℝ≥0∞)⁻¹
+  have hloc (q : LineEquation I) (hq : q.index = inst.index) (s : P.State) :
+      CloseTo (P.run (check q) s) (P.run (LineEquation.guardCheck C check q) s) δ := by
+    by_cases heq : q.Correct C
+    · simpa only [LineEquation.guardCheck, heq, decide_true, Bool.and_true, id_map'] using
+        (CloseTo.refl (P.run (check q) s)).mono bot_le
+    · let μ := P.run (check q) s
+      have hb : μ.toOuterMeasure {a | a.1 = true} ≤ δ := by
+        have h := hsound q heq {P with init := s}
+        simpa only [acceptProb, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply,
+          Set.preimage, Set.mem_singleton_iff, hq, δ, d, μ, Complexity.Prover.run] using h
+      intro event
+      simp only [LineEquation.guardCheck, heq, decide_false, Bool.and_false,
+        Complexity.Prover.run, ProbOracleComp.runWith_map, PMF.toOuterMeasure_map_apply]
+      let keep (a : Bool × P.State) := (false, a.2)
+      change μ.toOuterMeasure event ≤ μ.toOuterMeasure (keep ⁻¹' event) + δ
+      have hsub : event ⊆ (keep ⁻¹' event) ∪ {a | a.1 = true} := by
+        rintro ⟨b, s'⟩ h
+        cases b
+        · exact Or.inl h
+        · exact Or.inr rfl
+      exact (MeasureTheory.measure_mono hsub).trans
+        ((MeasureTheory.measure_union_le _ _).trans (add_le_add_right hb _))
+  have h := (closeTo_run_verifierWithLineCheck C check _ inst P hloc).map Prod.fst {true}
+  rw [PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_apply_singleton] at h
+  refine h.trans (add_le_add_right ?_ _)
+  have hd : (d : ℝ≥0∞) ≤ max 1 d := by exact_mod_cast le_max_right 1 d
+  calc (d : ℝ≥0∞) * δ ≤ ((max 1 d : ℕ) : ℝ≥0∞) * δ := by gcongr
+    _ = 1 / 100 := by
+      dsimp only [δ]
+      rw [ENNReal.mul_inv (by norm_num) (by norm_num), mul_comm (100 : ℝ≥0∞)⁻¹, ← mul_assoc,
+        ENNReal.mul_inv_cancel (by positivity) (by finiteness), one_mul, one_div]
+
+open Classical in
+private theorem guarded_layer_le_exact {I : Type} (C : I → LayeredCircuit)
+    (check : LineEquation I → WordOracleComp Unit Bool) (inst : Instance I)
+    (cw : ℕ) (st : LayerState) (P : Complexity.Prover Unit) (s : P.State)
+    (G : Set LayerState) (hG : ∀ r ∈ G, r.ok = true) :
+    (P.run (layerExecWith C (LineEquation.guardCheck C check) inst cw st) s).toOuterMeasure
+        {r | r.1 ∈ G} ≤
+      (P.run (layerExecWith C (fun q => pure (decide (q.Correct C))) inst cw st) s).toOuterMeasure
+        {r | r.1 ∈ G} := by
+  have hfinish (q : LineEquation I) (next : Bool → LayerState) (hf : (next false).ok = false)
+      (s' : P.State) :
+      (P.run (next <$> LineEquation.guardCheck C check q) s').toOuterMeasure {r | r.1 ∈ G} ≤
+        (P.run (next <$> (pure (decide (q.Correct C)) : WordOracleComp Unit Bool))
+          s').toOuterMeasure
+          {r | r.1 ∈ G} := by
+    have hno : next false ∉ G := fun h => Bool.noConfusion (hf.symm.trans (hG _ h))
+    simp only [LineEquation.guardCheck, Complexity.Prover.run_eq_runWith,
+      ProbOracleComp.runWith_map, ProbOracleComp.runWith_pure, PMF.toOuterMeasure_map_apply,
+      PMF.toOuterMeasure_pure_apply]
+    by_cases hgood : next (decide (q.Correct C)) ∈ G
+    · simpa [hgood, Complexity.Prover.run_eq_runWith] using
+        Probability.PMF.toOuterMeasure_le_one (P.run (check q) s')
+        ((Prod.map (fun ok => ok && decide (q.Correct C)) id) ⁻¹'
+          (Prod.map next id) ⁻¹' {r : LayerState × P.State | r.1 ∈ G})
+    · have hnone : ((Prod.map (fun ok => ok && decide (q.Correct C)) id) ⁻¹'
+          (Prod.map next id) ⁻¹' {r : LayerState × P.State | r.1 ∈ G}) = ∅ := by
+        ext ⟨b, u⟩
+        cases b <;> simp [hno, hgood]
+      rw [hnone]
+      simp [hgood]
+  simp only [Complexity.Prover.run, layerExecWith, ProbOracleComp.runWith_bind,
+    PMF.toOuterMeasure_bind_apply]
+  refine tsum_le_tsum fun a => mul_le_mul_of_nonneg_left ?_ zero_le
+  simp only [lineStepExecWith, ProbOracleComp.runWith_bind, PMF.toOuterMeasure_bind_apply]
+  refine tsum_le_tsum fun raw => mul_le_mul_of_nonneg_left ?_ zero_le
+  refine tsum_le_tsum fun t => mul_le_mul_of_nonneg_left ?_ zero_le
+  refine tsum_le_tsum fun ack => mul_le_mul_of_nonneg_left ?_ zero_le
+  exact hfinish _ _ (Bool.and_false _) _
 
 /-! ### Word-level bridge, exact simulation, soundness, and completeness -/
 
@@ -1505,6 +1550,36 @@ private noncomputable def runWordState {s : Spec} {S₁ S₂ : Type}
     (smp : PerChallenge ProbComp s) (x? : Option S₁) : WordOracleComp Unit (Option S₂) :=
   (fun out : Bool × Transcript s => if out.1 then x?.bind (V.outputOn · out.2) else none) <$>
     runWordRounds s codecs smp
+
+private theorem runWordState_sound {s : Spec} {A B : Type}
+    (V : Verifier OracleSpec.empty s A B) (codecs : RoundCodecs s)
+    {smp : PerChallenge ProbComp s} {δ : PerChallenge (fun _ => ℝ≥0∞) s}
+    (hclose : PerChallenge.CloseTo s V.samplers smp δ) {L : Set A} {K : Set B} {ε : ℝ≥0∞}
+    (hsound : V.Sound (oP := OracleSpec.empty) World.plain L K ε)
+    (a : Option A) (ha : ∀ x ∈ a, x ∉ L) (P : Complexity.Prover Unit) (st : P.State) :
+    (P.run (runWordState V codecs smp a) st).toOuterMeasure
+      {r | ∃ y ∈ K, r.1 = some y} ≤ ε + PerChallenge.sum s δ := by
+  classical
+  rw [Complexity.Prover.run_eq_runWith, runWordState, ProbOracleComp.runWith_map,
+    PMF.toOuterMeasure_map_apply]
+  cases a with
+  | none => simp
+  | some x =>
+    let wins (τ : Transcript s) : Bool := decide (∃ y ∈ K, V.outputOn x τ = some y)
+    let event : Set ((Bool × Transcript s) × P.State) :=
+      Set.ofPred fun ((ok, τ), _) => (ok && wins τ) = true
+    have hevent : (Prod.map (fun out : Bool × Transcript s =>
+        if out.1 then (some x).bind (V.outputOn · out.2) else none) id) ⁻¹'
+        {r : Option B × P.State | ∃ y ∈ K, r.1 = some y} = event := by
+      ext ⟨⟨ok, τ⟩, st'⟩
+      cases ok <;> simp [event, wins]
+    rw [hevent]
+    apply (closeTo_runWordRounds s codecs hclose P st).symm event |>.trans
+    apply add_le_add_left
+    apply (runWith_runWordRounds_le_optimalTypedStrategy s codecs V.samplers wins P st).trans
+    have h := hsound x (ha x rfl) Unit (pure (optimalTypedStrategy s codecs V.samplers wins))
+    rw [World.plain_eval_execute, pure_bind, PMF.toOuterMeasure_map_apply] at h
+    simpa only [wins, decide_eq_true_eq, Set.preimage_ofPred_eq, Execution.output] using h
 
 private theorem wordVerifierWith_eq_runWordState {s : Spec} {S₁ S₂ : Type}
     (V : Verifier OracleSpec.empty s S₁ S₂) (codecs : RoundCodecs s)
@@ -1738,31 +1813,45 @@ private theorem runWith_sumcheck_iterate {p coinWidth n : ℕ} [Fact p.Prime]
             simpa only [PMF.map_id, Prod.map_id] using
               runWith_sumcheckStep_eq P sc (hlen sc hsc) respond s'
 
-private theorem runWith_lineStep_eq {I : Type} {encI : I ↪ List Bool}
-    (F : UniformGKRFamily I encI) (inst : Instance I) [Fact inst.modulus.Prime]
-    (coinWidth i : ℕ) (hi : i < (F.circuit inst.index).depth)
-    (W : (Fin ((F.circuit inst.index).width i) → Bool) → ZMod inst.modulus)
+private theorem directLineCheck_correct {I : Type} {encI : I ↪ List Bool}
+    (F : UniformGKRFamily I encI) (q : LineEquation I)
+    (hi : q.layer < (F.circuit q.index).depth) (hp : 0 < q.modulus) :
+    directLineCheck F q = true ↔ q.Correct F.circuit := by
+  let : NeZero q.modulus := ⟨hp.ne'⟩
+  have hwire (g : Gate) := F.wiringMLE.eval_eq q.index q.modulus g q.layer hi q.point q.left q.right
+  simp only [directLineCheck, decide_eq_true_eq, LineEquation.Correct, hi, hp, true_and]
+  rw [← ZMod.natCast_eq_natCast_iff']
+  simp only [ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul, hwire, LayeredCircuit.combine]
+
+private theorem runWith_lineStep_eq {I : Type} (circuit : I → LayeredCircuit)
+    (check : LineEquation I → Bool)
+    (hcheck : ∀ q : LineEquation I, q.layer < (circuit q.index).depth → 0 < q.modulus →
+      (check q = true ↔ q.Correct circuit)) (inst : Instance I) [Fact inst.modulus.Prime]
+    (coinWidth i : ℕ) (hi : i < (circuit inst.index).depth)
+    (W : (Fin ((circuit inst.index).width i) → Bool) → ZMod inst.modulus)
     (st : LayerState) (hrem : st.remaining = i + 1) (sc : WordState)
-    (_ : sc.challenges.length = (F.circuit inst.index).sumcheckVars i)
     {State : Type} (respond : Unit × List Bool → StateT State PMF (List Bool)) (s : State) :
-    (ProbOracleComp.runWith respond (lineStepExec F inst coinWidth st sc) s).map
-        (Prod.map (LayerState.toClaim? (F.circuit inst.index) inst.modulus i) id) =
+    (ProbOracleComp.runWith respond
+      (lineStepExecWith circuit (fun q => pure (check q)) inst coinWidth st sc) s).map
+        (Prod.map (LayerState.toClaim? (circuit inst.index) inst.modulus i) id) =
       ProbOracleComp.runWith respond
-        (runWordState ((F.circuit inst.index).lineStep i W).verifier
-          (polyProverCodec inst.modulus ((F.circuit inst.index).width i),
+        (runWordState ((circuit inst.index).lineStep i W).verifier
+          (polyProverCodec inst.modulus ((circuit inst.index).width i),
             fieldChallengeCodec inst.modulus, ())
           (Nat.cast <$> sampleModNat coinWidth inst.modulus, ())
-          ((toSumcheckClaim? inst.modulus ((F.circuit inst.index).sumcheckVars i) sc).map
-            (fun c : Sumcheck.Claim (ZMod inst.modulus) ((F.circuit inst.index).sumcheckVars i) =>
-              (⟨vecOfList inst.modulus ((F.circuit inst.index).width (i + 1)) st.point, c⟩ :
-                SumcheckEnd (F.circuit inst.index) (ZMod inst.modulus) i))))
+          ((toSumcheckClaim? inst.modulus ((circuit inst.index).sumcheckVars i) sc).map
+            (fun c : Sumcheck.Claim (ZMod inst.modulus) ((circuit inst.index).sumcheckVars i) =>
+              (⟨vecOfList inst.modulus ((circuit inst.index).width (i + 1)) st.point, c⟩ :
+                SumcheckEnd (circuit inst.index) (ZMod inst.modulus) i))))
         s := by
-  let C := F.circuit inst.index
+  let C := circuit inst.index
   let p := inst.modulus
   have hp : 0 < p := Nat.Prime.pos Fact.out
-  change (ProbOracleComp.runWith respond (lineStepExec F inst coinWidth st sc) s).map
+  change (ProbOracleComp.runWith respond
+      (lineStepExecWith circuit (fun q => pure (check q)) inst coinWidth st sc) s).map
       (Prod.map (LayerState.toClaim? C p i) id) = _
-  simp only [lineStepExec, hrem, Nat.add_sub_cancel, runWordState, runWordRounds,
+  simp only [lineStepExecWith, map_pure, hrem, Nat.add_sub_cancel,
+    runWordState, runWordRounds,
     ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
     ProbOracleComp.runWith_sample, ProbComp.eval_map, PMF.map_bind, PMF.bind_map,
     ProbOracleComp.runWith_pure, Function.comp_def, Prod.map]
@@ -1787,13 +1876,6 @@ private theorem runWith_lineStep_eq {I : Type} {encI : I ↪ List Bool}
         ⟨vecOfList p (C.sumcheckVars i) sc.challenges, (sc.claim : ZMod p)⟩⟩
     have hy : xEnd.left = vecOfList p (C.width i) y := (vecOfList_take_castAdd sc.challenges).symm
     have hw : xEnd.right = vecOfList p (C.width i) w := (vecOfList_drop_natAdd sc.challenges).symm
-    have hwire : ∀ g : Gate,
-        ((F.evalWiring ⟨inst.index, g, i, p, st.point, y, w⟩ : ℕ) : ZMod p) =
-          eval (Sum.elim xEnd.point (Sum.elim xEnd.left xEnd.right))
-            (multilinearExtension (C.wiringPred (R := ZMod p) g i)) := by
-      intro g
-      rw [hy, hw]
-      exact F.wiringMLE.eval_eq inst.index p g i hi st.point y w
     have hq0 : q.eval 0 = ((evalCoeffListMod p 0 rs : ℕ) : ZMod p) := by
       rw [show (0 : ZMod p) = ((0 : ℕ) : ZMod p) by simp]
       exact eval_decodePoly (C.width i) _ 0
@@ -1801,53 +1883,50 @@ private theorem runWith_lineStep_eq {I : Type} {encI : I ↪ List Bool}
       rw [show (1 : ZMod p) = ((1 : ℕ) : ZMod p) by simp]
       exact eval_decodePoly (C.width i) _ 1
     have hdeg : q.natDegree ≤ C.width i := natDegree_decodePoly_le (C.width i) _
-    let rhs := (F.evalWiring ⟨inst.index, .add, i, p, st.point, y, w⟩ *
-        ((evalCoeffListMod p 0 rs + evalCoeffListMod p 1 rs) % p) +
-      F.evalWiring ⟨inst.index, .mul, i, p, st.point, y, w⟩ *
-        ((evalCoeffListMod p 0 rs * evalCoeffListMod p 1 rs) % p)) % p
-    have hcomb :
-        ((sc.claim : ZMod p) = C.combine i xEnd.point xEnd.left xEnd.right (q.eval 0) (q.eval 1)) ↔
-          sc.claim % p = rhs := by
-      have hrhsCast : (rhs : ZMod p) =
-          C.combine i xEnd.point xEnd.left xEnd.right (q.eval 0) (q.eval 1) := by
-        simp only [rhs, LayeredCircuit.combine, hwire .add, hwire .mul, hq0, hq1,
-          ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul]
-      rw [← hrhsCast, ZMod.natCast_eq_natCast_iff']
-      simp [rhs]
-    by_cases hline : sc.claim % p = rhs
-    · have ha : C.lineAccepts i xEnd q := ⟨hdeg, hcomb.mpr hline⟩
+    let data : LineEquation I := ⟨inst.index, i, p, st.point, y, w, sc.claim,
+      evalCoeffListMod p 0 rs, evalCoeffListMod p 1 rs⟩
+    have hcomb : check data = true ↔ C.lineAccepts i xEnd q := by
+      rw [hcheck data hi hp]
+      simp only [data, LineEquation.Correct, hi, hp, true_and, LayeredCircuit.lineAccepts,
+        hdeg, LayeredCircuit.combine, hq0, hq1, hy, hw]
+      with_unfolding_all rfl
+    by_cases hline : check data = true
+    · have ha := hcomb.mp hline
       rw [ite_eq_left ha]
       simp only [LayerState.toClaim?, Bool.true_and]
-      change (if decide (sc.claim % p = rhs) = true then
+      change (if check data = true then
           some (LayerClaim.ofPoint (vecOfList p (C.width i) (lineMod p (C.width i) y w t))
             ((evalCoeffListMod p t rs : ℕ) : ZMod p))
         else none) = some (C.lineClaim i xEnd q (t : ZMod p))
-      simp only [hline, decide_true, ↓reduceIte, LayeredCircuit.lineClaim]
+      simp only [hline, ↓reduceIte, LayeredCircuit.lineClaim]
       rw [vecOfList_lineMod, ← hy, ← hw, ← eval_decodePoly (C.width i) _ t]
-    · have ha : ¬ C.lineAccepts i xEnd q := fun h => hline (hcomb.mp h.2)
+    · have ha : ¬ C.lineAccepts i xEnd q := fun h => hline (hcomb.mpr h)
       rw [ite_eq_right ha]
       simp only [LayerState.toClaim?, Bool.true_and]
-      change (if decide (sc.claim % p = rhs) = true then
+      change (if check data = true then
           some (LayerClaim.ofPoint (vecOfList p (C.width i) (lineMod p (C.width i) y w t))
             ((evalCoeffListMod p t rs : ℕ) : ZMod p))
         else none) = none
-      simp only [hline, decide_false, Bool.false_eq_true, ↓reduceIte]
+      simp only [hline, Bool.false_eq_true, ↓reduceIte]
   · simp [hok, LayerState.toClaim?]
 
-private theorem runWith_layerExec_eq {I : Type} {encI : I ↪ List Bool}
-    (F : UniformGKRFamily I encI) (inst : Instance I) [Fact inst.modulus.Prime]
-    (coinWidth i : ℕ) (hi : i < (F.circuit inst.index).depth)
-    (x : (Fin ((F.circuit inst.index).width 0) → Bool) → ZMod inst.modulus)
+private theorem runWith_layerExec_eq {I : Type} (circuit : I → LayeredCircuit)
+    (check : LineEquation I → Bool)
+    (hcheck : ∀ q : LineEquation I, q.layer < (circuit q.index).depth → 0 < q.modulus →
+      (check q = true ↔ q.Correct circuit)) (inst : Instance I) [Fact inst.modulus.Prime]
+    (coinWidth i : ℕ) (hi : i < (circuit inst.index).depth)
+    (x : (Fin ((circuit inst.index).width 0) → Bool) → ZMod inst.modulus)
     (st : LayerState) (hrem : st.remaining = i + 1)
     {State : Type} (respond : Unit × List Bool → StateT State PMF (List Bool)) (s : State) :
-    (ProbOracleComp.runWith respond (layerExec F inst coinWidth st) s).map
-        (Prod.map (LayerState.toClaim? (F.circuit inst.index) inst.modulus i) id) =
+    (ProbOracleComp.runWith respond
+      (layerExecWith circuit (fun q => pure (check q)) inst coinWidth st) s).map
+        (Prod.map (LayerState.toClaim? (circuit inst.index) inst.modulus i) id) =
       ProbOracleComp.runWith respond
-        (runWordState ((F.circuit inst.index).layer x i).verifier
-          (layerCodecs (F.circuit inst.index) inst.modulus i)
-          (layerSamplersApprox (F.circuit inst.index) inst.modulus coinWidth i)
-          (st.toClaim? (F.circuit inst.index) inst.modulus (i + 1))) s := by
-  let C := F.circuit inst.index
+        (runWordState ((circuit inst.index).layer x i).verifier
+          (layerCodecs (circuit inst.index) inst.modulus i)
+          (layerSamplersApprox (circuit inst.index) inst.modulus coinWidth i)
+          (st.toClaim? (circuit inst.index) inst.modulus (i + 1))) s := by
+  let C := circuit inst.index
   let p := inst.modulus
   let W := C.value x i
   let z := vecOfList p (C.width (i + 1)) st.point
@@ -1855,16 +1934,18 @@ private theorem runWith_layerExec_eq {I : Type} {encI : I ↪ List Bool}
   have hLayerDef :
       (C.layer x i).verifier =
         (C.sumcheckStage i W).verifier.append (C.lineStep i W).verifier := rfl
-  change (ProbOracleComp.runWith respond (layerExec F inst coinWidth st) s).map
+  change (ProbOracleComp.runWith respond
+      (layerExecWith circuit (fun q => pure (check q)) inst coinWidth st) s).map
       (Prod.map (LayerState.toClaim? C p i) id) =
     ProbOracleComp.runWith respond
       (runWordState (C.layer x i).verifier (layerCodecs C p i) (layerSamplersApprox C p coinWidth i)
         (st.toClaim? C p (i + 1))) s
   rw [hLayerDef, layerCodecs, layerSamplersApprox, runWordState_append]
-  have hExec : layerExec F inst coinWidth st =
+  have hExec : layerExecWith circuit (fun q => pure (check q)) inst coinWidth st =
       OracleComp.iterate (C.sumcheckVars i) (sumcheckStep p coinWidth) sc₀ >>=
-        lineStepExec F inst coinWidth st := by
-    simp only [layerExec, hrem, Nat.add_sub_cancel, two_mul, LayeredCircuit.sumcheckVars]
+        lineStepExecWith circuit (fun q => pure (check q)) inst coinWidth st := by
+    simp only [layerExecWith, hrem, Nat.add_sub_cancel, two_mul,
+      LayeredCircuit.sumcheckVars]
     rfl
   rw [hExec]
   have hStart : st.toClaim? C p (i + 1) = (toSumcheckClaim? p 0 sc₀).map (Sigma.mk z) := by
@@ -1906,18 +1987,6 @@ private theorem runWith_layerExec_eq {I : Type} {encI : I ↪ List Bool}
         (C.sumcheckVars i) respond s
     rw [← hIter, PMF.map_comp]
     congr 1
-  have hlen :
-      ∀ sc ∈ OracleComp.support
-          (OracleComp.iterate (C.sumcheckVars i) (sumcheckStep p coinWidth) sc₀),
-        sc.challenges.length = C.sumcheckVars i := by
-    intro sc hsc
-    refine OracleComp.iterate_invariant (fun j x => x.challenges.length = j) rfl
-      (fun j _ _ hj next hnext => ?_) sc hsc
-    simp only [sumcheckStep, WordState.advance, OracleComp.mem_supportWith_bind_iff,
-      OracleComp.mem_supportWith_map_iff, OracleComp.supportWith_pure, Set.mem_singleton_iff,
-      ProbOracleComp.support_sample] at hnext
-    obtain ⟨raw, -, r, -, _, -, rfl⟩ := hnext
-    simp [hj]
   simpa only [Prod.map_id, PMF.map_id] using
     runWith_map_bind_eq respond
       (OracleComp.iterate (C.sumcheckVars i) (sumcheckStep p coinWidth) sc₀)
@@ -1928,14 +1997,14 @@ private theorem runWith_layerExec_eq {I : Type} {encI : I ↪ List Bool}
       (fun sc => (toSumcheckClaim? p (C.sumcheckVars i) sc).map
         (fun c : Sumcheck.Claim (ZMod p) (C.sumcheckVars i) =>
           (⟨z, c⟩ : SumcheckEnd C (ZMod p) i)))
-      (lineStepExec F inst coinWidth st)
+      (lineStepExecWith circuit (fun q => pure (check q)) inst coinWidth st)
       (runWordState (C.lineStep i W).verifier
         (polyProverCodec p (C.width i), fieldChallengeCodec p, ())
         (Nat.cast <$> sampleModNat coinWidth p, ()))
       (LayerState.toClaim? C p i) id s hStage
-      fun sc hsc s' => by
+      fun sc _ s' => by
         simpa only [PMF.map_id, Prod.map_id] using
-          runWith_lineStep_eq F inst coinWidth i hi W st hrem sc (hlen sc hsc) respond s'
+          runWith_lineStep_eq circuit check hcheck inst coinWidth i hi W st hrem sc respond s'
 
 private noncomputable def LayerState.toInput? {I : Type} {encI : I ↪ List Bool}
     (F : UniformGKRFamily I encI) (inst : Instance I) [Fact inst.modulus.Prime]
@@ -1986,14 +2055,7 @@ private theorem runWith_descend_eq {I : Type} {encI : I ↪ List Bool}
       have hNextRem : ∀ next ∈ OracleComp.support (layerExec F inst coinWidth st),
           next.remaining = m := by
         intro next hnext
-        simp only [layerExec, OracleComp.mem_supportWith_bind_iff] at hnext
-        obtain ⟨sc, -, hline⟩ := hnext
-        simp only [lineStepExec, OracleComp.mem_supportWith_bind_iff,
-          OracleComp.mem_supportWith_map_iff, OracleComp.supportWith_pure, Set.mem_singleton_iff,
-          ProbOracleComp.support_sample] at hline
-        obtain ⟨raw, -, t, -, _, -, rfl⟩ := hline
-        dsimp only
-        omega
+        rw [remaining_of_mem_layerExecWith _ _ _ _ _ _ hnext, hrem, Nat.add_sub_cancel]
       simpa only [Prod.map_id, PMF.map_id] using
         runWith_map_bind_eq respond
           (layerExec F inst coinWidth st)
@@ -2007,11 +2069,64 @@ private theorem runWith_descend_eq {I : Type} {encI : I ↪ List Bool}
             (descendCodecs (F.circuit inst.index) inst.modulus m)
             (descendSamplersApprox (F.circuit inst.index) inst.modulus coinWidth m))
           (LayerState.toInput? F inst x) id s
-          (runWith_layerExec_eq F inst coinWidth m (by omega) x st hrem respond s)
+          (runWith_layerExec_eq F.circuit (directLineCheck F) (directLineCheck_correct F)
+            inst coinWidth m (by omega) x st hrem respond s)
           fun next hnext s' => by
             simpa only [Prod.map_id, PMF.map_id] using
               runWith_descend_eq F inst coinWidth x m (by omega) next
                 (hNextRem next hnext) respond s'
+
+private theorem runWith_outputPrefix {State : Type} (C : LayeredCircuit) (p cw : ℕ) [Fact p.Prime]
+    (claimedOutput : List ℕ) (respond : Unit × List Bool → StateT State PMF (List Bool))
+    (s : State) :
+      (ProbOracleComp.runWith respond (outputPrefix C p cw claimedOutput) s).map
+          (Prod.map (LayerState.toClaim? C p C.depth) id) =
+        ProbOracleComp.runWith respond
+          (runWordState (C.outputStep (F := ZMod p)).verifier
+            (vecChallengeCodec p (C.width C.depth), ())
+            (OracleComp.replicateFin (C.width C.depth) (Nat.cast <$> sampleModNat cw p), ())
+            (some (tableFn p (C.width C.depth) claimedOutput))) s := by
+  dsimp only [outputPrefix]
+  rw [← OracleComp.map_ofFn_replicateFin]
+  simp only [runWordState, runWordRounds, ProbOracleComp.runWith_bind,
+    ProbOracleComp.runWith_sample, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
+    ProbOracleComp.runWith_pure, PMF.map_bind, PMF.bind_map, ProbComp.eval_map,
+    ProbComp.eval_replicateFin_map_coords, Function.comp_def, Prod.map]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun u hu => ?_
+  have huLt : ∀ j : Fin (C.width C.depth), u j < p := fun j => by
+    have hj := (ProbComp.mem_support_replicateFin_iff _ _ _).mp hu j
+    rw [sampleModNat, ProbComp.eval_map, PMF.mem_support_map_iff] at hj
+    obtain ⟨y, _, hy⟩ := hj
+    rw [← hy]
+    exact Nat.mod_lt _ (Nat.Prime.pos Fact.out)
+  have henc :
+      (vecChallengeCodec p (C.width C.depth)).encode (fun j => (u j : ZMod p)) =
+        encNatList (List.ofFn u) := by
+    simp only [vecChallengeCodec]
+    congr 1
+    refine List.ext_getElem (by simp) fun j hj _ => ?_
+    have hj' : j < C.width C.depth := by simpa using hj
+    simp only [List.getElem_ofFn, ZMod.val_natCast_of_lt (huLt ⟨j, hj'⟩)]
+  rw [henc]
+  congr 1 with ⟨_, s₁⟩ : 1
+  simp only [PMF.pure_map, Prod.map, id_eq]
+  congr 1
+  simp only [LayerState.toClaim?, ↓reduceIte, Option.bind_some,
+    LayeredCircuit.outputStep_outputOn, LayerClaim.ofPoint]
+  have hvec : vecOfList p (C.width C.depth) (List.ofFn u) = fun j => (u j : ZMod p) := by
+    funext j
+    simp [vecOfList, List.getD_eq_getElem?_getD]
+  rw [hvec]
+  simp [natCast_evalTableMLEMod, hvec]
+
+private theorem remaining_of_mem_outputPrefix (C : LayeredCircuit) (p cw : ℕ) (vals : List ℕ)
+    (init : LayerState) (hinit : init ∈ OracleComp.support (outputPrefix C p cw vals)) :
+    init.remaining = C.depth := by
+  simp only [outputPrefix, OracleComp.mem_supportWith_bind_iff,
+    OracleComp.mem_supportWith_map_iff, OracleComp.supportWith_pure, Set.mem_singleton_iff,
+    ProbOracleComp.support_sample] at hinit
+  obtain ⟨r, -, _, -, _, -, rfl⟩ := hinit
+  rfl
 
 private theorem runWith_verifier_eq_wordVerifierWith {I : Type} {encI : I ↪ List Bool}
     (F : UniformGKRFamily I encI) (inst : Instance I) [Fact inst.modulus.Prime]
@@ -2032,100 +2147,31 @@ private theorem runWith_verifier_eq_wordVerifierWith {I : Type} {encI : I ↪ Li
   let cw := coinBits p (challengeCount C)
   let x := tableFn p (C.width 0) inst.input
   let D := tableFn p (C.width C.depth) inst.claimedOutput
-  have hp : 0 < p := Nat.Prime.pos Fact.out
   have hProtoV :
       (C.protocol x).verifier =
         (C.outputStep (F := ZMod p)).verifier.append (C.descend x C.depth).verifier := rfl
   rw [wordVerifierWith_eq_runWordState, hProtoV, gkrCodecs, gkrSamplers, runWordState_append,
     ProbOracleComp.runWith_map]
-  have hVerDef : F.verifier inst = (do
-      let r ← ProbOracleComp.sample
-        (OracleComp.replicate (C.width C.depth) (sampleModNat cw p))
-      let _ ← List.take 0 <$> ProbOracleComp.query ((), encNatList r)
-      let init : LayerState :=
-        ⟨C.depth, r, evalTableMLEMod p (C.width C.depth) inst.claimedOutput r, true⟩
-      let final ← OracleComp.iterate C.depth (layerExec F inst cw) init
-      return final.ok && decide
-        (evalTableMLEMod p (C.width 0) inst.input final.point = final.value % p)) := by
-    simp [UniformGKRFamily.verifier, hmin, C, p, cw]
-  let prefixL : WordOracleComp Unit LayerState := do
-    let r ← ProbOracleComp.sample (OracleComp.replicate (C.width C.depth) (sampleModNat cw p))
-    let _ ← List.take 0 <$> ProbOracleComp.query ((), encNatList r)
-    pure ⟨C.depth, r, evalTableMLEMod p (C.width C.depth) inst.claimedOutput r, true⟩
+  let prefixL := outputPrefix C p cw inst.claimedOutput
   have hLHS : F.verifier inst =
       prefixL >>= fun init =>
         (fun final : LayerState => final.ok && decide
           (evalTableMLEMod p (C.width 0) inst.input final.point = final.value % p)) <$>
           OracleComp.iterate C.depth (layerExec F inst cw) init := by
-    rw [hVerDef]
-    simp only [prefixL, bind_assoc, map_eq_pure_bind, pure_bind]
+    simp only [UniformGKRFamily.verifier, verifierWithLineCheck, hmin, decide_true, ↓reduceIte,
+      prefixL, C, p, cw, map_eq_pure_bind]
   rw [hLHS]
-  have hPrefixEq :
-      (ProbOracleComp.runWith respond prefixL s).map
-          (Prod.map (LayerState.toClaim? C p C.depth) id) =
-        ProbOracleComp.runWith respond
-          (runWordState (C.outputStep (F := ZMod p)).verifier
-            (vecChallengeCodec p (C.width C.depth), ())
-            (OracleComp.replicateFin (C.width C.depth) (Nat.cast <$> sampleModNat cw p), ())
-            (some D)) s := by
-    dsimp only [prefixL]
-    rw [← OracleComp.map_ofFn_replicateFin]
-    simp only [runWordState, runWordRounds, ProbOracleComp.runWith_bind,
-      ProbOracleComp.runWith_sample, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-      ProbOracleComp.runWith_pure, PMF.map_bind, PMF.bind_map, ProbComp.eval_map,
-      ProbComp.eval_replicateFin_map_coords, Function.comp_def, Prod.map]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun u hu => ?_
-    have huLt : ∀ j : Fin (C.width C.depth), u j < p := fun j => by
-      have hj := (ProbComp.mem_support_replicateFin_iff _ _ _).mp hu j
-      rw [sampleModNat, ProbComp.eval_map, PMF.mem_support_map_iff] at hj
-      obtain ⟨y, _, hy⟩ := hj
-      rw [← hy]
-      exact Nat.mod_lt _ hp
-    have henc :
-        (vecChallengeCodec p (C.width C.depth)).encode (fun j => (u j : ZMod p)) =
-          encNatList (List.ofFn u) := by
-      simp only [vecChallengeCodec]
-      congr 1
-      refine List.ext_getElem (by simp) fun j hj _ => ?_
-      have hj' : j < C.width C.depth := by simpa using hj
-      simp only [List.getElem_ofFn, ZMod.val_natCast_of_lt (huLt ⟨j, hj'⟩)]
-    rw [henc]
-    congr 1 with ⟨_, s₁⟩ : 1
-    simp only [PMF.pure_map, Prod.map, id_eq]
-    congr 1
-    simp only [LayerState.toClaim?, ↓reduceIte, Option.bind_some,
-      LayeredCircuit.outputStep_outputOn, LayerClaim.ofPoint]
-    have hvec : vecOfList p (C.width C.depth) (List.ofFn u) = fun j => (u j : ZMod p) := by
-      funext j
-      simp [vecOfList, List.getD_eq_getElem?_getD]
-    rw [hvec]
-    simp [D, natCast_evalTableMLEMod, hvec]
-  have hPrefixRem : ∀ init ∈ OracleComp.support prefixL, init.remaining = C.depth := by
-    intro init hinit
-    simp only [prefixL, OracleComp.mem_supportWith_bind_iff,
-      OracleComp.mem_supportWith_map_iff, OracleComp.supportWith_pure, Set.mem_singleton_iff,
-      ProbOracleComp.support_sample] at hinit
-    obtain ⟨r, -, _, -, _, -, rfl⟩ := hinit
-    rfl
+  have hPrefixEq := runWith_outputPrefix C p cw inst.claimedOutput respond s
+  have hPrefixRem := remaining_of_mem_outputPrefix C p cw inst.claimedOutput
   have hOutEq : ∀ final : LayerState,
       (final.ok &&
         decide (evalTableMLEMod p (C.width 0) inst.input final.point = final.value % p)) =
         (LayerState.toInput? F inst x final).isSome := by
     intro final
-    have hLlt : evalTableMLEMod p (C.width 0) inst.input final.point < p :=
-      evalTableMLEMod_lt hp _ _ _
     by_cases hok : final.ok
-    · have hEqIff :
-          (evalTableMLEMod p (C.width 0) inst.input final.point = final.value % p) ↔
-            eval (vecOfList p (C.width 0) final.point) (multilinearExtension x) =
-              (final.value : ZMod p) := by
-        rw [← natCast_evalTableMLEMod]
-        constructor
-        · intro h
-          rw [h, ZMod.natCast_mod]
-        · intro h
-          have hmod := (ZMod.natCast_eq_natCast_iff' _ _ _).mp h
-          simpa only [Nat.ModEq, Nat.mod_eq_of_lt hLlt, Nat.mod_mod] using hmod
+    · have hEqIff := evalTableMLEMod_eq_mod_iff p (C.width 0) inst.input final.point final.value
+      change _ ↔ eval (vecOfList p (C.width 0) final.point) (multilinearExtension x) =
+        (final.value : ZMod p) at hEqIff
       dsimp only [C, p] at hEqIff
       by_cases hcmp : evalTableMLEMod p (C.width 0) inst.input final.point = final.value % p
       · simp only [LayerState.toInput?, LayerState.toClaim?, hok, ↓reduceIte, Option.bind_some,
@@ -2279,6 +2325,24 @@ private theorem closeTo_sumcheckSamplers {p cw : ℕ} [Fact p.Prime] :
       rw [ProbComp.eval_uniform, ProbComp.eval_map]
       exact (closeTo_of_dist_le_ofReal (ProbComp.dist_map_natCast_eval_sampleModNat_le cw p)).symm
 
+private theorem closeTo_layerSamplers (C : LayeredCircuit) {p cw : ℕ} [Fact p.Prime]
+    (x : (Fin (C.width 0) → Bool) → ZMod p) (m : ℕ) :
+    PerChallenge.CloseTo (C.layerSpec (F := ZMod p) m) (C.layer x m).verifier.samplers
+      (layerSamplersApprox C p cw m)
+      (layerCloseErrors C p (ENNReal.ofReal ((p : ℝ) / 2 ^ cw)) m) := by
+  change PerChallenge.CloseTo
+    (iterSpec (fun _ => Sumcheck.roundSpec (ZMod p)) (C.sumcheckVars m) ++
+      Sumcheck.roundSpec (ZMod p))
+    (PerChallenge.append _ _ (LayeredCircuit.sumcheckSamplers (C.sumcheckVars m))
+      (ProbComp.uniform (ZMod p), ()))
+    (PerChallenge.append _ _ (sumcheckSamplersApprox p cw (C.sumcheckVars m))
+      (Nat.cast <$> sampleModNat cw p, ()))
+    (PerChallenge.append _ _ (sumcheckCloseErrors p _ (C.sumcheckVars m))
+      (ENNReal.ofReal ((p : ℝ) / 2 ^ cw), ()))
+  refine closeTo_perChallenge_append (closeTo_sumcheckSamplers (C.sumcheckVars m)) ⟨?_, trivial⟩
+  rw [ProbComp.eval_uniform, ProbComp.eval_map]
+  exact (closeTo_of_dist_le_ofReal (ProbComp.dist_map_natCast_eval_sampleModNat_le cw p)).symm
+
 private theorem closeTo_descendSamplers (C : LayeredCircuit) {p cw : ℕ} [Fact p.Prime]
     (x : (Fin (C.width 0) → Bool) → ZMod p) :
     ∀ m, PerChallenge.CloseTo (C.descendSpec (F := ZMod p) m)
@@ -2294,19 +2358,201 @@ private theorem closeTo_descendSamplers (C : LayeredCircuit) {p cw : ℕ} [Fact 
           (layerSamplersApprox C p cw m) (descendSamplersApprox C p cw m))
         (PerChallenge.append (C.layerSpec (F := ZMod p) m) (C.descendSpec (F := ZMod p) m)
           (layerCloseErrors C p _ m) (descendCloseErrors C p _ m))
-      refine closeTo_perChallenge_append ?_ (closeTo_descendSamplers C x m)
-      change PerChallenge.CloseTo
-        (iterSpec (fun _ => Sumcheck.roundSpec (ZMod p)) (C.sumcheckVars m) ++
-          Sumcheck.roundSpec (ZMod p))
-        (PerChallenge.append _ _ (LayeredCircuit.sumcheckSamplers (C.sumcheckVars m))
-          (ProbComp.uniform (ZMod p), ()))
-        (PerChallenge.append _ _ (sumcheckSamplersApprox p cw (C.sumcheckVars m))
-          (Nat.cast <$> sampleModNat cw p, ()))
-        (PerChallenge.append _ _ (sumcheckCloseErrors p _ (C.sumcheckVars m))
-          (ENNReal.ofReal ((p : ℝ) / 2 ^ cw), ()))
-      refine closeTo_perChallenge_append (closeTo_sumcheckSamplers (C.sumcheckVars m)) ⟨?_, trivial⟩
-      rw [ProbComp.eval_uniform, ProbComp.eval_map]
-      exact (closeTo_of_dist_le_ofReal (ProbComp.dist_map_natCast_eval_sampleModNat_le cw p)).symm
+      exact closeTo_perChallenge_append (closeTo_layerSamplers C x m)
+        (closeTo_descendSamplers C x m)
+
+private def LayerState.trueClaim (C : LayeredCircuit) (p : ℕ) [Fact p.Prime]
+    (x : (Fin (C.width 0) → Bool) → ZMod p) (i : ℕ) (st : LayerState) : Prop :=
+  ∃ y ∈ C.layerLang i (C.value x i), st.toClaim? C p i = some y
+
+open Classical in
+private theorem guarded_layer_sound {I : Type} (circuit : I → LayeredCircuit)
+    (check : LineEquation I → WordOracleComp Unit Bool) (inst : Instance I)
+    [Fact inst.modulus.Prime]
+    (cw i : ℕ) (hi : i < (circuit inst.index).depth)
+    (x : (Fin ((circuit inst.index).width 0) → Bool) → ZMod inst.modulus)
+    (st : LayerState) (hrem : st.remaining = i + 1)
+    (hbad : ¬ st.trueClaim (circuit inst.index) inst.modulus x (i + 1))
+    (P : Complexity.Prover Unit) (s : P.State) :
+    let C := circuit inst.index
+    let ε := ENNReal.ofReal ((inst.modulus : ℝ) / 2 ^ cw)
+    (P.run (layerExecWith circuit (LineEquation.guardCheck circuit check) inst cw st)
+      s).toOuterMeasure
+      {r | r.1.trueClaim C inst.modulus x i} ≤
+      PerChallenge.sum (C.layerSpec (F := ZMod inst.modulus) i) (C.layerError i) +
+        PerChallenge.sum _ (layerCloseErrors C inst.modulus ε i) := by
+  let C := circuit inst.index
+  let exactCheck (q : LineEquation I) := decide (q.Correct circuit)
+  let G : Set LayerState := {r | r.trueClaim C inst.modulus x i}
+  have hok (r : LayerState) (hr : r ∈ G) : r.ok = true := by
+    obtain ⟨y, _, hy⟩ := hr
+    by_contra! h
+    simp [LayerState.toClaim?, h] at hy
+  refine (guarded_layer_le_exact circuit check inst cw st P s G hok).trans ?_
+  have hsim := runWith_layerExec_eq circuit exactCheck (fun q _ _ => decide_eq_true_iff)
+    inst cw i hi x st hrem P.respond s
+  have hevent := congrArg (fun μ => μ.toOuterMeasure
+    {r | ∃ y ∈ C.layerLang i (C.value x i), r.1 = some y}) hsim
+  rw [PMF.toOuterMeasure_map_apply] at hevent
+  refine hevent.le.trans ?_
+  exact runWordState_sound _ _ (closeTo_layerSamplers C x i) (C.layer_rbrSound x i).sound _
+    (fun y hy hK => hbad ⟨y, hK, hy⟩) P s
+
+private theorem guarded_descend_sound {I : Type} (circuit : I → LayeredCircuit)
+    (check : LineEquation I → WordOracleComp Unit Bool) (inst : Instance I)
+    [Fact inst.modulus.Prime]
+    (cw : ℕ) (x : (Fin ((circuit inst.index).width 0) → Bool) → ZMod inst.modulus)
+    (P : Complexity.Prover Unit) (m : ℕ) (hm : m ≤ (circuit inst.index).depth)
+    (st : LayerState) (hrem : st.remaining = m)
+    (hbad : ¬ st.trueClaim (circuit inst.index) inst.modulus x m) (s : P.State) :
+    let C := circuit inst.index
+    let p := inst.modulus
+    let ε := ENNReal.ofReal ((p : ℝ) / 2 ^ cw)
+    (P.run (OracleComp.iterate m
+      (layerExecWith circuit (LineEquation.guardCheck circuit check) inst cw) st) s).toOuterMeasure
+        {r | r.1.trueClaim C p x 0} ≤
+      PerChallenge.sum _ (C.descendError (F := ZMod p) m) +
+        PerChallenge.sum _ (descendCloseErrors C p ε m) := by
+  let C := circuit inst.index
+  let p := inst.modulus
+  let ε := ENNReal.ofReal ((p : ℝ) / 2 ^ cw)
+  induction m generalizing st s with
+  | zero =>
+    simp [OracleComp.iterate_zero, Complexity.Prover.run_pure, PMF.toOuterMeasure_pure_apply, hbad]
+  | succ m ih =>
+    let layer := layerExecWith circuit (LineEquation.guardCheck circuit check) inst cw
+    let G : Set (LayerState × P.State) := {a | a.1.trueClaim C p x m}
+    let K : Set (LayerState × P.State) := {a | a.1.trueClaim C p x 0}
+    let nextError := PerChallenge.sum _ (C.layerError (F := ZMod p) m) +
+      PerChallenge.sum _ (layerCloseErrors C p ε m)
+    let tailError := PerChallenge.sum _ (C.descendError (F := ZMod p) m) +
+      PerChallenge.sum _ (descendCloseErrors C p ε m)
+    have hb : (P.run (layer st) s).toOuterMeasure G ≤ nextError :=
+      guarded_layer_sound circuit check inst cw m hm x st hrem hbad P s
+    dsimp only
+    rw [OracleComp.iterate_succ_bind, Complexity.Prover.run_eq_runWith, ProbOracleComp.runWith_bind]
+    refine (Probability.PMF.toOuterMeasure_bind_le_add (P.run (layer st) s)
+      (fun a => P.run (OracleComp.iterate m layer a.1) a.2) G K tailError ?_).trans ?_
+    · intro a ha hag
+      have hr := remaining_of_mem_layerExecWith _ _ _ _ _ _ (ProbOracleComp.mem_support_of_mem
+        P.respond ha)
+      exact ih (by omega) a.1 (by omega) hag a.2
+    · refine (add_le_add_left hb _).trans_eq ?_
+      change nextError + tailError =
+        PerChallenge.sum _ (PerChallenge.append _ _ (C.layerError (F := ZMod p) m)
+          (C.descendError m)) + PerChallenge.sum _ (PerChallenge.append _ _
+            (layerCloseErrors C p ε m) (descendCloseErrors C p ε m))
+      rw [PerChallenge.sum_append, PerChallenge.sum_append]
+      dsimp only [nextError, tailError]
+      simp only [add_assoc, add_left_comm, add_comm]
+
+private theorem final_test_true_iff (C : LayeredCircuit) (p : ℕ) [Fact p.Prime] (xs : List ℕ)
+    (st : LayerState) :
+    (st.ok && decide (evalTableMLEMod p (C.width 0) xs st.point = st.value % p)) = true ↔
+      st.trueClaim C p (tableFn p (C.width 0) xs) 0 := by
+  have hEq := evalTableMLEMod_eq_mod_iff p (C.width 0) xs st.point st.value
+  by_cases hok : st.ok
+  · simp [LayerState.trueClaim, LayerState.toClaim?, hok, LayeredCircuit.layerLang,
+      LayeredCircuit.value, LayerClaim.ofPoint, LayerClaim.value, LayerClaim.point, hEq]
+  · simp [LayerState.trueClaim, LayerState.toClaim?, hok]
+
+private theorem closeTo_outputSamplers (C : LayeredCircuit) (p cw : ℕ) [Fact p.Prime] :
+    PerChallenge.CloseTo (C.outputSpec (F := ZMod p)) (C.outputStep (F := ZMod p)).verifier.samplers
+      (OracleComp.replicateFin (C.width C.depth) (Nat.cast <$> sampleModNat cw p), ())
+      ((C.width C.depth : ℝ≥0∞) * ENNReal.ofReal ((p : ℝ) / 2 ^ cw), ()) := by
+  refine ⟨?_, trivial⟩
+  rw [ProbComp.eval_uniform]
+  simpa only [ENNReal.ofReal_mul (Nat.cast_nonneg _), ENNReal.ofReal_natCast] using
+    (closeTo_of_dist_le_ofReal (dist_replicateFin_sampleModNat_le (C.width C.depth) cw p)).symm
+
+private theorem guarded_verifier_sound {I : Type} (circuit : I → LayeredCircuit)
+    (check : LineEquation I → WordOracleComp Unit Bool) (inst : Instance I)
+    [Fact inst.modulus.Prime]
+    (hmin : minModulus (circuit inst.index) ≤ inst.modulus)
+    (hbad : ¬ inst.CorrectOutputFor circuit) (P : Complexity.Prover Unit) :
+    acceptProb (verifierWithLineCheck circuit (LineEquation.guardCheck circuit check) inst) P ≤
+      (layerCost (circuit inst.index) : ℝ≥0∞) / inst.modulus := by
+  let C := circuit inst.index
+  let p := inst.modulus
+  let cw := coinBits p (challengeCount C)
+  let ε : ℝ≥0∞ := ENNReal.ofReal ((p : ℝ) / 2 ^ cw)
+  let x := tableFn p (C.width 0) inst.input
+  let D := tableFn p (C.width C.depth) inst.claimedOutput
+  let outputPart := outputPrefix C p cw inst.claimedOutput
+  let layer := layerExecWith circuit (LineEquation.guardCheck circuit check) inst cw
+  let good (i : ℕ) : Set (LayerState × P.State) := {a | a.1.trueClaim C p x i}
+  let terminal (st : LayerState) := st.ok && decide
+    (evalTableMLEMod p (C.width 0) inst.input st.point = st.value % p)
+  let tailError := PerChallenge.sum _ (C.descendError (F := ZMod p) C.depth) +
+    PerChallenge.sum _ (descendCloseErrors C p ε C.depth)
+  have hprog : verifierWithLineCheck circuit (LineEquation.guardCheck circuit check) inst =
+      outputPart >>= fun st => terminal <$> OracleComp.iterate C.depth layer st := by
+    simp only [verifierWithLineCheck, hmin, decide_true, ↓reduceIte, outputPart, terminal,
+      map_eq_pure_bind, C, p, cw, layer]
+  have hinit : (P.run outputPart P.init).toOuterMeasure (good C.depth) ≤
+      (C.width C.depth : ℝ≥0∞) / Fintype.card (ZMod p) + (C.width C.depth : ℝ≥0∞) * ε := by
+    have hclose := closeTo_outputSamplers C p cw
+    have hs := runWordState_sound _ (vecChallengeCodec p (C.width C.depth), ()) hclose
+      (C.outputStep_rbrSound x).sound (some D) (by
+        intro y hy
+        obtain rfl : y = D := (Option.some.inj hy).symm
+        exact hbad) P P.init
+    have heq := congrArg (fun μ => μ.toOuterMeasure
+      {r | ∃ y ∈ C.layerLang C.depth (C.value x C.depth), r.1 = some y})
+      (runWith_outputPrefix C p cw inst.claimedOutput P.respond P.init)
+    rw [PMF.toOuterMeasure_map_apply] at heq
+    refine heq.le.trans ?_
+    simpa only [D, Complexity.Prover.run_eq_runWith, PerChallenge.sum, add_zero] using hs
+  have hdesc : (P.run (verifierWithLineCheck circuit (LineEquation.guardCheck circuit check) inst)
+      P.init).toOuterMeasure {a | a.1 = true} ≤
+      ((P.run outputPart P.init).toOuterMeasure (good C.depth)) + tailError := by
+    rw [hprog, Complexity.Prover.run_eq_runWith, ProbOracleComp.runWith_bind]
+    apply Probability.PMF.toOuterMeasure_bind_le_add _ _ (good C.depth) _ tailError
+    intro a ha hag
+    have hr := remaining_of_mem_outputPrefix C p cw inst.claimedOutput a.1
+      (ProbOracleComp.mem_support_of_mem P.respond ha)
+    rw [ProbOracleComp.runWith_map, PMF.toOuterMeasure_map_apply]
+    convert guarded_descend_sound circuit check inst cw x P C.depth le_rfl a.1 hr hag a.2 using 1
+    congr 1
+    ext r
+    exact final_test_true_iff C p inst.input r.1
+  rw [acceptProb, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
+  refine hdesc.trans ((add_le_add_left hinit _).trans ?_)
+  have hsum := sum_gkrCloseErrors_le C p
+  change PerChallenge.sum _ (PerChallenge.append _ _ _
+    (descendCloseErrors C p ε C.depth)) ≤ _ at hsum
+  rw [PerChallenge.sum_append] at hsum
+  simp only [PerChallenge.sum, add_zero] at hsum
+  have halg : (C.width C.depth : ℝ≥0∞) / Fintype.card (ZMod p) +
+      PerChallenge.sum _ (C.descendError (F := ZMod p) C.depth) =
+        ((C.width C.depth + ∑ i ∈ Finset.range C.depth, 5 * C.width i : ℕ) : ℝ≥0∞) / p := by
+    simpa only [ZMod.card] using C.outputError_add_sum_descendError (F := ZMod p)
+  dsimp only [tailError]
+  rw [add_add_add_comm, halg]
+  refine (add_le_add_right hsum _).trans_eq ?_
+  rw [← ENNReal.add_div, add_comm, ← Nat.cast_one (R := ℝ≥0∞), ← Nat.cast_add,
+    ← Nat.add_assoc, ← layerCost_eq_finset]
+
+/-- Soundness of the word GKR loop with delegated wiring checks against an arbitrary stateful
+prover. On an incorrect output, the algebraic reductions and finite-coin sampling contribute
+`layerCost / modulus`. Amplified line checks cost at most a further `1 / 100` in total. -/
+theorem acceptProb_verifierWithLineCheck_sound {I : Type} (circuit : I → LayeredCircuit)
+    (check : LineEquation I → WordOracleComp Unit Bool)
+    (hsound : ∀ q, ¬ q.Correct circuit → ∀ P, acceptProb (check q) P ≤
+      (100 * max 1 ((circuit q.index).depth) : ℝ≥0∞)⁻¹)
+    (inst : Instance I) (hp : Nat.Prime inst.modulus)
+    (hbad : ¬ inst.CorrectOutputFor circuit) (P : Complexity.Prover Unit) :
+    acceptProb (verifierWithLineCheck circuit check inst) P ≤
+      (layerCost (circuit inst.index) : ℝ≥0∞) / inst.modulus + 1 / 100 := by
+  by_cases hmin : minModulus (circuit inst.index) ≤ inst.modulus
+  · have : Fact inst.modulus.Prime := ⟨hp⟩
+    exact (acceptProb_verifierWithLineCheck_le_guarded circuit check hsound inst P).trans
+      (add_le_add_left (guarded_verifier_sound circuit check inst hmin hbad P) _)
+  · have hzero : acceptProb (verifierWithLineCheck circuit check inst) P = 0 := by
+      apply Complexity.acceptProb_eq_zero P
+      simp [verifierWithLineCheck, hmin, Complexity.Prover.run_pure]
+    rw [hzero]
+    exact zero_le
 
 private theorem closeTo_gkrSamplers (C : LayeredCircuit) {p cw : ℕ} [Fact p.Prime]
     (x : (Fin (C.width 0) → Bool) → ZMod p) :
@@ -2318,22 +2564,18 @@ private theorem closeTo_gkrSamplers (C : LayeredCircuit) {p cw : ℕ} [Fact p.Pr
     (PerChallenge.append (C.outputSpec (F := ZMod p)) (C.descendSpec (F := ZMod p) C.depth)
       (ProbComp.uniform _, ()) (C.descend x C.depth).verifier.samplers)
     (gkrSamplers C p cw) (gkrCloseErrors C p cw)
-  refine closeTo_perChallenge_append ⟨?_, trivial⟩ (closeTo_descendSamplers C x C.depth)
-  rw [ProbComp.eval_uniform]
-  simpa only [ENNReal.ofReal_mul (Nat.cast_nonneg _), ENNReal.ofReal_natCast] using
-    (closeTo_of_dist_le_ofReal (dist_replicateFin_sampleModNat_le (C.width C.depth) cw p)).symm
+  exact closeTo_perChallenge_append (closeTo_outputSamplers C p cw)
+    (closeTo_descendSamplers C x C.depth)
 
 /-- A verifier-side, efficient-wiring-MLE (`HasPolyTimeWiringMLE`) step toward
 [Goldwasser, Kalai, Rothblum][GoldwasserKalaiRothblum2015] Theorem 1.1 (§3; see also
 [Thaler, §4.6][Thaler2022] — locator not re-verified against primary PDF): whenever `inst.modulus`
 is prime and the claimed output disagrees with `C.output` on the input table, every stateful
 randomized word prover `P : Cslib.Complexity.Prover Unit` is accepted by `F.verifier inst` with
-probability at most `(1 + width depth + ∑ i < depth, 5 * width i) / inst.modulus` (general
-`IsLogSpaceUniform` wiring compilation without `HasPolyTimeWiringMLE` and `poly(S)` prover runtime
-remain open on `#892`). -/
+probability at most `(1 + width depth + ∑ i < depth, 5 * width i) / inst.modulus`. -/
 theorem UniformGKRFamily.acceptProb_verifier_sound {I : Type} {encI : I ↪ List Bool}
     (F : UniformGKRFamily I encI) (inst : Instance I) (hp : Nat.Prime inst.modulus)
-    (hbad : ¬ inst.CorrectOutput F) (P : Cslib.Complexity.Prover Unit) :
+    (hbad : ¬ inst.CorrectOutputFor F.circuit) (P : Cslib.Complexity.Prover Unit) :
     Complexity.acceptProb (F.verifier inst) P ≤
       (layerCost (F.circuit inst.index) : ℝ≥0∞) / inst.modulus := by
   let C := F.circuit inst.index
@@ -2344,7 +2586,7 @@ theorem UniformGKRFamily.acceptProb_verifier_sound {I : Type} {encI : I ↪ List
     let x := tableFn p (C.width 0) inst.input
     let D := tableFn p (C.width C.depth) inst.claimedOutput
     have hD : D ∉ ({C.output x} : Set ((Fin (C.width C.depth) → Bool) → ZMod p)) := by
-      simpa [Instance.CorrectOutput, C, p, x, D] using hbad
+      simpa [Instance.CorrectOutputFor, C, p, x, D] using hbad
     have hSim : Complexity.acceptProb (F.verifier inst) P =
         Complexity.acceptProb
           ((C.protocol x).verifier.wordVerifierWith (gkrCodecs C p) (gkrSamplers C p cw) D) P := by
@@ -2364,7 +2606,8 @@ theorem UniformGKRFamily.acceptProb_verifier_sound {I : Type} {encI : I ↪ List
       ← Nat.add_assoc, ← layerCost_eq_finset]
   · have hzero : Complexity.acceptProb (F.verifier inst) P = 0 := by
       refine Complexity.acceptProb_eq_zero P fun r hr => ?_
-      have hfalse : F.verifier inst = pure false := by simp [UniformGKRFamily.verifier, hmin, C, p]
+      have hfalse : F.verifier inst = pure false := by
+        simp [UniformGKRFamily.verifier, verifierWithLineCheck, hmin, C, p]
       rw [hfalse, Complexity.Prover.run_pure, PMF.mem_support_pure_iff] at hr
       simp [hr]
     rw [hzero]
@@ -2767,12 +3010,11 @@ private theorem validStrat_protocol (C : LayeredCircuit) {p : ℕ} [Fact p.Prime
 [Thaler, §4.6][Thaler2022] — locator not re-verified against primary PDF): whenever `inst.modulus`
 is prime, `minModulus (F.circuit inst.index) ≤ inst.modulus`, and the claimed output matches
 `C.output` on the input table, there exists a stateful word prover accepted by `F.verifier inst`
-with probability `1` (general `IsLogSpaceUniform` wiring compilation without `HasPolyTimeWiringMLE`
-and `poly(S)` prover runtime remain open on `#892`). -/
+with probability `1`. -/
 theorem UniformGKRFamily.acceptProb_verifier_complete {I : Type} {encI : I ↪ List Bool}
     (F : UniformGKRFamily I encI) (inst : Instance I) (hp : Nat.Prime inst.modulus)
     (hmin : minModulus (F.circuit inst.index) ≤ inst.modulus)
-    (hcorr : inst.CorrectOutput F) :
+    (hcorr : inst.CorrectOutputFor F.circuit) :
     ∃ P : Cslib.Complexity.Prover Unit, Complexity.acceptProb (F.verifier inst) P = 1 := by
   have : Fact inst.modulus.Prime := ⟨hp⟩
   let C := F.circuit inst.index
@@ -2811,7 +3053,7 @@ theorem UniformGKRFamily.acceptProb_verifier_complete {I : Type} {encI : I ↪ L
     rintro ⟨r, hr, hfalse⟩
     have hrFull := support_plainLaw_runStrategy_mono _ (suppSub_gkrSamplers C x) Pcomp hr
     have hComp := C.protocol_complete x D ()
-      (by simpa [Instance.CorrectOutput, C, p, x, D] using hcorr)
+      (by simpa [Instance.CorrectOutputFor, C, p, x, D] using hcorr)
     rw [Reduction.run, World.plain_eval_execute, PMF.toOuterMeasure_map_apply] at hComp
     have hNotIn : (r.1, (C.protocol x).verifier.outputOn D r.1, r.2) ∉
         {e | ¬ (e.2.1 = some e.2.2.1 ∧ Accept e.2.2.1 e.2.2.2)} := by
@@ -2840,20 +3082,18 @@ theorem UniformGKRFamily.acceptProb_verifier_complete {I : Type} {encI : I ↪ L
 [Goldwasser, Kalai, Rothblum][GoldwasserKalaiRothblum2015] Theorem 1.1 (§3) on the prime-modulus
 promise domain `PrimeInstance I`: `F.verifier` is an interactive proof with completeness `1` and
 soundness error `1 / 3` for prime-modulus instances with `minModulus (F.circuit inst.index) ≤
-inst.modulus` and `inst.CorrectOutput F` (general `IsLogSpaceUniform` wiring compilation without
-`HasPolyTimeWiringMLE`, unconditional primality checking, and `poly(S)` prover runtime remain open
-on `#892`). -/
+inst.modulus` and `inst.CorrectOutputFor F.circuit` on this prime-modulus promise domain. -/
 theorem UniformGKRFamily.isInteractiveProof_primeInstance {I : Type} {encI : I ↪ List Bool}
     (F : UniformGKRFamily I encI) :
     IsInteractiveProof (fun a : PrimeInstance I => F.verifier a.val)
       {a : PrimeInstance I |
-        minModulus (F.circuit a.val.index) ≤ a.val.modulus ∧ a.val.CorrectOutput F}
+        minModulus (F.circuit a.val.index) ≤ a.val.modulus ∧ a.val.CorrectOutputFor F.circuit}
       1 (1 / 3) := by
   refine ⟨fun ⟨inst, hp⟩ ⟨hmin, hcorr⟩ => ?_, fun ⟨inst, hp⟩ hnot P => ?_⟩
   · obtain ⟨P, hP⟩ := F.acceptProb_verifier_complete inst hp hmin hcorr
     exact ⟨P, hP.ge⟩
   · by_cases hmin : minModulus (F.circuit inst.index) ≤ inst.modulus
-    · have hbad : ¬ inst.CorrectOutput F := fun hc => hnot ⟨hmin, hc⟩
+    · have hbad : ¬ inst.CorrectOutputFor F.circuit := fun hc => hnot ⟨hmin, hc⟩
       have hs := F.acceptProb_verifier_sound inst hp hbad P
       have hp_ge : (3 * (layerCost (F.circuit inst.index) : ℝ≥0∞)) ≤ (inst.modulus : ℝ≥0∞) := by
         exact_mod_cast hmin
@@ -2865,7 +3105,8 @@ theorem UniformGKRFamily.isInteractiveProof_primeInstance {I : Type} {encI : I �
         ← mul_assoc, ENNReal.mul_inv_cancel hL0 hLt, one_mul, ← one_div]
     · have hzero : Complexity.acceptProb (F.verifier inst) P = 0 := by
         refine Complexity.acceptProb_eq_zero P fun r hr => ?_
-        have hfalse : F.verifier inst = pure false := by simp [UniformGKRFamily.verifier, hmin]
+        have hfalse : F.verifier inst = pure false := by
+          simp [UniformGKRFamily.verifier, verifierWithLineCheck, hmin]
         rw [hfalse, Complexity.Prover.run_pure, PMF.mem_support_pure_iff] at hr
         simp [hr]
       rw [hzero]
@@ -2876,12 +3117,11 @@ theorem UniformGKRFamily.isInteractiveProof_primeInstance {I : Type} {encI : I �
 [Thaler, §4.6][Thaler2022] — locator not re-verified against primary PDF) on the prime-modulus
 promise domain `PrimeInstance I` (used because binary-input deterministic primality testing is not
 yet formalized): for any `UniformGKRFamily I encI`, verifying circuit output on `PrimeInstance I`
-belongs to `Cslib.Complexity.IP` (general `IsLogSpaceUniform` wiring compilation without
-`HasPolyTimeWiringMLE` and `poly(S)` prover runtime remain open on `#892`). -/
+belongs to `Cslib.Complexity.IP`. -/
 theorem UniformGKRFamily.mem_IP_primeInstance {I : Type} {encI : I ↪ List Bool}
     (F : UniformGKRFamily I encI) :
     {a : PrimeInstance I |
-      minModulus (F.circuit a.val.index) ≤ a.val.modulus ∧ a.val.CorrectOutput F} ∈
+      minModulus (F.circuit a.val.index) ≤ a.val.modulus ∧ a.val.CorrectOutputFor F.circuit} ∈
       IP (encPrimeInstance I encI) :=
   mem_IP_of
     (F.isOraclePPTOn_verifier.preprocess

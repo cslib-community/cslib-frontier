@@ -6,7 +6,7 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Crypto.Computational.Homomorphic.BitEncryption.Time
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape
+import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.Support
 import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.FlatSecurity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -140,7 +140,7 @@ example : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool × List Bo
     Scheme.guessLinkCoins evaluateEncrypt
       (fun input tape => Leveled.publicKeyGameCoins evaluateChoose evaluateEncrypt evaluateGuess
         false 1 1 input tape) p.1 1 2 p.2.1 p.2.2.1 p.2.2.2)
-      (encPair encUnary (encPair encBits (encPair encBits encBits))) encBool := by
+      (encProd encUnary (encProd encBits (encProd encBits encBits))) encBool := by
   apply Scheme.computableInPolyTime_modLinkGuessCoins
     (chooseCoins := fun _ => 1) (encCoins := fun _ => 1) (capacity := fun _ => 2)
   · unfold evaluateChoose
@@ -189,7 +189,8 @@ example (bit : Bool) (n : ℕ) : ProbComp.eval (Encryption.game fixture.keyGen f
     (BitString.uniformList 24).map (Leveled.modLeveledGameCoins (fun _ _ => key) paddedEncrypt
       evaluateChoose evaluateGuess (fun _ => 1) (fun _ => 2) (fun _ => 2) (fun _ => 0)
       (fun _ => 2) (fun _ => 1) (fun _ => 1) bit n) := by
-  apply Leveled.eval_game_modLeveledAdversary_eq_map_coins fixture adversary
+  apply Leveled.eval_game_modLeveledAdversary_eq_map_coins (ctBound := 2) (stateBound := 1)
+    fixture adversary
     (fun _ _ => key) paddedEncrypt evaluateChoose evaluateGuess
     (fun _ => 1) (fun _ => 2) (fun _ => 2) (fun _ => 0) (fun _ => 2)
     (fun _ => 1) (fun _ => 1) bit n 1
@@ -221,7 +222,7 @@ example (bit : Bool) : ComputableInPolyTime (fun p : ℕ × List Bool =>
     Leveled.modLeveledGameCoins (fun _ _ => key) paddedEncrypt evaluateChoose evaluateGuess
       (fun _ => 1) (fun _ => 2) (fun _ => 2) (fun _ => 0)
       (fun _ => 2) (fun _ => 1) (fun _ => 1) bit p.1 p.2)
-      (encPair encUnary encBits) encBool := by
+      (encProd encUnary encBits) encBool := by
   apply Leveled.computableInPolyTime_modLeveledGameCoins
   · exact .const _
   · unfold paddedEncrypt evaluateEncrypt
@@ -257,11 +258,20 @@ example (bit : Bool) (n : ℕ) : ProbComp.eval (Encryption.game fixture.keyGen f
 -- The same nonconstant callback has a native linear time and workspace certificate.
 private theorem evaluateEncrypt_native : ComputableInO
     (fun p : (ℕ × List Bool × Bool) × List Bool => evaluateEncrypt p.1 p.2)
-    (encPair (encPair encUnary (encPair encBits encBool)) encBits) encBits
-    (fun p => (encPair (encPair encUnary (encPair encBits encBool)) encBits p).length)
-    (fun p => (encPair (encPair encUnary (encPair encBits encBool)) encBits p).length) := by
-  have hinput := ComputableInO.fst (encPair encUnary (encPair encBits encBool)) encBits
-  have hseed := ComputableInO.snd (encPair encUnary (encPair encBits encBool)) encBits
+    (encProd (encProd encUnary (encProd encBits encBool)) encBits) encBits
+    (fun p => (encProd (encProd encUnary (encProd encBits encBool)) encBits p).length)
+    (fun p => (encProd (encProd encUnary (encProd encBits encBool)) encBits p).length) := by
+  have hinput : ComputableInO Prod.fst
+      (encProd (encProd encUnary (encProd encBits encBool)) encBits)
+      (encProd encUnary (encProd encBits encBool))
+      (fun p => (encProd (encProd encUnary (encProd encBits encBool)) encBits p).length)
+      (fun p => (encProd (encProd encUnary (encProd encBits encBool)) encBits p).length) :=
+    .fst _ _
+  have hseed : ComputableInO Prod.snd (encProd (encProd encUnary (encProd encBits encBool)) encBits)
+      encBits
+      (fun p => (encProd (encProd encUnary (encProd encBits encBool)) encBits p).length)
+      (fun p => (encProd (encProd encUnary (encProd encBits encBool)) encBits p).length) :=
+    .snd _ _
   exact (hinput.snd'.snd'.append hseed (fun _ => rfl)).mono 2
     (fun _ => by omega) (fun _ => by omega)
 
@@ -275,15 +285,15 @@ private noncomputable def widthFixture : Scheme :=
 example : ∃ P : ℕ → ℕ, PolynomiallyBounded P ∧ ComputableInO
     (fun p : ℕ × List Bool × List Bool =>
       Scheme.encryptBitsCoins evaluateEncrypt p.1 p.1 [] p.2.1 p.2.2)
-    (encPair encUnary (encPair encBits encBits)) (encList encBits)
-    (fun p => P (encPair encUnary (encPair encBits encBits) p).length +
+    (encProd encUnary (encProd encBits encBits)) (encList encBits)
+    (fun p => P (encProd encUnary (encProd encBits encBits) p).length +
       (p.2.1.length + 1) * (5 * p.1 + 7 + p.2.1.length * (p.1 + 2)))
-    (fun p => P (encPair encUnary (encPair encBits encBits) p).length +
+    (fun p => P (encProd encUnary (encProd encBits encBits) p).length +
       (5 * p.1 + 7) + p.2.1.length * (p.1 + 2)) := by
   obtain ⟨P, hP, h⟩ := Scheme.exists_encryptBitsCoins_time_bound
     (n := fun p : ℕ × List Bool × List Bool => p.1) (encCoins := fun p => p.1)
     (pk := fun _ => []) (bits := fun p => p.2.1) (tape := fun p => p.2.2)
-    (input := encPair encUnary (encPair encBits encBits))
+    (input := encProd encUnary (encProd encBits encBits))
     (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
   refine ⟨P, hP, ?_⟩
   have law (p : ℕ × List Bool × List Bool) (bit : Bool) (_ : bit ∈ p.2.1) :
@@ -292,10 +302,10 @@ example : ∃ P : ℕ → ℕ, PolynomiallyBounded P ∧ ComputableInO
     simp [widthFixture, ProbComp.eval_map, BitString.eval_sampleList]
   have hrow (p : ℕ × List Bool × List Bool) (row : Bool × List Bool)
       (hr : row ∈ p.2.1.zip (BitString.listRows p.2.1.length p.1 p.2.2)) :
-      (encPair (encPair encUnary (encPair encBits encBool)) encBits
+      (encProd (encProd encUnary (encProd encBits encBool)) encBits
         ((p.1, [], row.1), row.2)).length ≤ 5 * p.1 + 7 := by
     have hs := BitString.length_of_mem_listRows (List.of_mem_zip hr).2
-    simp only [length_encPair, encUnary_apply, List.length_replicate, encBits_apply,
+    simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply,
       encBool_apply, List.length_singleton, List.length_nil]
     omega
   have hc (p : ℕ × List Bool × List Bool) (bit : Bool) (hb : bit ∈ p.2.1)
@@ -352,5 +362,91 @@ example (n : ℕ) (pk : List Bool) :
       Leveled.tagLeveledChoice true false <$>
         (Leveled.zeroLinkAdversary fixture (fun _ => 0) fallbackProbe).choose n pk := by
   simp [Leveled.flatLeveledChoice]
+
+example (bit : Bool) (n : ℕ) (tape : List Bool) (htape : tape.length = 24) :
+    let choice := Leveled.modLeveledChooseCoins (fun _ _ => key)
+      (fun input seed => Leveled.zeroLinkChooseCoins (fun _ _ => key) paddedEncrypt
+        evaluateChoose input.1 2 2 0 2 input.2 seed)
+      n 1 2 2 0 key.1 (tape.take 12)
+    let message := if bit then choice.1.2 else choice.1.1
+    key ∈ (ProbComp.eval (fixture.keyGen n)).support ∧
+      choice ∈ (ProbComp.eval ((Leveled.modLeveledAdversary fixture (fun _ => 1)
+        (fun _ => 2) (fun _ => 2) adversary).choose n key.1)).support ∧
+      paddedEncrypt (n, key.1, message) ((tape.drop 12).take 2) ∈
+        (ProbComp.eval (fixture.encrypt n key.1 message)).support := by
+  refine Leveled.modLeveledGameCoins_intermediate_support (ctBound := 2)
+    fixture adversary
+    (fun _ _ => key) paddedEncrypt evaluateChoose (fun _ => 1) (fun _ => 2) (fun _ => 2)
+    (fun _ => 0) (fun _ => 2) (fun _ => 1) (fun _ => 1) bit n 1 ?_ ?_ ?_ ?_ tape htape
+  · simp [fixture, ProbComp.eval_pure, PMF.map]
+  · intro generated hgenerated
+    simp only [fixture, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hgenerated
+    subst generated
+    decide
+  · intro pk _ message
+    refine ⟨?_, ?_⟩
+    · rw [encrypt_law, ← BitString.uniformList_take (n := 2) (k := 1) (by decide), PMF.map_comp]
+      rfl
+    · intro ciphertext hct
+      simp only [fixture, ProbComp.eval_map, BitString.eval_sampleList,
+        PMF.mem_support_map_iff] at hct
+      obtain ⟨seed, hseed, rfl⟩ := hct
+      simp [evaluateEncrypt, BitString.length_of_mem_support_uniformList hseed]
+  · exact fun artifact _ => choose_law n artifact
+
+example : (List.take 0 ([] : List Bool)).length = 0 ∧
+    (List.take 0 ([] : List Bool)).length = 0 ∧
+    (List.take 0 ([] : List Bool)).length = 0 ∧ ([] : List Bool).length = 0 :=
+  Leveled.modLeveledGameCoins_slice_lengths 0 0 0 0 0 0 0 [] rfl
+
+example : ¬ ([] : List Bool).length = Leveled.modLeveledGameCoinBudget 1 2 2 0 2 1 1 := by decide
+
+private noncomputable def emptyFixture : Scheme :=
+  { fixture with keyGen := fun _ => pure ([], []) }
+
+-- Arbitrary depth and capacity include zero-range fallback with nonconstant choice and encryption.
+example (D C : ℕ) (bit : Bool) (n : ℕ) (tape : List Bool)
+    (htape : tape.length = Leveled.modLeveledGameCoinBudget 1 D C 0 2 1 1) :
+    let q := Leveled.modLeveledChooseCoinBudget 1 D C 0 2 1
+    let choice := Leveled.modLeveledChooseCoins (fun _ _ => ([], []))
+      (fun input seed => Leveled.zeroLinkChooseCoins (fun _ _ => ([], [])) paddedEncrypt
+        evaluateChoose input.1 D C 0 2 input.2 seed)
+      n 1 D C 0 [] (tape.take q)
+    let message := if bit then choice.1.2 else choice.1.1
+    ([], []) ∈ (ProbComp.eval (emptyFixture.keyGen n)).support ∧
+      choice ∈ (ProbComp.eval ((Leveled.modLeveledAdversary emptyFixture (fun _ => 1)
+        (fun _ => D) (fun _ => C) adversary).choose n [])).support ∧
+      paddedEncrypt (n, [], message) ((tape.drop q).take 2) ∈
+        (ProbComp.eval (emptyFixture.encrypt n [] message)).support := by
+  refine Leveled.modLeveledGameCoins_intermediate_support (ctBound := 2)
+    emptyFixture adversary
+    (fun _ _ => ([], [])) paddedEncrypt evaluateChoose (fun _ => 1) (fun _ => D) (fun _ => C)
+    (fun _ => 0) (fun _ => 2) (fun _ => 1) (fun _ => 1) bit n 0 ?_ ?_ ?_ ?_ tape htape
+  · simp [emptyFixture, fixture, ProbComp.eval_pure, PMF.map]
+  · intro generated hgenerated
+    simp only [emptyFixture, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hgenerated
+    subst generated
+    simp
+  · intro pk _ message
+    refine ⟨?_, ?_⟩
+    · change ProbComp.eval (fixture.encrypt n pk message) = _
+      rw [encrypt_law, ← BitString.uniformList_take (n := 2) (k := 1) (by decide), PMF.map_comp]
+      rfl
+    · intro ciphertext hct
+      simp only [emptyFixture, fixture, ProbComp.eval_map, BitString.eval_sampleList,
+        PMF.mem_support_map_iff] at hct
+      obtain ⟨seed, hseed, rfl⟩ := hct
+      simp [evaluateEncrypt, BitString.length_of_mem_support_uniformList hseed]
+  · exact fun artifact _ => choose_law n artifact
+
+-- The fallback consumes the first guess bit after the challenge; the final bit is padding.
+example (world : Bool) :
+    ([[false, false, false, false, false], [true, false, false, false, false],
+      [false, true, false, false, false], [false, false, false, true, false],
+      [false, false, false, false, true]].map <|
+      Leveled.modLeveledGameCoins (fun _ _ => key) paddedEncrypt evaluateChoose evaluateGuess
+        (fun _ => 0) (fun _ => 0) (fun _ => 2) (fun _ => 0) (fun _ => 2) (fun _ => 1)
+        (fun _ => 1) world 0) = [false, true, true, true, false] := by
+  cases world <;> decide
 
 end CslibFrontierTests.Crypto.LeveledGuessCoinTape

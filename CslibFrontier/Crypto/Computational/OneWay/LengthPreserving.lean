@@ -70,17 +70,17 @@ def fit (k : ℕ) (word : List Bool) : List Bool :=
 /-- Fitting always produces exactly `k` bits. -/
 @[simp]
 theorem length_fit (k : ℕ) (word : List Bool) : (fit k word).length = k := by
-  simp only [fit, BitString.padWord, List.length_take, List.length_append, length_frame,
+  simp only [fit, BitString.padWord, List.length_take, List.length_append, length_delimit,
     List.length_replicate]
   omega
 
 /-- Words with `2 |word| + 1 ≤ k` are determined by their fitted form. -/
 theorem word_eq_of_fit_eq {k : ℕ} {word word' : List Bool} (hword : 2 * word.length + 1 ≤ k)
     (hword' : 2 * word'.length + 1 ≤ k) (h : fit k word = fit k word') : word = word' := by
-  simp only [fit, BitString.padWord, List.take_append, length_frame,
-    List.take_of_length_le (show (frame word).length ≤ k by rwa [length_frame]),
-    List.take_of_length_le (show (frame word').length ≤ k by rwa [length_frame])] at h
-  exact (frame_append_inj h).1
+  simp only [fit, BitString.padWord, List.take_append, length_delimit,
+    List.take_of_length_le (show (delimit word).length ≤ k by rwa [length_delimit]),
+    List.take_of_length_le (show (delimit word').length ≤ k by rwa [length_delimit])] at h
+  exact (delimit_append_inj h).1
 
 /-! ### The construction -/
 
@@ -116,7 +116,7 @@ theorem two_mul_length_reindex_add_one_le {g : List Bool → List Bool} {L : ℕ
     omega
   have hlen : (OneWayReindex.reindex (schedule L) (core g) x).length = 2 * n + 1 + L n := by
     change (OneWayReindex.wrappedImage n (core g n (x.take (schedule L n)))).length = _
-    simp only [OneWayReindex.wrappedImage, length_encPair]
+    simp only [OneWayReindex.wrappedImage, length_encProd]
     rw [show (encBits (core g n (x.take (schedule L n)))).length = L n from hcore,
       show (encUnary n).length = n from List.length_replicate]
   rw [hlen]
@@ -175,7 +175,7 @@ theorem OneWayLengthPreserving.oneWay {g : List Bool → List Bool} {L : ℕ →
     unfold schedule
     fun_prop
   have hcore : ComputableInPolyTime (fun p : ℕ × List Bool => core g p.1 p.2)
-      (encPair encUnary encBits) encBits := by
+      (encProd encUnary encBits) encBits := by
     have := hg.polyTime
     unfold core
     fun_prop
@@ -190,7 +190,7 @@ theorem OneWayLengthPreserving.oneWay {g : List Bool → List Bool} {L : ℕ →
     unfold lengthPreserving fit
     fun_prop
   · have hfit_pt : ComputableInPolyTime (fun p : ℕ × List Bool => fit p.1 p.2)
-        (encPair encUnary encBits) encBits := by
+        (encProd encUnary encBits) encBits := by
       unfold fit
       fun_prop
     have hfit : IsPPT encBits (fun n image => adversary n (fit n image)) :=

@@ -32,7 +32,7 @@ public import CslibFrontier.Logics.Propositional.CNF.ModelCount.Declared
 # Native declared-variable counting and the ETH/SETH consequences
 
 For every fixed clause-width bound `k`, this module constructs one native counter on the full
-external input `(N, φ)`, encoded by `encPair encUnary encCNF`. It returns the number of satisfying
+external input `(N, φ)`, encoded by `encProd encUnary encCNF`. It returns the number of satisfying
 assignments on `Finset.range N` when `validDeclaredInput k N φ` holds, and zero otherwise.
 The contract covers every input, including small and zero declared sizes.
 
@@ -78,9 +78,9 @@ open SubexponentialSAT.SparseCountingScale Filter
 private abbrev Input := ℕ × CNF ℕ
 private abbrev Context := Unit × ℕ
 private abbrev FullInput := Unit × ℕ × CNF ℕ
-private abbrev encInput := encPair encUnary encCNF
-private abbrev encContext := encPair encUnit encUnary
-private abbrev encFullInput := encPair encUnit encInput
+private abbrev encInput := encProd encUnary encCNF
+private abbrev encContext := encProd encUnit encUnary
+private abbrev encFullInput := encProd encUnit encInput
 
 private def inputSize (x : Input) : ℕ := (encInput x).length
 private def width (k : ℕ) : ℕ := max 2 k
@@ -118,7 +118,7 @@ private theorem computableInPolyTime_thresholdBase (k : ℕ) :
 private theorem computableInPolyTime_thresholdCompare (k : ℕ) :
     ComputableInPolyTime
       (fun x : Context × ℕ × ℕ => decide (countingThreshold (thresholdBase k x.1) x.2.1 ≤ x.2.2))
-      (encPair encContext (encPair encUnary encUnary)) encBool :=
+      (encProd encContext (encProd encUnary encUnary)) encBool :=
   computableInPolyTime_countingThreshold_le_binary.comp
     (((computableInPolyTime_thresholdBase k).comp (ComputableInPolyTime.fst _ _)).prod
       (ComputableInPolyTime.snd _ _))
@@ -140,7 +140,7 @@ private theorem polyBounded_depthCoeff (k : ℕ) :
 private theorem polyBounded_depthCoeff_full (k : ℕ) :
     PolyBounded (fun x : FullInput => (encFullInput x).length)
       (fun x => depthCoeff k (x.1, x.2.1)) :=
-  polyBounded_countingDepthCoeff_numGroups_encPair encUnit encCNF (two_le_width k)
+  polyBounded_countingDepthCoeff_numGroups_encProd encUnit encCNF (two_le_width k)
 
 private theorem computableInPolyTime_prepare :
     ComputableInPolyTime prepare encInput encFullInput := by
@@ -152,7 +152,7 @@ private theorem length_prepare (x : Input) :
   simp [encFullInput, prepare, inputSize, encUnit_apply]
 
 private theorem length_leaf_input (N : ℕ) (ψ : CNF ℕ) :
-    (encPair encContext encCNF (((), N), ψ)).length = 2 * N + 3 + (encCNF ψ).length := by
+    (encProd encContext encCNF (((), N), ψ)).length = 2 * N + 3 + (encCNF ψ).length := by
   enc_len [encContext, encUnit_apply]
 
 private theorem divisor_eq_numGroups {p : Context} (h : 1 ≤ numGroups p.2) :
@@ -232,7 +232,7 @@ open Cslib.Logic.PL Turing.MultiTapeTM CountingSparsify SubexponentialSAT
 open Cslib.Logic.PL.CNF (validDeclaredInput validDeclaredInput_eq_true_iff)
 
 private abbrev Input := ℕ × CNF ℕ
-private abbrev encInput := encPair encUnary encCNF
+private abbrev encInput := encProd encUnary encCNF
 private def declareInput (φ : CNF ℕ) : Input := (φ.numVars, φ)
 
 private theorem computableInPolyTime_declareInput :
@@ -348,7 +348,7 @@ private theorem consequences_of_declared_contract
     obtain ⟨count, T, S, A, c, e, a, b, hc, hspec, hT, hS⟩ := h k
     exact KSAT_of_declared_contract hc hspec hT hS
   exact ⟨fun k => satExponent_eq_zero_of_decidableInSubexpTime (hSAT k),
-    not_ETH_of_decidableInSubexpTime (hSAT 3), not_SETH_of_forall_decidableInSubexpTime hSAT⟩
+    not_not_intro (hSAT 3), not_SETH_of_forall_decidableInSubexpTime hSAT⟩
 
 end Cslib.Complexity.CountingNativeEndpointConsequencesPrep
 
@@ -363,7 +363,7 @@ open BranchedSparseCNFCounter
 open Sparsify (rounds)
 
 private abbrev LeafInput := Context × CNF ℕ
-private abbrev encLeafInput := encPair encContext encCNF
+private abbrev encLeafInput := encProd encContext encCNF
 
 /-- The prefix-size charge includes the original declared unary size and retained Unit context. -/
 private def leafSize (k : ℕ) (x : FullInput) : ℕ :=
@@ -376,8 +376,8 @@ private theorem polyBounded_leafSize (k : ℕ) :
   have hL : PolyBounded (fun x : FullInput => (encFullInput x).length)
       (fun x => (encCNF x.2.2).length) :=
     PolyBounded.self.mono fun x =>
-      (length_le_encPair_right encUnary encCNF x.2).trans
-        (length_le_encPair_right encUnit encInput x)
+      (length_le_encProd_right encUnary encCNF x.2).trans
+        (length_le_encProd_right encUnit encInput x)
   have hnode := nodeBound_polyBounded (width k) hL (polyBounded_depthCoeff_full k)
   exact (((PolyBounded.const 2).mul hN).add (.const 3)).add hnode
 
@@ -386,11 +386,11 @@ private theorem prefix_leaf_bounds (k : ℕ) (g : LeafInput → ℕ) (x : FullIn
     (hx : validDeclaredInput k x.2.1 x.2.2 = true) (i : ℕ)
     (hactive : let p := (x.1, x.2.1)
       let st := (step (thresholdBase k p) (width k) (fun ψ => g (p, ψ)))^[i] (init k x.2.2)
-      st.2.1.isEmpty = false ∧ isSparse (countingThreshold (thresholdBase k p)) (width k)
-        (st.2.1.headD []) = true) :
+      st.stack.isEmpty = false ∧ isSparse (countingThreshold (thresholdBase k p)) (width k)
+        (st.stack.headD []) = true) :
     let p := (x.1, x.2.1)
     let ψ := ((step (thresholdBase k p) (width k) (fun ψ => g (p, ψ)))^[i]
-      (init k x.2.2)).2.1.headD []
+      (init k x.2.2)).stack.headD []
     ψ.length ≤ leafOccBound k x.2.1 * x.2.1 + 1 ∧
       (encLeafInput (p, ψ)).length ≤ leafSize k x := by
   have hb := (iterate_step_prefix_bounds
@@ -402,7 +402,7 @@ private theorem prefix_leaf_bounds (k : ℕ) (g : LeafInput → ℕ) (x : FullIn
   refine ⟨?_, ?_⟩
   · rw [leafOccBound_eq_occBound]
     exact hb.2.2.2.1.trans (Nat.add_le_add_right (Nat.mul_le_mul_left _ hn) 1)
-  · simp only [encLeafInput, encContext, length_encPair, encUnit_apply,
+  · simp only [encLeafInput, encContext, length_encProd, encUnit_apply,
       List.length_nil, encUnary_apply, List.length_replicate, leafSize]
     have := hb.2.2.2.2
     omega
@@ -528,7 +528,7 @@ private theorem exists_declared_contract_of_leaf (k : ℕ) (g : LeafInput → �
     (fun x hx i _ ha => by
       obtain ⟨hclause, hlen⟩ := prefix_leaf_bounds k g x hx i ha
       let ψ := ((step (thresholdBase k (x.1, x.2.1)) (width k)
-        (fun ψ => g ((x.1, x.2.1), ψ)))^[i] (init k x.2.2)).2.1.headD []
+        (fun ψ => g ((x.1, x.2.1), ψ)))^[i] (init k x.2.2)).stack.headD []
       have ht := htime ((x.1, x.2.1), ψ) hclause
       have hlenr : ((encLeafInput ((x.1, x.2.1), ψ)).length : ℝ) + 1 ≤
           (leafSize k x : ℝ) + 1 := by
@@ -544,7 +544,7 @@ private theorem exists_declared_contract_of_leaf (k : ℕ) (g : LeafInput → �
     (fun x hx i _ ha => by
       have hlen := (prefix_leaf_bounds k g x hx i ha).2
       exact (hspace ((x.1, x.2.1), ((step (thresholdBase k (x.1, x.2.1)) (width k)
-        (fun ψ => g ((x.1, x.2.1), ψ)))^[i] (init k x.2.2)).2.1.headD [])).trans
+        (fun ψ => g ((x.1, x.2.1), ψ)))^[i] (init k x.2.2)).stack.headD [])).trans
         (Nat.mul_le_mul_left Cₛ
         (Nat.pow_le_pow_left (Nat.add_le_add_right hlen 1) dₛ)))
   obtain ⟨d, _, hp⟩ := computableInPolyTime_prepare.exists_degree
@@ -646,12 +646,12 @@ before the input; time uses the interpolation scale and workspace is polynomial 
 external encoded input length. -/
 public theorem exists_declaredCounter (k : ℕ) :
     ∃ (count : ℕ × CNF ℕ → ℕ) (T S : ℕ × CNF ℕ → ℕ) (A c e a b : ℕ),
-      ComputableInO count (encPair encUnary encCNF) encNat T S ∧
+      ComputableInO count (encProd encUnary encCNF) encNat T S ∧
       (∀ x, count x = if validDeclaredInput k x.1 x.2 then
         x.2.modelCountOn (Finset.range x.1) else 0) ∧
       (∀ x, (T x : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * interpolationScale x.1) *
-        (((encPair encUnary encCNF x).length : ℝ) + 1) ^ e) + c) ∧
-      (∀ x, S x ≤ a * ((encPair encUnary encCNF x).length + 1) ^ b) :=
+        (((encProd encUnary encCNF x).length : ℝ) + 1) ^ e) + c) ∧
+      (∀ x, S x ≤ a * ((encProd encUnary encCNF x).length + 1) ^ b) :=
   CountingNativeEndpointPrep.exists_declared_contract_of_boundedIncidence k 0
     (fun _ _ hfeas => evalBoundedIncidenceBranch_eq_rootCount hfeas)
 
@@ -669,7 +669,7 @@ public theorem satExponent_eq_zero (k : ℕ) : satExponent k = 0 :=
 
 /-- The native counting construction refutes the Exponential Time Hypothesis. -/
 public theorem not_ETH : ¬ETH :=
-  not_ETH_of_decidableInSubexpTime (decidableInSubexpTime_KSAT 3)
+  not_not_intro (decidableInSubexpTime_KSAT 3)
 
 /-- The native counting construction refutes the Strong Exponential Time Hypothesis. -/
 public theorem not_SETH : ¬SETH :=

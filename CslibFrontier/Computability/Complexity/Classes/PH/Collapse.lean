@@ -95,21 +95,21 @@ private theorem exists_length_add_iff {a b : ℕ} {P : List Bool → Prop} :
 length `p |enc a|`. The new quantifier merges with the first quantifier of `B`, whose block lengths
 are polynomials in the length of the encoded pair, hence in `|enc a|`. -/
 theorem mem_SigmaP_of_exists {k : ℕ} (hk : 1 ≤ k) {B : Set (α × List Bool)}
-    (hB : B ∈ SigmaP k (encPair enc encBits)) (p : Polynomial ℕ) :
+    (hB : B ∈ SigmaP k (encProd enc encBits)) (p : Polynomial ℕ) :
     {a | ∃ w : List Bool, w.length = p.eval (enc a).length ∧ (a, w) ∈ B} ∈ SigmaP k enc := by
   obtain ⟨rs, V', hrs, hV', hB'⟩ := hB
   obtain ⟨r, rs, rfl⟩ := List.exists_cons_of_length_eq_add_one
     (show rs.length = (k - 1) + 1 by omega)
   let L : Polynomial ℕ := 2 * Polynomial.X + 1 + p
   have hL (a : α) (w : List Bool) (hw : w.length = p.eval (enc a).length) :
-      (encPair enc encBits (a, w)).length = L.eval (enc a).length := by
-    simp only [length_encPair, encBits_apply, hw, L, Polynomial.eval_add, Polynomial.eval_mul,
+      (encProd enc encBits (a, w)).length = L.eval (enc a).length := by
+    simp only [length_encProd, encBits_apply, hw, L, Polynomial.eval_add, Polynomial.eval_mul,
       Polynomial.eval_X, Polynomial.eval_one, Polynomial.eval_ofNat]
   refine ⟨(p + r.comp L) :: rs.map (·.comp L),
     fun x => V' ((x.1, x.2.take (p.eval (enc x.1).length)), x.2.drop (p.eval (enc x.1).length)),
     by simp only [List.length_cons, List.length_map]; omega, ?_, fun a => ?_⟩
   · have hn : ComputableInPolyTime (fun x : α × List Bool => p.eval (enc x.1).length)
-        (encPair enc encBits) encUnary :=
+        (encProd enc encBits) encUnary :=
       ((ComputableInPolyTime.unary_eval p).comp
         (ComputableInPolyTime.encoding_length enc)).comp (.fst _ _)
     exact hV'.comp (((ComputableInPolyTime.fst _ _).prod
@@ -117,8 +117,7 @@ theorem mem_SigmaP_of_exists {k : ℕ} (hk : 1 ≤ k) {B : Set (α × List Bool)
   · simp only [Set.mem_ofPred_eq, List.map_cons, alternation_true_cons, Polynomial.eval_add,
       Polynomial.eval_comp, List.map_map, Function.comp_def, exists_length_add_iff]
     refine exists_congr fun w => and_congr_right fun hw => ?_
-    rw [hB' (a, w)]
-    simp only [List.map_cons, alternation_true_cons, hL a w hw]
+    simp only [hB' (a, w), List.map_cons, alternation_true_cons, hL a w hw]
     exact exists_congr fun _ => and_congr_right fun _ => alternation_congr fun _ => by
       simp [hw, List.append_assoc]
 
@@ -126,7 +125,7 @@ theorem mem_SigmaP_of_exists {k : ℕ} (hk : 1 ≤ k) {B : Set (α × List Bool)
 (a, w) ∈ B}` for a polynomial `p` and a problem `B` in `Πₖ` on pairs of an instance and a word. -/
 theorem mem_SigmaP_succ_iff {k : ℕ} {A : Set α} :
     A ∈ SigmaP (k + 1) enc ↔ ∃ (p : Polynomial ℕ) (B : Set (α × List Bool)),
-      B ∈ PiP k (encPair enc encBits) ∧
+      B ∈ PiP k (encProd enc encBits) ∧
         A = {a | ∃ w : List Bool, w.length = p.eval (enc a).length ∧ (a, w) ∈ B} :=
   ⟨fun hA =>
     let ⟨p, B, hB, hAB⟩ := exists_mem_PiP_of_mem_SigmaP_succ hA
@@ -139,7 +138,7 @@ for some `k ≥ 1`, then `Σₖ₊₁ ⊆ Σₖ`: the pairs `(a, w₁)` from whi
 accept form a problem in `Πₖ`, hence in `Σₖ`, and the quantifier over `w₁` merges with its first
 quantifier (`Cslib.Complexity.mem_SigmaP_of_exists`). -/
 theorem SigmaP_succ_subset_SigmaP {k : ℕ} (hk : 1 ≤ k)
-    (h : PiP k (encPair enc encBits) ⊆ SigmaP k (encPair enc encBits)) :
+    (h : PiP k (encProd enc encBits) ⊆ SigmaP k (encProd enc encBits)) :
     SigmaP (k + 1) enc ⊆ SigmaP k enc := by
   intro A hA
   -- the pairs of an instance and a first certificate from which the last `k` quantifiers accept
@@ -222,10 +221,9 @@ theorem exists_mem_SigmaP_encBits_preimage {k : ℕ} {A : Set α} (hA : A ∈ Si
     ∃ B ∈ SigmaP k encBits, enc ⁻¹' B = A := by
   obtain ⟨ps, V, hps, hV, hAV⟩ := hA
   obtain ⟨W, hW, hWV⟩ := hV.exists_pair_bool_extension
-  refine ⟨{u | Alternation true (ps.map fun p => p.eval u.length) fun w => W (u, w) = true},
-    ⟨ps, W, hps, hW, fun _ => Iff.rfl⟩, Set.ext fun a => ?_⟩
-  rw [Set.mem_preimage, Set.mem_ofPred_eq, hAV a]
-  exact alternation_congr fun w => by rw [hWV a w]
+  exact ⟨{u | Alternation true (ps.map fun p => p.eval u.length) fun w => W (u, w) = true},
+    ⟨ps, W, hps, hW, fun _ => Iff.rfl⟩,
+    Set.ext fun a => (alternation_congr fun w => by rw [hWV a w]).trans (hAV a).symm⟩
 
 /-- **Raw-word preimage representation for `Πₖ`:** every `A ∈ PiP k enc` is `enc ⁻¹' B` for a
 raw-word language `B ∈ PiP k encBits`. -/
@@ -295,9 +293,7 @@ theorem coNP_encBits_subset_NP_iff :
 theorem NP_encBits_eq_coNP_iff :
     NP encBits = coNP encBits ↔
       ∀ {β : Type} (encB : β ↪ List Bool), NP encB = coNP encB := by
-  rw [eq_comm, ← PiP_one_eq_coNP, ← SigmaP_one, PiP_encBits_eq_SigmaP_iff]
-  exact ⟨fun h _ encB => by rw [← SigmaP_one, ← PiP_one_eq_coNP, h encB],
-    fun h _ encB => by rw [PiP_one_eq_coNP, SigmaP_one, h encB]⟩
+  simpa only [PiP_one_eq_coNP, SigmaP_one, eq_comm] using PiP_encBits_eq_SigmaP_iff (k := 1)
 
 /-- **`NP ⊆ P` on bit strings transfers to every instance encoding.** -/
 theorem NP_encBits_subset_P_iff :
@@ -310,9 +306,8 @@ theorem NP_encBits_subset_P_iff :
 theorem P_encBits_eq_NP_iff :
     P encBits = NP encBits ↔
       ∀ {β : Type} (encB : β ↪ List Bool), P encB = NP encB := by
-  rw [eq_comm, ← SigmaP_one, ← SigmaP_zero, SigmaP_succ_encBits_eq_SigmaP_iff (k := 0)]
-  exact ⟨fun h _ encB => by rw [← SigmaP_zero, ← SigmaP_one, h encB],
-    fun h _ encB => by rw [zero_add, SigmaP_one, SigmaP_zero, h encB]⟩
+  simpa only [zero_add, SigmaP_one, SigmaP_zero, eq_comm] using
+    SigmaP_succ_encBits_eq_SigmaP_iff (k := 0)
 
 /-- **Arora–Barak Theorem 5.6 / Goldreich Proposition 3.10 (fixed-domain inclusion form):** if
 `Πₖ ⊆ Σₖ` for bit-string languages (`encBits`), with `1 ≤ k`, then `PH = Σₖ` for every instance

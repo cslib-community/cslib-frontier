@@ -83,67 +83,67 @@ open ComputableInPolyTime
 
 private theorem computableInPolyTime_gadgetTrue :
     ComputableInPolyTime (fun p : ℕ × List ℕ ↦ gadgetTrue p.1 p.2)
-      (encPair encNat (encList encNat)) encNatSetList := by
+      (encProd encNat (encList encNat)) encNatSetList := by
   unfold gadgetTrue
   have hzip : ComputableInPolyTime (fun p : ℕ × List ℕ ↦ p.2.zipIdx)
-      (encPair encNat (encList encNat)) (encList (encPair encNat encUnary)) :=
+      (encProd encNat (encList encNat)) (encList (encProd encNat encUnary)) :=
     (ComputableInPolyTime.zipIdx encNat).comp (ComputableInPolyTime.snd _ _)
   have hstep : ComputableInPolyTime
       (fun q : (ℕ × List ℕ) × (ℕ × ℕ) ↦
         [[3 * q.2.1, q.1.1 + 6 * q.2.2, q.1.1 + 6 * q.2.2 + 1],
          [3 * q.2.1 + 1, q.1.1 + 6 * q.2.2 + 2, q.1.1 + 6 * q.2.2 + 3],
          [3 * q.2.1 + 2, q.1.1 + 6 * q.2.2 + 4, q.1.1 + 6 * q.2.2 + 5]])
-      (encPair (encPair encNat (encList encNat)) (encPair encNat encUnary)) encNatSetList := by
+      (encProd (encProd encNat (encList encNat)) (encProd encNat encUnary)) encNatSetList := by
     have hidx : ComputableInPolyTime (fun q : (ℕ × List ℕ) × (ℕ × ℕ) ↦ q.2.2)
-        (encPair (encPair encNat (encList encNat)) (encPair encNat encUnary)) encNat :=
+        (encProd (encProd encNat (encList encNat)) (encProd encNat encUnary)) encNat :=
       ComputableInPolyTime.unary_to_binary.comp
         ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _))
     fun_prop
   exact ComputableInPolyTime.flatMapWithInput hzip hstep
 
 private theorem computableInPolyTime_cyclic {f g : ℕ → ℕ → ℕ}
-    (hf : ComputableInPolyTime (fun p : ℕ × ℕ ↦ f p.1 p.2) (encPair encUnary encUnary) encUnary)
-    (hg : ComputableInPolyTime (fun p : ℕ × ℕ ↦ g p.1 p.2) (encPair encUnary encUnary) encUnary) :
+    (hf : ComputableInPolyTime (fun p : ℕ × ℕ ↦ f p.1 p.2) (encProd encUnary encUnary) encUnary)
+    (hg : ComputableInPolyTime (fun p : ℕ × ℕ ↦ g p.1 p.2) (encProd encUnary encUnary) encUnary) :
     ComputableInPolyTime
       (fun p : ℕ × List ℕ ↦
         (List.range (2 * p.2.length)).map (cyclicTriple f g p.1 (2 * p.2.length)))
-      (encPair encNat (encList encNat)) encNatSetList := by
+      (encProd encNat (encList encNat)) encNatSetList := by
   unfold cyclicTriple
   have hn : ComputableInPolyTime (fun p : ℕ × List ℕ ↦ 2 * p.2.length)
-      (encPair encNat (encList encNat)) encUnary := by fun_prop
+      (encProd encNat (encList encNat)) encUnary := by fun_prop
   have hrange : ComputableInPolyTime (fun p : ℕ × List ℕ ↦ List.range (2 * p.2.length))
-      (encPair encNat (encList encNat)) (encList encUnary) :=
+      (encProd encNat (encList encNat)) (encList encUnary) :=
     ComputableInPolyTime.range.comp hn
   have hstep : ComputableInPolyTime
       (fun q : (ℕ × List ℕ) × ℕ ↦
         [q.1.1 + 2 * q.2,
          q.1.1 + 2 * f (2 * q.1.2.length) q.2 + 1,
          q.1.1 + 2 * (2 * q.1.2.length) + g (2 * q.1.2.length) q.2])
-      (encPair (encPair encNat (encList encNat)) encUnary) (encList encNat) := by
+      (encProd (encProd encNat (encList encNat)) encUnary) (encList encNat) := by
     have hm : ComputableInPolyTime (fun q : (ℕ × List ℕ) × ℕ ↦ q.2)
-        (encPair (encPair encNat (encList encNat)) encUnary) encNat :=
+        (encProd (encProd encNat (encList encNat)) encUnary) encNat :=
       ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd _ _)
     have hn_u : ComputableInPolyTime (fun q : (ℕ × List ℕ) × ℕ ↦ 2 * q.1.2.length)
-        (encPair (encPair encNat (encList encNat)) encUnary) encUnary :=
+        (encProd (encProd encNat (encList encNat)) encUnary) encUnary :=
       hn.comp (ComputableInPolyTime.fst _ _)
     have hn_b : ComputableInPolyTime (fun q : (ℕ × List ℕ) × ℕ ↦ 2 * q.1.2.length)
-        (encPair (encPair encNat (encList encNat)) encUnary) encNat :=
+        (encProd (encProd encNat (encList encNat)) encUnary) encNat :=
       ComputableInPolyTime.unary_to_binary.comp hn_u
     have hpair : ComputableInPolyTime (fun q : (ℕ × List ℕ) × ℕ ↦ (2 * q.1.2.length, q.2))
-        (encPair (encPair encNat (encList encNat)) encUnary) (encPair encUnary encUnary) :=
+        (encProd (encProd encNat (encList encNat)) encUnary) (encProd encUnary encUnary) :=
       hn_u.prod (ComputableInPolyTime.snd _ _)
     have hf_b : ComputableInPolyTime (fun q : (ℕ × List ℕ) × ℕ ↦ f (2 * q.1.2.length) q.2)
-        (encPair (encPair encNat (encList encNat)) encUnary) encNat :=
+        (encProd (encProd encNat (encList encNat)) encUnary) encNat :=
       ComputableInPolyTime.unary_to_binary.comp (hf.comp hpair)
     have hg_b : ComputableInPolyTime (fun q : (ℕ × List ℕ) × ℕ ↦ g (2 * q.1.2.length) q.2)
-        (encPair (encPair encNat (encList encNat)) encUnary) encNat :=
+        (encProd (encProd encNat (encList encNat)) encUnary) encNat :=
       ComputableInPolyTime.unary_to_binary.comp (hg.comp hpair)
     fun_prop
   exact ComputableInPolyTime.mapWithInput hrange hstep
 
 private theorem computableInPolyTime_cycPrev :
     ComputableInPolyTime (fun p : ℕ × ℕ ↦ cycPrev p.1 p.2)
-      (encPair encUnary encUnary) encUnary := by
+      (encProd encUnary encUnary) encUnary := by
   unfold cycPrev
   exact ComputableInPolyTime.ite'
     (ComputableInPolyTime.unary_beq (ComputableInPolyTime.snd _ _) (.const 0))
@@ -152,7 +152,7 @@ private theorem computableInPolyTime_cycPrev :
 
 private theorem computableInPolyTime_cycNext :
     ComputableInPolyTime (fun p : ℕ × ℕ ↦ cycNext p.1 p.2)
-      (encPair encUnary encUnary) encUnary := by
+      (encProd encUnary encUnary) encUnary := by
   unfold cycNext
   exact ComputableInPolyTime.ite'
     (ComputableInPolyTime.unary_beq
@@ -164,7 +164,7 @@ private theorem computableInPolyTime_cycNext :
 /-- The variable gadget `varGadget` is computable in polynomial time. -/
 theorem computableInPolyTime_varGadget :
     ComputableInPolyTime (fun p : ℕ × List ℕ ↦ varGadget p.1 p.2)
-      (encPair encNat (encList encNat)) encNatSetList := by
+      (encProd encNat (encList encNat)) encNatSetList := by
   unfold varGadget gadgetFalse gadgetAux
   have hF := computableInPolyTime_cyclic (g := fun _ m ↦ m) computableInPolyTime_cycPrev
     (ComputableInPolyTime.snd encUnary encUnary)

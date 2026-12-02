@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Communication.NOF.Leaf
+public import CslibFrontier.Computability.Communication.NOF.Protocol
 public import Mathlib.Combinatorics.Additive.Corner.Roth
 public import Mathlib.Topology.Instances.ENat
 import Mathlib.Combinatorics.Pigeonhole
@@ -26,7 +26,7 @@ via the **corners theorem**, following the presentation in [RaoYehudayoff2020], 
 The argument: put the point `(a, b)` with `a + b ≤ N` on the yes-input `(a, b, N - a - b)`
 (`NOF.ExactlyN.cornerPoint`). If three yes-inputs `(x₁, y₁)`, `(x₁, y₂)`, `(x₂, y₁)` with
 `x₁ + y₂ = x₂ + y₁` reach the same leaf, then each of them looks, to one player, like the input
-`(x₁, y₁, N - x₂ - y₁)`. By the star lemma (`NOF.Protocol.leaf_eq_of_view_eq`) that input reaches
+`(x₁, y₁, N - x₂ - y₁)`. By the star lemma (`ViewProtocol.leaf_eq_of_view_eq`) that input reaches
 the same leaf, so it is a yes-input too, and `x₁ = x₂`. In other words the yes-inputs at every
 leaf form a corner-free set (`NOF.ExactlyN.isCornerFree_leaf`). A protocol with `c` bits has at
 most `2 ^ c` leaves, so some leaf holds a `2 ^ (-c)` fraction of the points of a grid. Mathlib's
@@ -122,8 +122,10 @@ theorem isCornerFree_leaf {N : ℕ} (p : Protocol (fun _ : Fin 3 => Fin (N + 1))
     exacts [l21, l12, l11]
   have hq := p.leaf_eq_of_view_eq hview (fun i j => (hleaf i).trans (hleaf j).symm) 2
   have hrun : exactlyN N q = true := by
-    rw [← hp, p.run_eq_of_leaf_eq hq, hp]
-    exact exactlyN_cornerPoint h11
+    rw [← hp]
+    exact (p.run_eq_of_leaf_eq hq).trans <| by
+      rw [← NOF.Protocol.run, hp]
+      exact exactlyN_cornerPoint h11
   rw [exactlyN_eq_true_iff] at hrun
   simp only [q, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two, Matrix.head_cons,
     Matrix.tail_cons, Fin.val_ofNat, Nat.mod_eq_of_lt (show x₁ < N + 1 by omega),
@@ -167,7 +169,7 @@ communication complexity of Exactly-N is more than `c`. -/
 theorem lt_ecomplexityFun {N c : ℕ} (hN : cornersTheoremBound ((2 ^ c : ℝ)⁻¹ / 9) ≤ N / 2 + 1) :
     (c : ℕ∞) < Protocol.ecomplexityFun (exactlyN N) := by
   rw [← ENat.add_one_le_iff (ENat.natCast_ne_top c), ← Nat.cast_succ,
-    Protocol.le_ecomplexityFun_iff]
+    ViewProtocol.le_ecomplexityFun_iff]
   intro p hp
   exact_mod_cast lt_depth hN p hp
 

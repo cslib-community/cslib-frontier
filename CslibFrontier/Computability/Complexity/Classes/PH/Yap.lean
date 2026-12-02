@@ -45,17 +45,17 @@ length `M n = 2 n + 1 + m n`. Since `Eᶜ ∈ coNP ⊆ NP/poly`, there are polyn
 A `Σ₃` verifier for `A` guesses a framed advice string `w` in its first existential block and
 checks two conditions on `(a, w)`:
 
-* **Soundness** (`Π₁ ⊆ Π₂`): no word `s` of length `m n` satisfies both `(unframe w, (a, s)) ∈ B`
+* **Soundness** (`Π₁ ⊆ Π₂`): no word `s` of length `m n` satisfies both `(undelimit w, (a, s)) ∈ B`
   and `(a, s) ∈ E`. Because both `B` and `E` lie in `NP`, the existence of a counterexample `s` is
   in `NP`, so soundness is in `coNP = Π₁`.
 * **Completeness on `a`** (`Π₂`): for every `u₁` of length `p₁ n`, there is `u₂` of length `p₂ n`
-  with `(unframe w, (a, u₁ ++ u₂)) ∈ B`. Because `B ∈ NP`, the inner check `∃ u₂, … ∈ B` stays in
+  with `(undelimit w, (a, u₁ ++ u₂)) ∈ B`. Because `B ∈ NP`, the inner check `∃ u₂, … ∈ B` stays in
   `NP = Σ₁ ⊆ Π₂`, and universal quantification over `u₁` keeps it in `Π₂`.
 
 Intersecting the two `Π₂` conditions (`Cslib.Complexity.inter_mem_PiP`) and existentially
 quantifying `w` (`Cslib.Complexity.mem_SigmaP_of_exists`) places `A` in `Σ₃`. Any sound advice
 string accepted by the main check forces `(a, u₁ ++ u₂) ∉ E` for every `u₁`, while the true framed
-advice `frame (adv (M n))` is both sound and complete.
+advice `delimit (adv (M n))` is both sound and complete.
 
 Through `Cslib.Complexity.CookLevin.UNSAT_coNPComplete` and `Cslib.Complexity.cnfDecoder`, the
 hypotheses `UNSAT ∈ NPPoly encCNF`, `SAT ∈ coNPPoly encCNF`, `coNP encBits ⊆ NPPoly encBits`,
@@ -103,7 +103,7 @@ of a `Π₁ = coNP` problem along words `u` of fixed polynomial length `p |enc a
 `(a, u)` share one advice length `2 |enc a| + 1 + p |enc a|` and `∃ u` merges with the `NP`
 certificate. -/
 theorem SigmaP_two_subset_NPPoly_of_coNP_subset_NPPoly
-    (h : coNP (encPair enc encBits) ⊆ NPPoly (encPair enc encBits)) :
+    (h : coNP (encProd enc encBits) ⊆ NPPoly (encProd enc encBits)) :
     SigmaP 2 enc ⊆ NPPoly enc := by
   intro A hA
   obtain ⟨p, C, hC, hAC⟩ := exists_mem_PiP_of_mem_SigmaP_succ hA
@@ -111,19 +111,19 @@ theorem SigmaP_two_subset_NPPoly_of_coNP_subset_NPPoly
   obtain ⟨adv, hadv, B, hB, hCB⟩ := h hC
   let M : Polynomial ℕ := 2 * Polynomial.X + 1 + p
   have hlen (a : α) (u : List Bool) (hu : u.length = p.eval (enc a).length) :
-      (encPair enc encBits (a, u)).length = M.eval (enc a).length := by
-    simp only [length_encPair, encBits_apply, hu, M, Polynomial.eval_add, Polynomial.eval_mul,
+      (encProd enc encBits (a, u)).length = M.eval (enc a).length := by
+    simp only [length_encProd, encBits_apply, hu, M, Polynomial.eval_add, Polynomial.eval_mul,
       Polynomial.eval_X, Polynomial.eval_one, Polynomial.eval_ofNat]
   let B' : Set ((List Bool × α) × List Bool) := {x | (x.1.1, (x.1.2, x.2)) ∈ B}
-  have hred : PolyTimeReducible (encPair (encPair encBits enc) encBits)
-      (encPair encBits (encPair enc encBits)) B' B :=
+  have hred : PolyTimeReducible (encProd (encProd encBits enc) encBits)
+      (encProd encBits (encProd enc encBits)) B' B :=
     ⟨fun x => (x.1.1, (x.1.2, x.2)),
       (fst _ _).fst'.prod ((fst _ _).snd'.prod (snd _ _)), fun _ => Iff.rfl⟩
   have hN : ComputableInPolyTime (fun y : List Bool × α => p.eval (enc y.2).length)
-      (encPair encBits enc) encUnary :=
+      (encProd encBits enc) encUnary :=
     (unary_eval p).comp ((encoding_length enc).comp (snd encBits enc))
   have hNP : {y : List Bool × α | ∃ u : List Bool,
-      u.length = p.eval (enc y.2).length ∧ (y, u) ∈ B'} ∈ NP (encPair encBits enc) :=
+      u.length = p.eval (enc y.2).length ∧ (y, u) ∈ B'} ∈ NP (encProd encBits enc) :=
     SigmaP_one ▸ mem_SigmaP_of_exists_length le_rfl hN (SigmaP_one ▸ hred.mem_NP hB)
   refine ⟨fun n => adv (M.eval n), hadv.comp (PolynomiallyBounded.polynomial_eval M),
     _, hNP, fun a => ?_⟩
@@ -134,72 +134,72 @@ theorem SigmaP_two_subset_NPPoly_of_coNP_subset_NPPoly
 /-- **`coNP ⊆ NP/poly` gives `Π₂ ⊆ coNP/poly`** [Yap][Yap1983], by complementation from
 `Cslib.Complexity.SigmaP_two_subset_NPPoly_of_coNP_subset_NPPoly`. -/
 theorem PiP_two_subset_coNPPoly_of_coNP_subset_NPPoly
-    (h : coNP (encPair enc encBits) ⊆ NPPoly (encPair enc encBits)) :
+    (h : coNP (encProd enc encBits) ⊆ NPPoly (encProd enc encBits)) :
     PiP 2 enc ⊆ coNPPoly enc :=
   fun _ hA => SigmaP_two_subset_NPPoly_of_coNP_subset_NPPoly h (compl_mem_SigmaP_of_mem_PiP hA)
 
 /-! ### `Π₃ ⊆ Σ₃` -/
 
 /-- **Yap's theorem at level `3`** [Yap][Yap1983]: if `coNP ⊆ NP/poly` holds for the pair encoding
-`encPair enc encBits`, then `PiP 3 enc ⊆ SigmaP 3 enc`. -/
+`encProd enc encBits`, then `PiP 3 enc ⊆ SigmaP 3 enc`. -/
 theorem PiP_three_subset_SigmaP_three_of_coNP_subset_NPPoly
-    (h : coNP (encPair enc encBits) ⊆ NPPoly (encPair enc encBits)) :
+    (h : coNP (encProd enc encBits) ⊆ NPPoly (encProd enc encBits)) :
     PiP 3 enc ⊆ SigmaP 3 enc := by
   rintro A ⟨ps, V, hps, hV, hAV⟩
   rcases ps with _ | ⟨p₁, _ | ⟨p₂, _ | ⟨p₃, _ | _⟩⟩⟩ <;> cases hps
   let E : Set (α × List Bool) :=
     {y | ∃ u₃ : List Bool, u₃.length = p₃.eval (enc y.1).length ∧ (!V (y.1, y.2 ++ u₃)) = true}
-  have hE : E ∈ NP (encPair enc encBits) :=
+  have hE : E ∈ NP (encProd enc encBits) :=
     mem_NP_setOf_exists_append (V := fun x => !V x) (bool_not.comp hV) p₃
   obtain ⟨adv, hadv, B, hB, hEB⟩ :=
-    h (show Eᶜ ∈ coNP (encPair enc encBits) by rwa [mem_coNP, compl_compl])
+    h (show Eᶜ ∈ coNP (encProd enc encBits) by rwa [mem_coNP, compl_compl])
   let m : Polynomial ℕ := p₁ + p₂
   let M : Polynomial ℕ := 2 * Polynomial.X + 1 + m
   have hlen (a : α) (s : List Bool) (hs : s.length = m.eval (enc a).length) :
-      (encPair enc encBits (a, s)).length = M.eval (enc a).length := by
-    simp only [length_encPair, encBits_apply, hs, M, Polynomial.eval_add, Polynomial.eval_mul,
+      (encProd enc encBits (a, s)).length = M.eval (enc a).length := by
+    simp only [length_encProd, encBits_apply, hs, M, Polynomial.eval_add, Polynomial.eval_mul,
       Polynomial.eval_X, Polynomial.eval_one, Polynomial.eval_ofNat]
   obtain ⟨K, hK⟩ := (PolyBounded.of_polynomiallyBounded id
     (hadv.comp (PolynomiallyBounded.polynomial_eval M))).exists_polynomial
   let W : Polynomial ℕ := 2 * K + 1
-  -- Soundness: `unframe w` never accepts a word of length `m` belonging to `E`
+  -- Soundness: `undelimit w` never accepts a word of length `m` belonging to `E`
   let BadPair : Set ((α × List Bool) × List Bool) :=
-    {z | (unframe z.1.2, (z.1.1, z.2)) ∈ B ∧ (z.1.1, z.2) ∈ E}
-  have hBadB : PolyTimeReducible (encPair (encPair enc encBits) encBits)
-      (encPair encBits (encPair enc encBits))
-      {z : (α × List Bool) × List Bool | (unframe z.1.2, (z.1.1, z.2)) ∈ B} B :=
-    ⟨fun z => (unframe z.1.2, (z.1.1, z.2)),
-      (unframe.comp (fst _ _).snd').prod ((fst _ _).fst'.prod (snd _ _)), fun _ => Iff.rfl⟩
-  have hBadE : PolyTimeReducible (encPair (encPair enc encBits) encBits) (encPair enc encBits)
+    {z | (undelimit z.1.2, (z.1.1, z.2)) ∈ B ∧ (z.1.1, z.2) ∈ E}
+  have hBadB : PolyTimeReducible (encProd (encProd enc encBits) encBits)
+      (encProd encBits (encProd enc encBits))
+      {z : (α × List Bool) × List Bool | (undelimit z.1.2, (z.1.1, z.2)) ∈ B} B :=
+    ⟨fun z => (undelimit z.1.2, (z.1.1, z.2)),
+      (undelimit.comp (fst _ _).snd').prod ((fst _ _).fst'.prod (snd _ _)), fun _ => Iff.rfl⟩
+  have hBadE : PolyTimeReducible (encProd (encProd enc encBits) encBits) (encProd enc encBits)
       {z : (α × List Bool) × List Bool | (z.1.1, z.2) ∈ E} E :=
     ⟨fun z => (z.1.1, z.2), (fst _ _).fst'.prod (snd _ _), fun _ => Iff.rfl⟩
-  have hBadPair : BadPair ∈ SigmaP 1 (encPair (encPair enc encBits) encBits) :=
+  have hBadPair : BadPair ∈ SigmaP 1 (encProd (encProd enc encBits) encBits) :=
     inter_mem_SigmaP (SigmaP_one ▸ hBadB.mem_NP hB) (SigmaP_one ▸ hBadE.mem_NP hE)
   have hNm : ComputableInPolyTime (fun x : α × List Bool => m.eval (enc x.1).length)
-      (encPair enc encBits) encUnary :=
+      (encProd enc encBits) encUnary :=
     (unary_eval m).comp ((encoding_length enc).comp (fst enc encBits))
   let SoundSet : Set (α × List Bool) :=
     {x | ∀ s : List Bool, s.length = m.eval (enc x.1).length → (x, s) ∈ BadPairᶜ}
-  have hSoundSet : SoundSet ∈ PiP 2 (encPair enc encBits) :=
+  have hSoundSet : SoundSet ∈ PiP 2 (encProd enc encBits) :=
     PiP_subset_PiP_succ 1
       (mem_PiP_of_forall_length le_rfl hNm (compl_mem_PiP_of_mem_SigmaP hBadPair))
-  -- Main check: for every `u₁`, some `u₂` has `(unframe w, (a, u₁ ++ u₂)) ∈ B`
+  -- Main check: for every `u₁`, some `u₂` has `(undelimit w, (a, u₁ ++ u₂)) ∈ B`
   have hNp₂ : ComputableInPolyTime
       (fun y : (α × List Bool) × List Bool => p₂.eval (enc y.1.1).length)
-      (encPair (encPair enc encBits) encBits) encUnary :=
+      (encProd (encProd enc encBits) encBits) encUnary :=
     (unary_eval p₂).comp ((encoding_length enc).comp (fst _ _).fst')
   have hNp₁ : ComputableInPolyTime (fun x : α × List Bool => p₁.eval (enc x.1).length)
-      (encPair enc encBits) encUnary :=
+      (encProd enc encBits) encUnary :=
     (unary_eval p₁).comp ((encoding_length enc).comp (fst enc encBits))
   let InnerSet : Set ((α × List Bool) × List Bool) :=
     {y | ∃ u₂ : List Bool, u₂.length = p₂.eval (enc y.1.1).length ∧
-      (y.1, y.2 ++ u₂) ∈ {z : (α × List Bool) × List Bool | (unframe z.1.2, (z.1.1, z.2)) ∈ B}}
-  have hInner : InnerSet ∈ PiP 2 (encPair (encPair enc encBits) encBits) :=
+      (y.1, y.2 ++ u₂) ∈ {z : (α × List Bool) × List Bool | (undelimit z.1.2, (z.1.1, z.2)) ∈ B}}
+  have hInner : InnerSet ∈ PiP 2 (encProd (encProd enc encBits) encBits) :=
     SigmaP_subset_PiP_succ 1
       (mem_SigmaP_of_exists_append le_rfl hNp₂ (SigmaP_one ▸ hBadB.mem_NP hB))
   let MainSet : Set (α × List Bool) :=
     {x | ∀ u₁ : List Bool, u₁.length = p₁.eval (enc x.1).length → (x, u₁) ∈ InnerSet}
-  have hMainSet : MainSet ∈ PiP 2 (encPair enc encBits) :=
+  have hMainSet : MainSet ∈ PiP 2 (encProd enc encBits) :=
     mem_PiP_of_forall_length (by decide) hNp₁ hInner
   -- Combine soundness and main check, then quantify existentially over `w`
   convert mem_SigmaP_of_exists (by decide)
@@ -213,16 +213,16 @@ theorem PiP_three_subset_SigmaP_three_of_coNP_subset_NPPoly
   simp only [Set.mem_ofPred_eq, Set.mem_inter_iff]
   constructor
   · intro ha
-    have hframe_le : (frame (adv (M.eval (enc a).length))).length ≤ W.eval (enc a).length := by
+    have hframe_le : (delimit (adv (M.eval (enc a).length))).length ≤ W.eval (enc a).length := by
       have := hK (enc a).length
-      simp only [id_eq, length_frame, W, Polynomial.eval_add,
+      simp only [id_eq, length_delimit, W, Polynomial.eval_add,
         Polynomial.eval_mul, Polynomial.eval_ofNat, Polynomial.eval_one] at this ⊢
       omega
-    let w := frame (adv (M.eval (enc a).length)) ++
-      List.replicate (W.eval (enc a).length - (frame (adv (M.eval (enc a).length))).length) false
+    let w := delimit (adv (M.eval (enc a).length)) ++
+      List.replicate (W.eval (enc a).length - (delimit (adv (M.eval (enc a).length))).length) false
     have hw : w.length = W.eval (enc a).length := by
       simp only [w, List.length_append, List.length_replicate]; omega
-    have hunf : unframe w = adv (M.eval (enc a).length) := unframe_frame_append _ _
+    have hunf : undelimit w = adv (M.eval (enc a).length) := undelimit_delimit_append _ _
     refine ⟨w, hw, fun s hs ⟨hBs, hEs⟩ => ?_, fun u₁ hu₁ => ?_⟩
     · exact (hEB (a, s)).2 (by rwa [hlen a s hs, ← hunf]) hEs
     · obtain ⟨u₂, hu₂, hnotE⟩ := ha u₁ hu₁
@@ -235,9 +235,9 @@ theorem PiP_three_subset_SigmaP_three_of_coNP_subset_NPPoly
     exact ⟨u₂, hu₂, fun hEu => hSound (u₁ ++ u₂) hs ⟨hBu, hEu⟩⟩
 
 /-- **Yap's theorem at level `3`** [Yap][Yap1983]: if `coNP ⊆ NP/poly` holds for the pair encoding
-`encPair enc encBits`, then `PiP 3 enc = SigmaP 3 enc`. -/
+`encProd enc encBits`, then `PiP 3 enc = SigmaP 3 enc`. -/
 theorem PiP_three_eq_SigmaP_three_of_coNP_subset_NPPoly
-    (h : coNP (encPair enc encBits) ⊆ NPPoly (encPair enc encBits)) :
+    (h : coNP (encProd enc encBits) ⊆ NPPoly (encProd enc encBits)) :
     PiP 3 enc = SigmaP 3 enc :=
   PiP_eq_SigmaP_of_PiP_subset_SigmaP (PiP_three_subset_SigmaP_three_of_coNP_subset_NPPoly h)
 
@@ -289,7 +289,7 @@ theorem PH_eq_SigmaP_three_of_coNP_subset_NPPoly
     (h : ∀ {β : Type} (encB : β ↪ List Bool), coNP encB ⊆ NPPoly encB) :
     PH enc = SigmaP 3 enc :=
   PH_eq_SigmaP_of_PiP_subset_SigmaP (by decide) fun encB =>
-    PiP_three_subset_SigmaP_three_of_coNP_subset_NPPoly (h (encPair encB encBits))
+    PiP_three_subset_SigmaP_three_of_coNP_subset_NPPoly (h (encProd encB encBits))
 
 /-- **Yap's theorem, `NP ⊆ coNP/poly ⇒ PH = Σ₃`** [Yap][Yap1983],
 [Bodlaender, Jansen and Kratsch, Theorem 2][BodlaenderJansenKratsch2014]. -/
@@ -324,6 +324,6 @@ theorem PH_eq_SigmaP_three_inter_PiP_three_of_coNP_subset_NPPoly
     (h : ∀ {β : Type} (encB : β ↪ List Bool), coNP encB ⊆ NPPoly encB) :
     PH enc = SigmaP 3 enc ∩ PiP 3 enc := by
   rw [PH_eq_SigmaP_three_of_coNP_subset_NPPoly h,
-    PiP_three_eq_SigmaP_three_of_coNP_subset_NPPoly (h (encPair enc encBits)), Set.inter_self]
+    PiP_three_eq_SigmaP_three_of_coNP_subset_NPPoly (h (encProd enc encBits)), Set.inter_self]
 
 end Cslib.Complexity

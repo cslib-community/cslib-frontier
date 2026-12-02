@@ -74,13 +74,13 @@ enc_structure encInput : Input where
 
 /-- Total decoding of the binary cut, literal suffix and binary address. -/
 @[expose] def decode (w : List Bool) : Data :=
-  ⟨ofBits (unframe w), unframe (dropFrame w), ofBits (dropFrame (dropFrame w))⟩
+  ⟨ofBits (undelimit w), undelimit (dropDelimited w), ofBits (dropDelimited (dropDelimited w))⟩
 
 /-- Decoding the supplied header recovers every runtime parameter. -/
 theorem decode_encData (d : Data) : decode (encData d) = d := by
   rcases d with ⟨cut, suffix, i⟩
-  simp only [decode, encData_apply, encDataFields, encPair_apply, unframe_frame_append,
-    dropFrame_frame_append, encBits_apply, encNat_apply, Data.mk.injEq, true_and]
+  simp only [decode, encData_apply, encDataFields, encPair_apply, undelimit_delimit_append,
+    dropDelimited_delimit_append, encBits_apply, encNat_apply, Data.mk.injEq, true_and]
   exact ⟨Nat.foldr_bit_bits cut, Nat.foldr_bit_bits i⟩
 
 /-- Encoding of the retained reversed header and binary cursor. -/
@@ -115,7 +115,7 @@ A missing frame marker ends initialization; a missing payload is decoded as fals
 
 /-- At each frame marker only the already scanned header prefix is stored. -/
 theorem run_marker (h x : List Bool) {k : ℕ} (hk : k ≤ h.length) :
-    machine.run (frame h ++ x) (2 * k) =
+    machine.run (delimit h ++ x) (2 * k) =
       { header := (h.take k).reverse, cursor := 2 * k,
         payload := false, ready := false, bit := none } := by
   induction k with
@@ -125,27 +125,27 @@ theorem run_marker (h x : List Bool) {k : ℕ} (hk : k ≤ h.length) :
     rw [show 2 * (k + 1) = (2 * k + 1) + 1 by omega,
       QueryMachine.run_succ, QueryMachine.run_succ, ih (by omega)]
     simp only [QueryMachine.step, QueryMachine.read, machine, Bool.false_eq_true, ↓reduceIte,
-      Option.isSome_none, (getElem?_frame_append h x hk').1, Option.getD_some,
-      (getElem?_frame_append h x hk').2]
+      Option.isSome_none, (getElem?_delimit_append h x hk').1, Option.getD_some,
+      (getElem?_delimit_append h x hk').2]
     rw [List.take_succ_eq_append_getElem hk', List.reverse_append]
     simp
 
 /-- Between marker and payload the retained header has not grown. -/
 theorem run_payload (h x : List Bool) {k : ℕ} (hk : k < h.length) :
-    machine.run (frame h ++ x) (2 * k + 1) =
+    machine.run (delimit h ++ x) (2 * k + 1) =
       { header := (h.take k).reverse, cursor := 2 * k + 1,
         payload := true, ready := false, bit := none } := by
   rw [QueryMachine.run_succ, run_marker h x (by omega)]
-  simp [QueryMachine.step, QueryMachine.read, machine, (getElem?_frame_append h x hk).1]
+  simp [QueryMachine.step, QueryMachine.read, machine, (getElem?_delimit_append h x hk).1]
 
 /-- Initialization finishes with exactly the supplied header and the original-word offset. -/
 theorem run_initialized (h x : List Bool) :
-    machine.run (frame h ++ x) (2 * h.length + 1) =
+    machine.run (delimit h ++ x) (2 * h.length + 1) =
       { header := h.reverse, cursor := 2 * h.length + 1,
         payload := false, ready := true, bit := none } := by
   rw [QueryMachine.run_succ, run_marker h x le_rfl]
   simp only [List.take_length, QueryMachine.step, QueryMachine.read, machine,
-    Option.isSome_none, Bool.false_eq_true, ↓reduceIte, getElem?_frame_append_length,
+    Option.isSome_none, Bool.false_eq_true, ↓reduceIte, getElem?_delimit_append_length,
     Option.getD_some]
 
 /-- One further step reads the original input at the runtime address. -/
@@ -153,12 +153,12 @@ theorem run_halted (d : Data) (x : List Bool) :
     machine.run (encInput ⟨d, x⟩) (2 * (encData d).length + 2) =
       { header := (encData d).reverse, cursor := 2 * (encData d).length + 1,
         payload := false, ready := true, bit := some (x.getD d.address false) } := by
-  change machine.run (frame (encData d) ++ x) _ = _
+  change machine.run (delimit (encData d) ++ x) _ = _
   rw [show 2 * (encData d).length + 2 = (2 * (encData d).length + 1) + 1 by omega,
     QueryMachine.run_succ, run_initialized]
   simp only [QueryMachine.step, QueryMachine.read, machine, Option.isSome_none, Bool.false_eq_true,
     ↓reduceIte, List.reverse_reverse, decode_encData,
-    getElem?_frame_append_boundary (encData d) x d.address, List.getD_eq_getElem?_getD]
+    getElem?_delimit_append_boundary (encData d) x d.address, List.getD_eq_getElem?_getD]
 
 /-- Every runtime parameter is an input to this one fixed machine, rather than part of its code. -/
 theorem output (d : Data) (x : List Bool) :
@@ -173,10 +173,10 @@ theorem output (d : Data) (x : List Bool) :
 
 /-- Header decoding has native space linear in the actual header, even for noncanonical bits. -/
 theorem decode_inSpace : ComputableInSpace decode encBits encData (fun w => w.length) := by
-  have hu : ComputableInSpace unframe encBits encBits (fun w => w.length) :=
-    of_inO (.of_linear (.of_unframe fun _ => rfl))
-  have hd : ComputableInSpace dropFrame encBits encBits (fun w => w.length) :=
-    of_inO (.of_linear (.of_dropFrame fun _ => rfl))
+  have hu : ComputableInSpace undelimit encBits encBits (fun w => w.length) :=
+    of_inO (.of_linear (.of_undelimit fun _ => rfl))
+  have hd : ComputableInSpace dropDelimited encBits encBits (fun w => w.length) :=
+    of_inO (.of_linear (.of_dropDelimited fun _ => rfl))
   have hn : ComputableInSpace ofBits encBits encNat (fun w => w.length) :=
     of_inO ComputableInO.bitsToNat
   exact encData_mk_budget (budget_comp_linear hn hu) (budget_comp_linear hu hd)
@@ -249,9 +249,9 @@ theorem finish_inSpace : ComputableInSpace machine.finish encState encBits
     (budget_const [])
 
 private theorem before_initialized (h x : List Bool) {t : ℕ} (ht : t < 2 * h.length + 1) :
-    (machine.run (frame h ++ x) t).bit = none ∧
-    (machine.run (frame h ++ x) t).header.length ≤ h.length ∧
-    (machine.run (frame h ++ x) t).cursor ≤ 2 * h.length + 1 := by
+    (machine.run (delimit h ++ x) t).bit = none ∧
+    (machine.run (delimit h ++ x) t).header.length ≤ h.length ∧
+    (machine.run (delimit h ++ x) t).cursor ≤ 2 * h.length + 1 := by
   have hdiv := Nat.mod_add_div t 2
   rcases Nat.mod_two_eq_zero_or_one t with heven | hodd
   · have heq : t = 2 * (t / 2) := by omega
@@ -274,7 +274,7 @@ theorem first_halt (p : Input) :
   by_cases hpre : t < 2 * (encData d).length + 1
   · simpa [machine] using (before_initialized (encData d) x hpre).1
   · obtain rfl : t = 2 * (encData d).length + 1 := by omega
-    change (machine.run (frame (encData d) ++ x) _).bit.isSome = false
+    change (machine.run (delimit (encData d) ++ x) _).bit.isSome = false
     rw [run_initialized]
     rfl
 
@@ -288,8 +288,8 @@ theorem run_storage (p : Input) {t : ℕ} (ht : t ≤ 2 * (encData p.data).lengt
   · exact (before_initialized (encData d) x hpre).2
   · have heq : t = 2 * (encData d).length + 1 ∨ t = 2 * (encData d).length + 2 := by omega
     rcases heq with rfl | rfl
-    · change (machine.run (frame (encData d) ++ x) _).header.length ≤ (encData d).length ∧
-        (machine.run (frame (encData d) ++ x) _).cursor ≤ 2 * (encData d).length + 1
+    · change (machine.run (delimit (encData d) ++ x) _).header.length ≤ (encData d).length ∧
+        (machine.run (delimit (encData d) ++ x) _).cursor ≤ 2 * (encData d).length + 1
       rw [run_initialized]
       simp only [List.length_reverse, le_refl, and_self]
     · rw [run_halted]

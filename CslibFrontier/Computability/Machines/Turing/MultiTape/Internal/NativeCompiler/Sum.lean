@@ -55,9 +55,9 @@ namespace Turing.MultiTapeTM.Internal.NativeCompiler
 /-- Emit the first framed list element as a raw payload word. On the empty list this emits the
 frame parser's total empty-word result, which is replaced by `listHeadD`. -/
 @[expose] def listHeadPayload {Alpha : Type*} (enc : Alpha ↪ List Bool) :
-    NativeCompiler (fun list : List Alpha => unframe (encList enc list))
+    NativeCompiler (fun list : List Alpha => undelimit (encList enc list))
       (encList enc) encBits :=
-  unframeDecoder.ofInputEq (fun list => encList enc list) fun _ => rfl
+  undelimitDecoder.ofInputEq (fun list => encList enc list) fun _ => rfl
 
 /-- First list element, or the explicit default on the empty list. -/
 @[expose] def listHeadD {Alpha : Type*} (default : Alpha)
@@ -65,13 +65,13 @@ frame parser's total empty-word result, which is replaced by `listHeadD`. -/
     NativeCompiler (fun list : List Alpha => list.headD default) (encList enc) enc := by
   let fallback := const (encList enc) encBits (enc default)
   exact (ite (listIsEmpty enc) fallback (listHeadPayload enc)).ofOutputEq fun list => by
-    cases list <;> simp [encList_cons, unframe_frame_append]
+    cases list <;> simp [encList_cons, undelimit_delimit_append]
 
 /-- Unary-indexed list access, including the direct suffix scan and total head default. -/
 @[expose] def listGetDUnary {Alpha : Type*} (default : Alpha)
     (enc : Alpha ↪ List Bool) :
     NativeCompiler (fun input : List Alpha × ℕ => input.1.getD input.2 default)
-      (encPair (encList enc) encUnary) enc :=
+      (encProd (encList enc) encUnary) enc :=
   ((listHeadD default enc).comp (dropUnary enc)).ofOutputEq fun input => by
     simp [List.headD_eq_head?_getD, List.head?_drop, List.getD_eq_getElem?_getD]
 

@@ -102,8 +102,8 @@ end Uniform
 
 /-! ### The bounded halting problem -/
 
-/-- The header of the instance with program `[]` and input `[true]`: `frame [] = 0`,
-`frame (lenWord 1) = 110`, then the input `1`. -/
+/-- The header of the instance with program `[]` and input `[true]`: `delimit [] = 0`,
+`delimit (lenWord 1) = 110`, then the input `1`. -/
 example : (BoundedHalting.header [] [true]).length = 5 := by
   simp
 

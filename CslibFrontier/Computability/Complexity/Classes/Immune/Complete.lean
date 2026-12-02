@@ -74,7 +74,7 @@ open Turing Turing.MultiTapeTM Turing.MultiTapeTM.Universal Ladner
 
 /-- The run of the machine described at the start of `w` on `w` itself, for `N` steps. -/
 private noncomputable def simRun (w : List Bool) (N : ℕ) : List ℕ × Bool :=
-  universal (decodeDesc (unframe w), w.map eBit, N)
+  universal (decodeDesc (undelimit w), w.map eBit, N)
 
 /-- **Berman's test.** If the machine described at the start of `w` halts on `w` within `N` steps
 with an output `y` no longer than `w`, the test is the opposite of the answer of the machine `dA`
@@ -87,7 +87,7 @@ private noncomputable def bermanTest (dA : Desc) (κ : ℕ → ℕ) (b : Bool) (
 
 private theorem computableInPolyTime_bermanTest (dA : Desc) {κ : ℕ → ℕ}
     (hκ : ComputableInPolyTime κ encUnary encUnary) (b : Bool) :
-    ComputableInPolyTime (bermanTest dA κ b) (encPair encBits encUnary) encBool := by
+    ComputableInPolyTime (bermanTest dA κ b) (encProd encBits encUnary) encBool := by
   unfold bermanTest simRun
   fun_prop
 
@@ -113,7 +113,7 @@ private theorem exists_infinite_subset_mem_P_of_reducible {A : Set (List Bool)}
         (tm.runFrom (tm.initCfg x) (t x.length)).output = f x :=
       (htm x).runFrom_of_le le_rfl
     -- the description of the reduction, padded with `m` zeros
-    let pw (m : ℕ) : List Bool := frame (eDesc (desc eS eBit tm)) ++ List.replicate m false
+    let pw (m : ℕ) : List Bool := delimit (eDesc (desc eS eBit tm)) ++ List.replicate m false
     have hpw (m : ℕ) : m ≤ (pw m).length := by simp [pw]
     have hpad : ComputableInPolyTime pw encUnary encBits :=
       ComputableInPolyTime.bitsAppend (.const _) (.bitsReplicate false)
@@ -122,7 +122,7 @@ private theorem exists_infinite_subset_mem_P_of_reducible {A : Set (List Bool)}
     let M := max M₁ L
     have hsim (m : ℕ) (hm : M ≤ m) :
         simRun (pw m) (G (pw m).length) = ((f (pw m)).map eBit, true) := by
-      rw [simRun, decodeDesc_unframe_frame_append]
+      rw [simRun, decodeDesc_undelimit_delimit_append]
       exact universal_desc_of_halted_map eS tm (t := fun x => t x.length) hrun
         (hM₁ _ (by have := hpw m; omega))
     -- the reduction lengthens the padded descriptions
@@ -136,7 +136,7 @@ private theorem exists_infinite_subset_mem_P_of_reducible {A : Set (List Bool)}
     · -- a witness `m` is at most the length of `y`
       have htest : ComputableInPolyTime
           (fun q : List Bool × ℕ => decide (M ≤ q.2) && decide (f (pw q.2) = q.1))
-          (encPair encBits encUnary) encBool := by fun_prop
+          (encProd encBits encUnary) encBool := by fun_prop
       have hlist : ComputableInPolyTime (fun y : List Bool => List.range (y.length + 1))
           encBits (encList encUnary) := by fun_prop
       refine ⟨fun y => (List.range (y.length + 1)).any fun m => decide (M ≤ m) &&

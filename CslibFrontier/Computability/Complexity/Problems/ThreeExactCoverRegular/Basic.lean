@@ -7,9 +7,10 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Problems.ThreeExactCoverRegular.Gadgets
+public import CslibFrontier.Computability.Complexity.Problems.ThreeExactCover
 
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
+import CslibFrontier.Computability.Complexity.Problems.ThreeExactCoverRegular.Gadgets
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -105,29 +106,29 @@ attribute [local fun_prop] ThreeExactCover.computableInPolyTime_occ
 
 private theorem computableInPolyTime_varBase :
     ComputableInPolyTime (fun p : CNF ℕ × ℕ ↦ varBase p.1 p.2)
-      (encPair encCNF encUnary) encUnary := by
+      (encProd encCNF encUnary) encUnary := by
   unfold varBase
   have htake : ComputableInPolyTime (fun p : CNF ℕ × ℕ ↦ p.1.distinctVars.take p.2)
-      (encPair encCNF encUnary) (encList encNat) := by
+      (encProd encCNF encUnary) (encList encNat) := by
     fun_prop
   have hq : ComputableInPolyTime (fun q : (CNF ℕ × ℕ) × ℕ ↦ (q.1.1, q.2))
-      (encPair (encPair encCNF encUnary) encNat) (encPair encCNF encNat) := by
+      (encProd (encProd encCNF encUnary) encNat) (encProd encCNF encNat) := by
     fun_prop
   have hflat : ComputableInPolyTime
       (fun p : CNF ℕ × ℕ ↦ (p.1.distinctVars.take p.2).flatMap (ThreeExactCover.occ p.1))
-      (encPair encCNF encUnary) (encList encNat) :=
+      (encProd encCNF encUnary) (encList encNat) :=
     ComputableInPolyTime.flatMapWithInput htake (ThreeExactCover.computableInPolyTime_occ.comp hq)
   have hlen : ComputableInPolyTime
       (fun p : CNF ℕ × ℕ ↦ ((p.1.distinctVars.take p.2).flatMap (ThreeExactCover.occ p.1)).length)
-      (encPair encCNF encUnary) encUnary :=
+      (encProd encCNF encUnary) encUnary :=
     (ComputableInPolyTime.length_list encNat).comp hflat
   have h6 : ComputableInPolyTime
       (fun p : CNF ℕ × ℕ ↦
         6 * ((p.1.distinctVars.take p.2).flatMap (ThreeExactCover.occ p.1)).length)
-      (encPair encCNF encUnary) encUnary :=
+      (encProd encCNF encUnary) encUnary :=
     ComputableInPolyTime.unary_mul' (.const 6) hlen
   have h3 : ComputableInPolyTime (fun p : CNF ℕ × ℕ ↦ 3 * p.1.length)
-      (encPair encCNF encUnary) encUnary := by
+      (encProd encCNF encUnary) encUnary := by
     unfold encCNF
     fun_prop
   exact ComputableInPolyTime.unary_add' h3 h6
@@ -137,23 +138,23 @@ theorem computableInPolyTime_reduce3Reg :
     ComputableInPolyTime reduce3Reg encCNF encNatSetList := by
   unfold reduce3Reg
   have hbase_bin : ComputableInPolyTime (fun p : CNF ℕ × (ℕ × ℕ) ↦ varBase p.1 p.2.2)
-      (encPair encCNF (encPair encNat encUnary)) encNat :=
+      (encProd encCNF (encProd encNat encUnary)) encNat :=
     ComputableInPolyTime.unary_to_binary.comp
       (computableInPolyTime_varBase.comp
         ((ComputableInPolyTime.fst _ _).prod
           ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _))))
   have hocc_p : ComputableInPolyTime
       (fun p : CNF ℕ × (ℕ × ℕ) ↦ ThreeExactCover.occ p.1 p.2.1)
-      (encPair encCNF (encPair encNat encUnary)) (encList encNat) :=
+      (encProd encCNF (encProd encNat encUnary)) (encList encNat) :=
     ThreeExactCover.computableInPolyTime_occ.comp
       ((ComputableInPolyTime.fst _ _).prod
         ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _)))
   have hstep : ComputableInPolyTime
       (fun p : CNF ℕ × (ℕ × ℕ) ↦ varGadget (varBase p.1 p.2.2) (ThreeExactCover.occ p.1 p.2.1))
-      (encPair encCNF (encPair encNat encUnary)) encNatSetList :=
+      (encProd encCNF (encProd encNat encUnary)) encNatSetList :=
     computableInPolyTime_varGadget.comp (hbase_bin.prod hocc_p)
   have hzip : ComputableInPolyTime (fun φ : CNF ℕ ↦ φ.distinctVars.zipIdx)
-      encCNF (encList (encPair encNat encUnary)) :=
+      encCNF (encList (encProd encNat encUnary)) :=
     (ComputableInPolyTime.zipIdx encNat).comp SAT.computableInPolyTime_distinctVars
   have hflat : ComputableInPolyTime
       (fun φ : CNF ℕ ↦ φ.distinctVars.zipIdx.flatMap fun p ↦
@@ -192,7 +193,7 @@ private lemma check3Reg_iff (C l : List (List ℕ)) (hl : l.Nodup) :
   simp
 
 private theorem computableInPolyTime_check3Reg :
-    ComputableInPolyTime check3Reg (encPair encNatSetList encNatSetList) encBool := by
+    ComputableInPolyTime check3Reg (encProd encNatSetList encNatSetList) encBool := by
   unfold check3Reg
   fun_prop
 
@@ -434,55 +435,9 @@ theorem reduce3Reg_regular {φ : CNF ℕ}
   have h3unif : ∀ S ∈ L.flatMap Gf, S.length = 3 ∧ S.Nodup := fun S hS ↦ by
     rcases List.mem_flatMap.mp hS with ⟨p, hp, hSp⟩
     exact isTriple_of_mem_varGadget (occ_gadget_hyps hp).2.1 hSp
-  have hmem_flat : ∀ u, u ∈ (L.flatMap Gf).flatten ↔ u < 21 * φ.length := fun u ↦ by
-    constructor
-    · intro hu
-      rcases List.mem_flatten.mp hu with ⟨S, hS, huS⟩
-      rcases List.mem_flatMap.mp hS with ⟨p, hp, hSp⟩
-      rcases mem_varGadget_bounds hp hSp huS with h | h
-      · omega
-      · exact h.2.trans_le
-          ((varBase_mono (Nat.succ_le_of_lt (mem_zipIdx_distinctVars hp).1)).trans_eq
-            (varBase_eq_total hs))
-    · intro hu
-      by_cases hlt3 : u < 3 * φ.length
-      · have hj : u / 3 < φ.length := by omega
-        have hcl := hsyn.1 φ[u / 3] (List.getElem_mem hj)
-        obtain ⟨l, hl⟩ := List.exists_mem_of_length_pos (l := φ[u / 3]) (by omega)
-        have hv_d : l.1 ∈ φ.distinctVars := CNF.mem_distinctVars.mpr (by
-          rw [CNF.vars, List.mem_map]
-          exact ⟨l, List.mem_flatten.mpr ⟨φ[u / 3], List.getElem_mem hj, hl⟩, rfl⟩)
-        obtain ⟨idx, hidx, hget⟩ := List.mem_iff_getElem.mp hv_d
-        have hp_L : (l.1, idx) ∈ L := List.mem_zipIdx_iff_getElem?.mpr
-          (by simp [List.getElem?_eq_getElem hidx, hget])
-        have hocc_j : u / 3 ∈ ThreeExactCover.occ φ l.1 := ThreeExactCover.mem_occ.mpr
-          ⟨hj, List.mem_map.mpr ⟨l, by simpa [List.getD_eq_getElem?_getD, hj] using hl, rfl⟩⟩
-        obtain ⟨hnd, hlt_b, _⟩ := occ_gadget_hyps hp_L
-        dsimp only at hnd hlt_b
-        have hcnt := countP_varGadget_clause hnd hlt_b hocc_j (c := u % 3) (by omega)
-        obtain ⟨S, hSp, huS⟩ := List.countP_pos_iff.mp
-          (show 0 < (Gf (l.1, idx)).countP (fun S ↦ decide (3 * (u / 3) + u % 3 ∈ S))
-            by dsimp only [Gf]; omega)
-        rw [show 3 * (u / 3) + u % 3 = u by omega] at huS
-        exact List.mem_flatten.mpr ⟨S, List.mem_flatMap.mpr ⟨(l.1, idx), hp_L, hSp⟩,
-          of_decide_eq_true huS⟩
-      · obtain ⟨idx, hidx, hlo, hhi⟩ := exists_varBase_interval hs (by omega) hu
-        set v := φ.distinctVars[idx]
-        have hp_L : (v, idx) ∈ L := List.mem_zipIdx_iff_getElem?.mpr
-          (by simp [List.getElem?_eq_getElem hidx, v])
-        obtain ⟨_, hlt_b, hsucc⟩ := occ_gadget_hyps hp_L
-        dsimp only at hlt_b hsucc
-        have hcnt := countP_varGadget_internal hlt_b (t := u - varBase φ idx) (by omega)
-        obtain ⟨S, hSp, huS⟩ := List.countP_pos_iff.mp
-          (show 0 < (Gf (v, idx)).countP (fun S ↦ decide (varBase φ idx + (u - varBase φ idx) ∈ S))
-            by dsimp only [Gf]; omega)
-        rw [Nat.add_sub_cancel' hlo] at huS
-        exact List.mem_flatten.mpr ⟨S, List.mem_flatMap.mpr ⟨(v, idx), hp_L, hSp⟩,
-          of_decide_eq_true huS⟩
-  have h3reg : ∀ u ∈ (L.flatMap Gf).flatten,
+  have h3reg_lt : ∀ u < 21 * φ.length,
       (L.flatMap Gf).countP (fun S ↦ decide (u ∈ S)) = 3 := by
-    intro u hu
-    have hlt21 : u < 21 * φ.length := (hmem_flat u).mp hu
+    intro u hlt21
     rw [List.countP_flatMap]
     simp only [Function.comp_def]
     by_cases hlt3 : u < 3 * φ.length
@@ -515,7 +470,20 @@ theorem reduce3Reg_regular {φ : CNF ℕ}
       dsimp only at hlt_b hsucc
       have hcnt := countP_varGadget_internal hlt_b (t := u - varBase φ idx) (by omega)
       rwa [Nat.add_sub_cancel' hlo] at hcnt
-  exact ⟨hnodup, h3unif, h3reg, hmem_flat, hlen⟩
+  have hmem_flat : ∀ u, u ∈ (L.flatMap Gf).flatten ↔ u < 21 * φ.length := fun u ↦ by
+    constructor
+    · intro hu
+      rcases List.mem_flatten.mp hu with ⟨S, hS, huS⟩
+      rcases List.mem_flatMap.mp hS with ⟨p, hp, hSp⟩
+      rcases mem_varGadget_bounds hp hSp huS with h | h
+      · omega
+      · exact h.2.trans_le
+          ((varBase_mono (Nat.succ_le_of_lt (mem_zipIdx_distinctVars hp).1)).trans_eq
+            (varBase_eq_total hs))
+    · intro hu
+      obtain ⟨S, hS, huS⟩ := List.countP_pos_iff.mp (by rw [h3reg_lt u hu]; omega)
+      exact List.mem_flatten.mpr ⟨S, hS, of_decide_eq_true huS⟩
+  exact ⟨hnodup, h3unif, fun u hu ↦ h3reg_lt u ((hmem_flat u).mp hu), hmem_flat, hlen⟩
 
 /-- Forward soundness: if `reduce3Reg φ ∈ ThreeExactCoverRegular` for syntactically valid `φ`,
 then `φ.OneSatisfiable`. -/

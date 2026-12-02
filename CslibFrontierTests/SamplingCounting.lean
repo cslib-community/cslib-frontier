@@ -104,7 +104,7 @@ private theorem length_W {x : ℕ × ℕ × Bool} {w : List Bool} (hw : w ∈ W 
   simp [hv]
 
 private noncomputable def R :
-    SelfReducible (encPair encUnary (encPair encUnary encBool)) W where
+    SelfReducible (encProd encUnary (encProd encUnary encBool)) W where
   len x := x.1 + x.2.1
   child := child
   length_eq _ _ := length_W
@@ -120,9 +120,9 @@ private noncomputable def R :
       have hm' : ¬ 0 < m := hm
       omega
   length_child_le x _ b := by
-    have h (y : ℕ × ℕ × Bool) : (encPair encUnary (encPair encUnary encBool) y).length =
+    have h (y : ℕ × ℕ × Bool) : (encProd encUnary (encProd encUnary encBool) y).length =
         2 * y.1 + 1 + (2 * y.2.1 + 1 + 1) := by
-      simp only [length_encPair, encUnary_apply, List.length_replicate, encBool_apply,
+      simp only [length_encProd, encUnary_apply, List.length_replicate, encBool_apply,
         List.length_singleton]
     rcases x with ⟨m, r, a⟩
     rw [h, h]
@@ -213,28 +213,28 @@ private theorem eval_S (x : ℕ × ℕ × Bool) (q : ℕ) :
     rfl
 
 private theorem isPPTOn_S :
-    IsPPTOn (encPair (encPair encUnary (encPair encUnary encBool)) encUnary) (encOption encBits)
+    IsPPTOn (encProd (encProd encUnary (encProd encUnary encBool)) encUnary) (encOption encBits)
       (Function.uncurry S) := by
   have hcond : ComputableInPolyTime (fun a : (ℕ × ℕ × Bool) × ℕ => a.1.2.2)
-      (encPair (encPair encUnary (encPair encUnary encBool)) encUnary) encBool := by fun_prop
+      (encProd (encProd encUnary (encProd encUnary encBool)) encUnary) encBool := by fun_prop
   have hout : ComputableInPolyTime
       (fun u : ((ℕ × ℕ × Bool) × ℕ) × List Bool => some (List.replicate u.1.1.1 false ++ u.2))
-      (encPair (encPair (encPair encUnary (encPair encUnary encBool)) encUnary) encBits)
+      (encProd (encProd (encProd encUnary (encProd encUnary encBool)) encUnary) encBits)
       (encOption encBits) := by
     fun_prop
-  have hyes : IsPPTOn (encPair (encPair encUnary (encPair encUnary encBool)) encUnary)
+  have hyes : IsPPTOn (encProd (encProd encUnary (encProd encUnary encBool)) encUnary)
       (encOption encBits) (fun a : (ℕ × ℕ × Bool) × ℕ =>
         (fun v => some (List.replicate a.1.1 false ++ v)) <$> BitString.sampleList a.1.2.1) :=
     IsPPTOn.of_seeded (count := fun a : (ℕ × ℕ × Bool) × ℕ => a.1.2.1)
       (f := fun u : ((ℕ × ℕ × Bool) × ℕ) × List Bool =>
         some (List.replicate u.1.1.1 false ++ u.2)) (by fun_prop) hout
-  have hno : IsPPTOn (encPair (encPair encUnary (encPair encUnary encBool)) encUnary)
+  have hno : IsPPTOn (encProd (encProd encUnary (encProd encUnary encBool)) encUnary)
       (encOption encBits)
       (fun _ : (ℕ × ℕ × Bool) × ℕ => (pure none : ProbComp (Option (List Bool)))) :=
     (ComputableInPolyTime.const none).isPPTOn
   exact IsPPTOn.cond hcond hyes hno
 
-private theorem isFPAUS_S : IsFPAUS (encPair encUnary (encPair encUnary encBool)) W S :=
+private theorem isFPAUS_S : IsFPAUS (encProd encUnary (encProd encUnary encBool)) W S :=
   R.isFPAUS_atWitnessPrecision isPPTOn_S
     (fun x q w hw => by
       rw [eval_S]
@@ -246,10 +246,10 @@ private theorem isFPAUS_S : IsFPAUS (encPair encUnary (encPair encUnary encBool)
 /-! ### A checked instance of the theorem -/
 
 /-- The witness counts of the family have an FPRAS, obtained from its exact sampler. -/
-example : (fun x => (W x).card) ∈ FPRAS (encPair encUnary (encPair encUnary encBool)) :=
+example : (fun x => (W x).card) ∈ FPRAS (encProd encUnary (encProd encUnary encBool)) :=
   R.mem_FPRAS_of_mem_FPAUS ⟨S, isFPAUS_S⟩
 
-example : IsFPRAS (encPair encUnary (encPair encUnary encBool)) (fun x => (W x).card)
+example : IsFPRAS (encProd encUnary (encProd encUnary encBool)) (fun x => (W x).card)
     (R.estimate (retrySampler S)) :=
   R.isFPRAS_of_isFPAUS isFPAUS_S
 
@@ -279,7 +279,7 @@ example (p t : ℕ) : R.estimate S (0, 0, true) p t = pure (1, 1) := by
 
 /-- The sampler that always reports no witness is not an almost uniform sampler for the family:
 on `(0, 1, true)` the event `{none}` has probability `1` instead of `0`. -/
-example : ¬ IsFPAUS (encPair encUnary (encPair encUnary encBool)) W (fun _ _ => pure none) := by
+example : ¬ IsFPAUS (encProd encUnary (encProd encUnary encBool)) W (fun _ _ => pure none) := by
   intro h
   have hW : (W (0, 1, true)).Nonempty := ⟨[true], mem_W.2 ⟨rfl, [true], rfl, rfl⟩⟩
   have hfail := h.failure (0, 1, true) 1 hW
@@ -413,12 +413,12 @@ private theorem not_counterAccurate_zero :
 
 /-- The exact counter is strict PPT: `2 ^ r` in binary when alive, `0` otherwise. -/
 private theorem isPPTOn_exactCounter :
-    IsPPTOn (encPair (encPair encUnary (encPair encUnary encBool)) (encPair encUnary encUnary))
-      (encPair encNat encNat) (Function.uncurry fun x => Function.uncurry (exactCounter x)) := by
+    IsPPTOn (encProd (encProd encUnary (encProd encUnary encBool)) (encProd encUnary encUnary))
+      (encProd encNat encNat) (Function.uncurry fun x => Function.uncurry (exactCounter x)) := by
   have hc : ComputableInPolyTime (fun a : (ℕ × ℕ × Bool) × ℕ × ℕ =>
       ((if a.1.2.2 then 2 ^ a.1.2.1 else 0, 1) : ℕ × ℕ))
-      (encPair (encPair encUnary (encPair encUnary encBool)) (encPair encUnary encUnary))
-      (encPair encNat encNat) := by
+      (encProd (encProd encUnary (encProd encUnary encBool)) (encProd encUnary encUnary))
+      (encProd encNat encNat) := by
     fun_prop
   refine hc.isPPTOn.congr fun a => ?_
   rcases a with ⟨⟨m, r, _ | _⟩, p, t⟩
@@ -426,35 +426,35 @@ private theorem isPPTOn_exactCounter :
   · simp [exactCounter, card_W]
 
 private theorem isFPRAS_exactCounter :
-    IsFPRAS (encPair encUnary (encPair encUnary encBool)) (fun x => (W x).card) exactCounter :=
+    IsFPRAS (encProd encUnary (encProd encUnary encBool)) (fun x => (W x).card) exactCounter :=
   ⟨isPPTOn_exactCounter, fun x p t _ => exactCounter_approx x p t⟩
 
 /-- The sampler built from the exact counter is a fully polynomial almost uniform sampler. -/
-example : IsFPAUS (encPair encUnary (encPair encUnary encBool)) W
+example : IsFPAUS (encProd encUnary (encProd encUnary encBool)) W
     (R.atWitnessPrecision (R.sampler exactCounter)) :=
   R.isFPAUS_of_isFPRAS exactCounter isFPRAS_exactCounter
 
 /-- The round trip through both reductions: the FPRAS obtained from the exact sampler gives back a
 fully polynomial almost uniform sampler. -/
-example : IsFPAUS (encPair encUnary (encPair encUnary encBool)) W
+example : IsFPAUS (encProd encUnary (encProd encUnary encBool)) W
     (R.atWitnessPrecision (R.sampler (R.estimate (retrySampler S)))) :=
   R.isFPAUS_of_isFPRAS _ (R.isFPRAS_of_isFPAUS isFPAUS_S)
 
-example : W ∈ FPAUS (encPair encUnary (encPair encUnary encBool)) :=
+example : W ∈ FPAUS (encProd encUnary (encProd encUnary encBool)) :=
   R.mem_FPAUS_of_mem_FPRAS ⟨exactCounter, isFPRAS_exactCounter⟩
 
-example : W ∈ FPAUS (encPair encUnary (encPair encUnary encBool)) ↔
-    (fun x => (W x).card) ∈ FPRAS (encPair encUnary (encPair encUnary encBool)) :=
+example : W ∈ FPAUS (encProd encUnary (encProd encUnary encBool)) ↔
+    (fun x => (W x).card) ∈ FPRAS (encProd encUnary (encProd encUnary encBool)) :=
   R.mem_FPAUS_iff_mem_FPRAS
 
 /-- The always-zero counter is strict PPT but not an FPRAS for the family, so the accuracy half of
 the hypothesis of `isFPAUS_of_isFPRAS` is not automatic. -/
 example :
-    IsPPTOn (encPair (encPair encUnary (encPair encUnary encBool)) (encPair encUnary encUnary))
-      (encPair encNat encNat)
+    IsPPTOn (encProd (encProd encUnary (encProd encUnary encBool)) (encProd encUnary encUnary))
+      (encProd encNat encNat)
       (Function.uncurry fun (_ : ℕ × ℕ × Bool) => Function.uncurry fun (_ _ : ℕ) =>
         (pure (0, 1) : ProbComp (ℕ × ℕ))) ∧
-    ¬ IsFPRAS (encPair encUnary (encPair encUnary encBool)) (fun x => (W x).card)
+    ¬ IsFPRAS (encProd encUnary (encProd encUnary encBool)) (fun x => (W x).card)
       (fun _ _ _ => pure (0, 1)) :=
   ⟨(ComputableInPolyTime.const (0, 1)).isPPTOn,
     fun h => not_counterAccurate_zero fun y => h.2 y 2 1 (by norm_num)⟩

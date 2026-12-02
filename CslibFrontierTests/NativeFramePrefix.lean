@@ -28,7 +28,7 @@ public structure Packet where
 /-- Framed header then raw suffix, with no bound on either length. -/
 enc_structure encPacket : Packet where header : encBits, suffix : encBits
 
-example (p : Packet) : encPacket p = frame p.header ++ p.suffix := rfl
+example (p : Packet) : encPacket p = delimit p.header ++ p.suffix := rfl
 
 -- A single actual zero-workspace native machine handles every header and suffix length.
 example : ComputableInTimeAndSpace Packet.header encPacket encBits

@@ -77,7 +77,7 @@ def merkleLeafLevelProg (leaves : List (List Bool)) :
 def merkleParentsProg (level : List (List Bool)) :
     OracleComp MerkleHashSpec (List (List Bool)) :=
   (List.range (level.length / 2)).mapM fun i =>
-    OracleComp.query (encPair encBits encBits (level.getD (2 * i) [], level.getD (2 * i + 1) []))
+    OracleComp.query (encProd encBits encBits (level.getD (2 * i) [], level.getD (2 * i + 1) []))
 
 /-- Oracle-program computation of level `j` of the Merkle tree over `leaves`. -/
 def merkleLevelProg (leaves : List (List Bool)) :
@@ -120,8 +120,8 @@ def merklePathProg (leaves : List (List Bool)) (i : ℕ) :
 def merkleInputsStepProg (state : List (List Bool) × ℕ) (sibling : List Bool) :
     OracleComp MerkleHashSpec (List (List Bool) × ℕ) := do
   let node ← OracleComp.query (state.1.headD [])
-  return ((if state.2 % 2 = 0 then encPair encBits encBits (node, sibling)
-    else encPair encBits encBits (sibling, node)) :: state.1, state.2 / 2)
+  return ((if state.2 % 2 = 0 then encProd encBits encBits (node, sibling)
+    else encProd encBits encBits (sibling, node)) :: state.1, state.2 / 2)
 
 /-- Oracle-program computation of the hash inputs met while recomputing a root from `leaf` at
 position `i` along `path`. -/

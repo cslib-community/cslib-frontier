@@ -261,26 +261,26 @@ private theorem computableInPolyTime_fanInCode {op : α → ExtOp} {m : α → �
 
 private theorem computableInPolyTime_literalCode :
     ComputableInPolyTime (fun p : ℕ × (ℕ × Bool) => literalCode p.1 p.2)
-      (encPair encNat (encPair encNat encBool)) (Circuit.encCode encExtOp) := by
+      (encProd encNat (encProd encNat encBool)) (Circuit.encCode encExtOp) := by
   unfold literalCode
   fun_prop
 
 private theorem computableInPolyTime_clauseCode :
     ComputableInPolyTime (fun p : ℕ × Clause ℕ => clauseCode p.1 p.2)
-      (encPair encNat (encList (encPair encNat encBool))) (Circuit.encCode encExtOp) := by
+      (encProd encNat (encList (encProd encNat encBool))) (Circuit.encCode encExtOp) := by
   have hn : ComputableInPolyTime (fun p : ℕ × Clause ℕ => p.1)
-      (encPair encNat (encList (encPair encNat encBool))) encNat := by fun_prop
+      (encProd encNat (encList (encProd encNat encBool))) encNat := by fun_prop
   have hc : ComputableInPolyTime (fun p : ℕ × Clause ℕ => p.2)
-      (encPair encNat (encList (encPair encNat encBool))) (encList (encPair encNat encBool)) := by
+      (encProd encNat (encList (encProd encNat encBool))) (encList (encProd encNat encBool)) := by
     fun_prop
   have hL : ComputableInPolyTime (fun p : ℕ × Clause ℕ => inRange p.1 p.2)
-      (encPair encNat (encList (encPair encNat encBool))) (encList (encPair encNat encBool)) := by
+      (encProd encNat (encList (encProd encNat encBool))) (encList (encProd encNat encBool)) := by
     unfold inRange
     exact ComputableInPolyTime.filterWithInput hc (by fun_prop)
-  have hlen := (ComputableInPolyTime.length_list (encPair encNat encBool)).comp hL
+  have hlen := (ComputableInPolyTime.length_list (encProd encNat encBool)).comp hL
   have hlits : ComputableInPolyTime
       (fun p : ℕ × Clause ℕ => (inRange p.1 p.2).map (literalCode p.1))
-      (encPair encNat (encList (encPair encNat encBool))) (encList (Circuit.encCode encExtOp)) :=
+      (encProd encNat (encList (encProd encNat encBool))) (encList (Circuit.encCode encExtOp)) :=
     ComputableInPolyTime.mapWithInput hL
       (computableInPolyTime_literalCode.comp ((hn.comp (ComputableInPolyTime.fst _ _)).prod
         (ComputableInPolyTime.snd _ _)))
@@ -297,19 +297,19 @@ theorem computableInPolyTime_cnfCheckCode {α : Type} {enc : α ↪ List Bool} {
     {Φ : α → CNF ℕ} (hn : ComputableInPolyTime n enc encNat)
     (hΦ : ComputableInPolyTime Φ enc encCNF) :
     ComputableInPolyTime (fun a => cnfCheckCode (n a) (Φ a)) enc (Circuit.encCode encExtOp) := by
-  have hΦ' : ComputableInPolyTime Φ enc (encList (encList (encPair encNat encBool))) := hΦ
+  have hΦ' : ComputableInPolyTime Φ enc (encList (encList (encProd encNat encBool))) := hΦ
   have hpair : ComputableInPolyTime (fun p : α × Clause ℕ => (n p.1, p.2))
-      (encPair enc (encList (encPair encNat encBool)))
-      (encPair encNat (encList (encPair encNat encBool))) :=
-    (hn.comp (ComputableInPolyTime.fst enc (encList (encPair encNat encBool)))).prod
-      (ComputableInPolyTime.snd enc (encList (encPair encNat encBool)))
+      (encProd enc (encList (encProd encNat encBool)))
+      (encProd encNat (encList (encProd encNat encBool))) :=
+    (hn.comp (ComputableInPolyTime.fst enc (encList (encProd encNat encBool)))).prod
+      (ComputableInPolyTime.snd enc (encList (encProd encNat encBool)))
   have hf : ComputableInPolyTime (fun p : α × Clause ℕ => clauseCode (n p.1) p.2)
-      (encPair enc (encList (encPair encNat encBool))) (Circuit.encCode encExtOp) :=
+      (encProd enc (encList (encProd encNat encBool))) (Circuit.encCode encExtOp) :=
     by simpa only [Function.comp_def] using computableInPolyTime_clauseCode.comp hpair
   have hclauses : ComputableInPolyTime (fun a => (Φ a).map (clauseCode (n a))) enc
       (encList (Circuit.encCode encExtOp)) :=
     ComputableInPolyTime.mapWithInput (f := fun a c => clauseCode (n a) c) hΦ' hf
-  have hlen := (ComputableInPolyTime.length_list (encList (encPair encNat encBool))).comp hΦ'
+  have hlen := (ComputableInPolyTime.length_list (encList (encProd encNat encBool))).comp hΦ'
   unfold cnfCheckCode
   exact Circuit.computableInPolyTime_compCode hn
     (computableInPolyTime_fanInCode (computableInPolyTime_extOr.comp hlen) hlen)

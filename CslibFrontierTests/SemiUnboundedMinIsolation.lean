@@ -8,7 +8,7 @@ module
 
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.LayerScan
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.MinIsolation
-import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.ProofTreeReplay
+import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.ReplayQuery
 
 /-!
 # Tests for min-isolation of proof trees in layered semi-unbounded circuits
@@ -29,6 +29,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.SemiUnboundedMinIsolation
 
 open Cslib.Circuits.Boolean
+open Cslib.BitString
 open Cslib.Circuits.Boolean.LayeredSemiUnboundedCircuit
 
 /-! ## 1. A two-AND-level normal-form circuit with multiple proof trees and a false gate
@@ -266,19 +267,107 @@ example :
 open Classical in
 example :
     LayerChoices.scan (C := exCircuit) (k := 2) (fun _ => 1) (fun _ => some [3])
-      [⟨6, rfl⟩] ⟨0, 0⟩ = some ⟨1, 4⟩ := by
+      ⟨6, rfl⟩ [⟨6, rfl⟩] ⟨0, 0, none⟩ = some ⟨1, 4, some 4⟩ := by
   have h : replayAtLayerGate (C := exCircuit) (k := 2) (fun _ => 1) ⟨6, rfl⟩ [3] = some 4 :=
     pt6Via3.replay_choices_of_layer (fun _ => 1)
-  simp only [LayerChoices.scan, h]
+  simp only [LayerChoices.scan, scanWeights, h, Option.map_some]
   rfl
+
+-- A skipped target has no recorded weight.
+open Classical in
+example :
+    LayerChoices.scan (C := exCircuit) (k := 2) (fun _ => 1) (fun _ => none)
+      ⟨6, rfl⟩ [⟨6, rfl⟩] ⟨0, 0, none⟩ = some ⟨0, 0, none⟩ := rfl
 
 -- A selected gate whose certificate is missing fails the scan.
 open Classical in
 example :
     LayerChoices.scan (C := exCircuit) (k := 2) (fun _ => 0) (fun _ => some [])
-      [⟨6, rfl⟩] ⟨0, 0⟩ = none := by
+      ⟨6, rfl⟩ [⟨6, rfl⟩] ⟨0, 0, none⟩ = none := by
   simp only [LayerChoices.scan]
   rfl
+
+private instance : DecidableRel exCircuit.orChild := fun
+  | ⟨6, _⟩, c => inferInstanceAs (Decidable (c = 3 ∨ c = 4 ∨ c = 5))
+  | ⟨8, _⟩, c => inferInstanceAs (Decidable (c = 7))
+  | ⟨0, _⟩, _ | ⟨1, _⟩, _ | ⟨2, _⟩, _ | ⟨3, _⟩, _ | ⟨4, _⟩, _ | ⟨5, _⟩, _ |
+    ⟨7, _⟩, _ => inferInstanceAs (Decidable False)
+
+-- A later smaller child clears an earlier tie. Nonchildren are never queried.
+example :
+    exCircuit.runNextLayerController (m := List) 1 (fun _ => 1)
+      (fun g => if g = 3 ∨ g = 4 then [some 4] else if g = 5 then [some 0] else []) =
+      [some ⟨1, 1, none⟩] := rfl
+
+-- A completed tie check returns one negative verdict; a failed query has no outcome.
+example :
+    exCircuit.runNextLayerController (m := List) 1 (fun _ => 1)
+      (fun g => if g = 3 ∨ g = 4 then [some 4] else if g = 5 then [none] else []) =
+      [none] := rfl
+
+example :
+    exCircuit.runNextLayerController (m := List) 1 (fun _ => 1)
+      (fun g => if g = 3 ∨ g = 4 then [some 4] else []) = [] := rfl
+
+-- The two occurrences of the repeated AND child each retain callback multiplicity.
+example :
+    exCircuit.runNextLayerController (m := List) 2 (fun _ => 1)
+      (fun g => if g = 6 then [some 3, some 3] else []) =
+      List.replicate 4 (some ⟨1, 7, none⟩) := rfl
+
+-- A repeated input is requested again after the first reply, with its weight retained.
+example :
+    let initial : NextLayerState (Fin 9) := ⟨7, some ⟨0, 0, none⟩, .inspect⟩
+    let after := initial.continueQuery (.andFirst 6 1) (some 3)
+    exCircuit.nextLayerAction 2 (fun _ => 1) initial = .query 6 (.andFirst 6 1) ∧
+      exCircuit.nextLayerAction 2 (fun _ => 1) after = .query 6 (.record 4) := by
+  exact ⟨rfl, rfl⟩
+
+
+-- The stored OR query validates both IDs and returns the child's reversed push word.
+example :
+    exCircuit.replayOrWords (finWord (N := 9) 6, finWord (N := 9) 3) =
+      some (finWord (3 : Fin 9)).reverse ∧
+    exCircuit.replayOrWords (finWord (N := 9) 6, finWord (N := 9) 2) = none ∧
+    exCircuit.replayOrWords ([], finWord (N := 9) 3) = none ∧
+    exCircuit.replayOrWords (finWord (N := 9) 6, [true, true, true, true]) = none := by decide
+
+-- The online replay chooses one OR child and visits the remaining gates deterministically.
+example :
+    exCircuit.replayOnlineFrom (fun _ => 1) 7 [6] [some 3, none, none, none] 0 =
+      some 4 := rfl
+
+example :
+    exCircuit.replayOnlineFrom (fun _ => 1) 7 [6] [some 3, some 0, none, none] 0 =
+      none := rfl
+
+-- Fixed-width branch words distinguish a valid index from an unused value and a short word.
+example : decodeFinWord (N := 5) [true, false, false] = some 4 := rfl
+example : decodeFinWord (N := 5) [true, false, true] = none := rfl
+example : decodeFinWord (N := 5) [false, false] = none := rfl
+
+-- A valid OR edge reverses the whole word, including the padding of the child ID.
+example : exCircuit.replayOrFrame 6 [false, false, true, true] =
+    some [true, true, false, false] := rfl
+example : exCircuit.replayOrFrame 6 [false, false, false, true] = none := rfl
+example : exCircuit.replayOrFrame 6 [true, false, false, true] = none := rfl
+
+-- A binary AND pushes right then left, so the left child is the top frame.
+example :
+    exCircuit.replayStackVisit none (pendingGateBits (N := 9) [3, 4]) =
+      some (pendingGateBits (N := 9) [0, 1, 4]) := rfl
+
+-- With unit gate weights, the shorter child tree uniquely minimizes the next layer.
+example :
+    exCircuit.checkNextLayer (k := 1) (fun _ => 1)
+      (fun c => if c = 3 then some 3 else if c = 4 then some 2 else none)
+      (List.finRange 9) [⟨6, rfl⟩] = some ⟨1, 3, none⟩ := rfl
+
+-- With zero gate weights, both true children minimize the OR tree and the scan rejects.
+example :
+    exCircuit.checkNextLayer (k := 1) (fun _ => 0)
+      (fun c => if c = 3 ∨ c = 4 then some 0 else none)
+      (List.finRange 9) [⟨6, rfl⟩] = none := rfl
 
 -- The Justesen family isolates `exCircuit` with explicit seed-length and magnitude bounds.
 example :
@@ -423,5 +512,21 @@ private theorem x1OrX2NormalForm_inNormalForm : x1OrX2NormalForm.InNormalForm wh
 example :
     ∃ seed, x1OrX2NormalForm.IsMinIsolating (x1OrX2NormalForm.generatedGateWeight seed) :=
   x1OrX2NormalForm.exists_generatedGateWeight_isMinIsolating x1OrX2NormalForm_inNormalForm
+
+-- Two occurrences of the same child both contribute to a binary AND proof tree.
+example : andMinimumWeight 1 (fun (_ : Unit) => some 3) (.binary () ()) = some 7 := rfl
+
+example :
+    andMinimumWeight 1 (fun b : Bool => if b then some 3 else none) (.binary true false) =
+      none := rfl
+
+-- False children never count, including when the least finite weight is zero.
+example : ([none, none] : List (Option ℕ)).foldl OrMinimum.step none = none := rfl
+
+example :
+    [some 4, some 4, none, some 0].foldl OrMinimum.step none = some ⟨0, false⟩ := rfl
+
+example :
+    [some 0, none, some 2, some 0].foldl OrMinimum.step none = some ⟨0, true⟩ := rfl
 
 end CslibFrontierTests.SemiUnboundedMinIsolation

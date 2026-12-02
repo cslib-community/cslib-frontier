@@ -95,7 +95,7 @@ theorem listStrictMajority_nonzeroSelectors (count : ℕ) (vote : List Bool → 
     simp [indices, hall]
   have heq : nonzeroSelectors count =
       indices.map (fun s => List.ofFn (fun i => decide (i ∈ s))) := by
-    simp only [nonzeroSelectors, enumList, indices, sel, List.filter_map, List.map_map,
+    simp only [nonzeroSelectors, enumList_eq_map_ofFn, indices, sel, List.filter_map, List.map_map,
       Function.comp_def, BitString.supportEquiv_apply, Finset.mem_filter,
       Finset.mem_univ, true_and, Bool.decide_coe]
     congr 2 with guess : 1
@@ -142,7 +142,7 @@ theorem polyTime_wordCandidate {α : Type} {input : α ↪ List Bool}
     {predictor : α → List Bool → Bool} {dimension : α → ℕ}
     {rows selectors : α → List (List Bool)} {guess : α → List Bool}
     (hpredictor : ComputableInPolyTime (fun p : α × List Bool => predictor p.1 p.2)
-      (encPair input encBits) encBool)
+      (encProd input encBits) encBool)
     (hdimension : ComputableInPolyTime dimension input encUnary)
     (hrows : ComputableInPolyTime rows input (encList encBits))
     (hselectors : ComputableInPolyTime selectors input (encList encBits))
@@ -180,7 +180,7 @@ def wordCandidates (predictor : List Bool → Bool) (dimension : ℕ)
 theorem polyTime_wordCandidates {α : Type} {input : α ↪ List Bool}
     {predictor : α → List Bool → Bool} {dimension : α → ℕ} {rows guesses : α → List (List Bool)}
     (hpredictor : ComputableInPolyTime (fun p : α × List Bool => predictor p.1 p.2)
-      (encPair input encBits) encBool)
+      (encProd input encBits) encBool)
     (hdimension : ComputableInPolyTime dimension input encUnary)
     (hrows : ComputableInPolyTime rows input (encList encBits))
     (hguesses : ComputableInPolyTime guesses input (encList encBits)) :
@@ -196,7 +196,8 @@ theorem wordCandidates_eq_map {n k : ℕ} (predictor : List Bool → Bool)
     wordCandidates predictor n (List.ofFn (fun i => List.ofFn (masks i))) (enumList k) =
       (candidateList (fun query => predictor (List.ofFn query)) masks).map List.ofFn := by
   rw [wordCandidates, ← nonzeroSelectors]
-  simp only [enumList, candidateList, List.map_map, Function.comp_def, wordCandidate_eq_ofFn]
+  simp only [enumList_eq_map_ofFn, candidateList, List.map_map, Function.comp_def,
+    wordCandidate_eq_ofFn]
 
 /-- Return the first matching candidate, defaulting to a zero word of the input dimension. -/
 def wordCheckCandidates (f : List Bool → List Bool) (dimension : ℕ) (image : List Bool)
@@ -243,7 +244,7 @@ theorem polyTime_wordDecode {α : Type} {input : α ↪ List Bool} {f : List Boo
     {predictor : α → List Bool → Bool} {dimension : α → ℕ} {image masks : α → List Bool}
     (degree : ℕ) (hf : ComputableInPolyTime f encBits encBits)
     (hpredictor : ComputableInPolyTime (fun p : α × List Bool => predictor p.1 p.2)
-      (encPair input encBits) encBool)
+      (encProd input encBits) encBool)
     (hdimension : ComputableInPolyTime dimension input encUnary)
     (himage : ComputableInPolyTime image input encBits)
     (hmasks : ComputableInPolyTime masks input encBits) :

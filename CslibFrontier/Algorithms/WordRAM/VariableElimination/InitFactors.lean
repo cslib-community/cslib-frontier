@@ -91,7 +91,8 @@ private theorem initFactorStep_framed {w L k : ℕ} {factors : List (FactorTable
   have hr₁ : t.mem (cur + 1) = factors[k].entries.size := (hpres.2.2 _ h2).trans hm_en
   obtain ⟨hv, hfr₁, hwf₁, -, hout, hhf, hm0, hm2⟩ := writeDesc_spec (w := w) (F := s.frontier)
     ⟨s.frontier + 4 * k, cur + 2, t.mem cur, cur + 2 + t.mem cur, t.mem (cur + 1)⟩ hwf_t
-    (Nat.le_add_right _ _) (by dsimp only; omega) hsc.1 (by dsimp only; omega) hr₀ hr₁
+    (Nat.le_add_right _ _) (by dsimp only; omega) (Or.inl (hsc.1.trans (Nat.le_add_right _ _)))
+    (Or.inl (by dsimp only; omega)) hr₀ hr₁
     (hsc.mono_frontier hpres) (hr₀ ▸ hen.mono_frontier hpres)
   have hwd := writeDesc_framed (F := s.frontier) _ hv (Nat.le_add_right _ _)
   dsimp only at hout hhf hm0 hm2
@@ -153,7 +154,6 @@ theorem initFactors_realizes :
   unfold initFactors
   realize [writeDesc_realizes]
   · obtain ⟨_, _, hfit, _, _⟩ := h; exact hfit.of_le (by omega)
-  · obtain ⟨_, h4, _, _, _⟩ := h; exact h4
   · obtain ⟨factors₀, _, hfit, hlen₀, hraw₀⟩ := h
     refine (Memory.FramedTriple.iterate (w := w) (s := ⟨s.mem, s.frontier + 4 * d.2⟩) (c := 6)
       (S := Set.Ici s.frontier) (Q := fun _ _ => True) (InitInv w d.2 factors₀ s)

@@ -48,6 +48,8 @@ sequential composition is `Machine.comp`, and its linking laws (`Machine.link_co
 * `Cslib.Crypto.Protocols.SSP.eval_run_eq_of_represent`: state simulation between closed packages.
 * `Cslib.Crypto.Protocols.SSP.eval_run_eq_runWith`: a run against a closed package evaluated via
   `ProbOracleComp.runWith`.
+* `Cslib.Crypto.Protocols.SSP.eval_run_eq_runWith_of_pure_init`: the same evaluation from a fixed
+  initial state, for a closed package whose initialization is deterministic.
 
 ## References
 
@@ -214,6 +216,15 @@ theorem eval_run_eq_runWith (N : Machine OracleSpec.empty E) (program : ProbOrac
       ProbComp.eval_pure, ProbComp.eval_unifFin]
     rfl
   · rfl
+
+/-- The output distribution of a program run against a closed package whose initialization returns
+`s₀` with probability one: run against the closed activation kernels from `s₀`. -/
+theorem eval_run_eq_runWith_of_pure_init (M : Machine OracleSpec.empty E) (s₀ : M.State)
+    (hinit : M.init.eval = PMF.pure s₀) (program : ProbOracleComp E α) :
+    (M.run program).eval =
+      (ProbOracleComp.runWith (fun q st => Machine.closeEval ((M.handle q).run st)) program
+        s₀).map Prod.fst := by
+  rw [eval_run_eq_runWith, hinit, PMF.pure_bind]
 
 /-- **State simulation.** Let every state of the closed package `M` be represented by a state of
 the closed package `M'`, so that the initial distribution of `M` maps to that of `M'`, and every

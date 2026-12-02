@@ -638,6 +638,22 @@ private theorem ncard_crossCut_update_le {V E : Type*} [Finite E] [DecidableEq V
   exact ((ncard_le_ncard hsub (toFinite _)).trans (ncard_union_le _ _)).trans
     (Nat.add_le_add_left hdeg1 _)
 
+/-- Moving the point `i₀` of a finite domain to the fiber over `a` changes the size of the fiber
+over `k` by the indicator of entering it minus the indicator of leaving it. -/
+private theorem ncard_update_fiber {α β : Type*} [Finite α] [DecidableEq α] [DecidableEq β]
+    (p : α → β) (i₀ : α) (a k : β) :
+    {i | Function.update p i₀ a i = k}.ncard + (if p i₀ = k then 1 else 0) =
+      {i | p i = k}.ncard + (if a = k then 1 else 0) := by
+  have key (f : α → β) :
+      {i | f i = k}.ncard = ({i | f i = k} \ {i₀}).ncard + if f i₀ = k then 1 else 0 := by
+    split_ifs with h
+    · exact (ncard_sdiff_singleton_add_one h).symm
+    · rw [sdiff_singleton_eq_self (show i₀ ∉ {i | f i = k} from h), add_zero]
+  have hdiff : {i | Function.update p i₀ a i = k} \ {i₀} = {i | p i = k} \ {i₀} := by
+    ext i; by_cases hi : i = i₀ <;> simp [hi]
+  rw [key (Function.update p i₀ a), key p, hdiff, Function.update_self]
+  ring
+
 /-- **Greedy single-input rebalancing.** Any `(p, col)` compatible with `Compiler.site c` can be
 adjusted in at most `∑ k, (n / 3 - #{i | p i = k})` single-input moves to satisfy
 `BalancedTripartition n p'`, increasing each pairwise edge cut by at most that deficit. -/
@@ -691,50 +707,22 @@ private theorem exists_rebalanced_coloring {σ : Signature} {n : ℕ} (c : Circu
             rcases hs₀ : Compiler.site c i₀ with _ | v₀
             · exact hcompat i v hsite
             · dsimp only
-              have hv_ne : v ≠ v₀ := fun hv_eq => by
-                subst hv_eq
+              have hv_ne : v ≠ v₀ := by
                 obtain ⟨_, rfl⟩ := Compiler.site_eq_some hsite
-                obtain ⟨_, heq_sig⟩ := Compiler.site_eq_some hs₀
-                exact hii₀
-                  (Wire.input.inj (congrArg Subtype.val (Compiler.Vertex.signal.inj heq_sig)))
+                obtain ⟨_, rfl⟩ := Compiler.site_eq_some hs₀
+                simpa using hii₀
               rw [Function.update_of_ne hv_ne]
               exact hcompat i v hsite
-        -- Compute updated part sizes to show the deficit drops by `1`.
-        have hcard_lo : {i : Fin n | p₁ i = k_lo}.ncard = {i : Fin n | p i = k_lo}.ncard + 1 := by
-          have hset : {i : Fin n | p₁ i = k_lo} = insert i₀ {i : Fin n | p i = k_lo} := by
-            ext i
-            simp only [p₁, mem_ofPred_eq, mem_insert_iff]
-            by_cases hi : i = i₀
-            · subst hi; simp [hi₀, hlo_ne_hi.symm]
-            · simp [hi]
-          rw [hset, ncard_insert_of_notMem (by simp [hi₀, hlo_ne_hi.symm]) (toFinite _)]
-        have hcard_hi : {i : Fin n | p₁ i = k_hi}.ncard + 1 = {i : Fin n | p i = k_hi}.ncard := by
-          have hset : {i : Fin n | p i = k_hi} = insert i₀ {i : Fin n | p₁ i = k_hi} := by
-            ext i
-            simp only [p₁, mem_ofPred_eq, mem_insert_iff]
-            by_cases hi : i = i₀
-            · subst hi; simp [hi₀]
-            · simp [hi]
-          conv_rhs => rw [hset]
-          rw [ncard_insert_of_notMem (by simp [p₁, hlo_ne_hi]) (toFinite _)]
-        have hcard_other (k : Fin 3) (hkl : k ≠ k_lo) (hkh : k ≠ k_hi) :
-            {i : Fin n | p₁ i = k}.ncard = {i : Fin n | p i = k}.ncard := by
-          congr 1; ext i
-          simp only [p₁, mem_ofPred_eq]
-          by_cases hi : i = i₀
-          · subst hi; simp [hi₀, hkl.symm, hkh.symm]
-          · simp [Function.update_of_ne hi]
+        -- Moving `i₀` from part `k_hi` to part `k_lo` lowers the deficit by `1`.
+        have hfib (k : Fin 3) : {i : Fin n | p₁ i = k}.ncard + (if k_hi = k then 1 else 0) =
+            {i : Fin n | p i = k}.ncard + (if k_lo = k then 1 else 0) :=
+          hi₀ ▸ ncard_update_fiber p i₀ k_lo k
         have hdef_step :
             (∑ k : Fin 3, (n / 3 - {i : Fin n | p₁ i = k}.ncard)) + 1 =
               ∑ k : Fin 3, (n / 3 - {i : Fin n | p i = k}.ncard) := by
+          have h0 := hfib 0; have h1 := hfib 1; have h2 := hfib 2
           rw [Fin.sum_univ_three, Fin.sum_univ_three]
-          rcases finThreeCases k_lo with rfl | rfl | rfl <;>
-            rcases finThreeCases k_hi with rfl | rfl | rfl <;>
-            first
-            | exact absurd rfl hlo_ne_hi
-            | have := hcard_other 0 (by decide) (by decide); omega
-            | have := hcard_other 1 (by decide) (by decide); omega
-            | have := hcard_other 2 (by decide) (by decide); omega
+          fin_cases k_lo <;> fin_cases k_hi <;> simp at hlo_ne_hi hk_lo hk_hi h0 h1 h2 ⊢ <;> omega
         have hcut_step (k : Fin 3) :
             ((Compiler.graph c).edgeCut {v | col₁ v = k} ∩
               (Compiler.graph c).edgeCut {v | col₁ v = k + 1}).ncard ≤
@@ -785,17 +773,8 @@ private theorem exists_balanced_rank_of_read_ncard (K : Type*) [CommSemiring K]
   have hbal : BalancedTripartition n p := by
     intro c
     have hbij : {i : Fin n | p i = c}.ncard = {j : Fin n | j.val % 3 = c.val}.ncard := by
-      rw [← Nat.card_coe_set_eq, ← Nat.card_coe_set_eq]
-      refine Nat.card_congr ⟨fun x => ⟨eqvIdx x.val, by
-          have hx := x.property; rw [mem_ofPred_eq] at hx ⊢
-          exact congrArg Fin.val hx⟩,
-        fun y => ⟨eqvIdx.symm y.val, by
-          have hy := y.property; rw [mem_ofPred_eq] at hy ⊢
-          apply Fin.ext
-          change (eqvIdx (eqvIdx.symm y.val)).val % 3 = c.val
-          rw [Equiv.apply_symm_apply]; exact hy⟩,
-        fun x => Subtype.ext (eqvIdx.symm_apply_apply x.val),
-        fun y => Subtype.ext (eqvIdx.apply_symm_apply y.val)⟩
+      refine Eq.trans ?_ (ncard_preimage_of_injective_subset_range eqvIdx.injective (by simp))
+      congr 1; ext i; simp [p, Fin.ext_iff]
     rw [hbij]
     have hinj_mod : Set.InjOn (fun t : Fin (n / 3) =>
         (⟨3 * t.val + c.val, by have := t.isLt; have := c.isLt; omega⟩ : Fin n)) univ := by
@@ -913,13 +892,10 @@ theorem innerSize_gt_of_threeTensorHard (K : Type*) [Field K] [CharZero K]
   have hω_ge2 : (2 : ℝ) ≤ omega K := two_le_omega K
   have hω_pos : 0 < omega K := by linarith only [hω_ge2]
   have hcap_pos : 0 < threeWayCapCoefficient := threeWayCapCoefficient_pos
-  have hcap_21773 : threeWayCapCoefficient ≤ 21773 / 100000 := threeWayCapCoefficient_le_21773
-  have hcap_le1 : 2 / 3 * threeWayCapCoefficient ≤ 1 := by linarith only [hcap_21773]
+  have hcap_le1 : 2 / 3 * threeWayCapCoefficient ≤ 1 := by
+    linarith only [threeWayCapCoefficient_le_21773]
   set L_coef : ℝ := 1 + 1 / (omega K * threeWayCapCoefficient)
-  have hL_gt1 : 1 < L_coef := by
-    dsimp [L_coef]
-    have hpos : 0 < 1 / (omega K * threeWayCapCoefficient) := by positivity
-    linarith only [hpos]
+  have hL_gt1 : 1 < L_coef := lt_add_of_pos_right _ (by positivity)
   set ε' : ℝ := min (ε / 2) (1 / 2)
   have hε'_pos : 0 < ε' := lt_min (by positivity) (by norm_num)
   have hε'_lt_ε : ε' < ε := (min_le_left _ _).trans_lt (by linarith)
@@ -928,15 +904,12 @@ theorem innerSize_gt_of_threeTensorHard (K : Type*) [Field K] [CharZero K]
   set δ : ℝ := min (gap / (4 * (7 * omega K + 2))) (1 / 12)
   have hδ_pos : 0 < δ := lt_min (by positivity) (by norm_num)
   have hδ_le_12 : δ ≤ 1 / 12 := min_le_right _ _
-  have hδ_mul_le : 4 * (7 * omega K + 2) * δ ≤ gap := by
-    have hle : δ ≤ gap / (4 * (7 * omega K + 2)) := min_le_left _ _
-    have hden : 0 < 4 * (7 * omega K + 2) := by positivity
-    rw [mul_comm]
-    exact (le_div_iff₀ hden).mp hle
+  have hδ_mul_le : 4 * (7 * omega K + 2) * δ ≤ gap :=
+    (le_div_iff₀' (by positivity)).mp (min_le_left _ _)
   set τ : ℝ := omega K + δ
   have hτ_pos : 0 < τ := by positivity
   obtain ⟨c_mm, hc_mm_pos, h_mm⟩ := exists_rank_mm_le_rpow K (τ := τ) (by dsimp [τ]; linarith)
-  set ξ : ℝ := δ / (32 * (L_coef + 1))
+  set ξ : ℝ := δ / (16 * (L_coef + 1))
   have hξ_pos : 0 < ξ := by positivity
   obtain ⟨C₀, hcut3⟩ := exists_balanced_threeWayCut hξ_pos
   set K_const : ℝ := τ * (4 * (C₀ : ℝ) + 1) + |Real.log c_mm| / Real.log (q : ℝ) + 2
@@ -947,10 +920,8 @@ theorem innerSize_gt_of_threeTensorHard (K : Type*) [Field K] [CharZero K]
   have hn_K : max 2 K_const ≤ δ * (n : ℝ) := by
     have h1 : max 2 K_const / δ ≤ (n : ℝ) :=
       (Nat.le_ceil _).trans (Nat.cast_le.mpr ((le_max_left _ _).trans hn))
-    have hm1 := (div_le_iff₀ hδ_pos).mp h1
-    linarith only [hm1]
-  have hS_eq : {x : Fin n → U | c.eval I x 0 ∈ Acc 0} = S := by
-    ext x; exact hdec x
+    linarith only [(div_le_iff₀ hδ_pos).mp h1]
+  have hS_eq : {x : Fin n → U | c.eval I x 0 ∈ Acc 0} = S := Set.ext hdec
   -- Suffices to refute `(c.innerSize : ℝ) ≤ (L_coef - ε') * n`.
   suffices hgt' : (L_coef - ε') * (n : ℝ) < (c.innerSize : ℝ) by
     have hlt_coef : L_coef - ε < L_coef - ε' := by linarith only [hε'_lt_ε]
@@ -979,57 +950,28 @@ theorem innerSize_gt_of_threeTensorHard (K : Type*) [Field K] [CharZero K]
     have hconn : G.toSimpleGraph.Connected := Compiler.connected c
     have hdeg : G.MaxDegreeLE 3 := Compiler.maxDegreeLE (by norm_num : 2 ≤ 2) hfan
     have hcyc_read : G.cycleRank + m ≤ c.innerSize + 1 := by
-      have h := Compiler.cycleRank_add_ncard_read_le I Acc hfan hconn
-      simpa [G, m] using h
+      simpa [G, m] using Compiler.cycleRank_add_ncard_read_le I Acc hfan hconn
     have hV_le : Nat.card (Compiler.Vertex c) ≤ 4 * c.innerSize + 3 := by
       have h := Compiler.card_vertex_le (c := c) hfan
       omega
-    -- Apply `exists_balanced_threeWayCut` to `A_in := {v | ∃ i, site c i = some v}`.
-    let A_in : Set (Compiler.Vertex c) := {v | ∃ i : Fin n, Compiler.site c i = some v}
+    -- Balance the input vertices `A_in`, the sites of the read inputs, by
+    -- `exists_balanced_threeWayCut`, and color each input like its site.
+    let v_in (i : Fin n) : Compiler.Vertex c := (Compiler.site c i).getD (.output 0)
+    let A_in : Set (Compiler.Vertex c) := v_in '' (Compiler.network c I Acc).read
     have hA_in_card : A_in.ncard = m := by
-      dsimp only [m]
-      rw [← Nat.card_coe_set_eq, ← Nat.card_coe_set_eq]
-      have hread_eq : (Compiler.network c I Acc).read = {i : Fin n | Compiler.Reach c (.input i)} :=
-        Compiler.read_network I Acc
-      rw [hread_eq]
-      refine Nat.card_congr
-        { toFun := fun v => ⟨v.property.choose, (Compiler.site_eq_some v.property.choose_spec).1⟩
-          invFun := fun i =>
-            ⟨.signal ⟨.input i.val, i.property⟩, i.val, Compiler.site_of_reach i.property⟩
-          left_inv := fun v => by
-            obtain ⟨_, hv_eq⟩ := Compiler.site_eq_some v.property.choose_spec
-            ext; exact hv_eq.symm
-          right_inv := fun i => by
-            ext1
-            have hs := ((⟨.signal ⟨.input i.val, i.property⟩, i.val,
-              Compiler.site_of_reach i.property⟩ : A_in).property).choose_spec
-            obtain ⟨_, heq⟩ := Compiler.site_eq_some hs
-            exact (Wire.input.inj (congrArg Subtype.val (Compiler.Vertex.signal.inj heq))).symm }
+      refine InjOn.ncard_image fun i hi j hj h => ?_
+      rw [Compiler.read_network] at hi hj
+      simpa [v_in, Compiler.site_of_reach hi, Compiler.site_of_reach hj] using h
     obtain ⟨col₀, hbal₀, hcut₀⟩ := hcut3 G hloop hconn hdeg A_in
-    let p₀ (i : Fin n) : Fin 3 :=
-      match Compiler.site c i with
-      | some v => col₀ v
-      | none => 0
+    let p₀ (i : Fin n) : Fin 3 := col₀ (v_in i)
     have hcompat₀ : ∀ i v, Compiler.site c i = some v → p₀ i = col₀ v := by
-      intro i v hs; simp [p₀, hs]
-    -- Inject `A_in ∩ {v | col₀ v = k}` into `{i : Fin n | p₀ i = k}` via `invSite`.
-    classical
-    let invSite (v : Compiler.Vertex c) : Fin n :=
-      if hv : v ∈ A_in then hv.choose else ⟨0, by omega⟩
-    have hinv_spec {v : Compiler.Vertex c} (hv : v ∈ A_in) :
-        Compiler.site c (invSite v) = some v := by
-      simp only [invSite, hv, ↓reduceDIte]
-      exact hv.choose_spec
+      intro i v hs; simp [p₀, v_in, hs]
     have hpart_ge (k : Fin 3) :
         ((A_in ∩ {v | col₀ v = k}).ncard : ℝ) ≤ ({i : Fin n | p₀ i = k}.ncard : ℝ) := by
-      refine Nat.cast_le.mpr (ncard_le_ncard_of_injOn invSite ?_ ?_ (toFinite _))
-      · intro v hv
-        rw [mem_ofPred_eq]
-        exact (hcompat₀ (invSite v) v (hinv_spec hv.1)).trans hv.2
-      · intro v₁ hv₁ v₂ hv₂ heq
-        have hs₁ := hinv_spec hv₁.1
-        rw [heq, hinv_spec hv₂.1] at hs₁
-        exact Option.some.inj hs₁.symm
+      have hsub : A_in ∩ {v | col₀ v = k} ⊆ v_in '' {i | p₀ i = k} := by
+        rintro _ ⟨⟨i, -, rfl⟩, hk⟩
+        exact ⟨i, hk, rfl⟩
+      exact_mod_cast (ncard_le_ncard hsub (toFinite _)).trans ncard_image_le
     -- Bound the rebalancing deficit `fuel := ∑ k, (n / 3 - #{i | p₀ i = k})`.
     set V_card : ℝ := (Nat.card (Compiler.Vertex c) : ℝ)
     have hV_nonneg : 0 ≤ V_card := Nat.cast_nonneg _
@@ -1054,16 +996,12 @@ theorem innerSize_gt_of_threeTensorHard (K : Type*) [Field K] [CharZero K]
       exists_rebalanced_coloring c fuel p₀ col₀ hcompat₀ le_rfl
     let c_sz (k : Fin 3) : ℕ :=
       (G.edgeCut {v | col' v = k} ∩ G.edgeCut {v | col' v = k + 1}).ncard
-    set B : ℕ := max (c_sz 0) (max (c_sz 1) (c_sz 2))
-    have hc_le_B (k : Fin 3) : c_sz k ≤ B := by
-      fin_cases k
-      · exact le_max_left _ _
-      · exact (le_max_left _ _).trans (le_max_right _ _)
-      · exact (le_max_right _ _).trans (le_max_right _ _)
+    set B : ℕ := Finset.univ.sup c_sz
     have hrestr : IsRestriction (partitionThreeTensor K p' S)
         (Tensor.mm (q ^ B) (q ^ B) (q ^ B)) := by
       rw [← hS_eq]
-      exact isRestriction_partitionThreeTensor_mm K c I Acc col' p' hcompat' hc_le_B
+      exact isRestriction_partitionThreeTensor_mm K c I Acc col' p' hcompat' fun k =>
+        Finset.le_sup (f := c_sz) (Finset.mem_univ k)
     -- Bound `(B : ℝ)` in terms of `n`.
     have h4ξV : 4 * ξ * V_card ≤ δ * (n : ℝ) := by
       have hV_real : V_card ≤ 4 * (L_coef + 1) * (n : ℝ) := by
@@ -1072,90 +1010,50 @@ theorem innerSize_gt_of_threeTensorHard (K : Type*) [Field K] [CharZero K]
         have hn3 : (3 : ℝ) ≤ (n : ℝ) := by exact_mod_cast (by omega : 3 ≤ n)
         have hε_n : 0 ≤ ε' * (n : ℝ) := by positivity
         linarith only [hv1, hs_le, hn3, hε_n]
-      have hm := mul_le_mul_of_nonneg_left hV_real (show 0 ≤ 4 * ξ by positivity)
-      have hid : 4 * ξ * (4 * (L_coef + 1) * (n : ℝ)) = 1 / 2 * (δ * (n : ℝ)) := by
-        dsimp [ξ]
-        have hne : L_coef + 1 ≠ 0 := by linarith only [hL_gt1]
-        field_simp
-        ring
-      rw [hid] at hm
-      have hδn : 0 ≤ δ * (n : ℝ) := by positivity
-      linarith only [hm, hδn]
+      calc 4 * ξ * V_card ≤ 4 * ξ * (4 * (L_coef + 1) * (n : ℝ)) := by gcongr
+        _ = δ * (n : ℝ) := by
+          have hne : L_coef + 1 ≠ 0 := by linarith only [hL_gt1]
+          dsimp only [ξ]; field_simp; ring
     set α : ℝ := 2 / 3 * threeWayCapCoefficient * (L_coef - 1 - ε')
-    have hcyc_real :
-        (G.cycleRank : ℝ) ≤ (L_coef - 1 - ε') * (n : ℝ) + (3 * δ * (n : ℝ) + 1) := by
-      have hc : (G.cycleRank : ℝ) + (m : ℝ) ≤ (c.innerSize : ℝ) + 1 := by
-        exact_mod_cast hcyc_read
-      linarith only [hc, hs_le, hm_low]
     have hcap_cyc : 2 / 3 * threeWayCapCoefficient * (G.cycleRank : ℝ) ≤
         α * (n : ℝ) + 3 * δ * (n : ℝ) + 1 := by
-      have hm1 := mul_le_mul_of_nonneg_left hcyc_real
-        (by positivity : 0 ≤ 2 / 3 * threeWayCapCoefficient)
+      have hc : (G.cycleRank : ℝ) + (m : ℝ) ≤ (c.innerSize : ℝ) + 1 := by
+        exact_mod_cast hcyc_read
+      have hcyc : (G.cycleRank : ℝ) ≤ (L_coef - 1 - ε') * (n : ℝ) + (3 * δ * (n : ℝ) + 1) := by
+        linarith only [hc, hs_le, hm_low]
       have hpos3 : 0 ≤ 3 * δ * (n : ℝ) + 1 := by positivity
-      have hm2 :
-          2 / 3 * threeWayCapCoefficient * (3 * δ * (n : ℝ) + 1) ≤ 3 * δ * (n : ℝ) + 1 :=
-        mul_le_of_le_one_left hpos3 hcap_le1
-      have hα_eq : 2 / 3 * threeWayCapCoefficient *
-          ((L_coef - 1 - ε') * (n : ℝ) + (3 * δ * (n : ℝ) + 1)) =
-          α * (n : ℝ) + 2 / 3 * threeWayCapCoefficient * (3 * δ * (n : ℝ) + 1) := by
-        dsimp [α]; ring
-      linarith only [hm1, hm2, hα_eq]
-    have hc_sz_real (k : Fin 3) :
-        (c_sz k : ℝ) ≤ (α + 7 * δ) * (n : ℝ) + (4 * (C₀ : ℝ) + 1) := by
+      dsimp only [α]
+      linarith only [mul_le_of_le_one_left hpos3 hcap_le1,
+        mul_le_mul_of_nonneg_left hcyc (by positivity : 0 ≤ 2 / 3 * threeWayCapCoefficient)]
+    have hB_real : (B : ℝ) ≤ (α + 7 * δ) * (n : ℝ) + (4 * (C₀ : ℝ) + 1) := by
+      obtain ⟨k, -, hk⟩ := Finset.exists_mem_eq_sup Finset.univ Finset.univ_nonempty c_sz
       have hstep : (c_sz k : ℝ) ≤
           ((G.edgeCut {v | col₀ v = k} ∩ G.edgeCut {v | col₀ v = k + 1}).ncard : ℝ) +
             (fuel : ℝ) := by
         exact_mod_cast hcut' k
-      have hc0 := hcut₀ k
-      have hexp_n : α * (n : ℝ) + 3 * δ * (n : ℝ) + 3 * δ * (n : ℝ) + δ * (n : ℝ) =
-          (α + 7 * δ) * (n : ℝ) := by ring
-      linarith only [hstep, hc0, hfuel_le, hcap_cyc, h4ξV, hexp_n]
-    have hB_real : (B : ℝ) ≤ (α + 7 * δ) * (n : ℝ) + (4 * (C₀ : ℝ) + 1) := by
-      simp only [B, Nat.cast_max]
-      exact max_le (hc_sz_real 0) (max_le (hc_sz_real 1) (hc_sz_real 2))
+      rw [show B = c_sz k from hk]
+      linarith only [hstep, hcut₀ k, hfuel_le, hcap_cyc, h4ξV]
     -- Multiply `(B : ℝ)` by `τ = omega K + δ` and compare against `(2 / 3 - δ) * n`.
     have hωα : omega K * α = 2 / 3 - gap := by
-      dsimp [α, L_coef, gap]
       have h1 : omega K ≠ 0 := hω_pos.ne'
       have h2 : threeWayCapCoefficient ≠ 0 := hcap_pos.ne'
+      dsimp only [α, L_coef, gap]
       field_simp
       ring
-    have hα_le1 : α ≤ 1 := by
-      have hsub : L_coef - 1 - ε' ≤ 1 / (omega K * threeWayCapCoefficient) := by
-        dsimp [L_coef]; linarith only [hε'_pos]
-      have hm := mul_le_mul_of_nonneg_left hsub
-        (by positivity : 0 ≤ 2 / 3 * threeWayCapCoefficient)
-      have hid : 2 / 3 * threeWayCapCoefficient * (1 / (omega K * threeWayCapCoefficient)) =
-          2 / (3 * omega K) := by
-        have h1 : omega K ≠ 0 := hω_pos.ne'
-        have h2 : threeWayCapCoefficient ≠ 0 := hcap_pos.ne'
-        field_simp
-      have h23 : 2 / (3 * omega K) ≤ 1 := by
-        rw [div_le_one (by positivity)]
-        linarith only [hω_ge2]
-      dsimp [α]
-      linarith only [hm, hid, h23]
+    have hα_le1 : α ≤ 1 := by nlinarith only [hωα, hω_ge2, hgap_pos]
     have hτ_slope : τ * (α + 7 * δ) ≤ 2 / 3 - 2 * δ := by
-      have hexp : τ * (α + 7 * δ) = omega K * α + (7 * omega K + α + 7 * δ) * δ := by
-        dsimp [τ]; ring
-      have hcoef : (7 * omega K + α + 7 * δ) * δ ≤ (7 * omega K + 2) * δ :=
-        mul_le_mul_of_nonneg_right (by linarith only [hα_le1, hδ_le_12]) hδ_pos.le
-      have hgap_8δ : 8 * δ ≤ gap := by
-        have h16 : (16 : ℝ) ≤ 4 * (7 * omega K + 2) := by linarith only [hω_ge2]
-        have hm := mul_le_mul_of_nonneg_right h16 hδ_pos.le
-        linarith only [hm, hδ_mul_le, hδ_pos]
-      linarith only [hexp, hωα, hcoef, hδ_mul_le, hgap_8δ, hδ_pos]
+      have hcoef : 7 * omega K + α + 7 * δ + 2 ≤ 4 * (7 * omega K + 2) := by
+        linarith only [hα_le1, hδ_le_12, hω_ge2]
+      dsimp only [τ]
+      linarith only [hωα, hδ_mul_le, mul_le_mul_of_nonneg_left hcoef hδ_pos.le]
     have hexp_tot :
         Real.log c_mm / Real.log (q : ℝ) + (B : ℝ) * τ ≤ (2 / 3 - δ) * (n : ℝ) := by
-      have hmB := mul_le_mul_of_nonneg_right hB_real hτ_pos.le
-      have hm_n := mul_le_mul_of_nonneg_right hτ_slope hn_pos.le
       have hlog_abs : Real.log c_mm / Real.log (q : ℝ) ≤ |Real.log c_mm| / Real.log (q : ℝ) :=
         div_le_div_of_nonneg_right (le_abs_self _) hlog_pos.le
       have hK_le : K_const ≤ δ * (n : ℝ) := (le_max_right 2 K_const).trans hn_K
-      have halg : ((α + 7 * δ) * (n : ℝ) + (4 * (C₀ : ℝ) + 1)) * τ =
-          τ * (α + 7 * δ) * (n : ℝ) + τ * (4 * (C₀ : ℝ) + 1) := by ring
-      dsimp [K_const] at hK_le
-      linarith only [hmB, hm_n, hlog_abs, hK_le, halg]
+      dsimp only [K_const] at hK_le
+      linarith only [mul_le_mul_of_nonneg_right hB_real hτ_pos.le,
+        mul_le_mul_of_nonneg_right hτ_slope hn_pos.le, hlog_abs, hK_le]
     -- Apply `h_mm (q ^ B)` to obtain a CP-rank `≤ r_hard` decomposition, contradicting `hHard`.
     obtain ⟨r_mm, hr_mm_le, hrank_mm⟩ := h_mm (q ^ B) (Nat.one_le_pow B q (by omega))
     have hc_mm_eq : c_mm = (q : ℝ) ^ (Real.log c_mm / Real.log (q : ℝ)) := by

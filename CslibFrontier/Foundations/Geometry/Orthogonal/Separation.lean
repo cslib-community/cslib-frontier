@@ -34,6 +34,8 @@ that an incidence route avoids a nonincident vertex.
 * `Cslib.Orthogonal.isSimple_of_segmentContactCheck`: consecutive-bend checks prove simplicity.
 * `Cslib.Orthogonal.disjoint_support_of_routeBoxDisjoint`: disjoint route boxes have disjoint
   continuous supports.
+* `Cslib.Orthogonal.routeContactCheck_comm`: the check is invariant under exchanging the routes.
+* `Cslib.Orthogonal.routeContactCheck_of_ordered`: an ordered scan suffices for symmetric contacts.
 * `Cslib.Orthogonal.routeContactCheck_sound`: the corresponding certificate for route supports.
 * `Cslib.Orthogonal.disjoint_support_of_routeContactCheck`: an empty contact list proves
   disjointness.
@@ -222,6 +224,41 @@ def routeContactCheck (allowed : List Point) (r s : Route) : Bool :=
   routeBoxDisjoint r s ||
     ((segmentPieces r).all fun e => (segmentPieces s).all fun f =>
       segmentContactCheck allowed e.1 e.2 f.1 f.2)
+
+/-- Exchanging the two routes does not change the permitted-contact check. -/
+theorem routeContactCheck_comm (allowed : List Point) (r s : Route) :
+    routeContactCheck allowed r s = routeContactCheck allowed s r := by
+  have hbox : routeBoxDisjoint r s = routeBoxDisjoint s r := by
+    cases r <;> cases s <;> try rfl
+    apply Bool.eq_iff_iff.mpr
+    simp only [routeBoxDisjoint, decide_eq_true_eq]
+    tauto
+  unfold routeContactCheck
+  rw [hbox]
+  congr 1
+  apply Bool.eq_iff_iff.mpr
+  simp only [List.all_eq_true]
+  constructor <;> intro h a ha b hb <;>
+    simpa only [segmentContactCheck, min_comm, max_comm] using h b hb a ha
+
+/-- For symmetric permitted contacts, an ordered scan can check only one orientation
+of each pair of distinct routes. Equal keys may be checked in both orientations. -/
+theorem routeContactCheck_of_ordered {α : Type*} [BEq α] [LawfulBEq α]
+    {rows : List α} {key : α → ℕ} {route : α → Route} {allowed : α → α → List Point}
+    (hcomm : ∀ a b, allowed a b = allowed b a)
+    (hrows : ∀ a ∈ rows, (rows.all fun b => decide (key b < key a) || a == b ||
+      routeContactCheck (allowed a b) (route a) (route b)) = true) :
+    ∀ a ∈ rows, ∀ b ∈ rows, a ≠ b →
+      routeContactCheck (allowed a b) (route a) (route b) = true := by
+  have ordered (a b : α) (ha : a ∈ rows) (hb : b ∈ rows) (hle : key a ≤ key b) (hne : a ≠ b) :
+      routeContactCheck (allowed a b) (route a) (route b) = true := by
+    simpa only [Bool.or_eq_true, decide_eq_true_eq, not_lt_of_ge hle, beq_iff_eq, hne, false_or]
+      using List.all_eq_true.mp (hrows a ha) b hb
+  intro a ha b hb hne
+  rcases le_total (key a) (key b) with hle | hle
+  · exact ordered a b ha hb hle hne
+  · rw [hcomm a b, routeContactCheck_comm _ (route a) (route b)]
+    exact ordered b a hb ha hle hne.symm
 
 /-- Every real intersection of the route supports is one of the allowed grid points. -/
 theorem routeContactCheck_sound {allowed : List Point} {r s : Route}

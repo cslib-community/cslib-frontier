@@ -115,15 +115,15 @@ example :
     ComputableInPolyTime
       (fun p : ℕ × List (List (ArithOp ℚ × List ℕ) × List ℕ) =>
         Circuit.balancedCode p.1 ratAddGate.code (ratConst p.1 0).code p.2)
-      (encPair encNat (encList (Circuit.encCode encRatOp)))
+      (encProd encNat (encList (Circuit.encCode encRatOp)))
       (Circuit.encCode encRatOp) := by
   have hn : ComputableInPolyTime
       (fun p : ℕ × List (List (ArithOp ℚ × List ℕ) × List ℕ) => p.1)
-      (encPair encNat (encList (Circuit.encCode encRatOp))) encNat :=
+      (encProd encNat (encList (Circuit.encCode encRatOp))) encNat :=
     fst encNat _
   have hzero : ComputableInPolyTime
       (fun p : ℕ × List (List (ArithOp ℚ × List ℕ) × List ℕ) => (ratConst p.1 0).code)
-      (encPair encNat (encList (Circuit.encCode encRatOp))) (Circuit.encCode encRatOp) := by
+      (encProd encNat (encList (Circuit.encCode encRatOp))) (Circuit.encCode encRatOp) := by
     unfold ratConst
     exact Circuit.computableInPolyTime_code_oneGate (σ := arithSignature ℚ) (encOp := encRatOp)
       (ArithOp.const 0) hn fun j => Fin.elim0 j
@@ -171,7 +171,7 @@ example :
     ComputableInPolyTime
       (fun p : (List (Unit × List ℕ) × List ℕ) × List Bool =>
         evalOutputs maj3Interp false p.1 p.2)
-      (encPair (Circuit.encCode encUnit) (encList encBool))
+      (encProd (Circuit.encCode encUnit) (encList encBool))
       (encList encBool) := by
   have hc := fst (Circuit.encCode encUnit) (encList encBool)
   have hx := snd (Circuit.encCode encUnit) (encList encBool)
@@ -212,17 +212,17 @@ private theorem computableInPolyTime_composedInnerProduct :
         (((Modular.subtract p.2).comp
           ((Modular.innerProduct p.1 p.2).append (Modular.innerProduct p.1 p.2))).replicate
             p.1).code)
-      (encPair encUnary encUnary) Boolean.encCode := by
-  have hk : ComputableInPolyTime (fun p : ℕ × ℕ => p.1) (encPair encUnary encUnary) encNat :=
+      (encProd encUnary encUnary) Boolean.encCode := by
+  have hk : ComputableInPolyTime (fun p : ℕ × ℕ => p.1) (encProd encUnary encUnary) encNat :=
     unary_to_binary.comp (fst encUnary encUnary)
-  have hw : ComputableInPolyTime (fun p : ℕ × ℕ => p.2) (encPair encUnary encUnary) encNat :=
+  have hw : ComputableInPolyTime (fun p : ℕ × ℕ => p.2) (encProd encUnary encUnary) encNat :=
     unary_to_binary.comp (snd encUnary encUnary)
   fun_prop
 
 example :
     ComputableInPolyTime
       (fun p : ℕ × ℕ => (keyedMinCircuit p.1 p.2).code)
-      (encPair encUnary encUnary) Boolean.encCode := by
+      (encProd encUnary encUnary) Boolean.encCode := by
   fun_prop
 
 /--

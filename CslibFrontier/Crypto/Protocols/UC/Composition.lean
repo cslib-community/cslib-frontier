@@ -84,8 +84,13 @@ operation that replaces many sessions in one step.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.corruptRouter_comp`: routing in front of a composition routes the outer
+* `Cslib.Crypto.Protocols.UC.routeCorrupt_comp`,
+  `Cslib.Crypto.Protocols.UC.routeCorrupt_comp_handle`,
+  `Cslib.Crypto.Protocols.UC.corruptRouter_comp`: routing in front of a composition routes the outer
   machine.
+* `Cslib.Crypto.Protocols.UC.liftParty_pure`, `Cslib.Crypto.Protocols.UC.liftParty_bind`,
+  `Cslib.Crypto.Protocols.UC.liftParty_sample`, `Cslib.Crypto.Protocols.UC.liftParty_query`:
+  `liftParty` commutes with the constructors of a program.
 * `Cslib.Crypto.Protocols.UC.exec_compose_dummy`,
   `Cslib.Crypto.Protocols.UC.eval_exec_compose_hybridSim`,
   `Cslib.Crypto.Protocols.UC.advantage_compose`: absorbing the hybrid protocol into the environment.
@@ -186,9 +191,7 @@ for closed machines. -/
   init := P.init
   handle
     | .inl (i, x) => if i ∈ C then pure none else P.handle (.inl (i, x))
-    | .inr (.inl (i, x)) =>
-        if i ∈ C then Sum.inl <$> P.handle (.inl (i, x)) else pure (.inl none)
-    | .inr (.inr q) => Sum.inr <$> P.handle (.inr q)
+    | .inr q => routeNet C (fun i x => P.handle (.inl (i, x))) (fun b => P.handle (.inr b)) q
 
 /-- Subroutine replacement `ρ^σ`: the hybrid protocol `ρ` with its subroutine calls answered by the
 protocol `σ` behind static-corruption routing, for the same parties and corruptions. The network
@@ -209,17 +212,35 @@ private theorem prodAssoc_runFrom_run_map {ιI ιJ : Type} {I : ιI → Type} {J
   rw [StateT.run_map, Machine.runFrom_map, Functor.map_map, Functor.map_map]
   rfl
 
+/-- Corruption routing in front of a composition routes the outer machine, activation by
+activation. -/
+theorem routeCorrupt_comp_handle {ιI ιJ : Type} {I : ιI → Type} {J : ιJ → Type}
+    (C : Finset (Fin n)) (M : Machine J (protocolSpec n In Out NetQ NetR)) (P : Machine I J)
+    (q : (Fin n × In) ⊕ RoutedNetQ n In NetQ) (s : M.State × P.State) :
+    ((routeCorrupt C (M.comp P)).handle q).run s =
+      (((routeCorrupt C M).comp P).handle q).run s := by
+  rcases q with ⟨i, x⟩ | ⟨i, x⟩ | q
+  · by_cases hi : i ∈ C <;> simp only [routeCorrupt, Machine.comp, hi, ↓reduceIte]
+    rfl
+  · by_cases hi : i ∈ C <;> simp only [routeCorrupt, routeNet, Machine.comp, hi, ↓reduceIte]
+    exacts [(StateT.run_map _ _ _).trans (prodAssoc_runFrom_run_map P _ _ _ _).symm, rfl]
+  · simp only [routeCorrupt, routeNet, Machine.comp]
+    exact (StateT.run_map _ _ _).trans (prodAssoc_runFrom_run_map P _ _ _ _).symm
+
+/-- Corruption routing in front of a composition routes the outer machine, for an open inner
+machine `P`. -/
+theorem routeCorrupt_comp {ιI ιJ : Type} {I : ιI → Type} {J : ιJ → Type} (C : Finset (Fin n))
+    (M : Machine J (protocolSpec n In Out NetQ NetR)) (P : Machine I J) :
+    routeCorrupt C (M.comp P) = (routeCorrupt C M).comp P := by
+  simp only [routeCorrupt, Machine.comp]
+  congr 1 with q s : 2
+  exact routeCorrupt_comp_handle C M P q s
+
 /-- Corruption routing in front of a composition routes the outer machine. -/
 theorem corruptRouter_comp {ιJ : Type} {J : ιJ → Type} (C : Finset (Fin n))
     (M : Machine J (protocolSpec n In Out NetQ NetR)) (P : Machine OracleSpec.empty J) :
-    corruptRouter C (M.comp P) = (routeCorrupt C M).comp P := by
-  simp only [corruptRouter, routeCorrupt, Machine.comp]
-  congr 1 with q s : 2
-  rcases q with ⟨i, x⟩ | ⟨i, x⟩ | q
-  · by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte] <;> rfl
-  · by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
-    exacts [(StateT.run_map _ _ _).trans (prodAssoc_runFrom_run_map P _ _ _ _).symm, rfl]
-  · exact (StateT.run_map _ _ _).trans (prodAssoc_runFrom_run_map P _ _ _ _).symm
+    corruptRouter C (M.comp P) = (routeCorrupt C M).comp P :=
+  routeCorrupt_comp C M P
 
 /-! ### The subroutine's environment -/
 
@@ -351,7 +372,7 @@ theorem routeCorrupt_handle_inr_inl {ιI : Type} {I : ιI → Type} (C : Finset 
     ((routeCorrupt C P).handle (.inr (.inl (i, x)))).run s =
       if i ∈ C then (fun p => (Sum.inl p.1, p.2)) <$> (P.handle (.inl (i, x))).run s
       else pure (.inl none, s) := by
-  by_cases hi : i ∈ C <;> simp [routeCorrupt, hi, StateT.run_map]
+  by_cases hi : i ∈ C <;> simp [routeCorrupt, routeNet, hi, StateT.run_map]
 
 theorem routeCorrupt_handle_inr_inr {ιI : Type} {I : ιI → Type} (C : Finset (Fin n))
     (P : Machine I (protocolSpec n In Out NetQ NetR)) (q : NetQ) (s : P.State) :
@@ -364,6 +385,31 @@ theorem liftParty_map {β : Type} (f : α → β)
     (program : ProbOracleComp (partySpec n In Out) α) :
     liftParty (NetQ := NetQ) (NetR := NetR) (f <$> program) = f <$> liftParty program :=
   OracleComp.interpret_map _ _ _
+
+/-- A returned value passes through `liftParty` unchanged. -/
+theorem liftParty_pure (a : α) :
+    liftParty (n := n) (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) (pure a) = pure a :=
+  rfl
+
+/-- Sequencing a party-interface program commutes with `liftParty`. -/
+theorem liftParty_bind {β : Type} (program : ProbOracleComp (partySpec n In Out) α)
+    (next : α → ProbOracleComp (partySpec n In Out) β) :
+    liftParty (NetQ := NetQ) (NetR := NetR) (program >>= next) =
+      liftParty program >>= fun a => liftParty (next a) :=
+  OracleComp.interpret_bind _ _ _
+
+/-- A private sample passes through `liftParty` unchanged. -/
+theorem liftParty_sample (program : ProbComp α) :
+    liftParty (n := n) (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
+      (ProbOracleComp.sample program) = ProbOracleComp.sample program := by
+  rw [liftParty, ProbOracleComp.interpret_sample]
+  exact (OracleComp.substitute_eq_interpret _ _).symm
+
+/-- A call of party `i` on the party port becomes `queryParty i x`. -/
+theorem liftParty_query (i : Fin n) (x : In) :
+    liftParty (NetQ := NetQ) (NetR := NetR)
+      (ProbOracleComp.query (spec := partySpec n In Out) (i, x)) = queryParty i x :=
+  OracleComp.interpret_query _ _
 
 private theorem hybridWrap_handle_inl
     (M : Machine (partySpec n SubIn SubOut) (protocolSpec n In Out NetQ NetR)) (p : Fin n × In)

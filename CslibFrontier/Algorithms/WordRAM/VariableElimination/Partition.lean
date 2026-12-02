@@ -190,8 +190,8 @@ private theorem partitionStep_framed {w x livePtr L maxScope k : ℕ}
   have hwd (dst) (h1 : s.frontier ≤ dst) (h2 : dst + 4 ≤ t.frontier) :=
     writeDesc_spec (w := w) (F := s.frontier) ⟨dst, t.mem (livePtr + 4 * k),
       t.mem (livePtr + 4 * k + 1), t.mem (livePtr + 4 * k + 2),
-      t.mem (livePtr + 4 * k + 3)⟩ hwf_t h1 h2 (by dsimp only; omega)
-      (by dsimp only; omega) hsl hel hsc' hent'
+      t.mem (livePtr + 4 * k + 3)⟩ hwf_t h1 h2 (Or.inl (by dsimp only; omega))
+      (Or.inl (by dsimp only; omega)) hsl hel hsc' hent'
   have hwt (dst) (h1 : s.frontier ≤ dst) (h2 : dst + 4 ≤ t.frontier) :=
     writeDesc_framed (w := w) _ (hwd dst h1 h2).1 h1
   have hwB := hwt (s.frontier + 4 * (partBucket x k live).length) (by omega) (by omega)
@@ -297,7 +297,7 @@ theorem partitionLive_realizes :
       (fun _ _ => 0) := by
   unfold partitionLive
   realize [memScan_realizes, writeDesc_realizes]
-  iterate 4 · exact h.2.1.of_le (by omega)
+  iterate 3 · exact h.2.1.of_le (by omega)
   · obtain ⟨h1, hfit, live, hlen, hlive⟩ := h
     have hlb := hlive.bound
     have hscK (f) (hf : f ∈ live) : f.scope.length ≤ (live.flatMap FactorTable.scope).length := by

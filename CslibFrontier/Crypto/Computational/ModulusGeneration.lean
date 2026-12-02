@@ -448,7 +448,7 @@ attribute [local irreducible] Probability.IsPPTOn
 /-- Candidates are a strict PPT program in `n`, given in unary. -/
 theorem isPPTOn_primeCandidate : Probability.IsPPTOn encUnary encNat primeCandidate := by
   have hvalue : ComputableInPolyTime (fun x : ℕ × List Bool => ofBits (x.2 ++ [true]))
-      (encPair encUnary encBits) encNat :=
+      (encProd encUnary encBits) encNat :=
     ComputableInPolyTime.bitsToNat.comp (by fun_prop)
   refine (Probability.IsPPTOn.of_seeded (count := fun n : ℕ => n - 1) (by fun_prop)
     hvalue).congr fun n => ?_
@@ -457,11 +457,11 @@ theorem isPPTOn_primeCandidate : Probability.IsPPTOn encUnary encNat primeCandid
 
 /-- An attempt is a strict PPT program in `n`, given in unary. -/
 theorem isPPTOn_primeAttempt :
-    Probability.IsPPTOn encUnary (encPair encNat encBool) primeAttempt := by
-  have htest : Probability.IsPPTOn (encPair encUnary encNat) encBool
+    Probability.IsPPTOn encUnary (encProd encNat encBool) primeAttempt := by
+  have htest : Probability.IsPPTOn (encProd encUnary encNat) encBool
       fun x : ℕ × ℕ => millerRabinTest x.2 x.1 :=
     isPPTOn_millerRabinTest.preprocess (prepare := fun x : ℕ × ℕ => (x.2, x.1)) (by fun_prop)
-  have hstep : Probability.IsPPTOn (encPair encUnary encNat) (encPair encNat encBool)
+  have hstep : Probability.IsPPTOn (encProd encUnary encNat) (encProd encNat encBool)
       fun x : ℕ × ℕ => (fun verdict => (x.2, verdict)) <$> millerRabinTest x.2 x.1 :=
     htest.map_with (f := fun x verdict => (x.2, verdict)) (by fun_prop)
   refine (isPPTOn_primeCandidate.bind_with
@@ -473,10 +473,10 @@ theorem isPPTOn_primeAttempt :
 /-- **The generator is a strict PPT program** in `n`, given in unary. -/
 theorem isPPTOn_randomPrime : Probability.IsPPTOn encUnary (encOption encNat) randomPrime := by
   have hfst : ComputableInPolyTime (fun found : Option (ℕ × Bool) => found.map Prod.fst)
-      (encOption (encPair encNat encBool)) (encOption encNat) := by
+      (encOption (encProd encNat encBool)) (encOption encNat) := by
     refine (show ComputableInPolyTime (fun found : Option (ℕ × Bool) =>
         found.elim none fun a => some a.1)
-      (encOption (encPair encNat encBool)) (encOption encNat) by fun_prop).of_enc_eq
+      (encOption (encProd encNat encBool)) (encOption encNat) by fun_prop).of_enc_eq
       fun found => ?_
     cases found <;> rfl
   refine ((isPPTOn_primeAttempt.retry (good := fun a => a.2) (fuel := fun n => 3 * n ^ 2)
@@ -488,18 +488,18 @@ theorem isPPTOn_randomPrime : Probability.IsPPTOn encUnary (encOption encNat) ra
 private theorem computableInPolyTime_combine :
     ComputableInPolyTime
       (fun x : Option ℕ × Option ℕ => x.1.bind fun p => x.2.map fun q => (p * q, p, q))
-      (encPair (encOption encNat) (encOption encNat))
-      (encOption (encPair encNat (encPair encNat encNat))) := by
+      (encProd (encOption encNat) (encOption encNat))
+      (encOption (encProd encNat (encProd encNat encNat))) := by
   have htriple : ComputableInPolyTime (fun pq : ℕ × ℕ => some (pq.1 * pq.2, pq.1, pq.2))
-      (encPair encNat encNat) (encOption (encPair encNat (encPair encNat encNat))) :=
+      (encProd encNat encNat) (encOption (encProd encNat (encProd encNat encNat))) :=
     (ComputableInPolyTime.optionSome _).comp
       ((ComputableInPolyTime.binary_mul' (ComputableInPolyTime.fst encNat encNat)
         (ComputableInPolyTime.snd encNat encNat)).prod
         ((ComputableInPolyTime.fst encNat encNat).prod (ComputableInPolyTime.snd encNat encNat)))
   have hinner : ComputableInPolyTime
       (fun r : (Option ℕ × Option ℕ) × ℕ => r.1.2.elim none fun q => some (r.2 * q, r.2, q))
-      (encPair (encPair (encOption encNat) (encOption encNat)) encNat)
-      (encOption (encPair encNat (encPair encNat encNat))) :=
+      (encProd (encProd (encOption encNat) (encOption encNat)) encNat)
+      (encOption (encProd encNat (encProd encNat encNat))) :=
     ComputableInPolyTime.optionElimWithInput (encB := encNat)
       (ComputableInPolyTime.snd' (ComputableInPolyTime.fst _ _)) (ComputableInPolyTime.const none)
       (htriple.comp ((ComputableInPolyTime.snd' (ComputableInPolyTime.fst _ _)).prod
@@ -507,25 +507,25 @@ private theorem computableInPolyTime_combine :
   have hcombine : ComputableInPolyTime
       (fun x : Option ℕ × Option ℕ =>
         x.1.elim none fun p => x.2.elim none fun q => some (p * q, p, q))
-      (encPair (encOption encNat) (encOption encNat))
-      (encOption (encPair encNat (encPair encNat encNat))) :=
+      (encProd (encOption encNat) (encOption encNat))
+      (encOption (encProd encNat (encProd encNat encNat))) :=
     ComputableInPolyTime.optionElimWithInput (encB := encNat)
       (ComputableInPolyTime.fst _ _) (ComputableInPolyTime.const none) hinner
   exact hcombine.of_enc_eq fun ⟨a, b⟩ => by cases a <;> cases b <;> rfl
 
 /-- **The modulus generator is a strict PPT program** in `n`, given in unary. -/
 theorem isPPTOn_genModulus :
-    Probability.IsPPTOn encUnary (encOption (encPair encNat (encPair encNat encNat)))
+    Probability.IsPPTOn encUnary (encOption (encProd encNat (encProd encNat encNat)))
       genModulus := by
   have hcombine : ComputableInPolyTime
       (fun x : (ℕ × Option ℕ) × Option ℕ => x.1.2.bind fun p => x.2.map fun q => (p * q, p, q))
-      (encPair (encPair encUnary (encOption encNat)) (encOption encNat))
-      (encOption (encPair encNat (encPair encNat encNat))) :=
+      (encProd (encProd encUnary (encOption encNat)) (encOption encNat))
+      (encOption (encProd encNat (encProd encNat encNat))) :=
     computableInPolyTime_combine.comp
       ((ComputableInPolyTime.snd' (ComputableInPolyTime.fst _ _)).prod
         (ComputableInPolyTime.snd _ _))
-  have hsecond : Probability.IsPPTOn (encPair encUnary (encOption encNat))
-      (encOption (encPair encNat (encPair encNat encNat))) fun x : ℕ × Option ℕ =>
+  have hsecond : Probability.IsPPTOn (encProd encUnary (encOption encNat))
+      (encOption (encProd encNat (encProd encNat encNat))) fun x : ℕ × Option ℕ =>
         (fun second => x.2.bind fun p => second.map fun q => (p * q, p, q)) <$> randomPrime x.1 :=
     (isPPTOn_randomPrime.preprocess (prepare := fun x : ℕ × Option ℕ => x.1)
       (by fun_prop)).map_with

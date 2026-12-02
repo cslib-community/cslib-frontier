@@ -26,7 +26,10 @@ theorems turn acceptance into statements about the impulse response
 
 * `Cslib.LinearAlgebra.EnergyCert` (exact energy): a Lyapunov certificate for stability, a
   Gramian `W` with `Aᵀ W + W A + Cᵀ C = 0` exactly, and the energy `tr (Bᵀ W B)`. Acceptance
-  proves `∫₀^∞ ‖h t‖_F² dt = energy`, with integrability. `W` may be singular.
+  proves `∫₀^∞ ‖h t‖_F² dt = energy`, with integrability. `W` may be singular. The checker is
+  complete: a well-formed model without feedthrough has an accepted certificate iff `A` is
+  Hurwitz (`Cslib.LinearAlgebra.EnergyCert.exists_check_iff_isHurwitz`), since the Gramian of
+  rational data is rational.
 * `Cslib.LinearAlgebra.EnergyBoundCert` (energy upper bound): `W ⪰ 0` with
   `Aᵀ W + W A + Cᵀ C ⪯ 0`, so inexact rational reconstructions are accepted. Acceptance proves
   `∫₀^∞ ‖h t‖_F² dt ≤ bound`. It proves nothing about internal stability.
@@ -76,7 +79,8 @@ settling check `γ β vmax² ≤ ε² expLower N (2 α T)` therefore certifies
 ## Main results
 
 * `Cslib.LinearAlgebra.EnergyCert.integrableOn_Ioi_and_integral_eq`,
-  `Cslib.LinearAlgebra.EnergyCert.isExponentiallyStable`.
+  `Cslib.LinearAlgebra.EnergyCert.isExponentiallyStable`,
+  `Cslib.LinearAlgebra.EnergyCert.exists_check_iff_isHurwitz`.
 * `Cslib.LinearAlgebra.EnergyBoundCert.integrableOn_Ioi_and_integral_le`.
 * `Cslib.LinearAlgebra.EnergyLowerCert.integrableOn_Ioi_and_le_integral`,
   `Cslib.LinearAlgebra.EnergyLowerCert.integrableOn_Ioi_and_integral_mem_Icc`.
@@ -130,6 +134,17 @@ theorem ofLists_eq_zero_of_allZero {k l : ℕ} {rows : List (List ℚ)} (h : all
     · exact List.getD_eq_getElem _ _ hj ▸ h _ (List.getElem_mem hi) _ (List.getElem_mem hj)
     · exact List.getD_eq_default _ _ (not_lt.1 hj)
   · rw [List.getD_eq_default _ _ (not_lt.1 hi), List.getD_nil]
+
+/-- For `k` rows of `l` entries, the converse of `ofLists_eq_zero_of_allZero`. -/
+theorem allZero_of_ofLists_eq_zero {k l : ℕ} {rows : List (List ℚ)}
+    (hs : isShape k l rows = true) (h : ofLists k l rows = 0) : allZero rows = true := by
+  simp only [isShape, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at hs
+  simp only [allZero, List.all_eq_true, beq_iff_eq, List.mem_iff_getElem]
+  rintro _ ⟨i, hi, rfl⟩ _ ⟨j, hj, rfl⟩
+  have hl := hs.2 _ (List.getElem_mem hi)
+  have := congrFun (congrFun h ⟨i, hs.1 ▸ hi⟩) ⟨j, hl ▸ hj⟩
+  rwa [ofLists_apply, ofList_apply, List.getD_eq_getElem _ _ hi, List.getD_eq_getElem _ _ hj]
+    at this
 
 /-- The rows of `Cᵀ * C` for `C` with rows `C`, read as `p × n`. -/
 @[expose] def rowsGram (n p : ℕ) (C : List (List ℚ)) : List (List ℚ) :=
@@ -203,10 +218,6 @@ end RatLTI
 
 /-! ### Residual matrices, recomputed from the model and the certificate -/
 
-/-- The rows of `a • M - b • N` for `M`, `N` read as `k × k`. -/
-@[expose] def rowsLin (k : ℕ) (a b : ℚ) (M N : List (List ℚ)) : List (List ℚ) :=
-  rowsMap₂ (fun x y => a * x - b * y) k k M N
-
 private theorem re_rowsLin (k : ℕ) (a b : ℚ) (M N : List (List ℚ)) :
     re (ofLists k k (rowsLin k a b M N)) =
       (a : ℝ) • re (ofLists k k M) - (b : ℝ) • re (ofLists k k N) := by
@@ -263,8 +274,8 @@ private theorem mul_exp_neg_le {a b x : ℚ} {N : ℕ} (hx : 0 ≤ x) (hb : 0 �
 
 /-- A settling check `K ≤ ε² expLower N (2 α T)` gives `X exp (-2 α t) ≤ ε²` for `0 ≤ X ≤ K` and
 `t ≥ T ≥ 0`. -/
-private theorem mul_exp_le_of_settles {α T eps2 K : ℚ} {N : ℕ} (hα : 0 < α) (hT : 0 ≤ T)
-    (he : 0 < eps2) (hs : K ≤ eps2 * expLower N (2 * α * T)) {X t : ℝ} (hX0 : 0 ≤ X)
+theorem mul_exp_le_of_settles {α T eps2 K : ℚ} {N : ℕ} (hα : 0 < α) (hT : 0 ≤ T)
+    (he : 0 ≤ eps2) (hs : K ≤ eps2 * expLower N (2 * α * T)) {X t : ℝ} (hX0 : 0 ≤ X)
     (hX : X ≤ K) (ht : T ≤ t) : X * Real.exp (-(2 * α) * t) ≤ eps2 := by
   have hmono : Real.exp (-(2 * (α : ℝ)) * t) ≤ Real.exp (-(2 * (α : ℝ)) * T) :=
     Real.exp_le_exp.2 (by nlinarith [(by exact_mod_cast hα : (0 : ℝ) < α)])
@@ -273,7 +284,7 @@ private theorem mul_exp_le_of_settles {α T eps2 K : ℚ} {N : ℕ} (hα : 0 < �
         exact hX0.trans hX
     _ = (K : ℝ) * Real.exp (-((2 * α * T : ℚ) : ℝ)) := by
         push_cast; ring_nf
-    _ ≤ eps2 := mul_exp_neg_le (by positivity) he.le hs
+    _ ≤ eps2 := mul_exp_neg_le (by positivity) he hs
 
 /-! ### Decay inequalities and their consequences -/
 
@@ -415,7 +426,7 @@ theorem responseKernel_mulVec_sq_le_of_impulseSettles (h : DecayInequalities S P
   calc _ ≤ k.γ * k.β * Real.exp (-(2 * k.α) * t) * (v ⬝ᵥ v) :=
         h.responseKernel_mulVec_sq_le v ((by exact_mod_cast hT : (0 : ℝ) ≤ T).trans ht)
     _ = k.γ * k.β * (v ⬝ᵥ v) * Real.exp (-(2 * k.α) * t) := by ring
-    _ ≤ eps2 := mul_exp_le_of_settles h.α_pos hT he hs (by positivity)
+    _ ≤ eps2 := mul_exp_le_of_settles h.α_pos hT he.le hs (by positivity)
         (by push_cast; gcongr) ht
 
 /-- **Certified state settling from a declared initial-state set.** If
@@ -433,7 +444,7 @@ theorem dotProduct_self_le_of_stateSettles (h : DecayInequalities S P k τ) {r2 
   calc x t ⬝ᵥ x t ≤ k.hi / k.lo * Real.exp (-(2 * k.α) * t) * (x 0 ⬝ᵥ x 0) :=
         h.dotProduct_self_le hx ((by exact_mod_cast hT : (0 : ℝ) ≤ T).trans ht)
     _ = k.hi / k.lo * (x 0 ⬝ᵥ x 0) * Real.exp (-(2 * k.α) * t) := by ring
-    _ ≤ eps2 := mul_exp_le_of_settles h.α_pos hT he hs (by positivity)
+    _ ≤ eps2 := mul_exp_le_of_settles h.α_pos hT he.le hs (by positivity)
         (by push_cast; gcongr) ht
 
 /-- **Certified Frobenius envelope.** `‖h t‖_F² ≤ γ τ exp (-2 α t)` for `t ≥ 0`, where
@@ -543,6 +554,12 @@ recomputed from `G` and `P`, are accepted as positive semidefinite. -/
 
 variable {c G}
 
+/-- An accepted decay certificate certifies that the model `G` is well formed. -/
+theorem check_model_of_check (h : c.check G = true) : G.check = true := by
+  cases hG : G.check
+  · simp [check, hG] at h
+  · rfl
+
 /-- **Soundness of the dense decay checker.** If the kernel accepts `c` for `G`, the decay
 inequalities hold for the real system of `G` and the real matrix `P`, with `τ = tr (Bᵀ P B)`
 computed exactly on rows. The bounds then follow from `DecayInequalities`: stability
@@ -630,6 +647,37 @@ theorem integrableOn_Ioi_and_integral_eq (h : c.check G = true) :
     Rat.cast_zero, neg_eq_zero] at hR
   have := LTISystem.integrableOn_Ioi_and_integral_frobeniusSq_eq hR hA
   rwa [trace_toSystem, h.2] at this
+
+/-- **Completeness.** A rational model has an accepted exact energy certificate exactly when it
+is well formed without direct feedthrough (`RatLTI.check`) and `A` is Hurwitz. The observability
+Gramian, the solution `W` of `Aᵀ W + W A = -Cᵀ C`, is rational
+(`Matrix.IsHurwitz.exists_lyapunov_eq_of_map_ratCast`), so it meets the exact residual check,
+the stability part comes from `LyapunovCert.exists_check_iff_isHurwitz`, and the energy is
+`tr (Bᵀ W B)`, which `integrableOn_Ioi_and_integral_eq` identifies with `∫₀^∞ ‖h t‖_F² dt`. -/
+theorem exists_check_iff_isHurwitz :
+    (∃ c : EnergyCert, c.check G = true) ↔ G.check = true ∧ G.toSystem.A.IsHurwitz := by
+  constructor
+  · rintro ⟨c, h⟩
+    refine ⟨?_, isHurwitz_of_isExponentiallyStable (isExponentiallyStable h)⟩
+    simp only [check, Bool.and_eq_true] at h
+    exact h.1.1.1.1
+  · rintro ⟨hG, hH⟩
+    have hH' : ((ofLists n n G.A).map ((↑) : ℚ → ℝ)).IsHurwitz := hH
+    have hA : isShape n n G.A = true := by
+      simp only [RatLTI.check, Bool.and_eq_true] at hG
+      exact hG.1.1.1.1
+    obtain ⟨P, c, hc⟩ := LyapunovCert.exists_check_iff_isHurwitz.2 ⟨hA, hH'⟩
+    obtain ⟨W, hW⟩ := hH'.exists_lyapunov_eq_of_map_ratCast ((ofLists p n G.C)ᵀ * ofLists p n G.C)
+    obtain ⟨rows, hshape, rfl⟩ := exists_isShape_ofLists_eq W
+    have hR : ofLists n n (gramianResidual G rows) = 0 := by
+      rw [gramianResidual, rowsLin, ofLists_rowsMap₂]
+      ext i j
+      simp only [of_apply, ofLists_lyapunovResidual, hW, ofLists_rowsGram, neg_neg, one_mul,
+        sub_self, Matrix.zero_apply]
+    refine ⟨⟨P, c, rows, rowsTrace m (rowsCongr n m G.B rows)⟩, ?_⟩
+    simp only [check, hG, hc, hshape, beq_self_eq_true, Bool.and_true, Bool.true_and]
+    exact allZero_of_ofLists_eq_zero (by rw [gramianResidual, rowsLin]; exact isShape_rowsMap₂ ..)
+      hR
 
 end EnergyCert
 

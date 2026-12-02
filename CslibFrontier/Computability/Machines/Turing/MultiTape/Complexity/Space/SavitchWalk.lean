@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Algorithms.Reachability.SavitchWalk
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.Reachability
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitWord
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Midpoint
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.ZipTransducer
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeUnaryPrimitives
@@ -27,8 +28,8 @@ plain space calculus (`Turing.MultiTapeTM.ComputableInSpace`).
 
 The midpoint of a call at level `i + 1` between words of width `w`
 (`Cslib.Reachability.Walk.midpoint`) streams the candidates through a binary counter, `2 ^ w`
-rounds from the word of zeros, and runs Savitch's algorithm twice on each candidate
-(`Cslib.Reachability.computableInO_savitch`); it never writes down the list of the words of width
+rounds from the word of zeros, and runs Savitch's midpoint recursion twice on each candidate
+(`Turing.MultiTapeTM.ComputableInSpace.reach`); it never writes down the list of the words of width
 `w`. Its work space is that of the arguments, the counter and one run of Savitch's algorithm:
 `O(|args| + (i + 1) * (i + w + 1) + |p| + edgeMax Se p w)`, where `p` is the parameter of the edge
 test and `Se` its space (`Cslib.Reachability.Walk.computableInSpace_midpoint`).
@@ -50,6 +51,9 @@ costs the same work space, plus that of the inputs and `O(log n)` for the counte
 
 ## Main definitions
 
+* `Cslib.Reachability.encArgs`, `Cslib.Reachability.encEdgeArgs`: the encodings of the
+  midpoint recursion arguments and the edge test arguments.
+* `Cslib.Reachability.edgeMax`: the largest edge test budget at the given width.
 * `Cslib.Reachability.Walk.encEntry`, `Cslib.Reachability.Walk.encState`: the encoded states.
 * `Cslib.Reachability.Walk.roundStep`, `Cslib.Reachability.Walk.encRound`: a step carrying the
   parameter of the edge test and the width, and its encoding.
@@ -57,6 +61,7 @@ costs the same work space, plus that of the inputs and `O(log n)` for the counte
 
 ## Main results
 
+* `Cslib.Reachability.le_edgeMax`: the maximum bounds the budget of every edge test at that width.
 * `Cslib.Reachability.Walk.computableInSpace_midpoint`: the work space of a midpoint.
 * `Cslib.Reachability.Walk.computableInSpace_roundStep`: the work space of a round.
 * `Cslib.Reachability.Walk.roundStep_iterate`: rounds run the walk.
@@ -71,6 +76,37 @@ costs the same work space, plus that of the inputs and `O(log n)` for the counte
 -/
 
 public section
+
+namespace Cslib.Reachability
+
+open Turing.MultiTapeTM
+open Cslib.BitString (enumList mem_enumList)
+
+variable {π : Type}
+
+/-! ### The inputs and the cost of the edge test -/
+
+/-- The encoding of the inputs of the midpoint recursion: the parameter of the edge test, the
+width and the level in unary, and the endpoints. -/
+abbrev encArgs (encP : π ↪ List Bool) : π × ℕ × ℕ × List Bool × List Bool ↪ List Bool :=
+  encProd encP (encProd encUnary (encProd encUnary (encProd encBits encBits)))
+
+/-- The encoding of the inputs `(p, u, v)` of the edge test: the parameter `p`, framed, then the
+endpoints `u`, framed, and `v`, as themselves. -/
+abbrev encEdgeArgs (encP : π ↪ List Bool) : π × List Bool × List Bool ↪ List Bool :=
+  encProd encP (encProd encBits encBits)
+
+/-- The largest value of `T` on the parameter `p` and two words of width `w`. -/
+@[expose] def edgeMax (T : π × List Bool × List Bool → ℕ) (p : π) (w : ℕ) : ℕ :=
+  listMax (fun u => listMax (fun v => T (p, u, v)) (enumList w)) (enumList w)
+
+/-- `edgeMax` bounds `T` on all words of width `w`. -/
+theorem le_edgeMax (T : π × List Bool × List Bool → ℕ) (p : π) {w : ℕ} {u v : List Bool}
+    (hu : u.length = w) (hv : v.length = w) : T (p, u, v) ≤ edgeMax T p w :=
+  (le_listMax (f := fun v => T (p, u, v)) (mem_enumList.mpr hv)).trans
+    (le_listMax (f := fun u => listMax (fun v => T (p, u, v)) (enumList w)) (mem_enumList.mpr hu))
+
+end Cslib.Reachability
 
 namespace Cslib.Reachability.Walk
 
@@ -109,8 +145,8 @@ private theorem fitZip_run (w : ℕ) (u : List Bool) :
 
 /-- **A word fitted to a width**, by keeping or padding its digits, in linear space. -/
 private theorem fit_inSpace :
-    ComputableInSpace (fun q : ℕ × List Bool => q.2.takeD q.1 false) (encPair encUnary encBits)
-      encBits fun q => (encPair encUnary encBits q).length :=
+    ComputableInSpace (fun q : ℕ × List Bool => q.2.takeD q.1 false) (encProd encUnary encBits)
+      encBits fun q => (encProd encUnary encBits q).length :=
   of_inO (ZipTransducer.computableInDegree fitZip fun q => by
     rw [encBits_apply, encUnary_apply, encBits_apply, fitZip_run]).inO_one
 
@@ -145,7 +181,7 @@ private theorem widthZip_run (w : ℕ) (u : List Bool) (b : Bool) :
 /-- **Whether a word has a given width**, in linear space. -/
 private theorem width_inSpace :
     ComputableInSpace (fun q : ℕ × List Bool => decide (q.2.length = q.1))
-      (encPair encUnary encBits) encBool fun q => (encPair encUnary encBits q).length :=
+      (encProd encUnary encBits) encBool fun q => (encProd encUnary encBits q).length :=
   of_inO (ZipTransducer.computableInDegree widthZip fun q => by
     rw [encBool_apply, encUnary_apply, encBits_apply, show widthZip.q₀ = true from rfl,
       widthZip_run, Bool.true_and]).inO_one
@@ -208,8 +244,8 @@ private abbrev Args (π : Type) : Type := π × ℕ × ℕ × List Bool × List 
 first endpoint reaches it and it reaches the second endpoint. -/
 private def loopTest (edge : π → List Bool → List Bool → Bool) (a : Args π) (m : List Bool) :
     Bool :=
-  savitch (edge a.1) a.2.1 a.2.2.1 (a.2.2.2.1.takeD a.2.1 false) (m.takeD a.2.1 false) &&
-    savitch (edge a.1) a.2.1 a.2.2.1 (m.takeD a.2.1 false) (a.2.2.2.2.takeD a.2.1 false)
+  reach (edge a.1) a.2.1 a.2.2.1 (a.2.2.2.1.takeD a.2.1 false) (m.takeD a.2.1 false) &&
+    reach (edge a.1) a.2.1 a.2.2.1 (m.takeD a.2.1 false) (a.2.2.2.2.takeD a.2.1 false)
 
 /-- A round of the search for a midpoint, keeping the arguments. -/
 private def loopStep (edge : π → List Bool → List Bool → Bool) (s : Args π × List Bool) :
@@ -241,8 +277,7 @@ private theorem midLoop_eq (edge : π → List Bool → List Bool → Bool) (p :
     simp only [midLoop, midpoint, hu, hv, decide_true, Bool.and_self, and_self, ↓reduceIte,
       iterate_loopStep]
     refine search_congr fun m hm => ?_
-    simp only [loopTest, takeD_of_length_eq hu, takeD_of_length_eq hv, takeD_of_length_eq hm,
-      savitch_eq]
+    simp only [loopTest, takeD_of_length_eq hu, takeD_of_length_eq hv, takeD_of_length_eq hm]
   · have hf : (decide (u.length = w) && decide (v.length = w)) = false := by
       simpa only [Bool.and_eq_false_iff, decide_eq_false_iff_not, ← not_and_or] using h
     rw [midLoop, midpoint, ite_eq_right h]
@@ -250,7 +285,7 @@ private theorem midLoop_eq (edge : π → List Bool → List Bool → Bool) (p :
 
 /-- The encoded state of the search: the arguments and the candidate. -/
 private abbrev encLoop (encP : π ↪ List Bool) : Args π × List Bool ↪ List Bool :=
-  encPair (encArgs encP) encBits
+  encProd (encArgs encP) encBits
 
 /-- The work space of a midpoint: the arguments, and Savitch's algorithm at width `w` and level
 `i`. -/
@@ -281,19 +316,36 @@ private theorem midLoop_inSpace [Inhabited π] {edge : π → List Bool → List
       (hg : ComputableInSpace g (encLoop encP) encBits Bl) :
       ComputableInSpace (fun s => (g s).takeD s.1.2.1 false) (encLoop encP) encBits Bl :=
     budget_comp_linear fit_inSpace (budget_prod hw hg)
+  -- the edge test with the endpoints in front of the round, in context form
+  let encQ := encProd (encProd encBits encBits) (encLoop encP)
+  have hidQ : ComputableInSpace (fun q : (List Bool × List Bool) × (Args π × List Bool) => q) encQ
+      encQ fun q => (encQ q).length := id_inSpace
+  have hctx := (of_inO hedge).comp
+    (budget_prod (fst' (fst' (snd' hidQ))) (budget_prod (fst' (fst' hidQ)) (snd' (fst' hidQ))))
   have hsav {g₁ g₂ : Args π × List Bool → List Bool}
       (h₁ : ComputableInSpace g₁ (encLoop encP) encBits Bl)
       (h₂ : ComputableInSpace g₂ (encLoop encP) encBits Bl) :
-      ComputableInSpace (fun s => savitch (edge s.1.1) s.1.2.1 s.1.2.2.1
+      ComputableInSpace (fun s => reach (edge s.1.1) s.1.2.1 s.1.2.2.1
         ((g₁ s).takeD s.1.2.1 false) ((g₂ s).takeD s.1.2.1 false)) (encLoop encP) encBool Bl := by
-    have hin := budget_prod hp (budget_prod hw (budget_prod hi (budget_prod (hfit h₁) (hfit h₂))))
-    obtain ⟨Tin, hinO⟩ := hin.exists_inO
-    refine (of_inO (computableInO_savitch (edge := edge) hedge hinO
-      (fun _ => List.takeD_length ..) fun _ => List.takeD_length ..)).weaken
-      (.of_le_linear 2 0 fun s => ?_)
-    have h₁ : (encP s.1.1).length ≤ (encArgs encP s.1).length := length_le_encPair_left _ _ _
-    have h₂ : (encArgs encP s.1).length ≤ (encLoop encP s).length := length_le_encPair_left _ _ _
-    simp only [Bl, loopSpace]
+    have h := ComputableInSpace.reach (edge := fun s => edge s.1.1) (S := Bl)
+      (E := fun s => 6 * s.1.2.1 + 3 + (encLoop encP s).length + edgeMax Se s.1.1 s.1.2.1)
+      hw (budget_unaryToNat hi) (hfit h₁) (hfit h₂) hctx
+      (fun s x y hx hy => by
+        have := le_edgeMax Se s.1.1 hx hy
+        simp only [encQ, length_encProd, encBits_apply, hx, hy]
+        omega)
+      fun _ => ⟨List.takeD_length .., List.takeD_length ..⟩
+    refine h.weaken (.of_le_linear 12 3 fun s => ?_)
+    have h₁ : s.1.2.1 + (encP s.1.1).length ≤ (encArgs encP s.1).length := by
+      simp only [encArgs, length_encProd, encUnary_apply, List.length_replicate]
+      omega
+    have h₂ : (encArgs encP s.1).length ≤ (encLoop encP s).length := length_le_encProd_left _ _ _
+    have h₃ := Nat.mul_le_mul_left (s.1.2.2.1 + 1)
+      (show s.1.2.1 + Nat.log2 s.1.2.2.1 + 1 ≤ s.1.2.2.1 + s.1.2.1 + 1 by
+        have := Nat.log2_le_self s.1.2.2.1
+        omega)
+    have h₄ := Nat.log2_le_self (encLoop encP s).length
+    simp only [Bl, loopSpace] at h₃ ⊢
     omega
   have htest : ComputableInSpace (fun s => loopTest edge s.1 s.2) (encLoop encP) encBool Bl :=
     budget_finite (fun b : Bool × Bool => b.1 && b.2) (budget_prod (hsav hu hm) (hsav hm hv))
@@ -312,7 +364,7 @@ private theorem midLoop_inSpace [Inhabited π] {edge : π → List Bool → List
   have hlen (a : Args π) (k : ℕ) :
       (encLoop encP ((loopStep edge)^[k] (a, List.replicate a.2.1 false))).length =
         2 * (encArgs encP a).length + 1 + a.2.1 := by
-    rw [iterate_loopStep, length_encPair, encBits_apply, length_iterate_searchStep,
+    rw [iterate_loopStep, length_encProd, encBits_apply, length_iterate_searchStep,
       List.length_replicate]
   have hbound (a : Args π) (k : ℕ) :
       Bl ((loopStep edge)^[k] (a, List.replicate a.2.1 false)) ≤ 4 * loopSpace encP Se a + 1 ∧
@@ -386,10 +438,10 @@ theorem computableInSpace_midpoint {γ : Type} {encIn : γ ↪ List Bool}
 /-! ### A round of the walk -/
 
 /-- A pending target encoded as the word followed by its level in unary. -/
-abbrev encEntry : List Bool × ℕ ↪ List Bool := encPair encBits encUnary
+abbrev encEntry : List Bool × ℕ ↪ List Bool := encProd encBits encUnary
 
 /-- A state of the walk encoded as the current vertex followed by the list of pending targets. -/
-abbrev encState : State ↪ List Bool := encPair encBits (encList encEntry)
+abbrev encState : State ↪ List Bool := encProd encBits (encList encEntry)
 
 /-- **A round of the walk**, carrying the parameter of the edge test and the width with the
 state. -/
@@ -399,7 +451,7 @@ state. -/
 
 /-- A round encoded as the parameter, the width in unary and the state. -/
 abbrev encRound (encP : π ↪ List Bool) : (π × ℕ) × State ↪ List Bool :=
-  encPair (encPair encP encUnary) encState
+  encProd (encProd encP encUnary) encState
 
 /-- The level of the next target, and `0` for an empty stack. -/
 @[expose] def topLevel : State → ℕ
@@ -478,7 +530,7 @@ theorem computableInSpace_roundStep {edge : π → List Bool → List Bool → B
       (show topLevel q.2 - 1 + q.1.2 + 1 ≤ topLevel q.2 + q.1.2 + 1 by omega)
     omega
   · have : (encP q.1.1).length ≤ (encRound encP q).length :=
-      (length_le_encPair_left _ _ _).trans (length_le_encPair_left _ _ _)
+      (length_le_encProd_left _ _ _).trans (length_le_encProd_left _ _ _)
     simp only [Br, roundSpace]
     omega
   · simp only [Br, roundSpace]
@@ -500,10 +552,10 @@ theorem length_encState_le {w d : ℕ} {s : State} (hw : Width w s) (hd : Levels
   have hlist : (encList encEntry stack).length ≤ stack.length * (2 * (2 * w + 1 + d) + 1) :=
     length_encList_le encEntry stack fun e he => by
       have := hd.le_of_mem e he
-      rw [length_encPair, encBits_apply, encUnary_apply, List.length_replicate, hst e he]
+      rw [length_encProd, encBits_apply, encUnary_apply, List.length_replicate, hst e he]
       omega
   have hlen := Nat.mul_le_mul_right (2 * (2 * w + 1 + d) + 1) hd.length_le
-  rw [length_encPair, encBits_apply, hc]
+  rw [length_encProd, encBits_apply, hc]
   nlinarith
 
 /-- The next target of a stack within depth `d` is at a level at most `d`. -/
@@ -565,9 +617,9 @@ theorem computableInSpace_run {γ : Type} {encIn : γ ↪ List Bool}
       (levelsLE_singleton (depth x) (dst x)) k
     refine ⟨?_, topLevel_le hd⟩
     have := length_encState_le hw hd
-    have h₁ := length_le_encPair_right (encPair encP encUnary) encState
+    have h₁ := length_le_encProd_right (encProd encP encUnary) encState
       ((par x, width x), (step (edge (par x)) (width x))^[k] (src x, [(dst x, depth x)]))
-    simp only [length_encPair, encUnary_apply, List.length_replicate, B] at this h₁ ⊢
+    simp only [length_encProd, encUnary_apply, List.length_replicate, B] at this h₁ ⊢
     omega
   have hiter := iterate hn hinit (computableInSpace_roundStep (edge := edge) hedge)
     (Q := fun x => B x + (depth x + 1) * (depth x + width x + 1) + edgeMax Se (par x) (width x))

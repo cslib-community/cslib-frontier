@@ -28,11 +28,11 @@ besides those of its formula of level `0`; it is computed in polynomial time in
 
 Its formula of level `0` must express one step or none between the words held by two blocks. The
 step test of codes is polynomial-time (`Cslib.Complexity.TQBF.computableInPolyTime_edgeTest`),
-so some tidy machine computes, on `encPair enc encBits (a, x ++ y)`, the Boolean
+so some tidy machine computes, on `encProd enc encBits (a, x ++ y)`, the Boolean
 `Cslib.Reachability.reach e w 0 x y` for the edge test `e` of the codes, within a polynomial time
 bound `T`. Its Cook–Levin tableau (`Cslib.Complexity.CookLevin.tableau`) on the inputs
-`frame (enc a) ++ z` with `|z| = 2 * w`, unrolled for `T` steps, has a satisfying assignment with
-certificate bits `z` exactly when the machine accepts `frame (enc a) ++ z`
+`delimit (enc a) ++ z` with `|z| = 2 * w`, unrolled for `T` steps, has a satisfying assignment with
+certificate bits `z` exactly when the machine accepts `delimit (enc a) ++ z`
 (`Cslib.Complexity.CookLevin.exists_eval_tableau_iff`). The formula of level `0`
 (`Cslib.Complexity.TQBF.baseFormula`) numbers the variables of the tableau by odd numbers, links
 its certificate variables to the source and target blocks of level `0`, and quantifies all of them
@@ -113,6 +113,68 @@ noncomputable def certLinks (k : ℕ) (State : Type) [Fintype State] (w : ℕ) :
 blocks and asserting the tableau. The auxiliary variables are quantified by `baseFormula`. -/
 noncomputable def baseMatrix (tab : CNF (CookLevin.Var k State)) (w : ℕ) : QBF ℕ :=
   .and (certLinks k State w) (QBF.ofCNF (tab.relabel tabVar))
+
+/-- Two width-two clauses express equality of the two certificate wires. -/
+def linkCNF (a b : Nat) : CNF Nat :=
+  [[(a, false), (b, true)], [(a, true), (b, false)]]
+
+/-- The links of the certificate variables to the blocks of level `0` (`certLinks`) as clauses:
+`¬a ∨ b` and `a ∨ ¬b` for each link `a ↔ b`. -/
+noncomputable def certLinkCNF (k : ℕ) (State : Type) [Fintype State] (w : ℕ) : CNF ℕ :=
+  (List.range (2 * w)).flatMap fun j =>
+    linkCNF (tabVar (CookLevin.Var.cert (k := k) (State := State) j)) (certVar w j)
+
+/-- The certificate clauses express the same equalities as the formula of links. -/
+theorem eval_certLinkCNF (w : ℕ) (σ : ℕ → Bool) :
+    CNF.eval σ (certLinkCNF k State w) = (certLinks k State w).eval σ := by
+  rw [Bool.eq_iff_iff, certLinkCNF, CNF.eval_flatMap_eq_true_iff, certLinks, QBF.eval_conj,
+    List.all_map, List.all_eq_true]
+  refine forall₂_congr fun j _ => ?_
+  simp only [linkCNF, CNF.eval_cons, CNF.eval_nil, Clause.eval_cons, Clause.eval_nil, Literal.eval,
+    Function.comp_apply, QBF.eval_iff, QBF.eval_var]
+  cases σ (tabVar (CookLevin.Var.cert (k := k) (State := State) j)) <;>
+    cases σ (certVar w j) <;> rfl
+
+private theorem link_freeVars (σ : Nat) (pairs : List (Nat × Nat)) :
+    σ ∈ (QBF.ofCNF (pairs.flatMap fun p => linkCNF p.1 p.2)).freeVars ↔
+      σ ∈ (QBF.conj (pairs.map fun p => QBF.iff (.var p.1) (.var p.2))).freeVars := by
+  induction pairs with
+  | nil => simp [QBF.ofCNF, QBF.conj]
+  | cons p pairs ih =>
+    rw [List.flatMap_cons, QBF.mem_freeVars_ofCNF]
+    have varsAppend (a b : CNF Nat) : (a ++ b).vars = a.vars ++ b.vars := by
+      simp [CNF.vars]
+    rw [varsAppend, List.mem_append, ← QBF.mem_freeVars_ofCNF
+      (φ := pairs.flatMap fun p => linkCNF p.1 p.2), ih]
+    change (_ ∨ _) ↔ σ ∈
+      ((QBF.iff (.var p.1) (.var p.2)).and
+        (QBF.conj (pairs.map fun a => QBF.iff (.var a.1) (.var a.2)))).freeVars
+    simp [CNF.vars, linkCNF, or_assoc, or_left_comm, or_comm]
+
+/-- The matrix of the normal form of the formula of a game: the links of the certificate variables
+as clauses, then the tableau. -/
+noncomputable def prenexMatrix (tab : CNF (CookLevin.Var k State)) (w : ℕ) : CNF ℕ :=
+  certLinkCNF k State w ++ tab.relabel tabVar
+
+/-- The conjunctive normal form and the original tableau matrix agree on every assignment. -/
+theorem eval_prenexMatrix (tab : CNF (CookLevin.Var k State)) (w : ℕ) (σ : ℕ → Bool) :
+    (QBF.ofCNF (prenexMatrix tab w)).eval σ = (baseMatrix tab w).eval σ := by
+  rw [prenexMatrix, baseMatrix, QBF.eval_ofCNF, CNF.eval_append, eval_certLinkCNF,
+    QBF.eval_and, QBF.eval_ofCNF]
+
+/-- Converting the tableau matrix to CNF preserves its free variables. -/
+theorem freeVars_prenexMatrix (tab : CNF (CookLevin.Var k State)) (w : ℕ) :
+    (QBF.ofCNF (prenexMatrix tab w)).freeVars = (baseMatrix tab w).freeVars := by
+  ext v
+  have hlinks := link_freeVars v ((List.range (2 * w)).map fun j =>
+    (tabVar (CookLevin.Var.cert (k := k) (State := State) j), certVar w j))
+  have eq : v ∈ (certLinkCNF k State w).vars ↔ v ∈ (certLinks k State w).freeVars := by
+    simpa [QBF.mem_freeVars_ofCNF, certLinkCNF, certLinks, List.flatMap_map,
+      Function.comp_def] using hlinks
+  simp [prenexMatrix, baseMatrix, QBF.mem_freeVars_ofCNF,
+    show ∀ (a b : CNF ℕ), (a ++ b).vars = a.vars ++ b.vars by
+      intro a b
+      simp [CNF.vars], eq]
 
 /-- **A tableau as the formula of level `0`**: its variables numbered by odd numbers, its first
 `2 * w` certificate variables linked to the source and target blocks of level `0`, and all of them
@@ -213,7 +275,7 @@ noncomputable def edgeTest (p : α × List Bool) : Bool :=
   reach ntm.codeEdge (ntm.viewCodeWidth c d (enc p.1)) 0
     (p.2.take (ntm.viewCodeWidth c d (enc p.1))) (p.2.drop (ntm.viewCodeWidth c d (enc p.1)))
 
-/-- The time allowed to a machine computing the test on `encPair enc encBits (a, z)` with
+/-- The time allowed to a machine computing the test on `encProd enc encBits (a, z)` with
 `|z| = 2 * ntm.viewCodeWidth c d (enc a)`, for the time bound `cV * (n + 1) ^ dV`. -/
 noncomputable def edgeTime (cV dV : ℕ) (a : α) : ℕ :=
   cV * (2 * (enc a).length + 2 * ntm.viewCodeWidth c d (enc a) + 2) ^ dV
@@ -224,7 +286,7 @@ machine `tmV` computing the test of one step or none as its formula of level `0`
 noncomputable def reduce {kV : ℕ} {StateV : Type} [Fintype StateV] [DecidableEq StateV]
     (tmV : MultiTapeTM kV Bool StateV) (cV dV : ℕ) (a : α) : QBF ℕ :=
   savitchFormula (ntm.viewCodeWidth c d (enc a)) (ntm.viewCodeWidth c d (enc a))
-    (baseFormula (CookLevin.tableau tmV (frame (enc a)) (2 * ntm.viewCodeWidth c d (enc a))
+    (baseFormula (CookLevin.tableau tmV (delimit (enc a)) (2 * ntm.viewCodeWidth c d (enc a))
       (edgeTime enc ntm c d cV dV a)) (ntm.viewCodeWidth c d (enc a)))
     (MultiTapeNTM.viewCode (ntm.codeWidth c d (enc a)) (ntm.initView (enc a)))
     (MultiTapeNTM.acceptCode (ntm.codeWidth c d (enc a)))
@@ -237,25 +299,25 @@ variable {enc ntm c d}
 exactly when `ntm` accepts `enc a`. -/
 theorem reduce_mem_TQBF_iff {kV : ℕ} {StateV : Type} [Fintype StateV] [DecidableEq StateV]
     {tmV : MultiTapeTM kV Bool StateV} {cV dV : ℕ} {sV : α × List Bool → ℕ}
-    (htm : tmV.ComputesFunTidilyInTimeAndSpace (encPair enc encBits) encBool (edgeTest enc ntm c d)
-      (fun x => cV * ((encPair enc encBits x).length + 1) ^ dV) sV)
+    (htm : tmV.ComputesFunTidilyInTimeAndSpace (encProd enc encBits) encBool (edgeTest enc ntm c d)
+      (fun x => cV * ((encProd enc encBits x).length + 1) ^ dV) sV)
     {a : α} {s : ℕ} (hs : ntm.RunsInSpace (enc a) s) (hsc : s ≤ c * ((enc a).length + 1) ^ d) :
     reduce enc ntm c d tmV cV dV a ∈ TQBF ↔ ntm.Accepts (enc a) := by
   set W := ntm.codeWidth c d (enc a)
   set w := ntm.viewCodeWidth c d (enc a) with hw_def
   -- the formula of level `0` is the test of one step or none
-  have hbase (σ : ℕ → Bool) : (baseFormula (CookLevin.tableau tmV (frame (enc a)) (2 * w)
+  have hbase (σ : ℕ → Bool) : (baseFormula (CookLevin.tableau tmV (delimit (enc a)) (2 * w)
       (edgeTime enc ntm c d cV dV a)) w).eval σ =
         reach ntm.codeEdge w 0 (block σ w 0 0) (block σ w 1 0) := by
     set z := block σ w 0 0 ++ block σ w 1 0
     have hz : z.length = 2 * w := by simp only [z, List.length_append, length_block]; omega
     have hrun := (htm (a, z)).runFrom_initCfg
-    have hlen : (encPair enc encBits (a, z)).length = 2 * (enc a).length + 2 * w + 1 := by
-      rw [length_encPair, encBits_apply, hz]
+    have hlen : (encProd enc encBits (a, z)).length = 2 * (enc a).length + 2 * w + 1 := by
+      rw [length_encProd, encBits_apply, hz]
       dsimp only
       omega
     dsimp only at hrun
-    rw [hlen, encPair_apply, encBits_apply] at hrun
+    rw [hlen, encProd_apply, encBits_apply] at hrun
     rw [Bool.eq_iff_iff, eval_baseFormula, ← hz, CookLevin.exists_eval_tableau_iff,
       show edgeTime enc ntm c d cV dV a = cV * (2 * (enc a).length + 2 * w + 1 + 1) ^ dV by
         rw [edgeTime, ← hw_def]]
@@ -270,7 +332,7 @@ theorem reduce_mem_TQBF_iff {kV : ℕ} {StateV : Type} [Fintype StateV] [Decidab
   have hdst : (MultiTapeNTM.acceptCode W).length = w := List.length_replicate ..
   rw [reduce, ← hw_def, mem_TQBF_iff_of_closed (closed_savitchFormula
     (mem_freeVars_baseFormula _ _) _ _ _) (fun _ => false), eval_savitchFormula hbase _ hsrc hdst,
-    ← savitch_eq, ← MultiTapeNTM.savitchDecide_eq_true_iff hs hsc]
+    ← MultiTapeNTM.savitchDecide_eq_true_iff hs hsc]
   rfl
 
 end Reduction

@@ -133,8 +133,8 @@ example : ProbComp.eval (Scheme.evaluateNode labelledCircuits 0 [true, false, tr
 example : Node.eval [] (.copy 0) = false ∧ tagged.decrypt 0 [true] [] = true := ⟨rfl, rfl⟩
 
 -- The actual sampler inhabits all of its native efficiency premises.
-example : IsPPTOn (encPair encUnary encUnary)
-    (encPair (encList (encPair encBits encBits)) (encList (encList encBits)))
+example : IsPPTOn (encProd encUnary encUnary)
+    (encProd (encList (encProd encBits encBits)) (encList (encList encBits)))
     (fun p => tagged.generateKeyChain p.1 p.2) := by
   apply Scheme.isPPTOn_generateKeyChain keyGen_ppt encrypt_ppt
   all_goals fun_prop
@@ -142,8 +142,8 @@ example : IsPPTOn (encPair encUnary encUnary)
 -- The evaluator certificate covers every complete public input, including wrong chain lengths,
 -- invalid wire indices, and initial ciphertexts whose widths are not those of the scheme.
 example : IsPPTOn
-    (encPair encUnary (encPair (encList encBits) (encPair (encList (encList encBits))
-      (encPair (encList encBits) (encList (encList encNode)))))) (encList encBits)
+    (encProd encUnary (encProd (encList encBits) (encProd (encList (encList encBits))
+      (encProd (encList encBits) (encList (encList encNode)))))) (encList encBits)
     (fun p => Scheme.evaluateLayers decryptionCircuits p.1 p.2.1 p.2.2.1
       p.2.2.2.1 p.2.2.2.2) := by
   apply Scheme.isPPTOn_evaluateLayers decryptionCircuits encrypt_ppt evaluate_ppt

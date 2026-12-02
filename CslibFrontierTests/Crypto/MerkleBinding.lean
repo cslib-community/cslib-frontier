@@ -67,7 +67,7 @@ example : merkleVerify idHash key 2 (merkleRoot idHash key leaves) 1 [false, tru
     ((merklePath idHash key leaves 1).set 0 []) = false := by decide +kernel
 
 /-- The pair of the two leaf labels of the tree over `[[true], [false]]`, as one word. -/
-abbrev pairLeaf : List Bool := encPair encBits encBits (idHash key [true], idHash key [false])
+abbrev pairLeaf : List Bool := encProd encBits encBits (idHash key [true], idHash key [false])
 
 -- Leaves and internal nodes share the hash, so this pair, as a leaf with the empty path,
 -- recomputes the root of the depth-one tree over `[[true], [false]]`.
@@ -91,7 +91,7 @@ theorem length_xorHash (k x : List Bool) : (xorHash k x).length = k.length := by
 
 theorem computableInPolyTime_xorHash :
     ComputableInPolyTime (fun p : List Bool × List Bool => xorHash p.1 p.2)
-      (encPair encBits encBits) encBits := by
+      (encProd encBits encBits) encBits := by
   unfold xorHash padOrTake
   polytime
 
@@ -143,13 +143,13 @@ theorem isPPT_constBreaker : IsPPT encMerkleBindingOutput constBreaker := by
 -- `(root, position), (leaf₁, path₁), (leaf₂, path₂)`.
 example (out : MerkleBindingOutput) :
     encMerkleBindingOutput out =
-      encPair (encPair encBits encUnary)
-          (encPair (encPair encBits (encList encBits)) (encPair encBits (encList encBits)))
+      encProd (encProd encBits encUnary)
+          (encProd (encProd encBits (encList encBits)) (encProd encBits (encList encBits)))
         ((out.root, out.position), (out.first.leaf, out.first.path),
           (out.second.leaf, out.second.path)) := rfl
 
 -- The reduction applies to this adversary for an efficient length-preserving hash.
-example : IsPPT (encPair encBits encBits) (merkleCollisionFinder xorHash constBreaker) :=
+example : IsPPT (encProd encBits encBits) (merkleCollisionFinder xorHash constBreaker) :=
   isPPT_merkleCollisionFinder computableInPolyTime_xorHash length_xorHash isPPT_constBreaker
 
 /-- The leaf space of one-bit words. -/
@@ -194,10 +194,10 @@ example : merkleRootOfPath keyLengthHash [true] [false] 0 [[true, true]] = [fals
 -- child-pair domain of [BonehShoup2023], Section 8.9.
 example : extractMerkleCollision keyLengthHash [true] [false] [true] 0 [[true, true]]
     [[true, true]] =
-      (encPair encBits encBits ([false], [true, true]),
-        encPair encBits encBits ([true], [true, true])) := by decide
+      (encProd encBits encBits ([false], [true, true]),
+        encProd encBits encBits ([true], [true, true])) := by decide
 
-example : merkleHashDomain oneBitLeaves 1 (encPair encBits encBits ([false], [true, true])) =
+example : merkleHashDomain oneBitLeaves 1 (encProd encBits encBits ([false], [true, true])) =
     false := by decide
 
 -- The verifier rejects the two-bit label, so the openings do not break binding.
@@ -213,7 +213,7 @@ example : merkleBreaksBinding keyLengthHash oneBitLeaves 1 [true] labelBreak = f
 example {h : List Bool → List Bool → List Bool} (hh : CompressionFamily h)
     (leafSpace : ℕ → List Bool → Bool) :
     MerklePositionBinding (merkleDamgard h) leafSpace ∧
-      IsPPT (encPair encBits encBits)
+      IsPPT (encProd encBits encBits)
         (merkleCollisionFinder (merkleDamgard h) constBreaker) :=
   ⟨merklePositionBinding_of_hashFamily hh.hashFamily_merkleDamgard leafSpace,
     isPPT_merkleCollisionFinder hh.hashFamily_merkleDamgard.polyTime

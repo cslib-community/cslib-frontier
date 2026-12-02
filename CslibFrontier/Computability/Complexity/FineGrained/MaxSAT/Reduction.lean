@@ -34,7 +34,9 @@ import CslibFrontier.Probability.PMF.Uniform
 # MAX-SAT / Max-CSP structures, subsampling specializations, and fixed-width SAT solver reductions
 
 This module connects `MaxSAT` (`MaxSAT.thresholdCircuit`, `MaxSAT.optimum`) and general `Max-CSP`
-(`MaxCSPInstance`, `MaxCSPSampling`) to supplied fixed-width `k`-SAT solvers (`3 ≤ k`):
+(`MaxCSPInstance`, `MaxCSPSampling`) to supplied fixed-width `k`-SAT solvers (`3 ≤ k`). See
+`Cslib.Logic.PL.MaxSAT` (`CslibFrontier.Logics.Propositional.MaxSAT`) for the propositional
+weighted partial MaxSAT formulation bridged to `StructInstance.optimum` and `ThresholdLanguage`.
 
 1. **Structured encodings:** `enc_structure` encodes `StructInstance`, `ThresholdQuery`,
    `StructSolution`, and the parameterized `MaxCSPInstance Rel ℕ`. They connect to
@@ -101,6 +103,11 @@ This module connects `MaxSAT` (`MaxSAT.thresholdCircuit`, `MaxSAT.optimum`) and 
   `optimumMaxCSPByBinarySearch_eq_optimum`, `countQueries_optimumMaxCSPByBinarySearchQ_le`,
   `cost_optimumMaxCSPByBinarySearchQ_le`:
   correctness, `FreeM` query-count/cost bounds, and subsampling transfer theorems.
+* `Cslib.Complexity.MaxSAT.StructInstance.optimum_eq_toLogicMaxSAT_maxSatisfiedWeight`,
+  `StructInstance.optimum_eq_logic_maxSatisfiedWeight`,
+  `StructInstance.logic_optimum_unweighted_eq`, `mem_thresholdLanguage_iff_toLogicMaxSAT`,
+  `mem_thresholdLanguage_iff_logic`, `mem_thresholdLanguage_iff_hasCostAtMost`:
+  bridges to propositional MaxSAT (`Cslib.Logic.PL.MaxSAT`).
 
 ## References
 
@@ -159,7 +166,7 @@ structure StructSolution where
   assignmentBits : List Bool
   deriving DecidableEq, Repr
 
-/-- Binary optimum value followed by raw assignment bits (`encPair encNat encBits`). -/
+/-- Binary optimum value followed by raw assignment bits (`encProd encNat encBits`). -/
 enc_structure encStructSolution : StructSolution where
   optValue : encNat, assignmentBits : encBits
 
@@ -598,7 +605,7 @@ theorem FixedWidthSATSolver.exists_bruteForce (k : ℕ) :
     ∃ solver : FixedWidthSATSolver k,
       solver.solve = BruteForce.search ∧ solver.timeRate = fun n => 2 ^ n := by
   let BfState := (CNF ℕ × ℕ) × Bool
-  let encBf : BfState ↪ List Bool := encPair (encPair encCNF encNat) encBool
+  let encBf : BfState ↪ List Bool := encProd (encProd encCNF encNat) encBool
   let bfInit (φ : CNF ℕ) : BfState := ((φ, 0), false)
   let bfStep (s : BfState) : BfState :=
     ((s.1.1, s.1.2 + 1), s.2 || s.1.1.eval (bitsAssignment s.1.1.distinctVars s.1.2))
@@ -639,7 +646,7 @@ theorem FixedWidthSATSolver.exists_bruteForce (k : ℕ) :
       simpa only [encUnary_apply, List.length_replicate] using hnum_le φ
     rw [hiter]
     dsimp only [encBf, B]
-    rw [length_encPair, length_encPair, encBool_apply, List.length_singleton]
+    rw [length_encProd, length_encProd, encBool_apply, List.length_singleton]
     dsimp only; omega
   have hloop := ComputableInO.iterate hdn.inO hdi.inO hds.inO
     (R := fun φ => (B φ + 1) ^ ds) (Q := fun φ => (B φ + 1) ^ ds) (B := B)
@@ -692,7 +699,7 @@ theorem FixedWidthSATSolver.exists_bruteForce (k : ℕ) :
         _ ≤ (cU + cV + 1) * (((encCNF φ).length + 1) ^ dV + 1) :=
             Nat.mul_le_mul (by omega) (Nat.le_succ _)
   obtain ⟨d, hsearch_inO⟩ := hloop_std.polynomial_postprocessing
-    (snd (encPair encCNF encNat) encBool) (fun _ => Nat.one_le_two_pow)
+    (snd (encProd encCNF encNat) encBool) (fun _ => Nat.one_le_two_pow)
   have hsearch_eq : BruteForce.search =
       Prod.snd ∘ fun φ : CNF ℕ => bfStep^[bfRounds φ] (bfInit φ) := by
     funext φ
@@ -726,13 +733,13 @@ private theorem computableInPolyTime_structWorkSize :
     ComputableInPolyTime StructInstance.workSize encStructInstance encUnary := by
   have hcl := encStructInstance_clauses_polyTime ComputableInPolyTime.id'
   have hflat : ComputableInPolyTime (fun F : StructInstance => F.clauses.flatten)
-      encStructInstance (encList (encPair encNat encBool)) := by
+      encStructInstance (encList (encProd encNat encBool)) := by
     simpa only [List.flatten_eq_flatMap] using flatMapWithInput hcl (snd _ _)
   have hvars_len : ComputableInPolyTime (fun F : StructInstance => F.clauses.vars.length)
       encStructInstance encUnary :=
-    ((length_list (encPair encNat encBool)).comp hflat).of_enc_eq fun F => by
+    ((length_list (encProd encNat encBool)).comp hflat).of_enc_eq fun F => by
       simp only [Function.comp_apply, CNF.vars, List.length_map]
-  exact unary_add' hvars_len ((length_list (encList (encPair encNat encBool))).comp hcl)
+  exact unary_add' hvars_len ((length_list (encList (encProd encNat encBool))).comp hcl)
 
 private theorem computableInPolyTime_thresholdQueries :
     ComputableInPolyTime
@@ -757,7 +764,7 @@ theorem FixedWidthSATSolver.exists_optimum_algorithm {k : ℕ} (hk : 3 ≤ k)
       (fun F => solver.timeRate (thresholdVarBudget F.workSize) *
         ((encStructInstance F).length + 1) ^ d)
       (fun F => ((encStructInstance F).length + 1) ^ d) := by
-  let encP := encPair encStructInstance encCNF
+  let encP := encProd encStructInstance encCNF
   let guard (p : StructInstance × CNF ℕ) : Bool :=
     decide (p.2.numVars ≤ thresholdVarBudget p.1.workSize)
   have hguard : ComputableInPolyTime guard encP encBool :=
@@ -772,7 +779,7 @@ theorem FixedWidthSATSolver.exists_optimum_algorithm {k : ℕ} (hk : 3 ≤ k)
   let bMax := max dg (max solver.spaceExp 1)
   have henc_pow (p : StructInstance × CNF ℕ) (exp : ℕ) (hexp : exp ≤ max exp 1) :
       ((encCNF p.2).length + 1) ^ exp ≤ ((encP p).length + 1) ^ max dg (max exp 1) :=
-    (Nat.pow_le_pow_left (Nat.add_le_add_right (length_le_encPair_right _ _ p) 1) _).trans
+    (Nat.pow_le_pow_left (Nat.add_le_add_right (length_le_encProd_right _ _ p) 1) _).trans
       (Nat.pow_le_pow_right (Nat.le_add_left 1 _) (hexp.trans (le_max_right dg _)))
   have hle (p : StructInstance × CNF ℕ) (R exp : ℕ) (hR : 1 ≤ R) :
       ((encP p).length + 1) ^ dg ≤ R * ((encP p).length + 1) ^ max dg (max exp 1) ∧
@@ -1032,15 +1039,15 @@ private theorem computableInPolyTime_pinnedClauses :
     ComputableInPolyTime pinnedClauses encBits encCNF :=
   (ComputableInPolyTime.map
     (by fun_prop : ComputableInPolyTime (fun p : Bool × ℕ => ([(p.2, p.1)] : Clause ℕ))
-      (encPair encBool encUnary) (encList (encPair encNat encBool)))).comp
+      (encProd encBool encUnary) (encList (encProd encNat encBool)))).comp
     ((zipIdx encBool).comp (bits_encList_polyTime encBool).1)
 
 private theorem computableInPolyTime_structRecoverStep {solve : CNF ℕ → Bool}
     (hpoly : ComputableInPolyTime solve encCNF encBool) :
     ComputableInPolyTime
       (fun p : (StructInstance × ℕ) × List Bool => p.1.1.recoverStep solve p.1.2 p.2)
-      (encPair (encPair encStructInstance encUnary) encBits) encBits := by
-  let encPar := encPair encStructInstance encUnary
+      (encProd (encProd encStructInstance encUnary) encBits) encBits := by
+  let encPar := encProd encStructInstance encUnary
   have hF := (fst encStructInstance encUnary).comp (fst encPar encBits)
   have hopt := (snd encStructInstance encUnary).comp (fst encPar encBits)
   have hbits := snd encPar encBits
@@ -1048,7 +1055,7 @@ private theorem computableInPolyTime_structRecoverStep {solve : CNF ℕ → Bool
   have hq := computableInPolyTime_thresholdToCNF.comp (encThresholdQuery_mk_polyTime
     (encStructInstance_mk_polyTime (encStructInstance_numVars_polyTime hF)
       (listAppend' hcand (encStructInstance_clauses_polyTime hF)))
-    (unary_add' ((length_list (encList (encPair encNat encBool))).comp hcand) hopt))
+    (unary_add' ((length_list (encList (encProd encNat encBool))).comp hcand) hopt))
   exact bitsAppend hbits
     ((of_finite (fun bit : Bool => [bit]) (encIn := encBool) (encOut := encBits)).comp
       (hpoly.comp hq))
@@ -1448,7 +1455,7 @@ theorem computableInPolyTime_maxCSPOptimumBounded_of_KSAT {Rel : Type} [Finite R
     (binary_add' ((computableInPolyTime_optimum_of_KSAT hk hpoly hspec).comp hstruct)
       (unary_to_binary.comp ((length_list (encConstraint encRel encNat)).comp
         (encMaxCSPInstance_constraints_polyTime encRel .id'))))
-    (unary_to_binary.comp ((length_list (encList (encPair encNat encBool))).comp
+    (unary_to_binary.comp ((length_list (encList (encProd encNat encBool))).comp
       (encStructInstance_clauses_polyTime hstruct)))
 
 /-- Width-guarded exact Boolean `Max-CSP` value and witness optimization via `maxCSPToStruct` and
@@ -1497,7 +1504,7 @@ theorem computableInPolyTime_maxCSPOptimizeBounded {Rel : Type} [Finite Rel]
       (binary_add' (encStructSolution_optValue_polyTime hsol)
         (unary_to_binary.comp ((length_list (encConstraint encRel encNat)).comp
           (encMaxCSPInstance_constraints_polyTime encRel .id'))))
-      (unary_to_binary.comp ((length_list (encList (encPair encNat encBool))).comp
+      (unary_to_binary.comp ((length_list (encList (encProd encNat encBool))).comp
         (encStructInstance_clauses_polyTime hstruct))))
     (encStructSolution_assignmentBits_polyTime hsol)
 
@@ -1551,5 +1558,59 @@ theorem countQueries_optimumMaxCSPByBinarySearchQ_le {Rel : Type}
       Nat.log 2 (maxCSPToStruct w sem F).clauses.length + 1 := by
   simpa only [FreeM.countQueries_eq_cost_one, one_mul] using
     cost_optimumMaxCSPByBinarySearchQ_le oracle (fun _ => 1) w sem F (C := 1) fun _ _ _ => le_rfl
+
+/-! ### Bridge to propositional MaxSAT -/
+
+/-- `StructInstance.optimum` coincides with the maximum satisfied weight of
+`toLogicMaxSAT F.toPair`. -/
+theorem StructInstance.optimum_eq_toLogicMaxSAT_maxSatisfiedWeight (F : StructInstance) :
+    (F.optimum : WithBot ℕ) = (toLogicMaxSAT F.toPair).maxSatisfiedWeight :=
+  MaxSAT.optimum_eq_toLogicMaxSAT_maxSatisfiedWeight F.toPair
+
+/-- For well-formed structured instances (`∀ v ∈ F.clauses.vars, v < F.numVars`),
+`StructInstance.optimum` equals the maximum satisfied weight of
+`Cslib.Logic.PL.MaxSAT.unweighted F.clauses`. -/
+theorem StructInstance.optimum_eq_logic_maxSatisfiedWeight (F : StructInstance)
+    (hF : ∀ v ∈ F.clauses.vars, v < F.numVars) :
+    (F.optimum : WithBot ℕ) = (Cslib.Logic.PL.MaxSAT.unweighted F.clauses).maxSatisfiedWeight :=
+  MaxSAT.optimum_eq_logic_maxSatisfiedWeight F.toPair hF
+
+/-- For well-formed structured instances (`∀ v ∈ F.clauses.vars, v < F.numVars`), the logic cost
+optimum of `Cslib.Logic.PL.MaxSAT.unweighted F.clauses` is `F.clauses.length - F.optimum`. -/
+theorem StructInstance.logic_optimum_unweighted_eq (F : StructInstance)
+    (hF : ∀ v ∈ F.clauses.vars, v < F.numVars) :
+    (Cslib.Logic.PL.MaxSAT.unweighted F.clauses).optimum =
+      ((F.clauses.length - F.optimum : ℕ) : WithTop ℕ) :=
+  MaxSAT.logic_optimum_unweighted_eq F.toPair hF
+
+/-- `ThresholdLanguage` coincides with the satisfied-weight decision problem for
+`toLogicMaxSAT q.inst.toPair`. -/
+theorem mem_thresholdLanguage_iff_toLogicMaxSAT (q : ThresholdQuery) :
+    q ∈ ThresholdLanguage ↔
+      (toLogicMaxSAT q.inst.toPair).HasSatisfiedWeightAtLeast q.cutoff := by
+  rw [← Cslib.Logic.PL.MaxSAT.le_maxSatisfiedWeight_iff,
+    ← StructInstance.optimum_eq_toLogicMaxSAT_maxSatisfiedWeight]
+  exact (WithBot.coe_le_coe (a := q.cutoff) (b := q.inst.optimum)).symm
+
+/-- For well-formed threshold queries, `ThresholdLanguage` coincides with the satisfied-weight
+decision problem for `Cslib.Logic.PL.MaxSAT.unweighted q.inst.clauses`. -/
+theorem mem_thresholdLanguage_iff_logic (q : ThresholdQuery)
+    (hq : ∀ v ∈ q.inst.clauses.vars, v < q.inst.numVars) :
+    q ∈ ThresholdLanguage ↔
+      (Cslib.Logic.PL.MaxSAT.unweighted q.inst.clauses).HasSatisfiedWeightAtLeast q.cutoff := by
+  rw [mem_thresholdLanguage_iff_toLogicMaxSAT,
+    toLogicMaxSAT_eq_unweighted q.inst.toPair hq]
+  rfl
+
+/-- For well-formed threshold queries, `ThresholdLanguage` expressed in cost-threshold form. -/
+theorem mem_thresholdLanguage_iff_hasCostAtMost (q : ThresholdQuery)
+    (hq : ∀ v ∈ q.inst.clauses.vars, v < q.inst.numVars) :
+    q ∈ ThresholdLanguage ↔
+      q.cutoff ≤ q.inst.clauses.length ∧
+        (Cslib.Logic.PL.MaxSAT.unweighted q.inst.clauses).HasCostAtMost
+          (q.inst.clauses.length - q.cutoff) := by
+  rw [mem_thresholdLanguage_iff_logic q hq,
+    Cslib.Logic.PL.MaxSAT.hasSatisfiedWeightAtLeast_iff,
+    Cslib.Logic.PL.MaxSAT.totalWeight_unweighted]
 
 end Cslib.Complexity.MaxSAT

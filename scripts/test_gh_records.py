@@ -102,8 +102,9 @@ def fake_github(routes: dict, remaining: int = 5000) -> gr.GitHub:
 
 
 def post(body: str, hours: float = 0, *, seq: int = 0, kind: str = "comment", author: str = "x",
-         state: str = "", commit: str = "") -> gr.Post:
-    return gr.Post(T0 + timedelta(hours=hours), author, body, f"u{seq}", kind, seq, state, commit)
+         state: str = "", commit: str = "", author_association: str = "") -> gr.Post:
+    return gr.Post(T0 + timedelta(hours=hours), author, body, f"u{seq}", kind, seq, state, commit,
+                   author_association)
 
 
 def thread(*bodies: str, start: float = 0) -> list[gr.Post]:
@@ -268,6 +269,54 @@ class HoldTests(unittest.TestCase):
         self.assertEqual(gr.holds(items), [])
 
 
+class ReleaseRecordTests(unittest.TestCase):
+    def test_release_requires_pr_author_and_distinguishes_takeover_authority(self):
+        body = post("", -1, seq=0, kind="body", author="owner")
+        released = "RELEASED by=`agy-1` reason=session stopped"
+        # Unrelated account cannot release someone else's PR, even as collaborator.
+        forged = [body, post(released, 1, seq=1, author="other", author_association="COLLABORATOR")]
+        self.assertIsNone(gr.open_release(forged))
+
+        # Owner's release is recognized (case-insensitive login comparison).
+        valid = [body, post(released, 1, seq=1, author="Owner")]
+        found = gr.open_release(valid)
+        self.assertIsNotNone(found)
+        self.assertEqual((found.by, found.reason, found.unverified_takeovers),
+                         ("agy-1", "session stopped", []))
+
+        # Unverified TAKEOVER does not clear the release and is recorded.
+        unverified = valid + [post("TAKEOVER by=rand-1", 2, seq=2, author="outsider",
+                                   author_association="NONE")]
+        still_open = gr.open_release(unverified)
+        self.assertIsNotNone(still_open)
+        self.assertEqual([(t.by, t.post.author) for t in still_open.unverified_takeovers],
+                         [("rand-1", "outsider")])
+
+        # Authorized collaborator TAKEOVER clears the release.
+        taken = unverified + [post("**TAKEOVER by=coord-2**", 3, seq=3, author="coord",
+                                   author_association="COLLABORATOR")]
+        self.assertIsNone(gr.open_release(taken))
+
+        # Returning PR author TAKEOVER also clears the release without collaborator association.
+        returned = valid + [post("TAKEOVER by=owner-2", 2, seq=2, author="owner",
+                                 author_association="CONTRIBUTOR")]
+        self.assertIsNone(gr.open_release(returned))
+
+        # Re-releasing after a takeover opens a fresh release.
+        re_released = taken + [post("RELEASED by=agy-2 reason=stopped again", 4, seq=4,
+                                    author="owner")]
+        again = gr.open_release(re_released)
+        self.assertIsNotNone(again)
+        self.assertEqual((again.by, again.reason, again.unverified_takeovers),
+                         ("agy-2", "stopped again", []))
+
+        # HOLD-RELEASED and fenced RELEASED do not open a release.
+        self.assertIsNone(gr.open_release([body, post("HOLD-RELEASED by=x reason=done", 1, seq=1,
+                                                      author="owner")]))
+        self.assertIsNone(gr.open_release([body, post(f"```\n{released}\n```", 1, seq=1,
+                                                      author="owner")]))
+
+
 class ClaimTests(unittest.TestCase):
     def claim(self, by="rev-1", until="2026-11-20T13:30Z", head=HEAD):
         return f"CLAIM review head={head} by={by} until={until}"
@@ -296,6 +345,26 @@ class ClaimTests(unittest.TestCase):
         self.assertTrue(claims[0].lease_too_long)
         self.assertEqual(claims[0].expires, T0 + timedelta(hours=1, minutes=45))
         self.assertFalse(claims[1].lease_too_long)
+
+    def test_claim_released_ends_only_the_matching_claim_and_is_a_record_line(self):
+        release = f"CLAIM-RELEASED head={HEAD} by=rev-1 reason=yielded to earlier claim"
+        self.assertTrue(gr.is_record_line(release))
+        [ended] = gr.claims(thread(self.claim(), release))
+        self.assertEqual(ended.ended_by.seq, 2)
+        [wrong_by] = gr.claims(thread(self.claim(),
+                                      f"CLAIM-RELEASED head={HEAD} by=rev-2 reason=nope"))
+        self.assertIsNone(wrong_by.ended_by)
+        [wrong_head] = gr.claims(thread(self.claim(),
+                                        f"CLAIM-RELEASED head={OLD} by=rev-1 reason=stale"))
+        self.assertIsNone(wrong_head.ended_by)
+        [fenced] = gr.claims(thread(self.claim(), f"```\n{release}\n```"))
+        self.assertIsNone(fenced.ended_by)
+        [reclaimed] = gr.claims(thread(self.claim(), release, self.claim(until="2026-11-20T13:40Z")))
+        self.assertIsNone(reclaimed.ended_by)
+        self.assertEqual(reclaimed.post.seq, 3)
+        items = thread(f"**APPROVE** at {HEAD}",
+                       f"CLAIM-RELEASED head={HEAD} by=rev-1 reason=HOLD not needed")
+        self.assertEqual(gr.free_text_holds(items, items[1]), [])
 
 
 class FreeTextHoldTests(unittest.TestCase):

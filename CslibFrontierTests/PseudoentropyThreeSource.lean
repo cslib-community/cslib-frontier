@@ -23,21 +23,21 @@ example : ThreeSource.Efficient (fun _ => 1) (fun _ => 2) (fun _ => 3) (fun _ =>
 
 -- Runtime divisors, including zero, use the same total quotient/remainder certificate.
 example : ComputableInPolyTime (fun p : ℕ × ℕ => (p.1 / p.2, p.1 % p.2))
-    (encPair encUnary encUnary) (encPair encUnary encUnary) := by fun_prop
+    (encProd encUnary encUnary) (encProd encUnary encUnary) := by fun_prop
 
 example : ComputableInPolyTime
     (fun p : Bool × ℕ × ℕ => (p.2.1 / p.2.2, p.2.1 % p.2.2))
-    (encPair encBool (encPair encUnary encUnary)) (encPair encUnary encUnary) := by fun_prop
+    (encProd encBool (encProd encUnary encUnary)) (encProd encUnary encUnary) := by fun_prop
 
 example : ComputableInPolyTime (fun n : ℕ => (n / 0, n % 0))
-    encUnary (encPair encUnary encUnary) := by polytime
+    encUnary (encProd encUnary encUnary) := by polytime
 
 -- All three lengths compose with ordinary computed parameters and indices.
 example : ComputableInPolyTime (fun p : ℕ × ℕ =>
     (EntropyGrid.observationBits p.1 (p.1 + 1) p.2 (p.1 + p.2),
       EntropyGrid.labelBits p.1 (p.1 + 1) p.2 (p.1 + p.2),
       EntropyGrid.remainingBits p.1 (p.1 + 1) p.2 (p.1 + p.2)))
-    (encPair encUnary encUnary) (encPair encUnary (encPair encUnary encUnary)) := by polytime
+    (encProd encUnary encUnary) (encProd encUnary (encProd encUnary encUnary)) := by polytime
 
 -- This is a concrete instance of every numerical field in Valid, with three positive digests.
 -- It is an entropy-budget example, not an assumption that a positive-gap pair exists.
@@ -58,21 +58,21 @@ example : 65537 ≤ 69632 := by
 -- An arbitrary evaluator may capture the parameter; the theorem charges every call and hash.
 example (evaluate : ℕ → List Bool → List Bool × Bool)
     (hevaluate : ComputableInPolyTime (fun p => evaluate p.1 p.2)
-      (encPair encUnary encBits) (encPair encBits encBool)) :
+      (encProd encUnary encBits) (encProd encBits encBool)) :
     ComputableInPolyTime (fun p : ℕ × List Bool =>
       ThreeSource.generate (p.1 + 1) p.1 p.1 1 1 1 (evaluate p.1) p.2)
-      (encPair encUnary encBits) encBits := by
+      (encProd encUnary encBits) encBits := by
   fail_if_success (clear hevaluate; polytime)
   polytime
 
 example (source : ℕ → ProbComp ((List Bool × Bool) × List Bool))
-    (hsource : IsPPTOn encUnary (encPair (encPair encBits encBool) encBits) source) :
-    IsPPTOn (encPair encBool encUnary) encBits (fun p : Bool × ℕ =>
+    (hsource : IsPPTOn encUnary (encProd (encProd encBits encBool) encBits) source) :
+    IsPPTOn (encProd encBool encUnary) encBits (fun p : Bool × ℕ =>
       ThreeSource.extract (p.2 + 1) p.2 p.2 1 1 1 (source p.2)) := by ppt
 
 -- A second spelling exposes the complete sampled pipeline to the same automation.
 example (source : ℕ → ProbComp ((List Bool × Bool) × List Bool))
-    (hsource : IsPPTOn encUnary (encPair (encPair encBits encBool) encBits) source) :
+    (hsource : IsPPTOn encUnary (encProd (encProd encBits encBool) encBits) source) :
     IsPPTOn encUnary encBits (fun n => do
       let samples ← OracleComp.replicate (n + 1) (source n)
       let third ← extractWordSeeds (n + 1) n 1 samples

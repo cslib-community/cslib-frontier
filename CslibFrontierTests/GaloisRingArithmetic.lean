@@ -69,28 +69,28 @@ example (c d : List ℕ) : val 3 [1, 1] (mul 3 [1, 1] c d) = val 3 [1, 1] c * va
 and the two coefficient lists in binary. -/
 example : ComputableInPolyTime
     (fun q : (ℕ × List ℕ) × (List ℕ × List ℕ) => mul q.1.1 q.1.2 q.2.1 q.2.2)
-    (encPair (encPair encUnary (encList encNat)) (encPair (encList encNat) (encList encNat)))
+    (encProd (encProd encUnary (encList encNat)) (encProd (encList encNat) (encList encNat)))
     (encList encNat) := by
   fun_prop
 
 /-- **Addition in polynomial time**, in the same encoding. -/
 example : ComputableInPolyTime
     (fun q : (ℕ × List ℕ) × (List ℕ × List ℕ) => add q.1.1 q.1.2 q.2.1 q.2.2)
-    (encPair (encPair encUnary (encList encNat)) (encPair (encList encNat) (encList encNat)))
+    (encProd (encProd encUnary (encList encNat)) (encProd (encList encNat) (encList encNat)))
     (encList encNat) := by
   fun_prop
 
 /-- **Powers in polynomial time**, with the exponent in unary. -/
 example : ComputableInPolyTime
     (fun q : (ℕ × List ℕ) × (List ℕ × ℕ) => pow q.1.1 q.1.2 q.2.1 q.2.2)
-    (encPair (encPair encUnary (encList encNat)) (encPair (encList encNat) encUnary))
+    (encProd (encProd encUnary (encList encNat)) (encProd (encList encNat) encUnary))
     (encList encNat) := by
   fun_prop
 
 /-- **Inversion in polynomial time.** -/
 example : ComputableInPolyTime
     (fun q : (ℕ × List ℕ) × List ℕ => inv q.1.1 q.1.2 q.2)
-    (encPair (encPair encUnary (encList encNat)) (encList encNat)) (encList encNat) := by
+    (encProd (encProd encUnary (encList encNat)) (encList encNat)) (encList encNat) := by
   fun_prop
 
 end CslibFrontierTests.GaloisRingArithmetic

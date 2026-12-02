@@ -595,14 +595,14 @@ theorem computableInPolyTime_appendCodes {n : α → ℕ}
     (hn : ComputableInPolyTime n enc encNat)
     (hcodes : ComputableInPolyTime codes enc (encList (encCode encOp))) :
     ComputableInPolyTime (fun a => appendCodes (n a) (codes a)) enc (encCode encOp) := by
-  let encBlock := encPair (encCode encOp) encUnary
+  let encBlock := encProd (encCode encOp) encUnary
   have hblocks : ComputableInPolyTime (fun a => (codes a).zipIdx) enc (encList encBlock) := by
     fun_prop
   have hpar := fst enc encBlock
   have hentry := snd enc encBlock
   have hprefix : ComputableInPolyTime
       (fun q : α × ((List (Op × List ℕ) × List ℕ) × ℕ) => (codes q.1).take q.2.2)
-      (encPair enc encBlock) (encList (encCode encOp)) := by
+      (encProd enc encBlock) (encList (encCode encOp)) := by
     fun_prop
   have hprefixGates := flatMapWithInput (encB := encGate encOp)
     (f := fun (_ : α × ((List (Op × List ℕ) × List ℕ) × ℕ)) c => c.1)
@@ -952,7 +952,7 @@ private theorem length_encoding_of_bounds {Op : Type} {encOp : Op ↪ List Bool}
     (Nat.mul_le_mul_right _ ((gates_le_codeMass c).trans hm))
   have hoc : c.2.length ≤ M := by dsimp only [codeMass] at hm; omega
   have hout := (length_encList_le encNat c.2 hw.2).trans (Nat.mul_le_mul_right (2 * W + 1) hoc)
-  rw [encCode, length_encPair]
+  rw [encCode, length_encProd]
   nlinarith
 
 private theorem computedGetD {α β : Type} {encIn : α ↪ List Bool} {enc : β ↪ List Bool}
@@ -991,13 +991,13 @@ private theorem computable_intervalRow {Op α : Type} {encOp : Op ↪ List Bool}
             (((rows p.1).getD ((rows p.1).length / 2) []).getD p.2 (unit p.1))
             (((rows p.1).getD ((rows p.1).length - (rows p.1).length / 2) []).getD
               (p.2 + (rows p.1).length / 2) (unit p.1)))
-        else unit p.1) (encPair enc encUnary) (encCode encOp) := by
+        else unit p.1) (encProd enc encUnary) (encCode encOp) := by
     have hfst := fst enc encUnary
     have hs := snd enc encUnary
     have hleaf := computedGetD (hl.comp hfst) hs (hu.comp hfst)
     have hlc := computedGetD (hleft.comp hfst) hs (hu.comp hfst)
     have hidx : ComputableInPolyTime (fun p : α × ℕ => p.2 + (rows p.1).length / 2)
-        (encPair enc encUnary) encUnary := by fun_prop
+        (encProd enc encUnary) encUnary := by fun_prop
     have hrc := computedGetD (hright.comp hfst) hidx (hu.comp hfst)
     fun_prop
   have hrange : ComputableInPolyTime (fun a => List.range ((leaves a).length + 1))
@@ -1230,7 +1230,7 @@ theorem computableInPolyTime_balancedCode {Op α : Type} {encOp : Op ↪ List Bo
     fun_prop
   have hs : ComputableInPolyTime
       (fun p : α × List (List (List (Op × List ℕ) × List ℕ)) => step p.1 p.2)
-      (encPair enc rowsEnc) rowsEnc := by
+      (encProd enc rowsEnc) rowsEnc := by
     have hf := fst enc rowsEnc
     have hr := snd enc rowsEnc
     have hrow := computable_intervalRow (hn.comp hf) (hop.comp hf) (hu.comp hf) (hl.comp hf) hr
@@ -1258,9 +1258,9 @@ section TypedFunProp
 followed by `i.val` in unary (`encUnary`). -/
 @[expose] def encWithFinUnary {α : Type} (enc : α ↪ List Bool) (k : α → ℕ) :
     (Σ a : α, Fin (k a)) ↪ List Bool :=
-  ⟨fun q => encPair enc encUnary (q.1, q.2.val), by
+  ⟨fun q => encProd enc encUnary (q.1, q.2.val), by
     rintro ⟨a, i⟩ ⟨a', i'⟩ h
-    obtain ⟨ha, hi⟩ := Prod.ext_iff.1 ((encPair enc encUnary).injective h)
+    obtain ⟨ha, hi⟩ := Prod.ext_iff.1 ((encProd enc encUnary).injective h)
     dsimp only at ha hi
     subst ha
     exact congrArg (Sigma.mk a) (Fin.ext hi)⟩
@@ -1268,7 +1268,7 @@ followed by `i.val` in unary (`encUnary`). -/
 /-- `encWithFinUnary` encodes `⟨a, i⟩` as the framed pair `(a, i.val)` with `i.val` in unary. -/
 @[simp] theorem encWithFinUnary_apply {α : Type} (enc : α ↪ List Bool) (k : α → ℕ)
     (q : Σ a : α, Fin (k a)) :
-    encWithFinUnary enc k q = encPair enc encUnary (q.1, q.2.val) := rfl
+    encWithFinUnary enc k q = encProd enc encUnary (q.1, q.2.val) := rfl
 
 /-- Project the outer input from an `encWithFinUnary`-encoded dependent pair. -/
 @[fun_prop]
@@ -1278,7 +1278,7 @@ theorem computableInPolyTime_withFinUnary_fst {α β : Type}
     (hf : ComputableInPolyTime f encIn (encWithFinUnary enc k)) :
     ComputableInPolyTime (fun b => (f b).1) encIn enc :=
   (fst enc encUnary).comp ((ComputableInPolyTime.of_eq (encIn := encWithFinUnary enc k)
-    (encOut := encPair enc encUnary) fun _ => rfl).comp hf)
+    (encOut := encProd enc encUnary) fun _ => rfl).comp hf)
 
 /-- Project the `Fin` index as a unary natural from an `encWithFinUnary`-encoded dependent pair. -/
 @[fun_prop]
@@ -1288,7 +1288,7 @@ theorem computableInPolyTime_withFinUnary_val {α β : Type}
     (hf : ComputableInPolyTime f encIn (encWithFinUnary enc k)) :
     ComputableInPolyTime (fun b => ((f b).2 : ℕ)) encIn encUnary :=
   (snd enc encUnary).comp ((ComputableInPolyTime.of_eq (encIn := encWithFinUnary enc k)
-    (encOut := encPair enc encUnary) fun _ => rfl).comp hf)
+    (encOut := encProd enc encUnary) fun _ => rfl).comp hf)
 
 /-- Project the `Fin` index as a binary natural from an `encWithFinUnary`-encoded dependent pair. -/
 @[fun_prop]
@@ -1309,17 +1309,17 @@ theorem computableInPolyTime_ofFn_unary {α β : Type}
       (encWithFinUnary enc k) encB) :
     ComputableInPolyTime (fun a => List.ofFn (f a)) enc (encList encB) := by
   have hlist : ComputableInPolyTime (fun a : α => (List.range (k a)).map fun j => (a, j))
-      enc (encList (encPair enc encUnary)) :=
+      enc (encList (encProd enc encUnary)) :=
     mapWithInput (range.comp hk) id'
   have hfin : ComputableInPolyTime
       (fun a : α => (List.finRange (k a)).map fun i => (⟨a, i⟩ : Σ a', Fin (k a')))
       enc (encList (encWithFinUnary enc k)) :=
     hlist.of_enc_eq fun a => by
       have hm : ((List.finRange (k a)).map fun i => encWithFinUnary enc k ⟨a, i⟩) =
-          ((List.range (k a)).map fun j => encPair enc encUnary (a, j)) :=
+          ((List.range (k a)).map fun j => encProd enc encUnary (a, j)) :=
         List.ext_getElem (by simp) fun j hj₁ hj₂ => by simp [encWithFinUnary]
       simpa only [encList, Function.Embedding.coeFn_mk, List.flatMap_map, Function.comp_def]
-        using congrArg (List.flatMap frame) hm
+        using congrArg (List.flatMap delimit) hm
   simpa only [Function.comp_def, List.map_map, List.ofFn_eq_map] using hf.map.comp hfin
 
 /-- Emit the code of a typed `Circuit.wiring` from unary output arity and binary wire indices. -/

@@ -29,9 +29,9 @@ time-bounded Kolmogorov complexity `Cslib.Kolmogorov.levinKt` (`Kt`).
 
 * **Clock counts steps of the described machine:**
   A binary program `p : List Bool` is parsed into a multi-tape Turing machine description
-  `decodeDesc (unframe p)` (`Turing.MultiTapeTM.Universal.decodeDesc`) and an input bit string
-  `dropFrame p` (`Turing.MultiTapeTM.dropFrame`). At step bound `t`, `universalTM` runs the
-  described machine on `(dropFrame p).map eBit` for `t` steps (`Universal.Desc.runFor`).
+  `decodeDesc (undelimit p)` (`Turing.MultiTapeTM.Universal.decodeDesc`) and an input bit string
+  `dropDelimited p` (`Cslib.Encoding.dropDelimited`). At step bound `t`, `universalTM` runs the
+  described machine on `(dropDelimited p).map eBit` for `t` steps (`Universal.Desc.runFor`).
   In [Liu and Pass, Section 2.2][LiuPass2020], $U(\Pi, 1^t)$ denotes the output of $M(w)$ when
   emulated for $t$ steps (whose proof of Theorem 5.2 requires counting steps of the described
   machine $M$, or a constant-overhead universal simulator). Counting the steps of the described
@@ -135,25 +135,25 @@ namespace DescriptionMethod
 /-! ### The universal multi-tape description method (`universalTM`) -/
 
 /-- Clocked evaluation of a binary program `p` for `t` steps of the described multi-tape machine:
-parses `p` into the machine description `decodeDesc (unframe p)` and the input string `dropFrame p`,
-simulates the described machine for `t` steps, and maps the output symbol numbers to bits via
-`(· != 0)`. -/
+parses `p` into the machine description `decodeDesc (undelimit p)` and the input string
+`dropDelimited p`, simulates the described machine for `t` steps, and maps the output symbol numbers
+to bits via `(· != 0)`. -/
 def universalTMRunFor (p : List Bool) (t : ℕ) : Option (List Bool) :=
-  ((decodeDesc (unframe p)).runFor ((dropFrame p).map eBit) t).map (List.map (· != 0))
+  ((decodeDesc (undelimit p)).runFor ((dropDelimited p).map eBit) t).map (List.map (· != 0))
 
 private theorem universalTMRunFor_eq_ite (p : List Bool) (t : ℕ) :
     universalTMRunFor p t =
-      let r := simulate (decodeDesc (unframe p)) ((dropFrame p).map eBit) t
+      let r := simulate (decodeDesc (undelimit p)) ((dropDelimited p).map eBit) t
       if r.2 then some (r.1.map (· != 0)) else none := by
   unfold universalTMRunFor Desc.runFor
   dsimp only
-  cases (simulate (decodeDesc (unframe p)) ((dropFrame p).map eBit) t).2 <;> rfl
+  cases (simulate (decodeDesc (undelimit p)) ((dropDelimited p).map eBit) t).2 <;> rfl
 
 /-- Membership in `universalTMRunFor p t` unpacked via the underlying `simulate` output list. -/
 theorem mem_universalTMRunFor_iff {p x : List Bool} {t : ℕ} :
     x ∈ universalTMRunFor p t ↔
       ∃ out : List ℕ,
-        simulate (decodeDesc (unframe p)) ((dropFrame p).map eBit) t = (out, true) ∧
+        simulate (decodeDesc (undelimit p)) ((dropDelimited p).map eBit) t = (out, true) ∧
           out.map (· != 0) = x := by
   rw [universalTMRunFor, Option.mem_def, Option.map_eq_some_iff]
   simp only [← Option.mem_def, Desc.mem_runFor_iff]
@@ -161,11 +161,12 @@ theorem mem_universalTMRunFor_iff {p x : List Bool} {t : ℕ} :
 /-- Membership in `universalTMRunFor p t` expressed directly as projections of `simulate`. -/
 theorem mem_universalTMRunFor_iff_simulate {p x : List Bool} {t : ℕ} :
     x ∈ universalTMRunFor p t ↔
-      (simulate (decodeDesc (unframe p)) ((dropFrame p).map eBit) t).2 = true ∧
-        (simulate (decodeDesc (unframe p)) ((dropFrame p).map eBit) t).1.map (· != 0) = x := by
+      (simulate (decodeDesc (undelimit p)) ((dropDelimited p).map eBit) t).2 = true ∧
+        (simulate (decodeDesc (undelimit p)) ((dropDelimited p).map eBit) t).1.map (· != 0) =
+          x := by
   rw [universalTMRunFor_eq_ite]
   dsimp only
-  rcases simulate (decodeDesc (unframe p)) ((dropFrame p).map eBit) t with ⟨out, _ | _⟩ <;>
+  rcases simulate (decodeDesc (undelimit p)) ((dropDelimited p).map eBit) t with ⟨out, _ | _⟩ <;>
     simp [eq_comm]
 
 theorem universalTMRunFor_mono (p : List Bool) {t₁ t₂ : ℕ} (ht : t₁ ≤ t₂) {x : List Bool}
@@ -182,7 +183,7 @@ theorem universalTMRunFor_zero (p : List Bool) : universalTMRunFor p 0 = none :=
 
 /-- The universal multi-tape Turing machine description method for binary strings
 ([Liu and Pass, Section 2.2][LiuPass2020]). A binary program `p` encodes the machine description
-`decodeDesc (unframe p)` and the input string `dropFrame p`. The clock counts steps of the
+`decodeDesc (undelimit p)` and the input string `dropDelimited p`. The clock counts steps of the
 described multi-tape machine, and the output is the global output tape contents upon halting. -/
 def universalTM : DescriptionMethod (List Bool) where
   run p := ⟨universalTMRunFor p, fun t _ hx => universalTMRunFor_mono p t.le_succ hx⟩
@@ -208,12 +209,12 @@ polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_universalTMRunFor :
     ComputableInPolyTime (fun pt : List Bool × ℕ => universalTMRunFor pt.1 pt.2)
-      (encPair encBits encUnary) (encOption encBits) := by
+      (encProd encBits encUnary) (encOption encBits) := by
   open ComputableInPolyTime in
   have hp := fst encBits encUnary
   have ht := snd encBits encUnary
-  have hd := computableInPolyTime_decodeDesc.comp (unframe.comp hp)
-  have hw := computableInPolyTime_map_eBit.comp (dropFrame.comp hp)
+  have hd := computableInPolyTime_decodeDesc.comp (undelimit.comp hp)
+  have hw := computableInPolyTime_map_eBit.comp (dropDelimited.comp hp)
   have hsim := computableInPolyTime_universal.comp (hd.prod (hw.prod ht))
   have hf : ComputableInPolyTime (fun r : List ℕ × Bool => r.1) eOut (encList encUnary) :=
     fst (encList encUnary) encBool
@@ -227,7 +228,7 @@ theorem computableInPolyTime_universalTMRunFor :
 /-- `universalTMRunFor` is computable in Mathlib's sense (`Computable₂`). -/
 theorem computable_universalTMRunFor : Computable₂ universalTMRunFor :=
   computableInPolyTime_universalTMRunFor.isComputable.computable_option_bits
-    (computable_encPair Computable.id computable_encUnary)
+    (computable_encProd Computable.id computable_encUnary)
 
 private def universalTMEval (p : List Bool) : Part (List Bool) :=
   Nat.rfindOpt (universalTMRunFor p)
@@ -259,21 +260,21 @@ theorem exists_ecomplexity_universal_le_universalTM {dec : List Bool → ℕ} (h
 
 private noncomputable def machineHeader {k : ℕ} {State : Type} [Fintype State]
     (eS : State ↪ ℕ) (tm : MultiTapeTM k Bool State) : List Bool :=
-  frame (eDesc (desc eS eBit tm))
+  delimit (eDesc (desc eS eBit tm))
 
 private theorem universalTM_runFor_machineHeader_append {k : ℕ} {State : Type} [Fintype State]
     (eS : State ↪ ℕ) (tm : MultiTapeTM k Bool State) (w : List Bool) (t : ℕ) :
     (universalTM.run (machineHeader eS tm ++ w)).runFor t =
       ((ofMultiTapeTM tm).run w).runFor t := by
-  rw [machineHeader, universalTM_runFor, universalTMRunFor_eq_ite, unframe_frame_append,
-    decodeDesc_eDesc, dropFrame_frame_append, ← tm.runFor_eq_simulate eS w t]
+  rw [machineHeader, universalTM_runFor, universalTMRunFor_eq_ite, undelimit_delimit_append,
+    decodeDesc_eDesc, dropDelimited_delimit_append, ← tm.runFor_eq_simulate eS w t]
   rfl
 
 /-- Running `universalTMRunFor` on the framed description of a finite-state binary `MultiTapeTM`
 followed by an input `w` is running the machine itself on `w`, step for step. -/
-theorem universalTMRunFor_frame_eDesc_append {k : ℕ} {State : Type} [Fintype State]
+theorem universalTMRunFor_delimit_eDesc_append {k : ℕ} {State : Type} [Fintype State]
     (eS : State ↪ ℕ) (tm : MultiTapeTM k Bool State) (w : List Bool) (t : ℕ) :
-    universalTMRunFor (frame (eDesc (desc eS eBit tm)) ++ w) t = tm.runFor w t :=
+    universalTMRunFor (delimit (eDesc (desc eS eBit tm)) ++ w) t = tm.runFor w t :=
   universalTM_runFor_machineHeader_append eS tm w t
 
 /-- **`universalTM` simulates every finite-state binary `MultiTapeTM` with constant program overhead
