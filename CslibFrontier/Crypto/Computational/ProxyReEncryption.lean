@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Probability.Uniform
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Algebra.Module.ZMod
 public import Mathlib.LinearAlgebra.BilinearMap
@@ -68,8 +67,6 @@ second-level ciphertexts (`AFGH.Params.smul_rk`, `AFGH.Params.dec2Weak_enc2`).
   collusion recovers secret keys.
 * `Cslib.Crypto.ProxyReEncryption.BBS.enc_add`, `Cslib.Crypto.ProxyReEncryption.BBS.reEnc_add`,
   `Cslib.Crypto.ProxyReEncryption.BBS.dec_add`: additive homomorphisms.
-* `Cslib.Crypto.ProxyReEncryption.BBS.map_reEnc_enc`: a re-encrypted fresh ciphertext is
-  distributed as a fresh ciphertext for the delegatee.
 * `Cslib.Crypto.ProxyReEncryption.AFGH.Params.dec2_enc2`,
   `Cslib.Crypto.ProxyReEncryption.AFGH.Params.reEnc_enc2`,
   `Cslib.Crypto.ProxyReEncryption.AFGH.Params.dec_reEnc_enc2`: correctness at the second level,
@@ -81,15 +78,13 @@ second-level ciphertexts (`AFGH.Params.smul_rk`, `AFGH.Params.dec2Weak_enc2`).
   `Cslib.Crypto.ProxyReEncryption.AFGH.Params.dec2Weak_enc2`,
   `Cslib.Crypto.ProxyReEncryption.AFGH.Params.dec2Weak_smul_rk_enc2`: what a colluding proxy and
   delegatee compute, and what it decrypts.
-* `Cslib.Crypto.ProxyReEncryption.AFGH.Params.map_reEnc_enc2`: a re-encrypted fresh second-level
-  ciphertext is distributed as a fresh first-level ciphertext for the delegatee.
 
 ## Scope
 
-The schemes follow Blaze, Bleumer and Strauss (EUROCRYPT 1998) and Ateniese, Fu, Green and
-Hohenberger (NDSS 2005) as the authors of this module recall them. The papers were not at hand, so
-no section or page locators are given, they have no entries in `references.bib`, and nothing here
-is claimed to be a word-for-word rendering.
+This module formalizes the fixed-group algebraic identities of the schemes of Blaze, Bleumer and
+Strauss (EUROCRYPT 1998) and Ateniese, Fu, Green and Hohenberger (NDSS 2005); section locators
+and exact correspondence with the primary sources remain unverified. Exercise 11.16 in
+`results/boneh-shoup-2023.md` currently tracks proxy re-encryption as uncovered.
 
 `BBS.enc` is not the ElGamal encryption of this library
 (`Cslib.Crypto.elGamalExplicitCoinPKEWith`), which is `(r • g, r • pk + m)` and decrypts with the
@@ -97,8 +92,7 @@ key itself. Here the public key sits in the first component and decryption uses 
 that is what lets a scalar re-encrypt.
 
 The pairing-based scheme is the variant with one secret scalar per party and re-encryption key
-`(a⁻¹ * b) • g`. Refinements with more key components, which the paper also discusses as recalled,
-are not formalized.
+`(a⁻¹ * b) • g`. Refinements with more key components are not formalized.
 
 Everything is algebra in fixed groups and holds for every bilinear `pair`. Nothing is proved about
 security: no semantic security, no assumption, no group family or key generation. In particular
@@ -118,8 +112,6 @@ plaintexts into the group is not treated.
 public section
 
 namespace Cslib.Crypto.ProxyReEncryption
-
-open Cslib.Probability
 
 /-! ### The bidirectional scheme -/
 
@@ -144,7 +136,7 @@ second. -/
 @[expose] def dec (sk : ZMod q) (c : G × G) : G := c.snd - sk⁻¹ • c.fst
 
 /-- Re-encrypting twice is re-encrypting with the product of the keys. -/
-theorem reEnc_reEnc (k₁ k₂ : ZMod q) (c : G × G) :
+private theorem reEnc_reEnc (k₁ k₂ : ZMod q) (c : G × G) :
     reEnc k₂ (reEnc k₁ c) = reEnc (k₂ * k₁) c := by
   simp only [reEnc, smul_smul]
 
@@ -229,13 +221,6 @@ theorem reEnc_rk_symm {a b : ZMod q} (ha : a ≠ 0) (hb : b ≠ 0) (ct : G × G)
     reEnc (rk b a) (reEnc (rk a b) ct) = ct := by
   rw [reEnc_rk_rk a hb, rk, inv_mul_cancel₀ ha, reEnc, one_smul]
 
-/-- A fresh ciphertext for `a`, re-encrypted to `b`, has exactly the distribution of a fresh
-ciphertext for `b`. -/
-theorem map_reEnc_enc (g m : G) {a : ZMod q} (ha : a ≠ 0) (b : ZMod q) :
-    (PMF.uniformOfFintype (ZMod q)).map (fun r => reEnc (rk a b) (enc g (a • g) m r)) =
-      (PMF.uniformOfFintype (ZMod q)).map (enc g (b • g) m) :=
-  congrArg (PMF.map · _) (funext fun r => reEnc_enc g m ha b r)
-
 end Prime
 
 end BBS
@@ -281,7 +266,7 @@ owner `a`: pair the first component with `w`. -/
 @[expose] def dec2Weak (w : G) (c : G × GT) : GT := c.snd - P.pair c.fst w
 
 /-- The pairing of two multiples of the generator. -/
-theorem pair_smul_smul (x y : ZMod q) : P.pair (x • P.g) (y • P.g) = (x * y) • P.Z := by
+private theorem pair_smul_smul (x y : ZMod q) : P.pair (x • P.g) (y • P.g) = (x * y) • P.Z := by
   rw [map_smul, map_smul, LinearMap.smul_apply, smul_smul, mul_comm, Z]
 
 /-- Second-level encryption is additive in the message and the randomness. -/
@@ -305,15 +290,6 @@ section Prime
 
 variable {q : ℕ} [Fact q.Prime] {G GT : Type*} [AddCommGroup G] [Module (ZMod q) G]
   [AddCommGroup GT] [Module (ZMod q) GT] (P : Params q G GT)
-
-/-- Correctness at the second level. -/
-theorem dec2_enc2 {a : ZMod q} (ha : a ≠ 0) (m : GT) (r : ZMod q) :
-    P.dec2 a (P.enc2 (a • P.g) m r) = m := by
-  have hpair : P.pair ((r * a) • P.g) P.g = (r * a) • P.Z := by
-    rw [map_smul, LinearMap.smul_apply, Z]
-  have hk : a⁻¹ * (r * a) = r := by
-    rw [mul_comm r a, inv_mul_cancel_left₀ ha]
-  simp only [dec2, enc2, smul_smul, hpair, hk, add_sub_cancel_right]
 
 /-- Re-encrypting a second-level ciphertext for `a` with the key from `a` to `b` gives the
 first-level ciphertext for `b` of the same message with the same randomness: the `BBS` ciphertext
@@ -343,17 +319,15 @@ theorem dec2Weak_enc2 {a : ZMod q} (ha : a ≠ 0) (m : GT) (r : ZMod q) :
     rw [mul_assoc, mul_inv_cancel₀ ha, mul_one]
   simp only [dec2Weak, enc2, smul_smul, pair_smul_smul, hk, add_sub_cancel_right]
 
+/-- Correctness at the second level. -/
+theorem dec2_enc2 {a : ZMod q} (ha : a ≠ 0) (m : GT) (r : ZMod q) :
+    P.dec2 a (P.enc2 (a • P.g) m r) = m := by
+  rw [dec2, ← map_smul, ← dec2Weak, P.dec2Weak_enc2 ha]
+
 /-- A colluding proxy and delegatee decrypt the second-level ciphertexts of the delegator. -/
 theorem dec2Weak_smul_rk_enc2 {a b : ZMod q} (ha : a ≠ 0) (hb : b ≠ 0) (m : GT) (r : ZMod q) :
     P.dec2Weak (b⁻¹ • P.rk a b) (P.enc2 (a • P.g) m r) = m := by
   rw [P.smul_rk a hb, P.dec2Weak_enc2 ha]
-
-/-- A fresh second-level ciphertext for `a`, re-encrypted to `b`, has exactly the distribution of
-a fresh first-level ciphertext for `b`. -/
-theorem map_reEnc_enc2 {a : ZMod q} (ha : a ≠ 0) (b : ZMod q) (m : GT) :
-    (PMF.uniformOfFintype (ZMod q)).map (fun r => P.reEnc (P.rk a b) (P.enc2 (a • P.g) m r)) =
-      (PMF.uniformOfFintype (ZMod q)).map (BBS.enc P.Z (b • P.Z) m) :=
-  congrArg (PMF.map · _) (funext fun r => P.reEnc_enc2 ha b m r)
 
 end Prime
 
