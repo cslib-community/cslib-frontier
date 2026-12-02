@@ -1121,11 +1121,7 @@ private theorem defillStep_prog_post {w itemBase nodeBase : ℕ} {cur c : SHTree
     have := FramedTriple.univ_of_realization hv_fin le_rfl rfl hs₃_eq.symm
     unfold defillStep
     simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
-    refine .read_bind (by omega) (.read_bind (by omega) (.read_bind (by omega) (.read_bind
-      (by omega) ?_)))
-    simp only [hcond_eq, ↓reduceIte]
-    rw [hcur_sz]
-    framed_triple)
+    framed_triple [hcond_eq, hcur_sz])
   have hm_top : memoryCost (defillStep ![itemBase, nodeBase, cur.rootId]) s =
       4 + memoryCost (defillPickChild ![nodeBase, cur.rootId,
         s.mem (nodeBase + 12 * cur.rootId + 6),
@@ -1705,10 +1701,7 @@ private theorem defillStep_ascend_spec {rt w itemBase nodeBase : ℕ} {t₀ cur 
         fun r t => r = s.mem (nodeBase + 12 * cur.rootId + 8) ∧ t = s by
     unfold defillStep
     simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
-    refine .read_bind (by omega) (.read_bind (by omega) (.read_bind (by omega) (.read_bind
-      (by omega) ?_)))
-    simp only [hcond_f, ↓reduceIte]
-    framed_triple)
+    framed_triple [hcond_f])
   have hcost_eq : memoryCost (defillStep ![itemBase, nodeBase, cur.rootId]) s = 5 := by
     dsimp only [defillStep]
     simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]

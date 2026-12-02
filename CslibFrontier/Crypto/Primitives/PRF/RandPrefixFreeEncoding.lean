@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Foundations.Data.BitString.PadBlocks
 public import CslibFrontier.Foundations.Data.BitString.Pad10Star
 import CslibFrontier.Foundations.Data.List.ModifyLast
 public import Cslib.Probability.PMF
@@ -48,6 +49,8 @@ tracked in #5801.
   `1/|X|`-prefix-free, including for the empty message (Exercise 6.15).
 * `isRandPrefixFreeEncoding_cmacRpf`: for `0 < n` and two independent uniform keys, CMAC's
   encoding is randomized `2⁻ⁿ`-prefix-free.
+* `IsRandPrefixFreeEncoding.flatMap_ofFn`: concatenating positive-width output blocks preserves
+  the randomized prefix-free bound.
 * `length_cmacRpf_le`: for `0 < n` and `1 ≤ ℓ`, CMAC's encoding of a message of at most `nℓ` bits
   has at most `ℓ` blocks, the book's codomain.
 
@@ -110,6 +113,17 @@ the messages of bounded length, keeps its bound. -/
 theorem comp_injective (h : IsRandPrefixFreeEncoding seed rpf ε) {e : M' → M}
     (he : Function.Injective e) : IsRandPrefixFreeEncoding seed (fun k m => rpf k (e m)) ε :=
   ⟨fun k m => h.ne_nil k (e m), fun _ _ hm => h.prob_le (he.ne hm)⟩
+
+/-- Concatenating positive-width output blocks preserves randomized prefix-freeness. -/
+theorem flatMap_ofFn {n : ℕ} {rpf : K → M → List (BitString n)}
+    (h : IsRandPrefixFreeEncoding seed rpf ε) (hn : 0 < n) :
+    IsRandPrefixFreeEncoding seed (fun k m => (rpf k m).flatMap List.ofFn) ε := by
+  refine ⟨fun k m hnil => h.ne_nil k m ?_, fun _ _ hne => ?_⟩
+  · apply List.prefix_nil.mp
+    apply (BitString.flatMap_ofFn_prefix_iff hn).mp
+    rw [hnil]
+    exact List.nil_prefix
+  · simpa only [PrefixCompatible, BitString.flatMap_ofFn_prefix_iff hn] using h.prob_le hne
 
 /-- For a uniform key on a finite type, it suffices to count: if at most `c` keys make the
 encodings of any two distinct messages prefix-compatible, the encoding is `c / |K|`-prefix-free. -/

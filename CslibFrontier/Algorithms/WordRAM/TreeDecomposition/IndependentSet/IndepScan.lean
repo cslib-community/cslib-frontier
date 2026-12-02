@@ -55,39 +55,31 @@ private structure NoAdjArgs where
   len : ℕ
   mask : ℕ
 
-private def NoAdjArgs.equiv : NoAdjArgs ≃ ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun a := (((((a.numVerts, a.adjPtr), a.x), a.ptr), a.len), a.mask)
-  invFun := fun (((((nv, ap), x), ptr), len), mask) => ⟨nv, ap, x, ptr, len, mask⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encNoAdjArgs : NoAdjArgs where
+  numVerts : wordWords, adjPtr : wordWords, x : wordWords, ptr : wordWords, len : wordWords,
+  mask : wordWords
 
-private instance : WordEncoding NoAdjArgs := .ofEquiv NoAdjArgs.equiv
+private instance : WordEncoding NoAdjArgs := ⟨6, encNoAdjArgs⟩
 
 private structure NoAdjEnv where
   numVerts : ℕ
   adjPtr : ℕ
   x : ℕ
 
-private def NoAdjEnv.equiv : NoAdjEnv ≃ (ℕ × ℕ) × ℕ where
-  toFun e := ((e.numVerts, e.adjPtr), e.x)
-  invFun := fun ((nv, ap), x) => ⟨nv, ap, x⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encNoAdjEnv : NoAdjEnv where
+  numVerts : wordWords, adjPtr : wordWords, x : wordWords
 
-private instance : WordEncoding NoAdjEnv := .ofEquiv NoAdjEnv.equiv
+private instance : WordEncoding NoAdjEnv := ⟨3, encNoAdjEnv⟩
 
 private structure NoAdjState where
   cur : ℕ
   curM : ℕ
   ok : ℕ
 
-private def NoAdjState.equiv : NoAdjState ≃ (ℕ × ℕ) × ℕ where
-  toFun s := ((s.cur, s.curM), s.ok)
-  invFun := fun ((cur, curM), ok) => ⟨cur, curM, ok⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encNoAdjState : NoAdjState where
+  cur : wordWords, curM : wordWords, ok : wordWords
 
-private instance : WordEncoding NoAdjState := .ofEquiv NoAdjState.equiv
+private instance : WordEncoding NoAdjState := ⟨3, encNoAdjState⟩
 
 private def noAdjStep (p : NoAdjEnv × NoAdjState) : Memory.Prog NoAdjState := do
   let env := p.1
@@ -233,26 +225,20 @@ structure IndepBagArgs where
   /-- Subset bit mask over the bag vertex list. -/
   mask : ℕ
 
-/-- Tuple equivalence encoding `IndepBagArgs` into Word-RAM registers. -/
-@[expose] def IndepBagArgs.equiv : IndepBagArgs ≃ (((ℕ × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun a := ((((a.numVerts, a.adjPtr), a.bagPtr), a.bagLen), a.mask)
-  invFun := fun ((((nv, ap), bp), bl), m) => ⟨nv, ap, bp, bl, m⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful five-word encoding of `IndepBagArgs`. -/
+word_enc_structure encIndepBagArgs : IndepBagArgs where
+  numVerts : wordWords, adjPtr : wordWords, bagPtr : wordWords, bagLen : wordWords, mask : wordWords
 
-instance : WordEncoding IndepBagArgs := .ofEquiv IndepBagArgs.equiv
+instance : WordEncoding IndepBagArgs := ⟨5, encIndepBagArgs⟩
 
 private structure IndepBagEnv where
   numVerts : ℕ
   adjPtr : ℕ
 
-private def IndepBagEnv.equiv : IndepBagEnv ≃ ℕ × ℕ where
-  toFun e := (e.numVerts, e.adjPtr)
-  invFun := fun (nv, ap) => ⟨nv, ap⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encIndepBagEnv : IndepBagEnv where
+  numVerts : wordWords, adjPtr : wordWords
 
-private instance : WordEncoding IndepBagEnv := .ofEquiv IndepBagEnv.equiv
+private instance : WordEncoding IndepBagEnv := ⟨2, encIndepBagEnv⟩
 
 private structure IndepBagState where
   cur : ℕ
@@ -260,13 +246,10 @@ private structure IndepBagState where
   curM : ℕ
   ok : ℕ
 
-private def IndepBagState.equiv : IndepBagState ≃ ((ℕ × ℕ) × ℕ) × ℕ where
-  toFun s := (((s.cur, s.remLen), s.curM), s.ok)
-  invFun := fun (((cur, rem), curM), ok) => ⟨cur, rem, curM, ok⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encIndepBagState : IndepBagState where
+  cur : wordWords, remLen : wordWords, curM : wordWords, ok : wordWords
 
-private instance : WordEncoding IndepBagState := .ofEquiv IndepBagState.equiv
+private instance : WordEncoding IndepBagState := ⟨4, encIndepBagState⟩
 
 private def indepBagStep (p : IndepBagEnv × IndepBagState) : Memory.Prog IndepBagState := do
   let env := p.1

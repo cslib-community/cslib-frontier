@@ -54,8 +54,9 @@ additivity (`expectedCodeTime_seq`), branch laws (`expectedCodeTime_branch_pos`,
 * `Cslib.WordRAM.expectedCodeTime`: `ℝ≥0∞`-valued expected instruction count of a structured
   `Code B r`.
 * `Cslib.WordRAM.ExecCodeDist`: compositional structured execution certificate pairing an output
-  distribution `μ : PMF (Data r)` with an expected step bound `T : ℝ≥0∞`, closed under unbounded
-  almost-surely terminating geometric `while` loops (`ExecCodeDist.loop_geometric`).
+  distribution `μ : PMF (Data r)` with an expected step bound `T : ℝ≥0∞`, closed under
+  single-step iteration (`ExecCodeDist.loop_iter`) and unbounded almost-surely terminating
+  geometric `while` loops (`ExecCodeDist.loop_geometric`).
 
 ## Main results
 
@@ -73,9 +74,10 @@ additivity (`expectedCodeTime_seq`), branch laws (`expectedCodeTime_branch_pos`,
   `Cslib.WordRAM.expectedCodeTime_loop_le_of_drift`: compositional expected-time rules for
   structured `Code`.
 * `Cslib.WordRAM.ExecCodeDist.loop_geometric`,
+  `Cslib.WordRAM.ExecCodeDist.loop_potential`,
   `Cslib.WordRAM.expectedStepsFrom_loop_le_of_geometric`,
   `Cslib.WordRAM.ExecCodeDist.program_halts`: expected-time and almost-sure halting rules for
-  geometric Las Vegas `while` loops and structured programs.
+  geometric Las Vegas `while` loops, potential-bounded randomized loops, and structured programs.
 
 Discrete and conditional expectation principles are classical background; see
 [MitzenmacherUpfal2017], Sections 2.1, 2.3, and 2.4. The particular native tail-sum/Bellman
@@ -995,6 +997,12 @@ inductive ExecCodeDist {B : Basis} {r : ℕ} (w : ℕ) : Code B r → Data r →
       {μ : PMF (Data r)} {T : ℝ≥0∞} :
       ¬cond.Holds x → ExecCodeDist w neg x μ T →
       ExecCodeDist w (.branch cond pos neg) x μ (T + 2)
+  | loop_iter {cond : Cond r} {body : Code B r} {x : Data r} {μb : PMF (Data r)}
+      {μl : Data r → PMF (Data r)} {Tb : ℝ≥0∞} {Tl : Data r → ℝ≥0∞} :
+      cond.Holds x →
+      ExecCodeDist w body x μb Tb →
+      (∀ y ∈ μb.support, ExecCodeDist w (.loop cond body) y (μl y) (Tl y)) →
+      ExecCodeDist w (.loop cond body) x (μb.bind μl) (Tb + 2 + ∑' y, μb y * Tl y)
   | loop_geometric {cond : Cond r} {body : Code B r}
       (I Q : Data r → Prop) {μ_body : Data r → PMF (Data r)} {T_body : Data r → ℝ≥0∞}
       {B_body p_exit : ℝ≥0∞} {x : Data r} :
@@ -1049,6 +1057,41 @@ theorem rand {dst src : Fin r} (hfit : Fits w (x.regs src)) :
 theorem loop_exit (hc : ¬cond.Holds x) :
     ExecCodeDist w (.loop cond body) x (PMF.pure x) 2 := by
   simpa using of_exec (Exec.loop_exit hc)
+
+/-- **Potential-based randomized loop rule**: if every active state `z` satisfying `I z` runs
+`body` into `μb` in expected time `Tb` while strictly decreasing `rank : Data r → ℕ` and paying
+`Tb + 2 + Φ y ≤ Φ z` on every supported successor `y`, then `.loop cond body` terminates into a
+distribution supported on `{y | I y ∧ ¬cond.Holds y}` in expected time at most `Φ x + 2`. -/
+theorem loop_potential (I : Data r → Prop) (rank : Data r → ℕ) (Φ : Data r → ℝ≥0∞)
+    (hbody : ∀ z, I z → cond.Holds z →
+      ∃ μb Tb, ExecCodeDist w body z μb Tb ∧
+        ∀ y ∈ μb.support, I y ∧ rank y < rank z ∧ Tb + 2 + Φ y ≤ Φ z)
+    {x : Data r} (hx : I x) :
+    ∃ μ, ExecCodeDist w (.loop cond body) x μ (Φ x + 2) ∧
+      ∀ y ∈ μ.support, I y ∧ ¬cond.Holds y := by
+  induction x using (_root_.measure rank).wf.induction with
+  | h z ih =>
+    by_cases hc : cond.Holds z
+    · classical
+      obtain ⟨μb, Tb, hb, hsucc⟩ := hbody z hx hc
+      choose! μl hl hpost using fun y (hy : y ∈ μb.support) =>
+        ih y (hsucc y hy).2.1 (hsucc y hy).1
+      refine ⟨μb.bind μl, (loop_iter hc hb hl).mono ?_, fun y hy => ?_⟩
+      · calc Tb + 2 + ∑' y, μb y * (Φ y + 2)
+            = ∑' y, μb y * (Tb + 2) + ∑' y, μb y * (Φ y + 2) := by
+                rw [ENNReal.tsum_mul_right, μb.tsum_coe, one_mul]
+          _ = ∑' y, μb y * ((Tb + 2 + Φ y) + 2) := by
+                rw [← tsum_add]
+                refine tsum_congr fun y => ?_; ring
+          _ ≤ ∑' y, μb y * (Φ z + 2) :=
+                Cslib.Probability.PMF.tsum_mul_mono_support μb fun y hy =>
+                  add_le_add (hsucc y hy).2.2 le_rfl
+          _ = Φ z + 2 := by rw [ENNReal.tsum_mul_right, μb.tsum_coe, one_mul]
+      · supp_cases hy with ⟨y₁, hy₁, hy₂⟩
+        exact hpost y₁ hy₁ y hy₂
+    · refine ⟨PMF.pure z, (loop_exit hc).mono le_add_self, fun y hy => ?_⟩
+      supp_cases hy
+      exact ⟨hx, hc⟩
 
 /-- Sequencing with a uniform continuation step bound `T₂`. -/
 theorem seq_const {μ₂ : Data r → PMF (Data r)} {T₂ : Data r → ℝ≥0∞} {B₂ : ℝ≥0∞}
@@ -1168,6 +1211,7 @@ private theorem elim_prim {P : Code B r → Data r → PMF (Data r) → ℝ≥0�
   | seq _ _ ih₁ ih₂ => exact h_seq ih₁ ih₂
   | branch_pos hc _ ih => exact h_branch_pos hc ih
   | branch_neg hc _ ih => exact h_branch_neg hc ih
+  | loop_iter hc _ _ ihb ihl => exact h_loop_iter hc ihb ihl
   | loop_geometric I Q hp_pos hp_top _ hB hinv hp_exit hx ih_body =>
     exact h_loop_geom I Q hp_pos hp_top ih_body hB hinv hp_exit hx
 
@@ -1189,6 +1233,9 @@ private theorem support_of_execRand_preserves {R : Code B r → Prop} {S : Data 
     exact ih₂ z hz (h_seq hR).2 (ih₁ (h_seq hR).1 hS z hz) y hyz
   | branch_pos _ _ ih => exact ih (h_bpos hR) hS
   | branch_neg _ _ ih => exact ih (h_bneg hR) hS
+  | loop_iter _ _ _ ihb ihl =>
+    intro y hy; supp_cases hy with ⟨z, hz, hyz⟩
+    exact ihl z hz hR (ihb (h_loop hR) hS z hz) y hyz
   | loop_geometric _ _ hp_pos hp_top _ _ hinv hp_exit hx_inv ih_body =>
     intro y hy
     obtain ⟨_, K, hK⟩ := mem_support_loopExitPMF hp_pos hp_top hinv hp_exit hx_inv hy
@@ -1218,6 +1265,7 @@ theorem mapSimulates {B' : Basis} (ψ : B.Simulates B') (h : ExecCodeDist w c x 
   | seq _ _ ih₁ ih₂ => exact ih₁.seq ih₂
   | branch_pos hc _ ih => exact branch_pos hc ih
   | branch_neg hc _ ih => exact branch_neg hc ih
+  | loop_iter hc _ _ ihb ihl => exact loop_iter hc ihb ihl
   | loop_geometric I Q hp_pos hp_top _ hB hinv hp_exit hx ih_body =>
     exact loop_geometric I Q hp_pos hp_top ih_body hB hinv hp_exit hx
 
@@ -1347,6 +1395,18 @@ theorem rename {r' : ℕ} {f : Fin r → Fin r'} (hf : f.Injective) {x : Data r'
     subst hx₀; exact branch_pos ((Cond.holds_rename _ _).2 hc) (ih rfl)
   | branch_neg hc _ ih =>
     subst hx₀; exact branch_neg (fun h => hc ((Cond.holds_rename _ _).1 h)) (ih rfl)
+  | @loop_iter cond body _ μb μl Tb Tl hc _ _ ihb ihl =>
+    subst hx₀
+    have hloop := (loop_iter ((Cond.holds_rename _ _).2 hc) (ihb rfl)
+      (μl := fun y' => (μl (y'.comap f)).map fun z => z.extend f x)
+      (Tl := fun y' => Tl (y'.comap f)) fun y' hy' => by
+        supp_cases hy' with ⟨y₁, hy₁, rfl⟩
+        simpa only [Code.rename, Data.comap_extend hf, Data.extend_extend hf] using
+          ihl y₁ hy₁ (x := y₁.extend f x) (Data.comap_extend hf y₁ x))
+    refine hloop.congr_dist ?_ ?_
+    · rw [PMF.map_bind, PMF.bind_map]
+      exact congrArg (μb.bind ·) (funext fun _ => by simp [Data.comap_extend hf])
+    · rw [Cslib.Probability.PMF.tsum_map_mul]; simp [Data.comap_extend hf]
   | loop_geometric _ _ hp_pos hp_top _ hB hinv hp_exit hx_inv ih_body =>
     subst hx₀; exact rename_loop_geometric hf hp_pos hp_top hB hinv hp_exit ih_body hx_inv
 

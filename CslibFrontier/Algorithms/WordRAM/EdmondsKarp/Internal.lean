@@ -43,7 +43,7 @@ abbrev capAddr (c : Ctx) (u v : ℕ) : ℕ := c.matBase + u * c.n + v
 abbrev flowAddr (c : Ctx) (u v : ℕ) : ℕ := c.scratchBase + u * c.n + v
 
 /-- `omega` after unfolding the layout abbreviations and reducing projections. -/
-local macro "ek_omega" : tactic => `(tactic| (
+scoped macro (name := ekOmega) "ek_omega" : tactic => `(tactic| (
   dsimp -failIfUnchanged only [CtxFits, ekScratch, ekBound, capAddr, flowAddr, distAddr,
     predAddr, Prod.fst, Prod.snd] at *
   omega))

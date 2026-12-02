@@ -160,17 +160,12 @@ variable {w₀ : ℕ}
 
 /-- Top-level multiply-shift bucket index in `Fin (2 ^ T.topBits)`. -/
 def topHash (T : Table w₀) (x : Fin (2 ^ w₀)) : Fin (2 ^ T.topBits) :=
-  ⟨multiplyShift w₀ T.topBits T.topSeed x,
-    Nat.div_lt_of_lt_mul <| by
-      rw [← pow_add, Nat.sub_add_cancel T.topBits_le]
-      exact Nat.mod_lt _ (by positivity)⟩
+  ⟨multiplyShift w₀ T.topBits T.topSeed x, multiplyShift_lt T.topBits_le T.topSeed x⟩
 
 /-- Secondary multiply-shift slot index for bucket `j` in `Fin (2 ^ T.secBits j)`. -/
 def secHash (T : Table w₀) (j : Fin (2 ^ T.topBits)) (x : Fin (2 ^ w₀)) : Fin (2 ^ T.secBits j) :=
   ⟨multiplyShift w₀ (T.secBits j) (T.secSeed j) x,
-    Nat.div_lt_of_lt_mul <| by
-      rw [← pow_add, Nat.sub_add_cancel (T.secBits_le j)]
-      exact Nat.mod_lt _ (by positivity)⟩
+    multiplyShift_lt (T.secBits_le j) (T.secSeed j) x⟩
 
 /-- Keys of `keys` routed to bucket `j` by `T.topHash`. -/
 def bucket (T : Table w₀) (keys : List (Fin (2 ^ w₀))) (j : Fin (2 ^ T.topBits)) :

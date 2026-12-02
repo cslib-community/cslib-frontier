@@ -37,12 +37,14 @@ This module eliminates both sources of per-proof boilerplate:
    transitions into `(s', false)`; `run_interpret_map_fst_of_flag` drops a flag whose marginal on
    `(a, s')` is independent of the flag bit; and `withBadFlag` packages a per-step `(a, (s', b'))`
    kernel into a monotone flagged handler automatically.
-3. **`ProbOracleComp.IdenticalUntilBad`, bad-event bounds, and invariant-guarded coupling**: lifts
-   `run_apply`, `symm`, `bind_apply_le`, `bad_eq`, `abs_sub_le`, `closeTo_run`, `closeTo_bind`,
-   `runWith_map_fst`, `toOuterMeasure_bad_le`, `toOuterMeasure_bad_choose_two_cost_le`, and
-   `toOuterMeasure_bad_choose_two_le` directly to `ProbOracleComp.runWith` under external query
-   budgets (`ProbOracleComp.IsQueryBounded` / `OracleComp.IsCostBounded`), with no manual `Sum.inl`
-   case splits; adds `toOuterMeasure_runWith_le_of_good` for invariant-guarded two-cost
+3. **`ProbOracleComp.IdenticalUntilBad`, bad-event bounds, invariant-guarded coupling, and
+   cost-bounded liftings**: lifts `run_apply`, `symm`, `bind_apply_le`, `bad_eq`, `abs_sub_le`,
+   `closeTo_run`, `closeTo_bind`, `runWith_map_fst`, `toOuterMeasure_bad_le`,
+   `toOuterMeasure_bad_choose_two_cost_le`, `toOuterMeasure_bad_choose_two_le`,
+   `IsCostBounded.measure_runWith_le`, and `IsCostBounded.run_interpret` directly to
+   `ProbOracleComp.runWith` / stateful `ProbOracleComp` interpretation under external query
+   budgets (`ProbOracleComp.IsQueryBounded` / `OracleComp.IsCostBounded`), with no manual
+   `Sum.inl` case splits; adds `toOuterMeasure_runWith_le_of_good` for invariant-guarded two-cost
    residual-budget coupling (without requiring `¬good` absorption) and
    `toOuterMeasure_runWith_eq_zero_of_invariant` for zero-measure invariant discharge.
 
@@ -91,6 +93,9 @@ This module eliminates both sources of per-proof boilerplate:
   residual-budget coupling for `ProbOracleComp.runWith` (without `¬good` absorption).
 * `Cslib.ProbOracleComp.toOuterMeasure_runWith_eq_zero_of_invariant`: zero-measure invariant
   discharge for `ProbOracleComp.runWith`.
+* `Cslib.ProbOracleComp.IsCostBounded.measure_runWith_le`,
+  `Cslib.ProbOracleComp.IsCostBounded.run_interpret`: lifting `OracleComp.IsCostBounded` state
+  measures and stateful handler composition across private uniform sampling.
 
 ## References
 
@@ -704,5 +709,45 @@ theorem toOuterMeasure_runWith_eq_zero_of_invariant
   rw [PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
   rintro ⟨a, s'⟩ hsupp hev
   exact hdisj (a, s') hev (runWith_invariant oracle inv hstep prog s hs a s' hsupp)
+
+/-! ### Cost-bounded state measures and stateful handler composition for `ProbOracleComp` -/
+
+/-- If each external call `q` increases `size : State → ℕ` by at most `cost q` on every supported
+transition, then any `cost`-bounded `ProbOracleComp` increases `size` by at most `n` under
+`runWith` (private coin draws leave `State` unchanged). -/
+theorem IsCostBounded.measure_runWith_le {cost : Query → ℕ} {program : ProbOracleComp spec α}
+    {n : ℕ} (h : IsCostBounded (Sum.elim (fun _ => 0) cost) program n)
+    (oracle : (q : Query) → StateT State PMF (spec q)) (size : State → ℕ)
+    (hstep : ∀ q s res s', (res, s') ∈ (oracle q s).support → size s' ≤ size s + cost q)
+    {s s' : State} {result : α}
+    (hmem : (result, s') ∈ (runWith oracle program s).support) :
+    size s' ≤ size s + n := by
+  rw [runWith_eq_run_interpret] at hmem
+  refine h.measure_le _ size (fun q st res st' hx => ?_) hmem
+  cases q with
+  | inl m =>
+    have heq : st' = st := Cslib.Probability.PMF.snd_eq_of_mem_support_lift (z := (res, st')) hx
+    simp [heq]
+  | inr q => exact hstep q st res st' hx
+
+/-- A `ProbOracleComp` with external cost budget `n`, run through a stateful `ProbOracleComp`
+handler whose call `q` has target cost at most `cost q`, has target cost at most `n` (private
+coin draws via `StateT.lift (sample (ProbComp.unifFin m))` cost zero). -/
+theorem IsCostBounded.run_interpret {Query' : Type} {spec' : Query' → Type} {σ : Type}
+    {cost : Query → ℕ} {cost' : Query' → ℕ}
+    {handler : (q : Query) → StateT σ (ProbOracleComp spec') (spec q)}
+    (hhandler : ∀ q s,
+      IsCostBounded (Sum.elim (fun _ => 0) cost') ((handler q).run s) (cost q))
+    {program : ProbOracleComp spec α} {n : ℕ}
+    (h : IsCostBounded (Sum.elim (fun _ => 0) cost) program n) (s : σ) :
+    IsCostBounded (Sum.elim (fun _ => 0) cost')
+      ((OracleComp.interpret
+        (OracleComp.sumHandler (fun m => StateT.lift (sample (ProbComp.unifFin m))) handler)
+        program).run s) n := by
+  refine OracleComp.IsCostBounded.run_interpret (fun q st => ?_) h s
+  rcases q with m | q
+  · simpa [OracleComp.sumHandler, StateT.run_lift] using
+      (isCostBounded_sample cost' (ProbComp.unifFin m)).bind fun a => .pure (a, st) 0
+  · exact hhandler q st
 
 end Cslib.ProbOracleComp
