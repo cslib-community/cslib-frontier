@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.Frege
 public import CslibFrontier.Logics.Propositional.Resolution.Proof
+import CslibFrontier.Tactic.CircuitBound
 
 /-!
 # Frege simulates resolution
@@ -115,8 +116,7 @@ namespace Frege
 
 /-- `stepBound` is monotone. -/
 theorem stepBound_mono {w w' : ℕ} (h : w ≤ w') : stepBound w ≤ stepBound w' := by
-  unfold stepBound
-  exact Nat.mul_le_mul (Nat.mul_le_mul_left _ (by omega)) (by omega)
+  circuit_bound [stepBound]
 
 /-- Detaching all negated literals of `c` from `c.toFormula` derives `⊥` in at most
 `2 * c.width + 1` lines. -/
@@ -179,13 +179,8 @@ theorem derivableInSize_toFormula_resolvent (c₁ c₂ : Clause V) (v : V) :
     omega
   -- discharge `Δ`
   obtain ⟨L₃, g₆, h₆⟩ := IsProof.deduction (Γ := Γ₀) (Δ := Δ) (Grows.proof gM₂) (L := []) .nil
-  refine ⟨L₃, g₆.proof, h₆ _ h₅, ?_⟩
-  calc L₃.length ≤ 10 * (Δ.length + 1) * M₂.length := g₆.length_of_nil
-    _ ≤ 10 * (a + b + 1) * (40 * a + 2 * b + 23) :=
-      Nat.mul_le_mul (Nat.mul_le_mul_left 10 (Nat.add_le_add_right hΔlen 1)) hM₂len
-    _ ≤ stepBound (max a b) := by
-      unfold stepBound
-      exact Nat.mul_le_mul (Nat.mul_le_mul_left _ (by omega)) (by omega)
+  have := le_max_left a b; have := le_max_right a b
+  exact ⟨L₃, g₆.proof, h₆ _ h₅, g₆.length_of_nil.trans (by circuit_bound [stepBound])⟩
 
 end Frege
 

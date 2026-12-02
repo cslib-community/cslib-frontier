@@ -13,8 +13,8 @@ public import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
 -- `Real.qaryEntropy_def` lemma would make it unnecessary.
 import all Mathlib.Analysis.SpecialFunctions.BinaryEntropy
 import CslibFrontier.Foundations.Combinatorics.BinomialTail
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -64,8 +64,7 @@ open Finset Real
 private theorem pow_mul_exp_neg_mul_qaryEntropy_le {q n j : ℕ} {α : ℝ} (hq : 2 ≤ q)
     (hα₀ : 0 < α) (hα : α ≤ 1 - 1 / q) (hjn : j ≤ n) (hj : (j : ℝ) ≤ α * n) :
     ((q : ℝ) - 1) ^ j * exp (-(n * qaryEntropy q α)) ≤ α ^ j * (1 - α) ^ (n - j) := by
-  have hq' : (2 : ℝ) ≤ q := by exact_mod_cast hq
-  have hq1 : (0 : ℝ) < q - 1 := by linarith
+  have hq1 : (0 : ℝ) < q - 1 := by cast_linarith
   have hα1 : α < 1 := by
     have : (0 : ℝ) < 1 / q := by positivity
     linarith
@@ -74,7 +73,7 @@ private theorem pow_mul_exp_neg_mul_qaryEntropy_le {q n j : ℕ} {α : ℝ} (hq 
   have hcast : (((q : ℤ) - 1 : ℤ) : ℝ) = q - 1 := by push_cast; ring
   -- `α ≤ (q - 1) (1 - α)` is the hypothesis `α ≤ 1 - 1 / q`
   have hs : α ≤ (q - 1) * (1 - α) := by
-    have hq0 : (0 : ℝ) < q := by linarith
+    have hq0 : (0 : ℝ) < q := by cast_linarith
     have : α * q ≤ q - 1 := by
       have := mul_le_mul_of_nonneg_right hα hq0.le
       rwa [sub_mul, one_div, inv_mul_cancel₀ hq0.ne', one_mul] at this
@@ -94,23 +93,18 @@ entropy in nats. -/
 theorem sum_choose_mul_pow_le_exp_mul_qaryEntropy {q n r : ℕ} {α : ℝ} (hq : 2 ≤ q)
     (hα₀ : 0 ≤ α) (hα : α ≤ 1 - 1 / q) (hr : (r : ℝ) ≤ α * n) :
     ((∑ j ∈ range (r + 1), n.choose j * (q - 1) ^ j : ℕ) : ℝ) ≤ exp (n * qaryEntropy q α) := by
-  have hq' : (2 : ℝ) ≤ q := by exact_mod_cast hq
   have hcast : ((q - 1 : ℕ) : ℝ) = q - 1 := by
     rw [Nat.cast_sub (by omega), Nat.cast_one]
   rw [Nat.cast_sum]
   simp only [Nat.cast_mul, Nat.cast_pow, hcast]
   rcases hα₀.eq_or_lt with rfl | hα₀
-  · have hr0 : r = 0 := by
-      have : (r : ℝ) ≤ 0 := by simpa using hr
-      exact_mod_cast le_antisymm this r.cast_nonneg
+  · have hr0 : r = 0 := by cast_linarith
     subst hr0
     simp
   have hα1 : α < 1 := by
-    have : (0 : ℝ) < 1 / q := by positivity
+    have : (0 : ℝ) < 1 / q := div_pos zero_lt_one (by cast_linarith)
     linarith
-  have hrn : r ≤ n := by
-    have : (r : ℝ) ≤ n := hr.trans (by nlinarith [(n.cast_nonneg : (0 : ℝ) ≤ n)])
-    exact_mod_cast this
+  have hrn : r ≤ n := by cast_nlinarith
   have hE : 0 < exp (n * qaryEntropy q α) := exp_pos _
   rw [← div_le_one hE, Finset.sum_div]
   refine le_of_le_of_eq ?_ (sum_choose_mul_pow_eq_one n α)
@@ -197,9 +191,7 @@ theorem exp_mul_qaryEntropy_le_succ_mul_choose_mul_pow {q n e : ℕ}
   rcases Nat.eq_zero_or_pos n with rfl | hn0
   · obtain rfl : e = 0 := by omega
     simp
-  have hq1 : (0 : ℝ) < (q : ℝ) - 1 := by
-    have : (2 : ℝ) ≤ q := by exact_mod_cast hq
-    linarith
+  have hq1 : (0 : ℝ) < (q : ℝ) - 1 := by cast_linarith
   have hnR : (0 : ℝ) < n := Nat.cast_pos.2 hn0
   have hqeq : (((q : ℤ) - 1 : ℤ) : ℝ) = (q : ℝ) - 1 := by push_cast; ring
   have hbin := exp_mul_binEntropy_le_succ_mul_choose hen
@@ -221,11 +213,10 @@ theorem exp_mul_qaryEntropy_le_succ_mul_choose_mul_pow {q n e : ℕ}
 `H_q(p) ≤ log q` (in nats), via Gibbs' inequality `log x ≤ x - 1`. -/
 theorem qaryEntropy_le_log {q : ℕ} (hq : 2 ≤ q) {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
     qaryEntropy q p ≤ log q := by
-  have hqR : (2 : ℝ) ≤ q := by exact_mod_cast hq
-  have hq0 : (0 : ℝ) < q := by linarith
-  have hq1 : (0 : ℝ) < q - 1 := by linarith
+  have hq0 : (0 : ℝ) < q := by cast_linarith
+  have hq1 : (0 : ℝ) < q - 1 := by cast_linarith
   rcases hp0.eq_or_lt with rfl | hp0'
-  · simp [log_nonneg (by linarith : (1 : ℝ) ≤ q)]
+  · simp [log_nonneg (by cast_linarith : (1 : ℝ) ≤ q)]
   rcases hp1.eq_or_lt with rfl | hp1'
   · simp only [qaryEntropy_one]
     have hcast : (((q : ℤ) - 1 : ℤ) : ℝ) = (q : ℝ) - 1 := by push_cast; ring

@@ -106,7 +106,7 @@ private theorem bufWriteItemTripleRtProg_step {c U V w n_max base ep id leaf b l
   simp only [pure_bind]
   exact .mono ((CostBoundedStep.writePackedGen henv.2.1 hgk hi0 hi_seg).bind
     ((CostBoundedStep.writePackedGen henv.2.1 hgk hi1 hi_seg).bind
-      (CostBoundedStep.writePackedGen henv.2.1 hgk hi2 hi_seg))) le_rfl
+      (CostBoundedStep.writePackedGen henv.2.1 hgk hi2 hi_seg)))
 
 /-- Fresh-slot branch of `bufInsert` (`id1 = 0`, `d = ((rt, leaf), (b, loc))`). -/
 @[irreducible] private def bufInsertFreshRtProg

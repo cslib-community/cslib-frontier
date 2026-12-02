@@ -39,7 +39,7 @@ polynomial-time function of the instance and the random string, and the error bo
 `PromiseProblem.SmallOfflineError`, stated by counting the random strings on which `A′` errs.
 `Π′` is `PromiseProblem.coinSplit`; it takes the error bound as an argument, because the bound is
 what makes its yes- and no-instances disjoint. Its instances `(x, r′)` are encoded by
-`encPair encA encBits`.
+`encProd encA encBits`.
 
 ## Main definitions
 
@@ -222,7 +222,7 @@ with probability at least `1 / 2`; the strict bound `> 1 / 2` of the source for 
 `RPReducibleWithError` between the complements (`rpReducibleWithError_compl_iff`). The reduction
 only samples `r′`, so it needs no assumption on the running time of `A′`. -/
 theorem rpReducibleWithError_coinSplit (h : SmallOfflineError encA S p' A') :
-    RPReducibleWithError encA (encPair encA encBits) (fun _ => 1 / 2) (ofSet S)ᶜ
+    RPReducibleWithError encA (encProd encA encBits) (fun _ => 1 / 2) (ofSet S)ᶜ
       (coinSplit h)ᶜ := by
   rw [rpReducibleWithError_compl_iff]
   refine ⟨fun x => (fun w => (x, w)) <$> BitString.sampleList (p'.eval (encA x).length),
@@ -240,13 +240,13 @@ uniformly from `{0,1}^{|r′|}` and outputs `A′(x, r′ r″)`. It accepts eve
 certainty, and rejects every no-instance with probability at least `1 / 2` (more than `1 / 2` on
 inputs with `|r′| = p′(|x|)`). -/
 theorem coinSplit_mem_PromiseCoRP
-    (hA' : ComputableInPolyTime A' (encPair encA encBits) encBool)
+    (hA' : ComputableInPolyTime A' (encProd encA encBits) encBool)
     (h : SmallOfflineError encA S p' A') :
-    coinSplit h ∈ PromiseCoRP (encPair encA encBits) := by
+    coinSplit h ∈ PromiseCoRP (encProd encA encBits) := by
   classical
   let V : (α × List Bool) × List Bool → Bool := fun q =>
     (q.1.2.length == p'.eval (encA q.1.1).length) && A' (q.1.1, q.1.2 ++ q.2)
-  have hV : ComputableInPolyTime V (encPair (encPair encA encBits) encBits) encBool := by
+  have hV : ComputableInPolyTime V (encProd (encProd encA encBits) encBits) encBool := by
     polytime [V]
   rw [mem_PromiseCoRP_iff_exists_isPPTOn]
   refine ⟨fun q => (fun w => V (q, w)) <$> BitString.sampleList q.2.length,

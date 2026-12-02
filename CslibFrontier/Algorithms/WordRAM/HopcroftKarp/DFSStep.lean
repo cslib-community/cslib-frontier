@@ -17,9 +17,14 @@ import Mathlib.Algebra.BigOperators.Fin
 # Hopcroft–Karp iterative DFS frame and single-step transitions
 
 Pure accumulator/potential lemmas for `hkDfs` and `hkDfsRoots`, augmenting-path copy helper
-`copyAugCode`, stack-frame invariant `DfsFrame`, and single-step symbolic-execution theorems
-(`exec_dfsStep_pop`, `exec_dfsStep_skip`, `exec_dfsStep_accept`, `exec_dfsStep_push`) for the
-explicit-stack depth-first search loop `dfsLoop` ([HopcroftKarp1973]; [CLRS2009], Problem 26-6).
+`copyAugCode` (loop body `copyAugBody`), stack-frame invariant `DfsFrame`, and single-step
+symbolic-execution theorems (`exec_dfsStep_pop`, `exec_dfsStep_skip`, `exec_dfsStep_accept`,
+`exec_dfsStep_push`) for the explicit-stack depth-first search loop `dfsLoop` ([HopcroftKarp1973];
+[CLRS2009], Problem 26-6).
+
+The loop's code (`dfsLoop`, `dfsStepBody`, `copyAugCode`, `copyAugBody`) is exposed, so that callers
+in other modules can decide which registers it writes (`Cslib.WordRAM.Code.Preserves`) and use
+`wram_call … framed` and `Cslib.WordRAM.ExecWithin.regs_eq`.
 
 ## Main definitions
 
@@ -351,7 +356,8 @@ theorem AugMem.of_outside {inst : SparseInstance} {bOff : ℕ}
   fun i hi =>
     ⟨(hf _ ⟨by omega, by omega⟩).trans (h i hi).1, (hf _ ⟨by omega, by omega⟩).trans (h i hi).2⟩
 
-private def copyAugBody : Code .standard 34 := ram[
+/-- One step of `copyAugCode`: append stack pair `idx` to the collected augmenting pairs. -/
+@[expose] def copyAugBody : Code .standard 34 := ram[
   addr ← bStackUReg + idx; val ← *addr;
   addr ← bAugUReg + augLen; *addr ← val;
   addr ← bStackVReg + idx; val ← *addr;
@@ -359,7 +365,8 @@ private def copyAugBody : Code .standard 34 := ram[
   augLen ← augLen + one;
   idx ← idx + one ]
 
-private def copyAugCode : Code .standard 34 :=
+/-- Append the stack pairs `0, …, rk` (the augmenting path just found) to the collected pairs. -/
+@[expose] def copyAugCode : Code .standard 34 :=
   .seq (ram[ limit ← rk + one; idx ← #0 ])
     (.loop (.lt idx limit) copyAugBody)
 
@@ -459,7 +466,7 @@ private theorem exec_copyAugCode {w bOff k : ℕ} {inst : SparseInstance}
 /-! ## Explicit-stack DFS step and frame invariant -/
 
 /-- Single explicit-stack DFS loop body advancing or backtracking one stack frame. -/
-def dfsStepBody : Code .standard 34 := ram[
+@[expose] def dfsStepBody : Code .standard 34 := ram[
   addr ← bStackUReg + rd; idx ← *addr;
   addr ← bOffReg + idx; addr ← addr + one; limit ← *addr;
   addr ← bStackPosReg + rd; val2 ← *addr;

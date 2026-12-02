@@ -69,12 +69,9 @@ variable {γ I : Type*} [Fintype γ] [Fintype I]
 private theorem sum_single_eq_ones (f : I → γ) :
     (∑ i, Finsupp.single (f i) 1 = ones γ) ↔ Function.Bijective f := by
   classical
-  have hap : ∀ c, (∑ i, Finsupp.single (f i) 1 : γ →₀ ℕ) c = #{i | f i = c} := fun c => by
-    rw [Finsupp.finsetSum_apply, Finset.card_filter]
-    exact Finset.sum_congr rfl fun i _ => by rw [Finsupp.single_apply]
   rw [Function.bijective_iff_existsUnique, Finsupp.ext_iff]
-  simp only [hap, ones_apply, Finset.card_eq_one, Finset.eq_singleton_iff_unique_mem,
-    mem_filter, mem_univ, true_and]
+  simp only [Finsupp.finsetSum_apply, Finsupp.single_apply, ← Finset.card_filter, ones_apply,
+    Finset.card_eq_one, Finset.eq_singleton_iff_unique_mem, mem_filter, mem_univ, true_and]
   rfl
 
 variable {N J κ : Type*} [Fintype N] [Fintype J] [Fintype κ] [DecidableEq N]
@@ -114,18 +111,17 @@ private theorem permanent_eq_coeff [DecidableEq γ] (M : Matrix γ γ R) :
   classical
   have h := coeff_ones_prod (N := γ) (J := Unit) (κ := γ) (γ := γ) (fun i j => M i j)
     (fun _ a _ => a)
-  have h2 : M.permanent = ∑ σ : Equiv.Perm γ, ∏ i, M i (σ i) := by
-    rw [← Matrix.permanent_transpose]
-    rfl
   simp only [Finset.univ_unique, Finset.prod_singleton] at h
-  rw [h, h2]
-  refine (sum_perm_eq (fun i j => M i j)).trans (Finset.sum_congr rfl fun f _ => ?_)
+  rw [h, ← Matrix.permanent_transpose, Matrix.permanent]
+  simp only [Matrix.transpose_apply]
+  rw [sum_perm_eq (fun i j => M i j)]
+  refine Finset.sum_congr rfl fun f _ => ?_
   have hiff : Function.Bijective f ↔ Function.Bijective fun p : γ × Unit => f p.1 :=
     ⟨fun hb => hb.comp (Equiv.prodPUnit γ).bijective,
       fun hb => hb.comp (Equiv.prodPUnit γ).symm.bijective⟩
   by_cases hb : Function.Bijective f
   · rw [ite_eq_left hb, ite_eq_left (hiff.1 hb)]
-  · rw [ite_eq_right hb, ite_eq_right (fun h' => hb (hiff.2 h'))]
+  · rw [ite_eq_right hb, ite_eq_right fun h' => hb (hiff.2 h')]
 
 end Bij
 
@@ -164,20 +160,14 @@ private theorem mk_gadget (h : R) (hh : h * 2 = 1) (p q r s : γ) :
     Ideal.Quotient.mk (sqIdeal R γ)
       ((C h * X p + C h * X q + C h * X r - C h * X s) *
         (X p + X q - X r + X s)) = Ideal.Quotient.mk (sqIdeal R γ) (X p * X q + X r * X s) := by
+  let φ := Ideal.Quotient.mk (sqIdeal R γ)
+  have h5 : φ (C h) * 2 = 1 := by
+    rw [← map_ofNat φ 2, ← map_mul, ← map_ofNat C 2, ← map_mul, hh, map_one, map_one]
+  change φ _ = φ _
   simp only [map_mul, map_add, map_sub]
-  have h1 := mk_X_sq (R := R) p
-  have h2 := mk_X_sq (R := R) q
-  have h3 := mk_X_sq (R := R) r
-  have h4 := mk_X_sq (R := R) s
-  have h5 : Ideal.Quotient.mk (sqIdeal R γ) (C h) * 2 = 1 := by
-    rw [← map_ofNat (Ideal.Quotient.mk (sqIdeal R γ)) 2, ← map_mul, ← map_ofNat C 2,
-      ← map_mul, hh, map_one, map_one]
-  generalize Ideal.Quotient.mk (sqIdeal R γ) (X p) = p at *
-  generalize Ideal.Quotient.mk (sqIdeal R γ) (X q) = q at *
-  generalize Ideal.Quotient.mk (sqIdeal R γ) (X r) = r at *
-  generalize Ideal.Quotient.mk (sqIdeal R γ) (X s) = s at *
-  generalize Ideal.Quotient.mk (sqIdeal R γ) (C h) = e at *
-  linear_combination e * h1 + e * h2 - e * h3 - e * h4 + (p * q + r * s) * h5
+  linear_combination φ (C h) * mk_X_sq (R := R) p + φ (C h) * mk_X_sq (R := R) q -
+    φ (C h) * mk_X_sq (R := R) r - φ (C h) * mk_X_sq (R := R) s +
+    (φ (X p) * φ (X q) + φ (X r) * φ (X s)) * h5
 
 end Squares
 
@@ -210,18 +200,13 @@ private theorem inv_of_pick_injective [Finite N] {σ : Equiv.Perm N} {s : N → 
     s (σ n) = s n := by
   rcases hn : s n <;> rcases hm : s (σ n)
   · rfl
-  · have : pick σ s n = pick σ s (σ n) := by simp [pick, hn, hm]
-    have := h this
-    rw [← this, hn] at hm
-    cases hm
+  · have := h (show pick σ s n = pick σ s (σ n) by simp [pick, hn, hm])
+    simp [← this, hn] at hm
   · obtain ⟨m, hm'⟩ := (Finite.injective_iff_surjective.1 h) (σ n)
     unfold pick at hm'
     rcases hs : s m <;> simp only [hs, ite_true, ite_false, Bool.false_eq_true] at hm'
-    · have := σ.injective hm'
-      rw [this, hn] at hs
-      cases hs
-    · rw [hm', hm] at hs
-      cases hs
+    · have := σ.injective hm'; simp [this, hn] at hs
+    · simp [hm', hm] at hs
   · rfl
 
 /-- The columns used by the three rows of an incidence. -/
@@ -237,34 +222,22 @@ private theorem slot_bijective [Finite N] (σ ρ : Equiv.Perm N) (s r q : N → 
       (∀ n, s (σ n) = s n) ∧ (∀ n, r (ρ n) = r n) ∧ ∀ n, s (pick ρ r n) = q n := by
   constructor
   · rintro ⟨h, -⟩
-    have h3 : ∀ n, s (pick ρ r n) = q n := by
-      intro n
-      by_contra hne
-      have : ((n, some false) : N × Option Bool) = (pick ρ r n, some true) := by
-        apply h
+    have h3 (n : N) : s (pick ρ r n) = q n := by_contra fun hne => by
+      have : ((n, some false) : N × Option Bool) = (pick ρ r n, some true) := h <| by
         simp only [slot, pick] at hne ⊢
         rw [← Bool.eq_not_of_ne hne]
       simp at this
-    refine ⟨fun n => inv_of_pick_injective (fun n m e => ?_) n,
-      fun n => inv_of_pick_injective (fun n m e => ?_) n, h3⟩
-    · have : ((n, none) : N × Option Bool) = (m, none) := h (by
-        simp only [slot]
-        exact congrArg (fun x => (x, none)) e)
-      exact (Prod.mk.inj this).1
-    · have : ((n, some false) : N × Option Bool) = (m, some false) := h (by
-        simp only [slot]
-        rw [← h3 n, ← h3 m, e]
-        exact congrArg (fun x => (x, some !s (pick ρ r m))) e)
-      exact (Prod.mk.inj this).1
-  · intro ⟨h1, h2, h3⟩
+    refine ⟨inv_of_pick_injective fun n m e => ?_, inv_of_pick_injective fun n m e => ?_, h3⟩
+    · exact (Prod.mk.inj (h (a₁ := (n, none)) (a₂ := (m, none)) <| by
+        simp only [slot]; exact congrArg (·, none) e)).1
+    · exact (Prod.mk.inj (h (a₁ := (n, some false)) (a₂ := (m, some false)) <| by
+        simp only [slot]; rw [← h3 n, ← h3 m, e]; exact congrArg (·, _) e)).1
+  · rintro ⟨h1, h2, h3⟩
     rw [← Finite.injective_iff_bijective]
-    have i1 := pick_injective h1
-    have i2 := pick_injective h2
     rintro ⟨n, _ | _ | _⟩ ⟨m, _ | _ | _⟩ e <;>
-      simp only [slot, Prod.mk.injEq, reduceCtorEq, and_false,
-      Option.some.injEq] at e
-    · rw [i1 e.1]
-    · rw [i2 e.1]
+      simp only [slot, Prod.mk.injEq, reduceCtorEq, and_false, Option.some.injEq] at e
+    · rw [pick_injective h1 e.1]
+    · rw [pick_injective h2 e.1]
     · exact absurd (e.2.trans ((congrArg s e.1).symm.trans (h3 n))) (by cases q n <;> decide)
     · exact absurd (e.2.symm.trans ((congrArg s e.1).trans (h3 m))) (by cases q m <;> decide)
     · rw [e.1]
@@ -292,26 +265,6 @@ private theorem sum_ind (c₀ : N × Option Bool) (a : R) :
 private def wt (ρ : Equiv.Perm N) (W : N → Bool → Bool → R) (n : N) (a : Bool × Bool × Bool) : R :=
   if a.2.1 then W n a.2.2 true else W (ρ n) a.2.2 false
 
-private theorem sum_row_none (h : R) (σ ρ : Equiv.Perm N) (W : N → Bool → Bool → R) (n : N) :
-    ∑ c, C (gridMatrix h σ ρ W (n, none) c) * (X c : MvPolynomial (N × Option Bool) R) =
-      C h * X (n, none) + C h * X (n, some true) +
-        C h * X (σ n, none) - C h * X (n, some false) := by
-  simp only [gridMatrix, map_add, map_sub, add_mul, sub_mul, Finset.sum_add_distrib,
-    Finset.sum_sub_distrib, sum_ind]
-
-private theorem sum_row_true (h : R) (σ ρ : Equiv.Perm N) (W : N → Bool → Bool → R) (n : N) :
-    ∑ c, C (gridMatrix h σ ρ W (n, some true) c) * (X c : MvPolynomial (N × Option Bool) R) =
-      X (n, none) + X (n, some true) - X (σ n, none) + X (n, some false) := by
-  simp only [gridMatrix, map_add, map_sub, add_mul, sub_mul, Finset.sum_add_distrib,
-    Finset.sum_sub_distrib, sum_ind, map_one, one_mul]
-
-private theorem sum_row_false (h : R) (σ ρ : Equiv.Perm N) (W : N → Bool → Bool → R) (n : N) :
-    ∑ c, C (gridMatrix h σ ρ W (n, some false) c) * (X c : MvPolynomial (N × Option Bool) R) =
-      C (W n true true) * X (n, some false) + C (W n false true) * X (n, some true) +
-        C (W (ρ n) true false) * X (ρ n, some false) +
-        C (W (ρ n) false false) * X (ρ n, some true) := by
-  simp only [gridMatrix, map_add, add_mul, Finset.sum_add_distrib, sum_ind]
-
 private theorem gridMatrix_permanent_aux (h : R) (hh : h * 2 = 1) (σ ρ : Equiv.Perm N)
     (W : N → Bool → Bool → R) :
     (gridMatrix h σ ρ W).permanent = (∏ n, ∑ a, C (wt ρ W n a) *
@@ -322,11 +275,13 @@ private theorem gridMatrix_permanent_aux (h : R) (hh : h * 2 = 1) (σ ρ : Equiv
   rw [Fintype.prod_prod_type, map_prod, map_prod]
   refine Finset.prod_congr rfl fun n _ => ?_
   simp only [Fintype.prod_option, Fintype.prod_bool]
-  rw [sum_row_none, sum_row_true, sum_row_false, ← mul_assoc, map_mul, mk_gadget h hh, ← map_mul]
+  simp_rw [gridMatrix, map_add, map_sub, map_add, add_mul, sub_mul, add_mul,
+    Finset.sum_add_distrib, Finset.sum_sub_distrib, Finset.sum_add_distrib, sum_ind, map_one,
+    one_mul]
+  rw [← mul_assoc, map_mul, mk_gadget h hh, ← map_mul]
   congr 1
   simp only [Fintype.sum_prod_type, Fintype.sum_bool, slot, wt, ite_true, ite_false,
-    Bool.false_eq_true,
-    Bool.not_true, Bool.not_false]
+    Bool.false_eq_true, Bool.not_true, Bool.not_false]
   ring
 
 open scoped Classical in
@@ -335,8 +290,8 @@ private theorem gridMatrix_permanent (h : R) (hh : h * 2 = 1) (σ ρ : Equiv.Per
     (gridMatrix h σ ρ W).permanent = ∑ s : N → Bool, ∑ r : N → Bool,
       if (∀ n, s (σ n) = s n) ∧ (∀ n, r (ρ n) = r n) then ∏ n, W n (s n) (r n) else 0 := by
   classical
-  rw [gridMatrix_permanent_aux h hh, coeff_ones_prod]
-  rw [← (Equiv.arrowProdEquivProdArrow N (fun _ => Bool) (fun _ => Bool × Bool)).symm.sum_comp,
+  rw [gridMatrix_permanent_aux h hh, coeff_ones_prod,
+    ← (Equiv.arrowProdEquivProdArrow N (fun _ => Bool) (fun _ => Bool × Bool)).symm.sum_comp,
     Fintype.sum_prod_type]
   refine Finset.sum_congr rfl fun s _ => ?_
   rw [← (Equiv.arrowProdEquivProdArrow N (fun _ => Bool) (fun _ => Bool)).symm.sum_comp,
@@ -348,10 +303,9 @@ private theorem gridMatrix_permanent (h : R) (hh : h * 2 = 1) (σ ρ : Equiv.Per
     by_cases hc : (∀ n, s (σ n) = s n) ∧ (∀ n, r (ρ n) = r n)
     · rw [ite_eq_left hc]
       refine (ite_eq_left (key.2 hc)).trans ?_
-      have e1 : ∀ n, wt ρ W n (s n, r n, s (pick ρ r n)) =
+      have e1 (n : N) : wt ρ W n (s n, r n, s (pick ρ r n)) =
           (if r n then W n (s n) (r n) else 1) *
             (if r (ρ n) then 1 else W (ρ n) (s (ρ n)) (r (ρ n))) := by
-        intro n
         rw [hc.2 n]
         rcases hr : r n <;> simp [wt, pick, hr]
       refine (Finset.prod_congr rfl fun n _ => e1 n).trans ?_
@@ -369,10 +323,6 @@ end Grid
 
 section Fibres
 
-open Finset MvPolynomial
-
-section Fibres
-
 variable {N V : Type*} [Fintype N] [DecidableEq N]
 
 omit [Fintype N] [DecidableEq N] in
@@ -382,27 +332,20 @@ private theorem exists_perm_fibres [Finite N] (v : N → V) :
       ∀ s : N → Bool, (∀ n, s (σ n) = s n) → ∀ n m, v n = v m → s n = s m := by
   classical
   have := Fintype.ofFinite N
-  have h (y : V) : ∃ f : Equiv.Perm {n // v n = y},
-      f.IsCycleOn ((univ : Finset {n // v n = y}) : Set _) :=
-    (Finset.exists_cycleOn univ).imp fun f hf => hf.1
-  choose f hf using h
+  choose f hf using fun y : V =>
+    (Finset.exists_cycleOn (univ : Finset {n // v n = y})).imp fun f hf => hf.1
   let e := Equiv.sigmaFiberEquiv v
   let σ : Equiv.Perm N := (e.symm.trans (Equiv.sigmaCongrRight f)).trans e
-  have hσ : ∀ n, σ n = (f (v n) ⟨n, rfl⟩).val := fun n => rfl
-  refine ⟨σ, fun n => ?_, fun s hs n m e => ?_⟩
-  · rw [hσ]
-    exact (f (v n) ⟨n, rfl⟩).property
-  · have h1 : ∀ y, ∀ x : {n // v n = y}, s (f y x).val = s x.val := by
-      rintro y ⟨x, rfl⟩
-      rw [← hσ]
-      exact hs x
-    obtain ⟨i, -, hi⟩ := (hf (v m)).exists_pow_eq (mem_univ ⟨n, e⟩) (mem_univ ⟨m, rfl⟩)
-    have h2 : ∀ i : ℕ, s ((f (v m) ^ i) ⟨n, e⟩).val = s n := by
-      intro i
-      induction i with
-      | zero => rfl
-      | succ i ih => rw [pow_succ', Equiv.Perm.mul_apply, h1, ih]
-    rw [← h2 i, hi]
+  have hσ (n : N) : σ n = (f (v n) ⟨n, rfl⟩).val := rfl
+  refine ⟨σ, fun n => (f (v n) ⟨n, rfl⟩).property, fun s hs n m hnm => ?_⟩
+  have h1 (y : V) (x : {n // v n = y}) : s (f y x).val = s x.val := by
+    rcases x with ⟨x, rfl⟩; exact hs x
+  obtain ⟨i, -, hi⟩ := (hf (v m)).exists_pow_eq (mem_univ ⟨n, hnm⟩) (mem_univ ⟨m, rfl⟩)
+  have h2 (i : ℕ) : s ((f (v m) ^ i) ⟨n, hnm⟩).val = s n := by
+    induction i with
+    | zero => rfl
+    | succ i ih => rw [pow_succ', Equiv.Perm.mul_apply, h1, ih]
+  rw [← h2 i, hi]
 
 variable {R : Type*} [CommRing R]
 
@@ -417,18 +360,11 @@ private theorem sum_invariant [Fintype V] [DecidableEq V] {v : N → V} (hv : Fu
       ∑ x : V → Bool, Φ fun n => x (v n) := by
   rw [← Finset.sum_filter]
   symm
-  refine Finset.sum_bij (fun x _ n => x (v n)) ?_ ?_ ?_ ?_
-  · intro x _
-    simp [h1]
-  · intro x _ y _ e
-    exact hv.injective_comp_right e
-  · intro s hs
-    simp only [mem_filter, mem_univ, true_and] at hs
-    refine ⟨fun y => s (Function.surjInv hv y), mem_univ _, ?_⟩
-    funext n
-    exact h2 s hs _ _ (Function.surjInv_eq hv _)
-  · intros
-    rfl
+  refine Finset.sum_nbij (fun x n => x (v n)) (fun _ _ => by simp [h1])
+    (fun _ _ _ _ e => hv.injective_comp_right e) (fun s hs => ?_) fun _ _ => rfl
+  simp only [mem_coe, mem_filter, mem_univ, true_and] at hs
+  exact ⟨fun y => s (Function.surjInv hv y), mem_coe.mpr (mem_univ _),
+    funext fun n => h2 s hs _ _ (Function.surjInv_eq hv _)⟩
 
 /-- A sum over two families of bits is a permanent. -/
 private theorem exists_grid {K : Type*} [Fintype V] [DecidableEq V] [Fintype K] [DecidableEq K]
@@ -443,17 +379,8 @@ private theorem exists_grid {K : Type*} [Fintype V] [DecidableEq V] [Fintype K] 
   obtain ⟨ρ, r1, r2⟩ := exists_perm_fibres w
   refine ⟨σ, ρ, r1, fun h hh W => ?_⟩
   rw [gridMatrix_permanent h hh]
-  refine Eq.trans ?_ (sum_invariant hv s1 s2 fun s => ∑ r : K → Bool, ∏ n, W n (s n) (r (w n)))
-  refine Finset.sum_congr rfl fun s _ => ?_
-  by_cases hs : ∀ n, s (σ n) = s n
-  · rw [ite_eq_left hs]
-    refine Eq.trans ?_ (sum_invariant hw r1 r2 fun r => ∏ n, W n (s n) (r n))
-    refine Finset.sum_congr rfl fun r _ => ?_
-    simp [hs]
-  · rw [ite_eq_right hs]
-    exact Finset.sum_eq_zero fun r _ => ite_eq_right fun hc => hs hc.1
-
-end Fibres
+  simp_rw [ite_and, Finset.sum_ite_irrel, Finset.sum_const_zero, sum_invariant hw r1 r2]
+  exact sum_invariant hv s1 s2 _
 
 end Fibres
 

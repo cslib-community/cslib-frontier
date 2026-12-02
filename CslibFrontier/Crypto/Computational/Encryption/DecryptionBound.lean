@@ -35,12 +35,12 @@ are both fully readable. -/
 theorem exists_decryption_length_bound {Out : Type} {encOut : Out ↪ List Bool}
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
     {decrypt : ℕ → List Bool → List Bool → Option Out}
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
     (hdecrypt : ComputableInPolyTime (fun ⟨n, sk, ct⟩ => decrypt n sk ct)
-      (encPair encUnary (encPair encBits encBits)) (encOption encOut)) :
+      (encProd encUnary (encProd encBits encBits)) (encOption encOut)) :
     ∃ bound : ℕ → List Bool → ℕ,
       ComputableInPolyTime (fun p : ℕ × List Bool => bound p.1 p.2)
-        (encPair encUnary encBits) encUnary ∧
+        (encProd encUnary encBits) encUnary ∧
       ∀ n keys, keys ∈ (ProbComp.eval (keyGen n)).support →
         ∀ ct, (encOption encOut (decrypt n keys.2 ct)).length ≤ bound n ct := by
   obtain ⟨ck, dk, hlenKey⟩ := hkeyGen.length_le
@@ -53,7 +53,7 @@ theorem exists_decryption_length_bound {Out : Type} {encOut : Out ↪ List Bool}
   · intro n keys hkeys req
     have hk := hlenKey n keys hkeys
     have hd := hlenDec (n, keys.2, req)
-    simp only [length_encPair, encUnary_apply, List.length_replicate, encBits_apply] at hk hd
+    simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply] at hk hd
     exact hd.trans (Nat.mul_le_mul_left cd (Nat.pow_le_pow_left (by omega) dd))
 
 end Cslib.Crypto.Encryption

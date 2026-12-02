@@ -103,17 +103,17 @@ pair of the dimensions and the context, then the accumulator `acc` encoded by `e
 that pair, the dimension pair `(J, ℓ)` is framed, with `J` framed again before `ℓ`, and the context
 encoded by `encCtx` follows. -/
 abbrev encJetAccum {α : Type} (encCtx : α ↪ List Bool) : ((ℕ × ℕ) × α) × JetRows ↪ List Bool :=
-  encPair (encPair (encPair encUnary encUnary) encCtx) encIntTable
+  encProd (encProd (encProd encUnary encUnary) encCtx) encIntTable
 
 /-- Outputs `(w, Hs)` of one outer round: the framed weight `w` in binary, then the list `Hs` of
 group jets, the concatenation of the framed jets, each encoded by `encIntTable`. -/
 abbrev encRoundOutput : ℤ × List JetRows ↪ List Bool :=
-  encPair encIntBin (encList encIntTable)
+  encProd encIntBin (encList encIntTable)
 
 /-- Inputs `(ctx, (d, w))` of a group-product evaluator: the framed context encoded by `encCtx`,
 then the framed unary dimension `d`, then the local Boolean assignment `w` as its bits. -/
 abbrev encGroupProdInput {α : Type} (encCtx : α ↪ List Bool) : α × ℕ × List Bool ↪ List Bool :=
-  encPair encCtx (encPair encUnary encBits)
+  encProd encCtx (encProd encUnary encBits)
 
 /-! ### 1. `JetRows` ↔ `JetTable` bridge, `taylorOuterVJet`, node slicing, and `prodJet` -/
 
@@ -321,13 +321,13 @@ theorem rowEntry_extractCoordNodeJets_eq_taylor {J ℓ : ℕ} {K : Type*} [CommR
     (hnodeJets : ComputableInPolyTime nodeJets encIn (encList encIntTable)) :
     ComputableInPolyTime (fun x => extractCoordNodeJets (J x) (u x) (nodeJets x))
       encIn encIntTable := by
-  have h1 := ComputableInPolyTime.fst (encPair encIn encUnary) encUnary
+  have h1 := ComputableInPolyTime.fst (encProd encIn encUnary) encUnary
   have hget :=
     (ComputableInPolyTime.listGetD (encA := encIntTable) []).comp
       ((hnodeJets.comp h1.fst').prod h1.snd')
   exact computableInPolyTime_tabulateTable
     ((ComputableInPolyTime.length_list encIntTable).comp hnodeJets) hJ
-    (computableInPolyTime_rowEntry hget (.snd (encPair encIn encUnary) encUnary) (hu.comp h1.fst'))
+    (computableInPolyTime_rowEntry hget (.snd (encProd encIn encUnary) encUnary) (hu.comp h1.fst'))
 
 @[fun_prop] theorem computableInPolyTime_extractAllCoordNodeJets {α : Type} {encIn : α ↪ List Bool}
     {J ℓ : α → ℕ} {nodeJets : α → List JetRows}
@@ -579,13 +579,13 @@ theorem exists_natAbs_rowEntry_le_two_pow {ι γ : Type} {sz : ι → ℕ}
 theorem computableInO_snd_indexFold {ι β : Type} {encIn : ι ↪ List Bool}
     {encB : β ↪ List Bool} {count : ι → ℕ} {initial : ι → β} {body : ℕ × β → β}
     (cn : NativeCertificate count encIn encNat) (ci : NativeCertificate initial encIn encB)
-    (cb : NativeCertificate body (encPair encNat encB) encB)
+    (cb : NativeCertificate body (encProd encNat encB) encB)
     (hcn : cn.IsPolynomial) (hci : ci.IsPolynomial) (hcb : HasPolySpace cb)
     {B : ι → ℕ} (hB_pb : PolyBounded (fun x => (encIn x).length) B)
     (hB : ∀ x j, j ≤ count x → (encB (IndexFold.run body j (initial x)).2).length ≤ B x)
     (R P_cb : ι → ℕ) (hP_cb : PolyBounded (fun x => (encIn x).length) P_cb)
     (hR : ∀ x j, j ≤ count x →
-      (encPair encNat encB (IndexFold.run body j (initial x))).length ≤
+      (encProd encNat encB (IndexFold.run body j (initial x))).length ≤
         2 * (encNat (count x)).length + 1 + B x →
       cb.time (IndexFold.run body j (initial x)) ≤ R x + P_cb x) :
     ∃ P : ι → ℕ, PolyBounded (fun x => (encIn x).length) P ∧
@@ -603,7 +603,7 @@ theorem computableInO_snd_indexFold {ι β : Type} {encIn : ι ↪ List Bool}
     (fun x j hj => (hcs _).trans (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left
       (Nat.add_le_add_right (IndexFold.length_run_le body (initial x) hj (hB x j hj)) 1) ds))) hB
   let cLoop : NativeCertificate (fun x => IndexFold.run body (count x) (initial x))
-      encIn (encPair encNat encB) := ⟨_, _, hloop⟩
+      encIn (encProd encNat encB) := ⟨_, _, hloop⟩
   let P : ι → ℕ := fun x => cn.time x + cn.space x + (encIn x).length + ci.time x + ci.space x +
     2 * S_st x + 2 * (1 * ((encNat (count x)).length + 1) ^ 2) + P_cb x + Q x +
     2 * (encNat (count x)).length + 1
@@ -642,42 +642,42 @@ private theorem initJetStateCertificate_isPolynomial {J ℓ : ι → ℕ} {ctx :
 theorem prepareAccumEval_polyTime :
     ComputableInPolyTime
       (fun ((w, ((_, ctx), _)) : ω × (((ℕ × ℕ) × α) × JetRows)) => (ctx, w))
-      (encPair encΩ (encJetAccum encCtx)) (encPair encCtx encΩ) := by
+      (encProd encΩ (encJetAccum encCtx)) (encProd encCtx encΩ) := by
   exact (ComputableInPolyTime.snd encΩ (encJetAccum encCtx)).fst'.snd'.prod
     (.fst encΩ (encJetAccum encCtx))
 /-- Polynomial-time combinator predicate for encoded accumulator updates. -/
 abbrev CombPoly (combine : (ℕ × ℕ) → JetRows → ρ → JetRows) (encΡ : ρ ↪ List Bool) : Prop :=
   ComputableInPolyTime
     (fun (((dims, acc), y) : ((ℕ × ℕ) × JetRows) × ρ) => combine dims acc y)
-    (encPair encJetWithDims encΡ) encIntTable
+    (encProd encJetWithDims encΡ) encIntTable
 
 theorem applyAccumCombine_polyTime (combine : (ℕ × ℕ) → JetRows → ρ → JetRows)
     (hcomb : CombPoly combine encΡ) :
     ComputableInPolyTime
       (fun (((_, ((dims, _), acc)), y) : (ω × (((ℕ × ℕ) × α) × JetRows)) × ρ) =>
         combine dims acc y)
-      (encPair (encPair encΩ (encJetAccum encCtx)) encΡ) encIntTable := by
-  have h1 := (ComputableInPolyTime.fst (encPair encΩ (encJetAccum encCtx)) encΡ).snd'
+      (encProd (encProd encΩ (encJetAccum encCtx)) encΡ) encIntTable := by
+  have h1 := (ComputableInPolyTime.fst (encProd encΩ (encJetAccum encCtx)) encΡ).snd'
   exact hcomb.comp
-    ((h1.fst'.fst'.prod h1.snd').prod (.snd (encPair encΩ (encJetAccum encCtx)) encΡ))
+    ((h1.fst'.fst'.prod h1.snd').prod (.snd (encProd encΩ (encJetAccum encCtx)) encΡ))
 
 /-- Generic single-step `NativeCertificate` updating the `JetRows` accumulator component. -/
 noncomputable def accumStepBodyCertificate (combine : (ℕ × ℕ) → JetRows → ρ → JetRows)
     (hcomb : CombPoly combine encΡ) {cb_eval : α × ω → ρ}
-    (ceval : NativeCertificate cb_eval (encPair encCtx encΩ) encΡ) :
+    (ceval : NativeCertificate cb_eval (encProd encCtx encΩ) encΡ) :
     NativeCertificate
       (fun ((w, ((dims, ctx), acc)) : ω × (((ℕ × ℕ) × α) × JetRows)) =>
         ((dims, ctx), combine dims acc (cb_eval (ctx, w))))
-      (encPair encΩ (encJetAccum encCtx)) (encJetAccum encCtx) :=
+      (encProd encΩ (encJetAccum encCtx)) (encJetAccum encCtx) :=
   (NativeCertificate.linear
-    ((ComputableInO.fst (encPair (encPair encUnary encUnary) encCtx) encIntTable).comp_linear
+    ((ComputableInO.fst (encProd (encProd encUnary encUnary) encCtx) encIntTable).comp_linear
       (ComputableInO.snd encΩ (encJetAccum encCtx)))).prod
     ((NativeCertificate.ofPolyTime (applyAccumCombine_polyTime combine hcomb)).comp
       ((NativeCertificate.linear (ComputableInO.of_eq fun _ => rfl)).prod
         (ceval.comp (NativeCertificate.ofPolyTime prepareAccumEval_polyTime))))
 private theorem accumStepBodyCertificate_isPolynomial (combine : (ℕ × ℕ) → JetRows → ρ → JetRows)
     (hcomb : CombPoly combine encΡ) {cb_eval : α × ω → ρ}
-    {ceval : NativeCertificate cb_eval (encPair encCtx encΩ) encΡ} (hceval : ceval.IsPolynomial) :
+    {ceval : NativeCertificate cb_eval (encProd encCtx encΩ) encΡ} (hceval : ceval.IsPolynomial) :
     (accumStepBodyCertificate combine hcomb ceval).IsPolynomial :=
   NativeCertificate.prod_isPolynomial _ _ (NativeCertificate.linear_isPolynomial _)
     (NativeCertificate.comp_isPolynomial _ _ (NativeCertificate.ofPolyTime_isPolynomial _)
@@ -686,17 +686,17 @@ private theorem accumStepBodyCertificate_isPolynomial (combine : (ℕ × ℕ) �
           (NativeCertificate.ofPolyTime_isPolynomial _))))
 private theorem hasPolySpace_accumStepBodyCertificate (combine : (ℕ × ℕ) → JetRows → ρ → JetRows)
     (hcomb : CombPoly combine encΡ) {cb_eval : α × ω → ρ}
-    {ceval : NativeCertificate cb_eval (encPair encCtx encΩ) encΡ} (hceval : HasPolySpace ceval) :
+    {ceval : NativeCertificate cb_eval (encProd encCtx encΩ) encΡ} (hceval : HasPolySpace ceval) :
     HasPolySpace (accumStepBodyCertificate combine hcomb ceval) :=
   hasPolySpace_prod .self (hasPolySpace_comp (NativeCertificate.ofPolyTime_isPolynomial _).2
     (hasPolySpace_prod .self (hasPolySpace_comp hceval
       (NativeCertificate.ofPolyTime_isPolynomial _).2)))
 private theorem exists_accumStepBodyCertificate_time_le (combine : (ℕ × ℕ) → JetRows → ρ → JetRows)
     (hcomb : CombPoly combine encΡ) {cb_eval : α × ω → ρ}
-    {ceval : NativeCertificate cb_eval (encPair encCtx encΩ) encΡ} (hceval : HasPolySpace ceval) :
+    {ceval : NativeCertificate cb_eval (encProd encCtx encΩ) encΡ} (hceval : HasPolySpace ceval) :
     ∃ c_b d_b : ℕ, ∀ st : ω × (((ℕ × ℕ) × α) × JetRows),
       (accumStepBodyCertificate combine hcomb ceval).time st ≤ ceval.time (st.2.1.2, st.1) +
-        c_b * ((encPair encΩ (encJetAccum encCtx) st).length + 1) ^ d_b := by
+        c_b * ((encProd encΩ (encJetAccum encCtx) st).length + 1) ^ d_b := by
   let cPrep := NativeCertificate.ofPolyTime
     (prepareAccumEval_polyTime (encCtx := encCtx) (encΩ := encΩ))
   let cComb := NativeCertificate.ofPolyTime
@@ -708,8 +708,8 @@ private theorem exists_accumStepBodyCertificate_time_le (combine : (ℕ × ℕ) 
   have hcArg_sp : HasPolySpace
       ((NativeCertificate.linear (ComputableInO.of_eq fun _ => rfl)).prod (ceval.comp cPrep)) :=
     hasPolySpace_prod .self (hasPolySpace_comp hceval hcPrep.2)
-  have hover_pb : PolyBounded (fun st => (encPair encΩ (encJetAccum encCtx) st).length)
-      (fun st => 2 * (encPair encΩ (encJetAccum encCtx) st).length + cPrep.time st +
+  have hover_pb : PolyBounded (fun st => (encProd encΩ (encJetAccum encCtx) st).length)
+      (fun st => 2 * (encProd encΩ (encJetAccum encCtx) st).length + cPrep.time st +
         cComb.time (st, cb_eval (st.2.1.2, st.1))) :=
     (((PolyBounded.const 2).mul .self).add hcPrep.1).add
       (hcComb.1.comp (polyBounded_length_of_hasPolySpace hcArg_sp))
@@ -820,7 +820,7 @@ theorem toJetTable_prodJet_streamGroupJetSum {J ℓ r : ℕ} (d : Fin r → ℕ)
 
 theorem combineGroupAdd_polyTime : ComputableInPolyTime
     (fun ((((J, ℓ), acc), y) : ((ℕ × ℕ) × JetRows) × JetRows) => addJet J ℓ acc y)
-    (encPair encJetWithDims encIntTable) encIntTable := addJet_polytime
+    (encProd encJetWithDims encIntTable) encIntTable := addJet_polytime
 
 /-- Single-step `BooleanFold` body certificate for `streamGroupJetSum`. -/
 noncomputable abbrev groupSumBodyCertificate {evalGroupProd : α × (ℕ × List Bool) → JetRows}
@@ -851,7 +851,7 @@ private theorem groupJetSum_run_inO {J ℓ d : ι → ℕ} {ctx : ι → α}
     (hR : ∀ x j, j ≤ 2 ^ d x → (BooleanFold.visitCertificate (groupSumBodyCertificate cprod)).time
       (BooleanFold.runPrefix (groupSumBody evalGroupProd) (d x) j
         (((J x, ℓ x), ctx x), zeroJet (J x) (ℓ x))) ≤
-      R x + ct * ((encPair encNat (encPair encUnary (encJetAccum encCtx))
+      R x + ct * ((encProd encNat (encProd encUnary (encJetAccum encCtx))
         (BooleanFold.runPrefix (groupSumBody evalGroupProd) (d x) j
           (((J x, ℓ x), ctx x), zeroJet (J x) (ℓ x)))).length + 1) ^ dt) :
     ∃ P : ι → ℕ, PolyBounded (fun x => (encIn x).length) P ∧
@@ -867,7 +867,7 @@ private theorem groupJetSum_run_inO {J ℓ d : ι → ℕ} {ctx : ι → α}
     (10 * d x + 8 * J x + 0) + (4 * ℓ x + 2 * (encCtx (ctx x)).length + 8) + B_acc x
   have hBinner_pb : PolyBounded (fun x => (encIn x).length) B_inner :=
     ((pb_aff 10 8 0 hd_pb hJ_pb).add (pb_aff 4 2 8 hℓ_pb hctx_pb)).add hBacc_pb
-  have hB : ∀ x j, j ≤ 2 ^ d x → (encPair encUnary (encJetAccum encCtx)
+  have hB : ∀ x j, j ≤ 2 ^ d x → (encProd encUnary (encJetAccum encCtx)
       (BooleanFold.runPrefix (groupSumBody evalGroupProd) (d x) j
         (((J x, ℓ x), ctx x), zeroJet (J x) (ℓ x))).2).length ≤ B_inner x := fun x j hj => by
     have hacc_len :
@@ -876,7 +876,7 @@ private theorem groupJetSum_run_inO {J ℓ d : ι → ℕ} {ctx : ι → α}
       have h := length_encJetRows_streamGroupJetSumPrefix_le evalGroupProd
         (J := J x) (ℓ := ℓ x) (M_group := 2 ^ M_bits x) (ctx x) hj fun word hw j' _ u' _ =>
           hM_le x (ctx x, (d x, word)) (by
-            simp only [length_encPair, encUnary_apply, List.length_replicate, encBits_apply, hw]
+            simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply, hw]
             omega) j' u'
       rwa [Nat.size_pow] at h
     have hw := BooleanFold.prefix_width (groupSumBody evalGroupProd) (d x) j
@@ -889,7 +889,7 @@ private theorem groupJetSum_run_inO {J ℓ d : ι → ℕ} {ctx : ι → α}
           streamGroupJetSumPrefix evalGroupProd (J x) (ℓ x) (d x) j (ctx x))) :=
       Prod.ext hw (Prod.ext hf rfl)
     rw [hpair]; dsimp only [B_inner, B_acc] at hacc_len ⊢
-    simp only [length_encPair, encUnary_apply, List.length_replicate]; omega
+    simp only [length_encProd, encUnary_apply, List.length_replicate]; omega
   have hcd := NativeCertificate.ofPolyTime_isPolynomial hd
   have hclk_poly := NativeCertificate.comp_isPolynomial BooleanFold.clock (.ofPolyTime hd)
     ⟨.self, .self⟩ hcd
@@ -1072,7 +1072,7 @@ theorem combineOuterRound_polyTime :
     ComputableInPolyTime
       (fun ((((J, ℓ), acc), wy) : ((ℕ × ℕ) × JetRows) × (ℤ × List JetRows)) =>
         combineOuterRound J ℓ acc wy)
-      (encPair encJetWithDims encRoundOutput) encIntTable := by
+      (encProd encJetWithDims encRoundOutput) encIntTable := by
   have h1 := ComputableInPolyTime.fst encJetWithDims encRoundOutput
   have h2 := ComputableInPolyTime.snd encJetWithDims encRoundOutput
   exact computableInPolyTime_addJet h1.fst'.fst' h1.fst'.snd' h1.snd'
@@ -1080,9 +1080,9 @@ theorem combineOuterRound_polyTime :
 
 /-- Single-step `IndexFold` body certificate for `streamOuterJetAccum`. -/
 noncomputable abbrev outerAccumBodyCertificate {evalRound : α × ℕ → ℤ × List JetRows}
-    (cround : NativeCertificate evalRound (encPair encCtx encNat) encRoundOutput) :
+    (cround : NativeCertificate evalRound (encProd encCtx encNat) encRoundOutput) :
     NativeCertificate (outerAccumBody evalRound)
-      (encPair encNat (encJetAccum encCtx)) (encJetAccum encCtx) :=
+      (encProd encNat (encJetAccum encCtx)) (encJetAccum encCtx) :=
   accumStepBodyCertificate (ρ := ℤ × List JetRows)
     (fun p acc wy => combineOuterRound p.1 p.2 acc wy) combineOuterRound_polyTime cround
 
@@ -1091,7 +1091,7 @@ noncomputable def outerJetAccumCertificate {J ℓ T_rounds : ι → ℕ} {ctx : 
     {evalRound : α × ℕ → ℤ × List JetRows}
     (cJ : NativeCertificate J encIn encUnary) (cℓ : NativeCertificate ℓ encIn encUnary)
     (cT : NativeCertificate T_rounds encIn encNat) (cctx : NativeCertificate ctx encIn encCtx)
-    (cround : NativeCertificate evalRound (encPair encCtx encNat) encRoundOutput) :
+    (cround : NativeCertificate evalRound (encProd encCtx encNat) encRoundOutput) :
     NativeCertificate (fun x => streamOuterJetAccum evalRound (J x) (ℓ x) (T_rounds x) (ctx x))
       encIn encIntTable :=
   NativeCertificate.snd (NativeCertificate.snd
@@ -1104,17 +1104,17 @@ theorem computableInO_outerJetAccumCertificate {J ℓ T_rounds : ι → ℕ} {ct
     {evalRound : α × ℕ → ℤ × List JetRows}
     (cJ : NativeCertificate J encIn encUnary) (cℓ : NativeCertificate ℓ encIn encUnary)
     (cT : NativeCertificate T_rounds encIn encNat) (cctx : NativeCertificate ctx encIn encCtx)
-    (cround : NativeCertificate evalRound (encPair encCtx encNat) encRoundOutput)
+    (cround : NativeCertificate evalRound (encProd encCtx encNat) encRoundOutput)
     (hcJ : cJ.IsPolynomial) (hcℓ : cℓ.IsPolynomial)
     (hcT : cT.IsPolynomial) (hcctx : cctx.IsPolynomial)
-    (hcround_space : PolyBounded (fun q => (encPair encCtx encNat q).length) cround.space)
+    (hcround_space : PolyBounded (fun q => (encProd encCtx encNat q).length) cround.space)
     (R_round : ι → ℕ)
     (hR : ∀ x idx, idx ≤ T_rounds x → cround.time (ctx x, idx) ≤ R_round x) :
     ∃ P : ι → ℕ, PolyBounded (fun x => (encIn x).length) P ∧
       ComputableInO (fun x => streamOuterJetAccum evalRound (J x) (ℓ x) (T_rounds x) (ctx x))
         encIn encIntTable (fun x => (T_rounds x + 1) * (R_round x + P x)) P := by
-  have h1 := ComputableInPolyTime.fst (encPair encUnary encUnary) encRoundOutput
-  have h2 := ComputableInPolyTime.snd (encPair encUnary encUnary) encRoundOutput
+  have h1 := ComputableInPolyTime.fst (encProd encUnary encUnary) encRoundOutput
+  have h2 := ComputableInPolyTime.snd (encProd encUnary encUnary) encRoundOutput
   have hwp_pt := computableInPolyTime_weightedProdJet h1.fst' h1.snd' h2.fst' h2.snd'
   have hJ_pb := (cJ.polyTime hcJ).polyBounded; have hℓ_pb := (cℓ.polyTime hcℓ).polyBounded
   have hT_pb := (cT.polyTime hcT).polyBounded_length
@@ -1143,13 +1143,13 @@ theorem computableInO_outerJetAccumCertificate {J ℓ T_rounds : ι → ℕ} {ct
         have h := length_encJetRows_streamOuterJetAccumPrefix_le evalRound
           (J := J x) (ℓ := ℓ x) (M_prod := 2 ^ M_bits x) (ctx x) hj fun idx hlt j' _ u' _ =>
             hM_le x ((J x, ℓ x), evalRound (ctx x, idx)) (by
-              have hrin : (encPair encCtx encNat (ctx x, idx)).length ≤ inRoundLen x := by
+              have hrin : (encProd encCtx encNat (ctx x, idx)).length ≤ inRoundLen x := by
                 have := length_encNat_mono hlt.le
-                simp only [inRoundLen, length_encPair]; omega
+                simp only [inRoundLen, length_encProd]; omega
               have hr := (hout_le (ctx x, idx)).trans
                 (Nat.mul_le_mul_left co (Nat.pow_le_pow_left (Nat.add_le_add_right hrin 1) do_))
               dsimp only [inRoundLen, R_out] at hr ⊢
-              simp only [length_encPair, encUnary_apply, List.length_replicate] at hr ⊢
+              simp only [length_encProd, encUnary_apply, List.length_replicate] at hr ⊢
               omega) j' u'
         rwa [Nat.size_pow] at h
       have hf := congrArg Prod.fst
@@ -1158,7 +1158,7 @@ theorem computableInO_outerJetAccumCertificate {J ℓ T_rounds : ι → ℕ} {ct
           (((J x, ℓ x), ctx x), streamOuterJetAccumPrefix evalRound (J x) (ℓ x) j (ctx x)) :=
         Prod.ext hf rfl
       rw [hpar]; dsimp only [B_state, B_acc] at hacc_len ⊢
-      simp only [length_encPair, encUnary_apply, List.length_replicate]; omega
+      simp only [length_encProd, encUnary_apply, List.length_replicate]; omega
   let S_st : ι → ℕ := fun x => 2 * (encNat (T_rounds x)).length + 1 + B_state x
   have hSst_pb := (((PolyBounded.const 2).mul hT_pb).add (.const 1)).add hBstate_pb
   obtain ⟨c_b, d_b, hbody_t⟩ := exists_accumStepBodyCertificate_time_le
@@ -1184,7 +1184,7 @@ theorem computableInO_streamOuterJetAccum {J ℓ T_rounds : ι → ℕ} {ctx : �
     {evalRound : α × ℕ → ℤ × List JetRows}
     (hJ : ComputableInPolyTime J encIn encUnary) (hℓ : ComputableInPolyTime ℓ encIn encUnary)
     (hT : ComputableInPolyTime T_rounds encIn encNat) (hctx : ComputableInPolyTime ctx encIn encCtx)
-    (hround : ComputableInPolyTime evalRound (encPair encCtx encNat) encRoundOutput) :
+    (hround : ComputableInPolyTime evalRound (encProd encCtx encNat) encRoundOutput) :
     ∃ P : ι → ℕ, PolyBounded (fun x => (encIn x).length) P ∧
       ComputableInO (fun x => streamOuterJetAccum evalRound (J x) (ℓ x) (T_rounds x) (ctx x))
         encIn encIntTable (fun x => (T_rounds x + 1) * P x) P := by
@@ -1200,9 +1200,9 @@ theorem computableInO_streamOuterJetAccum {J ℓ T_rounds : ι → ℕ} {ctx : �
     (NativeCertificate.ofPolyTime_isPolynomial hJ) (NativeCertificate.ofPolyTime_isPolynomial hℓ)
     (NativeCertificate.ofPolyTime_isPolynomial hT) (NativeCertificate.ofPolyTime_isPolynomial hctx)
     hcround.2 R_round fun x idx hidx => by
-      have hrin : (encPair encCtx encNat (ctx x, idx)).length ≤ inRoundLen x := by
+      have hrin : (encProd encCtx encNat (ctx x, idx)).length ≤ inRoundLen x := by
         have := length_encNat_mono hidx
-        simp only [inRoundLen, length_encPair]; omega
+        simp only [inRoundLen, length_encProd]; omega
       exact (ht_le (ctx x, idx)).trans
         (Nat.mul_le_mul_left ct (Nat.pow_le_pow_left (Nat.add_le_add_right hrin 1) dt))
   exact ⟨fun x => R_round x + P x, hR_pb.add hP_pb,
@@ -1214,7 +1214,7 @@ computable in polynomial space. -/
     {evalRound : α × ℕ → ℤ × List JetRows}
     (hJ : ComputableInPolyTime J encIn encUnary) (hℓ : ComputableInPolyTime ℓ encIn encUnary)
     (hT : ComputableInPolyTime T_rounds encIn encNat) (hctx : ComputableInPolyTime ctx encIn encCtx)
-    (hround : ComputableInPolySpace evalRound (encPair encCtx encNat) encRoundOutput) :
+    (hround : ComputableInPolySpace evalRound (encProd encCtx encNat) encRoundOutput) :
     ComputableInPolySpace (fun x => streamOuterJetAccum evalRound (J x) (ℓ x) (T_rounds x) (ctx x))
       encIn encIntTable := by
   obtain ⟨cround, hcround_space⟩ := exists_cert_of_polySpace hround

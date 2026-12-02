@@ -204,7 +204,7 @@ theorem eval_gmwSeqInteract (generator : List Bool → List Bool) (s m : ℕ) (�
 
 /-- Encode the multi-session prover state `(inRound2, coinsList)`. -/
 abbrev encSeqState : (Bool × List ProverCoins) ↪ List Bool :=
-  encPair encBool (encList encProverCoins)
+  encProd encBool (encList encProverCoins)
 
 private theorem computableInPolyTime_seqStep {α : Type} {input : α ↪ List Bool}
     {generator : List Bool → List Bool} {s m : α → ℕ} {φ : α → CNF ℕ}
@@ -218,7 +218,7 @@ private theorem computableInPolyTime_seqStep {α : Type} {input : α ↪ List Bo
     ComputableInPolyTime
       (fun a => seqStep (honestReply1 generator (m a) (φ a)) (honestReply2 (s a) (φ a))
         (q a) (st a))
-      input (encPair encBits encSeqState) := by
+      input (encProd encBits encSeqState) := by
   have heq : (fun a => seqStep (honestReply1 generator (m a) (φ a)) (honestReply2 (s a) (φ a))
         (q a) (st a)) =
       (fun a =>
@@ -251,10 +251,10 @@ theorem isPPTOn_runSeq_honest {α Caller : Type} {enc : α ↪ List Bool}
     (hz : ComputableInPolyTime z input encBits)
     (hφ : ComputableInPolyTime φ input encCNF)
     (hcoins : ComputableInPolyTime coinsList input (encList encProverCoins)) :
-    IsPPTOn input (encPair encBits encSeqState)
+    IsPPTOn input (encProd encBits encSeqState)
       (fun c => runSeq generator (s c) (m c) (φ c)
         (Vstar (n c) (a c) (z c)) (false, coinsList c)) := by
-  let encStepMid := encPair (encPair (encFinEnum Unit) encBits) encSeqState
+  let encStepMid := encProd (encProd (encFinEnum Unit) encBits) encSeqState
   have hc := ComputableInPolyTime.fst input encStepMid
   have hrest := ComputableInPolyTime.snd input encStepMid
   have hstep := computableInPolyTime_seqStep hg (hs.comp' hc) (hm.comp' hc) (hφ.comp' hc)
@@ -276,7 +276,7 @@ theorem isPPTOn_runSeq_honest {α Caller : Type} {enc : α ↪ List Bool}
   · cases hround : state.1
     · simp [seqStep, hlist, hround, encSeqState]
     · have hsub := length_encList_sublist encProverCoins (List.sublist_cons_self coins rest)
-      simp only [seqStep, hlist, hround, ↓reduceIte, encSeqState, length_encPair, hbool_len,
+      simp only [seqStep, hlist, hround, ↓reduceIte, encSeqState, length_encProd, hbool_len,
         Nat.add_zero]
       exact ⟨trivial, by omega⟩
 
@@ -293,11 +293,11 @@ theorem isPPTOn_gmwSeqInteract {α : Type} {enc : α ↪ List Bool}
       (fun (n, a, w, z) =>
         gmwSeqInteract generator (n + 7) (length (n + 7)) (f a) w (k n)
           (Vstar n a z)) := by
-  let input := encPair encUnary (encPair enc (encPair encBits encBits))
+  let input := encProd encUnary (encProd enc (encProd encBits encBits))
   have hlength := PRG.polyTime_length hg hlen
-  have hn := ComputableInPolyTime.fst encUnary (encPair enc (encPair encBits encBits))
+  have hn := ComputableInPolyTime.fst encUnary (encProd enc (encProd encBits encBits))
   have hs := hn.unary_add' (.const 7)
-  have hrest := ComputableInPolyTime.snd encUnary (encPair enc (encPair encBits encBits))
+  have hrest := ComputableInPolyTime.snd encUnary (encProd enc (encProd encBits encBits))
   have hp1 := ComputableInPolyTime.fst input (encList encProverCoins)
   have hs1 := hp1.fst'.unary_add' (.const 7)
   simpa only [gmwSeqInteract, bind_pure_comp] using
@@ -339,7 +339,7 @@ theorem isOraclePPTOn_gmwSeqVerifier {α : Type} {enc : α ↪ List Bool}
     (hlen : ∀ s, (generator s).length = length s.length)
     (hf : ComputableInPolyTime f enc encCNF)
     (hk : ComputableInPolyTime k encUnary encUnary) :
-    IsOraclePPTOn (encPair encUnary enc) encBool
+    IsOraclePPTOn (encProd encUnary enc) encBool
       (fun p : ℕ × α => gmwSeqVerifier generator length f k p.1 p.2) := by
   dsimp only [gmwSeqVerifier]
   exact (isOraclePPTOn_replicate_bool (isOraclePPTOn_gmwVerifier (enc := enc) hg hlen hf)
@@ -586,21 +586,21 @@ theorem spaceBound_of_encFiniteConfig {k : ℕ} {Control : Type} [Finite Control
         (encL := encList (encOption encBool)) t.toList
     have hL := hstack tape.left
     have hR := hstack tape.right
-    simp only [Cslib.Turing.BiTape.spaceUsed, encBiTape_apply, length_encPair]; omega
+    simp only [Cslib.Turing.BiTape.spaceUsed, encBiTape_apply, length_encProd]; omega
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · simp only [encFiniteConfig_apply, encFiniteCfg_apply, length_encPair, encBits_apply]; omega
+  · simp only [encFiniteConfig_apply, encFiniteCfg_apply, length_encProd, encBits_apply]; omega
   · intro tape
     have h1 := htape (cfg.tapes.workTapes tape)
     have h2 := length_le_encPi (encBiTape encBool) cfg.tapes.workTapes tape
-    simp only [encFiniteConfig_apply, encFiniteCfg_apply, length_encPair]; omega
-  · simp only [encFiniteConfig_apply, encFiniteCfg_apply, length_encPair, encBits_apply]; omega
+    simp only [encFiniteConfig_apply, encFiniteCfg_apply, length_encProd]; omega
+  · simp only [encFiniteConfig_apply, encFiniteCfg_apply, length_encProd, encBits_apply]; omega
   · intro channel
-    have h1 := length_le_encPi (encPair encBits (encBiTape encBool)) cfg.channels channel
-    simp only [encFiniteConfig_apply, length_encPair, encBits_apply] at h1 ⊢; omega
+    have h1 := length_le_encPi (encProd encBits (encBiTape encBool)) cfg.channels channel
+    simp only [encFiniteConfig_apply, length_encProd, encBits_apply] at h1 ⊢; omega
   · intro channel
     have h1 := htape (cfg.channels channel).2
-    have h2 := length_le_encPi (encPair encBits (encBiTape encBool)) cfg.channels channel
-    simp only [encFiniteConfig_apply, length_encPair] at h2 ⊢; omega
+    have h2 := length_le_encPi (encProd encBits (encBiTape encBool)) cfg.channels channel
+    simp only [encFiniteConfig_apply, length_encProd] at h2 ⊢; omega
 
 /-- One step of `oneSessionStep` preserves the countdown and `FiniteConfig.SpaceBound`. -/
 theorem mem_support_oneSessionStep {k : ℕ} {Control : Type}
@@ -643,17 +643,17 @@ budget `rem`, the remaining query budget `q`, then the machine's finite configur
 `encFiniteConfig`. Both budgets are framed. -/
 noncomputable abbrev encBudgetedConfig {k : ℕ} {Control : Type} [Finite Control] :
     ℕ × ℕ × FiniteConfig k Bool Control Unit ↪ List Bool :=
-  encPair encUnary (encPair encUnary encFiniteConfig)
+  encProd encUnary (encProd encUnary encFiniteConfig)
 
 /-- `oneSessionStep` is uniform strict oracle PPT. -/
 theorem isOraclePPTOn_oneSessionStep {k : ℕ} {Control : Type} [Finite Control]
     (machine : _root_.Turing.MultiTapePTM k Bool Control Unit) :
     IsOraclePPTOn
-      (encPair encUnary encBudgetedConfig)
+      (encProd encUnary encBudgetedConfig)
       encBudgetedConfig
       (fun p => oneSessionStep machine p.1 p.2) := by
   have hhandler : IsOraclePPTOn (encHandlerCall encUnary (encFinEnum Unit) encUnary)
-      (encPair encBits encUnary)
+      (encProd encBits encUnary)
       (fun ⟨limit, req, q⟩ => sessionQueryHandler limit req q) := by
     change IsOraclePPTOn _ _ (fun p : ℕ × (Unit × List Bool) × ℕ =>
       (fun ans => (ans, p.2.2 - 1)) <$> (List.take p.1 <$> ProbOracleComp.query ((), p.2.1.2)))
@@ -665,12 +665,12 @@ theorem isOraclePPTOn_oneSessionStep {k : ℕ} {Control : Type} [Finite Control]
 theorem isOraclePPTOn_sessionStep {k : ℕ} {Control : Type} [Finite Control]
     (machine : _root_.Turing.MultiTapePTM k Bool Control Unit) :
     IsOraclePPTOn
-      (encPair encUnary encBudgetedConfig)
-      (encPair encUnary encFiniteConfig)
+      (encProd encUnary encBudgetedConfig)
+      (encProd encUnary encFiniteConfig)
       (fun p => sessionStep machine p.1 p.2.1 p.2.2.1 p.2.2.2) := by
   let encCfg := encFiniteConfig (k := k) (State := Control) (Oracle := Unit)
-  let encSt := encPair encUnary (encPair encUnary encCfg)
-  let encIn := encPair encUnary encSt
+  let encSt := encProd encUnary (encProd encUnary encCfg)
+  let encIn := encProd encUnary encSt
   obtain ⟨cf, hcf⟩ := length_encFiniteConfig_le (k := k) (State := Control) (Oracle := Unit)
   let L₀ (a : ℕ × ℕ × ℕ × FiniteConfig k Bool Control Unit) : ℕ := (encCfg a.2.2.2).length
   let T₀ (a : ℕ × ℕ × ℕ × FiniteConfig k Bool Control Unit) : ℕ := L₀ a + a.2.1
@@ -700,16 +700,16 @@ theorem isOraclePPTOn_sessionStep {k : ℕ} {Control : Type} [Finite Control]
       intro a i st _ ⟨h1, h2, h3⟩
       have hcf' : (encFiniteConfig st.2.2).length ≤ cf * (2 * ((encIn a).length + 1)) :=
         (hcf (L₀ a) (T₀ a - st.1) a.1 st.2.2 h3).trans (Nat.mul_le_mul_left cf (by
-          simp only [encIn, encSt, L₀, T₀, length_encPair, encUnary_apply, List.length_replicate]
+          simp only [encIn, encSt, L₀, T₀, length_encProd, encUnary_apply, List.length_replicate]
           omega))
       have hmul : (4 * cf + 6) * ((encIn a).length + 1) =
           2 * (cf * (2 * ((encIn a).length + 1))) + 6 * ((encIn a).length + 1) := by ring
-      simp only [encIn, encSt, encCfg, length_encPair, encUnary_apply,
+      simp only [encIn, encSt, encCfg, length_encProd, encUnary_apply,
         List.length_replicate] at hcf' hmul ⊢
       omega)).1
-  exact hiter.map (output := encPair encUnary encCfg)
-    ((ComputableInPolyTime.fst encUnary (encPair encUnary encCfg)).prod
-      ((ComputableInPolyTime.snd encUnary (encPair encUnary encCfg)).snd'))
+  exact hiter.map (output := encProd encUnary encCfg)
+    ((ComputableInPolyTime.fst encUnary (encProd encUnary encCfg)).prod
+      ((ComputableInPolyTime.snd encUnary (encProd encUnary encCfg)).snd'))
 
 /-- Every state reachable by `sessionStep` preserves the countdown and `FiniteConfig.SpaceBound`. -/
 theorem mem_support_sessionStep {k : ℕ} {Control : Type}
@@ -758,7 +758,7 @@ noncomputable def finishSessionRun {k : ℕ} {Control : Type}
 /-- `finishSessionRun` is uniform strict PPT. -/
 theorem isPPTOn_finishSessionRun {k : ℕ} {Control : Type} [Finite Control]
     (machine : _root_.Turing.MultiTapePTM k Bool Control Unit) :
-    IsPPTOn (encPair encUnary (encPair encUnary encFiniteConfig)) encBits
+    IsPPTOn (encProd encUnary (encProd encUnary encFiniteConfig)) encBits
       (fun p => finishSessionRun machine p.1 p.2) := by
   have := isOraclePPTOn_sessionStep machine
   exact IsOraclePPTOn.isPPTOn_runEmptyOracle (by ppt)

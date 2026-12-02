@@ -282,7 +282,7 @@ attribute [local fun_prop] computableInPolyTime_wordParity computableInPolyTime_
 theorem isPPT_parityWordToDEMAdversary {msgLen : ℕ → ℕ}
     (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
     {A : ℕ → List Bool → ProbComp Bool}
-    (hA : IsPPTOn (encPair encUnary encBits) encBool (fun ⟨n, ct⟩ => A n ct)) :
+    (hA : IsPPTOn (encProd encUnary encBits) encBool (fun ⟨n, ct⟩ => A n ct)) :
     AdversaryOf.IsPPT encBits (parityWordToDEMAdversary msgLen A) := by
   refine ⟨?_, ?_⟩ <;>
   · dsimp only [parityWordToDEMAdversary, parityReduction]
@@ -349,7 +349,7 @@ theorem DEMOneTimeKeyINDCPAOn.negligible_parityWordAdvantage {msgLen keyLen : �
     (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
     (hpos : ∀ n, 1 ≤ msgLen n)
     {A : ℕ → List Bool → ProbComp Bool}
-    (hA : IsPPTOn (encPair encUnary encBits) encBool (fun ⟨n, ct⟩ => A n ct)) :
+    (hA : IsPPTOn (encProd encUnary encBits) encBool (fun ⟨n, ct⟩ => A n ct)) :
     Negligible (parityWordAdvantage msgLen keyLen encryptSym A) := by
   refine ((hsec _ (isPPT_parityWordToDEMAdversary hmsgLen hA)).const_mul (1 / 2 : ℝ≥0)).congr
     fun n => ?_

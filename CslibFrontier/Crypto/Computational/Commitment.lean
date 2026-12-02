@@ -242,10 +242,10 @@ inputs (charging for the auxiliary input `aux` in `choose` and for the saved `st
 structure CommitmentReceiver.IsPPT (receiver : CommitmentReceiver) : Prop where
   /-- The first stage is a strict PPT family from `(n, aux)` to `((r, (b₀, b₁)), state)`. -/
   choose :
-    Probability.IsPPT (encPair (encPair encBits (encPair encBool encBool)) encBits) receiver.choose
+    Probability.IsPPT (encProd (encProd encBits (encProd encBool encBool)) encBits) receiver.choose
   /-- The second stage is strict PPT on `(n, state, c)`. -/
   guess :
-    IsPPTOn (encPair encUnary (encPair encBits encBits)) encBool
+    IsPPTOn (encProd encUnary (encProd encBits encBits)) encBool
       (fun ⟨n, state, c⟩ => receiver.guess n state c)
 
 /-- The two-stage commitment-hiding experiment against a stateful receiver `receiver` with
@@ -263,9 +263,9 @@ noncomputable def commitmentHidingGame (commit : List Bool → Bool → List Boo
 
 /-- Opening `(b, seed)` of a bit commitment: the committed bit `b`, then the commitment seed as a
 bit word. The bit is framed. A committer takes it after the receiver string `r`, as
-`encPair encBits encBitOpening`, and a verifier after `(1ⁿ, r, c)`. -/
+`encProd encBits encBitOpening`, and a verifier after `(1ⁿ, r, c)`. -/
 abbrev encBitOpening : Bool × List Bool ↪ List Bool :=
-  encPair encBool encBits
+  encProd encBool encBits
 
 /-- The commitment-hiding experiment runs in strict PPT on `(n, aux, bit)` whenever `commit` is
 computable in plain polynomial time and `receiver` is strict PPT. -/
@@ -273,21 +273,21 @@ theorem isPPTOn_commitmentHidingGame {commit : List Bool → Bool → List Bool 
     {receiver : CommitmentReceiver}
     (hcommit : ComputableInPolyTime
       (fun ⟨r, b, seed⟩ => commit r b seed)
-      (encPair encBits encBitOpening) encBits)
+      (encProd encBits encBitOpening) encBits)
     (hR : receiver.IsPPT) :
-    IsPPTOn (encPair encUnary (encPair encBits encBool)) encBool
+    IsPPTOn (encProd encUnary (encProd encBits encBool)) encBool
       (fun ⟨n, aux, bit⟩ => commitmentHidingGame commit receiver aux bit n) := by
-  let E0 := encPair encUnary (encPair encBits encBool)
-  let EChoice := encPair (encPair encBits (encPair encBool encBool)) encBits
-  let hn0 := ComputableInPolyTime.fst encUnary (encPair encBits encBool)
-  let hp2 := ComputableInPolyTime.fst (encPair E0 EChoice) encBits
+  let E0 := encProd encUnary (encProd encBits encBool)
+  let EChoice := encProd (encProd encBits (encProd encBool encBool)) encBits
+  let hn0 := ComputableInPolyTime.fst encUnary (encProd encBits encBool)
+  let hp2 := ComputableInPolyTime.fst (encProd E0 EChoice) encBits
   exact (IsPPTOn.preprocess hR.choose
-      (hn0.prod (ComputableInPolyTime.snd encUnary (encPair encBits encBool)).fst')).bind_with
+      (hn0.prod (ComputableInPolyTime.snd encUnary (encProd encBits encBool)).fst')).bind_with
     ((hn0.comp' (ComputableInPolyTime.fst E0 EChoice)).sampleList.bind_with
       (IsPPTOn.preprocess hR.guess (hp2.fst'.fst'.prod (hp2.snd'.snd'.prod
         (hcommit.comp' (hp2.snd'.fst'.fst'.prod
           ((hp2.fst'.snd'.snd'.ite hp2.snd'.fst'.snd'.snd' hp2.snd'.fst'.snd'.fst').prod
-            (ComputableInPolyTime.snd (encPair E0 EChoice) encBits))))))))
+            (ComputableInPolyTime.snd (encProd E0 EChoice) encBits))))))))
 
 /-- For any fixed challenge selector `bit`, the commitment-hiding experiment is a strict PPT
 indexed family on `(n, aux)`. -/
@@ -295,7 +295,7 @@ theorem isPPT_commitmentHidingGame {commit : List Bool → Bool → List Bool �
     {receiver : CommitmentReceiver}
     (hcommit : ComputableInPolyTime
       (fun ⟨r, b, seed⟩ => commit r b seed)
-      (encPair encBits encBitOpening) encBits)
+      (encProd encBits encBitOpening) encBits)
     (hR : receiver.IsPPT) (bit : Bool) :
     IsPPT encBool (fun n aux => commitmentHidingGame commit receiver aux bit n) :=
   (isPPTOn_commitmentHidingGame hcommit hR).preprocess
@@ -308,7 +308,7 @@ theorem isPPTOn_commitmentHidingGame_aux {commit : List Bool → Bool → List B
     {receiver : CommitmentReceiver} {aux : ℕ → List Bool}
     (hcommit : ComputableInPolyTime
       (fun ⟨r, b, seed⟩ => commit r b seed)
-      (encPair encBits encBitOpening) encBits)
+      (encProd encBits encBitOpening) encBits)
     (hR : receiver.IsPPT)
     (haux : ComputableInPolyTime aux encUnary encBits) (bit : Bool) :
     IsPPTOn encUnary encBool (fun n => commitmentHidingGame commit receiver (aux n) bit n) :=
@@ -417,8 +417,8 @@ theorem CommitmentReceiver.isPPT_ofDeterministic {r : ℕ → List Bool} {b₀ b
     (CommitmentReceiver.ofDeterministic r b₀ b₁ D).IsPPT :=
   let hn := ComputableInPolyTime.fst encUnary encBits
   ⟨(((hr.comp' hn).prod ((hb₀.comp' hn).prod (hb₁.comp' hn))).prod (.const [])).isPPTOn,
-    IsPPTOn.preprocess hD ((ComputableInPolyTime.fst encUnary (encPair encBits encBits)).prod
-      (ComputableInPolyTime.snd encUnary (encPair encBits encBits)).snd')⟩
+    IsPPTOn.preprocess hD ((ComputableInPolyTime.fst encUnary (encProd encBits encBits)).prod
+      (ComputableInPolyTime.snd encUnary (encProd encBits encBits)).snd')⟩
 
 @[simp] theorem eval_commitmentHidingGame_ofDeterministic
     (commit : List Bool → Bool → List Bool → List Bool)
@@ -479,7 +479,7 @@ noncomputable def naorReceiverDistinguisher (receiver : CommitmentReceiver) (bit
 theorem isPPTOn_naorReceiverDistinguisher {receiver : CommitmentReceiver}
     (hR : receiver.IsPPT) (bit : Bool) :
     IsPPTOn encAdvisedInput encBool (naorReceiverDistinguisher receiver bit) := by
-  let EChoice := encPair (encPair encBits (encPair encBool encBool)) encBits
+  let EChoice := encProd (encProd encBits (encProd encBool encBool)) encBits
   let hp1 := ComputableInPolyTime.fst encAdvisedInput EChoice
   let hchoice1 := ComputableInPolyTime.snd encAdvisedInput EChoice
   have harg := hp1.fst'.fst'.prod (hchoice1.snd'.prod
@@ -488,7 +488,7 @@ theorem isPPTOn_naorReceiverDistinguisher {receiver : CommitmentReceiver}
         hchoice1.fst'.snd'.snd' hchoice1.fst'.snd'.fst')
       hp1.snd'))
   exact (IsPPTOn.preprocess hR.choose
-      (ComputableInPolyTime.fst (encPair encUnary encBits) encBits)).bind_with
+      (ComputableInPolyTime.fst (encProd encUnary encBits) encBits)).bind_with
     (IsPPTOn.preprocess hR.guess harg)
 
 /-- Specializing `naorReceiverDistinguisher receiver bit` to a deterministic polynomial-time
@@ -1156,12 +1156,12 @@ structure GenerableBitCommitmentScheme where
   /-- `commit` is computable in plain polynomial time. -/
   polyTime_commit :
     ComputableInPolyTime (fun ⟨r, b, seed⟩ => commit r b seed)
-      (encPair encBits encBitOpening) encBits
+      (encProd encBits encBitOpening) encBits
   /-- `verify` is computable in plain polynomial time. -/
   polyTime_verify :
     ComputableInPolyTime
       (fun ⟨n, r, c, b, seed⟩ => verify n r c b seed)
-      (encPair encUnary (encPair encBits (encPair encBits encBitOpening))) encBool
+      (encProd encUnary (encProd encBits (encProd encBits encBitOpening))) encBool
   /-- Honest commitments have length `commitLength n` when `seed.length = n`. -/
   length_commit : ∀ (n : ℕ) (r : List Bool) (b : Bool) (seed : List Bool),
     seed.length = n → (commit r b seed).length = commitLength n
@@ -1225,12 +1225,12 @@ def PseudorandomGenerator.naorGenerableBitCommitment
   polyTime_challengeLength := PRG.polyTime_length hG.polyTime hG.length_eq
   polyTime_commitLength := PRG.polyTime_length hG.polyTime hG.length_eq
   polyTime_commit :=
-    let hrest := ComputableInPolyTime.snd encBits (encPair encBool encBits)
+    let hrest := ComputableInPolyTime.snd encBits (encProd encBool encBits)
     computableInPolyTime_naorCommit hG.polyTime
-      (ComputableInPolyTime.fst encBits (encPair encBool encBits)) hrest.fst' hrest.snd'
+      (ComputableInPolyTime.fst encBits (encProd encBool encBits)) hrest.fst' hrest.snd'
   polyTime_verify :=
-    let E3 := encPair encBits (encPair encBool encBits)
-    let E4 := encPair encBits E3
+    let E3 := encProd encBits (encProd encBool encBits)
+    let E4 := encProd encBits E3
     let h1 := ComputableInPolyTime.snd encUnary E4
     let h2 := h1.snd'
     let h3 := h2.snd'

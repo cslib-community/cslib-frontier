@@ -7,55 +7,87 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.Pairing
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Interpolation
 
 /-!
-# Boldyreva Threshold BLS Signatures and the Rogue-Key Attack
+# Threshold BLS Signatures Algebraic Core
 
-Algebraic formalization of Boneh–Lynn–Shacham (BLS) signatures (Boneh–Lynn–Shacham, J. Cryptology
-2004), Boldyreva's threshold BLS signature scheme (Boldyreva, PKC 2003; [BonehShoup2023],
-Section 22.5.2), and the rogue-key attack against naive additive BLS multi-signatures over
-`Cslib.Crypto.PairingGroupFamily`:
+Standalone algebraic and Shamir-threshold core for deterministic BLS signatures over
+`Cslib.Crypto.PairingGroupFamily` and `Cslib.Crypto.Protocols.SecretSharing.Shamir`, motivated by
+Boneh–Lynn–Shacham (J. Cryptology 2004), Boldyreva (PKC 2003), and [BonehShoup2023], pending
+primary-source verification and `CslibFrontierResults/` registration rather than claiming finished
+cited endpoints:
 
-1. **Standard BLS (`blsPubKey`, `blsSign`, `blsVerify`):** over a `PairingGroupFamily` `P` at group
-   parameters `desc : P.G₀.Desc`, public keys lie in `G₁` (`sk • g₁`), message hashes and
+1. **Deterministic BLS (`blsPubKey`, `blsSign`, `blsVerify`):** over a `PairingGroupFamily` `P` at
+   group parameters `desc : P.G₀.Desc`, public keys lie in `G₁` (`sk • g₁`), message hashes and
    signatures lie in `G₀` (`sk • hm`), and verification checks `e(σ, g₁) = e(hm, pk)`. Proves
    completeness (`blsVerify_blsSign`), signature uniqueness (`blsVerify_unique_sig`), and
-   sensitivity to nonzero additive perturbations (`blsVerify_tamper_sig_false`).
-2. **Threshold BLS (`ThresholdBLSKeys`, `dealBLSKeys`, `blsVerifyPartial`, `blsAggregateSig`):**
-   using `Cslib.Crypto.Protocols.SecretSharing.Shamir` (`Params`, `share`, `authorized`,
-   `Polynomial.lagrangeWeightAtZero`), proves:
+   rejection of nonzero additive perturbations (`blsVerify_tamper_sig_false`).
+2. **Shamir-threshold BLS (`ThresholdBLSKeys`, `dealBLSKeys`, `blsVerifyPartial`,
+   `blsAggregateSig`):** using `Cslib.Crypto.Protocols.SecretSharing.Shamir` (`Params`, `share`,
+   `authorized`, `Polynomial.lagrangeWeightAtZero`), proves:
    - Partial verification completeness (`blsVerifyPartial_honest`) and tampering rejection
      (`blsVerifyPartial_tamper_false`).
    - Exact aggregation completeness (`blsAggregateSig_eq_blsSign` and
      `blsVerify_blsAggregateSig`), holding for *any* partial signatures accepted by
      `blsVerifyPartial` on any authorized quorum `S` (`params.threshold < S.card`).
-   - **Quorum independence (`blsAggregateSig_quorum_independent`):** any two authorized quorums
+   - Quorum independence (`blsAggregateSig_quorum_independent`): any two authorized quorums
      produce the exact same aggregate signature `blsSign sk hm`.
-   - **Tampering shift (`blsAggregateSig_tampered_ne`):** corrupting one share `i₀ ∈ S` by `δ ≠ 0`
+   - Tampering shift (`blsAggregateSig_tampered_ne`): corrupting one share `i₀ ∈ S` by `δ ≠ 0`
      produces a distinct aggregate signature because `lagrangeWeightAtZero ≠ 0`.
-   - **Verification-key privacy & share simulation (`dealBLSKeys_vk_indistinguishable`,
-     `blsPartialSig_of_agg_and_shares`):** any `≤ t` verification key shares have identical
+   - Verification-key privacy and share simulation (`dealBLSKeys_vk_indistinguishable`,
+     `blsPartialSig_of_agg_and_shares`): any `≤ t` verification key shares have identical
      distributions across secret keys, and every partial signature is a fixed Lagrange
      combination of `blsSign sk hm` and any `t` shares.
-3. **Rogue-Key Attack (`naiveMultisigVerify`, `rogueKeyPK`, `rogueKeyForge`):**
-   without proofs-of-possession, an adversary observing honest public key `pkHonest` (without
-   knowing its secret key) registers `skAdv • g₁ - pkHonest`, and an ordinary `blsSign skAdv hm`
-   passes `naiveMultisigVerify` on any message hash `hm`.
 
 ## Scope
 
-This module formalizes the exact pairing equations, Shamir threshold Lagrange aggregation,
-information-theoretic key-share secrecy, algebraic partial-signature simulatability, and rogue-key
-forgery over `PairingGroupFamily`. Computational Co-CDH / Gap-DH unforgeability reductions in the
-random-oracle model (Boldyreva, PKC 2003; Boneh–Lynn–Shacham, J. Cryptology 2004) are outside this
-module's scope.
+* This module formalizes the standalone pairing equations, Shamir threshold Lagrange aggregation,
+  information-theoretic key-share secrecy, and algebraic partial-signature simulatability over
+  `PairingGroupFamily`.
+* Computational Co-CDH / Gap-DH unforgeability reductions in the random-oracle model, PPT
+  adversary/game certificates, rogue-key / aggregate-signature security games, primary-source
+  theorem/section/page locators, and `CslibFrontierResults/` registration are outside this module's
+  scope.
+
+## Main definitions
+
+* `Cslib.Crypto.Protocols.ThresholdBLS.blsPubKey`,
+  `Cslib.Crypto.Protocols.ThresholdBLS.blsSign`,
+  `Cslib.Crypto.Protocols.ThresholdBLS.blsVerify`: deterministic BLS key, signing, and pairing
+  verification.
+* `Cslib.Crypto.Protocols.ThresholdBLS.ThresholdBLSKeys`,
+  `Cslib.Crypto.Protocols.ThresholdBLS.dealBLSKeys`,
+  `Cslib.Crypto.Protocols.ThresholdBLS.blsVerifyPartial`,
+  `Cslib.Crypto.Protocols.ThresholdBLS.blsAggregateSig`: Shamir-threshold BLS keys, partial
+  verification, and Lagrange signature aggregation.
+
+## Main results
+
+* `Cslib.Crypto.Protocols.ThresholdBLS.blsVerify_eq_true_iff`,
+  `Cslib.Crypto.Protocols.ThresholdBLS.blsVerify_blsSign`,
+  `Cslib.Crypto.Protocols.ThresholdBLS.blsVerify_unique_sig`,
+  `Cslib.Crypto.Protocols.ThresholdBLS.blsVerify_tamper_sig_false`: deterministic BLS pairing
+  correctness, uniqueness, and tamper rejection.
+* `Cslib.Crypto.Protocols.ThresholdBLS.blsVerifyPartial_honest`,
+  `Cslib.Crypto.Protocols.ThresholdBLS.blsVerifyPartial_tamper_false`: partial signature
+  completeness and tamper rejection.
+* `Cslib.Crypto.Protocols.ThresholdBLS.blsAggregateSig_eq_blsSign`,
+  `Cslib.Crypto.Protocols.ThresholdBLS.blsVerify_blsAggregateSig`,
+  `Cslib.Crypto.Protocols.ThresholdBLS.blsAggregateSig_quorum_independent`: exact Lagrange
+  aggregation and quorum independence.
+* `Cslib.Crypto.Protocols.ThresholdBLS.dealBLSKeys_pk_eq_aggregate_vk`,
+  `Cslib.Crypto.Protocols.ThresholdBLS.blsAggregateSig_tampered_ne`: joint verification-key
+  reconstruction and single-share tampering detection.
+* `Cslib.Crypto.Protocols.ThresholdBLS.dealBLSKeys_vk_indistinguishable`,
+  `Cslib.Crypto.Protocols.ThresholdBLS.blsPartialSig_of_agg_and_shares`: information-theoretic
+  `t`-threshold verification-key privacy and algebraic partial-signature simulatability.
 
 ## References
 
-* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], Section 22.5.2 (pp. 977–978).
+* [BonehShoup2023] Dan Boneh and Victor Shoup, *A Graduate Course in Applied Cryptography*, v0.6.
 * A. Boldyreva, *Threshold Signatures, Multisignatures and Blind Signatures Based on the
   Gap-Diffie-Hellman-Group Signature Scheme*, PKC 2003.
 * D. Boneh, B. Lynn, H. Shacham, *Short Signatures from the Weil Pairing*, J. Cryptology 17(4),
@@ -86,11 +118,13 @@ variable {P : PairingGroupFamily} {desc : P.G₀.Desc}
 @[expose] def blsVerify (pk : P.G₁.Carrier desc) (hm σ : P.G₀.Carrier desc) : Bool :=
   decide (P.pair desc σ (P.G₁.generator desc) = P.pair desc hm pk)
 
+/-- Characterization of `blsVerify pk hm σ = true` via the pairing equation. -/
 theorem blsVerify_eq_true_iff (pk : P.G₁.Carrier desc) (hm σ : P.G₀.Carrier desc) :
     blsVerify pk hm σ = true ↔
       P.pair desc σ (P.G₁.generator desc) = P.pair desc hm pk := by
   simp [blsVerify]
 
+/-- Completeness of deterministic BLS signing under `blsVerify`. -/
 theorem blsVerify_blsSign (sk : ZMod (P.G₀.order desc)) (hm : P.G₀.Carrier desc) :
     blsVerify (blsPubKey (P := P) (desc := desc) sk) hm (blsSign sk hm) = true := by
   rw [blsVerify_eq_true_iff]
@@ -100,23 +134,10 @@ private theorem pair_left_eq_pair_left_imp_eq {P : PairingGroupFamily} {desc : P
     {σ₁ σ₂ : P.G₀.Carrier desc}
     (h : P.pair desc σ₁ (P.G₁.generator desc) = P.pair desc σ₂ (P.G₁.generator desc)) :
     σ₁ = σ₂ := by
-  obtain ⟨α, hα⟩ := P.G₀.smul_generator_surjective desc (σ₁ - σ₂)
-  dsimp only at hα
-  have hdiff : P.pair desc (σ₁ - σ₂) (P.G₁.generator desc) = 0 := by
-    have hflip := ((P.pair desc).flip (P.G₁.generator desc)).map_sub σ₁ σ₂
-    simp only [LinearMap.flip_apply] at hflip
-    rw [hflip, h, sub_self]
-  rw [← hα] at hdiff
-  have hgt : α • P.GT.generator desc = 0 := by
-    have h1 : P.pair desc (α • P.G₀.generator desc) (P.G₁.generator desc) =
-        α • P.GT.generator desc := by
-      conv_lhs => rhs; rw [← one_smul (ZMod (P.G₀.order desc)) (P.G₁.generator desc)]
-      rw [P.pair_smul_generator_smul_generator, mul_one]
-    rw [← h1]
-    exact hdiff
-  have hα0 : α = 0 := P.GT.toFamily.smul_generator_injective desc (by simpa using hgt)
-  rw [hα0, zero_smul] at hα
-  exact sub_eq_zero.mp hα.symm
+  obtain ⟨a₁, rfl⟩ := P.G₀.smul_generator_surjective desc σ₁
+  obtain ⟨a₂, rfl⟩ := P.G₀.smul_generator_surjective desc σ₂
+  simp only [map_smul, LinearMap.smul_apply, P.pair_generator] at h
+  rw [P.GT.toFamily.smul_generator_injective desc h]
 
 /-- Deterministic BLS signature uniqueness: for any fixed public key `pk` and hashed message `hm`,
 at most one element `σ : P.G₀.Carrier desc` passes `blsVerify pk hm σ`. -/
@@ -126,6 +147,7 @@ theorem blsVerify_unique_sig (pk : P.G₁.Carrier desc) (hm σ₁ σ₂ : P.G₀
   rw [blsVerify_eq_true_iff] at h₁ h₂
   exact pair_left_eq_pair_left_imp_eq (h₁.trans h₂.symm)
 
+/-- Any nonzero additive perturbation to an honest BLS signature fails `blsVerify`. -/
 theorem blsVerify_tamper_sig_false (sk : ZMod (P.G₀.order desc)) (hm : P.G₀.Carrier desc)
     {δ : P.G₀.Carrier desc} (hδ : δ ≠ 0) :
     blsVerify (blsPubKey (P := P) (desc := desc) sk) hm (blsSign sk hm + δ) = false := by
@@ -141,7 +163,7 @@ section Threshold
 
 variable {P : PairingGroupFamily} {desc : P.G₀.Desc} {Party : Type*} [Fintype Party]
 
-/-- Public verification keys for Boldyreva threshold BLS: joint public key `pk` and per-party
+/-- Public verification keys for threshold BLS: joint public key `pk` and per-party
 verification key shares `vk i`. -/
 structure ThresholdBLSKeys (P : PairingGroupFamily) (desc : P.G₀.Desc) (Party : Type*) where
   /-- Joint threshold public key `sk • g₁`. -/
@@ -168,6 +190,7 @@ and secret signing key `sk`. -/
     (S : Finset Party) (σ : Party → P.G₀.Carrier desc) : P.G₀.Carrier desc :=
   ∑ i : S, Shamir.Polynomial.lagrangeWeightAtZero (fun j : S => params.point j) i • σ i
 
+/-- Completeness of `blsVerifyPartial` on honest Shamir signature shares. -/
 theorem blsVerifyPartial_honest (params : Shamir.Params (ZMod (P.G₀.order desc)) Party)
     (coeffs : Shamir.Randomness params) (sk : ZMod (P.G₀.order desc))
     (i : Party) (hm : P.G₀.Carrier desc) :
@@ -175,6 +198,7 @@ theorem blsVerifyPartial_honest (params : Shamir.Params (ZMod (P.G₀.order desc
       (blsSign (Shamir.share params coeffs sk i) hm) = true :=
   blsVerify_blsSign (Shamir.share params coeffs sk i) hm
 
+/-- Nonzero additive perturbations to an honest partial signature fail `blsVerifyPartial`. -/
 theorem blsVerifyPartial_tamper_false (params : Shamir.Params (ZMod (P.G₀.order desc)) Party)
     (coeffs : Shamir.Randomness params) (sk : ZMod (P.G₀.order desc))
     (i : Party) (hm : P.G₀.Carrier desc) {δ : P.G₀.Carrier desc} (hδ : δ ≠ 0) :
@@ -204,6 +228,7 @@ theorem blsAggregateSig_eq_blsSign (params : Shamir.Params (ZMod (P.G₀.order d
         rw [heq i]
     _ = sk • hm := Shamir.sum_lagrangeWeightAtZero_smul_share_smul params coeffs sk hS hm
 
+/-- Verifying the aggregated signature over any verified authorized quorum `S`. -/
 theorem blsVerify_blsAggregateSig (params : Shamir.Params (ZMod (P.G₀.order desc)) Party)
     (coeffs : Shamir.Randomness params) (sk : ZMod (P.G₀.order desc))
     {S : Finset Party} (hS : Shamir.authorized params S) (hm : P.G₀.Carrier desc)
@@ -303,10 +328,10 @@ theorem dealBLSKeys_vk_indistinguishable
   rw [hmap sk₁, hmap sk₂, Shamir.uniformOfFintype_map_restrict_share params I hI sk₁,
     Shamir.uniformOfFintype_map_restrict_share params I hI sk₂]
 
-/-- Algebraic partial-signature simulatability (Boldyreva PKC 2003; [BonehShoup2023],
-Section 22.5.2): given any `t` corrupt parties `L` (`params.threshold ≤ L.card`), any party `i`'s
-honest partial signature `blsSign (share params coeffs sk i) hm` is a fixed Lagrange combination of
-the aggregate signature `blsSign sk hm` and the partial signatures of `L`. -/
+/-- Algebraic partial-signature simulatability (after Boldyreva, 2003 and [BonehShoup2023]):
+given any `t` corrupt parties `L` (`params.threshold ≤ L.card`), any party `i`'s honest partial
+signature `blsSign (share params coeffs sk i) hm` is a fixed Lagrange combination of the aggregate
+signature `blsSign sk hm` and the partial signatures of `L`. -/
 theorem blsPartialSig_of_agg_and_shares [DecidableEq Party]
     (params : Shamir.Params (ZMod (P.G₀.order desc)) Party)
     (coeffs : Shamir.Randomness params) (sk : ZMod (P.G₀.order desc))
@@ -320,40 +345,5 @@ theorem blsPartialSig_of_agg_and_shares [DecidableEq Party]
   Shamir.share_smul_eq_eval_basis_smul_add_sum params coeffs sk hL i hm
 
 end Threshold
-
-section RogueKey
-
-variable {P : PairingGroupFamily} {desc : P.G₀.Desc}
-
-/-- Naive 2-party additive BLS multi-signature verification without proofs-of-possession: checks
-`blsVerify (pk₁ + pk₂) hm σ`. -/
-@[expose] def naiveMultisigVerify (pk₁ pk₂ : P.G₁.Carrier desc)
-    (hm σ : P.G₀.Carrier desc) : Bool :=
-  blsVerify (pk₁ + pk₂) hm σ
-
-theorem naiveMultisigVerify_honest (sk₁ sk₂ : ZMod (P.G₀.order desc))
-    (hm : P.G₀.Carrier desc) :
-    naiveMultisigVerify (blsPubKey (P := P) (desc := desc) sk₁)
-      (blsPubKey (P := P) (desc := desc) sk₂) hm
-      (blsSign sk₁ hm + blsSign sk₂ hm) = true := by
-  rw [naiveMultisigVerify, blsVerify_eq_true_iff]
-  simp only [blsSign, blsPubKey, map_add, LinearMap.add_apply, map_smul, LinearMap.smul_apply]
-
-/-- Adversarial rogue public key canceling `pkHonest`: `skAdv • g₁ - pkHonest`. -/
-@[expose] def rogueKeyPK (pkHonest : P.G₁.Carrier desc) (skAdv : ZMod (P.G₀.order desc)) :
-    P.G₁.Carrier desc :=
-  blsPubKey skAdv - pkHonest
-
-/-- **Rogue-Key Attack against naive additive BLS multi-signatures:** for ANY honest public key
-`pkHonest` (whose secret key is unknown to the adversary) and any adversarial secret scalar `skAdv`,
-registering `rogueKeyPK pkHonest skAdv` allows an ordinary `blsSign skAdv hm` to pass
-`naiveMultisigVerify` on EVERY message hash `hm`. -/
-theorem rogueKeyForge (pkHonest : P.G₁.Carrier desc) (skAdv : ZMod (P.G₀.order desc))
-    (hm : P.G₀.Carrier desc) :
-    naiveMultisigVerify pkHonest (rogueKeyPK pkHonest skAdv) hm (blsSign skAdv hm) = true := by
-  rw [naiveMultisigVerify, rogueKeyPK, add_sub_cancel]
-  exact blsVerify_blsSign skAdv hm
-
-end RogueKey
 
 end Cslib.Crypto.Protocols.ThresholdBLS

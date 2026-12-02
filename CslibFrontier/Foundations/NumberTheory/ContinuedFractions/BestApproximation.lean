@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.NumberTheory.DiophantineApproximation.ContinuedFractions
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.ContinuedFractions.Computation.Approximations
 
 /-!
@@ -52,7 +53,6 @@ private theorem best_of_tail {p q a b c d : ℤ} {t x : ℝ}
   have hq' : (0 : ℝ) < q := by exact_mod_cast hq
   have hb' : (0 : ℝ) < b := by exact_mod_cast hb
   have hd' : (0 : ℝ) < d := by exact_mod_cast hd
-  have hdb' : (d : ℝ) ≤ b := by exact_mod_cast hdb
   -- Integral coordinates in the unimodular basis of consecutive convergents.
   let z : ℤ := c * b - d * a
   let w : ℤ := d * p - c * q
@@ -73,25 +73,19 @@ private theorem best_of_tail {p q a b c d : ℤ} {t x : ℝ}
   have hsmall : |t * (z : ℝ) - w| ≤ 1 := by
     have hh := (div_le_div_iff₀ (mul_pos hd' hD) (mul_pos hb' hD)).mp hle
     have : |t * (z : ℝ) - w| * b ≤ d := by nlinarith
-    nlinarith
+    cast_nlinarith
   -- A competing error this small forces both coordinates to have the same sign.
   -- Their denominator would then have magnitude at least `q + b > b`.
   have hzsign : z ≤ -1 ∨ 1 ≤ z := by omega
   have hlarge : (b : ℝ) < |(z : ℝ) * q + w * b| := by
     rcases hzsign with hz | hz
-    · have hz' : (z : ℝ) ≤ -1 := by exact_mod_cast hz
-      have hw : w < 0 := by exact_mod_cast (show (w : ℝ) < 0 by nlinarith [(abs_le.mp hsmall).1])
-      have hw' : (w : ℝ) ≤ -1 := by exact_mod_cast (show w ≤ -1 by omega)
-      have hsum : (z : ℝ) * q + w * b < -(b : ℝ) := by nlinarith
-      rw [abs_of_neg (by linarith)]
-      linarith
-    · have hz' : (1 : ℝ) ≤ z := by exact_mod_cast hz
-      have hw : 0 < w := by exact_mod_cast (show (0 : ℝ) < w by nlinarith [(abs_le.mp hsmall).2])
-      have hw' : (1 : ℝ) ≤ w := by exact_mod_cast (show 1 ≤ w by omega)
-      have hsum : (b : ℝ) < (z : ℝ) * q + w * b := by nlinarith
-      exact hsum.trans_le (le_abs_self _)
+    · have hw : w < 0 := by cast_nlinarith [(abs_le.mp hsmall).1]
+      rw [abs_of_neg (by cast_nlinarith)]
+      cast_nlinarith
+    · have hw : 0 < w := by cast_nlinarith [(abs_le.mp hsmall).2]
+      exact (by cast_nlinarith : (b : ℝ) < (z : ℝ) * q + w * b).trans_le (le_abs_self _)
   rw [← hden, abs_mul, abs_of_pos hd', hs, mul_one] at hlarge
-  linarith
+  cast_linarith
 
 private theorem contsAux_int (x : ℝ) (n : ℕ) :
     ∃ a b : ℤ, (of x).contsAux n = ⟨a, b⟩ := by

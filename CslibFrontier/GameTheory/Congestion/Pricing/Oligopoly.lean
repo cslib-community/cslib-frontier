@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Congestion.Pricing.PricedWardrop
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Foundations.MeasureTheory.Integral.MonotoneBounds
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.Deriv.Shift
@@ -253,7 +254,6 @@ theorem IsOligopolyEquilibrium.mul_latencyDeriv_le_price {d R : ℝ}
   markup_ge_mul_deriv_of_wardrop_bestResponse (fun k => owner k = owner i) rfl hoe.1 hoe.2.1
     (h.monotoneOn i) (h.hasDerivAt i (x i) (hoe.2.1.1.1 i))
     (fun q _ => h.monotoneOn q) (fun q _ => h.continuousOn q)
-    (fun m _ => (h.zero_at_zero m).ge)
     (fun p' x' hp'0 hp'comp _ hw' => hoe.2.2 (owner i) p' x' hp'0 hp'comp hw')
 
 private theorem IsOligopolyEquilibrium.providerProfit_pos_of_bound {d R : ℝ}
@@ -3308,32 +3308,21 @@ theorem elasticTightnessDeriv_eq_of_ge_one (n : ℕ) {x : ℝ} (hx : 1 ≤ x) :
 
 private theorem elasticTightnessUtility_one_ge_one (n : ℕ) :
     1 ≤ elasticTightnessUtility n 1 := by
-  have hc := continuous_elasticTightnessDeriv n
-  have hm : ∫ _t in (0 : ℝ)..1, (1 : ℝ) ≤ ∫ t in (0 : ℝ)..1, elasticTightnessUtilityDeriv n t := by
-    refine intervalIntegral.integral_mono_on zero_le_one
-      (continuous_const.intervalIntegrable 0 1) (hc.intervalIntegrable 0 1) fun t ht => ?_
-    have hant := antitone_elasticTightnessDeriv n ht.2
-    have h1 := elasticTightnessDeriv_eq_of_ge_one n le_rfl
-    linarith
-  rw [intervalIntegral.integral_const, smul_eq_mul] at hm
+  have hm := (((antitone_elasticTightnessDeriv n).antitoneOn _).intervalIntegral_bounds
+    zero_le_one).1
+  have h1 := elasticTightnessDeriv_eq_of_ge_one n le_rfl
   simp only [elasticTightnessUtility]
   linarith
 
 private theorem elasticTightnessUtility_one_le (n : ℕ) :
     elasticTightnessUtility n 1 ≤ 1 + 1 / (2 * ((n : ℝ) + 2)) := by
-  have hc := continuous_elasticTightnessDeriv n
-  have hm : ∫ t in (0 : ℝ)..1, elasticTightnessUtilityDeriv n t ≤
-      ∫ _t in (0 : ℝ)..1, (1 + 1 / (2 * ((n : ℝ) + 2))) := by
-    refine intervalIntegral.integral_mono_on zero_le_one
-      (hc.intervalIntegrable 0 1) (continuous_const.intervalIntegrable 0 1) fun t ht => ?_
-    have hant := antitone_elasticTightnessDeriv n ht.1
-    have h1mε : (0 : ℝ) ≤ 1 - 1 / ((n : ℝ) + 2) := by
-      have hn2 : (2 : ℝ) ≤ (n : ℝ) + 2 := by linarith [Nat.cast_nonneg (α := ℝ) n]
-      have hle : 1 / ((n : ℝ) + 2) ≤ 1 / 2 := div_le_div_of_nonneg_left zero_le_one two_pos hn2
-      linarith
-    have h0 := elasticTightnessDeriv_eq_of_le n le_rfl h1mε
+  have hm := (((antitone_elasticTightnessDeriv n).antitoneOn _).intervalIntegral_bounds
+    zero_le_one).2
+  have h1mε : (0 : ℝ) ≤ 1 - 1 / ((n : ℝ) + 2) := by
+    have hn2 : (2 : ℝ) ≤ (n : ℝ) + 2 := by linarith [Nat.cast_nonneg (α := ℝ) n]
+    have hle : 1 / ((n : ℝ) + 2) ≤ 1 / 2 := div_le_div_of_nonneg_left zero_le_one two_pos hn2
     linarith
-  rw [intervalIntegral.integral_const, smul_eq_mul] at hm
+  have h0 := elasticTightnessDeriv_eq_of_le n le_rfl h1mε
   simp only [elasticTightnessUtility]
   linarith
 

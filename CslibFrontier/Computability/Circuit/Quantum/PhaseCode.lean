@@ -471,7 +471,7 @@ theorem acceptProb_toRealCodes {gs : List PhaseGateCode} (hgs : ∀ c ∈ gs, c.
 /-- The real translation is computed in polynomial time. -/
 theorem computableInPolyTime_toRealCodes {γ : Type} {enc : γ ↪ List Bool} {r : γ → ℕ}
     {gs : γ → List PhaseGateCode} (hr : ComputableInPolyTime r enc encUnary)
-    (hgs : ComputableInPolyTime gs enc (encList (encPair encBool encGateCode))) :
+    (hgs : ComputableInPolyTime gs enc (encList (encProd encBool encGateCode))) :
     ComputableInPolyTime (fun c => toRealCodes (r c) (gs c)) enc (encList encGateCode) := by
   simp only [toRealCodes, realCodes, phaseCodes]
   fun_prop
@@ -493,7 +493,7 @@ theorem PhaseGateCode.acceptProb_ofCodes (m : ℕ) (gs : List GateCode) (x : Lis
 
 /-- The encoding of gate codes with phase gates `(p, g)`: the phase flag, then the gate code `g`
 (`Cslib.Quantum.encGateCode`). -/
-abbrev encPhaseGateCode : PhaseGateCode ↪ List Bool := encPair encBool encGateCode
+abbrev encPhaseGateCode : PhaseGateCode ↪ List Bool := encProd encBool encGateCode
 
 /-- A **polynomial-time uniform family of quantum circuits with phase gates**: as
 `Cslib.Quantum.UniformCircuitFamily`, over the Hadamard, NOT, CNOT and Toffoli gates and the phase

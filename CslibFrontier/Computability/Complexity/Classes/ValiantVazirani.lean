@@ -80,12 +80,12 @@ polynomially long random strings: `Cslib.Complexity.RP` with `ComputableInPolyTi
 `ComputableInPolyTimeWithOracle A`, as `PWithOracle` relativizes `P`. -/
 def RPWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) : Set (Set α) :=
   {L | ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTimeWithOracle A V (encPair enc encBits) encBool ∧
+    ComputableInPolyTimeWithOracle A V (encProd enc encBits) encBool ∧
       DecidesWithOneSidedError enc p V L}
 
 theorem mem_RPWithOracle {A : Set (List Bool)} {enc : α ↪ List Bool} {L : Set α} :
     L ∈ RPWithOracle A enc ↔ ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-      ComputableInPolyTimeWithOracle A V (encPair enc encBits) encBool ∧
+      ComputableInPolyTimeWithOracle A V (encProd enc encBits) encBool ∧
         DecidesWithOneSidedError enc p V L :=
   Iff.rfl
 
@@ -108,7 +108,7 @@ answers outside the promise are arbitrary. -/
 def RPWithPromiseOracle (Q : PromiseProblem β) (encQ : β ↪ List Bool) (enc : α ↪ List Bool) :
     Set (Set α) :=
   {L | ∃ p : Polynomial ℕ,
-    PolyTimeOracleProgram (encPair enc encBits) encBool
+    PolyTimeOracleProgram (encProd enc encBits) encBool
       (fun A => Q.SolvedBy (fun b => decide (encQ b ∈ A)))
       (fun V => DecidesWithOneSidedError enc p V L)}
 
@@ -158,7 +158,7 @@ private theorem isOraclePPTOn_queryAny :
       (fun words => OracleComp.interpret ProbOracleComp.query (queryAny words)) := by
   simp only [queryAny, OracleComp.interpret_map, OracleComp.interpret_iterate]
   refine IsOraclePPTOn.map (IsOraclePPTOn.iterate_of_bounded_growth
-    (stateEncoding := encPair (encList encBits) encBool) (by fun_prop) (by fun_prop) ?_
+    (stateEncoding := encProd (encList encBits) encBool) (by fun_prop) (by fun_prop) ?_
     (growth := 0) ?_) (by fun_prop)
   · simp only [interpret_queryAnyStep]
     exact IsOraclePPTOn.cond (by fun_prop) ComputableInPolyTime.id'.isOraclePPTOn

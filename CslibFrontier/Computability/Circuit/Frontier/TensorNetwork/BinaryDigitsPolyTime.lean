@@ -38,7 +38,7 @@ open Turing.MultiTapeTM
 /-- The binary-digit evaluator for an arbitrary natural table is polynomial-time. -/
 theorem binaryEntry_polyTime :
     ComputableInPolyTime (fun q : List ℕ × List Bool => binaryEntry q.1 q.2)
-      (encPair (encList encNat) encBits) (encList encNat) := by
+      (encProd (encList encNat) encBits) (encList encNat) := by
   have hindex := ComputableInPolyTime.bitsBinaryValue.comp
     (ComputableInPolyTime.bitsReverse.comp (ComputableInPolyTime.snd (encList encNat) encBits))
   have hentry := ComputableInPolyTime.listGetD_binary (encA := encNat)
