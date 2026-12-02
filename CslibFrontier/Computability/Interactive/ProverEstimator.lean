@@ -26,7 +26,8 @@ form. Against an estimator that announces answers consistent with the prover's m
 prover's expected payoff is exactly `r ^ (d + 1)` if its announced bit is the root answer and `0`
 otherwise (`Game.expectedPayoff_ofAnswers`). With `1 ≤ ρ`, on an input where a tree of the
 decomposition is correct and `ρ`-stable, the honest prover for that tree is paid at least
-`r ^ (d + 1)` against every estimator (`Game.le_expectedPayoff_honestProver`, `Game.completeness`).
+`r ^ (d + 1)` against every estimator (`Game.le_expectedPayoff_honestProver`,
+`Game.toOuterMeasure_le_expectedPayoff_honestProver`).
 
 ## Deviations from the source
 
@@ -41,11 +42,23 @@ decomposition is correct and `ρ`-stable, the honest prover for that tree is pai
   direction and subqueries.
 * Answers are indexed by the level as well as the query, because the same query may occur at
   different levels.
-* The combining function may depend on the announced bit and on the level; in
-  [BrownCohenIrvingPiliourasChenLiXun2026, Figure 2] it depends on neither.
+* [BrownCohenIrvingPiliourasChenLiXun2026, Figure 2] shows a single decomposition `M_D`. Here the
+  combining function receives the announced bit and the level, as in the reading of Figure 2 below.
 * The root query is a function of the input, and the oracle's answer on the proof bits named by a
   leaf is a single function `Game.verdict`.
 * The leaf round uses the direction and the proof bits only; no subqueries are asked there.
+
+## The reading of Figure 2
+
+The game follows the reading of [BrownCohenIrvingPiliourasChenLiXun2026, Figure 2] recorded on
+cslib-frontier issue #7579. The announced bit selects the decomposition: that of the membership
+verifier when it is `true`, that of the non-membership verifier when it is `false`. Here the
+answers are membership bits throughout, and `combine` receives the announced bit and the level; so
+the `false` branch's combining function at the root level is the negation of the non-membership
+verifier's, and its top round scores one minus the sampled root output against the initial
+estimate of membership (`Game.roundsFrom_succ`). The root query and the oracle's verdict are shared
+by the two branches. The hypothesis that whenever the decomposed computation for the announced bit
+accepts, the bit is correct, is `hroot` in `Game.expectedPayoff_ofAnswers_le`.
 
 ## Main definitions
 
@@ -66,8 +79,18 @@ decomposition is correct and `ρ`-stable, the honest prover for that tree is pai
 * `Cslib.Interactive.ProverEstimator.Game.consistent_treeValue`: a prover whose subqueries depend
   only on the level and the current query has consistent answers, the values of its own tree.
 * `Cslib.Interactive.ProverEstimator.Game.le_expectedPayoff_honestProver`,
-  `Cslib.Interactive.ProverEstimator.Game.completeness`: completeness at one input and over a
-  distribution of inputs, as steps toward [BrownCohenIrvingPiliourasChenLiXun2026, Lemma A.5].
+  `Cslib.Interactive.ProverEstimator.Game.toOuterMeasure_le_expectedPayoff_honestProver`:
+  completeness at one input and over a distribution of inputs, as steps toward
+  [BrownCohenIrvingPiliourasChenLiXun2026, Lemma A.5].
+
+## Not in this file
+
+No soundness statement: [BrownCohenIrvingPiliourasChenLiXun2026, Lemma A.4] constructs, for any
+prover, an estimator of bounded circuit size that holds the prover's expected payoff down, and
+nothing here constructs one. The payoff is bounded here only against the estimator that announces
+consistent answers (`Game.expectedPayoff_ofAnswers_le`). Theorem 6.1 is not stated, neither
+player's cost is bounded, and no complexity class is defined. These remain milestone 4 of
+cslib-frontier issue #7579.
 
 ## References
 
@@ -166,9 +189,9 @@ structure Game (Input Query ProofIx : Type) (q : ℕ) where
   stability : ℝ≥0
   /-- The root query of an input. -/
   root : Input → Query
-  /-- The value of a query at level `k` from the answers to its subqueries. It may depend on the
-  announced bit and on the level; in [BrownCohenIrvingPiliourasChenLiXun2026, Figure 2] it depends
-  on neither. -/
+  /-- The value of a query at level `k` from the answers to its subqueries. The announced bit
+  selects the decomposition, and the level lets the `false` branch negate its root (the reading of
+  [BrownCohenIrvingPiliourasChenLiXun2026, Figure 2] in the module docstring). -/
   combine : Bool → ℕ → Input → (Fin q → Query) → BitString q → Bool
   /-- The oracle's verdict on a leaf query, given the prover's proof bits. -/
   verdict : Input → Query → (ProofIx → Bool) → Bool
@@ -334,8 +357,9 @@ theorem consistent_treeValue {A : Prover Input Query ProofIx q}
 
 /-- Against the estimator that announces consistent answers `g`, the prover's expected payoff is
 at most `r ^ (d + 1)` when its announced bit is `L x`, and at most `0` otherwise. The hypothesis
-`hroot` relates the root answer to `L`: an announced bit that agrees with the root answer is
-`L x`. -/
+`hroot` says that if the answers `g` make the decomposed computation for the announced bit accept,
+that is, if the announced bit is the root answer, then the announced bit is `L x`: the hypothesis
+on both verifiers in the reading of Figure 2 in the module docstring. -/
 theorem expectedPayoff_ofAnswers_le (L : Input → Bool) {g : ℕ → Input → Query → Bool}
     {A : Prover Input Query ProofIx q} {x : Input} (hg : G.Consistent g A x)
     (hroot : A.claim x = g G.depth x (G.root x) → A.claim x = L x) :
@@ -670,7 +694,8 @@ prover in a strategy class exists; the estimator ranges over all of `Estimator`;
 stability of the tree are two events over the input distribution, each of probability at least
 `1 - γ`, and the queries visited in the debate tree are read as every query of the tree
 (`Visits`); `γ` is unrestricted; `1 ≤ ρ` is assumed; and the width is at least `1` (`NeZero q`). -/
-theorem completeness [NeZero q] (hρ : 1 ≤ G.stability) (μ : PMF Input) (γ : ℝ≥0∞)
+theorem toOuterMeasure_le_expectedPayoff_honestProver [NeZero q] (hρ : 1 ≤ G.stability)
+    (μ : PMF Input) (γ : ℝ≥0∞)
     {T : ℕ → Input → Query → Fin q → Query} {u : Input → ProofIx → Bool}
     {g : ℕ → Input → Query → Bool}
     (hprov : 1 - γ ≤ μ.toOuterMeasure {x | G.IsProvableAt T u g x})
