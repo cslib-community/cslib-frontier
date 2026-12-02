@@ -19,8 +19,6 @@ import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 import CslibFrontier.Foundations.Data.BitString.Sign.CharTwo
 import Mathlib.Algebra.Algebra.Pi
 import Mathlib.Algebra.MvPolynomial.CommRing
-import Mathlib.Algebra.MvPolynomial.Rename
-import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -50,17 +48,17 @@ truth-table form `isDeg d m`) and prove that for fixed `d`:
    De Morgan formulas of leaf size linear in `2 ^ m` (`formulaSize_isDeg_le`:
    `≤ 2 * 4 ^ d * 2 ^ m`, hence `≤ 32 * 2 ^ m` at `d = 2`).
 
-We also exhibit explicit point (`pointFn` for `d < m` and `3 ≤ m`), cubic (`monomial3`), and
-9-bit prefix (`CommunicationCut.probe`) witnesses accepted by `mcspSquare` and rejected by
-`isDeg 2` (or `isDeg d`).
+We also exhibit explicit point (`pointFn` for `d < m` and `3 ≤ m`) and 9-bit prefix
+(`CommunicationCut.probe`) witnesses accepted by `mcspSquare` and rejected by `isDeg d`, as well as
+the cubic witness `monomial3` rejected by `isDeg 2` (`isDeg_monomial3_false`).
 
 ## Main definitions
 
 * `Cslib.MCSP.PolynomialBarrier.isDegFn`, `Cslib.MCSP.PolynomialBarrier.isDeg`: computable
   `𝔽₂`-degree-`≤ d` test on `BooleanFunction m` and `2 ^ m`-bit truth tables.
 * `Cslib.MCSP.PolynomialBarrier.rmDim`: Reed–Muller `𝔽₂`-dimension `∑ j ≤ d, m.choose j`.
-* `Cslib.MCSP.PolynomialBarrier.pointFn`, `Cslib.MCSP.PolynomialBarrier.monomial3`: explicit
-  separation functions against fixed-degree tests.
+* `Cslib.MCSP.PolynomialBarrier.pointFn`: explicit separation witness against fixed-degree tests.
+* `Cslib.MCSP.PolynomialBarrier.monomial3`: cubic witness rejected by `isDeg 2`.
 
 ## Main results
 
@@ -80,9 +78,9 @@ We also exhibit explicit point (`pointFn` for `d < m` and `3 ≤ m`), cubic (`mo
   `Cslib.MCSP.PolynomialBarrier.formulaSize_isDeg_le`: linear De Morgan circuit and formula size
   upper bounds for `isDeg d m`.
 * `Cslib.MCSP.PolynomialBarrier.mcspSquare_ne_isDeg_of_pointFn`,
-  `Cslib.MCSP.PolynomialBarrier.isDeg_monomial3_false`,
   `Cslib.MCSP.PolynomialBarrier.isDeg_prefix_probe_sep_32`: explicit separations against
   `mcspSquare`.
+* `Cslib.MCSP.PolynomialBarrier.isDeg_monomial3_false`: `isDeg 2 m` rejects `monomial3 m hm`.
 
 ## References
 
