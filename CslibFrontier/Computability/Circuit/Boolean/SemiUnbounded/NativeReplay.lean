@@ -18,7 +18,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.WorkWor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WordMoves
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 import CslibFrontier.Tactic.EncLen
@@ -111,27 +110,6 @@ private theorem seq_det_runBranch {First Second : Type}
     fun _ _ hr ht => runBranch_unique_of_actions_length_le_one _ hdet hr hfull ht hh,
     fun hpos _ _ hr => Sequential.abs_workTapePos_le_of_short_second first second hdet1 h1 hh1
       hpos (haltsWithin_of_runBranch_of_actions_length_le_one second hdet2 h2 hh2) hr⟩
-
-open MultiTapeTM in
-/-- Updating one embedded tape at `e j` matches updating slot `j` before embedding. -/
-private theorem update_embed_workTapes {S : Type} {d : ℕ}
-    (e : Fin d ↪ Fin N) (c : Cfg d Bool S input)
-    (tapes : Fin N → ℤ → Option Bool) (heads : Fin N → ℤ)
-    (j : Fin d) (v : ℤ → Option Bool) :
-    Function.update (embed e c tapes heads).workTapes (e j) v =
-      (embed e { c with workTapes := Function.update c.workTapes j v } tapes heads).workTapes := by
-  funext i
-  by_cases hi : i ∈ Set.range e
-  · obtain ⟨l, rfl⟩ := hi
-    rw [embed_workTapes_embed]
-    by_cases hlj : l = j
-    · subst hlj
-      simp
-    · simp [Function.update_of_ne hlj, Function.update_of_ne (e.injective.ne hlj),
-        embed_workTapes_embed]
-  · rw [embed_workTapes_of_notMem_range _ _ _ _ hi,
-      Function.update_of_ne (fun h => hi ⟨j, h.symm⟩),
-      embed_workTapes_of_notMem_range _ _ _ _ hi]
 
 open MultiTapeTM in
 private theorem replayQuery_outputHead {d m : ℕ} {Q : Type}
@@ -785,9 +763,14 @@ private theorem gateVisitCase_or_packed_runBranch {Q : Type} (tm : MultiTapeTM k
     simp [registers, origins, FreezeInput.atPos, tapesCfg]
   obtain ⟨hm, hb⟩ := markedInterval_of_tapeOfList (e 3) start marks hlen hmarks hhead
   have htapes : Function.update entry.workTapes (e 3) (tapeOfList guess) = ready.workTapes := by
-    rw [update_embed_workTapes]
-    congr 2
-    tm_step [registers, origins, FreezeInput.atPos, tapesCfg]
+    funext i
+    by_cases hi : i ∈ Set.range e
+    · obtain ⟨j, rfl⟩ := hi
+      fin_cases j <;>
+        simp [e.injective.eq_iff, entry, ready, embed_workTapes_embed, registers, origins,
+          FreezeInput.atPos, tapesCfg]
+    · rw [Function.update_of_ne (fun h => hi ⟨3, h.symm⟩),
+        embed_workTapes_of_notMem_range _ _ _ _ hi, embed_workTapes_of_notMem_range _ _ _ _ hi]
   have hg : (guessWorkWord tapes.guess).runBranch start (trace guess) = some guessed := by
     rw [hguess]
     have hr := guessWorkWord_runBranch (e 3) start guess rfl hm hb
@@ -2290,15 +2273,6 @@ private theorem notMem_range_replayKindQuery {kw ki ko : ℕ}
   rw [replayKindQuery_val] at this
   omega
 
-private theorem notMem_range_replayOrQuery {kw ki ko : ℕ}
-    {i : Fin (replayWorkTapes kw ki ko)}
-    (h : i.val < 12 + (kw + 1 + 1) + (ki + 1 + 1)) :
-    i ∉ Set.range (replayOrQuery kw ki ko) := by
-  rintro ⟨j, hj⟩
-  have := congrArg Fin.val hj
-  rw [replayOrQuery_val] at this
-  omega
-
 private def compiledReplayLayout (kw ki ko : ℕ) : ReplayVisitLayout (replayWorkTapes kw ki ko) where
   gate :=
     { frame := replayRegister kw ki ko 0
@@ -2966,26 +2940,6 @@ private theorem decodedGateAnswerWords_length_le_scratchWidth (kind : GateKind (
     simp only [ws, Function.update_apply]
     split_ifs <;> simp only [List.length_nil, replayGateAnswerScratchWidth] <;> omega
 
-private theorem compiledReplayLayout_decoder_props (kw ki ko : ℕ) (i : Fin 7) :
-    let d := replayKindOutput kw ki ko i
-    (compiledReplayLayout kw ki ko).origin d = 0 ∧
-      d ∉ Set.range (replayKindInput kw ki ko) ∧
-      5 ≤ d.val ∧ (d.val < 12 ∨ 12 + (kw + 1 + 1) ≤ d.val) ∧
-      (i ≠ 5 → d ∉ Set.range (replayKindQuery kw ki ko)) := by
-  intro d
-  have hval : (7 ≤ d.val ∧ d.val < 12) ∨
-      d.val = 12 + (kw + 1 + 1) + (ki + 1 + 1) + ko ∨
-      (i = 5 ∧ d.val = 12 + (kw + 1 + 1) + ki) := by
-    fin_cases i <;>
-      simp [d, replayKindOutput, replayRegister, replayKindQuery, replayOrQuery]
-  exact ⟨compiledReplayLayout_origin_eq_zero _ (by omega) (by omega) (by omega),
-    notMem_range_replayKindInput (by omega) (by omega) (by omega),
-    by omega, by omega, fun hi => notMem_range_replayKindQuery (by
-      rcases hval with h | h | ⟨rfl, _⟩
-      · omega
-      · omega
-      · exact (hi rfl).elim)⟩
-
 open MultiTapeTM in
 /-- The preserved inspection tapes suffice to run the compiled kind query immediately
 after the weight update. The decoder installs the tag and child words and leaves the live
@@ -3093,9 +3047,25 @@ private theorem compiledReplayVisit_inspection_part {kw ki ko count : ℕ} {Q S 
   let source := Function.update (fun _ => []) (Fin.last ki) (encGateKind encBits kind)
   let answer := InputPrefix.config pre (wordsCfg (pre ++ input) (none : Option Q) source [])
   let buffered := embed query answer prepared.workTapes prepared.workTapePos
+  have hdecoderProps (i : Fin 7) :
+      layout.origin (decoder i) = 0 ∧ decoder i ∉ Set.range framing ∧
+        5 ≤ (decoder i).val ∧ ((decoder i).val < 12 ∨ 12 + (kw + 1 + 1) ≤ (decoder i).val) ∧
+        (i ≠ 5 → decoder i ∉ Set.range query) := by
+    have hval : (7 ≤ (decoder i).val ∧ (decoder i).val < 12) ∨
+        (decoder i).val = 12 + (kw + 1 + 1) + (ki + 1 + 1) + ko ∨
+        (i = 5 ∧ (decoder i).val = 12 + (kw + 1 + 1) + ki) := by
+      fin_cases i <;>
+        simp [decoder, replayKindOutput, replayRegister, replayKindQuery, replayOrQuery]
+    exact ⟨compiledReplayLayout_origin_eq_zero _ (by omega) (by omega) (by omega),
+      notMem_range_replayKindInput (by omega) (by omega) (by omega),
+      by omega, by omega, fun hi => notMem_range_replayKindQuery (by
+        rcases hval with h | h | ⟨rfl, _⟩
+        · omega
+        · omega
+        · exact (hi rfl).elim)⟩
   have hdecoderClean (i : Fin 7) (hi : i ≠ 5) :
       buffered.workTapes (decoder i) = (fun _ => none) ∧ buffered.workTapePos (decoder i) = 0 := by
-    obtain ⟨horig, hfr, h5, hfar, hqr⟩ := compiledReplayLayout_decoder_props kw ki ko i
+    obtain ⟨horig, hfr, h5, hfar, hqr⟩ := hdecoderProps i
     have hc := hclean (decoder i) h5 hfar
     refine ⟨?_, ?_⟩
     · rw [show buffered.workTapes (decoder i) = _ from
@@ -3159,8 +3129,7 @@ private theorem compiledReplayVisit_inspection_part {kw ki ko count : ℕ} {Q S 
     intro i hi
     by_cases hd : i ∈ Set.range decoder
     · obtain ⟨j, rfl⟩ := hd
-      rw [htapes, hpositions, embed_workTapes_embed, embed_workTapePos_embed,
-        (compiledReplayLayout_decoder_props kw ki ko j).1]
+      rw [htapes, hpositions, embed_workTapes_embed, embed_workTapePos_embed, (hdecoderProps j).1]
       simpa only [wordsCfgAt, sub_zero] using replayScratchWord_atOrigin (origin := 0) _
         ((decodedGateAnswerWords_length_le_scratchWidth kind j).trans
           (by dsimp only [scratchWidth]; omega))
@@ -3549,7 +3518,9 @@ private theorem compiledReplayVisit_or_reset {kw ki ko count : ℕ} {Q S T : Typ
   have houtPack (i : Fin (replayWorkTapes kw ki ko)) (hi : i.val < 12) :
       (i ≠ layout.gate.status → out.tapes.workTapes i = packed.workTapes i) ∧
         out.tapes.workTapePos i = packed.workTapePos i := by
-    have hq : i ∉ Set.range query := notMem_range_replayOrQuery (by omega)
+    have hq : i ∉ Set.range query := by
+      rintro ⟨j, hj⟩
+      fin_index [query, replayOrQuery_val]
     exact ⟨fun hs => (hwords i hs).trans (embed_workTapes_of_notMem_range _ _ _ _ hq),
       (hposKeep i fun h => hq ⟨_, hleft.symm.trans h.symm⟩).trans
         (embed_workTapePos_of_notMem_range _ _ _ _ hq)⟩
