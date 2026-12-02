@@ -957,11 +957,12 @@ private theorem ideal_guardedConflictDistinguisher_le (seed : ℕ → ProbComp (
     exact ⟨a, ha, b, hb, fun h => hne (Subtype.ext (hea.symm.trans (h.trans heb))),
       by simpa only [hea, heb] using hprefix⟩
 
-/-- The concrete word-model bound of [BonehShoup2023], v0.6, Theorem 6.9, equation (6.22),
-with `Q.choose 2 * ε n` counting unordered pairs of queries. The guarded output and conflict
-distinguishers are strict oracle-PPT and prefix-free, and the same programs work at every level
-and query cap. Each distinguisher makes at most as many external queries as the source
-distinguisher. The seed and the uniform PRF key are sampled independently. -/
+/-- Concrete word-model step toward [BonehShoup2023], v0.6, Theorem 6.9, printed p. 237,
+equation (6.22), with `Q.choose 2 * ε n` counting unordered pairs of queries. The guarded
+output and conflict distinguishers are strict oracle-PPT and prefix-free. The same programs
+work at every level and query cap, and each preserves the source's external query budget.
+The seed and the uniform PRF key are sampled independently. The bounded-block specialization,
+the CMAC instance, and independent source checking and registration are tracked in #5801. -/
 theorem exists_prefixFreeReductions_randomizedPrecomposition
     {seed : ℕ → ProbComp (List Bool)} {valid targetValid : ℕ → List Bool → Bool}
     {encode : ℕ → List Bool → List Bool → List Bool} {outLen : ℕ → ℕ}
