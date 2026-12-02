@@ -66,9 +66,7 @@ theorem sum_card_stateFiber_le {U V n cells w : ℕ}
           (fun p => stateFiber D_det stepIdx p.val)).card :=
         (Finset.card_biUnion hdisj).symm
     _ ≤ (Finset.univ : Finset (Mem cells w)).card := Finset.card_le_univ _
-    _ = 2 ^ (cells * w) := by
-        simp only [Finset.card_univ, Mem, Fintype.card_pi, Fintype.card_fin, Finset.prod_const,
-          ← pow_mul, mul_comm]
+    _ = 2 ^ (cells * w) := by rw [Finset.card_univ, card_mem, ← pow_mul, mul_comm]
 
 private def modeCandUnit (withQueries : Bool) {U V m : ℕ}
     (d b : Fin m → Fin U) (kv : Fin U → Fin V) (r : Fin m) : List (Dynamic.Op U) :=
@@ -138,14 +136,8 @@ theorem run_take_modeOps_eq_ite (withQueries : Bool) {U V n t₀ : ℕ}
     (s : HardKeyValSeed U V n) (ht₀ : t₀ ≤ n) :
     ((Dynamic.spec U V n).run (Dictionary.empty U)
       ((s.modeOps withQueries).take (n + modeStride withQueries * t₀))).1 =
-      fun u => if u ∈ s.activeKeys t₀ ht₀ then some (s.kv u).val else none := by
-  rw [s.run_take_modeOps_fst withQueries ht₀, windowDict_coe]
-  funext u
-  split_ifs with hu
-  · obtain ⟨k, _, rfl⟩ := Finset.mem_map.mp hu
-    rw [dictOfEmb_apply_self, windowVals_apply, windowEmb_apply]
-  · exact dictOfEmb_apply_eq_none _ _ fun k heq =>
-      hu (Finset.mem_map.mpr ⟨k, Finset.mem_univ k, heq⟩)
+      fun u => if u ∈ s.activeKeys t₀ ht₀ then some (s.kv u).val else none :=
+  (s.run_take_modeOps_fst withQueries ht₀).trans (s.windowDict_eq_ite ht₀)
 
 theorem validHistory_and_run_modeCandidateOps (withQueries : Bool) {U V n t₀ m : ℕ}
     (s : HardKeyValSeed U V n) (ht₀ : t₀ + m ≤ n) {B : Finset (Fin U)} (hB : B.card = m)
