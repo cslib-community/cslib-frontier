@@ -37,25 +37,37 @@ Zacharias 2013).
 
 * `Cslib.Crypto.ggmEvalPunc_puncturedPoint`, `Cslib.Crypto.ggmEvalPunc_of_ne`,
   `Cslib.Crypto.ggmEvalPunc_eq_none_iff`: exact punctured correctness at and away from `x*`.
-* `Cslib.Crypto.pprfHybridWith`, `Cslib.Crypto.pprfHopAdversaryWith`,
-  `Cslib.Crypto.ggmPPRF_real_vs_sim_le`: explicit `n`-hop PRG hybrid reduction bounding the
-  distinguishing advantage between `(ggmPuncture G k x*, GGM.evalBits G k x*)` and the fully
-  simulated distribution `(⟨x*, copath_unif⟩, y_rand)` by the sum of `n` hop advantages.
-* `Cslib.Crypto.ggmPPRF_privacy_le`: real-vs-random PPRF distinguishing advantage bound
-  `(ggmPuncture G k x*, GGM.evalBits G k x*)` vs `(ggmPuncture G k x*, y_rand)` via `2 * n` PRG
-  hybrid hops through `pprfSimDist x*`.
+* `Cslib.Crypto.pprfHybridWith`, `Cslib.Crypto.pprfHybridWith_false_zero`,
+  `Cslib.Crypto.pprfHybridWith_true_zero`, `Cslib.Crypto.pprfHybridWith_self`: the hybrid
+  distributions that replace the top `j` co-path seeds by uniform ones, from the real or the ideal
+  challenge (`j = 0`) to the fully simulated one (`j = n`).
+* `Cslib.Crypto.ggmPPRF_real_vs_sim_le`, `Cslib.Crypto.ggmPPRF_privacy_le`: for every
+  distinguisher, the real-vs-simulated and real-vs-random advantages are at most the sum of the
+  advantages between adjacent hybrids. These are information-theoretic steps: they hold for
+  unbounded distinguishers and assume nothing about `G`.
 * `Cslib.Crypto.ggmPPRF_privacy_of_circuit_secure`: concrete-circuit PPRF security against
   deterministic De Morgan circuits (`IsCircuitTest`) with loss `(2 * n) * ε`.
 
 ## Scope
 
-`pprfHopAdversaryWith`, `ggmPPRF_real_vs_sim_le`, and `ggmPPRF_privacy_le` state concrete
-finite-type `n`-hop / `2 * n`-hop PRG reduction bounds, and `ggmPPRF_privacy_of_circuit_secure`
-certifies concrete De Morgan circuit complexity (`IsCircuitTest`), rather than an asymptotic
-`isPPT` efficiency witness over `WordInterface`.
+`ggmPPRF_privacy_of_circuit_secure` is the security statement of this module. It is nonuniform and
+concrete: the distinguisher is a deterministic De Morgan circuit of size at most `t` on the packed
+punctured key and challenge, and `G` is assumed to resist circuits of size
+`t + (n + 1) * κ * (n * C + 1)`.
+
+The reduction behind it is internal. Each pair of adjacent hybrids is the real and ideal experiment
+of one test of `G` (the private `pprfHopAdversaryWith`), which splits the challenge string into a
+sibling seed and the next seed of the path, completes the punctured key from them and runs the
+distinguisher. That test draws the remaining uniform seeds itself, so for a deterministic
+distinguisher it is a uniform mixture of deterministic tests; the proof bounds the circuit size of
+each of them from the size of the distinguisher and applies the assumption on `G` to it. The test
+is not exported, because for a general `PMF`-valued distinguisher it has no efficiency certificate.
+
+There is no uniform statement: no selective PPRF game over `WordInterface` and no strict-PPT
+certificate for a word-level reduction (#5293).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto
 
@@ -76,7 +88,7 @@ and the `n` co-path sibling seeds of width `κ` along the path from the root to 
 
 /-- Puncture a length-doubling GGM tree (`GGM.evalBits`) at `xStar : BitString n` from root
 `seed : BitString κ`, recording at each depth the off-path sibling seed `!(xStar i)`. -/
-def ggmPuncture {κ : ℕ} (G : PRG.Generator (BitString κ) (BitString (2 * κ))) :
+@[expose] def ggmPuncture {κ : ℕ} (G : PRG.Generator (BitString κ) (BitString (2 * κ))) :
     {n : ℕ} → BitString κ → BitString n → PuncturedKey κ n
   | 0, _, xStar => ⟨xStar, Fin.elim0⟩
   | _ + 1, seed, xStar =>
@@ -88,7 +100,7 @@ def ggmPuncture {κ : ℕ} (G : PRG.Generator (BitString κ) (BitString (2 * κ)
 /-- Evaluate a punctured GGM key `pk` at input `x : BitString n`: returns `none` if
 `x = pk.puncturedPoint`, and otherwise follows the sibling seed at the first differing bit using
 `GGM.evalBits`. -/
-def ggmEvalPunc {κ : ℕ} (G : PRG.Generator (BitString κ) (BitString (2 * κ))) :
+@[expose] def ggmEvalPunc {κ : ℕ} (G : PRG.Generator (BitString κ) (BitString (2 * κ))) :
     {n : ℕ} → PuncturedKey κ n → BitString n → Option (BitString κ)
   | 0, _, _ => none
   | _ + 1, pk, x =>
@@ -169,21 +181,23 @@ theorem ggmEvalPunc_of_ne {κ n : ℕ}
 
 /-- Real PPRF challenge distribution: `(ggmPuncture G k x*, GGM.evalBits G k x*)` for uniform
 `k ← BitString κ`. -/
-noncomputable def pprfRealDist {κ n : ℕ} (G : PRG.Generator (BitString κ) (BitString (2 * κ)))
-    (xStar : BitString n) : PMF (PuncturedKey κ n × BitString κ) :=
+@[expose] noncomputable def pprfRealDist {κ n : ℕ}
+    (G : PRG.Generator (BitString κ) (BitString (2 * κ))) (xStar : BitString n) :
+    PMF (PuncturedKey κ n × BitString κ) :=
   (uniformOfFintype (BitString κ)).map fun k =>
     (ggmPuncture G k xStar, GGM.evalBits G k xStar)
 
 /-- Ideal PPRF challenge distribution: `(ggmPuncture G k x*, y_rand)` with independent uniform
 root key `k` and challenge output `y_rand`. -/
-noncomputable def pprfIdealDist {κ n : ℕ} (G : PRG.Generator (BitString κ) (BitString (2 * κ)))
-    (xStar : BitString n) : PMF (PuncturedKey κ n × BitString κ) :=
+@[expose] noncomputable def pprfIdealDist {κ n : ℕ}
+    (G : PRG.Generator (BitString κ) (BitString (2 * κ))) (xStar : BitString n) :
+    PMF (PuncturedKey κ n × BitString κ) :=
   (uniformOfFintype (BitString κ)).bind fun k =>
     (uniformOfFintype (BitString κ)).map fun yRand => (ggmPuncture G k xStar, yRand)
 
 /-- Fully simulated uniform PPRF distribution: `n` independent uniform co-path sibling seeds at
 `xStar` together with an independent uniform challenge output `yRand`. -/
-noncomputable def pprfSimDist {κ n : ℕ} (xStar : BitString n) :
+@[expose] noncomputable def pprfSimDist {κ n : ℕ} (xStar : BitString n) :
     PMF (PuncturedKey κ n × BitString κ) :=
   (uniformOfFintype (Fin n → BitString κ)).bind fun cp =>
     (uniformOfFintype (BitString κ)).map fun yRand => (⟨xStar, cp⟩, yRand)
@@ -192,7 +206,8 @@ noncomputable def pprfSimDist {κ n : ℕ} (xStar : BitString n) :
 (`idealLeaf = false, j = 0`) or `pprfIdealDist` (`idealLeaf = true, j = 0`) to `pprfSimDist`
 (`j = n`) by sampling the top `j` co-path sibling seeds uniformly and computing the remaining
 `n - j` levels from a fresh uniform seed. -/
-noncomputable def pprfHybridWith {κ : ℕ} (G : PRG.Generator (BitString κ) (BitString (2 * κ))) :
+@[expose] noncomputable def pprfHybridWith {κ : ℕ}
+    (G : PRG.Generator (BitString κ) (BitString (2 * κ))) :
     {n : ℕ} → BitString n → Bool → ℕ → PMF (PuncturedKey κ n × BitString κ)
   | 0, xStar, false, 0 =>
       (uniformOfFintype (BitString κ)).map fun s => (⟨xStar, Fin.elim0⟩, s)
@@ -211,9 +226,12 @@ noncomputable def pprfHybridWith {κ : ℕ} (G : PRG.Generator (BitString κ) (B
         (pprfHybridWith G (Fin.tail xStar) idealLeaf j).map fun p =>
           (⟨xStar, Fin.cons sib p.fst.copath⟩, p.snd)
 
-/-- Hop-`j` PRG distinguisher extracting the single-hop advantage between `pprfHybridWith ... j`
-and `pprfHybridWith ... (j + 1)` against a PPRF distinguisher `dist`. -/
-noncomputable def pprfHopAdversaryWith {κ : ℕ}
+/-- The hop-`j` test of `G` behind adjacent hybrids: its real and ideal experiments are
+`pprfHybridWith ... j` and `pprfHybridWith ... (j + 1)` followed by `dist`
+(`bind_pprfHybridWith_eq_experiments`). It is a step of `ggmPPRF_privacy_of_circuit_secure`, which
+bounds its circuit size for circuit distinguishers; for a general `dist` it has no efficiency
+certificate, so it is not exported. -/
+private noncomputable def pprfHopAdversaryWith {κ : ℕ}
     (G : PRG.Generator (BitString κ) (BitString (2 * κ))) :
     {n : ℕ} → BitString n → Bool → ℕ → (PuncturedKey κ n × BitString κ → PMF Bool) →
       PRG.Adversary (BitString (2 * κ))
@@ -410,8 +428,8 @@ private theorem bind_pprfHybridWith_eq_experiments {κ n : ℕ}
         exact (hsub sib).right
 
 /-- Exact single-hop identity: the distinguishing advantage between adjacent hybrids `j` and
-`j + 1` equals `G.advantage` on the hop-`j` PRG distinguisher `pprfHopAdversaryWith`. -/
-theorem advantage_pprfHybridWith_hop {κ n : ℕ}
+`j + 1` equals `G.advantage` on the hop-`j` test `pprfHopAdversaryWith`. -/
+private theorem advantage_pprfHybridWith_hop {κ n : ℕ}
     (G : PRG.Generator (BitString κ) (BitString (2 * κ))) (xStar : BitString n)
     (idealLeaf : Bool) {j : ℕ} (hj : j < n)
     (dist : PuncturedKey κ n × BitString κ → PMF Bool) :
@@ -421,69 +439,81 @@ theorem advantage_pprfHybridWith_hop {κ n : ℕ}
   have h := bind_pprfHybridWith_eq_experiments G xStar idealLeaf hj dist
   rw [h.left, h.right, PRG.Generator.advantage_eq_game]
 
-/-- Common `n`-hop sum bound between `pprfHybridWith ... idealLeaf 0` and `pprfSimDist xStar`. -/
+/-- Common `n`-hop bound between `pprfHybridWith ... idealLeaf 0` and `pprfSimDist xStar`. -/
 private theorem advantage_hybrid_zero_sim_le {κ n : ℕ}
     (G : PRG.Generator (BitString κ) (BitString (2 * κ))) (xStar : BitString n)
     (idealLeaf : Bool) (dist : PuncturedKey κ n × BitString κ → PMF Bool) :
-    (Game.advantage ((pprfHybridWith G xStar idealLeaf 0).bind dist)
-        ((pprfSimDist xStar).bind dist) : ℝ) ≤
-      ∑ j ∈ Finset.range n, G.advantage (pprfHopAdversaryWith G xStar idealLeaf j dist) := by
+    Game.advantage ((pprfHybridWith G xStar idealLeaf 0).bind dist)
+        ((pprfSimDist xStar).bind dist) ≤
+      ∑ j ∈ Finset.range n,
+        Game.advantage ((pprfHybridWith G xStar idealLeaf j).bind dist)
+          ((pprfHybridWith G xStar idealLeaf (j + 1)).bind dist) := by
   rw [← pprfHybridWith_self G xStar idealLeaf]
-  have hle :
-      (Game.advantage ((pprfHybridWith G xStar idealLeaf 0).bind dist)
-          ((pprfHybridWith G xStar idealLeaf n).bind dist) : ℝ) ≤
-        ∑ j ∈ Finset.range n,
-          (Game.advantage ((pprfHybridWith G xStar idealLeaf j).bind dist)
-            ((pprfHybridWith G xStar idealLeaf (j + 1)).bind dist) : ℝ) := by
-    rw [← NNReal.coe_sum]
-    exact NNReal.coe_le_coe.mpr
-      (Game.advantage_hybrid_le_sum
-        (fun j => (pprfHybridWith G xStar idealLeaf j).bind dist) n)
-  refine hle.trans_eq (Finset.sum_congr rfl fun j hj => ?_)
-  exact advantage_pprfHybridWith_hop G xStar idealLeaf (Finset.mem_range.mp hj) dist
+  exact Game.advantage_hybrid_le_sum
+    (fun j => (pprfHybridWith G xStar idealLeaf j).bind dist) n
 
-/-- **Real-vs-simulated `n`-hop GGM PPRF security**: the distinguishing advantage between
+/-- **Real-vs-simulated hybrid step**: for every distinguisher `dist`, the advantage between
 `(ggmPuncture G k x*, GGM.evalBits G k x*)` and `pprfSimDist x*` (uniform co-path and uniform
-challenge output) is bounded by the sum of `G.advantage` across the `n` hop distinguishers
-`pprfHopAdversaryWith G x* false j dist`. -/
+challenge output) is at most the sum of the advantages between the `n` pairs of adjacent hybrids
+`pprfHybridWith G x* false j` and `pprfHybridWith G x* false (j + 1)`. This is an
+information-theoretic step toward `ggmPPRF_privacy_of_circuit_secure`: it assumes nothing about
+`G`, and no reduction to `G` is stated here. -/
 theorem ggmPPRF_real_vs_sim_le {κ n : ℕ}
     (G : PRG.Generator (BitString κ) (BitString (2 * κ))) (xStar : BitString n)
     (dist : PuncturedKey κ n × BitString κ → PMF Bool) :
-    (Game.advantage ((pprfRealDist G xStar).bind dist) ((pprfSimDist xStar).bind dist) : ℝ) ≤
-      ∑ j ∈ Finset.range n, G.advantage (pprfHopAdversaryWith G xStar false j dist) := by
+    Game.advantage ((pprfRealDist G xStar).bind dist) ((pprfSimDist xStar).bind dist) ≤
+      ∑ j ∈ Finset.range n,
+        Game.advantage ((pprfHybridWith G xStar false j).bind dist)
+          ((pprfHybridWith G xStar false (j + 1)).bind dist) := by
   simpa only [pprfHybridWith_false_zero] using advantage_hybrid_zero_sim_le G xStar false dist
 
-/-- **GGM PPRF real-vs-random privacy bound**: the distinguishing advantage between
-`(ggmPuncture G k x*, GGM.evalBits G k x*)` and `(ggmPuncture G k x*, y_rand)` is bounded via
-two `n`-hop hybrid reductions through `pprfSimDist x*` by the sum of `G.advantage` over all
-`2 * n` single-hop PRG distinguishers. -/
+/-- **Real-vs-random hybrid step**: for every distinguisher `dist`, the advantage between
+`(ggmPuncture G k x*, GGM.evalBits G k x*)` and `(ggmPuncture G k x*, y_rand)` is at most the sum
+of the advantages between adjacent hybrids along the two chains through `pprfSimDist x*`, `2 * n`
+pairs in all. This is an information-theoretic step toward `ggmPPRF_privacy_of_circuit_secure`: it
+assumes nothing about `G`, and no reduction to `G` is stated here. -/
 theorem ggmPPRF_privacy_le {κ n : ℕ}
+    (G : PRG.Generator (BitString κ) (BitString (2 * κ))) (xStar : BitString n)
+    (dist : PuncturedKey κ n × BitString κ → PMF Bool) :
+    Game.advantage ((pprfRealDist G xStar).bind dist) ((pprfIdealDist G xStar).bind dist) ≤
+      ∑ j ∈ Finset.range n,
+          Game.advantage ((pprfHybridWith G xStar false j).bind dist)
+            ((pprfHybridWith G xStar false (j + 1)).bind dist) +
+        ∑ j ∈ Finset.range n,
+          Game.advantage ((pprfHybridWith G xStar true j).bind dist)
+            ((pprfHybridWith G xStar true (j + 1)).bind dist) := by
+  have hideal :
+      Game.advantage ((pprfIdealDist G xStar).bind dist) ((pprfSimDist xStar).bind dist) ≤
+        ∑ j ∈ Finset.range n,
+          Game.advantage ((pprfHybridWith G xStar true j).bind dist)
+            ((pprfHybridWith G xStar true (j + 1)).bind dist) := by
+    simpa only [pprfHybridWith_true_zero] using advantage_hybrid_zero_sim_le G xStar true dist
+  refine (Game.advantage_triangle _ ((pprfSimDist xStar).bind dist) _).trans ?_
+  rw [Game.advantage_comm ((pprfSimDist xStar).bind dist)]
+  exact add_le_add (ggmPPRF_real_vs_sim_le G xStar dist) hideal
+
+/-- The real-vs-random advantage is at most the sum of `G.advantage` over the `2 * n` hop tests
+`pprfHopAdversaryWith`: `ggmPPRF_privacy_le` with each pair of adjacent hybrids rewritten by
+`advantage_pprfHybridWith_hop`. -/
+private theorem advantage_real_ideal_le_sum_hop {κ n : ℕ}
     (G : PRG.Generator (BitString κ) (BitString (2 * κ))) (xStar : BitString n)
     (dist : PuncturedKey κ n × BitString κ → PMF Bool) :
     (Game.advantage ((pprfRealDist G xStar).bind dist) ((pprfIdealDist G xStar).bind dist) : ℝ) ≤
       ∑ j ∈ Finset.range n, G.advantage (pprfHopAdversaryWith G xStar false j dist) +
         ∑ j ∈ Finset.range n, G.advantage (pprfHopAdversaryWith G xStar true j dist) := by
-  have hreal := ggmPPRF_real_vs_sim_le G xStar dist
-  have hideal :
-      (Game.advantage ((pprfIdealDist G xStar).bind dist) ((pprfSimDist xStar).bind dist) : ℝ) ≤
-        ∑ j ∈ Finset.range n, G.advantage (pprfHopAdversaryWith G xStar true j dist) := by
-    simpa only [pprfHybridWith_true_zero] using advantage_hybrid_zero_sim_le G xStar true dist
-  have htri :
-      (Game.advantage ((pprfRealDist G xStar).bind dist) ((pprfIdealDist G xStar).bind dist) :
-          ℝ) ≤
-        Game.advantage ((pprfRealDist G xStar).bind dist) ((pprfSimDist xStar).bind dist) +
-          Game.advantage ((pprfIdealDist G xStar).bind dist) ((pprfSimDist xStar).bind dist) := by
-    rw [← NNReal.coe_add]
-    refine NNReal.coe_le_coe.mpr ?_
-    rw [Game.advantage_comm ((pprfIdealDist G xStar).bind dist)]
-    exact Game.advantage_triangle _ ((pprfSimDist xStar).bind dist) _
-  exact htri.trans (add_le_add hreal hideal)
+  refine (NNReal.coe_le_coe.mpr (ggmPPRF_privacy_le G xStar dist)).trans_eq ?_
+  rw [NNReal.coe_add, NNReal.coe_sum, NNReal.coe_sum]
+  exact congrArg₂ (· + ·)
+    (Finset.sum_congr rfl fun j hj =>
+      advantage_pprfHybridWith_hop G xStar false (Finset.mem_range.mp hj) dist)
+    (Finset.sum_congr rfl fun j hj =>
+      advantage_pprfHybridWith_hop G xStar true (Finset.mem_range.mp hj) dist)
 
 /-! ### Concrete circuit-level PPRF security -/
 
 /-- Pack `n` co-path sibling seeds and a `κ`-bit challenge value into a single
 `((n + 1) * κ)`-bit string using `BitString.blocksEquiv`. -/
-def packPPRF {κ n : ℕ} (cp : Fin n → BitString κ) (y : BitString κ) :
+@[expose] def packPPRF {κ n : ℕ} (cp : Fin n → BitString κ) (y : BitString κ) :
     BitString ((n + 1) * κ) :=
   (BitString.blocksEquiv (m := n + 1) (k := κ)).symm (Fin.snoc (α := fun _ => BitString κ) cp y)
 
@@ -702,7 +732,7 @@ theorem ggmPPRF_privacy_of_circuit_secure {κ n t : ℕ}
   let dist : PuncturedKey κ n × BitString κ → PMF Bool :=
     fun p => PMF.pure (D (packPPRF p.fst.copath p.snd))
   apply NNReal.coe_le_coe.mp
-  refine (ggmPPRF_privacy_le G xStar dist).trans ?_
+  refine (advantage_real_ideal_le_sum_hop G xStar dist).trans ?_
   have hsum (idealLeaf : Bool) :
       ∑ j ∈ Finset.range n, G.advantage (pprfHopAdversaryWith G xStar idealLeaf j dist) ≤
         (n : ℝ) * ε := by
