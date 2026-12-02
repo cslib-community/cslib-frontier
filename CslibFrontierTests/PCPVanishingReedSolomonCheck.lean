@@ -7,6 +7,7 @@ Authors: Erik Demaine
 module
 
 import CslibFrontier.Computability.PCP.BinaryEvaluationDomain
+-- The executable examples unfold `BinaryEvaluationInput.productCheck` and its private helpers.
 import all CslibFrontier.Computability.PCP.BinaryEvaluationRuntime
 import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Computability.PCP.VanishingReedSolomonCheck
