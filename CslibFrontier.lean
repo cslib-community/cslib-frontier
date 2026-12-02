@@ -7637,6 +7637,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.LowerBou
 public import CslibFrontier.Foundations.Geometry.Polyhedra.InequalitySystem
 public import CslibFrontier.GameTheory.Congestion.WardropNoRegret
 public import CslibFrontier.Computability.Complexity.Problems.CSP.Affine
+public import CslibFrontier.Crypto.Protocols.HessIBS
 public import CslibFrontier.Probability.BitString.Rademacher.Tail
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.TraceRank
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.Decode
