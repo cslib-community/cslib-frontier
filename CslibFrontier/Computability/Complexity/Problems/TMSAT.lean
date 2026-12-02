@@ -33,7 +33,7 @@ makes the machine described by `α` accept the pair `⟨x, u⟩` within `t` step
   description of a machine this is the machine's own run
   (`Cslib.Complexity.TMSATInstance.accepts_desc_iff`). Every description is meaningful: the
   interpreter is total.
-* The pair `⟨x, u⟩` is `encPair encBits encBits (x, u) = frame x ++ u`, the pairing that `NP`
+* The pair `⟨x, u⟩` is `encPair encBits encBits (x, u) = delimit x ++ u`, the pairing that `NP`
   verifiers read.
 * Instances are encoded by `Cslib.Complexity.encTMSATInstance` as the tuple of the description
   (`Turing.MultiTapeTM.Universal.eDesc`), the input bits, and the witness length and the step
@@ -103,8 +103,8 @@ attribute [fun_prop] encTMSATInstance_machine_polyTime encTMSATInstance_input_po
 
 namespace TMSATInstance
 
-/-- The witness `u` makes the machine of `a` accept `⟨a.input, u⟩ = frame a.input ++ u`: run by the
-universal interpreter for `a.steps` steps, it has halted with the output `[true]`. -/
+/-- The witness `u` makes the machine of `a` accept `⟨a.input, u⟩ = delimit a.input ++ u`: run by
+the universal interpreter for `a.steps` steps, it has halted with the output `[true]`. -/
 @[expose] def Accepts (a : TMSATInstance) (u : List Bool) : Prop :=
   universal (a.machine, (encPair encBits encBits (a.input, u)).map eBit, a.steps) =
     ([eBit true], true)
@@ -141,20 +141,13 @@ theorem computableInPolyTime_decide_accepts {γ : Type} {encIn : γ ↪ List Boo
     (hinst : ComputableInPolyTime inst encIn encTMSATInstance)
     (hw : ComputableInPolyTime w encIn encBits) :
     ComputableInPolyTime (fun x => decide ((inst x).Accepts (w x))) encIn encBool := by
-  have hpair : ComputableInPolyTime (fun p : List Bool × List Bool => encPair encBits encBits p)
-      (encPair encBits encBits) encBits :=
+  have hpair : ComputableInPolyTime (encPair encBits encBits) (encPair encBits encBits) encBits :=
     .of_eq fun _ => rfl
-  have hin : ComputableInPolyTime
-      (fun x : γ =>
-        ((inst x).machine, (encPair encBits encBits ((inst x).input, w x)).map eBit,
-          (inst x).steps))
-      encIn eInUnary := by
-    have hx : ComputableInPolyTime
-        (fun x : γ => encPair encBits encBits ((inst x).input, w x)) encIn encBits :=
-      hpair.comp ((encTMSATInstance_input_polyTime hinst).prod hw)
-    have := computableInPolyTime_map_eBit.comp hx
-    fun_prop
-  exact (computableInPolyTime_universal.comp hin).decide_eq' (.const _)
+  have hmap := computableInPolyTime_map_eBit.comp
+    (hpair.comp ((encTMSATInstance_input_polyTime hinst).prod hw))
+  exact (computableInPolyTime_universal.comp
+    ((encTMSATInstance_machine_polyTime hinst).prod
+      (hmap.prod (encTMSATInstance_steps_polyTime hinst)))).decide_eq' (.const _)
 
 end TMSATInstance
 

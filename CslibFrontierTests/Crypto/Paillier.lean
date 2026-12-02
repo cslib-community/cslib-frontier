@@ -76,12 +76,12 @@ theorem isPPTOn_constGen : IsPPTOn encUnary encDesc constGen :=
   (ComputableInPolyTime.const _).isPPTOn
 
 /-- Key generation over the constant generator is uniform strict PPT. -/
-example : IsPPTOn encUnary (encPair encBits encBits) (keyGen constGen) :=
+example : IsPPTOn encUnary (encProd encBits encBits) (keyGen constGen) :=
   isPPTOn_keyGen isPPTOn_constGen
 
 /-- The key pair `(143, ⟨143, 120⟩)` is in the support of key generation. -/
 theorem mem_support_keyGen_constGen (n : ℕ) :
-    (encNat 143, encPair encNat encNat (143, 120)) ∈
+    (encNat 143, encProd encNat encNat (143, 120)) ∈
       (ProbComp.eval (keyGen constGen n)).support := by
   simp only [keyGen, constGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
     PMF.support_pure, Set.mem_singleton_iff]
@@ -90,8 +90,8 @@ theorem mem_support_keyGen_constGen (n : ℕ) :
 /-- Every encryption of `42` under `N = 143` decrypts to `42`. -/
 example (n : ℕ) {ct : List Bool}
     (hct : ct ∈ (ProbComp.eval (encrypt n (encNat 143) 42)).support) :
-    decrypt (encPair encNat encNat (143, 120)) ct = encNat 42 :=
-  decrypt_encrypt (gen := constGen) (keys := (encNat 143, encPair encNat encNat (143, 120)))
+    decrypt (encProd encNat encNat (143, 120)) ct = encNat 42 :=
+  decrypt_encrypt (gen := constGen) (keys := (encNat 143, encProd encNat encNat (143, 120)))
     (mem_support_keyGen_constGen n) (by decide) hct
 
 /-- Combining encryptions of `100` and `50` under `N = 143` gives a ciphertext that decrypts to
@@ -99,10 +99,10 @@ example (n : ℕ) {ct : List Bool}
 example (n : ℕ) {ct₁ ct₂ : List Bool}
     (hct₁ : ct₁ ∈ (ProbComp.eval (encrypt n (encNat 143) 100)).support)
     (hct₂ : ct₂ ∈ (ProbComp.eval (encrypt n (encNat 143) 50)).support) :
-    decrypt (encPair encNat encNat (143, 120)) (addCiphertexts (encNat 143) ct₁ ct₂) =
+    decrypt (encProd encNat encNat (143, 120)) (addCiphertexts (encNat 143) ct₁ ct₂) =
       encNat 7 := by
   have h := decrypt_addCiphertexts (gen := constGen)
-    (keys := (encNat 143, encPair encNat encNat (143, 120))) (mem_support_keyGen_constGen n)
+    (keys := (encNat 143, encProd encNat encNat (143, 120))) (mem_support_keyGen_constGen n)
     hct₁ hct₂
   exact h.trans (by decide)
 
@@ -110,7 +110,7 @@ example (n : ℕ) {ct₁ ct₂ : List Bool}
 
 /-- The constant-true distinguisher is uniform strict PPT. -/
 theorem isPPTOn_constDistinguisher :
-    IsPPTOn (encPair encUnary (encPair encNat encNat)) encBool
+    IsPPTOn (encProd encUnary (encProd encNat encNat)) encBool
       (fun _ => pure true) :=
   (ComputableInPolyTime.const true).isPPTOn
 
@@ -143,7 +143,7 @@ theorem constAdversary_isPPT : constAdversary.IsPPT encNat where
 
 /-- The reduction distinguisher built from a concrete adversary is uniform strict PPT. -/
 example (bit : Bool) :
-    IsPPTOn (encPair encUnary (encPair encNat encNat)) encBool
+    IsPPTOn (encProd encUnary (encProd encNat encNat)) encBool
       (fun input => dcrDistinguisher constAdversary bit input.1 input.2) :=
   isPPTOn_dcrDistinguisher constAdversary_isPPT bit
 

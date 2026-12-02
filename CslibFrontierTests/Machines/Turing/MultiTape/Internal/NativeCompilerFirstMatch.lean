@@ -34,7 +34,7 @@ example :
 
 /-- The retained clock charges the actual encoded table, even after an early first match. -/
 example :
-    (encList (encPair encUnary encUnary) [(1, 7), (2, 8), (1, 9)]).length ≤
+    (encList (encProd encUnary encUnary) [(1, 7), (2, 8), (1, 9)]).length ≤
       (firstMatchCompiler encUnary encUnary).time ([(1, 7), (2, 8), (1, 9)], 1) :=
   tableBits_le_time_firstMatchCompiler encUnary encUnary
     ([(1, 7), (2, 8), (1, 9)], 1)

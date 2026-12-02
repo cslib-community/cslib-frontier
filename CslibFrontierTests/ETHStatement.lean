@@ -98,7 +98,7 @@ example : ¬Satisfiable [[(0, true)], [(0, false)]] := by
 
 -- The encoding is the generic list encoding of clauses, each the list encoding of its literals
 -- `(v, b)`, encoded as the framed binary digits of `v` followed by the bit `b`.
-example : encCNF = encList (encList (encPair encNat encBool)) := rfl
+example : encCNF = encList (encList (encProd encNat encBool)) := rfl
 example : encCNF [] = [] := by decide
 example : encCNF [[]] = [false] := by decide
 example : encCNF [[(0, false)]] =

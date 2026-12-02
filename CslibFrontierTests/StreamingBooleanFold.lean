@@ -42,23 +42,23 @@ example (word : List Bool) : ∃! j : Fin (2 ^ word.length), lowBits word.length
 
 -- No callback growth premise is needed for a Boolean accumulator's concrete live-state bound.
 example (body : (ℕ × List Bool) × Bool → Bool) (n j : ℕ) (hj : j ≤ 2 ^ n) :
-    (encPair encNat (encPair encUnary encBool) (runPrefix body n j false)).length ≤
+    (encProd encNat (encProd encUnary encBool) (runPrefix body n j false)).length ≤
       4 * n + 5 := by
   simpa [Nat.add_assoc] using length_prefix_le (encB := encBool) body n j 1 false hj
     (by simp [encBool_apply])
 
 -- Temporary callback input charges both width and all n decoded bits, including trailing zeros.
 example (n j : ℕ) (b : Bool) :
-    (encPair (encPair encUnary encBits) encBool ((n, lowBits n j), b)).length =
+    (encProd (encProd encUnary encBits) encBool ((n, lowBits n j), b)).length =
       6 * n + 4 := by
   simpa [encBool_apply, Nat.add_assoc] using
     length_callback_input (encB := encBool) n j b
 
 private noncomputable def toggle :
     NativeCertificate (fun p : (ℕ × List Bool) × Bool => !p.2)
-      (encPair (encPair encUnary encBits) encBool) encBool :=
+      (encProd (encProd encUnary encBits) encBool) encBool :=
   NativeCertificate.ofPolyTime (ComputableInPolyTime.bool_not.comp
-    (ComputableInPolyTime.snd (encPair encUnary encBits) encBool))
+    (ComputableInPolyTime.snd (encProd encUnary encBits) encBool))
 
 -- Actual callback and decoder implementations compose to a polynomial PER-VISIT certificate.
 example : (visitCertificate toggle).IsPolynomial := by
@@ -67,7 +67,7 @@ example : (visitCertificate toggle).IsPolynomial := by
 
 -- One native machine handles every runtime n, including n=0. No whole-loop PT assertion.
 example : IsComputable (fun n : ℕ => run (fun p : (ℕ × List Bool) × Bool => !p.2) n false)
-    encUnary (encPair encNat (encPair encUnary encBool)) := by
+    encUnary (encProd encNat (encProd encUnary encBool)) := by
   exact (certificate (NativeCertificate.linear (ComputableInO.of_linear
     (.of_eq (encIn := encUnary) (f := id) fun _ => rfl)))
     (NativeCertificate.const false) toggle).isComputable
@@ -78,6 +78,6 @@ example {β : Type} (enc : β ↪ List Bool) (_body : (ℕ × List Bool) × β �
     (_initial : NativeCertificate initial encUnary enc) : True := by
   fail_if_success
     have : IsComputable (fun n : ℕ => run _body n (initial n))
-        encUnary (encPair encNat (encPair encUnary enc)) := by
+        encUnary (encProd encNat (encProd encUnary enc)) := by
       exact (certificate _ci _initial (by assumption)).isComputable
   trivial

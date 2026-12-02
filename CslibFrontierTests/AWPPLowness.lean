@@ -51,7 +51,7 @@ example :
 
 /-- A nonempty AWPP oracle admits weights even when every query is truncated to the empty word
 and the requested error exponent is zero. Bounds still cover arbitrary replay words. -/
-example : ∃ H ∈ GapP (encPair encBits encBits), ∃ R : List Bool → ℕ,
+example : ∃ H ∈ GapP (encProd encBits encBits), ∃ R : List Bool → ℕ,
     ComputableInPolyTime R encBits encUnary ∧ ∀ a w,
       let D := (2 : ℤ) ^ R a
       (0 ≤ H (a, w) ∧ H (a, w) ≤ D) ∧ D - H (a, w) ≤ D := by

@@ -68,10 +68,9 @@ theorem eval_coinCountExpr (machine : MultiTapePTM k Bool State)
     (coinCountExpr machine B n u v sym).eval regs =
       coinCountWithSymbol machine (B.eval regs) (n.eval regs) (u.eval regs) (v.eval regs)
         symbol := by
-  rw [coinCountExpr, eval_add, eval_edgeExpr _ hs, eval_edgeExpr _ hs]
-  rfl
+  rw [coinCountExpr, eval_add, eval_edgeExpr _ hs, eval_edgeExpr _ hs]; rfl
 
-/-- Read from `frame w` and store the coin count in register three, then continue at `exit`.
+/-- Read from `delimit w` and store the coin count in register three, then continue at `exit`.
 Registers zero through two hold `w.length`, the source ID, and the target ID. The radix is
 `(w.length + 2) ^ D`; the six instructions start at `b`. -/
 @[expose] noncomputable def coinCountCode (machine : MultiTapePTM k Bool State)
@@ -91,31 +90,26 @@ theorem reachesOut_coinCountCode (machine : MultiTapePTM k Bool State)
     {P : CounterProgram} {D b exit S u v y : ℕ} {w : List Bool}
     (hcode : P.CodeAt b (coinCountCode machine D b exit))
     (hS : ∀ r ∈ [w.length, u, v, y], r ≤ S) (h2 : 2 ≤ S) :
-    P.ReachesOut (frame w) (P.Active S) (b, [w.length, u, v, y])
+    P.ReachesOut (delimit w) (P.Active S) (b, [w.length, u, v, y])
       (exit, [w.length, u, v, coinCountWithSymbol machine (radix D w.length) w.length u v
         w[queryIndex (k := k) (radix D w.length) u]?]) [] := by
   simp only [coinCountCode, codeAt_append, length_readSymbolCode, codeAt_cons] at hcode
   obtain ⟨hread, hassign, -⟩ := hcode
   let symbol := w[queryIndex (k := k) (radix D w.length) u]?
-  have hr : P.ReachesOut (frame w) (P.Active S) (b, [w.length, u, v, y])
+  have hr : P.ReachesOut (delimit w) (P.Active S) (b, [w.length, u, v, y])
       (b + 5, [w.length, u, v, symbolCode symbol]) [] := by
     simpa [symbol] using reachesOut_readSymbolCode (w := w) hread (by simp) hS
-  have hbound : ∀ r ∈ [w.length, u, v, symbolCode symbol], r ≤ S := by
-    intro r hr
-    have hm : r ∈ [w.length, u, v, y].set 3 (symbolCode symbol) := hr
-    rcases List.mem_or_eq_of_mem_set hm with hm | rfl
-    · exact hS r hm
-    · exact (Nat.le_of_lt_succ (symbolCode_lt symbol)).trans h2
-  have heval :
-      (coinCountExpr machine (radixExpr D (reg 0)) (reg 0) (reg 1) (reg 2) (reg 3)).eval
-        [w.length, u, v, symbolCode symbol] =
+  have hbound : ∀ r ∈ [w.length, u, v, symbolCode symbol], r ≤ S :=
+    fun r (hr : r ∈ [w.length, u, v, y].set 3 (symbolCode symbol)) =>
+      (List.mem_or_eq_of_mem_set hr).elim (hS r)
+        fun h => h ▸ (Nat.le_of_lt_succ (symbolCode_lt symbol)).trans h2
+  have heval : (coinCountExpr machine (radixExpr D (reg 0)) (reg 0) (reg 1) (reg 2)
+      (reg 3)).eval [w.length, u, v, symbolCode symbol] =
       coinCountWithSymbol machine (radix D w.length) w.length u v symbol := by
     simpa using eval_coinCountExpr machine (symbol := symbol)
       (B := radixExpr D (reg 0)) (n := reg 0) (u := reg 1) (v := reg 2) (sym := reg 3)
       (regs := [w.length, u, v, symbolCode symbol]) rfl
-  refine (hr.trans (ReachesOut.assign hassign hbound ?_)).of_eq rfl
-  rw [heval]
-  exact ReachesOut.refl _
+  exact (hr.trans (ReachesOut.assign hassign hbound (heval ▸ ReachesOut.refl _))).of_eq rfl
 
 /-- The count block followed by a halt. The caller supplies the original input length and the
 two compact IDs in registers zero through two before entering the block. -/
@@ -130,7 +124,7 @@ initializer. -/
 theorem reachesOut_coinCountProgram (machine : MultiTapePTM k Bool State)
     {D S u v y : ℕ} {w : List Bool}
     (hS : ∀ r ∈ [w.length, u, v, y], r ≤ S) (h2 : 2 ≤ S) :
-    (coinCountProgram machine D).ReachesOut (frame w) ((coinCountProgram machine D).Active S)
+    (coinCountProgram machine D).ReachesOut (delimit w) ((coinCountProgram machine D).Active S)
       (0, [w.length, u, v, y])
       (6, [w.length, u, v, coinCountWithSymbol machine (radix D w.length) w.length u v
         w[queryIndex (k := k) (radix D w.length) u]?]) [] :=

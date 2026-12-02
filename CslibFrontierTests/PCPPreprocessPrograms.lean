@@ -28,7 +28,7 @@ private theorem rotateReflection_eq (n : ℕ) (v : Fin n) (d : Bool) :
 
 private theorem isPolyTime_rotateReflection :
     ComputableInPolyTime rotateReflection
-      (encPair encUnary (encPair encUnary encBool)) (encPair encUnary encBool) := by
+      (encProd encUnary (encProd encUnary encBool)) (encProd encUnary encBool) := by
   unfold rotateReflection
   fun_prop
 
@@ -85,9 +85,9 @@ example : exampleGraph.preprocessRelation constraintEval false
 example : ComputableInPolyTime
     (fun p : Graph Bool × ((ℕ × Bool) × ConstraintGraph.PreprocessLabel Bool) =>
       p.1.preprocessRotation false rotateReflection p.2)
-    (encPair (Graph.encoding encBool)
-      (encPair (encPair encUnary encBool) (encFinEnum (ConstraintGraph.PreprocessLabel Bool))))
-    (encPair (encPair encUnary encBool) (encFinEnum (ConstraintGraph.PreprocessLabel Bool))) := by
+    (encProd (Graph.encoding encBool)
+      (encProd (encProd encUnary encBool) (encFinEnum (ConstraintGraph.PreprocessLabel Bool))))
+    (encProd (encProd encUnary encBool) (encFinEnum (ConstraintGraph.PreprocessLabel Bool))) := by
   have h := isPolyTime_rotateReflection
   fun_prop
 
@@ -95,16 +95,16 @@ example : ComputableInPolyTime
     (fun g : Graph Bool => g.preprocessRotation false rotateReflection ((g.edges.length, false),
       cloud false))
     (Graph.encoding encBool)
-    (encPair (encPair encUnary encBool) (encFinEnum (ConstraintGraph.PreprocessLabel Bool))) := by
+    (encProd (encProd encUnary encBool) (encFinEnum (ConstraintGraph.PreprocessLabel Bool))) := by
   have h := isPolyTime_rotateReflection
   fun_prop
 
 private theorem isPolyTime_preprocessRotation_finEnum : ComputableInPolyTime
     (fun p : Graph Bool × ((ℕ × Bool) × ConstraintGraph.PreprocessLabel Bool) =>
       p.1.preprocessRotation false rotateReflection p.2)
-    (encPair (Graph.encoding encBool)
-      (encPair (encPair encUnary encBool) (encFinEnum (ConstraintGraph.PreprocessLabel Bool))))
-    (encPair (encPair encUnary encBool) (encFinEnum (ConstraintGraph.PreprocessLabel Bool))) := by
+    (encProd (Graph.encoding encBool)
+      (encProd (encProd encUnary encBool) (encFinEnum (ConstraintGraph.PreprocessLabel Bool))))
+    (encProd (encProd encUnary encBool) (encFinEnum (ConstraintGraph.PreprocessLabel Bool))) := by
   have h := isPolyTime_rotateReflection
   fun_prop
 
@@ -112,10 +112,10 @@ example (T : ℕ) : ComputableInPolyTime
     (RotationMap.powRotWithInput
       (fun p : Graph Bool × ((ℕ × Bool) × ConstraintGraph.PreprocessLabel Bool) =>
         p.1.preprocessRotation false rotateReflection p.2) T)
-    (encPair (Graph.encoding encBool)
-      (encPair (encPair encUnary encBool)
+    (encProd (Graph.encoding encBool)
+      (encProd (encProd encUnary encBool)
         (encPi (encFinEnum (ConstraintGraph.PreprocessLabel Bool)))))
-    (encPair (encPair encUnary encBool)
+    (encProd (encProd encUnary encBool)
       (encPi (encFinEnum (ConstraintGraph.PreprocessLabel Bool)))) := by
   have hrot := isPolyTime_preprocessRotation_finEnum
   fun_prop

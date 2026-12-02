@@ -275,31 +275,31 @@ example : ProbComp.eval (Leveled.evaluate decryptionCircuits 0 0 [] ⟨1, wiring
 
 -- All four native algorithm certificates accept their full inputs, including arbitrary key
 -- serializations, malformed ciphertexts and circuits outside the budget. No validity is assumed.
-example : IsPPTOn (encPair encUnary encUnary) (encPair encBits encBits)
+example : IsPPTOn (encProd encUnary encUnary) (encProd encBits encBits)
     (fun p => Leveled.keyGen tagged p.1 p.2) := by
   apply Leveled.isPPTOn_keyGen keyGen_ppt encrypt_ppt <;> fun_prop
 
-example : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+example : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
     (fun p => Leveled.encrypt tagged p.1 p.2.1 p.2.2) := by
   apply Leveled.isPPTOn_encrypt encrypt_ppt <;> fun_prop
 
 example : ComputableInPolyTime
     (fun p : ℕ × List Bool × List Bool => Leveled.decrypt decryptionCircuits p.1 p.2.1 p.2.2)
-    (encPair encUnary (encPair encBits encBits)) encBool := by
+    (encProd encUnary (encProd encBits encBits)) encBool := by
   apply Leveled.computableInPolyTime_decrypt decryptionCircuits circuits_poly <;>
     fun_prop
 
 example : IsPPTOn
-    (encPair encUnary (encPair encUnary
-      (encPair encBits (encPair (Boolean.encCircuit 1) (encList encBits))))) encBits
+    (encProd encUnary (encProd encUnary
+      (encProd encBits (encProd (Boolean.encCircuit 1) (encList encBits))))) encBits
     (fun p => Leveled.evaluate decryptionCircuits p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2) := by
   apply Leveled.isPPTOn_evaluate encrypt_ppt decryptionCircuits circuits_poly
     evaluate_ppt
   all_goals fun_prop
 
 example : IsPPTOn
-    (encPair encUnary (encPair encUnary (encPair encUnary
-      (encPair encBits (encPair (Boolean.encCircuit 1) (encList encBits)))))) encBits
+    (encProd encUnary (encProd encUnary (encProd encUnary
+      (encProd encBits (encProd (Boolean.encCircuit 1) (encList encBits)))))) encBits
     (fun p => Leveled.evaluateHop decryptionCircuits p.1 p.2.1 p.2.2.1
       p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2) := by
   apply Leveled.isPPTOn_evaluateHop encrypt_ppt decryptionCircuits evaluate_ppt
@@ -307,13 +307,13 @@ example : IsPPTOn
   all_goals fun_prop
 
 -- A nonconstant budget family instantiates the actual Scheme fields with one uniform clock.
-example : IsPPTOn encUnary (encPair encBits encBits)
+example : IsPPTOn encUnary (encProd encBits encBits)
     (Leveled.scheme decryptionCircuits (fun n => n + 1)).keyGen :=
   Leveled.isPPTOn_scheme_keyGen keyGen_ppt encrypt_ppt decryptionCircuits
     (fun n => n + 1) (by fun_prop)
 
 example : IsPPTOn
-    (encPair encUnary (encPair encBits (encPair (Boolean.encCircuit 1) (encList encBits)))) encBits
+    (encProd encUnary (encProd encBits (encProd (Boolean.encCircuit 1) (encList encBits)))) encBits
     (fun p => (Leveled.scheme decryptionCircuits (fun n => n + 1)).evaluate
       p.1 p.2.1 p.2.2.1 p.2.2.2) :=
   Leveled.isPPTOn_scheme_evaluate encrypt_ppt decryptionCircuits circuits_poly
