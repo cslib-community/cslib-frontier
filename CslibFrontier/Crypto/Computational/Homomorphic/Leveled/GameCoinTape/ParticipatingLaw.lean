@@ -398,4 +398,131 @@ theorem choice_law_of_calls (i D C qK qE qCh qGu : ℕ → ℕ) (n : ℕ) (pk : 
       exact he, h.2⟩
   · omega
 
+private theorem active_guess_law (i D C qK qE qCh qGu : ℕ → ℕ) (n : ℕ) (bit : Bool)
+    (before : List (List Bool × List Bool)) (pred : List Bool × List Bool) (pk : List Bool)
+    (after : List (List Bool × List Bool)) (cut : ℕ) (ct : List Bool)
+    (hlen : before.length + after.length + 1 = D n) (hcut : cut < pred.2.length)
+    (hcap : ∀ k ∈ before ++ pred :: after, k.2.length ≤ C n)
+    (law : ∀ t : List Bool, t.length = leveledGuessCoinBudget (D n) (C n) (qE n) (qCh n) (qGu n) →
+      ∀ a ∈ ModLeveledGuessInput.guessCalls evalE evalCh (metadata i D C qK qE qCh qGu n,
+        false :: bit :: Scheme.activeLinkState before pred pk after cut, ct, t),
+        a.samplerLaw E adv evalK evalE evalCh evalGu qK qE qCh qGu) :
+    ProbComp.eval (E.guessLink (publicKeyGame E adv bit) n
+        (Scheme.activeLinkState before pred pk after cut) ct) =
+      (BitString.uniformList (leveledGuessCoinBudget (D n) (C n) (qE n) (qCh n) (qGu n))).map
+        (Scheme.guessLinkCoins evalE (publicKeyGameCoins evalCh evalE evalGu bit (qCh n) (qE n))
+          n (qE n) (C n) (Scheme.activeLinkState before pred pk after cut) ct) := by
+  let target := (pk, List.replicate pred.2.length false)
+  let front := ((before.length + after.length + 1) * C n - 1) * qE n
+  let tail := qCh n + (qE n + qGu n)
+  let keys := before ++ pred :: target :: after
+  let links := Scheme.spliceEncryptedKeyLinkCoins evalE n (qE n) (C n) before pred target after
+    cut ct
+  let art := fun s => (keys.map Prod.fst, links s)
+  have hpred := hcap pred (by simp)
+  have hpos : 1 ≤ D n * C n := Nat.mul_le_mul (by omega : 1 ≤ D n) (by omega : 1 ≤ C n)
+  have size : front + tail = leveledGuessCoinBudget (D n) (C n) (qE n) (qCh n) (qGu n) := by
+    dsimp only [front, tail]
+    rw [hlen]
+    calc
+      _ = ((D n * C n - 1) + 1) * qE n + qCh n + qGu n := by ring
+      _ = _ := by rw [Nat.sub_add_cancel hpos]; rfl
+  have calls (s t : List Bool) (hs : s.length = front) (ht : t.length = tail) :
+      (∀ a ∈ spliceEncryptionCalls n (qE n) (C n) before pred target after cut s,
+        (GameCall.encrypt a).samplerLaw E adv evalK evalE evalCh evalGu qK qE qCh qGu) ∧
+      ModLeveledGuessInput.withTestArgs evalCh evalE bit ((n, art s), qCh n, qE n, t)
+        (fun c e g => ∀ a ∈ [GameCall.choose c, .encrypt e, .guess g],
+          a.samplerLaw E adv evalK evalE evalCh evalGu qK qE qCh qGu) := by
+    have all := law (s ++ t) (by rw [List.length_append, hs, ht, size])
+    dsimp only [front] at hs
+    simpa only [ModLeveledGuessInput.guessCalls, List.headD_cons, List.tail_cons,
+      Bool.false_eq_true, ite_false, ModLeveledGuessInput.core, ModLeveledGuessInput.spliceLayout,
+      Scheme.linkStateDecoder_decode_active, ite_true, ModLeveledGuessInput.job,
+      ModLinkGuessJob.encryptionCalls, ModLinkGuessJob.replacement, ModLeveledGuessInput.testArg,
+      ModLinkGuessJob.artifact, ModLinkGuessJob.keys, ModLeveledGuessInput.withTestArgs,
+      List.forall_mem_append,
+      List.forall_mem_map, List.take_left' hs, List.drop_left' hs,
+      metadata, ModLeveledGameParameters.sampleInput, ModLeveledGameParameters.prepare,
+      target, keys, art, links] using all
+  have hwidth : ∀ k ∈ keys, k.2.length ≤ C n := by
+    intro k hk
+    simp only [keys, List.mem_append, List.mem_cons] at hk
+    rcases hk with hk | rfl | rfl | hk
+    · exact hcap _ (by simp [hk])
+    · exact hpred
+    · simpa [target] using hpred
+    · exact hcap _ (by simp [hk])
+  have he := (calls (List.replicate front false) (List.replicate tail false)
+    List.length_replicate List.length_replicate).1
+  have hsplice := splice_law_of_calls E evalE n (qE n) (C n) before pred target after cut ct _
+    hcut hwidth (fun a ha => by
+      obtain ⟨_, _, _, _, _, rfl⟩ := spliceEncryptionCalls_input ha
+      exact he _ ha)
+  rw [Scheme.guessLink_active, ProbComp.eval_bind, hsplice, PMF.bind_map, ← size]
+  trans (BitString.uniformList front).bind fun s => (BitString.uniformList tail).map
+    (publicKeyGameCoins evalCh evalE evalGu bit (qCh n) (qE n) (n, art s))
+  · apply PMF.bind_congr_on_support
+    intro s hs
+    apply selected_test_law E adv evalK evalE evalCh evalGu bit n qK qE qCh qGu
+    exact fun t ht => (calls s t (BitString.length_of_mem_support_uniformList hs) ht).2
+  · unfold Scheme.guessLinkCoins
+    simp only [Scheme.linkStateDecoder_decode_active, ite_true]
+    exact (BitString.uniformList_map_split _ _ _).symm
+
+/-- The tagged guess of a supported original choice consumes only the sampler identities on
+its own allocated tapes. A rejected branch returns immediately. An active branch keeps the
+same correlated saved state and challenge through its splice and adaptive test. -/
+theorem guess_law_of_calls (i D C qK qE qCh qGu : ℕ → ℕ) (n : ℕ) (pk : List Bool)
+    (choice : (Bool × Bool) × List Bool) (ct : List Bool)
+    (hwidth : ∀ k ∈ (ProbComp.eval (E.keyGen n)).support, k.2.length ≤ C n)
+    (hchoice : choice ∈ (ProbComp.eval ((modLeveledAdversary E i D C adv).choose n pk)).support)
+    (law : ∀ t : List Bool, t.length = leveledGuessCoinBudget (D n) (C n) (qE n) (qCh n) (qGu n) →
+      ∀ a ∈ ModLeveledGuessInput.guessCalls evalE evalCh
+        ((ModLeveledGameParameters.sampleInput i D C qK qE qCh qGu n).1, choice.2, ct, t),
+        a.samplerLaw E adv evalK evalE evalCh evalGu qK qE qCh qGu) :
+    let p := (ModLeveledGameParameters.sampleInput i D C qK qE qCh qGu n).1
+    ProbComp.eval ((modLeveledAdversary E i D C adv).guess n choice.2 ct) =
+      (BitString.uniformList (leveledGuessCoinBudget (D n) (C n) (qE n) (qCh n) (qGu n))).map
+        (p.guess evalCh evalE evalGu choice.2 ct) := by
+  let p := metadata i D C qK qE qCh qGu n
+  let budget := leveledGuessCoinBudget (D n) (C n) (qE n) (qCh n) (qGu n)
+  have link (bit : Bool) (c : (Bool × Bool) × List Bool)
+      (hc : c ∈ (ProbComp.eval
+        ((E.modLinkAdversary i D C (publicKeyGame E adv bit)).choose n pk)).support)
+      (hl : ∀ t : List Bool, t.length = budget →
+        ∀ a ∈ ModLeveledGuessInput.guessCalls evalE evalCh (p, false :: bit :: c.2, ct, t),
+          a.samplerLaw E adv evalK evalE evalCh evalGu qK qE qCh qGu) :
+      ProbComp.eval (E.guessLink (publicKeyGame E adv bit) n c.2 ct) =
+        (BitString.uniformList budget).map (Scheme.guessLinkCoins evalE
+          (publicKeyGameCoins evalCh evalE evalGu bit (qCh n) (qE n)) n (qE n) (C n) c.2 ct) := by
+    rcases E.modLinkAdversary_choose_support i D C _ n pk c hc with rfl |
+      ⟨before, pred, after, cut, hlen, hkeys, _, hcut, rfl⟩
+    · simp [Scheme.rejectLinkChoice, ProbComp.eval_pure, PMF.map, Function.comp_def]
+    · exact active_guess_law E adv evalK evalE evalCh evalGu i D C qK qE qCh qGu n bit
+        before pred pk after cut ct hlen hcut (fun k hk => hwidth _ (hkeys k hk)) hl
+  change ProbComp.eval _ = (BitString.uniformList budget).map
+    (modLeveledGuessCoins evalCh evalE evalGu n (C n) (qE n) (qCh n) (qGu n) choice.2 ct)
+  unfold modLeveledGuessCoins
+  rcases modLeveledAdversary_choose_support E adv i D C n pk choice hchoice with rfl |
+    ⟨chosen, hchosen, rfl⟩ | ⟨chosen, hchosen, rfl⟩ | ⟨chosen, _, rfl⟩
+  · simp [modLeveledAdversary, leveledAdversary, rejectLeveledChoice,
+      ProbComp.eval_pure, PMF.map, Function.comp_def]
+  · simpa only [modLeveledAdversary, leveledAdversary, tagLeveledChoice, List.headD_cons,
+      List.tail_cons, Bool.false_eq_true, ite_false, Scheme.linkAdversary]
+      using link false chosen hchosen law
+  · simpa only [modLeveledAdversary, leveledAdversary, tagLeveledChoice, swapLeveledChoice,
+      List.headD_cons, List.tail_cons, Bool.false_eq_true, ite_false, ite_true,
+      Scheme.linkAdversary] using link true chosen hchosen law
+  · have h := law (List.replicate budget false) List.length_replicate
+    have hlaw : ProbComp.eval (adv.guess n chosen.2 (false :: ct)) =
+        (BitString.uniformList (qGu n)).map (evalGu (n, chosen.2, false :: ct)) :=
+      h (.guess (ModLeveledGuessInput.directArg
+        (p, true :: false :: chosen.2, ct, List.replicate budget false)))
+        (by simp [ModLeveledGuessInput.guessCalls, tagLeveledChoice, p, metadata])
+    have hfits : qGu n ≤ budget := by dsimp [budget, leveledGuessCoinBudget]; omega
+    rw [← BitString.uniformList_take hfits, PMF.map_comp] at hlaw
+    simpa only [modLeveledAdversary, leveledAdversary, zeroLinkAdversary, tagLeveledChoice,
+      List.headD_cons, List.tail_cons, Bool.false_eq_true, ite_false,
+      ite_true, Function.comp_def] using hlaw
+
 end Cslib.Crypto.Homomorphic.Leveled
