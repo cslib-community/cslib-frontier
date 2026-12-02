@@ -45,10 +45,10 @@ open Cslib.Crypto.Protocols.CatalanoFioreVC
 /-! ### Openings in `(ZMod 23)ˣ` -/
 
 example :
-    verifyBool (u 23 8) e₀ (commit (u 23 8) e₀ m₀) (openAt (u 23 8) e₀ m₀ 0) 0 1 = true ∧
-      verifyBool (u 23 8) e₀ (commit (u 23 8) e₀ m₀) (openAt (u 23 8) e₀ m₀ 1) 1 2 = true ∧
-      verifyBool (u 23 8) e₀ (commit (u 23 8) e₀ m₀) (openAt (u 23 8) e₀ m₀ 2) 2 4 = true ∧
-      verifyBool (u 23 8) e₀ (commit (u 23 8) e₀ m₀) (openAt (u 23 8) e₀ m₀ 0) 0 2 = false := by
+    Verify (u 23 8) e₀ (commit (u 23 8) e₀ m₀) (openAt (u 23 8) e₀ m₀ 0) 0 1 ∧
+      Verify (u 23 8) e₀ (commit (u 23 8) e₀ m₀) (openAt (u 23 8) e₀ m₀ 1) 1 2 ∧
+      Verify (u 23 8) e₀ (commit (u 23 8) e₀ m₀) (openAt (u 23 8) e₀ m₀ 2) 2 4 ∧
+      ¬ Verify (u 23 8) e₀ (commit (u 23 8) e₀ m₀) (openAt (u 23 8) e₀ m₀ 0) 0 2 := by
   decide +kernel
 
 /-! ### Equivocation and extraction -/
@@ -56,8 +56,8 @@ example :
 -- With the trapdoor `2 = 8 ^ (1 / 3)`, the second opening opens position `0` to `2`, and Shamir's
 -- trick on the two openings recovers the cube root `2` of `a = 8`.
 example :
-    verifyBool (u 23 8) e₀ (commit (u 23 8) e₀ m₀)
-        (openAt (u 23 8) e₀ m₀ 0 * u 23 2 ^ (-35 : ℤ)) 0 2 = true ∧
+    Verify (u 23 8) e₀ (commit (u 23 8) e₀ m₀)
+        (openAt (u 23 8) e₀ m₀ 0 * u 23 2 ^ (-35 : ℤ)) 0 2 ∧
       extractRoot (u 23 8) e₀ 0 1 2 (openAt (u 23 8) e₀ m₀ 0)
         (openAt (u 23 8) e₀ m₀ 0 * u 23 2 ^ (-35 : ℤ)) = u 23 2 := by
   decide +kernel
@@ -66,8 +66,8 @@ example :
 
 -- Shifting the message by `e 0 = 3` is a collision that the verifier accepts.
 example :
-    verifyBool (u 23 8) e₀ (commit (u 23 8) e₀ m₀)
-        (openAt (u 23 8) e₀ m₀ 0 * (gen (u 23 8) e₀ 0)⁻¹) 0 (1 + 3) = true ∧
+    Verify (u 23 8) e₀ (commit (u 23 8) e₀ m₀)
+        (openAt (u 23 8) e₀ m₀ 0 * (gen (u 23 8) e₀ 0)⁻¹) 0 (1 + 3) ∧
       Int.gcd 3 (1 - (1 + 3)) ≠ 1 := by
   decide +kernel
 

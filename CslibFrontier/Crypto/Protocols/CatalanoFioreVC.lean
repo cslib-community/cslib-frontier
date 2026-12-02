@@ -11,10 +11,11 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Int.GCD
-public import Mathlib.Data.Nat.Prime.Basic
+public import Mathlib.Data.Nat.Prime.Defs
 import CslibFrontier.Foundations.Algebra.Group.ZPowCoprime
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Data.Nat.GCD.BigOperators
+import Mathlib.Data.Nat.Prime.Basic
 import Mathlib.RingTheory.Coprime.Lemmas
 
 /-!
@@ -29,7 +30,7 @@ The scheme commits to a vector `m : Fin q → ℤ` with a base `a : G` and publi
 `e : Fin q → ℕ` (distinct primes in the scheme). With `S i = a ^ ∏_{j ≠ i} e j` (`gen`), the
 commitment is `C = ∏_j S j ^ m j` (`commit`), the opening at position `i` is
 `Λ = ∏_{j ≠ i} (a ^ ∏_{k ≠ i, j} e k) ^ m j` (`openAt`), and the verifier checks
-`Λ ^ e i * S i ^ m i = C` (`Verify`, decided by `verifyBool`). In a fixed group:
+`Λ ^ e i * S i ^ m i = C` (`Verify`, with computable `Decidable` instance). In a fixed group:
 
 * `verify_openAt`: honest openings verify.
 * `updateCommit_commit`, `updateOpen_openAt`, `Verify.update`: changing position `j` by `δ`
@@ -55,7 +56,7 @@ coprime to `e i`, which the message range `[0, e i)` guarantees for a prime `e i
 
 * `Cslib.Crypto.Protocols.CatalanoFioreVC.prodExcept`, `prodExceptTwo`, `gen`: the products of
   exponents and the generators `S i`.
-* `Cslib.Crypto.Protocols.CatalanoFioreVC.commit`, `openAt`, `Verify`, `verifyBool`.
+* `Cslib.Crypto.Protocols.CatalanoFioreVC.commit`, `openAt`, `Verify`.
 * `Cslib.Crypto.Protocols.CatalanoFioreVC.updateCommit`, `updateOpen`: incremental updates.
 * `Cslib.Crypto.Protocols.CatalanoFioreVC.extractRoot`: the root from an equivocation.
 
@@ -104,10 +105,10 @@ position `i` to the message `mi`. -/
 @[expose] def Verify (a : G) (e : Fin q → ℕ) (C Λ : G) (i : Fin q) (mi : ℤ) : Prop :=
   Λ ^ e i * gen a e i ^ mi = C
 
-/-- The verifier's decision. -/
-@[expose] def verifyBool [DecidableEq G] (a : G) (e : Fin q → ℕ) (C Λ : G) (i : Fin q)
-    (mi : ℤ) : Bool :=
-  decide (Λ ^ e i * gen a e i ^ mi = C)
+/-- Computable `Decidable` instance for `Verify`. -/
+instance instDecidableVerify [DecidableEq G] (a : G) (e : Fin q → ℕ) (C Λ : G) (i : Fin q)
+    (mi : ℤ) : Decidable (Verify a e C Λ i mi) :=
+  inferInstanceAs (Decidable (Λ ^ e i * gen a e i ^ mi = C))
 
 /-- The commitment after position `j` changes by `δ`. -/
 @[expose] def updateCommit (a : G) (e : Fin q → ℕ) (C : G) (j : Fin q) (δ : ℤ) : G :=
@@ -139,10 +140,7 @@ private theorem prodExceptTwo_mul {i j : Fin q} (hji : j ≠ i) :
 private theorem pow_zpow_pow (x : G) (p : ℕ) (m : ℤ) (k : ℕ) :
     ((x ^ p) ^ m) ^ k = (x ^ (p * k)) ^ m := by
   rw [← zpow_natCast, ← zpow_natCast x p, ← zpow_natCast x (p * k), ← zpow_mul, ← zpow_mul,
-    ← zpow_mul]
-  congr 1
-  push_cast
-  ring
+    ← zpow_mul, Nat.cast_mul, mul_comm m, ← mul_assoc]
 
 /-- The `e i`-th power of the opening is the commitment without position `i`. -/
 private theorem openAt_pow (m : Fin q → ℤ) (i : Fin q) :
@@ -156,11 +154,6 @@ theorem verify_openAt (m : Fin q → ℤ) (i : Fin q) :
     Verify a e (commit a e m) (openAt a e m i) i (m i) := by
   rw [Verify, openAt_pow, commit, mul_comm,
     Finset.mul_prod_erase _ (fun j => gen a e j ^ m j) (Finset.mem_univ i)]
-
-/-- `verifyBool` decides `Verify`. -/
-theorem verifyBool_eq_true_iff [DecidableEq G] (C Λ : G) (i : Fin q) (mi : ℤ) :
-    verifyBool a e C Λ i mi = true ↔ Verify a e C Λ i mi := by
-  rw [verifyBool, decide_eq_true_eq, Verify]
 
 /-! ### Incremental updates -/
 
