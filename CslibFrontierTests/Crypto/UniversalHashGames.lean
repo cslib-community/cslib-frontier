@@ -297,6 +297,41 @@ example : ProbComp.eval
       (repeatWithWrongTag.choose ()) repeatWithWrongTag.guess) true = 0 := by
   simp [oneTimeForgeExperiment, repeatWithWrongTag]
 
+/-- Over a nontrivial message space (`0 < ℓ`), `forgeExperiment_hash_freshPair_le` bounds arbitrary
+`Signer.oneTime` oracle adversaries (including `0`-query and multi-query adversaries) on masked
+`Hxpoly`. -/
+example {F : Type} [Field F] [Fintype F] [DecidableEq F] [Inhabited F] {ℓ : ℕ} (hℓ : 0 < ℓ)
+    (A : Unit → ProbOracleComp (fun _ : {m : List F // m.length ≤ ℓ} => F)
+      ({m : List F // m.length ≤ ℓ} × F)) :
+    let H (key : F × F) (m : {m : List F // m.length ≤ ℓ}) := xpolyHash key.1 m.val + key.2
+    ProbComp.eval
+      (forgeExperiment (((), ·) <$> ProbComp.uniform (F × F))
+        (Signer.ofSign (fun k m => pure (H k m))).oneTime
+        (fun _ k m t => decide (H k m = t)) freshPair A) true ≤ (ℓ + 1) / Fintype.card F := by
+  have : Nontrivial {m : List F // m.length ≤ ℓ} :=
+    ⟨⟨[], Nat.zero_le _⟩, ⟨[0], Nat.succ_le_of_lt hℓ⟩, by simp⟩
+  exact forgeExperiment_hash_freshPair_le
+    (isPairwiseUnpredictable_add_uniform (isDeltaUniversalHash_xpolyHash (F := F) ℓ)) A
+
+/-- **`[Nontrivial M]` necessity witness (`M = Unit`):** a constant hash `H : Unit → Unit → Bool`
+satisfies `IsPairwiseUnpredictable H 0` vacuously (no two distinct messages exist), yet a `0`-query
+forger in `forgeExperiment` outputs `((), false)` with empty log and wins with probability `1`. -/
+theorem forgeExperiment_hash_unit_eq_one :
+    let H : Unit → Unit → Bool := fun _ _ => false
+    IsPairwiseUnpredictable H 0 ∧
+      ProbComp.eval
+        (forgeExperiment (((), ·) <$> ProbComp.uniform Unit)
+          (Signer.ofSign (fun k m => pure (H k m))).oneTime
+          (fun _ k m t => decide (H k m = t)) freshPair
+          (fun _ => pure ((), false))) true = 1 := by
+  refine ⟨fun σ B => ?_, ?_⟩
+  · have hfalse : ProbComp.eval (predictionExperiment (fun _ _ : Unit => false) B) true = 0 := by
+      simp [predictionExperiment, ProbComp.eval_bind, ProbComp.eval_uniform,
+        PMF.uniformOfFintype_unit]
+    rw [hfalse]
+  · simp [forgeExperiment, ProbOracleComp.runLogWith, ProbOracleComp.runState, freshPair,
+      ProbComp.eval_uniform, PMF.uniformOfFintype_unit]
+
 local instance : Fact (Nat.Prime 5) := ⟨by decide⟩
 
 /-- A one-block cap suffices for the deterministic attack, with both prime-field stages PPT. -/

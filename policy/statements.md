@@ -328,7 +328,7 @@ and documented. After a build, `scripts/check_security_premises.py` points a rev
 about a constructed object (printed as an advisory report in a pull request's changed modules
 without failing), and `scripts/check_reduction_witnesses.py` enforces the reduction-witness
 baseline in a pull request's changed modules while keeping merge groups non-blocking and printing
-the full report on pushes to `main` ([details](../CONTRIBUTING.md#library-quality-standard)). A
+the full report for `main` once a day ([details](../CONTRIBUTING.md#library-quality-standard)). A
 flagged item is a prompt to open the statement, not a debt. An entry in either baseline is a note
 that the item is known, not a clearance, and the number of entries is not a measure of progress.
 Do not open a pull request whose purpose is to move entries between kinds; the work is on the
