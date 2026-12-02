@@ -8,12 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Ports
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Core
 public import CslibFrontier.Crypto.Protocols.UC.WordInterface
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
@@ -33,10 +33,8 @@ simulator `crsCommitSim` and of the fixed-CRS machine `fixedCRSMachine` (#8377, 
 
 Every definition here is infrastructure for this library's static-corruption, pull-based, uniform
 strict-PPT word model (`CslibFrontier/Crypto/Protocols/UC/PPT.lean`); no equivalence with ITM UC
-[Canetti2020] is claimed. The ports `fcomPartyPort` and `fcomBackPort` use the wire encoding of the
-`fcom` sub-ports of `coinTossRealNetPort`, through the same payload equivalences
-`CommitmentInput.equivSum`, `CommitmentBackdoor.equivOptionBool` and
-`CommitmentOutput.equivOptionBool`.
+[Canetti2020] is claimed. The shared `fcom` ports (`fcomPartyPort`, `fcomBackPort`,
+`fcomIdealNetPort`) come from `CslibFrontier/Crypto/Protocols/UC/Functionality/Commitment.lean`.
 
 ## Main definitions
 
@@ -45,9 +43,6 @@ strict-PPT word model (`CslibFrontier/Crypto/Protocols/UC/PPT.lean`); no equival
   `CRSCommitMsg` and `CRSOpenMsg` (the exponent of an opening is in binary), with the total
   decoders `Cslib.Crypto.Protocols.UC.crsTripleDecoder`,
   `Cslib.Crypto.Protocols.UC.crsCommitMsgDecoder`, `Cslib.Crypto.Protocols.UC.crsOpenMsgDecoder`.
-* `Cslib.Crypto.Protocols.UC.fcomPartyPort`, `Cslib.Crypto.Protocols.UC.fcomBackPort`,
-  `Cslib.Crypto.Protocols.UC.crsCommitIdealNetPort`: party, backdoor and routed network ports of
-  `fcom`.
 * `Cslib.Crypto.Protocols.UC.crsCommitRawNetPort`, `Cslib.Crypto.Protocols.UC.crsCommitRealNetPort`:
   unrouted commitment-channel port and routed real network port of `crsCommitProtocol`, in the
   nested `WordPort.sum` layout of `Computational.outerNetPort`.
@@ -55,12 +50,15 @@ strict-PPT word model (`CslibFrontier/Crypto/Protocols/UC/PPT.lean`); no equival
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.length_crsCommitRealNetPort_reply_le`,
-  `Cslib.Crypto.Protocols.UC.length_fcomPartyPort_reply_le`: lengths of encoded replies.
+* `Cslib.Crypto.Protocols.UC.length_crsCommitRealNetPort_reply_le`: length bound on encoded replies
+  of `crsCommitRealNetPort`.
 * `Cslib.Crypto.Protocols.UC.computableInPolyTime_crsCommitRawNetPort_query_elim`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_crsCommitRealNetPort_query_elim`: a case analysis
   on a request of the commitment channel, or of the routed real network port, is computable in
   polynomial time once its branches are.
+* `Cslib.Crypto.Protocols.UC.computableInPolyTime_crsCommitNetR_commitMsg`,
+  `Cslib.Crypto.Protocols.UC.computableInPolyTime_crsCommitNetR_openMsg`: polynomial-time
+  constructors for commitment-channel replies.
 * `Cslib.Crypto.Protocols.UC.computableInPolyTime_clampWord`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_clampCRS`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_elemLenBound`,
@@ -121,71 +119,6 @@ enc_structure encCRSOpenMsg : CRSOpenMsg where
 
 /-! ### Certified binary word ports -/
 
-/-- Bijective payload representation of `PlainNetQ` as `Bool ⊕ (CommitMsg ⊕ OpenMsg)`. -/
-@[expose] def PlainNetQ.equivSum {CommitMsg OpenMsg : Type} :
-    PlainNetQ CommitMsg OpenMsg ≃ Bool ⊕ (CommitMsg ⊕ OpenMsg) where
-  toFun
-    | .readCommit => .inl false
-    | .readOpen => .inl true
-    | .deliverCommit c => .inr (.inl c)
-    | .deliverOpen o => .inr (.inr o)
-  invFun
-    | .inl false => .readCommit
-    | .inl true => .readOpen
-    | .inr (.inl c) => .deliverCommit c
-    | .inr (.inr o) => .deliverOpen o
-  left_inv := by rintro (_ | _ | _ | _) <;> rfl
-  right_inv := by rintro ((_ | _) | (_ | _)) <;> rfl
-
-/-- Bijective payload representation of `PlainNetR` as
-`Option (Option CommitMsg ⊕ Option OpenMsg)`. -/
-@[expose] def PlainNetR.equivOptionSum {CommitMsg OpenMsg : Type} :
-    PlainNetR CommitMsg OpenMsg ≃ Option (Option CommitMsg ⊕ Option OpenMsg) where
-  toFun
-    | .ack => none
-    | .commitMsg c => some (.inl c)
-    | .openMsg o => some (.inr o)
-  invFun
-    | none => .ack
-    | some (.inl c) => .commitMsg c
-    | some (.inr o) => .openMsg o
-  left_inv := by rintro (_ | _ | _) <;> rfl
-  right_inv := by rintro (_ | (_ | _)) <;> rfl
-
-/-- Certified binary word presentation of the two-party `fcom` party port, with the wire encoding
-of the `fcom` party sub-port of `coinTossRealNetPort`. Built with `WordPort.party` over the payload
-encodings `commit b ↦ [false, b]`, `openCom ↦ [true, false]`, `query ↦ [true, true]`,
-`receipt ↦ []` and `opened b ↦ [true, b]`. On the exported port a request is the framed unary party
-index followed by the payload (`(0, .commit b) ↦ [false, false, b]`,
-`(1, .query) ↦ [true, true, false, true, true]`), and replies are `none ↦ []`,
-`some .receipt ↦ [true]` and `some (.opened b) ↦ [true, true, b]`. -/
-@[expose] def fcomPartyPort : WordPort (Fin 2 × CommitmentInput) (Option CommitmentOutput) :=
-  WordPort.party {
-    query := CommitmentInput.equivSum.toEmbedding.trans (encSum encBool encBool)
-    queryDecoder := (Decoder.sum Decoder.bool Decoder.bool).mapEquiv CommitmentInput.equivSum
-    reply := CommitmentOutput.equivOptionBool.toEmbedding.trans (encOption encBool)
-    replyDecoder := (Decoder.option Decoder.bool).mapEquiv CommitmentOutput.equivOptionBool
-  }
-
-/-- Certified binary word presentation of the pull-based `fcom` backdoor port, with the wire
-encoding of the `fcom` backdoor sub-port of `coinTossRealNetPort`: requests `query ↦ []`,
-`deliverCommit ↦ [true, false]`, `deliverOpen ↦ [true, true]`, and replies `none ↦ []`,
-`some .receipt ↦ [true]`, `some (.opened b) ↦ [true, true, b]`. -/
-@[expose] def fcomBackPort : WordPort CommitmentBackdoor (Option CommitmentOutput) where
-  query := CommitmentBackdoor.equivOptionBool.toEmbedding.trans (encOption encBool)
-  queryDecoder := (Decoder.option Decoder.bool).mapEquiv CommitmentBackdoor.equivOptionBool
-  reply := encOption (CommitmentOutput.equivOptionBool.toEmbedding.trans (encOption encBool))
-  replyDecoder :=
-    Decoder.option ((Decoder.option Decoder.bool).mapEquiv CommitmentOutput.equivOptionBool)
-
-/-- Certified routed ideal network word port for `fcom` behind static two-party corruption routing,
-formed as `WordPort.sum fcomPartyPort fcomBackPort` (`false :: _` for routed party requests and
-replies, `true :: _` for the backdoor). Every encoded reply has at most `4` bits. -/
-@[expose] def crsCommitIdealNetPort :
-    WordPort (RoutedNetQ 2 CommitmentInput CommitmentBackdoor)
-      (RoutedNetR CommitmentOutput (Option CommitmentOutput)) :=
-  WordPort.sum fcomPartyPort fcomBackPort
-
 /-- Certified unrouted commitment-channel word port of `crsCommitHybrid`. Requests are encoded by
 `encSum encBool (encSum encCRSCommitMsg encCRSOpenMsg)`: `readCommit ↦ [false, false]`,
 `readOpen ↦ [false, true]`, `deliverCommit c ↦ true :: false :: encCRSCommitMsg c` and
@@ -193,17 +126,41 @@ replies, `true :: _` for the backdoor). Every encoded reply has at most `4` bits
 `encOption (encSum (encOption encCRSCommitMsg) (encOption encCRSOpenMsg))`: `ack ↦ []`,
 `commitMsg none ↦ [true, false]`, `commitMsg (some c) ↦ true :: false :: true :: encCRSCommitMsg c`,
 `openMsg none ↦ [true, true]` and `openMsg (some o) ↦ true :: true :: true :: encCRSOpenMsg o`. -/
-@[expose] def crsCommitRawNetPort : WordPort CRSCommitNetQ CRSCommitNetR where
-  query := PlainNetQ.equivSum.toEmbedding.trans
-    (encSum encBool (encSum encCRSCommitMsg encCRSOpenMsg))
-  queryDecoder :=
-    (Decoder.sum Decoder.bool (Decoder.sum crsCommitMsgDecoder crsOpenMsgDecoder)).mapEquiv
-      PlainNetQ.equivSum
-  reply := PlainNetR.equivOptionSum.toEmbedding.trans
-    (encOption (encSum (encOption encCRSCommitMsg) (encOption encCRSOpenMsg)))
-  replyDecoder :=
-    (Decoder.option (Decoder.sum (Decoder.option crsCommitMsgDecoder)
-      (Decoder.option crsOpenMsgDecoder))).mapEquiv PlainNetR.equivOptionSum
+@[expose] def crsCommitRawNetPort : WordPort CRSCommitNetQ CRSCommitNetR :=
+  let eqQ : CRSCommitNetQ ≃ Bool ⊕ (CRSCommitMsg ⊕ CRSOpenMsg) := {
+    toFun := fun
+      | .readCommit => .inl false
+      | .readOpen => .inl true
+      | .deliverCommit c => .inr (.inl c)
+      | .deliverOpen o => .inr (.inr o)
+    invFun := fun
+      | .inl false => .readCommit
+      | .inl true => .readOpen
+      | .inr (.inl c) => .deliverCommit c
+      | .inr (.inr o) => .deliverOpen o
+    left_inv := by rintro (_ | _ | _ | _) <;> rfl
+    right_inv := by rintro ((_ | _) | (_ | _)) <;> rfl
+  }
+  let eqR : CRSCommitNetR ≃ Option (Option CRSCommitMsg ⊕ Option CRSOpenMsg) := {
+    toFun := fun
+      | .ack => none
+      | .commitMsg c => some (.inl c)
+      | .openMsg o => some (.inr o)
+    invFun := fun
+      | none => .ack
+      | some (.inl c) => .commitMsg c
+      | some (.inr o) => .openMsg o
+    left_inv := by rintro (_ | _ | _) <;> rfl
+    right_inv := by rintro (_ | (_ | _)) <;> rfl
+  }
+  { query := eqQ.toEmbedding.trans (encSum encBool (encSum encCRSCommitMsg encCRSOpenMsg))
+    queryDecoder :=
+      (Decoder.sum Decoder.bool (Decoder.sum crsCommitMsgDecoder crsOpenMsgDecoder)).mapEquiv eqQ
+    reply := eqR.toEmbedding.trans
+      (encOption (encSum (encOption encCRSCommitMsg) (encOption encCRSOpenMsg)))
+    replyDecoder :=
+      (Decoder.option (Decoder.sum (Decoder.option crsCommitMsgDecoder)
+        (Decoder.option crsOpenMsgDecoder))).mapEquiv eqR }
 
 /-- Certified routed real network word port of
 `crsCommitProtocol := compose (crsCommitHybrid F d) (fcrs 2 (crsSample F d)).toProtocol`, in the
@@ -221,18 +178,7 @@ the empty word; reply: `encCRSTriple`). -/
 
 /-! ### Port encoding equations -/
 
-/-- Encoding equation for `fcomPartyPort.reply`. -/
-@[simp] theorem fcomPartyPort_reply (r : Option CommitmentOutput) :
-    fcomPartyPort.reply r =
-      encOption (encOption encBool)
-        (match r with
-          | none => none
-          | some .receipt => some none
-          | some (.opened b) => some (some b)) := by
-  rcases r with _ | _ | _ <;> rfl
-
-/-- Encoding equation for `crsCommitRawNetPort.reply`. -/
-@[simp] theorem crsCommitRawNetPort_reply (r : CRSCommitNetR) :
+private theorem crsCommitRawNetPort_reply (r : CRSCommitNetR) :
     crsCommitRawNetPort.reply r =
       encOption (encSum (encOption encCRSCommitMsg) (encOption encCRSOpenMsg))
         (match r with
@@ -241,30 +187,39 @@ the empty word; reply: `encCRSTriple`). -/
           | .openMsg o => some (.inr o)) := by
   cases r <;> rfl
 
-/-- Encoding equation for `crsCommitRealNetPort.reply`. -/
-@[simp] theorem crsCommitRealNetPort_reply (r : RoutedNetR CommitmentOutput CRSCommitFullNetR) :
+private theorem crsCommitRealNetPort_reply (r : RoutedNetR CommitmentOutput CRSCommitFullNetR) :
     crsCommitRealNetPort.reply r =
       encSum fcomPartyPort.reply (encSum crsCommitRawNetPort.reply
-        (encSum (encOption encCRSTriple) encCRSTriple)) r := by
+        (encSum (encOption encCRSTriple) encCRSTriple)) r :=
   rfl
 
-/-! ### Polynomial-time case analysis on requests -/
+/-! ### Polynomial-time case analysis on requests and reply constructors -/
 
 /-- A case analysis on a request of the commitment channel is computable in polynomial time on
-`crsCommitRawNetPort.query` once its branches are. The analysis returns `flag false` on
-`readCommit`, `flag true` on `readOpen`, `onCommit c` on `deliverCommit c` and `onOpen o` on
-`deliverOpen o`. The request word is the word of the payload sum `PlainNetQ.equivSum`, so the
-branches are composed with no change of encoding. -/
+`crsCommitRawNetPort.query` once its payload branches are. -/
 theorem computableInPolyTime_crsCommitRawNetPort_query_elim {β : Type} {out : β ↪ List Bool}
-    {flag : Bool → β} {onCommit : CRSCommitMsg → β} {onOpen : CRSOpenMsg → β}
-    (hflag : ComputableInPolyTime flag encBool out)
+    (onReadCommit onReadOpen : β) {onCommit : CRSCommitMsg → β} {onOpen : CRSOpenMsg → β}
     (hcommit : ComputableInPolyTime onCommit encCRSCommitMsg out)
     (hopen : ComputableInPolyTime onOpen encCRSOpenMsg out) :
     ComputableInPolyTime
-      (fun q : CRSCommitNetQ => (PlainNetQ.equivSum q).elim flag (Sum.elim onCommit onOpen))
-      crsCommitRawNetPort.query out :=
-  (ComputableInPolyTime.sumElim hflag (ComputableInPolyTime.sumElim hcommit hopen)).comp
-    (ComputableInPolyTime.of_eq (f := PlainNetQ.equivSum) fun _ => rfl)
+      (fun q : CRSCommitNetQ => match q with
+        | .readCommit => onReadCommit
+        | .readOpen => onReadOpen
+        | .deliverCommit c => onCommit c
+        | .deliverOpen o => onOpen o)
+      crsCommitRawNetPort.query out := by
+  have hflag : ComputableInPolyTime
+      (fun b : Bool => if b then onReadOpen else onReadCommit) encBool out :=
+    ComputableInPolyTime.of_finite _
+  refine ((ComputableInPolyTime.sumElim hflag
+      (ComputableInPolyTime.sumElim hcommit hopen)).comp
+    (ComputableInPolyTime.of_eq (f := fun q : CRSCommitNetQ => match q with
+      | .readCommit => Sum.inl false
+      | .readOpen => Sum.inl true
+      | .deliverCommit c => Sum.inr (Sum.inl c)
+      | .deliverOpen o => Sum.inr (Sum.inr o))
+      (fun q => by cases q <;> rfl))).of_enc_eq fun q => by
+    cases q <;> rfl
 
 /-- A case analysis on a request of the routed real network port, by its four routes, is computable
 in polynomial time on `crsCommitRealNetPort.query` once its four branches are: one on the routed
@@ -282,6 +237,26 @@ theorem computableInPolyTime_crsCommitRealNetPort_query_elim {β : Type} {out : 
       crsCommitRealNetPort.query out :=
   ComputableInPolyTime.sumElim hparty
     (ComputableInPolyTime.sumElim hraw (ComputableInPolyTime.sumElim hcrsParty hcrsBack))
+
+/-- Wrapping a computed optional commitment as `PlainNetR.commitMsg` is computable in polynomial
+time into `crsCommitRawNetPort.reply`. -/
+@[fun_prop] theorem computableInPolyTime_crsCommitNetR_commitMsg {α : Type}
+    {enc : α ↪ List Bool} {c : α → Option CRSCommitMsg}
+    (hc : ComputableInPolyTime c enc (encOption encCRSCommitMsg)) :
+    ComputableInPolyTime (fun a => (PlainNetR.commitMsg (c a) : CRSCommitNetR)) enc
+      crsCommitRawNetPort.reply :=
+  ((ComputableInPolyTime.optionSome _).comp
+    ((ComputableInPolyTime.sumInl _ (encOption encCRSOpenMsg)).comp hc)).of_enc_eq fun _ => rfl
+
+/-- Wrapping a computed optional opening as `PlainNetR.openMsg` is computable in polynomial time
+into `crsCommitRawNetPort.reply`. -/
+@[fun_prop] theorem computableInPolyTime_crsCommitNetR_openMsg {α : Type}
+    {enc : α ↪ List Bool} {o : α → Option CRSOpenMsg}
+    (ho : ComputableInPolyTime o enc (encOption encCRSOpenMsg)) :
+    ComputableInPolyTime (fun a => (PlainNetR.openMsg (o a) : CRSCommitNetR)) enc
+      crsCommitRawNetPort.reply :=
+  ((ComputableInPolyTime.optionSome _).comp
+    ((ComputableInPolyTime.sumInr (encOption encCRSCommitMsg) _).comp ho)).of_enc_eq fun _ => rfl
 
 /-! ### Lengths of encoded records and replies -/
 
@@ -304,18 +279,6 @@ theorem length_encCRSOpenMsg (o : CRSOpenMsg) :
   simp only [encCRSOpenMsg_apply, encCRSOpenMsgFields, length_encProd, encBool_apply,
     List.length_singleton]
   omega
-
-/-- A number reduced modulo `q > 0` has a binary word no longer than that of `q`. -/
-theorem length_encNat_mod_le (r : ℕ) {q : ℕ} (hq : 0 < q) :
-    (encNat (r % q)).length ≤ (encNat q).length :=
-  length_encNat_mono (Nat.mod_lt r hq).le
-
-/-- Every encoded reply of `fcomPartyPort` (and of `fcomBackPort`) has at most `3` bits. -/
-theorem length_fcomPartyPort_reply_le (r : Option CommitmentOutput) :
-    (fcomPartyPort.reply r).length ≤ 3 := by
-  rcases r with _ | _ | _ <;>
-    simp only [fcomPartyPort_reply, encOption_none, encOption_some, encBool_apply,
-      List.length_cons, List.length_nil] <;> omega
 
 /-- Size predicate on a reply of `crsCommitRealNetPort`: every group-element word that the reply
 carries (in a commitment message or in a CRS triple) has at most `B` bits, and the binary word of
@@ -492,7 +455,7 @@ theorem exists_length_dualModeCommit_clampCRS_le (F : PrimeOrderGroupFamily) :
     refine ((((PolyBounded.const 2).mul .self).add ((PolyBounded.const 10).mul hB)).add
       (hq.add (.const 9))).mono fun x => ?_
     have h := length_clampCRS_le (elemLenBound F x.1) x.2.1
-    have hr := length_encNat_mod_le x.2.2.2 (F.prime_order x.1).pos
+    have hr := length_encNat_mono (Nat.mod_lt x.2.2.2 (F.prime_order x.1).pos).le
     simp only [length_encProd, length_encCRSTriple, encBool_apply, List.length_singleton]
     omega
   obtain ⟨c, k, h⟩ := (hcommit.comp hsize).exists_le

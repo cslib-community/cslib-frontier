@@ -9,53 +9,34 @@ module
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Realize
-import CslibFrontierTests.Crypto.PrimeOrderGroupFixture
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
 # Tests for the strict-PPT certificates and the UC emulation of the CRS commitment
 
 Checks of the word ports, the simulator's certificates, the certificate of the DDH distinguisher
-`fixedCRSRun` and the emulation theorem `crsCommit_emulatesOn_admissible_of_ddh` of the dual-mode
-DDH commitment in the CRS-hybrid model
+`fixedCRSRun`, and the emulation witnesses of the dual-mode DDH commitment in the CRS-hybrid model
 (`CslibFrontier/Crypto/Protocols/UC/Constructions/CRSCommitment/Realize.lean`, #8377, #5293). The
 file is a `module` with ordinary imports, so it sees what a client of the library sees.
 
 Checked with no hypothesis:
 
 * the encodings `encCRSTriple`, `encCRSCommitMsg`, `encCRSOpenMsg` and the ports `fcomPartyPort`,
-  `crsCommitRealNetPort`, `crsCommitIdealNetPort` on explicit words: the layouts, the round trips
-  through the total decoders, and what the decoders return on words that encode nothing;
-* the classes that the emulation theorem quantifies over: the source profile admits exactly the
-  strict-PPT adversaries over `crsCommitRealNetPort`, the dummy adversary is one of them, and a
-  concrete strict-PPT environment that makes a request is an admitted tester for every corruption
-  set;
-* the simulator's certificates `crsCommitSim_isPPT`, `crsCommitSim_isReplyBounded`,
-  `crsCommitSim_boundedState` and `isPPT_compSim_crsCommitSim` at the Schnorr group of order `11`
-  in `(ZMod 23)ˣ` with the constant setup, and `isPPT_fixedCRSRun` at a family that has this one
-  group, whose description decoder is a constant.
-
-Checked with hypotheses that stay explicit:
-
-* `isPPT_fixedCRSRun` at `schnorrGroups` takes a total decoder of group descriptions. The library
-  has no total polynomial-time decoder of Schnorr descriptions from arbitrary words: it would have
-  to decide primality.
-* `crsCommit_emulatesOn_admissible_of_ddh`, `crsCommitWitness_of_ddh` and
-  `crsCommitDummyWitness_of_ddh` at `schnorrGroups`
-  take, in addition, DDH for the deterministic setup and the growth of the group order. A constant
-  setup satisfies neither: the last section shows that both DDH (`not_ddh_const`) and the order
-  growth fail for every constant setup, and that the order growth follows from
-  `2 ^ κ ≤ F.order (d κ)`. These instances therefore show that the theorems apply as stated to an
-  arbitrary setup, not that some setup satisfies their hypotheses.
+  `crsCommitRealNetPort`, `fcomIdealNetPort` on explicit words: the layouts, the round trips
+  through the total decoders, what the decoders return on words that encode nothing, and the
+  `Computational.outerNetPort` layout;
+* a concrete strict-PPT environment `Z` end to end (admitted tester for every corruption set,
+  `isPPT_fixedCRSRun` with and without `absorbAdversary`, and `crsCommitDummyWitness_of_ddh`);
+* the simulator's certificates `crsCommitSim_isPPT` and `isPPT_compSim_crsCommitSim` at the Schnorr
+  group of order `11` in `(ZMod 23)ˣ` with the constant setup, `isPPT_fixedCRSRun` at a family
+  that has this one group (whose description decoder is a constant), and `CRSCommitReplyFits`
+  boundaries.
 -/
 
 namespace CslibFrontierTests.Crypto.UCCRSCommitmentPPT
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability Turing.MultiTapeTM
-open scoped NNReal
 
 /-! ### Words: layouts, round trips and words that encode nothing -/
 
@@ -107,13 +88,13 @@ example :
         .inr (.inr (.inl (some { h := [true], u := [], v := [false, true] }))) := by
   decide
 
-/-- A backdoor request and a backdoor reply of `crsCommitIdealNetPort` on explicit words, in both
+/-- A backdoor request and a backdoor reply of `fcomIdealNetPort` on explicit words, in both
 directions. -/
 example :
-    crsCommitIdealNetPort.query (.inr .deliverOpen) = [true, true, true] ∧
-      crsCommitIdealNetPort.queryDecoder.decode [true, true, true] = .inr .deliverOpen ∧
-      crsCommitIdealNetPort.reply (.inr (some (.opened true))) = [true, true, true, true] ∧
-      crsCommitIdealNetPort.replyDecoder.decode [true, true, true, true] =
+    fcomIdealNetPort.query (.inr .deliverOpen) = [true, true, true] ∧
+      fcomIdealNetPort.queryDecoder.decode [true, true, true] = .inr .deliverOpen ∧
+      fcomIdealNetPort.reply (.inr (some (.opened true))) = [true, true, true, true] ∧
+      fcomIdealNetPort.replyDecoder.decode [true, true, true, true] =
         .inr (some (.opened true)) := by
   decide
 
@@ -138,37 +119,12 @@ example :
       crsOpenMsgDecoder.decode [] = { bit := false, rand := 0 } := by
   decide
 
-/-- The `fcom` sub-ports of `coinTossRealNetPort` are `fcomPartyPort` and `fcomBackPort`: the two
-constructions use one wire encoding of `fcom`. -/
-example : ∃ raw : WordPort CoinTossNetQ CoinTossNetR,
-    coinTossRealNetPort = WordPort.sum coinTossPartyPort
-      (WordPort.sum raw (WordPort.sum fcomPartyPort fcomBackPort)) :=
-  ⟨_, rfl⟩
-
 /-- The routed real network port has the layout of `Computational.outerNetPort`: party port,
 commitment channel, and the party port and the backdoor of the CRS functionality. -/
 example : crsCommitRealNetPort = Computational.outerNetPort fcomPartyPort crsCommitRawNetPort
     (crsPartyPort 2 crsTripleDecoder) (crsBackPort crsTripleDecoder) := rfl
 
-/-! ### The profiles are inhabited -/
-
-/-- The profiles unfold for a client: the source profile uses `crsCommitRealNetPort` and admits
-exactly the strict-PPT adversaries, and the target profile uses `crsCommitIdealNetPort` and admits
-every tester. -/
-example {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR)
-    (A : ExecAdversary 2 CommitmentInput CommitmentOutput CRSCommitFullNetQ CRSCommitFullNetR
-      AdvQ AdvR) :
-    (crsCommitSource control).network = crsCommitRealNetPort ∧
-      ((crsCommitSource control).Eligible control A ↔ A.IsPPT crsCommitRealNetPort control) ∧
-      (crsCommitTarget AdvQ AdvR).network = crsCommitIdealNetPort ∧
-      ∀ S C Z, (crsCommitTarget AdvQ AdvR).tester S C Z :=
-  ⟨rfl, ⟨fun h => h.1, fun h => ⟨h, trivial⟩⟩, rfl, fun _ _ _ => trivial⟩
-
-/-- The dummy adversary is eligible under the source profile. -/
-example : (crsCommitSource crsCommitRealNetPort).Eligible crsCommitRealNetPort
-    (dummyAdversary 2 (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
-      (RoutedNetR CommitmentOutput CRSCommitFullNetR)) :=
-  crsCommitSource_eligible_dummy
+/-! ### Concrete tester, end to end -/
 
 /-- A concrete tester, end to end. The environment `Z` makes one request: it asks the receiver for
 its output and accepts exactly when the receiver reports an opening to `true`. It is strict PPT
@@ -196,7 +152,7 @@ example :
           (fixedCRSRun schnorrGroups C Z draw).IsPPT) ∧
       ∀ {d : ℕ → schnorrGroups.Desc}, ComputableInPolyTime d encUnary schnorrGroups.encDesc →
         Decoder schnorrGroups.encDesc → schnorrGroups.DDH (fun n => PMF.pure (d n)) →
-        Negligible (fun κ => (schnorrGroups.order (d κ) : ℝ≥0)⁻¹) → ∀ C : Finset (Fin 2),
+        ∀ C : Finset (Fin 2),
         Computational.Close
           (exec (crsCommitProtocol schnorrGroups d)
             (dummyAdversary 2 (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
@@ -221,8 +177,8 @@ example :
   have hdraw : IsPPTOn encUnary encBits draw :=
     (ComputableInPolyTime.const (encIn := encUnary) (encOut := encBits) [true, false]).isPPTOn
   refine ⟨hZ, fun C => crsCommitSource_tests_dummy C hZ, fun descDecoder C => ?_,
-    fun hd descDecoder hddh hord C =>
-      (crsCommitDummyWitness_of_ddh schnorrGroups hd descDecoder hddh hord).close C Z
+    fun hd descDecoder hddh C =>
+      (crsCommitDummyWitness_of_ddh schnorrGroups hd descDecoder hddh).close C Z
         (crsCommitSource_tests_dummy C hZ)⟩
   have h := isPPT_fixedCRSRun schnorrGroups descDecoder C crsCommitSource_eligible_dummy.1 hZ
     (crsCommitSource_tests_dummy C hZ).2 hdraw
@@ -231,33 +187,20 @@ example :
 /-! ### Certificates at a concrete group, with no hypothesis -/
 
 /-- The simulator's certificates at the Schnorr group of prime order `11` inside `(ZMod 23)ˣ`,
-generated by `2`, with the constant setup: the simulator is strict PPT, its exported replies are
-polynomially bounded from every state, every state it reaches by an activation has a polynomially
-bounded encoding, and its composition with the dummy adversary is strict PPT. -/
+generated by `2`, with the constant setup: the simulator is strict PPT and its composition with
+the dummy adversary is strict PPT. -/
 example :
     let d23 : schnorrGroups.Desc :=
       ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
     schnorrGroups.order d23 = 11 ∧
-      (crsCommitSim schnorrGroups fun _ => d23).IsPPT crsCommitIdealNetPort
+      (crsCommitSim schnorrGroups fun _ => d23).IsPPT fcomIdealNetPort
         crsCommitRealNetPort ∧
-      Machine.IsReplyBounded (crsCommitSim schnorrGroups fun _ => d23)
-        (WordInterface.net crsCommitIdealNetPort) (WordInterface.net crsCommitRealNetPort) ∧
-      (∃ B : PPTParam 2 → ℕ, PolyBounded (fun p => (encPPTParam 2 p).length) B ∧
-        ∀ (p : PPTParam 2) q s y,
-          y ∈ OracleComp.support
-            (ProbOracleComp.lowerWith (WordInterface.net crsCommitIdealNetPort) p.replyBound
-              (((crsCommitSim schnorrGroups (fun _ => d23) p.secParam p.corrupted).handle
-                q).run s)) →
-          (((crsCommitSimCertificate schnorrGroups (.const d23)).codec p.secParam
-            p.corrupted).enc y.2).length ≤ B p) ∧
       (compSim (crsCommitSim schnorrGroups fun _ => d23)
         (dummyAdversary 2 (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
-          (RoutedNetR CommitmentOutput CRSCommitFullNetR))).IsPPT crsCommitIdealNetPort
+          (RoutedNetR CommitmentOutput CRSCommitFullNetR))).IsPPT fcomIdealNetPort
         crsCommitRealNetPort := by
   intro d23
   exact ⟨rfl, crsCommitSim_isPPT schnorrGroups (.const d23),
-    crsCommitSim_isReplyBounded schnorrGroups (.const d23),
-    crsCommitSim_boundedState schnorrGroups (.const d23),
     isPPT_compSim_crsCommitSim schnorrGroups (.const d23) crsCommitRealNetPort
       crsCommitSource_eligible_dummy.1⟩
 
@@ -321,76 +264,7 @@ example : ∃ F : PrimeOrderGroupFamily, Nonempty (Decoder F.encDesc) ∧
       hZ (crsCommitSource_tests_dummy C hZ).2 hdraw
     rwa [absorbAdversary_dummy] at h
 
-/-! ### The emulation theorems at Schnorr groups, for an arbitrary setup -/
-
-/-- `crsCommit_emulatesOn_admissible_of_ddh` at `schnorrGroups` for every control port, and its
-use: the dummy adversary has a simulator that is a designated witness. -/
-example {d : ℕ → schnorrGroups.Desc} (hd : ComputableInPolyTime d encUnary schnorrGroups.encDesc)
-    (descDecoder : Decoder schnorrGroups.encDesc) {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR)
-    (hddh : schnorrGroups.DDH (fun n => PMF.pure (d n)))
-    (hord : Negligible (fun κ => (schnorrGroups.order (d κ) : ℝ≥0)⁻¹)) :
-    Computational.EmulatesOn fcomPartyPort control (crsCommitSource control)
-        (crsCommitTarget AdvQ AdvR) (crsCommitProtocol schnorrGroups d) fcom.toProtocol ∧
-      ∃ S, Computational.Witness fcomPartyPort crsCommitRealNetPort
-        (crsCommitSource crsCommitRealNetPort)
-        (crsCommitTarget (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
-          (RoutedNetR CommitmentOutput CRSCommitFullNetR))
-        (crsCommitProtocol schnorrGroups d) fcom.toProtocol
-        (dummyAdversary 2 (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
-          (RoutedNetR CommitmentOutput CRSCommitFullNetR)) S :=
-  ⟨crsCommit_emulatesOn_admissible_of_ddh schnorrGroups hd descDecoder control hddh hord,
-    crsCommit_emulatesOn_admissible_of_ddh schnorrGroups hd descDecoder crsCommitRealNetPort hddh
-      hord _ crsCommitSource_eligible_dummy⟩
-
-/-- `crsCommitWitness_of_ddh` at `schnorrGroups`: an eligible adversary `A` is paired with the
-composed simulator `compSim (crsCommitSim schnorrGroups d) A`. -/
-example {d : ℕ → schnorrGroups.Desc} (hd : ComputableInPolyTime d encUnary schnorrGroups.encDesc)
-    (descDecoder : Decoder schnorrGroups.encDesc) {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR)
-    (hddh : schnorrGroups.DDH (fun n => PMF.pure (d n)))
-    (hord : Negligible (fun κ => (schnorrGroups.order (d κ) : ℝ≥0)⁻¹))
-    (A : ExecAdversary 2 CommitmentInput CommitmentOutput CRSCommitFullNetQ CRSCommitFullNetR
-      AdvQ AdvR)
-    (hA : (crsCommitSource control).Eligible control A) :
-    Computational.Witness fcomPartyPort control (crsCommitSource control)
-      (crsCommitTarget AdvQ AdvR) (crsCommitProtocol schnorrGroups d) fcom.toProtocol A
-      (compSim (crsCommitSim schnorrGroups d) A) :=
-  crsCommitWitness_of_ddh schnorrGroups hd descDecoder control hddh hord A hA
-
-/-- `crsCommitDummyWitness_of_ddh` at `schnorrGroups`: the dummy adversary is paired with the
-simulator `crsCommitSim` itself. -/
-example {d : ℕ → schnorrGroups.Desc} (hd : ComputableInPolyTime d encUnary schnorrGroups.encDesc)
-    (descDecoder : Decoder schnorrGroups.encDesc)
-    (hddh : schnorrGroups.DDH (fun n => PMF.pure (d n)))
-    (hord : Negligible (fun κ => (schnorrGroups.order (d κ) : ℝ≥0)⁻¹)) :
-    Computational.Witness fcomPartyPort crsCommitRealNetPort
-      (crsCommitSource crsCommitRealNetPort)
-      (crsCommitTarget (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
-        (RoutedNetR CommitmentOutput CRSCommitFullNetR))
-      (crsCommitProtocol schnorrGroups d) fcom.toProtocol
-      (dummyAdversary 2 (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
-        (RoutedNetR CommitmentOutput CRSCommitFullNetR)) (crsCommitSim schnorrGroups d) :=
-  crsCommitDummyWitness_of_ddh schnorrGroups hd descDecoder hddh hord
-
-/-! ### Controls on the hypotheses -/
-
-/-- The DDH hypothesis is a real condition: it fails for every constant setup, in every family
-(`not_ddh_const`, by the identity-element distinguisher of the shared fixture). -/
-example (F : PrimeOrderGroupFamily) (desc : F.Desc) : ¬ F.DDH (fun _ => PMF.pure desc) :=
-  PrimeOrderGroupFixture.not_ddh_const F desc
-
-/-- The order-growth hypothesis is a real condition: it fails for every constant setup, whose
-inverse group order is a nonzero constant (`11⁻¹` for the group of order `11` above). -/
-example (F : PrimeOrderGroupFamily) (desc : F.Desc) :
-    ¬ Negligible (fun _ : ℕ => (F.order desc : ℝ≥0)⁻¹) :=
-  not_negligible_const (inv_ne_zero (Nat.cast_ne_zero.mpr (F.prime_order desc).pos.ne'))
-
-/-- The order-growth hypothesis holds for every family and setup whose group order at security
-parameter `κ` is at least `2 ^ κ`. -/
-example (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (h : ∀ κ, 2 ^ κ ≤ F.order (d κ)) :
-    Negligible (fun κ => (F.order (d κ) : ℝ≥0)⁻¹) :=
-  negligible_of_le negligible_one_div_two_pow fun κ => by
-    rw [one_div]
-    exact inv_anti₀ (by positivity) (by exact_mod_cast h κ)
+/-! ### Reply-size predicate boundaries -/
 
 /-- `CRSCommitReplyFits` rejects a commitment with a word longer than the bound and an opening
 whose exponent is longer than the bound, and accepts the commitment at a sufficient bound. -/

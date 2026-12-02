@@ -33,19 +33,9 @@ model; no equivalence with ITM UC [Canetti2020] is claimed. The only hypothesis 
 of group descriptions `d : ℕ → F.Desc` hard-wired into the simulator is computable in polynomial
 time from the unary security parameter.
 
-## Main definitions
-
-* `Cslib.Crypto.Protocols.UC.crsCommitSimCertificate`: the strict-PPT certificate of
-  `crsCommitSim F d` over `crsCommitIdealNetPort` and `crsCommitRealNetPort`, with states presented
-  by `crsSimWordCodec`.
-
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.crsCommitSim_isReplyBounded`: every exported reply of `crsCommitSim`
-  is polynomially bounded, from every state.
 * `Cslib.Crypto.Protocols.UC.crsCommitSim_isPPT`: `crsCommitSim F d` is uniform strict PPT.
-* `Cslib.Crypto.Protocols.UC.crsCommitSim_boundedState`: every state reached by an activation has
-  an encoding of polynomially bounded length, from every state.
 * `Cslib.Crypto.Protocols.UC.isPPT_compSim_crsCommitSim`: the composition of `crsCommitSim F d`
   with every strict-PPT adversary is strict PPT.
 
@@ -73,7 +63,7 @@ private theorem length_encOption_simCommit_sanitize_le {q : ℕ} (hq : 0 < q) (B
   | some sc =>
     have h₁ := length_clampWord_le B sc.msg.c₁
     have h₂ := length_clampWord_le B sc.msg.c₂
-    have hr := length_encNat_mod_le sc.rand hq
+    have hr := length_encNat_mono (Nat.mod_lt sc.rand hq).le
     simp only [sanitizeSimState, hc, Option.map_some, encOption_some, List.length_cons,
       encCRSSimCommit_apply, encCRSSimCommitFields, length_encProd, length_encCRSCommitMsg]
     omega
@@ -105,9 +95,9 @@ private theorem length_encCRSSimState_sanitizeSimState_le {q : ℕ} (hq : 0 < q)
     (st : CRSSimState) :
     (encCRSSimState (sanitizeSimState B q st)).length ≤ 26 * B + 6 * (encNat q).length + 24 := by
   have hx : (encNat (sanitizeSimState B q st).x).length ≤ (encNat q).length :=
-    length_encNat_mod_le st.x hq
+    length_encNat_mono (Nat.mod_lt st.x hq).le
   have hs : (encNat (sanitizeSimState B q st).s).length ≤ (encNat q).length :=
-    length_encNat_mod_le st.s hq
+    length_encNat_mono (Nat.mod_lt st.s hq).le
   have h₁ : (sanitizeSimState B q st).wh.length ≤ B := length_clampWord_le B st.wh
   have h₂ : (sanitizeSimState B q st).wu.length ≤ B := length_clampWord_le B st.wu
   have h₃ : (sanitizeSimState B q st).wv.length ≤ B := length_clampWord_le B st.wv
@@ -161,7 +151,7 @@ private theorem length_encNat_openRand_le {q : ℕ} (hq : 0 < q) (b : Bool) {r :
   · simp only [Bool.false_eq_true, ↓reduceIte]
     exact length_encNat_mono hr.le
   · simp only [↓reduceIte]
-    exact length_encNat_mod_le _ hq
+    exact length_encNat_mono (Nat.mod_lt _ hq).le
 
 /-- The postcondition of one activation of the simulator at the description `desc`: the reply fits
 the size predicate of the real network port, and the new state is sanitized. -/
@@ -213,10 +203,10 @@ private theorem polyBounded_length_order (F : PrimeOrderGroupFamily) {d : ℕ �
 activation from any state, has length polynomial in the security parameter: at most
 `5 * elemLenBound F (d κ) + (encNat (F.order (d κ))).length + 8` bits (#8377, #5293;
 static-corruption, pull-based word model, not ITM UC [Canetti2020]). -/
-theorem crsCommitSim_isReplyBounded (F : PrimeOrderGroupFamily) {d : ℕ → F.Desc}
+private theorem crsCommitSim_isReplyBounded (F : PrimeOrderGroupFamily) {d : ℕ → F.Desc}
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
     Machine.IsReplyBounded (crsCommitSim F d)
-      (WordInterface.net crsCommitIdealNetPort) (WordInterface.net crsCommitRealNetPort) :=
+      (WordInterface.net fcomIdealNetPort) (WordInterface.net crsCommitRealNetPort) :=
   ⟨fun p => 5 * elemLenBound F (d p.secParam) + (encNat (F.order (d p.secParam))).length + 8,
     (((PolyBounded.const 5).mul (polyBounded_elemLenBound F hd)).add
       (polyBounded_length_order F hd)).add (PolyBounded.const 8),
@@ -241,7 +231,7 @@ private theorem length_encCRSSimState_handle_le (F : PrimeOrderGroupFamily) (d :
     (p : PPTParam 2) (q : RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ) (s : CRSSimState)
     (y : RoutedNetR CommitmentOutput CRSCommitFullNetR × CRSSimState)
     (hy : y ∈ OracleComp.support
-      (ProbOracleComp.lowerWith (WordInterface.net crsCommitIdealNetPort) p.replyBound
+      (ProbOracleComp.lowerWith (WordInterface.net fcomIdealNetPort) p.replyBound
         (((crsCommitSim F d p.secParam p.corrupted).handle q).run s))) :
     (encCRSSimState y.2).length ≤ stateBound F d p := by
   obtain ⟨st, hst⟩ := (crsCommitSimWith_handle_post F (d p.secParam) p.corrupted _ _ q s y
@@ -249,17 +239,17 @@ private theorem length_encCRSSimState_handle_le (F : PrimeOrderGroupFamily) (d :
   rw [hst]
   exact length_encCRSSimState_sanitizeSimState_le (F.prime_order _).pos _ _
 
-/-- Strict-PPT certificate of the simulator `crsCommitSim F d` over `crsCommitIdealNetPort` and
+/-- Strict-PPT certificate of the simulator `crsCommitSim F d` over `fcomIdealNetPort` and
 `crsCommitRealNetPort`, for group descriptions `d κ` computable in polynomial time from the unary
 security parameter (#8377, #5293; static-corruption, pull-based word model, not ITM UC
 [Canetti2020]). States are presented by `crsSimWordCodec` at every security parameter and
 corruption set. The growth bound `26 * elemLenBound F (d κ) + 6 * (encNat (F.order (d κ))).length +
 24` does not depend on the request: it bounds the encoding of every state reached by an activation,
 because every activation ends in a sanitized state. -/
-noncomputable def crsCommitSimCertificate (F : PrimeOrderGroupFamily) {d : ℕ → F.Desc}
+private noncomputable def crsCommitSimCertificate (F : PrimeOrderGroupFamily) {d : ℕ → F.Desc}
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
     PPTCertificate (crsCommitSim F d)
-      (WordInterface.net crsCommitIdealNetPort) (WordInterface.net crsCommitRealNetPort) where
+      (WordInterface.net fcomIdealNetPort) (WordInterface.net crsCommitRealNetPort) where
   codec _ _ := crsSimWordCodec
   init := crsCommitSim_init_isPPTOn F hd
   handle := crsCommitSim_handle_isOraclePPTOn F hd
@@ -277,24 +267,24 @@ noncomputable def crsCommitSimCertificate (F : PrimeOrderGroupFamily) {d : ℕ �
     rw [crsSimWordCodec_enc]
     exact (length_encCRSSimState_handle_le F d p _ _ y hy).trans (Nat.le_add_left _ _)
 
-/-- The simulator `crsCommitSim F d` is uniform strict PPT over `crsCommitIdealNetPort` and
+/-- The simulator `crsCommitSim F d` is uniform strict PPT over `fcomIdealNetPort` and
 `crsCommitRealNetPort`, when the group descriptions `d κ` are computable in polynomial time from
 the unary security parameter (#8377, #5293; static-corruption, pull-based word model, not ITM UC
 [Canetti2020]). -/
 theorem crsCommitSim_isPPT (F : PrimeOrderGroupFamily) {d : ℕ → F.Desc}
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
-    (crsCommitSim F d).IsPPT crsCommitIdealNetPort crsCommitRealNetPort :=
+    (crsCommitSim F d).IsPPT fcomIdealNetPort crsCommitRealNetPort :=
   ⟨crsCommitSimCertificate F hd⟩
 
 /-- Every state that `crsCommitSim F d` reaches by one activation, from any state, is encoded by
 the codec of `crsCommitSimCertificate` in at most `B p` bits, for a bound `B` polynomial in the
 activation parameter: `26 * elemLenBound F (d κ) + 6 * (encNat (F.order (d κ))).length + 24`
 (#8377, #5293; static-corruption, pull-based word model, not ITM UC [Canetti2020]). -/
-theorem crsCommitSim_boundedState (F : PrimeOrderGroupFamily) {d : ℕ → F.Desc}
+private theorem crsCommitSim_boundedState (F : PrimeOrderGroupFamily) {d : ℕ → F.Desc}
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
     ∃ B : PPTParam 2 → ℕ, PolyBounded (fun p => (encPPTParam 2 p).length) B ∧
       ∀ (p : PPTParam 2) q s y,
-        y ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net crsCommitIdealNetPort)
+        y ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net fcomIdealNetPort)
           p.replyBound (((crsCommitSim F d p.secParam p.corrupted).handle q).run s)) →
         (((crsCommitSimCertificate F hd).codec p.secParam p.corrupted).enc y.2).length ≤ B p := by
   refine ⟨stateBound F d, polyBounded_stateBound F hd, fun p q s y hy => ?_⟩
@@ -310,7 +300,7 @@ theorem isPPT_compSim_crsCommitSim (F : PrimeOrderGroupFamily) {d : ℕ → F.De
     (hd : ComputableInPolyTime d encUnary F.encDesc) {Q R : Type} (ctl : WordPort Q R)
     {A : ExecAdversary 2 CommitmentInput CommitmentOutput CRSCommitFullNetQ CRSCommitFullNetR Q R}
     (hA : A.IsPPT crsCommitRealNetPort ctl) :
-    (compSim (crsCommitSim F d) A).IsPPT crsCommitIdealNetPort ctl := by
+    (compSim (crsCommitSim F d) A).IsPPT fcomIdealNetPort ctl := by
   obtain ⟨certA⟩ := hA
   obtain ⟨B, hB, hstate⟩ := crsCommitSim_boundedState F hd
   exact certA.isPPT_comp_of_replyBounded_boundedState (crsCommitSimCertificate F hd)

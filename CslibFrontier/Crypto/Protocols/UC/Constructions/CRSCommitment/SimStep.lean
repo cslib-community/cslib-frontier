@@ -42,7 +42,7 @@ time from the unary security parameter.
 * `Cslib.Crypto.Protocols.UC.crsCommitSim_init_isPPTOn`: initialization, followed by the encoding
   of the initial state, is uniform strict PPT.
 * `Cslib.Crypto.Protocols.UC.crsCommitSim_handle_isOraclePPTOn`: one word-level activation over
-  `crsCommitIdealNetPort` and `crsCommitRealNetPort` is uniform strict oracle PPT.
+  `fcomIdealNetPort` and `crsCommitRealNetPort` is uniform strict oracle PPT.
 
 ## Implementation notes
 
@@ -152,7 +152,7 @@ private abbrev RealQ : Type := RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ
 private abbrev RealR : Type := RoutedNetR CommitmentOutput CRSCommitFullNetR
 
 private abbrev idealI : WordInterface (netSpec IdealQ IdealR) :=
-  WordInterface.net crsCommitIdealNetPort
+  WordInterface.net fcomIdealNetPort
 
 /-- The reply encoding of `crsCommitRealNetPort`, written as a nested sum encoding. -/
 private abbrev realReplyEnc : RealR ↪ List Bool :=
@@ -185,19 +185,19 @@ private theorem low_query_bind {α γ : Type} {enc : α ↪ List Bool} {lim : α
     {out : γ ↪ List Bool} {q : α → IdealQ}
     {k : α → IdealR → ProbOracleComp (netSpec IdealQ IdealR) γ}
     (hlim : ComputableInPolyTime lim enc encUnary)
-    (hq : ComputableInPolyTime q enc crsCommitIdealNetPort.query)
+    (hq : ComputableInPolyTime q enc fcomIdealNetPort.query)
     (hk : ∀ r, Low enc lim out (fun a => k a r)) :
     Low enc lim out (fun a => queryNet (q a) >>= k a) := by
   have := finite_commitmentOutput
   have hfirst := (IsOraclePPTOn.query_take (Operation := idealI.Channel) () hq.encoding_comp
-    hlim).map crsCommitIdealNetPort.replyDecoder.computableInPolyTime
-  have hsecond := IsOraclePPTOn.finite_cases (tagEncoding := crsCommitIdealNetPort.reply)
+    hlim).map fcomIdealNetPort.replyDecoder.computableInPolyTime
+  have hsecond := IsOraclePPTOn.finite_cases (tagEncoding := fcomIdealNetPort.reply)
     (tag := Prod.snd)
     (branch := fun r (pair : α × IdealR) =>
       ProbOracleComp.lowerWith idealI (lim pair.1) (k pair.1 r))
-    (ComputableInPolyTime.snd enc crsCommitIdealNetPort.reply)
+    (ComputableInPolyTime.snd enc fcomIdealNetPort.reply)
     (fun r => (hk r).lowered.preprocess
-      (ComputableInPolyTime.fst enc crsCommitIdealNetPort.reply))
+      (ComputableInPolyTime.fst enc fcomIdealNetPort.reply))
   exact ⟨(IsOraclePPTOn.bind_with
     (second := fun a b => ProbOracleComp.lowerWith idealI (lim a) (k a b))
     hfirst hsecond).congr fun _ _ _ _ => by
@@ -208,7 +208,7 @@ private theorem low_query_bind {α γ : Type} {enc : α ↪ List Bool} {lim : α
 private theorem low_query_then {α γ : Type} {enc : α ↪ List Bool} {lim : α → ℕ}
     {out : γ ↪ List Bool} {q : α → IdealQ} {k : α → ProbOracleComp (netSpec IdealQ IdealR) γ}
     (hlim : ComputableInPolyTime lim enc encUnary)
-    (hq : ComputableInPolyTime q enc crsCommitIdealNetPort.query) (hk : Low enc lim out k) :
+    (hq : ComputableInPolyTime q enc fcomIdealNetPort.query) (hk : Low enc lim out k) :
     Low enc lim out (fun a => queryNet (q a) >>= fun _ => k a) :=
   low_query_bind hlim hq fun _ => hk
 
@@ -227,22 +227,6 @@ private theorem low_ite {α γ : Type} {enc : α ↪ List Bool} {lim : α → �
 /-! ### Polynomial-time facts for the pieces of an activation -/
 
 attribute [local fun_prop] ComputableInPolyTime.binary_mod'
-
-@[local fun_prop] private theorem computableInPolyTime_commitMsg {α : Type}
-    {enc : α ↪ List Bool} {c : α → Option CRSCommitMsg}
-    (hc : ComputableInPolyTime c enc (encOption encCRSCommitMsg)) :
-    ComputableInPolyTime (fun a => (PlainNetR.commitMsg (c a) : CRSCommitNetR)) enc
-      crsCommitRawNetPort.reply :=
-  ((ComputableInPolyTime.optionSome _).comp
-    ((ComputableInPolyTime.sumInl _ (encOption encCRSOpenMsg)).comp hc)).of_enc_eq fun _ => rfl
-
-@[local fun_prop] private theorem computableInPolyTime_openMsg {α : Type}
-    {enc : α ↪ List Bool} {o : α → Option CRSOpenMsg}
-    (ho : ComputableInPolyTime o enc (encOption encCRSOpenMsg)) :
-    ComputableInPolyTime (fun a => (PlainNetR.openMsg (o a) : CRSCommitNetR)) enc
-      crsCommitRawNetPort.reply :=
-  ((ComputableInPolyTime.optionSome _).comp
-    ((ComputableInPolyTime.sumInr (encOption encCRSCommitMsg) _).comp ho)).of_enc_eq fun _ => rfl
 
 @[local fun_prop] private theorem computableInPolyTime_committed {α : Type}
     {enc : α ↪ List Bool} {c : α → Option CRSCommitMsg}
@@ -311,22 +295,29 @@ private inductive RecShape : Type
 private instance : Fintype RecShape :=
   ⟨{.waiting, .committedNone, .committedSome, .opened}, fun k => by cases k <;> simp⟩
 
-private def qShape : RealQ → QShape
-  | .inl _ => .party
-  | .inr (.inl .readCommit) => .readCommit
-  | .inr (.inl .readOpen) => .readOpen
-  | .inr (.inl (.deliverCommit _)) => .deliverCommit
-  | .inr (.inl (.deliverOpen _)) => .deliverOpen
-  | .inr (.inr (.inl (i, _))) => .crsParty i
-  | .inr (.inr (.inr _)) => .crsBack
+private def qShape : RealQ → QShape :=
+  Sum.elim (fun _ => .party) (Sum.elim (fun q => match q with
+    | .readCommit => .readCommit
+    | .readOpen => .readOpen
+    | .deliverCommit _ => .deliverCommit
+    | .deliverOpen _ => .deliverOpen)
+    (Sum.elim (fun p => .crsParty p.1) (fun _ => .crsBack)))
 
-private def queryCommit : RealQ → CRSCommitMsg
-  | .inr (.inl (.deliverCommit c)) => c
-  | _ => { c₁ := [], c₂ := [] }
+private def queryCommit : RealQ → CRSCommitMsg :=
+  Sum.elim (fun _ => { c₁ := [], c₂ := [] }) (Sum.elim (fun q => match q with
+    | .readCommit => { c₁ := [], c₂ := [] }
+    | .readOpen => { c₁ := [], c₂ := [] }
+    | .deliverCommit c => c
+    | .deliverOpen _ => { c₁ := [], c₂ := [] })
+    (Sum.elim (fun _ => { c₁ := [], c₂ := [] }) (fun _ => { c₁ := [], c₂ := [] })))
 
-private def queryOpen : RealQ → CRSOpenMsg
-  | .inr (.inl (.deliverOpen o)) => o
-  | _ => { bit := false, rand := 0 }
+private def queryOpen : RealQ → CRSOpenMsg :=
+  Sum.elim (fun _ => { bit := false, rand := 0 }) (Sum.elim (fun q => match q with
+    | .readCommit => { bit := false, rand := 0 }
+    | .readOpen => { bit := false, rand := 0 }
+    | .deliverCommit _ => { bit := false, rand := 0 }
+    | .deliverOpen o => o)
+    (Sum.elim (fun _ => { bit := false, rand := 0 }) (fun _ => { bit := false, rand := 0 })))
 
 /-- A query of the shape `kq` with the payloads `c` and `o`. -/
 private def mkQ : QShape → CRSCommitMsg → CRSOpenMsg → RealQ
@@ -472,7 +463,7 @@ private enc_structure encSimFrame (F : PrimeOrderGroupFamily) : SimFrame F where
   corrupted : (encFinite (Finset (Fin 2))), shape : (encFinite QShape), c : encCRSCommitMsg,
   o : encCRSOpenMsg, st : encCRSSimState
 
-/-- One activation of the simulator on a frame, with the query and the state forced into the
+/-- One activation of the simulator on a delimit, with the query and the state forced into the
 shapes `kq`, `b` and `k`. -/
 private def simBranch (F : PrimeOrderGroupFamily) (C : Finset (Fin 2))
     (kq : QShape) (b : Bool) (k : RecShape) (fr : SimFrame F) :
@@ -484,7 +475,7 @@ private def simBranch (F : PrimeOrderGroupFamily) (C : Finset (Fin 2))
 private theorem computableInPolyTime_commitQuery {α : Type} {enc : α ↪ List Bool}
     {b : α → Bool} (hb : ComputableInPolyTime b enc encBool) :
     ComputableInPolyTime (fun a => (Sum.inl (0, .commit (b a)) : IdealQ)) enc
-      crsCommitIdealNetPort.query :=
+      fcomIdealNetPort.query :=
   (ComputableInPolyTime.of_finite
     fun b : Bool => (Sum.inl (0, .commit b) : IdealQ)).comp hb
 
@@ -556,38 +547,29 @@ private theorem lowBranch (F : PrimeOrderGroupFamily) (C : Finset (Fin 2)) (kq :
 @[local fun_prop] private theorem computableInPolyTime_qShape {α : Type} {enc : α ↪ List Bool}
     {q : α → RealQ} (hq : ComputableInPolyTime q enc crsCommitRealNetPort.query) :
     ComputableInPolyTime (fun a => qShape (q a)) enc (encFinite QShape) :=
-  ((computableInPolyTime_crsCommitRealNetPort_query_elim (out := encFinite QShape)
+  (computableInPolyTime_crsCommitRealNetPort_query_elim (out := encFinite QShape)
     (.const QShape.party)
-    (computableInPolyTime_crsCommitRawNetPort_query_elim
-      (.of_finite fun b : Bool => if b then QShape.readOpen else QShape.readCommit)
+    (computableInPolyTime_crsCommitRawNetPort_query_elim QShape.readCommit QShape.readOpen
       (.const QShape.deliverCommit) (.const QShape.deliverOpen))
-    (.of_finite fun p : Fin 2 × Unit => QShape.crsParty p.1) (.const QShape.crsBack)).comp
-      hq).of_enc_eq fun a => by
-        simp only [Function.comp_apply]
-        rcases q a with _ | (_ | _ | _ | _) | ⟨_, ⟨⟩⟩ | ⟨⟩ <;> rfl
+    (.of_finite fun p : Fin 2 × Unit => QShape.crsParty p.1) (.const QShape.crsBack)).comp hq
 
 @[local fun_prop] private theorem computableInPolyTime_queryCommit {α : Type}
     {enc : α ↪ List Bool} {q : α → RealQ}
     (hq : ComputableInPolyTime q enc crsCommitRealNetPort.query) :
     ComputableInPolyTime (fun a => queryCommit (q a)) enc encCRSCommitMsg :=
-  ((computableInPolyTime_crsCommitRealNetPort_query_elim (.const { c₁ := [], c₂ := [] })
-    (computableInPolyTime_crsCommitRawNetPort_query_elim (.const { c₁ := [], c₂ := [] }) .id'
-      (.const { c₁ := [], c₂ := [] }))
-    (.const { c₁ := [], c₂ := [] }) (.const { c₁ := [], c₂ := [] })).comp hq).of_enc_eq fun a => by
-      simp only [Function.comp_apply]
-      rcases q a with _ | (_ | _ | _ | _) | ⟨_, ⟨⟩⟩ | ⟨⟩ <;> rfl
+  let d : CRSCommitMsg := { c₁ := [], c₂ := [] }
+  (computableInPolyTime_crsCommitRealNetPort_query_elim (.const d)
+    (computableInPolyTime_crsCommitRawNetPort_query_elim d d .id' (.const d))
+    (.const d) (.const d)).comp hq
 
 @[local fun_prop] private theorem computableInPolyTime_queryOpen {α : Type}
     {enc : α ↪ List Bool} {q : α → RealQ}
     (hq : ComputableInPolyTime q enc crsCommitRealNetPort.query) :
     ComputableInPolyTime (fun a => queryOpen (q a)) enc encCRSOpenMsg :=
-  ((computableInPolyTime_crsCommitRealNetPort_query_elim (.const { bit := false, rand := 0 })
-    (computableInPolyTime_crsCommitRawNetPort_query_elim (.const { bit := false, rand := 0 })
-      (.const { bit := false, rand := 0 }) .id')
-    (.const { bit := false, rand := 0 }) (.const { bit := false, rand := 0 })).comp
-      hq).of_enc_eq fun a => by
-        simp only [Function.comp_apply]
-        rcases q a with _ | (_ | _ | _ | _) | ⟨_, ⟨⟩⟩ | ⟨⟩ <;> rfl
+  let d : CRSOpenMsg := { bit := false, rand := 0 }
+  (computableInPolyTime_crsCommitRealNetPort_query_elim (.const d)
+    (computableInPolyTime_crsCommitRawNetPort_query_elim d d (.const d) .id')
+    (.const d) (.const d)).comp hq
 
 /-- The shapes that select the straight-line program of an activation. -/
 private abbrev SimTag : Type := Finset (Fin 2) × QShape × Bool × RecShape
@@ -609,7 +591,7 @@ private theorem isOraclePPTOn_simBranch_simTag (F : PrimeOrderGroupFamily) :
       (simBranch F t.1 t.2.1 t.2.2.1 t.2.2.2 fr))
     (by unfold simTag; fun_prop) fun t => (lowBranch F t.1 t.2.1 t.2.2.1 t.2.2.2).lowered
 
-/-- The frame of an activation with parameter `p`, request `q` and state `st`. -/
+/-- The delimit of an activation with parameter `p`, request `q` and state `st`. -/
 private def simFrame (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (p : PPTParam 2) (q : RealQ)
     (st : CRSSimState) : SimFrame F :=
   { secParam := p.secParam, lim := p.replyBound, desc := d p.secParam, corrupted := p.corrupted,
@@ -640,7 +622,7 @@ private theorem simBranch_simFrame (F : PrimeOrderGroupFamily) (d : ℕ → F.De
   simp only [simBranch, simTag, simFrame, crsCommitSim, hq]
   simp only [crsCommitSimWith, StateT.run, sanitizeSimState_fixSt]
 
-/-- One word-level activation of `crsCommitSim F d` over `crsCommitIdealNetPort` and
+/-- One word-level activation of `crsCommitSim F d` over `fcomIdealNetPort` and
 `crsCommitRealNetPort`, with its state presented by `crsSimWordCodec`, is uniform strict oracle
 PPT in the activation parameter, the request word and the state word, when the group descriptions
 `d κ` are computable in polynomial time from the unary security parameter (#8377, #5293;
@@ -651,7 +633,7 @@ theorem crsCommitSim_handle_isOraclePPTOn (F : PrimeOrderGroupFamily) {d : ℕ �
       (encHandlerCall (encPPTParam 2)
         (encFinite (WordInterface.net crsCommitRealNetPort).Channel) encBits)
       (encProd encBits encBits)
-      (fun x => wordHandle (crsCommitSim F d) (WordInterface.net crsCommitIdealNetPort)
+      (fun x => wordHandle (crsCommitSim F d) (WordInterface.net fcomIdealNetPort)
         (WordInterface.net crsCommitRealNetPort) (fun _ _ => crsSimWordCodec) x.1 x.2.1 x.2.2) := by
   have hframe : ComputableInPolyTime
       (fun x : PPTParam 2 × (Unit × List Bool) × List Bool =>

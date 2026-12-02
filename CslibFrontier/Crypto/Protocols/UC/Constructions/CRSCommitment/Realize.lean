@@ -13,8 +13,9 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Port
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Security
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Probabilistic.Oracle.RunState
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.HidingSteps
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
@@ -25,12 +26,13 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Support
 This module certifies the DDH distinguisher `fixedCRSRun` of
 `CslibFrontier/Crypto/Protocols/UC/Constructions/CRSCommitment/Security.lean` as uniform strict PPT
 and proves the profile-based emulation statement `Computational.EmulatesOn` for `crsCommitProtocol`
-against `fcom` (#8377, #5293). For every strict-PPT adversary, the simulator `crsCommitSim` composed
-with it is strict PPT
+against `fcom` (#8377, #5293; original to this library). For every strict-PPT adversary, the
+simulator `crsCommitSim` composed with it is strict PPT
 (`CslibFrontier/Crypto/Protocols/UC/Constructions/CRSCommitment/Certificates.lean`), and the real
 and ideal executions are computationally close for every corruption set: the concrete advantage
-bound `advantage_crsCommit_dummy_le` is negligible by DDH, applied to the certified distinguisher,
-and by the growth of the group order.
+bound `advantage_crsCommit_dummy_le` is negligible by DDH, applied both to the certified
+distinguisher `fixedCRSRun` (honest committer) and via
+`PrimeOrderGroupFamily.DDH.negligible_expected_inv_order` (corrupt committer).
 
 ## Model boundary
 
@@ -39,11 +41,11 @@ model (`CslibFrontier/Crypto/Protocols/UC/Computational.lean` and
 `CslibFrontier/Crypto/Protocols/UC/PPT.lean`). No claim of equivalence with ITM UC [Canetti2020] is
 made. The protocol is the two-party, single-session commitment in the `fcrs`-hybrid model, with an
 authenticated channel from the committer to the receiver and approximate exponent sampling
-(`PrimeOrderGroupFamily.sampleExp`). The emulation theorems assume that the group descriptions
-`d κ` are computable in polynomial time from the unary security parameter, a total decoder of
-group descriptions, DDH for the deterministic setup `fun n => PMF.pure (d n)`, and that the inverse
-of the group order is negligible. They assume nothing about the simulator or the distinguisher,
-and this module gives no strict-PPT certificate for `crsCommitProtocol` itself.
+(`PrimeOrderGroupFamily.sampleExp`). The emulation theorems (original to this library) assume that
+the group descriptions `d κ` are computable in polynomial time from the unary security parameter, a
+total decoder of group descriptions, and DDH for the deterministic setup `fun n => PMF.pure (d n)`.
+They assume nothing about the simulator or the distinguisher, and this module gives no strict-PPT
+certificate for `crsCommitProtocol` itself.
 
 ## Main definitions
 
@@ -58,11 +60,12 @@ and this module gives no strict-PPT certificate for `crsCommitProtocol` itself.
   `Cslib.Crypto.Protocols.UC.crsCommitSource_tests_dummy`: the dummy adversary and every strict-PPT
   environment are admitted by `crsCommitSource`.
 * `Cslib.Crypto.Protocols.UC.crsCommit_emulatesOn_admissible_of_ddh`: `crsCommitProtocol` realizes
-  `fcom` in the sense of `Computational.EmulatesOn`, for all four corruption sets, under DDH and
-  growth of the group order.
+  `fcom` in the sense of `Computational.EmulatesOn`, for all four corruption sets, under DDH
+  (original to this library).
 * `Cslib.Crypto.Protocols.UC.crsCommitWitness_of_ddh`,
   `Cslib.Crypto.Protocols.UC.crsCommitDummyWitness_of_ddh`: the designated witnesses, for an
-  eligible adversary with the composed simulator and for the dummy adversary with `crsCommitSim`.
+  eligible adversary with the composed simulator and for the dummy adversary with `crsCommitSim`
+  (original to this library).
 
 ## Implementation notes
 
@@ -114,14 +117,18 @@ private def crsChallengeDecoder (F : PrimeOrderGroupFamily) (descDecoder : Decod
     (fun p => { desc := p.1, crs := p.2 }) (fun ch => (ch.desc, ch.crs))
     (fun _ => rfl) (fun _ => rfl)
 
+/-- Word port of the challenge interface: the empty request word and the encoded challenge. -/
+private abbrev crsChallengePort (F : PrimeOrderGroupFamily) (descDecoder : Decoder F.encDesc) :
+    WordPort Unit (CRSChallenge F) where
+  query := encUnit
+  queryDecoder := Decoder.unit
+  reply := encCRSChallenge F
+  replyDecoder := crsChallengeDecoder F descDecoder
+
 /-- Word interface of the challenge port: the empty request word and the encoded challenge. -/
 private def crsChallengeWire (F : PrimeOrderGroupFamily) (descDecoder : Decoder F.encDesc) :
     WordInterface (CRSChallengePort F) :=
-  WordInterface.net
-    { query := encUnit
-      queryDecoder := Decoder.unit
-      reply := encCRSChallenge F
-      replyDecoder := crsChallengeDecoder F descDecoder }
+  WordInterface.net (crsChallengePort F descDecoder)
 
 /-- The fixed-CRS execution machine that reads its challenge through an import port: each
 activation asks for the challenge and then performs the closed activation of `fixedCRSMachine` at
@@ -187,20 +194,6 @@ private theorem run_link_fixedCRSChallenge (F : PrimeOrderGroupFamily) (κ : ℕ
     (fun q s => by
       simp only [fixedCRSChallenge, StateT.run, ProbOracleComp.run_bind, ProbOracleComp.run_query,
         ProbOracleComp.run_sample, pure_bind]) prog
-
-/-- Lowering a program to the challenge wire and answering with the encoded challenge, read in
-full, is answering the typed port with the challenge. -/
-private theorem run_lowerWith_crsChallenge (F : PrimeOrderGroupFamily)
-    (descDecoder : Decoder F.encDesc) {α : Type} (K : ProbOracleComp (CRSChallengePort F) α)
-    (ch : CRSChallenge F) :
-    (K.lowerWith (crsChallengeWire F descDecoder) (encCRSChallenge F ch).length).run
-        (fun _ => pure (encCRSChallenge F ch)) = K.run (fun _ => pure ch) := by
-  rw [ProbOracleComp.lowerWith, ProbOracleComp.run_simulate]
-  refine congrArg K.run (funext fun _ => ?_)
-  unfold WordInterface.lowerQuery
-  rw [ProbOracleComp.run_map, ProbOracleComp.run_map, ProbOracleComp.run_query]
-  simp only [crsChallengeWire, WordInterface.net, map_pure, List.take_length,
-    (crsChallengeDecoder F descDecoder).decode_enc]
 
 /-! ### Flat states and the pure activation on them -/
 
@@ -367,36 +360,35 @@ private theorem map_fixedCRSStep_party (F : PrimeOrderGroupFamily) (desc : F.Des
     · rcases x with b | _ | _ <;> rcases rs with _ | _ | _ <;> simp [*]
 
 /-- Case analysis on a request to the routed network port of the execution: a routed party
-request, a read of the commitment (`rd false`) or of the opening (`rd true`), a delivery of a
-commitment or of an opening, a CRS request of a party, and the CRS backdoor. -/
-private def netQElim {β : Type} (party : β) (rd : Bool → β) (fc : CRSCommitMsg → β)
+request, a read of the commitment (`rdC`) or of the opening (`rdO`), a delivery of a commitment or
+of an opening, a CRS request of a party, and the CRS backdoor. -/
+private def netQElim {β : Type} (party rdC rdO : β) (fc : CRSCommitMsg → β)
     (fo : CRSOpenMsg → β) (crsP : Fin 2 → β) (crsB : β) :
-    RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ → β
-  | .inl _ => party
-  | .inr (.inl .readCommit) => rd false
-  | .inr (.inl .readOpen) => rd true
-  | .inr (.inl (.deliverCommit c)) => fc c
-  | .inr (.inl (.deliverOpen o)) => fo o
-  | .inr (.inr (.inl p)) => crsP p.1
-  | .inr (.inr (.inr _)) => crsB
+    RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ → β :=
+  Sum.elim (fun _ => party) (Sum.elim (fun q => match q with
+    | .readCommit => rdC
+    | .readOpen => rdO
+    | .deliverCommit c => fc c
+    | .deliverOpen o => fo o)
+    (Sum.elim (fun p => crsP p.1) (fun _ => crsB)))
 
 /-- Kind of a network request, in the order of the cases of `netQElim` (`1` reads the commitment
 and `2` the opening). -/
 private def netKind : RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ → Fin 7 :=
-  netQElim 0 (fun b => if b then 2 else 1) (fun _ => 3) (fun _ => 4) (fun _ => 5) 6
+  netQElim 0 1 2 (fun _ => 3) (fun _ => 4) (fun _ => 5) 6
 
 /-- The commitment that a network request delivers (a fixed default for other requests). -/
 private def netCommit : RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ → CRSCommitMsg :=
-  netQElim ⟨[], []⟩ (fun _ => ⟨[], []⟩) id (fun _ => ⟨[], []⟩) (fun _ => ⟨[], []⟩) ⟨[], []⟩
+  netQElim ⟨[], []⟩ ⟨[], []⟩ ⟨[], []⟩ id (fun _ => ⟨[], []⟩) (fun _ => ⟨[], []⟩) ⟨[], []⟩
 
 /-- The opening that a network request delivers (a fixed default for other requests). -/
 private def netOpen : RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ → CRSOpenMsg :=
-  netQElim ⟨false, 0⟩ (fun _ => ⟨false, 0⟩) (fun _ => ⟨false, 0⟩) id (fun _ => ⟨false, 0⟩)
+  netQElim ⟨false, 0⟩ ⟨false, 0⟩ ⟨false, 0⟩ (fun _ => ⟨false, 0⟩) id (fun _ => ⟨false, 0⟩)
     ⟨false, 0⟩
 
 /-- The party of a CRS request (`0` for other requests). -/
 private def netParty : RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ → Fin 2 :=
-  netQElim 0 (fun _ => 0) (fun _ => 0) (fun _ => 0) id 0
+  netQElim 0 0 0 (fun _ => 0) (fun _ => 0) id 0
 
 /-- Typed reply to a network request of kind `k` (CRS requests come from party `i`). -/
 private noncomputable def netReplyOf (F : PrimeOrderGroupFamily) (desc : F.Desc)
@@ -448,7 +440,8 @@ private noncomputable def netStep (F : PrimeOrderGroupFamily) (desc : F.Desc) (c
         else g.bit })
 
 attribute [local simp] fixedCRSStepWithPMF netStep netKind netCommit netOpen netParty netQElim
-  netReplyOf deliverCommitNow deliverOpenNow FixedCRSFlat.ofState PMF.pure_map beq_eq_decide in
+  Sum.elim_inl Sum.elim_inr netReplyOf deliverCommitNow deliverOpenNow FixedCRSFlat.ofState
+  PMF.pure_map beq_eq_decide in
 /-- On flat records, an activation of `fixedCRSStepWithPMF` on the network port is `netStep`. -/
 private theorem map_fixedCRSStep_net (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (crs : CRSTriple) (C : Finset (Fin 2)) (dR : PMF (ZMod (F.order desc)))
@@ -515,15 +508,15 @@ private theorem map_fixedCRSStep (F : PrimeOrderGroupFamily) (desc : F.Desc) (cr
 
 /-- A case analysis `netQElim` on the request of the routed network port is computable in
 polynomial time once its two payload branches are. -/
-private theorem computable_netQElim {β : Type} {encOut : β ↪ List Bool} (party : β)
-    (rd : Bool → β) {fc : CRSCommitMsg → β} {fo : CRSOpenMsg → β} (crsP : Fin 2 → β) (crsB : β)
+private theorem computable_netQElim {β : Type} {encOut : β ↪ List Bool} (party rdC rdO : β)
+    {fc : CRSCommitMsg → β} {fo : CRSOpenMsg → β} (crsP : Fin 2 → β) (crsB : β)
     (hc : ComputableInPolyTime fc encCRSCommitMsg encOut)
     (ho : ComputableInPolyTime fo encCRSOpenMsg encOut) :
-    ComputableInPolyTime (netQElim party rd fc fo crsP crsB) crsCommitRealNetPort.query encOut :=
-  (computableInPolyTime_crsCommitRealNetPort_query_elim (.const party)
-    (computableInPolyTime_crsCommitRawNetPort_query_elim (.of_finite rd) hc ho)
-    (.of_finite fun p : Fin 2 × Unit => crsP p.1) (.const crsB)).of_enc_eq fun q => by
-      rcases q with _ | (_ | _ | _ | _) | _ | _ <;> rfl
+    ComputableInPolyTime (netQElim party rdC rdO fc fo crsP crsB)
+      crsCommitRealNetPort.query encOut :=
+  computableInPolyTime_crsCommitRealNetPort_query_elim (.const party)
+    (computableInPolyTime_crsCommitRawNetPort_query_elim rdC rdO hc ho)
+    (.of_finite fun p : Fin 2 × Unit => crsP p.1) (.const crsB)
 
 /-- Resetting the undetermined fields of a computed flat record is computable in polynomial
 time. -/
@@ -617,22 +610,20 @@ private theorem computable_netReply (F : PrimeOrderGroupFamily) {α : Type}
       (netReplyOf F (desc a) (crs a) (C a) (g a) (i a) c)) hk fun c => ?_
   fin_cases c
   · exact .const (crsCommitRealNetPort.reply (.inl none))
-  · exact hraw (((ComputableInPolyTime.optionSome _).comp
-      ((ComputableInPolyTime.sumInl (encOption encCRSCommitMsg) (encOption encCRSOpenMsg)).comp
-        ((encFixedCRSFlat_sent_polyTime hg).ite'
-          ((ComputableInPolyTime.optionSome encCRSCommitMsg).comp
-            (encCRSCommitMsg_mk_polyTime
-              (computableInPolyTime_clampWord hB (encCRSCommitMsg_c₁_polyTime hmsg))
-              (computableInPolyTime_clampWord hB (encCRSCommitMsg_c₂_polyTime hmsg))))
-          (.const none)))).of_enc_eq fun _ => rfl)
-  · exact hraw (((ComputableInPolyTime.optionSome _).comp
-      ((ComputableInPolyTime.sumInr (encOption encCRSCommitMsg) (encOption encCRSOpenMsg)).comp
-        ((encFixedCRSFlat_opened_polyTime hg).ite'
-          ((ComputableInPolyTime.optionSome encCRSOpenMsg).comp
-            (encCRSOpenMsg_mk_polyTime (encCRSOpenMsg_bit_polyTime hop)
-              ((encCRSOpenMsg_rand_polyTime hop).binary_mod'
-                (PrimeOrderGroupFamily.computableInPolyTime_order_comp hdesc))))
-          (.const none)))).of_enc_eq fun _ => rfl)
+  · exact hraw (computableInPolyTime_crsCommitNetR_commitMsg
+      ((encFixedCRSFlat_sent_polyTime hg).ite'
+        ((ComputableInPolyTime.optionSome encCRSCommitMsg).comp
+          (encCRSCommitMsg_mk_polyTime
+            (computableInPolyTime_clampWord hB (encCRSCommitMsg_c₁_polyTime hmsg))
+            (computableInPolyTime_clampWord hB (encCRSCommitMsg_c₂_polyTime hmsg))))
+        (.const none)))
+  · exact hraw (computableInPolyTime_crsCommitNetR_openMsg
+      ((encFixedCRSFlat_opened_polyTime hg).ite'
+        ((ComputableInPolyTime.optionSome encCRSOpenMsg).comp
+          (encCRSOpenMsg_mk_polyTime (encCRSOpenMsg_bit_polyTime hop)
+            ((encCRSOpenMsg_rand_polyTime hop).binary_mod'
+              (PrimeOrderGroupFamily.computableInPolyTime_order_comp hdesc))))
+        (.const none)))
   · exact .const (crsCommitRealNetPort.reply (.inr (.inl .ack)))
   · exact .const (crsCommitRealNetPort.reply (.inr (.inl .ack)))
   · exact hcrsR ((ComputableInPolyTime.sumInl (encOption encCRSTriple) encCRSTriple).comp
@@ -656,13 +647,13 @@ private theorem computable_netStep (F : PrimeOrderGroupFamily) {α : Type}
         encFixedCRSFlat (netStep F (desc a) (crs a) (C a) (nq a) (g a)).2))
       enc (encProd encBits encBits) := by
   have hk : ComputableInPolyTime (fun a => netKind (nq a)) enc (encFinite (Fin 7)) :=
-    (computable_netQElim (0 : Fin 7) _ _ 6 (.const 3) (.const 4)).comp hnq
+    (computable_netQElim (0 : Fin 7) 1 2 _ 6 (.const 3) (.const 4)).comp hnq
   have hc : ComputableInPolyTime (fun a => netCommit (nq a)) enc encCRSCommitMsg :=
-    (computable_netQElim (⟨[], []⟩ : CRSCommitMsg) _ _ _ .id' (.const _)).comp hnq
+    (computable_netQElim (⟨[], []⟩ : CRSCommitMsg) _ _ _ _ .id' (.const _)).comp hnq
   have ho : ComputableInPolyTime (fun a => netOpen (nq a)) enc encCRSOpenMsg :=
-    (computable_netQElim (⟨false, 0⟩ : CRSOpenMsg) _ _ _ (.const _) .id').comp hnq
+    (computable_netQElim (⟨false, 0⟩ : CRSOpenMsg) _ _ _ _ (.const _) .id').comp hnq
   have hi : ComputableInPolyTime (fun a => netParty (nq a)) enc (encFinite (Fin 2)) :=
-    (computable_netQElim (0 : Fin 2) _ _ 0 (.const 0) (.const 0)).comp hnq
+    (computable_netQElim (0 : Fin 2) 0 0 _ 0 (.const 0) (.const 0)).comp hnq
   have hgot := encFixedCRSFlat_got_polyTime hg
   have hdone := encFixedCRSFlat_done_polyTime hg
   have hrec := encFixedCRSFlat_recMsg_polyTime hg
@@ -844,7 +835,7 @@ private theorem crsCommitReplyFits_netReplyOf (F : PrimeOrderGroupFamily) (desc 
   | 2 =>
     simp only [netReplyOf]
     split_ifs
-    · exact length_encNat_mod_le _ (F.prime_order desc).pos
+    · exact length_encNat_mono (Nat.mod_lt _ (F.prime_order desc).pos).le
     · trivial
   | 3 => trivial
   | 4 => trivial
@@ -882,7 +873,7 @@ private theorem length_enc_flatStep_snd_le (F : PrimeOrderGroupFamily) (desc : F
       (encFixedCRSFlat g).length + 2 * K + 2 * (encNat (F.order desc)).length +
         2 * (encCRSCommitMsg (execCommit q)).length + 6 := by
   rcases q with iq | nq
-  · have hr := length_encNat_mod_le r (F.prime_order desc).pos
+  · have hr := length_encNat_mono (Nat.mod_lt r (F.prime_order desc).pos).le
     have hk := hK (commitBit iq.2)
     simp only [flatStep, partyStep, length_encFixedCRSFlat]
     split_ifs
@@ -1008,7 +999,8 @@ private theorem length_execCommit_decodeQuery_le (c : crsExecWire.Channel) (req 
       first
       | exact (length_deliverCommit_le_of_decode_crsCommitRealNetPort req _ hq).trans
           (Nat.le_succ _)
-      | (simp only [netCommit, netQElim, length_encCRSCommitMsg, List.length_nil]; omega)
+      | (simp only [netCommit, netQElim, Sum.elim_inl, Sum.elim_inr, length_encCRSCommitMsg,
+          List.length_nil]; omega)
 
 /-- The challenge machine is strict PPT over the challenge wire. -/
 private theorem fixedCRSChallenge_isPPT (F : PrimeOrderGroupFamily)
@@ -1057,69 +1049,13 @@ private def ddhChallenge (F : PrimeOrderGroupFamily) (x : F.DDHInput) : CRSChall
              u := F.encode x.groupParameters x.rightPublic
              v := F.encode x.groupParameters x.candidateShared } }
 
-/-- The encoded challenge of a DDH input is computable in polynomial time. -/
-private theorem computable_enc_ddhChallenge (F : PrimeOrderGroupFamily) :
-    ComputableInPolyTime (fun x : F.DDHInput => encCRSChallenge F (ddhChallenge F x))
-      F.encDDHInput encBits :=
-  (encCRSChallenge_mk_polyTime F (F.encDDHInput_groupParameters_polyTime .id')
+/-- The challenge of a DDH input is computable in polynomial time. -/
+private theorem computable_ddhChallenge (F : PrimeOrderGroupFamily) :
+    ComputableInPolyTime (ddhChallenge F) F.encDDHInput (encCRSChallenge F) :=
+  encCRSChallenge_mk_polyTime F (F.encDDHInput_groupParameters_polyTime .id')
     (encCRSTriple_mk_polyTime (F.encDDHInput_leftPublic_polyTime .id')
       (F.encDDHInput_rightPublic_polyTime .id')
-      (F.encDDHInput_candidateShared_polyTime .id'))).encoding_comp
-
-/-- A strict oracle-PPT context over the challenge wire, run against the constant challenge of a
-DDH input, is strict PPT in the DDH input and the auxiliary word. -/
-private theorem isPPTOn_run_ddhChallenge (F : PrimeOrderGroupFamily)
-    (descDecoder : Decoder F.encDesc)
-    {K : ℕ → List Bool → ProbOracleComp (CRSChallengePort F) Bool}
-    (hK : IsOraclePPTOn (Operation := Unit) encEnvParam encBool fun e : EnvParam =>
-      ProbOracleComp.lowerWith (crsChallengeWire F descDecoder) e.replyBound
-        (K e.secParam e.aux)) :
-    IsPPTOn (encProd F.encDDHInput encBits) encBool
-      (fun a : F.DDHInput × List Bool =>
-        (K a.1.secParam a.2).run (fun _ => pure (ddhChallenge F a.1))) := by
-  let pairEnc := encProd F.encDDHInput encBits
-  let word (a : F.DDHInput × List Bool) : List Bool := encCRSChallenge F (ddhChallenge F a.1)
-  have hword : ComputableInPolyTime word pairEnc encBits :=
-    (computable_enc_ddhChallenge F).comp (ComputableInPolyTime.fst F.encDDHInput encBits)
-  have hlen : ComputableInPolyTime (fun a => (word a).length) pairEnc encUnary :=
-    ComputableInPolyTime.length_bits.comp hword
-  let prepare (a : F.DDHInput × List Bool) : EnvParam := ⟨a.1.secParam, (word a).length, a.2⟩
-  have hprep : ComputableInPolyTime prepare pairEnc encEnvParam := by
-    have hk := (F.encDDHInput_secParam_polyTime .id').comp
-      (ComputableInPolyTime.fst F.encDDHInput encBits)
-    have hz := ComputableInPolyTime.snd F.encDDHInput encBits
-    unfold prepare
-    fun_prop
-  let O (a : F.DDHInput × List Bool) (_ : Unit × List Bool) : StateT Unit ProbComp (List Bool) :=
-    StateT.lift (pure (word a))
-  let hEnc := encHandlerCall pairEnc (encFinite Unit) encUnit
-  have ho : IsPPTOn hEnc (encProd encBits encUnit)
-      (fun p : (F.DDHInput × List Bool) × (Unit × List Bool) × Unit => O p.1 p.2.1 p.2.2) := by
-    have hproj : ComputableInPolyTime
-        (fun p : (F.DDHInput × List Bool) × (Unit × List Bool) × Unit => p.1) hEnc pairEnc := by
-      unfold hEnc encHandlerCall; fun_prop
-    exact ((hword.comp hproj).prod (.const ())).isPPTOn
-  have hrun := hK.isPPTOn_runState (oracle := O) (initial := fun _ => ())
-    (resources := fun a _ => (word a).length)
-    hprep ho (.const ()) (fun _ _ => True) (fun _ => trivial)
-    (hlen.comp (ComputableInPolyTime.fst pairEnc encBits))
-    (fun a _ s _ y hy => by
-      change y ∈ (pure (word a, s) : PMF (List Bool × Unit)).support at hy
-      obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
-      exact ⟨trivial, le_rfl, Nat.le_add_right _ _⟩)
-  refine (hrun.map (ComputableInPolyTime.fst encBool encUnit)).congr fun a => ?_
-  dsimp only [O, prepare]
-  let prog : ProbOracleComp (fun _ : Unit × List Bool => List Bool) Bool :=
-    ProbOracleComp.lowerWith (crsChallengeWire F descDecoder) (word a).length
-      (K a.1.secParam a.2)
-  have hrl := ProbOracleComp.runState_lift prog (fun _ => pure (word a)) ()
-  have h1 : Prod.fst <$> (ProbOracleComp.runState prog
-      (fun _ => StateT.lift (pure (word a)))).run () =
-      (K a.1.secParam a.2).run (fun _ => pure (ddhChallenge F a.1)) := by
-    rw [hrl, map_eq_bind_pure_comp, map_eq_bind_pure_comp, bind_assoc]
-    simp only [pure_bind, Function.comp_apply, bind_pure]
-    exact run_lowerWith_crsChallenge F descDecoder (K a.1.secParam a.2) (ddhChallenge F a.1)
-  exact congrArg ProbComp.eval h1
+      (F.encDDHInput_candidateShared_polyTime .id'))
 
 /-- The DDH distinguisher `fixedCRSRun F C (absorbAdversary C A Z) draw` is uniform strict PPT
 (#8377, #5293) for a strict-PPT adversary `A` over `crsCommitRealNetPort`, a strict-PPT
@@ -1140,7 +1076,7 @@ theorem isPPT_fixedCRSRun (F : PrimeOrderGroupFamily)
   have hAZ : (absorbAdversary C A Z).IsPPT fcomPartyPort crsCommitRealNetPort :=
     hZ.link_of_reachable (hA.liftAdversary (party := fcomPartyPort)) C capA hcapPoly hcapReach
   have hctx : IsOraclePPTOn (Operation := Unit) encEnvParam encBool fun e : EnvParam =>
-      ProbOracleComp.lowerWith (crsChallengeWire F descDecoder) e.replyBound
+      ProbOracleComp.lowerWith (WordInterface.net (crsChallengePort F descDecoder)) e.replyBound
         ((fixedCRSChallenge F e.secParam C).link (absorbAdversary C A Z e.secParam e.aux)) :=
     hAZ.isOraclePPTOn_lowerWith_link (fixedCRSChallenge_isPPT F descDecoder)
       (fixedCRSChallenge_isReplyBounded F descDecoder) C
@@ -1148,8 +1084,11 @@ theorem isPPT_fixedCRSRun (F : PrimeOrderGroupFamily)
       (fun a : F.DDHInput × List Bool =>
         (fixedCRSMachine F (ddhChallenge F a.1).desc (ddhChallenge F a.1).crs a.1.secParam C).run
           (absorbAdversary C A Z a.1.secParam a.2)) :=
-    (isPPTOn_run_ddhChallenge F descDecoder
-      (K := fun κ z => (fixedCRSChallenge F κ C).link (absorbAdversary C A Z κ z)) hctx).congr
+    ((crsChallengePort F descDecoder).isPPTOn_run_constReply
+      (K := fun κ z => (fixedCRSChallenge F κ C).link (absorbAdversary C A Z κ z)) hctx
+      ((F.encDDHInput_secParam_polyTime .id').comp (ComputableInPolyTime.fst F.encDDHInput encBits))
+      (ComputableInPolyTime.snd F.encDDHInput encBits)
+      ((computable_ddhChallenge F).comp (ComputableInPolyTime.fst F.encDDHInput encBits))).congr
       fun a => congrArg ProbComp.eval
         (run_link_fixedCRSChallenge F a.1.secParam C (ddhChallenge F a.1) _)
   exact (hdraw.preprocess (F.encDDHInput_secParam_polyTime .id')).bind_with hclosed
@@ -1168,11 +1107,11 @@ absorbed into the DDH distinguisher `fixedCRSRun`). -/
   tester A C Z := Computational.AdversaryCap fcomPartyPort crsCommitRealNetPort control A C Z
 
 /-- Ideal-world computational UC profile for `fcom.toProtocol` over arbitrary control port types
-(#8377, #5293). It uses `crsCommitIdealNetPort` and imposes no condition other than strict PPT. -/
+(#8377, #5293). It uses `fcomIdealNetPort` and imposes no condition other than strict PPT. -/
 @[expose] def crsCommitTarget (AdvQ AdvR : Type) :
     Computational.Profile 2 CommitmentInput CommitmentOutput CommitmentBackdoor
       (Option CommitmentOutput) AdvQ AdvR where
-  network := crsCommitIdealNetPort
+  network := fcomIdealNetPort
   adversary _ := True
   tester _ _ _ := True
 
@@ -1213,12 +1152,12 @@ theorem crsCommitSource_tests_dummy (C : Finset (Fin 2))
 private theorem negligible_seven_div_two_pow : Negligible (fun κ : ℕ => (7 / 2 ^ κ : ℝ≥0)) :=
   negligible_const_div_two_pow 7
 
-/-- Closeness against the dummy adversary and `crsCommitSim` for every corruption set, from DDH,
-the growth of the group order, and a strict-PPT certificate of the distinguisher `fixedCRSRun`
-(used only when the committer is honest). -/
+/-- Closeness against the dummy adversary and `crsCommitSim` for every corruption set, from DDH
+(which also yields negligibility of `(F.order (d κ))⁻¹` via
+`PrimeOrderGroupFamily.DDH.negligible_expected_inv_order`) and a strict-PPT certificate of the
+distinguisher `fixedCRSRun` (used only when the committer is honest). -/
 private theorem crsCommit_close_dummy (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (hddh : F.DDH (fun n => PMF.pure (d n)))
-    (hord : Negligible (fun κ => (F.order (d κ) : ℝ≥0)⁻¹)) (C : Finset (Fin 2))
+    (hddh : F.DDH (fun n => PMF.pure (d n))) (C : Finset (Fin 2))
     (Z : Environment 2 CommitmentInput CommitmentOutput
       (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
       (RoutedNetR CommitmentOutput CRSCommitFullNetR))
@@ -1233,6 +1172,8 @@ private theorem crsCommit_close_dummy (F : PrimeOrderGroupFamily) (d : ℕ → F
     · simp only [h0, h1, ↓reduceIte] at hle
       exact negligible_of_le negligible_zero hle
     · simp only [h0, h1, ↓reduceIte] at hle
+      have hord : Negligible (fun κ => (F.order (d κ) : ℝ≥0)⁻¹) :=
+        hddh.negligible_expected_inv_order.congr fun κ => by simp [PMF.pure_apply]
       exact negligible_of_le (hord.add negligible_one_div_two_pow) hle
   · simp only [h0, ↓reduceIte] at hle
     exact negligible_of_le ((hddh _ (hD draw hdraw)).add negligible_seven_div_two_pow) hle
@@ -1243,7 +1184,6 @@ absorbed into the environment and `isPPT_fixedCRSRun` certifies the DDH distingu
 private theorem crsCommit_close_compSim (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (descDecoder : Decoder F.encDesc) {AdvQ AdvR : Type} {control : WordPort AdvQ AdvR}
     (hddh : F.DDH (fun n => PMF.pure (d n)))
-    (hord : Negligible (fun κ => (F.order (d κ) : ℝ≥0)⁻¹))
     {A : ExecAdversary 2 CommitmentInput CommitmentOutput CRSCommitFullNetQ CRSCommitFullNetR
       AdvQ AdvR}
     (hA : (crsCommitSource control).Eligible control A) (C : Finset (Fin 2))
@@ -1258,19 +1198,19 @@ private theorem crsCommit_close_compSim (F : PrimeOrderGroupFamily) (d : ℕ →
       exec fcom.toProtocol (crsCommitSim F d) C (absorbAdversary C A Z) :=
     funext fun κ => funext fun z => exec_compSim fcom.toProtocol (crsCommitSim F d) A C Z κ z
   rw [hreal, hideal]
-  exact crsCommit_close_dummy F d hddh hord C (absorbAdversary C A Z) fun _ hdraw =>
+  exact crsCommit_close_dummy F d hddh C (absorbAdversary C A Z) fun _ hdraw =>
     isPPT_fixedCRSRun F descDecoder C hA.1 hZ.1 hZ.2 hdraw
 
-/-- Designated computational UC witness that pairs a `crsCommitSource`-eligible adversary `A` (any
-strict-PPT adversary over `crsCommitRealNetPort` and the control port `control`) with the simulator
-`compSim (crsCommitSim F d) A`, whose strict-PPT certificate is `isPPT_compSim_crsCommitSim`
-(#8377, #5293). The notion, the model and the role of each hypothesis are those of
+/-- **Designated computational UC witness for an arbitrary eligible adversary** (original to this
+library, #8377, #5293): pairs a `crsCommitSource`-eligible adversary `A` (any strict-PPT adversary
+over `crsCommitRealNetPort` and the control port `control`) with the simulator
+`compSim (crsCommitSim F d) A`, whose strict-PPT certificate is `isPPT_compSim_crsCommitSim`. The
+notion, the model and the role of each hypothesis are those of
 `crsCommit_emulatesOn_admissible_of_ddh`. -/
 theorem crsCommitWitness_of_ddh (F : PrimeOrderGroupFamily) {d : ℕ → F.Desc}
     (hd : ComputableInPolyTime d encUnary F.encDesc) (descDecoder : Decoder F.encDesc)
     {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR)
     (hddh : F.DDH (fun n => PMF.pure (d n)))
-    (hord : Negligible (fun κ => (F.order (d κ) : ℝ≥0)⁻¹))
     (A : ExecAdversary 2 CommitmentInput CommitmentOutput CRSCommitFullNetQ CRSCommitFullNetR
       AdvQ AdvR)
     (hA : (crsCommitSource control).Eligible control A) :
@@ -1278,17 +1218,17 @@ theorem crsCommitWitness_of_ddh (F : PrimeOrderGroupFamily) {d : ℕ → F.Desc}
       (crsCommitTarget AdvQ AdvR) (crsCommitProtocol F d) fcom.toProtocol A
       (compSim (crsCommitSim F d) A) :=
   ⟨⟨isPPT_compSim_crsCommitSim F hd control hA.1, trivial⟩, fun _ _ hZ => ⟨hZ.1, trivial⟩,
-    fun C _ hZ => crsCommit_close_compSim F d descDecoder hddh hord hA C hZ⟩
+    fun C _ hZ => crsCommit_close_compSim F d descDecoder hddh hA C hZ⟩
 
-/-- Computational UC witness that pairs the dummy adversary directly with the simulator
-`crsCommitSim F d` (no forwarding wrapper around the simulator), whose strict-PPT certificate is
-`crsCommitSim_isPPT` (#8377, #5293). With `crsCommitSource_tests_dummy` it covers every strict-PPT
-environment over `fcomPartyPort` and `crsCommitRealNetPort` and every corruption set. The notion,
-the model and the role of each hypothesis are those of `crsCommit_emulatesOn_admissible_of_ddh`. -/
+/-- **Designated computational UC witness for the dummy adversary** (original to this library,
+#8377, #5293): pairs the dummy adversary directly with the simulator `crsCommitSim F d` (no
+forwarding wrapper around the simulator), whose strict-PPT certificate is `crsCommitSim_isPPT`.
+With `crsCommitSource_tests_dummy` it covers every strict-PPT environment over `fcomPartyPort` and
+`crsCommitRealNetPort` and every corruption set. The notion, the model and the role of each
+hypothesis are those of `crsCommit_emulatesOn_admissible_of_ddh`. -/
 theorem crsCommitDummyWitness_of_ddh (F : PrimeOrderGroupFamily) {d : ℕ → F.Desc}
     (hd : ComputableInPolyTime d encUnary F.encDesc) (descDecoder : Decoder F.encDesc)
-    (hddh : F.DDH (fun n => PMF.pure (d n)))
-    (hord : Negligible (fun κ => (F.order (d κ) : ℝ≥0)⁻¹)) :
+    (hddh : F.DDH (fun n => PMF.pure (d n))) :
     Computational.Witness fcomPartyPort crsCommitRealNetPort
       (crsCommitSource crsCommitRealNetPort)
       (crsCommitTarget (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
@@ -1297,18 +1237,18 @@ theorem crsCommitDummyWitness_of_ddh (F : PrimeOrderGroupFamily) {d : ℕ → F.
       (dummyAdversary 2 (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
         (RoutedNetR CommitmentOutput CRSCommitFullNetR)) (crsCommitSim F d) :=
   ⟨⟨crsCommitSim_isPPT F hd, trivial⟩, fun _ _ hZ => ⟨hZ.1, trivial⟩, fun C Z hZ =>
-    crsCommit_close_dummy F d hddh hord C Z fun draw hdraw => by
+    crsCommit_close_dummy F d hddh C Z fun draw hdraw => by
       have h := isPPT_fixedCRSRun F descDecoder (draw := draw) C
         crsCommitSource_eligible_dummy.1 hZ.1 hZ.2 hdraw
       rwa [absorbAdversary_dummy] at h⟩
 
 /-- **Computational UC emulation of `fcom` by the dual-mode DDH commitment, for every control port
-`control`.** Under DDH and growth of the group order, `crsCommitProtocol F d` realizes
+`control`** (original to this library, #8377, #5293). Under DDH, `crsCommitProtocol F d` realizes
 `fcom.toProtocol` in the sense of `Computational.EmulatesOn` from `crsCommitSource control` to
-`crsCommitTarget AdvQ AdvR` (#8377, #5293).
+`crsCommitTarget AdvQ AdvR`.
 
 *Notion.* For every strict-PPT adversary `A` over `crsCommitRealNetPort`, the simulator is
-`compSim (crsCommitSim F d) A`; it is strict PPT over `crsCommitIdealNetPort`, and for each of the
+`compSim (crsCommitSim F d) A`; it is strict PPT over `fcomIdealNetPort`, and for each of the
 four corruption sets `C ⊆ Fin 2` and every admitted tester `Z` the executions
 `exec (crsCommitProtocol F d) A C Z` and `exec fcom.toProtocol (compSim (crsCommitSim F d) A) C Z`
 are `Computational.Close`: negligible distinguishing advantage for every strict-PPT sampler of the
@@ -1324,19 +1264,19 @@ equivalence with ITM UC [Canetti2020] is claimed.
 *Hypotheses.* `hd`: the setup `d` is computable in polynomial time from the unary security
 parameter, because the simulator hard-wires it. `descDecoder`: a total decoder of group
 descriptions, used only to present the DDH challenge on a word port. `hddh`: DDH for the
-deterministic setup `fun n => PMF.pure (d n)`, used when the committer is honest (`0 ∉ C`), where
-the DDH distinguisher is the explicit program `fixedCRSRun F C (absorbAdversary C A Z) draw`,
-certified strict PPT by `isPPT_fixedCRSRun`. `hord`: used when only the committer is corrupted
-(`C = {0}`), where the bound of `advantage_crsCommit_dummy_le` is
-`(F.order (d κ))⁻¹ + 1 / 2 ^ κ`. No hypothesis concerns the simulator or the distinguisher. -/
+deterministic setup `fun n => PMF.pure (d n)`; it bounds both the honest-committer branch
+(`0 ∉ C`, via the explicit DDH distinguisher `fixedCRSRun F C (absorbAdversary C A Z) draw`,
+certified strict PPT by `isPPT_fixedCRSRun`) and the corrupt-committer branch (`C = {0}`, where
+`advantage_crsCommit_dummy_le` gives `(F.order (d κ))⁻¹ + 1 / 2 ^ κ`, and `(F.order (d κ))⁻¹` is
+negligible by `PrimeOrderGroupFamily.DDH.negligible_expected_inv_order`). No hypothesis concerns
+the simulator or the distinguisher. -/
 theorem crsCommit_emulatesOn_admissible_of_ddh (F : PrimeOrderGroupFamily) {d : ℕ → F.Desc}
     (hd : ComputableInPolyTime d encUnary F.encDesc) (descDecoder : Decoder F.encDesc)
     {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR)
-    (hddh : F.DDH (fun n => PMF.pure (d n)))
-    (hord : Negligible (fun κ => (F.order (d κ) : ℝ≥0)⁻¹)) :
+    (hddh : F.DDH (fun n => PMF.pure (d n))) :
     Computational.EmulatesOn fcomPartyPort control (crsCommitSource control)
       (crsCommitTarget AdvQ AdvR) (crsCommitProtocol F d) fcom.toProtocol :=
   fun A hA => ⟨compSim (crsCommitSim F d) A,
-    crsCommitWitness_of_ddh F hd descDecoder control hddh hord A hA⟩
+    crsCommitWitness_of_ddh F hd descDecoder control hddh A hA⟩
 
 end Cslib.Crypto.Protocols.UC
