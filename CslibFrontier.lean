@@ -5283,6 +5283,7 @@ public import CslibFrontier.Computability.Complexity.Reduction.Isomorphism.Schro
 public import CslibFrontier.Foundations.BooleanAnalysis.CentralLimit
 public import CslibFrontier.GameTheory.Bimatrix.CorrelatedPolytope
 public import CslibFrontier.Computability.Circuit.Unfolding
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Ports
 public import CslibFrontier.Foundations.GroupTheory.Perm.ListColorPath
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.GreedyDesignSize
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Basic
@@ -7241,6 +7242,7 @@ public import CslibFrontier.Computability.Complexity.RealAlgebraic.RootLabelWitn
 public import CslibFrontier.Logics.Propositional.LineProof.SemanticDerivation
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.PrimeCycles
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Incidence.Compact
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Realize
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildRoutingPPT
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveCandidates
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BinarySearch
@@ -7402,6 +7404,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.TC0
 public import CslibFrontier.DataStructure.SplayTree.PointerMachine.Step
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSATThree.Counting
 public import CslibFrontier.Algorithms.Lean.Query.Submodular.LowerBound
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.SimStep
 public import CslibFrontier.Crypto.Protocols.OPRF.DiffieHellman
 public import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Regular
 public import CslibFrontier.Computability.Machines.Turing.TM2.PolySpace
@@ -10558,6 +10561,7 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Interactive
 public import CslibFrontier.Computability.BlumComplexity.Gap
 public import CslibFrontier.Computability.Complexity.Classes.Promise.PP
 public import CslibFrontier.Algorithms.WordRAM.PPSZ.Clauses
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Certificates
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Abort.RandomOracle
 public import CslibFrontier.Computability.Machines.ReadMachine.VirtualWord.Runtime
 public import CslibFrontier.Foundations.Combinatorics.Expander.NeighborDeletion
