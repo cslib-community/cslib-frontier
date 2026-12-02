@@ -12,12 +12,13 @@ public import CslibFrontier.Crypto.Protocols.MPC.Composition
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Information-Theoretic 1-out-of-2 Oblivious Transfer Combiners
 
 This module formalizes semi-honest information-theoretic oblivious transfer (OT) combiners in the
-`CslibFrontier.Crypto.Protocols.MPC` hybrid-oracle framework over `batchOTFunctionality k R`:
+`Cslib.Crypto.Protocols.MPC` hybrid-oracle framework over `batchOTFunctionality k R`:
 
 ## Main definitions
 
@@ -29,7 +30,7 @@ This module formalizes semi-honest information-theoretic oblivious transfer (OT)
   `batchOTFunctionality k R`.
 * `senderOTCombiner`, `senderBatchOTCombiner`, `scLeakage`, `senderOTCombinerSim`:
   `(1, 2)`-sender-privacy combiner via additive message splitting `m = r + (m - r)`.
-* `receiverOTCombiner`, `receiverOTMaskTable`, `receiverBatchOTCombiner`, `rcLeakage`,
+* `ReceiverOTSenderCoins`, `receiverOTCombiner`, `receiverBatchOTCombiner`, `rcLeakage`,
   `receiverOTCombinerSim`: `(1, 2)`-receiver-privacy combiner over any finite additive commutative
   group `R` via choice-bit splitting `c = xor b₀ b₁` and a 4-entry masked table.
 * `robust23OTBatchProtocol`, `AtMostOneFaulty`: `(2, 3)`-robust OT combiner tolerating up to one
@@ -38,28 +39,25 @@ This module formalizes semi-honest information-theoretic oblivious transfer (OT)
 
 ## Main results
 
-* `perfectSemiHonestPrivate_singleLeakyOT`, `perfectSemiHonestPrivate_unleakOT`: baseline
-  simulation lemmas for candidate OT wrappers.
+* `perfectSemiHonestPrivate_unleakOT`: baseline simulation lemma for `unleakOTProtocol`.
 * `perfectSemiHonestPrivate_senderOTCombiner`, `perfectSemiHonestPrivate_senderBatchOTCombiner`:
-  sender-privacy combiner security and leakage characterization (`scLeakage_senderPrivate`,
-  `scLeakage_eq_ideal_iff`).
+  sender-privacy combiner security.
 * `perfectSemiHonestPrivate_receiverOTCombiner`, `perfectSemiHonestPrivate_receiverBatchOTCombiner`:
-  receiver-privacy combiner security and leakage characterization (`rcLeakage_senderPrivate`,
-  `rcLeakage_eq_ideal_iff`).
+  receiver-privacy combiner security.
 * `perfectSemiHonestPrivate_robust23OTBatchProtocol`: full 4-coalition `PerfectSemiHonestPrivate`
   realizing `batchOTFunctionality k R` whenever `AtMostOneFaulty mode` holds.
-* `rcOfSC_leaks_to_corrupt_sender`, `scOfRC_leaks_to_corrupt_receiver`: impossibility proofs
-  showing that `2×2` compositions over two candidates fail privacy when a faulty candidate leaks
-  in the opposite direction.
+* `rcOfSC_leaks_to_corrupt_sender`, `scOfRC_leaks_to_corrupt_receiver`,
+  `senderBatchOTCombiner_leaks_to_corrupt_receiver`: counterexamples showing that
+  `senderBatchOTCombiner` fails when neither candidate is sender-private and that the direct
+  `2×2` compositions `rcOfSCProtocol` and `scOfRCProtocol` fail privacy when a faulty candidate
+  leaks in the opposite direction.
 
 ## Scope
 
 `OTLeakage` models functionally-correct passive/semi-honest candidate OT oracles under
 `PerfectSemiHonestPrivate`: malicious/active output corruption, adaptive corruption, and
-computational/PPT OT combiners are out of scope. `[Goldreich2004]` is cited from `references.bib`,
-while Harnik–Kilian–Naor–Reingold–Rosen (EUROCRYPT 2005) and Meier–Przydatek–Wullschleger
-(TCC 2007) are cited in plain prose because those bibliographic entries are not yet in
-`references.bib` (no PDF section locators are claimed).
+computational/PPT OT combiners are out of scope. No section or theorem numbers from the OT
+combiner papers are claimed.
 
 ## References
 
@@ -143,14 +141,14 @@ private theorem candidateOTAnswer_1 {k : ℕ} {L : Type} (mode : OTLeakage)
   [Round.oracle op (Function.Embedding.refl (Fin 2))]
 
 /-- Shared query adapter forwarding party `s`'s state across `Function.Embedding.refl (Fin 2)`. -/
-@[expose] def singleOTQuery (k : ℕ) (L : Type) (s : Fin 2)
+private def singleOTQuery (k : ℕ) (L : Type) (s : Fin 2)
     (st : (batchOTSpec k L).Query () ((Function.Embedding.refl (Fin 2)) s) × Unit) :
     (batchOTSpec k L).Query () s :=
   let hrefl : (Function.Embedding.refl (Fin 2)) s = s := rfl
   hrefl ▸ st.fst
 
 /-- Identity single-call wrapper passing queries straight through to candidate `op : Op`. -/
-def singleLeakyOTProtocol (Op : Type) (op : Op) (k : ℕ) (L : Type) :
+private def singleLeakyOTProtocol (Op : Type) (op : Op) (k : ℕ) (L : Type) :
     Protocol 2 (leakyBatchOTSpec Op k L) (singleOTSchedule Op op k L)
       ((batchOTSpec k L).Query ()) (fun _ => Unit) ((leakyBatchOTSpec Unit k L).Answer ()) where
   sampleCoins _ := pure ()
@@ -163,7 +161,7 @@ def singleLeakyOTProtocol (Op : Type) (op : Op) (k : ℕ) (L : Type) :
         | ⟨1, _⟩ => ans 1 rfl
 
 /-- Coalition simulator for `singleLeakyOTProtocol`. -/
-def singleLeakyOTSim (Op : Type) (op : Op) (k : ℕ) (L : Type) (I : Finset (Fin 2)) :
+private def singleLeakyOTSim (Op : Type) (op : Op) (k : ℕ) (L : Type) (I : Finset (Fin 2)) :
     CoalitionSimulator (singleOTSchedule Op op k L)
       ((batchOTSpec k L).Query ()) (fun _ => Unit) ((leakyBatchOTSpec Unit k L).Answer ()) I :=
   fun xI yI =>
@@ -274,7 +272,7 @@ private theorem evalWith_singleLeakyOTProtocol (Op : Type) (op : Op) (k : ℕ) (
   fin_cases i <;> rfl
 
 /-- `singleLeakyOTProtocol Op op k L` trivially realizes `otBehaviorWorld k L mode op`. -/
-theorem perfectSemiHonestPrivate_singleLeakyOT (Op : Type) (op : Op) (k : ℕ) (L : Type)
+private theorem perfectSemiHonestPrivate_singleLeakyOT (Op : Type) (op : Op) (k : ℕ) (L : Type)
     (mode : Op → OTLeakage) :
     PerfectSemiHonestPrivate (singleLeakyOTProtocol Op op k L) (otBehaviorWorld k L mode)
       (fun q => otBehaviorWorld k L mode op q) (singleLeakyOTSim Op op k L) := by
@@ -296,7 +294,7 @@ theorem perfectSemiHonestPrivate_singleLeakyOT (Op : Type) (op : Op) (k : ℕ) (
 
 /-- Single-round protocol unwrapping an ideal `leakyBatchOTSpec` oracle into `batchOTFunctionality`
 by discarding the auxiliary leakage slots. -/
-@[expose] def unleakOTProtocol (Op : Type) (op : Op) (k : ℕ) (L : Type) :
+def unleakOTProtocol (Op : Type) (op : Op) (k : ℕ) (L : Type) :
     Protocol 2 (leakyBatchOTSpec Op k L) (singleOTSchedule Op op k L)
       ((batchOTSpec k L).Query ()) (fun _ => Unit) ((batchOTSpec k L).Answer ()) where
   sampleCoins _ := pure ()
@@ -403,7 +401,7 @@ theorem scLeakage_eq_ideal_iff (a b : OTLeakage) :
   | ⟨1, _⟩ => Unit
 
 /-- Round-0 query map for `senderOTCombiner`: sender queries `op₀` on its pad `r`. -/
-@[expose] def senderOTQuery0 (k : ℕ) (R : Type) (s : Fin 2)
+private def senderOTQuery0 (k : ℕ) (R : Type) (s : Fin 2)
     (st : (batchOTSpec k R).Query () ((Function.Embedding.refl (Fin 2)) s) ×
       senderOTCoins k R ((Function.Embedding.refl (Fin 2)) s)) :
     (batchOTSpec k R).Query () s :=
@@ -413,7 +411,7 @@ theorem scLeakage_eq_ideal_iff (a b : OTLeakage) :
   | ⟨1, _⟩, (c, _) => c
 
 /-- Round-1 query map for `senderOTCombiner`: sender queries `op₁` on `m - r`. -/
-@[expose] def senderOTQuery1 {Op : Type} (op₀ : Op) (k : ℕ) (R : Type) [AddCommGroup R]
+private def senderOTQuery1 {Op : Type} (op₀ : Op) (k : ℕ) (R : Type) [AddCommGroup R]
     (s : Fin 2)
     (st : ((batchOTSpec k R).Query () ((Function.Embedding.refl (Fin 2)) s) ×
       senderOTCoins k R ((Function.Embedding.refl (Fin 2)) s)) ×
@@ -426,7 +424,7 @@ theorem scLeakage_eq_ideal_iff (a b : OTLeakage) :
   | ⟨1, _⟩, ((c, _), _) => c
 
 /-- Output map for `senderOTCombiner`: receiver sums the two candidate OT outputs. -/
-@[expose] def senderOTDone {Op : Type} (op₀ op₁ : Op) (k : ℕ) (R : Type) [AddCommGroup R] :
+private def senderOTDone {Op : Type} (op₀ op₁ : Op) (k : ℕ) (R : Type) [AddCommGroup R] :
     (i : Fin 2) →
       ((((batchOTSpec k R).Query () i × senderOTCoins k R i) ×
         (Round.oracle (m := 2) (spec := leakyBatchOTSpec Op k R) op₀
@@ -446,7 +444,7 @@ theorem scLeakage_eq_ideal_iff (a b : OTLeakage) :
 /-- Steps of `senderOTCombiner`: split sender input `m = r + (m - r)` across `op₀` and `op₁`
 while passing choice bits `c` to both, combining outputs additively and propagating any slot-0
 choice-bit leakage. -/
-@[expose] def senderOTSteps (Op : Type) (op₀ op₁ : Op) (k : ℕ) (R : Type) [AddCommGroup R] :
+private def senderOTSteps (Op : Type) (op₀ op₁ : Op) (k : ℕ) (R : Type) [AddCommGroup R] :
     Steps (fun i => (batchOTSpec k R).Query () i × senderOTCoins k R i)
       ((leakyBatchOTSpec Unit k R).Answer ()) (senderOTSchedule Op op₀ op₁ k R) :=
   @Steps.oracle 2 (leakyBatchOTSpec Op k R)
@@ -458,7 +456,7 @@ choice-bit leakage. -/
       (Steps.done (senderOTDone op₀ op₁ k R)))
 
 /-- (1, 2)-Sender-privacy OT combiner over `leakyBatchOTSpec Op k R`. -/
-@[expose] noncomputable def senderOTCombiner (Op : Type) (op₀ op₁ : Op) (k : ℕ) (R : Type)
+noncomputable def senderOTCombiner (Op : Type) (op₀ op₁ : Op) (k : ℕ) (R : Type)
     [AddCommGroup R] [Fintype R] :
     Protocol 2 (leakyBatchOTSpec Op k R) (senderOTSchedule Op op₀ op₁ k R)
       ((batchOTSpec k R).Query ()) (senderOTCoins k R)
@@ -557,27 +555,8 @@ private theorem eval_pi_senderOTCoins (Op : Type) (op₀ op₁ : Op) (k : ℕ) (
     ProbComp.eval (OracleComp.pi (senderOTCombiner Op op₀ op₁ k R).sampleCoins) =
       (PMF.uniformOfFintype (Fin k → Bool → R)).map (fun r (i : Fin 2) =>
         match i with | ⟨0, _⟩ => r | ⟨1, _⟩ => ()) := by
-  rw [OracleComp.pi_succ]
-  have h1 : ProbComp.eval (OracleComp.pi (fun j : Fin 1 =>
-      (senderOTCombiner Op op₀ op₁ k R).sampleCoins j.succ)) =
-      PMF.pure (fun j : Fin 1 => match j with | ⟨0, _⟩ => ()) := by
-    rw [OracleComp.pi_succ]
-    simp only [pmf_norm]
-    have h0fin : (fun j : Fin 0 =>
-        (senderOTCombiner Op op₀ op₁ k R).sampleCoins j.succ.succ) =
-        fun j => pure (Fin.elim0 j) := funext fun j => Fin.elim0 j
-    rw [h0fin, ProbComp.eval_pi_pure]
-    have h0eval : (senderOTCombiner Op op₀ op₁ k R).sampleCoins (Fin.succ 0) = pure () := rfl
-    rw [h0eval]
-    simp only [ProbComp.eval_pure, PMF.pure_bind, PMF.pure_map]
-    refine congrArg PMF.pure (funext fun i => ?_)
-    fin_cases i
-    rfl
-  have h0eq : (senderOTCombiner Op op₀ op₁ k R).sampleCoins 0 =
-      ProbComp.uniform (Fin k → Bool → R) := rfl
-  simp only [pmf_norm]
-  rw [h0eq, h1]
-  simp only [pmf_norm, ProbComp.eval_uniform]
+  rw [OracleComp.pi_succ, OracleComp.pi_succ, OracleComp.pi_zero]
+  simp only [senderOTCombiner, Fin.succ_zero_eq_one, pmf_norm, ProbComp.eval_uniform]
   refine PMF.map_congr_on_support _ _ _ fun r _ => ?_
   funext i
   fin_cases i <;> rfl
@@ -704,102 +683,55 @@ theorem perfectSemiHonestPrivate_senderOTCombiner (Op : Type) (op₀ op₁ : Op)
       rw [evalWith_senderOTCombiner, PMF.map_comp]
       simp only [senderOTCombinerSim, h0, ↓reduceDIte, h1, pmf_norm, bind_pure_comp,
         ProbComp.eval_uniform]
-      refine PMF.map_congr_on_support _ _ _ fun r _ => ?_
-      funext ⟨i, hi⟩
-      fin_cases i <;> rfl
+      refine PMF.map_congr_on_support _ _ _ fun r _ => funext fun ⟨i, hi⟩ => by fin_cases i <;> rfl
     · -- Coalition `{0}`
       rw [evalWith_senderOTCombiner, PMF.map_comp]
       simp only [senderOTCombinerSim, h0, ↓reduceDIte, h1, pmf_norm, ProbComp.eval_uniform,
         bind_pure_comp]
-      refine PMF.map_congr_on_support _ _ _ fun r _ => ?_
-      funext ⟨i, hi⟩
-      fin_cases i
-      · cases hr0 : (mode op₀).receiverPrivate <;> cases hr1 : (mode op₁).receiverPrivate <;>
-          simp only [Finset.restrict, candidateOTAnswer_0, scLeakage, hr0, hr1,
-            Bool.false_and, Bool.true_and, Bool.false_eq_true, ↓reduceIte] <;> rfl
-      · exact absurd hi h1
+      refine PMF.map_congr_on_support _ _ _ fun r _ => funext fun ⟨i, hi⟩ => by
+        fin_cases i
+        · cases hr0 : (mode op₀).receiverPrivate <;> cases hr1 : (mode op₁).receiverPrivate <;>
+            simp only [Finset.restrict, candidateOTAnswer_0, scLeakage, hr0, hr1,
+              Bool.false_and, Bool.true_and, Bool.false_eq_true, ↓reduceIte] <;> rfl
+        · exact absurd hi h1
     · -- Coalition `{1}`
       rw [evalWith_senderOTCombiner, PMF.map_comp]
       by_cases hsp0 : (mode op₀).senderPrivate = true
-      · let e : (Fin k → Bool → R) ≃ (Fin k → Bool → R) :=
-          { toFun := fun r j bit => x 0 j bit - r j bit
-            invFun := fun s j bit => x 0 j bit - s j bit
-            left_inv := fun r => funext fun j => funext fun bit => sub_sub_cancel _ _
-            right_inv := fun s => funext fun j => funext fun bit => sub_sub_cancel _ _ }
+      · let m : Fin k → Bool → R := x 0
         simp only [senderOTCombinerSim, h0, ↓reduceDIte, h1, hsp0, ↓reduceIte, pmf_norm,
           ProbComp.eval_uniform, bind_pure_comp]
-        conv_lhs => rw [← PMF.uniformOfFintype_map_equiv e, PMF.map_comp]
-        refine PMF.map_congr_on_support _ _ _ fun r _ => ?_
-        funext ⟨i, hi⟩
-        fin_cases i
-        · exact absurd hi h0
-        · have hz1 : (fun j => x 0 j (x 1 j) - (x 0 j (x 1 j) - r j (x 1 j))) =
-              fun j => r j (x 1 j) := funext fun j => sub_sub_cancel _ _
-          dsimp only [e, Equiv.coe_fn_mk, Finset.restrict, Function.comp_def]
-          simp only [candidateOTAnswer_1, scLeakage_senderPrivate, ↓reduceIte]
-          rw [hz1]
+        conv_lhs => rw [← PMF.uniformOfFintype_map_equiv (Equiv.subLeft m), PMF.map_comp]
+        refine PMF.map_congr_on_support _ _ _ fun r _ => funext fun ⟨i, hi⟩ => by
+          fin_cases i
+          · exact absurd hi h0
+          · dsimp only [Equiv.subLeft, Equiv.coe_fn_mk, Finset.restrict, Function.comp_def]
+            simp only [candidateOTAnswer_1, scLeakage_senderPrivate, ↓reduceIte]
+            rw [show (fun j => x 0 j (x 1 j) - (m - r) j (x 1 j)) = fun j => r j (x 1 j) from
+              funext fun j => sub_sub_cancel _ _]
+            rfl
       · have hsp1 : (mode op₁).senderPrivate = true := hsp.resolve_left hsp0
         simp only [senderOTCombinerSim, h0, ↓reduceDIte, h1, hsp0, Bool.false_eq_true,
           ↓reduceIte, pmf_norm, ProbComp.eval_uniform, bind_pure_comp]
-        refine PMF.map_congr_on_support _ _ _ fun r _ => ?_
-        funext ⟨i, hi⟩
-        fin_cases i
-        · exact absurd hi h0
-        · dsimp only [Finset.restrict]
-          simp only [candidateOTAnswer_1, scLeakage_senderPrivate, hsp1, ↓reduceIte]
-          rfl
+        refine PMF.map_congr_on_support _ _ _ fun r _ => funext fun ⟨i, hi⟩ => by
+          fin_cases i
+          · exact absurd hi h0
+          · simp only [Finset.restrict, candidateOTAnswer_1, scLeakage_senderPrivate, hsp1,
+              ↓reduceIte]
+            rfl
     · -- Coalition `∅`
       rw [evalWith_senderOTCombiner, PMF.map_comp]
       simp only [senderOTCombinerSim, h0, ↓reduceDIte, h1, ProbComp.eval_pure]
-      have hconst :
-          ((fun rv : ((i : Fin 2) → PartyView ((batchOTSpec k R).Query ())
-                (senderOTCoins k R) (senderOTSchedule Op op₀ op₁ k R) i) ×
-                ((i : Fin 2) → (leakyBatchOTSpec Unit k R).Answer () i) => I.restrict rv.fst) ∘
-              fun r =>
-                (fun i => match i with
-                  | ⟨0, _⟩ => senderOTView0 (x 0) r
-                      (if (mode op₀).receiverPrivate then none else some (x 1))
-                      (if (mode op₁).receiverPrivate then none else some (x 1))
-                  | ⟨1, _⟩ => senderOTView1 (x 1) (fun j => r j (x 1 j))
-                      (fun j => x 0 j (x 1 j) - r j (x 1 j))
-                      (if (mode op₀).senderPrivate then none else some r)
-                      (if (mode op₁).senderPrivate then none else
-                        some fun j bit => x 0 j bit - r j bit),
-                 candidateOTAnswer (scLeakage (mode op₀) (mode op₁)) x)) =
-            Function.const (Fin k → Bool → R)
-              (fun i : I => match i with
-                | ⟨⟨0, _⟩, hi0⟩ => absurd hi0 h0
-                | ⟨⟨1, _⟩, hi1⟩ => absurd hi1 h1) := by
-        funext _ ⟨i, hi⟩
-        fin_cases i
-        · exact absurd hi h0
-        · exact absurd hi h1
-      rw [hconst, PMF.map_const]
+      refine ((PMF.map_congr_on_support _ _ (Function.const _ _) fun r _ =>
+        funext fun ⟨i, hi⟩ => by
+          fin_cases i <;> [exact absurd hi h0; exact absurd hi h1]).trans
+        (PMF.map_const _ _)).symm
   · intro x r hr
     rw [evalWith_senderOTCombiner] at hr
-    simp only [PMF.mem_support_iff, PMF.map_apply, ne_eq] at hr
-    have hex : ∃ a : Fin k → Bool → R,
-        ((fun i : Fin 2 => match i with
-            | ⟨0, _⟩ => senderOTView0 (x 0) a
-                (if (mode op₀).receiverPrivate then none else some (x 1))
-                (if (mode op₁).receiverPrivate then none else some (x 1))
-            | ⟨1, _⟩ => senderOTView1 (x 1) (fun j => a j (x 1 j))
-                (fun j => x 0 j (x 1 j) - a j (x 1 j))
-                (if (mode op₀).senderPrivate then none else some a)
-                (if (mode op₁).senderPrivate then none else
-                  some fun j bit => x 0 j bit - a j bit),
-           candidateOTAnswer (scLeakage (mode op₀) (mode op₁)) x)) = r := by
-      by_contra hno
-      apply hr
-      rw [tsum_eq_zero_iff]
-      intro a
-      simp only [not_exists] at hno
-      simp only [Ne.symm (hno a), ↓reduceIte]
-    rcases hex with ⟨_, rfl⟩
+    supp_cases hr with ⟨_, -, rfl⟩
     rfl
 
 /-- Composed `(1, 2)`-sender-privacy combiner realizing `batchOTFunctionality k R`. -/
-@[expose] noncomputable def senderBatchOTCombiner (Op : Type) (op₀ op₁ : Op) (k : ℕ) (R : Type)
+noncomputable def senderBatchOTCombiner (Op : Type) (op₀ op₁ : Op) (k : ℕ) (R : Type)
     [AddCommGroup R] [Fintype R] :=
   (unleakOTProtocol Unit () k R).compose (fun _ => senderOTCombiner Op op₀ op₁ k R)
 
@@ -844,14 +776,35 @@ the 4-entry masked payload table from sender `0` to receiver `1`. -/
     .oracle op₁ (Function.Embedding.refl (Fin 2)),
     .message 0 1 (Bool → Bool → Fin k → L) ]
 
-/-- Party coin type family for `receiverOTCombiner`: sender `0` samples three independent random
-pad tables `(r₀₀, r₀₁, t)`, receiver `1` samples one masking bit vector `b₀ : Fin k → Bool`. -/
+/-- Sender `0`'s three independent additive pad tables `(r₀₀, r₀₁, t)` for
+`receiverOTCombiner`. -/
+@[ext] structure ReceiverOTSenderCoins (k : ℕ) (R : Type) where
+  /-- Mask table for choice bit `0` in the first `op₀` call. -/
+  r₀₀ : Fin k → Bool → R
+  /-- Mask table for choice bit `1` in the second `op₀` call. -/
+  r₀₁ : Fin k → Bool → R
+  /-- Mask table for the third call `op₁` on masked bit `b₁ = c ⊕ b₀`. -/
+  t : Fin k → Bool → R
+
+noncomputable instance {k : ℕ} {R : Type} [Fintype R] : Fintype (ReceiverOTSenderCoins k R) :=
+  Fintype.ofEquiv ((Fin k → Bool → R) × (Fin k → Bool → R) × (Fin k → Bool → R))
+    { toFun := fun (r₀₀, r₀₁, t) => ⟨r₀₀, r₀₁, t⟩
+      invFun := fun s => (s.r₀₀, s.r₀₁, s.t)
+      left_inv := fun (_, _, _) => rfl
+      right_inv := fun ⟨_, _, _⟩ => rfl }
+
+instance {k : ℕ} {R : Type} [Nonempty R] : Nonempty (ReceiverOTSenderCoins k R) :=
+  ⟨⟨fun _ _ => Classical.arbitrary R, fun _ _ => Classical.arbitrary R,
+    fun _ _ => Classical.arbitrary R⟩⟩
+
+/-- Party coin type family for `receiverOTCombiner`: sender `0` samples `ReceiverOTSenderCoins`,
+and receiver `1` samples one masking bit vector `b₀ : Fin k → Bool`. -/
 @[expose, reducible] def receiverOTCoins (k : ℕ) (R : Type) : Fin 2 → Type
-  | ⟨0, _⟩ => (Fin k → Bool → R) × (Fin k → Bool → R) × (Fin k → Bool → R)
+  | ⟨0, _⟩ => ReceiverOTSenderCoins k R
   | ⟨1, _⟩ => Fin k → Bool
 
 /-- Sender's 4-entry masked table for `receiverOTCombiner`. -/
-@[expose] def receiverOTMaskTable {k : ℕ} {R : Type} [AddCommGroup R]
+private def receiverOTMaskTable {k : ℕ} {R : Type} [AddCommGroup R]
     (m r₀₀ r₀₁ t : Fin k → Bool → R) : Bool → Bool → Fin k → R :=
   fun u₀ u₁ j => m j (xor u₀ u₁) + (if u₁ then r₀₁ j u₀ else r₀₀ j u₀) + t j u₁
 
@@ -861,7 +814,7 @@ private def receiverOTQuery0 (k : ℕ) (R : Type) (s : Fin 2)
     (batchOTSpec k R).Query () s :=
   let hrefl : (Function.Embedding.refl (Fin 2)) s = s := rfl
   match s, hrefl ▸ st with
-  | ⟨0, _⟩, (_, (r₀₀, _, _)) => r₀₀
+  | ⟨0, _⟩, (_, pads) => pads.r₀₀
   | ⟨1, _⟩, (_, b₀) => b₀
 
 private def receiverOTQuery1 {Op : Type} (op₀ : Op) (k : ℕ) (R : Type) (s : Fin 2)
@@ -872,7 +825,7 @@ private def receiverOTQuery1 {Op : Type} (op₀ : Op) (k : ℕ) (R : Type) (s : 
     (batchOTSpec k R).Query () s :=
   let hrefl : (Function.Embedding.refl (Fin 2)) s = s := rfl
   match s, hrefl ▸ st with
-  | ⟨0, _⟩, ((_, (_, r₀₁, _)), _) => r₀₁
+  | ⟨0, _⟩, ((_, pads), _) => pads.r₀₁
   | ⟨1, _⟩, ((_, b₀), _) => b₀
 
 private def receiverOTQuery2 {Op : Type} (op₀ : Op) (k : ℕ) (R : Type) (s : Fin 2)
@@ -885,7 +838,7 @@ private def receiverOTQuery2 {Op : Type} (op₀ : Op) (k : ℕ) (R : Type) (s : 
     (batchOTSpec k R).Query () s :=
   let hrefl : (Function.Embedding.refl (Fin 2)) s = s := rfl
   match s, hrefl ▸ st with
-  | ⟨0, _⟩, (((_, (_, _, t)), _), _) => t
+  | ⟨0, _⟩, (((_, pads), _), _) => pads.t
   | ⟨1, _⟩, (((c, b₀), _), _) => fun j => xor (c j) (b₀ j)
 
 /-- Output map for `receiverOTCombiner`: receiver unmasks the selected table entry. -/
@@ -944,8 +897,8 @@ private def receiverOTSteps (Op : Type) (op₀ op₁ : Op) (k : ℕ) (R : Type) 
           0 1 (Bool → Bool → Fin k → R) []
           (fun st =>
             let (((stInit, _), _), _) := st
-            let (m, (r₀₀, r₀₁, t)) := stInit
-            receiverOTMaskTable m r₀₀ r₀₁ t)
+            let (m, pads) := stInit
+            receiverOTMaskTable m pads.r₀₀ pads.r₀₁ pads.t)
           (Steps.done (receiverOTDone op₀ op₁ k R)))))
 
 /-- (1, 2)-Receiver-privacy OT combiner over `leakyBatchOTSpec Op k R` for any finite additive
@@ -956,17 +909,17 @@ noncomputable def receiverOTCombiner (Op : Type) (op₀ op₁ : Op) (k : ℕ) (R
       ((batchOTSpec k R).Query ()) (receiverOTCoins k R)
       ((leakyBatchOTSpec Unit k R).Answer ()) where
   sampleCoins
-    | ⟨0, _⟩ => ProbComp.uniform ((Fin k → Bool → R) × (Fin k → Bool → R) × (Fin k → Bool → R))
+    | ⟨0, _⟩ => ProbComp.uniform (ReceiverOTSenderCoins k R)
     | ⟨1, _⟩ => ProbComp.uniform (Fin k → Bool)
   steps := receiverOTSteps Op op₀ op₁ k R
 
 private def receiverOTView0 {Op : Type} {op₀ op₁ : Op} {k : ℕ} {R : Type} [AddCommGroup R]
-    (m : (batchOTSpec k R).Query () 0) (r₀₀ r₀₁ t : Fin k → Bool → R)
+    (m : (batchOTSpec k R).Query () 0) (pads : ReceiverOTSenderCoins k R)
     (l₀ l'₀ l₁ : Option (Fin k → Bool)) :
     PartyView ((batchOTSpec k R).Query ()) (receiverOTCoins k R)
       (receiverOTSchedule Op op₀ op₁ k R) 0 where
   input := m
-  coins := (r₀₀, r₀₁, t)
+  coins := pads
   received :=
     (Round.deliverOracle (spec := leakyBatchOTSpec Op k R) (op := op₀)
       (Function.Embedding.refl (Fin 2)) (Fin.cases l₀ (fun _ => (fun _ => 0, none))) 0,
@@ -995,14 +948,14 @@ private def receiverOTView1 {Op : Type} {op₀ op₁ : Op} {k : ℕ} {R : Type}
         table 1, ()))))
 
 private theorem receiverOTView0_eq {Op : Type} {op₀ op₁ : Op} {k : ℕ} {R : Type} [AddCommGroup R]
-    (m : (batchOTSpec k R).Query () 0) (r₀₀ r₀₁ t : Fin k → Bool → R) (mode₀ mode₁ : OTLeakage)
+    (m : (batchOTSpec k R).Query () 0) (pads : ReceiverOTSenderCoins k R) (mode₀ mode₁ : OTLeakage)
     (qA0 qA1 qB : (s : Fin 2) → (batchOTSpec k R).Query () s)
     (table : Bool → Bool → Fin k → R)
     (l₀ l'₀ l₁ : Option (Fin k → Bool))
     (hl₀ : (candidateOTAnswer mode₀ qA0 0 : Option (Fin k → Bool)) = l₀)
     (hl'₀ : (candidateOTAnswer mode₀ qA1 0 : Option (Fin k → Bool)) = l'₀)
     (hl₁ : (candidateOTAnswer mode₁ qB 0 : Option (Fin k → Bool)) = l₁) :
-    PartyView.mk (sc := receiverOTSchedule Op op₀ op₁ k R) m (r₀₀, r₀₁, t)
+    PartyView.mk (sc := receiverOTSchedule Op op₀ op₁ k R) m pads
         (Round.deliverOracle (spec := leakyBatchOTSpec Op k R) (op := op₀)
           (Function.Embedding.refl (Fin 2)) (candidateOTAnswer mode₀ qA0) 0,
          (Round.deliverOracle (spec := leakyBatchOTSpec Op k R) (op := op₀)
@@ -1011,7 +964,7 @@ private theorem receiverOTView0_eq {Op : Type} {op₀ op₁ : Op} {k : ℕ} {R :
           (Function.Embedding.refl (Fin 2)) (candidateOTAnswer mode₁ qB) 0,
          (Round.deliverMessage (spec := leakyBatchOTSpec Op k R) (sender := 0) (receiver := 1)
             table 0, ())))) =
-      receiverOTView0 m r₀₀ r₀₁ t l₀ l'₀ l₁ :=
+      receiverOTView0 m pads l₀ l'₀ l₁ :=
   PartyView.ext rfl rfl (Prod.ext (deliverOracle_0_eq mode₀ qA0 l₀ hl₀)
     (Prod.ext (deliverOracle_0_eq mode₀ qA1 l'₀ hl'₀)
       (Prod.ext (deliverOracle_0_eq mode₁ qB l₁ hl₁)
@@ -1061,37 +1014,21 @@ private theorem receiverOTView1_eq {Op : Type} {op₀ op₁ : Op} {k : ℕ} {R :
 private theorem eval_pi_receiverOTCoins (Op : Type) (op₀ op₁ : Op) (k : ℕ) (R : Type)
     [AddCommGroup R] [Fintype R] :
     ProbComp.eval (OracleComp.pi (receiverOTCombiner Op op₀ op₁ k R).sampleCoins) =
-      (PMF.uniformOfFintype (receiverOTCoins k R 0 × receiverOTCoins k R 1)).map
+      (PMF.uniformOfFintype (ReceiverOTSenderCoins k R × (Fin k → Bool))).map
         (fun p (i : Fin 2) => match i with | ⟨0, _⟩ => p.fst | ⟨1, _⟩ => p.snd) := by
-  rw [OracleComp.pi_succ]
-  have h1 : ProbComp.eval (OracleComp.pi (fun j : Fin 1 =>
-      (receiverOTCombiner Op op₀ op₁ k R).sampleCoins j.succ)) =
-      (PMF.uniformOfFintype (receiverOTCoins k R 1)).map
-        (fun b (j : Fin 1) => match j with | ⟨0, _⟩ => b) := by
-    rw [OracleComp.pi_succ]
-    simp only [pmf_norm]
-    have h0fin : (fun j : Fin 0 =>
-        (receiverOTCombiner Op op₀ op₁ k R).sampleCoins j.succ.succ) =
-        fun j => pure (Fin.elim0 j) := funext fun j => Fin.elim0 j
-    rw [h0fin, ProbComp.eval_pi_pure]
-    have h0eval : (receiverOTCombiner Op op₀ op₁ k R).sampleCoins (Fin.succ 0) =
-        ProbComp.uniform (receiverOTCoins k R 1) := rfl
-    have h0u : ProbComp.eval (ProbComp.uniform (receiverOTCoins k R 1)) =
-        PMF.uniformOfFintype (receiverOTCoins k R 1) :=
-      ProbComp.eval_uniform (receiverOTCoins k R 1)
-    rw [h0eval, h0u]
-    simp only [pmf_norm]
-    refine PMF.map_congr_on_support _ _ _ fun b _ => ?_
-    funext i
-    fin_cases i
-    rfl
-  have h0eq : (receiverOTCombiner Op op₀ op₁ k R).sampleCoins 0 =
-      ProbComp.uniform (receiverOTCoins k R 0) := rfl
-  simp only [pmf_norm]
-  rw [h0eq, h1]
-  simp only [pmf_norm, ProbComp.eval_uniform, PMF.uniformOfFintype_bind_map]
+  rw [OracleComp.pi_succ, OracleComp.pi_succ, OracleComp.pi_zero]
+  simp only [receiverOTCombiner, Fin.succ_zero_eq_one, pmf_norm, ProbComp.eval_uniform]
+  have hmap : ∀ a : receiverOTCoins k R 0,
+      (PMF.uniformOfFintype (receiverOTCoins k R 1)).bind
+          (fun a₁ => PMF.pure (Fin.cons a (Fin.cons a₁ fun i => i.elim0))) =
+        (PMF.uniformOfFintype (receiverOTCoins k R 1)).map
+          (fun a₁ => Fin.cons a (Fin.cons a₁ fun i => i.elim0)) :=
+    fun _ => PMF.bind_pure_comp _ _
+  refine (congrArg (PMF.bind (PMF.uniformOfFintype (ReceiverOTSenderCoins k R)))
+    (funext hmap)).trans ?_
+  refine (PMF.uniformOfFintype_bind_map (fun (a : ReceiverOTSenderCoins k R) (a₁ : Fin k → Bool) =>
+    Fin.cons (α := receiverOTCoins k R) a (Fin.cons a₁ fun i => i.elim0))).trans ?_
   refine PMF.map_congr_on_support _ _ _ fun ab _ => ?_
-  rcases ab with ⟨a, b⟩
   funext i
   fin_cases i <;> rfl
 
@@ -1100,24 +1037,22 @@ private theorem evalWith_receiverOTCombiner (Op : Type) (op₀ op₁ : Op) (k : 
     (hsp0 : (mode op₀).senderPrivate = true) (hsp1 : (mode op₁).senderPrivate = true)
     (x : (s : Fin 2) → (batchOTSpec k R).Query () s) :
     (receiverOTCombiner Op op₀ op₁ k R).evalWith (otBehaviorWorld k R mode) x =
-      (PMF.uniformOfFintype
-          (((Fin k → Bool → R) × (Fin k → Bool → R) × (Fin k → Bool → R)) ×
-            (Fin k → Bool))).map fun p =>
+      (PMF.uniformOfFintype (ReceiverOTSenderCoins k R × (Fin k → Bool))).map fun p =>
         let m : Fin k → Bool → R := x 0
         let c : Fin k → Bool := x 1
-        let (r₀₀, r₀₁, t) := p.fst
+        let pads := p.fst
         let b₀ := p.snd
         let b₁ : Fin k → Bool := fun j => xor (c j) (b₀ j)
         let l₀ : Option (Fin k → Bool) := if (mode op₀).receiverPrivate then none else some b₀
         let l₁ : Option (Fin k → Bool) := if (mode op₁).receiverPrivate then none else some b₁
-        let z₀₀ : Fin k → R := fun j => r₀₀ j (b₀ j)
-        let z₀₁ : Fin k → R := fun j => r₀₁ j (b₀ j)
-        let z₁ : Fin k → R := fun j => t j (b₁ j)
-        let table := receiverOTMaskTable m r₀₀ r₀₁ t
+        let z₀₀ : Fin k → R := fun j => pads.r₀₀ j (b₀ j)
+        let z₀₁ : Fin k → R := fun j => pads.r₀₁ j (b₀ j)
+        let z₁ : Fin k → R := fun j => pads.t j (b₁ j)
+        let table := receiverOTMaskTable m pads.r₀₀ pads.r₀₁ pads.t
         let views : (i : Fin 2) → PartyView ((batchOTSpec k R).Query ())
             (receiverOTCoins k R) (receiverOTSchedule Op op₀ op₁ k R) i :=
           fun i => match i with
-          | ⟨0, _⟩ => receiverOTView0 (x 0) r₀₀ r₀₁ t l₀ l₀ l₁
+          | ⟨0, _⟩ => receiverOTView0 (x 0) pads l₀ l₀ l₁
           | ⟨1, _⟩ => receiverOTView1 (x 1) b₀ z₀₀ z₀₁ z₁ table
         (views, candidateOTAnswer (rcLeakage (mode op₀) (mode op₁)) x) := by
   rw [Protocol.evalWith_eq, eval_pi_receiverOTCoins, PMF.bind_map]
@@ -1126,10 +1061,10 @@ private theorem evalWith_receiverOTCombiner (Op : Type) (op₀ op₁ : Op) (k : 
     Steps.evalWith_message, Steps.evalWith_done, pmf_norm, ProbComp.eval_pure,
     PMF.pure_bind, PMF.pure_map]
   refine PMF.map_congr_on_support _ _ _ fun p _ => ?_
-  rcases p with ⟨⟨r₀₀, r₀₁, t⟩, b₀⟩
+  rcases p with ⟨pads, b₀⟩
   refine Prod.ext (funext fun i => ?_) (funext fun i => ?_)
   · fin_cases i
-    · exact receiverOTView0_eq (x 0) r₀₀ r₀₁ t (mode op₀) (mode op₁) _ _ _ _ _ _ _ rfl rfl rfl
+    · exact receiverOTView0_eq (x 0) pads (mode op₀) (mode op₁) _ _ _ _ _ _ _ rfl rfl rfl
     · exact receiverOTView1_eq (x 1) b₀ (mode op₀) (mode op₁) hsp0 hsp1 _ _ _ _ _ _ _ rfl rfl rfl
   · fin_cases i
     · dsimp only [Function.Embedding.refl]
@@ -1154,9 +1089,9 @@ private theorem evalWith_receiverOTCombiner (Op : Type) (op₀ op₁ : Op) (k : 
       refine Prod.ext (funext fun j => ?_) rfl
       have hxor : xor (b₀ j) (xor (x 1 j) (b₀ j)) = x 1 j := by
         cases x 1 j <;> cases b₀ j <;> rfl
-      change receiverOTMaskTable (x 0) r₀₀ r₀₁ t (b₀ j) (xor (x 1 j) (b₀ j)) j -
-          (if xor (x 1 j) (b₀ j) then r₀₁ j (b₀ j) else r₀₀ j (b₀ j)) -
-          t j (xor (x 1 j) (b₀ j)) =
+      change receiverOTMaskTable (x 0) pads.r₀₀ pads.r₀₁ pads.t (b₀ j) (xor (x 1 j) (b₀ j)) j -
+          (if xor (x 1 j) (b₀ j) then pads.r₀₁ j (b₀ j) else pads.r₀₀ j (b₀ j)) -
+          pads.t j (xor (x 1 j) (b₀ j)) =
         x 0 j (x 1 j)
       simp only [receiverOTMaskTable, hxor]
       abel
@@ -1170,8 +1105,7 @@ noncomputable def receiverOTCombinerSim (Op : Type) (op₀ op₁ : Op) (k : ℕ)
   fun xI yI =>
     if h0 : (0 : Fin 2) ∈ I then
       if h1 : (1 : Fin 2) ∈ I then do
-        let (r₀₀, r₀₁, t) ← ProbComp.uniform
-          ((Fin k → Bool → R) × (Fin k → Bool → R) × (Fin k → Bool → R))
+        let pads ← ProbComp.uniform (ReceiverOTSenderCoins k R)
         let b₀ ← ProbComp.uniform (Fin k → Bool)
         let m : Fin k → Bool → R := xI ⟨0, h0⟩
         let c : Fin k → Bool := xI ⟨1, h1⟩
@@ -1180,24 +1114,24 @@ noncomputable def receiverOTCombinerSim (Op : Type) (op₀ op₁ : Op) (k : ℕ)
         let l₁ : Option (Fin k → Bool) := if mode₁.receiverPrivate then none else some b₁
         return fun i =>
           match i with
-          | ⟨⟨0, _⟩, _⟩ => receiverOTView0 (xI ⟨0, h0⟩) r₀₀ r₀₁ t l₀ l₀ l₁
-          | ⟨⟨1, _⟩, _⟩ => receiverOTView1 (xI ⟨1, h1⟩) b₀ (fun j => r₀₀ j (b₀ j))
-              (fun j => r₀₁ j (b₀ j)) (fun j => t j (b₁ j)) (receiverOTMaskTable m r₀₀ r₀₁ t)
+          | ⟨⟨0, _⟩, _⟩ => receiverOTView0 (xI ⟨0, h0⟩) pads l₀ l₀ l₁
+          | ⟨⟨1, _⟩, _⟩ => receiverOTView1 (xI ⟨1, h1⟩) b₀ (fun j => pads.r₀₀ j (b₀ j))
+              (fun j => pads.r₀₁ j (b₀ j)) (fun j => pads.t j (b₁ j))
+              (receiverOTMaskTable m pads.r₀₀ pads.r₀₁ pads.t)
       else do
-        let (r₀₀, r₀₁, t) ← ProbComp.uniform
-          ((Fin k → Bool → R) × (Fin k → Bool → R) × (Fin k → Bool → R))
+        let pads ← ProbComp.uniform (ReceiverOTSenderCoins k R)
         let b ← ProbComp.uniform (Fin k → Bool)
         let m := xI ⟨0, h0⟩
         if mode₀.receiverPrivate then
           let l₁ : Option (Fin k → Bool) := if mode₁.receiverPrivate then none else some b
           return fun i =>
             match i with
-            | ⟨⟨0, _⟩, _⟩ => receiverOTView0 m r₀₀ r₀₁ t none none l₁
+            | ⟨⟨0, _⟩, _⟩ => receiverOTView0 m pads none none l₁
             | ⟨⟨1, _⟩, hi1⟩ => absurd hi1 h1
         else if mode₁.receiverPrivate then
           return fun i =>
             match i with
-            | ⟨⟨0, _⟩, _⟩ => receiverOTView0 m r₀₀ r₀₁ t (some b) (some b) none
+            | ⟨⟨0, _⟩, _⟩ => receiverOTView0 m pads (some b) (some b) none
             | ⟨⟨1, _⟩, hi1⟩ => absurd hi1 h1
         else
           let b₁ : Fin k → Bool :=
@@ -1206,12 +1140,11 @@ noncomputable def receiverOTCombinerSim (Op : Type) (op₀ op₁ : Op) (k : ℕ)
             | none => b
           return fun i =>
             match i with
-            | ⟨⟨0, _⟩, _⟩ => receiverOTView0 m r₀₀ r₀₁ t (some b) (some b) (some b₁)
+            | ⟨⟨0, _⟩, _⟩ => receiverOTView0 m pads (some b) (some b) (some b₁)
             | ⟨⟨1, _⟩, hi1⟩ => absurd hi1 h1
     else
       if h1 : (1 : Fin 2) ∈ I then do
-        let (r₀₀, r₀₁, t) ← ProbComp.uniform
-          ((Fin k → Bool → R) × (Fin k → Bool → R) × (Fin k → Bool → R))
+        let pads ← ProbComp.uniform (ReceiverOTSenderCoins k R)
         let b₀ ← ProbComp.uniform (Fin k → Bool)
         let c : Fin k → Bool := xI ⟨1, h1⟩
         let z : Fin k → R := (yI ⟨1, h1⟩).fst
@@ -1220,13 +1153,68 @@ noncomputable def receiverOTCombinerSim (Op : Type) (op₀ op₁ : Op) (k : ℕ)
         return fun i =>
           match i with
           | ⟨⟨0, _⟩, hi0⟩ => absurd hi0 h0
-          | ⟨⟨1, _⟩, _⟩ => receiverOTView1 (xI ⟨1, h1⟩) b₀ (fun j => r₀₀ j (b₀ j))
-              (fun j => r₀₁ j (b₀ j)) (fun j => t j (b₁ j)) (receiverOTMaskTable mSim r₀₀ r₀₁ t)
+          | ⟨⟨1, _⟩, _⟩ => receiverOTView1 (xI ⟨1, h1⟩) b₀ (fun j => pads.r₀₀ j (b₀ j))
+              (fun j => pads.r₀₁ j (b₀ j)) (fun j => pads.t j (b₁ j))
+              (receiverOTMaskTable mSim pads.r₀₀ pads.r₀₁ pads.t)
       else
         pure fun i =>
           match i with
           | ⟨⟨0, _⟩, hi0⟩ => absurd hi0 h0
           | ⟨⟨1, _⟩, hi1⟩ => absurd hi1 h1
+
+private def receiverOTShift {k : ℕ} {R : Type} [AddCommGroup R]
+    (c : Fin k → Bool) (δ : Fin k → R) (b₀ : Fin k → Bool) (s : ReceiverOTSenderCoins k R) :
+    ReceiverOTSenderCoins k R where
+  r₀₀ j bit :=
+    if bit = !(b₀ j) then s.r₀₀ j bit + (if xor (c j) (b₀ j) then -(δ j) else δ j)
+    else s.r₀₀ j bit
+  r₀₁ j bit :=
+    if bit = !(b₀ j) then s.r₀₁ j bit + (if xor (c j) (b₀ j) then δ j else -(δ j))
+    else s.r₀₁ j bit
+  t j bit :=
+    if bit = !(xor (c j) (b₀ j)) then s.t j bit + δ j else s.t j bit
+
+private def receiverOTShiftEquiv {k : ℕ} {R : Type} [AddCommGroup R]
+    (m : Fin k → Bool → R) (c : Fin k → Bool) :
+    (ReceiverOTSenderCoins k R × (Fin k → Bool)) ≃
+      (ReceiverOTSenderCoins k R × (Fin k → Bool)) :=
+  let δ : Fin k → R := fun j => m j (!(c j))
+  { toFun := fun (s, b₀) => (receiverOTShift c δ b₀ s, b₀)
+    invFun := fun (s, b₀) => (receiverOTShift c (-δ) b₀ s, b₀)
+    left_inv := fun (s, b₀) => by
+      ext j bit <;> dsimp only [receiverOTShift, Pi.neg_apply] <;> split_ifs <;> abel
+    right_inv := fun (s, b₀) => by
+      ext j bit <;> dsimp only [receiverOTShift, Pi.neg_apply] <;> split_ifs <;> abel }
+
+private theorem receiverOTShift_chosen {k : ℕ} {R : Type} [AddCommGroup R]
+    (c : Fin k → Bool) (δ : Fin k → R) (b₀ : Fin k → Bool) (s : ReceiverOTSenderCoins k R) :
+    (fun j => (receiverOTShift c δ b₀ s).r₀₀ j (b₀ j)) = (fun j => s.r₀₀ j (b₀ j)) ∧
+      (fun j => (receiverOTShift c δ b₀ s).r₀₁ j (b₀ j)) = (fun j => s.r₀₁ j (b₀ j)) ∧
+      (fun j => (receiverOTShift c δ b₀ s).t j (xor (c j) (b₀ j))) =
+        (fun j => s.t j (xor (c j) (b₀ j))) := by
+  refine ⟨funext fun j => ?_, funext fun j => ?_, funext fun j => ?_⟩ <;>
+    simp [receiverOTShift]
+
+private theorem receiverOTMaskTable_shift {k : ℕ} {R : Type} [AddCommGroup R]
+    (m : Fin k → Bool → R) (c b₀ : Fin k → Bool) (s : ReceiverOTSenderCoins k R) :
+    let sh := receiverOTShift c (fun j => m j (!(c j))) b₀ s
+    receiverOTMaskTable (fun j bit => if bit = c j then m j (c j) else 0) sh.r₀₀ sh.r₀₁ sh.t =
+      receiverOTMaskTable m s.r₀₀ s.r₀₁ s.t := by
+  intro sh
+  ext u₀ u₁ j
+  dsimp only [receiverOTMaskTable, sh, receiverOTShift]
+  cases u₀ <;> cases u₁ <;> cases b₀ j <;> cases c j <;> simp <;> abel
+
+private def receiverOTFlipEquiv {k : ℕ} {R : Type} (c : Fin k → Bool) :
+    (ReceiverOTSenderCoins k R × (Fin k → Bool)) ≃
+      (ReceiverOTSenderCoins k R × (Fin k → Bool)) :=
+  Equiv.prodCongr (Equiv.refl _)
+    { toFun := fun b₀ j => xor (c j) (b₀ j)
+      invFun := fun b₁ j => xor (c j) (b₁ j)
+      left_inv := fun b₀ => funext fun j => by
+        dsimp only; cases hx : c j <;> cases hb : b₀ j <;> simp
+      right_inv := fun b₁ => funext fun j => by
+        dsimp only; cases hx : c j <;> cases hb : b₁ j <;> simp }
 
 /-- Full 4-coalition perfect semi-honest privacy of `receiverOTCombiner` realizing
 `otBehaviorWorld (fun _ => rcLeakage (mode op₀) (mode op₁)) ()` whenever both candidates are
@@ -1244,207 +1232,51 @@ theorem perfectSemiHonestPrivate_receiverOTCombiner (Op : Type) (op₀ op₁ : O
       rw [evalWith_receiverOTCombiner Op op₀ op₁ k R mode hsp0 hsp1, PMF.map_comp]
       simp only [receiverOTCombinerSim, h0, ↓reduceDIte, h1, pmf_norm, bind_pure_comp,
         ProbComp.eval_uniform, PMF.uniformOfFintype_bind_map]
-      refine PMF.map_congr_on_support _ _ _ fun p _ => ?_
-      rcases p with ⟨⟨r₀₀, r₀₁, t⟩, b₀⟩
-      funext ⟨i, hi⟩
-      fin_cases i <;> rfl
+      refine PMF.map_congr_on_support _ _ _ fun ⟨pads, b₀⟩ _ =>
+        funext fun ⟨i, hi⟩ => by fin_cases i <;> rfl
     · -- Coalition `{0}`
       rw [evalWith_receiverOTCombiner Op op₀ op₁ k R mode hsp0 hsp1, PMF.map_comp]
       by_cases hrp0 : (mode op₀).receiverPrivate = true
-      · let e : (((Fin k → Bool → R) × (Fin k → Bool → R) × (Fin k → Bool → R)) ×
-              (Fin k → Bool)) ≃
-            (((Fin k → Bool → R) × (Fin k → Bool → R) × (Fin k → Bool → R)) ×
-              (Fin k → Bool)) :=
-          { toFun := fun (p, b₀) => (p, fun j => xor (x 1 j) (b₀ j))
-            invFun := fun (p, b₁) => (p, fun j => xor (x 1 j) (b₁ j))
-            left_inv := fun (p, b₀) => by
-              refine Prod.ext rfl (funext fun j => ?_)
-              cases hx : x 1 j <;> cases hb : b₀ j <;> simp [hx, hb]
-            right_inv := fun (p, b₁) => by
-              refine Prod.ext rfl (funext fun j => ?_)
-              cases hx : x 1 j <;> cases hb : b₁ j <;> simp [hx, hb] }
-        simp only [receiverOTCombinerSim, h0, ↓reduceDIte, h1, hrp0, ↓reduceIte, pmf_norm,
+      · simp only [receiverOTCombinerSim, h0, ↓reduceDIte, h1, hrp0, ↓reduceIte, pmf_norm,
           bind_pure_comp, ProbComp.eval_uniform, PMF.uniformOfFintype_bind_map]
-        conv_lhs => rw [← PMF.uniformOfFintype_map_equiv e, PMF.map_comp]
-        refine PMF.map_congr_on_support _ _ _ fun p _ => ?_
-        rcases p with ⟨⟨r₀₀, r₀₁, t⟩, b₀⟩
-        funext ⟨i, hi⟩
-        fin_cases i
-        · dsimp only [Function.comp_def, Finset.restrict]
-          rfl
-        · exact absurd hi h1
-      · by_cases hrp1 : (mode op₁).receiverPrivate = true
-        · simp only [receiverOTCombinerSim, h0, ↓reduceDIte, h1, hrp0, Bool.false_eq_true,
-            ↓reduceIte, hrp1, pmf_norm, bind_pure_comp, ProbComp.eval_uniform,
-            PMF.uniformOfFintype_bind_map]
-          refine PMF.map_congr_on_support _ _ _ fun p _ => ?_
-          rcases p with ⟨⟨r₀₀, r₀₁, t⟩, b₀⟩
-          funext ⟨i, hi⟩
+        conv_lhs =>
+          rw [← PMF.uniformOfFintype_map_equiv (receiverOTFlipEquiv (x 1)), PMF.map_comp]
+        refine PMF.map_congr_on_support _ _ _ fun ⟨pads, b₀⟩ _ => funext fun ⟨i, hi⟩ => by
           fin_cases i
-          · dsimp only [Finset.restrict, Function.comp_def]
+          · rfl
           · exact absurd hi h1
-        · simp only [receiverOTCombinerSim, h0, ↓reduceDIte, h1, hrp0, Bool.false_eq_true,
-            ↓reduceIte, hrp1, pmf_norm, bind_pure_comp, ProbComp.eval_uniform,
-            PMF.uniformOfFintype_bind_map, rcLeakage]
-          refine PMF.map_congr_on_support _ _ _ fun p _ => ?_
-          rcases p with ⟨⟨r₀₀, r₀₁, t⟩, b₀⟩
-          funext ⟨i, hi⟩
-          fin_cases i
-          · dsimp only [Finset.restrict, Function.comp_def]
-            simp only [candidateOTAnswer, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
-            rfl
-          · exact absurd hi h1
+      · by_cases hrp1 : (mode op₁).receiverPrivate = true <;>
+          simp only [receiverOTCombinerSim, h0, ↓reduceDIte, h1, hrp0, hrp1, Bool.false_eq_true,
+            ↓reduceIte, pmf_norm, bind_pure_comp, ProbComp.eval_uniform,
+            PMF.uniformOfFintype_bind_map, rcLeakage, Bool.false_or] <;>
+          exact PMF.map_congr_on_support _ _ _ fun ⟨pads, b₀⟩ _ => funext fun ⟨i, hi⟩ => by
+            fin_cases i
+            · rfl
+            · exact absurd hi h1
     · -- Coalition `{1}`
       rw [evalWith_receiverOTCombiner Op op₀ op₁ k R mode hsp0 hsp1, PMF.map_comp]
-      let e : (((Fin k → Bool → R) × (Fin k → Bool → R) × (Fin k → Bool → R)) ×
-            (Fin k → Bool)) ≃
-          (((Fin k → Bool → R) × (Fin k → Bool → R) × (Fin k → Bool → R)) ×
-            (Fin k → Bool)) :=
-        { toFun := fun ((r₀₀, r₀₁, t), b₀) =>
-            let b₁ : Fin k → Bool := fun j => xor (x 1 j) (b₀ j)
-            let δ : Fin k → R := fun j => x 0 j (!(x 1 j))
-            let r₀₀' : Fin k → Bool → R := fun j bit =>
-              if bit = !(b₀ j) then r₀₀ j bit + (if b₁ j then -(δ j) else δ j) else r₀₀ j bit
-            let r₀₁' : Fin k → Bool → R := fun j bit =>
-              if bit = !(b₀ j) then r₀₁ j bit + (if b₁ j then δ j else -(δ j)) else r₀₁ j bit
-            let t' : Fin k → Bool → R := fun j bit =>
-              if bit = !(b₁ j) then t j bit + δ j else t j bit
-            ((r₀₀', r₀₁', t'), b₀)
-          invFun := fun ((r₀₀, r₀₁, t), b₀) =>
-            let b₁ : Fin k → Bool := fun j => xor (x 1 j) (b₀ j)
-            let δ : Fin k → R := fun j => x 0 j (!(x 1 j))
-            let r₀₀' : Fin k → Bool → R := fun j bit =>
-              if bit = !(b₀ j) then r₀₀ j bit - (if b₁ j then -(δ j) else δ j) else r₀₀ j bit
-            let r₀₁' : Fin k → Bool → R := fun j bit =>
-              if bit = !(b₀ j) then r₀₁ j bit - (if b₁ j then δ j else -(δ j)) else r₀₁ j bit
-            let t' : Fin k → Bool → R := fun j bit =>
-              if bit = !(b₁ j) then t j bit - δ j else t j bit
-            ((r₀₀', r₀₁', t'), b₀)
-          left_inv := fun ((r₀₀, r₀₁, t), b₀) => by
-            refine Prod.ext (Prod.ext ?_ (Prod.ext ?_ ?_)) rfl
-            · refine funext fun j => funext fun bit => ?_
-              dsimp only
-              split_ifs <;> simp
-            · refine funext fun j => funext fun bit => ?_
-              dsimp only
-              split_ifs <;> simp
-            · refine funext fun j => funext fun bit => ?_
-              dsimp only
-              split_ifs <;> simp
-          right_inv := fun ((r₀₀, r₀₁, t), b₀) => by
-            refine Prod.ext (Prod.ext ?_ (Prod.ext ?_ ?_)) rfl
-            · refine funext fun j => funext fun bit => ?_
-              dsimp only
-              split_ifs <;> simp
-            · refine funext fun j => funext fun bit => ?_
-              dsimp only
-              split_ifs <;> simp
-            · refine funext fun j => funext fun bit => ?_
-              dsimp only
-              split_ifs <;> simp }
       simp only [receiverOTCombinerSim, h0, ↓reduceDIte, h1, pmf_norm, bind_pure_comp,
         ProbComp.eval_uniform, PMF.uniformOfFintype_bind_map]
-      conv_lhs => rw [← PMF.uniformOfFintype_map_equiv e, PMF.map_comp]
-      refine PMF.map_congr_on_support _ _ _ fun p _ => ?_
-      rcases p with ⟨⟨r₀₀, r₀₁, t⟩, b₀⟩
-      funext ⟨i, hi⟩
-      fin_cases i
-      · exact absurd hi h0
-      · dsimp only [e, Equiv.coe_fn_mk, Finset.restrict, Function.comp_def]
-        simp only [candidateOTAnswer_1, rcLeakage_senderPrivate]
-        have hne0 : ∀ j, (b₀ j) ≠ (!(b₀ j)) := fun j => (Bool.not_ne_self (b₀ j)).symm
-        have hne1 : ∀ j, (xor (x 1 j) (b₀ j)) ≠ (!(xor (x 1 j) (b₀ j))) :=
-          fun j => (Bool.not_ne_self _).symm
-        have hz₀₀ :
-            (fun j => if b₀ j = !(b₀ j) then r₀₀ j (b₀ j) +
-                (if xor (x 1 j) (b₀ j) then -(x 0 j (!(x 1 j))) else x 0 j (!(x 1 j)))
-              else r₀₀ j (b₀ j)) =
-            fun j => r₀₀ j (b₀ j) :=
-          funext fun j => ite_eq_right_iff.mpr fun h => absurd h (hne0 j)
-        have hz₀₁ :
-            (fun j => if b₀ j = !(b₀ j) then r₀₁ j (b₀ j) +
-                (if xor (x 1 j) (b₀ j) then x 0 j (!(x 1 j)) else -(x 0 j (!(x 1 j))))
-              else r₀₁ j (b₀ j)) =
-            fun j => r₀₁ j (b₀ j) :=
-          funext fun j => ite_eq_right_iff.mpr fun h => absurd h (hne0 j)
-        have hz₁ :
-            (fun j => if xor (x 1 j) (b₀ j) = !(xor (x 1 j) (b₀ j)) then
-                t j (xor (x 1 j) (b₀ j)) + x 0 j (!(x 1 j))
-              else t j (xor (x 1 j) (b₀ j))) =
-            fun j => t j (xor (x 1 j) (b₀ j)) :=
-          funext fun j => ite_eq_right_iff.mpr fun h => absurd h (hne1 j)
-        have htable :
-            receiverOTMaskTable (fun j bit => if bit = x 1 j then x 0 j (x 1 j) else 0)
-              (fun j bit => if bit = !(b₀ j) then r₀₀ j bit +
-                  (if xor (x 1 j) (b₀ j) then -(x 0 j (!(x 1 j))) else x 0 j (!(x 1 j)))
-                else r₀₀ j bit)
-              (fun j bit => if bit = !(b₀ j) then r₀₁ j bit +
-                  (if xor (x 1 j) (b₀ j) then x 0 j (!(x 1 j)) else -(x 0 j (!(x 1 j))))
-                else r₀₁ j bit)
-              (fun j bit => if bit = !(xor (x 1 j) (b₀ j)) then t j bit + x 0 j (!(x 1 j))
-                else t j bit) =
-            receiverOTMaskTable (x 0) r₀₀ r₀₁ t := by
-          ext u₀ u₁ j
-          dsimp only [receiverOTMaskTable]
-          cases u₀ <;> cases u₁ <;> cases b₀ j <;> cases x 1 j <;>
-            simp only [Bool.true_xor, Bool.false_xor, Bool.not_true, Bool.not_false,
-              Bool.true_eq_false, Bool.false_eq_true, ↓reduceIte, zero_add] <;>
-            abel
-        rw [hz₀₀, hz₀₁, hz₁, htable]
+      conv_lhs =>
+        rw [← PMF.uniformOfFintype_map_equiv (receiverOTShiftEquiv (x 0) (x 1)), PMF.map_comp]
+      refine PMF.map_congr_on_support _ _ _ fun ⟨pads, b₀⟩ _ => funext fun ⟨i, hi⟩ => by
+        fin_cases i
+        · exact absurd hi h0
+        · obtain ⟨hz0, hz1, hzt⟩ :=
+            receiverOTShift_chosen (x 1) (fun j => x 0 j (!(x 1 j))) b₀ pads
+          dsimp only [receiverOTShiftEquiv, Equiv.coe_fn_mk, Finset.restrict, Function.comp_def]
+          simp only [candidateOTAnswer_1, rcLeakage_senderPrivate]
+          rw [hz0, hz1, hzt, receiverOTMaskTable_shift (x 0) (x 1) b₀ pads]
     · -- Coalition `∅`
       rw [evalWith_receiverOTCombiner Op op₀ op₁ k R mode hsp0 hsp1, PMF.map_comp]
       simp only [receiverOTCombinerSim, h0, ↓reduceDIte, h1, ProbComp.eval_pure]
-      have hconst :
-          ((fun rv : ((i : Fin 2) → PartyView ((batchOTSpec k R).Query ())
-                (receiverOTCoins k R) (receiverOTSchedule Op op₀ op₁ k R) i) ×
-                ((i : Fin 2) → (leakyBatchOTSpec Unit k R).Answer () i) => I.restrict rv.fst) ∘
-              fun p : ((Fin k → Bool → R) × (Fin k → Bool → R) × (Fin k → Bool → R)) ×
-                  (Fin k → Bool) =>
-                (fun i => match i with
-                  | ⟨0, _⟩ => receiverOTView0 (x 0) p.fst.fst p.fst.snd.fst p.fst.snd.snd
-                      (if (mode op₀).receiverPrivate then none else some p.snd)
-                      (if (mode op₀).receiverPrivate then none else some p.snd)
-                      (if (mode op₁).receiverPrivate then none else
-                        some fun j => xor (x 1 j) (p.snd j))
-                  | ⟨1, _⟩ => receiverOTView1 (x 1) p.snd (fun j => p.fst.fst j (p.snd j))
-                      (fun j => p.fst.snd.fst j (p.snd j))
-                      (fun j => p.fst.snd.snd j (xor (x 1 j) (p.snd j)))
-                      (receiverOTMaskTable (x 0) p.fst.fst p.fst.snd.fst p.fst.snd.snd),
-                 candidateOTAnswer (rcLeakage (mode op₀) (mode op₁)) x)) =
-            Function.const
-              (((Fin k → Bool → R) × (Fin k → Bool → R) × (Fin k → Bool → R)) ×
-                (Fin k → Bool))
-              (fun i : I => match i with
-                | ⟨⟨0, _⟩, hi0⟩ => absurd hi0 h0
-                | ⟨⟨1, _⟩, hi1⟩ => absurd hi1 h1) := by
-        funext _ ⟨i, hi⟩
-        fin_cases i
-        · exact absurd hi h0
-        · exact absurd hi h1
-      rw [hconst, PMF.map_const]
+      refine ((PMF.map_congr_on_support _ _ (Function.const _ _) fun p _ =>
+        funext fun ⟨i, hi⟩ => by
+          fin_cases i <;> [exact absurd hi h0; exact absurd hi h1]).trans
+        (PMF.map_const _ _)).symm
   · intro x r hr
     rw [evalWith_receiverOTCombiner Op op₀ op₁ k R mode hsp0 hsp1] at hr
-    simp only [PMF.mem_support_iff, PMF.map_apply, ne_eq] at hr
-    have hex : ∃ p : ((Fin k → Bool → R) × (Fin k → Bool → R) × (Fin k → Bool → R)) ×
-          (Fin k → Bool),
-        (fun q =>
-          (fun i : Fin 2 => match i with
-            | ⟨0, _⟩ => receiverOTView0 (x 0) q.fst.fst q.fst.snd.fst q.fst.snd.snd
-                (if (mode op₀).receiverPrivate then none else some q.snd)
-                (if (mode op₀).receiverPrivate then none else some q.snd)
-                (if (mode op₁).receiverPrivate then none else some fun j => xor (x 1 j) (q.snd j))
-            | ⟨1, _⟩ => receiverOTView1 (x 1) q.snd (fun j => q.fst.fst j (q.snd j))
-                (fun j => q.fst.snd.fst j (q.snd j))
-                (fun j => q.fst.snd.snd j (xor (x 1 j) (q.snd j)))
-                (receiverOTMaskTable (x 0) q.fst.fst q.fst.snd.fst q.fst.snd.snd),
-           candidateOTAnswer (rcLeakage (mode op₀) (mode op₁)) x)) p = r := by
-      by_contra hno
-      apply hr
-      rw [tsum_eq_zero_iff]
-      intro a
-      simp only [not_exists] at hno
-      simp only [Ne.symm (hno a), ↓reduceIte]
-    rcases hex with ⟨_, rfl⟩
+    supp_cases hr with ⟨_, -, rfl⟩
     rfl
 
 /-- Composed `(1, 2)`-receiver-privacy combiner realizing `batchOTFunctionality k R`. -/
@@ -1573,75 +1405,53 @@ theorem perfectSemiHonestPrivate_robust23OTBatchProtocol (k : ℕ) (R : Type)
   have h01 := senderPrivate_or_of_atMostOneFaulty hfault (by decide : (0 : Fin 3) ≠ 1)
   have h12 := senderPrivate_or_of_atMostOneFaulty hfault (by decide : (1 : Fin 3) ≠ 2)
   have h20 := senderPrivate_or_of_atMostOneFaulty hfault (by decide : (2 : Fin 3) ≠ 0)
-  have hmidSp : ∀ i : Fin 3, (scPairLeakage mode i).senderPrivate = true := by
-    intro i
+  have hmidSp : ∀ i : Fin 3, (scPairLeakage mode i).senderPrivate = true := fun i => by
     fin_cases i <;> exact scLeakage_senderPrivate _ _
   have hmidIdeal :
       (rcLeakage (scPairLeakage mode 0) (scPairLeakage mode 1)).receiverPrivate = true ∨
         (scPairLeakage mode 2).receiverPrivate = true := by
     rcases hfault 0 1 (by decide) with h0 | h1
-    · rcases hfault 1 2 (by decide) with h1' | h2
-      · left
-        have hs01 : (scPairLeakage mode 0).receiverPrivate = true := by
-          simp [scPairLeakage, scLeakage, h0, h1', OTLeakage.receiverPrivate]
-        simp only [rcLeakage, hs01, Bool.true_or, ↓reduceIte]
-        rfl
-      · right
-        simp only [scPairLeakage, scLeakage, h2, h0, OTLeakage.receiverPrivate, Bool.and_self,
-          ↓reduceIte]
-    · rcases hfault 0 2 (by decide) with h0' | h2
-      · left
-        have hs01 : (scPairLeakage mode 0).receiverPrivate = true := by
-          simp [scPairLeakage, scLeakage, h0', h1, OTLeakage.receiverPrivate]
-        simp only [rcLeakage, hs01, Bool.true_or, ↓reduceIte]
-        rfl
-      · left
-        have hs12 : (scPairLeakage mode 1).receiverPrivate = true := by
-          simp [scPairLeakage, scLeakage, h1, h2, OTLeakage.receiverPrivate]
-        simp only [rcLeakage, hs12, Bool.or_true, ↓reduceIte]
-        rfl
-  have hrcMidSp0 : (rc3MidLeakage (scPairLeakage mode) false).senderPrivate = true :=
-    rcLeakage_senderPrivate _ _
-  have hrcMidSp1 : (rc3MidLeakage (scPairLeakage mode) true).senderPrivate = true := hmidSp 2
+    · rcases hfault 1 2 (by decide) with h1 | h2 <;>
+        simp [scPairLeakage, scLeakage, rcLeakage, *, OTLeakage.receiverPrivate]
+    · rcases hfault 0 2 (by decide) with h0 | h2 <;>
+        simp [scPairLeakage, scLeakage, rcLeakage, *, OTLeakage.receiverPrivate]
   have hrcOutIdeal :
       rcLeakage (rc3MidLeakage (scPairLeakage mode) false)
         (rc3MidLeakage (scPairLeakage mode) true) = .ideal :=
     (rcLeakage_eq_ideal_iff _ _).mpr hmidIdeal
-  have hrc3 : PerfectSemiHonestPrivate (rc3OTProtocol k R)
+  have hrc3 : ∃ S3, PerfectSemiHonestPrivate (rc3OTProtocol k R)
       (otBehaviorWorld k R (scPairLeakage mode))
-      (fun x => otBehaviorWorld k R (fun _ => .ideal) () x)
-      (fun I => @composeSim 2 (leakyBatchOTSpec Bool k R) (leakyBatchOTSpec (Fin 3) k R)
-        (receiverOTSchedule Bool false true k R) (rc3SubSchedule k R)
-        ((batchOTSpec k R).Query ()) (receiverOTCoins k R) ((leakyBatchOTSpec Unit k R).Answer ())
-        (fun b => match b with | false => receiverOTCoins k R | true => fun _ => Unit)
-        (receiverOTCombiner Bool false true k R) I
-        (receiverOTCombinerSim Bool false true k R
-          (rc3MidLeakage (scPairLeakage mode) false)
-          (rc3MidLeakage (scPairLeakage mode) true) I)
-        (fun b => match b with
-          | false => receiverOTCombinerSim (Fin 3) 0 1 k R
-              (scPairLeakage mode 0) (scPairLeakage mode 1)
-          | true => singleLeakyOTSim (Fin 3) 2 k R)) := by
+      (fun x => otBehaviorWorld k R (fun _ => .ideal) () x) S3 := by
     have houter := perfectSemiHonestPrivate_receiverOTCombiner Bool false true k R
-      (rc3MidLeakage (scPairLeakage mode)) hrcMidSp0 hrcMidSp1
+      (rc3MidLeakage (scPairLeakage mode)) (rcLeakage_senderPrivate _ _) (hmidSp 2)
     rw [hrcOutIdeal] at houter
-    refine PerfectSemiHonestPrivate.compose houter fun b => ?_
+    let rc3SubSim : (op : (leakyBatchOTSpec Bool k R).Op) →
+        (J : Finset (Fin ((leakyBatchOTSpec Bool k R).arity op))) →
+        CoalitionSimulator (rc3SubSchedule k R op) ((leakyBatchOTSpec Bool k R).Query op)
+          (match (motive := (b : (leakyBatchOTSpec Bool k R).Op) →
+              Fin ((leakyBatchOTSpec Bool k R).arity b) → Type) op with
+            | false => receiverOTCoins k R
+            | true => fun _ => Unit)
+          ((leakyBatchOTSpec Bool k R).Answer op) J
+      | false => receiverOTCombinerSim (Fin 3) 0 1 k R
+          (scPairLeakage mode 0) (scPairLeakage mode 1)
+      | true => singleLeakyOTSim (Fin 3) 2 k R
+    refine ⟨_, PerfectSemiHonestPrivate.compose (S₂ := rc3SubSim) houter fun b => ?_⟩
     cases b
     · exact perfectSemiHonestPrivate_receiverOTCombiner (Fin 3) 0 1 k R
         (scPairLeakage mode) (hmidSp 0) (hmidSp 1)
     · exact perfectSemiHonestPrivate_singleLeakyOT (Fin 3) 2 k R (scPairLeakage mode)
+  obtain ⟨S3, hS3⟩ := hrc3
   have hS2 : ∀ i : Fin 3, PerfectSemiHonestPrivate (robust23Sub k R i)
       (otBehaviorWorld k R mode) (fun x => otBehaviorWorld k R (scPairLeakage mode) i x)
-      (robust23SubSim k R mode i) := by
-    intro i
+      (robust23SubSim k R mode i) := fun i => by
     fin_cases i
     · exact perfectSemiHonestPrivate_senderOTCombiner (Fin 3) 0 1 k R mode h01
     · exact perfectSemiHonestPrivate_senderOTCombiner (Fin 3) 1 2 k R mode h12
     · exact perfectSemiHonestPrivate_senderOTCombiner (Fin 3) 2 0 k R mode h20
-  have hrob := PerfectSemiHonestPrivate.compose hrc3 hS2
   exact ⟨_, PerfectSemiHonestPrivate.compose
     (perfectSemiHonestPrivate_unleakOT Unit () k R (fun _ => .ideal) rfl)
-    (fun _ => hrob)⟩
+    (fun _ => PerfectSemiHonestPrivate.compose hS3 hS2)⟩
 
 /-- Direct `2×2` composition `RC(SC(false, true), SC(false, true))` over 2 candidate OT oracles. -/
 noncomputable def rcOfSCProtocol (k : ℕ) (R : Type) [AddCommGroup R] [Fintype R] :=
@@ -1754,7 +1564,7 @@ private theorem rcOfSC_extractChoice (c : Fin 1 → Bool) :
     hsub0, hsub1, ↓reduceDIte, OTLeakage.receiverPrivate, Bool.false_eq_true, ↓reduceIte,
     pmf_norm, ProbComp.eval_pure, ProbComp.eval_uniform, PMF.pure_bind] at hres
   simp only [PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hres
-  rcases hres with ⟨⟨_, _, _⟩, -, b₀, -, _, -, _, -, _, -, rfl⟩
+  rcases hres with ⟨_, -, b₀, -, _, -, _, -, _, -, rfl⟩
   change some (xor (b₀ 0) (xor (c 0) (b₀ 0))) = some (c 0)
   cases c 0 <;> cases b₀ 0 <;> rfl
 
@@ -1768,6 +1578,29 @@ private theorem idealJoint_batchOT_eq_of_eq {spec : MultiOracleSpec}
       ProbComp.eval (idealJoint (batchOTFunctionality 1 (ZMod 2)) I sim x₁) := by
   simp only [idealJoint, batchOTFunctionality, Functionality.ofDeterministic, pure_bind, hx, hout]
 
+private theorem not_perfectSemiHonestPrivate_of_distinguisher
+    {spec : MultiOracleSpec} {sc : Schedule 2 spec} {Coins : Fin 2 → Type}
+    {P : Protocol 2 spec sc ((batchOTSpec 1 (ZMod 2)).Query ()) Coins
+      ((batchOTSpec 1 (ZMod 2)).Answer ())}
+    {W : MultiOracleWorld spec} {I : Finset (Fin 2)}
+    {x₀ x₁ : (s : Fin 2) → (batchOTSpec 1 (ZMod 2)).Query () s}
+    (hx : I.restrict x₀ = I.restrict x₁)
+    (hout : batchOTAnswer x₀ = batchOTAnswer x₁)
+    {α : Type}
+    (extract : ((i : I) → PartyView ((batchOTSpec 1 (ZMod 2)).Query ()) Coins sc i.val) → α)
+    {a₀ a₁ : α} (hne : a₀ ≠ a₁)
+    (hext₀ : ∀ y ∈ ((P.realJoint W I x₀).map (extract ∘ Prod.fst)).support, y = a₀)
+    (hext₁ : ∀ y ∈ ((P.realJoint W I x₁).map (extract ∘ Prod.fst)).support, y = a₁) :
+    ¬ ∃ S, PerfectSemiHonestPrivate P W (batchOTFunctionality 1 (ZMod 2)) S := by
+  rintro ⟨S, hS⟩
+  have hideal := idealJoint_batchOT_eq_of_eq (S I) hx hout
+  have hreal : P.realJoint W I x₀ = P.realJoint W I x₁ := by
+    rw [← hS I x₀, ← hS I x₁, hideal]
+  obtain ⟨y, hy₀⟩ := PMF.support_nonempty ((P.realJoint W I x₀).map (extract ∘ Prod.fst))
+  have hy₁ : y ∈ ((P.realJoint W I x₁).map (extract ∘ Prod.fst)).support := by
+    rwa [← hreal]
+  exact hne ((hext₀ y hy₀).symm.trans (hext₁ y hy₁))
+
 /-- Counterexample: `RC(SC(false, true), SC(false, true))` fails receiver privacy (`I = {0}`) when
 candidate `false` is `.receiverLeaky` and candidate `true` is `.ideal`: sender `0`'s view leaks
 choice-bit shares `b₀, b₀, b₁` across the 3 `SC` calls (`xor b₀ b₁ = x 1`), distinguishing `x 1 = 0`
@@ -1776,45 +1609,118 @@ theorem rcOfSC_leaks_to_corrupt_sender :
     ¬ ∃ S, PerfectSemiHonestPrivate (rcOfSCProtocol 1 (ZMod 2))
       (otBehaviorWorld 1 (ZMod 2) (fun b => if b then .ideal else .receiverLeaky))
       (batchOTFunctionality 1 (ZMod 2)) S := by
-  rintro ⟨S, hS⟩
-  let cFalse : Fin 1 → Bool := fun _ => false
-  let cTrue : Fin 1 → Bool := fun _ => true
-  have hideal := idealJoint_batchOT_eq_of_eq (I := {0})
-    (x₀ := rcOfSCInput cFalse) (x₁ := rcOfSCInput cTrue) (S {0})
-    (by
-      funext ⟨i, hi⟩
-      fin_cases i
-      · rfl
-      · exact absurd hi (by decide))
-    (by
-      funext s
-      fin_cases s <;> rfl)
-  have hreal :
-      (rcOfSCProtocol 1 (ZMod 2)).realJoint
-          (otBehaviorWorld 1 (ZMod 2) (fun b => if b then .ideal else .receiverLeaky)) {0}
-          (rcOfSCInput cFalse) =
-        (rcOfSCProtocol 1 (ZMod 2)).realJoint
-          (otBehaviorWorld 1 (ZMod 2) (fun b => if b then .ideal else .receiverLeaky)) {0}
-          (rcOfSCInput cTrue) := by
-    rw [← hS {0} (rcOfSCInput cFalse), ← hS {0} (rcOfSCInput cTrue), hideal]
-  have hmemF : ∃ y, y ∈ (((rcOfSCProtocol 1 (ZMod 2)).realJoint
-      (otBehaviorWorld 1 (ZMod 2) (fun b => if b then .ideal else .receiverLeaky)) {0}
-      (rcOfSCInput cFalse)).map (rcOfSCExtractChoice ∘ Prod.fst)).support :=
-    PMF.support_nonempty _
-  obtain ⟨y, hyF⟩ := hmemF
-  have hyT : y ∈ (((rcOfSCProtocol 1 (ZMod 2)).realJoint
-      (otBehaviorWorld 1 (ZMod 2) (fun b => if b then .ideal else .receiverLeaky)) {0}
-      (rcOfSCInput cTrue)).map (rcOfSCExtractChoice ∘ Prod.fst)).support := by
-    rw [← hreal]
-    exact hyF
-  have hFeq : y = some false := rcOfSC_extractChoice cFalse y hyF
-  have hTeq : y = some true := rcOfSC_extractChoice cTrue y hyT
-  have hcontra : (some false : Option Bool) = some true := hFeq.symm.trans hTeq
-  exact absurd hcontra (by decide)
+  refine not_perfectSemiHonestPrivate_of_distinguisher
+    (I := {0}) (x₀ := rcOfSCInput fun _ => false) (x₁ := rcOfSCInput fun _ => true)
+    (funext fun ⟨i, hi⟩ => by fin_cases i <;> [exact rfl; exact absurd hi (by decide)])
+    (funext fun s => by fin_cases s <;> rfl)
+    rcOfSCExtractChoice (a₀ := some false) (a₁ := some true) (by decide)
+    (rcOfSC_extractChoice _) (rcOfSC_extractChoice _)
 
 private def scOfRCInput (m : Fin 1 → Bool → ZMod 2) :
     (s : Fin 2) → (batchOTSpec 1 (ZMod 2)).Query () s :=
   Fin.cases m (fun _ _ => false)
+
+private theorem scOfRCInput_restrict_one (m₀ m₁ : Fin 1 → Bool → ZMod 2) :
+    ({1} : Finset (Fin 2)).restrict (scOfRCInput m₀) =
+      ({1} : Finset (Fin 2)).restrict (scOfRCInput m₁) := by
+  funext ⟨i, hi⟩
+  fin_cases i
+  · exact absurd hi (by decide)
+  · rfl
+
+private theorem scOfRCInput_answer_eq (m₀ m₁ : Fin 1 → Bool → ZMod 2)
+    (h0 : m₀ 0 false = m₁ 0 false) :
+    batchOTAnswer (scOfRCInput m₀) = batchOTAnswer (scOfRCInput m₁) := by
+  funext s
+  fin_cases s
+  · rfl
+  · funext j
+    fin_cases j
+    exact h0
+
+private theorem realJoint_step_of_mem_support {spec : MultiOracleSpec} {sc : Schedule 2 spec}
+    {Coins : Fin 2 → Type} {In Out : Fin 2 → Type}
+    (P : Protocol 2 spec sc In Coins Out) {W : MultiOracleWorld spec} {I : Finset (Fin 2)}
+    {x : (i : Fin 2) → In i} {α : Type}
+    (f : ((i : I) → PartyView In Coins sc i.val) → α) {y : α}
+    (hy : y ∈ ((P.realJoint W I x).map (f ∘ Prod.fst)).support) :
+    ∃ (coins : (i : Fin 2) → Coins i)
+      (recv : (i : Fin 2) → Schedule.Received sc i),
+      recv ∈ (P.steps.evalWith W (fun i => (x i, coins i))).support ∧
+        y = f (fun i => ⟨x i.val, coins i.val, recv i.val⟩) := by
+  supp_cases hy with ⟨res, hres, rfl⟩
+  rw [Protocol.realJoint] at hres
+  supp_cases hres with ⟨out, hout, rfl⟩
+  rw [Protocol.evalWith_eq, PMF.mem_support_bind_iff] at hout
+  obtain ⟨coins, -, hrecv⟩ := hout
+  supp_cases hrecv with ⟨recv, hrecv, rfl⟩
+  exact ⟨coins, recv, hrecv, rfl⟩
+
+private theorem not_perfectSemiHonestPrivate_of_unchosen_extract
+    {spec : MultiOracleSpec} {sc : Schedule 2 spec} {Coins : Fin 2 → Type}
+    (P : Protocol 2 spec sc ((batchOTSpec 1 (ZMod 2)).Query ()) Coins
+      ((batchOTSpec 1 (ZMod 2)).Answer ()))
+    (W : MultiOracleWorld spec)
+    (extract :
+      ((i : ({1} : Finset (Fin 2))) →
+        PartyView ((batchOTSpec 1 (ZMod 2)).Query ()) Coins sc i.val) → Option (ZMod 2))
+    (hext : ∀ m : Fin 1 → Bool → ZMod 2,
+      ∀ y ∈ ((P.realJoint W {1} (scOfRCInput m)).map (extract ∘ Prod.fst)).support,
+        y = some (m 0 true)) :
+    ¬ ∃ S, PerfectSemiHonestPrivate P W (batchOTFunctionality 1 (ZMod 2)) S :=
+  not_perfectSemiHonestPrivate_of_distinguisher
+    (I := {1})
+    (x₀ := scOfRCInput (fun _ bit => if bit then 0 else 0))
+    (x₁ := scOfRCInput (fun _ bit => if bit then 1 else 0))
+    (scOfRCInput_restrict_one _ _) (scOfRCInput_answer_eq _ _ rfl)
+    extract (a₀ := some 0) (a₁ := some 1) (by decide) (hext _) (hext _)
+
+private def senderBatchExtractUnchosen :
+    ((i : ({1} : Finset (Fin 2))) →
+      PartyView ((batchOTSpec 1 (ZMod 2)).Query ())
+        (Schedule.ComposedCoins (fun _ => senderOTCoins 1 (ZMod 2)) (fun _ => Unit)
+          (singleOTSchedule Unit () 1 (ZMod 2)))
+        (Schedule.compose (fun _ => senderOTSchedule Bool false true 1 (ZMod 2))
+          (singleOTSchedule Unit () 1 (ZMod 2))) i.val) → Option (ZMod 2) :=
+  fun v =>
+    let (r0, r1, ()) := (v ⟨1, Finset.mem_singleton_self 1⟩).received
+    let p0 : (Fin 1 → ZMod 2) × Option (Fin 1 → Bool → ZMod 2) := r0 1 rfl
+    let p1 : (Fin 1 → ZMod 2) × Option (Fin 1 → Bool → ZMod 2) := r1 1 rfl
+    match p0.snd, p1.snd with
+    | some t0, some t1 => some (t0 0 true + t1 0 true)
+    | _, _ => none
+
+private theorem senderBatchOTCombiner_extractUnchosen (mode : Bool → OTLeakage)
+    (hsp0 : (mode false).senderPrivate = false) (hsp1 : (mode true).senderPrivate = false)
+    (m : Fin 1 → Bool → ZMod 2) :
+    ∀ y ∈ (((senderBatchOTCombiner Bool false true 1 (ZMod 2)).realJoint
+        (otBehaviorWorld 1 (ZMod 2) mode) {1}
+        (scOfRCInput m)).map (senderBatchExtractUnchosen ∘ Prod.fst)).support,
+      y = some (m 0 true) := by
+  intro y hy
+  obtain ⟨coins, recv, hrecv, rfl⟩ := realJoint_step_of_mem_support _ senderBatchExtractUnchosen hy
+  simp only [senderBatchOTCombiner, Protocol.compose, unleakOTProtocol, senderOTCombiner,
+    senderOTSteps, Composition.Steps.compose, Composition.Steps.embed, Steps.evalWith_append,
+    Steps.evalWith_mapState, Steps.evalWith_oracle, Steps.evalWith_done, otBehaviorWorld,
+    ProbComp.eval_pure, PMF.pure_bind, PMF.pure_map, PMF.mem_support_pure_iff] at hrecv
+  dsimp only [Function.comp_def, Prod.map, Finset.restrict_def, senderBatchExtractUnchosen]
+  rw [hrecv]
+  simp only [Schedule.Received.append, Round.deliverOracle, candidateOTAnswer, hsp0, hsp1,
+    Bool.false_eq_true, ↓reduceIte]
+  let r : Fin 1 → Bool → ZMod 2 := (coins 0).snd.fst 0 rfl
+  change some (r 0 true + (m 0 true - r 0 true)) = some (m 0 true)
+  refine congrArg some ?_
+  abel
+
+/-- Counterexample: `senderBatchOTCombiner` fails sender privacy (`I = {1}`) whenever neither
+candidate is sender-private (e.g., both `.senderLeaky` or `.bothLeaky`), since the corrupted
+receiver recovers both additive share tables `r` and `m - r`. -/
+theorem senderBatchOTCombiner_leaks_to_corrupt_receiver (mode : Bool → OTLeakage)
+    (hsp0 : (mode false).senderPrivate = false) (hsp1 : (mode true).senderPrivate = false) :
+    ¬ ∃ S, PerfectSemiHonestPrivate (senderBatchOTCombiner Bool false true 1 (ZMod 2))
+      (otBehaviorWorld 1 (ZMod 2) mode) (batchOTFunctionality 1 (ZMod 2)) S :=
+  not_perfectSemiHonestPrivate_of_unchosen_extract _ _ senderBatchExtractUnchosen
+    (senderBatchOTCombiner_extractUnchosen mode hsp0 hsp1)
 
 private theorem evalWith_embed_refl {m : ℕ} {spec : MultiOracleSpec}
     (Outer : Fin m → Type) {State_k Out_k : Fin m → Type} {sc : Schedule m spec}
@@ -1884,19 +1790,19 @@ private theorem outputAt_embed_refl {m : ℕ} {spec : MultiOracleSpec}
       Composition.pullScheduleReceived] using ih _ r_tail
 
 private theorem evalWith_receiverOTSteps_senderLeaky
-    (m : (batchOTSpec 1 (ZMod 2)).Query () 0) (r₀₀ r₀₁ t : Fin 1 → Bool → ZMod 2)
+    (m : (batchOTSpec 1 (ZMod 2)).Query () 0) (pads : ReceiverOTSenderCoins 1 (ZMod 2))
     (c : (batchOTSpec 1 (ZMod 2)).Query () 1) (b₀ : Fin 1 → Bool) :
     ∃ r,
       (receiverOTSteps Bool false true 1 (ZMod 2)).evalWith
           (otBehaviorWorld 1 (ZMod 2) (fun b => if b then .ideal else .senderLeaky))
           (fun i : Fin 2 => match i with
-            | ⟨0, _⟩ => (m, (r₀₀, r₀₁, t))
+            | ⟨0, _⟩ => (m, pads)
             | ⟨1, _⟩ => (c, b₀)) = PMF.pure r ∧
         let (r0, r1, r2, msg, ()) := r 1
-        r0 1 rfl = (fun j => r₀₀ j (b₀ j), some r₀₀) ∧
-          r1 1 rfl = (fun j => r₀₁ j (b₀ j), some r₀₁) ∧
-          r2 1 rfl = (fun j => t j (xor (c j) (b₀ j)), none) ∧
-          msg rfl = receiverOTMaskTable m r₀₀ r₀₁ t := by
+        r0 1 rfl = (fun j => pads.r₀₀ j (b₀ j), some pads.r₀₀) ∧
+          r1 1 rfl = (fun j => pads.r₀₁ j (b₀ j), some pads.r₀₁) ∧
+          r2 1 rfl = (fun j => pads.t j (xor (c j) (b₀ j)), none) ∧
+          msg rfl = receiverOTMaskTable m pads.r₀₀ pads.r₀₁ pads.t := by
   simp only [receiverOTSteps, receiverOTQuery0, receiverOTQuery1, receiverOTQuery2,
     otBehaviorWorld, Steps.evalWith_oracle, Steps.evalWith_message, Steps.evalWith_done,
     pmf_norm, ProbComp.eval_pure, PMF.pure_bind, PMF.pure_map]
@@ -1939,138 +1845,69 @@ private def scOfRCExtractUnchosen :
       some (mA1 + mB1)
     | _, _, _, _ => none
 
-private theorem scOfRC_extractUnchosen (m : Fin 1 → Bool → ZMod 2) :
-    ∀ y ∈ (((scOfRCProtocol 1 (ZMod 2)).realJoint
+private theorem scOfRC_extractUnchosen (m : Fin 1 → Bool → ZMod 2) (y : Option (ZMod 2))
+    (hy : y ∈ (((scOfRCProtocol 1 (ZMod 2)).realJoint
         (otBehaviorWorld 1 (ZMod 2) (fun b => if b then .ideal else .senderLeaky)) {1}
-        (scOfRCInput m)).map (scOfRCExtractUnchosen ∘ Prod.fst)).support,
-      y = some (m 0 true) := by
-  intro y hy
-  obtain ⟨res, hres, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hy
-  rw [Protocol.realJoint] at hres
-  obtain ⟨out, hout, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hres
-  rw [Protocol.evalWith_eq, PMF.mem_support_bind_iff] at hout
-  obtain ⟨coins, _, hstep⟩ := hout
-  rw [PMF.mem_support_map_iff] at hstep
-  obtain ⟨recv, hrecv, rfl⟩ := hstep
-  clear hy hres
+        (scOfRCInput m)).map (scOfRCExtractUnchosen ∘ Prod.fst)).support) :
+    y = some (m 0 true) := by
+  obtain ⟨coins, recv, hrecv, rfl⟩ :=
+    realJoint_step_of_mem_support (scOfRCProtocol 1 (ZMod 2)) scOfRCExtractUnchosen hy
   rcases hc0 : coins 0 with ⟨⟨⟩, subO0, ⟨⟩⟩
   rcases hsO0 : subO0 0 rfl with ⟨r, slot00, slot01, ⟨⟩⟩
-  rcases h00 : slot00 0 rfl with ⟨r₀₀A, r₀₁A, tA⟩
-  rcases h01 : slot01 0 rfl with ⟨r₀₀B, r₀₁B, tB⟩
   rcases hc1 : coins 1 with ⟨⟨⟩, subO1, ⟨⟩⟩
   rcases hsO1 : subO1 1 rfl with ⟨⟨⟩, slot10, slot11, ⟨⟩⟩
-  let b₀A : Fin 1 → Bool := slot10 1 rfl
-  let b₀B : Fin 1 → Bool := slot11 1 rfl
   obtain ⟨rA, hrA_eq, hrA0, hrA1, hrA2, hrAmsg⟩ :=
-    evalWith_receiverOTSteps_senderLeaky r r₀₀A r₀₁A tA (fun _ => false) b₀A
+    evalWith_receiverOTSteps_senderLeaky r (slot00 0 rfl) (fun _ => false) (slot10 1 rfl)
   obtain ⟨rB, hrB_eq, hrB0, hrB1, hrB2, hrBmsg⟩ :=
     evalWith_receiverOTSteps_senderLeaky (fun j bit => m j bit - r j bit)
-      r₀₀B r₀₁B tB (fun _ => false) b₀B
-  have hstA :
-      (fun s : Fin 2 =>
-        (senderOTQuery0 1 (ZMod 2) s
-            (singleOTQuery 1 (ZMod 2) s (scOfRCInput m s, (coins s).fst),
-              Prod.fst (Prod.fst (Prod.snd (coins s)) s rfl)),
-          Prod.fst (Prod.snd (Prod.fst (Prod.snd (coins s)) s rfl)) s rfl)) =
+      (slot01 0 rfl) (fun _ => false) (slot11 1 rfl)
+  have hstA : (fun s : Fin 2 =>
+      (senderOTQuery0 1 (ZMod 2) s (singleOTQuery 1 (ZMod 2) s (scOfRCInput m s, (coins s).fst),
+        Prod.fst (Prod.fst (Prod.snd (coins s)) s rfl)),
+        Prod.fst (Prod.snd (Prod.fst (Prod.snd (coins s)) s rfl)) s rfl)) =
       fun s : Fin 2 => match s with
-        | ⟨0, _⟩ => (r, (r₀₀A, r₀₁A, tA))
-        | ⟨1, _⟩ => ((fun _ => false), b₀A) := by
-    funext s
-    fin_cases s
-    · change (senderOTQuery0 1 (ZMod 2) 0
-          (singleOTQuery 1 (ZMod 2) 0 (scOfRCInput m 0, (coins 0).fst),
-            Prod.fst (Prod.fst (Prod.snd (coins 0)) 0 rfl)),
-          Prod.fst (Prod.snd (Prod.fst (Prod.snd (coins 0)) 0 rfl)) 0 rfl) =
-        (r, (r₀₀A, r₀₁A, tA))
-      rw [hc0]
-      dsimp only
-      rw [hsO0]
-      dsimp only
-      rw [h00]
-      rfl
-    · change (senderOTQuery0 1 (ZMod 2) 1
-          (singleOTQuery 1 (ZMod 2) 1 (scOfRCInput m 1, (coins 1).fst),
-            Prod.fst (Prod.fst (Prod.snd (coins 1)) 1 rfl)),
-          Prod.fst (Prod.snd (Prod.fst (Prod.snd (coins 1)) 1 rfl)) 1 rfl) =
-        ((fun _ => false), b₀A)
-      rw [hc1]
-      dsimp only
-      rw [hsO1]
-      rfl
+        | ⟨0, _⟩ => (r, slot00 0 rfl) | ⟨1, _⟩ => (fun _ => false, slot10 1 rfl) := by
+    funext s; fin_cases s <;>
+      [simp only [Fin.mk_zero, hc0, hsO0]; simp only [Fin.mk_one, hc1, hsO1]] <;> rfl
   have hstB :
-      ∀ recvA : (s : Fin 2) →
-        (Round.oracle (m := 2) (spec := leakyBatchOTSpec Bool 1 (ZMod 2))
-          false (Function.Embedding.refl (Fin 2))).Received s,
+      ∀ recvA : (s : Fin 2) → (Round.oracle (m := 2) (spec := leakyBatchOTSpec Bool 1 (ZMod 2))
+        false (Function.Embedding.refl (Fin 2))).Received s,
       (fun s : Fin 2 =>
-        (senderOTQuery1 false 1 (ZMod 2) s
-            ((singleOTQuery 1 (ZMod 2) s (scOfRCInput m s, (coins s).fst),
-              Prod.fst (Prod.fst (Prod.snd (coins s)) s rfl)), recvA s),
+        (senderOTQuery1 false 1 (ZMod 2) s ((singleOTQuery 1 (ZMod 2) s (scOfRCInput m s,
+          (coins s).fst), Prod.fst (Prod.fst (Prod.snd (coins s)) s rfl)), recvA s),
           Prod.fst (Prod.snd (Prod.snd (Prod.fst (Prod.snd (coins s)) s rfl))) s rfl)) =
       fun s : Fin 2 => match s with
-        | ⟨0, _⟩ => ((fun j bit => m j bit - r j bit), (r₀₀B, r₀₁B, tB))
-        | ⟨1, _⟩ => ((fun _ => false), b₀B) := by
-    intro recvA
-    funext s
-    fin_cases s
-    · change (senderOTQuery1 false 1 (ZMod 2) 0
-          ((singleOTQuery 1 (ZMod 2) 0 (scOfRCInput m 0, (coins 0).fst),
-            Prod.fst (Prod.fst (Prod.snd (coins 0)) 0 rfl)), recvA 0),
-          Prod.fst (Prod.snd (Prod.snd (Prod.fst (Prod.snd (coins 0)) 0 rfl))) 0 rfl) =
-        ((fun j bit => m j bit - r j bit), (r₀₀B, r₀₁B, tB))
-      rw [hc0]
-      dsimp only
-      rw [hsO0]
-      dsimp only
-      rw [h01]
-      rfl
-    · change (senderOTQuery1 false 1 (ZMod 2) 1
-          ((singleOTQuery 1 (ZMod 2) 1 (scOfRCInput m 1, (coins 1).fst),
-            Prod.fst (Prod.fst (Prod.snd (coins 1)) 1 rfl)), recvA 1),
-          Prod.fst (Prod.snd (Prod.snd (Prod.fst (Prod.snd (coins 1)) 1 rfl))) 1 rfl) =
-        ((fun _ => false), b₀B)
-      rw [hc1]
-      dsimp only
-      rw [hsO1]
-      rfl
-  simp only [scOfRCProtocol, Protocol.compose, unleakOTProtocol,
-    Composition.Steps.compose, Steps.evalWith_append, Steps.evalWith_mapState,
-    Steps.evalWith_done, PMF.pure_map] at hrecv
+        | ⟨0, _⟩ => (fun j bit => m j bit - r j bit, slot01 0 rfl)
+        | ⟨1, _⟩ => (fun _ => false, slot11 1 rfl) := by
+    intro recvA; funext s; fin_cases s <;>
+      [simp only [Fin.mk_zero, hc0, hsO0]; simp only [Fin.mk_one, hc1, hsO1]] <;> rfl
+  simp only [scOfRCProtocol, Protocol.compose, unleakOTProtocol, Composition.Steps.compose,
+    Steps.evalWith_append, Steps.evalWith_mapState, Steps.evalWith_done, PMF.pure_map] at hrecv
   rw [evalWith_embed_refl] at hrecv
   simp only [senderOTCombiner, senderOTSteps, receiverOTCombiner, Composition.Steps.compose,
-    Steps.evalWith_append, Steps.evalWith_mapState, Steps.evalWith_done,
-    PMF.map_bind, PMF.pure_map] at hrecv
+    Steps.evalWith_append, Steps.evalWith_mapState, Steps.evalWith_done, PMF.map_bind,
+    PMF.pure_map] at hrecv
   simp only [evalWith_embed_refl, Steps.outputAt_mapState, outputAt_embed_refl] at hrecv
   erw [hstA, hrA_eq] at hrecv
   simp only [PMF.pure_map, PMF.pure_bind] at hrecv
   erw [hstB, hrB_eq] at hrecv
-  simp only [PMF.pure_map, PMF.pure_bind] at hrecv
-  rw [PMF.mem_support_pure_iff] at hrecv
+  simp only [PMF.pure_map, PMF.pure_bind, PMF.mem_support_pure_iff] at hrecv
   dsimp only [Function.comp_def, Prod.map, Finset.restrict_def, scOfRCExtractUnchosen]
   rw [hrecv]
-  dsimp only [Schedule.compose, senderOTSchedule, receiverOTSchedule, List.map,
-    List.cons_append, List.nil_append, HAppend.hAppend, Append.append, List.append,
+  dsimp only [Schedule.compose, senderOTSchedule, receiverOTSchedule, List.map, List.cons_append,
+    List.nil_append, HAppend.hAppend, Append.append, List.append,
     Composition.pushScheduleReceived, Composition.pushRoundReceived, Schedule.Received.append]
   erw [hrA0, hrA1, hrA2, hrAmsg, hrB0, hrB1, hrB2, hrBmsg]
-  dsimp only
-  have hb0A_eq :
-      ∀ h : Function.Embedding.refl (Fin 2) 1 = 1,
-        Prod.fst (Prod.snd (Prod.fst (Prod.snd (coins 1)) 1 h)) 1 h = b₀A := by
-    intro _
-    rw [hc1]
-    dsimp only
-    rw [hsO1]
-  have hb0B_eq :
-      ∀ h : Function.Embedding.refl (Fin 2) 1 = 1,
-        Prod.fst (Prod.snd (Prod.snd (Prod.fst (Prod.snd (coins 1)) 1 h))) 1 h = b₀B := by
-    intro _
-    rw [hc1]
-    dsimp only
-    rw [hsO1]
-  erw [hb0A_eq, hb0B_eq]
+  have hb0A : ∀ h : Function.Embedding.refl (Fin 2) 1 = 1,
+      Prod.fst (Prod.snd (Prod.fst (Prod.snd (coins 1)) 1 h)) 1 h = slot10 1 rfl :=
+    fun _ => by simp only [hc1, hsO1]
+  have hb0B : ∀ h : Function.Embedding.refl (Fin 2) 1 = 1,
+      Prod.fst (Prod.snd (Prod.snd (Prod.fst (Prod.snd (coins 1)) 1 h))) 1 h = slot11 1 rfl :=
+    fun _ => by simp only [hc1, hsO1]
+  erw [hb0A, hb0B]
   refine congrArg some ?_
-  simp only [receiverOTMaskTable,
-    show ∀ b : Bool, xor (!b) b = true from fun b => by cases b <;> rfl,
-    show ∀ b : Bool, xor false b = b from fun b => by cases b <;> rfl]
+  simp only [receiverOTMaskTable, show ∀ b : Bool, xor (!b) b = true from by decide,
+    show ∀ b : Bool, xor false b = b from by decide]
   abel
 
 /-- Counterexample: `SC(RC(false, true), RC(false, true))` fails sender privacy (`I = {1}`) when
@@ -2078,41 +1915,7 @@ candidate `false` is `.senderLeaky` and candidate `true` is `.ideal`. -/
 theorem scOfRC_leaks_to_corrupt_receiver :
     ¬ ∃ S, PerfectSemiHonestPrivate (scOfRCProtocol 1 (ZMod 2))
       (otBehaviorWorld 1 (ZMod 2) (fun b => if b then .ideal else .senderLeaky))
-      (batchOTFunctionality 1 (ZMod 2)) S := by
-  rintro ⟨S, hS⟩
-  let m₀ : Fin 1 → Bool → ZMod 2 := fun _ bit => if bit then 0 else 0
-  let m₁ : Fin 1 → Bool → ZMod 2 := fun _ bit => if bit then 1 else 0
-  have hideal := idealJoint_batchOT_eq_of_eq (I := {1})
-    (x₀ := scOfRCInput m₀) (x₁ := scOfRCInput m₁) (S {1})
-    (by
-      funext ⟨i, hi⟩
-      fin_cases i
-      · exact absurd hi (by decide)
-      · rfl)
-    (by
-      funext s
-      fin_cases s <;> rfl)
-  have hreal :
-      (scOfRCProtocol 1 (ZMod 2)).realJoint
-          (otBehaviorWorld 1 (ZMod 2) (fun b => if b then .ideal else .senderLeaky)) {1}
-          (scOfRCInput m₀) =
-        (scOfRCProtocol 1 (ZMod 2)).realJoint
-          (otBehaviorWorld 1 (ZMod 2) (fun b => if b then .ideal else .senderLeaky)) {1}
-          (scOfRCInput m₁) := by
-    rw [← hS {1} (scOfRCInput m₀), ← hS {1} (scOfRCInput m₁), hideal]
-  have hmem0 : ∃ y, y ∈ (((scOfRCProtocol 1 (ZMod 2)).realJoint
-      (otBehaviorWorld 1 (ZMod 2) (fun b => if b then .ideal else .senderLeaky)) {1}
-      (scOfRCInput m₀)).map (scOfRCExtractUnchosen ∘ Prod.fst)).support :=
-    PMF.support_nonempty _
-  obtain ⟨y, hy0⟩ := hmem0
-  have hy1 : y ∈ (((scOfRCProtocol 1 (ZMod 2)).realJoint
-      (otBehaviorWorld 1 (ZMod 2) (fun b => if b then .ideal else .senderLeaky)) {1}
-      (scOfRCInput m₁)).map (scOfRCExtractUnchosen ∘ Prod.fst)).support := by
-    rw [← hreal]
-    exact hy0
-  have h0eq : y = some (0 : ZMod 2) := scOfRC_extractUnchosen m₀ y hy0
-  have h1eq : y = some (1 : ZMod 2) := scOfRC_extractUnchosen m₁ y hy1
-  have hcontra : (some (0 : ZMod 2)) = some 1 := h0eq.symm.trans h1eq
-  exact absurd hcontra (by decide)
+      (batchOTFunctionality 1 (ZMod 2)) S :=
+  not_perfectSemiHonestPrivate_of_unchosen_extract _ _ scOfRCExtractUnchosen scOfRC_extractUnchosen
 
 end Cslib.Crypto.Protocols.MPC
