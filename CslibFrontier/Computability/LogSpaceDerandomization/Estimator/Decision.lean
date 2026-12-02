@@ -175,6 +175,7 @@ instance (a : α) : Fact (F.modulus c a).Prime := inferInstanceAs (Fact (fieldPr
     (8 * c.budget * F.logSize a)).vec (startTask (F.modulus c a) (F.logSize a)) σ
       (F.startCopy HP a : ZMod (F.modulus c a))
 
+open Cslib.Encoding (encProd) in
 /-- Frame the list of binary environment coordinates (`environmentCode`) before the input. -/
 @[expose] def encQuery : (Σ a : α, Environment (F.modulus c a) 3) ↪ List Bool where
   toFun q := encProd (encList encNat) enc (environmentCode q.2, q.1)
