@@ -44,12 +44,12 @@ namespace ComputableInSpace
 
 /-- **A bit of a binary natural**, `k.testBit j` from `(k, j)`. -/
 theorem natTestBit :
-    ComputableInSpace (fun q : ℕ × ℕ => q.1.testBit q.2) (encPair encNat encNat) encBool
-      fun q => 32 * ((encPair encNat encNat q).length + 1) := by
-  have hl : (fun q => (encPair encNat encNat q).length) ≼
-      fun q => 8 * ((encPair encNat encNat q).length + 1) := .of_le fun _ => by omega
-  have hbits : ComputableInSpace (fun q : ℕ × ℕ => q.1.bits) (encPair encNat encNat) encBits
-      fun q => 8 * ((encPair encNat encNat q).length + 1) :=
+    ComputableInSpace (fun q : ℕ × ℕ => q.1.testBit q.2) (encProd encNat encNat) encBool
+      fun q => 32 * ((encProd encNat encNat q).length + 1) := by
+  have hl : (fun q => (encProd encNat encNat q).length) ≼
+      fun q => 8 * ((encProd encNat encNat q).length + 1) := .of_le fun _ => by omega
+  have hbits : ComputableInSpace (fun q : ℕ × ℕ => q.1.bits) (encProd encNat encNat) encBits
+      fun q => 8 * ((encProd encNat encNat q).length + 1) :=
     ((fst encNat encNat).weaken hl).of_enc_eq fun _ => rfl
   have htail : ComputableInSpace List.tail encBits encBits fun l => (encBits l).length :=
     of_inO (.of_linear (ListEncoding.tail encBool))
@@ -68,7 +68,7 @@ theorem natTestBit :
       fun l => (encBits l).length :=
     of_inO (.of_linear (ListEncoding.headD false))
   refine (budget_comp_linear hhead h).mono_le (fun q => ?_) |>.of_enc_eq fun q => ?_
-  · simp only [length_encPair]; omega
+  · simp only [length_encProd]; omega
   · rw [List.tail_iterate, Nat.testBit_eq_inth]
     congr 1
     rw [List.headD_eq_head?_getD, List.head?_drop, List.getI_eq_getElem?_getD]
@@ -108,10 +108,10 @@ private theorem lowBitsStep_inSpace :
 the requested width and the binary input length, including zero padding. -/
 theorem lowBits_inSpace :
     ComputableInSpace (fun p : ℕ × ℕ => Cslib.BitString.lowBits p.1 p.2)
-      (encPair encNat encNat) (encList encBool)
-      (fun p => p.1 + (encPair encNat encNat p).length) := by
-  let B (p : ℕ × ℕ) := p.1 + (encPair encNat encNat p).length
-  have hin : (fun p : ℕ × ℕ => (encPair encNat encNat p).length) ≼ B :=
+      (encProd encNat encNat) (encList encBool)
+      (fun p => p.1 + (encProd encNat encNat p).length) := by
+  let B (p : ℕ × ℕ) := p.1 + (encProd encNat encNat p).length
+  have hin : (fun p : ℕ × ℕ => (encProd encNat encNat p).length) ≼ B :=
     .of_le fun _ => by dsimp only [B]; omega
   have hwidth := (fst encNat encNat).weaken hin
   have hvalue := (snd encNat encNat).weaken hin
@@ -125,9 +125,9 @@ theorem lowBits_inSpace :
     have hout : (encList encBool (Cslib.BitString.lowBits i p.2)).length = 3 * i := by
       simp [length_encList, encBool_apply, Nat.mul_comm]
     change
-      (encPair encNat (encPair encNat (encList encBool))
+      (encProd encNat (encProd encNat (encList encBool))
         (p.2, i, Cslib.BitString.lowBits i p.2)).length ≤ 8 * B p
-    simp only [B, length_encPair, hout]
+    simp only [B, length_encProd, hout]
     omega
   have h := budget_iterate hwidth hinit lowBitsStep_inSpace hstate
     (.of_le_linear 8 0 fun _ => le_rfl)

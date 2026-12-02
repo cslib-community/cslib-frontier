@@ -72,7 +72,7 @@ theorem indexed_polynomial_bound {f : ℕ → ℕ → ℕ} {count : ℕ → ℕ}
   obtain ⟨C, D, hpoly⟩ := Cslib.polynomiallyBounded_iff_le.mp hpoly
   refine ⟨C, D, fun n i hi => ?_⟩
   have h := hf (n, i)
-  simp only [length_encPair, encUnary_apply, List.length_replicate] at h
+  simp only [length_encProd, encUnary_apply, List.length_replicate] at h
   exact h.trans ((Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by lia) d)).trans (hpoly n))
 
 /-- Addition of unary naturals, by concatenating their encodings. -/

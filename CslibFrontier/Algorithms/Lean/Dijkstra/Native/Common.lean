@@ -329,8 +329,8 @@ private theorem whileInitRight {input : α ↪ (Fin m → ℕ)} {init : α → M
       (appendWords (appendWords env enc1) wordWords) (assocIx k (m + 1) 1)
       (assocIx_spec env enc1 wordWords))
     (fun x s => hq (x.1.1, (x.1.2, x.2)) s)
-  let encPair := appendWords (appendWords env input) (appendWords wordWords wordWords)
-  have hL' := hL.reindex (fun d : (ε × α) × (ℕ × ℕ) => ((d.1.1, (d.1.2, d.2.1)), d.2.2)) encPair
+  let encProd := appendWords (appendWords env input) (appendWords wordWords wordWords)
+  have hL' := hL.reindex (fun d : (ε × α) × (ℕ × ℕ) => ((d.1.1, (d.1.2, d.2.1)), d.2.2)) encProd
     (Fin.addCases
       (Fin.addCases (fun r => Fin.castAdd 2 (Fin.castAdd m r))
         (Fin.addCases (fun r => Fin.castAdd 2 (Fin.natAdd k r))
@@ -339,10 +339,10 @@ private theorem whileInitRight {input : α ↪ (Fin m → ℕ)} {init : α → M
     (fun d idx => by
       refine Fin.addCases (Fin.addCases (fun _ => ?_) (Fin.addCases (fun _ => ?_) (fun _ => ?_)))
         (fun _ => ?_) idx <;>
-        simp only [encPair, enc1, Fin.addCases_left, Fin.addCases_right,
+        simp only [encProd, enc1, Fin.addCases_left, Fin.addCases_right,
           appendWords_castAdd, appendWords_natAdd])
   have hAll := (liftRight env hinit).bind₀ (hL'.bind₀
-    (unit_realizes.reindex (fun _ => ()) (appendWords encPair wordWords)
+    (unit_realizes.reindex (fun _ => ()) (appendWords encProd wordWords)
       Fin.elim0 (fun _ idx => idx.elim0)))
   refine (hAll.congr fun d => ?_).consequence (fun _ d _ _ _ h => ?_) (fun _ _ => le_rfl)
   · exact congrArg ((init d.2).bind ·) (funext fun r =>

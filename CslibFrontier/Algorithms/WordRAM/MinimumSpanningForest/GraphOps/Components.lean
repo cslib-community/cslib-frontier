@@ -596,8 +596,7 @@ private theorem ccBfsStep_spec {w n offBase adjBase compBase queueBase cid head 
     (S := Set.Ico compBase s.frontier) (Q := fun r t => r = ⟨head + 1, q₁.length⟩ ∧ t = s')).mp
     (by
       unfold ccBfsStep; dsimp only [cfg]
-      refine Memory.FramedTriple.read_bind (by omega) ?_
-      rw [hu_mem]; framed_triple
+      framed_triple [hu_mem]
       exact ⟨congrArg _ hlen₁, rfl⟩)
   have hpop_old : ¬(s.mem (compBase + u.val) < cid ∨
       ∃ i < head, s.mem (queueBase + i) = u.val) := by

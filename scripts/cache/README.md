@@ -695,8 +695,10 @@ changes since that revision, which a push to `main` restoring from the remote ca
 pay: in the first run, five commits behind, that was more than 1,340 modules. Each job's summary
 gives the outcome of the origin, the matched revision and module counts, the
 number of modules compiled, and the staging report; the step durations are the measurements.
-Every measured step is optional, so a failed origin shows in the summary, not in the job's
-result. Each run downloads about 775 MB from each origin (December 2026). The canary informs
+Every measured step is optional, so a failed origin never fails the job. The summary opens with
+"Measured" or "No measurement", and a job whose origin restored nothing, or whose build or
+staging did not finish, also raises a warning annotation on the run: a green canary alone is not
+a measurement. Each run downloads about 775 MB from each origin (December 2026). The canary informs
 whether Lean CI can stop saving the root build to the Actions cache
 ([#9913](https://github.com/cslib-community/cslib-frontier/issues/9913)); delete the workflow
 when that is decided.

@@ -70,13 +70,9 @@ private theorem purePower_difference_matrix (x : Fin n → A) (d : ℕ) (hd : 1 
     rw [purePowerDifference_mul, ← hdiff i, hx i]
     ring
   · intro i j
-    have hD := hdegree i j
-    have hg : (if i = j then purePowerDifference (x i) i d else
-        (0 : MvPolynomial (Fin n) A)).totalDegree ≤ d := by
-      split_ifs
-      · exact purePowerDifference_degree _ _ _
-      · simp
-    exact (totalDegree_sub _ _).trans (max_le hg (by omega))
+    exact totalDegree_sub_le
+      (by split_ifs; exacts [purePowerDifference_degree _ _ _, by simp])
+      ((hdegree i j).trans (Nat.sub_le d 1))
   · intro i j
     have hD := hdegree i j
     by_cases hij : i = j
@@ -139,9 +135,7 @@ theorem purePower_reproducing_kernel (x : Fin n → A) (d : ℕ) (hd : 1 ≤ d)
         (Matrix.diagonal (fun j => (X j : MvPolynomial (Fin n) A) ^ d) i j).totalDegree ≤ d := by
       rw [Matrix.diagonal_apply]
       split_ifs
-      · exact (totalDegree_pow _ _).trans (by
-          simpa only [Nat.mul_one] using Nat.mul_le_mul_left d (totalDegree_X_le (R := A) i))
-      · simp
+      exacts [totalDegree_X_pow_le i d, by simp]
     have he : n * d ≤ top.degree := by
       simp [top, Finsupp.degree_eq_sum]
     have hc := coeff_det_eq_of_totalDegree_sub_lt W (Matrix.diagonal (fun j => X j ^ d))

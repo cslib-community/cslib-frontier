@@ -46,12 +46,12 @@ variable {k : ℕ} {State : Type} [Finite State]
 
 /-- Store the input, control, unary input position, complete work tapes and accumulated output. -/
 noncomputable def encFiniteCfg : FiniteCfg k Bool State ↪ List Bool where
-  toFun cfg := encPair encBits (encPair (encFinite (Option State))
-    (encPair encUnary (encPair (encPi (encBiTape encBool)) encBits)))
+  toFun cfg := encProd encBits (encProd (encFinite (Option State))
+    (encProd encUnary (encProd (encPi (encBiTape encBool)) encBits)))
     (cfg.input, cfg.state, cfg.inputPos.val, cfg.workTapes, cfg.output)
   inj' := by
     rintro ⟨input, state, pos, work, output⟩ ⟨input', state', pos', work', output'⟩ h
-    have heq := (encPair _ _).injective h
+    have heq := (encProd _ _).injective h
     rcases Prod.mk.inj heq with ⟨rfl, heq⟩
     rcases Prod.mk.inj heq with ⟨rfl, heq⟩
     rcases Prod.mk.inj heq with ⟨hpos, heq⟩
@@ -60,27 +60,27 @@ noncomputable def encFiniteCfg : FiniteCfg k Bool State ↪ List Bool where
     rfl
 
 @[simp] theorem encFiniteCfg_apply (cfg : FiniteCfg k Bool State) :
-    encFiniteCfg cfg = encPair encBits (encPair (encFinite (Option State))
-      (encPair encUnary (encPair (encPi (encBiTape encBool)) encBits)))
+    encFiniteCfg cfg = encProd encBits (encProd (encFinite (Option State))
+      (encProd encUnary (encProd (encPi (encBiTape encBool)) encBits)))
       (cfg.input, cfg.state, cfg.inputPos.val, cfg.workTapes, cfg.output) := rfl
 
 /-- The oracle channels of a configuration, as a table in `Fintype.equivFin` order of the oracles.
 Each entry is a pair: the framed pending request word, then the complete answer tape. -/
 noncomputable abbrev encChannels {Oracle : Type} [Fintype Oracle] :
     (Oracle → List Bool × BiTape Bool) ↪ List Bool :=
-  encPi (encPair encBits (encBiTape encBool))
+  encPi (encProd encBits (encBiTape encBool))
 
 /-- Store the ordinary finite configuration and all pending requests and answer tapes. -/
 noncomputable def encFiniteConfig {Oracle : Type} [Fintype Oracle] :
     FiniteConfig k Bool State Oracle ↪ List Bool where
-  toFun cfg := encPair encFiniteCfg (encPi (encPair encBits (encBiTape encBool)))
+  toFun cfg := encProd encFiniteCfg (encPi (encProd encBits (encBiTape encBool)))
     (cfg.tapes, cfg.channels)
-  inj' := fun _ _ h => FiniteConfig.ext (congrArg Prod.fst ((encPair _ _).injective h))
-    (congrArg Prod.snd ((encPair _ _).injective h))
+  inj' := fun _ _ h => FiniteConfig.ext (congrArg Prod.fst ((encProd _ _).injective h))
+    (congrArg Prod.snd ((encProd _ _).injective h))
 
 @[simp] theorem encFiniteConfig_apply {Oracle : Type} [Fintype Oracle]
     (cfg : FiniteConfig k Bool State Oracle) :
-    encFiniteConfig cfg = encPair encFiniteCfg (encPi (encPair encBits (encBiTape encBool)))
+    encFiniteConfig cfg = encProd encFiniteCfg (encPi (encProd encBits (encBiTape encBool)))
       (cfg.tapes, cfg.channels) := rfl
 
 /-- The whole encoding is linear in input length, elapsed steps and the largest installed reply.
@@ -113,24 +113,24 @@ theorem length_encFiniteConfig_le {Oracle : Type} [Fintype Oracle] : ∃ c : ℕ
   have houtput := h.output
   have hcfg : (encFiniteCfg cfg.tapes).length ≤
       (9 + 2 * Nat.card (Option State) + 50 * k) * bound := by
-    simp only [encFiniteCfg_apply, length_encPair, encBits_apply, encUnary_apply,
+    simp only [encFiniteCfg_apply, length_encProd, encBits_apply, encUnary_apply,
       List.length_replicate]
     dsimp only [bound] at *
     nlinarith
   have hchannel (channel : Oracle) :
-      (encPair encBits (encBiTape encBool) (cfg.channels channel)).length ≤ 15 * bound := by
+      (encProd encBits (encBiTape encBool) (cfg.channels channel)).length ≤ 15 * bound := by
     have hquery := h.query channel
     have hanswer := htape _ ((h.answer channel).trans (by dsimp only [bound]; lia))
-    simp only [length_encPair, encBits_apply]
+    simp only [length_encProd, encBits_apply]
     dsimp only [bound] at *
     lia
-  have hchannels : (encPi (encPair encBits (encBiTape encBool)) cfg.channels).length ≤
+  have hchannels : (encPi (encProd encBits (encBiTape encBool)) cfg.channels).length ≤
       31 * Fintype.card Oracle * bound := by
     calc
       _ ≤ Fintype.card Oracle * (2 * (15 * bound) + 1) := length_encPi_le _ _ hchannel
       _ ≤ Fintype.card Oracle * (31 * bound) := Nat.mul_le_mul_left _ (by lia)
       _ = _ := by ac_rfl
-  simp only [encFiniteConfig_apply, length_encPair]
+  simp only [encFiniteConfig_apply, length_encProd]
   change _ ≤ (19 + 4 * Nat.card (Option State) + 100 * k + 31 * Fintype.card Oracle) * bound
   nlinarith
 

@@ -78,6 +78,11 @@ far and returns the body's safety predicate and its triple, and the last derives
 postcondition. `framed_triple` closes the step's address, region and word-size conditions and its
 cost, and leaves the postcondition of the step.
 
+Given facts, as in `framed_triple [h₁, h₂]`, the walk rewrites the program with them by
+`simp only` before each step, so that a value read mid-walk takes the form a later call's triple
+expects and a conditional that an earlier result decides is settled without walking its dead
+branch.
+
 ## Main results
 
 * `Cslib.DataStructure.Memory.FramedTriple.iterate`: bounded iteration with the loop's safety
@@ -114,7 +119,8 @@ cost, and leaves the postcondition of the step.
   `region_simps` before it calls the arithmetic closers.
 * `framed_triple_step`, `framed_triple`, `framed_walk`, `framed_close`: one structural step, the
   walk of a `do` block, the walk that leaves every postcondition to the author, and the closer of
-  the goals the walk leaves.
+  the goals the walk leaves. The first three take an optional list of facts that rewrite the
+  program before each step.
 
 The rules and tactics are original infrastructure over the existing memory clients.
 -/
@@ -480,8 +486,24 @@ framed triple for it in the local context (`FramedTriple.call_eq` when the tripl
 result and final state, `FramedTriple.seq` otherwise, and `FramedTriple.call_eq_tail` for a call
 in tail position); then conditionals; and only then a
 primitive rule up to unfolding of definitions, which enters a sub-program that has no triple in
-context. Side conditions are tried with `region_omega` and left open otherwise. -/
-macro (name := framedTripleStep) "framed_triple_step" : tactic => `(tactic|
+context. Side conditions are tried with `region_omega` and left open otherwise.
+
+`framed_triple_step [h₁, …, hₙ]` first rewrites the program of a `Memory.FramedTriple` goal by
+`simp only [↓reduceIte, ↓reduceDIte, h₁, …, hₙ]` and counts that as the step when it changes the
+program; otherwise it takes the structural step. The facts rewrite a value read earlier into the
+form that a later call's triple or a later bound uses, and settle each conditional that they decide,
+so that the dead branch is not walked. Only the program is rewritten, never the state or the
+postcondition. -/
+syntax (name := framedTripleStep) "framed_triple_step" (" [" Lean.Parser.Tactic.simpLemma,* "]")? :
+  tactic
+
+macro_rules
+  | `(tactic| framed_triple_step [$hs,*]) => `(tactic|
+    first
+    | (guard_target =~ Cslib.DataStructure.Memory.FramedTriple _ _ _ _ _ _
+       fail_if_no_progress conv => arg 3; simp only [↓reduceIte, ↓reduceDIte, $hs,*])
+    | framed_triple_step)
+  | `(tactic| framed_triple_step) => `(tactic|
   first
   | with_reducible framed_triple_prim
   | (eapply Cslib.DataStructure.Memory.FramedTriple.call_eq
@@ -519,21 +541,33 @@ synthesized and compared with the stated bound at the end by `omega`; side condi
 with `region_omega`; postconditions are tried with `framed_close`, and the remaining goals are left
 to the author in the order of the program. A sub-program call is taken through a triple for it in
 the local context; a call whose continuation needs the sub-program's postcondition at an arbitrary
-result is composed with `FramedTriple.call` by hand. -/
-macro (name := framedTriple) "framed_triple" : tactic => `(tactic|
+result is composed with `FramedTriple.call` by hand.
+
+`framed_triple [h₁, …, hₙ]` walks with `framed_triple_step [h₁, …, hₙ]`: before each step the
+program is rewritten by `simp only` with the facts, so that a value read mid-walk takes the form a
+later call's triple expects and a conditional that an earlier result decides loses its dead
+branch. -/
+syntax (name := framedTriple) "framed_triple" (" [" Lean.Parser.Tactic.simpLemma,* "]")? : tactic
+
+macro_rules
+  | `(tactic| framed_triple $[[$hs,*]]?) => `(tactic|
   focus
     eapply Cslib.DataStructure.Memory.FramedTriple.mono (hQ := fun _ _ => id)
-    on_goal 1 => (try dsimp only); repeat' framed_triple_step
+    on_goal 1 => (try dsimp only); repeat' framed_triple_step $[[$hs,*]]?
     all_goals try framed_close)
 
 /-- `framed_triple` without its attempts on the postconditions: walk the `do` block with
 `framed_triple_step`, compare the synthesized cost with the stated bound by `omega`, and leave every
 postcondition to the author. Use it when the postconditions are large invariants, on which even
-failing closers cost time. -/
-macro (name := framedWalk) "framed_walk" : tactic => `(tactic|
+failing closers cost time. `framed_walk [h₁, …, hₙ]` rewrites the program with the facts before
+each step, as `framed_triple [h₁, …, hₙ]` does. -/
+syntax (name := framedWalk) "framed_walk" (" [" Lean.Parser.Tactic.simpLemma,* "]")? : tactic
+
+macro_rules
+  | `(tactic| framed_walk $[[$hs,*]]?) => `(tactic|
   focus
     eapply Cslib.DataStructure.Memory.FramedTriple.mono (hQ := fun _ _ => id)
-    on_goal 1 => (try dsimp only); repeat' framed_triple_step
+    on_goal 1 => (try dsimp only); repeat' framed_triple_step $[[$hs,*]]?
     on_goal -1 => omega)
 
 end Cslib.WordRAM.Realization.FramedLoop
