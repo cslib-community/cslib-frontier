@@ -43,6 +43,42 @@ public section
 
 open Finset Real Cslib.Probability.PMF
 
+namespace Cslib.Probability.PMF
+
+/-- **Gibbs inequality with a sub-probability weighting**: if `q ≥ 0` has total at most one and is
+positive on the support of `p`, then `H(p) ≤ ∑ p(a) (-log₂ q(a))`. -/
+theorem entropy_le_of_kraft {α : Type*} [Fintype α] (p : PMF α) (q : α → ℝ) (hq0 : ∀ a, 0 ≤ q a)
+    (hq1 : ∑ a, q a ≤ 1) (hsupp : ∀ a, p a ≠ 0 → 0 < q a) :
+    entropy p ≤ ∑ a, (p a).toReal * -logb 2 (q a) := by
+  rw [entropy_eq_sum]
+  have hlog2 : 0 < Real.log 2 := Real.log_pos (by norm_num)
+  rw [div_le_iff₀ hlog2, sum_mul]
+  have hterm : ∀ a, Real.negMulLog (p a).toReal ≤
+      (p a).toReal * -logb 2 (q a) * Real.log 2 + (q a - (p a).toReal) := by
+    intro a
+    by_cases hpa : p a = 0
+    · simp [hpa, hq0 a]
+    have hp0 : 0 < (p a).toReal := ENNReal.toReal_pos hpa (PMF.apply_ne_top _ _)
+    have hqa := hsupp a hpa
+    have hlog := Real.log_le_sub_one_of_pos (div_pos hqa hp0)
+    rw [Real.log_div hqa.ne' hp0.ne'] at hlog
+    rw [Real.negMulLog, Real.logb, div_eq_mul_inv]
+    have h1 : (p a).toReal * (Real.log (q a) - Real.log (p a).toReal) ≤
+        (p a).toReal * (q a / (p a).toReal - 1) := mul_le_mul_of_nonneg_left hlog hp0.le
+    rw [mul_sub, mul_sub, mul_div_cancel₀ _ hp0.ne', mul_one] at h1
+    have h2 : (p a).toReal * -(Real.log (q a) * (Real.log 2)⁻¹) * Real.log 2 =
+        -((p a).toReal * Real.log (q a)) := by field_simp
+    rw [h2]
+    linarith
+  calc ∑ a, Real.negMulLog (p a).toReal
+      ≤ ∑ a, ((p a).toReal * -logb 2 (q a) * Real.log 2 + (q a - (p a).toReal)) :=
+        sum_le_sum fun a _ => hterm a
+    _ = ∑ a, (p a).toReal * -logb 2 (q a) * Real.log 2 + (∑ a, q a - 1) := by
+        rw [sum_add_distrib, sum_sub_distrib, sum_toReal]
+    _ ≤ ∑ a, (p a).toReal * -logb 2 (q a) * Real.log 2 := by linarith
+
+end Cslib.Probability.PMF
+
 namespace Cslib.Probability.MarkovChain
 
 variable {V : Type*} [Fintype V]
