@@ -177,9 +177,8 @@ theorem exists_phase_code :
     have predEnd : predAddr c 0 + n + 2 = sb + ekScratch (2 + n) := by dsimp [c, ekScratch]; omega
     have pathEnd : Fits w (sb + ekScratch (2 + n) + n) := hw.of_le (by omega)
     have pos : f.resDist N.t < 2 + n := hd N.t ▸ hbfs.mpr reached
-    obtain ⟨walk, z, _, hlen, e₃, zbits, zcommon, zcard, _⟩ :=
+    obtain ⟨walk, z, _, hlen, _, _, e₃, zbits, zcommon, zcard, _⟩ :=
       tracebackAugment_exec_of_predecessors b h₁ h₂ I (a.comap A) B (mem ▸ bits)
-        (by change Fits w (a.regs (A 0) + n + 2); rw [P, predEnd]; exact hc.2.1)
         (by change Fits w (a.regs (A 7) + n); rw [O]; exact pathEnd)
         (fun i => hw.of_le (by omega))
         (by change a.regs (A 0) + n + 2 ≤ a.regs (A 7); rw [P, O, predEnd])
