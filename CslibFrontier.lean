@@ -4989,6 +4989,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtom
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.CoreProg
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.AccessSectors
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime
+public import CslibFrontier.Crypto.Protocols.HashChainAuth
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep.DeleteLast
 public import CslibFrontier.GameTheory.Mechanism.Taxation
 public import CslibFrontier.Crypto.Primitives.Garbling.CircuitInvertersPPT
