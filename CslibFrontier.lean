@@ -7716,6 +7716,7 @@ public import CslibFrontier.Computability.Complexity.Problems.STCON.LayeredParam
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut.Multigraph
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.CopyForm
+public import CslibFrontier.Computability.PCP.BinaryEvaluationDomain
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Designs
 public import CslibFrontier.Algorithms.WordRAM.AKS.CongruenceLoop
 public import CslibFrontier.Foundations.Data.List.OfFnPositions

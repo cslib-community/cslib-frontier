@@ -6,6 +6,7 @@ Authors: Erik Demaine
 
 module
 
+import CslibFrontier.Computability.PCP.BinaryEvaluationDomain
 import CslibFrontier.Computability.PCP.VanishingReedSolomonCheck
 import Mathlib.Algebra.Field.Rat
 
@@ -29,5 +30,13 @@ example (reply : Bool) :
         (fun _ : Bool => (0 : ℚ)) ∅ (fun _ => true) (fun _ => query (Sum.inr ())) ()) = reply := by
   rw [evalPure_vanishingReedSolomonOracleCheck]
   simp [vanishingReedSolomonCheck, Lagrange.nodal_empty]
+
+open scoped Polynomial
+
+-- At the modulus degree, the decoder keeps the constant coefficient and ignores a surplus bit.
+example :
+    (decodeBinaryEvaluationPoint (Polynomial.X : (ZMod 2)[X]) 1 [true, true] :
+      AdjoinRoot (Polynomial.X : (ZMod 2)[X])) = 1 := by
+  simp [decodeBinaryEvaluationPoint, Cslib.polyOfBits_cons, BitString.bitEquiv_symm_true]
 
 end CslibFrontierTests.PCPVanishingReedSolomonCheck
