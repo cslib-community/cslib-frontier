@@ -8,30 +8,37 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.DataStructure.Paging.FIFO
 public import CslibFrontier.DataStructure.Paging.ResourceAugmentation
 public import Mathlib.Order.Lattice.Nat
 public import Mathlib.Order.Interval.Finset.Nat
 
 /-!
-# External-memory (Aggarwal–Vitter DAM) and ideal-cache models
+# Two-level external-memory and ideal-cache demand-paging models
 
-This file defines the two-level external-memory / disk-access machine (DAM) parameters
-([Aggarwal and Vitter][AggarwalVitter1988]) and the ideal-cache I/O cost model
-([Frigo, Leiserson, Prokop, and Ramachandran][FrigoLeisersonProkopRamachandran1999]) by reusing
+This file defines two-level `(M, B)` external-memory parameters (after
+[Aggarwal and Vitter][AggarwalVitter1988], Sections 1–2, pp. 1116–1117, specialized to single-block
+transfers `P = 1`) and ideal-cache / LRU block-miss costs (after
+[Frigo, Leiserson, Prokop, and Ramachandran][FrigoLeisersonProkopRamachandran1999], Section 1,
+Figure 1, using `(M, B)` in place of `(Z, L)`) by reusing
 `Cslib.DataStructure.Paging.problem ℕ (M / B)` directly:
 
 * A memory hierarchy configuration `P : Params` specifies internal memory capacity `M = P.memSize`
   words and transfer block (cache line) size `B = P.blockSize` words with `0 < B ≤ M`, so fast
   memory holds `P.cacheBlocks = M / B ≥ 1` blocks.
-* Each word address `addr : ℕ` maps to its aligned block index `blockOf B addr = addr / B`.
+* Each word address `addr : ℕ` maps to its fixed aligned block index `blockOf B addr = addr / B`.
 * Serving a block-request sequence `reqs : List ℕ` from an initial cached block set `s₀ : Finset ℕ`
   corresponds to a `ValidSchedule` of `P.pagingProblem := Paging.problem ℕ P.cacheBlocks`, charging
   `1` I/O (block transfer of `B` words) per cache miss and `0` per hit.
 * `idealIOCost P s₀ reqs` is the optimal offline I/O cost over all valid schedules of
-  `P.pagingProblem` (the ideal-cache cost of [FrigoLeisersonProkopRamachandran1999]), while
-  `lruIOCost` and `fifoIOCost` evaluate the standard online LRU and FIFO replacement policies in
-  the same model.
+  `P.pagingProblem`, while `lruIOCost` evaluates the online LRU replacement policy in the same
+  model.
+
+### Model boundaries
+
+This model captures two-level fixed-block demand-paging miss counts (`P = 1`, `1` per miss, `0`
+per hit): it does **not** charge separate dirty write-backs on evictions, does **not** model
+explicit-DAM block repacking or arbitrary non-aligned disk transfers, and makes no regularity,
+associativity-hashing, or multilevel-hierarchy claims.
 
 ## Main definitions
 
@@ -40,8 +47,8 @@ This file defines the two-level external-memory / disk-access machine (DAM) para
   instance `Params.pagingProblem`.
 * `Cslib.ExternalMemory.blockOf`, `Cslib.ExternalMemory.contiguousBlocks`: word-to-block mapping
   and the block sequence of a contiguous word range `[base, base + len)`.
-* `Cslib.ExternalMemory.idealIOCost`, `Cslib.ExternalMemory.lruIOCost`,
-  `Cslib.ExternalMemory.fifoIOCost`: ideal-cache (optimal offline), LRU, and FIFO block I/O counts.
+* `Cslib.ExternalMemory.idealIOCost`, `Cslib.ExternalMemory.lruIOCost`: ideal-cache (optimal
+  offline) and LRU block I/O counts.
 
 ## Main results
 
@@ -51,8 +58,7 @@ This file defines the two-level external-memory / disk-access machine (DAM) para
   upper length bound and cold-miss lower bound.
 * `idealIOCost_anti_init`, `idealIOCost_mono_cacheBlocks`, `idealIOCost_append_le`: monotonicity in
   initial cache and cache capacity, and concatenation subadditivity.
-* `lruIOCost_empty_le_length_destutter`, `idealIOCost_empty_le_length_destutter`: run-compressed
-  I/O upper bound valid for every `M ≥ B`.
+* `lruIOCost_empty_le_length_destutter`: run-compressed I/O upper bound valid for every `M ≥ B`.
 * `lruIOCost_empty_of_pairwise_le`, `idealIOCost_empty_of_pairwise_le`: exact optimality of LRU
   (and exact equality with distinct-block count) on monotone non-decreasing block sequences.
 * `card_toFinset_contiguousBlocks_eq_of_pos`, `lruIOCost_empty_contiguousBlocks_le`,
@@ -62,11 +68,11 @@ This file defines the two-level external-memory / disk-access machine (DAM) para
 ## References
 
 * [A. Aggarwal and J. S. Vitter, *The Input/Output Complexity of Sorting and Related
-  Problems*][AggarwalVitter1988]
+  Problems*][AggarwalVitter1988], Sections 1–2, pp. 1116–1117.
 * [M. Frigo, C. E. Leiserson, H. Prokop, and S. Ramachandran, *Cache-Oblivious
-  Algorithms*][FrigoLeisersonProkopRamachandran1999]
+  Algorithms*][FrigoLeisersonProkopRamachandran1999], Section 1 ("Introduction"), Figure 1.
 * [D. D. Sleator and R. E. Tarjan, *Amortized Efficiency of List Update and Paging
-  Rules*][SleatorTarjan1985]
+  Rules*][SleatorTarjan1985], Section 4 ("Paging"), Theorem 6, pp. 207–208.
 -/
 
 public section
@@ -102,7 +108,8 @@ theorem cacheBlocks_pos (P : Params) : 0 < P.cacheBlocks :=
   Nat.div_pos P.blockSize_le_memSize P.blockSize_pos
 
 /-- Machine parameters with doubled fast-memory capacity `(2 * M, B)` and unchanged block size,
-used in the Frigo–Leiserson–Prokop–Ramachandran ideal-cache theorem. -/
+used in the `2×` LRU-vs-ideal-cache replacement competitiveness lemma (after
+[FrigoLeisersonProkopRamachandran1999], Section 6, Lemma 12). -/
 @[expose] def doubleMem (P : Params) : Params where
   memSize := 2 * P.memSize
   blockSize := P.blockSize
@@ -137,7 +144,7 @@ end Params
 @[expose] def contiguousBlocks (blockSize base len : ℕ) : List ℕ :=
   (List.range len).map fun i => blockOf blockSize (base + i)
 
-/-! ### Ideal-cache, LRU, and FIFO block I/O costs -/
+/-! ### Ideal-cache and LRU block I/O costs -/
 
 /-- Ideal-cache (optimal offline) block I/O count for parameters `P`, initial cached block set
 `s₀`, and block-request sequence `reqs`: the minimum `scheduleCost` over all valid demand-paging
@@ -147,12 +154,8 @@ noncomputable def idealIOCost (P : Params) (s₀ : Finset ℕ) (reqs : List ℕ)
     P.pagingProblem.scheduleCost s₀ reqs states = c}
 
 /-- Block I/O count incurred by LRU replacement for parameters `P` from initial cache `s₀`. -/
-noncomputable def lruIOCost (P : Params) (s₀ : Finset ℕ) (reqs : List ℕ) : ℕ :=
+@[expose] noncomputable def lruIOCost (P : Params) (s₀ : Finset ℕ) (reqs : List ℕ) : ℕ :=
   (lruStrategy P.cacheBlocks P.cacheBlocks_pos).cost s₀ reqs
-
-/-- Block I/O count incurred by FIFO replacement for parameters `P` from initial cache `s₀`. -/
-noncomputable def fifoIOCost (P : Params) (s₀ : Finset ℕ) (reqs : List ℕ) : ℕ :=
-  (fifoStrategy P.cacheBlocks P.cacheBlocks_pos).cost s₀ reqs
 
 /-- For any valid initial cache `s₀`, `lruIOCost` equals
 `lruFaults P.cacheBlocks s₀.toList reqs`. -/
@@ -166,11 +169,6 @@ theorem lruIOCost_eq_lruFaults (P : Params) {s₀ : Finset ℕ}
 theorem lruIOCost_empty (P : Params) (reqs : List ℕ) :
     lruIOCost P ∅ reqs = lruFaults P.cacheBlocks [] reqs :=
   lruStrategy_cost_empty P.cacheBlocks P.cacheBlocks_pos reqs
-
-/-- From an empty cache `∅`, `fifoIOCost` equals computable `fifoFaults P.cacheBlocks [] reqs`. -/
-theorem fifoIOCost_empty (P : Params) (reqs : List ℕ) :
-    fifoIOCost P ∅ reqs = fifoFaults P.cacheBlocks [] reqs :=
-  fifoStrategy_cost_empty P.cacheBlocks P.cacheBlocks_pos reqs
 
 /-! ### Attainment, optimality, and basic properties of `idealIOCost` -/
 
@@ -204,12 +202,6 @@ theorem idealIOCost_le_lruIOCost (P : Params) {s₀ : Finset ℕ}
     (hs₀ : ValidCache P.cacheBlocks s₀) (reqs : List ℕ) :
     idealIOCost P s₀ reqs ≤ lruIOCost P s₀ reqs :=
   idealIOCost_le_strategy P (lruStrategy P.cacheBlocks P.cacheBlocks_pos) hs₀ reqs
-
-/-- Ideal-cache I/O cost never exceeds FIFO I/O cost. -/
-theorem idealIOCost_le_fifoIOCost (P : Params) {s₀ : Finset ℕ}
-    (hs₀ : ValidCache P.cacheBlocks s₀) (reqs : List ℕ) :
-    idealIOCost P s₀ reqs ≤ fifoIOCost P s₀ reqs :=
-  idealIOCost_le_strategy P (fifoStrategy P.cacheBlocks P.cacheBlocks_pos) hs₀ reqs
 
 @[simp]
 theorem idealIOCost_nil (P : Params) (s₀ : Finset ℕ) :
@@ -312,13 +304,6 @@ theorem idealIOCost_mono_cacheBlocks {P₁ P₂ : Params} (hcap : P₁.cacheBloc
   rw [scheduleCost_problem_eq P₂.cacheBlocks P₁.cacheBlocks]
   exact hcost.le
 
-/-- From an empty cache `∅`, increasing block cache capacity never increases `lruIOCost`. -/
-theorem lruIOCost_empty_mono_cacheBlocks {P₁ P₂ : Params} (hcap : P₁.cacheBlocks ≤ P₂.cacheBlocks)
-    (reqs : List ℕ) :
-    lruIOCost P₂ ∅ reqs ≤ lruIOCost P₁ ∅ reqs := by
-  rw [lruIOCost_empty, lruIOCost_empty]
-  exact lruFaults_empty_mono_cap hcap reqs
-
 /-- Subadditivity of `idealIOCost` under request concatenation (warm-start on the suffix is at most
 cold-start from `∅`). -/
 theorem idealIOCost_append_le (P : Params) {s₀ : Finset ℕ}
@@ -345,12 +330,6 @@ theorem lruIOCost_empty_le_length_destutter (P : Params) (reqs : List ℕ) :
     lruIOCost P ∅ reqs ≤ (reqs.destutter (· ≠ ·)).length := by
   rw [lruIOCost_empty, ← lruFaults_one_eq_length_destutter]
   exact lruFaults_empty_mono_cap P.cacheBlocks_pos reqs
-
-/-- Ideal-cache I/O cost from `∅` is at most `(reqs.destutter (· ≠ ·)).length`. -/
-theorem idealIOCost_empty_le_length_destutter (P : Params) (reqs : List ℕ) :
-    idealIOCost P ∅ reqs ≤ (reqs.destutter (· ≠ ·)).length :=
-  (idealIOCost_le_lruIOCost P (validCache_empty P.cacheBlocks) reqs).trans
-    (lruIOCost_empty_le_length_destutter P reqs)
 
 private theorem pairwise_lt_of_pairwise_le_of_isChain_ne :
     ∀ {m : List ℕ}, m.Pairwise (· ≤ ·) → m.IsChain (· ≠ ·) → m.Pairwise (· < ·)
@@ -490,13 +469,6 @@ theorem lruIOCost_empty_contiguousBlocks_le (P : Params) (base len : ℕ) :
   rw [lruIOCost_empty_of_pairwise_le P (pairwise_le_contiguousBlocks P.blockSize base len)]
   exact card_toFinset_contiguousBlocks_le P.blockSize_pos
 
-/-- Ideal-cache I/O count for a contiguous scan of `len` words is at most `⌈len / B⌉ + 1`. -/
-theorem idealIOCost_empty_contiguousBlocks_le (P : Params) (base len : ℕ) :
-    idealIOCost P ∅ (contiguousBlocks P.blockSize base len) ≤
-      (len + P.blockSize - 1) / P.blockSize + 1 :=
-  (idealIOCost_le_lruIOCost P (validCache_empty P.cacheBlocks) _).trans
-    (lruIOCost_empty_contiguousBlocks_le P base len)
-
 /-- Empty-cache LRU I/O count for a block-aligned contiguous scan (`P.blockSize ∣ base`) equals
 exactly `⌈len / B⌉`. -/
 theorem lruIOCost_empty_contiguousBlocks_of_dvd (P : Params) {base : ℕ}
@@ -504,15 +476,6 @@ theorem lruIOCost_empty_contiguousBlocks_of_dvd (P : Params) {base : ℕ}
     lruIOCost P ∅ (contiguousBlocks P.blockSize base len) =
       (len + P.blockSize - 1) / P.blockSize := by
   rw [lruIOCost_empty_of_pairwise_le P (pairwise_le_contiguousBlocks P.blockSize base len)]
-  exact card_toFinset_contiguousBlocks_of_dvd P.blockSize_pos hdvd
-
-/-- Ideal-cache I/O count for a block-aligned contiguous scan (`P.blockSize ∣ base`) equals
-exactly `⌈len / B⌉`. -/
-theorem idealIOCost_empty_contiguousBlocks_of_dvd (P : Params) {base : ℕ}
-    (hdvd : P.blockSize ∣ base) (len : ℕ) :
-    idealIOCost P ∅ (contiguousBlocks P.blockSize base len) =
-      (len + P.blockSize - 1) / P.blockSize := by
-  rw [idealIOCost_empty_of_pairwise_le P (pairwise_le_contiguousBlocks P.blockSize base len)]
   exact card_toFinset_contiguousBlocks_of_dvd P.blockSize_pos hdvd
 
 end Cslib.ExternalMemory

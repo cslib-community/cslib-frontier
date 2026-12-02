@@ -25,17 +25,21 @@ fast-memory capacities (`1 ≤ h ≤ k`), proving:
    Consequently, increasing cache capacity never increases LRU page faults (in particular, LRU does
    not exhibit Belady's anomaly).
 2. **Single-block LRU characterizations (`lruFaults_one_eq_length_destutter`,
-   `lruFaults_one_le_empty`, `lruFaults_one_flatMap_le`):** from an empty cache, capacity-`1` LRU
-   faults exactly `(reqs.destutter (· ≠ ·)).length` times (collapsing consecutive duplicate
-   requests), and any non-empty single-block cache incurs no more faults than the empty cache.
-3. **Sleator–Tarjan Theorem 6 with resource augmentation (`lruFaults_resource_augmented`,
-   `lruStrategy_resource_augmented`, `lruFaults_empty_resource_augmented`):** formalizing Theorem 6
-   of [Sleator and Tarjan, *Amortized Efficiency of List Update and Paging Rules*, Section 4
-   ("Paging"), pp. 207–208][SleatorTarjan1985] in full generality for `1 ≤ h ≤ k`:
+   `lruFaults_one_flatMap_le`):** from an empty cache, capacity-`1` LRU faults exactly
+   `(reqs.destutter (· ≠ ·)).length` times (collapsing consecutive duplicate requests), and
+   concatenated block runs compose subadditively.
+3. **LRU part of Sleator–Tarjan Theorem 6 with resource augmentation
+   (`lruFaults_resource_augmented`, `lruStrategy_resource_augmented`,
+   `lruFaults_empty_resource_augmented`):** intermediate step formalizing the **LRU** part of
+   [Sleator and Tarjan, *Amortized Efficiency of List Update and Paging Rules*, Section 4
+   ("Paging"), Theorem 6, pp. 207–208][SleatorTarjan1985] for `1 ≤ h ≤ k` (not a complete
+   formalization of the full cited Theorem 6, which on p. 208 also covers FIFO resource
+   augmentation):
    * Across arbitrary valid initial caches `s_lru` (`|s_lru| ≤ k`) and `s_off` (`|s_off| ≤ h`):
      `(k - h + 1) * lruFaults k q reqs ≤ k * optFaults + (k - h + 1) * h`,
      equivalently `F_LRU(k) ≤ (k / (k - h + 1)) · F_OPT(h) + h`.
-   * Starting from empty caches (`[]` and `∅`), with zero additive constant:
+   * Starting from empty caches (`[]` and `∅`), with zero additive constant (after the p. 208
+     initial-cache remark of [SleatorTarjan1985]):
      `(k - h + 1) * lruFaults k [] reqs ≤ k * optFaults`.
    * Specializing to `2 * h ≤ k` yields `lruFaults k [] reqs ≤ 2 * optFaults` from empty caches
      (`lruFaults_double_le_two_mul`) and `lruFaults k q reqs ≤ 2 * optFaults + h` from arbitrary
@@ -52,12 +56,12 @@ fast-memory capacities (`1 ≤ h ≤ k`), proving:
 * `Cslib.DataStructure.Paging.card_sdiff_le_scheduleCost`: cold-miss lower bound for any valid
   offline schedule.
 * `Cslib.DataStructure.Paging.lruFaults_resource_augmented`,
-  `Cslib.DataStructure.Paging.lruStrategy_resource_augmented`: Sleator–Tarjan Theorem 6 for
-  arbitrary valid initial caches (`1 ≤ h ≤ k`).
+  `Cslib.DataStructure.Paging.lruStrategy_resource_augmented`: intermediate step formalizing the
+  LRU part of Sleator–Tarjan Theorem 6 for arbitrary valid initial caches (`1 ≤ h ≤ k`).
 * `Cslib.DataStructure.Paging.lruFaults_empty_resource_augmented`,
   `Cslib.DataStructure.Paging.lruFaults_double_le_two_mul`,
   `Cslib.DataStructure.Paging.lruFaults_double_anyInit_le`: zero-additive-constant empty-cache
-  resource-augmented bound and the factor-`2` specialization at `2 * h ≤ k`.
+  LRU resource-augmented step and its factor-`2` specialization at `2 * h ≤ k`.
 
 ## References
 
@@ -297,8 +301,7 @@ theorem lruFaults_one_eq_length_destutter (reqs : List α) :
     simp only [lruFaults_cons, List.not_mem_nil, ↓reduceIte, lruNext, List.take_succ_cons,
       List.take_zero, List.destutter_cons', ← lruFaults_one_singleton a l, Nat.add_comm]
 
-/-- For capacity `1`, any initial cache `q` (`q.length ≤ 1`) incurs no more LRU faults than `[]`. -/
-theorem lruFaults_one_le_empty {q : List α} (hq : q.length ≤ 1) (reqs : List α) :
+private theorem lruFaults_one_le_empty {q : List α} (hq : q.length ≤ 1) (reqs : List α) :
     lruFaults 1 q reqs ≤ lruFaults 1 [] reqs := by
   cases reqs with
   | nil => exact le_rfl
@@ -526,10 +529,11 @@ private theorem lruFaults_phase_bound {k h : Nat} (hh : 1 ≤ h) (hhk : h ≤ k)
           rw [hsplit_lru, Nat.mul_add, hcost, Nat.mul_add]
           omega
 
-/-- **Sleator–Tarjan Theorem 6 (arbitrary initial caches, computable LRU)**
-([SleatorTarjan1985], Section 4, Theorem 6, pp. 207–208): for capacities `1 ≤ h ≤ k`, any valid
-initial recency list `q` (`q.Nodup`), any valid offline initial cache `s` (`s.card ≤ h`), and any
-valid offline schedule `offStates` of capacity `h` on `reqs`:
+/-- Intermediate step formalizing the LRU part of [SleatorTarjan1985], Section 4, Theorem 6,
+pp. 207–208 (computable LRU, arbitrary initial caches; not the full cited theorem, which also
+covers FIFO): for capacities `1 ≤ h ≤ k`, any valid initial recency list `q` (`q.Nodup`), any
+valid offline initial cache `s` (`s.card ≤ h`), and any valid offline schedule `offStates` of
+capacity `h` on `reqs`:
 `(k - h + 1) * lruFaults k q reqs ≤ k * optFaults + (k - h + 1) * h`. -/
 theorem lruFaults_resource_augmented {k h : Nat} (hh : 1 ≤ h) (hhk : h ≤ k)
     {q : List α} {s : Finset α} {reqs : List α} {offStates : List (Finset α)}
@@ -551,10 +555,10 @@ theorem lruFaults_resource_augmented {k h : Nat} (hh : 1 ≤ h) (hhk : h ≤ k)
     rw [lruFaults_append, hpref_f, Nat.zero_add, hcost, Nat.mul_add]
     omega
 
-/-- **Sleator–Tarjan Theorem 6 (`lruStrategy` form, arbitrary initial caches)**
-([SleatorTarjan1985], Section 4, Theorem 6, pp. 207–208): for capacities `1 ≤ h ≤ k`, any valid
-initial caches `s_lru` (`|s_lru| ≤ k`) and `s_off` (`|s_off| ≤ h`), and any valid offline schedule
-of capacity `h` on `reqs`:
+/-- Intermediate step formalizing the LRU part of [SleatorTarjan1985], Section 4, Theorem 6,
+pp. 207–208 (`lruStrategy` form, arbitrary initial caches; not the full cited theorem, which also
+covers FIFO): for capacities `1 ≤ h ≤ k`, any valid initial caches `s_lru` (`|s_lru| ≤ k`) and
+`s_off` (`|s_off| ≤ h`), and any valid offline schedule of capacity `h` on `reqs`:
 `(k - h + 1) * (lruStrategy k hk).cost s_lru reqs ≤ k * optFaults + (k - h + 1) * h`. -/
 theorem lruStrategy_resource_augmented {k h : Nat} (hh : 1 ≤ h) (hhk : h ≤ k)
     {s_lru s_off : Finset α} {reqs : List α} {offStates : List (Finset α)}
@@ -565,9 +569,10 @@ theorem lruStrategy_resource_augmented {k h : Nat} (hh : 1 ≤ h) (hhk : h ≤ k
   rw [(lruStrategy (α := α) k (by omega)).cost_eq_costFrom hs_lru, lruStrategy_costFrom_eq]
   exact lruFaults_resource_augmented hh hhk (Finset.nodup_toList s_lru) hs_off hv
 
-/-- **Sleator–Tarjan Theorem 6 from empty initial caches (zero additive constant)**
-([SleatorTarjan1985], Section 4, Theorem 6, pp. 207–208): when both LRU (capacity `k`) and the
-offline schedule (capacity `h`, `1 ≤ h ≤ k`) start from the empty cache `∅`,
+/-- Intermediate step formalizing the empty-cache LRU refinement after [SleatorTarjan1985],
+Section 4, Theorem 6 and p. 208 initial-cache remark (zero additive constant; not the full cited
+theorem, which also covers FIFO): when both LRU (capacity `k`) and the offline schedule
+(capacity `h`, `1 ≤ h ≤ k`) start from the empty cache `∅`,
 `(k - h + 1) * lruFaults k [] reqs ≤ k * optFaults`. -/
 theorem lruFaults_empty_resource_augmented {k h : Nat} (hh : 1 ≤ h) (hhk : h ≤ k)
     {reqs : List α} {offStates : List (Finset α)}

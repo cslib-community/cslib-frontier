@@ -13,19 +13,20 @@ public import CslibFrontier.Computability.ExternalMemory.Scan
 public import CslibFrontier.Computability.ExternalMemory.BTree
 
 /-!
-# Tests for external-memory (DAM) and ideal-cache models
+# Tests for external-memory and ideal-cache demand-paging models
 
-Kernel-checked boundary witnesses and client instantiations for:
+Kernel-checked boundary witnesses and concrete evaluations for:
 1. `blockOf`, `contiguousBlocks`, and exact aligned vs unaligned linear scan block counts
    (exercising the tight `⌈n / B⌉ + 1` unaligned straddling boundary and `n = 0`).
 2. Cyclic `(k + 1)`-block thrashing separating `lruIOCost P ∅` (`k = 2`), `idealIOCost P ∅`, and
    doubled-memory `lruIOCost P.doubleMem ∅` (`2k = 4`), plus a non-divisible `(M, B) = (5, 3)`
-   witness for the FLPR ideal-cache theorem.
+   witness (`cacheBlocks = 1`, `doubleMem.cacheBlocks = 3`) for the `2×` LRU-vs-ideal-cache
+   replacement competitiveness lemma.
 3. Simultaneous Word-RAM instruction-count (`41` steps), exact sum (`21`), and single-block-cache
    (`M = B = 4`) external-memory I/O (`3 = ⌈6 / 4⌉ + 1`) certification of `Scan.scanProgram`.
-4. External-memory B-tree `lookupR`, `minR`, `maxR`, `rankR`, and sharp `O(log_t N + K / (t - 1))`
-   `rangeR` instantiations on a well-formed minimum-degree `t = 3` B-tree under both single-block
-   and block-aligned word layouts.
+4. Concrete `eval`, `queryTrace`, `rangeVisits`, `IsWF`, `DenotesRanked`, and exact `lruIOCost`
+   evaluations for B-tree `lookupR`, `minR`, `maxR`, `rankR`, and `rangeR` on a well-formed
+   minimum-degree `t = 3` B-tree under both single-block and block-aligned word layouts.
 -/
 
 set_option linter.privateModule false
@@ -72,7 +73,7 @@ example :
     lruIOCost_empty_of_pairwise_le paramsOneBlock h0]
   decide
 
-/-! ### Cyclic thrashing and the FLPR ideal-cache theorem -/
+/-! ### Cyclic thrashing and doubled-memory LRU competitiveness -/
 
 private def cycleReqs : List ℕ := [0, 1, 2, 0, 1, 2]
 
@@ -88,16 +89,13 @@ private theorem validSchedule_cycleOptStates :
 
 /-- On `[0, 1, 2, 0, 1, 2]` with `k = 2` (`M = 8, B = 4`):
 * `lruIOCost (M, B) = 6` (thrashes on every step),
-* `idealIOCost (M, B) ≤ 4` (and `≥ 3` by cold misses),
-* `lruIOCost (2M, B) = 3` (hits all repeated requests, verifying the FLPR `2×` ideal-cache
-  bound). -/
+* `3 ≤ idealIOCost (M, B) ≤ 4` (cold-miss lower bound vs. explicit 4-miss offline schedule),
+* `lruIOCost (2M, B) = 3` (hits all repeated requests, concretely below `2 * 3`). -/
 example :
     lruIOCost paramsTwoBlocks ∅ cycleReqs = 6 ∧
       3 ≤ idealIOCost paramsTwoBlocks ∅ cycleReqs ∧
       idealIOCost paramsTwoBlocks ∅ cycleReqs ≤ 4 ∧
-      lruIOCost paramsTwoBlocks.doubleMem ∅ cycleReqs = 3 ∧
-      lruIOCost paramsTwoBlocks.doubleMem ∅ cycleReqs ≤
-        2 * idealIOCost paramsTwoBlocks ∅ cycleReqs := by
+      lruIOCost paramsTwoBlocks.doubleMem ∅ cycleReqs = 3 := by
   have hlru2 : lruIOCost paramsTwoBlocks ∅ cycleReqs = 6 := by
     rw [lruIOCost_empty]; decide
   have hlo : 3 ≤ idealIOCost paramsTwoBlocks ∅ cycleReqs := by
@@ -107,16 +105,22 @@ example :
     (idealIOCost_le_of_validSchedule validSchedule_cycleOptStates).trans (by decide)
   have hlru4 : lruIOCost paramsTwoBlocks.doubleMem ∅ cycleReqs = 3 := by
     rw [lruIOCost_empty]; decide
-  exact ⟨hlru2, hlo, hhi, hlru4, lruIOCost_doubleMem_empty_le paramsTwoBlocks cycleReqs⟩
+  exact ⟨hlru2, hlo, hhi, hlru4⟩
 
-/-- Non-divisible `(M, B) = (5, 3)` check (`cacheBlocks = 1`, `doubleMem.cacheBlocks = 3`):
-`lruIOCost P.doubleMem ∅` satisfies the FLPR ideal-cache bound without `B ∣ M`. -/
+/-- Non-divisible `(M, B) = (5, 3)` concrete check (`cacheBlocks = 1`,
+`doubleMem.cacheBlocks = 3`): evaluates `lruIOCost = 6` at `(5, 3)`, `lruIOCost = 3` at `(10, 3)`,
+and the cold-miss lower bound `3 ≤ idealIOCost` at `(5, 3)` without assuming `B ∣ M`. -/
 example :
     paramsNonDiv.cacheBlocks = 1 ∧
       paramsNonDiv.doubleMem.cacheBlocks = 3 ∧
-      lruIOCost paramsNonDiv.doubleMem ∅ cycleReqs ≤
-        2 * idealIOCost paramsNonDiv ∅ cycleReqs :=
-  ⟨rfl, rfl, lruIOCost_doubleMem_empty_le paramsNonDiv cycleReqs⟩
+      lruIOCost paramsNonDiv ∅ cycleReqs = 6 ∧
+      lruIOCost paramsNonDiv.doubleMem ∅ cycleReqs = 3 ∧
+      3 ≤ idealIOCost paramsNonDiv ∅ cycleReqs := by
+  refine ⟨rfl, rfl, ?_, ?_, ?_⟩
+  · rw [lruIOCost_empty]; decide
+  · rw [lruIOCost_empty]; decide
+  · exact le_trans (by decide : 3 ≤ cycleReqs.toFinset.card)
+      (card_toFinset_le_idealIOCost_empty paramsNonDiv cycleReqs)
 
 /-! ### Certified Word-RAM linear scan witness -/
 
@@ -200,7 +204,7 @@ example :
     ∑ j ∈ Finset.range 6, (if 8 ≤ 8 + j ∧ 8 + j < 14 then 1 else 0) at hya
   exact hya.trans hsum_val
 
-/-! ### External-memory B-tree witness (`t = 3`, exercising `K / (t - 1) = K / 2`) -/
+/-! ### External-memory B-tree concrete witness (`t = 3`) -/
 
 /-- Well-formed height-2 B-tree of minimum degree `t = 3` holding 10 entries (each non-root child
 has `2` or `3` keys, satisfying `t - 1 = 2 ≤ rest.length ≤ 2 * t - 1 = 5`). -/
@@ -209,8 +213,6 @@ def sampleBTree3 : BTree ℕ String :=
     (.node .leaf [(1, "a", .leaf), (2, "b", .leaf), (3, "c", .leaf)])
     [ (4, "d", .node .leaf [(5, "e", .leaf), (6, "f", .leaf)]),
       (7, "g", .node .leaf [(8, "h", .leaf), (9, "i", .leaf), (10, "j", .leaf)]) ]
-
-private theorem isWF_sampleBTree3 : IsWF 3 sampleBTree3 := by decide
 
 private def btree3RankedStore : RankedStore ℕ String ℕ
   | 0 => ⟨⟨some 1, 3⟩, [⟨4, "d", ⟨some 2, 2⟩⟩, ⟨7, "g", ⟨some 3, 3⟩⟩]⟩
@@ -227,48 +229,44 @@ private theorem denotesRanked_btree3 :
     BTree.toListRest, List.nil_append, List.cons_append, List.length_cons, List.length_nil,
     denotesRankedRest_cons_cons_iff, denotesRankedRest_nil_nil, denotesRanked_none_leaf, and_self]
 
-private theorem denotes_btree3 : Denotes btree3Store (some 0) sampleBTree3 :=
-  denotesRanked_btree3.toDenotes
+/-- Well-formedness (`t = 3`) and store denotation witness for `sampleBTree3`. -/
+example : IsWF 3 sampleBTree3 ∧ DenotesRanked btree3RankedStore (some 0) sampleBTree3 :=
+  ⟨by decide, denotesRanked_btree3⟩
 
-/-- External-memory B-tree query witness for minimum degree `t = 3` with block-aligned 1-block
-nodes (`B = 4`, `addr h = 4 * h`, `words h = 4`): exercises `lookupR`, `minR`, `maxR`, `rankR`,
-and the sharp `K / (t - 1) = K / 2` bound for `rangeR`. -/
+/-- Concrete evaluations for `sampleBTree3` under single-block `oracleBlockTrace` and aligned
+4-word `wordLayoutBlockTrace` (`B = 4`, `addr h = 4 * h`, `words h = 4`): checks exact outputs,
+`queryTrace`, `rangeVisits = 4` (for `K = 8` output keys, strictly tighter than `2 * height + K`),
+and exact single-block-cache `lruIOCost` counts (`2` for point queries, `4` for `rangeR`). -/
 example :
     PFunctor.FreeM.eval btree3Store (lookupR 2 6 (some 0)) = some "f" ∧
       queryTrace btree3Store (lookupR 2 6 (some 0)) = [0, 2] ∧
       lruIOCost paramsOneBlock ∅
-        (oracleBlockTrace btree3Store (fun h => [h]) (lookupR 2 6 (some 0))) ≤
-          Nat.log 3 ((sampleBTree3.size + 1) / 2) + 1 ∧
+        (oracleBlockTrace btree3Store (fun h => [h]) (lookupR 2 6 (some 0))) = 2 ∧
+      PFunctor.FreeM.eval btree3Store (minR 2 (some 0)) = some (1, "a") ∧
       lruIOCost paramsOneBlock ∅
-        (oracleBlockTrace btree3Store (fun h => [h]) (minR 2 (some 0))) ≤
-          Nat.log 3 ((sampleBTree3.size + 1) / 2) + 1 ∧
+        (oracleBlockTrace btree3Store (fun h => [h]) (minR 2 (some 0))) = 2 ∧
+      PFunctor.FreeM.eval btree3Store (maxR 2 (some 0)) = some (10, "j") ∧
       lruIOCost paramsOneBlock ∅
-        (oracleBlockTrace btree3Store (fun h => [h]) (maxR 2 (some 0))) ≤
-          Nat.log 3 ((sampleBTree3.size + 1) / 2) + 1 ∧
+        (oracleBlockTrace btree3Store (fun h => [h]) (maxR 2 (some 0))) = 2 ∧
+      PFunctor.FreeM.eval btree3RankedStore (rankR 2 8 (some 0)) = 7 ∧
       lruIOCost paramsOneBlock ∅
-        (oracleBlockTrace btree3RankedStore (fun h => [h]) (rankR 2 8 (some 0))) ≤
-          Nat.log 3 ((sampleBTree3.size + 1) / 2) + 1 ∧
+        (oracleBlockTrace btree3RankedStore (fun h => [h]) (rankR 2 8 (some 0))) = 2 ∧
+      rangeVisits 2 9 sampleBTree3 = 4 ∧
+      (BTree.range 2 9 sampleBTree3).length = 8 ∧
+      queryTrace btree3Store (rangeR 2 2 9 (some 0)) = [0, 1, 2, 3] ∧
       lruIOCost paramsOneBlock ∅
         (wordLayoutBlockTrace 4 btree3Store (fun h => 4 * h) (fun _ => 4)
-          (rangeR 2 2 9 (some 0))) ≤
-          2 * (Nat.log 3 ((sampleBTree3.size + 1) / 2) + 1) +
-            (BTree.range 2 9 sampleBTree3).length / 2 := by
+          (rangeR 2 2 9 (some 0))) = 4 := by
+  have hd : Denotes btree3Store (some 0) sampleBTree3 := denotesRanked_btree3.toDenotes
   have hf : sampleBTree3.height ≤ 2 := by decide
-  have hc1 : ∀ h : ℕ, ([h] : List ℕ).length ≤ 1 := fun _ => le_rfl
-  refine ⟨by decide, by decide, ?_, ?_, ?_, ?_, ?_⟩
-  · simpa only [Nat.one_mul] using
-      lookupR_lruIOCost_le_log paramsOneBlock ∅ isWF_sampleBTree3 denotes_btree3 hf hc1 6
-  · simpa only [Nat.one_mul] using
-      minR_lruIOCost_le_log paramsOneBlock ∅ isWF_sampleBTree3 denotes_btree3 hf hc1
-  · simpa only [Nat.one_mul] using
-      maxR_lruIOCost_le_log paramsOneBlock ∅ isWF_sampleBTree3 denotes_btree3 hf hc1
-  · simpa only [Nat.one_mul] using
-      rankR_lruIOCost_le_log paramsOneBlock ∅ isWF_sampleBTree3 denotesRanked_btree3 hf hc1 8
-  · have h := rangeR_wordLayout_lruIOCost_empty_le_log (c := 1) paramsOneBlock isWF_sampleBTree3
-      denotes_btree3 hf (addr := fun h => 4 * h) (words := fun _ => 4)
-      (fun h => ⟨h, rfl⟩) (fun _ => by decide) 2 9
-    have hB : paramsOneBlock.blockSize = 4 := rfl
-    rw [hB, Nat.one_mul] at h
-    exact h
+  refine ⟨by decide, by decide, ?_, by decide, ?_, by decide, ?_, by decide, ?_,
+    ?_, ?_, by decide, ?_⟩
+  · rw [lruIOCost_empty]; decide
+  · rw [lruIOCost_empty]; decide
+  · rw [lruIOCost_empty]; decide
+  · rw [lruIOCost_empty]; decide
+  · rw [← countQueries_rangeR_eq hd hf 2 9]; decide
+  · rw [← eval_rangeR hd hf 2 9]; decide
+  · rw [lruIOCost_empty]; decide
 
 end CslibFrontierTests.ExternalMemory

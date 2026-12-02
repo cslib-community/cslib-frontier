@@ -36,10 +36,9 @@ contiguous array `mem[base], mem[base + 1], …, mem[base + len - 1]`, and certi
 
 ## Main definitions
 
-* `Cslib.ExternalMemory.Scan.Reg`: named register layout (`base`, `len`, `idx`, `addr`, `val`,
-  `acc`, `one`) over `Fin 7`.
-* `Cslib.ExternalMemory.Scan.scanBody`, `scanProgram`: fixed standard-basis Word-RAM linear array
-  summing scan.
+* `Cslib.ExternalMemory.Scan.scanBody`, `Cslib.ExternalMemory.Scan.scanProgram`: fixed
+  7-register standard-basis Word-RAM linear array summing scan (with register indices in
+  `Cslib.ExternalMemory.Scan.Reg`).
 * `Cslib.ExternalMemory.Scan.scanTrace`: exact read-probe transcript emitted by `scanProgram`.
 
 ## Main results
@@ -53,9 +52,9 @@ contiguous array `mem[base], mem[base + 1], …, mem[base + len - 1]`, and certi
 ## References
 
 * [A. Aggarwal and J. S. Vitter, *The Input/Output Complexity of Sorting and Related
-  Problems*][AggarwalVitter1988]
+  Problems*][AggarwalVitter1988], Sections 1–2, pp. 1116–1117.
 * [M. Frigo, C. E. Leiserson, H. Prokop, and S. Ramachandran, *Cache-Oblivious
-  Algorithms*][FrigoLeisersonProkopRamachandran1999]
+  Algorithms*][FrigoLeisersonProkopRamachandran1999], Section 1 ("Introduction"), Figure 1.
 -/
 
 public section
@@ -219,9 +218,7 @@ theorem scanProgram_traceExec {w : ℕ} (x : Data 7)
   have htr : [] ++ ([] ++ ([] ++ ((List.range (x.regs len - x₃.regs idx)).flatMap
       fun d => trAt (x₃.regs idx + d)))) = scanTrace x.mem (x.regs base) (x.regs len) := by
     simp only [hidx0, Nat.sub_zero, Nat.zero_add, List.nil_append, trAt, scanTrace]
-    induction (List.range (x.regs len)) with
-    | nil => rfl
-    | cons j js ih => simp only [List.flatMap_cons, List.singleton_append, List.map_cons, ih]
+    rw [← List.flatMap_singleton' (l := List.map _ _), List.flatMap_map]
   rw [htime, htr] at hfull
   exact hfull
 

@@ -22,15 +22,20 @@ external-memory and ideal-cache models of `CslibFrontier.Computability.ExternalM
 1. **Query transcripts (`queryTrace`):** every `PFunctor.FreeM` computation `prog` evaluated
    against a stateless oracle `s` emits an exact sequence `queryTrace s prog` of queried handles
    whose length equals `PFunctor.FreeM.countQueries s prog`.
-2. **Block-layout and word-layout traces (`oracleBlockTrace`, `wordLayoutBlockTrace`):**
-   * Under an explicit block layout `layout : H → List ℕ` where each node handle occupies at most
-     `c` blocks (`∀ h, (layout h).length ≤ c`), both `idealIOCost` and `lruIOCost` are at most
-     `c * countQueries s prog` for every `(M, B)` configuration and valid initial cache `s₀`.
-   * Under a word-level contiguous node placement `addr words : H → ℕ` reading `[addr h, addr h +
-     words h)` per queried node: if each node occupies at most `c * B` words (`words h ≤ c * B`),
-     then from an empty cache `∅` (for any `M ≥ B`), both `idealIOCost` and `lruIOCost` are at most
-     `c * countQueries s prog` when nodes are block-aligned (`B ∣ addr h`), and at most
-     `(c + 1) * countQueries s prog` in general.
+2. **Abstract caller-supplied block-layout and word-layout traces (`oracleBlockTrace`,
+   `wordLayoutBlockTrace`):**
+   * Given any caller-supplied block layout `layout : H → List ℕ` where each node handle is
+     assigned at most `c` blocks (`∀ h, (layout h).length ≤ c`), `lruIOCost` (and hence
+     `idealIOCost` via `idealIOCost_le_lruIOCost`) is at most `c * countQueries s prog` for every
+     `(M, B)` configuration and initial cache `s₀`.
+   * Given any caller-supplied contiguous word placement `addr words : H → ℕ` reading
+     `[addr h, addr h + words h)` per queried node with abstract per-node word-size bound
+     `words h ≤ c * B`, empty-cache `lruIOCost` (and hence `idealIOCost`) for any `M ≥ B` is at
+     most `c * countQueries s prog` when nodes are block-aligned (`B ∣ addr h`), and at most
+     `(c + 1) * countQueries s prog` in general. Note that `layout`, `addr`, and `words` are
+     abstract caller-supplied parameters rather than derived from a concrete Word-RAM serialization
+     of `NodeView` (in particular, the parametric theorems admit degenerate choices such as
+     `layout := fun _ => []` or `words := fun _ => 0`).
 3. **Classic B-tree external-memory I/O bounds:** instantiating the bridge with
    `BTree.NodeAccess.Query` and `BTree.NodeAccess.Range` on any well-formed `BTree.IsWF t tr`
    (`2 ≤ t`) yields:
@@ -44,17 +49,16 @@ external-memory and ideal-cache models of `CslibFrontier.Computability.ExternalM
 
 * `Cslib.ExternalMemory.queryTrace`: exact sequence of handles queried by a `PFunctor.FreeM`
   computation against an oracle.
-* `Cslib.ExternalMemory.oracleBlockTrace`: block-request trace induced by a per-handle block list
-  layout `layout : H → List ℕ`.
-* `Cslib.ExternalMemory.wordLayoutBlockTrace`: block-request trace induced by a contiguous
-  word-address node layout `addr words : H → ℕ`.
+* `Cslib.ExternalMemory.oracleBlockTrace`: block-request trace induced by a caller-supplied
+  per-handle block list layout `layout : H → List ℕ`.
+* `Cslib.ExternalMemory.wordLayoutBlockTrace`: block-request trace induced by a caller-supplied
+  contiguous word-address node placement `addr words : H → ℕ`.
 
 ## Main results
 
 * `Cslib.ExternalMemory.length_queryTrace`: `(queryTrace oracle p).length = countQueries oracle p`.
-* `Cslib.ExternalMemory.lruIOCost_oracleBlockTrace_le`,
-  `Cslib.ExternalMemory.idealIOCost_oracleBlockTrace_le`: `≤ c * countQueries` I/O bounds for
-  `c`-block node layouts.
+* `Cslib.ExternalMemory.lruIOCost_oracleBlockTrace_le`: `≤ c * countQueries` LRU I/O bound for
+  caller-supplied `c`-block node layouts.
 * `Cslib.ExternalMemory.lruIOCost_wordLayoutBlockTrace_empty_le_of_dvd`,
   `Cslib.ExternalMemory.lruIOCost_wordLayoutBlockTrace_empty_le`: word-level contiguous node
   placement I/O bounds (aligned `c * countQueries`, unaligned `(c + 1) * countQueries`).
@@ -69,7 +73,7 @@ external-memory and ideal-cache models of `CslibFrontier.Computability.ExternalM
 ## References
 
 * [A. Aggarwal and J. S. Vitter, *The Input/Output Complexity of Sorting and Related
-  Problems*][AggarwalVitter1988]
+  Problems*][AggarwalVitter1988], Sections 1–2, pp. 1116–1117.
 * [R. Bayer and E. McCreight, *Organization and Maintenance of Large Ordered
   Indexes*][BayerMcCreight1972]
 * [T. H. Cormen, C. E. Leiserson, R. L. Rivest, and C. Stein, *Introduction to Algorithms*,
@@ -138,13 +142,15 @@ by `oracle`. -/
 /-! ### Block-layout and word-layout external-memory bridges -/
 
 /-- Block-request sequence induced by running a node-access oracle program `prog` against `s`,
-when reading handle `h : H` accesses the blocks in `layout h`. -/
+when reading handle `h : H` accesses the blocks in the caller-supplied list `layout h`. -/
 @[expose] def oracleBlockTrace {H V γ : Type} (s : H → V) (layout : H → List ℕ)
     (prog : (PFunctor.mk H fun _ => V).FreeM γ) : List ℕ :=
   (queryTrace s prog).flatMap layout
 
-/-- Block-request sequence induced by a contiguous word-level placement of nodes: reading handle
-`h : H` scans the `words h` consecutive words starting at word address `addr h`. -/
+/-- Block-request sequence induced by a caller-supplied contiguous word-level placement of nodes:
+reading handle `h : H` scans the `words h` consecutive words starting at word address `addr h`.
+Note that `addr` and `words` are abstract caller-supplied functions rather than derived from a
+concrete Word-RAM serialization of `NodeView`. -/
 @[expose] def wordLayoutBlockTrace {H V γ : Type} (blockSize : ℕ) (s : H → V)
     (addr words : H → ℕ) (prog : (PFunctor.mk H fun _ => V).FreeM γ) : List ℕ :=
   oracleBlockTrace s (fun h => contiguousBlocks blockSize (addr h) (words h)) prog
@@ -160,7 +166,7 @@ private theorem length_flatMap_le_mul {α β : Type*} (xs : List α) (f : α →
     have h2 := ih fun y hy => hf y (List.mem_cons_of_mem x hy)
     omega
 
-/-- If every node handle occupies at most `c` blocks (`(layout h).length ≤ c`), then `lruIOCost`
+/-- If every node handle is assigned at most `c` blocks (`(layout h).length ≤ c`), then `lruIOCost`
 on `oracleBlockTrace` is at most `c * countQueries s prog`. -/
 theorem lruIOCost_oracleBlockTrace_le {H V γ : Type} (P : Params) (s₀ : Finset ℕ) (s : H → V)
     (layout : H → List ℕ) {c : ℕ} (hc : ∀ h, (layout h).length ≤ c)
@@ -169,14 +175,6 @@ theorem lruIOCost_oracleBlockTrace_le {H V γ : Type} (P : Params) (s₀ : Finse
   refine (lruIOCost_le_length P s₀ _).trans ?_
   rw [← length_queryTrace s prog]
   exact length_flatMap_le_mul _ layout fun h _ => hc h
-
-/-- If every node handle occupies at most `c` blocks, then `idealIOCost` on `oracleBlockTrace` is
-at most `c * countQueries s prog`. -/
-theorem idealIOCost_oracleBlockTrace_le {H V γ : Type} (P : Params) {s₀ : Finset ℕ}
-    (hs₀ : ValidCache P.cacheBlocks s₀) (s : H → V) (layout : H → List ℕ) {c : ℕ}
-    (hc : ∀ h, (layout h).length ≤ c) (prog : (PFunctor.mk H fun _ => V).FreeM γ) :
-    idealIOCost P s₀ (oracleBlockTrace s layout prog) ≤ c * countQueries s prog :=
-  (idealIOCost_le_lruIOCost P hs₀ _).trans (lruIOCost_oracleBlockTrace_le P s₀ s layout hc prog)
 
 private theorem sum_map_le_mul_length {α : Type*} (xs : List α) (f : α → ℕ) {c : ℕ}
     (hf : ∀ x ∈ xs, f x ≤ c) :
@@ -243,9 +241,10 @@ section BTreeClients
 variable {α β H : Type} [LinearOrder α]
 
 /-- **External-memory B-tree lookup (`O(log_t N)` I/Os):** on a well-formed B-tree of minimum degree
-`t` laid out with at most `c` blocks per node, `lookupR` evaluates to `BTree.lookup` while
-incurring at most `c * (Nat.log t ((tr.size + 1) / 2) + 1)` block transfers under LRU (and hence
-also under the ideal cache). -/
+`t` with a caller-supplied layout of at most `c` blocks per node, `lookupR` incurs at most
+`c * (Nat.log t ((tr.size + 1) / 2) + 1)` block transfers under LRU (and hence also under the ideal
+cache via `idealIOCost_le_lruIOCost`); see `BTree.NodeAccess.eval_lookupR` for evaluation
+correctness. -/
 theorem lookupR_lruIOCost_le_log (P : Params) (s₀ : Finset ℕ) {t fuel c : ℕ}
     {s : Store α β H} {layout : H → List ℕ} {root : Option H} {tr : BTree α β}
     (hwf : BTree.IsWF t tr) (hd : Denotes s root tr) (hf : tr.height ≤ fuel)
@@ -299,8 +298,9 @@ theorem rangeR_lruIOCost_le_log (P : Params) (s₀ : Finset ℕ) {t fuel c : ℕ
     (Nat.mul_le_mul_left c (countQueries_rangeR_div_le_log hwf hd hf lo hi))
 
 /-- **Word-level aligned external-memory B-tree range query (`O(log_t N + K / t)` I/Os):**
-when each B-tree node is placed at a `B`-aligned word address and occupies at most `c * B` words,
-scanning every word of each visited node incurs at most
+given caller-supplied `B`-aligned node addresses (`P.blockSize ∣ addr h`) and abstract per-node
+word-size bounds `words h ≤ c * B` (not derived from a concrete Word-RAM serialization of
+`NodeView`), scanning `[addr h, addr h + words h)` per visited node incurs at most
 `c * (2 * (Nat.log t ((tr.size + 1) / 2) + 1) + (BTree.range lo hi tr).length / (t - 1))` I/Os
 under LRU (and hence under the ideal cache) for every `M ≥ B`. -/
 theorem rangeR_wordLayout_lruIOCost_empty_le_log (P : Params) {t fuel c : ℕ}

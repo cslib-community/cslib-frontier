@@ -8,26 +8,24 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.ExternalMemory.IdealCache
+public import CslibFrontier.Computability.ExternalMemory.Defs
 public import CslibFrontier.Computability.WordRAM.Trace
 
 /-!
-# Connecting Word-RAM memory transcripts to the external-memory and ideal-cache models
+# Connecting Word-RAM memory transcripts to the external-memory demand-paging model
 
 Every structured word-RAM execution `Cslib.WordRAM.TraceExec w c x y n ts` simultaneously records
 the exact instruction count `n` (via `TraceExec.exec`, matching compiled flat-program execution)
 and the exact sequence of memory probes `ts : List WordRAM.Probe` (`Probe.read` / `Probe.write`).
 
-This module interprets `ts` in the `(M, B)` external-memory and ideal-cache models of
-`CslibFrontier.Computability.ExternalMemory.Defs` and `IdealCache`:
+This module interprets `ts` in the two-level `(M, B)` fixed-block demand-paging miss-count model of
+`CslibFrontier.Computability.ExternalMemory.Defs` (both reads and writes map to block accesses
+`addr / B`, charging `1` per cache miss and `0` per hit without separate dirty write-back charges):
 
 * `probeAddr` extracts the accessed word address of a read or write probe.
 * `traceBlocks B ts` maps each memory probe in `ts` to its block index `addr / B`.
-* Every `TraceExec` simultaneously bounds external-memory I/Os by instruction count
-  (`idealIOCost_traceBlocks_le_steps`, `lruIOCost_traceBlocks_le_steps`), composes subadditively
-  across sequential traces (`idealIOCost_traceBlocks_append_le`), and obeys the
-  Frigo–Leiserson–Prokop–Ramachandran `2×` ideal-cache bound
-  (`lruIOCost_doubleMem_traceBlocks_empty_le`).
+* Every `TraceExec` bounds external-memory miss counts by its Word-RAM instruction count
+  (`idealIOCost_traceBlocks_le_steps`, `lruIOCost_traceBlocks_le_steps`).
 * `traceExec_loop_count` provides a reusable counting-loop rule for `TraceExec` tracking exact
   instruction counts and exact concatenated memory transcripts across iterations.
 
@@ -40,21 +38,17 @@ This module interprets `ts` in the `(M, B)` external-memory and ideal-cache mode
 ## Main results
 
 * `Cslib.ExternalMemory.idealIOCost_traceBlocks_le_steps`,
-  `Cslib.ExternalMemory.lruIOCost_traceBlocks_le_steps`: external-memory I/Os of a `TraceExec` run
-  never exceed its Word-RAM instruction count.
-* `Cslib.ExternalMemory.idealIOCost_traceBlocks_append_le`: subadditive I/O composition across
-  concatenated transcripts.
-* `Cslib.ExternalMemory.lruIOCost_doubleMem_traceBlocks_empty_le`: FLPR ideal-cache bound on any
-  Word-RAM memory transcript.
+  `Cslib.ExternalMemory.lruIOCost_traceBlocks_le_steps`: external-memory miss counts of a
+  `TraceExec` run never exceed its Word-RAM instruction count.
 * `Cslib.ExternalMemory.traceExec_loop_count`: exact-time and exact-transcript counting-loop rule
   for `WordRAM.TraceExec`.
 
 ## References
 
 * [A. Aggarwal and J. S. Vitter, *The Input/Output Complexity of Sorting and Related
-  Problems*][AggarwalVitter1988]
+  Problems*][AggarwalVitter1988], Sections 1–2, pp. 1116–1117.
 * [M. Frigo, C. E. Leiserson, H. Prokop, and S. Ramachandran, *Cache-Oblivious
-  Algorithms*][FrigoLeisersonProkopRamachandran1999]
+  Algorithms*][FrigoLeisersonProkopRamachandran1999], Section 1 ("Introduction"), Figure 1.
 -/
 
 public section
@@ -102,23 +96,6 @@ theorem lruIOCost_traceBlocks_le_steps {B : Basis} {r w n : ℕ} {c : Code B r} 
     {ts : List Probe} (h : TraceExec w c x y n ts) (P : Params) (s₀ : Finset ℕ) :
     lruIOCost P s₀ (traceBlocks P.blockSize ts) ≤ n :=
   (lruIOCost_le_length P s₀ _).trans ((length_traceBlocks P.blockSize ts).le.trans h.length_le)
-
-/-- Sequential Word-RAM transcripts compose subadditively in the ideal-cache model. -/
-theorem idealIOCost_traceBlocks_append_le (P : Params) {s₀ : Finset ℕ}
-    (hs₀ : ValidCache P.cacheBlocks s₀) (ts us : List Probe) :
-    idealIOCost P s₀ (traceBlocks P.blockSize (ts ++ us)) ≤
-      idealIOCost P s₀ (traceBlocks P.blockSize ts) +
-        idealIOCost P ∅ (traceBlocks P.blockSize us) := by
-  rw [traceBlocks_append]
-  exact idealIOCost_append_le P hs₀ _ _
-
-/-- Frigo–Leiserson–Prokop–Ramachandran ideal-cache bound applied to any Word-RAM memory
-transcript: LRU with doubled fast memory `(2 * M, B)` incurs at most twice the ideal-cache I/Os
-at `(M, B)`. -/
-theorem lruIOCost_doubleMem_traceBlocks_empty_le (P : Params) (ts : List Probe) :
-    lruIOCost P.doubleMem ∅ (traceBlocks P.blockSize ts) ≤
-      2 * idealIOCost P ∅ (traceBlocks P.blockSize ts) :=
-  lruIOCost_doubleMem_empty_le P (traceBlocks P.blockSize ts)
 
 /-! ### Exact-transcript counting-loop rule for `WordRAM.TraceExec` -/
 

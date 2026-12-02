@@ -344,19 +344,17 @@ private theorem rangeVisits_mul_le_of_occupied {lo hi : α} {tr : BTree α β}
     have e₂ := Nat.mul_le_mul_left (t - 1)
       (BTree.height_node_le_height_node_cons (first := first) (k := k) (v := v) (c := c)
         (rest := rest))
+    have hmul : ∀ b, (t - 1) * (2 * b) = 2 * ((t - 1) * b) := fun b => by
+      rw [Nat.mul_left_comm]
     have e2₁ : (t - 1) * (2 * first.height) + 2 * (t - 1) ≤
         (t - 1) * (2 * (BTree.node first ((k, v, c) :: rest)).height) := by
       have := Nat.mul_le_mul_left 2 e₁
       rw [Nat.mul_add, Nat.mul_one] at this
-      have hmul : ∀ b, (t - 1) * (2 * b) = 2 * ((t - 1) * b) := fun b => by
-        rw [Nat.mul_left_comm]
       rw [hmul first.height, hmul _]
       omega
     have e2₂ : (t - 1) * (2 * (BTree.node c rest).height) ≤
         (t - 1) * (2 * (BTree.node first ((k, v, c) :: rest)).height) := by
       have := Nat.mul_le_mul_left 2 e₂
-      have hmul : ∀ b, (t - 1) * (2 * b) = 2 * ((t - 1) * b) := fun b => by
-        rw [Nat.mul_left_comm]
       rw [hmul, hmul]
       exact this
     rw [rangeVisits_node_cons, BTree.length_range_node_cons lo hi]
