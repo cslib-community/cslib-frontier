@@ -88,7 +88,9 @@ open Cslib.Probability.OptimalStopping
 open Cslib.Probability.PMF
 open scoped ENNReal
 
-local instance instNonemptyPermCard (α : Type*) [Fintype α] :
+/-- Every finite type admits an arrival order `Fin (Fintype.card α) ≃ α`. Scoped because both
+`Nonempty` and `Equiv` are core/Mathlib declarations. -/
+scoped instance instNonemptyPermCard (α : Type*) [Fintype α] :
     Nonempty (Fin (Fintype.card α) ≃ α) :=
   ⟨(Fintype.equivFin α).symm⟩
 
@@ -1010,20 +1012,20 @@ theorem sum_le_mul_expectedThresholdPrice (M : Matroid α)
         by_cases hx1S : x1 ∈ sampleSet σ s
         · simp only [Finset.filter_singleton, hx1S, not_true_eq_false, ↓reduceIte,
             Finset.card_empty, Nat.zero_le]
-        have hSmax : sampleMax w (sampleSet σ ((Fintype.card α + 1) / 2)) = w x2 :=
+        have hSmax : sampleMax w (sampleSet σ s) = w x2 :=
           le_antisymm (sampleMax_le ⟨x2, hx2S⟩ fun y hy => hx2_max y
             (Finset.mem_erase.mpr ⟨fun h => hx1S (h ▸ hy), Finset.mem_univ y⟩))
             (le_sampleMax_of_mem hx2S)
         refine card_le_card_thresholdPriceRun_filter M w σ 0
           ((hnl x1).subset (by simp)) (fun t ht => ?_) fun y hy => ?_
         · obtain ⟨rfl, htS⟩ : t = x1 ∧ t ∉ sampleSet σ s := by simpa using ht
-          exact ⟨htS, hv1_pos, by simpa [hSmax] using hx1_max x2⟩
+          exact ⟨htS, hv1_pos, by simpa using hSmax ▸ hx1_max x2⟩
         · obtain ⟨hy_post, hy_pos, hy_tau⟩ := thresholdPriceRun_subset_post M w σ 0 hy
           have hy_eq : y = x1 := by_contra fun hy1 =>
             (mem_postSampleList_iff_notMem_sampleSet σ s x2).mp (by
               have hy2 : y = x2 := by_contra fun hy2 => hy_pos.ne' (hwb y x2 hy2 (le_antisymm
                 (hx2_max y (Finset.mem_erase.mpr ⟨hy1, Finset.mem_univ _⟩))
-                (by simpa [hSmax] using hy_tau)))
+                (hSmax ▸ by simpa using hy_tau)))
               rwa [← hy2]) hx2S
           have hvi : v i = w x1 := by simp [v, hi0, hxsTop_cons]
           rw [hy_eq, hvi]; linarith
