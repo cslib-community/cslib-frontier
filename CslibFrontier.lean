@@ -1090,6 +1090,7 @@ public import CslibFrontier.Probability.UniformEmbedding
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.ModularArithmetic
 public import CslibFrontier.Crypto.Computational.LinearSigmaProtocol
+public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedChooseCode
 public import CslibFrontier.Foundations.NumberTheory.DyadicResidues
 public import CslibFrontier.Crypto.Computational.RainbowTable
 public import CslibFrontier.Foundations.Data.Finset.SubsetSum
