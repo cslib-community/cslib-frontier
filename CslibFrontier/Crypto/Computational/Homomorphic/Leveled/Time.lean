@@ -561,9 +561,10 @@ private theorem spliceBits_time_bound
     simp only [List.length_replicate]
     nlinarith
 
--- Only the context and the primitive-encryption region enter this traversal. In a supported
--- active branch their size is controlled independently of the adversary's saved state/tapes.
-private theorem spliceKeys_time_bound
+/-- The native active splice retains the callback clocks on the keys of its surrounding links,
+the supplied challenge and all participating ciphertexts. Its preparation polynomial only
+examines the primitive splice input, allowing the caller to hold the adversary tape separately. -/
+public theorem exists_spliceEncryptedKeyLinkCoins_time_bound
     {α : Type} {input : α ↪ List Bool} {n width capacity cut : α → ℕ}
     {before after : α → List (List Bool × List Bool)}
     {predecessor next : α → List Bool × List Bool} {challenge tape : α → List Bool}
