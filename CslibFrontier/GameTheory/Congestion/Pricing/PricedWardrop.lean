@@ -973,7 +973,7 @@ theorem exists_pos_step_sub_eq {f : ℝ → ℝ} (hzero : f 0 = 0) (hmono : Mono
 /-- Left-difference quotient inequality: if `g` has derivative `g'` at `x` and
 `((g x - g (x - δ)) / δ) * (x - δ) ≤ B` holds for arbitrarily small `δ > 0`, then
 `x * g' ≤ B`. -/
-theorem mul_deriv_le_of_frequently {g : ℝ → ℝ} {x g' B : ℝ} (hd : HasDerivAt g g' x)
+private theorem mul_deriv_le_of_frequently {g : ℝ → ℝ} {x g' B : ℝ} (hd : HasDerivAt g g' x)
     (hstep : ∃ᶠ δ in 𝓝[>] 0, ((g x - g (x - δ)) / δ) * (x - δ) ≤ B) :
     x * g' ≤ B := by
   have hslope : Tendsto (fun δ => (g x - g (x - δ)) / δ) (𝓝[>] 0) (𝓝 g') :=
@@ -997,7 +997,6 @@ theorem mul_deriv_le_of_forall_pos_sub {g : ℝ → ℝ} {x g' B : ℝ} (_hx : 0
     let ⟨δ, hδ0, hδη, _, hle⟩ := hstep η hη
     ⟨δ, ⟨hδ0, hδη⟩, hle⟩
 
-
 /-- Right-difference quotient inequality: if `g` has derivative `g'` at `x ≥ 0` and for every
 `ε > 0` and `η > 0` there is `0 < δ < η` satisfying
 `B ≤ ((g (x + δ) - g x) / δ) * (x + δ) + (C + ε)`, then `B ≤ x * g' + C`. -/
@@ -1017,7 +1016,6 @@ theorem le_mul_deriv_add_of_forall_pos_add {g : ℝ → ℝ} {x g' B C : ℝ}
     hsub ⟨hδ0, hδη⟩
   rw [smul_eq_mul, inv_mul_eq_div] at hlt_δ
   linarith
-
 
 /-- Finitely many strict lower bounds `c < a q` (for `q` with `P q`), together with `c < R`, leave
 a common positive margin `ε`. -/
@@ -1043,7 +1041,7 @@ private theorem exists_pos_margin {ι : Type*} [Finite ι] {P : ι → Prop} {a 
 links, and leaves each competitor at a nonnegative flow whose effective cost is at least a new level
 `c ∈ [cStar, R]`, with equality where the competitor is active. Pricing `i` at
 `c - latency i (x i - Δ)` and raising every other owned price by `c - cStar` makes `x'` a priced
-Wardrop flow, so a best response bounds the new revenue from `i` by the old portfolio profit. -/
+Wardrop flow, so a best response bounds the new revenue from `i` by its old revenue `p i * x i`. -/
 private theorem revenue_le_of_shift {Link : Type*} [Fintype Link] {d R : ℝ}
     {latency : Link → ℝ → ℝ} {p x : Link → ℝ} (own : Link → Prop) [DecidablePred own] {i : Link}
     (hown_i : own i) (hp : ∀ k, 0 ≤ p k) (hw : IsPricedWardrop d R latency p x) (hxi : 0 < x i)
@@ -1092,7 +1090,6 @@ private theorem revenue_le_of_shift {Link : Type*} [Fintype Link] {d R : ℝ}
       nlinarith [mul_nonneg (sub_nonneg.2 hc) (hw.1.1 m)]
   have hi : p' i * x' i = (c - latency i (x i - Δ)) * (x i - Δ) := by simp [p', hx'i]
   linarith
-
 
 /-- **General downward-flow markup bound** shared across parallel and parallel-serial oligopolies:
 if a portfolio `own : Link → Prop` owns link `i` (`own i`) and cannot increase its portfolio profit
