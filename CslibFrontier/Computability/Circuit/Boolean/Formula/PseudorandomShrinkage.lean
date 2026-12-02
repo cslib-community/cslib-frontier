@@ -27,7 +27,6 @@ This is the block-decomposition strategy of [HiraharaSanthanam2017, Section 4.1]
 
 ## Main definitions
 
-* `Cslib.Circuits.Formula.lastCofactor` substitutes a constant for the last input.
 * `Cslib.Circuits.Boolean.BlockTree` is a tree of bounded-leaf blocks joined by unary
   substitutions and binary gates.
 
@@ -52,105 +51,28 @@ namespace Formula
 
 variable {n : ℕ}
 
-/-- The leaf count of an `(n + 1)`-variable formula on all coordinates except the designated
-extra coordinate `Fin.last n`. -/
-def origLeafSize (F : Formula signature (n + 1)) : ℕ :=
-  F.leafSizeIn (Finset.univ.erase (Fin.last n))
-
-@[simp] private theorem origLeafSize_input_last :
-    (input (Fin.last n) : Formula signature (n + 1)).origLeafSize = 0 := by
-  simp [origLeafSize]
-
-@[simp] private theorem origLeafSize_input_castSucc (i : Fin n) :
-    (input i.castSucc : Formula signature (n + 1)).origLeafSize = 1 := by
-  simp [origLeafSize, Fin.castSucc_ne_last]
-
-@[simp] private theorem origLeafSize_const (c : Bool) :
-    (const c : Formula signature (n + 1)).origLeafSize = 0 := by
-  simp [origLeafSize]
-
-@[simp] private theorem origLeafSize_not (F : Formula signature (n + 1)) :
-    F.not.origLeafSize = F.origLeafSize := by
-  simp [origLeafSize]
-
-@[simp] private theorem origLeafSize_and (F G : Formula signature (n + 1)) :
-    (F.and G).origLeafSize = F.origLeafSize + G.origLeafSize := by
-  simp [origLeafSize]
-
-@[simp] private theorem origLeafSize_or (F G : Formula signature (n + 1)) :
-    (F.or G).origLeafSize = F.origLeafSize + G.origLeafSize := by
-  simp [origLeafSize]
-
-private theorem origLeafSize_add_star (F : Formula signature (n + 1)) :
-    F.origLeafSize + F.leafSizeIn {Fin.last n} = F.leafSize := by
-  have hCompl : ({Fin.last n} : Finset (Fin (n + 1)))ᶜ = Finset.univ.erase (Fin.last n) := by
-    ext i; simp [Finset.mem_erase]
-  have h := F.leafSizeIn_add_leafSizeIn_compl {Fin.last n}
-  rw [hCompl, Nat.add_comm] at h
-  exact h
-
-/-- Lift an `N`-variable formula into `N + 1` variables without mentioning `Fin.last N`. -/
-private def liftNoStar (G : Formula signature n) : Formula signature (n + 1) :=
-  G.bind (fun i => input i.castSucc)
-
-@[simp] private theorem eval_liftNoStar (G : Formula signature n) (x : BitString (n + 1)) :
-    (liftNoStar G).eval interpretation x = G.eval interpretation (Fin.init x) := by
-  simp only [liftNoStar, eval_bind, eval_input]
-  rfl
-
-@[simp] private theorem leafSize_liftNoStar (G : Formula signature n) :
-    (liftNoStar G).leafSize = G.leafSize := by
+@[simp] private theorem leafSizeIn_last_lift (G : Formula signature n) :
+    G.lift.leafSizeIn {Fin.last n} = 0 := by
   induction G with
-  | input i => simp [liftNoStar]
+  | input i => simp [lift, rename, Fin.castSucc_ne_last]
   | gate op args ih =>
-    simp only [liftNoStar, gate_bind, leafSize_gate]
-    exact Finset.sum_congr rfl fun j _ => ih j
-
-@[simp] private theorem leafSizeIn_star_liftNoStar (G : Formula signature n) :
-    (liftNoStar G).leafSizeIn {Fin.last n} = 0 := by
-  induction G with
-  | input i => simp [liftNoStar, Fin.castSucc_ne_last]
-  | gate op args ih =>
-    simp only [liftNoStar, gate_bind, leafSizeIn_gate]
+    simp only [lift, rename, gate_bind, leafSizeIn_gate] at ih ⊢
     exact Finset.sum_eq_zero fun j _ => ih j
 
-@[simp] private theorem origLeafSize_liftNoStar (G : Formula signature n) :
-    (liftNoStar G).origLeafSize = G.leafSize := by
-  have h := (liftNoStar G).origLeafSize_add_star
-  rw [leafSizeIn_star_liftNoStar, leafSize_liftNoStar] at h
-  omega
+@[simp] private theorem leafSizeIn_compl_lift (G : Formula signature n) :
+    G.lift.leafSizeIn ({Fin.last n}ᶜ) = G.leafSize := by
+  have h := G.lift.leafSizeIn_add_leafSizeIn_compl {Fin.last n}
+  rw [leafSizeIn_last_lift, leafSize_lift, zero_add] at h
+  exact h
 
-private theorem leafSize_bind_snoc (F : Formula signature (n + 1)) (H : Formula signature n) :
-    (F.bind (Fin.snoc (α := fun _ => Formula signature n) (fun i => input i) H)).leafSize =
-      F.origLeafSize + F.leafSizeIn {Fin.last n} * H.leafSize := by
+/-- Substituting a constant for the last input leaves only the remaining input leaves. -/
+@[simp] theorem leafSize_substLast_const (F : Formula signature (n + 1)) (b : Bool) :
+    (F.substLast (const b)).leafSize = F.leafSizeIn ({Fin.last n}ᶜ) := by
   induction F with
   | input i =>
-    refine Fin.lastCases ?_ ?_ i
-    · simp [origLeafSize]
-    · intro j
-      simp [origLeafSize, Fin.castSucc_ne_last]
+    refine Fin.lastCases ?_ ?_ i <;> simp [Fin.castSucc_ne_last]
   | gate op args ih =>
-    simp only [gate_bind, leafSize_gate, origLeafSize, leafSizeIn_gate]
-    rw [Finset.sum_congr rfl fun j _ => ih j, Finset.sum_add_distrib, Finset.sum_mul]
-    rfl
-
-/-- The cofactor obtained by substituting the constant `b` for the last input. -/
-def lastCofactor (F : Formula signature (n + 1)) (b : Bool) : Formula signature n :=
-  F.bind (Fin.snoc (α := fun _ => Formula signature n) (fun i => input i) (const b))
-
-@[simp] theorem eval_lastCofactor (F : Formula signature (n + 1)) (b : Bool) (x : BitString n) :
-    (F.lastCofactor b).eval interpretation x = F.eval interpretation (Fin.snoc x b) := by
-  rw [lastCofactor, eval_bind]
-  congr 1
-  funext i
-  refine Fin.lastCases ?_ ?_ i
-  · simp
-  · intro j
-    simp
-
-@[simp] theorem leafSize_lastCofactor (F : Formula signature (n + 1)) (b : Bool) :
-    (F.lastCofactor b).leafSize = F.origLeafSize := by
-  rw [lastCofactor, leafSize_bind_snoc, leafSize_const, Nat.mul_zero, Nat.add_zero]
+    simp only [gate_substLast, leafSize_gate, leafSizeIn_gate, ih]
 
 private def LastUnate (f : BooleanFunction (n + 1)) : Prop :=
   (∀ x, f (Fin.snoc x false) ≤ f (Fin.snoc x true)) ∨
@@ -240,7 +162,7 @@ variable {N : ℕ}
 /-- Total original input leaves across all blocks of a `BlockTree`. -/
 @[expose] def origLeaves : BlockTree N → ℕ
   | leaf C => C.leafSize
-  | unary C t => C.origLeafSize + t.origLeaves
+  | unary C t => C.leafSizeIn ({Fin.last N}ᶜ) + t.origLeaves
   | binary _ t₁ t₂ => t₁.origLeaves + t₂.origLeaves
 
 /-- Number of blocks (both `leaf` and `unary`) in a `BlockTree`. -/
@@ -252,7 +174,7 @@ variable {N : ℕ}
 /-- Validity of a `BlockTree` with block leaf cap `B`. -/
 @[expose] def IsValid (B : ℕ) : BlockTree N → Prop
   | leaf C => C.leafSize ≤ B
-  | unary C t => C.leafSizeIn {Fin.last N} ≤ 1 ∧ C.origLeafSize ≤ B ∧ t.IsValid B
+  | unary C t => C.leafSizeIn {Fin.last N} ≤ 1 ∧ C.leafSizeIn ({Fin.last N}ᶜ) ≤ B ∧ t.IsValid B
   | binary _ t₁ t₂ => t₁.IsValid B ∧ t₂.IsValid B
 
 private def uHead : BlockTree N → ℕ
@@ -264,7 +186,7 @@ private theorem mul_numBlocks_le (T : BlockTree N) (B : ℕ) :
   cases T <;> simp [uHead, numBlocks, mul_add, add_comm]
 
 private def hSize : BlockTree N → ℕ
-  | unary C _ => C.origLeafSize
+  | unary C _ => C.leafSizeIn ({Fin.last N}ᶜ)
   | _ => 0
 
 private def mkOp {M : ℕ} (isOr : Bool) (A B : Formula signature M) : Formula signature M :=
@@ -286,10 +208,6 @@ private def mkOp {M : ℕ} (isOr : Bool) (A B : Formula signature M) : Formula s
     (mkOp isOr A B).leafSizeIn Y = A.leafSizeIn Y + B.leafSizeIn Y := by
   cases isOr <;> simp [mkOp]
 
-@[simp] private theorem origLeafSize_mkOp (isOr : Bool) (A B : Formula signature (N + 1)) :
-    (mkOp isOr A B).origLeafSize = A.origLeafSize + B.origLeafSize := by
-  cases isOr <;> simp [mkOp]
-
 private theorem decomp_small_big {B : ℕ} (isOr : Bool) (G : Formula signature N)
     (hGLe : G.leafSize ≤ B) (TH : BlockTree N) (LH : ℕ)
     (hTHv : TH.IsValid B) (hTHo : TH.origLeaves = LH)
@@ -302,33 +220,36 @@ private theorem decomp_small_big {B : ℕ} (isOr : Bool) (G : Formula signature 
       B * (T.numBlocks - T.uHead) + 2 * T.hSize + 2 * B ≤ 4 * (G.leafSize + LH) := by
   by_cases hu : TH.uHead = 0
   · have hs : TH.hSize = 0 := by cases TH <;> simp_all [uHead, hSize]
-    refine ⟨unary (mkOp isOr (liftNoStar G) (input (Fin.last N))) TH,
+    refine ⟨unary (mkOp isOr G.lift (input (Fin.last N))) TH,
       ⟨by simp, by simpa using hGLe, hTHv⟩, fun x => ?_, ?_, ?_⟩
     · cases isOr <;> simp [mkOp, eval]
     · simp [origLeaves, hTHo]
-    · simp only [numBlocks, uHead, hSize, origLeafSize_mkOp, origLeafSize_liftNoStar,
-        origLeafSize_input_last, Nat.add_zero, Nat.add_sub_cancel_left] at ⊢
+    · simp only [numBlocks, uHead, hSize, leafSizeIn_mkOp, leafSizeIn_compl_lift,
+        leafSizeIn_input, Finset.mem_compl, Finset.mem_singleton, not_true_eq_false, ↓reduceIte,
+        Nat.add_zero, Nat.add_sub_cancel_left] at ⊢
       simp only [hu, hs, Nat.sub_zero, Nat.mul_zero, Nat.add_zero] at hTHb
       omega
   · cases TH with
     | unary C t =>
-      by_cases hMerge : G.leafSize + C.origLeafSize ≤ B
-      · refine ⟨unary (mkOp isOr (liftNoStar G) C) t,
+      by_cases hMerge : G.leafSize + C.leafSizeIn ({Fin.last N}ᶜ) ≤ B
+      · refine ⟨unary (mkOp isOr G.lift C) t,
           ⟨by simp [hTHv.1], by simpa using hMerge, hTHv.2.2⟩, fun x => ?_, ?_, ?_⟩
         · cases isOr <;> simp [mkOp, eval]
-        · simp only [origLeaves, origLeafSize_mkOp, origLeafSize_liftNoStar] at hTHo ⊢
+        · simp only [origLeaves, leafSizeIn_mkOp, leafSizeIn_compl_lift] at hTHo ⊢
           omega
-        · simp only [numBlocks, uHead, hSize, origLeafSize_mkOp, origLeafSize_liftNoStar] at hTHb ⊢
+        · simp only [numBlocks, uHead, hSize, leafSizeIn_mkOp, leafSizeIn_compl_lift] at hTHb ⊢
           omega
-      · refine ⟨unary (mkOp isOr (liftNoStar G) (input (Fin.last N))) (unary C t),
+      · refine ⟨unary (mkOp isOr G.lift (input (Fin.last N))) (unary C t),
           ⟨by simp, by simpa using hGLe, hTHv⟩, fun x => ?_, ?_, ?_⟩
         · cases isOr <;> simp [mkOp, eval]
-        · simp only [origLeaves, origLeafSize_mkOp, origLeafSize_liftNoStar,
-            origLeafSize_input_last, Nat.add_zero] at hTHo ⊢
+        · simp only [origLeaves, leafSizeIn_mkOp, leafSizeIn_compl_lift,
+            leafSizeIn_input, Finset.mem_compl, Finset.mem_singleton, not_true_eq_false,
+            ↓reduceIte, Nat.add_zero] at hTHo ⊢
           omega
-        · have hGt : B < G.leafSize + C.origLeafSize := Nat.lt_of_not_ge hMerge
-          simp only [numBlocks, uHead, hSize, origLeafSize_mkOp, origLeafSize_liftNoStar,
-            origLeafSize_input_last, Nat.add_zero, Nat.add_sub_cancel_left] at hTHb ⊢
+        · have hGt : B < G.leafSize + C.leafSizeIn ({Fin.last N}ᶜ) := Nat.lt_of_not_ge hMerge
+          simp only [numBlocks, uHead, hSize, leafSizeIn_mkOp, leafSizeIn_compl_lift,
+            leafSizeIn_input, Finset.mem_compl, Finset.mem_singleton, not_true_eq_false,
+            ↓reduceIte, Nat.add_zero, Nat.add_sub_cancel_left] at hTHb ⊢
           have hMul : B * (1 + t.numBlocks) = B * t.numBlocks + B := by ring
           omega
     | leaf _ | binary _ _ _ => exact (hu rfl).elim
@@ -426,8 +347,9 @@ blocks. Each connected subtree is charged once. -/
 @[expose] noncomputable def restrictedCost (ρ : PartialAssignment (Fin N)) : BlockTree N → ℕ
   | leaf C => formulaSize (C.eval interpretation ∘ ρ.fill)
   | unary C t =>
-      formulaSize ((C.lastCofactor false).eval interpretation ∘ ρ.fill) +
-        formulaSize ((C.lastCofactor true).eval interpretation ∘ ρ.fill) + t.restrictedCost ρ
+      formulaSize ((C.substLast (const false)).eval interpretation ∘ ρ.fill) +
+        formulaSize ((C.substLast (const true)).eval interpretation ∘ ρ.fill) +
+        t.restrictedCost ρ
   | binary _ t₁ t₂ => t₁.restrictedCost ρ + t₂.restrictedCost ρ
 
 /-- Under any partial assignment `ρ`, the formula size of `(T.eval ∘ ρ.fill)` is at most
@@ -439,7 +361,7 @@ theorem formulaSize_restrict_le_sum {B : ℕ} (T : BlockTree N) (hT : T.IsValid 
   | leaf C => exact le_rfl
   | unary C t ih =>
     obtain ⟨hStar, _, htv⟩ := hT
-    let g (b : Bool) := (C.lastCofactor b).eval interpretation ∘ ρ.fill
+    let g (b : Bool) := (C.substLast (const b)).eval interpretation ∘ ρ.fill
     choose F hF hL using fun b => exists_computes_leafSize_eq (g b)
     obtain ⟨H, hH, hHL⟩ := exists_computes_leafSize_eq (t.eval ∘ ρ.fill)
     have htarget (x : BitString N) :
@@ -557,7 +479,7 @@ theorem BlockTree.expect_restrictedCost_comp_hash_eq
   | unary F t ih =>
     obtain ⟨_, hF, ht⟩ := hT
     simp only [BlockTree.restrictedCost, Nat.cast_add, Finset.expect_add_distrib]
-    have he (b) := expect_formulaSize_comp_hashFill_eq hh decode (F.lastCofactor b)
+    have he (b) := expect_formulaSize_comp_hashFill_eq hh decode (F.substLast (const b))
       (by simpa using hF)
     rw [he false, he true, ih ht]
   | binary _ t₁ t₂ ih₁ ih₂ =>
