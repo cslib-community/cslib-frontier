@@ -67,8 +67,8 @@ private theorem stepWith_clip (d : Desc) (c : SCfg) (a : Option ℕ) (n : ℕ)
         simp only [decide_eq_true_eq]
         intro heq
         have hsym := getD_le_length_eSym e.1.input
-        have hentry := length_le_encList_of_mem (encPair eKey eAct) he
-        simp only [descLen, eDesc_apply, length_encPair, eKey_apply] at hw hentry
+        have hentry := length_le_encList_of_mem (encProd eKey eAct) he
+        simp only [descLen, eDesc_apply, eKey_apply, encPair, length_encProd] at hw hentry
         rw [show e.1.input = some w from congrArg Key.input heq] at hsym hentry
         simp only [Option.getD_some] at hsym
         omega
