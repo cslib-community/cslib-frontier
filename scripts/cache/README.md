@@ -270,13 +270,7 @@ snapshot. The first push to `main` deletes those, and that step can then be remo
 After all required checks pass, a merge-group run packages its root `.lake/build` outputs in a
 GitHub Actions artifact retained for two days. A `push` to `main` can restore that artifact before
 building, avoiding a second compilation of the exact revision just validated by the merge queue.
-`lake build` still runs, and Lake checks its normal input traces. The push run then skips the
-`lean-checks` steps that the merge-group run already decided (the tidy ratchet, the registry
-check, `mk_all --check`, `lint-style` and `checkInitImports`, which it passed, and the two
-Lean-fixture tooling suites, which it ran unless `scripts/ci/select_checks.py` found that the
-group changed nothing they depend on) and the three whole-library advisory reports, and goes on
-to stage, save and publish. A push that installed no handoff runs every step, and the reports
-also run once a day in the `Daily lint` workflow.
+The existing build, test and lint commands still run, and Lake checks its normal input traces.
 
 The handoff accepts only the latest run's current successful attempt of `lean_action_ci.yml` in
 this repository, triggered by `merge_group` for the exact landed commit. It checks the source,
@@ -382,11 +376,7 @@ group was formed, or a queue entry ahead of it whose run has already succeeded.
   (`gh variable set DISABLE_BUILD_HANDOFF --body 1`) disables merge-group staging and all handoff
   restorations without a commit; `scripts/cache_handoff.py`
   also honors `DISABLE_BUILD_HANDOFF` in its environment (treating any value other than empty,
-  `0`, `false`, or `no` as disabled) as a defence in depth. With the handoff disabled, pushes to
-  `main` run every check again. To keep the handoff and only stop pushes from skipping the checks
-  their merge-group run passed, set `FORCE_FULL_CI` to `1` or `true`
-  (`gh variable set FORCE_FULL_CI --body 1`), which also schedules full selection on pull requests
-  and merge groups.
+  `0`, `false`, or `no` as disabled) as a defence in depth.
 - **Trace and warning retention.** The handoff archive preserves `.trace` files, which record both
   the input hashes and each module's build log. Lake replays a saved log when it treats a restored
   module as up to date, so `main` still shows the merge-group warnings and `lake build --wfail`

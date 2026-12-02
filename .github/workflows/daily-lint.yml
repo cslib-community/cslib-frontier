@@ -8,9 +8,9 @@ name: Daily lint
 # branch it is started on and opens no issue.
 #
 # The run also prints the whole-library security-premise, reduction-witness and named-assumption
-# reports for `main`, which pushes that land through the merge queue no longer print
-# (`Skip checks the merge group already passed` in lean_action_ci.yml). The reports never fail the
-# run and never open the issue.
+# reports, which no run of lean_action_ci.yml prints: pull requests check the modules they change,
+# and what the reports list has already passed the pull request and its merge group. The reports
+# never fail the run and never open the issue.
 on:
   schedule:
     - cron: "23 4 * * *"

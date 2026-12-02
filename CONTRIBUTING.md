@@ -307,7 +307,7 @@ gaps of these kinds are recorded, each with a justification, in
 `scripts/hardness_assumptions_baseline.json`, which only shrinks: an entry that no longer matches
 fails as well. The check covers the whole library, so pull requests and merge groups both enforce
 it, and a merge group in which two pull requests conflict only in meaning (say, both register the
-same assumption) ejects the later one instead of landing it; pushes to `main` only report. To
+same assumption) ejects the later one instead of landing it; `Daily lint` only reports. To
 register a new assumption, add its row, cite its source in its docstring, and link a nonvacuity test
 where one is easy; `--list` prints the theorems that rest on each assumption, and `--json FILE` /
 `--summary-json` export the full assumption-to-theorem graph and baseline metrics. A row drops "locator

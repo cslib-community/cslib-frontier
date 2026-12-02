@@ -298,7 +298,7 @@ class WorkflowParityTests(unittest.TestCase):
                 self.assertGreater(names.index(name), names.index("lake lint"))
                 self.assertLess(names.index(name), names.index(report["name"]))
 
-    def test_fused_build_tooling_gates_and_push_only_advisory_reports(self):
+    def test_fused_build_and_tooling_gates(self):
         select_header = "\n".join(job_lines(self.text, "select-checks"))
         self.assertIn("tooling: ${{ steps.select.outputs.tooling }}", select_header)
         source_header = "\n".join(
@@ -312,53 +312,26 @@ class WorkflowParityTests(unittest.TestCase):
             "Test Lake build handoff reuse",
             "Test real Lake interrupt cleanup",
             "Test real Lake cache publication staging",
+            "Test post-build Python tooling",
+            "Test import generation with custom source directories",
         ):
             with self.subTest(step=name):
                 self.assertEqual(lean[name]["if"],
                                  "needs.select-checks.outputs.tooling == 'true'")
 
-    SKIP = "steps.queue-verified.outputs.skip != 'true'"
-
-    def test_queue_verified_pushes_skip_repeated_checks(self):
-        steps = self.named_by_job["lean-checks"]
-        names = [step["name"] for step in steps]
-        lean = {step["name"]: step for step in steps}
-        skip = lean["Skip checks the merge group already passed"]
-        self.assertEqual(set(skip), {"name", "id", "if", "run"})
-        self.assertEqual(skip["id"], "queue-verified")
-        self.assertEqual(skip["run"], 'echo "skip=true" >> "$GITHUB_OUTPUT"')
-        for required in ("github.event_name == 'push'", "github.ref == 'refs/heads/main'",
-                         "steps.main-handoff.outputs.restored == 'true'",
-                         "vars.FORCE_FULL_CI != '1'", "vars.FORCE_FULL_CI != 'true'"):
-            self.assertIn(required, skip["if"])
-        self.assertNotIn("||", skip["if"])
-        self.assertEqual(names.index(skip["name"]),
-                         names.index("Restore validated merge-group build outputs") + 1)
-        for name in ("Tidy statement ratchet", "Result registry references",
-                     "lake exe mk_all --check", "lake exe lint-style", "checkInitImports"):
-            with self.subTest(step=name):
-                self.assertEqual(lean[name]["if"], self.SKIP)
-        for name in ("Test post-build Python tooling",
-                     "Test import generation with custom source directories"):
-            with self.subTest(step=name):
-                self.assertEqual(
-                    lean[name]["if"],
-                    f"needs.select-checks.outputs.tooling == 'true' && {self.SKIP}")
+    def test_whole_library_reports_run_only_in_the_daily_workflow(self):
+        # The three reports never gate a merge; daily-lint.yml prints them once a day
+        # (test_daily_workflow_lints_main_and_reports_failures), and no event repeats them here.
+        names = {step["name"] for step in self.named}
         for name in ("Security premise report", "Reduction witness report",
                      "Named assumptions report"):
-            with self.subTest(step=name):
-                self.assertEqual(lean[name]["if"], f"github.event_name == 'push' && {self.SKIP}")
-        for name in ("lake build", "Stage cache publication",
-                     "Save .lake/packages to the Actions cache",
-                     "Save .lake/build to the Actions cache",
-                     "Hand off staged files to the enabled publishers",
-                     "Test Lake build handoff reuse", "Test real Lake interrupt cleanup",
-                     "Test real Lake cache publication staging"):
-            with self.subTest(unchanged=name):
-                self.assertNotIn("queue-verified", lean[name].get("if", ""))
-        for step in steps:
-            if "queue-verified" in step.get("if", ""):
-                self.assertNotRegex(step["if"], r"always\(\)|cancelled\(\)|failure\(\)")
+            with self.subTest(report=name):
+                self.assertNotIn(name, names)
+                self.assertNotIn(name, full.CI_ONLY)
+        for script in ("check_security_premises", "check_reduction_witnesses",
+                       "check_hardness_assumptions"):
+            self.assertEqual(self.text.count(f"scripts/{script}.py --report"), 0)
+        self.assertEqual(self.text.count("queue-verified"), 0)
 
     def test_merge_groups_build_the_same_targets_with_fail_fast(self):
         # The merge-group build must check exactly what the mirrored build checks; it may only
@@ -713,7 +686,6 @@ class SplitLakeRestoreTests(unittest.TestCase):
 
 TIDY = "          python3 -B scripts/check_tidy_surface.py\n"
 REGISTRY = ('      - name: "Result registry references"\n'
-            "        if: steps.queue-verified.outputs.skip != 'true'\n"
             "        run: python3 -B scripts/results_registry.py --compiled\n")
 
 

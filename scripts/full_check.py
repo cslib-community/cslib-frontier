@@ -137,12 +137,6 @@ CI_ONLY = {
         "merge groups and main pushes only; reports and always succeeds",
     "Projection chain report":
         "merge groups and main pushes only; reports and always succeeds",
-    "Security premise report":
-        "main pushes without a merge-group handoff, and daily-lint.yml; reports and always succeeds",
-    "Reduction witness report":
-        "main pushes without a merge-group handoff, and daily-lint.yml; reports and always succeeds",
-    "Named assumptions report":
-        "main pushes without a merge-group handoff, and daily-lint.yml; reports and always succeeds",
     "Repeated-proof-block notice (advisory)":
         "advisory; never fails the job. Run `scripts/proof_copies.py --base REF` to see it",
     "Long-proof notice (advisory)":
@@ -178,8 +172,6 @@ CI_ONLY = {
         "CI cache; check.sh runs scripts/cache/ensure.sh",
     "Restore validated merge-group build outputs":
         "main pushes only; downloads a merge-group artifact through the GitHub API",
-    "Skip checks the merge group already passed":
-        "main pushes only; skips checks that the commit's merge-group run passed",
     "Save .lake/build to the Actions cache": "main pushes only; CI cache",
     "Parallel-definition and duplicate-statement notices (advisory)":
         "advisory; never fails the job. Run `scripts/parallel_defs.py [--theorems]` to see it",

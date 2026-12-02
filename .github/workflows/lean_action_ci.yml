@@ -374,21 +374,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DISABLE_BUILD_HANDOFF: ${{ vars.DISABLE_BUILD_HANDOFF }}
         run: python3 -B scripts/cache_handoff.py restore
-      # The handoff step above accepts only the latest successful merge-group run of this
-      # workflow for this exact commit. That run already decided every step gated on this output
-      # below: it passed the checks, and it ran the two tooling suites unless its selector
-      # (scripts/ci/select_checks.py) found that the group changed nothing they depend on, the
-      # same rule that pull requests follow. The three advisory reports never ran there; `Daily
-      # lint` prints them instead. A push without a handoff runs every step. Set FORCE_FULL_CI=1
-      # to restore full verification without a commit. `lake build` still runs: it recompiles
-      # whatever a stale handoff does not cover and fails on any error or warning.
-      - name: Skip checks the merge group already passed
-        id: queue-verified
-        if: >-
-          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-          steps.main-handoff.outputs.restored == 'true' &&
-          vars.FORCE_FULL_CI != '1' && vars.FORCE_FULL_CI != 'true'
-        run: echo "skip=true" >> "$GITHUB_OUTPUT"
       # A job that tried its handoff first and got no build from it restores the build snapshot
       # now. It runs after the handoff steps, never over a build that one of them installed.
       - name: Restore .lake/build after a build handoff miss
@@ -509,10 +494,9 @@ jobs:
           retention-days: 2
       # Compiled-fixture unit tests for the post-build Python checkers. `source-checks` already runs
       # every non-Lean unit test on every event; this step runs the Lean-dependent fixture suites on
-      # pushes without a merge-group handoff, manual runs, and PR/queue diffs that can affect
-      # tooling or build configuration.
+      # pushes, manual runs, and PR/queue diffs that can affect tooling or build configuration.
       - name: "Test post-build Python tooling"
-        if: needs.select-checks.outputs.tooling == 'true' && steps.queue-verified.outputs.skip != 'true'
+        if: needs.select-checks.outputs.tooling == 'true'
         run: |
           set -e
           command -v lake
@@ -528,7 +512,6 @@ jobs:
       # mention tidy computability (#862) must equal its baseline; proofs may use it. See
       # scripts/check_tidy_surface.py.
       - name: "Tidy statement ratchet"
-        if: steps.queue-verified.outputs.skip != 'true'
         run: |
           set -e
           python3 -B scripts/check_tidy_surface.py
@@ -537,10 +520,9 @@ jobs:
       # reads the built .olean files and compares the flagged premises with the known ones in
       # scripts/security_premises_baseline.json. It is an advisory search for the reviewer, not a
       # gate: pull requests print the differences in the modules they change, or in every module
-      # when they change the checker or its baseline, with a notice, and pushes to `main` without
-      # a merge-group handoff print them all, as does `Daily lint` once a day (a push that
-      # installed its handoff skips the report: `Skip checks the merge group already passed`).
-      # A difference never fails the step; a scan that cannot run and a malformed
+      # when they change the checker or its baseline, with a notice, and the `Daily lint` workflow
+      # prints them all for `main`. A difference never fails the step; a scan that cannot run and
+      # a malformed
       # baseline do. The base is the first parent of the merge commit, as for the changed-file
       # lints below.
       - name: "Security premise report (changed modules)"
@@ -553,10 +535,6 @@ jobs:
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/check_security_premises.py --base "$BASE" --advisory
-      - name: "Security premise report"
-        if: github.event_name == 'push' && steps.queue-verified.outputs.skip != 'true'
-        continue-on-error: true
-        run: python3 -B scripts/check_security_premises.py --report
       # Each explicit reduction needs an efficiency witness (AGENTS.md, "Security theorems";
       # #5293, #9550). scripts/check_reduction_witnesses.py reads the built .olean files, finds the
       # reductions that public theorems state advantage bounds with, and compares those without an
@@ -564,8 +542,7 @@ jobs:
       # enforce the baseline in the modules they change (or across the library when the checker or
       # its baseline changes), dropping stale entries when reductions are certified so resolved
       # gaps do not regress; merge groups stay non-blocking so queued PRs do not collide on lowered
-      # entries, and pushes to `main` without a merge-group handoff, and `Daily lint`, print the
-      # full report.
+      # entries, and the `Daily lint` workflow prints the full report for `main`.
       - name: "Reduction witness ratchet (changed modules)"
         if: github.event_name == 'pull_request'
         env:
@@ -576,10 +553,6 @@ jobs:
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/check_reduction_witnesses.py --base "$BASE"
-      - name: "Reduction witness report"
-        if: github.event_name == 'push' && steps.queue-verified.outputs.skip != 'true'
-        continue-on-error: true
-        run: python3 -B scripts/check_reduction_witnesses.py --report
       # Named assumptions (AGENTS.md, "Security theorems"; #5578):
       # scripts/check_hardness_assumptions.py compares the assumptions that Crypto theorems take
       # with the inventory manual/programs-crypto-and-probability/assumptions.md and the gaps
@@ -588,8 +561,8 @@ jobs:
       # requests: two pull requests that each pass alone but conflict in meaning (both registering
       # one assumption, or one removing a row the other's theorem uses) fail their merge group, and
       # the queue ejects the later one instead of landing a break that would fail every open pull
-      # request. Pushes to `main`, which can no longer be ejected, only report, and only without
-      # a merge-group handoff; `Daily lint` prints the same report once a day. The step runs after
+      # request. Pushes to `main`, which can no longer be ejected, skip it; the `Daily lint`
+      # workflow prints the report for `main` once a day. The step runs after
       # an earlier check failed, so that one check's failure does not hide its output, but needs a
       # successful build (in a merge group, the fail-fast build).
       - name: "Named assumptions (whole library)"
@@ -599,12 +572,7 @@ jobs:
         run: |
           set -e
           python3 -B scripts/check_hardness_assumptions.py
-      - name: "Named assumptions report"
-        if: github.event_name == 'push' && steps.queue-verified.outputs.skip != 'true'
-        continue-on-error: true
-        run: python3 -B scripts/check_hardness_assumptions.py --report
       - name: "Result registry references"
-        if: steps.queue-verified.outputs.skip != 'true'
         run: python3 -B scripts/results_registry.py --compiled
       # Lints for the files a pull request adds or changes: names in module docstrings' "Main …"
       # lists exist, and a new test file does more than restate signatures. See
@@ -627,22 +595,19 @@ jobs:
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/check_changed_files.py --base "$BASE"
       - name: "lake exe mk_all --check"
-        if: steps.queue-verified.outputs.skip != 'true'
         run: |
           set -e
           lake exe mk_all --check
       - name: Test import generation with custom source directories
-        if: needs.select-checks.outputs.tooling == 'true' && steps.queue-verified.outputs.skip != 'true'
+        if: needs.select-checks.outputs.tooling == 'true'
         run: |
           test -x .lake/build/bin/mk_all
           python3 -B -m unittest discover -s scripts -p 'test_mk_all.py'
       - name: "lake exe lint-style"
-        if: steps.queue-verified.outputs.skip != 'true'
         run: |
           set -e
           lake exe lint-style
       - name: "checkInitImports"
-        if: steps.queue-verified.outputs.skip != 'true'
         run: |
           set -e
           lake exe checkInitImports

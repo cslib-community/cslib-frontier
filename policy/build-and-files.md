@@ -51,8 +51,8 @@ can skip the Lean job. Merge groups still run it. The HTTP origin suite runs on 
 PR or queue changes outside the known Lean, bibliography and prose paths, and `lean-checks` skips
 its Lean-fixture Python tooling unit tests on PR and merge-group diffs confined to library, test and
 result-entry Lean modules (excluding `CslibFrontierResults/Registry.lean`), `references.bib`,
-`prose_path` and `manual/` Markdown (manual runs and `main` pushes without a merge-group handoff
-always run them, and `source-checks` always runs the non-Lean Python unit tests). Set the repository
+`prose_path` and `manual/` Markdown (`main` pushes and manual runs always run them, and
+`source-checks` always runs the non-Lean Python unit tests). Set the repository
 variable `FORCE_FULL_CI=1` to schedule full selection on every event. On `pull_request` runs,
 `lean-checks` runs declaration linting scoped to affected library modules (`scripts/quick_check.py
 --lint-only`, falling back to whole-library `lake lint` when changes are unsupported or exceed
@@ -65,14 +65,9 @@ in `CslibFrontierGuide`'s transitive import closure. Merge groups and pushes to 
 declaration linting; the `Daily lint` workflow (`.github/workflows/daily-lint.yml`) runs
 whole-library `lake lint` on `main` once a day, so non-local linters check the combined library
 environment, and opens an issue when it fails. Manual runs of `Lean Action CI` still run
-whole-library `lake lint`. A push to `main` that installs the build outputs of its own
-merge-group run (the exact-revision handoff, `scripts/cache/README.md`) skips the `lean-checks`
-steps that run already passed, the Lean-fixture tooling tests (which that run selected by its
-own diff) and the advisory reports: it builds, stages, saves the cache entries and publishes. A push
-without a handoff runs every step, and the repository variable `FORCE_FULL_CI=1` restores full
-verification on every push. The whole-library advisory security-premise, reduction-witness and
-named-assumption reports run on `main` pushes without a handoff and once a day in `Daily lint`
-(PRs check changed modules). Merge groups build the same targets with Lake's
+whole-library `lake lint`. The whole-library advisory security-premise, reduction-witness and
+named-assumption reports run once a day in `Daily lint`, after its lint and without affecting its
+result (PRs check changed modules). Merge groups build the same targets with Lake's
 `--fail-fast`, so the first failed module ends the build and a breaking entry is ejected sooner;
 pull requests, pushes and manual runs build every target and report every error.
 
