@@ -1582,6 +1582,7 @@ public import CslibFrontier.Computability.WordRAM.Randomized.SampleBits
 public import CslibFrontier.Foundations.Quantum.Naimark
 public import CslibFrontier.Computability.WordRAM.Structured
 public import CslibFrontier.Computability.QueryComplexity.Randomized.Counting
+public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.Support
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumEntropy
 public import CslibFrontier.Languages.Probabilistic.CenteredBinomial
 public import CslibFrontier.Algorithms.Lean.StableMatching.ManyToOne
@@ -6522,6 +6523,7 @@ public import CslibFrontier.MachineLearning.Rademacher.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Verdict
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Decoder
 public import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.KDF
+public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Time
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ReducedLaplacian
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Frontend.Input
 public import CslibFrontier.Algorithms.WordRAM.LRAT.Checker
