@@ -11,21 +11,21 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.BenalohLeichter
 public import Mathlib.Algebra.Field.ZMod
 
 /-!
-# Benaloh–Leichter Secret Sharing: Checked Instances
+# Benaloh–Leichter Secret Sharing Step: Checked Instances
 
 Concrete verified instances exercising `Cslib.Crypto.Protocols.SecretSharing.BenalohLeichter`
 and `Cslib.Circuits.Boolean.PosFormula`:
 
-* 2-of-3 threshold formula `(P0 ∧ P1) ∨ (P0 ∧ P2) ∨ (P1 ∧ P2)` over `ZMod 7`: exact leaf count
-  (`6`), `and`-gate randomness count (`3`), per-party share sizes (`2`), equivalence with
-  `AccessStructure.threshold (Fin 3) 2`, concrete share/reconstruct check on `{0, 2}`, universal
-  reconstruction on `{0, 1}`, unconditional `none` witness for unauthorized `{1}`, and exact
-  `PMF` view indistinguishability on `{1}`.
+* 2-of-3 threshold formula `(P0 ∧ P1) ∨ (P0 ∧ P2) ∨ (P1 ∧ P2)` over `ZMod 7`: `¬ IsReadOnce`,
+  exact leaf count (`6`), `and`-gate randomness count (`3`), per-party share sizes (`2`),
+  equivalence with `AccessStructure.threshold (Fin 3) 2`, concrete share/reconstruction checks on
+  `{0, 2}`, `{0, 1}`, and `{1, 2}`, unauthorized `{1}` failure returning `0 ≠ 5`, and
+  non-privacy for the non-translation-invariant source `PMF.pure 0`.
 * Read-once formula `(P0 ∧ (P1 ∨ P2)) ∨ (P3 ∧ P4)` over `ZMod 2`: `IsReadOnce`, leaf count (`5`),
   `and`-gate randomness count (`2`), per-party share count (`1`), empty-coalition non-authorization,
-  authorized reconstruction on `{0, 2}` and `{3, 4}`, additive homomorphism on `{0, 1}`,
-  unconditional `none` witness on the cross-branch unauthorized set `{0, 3}`, and exact `PMF`
-  view indistinguishability on `{0, 3}`.
+  concrete share/reconstruction on `{0, 2}`, `{3, 4}`, and additive shares on `{0, 1}`,
+  cross-branch unauthorized `{0, 3}` rejection returning `0 ≠ 1`, and non-privacy of
+  `PMF.pure 0` on unauthorized `{1, 4}`.
 -/
 
 public section
@@ -41,9 +41,10 @@ open Cslib.Probability.PMF
   ((PosFormula.var 0).and (.var 1)).or
     (((PosFormula.var 0).and (.var 2)).or ((PosFormula.var 1).and (.var 2)))
 
-/-- Size, randomness, and access-structure threshold equivalence for `maj3Formula` over
+/-- Size, non-read-once, randomness, and access-structure threshold checks for `maj3Formula` over
 `ZMod 7`. -/
 theorem maj3_sizes_and_threshold :
+    ¬ maj3Formula.IsReadOnce ∧
     maj3Formula.leafSize = 6 ∧
     maj3Formula.numAnd = 3 ∧
     (∀ p : Fin 3, maj3Formula.partyLeafCount p = 2) ∧
@@ -51,7 +52,11 @@ theorem maj3_sizes_and_threshold :
     (∀ p : Fin 3, Fintype.card (Share (ZMod 7) p maj3Formula) = 7 ^ 2) ∧
     Fintype.card ((p : Fin 3) → Share (ZMod 7) p maj3Formula) = 7 ^ 6 ∧
     maj3Formula.accessStructure = AccessStructure.threshold (Fin 3) 2 := by
-  refine ⟨rfl, rfl, fun p => by fin_cases p <;> rfl, ?_, fun p => ?_, ?_, ?_⟩
+  refine ⟨?_, rfl, rfl, fun p => by fin_cases p <;> rfl, ?_, fun p => ?_, ?_, ?_⟩
+  · simp only [maj3Formula, PosFormula.isReadOnce_or, PosFormula.isReadOnce_and,
+      PosFormula.isReadOnce_var, PosFormula.leafSupport_and, PosFormula.leafSupport_or,
+      PosFormula.leafSupport_var]
+    decide
   · rw [card_randomness]
     rfl
   · rw [card_share]
@@ -62,38 +67,39 @@ theorem maj3_sizes_and_threshold :
     rw [PosFormula.authorized_accessStructure_iff, AccessStructure.threshold_authorized_iff]
     decide +revert
 
-/-- Concrete sharing/reconstruction on `{0, 2}`, universal reconstruction on `{0, 1}`, and
-unauthorized `{1}` reconstruction failure + `PMF` view indistinguishability for `maj3Formula` over
-`ZMod 7`. -/
-theorem maj3_zmod7_witness (r : Randomness (ZMod 7) maj3Formula) (secret : ZMod 7)
-    (v : (p : ({1} : Finset (Fin 3))) → Share (ZMod 7) p.val maj3Formula) :
+/-- Concrete sharing/reconstruction on `{0, 2}`, `{0, 1}`, and `{1, 2}`, unauthorized `{1}`
+default-`0` rejection, and `PMF.pure 0` privacy failure for `maj3Formula` over `ZMod 7`. -/
+theorem maj3_zmod7_witness :
     let rConcrete : Randomness (ZMod 7) maj3Formula :=
       ((2, PUnit.unit, PUnit.unit), ((3, PUnit.unit, PUnit.unit), (4, PUnit.unit, PUnit.unit)))
     reconstruct? maj3Formula {0, 2} (fun p => share rConcrete 5 p.val) = some 5 ∧
-    (uniformScheme maj3Formula (ZMod 7)).reconstruct {0, 1}
-        (fun p => (uniformScheme maj3Formula (ZMod 7)).share r secret p.val) = secret ∧
-    reconstruct? maj3Formula {1} v = none ∧
-    (uniformScheme maj3Formula (ZMod 7)).viewDist
-        (uniformOfFintype (Randomness (ZMod 7) maj3Formula)) {1} 2 =
-      (uniformScheme maj3Formula (ZMod 7)).viewDist
-        (uniformOfFintype (Randomness (ZMod 7) maj3Formula)) {1} 5 := by
+    reconstruct? maj3Formula {0, 1} (fun p => share rConcrete 5 p.val) = some 5 ∧
+    reconstruct? maj3Formula {1, 2} (fun p => share rConcrete 5 p.val) = some 5 ∧
+    (uniformScheme maj3Formula (ZMod 7)).reconstruct {0, 2}
+        (fun p => (uniformScheme maj3Formula (ZMod 7)).share rConcrete 5 p.val) = 5 ∧
+    reconstruct? maj3Formula {1} (fun p => share rConcrete 5 p.val) = none ∧
+    reconstruct maj3Formula {1} (fun p => share rConcrete 5 p.val) = 0 ∧
+    AccessStructure.viewDistOf (PMF.pure (0 : Randomness (ZMod 7) maj3Formula))
+        (share (F := maj3Formula)) {1} 2 ≠
+      AccessStructure.viewDistOf (PMF.pure (0 : Randomness (ZMod 7) maj3Formula))
+        (share (F := maj3Formula)) {1} 5 := by
   dsimp only
-  have hAuth02 : maj3Formula.accessStructure.authorized {0, 2} := by
-    rw [PosFormula.authorized_accessStructure_iff]
-    decide
-  have hAuth01 : maj3Formula.accessStructure.authorized {0, 1} := by
-    rw [PosFormula.authorized_accessStructure_iff]
-    decide
-  have hUnauth1 : ¬ maj3Formula.accessStructure.authorized {1} := by
-    rw [PosFormula.authorized_accessStructure_iff]
-    decide
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · exact reconstruct?_share_of_eval_true maj3Formula {0, 2}
-      ((PosFormula.authorized_accessStructure_iff maj3Formula {0, 2}).mp hAuth02) _ 5
-  · exact (uniformScheme maj3Formula (ZMod 7)).correct r secret {0, 1} hAuth01
-  · exact reconstruct?_eq_none_of_eval_false maj3Formula {1} (by decide) v
-  · exact (uniformScheme maj3Formula (ZMod 7)).view_indist
-      (uniformOfFintype (Randomness (ZMod 7) maj3Formula)) rfl {1} hUnauth1 2 5
+  refine ⟨by decide, by decide, by decide, by decide, by decide, by decide, ?_⟩
+  intro h
+  have hv :
+      (fun p : ({1} : Finset (Fin 3)) =>
+          share (0 : Randomness (ZMod 7) maj3Formula) 2 p.val) ≠
+        fun p : ({1} : Finset (Fin 3)) =>
+          share (0 : Randomness (ZMod 7) maj3Formula) 5 p.val := by
+    intro heq
+    have hc := congrArg (fun f => (f ⟨1, by decide⟩).fst.snd ⟨rfl⟩) heq
+    exact absurd hc (by decide)
+  have h1 := congrArg
+    (fun d : PMF ((p : ({1} : Finset (Fin 3))) → Share (ZMod 7) p.val maj3Formula) =>
+      d (fun p => share (0 : Randomness (ZMod 7) maj3Formula) 2 p.val)) h
+  simp only [AccessStructure.viewDistOf, PMF.pure_map, PMF.pure_apply_self,
+    PMF.pure_apply_of_ne _ _ hv] at h1
+  exact one_ne_zero h1
 
 /-- Read-once monotone formula `(P0 ∧ (P1 ∨ P2)) ∨ (P3 ∧ P4)`. -/
 @[expose] def tree5Formula : PosFormula 5 :=
@@ -119,49 +125,50 @@ theorem tree5_readOnce_sizes :
   · rw [card_randomness]
     rfl
   · rw [card_share]
-    have hle : tree5Formula.partyLeafCount p ≤ 1 :=
-      PosFormula.IsReadOnce.partyLeafCount_le_one p hro
-    have heq : tree5Formula.partyLeafCount p = 1 :=
-      le_antisymm hle (by fin_cases p <;> decide)
+    have heq : tree5Formula.partyLeafCount p = 1 := by fin_cases p <;> rfl
     rw [heq, ZMod.card, pow_one]
   · rw [card_pi_share]
     rfl
 
-/-- Authorized reconstruction (`{0, 2}` and `{3, 4}`), additive reconstruction (`{0, 1}`),
-empty-coalition rejection, and cross-branch unauthorized boundary (`{0, 3}`) for `tree5Formula`
-over `ZMod 2`. -/
-theorem tree5_zmod2_witness (r₁ r₂ : Randomness (ZMod 2) tree5Formula) (s₁ s₂ : ZMod 2)
-    (v : (p : ({0, 3} : Finset (Fin 5))) → Share (ZMod 2) p.val tree5Formula) :
+/-- Concrete reconstruction (`{0, 2}` and `{3, 4}`), additive share reconstruction (`{0, 1}`),
+empty-coalition rejection, cross-branch unauthorized `{0, 3}` default-`0` rejection, and
+`PMF.pure 0` privacy failure on `{1, 4}` for `tree5Formula` over `ZMod 2`. -/
+theorem tree5_zmod2_witness :
+    let r₁ : Randomness (ZMod 2) tree5Formula :=
+      ((1, PUnit.unit, (PUnit.unit, PUnit.unit)), (1, PUnit.unit, PUnit.unit))
+    let r₂ : Randomness (ZMod 2) tree5Formula :=
+      ((0, PUnit.unit, (PUnit.unit, PUnit.unit)), (1, PUnit.unit, PUnit.unit))
     ¬ tree5Formula.accessStructure.authorized ∅ ∧
-    (uniformScheme tree5Formula (ZMod 2)).reconstruct {0, 2}
-        (fun p => (uniformScheme tree5Formula (ZMod 2)).share r₁ s₁ p.val) = s₁ ∧
-    (uniformScheme tree5Formula (ZMod 2)).reconstruct {3, 4}
-        (fun p => (uniformScheme tree5Formula (ZMod 2)).share r₁ s₁ p.val) = s₁ ∧
-    reconstruct tree5Formula {0, 1}
-        (fun p => share r₁ s₁ p.val + share r₂ s₂ p.val) = s₁ + s₂ ∧
-    reconstruct? tree5Formula {0, 3} v = none ∧
-    (uniformScheme tree5Formula (ZMod 2)).viewDist
-        (uniformOfFintype (Randomness (ZMod 2) tree5Formula)) {0, 3} 0 =
-      (uniformScheme tree5Formula (ZMod 2)).viewDist
-        (uniformOfFintype (Randomness (ZMod 2) tree5Formula)) {0, 3} 1 := by
-  have hAuth02 : tree5Formula.accessStructure.authorized {0, 2} := by
-    rw [PosFormula.authorized_accessStructure_iff]
+    reconstruct? tree5Formula {0, 2} (fun p => share r₁ 1 p.val) = some 1 ∧
+    reconstruct? tree5Formula {3, 4} (fun p => share r₁ 1 p.val) = some 1 ∧
+    reconstruct tree5Formula {0, 1} (fun p => share r₁ 1 p.val + share r₂ 0 p.val) = 1 + 0 ∧
+    reconstruct? tree5Formula {0, 3} (fun p => share r₁ 1 p.val) = none ∧
+    reconstruct tree5Formula {0, 3} (fun p => share r₁ 1 p.val) = 0 ∧
+    ¬ tree5Formula.accessStructure.authorized {1, 4} ∧
+    AccessStructure.viewDistOf (PMF.pure (0 : Randomness (ZMod 2) tree5Formula))
+        (share (F := tree5Formula)) {1, 4} 0 ≠
+      AccessStructure.viewDistOf (PMF.pure (0 : Randomness (ZMod 2) tree5Formula))
+        (share (F := tree5Formula)) {1, 4} 1 := by
+  dsimp only
+  refine ⟨?_, by decide, by decide, by decide, by decide, by decide, ?_, ?_⟩
+  · rw [PosFormula.authorized_accessStructure_iff]
     decide
-  have hAuth34 : tree5Formula.accessStructure.authorized {3, 4} := by
-    rw [PosFormula.authorized_accessStructure_iff]
+  · rw [PosFormula.authorized_accessStructure_iff]
     decide
-  have hAuth01 : tree5Formula.accessStructure.authorized {0, 1} := by
-    rw [PosFormula.authorized_accessStructure_iff]
-    decide
-  have hUnauth03 : ¬ tree5Formula.accessStructure.authorized {0, 3} := by
-    rw [PosFormula.authorized_accessStructure_iff]
-    decide
-  refine ⟨PosFormula.not_authorized_accessStructure_empty tree5Formula, ?_, ?_, ?_, ?_, ?_⟩
-  · exact (uniformScheme tree5Formula (ZMod 2)).correct r₁ s₁ {0, 2} hAuth02
-  · exact (uniformScheme tree5Formula (ZMod 2)).correct r₁ s₁ {3, 4} hAuth34
-  · exact reconstruct_share_add hAuth01 r₁ r₂ s₁ s₂
-  · exact reconstruct?_eq_none_of_eval_false tree5Formula {0, 3} (by decide) v
-  · exact (uniformScheme tree5Formula (ZMod 2)).view_indist
-      (uniformOfFintype (Randomness (ZMod 2) tree5Formula)) rfl {0, 3} hUnauth03 0 1
+  intro h
+  have hv :
+      (fun p : ({1, 4} : Finset (Fin 5)) =>
+          share (0 : Randomness (ZMod 2) tree5Formula) 0 p.val) ≠
+        fun p : ({1, 4} : Finset (Fin 5)) =>
+          share (0 : Randomness (ZMod 2) tree5Formula) 1 p.val := by
+    intro heq
+    have hc := congrArg (fun f => (f ⟨1, by decide⟩).fst.snd.fst ⟨rfl⟩) heq
+    exact absurd hc (by decide)
+  have h1 := congrArg
+    (fun d : PMF ((p : ({1, 4} : Finset (Fin 5))) → Share (ZMod 2) p.val tree5Formula) =>
+      d (fun p => share (0 : Randomness (ZMod 2) tree5Formula) 0 p.val)) h
+  simp only [AccessStructure.viewDistOf, PMF.pure_map, PMF.pure_apply_self,
+    PMF.pure_apply_of_ne _ _ hv] at h1
+  exact one_ne_zero h1
 
 end CslibFrontierTests.BenalohLeichter

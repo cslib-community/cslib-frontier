@@ -10,21 +10,20 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.ReadOnce
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Basic
-public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Privacy
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Sources
 public import Mathlib.Algebra.Group.Pi.Basic
 public import Mathlib.Algebra.Group.Prod
-public import Mathlib.Data.Fintype.Prod
 public import Mathlib.Data.Fintype.Pi
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!
-# Benaloh–Leichter Secret Sharing for Monotone Boolean Formulas
+# Benaloh–Leichter Secret Sharing Step for Monotone Boolean Formulas
 
-This module formalizes the Benaloh–Leichter (CRYPTO 1988) generalized secret-sharing construction
-for monotone Boolean formulas over an arbitrary finite or infinite additive commutative group `G`
+This module formalizes an intermediate algebraic and information-theoretic step after Benaloh and
+Leichter (CRYPTO 1988) toward #5684 for constant-free positive Boolean formulas
 (`PosFormula n` from `CslibFrontier.Computability.Circuit.Boolean.ReadOnce`, whose parties are
-`Fin n`).
+`Fin n`) over an additive commutative group `G`, pending primary-source verification and
+registration rather than claiming the finished cited endpoint.
 
 Given a constant-free positive formula `F : PosFormula n` and secret `secret : G`:
 * At an input leaf `.var i`, party `i` receives `secret` directly (zero random elements).
@@ -33,17 +32,25 @@ Given a constant-free positive formula `F : PosFormula n` and secret `secret : G
 * At a conjunction `.and L R`, a mask `g : G` is chosen and `g` is shared under `L` while
   `secret - g` is shared under `R` (one random element `g`).
 
-Consequently, each party `p : Fin n` holds exact `F.partyLeafCount p` elements of `G` (at most `1`
-when `F.IsReadOnce`), the total share vector across all parties has size `F.leafSize`, and total
-randomness has size `F.numAnd` — in contrast to the generic DNF-style `Generic.lean`
-(Construction 22.1), where party `i`'s share carries one group element per authorized coalition
-containing `i` (exponential in `n` even for simple formulas such as a disjunction of `n` parties).
+Consequently, each party `p : Fin n` holds exactly `F.partyLeafCount p` elements of `G` (at most
+`1` when `F.IsReadOnce`), the total share vector across all parties has size `F.leafSize`, and
+total randomness has size `F.numAnd` — in contrast to
+`CslibFrontier/Crypto/Protocols/SecretSharing/AccessStructure/Generic.lean` (Construction 22.1),
+where party `i`'s share carries one group element per authorized coalition containing `i`
+(exponential in `n` even for a disjunction of `n` parties).
+
+Over finite `G`, `uniformOfFintype (Randomness G F) ∈ SourceClass.translationInvariant (Randomness
+G F)`, and `uniformScheme` instantiates the construction with uniform randomness. When `G` is
+infinite and `F.numAnd ≥ 1`, `SourceClass.translationInvariant (Randomness G F) = ∅` (cf.
+`CslibFrontier/Crypto/Protocols/SecretSharing/AccessStructure/Sources.lean`), so privacy
+(`viewDist_eq_of_not_authorized` and `(scheme F G).view_indist`) holds vacuously there and only
+correctness is nontrivial.
 
 ## Main definitions
 
 * `Cslib.Circuits.Boolean.PosFormula.partyLeafCount`: number of occurrences of party `p` at the
   leaves of `F`.
-* `Cslib.Circuits.Boolean.PosFormula.accessStructure`: the monotone `AccessStructure (Fin n)`
+* `Cslib.Circuits.Boolean.PosFormula.accessStructure`: monotone `AccessStructure (Fin n)`
   associated to `F` via `AccessStructure.ofSets`, `AccessStructure.inter`, and
   `AccessStructure.union`.
 * `Cslib.Crypto.Protocols.SecretSharing.BenalohLeichter.Randomness`: coin-tree of `F.numAnd`
@@ -55,8 +62,9 @@ containing `i` (exponential in `n` even for simple formulas such as a disjunctio
   `Cslib.Crypto.Protocols.SecretSharing.BenalohLeichter.reconstruct`: deterministic sharing and
   recursive formula reconstruction.
 * `Cslib.Crypto.Protocols.SecretSharing.BenalohLeichter.scheme`,
-  `Cslib.Crypto.Protocols.SecretSharing.BenalohLeichter.uniformScheme`: `AccessScheme` instances
-  over `SourceClass.translationInvariant` and `{uniformOfFintype}`, respectively.
+  `Cslib.Crypto.Protocols.SecretSharing.BenalohLeichter.uniformScheme`: intermediate
+  `AccessScheme` instances over `SourceClass.translationInvariant` and `{uniformOfFintype}` (with
+  `@[simp]` access equations `scheme_access` and `uniformScheme_access`).
 
 ## Main results
 
@@ -65,28 +73,49 @@ containing `i` (exponential in `n` even for simple formulas such as a disjunctio
   each party at most one leaf.
 * `Cslib.Circuits.Boolean.PosFormula.authorized_accessStructure_iff`: coalition `S` is authorized
   iff `F.eval (fun i => decide (i ∈ S)) = true`.
+* `Cslib.Circuits.Boolean.PosFormula.not_authorized_accessStructure_empty`: no positive Boolean
+  formula authorizes `∅`.
 * `Cslib.Crypto.Protocols.SecretSharing.BenalohLeichter.shareEquiv`,
   `Cslib.Crypto.Protocols.SecretSharing.BenalohLeichter.randomnessEquiv`: exact share-count and
   randomness-count equivalences (`F.partyLeafCount p` and `F.numAnd`).
+* `Cslib.Crypto.Protocols.SecretSharing.BenalohLeichter.card_randomness`,
+  `Cslib.Crypto.Protocols.SecretSharing.BenalohLeichter.card_share`,
+  `Cslib.Crypto.Protocols.SecretSharing.BenalohLeichter.card_pi_share`: finite-group
+  cardinalities `|G| ^ F.numAnd`, `|G| ^ F.partyLeafCount p`, and `|G| ^ F.leafSize`.
 * `Cslib.Crypto.Protocols.SecretSharing.BenalohLeichter.share_add`: additive homomorphism of
   sharing in the randomness and secret.
-* `Cslib.Crypto.Protocols.SecretSharing.BenalohLeichter.reconstruct?_share_of_eval_true`,
-  `Cslib.Crypto.Protocols.SecretSharing.BenalohLeichter.reconstruct?_eq_none_of_eval_false`:
-  exact reconstruction on authorized coalitions and unconditional failure (`none`) on unauthorized
+* `Cslib.Crypto.Protocols.SecretSharing.BenalohLeichter.reconstruct?_eq_none_of_eval_false`,
+  `Cslib.Crypto.Protocols.SecretSharing.BenalohLeichter.reconstruct?_share_of_eval_true`: exact
+  reconstruction on authorized coalitions and unconditional failure (`none`) on unauthorized
   coalitions.
+* `Cslib.Crypto.Protocols.SecretSharing.BenalohLeichter.reconstruct_share`,
+  `Cslib.Crypto.Protocols.SecretSharing.BenalohLeichter.reconstruct_share_add`: total
+  reconstruction correctness and additive homomorphism on authorized coalitions.
 * `Cslib.Crypto.Protocols.SecretSharing.BenalohLeichter.viewDist_eq_of_not_authorized`: exact
-  `PMF` perfect privacy over every translation-invariant key distribution (and uniform keys over
-  finite `G`).
+  `PMF` perfect privacy over any `P ∈ SourceClass.translationInvariant (Randomness G F)`
+  (vacuous when `G` is infinite and `F.numAnd ≥ 1`).
 
 ## Scope
 
-This formalization covers constant-free monotone formulas (`PosFormula n`) over an arbitrary
-`AddCommGroup G`, proving information-theoretic correctness (`PerfectlyCorrect`), `PMF` privacy
-(`ViewIndist`), additive homomorphism, and exact leaf-count share sizes toward #5684. Constant
-formulas (`.const true` would authorize `∅`, which cannot admit a perfectly correct scheme over a
-nontrivial secret space; see `not_perfectlyCorrect_of_authorized_empty`) and explicit
-machine/circuit efficiency bounds (`TimeM` / `PPT`) for sharing and reconstruction are not
-formalized here.
+* **Intermediate step toward #5684:** This module captures the algebraic core for constant-free
+  binary `.and`/`.or` `PosFormula n` over `[AddCommGroup G]`; no primary-source section,
+  theorem, or page locators are claimed (`references.bib` and `register_result` entries remain
+  pending primary-source verification), and Benaloh and Leichter's threshold-gate generalization
+  over `ℤ_m` is not formalized here.
+* **Empty coalition & infinite groups:** Constant formulas (`.const true` would authorize `∅`,
+  precluding perfect correctness over a nontrivial secret space; see
+  `not_perfectlyCorrect_of_authorized_empty` in
+  `CslibFrontier/Crypto/Protocols/SecretSharing/AccessStructure/Recognition.lean`) are excluded
+  by `PosFormula`. When `G` is infinite and `F.numAnd ≥ 1`,
+  `SourceClass.translationInvariant (Randomness G F) = ∅`, so privacy holds vacuously while
+  correctness holds for every randomness tree.
+* **Efficiency out of scope:** Explicit Word-RAM, multi-tape Turing machine, or circuit complexity
+  bounds for sharing and reconstruction are not formalized here.
+
+## References
+
+* Josh Benaloh and Jerry Leichter, *Generalized Secret Sharing and Monotone Functions*, CRYPTO
+  1988, LNCS 403, pp. 27–35.
 -/
 
 public section
@@ -106,17 +135,13 @@ variable {n : ℕ}
   | .or L R => L.partyLeafCount p + R.partyLeafCount p
 
 /-- Party leaf counts vanish outside `F.leafSupport`. -/
-theorem partyLeafCount_eq_zero_of_not_mem_leafSupport {p : Fin n} :
+private theorem partyLeafCount_eq_zero_of_not_mem_leafSupport {p : Fin n} :
     ∀ {F : PosFormula n}, p ∉ F.leafSupport → F.partyLeafCount p = 0
   | .var i, hp => by
       simp only [leafSupport_var, Finset.mem_singleton] at hp
       simp [partyLeafCount, Ne.symm hp]
-  | .and L R, hp => by
-      simp only [leafSupport_and, Finset.mem_union, not_or] at hp
-      simp only [partyLeafCount, partyLeafCount_eq_zero_of_not_mem_leafSupport hp.left,
-        partyLeafCount_eq_zero_of_not_mem_leafSupport hp.right, Nat.add_zero]
-  | .or L R, hp => by
-      simp only [leafSupport_or, Finset.mem_union, not_or] at hp
+  | .and L R, hp | .or L R, hp => by
+      simp only [leafSupport_and, leafSupport_or, Finset.mem_union, not_or] at hp
       simp only [partyLeafCount, partyLeafCount_eq_zero_of_not_mem_leafSupport hp.left,
         partyLeafCount_eq_zero_of_not_mem_leafSupport hp.right, Nat.add_zero]
 
@@ -125,18 +150,8 @@ theorem IsReadOnce.partyLeafCount_le_one (p : Fin n) :
     ∀ {F : PosFormula n}, F.IsReadOnce → F.partyLeafCount p ≤ 1
   | .var i, _ => by
       by_cases h : i = p <;> simp [partyLeafCount, h]
-  | .and L R, h => by
-      simp only [isReadOnce_and] at h
-      have hL := IsReadOnce.partyLeafCount_le_one p h.left
-      have hR := IsReadOnce.partyLeafCount_le_one p h.right.left
-      by_cases hpL : p ∈ L.leafSupport
-      · have hpR : p ∉ R.leafSupport := Finset.disjoint_left.mp h.right.right hpL
-        simp only [partyLeafCount, partyLeafCount_eq_zero_of_not_mem_leafSupport hpR, Nat.add_zero]
-        exact hL
-      · simp only [partyLeafCount, partyLeafCount_eq_zero_of_not_mem_leafSupport hpL, Nat.zero_add]
-        exact hR
-  | .or L R, h => by
-      simp only [isReadOnce_or] at h
+  | .and L R, h | .or L R, h => by
+      simp only [isReadOnce_and, isReadOnce_or] at h
       have hL := IsReadOnce.partyLeafCount_le_one p h.left
       have hR := IsReadOnce.partyLeafCount_le_one p h.right.left
       by_cases hpL : p ∈ L.leafSupport
@@ -150,11 +165,8 @@ theorem IsReadOnce.partyLeafCount_le_one (p : Fin n) :
 theorem sum_partyLeafCount : ∀ F : PosFormula n, ∑ p : Fin n, F.partyLeafCount p = F.leafSize
   | .var i => by
       simp [partyLeafCount, leafSize_var]
-  | .and L R => by
-      simp only [partyLeafCount, leafSize_and, Finset.sum_add_distrib]
-      rw [sum_partyLeafCount L, sum_partyLeafCount R]
-  | .or L R => by
-      simp only [partyLeafCount, leafSize_or, Finset.sum_add_distrib]
+  | .and L R | .or L R => by
+      simp only [partyLeafCount, leafSize_and, leafSize_or, Finset.sum_add_distrib]
       rw [sum_partyLeafCount L, sum_partyLeafCount R]
 
 /-- The monotone `AccessStructure` defined by a positive Boolean formula `F`. -/
@@ -165,6 +177,7 @@ theorem sum_partyLeafCount : ∀ F : PosFormula n, ∑ p : Fin n, F.partyLeafCou
 
 /-- Coalition `S` is authorized under `F.accessStructure` iff `F` evaluates to `true` on the
 characteristic indicator of `S`. -/
+@[simp]
 theorem authorized_accessStructure_iff :
     ∀ (F : PosFormula n) (S : Finset (Fin n)),
       F.accessStructure.authorized S ↔ F.eval (fun i => decide (i ∈ S)) = true
@@ -179,18 +192,16 @@ theorem authorized_accessStructure_iff :
       exact or_congr (authorized_accessStructure_iff L S) (authorized_accessStructure_iff R S)
 
 /-- No positive Boolean formula authorizes the empty coalition. -/
-theorem not_authorized_accessStructure_empty (F : PosFormula n) :
-    ¬ F.accessStructure.authorized ∅ := by
-  rw [authorized_accessStructure_iff]
-  have heval : ∀ G : PosFormula n, G.eval (fun _ => false) = false := by
-    intro G
-    induction G with
-    | var i => rfl
-    | and L R ihL ihR => simp [eval_and, ihL, ihR]
-    | or L R ihL ihR => simp [eval_or, ihL, ihR]
-  simp only [Finset.notMem_empty, decide_false]
-  rw [heval F]
-  decide
+theorem not_authorized_accessStructure_empty :
+    ∀ F : PosFormula n, ¬ F.accessStructure.authorized ∅
+  | .var i => by simp [accessStructure]
+  | .and L R => by
+      rw [accessStructure, AccessStructure.inter_authorized_iff]
+      exact fun h => not_authorized_accessStructure_empty L h.left
+  | .or L R => by
+      rw [accessStructure, AccessStructure.union_authorized_iff]
+      exact fun h =>
+        h.elim (not_authorized_accessStructure_empty L) (not_authorized_accessStructure_empty R)
 
 end PosFormula
 
@@ -233,19 +244,6 @@ instance randomnessAddCommGroup {G : Type u} [AddCommGroup G] :
       @Prod.instAddCommGroup (Randomness G L) (Randomness G R)
         (randomnessAddCommGroup L) (randomnessAddCommGroup R)
 
-instance randomnessNonempty {G : Type u} [Nonempty G] :
-    (F : PosFormula n) → Nonempty (Randomness G F)
-  | .var _ => ⟨PUnit.unit⟩
-  | .and L R =>
-      let ⟨g⟩ := ‹Nonempty G›
-      let ⟨rL⟩ := randomnessNonempty (G := G) L
-      let ⟨rR⟩ := randomnessNonempty (G := G) R
-      ⟨(g, rL, rR)⟩
-  | .or L R =>
-      let ⟨rL⟩ := randomnessNonempty (G := G) L
-      let ⟨rR⟩ := randomnessNonempty (G := G) R
-      ⟨(rL, rR)⟩
-
 instance shareAddCommGroup {G : Type u} [AddCommGroup G] {p : Fin n} :
     (F : PosFormula n) → AddCommGroup (Share G p F)
   | .var i => @Pi.addCommGroup (PLift (i = p)) (fun _ => G) _
@@ -256,6 +254,13 @@ instance shareAddCommGroup {G : Type u} [AddCommGroup G] {p : Fin n} :
       @Prod.instAddCommGroup (Share G p L) (Share G p R)
         (shareAddCommGroup L) (shareAddCommGroup R)
 
+private def finArrowProdEquiv {A B G : Type u} {m₁ m₂ : ℕ}
+    (eA : A ≃ (Fin m₁ → G)) (eB : B ≃ (Fin m₂ → G)) :
+    (A × B) ≃ (Fin (m₁ + m₂) → G) :=
+  ((Equiv.prodCongr eA eB).trans
+    (Equiv.sumArrowEquivProdArrow (Fin m₁) (Fin m₂) G).symm).trans
+    (Equiv.arrowCongr finSumFinEquiv (Equiv.refl G))
+
 /-- Exact equivalence between `Randomness G F` and `Fin F.numAnd → G`. -/
 def randomnessEquiv (G : Type u) : (F : PosFormula n) → Randomness G F ≃ (Fin F.numAnd → G)
   | .var _ =>
@@ -264,23 +269,14 @@ def randomnessEquiv (G : Type u) : (F : PosFormula n) → Randomness G F ≃ (Fi
         left_inv := fun _ => rfl
         right_inv := fun _ => funext fun x => Fin.elim0 x }
   | .and L R =>
-      let eL := randomnessEquiv G L
-      let eR := randomnessEquiv G R
-      let eSum := (Equiv.prodCongr eL eR).trans
-        (Equiv.sumArrowEquivProdArrow (Fin L.numAnd) (Fin R.numAnd) G).symm
-      let ePair := eSum.trans (Equiv.arrowCongr finSumFinEquiv (Equiv.refl G))
       let eHead : (G × (Fin (L.numAnd + R.numAnd) → G)) ≃ (Fin (L.numAnd + R.numAnd + 1) → G) :=
-        { toFun := fun pair => Fin.cons pair.fst pair.snd
+        { toFun := fun (g, f) => Fin.cons g f
           invFun := fun f => (f 0, Fin.tail f)
-          left_inv := fun ⟨g, f⟩ => Prod.ext (by simp) (by ext j; simp)
+          left_inv := fun ⟨_, _⟩ => Prod.ext (by simp) (by ext; simp)
           right_inv := fun f => Fin.cons_self_tail f }
-      (Equiv.prodCongr (Equiv.refl G) ePair).trans eHead
-  | .or L R =>
-      let eL := randomnessEquiv G L
-      let eR := randomnessEquiv G R
-      let eSum := (Equiv.prodCongr eL eR).trans
-        (Equiv.sumArrowEquivProdArrow (Fin L.numAnd) (Fin R.numAnd) G).symm
-      eSum.trans (Equiv.arrowCongr finSumFinEquiv (Equiv.refl G))
+      (Equiv.prodCongr (Equiv.refl G)
+        (finArrowProdEquiv (randomnessEquiv G L) (randomnessEquiv G R))).trans eHead
+  | .or L R => finArrowProdEquiv (randomnessEquiv G L) (randomnessEquiv G R)
 
 instance randomnessFintype {G : Type u} [Fintype G] (F : PosFormula n) :
     Fintype (Randomness G F) :=
@@ -315,18 +311,7 @@ def shareEquiv (G : Type u) :
           invFun := fun _ ⟨hp⟩ => absurd hp h
           left_inv := fun _ => funext fun ⟨hp⟩ => absurd hp h
           right_inv := fun _ => funext fun k => Fin.elim0 (k.cast hcnt) }
-  | .and L R, p =>
-      let eL := shareEquiv G L p
-      let eR := shareEquiv G R p
-      let eSum := (Equiv.prodCongr eL eR).trans
-        (Equiv.sumArrowEquivProdArrow (Fin (L.partyLeafCount p)) (Fin (R.partyLeafCount p)) G).symm
-      eSum.trans (Equiv.arrowCongr finSumFinEquiv (Equiv.refl G))
-  | .or L R, p =>
-      let eL := shareEquiv G L p
-      let eR := shareEquiv G R p
-      let eSum := (Equiv.prodCongr eL eR).trans
-        (Equiv.sumArrowEquivProdArrow (Fin (L.partyLeafCount p)) (Fin (R.partyLeafCount p)) G).symm
-      eSum.trans (Equiv.arrowCongr finSumFinEquiv (Equiv.refl G))
+  | .and L R, p | .or L R, p => finArrowProdEquiv (shareEquiv G L p) (shareEquiv G R p)
 
 instance shareFintype {G : Type u} [Fintype G] {p : Fin n} (F : PosFormula n) :
     Fintype (Share G p F) :=
@@ -343,88 +328,42 @@ theorem card_pi_share (G : Type u) [Fintype G] (F : PosFormula n) :
   rw [Fintype.card_pi]
   simp only [card_share, Finset.prod_pow_eq_pow_sum, PosFormula.sum_partyLeafCount]
 
-/-- Deterministic Benaloh–Leichter sharing map: given randomness `r : Randomness G F`, `secret : G`,
-and party `p : Fin n`, returns party `p`'s share tree. -/
+/-- Deterministic Benaloh–Leichter-style sharing map: given randomness `r : Randomness G F`,
+`secret : G`, and party `p : Fin n`, returns party `p`'s share tree. -/
 @[expose] def share {G : Type u} [AddCommGroup G] :
     {F : PosFormula n} → Randomness G F → G → (p : Fin n) → Share G p F
   | .var _, _, secret, _ => fun _ => secret
   | .and _ _, (g, rL, rR), secret, p => (share rL g p, share rR (secret - g) p)
   | .or _ _, (rL, rR), secret, p => (share rL secret p, share rR secret p)
 
-private def rAnd {G : Type u} {L R : PosFormula n}
-    (g : G) (rL : Randomness G L) (rR : Randomness G R) : Randomness G (.and L R) :=
-  (g, rL, rR)
-
-private def rOr {G : Type u} {L R : PosFormula n}
-    (rL : Randomness G L) (rR : Randomness G R) : Randomness G (.or L R) :=
-  (rL, rR)
-
-private def sAnd {G : Type u} {p : Fin n} {L R : PosFormula n}
-    (a : Share G p L) (b : Share G p R) : Share G p (.and L R) :=
-  (a, b)
-
-private def sOr {G : Type u} {p : Fin n} {L R : PosFormula n}
-    (a : Share G p L) (b : Share G p R) : Share G p (.or L R) :=
-  (a, b)
-
-private theorem rAnd_add {G : Type u} [AddCommGroup G] {L R : PosFormula n}
-    (g₁ g₂ : G) (rL₁ rL₂ : Randomness G L) (rR₁ rR₂ : Randomness G R) :
-    rAnd g₁ rL₁ rR₁ + rAnd g₂ rL₂ rR₂ = rAnd (g₁ + g₂) (rL₁ + rL₂) (rR₁ + rR₂) :=
-  rfl
-
-private theorem rOr_add {G : Type u} [AddCommGroup G] {L R : PosFormula n}
-    (rL₁ rL₂ : Randomness G L) (rR₁ rR₂ : Randomness G R) :
-    rOr rL₁ rR₁ + rOr rL₂ rR₂ = rOr (rL₁ + rL₂) (rR₁ + rR₂) :=
-  rfl
-
-private theorem sAnd_add {G : Type u} [AddCommGroup G] {p : Fin n} {L R : PosFormula n}
-    (a₁ a₂ : Share G p L) (b₁ b₂ : Share G p R) :
-    sAnd a₁ b₁ + sAnd a₂ b₂ = sAnd (a₁ + a₂) (b₁ + b₂) :=
-  rfl
-
-private theorem sOr_add {G : Type u} [AddCommGroup G] {p : Fin n} {L R : PosFormula n}
-    (a₁ a₂ : Share G p L) (b₁ b₂ : Share G p R) :
-    sOr a₁ b₁ + sOr a₂ b₂ = sOr (a₁ + a₂) (b₁ + b₂) :=
-  rfl
-
-private theorem share_rAnd {G : Type u} [AddCommGroup G] {L R : PosFormula n}
-    (g : G) (rL : Randomness G L) (rR : Randomness G R) (secret : G) (p : Fin n) :
-    share (F := .and L R) (rAnd g rL rR) secret p =
-      sAnd (share (F := L) rL g p) (share (F := R) rR (secret - g) p) :=
-  rfl
-
-private theorem share_rOr {G : Type u} [AddCommGroup G] {L R : PosFormula n}
-    (rL : Randomness G L) (rR : Randomness G R) (secret : G) (p : Fin n) :
-    share (F := .or L R) (rOr rL rR) secret p =
-      sOr (share (F := L) rL secret p) (share (F := R) rR secret p) :=
-  rfl
-
 /-- Sharing is additively homomorphic in the randomness and secret. -/
 theorem share_add {G : Type u} [AddCommGroup G] :
     ∀ {F : PosFormula n} (r₁ r₂ : Randomness G F) (secret₁ secret₂ : G) (p : Fin n),
       share (F := F) (r₁ + r₂) (secret₁ + secret₂) p =
         share (F := F) r₁ secret₁ p + share (F := F) r₂ secret₂ p
-  | .var _, _, _, _, _, _ => by
-      funext h
-      rfl
+  | .var _, _, _, _, _, _ => rfl
   | .and L R, ⟨g₁, rL₁, rR₁⟩, ⟨g₂, rL₂, rR₂⟩, secret₁, secret₂, p => by
       have ihL := share_add (F := L) rL₁ rL₂ g₁ g₂ p
       have ihR := share_add (F := R) rR₁ rR₂ (secret₁ - g₁) (secret₂ - g₂) p
       have hsub : secret₁ + secret₂ - (g₁ + g₂) = (secret₁ - g₁) + (secret₂ - g₂) := by abel
-      change share (F := .and L R) (rAnd g₁ rL₁ rR₁ + rAnd g₂ rL₂ rR₂) (secret₁ + secret₂) p =
-        share (F := .and L R) (rAnd g₁ rL₁ rR₁) secret₁ p +
-          share (F := .and L R) (rAnd g₂ rL₂ rR₂) secret₂ p
-      rw [rAnd_add, share_rAnd, share_rAnd, share_rAnd, sAnd_add, ihL, hsub, ihR]
-  | .or L R, ⟨rL₁, rR₁⟩, ⟨rL₂, rR₂⟩, secret₁, secret₂, p => by
-      have ihL := share_add (F := L) rL₁ rL₂ secret₁ secret₂ p
-      have ihR := share_add (F := R) rR₁ rR₂ secret₁ secret₂ p
-      change share (F := .or L R) (rOr rL₁ rR₁ + rOr rL₂ rR₂) (secret₁ + secret₂) p =
-        share (F := .or L R) (rOr rL₁ rR₁) secret₁ p +
-          share (F := .or L R) (rOr rL₂ rR₂) secret₂ p
-      rw [rOr_add, share_rOr, share_rOr, share_rOr, sOr_add, ihL, ihR]
+      refine Prod.ext ihL ?_
+      change share (F := R) (rR₁ + rR₂) (secret₁ + secret₂ - (g₁ + g₂)) p =
+        share (F := R) rR₁ (secret₁ - g₁) p + share (F := R) rR₂ (secret₂ - g₂) p
+      rw [hsub, ihR]
+  | .or L R, ⟨rL₁, rR₁⟩, ⟨rL₂, rR₂⟩, secret₁, secret₂, p =>
+      Prod.ext (share_add (F := L) rL₁ rL₂ secret₁ secret₂ p)
+        (share_add (F := R) rR₁ rR₂ secret₁ secret₂ p)
 
-/-- Partial recursive Benaloh–Leichter reconstruction for a coalition `S`: returns `some secret`
-when `S` satisfies the formula, and `none` otherwise. -/
+private theorem share_zero {G : Type u} [AddCommGroup G] (F : PosFormula n) (p : Fin n) :
+    share (F := F) (0 : Randomness G F) 0 p = 0 := by
+  have h := share_add (F := F) (0 : Randomness G F) 0 0 0 p
+  rw [add_zero, add_zero] at h
+  exact add_left_cancel
+    (show share (F := F) 0 0 p + share (F := F) 0 0 p = share (F := F) 0 0 p + 0 by
+      rw [add_zero]; exact h.symm)
+
+/-- Partial recursive Benaloh–Leichter-style reconstruction for a coalition `S`: returns
+`some secret` when `S` satisfies the formula, and `none` otherwise. -/
 @[expose] def reconstruct? {G : Type u} [AddCommGroup G] :
     (F : PosFormula n) → (S : Finset (Fin n)) → ((p : S) → Share G p.val F) → Option G
   | .var i, S, v =>
@@ -471,26 +410,15 @@ theorem reconstruct?_share_of_eval_true {G : Type u} [AddCommGroup G] :
       simp only [PosFormula.eval_and, Bool.and_eq_true] at heval
       have ihL := reconstruct?_share_of_eval_true L S heval.left rL g
       have ihR := reconstruct?_share_of_eval_true R S heval.right rR (secret - g)
-      change (match reconstruct? L S (fun p => share (F := L) rL g p.val),
-          reconstruct? R S (fun p => share (F := R) rR (secret - g) p.val) with
-        | some a, some b => some (a + b)
-        | _, _ => none) = some secret
-      rw [ihL, ihR]
-      exact congrArg some (add_sub_cancel g secret)
+      simp [reconstruct?, share, ihL, ihR]
   | .or L R, S, heval, ⟨rL, rR⟩, secret => by
       simp only [PosFormula.eval_or, Bool.or_eq_true] at heval
-      change (match reconstruct? L S (fun p => share (F := L) rL secret p.val) with
-        | some a => some a
-        | none => reconstruct? R S (fun p => share (F := R) rR secret p.val)) = some secret
       by_cases hL : L.eval (fun i => decide (i ∈ S)) = true
-      · rw [reconstruct?_share_of_eval_true L S hL rL secret]
+      · simp [reconstruct?, share, reconstruct?_share_of_eval_true L S hL rL secret]
       · have hL_false : L.eval (fun i => decide (i ∈ S)) = false := Bool.eq_false_iff.mpr hL
-        have hR : R.eval (fun i => decide (i ∈ S)) = true := by
-          rcases heval with h | h
-          · exact absurd h hL
-          · exact h
-        rw [reconstruct?_eq_none_of_eval_false L S hL_false]
-        exact reconstruct?_share_of_eval_true R S hR rR secret
+        have hR : R.eval (fun i => decide (i ∈ S)) = true := heval.resolve_left hL
+        simp [reconstruct?, share, reconstruct?_eq_none_of_eval_false L S hL_false,
+          reconstruct?_share_of_eval_true R S hR rR secret]
 
 /-- Total reconstruction combiner returning `0` when `reconstruct?` returns `none`, for
 `AccessScheme` compatibility. -/
@@ -498,7 +426,8 @@ theorem reconstruct?_share_of_eval_true {G : Type u} [AddCommGroup G] :
     (v : (p : S) → Share G p.val F) : G :=
   (reconstruct? F S v).getD 0
 
-/-- Total reconstruction recovers `secret` on every authorized coalition for every key `r`. -/
+/-- Intermediate Benaloh–Leichter step after CRYPTO 1988 (#5684): total reconstruction recovers
+`secret` on every authorized coalition for every randomness tree `r`. -/
 theorem reconstruct_share {G : Type u} [AddCommGroup G] {F : PosFormula n} {S : Finset (Fin n)}
     (hS : F.accessStructure.authorized S) (r : Randomness G F) (secret : G) :
     reconstruct F S (fun p => share r secret p.val) = secret := by
@@ -512,59 +441,45 @@ theorem reconstruct_share_add {G : Type u} [AddCommGroup G] {F : PosFormula n} {
     (hS : F.accessStructure.authorized S) (r₁ r₂ : Randomness G F) (secret₁ secret₂ : G) :
     reconstruct F S (fun p => share r₁ secret₁ p.val + share r₂ secret₂ p.val) =
       secret₁ + secret₂ := by
-  have hcongr :
-      (fun p : S => share (F := F) r₁ secret₁ p.val + share (F := F) r₂ secret₂ p.val) =
-        fun p : S => share (F := F) (r₁ + r₂) (secret₁ + secret₂) p.val := by
-    funext p
-    exact (share_add r₁ r₂ secret₁ secret₂ p.val).symm
-  rw [hcongr]
+  simp_rw [← share_add]
   exact reconstruct_share hS (r₁ + r₂) (secret₁ + secret₂)
 
-private theorem exists_randomness_shift {G : Type u} [AddCommGroup G] :
+private theorem exists_randomness_null {G : Type u} [AddCommGroup G] :
     ∀ (F : PosFormula n) (S : Finset (Fin n)),
       F.eval (fun i => decide (i ∈ S)) = false →
-      ∀ Δ : G, ∃ δ : Randomness G F, ∀ (r : Randomness G F) (secret : G),
-        (fun p : S => share (F := F) (r + δ) (secret + Δ) p.val) =
-          fun p : S => share (F := F) r secret p.val
+      ∀ Δ : G, ∃ δ : Randomness G F, ∀ p ∈ S, share (F := F) δ Δ p = 0
   | .var i, S, heval, _ => by
       simp only [PosFormula.eval_var, decide_eq_false_iff_not] at heval
-      refine ⟨PUnit.unit, fun r secret => ?_⟩
-      funext p ⟨h⟩
-      exact absurd h (ne_of_mem_of_not_mem p.property heval).symm
+      refine ⟨PUnit.unit, fun p hp => ?_⟩
+      funext ⟨h⟩
+      exact absurd h (ne_of_mem_of_not_mem hp heval).symm
   | .or L R, S, heval, Δ => by
       simp only [PosFormula.eval_or, Bool.or_eq_false_iff] at heval
-      obtain ⟨δL, hδL⟩ := exists_randomness_shift L S heval.left Δ
-      obtain ⟨δR, hδR⟩ := exists_randomness_shift R S heval.right Δ
-      refine ⟨rOr δL δR, fun ⟨rL, rR⟩ secret => ?_⟩
-      funext p
-      have hpL := congrFun (hδL rL secret) p
-      have hpR := congrFun (hδR rR secret) p
-      change share (F := .or L R) (rOr rL rR + rOr δL δR) (secret + Δ) p.val =
-        share (F := .or L R) (rOr rL rR) secret p.val
-      rw [rOr_add, share_rOr, share_rOr, hpL, hpR]
+      obtain ⟨δL, hδL⟩ := exists_randomness_null L S heval.left Δ
+      obtain ⟨δR, hδR⟩ := exists_randomness_null R S heval.right Δ
+      exact ⟨(δL, δR), fun p hp => Prod.ext (hδL p hp) (hδR p hp)⟩
   | .and L R, S, heval, Δ => by
       simp only [PosFormula.eval_and, Bool.and_eq_false_iff] at heval
       rcases heval with hL | hR
-      · obtain ⟨δL, hδL⟩ := exists_randomness_shift L S hL Δ
-        refine ⟨rAnd Δ δL 0, fun ⟨g, rL, rR⟩ secret => ?_⟩
-        funext p
-        have hpL := congrFun (hδL rL g) p
-        have hsub : secret + Δ - (g + Δ) = secret - g := by abel
-        change share (F := .and L R) (rAnd g rL rR + rAnd Δ δL 0) (secret + Δ) p.val =
-          share (F := .and L R) (rAnd g rL rR) secret p.val
-        rw [rAnd_add, share_rAnd, share_rAnd, hpL, hsub, add_zero]
-      · obtain ⟨δR, hδR⟩ := exists_randomness_shift R S hR Δ
-        refine ⟨rAnd 0 0 δR, fun ⟨g, rL, rR⟩ secret => ?_⟩
-        funext p
-        have hpR := congrFun (hδR rR (secret - g)) p
-        have hsub : secret + Δ - g = (secret - g) + Δ := by abel
-        change share (F := .and L R) (rAnd g rL rR + rAnd 0 0 δR) (secret + Δ) p.val =
-          share (F := .and L R) (rAnd g rL rR) secret p.val
-        rw [rAnd_add, share_rAnd, share_rAnd, add_zero, add_zero, hsub, hpR]
+      · obtain ⟨δL, hδL⟩ := exists_randomness_null L S hL Δ
+        refine ⟨(Δ, δL, 0), fun p hp => Prod.ext (hδL p hp) ?_⟩
+        change share (F := R) (0 : Randomness G R) (Δ - Δ) p = 0
+        rw [sub_self]
+        exact share_zero R p
+      · obtain ⟨δR, hδR⟩ := exists_randomness_null R S hR Δ
+        refine ⟨(0, 0, δR), fun p hp => Prod.ext ?_ ?_⟩
+        · change share (F := L) (0 : Randomness G L) 0 p = 0
+          exact share_zero L p
+        · change share (F := R) δR (Δ - 0) p = 0
+          rw [sub_zero]
+          exact hδR p hp
 
-/-- Exact `PMF` perfect privacy under any translation-invariant randomness distribution
-`P ∈ SourceClass.translationInvariant (Randomness G F)`: every unauthorized coalition's view
-distribution is independent of the secret. -/
+/-- Intermediate Benaloh–Leichter step after CRYPTO 1988 (#5684): exact `PMF` perfect privacy
+under any translation-invariant randomness distribution
+`P ∈ SourceClass.translationInvariant (Randomness G F)`. When `G` is infinite and `F.numAnd ≥ 1`,
+`SourceClass.translationInvariant (Randomness G F) = ∅` (cf.
+`CslibFrontier/Crypto/Protocols/SecretSharing/AccessStructure/Sources.lean`), so privacy holds
+vacuously and only correctness holds nontrivially. -/
 theorem viewDist_eq_of_not_authorized {G : Type u} [AddCommGroup G] (F : PosFormula n)
     {P : PMF (Randomness G F)} (hP : P ∈ SourceClass.translationInvariant (Randomness G F))
     {S : Finset (Fin n)} (hS : ¬ F.accessStructure.authorized S) (secret₀ secret₁ : G) :
@@ -573,19 +488,24 @@ theorem viewDist_eq_of_not_authorized {G : Type u} [AddCommGroup G] (F : PosForm
   have heval : F.eval (fun i => decide (i ∈ S)) = false :=
     Bool.eq_false_iff.mpr fun ht =>
       hS ((PosFormula.authorized_accessStructure_iff F S).mpr ht)
-  obtain ⟨δ, hδ⟩ := exists_randomness_shift F S heval (secret₁ - secret₀)
+  obtain ⟨δ, hδ⟩ := exists_randomness_null F S heval (secret₁ - secret₀)
   have hshift :
       ∀ r : Randomness G F,
         (fun p : S => share (F := F) r secret₀ p.val) =
           fun p : S => share (F := F) (r + δ) secret₁ p.val := by
     intro r
-    have h := hδ r secret₀
-    rw [add_sub_cancel] at h
-    exact h.symm
+    funext p
+    rw [show secret₁ = secret₀ + (secret₁ - secret₀) by abel,
+      share_add, hδ p.val p.property, add_zero]
   exact AccessStructure.viewDistOf_eq_of_map_add_eq (hP δ) hshift
 
-/-- Benaloh–Leichter secret sharing for `F` packaged as an `AccessScheme` over
-`SourceClass.translationInvariant (Randomness G F)`. -/
+/-- Intermediate Benaloh–Leichter secret-sharing step for `F` packaged as an `AccessScheme` over
+`SourceClass.translationInvariant (Randomness G F)`. Over finite `G`,
+`SourceClass.translationInvariant (Randomness G F) = {uniformOfFintype}`; when `G` is infinite and
+`F.numAnd ≥ 1`, `SourceClass.translationInvariant (Randomness G F) = ∅` (cf.
+`CslibFrontier/Crypto/Protocols/SecretSharing/AccessStructure/Sources.lean`), so privacy
+(`view_indist`) holds vacuously and only correctness holds nontrivially. Use `uniformScheme` over
+finite `G`. -/
 @[expose] noncomputable def scheme (F : PosFormula n) (G : Type u) [AddCommGroup G] :
     AccessScheme G (Randomness G F) (Fin n) (fun p => Share G p F) where
   access := F.accessStructure
