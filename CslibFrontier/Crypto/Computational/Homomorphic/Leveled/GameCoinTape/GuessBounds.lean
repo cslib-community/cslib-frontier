@@ -35,7 +35,7 @@ private theorem length_raw_le (p : ModLeveledGameParameters) (state challenge ta
     (encModLeveledGuessReplay (p, state, challenge, tape)).length ≤
       16 * ((encModLeveledPrimitiveParameters p.primitive).length + p.chooseCoins + p.guessCoins +
         p.choiceBudget + state.length + challenge.length + tape.length + 1) := by
-  simp only [encModLeveledGuessReplay, length_encPair, encModLeveledGameParameters_apply,
+  simp only [encModLeveledGuessReplay, length_encProd, encModLeveledGameParameters_apply,
     encModLeveledGameParametersFields, encBits_apply, encUnary_apply, List.length_replicate]
   omega
 
@@ -46,7 +46,7 @@ private theorem length_core_le (x : ModLeveledGuessInput) (pkBound ctBound : ℕ
       primitiveSize x.1.primitive pkBound ctBound := by
   obtain ⟨p, state, ct, tape⟩ := x
   dsimp only at hstate
-  simp only [core, length_encPair, encBits_apply, primitiveSize]
+  simp only [core, length_encProd, encBits_apply, primitiveSize]
   omega
 
 private theorem length_job_le (x : ModLeveledGuessInput) (pkBound ctBound : ℕ)
@@ -58,7 +58,7 @@ private theorem length_job_le (x : ModLeveledGuessInput) (pkBound ctBound : ℕ)
     (encModLinkGuessJob (job x)).length ≤ primitiveSize x.1.primitive pkBound ctBound := by
   obtain ⟨p, state, ct, tape⟩ := x
   dsimp only at hstate hchallenge
-  simp only [encModLinkGuessJob_apply, encModLinkGuessJobFields, length_encPair,
+  simp only [encModLinkGuessJob_apply, encModLinkGuessJobFields, length_encProd,
     encBits_apply, primitiveSize]
   change _ ≤ _ at hseed
   dsimp only [job] at hseed ⊢
@@ -68,7 +68,7 @@ private theorem length_test_le (p : ModLeveledGuessTestInput) (bound : ℕ)
     (hp : (encPublicKey p.1.2).length ≤ bound) :
     (encModLeveledGuessTestInput p).length ≤
       8 * (p.1.1 + bound + p.2.1 + p.2.2.1 + p.2.2.2.length + 1) := by
-  simp only [encModLeveledGuessTestInput, length_encPair, encUnary_apply, List.length_replicate,
+  simp only [encModLeveledGuessTestInput, length_encProd, encUnary_apply, List.length_replicate,
     encBits_apply]
   omega
 
@@ -120,14 +120,11 @@ private theorem testCost_le (E : Scheme) (adv : Encryption.Adversary)
     (hc.2 _ hc') (by simpa using Nat.succ_le_succ (he.2 _ he')) _ l₃
   exact Nat.add_le_add (Nat.add_le_add (Nat.add_le_add_left choose _) encrypt) guess
 
-/-- Support and scalar costs of the three callbacks on their declared domains.
-The key bound applies to actual generated keys and the choice bound to encoded bounded artifacts. -/
-structure ComponentBounds (E : Scheme) (adv : Encryption.Adversary)
-    (m : ModLeveledPrimitiveParameters) (pkBound ctBound qCh qGu V C K G : ℕ)
+/-- Semantic component replay and output sizes, independent of native time and workspace. -/
+structure ComponentLaws (E : Scheme) (adv : Encryption.Adversary)
+    (m : ModLeveledPrimitiveParameters) (pkBound ctBound qCh V : ℕ)
     (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
-    (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
-    (TC : (ℕ × List Bool) × List Bool → ℕ) (TE : (ℕ × List Bool × Bool) × List Bool → ℕ)
-    (TG : (ℕ × List Bool × List Bool) × List Bool → ℕ) : Prop where
+    (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool) : Prop where
   /-- Public and secret lengths of generated keys. -/
   keys : ∀ k ∈ (ProbComp.eval (E.keyGen m.n)).support,
     k.1.length ≤ pkBound ∧ k.2.length ≤ m.capacity
@@ -141,6 +138,16 @@ structure ComponentBounds (E : Scheme) (adv : Encryption.Adversary)
     ProbComp.eval (adv.choose m.n (encPublicKey artifact)) =
       (BitString.uniformList qCh).map (evalCh (m.n, encPublicKey artifact)) ∧
     ∀ c ∈ (ProbComp.eval (adv.choose m.n (encPublicKey artifact))).support, c.2.length ≤ V
+
+/-- Support and scalar costs of the three callbacks on their declared domains.
+The key bound applies to actual generated keys and the choice bound to encoded bounded artifacts. -/
+structure ComponentBounds (E : Scheme) (adv : Encryption.Adversary)
+    (m : ModLeveledPrimitiveParameters) (pkBound ctBound qCh qGu V C K G : ℕ)
+    (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+    (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
+    (TC : (ℕ × List Bool) × List Bool → ℕ) (TE : (ℕ × List Bool × Bool) × List Bool → ℕ)
+    (TG : (ℕ × List Bool × List Bool) × List Bool → ℕ) : Prop
+    extends ComponentLaws E adv m pkBound ctBound qCh V evalCh evalE where
   /-- Choice resource at one allocated seed. -/
   choiceCost : ∀ artifact, (encPublicKey artifact).length ≤
     publicKeyLengthBound m.depth m.capacity pkBound ctBound → ∀ s : List Bool,
@@ -151,6 +158,16 @@ structure ComponentBounds (E : Scheme) (adv : Encryption.Adversary)
   /-- Guess resource at one allocated seed and bounded correlated arguments. -/
   guessCost : ∀ state ct : List Bool, state.length ≤ V → ct.length ≤ ctBound + 1 →
     ∀ s : List Bool, s.length = qGu → TG ((m.n, state, ct), s) ≤ G
+
+private theorem encryptionMax_le {j : ModLinkGuessJob}
+    {F : (ℕ × List Bool × Bool) × List Bool → ℕ} {bound : ℕ}
+    (h : ∀ k ∈ ModLinkGuessJob.keys (Scheme.linkStateDecoder.decode j.saved), ∀ b,
+      ∀ tape : List Bool, tape.length = j.primitive.encCoins →
+      F ((j.primitive.n, k.1, b), tape) ≤ bound) : j.encryptionMax F ≤ bound := by
+  apply listMax_le
+  intro call hc
+  obtain ⟨k, hk, b, seed, hs, rfl⟩ := spliceEncryptionCalls_input hc
+  exact h k hk b seed hs
 
 private theorem active_cost_le {E : Scheme} {adv : Encryption.Adversary}
     {m : ModLeveledPrimitiveParameters} {pkBound ctBound qCh qGu V C K G : ℕ}
@@ -218,11 +235,11 @@ private theorem active_cost_le {E : Scheme} {adv : Encryption.Adversary}
     (by simpa only [a, testArg, hm] using h.encCost)
     (by simpa only [a, testArg, hm] using h.guessCost)
   have hmax : j.encryptionMax TE ≤ K := by
-    apply ModLinkGuessJob.encryptionMax_le_iff.mpr
+    apply encryptionMax_le
     intro k hk b t ht
     simpa only [hjm] using h.encCost k.1 (hkeys k hk).1 b t (hje ▸ ht)
   have hsize : j.encryptionMax (fun p => (evalE p.1 p.2).length) ≤ ctBound := by
-    apply ModLinkGuessJob.encryptionMax_le_iff.mpr
+    apply encryptionMax_le
     intro k hk b t ht
     obtain ⟨law, bound⟩ := h.encrypt k.1 (hkeys k hk).1 b
     apply bound
@@ -446,7 +463,7 @@ theorem exists_primitiveSize_majorant :
     let s := m.n + m.depth + m.capacity + m.indexCoins + m.keyCoins + m.encCoins + K + L + 1
     have hm : (encModLeveledPrimitiveParameters m).length ≤ 3 * s + 5 := by
       simp only [encModLeveledPrimitiveParameters_apply, encModLeveledPrimitiveParametersFields,
-        length_encPair, encUnary_apply, List.length_replicate, s]
+        length_encProd, encUnary_apply, List.length_replicate, s]
       omega
     have hn : m.n ≤ s := by dsimp [s]; omega
     have hd : m.depth ≤ s := by dsimp [s]; omega

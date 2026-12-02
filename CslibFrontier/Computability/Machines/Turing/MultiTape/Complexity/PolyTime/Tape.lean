@@ -90,7 +90,7 @@ theorem stackTape_mapSome (enc : Symbol ↪ List Bool) :
 
 private theorem biTape_parts (enc : Symbol ↪ List Bool) :
     ComputableInPolyTime (fun tape : BiTape Symbol => (tape.head, tape.left, tape.right))
-      (encBiTape enc) (encPair (encOption enc) (encPair (encStackTape enc) (encStackTape enc))) :=
+      (encBiTape enc) (encProd (encOption enc) (encProd (encStackTape enc) (encStackTape enc))) :=
   of_eq fun _ => rfl
 
 /-- Assemble a tape from its computed head and two sides. -/

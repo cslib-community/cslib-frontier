@@ -202,15 +202,10 @@ theorem mem_growTour {W : Type} {F : List (WeightedEdge n W)}
     omega
   | case2 k t h =>
     obtain ⟨r, hr⟩ := List.exists_mem_of_ne_nil t hne
-    refine (?_ : r ∈ t ↔ x ∈ t).1 hr
-    clear hr
-    induction hF r x with
-    | rel _ _ hab =>
-      obtain ⟨e, he, rfl, rfl⟩ := hab
-      simpa [crosses_eq_true_iff] using List.find?_eq_none.1 h e he
-    | refl => rfl
-    | symm _ _ _ ih => exact ih.symm
-    | trans _ _ _ _ _ ih₁ ih₂ => exact ih₁.trans ih₂
+    refine (congrArg (Quot.lift (· ∈ t) fun _ _ hab => propext ?_)
+      (Quot.eqvGen_sound (hF r x))).mp hr
+    obtain ⟨e, he, rfl, rfl⟩ := hab
+    simpa [crosses_eq_true_iff] using List.find?_eq_none.1 h e he
   | case3 k t e h ih =>
     obtain ⟨a, b, -, -, hb, heq⟩ := growStep_spec (List.find?_some h)
     have hperm := insertAfter_perm a b t

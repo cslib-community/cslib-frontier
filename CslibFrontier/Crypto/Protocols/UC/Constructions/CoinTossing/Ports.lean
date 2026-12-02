@@ -42,8 +42,7 @@ so `coinTossRealNetPort` matches the sum layout of `Computational.outerNetPort` 
   `Cslib.Crypto.Protocols.UC.finite_coinTossOutput`,
   `Cslib.Crypto.Protocols.UC.finite_coinTossStatus`,
   `Cslib.Crypto.Protocols.UC.finite_coinTossNetQ`,
-  `Cslib.Crypto.Protocols.UC.finite_commitmentInput`,
-  `Cslib.Crypto.Protocols.UC.finite_commitmentBackdoor`: finiteness witnesses derived from the
+  `Cslib.Crypto.Protocols.UC.finite_commitmentInput`: finiteness witnesses derived from the
   port equivalences.
 -/
 
@@ -83,13 +82,6 @@ open Turing.MultiTapeTM
   | .openCom <=> .inr false
   | .query <=> .inr true
 
-/-- Bijective payload representation of `CommitmentBackdoor` as `Option Bool`. -/
-@[expose] port_equiv CommitmentBackdoor.equivOptionBool :
-    CommitmentBackdoor ≃ Option Bool where
-  | .query <=> none
-  | .deliverCommit <=> some false
-  | .deliverOpen <=> some true
-
 /-- Bijective payload representation of `CoinTossNetR` as `Option (Option Bool)`. -/
 @[expose] port_equiv CoinTossNetR.equivOptionOptionBool :
     CoinTossNetR ≃ Option (Option Bool) where
@@ -120,10 +112,6 @@ theorem finite_coinTossNetQ : Finite CoinTossNetQ :=
 /-- `CommitmentInput` is finite, witnessed by `CommitmentInput.equivSum`. -/
 theorem finite_commitmentInput : Finite CommitmentInput :=
   Finite.of_equiv _ CommitmentInput.equivSum.symm
-
-/-- `CommitmentBackdoor` is finite, witnessed by `CommitmentBackdoor.equivOptionBool`. -/
-theorem finite_commitmentBackdoor : Finite CommitmentBackdoor :=
-  Finite.of_equiv _ CommitmentBackdoor.equivOptionBool.symm
 
 /-- `CoinTossNetR` is finite, witnessed by `CoinTossNetR.equivOptionOptionBool`. -/
 theorem finite_coinTossNetR : Finite CoinTossNetR :=

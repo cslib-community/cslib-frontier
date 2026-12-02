@@ -94,7 +94,7 @@ theorem saksZhouBaseCounts_inSpace_context {k : ℕ} {State : Type} [Fintype Sta
     (budget_comp_linear hc hreg) ?_ ?_
   · refine ⟨10 * clk + 10, fun p => (saksZhouPrecision_le clk p.2.length).trans ?_⟩
     exact Nat.mul_le_mul_left _ (Nat.succ_le_succ (Nat.le_add_left _ _))
-  · refine ⟨2, fun p => (log2_length_encPair_le enc encBits p).trans ?_⟩
+  · refine ⟨2, fun p => (log2_length_encProd_le enc encBits p).trans ?_⟩
     simp only [encBits_apply]
     omega
 

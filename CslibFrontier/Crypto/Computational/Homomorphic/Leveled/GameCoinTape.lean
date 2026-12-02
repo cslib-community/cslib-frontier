@@ -116,7 +116,8 @@ theorem eval_modLeveledAdversary_choose_eq_map_full_coins (E : Scheme)
   apply eval_modLeveledAdversary_choose_eq_map_coins E adversary coins depth capacity
     evaluateKey _ n (keyCoins n)
       (depth n * keyCoins n + (depth n * capacity n * encCoins n + chooseCoins n)) target.1 hkey
-  · exact eval_zeroLinkAdversary_choose_eq_map_coins E adversary depth evaluateKey evaluateEncrypt
+  · intro _
+    exact eval_zeroLinkAdversary_choose_eq_map_coins E adversary depth evaluateKey evaluateEncrypt
       evaluateChoose n (capacity n) pkBound (encCoins n) (keyCoins n) (chooseCoins n)
         target.1 (hkeys target htarget).1 hkey hkeys hencrypt
         hchoose

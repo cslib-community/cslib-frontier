@@ -55,22 +55,23 @@ variable {I : Type} {encI : I ↪ List Bool} {C : I → LayeredCircuit}
 /-- The wiring enumerator uses polynomial work space for each log-space wiring program. -/
 theorem computableInPolySpace_evalWiringByEnumeration (hu : LayeredCircuit.IsLogSpaceUniform encI C)
     {wiring : WiringQuery I → Bool}
-    (hw : ComputableInLogSpace wiring (encWiringQuery I encI) encBool) :
-    ComputableInPolySpace (evalWiringByEnumeration C wiring) (encWiringMLEQuery I encI) encNat := by
+    (hw : ComputableInLogSpace wiring (encWiringQuery I encI encUnary) encBool) :
+    ComputableInPolySpace (evalWiringByEnumeration C wiring)
+      (encWiringMLEQuery I encI encUnary) encNat := by
   obtain ⟨P, hp, c, hM, hl⟩ := computableInO_evalWiringByEnumeration hu hw
   exact ComputableInPolySpace.of_inSpace (.of_polynomiallyBounded _ hp) ⟨_, c, hM, hl⟩
 
 /-- Uniformity alone puts the value graph in polynomial space in the encoded claim. -/
 theorem wiringValueLanguage_mem_PSPACE (hu : LayeredCircuit.IsLogSpaceUniform encI C) :
-    wiringValueLanguage C ∈ PSPACE (encProd (encWiringMLEQuery I encI) encNat) := by
+    wiringValueLanguage C ∈ PSPACE (encProd (encWiringMLEQuery I encI encUnary) encNat) := by
   obtain ⟨wiring, hw, hc⟩ := hu.wiring
   have hs := computableInPolySpace_evalWiringByEnumeration hu hw
-  let encQ := encWiringMLEQuery I encI
+  let encQ := encWiringMLEQuery I encI encUnary
   have hq := ComputableInPolyTime.fst encQ encNat
   have hval := ComputableInPolyTime.snd encQ encNat
-  have hi := encWiringMLEQuery_layer_polyTime I encI hq
-  have hdepth := hu.depth_polyTime.comp (encWiringMLEQuery_index_polyTime I encI hq)
-  have hp0 := encWiringMLEQuery_modulus_polyTime I encI hq
+  have hi := encWiringMLEQuery_layer_polyTime I encI encUnary hq
+  have hdepth := hu.depth_polyTime.comp (encWiringMLEQuery_index_polyTime I encI encUnary hq)
+  have hp0 := encWiringMLEQuery_modulus_polyTime I encI encUnary hq
   have hvalid := ComputableInPolyTime.bool_and.comp
     ((ComputableInPolyTime.unary_lt.comp (hi.prod hdepth)).prod
       (ComputableInPolyTime.binary_lt' (ComputableInPolyTime.const 0) hp0))
@@ -100,7 +101,7 @@ completeness and soundness error at most one third, against every stateful word 
 Its input consists only of the encoded claim. -/
 theorem exists_wiringValue_verifier (hu : LayeredCircuit.IsLogSpaceUniform encI C) :
     ∃ V : WiringMLEQuery I × ℕ → WordOracleComp Unit Bool,
-      IsOraclePPTOn (encProd (encWiringMLEQuery I encI) encNat) encBool V ∧
+      IsOraclePPTOn (encProd (encWiringMLEQuery I encI encUnary) encNat) encBool V ∧
         IsInteractiveProof V (wiringValueLanguage C) 1 (1 / 3) := by
   obtain ⟨f, hf, hfC⟩ := TQBF_pspaceHard _ _ (wiringValueLanguage_mem_PSPACE hu)
   exact ⟨_, QBFProtocol.isOraclePPTOn_verifier.preprocess hf,

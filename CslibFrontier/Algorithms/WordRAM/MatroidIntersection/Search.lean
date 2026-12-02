@@ -50,24 +50,24 @@ private theorem searchNetwork_cap_le_one {n : ℕ} (T : ExchTables (Fin n))
   split <;> try split_ifs
   all_goals first | exact Bool.toNat_le _ | decide
 
-private theorem reachable_of_walk {n : ℕ} {T : ExchTables (Fin n)} {p : List (Fin n)}
-    (hp : Cslib.Reachability.IsSrcTgtWalk (List.finRange n) T.arc T.src T.tgt p) :
+open Cslib.Reachability in
+/-- A walk through the exchange tables is a chain of positive residual arcs in the zero-flow
+network after adding its virtual source and sink. -/
+theorem isSrcTgtWalk_iff_searchNetwork_chain {n : ℕ} (T : ExchTables (Fin n)) (p : List (Fin n)) :
     let N := searchNetwork T
-    (Network.Flow.zero N).ResReachable N.s N.t := by
-  let N := searchNetwork T
-  let f := Network.Flow.zero N
-  let R (i : Fin n) := f.ResReachable N.s (Fin.natAdd 2 i)
-  obtain ⟨hne, hsrc, htgt, _, hchain⟩ := hp
-  have hstart : R (p.head hne) := by
-    apply Relation.ReflTransGen.single
-    simp [f, N, Network.Flow.resCap, searchNetwork, hsrc]
-  have hstep : p.IsChain (fun a b => R a → R b) := hchain.imp fun {a b} hab ha => by
-    apply ha.tail
-    simp [f, N, Network.Flow.resCap, searchNetwork, hab]
-  have hlast := hstep.induction R p (fun _ _ h ha => h ha) (fun _ => hstart)
-    _ (List.getLast_mem hne)
-  apply hlast.tail
-  simp [f, N, Network.Flow.resCap, searchNetwork, htgt]
+    let f := Network.Flow.zero N
+    IsSrcTgtWalk (List.finRange n) T.arc T.src T.tgt p ↔
+      (N.s :: (p.map (Fin.natAdd 2) ++ [N.t])).IsChain (fun a b => 0 < f.resCap a b) := by
+  intro N f
+  cases p with
+  | nil => simp [IsSrcTgtWalk, N, f, Network.Flow.resCap, searchNetwork]
+  | cons a l =>
+    simp only [List.map_cons, List.cons_append, List.isChain_cons_cons]
+    rw [← List.cons_append, ← List.map_cons, List.isChain_append, List.isChain_map]
+    rw [List.getLast?_map, List.getLast?_eq_some_getLast (List.cons_ne_nil a l)]
+    simp [IsSrcTgtWalk, IsWalk, N, f, Network.Flow.resCap,
+      searchNetwork, Nat.pos_iff_ne_zero]
+    tauto
 
 private theorem unreachable_of_separator {n : ℕ} {T : ExchTables (Fin n)} {R : List (Fin n)}
     (hs : Cslib.Reachability.IsSrcTgtSeparator (List.finRange n) T.arc T.src T.tgt R) :
@@ -122,7 +122,10 @@ theorem searchNetwork_dist_lt_iff {n : ℕ} (T : ExchTables (Fin n)) :
   rw [hdist]
   rcases h : exchSearch (List.finRange n) T with p | R
   · have hp := Cslib.Reachability.isShortestSrcTgtWalk_of_findWalk_eq_inl h
-    exact ⟨fun _ => rfl, fun _ => reachable_of_walk hp.1⟩
+    have hc := (isSrcTgtWalk_iff_searchNetwork_chain T p).mp hp.1
+    exact ⟨fun _ => rfl, fun _ => reflTransGen_of_pathArcs rfl
+      (List.getLast?_eq_some_iff.mpr ⟨N.s :: _, rfl⟩)
+      (List.isChain_iff_forall_mem_consecutivePairs.mp hc)⟩
   · have hs := Cslib.Reachability.isSrcTgtSeparator_of_findWalk_eq_inr h
     simp [N, unreachable_of_separator hs]
 

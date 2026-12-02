@@ -42,7 +42,7 @@ private def inputBudget (a : Input) :=
 private def bodyBudget (p : SweepInput Input) := (encConfig p.1).length + inputBudget p.2
 
 private theorem log_input_le (a : Input) : Nat.log2 (encInput a).length ≤ inputBudget a :=
-  log2_length_encPair_le encSaksZhouEntry encBits a
+  log2_length_encProd_le encSaksZhouEntry encBits a
 
 private theorem onContext {γ : Type} {eg : γ ↪ List Bool} {f : Input → γ}
     (h : ComputableInSpace f encInput eg inputBudget) :

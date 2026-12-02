@@ -49,8 +49,8 @@ and mapping reductions with Mathlib's `Partrec`, `Computable`, `ComputablePred`,
   of `encOut`) is `Computable` in Mathlib's sense, and polynomial-time functions are
   `IsComputable`.
 * `Turing.MultiTapeTM.computable_delimit`, `Turing.MultiTapeTM.primrec_encUnary`,
-  `Turing.MultiTapeTM.computable_encUnary`, and `Turing.MultiTapeTM.computable_encPair`:
-  Mathlib `Primrec`/`Computable` certificates for `delimit`, `encUnary`, and `encPair`.
+  `Turing.MultiTapeTM.computable_encUnary`, and `Turing.MultiTapeTM.computable_encProd`:
+  Mathlib `Primrec`/`Computable` certificates for `delimit`, `encUnary`, and `encProd`.
 * `Turing.MultiTapeTM.IsDecidable.computablePred` and `IsDecidable.computablePred_bits`: every set
   satisfying `MultiTapeTM.IsDecidable L enc` (with computable `enc`) satisfies Mathlib's
   `ComputablePred (· ∈ L)`.
@@ -684,12 +684,12 @@ theorem primrec_encUnary : Primrec encUnary :=
 theorem computable_encUnary : Computable encUnary :=
   primrec_encUnary.to_comp
 
-/-- If `encA` and `encB` are `Computable` in Mathlib's sense, then `encPair encA encB` is
+/-- If `encA` and `encB` are `Computable` in Mathlib's sense, then `encProd encA encB` is
 `Computable`. -/
-theorem computable_encPair {α β : Type} [Primcodable α] [Primcodable β]
+theorem computable_encProd {α β : Type} [Primcodable α] [Primcodable β]
     {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     (hA : Computable encA) (hB : Computable encB) :
-    Computable (encPair encA encB) :=
+    Computable (encProd encA encB) :=
   (Primrec.list_append.to_comp.comp
     (computable_delimit.comp (hA.comp Computable.fst))
     (hB.comp Computable.snd)).of_eq fun ⟨_, _⟩ => rfl

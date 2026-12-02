@@ -332,10 +332,10 @@ public theorem passState_cInit (dg df : Desc) (w : List Bool) (i : ℕ) :
 
 /-- The encoding of control states. -/
 public abbrev eCtl : Ctl ↪ List Bool :=
-  encPair (encPair (encPair eDesc eCfg) (encPair eDesc eCfg)) (encPair encNat encUnary)
+  encProd (encProd (encProd eDesc eCfg) (encProd eDesc eCfg)) (encProd encNat encUnary)
 
 /-- The encoding of states of the fold. -/
-public abbrev eCSt : CSt ↪ List Bool := encPair eCtl (encPair encNat encUnary)
+public abbrev eCSt : CSt ↪ List Bool := encProd eCtl (encProd encNat encUnary)
 
 open ComputableInO
 
@@ -364,7 +364,7 @@ lemma countSym_inO {α : Type} {enc : α ↪ List Bool} {p k cur : α → ℕ} {
     (hcur : ComputableInO cur enc encUnary T S) :
     ComputableInO (fun a => if p a = 0 ∨ k a ≠ 0 then none else some (cur a)) enc eSym
       (fun a => T a + (enc a).length) fun a => S a + (enc a).length := by
-  have hor := (ComputableInDegree.of_finite (encIn := encPair encBool encBool)
+  have hor := (ComputableInDegree.of_finite (encIn := encProd encBool encBool)
     (encMid := encBool) fun b : Bool × Bool => b.1 || !b.2).inO_one.comp_linear
       ((ComputableInO.natIsZero.comp_linear hp).prod
         (ComputableInO.natIsZero.comp_linear hk))
@@ -380,15 +380,15 @@ lemma countSym_inO {α : Type} {enc : α ↪ List Bool} {p k cur : α → ℕ} {
 /-- The time of a step, in the length of its context. -/
 public lemma wTime_le' (c : WCtx) : wTime c ≤ 2 * ((eWCtx c).length + 1) ^ 3 := by
   have ht := length_le_length_encList eTape c.1.2.workTapes
-  have hd := length_le_length_encList (encPair eKey eAct) c.1.1.table
+  have hd := length_le_length_encList (encProd eKey eAct) c.1.1.table
   have hl : c.1.2.workTapes.length + c.1.1.table.length + 1 ≤ (eWCtx c).length + 1 := by
-    simp only [length_encPair, eCfg_apply, eDesc_apply] at ht hd ⊢
+    simp only [length_encProd, eCfg_apply, eDesc_apply] at ht hd ⊢
     omega
   have hdesc : (eDesc c.1.1).length + 1 ≤ (eWCtx c).length + 1 := by
-    simp only [length_encPair]
+    simp only [length_encProd]
     omega
   have hpos : (encNat c.1.2.inputPos).length + 1 ≤ (eWCtx c).length + 1 := by
-    simp only [length_encPair, eCfg_apply]
+    simp only [length_encProd, eCfg_apply]
     omega
   have hproduct := Nat.mul_le_mul_right ((eWCtx c).length + 1) (Nat.mul_le_mul hl hdesc)
   have hdigits := Nat.pow_le_pow_left hpos 2
@@ -404,16 +404,16 @@ public lemma wTime_le' (c : WCtx) : wTime c ≤ 2 * ((eWCtx c).length + 1) ^ 3 :
 with the symbol found by a countdown `(k, cur)` that is also read off the state. The bounds hold
 when the description, configuration and current symbol together fit in the state. -/
 private lemma stepCount_inO {dc : CSt → Desc × SCfg} {k cur : CSt → ℕ}
-    (hdc : ComputableInO dc eCSt (encPair eDesc eCfg) (fun s => (eCSt s).length)
+    (hdc : ComputableInO dc eCSt (encProd eDesc eCfg) (fun s => (eCSt s).length)
       fun s => (eCSt s).length)
     (hk : ComputableInO k eCSt encNat (fun s => (eCSt s).length) fun s => (eCSt s).length)
     (hcur : ComputableInO cur eCSt encUnary (fun s => (eCSt s).length)
       fun s => (eCSt s).length)
-    (hlen : ∀ s, 2 * (encPair eDesc eCfg (dc s)).length + cur s + 1 ≤ (eCSt s).length) :
+    (hlen : ∀ s, 2 * (encProd eDesc eCfg (dc s)).length + cur s + 1 ≤ (eCSt s).length) :
     ComputableInO
       (fun s => stepWith (dc s).1 (dc s).2
         (if (dc s).2.inputPos = 0 ∨ k s ≠ 0 then none else some (cur s)))
-      eCSt (encPair eCfg eSym) (fun s => ((eCSt s).length + 1) ^ 3)
+      eCSt (encProd eCfg eSym) (fun s => ((eCSt s).length + 1) ^ 3)
       fun s => (eCSt s).length + 1 := by
   have hsym := countSym_inO (inputPos_inO hdc.snd') hk hcur
   -- bridge for #862: tidy client of the plain `stepWith_inO`
@@ -426,7 +426,7 @@ private lemma stepCount_inO {dc : CSt → Desc × SCfg} {k cur : CSt → ℕ}
         simp only [sym]
         split_ifs <;> simp
       have := hlen s
-      simp only [length_encPair] at hsym this ⊢
+      simp only [length_encProd] at hsym this ⊢
       omega
     have hcube := Nat.pow_le_pow_left (Nat.add_le_add_right hctx 1) 3
     have hL : (eCSt s).length + 1 ≤ ((eCSt s).length + 1) ^ 3 := Nat.le_self_pow (by norm_num) _
@@ -440,18 +440,18 @@ private lemma stepCount_inO {dc : CSt → Desc × SCfg} {k cur : CSt → ℕ}
 /-- A step of `g`, with the symbol found by the countdown. -/
 public lemma stepG_inO :
     ComputableInO (fun s : CSt => stepWith s.1.1.1.1 s.1.1.1.2 (gSym s.1))
-    eCSt (encPair eCfg eSym) (fun s => ((eCSt s).length + 1) ^ 3) fun s => (eCSt s).length + 1 := by
-  have hc := fst eCtl (encPair encNat encUnary)
+    eCSt (encProd eCfg eSym) (fun s => ((eCSt s).length + 1) ^ 3) fun s => (eCSt s).length + 1 := by
+  have hc := fst eCtl (encProd encNat encUnary)
   refine stepCount_inO hc.fst'.fst' hc.snd'.fst' hc.snd'.snd' fun s => ?_
-  simp only [length_encPair, encUnary_apply, List.length_replicate]
+  simp only [length_encProd, encUnary_apply, List.length_replicate]
   omega
 
 /-- A step of `f`, with the symbol found by the countdown over the input. -/
 public lemma stepF_inO : ComputableInO (fun s : CSt => stepWith s.1.1.2.1 s.1.1.2.2 (xSym s))
-    eCSt (encPair eCfg eSym) (fun s => ((eCSt s).length + 1) ^ 3) fun s => (eCSt s).length + 1 := by
-  have hn := snd eCtl (encPair encNat encUnary)
-  refine stepCount_inO (fst eCtl (encPair encNat encUnary)).fst'.snd' hn.fst' hn.snd' fun s => ?_
-  simp only [length_encPair, encUnary_apply, List.length_replicate]
+    eCSt (encProd eCfg eSym) (fun s => ((eCSt s).length + 1) ^ 3) fun s => (eCSt s).length + 1 := by
+  have hn := snd eCtl (encProd encNat encUnary)
+  refine stepCount_inO (fst eCtl (encProd encNat encUnary)).fst'.snd' hn.fst' hn.snd' fun s => ?_
+  simp only [length_encProd, encUnary_apply, List.length_replicate]
   omega
 
 /-- The `g` branch of a step of the composition: a step of `g`, restarting `f`. -/
@@ -459,14 +459,14 @@ lemma gBranch_inO : ComputableInO (fun s : CSt =>
     (((s.1.1.1.1, (stepWith s.1.1.1.1 s.1.1.1.2 (gSym s.1)).1), (s.1.1.2.1, init s.1.1.2.1)),
       ((stepWith s.1.1.1.1 s.1.1.1.2 (gSym s.1)).1.inputPos, 0))) eCSt eCtl
     (fun s => ((eCSt s).length + 1) ^ 3) fun s => (eCSt s).length + 1 := by
-  have hc := fst eCtl (encPair encNat encUnary)
+  have hc := fst eCtl (encProd encNat encUnary)
   have hdf := hc.fst'.snd'.fst'
   have hcg := stepG_inO.fst'
   refine (((hc.fst'.fst'.fst'.prod hcg).prod (hdf.prod (init_inO.comp hdf))).prod
     ((inputPos_inO hcg).prod (const (encMid := encUnary) 0))).mono 100 (fun s => ?_) fun s => ?_
   all_goals
     have hd : (eDesc s.1.1.2.1).length ≤ (eCSt s).length := by
-      simp only [length_encPair]
+      simp only [length_encProd]
       omega
     have h₁ := Nat.pow_le_pow_left (Nat.add_le_add_right hd 1) 2
     have h₂ : ((eCSt s).length + 1) ^ 2 ≤ ((eCSt s).length + 1) ^ 3 :=
@@ -487,7 +487,7 @@ lemma fBranch_inO : ComputableInO (fun s : CSt =>
     ((s.1.1.1, (s.1.1.2.1, (stepWith s.1.1.2.1 s.1.1.2.2 (xSym s)).1)),
       emitScan s.1.2 (stepWith s.1.1.2.1 s.1.1.2.2 (xSym s)).2)) eCSt eCtl
     (fun s => ((eCSt s).length + 1) ^ 3) fun s => (eCSt s).length + 1 := by
-  have hc := fst eCtl (encPair encNat encUnary)
+  have hc := fst eCtl (encProd encNat encUnary)
   have ho := stepF_inO.snd'
   have hk := hc.snd'.fst'
   have hcur := hc.snd'.snd'
@@ -506,7 +506,7 @@ lemma fBranch_inO : ComputableInO (fun s : CSt =>
     split_ifs <;> simp_all [-Cslib.Encoding.length_encList]
   all_goals
     have hkL : (encNat s.1.2.1).length ≤ (eCSt s).length := by
-      simp only [length_encPair]
+      simp only [length_encProd]
       omega
     have h1 : (encNat 1).length = 1 := rfl
     have h₁ := Nat.pow_le_pow_left (Nat.add_le_add_right hkL 1) 2
@@ -520,8 +520,8 @@ lemma fBranch_inO : ComputableInO (fun s : CSt =>
       have h₃ : ((eCSt s).length + 1) * (2 * ((eCSt s).length + 1)) =
           2 * ((eCSt s).length + 1) ^ 2 := by ring
       omega
-    have hp : (encPair encNat encNat (s.1.2.1, 1)).length = 2 * (encNat s.1.2.1).length + 2 := by
-      simp only [length_encPair, h1]
+    have hp : (encProd encNat encNat (s.1.2.1, 1)).length = 2 * (encNat s.1.2.1).length + 2 := by
+      simp only [length_encProd, h1]
     dsimp only [eCSt] at *
     rw [hp] at *
     simp only [h1] at *
@@ -530,7 +530,7 @@ lemma fBranch_inO : ComputableInO (fun s : CSt =>
 /-- A step of the composition at the end of a pass. -/
 lemma cstep_inO : ComputableInO (fun s : CSt => cstep s.1 (xSym s)) eCSt eCtl
     (fun s => ((eCSt s).length + 1) ^ 3) fun s => (eCSt s).length + 1 := by
-  have hcf := (fst eCtl (encPair encNat encUnary)).fst'.snd'.snd'
+  have hcf := (fst eCtl (encProd encNat encUnary)).fst'.snd'.snd'
   refine (((halted_inO hcf).ite gBranch_inO fBranch_inO).of_enc_eq (g := fun s : CSt =>
     cstep s.1 (xSym s)) fun s => ?_).mono 3 (fun s => ?_) fun s => ?_
   · simp only [cstep]
@@ -550,7 +550,7 @@ public lemma cEnd_inO : ComputableInO cEnd eCSt eCSt
 /-- **What a pass emits.** -/
 public lemma cEmit_inO : ComputableInO (fun s : CSt => gEmit s.1) eCSt encBits
     (fun s => ((eCSt s).length + 1) ^ 3) fun s => (eCSt s).length + 1 := by
-  have hcf := (fst eCtl (encPair encNat encUnary)).fst'.snd'.snd'
+  have hcf := (fst eCtl (encProd encNat encUnary)).fst'.snd'.snd'
   have ho := stepG_inO.snd'
   have hsome := (ComputableInDegree.isSome encUnary).inO_one.comp_linear ho
   have hn := (ComputableInDegree.getD (enc₁ := encUnary) (enc := eSym) 0).inO_one.comp_linear
@@ -578,16 +578,16 @@ public lemma cCont_inO : ComputableInO (fun s : CSt => s.1.1.1.2.state.isSome) e
     (fun s => ((eCSt s).length + 1) ^ 3) fun s => (eCSt s).length + 1 :=
   (((ComputableInDegree.isSome encUnary).inO_one.comp_linear
     -- bridge for #862: tidy client of the plain `state_inO`
-    (state_inO.comp_linear (fst eCtl (encPair encNat encUnary)).fst'.fst'.snd'))).mono 1
+    (state_inO.comp_linear (fst eCtl (encProd encNat encUnary)).fst'.fst'.snd'))).mono 1
     (fun s => by
       have hL : (eCSt s).length + 1 ≤ ((eCSt s).length + 1) ^ 3 := Nat.le_self_pow (by norm_num) _
       dsimp only [eCSt] at *
       omega) fun s => by dsimp only [eCSt]; omega
 
 /-- **A round**: one bit of the countdown over the input. -/
-public lemma cNext_inO : ComputableInO cNext (encPair eCSt encBool) eCSt
-    (fun p => ((encPair eCSt encBool p).length + 1) ^ 2)
-    fun p => (encPair eCSt encBool p).length + 1 := by
+public lemma cNext_inO : ComputableInO cNext (encProd eCSt encBool) eCSt
+    (fun p => ((encProd eCSt encBool p).length + 1) ^ 2)
+    fun p => (encProd eCSt encBool p).length + 1 := by
   have hs := fst eCSt encBool
   have hb := snd eCSt encBool
   have hk := hs.snd'.fst'
@@ -600,13 +600,13 @@ public lemma cNext_inO : ComputableInO cNext (encPair eCSt encBool) eCSt
   · simp only [cNext, bitScan, Function.comp_apply]
     split_ifs <;> simp_all
   all_goals
-    have hk : (encNat p.1.2.1).length ≤ (encPair eCSt encBool p).length := by
-      simp only [length_encPair]
+    have hk : (encNat p.1.2.1).length ≤ (encProd eCSt encBool p).length := by
+      simp only [length_encProd]
       omega
     have h1 : (encNat 1).length = 1 := rfl
-    have h2 : (encPair encNat encNat (p.1.2.1, 1)).length ≤
-        2 * (encPair eCSt encBool p).length + 2 := by
-      simp only [length_encPair, h1]
+    have h2 : (encProd encNat encNat (p.1.2.1, 1)).length ≤
+        2 * (encProd eCSt encBool p).length + 2 := by
+      simp only [length_encProd, h1]
       omega
     dsimp only [Function.comp_apply]
     try simp only [h1]
@@ -659,7 +659,7 @@ public lemma length_eCSt_le (dg df : Desc) (w : List Bool) (y : List ℕ) (uf ug
   have h₁ := length_encNat_mono (hk.trans hp)
   have h₂ := length_encNat_mono (hkx.trans hpf)
   simp only [emitCount] at hk hfound h₁ ⊢
-  simp only [length_encPair, encUnary_apply, List.length_replicate, composeSpace, descLen,
+  simp only [length_encProd, encUnary_apply, List.length_replicate, composeSpace, descLen,
     List.length_map, x] at *
   omega
 
@@ -746,7 +746,7 @@ public theorem computableInTimeAndSpace_compose {α γ : Type} {encIn : α ↪ L
   case refine_3 =>
     rintro a i hi j -
     have := hL a (show i ≤ ug a * (uf a + 1) by omega) j
-    rw [length_encPair, encBool_apply, List.length_singleton]
+    rw [length_encProd, encBool_apply, List.length_singleton]
     generalize (eCSt _).length = n at this ⊢
     have h₁ := Nat.pow_le_pow_left (show 2 * n + 1 + 1 + 1 ≤ 3 * (L a + 1) by omega) 2
     have h₂ : (L a + 1) ^ 2 ≤ (L a + 1) ^ 3 := Nat.pow_le_pow_right (by omega) (by omega)
@@ -754,7 +754,7 @@ public theorem computableInTimeAndSpace_compose {α γ : Type} {encIn : α ↪ L
   case refine_4 =>
     rintro a i hi j -
     have := hL a (show i ≤ ug a * (uf a + 1) by omega) j
-    rw [length_encPair, encBool_apply, List.length_singleton]
+    rw [length_encProd, encBool_apply, List.length_singleton]
     dsimp only
     omega
   case refine_5 =>
@@ -821,7 +821,7 @@ public lemma cfgSpace_desc_le (x : List Bool) {s : ℕ} (hs : tm.RunsInSpace x s
   have hS : simSpace (desc eS eBit tm) (x.map eBit) t ≤ s :=
     (simSpace_desc eS eBit tm x t).trans_le (RunsInSpace.space_le hs t)
   have : (desc eS eBit tm).tapes ≤ descLen (desc eS eBit tm) := by
-    simp only [descLen, eDesc_apply, length_encPair, encUnary_apply, List.length_replicate]
+    simp only [descLen, eDesc_apply, length_encProd, encUnary_apply, List.length_replicate]
     omega
   simp only [cfgSpace, List.length_map]
   nlinarith

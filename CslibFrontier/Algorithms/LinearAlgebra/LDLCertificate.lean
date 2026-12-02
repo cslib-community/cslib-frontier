@@ -94,7 +94,8 @@ the dimensions, and the kernel's GMP-accelerated `Nat` operations do the arithme
 ## Main definitions
 
 * `Cslib.LinearAlgebra.rowDot`, `Cslib.LinearAlgebra.rowsMul`, `Cslib.LinearAlgebra.rowsMap₂`,
-  `Cslib.LinearAlgebra.rowsTrace`: operations on lists of rows that the kernel evaluates.
+  `Cslib.LinearAlgebra.rowsLin`, `Cslib.LinearAlgebra.rowsTrace`: operations on lists of rows that
+  the kernel evaluates.
 * `Cslib.LinearAlgebra.LDLCert`: an `LDLᵀ` witness, with its factors `LDLCert.L` and `LDLCert.d`.
 * `Cslib.LinearAlgebra.LDLCert.factors`, `LDLCert.checkPosDef`, `LDLCert.checkPosSemidef`: the
   checkers, built on the lower-triangle check `LDLCert.factorsLower`.
@@ -112,8 +113,9 @@ the dimensions, and the kernel's GMP-accelerated `Nat` operations do the arithme
 ## Main results
 
 * `Cslib.LinearAlgebra.ofLists_rowsMul`, `Cslib.LinearAlgebra.ofLists_rowsMap₂`,
-  `Cslib.LinearAlgebra.trace_ofLists`, `Cslib.LinearAlgebra.trace_mul_ofLists`,
-  `Cslib.LinearAlgebra.ofLists_lyapunovResidual`: the row operations compute the matrix ones.
+  `Cslib.LinearAlgebra.ofLists_rowsLin`, `Cslib.LinearAlgebra.trace_ofLists`,
+  `Cslib.LinearAlgebra.trace_mul_ofLists`, `Cslib.LinearAlgebra.ofLists_lyapunovResidual`: the row
+  operations compute the matrix ones.
 * `Cslib.LinearAlgebra.map_ofLists_scaleRow`,
   `Cslib.LinearAlgebra.map_ofLists_scaledLyapunovResidual`: integer scaling agrees with the
   rational matrices.
@@ -232,6 +234,17 @@ theorem ofLists_rowsMap₂ [Zero α] [Zero β] [Zero γ] (f : α → β → γ) 
   ext i j
   simp only [ofLists_apply, ofList_apply, of_apply, getD_rowsMap₂ f n A B i.is_lt,
     getD_rowMap₂ f _ _ j.is_lt]
+
+/-- The rows of `a • M - b • N` for `M`, `N` read as `k × k`. -/
+@[expose] def rowsLin (k : ℕ) (a b : ℚ) (M N : List (List ℚ)) : List (List ℚ) :=
+  rowsMap₂ (fun x y => a * x - b * y) k k M N
+
+/-- `rowsLin` computes `a • M - b • N`. -/
+theorem ofLists_rowsLin (k : ℕ) (a b : ℚ) (M N : List (List ℚ)) :
+    ofLists k k (rowsLin k a b M N) = a • ofLists k k M - b • ofLists k k N := by
+  rw [rowsLin, ofLists_rowsMap₂]
+  ext i j
+  simp
 
 /-- The sum of the first `n` diagonal entries of `rows`, read as an `n × n` matrix padded with
 zeros: entry `(0, 0)`, then the trace of the rows below with their first entries dropped. -/

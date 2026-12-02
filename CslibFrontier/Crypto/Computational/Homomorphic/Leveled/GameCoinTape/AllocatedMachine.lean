@@ -32,17 +32,22 @@ structure ModLeveledAllocatedTape (i D C qK qE qCh qGu : ℕ → ℕ) where
   /-- Every sample has the full allocated length. -/
   length_eq : tape.length = (ModLeveledGameParameters.sampleInput i D C qK qE qCh qGu n).2
 
-/-- The sampler's framed metadata followed by the unmodified coin bits. The security parameter
-is recoverable from the primitive parameters in the frame. -/
-@[expose] def encModLeveledAllocatedTape (i D C qK qE qCh qGu : ℕ → ℕ) :
-    ModLeveledAllocatedTape i D C qK qE qCh qGu ↪ List Bool :=
-  (⟨fun a => ((ModLeveledGameParameters.sampleInput i D C qK qE qCh qGu a.n).1, a.tape), by
+/-- Forget the length certificate to obtain exactly the metadata and raw tape expected by
+the original deterministic replay. -/
+@[expose] def ModLeveledAllocatedTape.toReplay {i D C qK qE qCh qGu : ℕ → ℕ} :
+    ModLeveledAllocatedTape i D C qK qE qCh qGu ↪ ModLeveledGameParameters × List Bool :=
+  ⟨fun a => ((ModLeveledGameParameters.sampleInput i D C qK qE qCh qGu a.n).1, a.tape), by
     rintro ⟨n, w, hw⟩ ⟨n', w', hw'⟩ h
     obtain rfl : n = n' :=
       congrArg (fun p : ModLeveledGameParameters × List Bool => p.1.primitive.n) h
     obtain rfl : w = w' := congrArg Prod.snd h
-    rfl⟩ : ModLeveledAllocatedTape i D C qK qE qCh qGu ↪
-      ModLeveledGameParameters × List Bool).trans encModLeveledReplay
+    rfl⟩
+
+/-- The sampler's framed metadata followed by the unmodified coin bits. The security parameter
+is recoverable from the primitive parameters in the frame. -/
+@[expose] def encModLeveledAllocatedTape (i D C qK qE qCh qGu : ℕ → ℕ) :
+    ModLeveledAllocatedTape i D C qK qE qCh qGu ↪ List Bool :=
+  ModLeveledAllocatedTape.toReplay.trans encModLeveledReplay
 
 variable {E : Scheme} {adversary : Encryption.Adversary}
   {evalK : ℕ → List Bool → List Bool × List Bool}

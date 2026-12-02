@@ -1155,7 +1155,7 @@ private theorem csrShiftDownLoop_spec {c U V w n_max base i₀ : ℕ}
         exact .mono ((CostBoundedStep.readPackedGen hw hpos1 hsegb.1 (hqv _ hpos1).1).bind
           ((CostBoundedStep.readPackedGen hw hpos1 hsegb.2.1 (hqv _ hpos1).2).bind
           ((CostBoundedStep.writePackedGen hw hqk_w hpos hsegb.1).bind
-          ((CostBoundedStep.writePackedGen hw hvb hpos hsegb.2.1).bind (.pure _ _))))) le_rfl
+          ((CostBoundedStep.writePackedGen hw hvb hpos hsegb.2.1).bind (.pure _ _)))))
       obtain ⟨hqv', hout'⟩ := csr_qv_write hw hqv hpos
         (lt_two_pow_of_readPacked_eq (hqv _ hpos1).1) (lt_two_pow_of_readPacked_eq (hqv _ hpos1).2)
       refine ⟨⟨⟨c, U, V, w, n_max, henv, rfl⟩, hpos1⟩, hrun.validProg, ?_⟩
@@ -1299,7 +1299,7 @@ private theorem csrShiftUpLoop_spec {c U V w n_max base N : ℕ}
         exact .mono ((CostBoundedStep.readPackedGen hw hsrc hsegb.1 (hqv _ hsrc).1).bind
           ((CostBoundedStep.readPackedGen hw hsrc hsegb.2.1 (hqv _ hsrc).2).bind
           ((CostBoundedStep.writePackedGen hw hqk_w hidx hsegb.1).bind
-          ((CostBoundedStep.writePackedGen hw hvb hidx hsegb.2.1).bind (.pure _ _))))) le_rfl
+          ((CostBoundedStep.writePackedGen hw hvb hidx hsegb.2.1).bind (.pure _ _)))))
       obtain ⟨hqv', hout'⟩ := csr_qv_write hw hqv hidx
         (lt_two_pow_of_readPacked_eq (hqv _ hsrc).1) (lt_two_pow_of_readPacked_eq (hqv _ hsrc).2)
       refine ⟨⟨⟨c, U, V, w, n_max, henv, rfl⟩, hk_lt, hN_lt⟩, hrun.validProg, ?_⟩

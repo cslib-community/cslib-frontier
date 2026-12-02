@@ -71,6 +71,14 @@ namespace ModLinkGuessJob
   let (_, before, pred, _, after, cut) := ctx
   (before.length + after.length + 2) * (W + 1) + (cut + (pred.2.drop (cut + 1)).length + 2)
 
+/-- Native encryption arguments of the active splice, including the random slice for each
+actual plaintext bit. The inserted challenge requires no encryption call. -/
+@[expose] def encryptionCalls (j : ModLinkGuessJob) : List ((ℕ × List Bool × Bool) × List Bool) :=
+  let ctx := Scheme.linkStateDecoder.decode j.saved
+  let (_, before, pred, _, after, cut) := ctx
+  spliceEncryptionCalls j.primitive.n j.primitive.encCoins j.primitive.capacity
+    before pred (replacement ctx) after cut j.seed
+
 /-- A fixed preprocessing polynomial suffices for the spliced artifact. Its argument is the
 encoded primitive job, which excludes the subsequent adversary tape and its allocations. -/
 theorem exists_artifact_time_bound :
@@ -81,12 +89,9 @@ theorem exists_artifact_time_bound :
         encBits TE SE →
       ∀ R Q L W : ModLinkGuessJob → ℕ,
       (∀ j, ∀ k ∈ keys (Scheme.linkStateDecoder.decode j.saved), k.2.length ≤ W j) →
-      (∀ j, ∀ k ∈ keys (Scheme.linkStateDecoder.decode j.saved), ∀ b, ∀ tape : List Bool,
-        tape.length = j.primitive.encCoins → TE ((j.primitive.n, k.1, b), tape) ≤ R j) →
-      (∀ j, ∀ k ∈ keys (Scheme.linkStateDecoder.decode j.saved), ∀ b, ∀ tape : List Bool,
-        tape.length = j.primitive.encCoins → SE ((j.primitive.n, k.1, b), tape) ≤ Q j) →
-      (∀ j, ∀ k ∈ keys (Scheme.linkStateDecoder.decode j.saved), ∀ b, ∀ tape : List Bool,
-        tape.length = j.primitive.encCoins → (evalE (j.primitive.n, k.1, b) tape).length ≤ L j) →
+      (∀ j, ∀ call ∈ j.encryptionCalls, TE call ≤ R j) →
+      (∀ j, ∀ call ∈ j.encryptionCalls, SE call ≤ Q j) →
+      (∀ j, ∀ call ∈ j.encryptionCalls, (evalE call.1 call.2).length ≤ L j) →
       ComputableInO (artifact evalE) encModLinkGuessJob encPublicKey
         (fun j => P (encModLinkGuessJob j).length * (L j + 1) +
           countBound (Scheme.linkStateDecoder.decode j.saved) (W j) * R j)
@@ -123,37 +128,9 @@ theorem exists_artifact_time_bound :
     dsimp only [artifact, countBound, ctx, Function.comp_apply] at *
     nlinarith
 
-/-- Maximum of a primitive clock over the keys of the actual job, both messages and the exact
-encryption tapes. This is a mathematical bound on the machine; the evaluator does not enumerate. -/
+/-- Largest charge on the bits and seeds used by this splice. -/
 @[expose] def encryptionMax (F : (ℕ × List Bool × Bool) × List Bool → ℕ)
-    (j : ModLinkGuessJob) : ℕ :=
-  listMax (fun k => listMax (fun tape => max (F ((j.primitive.n, k.1, false), tape))
-    (F ((j.primitive.n, k.1, true), tape))) (BitString.enumList j.primitive.encCoins))
-    (keys (Scheme.linkStateDecoder.decode j.saved))
-
-/-- Characterize the maximum by exactly the encryption inputs available to the traversal. -/
-theorem encryptionMax_le_iff {F : (ℕ × List Bool × Bool) × List Bool → ℕ}
-    {j : ModLinkGuessJob} {B : ℕ} :
-    encryptionMax F j ≤ B ↔ ∀ k ∈ keys (Scheme.linkStateDecoder.decode j.saved),
-      ∀ b, ∀ tape : List Bool, tape.length = j.primitive.encCoins →
-        F ((j.primitive.n, k.1, b), tape) ≤ B := by
-  constructor
-  · intro h k hk b tape ht
-    have hm := le_listMax (f := fun t => max (F ((j.primitive.n, k.1, false), t))
-      (F ((j.primitive.n, k.1, true), t))) (BitString.mem_enumList.mpr ht)
-    have hkey := le_listMax (f := fun k : List Bool × List Bool => listMax (fun t =>
-      max (F ((j.primitive.n, k.1, false), t)) (F ((j.primitive.n, k.1, true), t)))
-      (BitString.enumList j.primitive.encCoins)) hk
-    have hbit : F ((j.primitive.n, k.1, b), tape) ≤
-        max (F ((j.primitive.n, k.1, false), tape)) (F ((j.primitive.n, k.1, true), tape)) := by
-      cases b <;> first | exact le_max_left _ _ | exact le_max_right _ _
-    exact hbit.trans (hm.trans (hkey.trans h))
-  · intro h
-    apply listMax_le
-    intro k hk
-    exact listMax_le fun t ht =>
-      max_le (h k hk false t (BitString.mem_enumList.mp ht))
-        (h k hk true t (BitString.mem_enumList.mp ht))
+    (j : ModLinkGuessJob) : ℕ := listMax F j.encryptionCalls
 
 /-- Maximum secret width in the reconstructed key chain. -/
 @[expose] def keyWidth (j : ModLinkGuessJob) : ℕ :=
@@ -396,6 +373,21 @@ theorem exists_dispatch_time_bound :
     simp (config := { failIfUnchanged := false }) only [Bool.not_eq_true] at h₁ h₂ h₃ <;>
     simp only [h₁, h₂, h₃, Bool.false_eq_true, ite_false, ite_true] <;> omega
 
+/-- The three dependent callback arguments of the adaptive public-key test, in call order. -/
+@[expose] def withTestArgs {α : Type*}
+    (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+    (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
+    (bit : Bool) (p : ModLeveledGuessTestInput)
+    (use : ((ℕ × List Bool) × List Bool) → ((ℕ × List Bool × Bool) × List Bool) →
+      ((ℕ × List Bool × List Bool) × List Bool) → α) : α :=
+  let ((n, artifact), qCh, qE, tape) := p
+  let c := ((n, encPublicKey artifact), tape.take qCh)
+  let (messages, saved) := evalCh c.1 c.2
+  let rest := tape.drop qCh
+  let e := ((n, artifact.1.getD 0 [], if bit then messages.2 else messages.1), rest.take qE)
+  let g := ((n, saved, false :: evalE e.1 e.2), rest.drop qE)
+  use c e g
+
 /-- Adaptive primitive, choice and guess clocks at the inputs actually evaluated in one
 public-key test. -/
 @[expose] def testCost (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
@@ -403,13 +395,8 @@ public-key test. -/
     (C : (ℕ × List Bool) × List Bool → ℕ) (E : (ℕ × List Bool × Bool) × List Bool → ℕ)
     (G : (ℕ × List Bool × List Bool) × List Bool → ℕ)
     (bit : Bool) (p : ModLeveledGuessTestInput) : ℕ :=
-  let ((n, artifact), qCh, qE, tape) := p
-  let c := ((n, encPublicKey artifact), tape.take qCh)
-  let (messages, saved) := evalCh c.1 c.2
-  let rest := tape.drop qCh
-  let e := ((n, artifact.1.getD 0 [], if bit then messages.2 else messages.1), rest.take qE)
-  let g := ((n, saved, false :: evalE e.1 e.2), rest.drop qE)
-  (encModLeveledGuessTestInput p).length + C c + E e + G g
+  withTestArgs evalCh evalE bit p fun c e g =>
+    (encModLeveledGuessTestInput p).length + C c + E e + G g
 
 /-- Time pays for the traversal; workspace only stores the largest individual primitive call. -/
 @[expose] def artifactCost (time : Bool) (P : ℕ → ℕ)
@@ -456,10 +443,9 @@ theorem exists_guess_time_bound :
   · apply ha evalE TE SE he (ModLinkGuessJob.encryptionMax TE) (ModLinkGuessJob.encryptionMax SE)
       (ModLinkGuessJob.encryptionMax (fun p => (evalE p.1 p.2).length)) ModLinkGuessJob.keyWidth
     · exact fun _ _ hk => le_listMax (f := fun k : List Bool × List Bool => k.2.length) hk
-    · exact fun j => (ModLinkGuessJob.encryptionMax_le_iff (F := TE) (j := j)).mp le_rfl
-    · exact fun j => (ModLinkGuessJob.encryptionMax_le_iff (F := SE) (j := j)).mp le_rfl
-    · exact fun j => (ModLinkGuessJob.encryptionMax_le_iff
-        (F := fun p => (evalE p.1 p.2).length) (j := j)).mp le_rfl
+    · exact fun _ _ h => le_listMax h
+    · exact fun _ _ h => le_listMax h
+    · exact fun _ _ h => le_listMax (f := fun x => (evalE x.1 x.2).length) h
   · exact computableInO_publicKeyGameCoins evalCh evalE evalGu TC SC TE SE TG SG hc he hg
 
 end ModLeveledGuessInput
