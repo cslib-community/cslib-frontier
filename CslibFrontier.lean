@@ -7869,6 +7869,7 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.Credit
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.Classes
 public import CslibFrontier.Probability.LocalitySensitiveHash.BitSampling
 public import CslibFrontier.Computability.Circuit.Rational.Affine
+public import CslibFrontier.Crypto.Protocols.AdaptorSig
 public import CslibFrontier.Crypto.Computational.ElGamal.OneWay
 public import CslibFrontier.Computability.QueryComplexity.CertificateComposition
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Frontend.Frame
