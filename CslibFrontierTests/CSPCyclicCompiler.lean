@@ -197,6 +197,16 @@ example : OrderedPolygonalCSPSAT naeArity naeSem ∈ P (encCSP encUnit encNat) :
   OrderedPolygonalCSPSAT.mem_P_of_cyclicDifference encUnit naeArity naeSem
     (fun r _ => naeSelf r) (fun r _ => naeDelta r)
 
+-- The empty alphabet accepts its empty instance through native recovery and the Schaefer branch.
+example (encEmpty : Empty ↪ List Bool) :
+    let problem := OrderedPolygonalCSPSAT (Empty.elim : Empty → ℕ) (fun r => r.elim)
+    [] ∈ problem ∧ problem ∈ P (encCSP encEmpty encNat) := by
+  constructor
+  · rw [OrderedPolygonalCSPSAT.mem_iff_recover]
+    exact ⟨by decide +kernel, by decide, fun _ => false, by decide⟩
+  · exact OrderedPolygonalCSPSAT.mem_P_of_hasSchaeferPolymorphism encEmpty _ _
+      (.inl fun r => r.elim)
+
 private theorem naeInput_planar : naeInput ∈ OrderedPolygonalCSPSAT naeArity naeSem := by
   rw [OrderedPolygonalCSPSAT.mem_iff_recover]
   exact ⟨by decide +kernel, by decide, fun n => decide (n ≠ 2), by decide⟩
@@ -271,6 +281,15 @@ example : (compile nullaryArity nullarySem ([⟨true, []⟩], ⟨[]⟩)).Satisfi
   apply (compile_correct nullaryArity nullarySem nullarySelf nullaryDelta
     ([⟨true, []⟩], ⟨[]⟩)).2.2.2.mp
   exact ⟨by decide, by decide, fun _ => false, by decide⟩
+
+-- Recovery accepts either truth value. The false nullary row fails satisfiability.
+example : [⟨true, []⟩, ⟨true, []⟩] ∈ OrderedPolygonalCSPSAT nullaryArity nullarySem ∧
+    (Graph.RotationRecognition.recoverCSP ([⟨true, []⟩, ⟨false, []⟩] : CSP Bool ℕ)).isSome =
+      true ∧ [⟨true, []⟩, ⟨false, []⟩] ∉ OrderedPolygonalCSPSAT nullaryArity nullarySem := by
+  rw [OrderedPolygonalCSPSAT.mem_iff_recover, OrderedPolygonalCSPSAT.mem_iff_recover]
+  refine ⟨⟨by decide +kernel, by decide, fun _ => false, by decide⟩, by decide +kernel, ?_⟩
+  rintro ⟨_, _, σ, hσ⟩
+  simp [CSP.eval, Constraint.eval, nullarySem] at hσ
 
 end CSPCyclicCompilerTests
 
