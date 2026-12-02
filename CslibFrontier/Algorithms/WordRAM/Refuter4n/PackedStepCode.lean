@@ -74,9 +74,7 @@ Supporting lemmas, not results:
 `CodeOK.rowLt_getD`, `rowLit_lt`, `swapWord_lt`, `pApplyStep_deleteConstantGate`,
 `pApplyStep_deleteShortEqn` (the two steps are `pDeleteConstraint` of the child codes `J` and
 `N + e`), `Stored.of_eq_below_of_codeOK` (`Stored.of_eq_below` with the table lengths from
-`CodeOK`), `exec_keepCode`, `exec_swapWordCode` and `deleteConstraintCode_frame` (the frame of
-`exec_deleteConstraintCode` against a list of changed registers that contains the ones the
-program changes).
+`CodeOK`), `exec_keepCode` and `exec_swapWordCode`.
 
 The dispatch on the step choice is not in this file.
 -/
@@ -472,6 +470,11 @@ def deleteConstraintCode : Code .standard 32 :=
 /-- The time bound of `deleteConstraintCode` in the library's Word-RAM cost model. -/
 @[expose] def deleteConstraintTime (N E : ℕ) : ℕ := pDeleteEqnTime N E + 3
 
+/-- Register exceptions in the frame for `exec_deleteConstraintCode`. -/
+abbrev deleteConstraintChanged : List (Fin 32) :=
+  [Reg.passBase, Reg.passLen, Reg.passVar, Reg.passWord, Reg.argA, Reg.argB, Reg.argC, Reg.argD,
+    Reg.tmp₂, Reg.eqnIdx]
+
 /-- **`pDeleteConstraint` on the memory image.** With the base address `L.base`, the name bound
 `L.N`, the number `L.E` of equation words and a child code `K < L.N + L.E` in `Reg.base`,
 `Reg.argN`, `Reg.numE` and `Reg.tmp₁`, for the image of `P` at the layout `L` with
@@ -487,9 +490,7 @@ theorem exec_deleteConstraintCode {w K : ℕ} {L : Layout} {P : PackedState} (x 
     (haddr : Fits w (L.phiAddr 0)) (hI : Stored L P x.mem) (hP : CodeOK L.N L.E L.n P) :
     ∃ y, ExecWithin w deleteConstraintCode x y (deleteConstraintTime L.N L.E) ∧
       Stored L (pDeleteConstraint L.N P (childOfCode L.N K)) y.mem ∧
-      (∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.passBase → i ≠ Reg.passLen → i ≠ Reg.passVar →
-        i ≠ Reg.passWord → i ≠ Reg.argA → i ≠ Reg.argB → i ≠ Reg.argC → i ≠ Reg.argD →
-        i ≠ Reg.tmp₂ → i ≠ Reg.eqnIdx → y.regs i = x.regs i) ∧
+      Set.EqOn y.regs x.regs (keptRegs deleteConstraintChanged) ∧
       ∀ c, (c < L.base ∨ L.phiAddr 0 ≤ c) → y.mem c = x.mem c := by
   obtain ⟨b, N, E, n⟩ := L
   dsimp only [Layout.eqnAddr, Layout.phiAddr, Layout.pairAddr, Nat.add_zero] at *
@@ -516,9 +517,12 @@ theorem exec_deleteConstraintCode {w K : ℕ} {L : Layout} {P : PackedState} (x 
         (rowLit (P.gateRows.getD K ⟨0, 0, 0⟩)).1 (rowLit (P.gateRows.getD K ⟨0, 0, 0⟩)).2 := by
       simp only [childOfCode, hKN, ↓reduceIte, pDeleteConstraint]
     refine ⟨y, (ExecWithin.branch_pos hc (e₁.seq (e₂.seq ey))).mono ?_, hpd ▸ Iy,
-      fun i hi h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈ h₉ h₁₀ => ?_, fun c hc => ?_⟩
+      fun {i} hm => ?_, fun c hc => ?_⟩
     · unfold deleteConstraintTime pDeleteEqnTime; omega
-    · rw [ry i hi h₁ h₂ h₄ h₅ h₆ h₈, k₂ i hi h₃ h₆ h₇]
+    · rcases (show 14 ≤ i.val ∧ i ∉ deleteConstraintChanged from hm) with ⟨hi, hmem⟩
+      simp only [deleteConstraintChanged, List.mem_cons, List.not_mem_nil, or_false, not_or] at hmem
+      rcases hmem with ⟨h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈, h₉, h₁₀⟩
+      rw [ry i hi h₁ h₂ h₄ h₅ h₆ h₈, k₂ i hi h₃ h₆ h₇]
     · rw [my c hc, m₂, m₁]
   · -- an equation
     have hc : ¬ (Cond.lt Reg.tmp₁ Reg.argN).Holds x := by rw [Cond.holds_lt, hK, hN]; exact hKN
@@ -538,23 +542,13 @@ theorem exec_deleteConstraintCode {w K : ℕ} {L : Layout} {P : PackedState} (x 
     have hpd : pDeleteConstraint N P (childOfCode N K) = pDeleteEqn N (K - N) P := by
       simp only [childOfCode, hKN, ↓reduceIte, pDeleteConstraint]
     refine ⟨y, (ExecWithin.branch_neg hc (e₁.seq ey)).mono ?_, hpd ▸ Iy,
-      fun i hi h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈ h₉ h₁₀ => ?_, fun c hc => ?_⟩
+      fun {i} hm => ?_, fun c hc => ?_⟩
     · unfold deleteConstraintTime; omega
-    · rw [ry i hi h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈ h₉, r₁ i h₁₀]
+    · rcases (show 14 ≤ i.val ∧ i ∉ deleteConstraintChanged from hm) with ⟨hi, hmem⟩
+      simp only [deleteConstraintChanged, List.mem_cons, List.not_mem_nil, or_false, not_or] at hmem
+      rcases hmem with ⟨h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈, h₉, h₁₀⟩
+      rw [ry i hi h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈ h₉, r₁ i h₁₀]
     · rw [my c hc, m₁]
-
-/-- The register frame of `exec_deleteConstraintCode` against a list `C` of changed
-registers that contains the registers it may change: every register from `14` on outside `C`
-is kept. -/
-theorem deleteConstraintCode_frame {x y : Data 32} {C : List (Fin 32)}
-    (hC : ∀ j ∈ [Reg.passBase, Reg.passLen, Reg.passVar, Reg.passWord, Reg.argA, Reg.argB, Reg.argC,
-      Reg.argD, Reg.tmp₂, Reg.eqnIdx], j ∈ C)
-    (h : ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.passBase → i ≠ Reg.passLen → i ≠ Reg.passVar →
-      i ≠ Reg.passWord → i ≠ Reg.argA → i ≠ Reg.argB → i ≠ Reg.argC → i ≠ Reg.argD → i ≠ Reg.tmp₂ →
-      i ≠ Reg.eqnIdx → y.regs i = x.regs i) :
-    ∀ i : Fin 32, 14 ≤ i.val → i ∉ C → y.regs i = x.regs i := by
-  intro i hi hL
-  apply h i hi <;> rintro rfl <;> exact hL (hC _ (by decide))
 
 /-! ### The deletion steps and the move -/
 

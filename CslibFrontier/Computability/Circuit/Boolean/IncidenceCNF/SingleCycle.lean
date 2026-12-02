@@ -45,6 +45,9 @@ of the transfer are proved here:
   absorbed for every `γ < δ / 2`
   (`Cslib.Circuits.IncidenceCNF.rpow_le_size_cycleFn_of_verifierProjection_of_smlBound`).
 
+`CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF/Verifier.lean` proves
+`VerifierProjection` and states the transfer from `SMLBound` alone.
+
 Sizes count gates, as in `SMLBound`; the manuscript counts wires.
 
 ## Main definitions
@@ -62,7 +65,8 @@ Sizes count gates, as in `SMLBound`; the manuscript counts wires.
 * `Cslib.Circuits.IncidenceCNF.ArcLabels.exists_of_le`: padding.
 * `Cslib.Circuits.IncidenceCNF.ArcLabels.exists_circuit`: substitution.
 * `Cslib.Circuits.IncidenceCNF.rpow_le_size_cycleFn_of_verifierProjection_of_smlBound`: the
-  Section 11 transfer, conditional on `VerifierProjection` and `SMLBound`.
+  Section 11 transfer for a given projection, the step behind
+  `Cslib.Circuits.IncidenceCNF.rpow_le_size_cycleFn_of_smlBound`.
 
 ## References
 
@@ -257,47 +261,33 @@ private theorem eventually_overhead_lt {c δ γ : ℝ} (hc : 0 < c) (hγ : 0 < �
   set K := c ^ δ with hK
   have hK0 : 0 < K := rpow_pos_of_pos hc δ
   have hl2 : 0 < log 2 := log_pos one_lt_two
-  -- `x ^ (2 γ) ≤ K / 3 · x ^ δ`
-  have h1 : ∀ᶠ m : ℕ in atTop, (m : ℝ) ^ (2 * γ) ≤ K / 3 * (m : ℝ) ^ δ := by
-    filter_upwards [eventually_mul_rpow_le_rpow hγδ (3 / K)] with m hm
-    calc (m : ℝ) ^ (2 * γ) = K / 3 * (3 / K * (m : ℝ) ^ (2 * γ)) := by field_simp
-      _ ≤ K / 3 * (m : ℝ) ^ δ := by gcongr
-  -- `log (5 (x + 1)²) ≤ log 20 + 2 log x ≤ K / 3 · log 2 · x ^ δ`
-  have h2 : ∀ᶠ x : ℝ in atTop, log (5 * (x + 1) ^ 2) ≤ K / 3 * log 2 * x ^ δ := by
-    have hε : 0 < K / 3 * log 2 / 4 := by positivity
-    filter_upwards [(isLittleO_log_rpow_atTop hδ).bound hε,
-      (tendsto_rpow_atTop hδ).eventually (eventually_ge_atTop (log 20 / (K / 3 * log 2 / 2))),
-      eventually_ge_atTop 1] with x hlog hbig hx1
-    have hx0 : 0 < x := by linarith
-    have hpow : 0 < x ^ δ := rpow_pos_of_pos hx0 δ
-    have h20 : log (5 * (x + 1) ^ 2) ≤ log 20 + 2 * log x := by
-      rw [show log 20 + 2 * log x = log (20 * x ^ 2) by
-        rw [log_mul (by norm_num) (by positivity), log_pow]; push_cast; ring]
-      exact log_le_log (by positivity) (by nlinarith)
-    rw [Real.norm_eq_abs, Real.norm_eq_abs, abs_of_nonneg (log_nonneg hx1),
-      abs_of_pos hpow] at hlog
-    have : log 20 ≤ K / 3 * log 2 / 2 * x ^ δ := by
-      rw [div_le_iff₀ (by positivity)] at hbig
-      linarith
-    nlinarith
-  filter_upwards [h1, tendsto_natCast_atTop_atTop.eventually h2, eventually_ge_atTop 1]
-    with m h1 h2 hm1
+  filter_upwards [eventually_mul_rpow_le_rpow hγδ (3 / K),
+    tendsto_natCast_atTop_atTop.eventually
+      ((isLittleO_log_rpow_atTop hδ).bound (show 0 < K * log 2 / 9 by positivity)),
+    eventually_ge_atTop 20] with m hm hlog hm20
   set x : ℝ := (m : ℝ)
-  have hx0 : 0 < x := Nat.cast_pos.2 hm1
-  have hpos : 0 < 5 * (x + 1) ^ 2 := by positivity
+  have hx20 : (20 : ℝ) ≤ x := by dsimp only [x]; exact_mod_cast hm20
+  have hx0 : 0 < x := by linarith
+  have h1 : x ^ (2 * γ) ≤ K / 3 * x ^ δ := by
+    rw [div_mul_eq_mul_div, div_le_iff₀ hK0] at hm; linarith
+  have hlog5 : log (5 * (x + 1) ^ 2) ≤ 3 * log x := by
+    rw [show 3 * log x = log (x ^ 3) by rw [log_pow]; norm_num]
+    exact log_le_log (by positivity)
+      (by nlinarith [mul_le_mul_of_nonneg_right hx20 (sq_nonneg x)])
+  rw [Real.norm_of_nonneg (log_nonneg (by linarith)),
+    Real.norm_of_nonneg (rpow_nonneg hx0.le _)] at hlog
   rw [show 5 * (x + 1) ^ 2 = (2 : ℝ) ^ (logb 2 (5 * (x + 1) ^ 2)) from
-    (rpow_logb (by norm_num) (by norm_num) hpos).symm, ← rpow_add (by norm_num)]
+    (rpow_logb (by norm_num) (by norm_num) (by positivity)).symm, ← rpow_add (by norm_num)]
   refine rpow_lt_rpow_of_exponent_lt (by norm_num) ?_
   rw [mul_rpow hc.le hx0.le, ← hK]
   have hlogb : logb 2 (5 * (x + 1) ^ 2) ≤ K / 3 * x ^ δ := by
-    rw [logb, div_le_iff₀ hl2]
-    linarith
+    rw [logb, div_le_iff₀ hl2]; linarith
   have : 0 < K / 3 * x ^ δ := by positivity
   linarith
 
 /-- The Hamiltonian cycle sum of the empty matrix is `1`: the empty permutation is one cycle
 through all of the empty type. -/
-private theorem hamiltonianCycleSum_fin_zero {R : Type*} [CommSemiring R]
+theorem hamiltonianCycleSum_fin_zero {R : Type*} [CommSemiring R]
     (M : Matrix (Fin 0) (Fin 0) R) : M.hamiltonianCycleSum = 1 := by
   classical
   rw [Matrix.hamiltonianCycleSum, Finset.sum_eq_single (1 : Perm (Fin 0))]
@@ -333,8 +323,9 @@ used in [Anonymous, Section 11][Anonymous2026MonotoneCNF]). There is an absolute
 for every `n`, a projection of `HC_m` of order `m ≤ A₀ N`, `N = n + n (n - 1) / 2`, with each
 variable on at most one arc, is the multilinear representative `P_n` of the 2-CNF over `F`. The
 manuscript obtains it from a Boolean verifier of size `O(N)` for its expansion of `P_n` over the
-disjoint vertex sets `I, J`. Neither the verifier nor Lemma 3.4 is formalized (#8623): this is a
-hypothesis. -/
+disjoint vertex sets `I, J`. Both steps are proved in
+`CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF/Verifier.lean`, which proves this for
+every commutative ring. -/
 @[expose] def VerifierProjection (F : Type*) [CommRing F] : Prop :=
   ∃ A₀ : ℕ, ∀ n : ℕ, ∃ m ≤ A₀ * (n + n.choose 2), ∃ ℓ : ArcLabels F (n + n.choose 2) m,
     ℓ.matrix.hamiltonianCycleSum = multilinearExtension fun z => bitVal F (fn n z)
@@ -385,15 +376,14 @@ private theorem eventually_le_sizeFor (A₀ n₀ : ℕ) : ∀ᶠ m : ℕ in atTo
   filter_upwards [eventually_ge_atTop (A₀ * (n₀ + n₀.choose 2) + n₀)] with m hm
   exact Nat.le_findGreatest (by omega) (by omega)
 
-/-- **The Section 11 transfer to the single-cycle predicate**, conditional on `VerifierProjection`
-and `SMLBound` [Anonymous, Corollary 6 and Section 11][Anonymous2026MonotoneCNF]. This is not
-Corollary 6 as stated in the manuscript, which stays open in #8623: it assumes both missing
-steps, the verifier projection of `P_n` (`VerifierProjection`, from
-[OpenAI, Lemma 3.4][OpenAI2026HamiltonianPermanent]) and the bound of Theorem 1 with exponent `δ`
-over `F` (`SMLBound`). From these, for every
-`0 < γ < δ / 2` and every large `m`, every syntactically multilinear arithmetic circuit over `F`
-computing the multilinear representative of the single-cycle predicate `B_m` on `m²` bits has at
-least `2 ^ ((m²) ^ γ)` gates.
+/-- The Section 11 transfer to the single-cycle predicate for a given projection, the step behind
+`Cslib.Circuits.IncidenceCNF.rpow_le_size_cycleFn_of_smlBound`, which discharges
+`VerifierProjection` [Anonymous, Corollary 6 and Section 11][Anonymous2026MonotoneCNF]. This is not
+Corollary 6 as stated in the manuscript, which stays open in #8623: it assumes the verifier
+projection of `P_n` (`VerifierProjection`) and the bound of Theorem 1 with exponent `δ` over `F`
+(`SMLBound`). From these, for every `0 < γ < δ / 2` and every large `m`, every syntactically
+multilinear arithmetic circuit over `F` computing the multilinear representative of the
+single-cycle predicate `B_m` on `m²` bits has at least `2 ^ ((m²) ^ γ)` gates.
 
 The proof is the manuscript's: the component of degree `m` of `B_m` is `HC_m`
 (`homogeneousComponent_cycleFn`); homogenization keeps the circuit syntactically multilinear;

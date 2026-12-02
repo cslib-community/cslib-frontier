@@ -81,7 +81,7 @@ variable {α : Type} {enc : α ↪ List Bool}
   have hf := ComputableInPolyTime.fst enc encNat
   have hi := ComputableInPolyTime.snd enc encNat
   have hx : ComputableInPolyTime (fun q : α × ℕ => (z q.1)[q.2]?.getD 0)
-      (encPair enc encNat) encNat := by
+      (encProd enc encNat) encNat := by
     simpa only [List.getD_eq_getElem?_getD, Function.comp_apply] using
       ComputableInPolyTime.listGetD_binary 0 (hz.comp hf) hi
   have ht := criticalPotentialTermResidue_polyTime (hp.comp hf) (hell.comp hf) hi hx

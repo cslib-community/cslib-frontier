@@ -145,14 +145,14 @@ theorem listTail (enc : α ↪ List Bool) :
 @[fun_prop]
 theorem cons (enc : α ↪ List Bool) :
     ComputableInPolyTime (fun p : α × List α => p.1 :: p.2)
-      (encPair enc (encList enc)) (encList enc) :=
+      (encProd enc (encList enc)) (encList enc) :=
   (ComputableInDegree.cons enc).computableInPolyTime
 
 /-- Concatenating two framed lists is polynomial-time. -/
 @[fun_prop]
 theorem listAppend (enc : α ↪ List Bool) :
     ComputableInPolyTime (fun p : List α × List α => p.1 ++ p.2)
-      (encPair (encList enc) (encList enc)) (encList enc) :=
+      (encProd (encList enc) (encList enc)) (encList enc) :=
   (ComputableInDegree.listAppend enc).computableInPolyTime
 
 /-- Reverse a framed list; the accumulator is a permutation of a prefix of the input. -/
@@ -164,7 +164,7 @@ theorem listReverse (enc : α ↪ List Bool) :
 /-- Find the first element passing a polynomial-time test with a fixed parameter.
 The list may have any polynomial encoded length. -/
 theorem findWith {test : π × α → Bool} {par : γ → π} {list : γ → List α}
-    (htest : ComputableInPolyTime test (encPair encP encA) encBool)
+    (htest : ComputableInPolyTime test (encProd encP encA) encBool)
     (hpar : ComputableInPolyTime par encIn encP)
     (hlist : ComputableInPolyTime list encIn (encList encA)) :
     ComputableInPolyTime (fun x => (list x).find? fun a => test (par x, a))
@@ -180,14 +180,14 @@ theorem findWith {test : π × α → Bool} {par : γ → π} {list : γ → Lis
 theorem findWithInput {test : γ → α → Bool} {list : γ → List α}
     (hlist : ComputableInPolyTime list encIn (encList encA))
     (htest : ComputableInPolyTime (fun p : γ × α => test p.1 p.2)
-      (encPair encIn encA) encBool) :
+      (encProd encIn encA) encBool) :
     ComputableInPolyTime (fun x => (list x).find? (test x)) encIn (encOption encA) :=
   findWith htest id' hlist
 
 /-- Keep the elements passing a polynomial-time test with a fixed parameter.
 The input list may have any polynomial encoded length. -/
 theorem filterWith {test : π × α → Bool} {par : γ → π} {list : γ → List α}
-    (htest : ComputableInPolyTime test (encPair encP encA) encBool)
+    (htest : ComputableInPolyTime test (encProd encP encA) encBool)
     (hpar : ComputableInPolyTime par encIn encP)
     (hlist : ComputableInPolyTime list encIn (encList encA)) :
     ComputableInPolyTime (fun x => (list x).filter fun a => test (par x, a))
@@ -203,7 +203,7 @@ theorem filterWith {test : π × α → Bool} {par : γ → π} {list : γ → L
 theorem filterWithInput {test : γ → α → Bool} {list : γ → List α}
     (hlist : ComputableInPolyTime list encIn (encList encA))
     (htest : ComputableInPolyTime (fun p : γ × α => test p.1 p.2)
-      (encPair encIn encA) encBool) :
+      (encProd encIn encA) encBool) :
     ComputableInPolyTime (fun x => (list x).filter (test x)) encIn (encList encA) :=
   filterWith htest id' hlist
 
@@ -216,7 +216,7 @@ theorem filter {test : α → Bool} (htest : ComputableInPolyTime test encA encB
 /-- Map a polynomial-time function with a fixed parameter over a polynomial-time computable list.
 The list may have any polynomial encoded length. -/
 theorem mapWith {f : π × α → β} {par : γ → π} {list : γ → List α}
-    (hf : ComputableInPolyTime f (encPair encP encA) encB)
+    (hf : ComputableInPolyTime f (encProd encP encA) encB)
     (hpar : ComputableInPolyTime par encIn encP)
     (hlist : ComputableInPolyTime list encIn (encList encA)) :
     ComputableInPolyTime (fun x => (list x).map fun a => f (par x, a))
@@ -266,7 +266,7 @@ theorem flatten (enc : α ↪ List Bool) :
 
 /-- Concatenate polynomial-time lists computed from each element and a fixed parameter. -/
 theorem flatMapWith {f : π × α → List β} {par : γ → π} {list : γ → List α}
-    (hf : ComputableInPolyTime f (encPair encP encA) (encList encB))
+    (hf : ComputableInPolyTime f (encProd encP encA) (encList encB))
     (hpar : ComputableInPolyTime par encIn encP)
     (hlist : ComputableInPolyTime list encIn (encList encA)) :
     ComputableInPolyTime (fun x => (list x).flatMap fun a => f (par x, a))
@@ -280,7 +280,7 @@ Like `mapWithInput`, this is a composition rule for `fun_prop`. -/
 theorem flatMapWithInput {f : γ → α → List β} {list : γ → List α}
     (hlist : ComputableInPolyTime list encIn (encList encA))
     (hf : ComputableInPolyTime (fun p : γ × α => f p.1 p.2)
-      (encPair encIn encA) (encList encB)) :
+      (encProd encIn encA) (encList encB)) :
     ComputableInPolyTime (fun x => (list x).flatMap (f x)) encIn (encList encB) :=
   flatMapWith hf id' hlist
 
@@ -349,7 +349,7 @@ theorem length_bits_comp {input : α ↪ List Bool} {word : α → List Bool}
 The accumulator is a unary counter; the certificate does not construct a list of matches. -/
 theorem countPWith {encL : List α ↪ List Bool} [ListEncoding encA encL]
     [SizedListEncoding encA encL] {test : π × α → Bool} {par : γ → π} {list : γ → List α}
-    (htest : ComputableInPolyTime test (encPair encP encA) encBool)
+    (htest : ComputableInPolyTime test (encProd encP encA) encBool)
     (hpar : ComputableInPolyTime par encIn encP)
     (hlist : ComputableInPolyTime list encIn encL) :
     ComputableInPolyTime (fun x => (list x).countP fun a => test (par x, a))
@@ -362,7 +362,7 @@ theorem countPWith {encL : List α ↪ List Bool} [ListEncoding encA encL]
       cases h : test (p, a) <;> simp [h, ih, Nat.add_assoc, Nat.add_comm]
   have hstep : ComputableInPolyTime
       (fun q : (π × ℕ) × α => q.1.2 + (test (q.1.1, q.2)).toNat)
-      (encPair (encPair encP encUnary) encA) encUnary := by fun_prop
+      (encProd (encProd encP encUnary) encA) encUnary := by fun_prop
   have h := foldlWith_of_bounded_growth (encA := encA) (encL := encL) (encB := encUnary)
     (step := fun p n a => n + (test (p, a)).toNat) hpar hlist (const 0) hstep
     (growth := fun _ => 1) (.const 1) (fun x n a _ => by
@@ -376,7 +376,7 @@ theorem countPWith {encL : List α ↪ List Bool} [ListEncoding encA encL]
 theorem countPWithInput {test : γ → α → Bool} {list : γ → List α}
     (hlist : ComputableInPolyTime list encIn (encList encA))
     (htest : ComputableInPolyTime (fun p : γ × α => test p.1 p.2)
-      (encPair encIn encA) encBool) :
+      (encProd encIn encA) encBool) :
     ComputableInPolyTime (fun x => (list x).countP (test x)) encIn encUnary :=
   countPWith htest id' hlist
 
@@ -404,7 +404,7 @@ theorem replicate {count : γ → ℕ} {value : γ → α}
 /-- Scan any readable, size-bounded list encoding for a predicate match. -/
 theorem anyWithEncoding {encL : List α ↪ List Bool} [ListEncoding encA encL]
     [SizedListEncoding encA encL] {test : π × α → Bool} {par : γ → π} {list : γ → List α}
-    (htest : ComputableInPolyTime test (encPair encP encA) encBool)
+    (htest : ComputableInPolyTime test (encProd encP encA) encBool)
     (hpar : ComputableInPolyTime par encIn encP)
     (hlist : ComputableInPolyTime list encIn encL) :
     ComputableInPolyTime (fun x => (list x).any fun a => test (par x, a)) encIn encBool := by
@@ -413,7 +413,7 @@ theorem anyWithEncoding {encL : List α ↪ List Bool} [ListEncoding encA encL]
     induction l generalizing b <;> simp [*, Bool.or_assoc]
   have hstep : ComputableInPolyTime
       (fun q : (π × Bool) × α => q.1.2 || test (q.1.1, q.2))
-      (encPair (encPair encP encBool) encA) encBool := by fun_prop
+      (encProd (encProd encP encBool) encA) encBool := by fun_prop
   have h := foldlWith (encA := encA) (encB := encBool)
     (step := fun p b a => b || test (p, a))
     hpar hlist (const false) hstep (B := fun _ => 1) (.const 1)
@@ -423,7 +423,7 @@ theorem anyWithEncoding {encL : List α ↪ List Bool} [ListEncoding encA encL]
 /-- Test every element of any readable, size-bounded list encoding. -/
 theorem allWithEncoding {encL : List α ↪ List Bool} [ListEncoding encA encL]
     [SizedListEncoding encA encL] {test : π × α → Bool} {par : γ → π} {list : γ → List α}
-    (htest : ComputableInPolyTime test (encPair encP encA) encBool)
+    (htest : ComputableInPolyTime test (encProd encP encA) encBool)
     (hpar : ComputableInPolyTime par encIn encP)
     (hlist : ComputableInPolyTime list encIn encL) :
     ComputableInPolyTime (fun x => (list x).all fun a => test (par x, a)) encIn encBool := by
@@ -432,7 +432,7 @@ theorem allWithEncoding {encL : List α ↪ List Bool} [ListEncoding encA encL]
 
 /-- Test whether any element satisfies a polynomial-time predicate with a fixed parameter. -/
 theorem anyWith {test : π × α → Bool} {par : γ → π} {list : γ → List α}
-    (htest : ComputableInPolyTime test (encPair encP encA) encBool)
+    (htest : ComputableInPolyTime test (encProd encP encA) encBool)
     (hpar : ComputableInPolyTime par encIn encP)
     (hlist : ComputableInPolyTime list encIn (encList encA)) :
     ComputableInPolyTime (fun x => (list x).any fun a => test (par x, a)) encIn encBool :=
@@ -440,7 +440,7 @@ theorem anyWith {test : π × α → Bool} {par : γ → π} {list : γ → List
 
 /-- Test whether every element satisfies a polynomial-time predicate with a fixed parameter. -/
 theorem allWith {test : π × α → Bool} {par : γ → π} {list : γ → List α}
-    (htest : ComputableInPolyTime test (encPair encP encA) encBool)
+    (htest : ComputableInPolyTime test (encProd encP encA) encBool)
     (hpar : ComputableInPolyTime par encIn encP)
     (hlist : ComputableInPolyTime list encIn (encList encA)) :
     ComputableInPolyTime (fun x => (list x).all fun a => test (par x, a)) encIn encBool :=
@@ -451,7 +451,7 @@ theorem allWith {test : π × α → Bool} {par : γ → π} {list : γ → List
 theorem anyWithInput {test : γ → α → Bool} {list : γ → List α}
     (hlist : ComputableInPolyTime list encIn (encList encA))
     (htest : ComputableInPolyTime (fun p : γ × α => test p.1 p.2)
-      (encPair encIn encA) encBool) :
+      (encProd encIn encA) encBool) :
     ComputableInPolyTime (fun x => (list x).any (test x)) encIn encBool :=
   anyWith htest id' hlist
 
@@ -477,10 +477,10 @@ theorem listDropWithInput {list : γ → List α} {count : γ → ℕ}
 /-- Take a unary number of framed-list elements using certified reversal and dropping. -/
 @[fun_prop]
 theorem takeUnary (enc : α ↪ List Bool) : ComputableInPolyTime
-    (fun p : List α × ℕ => p.1.take p.2) (encPair (encList enc) encUnary) (encList enc) := by
+    (fun p : List α × ℕ => p.1.take p.2) (encProd (encList enc) encUnary) (encList enc) := by
   have h : ComputableInPolyTime
       (fun p : List α × ℕ => (p.1.reverse.drop (p.1.length - p.2)).reverse)
-      (encPair (encList enc) encUnary) (encList enc) := by fun_prop
+      (encProd (encList enc) encUnary) (encList enc) := by fun_prop
   simpa only [← List.reverse_take, List.reverse_reverse] using h
 
 /-- Take a computed unary number of elements from a computed framed list. -/
@@ -502,10 +502,10 @@ theorem bitsDropWithInput {list : γ → List Bool} {count : γ → ℕ}
 /-- Take a unary number of bits. Reversing and dropping reuses the certified list operations. -/
 @[fun_prop]
 theorem bitsTake : ComputableInPolyTime
-    (fun p : List Bool × ℕ => p.1.take p.2) (encPair encBits encUnary) encBits := by
+    (fun p : List Bool × ℕ => p.1.take p.2) (encProd encBits encUnary) encBits := by
   have h : ComputableInPolyTime
       (fun p : List Bool × ℕ => (p.1.reverse.drop (p.1.length - p.2)).reverse)
-      (encPair encBits encUnary) encBits := by fun_prop
+      (encProd encBits encUnary) encBits := by fun_prop
   simpa only [← List.reverse_take, List.reverse_reverse] using h
 
 /-- Take a computed unary number of bits from a computed bit string. -/
@@ -528,7 +528,7 @@ theorem bitsGetDWithInput {list : γ → List Bool} {index : γ → ℕ}
 @[fun_prop]
 theorem zip {α β : Type} (encA : α ↪ List Bool) (encB : β ↪ List Bool) :
     ComputableInPolyTime (fun p : List α × List β => p.1.zip p.2)
-      (encPair (encList encA) (encList encB)) (encList (encPair encA encB)) := by
+      (encProd (encList encA) (encList encB)) (encList (encProd encA encB)) := by
   rcases isEmpty_or_nonempty α with h | h
   · have heq : (fun p : List α × List β => p.1.zip p.2) = fun _ => [] := by
       funext p
@@ -573,7 +573,7 @@ theorem listGetDWithInput {α γ : Type} {encA : α ↪ List Bool} {encIn : γ �
 @[fun_prop]
 theorem zipIdx {α : Type} (enc : α ↪ List Bool) :
     ComputableInPolyTime (fun list : List α => list.zipIdx)
-      (encList enc) (encList (encPair enc encUnary)) := by
+      (encList enc) (encList (encProd enc encUnary)) := by
   rcases isEmpty_or_nonempty α with h | h
   · exact of_finite _
   · obtain ⟨fallback⟩ := h

@@ -107,7 +107,7 @@ private theorem bufClearEdgeRtProg_step {c U V w n_max base ep par ch na ia : �
         (globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1) hidx
         (rt_seg_le c U V w n_max base ep hep).child_le),
       bufEpFrame_writeChild hw hep hidx, hT.writeChild hd hw hpar hch (Nat.two_pow_pos _)⟩
-  · refine ⟨s.mem, .if_neg hch ((CostBoundedStep.pure s ()).mono (Nat.zero_le _)),
+  · refine ⟨s.mem, .if_neg hch (.mono (.pure s ())),
       BufEpFrame.refl _, { hT with child_eq := fun u hu c' hc' => ?_ }⟩
     rw [hT.child_eq u hu c' hc']
     rcases eq_or_ne u par with rfl | hne

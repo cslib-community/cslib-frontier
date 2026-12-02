@@ -145,10 +145,10 @@ def body {r : ℕ} (solver : Code .standard (r + 7)) : Code .standard (registerC
   let n₁ := p (ChanHe.Traversal.slot 4)
   let n₂ := p (ChanHe.Traversal.slot 6)
   let z := p ChanHe.Traversal.zero
-  let skip := Code.op (B := Basis.standard) (.copy f f)
-  .seq (ChanHe.Traversal.popFrame.rename p) (.branch (.eq f z) skip
-    (.branch (.eq n₀ z) skip (.branch (.eq n₁ z) skip
-      (.branch (.eq n₂ z) skip (visit solver)))))
+  let selfCopy := Code.op (B := Basis.standard) (.copy f f)
+  .seq (ChanHe.Traversal.popFrame.rename p) (.branch (.eq f z) selfCopy
+    (.branch (.eq n₀ z) selfCopy (.branch (.eq n₁ z) selfCopy
+      (.branch (.eq n₂ z) selfCopy (visit solver)))))
 
 /-- Initialize the actual native stack, then consume one root in preorder. -/
 def oneRoot {r : ℕ} (solver : Code .standard (r + 7)) : Code .standard (registerCount r) :=

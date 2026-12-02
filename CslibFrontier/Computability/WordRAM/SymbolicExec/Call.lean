@@ -258,7 +258,7 @@ private meta def tryPeelSeq (g : MVarId) : MetaM (Option MVarId) := g.withContex
     else if tgt.isAppOfArity ``WP.Exact 6 then pure (true, tgt.getArg! 3)
     else return none
   let code ← whnfR code
-  unless code.isAppOfArity ``Code.seq 4 do return none
+  unless code.isAppOfArity ``Cslib.Program.Code.seq 4 do return none
   let rule := if exact then ``WP.Exact.seq else ``WP.seq
   let g ← g.replaceTargetDefEq tgt
   let [g'] ← g.apply (← mkConstWithFreshMVarLevels rule) | return none
@@ -267,6 +267,13 @@ private meta def tryPeelSeq (g : MVarId) : MetaM (Option MVarId) := g.withContex
 /-- Run `attempt` against the current goal, peeling leading `Code.seq` layers via `WP.seq` /
 `WP.Exact.seq` only if the direct call fails. Restores the state on failure. -/
 meta def withSeqPeel (attempt : TacticM Bool) : TacticM Bool := do
+  let original ← saveState
+  let g ← getMainGoal
+  if (← g.getType).isAppOf ``Cslib.Program.WP then
+    try
+      let (g', _, _) ← WP.Exec.toWP g
+      replaceMainGoal [g']
+    catch _ => original.restore
   let s0 ← saveState
   if ← attempt then return true
   s0.restore
@@ -278,7 +285,7 @@ meta def withSeqPeel (attempt : TacticM Bool) : TacticM Bool := do
     if ← attempt then return true
     s1.restore
     cur := next
-  s0.restore
+  original.restore
   return false
 
 /-- Rewrite every `s'.mem` expression back along `Data.set_mem`, `Data.comap_mem`,
@@ -641,6 +648,13 @@ meta def dischargePremises (mvars : Array MVarId) (hintTerms : Array Term) :
       remaining := remaining.push m
   return remaining
 
+/-- The input state in a bounded or exact execution contract. -/
+private meta def execInput? (e : Expr) : MetaM (Option Expr) := do
+  let e ← whnfR e
+  if e.isAppOfArity ``ExecWithin 7 then return some (e.getArg! 4)
+  if e.isAppOfArity ``Cslib.Program.Exec 5 then return some (e.getArg! 2)
+  return none
+
 /-- Collect unassigned metavariables introduced by elaborating `hTerm`, preserving binder order and
 user names for tagging any leftover side goals. -/
 private meta def applyAuto (mode : Name) (hTerm : Term) (hf? : Option Term)
@@ -719,8 +733,8 @@ private meta def applyAuto (mode : Name) (hTerm : Term) (hf? : Option Term)
         else
           tryRule ``WP.of_execWithin_wit 0 fun e => mkAppM ``And.left #[e]
       | true, some ``Exists => tryRule ``WP.Exact.of_spec' 1 pure
-      | true, some ``WP.Exact => tryRule ``WP.Exact.mono' 2 pure
-      | true, some ``Exec =>
+      | true, some ``WP.Exact | true, some ``Cslib.Program.WP => tryRule ``WP.Exact.mono' 2 pure
+      | true, some ``Cslib.Program.Exec =>
         if hasPats then tryRule ``WP.Exact.of_exec_eq 1 pure
         else tryRule ``WP.Exact.of_exec_wit 0 pure
       | true, some ``And =>
@@ -739,20 +753,21 @@ private meta def applyAuto (mode : Name) (hTerm : Term) (hf? : Option Term)
         if ety.isAppOfArity ``Exists 2 then
           if let .lam vn yTy body bi := ety.getArg! 1 then
             if let some (exTerm, qBody) := body.and? then
-              if exTerm.getAppNumArgs == 7 then
-                let _ ← isDefEq (exTerm.getArg! 4) smallX
+              if let some input ← execInput? exTerm then
+                let _ ← isDefEq input smallX
                 let qLam := Expr.lam vn yTy (← instantiateMVars qBody) bi
                 return ← mkAppOptM nm #[none, none, none, none, none, none, some hf,
                   none, some targetX, some qLam, some e]
-        else if ety.getAppNumArgs == 7 then
-          let _ ← isDefEq (ety.getArg! 4) smallX
+        else if let some input ← execInput? ety then
+          let _ ← isDefEq input smallX
         mkAppOptM nm #[none, none, none, none, none, none, some hf, none, some targetX,
           none, some e]
       match exact, conclHead with
       | false, some ``Exists => tryRule ``WP.of_spec' 1 (wrap ``ExecWithin.rename_post)
       | false, some ``ExecWithin => tryRule ``WP.of_spec' 1 (wrap ``ExecWithin.rename_post_of_exec)
       | true, some ``Exists => tryRule ``WP.Exact.of_spec' 1 (wrap ``Exec.rename_post)
-      | true, some ``Exec => tryRule ``WP.Exact.of_spec' 1 (wrap ``Exec.rename_post_of_exec)
+      | true, some ``Cslib.Program.Exec =>
+        tryRule ``WP.Exact.of_spec' 1 (wrap ``Exec.rename_post_of_exec)
       | _, _ => pure none
     else
       pure none
@@ -793,7 +808,7 @@ private meta def needsAuto (hTerm : Term) : TacticM Bool := withMainContext do
     let ty ← whnfR (← instantiateMVars (← inferType e))
     let hasHoles := !(← getMVars e).isEmpty
     let r := ty.isForall || hasHoles ||
-      ty.isAppOf ``ExecWithin || ty.isAppOf ``Exec || ty.isAppOf ``And
+      ty.isAppOf ``ExecWithin || ty.isAppOf ``Cslib.Program.Exec || ty.isAppOf ``And
     s.restore
     return r
   catch _ =>

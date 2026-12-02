@@ -8,7 +8,8 @@ module
 -- upstream: candidate (addition to `Cslib/Foundations/Data/Nat/PolynomialBound.lean`)
 
 public import Cslib.Foundations.Data.Nat.PolynomialBound
-import Cslib.Foundations.Data.Nat.Asymptotics
+import CslibFrontier.Foundations.Data.Nat.Asymptotics
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.AffineBound
 
 /-!
@@ -23,6 +24,7 @@ absorbing the finitely many exceptions (`PolynomiallyBounded.exists_le_mul_two_p
 
 * `Cslib.PolynomiallyBounded.eventually_lt_two_pow`.
 * `Cslib.PolynomiallyBounded.exists_le_mul_two_pow`.
+* `Cslib.PolynomiallyBounded.eventually_add_two_pow_half_mul_le_div_pow`.
 -/
 
 public section
@@ -50,5 +52,22 @@ theorem exists_le_mul_two_pow {p : ℕ → ℕ} (hp : PolynomiallyBounded p) :
   have := Nat.le_mul_of_pos_right C (Nat.two_pow_pos n)
   rw [Nat.add_one_mul]
   omega
+
+/-- Polynomial additive and multiplicative overheads on `2 ^ (n / 2)` still save
+any fixed polynomial factor over exhaustive search in time `2 ^ n`. -/
+theorem eventually_add_two_pow_half_mul_le_div_pow {p q : ℕ → ℕ}
+    (hp : PolynomiallyBounded p) (hq : PolynomiallyBounded q) (k : ℕ) :
+    ∀ᶠ n : ℕ in atTop, p n + 2 ^ (n / 2) * q n ≤ 2 ^ n / (n + 1) ^ k := by
+  have hpoly : PolynomiallyBounded fun n => (p n + q n) * (n + 1) ^ k := by fun_prop
+  obtain ⟨C, a, hC⟩ := polynomiallyBounded_iff_le.1 hpoly
+  filter_upwards [Nat.eventually_mul_add_one_pow_le_pow_div C a 2 one_lt_two (by decide)] with n hn
+  rw [Nat.le_div_iff_mul_le (Nat.pow_pos (Nat.succ_pos n))]
+  have hpos := Nat.le_mul_of_pos_left (p n) (Nat.two_pow_pos (n / 2))
+  calc
+    _ ≤ 2 ^ (n / 2) * ((p n + q n) * (n + 1) ^ k) := by
+      rw [← Nat.mul_assoc, Nat.mul_add]
+      exact Nat.mul_le_mul_right _ (Nat.add_le_add_right hpos _)
+    _ ≤ 2 ^ (n / 2) * 2 ^ (n / 2) := Nat.mul_le_mul_left _ ((hC n).trans hn)
+    _ ≤ 2 ^ n := by rw [← pow_add]; exact Nat.pow_le_pow_right (by decide) (by omega)
 
 end Cslib.PolynomiallyBounded

@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.WordRAM.Signed.Comparison
 import CslibFrontier.Computability.GenericRAM.Signed.Fits
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Foundations.Data.List.Fold
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.Group.Int
 import Mathlib.Data.List.GetD
@@ -403,14 +404,17 @@ private theorem magBounded_round_list (G : Instance) :
     exact magBounded_round_list G us
       (magBounded_scan u (G.adj u) (fun _ he => G.natAbs_le_maxAbsWeight he) hd)
 
+private theorem sum_adj_length (G : Instance) :
+    ((List.finRange G.n).map fun u => (G.adj u).length).sum = G.m := by
+  rw [← Fin.sum_univ_def]
+  rfl
+
 private theorem magBounded_round (G : Instance) {B : ℕ} {d : Fin G.n → WithTop ℤ}
     (hd : MagBounded B d) :
     MagBounded (B + G.m * G.maxAbsWeight)
       (Lean.BellmanFord.round G.adj (List.finRange G.n) d) := by
-  have hsum : ((List.finRange G.n).map fun u => (G.adj u).length).sum = G.m := by
-    rw [← Fin.sum_univ_def]
-    rfl
-  simpa only [Lean.BellmanFord.round, hsum] using magBounded_round_list G (List.finRange G.n) hd
+  simpa only [Lean.BellmanFord.round, sum_adj_length G] using
+    magBounded_round_list G (List.finRange G.n) hd
 
 private theorem magBounded_iterate_round (G : Instance) :
     ∀ (k : ℕ) {B : ℕ} {d : Fin G.n → WithTop ℤ},
@@ -1007,6 +1011,63 @@ private theorem scanVertexPrep_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wo
   exact ⟨(((hs.set (by decide)).set (by decide)).set (by decide)).set (by decide),
     rfl, by wram_simp [hu_eq], by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp⟩
 
+/-- Shared outer vertex loop over `u = 0, …, G.n - 1` running `scanVertexPrep.seq edgeLoop`. -/
+private theorem vertexLoop_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wordBound)
+    (edgeLoop : Code .standard (21 + 9)) {α : Type}
+    (Inv : List (Fin G.n) → α → Data (21 + 9) → Prop) (step : α → Fin G.n → α)
+    (hprep : ∀ (u₀ : Fin G.n) (us : List (Fin G.n)) (a : α) (s s₁ : Data (21 + 9)),
+      Inv (u₀ :: us) a s → s₁.mem = s.mem →
+      s₁.regs rnd = s.regs rnd → s₁.regs rndLim = s.regs rndLim → s₁.regs ok = s.regs ok →
+      Inv (u₀ :: us) a s₁)
+    (hstep : ∀ (u₀ : Fin G.n) (us : List (Fin G.n)) (a : α) (s₁ : Data (21 + 9)),
+      CtxInv G s₁ → s₁.regs u = u₀.val →
+      s₁.regs j = G.offset u₀ → s₁.regs jEnd = G.offset u₀ + (G.adj u₀).length →
+      Inv (u₀ :: us) a s₁ →
+      ∃ s₂, ExecWithin w edgeLoop s₁ s₂ (50 * (G.adj u₀).length + 2) ∧
+        CtxInv G s₂ ∧ s₂.regs u = u₀.val ∧ Inv us (step a u₀) (s₂.set u (u₀.val + 1)))
+    (a₀ : α) (x₀ : Data (21 + 9))
+    (hx₀ : CtxInv G x₀) (hu₀ : x₀.regs u = 0) (hInv₀ : Inv (List.finRange G.n) a₀ x₀) :
+    ∃ y, ExecWithin w (.loop (.lt u nv) ((scanVertexPrep.seq edgeLoop).seq (ram[ u ← u + cOne ])))
+        x₀ y (9 * G.n + 50 * G.m + 2) ∧
+      CtxInv G y ∧ Inv [] ((List.finRange G.n).foldl step a₀) y := by
+  have hvloop : ∀ (us : List (Fin G.n)) (k : ℕ) (a : α) (s : Data (21 + 9)),
+      k + us.length = G.n →
+      (∀ idx (hidx : idx < us.length), (us[idx]).val = k + idx) →
+      CtxInv G s → s.regs u = k → Inv us a s →
+      ∃ z, ExecWithin w (.loop (.lt u nv) ((scanVertexPrep.seq edgeLoop).seq (ram[ u ← u + cOne ])))
+          s z (9 * us.length + 50 * (us.map fun w => (G.adj w).length).sum + 2) ∧
+        CtxInv G z ∧ Inv [] (us.foldl step a) z := by
+    intro us
+    induction us with
+    | nil =>
+      intro k a s hlen _ hs hu_eq hinv
+      have hexit : ¬(Cond.lt u nv).Holds s := by simp [Cond.holds_lt, hu_eq, hs.hnv, ← hlen]
+      exact ⟨s, (Exec.loop_exit hexit).within.mono (by simp), hs, hinv⟩
+    | cons u₀ us ih =>
+      intro k a s hlen hval hs hu_eq hinv
+      have hk_lt : k < G.n := by simp only [List.length_cons] at hlen; omega
+      have hu₀_val : u₀.val = k := by
+        have h0 := hval 0 (by simp); rwa [List.getElem_cons_zero, Nat.add_zero] at h0
+      have hcond : (Cond.lt u nv).Holds s := by simp only [Cond.holds_lt, hu_eq, hs.hnv]; omega
+      obtain ⟨s₁, hs₁_ex, hs₁_ctx, hs₁_mem, hs₁_u, hs₁_j, hs₁_jEnd, hs₁_rnd, hs₁_rndLim, hs₁_ok⟩ :=
+        scanVertexPrep_spec G hfit u₀ hs (hu_eq.trans hu₀_val.symm)
+      obtain ⟨s₂, hs₂_ex, hs₂_ctx, hs₂_u, hs₂_inv⟩ := hstep u₀ us a s₁ hs₁_ctx hs₁_u hs₁_j hs₁_jEnd
+        (hprep u₀ us a s s₁ hinv hs₁_mem hs₁_rnd hs₁_rndLim hs₁_ok)
+      have hf_k1 : Fits w (u₀.val + 1) := G.fits_of_linear hfit (by have := u₀.isLt; omega)
+      have hinc : ExecWithin w (ram[ u ← u + cOne ]) s₂ (s₂.set u (u₀.val + 1)) 1 := by
+        ram_eval [hs₂_u, hs₂_ctx.cone, hf_k1]
+      obtain ⟨z, hz_ex, hz_ctx, hz_inv⟩ := ih (k + 1) (step a u₀) (s₂.set u (u₀.val + 1))
+        (by simp only [List.length_cons] at hlen; omega)
+        (fun idx hidx => by
+          simpa [Nat.add_assoc, Nat.add_comm 1 idx] using hval (idx + 1) (Nat.succ_lt_succ hidx))
+        (hs₂_ctx.set (by decide)) (by simp [hu₀_val]) hs₂_inv
+      refine ⟨z, (ExecWithin.loop_iter hcond ((hs₁_ex.seq hs₂_ex).seq hinc) hz_ex).mono ?_,
+        hz_ctx, hz_inv⟩
+      simp only [List.length_cons, List.map_cons, List.sum_cons]; omega
+  obtain ⟨y, hy_ex, hy_ctx, hy_inv⟩ :=
+    hvloop (List.finRange G.n) 0 a₀ x₀ (by simp) (fun idx _ => by simp) hx₀ hu₀ hInv₀
+  exact ⟨y, by simpa only [List.length_finRange, sum_adj_length G] using hy_ex, hy_ctx, hy_inv⟩
+
 /-- `roundCode` executes one complete `round` in at most `9 * G.n + 50 * G.m + 3` instructions. -/
 private theorem roundCode_spec (G : Instance) {w B : ℕ} (hfit : Fits w G.wordBound)
     (hB : B + G.m * G.maxAbsWeight ≤ G.n * G.m * G.maxAbsWeight)
@@ -1015,84 +1076,27 @@ private theorem roundCode_spec (G : Instance) {w B : ℕ} (hfit : Fits w G.wordB
     ∃ y, ExecWithin w roundCode x y (9 * G.n + 50 * G.m + 3) ∧ CtxInv G y ∧
       DistRep G (Lean.BellmanFord.round G.adj (List.finRange G.n) d) y.mem ∧
       y.regs rnd = x.regs rnd ∧ y.regs rndLim = x.regs rndLim := by
-  have hvloop : ∀ (us : List (Fin G.n)) (k B₀ : ℕ) (d₀ : Fin G.n → WithTop ℤ) (s : Data (21 + 9)),
-      k + us.length = G.n →
-      (∀ idx (hidx : idx < us.length), (us[idx]).val = k + idx) →
-      B₀ + (us.map fun w => (G.adj w).length).sum * G.maxAbsWeight ≤
-        G.n * G.m * G.maxAbsWeight →
-      MagBounded B₀ d₀ → CtxInv G s → DistRep G d₀ s.mem → s.regs u = k →
-      ∃ z, ExecWithin w (.loop (.lt u nv) (scanVertexCode.seq (ram[ u ← u + cOne ]))) s z
-          (9 * us.length + 50 * (us.map fun w => (G.adj w).length).sum + 2) ∧
-        CtxInv G z ∧
-        DistRep G (us.foldl (fun d u => (G.adj u).foldl (fun d e => relax d u e.1 e.2) d) d₀)
-          z.mem ∧
-        z.regs rnd = s.regs rnd ∧ z.regs rndLim = s.regs rndLim := by
-    intro us
-    induction us with
-    | nil =>
-      intro k _ d₀ s hlen _ _ _ hs hd₀ hu_eq
-      have hexit : ¬(Cond.lt u nv).Holds s := by
-        simp [Cond.holds_lt, hu_eq, hs.hnv, ← hlen]
-      exact ⟨s, (Exec.loop_exit hexit).within.mono (by simp), hs, hd₀, rfl, rfl⟩
-    | cons u₀ us ih =>
-      intro k B₀ d₀ s hlen hval hB₀ hd₀_mag hs hd₀ hu_eq
-      have hk_lt : k < G.n := by simp only [List.length_cons] at hlen; omega
-      have hu₀_val : u₀.val = k := by
-        have h0 := hval 0 (by simp)
-        rwa [List.getElem_cons_zero, Nat.add_zero] at h0
-      have hcond : (Cond.lt u nv).Holds s := by
-        simp only [Cond.holds_lt, hu_eq, hs.hnv]; omega
-      obtain ⟨s₁, hs₁_ex, hs₁_ctx, hs₁_mem, hs₁_u, hs₁_j, hs₁_jEnd, hs₁_rnd, hs₁_rndLim, _⟩ :=
-        scanVertexPrep_spec G hfit u₀ hs (hu_eq.trans hu₀_val.symm)
-      have hB_u₀ : B₀ + (G.adj u₀).length * G.maxAbsWeight ≤ G.n * G.m * G.maxAbsWeight := by
-        simp only [List.map_cons, List.sum_cons, Nat.add_mul] at hB₀
-        omega
-      obtain ⟨s₂, hs₂_ex, hs₂_ctx, hs₂_d, hs₂_u, hs₂_rnd, hs₂_rndLim⟩ :=
-        relaxEdgeLoop_spec G hfit u₀ (G.adj u₀) 0 B₀ d₀ s₁ (by simp)
-          (fun idx _ => by simp) hB_u₀ hd₀_mag hs₁_ctx (hs₁_mem ▸ hd₀)
-          hs₁_u (by simpa using hs₁_j) hs₁_jEnd
-      have hf_k1 : Fits w (u₀.val + 1) := by
-        have := u₀.isLt
-        exact G.fits_of_linear hfit (by omega)
-      have hinc : ExecWithin w (ram[ u ← u + cOne ]) s₂ (s₂.set u (k + 1)) 1 := by
-        rw [← hu₀_val]
-        ram_eval [hs₂_u, hs₂_ctx.cone, hf_k1]
-      set s₃ := s₂.set u (k + 1)
-      have hs₃_ctx : CtxInv G s₃ := hs₂_ctx.set (by decide)
-      have hd₁_mag : MagBounded (B₀ + (G.adj u₀).length * G.maxAbsWeight)
-          ((G.adj u₀).foldl (fun d e => relax d u₀ e.1 e.2) d₀) :=
-        magBounded_scan u₀ (G.adj u₀) (fun _ he => G.natAbs_le_maxAbsWeight he) hd₀_mag
-      obtain ⟨z, hz_ex, hz_ctx, hz_d, hz_rnd, hz_rndLim⟩ :=
-        ih (k + 1) (B₀ + (G.adj u₀).length * G.maxAbsWeight) _ s₃
-          (by simp only [List.length_cons] at hlen; omega)
-          (fun idx hidx => by
-            simpa [Nat.add_assoc, Nat.add_comm 1 idx] using
-              hval (idx + 1) (Nat.succ_lt_succ hidx))
-          (by
-            simp only [List.map_cons, List.sum_cons, Nat.add_mul, ← Nat.add_assoc] at hB₀
-            exact hB₀)
-          hd₁_mag hs₃_ctx hs₂_d (by simp [s₃])
-      have hstep : ExecWithin w (scanVertexCode.seq (ram[ u ← u + cOne ])) s s₃
-          (4 + (50 * (G.adj u₀).length + 2) + 1) :=
-        (hs₁_ex.seq hs₂_ex).seq hinc
-      refine ⟨z, (ExecWithin.loop_iter hcond hstep hz_ex).mono ?_, hz_ctx, hz_d,
-        hz_rnd.trans (by simpa [s₃, hs₁_rnd] using hs₂_rnd),
-        hz_rndLim.trans (by simpa [s₃, hs₁_rndLim] using hs₂_rndLim)⟩
-      simp only [List.length_cons, List.map_cons, List.sum_cons]
-      omega
   have hinit_u : ExecWithin (B := .standard) w (ram[ u ← cZero ]) x (x.set u 0) 1 := by
     ram_eval [hx.czero]
-  set x₀ := x.set u 0
-  have hx₀_ctx : CtxInv G x₀ := hx.set (by decide)
-  have hsum : ((List.finRange G.n).map fun w => (G.adj w).length).sum = G.m := by
-    rw [← Fin.sum_univ_def]; rfl
-  obtain ⟨y, hy_ex, hy_ctx, hy_d, hy_rnd, hy_rndLim⟩ :=
-    hvloop (List.finRange G.n) 0 B d x₀ (by simp) (fun idx _ => by simp)
-      (by rwa [hsum]) hd_mag hx₀_ctx hd (by simp [x₀])
-  refine ⟨y, (hinit_u.seq hy_ex).mono ?_, hy_ctx, hy_d,
-    hy_rnd.trans (by simp [x₀]), hy_rndLim.trans (by simp [x₀])⟩
-  rw [List.length_finRange, hsum]
-  omega
+  obtain ⟨y, hy_ex, hy_ctx, _, _, _, hy_d, hy_rnd, hy_rndLim⟩ :=
+    vertexLoop_spec G hfit relaxEdgeLoop
+    (fun us d₀ s => ∃ B₀, B₀ + (us.map fun w => (G.adj w).length).sum * G.maxAbsWeight ≤
+      G.n * G.m * G.maxAbsWeight ∧ MagBounded B₀ d₀ ∧ DistRep G d₀ s.mem ∧
+      s.regs rnd = x.regs rnd ∧ s.regs rndLim = x.regs rndLim)
+    (fun d u => (G.adj u).foldl (fun d e => relax d u e.1 e.2) d)
+    (fun _ _ _ _ _ ⟨B₀, hB₀, hm, hd₀, hr, hrl⟩ hmem hr' hrl' _ =>
+      ⟨B₀, hB₀, hm, hmem ▸ hd₀, hr'.trans hr, hrl'.trans hrl⟩)
+    (fun u₀ us d₀ s₁ hs₁_ctx hs₁_u hs₁_j hs₁_jEnd ⟨B₀, hB₀, hd₀_mag, hd₀, hr, hrl⟩ => by
+      simp only [List.map_cons, List.sum_cons, Nat.add_mul, ← Nat.add_assoc] at hB₀
+      obtain ⟨s₂, hs₂_ex, hs₂_ctx, hs₂_d, hs₂_u, hs₂_rnd, hs₂_rndLim⟩ :=
+        relaxEdgeLoop_spec G hfit u₀ (G.adj u₀) 0 B₀ d₀ s₁ (by simp) (fun _ _ => by simp)
+          (by omega) hd₀_mag hs₁_ctx hd₀ hs₁_u (by simpa using hs₁_j) hs₁_jEnd
+      exact ⟨s₂, hs₂_ex, hs₂_ctx, hs₂_u, B₀ + (G.adj u₀).length * G.maxAbsWeight, hB₀,
+        magBounded_scan u₀ (G.adj u₀) (fun _ he => G.natAbs_le_maxAbsWeight he) hd₀_mag, hs₂_d,
+        by simpa [hr] using hs₂_rnd, by simpa [hrl] using hs₂_rndLim⟩)
+    d (x.set u 0) (hx.set (by decide)) (by simp)
+    ⟨B, by rwa [sum_adj_length G], hd_mag, hd, by simp, by simp⟩
+  exact ⟨y, (hinit_u.seq hy_ex).mono (by omega), hy_ctx, hy_d, hy_rnd, hy_rndLim⟩
 
 /-- `roundsCode` executes `G.n - 1` relaxation rounds, computing `distances`. -/
 private theorem roundsCode_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wordBound)
@@ -1246,70 +1250,21 @@ private theorem checkCode_spec (G : Instance) {w B : ℕ} (hfit : Fits w G.wordB
     {x : Data (21 + 9)} (hx : CtxInv G x) (hd : DistRep G d x.mem) :
     ∃ y, ExecWithin w checkCode x y (9 * G.n + 50 * G.m + 4) ∧ CtxInv G y ∧ y.mem = x.mem ∧
       y.regs ok = (check G.adj (List.finRange G.n) d).toNat := by
-  have hvloop : ∀ (us : List (Fin G.n)) (k : ℕ) (b₀ : Bool) (s : Data (21 + 9)),
-      k + us.length = G.n →
-      (∀ idx (hidx : idx < us.length), (us[idx]).val = k + idx) →
-      CtxInv G s → DistRep G d s.mem → s.regs u = k → s.regs ok = b₀.toNat →
-      ∃ z, ExecWithin w (.loop (.lt u nv) (checkVertexCode.seq (ram[ u ← u + cOne ]))) s z
-          (9 * us.length + 50 * (us.map fun w => (G.adj w).length).sum + 2) ∧
-        CtxInv G z ∧ z.mem = s.mem ∧
-        z.regs ok =
-          (b₀ && us.all fun u₀ => (G.adj u₀).all fun e => decide (d e.1 ≤ d u₀ + e.2)).toNat := by
-    intro us
-    induction us with
-    | nil =>
-      intro k b₀ s hlen _ hs _ hu_eq hok
-      have hexit : ¬(Cond.lt u nv).Holds s := by
-        simp [Cond.holds_lt, hu_eq, hs.hnv, ← hlen]
-      exact ⟨s, (Exec.loop_exit hexit).within.mono (by simp), hs, rfl, by simpa using hok⟩
-    | cons u₀ us ih =>
-      intro k b₀ s hlen hval hs hd₀ hu_eq hok
-      have hk_lt : k < G.n := by simp only [List.length_cons] at hlen; omega
-      have hu₀_val : u₀.val = k := by
-        have h0 := hval 0 (by simp)
-        rwa [List.getElem_cons_zero, Nat.add_zero] at h0
-      have hcond : (Cond.lt u nv).Holds s := by
-        simp only [Cond.holds_lt, hu_eq, hs.hnv]; omega
-      obtain ⟨s₁, hs₁_ex, hs₁_ctx, hs₁_mem, hs₁_u, hs₁_j, hs₁_jEnd, _, _, hs₁_ok⟩ :=
-        scanVertexPrep_spec G hfit u₀ hs (hu_eq.trans hu₀_val.symm)
-      obtain ⟨s₂, hs₂_ex, hs₂_ctx, hs₂_mem, hs₂_ok, hs₂_u⟩ :=
-        checkEdgeLoop_spec G hfit hB u₀ hd_mag (G.adj u₀) 0 b₀ s₁ (by simp)
-          (fun idx _ => by simp) hs₁_ctx (hs₁_mem ▸ hd₀) hs₁_u (by simpa using hs₁_j)
-          hs₁_jEnd (hs₁_ok.trans hok)
-      have hf_k1 : Fits w (u₀.val + 1) := by
-        have := u₀.isLt
-        exact G.fits_of_linear hfit (by omega)
-      have hinc : ExecWithin w (ram[ u ← u + cOne ]) s₂ (s₂.set u (k + 1)) 1 := by
-        rw [← hu₀_val]
-        ram_eval [hs₂_u, hs₂_ctx.cone, hf_k1]
-      set s₃ := s₂.set u (k + 1)
-      have hs₃_ctx : CtxInv G s₃ := hs₂_ctx.set (by decide)
-      obtain ⟨z, hz_ex, hz_ctx, hz_mem, hz_ok⟩ :=
-        ih (k + 1) (b₀ && (G.adj u₀).all fun e => decide (d e.1 ≤ d u₀ + e.2)) s₃
-          (by simp only [List.length_cons] at hlen; omega)
-          (fun idx hidx => by
-            simpa [Nat.add_assoc, Nat.add_comm 1 idx] using hval (idx + 1) (Nat.succ_lt_succ hidx))
-          hs₃_ctx ((hs₂_mem.trans hs₁_mem) ▸ hd₀) (by simp [s₃]) (by simpa [s₃] using hs₂_ok)
-      have hstep : ExecWithin w (checkVertexCode.seq (ram[ u ← u + cOne ])) s s₃
-          (4 + (50 * (G.adj u₀).length + 2) + 1) :=
-        (hs₁_ex.seq hs₂_ex).seq hinc
-      refine ⟨z, (ExecWithin.loop_iter hcond hstep hz_ex).mono ?_, hz_ctx,
-        hz_mem.trans (hs₂_mem.trans hs₁_mem), ?_⟩
-      · simp only [List.length_cons, List.map_cons, List.sum_cons]; omega
-      · simpa only [List.all_cons, Bool.and_assoc] using hz_ok
   have hprep : ExecWithin (B := .standard) w (ram[ ok ← cOne; u ← cZero ]) x
       ((x.set ok 1).set u 0) 2 := by
     ram_eval [hx.cone, hx.czero]
-  set x₀ := (x.set ok 1).set u 0
-  have hx₀_ctx : CtxInv G x₀ := (hx.set (by decide)).set (by decide)
-  have hsum : ((List.finRange G.n).map fun w => (G.adj w).length).sum = G.m := by
-    rw [← Fin.sum_univ_def]; rfl
-  obtain ⟨y, hy_ex, hy_ctx, hy_mem, hy_ok⟩ :=
-    hvloop (List.finRange G.n) 0 true x₀ (by simp) (fun idx _ => by simp)
-      hx₀_ctx hd (by simp [x₀]) (by simp [x₀])
-  refine ⟨y, (hprep.seq hy_ex).mono ?_, hy_ctx, hy_mem, ?_⟩
-  · rw [List.length_finRange, hsum]; omega
-  · simpa only [Bool.true_and, check] using hy_ok
+  obtain ⟨y, hy_ex, hy_ctx, hy_mem, hy_ok⟩ := vertexLoop_spec G hfit checkEdgeLoop (α := Bool)
+    (fun _ b₀ s => s.mem = x.mem ∧ s.regs ok = b₀.toNat)
+    (fun b₀ u₀ => b₀ && (G.adj u₀).all fun e => decide (d e.1 ≤ d u₀ + e.2))
+    (fun _ _ _ _ _ ⟨hm, hok⟩ hmem _ _ hok' => ⟨hmem.trans hm, hok'.trans hok⟩)
+    (fun u₀ _ b₀ s₁ hs₁_ctx hs₁_u hs₁_j hs₁_jEnd ⟨hs₁_mem, hs₁_ok⟩ => by
+      obtain ⟨s₂, hs₂_ex, hs₂_ctx, hs₂_mem, hs₂_ok, hs₂_u⟩ :=
+        checkEdgeLoop_spec G hfit hB u₀ hd_mag (G.adj u₀) 0 b₀ s₁ (by simp)
+          (fun _ _ => by simp) hs₁_ctx (hs₁_mem ▸ hd) hs₁_u (by simpa using hs₁_j) hs₁_jEnd hs₁_ok
+      exact ⟨s₂, hs₂_ex, hs₂_ctx, hs₂_u, hs₂_mem.trans hs₁_mem, by simpa using hs₂_ok⟩)
+    true ((x.set ok 1).set u 0) ((hx.set (by decide)).set (by decide)) (by simp) ⟨rfl, by simp⟩
+  exact ⟨y, (hprep.seq hy_ex).mono (by omega), hy_ctx, hy_mem,
+    by simpa only [foldl_and_eq_and_all, Bool.true_and, check] using hy_ok⟩
 
 /-! ### Main Word-RAM theorems -/
 

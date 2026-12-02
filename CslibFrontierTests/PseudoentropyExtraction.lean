@@ -22,17 +22,17 @@ example : ComputableInPolyTime
     (fun input : Bool × List (List Bool) =>
       let words := input.2.map (fun word => padWord word.length word)
       words.flatten)
-    (encPair encBool (encList encBits)) encBits := by polytime
+    (encProd encBool (encList encBits)) encBits := by polytime
 
 -- Dimensions and the preparation function may capture the complete encoded input.
-example : IsPPTOn (encPair encUnary (encList (encPair encBool encBits)))
-    (encPair (encList encBool) (encPair encBits encBits))
+example : IsPPTOn (encProd encUnary (encList (encProd encBool encBits)))
+    (encProd (encList encBool) (encProd encBits encBits))
     (fun input : ℕ × List (Bool × List Bool) =>
       extractMatrixLabels input.1 (input.1 + 1)
         (fun words => (words.map (padWord input.1)).flatten) input.2) := by ppt
 
-example : IsPPTOn (encPair encUnary (encList (encPair encBits encBool)))
-    (encPair (encList encBits) (encPair encBits encBits))
+example : IsPPTOn (encProd encUnary (encList (encProd encBits encBool)))
+    (encProd (encList encBits) (encProd encBits encBits))
     (fun input : ℕ × List (List Bool × Bool) =>
       let samples := input.2
       let count := samples.length
@@ -41,29 +41,29 @@ example : IsPPTOn (encPair encUnary (encList (encPair encBits encBool)))
 -- The same program spelled with an explicit seed bind has the same compositional certificate.
 set_option maxHeartbeats 12000 in
 -- A tighter budget guards against duplicated fun_prop entries exhausting the default 200000.
-example : IsPPTOn (encPair encUnary (encList (encPair encBits encBool)))
-    (encPair (encList encBits) (encPair encBits encBits))
+example : IsPPTOn (encProd encUnary (encList (encProd encBits encBool)))
+    (encProd (encList encBits) (encProd encBits encBits))
     (fun input : ℕ × List (List Bool × Bool) => do
       let seed ← sampleList ((input.1 + 1) * input.2.length)
       return (input.2.map Prod.fst, seed,
         LinearHash.wordHash (input.1 + 1) seed
           (listRow input.2.length 0 (input.2.map Prod.snd)))) := by ppt
 
-example : IsPPTOn (encPair encBool (encPair encUnary (encList encBits))) encBits
+example : IsPPTOn (encProd encBool (encProd encUnary (encList encBits))) encBits
     (fun input : Bool × ℕ × List (List Bool) =>
       extractWordObservations input.2.1 (input.2.1 + 1) input.2.2) := by ppt
 
 example : IsPPTOn
-    (encPair encUnary (encList (encPair (encPair encBits encBool) encBits)))
-    (encPair (encList (encPair encBits encBool)) (encPair encBits encBits))
+    (encProd encUnary (encList (encProd (encProd encBits encBool) encBits)))
+    (encProd (encList (encProd encBits encBool)) (encProd encBits encBits))
     (fun input : ℕ × List ((List Bool × Bool) × List Bool) =>
       extractWordSeeds input.2.length input.1 (input.1 + 1) input.2) := by ppt
 
 -- An arbitrary preparation callback is not silently certified.
 example (prepare : List Bool → List Bool)
     (hprepare : ComputableInPolyTime prepare encBits encBits) :
-    IsPPTOn (encList (encPair encBits encBool))
-      (encPair (encList encBits) (encPair encBits encBits))
+    IsPPTOn (encList (encProd encBits encBool))
+      (encProd (encList encBits) (encProd encBits encBits))
       (fun samples => extractMatrixLabels samples.length 1 prepare samples) := by
   fail_if_success (clear hprepare; ppt)
   ppt

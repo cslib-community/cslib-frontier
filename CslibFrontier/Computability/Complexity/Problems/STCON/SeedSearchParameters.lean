@@ -50,7 +50,7 @@ enc_structure encSeedSearchParameters : SeedSearchParameters where
 
 private theorem widthHorizon_inSpace :
     ComputableInSpace (fun p : LayeredParameters => (p.width, p.width - 1))
-      encLayeredParameters (encPair encNat encNat) (fun p => (encLayeredParameters p).length) := by
+      encLayeredParameters (encProd encNat encNat) (fun p => (encLayeredParameters p).length) := by
   have hw := encLayeredParameters_width_budget (budget_id (.refl _))
   exact budget_prod hw (budget_natPred hw)
 

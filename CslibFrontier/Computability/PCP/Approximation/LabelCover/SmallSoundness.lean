@@ -10,10 +10,7 @@ module
 public import CslibFrontier.Computability.PCP.Approximation.LabelCover.Incidence
 public import CslibFrontier.Computability.PCP.Approximation.LabelCover.Repetition
 public import CslibFrontier.Computability.PCP.Encoded.Deloop
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListMap
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Label Cover with arbitrarily small soundness
@@ -77,28 +74,10 @@ private theorem isPolyTime_tupleCode_const (k : ℕ) :
   induction k with
   | zero => exact .const 0
   | succ k ih =>
-    exact ComputableInPolyTime.unary_pair.comp (ComputableInPolyTime.id'.prod ih)
+    have := ComputableInPolyTime.unary_pair
+    polytime [tupleCode]
 
 variable [Fintype β] [Finite γ]
-
-/-- Prepending a computed edge to a computed repeated edge is polynomial-time; the combined
-table is a function of the two finite tables. -/
-private theorem isPolyTime_consEdge {k : ℕ} {Input : Type} {input : Input ↪ List Bool}
-    {encG : γ ↪ List Bool} {d : Input → Edge (β → γ)}
-    {e : Input → Edge ((Fin k → β) → Fin k → γ)}
-    (hd : ComputableInPolyTime d input (Edge.encoding (encPi encG)))
-    (he : ComputableInPolyTime e input (Edge.encoding (encPi (encPi encG)))) :
-    ComputableInPolyTime (fun x => consEdge (d x) (e x)) input
-      (Edge.encoding (encPi (encPi encG))) := by
-  have hpair := ComputableInPolyTime.unary_pair
-  have hc : ComputableInPolyTime
-      (fun p : (β → γ) × ((Fin k → β) → Fin k → γ) =>
-        fun a : Fin (k + 1) → β => (Fin.cons (p.1 (a 0)) (p.2 (Fin.tail a)) : Fin (k + 1) → γ))
-      (encProd (encPi encG) (encPi (encPi encG))) (encPi (encPi encG)) := .of_finite _
-  exact Edge.isPolyTime_mk
-    (hpair.comp ((Edge.isPolyTime_src hd).prod (Edge.isPolyTime_src he)))
-    (hpair.comp ((Edge.isPolyTime_dst hd).prod (Edge.isPolyTime_dst he)))
-    (hc.comp ((Edge.isPolyTime_constraint hd).prod (Edge.isPolyTime_constraint he)))
 
 private theorem isPolyTime_edges_pow (encG : γ ↪ List Bool) (k : ℕ) :
     ComputableInPolyTime (fun g : Graph (β → γ) => (pow k g).edges)
@@ -106,18 +85,24 @@ private theorem isPolyTime_edges_pow (encG : γ ↪ List Bool) (k : ℕ) :
   induction k with
   | zero => exact .const _
   | succ k ih =>
-    have hg : ComputableInPolyTime (fun g : Graph (β → γ) => g)
-        (Graph.encoding (encPi encG)) (Graph.encoding (encPi encG)) := .id'
-    have hinner : ComputableInPolyTime
-        (fun p : Graph (β → γ) × Edge (β → γ) => (pow k p.1).edges.map (consEdge p.2))
-        (encProd (Graph.encoding (encPi encG)) (Edge.encoding (encPi encG)))
-        (encList (Edge.encoding (encPi (encPi encG)))) :=
-      ComputableInPolyTime.mapWithInput (f := fun p e => consEdge p.2 e)
-        (ih.comp (.fst _ _))
-        (isPolyTime_consEdge ((ComputableInPolyTime.snd _ _).comp (.fst _ _)) (.snd _ _))
-    have h := ComputableInPolyTime.flatMapWithInput
-      (f := fun g d => (pow k g).edges.map (consEdge d)) (Graph.isPolyTime_edges hg) hinner
-    simpa only [edges_pow_succ] using h
+    have hc : ComputableInPolyTime
+        (fun p : (β → γ) × ((Fin k → β) → Fin k → γ) =>
+          fun a : Fin (k + 1) → β => (Fin.cons (p.1 (a 0)) (p.2 (Fin.tail a)) : Fin (k + 1) → γ))
+        (encProd (encPi encG) (encPi (encPi encG))) (encPi (encPi encG)) := .of_finite _
+    have hcons : ComputableInPolyTime
+        (fun p : Edge (β → γ) × Edge ((Fin k → β) → Fin k → γ) => consEdge p.1 p.2)
+        (encProd (Edge.encoding (encPi encG)) (Edge.encoding (encPi (encPi encG))))
+        (Edge.encoding (encPi (encPi encG))) :=
+      Edge.isPolyTime_mk (by polytime) (by polytime) (hc.comp (by polytime : ComputableInPolyTime
+        (fun p : Edge (β → γ) × Edge ((Fin k → β) → Fin k → γ) => (p.1.constraint, p.2.constraint))
+        (encProd (Edge.encoding (encPi encG)) (Edge.encoding (encPi (encPi encG)))) _))
+    simp only [edges_pow_succ]
+    refine ComputableInPolyTime.flatMapWithInput (by polytime)
+      (ComputableInPolyTime.mapWithInput (by polytime) ?_)
+    exact hcons.comp (by polytime : ComputableInPolyTime
+      (fun q : (Graph (β → γ) × Edge (β → γ)) × Edge ((Fin k → β) → Fin k → γ) => (q.1.2, q.2))
+      (encProd (encProd (Graph.encoding (encPi encG)) (Edge.encoding (encPi encG)))
+        (Edge.encoding (encPi (encPi encG)))) _)
 
 /-- **For each fixed `k` the `k`-fold repetition is polynomial-time.** The output lists the
 `m ^ k` tuples of the `m` input edges, each with unary endpoints and a complete table on
@@ -133,12 +118,10 @@ degree linear in `k`. -/
 theorem isPolyTime_pow (encG : γ ↪ List Bool) (k : ℕ) :
     ComputableInPolyTime (pow (β := β) (γ := γ) k)
       (Graph.encoding (encPi encG)) (Graph.encoding (encPi (encPi encG))) := by
-  have hg : ComputableInPolyTime (fun g : Graph (β → γ) => g)
-      (Graph.encoding (encPi encG)) (Graph.encoding (encPi encG)) := .id'
-  exact Graph.isPolyTime_mk
-    (ComputableInPolyTime.unary_add'
-      ((isPolyTime_tupleCode_const k).comp (Graph.isPolyTime_vertices hg)) (.const 1))
-    (isPolyTime_edges_pow encG k)
+  have hverts : ComputableInPolyTime (fun g : Graph (β → γ) => tupleCode k fun _ => g.vertices)
+      (Graph.encoding (encPi encG)) encUnary :=
+    (isPolyTime_tupleCode_const k).comp (by polytime)
+  exact Graph.isPolyTime_mk (by polytime) (isPolyTime_edges_pow encG k)
 
 end Cslib.PCP.Encoded.LabelCoverRepetition
 

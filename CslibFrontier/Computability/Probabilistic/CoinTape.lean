@@ -79,7 +79,7 @@ polynomial time. Its exact realization law applies to encoded inputs at the stat
 theorem IsPPTOn.exists_polyTime_coin_evaluator (h : IsPPTOn input output program) :
     ∃ (c d : ℕ) (evaluate : List Bool → List Bool → List Bool),
       ComputableInPolyTime (fun (coins, word) => evaluate coins word)
-        (encPair encBits encBits) encBits ∧
+        (encProd encBits encBits) encBits ∧
       ∀ a, (ProbComp.eval (program a)).map output =
         (BitString.uniformList (c * ((input a).length + 1) ^ d)).map
           (fun coins => evaluate coins (input a)) := by
@@ -94,7 +94,7 @@ Computability is relative to the output encoding and requires no decoder for inv
 theorem IsPPTOn.exists_total_seeded_evaluator (h : IsPPTOn input output program) :
     ∃ (c d : ℕ) (evaluate : α → List Bool → β),
       ComputableInPolyTime (fun (a, coins) => evaluate a coins)
-        (encPair input encBits) output ∧
+        (encProd input encBits) output ∧
       (∀ a coins, evaluate a coins ∈ (ProbComp.eval (program a)).support) ∧
       ∀ a length, c * ((input a).length + 1) ^ d ≤ length →
         ProbComp.eval (program a) = (BitString.uniformList length).map (evaluate a) := by
@@ -120,7 +120,7 @@ theorem IsPPTOn.exists_total_seeded_evaluator (h : IsPPTOn input output program)
       computableInPolyTime_of_enc_eq hbudget fun _ => rfl
     have ht : ComputableInPolyTime
         (fun (a, coins) => (tape a coins, input a))
-        (encPair input encBits) (encPair encBits encBits) := by
+        (encProd input encBits) (encProd encBits encBits) := by
       have hfirst := ComputableInPolyTime.fst input encBits
       have hsecond := ComputableInPolyTime.snd input encBits
       exact (ComputableInPolyTime.bitsTakeWithInput
@@ -141,7 +141,7 @@ theorem IsPPTOn.exists_total_seeded_evaluator (h : IsPPTOn input output program)
 theorem IsPPTOn.exists_seeded_evaluator (h : IsPPTOn input output program) :
     ∃ (c d : ℕ) (evaluate : α → List Bool → β),
       ComputableInPolyTime (fun (a, coins) => evaluate a coins)
-        (encPair input encBits) output ∧
+        (encProd input encBits) output ∧
       ∀ a, ProbComp.eval (program a) =
         (BitString.uniformList (c * ((input a).length + 1) ^ d)).map (evaluate a) := by
   obtain ⟨c, d, evaluate, hefficient, _, hlaw⟩ := h.exists_total_seeded_evaluator
@@ -152,7 +152,7 @@ raw word evaluator trims to each input's own budget and accepts arbitrary encode
 theorem IsPPTOn.exists_padded_coin_evaluator (h : IsPPTOn input output program) :
     ∃ (c d : ℕ) (evaluate : List Bool → List Bool → List Bool),
       ComputableInPolyTime (fun (coins, word) => evaluate coins word)
-        (encPair encBits encBits) encBits ∧
+        (encProd encBits encBits) encBits ∧
       ∀ a length, c * ((input a).length + 1) ^ d ≤ length →
         (ProbComp.eval (program a)).map output = (BitString.uniformList length).map
           (fun coins => evaluate coins (input a)) := by
@@ -161,7 +161,7 @@ theorem IsPPTOn.exists_padded_coin_evaluator (h : IsPPTOn input output program) 
     ?_, ?_⟩
   · exact hefficient.comp (show ComputableInPolyTime
       (fun (coins, word) => (coins.take (c * (word.length + 1) ^ d), word))
-      (encPair encBits encBits) (encPair encBits encBits) by fun_prop)
+      (encProd encBits encBits) (encProd encBits encBits) by fun_prop)
   · intro a length hlength
     rw [hlaw, ← BitString.uniformList_take hlength, PMF.map_comp]
     rfl
@@ -172,7 +172,7 @@ theorem IsPPTOn.exists_padded_bool_coin_evaluator {program : α → ProbComp Boo
     (h : IsPPTOn input encBool program) :
     ∃ (c d : ℕ) (evaluate : List Bool → List Bool → List Bool),
       ComputableInPolyTime (fun (coins, word) => evaluate coins word)
-        (encPair encBits encBits) encBits ∧
+        (encProd encBits encBits) encBits ∧
       ∀ a length, c * ((input a).length + 1) ^ d ≤ length →
         ProbComp.eval (program a) = (BitString.uniformList length).map
           (fun coins => (evaluate coins (input a)).headD false) := by

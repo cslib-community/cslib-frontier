@@ -182,7 +182,7 @@ section FiniteControl
 variable [Finite Control] [Fintype Operation]
 
 theorem receiveWord_pt : ComputableInPolyTime machine.receiveWord
-    (encPair encFiniteConfig encBits) encFiniteConfig := by
+    (encProd encFiniteConfig encBits) encFiniteConfig := by
   refine ComputableInPolyTime.finite_cases
     (tag := fun p : FiniteConfig k Bool Control Operation × List Bool => machine.pendingQuery p.1)
     (branch := fun q p => match q with
@@ -610,7 +610,7 @@ def ofSingleQuery {oracle : List Bool → List Bool} {req : α → List Bool} {a
     {decode : α × List Bool → β}
     (hreq : ComputableInPolyTime req encA encBits)
     (halen : ComputableInPolyTime alenCap encA encUnary)
-    (hdec : ComputableInPolyTime decode (encPair encA encBits) encB)
+    (hdec : ComputableInPolyTime decode (encProd encA encBits) encB)
     (hle : ∀ a, (oracle (req a)).length ≤ alenCap a) :
     BoundedOracleProgram encA encB oracle (fun a => decode (a, oracle (req a))) where
   program a := (fun reply => decode (a, reply)) <$>
@@ -697,9 +697,9 @@ private theorem comp_isOraclePPTOn {oracle₁ oracle₂ : List Bool → List Boo
       (OracleComp.interpret
         (fun q : Unit × List Bool => List.take (R₁.alenCap a) <$> R₂.program q.2)
         (R₁.program a)) := by
-  let EIn := encPair encA (encPair (encFinEnum Unit) encBits)
+  let EIn := encProd encA (encProd (encFinEnum Unit) encBits)
   have htake_pt : ComputableInPolyTime
-      (fun ⟨⟨a, _, _⟩, reply⟩ => reply.take (R₁.alenCap a)) (encPair EIn encBits) encBits :=
+      (fun ⟨⟨a, _, _⟩, reply⟩ => reply.take (R₁.alenCap a)) (encProd EIn encBits) encBits :=
     ComputableInPolyTime.bitsTakeWithInput (.snd EIn encBits)
       (R₁.computableInPolyTime_alenCap.comp (by dsimp only [EIn]; fun_prop))
   have hhandler : IsOraclePPTOn EIn encBits fun p : α × (Unit × List Bool) =>
@@ -1030,7 +1030,7 @@ noncomputable def ofSizeSensitive {A : Set α} {B : Set β} {μA : α → ℕ} {
   have hreq : ComputableInPolyTime req encA encBits :=
     R.computableInPolyTime_toFun.of_enc_eq fun _ => rfl
   have hdec : ComputableInPolyTime
-      (fun p : α × List Bool => p.2.headD false) (encPair encA encBits) encBool :=
+      (fun p : α × List Bool => p.2.headD false) (encProd encA encBits) encBool :=
     Decoder.bool.computableInPolyTime.comp (ComputableInPolyTime.snd encA encBits)
   let P := BoundedOracleProgram.ofSingleQuery (oracle := encodedDecisionOracle encB B)
     (req := req) (alenCap := fun _ => 1) (decode := fun p => p.2.headD false)
@@ -1275,21 +1275,21 @@ private theorem guardedStep_inO {β : Type} {encB : β ↪ List Bool}
     ∃ d : ℕ, ComputableInO
       (fun s : ℕ × FiniteConfig k Bool (Fin m) Unit =>
         (s.1, machine.answerStep (fun q => [guardAns s.1 q.2]) s.2))
-      (encPair encNat encFiniteConfig) (encPair encNat encFiniteConfig)
-      (fun s => ((encPair encNat encFiniteConfig s).length + 1) ^ d +
+      (encProd encNat encFiniteConfig) (encProd encNat encFiniteConfig)
+      (fun s => ((encProd encNat encFiniteConfig s).length + 1) ^ d +
         if isActive s then
           t (D.decode (machine.pendingRequest s.2)) +
-            ((encPair encNat encFiniteConfig s).length +
+            ((encProd encNat encFiniteConfig s).length +
               (encBool (g (D.decode (machine.pendingRequest s.2)))).length + 1) ^ d
         else 0)
-      (fun s => ((encPair encNat encFiniteConfig s).length + 1) ^ d +
+      (fun s => ((encProd encNat encFiniteConfig s).length + 1) ^ d +
         if isActive s then
           t (D.decode (machine.pendingRequest s.2)) +
-            ((encPair encNat encFiniteConfig s).length +
+            ((encProd encNat encFiniteConfig s).length +
               (encBool (g (D.decode (machine.pendingRequest s.2)))).length + 1) ^ d
         else 0) := by
   classical
-  let E := encPair encNat (encFiniteConfig (k := k) (State := Fin m) (Oracle := Unit))
+  let E := encProd encNat (encFiniteConfig (k := k) (State := Fin m) (Oracle := Unit))
   let subinst (s : ℕ × FiniteConfig k Bool (Fin m) Unit) : β :=
     D.decode (machine.pendingRequest s.2)
   have hbud_pt : ComputableInPolyTime Prod.fst E encNat := .fst _ _
@@ -1313,7 +1313,7 @@ private theorem guardedStep_inO {β : Type} {encB : β ↪ List Bool}
     hbud_pt.prod ((machine.computableInPolyTime_answerStep_word (.const [false])).comp hcfg_pt)
   have hcomb_pt : ComputableInPolyTime
       (fun p : (ℕ × FiniteConfig k Bool (Fin m) Unit) × Bool =>
-        (p.1.1, machine.receiveWord (p.1.2, [p.2]))) (encPair E encBool) E :=
+        (p.1.1, machine.receiveWord (p.1.2, [p.2]))) (encProd E encBool) E :=
     (hbud_pt.comp (.fst _ _)).prod (machine.receiveWord_pt.comp
       ((hcfg_pt.comp (.fst _ _)).prod
         ((ComputableInPolyTime.snd E encBool).of_enc_eq (encD := encBits) fun p =>
@@ -1461,7 +1461,7 @@ theorem decidableInExpTime {A : Set α} {B : Set β} {μA : α → ℕ} {μB : �
       ((ComputableInPolyTime.unary_eval (Polynomial.C c_clk * (Polynomial.X + 1) ^ d_clk)).comp
         (ComputableInPolyTime.encoding_length encA))).of_enc_eq fun _ => by simp [clk]
   obtain ⟨dn, _, hn⟩ := hclk_pt.exists_degree
-  have hinit_pt : ComputableInPolyTime initSt encA (encPair encNat encFiniteConfig) :=
+  have hinit_pt : ComputableInPolyTime initSt encA (encProd encNat encFiniteConfig) :=
     hK_pt.prod (show ComputableInPolyTime (fun a => FiniteConfig.init (k := k_tm) (Oracle := Unit)
       machine.initial (encA a)) encA encFiniteConfig from
         ComputableInPolyTime.finiteConfig_init (by fun_prop) _)
@@ -1484,8 +1484,8 @@ theorem decidableInExpTime {A : Set α} {B : Set β} {μA : α → ℕ} {μB : �
   let stateBound (a : α) : ℕ := 2 * (cK * ((encA a).length + 1) ^ dK) + 1 +
     cf * ((encA a).length + clk a + 2)
   have hstate (a : α) (i : ℕ) (hi : i ≤ clk a) :
-      (encPair encNat encFiniteConfig (stepGuard^[i] (initSt a))).length ≤ stateBound a := by
-    rw [hiter_eq, length_encPair]
+      (encProd encNat encFiniteConfig (stepGuard^[i] (initSt a))).length ≤ stateBound a := by
+    rw [hiter_eq, length_encProd]
     have hcfg_len : (encFiniteConfig _).length ≤ cf * ((encA a).length + clk a + 2) :=
       (hcf _ _ _ _ (hspace a hi)).trans (Nat.mul_le_mul_left cf (by omega))
     have hk_len := hK_len a
@@ -1497,17 +1497,17 @@ theorem decidableInExpTime {A : Set α} {B : Set β} {μA : α → ℕ} {μB : �
   have hround (a : α) (i : ℕ) (hi : i ≤ clk a) :
       let st := stepGuard^[i] (initSt a)
       let r := machine.pendingRequest st.2
-      ((encPair encNat encFiniteConfig st).length + 1) ^ d_step +
+      ((encProd encNat encFiniteConfig st).length + 1) ^ d_step +
         (if (machine.pendingQuery st.2).isSome &&
             (decide (encB (D.decode r) = r) && decide (μB (D.decode r) ≤ st.1)) then
-          t (D.decode r) + ((encPair encNat encFiniteConfig st).length +
+          t (D.decode r) + ((encProd encNat encFiniteConfig st).length +
             (encBool (g (D.decode r))).length + 1) ^ d_step else 0) ≤
         stepPoly a + leafMax a := by
     intro st r
     simp only [encBool_apply, List.length_singleton]
-    have hst : (encPair encNat encFiniteConfig st).length ≤ stateBound a := hstate a i hi
+    have hst : (encProd encNat encFiniteConfig st).length ≤ stateBound a := hstate a i hi
     have hp1 := Nat.pow_le_pow_left (Nat.add_le_add_right hst 1) d_step
-    have hp2 : ((encPair encNat encFiniteConfig st).length + 1 + 1) ^ d_step ≤
+    have hp2 : ((encProd encNat encFiniteConfig st).length + 1 + 1) ^ d_step ≤
         (stateBound a + 2) ^ d_step :=
       Nat.pow_le_pow_left (Nat.add_le_add_right (Nat.add_le_add_right hst 1) 1) d_step
     split_ifs with hact

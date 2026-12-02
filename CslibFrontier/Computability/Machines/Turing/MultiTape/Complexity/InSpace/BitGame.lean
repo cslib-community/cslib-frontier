@@ -101,14 +101,14 @@ private def gameBody (L V P : α × List Bool → Bool)
   else if L (p.2, p.1.1.2) then (.inr (V (p.2, p.1.1.2)), ()) else (.inl (false, false), ())
 
 private abbrev encGame : ((Bool × Option Bool) × List Bool) × Unit ↪ List Bool :=
-  encPair (encPair (encPair encBool (encOption encBool)) (encList encBool)) encUnit
+  encProd (encProd (encProd encBool (encOption encBool)) (encList encBool)) encUnit
 
 private theorem gameBody_inSpace {L V P : α × List Bool → Bool} {SL SV SP : α × List Bool → ℕ}
-    (hL : ComputableInSpace L (encPair encIn encBits) encBool SL)
-    (hV : ComputableInSpace V (encPair encIn encBits) encBool SV)
-    (hP : ComputableInSpace P (encPair encIn encBits) encBool SP) :
-    ComputableInSpace (gameBody L V P) (encPair encGame encIn)
-      (encPair (encSum (encPair encBool encBool) encBool) encUnit) fun p =>
+    (hL : ComputableInSpace L (encProd encIn encBits) encBool SL)
+    (hV : ComputableInSpace V (encProd encIn encBits) encBool SV)
+    (hP : ComputableInSpace P (encProd encIn encBits) encBool SP) :
+    ComputableInSpace (gameBody L V P) (encProd encGame encIn)
+      (encProd (encSum (encProd encBool encBool) encBool) encUnit) fun p =>
         (encGame p.1).length + Nat.log2 (encIn p.2).length + (SL (p.2, p.1.1.2) +
           SV (p.2, p.1.1.2) + SP (p.2, p.1.1.2)) := by
   set Bs : (((Bool × Option Bool) × List Bool) × Unit) × α → ℕ := fun p =>
@@ -118,19 +118,19 @@ private theorem gameBody_inSpace {L V P : α × List Bool → Bool} {SL SV SP : 
   have hr := budget_registers hctx
   have hpos : ComputableInLogSpace
       (fun p : (((Bool × Option Bool) × List Bool) × Unit) × α => (p.2, p.1.1.2))
-      (encPair encGame encIn) (encPair encIn encBits) :=
+      (encProd encGame encIn) (encProd encIn encBits) :=
     .pair (.snd encGame encIn) (ComputableInLogSpace.listToBits.comp'
       (ComputableInLogSpace.fst encGame encIn).fst'.snd')
   have htest {Q : α × List Bool → Bool} {SQ : α × List Bool → ℕ}
-      (hQ : ComputableInSpace Q (encPair encIn encBits) encBool SQ)
+      (hQ : ComputableInSpace Q (encProd encIn encBits) encBool SQ)
       (hle : ∀ q, SQ q ≤ SL q + SV q + SP q) :
       ComputableInSpace (fun p : (((Bool × Option Bool) × List Bool) × Unit) × α =>
-        Q (p.2, p.1.1.2)) (encPair encGame encIn) encBool Bs :=
+        Q (p.2, p.1.1.2)) (encProd encGame encIn) encBool Bs :=
     (hQ.comp_logSpace hpos).weaken (.add (.of_le fun p => by
       have := hle (p.2, p.1.1.2)
       dsimp only [Bs]
       omega) (BigOLe.trans ⟨3, fun p => by
-        have := log2_length_encPair_le encGame encIn p
+        have := log2_length_encProd_le encGame encIn p
         dsimp only
         omega⟩ hctx))
   have hLx := htest hL fun q => by omega
@@ -142,9 +142,9 @@ private theorem gameBody_inSpace {L V P : α × List Bool → Bool} {SL SV SP : 
   have hc := budget_finite (encC := encBool)
     (fun q : Bool × Bool × Bool => (q.1 == false) && (q.2.1 != q.2.2))
     (budget_prod hmove (budget_prod hget hPx))
-  have hunit : ComputableInSpace (fun _ => ()) (encPair encGame encIn) encUnit Bs := budget_const ()
+  have hunit : ComputableInSpace (fun _ => ()) (encProd encGame encIn) encUnit Bs := budget_const ()
   have hcall (b : Bool) : ComputableInSpace (fun _ => (.inl (b, false) : (Bool × Bool) ⊕ Bool))
-      (encPair encGame encIn) (encSum (encPair encBool encBool) encBool) Bs := budget_const _
+      (encProd encGame encIn) (encSum (encProd encBool encBool) encBool) Bs := budget_const _
   exact (budget_ite (budget_optionIsSome hret)
     (budget_ite hc (budget_prod (hcall true) hunit) (budget_prod (budget_sumInr hget) hunit))
     (budget_ite hLx (budget_prod (budget_sumInr hVx) hunit)
@@ -156,9 +156,9 @@ the leaves and the player `P` of the positions are computable within the space `
 move lists of at most `m x` moves, then the value of the game is computable within the space
 `O(log |x| + m x + Q x)`. The bound `m x` need not be computable. -/
 theorem bitGame_value {L V P : α × List Bool → Bool} {SL SV SP : α × List Bool → ℕ}
-    (hL : ComputableInSpace L (encPair encIn encBits) encBool SL)
-    (hV : ComputableInSpace V (encPair encIn encBits) encBool SV)
-    (hP : ComputableInSpace P (encPair encIn encBits) encBool SP) {m Q : α → ℕ}
+    (hL : ComputableInSpace L (encProd encIn encBits) encBool SL)
+    (hV : ComputableInSpace V (encProd encIn encBits) encBool SV)
+    (hP : ComputableInSpace P (encProd encIn encBits) encBool SP) {m Q : α → ℕ}
     (hleaf : ∀ x u, u.length = m x → L (x, u) = true)
     (hspace : ∀ x u, u.length ≤ m x → SL (x, u) + SV (x, u) + SP (x, u) ≤ Q x) :
     ComputableInSpace
@@ -172,7 +172,7 @@ theorem bitGame_value {L V P : α × List Bool → Bool} {SL SV SP : α × List 
         CallStack.cost encBool u := by
     have h := hspace x u hu
     obtain ⟨b, _ | v⟩ := c <;>
-      simp only [T, length_encPair, length_encList_encBool, encOption_none, encOption_some,
+      simp only [T, length_encProd, length_encList_encBool, encOption_none, encOption_some,
         encBool_apply, encUnit_apply, List.length_nil, List.length_cons] <;> omega
   -- a position with `r` moves left
   have hruns (x : α) (r : ℕ) : ∀ u : List Bool, u.length + r = m x →

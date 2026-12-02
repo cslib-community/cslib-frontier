@@ -49,23 +49,27 @@ theorem ceilQuarter_pos {n : ℕ} (hn : 1 ≤ n) : 0 < ceilQuarter n := by
 theorem ceilQuarter_le_self (n : ℕ) : ceilQuarter n ≤ n :=
   Nat.find_min' _ (Nat.le_self_pow (by norm_num) n)
 
-/-- `J² ≤ 4 n` for `J = ⌈n ^ (1/4)⌉` and `n ≥ 1`. -/
-theorem ceilQuarter_mul_self_le {n : ℕ} (hn : 1 ≤ n) : ceilQuarter n * ceilQuarter n ≤ 4 * n := by
+/-- Rounding the fourth root up increases its fourth power by at most a factor of sixteen
+for a positive argument. -/
+theorem ceilQuarter_pow_four_le {n : ℕ} (hn : 1 ≤ n) : ceilQuarter n ^ 4 ≤ 16 * n := by
   set J := ceilQuarter n
   have hJ := ceilQuarter_pos hn
   have hmin : ¬ n ≤ (J - 1) ^ 4 :=
     Nat.find_min (⟨n, Nat.le_self_pow (by norm_num) n⟩ : ∃ J, n ≤ J ^ 4)
       (show J - 1 < ceilQuarter n by omega)
-  have h2 : (J - 1) * (J - 1) ≤ (J - 1) ^ 4 := by
-    rcases Nat.eq_zero_or_pos (J - 1) with h | h
-    · simp [h]
-    · calc (J - 1) * (J - 1) = (J - 1) ^ 2 := (sq _).symm
-        _ ≤ (J - 1) ^ 4 := Nat.pow_le_pow_right h (by norm_num)
-  rcases Nat.lt_or_ge J 2 with hJ2 | hJ2
-  · have : J = 1 := by omega
-    rw [this]
-    omega
-  · have : J ≤ 2 * (J - 1) := by omega
-    nlinarith
+  by_cases h : J = 1
+  · simp [h]; omega
+  · calc
+      J ^ 4 ≤ (2 * (J - 1)) ^ 4 := Nat.pow_le_pow_left (by omega) _
+      _ ≤ 16 * n := by rw [mul_pow]; omega
+
+/-- `J² ≤ 4 n` for `J = ⌈n ^ (1/4)⌉` and `n ≥ 1`. -/
+theorem ceilQuarter_mul_self_le {n : ℕ} (hn : 1 ≤ n) : ceilQuarter n * ceilQuarter n ≤ 4 * n := by
+  have hsq : (ceilQuarter n * ceilQuarter n) ^ 2 ≤ (4 * n) ^ 2 := by
+    calc
+      _ = ceilQuarter n ^ 4 := by rw [← sq, ← pow_mul]
+      _ ≤ 16 * n := ceilQuarter_pow_four_le hn
+      _ ≤ (4 * n) ^ 2 := by nlinarith [Nat.le_mul_of_pos_left n hn]
+  exact (Nat.pow_le_pow_iff_left (by decide : 2 ≠ 0)).mp hsq
 
 end Nat

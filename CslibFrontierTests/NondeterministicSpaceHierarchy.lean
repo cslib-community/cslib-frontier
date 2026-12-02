@@ -42,7 +42,7 @@ example (pad : List Bool) (hpad : 2 ^ 2 ^ (eDesc (descN eUnit eBit coin)).length
     delimit (eDesc (descN eUnit eBit coin)) ++ pad ∉ nspaceDiagonal fun n => (n + 1) ^ 2 := by
   have hpow := Nat.one_le_two_pow (n := 2 ^ (eDesc (descN eUnit eBit coin)).length)
   have hD : 2 ≤ (eDesc (descN eUnit eBit coin)).length := by
-    simp only [eDesc_apply, length_encPair]
+    simp only [eDesc_apply, length_encProd]
     omega
   have hdec : decodeDesc (Diagonal.tinyCut (delimit (eDesc (descN eUnit eBit coin)) ++ pad)) =
       descN eUnit eBit coin := by

@@ -1054,7 +1054,7 @@ theorem computableInPolyTime_twoVal {b d : α → ℕ} (hb : ComputableInPolyTim
   have h1 := ComputableInPolyTime.fst encIn encUnary
   have h2 := ComputableInPolyTime.snd encIn encUnary
   have htest : ComputableInPolyTime (fun q : α × ℕ => d q.1 % 2 ^ (q.2 + 1) == 0)
-      (encPair encIn encUnary) encBool :=
+      (encProd encIn encUnary) encBool :=
     ComputableInPolyTime.beq (ComputableInPolyTime.binary_mod.comp
       ((ComputableInPolyTime.unary_to_binary.comp (hd.comp h1)).prod
         (ComputableInPolyTime.binary_two_pow.comp
@@ -1110,10 +1110,10 @@ theorem computableInPolyTime_multSum {a u h k : α → ℕ}
     (hu : ComputableInPolyTime u encIn encUnary) (hh : ComputableInPolyTime h encIn encUnary)
     (hk : ComputableInPolyTime k encIn encUnary) :
     ComputableInPolyTime (fun x => multSum (a x) (u x) (h x) (k x)) encIn encUnary := by
-  have hq := ComputableInPolyTime.fst (encPair encIn encUnary) encUnary
+  have hq := ComputableInPolyTime.fst (encProd encIn encUnary) encUnary
   have hx := (ComputableInPolyTime.fst encIn encUnary).comp hq
   have hs := (ComputableInPolyTime.snd encIn encUnary).comp hq
-  have hk' := ComputableInPolyTime.snd (encPair encIn encUnary) encUnary
+  have hk' := ComputableInPolyTime.snd (encProd encIn encUnary) encUnary
   have hfold := ComputableInPolyTime.foldlWithInput_of_bounded_growth
     (encA := encUnary) (encL := encList encUnary)
     (step := fun x s k' => s + mult (a x) (u x) (h x) k') (ComputableInPolyTime.const 0)
@@ -1212,7 +1212,7 @@ theorem computableInPolyTime_mulGeomPow {N J m : α → ℕ} {fl c : α → List
     ComputableInPolyTime (fun x => mulGeomPow (N x) (fl x) (J x) (c x) (m x) (R x)) encIn
       encPoly := by
   let encS := encList (encList encNat)
-  have hq := ComputableInPolyTime.fst (encPair encIn encS) encUnary
+  have hq := ComputableInPolyTime.fst (encProd encIn encS) encUnary
   have hx := (ComputableInPolyTime.fst encIn encS).comp hq
   have hP := (ComputableInPolyTime.snd encIn encS).comp hq
   exact ComputableInPolyTime.foldlWithInput_of_bounded_growth
@@ -1238,10 +1238,10 @@ theorem computableInPolyTime_recip {N a u h k J : α → ℕ} {fl : α → List 
     ComputableInPolyTime (fun x => recip (N x) (fl x) (a x) (u x) (h x) (k x) (J x)) encIn
       encPoly := by
   let encS := encList (encList encNat)
-  have hq := ComputableInPolyTime.fst (encPair encIn encS) encUnary
+  have hq := ComputableInPolyTime.fst (encProd encIn encS) encUnary
   have hx := (ComputableInPolyTime.fst encIn encS).comp hq
   have hP := (ComputableInPolyTime.snd encIn encS).comp hq
-  have hk' := ComputableInPolyTime.snd (encPair encIn encS) encUnary
+  have hk' := ComputableInPolyTime.snd (encProd encIn encS) encUnary
   exact ComputableInPolyTime.foldlWithInput_of_bounded_growth
     (encA := encUnary) (encL := encList encUnary)
     (step := fun x R k' => mulGeomPow (N x) (fl x) (J x) (slopeConst (N x) (fl x) (a x) (k x) k')
@@ -1271,10 +1271,10 @@ theorem computableInPolyTime_basisNum {N a u h k : α → ℕ} {fl : α → List
     (hk : ComputableInPolyTime k encIn encUnary) :
     ComputableInPolyTime (fun x => basisNum (N x) (fl x) (a x) (u x) (h x) (k x)) encIn
       (encList encNat) := by
-  have hq := ComputableInPolyTime.fst (encPair encIn (encList encNat)) encUnary
+  have hq := ComputableInPolyTime.fst (encProd encIn (encList encNat)) encUnary
   have hx := (ComputableInPolyTime.fst encIn (encList encNat)).comp hq
   have hacc := (ComputableInPolyTime.snd encIn (encList encNat)).comp hq
-  have hk' := ComputableInPolyTime.snd (encPair encIn (encList encNat)) encUnary
+  have hk' := ComputableInPolyTime.snd (encProd encIn (encList encNat)) encUnary
   have hN' := hN.comp hx
   have hfl' := hfl.comp hx
   exact ComputableInPolyTime.foldlWithInput_of_bounded_growth
@@ -1330,10 +1330,10 @@ theorem computableInPolyTime_nodeTerm {N a u h Δ k : α → ℕ} {fl : α → L
   have hJ := computableInPolyTime_mult ha hL hu hh hk
   have hQ := computableInPolyTime_tmul hN hfl hJ (computableInPolyTime_interp hN hfl hζ hw)
     (computableInPolyTime_recip hN hfl ha hL hu hh hk hJ)
-  have hq := ComputableInPolyTime.fst (encPair encIn (encList encNat)) encUnary
+  have hq := ComputableInPolyTime.fst (encProd encIn (encList encNat)) encUnary
   have hx := (ComputableInPolyTime.fst encIn (encList encNat)).comp hq
   have hS := (ComputableInPolyTime.snd encIn (encList encNat)).comp hq
-  have hj := ComputableInPolyTime.snd (encPair encIn (encList encNat)) encUnary
+  have hj := ComputableInPolyTime.snd (encProd encIn (encList encNat)) encUnary
   exact ComputableInPolyTime.foldlWithInput_of_bounded_growth
     (encA := encUnary) (encL := encList encUnary)
     (step := fun x S j => add (N x) (fl x) S (mul (N x) (fl x)
@@ -1364,15 +1364,15 @@ theorem computableInPolyTime_recover {p Δ a u h : α → ℕ} {fl : α → List
     ComputableInPolyTime (fun x => recover (p x) (Δ x) (fl x) (a x) (u x) (h x) (ζ x) (W x))
       encIn (encList encNat) := by
   have hN := ComputableInPolyTime.unary_add' hp hΔ
-  have hq := ComputableInPolyTime.fst (encPair encIn (encList encNat)) encUnary
+  have hq := ComputableInPolyTime.fst (encProd encIn (encList encNat)) encUnary
   have hx := (ComputableInPolyTime.fst encIn (encList encNat)).comp hq
   have hS := (ComputableInPolyTime.snd encIn (encList encNat)).comp hq
-  have hk := ComputableInPolyTime.snd (encPair encIn (encList encNat)) encUnary
+  have hk := ComputableInPolyTime.snd (encProd encIn (encList encNat)) encUnary
   have hstep : ComputableInPolyTime (fun q : (α × List ℕ) × ℕ =>
       if (q.2 == 2 ^ a q.1.1) = true then q.1.2 else add (p q.1.1 + Δ q.1.1) (fl q.1.1) q.1.2
         (nodeTerm (p q.1.1 + Δ q.1.1) (fl q.1.1) (a q.1.1) (u q.1.1) (h q.1.1) (Δ q.1.1)
           (ζ q.1.1) q.2 ((W q.1.1).getD q.2 [])))
-      (encPair (encPair encIn (encList encNat)) encUnary) (encList encNat) :=
+      (encProd (encProd encIn (encList encNat)) encUnary) (encList encNat) :=
     ComputableInPolyTime.ite (ComputableInPolyTime.beq hk (hL.comp hx)) hS
       (computableInPolyTime_add (hN.comp hx) (hfl.comp hx) hS
         (computableInPolyTime_nodeTerm (hN.comp hx) (hfl.comp hx) (ha.comp hx) (hL.comp hx)

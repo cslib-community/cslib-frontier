@@ -33,9 +33,11 @@ theorem RecordBackend.entryProgram_fixed (B : RecordBackend) :
       ¬(B.entryProgram.program Reg.result).ReadsWidth := by
   constructor
   · simp only [Code.program, List.length_append, Code.length_assemble,
-      List.length_singleton, RecordBackend.entryProgram, Code.size, produce, Code.size_rename]
+      List.length_singleton, RecordBackend.entryProgram, Program.Code.size, produce,
+      Code.size_rename]
     have hc := B.program_fixed.1
     have hp := Instances.program_fixed.1
+    simp only [Code.size] at hc hp ⊢
     omega
   · apply Code.not_readsWidth_program
     simp only [Code.ReadsWidth, produce, Code.readsWidth_rename, Op.ReadsWidth, false_or]

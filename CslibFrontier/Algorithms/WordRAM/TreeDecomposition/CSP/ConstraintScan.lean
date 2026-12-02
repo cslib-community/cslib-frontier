@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.Model
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.Scan
+public import CslibFrontier.Computability.WordRAM.Realization.Structure
 import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.BagOps
 import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.Radix
 import CslibFrontier.Tactic.Realize
@@ -291,13 +292,10 @@ private structure IntroConsEnv where
   bagLen : ℕ
   m : ℕ
 
-private def IntroConsEnv.equiv : IntroConsEnv ≃ (((ℕ × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun e := ((((e.q, e.v), e.bagPtr), e.bagLen), e.m)
-  invFun := fun ((((q, v), bp), bl), m) => ⟨q, v, bp, bl, m⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encIntroConsEnv : IntroConsEnv where
+  q : wordWords, v : wordWords, bagPtr : wordWords, bagLen : wordWords, m : wordWords
 
-private instance : WordEncoding IntroConsEnv := .ofEquiv IntroConsEnv.equiv
+private instance : WordEncoding IntroConsEnv := ⟨5, encIntroConsEnv⟩
 
 /-- Register arguments for `checkIntroConstraintsProg`. -/
 structure IntroConsArgs where
@@ -316,15 +314,12 @@ structure IntroConsArgs where
   /-- Number of serialized constraint tables. -/
   numCons : ℕ
 
-/-- Tuple equivalence encoding `IntroConsArgs` into Word-RAM registers. -/
-@[expose] def IntroConsArgs.equiv :
-    IntroConsArgs ≃ (((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun a := ((((((a.q, a.v), a.bagPtr), a.bagLen), a.m), a.consRawPtr), a.numCons)
-  invFun := fun ((((((q, v), bp), bl), m), cp), nc) => ⟨q, v, bp, bl, m, cp, nc⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful seven-word encoding of `IntroConsArgs`. -/
+word_enc_structure encIntroConsArgs : IntroConsArgs where
+  q : wordWords, v : wordWords, bagPtr : wordWords, bagLen : wordWords, m : wordWords,
+  consRawPtr : wordWords, numCons : wordWords
 
-instance : WordEncoding IntroConsArgs := .ofEquiv IntroConsArgs.equiv
+instance : WordEncoding IntroConsArgs := ⟨7, encIntroConsArgs⟩
 
 private def checkIntroStep (p : IntroConsEnv × SubScanState) : Memory.Prog SubScanState := do
   let e := p.1

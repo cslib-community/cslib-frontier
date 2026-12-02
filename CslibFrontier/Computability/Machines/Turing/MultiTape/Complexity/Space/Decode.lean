@@ -152,11 +152,11 @@ theorem decodeStackTape_encStackTape (tape : StackTape Bool) :
 
 /-- A step of `Turing.MultiTapeTM.stackStep` lengthens the encoded state by at most four bits. -/
 theorem length_stackStep_le (state : Option Bool × StackTape Bool) (bit : Bool) :
-    (encPair (encOption encBool) (encStackTape encBool) (stackStep state bit)).length ≤
-      (encPair (encOption encBool) (encStackTape encBool) state).length + 4 := by
+    (encProd (encOption encBool) (encStackTape encBool) (stackStep state bit)).length ≤
+      (encProd (encOption encBool) (encStackTape encBool) state).length + 4 := by
   rcases state with ⟨_ | symbol, tape⟩
   · simp [stackStep, encOption_some, encBool_apply]
-  · simp only [stackStep, length_encPair, encStackTape_apply, StackTape.cons_toList]
+  · simp only [stackStep, length_encProd, encStackTape_apply, StackTape.cons_toList]
     split_ifs <;> cases bit <;>
       simp [encOption_some, encBool_apply, encList_cons] <;> omega
 
@@ -179,7 +179,7 @@ def decodeBiTape (word : List Bool) : BiTape Bool :=
 /-- Decoding inverts the encoding of two-sided tapes. -/
 theorem decodeBiTape_encBiTape (tape : BiTape Bool) :
     decodeBiTape (encBiTape encBool tape) = tape := by
-  simp only [decodeBiTape, encBiTape_apply, encPair_apply, undelimit_delimit_append,
+  simp only [decodeBiTape, encBiTape_apply, encProd_apply, undelimit_delimit_append,
     dropDelimited_delimit_append, decodeCell_encOption, decodeStackTape_encStackTape]
 
 /-- Dropping `n` frames from an encoded list drops its first `n` elements. -/
@@ -252,7 +252,7 @@ theorem decodeFiniteCfg_encFiniteCfg (finite : FiniteCfg k Bool State) :
     decodeFiniteCfg (encFiniteCfg finite) = finite := by
   rcases finite with ⟨input, state, inputPos, workTapes, output⟩
   have hpos := inputPos.isLt
-  simp only [decodeFiniteCfg, encFiniteCfg_apply, encPair_apply, encBits_apply,
+  simp only [decodeFiniteCfg, encFiniteCfg_apply, encProd_apply, encBits_apply,
     undelimit_delimit_append, dropDelimited_delimit_append, decodeState_length_encFinite,
     decodeTapes_encPi, encUnary_apply, List.length_replicate]
   have hinput : undelimit (delimit input ++ (delimit (encFinite (Option State) state) ++
@@ -284,17 +284,17 @@ private theorem stackStep_eq (state : Option Bool × StackTape Bool) (bit : Bool
 private theorem stackStep :
     ComputableInPolyTime (fun p : (Option Bool × StackTape Bool) × Bool =>
       Turing.MultiTapeTM.stackStep p.1 p.2)
-    (encPair (encPair (encOption encBool) (encStackTape encBool)) encBool)
-    (encPair (encOption encBool) (encStackTape encBool)) := by
+    (encProd (encProd (encOption encBool) (encStackTape encBool)) encBool)
+    (encProd (encOption encBool) (encStackTape encBool)) := by
   simp only [stackStep_eq]
   have htape := (snd (encOption encBool) (encStackTape encBool)).comp
-    (fst (encPair (encOption encBool) (encStackTape encBool)) encBool)
+    (fst (encProd (encOption encBool) (encStackTape encBool)) encBool)
   refine finite_cases (tag := fun p : (Option Bool × StackTape Bool) × Bool => (p.1.1, p.2))
     (branch := fun tag p => (match tag.1, tag.2 with
       | none, symbol => fun tape => (some symbol, tape)
       | some symbol, occupied => fun tape =>
         (none, StackTape.cons (if occupied then some symbol else none) tape)) p.1.2)
-    (tagEncoding := encPair (encOption encBool) encBool)
+    (tagEncoding := encProd (encOption encBool) encBool)
     (((fst _ _).comp (fst _ _)).prod (snd _ _)) fun tag => ?_
   rcases tag with ⟨_ | symbol, bit⟩
   · exact (const _).prod htape

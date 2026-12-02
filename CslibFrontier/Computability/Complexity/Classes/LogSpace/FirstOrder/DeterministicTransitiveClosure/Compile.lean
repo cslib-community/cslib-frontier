@@ -264,7 +264,7 @@ theorem correct_op (hE : Env v a B) {Γ : List ℕ} {α : Type} (k : ℕ)
   simp only [scratch] at hd
   -- the edge relation and endpoint evaluation
   let E : (Fin k → Fin a.1) → (Fin k → Fin a.1) → Prop := fun us ys =>
-    (body ⟨0, Nat.one_pos⟩).Realize DTC.interpretation (RelEnv.empty.append ρ)
+    (body ⟨0, Nat.one_pos⟩).Realize DTC.interpretation (ScopedEnv.empty.append ρ)
       (Sum.elim val (TC.pair us ys))
   have hterm : ∀ (t : (language L).Term α) (regs' : List ℕ),
       (∀ j < base, regs'.getD j 0 = regs.getD j 0) →
@@ -288,7 +288,7 @@ theorem correct_op (hE : Env v a B) {Γ : List ℕ} {α : Type} (k : ℕ)
     intro regs₁ us ys hk hu hy
     rw [hcl]
     exact ih (by rw [hΓ]; rfl) hWb _ (base + 2 * k + 4) (Sum.elim val (TC.pair us ys))
-      (RelEnv.empty.append ρ) (b + 2 * k + 6) _ _ regs₁ hbodyP (by omega)
+      (ScopedEnv.empty.append ρ) (b + 2 * k + 6) _ _ regs₁ hbodyP (by omega)
       (fun
         | .inl x => (hfv x).trans (by omega)
         | .inr i => (Nat.add_lt_add_left (m := 2 * k) i.isLt base).trans (by omega))
