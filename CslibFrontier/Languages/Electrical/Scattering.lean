@@ -330,12 +330,6 @@ private theorem satisfiesScattering_iff {V I : Fin 2 → K} :
   simp [SatisfiesScattering, funext_iff, Fin.forall_fin_two, Matrix.mulVec, dotProduct,
     Fin.sum_univ_two]
 
-private theorem satisfiesABCD_iff {V I : Fin 2 → K} :
-    SatisfiesABCD M V I ↔
-      V 0 = M 0 0 * V 1 - M 0 1 * I 1 ∧ I 0 = M 1 0 * V 1 - M 1 1 * I 1 := by
-  simp [SatisfiesABCD, funext_iff, Fin.forall_fin_two, Matrix.mulVec, dotProduct,
-    Fin.sum_univ_two, sub_eq_add_neg]
-
 /-- A two-port behaviour has at most one transmission matrix. -/
 private theorem abcd_ext (h : ∀ V I, SatisfiesABCD M V I ↔ SatisfiesABCD N V I) : M = N := by
   refine Matrix.toLin'.injective (LinearMap.ext fun x => ?_)

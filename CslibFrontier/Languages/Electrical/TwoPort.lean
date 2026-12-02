@@ -48,8 +48,9 @@ numbers at one frequency).
   (`TwoPort.satisfiesABCD_mul_iff`). Loading is included: the second stage's input is whatever
   current it draws, not an open circuit.
 
-`SatisfiesABCD`, `cascade` and the product theorem are shared with the scattering parameters of
-`CslibFrontier.Languages.Electrical.Scattering`, which imports this file for them.
+`SatisfiesABCD`, `satisfiesABCD_iff`, `cascade` and the product theorem are shared with the
+scattering parameters of `CslibFrontier.Languages.Electrical.Scattering`, which imports this file
+for them.
 
 ## Main definitions
 
@@ -70,6 +71,7 @@ numbers at one frequency).
   `TwoPort.satisfiesHybrid_hybridOfImpedance_iff`,
   `TwoPort.satisfiesImpedance_impedanceOfHybrid_iff`,
   `TwoPort.not_satisfiesABCD_iff_of_impedance`.
+* `TwoPort.satisfiesABCD_iff`: the transmission relation entry by entry.
 * `TwoPort.satisfiesABCD_mul_iff`: the cascade product theorem.
 
 ## References
@@ -233,7 +235,8 @@ private theorem satisfiesHybrid_iff {V I : Fin 2 → K} :
   simp [SatisfiesHybrid, funext_iff, Fin.forall_fin_two, Matrix.mulVec, dotProduct,
     Fin.sum_univ_two]
 
-private theorem satisfiesABCD_iff {V I : Fin 2 → K} :
+/-- The transmission relation entry by entry: `V₁ = A V₂ - B I₂` and `I₁ = C V₂ - D I₂`. -/
+theorem satisfiesABCD_iff {V I : Fin 2 → K} :
     SatisfiesABCD M V I ↔
       V 0 = M 0 0 * V 1 - M 0 1 * I 1 ∧ I 0 = M 1 0 * V 1 - M 1 1 * I 1 := by
   simp [SatisfiesABCD, funext_iff, Fin.forall_fin_two, Matrix.mulVec, dotProduct,
