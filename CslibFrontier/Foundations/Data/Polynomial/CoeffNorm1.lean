@@ -200,20 +200,8 @@ theorem coeffNorm1_C_mul_le (a : ℤ) (p : ℤ[X]) :
   coeffNorm1_C a ▸ coeffNorm1_mul_le (C a) p
 
 /-- Multiplying by `X` preserves `coeffNorm1`. -/
-theorem coeffNorm1_X_mul (p : ℤ[X]) : coeffNorm1 (X * p) = coeffNorm1 p := by
-  let S := p.support.map ⟨Nat.succ, Nat.succ_injective⟩
-  have hsub : (X * p).support ⊆ S := by
-    intro i hi
-    rw [mem_support_iff] at hi
-    rcases i with _ | i
-    · rw [mul_comm, coeff_mul_X_zero] at hi
-      exact (hi rfl).elim
-    · rw [mul_comm, coeff_mul_X] at hi
-      exact mem_map.mpr ⟨i, mem_support_iff.mpr hi, rfl⟩
-  rw [coeffNorm1_eq_sum_of_support_subset hsub, sum_map, coeffNorm1]
-  refine sum_congr rfl fun i _ => ?_
-  change ((X * p).coeff (i + 1)).natAbs = (p.coeff i).natAbs
-  rw [mul_comm, coeff_mul_X]
+theorem coeffNorm1_X_mul (p : ℤ[X]) : coeffNorm1 (X * p) = coeffNorm1 p :=
+  sum_X_mul_eq Int.natAbs_zero p
 
 /-- The variable has coefficient norm one. -/
 @[simp] theorem coeffNorm1_X : coeffNorm1 (X : ℤ[X]) = 1 := by
@@ -268,16 +256,10 @@ theorem coeffNorm1_prod_le {ι : Type*} (s : Finset ι) (f : ι → ℤ[X]) :
 /-- Composition grows the coefficient norm by at most the inner norm to the
 outer degree, with the inner norm rounded up to one to include zero. -/
 theorem coeffNorm1_comp_le (p q : ℤ[X]) :
-    (p.comp q).coeffNorm1 ≤ p.coeffNorm1 * (max 1 q.coeffNorm1) ^ p.natDegree := by
-  rw [comp_eq_sum_left, Polynomial.sum]
-  refine (coeffNorm1_sum_le _ _).trans ?_
-  calc
-    _ ≤ ∑ i ∈ p.support, (p.coeff i).natAbs * (max 1 q.coeffNorm1) ^ p.natDegree := by
-      refine sum_le_sum fun i hi => (coeffNorm1_C_mul_le _ _).trans (Nat.mul_le_mul_left _ ?_)
-      exact (coeffNorm1_pow_le q i).trans
-        ((Nat.pow_le_pow_left (le_max_right 1 q.coeffNorm1) i).trans
-          (Nat.pow_le_pow_right (le_max_left 1 q.coeffNorm1) (le_natDegree_of_mem_supp i hi)))
-    _ = _ := by simp only [coeffNorm1, sum_mul]
+    (p.comp q).coeffNorm1 ≤ p.coeffNorm1 * (max 1 q.coeffNorm1) ^ p.natDegree :=
+  sum_comp_le_mul_pow Int.natAbs_zero Int.natAbs_one.le (fun _ => Nat.zero_le _)
+    Int.natAbs_add_le (fun a b => (Int.natAbs_mul a b).le) le_rfl (le_max_left 1 _)
+    (le_max_right 1 _)
 
 /-- Evaluation at a nonzero integer is bounded by the coefficient norm times the
 absolute value of the integer raised to the degree. -/

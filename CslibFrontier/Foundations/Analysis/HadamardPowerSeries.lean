@@ -689,104 +689,41 @@ open Polynomial
 private noncomputable def polyLength (p : Polynomial ℝ) : ℝ :=
   p.sum fun _ a ↦ |a|
 
-private lemma polyLength_eq_sum_range {p : Polynomial ℝ} {N : ℕ} (hN : p.natDegree ≤ N) :
-    polyLength p = ∑ i ∈ Finset.range (N + 1), |p.coeff i| := by
-  unfold polyLength Polynomial.sum
-  refine Finset.sum_subset (fun i hi ↦ ?_) (fun i _ hni ↦ ?_)
-  · simp only [Finset.mem_range, Nat.lt_succ_iff]
-    exact (le_natDegree_of_mem_supp i hi).trans hN
-  · simp [notMem_support_iff.mp hni]
-
-private lemma polyLength_eq_sum_natDegree (p : Polynomial ℝ) :
-    polyLength p = ∑ i ∈ Finset.range (p.natDegree + 1), |p.coeff i| :=
-  polyLength_eq_sum_range le_rfl
-
-private lemma polyLength_zero : polyLength (0 : Polynomial ℝ) = 0 := by
-  simp [polyLength]
-
 private lemma polyLength_one : polyLength (1 : Polynomial ℝ) = 1 := by
-  rw [polyLength_eq_sum_range natDegree_one.le, Finset.sum_range_one]
-  simp
+  rw [polyLength, ← C_1, sum_C_index abs_zero, abs_one]
 
 private lemma polyLength_nonneg (p : Polynomial ℝ) : 0 ≤ polyLength p :=
   Finset.sum_nonneg fun _ _ ↦ abs_nonneg _
 
-private lemma polyLength_add_le (p q : Polynomial ℝ) :
-    polyLength (p + q) ≤ polyLength p + polyLength q :=
-  Polynomial.sum_add_le_of_subadditive abs_zero abs_add_le p q
-
 private lemma polyLength_sub_le (p q : Polynomial ℝ) :
-    polyLength (p - q) ≤ polyLength p + polyLength q := by
-  rw [sub_eq_add_neg]
-  refine (polyLength_add_le p (-q)).trans_eq ?_
-  congr 1
-  unfold polyLength Polynomial.sum
-  simp [support_neg]
+    polyLength (p - q) ≤ polyLength p + polyLength q :=
+  Polynomial.sum_sub_le_of_subadditive abs_zero abs_neg abs_add_le p q
 
 private lemma polyLength_C_mul_le (c : ℝ) (p : Polynomial ℝ) :
-    polyLength (C c * p) ≤ |c| * polyLength p := by
-  rw [polyLength_eq_sum_range (natDegree_C_mul_le c p), polyLength_eq_sum_natDegree, Finset.mul_sum]
-  refine Finset.sum_le_sum fun i _ ↦ ?_
-  rw [coeff_C_mul, abs_mul]
-
-private lemma polyLength_X_mul (p : Polynomial ℝ) : polyLength (X * p) = polyLength p := by
-  rw [polyLength_eq_sum_range (show (X * p).natDegree ≤ p.natDegree + 1 by
-    calc (X * p).natDegree ≤ X.natDegree + p.natDegree := natDegree_mul_le
-      _ ≤ 1 + p.natDegree := by gcongr; exact natDegree_X_le
-      _ = p.natDegree + 1 := add_comm _ _),
-    Finset.sum_range_succ', polyLength_eq_sum_natDegree]
-  simp
-
-private lemma polyLength_sum_le {ι : Type*} (s : Finset ι) (f : ι → Polynomial ℝ) :
-    polyLength (∑ i ∈ s, f i) ≤ ∑ i ∈ s, polyLength (f i) :=
-  Finset.le_sum_of_subadditive polyLength polyLength_zero.le polyLength_add_le s f
-
-private lemma polyLength_mul_le (p q : Polynomial ℝ) :
-    polyLength (p * q) ≤ polyLength p * polyLength q :=
-  Polynomial.sum_mul_le_of_submultiplicative abs_zero abs_add_le (fun a b ↦ (abs_mul a b).le) p q
+    polyLength (C c * p) ≤ |c| * polyLength p :=
+  Polynomial.sum_C_mul_le_of_submultiplicative abs_zero abs_add_le
+    (fun a b ↦ (abs_mul a b).le) c p
 
 private lemma polyLength_prod_le {ι : Type*} (s : Finset ι) (f : ι → Polynomial ℝ) :
     polyLength (∏ i ∈ s, f i) ≤ ∏ i ∈ s, polyLength (f i) :=
   Finset.le_prod_of_submultiplicative_of_nonneg polyLength polyLength_nonneg polyLength_one.le
-    polyLength_mul_le s f
-
-private lemma polyLength_pow_le (p : Polynomial ℝ) (n : ℕ) :
-    polyLength (p ^ n) ≤ polyLength p ^ n := by
-  simpa only [Finset.prod_const, Finset.card_range] using
-    polyLength_prod_le (Finset.range n) (fun _ ↦ p)
-
-private lemma polyLength_comp_le (p q : Polynomial ℝ) :
-    polyLength (p.comp q) ≤
-      ∑ i ∈ Finset.range (p.natDegree + 1), |p.coeff i| * polyLength q ^ i := by
-  conv_lhs => rw [p.as_sum_range_C_mul_X_pow]
-  simp only [sum_comp, mul_comp, C_comp, pow_comp, X_comp]
-  refine (polyLength_sum_le _ _).trans ?_
-  refine Finset.sum_le_sum fun i _ ↦ ?_
-  exact (polyLength_C_mul_le _ _).trans
-    (mul_le_mul_of_nonneg_left (polyLength_pow_le q i) (abs_nonneg _))
+    (Polynomial.sum_mul_le_of_submultiplicative abs_zero abs_add_le fun a b ↦ (abs_mul a b).le)
+    s f
 
 private lemma polyLength_comp_le_mul_pow {p q : Polynomial ℝ} {B : ℝ} {d : ℕ}
     (hdeg : p.natDegree ≤ d) (hB : 1 ≤ B) (hq : polyLength q ≤ B) :
-    polyLength (p.comp q) ≤ polyLength p * B ^ d := by
-  refine (polyLength_comp_le p q).trans ?_
-  calc
-    ∑ i ∈ Finset.range (p.natDegree + 1), |p.coeff i| * polyLength q ^ i
-      ≤ ∑ i ∈ Finset.range (p.natDegree + 1), |p.coeff i| * B ^ d := by
-        refine Finset.sum_le_sum fun i hi ↦ ?_
-        have hi_le : i ≤ d := (Nat.lt_succ_iff.mp (Finset.mem_range.mp hi)).trans hdeg
-        have hpow : polyLength q ^ i ≤ B ^ d :=
-          (pow_le_pow_left₀ (polyLength_nonneg q) hq i).trans (pow_le_pow_right₀ hB hi_le)
-        exact mul_le_mul_of_nonneg_left hpow (abs_nonneg _)
-    _ = polyLength p * B ^ d := by
-        rw [← Finset.sum_mul, polyLength_eq_sum_natDegree]
+    polyLength (p.comp q) ≤ polyLength p * B ^ d :=
+  Polynomial.sum_comp_le_mul_pow abs_zero abs_one.le abs_nonneg abs_add_le
+    (fun a b ↦ (abs_mul a b).le) hdeg hB hq
 
 private lemma polyLength_chebyshevT_le (n : ℕ) :
     polyLength (Chebyshev.T ℝ (n : ℤ)) ≤ (3 : ℝ) ^ n := by
   induction n using Nat.twoStepInduction with
   | zero => simp [polyLength_one]
   | one =>
-    rw [show ((1 : ℕ) : ℤ) = 1 from rfl, Chebyshev.T_one,
-      polyLength_eq_sum_range natDegree_X_le, Finset.sum_range_succ, Finset.sum_range_one]
+    rw [show ((1 : ℕ) : ℤ) = 1 from rfl, Chebyshev.T_one, polyLength,
+      Polynomial.sum_eq_sum_range_of_natDegree_le abs_zero natDegree_X_le,
+      Finset.sum_range_succ, Finset.sum_range_one]
     norm_num
   | more k ih0 ih1 =>
     have hrec : Chebyshev.T ℝ ((k + 2 : ℕ) : ℤ) =
@@ -802,7 +739,8 @@ private lemma polyLength_chebyshevT_le (n : ℕ) :
           add_le_add (polyLength_C_mul_le _ _) le_rfl
       _ = 2 * polyLength (Chebyshev.T ℝ ((k + 1 : ℕ) : ℤ)) +
             polyLength (Chebyshev.T ℝ (k : ℤ)) := by
-          rw [abs_of_pos (by norm_num), polyLength_X_mul]
+          rw [abs_of_pos (by norm_num), polyLength, Polynomial.sum_X_mul_eq abs_zero]
+          rfl
       _ ≤ 2 * (3 : ℝ) ^ (k + 1) + (3 : ℝ) ^ k :=
           add_le_add (mul_le_mul_of_nonneg_left ih1 (by norm_num)) ih0
       _ = 7 * (3 : ℝ) ^ k := by ring
@@ -1029,10 +967,11 @@ private lemma chebyshevBump_polyLength_le (j : ℕ) :
   have hdeg : (Chebyshev.T ℝ m).natDegree = 2 ^ j := by simp [m, Chebyshev.natDegree_T]
   have hsX : polyLength (C s * X) ≤ 4 := by
     calc
-      polyLength (C s * X) = polyLength (C s) := by rw [mul_comm, polyLength_X_mul]
+      polyLength (C s * X) = polyLength (C s) := by
+        rw [mul_comm, polyLength, Polynomial.sum_X_mul_eq abs_zero]
+        rfl
       _ = |s| := by
-        rw [polyLength_eq_sum_range (natDegree_C s).le, Finset.sum_range_one]
-        simp
+        rw [polyLength, sum_C_index abs_zero]
       _ = s := abs_of_pos (by linarith)
       _ ≤ 4 := hs_le
   have hcomp : polyLength ((Chebyshev.T ℝ m).comp (C s * X)) ≤
@@ -1056,13 +995,10 @@ private lemma chebyshevBump_comp_one_sub_polyLength_le (j : ℕ) :
   have h1X : polyLength ((1 : Polynomial ℝ) - X) ≤ 2 := by
     have : polyLength ((1 : Polynomial ℝ) - X) ≤ polyLength (1 : Polynomial ℝ) + polyLength X :=
       polyLength_sub_le _ _
-    have h1 : polyLength (1 : Polynomial ℝ) ≤ 1 := by
-      rw [polyLength_eq_sum_range natDegree_one.le, Finset.sum_range_one]
-      simp
-    have hX : polyLength X ≤ 1 := by
-      rw [polyLength_eq_sum_range natDegree_X_le, Finset.sum_range_succ, Finset.sum_range_one]
-      simp
-    linarith
+    have hX : polyLength X = 1 := by
+      rw [← mul_one (X : Polynomial ℝ), polyLength, Polynomial.sum_X_mul_eq abs_zero]
+      exact polyLength_one
+    linarith [polyLength_one]
   calc
     polyLength ((chebyshevBump j).comp (1 - X))
       ≤ polyLength (chebyshevBump j) * (2 : ℝ) ^ (2 ^ j) :=
@@ -1125,9 +1061,9 @@ theorem best_possible_power_series :
     rw [coeff_zero_eq_eval_zero, eval_prod]
     exact Finset.prod_eq_one fun j _ ↦ by
       simp [eval_sub, eval_one, chebyshevBump_eval_one]
-  · rw [← polyLength_eq_sum_natDegree]
+  · rw [← Polynomial.sum_eq_sum_range_of_natDegree_le abs_zero le_rfl]
     change polyLength (X * b) ≤ M
-    rw [polyLength_X_mul]
+    rw [polyLength, Polynomial.sum_X_mul_eq abs_zero]
     have hb_len : polyLength b ≤ (24 : ℝ) ^ (Finset.sum (Finset.range (k + 1)) fun j ↦ 2 ^ j) := by
       refine (polyLength_prod_le _ _).trans ?_
       calc
