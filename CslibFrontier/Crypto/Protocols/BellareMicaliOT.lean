@@ -15,7 +15,7 @@ import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.Module
 
 /-!
-# Diffie–Hellman oblivious transfer: the receiver's message
+# Diffie–Hellman oblivious transfer: receiver privacy and key algebra
 
 Two oblivious transfer protocols in a group written additively as a `ZMod q`-module, with a
 public element `g`: the textbook `g ^ x` is `x • g`. In both, the receiver's only message is built
@@ -31,23 +31,24 @@ here. That file proves the receiver's choice hidden from a sender who follows th
 picks `u = a • g`. This module settles every `u`: the two distributions of the receiver's message
 are equal iff `u` is a multiple of `g` (`map_ddhOTReceiverMsg_eq_iff`), and otherwise no message
 is possible under both choices (`exists_ddhOTReceiverMsg_eq_iff`), so the sender reads `σ` off
-the message. On the other side, a receiver that passes the check and knows the discrete logarithm
-of one key knows that of the other iff it knows that of `u` (`exists_key_iff_exists_dlog`).
+the message.
 
-**Chou–Orlandi.** The sender picks `a` and sends `A = a • g`. The receiver with choice `c` and
-secret `k` sends `B = c • A + k • g` (`coReceiverMsg`). For each index `j` the sender derives a
-key from `a • (B - j • A)` (`coSenderKey`), and the receiver derives its key from `k • A`. The
-choice is a scalar, so this is one-out-of-`n` transfer for `n ≤ q`, with `c ∈ {0, 1}` the
-one-out-of-two case.
+**Chou–Orlandi.** For this protocol the module gives the algebraic and exact-`PMF` core: key
+agreement, correctness, the algebra of the sender's keys, and receiver privacy; the computational
+privacy of the sender's messages is not proved. The sender picks `a` and sends `A = a • g`. The
+receiver with choice `c` and secret `k` sends `B = c • A + k • g` (`coReceiverMsg`). For each index
+`j` the sender derives a key from `a • (B - j • A)` (`coSenderKey`), and the receiver derives its
+key from `k • A`. The choice is a scalar, so this is one-out-of-`n` transfer for `n ≤ q`, with
+`c ∈ {0, 1}` the one-out-of-two case.
 
 * The sender's value for index `j` is the receiver's value plus `(c - j) • a • A`
   (`coSenderKey_coReceiverMsg`): they agree at `j = c`, and with a key-derivation function `H`
   and additive masking the receiver decrypts its message (`coDec_coEnc`).
 * For every `B`, the sender's values for two indices differ by a multiple of `a • A`
   (`coSenderKey_sub`), so in prime order any two of them determine `a • A`
-  (`inv_smul_coSenderKey_sub`). Conversely a receiver that knows `a • A` decrypts every message
-  (`coEnc_sub_kdf`). The sender's privacy therefore rests on `a • A` being hard to compute from
-  `A = a • g`.
+  (`inv_smul_coSenderKey_sub`). Conversely, by `coSenderKey_coReceiverMsg`, every key is
+  determined by `k • A` and `a • A`. The sender's privacy therefore rests on `a • A` being hard to
+  compute from `A = a • g`.
 * With the identity as `H`, the difference of two ciphertexts is the difference of the messages
   plus a multiple of `a • A` (`coEnc_id_sub`): one pair of known messages reveals `a • A`.
 * The receiver's message is a uniform multiple of `g` for every choice when `A` is a multiple of
@@ -68,12 +69,8 @@ one-out-of-two case.
 * `Cslib.Crypto.Protocols.BellareMicaliOT.map_ddhOTReceiverMsg_eq_iff`,
   `Cslib.Crypto.Protocols.BellareMicaliOT.exists_ddhOTReceiverMsg_eq_iff`: the Bellare–Micali
   receiver's choice is hidden iff `u` is a multiple of `g`, and is otherwise revealed.
-* `Cslib.Crypto.Protocols.BellareMicaliOT.exists_key_iff_exists_dlog`: both keys against the
-  discrete logarithm of `u`.
 * `Cslib.Crypto.Protocols.BellareMicaliOT.coSenderKey_coReceiverMsg`,
-  `Cslib.Crypto.Protocols.BellareMicaliOT.coDec_coEnc`,
-  `Cslib.Crypto.Protocols.BellareMicaliOT.coEnc_sub_kdf`: key agreement, correctness, and
-  decryption of every message from `a • A`.
+  `Cslib.Crypto.Protocols.BellareMicaliOT.coDec_coEnc`: key agreement and correctness.
 * `Cslib.Crypto.Protocols.BellareMicaliOT.coSenderKey_sub`,
   `Cslib.Crypto.Protocols.BellareMicaliOT.inv_smul_coSenderKey_sub`,
   `Cslib.Crypto.Protocols.BellareMicaliOT.coEnc_id_sub`: two of the sender's values determine
@@ -117,17 +114,6 @@ section KeyPair
 
 variable {q : ℕ} {G : Type} [AddCommGroup G] [Module (ZMod q) G]
 
-/-- A receiver that passes the sender's check `w₀ + w₁ = u` and knows the discrete logarithm of
-`w₀` knows that of `w₁` iff it knows that of `u`. -/
-theorem exists_key_iff_exists_dlog {g u w₀ w₁ : G} (h : w₀ + w₁ = u) {k₀ : ZMod q}
-    (h₀ : k₀ • g = w₀) : (∃ k₁ : ZMod q, k₁ • g = w₁) ↔ ∃ c : ZMod q, c • g = u := by
-  subst h h₀
-  constructor
-  · rintro ⟨k₁, rfl⟩
-    exact ⟨k₀ + k₁, add_smul k₀ k₁ g⟩
-  · rintro ⟨c, hc⟩
-    exact ⟨c - k₀, by rw [sub_smul, hc, add_sub_cancel_left]⟩
-
 /-- Some message of the receiver is possible under both choices iff `u` is a multiple of `g`.
 When it is not, the message determines the choice. -/
 theorem exists_ddhOTReceiverMsg_eq_iff (g u : G) :
@@ -165,7 +151,7 @@ private theorem exists_eq_of_map_eq {β : Type} {f f' : ZMod q → β}
 
 /-- When `u` is a multiple of `g`, the receiver's message has the same distribution for both
 choices. -/
-theorem map_ddhOTReceiverMsg_smul (g : G) (c : ZMod q) :
+private theorem map_ddhOTReceiverMsg_smul (g : G) (c : ZMod q) :
     ((PMF.uniformOfFintype (ZMod q)).map fun b => ddhOTReceiverMsg g true b (c • g)) =
       (PMF.uniformOfFintype (ZMod q)).map fun b => ddhOTReceiverMsg g false b (c • g) := by
   conv_lhs => rw [← PMF.uniformOfFintype_map_sub_left c, PMF.map_comp]
@@ -229,13 +215,6 @@ derived by `H`. -/
 /-- The receiver's decryption with its secret `k`. -/
 @[expose] def coDec (H : G → M) (k : ZMod q) (A : G) (e : M) : M := e - H (k • A)
 
-/-- A receiver that knows `a • A` unmasks the message with every index `j`, for every
-key-derivation function. -/
-theorem coEnc_sub_kdf (H : G → M) (g : G) (a c k j : ZMod q) (m : M) :
-    coEnc H a (a • g) (coReceiverMsg g (a • g) c k) j m -
-        H (k • a • g + (c - j) • a • a • g) = m := by
-  rw [coEnc, coSenderKey_coReceiverMsg, add_sub_cancel_right]
-
 /-- Correctness: the receiver decrypts the message with the index it chose. -/
 theorem coDec_coEnc (H : G → M) (g : G) (a c k : ZMod q) (m : M) :
     coDec H k (a • g) (coEnc H a (a • g) (coReceiverMsg g (a • g) c k) c m) = m := by
@@ -271,22 +250,20 @@ variable {q : ℕ} [Fact q.Prime] {G : Type} [AddCommGroup G] [Module (ZMod q) G
 receiver. -/
 theorem inv_smul_coSenderKey_sub (a : ZMod q) (A B : G) {j j' : ZMod q} (hj : j ≠ j') :
     (j' - j)⁻¹ • (coSenderKey a A B j - coSenderKey a A B j') = a • A := by
-  have hinv : (j' - j)⁻¹ * (j' - j) = 1 := inv_mul_cancel₀ (G₀ := ZMod q) (sub_ne_zero.mpr hj.symm)
-  rw [coSenderKey_sub, smul_smul, hinv, one_smul]
+  rw [coSenderKey_sub, inv_smul_smul₀ (sub_ne_zero.mpr hj.symm)]
 
 /-- For two distinct choices, some message of the receiver is possible under both iff `A` is a
 multiple of `g`. When it is not, the message determines the choice. -/
 theorem exists_coReceiverMsg_eq_iff (g A : G) {c c' : ZMod q} (hc : c ≠ c') :
     (∃ k k' : ZMod q, coReceiverMsg g A c k = coReceiverMsg g A c' k') ↔
       ∃ t : ZMod q, A = t • g := by
-  have hinv : (c - c')⁻¹ * (c - c') = 1 := inv_mul_cancel₀ (G₀ := ZMod q) (sub_ne_zero.mpr hc)
   constructor
   · rintro ⟨k, k', h⟩
     have hA : (c - c') • A = (k' - k) • g := by
       rw [coReceiverMsg, coReceiverMsg] at h
       rw [sub_smul, sub_smul, sub_eq_sub_iff_add_eq_add, h, add_comm]
     refine ⟨(c - c')⁻¹ * (k' - k), ?_⟩
-    rw [mul_smul, ← hA, smul_smul, hinv, one_smul]
+    rw [mul_smul, ← hA, inv_smul_smul₀ (sub_ne_zero.mpr hc)]
   · rintro ⟨t, rfl⟩
     refine ⟨0, (c - c') * t, ?_⟩
     simp only [coReceiverMsg]
