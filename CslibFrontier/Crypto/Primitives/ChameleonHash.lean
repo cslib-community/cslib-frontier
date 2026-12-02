@@ -35,9 +35,24 @@ randomized chameleon hashes.
    and `sk • g = pk`) and `dlChameleonForge (F.order d) sk m r m' = r + (m - m') * sk⁻¹`.
    - **Uniqueness (`dlChameleonForge_unique`):** for any `ValidKey pk sk`, `dlChameleonForge` is the
      unique randomness colliding `m'` with `(m, r)`.
-   - **Zero-key boundary (`dlChameleonHash_zeroKey_collapse`):** for `sk = 0` (`pk = 0`), distinct
-     randomnesses on the same message trivially collide without a trapdoor, while no randomness can
-     equate digests of two distinct messages.
+
+## Main definitions
+
+* `Cslib.Crypto.ChameleonHash`: keyed trapdoor chameleon hash interface (`hash`, `forge`,
+  `ValidKey`, groupoid laws `forge_self` / `forge_comp`).
+* `Cslib.Crypto.ChameleonHash.forgeEquiv`: randomness bijection `Rand ≃ Rand` for fixed valid
+  `(pk, sk)` and message pair `(m, m')`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.dlChameleonForge`: discrete-log trapdoor collision formula
+  `r + (m - m') * sk⁻¹`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.dlChameleonHash`: Krawczyk–Rabin `ChameleonHash`
+  instantiation over `PrimeOrderGroupFamily` via `pedersenCommit`.
+
+## Main results
+
+* `Cslib.Crypto.ChameleonHash.eval_forge_pair_eq`: exact `PMF` trapdoor indistinguishability of
+  `(hash pk m r, forge sk m r m')` under uniform `r`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.dlChameleonForge_unique`: uniqueness of the colliding
+  randomness computed by `dlChameleonForge`.
 
 ## Scope
 
@@ -168,19 +183,6 @@ theorem dlChameleonForge_unique (F : PrimeOrderGroupFamily) (d : F.Desc)
   calc r' = r + (r' - r) * (sk * sk⁻¹) := by rw [mul_inv_cancel₀ hsk, mul_one, add_sub_cancel]
     _ = r + ((r' - r) * sk) * sk⁻¹ := by ring
     _ = dlChameleonForge (F.order d) sk m r m' := by rw [hdiff]; rfl
-
-/-- **Zero-trapdoor (`sk = 0`, `pk = 0`) boundary**: when `pk = 0`, every pair of randomness values
-on the same message collides trivially without a trapdoor, whereas distinct messages `m ≠ m'` can
-never be collided regardless of randomness. -/
-theorem dlChameleonHash_zeroKey_collapse (F : PrimeOrderGroupFamily) (d : F.Desc)
-    {m m' : ZMod (F.order d)} :
-    (∀ r r', (F.dlChameleonHash d).hash 0 m r = (F.dlChameleonHash d).hash 0 m r') ∧
-      (m ≠ m' → ∀ r r',
-        (F.dlChameleonHash d).hash 0 m r ≠ (F.dlChameleonHash d).hash 0 m' r') := by
-  refine ⟨fun r r' => ?_, fun hm r r' h => ?_⟩
-  · simp [dlChameleonHash, pedersenCommit]
-  · simp only [dlChameleonHash, pedersenCommit, smul_zero, add_zero] at h
-    exact hm (F.smul_generator_injective d h)
 
 end PrimeOrderGroupFamily
 
