@@ -339,7 +339,7 @@ open ComputableInPolyTime
 /-- Points as lists of pairs `(x, v)` of a variable `x` in binary and its value `v` in unary, as
 `lookupPt`, `normPt` and `updatePt` read them: the pairs are framed and concatenated in order,
 each with its variable framed. -/
-abbrev encPt : List (ℕ × ℕ) ↪ List Bool := encList (encPair encNat encUnary)
+abbrev encPt : List (ℕ × ℕ) ↪ List Bool := encList (encProd encNat encUnary)
 
 variable {γ : Type} {encIn : γ ↪ List Bool}
 
@@ -374,7 +374,7 @@ theorem computableInPolyTime_lookupPt {pt : γ → List (ℕ × ℕ)} {w : γ �
     ComputableInPolyTime (fun x => lookupPt (pt x) (w x)) encIn encUnary := by
   unfold lookupPt
   have htest : ComputableInPolyTime (fun q : γ × (ℕ × ℕ) => q.2.1 == w q.1)
-      (encPair encIn (encPair encNat encUnary)) encBool := by fun_prop
+      (encProd encIn (encProd encNat encUnary)) encBool := by fun_prop
   exact optionElimWithInput (findWithInput hpt htest) (const 0) (by fun_prop)
 
 @[fun_prop]

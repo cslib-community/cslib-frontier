@@ -8,7 +8,9 @@ Authors: Samuel Schlesinger, Olivia Daniels
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.ENPLinearSize
 
-/-! # `E ^ NP` does not have linear-size circuits -/
+import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.Quantitative
+
+/-! # Circuit lower bounds for `E ^ NP` from faster satisfiability algorithms -/
 
 register_result "enp-not-in-size-linear" where
   title := "E^NP does not have linear-size circuits (Corollary C.1)"
@@ -33,4 +35,21 @@ register_result "enp-not-in-size-linear" where
     the interpolation-scale counting bound of Sections 3–6 and Appendices A–B of the manuscript \
     (not the sharper Appendix D runtime of its Theorem 1.1), which has not been peer reviewed. \
     The proof decodes the multi-tape tableau directly (Williams sketches a single-tape \
-    tableau). Corollary 1.4 (n·√log n gates) is not covered."
+    tableau)."
+
+
+register_result "enp-circuit-size-sqrt-log" where
+  title := "An E^NP language requires more than c n √log n gates infinitely often"
+  topic := "circuit complexity"
+  sources := [
+    { paper := OpenAI2026ETH, theorem := "Corollary 1.4",
+      locator := "p. 3, equation (1.2); proof in Appendix C.1, pp. 51–52, in the 25 October 2026 \
+        revision (openai/math at 7ef5c0cc)" }
+  ]
+  theorems := [Cslib.Complexity.exists_mem_ENP_frequently_lt_circuitComplexity]
+  scope := "One language in E^NP and one positive real constant c work at infinitely many lengths. \
+    The size is the least number of noninput gates for the language slice in the full binary \
+    Boolean basis, with unrestricted fan-out and free input wires. The logarithm is natural. \
+    The proof uses the library's fixed-density counter, succinct multitape tableau, and fine \
+    nondeterministic time hierarchy. The manuscript uses a local reduction and a unary hierarchy \
+    language. Its faster counting algorithm has not been peer reviewed."

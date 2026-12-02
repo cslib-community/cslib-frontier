@@ -120,8 +120,7 @@ private theorem length_encList_redirect_le (d : Desc) :
   intro e' he'
   simp only [redirect, List.mem_flatMap, List.mem_map] at he'
   obtain ⟨e, he, s, hs, rfl⟩ := he'
-  have htable : (encList (encPair eKey eAct) d.table).length ≤ descLen d := by
-    enc_len [descLen, eDesc_apply]
+  have htable := eDesc_table_length_le d
   exact (length_redirectEntry_le e s hs).trans (Nat.mul_le_mul_left 50
     (Nat.add_le_add_right ((length_le_encList_of_mem (encPair eKey eAct) he).trans htable) 1))
 

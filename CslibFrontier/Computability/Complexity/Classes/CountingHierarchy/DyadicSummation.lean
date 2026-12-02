@@ -66,15 +66,15 @@ Unary precision pays for scale construction; the binary endpoint may have expone
 Division, intermediate arithmetic, summation and the final binary remainder are all charged. -/
 theorem dyadicRangeSum_mem {α : Type} {enc : α ↪ List Bool} {a : ℕ}
     (D : Decoder enc) {B r : α → ℕ} {num den : α × ℕ → ℕ}
-    (hnum : num ∈ CountingFunction a (encPair enc encNat) encNat)
-    (hden : den ∈ CountingFunction a (encPair enc encNat) encNat)
+    (hnum : num ∈ CountingFunction a (encProd enc encNat) encNat)
+    (hden : den ∈ CountingFunction a (encProd enc encNat) encNat)
     (hB : ComputableInPolyTime B enc encUnary) (hr : ComputableInPolyTime r enc encNat) :
     (fun x => dyadicRangeSum (B x) (r x) (fun i => num (x, i)) (fun i => den (x, i))) ∈
       CountingFunction (a + 1) enc encNat := by
   have hscale : ComputableInPolyTime (fun x => 2 ^ B x) enc encNat :=
     ComputableInPolyTime.binary_two_pow.comp hB
   have hscale' : ComputableInPolyTime (fun x : α × ℕ => 2 ^ B x.1)
-      (encPair enc encNat) encNat := hscale.comp (ComputableInPolyTime.fst _ _)
+      (encProd enc encNat) encNat := hscale.comp (ComputableInPolyTime.fst _ _)
   have hterm := map (prod (nat_mul (of_polyTime hscale') hnum) hden)
     ComputableInPolyTime.binary_div
   exact nat_mod (sum_range D hterm hr) (of_polyTime hscale)

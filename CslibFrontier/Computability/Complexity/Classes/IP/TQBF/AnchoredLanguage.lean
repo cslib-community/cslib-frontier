@@ -289,7 +289,7 @@ structure RawInstance where
 
 /-- The encoding of the raw fields of an anchored instance: the formula, the padded start, the
 length in unary, the framed list of the padded point values and the padded bit, each framed by
-`encPair`, in this order. -/
+`encProd`, in this order. -/
 enc_structure encRaw : RawInstance where
   formula : encQBF,
   start : encBits,
@@ -351,7 +351,7 @@ theorem length_encAnchored {I : AnchoredInstance} (h : I.Valid) :
     h.start_lt.le
   change (AnchoredInstance.word I).length = _
   simp only [AnchoredInstance.word, AnchoredInstance.rawOf, encRaw_apply, encRawFields,
-    length_encPair, hl,
+    length_encProd, hl,
     encBits_apply, hb, hs, encUnary_apply, List.length_replicate, anchoredLength]
 
 /-- **Strictly shorter blocks give strictly shorter encodings**: for valid instances of the same

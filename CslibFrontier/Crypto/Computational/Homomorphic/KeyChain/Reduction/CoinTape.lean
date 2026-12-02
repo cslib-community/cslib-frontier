@@ -151,9 +151,9 @@ and unary budgets. This total certificate does not assume that the saved context
     {evaluateEncrypt : (ℕ × List Bool × Bool) → List Bool → List Bool}
     {evaluateTest : (ℕ × List (List Bool) × List (List (List Bool))) → List Bool → Bool}
     (hencrypt : ComputableInPolyTime (fun (input, tape) => evaluateEncrypt input tape)
-      (encPair (encPair encUnary (encPair encBits encBool)) encBits) encBits)
+      (encProd (encProd encUnary (encProd encBits encBool)) encBits) encBits)
     (htest : ComputableInPolyTime (fun (input, tape) => evaluateTest input tape)
-      (encPair (encPair encUnary (encPair (encList encBits) (encList (encList encBits))))
+      (encProd (encProd encUnary (encProd (encList encBits) (encList (encList encBits))))
         encBits) encBool)
     {α : Type} {input : α ↪ List Bool} {n encCoins capacity : α → ℕ}
     {state challenge tape : α → List Bool}
@@ -180,7 +180,7 @@ and unary budgets. This total certificate does not assume that the saved context
           (context a).2.2.2.2.1 (context a).2.2.2.2.2 (challenge a)
           ((tape a).take (size a * encCoins a))),
         (tape a).drop (size a * encCoins a))) input
-      (encPair (encPair encUnary (encPair (encList encBits) (encList (encList encBits))))
+      (encProd (encProd encUnary (encProd (encList encBits) (encList (encList encBits))))
         encBits) by
       dsimp only [context, size]
       fun_prop)
