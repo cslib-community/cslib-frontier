@@ -5727,6 +5727,7 @@ public import CslibFrontier.Logics.Propositional.Resolution.Proof
 public import CslibFrontier.GameTheory.Strategic.PricingGame
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.TaggedPermutation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeUnaryPrimitives
+public import CslibFrontier.Crypto.Protocols.BlindSchnorr
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.FactorPigeonhole
 public import CslibFrontier.Crypto.Computational.Kilian.MicaliSoundness
 public import CslibFrontier.Computability.WordRAM.Realization.GlueVector
