@@ -273,11 +273,7 @@ private theorem extractPopItem_spec {rt w itemBase nodeBase id r ck : ℕ}
           else s.mem (nodeBase + 12 * id + 5) := by
     unfold extractPopItem
     simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
-    refine .read_bind (by omega) (.read_bind (by omega) (.read_bind (by omega) ?_))
-    rw [hck, hhead, hsz]
-    refine .read_bind (by omega) (.read_bind (by omega) ?_)
-    rw [hit0]
-    framed_triple
+    framed_triple [hck, hhead, hsz, hit0]
     all_goals refine ⟨rfl, rfl, ?_, ?_, ?_⟩ <;> simp only [Function.update_apply] <;> split_ifs <;>
       omega
   obtain ⟨hv, hm, hfr, hframe, hres, h3, h4, h5⟩ := FramedTriple.realization_of_frontier_eq hft
