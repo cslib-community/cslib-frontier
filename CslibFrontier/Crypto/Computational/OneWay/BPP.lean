@@ -92,7 +92,7 @@ noncomputable def randomizedPreimageSearch (p : Polynomial ℕ)
 /-- The randomized search is a uniform strict PPT inverter when `V` is polynomial-time. -/
 theorem isPPT_randomizedPreimageSearch {p : Polynomial ℕ}
     {V : (ℕ × List Bool × List Bool) × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encPair encPreimagePrefix encBits) encBool) :
+    (hV : ComputableInPolyTime V (encProd encPreimagePrefix encBits) encBool) :
     IsPPT encBits (randomizedPreimageSearch p V) := by
   refine IsPPTOn.isPPT (IsPPTOn.map_with
     (((unary_eval p).comp ((encoding_length encPreimagePrefix).comp

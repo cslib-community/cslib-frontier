@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Emit
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.PolyTime.Source
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time circuit instruction emission
@@ -62,53 +61,16 @@ theorem computableInPolyTime_collect {α : Type} {input : α ↪ List Bool}
     (hs : ComputableInPolyTime seen input encBool)
     (hb : ComputableInPolyTime bit input encBool) :
     ComputableInPolyTime (fun x => collect (k x) (seen x) (bit x)) input encProgram := by
-  unfold collect encProgram
-  fun_prop
+  polytime [collect, encProgram]
 
 private abbrev encScan :=
   encPair encUnary (encPair encUnary (encPair (encList encBool) encBool))
 
-private theorem computableInPolyTime_seen {α : Type} {input : α ↪ List Bool}
-    {m : α → List Bool} {i : α → ℕ} {seen : α → Bool}
-    (hm : ComputableInPolyTime m input (encList encBool))
-    (hi : ComputableInPolyTime i input encUnary)
-    (hs : ComputableInPolyTime seen input encBool) :
-    ComputableInPolyTime (fun x => seen x || ((m x).take (i x)).any id) input encBool := by
-  have ht : ComputableInPolyTime (fun x => (m x).take (i x)) input (encList encBool) :=
-    ComputableInPolyTime.listTakeWithInput hm hi
-  exact hs.bool_or' (ComputableInPolyTime.anyWithInput ht (ComputableInPolyTime.snd _ encBool))
-
 private theorem computableInPolyTime_scanData :
     ComputableInPolyTime (fun p : ℕ × ℕ × List Bool × Bool => scan p.1 p.2.1 p.2.2.1 p.2.2.2)
       encScan encProgram := by
-  have hk : ComputableInPolyTime (fun p : ℕ × ℕ × List Bool × Bool => p.1)
-      encScan encUnary := by unfold encScan; fun_prop
-  have hn : ComputableInPolyTime (fun p : ℕ × ℕ × List Bool × Bool => p.2.1)
-      encScan encUnary := by unfold encScan; fun_prop
-  have hm : ComputableInPolyTime (fun p : ℕ × ℕ × List Bool × Bool => p.2.2.1)
-      encScan (encList encBool) := by unfold encScan; fun_prop
-  have hs : ComputableInPolyTime (fun p : ℕ × ℕ × List Bool × Bool => p.2.2.2)
-      encScan encBool := by unfold encScan; fun_prop
-  have hp := ComputableInPolyTime.fst encScan encUnary
-  have hi := ComputableInPolyTime.snd encScan encUnary
-  have ha : ComputableInPolyTime
-      (fun p : (ℕ × ℕ × List Bool × Bool) × ℕ => p.1.1 + p.2)
-      (encPair encScan encUnary) encUnary := by unfold encScan; fun_prop
-  have hb := ComputableInPolyTime.listGetDWithInput (hm.comp hp) hi false
-  have hc := computableInPolyTime_collect ha
-    (computableInPolyTime_seen (hm.comp hp) hi (hs.comp hp)) hb
-  have hr : ComputableInPolyTime (fun p : ℕ × ℕ × List Bool × Bool => List.range p.2.1)
-      encScan (encList encUnary) := by fun_prop
-  have hf := ComputableInPolyTime.flatMapWithInput
-    (encB := encPair encUnary encOpcode)
-    (f := fun p i => collect (p.1 + i) (p.2.2.2 || (p.2.2.1.take i).any id)
-      (p.2.2.1.getD i false)) hr hc
-  have he := computableInPolyTime_seen hm hn hs
-  have hl : ComputableInPolyTime (fun p : ℕ × ℕ × List Bool × Bool =>
-      [(p.1 + p.2.1, Opcode.fixed)]) encScan encProgram := by
-    unfold encProgram encScan
-    fun_prop
-  exact hf.listAppend' (he.ite (ComputableInPolyTime.const []) hl)
+  unfold scan encScan encProgram
+  fun_prop
 
 /-- The indexed sweep is polynomial-time in the bundle width, offset and literal mask. -/
 @[fun_prop]
@@ -124,20 +86,10 @@ theorem computableInPolyTime_scan {α : Type} {input : α ↪ List Bool}
 private abbrev encNetwork : (ℕ × ℕ × List (List Bool)) ↪ List Bool :=
   encPair encUnary (encPair encUnary encMasks)
 
-private theorem computableInPolyTime_conjoinRow :
-    ComputableInPolyTime (fun p : (ℕ × ℕ × List (List Bool)) × List Bool =>
-      scan p.1.1 p.1.2.1 p.2 false ++ [(p.1.1 + p.1.2.1, Opcode.conj)])
-      (encPair encNetwork (encList encBool)) encProgram := by
-  unfold encNetwork encProgram
-  fun_prop
-
 private theorem computableInPolyTime_conjoinData :
     ComputableInPolyTime (fun p : ℕ × ℕ × List (List Bool) => conjoin p.1 p.2.1 p.2.2)
       encNetwork encProgram := by
-  have hl : ComputableInPolyTime (fun p : ℕ × ℕ × List (List Bool) => p.2.2)
-      encNetwork encMasks := by unfold encNetwork; fun_prop
-  unfold conjoin encProgram
-  exact ComputableInPolyTime.flatMapWithInput hl computableInPolyTime_conjoinRow
+  polytime [conjoin, encNetwork, encProgram]
 
 /-- Assemble clause rows from polynomial-time offsets, widths and mask matrices. -/
 @[fun_prop]
@@ -185,18 +137,14 @@ theorem computableInPolyTime_chain :
       (fun q : Quantifier => match q with | .ex => false | .all => true)
       (by intro a b h; cases a <;> cases b <;> simp_all)
     exact ComputableInPolyTime.of_finite _
-  have hc :=
-    ((ComputableInPolyTime.fst (encPair encUnary (encList Source.encQuantifier))
-      Source.encQuantifier).fst').prod
-      (htag.comp (ComputableInPolyTime.snd
-        (encPair encUnary (encList Source.encQuantifier)) Source.encQuantifier))
-  exact ComputableInPolyTime.mapWithInput (ComputableInPolyTime.snd _ _) hc
+  unfold chain encProgram
+  apply ComputableInPolyTime.mapWithInput (by polytime)
+  exact ComputableInPolyTime.prod (by polytime) (htag.comp (by polytime))
 
 private theorem computableInPolyTime_terminalData :
     ComputableInPolyTime (fun p : ℕ × ℕ × List (List Bool) => terminal p.1 p.2.1 p.2.2)
       encNetwork encProgram := by
-  unfold terminal encNetwork encProgram
-  fun_prop
+  polytime [terminal, encNetwork, encProgram]
 
 /-- Emit a terminal from polynomial-time offsets, widths and mask matrices. -/
 @[fun_prop]
@@ -213,16 +161,7 @@ theorem computableInPolyTime_terminal {α : Type} {input : α ↪ List Bool}
 theorem computableInPolyTime_circuit :
     ComputableInPolyTime (fun p : List Quantifier × List (List Bool) => circuit p.1 p.2)
       Source.encPrepared encProgram := by
-  have hq : ComputableInPolyTime (fun p : List Quantifier × List (List Bool) => p.1)
-      Source.encPrepared (encList Source.encQuantifier) := by unfold Source.encPrepared; fun_prop
-  have hc := computableInPolyTime_chain.comp ((ComputableInPolyTime.const 0).prod hq)
-  have ht : ComputableInPolyTime (fun p : List Quantifier × List (List Bool) =>
-      terminal 0 p.1.length p.2) Source.encPrepared encProgram := by
-    apply computableInPolyTime_terminal (ComputableInPolyTime.const 0)
-    · exact (ComputableInPolyTime.length_list Source.encQuantifier).comp hq
-    · unfold Source.encPrepared
-      fun_prop
-  exact ((ComputableInPolyTime.const [(0, Opcode.output)]).listAppend' hc).listAppend' ht
+  polytime [circuit, Source.encPrepared, encProgram]
 
 /-- The complete instruction emitter is polynomial-time in upstream binary source data. -/
 @[fun_prop]

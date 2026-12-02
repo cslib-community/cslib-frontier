@@ -176,20 +176,13 @@ private theorem computableInPolyTime_labelStep : ComputableInPolyTime
 private theorem computableInPolyTime_initialLabelling : ComputableInPolyTime
     (fun x : List Bool × ℕ × List (ℕ × ℕ) => initialLabelling x.2.1 x.2.2) encRound
       encLabelling := by
-  simp only [initialLabelling]
-  fun_prop
+  polytime [initialLabelling]
 
 private theorem computableInPolyTime_augmentingPaths : ComputableInPolyTime
     (fun p : (List Bool × ℕ × List (ℕ × ℕ)) × Labelling =>
       augmentingPaths p.1.1 p.1.2.1 p.1.2.2 p.2)
     (encPair encRound encLabelling) (encList (encList encEdge)) := by
   simp only [augmentingPaths, adj]
-  fun_prop
-
-private theorem computableInPolyTime_augmentAlong : ComputableInPolyTime
-    (fun p : List (ℕ × ℕ) × List (ℕ × ℕ) => augmentAlong p.1 p.2)
-    (encPair (encList encEdge) (encList encEdge)) (encList encEdge) := by
-  simp only [augmentAlong]
   fun_prop
 
 /-- A labelling after `i` passes: `n` entries, each a path of at most `i` edges with endpoints
@@ -294,9 +287,7 @@ private theorem labelling_size_le_cubic {n i N : ℕ} (hi : i ≤ n) (hn : n ≤
 private theorem computableInPolyTime_labelling : ComputableInPolyTime
     (fun x : List Bool × ℕ × List (ℕ × ℕ) => labelling x.1 x.2.1 x.2.2) encRound
       encLabelling := by
-  have hcount : ComputableInPolyTime (fun x : List Bool × ℕ × List (ℕ × ℕ) => x.2.1)
-      encRound encUnary := by fun_prop
-  refine ComputableInPolyTime.iterateWith ComputableInPolyTime.id' hcount
+  refine ComputableInPolyTime.iterateWith ComputableInPolyTime.id' (by fun_prop)
     computableInPolyTime_initialLabelling computableInPolyTime_labelStep
     (bound := fun x => 15 * ((encRound x).length + 1) ^ 3)
     (PolyBounded.of_forall_le 15 3 fun _ => le_rfl) fun x i hi => ?_
@@ -327,38 +318,28 @@ private theorem augmentStep_path_size (w : List Bool) (n : ℕ) (M : List (ℕ �
 private theorem computableInPolyTime_augmentStep : ComputableInPolyTime
     (fun x : List Bool × ℕ × List (ℕ × ℕ) => augmentStep x.1 x.2.1 x.2.2) encRound
       (encList encEdge) := by
-  have hP : ComputableInPolyTime
-      (fun x : List Bool × ℕ × List (ℕ × ℕ) =>
-        augmentingPaths x.1 x.2.1 x.2.2 (labelling x.1 x.2.1 x.2.2))
-      encRound (encList (encList encEdge)) :=
-    computableInPolyTime_augmentingPaths.comp'
-      (ComputableInPolyTime.id'.prod computableInPolyTime_labelling)
   have hp : ComputableInPolyTime
       (fun x : List Bool × ℕ × List (ℕ × ℕ) =>
         (augmentingPaths x.1 x.2.1 x.2.2 (labelling x.1 x.2.1 x.2.2)).headD [])
-      encRound (encList encEdge) := (ComputableInPolyTime.headD []).comp' hP
-  have hM : ComputableInPolyTime (fun x : List Bool × ℕ × List (ℕ × ℕ) => x.2.2)
-      encRound (encList encEdge) := by fun_prop
-  exact computableInPolyTime_augmentAlong.comp' (hM.prod hp)
+      encRound (encList encEdge) :=
+    (ComputableInPolyTime.headD []).comp'
+      (computableInPolyTime_augmentingPaths.comp'
+        (ComputableInPolyTime.id'.prod computableInPolyTime_labelling))
+  have h : ComputableInPolyTime (fun p : List (ℕ × ℕ) × List (ℕ × ℕ) => augmentAlong p.1 p.2)
+      (encPair (encList encEdge) (encList encEdge)) (encList encEdge) := by
+    polytime [augmentAlong]
+  exact h.comp' (ComputableInPolyTime.prod (by polytime) hp)
+
+attribute [local fun_prop] computableInPolyTime_augmentStep
 
 /-- **A maximum bipartite matching is polynomial-time computable** from the word and the unary
 side length, with the matching written as a list of unary pairs. -/
 theorem computableInPolyTime_maximumMatching :
     ComputableInPolyTime (fun x : List Bool × ℕ => maximumMatching x.1 x.2)
       (encPair encBits encUnary) encUnaryEdges := by
-  have hstep : ComputableInPolyTime
-      (fun p : (List Bool × ℕ) × List (ℕ × ℕ) => augmentStep p.1.1 p.1.2 p.2)
-      (encPair (encPair encBits encUnary) (encList encEdge)) (encList encEdge) := by
-    have hre : ComputableInPolyTime
-        (fun p : (List Bool × ℕ) × List (ℕ × ℕ) => (p.1.1, p.1.2, p.2))
-        (encPair (encPair encBits encUnary) (encList encEdge)) encRound := by fun_prop
-    -- `have` then `exact`: elaborating the composite against the goal directly unfolds
-    -- `augmentStep` and times out.
-    have h := computableInPolyTime_augmentStep.comp' hre
-    exact h
   refine ComputableInPolyTime.iterateWith_of_bounded_growth ComputableInPolyTime.id'
     (ComputableInPolyTime.snd encBits encUnary) (ComputableInPolyTime.const [])
-    hstep (growth := fun x => (x.2 + 1) * (6 * x.2 + 1)) ?_ fun x M => ?_
+    (by polytime) (growth := fun x => (x.2 + 1) * (6 * x.2 + 1)) ?_ fun x M => ?_
   · refine PolyBounded.of_forall_le 7 2 fun x => ?_
     have : x.2 ≤ (encPair encBits encUnary x).length := by
       have := length_le_encPair_right encBits encUnary x
@@ -374,18 +355,12 @@ theorem computableInPolyTime_maximumMatching :
     simp only [encUnaryEdges, encEdge] at h1 h2 ⊢
     omega
 
-private theorem computableInPolyTime_acceptsAt : ComputableInPolyTime
-    (fun p : (List Bool × ℕ) × List (ℕ × ℕ) => acceptsAt p.1.1 p.1.2 p.2)
-    (encPair (encPair encBits encUnary) (encList encEdge)) encBool := by
-  simp only [acceptsAt]
-  fun_prop
+attribute [local fun_prop] computableInPolyTime_maximumMatching
 
 private theorem computableInPolyTime_deciderAt :
     ComputableInPolyTime (fun x : List Bool × ℕ => deciderAt x.1 x.2)
       (encPair encBits encUnary) encBool := by
-  have h := computableInPolyTime_acceptsAt.comp'
-    (ComputableInPolyTime.id'.prod computableInPolyTime_maximumMatching)
-  exact h
+  polytime [deciderAt, acceptsAt]
 
 private theorem computableInPolyTime_sqrt_length :
     ComputableInPolyTime (fun w : List Bool => w.length.sqrt) encBits encUnary := by
@@ -394,11 +369,11 @@ private theorem computableInPolyTime_sqrt_length :
   exact ComputableInPolyTime.binary_sqrt'
     (ComputableInPolyTime.unary_to_binary.comp' ComputableInPolyTime.length_bits)
 
+attribute [local fun_prop] computableInPolyTime_deciderAt computableInPolyTime_sqrt_length
+
 /-- **The decider runs in polynomial time** on a multi-tape Turing machine. -/
 theorem computableInPolyTime_decider : ComputableInPolyTime decider encBits encBool := by
-  have h := computableInPolyTime_deciderAt.comp'
-    (ComputableInPolyTime.id'.prod computableInPolyTime_sqrt_length)
-  exact h
+  polytime [decider]
 
 /-! ### Correctness -/
 

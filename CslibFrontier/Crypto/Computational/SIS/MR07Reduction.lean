@@ -540,10 +540,10 @@ noncomputable def mr07GIVPReduction (P : SISParams) (c : ℕ) (F : P.Solver) (in
 
 private theorem isPPTOn_mr07GIVPShortenStep {P : SISParams} (hP : MR07ParamPolyTime P) (c : ℕ)
     {F : P.Solver} (hF : F.IsPPT) :
-    IsPPTOn (encPair GIVPInput.enc IntTable.enc) IntTable.enc
+    IsPPTOn (encProd GIVPInput.enc IntTable.enc) IntTable.enc
       (fun p => mr07GIVPShortenStep P c F p.1 p.2) := by
   obtain ⟨_, hLerr, hprec, hmaxTrials, hTamp⟩ := computableInPolyTime_mr07GIVPSchedules hP c
-  let encP := encPair GIVPInput.enc IntTable.enc
+  let encP := encProd GIVPInput.enc IntTable.enc
   have hp1 := fst GIVPInput.enc IntTable.enc
   have hp2 := snd GIVPInput.enc IntTable.enc
   have hκ : ComputableInPolyTime (fun p : GIVPInput × IntTable => p.1.secParam) encP encUnary :=
@@ -592,7 +592,7 @@ private theorem isPPTOn_mr07GIVPShortenStep {P : SISParams} (hP : MR07ParamPolyT
   have hupd : ComputableInPolyTime
       (fun q : (GIVPInput × IntTable) × List ℤ =>
         guardedUpdateIntTable (P.n q.1.1.secParam) q.1.2 (intTableMaxSqNormIdx q.1.2) q.2)
-      (encPair encP (encList encIntBin)) IntTable.enc := by
+      (encProd encP (encList encIntBin)) IntTable.enc := by
     have hq1 := fst encP (encList encIntBin)
     have hq2 := snd encP (encList encIntBin)
     have hn' := (hP.hn.comp hκ).comp hq1
@@ -624,7 +624,7 @@ theorem isPPTOn_mr07GIVPReduction {P : SISParams} (hP : MR07ParamPolyTime P) (c 
   have hB_le :
       ∀ inp : GIVPInput, (IntTable.enc inp.basisB).length ≤ (GIVPInput.enc inp).length := by
     intro inp
-    rw [GIVPInput.enc_apply, length_encPair]
+    rw [GIVPInput.enc_apply, length_encProd]
     dsimp only; omega
   have hstep_inv : ∀ (inp : GIVPInput) (T : IntTable),
       ∀ T' ∈ (ProbComp.eval (mr07GIVPShortenStep P c F inp T)).support,

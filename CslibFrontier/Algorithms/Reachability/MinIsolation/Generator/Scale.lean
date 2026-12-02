@@ -37,7 +37,7 @@ private structure ScaleState where
 private enc_structure encScaleState : ScaleState where
   remaining : encNat, value : encNat
 
-private abbrev encArguments : ℕ × ℕ ↪ List Bool := encPair encNat encNat
+private abbrev encArguments : ℕ × ℕ ↪ List Bool := encProd encNat encNat
 
 private def advance (s : ScaleState) : ScaleState :=
   if s.remaining ≠ 0 ∧ 2 ∣ s.remaining then
@@ -93,7 +93,7 @@ private theorem length_run_le (p : ℕ × ℕ) (j : ℕ) :
   have hval := multiplicity_le_size p.1
   simp only [scaleAccumulatedWeight, Nat.padicValNat_def] at hvalueSize
   change (6 ^ multiplicity 2 p.1).size ≤ multiplicity 2 p.1 * 3 + 1 at hpow
-  simp only [encScaleState_apply, encScaleStateFields, encArguments, length_encPair,
+  simp only [encScaleState_apply, encScaleStateFields, encArguments, length_encProd,
     length_encNat_eq_size]
   omega
 
@@ -114,7 +114,7 @@ private theorem advance_inSpace :
 /-- Compute the exact layer scaling in space linear in the binary layer and accumulator. -/
 theorem scaleAccumulatedWeight_inSpace :
     ComputableInSpace (fun p : ℕ × ℕ => scaleAccumulatedWeight p.1 p.2)
-      (encPair encNat encNat) encNat (fun p => (encPair encNat encNat p).length) := by
+      (encProd encNat encNat) encNat (fun p => (encProd encNat encNat p).length) := by
   let : Inhabited ScaleState := ⟨⟨0, 0⟩⟩
   have hsize := budget_comp_linear natSize (fst encNat encNat)
   have hinit := encScaleState_mk_budget (fst encNat encNat) (snd encNat encNat)

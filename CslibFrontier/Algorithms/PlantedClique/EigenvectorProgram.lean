@@ -108,23 +108,23 @@ private theorem computableInPolyTime_eigenvectorFilterRows :
   have hc : ComputableInPolyTime
       (fun p : TableIndex RecoveryInput =>
         ((16 * (p.ctx.vertexCount + p.ctx.cliqueSize + 1) ^ 2 : ℕ) : ℤ))
-      (encPair (encPair encRecoveryInput encUnary) encUnary) encIntBin :=
+      (encProd (encProd encRecoveryInput encUnary) encUnary) encIntBin :=
     ComputableInPolyTime.intBin_natCast.comp
       (ComputableInPolyTime.unary_to_binary.comp (by fun_prop))
   have hm : ComputableInPolyTime
       (fun p : TableIndex RecoveryInput =>
         ((List.range p.ctx.vertexCount).map fun l =>
           p.ctx.eigenvectorShiftEntry p.row l * p.ctx.eigenvectorShiftEntry l p.col).sum)
-      (encPair (encPair encRecoveryInput encUnary) encUnary) encIntBin := by
+      (encProd (encProd encRecoveryInput encUnary) encUnary) encIntBin := by
     apply ComputableInPolyTime.intBin_sum.comp
     apply ComputableInPolyTime.mapWithInput (by fun_prop)
     have hleft := computableInPolyTime_eigenvectorShiftEntry
-      (encIn := encPair (encPair (encPair encRecoveryInput encUnary) encUnary) encUnary)
+      (encIn := encProd (encProd (encProd encRecoveryInput encUnary) encUnary) encUnary)
       (input := fun p => TableIndex.ctx p.1) (i := fun p => TableIndex.row p.1)
       (j := fun p => p.2)
       (by fun_prop) (by fun_prop) (by fun_prop)
     have hright := computableInPolyTime_eigenvectorShiftEntry
-      (encIn := encPair (encPair (encPair encRecoveryInput encUnary) encUnary) encUnary)
+      (encIn := encProd (encProd (encProd encRecoveryInput encUnary) encUnary) encUnary)
       (input := fun p => TableIndex.ctx p.1) (i := fun p => p.2)
       (j := fun p => TableIndex.col p.1)
       (by fun_prop) (by fun_prop) (by fun_prop)
@@ -225,17 +225,17 @@ count is unary and all filter entries, coordinates and comparison scores are sig
       (fun p : (α × List ℤ) × List ℤ =>
         decide (ListMatrix.dotProduct p.2.length p.2 p.2 ≤
           ListMatrix.dotProduct p.1.2.length p.1.2 p.1.2))
-      (encPair (encPair encIn (encList encIntBin)) (encList encIntBin)) encBool := by
+      (encProd (encProd encIn (encList encIntBin)) (encList encIntBin)) encBool := by
     have hleft := ComputableInPolyTime.listDotProduct.comp
       (show ComputableInPolyTime
         (fun p : (α × List ℤ) × List ℤ => (p.2.length, p.2, p.2))
-        (encPair (encPair encIn (encList encIntBin)) (encList encIntBin))
-        (encPair encUnary (encPair (encList encIntBin) (encList encIntBin))) by fun_prop)
+        (encProd (encProd encIn (encList encIntBin)) (encList encIntBin))
+        (encProd encUnary (encProd (encList encIntBin) (encList encIntBin))) by fun_prop)
     have hright := ComputableInPolyTime.listDotProduct.comp
       (show ComputableInPolyTime
         (fun p : (α × List ℤ) × List ℤ => (p.1.2.length, p.1.2, p.1.2))
-        (encPair (encPair encIn (encList encIntBin)) (encList encIntBin))
-        (encPair encUnary (encPair (encList encIntBin) (encList encIntBin))) by fun_prop)
+        (encProd (encProd encIn (encList encIntBin)) (encList encIntBin))
+        (encProd encUnary (encProd (encList encIntBin) (encList encIntBin))) by fun_prop)
     fun_prop
   unfold eigenvectorPowerColumn
   apply ComputableInPolyTime.listHeadDWithInput
