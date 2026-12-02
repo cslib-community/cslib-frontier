@@ -19,6 +19,7 @@ public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -32,6 +33,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Foundations.Data.BitString.List.Binary
+import CslibFrontier.Foundations.Data.BitString.WeightedEnumeration
 import CslibFrontier.Foundations.Data.BitString.List.Operations
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 public import Mathlib.Algebra.Polynomial.CoeffList
@@ -226,8 +228,7 @@ private def evalTableMLEMod (p k : ℕ) (vals r : List ℕ) : ℕ :=
     ((List.range vals.length).map fun idx =>
       if decide (idx.bits.length ≤ k) then
         let w := binaryWord k idx
-        let basis := ((List.range k).map fun j =>
-          litFactorNat p (w.getD j false) (r.getD j 0)).prod % p
+        let basis := evalIndicatorMod p w r
         ((vals.getD idx 0 % p) * basis) % p
       else 0).sum % p
 
@@ -353,26 +354,15 @@ private theorem natCast_evalTableMLEMod {p : ℕ} [NeZero p] (k : ℕ) (vals r :
   simp only [evalTableMLEMod, NeZero.ne p, ↓reduceIte, ZMod.natCast_mod]
   rw [← List.sum_toFinset _ List.nodup_range, List.toFinset_range, Nat.cast_sum]
   let term (idx : ℕ) : ZMod p :=
-    ((vals.getD idx 0 : ℕ) : ZMod p) *
-      ∏ j : Fin k, WireLit.litFactor ((binaryWord k idx).getD j.val false) (vecOfList p k r j)
-  have hcast : ∀ idx : ℕ,
+    (vals.getD idx 0 : ℕ) * (evalIndicatorMod p (binaryWord k idx) r : ZMod p)
+  have hcast (idx : ℕ) :
       (((if decide (idx.bits.length ≤ k) then
-          (vals.getD idx 0 % p *
-            (((List.range k).map fun j =>
-              litFactorNat p ((binaryWord k idx).getD j false) (r.getD j 0)).prod % p)) % p
-        else 0 : ℕ) : ZMod p)) =
-        if idx < 2 ^ k then term idx else 0 := by
-    intro idx
+          (vals.getD idx 0 % p * evalIndicatorMod p (binaryWord k idx) r) % p
+        else 0 : ℕ) : ZMod p)) = if idx < 2 ^ k then term idx else 0 := by
     have hltIff : idx.bits.length ≤ k ↔ idx < 2 ^ k := by
       rw [Nat.size_eq_bits_len, Nat.size_le]
-    by_cases h : idx < 2 ^ k
-    · have hb : idx.bits.length ≤ k := hltIff.mpr h
-      simp only [hb, decide_true, ↓reduceIte, h, term, ZMod.natCast_mod, Nat.cast_mul]
-      rw [← List.prod_toFinset _ List.nodup_range, List.toFinset_range, Nat.cast_prod,
-        Finset.prod_range]
-      simp only [natCast_litFactorNat, vecOfList]
-    · have hb : ¬ idx.bits.length ≤ k := mt hltIff.mp h
-      simp [hb, h]
+    by_cases h : idx < 2 ^ k <;>
+      simp [hltIff, h, term, ZMod.natCast_mod]
   simp_rw [hcast]
   have hsum : (∑ idx ∈ Finset.range vals.length, if idx < 2 ^ k then term idx else 0) =
       ∑ idx ∈ Finset.range (2 ^ k), term idx := by
@@ -394,31 +384,13 @@ private theorem natCast_evalTableMLEMod {p : ℕ} [NeZero p] (k : ℕ) (vals r :
       rw [hzero, add_zero]
     · have hge : 2 ^ k ≤ vals.length := le_of_not_ge hle
       rw [Nat.min_eq_right hge]
-  rw [hsum, eval_multilinearExtension_eq_sum]
-  symm
-  refine Finset.sum_bij (fun a _ => binaryValue (List.ofFn a)) ?_ ?_ ?_ ?_
-  · intro a _
-    have hlen : (List.ofFn a).length = k := List.length_ofFn
-    simpa only [Finset.mem_range, hlen] using binaryValue_lt_two_pow (List.ofFn a)
-  · intro a₁ _ a₂ _ hEq
-    exact List.ofFn_injective (binaryValue_injective_of_length_eq (by simp) hEq)
-  · intro idx hidx
-    rw [Finset.mem_range] at hidx
-    obtain ⟨a, ha⟩ := exists_binaryValue_eq hidx
-    exact ⟨a, Finset.mem_univ a, ha⟩
-  · intro a _
-    have hlt : binaryValue (List.ofFn a) < 2 ^ k := by
-      simpa only [List.length_ofFn] using binaryValue_lt_two_pow (List.ofFn a)
-    have hword : binaryWord k (binaryValue (List.ofFn a)) = List.ofFn a :=
-      binaryValue_injective_of_length_eq (by simp [length_binaryWord hlt])
-        (by rw [binaryValue_binaryWord])
-    rw [tableFn, eval_indicatorPoly_apply]
-    congr 1
-    refine Finset.prod_congr rfl fun j _ => ?_
-    have hj : (List.ofFn a).getD j.val false = a j := by
-      simp [List.getD_eq_getElem?_getD]
-    rw [hword, hj]
-    rfl
+  let weight (w : List Bool) : ZMod p :=
+    (vals.getD (binaryValue w) 0 : ℕ) * (evalIndicatorMod p w r : ZMod p)
+  have hterm (idx : ℕ) : term idx = weight (binaryWord k idx) := by
+    simp [term, weight, binaryValue_binaryWord]
+  simp_rw [hsum, hterm]
+  rw [sum_binaryWord, eval_multilinearExtension_eq_sum]
+  simp only [weight, tableFn, natCast_evalIndicatorMod]
 
 /-! ### Polynomial-time certificates for verifier subroutines -/
 
@@ -581,38 +553,15 @@ private lemma evalTableMLEMod_pt {γ : Type} {encIn : γ ↪ List Bool}
   have hcond : ComputableInPolyTime (fun q : γ × ℕ => decide (q.2.bits.length ≤ k q.1))
       (encProd encIn encUnary) encBool :=
     unary_le.comp ((length_bits.comp hidxBits).prod (hk.comp (fst _ _)))
-  have hw : ComputableInPolyTime (fun q : γ × ℕ => binaryWord (k q.1) q.2)
-      (encProd encIn encUnary) encBits := by
-    unfold binaryWord
-    have hpad := (bitsReplicate false).comp
-      (unary_sub.comp ((hk.comp (fst _ _)).prod (length_bits.comp hidxBits)))
-    have hrev := bitsReverse.comp hidxBits
-    exact bitsAppend hpad hrev
-  have hrngK : ComputableInPolyTime (fun q : γ × ℕ => List.range (k q.1))
-      (encProd encIn encUnary) (encList encUnary) :=
-    range.comp (hk.comp (fst _ _))
-  have hlit : ComputableInPolyTime
-      (fun u : (γ × ℕ) × ℕ =>
-        litFactorNat (p u.1.1) ((binaryWord (k u.1.1) u.1.2).getD u.2 false)
-          ((r u.1.1).getD u.2 0))
-      (encProd (encProd encIn encUnary) encUnary) encNat :=
-    computableInPolyTime_litFactorNat (hp.comp ((fst _ _).comp (fst _ _)))
-      (bitsGetDWithInput (hw.comp (fst _ _)) (snd _ _) false)
-      (listGetDWithInput (hr.comp ((fst _ _).comp (fst _ _))) (snd _ _) 0)
-  have hbasis : ComputableInPolyTime
-      (fun q : γ × ℕ =>
-        ((List.range (k q.1)).map fun j =>
-          litFactorNat (p q.1) ((binaryWord (k q.1) q.2).getD j false) ((r q.1).getD j 0)).prod %
-            p q.1)
-      (encProd encIn encUnary) encNat :=
-    binary_mod' (binary_prod.comp (mapWith hlit id' hrngK)) (hp.comp (fst _ _))
+  have hw := binaryWord_polyTime (hk.comp (fst encIn encUnary))
+    (unary_to_binary.comp (snd encIn encUnary))
+  have hbasis := computableInPolyTime_evalIndicatorMod (hp.comp (fst encIn encUnary)) hw
+    (hr.comp (fst encIn encUnary))
   have hterm : ComputableInPolyTime
       (fun q : γ × ℕ =>
         if decide (q.2.bits.length ≤ k q.1) then
-          (((vals q.1).getD q.2 0 % p q.1) *
-            (((List.range (k q.1)).map fun j =>
-              litFactorNat (p q.1) ((binaryWord (k q.1) q.2).getD j false)
-                ((r q.1).getD j 0)).prod % p q.1)) % p q.1
+          (((vals q.1).getD q.2 0 % p q.1) * evalIndicatorMod (p q.1)
+            (binaryWord (k q.1) q.2) (r q.1)) % p q.1
         else 0)
       (encProd encIn encUnary) encNat :=
     ite_decide hcond

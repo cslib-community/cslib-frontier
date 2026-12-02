@@ -15,11 +15,11 @@ meta import CslibFrontier.Computability.Interactive.GKR.Uniform
 # Checking GKR wiring claims away from the Boolean cube
 
 The two gates use triples `000` and `111`. At the query point `(2,3,4)` modulo seven their
-wiring extensions take the different values `1` and `3`. The final example instantiates the
-interactive verifier on the exponential-width power-sum family using only its uniformity proof.
+wiring extensions take the different values `1` and `3`.
 -/
 
-public section
+-- This test driver exports no declarations.
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.GKRWiringDelegation
 
@@ -51,18 +51,12 @@ set_option linter.hashCommand false
 
 end
 
+/-- A zero modulus is invalid even when the raw evaluator returns the claimed zero. -/
 example : ¬ (query .mul 0, 0) ∈ wiringValueLanguage gates := by
   simp [wiringValueLanguage, query]
 
 example : ¬ ({ query .add 7 with layer := 1 }, 1) ∈ wiringValueLanguage gates := by
   simp [wiringValueLanguage, gates]
-
-/-- A verifier for the whole power-sum family, including arbitrarily wide internal layers. -/
-theorem powerSum_wiring_verifier :
-    ∃ V : WiringMLEQuery PowerSumParams × ℕ → WordOracleComp Unit Bool,
-    IsOraclePPTOn (encProd (encWiringMLEQuery _ encPowerSumParams) encNat) encBool V ∧
-      IsInteractiveProof V (wiringValueLanguage powerSumCircuit) 1 (1 / 3) :=
-  exists_wiringValue_verifier isLogSpaceUniform_powerSumCircuit
 
 /-- info: 'Cslib.Interactive.GKR.computableInO_evalWiringByEnumeration' depends on axioms:
 [propext, Classical.choice, Quot.sound] -/

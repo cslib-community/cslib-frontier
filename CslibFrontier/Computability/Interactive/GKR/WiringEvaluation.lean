@@ -10,11 +10,10 @@ module
 public import CslibFrontier.Computability.Interactive.GKR.Uniform
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.Accumulate
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListProd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
+import CslibFrontier.Foundations.Data.BitString.WeightedEnumeration
 import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
@@ -34,16 +33,6 @@ namespace Cslib.Interactive.GKR
 open MvPolynomial Cslib.BitString Cslib.Complexity Cslib.Complexity.CountingSimulation
 open Turing.MultiTapeTM
 
-private def basisMod (p : ℕ) (a : List Bool) (z : List ℕ) : ℕ :=
-  ((List.range a.length).map fun j => litFactorNat p (a.getD j false) (z.getD j 0)).prod % p
-
-private theorem natCast_basisMod {p k : ℕ} [NeZero p] (a : Fin k → Bool) (z : List ℕ) :
-    ((basisMod p (List.ofFn a) z : ℕ) : ZMod p) =
-      eval (vecOfList p k z) (indicatorPoly a) := by
-  rw [basisMod, ZMod.natCast_mod, ← List.prod_toFinset _ List.nodup_range, List.toFinset_range,
-    Nat.cast_prod, List.length_ofFn, Finset.prod_range, eval_indicatorPoly_apply]
-  simp [natCast_litFactorNat, WireLit.litFactor, vecOfList, List.getD_eq_getElem?_getD]
-
 private def wiringTerm {I : Type} (wiring : WiringQuery I → Bool)
     (kOut kIn : ℕ) (q : WiringMLEQuery I) (j : ℕ) : ℕ :=
   let n := 2 ^ kIn
@@ -51,7 +40,8 @@ private def wiringTerm {I : Type} (wiring : WiringQuery I → Bool)
   let b := binaryWord kIn (j / n % n)
   let c := binaryWord kIn (j % n)
   if wiring ⟨q.index, q.gate, q.layer, a, b, c⟩ then
-    (basisMod q.modulus a q.z * basisMod q.modulus b q.y * basisMod q.modulus c q.w) %
+    (evalIndicatorMod q.modulus a q.z * evalIndicatorMod q.modulus b q.y *
+      evalIndicatorMod q.modulus c q.w) %
       max q.modulus 1
   else 0
 
@@ -74,22 +64,6 @@ private theorem sum_range_pair {M : Type*} [AddCommMonoid M] (a b : ℕ) (f : �
   let e : Fin (a * b) ≃ Fin a × Fin b := finProdFinEquiv.symm
   exact (e.sum_comp (fun t => f t.1.val t.2.val)).trans (Fintype.sum_prod_type _)
 
-private theorem sum_range_word {M : Type*} [AddCommMonoid M] (k : ℕ) (f : List Bool → M) :
-    (∑ i ∈ Finset.range (2 ^ k), f (binaryWord k i)) = ∑ a : Fin k → Bool, f (List.ofFn a) := by
-  symm
-  refine Finset.sum_bij (fun a _ => binaryValue (List.ofFn a)) (fun a _ => ?_)
-    (fun a _ b _ hab => List.ofFn_injective (binaryValue_injective_of_length_eq (by simp) hab))
-    (fun i hi => ?_) (fun a _ => ?_)
-  · simpa using binaryValue_lt_two_pow (List.ofFn a)
-  · obtain ⟨a, ha⟩ := exists_binaryValue_eq (Finset.mem_range.mp hi)
-    exact ⟨a, Finset.mem_univ _, ha⟩
-  · congr 1
-    apply binaryValue_injective_of_length_eq
-    · have h := binaryValue_lt_two_pow (List.ofFn a)
-      simp only [List.length_ofFn] at h
-      simp [length_binaryWord h]
-    · simp
-
 /-- On a valid layer the streamed evaluator agrees with the wiring MLE, for every Boolean
 wiring program that recognizes the circuit's edges on these labels. -/
 theorem natCast_evalWiringByEnumeration {I : Type} (C : I → LayeredCircuit)
@@ -109,7 +83,8 @@ theorem natCast_evalWiringByEnumeration {I : Type} (C : I → LayeredCircuit)
   let m := 2 ^ L.width (q.layer + 1)
   let term (a b c : List Bool) : ℕ :=
     if wiring ⟨q.index, q.gate, q.layer, a, b, c⟩ then
-      (basisMod q.modulus a q.z * basisMod q.modulus b q.y * basisMod q.modulus c q.w) %
+      (evalIndicatorMod q.modulus a q.z * evalIndicatorMod q.modulus b q.y *
+        evalIndicatorMod q.modulus c q.w) %
         max q.modulus 1 else 0
   have hm : max q.modulus 1 = q.modulus := max_eq_left (Nat.pos_of_ne_zero (NeZero.ne _))
   rw [evalWiringByEnumeration, modSum_eq_sum_mod, hm, ZMod.natCast_mod, Nat.cast_sum]
@@ -121,20 +96,20 @@ theorem natCast_evalWiringByEnumeration {I : Type} (C : I → LayeredCircuit)
   rw [sum_range_pair m n (fun a b => ∑ c ∈ Finset.range n,
     (term (binaryWord (L.width (q.layer + 1)) a) (binaryWord (L.width q.layer) b)
       (binaryWord (L.width q.layer) c) : ZMod q.modulus))]
-  rw [sum_range_word _ (fun a => ∑ b ∈ Finset.range n, ∑ c ∈ Finset.range n,
+  rw [sum_binaryWord _ (fun a => ∑ b ∈ Finset.range n, ∑ c ∈ Finset.range n,
     (term a (binaryWord (L.width q.layer) b)
       (binaryWord (L.width q.layer) c) : ZMod q.modulus))]
   rw [L.eval_multilinearExtension_wiringPred]
   refine Finset.sum_congr rfl fun a _ => ?_
-  rw [sum_range_word _ (fun b => ∑ c ∈ Finset.range n,
+  rw [sum_binaryWord _ (fun b => ∑ c ∈ Finset.range n,
     (term (List.ofFn a) b (binaryWord (L.width q.layer) c) : ZMod q.modulus))]
   conv_lhs =>
     arg 2
     ext b
-    rw [sum_range_word _ (fun c => (term (List.ofFn a) (List.ofFn b) c : ZMod q.modulus))]
+    rw [sum_binaryWord _ (fun c => (term (List.ofFn a) (List.ofFn b) c : ZMod q.modulus))]
   simp only [term, hw, LayeredCircuit.isWiring, decide_eq_true_eq, hm, apply_ite
     (Nat.cast : ℕ → ZMod q.modulus), Nat.cast_zero, ZMod.natCast_mod, Nat.cast_mul,
-    natCast_basisMod]
+    natCast_evalIndicatorMod]
   by_cases hg : L.gate q.layer a = q.gate
   · simp [L, hg, ite_and, Finset.sum_ite_irrel]
   · simp [L, hg]
@@ -149,16 +124,6 @@ theorem evalWiringByEnumeration_lt {I : Type} (C : I → LayeredCircuit)
 section Runtime
 
 open Cslib.GenericRAM ComputableInPolyTime
-
-private theorem basisMod_pt {α : Type} {enc : α ↪ List Bool}
-    {p : α → ℕ} {a : α → List Bool} {z : α → List ℕ}
-    (hp : ComputableInPolyTime p enc encNat) (ha : ComputableInPolyTime a enc encBits)
-    (hz : ComputableInPolyTime z enc encNatList) :
-    ComputableInPolyTime (fun x => basisMod (p x) (a x) (z x)) enc encNat := by
-  have hlit := computableInPolyTime_litFactorNat (hp.comp (fst enc encUnary))
-    (bitsGetDWithInput (ha.comp (fst enc encUnary)) (snd enc encUnary) false)
-    (listGetDWithInput (hz.comp (fst enc encUnary)) (snd enc encUnary) 0)
-  exact binary_mod' (binary_prod.comp (mapWith hlit id' (range.comp (length_bits.comp ha)))) hp
 
 variable {I : Type} {encI : I ↪ List Bool} {C : I → LayeredCircuit}
 variable {wiring : WiringQuery I → Bool}
@@ -184,9 +149,11 @@ private theorem wiringTerm_pt
   have hwire := hw.comp (encWiringQuery_mk_polyTime I encI hidx
     (encWiringMLEQuery_gate_polyTime I encI hq) hi ha hb hc)
   exact ite' hwire (binary_mod' (binary_mul'
-    (binary_mul' (basisMod_pt hp ha (encWiringMLEQuery_z_polyTime I encI hq))
-      (basisMod_pt hp hb (encWiringMLEQuery_y_polyTime I encI hq)))
-    (basisMod_pt hp hc (encWiringMLEQuery_w_polyTime I encI hq))) (binary_max' hp (const 1)))
+    (binary_mul'
+      (computableInPolyTime_evalIndicatorMod hp ha (encWiringMLEQuery_z_polyTime I encI hq))
+      (computableInPolyTime_evalIndicatorMod hp hb (encWiringMLEQuery_y_polyTime I encI hq)))
+    (computableInPolyTime_evalIndicatorMod hp hc (encWiringMLEQuery_w_polyTime I encI hq)))
+    (binary_max' hp (const 1)))
     (const 0)
 
 private theorem wiringTripleCount_pt (hu : LayeredCircuit.IsLogSpaceUniform encI C) :
