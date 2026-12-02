@@ -48,9 +48,8 @@ numbers at one frequency).
   (`TwoPort.satisfiesABCD_mul_iff`). Loading is included: the second stage's input is whatever
   current it draws, not an open circuit.
 
-`SatisfiesABCD` and `cascade` have the definitions of the scattering-parameter file proposed in
-cslib-community/cslib-frontier#10363, which states the impedance and transmission relations
-point-wise for the same reason (this file was not on `main`); that file can import these.
+`SatisfiesABCD`, `cascade` and the product theorem are shared with the scattering parameters of
+`CslibFrontier.Languages.Electrical.Scattering`, which imports this file for them.
 
 ## Main definitions
 
@@ -178,12 +177,12 @@ def SatisfiesHybrid (H : Matrix (Fin 2) (Fin 2) K) (V I : Fin 2 → K) : Prop :=
 /-- The port voltages `V` and currents `I` of a two-port (currents into the ports) **satisfy the
 transmission matrix** `M = [[A, B], [C, D]]`: `(V₁, I₁) = M (V₂, -I₂)`, with the current at port 2
 taken outward. -/
-def SatisfiesABCD (M : Matrix (Fin 2) (Fin 2) K) (V I : Fin 2 → K) : Prop :=
+@[expose] def SatisfiesABCD (M : Matrix (Fin 2) (Fin 2) K) (V I : Fin 2 → K) : Prop :=
   ![V 0, I 0] = M *ᵥ ![V 1, -I 1]
 
 /-- The **cascade** of two two-port behaviours: port 2 of `P` is joined to port 1 of `Q`, at a
 common voltage `v`, with the current `i` into `P`'s port 2 leaving through `Q`'s port 1. -/
-def cascade (P Q : (Fin 2 → K) → (Fin 2 → K) → Prop) (V I : Fin 2 → K) : Prop :=
+@[expose] def cascade (P Q : (Fin 2 → K) → (Fin 2 → K) → Prop) (V I : Fin 2 → K) : Prop :=
   ∃ v i : K, P ![V 0, v] ![I 0, i] ∧ Q ![v, V 1] ![-i, I 1]
 
 /-- The transmission matrix of an impedance matrix, defined when `Z₂₁ ≠ 0`:
