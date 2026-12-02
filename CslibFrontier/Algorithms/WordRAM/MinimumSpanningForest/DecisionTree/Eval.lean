@@ -413,10 +413,6 @@ word_enc_structure encDTScratchQuery : DTScratchQuery where
 /-- Registered `WordEncoding` instance for `DTScratchQuery`. -/
 instance : WordEncoding DTScratchQuery := ⟨6, encDTScratchQuery⟩
 
-private theorem fits_at {k w v : ℕ} {enc : Fin k → ℕ}
-    (i : Fin k) (hw : ∀ j, Fits w (enc j)) (hv : enc i = v := by rfl) : Fits w v :=
-  hv ▸ hw i
-
 private def copy4 (p : ℕ × ℕ) : Memory.Prog Unit :=
   Memory.copy (Prod.fst p) (Prod.snd p) 4
 
@@ -604,7 +600,7 @@ private theorem realizes_evalDTSetupWithSlotMap : Realizes .exact
   all_goals
     obtain ⟨h16, hnv, hmul, htb, hs1, hlt1, hlt2, hit⟩ := h
     have hfront := hmem.frontier_fits
-    have hw_sm : Fits w d.slotMap := fits_at 4 hwords
+    have hw_sm : Fits w d.slotMap := hwords 4
     first
     | fits
     | exact iterationSafe_imp hit (fun _ => rfl) (fun _ _ hs => hs)
@@ -649,12 +645,12 @@ private theorem realizes_evalDTRunTree : Realizes .exact
   all_goals
     obtain ⟨h16, hp, hle, hlt, hint, ham, hla, hd1, hl, hf, hw, he⟩ := h
     have hfront := hmem.frontier_fits
-    have hw_ep : Fits w d.setup.entryPtr := fits_at 0 hwords
-    have hw_ec : Fits w d.setup.edgeCount := fits_at 1 hwords
-    have hw_os : Fits w d.setup.origSlot := fits_at 2 hwords
-    have hw_sm : Fits w d.setup.slotMap := fits_at 3 hwords
-    have hw_eb : Fits w d.edgeBase := fits_at 4 hwords
-    have hw_ob : Fits w d.outBase := fits_at 5 hwords
+    have hw_ep : Fits w d.setup.entryPtr := hwords 0
+    have hw_ec : Fits w d.setup.edgeCount := hwords 1
+    have hw_os : Fits w d.setup.origSlot := hwords 2
+    have hw_sm : Fits w d.setup.slotMap := hwords 3
+    have hw_eb : Fits w d.edgeBase := hwords 4
+    have hw_ob : Fits w d.outBase := hwords 5
     first
     | exact hle
     | (rw [Nat.shiftLeft_eq, one_mul]; exact Nat.one_le_two_pow)
@@ -697,12 +693,12 @@ theorem realizes_evalDecisionTreeWithSlotMapProg : Realizes .exact
   realize [realizes_copy4, realizes_evalDTSetupWithSlotMap, realizes_evalDTRunTree]
   all_goals
     obtain ⟨h16, h1, h2⟩ := h
-    have hw_tb : Fits w d.tableBase := fits_at 0 hwords
-    have hw_nv : Fits w d.numVerts := fits_at 1 hwords
-    have hw_ne : Fits w d.numEdges := fits_at 2 hwords
-    have hw_eb : Fits w d.edgeBase := fits_at 3 hwords
-    have hw_ob : Fits w d.outBase := fits_at 4 hwords
-    have hw_sm : Fits w d.slotMap := fits_at 5 hwords
+    have hw_tb : Fits w d.tableBase := hwords 0
+    have hw_nv : Fits w d.numVerts := hwords 1
+    have hw_ne : Fits w d.numEdges := hwords 2
+    have hw_eb : Fits w d.edgeBase := hwords 3
+    have hw_ob : Fits w d.outBase := hwords 4
+    have hw_sm : Fits w d.slotMap := hwords 5
     first
     | exact (h1 ‹_›).1
     | exact (h1 ‹_›).2
@@ -749,11 +745,11 @@ theorem realizes_evalDecisionTreeProg : Realizes .exact
   all_goals
     obtain ⟨h16, h1, h2⟩ := h
     have hfront := hmem.frontier_fits
-    have hw_tb : Fits w d.tableBase := fits_at 0 hwords
-    have hw_nv : Fits w d.numVerts := fits_at 1 hwords
-    have hw_ne : Fits w d.numEdges := fits_at 2 hwords
-    have hw_eb : Fits w d.edgeBase := fits_at 3 hwords
-    have hw_ob : Fits w d.outBase := fits_at 4 hwords
+    have hw_tb : Fits w d.tableBase := hwords 0
+    have hw_nv : Fits w d.numVerts := hwords 1
+    have hw_ne : Fits w d.numEdges := hwords 2
+    have hw_eb : Fits w d.edgeBase := hwords 3
+    have hw_ob : Fits w d.outBase := hwords 4
     first
     | exact (h1 ‹_›).1
     | exact (h1 ‹_›).2
@@ -776,22 +772,21 @@ private theorem copy4_edge_spec {w v : ℕ} {C : List (IndexedEdge v)} {s : Memo
       fun _ s' =>
         s'.frontier = s.frontier ∧ Memory.WellFormed w s' ∧
         HoldsIndexedEdges dst [C[srcIdx]] s'.mem := by
-  refine Memory.FramedTriple.copy hdisj hsrc hdst (fun _ _ => hwf.mem_fits _)
-    ⟨rfl, ⟨hwf.frontier_fits, fun a => by
-      dsimp only
-      by_cases ha : dst ≤ a ∧ a < dst + 4
-      · rw [show a = dst + (a - dst) by omega, ArrayCopy.copyPrefix_read (by omega)]
-        exact hwf.mem_fits _
-      · rw [ArrayCopy.copyPrefix_outside ha]; exact hwf.mem_fits _⟩,
-     fun i hi => by
-      have hi0 : i = 0 := by simpa using hi
-      subst hi0
-      obtain ⟨hu, hv, hw, hid⟩ := hin srcIdx hsrc_lt
-      have hrd : ∀ q < 4, ArrayCopy.copyPrefix s.mem (edgeBase + 4 * srcIdx) dst 4 (dst + q) =
-          s.mem (edgeBase + 4 * srcIdx + q) := fun _ hq => ArrayCopy.copyPrefix_read hq
-      have h0 := hrd 0 (by decide); simp only [Nat.add_zero] at h0
-      exact ⟨by simpa [h0] using hu, by simpa [hrd 1 (by decide)] using hv,
-        by simpa [hrd 2 (by decide)] using hw, by simpa [hrd 3 (by decide)] using hid⟩⟩
+  have hcopy : Memory.FramedTriple w s (copy4 (edgeBase + 4 * srcIdx, dst)) 8
+      (Set.Ico dst (dst + 4))
+      fun _ s' => s' = ⟨ArrayCopy.copyPrefix s.mem (edgeBase + 4 * srcIdx) dst 4, s.frontier⟩ :=
+    Memory.FramedTriple.copy hdisj hsrc hdst (fun _ _ => hwf.mem_fits _) rfl
+  refine (hcopy.wellFormed hwf).mono le_rfl fun _ s' ⟨hs', hwf'⟩ => ?_
+  subst hs'
+  refine ⟨rfl, hwf', fun i hi => ?_⟩
+  have hi0 : i = 0 := by simpa using hi
+  subst hi0
+  obtain ⟨hu, hv, hw, hid⟩ := hin srcIdx hsrc_lt
+  have hrd : ∀ q < 4, ArrayCopy.copyPrefix s.mem (edgeBase + 4 * srcIdx) dst 4 (dst + q) =
+      s.mem (edgeBase + 4 * srcIdx + q) := fun _ hq => ArrayCopy.copyPrefix_read hq
+  have h0 := hrd 0 (by decide); simp only [Nat.add_zero] at h0
+  exact ⟨by simpa [h0] using hu, by simpa [hrd 1 (by decide)] using hv,
+    by simpa [hrd 2 (by decide)] using hw, by simpa [hrd 3 (by decide)] using hid⟩
 
 private theorem walkCompleteTree_bounds {e dInit intBase leafBase : ℕ} {mem : ℕ → ℕ}
     (cmp : Fin e → Fin e → Bool) :
