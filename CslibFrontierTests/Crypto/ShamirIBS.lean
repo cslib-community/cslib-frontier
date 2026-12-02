@@ -8,13 +8,14 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Crypto.Protocols.ShamirIBS
+import Mathlib.Data.ZMod.Basic
 
 /-!
 # Tests for Shamir Identity-Based Signatures
 
 Concrete executable checks over `(ZMod 35)ˣ` (`N = 35 = 5 * 7`, `φ(35) = 24`, `e = d = 5`),
-two-fork secret-key extraction, uniformity hypothesis non-vacuity, and negative boundary
-witnesses for `Cslib.Crypto.Protocols.ShamirIBS`:
+two-fork secret-key extraction, and negative boundary witnesses for
+`Cslib.Crypto.Protocols.ShamirIBS`:
 
 1. **Signing, verification, and two-fork extraction over `(ZMod 35)ˣ`:**
    valid `(idVal2, idVal2 ^ 5)` signing (`m = 4`), distinct-message two-fork extraction from
@@ -25,8 +26,6 @@ witnesses for `Cslib.Crypto.Protocols.ShamirIBS`:
    response, degenerate `idVal = 1` forgery (`⟨1, 1⟩`), non-coprime `e = 2` (`¬ Nat.Coprime 2 24`)
    commitment collision and non-unique responses (`⟨1, 1⟩` and `⟨1, -1⟩`), and repeated-exponent
    `c₁ = c₂` extraction failure (`m₁ = 1, m₂ = 8`).
-3. **Uniformity hypothesis non-vacuity:** `Nat.Coprime 5 (Fintype.card (ZMod 35)ˣ)` and
-   `Fintype.card (ZMod 35)ˣ = 24` for `map_sign_t_uniform`.
 -/
 
 namespace CslibFrontierTests.Crypto.ShamirIBS
@@ -121,11 +120,6 @@ theorem negative_boundaries_zmod35 :
     decide
   exact ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
     by decide, by decide, by decide, hfail⟩
-
-/-- Non-vacuity witness for `map_sign_t_uniform` on `(ZMod 35)ˣ` with `e = 5`. -/
-example : Nat.Coprime 5 (Fintype.card (ZMod 35)ˣ) ∧ Fintype.card (ZMod 35)ˣ = 24 := by
-  rw [ZMod.card_units_eq_totient]
-  decide
 
 end
 

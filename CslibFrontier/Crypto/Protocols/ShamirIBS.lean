@@ -8,15 +8,17 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Cslib.Probability.PMF
+public import Mathlib.Data.Nat.Totient
+public import Mathlib.Data.ZMod.Defs
 import CslibFrontier.Foundations.Algebra.Group.ZPowCoprime
+import Mathlib.GroupTheory.OrderOfElement
 
 /-!
-# Shamir Identity-Based Signatures: Algebraic and Exact-PMF Core
+# Shamir Identity-Based Signatures: Fixed-Group Algebraic Core
 
 This module formalizes the fixed-group and fixed-modulus algebraic core of Shamir's RSA-based
-identity-based signature scheme (`ShamirIBS`) over an arbitrary commutative monoid/group `G` and
-concretely over `(ZMod N)ˣ`, together with exact marginal commitment uniformity in `PMF`.
+identity-based signature scheme (`ShamirIBS`) over an arbitrary commutative group `G` and
+concretely over `(ZMod N)ˣ`.
 
 Given public RSA exponent `e`, identity `id` mapped to group element `idVal : G`, and secret
 user key `sk : G` satisfying `sk ^ e = idVal` (over `(ZMod N)ˣ`, `sk = idVal ^ d` for
@@ -38,7 +40,7 @@ user key `sk : G` satisfying `sk ^ e = idVal` (over `(ZMod N)ˣ`, `sk = idVal ^ 
 
 * `Cslib.Crypto.Protocols.ShamirIBS.verify_sign`,
   `Cslib.Crypto.Protocols.ShamirIBS.verify_sign_zmodUnits`:
-  verification completeness over `[CommMonoid G]` when `sk ^ e = idVal`, and over `(ZMod N)ˣ`
+  verification completeness over `[CommGroup G]` when `sk ^ e = idVal`, and over `(ZMod N)ˣ`
   when `e * d ≡ 1 [MOD N.totient]`.
 * `Cslib.Crypto.Protocols.ShamirIBS.extractKey_pow_e`: two-fork extraction from
   `s₁ ^ e = idVal * t ^ c₁` and `s₂ ^ e = idVal * t ^ c₂` with
@@ -46,24 +48,23 @@ user key `sk : G` satisfying `sk ^ e = idVal` (over `(ZMod N)ˣ`, `sk = idVal ^ 
 * `Cslib.Crypto.Protocols.ShamirIBS.eq_sign_of_verify_of_coprime`:
   when `Nat.Coprime e (Nat.card G)`, any valid signature with `sig.t = r ^ e` is uniquely
   determined as `sign H e id sk m r`.
-* `Cslib.Crypto.Protocols.ShamirIBS.map_sign_t_uniform`: for uniform `r : G`, the commitment
-  `(sign ... r).t = r ^ e` is exact `PMF.uniformOfFintype G` whenever
-  `Nat.Coprime e (Fintype.card G)`.
 
 ## Scope
 
-* Only the fixed-group / fixed-modulus algebraic identities and exact single-component marginal
-  uniformity of the commitment `t = r ^ e` over uniform `r : G` are modeled here; joint
-  signature simulation, random-oracle EUF-ID-CMA reductions, RSA inversion hardness, and
-  polynomial-time key generation are out of scope.
+* Only the fixed-group / fixed-modulus algebraic identities above are modeled here; commitment
+  uniformity, joint signature simulation, random-oracle EUF-ID-CMA reductions, RSA inversion
+  hardness, and polynomial-time key generation are out of scope.
+* Non-units of `ZMod N` (including `0`, where `⟨0, 0⟩` would satisfy the raw verification
+  equation in a `CommMonoidWithZero`) are outside this `[CommGroup G]` / `(ZMod N)ˣ` model.
+* Shamir (CRYPTO 1984) hashes `(t, m)` with identity `i` represented directly as a group element,
+  whereas `H : ID → G → M → ℕ` additionally accepts `id` (recovering `(t, m)` when `H` ignores
+  `id`) and `idVal : G` is supplied separately rather than via a bundled map `ID → G`.
 * Unlike interactive Guillou–Quisquater identification (cf.
-  `Cslib.Crypto.Protocols.SigmaProtocol.GuillouQuisquater`), which places the challenge on the
-  public key (`y ^ v = a * x ^ c`, directly extracting the witness `w` with `x = w ^ v`),
-  Shamir IBS places the challenge on the commitment (`s ^ e = idVal * t ^ c` with `t = r ^ e`),
-  so two-fork extraction extracts a nonce root `r` via Shamir's trick and recovers
-  `sk = s₁ * (r ^ c₁)⁻¹`.
-* `map_sign_t_uniform` establishes marginal uniformity of `sig.t` alone (not joint `(t, s)`
-  uniformity or zero-knowledge simulation without the secret key).
+  `Cslib.Crypto.Protocols.SigmaProtocol.guillouQuisquater` in
+  `CslibFrontier.Crypto.Protocols.SigmaProtocol.GuillouQuisquater`), which verifies
+  `z ^ e = t * y ^ ι c` for public key `y = x ^ e` and directly extracts the witness `x`, Shamir
+  IBS places the challenge on the commitment (`s ^ e = idVal * t ^ c` with `t = r ^ e`), so
+  two-fork extraction recovers a nonce root `r` via Shamir's trick and `sk = s₁ * (r ^ c₁)⁻¹`.
 
 ## References
 
@@ -73,8 +74,6 @@ user key `sk : G` satisfying `sk ^ e = idVal` (over `(ZMod N)ˣ`, `sk = idVal ^ 
 public section
 
 namespace Cslib.Crypto.Protocols.ShamirIBS
-
-open Cslib.Probability
 
 section GroupCore
 
@@ -89,24 +88,24 @@ instance {G : Type*} [DecidableEq G] : DecidableEq (Signature G) := fun a b =>
   decidable_of_iff (a.t = b.t ∧ a.s = b.s) Signature.ext_iff.symm
 
 /-- Shamir IBS signing algorithm: `⟨r ^ e, sk * r ^ H id (r ^ e) m⟩`. -/
-@[expose] def sign {ID G M : Type*} [CommMonoid G] (H : ID → G → M → ℕ) (e : ℕ) (id : ID)
+@[expose] def sign {ID G M : Type*} [CommGroup G] (H : ID → G → M → ℕ) (e : ℕ) (id : ID)
     (sk : G) (m : M) (r : G) : Signature G :=
   ⟨r ^ e, sk * r ^ H id (r ^ e) m⟩
 
 /-- Shamir IBS verification equation: `sig.s ^ e = idVal * sig.t ^ H id sig.t m`. -/
-@[expose] def Verify {ID G M : Type*} [CommMonoid G] (H : ID → G → M → ℕ) (e : ℕ) (id : ID)
+@[expose] def Verify {ID G M : Type*} [CommGroup G] (H : ID → G → M → ℕ) (e : ℕ) (id : ID)
     (idVal : G) (m : M) (sig : Signature G) : Prop :=
   sig.s ^ e = idVal * sig.t ^ H id sig.t m
 
 /-- Computable `Decidable` instance for `Verify`. -/
-instance instDecidableVerify {ID G M : Type*} [CommMonoid G] [DecidableEq G]
+instance instDecidableVerify {ID G M : Type*} [CommGroup G] [DecidableEq G]
     (H : ID → G → M → ℕ) (e : ℕ) (id : ID) (idVal : G) (m : M) (sig : Signature G) :
     Decidable (Verify H e id idVal m sig) :=
   inferInstanceAs (Decidable (sig.s ^ e = idVal * sig.t ^ H id sig.t m))
 
-/-- Completeness over any commutative monoid `G`: any secret key `sk` with `sk ^ e = idVal`
+/-- Completeness over any commutative group `G`: any secret key `sk` with `sk ^ e = idVal`
 produces signatures satisfying `Verify`. -/
-theorem verify_sign {ID G M : Type*} [CommMonoid G] (H : ID → G → M → ℕ) (e : ℕ) (id : ID)
+theorem verify_sign {ID G M : Type*} [CommGroup G] (H : ID → G → M → ℕ) (e : ℕ) (id : ID)
     {sk idVal : G} (hsk : sk ^ e = idVal) (m : M) (r : G) :
     Verify H e id idVal m (sign H e id sk m r) := by
   rw [Verify, sign, mul_pow, ← pow_mul, ← pow_mul, Nat.mul_comm (H id (r ^ e) m) e, pow_mul, hsk]
@@ -124,10 +123,7 @@ theorem verify_sign_zmodUnits {ID M : Type*} {N e d : ℕ} (hed : e * d ≡ 1 [M
   · have : NeZero N := ⟨hN⟩
     have htot : idVal ^ N.totient = 1 := by
       simpa only [ZMod.card_units_eq_totient] using pow_card_eq_one (x := idVal)
-    have hde : (d * e) % N.totient = 1 % N.totient := by
-      rw [Nat.mul_comm]
-      exact hed
-    rw [← pow_mul, pow_eq_pow_mod (d * e) htot, hde, ← pow_eq_pow_mod 1 htot, pow_one]
+    rw [← pow_mul, pow_eq_pow_of_modEq (Nat.mul_comm d e ▸ hed) htot, pow_one]
 
 /-- Two-fork algebraic key extractor using Bézout coefficients for `(e, c₁ - c₂)`: extracts a
 candidate `e`-th root of `idVal` from two signatures sharing commitment `t` with distinct
@@ -170,15 +166,6 @@ theorem eq_sign_of_verify_of_coprime {ID G M : Type*} [CommGroup G]
     change sig.s ^ e = (sign H e id sk m r).s ^ e
     rw [hver, ht]
     exact (verify_sign H e id hsk m r).symm
-
-/-- Exact finite-`PMF` marginal commitment uniformity: for uniform `r : G`, `(sign ... r).t` is
-uniform on `G` whenever `Nat.Coprime e (Fintype.card G)`. -/
-theorem map_sign_t_uniform {ID G M : Type*} [CommGroup G] [Fintype G] (H : ID → G → M → ℕ)
-    {e : ℕ} (hcop : Nat.Coprime e (Fintype.card G)) (id : ID) (sk : G) (m : M) :
-    (PMF.uniformOfFintype G).map (fun r => (sign H e id sk m r).t) = PMF.uniformOfFintype G := by
-  rw [← Nat.card_eq_fintype_card] at hcop
-  convert PMF.uniformOfFintype_map_equiv (powCoprime hcop.symm)
-  rfl
 
 end GroupCore
 
