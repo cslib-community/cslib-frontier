@@ -62,31 +62,15 @@ namespace Cslib.RealRoot
 open Polynomial Matrix
 open scoped BigOperators
 
-/-! ### Part 1: Rational numerator/denominator, integer determinant, and Cramer bounds -/
+/-! ### Part 1: Rational height, integer determinant, and Cramer bounds -/
 
-private theorem rat_num_den_le_of_eq_div {q : ℚ} {a b : ℤ} (hb : b ≠ 0)
-    (heq : q = (a : ℚ) / (b : ℚ)) :
-    Int.natAbs q.num ≤ Int.natAbs a ∧ q.den ≤ Int.natAbs b := by
-  rw [heq, ← Rat.divInt_eq_div]
-  exact ⟨Rat.natAbs_num_divInt_le a b hb, Rat.den_divInt_le a b hb⟩
-
-private theorem rat_mul_div_num_den_le {q u v : ℚ} {K M : ℕ} (hv : v ≠ 0)
-    (hq : Int.natAbs q.num ≤ K ∧ q.den ≤ K)
-    (hu : Int.natAbs u.num ≤ M ∧ u.den ≤ M)
-    (hvB : Int.natAbs v.num ≤ M ∧ v.den ≤ M) :
-    Int.natAbs (q * (u / v)).num ≤ K * M ^ 2 ∧ (q * (u / v)).den ≤ K * M ^ 2 := by
-  have hv_num : v.num ≠ 0 := Rat.num_ne_zero.mpr hv
-  have hd : (q.den * u.den * v.num : ℤ) ≠ 0 := by positivity
-  have heq : q * (u / v) =
-      ((q.num * u.num * v.den : ℤ) : ℚ) / ((q.den * u.den * v.num : ℤ) : ℚ) := by
-    conv_lhs => rw [← Rat.num_div_den q, ← Rat.num_div_den u, ← Rat.num_div_den v]
-    have := q.den_nz; have := u.den_nz; have := v.den_nz
-    push_cast
-    field_simp
-  obtain ⟨hn, hd'⟩ := rat_num_den_le_of_eq_div hd heq
-  simp only [Int.natAbs_mul, Int.natAbs_natCast, sq, ← mul_assoc] at hn hd' ⊢
-  exact ⟨hn.trans (Nat.mul_le_mul (Nat.mul_le_mul hq.1 hu.1) hvB.2),
-    hd'.trans (Nat.mul_le_mul (Nat.mul_le_mul hq.2 hu.2) hvB.1)⟩
+/-- Coefficients of an integer polynomial with entries bounded by `H ≥ 1` have height `≤ H`
+over `ℚ`. -/
+private theorem height_coeff_map_le {F : ℤ[X]} {H : ℕ} (hF : ∀ m, Int.natAbs (F.coeff m) ≤ H)
+    (hH : 1 ≤ H) (m : ℕ) : ((F.map (algebraMap ℤ ℚ)).coeff m).height ≤ H := by
+  rw [coeff_map, eq_intCast]
+  exact max_le (by simpa only [Rat.num_intCast] using hF m)
+    (by simpa only [Rat.den_intCast] using hH)
 
 private theorem int_det_natAbs_le {ι : Type*} [Fintype ι] [DecidableEq ι] {H : ℕ}
     (K : Matrix ι ι ℤ) (hK : ∀ i j, Int.natAbs (K i j) ≤ H) :
@@ -440,12 +424,8 @@ private theorem normalized_bezoutSturm_cramer {F₀ F₁ : ℤ[X]} {H : ℕ} (hH
     let ci := ti.1.leadingCoeff
     let n := FQ₀.natDegree + 1
     let M := (2 * n * H) ^ (2 * n)
-    let vTildeLc := ti.2.2.leadingCoeff / ci
-    Int.natAbs vTildeLc.num ≤ M ∧ vTildeLc.den ≤ M ∧
-    ∃ (dDet : ℤ) (EInt : ℤ[X]),
-      dDet ≠ 0 ∧ Int.natAbs dDet ≤ M ∧
-      (∀ r, Int.natAbs (EInt.coeff r) ≤ 2 * n * M * H) ∧
-      (∀ r, (C ci⁻¹ * ti.1).coeff r = (EInt.coeff r : ℚ) / (dDet : ℚ)) := by
+    (ti.2.2.leadingCoeff / ci).height ≤ M ∧
+      ∀ r, ((C ci⁻¹ * ti.1).coeff r).height ≤ 2 * n * M * H := by
   dsimp only
   obtain ⟨hu0, hu_deg, hv0, hv_deg, -⟩ := bezoutSturm_uv_props hd10 hpos i hi2 hik
   obtain ⟨-, hbez, hdet_prev⟩ :=
@@ -561,9 +541,16 @@ private theorem normalized_bezoutSturm_cramer {F₀ F₁ : ℤ[X]} {H : ℕ} (hH
       nums (Sum.inr ⟨d₀ - δ, by omega⟩) / dDet := by
     rw [div_eq_inv_mul, ← coeff_natDegree (p := ti.2.2), hv_deg, ← coeff_C_mul]
     exact hxSol_rep (Sum.inr ⟨d₀ - δ, by omega⟩)
-  obtain ⟨hv_num, hv_den⟩ := rat_num_den_le_of_eq_div hdDet0 hvT
-  refine ⟨hv_num.trans ((hnums_le _).trans hNM), hv_den.trans (hdDet_le.trans hNM),
-    dDet, ∑ j, C (nums j) * B j, hdDet0, hdDet_le.trans hNM, fun r => ?_, fun r => ?_⟩
+  refine ⟨(hvT.trans (Rat.divInt_eq_div _ _).symm) ▸ (Rat.height_divInt_le _ _ hdDet0).trans
+    (max_le ((hnums_le _).trans hNM) (hdDet_le.trans hNM)), fun r => ?_⟩
+  have hrep : (C ti.1.leadingCoeff⁻¹ * ti.1).coeff r =
+      ((∑ j, C (nums j) * B j).coeff r : ℚ) / dDet := by
+    rw [← show _ = C ti.1.leadingCoeff⁻¹ * ti.1 from hxSol, ← hcomb]
+    simp only [hxSol_rep, finsetSum_coeff, coeff_C_mul, Int.cast_sum, Int.cast_mul,
+      Finset.sum_div]
+    exact Finset.sum_congr rfl fun j _ => by rw [eq_intCast]; ring
+  rw [hrep, ← Rat.divInt_eq_div]
+  refine (Rat.height_divInt_le _ _ hdDet0).trans (max_le ?_ ((hdDet_le.trans hNM).trans ?_))
   · simp only [finsetSum_coeff, coeff_C_mul]
     refine (Int.natAbs_sum_le _ _).trans ((Finset.sum_le_card_nsmul _ _ (M * H) fun j _ => ?_).trans
       ?_)
@@ -571,10 +558,8 @@ private theorem normalized_bezoutSturm_cramer {F₀ F₁ : ℤ[X]} {H : ℕ} (hH
       exact Nat.mul_le_mul ((hnums_le j).trans hNM) (hB j r)
     · simp only [Finset.card_univ, Fintype.card_sum, Fintype.card_fin, smul_eq_mul, ← mul_assoc]
       exact Nat.mul_le_mul_right H (Nat.mul_le_mul_right M hN)
-  · rw [← show _ = C ti.1.leadingCoeff⁻¹ * ti.1 from hxSol, ← hcomb]
-    simp only [hxSol_rep, finsetSum_coeff, coeff_C_mul, Int.cast_sum, Int.cast_mul,
-      Finset.sum_div]
-    exact Finset.sum_congr rfl fun j _ => by rw [eq_intCast]; ring
+  · rw [mul_comm _ H, ← mul_assoc]
+    exact Nat.le_mul_of_pos_left M (by positivity)
 
 /-! ### Part 4: Leading-coefficient telescoping and `hasCoeffBitBound_of_mem_sturmSeqList` -/
 
@@ -593,64 +578,86 @@ private theorem bezoutSturm_leadingCoeff_bound {F₀ F₁ : ℤ[X]} {H : ℕ} (h
     let FQ₁ := F₁.map (algebraMap ℤ ℚ)
     let n := FQ₀.natDegree + 1
     let M := (2 * n * H) ^ (2 * n)
-    ∀ i ≤ k,
-      Int.natAbs (bezoutSturm FQ₀ FQ₁ i).1.leadingCoeff.num ≤ H * M ^ i ∧
-      (bezoutSturm FQ₀ FQ₁ i).1.leadingCoeff.den ≤ H * M ^ i := by
+    ∀ i ≤ k, (bezoutSturm FQ₀ FQ₁ i).1.leadingCoeff.height ≤ H * M ^ i := by
   dsimp only
   set FQ₀ := F₀.map (algebraMap ℤ ℚ)
   set FQ₁ := F₁.map (algebraMap ℤ ℚ)
-  set n := FQ₀.natDegree + 1
-  set M := (2 * n * H) ^ (2 * n)
-  have hHM_ge : H ≤ M :=
-    (Nat.le_mul_of_pos_left H (by omega)).trans (Nat.le_self_pow (by omega) (2 * n * H))
-  have hM_ge1 : 1 ≤ M := hH.trans hHM_ge
+  set M := (2 * (FQ₀.natDegree + 1) * H) ^ (2 * (FQ₀.natDegree + 1))
+  have hHM : H ≤ M :=
+    (Nat.le_mul_of_pos_left H (by omega)).trans (Nat.le_self_pow (by omega) _)
   intro i
   induction i using Nat.strong_induction_on with
   | ind i ih =>
     intro hik
     rcases i with _ | _ | j
-    · simp only [bezoutSturm, pow_zero, mul_one, FQ₀, leadingCoeff, coeff_map, eq_intCast,
-        Rat.num_intCast, Rat.den_intCast]
-      exact ⟨hF₀ _, hH⟩
-    · simp only [bezoutSturm, Nat.zero_add, pow_one, FQ₁, leadingCoeff, coeff_map, eq_intCast,
-        Rat.num_intCast, Rat.den_intCast]
-      exact ⟨(hF₁ _).trans (Nat.le_mul_of_pos_right H hM_ge1),
-        hH.trans (Nat.le_mul_of_pos_right H hM_ge1)⟩
-    · have hj_prev := ih j (by omega) (by omega)
-      obtain ⟨_, _, hv_ne, _, hlc_rel⟩ := bezoutSturm_uv_props hd10 hpos (j + 2) (by omega) hik
+    · rw [pow_zero, mul_one]; exact height_coeff_map_le hF₀ hH _
+    · exact (height_coeff_map_le hF₁ hH _).trans
+        (Nat.le_mul_of_pos_right H (Nat.one_le_pow _ _ (hH.trans hHM)))
+    · obtain ⟨_, _, hv_ne, _, hlc_rel⟩ := bezoutSturm_uv_props hd10 hpos (j + 2) (by omega) hik
       set tj := bezoutSturm FQ₀ FQ₁ j
       set tj1 := bezoutSturm FQ₀ FQ₁ (j + 1)
       set tj2 := bezoutSturm FQ₀ FQ₁ (j + 2)
-      have hlc_rel' :
-          tj2.2.2.leadingCoeff * tj1.1.leadingCoeff = tj.1.leadingCoeff * tj1.2.2.leadingCoeff :=
-        hlc_rel
       have hcj1_ne : tj1.1.leadingCoeff ≠ 0 := leadingCoeff_ne_zero.mpr (hpos (j + 1) (by omega))
       have hcj2_ne : tj2.1.leadingCoeff ≠ 0 := leadingCoeff_ne_zero.mpr (hpos (j + 2) hik)
-      let vT1 : ℚ := tj1.2.2.leadingCoeff / tj1.1.leadingCoeff
-      let vT2 : ℚ := tj2.2.2.leadingCoeff / tj2.1.leadingCoeff
-      have hvT2_ne : vT2 ≠ 0 := div_ne_zero (leadingCoeff_ne_zero.mpr hv_ne) hcj2_ne
-      have hratio : tj2.1.leadingCoeff = tj.1.leadingCoeff * (vT1 / vT2) := by
-        dsimp only [vT1, vT2]
+      -- `c_{j+2} = c_j * (Ṽ_{j+1}.leadingCoeff / Ṽ_{j+2}.leadingCoeff)`.
+      have hlc : tj2.2.2.leadingCoeff * tj1.1.leadingCoeff =
+          tj.1.leadingCoeff * tj1.2.2.leadingCoeff := hlc_rel
+      have hratio : tj2.1.leadingCoeff = tj.1.leadingCoeff *
+          (tj1.2.2.leadingCoeff / tj1.1.leadingCoeff /
+            (tj2.2.2.leadingCoeff / tj2.1.leadingCoeff)) := by
         field_simp [hcj1_ne, hcj2_ne, leadingCoeff_ne_zero.mpr hv_ne]
-        linear_combination hlc_rel'
-      obtain ⟨hvT2_num, hvT2_den, _⟩ :=
-        normalized_bezoutSturm_cramer hH hF₀ hF₁ h0 hd10 hpos (by omega : 2 ≤ j + 2) hik
-      have hvT1_bound : Int.natAbs vT1.num ≤ M ∧ vT1.den ≤ M := by
+        linear_combination hlc
+      have hvT1 : (tj1.2.2.leadingCoeff / tj1.1.leadingCoeff).height ≤ M := by
         rcases j with _ | j'
-        · have hv1_eq : vT1 = ((1 : ℤ) : ℚ) / ((F₁.coeff FQ₁.natDegree : ℤ) : ℚ) := by
-            dsimp only [vT1, tj1, bezoutSturm, FQ₁]
-            rw [leadingCoeff_one, leadingCoeff, coeff_map, eq_intCast, Int.cast_one]
-          have hc1_ne : F₁.coeff FQ₁.natDegree ≠ 0 := fun h0' => hcj1_ne <| by
-            dsimp only [tj1, bezoutSturm, FQ₁]; rw [leadingCoeff, coeff_map, h0', map_zero]
-          obtain ⟨hn1, hd1⟩ := rat_num_den_le_of_eq_div hc1_ne hv1_eq
-          exact ⟨hn1.trans hM_ge1, (hd1.trans (hF₁ _)).trans hHM_ge⟩
+        · rw [show tj1.2.2 = 1 from rfl, leadingCoeff_one, one_div, Rat.height_inv hcj1_ne]
+          exact (height_coeff_map_le hF₁ hH _).trans hHM
         · exact (normalized_bezoutSturm_cramer hH hF₀ hF₁ h0 hd10 hpos (by omega : 2 ≤ j' + 2)
-            (by omega)).imp_right And.left
+            (by omega)).1
       rw [hratio]
-      obtain ⟨hn, hd⟩ :=
-        rat_mul_div_num_den_le hvT2_ne hj_prev hvT1_bound ⟨hvT2_num, hvT2_den⟩
-      have hpow_eq : H * M ^ j * M ^ 2 = H * M ^ (j + 2) := by rw [pow_add]; ring
-      exact ⟨hn.trans_eq hpow_eq, hd.trans_eq hpow_eq⟩
+      exact (Rat.height_mul_le _ _).trans <|
+        (Nat.mul_le_mul (ih j (by omega) (by omega))
+          ((Rat.height_div_le _ _).trans (Nat.mul_le_mul hvT1
+            (normalized_bezoutSturm_cramer hH hF₀ hF₁ h0 hd10 hpos
+              (by omega : 2 ≤ j + 2) hik).1))).trans_eq (by ring)
+
+/-- Every coefficient of every remainder `E_k` of the extended Sturm sequence of `(F₀, F₁)` has
+height at most `2 n H² M ^ n`: `E_k = c_k Ẽ_k`, with `c_k` bounded by telescoping and `Ẽ_k` by
+Cramer's rule. -/
+private theorem bezoutSturm_coeff_height_le {F₀ F₁ : ℤ[X]} {H : ℕ} (hH : 1 ≤ H)
+    (hF₀ : ∀ m, Int.natAbs (F₀.coeff m) ≤ H) (hF₁ : ∀ m, Int.natAbs (F₁.coeff m) ≤ H)
+    (h0 : F₀.map (algebraMap ℤ ℚ) ≠ 0) {k : ℕ}
+    (hd10 : 1 ≤ k →
+      (F₁.map (algebraMap ℤ ℚ)).natDegree < (F₀.map (algebraMap ℤ ℚ)).natDegree)
+    (hpos : ∀ r ≤ k, (bezoutSturm (F₀.map (algebraMap ℤ ℚ))
+      (F₁.map (algebraMap ℤ ℚ)) r).1 ≠ 0) (r : ℕ) :
+    let FQ₀ := F₀.map (algebraMap ℤ ℚ)
+    let n := FQ₀.natDegree + 1
+    let M := (2 * n * H) ^ (2 * n)
+    ((bezoutSturm FQ₀ (F₁.map (algebraMap ℤ ℚ)) k).1.coeff r).height ≤
+      2 * n * H ^ 2 * M ^ n := by
+  dsimp only
+  set n := (F₀.map (algebraMap ℤ ℚ)).natDegree + 1 with hn
+  set M := (2 * n * H) ^ (2 * n)
+  have hM : 1 ≤ M := Nat.one_le_pow _ _ (Nat.mul_pos (by omega) hH)
+  have hHK : H ≤ 2 * n * H ^ 2 * M ^ n :=
+    calc H = 1 * H * 1 := by ring
+      _ ≤ 2 * n * H * (H * M ^ n) := Nat.mul_le_mul (Nat.mul_le_mul_right H (by omega))
+          (Nat.mul_pos hH (Nat.one_le_pow _ _ hM))
+      _ = _ := by ring
+  rcases k with _ | _ | j
+  · exact (height_coeff_map_le hF₀ hH r).trans hHK
+  · exact (height_coeff_map_le hF₁ hH r).trans hHK
+  · have hd10 := hd10 (by omega)
+    have hj := bezoutSturm_index_le_natDegree hd10 hpos (j + 2) le_rfl
+    set E := (bezoutSturm (F₀.map (algebraMap ℤ ℚ)) (F₁.map (algebraMap ℤ ℚ)) (j + 2)).1
+    have hc0 : E.leadingCoeff ≠ 0 := leadingCoeff_ne_zero.mpr (hpos (j + 2) le_rfl)
+    rw [show E.coeff r = E.leadingCoeff * (C E.leadingCoeff⁻¹ * E).coeff r by
+      rw [coeff_C_mul, mul_inv_cancel_left₀ hc0]]
+    refine (Rat.height_mul_le _ _).trans <|
+      (Nat.mul_le_mul (bezoutSturm_leadingCoeff_bound hH hF₀ hF₁ h0 hd10 hpos (j + 2) le_rfl)
+        ((normalized_bezoutSturm_cramer hH hF₀ hF₁ h0 hd10 hpos (by omega) le_rfl).2 r)).trans ?_
+    calc H * M ^ (j + 2) * (2 * n * M * H) = 2 * n * H ^ 2 * M ^ (j + 3) := by ring
+      _ ≤ _ := Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hM (by omega))
 
 /-- **Polynomial coefficient bit-length bound for rational Sturm sequences**: if `cs : List ℚ`
 satisfies `HasCoeffBitBound B cs`, then every polynomial `f ∈ sturmSeqList cs` satisfies
@@ -663,217 +670,101 @@ theorem hasCoeffBitBound_of_mem_sturmSeqList {B : ℕ} {cs : List ℚ} (hB : Has
   have hp_ne_nil : pList ≠ [] := fun hnil => by
     simp only [sturmSeqList, show CoeffList.trim cs = [] from hnil, List.isEmpty_nil, ↓reduceIte,
       List.not_mem_nil] at hf
-  have hP₀_ne : ofCoeffList pList ≠ 0 :=
-    (CoeffList.isTrimmed_trim cs).ofCoeffList_ne_zero hp_ne_nil
   let n := cs.length
   have hp_len : pList.length ≤ n := CoeffList.length_trim_le cs
-  have hn_pos : 1 ≤ n := (List.length_pos_of_ne_nil hp_ne_nil).trans_le hp_len
-  have hpB : HasCoeffBitBound B pList := hB.trim
+  -- Clear denominators: `FQ₀ = D · P` and `FQ₁ = FQ₀' = D · P'` with integer `F₀, F₁`.
   let D := (clearDenomsList pList).1
   let ns := (clearDenomsList pList).2
-  have hD_pos : 1 ≤ D := one_le_clearDenomsList_fst pList
-  have hD_le : D ≤ 2 ^ (n * B) :=
-    (lcmDens_le_of_bitBound hpB).trans
-      (Nat.pow_le_pow_right zero_lt_two (Nat.mul_le_mul_right B hp_len))
+  have hDQ_ne : (D : ℚ) ≠ 0 :=
+    Nat.cast_ne_zero.mpr (Nat.one_le_iff_ne_zero.mp (one_le_clearDenomsList_fst pList))
   let F₀ : ℤ[X] := ofCoeffList ns
   let F₁ : ℤ[X] := derivative F₀
   let FQ₀ : ℚ[X] := F₀.map (algebraMap ℤ ℚ)
   let FQ₁ : ℚ[X] := F₁.map (algebraMap ℤ ℚ)
+  have hFQ₁_der : FQ₁ = derivative FQ₀ := (derivative_map F₀ _).symm
   have hFQ₀_eq : FQ₀ = C (D : ℚ) * ofCoeffList pList := by
     simpa only [FQ₀, F₀, D, ns] using ofCoeffList_clearDenomsList pList
-  have hFQ₁_eq : FQ₁ = C (D : ℚ) * derivative (ofCoeffList pList) := by
-    dsimp only [FQ₁, F₁]
-    rw [← Polynomial.derivative_map, show F₀.map (algebraMap ℤ ℚ) = FQ₀ from rfl, hFQ₀_eq,
-      derivative_C_mul]
-  have hDQ_ne : (D : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-  have hFQ₀_ne : FQ₀ ≠ 0 := by rw [hFQ₀_eq]; exact mul_ne_zero (C_ne_zero.mpr hDQ_ne) hP₀_ne
-  have hdeg_FQ₀ : FQ₀.natDegree < n := by
+  have hFQ₀_ne : FQ₀ ≠ 0 := by
+    rw [hFQ₀_eq]
+    exact mul_ne_zero (C_ne_zero.mpr hDQ_ne)
+      ((CoeffList.isTrimmed_trim cs).ofCoeffList_ne_zero hp_ne_nil)
+  have hn0 : FQ₀.natDegree + 1 ≤ n := by
+    have := natDegree_ofCoeffList_le pList
+    have := List.length_pos_of_ne_nil hp_ne_nil
     rw [hFQ₀_eq, natDegree_C_mul hDQ_ne]
-    have hdeg := CoeffList.length_trim_eq_natDegree_add_one
-      (mt (CoeffList.trim_eq_nil_iff cs).mpr hp_ne_nil)
-    change pList.length = (ofCoeffList cs).natDegree + 1 at hdeg
-    rw [show ofCoeffList pList = ofCoeffList cs from CoeffList.ofCoeffList_trim cs]
     omega
-  let eH := n + (n + 1) * B
-  have hDH_exp : n * B ≤ eH := by dsimp only [eH]; rw [Nat.add_one_mul]; omega
-  generalize hH_def : 2 ^ eH = H
-  have hH_pos : 1 ≤ H := hH_def ▸ Nat.one_le_pow eH 2 zero_lt_two
-  have hn_two_pow : n ≤ 2 ^ n := Nat.lt_two_pow_self.le
-  have hF₀_coeff : ∀ m, Int.natAbs (F₀.coeff m) ≤ 2 ^ ((n + 1) * B) := fun m => by
-    dsimp only [F₀]
+  -- Integer coefficient bounds, all by `H := 2 ^ (n + (n + 1) * B)`.
+  generalize hH_def : 2 ^ (n + (n + 1) * B) = H
+  have hH : 1 ≤ H := hH_def ▸ Nat.one_le_two_pow
+  have hF₀ : ∀ m, Int.natAbs (F₀.coeff m) ≤ 2 ^ ((n + 1) * B) := fun m => by
     rw [coeff_ofCoeffList]
     by_cases hm : m < ns.length
     · rw [List.getD_eq_getElem _ _ hm]
-      have hm' : m < pList.length := by
-        simpa only [ns, clearDenomsList, List.length_map] using hm
-      have hget : ns[m] = (pList[m]).num * ((D / (pList[m]).den : ℕ) : ℤ) := by
-        simp only [ns, clearDenomsList, List.getElem_map, D]
-      rw [hget, Int.natAbs_mul, Int.natAbs_natCast, show (n + 1) * B = B + n * B by ring, pow_add]
-      exact Nat.mul_le_mul (hpB pList[m] (List.getElem_mem hm')).1
-        ((Nat.div_le_self D (pList[m]).den).trans hD_le)
+      exact (natAbs_le_of_mem_clearDenomsList hB.trim (List.getElem_mem hm)).trans
+        (Nat.pow_le_pow_right zero_lt_two (Nat.mul_le_mul_right B (Nat.succ_le_succ hp_len)))
     · rw [List.getD_eq_default _ _ (by omega)]; exact Nat.zero_le _
   have hF₀_H : ∀ m, Int.natAbs (F₀.coeff m) ≤ H := fun m =>
-    hH_def ▸ (hF₀_coeff m).trans (Nat.pow_le_pow_right zero_lt_two (by dsimp only [eH]; omega))
+    hH_def ▸ (hF₀ m).trans (Nat.pow_le_pow_right zero_lt_two (by omega))
   have hF₁_H : ∀ m, Int.natAbs (F₁.coeff m) ≤ H := fun m => by
-    dsimp only [F₁]
-    rw [coeff_derivative]
-    by_cases hm1 : m + 1 < ns.length
-    · have hns_len : ns.length = pList.length := by simp only [ns, clearDenomsList, List.length_map]
-      have hm1_le : m + 1 ≤ n := by omega
-      have hcast : F₀.coeff (m + 1) * ((m : ℤ) + 1) = F₀.coeff (m + 1) * ((m + 1 : ℕ) : ℤ) := by
-        push_cast; rfl
-      rw [hcast, Int.natAbs_mul, Int.natAbs_natCast]
-      calc Int.natAbs (F₀.coeff (m + 1)) * (m + 1)
-          ≤ 2 ^ ((n + 1) * B) * n := Nat.mul_le_mul (hF₀_coeff (m + 1)) hm1_le
-        _ ≤ 2 ^ ((n + 1) * B) * 2 ^ n := Nat.mul_le_mul_left _ hn_two_pow
-        _ = H := by rw [← hH_def]; dsimp only [eH]; rw [← pow_add, add_comm]
-    · have hzero : F₀.coeff (m + 1) = 0 := by
-        dsimp only [F₀]; rw [coeff_ofCoeffList, List.getD_eq_default _ _ (by omega)]
-      rw [hzero, zero_mul]; exact Nat.zero_le H
+    rw [coeff_derivative, Int.natAbs_mul, ← hH_def, pow_add, mul_comm (2 ^ n)]
+    by_cases h : F₀.coeff (m + 1) = 0
+    · simp only [h, Int.natAbs_zero, zero_mul, Nat.zero_le]
+    · have hm : m + 1 ≤ FQ₀.natDegree := by
+        rw [natDegree_map_eq_of_injective (Int.cast_injective (α := ℚ)) F₀]
+        exact le_natDegree_of_ne_zero h
+      exact Nat.mul_le_mul (hF₀ _) ((show ((m : ℤ) + 1).natAbs = m + 1 from rfl) ▸
+        (show m + 1 ≤ n by omega).trans Nat.lt_two_pow_self.le)
+  have hD_H : D ≤ H := hH_def ▸ (lcmDens_le_of_bitBound hB.trim).trans
+    (Nat.pow_le_pow_right zero_lt_two (by nlinarith))
+  -- `D · f` is the `i`-th remainder of the extended Sturm sequence of `(FQ₀, FQ₁)`.
   have hf_poly_mem : ofCoeffList f ∈
-      Polynomial.sturmSeq (ofCoeffList cs) (derivative (ofCoeffList cs)) := by
-    rw [← sturmSeqList_map_ofCoeffList cs]; exact List.mem_map_of_mem hf
-  rw [← CoeffList.ofCoeffList_trim cs] at hf_poly_mem
+      Polynomial.sturmSeq (ofCoeffList pList) (derivative (ofCoeffList pList)) := by
+    rw [CoeffList.ofCoeffList_trim cs, ← sturmSeqList_map_ofCoeffList cs]
+    exact List.mem_map_of_mem hf
   have hscaled_mem : C (D : ℚ) * ofCoeffList f ∈ Polynomial.sturmSeq FQ₀ FQ₁ := by
-    rw [hFQ₀_eq, hFQ₁_eq, Polynomial.sturmSeq_mul_left (C_ne_zero.mpr hDQ_ne)]
+    rw [hFQ₁_der, hFQ₀_eq, derivative_C_mul, Polynomial.sturmSeq_mul_left (C_ne_zero.mpr hDQ_ne)]
     exact List.mem_map_of_mem hf_poly_mem
   obtain ⟨i, hsi, hpos⟩ := mem_sturmSeq_exists_bezoutSturm hFQ₀_ne hscaled_mem
   let n0 := FQ₀.natDegree + 1
-  let M0 := (2 * n0 * H) ^ (2 * n0)
-  have hn0_le : n0 ≤ n := by omega
-  let eM := 2 * n * (n + 1 + eH)
-  generalize hP_def : 2 ^ eM = P2
-  have hP2_pos : 1 ≤ P2 := hP_def ▸ Nat.one_le_pow eM 2 zero_lt_two
-  have hM0_le : M0 ≤ P2 := by
-    rw [← hP_def]
-    have hbase : 2 * n0 * H ≤ 2 ^ (n + 1 + eH) := by
-      calc 2 * n0 * H
-          ≤ 2 * n * H := Nat.mul_le_mul_right H (Nat.mul_le_mul_left 2 hn0_le)
-        _ ≤ 2 * 2 ^ n * 2 ^ eH := by
-            rw [← hH_def]
-            exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 2 hn_two_pow)
-        _ = 2 ^ (n + 1 + eH) := by rw [show 2 * 2 ^ n = 2 ^ (n + 1) by ring, ← pow_add]
-    calc M0 ≤ (2 ^ (n + 1 + eH)) ^ (2 * n0) := Nat.pow_le_pow_left hbase _
-      _ ≤ (2 ^ (n + 1 + eH)) ^ (2 * n) :=
-          Nat.pow_le_pow_right (Nat.one_le_pow _ 2 zero_lt_two) (Nat.mul_le_mul_left 2 hn0_le)
-      _ = 2 ^ eM := by dsimp only [eM]; rw [← pow_mul, mul_comm]
-  have hEi_coeff : ∀ r,
-      let qr := ((bezoutSturm FQ₀ FQ₁ i).1).coeff r
-      Int.natAbs qr.num ≤ 2 * n * H ^ 2 * P2 ^ (n + 1) ∧
-      qr.den ≤ 2 * n * H ^ 2 * P2 ^ (n + 1) := by
-    intro r
-    dsimp only
-    have hK_ge_H : H ≤ 2 * n * H ^ 2 * P2 ^ (n + 1) :=
-      calc H ≤ H * (2 * n * H * P2 ^ (n + 1)) := Nat.le_mul_of_pos_right H
-            (Nat.mul_pos (Nat.mul_pos (by omega) hH_pos) (Nat.pow_pos hP2_pos))
-        _ = _ := by ring
-    rcases i with _ | _ | j
-    · simp only [bezoutSturm, FQ₀, coeff_map, eq_intCast, Rat.num_intCast, Rat.den_intCast]
-      exact ⟨(hF₀_H r).trans hK_ge_H, hH_pos.trans hK_ge_H⟩
-    · simp only [bezoutSturm, FQ₁, coeff_map, eq_intCast, Rat.num_intCast, Rat.den_intCast]
-      exact ⟨(hF₁_H r).trans hK_ge_H, hH_pos.trans hK_ge_H⟩
-    · have hFQ₁_ne : FQ₁ ≠ 0 := hpos 1 (by omega)
-      have hd10 : FQ₁.natDegree < FQ₀.natDegree := by
-        have hF1_ne : F₁ ≠ 0 := fun h0 => hFQ₁_ne (by simp only [FQ₁, h0, Polynomial.map_zero])
-        have hdeg0 : FQ₀.natDegree = F₀.natDegree :=
-          natDegree_map_eq_of_injective (Int.cast_injective (α := ℚ)) F₀
-        have hdeg1 : FQ₁.natDegree = F₁.natDegree :=
-          natDegree_map_eq_of_injective (Int.cast_injective (α := ℚ)) F₁
-        rw [hdeg0, hdeg1]
-        exact natDegree_derivative_lt fun hd0 =>
-          hF1_ne (by dsimp only [F₁]; rw [eq_C_of_natDegree_eq_zero hd0, derivative_C])
-      have hi_le_d0 : j + 2 ≤ FQ₀.natDegree := by
-        have := bezoutSturm_index_le_natDegree hd10 hpos (j + 2) le_rfl; omega
-      have hi_le_n : j + 2 ≤ n := by omega
-      obtain ⟨hci_num, hci_den⟩ :=
-        bezoutSturm_leadingCoeff_bound hH_pos hF₀_H hF₁_H hFQ₀_ne hd10 hpos (j + 2) le_rfl
-      obtain ⟨_, _, dDet, EInt, hdDet0, hdDet_le, hEInt_le, heT_rep⟩ :=
-        normalized_bezoutSturm_cramer hH_pos hF₀_H hF₁_H hFQ₀_ne hd10 hpos (by omega : 2 ≤ j + 2)
-          le_rfl
-      set ti := bezoutSturm FQ₀ FQ₁ (j + 2)
-      set ci := ti.1.leadingCoeff
-      have hci_ne : ci ≠ 0 := leadingCoeff_ne_zero.mpr (hpos (j + 2) le_rfl)
-      have hqr_eq : ti.1.coeff r =
-          ((ci.num * EInt.coeff r : ℤ) : ℚ) / (((ci.den : ℤ) * dDet : ℤ) : ℚ) := by
-        have hmul_c : ti.1.coeff r = ci * (C ci⁻¹ * ti.1).coeff r := by
-          rw [coeff_C_mul, ← mul_assoc, mul_inv_cancel₀ hci_ne, one_mul]
-        rw [hmul_c, heT_rep r]
-        conv_lhs => rw [← Rat.num_div_den ci]
-        push_cast
-        field_simp [Nat.cast_ne_zero.mpr ci.den_nz, Int.cast_ne_zero.mpr hdDet0]
-      have hdenZ_ne : (ci.den : ℤ) * dDet ≠ 0 :=
-        mul_ne_zero (Int.natCast_ne_zero.mpr ci.den_nz) hdDet0
-      obtain ⟨hn_r, hd_r⟩ := rat_num_den_le_of_eq_div hdenZ_ne hqr_eq
-      have hci_pow_le : H * M0 ^ (j + 2) ≤ H * P2 ^ n := Nat.mul_le_mul_left H
-        ((Nat.pow_le_pow_left hM0_le _).trans (Nat.pow_le_pow_right hP2_pos hi_le_n))
-      have hn_bound : Int.natAbs (ci.num * EInt.coeff r) ≤ 2 * n * H ^ 2 * P2 ^ (n + 1) := by
-        rw [Int.natAbs_mul]
-        calc Int.natAbs ci.num * Int.natAbs (EInt.coeff r)
-            ≤ (H * P2 ^ n) * (2 * n0 * M0 * H) :=
-              Nat.mul_le_mul (hci_num.trans hci_pow_le) (hEInt_le r)
-          _ ≤ (H * P2 ^ n) * (2 * n * P2 * H) :=
-              Nat.mul_le_mul_left _
-                (Nat.mul_le_mul_right H
-                  (Nat.mul_le_mul (Nat.mul_le_mul_left 2 hn0_le) hM0_le))
-          _ = 2 * n * H ^ 2 * P2 ^ (n + 1) := by rw [pow_succ]; ring
-      have hd_bound : Int.natAbs ((ci.den : ℤ) * dDet) ≤ 2 * n * H ^ 2 * P2 ^ (n + 1) := by
-        rw [Int.natAbs_mul, Int.natAbs_natCast]
-        have h1H : 1 ≤ 2 * n * H := Nat.mul_pos (by omega) hH_pos
-        calc ci.den * Int.natAbs dDet
-            ≤ (H * P2 ^ n) * P2 :=
-              Nat.mul_le_mul (hci_den.trans hci_pow_le) (hdDet_le.trans hM0_le)
-          _ = 1 * H * P2 ^ (n + 1) := by rw [pow_succ]; ring
-          _ ≤ (2 * n * H) * H * P2 ^ (n + 1) :=
-              Nat.mul_le_mul_right _ (Nat.mul_le_mul_right H h1H)
-          _ = 2 * n * H ^ 2 * P2 ^ (n + 1) := by ring
-      exact ⟨hn_r.trans hn_bound, hd_r.trans hd_bound⟩
+  have hd10 : 1 ≤ i → FQ₁.natDegree < FQ₀.natDegree := fun hi => by
+    rw [hFQ₁_der]
+    exact natDegree_derivative_lt fun h =>
+      hpos 1 hi (hFQ₁_der.trans (derivative_of_natDegree_zero h))
+  have hE : ∀ r, ((bezoutSturm FQ₀ FQ₁ i).1.coeff r).height ≤
+      2 * n0 * H ^ 2 * ((2 * n0 * H) ^ (2 * n0)) ^ n0 :=
+    bezoutSturm_coeff_height_le hH hF₀_H hF₁_H hFQ₀_ne hd10 hpos
+  -- Bit-length arithmetic: everything is a power of `2 n₀ H ≤ 2 ^ (2 (n + 1) (B + 1))`.
+  have hT : 2 * n0 * H ≤ 2 ^ (2 * (n + 1) * (B + 1)) := by
+    rw [← hH_def]
+    calc 2 * n0 * 2 ^ (n + (n + 1) * B) ≤ 2 ^ (n + 1) * 2 ^ (n + (n + 1) * B) := by
+          gcongr; rw [pow_succ]; have := @Nat.lt_two_pow_self n; omega
+      _ ≤ _ := by rw [← pow_add]; exact Nat.pow_le_pow_right zero_lt_two (by nlinarith)
+  have hK : 2 * n0 * H ^ 2 * ((2 * n0 * H) ^ (2 * n0)) ^ n0 * H ≤ 2 ^ sturmBitBound n B :=
+    calc 2 * n0 * H ^ 2 * ((2 * n0 * H) ^ (2 * n0)) ^ n0 * H
+        ≤ (2 * n0 * H) ^ (3 + 2 * n0 * n0) := by
+          calc 2 * n0 * H ^ 2 * ((2 * n0 * H) ^ (2 * n0)) ^ n0 * H
+              = 2 * n0 * H ^ 3 * ((2 * n0 * H) ^ (2 * n0)) ^ n0 := by ring
+            _ ≤ (2 * n0) ^ 3 * H ^ 3 * ((2 * n0 * H) ^ (2 * n0)) ^ n0 := by
+                gcongr; exact Nat.le_self_pow (by norm_num) _
+            _ = _ := by rw [pow_add _ 3, pow_mul _ (2 * n0) n0, mul_pow (2 * n0) H 3]
+      _ ≤ (2 ^ (2 * (n + 1) * (B + 1))) ^ (3 + 2 * n * n) :=
+          (Nat.pow_le_pow_left hT _).trans
+            (Nat.pow_le_pow_right (Nat.one_le_two_pow) (by gcongr))
+      _ ≤ 2 ^ sturmBitBound n B := by
+          rw [← pow_mul]
+          exact Nat.pow_le_pow_right zero_lt_two (by
+            unfold sturmBitBound
+            nlinarith [Nat.zero_le ((n + 1) * (B + 1) * (2 * n * n + 8 * n + 1))])
   intro q hq
   obtain ⟨r, hr_lt, rfl⟩ := List.mem_iff_getElem.mp hq
-  have hcoeff_f : f[r] = (ofCoeffList f).coeff r := by
-    rw [coeff_ofCoeffList, List.getD_eq_getElem _ _ hr_lt]
-  have hcoeff_rel : (ofCoeffList f).coeff r = ((bezoutSturm FQ₀ FQ₁ i).1).coeff r / (D : ℚ) := by
-    have hc := congrArg (fun p => p.coeff r) hsi
-    rw [coeff_C_mul] at hc
-    exact (eq_div_iff hDQ_ne).mpr (by rw [mul_comm]; exact hc)
-  obtain ⟨hnum_Ei, hden_Ei⟩ := hEi_coeff r
-  set qr := ((bezoutSturm FQ₀ FQ₁ i).1).coeff r
-  have hdivD_eq : qr / (D : ℚ) = (qr.num : ℚ) / (((qr.den : ℤ) * (D : ℤ) : ℤ) : ℚ) := by
-    conv_lhs => rw [← Rat.num_div_den qr]
-    push_cast
-    rw [div_div]
-  have hdenD_ne : (qr.den : ℤ) * (D : ℤ) ≠ 0 :=
-    mul_ne_zero (Int.natCast_ne_zero.mpr qr.den_nz) (Int.natCast_ne_zero.mpr (by omega))
-  obtain ⟨hnum_f, hden_f⟩ := rat_num_den_le_of_eq_div hdenD_ne hdivD_eq
-  rw [hcoeff_f, hcoeff_rel]
-  let Kbig := 2 * n * H ^ 3 * P2 ^ (n + 1)
-  have hKbig_le : Kbig ≤ 2 ^ sturmBitBound n B := by
-    have hpow_form : Kbig ≤ 2 ^ (n + 1 + 3 * eH + (n + 1) * eM) := by
-      dsimp only [Kbig]
-      rw [← hH_def, ← hP_def]
-      calc 2 * n * (2 ^ eH) ^ 3 * (2 ^ eM) ^ (n + 1)
-          ≤ 2 * 2 ^ n * (2 ^ eH) ^ 3 * (2 ^ eM) ^ (n + 1) :=
-            Nat.mul_le_mul_right _
-              (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 2 hn_two_pow))
-        _ = 2 ^ (n + 1 + 3 * eH + (n + 1) * eM) := by
-            rw [(pow_succ' 2 n).symm, ← pow_mul, ← pow_mul, mul_comm eH 3, mul_comm eM (n + 1),
-              ← pow_add, ← pow_add]
-    refine hpow_form.trans (Nat.pow_le_pow_right zero_lt_two ?_)
-    have heH_le : n + 1 + eH ≤ 2 * (n + 1) * (B + 1) := by dsimp only [eH]; nlinarith
-    have heM_le : eM ≤ 4 * (n + 1) ^ 2 * (B + 1) := by
-      calc eM = 2 * n * (n + 1 + eH) := rfl
-        _ ≤ 2 * (n + 1) * (2 * (n + 1) * (B + 1)) :=
-            Nat.mul_le_mul (Nat.mul_le_mul_left 2 (Nat.le_succ n)) heH_le
-        _ = 4 * (n + 1) ^ 2 * (B + 1) := by ring
-    dsimp only [sturmBitBound]
-    nlinarith [Nat.pow_le_pow_left hn_pos 2]
-  have hnum_K : Int.natAbs qr.num ≤ Kbig :=
-    hnum_Ei.trans ((Nat.le_mul_of_pos_left _ hH_pos).trans_eq (by dsimp only [Kbig]; ring))
-  have hden_K : Int.natAbs ((qr.den : ℤ) * (D : ℤ)) ≤ Kbig := by
-    rw [Int.natAbs_mul, Int.natAbs_natCast, Int.natAbs_natCast]
-    have hDH : D ≤ H :=
-      hH_def ▸ hD_le.trans (Nat.pow_le_pow_right zero_lt_two hDH_exp)
-    exact (Nat.mul_le_mul hden_Ei hDH).trans_eq (by dsimp only [Kbig]; ring)
-  exact ⟨(hnum_f.trans hnum_K).trans hKbig_le, (hden_f.trans hden_K).trans hKbig_le⟩
+  have hfr : f[r] = (bezoutSturm FQ₀ FQ₁ i).1.coeff r / D := by
+    rw [← hsi, coeff_C_mul, mul_div_cancel_left₀ _ hDQ_ne, coeff_ofCoeffList,
+      List.getD_eq_getElem _ _ hr_lt]
+  have hD_height : (D : ℚ).height ≤ H :=
+    max_le (by simpa only [Rat.num_natCast, Int.natAbs_natCast] using hD_H)
+      (by simpa only [Rat.den_natCast] using hH)
+  exact max_le_iff.mp <| hfr ▸
+    (Rat.height_div_le _ _).trans ((Nat.mul_le_mul (hE r) hD_height).trans hK)
 
 /-! ### Part 5: Unconditional active Sturm-interval count bound -/
 

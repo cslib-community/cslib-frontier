@@ -77,7 +77,7 @@ abbrev JustesenSourceLoopState :=
 theorem justesenSourceLoop_parts_inSpace (ntm : MultiTapeNTM k Bool State) (c : ℕ)
     (context : JustesenSourceContext) (limit : ℕ) :
     let E := encJustesenSourceLoopState
-    let encStep := encPair E encReadChoice
+    let encStep := encProd E encReadChoice
     let M := justesenSourceLoop ntm c context limit
     ComputableInSpace M.query E encNat (fun s => (E s).length) ∧
       ComputableInSpace M.next encStep E (fun p => (encStep p).length) ∧

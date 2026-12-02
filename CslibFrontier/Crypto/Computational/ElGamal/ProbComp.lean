@@ -119,16 +119,16 @@ variable (F : PrimeOrderGroupFamily)
 /-- Probabilistic polynomial-time ElGamal key generation for a group description family
 `d : ℕ → F.Desc` ([BonehShoup2023], Section 11.5, p. 445, and Exercise 11.5, p. 459): sample
 `a ← sampleExp n (d n)` and output
-`(encPair F.encDesc encBits (d n, encode (a • g)), encNat a)`. -/
+`(encProd F.encDesc encBits (d n, encode (a • g)), encNat a)`. -/
 noncomputable def elGamalKeyGenProb (d : ℕ → F.Desc) (n : ℕ) :
     ProbComp (List Bool × List Bool) := do
   let a ← F.sampleExp n (d n)
-  return (encPair F.encDesc encBits (d n, F.encodeElGamalPublicKey (d n, a)), encNat a)
+  return (encProd F.encDesc encBits (d n, F.encodeElGamalPublicKey (d n, a)), encNat a)
 
 /-- `elGamalKeyGenProb` is uniformly strict PPT whenever `d` is computable in polynomial time. -/
 theorem isPPTOn_elGamalKeyGenProb {d : ℕ → F.Desc}
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
-    IsPPTOn encUnary (encPair encBits encBits) (F.elGamalKeyGenProb d) := by
+    IsPPTOn encUnary (encProd encBits encBits) (F.elGamalKeyGenProb d) := by
   unfold elGamalKeyGenProb
   let hd1 := hd.comp' (ComputableInPolyTime.fst encUnary encNat)
   let ha := ComputableInPolyTime.snd encUnary encNat
@@ -150,14 +150,14 @@ noncomputable def hashedElGamalEncapsProb (H : F.Desc × List Bool → List Bool
 /-- `hashedElGamalEncapsProb` is uniformly strict PPT whenever `H` and `d` are computable in
 polynomial time. -/
 theorem isPPTOn_hashedElGamalEncapsProb {H : F.Desc × List Bool → List Bool} {d : ℕ → F.Desc}
-    (hH : ComputableInPolyTime H (encPair F.encDesc encBits) encBits)
+    (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
-    IsPPTOn (encPair encUnary encBits) (encPair encBits encBits)
+    IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p => F.hashedElGamalEncapsProb H d p.1 p.2) := by
   unfold hashedElGamalEncapsProb
-  let hp := ComputableInPolyTime.fst (encPair encUnary encBits) encNat
+  let hp := ComputableInPolyTime.fst (encProd encUnary encBits) encNat
   let hd1 := hd.comp' hp.fst'
-  let hb := ComputableInPolyTime.snd (encPair encUnary encBits) encNat
+  let hb := ComputableInPolyTime.snd (encProd encUnary encBits) encNat
   let hf := ComputableInPolyTime.fst encUnary encBits
   exact (F.isPPTOn_sampleExp hf (hd.comp' hf)).bind_with (((hH.comp' (hd1.prod
     (F.computableInPolyTime_smul.comp' (hd1.prod (hb.prod (.comp' .dropDelimited hp.snd')))))).prod
@@ -174,13 +174,13 @@ def hashedElGamalDecaps (H : F.Desc × List Bool → List Bool) (d : ℕ → F.D
 /-- `hashedElGamalDecaps` is computable in polynomial time whenever `H` and `d` are. -/
 theorem computableInPolyTime_hashedElGamalDecaps {H : F.Desc × List Bool → List Bool}
     {d : ℕ → F.Desc}
-    (hH : ComputableInPolyTime H (encPair F.encDesc encBits) encBits)
+    (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
     ComputableInPolyTime
       (fun ⟨n, sk, ct⟩ => F.hashedElGamalDecaps H d n sk ct)
       (encKeyedInput encBits) encBits := by
-  let hd1 := hd.comp' (ComputableInPolyTime.fst encUnary (encPair encBits encBits))
-  let hrest := ComputableInPolyTime.snd encUnary (encPair encBits encBits)
+  let hd1 := hd.comp' (ComputableInPolyTime.fst encUnary (encProd encBits encBits))
+  let hrest := ComputableInPolyTime.snd encUnary (encProd encBits encBits)
   exact hH.comp' (hd1.prod (F.computableInPolyTime_smul.comp'
     (hd1.prod ((ComputableInPolyTime.bitsToNat.comp' hrest.fst').prod hrest.snd'))))
 
@@ -195,7 +195,7 @@ theorem hashedElGamalDecaps_hashedElGamalEncapsProb (H : F.Desc × List Bool →
     F.hashedElGamalDecaps H d n keys.2 encapsulated.2 = encapsulated.1 := by
   supp_cases hkeys [elGamalKeyGenProb] with ⟨a, _, rfl⟩
   supp_cases hencaps [hashedElGamalEncapsProb] with ⟨b, _, rfl⟩
-  simp only [hashedElGamalDecaps, ofBits_encNat, dropDelimited_encPair_encBits,
+  simp only [hashedElGamalDecaps, ofBits_encNat, dropDelimited_encProd_encBits,
     encodeElGamalPublicKey_eq_encode, F.smul_encode, smul_smul, mul_comm (a : ZMod (F.order (d n)))]
 
 /-- KDF distinguisher constructed from a `KEMAdversary` (`Distinguisher`) for
@@ -203,8 +203,8 @@ theorem hashedElGamalDecaps_hashedElGamalEncapsProb (H : F.Desc × List Bool →
 `(d, encode u)` and the encapsulation `(key, encode v)` to the KEM distinguisher. -/
 def kemToKDFDistinguisher (distinguisher : Distinguisher) : F.KDFDistinguisher :=
   fun n d u v key =>
-    distinguisher n (encPair encBits (encPair encBits encBits)
-      (encPair F.encDesc encBits (d, F.encode d u), (key, F.encode d v)))
+    distinguisher n (encProd encBits (encProd encBits encBits)
+      (encProd F.encDesc encBits (d, F.encode d u), (key, F.encode d v)))
 
 /-- DDH distinguisher constructed from a `KEMAdversary` (`Distinguisher`) for
 `(elGamalKeyGenProb d, hashedElGamalEncapsProb H d)`: `kemToKDFDistinguisher` run with the key
@@ -218,8 +218,8 @@ theorem isPPT_kemToKDFDistinguisher {distinguisher : Distinguisher}
     (hD : IsPPT encBool distinguisher) : (F.kemToKDFDistinguisher distinguisher).IsPPT :=
   hD.on.preprocess
     (prepare := fun x : F.KDFInput =>
-      (x.secParam, encPair encBits (encPair encBits encBits)
-        (encPair F.encDesc encBits (x.groupParameters, F.encode _ x.leftPublic),
+      (x.secParam, encProd encBits (encProd encBits encBits)
+        (encProd F.encDesc encBits (x.groupParameters, F.encode _ x.leftPublic),
           (x.key, F.encode _ x.rightPublic))))
     (.prod (by fun_prop) (.encoding_comp (.prod (.encoding_comp (by fun_prop))
       (.prod (by fun_prop) (by fun_prop)))))
@@ -234,14 +234,14 @@ private theorem advantage_eval_kemRealGame_ddhRealGame_le
       2 / 2 ^ n := by
   let k (α β : ZMod (F.order (d n))) : Game :=
     ProbComp.eval (distinguisher n
-      (encPair encBits (encPair encBits encBits)
-        (encPair F.encDesc encBits (d n, F.encode (d n) (α • F.generator (d n))),
+      (encProd encBits (encProd encBits encBits)
+        (encProd F.encDesc encBits (d n, F.encode (d n) (α • F.generator (d n))),
           (H (d n, F.encode (d n) ((α * β) • F.generator (d n))),
             F.encode (d n) (β • F.generator (d n))))))
   refine le_of_eq_of_le (congrArg₂ Game.advantage ?_ ?_)
     (F.advantage_bind_sampleExp_pair_le n (d n) k)
   · simp only [kemRealGame, kemRealGameWith, elGamalKeyGenProb, hashedElGamalEncapsProb,
-      dropDelimited_encPair_encBits, encodeElGamalPublicKey_eq_encode, F.smul_encode, smul_smul,
+      dropDelimited_encProd_encBits, encodeElGamalPublicKey_eq_encode, F.smul_encode, smul_smul,
       mul_comm _ (_ : ZMod (F.order (d n))), k, pmf_norm]
   · simp only [ddhRealGame, Game.withSetup, eval_ddhRealExperiment, kdfToDDHDistinguisher,
       kemToKDFDistinguisher, PMF.pure_bind, k]
@@ -259,8 +259,8 @@ private theorem advantage_kdfIdealGame_eval_kemIdealGame_le (keyLen : ℕ → �
   let k (α β : ZMod (F.order (d n))) : Game :=
     (Cslib.BitString.uniformList (keyLen n)).bind fun pad =>
       ProbComp.eval (distinguisher n
-        (encPair encBits (encPair encBits encBits)
-          (encPair F.encDesc encBits (d n, F.encode (d n) (α • F.generator (d n))),
+        (encProd encBits (encProd encBits encBits)
+          (encProd F.encDesc encBits (d n, F.encode (d n) (α • F.generator (d n))),
             (pad, F.encode (d n) (β • F.generator (d n))))))
   rw [Game.advantage_comm]
   refine le_of_eq_of_le (congrArg₂ Game.advantage ?_ ?_)
@@ -316,7 +316,7 @@ theorem DDH.kemINDCPA_hashedElGamalEncapsProb {F : PrimeOrderGroupFamily} {keyLe
     {H : F.Desc × List Bool → List Bool} {d : ℕ → F.Desc}
     (hDDH : F.DDH (fun n => PMF.pure (d n)))
     (hKDF : F.SecureKDF (fun n => PMF.pure (d n)) H keyLen)
-    (hH : ComputableInPolyTime H (encPair F.encDesc encBits) encBits) :
+    (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits) :
     KEMINDCPA keyLen (F.elGamalKeyGenProb d) (F.hashedElGamalEncapsProb H d) := by
   intro distinguisher hD
   have hddh := hDDH _ (F.isPPT_kdfToDDHDistinguisher hH (F.isPPT_kemToKDFDistinguisher hD))
@@ -345,7 +345,7 @@ theorem DDH.indcpaOf_hybrid_hashedElGamal {F : PrimeOrderGroupFamily} {keyLen : 
     (hDDH : F.DDH (fun n => PMF.pure (d n)))
     (hKDF : F.SecureKDF (fun n => PMF.pure (d n)) H keyLen)
     (hdem : DEMOneTimeKeyINDCPAOf encMsg keyLen encryptSym)
-    (hH : ComputableInPolyTime H (encPair F.encDesc encBits) encBits)
+    (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
     (hd : ComputableInPolyTime d encUnary F.encDesc)
     (hencryptSym : IsPPTOn (encKeyedInput encMsg) encBits
       (fun ⟨n, k, m⟩ => encryptSym n k m)) :
@@ -381,7 +381,7 @@ theorem DDH.indcpaOn_hybrid_hashedElGamal {F : PrimeOrderGroupFamily} {keyLen : 
       (fun ⟨n, pk, m₀, m₁⟩ => valid n pk m₀ m₁)
       (encChallengePairInput encMsg) encBool)
     (hpk : ∀ n pk m₀ m₁, valid n pk m₀ m₁ = valid n [] m₀ m₁)
-    (hH : ComputableInPolyTime H (encPair F.encDesc encBits) encBits)
+    (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
     (hd : ComputableInPolyTime d encUnary F.encDesc)
     (hencryptSym : IsPPTOn (encKeyedInput encMsg) encBits
       (fun ⟨n, k, m⟩ => encryptSym n k m)) :
@@ -410,13 +410,13 @@ theorem DDH.wordINDCPA_hybrid_hashedElGamal {F : PrimeOrderGroupFamily} {keyLen 
     (hDDH : F.DDH (fun n => PMF.pure (d n)))
     (hKDF : F.SecureKDF (fun n => PMF.pure (d n)) H keyLen)
     (hdem : DEMOneTimeKeyWordINDCPA keyLen encryptSym)
-    (hH : ComputableInPolyTime H (encPair F.encDesc encBits) encBits)
+    (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
     (hd : ComputableInPolyTime d encUnary F.encDesc)
     (hencryptSym : IsPPTOn (encKeyedInput encBits) encBits
       (fun ⟨n, k, m⟩ => encryptSym n k m)) :
     WordINDCPA (F.elGamalKeyGenProb d)
       (hybridEncrypt (F.hashedElGamalEncapsProb H d) encryptSym) :=
-  let hm := (ComputableInPolyTime.snd encUnary (encPair encBits (encPair encBits encBits))).snd'
+  let hm := (ComputableInPolyTime.snd encUnary (encProd encBits (encProd encBits encBits))).snd'
   hDDH.indcpaOn_hybrid_hashedElGamal hKDF hdem
     (hm.fst'.length_bits_comp.beq hm.snd'.length_bits_comp)
     (fun _ _ _ _ => rfl) hH hd hencryptSym
@@ -425,34 +425,34 @@ theorem DDH.wordINDCPA_hybrid_hashedElGamal {F : PrimeOrderGroupFamily} {keyLen 
 `d : ℕ → F.Desc` and message encoder `encodeMsg : F.Desc → Msg → List Bool`
 ([BonehShoup2023], Exercise 11.5, p. 459): sample `b ← sampleExp n (d n)`, unpack
 `u = dropDelimited pk`, and output
-`encPair encBits encBits (encodeElGamalEncrypt (d n, u, encodeMsg (d n) m, b))`. -/
+`encProd encBits encBits (encodeElGamalEncrypt (d n, u, encodeMsg (d n) m, b))`. -/
 noncomputable def elGamalEncryptProb {Msg : Type} (encodeMsg : F.Desc → Msg → List Bool)
     (d : ℕ → F.Desc) (n : ℕ) (pk : List Bool) (m : Msg) : ProbComp (List Bool) := do
   let b ← F.sampleExp n (d n)
   let u := dropDelimited pk
-  return encPair encBits encBits (F.encodeElGamalEncrypt (d n, u, encodeMsg (d n) m, b))
+  return encProd encBits encBits (F.encodeElGamalEncrypt (d n, u, encodeMsg (d n) m, b))
 
 /-- `elGamalEncryptProb` is uniformly strict PPT whenever `encodeMsg` and `d` are computable in
 polynomial time. -/
 theorem isPPTOn_elGamalEncryptProb {Msg : Type} {encMsg : Msg ↪ List Bool}
     {encodeMsg : F.Desc → Msg → List Bool} {d : ℕ → F.Desc}
     (hencMsg : ComputableInPolyTime (fun p : F.Desc × Msg => encodeMsg p.1 p.2)
-      (encPair F.encDesc encMsg) encBits)
+      (encProd F.encDesc encMsg) encBits)
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
     IsPPTOn (encKeyedInput encMsg) encBits
       (fun ⟨n, pk, m⟩ => F.elGamalEncryptProb encodeMsg d n pk m) := by
   unfold elGamalEncryptProb
-  let E0 := encPair encUnary (encPair encBits encMsg)
+  let E0 := encProd encUnary (encProd encBits encMsg)
   let hp1 := ComputableInPolyTime.fst E0 encNat
   let hd1 := hd.comp' hp1.fst'
-  let hf := ComputableInPolyTime.fst encUnary (encPair encBits encMsg)
+  let hf := ComputableInPolyTime.fst encUnary (encProd encBits encMsg)
   exact (F.isPPTOn_sampleExp hf (hd.comp' hf)).bind_with
     ((F.computableInPolyTime_encodeElGamalEncrypt.comp'
       (hd1.prod ((ComputableInPolyTime.dropDelimited.comp' hp1.snd'.fst').prod
         ((hencMsg.comp' (hd1.prod hp1.snd'.snd')).prod (.snd E0 encNat))))).encoding_comp.isPPTOn)
 
 /-- Deterministic polynomial-time multiplicative ElGamal decryption on words: given secret key
-`sk = encNat a` and ciphertext `ct = encPair encBits encBits (v, e)`, compute
+`sk = encNat a` and ciphertext `ct = encProd encBits encBits (v, e)`, compute
 `decodeElGamal (d n, ofBits sk, undelimit ct, dropDelimited ct)`. -/
 def elGamalDecryptDet (d : ℕ → F.Desc) (n : ℕ) (sk ct : List Bool) : List Bool :=
   F.decodeElGamal (d n, ofBits sk, undelimit ct, dropDelimited ct)
@@ -463,10 +463,10 @@ theorem computableInPolyTime_elGamalDecryptDet {d : ℕ → F.Desc}
     ComputableInPolyTime
       (fun ⟨n, sk, ct⟩ => F.elGamalDecryptDet d n sk ct)
       (encKeyedInput encBits) encBits :=
-  let hrest := ComputableInPolyTime.snd encUnary (encPair encBits encBits)
+  let hrest := ComputableInPolyTime.snd encUnary (encProd encBits encBits)
   let hct := hrest.snd'
   F.computableInPolyTime_decodeElGamal.comp'
-    ((hd.comp' (ComputableInPolyTime.fst encUnary (encPair encBits encBits))).prod
+    ((hd.comp' (ComputableInPolyTime.fst encUnary (encProd encBits encBits))).prod
       ((ComputableInPolyTime.bitsToNat.comp' hrest.fst').prod
         ((ComputableInPolyTime.undelimit.comp' hct).prod
           (ComputableInPolyTime.dropDelimited.comp' hct))))
@@ -484,8 +484,8 @@ theorem elGamalDecryptDet_elGamalEncryptProb (d : ℕ → F.Desc) (n : ℕ)
     F.elGamalDecryptDet d n keys.2 ct = F.encode (d n) m := by
   supp_cases hkeys [elGamalKeyGenProb] with ⟨a, _, rfl⟩
   supp_cases hct [elGamalEncryptProb] with ⟨b, _, rfl⟩
-  simp only [elGamalDecryptDet, ofBits_encNat, encodeElGamalEncrypt, undelimit_encPair_encBits,
-    dropDelimited_encPair_encBits]
+  simp only [elGamalDecryptDet, ofBits_encNat, encodeElGamalEncrypt, undelimit_encProd_encBits,
+    dropDelimited_encProd_encBits]
   exact F.decodeElGamal_encodeElGamalEncrypt _ _ _ _
 
 /-- The native `Encryption.gameOn` experiment for
@@ -502,11 +502,11 @@ theorem advantage_gameOn_elGamalMsgCPAGameOn_le {Msg : Type}
       (F.elGamalMsgCPAGameOn valid encodeMsg (fun m => PMF.pure (d m)) adversary bit n) ≤
       2 / 2 ^ n := by
   let k (α β : ZMod (F.order (d n))) : Game :=
-    let pk := encPair F.encDesc encBits (d n, F.encode (d n) (α • F.generator (d n)))
+    let pk := encProd F.encDesc encBits (d n, F.encode (d n) (α • F.generator (d n)))
     (ProbComp.eval (adversary.choose n pk)).bind fun choice =>
       if valid n pk choice.1.1 choice.1.2 then
         let m := if bit then choice.1.2 else choice.1.1
-        let ct := encPair encBits encBits
+        let ct := encProd encBits encBits
           (F.encode (d n) (β • F.generator (d n)),
             F.add (d n, F.encode (d n) ((α * β) • F.generator (d n)), encodeMsg (d n) m))
         ProbComp.eval (adversary.guess n choice.2 ct)
@@ -517,7 +517,7 @@ theorem advantage_gameOn_elGamalMsgCPAGameOn_le {Msg : Type}
   · simp only [gameOn, elGamalKeyGenProb, elGamalEncryptProb, apply_ite ProbComp.eval,
       encodeElGamalPublicKey_eq_encode, k, pmf_norm]
     pmf_swap with a choice
-    split_ifs <;> simp only [dropDelimited_encPair_encBits, encodeElGamalEncrypt, F.smul_encode,
+    split_ifs <;> simp only [dropDelimited_encProd_encBits, encodeElGamalEncrypt, F.smul_encode,
       smul_smul, mul_comm _ (a : ZMod (F.order (d n))), PMF.bind_const]
   · simp only [elGamalMsgCPAGameOn, elGamalMsgCPAGameWith, PMF.monad_bind_eq_bind,
       PMF.monad_pure_eq_pure, PMF.pure_bind, k]
@@ -537,7 +537,7 @@ theorem DDH.indcpaOn_elGamalEncryptProb_on {F : PrimeOrderGroupFamily}
       (encChallengePairInput encMsg) encBool)
     (hsound : F.AdmitsGroupElementsOn (fun n => PMF.pure (d n)) encodeMsg valid)
     (hencMsg : ComputableInPolyTime (fun p : F.Desc × Msg => encodeMsg p.1 p.2)
-      (encPair F.encDesc encMsg) encBits) :
+      (encProd F.encDesc encMsg) encBits) :
     INDCPAOn valid encMsg (F.elGamalKeyGenProb d) (F.elGamalEncryptProb encodeMsg d) := by
   intro adversary hA
   have hmid := hDDH.negligible_elGamalMsgCPAGameOn_ideal hvalid hsound hencMsg hA
@@ -561,7 +561,7 @@ theorem DDH.indcpaOn_elGamalEncryptProb {F : PrimeOrderGroupFamily}
       (encChallengePairInput encMsg) encBool)
     (hsound : F.AdmitsGroupElements encodeMsg valid)
     (hencMsg : ComputableInPolyTime (fun p : F.Desc × Msg => encodeMsg p.1 p.2)
-      (encPair F.encDesc encMsg) encBits) :
+      (encProd F.encDesc encMsg) encBits) :
     INDCPAOn valid encMsg (F.elGamalKeyGenProb d) (F.elGamalEncryptProb encodeMsg d) :=
   hDDH.indcpaOn_elGamalEncryptProb_on hvalid hsound.on hencMsg
 
@@ -591,7 +591,7 @@ image of the public key drawn by `(elGamalProbExplicitCoinPKE n (d n)).keyGen`. 
 theorem eval_fst_elGamalKeyGenProb (d : ℕ → F.Desc) (n : ℕ) :
     ProbComp.eval (Prod.fst <$> F.elGamalKeyGenProb d n) =
       ProbComp.eval ((fun keys =>
-        encPair F.encDesc encBits (d n, F.encode (d n) keys.1)) <$>
+        encProd F.encDesc encBits (d n, F.encode (d n) keys.1)) <$>
           (F.elGamalProbExplicitCoinPKE n (d n)).keyGen) := by
   simp only [elGamalKeyGenProb, elGamalExplicitCoinPKEWith, encodeElGamalPublicKey_eq_encode,
     pmf_norm]
@@ -602,11 +602,11 @@ theorem eval_fst_elGamalKeyGenProb (d : ℕ → F.Desc) (n : ℕ) :
 theorem eval_elGamalEncryptProb_encode (d : ℕ → F.Desc) (n : ℕ)
     (u x : F.Carrier (d n)) :
     ProbComp.eval (F.elGamalEncryptProb (fun _ w => w) d n
-        (encPair F.encDesc encBits (d n, F.encode (d n) u)) (F.encode (d n) x)) =
+        (encProd F.encDesc encBits (d n, F.encode (d n) u)) (F.encode (d n) x)) =
       ProbComp.eval ((fun ct =>
-        encPair encBits encBits (F.encode (d n) ct.1, F.encode (d n) ct.2)) <$>
+        encProd encBits encBits (F.encode (d n) ct.1, F.encode (d n) ct.2)) <$>
           (F.elGamalProbExplicitCoinPKE n (d n)).encrypt u x) := by
   simp only [elGamalEncryptProb, elGamalExplicitCoinPKEWith, Protocols.ExplicitCoinPKE.encrypt,
-    dropDelimited_encPair_encBits, F.encodeElGamalEncrypt_encode, elGamalEncrypt, pmf_norm]
+    dropDelimited_encProd_encBits, F.encodeElGamalEncrypt_encode, elGamalEncrypt, pmf_norm]
 
 end Cslib.Crypto.PrimeOrderGroupFamily

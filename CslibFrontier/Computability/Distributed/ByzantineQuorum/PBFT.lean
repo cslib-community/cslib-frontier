@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Distributed.ByzantineQuorum.QuorumSystems
 public import Mathlib.Data.Finset.Max
 public import Mathlib.Logic.Function.Basic
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Practical Byzantine Fault Tolerance: Normal-Case and View-Change Multi-Slot SMR Step
@@ -952,17 +953,13 @@ theorem preparedCert_unique_idealAuth {P V : Type*} [Fintype P] [DecidableEq P] 
     (hc₁ : c₁.ValidIn primary f st.network) (hc₂ : c₂.ValidIn primary f st.network)
     (hv : c₁.view = c₂.view) (hs : c₁.slot = c₂.slot) :
     c₁.val = c₂.val := by
-  have hdissem := isThresholdDisseminationQuorumSystem_thresholdQuorums_sub (P := P) hn
-  have hmem₁ : c₁.voters primary ∈ (thresholdQuorums P (pbftQuorumSize P f)).quorums :=
-    mem_thresholdQuorums_iff.mpr hc₁.2.2.2
-  have hmem₂ : c₂.voters primary ∈ (thresholdQuorums P (pbftQuorumSize P f)).quorums :=
-    mem_thresholdQuorums_iff.mpr hc₂.2.2.2
-  obtain ⟨i, hi⟩ := hdissem.2 _ hmem₁ _ hmem₂ F hF
-  rw [Finset.mem_sdiff, Finset.mem_inter] at hi
+  obtain ⟨i, hi, hiF⟩ : ∃ i ∈ c₁.voters primary ∩ c₂.voters primary, i ∉ F := by
+    have := hc₁.2.2.2; have := hc₂.2.2.2; finset_card [pbftQuorumSize]
+  rw [Finset.mem_inter] at hi
   have inv := hst.invariant
-  have hacc₁ := inv.voted_imp_accepted i hi.2 c₁.view c₁.slot c₁.val (hc₁.voter_honestVoted hi.1.1)
-  have hacc₂ := inv.voted_imp_accepted i hi.2 c₂.view c₂.slot c₂.val (hc₂.voter_honestVoted hi.1.2)
-  exact inv.accepted_unique i hi.2 _ hacc₁ _ hacc₂ hv hs
+  have hacc₁ := inv.voted_imp_accepted i hiF c₁.view c₁.slot c₁.val (hc₁.voter_honestVoted hi.1)
+  have hacc₂ := inv.voted_imp_accepted i hiF c₂.view c₂.slot c₂.val (hc₂.voter_honestVoted hi.2)
+  exact inv.accepted_unique i hiF _ hacc₁ _ hacc₂ hv hs
 
 /-- Cross-view commit-preservation step toward `#7506` (after [Castro and Liskov, §4.5.1,
 pp. 6–7][CastroLiskov1999]; ideal-authentication checkpoint-free model): if `3 * f < Fintype.card
@@ -981,7 +978,6 @@ theorem committedLocal_preserves_higher_prepared_idealAuth {P V : Type*} [Fintyp
   obtain ⟨c₀, committers, hc₀v, hc₀s, hc₀val, hc₀valid, hcomm_card, hcomm_msgs⟩ :=
     inv.committed_witness i₀ hi₀ ⟨v, s, val⟩ hcom
   dsimp only at hc₀v hc₀s hc₀val hcomm_msgs
-  have hdissem := isThresholdDisseminationQuorumSystem_thresholdQuorums_sub (P := P) hn
   intro v'
   induction v' using Nat.strong_induction_on with
   | ind v' ih =>
@@ -991,20 +987,19 @@ theorem committedLocal_preserves_higher_prepared_idealAuth {P V : Type*} [Fintyp
       exact preparedCert_unique_idealAuth hn hF hst hc'valid hc₀valid
         (hc'v.trans hc₀v.symm) (hc's.trans hc₀s.symm)
     -- Honest voter `m ∉ F` in `c'.voters` accepted `(v', s, c'.val)` via a valid `NewView`.
-    have hmem_c' := mem_thresholdQuorums_iff.mpr hc'valid.2.2.2
-    obtain ⟨m, hm⟩ := hdissem.2 _ hmem_c' _ hmem_c' F hF
-    rw [Finset.mem_sdiff, Finset.mem_inter] at hm
-    have hm_acc := inv.voted_imp_accepted m hm.2 c'.view c'.slot c'.val
-      (hc'valid.voter_honestVoted hm.1.1)
+    obtain ⟨m, hm, hmF⟩ : ∃ m ∈ c'.voters primary, m ∉ F := by
+      have := hc'valid.2.2.2; finset_card [pbftQuorumSize]
+    have hm_acc := inv.voted_imp_accepted m hmF c'.view c'.slot c'.val
+      (hc'valid.voter_honestVoted hm)
     rw [hc'v, hc's] at hm_acc
     obtain ⟨vset, oset, hnv, hoset_match⟩ :=
-      inv.accepted_pos_newView m hm.2 _ hm_acc ((Nat.zero_le v).trans_lt hvlt)
+      inv.accepted_pos_newView m hmF _ hm_acc ((Nat.zero_le v).trans_lt hvlt)
     dsimp only at hnv hoset_match
     -- Quorum intersection between `committers` and `vset` senders yields an honest `k ∉ F`.
-    obtain ⟨k, hk⟩ := hdissem.2 _ (mem_thresholdQuorums_iff.mpr hcomm_card) _
-      (mem_thresholdQuorums_iff.mpr hnv.2.2.2.2.1) F hF
-    rw [Finset.mem_sdiff, Finset.mem_inter, Finset.mem_image] at hk
-    obtain ⟨⟨hk_comm, vc_k, hvc_k_mem, rfl⟩, hkF⟩ := hk
+    obtain ⟨k, hk, hkF⟩ : ∃ k ∈ committers ∩ vset.image ViewChangeMsg.sender, k ∉ F := by
+      have := hnv.2.2.2.2.1; finset_card [pbftQuorumSize]
+    rw [Finset.mem_inter, Finset.mem_image] at hk
+    obtain ⟨hk_comm, vc_k, hvc_k_mem, rfl⟩ := hk
     obtain ⟨hvc_k_view, hvc_k_val⟩ := hnv.2.2.2.1 vc_k hvc_k_mem
     obtain ⟨c_k, hc_k_pset, hc_k_v, hc_k_s, -⟩ := inv.viewChange_contains_commit vc_k hkF
       hvc_k_val.2.1 v s val (hcomm_msgs _ hk_comm) (hvc_k_view ▸ hvlt)
@@ -1228,8 +1223,7 @@ private lemma pbft_honestPrimaryThreePhaseActions_commits {P V : Type*} [Fintype
   -- Phase 2: `cert` is valid on `st₂.network`; all honest replicas assemble `cert` and emit
   -- `Commit`.
   have hhonest_card : pbftQuorumSize P f ≤ honest.card := by
-    rw [pbftQuorumSize, Finset.card_sdiff_of_subset (Finset.subset_univ F), Finset.card_univ]
-    omega
+    finset_card [pbftQuorumSize]
   have hvoters_eq : cert.voters primary = honest := by
     simp only [PreparedCert.voters, cert, backups]
     exact Finset.insert_erase (Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hp_honest⟩)

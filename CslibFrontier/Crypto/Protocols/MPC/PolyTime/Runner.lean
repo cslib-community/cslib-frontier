@@ -12,19 +12,10 @@ public import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compi
 -- `import all`: reads the private view-word layout `gmwViewWord` and encoders `encOTSubCoins`,
 -- `encOTOracleAnswers` and `encPairsMsgReceived` that the word-level runners emit.
 import all CslibFrontier.Crypto.Protocols.MPC.PolyTime.Encoding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Probabilistic.Fold
 import CslibFrontier.Computability.Probabilistic.Finite
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -166,62 +157,42 @@ private theorem code_xorPreludeCircuit (m n coins : ℕ) :
   simp only [xorPreludeCircuit, xorPreludeCode, ← appendCode_code, ← compCode_code,
     code_extractInputsCircuit, code_sumBlocksCircuit, code_extractCoinsCircuit]
 
+@[local fun_prop]
 private theorem computableInPolyTime_xorBitAtCode {α : Type} {enc : α ↪ List Bool}
     {coins c : α → ℕ}
     (hcoins : ComputableInPolyTime coins enc encNat)
     (hc : ComputableInPolyTime c enc encNat) :
     ComputableInPolyTime (fun a => xorBitAtCode (coins a) (c a)) enc encCode := by
-  unfold xorBitAtCode
-  fun_prop
+  polytime [xorBitAtCode]
 
+@[local fun_prop]
 private theorem computableInPolyTime_zeroBitStringCode {α : Type} {enc : α ↪ List Bool}
     {w coins : α → ℕ}
     (hw : ComputableInPolyTime w enc encNat)
     (hcoins : ComputableInPolyTime coins enc encUnary) :
     ComputableInPolyTime (fun a => zeroBitStringCode (w a) (coins a)) enc encCode := by
-  unfold zeroBitStringCode
-  fun_prop
+  polytime [zeroBitStringCode]
 
+@[local fun_prop]
 private theorem computableInPolyTime_xorBitStringsCode {α : Type} {enc : α ↪ List Bool}
     {coins : α → ℕ}
     (hcoins : ComputableInPolyTime coins enc encUnary) :
     ComputableInPolyTime (fun a => xorBitStringsCode (coins a)) enc encCode := by
-  have hcoinsBin : ComputableInPolyTime coins enc encNat := unary_to_binary.comp hcoins
-  have htwoCoins : ComputableInPolyTime (fun a => coins a + coins a) enc encNat := by
-    fun_prop
-  have hbit : ComputableInPolyTime
-      (fun p : α × ℕ => xorBitAtCode (coins p.1) p.2)
-      (encProd enc encUnary) encCode :=
-    computableInPolyTime_xorBitAtCode
-      (hcoinsBin.comp (fst enc encUnary))
-      (unary_to_binary.comp (snd enc encUnary))
-  exact (computableInPolyTime_bundleCode htwoCoins (const 4)
-    (mapWithInput (range.comp hcoins) hbit))
+  polytime [xorBitStringsCode]
 
+@[local fun_prop]
 private theorem computableInPolyTime_sumBlocksCode {α : Type} {enc : α ↪ List Bool}
     (m : ℕ) {coins : α → ℕ}
     (hcoins : ComputableInPolyTime coins enc encUnary) :
     ComputableInPolyTime (fun a => sumBlocksCode m (coins a)) enc encCode := by
-  have hcoinsBin := unary_to_binary.comp hcoins
   induction m with
-  | zero =>
-    exact computableInPolyTime_zeroBitStringCode (binary_mul' (const 0) hcoinsBin) hcoins
+  | zero => polytime [sumBlocksCode]
   | succ m ih =>
-    have hsuccCoinsBin := binary_mul' (const (m + 1)) hcoinsBin
-    have hrange₁ : ComputableInPolyTime
-        (fun a => ([], List.range (m * coins a))) enc encCode :=
-      (const []).prod ((range.comp (unary_mul.comp ((const m).prod hcoins))).reencodeList
-        unary_to_binary)
-    have hrange₂ : ComputableInPolyTime
-        (fun a => ([], (List.range (coins a)).map (fun c => c + coins a * m))) enc encCode :=
-      (const []).prod <| mapWithInput (range.comp hcoins) <|
-        binary_add' (unary_to_binary.comp (snd enc encUnary))
-          (binary_mul' (hcoinsBin.comp (fst enc encUnary)) (const m))
-    exact computableInPolyTime_compCode hsuccCoinsBin
-      (computableInPolyTime_xorBitStringsCode hcoins)
-      (computableInPolyTime_appendCode hsuccCoinsBin
-        (computableInPolyTime_compCode hsuccCoinsBin ih hrange₁) hrange₂)
+    have hrange₁ : ComputableInPolyTime (fun a => List.range (m * coins a)) enc (encList encNat) :=
+      (by polytime : ComputableInPolyTime _ enc (encList encUnary)).reencodeList unary_to_binary
+    polytime [sumBlocksCode]
 
+@[local fun_prop]
 private theorem computableInPolyTime_extractSliceCode {α : Type} {enc : α ↪ List Bool}
     (m : ℕ) {stride offset width : α → ℕ}
     (hstride : ComputableInPolyTime stride enc encNat)
@@ -229,44 +200,16 @@ private theorem computableInPolyTime_extractSliceCode {α : Type} {enc : α ↪ 
     (hwidth : ComputableInPolyTime width enc encUnary) :
     ComputableInPolyTime
       (fun a => extractSliceCode m (stride a) (offset a) (width a)) enc encCode := by
-  have hwidthBin := unary_to_binary.comp hwidth
-  have hmw := unary_mul.comp ((const m).prod hwidth)
-  have hp_stride := hstride.comp (fst enc encUnary)
-  have hp_offset := hoffset.comp (fst enc encUnary)
-  have hp_width := hwidthBin.comp (fst enc encUnary)
-  have hp_idx := unary_to_binary.comp (snd enc encUnary)
-  have hmod := ComputableInPolyTime.binary_mod.comp (hp_idx.prod hp_width)
-  have hdiv := ComputableInPolyTime.binary_div.comp (hp_idx.prod hp_width)
-  have hf := binary_add' (binary_add' hp_offset hmod) (binary_mul' hp_stride hdiv)
-  exact (const []).prod (mapWithInput (range.comp hmw) hf)
+  polytime [extractSliceCode]
 
 private theorem computableInPolyTime_xorPreludeCode {α : Type} {enc : α ↪ List Bool}
     (m : ℕ) {n coins : α → ℕ}
     (hn : ComputableInPolyTime n enc encUnary)
     (hcoins : ComputableInPolyTime coins enc encUnary) :
     ComputableInPolyTime (fun a => xorPreludeCode m (n a) (coins a)) enc encCode := by
-  have hnBin := unary_to_binary.comp hn
-  have hcoinsBin := unary_to_binary.comp hcoins
-  have hstride := binary_add' hnBin hcoinsBin
-  have hwidth := binary_mul' (const m) hstride
-  exact (computableInPolyTime_appendCode hwidth
-    ((computableInPolyTime_extractSliceCode m hstride (const 0) hn))
-    (computableInPolyTime_compCode hwidth
-      (computableInPolyTime_sumBlocksCode m hcoins)
-      (computableInPolyTime_extractSliceCode m hstride hnBin hcoins)))
+  polytime [xorPreludeCode, extractInputsCode, extractCoinsCode]
 
 end XORPreludeCode
-
-/-- The circuit code of `xorPreludeCircuit m (n a) (coins a)` is constructible in uniform
-polynomial time from `a : α`. -/
-private theorem computableInPolyTime_code_xorPreludeCircuit {α : Type} {enc : α ↪ List Bool}
-    (m : ℕ) {n coins : α → ℕ}
-    (hn : ComputableInPolyTime n enc Turing.MultiTapeTM.encUnary)
-    (hcoins : ComputableInPolyTime coins enc Turing.MultiTapeTM.encUnary) :
-    ComputableInPolyTime (fun a => (xorPreludeCircuit m (n a) (coins a)).code)
-      enc Boolean.encCode :=
-  ((XORPreludeCode.computableInPolyTime_xorPreludeCode m hn hcoins).of_enc_eq
-      fun a => by rw [XORPreludeCode.code_xorPreludeCircuit])
 
 /-- Composing a polynomial-time constructible circuit family `C a` with `xorPreludeCircuit` yields
 a polynomial-time constructible circuit family
@@ -280,13 +223,14 @@ private theorem computableInPolyTime_code_comp_xorPreludeCircuit {α : Type} {en
     ComputableInPolyTime
       (fun a => ((C a).comp (xorPreludeCircuit m (n a) (coins a))).code)
       enc Boolean.encCode := by
-  have hnBin : ComputableInPolyTime n enc encNat := ComputableInPolyTime.unary_to_binary.comp hn
-  have hcoinsBin : ComputableInPolyTime coins enc encNat :=
-    ComputableInPolyTime.unary_to_binary.comp hcoins
-  have hwidth : ComputableInPolyTime (fun a => m * (n a + coins a)) enc encNat := by fun_prop
-  exact (Boolean.computableInPolyTime_compCode hwidth hC
-    (computableInPolyTime_code_xorPreludeCircuit m hn hcoins)).of_enc_eq fun a => by
-    rw [Boolean.compCode_code]
+  have hpre : ComputableInPolyTime (fun a => (xorPreludeCircuit m (n a) (coins a)).code)
+      enc Boolean.encCode :=
+    (XORPreludeCode.computableInPolyTime_xorPreludeCode m hn hcoins).of_enc_eq
+      fun a => by rw [XORPreludeCode.code_xorPreludeCircuit]
+  exact (by polytime : ComputableInPolyTime
+      (fun a => Boolean.compCode (m * (n a + coins a)) (C a).code
+        (xorPreludeCircuit m (n a) (coins a)).code) enc Boolean.encCode).of_enc_eq
+    fun a => by rw [Boolean.compCode_code]
 
 /-! ### Part 4: Word-Level Efficiency -/
 
@@ -308,41 +252,18 @@ private theorem length_encList_ofFn_le {n : ℕ} (u v : Fin n → List Bool) (d 
       encBits_apply, Nat.add_mul, Nat.one_mul]
     omega
 
-private theorem length_encPi_encBits_le {m : ℕ} (f g : Fin m → List Bool) (d : ℕ)
-    (h : ∀ i : Fin m, (g i).length ≤ (f i).length + d) :
-    (encPi encBits g).length ≤ (encPi encBits f).length + m * (2 * d) := by
+private theorem length_encPi_append_le {m : ℕ} (f delta : Fin m → List Bool) (d : ℕ)
+    (h : ∀ i : Fin m, (delta i).length ≤ d) :
+    (encPi encBits (fun i => f i ++ delta i)).length ≤ (encPi encBits f).length + m * (2 * d) := by
   simpa only [encPi_apply, Fintype.card_fin] using
-    length_encList_ofFn_le
-      (fun i => f ((Fintype.equivFin (Fin m)).symm i))
-      (fun i => g ((Fintype.equivFin (Fin m)).symm i))
-      d (fun i => h _)
+    length_encList_ofFn_le (fun i => f ((Fintype.equivFin (Fin m)).symm i))
+      (fun i => f ((Fintype.equivFin (Fin m)).symm i) ++ delta ((Fintype.equivFin (Fin m)).symm i))
+      d (fun i => by simp [h _])
 
+@[local fun_prop]
 private theorem computableInPolyTime_ofList_fin (d : ℕ) :
-    ComputableInPolyTime (Cslib.BitString.ofList d) encBits (encPi encBool) := by
-  refine pi fun k => ?_
-  change ComputableInPolyTime
-    ((fun p : List Bool × ℕ => p.1.getD p.2 false) ∘ fun w => (w, k.val)) encBits encBool
-  exact (listGetD false).comp (id'.prod (const k.val))
-
-/-- Sampling a uniform function `ι → Bool` from any finite index type `[Fintype ι]` is strict PPT
-for any fixed input and output encodings. -/
-private theorem isPPTOn_uniform_fintype_bool {α ι : Type} [Fintype ι] [DecidableEq ι]
-    (input : α ↪ List Bool) (output : (ι → Bool) ↪ List Bool) :
-    IsPPTOn input output (fun _ => ProbComp.uniform (ι → Bool)) := by
-  let card := Fintype.card ι
-  let e : ι ≃ Fin card := Fintype.equivFin ι
-  let decode : List Bool → (ι → Bool) := fun w i => Cslib.BitString.ofList card w (e i)
-  have hdecode : ComputableInPolyTime decode encBits output :=
-    (of_finite (encIn := encPi encBool) (encOut := output) (fun f i => f (e i))).comp
-      (computableInPolyTime_ofList_fin card)
-  have hseeded : IsPPTOn input output (fun _ : α => decode <$> Cslib.BitString.sampleList card) :=
-    IsPPTOn.of_seeded (const card) (hdecode.comp (snd input encBits))
-  refine hseeded.congr fun _ => ?_
-  rw [ProbComp.eval_map, Cslib.BitString.eval_sampleList, Cslib.BitString.uniformList,
-    PMF.map_comp, ProbComp.eval_uniform,
-    show decode ∘ List.ofFn = Equiv.piCongrLeft' (fun _ => Bool) e.symm from by
-      funext f; ext i; simp [decode, Cslib.BitString.ofList_ofFn, Equiv.piCongrLeft'],
-    PMF.uniformOfFintype_map_equiv]
+    ComputableInPolyTime (Cslib.BitString.ofList d) encBits (encPi encBool) :=
+  pi fun k => by polytime [Cslib.BitString.ofList]
 
 /-- Sampling `m` independent bit lists of polynomial-time unary lengths `len a i` is strict PPT. -/
 private theorem isPPTOn_pi_sampleList {α : Type} {input : α ↪ List Bool}
@@ -354,13 +275,13 @@ private theorem isPPTOn_pi_sampleList {α : Type} {input : α ↪ List Bool}
   | zero =>
     have hpure : IsPPTOn input (encPi encBits) (fun _ : α => pure Fin.elim0) :=
       (pi fun i : Fin 0 => i.elim0).isPPTOn
-    refine hpure.congr fun a => ?_
+    refine hpure.congr fun _ => ?_
     ext f; simp [Subsingleton.elim f Fin.elim0]
   | succ m ih =>
     have hcomb : ComputableInPolyTime
         (fun p : List Bool × (Fin m → List Bool) => Fin.cons p.1 p.2)
         (encProd encBits (encPi encBits)) (encPi encBits) :=
-      pi fun i => Fin.cases (fst _ _) (fun j => (pi_apply encBits j).comp (snd _ _)) i
+      pi fun i => Fin.cases (by polytime) (fun j => by polytime) i
     have hbind := ((hlen 0).sampleList.bind_with
       (second := fun a x0 => (fun xs => (x0, xs)) <$>
         OracleComp.pi (fun i : Fin m => Cslib.BitString.sampleList (len a i.succ)))
@@ -379,9 +300,21 @@ private theorem isPPTOn_of_finite_uniform {α β ι : Type} [Finite α] [Fintype
     (g : α → (ι → Bool) → β) :
     IsPPTOn input output (fun a => g a <$> ProbComp.uniform (ι → Bool)) := by
   cases nonempty_fintype α
-  have hunif : IsPPTOn input (encFinite (ι → Bool)) (fun _ => ProbComp.uniform (ι → Bool)) :=
-    isPPTOn_uniform_fintype_bool input (encFinite (ι → Bool))
-  exact hunif.map_with ((of_finite (fun p : α × (ι → Bool) => g p.1 p.2)))
+  let e : ι ≃ Fin (Fintype.card ι) := Fintype.equivFin ι
+  let decode : α × List Bool → β :=
+    fun p => g p.1 (fun i => Cslib.BitString.ofList (Fintype.card ι) p.2 (e i))
+  have hdecode : ComputableInPolyTime decode (encProd input encBits) output :=
+    (of_finite (encIn := encProd input (encPi encBool)) (encOut := output)
+      (fun p => g p.1 (fun i => p.2 (e i)))).comp
+      (by polytime : ComputableInPolyTime
+        (fun p : α × List Bool => (p.1, Cslib.BitString.ofList (Fintype.card ι) p.2))
+        (encProd input encBits) (encProd input (encPi encBool)))
+  refine (IsPPTOn.of_seeded (const (Fintype.card ι)) hdecode).congr fun a => ?_
+  rw [ProbComp.eval_map, Cslib.BitString.eval_sampleList, Cslib.BitString.uniformList,
+    PMF.map_comp, ProbComp.eval_map, ProbComp.eval_uniform,
+    ← PMF.uniformOfFintype_map_equiv (Equiv.piCongrLeft' (fun _ => Bool) e.symm), PMF.map_comp]
+  congr 1; funext f; dsimp only [decode, Function.comp_def]; congr 1; ext i
+  simp [Cslib.BitString.ofList_ofFn, Equiv.piCongrLeft']
 
 private theorem isPPTOn_sampleAdditiveShares (m : ℕ) :
     IsPPTOn encBool (encFinite (Fin m → Bool)) (ProbComp.sampleAdditiveShares m) :=
@@ -400,6 +333,7 @@ private def step1Wires (m N : ℕ) (x_bits r_bits c1_bits : Fin m → List Bool)
   (List.finRange m).flatMap fun s =>
     step1SenderShare m N (x_bits s ++ r_bits s) (c1_bits s) i
 
+@[local fun_prop]
 private theorem computableInPolyTime_step1Wires {α : Type} {input : α ↪ List Bool}
     (m : ℕ) {N : α → ℕ} {x_bits r_bits c1_bits : α → Fin m → List Bool}
     (hN : ComputableInPolyTime N input encUnary)
@@ -410,21 +344,12 @@ private theorem computableInPolyTime_step1Wires {α : Type} {input : α ↪ List
       (fun a => step1Wires m (N a) (x_bits a) (r_bits a) (c1_bits a))
       input (encPi encBits) := by
   refine pi fun i => ?_
-  have hsender (s : Fin m) :
-      ComputableInPolyTime
-        (fun a => step1SenderShare m (N a) (x_bits a s ++ r_bits a s) (c1_bits a s) i)
-        input encBits := by
-    have hxr := bitsAppend ((pi_apply encBits s).comp hx) ((pi_apply encBits s).comp hr)
-    have hc1s := (pi_apply encBits s).comp hc1
-    have hbit := bitsGetDWithInput (hxr.comp (fst input encUnary)) (snd input encUnary) false
-    have hrow := (computableInPolyTime_ofList_fin (m - 1)).comp
-      (bitsRowWithInput (const (m - 1)) (snd input encUnary) (hc1s.comp (fst input encUnary)))
-    have hcomp : ComputableInPolyTime
-        (fun q : Bool × (Fin (m - 1) → Bool) => ProbComp.completeShares m q.1 q.2 i)
-        (encProd encBool (encPi encBool)) encBool :=
-      of_finite _
-    have hbody := hcomp.comp (hbit.prod hrow)
-    exact mapToBitsWithInput (range.comp hN) hbody
+  have hcomp : ComputableInPolyTime
+      (fun q : Bool × (Fin (m - 1) → Bool) => ProbComp.completeShares m q.1 q.2 i)
+      (encProd encBool (encPi encBool)) encBool := of_finite _
+  have hsender (s : Fin m) : ComputableInPolyTime
+      (fun a => step1SenderShare m (N a) (x_bits a s ++ r_bits a s) (c1_bits a s) i)
+      input encBits := by polytime [step1SenderShare]
   simpa only [step1Wires, List.flatten_eq_flatMap, List.flatMap_map, id_eq] using
     bitsFlatten (mapConst (List.finRange m) fun s _ => hsender s)
 
@@ -442,31 +367,7 @@ private noncomputable def realPairCall (m : ℕ) (p : OrderedPair m) (x : Fin m 
 private theorem isOraclePPTOn_realPairCall (m : ℕ) (p : OrderedPair m) :
     IsOraclePPTOn (encFinite (Fin m → Bool × Bool)) (encProd encBool encBool)
       (realPairCall m p) := by
-  refine (IsOraclePPTOn.finite_cases
-    (tagEncoding := encFinite (Fin m → Bool × Bool))
-    (tag := id) (branch := fun x _ => realPairCall m p x) id' ?_).congr
-    fun _ _ _ _ => rfl
-  intro x
-  unfold realPairCall
-  have hc₀ : IsOraclePPTOn (Operation := Unit) (encFinite (Fin m → Bool × Bool)) encBool
-      (fun _ => ProbOracleComp.sample (ProbComp.uniform Bool)) :=
-    ((isPPTOn_of_finite_uniform (encFinite (Fin m → Bool × Bool)) encBool
-      (fun _ (f : Fin 1 → Bool) => f 0)).congr fun _ => by
-      rw [ProbComp.eval_map, ProbComp.eval_uniform, ProbComp.eval_uniform]
-      exact PMF.uniformOfFintype_map_equiv (Equiv.funUnique (Fin 1) Bool)).isOraclePPTOn
-  have hq : IsOraclePPTOn encBool encBits
-      (fun c₀ : Bool => List.take ((fun _ : Bool => 1) c₀) <$>
-        ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-          ((), encodeOT14Query
-            (fun s => twoPartyMulQuery s (x (pairEmbedding p s), twoPartyMulCoins c₀ s)))) :=
-    IsOraclePPTOn.query_take () (of_finite _) (const 1)
-  have hpost : ComputableInPolyTime
-      (fun q : Bool × List Bool => (q.1, q.2.headD false))
-      (encProd encBool encBits) (encProd encBool encBool) :=
-    (fst encBool encBits).prod
-      (comp' (headD (encA := encBool) (encL := encBits) false) (snd encBool encBits))
-  have hsecond := hq.map_with (f := fun c₀ raw => (c₀, raw.headD false)) hpost
-  exact hc₀.bind hsecond
+  ppt [realPairCall]
 
 /-- Sequential execution of `realPairCall m p x` along `L : List (OrderedPair m)`. -/
 private noncomputable def realPairsCalls (m : ℕ) (x : Fin m → Bool × Bool) :
@@ -480,20 +381,10 @@ private theorem isOraclePPTOn_realPairsCalls (m : ℕ) (L : List (OrderedPair m)
     IsOraclePPTOn (encFinite (Fin m → Bool × Bool)) (encFinite (OrderedPair m → Bool × Bool))
       (fun x => realPairsCalls m x L) := by
   induction L with
-  | nil =>
-    unfold realPairsCalls
-    exact ((of_finite (fun _ : Fin m → Bool × Bool =>
-      (fun _ : OrderedPair m => (false, false)))).isPPTOn).isOraclePPTOn
+  | nil => ppt [realPairsCalls]
   | cons p L ih =>
-    unfold realPairsCalls
-    have hprep := ih.preprocess (fst (encFinite (Fin m → Bool × Bool)) (encProd encBool encBool))
-    have hsecond := hprep.map_with
-      (f := fun pair rest => Function.update rest p pair.2)
-      (of_finite (encOut := encFinite (OrderedPair m → Bool × Bool)) _)
-    exact (isOraclePPTOn_realPairCall m p).bind_with
-      (second := fun x res =>
-        (fun rest => Function.update rest p res) <$> realPairsCalls m x L)
-      hsecond
+    have := isOraclePPTOn_realPairCall m p
+    ppt [realPairsCalls]
 
 private theorem length_flatten_ite_singleton_le {α : Type} (L : List α)
     (P : α → Prop) [DecidablePred P] (f : α → Bool) :
@@ -535,7 +426,7 @@ private abbrev Step2Acc (m : ℕ) : Type :=
   (Fin m → List Bool) × (Fin m → List Bool) × (Fin m → List Bool)
 
 /-- Encoding of `Step2Acc m`. -/
-private noncomputable def encStep2Acc (m : ℕ) : Step2Acc m ↪ List Bool :=
+private noncomputable abbrev encStep2Acc (m : ℕ) : Step2Acc m ↪ List Bool :=
   encProd (encPi encBits) (encProd (encPi encBits) (encPi encBits))
 
 /-- Append per-party Step 2 deltas `(w_delta, ot_c_delta, ot_a_delta)` to `acc : Step2Acc m`. -/
@@ -544,30 +435,13 @@ private def appendStep2Acc (m : ℕ) (acc delta : Step2Acc m) : Step2Acc m :=
    fun i => acc.2.1 i ++ delta.2.1 i,
    fun i => acc.2.2 i ++ delta.2.2 i)
 
-private theorem computableInPolyTime_appendPiBits (m : ℕ) :
-    ComputableInPolyTime
-      (fun p : (Fin m → List Bool) × (Fin m → List Bool) => fun i => p.1 i ++ p.2 i)
-      (encProd (encPi encBits) (encPi encBits)) (encPi encBits) :=
-  pi fun i =>
-    bitsAppend
-      ((pi_apply encBits i).comp (fst (encPi encBits) (encPi encBits)))
-      ((pi_apply encBits i).comp (snd (encPi encBits) (encPi encBits)))
-
-private theorem computableInPolyTime_appendStep2Acc (m : ℕ) :
-    ComputableInPolyTime (fun p : Step2Acc m × Step2Acc m => appendStep2Acc m p.1 p.2)
-      (encProd (encStep2Acc m) (encStep2Acc m)) (encStep2Acc m) := by
-  let e := encPi (Index := Fin m) encBits
-  let e2 := encProd e e
-  let e3 := encStep2Acc m
-  have h1 := (computableInPolyTime_appendPiBits m).comp
-    (((fst e e2).comp (fst e3 e3)).prod ((fst e e2).comp (snd e3 e3)))
-  have h2 := (computableInPolyTime_appendPiBits m).comp
-    ((((fst e e).comp (snd e e2)).comp (fst e3 e3)).prod
-      (((fst e e).comp (snd e e2)).comp (snd e3 e3)))
-  have h3 := (computableInPolyTime_appendPiBits m).comp
-    ((((snd e e).comp (snd e e2)).comp (fst e3 e3)).prod
-      (((snd e e).comp (snd e e2)).comp (snd e3 e3)))
-  exact h1.prod (h2.prod h3)
+@[local fun_prop]
+private theorem computableInPolyTime_appendStep2Acc {α : Type} {input : α ↪ List Bool}
+    (m : ℕ) {acc delta : α → Step2Acc m}
+    (hacc : ComputableInPolyTime acc input (encStep2Acc m))
+    (hdelta : ComputableInPolyTime delta input (encStep2Acc m)) :
+    ComputableInPolyTime (fun a => appendStep2Acc m (acc a) (delta a)) input (encStep2Acc m) := by
+  polytime [encStep2Acc, appendStep2Acc]
 
 private theorem length_encStep2Acc_appendStep2Acc_le (m : ℕ) (acc delta : Step2Acc m)
     (hw : ∀ i, (delta.1 i).length ≤ 1)
@@ -575,18 +449,13 @@ private theorem length_encStep2Acc_appendStep2Acc_le (m : ℕ) (acc delta : Step
     (ha : ∀ i, (delta.2.2 i).length ≤ (orderedPairs m).length) :
     (encStep2Acc m (appendStep2Acc m acc delta)).length ≤
       (encStep2Acc m acc).length + m * (4 + 6 * (orderedPairs m).length) := by
-  have h1 := length_encPi_encBits_le acc.1 (fun i => acc.1 i ++ delta.1 i) 1
-    (fun i => by simp [hw i])
-  have h2 := length_encPi_encBits_le acc.2.1 (fun i => acc.2.1 i ++ delta.2.1 i)
-    (orderedPairs m).length (fun i => by simp [hc i])
-  have h3 := length_encPi_encBits_le acc.2.2 (fun i => acc.2.2 i ++ delta.2.2 i)
-    (orderedPairs m).length (fun i => by simp [ha i])
+  have h1 := length_encPi_append_le acc.1 delta.1 1 hw
+  have h2 := length_encPi_append_le acc.2.1 delta.2.1 (orderedPairs m).length hc
+  have h3 := length_encPi_append_le acc.2.2 delta.2.2 (orderedPairs m).length ha
   have hr : m * (4 + 6 * (orderedPairs m).length) =
       2 * (m * (2 * 1)) + 2 * (m * (2 * (orderedPairs m).length)) +
-        m * (2 * (orderedPairs m).length) := by
-    ring
-  simp only [encStep2Acc, appendStep2Acc, encProd_apply, List.length_append, length_delimit, hr]
-  omega
+        m * (2 * (orderedPairs m).length) := by ring
+  enc_len [encStep2Acc, appendStep2Acc, hr]
 
 /-- Extract `(op, x)` from `(gate, acc)` for Step 2 gate evaluation. -/
 private def extractGateCoreInput (m : ℕ) (st : (Boolean.Op × List ℕ) × Step2Acc m) :
@@ -595,28 +464,37 @@ private def extractGateCoreInput (m : ℕ) (st : (Boolean.Op × List ℕ) × Ste
     ((st.2.1 s).getD (st.1.2.getD 0 0) false,
      (st.2.1 s).getD (st.1.2.getD 1 0) false))
 
+@[local fun_prop]
 private theorem computableInPolyTime_extractGateCoreInput (m : ℕ) :
     ComputableInPolyTime (extractGateCoreInput m)
       (encProd Boolean.encGate (encStep2Acc m))
       (encFinite (Boolean.Op × (Fin m → Bool × Bool))) := by
-  let eGate := Boolean.encGate
-  let eAcc := encStep2Acc m
-  let ePi := encPi (Index := Fin m) encBits
-  have hop := (fst Boolean.encOp (encList encNat)).comp (fst eGate eAcc)
-  have hwiresList := (snd Boolean.encOp (encList encNat)).comp (fst eGate eAcc)
-  have hidx0 := (listGetD (encA := encNat) 0).comp (hwiresList.prod (const 0))
-  have hidx1 := (listGetD (encA := encNat) 0).comp (hwiresList.prod (const 1))
+  have hidx0 : ComputableInPolyTime (fun st : (Boolean.Op × List ℕ) × Step2Acc m => st.1.2.getD 0 0)
+      (encProd Boolean.encGate (encStep2Acc m)) encNat := by polytime [Boolean.encGate]
+  have hidx1 : ComputableInPolyTime (fun st : (Boolean.Op × List ℕ) × Step2Acc m => st.1.2.getD 1 0)
+      (encProd Boolean.encGate (encStep2Acc m)) encNat := by polytime [Boolean.encGate]
   have hx : ComputableInPolyTime
-      (fun st : (Boolean.Op × List ℕ) × Step2Acc m => fun s : Fin m =>
-        ((st.2.1 s).getD (st.1.2.getD 0 0) false,
-         (st.2.1 s).getD (st.1.2.getD 1 0) false))
-      (encProd eGate eAcc) (encPi (encProd encBool encBool)) := by
-    refine pi fun s => ?_
-    have hws := (pi_apply encBits s).comp ((fst ePi (encProd ePi ePi)).comp (snd eGate eAcc))
-    exact (listGetD_binary (encA := encBool) false hws hidx0).prod
-      (listGetD_binary (encA := encBool) false hws hidx1)
-  exact (of_finite (encIn := encProd Boolean.encOp (encPi (encProd encBool encBool)))
-    (encOut := encFinite (Boolean.Op × (Fin m → Bool × Bool))) id).comp (hop.prod hx)
+      (fun st : (Boolean.Op × List ℕ) × Step2Acc m => (extractGateCoreInput m st).2)
+      (encProd Boolean.encGate (encStep2Acc m)) (encPi (encProd encBool encBool)) :=
+    pi fun s =>
+      (listGetD_binary false (by polytime [encStep2Acc]) hidx0).prod
+        (listGetD_binary false (by polytime [encStep2Acc]) hidx1)
+  exact (of_finite (encIn := encProd Boolean.encOp (encPi (encProd encBool encBool))) id).comp
+    ((by polytime [Boolean.encGate] : ComputableInPolyTime
+      (fun st : (Boolean.Op × List ℕ) × Step2Acc m => st.1.1) _ Boolean.encOp).prod hx)
+
+private theorem isOraclePPTOn_of_finite_pointwise {α β : Type} [Finite α]
+    {output : β ↪ List Bool} {f : α → WordOracleComp Unit β}
+    (hf : ∀ a, IsOraclePPTOn (encFinite α) output (fun _ => f a)) :
+    IsOraclePPTOn (encFinite α) output f :=
+  (IsOraclePPTOn.finite_cases (tag := id) (branch := fun a _ => f a) id' hf).congr
+    fun _ _ _ _ => rfl
+
+private theorem isPPTOn_of_finite_pointwise {α β : Type} [Finite α]
+    {output : β ↪ List Bool} {f : α → ProbComp β}
+    (hf : ∀ a, IsPPTOn (encFinite α) output (fun _ => f a)) :
+    IsPPTOn (encFinite α) output f :=
+  (IsPPTOn.finite_cases (tag := id) (branch := fun a _ => f a) id' hf).congr fun _ => rfl
 
 /-- Format the per-party Step 2 deltas `(w_delta, ot_c_delta, ot_a_delta)` for an `.and`
 (`isOr = false`) or `.or` (`isOr = true`) gate. -/
@@ -643,17 +521,13 @@ private noncomputable def realGateCore (m : ℕ) [NeZero m] (p : Boolean.Op × (
 
 private theorem isOraclePPTOn_realGateCore (m : ℕ) [NeZero m] :
     IsOraclePPTOn (encFinite (Boolean.Op × (Fin m → Bool × Bool))) (encStep2Acc m)
-      (realGateCore m) := by
-  refine (IsOraclePPTOn.finite_cases
-    (tagEncoding := encFinite (Boolean.Op × (Fin m → Bool × Bool)))
-    (tag := id) (branch := fun choice _ => realGateCore m choice) id' ?_).congr
-    fun _ _ _ _ => rfl
-  rintro ⟨op, x⟩
-  cases op with
-  | const b | not => exact ((of_finite _).isPPTOn).isOraclePPTOn
-  | and | or =>
-    exact (((isOraclePPTOn_realPairsCalls m (orderedPairs m)).preprocess (const x)).map
-      (of_finite _))
+      (realGateCore m) :=
+  isOraclePPTOn_of_finite_pointwise fun ⟨op, x⟩ => by
+    cases op with
+    | const b | not => exact ((of_finite _).isPPTOn).isOraclePPTOn
+    | and | or =>
+      exact (((isOraclePPTOn_realPairsCalls m (orderedPairs m)).preprocess (const x)).map
+        (of_finite _))
 
 /-- Shared simulated multiplication core: sample additive shares `ans` of `target` and pair coins
 `r`, then package `(ans, simSharedMulPure m I x ans r)` with `finish`. -/
@@ -669,27 +543,10 @@ private theorem isPPTOn_simMulCore (m : ℕ) [NeZero m] {α β : Type} [Finite �
     (outEnc : β ↪ List Bool) (I : Finset (Fin m))
     (target : Bool) (x : Fin m → Bool × Bool)
     (finish : ((Fin m → Bool) × (Fin m → List Bool) × (Fin m → List Bool)) → β) :
-    IsPPTOn (encFinite α) outEnc (fun _ => simMulCore m I target x finish) := by
-  have hans : IsPPTOn (encFinite α) (encFinite (Fin m → Bool))
-      (fun _ => ProbComp.sampleAdditiveShares m target) :=
-    (isPPTOn_sampleAdditiveShares m).preprocess (const target)
-  have hot : IsPPTOn (encFinite (Fin m → Bool)) outEnc
-      (fun ans => do
-        let r ← ProbComp.uniform (OrderedPair m → Bool)
-        return finish (ans, simSharedMulPure m I x ans r)) :=
-    (isPPTOn_of_finite_uniform (encFinite (Fin m → Bool)) outEnc
-      (fun ans r => finish (ans, simSharedMulPure m I x ans r))).congr fun _ => rfl
-  exact hans.bind hot
-
-private theorem computableInPolyTime_appendAcc_post {Item Acc : Type}
-    (eItem : Item ↪ List Bool) {eAcc : Acc ↪ List Bool} {append : Acc → Acc → Acc}
-    (happend : ComputableInPolyTime (fun p : Acc × Acc => append p.1 p.2)
-      (encProd eAcc eAcc) eAcc) :
-    ComputableInPolyTime
-      (fun q : (Item × Acc) × Acc => append q.1.2 q.2)
-      (encProd (encProd eItem eAcc) eAcc) eAcc :=
-  comp' happend ((comp' (snd eItem eAcc) (fst (encProd eItem eAcc) eAcc)).prod
-    (snd (encProd eItem eAcc) eAcc))
+    IsPPTOn (encFinite α) outEnc (fun _ => simMulCore m I target x finish) :=
+  ((isPPTOn_sampleAdditiveShares m).preprocess (const target)).bind
+    ((isPPTOn_of_finite_uniform (encFinite (Fin m → Bool)) outEnc
+      (fun ans r => finish (ans, simSharedMulPure m I x ans r))).congr fun _ => rfl)
 
 /-- Finite-input core of one simulated Step 2 gate evaluation. -/
 private noncomputable def simGateCore (m : ℕ) [NeZero m] (I : Finset (Fin m))
@@ -709,17 +566,11 @@ private noncomputable def simGateCore (m : ℕ) [NeZero m] (I : Finset (Fin m))
 
 private theorem isPPTOn_simGateCore (m : ℕ) [NeZero m] (I : Finset (Fin m)) :
     IsPPTOn (encFinite (Boolean.Op × (Fin m → Bool × Bool))) (encStep2Acc m)
-      (simGateCore m I) := by
-  refine (IsPPTOn.finite_cases
-    (tagEncoding := encFinite (Boolean.Op × (Fin m → Bool × Bool)))
-    (tag := id) (branch := fun choice _ => simGateCore m I choice)
-    ComputableInPolyTime.id' ?_).congr
-    fun _ => rfl
-  rintro ⟨op, x⟩
-  cases op with
-  | const b | not => exact (of_finite _).isPPTOn
-  | and => exact isPPTOn_simMulCore m (encStep2Acc m) I _ x (finishMulGate m false x)
-  | or => exact isPPTOn_simMulCore m (encStep2Acc m) I _ x (finishMulGate m true x)
+      (simGateCore m I) :=
+  isPPTOn_of_finite_pointwise fun ⟨op, x⟩ => by
+    cases op with
+    | const b | not => exact (of_finite _).isPPTOn
+    | and | or => exact isPPTOn_simMulCore m (encStep2Acc m) I _ x _
 
 /-- Single Step 2 gate transition in `realRunWord`. -/
 private noncomputable def realGateStep (m : ℕ) [NeZero m] (gate : Boolean.Op × List ℕ)
@@ -730,11 +581,8 @@ private noncomputable def realGateStep (m : ℕ) [NeZero m] (gate : Boolean.Op �
 private theorem isOraclePPTOn_realGateStep (m : ℕ) [NeZero m] :
     IsOraclePPTOn (encProd Boolean.encGate (encStep2Acc m)) (encStep2Acc m)
       (fun p => realGateStep m p.1 p.2) :=
-  ((isOraclePPTOn_realGateCore m).preprocess
-    (computableInPolyTime_extractGateCoreInput m)).map_with
-    (f := fun (p : (Boolean.Op × List ℕ) × Step2Acc m) delta => appendStep2Acc m p.2 delta)
-    (computableInPolyTime_appendAcc_post Boolean.encGate
-      (computableInPolyTime_appendStep2Acc m))
+  ((isOraclePPTOn_realGateCore m).preprocess (computableInPolyTime_extractGateCoreInput m)).map_with
+    (by polytime)
 
 private theorem realGateStep_growth (m : ℕ) [NeZero m]
     (gate : Boolean.Op × List ℕ) (acc next : Step2Acc m)
@@ -766,11 +614,8 @@ private noncomputable def simGateStep (m : ℕ) [NeZero m] (I : Finset (Fin m))
 private theorem isPPTOn_simGateStep (m : ℕ) [NeZero m] (I : Finset (Fin m)) :
     IsPPTOn (encProd Boolean.encGate (encStep2Acc m)) (encStep2Acc m)
       (fun p => simGateStep m I p.1 p.2) :=
-  ((isPPTOn_simGateCore m I).preprocess
-    (computableInPolyTime_extractGateCoreInput m)).map_with
-    (f := fun (p : (Boolean.Op × List ℕ) × Step2Acc m) delta => appendStep2Acc m p.2 delta)
-    ((computableInPolyTime_appendAcc_post Boolean.encGate
-      (computableInPolyTime_appendStep2Acc m)))
+  ((isPPTOn_simGateCore m I).preprocess (computableInPolyTime_extractGateCoreInput m)).map_with
+    (by polytime)
 
 private theorem simGateStep_growth (m : ℕ) [NeZero m] (I : Finset (Fin m))
     (gate : Boolean.Op × List ℕ) (acc next : Step2Acc m)
@@ -805,7 +650,7 @@ private abbrev Step3Acc (m : ℕ) : Type :=
   (Fin m → List Bool) × (Fin m → List Bool) × (Fin m → List Bool) × (Fin m → List Bool)
 
 /-- Encoding of `Step3Acc m`. -/
-private noncomputable def encStep3Acc (m : ℕ) : Step3Acc m ↪ List Bool :=
+private noncomputable abbrev encStep3Acc (m : ℕ) : Step3Acc m ↪ List Bool :=
   encProd (encPi encBits) (encProd (encPi encBits) (encProd (encPi encBits) (encPi encBits)))
 
 /-- Append per-party Step 3 deltas `(ot_c_delta, ot_a_delta, msg_delta, y_delta)` to `acc`. -/
@@ -815,17 +660,13 @@ private def appendStep3Acc (m : ℕ) (acc delta : Step3Acc m) : Step3Acc m :=
    fun i => acc.2.2.1 i ++ delta.2.2.1 i,
    fun i => acc.2.2.2 i ++ delta.2.2.2 i)
 
-private theorem computableInPolyTime_appendStep3Acc (m : ℕ) :
-    ComputableInPolyTime (fun p : Step3Acc m × Step3Acc m => appendStep3Acc m p.1 p.2)
-      (encProd (encStep3Acc m) (encStep3Acc m)) (encStep3Acc m) := by
-  let e := encPi (Index := Fin m) encBits
-  let e2 := encStep2Acc m
-  let e3 := encStep3Acc m
-  have h1 := (computableInPolyTime_appendPiBits m).comp
-    (((fst e e2).comp (fst e3 e3)).prod ((fst e e2).comp (snd e3 e3)))
-  have h234 := (computableInPolyTime_appendStep2Acc m).comp
-    (((snd e e2).comp (fst e3 e3)).prod ((snd e e2).comp (snd e3 e3)))
-  exact h1.prod h234
+@[local fun_prop]
+private theorem computableInPolyTime_appendStep3Acc {α : Type} {input : α ↪ List Bool}
+    (m : ℕ) {acc delta : α → Step3Acc m}
+    (hacc : ComputableInPolyTime acc input (encStep3Acc m))
+    (hdelta : ComputableInPolyTime delta input (encStep3Acc m)) :
+    ComputableInPolyTime (fun a => appendStep3Acc m (acc a) (delta a)) input (encStep3Acc m) := by
+  polytime [encStep3Acc, appendStep3Acc]
 
 private theorem length_encStep3Acc_appendStep3Acc_le (m : ℕ) (acc delta : Step3Acc m)
     (hc : ∀ i, (delta.1 i).length ≤ (orderedPairs m).length)
@@ -834,22 +675,14 @@ private theorem length_encStep3Acc_appendStep3Acc_le (m : ℕ) (acc delta : Step
     (hy : ∀ i, (delta.2.2.2 i).length ≤ 1) :
     (encStep3Acc m (appendStep3Acc m acc delta)).length ≤
       (encStep3Acc m acc).length + m * (2 + 4 * m + 8 * (orderedPairs m).length) := by
-  have h1 := length_encPi_encBits_le acc.1 (fun i => acc.1 i ++ delta.1 i)
-    (orderedPairs m).length (fun i => by simp [hc i])
-  have h2 := length_encPi_encBits_le acc.2.1 (fun i => acc.2.1 i ++ delta.2.1 i)
-    (orderedPairs m).length (fun i => by simp [ha i])
-  have h3 := length_encPi_encBits_le acc.2.2.1 (fun i => acc.2.2.1 i ++ delta.2.2.1 i)
-    m (fun i => by simp [hm i])
-  have h4 := length_encPi_encBits_le acc.2.2.2 (fun i => acc.2.2.2 i ++ delta.2.2.2 i)
-    1 (fun i => by simp [hy i])
+  have h1 := length_encPi_append_le acc.1 delta.1 (orderedPairs m).length hc
+  have h2 := length_encPi_append_le acc.2.1 delta.2.1 (orderedPairs m).length ha
+  have h3 := length_encPi_append_le acc.2.2.1 delta.2.2.1 m hm
+  have h4 := length_encPi_append_le acc.2.2.2 delta.2.2.2 1 hy
   have hr : m * (2 + 4 * m + 8 * (orderedPairs m).length) =
-      2 * (m * (2 * (orderedPairs m).length)) +
-        2 * (m * (2 * (orderedPairs m).length)) +
-        2 * (m * (2 * m)) +
-        m * (2 * 1) := by
-    ring
-  simp only [encStep3Acc, appendStep3Acc, encProd_apply, List.length_append, length_delimit, hr]
-  omega
+      2 * (m * (2 * (orderedPairs m).length)) + 2 * (m * (2 * (orderedPairs m).length)) +
+        2 * (m * (2 * m)) + m * (2 * 1) := by ring
+  enc_len [encStep3Acc, appendStep3Acc, hr]
 
 /-- Build the list of `m * k` Step 3 items `(r_party, a_shares, y_bit)` from the designated output
 wire indices `outputs : List ℕ`, final wire lists `wires : Fin m → List Bool`, and target output
@@ -864,6 +697,7 @@ private def buildOutItems (m k : ℕ) (I : Finset (Fin m))
        fun s => (wires s).getD wIdx false,
        if r ∈ I then (y_bits r).getD j false else false)
 
+@[local fun_prop]
 private theorem computableInPolyTime_buildOutItems {α : Type} {input : α ↪ List Bool}
     (m : ℕ) (I : Finset (Fin m)) {k : α → ℕ}
     {outputs : α → List ℕ} {wires y_bits : α → Fin m → List Bool}
@@ -875,24 +709,19 @@ private theorem computableInPolyTime_buildOutItems {α : Type} {input : α ↪ L
       (fun a => buildOutItems m (k a) I (outputs a) (wires a) (y_bits a))
       input (encList (encFinite (OutItem m))) := by
   refine flatMapConst (List.finRange m) fun r _ => ?_
-  have hkBin := unary_to_binary.comp (hk.comp (fst input encUnary))
-  have hjBin := unary_to_binary.comp (snd input encUnary)
-  have hidx := binary_add' (binary_mul' (const r.val) hkBin) hjBin
-  have hwIdx := listGetD_binary (encA := encNat) 0 (houtputs.comp (fst input encUnary)) hidx
+  have hwIdx : ComputableInPolyTime
+      (fun p : α × ℕ => (outputs p.1).getD (r.val * k p.1 + p.2) 0)
+      (encProd input encUnary) encNat :=
+    listGetD_binary 0 (by polytime) (by polytime)
   have ha_shares : ComputableInPolyTime
       (fun p : α × ℕ => fun s : Fin m =>
         ((wires p.1) s).getD ((outputs p.1).getD (r.val * k p.1 + p.2) 0) false)
       (encProd input encUnary) (encPi encBool) :=
-    pi fun s => listGetD_binary (encA := encBool) false
-      (((pi_apply encBits s).comp hwires).comp (fst input encUnary)) hwIdx
+    pi fun s => listGetD_binary false (by polytime) hwIdx
   have hy_bit : ComputableInPolyTime
       (fun p : α × ℕ => if r ∈ I then (y_bits p.1 r).getD p.2 false else false)
       (encProd input encUnary) encBool := by
-    by_cases hr : r ∈ I
-    · simpa only [hr, ↓reduceIte, Function.comp_def] using
-        bitsGetDWithInput (((pi_apply encBits r).comp hy).comp (fst input encUnary))
-          (snd input encUnary) false
-    · simpa only [hr, ↓reduceIte] using const false
+    by_cases hr : r ∈ I <;> simp only [hr, ↓reduceIte] <;> polytime
   exact mapWithInput (range.comp hk)
     ((of_finite (encIn := encProd (encPi encBool) encBool) (encOut := encFinite (OutItem m))
       (fun q => (r, q.1, q.2))).comp (ha_shares.prod hy_bit))
@@ -916,16 +745,10 @@ private noncomputable def realOutCore (m : ℕ) [NeZero m] (item : OutItem m) :
     realPairsCalls m (fun s => (item.2.1 s, GMWCircuit.constShare true s)) (orderedPairs m)
 
 private theorem isOraclePPTOn_realOutCore (m : ℕ) [NeZero m] :
-    IsOraclePPTOn (encFinite (OutItem m)) (encStep3Acc m) (realOutCore m) := by
-  refine (IsOraclePPTOn.finite_cases
-    (tagEncoding := encFinite (OutItem m))
-    (tag := id) (branch := fun item _ => realOutCore m item) id' ?_).congr
-    fun _ _ _ _ => rfl
-  exact fun item => (((isOraclePPTOn_realPairsCalls m (orderedPairs m)).preprocess
-    (const (fun s => (item.2.1 s, GMWCircuit.constShare true s)))).map
-    (of_finite (fun tr =>
-      finishOutStep m item.1
-        (realSharedMulPure m (fun s => (item.2.1 s, GMWCircuit.constShare true s)) tr))))
+    IsOraclePPTOn (encFinite (OutItem m)) (encStep3Acc m) (realOutCore m) :=
+  isOraclePPTOn_of_finite_pointwise fun item => by
+    have := isOraclePPTOn_realPairsCalls m (orderedPairs m)
+    ppt [realOutCore]
 
 /-- Finite-input core of one simulated Step 3 output-coordinate refresh and reconstruction. -/
 private noncomputable def simOutCore (m : ℕ) [NeZero m] (I : Finset (Fin m)) (item : OutItem m) :
@@ -934,13 +757,9 @@ private noncomputable def simOutCore (m : ℕ) [NeZero m] (I : Finset (Fin m)) (
     (finishOutStep m item.1)
 
 private theorem isPPTOn_simOutCore (m : ℕ) [NeZero m] (I : Finset (Fin m)) :
-    IsPPTOn (encFinite (OutItem m)) (encStep3Acc m) (simOutCore m I) := by
-  refine (IsPPTOn.finite_cases
-    (tagEncoding := encFinite (OutItem m))
-    (tag := id) (branch := fun item _ => simOutCore m I item)
-    ComputableInPolyTime.id' ?_).congr
-    fun _ => rfl
-  exact fun item => isPPTOn_simMulCore m (encStep3Acc m) I item.2.2 _ (finishOutStep m item.1)
+    IsPPTOn (encFinite (OutItem m)) (encStep3Acc m) (simOutCore m I) :=
+  isPPTOn_of_finite_pointwise fun item =>
+    isPPTOn_simMulCore m (encStep3Acc m) I item.2.2 _ (finishOutStep m item.1)
 
 /-- Single Step 3 output-coordinate transition in `realRunWord`. -/
 private noncomputable def realOutStep (m : ℕ) [NeZero m] (item : OutItem m) (acc : Step3Acc m) :
@@ -949,12 +768,9 @@ private noncomputable def realOutStep (m : ℕ) [NeZero m] (item : OutItem m) (a
 
 private theorem isOraclePPTOn_realOutStep (m : ℕ) [NeZero m] :
     IsOraclePPTOn (encProd (encFinite (OutItem m)) (encStep3Acc m)) (encStep3Acc m)
-      (fun p => realOutStep m p.1 p.2) :=
-  ((isOraclePPTOn_realOutCore m).preprocess
-    (fst (encFinite (OutItem m)) (encStep3Acc m))).map_with
-    (f := fun (p : OutItem m × Step3Acc m) delta => appendStep3Acc m p.2 delta)
-    (computableInPolyTime_appendAcc_post (encFinite (OutItem m))
-      (computableInPolyTime_appendStep3Acc m))
+      (fun p => realOutStep m p.1 p.2) := by
+  have := isOraclePPTOn_realOutCore m
+  ppt [realOutStep]
 
 private theorem realOutStep_growth (m : ℕ) [NeZero m]
     (item : OutItem m) (acc next : Step3Acc m)
@@ -978,12 +794,9 @@ private noncomputable def simOutStep (m : ℕ) [NeZero m] (I : Finset (Fin m))
 
 private theorem isPPTOn_simOutStep (m : ℕ) [NeZero m] (I : Finset (Fin m)) :
     IsPPTOn (encProd (encFinite (OutItem m)) (encStep3Acc m)) (encStep3Acc m)
-      (fun p => simOutStep m I p.1 p.2) :=
-  ((isPPTOn_simOutCore m I).preprocess
-    ((fst (encFinite (OutItem m)) (encStep3Acc m)))).map_with
-    (f := fun (p : OutItem m × Step3Acc m) delta => appendStep3Acc m p.2 delta)
-    ((computableInPolyTime_appendAcc_post (encFinite (OutItem m))
-      (computableInPolyTime_appendStep3Acc m)))
+      (fun p => simOutStep m I p.1 p.2) := by
+  have := isPPTOn_simOutCore m I
+  ppt [simOutStep]
 
 private theorem simOutStep_growth (m : ℕ) [NeZero m] (I : Finset (Fin m))
     (item : OutItem m) (acc next : Step3Acc m)
@@ -1007,19 +820,6 @@ private def packPartyViewWord {m : ℕ}
     (i : Fin m) : List Bool :=
   gmwViewWord (x_bits i) (r_bits i) (c1_bits i) (ot_coins i) (in_shares i) (ot_ans i) (out_msgs i)
 
-private theorem computableInPolyTime_gmwViewWord {α : Type} {input : α ↪ List Bool}
-    {x r c1 otc ins ota out : α → List Bool}
-    (hx : ComputableInPolyTime x input encBits)
-    (hr : ComputableInPolyTime r input encBits)
-    (hc1 : ComputableInPolyTime c1 input encBits)
-    (hotc : ComputableInPolyTime otc input encBits)
-    (hins : ComputableInPolyTime ins input encBits)
-    (hota : ComputableInPolyTime ota input encBits)
-    (hout : ComputableInPolyTime out input encBits) :
-    ComputableInPolyTime
-      (fun a => gmwViewWord (x a) (r a) (c1 a) (otc a) (ins a) (ota a) (out a)) input encBits :=
-  (((hx.prod hr).prod (hc1.prod hotc)).prod (hins.prod (hota.prod hout))).encoding_comp
-
 /-- Assemble the final `List Bool` output of `Protocol.runEncoded` from all 8 `Fin m → List Bool`
 components `(x_bits, r_bits, c1_bits, in_shares)` and
 `acc3 = (ot_coins, ot_ans, out_msgs, y_out)`. -/
@@ -1042,28 +842,7 @@ private def packSimOutput (m : ℕ) (I : Finset (Fin m))
         packPartyViewWord x_bits r_bits c1_bits acc3.1 in_shares acc3.2.1 acc3.2.2.1 i
       else [])
 
-private theorem computableInPolyTime_packPartyViewWord {α : Type} {input : α ↪ List Bool}
-    {m : ℕ} {x_bits r_bits c1_bits in_shares : α → Fin m → List Bool} {acc3 : α → Step3Acc m}
-    (hx : ComputableInPolyTime x_bits input (encPi encBits))
-    (hr : ComputableInPolyTime r_bits input (encPi encBits))
-    (hc1 : ComputableInPolyTime c1_bits input (encPi encBits))
-    (hin : ComputableInPolyTime in_shares input (encPi encBits))
-    (hacc3 : ComputableInPolyTime acc3 input (encStep3Acc m))
-    (i : Fin m) :
-    ComputableInPolyTime
-      (fun a => packPartyViewWord (x_bits a) (r_bits a) (c1_bits a) (acc3 a).1
-        (in_shares a) (acc3 a).2.1 (acc3 a).2.2.1 i)
-      input encBits := by
-  let ePi := encPi (Index := Fin m) encBits
-  have hot_c := comp' (fst ePi (encProd ePi (encProd ePi ePi))) hacc3
-  have hrest1 := comp' (snd ePi (encProd ePi (encProd ePi ePi))) hacc3
-  have hot_a := comp' (fst ePi (encProd ePi ePi)) hrest1
-  have hout_m := comp' (fst ePi ePi) (comp' (snd ePi (encProd ePi ePi)) hrest1)
-  exact computableInPolyTime_gmwViewWord (comp' (pi_apply encBits i) hx)
-    (comp' (pi_apply encBits i) hr) (comp' (pi_apply encBits i) hc1)
-    (comp' (pi_apply encBits i) hot_c) (comp' (pi_apply encBits i) hin)
-    (comp' (pi_apply encBits i) hot_a) (comp' (pi_apply encBits i) hout_m)
-
+@[local fun_prop]
 private theorem computableInPolyTime_packRealOutput {α : Type} {input : α ↪ List Bool}
     {m : ℕ} {x_bits r_bits c1_bits in_shares : α → Fin m → List Bool}
     {acc3 : α → Step3Acc m}
@@ -1075,14 +854,18 @@ private theorem computableInPolyTime_packRealOutput {α : Type} {input : α ↪ 
     ComputableInPolyTime
       (fun a => packRealOutput m (x_bits a) (r_bits a) (c1_bits a) (in_shares a) (acc3 a))
       input encBits := by
-  let ePi := encPi (Index := Fin m) encBits
-  have hy_out := comp' (snd ePi ePi) (comp' (snd ePi (encProd ePi ePi))
-    (comp' (snd ePi (encProd ePi (encProd ePi ePi))) hacc3))
-  have hviews := ofFn fun i =>
-    computableInPolyTime_packPartyViewWord hx hr hc1 hin hacc3 i
-  have houts := ofFn fun i => comp' (pi_apply encBits i) hy_out
-  simpa only [packRealOutput, List.ofFn_eq_map] using (hviews.prod houts).encoding_comp
+  have hviews : ComputableInPolyTime
+      (fun a => (List.finRange m).map
+        (packPartyViewWord (x_bits a) (r_bits a) (c1_bits a) (acc3 a).1
+          (in_shares a) (acc3 a).2.1 (acc3 a).2.2.1))
+      input (encList encBits) :=
+    mapConst (List.finRange m) fun i _ => by polytime [packPartyViewWord, gmwViewWord]
+  have houts : ComputableInPolyTime
+      (fun a => (List.finRange m).map (acc3 a).2.2.2) input (encList encBits) :=
+    mapConst (List.finRange m) fun i _ => by polytime
+  exact (hviews.prod houts).encoding_comp
 
+@[local fun_prop]
 private theorem computableInPolyTime_packSimOutput {α : Type} {input : α ↪ List Bool}
     {m : ℕ} (I : Finset (Fin m))
     {x_bits r_bits c1_bits in_shares : α → Fin m → List Bool}
@@ -1096,18 +879,17 @@ private theorem computableInPolyTime_packSimOutput {α : Type} {input : α ↪ L
       (fun a => packSimOutput m I (x_bits a) (r_bits a) (c1_bits a) (in_shares a) (acc3 a))
       input encBits := by
   have hviewsI : ComputableInPolyTime
-      (fun a => List.ofFn fun i : Fin m =>
+      (fun a => (List.finRange m).map fun i =>
         if i ∈ I then
           packPartyViewWord (x_bits a) (r_bits a) (c1_bits a) (acc3 a).1
             (in_shares a) (acc3 a).2.1 (acc3 a).2.2.1 i
         else [])
-      input (encList encBits) := by
-    refine ofFn fun i => ?_
-    by_cases hi : i ∈ I
-    · simpa only [hi, ↓reduceIte] using
-        computableInPolyTime_packPartyViewWord hx hr hc1 hin hacc3 i
-    · simpa only [hi, ↓reduceIte] using const (encIn := input) (encOut := encBits) ([] : List Bool)
-  simpa only [packSimOutput, List.ofFn_eq_map] using hviewsI.encoding_comp
+      input (encList encBits) :=
+    mapConst (List.finRange m) fun i _ => by
+      by_cases hi : i ∈ I <;> simp only [hi, ↓reduceIte]
+      · polytime [packPartyViewWord, gmwViewWord]
+      · exact const []
+  exact hviewsI.encoding_comp
 
 private noncomputable def sampleTwoPiBits (m : ℕ) (w1 w2 : Fin m → ℕ) :
     ProbComp ((Fin m → List Bool) × (Fin m → List Bool)) := do
@@ -1123,9 +905,8 @@ private theorem isPPTOn_sampleTwoPiBits {α : Type} {input : α ↪ List Bool}
   let ePi := encPi (Index := Fin m) encBits
   have h1 := isPPTOn_pi_sampleList m hw1
   have h2 := isPPTOn_pi_sampleList (input := encProd input ePi) m
-    (fun i => comp' (hw2 i) (fst input ePi))
-  have h2_pair := h2.map_with (f := fun pair xs => (pair.2, xs)) (by fun_prop)
-  simpa only [sampleTwoPiBits, bind_map_left] using h1.keep_input.bind h2_pair
+    (fun i => (hw2 i).comp (fst input ePi))
+  ppt [sampleTwoPiBits]
 
 private theorem computableInPolyTime_familyRunInput_bits
     {α : Type} {encA : α ↪ List Bool} {m : ℕ} {n : α → ℕ}
@@ -1133,8 +914,8 @@ private theorem computableInPolyTime_familyRunInput_bits
     ComputableInPolyTime
       (fun (inp : FamilyRunInput α m n) (i : Fin m) => List.ofFn (inp.inputs i))
       (encFamilyRunInput encA m n) (encPi encBits) := by
-  have ha := (encFamilyRunInput_index_polyTime encA m n ComputableInPolyTime.id')
-  have hword := (encFamilyRunInput_inputs_polyTime encA m n ComputableInPolyTime.id')
+  have ha := encFamilyRunInput_index_polyTime encA m n ComputableInPolyTime.id'
+  have hword := encFamilyRunInput_inputs_polyTime encA m n ComputableInPolyTime.id'
   refine pi fun i => ?_
   convert bitsRowWithInput (comp' hn ha) (const i.val) hword using 1
   funext inp
@@ -1162,31 +943,11 @@ private theorem computableInPolyTime_familySimInput_bits
       (fun (inp : FamilySimInput α m n k I) (i : Fin m) =>
         if hi : i ∈ I then List.ofFn (v inp ⟨i, hi⟩) else List.replicate (len inp.index) false)
       (encFamilySimInput encA m n k I) (encPi encBits) := by
-  have ha := (encFamilySimInput_index_polyTime encA m n k I ComputableInPolyTime.id')
+  have ha := encFamilySimInput_index_polyTime encA m n k I ComputableInPolyTime.id'
   refine pi fun i => ?_
   convert bitsRowWithInput (comp' hlen ha) (const i.val) hword using 1
   funext inp
   exact (listRow_extendCoalitionBits I (v inp) i).symm
-
-private theorem computableInPolyTime_familySimInput_x_bits
-    {α : Type} {encA : α ↪ List Bool} {m : ℕ} {n k : α → ℕ} {I : Finset (Fin m)}
-    (hn : ComputableInPolyTime n encA encUnary) :
-    ComputableInPolyTime
-      (fun (inp : FamilySimInput α m n k I) (i : Fin m) =>
-        if hi : i ∈ I then List.ofFn (inp.inputs ⟨i, hi⟩) else List.replicate (n inp.index) false)
-      (encFamilySimInput encA m n k I) (encPi encBits) :=
-  computableInPolyTime_familySimInput_bits (fun inp => inp.inputs) hn
-    (encFamilySimInput_inputs_polyTime encA m n k I ComputableInPolyTime.id')
-
-private theorem computableInPolyTime_familySimInput_y_bits
-    {α : Type} {encA : α ↪ List Bool} {m : ℕ} {n k : α → ℕ} {I : Finset (Fin m)}
-    (hk : ComputableInPolyTime k encA encUnary) :
-    ComputableInPolyTime
-      (fun (inp : FamilySimInput α m n k I) (i : Fin m) =>
-        if hi : i ∈ I then List.ofFn (inp.outputs ⟨i, hi⟩) else List.replicate (k inp.index) false)
-      (encFamilySimInput encA m n k I) (encPi encBits) :=
-  computableInPolyTime_familySimInput_bits (fun inp => inp.outputs) hk
-    (encFamilySimInput_outputs_polyTime encA m n k I ComputableInPolyTime.id')
 
 /-- Word-level runner for `Protocol.runEncoded` applied to `gmwOT14RandomizedProtocol` on a
 polynomial-time circuit code family `D : α → List (Boolean.Op × List ℕ) × List ℕ`. -/
@@ -1225,81 +986,31 @@ private noncomputable def simRunWord {α : Type} (m : ℕ) [NeZero m] (coins n k
   let acc3 ← List.foldlM (flip (simOutStep m I)) init3 outItems
   return packSimOutput m I x_bits rc.1 rc.2 in_shares acc3
 
-private theorem computableInPolyTime_emptyPiBits {β : Type} (eβ : β ↪ List Bool) (m : ℕ) :
-    ComputableInPolyTime (fun _ : β => (fun _ : Fin m => ([] : List Bool))) eβ (encPi encBits) :=
-  pi fun _ => const []
+private theorem isOraclePPTOn_foldlM_flip {α Item Acc : Type}
+    {input : α ↪ List Bool} {eItem : Item ↪ List Bool} {eAcc : Acc ↪ List Bool}
+    (fallback : Item) {list : α → List Item} {init : α → Acc}
+    {step : Item → Acc → WordOracleComp Unit Acc}
+    (hlist : ComputableInPolyTime list input (encList eItem))
+    (hinit : ComputableInPolyTime init input eAcc)
+    (hstep : IsOraclePPTOn (encProd eItem eAcc) eAcc (fun p => step p.1 p.2))
+    {growth : ℕ} (hgrowth : ∀ item acc next, next ∈ OracleComp.support (step item acc) →
+      (eAcc next).length ≤ (eAcc acc).length + growth) :
+    IsOraclePPTOn input eAcc (fun a => (list a).foldlM (flip step) (init a)) :=
+  IsOraclePPTOn.foldlM_of_bounded_growth fallback hlist hinit
+    (hstep.preprocess ((snd eAcc eItem).prod (fst eAcc eItem))) (fun acc item => hgrowth item acc)
 
-private theorem computableInPolyTime_swap {α β : Type} (eα : α ↪ List Bool) (eβ : β ↪ List Bool) :
-    ComputableInPolyTime (fun p : α × β => (p.2, p.1)) (encProd eα eβ) (encProd eβ eα) :=
-  (snd eα eβ).prod (fst eα eβ)
-
-private theorem computableInPolyTime_runWordInit2 {α Inp : Type} {eA : α ↪ List Bool}
-    {e0 : Inp ↪ List Bool} (m : ℕ) {idx : Inp → α} {coins n : α → ℕ}
-    {xb : Inp → Fin m → List Bool} (hidx : ComputableInPolyTime idx e0 eA)
-    (hc : ComputableInPolyTime coins eA encUnary) (hn : ComputableInPolyTime n eA encUnary)
-    (hx : ComputableInPolyTime xb e0 (encPi encBits)) :
-    ComputableInPolyTime (fun s1 : Inp × ((Fin m → List Bool) × (Fin m → List Bool)) =>
-      (step1Wires m (n (idx s1.1) + coins (idx s1.1)) (xb s1.1) s1.2.1 s1.2.2,
-        fun _ => ([] : List Bool), fun _ => ([] : List Bool)))
-      (encProd e0 (encProd (encPi encBits) (encPi encBits))) (encStep2Acc m) := by
-  let ePi := encPi (Index := Fin m) encBits
-  let eRC := encProd ePi ePi
-  have hnc := comp' unary_add
-    ((comp' hn (comp' hidx (fst e0 eRC))).prod (comp' hc (comp' hidx (fst e0 eRC))))
-  have hin := computableInPolyTime_step1Wires m hnc (comp' hx (fst e0 eRC))
-    (comp' (fst ePi ePi) (snd e0 eRC)) (comp' (snd ePi ePi) (snd e0 eRC))
-  have hempty := computableInPolyTime_emptyPiBits (encProd e0 eRC) m
-  exact hin.prod (hempty.prod hempty)
-
-private theorem computableInPolyTime_runWordOutItems {α Inp : Type} {eA : α ↪ List Bool}
-    {e0 : Inp ↪ List Bool} (m : ℕ) (I : Finset (Fin m)) {idx : Inp → α} {k : α → ℕ}
-    {D : α → List (Boolean.Op × List ℕ) × List ℕ} {yb : Inp → Fin m → List Bool}
-    (hidx : ComputableInPolyTime idx e0 eA) (hk : ComputableInPolyTime k eA encUnary)
-    (hD : ComputableInPolyTime D eA Boolean.encCode)
-    (hy : ComputableInPolyTime yb e0 (encPi encBits)) :
-    ComputableInPolyTime (fun s2 : (Inp × ((Fin m → List Bool) × (Fin m → List Bool))) ×
-        Step2Acc m => buildOutItems m (k (idx s2.1.1)) I (D (idx s2.1.1)).2 s2.2.1
-          (yb s2.1.1))
-      (encProd (encProd e0 (encProd (encPi encBits) (encPi encBits))) (encStep2Acc m))
-      (encList (encFinite (OutItem m))) := by
-  let ePi := encPi (Index := Fin m) encBits
-  let e1 := encProd e0 (encProd ePi ePi)
-  have hs2_inp := comp' (fst e0 (encProd ePi ePi)) (fst e1 (encStep2Acc m))
-  have ha2 := comp' hidx hs2_inp
-  exact computableInPolyTime_buildOutItems m I (comp' hk ha2)
-    (comp' (snd (encList Boolean.encGate) (encList encNat)) (comp' hD ha2))
-    (comp' (fst ePi (encProd ePi ePi)) (snd e1 (encStep2Acc m))) (comp' hy hs2_inp)
-
-private theorem computableInPolyTime_runWordPost {α Inp : Type} {eA : α ↪ List Bool}
-    {e0 : Inp ↪ List Bool} (m : ℕ) {idx : Inp → α} {coins n : α → ℕ}
-    {xb : Inp → Fin m → List Bool} (hidx : ComputableInPolyTime idx e0 eA)
-    (hc : ComputableInPolyTime coins eA encUnary) (hn : ComputableInPolyTime n eA encUnary)
-    (hx : ComputableInPolyTime xb e0 (encPi encBits))
-    (f : (Fin m → List Bool) → (Fin m → List Bool) → (Fin m → List Bool) →
-      (Fin m → List Bool) → Step3Acc m → List Bool)
-    (hf : ∀ {β : Type} {eβ : β ↪ List Bool} {a b c d : β → Fin m → List Bool}
-      {s : β → Step3Acc m},
-      ComputableInPolyTime a eβ (encPi encBits) → ComputableInPolyTime b eβ (encPi encBits) →
-      ComputableInPolyTime c eβ (encPi encBits) → ComputableInPolyTime d eβ (encPi encBits) →
-      ComputableInPolyTime s eβ (encStep3Acc m) →
-      ComputableInPolyTime (fun x => f (a x) (b x) (c x) (d x) (s x)) eβ encBits) :
-    ComputableInPolyTime (fun s3 : ((Inp × ((Fin m → List Bool) × (Fin m → List Bool))) ×
-        Step2Acc m) × Step3Acc m =>
-      f (xb s3.1.1.1) s3.1.1.2.1 s3.1.1.2.2
-        (step1Wires m (n (idx s3.1.1.1) + coins (idx s3.1.1.1))
-          (xb s3.1.1.1) s3.1.1.2.1 s3.1.1.2.2) s3.2)
-      (encProd (encProd (encProd e0 (encProd (encPi encBits) (encPi encBits)))
-        (encStep2Acc m)) (encStep3Acc m)) encBits := by
-  let ePi := encPi (Index := Fin m) encBits
-  let eRC := encProd ePi ePi
-  let e1 := encProd e0 eRC
-  let e2 := encProd e1 (encStep2Acc m)
-  have hs3_s1 := comp' (fst e1 (encStep2Acc m)) (fst e2 (encStep3Acc m))
-  exact hf (comp' hx (comp' (fst e0 eRC) hs3_s1))
-    (comp' (fst ePi ePi) (comp' (snd e0 eRC) hs3_s1))
-    (comp' (snd ePi ePi) (comp' (snd e0 eRC) hs3_s1))
-    (comp' (fst ePi eRC) (comp' (computableInPolyTime_runWordInit2 m hidx hc hn hx) hs3_s1))
-    (snd e2 (encStep3Acc m))
+private theorem isPPTOn_foldlM_flip {α Item Acc : Type}
+    {input : α ↪ List Bool} {eItem : Item ↪ List Bool} {eAcc : Acc ↪ List Bool}
+    (fallback : Item) {list : α → List Item} {init : α → Acc}
+    {step : Item → Acc → ProbComp Acc}
+    (hlist : ComputableInPolyTime list input (encList eItem))
+    (hinit : ComputableInPolyTime init input eAcc)
+    (hstep : IsPPTOn (encProd eItem eAcc) eAcc (fun p => step p.1 p.2))
+    {growth : ℕ} (hgrowth : ∀ item acc next, next ∈ (ProbComp.eval (step item acc)).support →
+      (eAcc next).length ≤ (eAcc acc).length + growth) :
+    IsPPTOn input eAcc (fun a => (list a).foldlM (flip step) (init a)) :=
+  IsPPTOn.foldlM_of_bounded_growth fallback hlist hinit
+    (hstep.preprocess ((snd eAcc eItem).prod (fst eAcc eItem))) (fun acc item => hgrowth item acc)
 
 private theorem isOraclePPTOn_realRunWord {α : Type} {encA : α ↪ List Bool}
     (m : ℕ) [NeZero m] {coins n k : α → ℕ}
@@ -1311,44 +1022,48 @@ private theorem isOraclePPTOn_realRunWord {α : Type} {encA : α ↪ List Bool}
     IsOraclePPTOn (Operation := Unit) (encFamilyRunInput encA m n) encBits
       (realRunWord m coins n k D) := by
   let e0 := encFamilyRunInput encA m n
-  let ePi := encPi (Index := Fin m) encBits
-  let eRC := encProd ePi ePi
-  let e2 := encProd (encProd e0 eRC) (encStep2Acc m)
+  let eRC := encProd (encPi (Index := Fin m) encBits) (encPi (Index := Fin m) encBits)
+  let e1 := encProd e0 eRC
+  let e2 := encProd e1 (encStep2Acc m)
+  let x_bits (inp : FamilyRunInput α m n) (i : Fin m) : List Bool := List.ofFn (inp.inputs i)
+  let in_shares (p : FamilyRunInput α m n × ((Fin m → List Bool) × (Fin m → List Bool))) :=
+    step1Wires m (n p.1.index + coins p.1.index) (x_bits p.1) p.2.1 p.2.2
   have ha0 := encFamilyRunInput_index_polyTime encA m n ComputableInPolyTime.id'
-  have hx0 := computableInPolyTime_familyRunInput_bits (encA := encA) (m := m) hn
-  have hcoins0 := comp' hcoins ha0
-  have hw2_0 := comp' unary_mul
-    ((comp' unary_add ((comp' hn ha0).prod hcoins0)).prod (const (m - 1)))
-  have hstage1 := ((isPPTOn_sampleTwoPiBits
-    (fun _ : Fin m => hcoins0) (fun _ : Fin m => hw2_0)).isOraclePPTOn
-      (Operation := Unit)).keep_input
-  have hstage2 := (IsOraclePPTOn.foldlM_of_bounded_growth (.const false, [])
-    (step := fun acc item => realGateStep m item acc)
-    (comp' (fst (encList Boolean.encGate) (encList encNat)) (comp' hD (comp' ha0 (fst e0 eRC))))
-    (computableInPolyTime_runWordInit2 m ha0 hcoins hn hx0)
-    ((isOraclePPTOn_realGateStep m).preprocess
-      (prepare := fun p : Step2Acc m × (Boolean.Op × List ℕ) => (p.2, p.1))
-      (computableInPolyTime_swap _ _))
-    (fun acc item => realGateStep_growth m item acc)).keep_input
-  have hs2_acc := comp' (snd ePi eRC) (snd (encProd e0 eRC) (encStep2Acc m))
-  have hempty2 := computableInPolyTime_emptyPiBits e2 m
-  have hstage3 := (IsOraclePPTOn.foldlM_of_bounded_growth
-    ((0, fun _ => false, false) : OutItem m)
-    (step := fun acc item => realOutStep m item acc)
-    (computableInPolyTime_runWordOutItems m Finset.univ ha0 hk hD
-      (computableInPolyTime_emptyPiBits e0 m))
-    ((comp' (fst ePi ePi) hs2_acc).prod ((comp' (snd ePi ePi) hs2_acc).prod
-      (hempty2.prod hempty2)))
-    ((isOraclePPTOn_realOutStep m).preprocess
-      (prepare := fun p : Step3Acc m × OutItem m => (p.2, p.1))
-      (computableInPolyTime_swap _ _))
-    (fun acc item => realOutStep_growth m item acc)).keep_input
-  have hpost := computableInPolyTime_runWordPost m ha0 hcoins hn hx0 (packRealOutput m)
-    (fun hx hr hc1 hin hacc3 => computableInPolyTime_packRealOutput hx hr hc1 hin hacc3)
-  dsimp only [e0, ePi, eRC, e2] at hstage1 hstage2 hstage3 hpost
+  have hx0 : ComputableInPolyTime x_bits e0 (encPi encBits) :=
+    computableInPolyTime_familyRunInput_bits (encA := encA) (m := m) hn
+  have hin1 : ComputableInPolyTime in_shares e1 (encPi encBits) :=
+    computableInPolyTime_step1Wires m (by polytime) (comp' hx0 (fst e0 eRC))
+      (by polytime) (by polytime)
+  have hstage1 := ((isPPTOn_sampleTwoPiBits (input := e0)
+    (w1 := fun inp _ => coins inp.index)
+    (w2 := fun inp _ => (n inp.index + coins inp.index) * (m - 1))
+    (fun _ => by polytime) (fun _ => by polytime)).isOraclePPTOn (Operation := Unit)).keep_input
+  have hstage2 := (isOraclePPTOn_foldlM_flip (input := e1) (.const false, [])
+    (list := fun p => (D p.1.index).1)
+    (init := fun p => (in_shares p, fun _ => [], fun _ => []))
+    (by polytime) (by polytime)
+    (isOraclePPTOn_realGateStep m) (realGateStep_growth m)).keep_input
+  have hout2 : ComputableInPolyTime
+      (fun p : (FamilyRunInput α m n × ((Fin m → List Bool) × (Fin m → List Bool))) × Step2Acc m =>
+        buildOutItems m (k p.1.1.index) Finset.univ (D p.1.1.index).2 p.2.1 (fun _ => []))
+      e2 (encList (encFinite (OutItem m))) :=
+    computableInPolyTime_buildOutItems m Finset.univ (by polytime) (by polytime)
+      (by polytime) (by polytime)
+  have hstage3 := (isOraclePPTOn_foldlM_flip (input := e2) (0, fun _ => false, false)
+    (init := fun p => (p.2.2.1, p.2.2.2, fun _ => [], fun _ => []))
+    hout2 (by polytime) (isOraclePPTOn_realOutStep m) (realOutStep_growth m)).keep_input
+  have hpost : ComputableInPolyTime
+      (fun p : ((FamilyRunInput α m n × ((Fin m → List Bool) × (Fin m → List Bool))) ×
+          Step2Acc m) × Step3Acc m =>
+        packRealOutput m (x_bits p.1.1.1) p.1.1.2.1 p.1.1.2.2 (in_shares p.1.1) p.2)
+      (encProd e2 (encStep3Acc m)) encBits :=
+    computableInPolyTime_packRealOutput
+      (comp' hx0 (by polytime)) (by polytime) (by polytime)
+      (comp' hin1 (by polytime)) (by polytime)
+  dsimp only [e0, eRC, e1, e2, x_bits, in_shares] at hstage1 hstage2 hstage3 hpost
   unfold realRunWord
   simpa only [bind_assoc, bind_map_left, map_bind, Functor.map_map, bind_pure_comp,
-    Function.comp_def, Function.flip_def] using ((hstage1.bind hstage2).bind hstage3).map hpost
+    Function.comp_def] using ((hstage1.bind hstage2).bind hstage3).map hpost
 
 private theorem isPPTOn_simRunWord {α : Type} {encA : α ↪ List Bool}
     (m : ℕ) [NeZero m] (I : Finset (Fin m)) {coins n k : α → ℕ}
@@ -1360,46 +1075,57 @@ private theorem isPPTOn_simRunWord {α : Type} {encA : α ↪ List Bool}
     IsPPTOn (encFamilySimInput encA m n k I) encBits
       (simRunWord m coins n k D I) := by
   let e0 := encFamilySimInput encA m n k I
-  let ePi := encPi (Index := Fin m) encBits
-  let eRC := encProd ePi ePi
-  let e2 := encProd (encProd e0 eRC) (encStep2Acc m)
+  let eRC := encProd (encPi (Index := Fin m) encBits) (encPi (Index := Fin m) encBits)
+  let e1 := encProd e0 eRC
+  let e2 := encProd e1 (encStep2Acc m)
+  let x_bits (inp : FamilySimInput α m n k I) (i : Fin m) : List Bool :=
+    if hi : i ∈ I then List.ofFn (inp.inputs ⟨i, hi⟩) else List.replicate (n inp.index) false
+  let y_bits (inp : FamilySimInput α m n k I) (i : Fin m) : List Bool :=
+    if hi : i ∈ I then List.ofFn (inp.outputs ⟨i, hi⟩) else List.replicate (k inp.index) false
+  let in_shares (p : FamilySimInput α m n k I × ((Fin m → List Bool) × (Fin m → List Bool))) :=
+    step1Wires m (n p.1.index + coins p.1.index) (x_bits p.1) p.2.1 p.2.2
   have ha0 := encFamilySimInput_index_polyTime encA m n k I ComputableInPolyTime.id'
-  have hx0 := computableInPolyTime_familySimInput_x_bits
-    (encA := encA) (m := m) (k := k) (I := I) hn
-  have hcoins0 := comp' hcoins ha0
-  have hw1_0 : ∀ i : Fin m, ComputableInPolyTime
-      (fun inp : FamilySimInput α m n k I => if i ∈ I then coins inp.index else 0) e0 encUnary := by
-    intro i; by_cases hi : i ∈ I <;> simp only [hi, ↓reduceIte]
-    exacts [hcoins0, const (encIn := e0) (encOut := encUnary) 0]
-  have hstage1 := (isPPTOn_sampleTwoPiBits hw1_0 (fun _ : Fin m =>
-    comp' unary_mul ((comp' unary_add ((comp' hn ha0).prod hcoins0)).prod
-      (const (m - 1))))).keep_input
-  have hstage2 := (IsPPTOn.foldlM_of_bounded_growth (.const false, [])
-    (step := fun acc item => simGateStep m I item acc)
-    (comp' (fst (encList Boolean.encGate) (encList encNat)) (comp' hD (comp' ha0 (fst e0 eRC))))
-    (computableInPolyTime_runWordInit2 m ha0 hcoins hn hx0)
-    ((isPPTOn_simGateStep m I).preprocess
-      (prepare := fun p : Step2Acc m × (Boolean.Op × List ℕ) => (p.2, p.1))
-      (computableInPolyTime_swap _ _))
-    (fun acc item => simGateStep_growth m I item acc)).keep_input
-  have hs2_acc := comp' (snd ePi eRC) (snd (encProd e0 eRC) (encStep2Acc m))
-  have hempty2 := computableInPolyTime_emptyPiBits e2 m
-  have hstage3 := (IsPPTOn.foldlM_of_bounded_growth ((0, fun _ => false, false) : OutItem m)
-    (step := fun acc item => simOutStep m I item acc)
-    (computableInPolyTime_runWordOutItems m I ha0 hk hD
-      (computableInPolyTime_familySimInput_y_bits (encA := encA) (m := m) (n := n) (I := I) hk))
-    ((comp' (fst ePi ePi) hs2_acc).prod ((comp' (snd ePi ePi) hs2_acc).prod
-      (hempty2.prod hempty2)))
-    ((isPPTOn_simOutStep m I).preprocess
-      (prepare := fun p : Step3Acc m × OutItem m => (p.2, p.1))
-      (computableInPolyTime_swap _ _))
-    (fun acc item => simOutStep_growth m I item acc)).keep_input
-  have hpost := computableInPolyTime_runWordPost m ha0 hcoins hn hx0 (packSimOutput m I)
-    (fun hx hr hc1 hin hacc3 => computableInPolyTime_packSimOutput I hx hr hc1 hin hacc3)
-  dsimp only [e0, ePi, eRC, e2] at hstage1 hstage2 hstage3 hpost
+  have hx0 : ComputableInPolyTime x_bits e0 (encPi encBits) :=
+    computableInPolyTime_familySimInput_bits (fun inp => inp.inputs) hn
+      (encFamilySimInput_inputs_polyTime encA m n k I ComputableInPolyTime.id')
+  have hy0 : ComputableInPolyTime y_bits e0 (encPi encBits) :=
+    computableInPolyTime_familySimInput_bits (fun inp => inp.outputs) hk
+      (encFamilySimInput_outputs_polyTime encA m n k I ComputableInPolyTime.id')
+  have hin1 : ComputableInPolyTime in_shares e1 (encPi encBits) :=
+    computableInPolyTime_step1Wires m (by polytime) (comp' hx0 (fst e0 eRC))
+      (by polytime) (by polytime)
+  have hstage1 := (isPPTOn_sampleTwoPiBits (input := e0)
+    (w1 := fun inp i => if i ∈ I then coins inp.index else 0)
+    (w2 := fun inp _ => (n inp.index + coins inp.index) * (m - 1))
+    (fun i => by by_cases hi : i ∈ I <;> simp only [hi, ↓reduceIte] <;> polytime)
+    (fun _ => by polytime)).keep_input
+  have hstage2 := (isPPTOn_foldlM_flip (input := e1) (.const false, [])
+    (list := fun p => (D p.1.index).1)
+    (init := fun p => (in_shares p, fun _ => [], fun _ => []))
+    (by polytime) (by polytime)
+    (isPPTOn_simGateStep m I) (simGateStep_growth m I)).keep_input
+  have hout2 : ComputableInPolyTime
+      (fun p : (FamilySimInput α m n k I × ((Fin m → List Bool) × (Fin m → List Bool))) ×
+          Step2Acc m =>
+        buildOutItems m (k p.1.1.index) I (D p.1.1.index).2 p.2.1 (y_bits p.1.1))
+      e2 (encList (encFinite (OutItem m))) :=
+    computableInPolyTime_buildOutItems m I (by polytime) (by polytime)
+      (by polytime) (comp' hy0 (by polytime))
+  have hstage3 := (isPPTOn_foldlM_flip (input := e2) (0, fun _ => false, false)
+    (init := fun p => (p.2.2.1, p.2.2.2, fun _ => [], fun _ => []))
+    hout2 (by polytime) (isPPTOn_simOutStep m I) (simOutStep_growth m I)).keep_input
+  have hpost : ComputableInPolyTime
+      (fun p : ((FamilySimInput α m n k I × ((Fin m → List Bool) × (Fin m → List Bool))) ×
+          Step2Acc m) × Step3Acc m =>
+        packSimOutput m I (x_bits p.1.1.1) p.1.1.2.1 p.1.1.2.2 (in_shares p.1.1) p.2)
+      (encProd e2 (encStep3Acc m)) encBits :=
+    computableInPolyTime_packSimOutput I
+      (comp' hx0 (by polytime)) (by polytime) (by polytime)
+      (comp' hin1 (by polytime)) (by polytime)
+  dsimp only [e0, eRC, e1, e2, x_bits, y_bits, in_shares] at hstage1 hstage2 hstage3 hpost
   unfold simRunWord
   simpa only [bind_assoc, bind_map_left, map_bind, Functor.map_map, bind_pure_comp,
-    Function.comp_def, Function.flip_def] using ((hstage1.bind hstage2).bind hstage3).map hpost
+    Function.comp_def] using ((hstage1.bind hstage2).bind hstage3).map hpost
 
 end PolyTimeRunner
 

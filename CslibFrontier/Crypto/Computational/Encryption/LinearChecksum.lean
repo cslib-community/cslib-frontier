@@ -39,7 +39,7 @@ Differences from the book: `prfCipher` stands for RC4 and any checksum with the 
 for CRC-32; WEP itself is not modelled, and nothing is proved about the chosen-plaintext security
 of `prfChecksumCipher`. The book says that WEP, in a sense, uses MAC-then-encrypt with a CRC
 instead of a MAC; `prfChecksumCipher` is not an instance of `macThenEncrypt`, which frames its
-plaintext with `encPair`. The attack needs `1 ≤ n`: at `n = 0` the adversary's output can be the
+plaintext with `encProd`. The attack needs `1 ≤ n`: at `n = 0` the adversary's output can be the
 ciphertext it was given.
 
 ## Main definitions
@@ -75,10 +75,10 @@ private theorem checksumPrepare_polyTime {checksum : List Bool → List Bool}
     ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool =>
         (p.1 + csLen p.1, p.2.1, p.2.2 ++ checksum p.2.2))
-      (encPair encUnary (encPair encBits encBits))
-      (encPair encUnary (encPair encBits encBits)) := by
+      (encProd encUnary (encProd encBits encBits))
+      (encProd encUnary (encProd encBits encBits)) := by
   have hp := ComputableInPolyTime.id'
-    (encIn := encPair encUnary (encPair encBits encBits))
+    (encIn := encProd encUnary (encProd encBits encBits))
   exact (ComputableInPolyTime.unary_add' hp.fst' (hlen.comp hp.fst')).prod
     (hp.snd'.fst'.prod (ComputableInPolyTime.bitsAppend hp.snd'.snd'
       (hcs.comp hp.snd'.snd')))
@@ -91,12 +91,12 @@ private theorem checksumDecrypt_polyTime (E : SymmetricCipher)
       (fun a : ℕ × List Bool × List Bool =>
         (E.decrypt (a.1 + csLen a.1) a.2.1 a.2.2).elim none fun p =>
           if p.drop a.1 == checksum (p.take a.1) then some (p.take a.1) else none)
-      (encPair encUnary (encPair encBits encBits)) (encOption encBits) := by
-  let input := encPair encUnary (encPair encBits encBits)
+      (encProd encUnary (encProd encBits encBits)) (encOption encBits) := by
+  let input := encProd encUnary (encProd encBits encBits)
   have hp := ComputableInPolyTime.id' (encIn := input)
   have hdec := E.decrypt_polyTime.comp
     ((ComputableInPolyTime.unary_add' hp.fst' (hlen.comp hp.fst')).prod hp.snd')
-  have hq := ComputableInPolyTime.id' (encIn := encPair input encBits)
+  have hq := ComputableInPolyTime.id' (encIn := encProd input encBits)
   have hmsg := hq.snd'.bitsTakeWithInput hq.fst'.fst'
   have htag := hq.snd'.bitsDropWithInput hq.fst'.fst'
   exact hdec.optionElimWithInput (ComputableInPolyTime.const none)
@@ -111,7 +111,7 @@ checksum. Its ciphertext space is `prfCipher`'s at parameter `n + csLen n`. -/
 @[expose]
 noncomputable def prfChecksumCipher (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
     (checksum : List Bool → List Bool)
     (hcsPoly : ComputableInPolyTime checksum encBits encBits)
@@ -151,7 +151,7 @@ gives an encryption of `msg ⊕ delta`, for every `n`-bit `delta`. -/
 theorem ivStreamXorBody_mem_support_encrypt_prfChecksumCipher
     (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
     (checksum : List Bool → List Bool)
     (hcsPoly : ComputableInPolyTime checksum encBits encBits)
@@ -195,8 +195,8 @@ private theorem computableInPolyTime_prfChecksumMaul {csLen : ℕ → ℕ} {L : 
     (hLPoly : ComputableInPolyTime L encBits encBits) :
     ComputableInPolyTime (fun p : ℕ × List Bool => ivStreamXorBody (p.1 + csLen p.1)
         (List.replicate p.1 true ++ L (List.replicate p.1 true)) p.2)
-      (encPair encUnary encBits) encBits := by
-  have hp := ComputableInPolyTime.id' (encIn := encPair encUnary encBits)
+      (encProd encUnary encBits) encBits := by
+  have hp := ComputableInPolyTime.id' (encIn := encProd encUnary encBits)
   have hdelta := (ComputableInPolyTime.bitsReplicate true).comp hp.fst'
   exact computableInPolyTime_ivStreamXorBody
     (ComputableInPolyTime.unary_add' hp.fst' (hcsLenPoly.comp hp.fst'))
@@ -217,7 +217,7 @@ theorem isOraclePPT_prfChecksumCIAdversary {csLen : ℕ → ℕ} {L : List Bool 
 of `0ⁿ` under `prfChecksumCipher` into a different word that decrypts (to `1ⁿ`). -/
 private theorem maul_prfChecksumCipher (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
     (checksum : List Bool → List Bool)
     (hcsPoly : ComputableInPolyTime checksum encBits encBits)
@@ -255,7 +255,7 @@ private theorem maul_prfChecksumCipher (family : List Bool → List Bool → Lis
 ([BonehShoup2023], Section 9.10, Attack 3). -/
 theorem eval_ciOneTimeGame_prfChecksumCipher (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
     (checksum : List Bool → List Bool)
     (hcsPoly : ComputableInPolyTime checksum encBits encBits)
@@ -279,7 +279,7 @@ theorem eval_ciOneTimeGame_prfChecksumCipher (family : List Bool → List Bool �
 theorem not_oneTimeCiphertextIntegrity_prfChecksumCipher
     (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
     (checksum : List Bool → List Bool)
     (hcsPoly : ComputableInPolyTime checksum encBits encBits)
@@ -302,7 +302,7 @@ theorem not_oneTimeCiphertextIntegrity_prfChecksumCipher
 theorem not_ciphertextIntegrity_prfChecksumCipher
     (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
     (checksum : List Bool → List Bool)
     (hcsPoly : ComputableInPolyTime checksum encBits encBits)

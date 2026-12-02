@@ -93,10 +93,10 @@ private theorem computableInPolyTime_decodeRows {α β : Type} {input : α ↪ L
     (htrials : ComputableInPolyTime trials input encUnary)
     (hwidth : ComputableInPolyTime (fun a => (spec a).width) input encUnary)
     (hattempt : ComputableInPolyTime (fun p : α × List Bool => (spec p.1).attempt p.2)
-      (encPair input encBits) (encOption output)) :
+      (encProd input encBits) (encOption output)) :
     ComputableInPolyTime (fun p : α × List Bool => decodeRows (spec p.1) (trials p.1) p.2)
-      (encPair input encBits) (encOption output) := by
-  let encIn := encPair input encBits
+      (encProd input encBits) (encOption output) := by
+  let encIn := encProd input encBits
   have hfst : ComputableInPolyTime Prod.fst encIn input := fst input encBits
   have hsnd : ComputableInPolyTime Prod.snd encIn encBits := snd input encBits
   have hlist : ComputableInPolyTime
@@ -106,17 +106,17 @@ private theorem computableInPolyTime_decodeRows {α β : Type} {input : α ↪ L
   have hinit : ComputableInPolyTime (fun _ : α × List Bool => (none : Option β))
       encIn (encOption output) :=
     const none
-  let encStep := encPair (encPair encIn (encOption output)) encBits
+  let encStep := encProd (encProd encIn (encOption output)) encBits
   have hacc : ComputableInPolyTime (fun q : ((α × List Bool) × Option β) × List Bool => q.1.2)
       encStep (encOption output) :=
-    (fst (encPair encIn (encOption output)) encBits).snd'
+    (fst (encProd encIn (encOption output)) encBits).snd'
   have hcall : ComputableInPolyTime
       (fun q : ((α × List Bool) × Option β) × List Bool => (spec q.1.1.1).attempt q.2)
       encStep (encOption output) :=
-    hattempt.comp (((fst (encPair encIn (encOption output)) encBits).fst'.fst').prod (snd _ _))
+    hattempt.comp (((fst (encProd encIn (encOption output)) encBits).fst'.fst').prod (snd _ _))
   have hbody : ComputableInPolyTime
       (fun r : (((α × List Bool) × Option β) × List Bool) × β => (some r.2 : Option β))
-      (encPair encStep output) (encOption output) :=
+      (encProd encStep output) (encOption output) :=
     (optionSome output).comp (snd encStep output)
   have hstep : ComputableInPolyTime
       (fun q : ((α × List Bool) × Option β) × List Bool =>
@@ -141,7 +141,7 @@ private theorem computableInPolyTime_decodeRows {α β : Type} {input : α ↪ L
     have hw_le : (spec p.1).width ≤ cw * ((input p.1).length + 1) ^ dw := by
       simpa only [encUnary_apply, List.length_replicate] using hw p.1
     have ha_le := ha (p.1, row)
-    simp only [length_encPair, encBits, Function.Embedding.coe_refl, id_eq, hrow_len] at ha_le
+    simp only [length_encProd, encBits, Function.Embedding.coe_refl, id_eq, hrow_len] at ha_le
     have hbase : 2 * (input p.1).length + 1 + (spec p.1).width + 1 ≤
         2 * (input p.1).length + cw * ((input p.1).length + 1) ^ dw + 3 := by omega
     have hg : (encOption output ((spec p.1).attempt row)).length ≤ growth p :=
@@ -155,7 +155,7 @@ theorem isPPTOn_sampleSeededTrials {α β : Type} {input : α ↪ List Bool}
     (htrials : ComputableInPolyTime trials input encUnary)
     (hwidth : ComputableInPolyTime (fun a => (spec a).width) input encUnary)
     (hattempt : ComputableInPolyTime (fun p : α × List Bool => (spec p.1).attempt p.2)
-      (encPair input encBits) (encOption output)) :
+      (encProd input encBits) (encOption output)) :
     IsPPTOn input (encOption output) (fun a => sampleSeededTrials (spec a) (trials a)) := by
   refine (IsPPTOn.of_seeded (ComputableInPolyTime.unary_mul.comp (htrials.prod hwidth))
     (computableInPolyTime_decodeRows htrials hwidth hattempt)).congr fun a => ?_
@@ -171,7 +171,7 @@ theorem isPPTOn_sampleBlockTrials {α β : Type} {input : α ↪ List Bool}
     (htrials : ComputableInPolyTime trials input encUnary)
     (hwidth : ComputableInPolyTime (fun a => (spec a).width) input encUnary)
     (hattempt : ComputableInPolyTime (fun p : α × List Bool => (spec p.1).attempt p.2)
-      (encPair input encBits) (encOption output)) :
+      (encProd input encBits) (encOption output)) :
     IsPPTOn input (encOption output) (fun a => sampleBlockTrials (spec a) (trials a)) :=
   (isPPTOn_sampleSeededTrials htrials hwidth hattempt).congr fun a =>
     (eval_sampleBlockTrials_eq_seeded (spec a) (trials a)).symm
@@ -183,7 +183,7 @@ theorem isPPTOn_sampleBlockCapped {α β : Type} {input : α ↪ List Bool}
     (htrials : ComputableInPolyTime trials input encUnary)
     (hwidth : ComputableInPolyTime (fun a => (spec a).width) input encUnary)
     (hattempt : ComputableInPolyTime (fun p : α × List Bool => (spec p.1).attempt p.2)
-      (encPair input encBits) (encOption output))
+      (encProd input encBits) (encOption output))
     (hfallback : ComputableInPolyTime fallback input output) :
     IsPPTOn input output (fun a => sampleBlockCapped (spec a) (fallback a) (trials a)) := by
   simpa only [sampleBlockCapped, bind_pure_comp] using

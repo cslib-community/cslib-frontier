@@ -12,18 +12,13 @@ import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import Mathlib.Data.Nat.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Logic.Function.Iterate
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Williams's split-and-list transfer from Orthogonal Vectors to SAT
@@ -230,7 +225,7 @@ next assignment. -/
 abbrev StreamState : Type := (CNF ℕ × List ℕ) × ℕ
 
 /-- Stream states encoded as framed tuples. -/
-abbrev encStreamState : StreamState ↪ List Bool := encPair (encPair encCNF (encList encNat)) encNat
+abbrev encStreamState : StreamState ↪ List Bool := encProd (encProd encCNF (encList encNat)) encNat
 
 open ComputableInPolyTime in
 /-- Computing the vector of a numbered assignment is polynomial-time. -/
@@ -243,38 +238,8 @@ theorem computableInPolyTime_clauseVector :
     funext s
     simp only [clauseVector, satisfiesOn, bitsAssignment_eq_getD, List.idxOf_lt_length_iff]
   rw [e]
-  let encC := encList (encPair encNat encBool)
-  let encL := encPair encNat encBool
-  have hbits : ComputableInPolyTime
-      (fun p : (StreamState × Clause ℕ) × Literal ℕ => p.1.1.2.bits)
-      (encPair (encPair encStreamState encC) encL) encBits :=
-    (of_eq (encIn := encNat) (encOut := encBits) fun _ => rfl).comp
-      (by unfold encStreamState; fun_prop)
-  have hidx : ComputableInPolyTime
-      (fun p : (StreamState × Clause ℕ) × Literal ℕ => p.1.1.1.2.idxOf p.2.1)
-      (encPair (encPair encStreamState encC) encL) encUnary :=
-    idxOfWithInput (by unfold encStreamState; fun_prop) (by unfold encL; fun_prop)
-  have hget : ComputableInPolyTime
-      (fun p : (StreamState × Clause ℕ) × Literal ℕ =>
-        p.1.1.2.bits.getD (p.1.1.1.2.idxOf p.2.1) false)
-      (encPair (encPair encStreamState encC) encL) encBool :=
-    bitsGetDWithInput hbits hidx false
-  have hlen : ComputableInPolyTime
-      (fun p : (StreamState × Clause ℕ) × Literal ℕ => p.1.1.1.2.length)
-      (encPair (encPair encStreamState encC) encL) encUnary :=
-    (length_list encNat).comp (by unfold encStreamState; fun_prop)
-  have hp22 : ComputableInPolyTime
-      (fun p : (StreamState × Clause ℕ) × Literal ℕ => p.2.2)
-      (encPair (encPair encStreamState encC) encL) encBool :=
-    by unfold encL; fun_prop
-  have hlit : ComputableInPolyTime
-      (fun p : (StreamState × Clause ℕ) × Literal ℕ =>
-        decide (p.1.1.1.2.idxOf p.2.1 < p.1.1.1.2.length) &&
-          p.1.1.2.bits.getD (p.1.1.1.2.idxOf p.2.1) false == p.2.2)
-      (encPair (encPair encStreamState encC) encL) encBool :=
-    bool_and' (unary_lt' hidx hlen) (hget.beq hp22)
-  exact mapToBitsWithInput (by unfold encStreamState encCNF; fun_prop)
-    (bool_not.comp (anyWithInput (snd encStreamState encC) hlit))
+  have : ComputableInPolyTime Nat.bits encNat encBits := of_eq fun _ => rfl
+  polytime
 
 private theorem stream_bound {cF a S P b k C : ℕ} (hs : S ≤ b) (hP : b + 1 ≤ P)
     (ha : a + cF + 1 ≤ C) : cF * (S + 1) + k * (a * P) + b + 1 ≤ C * ((k + 1) * P + 1) := by
@@ -315,7 +280,7 @@ theorem exists_computableInO_stream {half : CNF ℕ → List ℕ}
     (ComputableInDegree.const (encIn := encStreamState) (encMid := encBits) fin).inO_one
   set D := dN + dE + 1
   set B : StreamState × ℕ → ℕ := fun x =>
-    2 * (encPair encCNF (encList encNat) x.1.1).length + 1 + (encNat (x.1.2 + x.2)).length
+    2 * (encProd encCNF (encList encNat) x.1.1).length + 1 + (encNat (x.1.2 + x.2)).length
   have hstate : ∀ x : StreamState × ℕ, ∀ i ≤ x.2,
       (encStreamState ((fun s : StreamState => (s.1, s.2 + 1))^[i] x.1)).length ≤ B x := by
     intro x i hi
@@ -353,7 +318,7 @@ theorem exists_computableInO_stream {half : CNF ℕ → List ℕ}
   have hstream : ComputableInO (fun x : StreamState × ℕ =>
       ((List.range x.2).map fun i => wrap (clauseVector x.1.1.1 x.1.1.2 (x.1.2 + i))).flatten ++
         fin)
-      (encPair encStreamState encUnary) encBits (fun x => (x.2 + 1) * (B x + 1) ^ D)
+      (encProd encStreamState encUnary) encBits (fun x => (x.2 + 1) * (B x + 1) ^ D)
       fun x => (x.2 + 1) * (B x + 1) ^ D := by
     refine (ComputableInO.of_bounds h
       (c * (cF + cN + cE + cN' + cE' + 6)) (fun x => ?_)
@@ -387,7 +352,7 @@ theorem exists_computableInO_stream {half : CNF ℕ → List ℕ}
     have h₄ : ((encCNF φ).length + 1) ^ dv ≤ ((encCNF φ).length + 1) ^ (dv + 1) :=
       Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_succ dv)
     have h₅ := Nat.mul_le_mul_left cv h₄
-    simp only [B, Bb, length_encPair, Nat.zero_add, length_encNat_two_pow] at h₁ h₂ h₃ h₅ ⊢
+    simp only [B, Bb, length_encProd, Nat.zero_add, length_encNat_two_pow] at h₁ h₂ h₃ h₅ ⊢
     nlinarith
   have hBbP : PolyBounded (fun φ => (encCNF φ).length) Bb := by growth_poly
   have hL (j : ℕ) : PolyBounded (fun φ : CNF ℕ => (encCNF φ).length)
@@ -427,23 +392,13 @@ theorem exists_computableInO_stream {half : CNF ℕ → List ℕ}
     omega
   simp [halfVectors, Function.comp_def]
 
-open ComputableInPolyTime in
 theorem computableInPolyTime_firstVars :
     ComputableInPolyTime firstVars encCNF (encList encNat) := by
-  have hvars := SAT.computableInPolyTime_distinctVars
-  have hdiv := unary_div_const 2
-  refine (listReverseWithInput ((dropUnary (encA := encNat)).comp
-    ((listReverseWithInput hvars).prod (by fun_prop : ComputableInPolyTime
-      (fun φ => φ.distinctVars.length - φ.distinctVars.length / 2) encCNF encUnary)))).of_enc_eq
-    fun φ => congrArg _ ?_
-  simp [firstVars, ← List.reverse_take]
+  polytime [firstVars]
 
-open ComputableInPolyTime in
 theorem computableInPolyTime_secondVars :
     ComputableInPolyTime secondVars encCNF (encList encNat) := by
-  have hdiv := unary_div_const 2
-  exact (dropUnary (encA := encNat)).comp (SAT.computableInPolyTime_distinctVars.prod
-    (by fun_prop : ComputableInPolyTime (fun φ => φ.distinctVars.length / 2) encCNF encUnary))
+  polytime [secondVars]
 
 theorem length_firstVars_le (φ : CNF ℕ) : (firstVars φ).length ≤ (encCNF φ).length := by
   rw [length_firstVars]
@@ -476,7 +431,7 @@ theorem exists_computableInO_toOV : ∃ e, ComputableInO toOV encCNF encOV
     | nil => rfl
     | cons v L ih => rw [encList_cons, ih]; rfl
   have h := h₁.append h₂ (g := toOV) (encOut := encOV) fun φ => by
-    rw [encOV, encPair_apply, hencList, hencList]
+    rw [encOV, encProd_apply, hencList, hencList]
     simp only [toOV, encBits_apply, List.append_nil, Turing.MultiTapeTM.delimit_eq,
       hfm, List.map_map]
     rfl
@@ -563,7 +518,7 @@ theorem DecidableInTimeO.decidableInExpTime_SAT {ε : ℝ} (hε : 0 < ε) {e : �
   have hdim : ((OV.dim (toOV φ) : ℝ) + 1) ^ e ≤ (((encCNF φ).length : ℝ) + 1) ^ e := by
     refine pow_le_pow_left₀ (by positivity) ?_ e
     have := (OV.dim_toOV_le φ).trans
-      (length_le_length_encList (encList (encPair encNat encBool)) φ)
+      (length_le_length_encList (encList (encProd encNat encBool)) φ)
     have : (OV.dim (toOV φ) : ℝ) ≤ (encCNF φ).length := by exact_mod_cast this
     linarith
   have hT₂ : (t (toOV φ) : ℝ) ≤ c * (8 * X * (((encCNF φ).length : ℝ) + 1) ^ e) + c := by

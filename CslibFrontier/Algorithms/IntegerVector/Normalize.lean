@@ -95,7 +95,7 @@ coefficients charged in binary. -/
   have hdot : ComputableInPolyTime
       (fun x => ListMatrix.dotProduct (z x).length (z x) (z x)) encIn encIntBin := by
     have hargs : ComputableInPolyTime (fun x => ((z x).length, z x, z x)) encIn
-        (encPair encUnary (encPair (encList encIntBin) (encList encIntBin))) := by fun_prop
+        (encProd encUnary (encProd (encList encIntBin) (encList encIntBin))) := by fun_prop
     exact ComputableInPolyTime.listDotProduct.comp hargs
   have habs := ComputableInPolyTime.intBin_natAbs.comp hdot
   have hsquare : ComputableInPolyTime

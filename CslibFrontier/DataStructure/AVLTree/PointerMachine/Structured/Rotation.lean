@@ -41,7 +41,6 @@ public section
 namespace Cslib.DataStructure.AVLTree.PointerMachine.Structured
 
 open Cslib.PointerMachine SearchTree.PointerMachine
-open Cslib.Program (ExecWithin.seq)
 
 variable {M : Model} {extra regs : ℕ}
 
@@ -180,18 +179,23 @@ theorem rotate_correct (right : Bool) (zero maxSucc : M.Op) (encode : ℕ → M.
       Rebuilt encode field s t parent (nodeAt right y (nodeAt right x a b) c)
         (nodeAt right x' a (nodeAt right y' b c))
         (mkNodeAt right (x.data 0) A (mkNodeAt right (y.data 0) B C)) := by
+  refine WP.exists_of (c := rotate right zero maxSucc field) (x := s) ?_
+  pm_exec [rotate]
   obtain ⟨r, rot, rr, rc, rl, rf⟩ := SearchTree.PointerMachine.Structured.rotate_represents
     right (s.setPtr 6 (s.ptr 0)) x y a b c parent rep distinct cursor
+  refine WP.of_execWithin rot fun _ _ => ?_
   have r6 : r.ptr 6 = some y.address :=
     (rot.ptr_keep [0, 2, 3, 4] (by pm_frame) (by simp)).trans (by simp [cursor])
+  pm_exec [r6]
   obtain ⟨da, dY, xa, xY, aY⟩ := (nodeAt_distinct_iff ..).mp distinct.rotate
   -- Repair the height of the old root, now below the promoted node.
   obtain ⟨u, old, uh, ur, um, ud⟩ := recomputeHeight_mkNodeAt right zero maxSucc encode zero_spec
-    max_spec field notKey (r.setPtr 0 (r.ptr 6)) y b c B C (some x.address)
-    ((represents_nodeAt_iff ..).mp rr).2.2 dY mb mc hb hc (by simp [r6])
+    max_spec field notKey (r.setPtr 0 (some y.address)) y b c B C (some x.address)
+    ((represents_nodeAt_iff ..).mp rr).2.2 dY mb mc hb hc (by simp)
+  refine WP.of_execWithin old fun _ _ => ?_
   simp only [State.heap_setPtr] at uh
   have ucur : u.ptr 0 = some y.address :=
-    (old.ptr_keep [2] (by pm_frame) (by simp)).trans (by simp [r6])
+    (old.ptr_keep [2] (by pm_frame) (by simp)).trans (by simp)
   have ru := (nodeAt_not right x a _ ▸ rr).nodeAt_congr_child (!right) ur (by simp)
     (fun z hz => by
       rw [uh]
@@ -202,35 +206,28 @@ theorem rotate_correct (right : Bool) (zero maxSucc : M.Op) (encode : ℕ → M.
     by simpa [nodeAt_addresses] using xY,
     by simpa [nodeAt_addresses] using aY⟩
   -- Move back up to the promoted node and repair its height.
-  have ascend : (Op.loadPtr 0 2 0).effect u = u.setPtr 0 (some x.address) := by
-    have uy := ((represents_nodeAt_iff ..).mp ur).1
-    simp [pm_simps, State.deref, ucur, uy, record]
+  have uy := ((represents_nodeAt_iff ..).mp ur).1
+  dsimp only at uy
+  pm_exec [State.deref_of_ptr ucur, uy, record]
   obtain ⟨v, new, vh, vr, vm, vd⟩ := recomputeHeight_mkNodeAt right zero maxSucc encode zero_spec
     max_spec field notKey (u.setPtr 0 (some x.address)) x a _ A _ parent ru du ma um ha
     (heightConsistent_mkNodeAt right hb hc) (by simp)
+  refine WP.of_execWithin new fun _ _ fullRun => ?_
   simp only [State.heap_setPtr] at vh
-  have kept (reg : Fin (layout extra (regs + 1)).ptrRegs)
-      (hreg : reg ∉ [0, 2, 3, 4]) : v.ptr reg = (s.setPtr 6 (s.ptr 0)).ptr reg := by
-    have notCursor : reg ≠ 0 := fun h => hreg (by simp [h])
-    have notScratch : reg ∉ [2] := fun h => hreg (by simp_all)
-    have hnew := new.ptr_keep [2] (by pm_frame) notScratch
-    have hold := old.ptr_keep [2] (by pm_frame) notScratch
-    have hrot := rot.ptr_keep [0, 2, 3, 4] (by pm_frame) hreg
-    simpa [notCursor, hold, hrot] using hnew
-  let x' : Label M extra := ⟨x.address, Function.update x.data field
-    (encode (mkNodeAt right (x.data 0) A (mkNodeAt right (y.data 0) B C)).cachedHeight)⟩
-  let y' : Label M extra := ⟨y.address, Function.update y.data field
-    (encode (mkNodeAt right (y.data 0) B C).cachedHeight)⟩
-  refine ⟨v, x', y', (ExecWithin.seq (ExecWithin.op_eq rfl) (ExecWithin.seq rot
-    (ExecWithin.seq (ExecWithin.op_eq rfl) (ExecWithin.seq old
-      (ExecWithin.seq (ExecWithin.op_eq ascend) new))))).mono (by omega),
+  refine ⟨
+    ⟨x.address, Function.update x.data field
+      (encode (mkNodeAt right (x.data 0) A (mkNodeAt right (y.data 0) B C)).cachedHeight)⟩,
+    ⟨y.address, Function.update y.data field
+      (encode (mkNodeAt right (y.data 0) B C).cachedHeight)⟩,
+    fullRun.mono (by omega),
     ⟨rfl, Function.update_of_ne (Ne.symm notKey) ..⟩,
     ⟨rfl, Function.update_of_ne (Ne.symm notKey) ..⟩,
     ⟨vr, vm, vd, ?_, ?_, ?_, ?_, fun z hz => ?_⟩⟩
-  · simp [x', y', nodeAt_addresses, Finset.insert_comm, Finset.union_assoc]
-  · exact (new.ptr_keep [2] (by pm_frame) (by simp)).trans (by simp [x'])
-  · exact kept 6 (by simp)
-  · simpa using kept 1 (by simp)
+  · simp [nodeAt_addresses, Finset.insert_comm, Finset.union_assoc]
+  · exact (new.ptr_keep [2] (by pm_frame) (by simp)).trans (by simp)
+  · exact (new.ptr_keep [2] (by pm_frame) (by simp)).trans <|
+      (old.ptr_keep [2] (by pm_frame) (by simp)).trans <| (by simpa [cursor] using r6)
+  · exact fullRun.ptr_keep [0, 2, 3, 4, 6] (by pm_frame) (by simp)
   · simp only [nodeAt_addresses, Finset.mem_insert, Finset.mem_union, not_or] at hz
     rw [vh, List.getElem?_modify_ne _ _ (Ne.symm hz.2.1.1), uh,
       List.getElem?_modify_ne _ _ (Ne.symm hz.1)]

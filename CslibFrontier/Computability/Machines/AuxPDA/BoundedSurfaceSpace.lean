@@ -104,10 +104,10 @@ theorem boundedSurfaceInputSymbol_eq {k mStack mState : ℕ} {StackSym State : T
 theorem boundedSurfaceInputSymbol_inSpace {α ρ : Type} {encA : α ↪ List Bool}
     {encR : ρ ↪ List Bool} {s index budget : ρ × α → ℕ} (mStack mState k : ℕ)
     (hContext : CoversContext encR encA budget)
-    (hi : ComputableInSpace index (encPair encR encA) encNat budget)
-    (hs : ComputableInSpace s (encPair encR encA) encNat budget) (hRadius : s ≼ budget) :
+    (hi : ComputableInSpace index (encProd encR encA) encNat budget)
+    (hs : ComputableInSpace s (encProd encR encA) encNat budget) (hRadius : s ≼ budget) :
     ComputableInSpace (fun p => boundedSurfaceInputSymbol mStack mState k (s p) (index p)
-      (encA p.2)) (encPair encR encA) (encOption encBool) budget := by
+      (encA p.2)) (encProd encR encA) (encOption encBool) budget := by
   have hpos := encBoundedSurfaceDigits_inputPos_budget
     (boundedSurfaceDigits_inSpace mStack mState k hi hs hRadius)
   have hRead := budget_inputBit (budget_natPred hpos) hContext

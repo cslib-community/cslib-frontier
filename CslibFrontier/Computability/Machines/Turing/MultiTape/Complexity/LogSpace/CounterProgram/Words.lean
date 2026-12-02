@@ -64,8 +64,8 @@ section Input
 
 variable (w : List Bool) (k : ℕ)
 
-private theorem encPair_bits_unary :
-    encPair encBits encUnary (w, k) = delimit w ++ List.replicate k true :=
+private theorem encProd_bits_unary :
+    encProd encBits encUnary (w, k) = delimit w ++ List.replicate k true :=
   rfl
 
 private theorem length_input :
@@ -213,9 +213,9 @@ private theorem computableInLogSpace_shiftProgram {α : Type} {f : List Bool × 
     (hbound : ∀ w k i, bound.eval [w.length, k, i, o] = N w k)
     (hN : ∀ w k, N w k ≤ 2 * w.length + 1 + k)
     (hf : ∀ w k, encOut (f (w, k)) = (List.range (N w k)).flatMap fun i => w[i + o * k]?.toList) :
-    ComputableInLogSpace f (encPair encBits encUnary) encOut := by
+    ComputableInLogSpace f (encProd encBits encUnary) encOut := by
   refine (shiftProgram o bound).computableInLogSpace_of_reachesOut 1 fun ⟨w, k⟩ => ?_
-  rw [encPair_bits_unary, length_input, pow_one]
+  rw [encProd_bits_unary, length_input, pow_one]
   obtain ⟨regs, h, hregs⟩ := reachesOut_shiftProgram (w := w) (k := k)
     (B := 2 * w.length + 1 + k + 1) ho (hbound w k) (hN w k) (by omega)
   exact ⟨(12, regs), _, [], h, rfl, by rw [hf, List.append_nil], hregs⟩
@@ -556,7 +556,7 @@ open CounterProgram CounterProgram.Words CounterProgram.Expr
 
 /-- **The first `k` bits of a word**, with `k` in unary, in logarithmic space. -/
 theorem bitsTake :
-    ComputableInLogSpace (fun p : List Bool × ℕ => p.1.take p.2) (encPair encBits encUnary)
+    ComputableInLogSpace (fun p : List Bool × ℕ => p.1.take p.2) (encProd encBits encUnary)
       encBits :=
   computableInLogSpace_shiftProgram (o := 0) (bound := reg 1) (by decide) (N := fun _ k => k)
     (fun _ _ _ => rfl) (fun _ _ => by omega)
@@ -564,7 +564,7 @@ theorem bitsTake :
 
 /-- **A word without its first `k` bits**, with `k` in unary, in logarithmic space. -/
 theorem bitsDrop :
-    ComputableInLogSpace (fun p : List Bool × ℕ => p.1.drop p.2) (encPair encBits encUnary)
+    ComputableInLogSpace (fun p : List Bool × ℕ => p.1.drop p.2) (encProd encBits encUnary)
       encBits :=
   computableInLogSpace_shiftProgram (o := 1) (bound := sub (reg 0) (reg 1)) le_rfl
     (N := fun w k => w.length - k) (fun _ _ _ => rfl) (fun _ _ => by omega)
@@ -584,7 +584,7 @@ theorem range : ComputableInLogSpace List.range encUnary (encList encUnary) := b
 
 /-- **Looking up the element at a unary index** in a list, in logarithmic space. -/
 theorem getElem? {α : Type} (enc : α ↪ List Bool) :
-    ComputableInLogSpace (fun p : List α × ℕ => p.1[p.2]?) (encPair (encList enc) encUnary)
+    ComputableInLogSpace (fun p : List α × ℕ => p.1[p.2]?) (encProd (encList enc) encUnary)
       (encOption enc) := by
   refine lookupProgram.computableInLogSpace_of_reachesOut 1 fun ⟨l, k⟩ => ?_
   obtain ⟨s, fin, h, hhalt, rfl, hs⟩ := reachesOut_lookupProgram (enc := enc) (l := l) (k := k)

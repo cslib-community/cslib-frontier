@@ -1077,6 +1077,22 @@ private def BuilderExt.trans {N g₀ g₁ g₂ : ℕ} {B₀ : PrefixBuilder N g�
   depth_emb u := by simp only [Function.comp_apply, e₂.depth_emb, e₁.depth_emb]
   outs_old j w h := e₂.outs_old j (e₁.emb w) (e₁.outs_old j w h)
 
+/-- Output `j` of `B` is assigned a wire computing the prefix `[0, j + 1)` at depth `≤ D`. -/
+private def PrefixBuilder.HasOut {N g : ℕ} (B : PrefixBuilder N g) (j D : ℕ) : Prop :=
+  ∃ w, B.outs j = some w ∧ B.lo w = 0 ∧ B.hi w = j + 1 ∧ B.program.wireDepths w ≤ D
+
+private theorem PrefixBuilder.HasOut.mono {N g : ℕ} {B : PrefixBuilder N g} {j D D' : ℕ}
+    (h : B.HasOut j D) (hD : D ≤ D') : B.HasOut j D' :=
+  let ⟨w, hw, hlo, hhi, hd⟩ := h
+  ⟨w, hw, hlo, hhi, hd.trans hD⟩
+
+/-- An extension keeps every assigned output, with its interval and depth. -/
+private theorem BuilderExt.hasOut {N g g' : ℕ} {B : PrefixBuilder N g} {B' : PrefixBuilder N g'}
+    (e : BuilderExt B B') {j D : ℕ} (h : B.HasOut j D) : B'.HasOut j D :=
+  let ⟨w, hw, hlo, hhi, hd⟩ := h
+  ⟨e.emb w, e.outs_old j w hw, (e.lo_emb w).trans hlo, (e.hi_emb w).trans hhi,
+    (e.depth_emb w).trans_le hd⟩
+
 private theorem BuilderExt.emb_ne_input {N g g' : ℕ} {B : PrefixBuilder N g}
     {B' : PrefixBuilder N g'} (e : BuilderExt B B') {u : Wire N g} {i : Fin N}
     (h : u ≠ .input i) : e.emb u ≠ .input i :=
@@ -1125,6 +1141,11 @@ private def PrefixBuilder.assignOutExt {N g : ℕ} (B : PrefixBuilder N g) (j₀
     have hj : j ≠ j₀ := by intro heq; subst heq; rw [hnone] at hw; cases hw
     simp only [PrefixBuilder.assignOut, id_eq, hj, ↓reduceIte]
     exact hw
+
+private theorem PrefixBuilder.hasOut_assignOut {N g : ℕ} (B : PrefixBuilder N g) {j D : ℕ}
+    {w : Wire N g} (hlo : B.lo w = 0) (hhi : B.hi w = j + 1) (hd : B.program.wireDepths w ≤ D) :
+    (B.assignOut j w).HasOut j D :=
+  ⟨w, by simp only [PrefixBuilder.assignOut, ↓reduceIte], hlo, hhi, hd⟩
 
 private theorem PrefixBuilder.uses_assignOut_self {N g : ℕ} (B : PrefixBuilder N g) {j₀ : ℕ}
     (hj₀ : j₀ < N) (w₀ : Wire N g) (hnone : B.outs j₀ = none) :
@@ -1339,8 +1360,7 @@ private theorem PrefixBuilder.mulCost_addMul {N g : ℕ} (B : PrefixBuilder N g)
   simp only [PrefixBuilder.mulCost, PrefixBuilder.addMul, PrefixBuilder.addLine, Program.cost_gate]
 
 private theorem PrefixBuilder.toCircuit_spec {N g k D : ℕ} (B : PrefixBuilder N g)
-    (houts : ∀ j : Fin N, ∃ w, B.outs j.val = some w ∧ B.lo w = 0 ∧ B.hi w = j.val + 1 ∧
-      B.program.wireDepths w ≤ D)
+    (houts : ∀ j : Fin N, B.HasOut j.val D)
     (huses : ∀ w : Wire N g, B.uses w ≤ k) :
     ∃ c : PrefixCircuit N,
       IsIntervalPrefixCircuit c ∧
@@ -1467,9 +1487,7 @@ private abbrev CompileTreeSpec (N k : ℕ) {a b : ℕ} (t : ConsistentTree a b) 
       B'.program.wireDepths u ≤ t.inDepth ∧
       B'.uses u = 0 ∧
       B'.mulCost = B.mulCost + 2 * (b - a - 1) ∧
-      (∀ j, a - 1 ≤ j → j < b - 1 →
-        ∃ w, B'.outs j = some w ∧ B'.lo w = 0 ∧ B'.hi w = j + 1 ∧
-          B'.program.wireDepths w ≤ B.program.wireDepths v + t.outDepth) ∧
+      (∀ j, a - 1 ≤ j → j < b - 1 → B'.HasOut j (B.program.wireDepths v + t.outDepth)) ∧
       (∀ j, (j < a - 1 ∨ b - 1 ≤ j) → B'.outs j = (B.outs j).map e.emb) ∧
       (∀ w : Wire N g, w ≠ v → (∀ i : Fin N, a ≤ i.val → i.val < b → w ≠ .input i) →
         e.emb w ≠ u ∧ B'.uses (e.emb w) = B.uses w) ∧
@@ -1493,9 +1511,7 @@ private theorem compileTreeAndMul {N k m b x_lo : ℕ} (hk : 2 ≤ k) (t : Consi
       (∃ d_t ≤ t.inDepth, B'.program.wireDepths u = max (B.program.wireDepths x) d_t + 1) ∧
       B'.uses u = 0 ∧
       B'.mulCost = B.mulCost + 2 * (b - m - 1) + 1 ∧
-      (∀ j, m - 1 ≤ j → j < b - 1 →
-        ∃ w, B'.outs j = some w ∧ B'.lo w = 0 ∧ B'.hi w = j + 1 ∧
-          B'.program.wireDepths w ≤ B.program.wireDepths v + t.outDepth) ∧
+      (∀ j, m - 1 ≤ j → j < b - 1 → B'.HasOut j (B.program.wireDepths v + t.outDepth)) ∧
       (∀ j, (j < m - 1 ∨ b - 1 ≤ j) → B'.outs j = (B.outs j).map e.emb) ∧
       (∀ w : Wire N g, w ≠ v → w ≠ x → (∀ i : Fin N, m ≤ i.val → i.val < b → w ≠ .input i) →
         e.emb w ≠ u ∧ B'.uses (e.emb w) = B.uses w) ∧
@@ -1524,13 +1540,7 @@ private theorem compileTreeAndMul {N k m b x_lo : ℕ} (hk : 2 ≤ k) (t : Consi
     rw [B₁.depth_addMul_last, hx₁_d]
   · exact B₁.uses_addMul_last x₁ u_t h0 hmid h1
   · rw [B₁.mulCost_addMul, hcost₁]
-  · intro j hj1 hj2
-    obtain ⟨w₁, hw₁_eq, hw₁_lo, hw₁_hi, hw₁_d⟩ := hout₁_in j hj1 hj2
-    refine ⟨e₂.emb w₁, ?_, ?_, ?_, ?_⟩
-    · simp only [B₂, PrefixBuilder.addMul, PrefixBuilder.addLine, hw₁_eq, Option.map_some]; rfl
-    · exact (e₂.lo_emb w₁).trans hw₁_lo
-    · exact (e₂.hi_emb w₁).trans hw₁_hi
-    · exact (e₂.depth_emb w₁).trans_le hw₁_d
+  · exact fun j hj1 hj2 => e₂.hasOut (hout₁_in j hj1 hj2)
   · intro j hj
     simp only [B₂, PrefixBuilder.addMul, PrefixBuilder.addLine, hout₁_out j hj, Option.map_map]; rfl
   · intro w hw_ne_v hw_ne_x hw_in
@@ -1557,8 +1567,8 @@ private theorem compileChain_snoc {N k a m₂ b : ℕ} (hk : 2 ≤ k) (last : Co
     (hui_d : B₁.program.wireDepths u_init ≤ dIn) (hui_u : B₁.uses u_init = 0)
     (hv_B₁_uses : B₁.uses (e₁.emb v) = B.uses v + r)
     (hcost₁ : B₁.mulCost = B.mulCost + 2 * (m₂ - a - 1))
-    (hout₁_in : ∀ j, a - 1 ≤ j → j < m₂ - 1 → ∃ w, B₁.outs j = some w ∧ B₁.lo w = 0 ∧
-      B₁.hi w = j + 1 ∧ B₁.program.wireDepths w ≤ B.program.wireDepths v + dOut + 1)
+    (hout₁_in : ∀ j, a - 1 ≤ j → j < m₂ - 1 →
+      B₁.HasOut j (B.program.wireDepths v + dOut + 1))
     (hout₁_out : ∀ j, (j < a - 1 ∨ m₂ - 1 ≤ j) → B₁.outs j = (B.outs j).map e₁.emb)
     (hold₁ : ∀ w : Wire N g, w ≠ v → (∀ i : Fin N, a ≤ i.val → i.val < m₂ → w ≠ .input i) →
       e₁.emb w ≠ u_init ∧ B₁.uses (e₁.emb w) = B.uses w)
@@ -1570,8 +1580,7 @@ private theorem compileChain_snoc {N k a m₂ b : ℕ} (hk : 2 ≤ k) (last : Co
       B'.uses (e.emb v) = B.uses v + (r + 1) ∧
       B'.mulCost = B.mulCost + 2 * (b - a - 1) ∧
       (∀ j, a - 1 ≤ j → j < b - 1 →
-        ∃ w, B'.outs j = some w ∧ B'.lo w = 0 ∧ B'.hi w = j + 1 ∧
-          B'.program.wireDepths w ≤ B.program.wireDepths v + max dOut last.outDepth + 1) ∧
+        B'.HasOut j (B.program.wireDepths v + max dOut last.outDepth + 1)) ∧
       (∀ j, (j < a - 1 ∨ b - 1 ≤ j) → B'.outs j = (B.outs j).map e.emb) ∧
       (∀ w : Wire N g, w ≠ v → (∀ i : Fin N, a ≤ i.val → i.val < b → w ≠ .input i) →
         e.emb w ≠ u ∧ B'.uses (e.emb w) = B.uses w) ∧
@@ -1634,15 +1643,8 @@ private theorem compileChain_snoc {N k a m₂ b : ℕ} (hk : 2 ≤ k) (last : Co
   · rw [hcost₄, B₁.mulCost_addMul, hcost₁]; omega
   · intro j hj1 hj2
     by_cases hjm : j < m₂ - 1
-    · obtain ⟨w₁, hw₁_eq, hw₁_lo, hw₁_hi, hw₁_d⟩ := hout₁_in j hj1 hjm
-      refine ⟨e₃₄.emb (e₂.emb w₁), ?_, ?_, ?_, ?_⟩
-      · rw [hout₃₄_out j (Or.inl hjm)]
-        simp only [B₂, PrefixBuilder.addMul, PrefixBuilder.addLine, hw₁_eq, Option.map_some]; rfl
-      · rw [e₃₄.lo_emb, e₂.lo_emb, hw₁_lo]
-      · rw [e₃₄.hi_emb, e₂.hi_emb, hw₁_hi]
-      · rw [e₃₄.depth_emb, e₂.depth_emb]; omega
-    · obtain ⟨w₃, hw₃_eq, hw₃_lo, hw₃_hi, hw₃_d⟩ := hout₃₄_in j (by omega) hj2
-      exact ⟨w₃, hw₃_eq, hw₃_lo, hw₃_hi, by omega⟩
+    · exact ((e₂.trans e₃₄).hasOut (hout₁_in j hj1 hjm)).mono (by omega)
+    · exact (hout₃₄_in j (by omega) hj2).mono (by omega)
   · intro j hj
     rw [hout₃₄_out j (by omega)]
     simp only [B₂, PrefixBuilder.addMul, PrefixBuilder.addLine,
@@ -1675,13 +1677,8 @@ private theorem compileTree_exists {N k : ℕ} (hk : 2 ≤ k) :
     · simp only [PrefixBuilder.mulCost, B₁, PrefixBuilder.assignOut,
         show a + 1 - a - 1 = 0 by omega, Nat.mul_zero, Nat.add_zero]
     · intro j hj1 hj2
-      have hj : j = a - 1 := by omega
-      subst hj
-      refine ⟨v, ?_, hv_lo, ?_, ?_⟩
-      · simp only [B₁, PrefixBuilder.assignOut, ↓reduceIte]
-      · dsimp only [B₁, PrefixBuilder.assignOut]; omega
-      · simp only [B₁, PrefixBuilder.assignOut, ConsistentTree.outDepth, Nat.add_zero]
-        exact le_rfl
+      obtain rfl : j = a - 1 := by omega
+      exact B.hasOut_assignOut hv_lo (by omega) (Nat.le_add_right _ _)
     · intro j hj
       have hj_ne : j ≠ a - 1 := by omega
       simp only [B₁, e₁, PrefixBuilder.assignOut, PrefixBuilder.assignOutExt, hj_ne, ↓reduceIte]
@@ -1717,12 +1714,8 @@ private theorem compileTree_exists {N k : ℕ} (hk : 2 ≤ k) :
         hall₁
     refine ⟨g₂, B₂, e₁.trans e₂, u, hu_lo, hu_hi, hu_d, hu_u, ?_, ?_, ?_, ?_, hall₂⟩
     · rw [hcost, B.mulCost_addId]
-    · intro j hj1 hj2
-      obtain ⟨w, hw_eq, hw_lo, hw_hi, hw_d⟩ := hout_in j hj1 hj2
-      refine ⟨w, hw_eq, hw_lo, hw_hi, ?_⟩
-      have hd1 := B.depth_addId_last v
-      simp only [ConsistentTree.outDepth]
-      dsimp only [B₁, v₁] at *
+    · refine fun j hj1 hj2 => (hout_in j hj1 hj2).mono ?_
+      rw [B.depth_addId_last, ConsistentTree.outDepth]
       omega
     · intro j hj
       rw [hout_out j hj]
@@ -1758,8 +1751,7 @@ private theorem compileChain_exists {N k : ℕ} (hk : 2 ≤ k) :
         B'.uses (e.emb v) = B.uses v + ch.arity ∧
         B'.mulCost = B.mulCost + 2 * (b - a - 1) ∧
         (∀ j, a - 1 ≤ j → j < b - 1 →
-          ∃ w, B'.outs j = some w ∧ B'.lo w = 0 ∧ B'.hi w = j + 1 ∧
-            B'.program.wireDepths w ≤ B.program.wireDepths v + ch.maxOutDepth + 1) ∧
+          B'.HasOut j (B.program.wireDepths v + ch.maxOutDepth + 1)) ∧
         (∀ j, (j < a - 1 ∨ b - 1 ≤ j) → B'.outs j = (B.outs j).map e.emb) ∧
         (∀ w : Wire N g, w ≠ v → (∀ i : Fin N, a ≤ i.val → i.val < b → w ≠ .input i) →
           e.emb w ≠ u ∧ B'.uses (e.emb w) = B.uses w) ∧
@@ -1794,10 +1786,7 @@ private theorem compileChain_exists {N k : ℕ} (hk : 2 ≤ k) :
     · exact (hold₂ (e₁.emb v) (castSucc_ne_lastGate v)
         fun i hi1 _ => e₁.emb_ne_input_of_lo (by omega)).2.trans (B.uses_addId_self v)
     · rw [hcost₂, B.mulCost_addId]
-    · intro j hj1 hj2
-      obtain ⟨w, hw_eq, hw_lo, hw_hi, hw_d⟩ := hout₂_in j hj1 hj2
-      refine ⟨w, hw_eq, hw_lo, hw_hi, ?_⟩
-      dsimp only [B₁, v₁] at hw_d; omega
+    · exact fun j hj1 hj2 => (hout₂_in j hj1 hj2).mono (by rw [B.depth_addId_last]; omega)
     · intro j hj
       rw [hout₂_out j hj]
       simp only [B₁, PrefixBuilder.addId, PrefixBuilder.addLine, Option.map_map]; rfl
@@ -1822,121 +1811,110 @@ private theorem compileChain_exists {N k : ℕ} (hk : 2 ≤ k) :
       hall₁
 end
 
-private theorem exists_rippleOptimalPrefixCircuit {N k : ℕ} (hk : 2 ≤ k) (hN : 1 ≤ N) :
-    ∃ c : PrefixCircuit N,
-      IsIntervalPrefixCircuit c ∧ IsOptimalPrefixCircuit c ∧ FanoutAtMost c k ∧
-        c.depth = N - 1 := by
-  have hloop : ∀ m : ℕ, 1 ≤ m → m ≤ N →
+/-- Synthesis from a choice of segment widths: given widths `1 ≤ w d ≤ w_k(d, D - 1 - d)` for
+`d < D` summing to `N - 1`, segment `d` compiles a consistent tree over the next `w d` inputs and
+multiplies its root into the running prefix, giving an optimal fanout-`k` universal prefix circuit
+of depth exactly `D` ([Sergeev2025PrefixDepth], p. 3). -/
+private theorem exists_optimalPrefixCircuit_of_segmentWidths {N k D : ℕ} (hk : 2 ≤ k)
+    (hN : 1 ≤ N) (w : ℕ → ℕ) (hw : ∀ d < D, 1 ≤ w d ∧ w d ≤ segmentWidth k d (D - 1 - d))
+    (hw_sum : 1 + ∑ d ∈ Finset.range D, w d = N) :
+    ∃ c : PrefixCircuit N, IsOptimalPrefixCircuit c ∧ FanoutAtMost c k ∧ c.depth = D := by
+  -- `prefSum r = 1 + w 0 + ⋯ + w (r - 1)` is the right end of the prefix built after `r` segments.
+  let prefSum : ℕ → ℕ := fun r => 1 + ∑ d ∈ Finset.range r, w d
+  have hpref_succ (r : ℕ) : prefSum (r + 1) = prefSum r + w r := by
+    simp only [prefSum, Finset.sum_range_succ, Nat.add_assoc]
+  have hpref_le_N (r : ℕ) (hr : r ≤ D) : prefSum r ≤ N :=
+    hw_sum ▸ Nat.add_le_add_left (Finset.sum_le_sum_of_subset (Finset.range_mono hr)) 1
+  have hloop : ∀ r ≤ D,
       ∃ (g : ℕ) (B : PrefixBuilder N g) (v : Wire N g),
-        B.lo v = 0 ∧ B.hi v = m ∧ B.program.wireDepths v = m - 1 ∧
-        B.uses v = 1 ∧ B.mulCost = m - 1 ∧
-        B.outs (m - 1) = some v ∧
-        (∀ j < m, ∃ w, B.outs j = some w ∧ B.lo w = 0 ∧ B.hi w = j + 1 ∧
-          B.program.wireDepths w = j) ∧
-        (∀ j, m ≤ j → B.outs j = none) ∧
-        (∀ i : Fin N, m ≤ i.val → B.uses (.input i) = 0) ∧
-        (∀ w : Wire N g, B.uses w ≤ k) := by
-    intro m
-    induction m with
-    | zero => intro hm; omega
-    | succ m ih =>
-      cases m with
-      | zero =>
-        intro _ _
-        let B₀ := PrefixBuilder.empty N
-        let v₀ : Wire N 0 := .input ⟨0, hN⟩
-        let B₁ := B₀.assignOut 0 v₀
-        refine ⟨0, B₁, v₀, rfl, rfl, rfl, ?_, rfl, ?_, ?_, ?_, ?_, ?_⟩
-        · exact (B₀.uses_assignOut_self hN v₀ rfl).trans (by rw [PrefixBuilder.uses_empty])
-        · simp only [B₁, PrefixBuilder.assignOut, ↓reduceIte]
-        · intro j hj
-          have hj0 : j = 0 := by omega
-          subst hj0
-          exact ⟨v₀, by simp only [B₁, PrefixBuilder.assignOut, ↓reduceIte], rfl, rfl, rfl⟩
-        · intro j hj
-          have hj_ne : j ≠ 0 := by omega
-          simp only [B₁, PrefixBuilder.assignOut, hj_ne, ↓reduceIte]; rfl
-        · intro i hi
-          have hne : (Wire.input i : Wire N 0) ≠ v₀ :=
-            mt Wire.input.inj (Fin.ne_of_val_ne (show i.val ≠ 0 by omega))
-          exact (B₀.uses_assignOut_ne 0 v₀ (.input i) rfl hne).trans
-            (PrefixBuilder.uses_empty (.input i))
-        · exact B₀.uses_assignOut_le hN v₀ rfl
-            (by rw [PrefixBuilder.uses_empty]; omega)
-            (fun w => by rw [PrefixBuilder.uses_empty]; omega)
-      | succ m =>
-        intro _ hmN
-        obtain ⟨g, B, v, hv_lo, hv_hi, hv_d, hv_u, hcost, _, hout_lt, hout_ge, hin_ge, hall⟩ :=
-          ih (by omega) (by omega)
-        let inp : Wire N g := .input ⟨m + 1, hmN⟩
-        have hinp_lo : B.lo inp = m + 1 := (B.validInputs ⟨m + 1, hmN⟩).1
-        have hinp_hi : B.hi inp = m + 2 := (B.validInputs ⟨m + 1, hmN⟩).2
-        have h0 : B.lo v < B.hi v := by omega
-        have hmid : B.hi v = B.lo inp := by omega
-        have h1 : B.lo inp < B.hi inp := by omega
-        let B₁ := B.addMul v inp h0 hmid h1
-        let e₁ := B.addMulExt v inp h0 hmid h1
-        let v' : Wire N (g + 1) := .gate (Fin.last g)
-        have hnone₁ : B₁.outs (m + 1) = none := by
-          simp only [B₁, PrefixBuilder.addMul, PrefixBuilder.addLine,
-            hout_ge (m + 1) le_rfl, Option.map_none]
-        let B₂ := B₁.assignOut (m + 1) v'
-        have hv'_d : B₁.program.wireDepths v' = m + 1 := by
-          have hd_last := B.depth_addMul_last v inp h0 hmid h1
-          have hd_inp : B.program.wireDepths inp = 0 := rfl
-          dsimp only [B₁, v'] at *; omega
-        have hv'_lo : B₂.lo v' = 0 := (B.lo_addMul_last v inp h0 hmid h1).trans hv_lo
-        have hv'_hi : B₂.hi v' = m + 2 := (B.hi_addMul_last v inp h0 hmid h1).trans hinp_hi
-        refine ⟨g + 1, B₂, v', hv'_lo, hv'_hi, hv'_d, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-        · have := B₁.uses_assignOut_self hmN v' hnone₁
-          have := B.uses_addMul_last v inp h0 hmid h1
-          dsimp only [B₁, B₂, v'] at *; omega
-        · rw [show B₂.mulCost = B₁.mulCost from rfl, B.mulCost_addMul]; omega
-        · simp only [B₂, PrefixBuilder.assignOut, Nat.add_sub_cancel, ↓reduceIte]
-        · intro j hj
-          by_cases hjeq : j = m + 1
-          · subst hjeq
-            exact ⟨v', by simp only [B₂, PrefixBuilder.assignOut, ↓reduceIte], hv'_lo, hv'_hi,
-              hv'_d⟩
-          · obtain ⟨w, hw_eq, hw_lo, hw_hi, hw_d⟩ := hout_lt j (by omega)
-            refine ⟨e₁.emb w, ?_, ?_, ?_, ?_⟩
-            · simp only [B₂, PrefixBuilder.assignOut, hjeq, ↓reduceIte, B₁,
-                PrefixBuilder.addMul, PrefixBuilder.addLine, hw_eq, Option.map_some]; rfl
-            · exact e₁.lo_emb w |>.trans hw_lo
-            · exact e₁.hi_emb w |>.trans hw_hi
-            · exact e₁.depth_emb w |>.trans hw_d
-        · intro j hj
-          have hj_ne : j ≠ m + 1 := by omega
-          simp only [B₂, PrefixBuilder.assignOut, hj_ne, ↓reduceIte, B₁, PrefixBuilder.addMul,
-            PrefixBuilder.addLine,
-            hout_ge j (by omega), Option.map_none]
-        · intro i hi
-          have hne_v' : (Wire.input i : Wire N (g + 1)) ≠ v' := castSucc_ne_lastGate (.input i)
-          have hne_v : (Wire.input i : Wire N g) ≠ v := B.input_ne_of_lo_ne (by omega)
-          have hne_inp : (Wire.input i : Wire N g) ≠ inp :=
-            mt Wire.input.inj (Fin.ne_of_val_ne (show i.val ≠ m + 1 by omega))
-          exact (B₁.uses_assignOut_ne (m + 1) v' (.input i) hnone₁ hne_v').trans
-            ((B.uses_addMul_ne v inp h0 hmid h1 (.input i) hne_v hne_inp).trans
-              (hin_ge i (by omega)))
-        · have hall₁ : ∀ w' : Wire N (g + 1), B₁.uses w' ≤ k :=
-            B.uses_addMul_le v inp h0 hmid h1 (by omega)
-              (by have := hin_ge ⟨m + 1, hmN⟩ le_rfl; dsimp only [inp] at *; omega) hall
-          exact B₁.uses_assignOut_le hmN v' hnone₁
-            (by have := B.uses_addMul_last v inp h0 hmid h1; dsimp only [B₁, v'] at *; omega) hall₁
-  obtain ⟨g, B, v, _, _, hv_d, _, hcost, hv_out, hout_lt, _, _, hall⟩ := hloop N hN le_rfl
-  obtain ⟨c, hint, huniv, hfan, hbc, hdepth_le, hout_d⟩ :=
-    B.toCircuit_spec (D := N - 1)
+        B.lo v = 0 ∧ B.hi v = prefSum r ∧ B.program.wireDepths v = r ∧
+        B.uses v = 0 ∧ B.mulCost + r = 2 * (prefSum r - 1) ∧
+        (∀ j < prefSum r - 1, B.HasOut j D) ∧
+        (∀ j, prefSum r - 1 ≤ j → B.outs j = none) ∧
+        (∀ i : Fin N, prefSum r ≤ i.val → B.uses (.input i) = 0) ∧
+        (∀ w' : Wire N g, B.uses w' ≤ k) := by
+    intro r
+    induction r with
+    | zero =>
+      intro _
+      exact ⟨0, PrefixBuilder.empty N, .input ⟨0, hN⟩, rfl, rfl, rfl, PrefixBuilder.uses_empty _,
+        rfl, fun j hj => absurd hj (Nat.not_lt_zero j), fun _ _ => rfl,
+        fun i _ => PrefixBuilder.uses_empty _,
+        fun w' => (PrefixBuilder.uses_empty w').trans_le (Nat.zero_le k)⟩
+    | succ d ih =>
+      intro hdD
+      obtain ⟨g, B, v, hv_lo, hv_hi, hv_d, hv_u, hcost, hout_lt, hout_ge, hin_ge, hall⟩ :=
+        ih (by omega)
+      obtain ⟨hw_pos, hw_ub⟩ := hw d hdD
+      have hbN := hpref_le_N (d + 1) hdD
+      rw [hpref_succ d] at hbN ⊢
+      set a := prefSum d
+      have ha1 : 1 ≤ a := Nat.le_add_right 1 _
+      obtain ⟨t, ht_in, ht_out, ht_fan⟩ :=
+        exists_consistentTree_of_le_segmentWidth hk (D - 1 - d) a d (w d) hw_pos hw_ub
+      -- Buffer the prefix wire `v`, compile `t` from the buffer, and multiply `v` by its root.
+      let B₁ := B.addId v
+      let e₁ := B.addIdExt v
+      have hin₁ (i : Fin N) (hi : a ≤ i.val) : B₁.uses (.input i) = 0 :=
+        (B.uses_addId_ne v (.input i) (B.input_ne_of_lo_ne (by omega))).trans (hin_ge i hi)
+      obtain ⟨g₃, B₃, e₂₃, v_next, hv3_lo, hv3_hi, ⟨d_t, hd_t, hv3_d⟩, hv3_u, hcost₃,
+          hout₂₃_in, hout₂₃_out, hold₂₃, hall₃⟩ :=
+        compileTreeAndMul hk t (compileTree_exists hk t) B₁ (.gate (Fin.last g)) (e₁.emb v)
+          ha1 hbN (by omega) ht_fan ((B.lo_addId_last v).trans hv_lo)
+          ((B.hi_addId_last v).trans hv_hi) (B.uses_addId_last v)
+          (by rw [B.depth_addId_last, hv_d]; omega) ((e₁.lo_emb v).trans hv_lo)
+          ((e₁.hi_emb v).trans hv_hi) ((B.uses_addId_self v).trans (by omega))
+          (castSucc_ne_lastGate v)
+          (fun j hj _ => by
+            simp only [B₁, PrefixBuilder.addId, PrefixBuilder.addLine, hout_ge j hj,
+              Option.map_none])
+          (fun i hi _ => hin₁ i hi) (B.uses_addId_le v (by omega) hall)
+      refine ⟨g₃, B₃, v_next, hv3_lo, hv3_hi, ?_, hv3_u, ?_, fun j hj => ?_, fun j hj => ?_,
+        fun i hi => ?_, hall₃⟩
+      · rw [hv3_d, e₁.depth_emb, hv_d]; omega
+      · rw [hcost₃, B.mulCost_addId]; omega
+      · by_cases hja : j < a - 1
+        · exact (e₁.trans e₂₃).hasOut (hout_lt j hja)
+        · exact (hout₂₃_in j (by omega) hj).mono (by rw [B.depth_addId_last]; omega)
+      · rw [hout₂₃_out j (Or.inr hj)]
+        simp only [B₁, PrefixBuilder.addId, PrefixBuilder.addLine, hout_ge j (by omega),
+          Option.map_none]
+      · have h3 (i' : Fin N) (_ : a ≤ i'.val) (hi' : i'.val < a + w d) :
+            e₁.emb (.input i) ≠ .input i' :=
+          e₁.emb_ne_input (mt Wire.input.inj (Fin.ne_of_val_ne (by omega)))
+        rw [← e₂₃.emb_input i, ← e₁.emb_input i]
+        exact (hold₂₃ _ (castSucc_ne_lastGate _)
+          (e₁.emb_injective.ne (B.input_ne_of_lo_ne (by omega))) h3).2.trans (hin₁ i (by omega))
+  -- Assign the full prefix `[0, N)` as the last output.
+  obtain ⟨g, B, v, hv_lo, hv_hi, hv_d, hv_u, hcost, hout_lt, hout_ge, -, hall⟩ := hloop D le_rfl
+  rw [show prefSum D = N from hw_sum] at hv_hi hcost hout_lt hout_ge
+  have hnone := hout_ge (N - 1) le_rfl
+  let B_fin := B.assignOut (N - 1) v
+  have hout_last : B_fin.outs (N - 1) = some v := by
+    simp only [B_fin, PrefixBuilder.assignOut, ↓reduceIte]
+  obtain ⟨c, -, huniv, hfan, hbc, hdepth_le, hout_d⟩ :=
+    B_fin.toCircuit_spec (D := D)
       (fun j => by
-        obtain ⟨w, hw_eq, hw_lo, hw_hi, hw_d⟩ := hout_lt j.val j.isLt
-        exact ⟨w, hw_eq, hw_lo, hw_hi, by omega⟩) hall
-  have hdepth_ge : N - 1 ≤ c.depth := by
+        by_cases hjeq : j.val = N - 1
+        · exact hjeq ▸ B.hasOut_assignOut hv_lo (by omega) hv_d.le
+        · exact (B.assignOutExt (N - 1) v hnone).hasOut (hout_lt j.val (by omega)))
+      (B.uses_assignOut_le (by omega) v hnone (by omega) hall)
+  have hdepth : c.depth = D := le_antisymm hdepth_le <| by
     have := c.outputDepths_le_depth ⟨N - 1, by omega⟩
-    rw [hout_d ⟨N - 1, by omega⟩ v hv_out, hv_d] at this
-    exact this
-  have hdepth : c.depth = N - 1 := le_antisymm hdepth_le hdepth_ge
-  refine ⟨c, hint, ⟨huniv, ?_⟩, hfan, hdepth⟩
-  rw [hbc, hcost, hdepth]
+    rw [hout_d ⟨N - 1, by omega⟩ v hout_last] at this
+    exact hv_d ▸ this
+  refine ⟨c, ⟨huniv, ?_⟩, hfan, hdepth⟩
+  rw [hbc, hdepth]
+  change B.mulCost + D = _
   omega
+
+/-- The ripple-carry circuit: `N - 1` segments of width one give an optimal fanout-`k` universal
+prefix circuit of depth `N - 1`. -/
+private theorem exists_rippleOptimalPrefixCircuit {N k : ℕ} (hk : 2 ≤ k) (hN : 1 ≤ N) :
+    ∃ c : PrefixCircuit N, IsOptimalPrefixCircuit c ∧ FanoutAtMost c k ∧ c.depth = N - 1 :=
+  exists_optimalPrefixCircuit_of_segmentWidths hk hN (fun _ => 1)
+    (fun d _ => ⟨le_rfl, segmentWidth_pos k d _⟩)
+    (by rw [Finset.sum_const, Finset.card_range, smul_eq_mul, Nat.mul_one]; omega)
 
 /-- Constructive existence of an optimal (zero-deficiency) fanout-`k` universal prefix circuit of
 depth at most `D` for every width `1 ≤ N ≤ 1 + w_k*(D - 1)` when `k ≥ 2` and `D ≥ 1`
@@ -1945,239 +1923,17 @@ theorem exists_optimalPrefixCircuit_of_le_maxCircuitWidthUpper {N k D : ℕ}
     (hk : 2 ≤ k) (hD : 1 ≤ D) (hN : 1 ≤ N) (hN_ub : N ≤ 1 + maxCircuitWidthUpper k (D - 1)) :
     ∃ c : PrefixCircuit N, IsOptimalPrefixCircuit c ∧ FanoutAtMost c k ∧ c.depth ≤ D := by
   by_cases hND : N ≤ D
-  · obtain ⟨c, _, hopt, hfan, hdepth⟩ := exists_rippleOptimalPrefixCircuit hk hN
+  · obtain ⟨c, hopt, hfan, hdepth⟩ := exists_rippleOptimalPrefixCircuit hk hN
     exact ⟨c, hopt, hfan, by omega⟩
-  · have hDN : D + 1 ≤ N := by omega
-    have hsum_eq : maxCircuitWidthUpper k (D - 1) =
+  · have hsum_eq : maxCircuitWidthUpper k (D - 1) =
         ∑ d ∈ Finset.range D, segmentWidth k d (D - 1 - d) := by
-      unfold maxCircuitWidthUpper
-      rw [show D - 1 + 1 = D by omega]
+      rw [maxCircuitWidthUpper, Nat.sub_add_cancel hD]
       exact Finset.sum_congr rfl fun d _ => maxConsistentWidth_eq_segmentWidth hk d (D - 1 - d)
     obtain ⟨w, hw_bd, hw_sum⟩ := exists_segmentWidths_of_le_sum D
       (fun d => segmentWidth k d (D - 1 - d)) (N - 1) hD
       (fun d _ => segmentWidth_pos k d (D - 1 - d)) (by omega) (by omega)
-    let prefSum : ℕ → ℕ := fun r => 1 + ∑ d ∈ Finset.range r, w d
-    have hpref_zero : prefSum 0 = 1 := rfl
-    have hpref_succ : ∀ r, prefSum (r + 1) = prefSum r + w r := by
-      intro r
-      simp only [prefSum, Finset.sum_range_succ]
-      omega
-    have hpref_D : prefSum D = N := by
-      simp only [prefSum, hw_sum]
-      omega
-    have hpref_le_N : ∀ r ≤ D, prefSum r ≤ N := by
-      intro r hr
-      have hsub : ∑ d ∈ Finset.range r, w d ≤ ∑ d ∈ Finset.range D, w d :=
-        Finset.sum_le_sum_of_subset (Finset.range_mono hr)
-      simp only [prefSum]
-      omega
-    have hpref_pos : ∀ r, 1 ≤ prefSum r := by intro r; simp only [prefSum]; omega
-    have hpref_lb : ∀ r ≤ D, r ≤ prefSum r - 1 := by
-      intro r hr
-      have h_lb : r ≤ ∑ m ∈ Finset.range r, w m := by
-        simpa only [Finset.card_range, smul_eq_mul, Nat.mul_one] using
-          Finset.card_nsmul_le_sum (Finset.range r) w 1 fun m hm =>
-            (hw_bd m (Nat.lt_of_lt_of_le (Finset.mem_range.mp hm) hr)).1
-      simp only [prefSum]
-      omega
-    have hseg_loop : ∀ r : ℕ, r ≤ D →
-        ∃ (g : ℕ) (B : PrefixBuilder N g) (v : Wire N g),
-          B.lo v = 0 ∧ B.hi v = prefSum r ∧ B.program.wireDepths v = r ∧
-          B.uses v = 0 ∧ B.mulCost = 2 * (prefSum r - 1) - r ∧
-          (∀ j < prefSum r - 1, ∃ w_out, B.outs j = some w_out ∧ B.lo w_out = 0 ∧
-            B.hi w_out = j + 1 ∧ B.program.wireDepths w_out ≤ D) ∧
-          (∀ j, prefSum r - 1 ≤ j → B.outs j = none) ∧
-          (∀ i : Fin N, prefSum r ≤ i.val → B.uses (.input i) = 0) ∧
-          (∀ w' : Wire N g, B.uses w' ≤ k) := by
-      intro r
-      induction r with
-      | zero =>
-        intro _
-        let B₀ := PrefixBuilder.empty N
-        refine ⟨0, B₀, .input ⟨0, hN⟩, rfl, hpref_zero.symm, rfl, PrefixBuilder.uses_empty _, ?_,
-          ?_, ?_, ?_, ?_⟩
-        · rw [hpref_zero]; rfl
-        · rw [hpref_zero]; intro j hj; omega
-        · intro _ _; rfl
-        · intro i _; exact PrefixBuilder.uses_empty (.input i)
-        · intro w'; exact (PrefixBuilder.uses_empty w').trans_le (by omega)
-      | succ d ih =>
-        intro hdD
-        have hd_lt : d < D := by omega
-        have hd_lb : d ≤ prefSum d - 1 := hpref_lb d (by omega)
-        have ha1_pre : 1 ≤ prefSum d := hpref_pos d
-        have hbN_pre : prefSum (d + 1) ≤ N := hpref_le_N (d + 1) hdD
-        have hab_pre : prefSum (d + 1) = prefSum d + w d := hpref_succ d
-        obtain ⟨g, B, v, hv_lo, hv_hi, hv_d, hv_u, hcost, hout_lt, hout_ge, hin_ge, hall⟩ :=
-          ih (by omega)
-        obtain ⟨hw_pos, hw_ub⟩ := hw_bd d hd_lt
-        set a := prefSum d
-        set b := prefSum (d + 1)
-        by_cases hw_one : w d = 1
-        · have hnone : B.outs (a - 1) = none := hout_ge (a - 1) le_rfl
-          let B₁ := B.assignOut (a - 1) v
-          let u_d : Wire N g := .input ⟨a, by omega⟩
-          have h0 : B₁.lo v < B₁.hi v := by dsimp only [B₁, PrefixBuilder.assignOut]; omega
-          have hmid : B₁.hi v = B₁.lo u_d := by
-            dsimp only [B₁, PrefixBuilder.assignOut]
-            exact hv_hi.trans ((B.validInputs ⟨a, by omega⟩).1).symm
-          have h1 : B₁.lo u_d < B₁.hi u_d := by
-            dsimp only [B₁, PrefixBuilder.assignOut, u_d]
-            rw [(B.validInputs ⟨a, by omega⟩).1, (B.validInputs ⟨a, by omega⟩).2]
-            omega
-          let B₂ := B₁.addMul v u_d h0 hmid h1
-          let e₂ := B₁.addMulExt v u_d h0 hmid h1
-          let v_next : Wire N (g + 1) := .gate (Fin.last g)
-          have hv_ne_ud : v ≠ u_d := Ne.symm (B.input_ne_of_lo_ne (show B.lo v ≠ a by omega))
-          refine ⟨g + 1, B₂, v_next, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-          · simp only [B₂, v_next, PrefixBuilder.addMul, PrefixBuilder.addLine,
-            liftWireVal_last, B₁,
-              PrefixBuilder.assignOut, hv_lo]
-          · simp only [B₂, v_next, PrefixBuilder.addMul, PrefixBuilder.addLine,
-            liftWireVal_last, B₁,
-              PrefixBuilder.assignOut, u_d, (B.validInputs ⟨a, by omega⟩).2]
-            omega
-          · have hd_last := B₁.depth_addMul_last v u_d h0 hmid h1
-            have hd_ud : B₁.program.wireDepths u_d = 0 := rfl
-            dsimp only [B₂, v_next, B₁, PrefixBuilder.assignOut] at *; omega
-          · exact B₁.uses_addMul_last v u_d h0 hmid h1
-          · rw [B₁.mulCost_addMul v u_d h0 hmid h1]; change B.mulCost + 1 = _; omega
-          · intro j hj
-            by_cases hjeq : j = a - 1
-            · subst hjeq
-              refine ⟨e₂.emb v, ?_, ?_, ?_, ?_⟩
-              · simp only [B₂, PrefixBuilder.addMul, PrefixBuilder.addLine,
-                B₁, PrefixBuilder.assignOut, ↓reduceIte,
-                  Option.map_some]; rfl
-              · exact e₂.lo_emb v |>.trans hv_lo
-              · rw [e₂.hi_emb v]
-                dsimp only [B₁, PrefixBuilder.assignOut]
-                omega
-              · rw [e₂.depth_emb v]
-                dsimp only [B₁, PrefixBuilder.assignOut]
-                omega
-            · obtain ⟨w_out, hw_eq, hw_lo, hw_hi, hw_d⟩ := hout_lt j (by omega)
-              refine ⟨e₂.emb w_out, ?_, ?_, ?_, ?_⟩
-              · simp only [B₂, PrefixBuilder.addMul, PrefixBuilder.addLine,
-                B₁, PrefixBuilder.assignOut, hjeq,
-                  ↓reduceIte, hw_eq, Option.map_some]; rfl
-              · exact e₂.lo_emb w_out |>.trans hw_lo
-              · exact e₂.hi_emb w_out |>.trans hw_hi
-              · rw [e₂.depth_emb w_out]
-                dsimp only [B₁, PrefixBuilder.assignOut]
-                omega
-          · intro j hj
-            have hj_ne : j ≠ a - 1 := by omega
-            simp only [B₂, PrefixBuilder.addMul, PrefixBuilder.addLine,
-              B₁, PrefixBuilder.assignOut, hj_ne, ↓reduceIte,
-              hout_ge j (by omega), Option.map_none]
-          · intro i hi
-            have hne_v : (Wire.input i : Wire N g) ≠ v := B.input_ne_of_lo_ne (by omega)
-            have hne_ud : (Wire.input i : Wire N g) ≠ u_d :=
-              mt Wire.input.inj (Fin.ne_of_val_ne (show i.val ≠ a by omega))
-            exact (B₁.uses_addMul_ne v u_d h0 hmid h1 (.input i) hne_v hne_ud).trans
-              ((B.uses_assignOut_ne (a - 1) v (.input i) hnone hne_v).trans (hin_ge i (by omega)))
-          · have hall₁ : ∀ w' : Wire N g, B₁.uses w' ≤ k :=
-              B.uses_assignOut_le (by omega) v hnone (by omega) hall
-            exact B₁.uses_addMul_le v u_d h0 hmid h1
-              (by have := B.uses_assignOut_self (by omega) v hnone; dsimp only [B₁] at *; omega)
-              (by
-                have := B.uses_assignOut_ne (a - 1) v u_d hnone hv_ne_ud.symm
-                have := hin_ge ⟨a, by omega⟩ le_rfl
-                dsimp only [B₁, u_d] at *; omega)
-              hall₁
-        · obtain ⟨t_raw, ht_in, ht_out, ht_fan⟩ :=
-            exists_consistentTree_of_le_segmentWidth hk (D - 1 - d) a d (w d) hw_pos hw_ub
-          let t : ConsistentTree a b := t_raw.castRight hab_pre.symm
-          have ht_in' : t.inDepth ≤ d := by
-            rw [ConsistentTree.inDepth_castRight]; exact ht_in
-          have ht_out' : t.outDepth ≤ D - 1 - d := by
-            rw [ConsistentTree.outDepth_castRight]; exact ht_out
-          have ht_fan' : t.FanoutAtMost k := by
-            rw [ConsistentTree.fanoutAtMost_castRight]; exact ht_fan
-          let B₁ := B.addId v
-          let e₁ := B.addIdExt v
-          let v_buf : Wire N (g + 1) := .gate (Fin.last g)
-          have hvb_lo : B₁.lo v_buf = 0 := (B.lo_addId_last v).trans hv_lo
-          have hvb_hi : B₁.hi v_buf = a := (B.hi_addId_last v).trans hv_hi
-          have hvb_d : B₁.program.wireDepths v_buf = d + 1 := by
-            rw [B.depth_addId_last, hv_d]
-          have houts₁ : ∀ j, a - 1 ≤ j → j < b - 1 → B₁.outs j = none := by
-            intro j hj1 _
-            simp only [B₁, PrefixBuilder.addId, PrefixBuilder.addLine,
-              hout_ge j hj1, Option.map_none]
-          have hin₁ : ∀ i : Fin N, a ≤ i.val → B₁.uses (.input i) = 0 := by
-            intro i hi1
-            have hne : (Wire.input i : Wire N g) ≠ v := B.input_ne_of_lo_ne (by omega)
-            exact (B.uses_addId_ne v (.input i) hne).trans (hin_ge i hi1)
-          have hall₁ : ∀ w' : Wire N (g + 1), B₁.uses w' ≤ k :=
-            B.uses_addId_le v (by omega) hall
-          obtain ⟨g₃, B₃, e₂₃, v_next, hv3_lo, hv3_hi, ⟨d_t, hd_t, hv3_d⟩, hv3_u, hcost₃,
-              hout₂₃_in, hout₂₃_out, hold₂₃, hall₃⟩ :=
-            compileTreeAndMul hk t (compileTree_exists hk t) B₁ v_buf (e₁.emb v)
-              ha1_pre hbN_pre (by omega) ht_fan' hvb_lo hvb_hi (B.uses_addId_last v) (by omega)
-              ((e₁.lo_emb v).trans hv_lo) ((e₁.hi_emb v).trans hv_hi)
-              ((B.uses_addId_self v).trans (by omega)) (castSucc_ne_lastGate v)
-              houts₁ (fun i hi1 _ => hin₁ i hi1) hall₁
-          refine ⟨g₃, B₃, v_next, hv3_lo, hv3_hi, ?_, hv3_u, ?_, ?_, ?_, ?_, hall₃⟩
-          · rw [hv3_d, e₁.depth_emb, hv_d]; omega
-          · rw [hcost₃, B.mulCost_addId]; omega
-          · intro j hj
-            by_cases hja : j < a - 1
-            · obtain ⟨w_out, hw_eq, hw_lo, hw_hi, hw_d⟩ := hout_lt j hja
-              refine ⟨e₂₃.emb (e₁.emb w_out), ?_, ?_, ?_, ?_⟩
-              · rw [hout₂₃_out j (Or.inl hja)]
-                simp only [B₁, PrefixBuilder.addId, PrefixBuilder.addLine,
-                  hw_eq, Option.map_some]; rfl
-              · rw [e₂₃.lo_emb, e₁.lo_emb, hw_lo]
-              · rw [e₂₃.hi_emb, e₁.hi_emb, hw_hi]
-              · rw [e₂₃.depth_emb, e₁.depth_emb]; exact hw_d
-            · obtain ⟨w₂, hw₂_eq, hw₂_lo, hw₂_hi, hw₂_d⟩ := hout₂₃_in j (by omega) hj
-              exact ⟨w₂, hw₂_eq, hw₂_lo, hw₂_hi, by omega⟩
-          · intro j hj
-            rw [hout₂₃_out j (Or.inr hj)]
-            simp only [B₁, PrefixBuilder.addId, PrefixBuilder.addLine,
-              hout_ge j (by omega), Option.map_none]
-          · intro i hi
-            have h1 : e₁.emb (.input i) ≠ v_buf := castSucc_ne_lastGate (.input i)
-            have h2 : e₁.emb (.input i) ≠ e₁.emb v :=
-              e₁.emb_injective.ne (B.input_ne_of_lo_ne (by omega))
-            have h3 : ∀ i' : Fin N, a ≤ i'.val → i'.val < b → e₁.emb (.input i) ≠ .input i' :=
-              fun i' _ hi'2 => e₁.emb_ne_input (mt Wire.input.inj (Fin.ne_of_val_ne (by omega)))
-            have h_eq : e₂₃.emb (e₁.emb (.input i)) = .input i := by
-              rw [e₁.emb_input, e₂₃.emb_input]
-            rw [← h_eq]
-            exact (hold₂₃ _ h1 h2 h3).2.trans (hin₁ i (by omega))
-    obtain ⟨g, B, v_D, hv_lo, hv_hi, hv_d, hv_u, hcost, hout_lt, hout_ge, _, hall⟩ :=
-      hseg_loop D le_rfl
-    rw [hpref_D] at hv_hi hcost hout_lt hout_ge
-    have hnone_last : B.outs (N - 1) = none := hout_ge (N - 1) le_rfl
-    let B_fin := B.assignOut (N - 1) v_D
-    have hall_fin : ∀ w' : Wire N g, B_fin.uses w' ≤ k :=
-      B.uses_assignOut_le (by omega) v_D hnone_last (by omega) hall
-    obtain ⟨c, _, huniv, hfan, hbc, hdepth_le, hout_d⟩ :=
-      B_fin.toCircuit_spec (D := D)
-        (fun j => by
-          by_cases hjeq : j.val = N - 1
-          · refine ⟨v_D, ?_, hv_lo, ?_, ?_⟩
-            · simp only [B_fin, PrefixBuilder.assignOut, hjeq, ↓reduceIte]
-            · dsimp only [B_fin, PrefixBuilder.assignOut]; omega
-            · dsimp only [B_fin, PrefixBuilder.assignOut]; omega
-          · obtain ⟨w_out, hw_eq, hw_lo, hw_hi, hw_d⟩ := hout_lt j.val (by omega)
-            refine ⟨w_out, ?_, hw_lo, hw_hi, hw_d⟩
-            simp only [B_fin, PrefixBuilder.assignOut, hjeq, ↓reduceIte, hw_eq])
-        hall_fin
-    have hdepth_ge : D ≤ c.depth := by
-      have := c.outputDepths_le_depth ⟨N - 1, by omega⟩
-      have hout_last : B_fin.outs (N - 1) = some v_D := by
-        simp only [B_fin, PrefixBuilder.assignOut, ↓reduceIte]
-      rw [hout_d ⟨N - 1, by omega⟩ v_D hout_last] at this
-      dsimp only [B_fin, PrefixBuilder.assignOut] at this
-      omega
-    have hdepth : c.depth = D := le_antisymm hdepth_le hdepth_ge
-    refine ⟨c, ⟨huniv, ?_⟩, hfan, hdepth.le⟩
-    have hmul_fin : B_fin.mulCost = B.mulCost := rfl
-    rw [hbc, hmul_fin, hcost, hdepth]
-    omega
+    obtain ⟨c, hopt, hfan, hdepth⟩ :=
+      exists_optimalPrefixCircuit_of_segmentWidths hk hN w hw_bd (by omega)
+    exact ⟨c, hopt, hfan, hdepth.le⟩
 
 end Cslib.Circuits.Prefix

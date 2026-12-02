@@ -98,7 +98,7 @@ structure AuxInputFamily where
   polyTime_outputLen : ComputableInPolyTime outputLen encUnary encUnary
   /-- `eval` is jointly computable in polynomial time on `(z, x)`. -/
   polyTime_eval : ComputableInPolyTime (fun p : List Bool × List Bool => eval p.1 p.2)
-    (encPair encBits encBits) encBits
+    (encProd encBits encBits) encBits
   /-- Exact output length on inputs of length `inputLen |z|`. -/
   length_eq : ∀ z x, x.length = inputLen z.length → (eval z x).length = outputLen z.length
 
@@ -123,7 +123,7 @@ exact output-length schedule) via `IsIoOWF.exists_aiOWF`, hence by standard `One
 (`OneWay.isIoOWF`), and implies `IsDistAIOWF` (`IsAIOWF.isDistAIOWF`). -/
 @[expose] def IsAIOWF (f : AuxInputFamily) : Prop :=
   ∀ (d : ℕ) (A : List Bool → List Bool → ProbComp (List Bool)),
-    IsPPTOn (encPair encBits encBits) encBits (fun p => A p.1 p.2) →
+    IsPPTOn (encProd encBits encBits) encBits (fun p => A p.1 p.2) →
     ∀ N : ℕ, ∃ z : List Bool, N ≤ z.length ∧
       (Game.succProbability (ProbComp.eval (aiInversionGame f A z)) : ℝ) <
         ((z.length + 1 : ℝ) ^ d)⁻¹
@@ -154,7 +154,7 @@ distributional inversion cannot be efficiently verified to combine arbitrary adv
 implied by `IsAIOWF` (`IsAIOWF.isDistAIOWF`), hence by standard `OneWay` functions. -/
 @[expose] def IsDistAIOWF (f : AuxInputFamily) : Prop :=
   ∃ c : ℕ, ∀ (A : List Bool → List Bool → ProbComp (List Bool)),
-    IsPPTOn (encPair encBits encBits) encBits (fun p => A p.1 p.2) →
+    IsPPTOn (encProd encBits encBits) encBits (fun p => A p.1 p.2) →
     ∀ N : ℕ, ∃ z : List Bool, N ≤ z.length ∧
       ¬ CloseTo (aiDistInverterJoint f A z) (aiTrueJoint f z)
           (ENNReal.ofReal (((z.length + 1 : ℝ) ^ c)⁻¹))
@@ -183,7 +183,7 @@ than a single adversary-independent infinite index set `I ⊆ {0, 1}^*`. It is i
 @[expose] def IsAIPRG (G : AuxInputFamily) : Prop :=
   (∀ k, G.inputLen k < G.outputLen k) ∧
   ∀ (d : ℕ) (A : List Bool → List Bool → ProbComp Bool),
-    IsPPTOn (encPair encBits encBits) encBool (fun p => A p.1 p.2) →
+    IsPPTOn (encProd encBits encBits) encBool (fun p => A p.1 p.2) →
     ∀ N : ℕ, ∃ z : List Bool, N ≤ z.length ∧
       (Game.advantage (ProbComp.eval (aiPrgRealGame G A z))
         (ProbComp.eval (aiPrgIdealGame G A z)) : ℝ) ≤
@@ -211,7 +211,7 @@ structure AuxInputPRFFamily where
   /-- `eval` is jointly computable in polynomial time on `(z, (u, x))`. -/
   polyTime_eval : ComputableInPolyTime
     (fun p : List Bool × (List Bool × List Bool) => eval p.1 p.2.1 p.2.2)
-    (encPair encBits (encPair encBits encBits)) encBool
+    (encProd encBits (encProd encBits encBits)) encBool
 
 /-- Real oracle game for an auxiliary-input PRF family `F` against oracle adversary `A`. -/
 @[expose] noncomputable def aiPrfRealGame (F : AuxInputPRFFamily)
@@ -287,7 +287,7 @@ It is weaker than standard uniform Boolean-output PRF security and yields an `Is
 (`IsIoPRF.exists_aiPRF`). -/
 @[expose] def IsIoPRF (f : List Bool → List Bool → Bool) : Prop :=
   ComputableInPolyTime (fun p : List Bool × List Bool => f p.1 p.2)
-    (encPair encBits encBits) encBool ∧
+    (encProd encBits encBits) encBool ∧
   ∀ (d : ℕ) (A : OracleDistinguisher), IsOraclePPT encBool A →
     ∀ N : ℕ, ∃ n : ℕ, N ≤ n ∧
       (Game.advantage (ProbComp.eval (prfRealGame id (fun u x => [f u x]) A n))
@@ -358,7 +358,7 @@ theorem IsAIPRG.isAIOWF_of_sq_lt {G : AuxInputFamily} (hG : IsAIPRG G)
     else do
       let x' ← A z y
       return isPre z x' y
-  have hD_ppt : IsPPTOn (encPair encBits encBits) encBool (fun p => D p.1 p.2) := by
+  have hD_ppt : IsPPTOn (encProd encBits encBits) encBool (fun p => D p.1 p.2) := by
     have hin := G.polyTime_inputLen
     have heval := G.polyTime_eval
     have hlen : ComputableInPolyTime (fun z : List Bool => z.length) encBits encUnary :=
@@ -367,7 +367,7 @@ theorem IsAIPRG.isAIOWF_of_sq_lt {G : AuxInputFamily} (hG : IsAIPRG G)
       dsimp only [useBrute, Ncap]; fun_prop
     have hbrute : ComputableInPolyTime (fun p : List Bool × List Bool =>
         (List.range (Ncap p.1)).any fun j => isPre p.1 (Ladner.word j) p.2)
-        (encPair encBits encBits) encBool := by dsimp only [isPre, Ncap]; fun_prop
+        (encProd encBits encBits) encBool := by dsimp only [isPre, Ncap]; fun_prop
     dsimp only [D, isPre]; ppt
   obtain ⟨z, hNz, hdist⟩ := hG.2 (c + 1) D hD_ppt (max N 2)
   have hinv := hnot z ((le_max_left N 2).trans hNz)
@@ -495,10 +495,10 @@ private def ofUniformFamily (f : List Bool → List Bool) (len : ℕ → ℕ)
 uniform PPT program parameterized by `n`. -/
 private theorem isPPT_replicateFalse {β : Type} {encOut : β ↪ List Bool}
     {A : List Bool → List Bool → ProbComp β}
-    (hA : IsPPTOn (encPair encBits encBits) encOut (fun p => A p.1 p.2)) :
+    (hA : IsPPTOn (encProd encBits encBits) encOut (fun p => A p.1 p.2)) :
     IsPPT encOut (fun n y => A (List.replicate n false) y) := by
   have hrep : ComputableInPolyTime (fun p : ℕ × List Bool => (List.replicate p.1 false, p.2))
-      (encPair encUnary encBits) (encPair encBits encBits) :=
+      (encProd encUnary encBits) (encProd encBits encBits) :=
     ((ComputableInPolyTime.bitsReplicate false).comp
       (ComputableInPolyTime.fst encUnary encBits)).prod
       (ComputableInPolyTime.snd encUnary encBits)
@@ -536,12 +536,12 @@ theorem IsIoPRF.exists_aiPRF {f : List Bool → List Bool → Bool} (hf : IsIoPR
     { inputLen := id
       eval := fun _ u x => f u x
       polyTime_inputLen := ComputableInPolyTime.id'
-      polyTime_eval := hpoly.comp (ComputableInPolyTime.snd encBits (encPair encBits encBits)) }
+      polyTime_eval := hpoly.comp (ComputableInPolyTime.snd encBits (encProd encBits encBits)) }
   refine ⟨F, fun d A hA N => ?_⟩
   let A_unif : OracleDistinguisher := fun n _ => A (List.replicate n false)
   have hA_unif : IsOraclePPT encBool A_unif := by
     have hrep : ComputableInPolyTime (fun p : ℕ × List Bool => List.replicate p.1 false)
-        (encPair encUnary encBits) encBits :=
+        (encProd encUnary encBits) encBits :=
       (ComputableInPolyTime.bitsReplicate false).comp (ComputableInPolyTime.fst encUnary encBits)
     exact hA.preprocess hrep
   obtain ⟨n, hNn, hlt⟩ := hsec d A_unif hA_unif N

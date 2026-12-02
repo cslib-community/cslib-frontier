@@ -218,10 +218,10 @@ theorem address_inSpace : ComputableInSpace address encState encNat
 /-- All five consumer components have actual native linear-space realizations. -/
 theorem components_inSpace (δ : Bool × Bool → Bool) :
     ComputableInSpace (machine δ).query encState encNat (fun s => (encState s).length) ∧
-    ComputableInSpace (machine δ).next (encPair encState (encOption encBool)) encState
-      (fun p => (encPair encState (encOption encBool) p).length) ∧
-    ComputableInSpace (machine δ).emit (encPair encState (encOption encBool)) encBits
-      (fun p => (encPair encState (encOption encBool) p).length) ∧
+    ComputableInSpace (machine δ).next (encProd encState (encOption encBool)) encState
+      (fun p => (encProd encState (encOption encBool) p).length) ∧
+    ComputableInSpace (machine δ).emit (encProd encState (encOption encBool)) encBits
+      (fun p => (encProd encState (encOption encBool) p).length) ∧
     ComputableInSpace (machine δ).halted encState encBool (fun s => (encState s).length) ∧
     ComputableInSpace (machine δ).finish encState encBits (fun s => (encState s).length) := by
   have hid := budget_id (enc := encState) (.refl _)
@@ -257,7 +257,7 @@ theorem components_inSpace (δ : Bool × Bool → Bool) :
 theorem length_encState (s : State) :
     (encState s).length = 2 * (Runtime.encState s.runtime).length +
       2 * (encNat s.pos).length + 3 := by
-  simp only [encState_apply, encStateFields, length_encPair, encBool_apply, List.length_singleton]
+  simp only [encState_apply, encStateFields, length_encProd, encBool_apply, List.length_singleton]
   omega
 
 /-- All live states fit a uniform budget; oversized cuts cost binary bits, not unary storage. -/

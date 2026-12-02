@@ -422,29 +422,17 @@ theorem minSepProg_spec {n : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
           rw [← f.resDist_lt_card_iff_resReachable, Fintype.card_fin]
           rwa [← hd1_eq]
         have hr_le : (r : ℤ) ≤ f.value := hval_or.resolve_left (not_not.mpr ht_reach)
-        let parOf : Fin M → Fin M := fun x =>
-          if h : tb.mem (parBase n + x.val) < M then ⟨tb.mem (parBase n + x.val), h⟩
-          else ⟨0, by dsimp only [M, splitCount]; omega⟩
-        have hparOf : ∀ x : Fin M, 0 < f.resDist x → f.resDist x < M →
-            tb.mem (parBase n + x.val) = (parOf x).val ∧
-            f.resDist (parOf x) + 1 = f.resDist x ∧ 0 < f.resCap (parOf x) x := by
-          intro x hx1 hx2
-          obtain ⟨u, hu1, hu2, hu3⟩ := htb_par x hx1 hx2
-          have hu_lt : tb.mem (parBase n + x.val) < M := by rw [hu1]; exact u.isLt
-          have hp_eq : parOf x = u :=
-            Fin.ext (by dsimp only [parOf]; rw [dite_eq_left hu_lt]; exact hu1)
-          rw [hp_eq]
-          exact ⟨hu1, hu2, hu3⟩
+        choose! parOf hp_mem hpar using htb_par
         have hd1_lt : f.resDist N.t < M := by omega
         obtain ⟨hp_head, _, hp_nd, hp_arcs⟩ :=
-          buildPath_props f parOf (fun x h1 h2 => (hparOf x h1 h2).2)
+          buildPath_props f parOf hpar
             (f.resDist N.t) N.t hd1_lt rfl
         have hp_last := buildPath_getLast? parOf (f.resDist N.t) N.t
         let f' := f.augment (buildPath parOf (f.resDist N.t) N.t) hp_nd hp_head hp_last 1 hp_arcs
         have hf_tb : FlowStored f tb := fun x y => by
           rw [htb_low _ (by dsimp only [distBase]; nlinarith [x.isLt, y.isLt]), hf_st x y]
-        have hpush := iterate_pushUnitStep_spec f parOf (fun x h1 h2 => (hparOf x h1 h2).2)
-          (f.resDist N.t) N.t tb hd1_lt rfl (fun x h1 h2 => (hparOf x h1 h2).1)
+        have hpush := iterate_pushUnitStep_spec f parOf hpar
+          (f.resDist N.t) N.t tb hd1_lt rfl hp_mem
           (fun x y _ => hf_tb x y)
         have hflow_f' : FlowStored f'
             ((Memory.spec 0).clientState tb (iterate pushUnitStep n (f.resDist N.t) 1)) := by

@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Computability.MCSP.PartialHardness.Knowledge
 import CslibFrontier.Computability.Circuit.Boolean.CountingBound
+import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Foundations.Combinatorics.WeightedTail
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.Nat.Log
-import Mathlib.Analysis.SpecificLimits.Normed
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 
@@ -81,16 +81,9 @@ open Cslib.Complexity Cslib.Circuits.Boolean Finset Filter
 /-- A linear function of `L` is eventually below any positive multiple of `2 ^ L`. -/
 private theorem eventually_mul_add_le_mul_two_pow (a b : ℝ) {c : ℝ} (hc : 0 < c) :
     ∀ᶠ L : ℕ in atTop, a * L + b ≤ c * 2 ^ L := by
-  have h1 := tendsto_pow_const_div_const_pow_of_one_lt 1 (r := (2 : ℝ)) one_lt_two
-  have h0 := tendsto_pow_const_div_const_pow_of_one_lt 0 (r := (2 : ℝ)) one_lt_two
-  have h : Tendsto (fun L : ℕ => a * ((L : ℝ) ^ 1 / 2 ^ L) + b * ((L : ℝ) ^ 0 / 2 ^ L)) atTop
-      (nhds 0) := by
-    simpa using (h1.const_mul a).add (h0.const_mul b)
-  filter_upwards [h.eventually (ge_mem_nhds hc)] with L hL
-  have h2 : (0 : ℝ) < 2 ^ L := by positivity
-  have he : a * ((L : ℝ) ^ 1 / 2 ^ L) + b * ((L : ℝ) ^ 0 / 2 ^ L) = (a * L + b) / 2 ^ L := by
-    field_simp
-  rwa [he, div_le_iff₀ h2] at hL
+  filter_upwards [eventually_mul_add_one_pow_lt_pow ((|a| + |b|) / c) 1 one_lt_two] with L hL
+  rw [pow_one, div_mul_eq_mul_div, div_lt_iff₀ hc] at hL
+  nlinarith [le_abs_self a, le_abs_self b, abs_nonneg a, abs_nonneg b, Nat.cast_nonneg (α := ℝ) L]
 
 /-- A gap `a < g (log 2 - H(δ₀))` above some `a ≥ 0` forces `g > 0`, and, with
 `(1 - 2 δ₀) ^ k ≤ 1 / (2 Δ ²)` and `δ₀ ≤ 1 / 2`, also `Δ > 0`: at `Δ = 0` the bound forces

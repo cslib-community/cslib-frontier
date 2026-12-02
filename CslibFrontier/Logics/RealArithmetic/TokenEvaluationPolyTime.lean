@@ -53,7 +53,7 @@ private def combineResidues (op : ℕ × ℕ → ℕ) (p : ℕ) (stack : List �
 @[local fun_prop]
 private theorem combineResidues_polyTime {γ : Type} {enc : γ ↪ List Bool}
     {op : ℕ × ℕ → ℕ} {modulus : γ → ℕ} {stack : γ → List ℕ}
-    (hop : ComputableInPolyTime op (encPair encNat encNat) encNat)
+    (hop : ComputableInPolyTime op (encProd encNat encNat) encNat)
     (hp : ComputableInPolyTime modulus enc encNat)
     (hs : ComputableInPolyTime stack enc (encList encNat)) :
     ComputableInPolyTime (fun a => combineResidues op (modulus a) (stack a)) enc
@@ -77,7 +77,7 @@ theorem evalTokenStep_polyTime {γ : Type} {enc : γ ↪ List Bool}
   have hc := pushResidue_polyTime
     (intBin_emodNat' (snd enc encIntBin) (hp.comp (fst enc encIntBin)))
     (hs.comp (fst enc encIntBin))
-  let encVar := encPair (encPair enc (encSum encUnary (encSum encUnit encUnit))) encUnary
+  let encVar := encProd (encProd enc (encSum encUnary (encSum encUnit encUnit))) encUnary
   have hp1 := (fst enc (encSum encUnary (encSum encUnit encUnit))).comp (fst _ encUnary)
   have hvar := pushResidue_polyTime (enc := encVar)
     (binary_mod' (listGetDWithInput (hx.comp hp1) (snd _ encUnary) 0) (hp.comp hp1))
@@ -110,9 +110,9 @@ theorem evalTokenStack_polyTime {γ : Type} {enc : γ ↪ List Bool}
   let stackEnc := encOption (encList encNat)
   let step (a : γ) (state : Option (List ℕ)) (token : TermToken) :=
     state.bind (evalTokenStep (modulus a) (point a) token)
-  let stepEnc := encPair (encPair enc stackEnc) encTermToken
+  let stepEnc := encProd (encProd enc stackEnc) encTermToken
   have hkeep := fst stepEnc (encList encNat)
-  have hparam := ((fst enc stackEnc).comp (fst (encPair enc stackEnc) encTermToken)).comp hkeep
+  have hparam := ((fst enc stackEnc).comp (fst (encProd enc stackEnc) encTermToken)).comp hkeep
   have hstep : ComputableInPolyTime (fun a => step a.1.1 a.1.2 a.2) stepEnc stackEnc := by
     dsimp only [step]
     option_match_to_elim
@@ -214,7 +214,7 @@ theorem evalTermWord_polyTime {γ : Type} {enc : γ ↪ List Bool}
       enc (encOption encNat) := by
   have hinput := fst enc (encList encTermToken)
   have hsingle := (((listIsEmpty' encNat).comp (listTail encNat)).ite'
-    (head? encNat) (.const none)).comp (snd (encPair enc (encList encTermToken)) (encList encNat))
+    (head? encNat) (.const none)).comp (snd (encProd enc (encList encTermToken)) (encList encNat))
   unfold evalTermWord
   option_match_to_elim
   exact (termTokensDecoder.computable.comp hw).optionElimWithInput (.const none) <|

@@ -10,13 +10,11 @@ module
 public import CslibFrontier.Algorithms.Lean.StoerWagner.Basic
 public import CslibFrontier.Algorithms.WordRAM.Karger.Contract
 public import CslibFrontier.Computability.WordRAM.ListOutput
-import CslibFrontier.Computability.WordRAM.MapOp
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
-import CslibFrontier.Computability.WordRAM.Realization.Program
+import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Computability.WordRAM.Realization.Structure
 import CslibFrontier.DataStructure.StateTransition
-import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -2138,30 +2136,9 @@ theorem exists_stoerWagner_program :
     ∃ r C : ℕ, ∃ prog : Program .standard r, ¬prog.ReadsWidth ∧
       prog.ComputesListInTime (fun _ I => I.encode) (fun I _ => C * (I.n + 1) ^ 3)
         (fun I w => Fits w I.wordBound) StoerWagnerInput.expectedOutput := by
-  obtain ⟨m, C, emit, he⟩ := stoerWagnerProg_realizes
-  let r := 1 + (1 + (1 + m + 1))
-  let frontier : Fin r := ⟨0, by dsimp only [r]; omega⟩
-  let src : Fin 1 → Fin r := fun i => Fin.natAdd 1 (Fin.castAdd (1 + m + 1) i)
-  let tmp : Fin (1 + m + 1) → Fin r := fun i => Fin.natAdd 1 (Fin.natAdd 1 i)
-  have hsrc : Function.Injective src := by fin_index [src]
-  have htmp : Function.Injective tmp := by fin_index [tmp]
-  have hd : ∀ i j, src i ≠ tmp j := by fin_index [src, tmp]
-  have hf : ∀ j, tmp j ≠ frontier := by fin_index [tmp, frontier]
-  have hs : ∀ i, src i ≠ frontier := by fin_index [src, frontier]
-  let codeExact := Code.seq (inputPrefix frontier (tmp (Fin.last (1 + m))) src)
-    (emit frontier src tmp)
-  let code := codeExact.mapSimulates .exactStandard
-  let prog := code.program (tmp (Fin.castAdd (m + 1) 0))
-  have hnw_pre : ¬(inputPrefix frontier (tmp (Fin.last (1 + m))) src).ReadsWidth := by
-    simp [inputPrefix, inputLoads, Code.ReadsWidth, Op.ReadsWidth, Op.exactBin, Basis.exact]
-  have hnw_code : ¬code.ReadsWidth := by
-    intro h
-    have hex : codeExact.ReadsWidth := Code.readsWidth_of_mapSimulates .exactStandard h
-    rcases hex with hpre | hbody
-    · exact hnw_pre hpre
-    · exact (he frontier src tmp htmp hd hf hs).1 hbody
-  have hnw : ¬prog.ReadsWidth := Code.not_readsWidth_program hnw_code _
-  refine ⟨r, 27 * (C + 7) + 1, prog, hnw, fun I w hwb hin_fits => ?_⟩
+  obtain ⟨r, C, pc, prog, hnw, frontier, _, run⟩ :=
+    stoerWagnerProg_realizes.exists_standard_basis_init_program_state_from_words 0
+  refine ⟨r, 27 * C + 1, prog, hnw, fun I w hwb hin_fits => ?_⟩
   have hwsb : Fits w (workspaceBound I.n) := hwb.of_le (le_max_left _ _)
   have hfit_len : Fits w (I.encode.length + 1) := by
     simp only [StoerWagnerInput.encode, List.length_cons, Karger.length_flattenMatrix]
@@ -2172,49 +2149,17 @@ theorem exists_stoerWagner_program :
     · rfl
     · omega
   have hk : 1 ≤ I.encode.length := by simp [StoerWagnerInput.encode]
-  obtain ⟨x, ex, hx, hm, hwords, _⟩ := inputPrefix_exec frontier (tmp (Fin.last (1 + m)))
-    src I.encode hsrc (hf _) (fun j => hd j _) hs hk hfit_len hin_fits
-  have harg : x.regs ∘ src = wordWords I.n := by
-    funext j
-    exact (hwords j).trans (hlayout j)
-  obtain ⟨y, ey, hmem, hout, _⟩ := (he frontier src tmp htmp hd hf hs).2 w I.n x hx harg
-    (hm.symm ▸ hspec.1) (hm.symm ▸ hspec.2.validHistory)
-  rw [hm] at ey hmem hout
-  obtain ⟨steps, hsteps, erun⟩ := ex.seq ey
-  have erunStd := erun.mapSimulates .exactStandard
-  have hr := erunStd.runs (pc := 0) (p := prog) (Program.Contains.self _).append_left
-  have hhalt : step w prog ⟨code.size, y⟩ =
-      .halt (wordWords ((Memory.spec w).clientResult (Memory.State.init I.encode)
-        (stoerWagnerProg I.n)) 0) := by
-    rw [← hout 0]
-    exact step_halt (by simp [prog, Code.program])
-  dsimp only [wordWords] at hhalt
-  have hymem :
-      y.mem = ((Memory.spec w).clientState (Memory.State.init I.encode)
-        (stoerWagnerProg I.n)).mem :=
-    congrArg Memory.State.mem hmem
-  refine ⟨steps + 1, ⟨⟨code.size, y⟩, steps, _,
-    by simpa only [Nat.zero_add, State.init, code] using hr,
-    hhalt, hymem ▸ hspec.2.post.1, hspec.2.post.2, rfl⟩, ?_⟩
+  obtain ⟨y, t, hr, hhalt, hm, _, hcost⟩ :=
+    run w I.n I.encode hlayout hk hfit_len hin_fits hspec.1 hspec.2.validHistory
+  have hymem : y.mem = ((Memory.spec w).clientState (Memory.State.init I.encode)
+      (stoerWagnerProg I.n)).mem := congrArg Memory.State.mem hm
+  refine ⟨t + 1, ⟨⟨pc, y⟩, t, _, hr, hhalt, hymem ▸ hspec.2.post.1, hspec.2.post.2, rfl⟩, ?_⟩
   have hmc := (framedTriple_iff_realization.mp hspec.2).2.1
   have hpos : 1 ≤ (I.n + 1) ^ 3 := Nat.one_le_pow 3 (I.n + 1) (Nat.succ_pos _)
-  have hpos_mc : 1 ≤ memoryCost (stoerWagnerProg I.n) (Memory.State.init I.encode) + 0 + 1 := by
-    omega
-  have hstep_le : steps + 1 ≤ (C + 7) * (memoryCost (stoerWagnerProg I.n)
-      (Memory.State.init I.encode) + 0 + 1) + 1 := by
-    dsimp only at hsteps
-    have hover := Nat.mul_le_mul_left 7 hpos_mc
-    simp only [Nat.mul_one] at hover
-    rw [Nat.add_mul]
-    omega
   have hpoly : memoryCost (stoerWagnerProg I.n) (Memory.State.init I.encode) + 0 + 1 ≤
-      27 * (I.n + 1) ^ 3 := by linarith only [hmc, hpos]
-  have hmul : (C + 7) * (memoryCost (stoerWagnerProg I.n) (Memory.State.init I.encode) + 0 + 1) ≤
-      (C + 7) * (27 * (I.n + 1) ^ 3) :=
-    Nat.mul_le_mul_left (C + 7) hpoly
-  have hring : (C + 7) * (27 * (I.n + 1) ^ 3) + (I.n + 1) ^ 3 =
-      (27 * (C + 7) + 1) * (I.n + 1) ^ 3 := by ring
-  linarith only [hstep_le, hmul, hpos, hring]
+      27 * (I.n + 1) ^ 3 := by omega
+  have hmul := Nat.mul_le_mul_left C hpoly
+  nlinarith only [hcost, hmul, hpos]
 
 end
 

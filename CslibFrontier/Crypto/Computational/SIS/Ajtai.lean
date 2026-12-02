@@ -253,20 +253,20 @@ polynomial time in the unary length and the two words. -/
 private theorem computableInPolyTime_encodeVec_binaryVec_sub :
     ComputableInPolyTime (fun p : ℕ × List Bool × List Bool =>
         SIS.encodeVec (binaryVec p.1 p.2.1 - binaryVec p.1 p.2.2))
-      (encPair encUnary (encPair encBits encBits)) encBits := by
+      (encProd encUnary (encProd encBits encBits)) encBits := by
   have hbit : ComputableInPolyTime (fun b : Bool => (b.toNat : ℤ)) encBool encIntBin := .of_finite _
   have hp := ComputableInPolyTime.id'
-    (encIn := encPair (encPair encUnary (encPair encBits encBits)) encUnary)
+    (encIn := encProd (encProd encUnary (encProd encBits encBits)) encUnary)
   have hleft := hp.fst'.snd'.fst'.bitsGetDWithInput hp.snd' false
   have hright := hp.fst'.snd'.snd'.bitsGetDWithInput hp.snd' false
   have h : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool =>
       (List.range p.1).map fun i =>
         ((p.2.1.getD i false).toNat : ℤ) - ((p.2.2.getD i false).toNat : ℤ))
-      (encPair encUnary (encPair encBits encBits)) (encList encIntBin) :=
+      (encProd encUnary (encProd encBits encBits)) (encList encIntBin) :=
     ComputableInPolyTime.mapWithInput
       (f := fun p i => ((p.2.1.getD i false).toNat : ℤ) - ((p.2.2.getD i false).toNat : ℤ))
       (ComputableInPolyTime.range.comp
-        (ComputableInPolyTime.fst encUnary (encPair encBits encBits)))
+        (ComputableInPolyTime.fst encUnary (encProd encBits encBits)))
       (ComputableInPolyTime.intBin_sub' (hbit.comp hleft) (hbit.comp hright))
   convert h.encoding_comp using 1
   funext ⟨m, s₁, s₂⟩
@@ -277,13 +277,13 @@ private theorem computableInPolyTime_encodeVec_binaryVec_sub :
 and `P.m` is computable in polynomial time. -/
 theorem isPPT_ajtaiWordCollisionToSIS (hm : ComputableInPolyTime P.m encUnary encUnary)
     {F : CollisionFinderFor P.Input}
-    (hF : IsPPTOn (encPair encUnary P.encInput) (encPair encBits encBits) fun p => F p.1 p.2) :
+    (hF : IsPPTOn (encProd encUnary P.encInput) (encProd encBits encBits) fun p => F p.1 p.2) :
     (ajtaiWordCollisionToSIS P F).IsPPT := by
   have hsec := SISParams.computableInPolyTime_secParam (P := P)
   have hpost : ComputableInPolyTime
       (fun p : P.Input × List Bool × List Bool =>
         SIS.encodeVec (binaryVec (P.m p.1.secParam) p.2.1 - binaryVec (P.m p.1.secParam) p.2.2))
-      (encPair P.encInput (encPair encBits encBits)) encBits :=
+      (encProd P.encInput (encProd encBits encBits)) encBits :=
     computableInPolyTime_encodeVec_binaryVec_sub.comp
       (((hm.comp hsec).comp (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _))
   exact ((hF.preprocess (hsec.prod ComputableInPolyTime.id')).map_with

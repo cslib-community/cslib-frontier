@@ -561,7 +561,7 @@ private theorem booleanTerm_polyTime {α : Type} {input : α ↪ List Bool}
       (bitTerm (formulaWordGateValueWithAnswer (word a) (index a) false
         (fun j => if j = left a then l else r)) : Term (formulaEquationArity (word a)))) := by
     have hread : ComputableInPolyTime (fun p : α × ℕ => if p.2 = left p.1 then l else r)
-        (encPair input encNat) encBool :=
+        (encProd input encNat) encBool :=
       ite_decide (decide_eq' (snd input encNat) (hl.comp (fst input encNat))) (.const l) (.const r)
     exact EncodedTermPolyTime.bit
       (formulaWordGateValueWithAnswer_polyTime hw hi (.const false) hread)
@@ -599,7 +599,7 @@ private noncomputable def gateSquareWords (word : List Bool) (index : ℕ) : Lis
   let i := boundedGate word index
   squareWords (bitConstraint word i :: gateEquations word i)
 
-private abbrev encGate := encPair encBits encUnary
+private abbrev encGate := encProd encBits encUnary
 
 private theorem boundedGate_polyTime :
     ComputableInPolyTime (fun p : List Bool × ℕ => (boundedGate p.1 p.2).val) encGate encUnary := by

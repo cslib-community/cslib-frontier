@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.FirstWriteTable
 public import CslibFrontier.Crypto.Protocols.UC.WordInterface
 
 /-!
@@ -69,7 +70,6 @@ validity `validMsg` and leakage function `dummy`. Static corruptions (`0 ∈ C`)
   `Cslib.Crypto.Protocols.UC.PKEReady0`, `Cslib.Crypto.Protocols.UC.PKEBackPending0`,
   `Cslib.Crypto.Protocols.UC.PKEBackQ`, `Cslib.Crypto.Protocols.UC.PKEBackR`,
   `Cslib.Crypto.Protocols.UC.PKEState`: typed interface and state of `fpke`.
-* `Cslib.Crypto.Protocols.UC.insertTableIfAbsent`: first-write-wins ciphertext-table insertion.
 * `Cslib.Crypto.Protocols.UC.fpke`, `Cslib.Crypto.Protocols.UC.fpkeWord`: scheme-independent ideal
   public-key encryption functionality and its bit-string specialization.
 * `Cslib.Crypto.Protocols.UC.pkeInputPort`, `Cslib.Crypto.Protocols.UC.pkePartyPort`,
@@ -79,9 +79,6 @@ validity `validMsg` and leakage function `dummy`. Static corruptions (`0 ∈ C`)
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.lookup_insertTableIfAbsent_of_some`,
-  `Cslib.Crypto.Protocols.UC.isSome_lookup_insertTableIfAbsent_self`: immutability and presence
-  properties of `insertTableIfAbsent`.
 * `Cslib.Crypto.Protocols.UC.fpke_isBounded`, `Cslib.Crypto.Protocols.UC.fpke_polyBounded`: zero
   oracle call budget for `fpke`.
 
@@ -146,33 +143,6 @@ inductive PKEBackQ : Type
 inductive PKEBackR : Type
   | pending0 (p : Option PKEBackPending0) | pending1 (p : Option (List Bool × List Bool)) | ack
   deriving DecidableEq, Repr
-
-/-- Insert `(c, m)` into `table` only if `c` has no prior recorded entry, making `table.lookup c`
-immutable once present. -/
-def insertTableIfAbsent (table : List (List Bool × List Bool)) (c m : List Bool) :
-    List (List Bool × List Bool) :=
-  if (table.lookup c).isSome then table else (c, m) :: table
-
-/-- Existing entries in `table` are preserved by `insertTableIfAbsent`. -/
-theorem lookup_insertTableIfAbsent_of_some {table : List (List Bool × List Bool)}
-    {c m : List Bool} (h : table.lookup c = some m) (c' m' : List Bool) :
-    (insertTableIfAbsent table c' m').lookup c = some m := by
-  unfold insertTableIfAbsent
-  split_ifs with hsome
-  · exact h
-  · have hne : (c == c') = false := by
-      cases hEq : (c == c') with
-      | false => rfl
-      | true =>
-        obtain rfl : c = c' := eq_of_beq hEq
-        simp [h] at hsome
-    simp [List.lookup, hne, h]
-
-/-- After `insertTableIfAbsent table c m`, looking up `c` always returns `some _`. -/
-theorem isSome_lookup_insertTableIfAbsent_self (table : List (List Bool × List Bool))
-    (c m : List Bool) : ((insertTableIfAbsent table c m).lookup c).isSome = true := by
-  unfold insertTableIfAbsent
-  split_ifs with hsome <;> simp_all [List.lookup]
 
 /-- Private state of `fpke`. Captures `secParam` and `decryptorCorrupt := decide ((0 : Fin 2) ∈ C)`
 at `init κ C`. -/

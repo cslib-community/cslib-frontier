@@ -701,30 +701,30 @@ attribute [local fun_prop, local program_certificate] binaryWord_polyTime
 
 theorem computableInPolyTime_plsPpadsSucc
     (hn₁ : ComputableInPolyTime n₁ enc encUnary)
-    (hN₁ : ComputableInPolyTime N₁ (encPair enc encBits) encBits)
-    (hC₁ : ComputableInPolyTime C₁ (encPair enc encBits) encNat)
+    (hN₁ : ComputableInPolyTime N₁ (encProd enc encBits) encBits)
+    (hC₁ : ComputableInPolyTime C₁ (encProd enc encBits) encNat)
     (hn₂ : ComputableInPolyTime n₂ enc encUnary)
-    (hP₂ : ComputableInPolyTime P₂ (encPair enc encBits) encBits)
-    (hS₂ : ComputableInPolyTime S₂ (encPair enc encBits) encBits) :
-    ComputableInPolyTime (plsPpadsSucc n₁ N₁ C₁ n₂ P₂ S₂) (encPair enc encBits) encBits := by
+    (hP₂ : ComputableInPolyTime P₂ (encProd enc encBits) encBits)
+    (hS₂ : ComputableInPolyTime S₂ (encProd enc encBits) encBits) :
+    ComputableInPolyTime (plsPpadsSucc n₁ N₁ C₁ n₂ P₂ S₂) (encProd enc encBits) encBits := by
   polytime [plsPpadsSucc, plsPpadsSuccCore]
 
 theorem computableInPolyTime_plsPpadsPred
     (hn₁ : ComputableInPolyTime n₁ enc encUnary)
-    (hN₁ : ComputableInPolyTime N₁ (encPair enc encBits) encBits)
-    (hC₁ : ComputableInPolyTime C₁ (encPair enc encBits) encNat)
+    (hN₁ : ComputableInPolyTime N₁ (encProd enc encBits) encBits)
+    (hC₁ : ComputableInPolyTime C₁ (encProd enc encBits) encNat)
     (hn₂ : ComputableInPolyTime n₂ enc encUnary)
-    (hP₂ : ComputableInPolyTime P₂ (encPair enc encBits) encBits)
-    (hS₂ : ComputableInPolyTime S₂ (encPair enc encBits) encBits) :
-    ComputableInPolyTime (plsPpadsPred n₁ N₁ C₁ n₂ P₂ S₂) (encPair enc encBits) encBits := by
+    (hP₂ : ComputableInPolyTime P₂ (encProd enc encBits) encBits)
+    (hS₂ : ComputableInPolyTime S₂ (encProd enc encBits) encBits) :
+    ComputableInPolyTime (plsPpadsPred n₁ N₁ C₁ n₂ P₂ S₂) (encProd enc encBits) encBits := by
   polytime [plsPpadsPred, plsPpadsPredCore]
 
 theorem computableInPolyTime_plsPpadsPotential
     (hn₁ : ComputableInPolyTime n₁ enc encUnary)
-    (hC₁ : ComputableInPolyTime C₁ (encPair enc encBits) encNat)
+    (hC₁ : ComputableInPolyTime C₁ (encProd enc encBits) encNat)
     (hn₂ : ComputableInPolyTime n₂ enc encUnary)
     (hB : ComputableInPolyTime B enc encNat) :
-    ComputableInPolyTime (plsPpadsPotential n₁ C₁ n₂ B) (encPair enc encBits) encNat := by
+    ComputableInPolyTime (plsPpadsPotential n₁ C₁ n₂ B) (encProd enc encBits) encNat := by
   fun_prop [plsPpadsPotential]
 
 end Computability
@@ -743,16 +743,16 @@ polynomial-time sink-of-line family lies in `SOPL`
 [Göös et al., Section 4, Lemma 3][GoosEtAl2022]. -/
 theorem mem_SOPL_of_localOpt_sinkOfLine (hR : R ∈ FNP enc)
     (hn₁ : ComputableInPolyTime n₁ enc encUnary)
-    (hN₁ : ComputableInPolyTime N₁ (encPair enc encBits) encBits)
-    (hC₁ : ComputableInPolyTime C₁ (encPair enc encBits) encNat)
+    (hN₁ : ComputableInPolyTime N₁ (encProd enc encBits) encBits)
+    (hC₁ : ComputableInPolyTime C₁ (encProd enc encBits) encNat)
     (hN₁_len : PreservesWidth n₁ N₁)
     (hn₂ : ComputableInPolyTime n₂ enc encUnary)
-    (hP₂ : ComputableInPolyTime P₂ (encPair enc encBits) encBits)
-    (hS₂ : ComputableInPolyTime S₂ (encPair enc encBits) encBits)
+    (hP₂ : ComputableInPolyTime P₂ (encProd enc encBits) encBits)
+    (hS₂ : ComputableInPolyTime S₂ (encProd enc encBits) encBits)
     (hP₂_len : PreservesWidth n₂ P₂) (hS₂_len : PreservesWidth n₂ S₂)
     {g₁ g₂ : α × List Bool → List Bool}
-    (hg₁ : ComputableInPolyTime g₁ (encPair enc encBits) encBits)
-    (hg₂ : ComputableInPolyTime g₂ (encPair enc encBits) encBits)
+    (hg₁ : ComputableInPolyTime g₁ (encProd enc encBits) encBits)
+    (hg₂ : ComputableInPolyTime g₂ (encProd enc encBits) encBits)
     (h₁ : ∀ a w, localOptRel n₁ N₁ C₁ a w → R a (g₁ (a, w)))
     (h₂ : ∀ a w, sinkOfLineRel n₂ P₂ S₂ a w → R a (g₂ (a, w))) :
     R ∈ SOPL enc := by
@@ -762,7 +762,7 @@ theorem mem_SOPL_of_localOpt_sinkOfLine (hR : R ∈ FNP enc)
       g₁ (p.1, p.2.take (n₁ p.1))
     else g₂ (p.1, binaryWord (n₂ p.1)
       (binaryValue ((p.2.drop (n₁ p.1)).take (n₁ p.1 + n₂ p.1))))
-  have hg : ComputableInPolyTime g (encPair enc encBits) encBits := by
+  have hg : ComputableInPolyTime g (encProd enc encBits) encBits := by
     dsimp only [g]; fun_prop
   have hSucc_len : PreservesWidth (plsPpadsWidth n₁ n₂) (plsPpadsSucc n₁ N₁ C₁ n₂ P₂ S₂) :=
     fun a _ hw => length_plsPpadsSucc (hN₁_len a) (hS₂_len a) hw

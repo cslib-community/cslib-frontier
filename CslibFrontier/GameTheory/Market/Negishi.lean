@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Analysis.Berge
 import CslibFrontier.Foundations.Analysis.Kakutani
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.WeightedGeomMean
+import CslibFrontier.Foundations.Topology.NonnegSumCompact
 import Mathlib.Algebra.BigOperators.Pi
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -261,14 +262,6 @@ private theorem negishiLagrangian_term_le [Fintype G] {α : I → ℝ} {lam : G 
     (fun j v => α j * E.utility j v - expenditure lam v), ← add_sum_erase _ _ (mem_univ i)] at h
   linarith
 
-/-- The nonnegative vectors with coordinate sum at most `c` form a compact set. -/
-private theorem isCompact_nonneg_sum_le {ι : Type*} [Fintype ι] (c : ℝ) :
-    IsCompact {v : ι → ℝ | (∀ i, 0 ≤ v i) ∧ ∑ i, v i ≤ c} :=
-  (isCompact_univ_pi fun _ => isCompact_Icc).of_isClosed_subset
-    (isClosed_Ici.inter
-      (isClosed_le (continuous_finsetSum _ fun i _ => continuous_apply i) continuous_const))
-    fun _ hv i _ => ⟨hv.1 i, (single_le_sum (fun k _ => hv.1 k) (mem_univ i)).trans hv.2⟩
-
 /-- States `(α, x, lam)` of the Negishi fixed-point argument: welfare weights, an allocation and
 multipliers on goods. -/
 private abbrev NegishiState (I G : Type*) := (I → ℝ) × (I → G → ℝ) × (G → ℝ)
@@ -301,8 +294,7 @@ private theorem exists_negishi_fixedPt [Nonempty I] [Fintype G]
     ⟨fun i => add_nonneg (mul_nonneg ha (h₁.1 i)) (mul_nonneg hb (h₂.1 i)), by
       simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, sum_add_distrib, ← mul_sum, h₁.2, h₂.2,
         mul_one, hab]⟩
-  have hΔI_comp : IsCompact ΔI := (isCompact_nonneg_sum_le 1).of_isClosed_subset
-    (isClosed_Ici.inter (isClosed_eq (by fun_prop) continuous_const)) fun _ h => ⟨h.1, h.2.le⟩
+  have hΔI_comp : IsCompact ΔI := isCompact_nonneg_sum_eq_one
   have hX₂_ne : X₂.Nonempty := ⟨0, fun _ => E.zero_mem_bbox⟩
   have hX₂_conv : Convex ℝ X₂ := fun x₁ h₁ x₂ h₂ a b ha hb hab i g _ =>
     convex_Icc (0 : ℝ) (2 * E.totalSupply g) (h₁ i g (mem_univ g)) (h₂ i g (mem_univ g)) ha hb hab

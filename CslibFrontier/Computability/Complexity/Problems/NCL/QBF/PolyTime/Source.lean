@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Normalize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time source preprocessing
@@ -48,13 +48,11 @@ open Cslib.Logic.PL Cslib.Logic.PL.QBF _root_.Turing.MultiTapeTM
 
 /-- The prepared prefix and mask matrix use framed lists of quantifier and Boolean symbols. -/
 @[expose] def encPrepared : (List Quantifier × List (List Bool)) ↪ List Bool :=
-  encPair (encList encQuantifier) (encList (encList encBool))
+  encProd (encList encQuantifier) (encList (encList encBool))
 
 /-- Prepare the normalized source's prefix and matrix masks for circuit emission. -/
 @[expose] def prepare (x : PrenexCNF) : List Quantifier × List (List Bool) :=
   (quantifiers (normalize x).rounds, masks (normalize x).rounds (normalize x).matrix)
-
-private abbrev clauseEncoding := encList (encPair encNat encBool)
 
 private theorem clauseMask_eq_zipIdx (vs : List ℕ) (c : Clause ℕ) :
     clauseMask vs c = vs.zipIdx.flatMap (fun ⟨v, i⟩ =>
@@ -77,30 +75,18 @@ private theorem clauseMask_eq_zipIdx (vs : List ℕ) (c : Clause ℕ) :
 theorem computableInPolyTime_clauseMask {α : Type} {input : α ↪ List Bool}
     {vs : α → List ℕ} {c : α → Clause ℕ}
     (hv : ComputableInPolyTime vs input (encList encNat))
-    (hc : ComputableInPolyTime c input (encList (encPair encNat encBool))) :
+    (hc : ComputableInPolyTime c input (encList (encProd encNat encBool))) :
     ComputableInPolyTime (fun x => clauseMask (vs x) (c x)) input (encList encBool) := by
-  have hz := (ComputableInPolyTime.zipIdx encNat).comp hv
-  have hp := ComputableInPolyTime.fst input (encPair encNat encUnary)
-  have hw : ComputableInPolyTime (fun p : α × (ℕ × ℕ) => p.2.1)
-      (encPair input (encPair encNat encUnary)) encNat := by fun_prop
-  have hi : ComputableInPolyTime (fun p : α × (ℕ × ℕ) => p.2.2)
-      (encPair input (encPair encNat encUnary)) encUnary := by fun_prop
-  have hfirst := (ComputableInPolyTime.idxOfWithInput (hv.comp hp) hw).decide_eq' hi
+  simp only [clauseMask_eq_zipIdx, List.contains_eq_any_beq]
+  refine ComputableInPolyTime.flatMapWithInput (by polytime) ?_
   have hb (b : Bool) : ComputableInPolyTime
-      (fun p : α × (ℕ × ℕ) => (c p.1).contains (p.2.1, b))
-      (encPair input (encPair encNat encUnary)) encBool := by
-    have he : ComputableInPolyTime (fun p : ℕ × (ℕ × Bool) => (p.1, b) == p.2)
-        (encPair encNat (encPair encNat encBool)) encBool :=
-      ComputableInPolyTime.beq
-        (show ComputableInPolyTime (fun p : ℕ × (ℕ × Bool) => (p.1, b))
-          (encPair encNat (encPair encNat encBool)) (encPair encNat encBool) by fun_prop)
-        (ComputableInPolyTime.snd encNat (encPair encNat encBool))
-    simpa only [List.contains_eq_any_beq, Function.comp_def] using
-      ComputableInPolyTime.anyWithEncoding he hw (hc.comp hp)
-  simpa only [clauseMask_eq_zipIdx, Function.comp_def] using
-    ComputableInPolyTime.flatMapWithInput hz
-      ((hfirst.bool_and' (hb true)).cons'
-        ((hfirst.bool_and' (hb false)).cons' (ComputableInPolyTime.const [])))
+      (fun p : α × (ℕ × ℕ) => (c p.1).any fun x => (p.2.1, b) == x)
+      (encProd input (encProd encNat encUnary)) encBool :=
+    ComputableInPolyTime.anyWithInput (by polytime)
+      (ComputableInPolyTime.beq (encB := encProd encNat encBool) (by polytime) (by polytime))
+  have := hb true
+  have := hb false
+  polytime
 
 private theorem quantifiers_eq_flatMap (ps : List (ℕ × ℕ)) :
     quantifiers ps = ps.flatMap (fun _ => [Quantifier.ex, Quantifier.all]) := by
@@ -112,33 +98,21 @@ private theorem quantifiers_eq_flatMap (ps : List (ℕ × ℕ)) :
 @[fun_prop]
 theorem computableInPolyTime_quantifiers :
     ComputableInPolyTime (fun ps : List (ℕ × ℕ) => quantifiers ps)
-      (encList (encPair encNat encNat)) (encList encQuantifier) := by
-  simpa only [← quantifiers_eq_flatMap] using
-    (show ComputableInPolyTime
-      (fun ps : List (ℕ × ℕ) => ps.flatMap fun _ => [Quantifier.ex, Quantifier.all])
-      (encList (encPair encNat encNat)) (encList encQuantifier) by fun_prop)
+      (encList (encProd encNat encNat)) (encList encQuantifier) := by
+  simp only [quantifiers_eq_flatMap]
+  polytime
 
 /-- Compile all source clauses to literal masks in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_masks :
     ComputableInPolyTime (fun x : PrenexCNF => masks x.rounds x.matrix) encPrenexCNF
       (encList (encList encBool)) := by
-  have hv : ComputableInPolyTime (fun x : PrenexCNF => (roundVars x.rounds).reverse)
-      encPrenexCNF (encList encNat) := by
-    unfold roundVars
-    fun_prop
-  exact ComputableInPolyTime.mapWithInput
-    (show ComputableInPolyTime (fun x : PrenexCNF => x.matrix) encPrenexCNF
-      (encList clauseEncoding) by fun_prop)
-    (computableInPolyTime_clauseMask
-      (hv.comp (ComputableInPolyTime.fst encPrenexCNF clauseEncoding))
-      (ComputableInPolyTime.snd encPrenexCNF clauseEncoding))
+  polytime [masks, roundVars]
 
 /-- Normalization, prefix generation, and shadowing-aware masks form a polynomial-time frontend. -/
 @[fun_prop]
 theorem computableInPolyTime_prepare : ComputableInPolyTime prepare encPrenexCNF encPrepared := by
-  have hn := computableInPolyTime_normalize
-  exact (computableInPolyTime_quantifiers.comp (by fun_prop)).prod
-    (computableInPolyTime_masks.comp hn)
+  have := computableInPolyTime_masks.comp computableInPolyTime_normalize
+  polytime [prepare, encPrepared]
 
 end Cslib.Complexity.NCL.QBF.Source

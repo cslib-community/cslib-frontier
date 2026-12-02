@@ -77,7 +77,7 @@ open scoped NNReal ENNReal
 /-- The check `macThenEncrypt` applies to a decrypted plaintext `p`, as a Boolean: `p` is the
 canonical encoding of a pair, its message has `M.msgLen n` bits, and its tag verifies under `km`. -/
 @[expose] def mtePlaintextValid (M : MACScheme) (n : ℕ) (km p : List Bool) : Bool :=
-  (encPair encBits encBits (undelimit p, dropDelimited p) == p) &&
+  (encProd encBits encBits (undelimit p, dropDelimited p) == p) &&
     ((undelimit p).length == M.msgLen n) && M.verify km (undelimit p) (dropDelimited p)
 
 /-! ## The PRF distinguisher -/
@@ -91,7 +91,7 @@ private noncomputable def mteCIToPrfHandler (M : MACScheme) (n m : ℕ) (km : Li
       let tag ← ProbOracleComp.sample (M.sign km request.2)
       let r ← ProbOracleComp.sample (BitString.sampleList m)
       let pad ← List.take m <$> ProbOracleComp.query ((), r)
-      let ct := r ++ List.zipWith xor pad (encPair encBits encBits (request.2, tag))
+      let ct := r ++ List.zipWith xor pad (encProd encBits encBits (request.2, tag))
       pure (ct, ct :: log)
     else
       pure ([], log)
@@ -137,7 +137,7 @@ structure MteRec where
 /-- The ciphertext a record stands for: its IV, then its pair `(msg, tag)` under the first `m`
 bits of its pad. -/
 @[expose] def MteRec.ct (m : ℕ) (e : MteRec) : List Bool :=
-  e.iv ++ List.zipWith xor (e.pad.take m) (encPair encBits encBits (e.msg, e.tag))
+  e.iv ++ List.zipWith xor (e.pad.take m) (encProd encBits encBits (e.msg, e.tag))
 
 /-- State of the ideal games of step (9.13): the cache of `(IV, pad)` pairs and the history of
 answered queries, both newest first. -/
@@ -157,7 +157,7 @@ private noncomputable def mteFaithfulOracle (M : MACScheme) (n m : ℕ) (km : Li
       (ProbComp.eval (M.sign km request.2)).bind fun tag =>
         (BitString.uniformList m).bind fun r =>
           (memoize (fun _ => BitString.uniformList m) r st.cache).map fun res =>
-            (r ++ List.zipWith xor (res.1.take m) (encPair encBits encBits (request.2, tag)),
+            (r ++ List.zipWith xor (res.1.take m) (encProd encBits encBits (request.2, tag)),
               ⟨res.2, ⟨r, res.1, request.2, tag⟩ :: st.history⟩)
     else
       PMF.pure ([], st)
@@ -175,7 +175,7 @@ get `[]`. -/
       (ProbComp.eval (M.sign km request.2)).bind fun tag =>
         (BitString.uniformList m).bind fun r =>
           (BitString.uniformList m).map fun pad =>
-            (r ++ List.zipWith xor (pad.take m) (encPair encBits encBits (request.2, tag)),
+            (r ++ List.zipWith xor (pad.take m) (encProd encBits encBits (request.2, tag)),
               ⟨(r, pad) :: st.cache, ⟨r, pad, request.2, tag⟩ :: st.history⟩)
     else
       PMF.pure ([], st)
@@ -205,7 +205,7 @@ private noncomputable def mteCoins (M : MACScheme) (m : ℕ) (km : List Bool)
 /-- The reply to one encryption query and the history entry it adds, from its coins and pad. -/
 private def mteFinish (m : ℕ) (request : Unit × List Bool) (coins : List Bool × List Bool)
     (pad : List Bool) (history : List MteRec) : List Bool × List MteRec :=
-  (coins.2 ++ List.zipWith xor (pad.take m) (encPair encBits encBits (request.2, coins.1)),
+  (coins.2 ++ List.zipWith xor (pad.take m) (encProd encBits encBits (request.2, coins.1)),
     ⟨coins.2, pad, request.2, coins.1⟩ :: history)
 
 /-- The lazily sampled game represents the programming channel of
@@ -301,14 +301,14 @@ private theorem mteFaithful_bind_apply_le (M : MACScheme) (n m : ℕ) (km : List
 private theorem eval_prfRealGame_mteCIToPrfDistinguisher
     (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
     (M : MACScheme) (ptLen : ℕ → ℕ) (hptLenPoly : ComputableInPolyTime ptLen encUnary encUnary)
     (hmono : StrictMono ptLen) (hmsgLen : ∀ n, M.msgLen n = n)
     (hpairLen : ∀ n km, km ∈ (ProbComp.eval (M.keyGen n)).support →
       ∀ msg, msg.length = n →
       ∀ tag ∈ (ProbComp.eval (M.sign km msg)).support,
-        (encPair encBits encBits (msg, tag)).length = ptLen n)
+        (encProd encBits encBits (msg, tag)).length = ptLen n)
     (adversary : CIAdversary) (n : ℕ) :
     ProbComp.eval (prfRealGame id family (mteCIToPrfDistinguisher M ptLen adversary) (ptLen n)) =
       ProbComp.eval ((macThenEncrypt (prfCipher family hpoly hlen) M ptLen hptLenPoly hmsgLen
@@ -319,7 +319,7 @@ private theorem eval_prfRealGame_mteCIToPrfDistinguisher
         hpairLen).keyGen n) =
       (BitString.uniformList (ptLen n)).bind (fun ke =>
         (ProbComp.eval (M.keyGen n)).bind (fun km =>
-          PMF.pure (encPair encBits encBits (ke, km)))) := by
+          PMF.pure (encProd encBits encBits (ke, km)))) := by
     simp only [macThenEncrypt, prfCipher, ProbComp.eval_bind, ProbComp.eval_pure,
       BitString.eval_sampleList]
   simp only [prfRealGame, id_eq, ProbOracleComp.run, SymmetricCipher.ciGame,
@@ -335,13 +335,13 @@ private theorem eval_prfRealGame_mteCIToPrfDistinguisher
           ((mteCIToPrfHandler M n (ptLen n) km q).run state)) =
       (fun q state => ProbComp.eval
         ((macThenEncrypt (prfCipher family hpoly hlen) M ptLen hptLenPoly hmsgLen
-          hpairLen).ciEncryptionOracle n (encPair encBits encBits (ke, km)) q state)) := by
+          hpairLen).ciEncryptionOracle n (encProd encBits encBits (ke, km)) q state)) := by
     funext ⟨⟨⟩, msg⟩ log
     unfold mteCIToPrfHandler SymmetricCipher.ciEncryptionOracle
     dsimp only [macThenEncrypt, prfCipher, StateT.run]
     by_cases hmsg : (msg.length == n) = true
     · simp only [hmsg, ↓reduceIte, runWith_norm, pmf_norm, BitString.eval_sampleList,
-        undelimit_encPair_encBits, dropDelimited_encPair_encBits]
+        undelimit_encProd_encBits, dropDelimited_encProd_encBits]
       refine PMF.bind_congr_on_support _ _ _ fun tag htag => ?_
       refine PMF.bind_congr_on_support _ _ _ fun r hr => ?_
       have hrLen : r.length = ptLen n := BitString.length_of_mem_support_uniformList hr
@@ -351,7 +351,7 @@ private theorem eval_prfRealGame_mteCIToPrfDistinguisher
   rw [horacle]
   refine PMF.bind_congr_on_support _ _ _ fun out _ => ?_
   dsimp only [macThenEncrypt, prfCipher]
-  rw [undelimit_encPair_encBits, dropDelimited_encPair_encBits]
+  rw [undelimit_encProd_encBits, dropDelimited_encProd_encBits]
   by_cases hcond : (!out.2.contains out.1 && out.1.length == 2 * ptLen n) = true
   · obtain ⟨hfresh, hlenCt⟩ := Bool.and_eq_true_iff.mp hcond
     have htakeLen : (out.1.take (ptLen n)).length = ptLen n := by
@@ -431,14 +431,14 @@ needs to recover `n` from the PRF parameter `ptLen n`. -/
 theorem eval_ciGame_macThenEncrypt_prfCipher_le_freshPads
     (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
     (M : MACScheme) (ptLen : ℕ → ℕ) (hptLenPoly : ComputableInPolyTime ptLen encUnary encUnary)
     (hmono : StrictMono ptLen) (hmsgLen : ∀ n, M.msgLen n = n)
     (hpairLen : ∀ n km, km ∈ (ProbComp.eval (M.keyGen n)).support →
       ∀ msg, msg.length = n →
       ∀ tag ∈ (ProbComp.eval (M.sign km msg)).support,
-        (encPair encBits encBits (msg, tag)).length = ptLen n)
+        (encProd encBits encBits (msg, tag)).length = ptLen n)
     (adversary : CIAdversary) (Q : ℕ → ℕ) (n : ℕ)
     (hq : (adversary n []).IsQueryBounded (Q n)) :
     (ProbComp.eval ((macThenEncrypt (prfCipher family hpoly hlen) M ptLen hptLenPoly hmsgLen
@@ -472,15 +472,15 @@ theorem eval_ciGame_macThenEncrypt_prfCipher_le_freshPads
 private theorem computableInPolyTime_mtePlaintextValid (M : MACScheme) :
     ComputableInPolyTime
       (fun a : ℕ × List Bool × List Bool => mtePlaintextValid M a.1 a.2.1 a.2.2)
-      (encPair encUnary (encPair encBits encBits)) encBool := by
+      (encProd encUnary (encProd encBits encBits)) encBool := by
   polytime [mtePlaintextValid]
 
 private theorem isOraclePPTOn_mteCIToPrfHandler (M : MACScheme) (ptLen : ℕ → ℕ)
     (hptLenPoly : ComputableInPolyTime ptLen encUnary encUnary) :
     IsOraclePPTOn
-      (encPair (encPair (encPair encUnary encBits) encBits)
-        (encPair (encPair (encFinEnum Unit) encBits) (encList encBits)))
-      (encPair encBits (encList encBits))
+      (encProd (encProd (encProd encUnary encBits) encBits)
+        (encProd (encProd (encFinEnum Unit) encBits) (encList encBits)))
+      (encProd encBits (encList encBits))
       (fun p : ((ℕ × List Bool) × List Bool) × ((Unit × List Bool) × List (List Bool)) =>
         mteCIToPrfHandler M (GeneratorReindex.parameter ptLen p.1.1.1) p.1.1.1 p.1.2 p.2.1
           p.2.2) := by
@@ -490,7 +490,7 @@ private theorem isOraclePPTOn_mteCIToPrfHandler (M : MACScheme) (ptLen : ℕ →
 private theorem isOraclePPTOn_mteCIToPrfPost (M : MACScheme) (ptLen : ℕ → ℕ)
     (hptLenPoly : ComputableInPolyTime ptLen encUnary encUnary) :
     IsOraclePPTOn (Operation := Unit)
-      (encPair (encPair (encPair encUnary encBits) encBits) (encPair encBits (encList encBits)))
+      (encProd (encProd (encProd encUnary encBits) encBits) (encProd encBits (encList encBits)))
       encBool
       (fun q : ((ℕ × List Bool) × List Bool) × (List Bool × List (List Bool)) =>
         if !q.2.2.contains q.2.1 && q.2.1.length == 2 * q.1.1.1 then do
@@ -512,7 +512,7 @@ theorem isOraclePPT_mteCIToPrfDistinguisher (M : MACScheme) (ptLen : ℕ → ℕ
     IsOraclePPT encBool (mteCIToPrfDistinguisher M ptLen adversary) := by
   have hparam := GeneratorReindex.isPolyTime_parameter hptLenPoly .id'
   have hrun : IsOraclePPTOn (Operation := Unit)
-      (encPair (encPair encUnary encBits) encBits) (encPair encBits (encList encBits))
+      (encProd (encProd encUnary encBits) encBits) (encProd encBits (encList encBits))
       (fun p : (ℕ × List Bool) × List Bool =>
         (OracleComp.interpret
           (OracleComp.sumHandler
@@ -520,7 +520,7 @@ theorem isOraclePPT_mteCIToPrfDistinguisher (M : MACScheme) (ptLen : ℕ → ℕ
             (mteCIToPrfHandler M (GeneratorReindex.parameter ptLen p.1.1) p.1.1 p.2))
           (adversary (GeneratorReindex.parameter ptLen p.1.1) [])).run []) := by
     apply hadversary.run_interpret_preprocess_open
-      (input := encPair (encPair encUnary encBits) encBits)
+      (input := encProd (encProd encUnary encBits) encBits)
       (handler := fun p => mteCIToPrfHandler M (GeneratorReindex.parameter ptLen p.1.1) p.1.1 p.2)
       (prepare := fun p => (GeneratorReindex.parameter ptLen p.1.1, []))
       (initial := fun _ => []) (resources := fun p _ => 4 * p.1.1 + 2) (by fun_prop)

@@ -132,7 +132,7 @@ theorem isPPTOn_bitwiseEncrypt {encrypt : ℕ → List Bool → Bool → ProbCom
       (fun ⟨n, pk, bits⟩ => bitwiseEncrypt encrypt n pk bits) := by
   let prog (x : ℕ × List Bool × List Bool) (b : Bool) : ProbComp (List Bool) :=
     encrypt x.1 x.2.1 b
-  have hstep : IsPPTOn (encPair (encKeyedInput encBits) encBool) encBits
+  have hstep : IsPPTOn (encProd (encKeyedInput encBits) encBool) encBits
       (fun p => prog p.1 p.2) :=
     (hencrypt.preprocess
       (prepare := fun p : (ℕ × List Bool × List Bool) × Bool => (p.1.1, p.1.2.1, p.2)) (by
@@ -147,15 +147,15 @@ theorem isPPTOn_bitwiseEncrypt {encrypt : ℕ → List Bool → Bool → ProbCom
 /-- `bitwiseDecrypt decrypt` is computable in polynomial time whenever `decrypt` is. -/
 theorem computableInPolyTime_bitwiseDecrypt {decrypt : List Bool → List Bool → Bool}
     (hdecrypt : ComputableInPolyTime (fun ⟨sk, ct⟩ => decrypt sk ct)
-      (encPair encBits encBits) encBool) :
+      (encProd encBits encBits) encBool) :
     ComputableInPolyTime (fun ⟨sk, ct⟩ => bitwiseDecrypt decrypt sk ct)
-      (encPair encBits encBits) encBits :=
+      (encProd encBits encBits) encBits :=
   ComputableInPolyTime.mapToBitsWithInput
     (f := fun (p : List Bool × List Bool) ct => decrypt p.1 ct)
     (computableInPolyTime_frames.comp (ComputableInPolyTime.snd encBits encBits))
     (hdecrypt.comp
       (show ComputableInPolyTime (fun q : (List Bool × List Bool) × List Bool => (q.1.1, q.2))
-        (encPair (encPair encBits encBits) encBits) (encPair encBits encBits) by
+        (encProd (encProd encBits encBits) encBits) (encProd encBits encBits) by
           fun_prop))
 
 /-- `bitwiseDecrypt decrypt sk` on a framed list of bit ciphertexts maps `decrypt sk` across it. -/
@@ -280,13 +280,13 @@ private theorem isPPTOn_bitwiseToSingleAt_choose
       (encChallengePairInput encBits) encBool)
     (hmax : ComputableInPolyTime maxLen encUnary encUnary)
     (hadversary : adversary.IsPPT) :
-    IsPPTOn (encPair (encPair encUnary encBits) encUnary) (encChoiceOut encBool)
+    IsPPTOn (encProd (encProd encUnary encBits) encUnary) (encChoiceOut encBool)
       (fun p => (bitwiseToSingleAt valid encrypt maxLen adversary p.2).choose p.1.1 p.1.2) := by
-  let EIn := encPair (encPair encUnary encBits) encUnary
-  let EMid := encPair EIn (encChoiceOut encBits)
+  let EIn := encProd (encProd encUnary encBits) encUnary
+  let EMid := encProd EIn (encChoiceOut encBits)
   have hchoose : IsPPTOn EIn (encChoiceOut encBits)
       (fun p : (ℕ × List Bool) × ℕ => adversary.choose p.1.1 p.1.2) :=
-    hadversary.choose.on.preprocess (ComputableInPolyTime.fst (encPair encUnary encBits) encUnary)
+    hadversary.choose.on.preprocess (ComputableInPolyTime.fst (encProd encUnary encBits) encUnary)
   have hcp : ComputableInPolyTime
       (fun q : ((ℕ × List Bool) × ℕ) × ChoiceOut (List Bool) =>
         (q.1.1.1, q.1.1.2, ChoiceOut.msg₀ q.2, ChoiceOut.msg₁ q.2))
@@ -323,7 +323,7 @@ private theorem isPPTOn_bitwiseToSingleAt_choose
   have hmsgs : ComputableInPolyTime
       (fun q : ((ℕ × List Bool) × ℕ) × ChoiceOut (List Bool) =>
         ((ChoiceOut.msg₀ q.2).getD q.1.2 false, (ChoiceOut.msg₁ q.2).getD q.1.2 false))
-      EMid (encPair encBool encBool) := by
+      EMid (encProd encBool encBool) := by
     dsimp only [EMid, EIn, encChoiceOut]; fun_prop
   have hpost := ComputableInPolyTime.ite hcond (hmsgs.prod hrec.encoding_comp)
     (.const ((false, false), rejectBitwiseToSingleState))
@@ -347,8 +347,8 @@ theorem isPPT_bitwiseToSingleAt
     (isPPTOn_bitwiseToSingleAt_choose hvalid hmax hadversary).preprocess
       (ComputableInPolyTime.id'.prod (ComputableInPolyTime.const split))
   guess := by
-    let E1 := encPair encGuessInput (encList encBits)
-    let E2 := encPair E1 (encList encBits)
+    let E1 := encProd encGuessInput (encList encBits)
+    let E2 := encProd E1 (encList encBits)
     have hdec : ComputableInPolyTime
         (fun p : ℕ × List Bool × List Bool => bitwiseToSingleStateDecoder.decode p.2.1)
         encGuessInput encBitwiseToSingleState :=
@@ -636,7 +636,7 @@ theorem wordINDCPA_of_indcpaOn_validBoundedWords
     have hmsgLen : (ChoiceOut.msg₀ choice).length ≤ maxLen n := by
       have hout := hchooseLen (n, keys.1) choice hchoice
       have hk : keys.1.length ≤ ck * (n + 1) ^ dk := (hpkLen n keys hkeys).trans (hpkPoly n)
-      have hin : (encPair encUnary encBits (n, keys.1)).length + 1 ≤
+      have hin : (encProd encUnary encBits (n, keys.1)).length + 1 ≤
           2 * n + 2 * (ck * (n + 1) ^ dk) + 4 := by
         enc_len
       have hm₀ : (ChoiceOut.msg₀ choice).length ≤ (encChoiceOut encBits choice).length := by
@@ -672,7 +672,7 @@ PPT, single-bit `INDCPA keyGen encrypt` implies `WordINDCPA keyGen (bitwiseEncry
 theorem INDCPA.wordINDCPA_bitwiseEncrypt
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
     {encrypt : ℕ → List Bool → Bool → ProbComp (List Bool)}
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encBool) encBits (fun ⟨n, k, b⟩ => encrypt n k b))
     (h : INDCPA keyGen encrypt) :
     WordINDCPA keyGen (bitwiseEncrypt encrypt) := by
