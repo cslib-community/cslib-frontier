@@ -211,6 +211,120 @@ class CheckHygieneTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             check_hygiene.load_heartbeat_allowlist(bad)
 
+    def rec_depth_module(self, rel: str, value: int | str) -> pathlib.Path:
+        return self.write(
+            rel,
+            "module\n"
+            "-- upstream: candidate\n\n"
+            "-- Justified: deep kernel reduction.\n"
+            f"set_option maxRecDepth {value} in\n"
+            "theorem demo : True := trivial\n",
+        )
+
+    def test_rec_depth_above_default_requires_allowlist(self) -> None:
+        p = self.rec_depth_module("CslibFrontier/Deep.lean", 2048)
+        errors = check_hygiene.check_file(p, root=self.root, rec_depth_caps={})
+        self.assertEqual(len(errors), 1)
+        self.assertIn("exceeds the 512 default", errors[0])
+        self.assertIn("scripts/rec_depth_allowlist.txt", errors[0])
+        # The default (512) and smaller values need no allowlist entry.
+        for ok_val in (512, 256):
+            q = self.rec_depth_module("CslibFrontier/Default.lean", ok_val)
+            self.assertEqual(check_hygiene.check_file(q, root=self.root, rec_depth_caps={}), [])
+
+    def test_rec_depth_allowlist_cap_and_stale_checks(self) -> None:
+        p = self.rec_depth_module("CslibFrontier/Deep.lean", 2048)
+        self.assertEqual(check_hygiene.check_file(p, root=self.root), [])
+        self.assertEqual(
+            check_hygiene.check_file(p, root=self.root,
+                                     rec_depth_caps={"CslibFrontier/Deep.lean": 2048}),
+            [],
+        )
+        errors = check_hygiene.check_file(p, root=self.root,
+                                          rec_depth_caps={"CslibFrontier/Deep.lean": 1024})
+        self.assertEqual(len(errors), 1)
+        self.assertIn("exceeds its allowlisted cap 1024", errors[0])
+
+        self.rec_depth_module("CslibFrontier/Shallow.lean", 512)
+        caps = {
+            "CslibFrontier/Deep.lean": 4096,
+            "CslibFrontier/Shallow.lean": 2048,
+            "CslibFrontier/Gone.lean": 2048,
+        }
+        stale = check_hygiene.check_rec_depth_allowlist_stale(caps, root=self.root)
+        self.assertEqual(len(stale), 3, stale)
+        self.assertTrue(any("cap 4096 exceeds its largest budget 2048" in e for e in stale))
+        self.assertTrue(any("`CslibFrontier/Shallow.lean` has no budget above 512" in e
+                            for e in stale))
+        self.assertTrue(any("`CslibFrontier/Gone.lean` does not exist" in e for e in stale))
+        self.assertEqual(
+            check_hygiene.check_rec_depth_allowlist_stale({"CslibFrontier/Deep.lean": 2048},
+                                                          root=self.root),
+            [],
+        )
+
+    def test_rec_depth_alternate_forms_zero_and_unparsed(self) -> None:
+        settings = [
+            "set_option maxRecDepth 2_048 in\ntheorem demo : True := trivial",
+            "set_option maxRecDepth 0x800 in\ntheorem demo : True := trivial",
+            "set_option maxRecDepth\n  2048 in\ntheorem demo : True := trivial",
+            "theorem demo : True := by set_option maxRecDepth 2048 in trivial",
+            "example : True := by\n  skip; set_option maxRecDepth 2048 in trivial",
+        ]
+        for setting in settings:
+            with self.subTest(setting=setting):
+                p = self.write("CslibFrontier/Deep.lean", "module\n-- upstream: candidate\n\n"
+                               "-- Justified: deep reduction.\n" + setting + "\n")
+                errors = check_hygiene.check_file(p, root=self.root, rec_depth_caps={})
+                self.assertTrue(any("exceeds the 512 default" in e for e in errors), errors)
+                self.assertEqual(check_hygiene.check_file(
+                    p, root=self.root, rec_depth_caps={"CslibFrontier/Deep.lean": 2048}), [])
+
+        zero = self.rec_depth_module("CslibFrontier/Deep.lean", 0)
+        for caps in ({}, {"CslibFrontier/Deep.lean": 100000}):
+            with self.subTest(caps=caps):
+                self.assertTrue(check_hygiene.check_file(zero, root=self.root, rec_depth_caps=caps))
+        zero_cap = {"CslibFrontier/Deep.lean": 0}
+        self.assertEqual(check_hygiene.check_file(zero, root=self.root, rec_depth_caps=zero_cap), [])
+        self.assertEqual(check_hygiene.check_rec_depth_allowlist_stale(zero_cap, self.root), [])
+        self.rec_depth_module("CslibFrontier/Deep.lean", 2048)
+        self.assertTrue(check_hygiene.check_rec_depth_allowlist_stale(zero_cap, self.root))
+
+        for token in ("unlimited", "-1", "2048oops"):
+            with self.subTest(token=token):
+                p = self.rec_depth_module("CslibFrontier/Deep.lean", token)
+                errors = check_hygiene.check_file(p, root=self.root, rec_depth_caps=zero_cap)
+                self.assertTrue(any("cannot parse" in e for e in errors), errors)
+
+    def test_rec_depth_allowlist_parsing(self) -> None:
+        path = self.write("scripts/rec_depth_allowlist.txt",
+                          "# header\n\nCslibFrontier/Deep.lean 2048  # note\n")
+        self.assertEqual(check_hygiene.load_rec_depth_allowlist(path),
+                         {"CslibFrontier/Deep.lean": 2048})
+        self.assertEqual(check_hygiene.load_rec_depth_allowlist(self.root / "missing.txt"), {})
+        bad = self.write("scripts/bad_rec.txt", "CslibFrontier/Deep.lean lots\n")
+        with self.assertRaises(ValueError):
+            check_hygiene.load_rec_depth_allowlist(bad)
+        self.assertIsInstance(check_hygiene.load_rec_depth_allowlist(), dict)
+
+    def test_rec_depth_in_comment_is_ignored_and_interpolated_checked(self) -> None:
+        commented = self.write(
+            "CslibFrontier/CommentedRec.lean",
+            "module\n-- upstream: candidate\n\n"
+            "-- An earlier version used set_option maxRecDepth 50000 here.\n"
+            "theorem demo : True := trivial\n",
+        )
+        self.assertEqual(check_hygiene.check_file(commented, root=self.root, rec_depth_caps={}), [])
+        interp = self.write(
+            "CslibFrontier/InterpRec.lean",
+            "module\n-- upstream: candidate\n" + "\n" * 5
+            + 'def text := s!"{(by set_option maxRecDepth 1000 in exact (0 : Nat))}"\n',
+        )
+        errors = check_hygiene.check_file(interp, root=self.root, rec_depth_caps={})
+        self.assertEqual(len(errors), 2, errors)
+        self.assertIn("requires a justifying comment", errors[0])
+        self.assertIn("exceeds the 512 default", errors[1])
+
     def test_unjustified_set_option_fails(self) -> None:
         p = self.write(
             "CslibFrontier/UnjustifiedOption.lean",
@@ -276,6 +390,45 @@ class CheckHygieneTests(unittest.TestCase):
         )
         errors = check_hygiene.check_file(p, root=self.root, check_simp=True)
         self.assertEqual(sorted(int(e.split(":")[1]) for e in errors), [13, 17])
+
+    def test_simp_closed_by_lrat_tauto_variants(self) -> None:
+        p = self.write(
+            "CslibFrontier/FinishingLrat.lean",
+            "module\n"
+            "-- upstream: candidate\n\n"
+            "theorem t1 (P : Prop) (h : P ∧ True) : P := by\n"
+            "  simp at h\n"
+            "  lrat_tauto\n"
+            "theorem t2 (P : Prop) (h : P ∧ True) : P := by\n"
+            "  simp at h\n"
+            "  lrat_tauto -hyps [h]\n"
+            "theorem t3 (P : Prop) (h : P ∧ True) : P ∨ True := by\n"
+            "  constructor\n"
+            "  · simp at h\n"
+            "    lrat_tauto [h]\n"
+            "  · trivial\n"
+            "theorem t4 (P : Prop) (h : P ∧ True) : P := by\n"
+            "  simp at h\n"
+            "  lrat_tauto\n"
+            "  done\n"
+            "theorem t5 (P : Prop) (h : P ∧ True) : P := by\n"
+            "  simp at h\n"
+            "  lrat_tauto?\n"
+            "theorem t6 (P : Prop) (h : P ∧ True) : P := by\n"
+            "  simp at h\n"
+            "  lrat_tauto using cert\n"
+            "theorem t7 (P : Prop) (h : P ∧ True) : P := by\n"
+            "  simp at h\n"
+            "  lrat_tauto [h] using cert\n"
+            "theorem t8 (P : Prop) (h : P ∧ True) : P := by\n"
+            "  simp at h\n"
+            "  finset_card\n"
+            "theorem t9 (P : Prop) (h : P ∧ True) : P := by\n"
+            "  simp at h\n"
+            "  wram_omega\n",
+        )
+        errors = check_hygiene.check_file(p, root=self.root, check_simp=True)
+        self.assertEqual(sorted(int(e.split(":")[1]) for e in errors), [16, 20, 23, 26, 29, 32])
 
     def test_quote_characters_do_not_hide_forbidden_theorem(self) -> None:
         for literal in ("'\"'", r"'\"'"):
