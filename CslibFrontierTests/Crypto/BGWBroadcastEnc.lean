@@ -57,7 +57,7 @@ theorem bgw_exec_zmod7 :
           (∅ : Finset (Fin 3)) i
           (encHeader (q := 7) (n := 3) (1 : ZMod 7) 3 5 (∅ : Finset (Fin 3)) t) = 0) ∧
     decKeyWith (n := 3) (mulPairing 7)
-        (fun k _ => if k = 4 then 0 else pkG1 (q := 7) (1 : ZMod 7) 3 k)
+        (fun k _ => if k = 4 then 0 else pkPow (q := 7) (1 : ZMod 7) 3 k)
         (userKey (q := 7) 1 3 5 (2 : Fin 3)) ({0, 2} : Finset (Fin 3)) (2 : Fin 3)
         (encHeader (q := 7) (n := 3) (1 : ZMod 7) 3 5 ({0, 2} : Finset (Fin 3)) 5) =
       sessionKey (mulPairing 7) 1 1 3 3 5 := by
