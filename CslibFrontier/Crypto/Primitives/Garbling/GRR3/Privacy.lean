@@ -129,7 +129,7 @@ private def obvToPrvAdversary {σ : Type} (B : ObvSimAdversary ValidCircuit σ) 
 
 private lemma isPPT_obvToPrvAdversary {σ : Type} {encσ : σ ↪ List Bool}
     {B : ℕ → ObvSimAdversary ValidCircuit σ}
-    (hB : TwoStage.IsPPT encUnit (encQuery ValidCircuit encValidCircuit) (encOption encObvView)
+    (hB : TwoStage.IsPPT encUnit (encQuery ValidCircuit encValidCircuit) (encOption GRR3.encObvView)
       encBool encσ B) :
     TwoStage.IsPPT encUnit (encQuery ValidCircuit encValidCircuit) (encOption encPrvView)
       encBool encσ (fun k => obvToPrvAdversary (B k)) where
@@ -137,20 +137,20 @@ private lemma isPPT_obvToPrvAdversary {σ : Type} {encσ : σ ↪ List Bool}
   guess := by
     have hstrip : ComputableInPolyTime
         (fun v : PrvView => ({ fn := v.fn, input := v.input } : ObvView))
-        encPrvView encObvView :=
+        encPrvView GRR3.encObvView :=
       let hid : ComputableInPolyTime (fun v : PrvView => v) encPrvView encPrvView :=
         .of_eq fun _ => rfl
-      encObvView_mk_polyTime (encPrvView_fn_polyTime hid) (encPrvView_input_polyTime hid)
+      GRR3.encObvView_mk_polyTime (encPrvView_fn_polyTime hid) (encPrvView_input_polyTime hid)
     have hopt : ComputableInPolyTime
         (fun o : Option PrvView => o.map fun v => ({ fn := v.fn, input := v.input } : ObvView))
-        (encOption encPrvView) (encOption encObvView) :=
+        (encOption encPrvView) (encOption GRR3.encObvView) :=
       ComputableInPolyTime.optionMapWithInput ComputableInPolyTime.id'
         (hstrip.comp (ComputableInPolyTime.snd (encOption encPrvView) encPrvView))
     have hprep : ComputableInPolyTime
         (fun p : ℕ × σ × Option PrvView =>
           (p.fst, p.snd.fst, p.snd.snd.map fun v => ({ fn := v.fn, input := v.input } : ObvView)))
         (encPair encUnary (encPair encσ (encOption encPrvView)))
-        (encPair encUnary (encPair encσ (encOption encObvView))) :=
+        (encPair encUnary (encPair encσ (encOption GRR3.encObvView))) :=
       (ComputableInPolyTime.fst _ _).prod
         (((ComputableInPolyTime.snd _ _).fst').prod
           (hopt.comp (ComputableInPolyTime.snd _ _).snd'))
@@ -162,7 +162,7 @@ strict-PPT `obv.sim` adversary has negligible advantage against `GRR3.simObvWord
 theorem PseudorandomFunction.negligible_obvSimAdvantage_simObvWord
     (h : PseudorandomFunction family) {σ : Type} {encσ : σ ↪ List Bool}
     {B : ℕ → ObvSimAdversary ValidCircuit σ}
-    (hB : TwoStage.IsPPT encUnit (encQuery ValidCircuit encValidCircuit) (encOption encObvView)
+    (hB : TwoStage.IsPPT encUnit (encQuery ValidCircuit encValidCircuit) (encOption GRR3.encObvView)
       encBool encσ B) :
     Negligible fun k =>
       obvSimAdvantage (GRR3.scheme family) phiTopo k (GRR3.simObvWord family k) (B k) := by
