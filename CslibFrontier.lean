@@ -11372,6 +11372,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingAnticom
 public import CslibFrontier.Computability.Languages.Slice
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.ClearLoop
 public import CslibFrontier.Algorithms.Lean.Query.ShortestPaths.NegTriangleFinding
+public import CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig
 public import CslibFrontier.Probability.KWiseIndependent.VarianceTail
 public import CslibFrontier.Computability.Complexity.Problems.IndependentSet
 public import CslibFrontier.Crypto.Protocols.UC.Linking
