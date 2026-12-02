@@ -439,9 +439,7 @@ meta def evalRealizePPT : Tactic := fun stx => do
   let unfoldParam (e : Expr) : MetaM Expr :=
     deltaExpand e fun n => n == ``IsOraclePPT || n == ``IsPPT
   mapGoalAndCertHyps unfoldParam
-  for h in hints do
-    try evalTactic (← `(tactic| unfold $h)) catch _ => pure ()
-  Cslib.Tactic.prepareCertificateGoal #[]
+  Cslib.Tactic.prepareCertificateGoal hints
   mapGoalAndCertHyps unfoldParam
   mapGoalAndCertHyps flattenProdMatches
   try evalTactic (← `(tactic| option_match_to_elim)) catch _ => pure ()

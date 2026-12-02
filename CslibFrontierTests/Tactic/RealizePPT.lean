@@ -16,9 +16,11 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 Exercises syntax-directed `realize_ppt` certificate lowering: product-match flattening, `Option`
 match elimination, `bitsToList` zip, bottom-up finite-domain subterm factoring, `encoding_comp`,
 `Decoder.decode`, binary `<`, `ComputableInPolyTime.decide_and`, `IsPPTOn` with
-`BitString.sampleList`, and `IsOraclePPT` with capped `List.take` queries and conditional pure
-branches.
+`BitString.sampleList`, `IsOraclePPT` with capped `List.take` queries and conditional pure
+branches, and `[hints]` unfolding with unused-hint rejection.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Tactic.RealizePPT
 
@@ -69,6 +71,18 @@ example (lim : ℕ → ℕ → ℕ)
           return encProd encBits encBits (u, r)
       else
         pure []) := by
+  realize_ppt
+
+/-- Helper definition for checking `[hints]` unfolding and unused-hint rejection. -/
+private def pairLengthSum (p : List Bool × List Bool) : ℕ :=
+  p.1.length + p.2.length
+
+/-- Unfolding `[hints]` works and a hint absent from the goal fails loudly. -/
+example : ComputableInPolyTime pairLengthSum (encProd encBits encBits) encUnary := by
+  realize_ppt [pairLengthSum]
+
+example : ComputableInPolyTime (fun w : List Bool => w.length) encBits encUnary := by
+  fail_if_success realize_ppt [pairLengthSum]
   realize_ppt
 
 end CslibFrontierTests.Tactic.RealizePPT

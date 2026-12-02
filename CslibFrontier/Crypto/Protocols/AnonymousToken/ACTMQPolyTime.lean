@@ -23,14 +23,12 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Probabilistic.PPT
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible
 import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
-import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
@@ -494,12 +492,12 @@ private theorem runWith_interpret_map_state_simulate
     (h₂ : (q : Q₄) → StateT S₂ (ProbOracleComp spec₂) (spec₄ q))
     (adapter : (q : Q₃) → ProbOracleComp spec₄ (spec₃ q)) (rep : S₁ → S₂)
     (hstep : ∀ q s₁ ext,
-      (ProbOracleComp.runWith O₁ (h₁ q s₁) ext).map (fun ⟨⟨r, s₁'⟩, ext'⟩ => ((r, rep s₁'), ext')) =
-        (ProbOracleComp.runWith
+      (ProbOracleComp.runWith O₁ (h₁ q s₁) ext).map (fun ⟨⟨r, s₁'⟩, ext'⟩ => (r, rep s₁', ext')) =
+        ProbOracleComp.runWith
           (fun q₄ (st : S₂ × Ext) =>
             (ProbOracleComp.runWith O₂ (h₂ q₄ st.1) st.2).map fun ⟨⟨r, s₂'⟩, ext'⟩ =>
               (r, s₂', ext'))
-          (adapter q) (rep s₁, ext)).map fun ⟨r, s₂', ext'⟩ => ((r, s₂'), ext'))
+          (adapter q) (rep s₁, ext))
     (prog : ProbOracleComp spec₃ α) (s₁ : S₁) (ext : Ext) :
     (ProbOracleComp.runWith O₁
       ((OracleComp.interpret
@@ -523,47 +521,14 @@ private theorem runWith_interpret_map_state_simulate
         (adapter q) st)
     (fun st : S₁ × Ext => (rep st.1, st.2))
     (fun q ⟨s, e⟩ => by
-      have h := congrArg (PMF.map fun ⟨⟨r, s₂'⟩, ext'⟩ => (r, s₂', ext')) (hstep q s e)
-      rw [PMF.map_comp, PMF.map_comp] at h
-      refine (PMF.map_comp _ _ _).trans (Eq.trans ?_ (h.trans ?_))
-      · exact congrArg (PMF.map · _) (funext fun ⟨⟨_, _⟩, _⟩ => rfl)
-      · exact (congrArg (PMF.map · _) (funext fun ⟨_, _, _⟩ => rfl)).trans (PMF.map_id _))
+      rw [PMF.map_comp]
+      exact (congrArg (PMF.map · _) (funext fun ⟨⟨_, _⟩, _⟩ => rfl)).trans (hstep q s e))
     prog (s₁, ext)
   have h := congrArg (PMF.map fun ⟨a, s₂', ext'⟩ => ((a, s₂'), ext')) hsim
   rw [PMF.map_comp] at h
   dsimp only [StateT.run]
   refine (PMF.map_comp _ _ _).trans (Eq.trans ?_ h)
   exact congrArg (PMF.map · _) (funext fun ⟨_, _, _⟩ => rfl)
-
-private theorem runWith_interpret_simulate_congr
-    {Q₁ Q₂ Q₃ Q₄ Q₅ α S Ext : Type} {spec₁ : Q₁ → Type} {spec₂ : Q₂ → Type}
-    {spec₃ : Q₃ → Type} {spec₄ : Q₄ → Type} {spec₅ : Q₅ → Type}
-    (O : (q : Q₁) → StateT Ext PMF (spec₁ q))
-    (h : (q : Q₂) → StateT S (ProbOracleComp spec₁) (spec₂ q))
-    (a₁ : (q : Q₃) → ProbOracleComp spec₂ (spec₃ q))
-    (a₂ : (q : Q₅) → ProbOracleComp spec₃ (spec₅ q))
-    (b₁ : (q : Q₄) → ProbOracleComp spec₂ (spec₄ q))
-    (b₂ : (q : Q₅) → ProbOracleComp spec₄ (spec₅ q))
-    (hstep : ∀ q (st : S × Ext),
-      let OH : (q : Q₂) → StateT (S × Ext) PMF (spec₂ q) := fun q₂ st' =>
-        (ProbOracleComp.runWith O (h q₂ st'.1) st'.2).map fun ⟨⟨r, s'⟩, ext'⟩ => (r, s', ext')
-      ProbOracleComp.runWith (fun q₃ => ProbOracleComp.runWith OH (a₁ q₃)) (a₂ q) st =
-        ProbOracleComp.runWith (fun q₄ => ProbOracleComp.runWith OH (b₁ q₄)) (b₂ q) st)
-    (prog : ProbOracleComp spec₅ α) (s : S) (ext : Ext) :
-    ProbOracleComp.runWith O
-        ((OracleComp.interpret
-          (OracleComp.sumHandler
-            (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))) h)
-          (ProbOracleComp.simulate a₁ (ProbOracleComp.simulate a₂ prog))).run s) ext =
-      ProbOracleComp.runWith O
-        ((OracleComp.interpret
-          (OracleComp.sumHandler
-            (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))) h)
-          (ProbOracleComp.simulate b₁ (ProbOracleComp.simulate b₂ prog))).run s) ext := by
-  rw [ProbOracleComp.runWith_run_interpret, ProbOracleComp.runWith_run_interpret,
-    ProbOracleComp.runWith_simulate, ProbOracleComp.runWith_simulate,
-    ProbOracleComp.runWith_simulate, ProbOracleComp.runWith_simulate]
-  congr 1; congr 1; funext q st; exact hstep q st
 
 private theorem eval_clawReductionRunWord_eq {M' Message Tail : Type}
     {encM' : M' ↪ List Bool} {encM : Message ↪ List Bool} {encT : Tail ↪ List Bool}
@@ -643,7 +608,7 @@ private theorem eval_clawReductionRunWord_eq {M' Message Tail : Type}
         simpa [List.map_map, Function.comp_def] using
           List.mem_map_of_injective (f := encProd encM encT) (encProd encM encT).injective
             (l := (acc.map decClaim).map fun c => J c.message c.opening)
-      refine congrArg PMF.pure (Prod.ext (Prod.ext rfl ?_) rfl)
+      refine congrArg PMF.pure (Prod.ext rfl (Prod.ext ?_ rfl))
       rw [apply_ite (List.map decClaim)]
       refine ite_congr (propext ?_) ?_ (fun _ => rfl)
       · simp only [htargetEq, decM.decode_enc, targetScheme_verify,
@@ -1327,47 +1292,33 @@ private theorem runWith_noteForger_rangeBoundedAdversaryWord_eq {State : Type}
           (targetScheme S (encProd (encMsg d) (encTail d)) n)
           (rangeBoundedAdversary (bound n)
             (toActTyped (decMsg d) (decTail d) A n (encParam d))) pk) s₀ := by
-  simp only [Conservation.noteForger, toActTyped, rangeBoundedAdversaryWord, rangeBoundedAdversary]
-  have hinner := runWith_interpret_simulate_congr O
-    (Conservation.noteForgerHandler (actCom (F d) (G d) (encodeState d))
-      (actTag (refundEmbed d)) (targetScheme S (encProd (encMsg d) (encTail d)) n) pk)
-    (fun req : Unit × List Bool => encOption encBits <$> ProbOracleComp.query
-      (requestMapCommitment (Decoder.pair (decMsg d) (decTail d)).decode
-        (Conservation.wordRequestDecoder.decode req.2)))
-    (fun req : Unit × List Bool =>
-      if requestInRange (bound n) (Conservation.wordRequestDecoder.decode req.2) then
-        List.take (replyBound n ((encWordPair (pk, encParam d)).length + req.2.length) + 1) <$>
-          ProbOracleComp.query req
-      else pure (encOption encBits none))
-    (fun req => if requestInRange (bound n) req then ProbOracleComp.query req else pure none)
-    (fun req : Unit × List Bool => encOption encBits <$> ProbOracleComp.query
-      (requestMapCommitment (Decoder.pair (decMsg d) (decTail d)).decode
-        (Conservation.wordRequestDecoder.decode req.2)))
-    (fun req ⟨acc, ext⟩ => by
-      dsimp only
-      conv_rhs => rw [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
-      rw [requestMapCommitment_requestInRange]
-      split_ifs with hrange
-      · simp only [Conservation.noteForgerHandler, runWith_norm, pmf_norm]
-        split_ifs
-        · simp only [runWith_norm, pmf_norm]
-          refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun r hr => ?_
-          have hlen : (encOption encBits (some r.1)).length ≤
-              replyBound n ((encWordPair (pk, encParam d)).length + req.2.length) + 1 := by
-            simp only [encOption, encBits_apply]
-            exact Nat.add_le_add_right (hreply req ext r hr) 1
-          simp only [List.take_of_length_le hlen]
-        · simp only [runWith_norm, pmf_norm]
-          have hlen0 : (encOption encBits (none : Option (List Bool))).length ≤
-              replyBound n ((encWordPair (pk, encParam d)).length + req.2.length) + 1 := by
-            simp [encOption]
-          simp only [List.take_of_length_le hlen0]
-      · simp only [runWith_norm, pmf_norm])
-    (A n (encWordPair (pk, encParam d))) [] s₀
-  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure]
-  exact congrArg (fun p => p.bind fun x =>
-    PMF.pure ((Conservation.findNoteForgery x.1.2).getD
-      ⟨⟨⟨default, default, 0, 0⟩, default⟩, default⟩, x.2)) hinner
+  simp only [Conservation.noteForger, toActTyped, rangeBoundedAdversaryWord, rangeBoundedAdversary,
+    ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure]
+  refine congrArg (PMF.bind · _) ?_
+  rw [ProbOracleComp.runWith_run_interpret, ProbOracleComp.runWith_run_interpret,
+    ProbOracleComp.runWith_simulate, ProbOracleComp.runWith_simulate,
+    ProbOracleComp.runWith_simulate, ProbOracleComp.runWith_simulate]
+  congr 1; congr 1
+  funext req ⟨acc, ext⟩
+  dsimp only
+  conv_rhs => rw [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
+  rw [requestMapCommitment_requestInRange]
+  split_ifs with hrange
+  · simp only [StateT.run, Conservation.noteForgerHandler, runWith_norm, pmf_norm]
+    split_ifs
+    · simp only [runWith_norm, pmf_norm]
+      refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun r hr => ?_
+      have hlen : (encOption encBits (some r.1)).length ≤
+          replyBound n ((encWordPair (pk, encParam d)).length + req.2.length) + 1 := by
+        simp only [encOption, encBits_apply]
+        exact Nat.add_le_add_right (hreply req ext r hr) 1
+      simp only [List.take_of_length_le hlen]
+    · simp only [runWith_norm, pmf_norm]
+      have hlen0 : (encOption encBits (none : Option (List Bool))).length ≤
+          replyBound n ((encWordPair (pk, encParam d)).length + req.2.length) + 1 := by
+        simp [encOption]
+      simp only [List.take_of_length_le hlen0]
+  · simp only [runWith_norm, pmf_norm]
 
 private noncomputable def targetSignLogOracle (S : WordSignatureScheme)
     (d : Param) (sk : List Bool)
