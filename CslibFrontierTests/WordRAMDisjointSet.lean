@@ -239,8 +239,8 @@ example :
   exact ⟨x₀, y, traces, hinit, hmod, hex, htot⟩
 
 -- End-to-end Word-RAM adaptive-client witness with fresh zeroed-memory `initFresh` on
--- `denseClient4` (combining `tarjan_initFresh_client_two_param` and
--- `tarjan_client_linear_of_dense`), plus `worstCase_bound` and `tarjan_amortized` instantiation.
+-- `denseClient4` (combining `allocSpanCode_exec`, `initSetupCode_exec`, and
+-- `tarjan_client_linear_of_dense`), plus `worstCase_bound` instantiation.
 example :
     ∃ x₀ y traces,
       ExecWithin 4 subroutineCode.toStandard.initFresh (initData 0 4) x₀ (5 * 4 + 11) ∧

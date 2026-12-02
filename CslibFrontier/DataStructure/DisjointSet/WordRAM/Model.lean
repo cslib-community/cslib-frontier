@@ -34,8 +34,8 @@ while satisfying `SubroutineBase.potential_supported` automatically.
 
 ## Main definitions
 
-* `Cslib.DataStructure.DisjointSet.WordRAM.Reg`: fixed 17-register layout (`rFrontier`, `rBase`,
-  `rLen`, operation tags/arguments, `rAns`, and loop/link scratch registers).
+* `Cslib.DataStructure.DisjointSet.WordRAM.Reg.rBase`, `Reg.rLen`, `Reg.rFrontier`: persistent base
+  and size registers plus the bump-allocator frontier register in the 17-register layout.
 * `Cslib.DataStructure.DisjointSet.WordRAM.IsForestMem`: structural parent-bounds and strict
   rank-increase invariant on `[base + 1, base + 2 * n + 1)`.
 * `Cslib.DataStructure.DisjointSet.WordRAM.stateOfMem`: canonical `UnionFind.State n` extracted
