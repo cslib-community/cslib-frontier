@@ -12,8 +12,6 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.List.Subperm
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Bounded-Heap DJP Scan Operations, Threshold Computation, and Extraction Primitives
@@ -38,8 +36,8 @@ single bounded-heap contraction phase of `[FredmanTarjan1987]` (§3) / `[PettieR
   `computeThreshProg_spec`: exact zero-traffic realization and threshold bounds.
 * `Cslib.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.realizes_ftScanVertex`,
   `ftScanVertex_spec`: correctness and amortized potential bound for scanning a vertex's CSR edges.
-* `Cslib.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.extractRawProg_spec_n`,
-  `ftExtract_cutStep`, `ftExtract_grow_cutInv`: heap-extraction cut and invariant lemmas.
+* `Cslib.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.ftExtract_cutStep`,
+  `ftExtract_grow_cutInv`: heap-extraction cut and invariant lemmas.
 -/
 
 public section
@@ -338,25 +336,6 @@ private theorem edgePartition_mem_iff_of_closed {n : ℕ} (L : List (WeightedEdg
   | symm _ _ _ ih => exact ih.symm
   | trans _ _ _ _ _ ih1 ih2 => exact ih1.trans ih2
   | rel _ _ hxy => obtain ⟨f, hf, rfl, rfl⟩ := hxy; exact hclosed f hf
-
-
-/-- Congruence for `framed.inv` across an equality `n₁ = n₂` of capacity parameters. -/
-theorem framed_inv_congr {w n₁ n₂ K base : ℕ} (heq : n₁ = n₂)
-    (hn₁ : Fits w n₁) (hn₂ : Fits w n₂) (hK : Fits w K) {s : Memory.State}
-    (h : (framed hn₁ hK base).inv s) : (framed hn₂ hK base).inv s := by
-  subst heq; exact h
-
-/-- Congruence for `framed.abs` across an equality `n₁ = n₂` of capacity parameters. -/
-theorem framed_abs_congr {w n₁ n₂ K base : ℕ} (heq : n₁ = n₂)
-    (hn₁ : Fits w n₁) (hn₂ : Fits w n₂) (hK : Fits w K) (s : Memory.State)
-    (v : Fin n₁) : (framed hn₁ hK base).abs s v =
-      (framed hn₂ hK base).abs s ⟨v.val, heq ▸ v.isLt⟩ := by
-  subst heq; rfl
-
-/-- Congruence for Fibonacci heap potential across an equality `n₁ = n₂` of capacities. -/
-theorem potential_congr {n₁ n₂ base : ℕ} (heq : n₁ = n₂) (s : Memory.State) :
-    potential n₁ ((layout n₁ base).abs s) = potential n₂ ((layout n₂ base).abs s) := by
-  subst heq; rfl
 
 private theorem ftRelaxUpdate_spec {w n m K : ℕ} {ctx : FTCtx} {y eIdx ew touchedLen : ℕ}
     {s : Memory.State} (hcn : ctx.n = n) (hcm : ctx.m = m)
@@ -1257,37 +1236,6 @@ theorem grow_vertexSum_step_le {n mRef : ℕ} {ctx : FTCtx} {t x : Fin n}
   change ∑ v : Fin n, f' v + vertexPot ctx n mRef x m ≤ ∑ v : Fin n, f v
   rw [hsum_x', hsum_x, hfx', hfx, Nat.zero_add]
   omega
-
-
-/-- Transport `extractRawProg_spec` across `ctx.n = n`. -/
-theorem extractRawProg_spec_n {w n K : ℕ} {ctx : FTCtx} {s : Memory.State}
-    (hcn : ctx.n = n) (hwf : Memory.WellFormed w s) (hn : Fits w n) (hK : Fits w K)
-    (hinv : (framed hn hK ctx.fhBase).inv s) :
-    let prog := extractRawProg ctx.n ctx.fhBase
-    let res := (Memory.spec 0).clientResult s prog
-    let s' := (Memory.spec 0).clientState s prog
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s prog) ∧
-    (framed hn hK ctx.fhBase).inv s' ∧
-    s'.frontier = s.frontier ∧
-    Memory.WellFormed w s' ∧
-    Modifies (footprint n ctx.fhBase) s.mem s'.mem ∧
-    (IndexedMinPQ.dom ((framed hn hK ctx.fhBase).abs s)).card = s.mem (ctx.fhBase + 9 * n + 4) ∧
-    (res = none →
-      (framed hn hK ctx.fhBase).abs s = IndexedMinPQ.empty n ∧
-      (framed hn hK ctx.fhBase).abs s' = IndexedMinPQ.empty n) ∧
-    (∀ y k, res = some (y, k) →
-      ∃ hy : y < n, (framed hn hK ctx.fhBase).abs s ⟨y, hy⟩ = some k ∧
-        (∀ z : Fin n, ∀ kz, (framed hn hK ctx.fhBase).abs s z = some kz →
-          k < kz ∨ (k = kz ∧ y ≤ z.val)) ∧
-        (framed hn hK ctx.fhBase).abs s' =
-          Function.update ((framed hn hK ctx.fhBase).abs s) ⟨y, hy⟩ none) ∧
-    memoryCost prog s + potential n ((layout n ctx.fhBase).abs s') ≤
-      92 * (Nat.log 2 (s.mem (ctx.fhBase + 9 * n + 4)) + 1) +
-        potential n ((layout n ctx.fhBase).abs s) := by
-  rcases ctx with ⟨cn, cm, eb, ob, ab, fb, xb, sb, th⟩
-  dsimp only at hcn ⊢; subst hcn
-  exact extractRawProg_spec hwf hn hK hinv
-
 
 /-- Cut-step extension of selected acyclic MSF edges when extracting min edge `eIdx`. -/
 theorem ftExtract_cutStep {w n K : ℕ} {hn : Fits w n} {hK : Fits w K}

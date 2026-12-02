@@ -27,6 +27,7 @@ The positions are named by candidates from a finite type, for example the addres
 
 * `Cslib.RowCompression.Lists.threshold_eq`, `Cslib.RowCompression.Lists.newDefault_eq`,
   `Cslib.RowCompression.Lists.firstRank_eq`: the order statistics from a list.
+* `Cslib.RowCompression.Lists.update`: a list of the compressed row from the retained candidates.
 * `Cslib.RowCompression.Lists.clamp`: the list of a clamped row.
 
 ## References
@@ -96,6 +97,24 @@ theorem newDefault_eq (h : Lists s z w R pt) (hz : 0 ≤ z) (hK : 0 < K) :
 theorem firstRank_eq (h : Lists s z w R pt) (hz : 0 ≤ z) (hK : 0 < K) :
     firstRank s K z w = max z (kthLargest K R fun c => w (pt c) 0) := by
   rw [firstRank, h.max_kthLargest (f := fun v => v 0) hz hK (by simp [defaultEntry])]
+
+/-- Keeping every listed position of size above twice the threshold gives a list of the compressed
+row. -/
+theorem update (h : Lists s z w R pt) (hz : 0 ≤ z) {R' : Finset C} (hR : R' ⊆ R)
+    (hkeep : ∀ c ∈ R, 2 * threshold s n ρ z w < entrySize (w (pt c)) → c ∈ R') :
+    Lists s (newDefault s n K ρ z w) (RowCompression.update s n K ρ z w) R' pt where
+  inj := h.inj.mono hR
+  mem c hc := h.mem c (hR hc)
+  cover y hy := by
+    refine update_eq_default_of_size_le ?_
+    by_cases hl : ∃ c ∈ R, pt c = y
+    · obtain ⟨c, hc, rfl⟩ := hl
+      by_contra hlt
+      exact hy c (hkeep c hc (not_le.1 hlt)) rfl
+    · push Not at hl
+      rw [h.cover y hl, entrySize_defaultEntry hz]
+      linarith [le_threshold (s := s) (n := n) (ρ := ρ) (z := z) (w := w),
+        threshold_nonneg (s := s) (n := n) (ρ := ρ) (z := z) (w := w)]
 
 /-- The list of a clamped row. -/
 theorem clamp {a : State ι} (h : Lists s a.defaultValue a.row R pt) (hz : 0 ≤ a.defaultValue)

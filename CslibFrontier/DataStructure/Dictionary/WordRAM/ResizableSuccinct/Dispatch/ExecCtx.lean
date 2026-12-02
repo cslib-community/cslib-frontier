@@ -955,33 +955,6 @@ noncomputable def inEpochCharge : ℕ :=
 
 /-! ## Section 6: Low-Level Execution and Frame Helpers -/
 
-theorem execBoundedExact_mem_eq_of_ge {B : Basis} {r w L n : ℕ}
-    {c : Code B r} {x y : Data r}
-    (h : ExecBoundedExact w L c x y n) {a : ℕ} (ha : L ≤ a) :
-    y.mem a = x.mem a := by
-  induction h with
-  | @op o x₀ y₀ hb ho =>
-    cases o with
-    | const d v =>
-      dsimp only [Op.eval, Data.put] at ho; split_ifs at ho; injection ho with hy; subst hy; rfl
-    | copy d s => injection ho with hy; subst hy; rfl
-    | alu f d args =>
-      dsimp only [Op.eval] at ho
-      cases h_i : B.interp w f (x₀.regs ∘ args) with
-      | none => simp [h_i] at ho
-      | some v =>
-        simp only [h_i, bind, Option.bind, Data.put] at ho
-        split_ifs at ho; injection ho with hy; subst hy; rfl
-    | load d addr => injection ho with hy; subst hy; rfl
-    | store addr src =>
-      change x₀.regs addr < L at hb
-      injection ho with hy; subst hy
-      exact Function.update_of_ne (by omega : a ≠ x₀.regs addr) _ _
-  | seq _ _ ih₁ ih₂ => exact ih₂.trans ih₁
-  | branch_pos _ _ ih | branch_neg _ _ ih => exact ih
-  | loop_exit _ => rfl
-  | loop_iter _ _ _ ihb ihl => exact ihl.trans ihb
-
 theorem execWitness {r k l : ℕ} {δ α : Type}
     {p : δ → Memory.Prog α} {input : δ ↪ (Fin k → ℕ)} {output : α ↪ (Fin l → ℕ)}
     {safe : ℕ → δ → Memory.State → Prop}
@@ -1014,7 +987,7 @@ theorem execWitness {r k l : ℕ} {δ α : Type}
   have hy_fr : yd.regs rFr ≤ x.frontier := (congrArg Memory.State.frontier hm).le.trans hnoalloc
   have hy_bdd : (⟨yd.regs, yd.mem, x.frontier⟩ : RData r).Bounded w :=
     ⟨hy_ex.bounded hx.1, hx.2.1, fun a ha =>
-      (execBoundedExact_mem_eq_of_ge hy_ex (hy_fr.trans ha)).trans (hx.zero_above ha)⟩
+      (hy_ex.mem_eq_of_ge (hy_fr.trans ha)).trans (hx.zero_above ha)⟩
   have hT : W.factor * (memoryCost (p d) (memoryState rFr x.toData) + 0 + 1) ≤
       factor * (memoryCost (p d) (memoryState rFr x.toData) + 1) :=
     Nat.mul_le_mul_right _ hfac

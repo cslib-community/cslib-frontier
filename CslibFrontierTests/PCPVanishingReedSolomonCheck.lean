@@ -10,6 +10,7 @@ import CslibFrontier.Computability.PCP.BinaryEvaluationDomain
 -- The executable examples unfold `BinaryEvaluationInput.productCheck` and its private helpers.
 import all CslibFrontier.Computability.PCP.BinaryEvaluationRuntime
 import CslibFrontier.Languages.Probabilistic.Oracle.Run
+import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.PCP.VanishingReedSolomonCheck
 import Mathlib.Algebra.Field.Rat
 
@@ -64,6 +65,13 @@ example :
       { modulusTail := [true, true], width := 2, roots := [[true, true]],
         tape := [false, true] }).run
       (fun call => pure (if call.1 then [true, false] else [true])) = pure true := by
+  rfl
+
+-- A rejecting quotient verifier leaves both product channels untouched.
+example :
+    (binaryVanishingRandomCheck false true (fun _ : Unit => [true]) (fun _ => [])
+      (fun _ => 0) (fun _ => 0) (fun _ => pure false) ()).runLog
+      (fun _ => pure [true]) = pure (false, []) := by
   rfl
 
 end CslibFrontierTests.PCPVanishingReedSolomonCheck
