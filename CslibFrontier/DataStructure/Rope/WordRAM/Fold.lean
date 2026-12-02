@@ -190,7 +190,7 @@ def foldrCode {r : ℕ} (s : Step r) : Code .standard (17 + r) :=
     .seq (ram[ rPos ← rOut; rOne ← #1 ]) (foldrLoop s)
 
 private theorem bank_injective {r : ℕ} : (bank : Fin r → Fin (17 + r)).Injective :=
-  fun i j h => by simpa [bank, Fin.ext_iff] using h
+  Fin.natAdd_injective r 17
 
 private theorem own_not_bank {r : ℕ} (k : Fin 17) : ∀ j : Fin r, bank j ≠ own k := fun j h => by
   simp [bank, own, Fin.ext_iff] at h; omega
@@ -213,7 +213,7 @@ private theorem tl_not_bank {r : ℕ} (i : Fin r) : ∀ j : Fin 14, tl j ≠ ban
   simp [tl, bank, Fin.ext_iff] at h; omega
 
 private theorem tl_injective {r : ℕ} : (tl : Fin 14 → Fin (17 + r)).Injective :=
-  fun i j h => by simpa [tl, Fin.ext_iff] using h
+  (Fin.castAdd_injective 17 r).comp (Fin.castAdd_injective 14 3)
 
 /-- One call of the step on the element at `rPos`, with the load charged. -/
 private theorem visit_spec {r w c S len p a : ℕ} {σ : Type*} {g : σ → ℕ → σ}
