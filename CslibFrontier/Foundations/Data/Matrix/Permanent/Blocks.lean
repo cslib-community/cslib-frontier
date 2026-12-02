@@ -88,15 +88,9 @@ theorem permanent_add_of_row_eq (M M₁ M₂ : Matrix m m R) (r : m)
     (h₁ : ∀ i ≠ r, ∀ j, M₁ i j = M i j)
     (h₂ : ∀ i ≠ r, ∀ j, M₂ i j = M i j) :
     M.permanent = M₁.permanent + M₂.permanent := by
-  have hM : M = M.updateRow r (M₁ r + M₂ r) := by
-    ext i j
-    by_cases hir : i = r <;> simp [hir, hr]
-  have hM₁ : M₁ = M.updateRow r (M₁ r) := by
-    ext i j
-    by_cases hir : i = r <;> simp [hir, h₁]
-  have hM₂ : M₂ = M.updateRow r (M₂ r) := by
-    ext i j
-    by_cases hir : i = r <;> simp [hir, h₂]
+  have hM : M = M.updateRow r (M₁ r + M₂ r) := by ext i j; by_cases h : i = r <;> simp [h, hr]
+  have hM₁ : M₁ = M.updateRow r (M₁ r) := by ext i j; by_cases h : i = r <;> simp [h, h₁]
+  have hM₂ : M₂ = M.updateRow r (M₂ r) := by ext i j; by_cases h : i = r <;> simp [h, h₂]
   conv_lhs => rw [hM]
   rw [permanent_updateRow_add, ← hM₁, ← hM₂]
 
@@ -124,18 +118,9 @@ of the permanents of the diagonal blocks. -/
       sum_subset (M := R) (subset_univ ((sumCongrHom m n).range : Set (Perm (m ⊕ n))).toFinset) ?_
   · simp_rw [Finset.sum_mul_sum, ← sum_product', univ_product_univ]
     refine sum_nbij (fun σ => σ.fst.sumCongr σ.snd) (fun σ _ => Set.mem_toFinset.mpr ⟨σ, rfl⟩)
-      (fun σ₁ _ σ₂ _ h => by
-        have h2 := DFunLike.congr_fun h
-        ext x
-        · simpa using h2 (.inl x)
-        · simpa using h2 (.inr x))
-      (fun σ hσ =>
-        let ⟨σ₁₂, hσ₁₂⟩ := Set.mem_toFinset.1 (mem_coe.1 hσ)
-        ⟨σ₁₂, mem_univ _, hσ₁₂⟩)
-      fun ⟨σ₁, σ₂⟩ _ => by
-        rw [Fintype.prod_sum_type]
-        simp only [Equiv.sumCongr_apply, Sum.map_inr, Sum.map_inl, fromBlocks_apply₁₁,
-          fromBlocks_apply₂₂]
+      (fun _ _ _ _ h => sumCongrHom_injective h)
+      (fun σ hσ => let ⟨σ₁₂, hσ₁₂⟩ := Set.mem_toFinset.1 (mem_coe.1 hσ); ⟨σ₁₂, mem_univ _, hσ₁₂⟩)
+      fun ⟨σ₁, σ₂⟩ _ => by simp [Fintype.prod_sum_type]
   · rintro σ - hσn
     have h1 : ¬∀ x, ∃ y, Sum.inl y = σ (Sum.inl x) := by
       rw [Set.mem_toFinset] at hσn

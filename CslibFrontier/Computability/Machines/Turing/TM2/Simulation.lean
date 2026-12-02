@@ -54,8 +54,8 @@ variable {K : Type} [Fintype K] {Γ : K → Type} {Λ σ : Type}
 
 private theorem cfg_parts : ComputableInPolyTime
     (fun cfg : Cfg Γ Λ σ => (cfg.l, cfg.var, cfg.stk)) encCfg
-    (encPair (encFinite (Option Λ))
-      (encPair (encFinite σ) (encDPi (fun k => encList (encFinite (Γ k)))))) :=
+    (encProd (encFinite (Option Λ))
+      (encProd (encFinite σ) (encDPi (fun k => encList (encFinite (Γ k)))))) :=
   of_eq fun _ => rfl
 
 /-- Reading the source label is efficient. -/

@@ -45,21 +45,17 @@ arithmetic overflow obligations remain part of the original admissible source hi
     (s.mem (d 1 + d 0 + d 2) ≠ 0 → s.mem (d 1 + 6 * d 0 + d 2) ≠ 0 →
       cutSafe w ![d 0, d 1, d 2, s.mem (d 1 + d 0 + d 2) - 1] s)
 
-private theorem realizes_cascadeStep_history : Realizes .exact
+/-- The same original cascading-cut source step, without an added source-history hypothesis.
+Its intrinsic admissibility premise supplies fitting values for the mark/count writes. -/
+theorem realizes_cascadeStep : Realizes .exact
     (fun d : Fin 3 → ℕ => DataStructure.link (E := Memory.spec 0)
       ((layout (d 0) (d 1)).methods 0) (cascadeStep (d 2)))
-    (.refl _) (WordEncoding.encode (α := Option ℕ))
-    (fun w d s => cascadeStepSafe w d s ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s
-        (DataStructure.link (E := Memory.spec 0) ((layout (d 0) (d 1)).methods 0)
-          (cascadeStep (d 2)))))
-    (fun _ _ => 0) := by
-  realize [realizes_cut]
+    (.refl _) (WordEncoding.encode (α := Option ℕ)) cascadeStepSafe (fun _ _ => 0) := by
+  realize [realizes_cut] with hv
   all_goals try first
-    | exact h.1.1.of_le (by have := h.1.2.1; omega)
-    | exact h.1.2.2 (by assumption) (by assumption)
+    | exact h.1.of_le (by have := h.2.1; omega)
+    | exact h.2.2 (by assumption) (by assumption)
     | omega
-  have hv := h.2
   clear h
   simp only [DataStructure.link, cascadeStep, rd, wr, PFunctor.FreeM.liftM_bind,
     Record.Layout.lift_read, Record.Layout.lift_write, Record.lift_ite, layout] at hv
@@ -67,14 +63,6 @@ private theorem realizes_cascadeStep_history : Realizes .exact
     StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn,
     Memory.read, Memory.write, Memory.step_read, Memory.step_write,
     Memory.valid, ite_true, ite_false]
-
-/-- The same original cascading-cut source step, without an added source-history hypothesis.
-Its intrinsic admissibility premise supplies fitting values for the mark/count writes. -/
-theorem realizes_cascadeStep : Realizes .exact
-    (fun d : Fin 3 → ℕ => DataStructure.link (E := Memory.spec 0)
-      ((layout (d 0) (d 1)).methods 0) (cascadeStep (d 2)))
-    (.refl _) (WordEncoding.encode (α := Option ℕ)) cascadeStepSafe (fun _ _ => 0) :=
-  realizes_cascadeStep_history.consequence_valid (fun _ _ _ _ _ hv h => ⟨h, hv⟩)
 
 /-- The existing forest supplies the actual cut domain whenever the body reaches its cut
 branch. No additional numeric parent or subtraction hypothesis is assumed. -/

@@ -94,8 +94,8 @@ variable {encP : π ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List
 
 /-- The argument of `f` in a round is linear in the input of that round. -/
 private lemma length_zipFoldArg_le (p : π) (a : α) (r : List β) (acc : List γ) :
-    (encPair encP (encPair encA (encOption encB)) (p, a, r.head?)).length + 1 ≤
-      8 * ((encPair (encPair encP (encPair (encList encB) (encList encC))) encA
+    (encProd encP (encProd encA (encOption encB)) (p, a, r.head?)).length + 1 ≤
+      8 * ((encProd (encProd encP (encProd (encList encB) (encList encC))) encA
         ((p, r, acc), a)).length + 1) := by
   have hhead := length_encOption_head?_le (encB := encB) r
   enc_len at *
@@ -104,16 +104,16 @@ private lemma length_zipFoldArg_le (p : π) (a : α) (r : List β) (acc : List �
 results so far and the element, up to the constants of `f`, and in the time of `f` beyond that. -/
 private lemma zipFoldStep_inO [Inhabited β] {T : π × α × Option β → ℕ}
     (hf : ComputableInO (fun q : π × α × Option β => f q.1 q.2.1 q.2.2)
-      (encPair encP (encPair encA (encOption encB))) (encOption encC) T
-      fun q => (encPair encP (encPair encA (encOption encB)) q).length) :
+      (encProd encP (encProd encA (encOption encB))) (encOption encC) T
+      fun q => (encProd encP (encProd encA (encOption encB)) q).length) :
     ∃ K, ComputableInO (fun q : (π × List β × List γ) × α => zipFoldStep f q.1.1 q.1.2 q.2)
-      (encPair (encPair encP (encPair (encList encB) (encList encC))) encA)
-      (encPair (encList encB) (encList encC))
-      (fun q => K * ((encPair (encPair encP (encPair (encList encB) (encList encC))) encA q).length
+      (encProd (encProd encP (encProd (encList encB) (encList encC))) encA)
+      (encProd (encList encB) (encList encC))
+      (fun q => K * ((encProd (encProd encP (encProd (encList encB) (encList encC))) encA q).length
         + 1) + T (q.1.1, q.2, q.1.2.1.head?))
-      fun q => K * ((encPair (encPair encP (encPair (encList encB) (encList encC))) encA q).length
+      fun q => K * ((encProd (encProd encP (encProd (encList encB) (encList encC))) encA q).length
         + 1) := by
-  let encIn := encPair (encPair encP (encPair (encList encB) (encList encC))) encA
+  let encIn := encProd (encProd encP (encProd (encList encB) (encList encC))) encA
   have hhead : ComputableInO
       (fun q : (π × List β × List γ) × α => q.1.2.1.head?) encIn (encOption encB) _ _ :=
     (head? (encB := encB)).comp' (by fun_prop)
@@ -131,7 +131,7 @@ private lemma zipFoldStep_inO [Inhabited β] {T : π × α × Option β → ℕ}
       (encC := encC) p a r acc
     generalize hX : (encIn ((p, r, acc), a)).length = X at htriple ⊢
     have hlen : (encList encB r).length ≤ X := by
-      rw [← hX]; dsimp only [encIn]; simp only [length_encPair]; omega
+      rw [← hX]; dsimp only [encIn]; simp only [length_encProd]; omega
     have hscale : (2 * (encB default).length + 8) * ((encList encB r).length + 1) ≤ d * (X + 1) :=
       Nat.mul_le_mul (by omega) (by omega)
     nlinarith
@@ -139,9 +139,9 @@ private lemma zipFoldStep_inO [Inhabited β] {T : π × α × Option β → ℕ}
 /-- The state after `i` rounds is bounded by the input and the results so far. -/
 private lemma length_foldl_zipFoldStep_le (q : π × List α × List β) (i B : ℕ)
     (hout : (encList encC (Turing.MultiTapeTM.zipFold f q.1 (q.2.1.take i) q.2.2)).length ≤ B) :
-    (encPair (encList encB) (encList encC) ((q.2.1.take i).foldl (zipFoldStep f q.1)
+    (encProd (encList encB) (encList encC) ((q.2.1.take i).foldl (zipFoldStep f q.1)
       (q.2.2, []))).length ≤
-      2 * ((encPair encP (encPair (encList encA) (encList encB)) q).length + 1) + B := by
+      2 * ((encProd encP (encProd (encList encA) (encList encB)) q).length + 1) + B := by
   obtain ⟨p, l, r⟩ := q
   have h₂ := SizedListEncoding.length_drop_le (encA := encB) (encL := encList encB) r
     (l.take i).length
@@ -151,9 +151,9 @@ private lemma length_foldl_zipFoldStep_le (q : π × List α × List β) (i B : 
 /-- The input of round `i` is bounded by the input and the results so far. -/
 private lemma length_zipFoldRound_le (q : π × List α × List β) (i B : ℕ) (hi : i < q.2.1.length)
     (hout : (encList encC (Turing.MultiTapeTM.zipFold f q.1 (q.2.1.take i) q.2.2)).length ≤ B) :
-    (encPair (encPair encP (encPair (encList encB) (encList encC))) encA
+    (encProd (encProd encP (encProd (encList encB) (encList encC))) encA
       ((q.1, (q.2.1.take i).foldl (zipFoldStep f q.1) (q.2.2, [])), q.2.1[i])).length + 1 ≤
-      8 * ((encPair encP (encPair (encList encA) (encList encB)) q).length + 1) + 2 * B := by
+      8 * ((encProd encP (encProd (encList encA) (encList encB)) q).length + 1) + 2 * B := by
   have h₁ := length_foldl_zipFoldStep_le (encP := encP) (encA := encA) (encB := encB) q i B hout
   have h₂ := length_le_encList_of_mem encA (List.getElem_mem hi)
   obtain ⟨p, l, r⟩ := q
@@ -164,48 +164,48 @@ linear in the input, walking along two lists takes time the length of the first 
 length of the input, and linear space. -/
 theorem zipFold [Inhabited β]
     (hf : ComputableInO (fun q : π × α × Option β => f q.1 q.2.1 q.2.2)
-      (encPair encP (encPair encA (encOption encB))) (encOption encC)
-      (fun q => (encPair encP (encPair encA (encOption encB)) q).length)
-      fun q => (encPair encP (encPair encA (encOption encB)) q).length)
+      (encProd encP (encProd encA (encOption encB))) (encOption encC)
+      (fun q => (encProd encP (encProd encA (encOption encB)) q).length)
+      fun q => (encProd encP (encProd encA (encOption encB)) q).length)
     (k : ℕ) (hout : ∀ (q : π × List α × List β) (i : ℕ),
       (encList encC (Turing.MultiTapeTM.zipFold f q.1 (q.2.1.take i) q.2.2)).length ≤
-        k * ((encPair encP (encPair (encList encA) (encList encB)) q).length + 1)) :
+        k * ((encProd encP (encProd (encList encA) (encList encB)) q).length + 1)) :
     ComputableInO (fun q : π × List α × List β => Turing.MultiTapeTM.zipFold f q.1 q.2.1 q.2.2)
-      (encPair encP (encPair (encList encA) (encList encB))) (encList encC)
+      (encProd encP (encProd (encList encA) (encList encB))) (encList encC)
       (fun q => (q.2.1.length + 1) *
-        ((encPair encP (encPair (encList encA) (encList encB)) q).length + 1))
-      fun q => (encPair encP (encPair (encList encA) (encList encB)) q).length := by
+        ((encProd encP (encProd (encList encA) (encList encB)) q).length + 1))
+      fun q => (encProd encP (encProd (encList encA) (encList encB)) q).length := by
   obtain ⟨K, hstep⟩ := zipFoldStep_inO hf
   replace hstep := hstep.mono_le (T' := fun q => (K + 8) *
-      ((encPair (encPair encP (encPair (encList encB) (encList encC))) encA q).length + 1))
+      ((encProd (encProd encP (encProd (encList encB) (encList encC))) encA q).length + 1))
     (S' := fun q => (K + 8) *
-      ((encPair (encPair encP (encPair (encList encB) (encList encC))) encA q).length + 1))
+      ((encProd (encProd encP (encProd (encList encB) (encList encC))) encA q).length + 1))
     (fun ⟨⟨p, r, acc⟩, a⟩ => by
       have := length_zipFoldArg_le (encP := encP) (encA := encA) (encB := encB) (encC := encC)
         p a r acc
       dsimp only at this ⊢
       rw [Nat.add_mul]
       omega) fun q => Nat.mul_le_mul_right _ (by omega)
-  have hq := snd encP (encPair (encList encA) (encList encB))
+  have hq := snd encP (encProd (encList encA) (encList encB))
   have hst (q : π × List α × List β) (i : ℕ) :=
     length_foldl_zipFoldStep_le (encP := encP) (encA := encA) (encB := encB) q i _ (hout q i)
   have hround (q : π × List α × List β) (i : ℕ) (hi : i < q.2.1.length) :
-      (K + 8) * ((encPair (encPair encP (encPair (encList encB) (encList encC))) encA)
+      (K + 8) * ((encProd (encProd encP (encProd (encList encB) (encList encC))) encA)
         ((q.1, (q.2.1.take i).foldl (zipFoldStep f q.1) (q.2.2, [])), q.2.1[i])).length.succ ≤
       (K + 8) * ((8 + 2 * k) *
-        ((encPair encP (encPair (encList encA) (encList encB)) q).length + 1)) := by
+        ((encProd encP (encProd (encList encA) (encList encB)) q).length + 1)) := by
     refine Nat.mul_le_mul_left _ ((length_zipFoldRound_le q i _ hi (hout q i)).trans ?_)
     rw [Nat.add_mul, Nat.mul_assoc]
   have hfold := foldlWith (encL := encList encA)
-    (encB := encPair (encList encB) (encList encC)) (list := fun q : π × List α × List β => q.2.1)
-    (fst encP (encPair (encList encA) (encList encB))) hq.fst'
+    (encB := encProd (encList encB) (encList encC)) (list := fun q : π × List α × List β => q.2.1)
+    (fst encP (encProd (encList encA) (encList encB))) hq.fst'
     (hq.snd'.prod (const [])) hstep
     (R := fun q => (K + 8) * ((8 + 2 * k) *
-      ((encPair encP (encPair (encList encA) (encList encB)) q).length + 1)))
+      ((encProd encP (encProd (encList encA) (encList encB)) q).length + 1)))
     (Q := fun q => (K + 8) * ((8 + 2 * k) *
-      ((encPair encP (encPair (encList encA) (encList encB)) q).length + 1)))
-    (B := fun q => 2 * ((encPair encP (encPair (encList encA) (encList encB)) q).length + 1) +
-      k * ((encPair encP (encPair (encList encA) (encList encB)) q).length + 1))
+      ((encProd encP (encProd (encList encA) (encList encB)) q).length + 1)))
+    (B := fun q => 2 * ((encProd encP (encProd (encList encA) (encList encB)) q).length + 1) +
+      k * ((encProd encP (encProd (encList encA) (encList encB)) q).length + 1))
     hround hround (fun q i _ => hst q i)
   obtain ⟨C, hC⟩ : ∃ C, C = (K + 8) * (8 + 2 * k) + (2 + k) + 2 := ⟨_, rfl⟩
   refine (((snd (encList encB) (encList encC)).comp_linear hfold).mono (C + 8) (fun q => ?_)
@@ -213,9 +213,9 @@ theorem zipFold [Inhabited β]
   on_goal 3 => simp [foldl_zipFoldStep]
   all_goals
     have hparts : (encP q.1).length + (encList encA q.2.1).length ≤
-        (encPair encP (encPair (encList encA) (encList encB)) q).length := by
+        (encProd encP (encProd (encList encA) (encList encB)) q).length := by
       enc_len
-    generalize (encPair encP (encPair (encList encA) (encList encB)) q).length = X at *
+    generalize (encProd encP (encProd (encList encA) (encList encB)) q).length = X at *
     have hsplit : C * (X + 1) =
         (K + 8) * ((8 + 2 * k) * (X + 1)) + (2 * (X + 1) + k * (X + 1)) + 2 * (X + 1) := by
       rw [hC]; ring
@@ -238,32 +238,32 @@ variable {encP : π ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List
 takes space linear in the input and in a bound `B` on the results collected along the way. -/
 theorem zipFold [Inhabited β]
     (hf : ComputableInSpace (fun q : π × α × Option β => f q.1 q.2.1 q.2.2)
-      (encPair encP (encPair encA (encOption encB))) (encOption encC)
-      fun q => (encPair encP (encPair encA (encOption encB)) q).length)
+      (encProd encP (encProd encA (encOption encB))) (encOption encC)
+      fun q => (encProd encP (encProd encA (encOption encB)) q).length)
     {B : π × List α × List β → ℕ} (hout : ∀ (q : π × List α × List β) (i : ℕ),
       (encList encC (Turing.MultiTapeTM.zipFold f q.1 (q.2.1.take i) q.2.2)).length ≤ B q) :
     ∃ K, ComputableInSpace
       (fun q : π × List α × List β => Turing.MultiTapeTM.zipFold f q.1 q.2.1 q.2.2)
-      (encPair encP (encPair (encList encA) (encList encB))) (encList encC)
-      fun q => K * ((encPair encP (encPair (encList encA) (encList encB)) q).length + B q + 1) := by
+      (encProd encP (encProd (encList encA) (encList encB))) (encList encC)
+      fun q => K * ((encProd encP (encProd (encList encA) (encList encB)) q).length + B q + 1) := by
   obtain ⟨T, hf⟩ := hf.exists_inO
   obtain ⟨K, hstep⟩ := ComputableInO.zipFoldStep_inO hf
-  have hq := snd encP (encPair (encList encA) (encList encB))
+  have hq := snd encP (encProd (encList encA) (encList encB))
   have hfold := foldlWith (encL := encList encA)
-    (encB := encPair (encList encB) (encList encC)) (list := fun q : π × List α × List β => q.2.1)
-    (fst encP (encPair (encList encA) (encList encB))) (fst' hq)
+    (encB := encProd (encList encB) (encList encC)) (list := fun q : π × List α × List β => q.2.1)
+    (fst encP (encProd (encList encA) (encList encB))) (fst' hq)
     ((snd' hq).prod (const [])) (of_inO hstep)
-    (Q := fun q => K * (8 * ((encPair encP (encPair (encList encA) (encList encB)) q).length + 1)
+    (Q := fun q => K * (8 * ((encProd encP (encProd (encList encA) (encList encB)) q).length + 1)
       + 2 * B q))
-    (B := fun q => 2 * ((encPair encP (encPair (encList encA) (encList encB)) q).length + 1) + B q)
+    (B := fun q => 2 * ((encProd encP (encProd (encList encA) (encList encB)) q).length + 1) + B q)
     (fun q i hi => Nat.mul_le_mul_left K (ComputableInO.length_zipFoldRound_le q i _ hi (hout q i)))
     (fun q i _ => ComputableInO.length_foldl_zipFoldStep_le (encA := encA) (encB := encB)
       q i _ (hout q i))
   refine ⟨K * 8 + 16, ((snd' hfold).mono_le fun q => ?_).of_enc_eq fun q => ?_⟩
   · have hparts : (encP q.1).length + (encList encA q.2.1).length ≤
-        (encPair encP (encPair (encList encA) (encList encB)) q).length := by
+        (encProd encP (encProd (encList encA) (encList encB)) q).length := by
       enc_len
-    generalize (encPair encP (encPair (encList encA) (encList encB)) q).length = X at *
+    generalize (encProd encP (encProd (encList encA) (encList encB)) q).length = X at *
     generalize B q = Y at *
     nlinarith
   · simp [foldl_zipFoldStep]

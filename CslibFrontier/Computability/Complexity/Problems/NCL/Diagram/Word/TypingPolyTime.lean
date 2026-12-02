@@ -90,15 +90,12 @@ private theorem typeRun_eq_fold (w : Word) (cs : List Color) :
 private theorem computableInPolyTime_typeStep :
     ComputableInPolyTime (fun p : Option (List Color) × Slice => typeStep p.1 p.2)
       (encProd (encOption (encList encColor)) encSlice) (encOption (encList encColor)) := by
-  have hbody := Slice.computableInPolyTime_typeRun.comp
-    (show ComputableInPolyTime (fun p : (Option (List Color) × Slice) × List Color => (p.1.2, p.2))
-      (encProd (encProd (encOption (encList encColor)) encSlice) (encList encColor))
-      (encProd encSlice (encList encColor)) by fun_prop)
   have he (p : Option (List Color) × Slice) :
       p.1.elim none (fun cs => p.2.typeRun cs) = typeStep p.1 p.2 := by cases p.1 <;> rfl
   simpa only [he] using ComputableInPolyTime.optionElimWithInput
+    (value := Prod.fst) (fallback := fun _ => none)
     (body := fun (p : Option (List Color) × Slice) (cs : List Color) => p.2.typeRun cs)
-    (ComputableInPolyTime.fst _ _) (ComputableInPolyTime.const (none : Option (List Color))) hbody
+    (by fun_prop) (by fun_prop) (by fun_prop)
 
 private theorem typeRun_length_le (sl : Slice) (cs out : List Color)
     (h : sl.typeRun cs = some out) : out.length ≤ cs.length + sl.cost := by
@@ -143,35 +140,29 @@ private theorem typeStep_growth (state : Option (List Color)) (sl : Slice) :
       have hl := typeRun_length_le sl cs out h
       simp only [encTypes, encOption_some, List.length_cons, length_encColors]; omega
 
-private theorem computableInPolyTime_typeFold :
-    ComputableInPolyTime (fun w : Word => w.foldl typeStep (some [])) encWord encTypes := by
+/-- Type-check a complete word from the empty color stack in polynomial time. -/
+@[local fun_prop]
+private theorem Word.computableInPolyTime_typeRun_empty :
+    ComputableInPolyTime (fun w : Word => w.typeRun []) encWord (encOption (encList encColor)) := by
   let _ : ListEncoding encSlice encWord := by unfold encWord; infer_instance
   let _ : SizedListEncoding encSlice encWord := by unfold encWord; infer_instance
-  have hs := computableInPolyTime_typeStep.comp
-    (show ComputableInPolyTime (fun p : (Bool × Option (List Color)) × Slice => (p.1.2, p.2))
-      (encProd (encProd encBool encTypes) encSlice) (encProd encTypes encSlice) by fun_prop)
-  exact ComputableInPolyTime.foldlWith_of_bounded_growth
-    (step := fun (_ : Bool) state sl => typeStep state sl)
-    (ComputableInPolyTime.const false) ComputableInPolyTime.id'
-    (ComputableInPolyTime.const (some [])) hs
+  have := computableInPolyTime_typeStep
+  simpa only [id_eq, ← typeRun_eq_fold] using ComputableInPolyTime.foldlWith_of_bounded_growth
+    (encA := encSlice) (encP := encBool) (par := fun _ => false) (list := id)
+    (init := fun _ => some []) (step := fun (_ : Bool) state sl => typeStep state sl)
+    (by fun_prop) (by fun_prop) (by fun_prop)
+    (computableInPolyTime_typeStep.comp
+      (g := fun p : (Bool × Option (List Color)) × Slice => (p.1.2, p.2)) (by fun_prop))
     (growth := fun w => 3 * (encWord w).length)
     (PolyBounded.of_polynomiallyBounded (fun w => (encWord w).length) (by fun_prop))
     (fun w state sl hsl => (typeStep_growth state sl).trans (Nat.add_le_add_left
       (Nat.mul_le_mul_left 3 ((List.le_sum_of_mem (List.mem_map.mpr ⟨sl, hsl, rfl⟩)).trans
         (Word.cost_le_length_encWord w))) _))
 
-/-- Type-check a complete word from the empty color stack in polynomial time. -/
-@[fun_prop]
-private theorem Word.computableInPolyTime_typeRun_empty :
-    ComputableInPolyTime (fun w : Word => w.typeRun []) encWord (encOption (encList encColor)) := by
-  simpa only [← typeRun_eq_fold] using computableInPolyTime_typeFold
-
 /-- Recognize well-typed closed diagram words in polynomial time. -/
 @[fun_prop]
 theorem Word.computableInPolyTime_wellTyped :
     ComputableInPolyTime (fun w : Word => decide (w.WellTyped [] [])) encWord encBool := by
-  have := Word.computableInPolyTime_typeRun_empty
-  unfold Word.WellTyped
-  fun_prop
+  fun_prop [Word.WellTyped]
 
 end Cslib.Complexity.NCL

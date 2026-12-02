@@ -64,7 +64,8 @@ abbrev Storage (k : ℕ) (State : Type) := FiniteConfig k Bool State Empty
 /-- Read the ordered transition occurrences from a fixed finite local view. -/
 def localActions (machine : MultiTapeCTM k Bool State)
     (view : State × Option Bool × (Fin k → Option Bool)) : List (Turing.Action k Bool State) :=
-  (machine.tr view.1 view.2.1 view.2.2 Empty.elim).map Action.emptyOracleEquiv
+  let (state, symbol, work) := view
+  machine.localActions state symbol work
 
 /-- One occurrence, or a forced zero after halting; failure is distinct from rejection. -/
 def indexStep (machine : MultiTapeCTM k Bool State) (finite : Storage k State) (index : ℕ) :
@@ -93,7 +94,8 @@ theorem localActions_eq_actions (machine : MultiTapeCTM k Bool State)
     (h : finite.tapes.Represents cfg) {state : State} (hs : finite.tapes.state = some state) :
     localActions machine (state, finite.tapes.inputSymbol, finite.tapes.workTapeSymbols) =
       machine.actions cfg := by
-  simp [MultiTapeCTM.actions, ← h.state, hs, ← h.inputSymbol, ← h.workTapeSymbols, localActions]
+  simp only [MultiTapeCTM.actions, MultiTapeCTM.localActions, ← h.state, hs, ← h.inputSymbol,
+    ← h.workTapeSymbols, localActions]
 
 /-- Finite-storage replay computes exactly the previously proved certificate decoder's output. -/
 theorem output_eq_decodeCertificate (machine : MultiTapeCTM k Bool State)
@@ -109,13 +111,12 @@ theorem output_eq_decodeCertificate (machine : MultiTapeCTM k Bool State)
     cases hs : finite.tapes.state with
     | none =>
       have hhalt : cfg.Halted := h.state.symm.trans hs
-      simp only [output, bind, indexStep, hs]
       by_cases hz : index = 0
       · subst index
-        rw [ite_eq_left rfl, Option.bind_some, ih h,
-          machine.decodeCertificate_of_halted hhalt]
-        simp [machine.decodeCertificate_of_halted hhalt, List.replicate_succ]
-      · simp [hz, machine.decodeCertificate_of_halted hhalt, List.replicate_succ]
+        simp [output, bind, indexStep, hs, ih h, machine.decodeCertificate_of_halted hhalt,
+          List.replicate_succ]
+      · simp [output, bind, indexStep, hs, hz, machine.decodeCertificate_of_halted hhalt,
+          List.replicate_succ]
     | some state =>
       have ha := localActions_eq_actions machine h hs
       simp only [output, indexStep, ha, decodeCertificate, ← h.state, hs, step?]
@@ -131,9 +132,9 @@ indices. Its fixed finite dispatch table is charged by the existing finite-domai
 theorem computableInPolyTime_indexStep [Finite State]
     (machine : MultiTapeCTM k Bool State) :
     ComputableInPolyTime (fun p : Storage k State × ℕ => indexStep machine p.1 p.2)
-      (encPair encFiniteConfig encUnary) (encOption encFiniteConfig) := by
+      (encProd encFiniteConfig encUnary) (encOption encFiniteConfig) := by
   classical
-  let encIn := encPair (encFiniteConfig (k := k) (State := State) (Oracle := Empty)) encUnary
+  let encIn := encProd (encFiniteConfig (k := k) (State := State) (Oracle := Empty)) encUnary
   have hcfg : ComputableInPolyTime (fun p : Storage k State × ℕ => p.1)
       encIn encFiniteConfig := .fst _ _
   have hindex : ComputableInPolyTime (fun p : Storage k State × ℕ => p.2)
@@ -155,8 +156,8 @@ theorem computableInPolyTime_indexStep [Finite State]
   | some state =>
     have hview : ComputableInPolyTime (fun p : Storage k State × ℕ =>
         (state, p.1.tapes.inputSymbol, p.1.tapes.workTapeSymbols)) encIn
-        (encPair (encFinite State)
-          (encPair (encFinEnum (Option Bool)) (encFinEnum (Fin k → Option Bool)))) := by fun_prop
+        (encProd (encFinite State)
+          (encProd (encFinEnum (Option Bool)) (encFinEnum (Fin k → Option Bool)))) := by fun_prop
     have hactions : ComputableInPolyTime (fun p : Storage k State × ℕ =>
         localActions machine (state, p.1.tapes.inputSymbol, p.1.tapes.workTapeSymbols))
         encIn (encList (encFinite (Turing.Action k Bool State))) :=
@@ -179,13 +180,11 @@ theorem indexStep_spaceBound (machine : MultiTapeCTM k Bool State)
   unfold indexStep at hnext
   cases hs : finite.tapes.state with
   | none =>
-    simp only [hs] at hnext
-    split_ifs at hnext with hz
-    obtain rfl := Option.some.inj hnext
-    exact h.mono le_rfl (Nat.le_succ _) le_rfl
+    simp only [hs, Option.ite_none_right_eq_some, Option.some.injEq] at hnext
+    exact hnext.2 ▸ h.mono le_rfl (Nat.le_succ _) le_rfl
   | some state =>
-    simp only [hs] at hnext
-    obtain ⟨action, _, rfl⟩ := Option.map_eq_some_iff.mp hnext
+    simp only [hs, Option.map_eq_some_iff] at hnext
+    obtain ⟨action, _, rfl⟩ := hnext
     exact h.step action Empty.elim Empty.elim
 
 /-- The checker stores unconsumed bits and either a live finite replay or a permanent failure. -/
@@ -194,7 +193,7 @@ abbrev Runtime (k : ℕ) (State : Type) := List Bool × Option (Storage k State)
 /-- The checker runtime encoded as its framed unconsumed certificate bits followed by the replay
 option: the empty word for a permanent failure, `true` then `encFiniteConfig` for live storage. -/
 noncomputable abbrev encRuntime [Finite State] : Runtime k State ↪ List Bool :=
-  encPair encBits (encOption encFiniteConfig)
+  encProd encBits (encOption encFiniteConfig)
 
 /-- Consume one fixed-width block and replay its occurrence index. The saturation cap is fixed;
 for a full block it equals ordinary binary decoding. -/
@@ -228,11 +227,11 @@ output and remaining certificate; there is no assumed simulation or counting cer
 @[fun_prop]
 theorem computableInPolyTime_runBinary [Finite State]
     (machine : MultiTapeCTM k Bool State) (width : ℕ) :
-    ComputableInPolyTime (runBinary machine width) (encPair encBits encBits) encRuntime := by
+    ComputableInPolyTime (runBinary machine width) (encProd encBits encBits) encRuntime := by
   obtain ⟨c, hstorage⟩ := length_encFiniteConfig_le (k := k) (State := State) (Oracle := Empty)
   have hcount : ComputableInPolyTime (fun p : List Bool × List Bool => p.2.length / width)
-      (encPair encBits encBits) encUnary := by fun_prop
-  have hinit : ComputableInPolyTime (initial machine) (encPair encBits encBits)
+      (encProd encBits encBits) encUnary := by fun_prop
+  have hinit : ComputableInPolyTime (initial machine) (encProd encBits encBits)
       encRuntime := by unfold initial; fun_prop
   apply (ComputableInPolyTime.iterate_spec hcount hinit
     (computableInPolyTime_binaryStep machine width)
@@ -241,27 +240,26 @@ theorem computableInPolyTime_runBinary [Finite State]
     (fun p => ⟨le_rfl, fun finite hf => by
       obtain rfl := Option.some.inj hf
       exact FiniteConfig.spaceBound_init machine.initial p.1 0⟩) ?_
-    (size := fun p => (2 * c + 2) * ((encPair encBits encBits p).length + 1))
-    ((PolyBounded.const _).mul (PolyBounded.self.add (PolyBounded.const 1))) ?_).1
-  · intro p i r _ hr
-    refine ⟨?_, ?_⟩
-    · simpa only [binaryStep, List.length_drop] using (Nat.sub_le r.1.length width).trans hr.1
-    · intro next hnext
-      obtain ⟨finite, hfinite, hstep⟩ := Option.bind_eq_some_iff.mp hnext
-      exact indexStep_spaceBound machine (hr.2 finite hfinite) hstep
-  · intro p i r hi hr
+    (size := fun p => (2 * c + 2) * ((encProd encBits encBits p).length + 1))
+    ((PolyBounded.const _).mul (PolyBounded.self.add (PolyBounded.const 1))) ?_).left
+  · intro p i r _ ⟨hlen, hbound⟩
+    refine ⟨?_, fun next hnext => ?_⟩
+    · simpa only [binaryStep, List.length_drop] using (Nat.sub_le r.1.length width).trans hlen
+    · obtain ⟨finite, hfinite, hstep⟩ := Option.bind_eq_some_iff.mp hnext
+      exact indexStep_spaceBound machine (hbound finite hfinite) hstep
+  · intro p i r hi ⟨hlen, hbound⟩
     have hi' := hi.trans (Nat.div_le_self _ _)
-    have hinput := length_le_encPair_left encBits encBits p
-    have hword := length_le_encPair_right encBits encBits p
+    have hinput := length_le_encProd_left encBits encBits p
+    have hword := length_le_encProd_right encBits encBits p
     simp only [encBits_apply] at hinput hword
     cases hs : r.2 with
     | none =>
-      simp only [length_encPair, encBits_apply, hs, encOption_none, List.length_nil]
-      nlinarith [hr.1]
+      simp only [length_encProd, encBits_apply, hs, encOption_none, List.length_nil]
+      nlinarith
     | some finite =>
-      have hfinite := hstorage p.1.length i 0 finite (hr.2 finite hs)
-      simp only [length_encPair, encBits_apply, hs, encOption_some, List.length_cons]
-      nlinarith [hr.1]
+      have hfinite := hstorage p.1.length i 0 finite (hbound finite hs)
+      simp only [length_encProd, encBits_apply, hs, encOption_some, List.length_cons]
+      nlinarith
 
 /-- Read the final output only after an actual simulated halt. -/
 @[fun_prop]
@@ -304,13 +302,8 @@ theorem finishRuntime_iterate_binaryStep (machine : MultiTapeCTM k Bool State)
     have hvalue : BitString.boundedBinaryValue (2 ^ width) (word.take width) =
         BitString.binaryValue (word.take width) := by
       rw [BitString.boundedBinaryValue_eq, Nat.min_eq_right]
-      exact (by simpa only [htake] using
-        (BitString.binaryValue_lt_two_pow (word.take width)).le)
-    rw [Function.iterate_succ_apply]
-    change finishRuntime ((binaryStep machine width)^[count]
-      (word.drop width, current.bind fun finite =>
-        indexStep machine finite (BitString.boundedBinaryValue (2 ^ width) (word.take width)))) = _
-    rw [ih hdrop]
+      simpa only [htake] using (BitString.binaryValue_lt_two_pow (word.take width)).le
+    rw [Function.iterate_succ_apply, binaryStep, ih hdrop]
     simp only [binaryIndices, hrows, List.map_cons, hvalue, output, bind, Option.bind_assoc]
 
 /-- The compiled loop returns exactly the output of the canonical native decoder. The positive
@@ -321,10 +314,8 @@ theorem finishRuntime_runBinary (machine : MultiTapeCTM k Bool State)
     finishRuntime (runBinary machine width (input, word)) =
       (machine.decodeCertificate (Cfg.init machine.initial input)
         (binaryIndices count width word)).map (fun r => r.2.output) := by
-  have hclock : word.length / width = count := by
-    rw [hlen, Nat.mul_div_cancel _ hwidth]
-  rw [runBinary, hclock, initial, finishRuntime_iterate_binaryStep machine hlen,
-    Option.bind_some]
+  rw [runBinary, show word.length / width = count by rw [hlen, Nat.mul_div_cancel _ hwidth],
+    initial, finishRuntime_iterate_binaryStep machine hlen, Option.bind_some]
   exact output_eq_decodeCertificate machine (FiniteCfg.represents_init _ _) _
 
 @[fun_prop]
@@ -347,16 +338,14 @@ theorem checkBinary_eq_certificateAccepts (machine : MultiTapeCTM k Bool State)
     checkBinary machine width verdict (input, word) =
       machine.certificateAccepts (fun out => (out == [true]) == verdict)
         (Cfg.init machine.initial input) (binaryIndices count width word) := by
-  rw [checkBinary, finishRuntime_runBinary machine hwidth input hlen]
-  unfold certificateAccepts
-  cases machine.decodeCertificate (Cfg.init machine.initial input)
-    (binaryIndices count width word) <;> rfl
+  rw [checkBinary, finishRuntime_runBinary machine hwidth input hlen, certificateAccepts,
+    Option.any_map]
 
 /-- Both the accepting and rejecting binary verifiers are polynomial-time on every input pair. -/
 @[fun_prop]
 theorem computableInPolyTime_checkBinary [Finite State]
     (machine : MultiTapeCTM k Bool State) (width : ℕ) (verdict : Bool) :
-    ComputableInPolyTime (checkBinary machine width verdict) (encPair encBits encBits) encBool := by
+    ComputableInPolyTime (checkBinary machine width verdict) (encProd encBits encBits) encBool := by
   unfold checkBinary
   option_match_to_elim
   fun_prop

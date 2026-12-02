@@ -13,15 +13,21 @@ public import Mathlib.Tactic.FunProp
 /-!
 # Preparing goals for certificate composition
 
-The efficiency tactics `polytime`, `ppt`, `logspace` and `space` share this preparation before
-proof search: unfold only the program names supplied by the caller, inline literal `let`s in the
-goal and local encoding `let`s, and expose the `fun_prop` certificates stored in local structures
-and conjunctions. Program values and resource invariants stay explicit; preparation does not add
-a computation rule or change a bound.
+The efficiency tactics `polytime`, `ppt`, `logspace`, `space` and `degree` share this preparation
+before proof search: unfold only the program names supplied by the caller, inline literal `let`s in
+the goal and local encoding `let`s, and expose the `fun_prop` certificates stored in local
+structures and conjunctions. Program values and resource invariants stay explicit; preparation does
+not add a computation rule or change a bound.
+
+`canUnfoldWithoutPrimitiveEncodings` provides the shared unfolding predicate for `space` and
+`degree`, keeping primitive encodings `⟨fun a => …, _⟩ : α ↪ List Bool` folded during `fun_prop`
+search.
 
 ## Main definitions
 
 * `Cslib.Tactic.prepareCertificateGoal`: prepare a certificate goal and its local facts.
+* `Cslib.Tactic.canUnfoldWithoutPrimitiveEncodings`: unfolding predicate that keeps primitive
+  encodings (and optional extra constants) folded.
 -/
 
 public section
@@ -103,10 +109,32 @@ private meta def exposeFieldCertificates : TacticM Unit := withMainContext do
         goal := next
   replaceMainGoal [goal]
 
+open Lean Meta in
+/-- Whether `e`, under binders, `let`s and metadata, is an embedding `⟨_, _⟩ : α ↪ List Bool`. -/
+private meta partial def isEncodingBody (e : Expr) : Bool :=
+  match e.consumeMData with
+  | .lam _ _ b _ | .letE _ _ _ b _ => isEncodingBody b
+  | e => e.isAppOfArity ``Function.Embedding.mk 4 &&
+      (e.getArg! 1).isAppOfArity ``List 1 && (e.getArg! 1).appArg!.isConstOf ``Bool
+
+open Lean Meta in
+/-- The usual unfolding predicate, except that primitive encodings (and any constants in
+`extraBlocked`) stay folded during certificate search. -/
+meta def canUnfoldWithoutPrimitiveEncodings (extraBlocked : Array Name := #[])
+    (cfg : Meta.Config) (info : ConstantInfo) : CoreM Bool := do
+  if extraBlocked.contains info.name then return false
+  if let .defnInfo d := info then
+    if isEncodingBody d.value then return false
+  match cfg.canUnfoldPredicateConfig with
+  | .default => Meta.canUnfoldDefault cfg info
+  | .atMatcher => Meta.canUnfoldAtMatcher cfg info
+
 open Lean Meta Elab Tactic in
-/-- Prepare a certificate goal: unfold the hinted definitions, inline literal `let`s in the goal,
-unfold local encoding `let`s, and expose certificates stored in fields of local structures.
-Inlining does not unfold named programs or change their certificate lookup. -/
+/-- Prepare a certificate goal: unfold the hinted definitions in order (as `unfold` does, so an
+outer definition precedes any inner one it exposes and a name not occurring at its turn fails),
+inline literal `let`s in the goal, unfold local encoding `let`s, and expose certificates stored in
+fields of local structures. Inlining does not unfold named programs or change their certificate
+lookup. -/
 meta def prepareCertificateGoal (hints : Array Ident) : TacticM Unit := do
   unless hints.isEmpty do
     evalTactic (← `(tactic| unfold $hints*))
