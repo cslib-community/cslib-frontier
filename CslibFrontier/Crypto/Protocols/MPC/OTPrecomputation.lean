@@ -716,7 +716,7 @@ theorem eval_output_cotPrecompProtocol (k : ℕ) (R : Type) [AddCommGroup R] [Fi
   rfl
 
 /-- Static coalition simulator for `cotPrecompProtocol k R`. -/
-noncomputable def cotPrecompSim (k : ℕ) (R : Type) [AddCommGroup R] [Fintype R]
+noncomputable def cotPrecompSim (k : ℕ) (R : Type) [AddCommGroup R]
     (I : Finset (Fin 2)) :
     CoalitionSimulator (cotPrecompSchedule k R)
       (COTInput k R) (fun _ => Unit) (fun _ => Fin k → R) I :=
