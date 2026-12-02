@@ -36,7 +36,7 @@ Values are in ohms, siemens, volts and amperes.
 * **The direct check** (`hnScaled_checkPaired`): `N_I` in parallel with a copy with every
   conductance and the transconductance doubled. The check accepts the generated multipliers, so
   the port currents stay paired, and `Y = Y_I + Y_2I` (`hnScaled_admittance`).
-
+-/
 
 set_option linter.privateModule false
 
@@ -47,7 +47,7 @@ open Cslib.Electrical.TwoPortTests
 namespace CslibFrontierTests.PortWiring
 
 /-- Node or branch names `n0, n1, …`, for netlists written directly. -/
-def names (k : ℕ) : List (List Char) := (List.range k).map fun j => 'n' :: Nat.toDigits 10 j
+def names (k : ℕ) : List (List Char) := (List.range k).map fun j => "n".toList ++ Nat.toDigits 10 j
 
 /-- The input of a netlist without inputs. -/
 private theorem inputs_zero {k : ℕ} (hk : k = 0) (a b : Fin k → ℝ) : a = b := by
