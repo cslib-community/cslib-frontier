@@ -345,10 +345,7 @@ private theorem unlinkLinks_spec {w nodeBase : ℕ} {s : Memory.State}
     refine .read_bind (by omega) (.read_bind (by omega) ?_)
     rw [hx9, hx10]
     framed_triple
-    all_goals first
-      | exact .inl ⟨‹_›, rfl⟩
-      | exact .inr ⟨‹_›, rfl⟩
-      | refine ⟨rfl, Prod.ext ?_ (by omega), fun _ => ?_, fun _ => ?_⟩
+    all_goals refine ⟨rfl, Prod.ext ?_ (by omega), fun _ => ?_, fun _ => ?_⟩
     all_goals first
       | exact (hP_lt ‹_›).2
       | exact hP0 (by omega)
