@@ -46,6 +46,73 @@ class FakeMounts:
         shutil.copytree(source, target, symlinks=True, dirs_exist_ok=True)
 
 
+def populate(packages: Path) -> None:
+    """What the Actions cache restore of `main`'s entry unpacks."""
+    (packages / "mathlib/.lake").mkdir(parents=True)
+    (packages / "mathlib/Mathlib.olean").write_text("from main")
+    (packages / "mathlib/script").write_text("#!/bin/sh\n")
+    (packages / "mathlib/script").chmod(0o755)
+    (packages / "mathlib/link").symlink_to("Mathlib.olean")
+
+
+class DigestTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name) / "packages"
+        populate(self.root)
+        self.digest = cache_volume.digest(self.root)
+
+    def test_equal_trees_have_equal_digests_whatever_their_times(self):
+        other = self.root.parent / "other"
+        populate(other)
+        os.utime(other / "mathlib/Mathlib.olean", (1, 1))
+        self.assertEqual(cache_volume.digest(other), self.digest)
+        self.assertRegex(self.digest, "^[0-9a-f]{64}$")
+
+    def test_any_change_of_content_names_links_or_executability_changes_the_digest(self):
+        olean = self.root / "mathlib/Mathlib.olean"
+        changes = {
+            "same size and time": lambda: (olean.write_text("from mine"),
+                                           os.utime(olean, ns=self.times)),
+            "added file": lambda: (self.root / "mathlib/added").write_text(""),
+            "added directory": lambda: (self.root / "mathlib/.lake/build").mkdir(),
+            "deleted file": olean.unlink,
+            "renamed file": lambda: olean.rename(olean.with_name("Other.olean")),
+            "executable": lambda: olean.chmod(0o755),
+            "link target": lambda: ((self.root / "mathlib/link").unlink(),
+                                    (self.root / "mathlib/link").symlink_to("script")),
+            "file for link": lambda: ((self.root / "mathlib/link").unlink(),
+                                      (self.root / "mathlib/link").write_text("from main")),
+        }
+        for name, change in changes.items():
+            with self.subTest(name):
+                shutil.rmtree(self.root)
+                populate(self.root)
+                status = olean.stat()
+                self.times = (status.st_atime_ns, status.st_mtime_ns)
+                change()
+                self.assertNotEqual(cache_volume.digest(self.root), self.digest)
+
+    def test_the_fallback_without_sha256sum_gives_the_same_digest(self):
+        with mock.patch.object(cache_volume.subprocess, "run", side_effect=FileNotFoundError):
+            self.assertEqual(cache_volume.digest(self.root), self.digest)
+
+    def test_record_writes_the_digest_for_main_to_save(self):
+        destination = self.root.parent / "packages-digest/sha256"
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(cache_volume.record(self.root, destination), 0)
+        self.assertEqual(destination.read_text(), self.digest + "\n")
+        self.assertEqual(cache_volume.trusted(destination), self.digest)
+
+    def test_only_a_sha256_is_a_trusted_digest(self):
+        record = self.root.parent / "sha256"
+        self.assertIsNone(cache_volume.trusted(record))
+        for text in ("", "abc", "g" * 64, "a" * 63, "a" * 64 + " x"):
+            record.write_text(text)
+            self.assertIsNone(cache_volume.trusted(record), text)
+
+
 class CacheVolumeTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -56,10 +123,13 @@ class CacheVolumeTests(unittest.TestCase):
         self.outputs = self.root / "outputs"
         self.base = self.volume / cache_volume.NAMESPACE
         self.entry = self.base / KEY
-        self.marker = self.base / (KEY + ".complete")
+        # `main` recorded the digest of the entry it saved; a merge group restores that record.
+        populate(self.root / "main")
+        self.record = self.root / "packages-digest/sha256"
+        with contextlib.redirect_stdout(io.StringIO()):
+            cache_volume.record(self.root / "main", self.record)
         self.environment = {"NSC_CACHE_PATH": str(self.volume), "PACKAGES_KEY": KEY,
-                            "GITHUB_OUTPUT": str(self.outputs), "GITHUB_RUN_ID": "7",
-                            "GITHUB_SHA": "cafe"}
+                            "GITHUB_OUTPUT": str(self.outputs)}
         self.jobs = 0
         self.new_job()
 
@@ -73,62 +143,65 @@ class CacheVolumeTests(unittest.TestCase):
         self.mounts = mounts or FakeMounts()
         with mock.patch.dict(os.environ, {**self.environment, **overrides}, clear=True), \
                 contextlib.redirect_stdout(io.StringIO()) as printed:
-            status = getattr(cache_volume, command)(self.target, self.mounts)
+            status = getattr(cache_volume, command)(self.target, self.mounts, self.record)
         self.assertEqual(status, 0)
         self.printed = printed.getvalue()
         return dict(line.split("=", 1) for line in self.outputs.read_text().splitlines())
 
-    def fill(self, restored="true"):
-        """A job that finds no sealed copy: attach, the Actions cache restore, seal."""
+    def fill(self, restored="true", mounts=None):
+        """A job that finds no usable copy: attach, the Actions cache restore, seal."""
         self.assertEqual(self.run_command("attach"), {"attached": "true", "hit": "false"})
+        self.assertEqual(self.mounts.calls, ["bind"])
         if restored == "true":
-            (self.target / "mathlib").mkdir()
-            (self.target / "mathlib/Mathlib.olean").write_text("from main")
-        return self.run_command("seal", RESTORED=restored)
+            populate(self.target)
+        return self.run_command("seal", mounts, RESTORED=restored)
 
-    def test_fill_seals_what_the_actions_cache_restored_and_the_next_job_hits(self):
+    def assert_packages_from_main(self):
+        self.assertEqual(cache_volume.digest(self.target), self.record.read_text().strip())
+
+    def test_fill_keeps_what_the_actions_cache_restored_and_the_next_job_hits(self):
         self.assertEqual(self.fill(), {"sealed": "true"})
         self.assertEqual(self.mounts.calls, ["unmount", "overlay"])
-        self.assertEqual((self.target / "mathlib/Mathlib.olean").read_text(), "from main")
-        self.assertEqual(self.marker.read_text().split()[1:], ["run", "7", "at", "cafe"])
+        self.assert_packages_from_main()
         self.new_job()
         self.assertEqual(self.run_command("attach"), {"attached": "true", "hit": "true"})
         self.assertEqual(self.mounts.calls, ["overlay"])
-        self.assertEqual((self.target / "mathlib/Mathlib.olean").read_text(), "from main")
+        self.assert_packages_from_main()
 
     def test_what_a_job_writes_after_the_seal_is_not_on_the_volume(self):
         """The filling job and a later hit both build with `.lake/packages` detached from the
         volume's copy, so their changes do not reach the next job."""
         self.fill()
-        before = cache_volume.listing(self.entry)
         for _ in range(2):
             (self.target / "mathlib/Mathlib.olean").write_text("compiled by a merge group")
             (self.target / "added").write_text("x")
             self.new_job()
             self.assertEqual(self.run_command("attach"), {"attached": "true", "hit": "true"})
-            self.assertEqual((self.target / "mathlib/Mathlib.olean").read_text(), "from main")
-            self.assertFalse((self.target / "added").exists())
-            self.assertEqual(cache_volume.listing(self.entry), before)
+            self.assert_packages_from_main()
 
-    def test_a_copy_that_no_longer_matches_its_seal_is_refilled(self):
+    def test_a_copy_changed_on_the_volume_is_refilled_from_the_actions_cache(self):
+        """Whatever a job did to the volume directly, a later job uses the copy only when its
+        contents have the digest that `main` recorded."""
         self.fill()
-        for change in ("add", "resize", "delete"):
-            with self.subTest(change):
-                if change == "add":
-                    (self.entry / "added").write_text("x")
-                elif change == "resize":
-                    (self.entry / "mathlib/Mathlib.olean").write_text("changed on the volume")
-                else:
-                    (self.entry / "mathlib/Mathlib.olean").unlink()
+        olean = self.entry / "mathlib/Mathlib.olean"
+        status = olean.stat()
+        changes = {
+            "content with the same size and time":
+                lambda: (olean.write_text("from mine"),
+                         os.utime(olean, ns=(status.st_atime_ns, status.st_mtime_ns))),
+            "added file": lambda: (self.entry / "mathlib/added").write_text("x"),
+            "deleted file": olean.unlink,
+            "replaced by a link": lambda: (shutil.rmtree(self.entry),
+                                           self.entry.symlink_to(self.root / "main")),
+        }
+        for name, change in changes.items():
+            with self.subTest(name):
+                change()
                 self.new_job()
-                self.assertEqual(self.run_command("attach"), {"attached": "true", "hit": "false"})
-                self.assertIn("::warning title=Cache volume discarded::", self.printed)
-                self.assertEqual(self.mounts.calls, ["bind"])
-                self.assertEqual(list(self.entry.iterdir()), [])
-                self.assertFalse(self.marker.exists())
-                self.target.unlink()
-                self.new_job()
-                self.fill()
+                self.assertEqual(self.fill(), {"sealed": "true"})
+                self.assertFalse(self.entry.is_symlink())
+                self.assert_packages_from_main()
+        self.assertIn("mathlib", os.listdir(self.root / "main"))
 
     def test_packages_that_the_actions_cache_did_not_supply_are_not_kept(self):
         for restored in ("false", ""):
@@ -139,16 +212,19 @@ class CacheVolumeTests(unittest.TestCase):
                                  {"sealed": "false"})
                 self.assertEqual(self.mounts.calls, ["unmount"])
                 self.assertFalse(self.entry.exists())
-                self.assertFalse(self.marker.exists())
                 self.assertEqual(list(self.target.iterdir()), [])
                 self.new_job()
 
-    def test_an_unsealed_copy_is_emptied(self):
+    def test_restored_packages_with_another_digest_are_used_locally_and_not_kept(self):
+        """`main` saved the packages entry again after recording the digest."""
         self.run_command("attach")
-        (self.target / "partial").write_text("x")
-        self.new_job()
-        self.assertEqual(self.run_command("attach"), {"attached": "true", "hit": "false"})
-        self.assertEqual(list(self.target.iterdir()), [])
+        populate(self.target)
+        (self.target / "mathlib/Mathlib.olean").write_text("from a later main")
+        self.assertEqual(self.run_command("seal", RESTORED="true"), {"sealed": "false"})
+        self.assertEqual(self.mounts.calls, ["unmount", "copy"])
+        self.assertIn("::warning title=Packages digest mismatch::", self.printed)
+        self.assertEqual((self.target / "mathlib/Mathlib.olean").read_text(), "from a later main")
+        self.assertFalse(self.entry.exists())
 
     def test_other_keys_are_deleted(self):
         self.fill()
@@ -158,7 +234,7 @@ class CacheVolumeTests(unittest.TestCase):
                          {"attached": "true", "hit": "false"})
         self.assertEqual([path.name for path in self.base.iterdir()], [other])
 
-    def test_no_volume_bad_key_or_existing_packages_change_nothing(self):
+    def test_no_volume_digest_or_key_or_existing_packages_change_nothing(self):
         missing = {"attached": "false", "hit": "false"}
         self.assertEqual(self.run_command("attach", NSC_CACHE_PATH=""), missing)
         self.assertEqual(self.run_command("attach", NSC_CACHE_PATH=str(self.volume / "none")),
@@ -167,6 +243,15 @@ class CacheVolumeTests(unittest.TestCase):
             self.assertEqual(self.run_command("attach", PACKAGES_KEY=key), missing)
         (self.target / "mathlib").mkdir(parents=True)
         self.assertEqual(self.run_command("attach"), missing)
+        self.new_job()
+        digest = self.record.read_text()
+        for text in (None, "", "not a digest"):
+            self.record.unlink()
+            if text is not None:
+                self.record.write_text(text)
+            self.assertEqual(self.run_command("attach"), missing)
+            self.assertIn("no packages digest from `main`", self.printed)
+            self.record.write_text(digest)
         self.assertEqual(self.mounts.calls, [])
         self.assertFalse(self.base.exists())
         self.assertEqual(self.run_command("seal", NSC_CACHE_PATH=""), {"sealed": "false"})
@@ -177,7 +262,7 @@ class CacheVolumeTests(unittest.TestCase):
         for step in ("overlay", "bind"):
             with self.subTest(step):
                 if step == "bind":
-                    self.marker.unlink()
+                    shutil.rmtree(self.entry)
                 self.new_job()
                 self.assertEqual(self.run_command("attach", FakeMounts(fail={step})),
                                  {"attached": "false", "hit": "false"})
@@ -185,23 +270,13 @@ class CacheVolumeTests(unittest.TestCase):
                 self.assertEqual(list(self.target.iterdir()), [])
 
     def test_a_failed_overlay_on_seal_copies_the_restored_packages(self):
-        self.run_command("attach")
-        (self.target / "mathlib").mkdir()
-        self.assertEqual(self.run_command("seal", FakeMounts(fail={"overlay"}), RESTORED="true"),
-                         {"sealed": "true"})
+        self.assertEqual(self.fill(mounts=FakeMounts(fail={"overlay"})), {"sealed": "false"})
         self.assertEqual(self.mounts.calls, ["unmount", "overlay", "copy"])
-        self.assertTrue((self.target / "mathlib").is_dir())
-        self.assertTrue(self.marker.is_file())
+        self.assert_packages_from_main()
 
-    def test_a_copy_that_cannot_be_unmounted_is_not_sealed(self):
-        self.run_command("attach")
-        (self.target / "mathlib").mkdir()
-        self.assertEqual(self.run_command("seal", FakeMounts(fail={"unmount"}), RESTORED="true"),
-                         {"sealed": "false"})
+    def test_a_copy_that_cannot_be_unmounted_is_reported(self):
+        self.assertEqual(self.fill(mounts=FakeMounts(fail={"unmount"})), {"sealed": "false"})
         self.assertIn("::warning title=Cache volume not sealed::", self.printed)
-        self.assertFalse(self.marker.exists())
-        self.new_job()
-        self.assertEqual(self.run_command("attach"), {"attached": "true", "hit": "false"})
 
 
 if __name__ == "__main__":

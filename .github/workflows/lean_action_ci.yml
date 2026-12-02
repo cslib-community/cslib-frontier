@@ -227,13 +227,25 @@ jobs:
       # entries (scripts/cache/README.md): `.lake/packages`, saved once per toolchain and manifest,
       # and `.lake/build`, saved by every push to `main`.
       # With the repository variable NAMESPACE_CACHE_VOLUME set to `merge-group`, a merge group on
-      # a runner with a cache volume reads `.lake/packages` from a sealed copy there instead of
-      # downloading it (#10370, scripts/ci/cache_volume.py). The copy is the read-only lower layer
-      # of an overlay, so what the job writes to `.lake/packages` ends with the job. The volume
-      # may be missing, empty or for other pins; the Actions cache restore below then unpacks
-      # onto it, and the seal step closes it before any step runs repository code that could
-      # write there. Only an exact Actions cache hit is sealed, so the copy is an entry that
-      # `main` saved, never packages that a merge group cloned or compiled itself (#9983).
+      # a runner with a cache volume reads `.lake/packages` from a copy there instead of
+      # downloading it (#10370, scripts/ci/cache_volume.py). Merge groups can write to the volume,
+      # so a job uses the copy only when its contents have the SHA-256 that a push to `main`
+      # recorded for the Actions cache entry and saved as the `packages-digest-…` entry, which a
+      # merge group can read and cannot replace. The copy is the read-only lower layer of an
+      # overlay, so what the job writes to `.lake/packages` ends with the job. Without a matching
+      # copy, the Actions cache restore below unpacks onto the volume, and the seal step closes
+      # the copy before any step runs repository code.
+      - name: Restore the packages digest recorded on main
+        id: packages-digest
+        if: >-
+          vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
+          (github.event_name == 'push' && github.ref == 'refs/heads/main' ||
+           github.event_name == 'merge_group' && vars.NAMESPACE_CACHE_VOLUME == 'merge-group')
+        continue-on-error: true
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ./.lake/packages-digest
+          key: packages-digest-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
       - name: Attach .lake/packages from the runner's cache volume
         id: packages-volume
         if: >-
@@ -263,6 +275,23 @@ jobs:
           PACKAGES_KEY: lake-packages-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
           RESTORED: ${{ steps.packages-cache.outputs.cache-hit }}
         run: python3 -B scripts/ci/cache_volume.py seal
+      # A push to `main` that restored the exact packages entry records the SHA-256 of what it
+      # unpacked, once for each toolchain and manifest, before any step can change the packages.
+      - name: Record the packages digest
+        id: record-packages-digest
+        if: >-
+          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          steps.packages-cache.outputs.cache-hit == 'true' &&
+          steps.packages-digest.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: python3 -B scripts/ci/cache_volume.py digest
+      - name: Save the packages digest to the Actions cache
+        if: steps.record-packages-digest.outcome == 'success'
+        continue-on-error: true
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ./.lake/packages-digest
+          key: ${{ steps.packages-digest.outputs.cache-primary-key }}
       # A build handoff replaces `.lake/build`, so with the repository variable SPLIT_LAKE_RESTORE
       # set to `pr` (pull requests) or `all` (pull requests and merge groups), a job that has a
       # handoff tries it first and restores the build snapshot only after a miss (#9913). Pushes

@@ -6,38 +6,45 @@ with the contents some earlier job left there, or with an empty volume: the prov
 promise either, and commits a job's writes only when the job succeeds
 (scripts/cache/README.md).
 
-    cache_volume.py attach   before `.lake/packages` is restored from the Actions cache
-    cache_volume.py seal     right after that restore, when `attach` reported no hit
+    cache_volume.py digest   on `main`, right after an exact Actions cache restore of the packages
+    cache_volume.py attach   in a merge group, before that restore
+    cache_volume.py seal     in a merge group, right after it, when `attach` reported no hit
 
-The volume's copy is `<volume>/cslib-frontier/lake-packages/<PACKAGES_KEY>`, and no step that
-runs repository code can write to it through `.lake/packages`:
+Merge-group jobs can write to the volume, so nothing on it is trusted by itself. `digest` writes
+a SHA-256 over the contents of `.lake/packages` to `.lake/packages-digest/sha256`, which `main`
+saves as an Actions cache entry; a merge group can read that entry and cannot replace it. The
+volume's copy is `<volume>/cslib-frontier/lake-packages/<PACKAGES_KEY>`:
 
-- `attach` finds a sealed copy whose file listing still matches the seal, and mounts it as the
-  read-only lower layer of an overlay on `.lake/packages`. Whatever the job writes there goes to
-  a tmpfs that ends with the job. Outputs: `attached=true`, `hit=true`.
+- `attach` computes the copy's digest. If it equals the one from `main`, the copy becomes the
+  read-only lower layer of an overlay on `.lake/packages`, and whatever the job writes there goes
+  to a tmpfs that ends with the job. Outputs: `attached=true`, `hit=true`.
 - Otherwise `attach` empties the copy and bind-mounts it, so that the Actions cache restore, the
-  only step that runs before `seal`, unpacks straight onto the volume (`hit=false`). `seal` then
-  unmounts it. If RESTORED is `true` (the Actions cache had the exact entry, which only `main`
-  saves), it records the listing, marks the copy complete and mounts it as on a hit; otherwise it
-  deletes the copy and the job continues with a local `.lake/packages`, as without a volume.
+  only step that runs before `seal`, unpacks straight onto the volume (`hit=false`). `seal`
+  unmounts it. If RESTORED is `true` and the copy now has `main`'s digest, `seal` mounts it as
+  on a hit. If the digest differs, the job keeps the packages as a local copy; in every other
+  case it continues with an empty local `.lake/packages`, as without a volume. The volume's copy
+  is deleted in both.
 
 Directories of other keys are deleted first, so the volume holds one set of packages. Without a
-volume, with an unusable key or when `.lake/packages` already has contents, `attach` reports
-`attached=false` and changes nothing. Both commands always exit 0.
+volume, without a digest from `main`, with an unusable key or when `.lake/packages` already has
+contents, `attach` reports `attached=false` and changes nothing. `attach` and `seal` always
+exit 0.
 """
 import hashlib
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 from pathlib import Path
 
 NAMESPACE = "cslib-frontier/lake-packages"
 TARGET = Path(".lake/packages")
+DIGEST = Path(".lake/packages-digest/sha256")
 SCRATCH = Path("/mnt/lake-packages-scratch")
-MARKER_SUFFIX = ".complete"
 KEY = re.compile(r"lake-packages-[A-Za-z0-9._-]+")
+SHA256 = re.compile(r"[0-9a-f]{64}")
 
 
 def output(**values) -> None:
@@ -48,8 +55,62 @@ def output(**values) -> None:
             stream.write(lines)
 
 
+def file_digests(root: Path, files: list[str]) -> list[bytes]:
+    """One `sha256sum` line for each of `files`, relative to `root`, in any order."""
+    if not files:
+        return []
+    names = b"".join(os.fsencode(name) + b"\0" for name in files)
+    try:
+        # Sixteen processes hash the 8.3 GB of packages in seconds; one Python process does not.
+        hashed = subprocess.run(
+            ["xargs", "-0", "-n", "256", "-P", str(os.cpu_count() or 1), "sha256sum", "-z", "--"],
+            input=names, cwd=root, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        return hashed.stdout.split(b"\0")[:-1]
+    except (OSError, subprocess.CalledProcessError):
+        lines = []
+        for name in files:
+            with open(root / name, "rb") as stream:
+                content = hashlib.file_digest(stream, "sha256").hexdigest()
+            lines.append(f"{content}  ".encode() + os.fsencode(name))
+        return lines
+
+
+def digest(root: Path) -> str:
+    """A SHA-256 over every path under `root`: file contents and whether a file is executable,
+    link targets and directory names. Modification times and ownership are left out."""
+    lines, files, pending = [], [], [""]
+    while pending:
+        directory = pending.pop()
+        with os.scandir(root / directory) as entries:
+            for entry in entries:
+                name = os.path.join(directory, entry.name)
+                mode = entry.stat(follow_symlinks=False).st_mode
+                if stat.S_ISLNK(mode):
+                    lines.append(os.fsencode(f"link {name}\0{os.readlink(root / name)}"))
+                elif stat.S_ISDIR(mode):
+                    lines.append(os.fsencode(f"directory {name}"))
+                    pending.append(name)
+                elif stat.S_ISREG(mode):
+                    files.append(name)
+                    if mode & 0o111:
+                        lines.append(os.fsencode(f"executable {name}"))
+                else:
+                    lines.append(os.fsencode(f"other {name}"))
+    lines += file_digests(root, files)
+    return hashlib.sha256(b"\n".join(sorted(lines))).hexdigest()
+
+
+def trusted(path: Path):
+    """The digest that `main` recorded, or None."""
+    try:
+        text = path.read_text().strip()
+    except OSError:
+        return None
+    return text if SHA256.fullmatch(text) else None
+
+
 def locate():
-    """The copy and its marker for PACKAGES_KEY, or a reason why the volume is not usable."""
+    """The volume's copy for PACKAGES_KEY, or a reason why the volume is not usable."""
     volume = os.environ.get("NSC_CACHE_PATH", "")
     key = os.environ.get("PACKAGES_KEY", "")
     if not volume:
@@ -58,24 +119,7 @@ def locate():
         return None, f"{volume} is not a writable directory"
     if not KEY.fullmatch(key):
         return None, f"PACKAGES_KEY is not a packages key: {key!r}"
-    base = Path(volume) / NAMESPACE
-    return (base / key, base / (key + MARKER_SUFFIX)), None
-
-
-def listing(root: Path) -> str:
-    """A digest of every path under `root` with its kind, size, modification time and link."""
-    digest = hashlib.sha256()
-    pending = [root]
-    while pending:
-        with os.scandir(pending.pop()) as entries:
-            for entry in sorted(entries, key=lambda entry: entry.name):
-                status = entry.stat(follow_symlinks=False)
-                link = os.readlink(entry.path) if entry.is_symlink() else ""
-                digest.update(f"{os.path.relpath(entry.path, root)}\0{status.st_mode}\0"
-                              f"{status.st_size}\0{status.st_mtime_ns}\0{link}\n".encode())
-                if entry.is_dir(follow_symlinks=False):
-                    pending.append(Path(entry.path))
-    return digest.hexdigest()
+    return Path(volume) / NAMESPACE / key, None
 
 
 def sudo(*command) -> None:
@@ -115,14 +159,25 @@ def remove(path: Path) -> None:
         path.unlink(missing_ok=True)
 
 
-def attach(target: Path = TARGET, mounts=None) -> int:
+def record(source: Path = TARGET, destination: Path = DIGEST) -> int:
+    """`digest`: write the digest of `source` for `main` to save."""
+    value = digest(source)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(value + "\n")
+    print(f"{source}: sha256 {value}")
+    return 0
+
+
+def attach(target: Path = TARGET, mounts=None, record_file: Path = DIGEST) -> int:
     mounts = mounts or Mounts()
-    located, problem = locate()
-    if located is None:
+    entry, problem = locate()
+    expected = trusted(record_file)
+    if entry is not None and expected is None:
+        problem = f"there is no packages digest from `main` at {record_file}"
+    if problem:
         print(f"Not using a cache volume: {problem}.")
         output(attached=False, hit=False)
         return 0
-    entry, marker = located
     try:
         if target.is_symlink() or (target.exists() and any(target.iterdir())):
             print(f"Not using the cache volume: {target} already has contents.")
@@ -130,20 +185,18 @@ def attach(target: Path = TARGET, mounts=None) -> int:
             return 0
         entry.parent.mkdir(parents=True, exist_ok=True)
         for other in entry.parent.iterdir():
-            if other not in (entry, marker):
+            if other != entry:
                 print(f"Deleting {other.name} from the cache volume.")
                 remove(other)
-        sealed = marker.read_text().split() if marker.is_file() and entry.is_dir() else []
-        hit = len(sealed) > 1 and sealed[0] == listing(entry)
-        if marker.exists() and not hit:
-            print(f"::warning title=Cache volume discarded::{entry.name} no longer matches its "
-                  "seal; restoring from the Actions cache.")
+        found = digest(entry) if entry.is_dir() and not entry.is_symlink() else None
+        hit = found == expected
+        if entry.is_dir() and any(entry.iterdir()) and not hit:
+            print(f"::warning title=Cache volume discarded::{entry.name} has sha256 {found}, "
+                  f"not {expected} from `main`; restoring from the Actions cache.")
         target.mkdir(parents=True, exist_ok=True)
         if hit:
             mounts.overlay(entry, target)
         else:
-            # An unsealed copy is what a failed or canceled fill left behind.
-            marker.unlink(missing_ok=True)
             remove(entry)
             entry.mkdir()
             mounts.bind(entry, target)
@@ -151,52 +204,54 @@ def attach(target: Path = TARGET, mounts=None) -> int:
         print(f"::warning title=Cache volume not attached::{error}")
         output(attached=False, hit=False)
         return 0
-    print(f"{target} reads {entry}, sealed by {' '.join(sealed[1:])}; writes stay in this job."
+    print(f"{target} reads {entry} (sha256 {expected}, as on `main`); writes stay in this job."
           if hit else f"{target} is {entry}, empty, for the Actions cache restore to fill.")
     output(attached=True, hit=hit)
     return 0
 
 
-def seal(target: Path = TARGET, mounts=None) -> int:
+def seal(target: Path = TARGET, mounts=None, record_file: Path = DIGEST) -> int:
     mounts = mounts or Mounts()
-    located, problem = locate()
-    if located is None:
+    entry, problem = locate()
+    if entry is None:
         print(f"Nothing to seal: {problem}.")
         output(sealed=False)
         return 0
-    entry, marker = located
-    restored = os.environ.get("RESTORED") == "true"
+    expected = trusted(record_file)
     try:
         # From here on, nothing reaches the copy through `.lake/packages`.
         mounts.unmount(target)
-        if restored and entry.is_dir() and any(entry.iterdir()):
-            marker.write_text(f"{listing(entry)} run {os.environ.get('GITHUB_RUN_ID', '?')} "
-                              f"at {os.environ.get('GITHUB_SHA', '?')}\n")
+        if os.environ.get("RESTORED") != "true" or expected is None:
+            print("The Actions cache did not supply the packages; deleting the volume's copy.")
+            remove(entry)
+            output(sealed=False)
+            return 0
+        found = digest(entry)
+        if found == expected:
             try:
                 mounts.overlay(entry, target)
+                print(f"{entry} has sha256 {expected}, as on `main`; {target} reads it and "
+                      "writes stay in this job.")
+                output(sealed=True)
+                return 0
             except (OSError, subprocess.CalledProcessError) as error:
-                # The restore went to the volume, so this job's packages have to come from it.
-                print(f"::warning title=Cache volume overlay failed::{error}; copying instead.")
-                mounts.copy(entry, target)
-            print(f"Sealed {entry}; {target} has its contents and writes stay in this job.")
-            output(sealed=True)
-            return 0
-        print("The Actions cache did not supply the packages; deleting the volume's copy.")
+                print(f"::warning title=Cache volume overlay failed::{error}")
+        else:
+            print(f"::warning title=Packages digest mismatch::The restored packages have sha256 "
+                  f"{found}, not {expected} from `main`. If `main` saved the packages entry "
+                  "again, delete the `packages-digest-…` Actions cache entry so that it is "
+                  "recorded again.")
+        # The restore went to the volume, so this job's packages have to come from there.
+        mounts.copy(entry, target)
         remove(entry)
     except (OSError, subprocess.CalledProcessError) as error:
         print(f"::warning title=Cache volume not sealed::{error}")
-        # Without the overlay the job has no packages from the volume, and a copy that may still
-        # be mounted writable must not be reused.
-        try:
-            marker.unlink(missing_ok=True)
-        except OSError as failure:
-            print(f"::warning title=Cache volume marker not removed::{failure}")
     output(sealed=False)
     return 0
 
 
 if __name__ == "__main__":
-    commands = {"attach": attach, "seal": seal}
+    commands = {"digest": record, "attach": attach, "seal": seal}
     if len(sys.argv) != 2 or sys.argv[1] not in commands:
-        raise SystemExit("usage: cache_volume.py attach|seal")
+        raise SystemExit("usage: cache_volume.py digest|attach|seal")
     raise SystemExit(commands[sys.argv[1]]())

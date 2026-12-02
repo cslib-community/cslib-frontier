@@ -167,6 +167,11 @@ CI_ONLY = {
         "merge groups only; CI cache on the runner's volume (NAMESPACE_CACHE_VOLUME, #10370)",
     "Seal .lake/packages on the cache volume":
         "merge groups only; CI cache on the runner's volume (NAMESPACE_CACHE_VOLUME, #10370)",
+    "Restore the packages digest recorded on main":
+        "main pushes and merge groups; CI cache integrity record (#10370)",
+    "Record the packages digest": "main pushes only; CI cache integrity record (#10370)",
+    "Save the packages digest to the Actions cache":
+        "main pushes only; CI cache integrity record (#10370)",
     "Restore .lake/build after a build handoff miss":
         "CI cache, SPLIT_LAKE_RESTORE (#9913); check.sh runs scripts/cache/ensure.sh",
     "Save .lake/packages to the Actions cache": "main pushes only; CI cache",
