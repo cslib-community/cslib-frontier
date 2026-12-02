@@ -1225,13 +1225,6 @@ private theorem card_segTopOR_tight {f : BooleanFunction n} {B : ℕ}
     (Finset.card_le_card (Finset.filter_subset _ _)).trans (card_badGates_le_slack p root)
   dsimp only [p, root] at hEx hPure hCut hCorner hDual hBadNot ⊢
   omega
-/-- Monotone-forest declaration `card_segTopOR_le`. -/
-theorem card_segTopOR_le {f : BooleanFunction n} {B : ℕ}
-    (c : Circuit signature n 1) (hc : c.Computes interpretation (single f))
-    (hSparse : (acceptingTables f).card ≤ 2 ^ B)
-    (hf0 : f (fun _ => false) = true) (hf1 : f (fun _ => true) = true) :
-    (segTopOR c.program (c.outputs 0)).card ≤ 5 * B + 663 * slack c.program (c.outputs 0) :=
-  (card_segTopOR_tight c hc hSparse hf0 hf1).trans (by omega)
 open scoped Classical in
 private theorem card_segTopAND_exact {f : BooleanFunction n} {B : ℕ}
     (c : Circuit signature n 1) (hc : c.Computes interpretation (single f))
@@ -1594,13 +1587,6 @@ private theorem card_segTopAND_tight {f : BooleanFunction n} {B : ℕ}
     (Finset.card_le_card (Finset.filter_subset _ _)).trans (card_badGates_le_slack p root)
   dsimp only [p, root] at hEx hPure hCut hCorner hDual hBadNot ⊢
   omega
-/-- Monotone-forest declaration `card_segTopAND_le`. -/
-theorem card_segTopAND_le {f : BooleanFunction n} {B : ℕ}
-    (c : Circuit signature n 1) (hc : c.Computes interpretation (single f))
-    (hSparse : (acceptingTables f).card ≤ 2 ^ B)
-    (hf0 : f (fun _ => false) = true) (hf1 : f (fun _ => true) = true) :
-    (segTopAND c.program (c.outputs 0)).card ≤ 5 * B + 663 * slack c.program (c.outputs 0) :=
-  (card_segTopAND_tight c hc hSparse hf0 hf1).trans (by omega)
 /-! #### Monotone `.or` / `.and` forest -/
 open scoped Classical in
 /-- Clean `.or` gate outside `StopGate` needed as `false` at corner `0`. -/
@@ -1653,7 +1639,7 @@ theorem stopTargets_eq_image_ports (p : Program signature n g) (root : Wire n g)
     obtain ⟨hk,ha⟩ := Finset.mem_sigma.mp ha
     exact Finset.mem_biUnion.mpr ⟨k,hk,Finset.mem_image.mpr ⟨a,ha,he⟩⟩
 open scoped Classical in
-/-- Monotone-forest declaration `card_stopTargets_le_twice_stopGate`. -/
+/-- Each stop gate contributes at most two distinct target wires. -/
 theorem card_stopTargets_le_twice_stopGate (p : Program signature n g) (root : Wire n g) :
     (stopTargets p root).card ≤ 2 * (StopGate p root).card := by
   rw [stopTargets_eq_image_ports]
@@ -1664,7 +1650,7 @@ theorem card_stopTargets_le_twice_stopGate (p : Program signature n g) (root : W
       simpa using (Program.fanInAtMost_iff.mp p.fanInAtMost_two k)
     _ = _ := by simp [Nat.mul_comm]
 open scoped Classical in
-/-- Monotone-forest declaration `card_stopTargets_le`. -/
+/-- The number of stop target wires is at most 116 times the certificate slack. -/
 theorem card_stopTargets_le (p : Program signature n g) (root : Wire n g)
     (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true) :
     (stopTargets p root).card ≤ 116 * slack p root := by
@@ -1709,9 +1695,6 @@ private theorem root_budgets {f : BooleanFunction n} {B : ℕ}
     (hf0 : f (fun _ => false) = true) (hf1 : f (fun _ => true) = true) :
     ((ORRoot c.program (c.outputs 0)).card + (ANDRoot c.program (c.outputs 0)).card ≤
       10 * B + 1442 * slack c.program (c.outputs 0)) ∧
-    ((stopInputs c.program (c.outputs 0)).card +
-        (ORRoot c.program (c.outputs 0)).card + (ANDRoot c.program (c.outputs 0)).card ≤
-      10 * B + 1326 * slack c.program (c.outputs 0) + 2 * (StopGate c.program (c.outputs 0)).card) ∧
     ((stopInputs c.program (c.outputs 0)).card +
         (ORRoot c.program (c.outputs 0)).card + (ANDRoot c.program (c.outputs 0)).card ≤
       6 * B + 84 * slack c.program (c.outputs 0)) := by
@@ -1804,9 +1787,9 @@ private theorem root_budgets {f : BooleanFunction n} {B : ℕ}
     unfold slack; omega
   dsimp only [p, root] at hORU hANDU hSumE_card hSumE hJoint hStop hStopSlack hExOR hExAND
   dsimp only [p, root] at hPureBoth hCutBoth hEBTight hDualCut hCornerCut hSGTight hBadAddSh
-  exact ⟨by omega, by omega, by omega⟩
+  exact ⟨by omega, by omega⟩
 open scoped Classical in
-/-- Monotone-forest declaration `card_orRoot_add_andRoot_le`. -/
+/-- Total number of roots in the clean OR and AND forests. -/
 theorem card_orRoot_add_andRoot_le {f : BooleanFunction n} {B : ℕ}
     (c : Circuit signature n 1) (hc : c.Computes interpretation (single f))
     (hSparse : (acceptingTables f).card ≤ 2 ^ B)
@@ -1814,16 +1797,6 @@ theorem card_orRoot_add_andRoot_le {f : BooleanFunction n} {B : ℕ}
     (ORRoot c.program (c.outputs 0)).card + (ANDRoot c.program (c.outputs 0)).card ≤
       10 * B + 1442 * slack c.program (c.outputs 0) :=
   (root_budgets c hc hSparse hf0 hf1).1
-open scoped Classical in
-/-- Raw inputs and forest-root wires entering stop gates share one fan-in budget. -/
-theorem card_stopInputs_and_roots_le {f : BooleanFunction n} {B : ℕ}
-    (c : Circuit signature n 1) (hc : c.Computes interpretation (single f))
-    (hSparse : (acceptingTables f).card ≤ 2 ^ B)
-    (hf0 : f (fun _ => false) = true) (hf1 : f (fun _ => true) = true) :
-    (stopInputs c.program (c.outputs 0)).card +
-        (ORRoot c.program (c.outputs 0)).card + (ANDRoot c.program (c.outputs 0)).card ≤
-      10 * B + 1326 * slack c.program (c.outputs 0) + 2 * (StopGate c.program (c.outputs 0)).card :=
-  (root_budgets c hc hSparse hf0 hf1).2.1
 open scoped Classical in
 /-- The forest boundary pays for each physical port once. Across corner
 certificates only endpoints carrying both corner values need both allowances. -/
@@ -1834,17 +1807,7 @@ theorem card_stopInputs_and_roots_le_ports {f : BooleanFunction n} {B : ℕ}
     (stopInputs c.program (c.outputs 0)).card +
         (ORRoot c.program (c.outputs 0)).card + (ANDRoot c.program (c.outputs 0)).card ≤
       6 * B + 84 * slack c.program (c.outputs 0) :=
-  (root_budgets c hc hSparse hf0 hf1).2.2
-open scoped Classical in
-/-- The combined forest boundary budget with its original coefficient. -/
-theorem card_stopInputs_and_roots_le_tight {f : BooleanFunction n} {B : ℕ}
-    (c : Circuit signature n 1) (hc : c.Computes interpretation (single f))
-    (hSparse : (acceptingTables f).card ≤ 2 ^ B)
-    (hf0 : f (fun _ => false) = true) (hf1 : f (fun _ => true) = true) :
-    (stopInputs c.program (c.outputs 0)).card +
-        (ORRoot c.program (c.outputs 0)).card + (ANDRoot c.program (c.outputs 0)).card ≤
-      6 * B + 112 * slack c.program (c.outputs 0) :=
-  (card_stopInputs_and_roots_le_ports c hc hSparse hf0 hf1).trans (by omega)
+  (root_budgets c hc hSparse hf0 hf1).2
 /-- Gate membership inside the clean monotone `.or` tree rooted at `r`. -/
 inductive ORMember (p : Program signature n g) (root : Wire n g) (r : Fin g) : Fin g → Prop where
   | self (hr : r ∈ ORRoot p root) : ORMember p root r r
