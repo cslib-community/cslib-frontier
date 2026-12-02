@@ -133,7 +133,8 @@ satisfying both the total cap and the capacity of each pair of groups. -/
 theorem sum_polyContraction_indexedNetwork (K n : ℕ) (sys : List (List (List ℕ))) :
     let J := Nat.ceilQuarter n
     (∑ i ∈ Finset.range (arrayCount K n),
-      (indexedNetwork K n sys i).2.2.2.polyContraction incEntry) =
+      let (_, _, _, G) := indexedNetwork K n sys i
+      G.polyContraction incEntry) =
     ∑ d : Fin (J * J) → Fin (K + 1) with
       (∑ b, (d b).val) ≤ K ∧ ∀ b, (d b).val ≤ (pairInc J sys (b.val / J) (b.val % J)).length,
       (lemmaNetwork K n sys (List.ofFn fun b => (d b).val)).2.polyContraction incEntry := by
