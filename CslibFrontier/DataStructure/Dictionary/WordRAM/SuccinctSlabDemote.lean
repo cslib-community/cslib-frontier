@@ -61,11 +61,7 @@ open Finset
 /-- Parameter-free single step `k < slabSize n_max` of slab demotion for
 `x = ((dp, (base, b)), k)`. -/
 @[expose]
-def demoteStepGenProg (x : (DictParams × (ℕ × ℕ)) × ℕ) : Memory.Prog ℕ := do
-  let dp := x.1.1
-  let base := x.1.2.1
-  let b := x.1.2.2
-  let k := x.2
+def demoteStepGenProg : (DictParams × (ℕ × ℕ)) × ℕ → Memory.Prog ℕ := fun ((dp, (base, b)), k) => do
   let u := dpSlabSizeSubOne dp - k
   let p_del ← readGMGenProg (dp, (base, 4 + 3 * b + 2))
   let n_slabs ← readGMGenProg (dp, (base, 0))
@@ -137,11 +133,11 @@ def DemoteStepPre (U V w₀ n_max h_space w base b k : ℕ) (s : Memory.State) :
 
 /-- Parameter-free precondition for `demoteStepGenProg`. -/
 @[expose]
-def DemoteStepGenPre (w : ℕ) (x : (DictParams × (ℕ × ℕ)) × ℕ) (s : Memory.State) : Prop :=
-  DictEnvGen w x.1.1 x.1.2.1 ∧
-  DemoteStepInv (dpU x.1.1) (dpV x.1.1) (dpW x.1.1) (dpNMax x.1.1) (dpHSpace x.1.1)
-    x.1.2.1 x.1.2.2 x.2 s ∧
-  0 < bucketBits (dpNMax x.1.1)
+def DemoteStepGenPre (w : ℕ) : (DictParams × (ℕ × ℕ)) × ℕ → Memory.State → Prop :=
+  fun ((dp, (base, b)), k) s =>
+  DictEnvGen w dp base ∧
+  DemoteStepInv (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) base b k s ∧
+  0 < bucketBits (dpNMax dp)
 
 @[simp] theorem demoteStepGenPre_mk (U V w₀ n_max h_space w : ℕ) (d1 : ℕ × ℕ) (d2 : ℕ)
     (s : Memory.State) :
@@ -592,13 +588,13 @@ theorem demoteLoopInv_step {U V w₀ n_max h_space base b k : ℕ}
 
 /-- Parameter-free `Memory.Prog` loop executing `n` iterations of `demoteStepGenProg` starting
 from index `k`: `d = (((dp, (base, b)), k), n)`. -/
-def demoteLoopGenProg (d : ((DictParams × (ℕ × ℕ)) × ℕ) × ℕ) : Memory.Prog ℕ :=
-  iterate demoteStepGenProg d.1.1 d.2 d.1.2
+def demoteLoopGenProg : ((DictParams × (ℕ × ℕ)) × ℕ) × ℕ → Memory.Prog ℕ := fun ((ctx, k), m) =>
+  iterate demoteStepGenProg ctx m k
 
 /-- `Memory.Prog` loop executing `n` iterations of `demoteStepProg` starting from index `k`:
 `d = (((base, b), k), n)`. -/
-def demoteLoopProg (U V w n_max h_space : ℕ) (d : ((ℕ × ℕ) × ℕ) × ℕ) : Memory.Prog ℕ :=
-  iterate (demoteStepProg U V w n_max h_space) d.1.1 d.2 d.1.2
+def demoteLoopProg (U V w n_max h_space : ℕ) : ((ℕ × ℕ) × ℕ) × ℕ → Memory.Prog ℕ :=
+  fun ((ctx, k), m) => iterate (demoteStepProg U V w n_max h_space) ctx m k
 
 @[simp] theorem iterate_demoteStepGenProg_mk (U V w n_max h_space : ℕ)
     (d : ℕ × ℕ) (m k : ℕ) :
@@ -617,7 +613,7 @@ def demoteLoopProg (U V w n_max h_space : ℕ) (d : ((ℕ × ℕ) × ℕ) × ℕ
     iterationSafe demoteStepGenProg DemoteStepGenPre w
         (mkDictParams U V w₀ n_max h_space, d) m k s ↔
       iterationSafe (demoteStepProg U V w₀ n_max h_space)
-        (fun w x s => DemoteStepPre U V w₀ n_max h_space w x.1.1 x.1.2 x.2 s)
+        (fun w ((base, b), k) s => DemoteStepPre U V w₀ n_max h_space w base b k s)
         w d m k s :=
   iterationSafe_congr (fun a => demoteStepGenProg_mk U V w₀ n_max h_space d a)
     (fun a t => demoteStepGenPre_mk U V w₀ n_max h_space w d a t) m k s
@@ -633,7 +629,7 @@ theorem iterate_demoteStepProg_spec {U V w₀ n_max h_space base b w : ℕ} {s�
     memoryCost prog s = 48 * n ∧
     (DictEnvGen w (mkDictParams U V w₀ n_max h_space) base →
       iterationSafe (demoteStepProg U V w₀ n_max h_space)
-        (fun w x s => DemoteStepPre U V w₀ n_max h_space w x.1.1 x.1.2 x.2 s)
+        (fun w ((base, b), k) s => DemoteStepPre U V w₀ n_max h_space w base b k s)
         w (base, b) n k s) := by
   induction n generalizing k s with
   | zero =>
@@ -661,8 +657,8 @@ theorem realizes_demoteLoopGen :
     Realizes .exact demoteLoopGenProg
       (WordEncoding.encode (α := ((DictParams × (ℕ × ℕ)) × ℕ) × ℕ))
       (WordEncoding.encode (α := ℕ))
-      (fun w d s =>
-        iterationSafe demoteStepGenProg DemoteStepGenPre w d.1.1 d.2 d.1.2 s)
+      (fun w ((ctx, k), m) s =>
+        iterationSafe demoteStepGenProg DemoteStepGenPre w ctx m k s)
       (fun _ _ => 0) :=
   Realizes.iterate₀ (WordEncoding.encode (α := DictParams × (ℕ × ℕ)))
     (WordEncoding.encode (α := ℕ))
@@ -711,10 +707,11 @@ def DemoteSlabPre (U V w₀ n_max h_space w base b : ℕ) (s : Memory.State) : P
 
 /-- Parameter-free precondition for `demoteSlabGenProg`. -/
 @[expose]
-def DemoteSlabGenPre (w : ℕ) (d : DictParams × (ℕ × ℕ)) (s : Memory.State) : Prop :=
-  DictEnvGen w d.1 d.2.1 ∧
-  DemoteSlabInv (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) d.2.1 d.2.2 s ∧
-  0 < bucketBits (dpNMax d.1)
+def DemoteSlabGenPre (w : ℕ) : DictParams × (ℕ × ℕ) → Memory.State → Prop :=
+  fun (dp, (base, b)) s =>
+  DictEnvGen w dp base ∧
+  DemoteSlabInv (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) base b s ∧
+  0 < bucketBits (dpNMax dp)
 
 @[simp] theorem demoteSlabGenPre_mk (U V w₀ n_max h_space w : ℕ) (d : ℕ × ℕ) (s : Memory.State) :
     DemoteSlabGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔

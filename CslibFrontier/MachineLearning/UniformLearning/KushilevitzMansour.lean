@@ -17,6 +17,7 @@ import CslibFrontier.Computability.DecisionTree.SpectralNorm
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.Union
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
@@ -612,19 +613,21 @@ theorem uniform_not_accurate_le (f : (ι → Bool) → Bool) (θ : ℝ) (m : ℕ
         Real.exp (-(m * θ ^ 4) / 32)) := by
   set F : (ι → Bool) → ℝ := fun x => signVal (f x)
   set n := Fintype.card ι
-  set μ := (PMF.uniformOfFintype (Fin m → (ι → Bool) × (ι → Bool) × (ι → Bool))).toOuterMeasure
+  set P := PMF.uniformOfFintype (Fin m → (ι → Bool) × (ι → Bool) × (ι → Bool))
   set c : ℝ := 2 * Real.exp (-(m * θ ^ 4) / 32) with hcdef
   have hc0 : 0 ≤ c := by positivity
   have hγ : (0 : ℝ) ≤ θ ^ 2 / 4 := by positivity
   have hexp : -(m * (θ ^ 2 / 4) ^ 2) / 2 = -(m * θ ^ 4) / 32 := by ring
   -- one bucket estimate
   have hbucket (J S : Finset ι) :
-      μ {ω | θ ^ 2 / 4 ≤ |bucketEstimate f ω J S - bucketWeight F J S|} ≤ ENNReal.ofReal c := by
+      (P.toOuterMeasure {ω | θ ^ 2 / 4 ≤ |bucketEstimate f ω J S - bucketWeight F J S|}).toReal ≤
+        c := by
     have h := uniform_abs_bucketEstimate_sub_ge_le (m := m) f J S hγ
-    rwa [hexp] at h
+    rw [hexp] at h
+    exact (ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top P _) hc0).1 h
   -- one sample coefficient
   have hcoeff (S : Finset ι) :
-      μ {ω | θ ^ 2 / 4 ≤ |sampleCoeff f ω S - fourierCoeff F S|} ≤ ENNReal.ofReal c := by
+      (P.toOuterMeasure {ω | θ ^ 2 / 4 ≤ |sampleCoeff f ω S - fourierCoeff F S|}).toReal ≤ c := by
     have h := PMF.uniform_abs_sum_div_sub_expect_ge_le (m := m)
       (fun p : (ι → Bool) × (ι → Bool) × (ι → Bool) => F p.1 * chi ℝ S p.1)
       (fun p => by rw [abs_mul, abs_signVal, abs_chi, one_mul]) hγ
@@ -633,59 +636,38 @@ theorem uniform_not_accurate_le (f : (ι → Bool) → Bool) (θ : ℝ) (m : ℕ
       rw [← univ_product_univ, expect_product]
       exact expect_congr rfl fun x _ => expect_const univ_nonempty (F x * chi ℝ S x)
     rw [hmean, hexp] at h
-    exact h
+    exact (ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top P _) hc0).1 h
   -- the union bound
   clear_value c
+  rw [ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top P _) (by positivity)]
   set A := (searchLevels (univ : Finset ι).toList).toFinset
   have hA : (#A : ℝ) ≤ n + 1 := by
     have := List.toFinset_card_le (searchLevels (univ : Finset ι).toList)
     rw [length_searchLevels, length_toList, card_univ] at this
     exact_mod_cast this
-  have hsub : {ω : Fin m → (ι → Bool) × (ι → Bool) × (ι → Bool) |
-      ¬ KMAccurate f (θ ^ 2 / 4) ω} ⊆
-      (⋃ J ∈ A, ⋃ S ∈ (univ : Finset (Finset ι)),
-        {ω | θ ^ 2 / 4 ≤ |bucketEstimate f ω J S - bucketWeight F J S|}) ∪
-      ⋃ S ∈ (univ : Finset (Finset ι)),
-        {ω | θ ^ 2 / 4 ≤ |sampleCoeff f ω S - fourierCoeff F S|} := by
-    intro ω hω
+  let I : Finset (Option (Finset ι) × Finset ι) :=
+    (insert none (A.image some)) ×ˢ (univ : Finset (Finset ι))
+  refine (PMF.toOuterMeasure_toReal_le_card_mul P I
+    (fun p => match p.1 with
+      | some J => {ω | θ ^ 2 / 4 ≤ |bucketEstimate f ω J p.2 - bucketWeight F J p.2|}
+      | none => {ω | θ ^ 2 / 4 ≤ |sampleCoeff f ω p.2 - fourierCoeff F p.2|}) (c := c) ?_ ?_).trans
+      ?_
+  · intro ω hω
     simp only [Set.mem_ofPred_eq, KMAccurate, not_and_or, not_forall, not_lt] at hω
     rcases hω with ⟨J, hJ, S, hS⟩ | ⟨S, hS⟩
-    · exact Or.inl (Set.mem_biUnion (List.mem_toFinset.2 hJ)
-        (Set.mem_biUnion (mem_univ S) hS))
-    · exact Or.inr (Set.mem_biUnion (mem_univ S) hS)
-  have hpow : ((#(univ : Finset (Finset ι)) : ℕ) : ℝ) = 2 ^ n := by
-    rw [card_univ, Fintype.card_finset]
-    push_cast
-    rfl
-  calc μ _ ≤ μ ((⋃ J ∈ A, ⋃ S ∈ (univ : Finset (Finset ι)),
-          {ω | θ ^ 2 / 4 ≤ |bucketEstimate f ω J S - bucketWeight F J S|}) ∪
-        ⋃ S ∈ (univ : Finset (Finset ι)),
-          {ω | θ ^ 2 / 4 ≤ |sampleCoeff f ω S - fourierCoeff F S|}) := μ.mono hsub
-    _ ≤ ∑ J ∈ A, ∑ S ∈ (univ : Finset (Finset ι)),
-          μ {ω | θ ^ 2 / 4 ≤ |bucketEstimate f ω J S - bucketWeight F J S|} +
-        ∑ S ∈ (univ : Finset (Finset ι)),
-          μ {ω | θ ^ 2 / 4 ≤ |sampleCoeff f ω S - fourierCoeff F S|} := by
-        refine (MeasureTheory.measure_union_le _ _).trans (add_le_add ?_ ?_)
-        · refine (MeasureTheory.measure_biUnion_finset_le A _).trans (sum_le_sum fun J _ => ?_)
-          exact MeasureTheory.measure_biUnion_finset_le _ _
-        · exact MeasureTheory.measure_biUnion_finset_le _ _
-    _ ≤ ∑ _J ∈ A, ∑ _S ∈ (univ : Finset (Finset ι)), ENNReal.ofReal c +
-        ∑ _S ∈ (univ : Finset (Finset ι)), ENNReal.ofReal c :=
-        add_le_add (sum_le_sum fun J _ => sum_le_sum fun S _ => hbucket J S)
-          (sum_le_sum fun S _ => hcoeff S)
-    _ = ENNReal.ofReal (∑ _J ∈ A, ∑ _S ∈ (univ : Finset (Finset ι)), c +
-          ∑ _S ∈ (univ : Finset (Finset ι)), c) := by
-        rw [ENNReal.ofReal_add (sum_nonneg fun _ _ => sum_nonneg fun _ _ => hc0)
-          (sum_nonneg fun _ _ => hc0),
-          ENNReal.ofReal_sum_of_nonneg fun _ _ => sum_nonneg fun _ _ => hc0,
-          ENNReal.ofReal_sum_of_nonneg fun _ _ => hc0]
-    _ ≤ ENNReal.ofReal (2 * (n + 2) * 2 ^ n * Real.exp (-(m * θ ^ 4) / 32)) := by
-        refine ENNReal.ofReal_le_ofReal ?_
-        simp only [sum_const, nsmul_eq_mul, hpow]
-        have h2n : (0 : ℝ) ≤ 2 ^ n * c := by positivity
-        calc (#A : ℝ) * (2 ^ n * c) + 2 ^ n * c = (#A + 1) * (2 ^ n * c) := by ring
-          _ ≤ (n + 1 + 1) * (2 ^ n * c) := by gcongr
-          _ = 2 * (n + 2) * 2 ^ n * Real.exp (-(m * θ ^ 4) / 32) := by rw [hcdef]; ring
+    · exact ⟨(some J, S), mem_product.2 ⟨mem_insert_of_mem
+        (mem_image_of_mem some (List.mem_toFinset.2 hJ)), mem_univ S⟩, hS⟩
+    · exact ⟨(none, S), mem_product.2 ⟨mem_insert_self none _, mem_univ S⟩, hS⟩
+  · rintro ⟨_ | J, S⟩ _
+    · exact hcoeff S
+    · exact hbucket J S
+  · have hcard : (#I : ℝ) ≤ (n + 2) * 2 ^ n := by
+      rw [card_product, card_insert_of_notMem (by simp),
+        card_image_of_injective _ (Option.some_injective _), card_univ, Fintype.card_finset]
+      push_cast
+      nlinarith [show (0 : ℝ) ≤ 2 ^ n by positivity]
+    calc (#I : ℝ) * c ≤ ((n + 2) * 2 ^ n) * c := by gcongr
+      _ = _ := by rw [hcdef]; ring
 
 /-- **Enough samples are accurate**: for `n` coordinates, `θ > 0` and `δ > 0`, from
 `m ≥ (32 / θ⁴) log (2 (n + 2) 2 ^ n / δ)` samples, the samples fail to be accurate at precision

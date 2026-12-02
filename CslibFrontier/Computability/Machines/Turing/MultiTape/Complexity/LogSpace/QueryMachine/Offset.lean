@@ -45,7 +45,7 @@ enc_structure encLocated (σ : Type) (encS : σ ↪ List Bool) : Located σ wher
 /-- Exact charge for retaining a binary offset with a complete supplied state. -/
 theorem length_encLocated {σ : Type} (encS : σ ↪ List Bool) (s : Located σ) :
     (encLocated σ encS s).length = 2 * (encNat s.offset).length + 1 + (encS s.inner).length := by
-  simp only [encLocated_apply, encLocatedFields, length_encPair]
+  simp only [encLocated_apply, encLocatedFields, length_encProd]
 
 /-- Relocate queries using a runtime offset, delegating all remaining components unchanged.
 The default initial offset is zero; a caller can supply a located runtime state with `runFrom`. -/

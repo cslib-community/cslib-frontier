@@ -115,6 +115,51 @@ theorem div_pow_four_le {c n J : ℕ} (hJ : 0 < J) (hn : n ≤ J ^ 4) :
     _ = c ^ 4 * n ^ 3 * n := by ring
     _ ≤ c ^ 4 * n ^ 3 * J ^ 4 := Nat.mul_le_mul_left _ hn
 
+/-- For sufficiently large variable counts, even the total incidence bound on one residue
+group fits the entry-evaluation exponent of the contraction theorem. -/
+theorem exists_groupInc_le (c : ℕ) : ∃ n₀ : ℕ, ∀ n ≥ n₀,
+    ((c + 1) * n / Nat.ceilQuarter n + 1) * Nat.clog 2 n ^ c ≤
+      ceilNineTenths (sizeParam n) := by
+  set c' := c + 1
+  set B := (16 * (c' ^ 4 + 1)) ^ 10
+  obtain ⟨L₀, hL₀⟩ := Filter.eventually_atTop.mp
+    (Nat.eventually_mul_add_one_pow_le_pow B (40 * c) one_lt_two)
+  refine ⟨2 ^ (L₀ + 2) + 5, fun n hn => ?_⟩
+  set lam := Nat.clog 2 n with hlam
+  set nu := Nat.clog 2 lam with hnu
+  set J := Nat.ceilQuarter n with hJdef
+  have hn5 : 5 ≤ n := (Nat.le_add_left 5 _).trans hn
+  have hn1 : 1 ≤ n := by omega
+  have hJ : 0 < J := Nat.ceilQuarter_pos hn1
+  -- `λ ≥ L₀ + 2 ≥ 2` and `ν ≥ 1`.
+  have hlamL : L₀ + 2 ≤ lam := by
+    have := Nat.clog_mono_right 2 ((Nat.le_add_right (2 ^ (L₀ + 2)) 5).trans hn)
+    rwa [Nat.clog_pow 2 _ one_lt_two] at this
+  have hnu1 : 1 ≤ nu := Nat.clog_pos one_lt_two (by omega)
+  have hns : n ≤ sizeParam n := Nat.le_mul_of_pos_right _ hnu1
+  have hs1 : 1 ≤ sizeParam n := hn1.trans hns
+  -- The bound `x = (c' n / J + 1) λ ^ c` on both group degrees.
+  set a := c' * n / J with ha
+  refine le_ceilNineTenths_of_pow_le hs1
+    ((Nat.pow_le_pow_iff_left (n := 4) (by norm_num)).mp ?_)
+  have ha4 : a ^ 4 ≤ c' ^ 4 * n ^ 3 := div_pow_four_le hJ (Nat.le_ceilQuarter_pow n)
+  have ha1 : (a + 1) ^ 4 ≤ 16 * (c' ^ 4 + 1) * n ^ 3 := by
+    have := add_pow_le (Nat.zero_le a) zero_le_one 4
+    norm_num at this
+    linarith [Nat.one_le_pow 3 n hn1, Nat.zero_le (c' ^ 4 * n ^ 3)]
+  -- `B λ ^ (40 c) ≤ n`.
+  have hB : B * lam ^ (40 * c) ≤ n := by
+    have h := hL₀ (lam - 1) (by omega)
+    rw [Nat.sub_add_cancel (by omega : 1 ≤ lam)] at h
+    exact h.trans (Nat.pow_pred_clog_lt_self 2 (show 1 < n by omega)).le
+  have hns36 : n ^ 36 ≤ sizeParam n ^ 36 := Nat.pow_le_pow_left hns _
+  calc (((a + 1) * lam ^ c) ^ 10) ^ 4 = ((a + 1) ^ 4) ^ 10 * lam ^ (40 * c) := by ring
+    _ ≤ (16 * (c' ^ 4 + 1) * n ^ 3) ^ 10 * lam ^ (40 * c) := by gcongr
+    _ = n ^ 30 * (B * lam ^ (40 * c)) := by ring
+    _ ≤ n ^ 30 * n ^ 6 := Nat.mul_le_mul_left _ (hB.trans (Nat.le_self_pow (by norm_num) _))
+    _ = n ^ 36 := by ring
+    _ ≤ (sizeParam n ^ 9) ^ 4 := by rw [← pow_mul]; exact hns36
+
 /-- **The shape hypotheses of Theorem D.1 for the network of Lemma D.2.** For every `c` there are
 `C` and `n₀` such that for all `n ≥ n₀`, every system on `n` variables with at most `c n` tests,
 scopes of at most `λ ^ c` variables, and every variable in at most `λ ^ c` scopes, every degree cap
@@ -131,20 +176,16 @@ theorem exists_size (c : ℕ) : ∃ C n₀ : ℕ, ∀ n, n₀ ≤ n → ∀ (K :
       ∀ v ∈ (lemmaNetwork K n sys d).2.vertices, v.1.length ≤ ceilNineTenths (sizeParam n) := by
   set c' := c + 1
   set A := Nat.clog 2 (3 * c + 3)
-  set B := (16 * (c' ^ 4 + 1)) ^ 10
-  obtain ⟨L₀, hL₀⟩ := Filter.eventually_atTop.mp
-    (Nat.eventually_mul_add_one_pow_le_pow_div B (40 * c') 2 one_lt_two (by norm_num))
-  refine ⟨5 + c * (A + c), 2 ^ (L₀ + 2) + 5, fun n hn K sys d hsys hnK hKn hS hvars hD => ?_⟩
+  obtain ⟨n₁, hgroup⟩ := exists_groupInc_le c
+  refine ⟨5 + c * (A + c), max 5 n₁, fun n hn K sys d hsys hnK hKn hS hvars hD => ?_⟩
   set lam := Nat.clog 2 n with hlam
   set nu := Nat.clog 2 lam with hnu
   set J := Nat.ceilQuarter n with hJdef
-  have hn5 : 5 ≤ n := (Nat.le_add_left 5 _).trans hn
+  have hn5 : 5 ≤ n := (le_max_left _ _).trans hn
   have hn1 : 1 ≤ n := by omega
   have hJ : 0 < J := Nat.ceilQuarter_pos hn1
-  -- `λ ≥ L₀ + 2 ≥ 2` and `ν ≥ 1`.
-  have hlamL : L₀ + 2 ≤ lam := by
-    have := Nat.clog_mono_right 2 ((Nat.le_add_right (2 ^ (L₀ + 2)) 5).trans hn)
-    rwa [Nat.clog_pow 2 _ one_lt_two] at this
+  have hlamL : 2 ≤ lam :=
+    (show 2 ≤ Nat.clog 2 5 by decide).trans (Nat.clog_mono_right 2 hn5)
   have hnu1 : 1 ≤ nu := Nat.clog_pos one_lt_two (by omega)
   have hlam1 : 1 ≤ lam ^ c := Nat.one_le_pow _ _ (by omega)
   have hs : sizeParam n = n * nu := rfl
@@ -197,34 +238,7 @@ theorem exists_size (c : ℕ) : ∃ C n₀ : ℕ, ∀ n, n₀ ≤ n → ∀ (K :
     have hports := length_ports_le (P := n + 1) (ℓ := n + 1) (K := K) (s := sizeParam n)
       (d := d) hJ hS hvars hD v hv
     have hs1 : 1 ≤ sizeParam n := hn1.trans hns
-    -- The bound `x = (c' n / J + 1) λ ^ c` on both group degrees.
-    set a := c' * n / J with ha
-    have hx : (a + 1) * lam ^ c ≤ ceilNineTenths (sizeParam n) := by
-      refine le_ceilNineTenths_of_pow_le hs1
-        ((Nat.pow_le_pow_iff_left (n := 4) (by norm_num)).mp ?_)
-      have ha4 : a ^ 4 ≤ c' ^ 4 * n ^ 3 := div_pow_four_le hJ (Nat.le_ceilQuarter_pow n)
-      have ha1 : (a + 1) ^ 4 ≤ 16 * (c' ^ 4 + 1) * n ^ 3 := by
-        have := add_pow_le (Nat.zero_le a) zero_le_one 4
-        norm_num at this
-        linarith [Nat.one_le_pow 3 n hn1, Nat.zero_le (c' ^ 4 * n ^ 3)]
-      -- `B λ ^ (40 c) ≤ n`.
-      have hB : B * lam ^ (40 * c) ≤ n := by
-        have h1 : B * lam ^ (40 * c) ≤ B * (lam + 1) ^ (40 * c') :=
-          Nat.mul_le_mul_left _ ((Nat.pow_le_pow_left (Nat.le_succ _) _).trans
-            (Nat.pow_le_pow_right (by omega) (by omega)))
-        have h2 := hL₀ lam (by omega)
-        have h3 : 2 ^ (lam / 2) ≤ 2 ^ (lam - 1) := Nat.pow_le_pow_right (by norm_num) (by omega)
-        have h4 : 2 ^ (lam - 1) < n := by
-          have := Nat.pow_pred_clog_lt_self 2 (show 1 < n by omega)
-          rwa [Nat.pred_eq_sub_one] at this
-        omega
-      have hns36 : n ^ 36 ≤ sizeParam n ^ 36 := Nat.pow_le_pow_left hns _
-      calc (((a + 1) * lam ^ c) ^ 10) ^ 4 = ((a + 1) ^ 4) ^ 10 * lam ^ (40 * c) := by ring
-        _ ≤ (16 * (c' ^ 4 + 1) * n ^ 3) ^ 10 * lam ^ (40 * c) := by gcongr
-        _ = n ^ 30 * (B * lam ^ (40 * c)) := by ring
-        _ ≤ n ^ 30 * n ^ 6 := Nat.mul_le_mul_left _ (hB.trans (Nat.le_self_pow (by norm_num) _))
-        _ = n ^ 36 := by ring
-        _ ≤ (sizeParam n ^ 9) ^ 4 := by rw [← pow_mul]; exact hns36
+    have hx := hgroup n ((le_max_right _ _).trans hn)
     refine hports.trans (max_le ?_ (max_le ?_ ?_))
     · exact le_ceilNineTenths_of_pow_le hs1 (by simpa using Nat.one_le_pow 9 _ hs1)
     · refine le_trans (Nat.mul_le_mul_right _ (Nat.add_le_add_right ?_ 1)) hx

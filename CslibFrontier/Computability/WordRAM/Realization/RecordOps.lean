@@ -315,48 +315,38 @@ theorem realizes_concatRecordsProg :
         a.srcB + a.stride * a.lenB ≤ s.frontier ∧
         a.srcC + a.stride * a.lenC ≤ s.frontier)
       (fun _ _ => 0) := by
-  unfold concatRecordsProg
-  have hbase : Realizes .exact concatRecordsProg concatRecordsArgsWords WordEncoding.encode
-      (fun w a s =>
-        Fits w (a.lenA + a.lenB + a.lenC) ∧
-        Fits w (s.frontier + a.stride * (a.lenA + a.lenB + a.lenC)) ∧
-        a.srcA + a.stride * a.lenA ≤ s.frontier ∧
-        a.srcB + a.stride * a.lenB ≤ s.frontier ∧
-        a.srcC + a.stride * a.lenC ≤ s.frontier)
-      (fun _ _ => 0) := by
-    realize [realizes_allocBlockDirty, realizes_copy]
-    all_goals
-      obtain ⟨hfit, htot, h1, h2, h3⟩ := h
-      have hmul : d.stride * (d.lenA + d.lenB + d.lenC) =
-          d.stride * d.lenA + d.stride * d.lenB + d.stride * d.lenC := by
-        rw [Nat.mul_add, Nat.mul_add]
-      have hres0 : ((Memory.spec 0).clientResult s
-          (Memory.allocBlockDirty (d.stride * (d.lenA + d.lenB + d.lenC)))).base = s.frontier :=
-        rfl
-      have hst0 : (Memory.spec 0).clientState s
-          (Memory.allocBlockDirty (d.stride * (d.lenA + d.lenB + d.lenC))) =
-          ⟨s.mem, s.frontier + d.stride * (d.lenA + d.lenB + d.lenC)⟩ := rfl
-      have hc1 : ((Memory.spec 0).clientState
+  realize [realizes_allocBlockDirty, realizes_copy] with hv
+  all_goals
+    obtain ⟨hfit, h1, h2, h3⟩ := h
+    dsimp only [concatRecordsProg, StateTransitionSpec.clientHistory] at hv
+    rw [Memory.runClient_allocBlockDirty_bind] at hv
+    have htot := hv.1
+    have hmul : d.stride * (d.lenA + d.lenB + d.lenC) =
+        d.stride * d.lenA + d.stride * d.lenB + d.stride * d.lenC := by
+      rw [Nat.mul_add, Nat.mul_add]
+    have hres0 : ((Memory.spec 0).clientResult s
+        (Memory.allocBlockDirty (d.stride * (d.lenA + d.lenB + d.lenC)))).base = s.frontier :=
+      rfl
+    have hst0 : (Memory.spec 0).clientState s
+        (Memory.allocBlockDirty (d.stride * (d.lenA + d.lenB + d.lenC))) =
+        ⟨s.mem, s.frontier + d.stride * (d.lenA + d.lenB + d.lenC)⟩ := rfl
+    have hc1 : ((Memory.spec 0).clientState
+        ⟨s.mem, s.frontier + d.stride * (d.lenA + d.lenB + d.lenC)⟩
+        (Memory.copy d.srcA s.frontier (d.stride * d.lenA))).frontier =
+        s.frontier + d.stride * (d.lenA + d.lenB + d.lenC) :=
+      congrArg Memory.State.frontier (Memory.clientState_copy _ _ _ _ (Or.inl h1))
+    have hc2 : ((Memory.spec 0).clientState
+        ((Memory.spec 0).clientState
           ⟨s.mem, s.frontier + d.stride * (d.lenA + d.lenB + d.lenC)⟩
-          (Memory.copy d.srcA s.frontier (d.stride * d.lenA))).frontier =
-          s.frontier + d.stride * (d.lenA + d.lenB + d.lenC) :=
-        congrArg Memory.State.frontier (Memory.clientState_copy _ _ _ _ (Or.inl h1))
-      have hc2 : ((Memory.spec 0).clientState
-          ((Memory.spec 0).clientState
-            ⟨s.mem, s.frontier + d.stride * (d.lenA + d.lenB + d.lenC)⟩
-            (Memory.copy d.srcA s.frontier (d.stride * d.lenA)))
-          (Memory.copy d.srcB (s.frontier + d.stride * d.lenA) (d.stride * d.lenB))).frontier =
-          s.frontier + d.stride * (d.lenA + d.lenB + d.lenC) := by
-        rw [Memory.clientState_copy _ _ _ _ (Or.inl (by omega))]
-        exact hc1
-      simp only [hres0, hst0, hc2, hc1] at *
-      first
-      | exact hfit
-      | exact htot.of_le (by omega)
-      | omega
-  refine hbase.consequence_valid (fun w a s _ _ hv ⟨hlen, hA, hB, hC⟩ => ?_)
-  dsimp only [concatRecordsProg, StateTransitionSpec.clientHistory] at hv
-  rw [Memory.runClient_allocBlockDirty_bind] at hv
-  exact ⟨hlen, hv.1, hA, hB, hC⟩
+          (Memory.copy d.srcA s.frontier (d.stride * d.lenA)))
+        (Memory.copy d.srcB (s.frontier + d.stride * d.lenA) (d.stride * d.lenB))).frontier =
+        s.frontier + d.stride * (d.lenA + d.lenB + d.lenC) := by
+      rw [Memory.clientState_copy _ _ _ _ (Or.inl (by omega))]
+      exact hc1
+    simp only [hres0, hst0, hc2, hc1] at *
+    first
+    | exact hfit
+    | exact htot.of_le (by omega)
+    | omega
 
 end Cslib.WordRAM.Realization

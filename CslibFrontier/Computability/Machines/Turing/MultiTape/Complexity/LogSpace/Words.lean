@@ -218,19 +218,19 @@ theorem append {f₁ : α → β₁} {f₂ : α → β₂} {g : α → β}
 
 /-- The first component of a pair. -/
 theorem fst (enc₁ : β₁ ↪ List Bool) (enc₂ : β₂ ↪ List Bool) :
-    ComputableInLogSpace Prod.fst (encPair enc₁ enc₂) enc₁ :=
+    ComputableInLogSpace Prod.fst (encProd enc₁ enc₂) enc₁ :=
   of_undelimit fun p => by simp
 
 /-- The second component of a pair. -/
 theorem snd (enc₁ : β₁ ↪ List Bool) (enc₂ : β₂ ↪ List Bool) :
-    ComputableInLogSpace Prod.snd (encPair enc₁ enc₂) enc₂ :=
+    ComputableInLogSpace Prod.snd (encProd enc₁ enc₂) enc₂ :=
   of_dropDelimited fun p => by simp
 
 /-- **Pairing**: the values of two logspace functions of the same input, framed first value
 followed by the second, are computed in logarithmic space. -/
 theorem pair {f₁ : α → β₁} {f₂ : α → β₂} (h₁ : ComputableInLogSpace f₁ encIn enc₁)
     (h₂ : ComputableInLogSpace f₂ encIn enc₂) :
-    ComputableInLogSpace (fun a => (f₁ a, f₂ a)) encIn (encPair enc₁ enc₂) :=
+    ComputableInLogSpace (fun a => (f₁ a, f₂ a)) encIn (encProd enc₁ enc₂) :=
   append
     ((of_delimit (encIn := enc₁) (encOut := encDelimited enc₁) (f := fun b => b) fun _ => rfl).comp
       h₁)
@@ -475,7 +475,7 @@ theorem unaryBoundedMap (M : ℕ) (g : ℕ → β) :
 /-- Evaluating a logspace family `f : α × ℕ → β` at the first `k` indices `0, …, k - 1`, for a
 fixed constant `k`, is computable in logarithmic space. -/
 theorem map_range_const (k : ℕ) {f : α × ℕ → β}
-    (hf : ComputableInLogSpace f (encPair encIn encUnary) encOut) :
+    (hf : ComputableInLogSpace f (encProd encIn encUnary) encOut) :
     ComputableInLogSpace (fun a => (List.range k).map fun i => f (a, i)) encIn
       (encList encOut) := by
   induction k with
@@ -491,7 +491,7 @@ computable in logarithmic space and bounded by a constant `k`, is computable in 
 space. -/
 theorem map_range_of_le (k : ℕ) {r : α → ℕ} {f : α × ℕ → β}
     (hr : ComputableInLogSpace r encIn encUnary) (hrk : ∀ a, r a ≤ k)
-    (hf : ComputableInLogSpace f (encPair encIn encUnary) encOut) :
+    (hf : ComputableInLogSpace f (encProd encIn encUnary) encOut) :
     ComputableInLogSpace (fun a => (List.range (r a)).map fun i => f (a, i)) encIn
       (encList encOut) :=
   (apply_min k (g := fun a j => (List.range j).map fun i => f (a, i)) hr
@@ -500,7 +500,7 @@ theorem map_range_of_le (k : ℕ) {r : α → ℕ} {f : α × ℕ → β}
 /-- Evaluating a logspace Boolean family `f : α × ℕ → Bool` at the first `k` indices
 `0, …, k - 1`, for a fixed constant `k`, is computable in logarithmic space. -/
 theorem mapToBits_range_const (k : ℕ) {f : α × ℕ → Bool}
-    (hf : ComputableInLogSpace f (encPair encIn encUnary) encBool) :
+    (hf : ComputableInLogSpace f (encProd encIn encUnary) encBool) :
     ComputableInLogSpace (fun a => (List.range k).map fun i => f (a, i)) encIn encBits := by
   induction k with
   | zero => exact const []
@@ -515,7 +515,7 @@ theorem mapToBits_range_const (k : ℕ) {f : α × ℕ → Bool}
 logarithmic space. -/
 theorem mapToBits_range_of_le (k : ℕ) {r : α → ℕ} {f : α × ℕ → Bool}
     (hr : ComputableInLogSpace r encIn encUnary) (hrk : ∀ a, r a ≤ k)
-    (hf : ComputableInLogSpace f (encPair encIn encUnary) encBool) :
+    (hf : ComputableInLogSpace f (encProd encIn encUnary) encBool) :
     ComputableInLogSpace (fun a => (List.range (r a)).map fun i => f (a, i)) encIn encBits :=
   (apply_min k (g := fun a j => (List.range j).map fun i => f (a, i)) hr
     fun j _ => mapToBits_range_const j hf).congr_fun fun a => by rw [Nat.min_eq_left (hrk a)]
@@ -555,13 +555,13 @@ theorem bitsReplicate {n : α → ℕ} {b : α → Bool}
 
 /-- The first component of a computed pair, in the form used by `fun_prop`. -/
 @[fun_prop]
-theorem fst' {f : α → β₁ × β₂} (hf : ComputableInLogSpace f encIn (encPair enc₁ enc₂)) :
+theorem fst' {f : α → β₁ × β₂} (hf : ComputableInLogSpace f encIn (encProd enc₁ enc₂)) :
     ComputableInLogSpace (fun a => (f a).1) encIn enc₁ :=
   (fst enc₁ enc₂).comp hf
 
 /-- The second component of a computed pair, in the form used by `fun_prop`. -/
 @[fun_prop]
-theorem snd' {f : α → β₁ × β₂} (hf : ComputableInLogSpace f encIn (encPair enc₁ enc₂)) :
+theorem snd' {f : α → β₁ × β₂} (hf : ComputableInLogSpace f encIn (encProd enc₁ enc₂)) :
     ComputableInLogSpace (fun a => (f a).2) encIn enc₂ :=
   (snd enc₁ enc₂).comp hf
 
@@ -570,7 +570,7 @@ theorem snd' {f : α → β₁ × β₂} (hf : ComputableInLogSpace f encIn (enc
 theorem bool_and {c₁ c₂ : α → Bool} (h₁ : ComputableInLogSpace c₁ encIn encBool)
     (h₂ : ComputableInLogSpace c₂ encIn encBool) :
     ComputableInLogSpace (fun a => c₁ a && c₂ a) encIn encBool :=
-  (of_finite (encIn := encPair encBool encBool) fun p : Bool × Bool => p.1 && p.2).comp'
+  (of_finite (encIn := encProd encBool encBool) fun p : Bool × Bool => p.1 && p.2).comp'
     (pair h₁ h₂)
 
 /-- The disjunction of two computed Booleans. -/
@@ -578,7 +578,7 @@ theorem bool_and {c₁ c₂ : α → Bool} (h₁ : ComputableInLogSpace c₁ enc
 theorem bool_or {c₁ c₂ : α → Bool} (h₁ : ComputableInLogSpace c₁ encIn encBool)
     (h₂ : ComputableInLogSpace c₂ encIn encBool) :
     ComputableInLogSpace (fun a => c₁ a || c₂ a) encIn encBool :=
-  (of_finite (encIn := encPair encBool encBool) fun p : Bool × Bool => p.1 || p.2).comp'
+  (of_finite (encIn := encProd encBool encBool) fun p : Bool × Bool => p.1 || p.2).comp'
     (pair h₁ h₂)
 
 /-- A case distinction on a decidable proposition whose truth value is computed. -/

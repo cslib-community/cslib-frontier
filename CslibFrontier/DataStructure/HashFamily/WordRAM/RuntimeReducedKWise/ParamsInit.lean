@@ -255,14 +255,14 @@ private theorem realizesBounded_initTableClear :
     obtain ⟨w₀, b, b', k, hc_lt, rfl, hidx, hfr, _⟩ := h
     dsimp only [hpSeedWords_mk, hpP_mk, hpMaskP_mk, hpTwoC_mk] at *
     have hwIdx_lt := shiftRight_lt_reducedTableWords (w := w) hidx
-    have hsh_lt : (idx &&& (2 ^ rPack w w₀ b b' - 1)) * (2 * rChunk w₀ b b') < w :=
-      packSlot_sh_lt hc_lt.le
+    set sh := (idx &&& (2 ^ rPack w w₀ b b' - 1)) * (2 * rChunk w₀ b b')
+    have hsh_lt : sh < w := packSlot_sh_lt hc_lt.le
     have _ : Fits w w := Nat.lt_two_pow_self
     have hge1 := Nat.zero_le (idx >>> rPack w w₀ b b'))
   all_goals try omega
   all_goals try (rw [Nat.shiftLeft_eq, one_mul]; exact Nat.one_le_two_pow)
-  all_goals try (rw [Nat.shiftLeft_eq]; wram_omega)
-  all_goals wram_omega [hmem.frontier_fits]
+  all_goals try fits [hmem.frontier_fits]
+  wram_omega [hmem.frontier_fits]
 
 private theorem realizesBounded_initTableWrite :
     RealizesBounded .exact initTableWriteProg
@@ -289,52 +289,30 @@ private theorem realizesBounded_initTableWrite :
         Nat.shiftRight_eq_div_pow _ (rPack w w₀ b b')]
       exact Nat.div_le_div_right hprev_le
     have hsub_lt := and_two_pow_sub_one_lt idx (rPack w w₀ b b')
-    have hsh_lt : (idx &&& (2 ^ rPack w w₀ b b' - 1)) * (2 * rChunk w₀ b b') < w :=
-      packSlot_sh_lt hc_lt.le
+    set sh := (idx &&& (2 ^ rPack w w₀ b b' - 1)) * (2 * rChunk w₀ b b')
+    have hsh_lt : sh < w := packSlot_sh_lt hc_lt.le
     have hpSh_lt :
         ((((idx >>> rChunk w₀ b b' <<< rChunk w₀ b b') +
           ((idx &&& (2 ^ rChunk w₀ b b' - 1)) >>> 1)) &&& (2 ^ rPack w w₀ b b' - 1)) *
           (2 * rChunk w₀ b b')) < w :=
       packSlot_sh_lt hc_lt.le
     have hval_lt := clmul_lt_two_pow_two_mul hu_lt hv_lt
-    have hmul_sub : ((idx &&& (2 ^ rPack w w₀ b b' - 1)) + 1) * (2 * rChunk w₀ b b') ≤
-        2 ^ rPack w w₀ b b' * (2 * rChunk w₀ b b') :=
-      Nat.mul_le_mul_right _ hsub_lt
-    have hval_sh_lt :
-        clmul (idx >>> rChunk w₀ b b') (idx &&& (2 ^ rChunk w₀ b b' - 1)) <<<
-          ((idx &&& (2 ^ rPack w w₀ b b' - 1)) * (2 * rChunk w₀ b b')) <
-          2 ^ (((idx &&& (2 ^ rPack w w₀ b b' - 1)) + 1) * (2 * rChunk w₀ b b')) := by
-      rw [Nat.shiftLeft_eq]
-      calc _ < 2 ^ (2 * rChunk w₀ b b') *
-              2 ^ ((idx &&& (2 ^ rPack w w₀ b b' - 1)) * (2 * rChunk w₀ b b')) :=
-            Nat.mul_lt_mul_of_pos_right hval_lt (Nat.two_pow_pos _)
-        _ = _ := by rw [← pow_add]; congr 1; ring
+    have hsh_add : 2 * rChunk w₀ b b' + sh ≤ w := by
+      have hmul_sub := Nat.mul_le_mul_right (2 * rChunk w₀ b b') hsub_lt
+      rw [Nat.add_one_mul] at hmul_sub; omega
     have hv_shr_lt : (idx &&& (2 ^ rChunk w₀ b b' - 1)) >>> 1 < 2 ^ (rChunk w₀ b b' - 1) := by
       rw [Nat.shiftRight_eq_div_pow, pow_one]
       exact Nat.div_lt_of_lt_mul (by rwa [← pow_succ', Nat.sub_add_cancel hc_pos])
     have hcl_sh1_lt :
         clmul (idx >>> rChunk w₀ b b') ((idx &&& (2 ^ rChunk w₀ b b' - 1)) >>> 1) <<< 1 <
           2 ^ (2 * rChunk w₀ b b') := by
-      have hcl_lt := clmul_lt_two_pow hu_lt hv_shr_lt
-      rw [show rChunk w₀ b b' + (rChunk w₀ b b' - 1) = 2 * rChunk w₀ b b' - 1 by omega] at hcl_lt
-      have : 2 ^ (2 * rChunk w₀ b b') = 2 ^ (2 * rChunk w₀ b b' - 1) * 2 := by
-        conv_lhs => rw [← Nat.sub_add_cancel (show 1 ≤ 2 * rChunk w₀ b b' by omega), pow_succ]
-      rw [Nat.shiftLeft_eq, pow_one]; omega
-    have hbit_lt :
-        ((idx &&& (2 ^ rChunk w₀ b b' - 1)) &&& 1) * (idx >>> rChunk w₀ b b') <
-          2 ^ (2 * rChunk w₀ b b') := by
-      have hle : ((idx &&& (2 ^ rChunk w₀ b b' - 1)) &&& 1) * (idx >>> rChunk w₀ b b') ≤
-          1 * (idx >>> rChunk w₀ b b') := Nat.mul_le_mul_right _ Nat.and_le_right
-      rw [Nat.one_mul] at hle
-      wram_omega
+      fits [clmul_lt_two_pow hu_lt hv_shr_lt]
     have hge1 := Nat.zero_le (idx >>> rPack w w₀ b b')
     have hge2 := Nat.zero_le (((idx >>> rChunk w₀ b b' <<< rChunk w₀ b b') +
       ((idx &&& (2 ^ rChunk w₀ b b' - 1)) >>> 1)) >>> rPack w w₀ b b'))
   all_goals try omega
   all_goals try fits [hmem.frontier_fits]
-  all_goals try (
-    rw [hlimb, clmul_eq_bit_mul_xor]
-    wram_omega [xor_shiftLeft_lt_two_pow hclr_lt hval_lt])
+  all_goals try (rw [hlimb, clmul_eq_bit_mul_xor]; fits [hsh_add])
   all_goals wram_omega [hmem.frontier_fits]
 
 private theorem realizesBounded_initTableStepGen :
@@ -408,8 +386,7 @@ private theorem initTableGenProg_aux {w w₀ b b' k hashBase : ℕ} {s₀ : Memo
         let masked := s.mem (ReducedKWise.tabBase hashBase w₀ b b' k + (
           idx >>> rPack w w₀ b b')) &&&
           ((1 <<< sh) - 1)
-        have hmasked_lt : masked < 2 ^ sh := by
-          dsimp only [masked]; rw [Nat.shiftLeft_eq, one_mul]; exact and_two_pow_sub_one_lt _ sh
+        have hmasked_lt : masked < 2 ^ sh := by dsimp only [masked]; fits
         have hlimb := clmulTab_prev_limb (w := w)
           (tBase := ReducedKWise.tabBase hashBase w₀ b b' k) hidx hentry
         dsimp only [ReducedKWise.tabBase] at hlimb
@@ -558,29 +535,10 @@ private theorem realizesBounded_karatsubaHalf :
     have _ : Fits w w := Nat.lt_two_pow_self
     have h_le : (w₀ - 1) / 2 ≤ w₀ - 1 := Nat.div_le_self _ 2
     have h2_le : 2 * ((w₀ - 1) / 2) ≤ w₀ - 1 := Nat.mul_div_le _ 2
-    have hα0 : α &&& (2 ^ ((w₀ - 1) / 2) - 1) < 2 ^ ((w₀ - 1) / 2) := and_two_pow_sub_one_lt _ _
     have hα1 : α >>> ((w₀ - 1) / 2) < 2 ^ ((w₀ - 1) - (w₀ - 1) / 2) :=
       shiftRight_lt_pow_sub h_le hα_lt
-    have hx0 : x' &&& (2 ^ ((w₀ - 1) / 2) - 1) < 2 ^ ((w₀ - 1) / 2) := and_two_pow_sub_one_lt _ _
     have hx1 : x' >>> ((w₀ - 1) / 2) < 2 ^ ((w₀ - 1) - (w₀ - 1) / 2) :=
       shiftRight_lt_pow_sub h_le hx'_lt
-    have hmul00 : (α &&& (2 ^ ((w₀ - 1) / 2) - 1)) * (x' &&& (2 ^ ((w₀ - 1) / 2) - 1)) <
-        2 ^ (w₀ - 1) :=
-      (Nat.mul_lt_mul'' hα0 hx0).trans_le (by rw [← pow_add, ← two_mul]; wram_omega)
-    have hmul01 : (α &&& (2 ^ ((w₀ - 1) / 2) - 1)) * (x' >>> ((w₀ - 1) / 2)) < 2 ^ (w₀ - 1) :=
-      (Nat.mul_lt_mul'' hα0 hx1).trans_eq (by rw [← pow_add, Nat.add_sub_of_le h_le])
-    have hmul10 : (α >>> ((w₀ - 1) / 2)) * (x' &&& (2 ^ ((w₀ - 1) / 2) - 1)) < 2 ^ (w₀ - 1) :=
-      (Nat.mul_lt_mul'' hα1 hx0).trans_eq (by rw [← pow_add, Nat.sub_add_cancel h_le])
-    have hp1 : (((α &&& (2 ^ ((w₀ - 1) / 2) - 1)) * (x' >>> ((w₀ - 1) / 2))) &&&
-        (2 ^ ((w₀ - 1) - (w₀ - 1) / 2) - 1)) <<< ((w₀ - 1) / 2) < 2 ^ (w₀ - 1) := by
-      rw [Nat.shiftLeft_eq]
-      exact (Nat.mul_lt_mul_of_pos_right (and_two_pow_sub_one_lt _ _)
-        (Nat.two_pow_pos _)).trans_eq (by rw [← pow_add, Nat.sub_add_cancel h_le])
-    have hp2 : (((α >>> ((w₀ - 1) / 2)) * (x' &&& (2 ^ ((w₀ - 1) / 2) - 1))) &&&
-        (2 ^ ((w₀ - 1) - (w₀ - 1) / 2) - 1)) <<< ((w₀ - 1) / 2) < 2 ^ (w₀ - 1) := by
-      rw [Nat.shiftLeft_eq]
-      exact (Nat.mul_lt_mul_of_pos_right (and_two_pow_sub_one_lt _ _)
-        (Nat.two_pow_pos _)).trans_eq (by rw [← pow_add, Nat.sub_add_cancel h_le])
     have hq3 : ((α >>> ((w₀ - 1) / 2)) &&& (2 ^ ((w₀ - 1) - 2 * ((w₀ - 1) / 2)) - 1)) *
         ((x' >>> ((w₀ - 1) / 2)) &&& (2 ^ ((w₀ - 1) - 2 * ((w₀ - 1) / 2)) - 1)) <
           2 ^ ((w₀ - 1) - 2 * ((w₀ - 1) / 2)) := by
@@ -591,27 +549,14 @@ private theorem realizesBounded_karatsubaHalf :
         wram_omega [this]
       exact lt_of_le_of_lt (by calc _ ≤ 1 * _ := Nat.mul_le_mul_right _ hle1
         _ = _ := Nat.one_mul _) h2
+    have hp1 : (((α &&& (2 ^ ((w₀ - 1) / 2) - 1)) * (x' >>> ((w₀ - 1) / 2))) &&&
+        (2 ^ ((w₀ - 1) - (w₀ - 1) / 2) - 1)) <<< ((w₀ - 1) / 2) < 2 ^ (w₀ - 1) := by fits
+    have hp2 : (((α >>> ((w₀ - 1) / 2)) * (x' &&& (2 ^ ((w₀ - 1) / 2) - 1))) &&&
+        (2 ^ ((w₀ - 1) - (w₀ - 1) / 2) - 1)) <<< ((w₀ - 1) / 2) < 2 ^ (w₀ - 1) := by fits
     have hp3 : (((α >>> ((w₀ - 1) / 2)) &&& (2 ^ ((w₀ - 1) - 2 * ((w₀ - 1) / 2)) - 1)) *
         ((x' >>> ((w₀ - 1) / 2)) &&& (2 ^ ((w₀ - 1) - 2 * ((w₀ - 1) / 2)) - 1))) <<<
-          (2 * ((w₀ - 1) / 2)) < 2 ^ (w₀ - 1) := by
-      rw [Nat.shiftLeft_eq]
-      exact (Nat.mul_lt_mul_of_pos_right hq3 (Nat.two_pow_pos _)).trans_eq
-        (by rw [← pow_add, Nat.sub_add_cancel h2_le])
-    have hp0_lt := and_two_pow_sub_one_lt
-      ((α &&& (2 ^ ((w₀ - 1) / 2) - 1)) * (x' &&& (2 ^ ((w₀ - 1) / 2) - 1))) (w₀ - 1)
-    have hs1_lt := and_two_pow_sub_one_lt
-      ((((α &&& (2 ^ ((w₀ - 1) / 2) - 1)) * (x' &&& (2 ^ ((w₀ - 1) / 2) - 1))) &&&
-        (2 ^ (w₀ - 1) - 1)) +
-       ((((α &&& (2 ^ ((w₀ - 1) / 2) - 1)) * (x' >>> ((w₀ - 1) / 2))) &&&
-        (2 ^ ((w₀ - 1) - (w₀ - 1) / 2) - 1)) <<< ((w₀ - 1) / 2))) (w₀ - 1)
-    have hs2_lt := and_two_pow_sub_one_lt
-      ((((((α &&& (2 ^ ((w₀ - 1) / 2) - 1)) * (x' &&& (2 ^ ((w₀ - 1) / 2) - 1))) &&&
-        (2 ^ (w₀ - 1) - 1)) +
-       ((((α &&& (2 ^ ((w₀ - 1) / 2) - 1)) * (x' >>> ((w₀ - 1) / 2))) &&&
-        (2 ^ ((w₀ - 1) - (w₀ - 1) / 2) - 1)) <<< ((w₀ - 1) / 2))) &&& (2 ^ (w₀ - 1) - 1)) +
-       ((((α >>> ((w₀ - 1) / 2)) * (x' &&& (2 ^ ((w₀ - 1) / 2) - 1))) &&&
-        (2 ^ ((w₀ - 1) - (w₀ - 1) / 2) - 1)) <<< ((w₀ - 1) / 2))) (w₀ - 1))
-  all_goals wram_omega
+          (2 * ((w₀ - 1) / 2)) < 2 ^ (w₀ - 1) := by fits)
+  all_goals fits [hα1, hx1]
 
 /-- Universe-reduction key evaluator subroutine. -/
 @[expose] def reduceKeyGenProg : HashParams × ℕ × ℕ → Memory.Prog ℕ
@@ -648,19 +593,11 @@ theorem realizesBounded_reduceKeyGen :
     have hhalf_lt : (Memory.spec 0).clientResult s
         (karatsubaHalfProg (mkHashParams w w₀ b b' k, s.mem hashBase,
           uVal &&& (2 ^ (w₀ - 1) - 1))) < 2 ^ (w₀ - 1) := by
-      dsimp only [karatsubaHalfProg]; exact and_two_pow_sub_one_lt _ (w₀ - 1)
-    have hbit : uVal &&& 1 < 2 := by
-      rw [Nat.and_two_pow_sub_one_eq_mod uVal 1]; exact Nat.mod_lt uVal two_pos)
+      dsimp only [karatsubaHalfProg]; exact and_two_pow_sub_one_lt _ (w₀ - 1))
   all_goals try omega
   all_goals try exact ⟨w₀, b, b', k, hw₀_pos, hw₀_le, hc_lt, rfl, hα_lt,
     and_two_pow_sub_one_lt _ (w₀ - 1)⟩
-  all_goals try wram_omega
-  have hm1 := and_two_pow_sub_one_lt ((uVal >>> 1) +
-    (Memory.spec 0).clientResult s
-      (karatsubaHalfProg (mkHashParams w w₀ b b' k, s.mem hashBase,
-        uVal &&& (2 ^ (w₀ - 1) - 1)))) (w₀ - 1)
-  rw [Nat.shiftLeft_eq, pow_one]
-  wram_omega
+  all_goals fits
 
 /-- Single word zeroing step subroutine. -/
 @[expose] def zeroWordsStepProg : ℕ × ℕ → Memory.Prog ℕ

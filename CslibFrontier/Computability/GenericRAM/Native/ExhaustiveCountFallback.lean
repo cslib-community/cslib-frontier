@@ -308,8 +308,7 @@ private theorem monomialSum_equationToFinset_eq_zero_iff {n : ℕ} {eq : List (L
     constructor <;> intro hv
     · simpa [f] using (Finset.ext_iff.mp h ⟨v, hvars m₁ hm₁ v hv⟩).1 (by simpa [f] using hv)
     · simpa [f] using (Finset.ext_iff.mp h ⟨v, hvars m₂ hm₂ v hv⟩).2 (by simpa [f] using hv)
-  have hnd_s : (eq.map List.toFinset).Nodup :=
-    heq.1.map_on fun m₁ hm₁ m₂ hm₂ h => (heq.2 m₁ hm₁).eq_of_toFinset_eq (heq.2 m₂ hm₂) h
+  have hnd_s := heq.nodup_map_toFinset
   have hterm (m : List ℕ) (hm : m ∈ eq) :
       monomial (ZMod 2) (f m) σ =
         monomial (ZMod 2) m.toFinset (fun v => (List.ofFn σ).getD v false) := by

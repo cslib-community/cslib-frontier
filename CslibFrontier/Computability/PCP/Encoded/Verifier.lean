@@ -227,9 +227,8 @@ theorem polyTime_edgeVerifier (width : ℕ) (decode : (Fin width → Bool) → �
     {enc : C ↪ List Bool} {alphabet : α ↪ List Bool} {eval : C → α → α → Bool}
     (heval : ComputableInPolyTime (fun p : C × α × α => eval p.1 p.2.1 p.2.2)
       (encEvalInput enc alphabet) encBool) :
-    (edgeVerifier width decode eval).PolyTime (encoding enc) :=
-  ⟨ComputableInPolyTime.unary_to_binary.comp (by polytime [edgeVerifier]),
-    by polytime [edgeVerifier], by polytime [edgeVerifier]⟩
+    (edgeVerifier width decode eval).PolyTime (encoding enc) := by
+  constructor <;> unfold edgeVerifier <;> fun_prop
 
 end Graph
 

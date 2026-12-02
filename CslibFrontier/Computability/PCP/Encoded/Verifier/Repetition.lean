@@ -117,11 +117,7 @@ theorem polyTime_repeatedEdgeVerifier (width repeats : ℕ) (decode : (Fin width
       (encEvalInput enc alphabet) encBool) :
     (repeatedEdgeVerifier width repeats decode eval).PolyTime (encoding enc) := by
   have h := polyTime_edgeVerifier width decode heval
-  have hclog : ComputableInPolyTime (fun g : Graph C => (edgeVerifier width decode eval).coins g)
-      (encoding enc) encUnary := by
-    polytime [edgeVerifier]
-  exact ⟨ComputableInPolyTime.unary_to_binary.comp (by polytime [repeatedEdgeVerifier]),
-    by polytime [repeatedEdgeVerifier], by polytime [repeatedEdgeVerifier]⟩
+  constructor <;> polytime [repeatedEdgeVerifier]
 
 /-- Disjoint random blocks make the repeated acceptance mass the power of the single-check mass. -/
 theorem acceptProb_repeatedEdgeVerifier (width repeats : ℕ)

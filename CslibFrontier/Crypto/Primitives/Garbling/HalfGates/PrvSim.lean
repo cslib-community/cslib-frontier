@@ -80,9 +80,7 @@ theorem CircularCorrelationRobust.negligible_prvSimAdvantage_simWord
   have hP : ∀ k query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
       query.fn.circuit.q ≤ P k := by
     intro k query state hmem
-    have h₁ : (encProd (encQuery XorAndCircuit encXorAndCircuit) encσ (query, state)).length ≤
-        c * ((encProd encUnary encUnit (k, ())).length + 1) ^ d :=
-      hlen (k, ()) (query, state) hmem
+    have h₁ := hlen (k, ()) (query, state) hmem
     have h₂ := n_add_q_le_length_encValidCircuit query.fn.val
     have h₃ : (encValidCircuit query.fn.val).length ≤
         (encProd (encQuery XorAndCircuit encXorAndCircuit) encσ (query, state)).length := by
