@@ -14,9 +14,8 @@ public import Mathlib.Data.ZMod.Basic
 # McEliece and Niederreiter Algebraic Core Tests
 
 Executable and boundary tests for `CslibFrontier.Crypto.Protocols.McEliece` instantiated on the
-systematic `[7, 4, 3]` binary Hamming code over `ZMod 2` (`t = 1`), covering completeness,
-one-way McEliece-to-Niederreiter reduction, beyond-radius coset mis-decryption, and singular
-scrambler collisions.
+systematic `[7, 4, 3]` binary Hamming code over `ZMod 2` (`t = 1`), covering masked orthogonality,
+completeness, beyond-radius coset collision/mis-decryption, and singular-scrambler collisions.
 -/
 
 public section
@@ -41,10 +40,6 @@ def H7 : Matrix (Fin 3) (Fin 7) (ZMod 2) :=
     ![1, 0, 1, 1, 0, 1, 0],
     ![1, 1, 0, 1, 0, 0, 1]
   ]
-
-/-- Canonical right inverse of the systematic generator `G7`. -/
-def R0 : Matrix (Fin 7) (Fin 4) (ZMod 2) :=
-  fun j i => if j.val = i.val then 1 else 0
 
 /-- Weight-`≤ 1` syndrome decoder for `H7`. -/
 def hamming7SynDecode (s : Fin 3 → ZMod 2) : Option (Fin 7 → ZMod 2) :=
@@ -88,9 +83,6 @@ def S7Sing : Matrix (Fin 4) (Fin 4) (ZMod 2) :=
   ]
 
 theorem G7_mul_H7_transpose : G7 * H7ᵀ = 0 := by
-  decide
-
-theorem G7_mul_R0 : G7 * R0 = 1 := by
   decide
 
 theorem isUnit_S7_det : IsUnit S7.det := by
@@ -146,19 +138,12 @@ theorem hamming7SynDecode_spec : IsSyndromeDecoder H7 1 hamming7SynDecode := by
 
 theorem hamming7Decode_spec : IsBoundedDecoder G7 1 hamming7Decode := by
   intro m e he
-  have hcw : H7 *ᵥ (m ᵥ* G7) = 0 := by
-    rw [← Matrix.vecMul_transpose, Matrix.vecMul_vecMul, G7_mul_H7_transpose, Matrix.vecMul_zero]
-  have hsyn : Cslib.Code.syndrome H7 (m ᵥ* G7 + e) = Cslib.Code.syndrome H7 e := by
-    rw [Cslib.Code.syndrome_eq, Cslib.Code.syndrome_eq, Matrix.mulVec_add, hcw, zero_add]
+  have hsyn : Cslib.Code.syndrome H7 (m ᵥ* G7 + e) = Cslib.Code.syndrome H7 e :=
+    syndrome_mcElieceEncrypt G7_mul_H7_transpose m e
   rw [hamming7Decode, hsyn, hamming7SynDecode_spec e he, Option.map_some]
   congr 1
   ext i
   simp [vecMul_G7_castAdd]
-
-theorem vecMul_G7_inj : Function.Injective (fun v : Fin 4 → ZMod 2 => v ᵥ* G7) := by
-  intro v₁ v₂ hv
-  have h1 := congrArg (· ᵥ* R0) hv
-  simpa only [Matrix.vecMul_vecMul, G7_mul_R0, Matrix.vecMul_one] using h1
 
 private def unitErr3 : Fin 7 → ZMod 2 := Pi.single 3 1
 
@@ -181,7 +166,7 @@ example :
 
 example :
     niederreiterDecrypt M7 P7 hamming7SynDecode
-        (niederreiterEncrypt (niederreiterPubKey M7 H7 P7) unitErr3) =
+        (Cslib.Code.syndrome (niederreiterPubKey M7 H7 P7) unitErr3) =
       some unitErr3 := by
   have hwt : hammingNorm unitErr3 ≤ 1 := by decide
   exact niederreiterDecrypt_isSyndromeDecoder (P := P7) isUnit_M7_det hamming7SynDecode_spec

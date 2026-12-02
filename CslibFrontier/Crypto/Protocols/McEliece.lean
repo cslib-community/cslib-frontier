@@ -26,8 +26,8 @@ scramblers `S`, `M` with unit determinant, and a coordinate permutation `P : Equ
 
 * `mcEliecePubKey S G P := S * G * P.permMatrix F` masks `G`, with `mcElieceEncrypt G' m e :=
   m ᵥ* G' + e` and `mcElieceDecrypt S P decode c := (decode (c ∘ P)).map (· ᵥ* S⁻¹)`.
-* `niederreiterPubKey M H P := M * H * P.permMatrix F` masks `H`, with
-  `niederreiterEncrypt H' e := Cslib.Code.syndrome H' e` and `niederreiterDecrypt M P synDecode s :=
+* `niederreiterPubKey M H P := M * H * P.permMatrix F` masks `H`, with syndrome encryption
+  `Cslib.Code.syndrome H' e` and `niederreiterDecrypt M P synDecode s :=
   (synDecode (M⁻¹ *ᵥ s)).map (· ∘ P.symm)`.
 
 Because `P.permMatrix F` preserves Hamming weight and satisfies
@@ -61,15 +61,14 @@ It reuses `Cslib.Code.syndrome` and `Cslib.Code.parityCheckCode` from
   `Cslib.Crypto.Protocols.McEliece.mcElieceDecrypt`: McEliece key masking, encryption, and
   decryption.
 * `Cslib.Crypto.Protocols.McEliece.niederreiterPubKey`,
-  `Cslib.Crypto.Protocols.McEliece.niederreiterEncrypt`,
-  `Cslib.Crypto.Protocols.McEliece.niederreiterDecrypt`: Niederreiter key masking, syndrome
-  encryption, and decryption.
+  `Cslib.Crypto.Protocols.McEliece.niederreiterDecrypt`: Niederreiter key masking and
+  decryption.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.McEliece.mcEliecePubKey_mul_niederreiterPubKey_transpose`,
-  `Cslib.Crypto.Protocols.McEliece.vecMul_mcEliecePubKey_mem_parityCheckCode`: masked orthogonality
-  `G' * H'ᵀ = 0` and membership in `Cslib.Code.parityCheckCode H'`.
+  `Cslib.Crypto.Protocols.McEliece.vecMul_mem_parityCheckCode`: orthogonality `G' * H'ᵀ = 0`
+  (including masked public keys) and membership in `Cslib.Code.parityCheckCode H'`.
 * `Cslib.Crypto.Protocols.McEliece.mcElieceDecrypt_encrypt`: algebraic completeness of McEliece
   decryption for errors of weight `≤ t`.
 * `Cslib.Crypto.Protocols.McEliece.niederreiterDecrypt_isSyndromeDecoder`: algebraic completeness
@@ -132,11 +131,6 @@ variable {k r n : ℕ} {F : Type*} [CommRing F]
     (P : Equiv.Perm (Fin n)) : Matrix (Fin r) (Fin n) F :=
   M * H * P.permMatrix F
 
-/-- Niederreiter encryption of an error vector `e`: its public syndrome
-`Cslib.Code.syndrome H' e`. -/
-@[expose] def niederreiterEncrypt (H' : Matrix (Fin r) (Fin n) F) (e : Fin n → F) : Fin r → F :=
-  Cslib.Code.syndrome H' e
-
 /-- Niederreiter decryption: invert `M` on the syndrome, syndrome-decode, and unpermute by
 `P.symm`. -/
 @[expose] noncomputable def niederreiterDecrypt (M : Matrix (Fin r) (Fin r) F)
@@ -148,29 +142,9 @@ end Definitions
 
 section Helpers
 
-private theorem mul_inv_of_isUnit_det {m : ℕ} {F : Type*} [CommRing F]
-    (A : Matrix (Fin m) (Fin m) F) (hA : IsUnit A.det) : A * A⁻¹ = 1 := by
-  have := Matrix.invertibleOfIsUnitDet A hA
-  exact Matrix.mul_inv_of_invertible A
-
-private theorem inv_mul_of_isUnit_det {m : ℕ} {F : Type*} [CommRing F]
-    (A : Matrix (Fin m) (Fin m) F) (hA : IsUnit A.det) : A⁻¹ * A = 1 := by
-  have := Matrix.invertibleOfIsUnitDet A hA
-  exact Matrix.inv_mul_of_invertible A
-
 private theorem permMatrix_mul_transpose {n : ℕ} (F : Type*) [CommRing F]
     (P : Equiv.Perm (Fin n)) : P.permMatrix F * (P.permMatrix F)ᵀ = 1 := by
-  ext i j
-  simp only [Matrix.mul_apply, Equiv.Perm.permMatrix, PEquiv.toMatrix_apply,
-    Equiv.toPEquiv_apply, Matrix.transpose_apply, Matrix.one_apply]
-  rw [Finset.sum_eq_single (P i)]
-  · by_cases hij : i = j
-    · subst hij
-      simp
-    · simp [hij, Ne.symm hij]
-  · intro x _ hx
-    simp [Ne.symm hx]
-  · simp
+  rw [Matrix.transpose_permMatrix, ← Matrix.permMatrix_mul, inv_mul_cancel, Matrix.permMatrix_one]
 
 end Helpers
 
@@ -178,16 +152,8 @@ section AlgebraicCore
 
 private theorem hammingNorm_comp_perm {ι F : Type*} [Fintype ι] [Zero F] [DecidableEq F]
     (e : ι → F) (P : Equiv.Perm ι) : hammingNorm (e ∘ P) = hammingNorm e := by
-  unfold hammingNorm
-  refine Finset.card_nbij' (fun i => P i) (fun i => P.symm i) ?_ ?_ ?_ ?_
-  · intro i hi
-    simpa using hi
-  · intro i hi
-    simpa using hi
-  · intro i _
-    exact P.symm_apply_apply i
-  · intro i _
-    exact P.apply_symm_apply i
+  simp only [hammingNorm, Finset.card_filter, Function.comp_apply]
+  exact Equiv.sum_comp P fun i => if e i ≠ 0 then 1 else 0
 
 variable {k r n : ℕ} {F : Type*} [CommRing F]
 
@@ -204,15 +170,13 @@ theorem mcEliecePubKey_mul_niederreiterPubKey_transpose
           rw [permMatrix_mul_transpose F P, Matrix.mul_one, Matrix.mul_assoc S G Hᵀ]
     _ = 0 := by rw [hGH, Matrix.mul_zero, Matrix.zero_mul]
 
-/-- Every codeword of the masked McEliece generator lies in `Cslib.Code.parityCheckCode` of the
-masked Niederreiter parity-check matrix. -/
-theorem vecMul_mcEliecePubKey_mem_parityCheckCode
-    (S : Matrix (Fin k) (Fin k) F) (M : Matrix (Fin r) (Fin r) F)
-    (G : Matrix (Fin k) (Fin n) F) (H : Matrix (Fin r) (Fin n) F) (P : Equiv.Perm (Fin n))
-    (hGH : G * Hᵀ = 0) (m : Fin k → F) :
-    m ᵥ* mcEliecePubKey S G P ∈ Cslib.Code.parityCheckCode (niederreiterPubKey M H P) := by
-  rw [Cslib.Code.mem_parityCheckCode, ← Matrix.vecMul_transpose, Matrix.vecMul_vecMul,
-    mcEliecePubKey_mul_niederreiterPubKey_transpose S M G H P hGH, Matrix.vecMul_zero]
+/-- Every codeword of `G'` lies in `Cslib.Code.parityCheckCode H'` when `G' * H'ᵀ = 0`. -/
+theorem vecMul_mem_parityCheckCode
+    {G' : Matrix (Fin k) (Fin n) F} {H' : Matrix (Fin r) (Fin n) F}
+    (hGH : G' * H'ᵀ = 0) (m : Fin k → F) :
+    m ᵥ* G' ∈ Cslib.Code.parityCheckCode H' := by
+  rw [Cslib.Code.mem_parityCheckCode, ← Matrix.vecMul_transpose, Matrix.vecMul_vecMul, hGH,
+    Matrix.vecMul_zero]
 
 /-- **McEliece completeness:** bounded-distance decoding recovers `m` whenever `IsUnit S.det` and
 `hammingNorm e ≤ t`. -/
@@ -228,7 +192,7 @@ theorem mcElieceDecrypt_encrypt [DecidableEq F] {S : Matrix (Fin k) (Fin k) F}
   have hwt : hammingNorm (e ∘ P) ≤ t := by
     rwa [hammingNorm_comp_perm]
   rw [mcElieceDecrypt, hc, hdec (m ᵥ* S) (e ∘ P) hwt, Option.map_some, Matrix.vecMul_vecMul,
-    mul_inv_of_isUnit_det S hS, Matrix.vecMul_one]
+    Matrix.mul_nonsing_inv S hS, Matrix.vecMul_one]
 
 /-- **Niederreiter completeness:** `niederreiterDecrypt M P synDecode` is a bounded-weight syndrome
 decoder for the masked matrix `niederreiterPubKey M H P` whenever `IsUnit M.det`. -/
@@ -241,7 +205,7 @@ theorem niederreiterDecrypt_isSyndromeDecoder [DecidableEq F] {M : Matrix (Fin r
   have hs : M⁻¹ *ᵥ Cslib.Code.syndrome (niederreiterPubKey M H P) e =
       Cslib.Code.syndrome H (e ∘ P) := by
     rw [Cslib.Code.syndrome_eq, Cslib.Code.syndrome_eq, niederreiterPubKey, Matrix.mul_assoc,
-      Matrix.mulVec_mulVec, ← Matrix.mul_assoc M⁻¹ M _, inv_mul_of_isUnit_det M hM,
+      Matrix.mulVec_mulVec, ← Matrix.mul_assoc M⁻¹ M _, Matrix.nonsing_inv_mul M hM,
       Matrix.one_mul, ← Matrix.mulVec_mulVec, Matrix.permMatrix_mulVec]
   have hwt : hammingNorm (e ∘ P) ≤ t := by
     rwa [hammingNorm_comp_perm]
@@ -250,19 +214,16 @@ theorem niederreiterDecrypt_isSyndromeDecoder [DecidableEq F] {M : Matrix (Fin r
   ext i
   simp
 
-/-- Applying the Niederreiter public matrix `H'` to a McEliece ciphertext annihilates the codeword
-and yields the exact Niederreiter encryption of the error `e`. -/
+/-- Applying an orthogonal parity-check matrix `H'` (`G' * H'ᵀ = 0`) to a McEliece ciphertext
+annihilates the codeword and yields the syndrome of the error `e`. -/
 theorem syndrome_mcElieceEncrypt
-    (S : Matrix (Fin k) (Fin k) F) (M : Matrix (Fin r) (Fin r) F)
-    (G : Matrix (Fin k) (Fin n) F) (H : Matrix (Fin r) (Fin n) F) (P : Equiv.Perm (Fin n))
-    (hGH : G * Hᵀ = 0) (m : Fin k → F) (e : Fin n → F) :
-    Cslib.Code.syndrome (niederreiterPubKey M H P)
-        (mcElieceEncrypt (mcEliecePubKey S G P) m e) =
-      niederreiterEncrypt (niederreiterPubKey M H P) e := by
-  have hmem := vecMul_mcEliecePubKey_mem_parityCheckCode S M G H P hGH m
+    {G' : Matrix (Fin k) (Fin n) F} {H' : Matrix (Fin r) (Fin n) F}
+    (hGH : G' * H'ᵀ = 0) (m : Fin k → F) (e : Fin n → F) :
+    Cslib.Code.syndrome H' (mcElieceEncrypt G' m e) = Cslib.Code.syndrome H' e := by
+  have hmem := vecMul_mem_parityCheckCode hGH m
   rw [Cslib.Code.mem_parityCheckCode] at hmem
-  rw [Cslib.Code.syndrome_eq, niederreiterEncrypt, Cslib.Code.syndrome_eq, mcElieceEncrypt,
-    Matrix.mulVec_add, hmem, zero_add]
+  rw [Cslib.Code.syndrome_eq, Cslib.Code.syndrome_eq, mcElieceEncrypt, Matrix.mulVec_add, hmem,
+    zero_add]
 
 /-- A right inverse `R₀` of `G` (`G * R₀ = 1`) and unit-determinant scrambler `S` yield a right
 inverse `(P.permMatrix F)ᵀ * R₀ * S⁻¹` of `mcEliecePubKey S G P`. -/
@@ -276,7 +237,7 @@ theorem mcEliecePubKey_mul_rightInverse
     _ = S * (G * R₀) * S⁻¹ := by
           rw [permMatrix_mul_transpose F P, Matrix.mul_one, Matrix.mul_assoc S G R₀]
     _ = 1 := by
-          rw [hR, Matrix.mul_one, mul_inv_of_isUnit_det S hS]
+          rw [hR, Matrix.mul_one, Matrix.mul_nonsing_inv S hS]
 
 /-- **McEliece-to-Niederreiter reduction:** any bounded-weight syndrome oracle for `H'` (with
 `G' * H'ᵀ = 0`) together with any right inverse `R'` of `G'` recovers `m` from every McEliece
@@ -290,12 +251,7 @@ theorem mcEliece_recover_of_rightInverse [DecidableEq F]
     (oracle (Cslib.Code.syndrome H' (mcElieceEncrypt G' m e))).map
         (fun e' => (mcElieceEncrypt G' m e - e') ᵥ* R') =
       some m := by
-  have hsyn : Cslib.Code.syndrome H' (mcElieceEncrypt G' m e) = Cslib.Code.syndrome H' e := by
-    have hcw : H' *ᵥ (m ᵥ* G') = 0 := by
-      rw [← Matrix.vecMul_transpose, Matrix.vecMul_vecMul, hGH, Matrix.vecMul_zero]
-    rw [Cslib.Code.syndrome_eq, Cslib.Code.syndrome_eq, mcElieceEncrypt, Matrix.mulVec_add, hcw,
-      zero_add]
-  rw [hsyn, hora e he, Option.map_some]
+  rw [syndrome_mcElieceEncrypt hGH m e, hora e he, Option.map_some]
   simp only [mcElieceEncrypt, add_sub_cancel_right, Matrix.vecMul_vecMul, hR, Matrix.vecMul_one]
 
 /-- When `G` is injective on row multiplication and `IsUnit S.det`, the masked generator
@@ -312,7 +268,7 @@ theorem vecMul_mcEliecePubKey_injective
     simpa only [Function.comp_def, Matrix.vecMul_permMatrix, Equiv.symm_apply_apply] using hcomp
   have hS_eq : m₁ ᵥ* S = m₂ ᵥ* S := hG h1
   have hinv := congrArg (· ᵥ* S⁻¹) hS_eq
-  simpa only [Matrix.vecMul_vecMul, mul_inv_of_isUnit_det S hS, Matrix.vecMul_one] using hinv
+  simpa only [Matrix.vecMul_vecMul, Matrix.mul_nonsing_inv S hS, Matrix.vecMul_one] using hinv
 
 /-- **Singular-scrambler collision boundary:** over a field `F`, a scrambler `S` with `S.det = 0`
 collides distinct plaintexts `m₁ ≠ m₂` to identical McEliece ciphertexts for any `G`, `P`, `e`. -/
