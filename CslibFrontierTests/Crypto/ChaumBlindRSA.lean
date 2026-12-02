@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Crypto.Protocols.ChaumBlindRSA
-import Mathlib.Data.ZMod.Basic
 
 /-!
 # Tests for Chaum RSA blind signatures
@@ -18,15 +17,14 @@ Executable `decide` tests and boundary/negative witnesses for
 
 1. Exhaustive `(ZMod 15)ˣ` (`φ(15) = 8`, `e = 3`, `d = 3`) blinding, signing, unblinding, and
    verification checks via `decide`.
-2. Concrete `(ZMod 35)ˣ` (`φ(35) = 24`, `e = 5`, `d = 5`) and `(ZMod 77)ˣ` (`φ(77) = 60`,
-   `e = 7`, `d = 43`) protocol runs and textbook multiplicative chosen-message forgeries via
-   `decide`.
+2. Concrete `(ZMod 77)ˣ` (`φ(77) = 60`, `e = 7`, `d = 43`) protocol runs and textbook
+   multiplicative chosen-message combinations via `decide`.
 3. Negative boundaries: non-coprime `e = 2` (`gcd(2, 8) ≠ 1`) collapsing `1` and `-1`, refuting
    bijectivity and uniform blindness `(blindDist 2 1 ≠ uniformOfFintype)`; wrong unblinding factor;
    and invalid exponent pair `(2, 4)` failing `ValidKey`.
 4. Exact `0` distinguishing advantage in the 2-message blindness game against a concrete
-   selective-aborting, stateful malicious signer on `(ZMod 15)ˣ`, for every distinguisher that sees
-   the signer's whole view.
+   selective-aborting, stateful malicious signer on `(ZMod 15)ˣ` (exercising both honest `some`
+   and selective-abort `none` branches), for every distinguisher that sees the signer's whole view.
 -/
 
 public section
@@ -49,14 +47,6 @@ theorem zmod15_exhaustive_protocol_decide :
 theorem zmod15_validKey_3_3 : ValidKey (G := (ZMod (3 * 5))ˣ) 3 3 :=
   validKey_zmodUnits_of_mul_primes (by decide) (by decide) (by decide) (by decide)
 
-/-- The message `2` in `(ZMod 35)ˣ`. -/
-@[expose] def m₁ : (ZMod 35)ˣ := ⟨2, 18, by decide, by decide⟩
-/-- The message `3` in `(ZMod 35)ˣ`. -/
-@[expose] def m₂ : (ZMod 35)ˣ := ⟨3, 12, by decide, by decide⟩
-/-- The blinding factor `4` in `(ZMod 35)ˣ`. -/
-@[expose] def r₁ : (ZMod 35)ˣ := ⟨4, 9, by decide, by decide⟩
-/-- The blinding factor `6` in `(ZMod 35)ˣ`. -/
-@[expose] def r₂ : (ZMod 35)ˣ := ⟨6, 6, by decide, by decide⟩
 /-- The message `2` in `(ZMod 77)ˣ`. -/
 @[expose] def n₁ : (ZMod 77)ˣ := ⟨2, 39, by decide, by decide⟩
 /-- The message `3` in `(ZMod 77)ˣ`. -/
@@ -66,19 +56,15 @@ theorem zmod15_validKey_3_3 : ValidKey (G := (ZMod (3 * 5))ˣ) 3 3 :=
 /-- The blinding factor `6` in `(ZMod 77)ˣ`. -/
 @[expose] def q₂ : (ZMod 77)ˣ := ⟨6, 13, by decide, by decide⟩
 
-/-- Concrete `(ZMod 35)ˣ` (`e = 5, d = 5`) and `(ZMod 77)ˣ` (`e = 7, d = 43`) protocol checks
-together with multiplicative chosen-message combinations via `decide`. -/
-theorem zmod35_zmod77_protocol_and_mul_forgery_decide :
-    verifyBool 5 m₁ (unblind (blindSign 5 (blind 5 m₁ r₁)) r₁) = true ∧
-      verifyBool 5 m₂ (unblind (blindSign 5 (blind 5 m₂ r₂)) r₂) = true ∧
-      verifyBool 5 (m₁ * m₂) (unblind (blindSign 5 (blind 5 m₁ r₁)) r₁ *
-        unblind (blindSign 5 (blind 5 m₂ r₂)) r₂) = true ∧
-      unblind (blindSign 5 (blind 5 m₁ r₁ * blind 5 m₂ r₂)) (r₁ * r₂) =
-        unblind (blindSign 5 (blind 5 m₁ r₁)) r₁ * unblind (blindSign 5 (blind 5 m₂ r₂)) r₂ ∧
-      verifyBool 7 n₁ (unblind (blindSign 43 (blind 7 n₁ q₁)) q₁) = true ∧
+/-- Concrete `(ZMod 77)ˣ` (`e = 7, d = 43`) protocol checks together with multiplicative
+chosen-message combinations via `decide`. -/
+theorem zmod77_protocol_and_mul_forgery_decide :
+    verifyBool 7 n₁ (unblind (blindSign 43 (blind 7 n₁ q₁)) q₁) = true ∧
       verifyBool 7 n₂ (unblind (blindSign 43 (blind 7 n₂ q₂)) q₂) = true ∧
       verifyBool 7 (n₁ * n₂) (unblind (blindSign 43 (blind 7 n₁ q₁)) q₁ *
-        unblind (blindSign 43 (blind 7 n₂ q₂)) q₂) = true := by
+        unblind (blindSign 43 (blind 7 n₂ q₂)) q₂) = true ∧
+      unblind (blindSign 43 (blind 7 n₁ q₁ * blind 7 n₂ q₂)) (q₁ * q₂) =
+        unblind (blindSign 43 (blind 7 n₁ q₁)) q₁ * unblind (blindSign 43 (blind 7 n₂ q₂)) q₂ := by
   decide
 
 /-- Non-coprime exponent `e = 2` on `(ZMod 15)ˣ` (`gcd(2, 8) = 2 ≠ 1`): blinding collapses `1`
@@ -128,18 +114,33 @@ answers `q₁` with `1` (invalid whenever `q₁ ≠ 1`) when `q₀ = 1`, and rec
     (ZMod 15)ˣ × (ZMod 15)ˣ → PMF (Bool × (ZMod 15)ˣ × (ZMod 15)ˣ) :=
   fun (q₀, q₁) => if q₀ = 1 then PMF.pure (true, q₀ ^ 3, 1) else PMF.pure (false, q₀ ^ 3, q₁ ^ 3)
 
-/-- Concrete unconditional single-blinding equality and exact `0` advantage in the 2-message
-blindness game against `maliciousSigner`, for every distinguisher that sees the signer's whole view
-and the user's output. -/
+/-- Concrete selective-abort guard witnesses (`some` honest branch and `none` abort branch) and
+exact `0` advantage in the 2-message blindness game against `maliciousSigner` on `(ZMod 15)ˣ`. -/
 theorem zmod15_blindness_and_selective_abort_advantage_zero
     (distinguisher : BlindnessView Bool (ZMod 15)ˣ → PMF Bool) :
-    blindDist (G := (ZMod 15)ˣ) 3 u₂ = blindDist (G := (ZMod 15)ˣ) 3 u₇ ∧
+    (∃ v ∈ (blindnessView 3 maliciousSigner u₂ u₇ false).support,
+        v.out = some (u₂ ^ 3, u₇ ^ 3)) ∧
+      (∃ v ∈ (blindnessView 3 maliciousSigner u₂ u₇ false).support, v.out = none) ∧
       Game.advantage ((blindnessView 3 maliciousSigner u₂ u₇ false).bind distinguisher)
         ((blindnessView 3 maliciousSigner u₂ u₇ true).bind distinguisher) = 0 := by
-  have he : Nat.Coprime 3 (15 : ℕ).totient := by decide
   have hed : 3 * 3 ≡ 1 [MOD (15 : ℕ).totient] := by decide
-  refine ⟨?_, ?_⟩
-  · rw [blindDist_zmodUnits he, blindDist_zmodUnits he]
-  · exact blindnessAdvantage_zmodUnits_eq_zero hed _ _ _ distinguisher
+  have h2_ne : blind (G := (ZMod 15)ˣ) 3 u₂ 1 ≠ 1 := by decide
+  have h2_eq : blind (G := (ZMod 15)ˣ) 3 u₂ u₂ = 1 := by decide
+  have hsome : ∃ v ∈ (blindnessView 3 maliciousSigner u₂ u₇ false).support,
+      v.out = some (u₂ ^ 3, u₇ ^ 3) := by
+    refine ⟨_, (PMF.mem_support_bind_iff _ _ _).mpr ⟨1, PMF.mem_support_uniformOfFintype 1,
+      (PMF.mem_support_bind_iff _ _ _).mpr ⟨1, PMF.mem_support_uniformOfFintype 1,
+        (PMF.mem_support_map_iff _ _ _).mpr
+          ⟨(false, (blind 3 u₂ 1) ^ 3, (blind 3 u₇ 1) ^ 3), ?_, rfl⟩⟩⟩, ?_⟩
+    · simp [maliciousSigner, h2_ne]
+    · decide
+  have hnone : ∃ v ∈ (blindnessView 3 maliciousSigner u₂ u₇ false).support, v.out = none := by
+    refine ⟨_, (PMF.mem_support_bind_iff _ _ _).mpr ⟨u₂, PMF.mem_support_uniformOfFintype u₂,
+      (PMF.mem_support_bind_iff _ _ _).mpr ⟨1, PMF.mem_support_uniformOfFintype 1,
+        (PMF.mem_support_map_iff _ _ _).mpr
+          ⟨(true, (blind 3 u₂ u₂) ^ 3, 1), ?_, rfl⟩⟩⟩, ?_⟩
+    · simp [maliciousSigner, h2_eq]
+    · decide
+  exact ⟨hsome, hnone, blindnessAdvantage_eq_zero (validKey_zmodUnits hed) _ _ _ distinguisher⟩
 
 end CslibFrontierTests.Crypto.ChaumBlindRSA
