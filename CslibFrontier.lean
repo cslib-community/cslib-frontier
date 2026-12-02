@@ -9444,6 +9444,7 @@ public import CslibFrontier.MachineLearning.OnlineLearning.DynamicRegret
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.Decode
 public import CslibFrontier.GameTheory.Mechanism.SaksYu
 public import CslibFrontier.Foundations.Data.Finset.BigHalf
+public import CslibFrontier.Crypto.Computational.DamgardJurik
 public import CslibFrontier.Foundations.Data.Code.Basic
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.HashPair
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Indicator
