@@ -37,12 +37,6 @@ and entry bound `B`. -/
 @[expose] def kernelVecBound (r B : ℕ) : ℕ :=
   r.factorial * (r * ((r + 1) * B) ^ 2 + 1) ^ r
 
-private lemma sum_eq_add_sum_ne {n α : Type*} [Fintype n] [DecidableEq n] [AddCommMonoid α]
-    (j₀ : n) (f : n → α) :
-    ∑ j : n, f j = f j₀ + ∑ j : { j : n // j ≠ j₀ }, f j.val := by
-  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ j₀),
-    ← Finset.sum_subtype (Finset.univ.erase j₀) (fun _ => by simp)]
-
 /-- A rationally dependent family of integer columns has a bounded nonzero integer kernel
 vector. The parameter `r` bounds the number of columns minus one, independently of the number
 of rows; this also applies to dependent tall matrices. -/
@@ -72,7 +66,8 @@ theorem exists_int_mulVec_eq_zero_of_not_injective {m n : Type*} [Fintype m] [Fi
   have hAx' : (A'.map Int.cast) *ᵥ (fun j : n' => w j.val + 1) = fun i => (b' i : ℚ) := by
     ext i
     have hrow : ∑ j : n, ((A i j : ℤ) : ℚ) * w j = 0 := congrFun hw_mul i
-    rw [sum_eq_add_sum_ne j₀, show w j₀ = 1 from inv_mul_cancel₀ hvj₀, mul_one] at hrow
+    rw [Fintype.sum_eq_add_sum_subtype_ne _ j₀, show w j₀ = 1 from inv_mul_cancel₀ hvj₀,
+      mul_one] at hrow
     change ∑ j : n', ((A i j.val : ℤ) : ℚ) * (w j.val + 1) =
       ((-A i j₀ + ∑ j : n', A i j.val : ℤ) : ℚ)
     simp only [Int.cast_add, Int.cast_neg, Int.cast_sum, mul_add, mul_one, Finset.sum_add_distrib]
@@ -102,7 +97,7 @@ theorem exists_int_mulVec_eq_zero_of_not_injective {m n : Type*} [Fintype m] [Fi
   · have hAp_i : ∑ j : n', A i j.val * p' j = d * (-A i j₀ + ∑ j : n', A i j.val) :=
       congrFun hAp' i
     change ∑ j : n, A i j * c j = 0
-    rw [sum_eq_add_sum_ne j₀, show c j₀ = d from dite_eq_left rfl,
+    rw [Fintype.sum_eq_add_sum_subtype_ne _ j₀, show c j₀ = d from dite_eq_left rfl,
       Finset.sum_congr rfl fun (j : n') _ => by
         rw [show c j.val = p' j - d from dite_eq_right j.property]]
     simp only [mul_sub, Finset.sum_sub_distrib, hAp_i, ← Finset.sum_mul]

@@ -180,17 +180,6 @@ theorem injective_of_pivotDet_ne_zero {R : Type*} [CommRing R] {A : Matrix (Fin 
     fun _ _ hb => by_contra fun hne =>
       h (det_zero_of_column_eq hne fun a => by simp only [submatrix_apply, hb])⟩
 
-private theorem dite_exists_self {α β : Type*} {f : Fin k → α} (hf : Function.Injective f)
-    (a : Fin k) [Decidable (∃ b : Fin k, f b = f a)] (g : Fin k → β) (e : β) :
-    (if h : ∃ b : Fin k, f b = f a then g h.choose else e) = g a := by
-  have hex : ∃ b : Fin k, f b = f a := ⟨a, rfl⟩
-  rw [dite_eq_left hex, hf hex.choose_spec]
-
-private theorem dite_exists_ne {α β : Type*} {f : Fin k → α} {x : α} (hx : ∀ a : Fin k, f a ≠ x)
-    [Decidable (∃ a : Fin k, f a = x)] (g : Fin k → β) (e : β) :
-    (if h : ∃ a : Fin k, f a = x then g h.choose else e) = e :=
-  dite_eq_right fun ⟨a, ha⟩ => hx a ha
-
 /-- The minor-scaled Bareiss–Jordan matrix associated with pivot rows `S` and pivot columns `C`.
 For a pivoted row `i = S a`, entry `(i, j)` is the `k × k` minor obtained by replacing column `C a`
 with `j`. For an unpivoted row `i ∉ range S`, entry `(i, j)` is the `(k + 1) × (k + 1)` minor
@@ -198,25 +187,21 @@ obtained by bordering `A.submatrix S C` with row `i` and column `j`. -/
 noncomputable def bareissMatrix {R : Type*} [CommRing R] (A : Matrix (Fin m) (Fin n) R)
     (S : Fin k → Fin m) (C : Fin k → Fin n) : Matrix (Fin m) (Fin n) R :=
   Matrix.of fun i j =>
-    if h : ∃ a : Fin k, S a = i then
-      (A.submatrix S (Function.update C h.choose j)).det
-    else
-      (A.submatrix (Fin.snoc S i) (Fin.snoc C j)).det
+    Function.extend S (fun a => (A.submatrix S (Function.update C a j)).det)
+      (fun i => (A.submatrix (Fin.snoc S i) (Fin.snoc C j)).det) i
 
 /-- Entry of `bareissMatrix A S C` on a pivoted row `S a`. -/
 theorem bareissMatrix_pivot {R : Type*} [CommRing R] (A : Matrix (Fin m) (Fin n) R)
     {S : Fin k → Fin m} (hS : Function.Injective S) (C : Fin k → Fin n)
     (a : Fin k) (j : Fin n) :
     bareissMatrix A S C (S a) j = (A.submatrix S (Function.update C a j)).det := by
-  rw [bareissMatrix, of_apply]
-  exact dite_exists_self hS a (fun b => (A.submatrix S (Function.update C b j)).det) _
+  rw [bareissMatrix, of_apply, hS.extend_apply]
 
 /-- Entry of `bareissMatrix A S C` on an unpivoted row `i`. -/
 theorem bareissMatrix_nonPivot {R : Type*} [CommRing R] (A : Matrix (Fin m) (Fin n) R)
     {S : Fin k → Fin m} (C : Fin k → Fin n) {i : Fin m} (hi : ∀ a : Fin k, S a ≠ i) (j : Fin n) :
     bareissMatrix A S C i j = (A.submatrix (Fin.snoc S i) (Fin.snoc C j)).det := by
-  rw [bareissMatrix, of_apply]
-  exact dite_exists_ne hi (fun b => (A.submatrix S (Function.update C b j)).det) _
+  rw [bareissMatrix, of_apply, Function.extend_apply' _ _ _ fun ⟨a, ha⟩ => hi a ha]
 
 @[simp]
 theorem bareissMatrix_zero {R : Type*} [CommRing R] (A : Matrix (Fin m) (Fin n) R)
@@ -230,10 +215,9 @@ theorem bareissMatrix_zero {R : Type*} [CommRing R] (A : Matrix (Fin m) (Fin n) 
 theorem map_bareissMatrix {R S' : Type*} [CommRing R] [CommRing S'] (f : R →+* S')
     (A : Matrix (Fin m) (Fin n) R) (S : Fin k → Fin m) (C : Fin k → Fin n) :
     (bareissMatrix A S C).map f = bareissMatrix (A.map f) S C := by
-  classical
   ext i j
-  simp only [bareissMatrix, Matrix.map_apply, Matrix.of_apply]
-  split_ifs with h <;> rw [RingHom.map_det] <;> rfl
+  simp only [bareissMatrix, Matrix.map_apply, Matrix.of_apply, Function.apply_extend f]
+  congr 1 <;> ext _ <;> exact (RingHom.map_det f _).trans rfl
 
 /-- On a pivoted row `S a`, entry `(S a, C a)` equals `pivotDet A S C`. -/
 theorem bareissMatrix_pivot_col_self {R : Type*} [CommRing R] (A : Matrix (Fin m) (Fin n) R)
@@ -342,17 +326,16 @@ theorem pivotDet_mul_bareissMatrix_snoc {K : Type*} [Field K] (A : Matrix (Fin m
   refine ⟨?_, fun hne => ?_⟩
   · -- the new pivot row is unchanged
     rintro rfl
-    simpa [Fin.update_snoc_last, bareissMatrix_nonPivot A C hp j] using
-      bareissMatrix_pivot A hS'inj (Fin.snoc C q) (Fin.last k) j
+    have h1 := bareissMatrix_pivot A hS'inj (Fin.snoc C q) (Fin.last k) j
+    rwa [Fin.snoc_last, Fin.update_snoc_last, ← bareissMatrix_nonPivot A C hp j] at h1
   by_cases hrow : ∃ a : Fin k, S a = i
   · -- an old pivot row: the Cramer–Jordan identity `det_mul_det_border_updateCol`
     obtain ⟨a, rfl⟩ := hrow
     have hM : (border (A.submatrix S C) (fun t => A (S t) q) (fun t => A p (C t))
         (A p q)).det ≠ 0 := by
       rwa [← det_snoc_eq_det_border, ← bareissMatrix_nonPivot A C hp q]
-    have h1 : bareissMatrix A (Fin.snoc S p) (Fin.snoc C q) (S a) j =
-        (A.submatrix (Fin.snoc S p) (Function.update (Fin.snoc C q) a.castSucc j)).det := by
-      simpa using bareissMatrix_pivot A hS'inj (Fin.snoc C q) a.castSucc j
+    have h1 := bareissMatrix_pivot A hS'inj (Fin.snoc C q) a.castSucc j
+    rw [Fin.snoc_castSucc] at h1
     rw [h1, bareissMatrix_pivot A hSinj C a j, bareissMatrix_pivot A hSinj C a q,
       bareissMatrix_nonPivot A C hp q, bareissMatrix_nonPivot A C hp j,
       det_snoc_update_eq_det_border_updateCol, pivotDet,
@@ -370,16 +353,12 @@ theorem pivotDet_mul_bareissMatrix_snoc {K : Type*} [Field K] (A : Matrix (Fin m
       det_snoc_eq_det_border A S C i j, det_snoc_eq_det_border A S C i q,
       det_snoc_eq_det_border A S C p j]
 
-section IntStep
-
-variable (A : Matrix (Fin m) (Fin n) ℤ) {S : Fin k → Fin m} {C : Fin k → Fin n}
-  (hΔ : pivotDet A S C ≠ 0) {p : Fin m} (hp : ∀ a : Fin k, S a ≠ p) (q : Fin n)
-  (hΔ' : bareissMatrix A S C p q ≠ 0)
-include hΔ hp hΔ'
-
 /-- Over `ℤ`, every Bareiss–Jordan update identity holds identically, giving exact divisibility by
 `pivotDet A S C`. -/
-theorem pivotDet_mul_bareissMatrix_snoc_int (i : Fin m) (j : Fin n) :
+theorem pivotDet_mul_bareissMatrix_snoc_int (A : Matrix (Fin m) (Fin n) ℤ)
+    {S : Fin k → Fin m} {C : Fin k → Fin n} (hΔ : pivotDet A S C ≠ 0)
+    {p : Fin m} (hp : ∀ a : Fin k, S a ≠ p) (q : Fin n)
+    (hΔ' : bareissMatrix A S C p q ≠ 0) (i : Fin m) (j : Fin n) :
     (i = p → bareissMatrix A (Fin.snoc S p) (Fin.snoc C q) i j = bareissMatrix A S C p j) ∧
       (i ≠ p →
         pivotDet A S C * bareissMatrix A (Fin.snoc S p) (Fin.snoc C q) i j =
@@ -393,7 +372,10 @@ theorem pivotDet_mul_bareissMatrix_snoc_int (i : Fin m) (j : Fin n) :
   exact_mod_cast hQ
 
 /-- Exact integer divisibility in a Bareiss–Jordan elimination step. -/
-theorem pivotDet_dvd_bareissStep_int {i : Fin m} (hip : i ≠ p) (j : Fin n) :
+theorem pivotDet_dvd_bareissStep_int (A : Matrix (Fin m) (Fin n) ℤ)
+    {S : Fin k → Fin m} {C : Fin k → Fin n} (hΔ : pivotDet A S C ≠ 0)
+    {p : Fin m} (hp : ∀ a : Fin k, S a ≠ p) (q : Fin n)
+    (hΔ' : bareissMatrix A S C p q ≠ 0) {i : Fin m} (hip : i ≠ p) (j : Fin n) :
     pivotDet A S C ∣
       bareissMatrix A S C p q * bareissMatrix A S C i j -
         bareissMatrix A S C i q * bareissMatrix A S C p j :=
@@ -402,14 +384,15 @@ theorem pivotDet_dvd_bareissStep_int {i : Fin m} (hip : i ≠ p) (j : Fin n) :
 
 /-- Exact quotient (`Int.ediv`) in a Bareiss–Jordan elimination step recovers
 `bareissMatrix A (Fin.snoc S p) (Fin.snoc C q) i j`. -/
-theorem bareissStep_ediv_eq_int {i : Fin m} (hip : i ≠ p) (j : Fin n) :
+theorem bareissStep_ediv_eq_int (A : Matrix (Fin m) (Fin n) ℤ)
+    {S : Fin k → Fin m} {C : Fin k → Fin n} (hΔ : pivotDet A S C ≠ 0)
+    {p : Fin m} (hp : ∀ a : Fin k, S a ≠ p) (q : Fin n)
+    (hΔ' : bareissMatrix A S C p q ≠ 0) {i : Fin m} (hip : i ≠ p) (j : Fin n) :
     (bareissMatrix A S C p q * bareissMatrix A S C i j -
         bareissMatrix A S C i q * bareissMatrix A S C p j) / pivotDet A S C =
       bareissMatrix A (Fin.snoc S p) (Fin.snoc C q) i j := by
   rw [← (pivotDet_mul_bareissMatrix_snoc_int A hΔ hp q hΔ' i j).2 hip]
   exact Int.mul_ediv_cancel_left _ hΔ
-
-end IntStep
 
 /-- Any predicate `Q` on rows that includes the new pivot row `p` and already makes column `j`
 vanish in `bareissMatrix A S C` continues to make column `j` vanish after pivoting on `(p, q)`. -/
@@ -427,47 +410,48 @@ theorem bareissMatrix_snoc_zero_of_forall {K : Type*} [Field K] (A : Matrix (Fin
 
 /-! ### Hadamard / factorial minor bounds over `ℤ` -/
 
-section IntBounds
-
-variable (A : Matrix (Fin m) (Fin n) ℤ) {B : ℕ} (hA : ∀ u v, |A u v| ≤ B)
-include hA
-
 /-- Hadamard-type bound for a `k × k` minor of an integer matrix with entries bounded by `B`. -/
-private theorem abs_det_submatrix_le (S : Fin k → Fin m) (C : Fin k → Fin n) :
+private theorem abs_det_submatrix_le (A : Matrix (Fin m) (Fin n) ℤ) {B : ℕ}
+    (hA : ∀ u v, |A u v| ≤ B) (S : Fin k → Fin m) (C : Fin k → Fin n) :
     |(A.submatrix S C).det| ≤ (k.factorial * B ^ k : ℕ) := by
   simpa only [AbsoluteValue.abs_apply, nsmul_eq_mul, Fintype.card_fin, Nat.cast_mul,
     Nat.cast_pow] using
     det_le (abv := AbsoluteValue.abs) (A := A.submatrix S C) fun u v => hA _ _
 
 /-- Entry magnitude bound on pivoted rows of `bareissMatrix` over `ℤ`: `k! * B ^ k`. -/
-theorem abs_bareissMatrix_pivot_le {S : Fin k → Fin m} (hS : Function.Injective S)
+theorem abs_bareissMatrix_pivot_le (A : Matrix (Fin m) (Fin n) ℤ) {B : ℕ}
+    (hA : ∀ u v, |A u v| ≤ B) {S : Fin k → Fin m} (hS : Function.Injective S)
     (C : Fin k → Fin n) (a : Fin k) (j : Fin n) :
     |bareissMatrix A S C (S a) j| ≤ (k.factorial * B ^ k : ℕ) :=
   bareissMatrix_pivot A hS C a j ▸ abs_det_submatrix_le A hA _ _
 
 /-- Entry magnitude bound on unpivoted rows of `bareissMatrix` over `ℤ`:
 `(k + 1)! * B ^ (k + 1)`. -/
-theorem abs_bareissMatrix_nonPivot_le {S : Fin k → Fin m} (C : Fin k → Fin n)
+theorem abs_bareissMatrix_nonPivot_le (A : Matrix (Fin m) (Fin n) ℤ) {B : ℕ}
+    (hA : ∀ u v, |A u v| ≤ B) {S : Fin k → Fin m} (C : Fin k → Fin n)
     {i : Fin m} (hi : ∀ a : Fin k, S a ≠ i) (j : Fin n) :
     |bareissMatrix A S C i j| ≤ ((k + 1).factorial * B ^ (k + 1) : ℕ) :=
   bareissMatrix_nonPivot A C hi j ▸ abs_det_submatrix_le A hA _ _
 
 /-- Uniform entry magnitude bound for any stage of `bareissMatrix` over `ℤ`. -/
-theorem abs_bareissMatrix_le {S : Fin k → Fin m} (hS : Function.Injective S)
+theorem abs_bareissMatrix_le (A : Matrix (Fin m) (Fin n) ℤ) {B : ℕ}
+    (hA : ∀ u v, |A u v| ≤ B) {S : Fin k → Fin m} (hS : Function.Injective S)
     (C : Fin k → Fin n) (i : Fin m) (j : Fin n) :
     |bareissMatrix A S C i j| ≤ ((k + 1).factorial * (B + 1) ^ (k + 1) : ℕ) := by
   by_cases hrow : ∃ a : Fin k, S a = i
   · obtain ⟨a, rfl⟩ := hrow
-    exact (abs_bareissMatrix_pivot_le A hA hS C a j).trans <| by norm_cast; gcongr <;> omega
-  · exact (abs_bareissMatrix_nonPivot_le A hA C (not_exists.1 hrow) j).trans <| by
-      norm_cast; gcongr; omega
+    refine (abs_bareissMatrix_pivot_le A hA hS C a j).trans ?_
+    norm_cast
+    gcongr <;> omega
+  · refine (abs_bareissMatrix_nonPivot_le A hA C (not_exists.1 hrow) j).trans ?_
+    norm_cast
+    gcongr; omega
 
 /-- Pivot determinant magnitude bound: `|pivotDet A S C| ≤ k! * B ^ k`. -/
-theorem abs_pivotDet_le (S : Fin k → Fin m) (C : Fin k → Fin n) :
+theorem abs_pivotDet_le (A : Matrix (Fin m) (Fin n) ℤ) {B : ℕ}
+    (hA : ∀ u v, |A u v| ≤ B) (S : Fin k → Fin m) (C : Fin k → Fin n) :
     |pivotDet A S C| ≤ (k.factorial * B ^ k : ℕ) :=
   abs_det_submatrix_le A hA S C
-
-end IntBounds
 
 /-! ### Rational RREF, row space, rank, row basis, kernel basis, and linear solver -/
 
@@ -661,22 +645,17 @@ end RREF
 each pivot column `C a`, `1` at coordinate `j`, and `0` at every other non-pivot column. -/
 noncomputable def kernelBasisVec (A : Matrix (Fin m) (Fin n) K)
     (S : Fin k → Fin m) (C : Fin k → Fin n) (j : Fin n) : Fin n → K :=
-  fun c =>
-    if hc : ∃ a : Fin k, C a = c then -rrefOfBareiss A S C (S hc.choose) j
-    else if c = j then 1 else 0
+  Function.extend C (fun a => -rrefOfBareiss A S C (S a) j) fun c => if c = j then 1 else 0
 
 theorem kernelBasisVec_pivot {A : Matrix (Fin m) (Fin n) K}
     {S : Fin k → Fin m} {C : Fin k → Fin n} (hΔ : pivotDet A S C ≠ 0) (j : Fin n) (a : Fin k) :
-    kernelBasisVec A S C j (C a) = -rrefOfBareiss A S C (S a) j := by
-  rw [kernelBasisVec]
-  exact dite_exists_self (injective_of_pivotDet_ne_zero hΔ).2 a
-    (fun b => -rrefOfBareiss A S C (S b) j) _
+    kernelBasisVec A S C j (C a) = -rrefOfBareiss A S C (S a) j :=
+  (injective_of_pivotDet_ne_zero hΔ).2.extend_apply _ _ a
 
 theorem kernelBasisVec_nonPivot {A : Matrix (Fin m) (Fin n) K}
     (S : Fin k → Fin m) (C : Fin k → Fin n) (j c : Fin n) (hc : ∀ a : Fin k, C a ≠ c) :
-    kernelBasisVec A S C j c = if c = j then 1 else 0 := by
-  rw [kernelBasisVec]
-  exact dite_exists_ne hc (fun b => -rrefOfBareiss A S C (S b) j) _
+    kernelBasisVec A S C j c = if c = j then 1 else 0 :=
+  Function.extend_apply' _ _ _ fun ⟨a, ha⟩ => hc a ha
 
 /-- A sum over all columns splits into the pivot columns `C a` and the non-pivot columns. -/
 private theorem sum_eq_sum_pivot_add_sum_nonPivot {C : Fin k → Fin n} (hC : Function.Injective C)
@@ -687,13 +666,10 @@ private theorem sum_eq_sum_pivot_add_sum_nonPivot {C : Fin k → Fin n} (hC : Fu
     ← Finset.sum_subtype (univ \ univ.image C) (by simp) f, add_comm]
   exact (Finset.sum_sdiff (subset_univ _)).symm
 
-section Kernel
-
-variable {A : Matrix (Fin m) (Fin n) K} {S : Fin k → Fin m} {C : Fin k → Fin n}
-
 /-- A pivot row `S a` of `rrefOfBareiss` has a `1` in its own pivot column and `0` in the other
 pivot columns, so its dot product with `v` only sees `v (C a)` and the non-pivot columns. -/
-private theorem rrefOfBareiss_pivot_dotProduct (hΔ : pivotDet A S C ≠ 0) (a : Fin k)
+private theorem rrefOfBareiss_pivot_dotProduct {A : Matrix (Fin m) (Fin n) K}
+    {S : Fin k → Fin m} {C : Fin k → Fin n} (hΔ : pivotDet A S C ≠ 0) (a : Fin k)
     (v : Fin n → K) :
     rrefOfBareiss A S C (S a) ⬝ᵥ v = v (C a) +
       ∑ j : { j : Fin n // ∀ b : Fin k, C b ≠ j }, rrefOfBareiss A S C (S a) j.val * v j.val := by
@@ -703,13 +679,15 @@ private theorem rrefOfBareiss_pivot_dotProduct (hΔ : pivotDet A S C ≠ 0) (a :
 
 /-- On a non-pivot coordinate `c`, a combination of the vectors `kernelBasisVec` reads off the
 coefficient of the vector indexed by `c`. -/
-private theorem sum_mul_kernelBasisVec_nonPivot (g : { j : Fin n // ∀ a : Fin k, C a ≠ j } → K)
+private theorem sum_mul_kernelBasisVec_nonPivot {A : Matrix (Fin m) (Fin n) K}
+    {S : Fin k → Fin m} {C : Fin k → Fin n} (g : { j : Fin n // ∀ a : Fin k, C a ≠ j } → K)
     (c : { j : Fin n // ∀ a : Fin k, C a ≠ j }) :
     ∑ x, g x * kernelBasisVec A S C x.val c.val = g c := by
   simp [kernelBasisVec_nonPivot S C _ c.val c.property, ← Subtype.ext_iff]
 
 /-- Every `kernelBasisVec` associated with a non-pivot column `j` lies in `ker A.mulVecLin`. -/
-theorem mulVec_kernelBasisVec (hΔ : pivotDet A S C ≠ 0)
+theorem mulVec_kernelBasisVec {A : Matrix (Fin m) (Fin n) K}
+    {S : Fin k → Fin m} {C : Fin k → Fin n} (hΔ : pivotDet A S C ≠ 0)
     (hterm : ∀ i : Fin m, (∀ a : Fin k, S a ≠ i) → ∀ c : Fin n, bareissMatrix A S C i c = 0)
     {j : Fin n} (hj : ∀ a : Fin k, C a ≠ j) :
     A *ᵥ kernelBasisVec A S C j = 0 := by
@@ -726,8 +704,6 @@ theorem mulVec_kernelBasisVec (hΔ : pivotDet A S C ≠ 0)
     simp [hkv]
   · rw [rrefOfBareiss_row_eq_zero (hterm i (not_exists.1 hrow)), zero_dotProduct]
 
-end Kernel
-
 /-- The family of `kernelBasisVec` indexed by non-pivot columns is linearly independent. -/
 theorem linearIndependent_kernelBasisVec (A : Matrix (Fin m) (Fin n) K)
     (S : Fin k → Fin m) (C : Fin k → Fin n) :
@@ -737,12 +713,9 @@ theorem linearIndependent_kernelBasisVec (A : Matrix (Fin m) (Fin n) K)
   simpa only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Pi.zero_apply,
     sum_mul_kernelBasisVec_nonPivot] using congrFun hg j.val
 
-section KernelSpan
-
-variable {A : Matrix (Fin m) (Fin n) K} {S : Fin k → Fin m} {C : Fin k → Fin n}
-
 /-- The `kernelBasisVec` vectors over non-pivot columns span `LinearMap.ker A.mulVecLin`. -/
-theorem span_kernelBasisVec (hΔ : pivotDet A S C ≠ 0)
+theorem span_kernelBasisVec {A : Matrix (Fin m) (Fin n) K}
+    {S : Fin k → Fin m} {C : Fin k → Fin n} (hΔ : pivotDet A S C ≠ 0)
     (hterm : ∀ i : Fin m, (∀ a : Fin k, S a ≠ i) → ∀ c : Fin n, bareissMatrix A S C i c = 0) :
     Submodule.span K
         (Set.range fun j : { j : Fin n // ∀ a : Fin k, C a ≠ j } =>
@@ -766,7 +739,8 @@ theorem span_kernelBasisVec (hΔ : pivotDet A S C ≠ 0)
   · exact (sum_mul_kernelBasisVec_nonPivot (fun j => v j.val) ⟨c, not_exists.1 hc⟩).symm
 
 /-- At termination, `finrank K (LinearMap.ker A.mulVecLin) = n - k`. -/
-theorem finrank_ker_mulVecLin_of_bareiss_terminal (hΔ : pivotDet A S C ≠ 0)
+theorem finrank_ker_mulVecLin_of_bareiss_terminal {A : Matrix (Fin m) (Fin n) K}
+    {S : Fin k → Fin m} {C : Fin k → Fin n} (hΔ : pivotDet A S C ≠ 0)
     (hterm : ∀ i : Fin m, (∀ a : Fin k, S a ≠ i) → ∀ j : Fin n, bareissMatrix A S C i j = 0) :
     Module.finrank K (LinearMap.ker A.mulVecLin) = n - k := by
   have hrn := A.mulVecLin.finrank_range_add_finrank_ker
@@ -774,49 +748,43 @@ theorem finrank_ker_mulVecLin_of_bareiss_terminal (hΔ : pivotDet A S C ≠ 0)
     Module.finrank_fintype_fun_eq_card, Fintype.card_fin] at hrn
   omega
 
-end KernelSpan
-
 /-- Canonical solution vector supported on the pivot columns `C`, solving the pivot rows `A ∘ S`. -/
 noncomputable def solveVec (A : Matrix (Fin m) (Fin n) K)
     (S : Fin k → Fin m) (C : Fin k → Fin n) (b : Fin m → K) : Fin n → K :=
-  fun c =>
-    if hc : ∃ a : Fin k, C a = c then ((A.submatrix S C)⁻¹ *ᵥ (fun t => b (S t))) hc.choose
-    else 0
+  Function.extend C ((A.submatrix S C)⁻¹ *ᵥ fun t => b (S t)) 0
 
 theorem solveVec_pivot {A : Matrix (Fin m) (Fin n) K}
     {S : Fin k → Fin m} {C : Fin k → Fin n} (hΔ : pivotDet A S C ≠ 0)
     (b : Fin m → K) (a : Fin k) :
-    solveVec A S C b (C a) = ((A.submatrix S C)⁻¹ *ᵥ (fun t => b (S t))) a := by
-  rw [solveVec]
-  exact dite_exists_self (injective_of_pivotDet_ne_zero hΔ).2 a
-    (fun t => ((A.submatrix S C)⁻¹ *ᵥ (fun u => b (S u))) t) 0
+    solveVec A S C b (C a) = ((A.submatrix S C)⁻¹ *ᵥ (fun t => b (S t))) a :=
+  (injective_of_pivotDet_ne_zero hΔ).2.extend_apply _ _ a
 
 theorem solveVec_nonPivot (A : Matrix (Fin m) (Fin n) K)
     (S : Fin k → Fin m) (C : Fin k → Fin n) (b : Fin m → K) {c : Fin n}
     (hc : ∀ a : Fin k, C a ≠ c) :
-    solveVec A S C b c = 0 := by
-  rw [solveVec]
-  exact dite_exists_ne hc (fun t => ((A.submatrix S C)⁻¹ *ᵥ (fun u => b (S u))) t) 0
+    solveVec A S C b c = 0 :=
+  Function.extend_apply' _ _ _ fun ⟨a, ha⟩ => hc a ha
 
-section Solve
-
-variable {A : Matrix (Fin m) (Fin n) K} {S : Fin k → Fin m} {C : Fin k → Fin n}
-
-private theorem dotProduct_solveVec (hΔ : pivotDet A S C ≠ 0) (f : Fin n → K) (b : Fin m → K) :
+private theorem dotProduct_solveVec {A : Matrix (Fin m) (Fin n) K}
+    {S : Fin k → Fin m} {C : Fin k → Fin n} (hΔ : pivotDet A S C ≠ 0)
+    (f : Fin n → K) (b : Fin m → K) :
     f ⬝ᵥ solveVec A S C b = ∑ a : Fin k, f (C a) * solveVec A S C b (C a) := by
   rw [dotProduct, sum_eq_sum_pivot_add_sum_nonPivot (injective_of_pivotDet_ne_zero hΔ).2,
     add_eq_left]
   exact Finset.sum_eq_zero fun c _ => by rw [solveVec_nonPivot A S C b c.property, mul_zero]
 
 /-- `solveVec A S C b` always satisfies the pivot rows `(A *ᵥ x) (S a) = b (S a)`. -/
-theorem mulVec_solveVec_pivot (hΔ : pivotDet A S C ≠ 0) (b : Fin m → K) (a : Fin k) :
+theorem mulVec_solveVec_pivot {A : Matrix (Fin m) (Fin n) K}
+    {S : Fin k → Fin m} {C : Fin k → Fin n} (hΔ : pivotDet A S C ≠ 0)
+    (b : Fin m → K) (a : Fin k) :
     (A *ᵥ solveVec A S C b) (S a) = b (S a) := by
   change A (S a) ⬝ᵥ solveVec A S C b = b (S a)
   rw [dotProduct_solveVec hΔ, ← congrFun (mulVec_inv_mulVec hΔ fun t => b (S t)) a]
   exact Finset.sum_congr rfl fun t _ => by rw [solveVec_pivot hΔ b t]; rfl
 
 /-- `solveVec A S C b` solves `A *ᵥ x = b` iff `A *ᵥ x = b` is consistent. -/
-theorem mulVec_solveVec_eq_iff_exists_mulVec_eq (hΔ : pivotDet A S C ≠ 0)
+theorem mulVec_solveVec_eq_iff_exists_mulVec_eq {A : Matrix (Fin m) (Fin n) K}
+    {S : Fin k → Fin m} {C : Fin k → Fin n} (hΔ : pivotDet A S C ≠ 0)
     (hterm : ∀ i : Fin m, (∀ a : Fin k, S a ≠ i) → ∀ j : Fin n, bareissMatrix A S C i j = 0)
     (b : Fin m → K) :
     A *ᵥ solveVec A S C b = b ↔ ∃ x : Fin n → K, A *ᵥ x = b := by
@@ -830,8 +798,6 @@ theorem mulVec_solveVec_eq_iff_exists_mulVec_eq (hΔ : pivotDet A S C ≠ 0)
     exact sub_eq_zero.2 (mulVec_solveVec_pivot hΔ (A *ᵥ x) a).symm) hi
   rw [dotProduct_sub] at hdot
   exact (sub_eq_zero.mp hdot).symm
-
-end Solve
 
 /-- Augmented matrix `[A | b]`. -/
 @[expose] def augmentCol {R : Type*} (A : Matrix (Fin m) (Fin n) R) (b : Fin m → R) :
@@ -850,6 +816,9 @@ theorem rrefOfBareiss_augmentCol {A : Matrix (Fin m) (Fin n) K}
       (A *ᵥ solveVec A S C b = b ↔
         ∀ i : Fin m, (∀ a : Fin k, S a ≠ i) →
           bareissMatrix Aaug S Caug i (Fin.last n) = 0) := by
+  -- `hterm` is no longer needed since `dotProduct_solveVec hΔ` discharges `hnon` directly;
+  -- retained here to preserve the public signature (to be dropped alongside its sole caller
+  -- `BareissElimination.lean:934` in a follow-up).
   have _ := hterm
   intro Aaug Caug
   have hsub : Aaug.submatrix S Caug = A.submatrix S C := ext fun _ _ => by
