@@ -181,61 +181,57 @@ theorem expect_norm_asymmetricLinearity_sub_basis_sq_le
       else 0 := by
   classical
   intro R T M
-  let point (c d : Fin n → Bool) :=
-    ((M (.basis basis (cond (lexSwap c d) Prod.swap id (c, d)))).map
-      (Sum.elim (fun r => (cond (lexSwap c d) Prod.swap id r).1) fun _ => false)).observable
-  let tie (c : Fin n → Bool) := M (.basis basis (c, c))
-  let first : (Bool × Bool) ⊕ A → Bool := Sum.elim Prod.fst fun _ => false
-  let second : (Bool × Bool) ⊕ A → Bool := Sum.elim Prod.snd fun _ => false
-  let diff (c : Fin n → Bool) := ((tie c).map first).observable - ((tie c).map second).observable
-  let bad (c : Fin n → Bool) := ((tie c).map (fun a => first a ^^ second a)).prob S.state true
-  let size := Fintype.card (Fin n → Bool)
-  have hpoint (c : Fin n → Bool) : (T.alice c).observable = 𝔼 d, point c d := by
-    rw [observable_asymmetricLinearity_eq_pointMeasurement S basis roles c,
-      pauliBraidingPointMeasurement, Measurement.observable_average]
-  have hcompare (c d : Fin n → Bool) :
-      point c d - pauliBraidingBasisObservable M basis c d =
-        if basis then (if d = c then diff c else 0) else 0 := by
-    cases basis
-    · exact sub_self (point c d)
-    · by_cases h : d = c
-      · subst d
-        change point c c -
-          ((M (.basis true (cond (lexSwap c c) Prod.swap id (c, c)))).map
-            (Sum.elim (fun r => (cond (lexSwap c c) Prod.swap id r).2) fun _ => false)).observable =
-          if c = c then diff c else 0
-        have htie : lexSwap c c = false := by simp [lexSwap]
-        simp only [point, diff, tie, first, second, htie, Bool.cond_false, id_eq, ite_true, eq_self]
-      · obtain ⟨hq, hbit⟩ :=
-          PauliConsistencyQuestion.ofChecked_braiding (Q := Q) true c d (Or.inl h)
-        simp only [point, pauliBraidingBasisObservable, pauliBraidingBasisBitMeasurement,
-          hq, hbit, h, ite_true, ite_false, sub_self]
-  have hdiff (c : Fin n → Bool) :
-      (T.alice c).observable - (𝔼 d, pauliBraidingBasisObservable M basis c d) =
-        if basis then (size : ℚ≥0)⁻¹ • diff c else 0 := by
-    rw [hpoint, ← expect_sub_distrib]
-    simp_rw [hcompare]
-    cases basis <;> simp [size]
-  simp only [hdiff]
   cases basis
-  · simp [AlgState.norm_zero]
-  · have hweighted : (𝔼 c, bad c) / size ≤
+  · have hzero (c : Fin n → Bool) :
+        (T.alice c).observable - (𝔼 d, pauliBraidingBasisObservable M false c d) = 0 := by
+      rw [observable_asymmetricLinearity_eq_pointMeasurement S false roles c,
+        pauliBraidingPointMeasurement, Measurement.observable_average]
+      exact sub_self _
+    simp [hzero, AlgState.norm_zero]
+  · let tie (c : Fin n → Bool) := M (.basis true (c, c))
+    let first : (Bool × Bool) ⊕ A → Bool := Sum.elim Prod.fst fun _ => false
+    let second : (Bool × Bool) ⊕ A → Bool := Sum.elim Prod.snd fun _ => false
+    let diff (c : Fin n → Bool) := ((tie c).map first).observable - ((tie c).map second).observable
+    let bad (c : Fin n → Bool) := ((tie c).map (fun a => first a ^^ second a)).prob S.state true
+    let size := Fintype.card (Fin n → Bool)
+    have hdiff (c : Fin n → Bool) :
+        (T.alice c).observable - (𝔼 d, pauliBraidingBasisObservable M true c d) =
+          (size : ℚ≥0)⁻¹ • diff c := by
+      rw [observable_asymmetricLinearity_eq_pointMeasurement S true roles c,
+        pauliBraidingPointMeasurement, Measurement.observable_average, ← expect_sub_distrib]
+      have hterm (d : Fin n → Bool) :
+          ((M (.basis true (cond (lexSwap c d) Prod.swap id (c, d)))).map
+            (Sum.elim (fun r => (cond (lexSwap c d) Prod.swap id r).1) fun _ => false)).observable -
+            pauliBraidingBasisObservable M true c d = if d = c then diff c else 0 := by
+        by_cases h : d = c
+        · subst d
+          have htie : lexSwap c c = false := by simp [lexSwap]
+          change ((M (.basis true (cond (lexSwap c c) Prod.swap id (c, c)))).map
+            (Sum.elim (fun r => (cond (lexSwap c c) Prod.swap id r).1) fun _ => false)).observable -
+            ((M (.basis true (cond (lexSwap c c) Prod.swap id (c, c)))).map
+            (Sum.elim (fun r => (cond (lexSwap c c) Prod.swap id r).2) fun _ => false)).observable =
+            if c = c then diff c else 0
+          simp only [htie, Bool.cond_false, id_eq, ite_true, diff, tie, first, second]
+        · obtain ⟨hq, hbit⟩ :=
+            PauliConsistencyQuestion.ofChecked_braiding (Q := Q) true c d (Or.inl h)
+          simp only [pauliBraidingBasisObservable, pauliBraidingBasisBitMeasurement,
+            hq, hbit, h, ite_false, sub_self]
+      exact (expect_congr rfl fun d _ => hterm d).trans (by simp [size])
+    have hweighted : (𝔼 c, bad c) / size ≤
         12 * (1 - (pauliBraidingBranchGame n G special decode 0).commutingWinProb S) := by
       have h := expect_prob_mismatch_pauliBraidingDiagonal_le G special decode (!roles) true S
-      dsimp only at h
       have hdecode : (fun a => first a ^^ second a) =
           Sum.elim (fun bits : Bool × Bool => bits.1 ^^ bits.2) (fun _ => false) :=
         funext fun a => by cases a <;> rfl
       simp only [bad, tie, hdecode, size]
       cases roles <;> exact h
-    simp only [ite_true, AlgState.norm_nnqsmul, NNRat.cast_inv, NNRat.cast_natCast, mul_pow]
+    simp only [hdiff, ite_true, AlgState.norm_nnqsmul, NNRat.cast_inv, NNRat.cast_natCast, mul_pow]
     calc
-      _ ≤ 𝔼 c, (4 * ((size : ℝ)⁻¹) ^ 2) * bad c := by
-        refine expect_le_expect fun c _ => ?_
-        have h : S.state.norm (diff c) ^ 2 ≤ 4 * bad c :=
-          (tie c).norm_observable_map_sub_sq_le S.state first second
-        simpa only [mul_assoc, mul_left_comm (((size : ℝ)⁻¹) ^ 2) 4] using
-          mul_le_mul_of_nonneg_left h (sq_nonneg ((size : ℝ)⁻¹))
+      _ ≤ 𝔼 c, (4 * ((size : ℝ)⁻¹) ^ 2) * bad c :=
+        expect_le_expect fun c _ => by
+          simpa only [mul_assoc, mul_left_comm (((size : ℝ)⁻¹) ^ 2) 4] using
+            mul_le_mul_of_nonneg_left ((tie c).norm_observable_map_sub_sq_le S.state first second)
+              (sq_nonneg ((size : ℝ)⁻¹))
       _ = (4 / size) * ((𝔼 c, bad c) / size) := by rw [← mul_expect]; ring
       _ ≤ _ := by
         rw [show (48 : ℝ) / size = (4 / size) * 12 by ring, mul_assoc]

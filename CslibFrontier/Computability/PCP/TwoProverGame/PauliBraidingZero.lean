@@ -43,18 +43,22 @@ is first after sorting, including when the dummy is also zero. -/
 @[expose] def pauliBraidingZeroBit : (Bool × Bool) ⊕ A → Bool :=
   Sum.elim Prod.fst (fun _ => false)
 
-open BitString Finset Quantum in
+section Diagonal
+
+open BitString Finset Quantum
+
+variable {𝒜 : Type*} [Fintype A] [Ring 𝒜] [StarRing 𝒜] [PartialOrder 𝒜] [StarOrderedRing 𝒜]
+  [Algebra ℂ 𝒜] [TopologicalSpace 𝒜] [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint]
+  [NonnegSpectrumClass ℝ 𝒜]
+  (G : TwoProverGame Q Q A A) (special : Bool → Q) (decode : Bool → A → Bool)
+  (roles basis : Bool)
+  (S : CommutingStrategy (PauliBraidingQuestion n Q) (PauliBraidingQuestion n Q)
+    ((Bool × Bool) ⊕ A) ((Bool × Bool) ⊕ A) 𝒜)
+
 /-- For either role assignment, the three checks of a diagonal round bound the point
 player’s probability of a true decoded answer at zero.
 Malformed answers are decoded as false and still rejected by the verifier. -/
-theorem prob_true_le_pauliBraidingDiagonal {𝒜 : Type*} [Fintype A] [Ring 𝒜] [StarRing 𝒜]
-    [PartialOrder 𝒜] [StarOrderedRing 𝒜] [Algebra ℂ 𝒜] [TopologicalSpace 𝒜]
-    [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint] [NonnegSpectrumClass ℝ 𝒜]
-    (G : TwoProverGame Q Q A A) (special : Bool → Q) (decode : Bool → A → Bool)
-    (roles basis : Bool)
-    (S : CommutingStrategy (PauliBraidingQuestion n Q) (PauliBraidingQuestion n Q)
-      ((Bool × Bool) ⊕ A) ((Bool × Bool) ⊕ A) 𝒜)
-    (a dummy : Fin n → Bool) :
+theorem prob_true_le_pauliBraidingDiagonal (a dummy : Fin n → Bool) :
     let game := pauliBraidingDiagonalGame n G special decode roles basis
     let logical := cond roles S.swap S
     let loss (k : Fin 3) :=
@@ -71,45 +75,17 @@ theorem prob_true_le_pauliBraidingDiagonal {𝒜 : Type*} [Fintype A] [Ring 𝒜
     (cond (lexSwap c dummy) Prod.swap id (pair ans)).1
   have hread : pointRead 0 = pauliBraidingZeroBit :=
     funext fun ans => by cases ans <;> simp [pointRead, pair, pauliBraidingZeroBit]
-  have htie : lexSwap a a = false := by simp [lexSwap]
-  have hquery (k : Fin 3) : game.query (k, a, dummy) =
-      cond roles Prod.swap id (x, point (linearityQuery k a a)) := by
-    cases roles <;>
-      simp only [game, pauliBraidingDiagonalGame, SeededGame.pullbackSeed, Function.comp_apply,
-      pauliBraidingGame, pauliBraidingBranchGame, SymmetricLinearitySeed.diagonal,
-        Function.Embedding.coeFn_mk, symmetricLinearityGame, htie, Bool.cond_false,
-        Bool.cond_true, id_eq, Prod.swap_prod_mk, x, point]
-  have hcheck (k : Fin 3) (p q : (Bool × Bool) ⊕ A)
-      (h : game.accepts (k, a, dummy) (cond roles q p) (cond roles p q)) :
-      pointRead (linearityQuery k a a) q = linearityCheck k (pair p) := by
-    cases roles <;> cases p <;> cases q
-    all_goals
-      first
-      | exact False.elim h
-      | simpa only [game, pauliBraidingDiagonalGame, SeededGame.pullbackSeed, pauliBraidingGame,
-          pauliBraidingBranchGame, SymmetricLinearitySeed.diagonal, Function.Embedding.coeFn_mk,
-          symmetricLinearityGame, htie, Bool.cond_false, Bool.cond_true, id_eq, Prod.swap_prod_mk,
-          pointRead, pair, Sum.elim_inl] using h
   have hcompare (k : Fin 3) :
       (∑ p, ∑ q, if pointRead (linearityQuery k a a) q = linearityCheck k (pair p) then 0
         else logical.prob x (point (linearityQuery k a a)) p q) ≤ loss k := by
-    dsimp only [loss]
-    rw [game.one_sub_commutingWinProb_pure_seed (k, a, dummy) S, hquery]
-    have hloss :
-        (∑ p, ∑ q, if game.accepts (k, a, dummy) (cond roles q p) (cond roles p q) then 0
-          else logical.prob x (point (linearityQuery k a a)) p q) =
-        ∑ p, ∑ q, if game.accepts (k, a, dummy) p q then 0 else
-          S.prob (cond roles Prod.swap id (x, point (linearityQuery k a a))).1
-            (cond roles Prod.swap id (x, point (linearityQuery k a a))).2 p q := by
-      cases roles
-      · rfl
-      · simp only [logical, Bool.cond_true, Prod.swap_prod_mk, S.prob_swap]
-        exact sum_comm
-    rw [← hloss]
+    rw [show loss k = _ from
+      pauliBraidingDiagonalGame_pure_loss_eq G special decode roles basis S k a dummy]
     refine sum_le_sum fun p _ => sum_le_sum fun q _ => ?_
     have hn := logical.prob_nonneg x (point (linearityQuery k a a)) p q
-    split_ifs <;> first | linarith | exact absurd (hcheck k p q ‹_›) ‹_›
-  have hzero : a + a = 0 := by simp
+    split_ifs with h₁ h₂ h₂ <;> try first | exact le_rfl | exact hn
+    obtain ⟨bits, pt, rfl, rfl, heq⟩ :=
+      (pauliBraidingDiagonalGame_accepts_iff G special decode roles basis k a dummy p q).mp h₂
+    exact absurd heq h₁
   have hzeroQuestion : point 0 = pauliBraidingZeroQuestion basis dummy := by
     simp [point, pauliBraidingZeroQuestion]
   rw [← hzeroQuestion, ← hread]
@@ -118,20 +94,14 @@ theorem prob_true_le_pauliBraidingDiagonal {𝒜 : Type*} [Fintype A] [Ring 𝒜
   have h0 := hcompare 0
   have h1 := hcompare 1
   have h2 := hcompare 2
-  simp only [linearityQuery, linearityCheck, Fin.reduceEq, ite_true, ite_false, hzero] at h0 h1 h2
+  simp only [linearityQuery, linearityCheck, Fin.reduceEq, ite_true, ite_false,
+    BitString.add_self] at h0 h1 h2
   dsimp only at h
   linarith only [h, h0, h1, h2]
 
-open Finset Quantum in
 /-- The probability of a true decoded zero answer, averaged over the dummy and weighted by
 the uniform mass of zero, is at most twelve times the linearity-branch rejection probability. -/
-theorem expect_prob_true_pauliBraidingZero_le {𝒜 : Type*} [Fintype A] [Ring 𝒜] [StarRing 𝒜]
-    [PartialOrder 𝒜] [StarOrderedRing 𝒜] [Algebra ℂ 𝒜] [TopologicalSpace 𝒜]
-    [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint] [NonnegSpectrumClass ℝ 𝒜]
-    (G : TwoProverGame Q Q A A) (special : Bool → Q) (decode : Bool → A → Bool)
-    (roles basis : Bool)
-    (S : CommutingStrategy (PauliBraidingQuestion n Q) (PauliBraidingQuestion n Q)
-      ((Bool × Bool) ⊕ A) ((Bool × Bool) ⊕ A) 𝒜) :
+theorem expect_prob_true_pauliBraidingZero_le :
     let logical := cond roles S.swap S
     (𝔼 dummy, ((logical.bob (pauliBraidingZeroQuestion basis dummy)).map
       pauliBraidingZeroBit).prob logical.state true) / Fintype.card (Fin n → Bool) ≤
@@ -141,17 +111,10 @@ theorem expect_prob_true_pauliBraidingZero_le {𝒜 : Type*} [Fintype A] [Ring �
     expect_le_of_pauliBraidingDiagonal_checks G special decode roles basis S _
       (prob_true_le_pauliBraidingDiagonal G special decode roles basis S)
 
-open Quantum in
 /-- When the pair player receives the duplicated zero string, their second bit can be
 true only if at least one of the first-coordinate and parity checks rejects. Both checks
 query zero with the same dummy. -/
-theorem prob_true_second_le_pauliBraidingZero_tie {𝒜 : Type*} [Fintype A] [Ring 𝒜] [StarRing 𝒜]
-    [PartialOrder 𝒜] [StarOrderedRing 𝒜] [Algebra ℂ 𝒜] [TopologicalSpace 𝒜]
-    [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint] [NonnegSpectrumClass ℝ 𝒜]
-    (G : TwoProverGame Q Q A A) (special : Bool → Q) (decode : Bool → A → Bool)
-    (roles basis : Bool)
-    (S : CommutingStrategy (PauliBraidingQuestion n Q) (PauliBraidingQuestion n Q)
-      ((Bool × Bool) ⊕ A) ((Bool × Bool) ⊕ A) 𝒜) (dummy : Fin n → Bool) :
+theorem prob_true_second_le_pauliBraidingZero_tie (dummy : Fin n → Bool) :
     let game := pauliBraidingDiagonalGame n G special decode roles basis
     let logical := cond roles S.swap S
     let question : PauliBraidingQuestion n Q := .basis basis (0, 0)
@@ -165,16 +128,9 @@ theorem prob_true_second_le_pauliBraidingZero_tie {𝒜 : Type*} [Fintype A] [Ri
     simpa only [linearityCheck, Fin.reduceEq, ite_true, ite_false, h, Bool.xor_true] using
       Ne.symm (Bool.not_ne_self bits.1)
 
-open Quantum in
 /-- The second-bit error at the duplicated zero query has the joint uniform weight of
 zero and its zero dummy. It is controlled by using the same player in the pair role. -/
-theorem weighted_prob_true_second_pauliBraidingZero_tie_le {𝒜 : Type*} [Fintype A] [Ring 𝒜]
-    [StarRing 𝒜] [PartialOrder 𝒜] [StarOrderedRing 𝒜] [Algebra ℂ 𝒜] [TopologicalSpace 𝒜]
-    [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint] [NonnegSpectrumClass ℝ 𝒜]
-    (G : TwoProverGame Q Q A A) (special : Bool → Q) (decode : Bool → A → Bool)
-    (roles basis : Bool)
-    (S : CommutingStrategy (PauliBraidingQuestion n Q) (PauliBraidingQuestion n Q)
-      ((Bool × Bool) ⊕ A) ((Bool × Bool) ⊕ A) 𝒜) :
+theorem weighted_prob_true_second_pauliBraidingZero_tie_le :
     let logical := cond roles S.swap S
     let probability := ((logical.alice (.basis basis (0, 0))).map
       (Sum.elim Prod.snd (fun _ => false))).prob logical.state true
@@ -196,16 +152,9 @@ theorem weighted_prob_true_second_pauliBraidingZero_tie_le {𝒜 : Type*} [Finty
     NNRat.cast_natCast] at h
   simpa only [sq, ← div_div, ← inv_mul_eq_div, mul_inv_rev, mul_assoc] using h
 
-open BitString Finset Quantum in
 /-- Both bases of the consistency decoder at zero are controlled by linearity rejection,
 including the second coordinate used by the Z-basis decoder on a duplicated query. -/
-theorem expect_prob_true_pauliBraidingConsistencyZero_le {𝒜 : Type*} [Fintype A] [Ring 𝒜]
-    [StarRing 𝒜] [PartialOrder 𝒜] [StarOrderedRing 𝒜] [Algebra ℂ 𝒜] [TopologicalSpace 𝒜]
-    [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint] [NonnegSpectrumClass ℝ 𝒜]
-    (G : TwoProverGame Q Q A A) (special : Bool → Q) (decode : Bool → A → Bool)
-    (roles basis : Bool)
-    (S : CommutingStrategy (PauliBraidingQuestion n Q) (PauliBraidingQuestion n Q)
-      ((Bool × Bool) ⊕ A) ((Bool × Bool) ⊕ A) 𝒜) :
+theorem expect_prob_true_pauliBraidingConsistencyZero_le :
     let logical := cond roles S.swap S
     (𝔼 dummy, let q := PauliConsistencyQuestion.ofChecked basis 0 dummy
       let measure := (logical.bob q.toBraidingQuestion).map
@@ -223,7 +172,6 @@ theorem expect_prob_true_pauliBraidingConsistencyZero_le {𝒜 : Type*} [Fintype
       pauliBraidingZeroBit).prob logical.state true
   let secondBit : ℝ := ((logical.bob (.basis basis (0, 0))).map
     (Sum.elim Prod.snd (fun _ => false))).prob logical.state true
-  have hnonneg : 0 ≤ secondBit := Measurement.prob_nonneg _ _ _
   have hcompare (dummy : Fin n → Bool) :
       consistency dummy ≤ linearity dummy + if dummy = 0 then secondBit else 0 := by
     by_cases h : dummy ≠ 0 ∨ basis = false
@@ -231,33 +179,36 @@ theorem expect_prob_true_pauliBraidingConsistencyZero_le {𝒜 : Type*} [Fintype
         PauliConsistencyQuestion.ofChecked_braiding (Q := Q) basis 0 dummy h
       dsimp only [consistency, linearity] at hq hread ⊢
       rw [hq, hread, lexSwap_zero_left]
-      exact le_add_of_nonneg_right (by split_ifs <;> positivity)
+      exact le_add_of_nonneg_right
+        (by split_ifs <;> first | exact Measurement.prob_nonneg _ _ _ | exact le_rfl)
     · obtain ⟨rfl, rfl⟩ : dummy = 0 ∧ basis = true := by simpa using h
-      have htie : lexSwap (0 : Fin n → Bool) 0 = false := by simp [lexSwap]
       have heq : consistency 0 = secondBit := by
         dsimp [consistency, secondBit, PauliConsistencyQuestion.ofChecked,
-          PauliConsistencyQuestion.toBraidingQuestion]
-        rw [PauliConsistencyQuestion.braidingStrings, htie]
+          PauliConsistencyQuestion.toBraidingQuestion, PauliConsistencyQuestion.braidingStrings]
+        rw [lexSwap_zero_left]
         congr 2
         funext answer
         cases answer <;> simp [PauliConsistencyQuestion.braidingCheckedBit,
-          PauliConsistencyQuestion.checkedBit, htie]
+          PauliConsistencyQuestion.checkedBit, lexSwap_zero_left]
       rw [heq, ite_eq_left rfl]
       exact le_add_of_nonneg_left (Measurement.prob_nonneg _ _ _)
   have haverage := expect_le_expect (s := (univ : Finset (Fin n → Bool))) fun d _ => hcompare d
   rw [expect_add_distrib, Fintype.expect_ite_eq'] at haverage
   simp only [NNRat.smul_def, NNRat.cast_inv, NNRat.cast_natCast, inv_mul_eq_div] at haverage
   have hlinear := expect_prob_true_pauliBraidingZero_le G special decode roles basis S
-  have htie := weighted_prob_true_second_pauliBraidingZero_tie_le G special decode (!roles) basis S
   have hsecond : secondBit / (Fintype.card (Fin n → Bool) : ℝ) ^ 2 ≤
       12 * (1 - (pauliBraidingBranchGame n G special decode 0).commutingWinProb S) := by
+    have htie :=
+      weighted_prob_true_second_pauliBraidingZero_tie_le G special decode (!roles) basis S
     cases roles <;> exact htie
-  change (𝔼 d, linearity d) / (Fintype.card (Fin n → Bool) : ℝ) ≤ _ at hlinear
-  change (𝔼 d, consistency d) / (Fintype.card (Fin n → Bool) : ℝ) ≤ _
   have hscaled := div_le_div_of_nonneg_right haverage
     (Nat.cast_nonneg (α := ℝ) (Fintype.card (Fin n → Bool)))
   rw [add_div, div_div, ← pow_two] at hscaled
+  change (𝔼 d, consistency d) / (Fintype.card (Fin n → Bool) : ℝ) ≤ _
+  change (𝔼 d, linearity d) / (Fintype.card (Fin n → Bool) : ℝ) ≤ _ at hlinear
   linarith only [hscaled, hlinear, hsecond]
+
+end Diagonal
 
 section UniformConsistency
 

@@ -291,42 +291,36 @@ theorem exists_local_pauliFamily_of_pauliBraidingBranchScores
   let V (b : Bool) (x : Fin n → Bool) := oneKronecker (ι := ι) ((Q b).charObs x)
   let A (b : Bool) (x : Fin n → Bool) := 𝔼 d, pauliBraidingBasisObservable T.alice b x d
   let B (b : Bool) (x : Fin n → Bool) := 𝔼 d, pauliBraidingBasisObservable T.bob b x d
-  let c := 832 * ε
-  have h0_le : (branch 0).quantumWinProb S ≤ 1 := (branch 0).answersWinProb_le_one S.answers
-  have hε : 0 ≤ ε := by linarith only [hlin, h0_le]
+  have hε : 0 ≤ ε := by
+    have h0 : (branch 0).quantumWinProb S ≤ 1 := (branch 0).answersWinProb_le_one _
+    linarith only [hlin, h0]
   have hlin' : 1 - (branch 0).commutingWinProb T ≤ ε := by
     linarith only [hlin, (branch 0).commutingWinProb_toCommuting S]
   have hcons' : 1 - (branch 2).commutingWinProb T ≤ ε :=
     (branch 2).commutingWinProb_toCommuting S ▸ hcons
   have hac' : Real.cos (π / 8) ^ 2 - (branch 1).commutingWinProb T ≤ ε :=
     (branch 1).commutingWinProb_toCommuting S ▸ hac
-  have hAB (b : Bool) : 𝔼 x, T.state.norm (A b x - B b x) ^ 2 ≤ c :=
+  have hAB (b : Bool) : 𝔼 x, T.state.norm (A b x - B b x) ^ 2 ≤ 832 * ε :=
     basis_cross_distance_le T b hε hlin' hcons'
-  have hU (b : Bool) (x : Fin n → Bool) : U b x ∈ unitary (Matrix (ι × κ) (ι × κ) ℂ) :=
-    Unitary.map_mem _ ((hP b).charObs_mem_unitary x)
-  have hV (b : Bool) (x : Fin n → Bool) : V b x ∈ unitary (Matrix (ι × κ) (ι × κ) ℂ) :=
-    Unitary.map_mem _ ((hQ b).charObs_mem_unitary x)
-  have hUV (b b' : Bool) (x y : Fin n → Bool) : Commute (U b x) (V b' y) :=
-    commute_kroneckerOne_oneKronecker _ _
-  have hUB (b b' : Bool) (x y : Fin n → Bool) : Commute (U b x) (B b' y) :=
-    commute_average_basisObservable _ _ _ _ fun _ _ => commute_kroneckerOne_oneKronecker _ _
-  have hVA (b b' : Bool) (x y : Fin n → Bool) : Commute (V b x) (A b' y) :=
-    commute_average_basisObservable _ _ _ _ fun _ _ =>
-      (commute_kroneckerOne_oneKronecker _ _).symm
-  have hBA (b : Bool) : 𝔼 x, T.state.norm (B b x - A b x) ^ 2 ≤ c :=
-    (expect_sq_distance_comm T.state (B b) (A b)).le.trans (hAB b)
   have hUD (b : Bool) :=
     cross_distances_le T.state (U b) (V b) (A b) (B b) (hUclose b) (hVclose b) (hAB b)
-  have hVD (b : Bool) :=
-    cross_distances_le T.state (V b) (U b) (B b) (A b) (hVclose b) (hUclose b) (hBA b)
+  have hVD (b : Bool) := cross_distances_le T.state (V b) (U b) (B b) (A b) (hVclose b) (hUclose b)
+    ((expect_sq_distance_comm T.state (B b) (A b)).le.trans (hAB b))
   exact ⟨P, Q, fun b => ⟨hP b, hQ b⟩, fun b => ⟨hUclose b, hVclose b⟩, fun b => (hUD b).2,
-    rounded_character_defect_le T.state kroneckerOne P hP V B hV
-      (star_pauliBraidingBasisObservable_average_mul_self_le_one T.bob) hUV hUB
+    rounded_character_defect_le T.state kroneckerOne P hP V B
+      (fun b x => Unitary.map_mem _ ((hQ b).charObs_mem_unitary x))
+      (star_pauliBraidingBasisObservable_average_mul_self_le_one T.bob)
+      (fun _ _ _ _ => commute_kroneckerOne_oneKronecker _ _)
+      (fun _ _ _ _ => commute_average_basisObservable _ _ _ _ fun _ _ =>
+        commute_kroneckerOne_oneKronecker _ _)
       (fun b => (hUD b).1) (fun b => (hUD b).2) (basis_anticomm_oddExpect_le T true hcons' hac'),
-    rounded_character_defect_le T.state oneKronecker Q hQ U A hU
+    rounded_character_defect_le T.state oneKronecker Q hQ U A
+      (fun b x => Unitary.map_mem _ ((hP b).charObs_mem_unitary x))
       (star_pauliBraidingBasisObservable_average_mul_self_le_one T.alice)
-      (fun b b' x y => (hUV b' b y x).symm) hVA (fun b => (hVD b).1) (fun b => (hVD b).2)
-      (basis_anticomm_oddExpect_le T false hcons' hac')⟩
+      (fun _ _ _ _ => (commute_kroneckerOne_oneKronecker _ _).symm)
+      (fun _ _ _ _ => commute_average_basisObservable _ _ _ _ fun _ _ =>
+        (commute_kroneckerOne_oneKronecker _ _).symm)
+      (fun b => (hVD b).1) (fun b => (hVD b).2) (basis_anticomm_oddExpect_le T false hcons' hac')⟩
 
 /-- Local Pauli compression in a state restricted to a player's factor. The same
 isometry controls the products and both individual Pauli families. -/

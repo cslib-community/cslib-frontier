@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingGame
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Probability.PMF.UniformBridge
 
 /-!
 # Duplicated pairs in the Pauli braiding linearity branch
@@ -88,19 +89,40 @@ theorem rejection_pauliBraidingDiagonalGame_le
     field_simp
   rw [hcard] at hdiag
   have h := (mul_le_mul_of_nonneg_left hdiag (by positivity : 0 ≤ (2 : ℝ)⁻¹)).trans hbasis
-  have h4 : (2 : ℝ) * 2 = 4 := by norm_num
-  rwa [inv_mul_eq_div, inv_mul_eq_div, div_div, mul_right_comm (2 : ℝ) size 2, h4] at h
+  rwa [inv_mul_eq_div, inv_mul_eq_div, div_div, mul_right_comm (2 : ℝ) size 2,
+    show (2 : ℝ) * 2 = 4 by norm_num] at h
 
-open Finset Quantum in
+open BitString in
+/-- In logical player order, a diagonal round accepts iff both players return bit pairs whose
+sorted point bit matches the required linearity check bit. -/
+theorem pauliBraidingDiagonalGame_accepts_iff
+    (G : TwoProverGame Q Q A A) (special : Bool → Q) (decode : Bool → A → Bool)
+    (roles basis : Bool) (k : Fin 3) (a dummy : Fin n → Bool) (p q : (Bool × Bool) ⊕ A) :
+    let c := linearityQuery k a a
+    (pauliBraidingDiagonalGame n G special decode roles basis).accepts
+        (k, a, dummy) (cond roles q p) (cond roles p q) ↔
+      ∃ bits point, p = .inl bits ∧ q = .inl point ∧
+        (cond (lexSwap c dummy) Prod.swap id point).1 = linearityCheck k bits := by
+  have htie : lexSwap a a = false := by simp [lexSwap]
+  cases roles <;> cases p <;> cases q <;>
+    simp [pauliBraidingDiagonalGame, SeededGame.pullbackSeed, pauliBraidingGame,
+      pauliBraidingBranchGame, SymmetricLinearitySeed.diagonal, symmetricLinearityGame, htie]
+
+section Commuting
+
+open BitString Finset Quantum
+
+variable {𝒜 : Type*} [Fintype A] [Ring 𝒜] [StarRing 𝒜] [PartialOrder 𝒜] [StarOrderedRing 𝒜]
+  [Algebra ℂ 𝒜] [TopologicalSpace 𝒜] [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint]
+  [NonnegSpectrumClass ℝ 𝒜]
+  (G : TwoProverGame Q Q A A) (special : Bool → Q) (decode : Bool → A → Bool)
+  (roles basis : Bool)
+  (S : CommutingStrategy (PauliBraidingQuestion n Q) (PauliBraidingQuestion n Q)
+    ((Bool × Bool) ⊕ A) ((Bool × Bool) ⊕ A) 𝒜)
+
 /-- Average a pointwise bound by the three check losses at the sampling weight of
 a duplicated pair with fixed roles and basis. -/
-theorem expect_le_of_pauliBraidingDiagonal_checks {𝒜 : Type*} [Fintype A] [Ring 𝒜] [StarRing 𝒜]
-    [PartialOrder 𝒜] [StarOrderedRing 𝒜] [Algebra ℂ 𝒜] [TopologicalSpace 𝒜]
-    [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint] [NonnegSpectrumClass ℝ 𝒜]
-    (G : TwoProverGame Q Q A A) (special : Bool → Q) (decode : Bool → A → Bool)
-    (roles basis : Bool)
-    (S : CommutingStrategy (PauliBraidingQuestion n Q) (PauliBraidingQuestion n Q)
-      ((Bool × Bool) ⊕ A) ((Bool × Bool) ⊕ A) 𝒜)
+theorem expect_le_of_pauliBraidingDiagonal_checks
     (bad : (Fin n → Bool) → (Fin n → Bool) → ℝ)
     (hlocal : ∀ a dummy,
       let game := pauliBraidingDiagonalGame n G special decode roles basis
@@ -119,15 +141,11 @@ theorem expect_le_of_pauliBraidingDiagonal_checks {𝒜 : Type*} [Fintype A] [Ri
     rw [Finset.expect_comm univ univ (fun k a => 𝔼 d, lose (k, a, d)), Finset.mul_expect]
     refine expect_congr rfl fun a _ => ?_
     rw [Finset.expect_comm univ univ (fun k d => lose (k, a, d)), Finset.mul_expect]
-    refine expect_congr rfl fun d _ => ?_
-    simp [Fintype.expect_eq_sum_div_card, Fin.sum_univ_three]; ring
+    exact expect_congr rfl fun d _ => by
+      simp [Fintype.expect_eq_sum_div_card, Fin.sum_univ_three]; ring
   have hscore : (𝔼 r, lose r) = 1 - game.commutingWinProb S := by
-    unfold SeededGame.commutingWinProb
-    rw [SeededGame.rejection_eq_sum]
-    change _ = ∑ r, ((Probability.PMF.uniformOfFintype _) r).toReal * lose r
-    simp only [Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
-      ENNReal.toReal_natCast, ← mul_sum, Fintype.expect_eq_sum_div_card]
-    ring
+    rw [SeededGame.commutingWinProb, SeededGame.rejection_eq_sum]
+    exact (Probability.PMF.sum_uniformOfFintype_toReal_mul lose).symm
   have hbudget := rejection_pauliBraidingDiagonalGame_le G special decode roles basis S.answers
   change (1 - game.commutingWinProb S) / (4 * Fintype.card (Fin n → Bool)) ≤
     1 - (pauliBraidingBranchGame n G special decode 0).commutingWinProb S at hbudget
@@ -137,16 +155,34 @@ theorem expect_le_of_pauliBraidingDiagonal_checks {𝒜 : Type*} [Fintype A] [Ri
   rw [mul_div_assoc] at hdiv
   linarith
 
-open BitString Finset Quantum in
+/-- Pure-seed rejection in a diagonal round, written in logical player order. -/
+theorem pauliBraidingDiagonalGame_pure_loss_eq (k : Fin 3) (a dummy : Fin n → Bool) :
+    let game := pauliBraidingDiagonalGame n G special decode roles basis
+    let c := linearityQuery k a a
+    letI : ∀ p q, Decidable (game.accepts (k, a, dummy) (cond roles q p) (cond roles p q)) :=
+      Classical.decRel _
+    1 - ({ game with seed := PMF.pure (k, a, dummy) }).commutingWinProb S =
+      ∑ p, ∑ q, if game.accepts (k, a, dummy) (cond roles q p) (cond roles p q) then 0
+        else (cond roles S.swap S).prob (.basis basis (a, a))
+          (.basis basis (cond (lexSwap c dummy) Prod.swap id (c, dummy))) p q := by
+  classical
+  intro game c
+  have htie : lexSwap a a = false := by simp [lexSwap]
+  have hquery : game.query (k, a, dummy) = cond roles Prod.swap id
+      (.basis basis (a, a), .basis basis (cond (lexSwap c dummy) Prod.swap id (c, dummy))) := by
+    cases roles <;>
+      simp only [game, pauliBraidingDiagonalGame, SeededGame.pullbackSeed, Function.comp_apply,
+        pauliBraidingGame, pauliBraidingBranchGame, SymmetricLinearitySeed.diagonal,
+        Function.Embedding.coeFn_mk, symmetricLinearityGame, htie, Bool.cond_false,
+        Bool.cond_true, id_eq, Prod.swap_prod_mk, c]
+  rw [game.one_sub_commutingWinProb_pure_seed (k, a, dummy) S, hquery]
+  cases roles
+  · rfl
+  · simp only [Bool.cond_true, Prod.swap_prod_mk, S.prob_swap]; exact sum_comm
+
 /-- Two checks with the same visible questions charge the probability of any pair
 answer on which their required bits differ to the sum of their rejection probabilities. -/
-theorem prob_bad_le_of_pauliBraidingDiagonal_checks {𝒜 : Type*} [Fintype A] [Ring 𝒜] [StarRing 𝒜]
-    [PartialOrder 𝒜] [StarOrderedRing 𝒜] [Algebra ℂ 𝒜] [TopologicalSpace 𝒜]
-    [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint] [NonnegSpectrumClass ℝ 𝒜]
-    (G : TwoProverGame Q Q A A) (special : Bool → Q) (decode : Bool → A → Bool)
-    (roles basis : Bool)
-    (S : CommutingStrategy (PauliBraidingQuestion n Q) (PauliBraidingQuestion n Q)
-      ((Bool × Bool) ⊕ A) ((Bool × Bool) ⊕ A) 𝒜) (a dummy : Fin n → Bool)
+theorem prob_bad_le_of_pauliBraidingDiagonal_checks (a dummy : Fin n → Bool)
     (k l : Fin 3) (read : Bool × Bool → Bool)
     (hquery : linearityQuery k a a = linearityQuery l a a)
     (hcheck : ∀ bits, read bits = true → linearityCheck k bits ≠ linearityCheck l bits) :
@@ -161,67 +197,36 @@ theorem prob_bad_le_of_pauliBraidingDiagonal_checks {𝒜 : Type*} [Fintype A] [
   let c := linearityQuery k a a
   let pointQuestion : PauliBraidingQuestion n Q :=
     .basis basis (cond (lexSwap c dummy) Prod.swap id (c, dummy))
-  let accepted (i : Fin 3) (p q : (Bool × Bool) ⊕ A) :=
-    game.accepts (i, a, dummy) (cond roles q p) (cond roles p q)
-  let bad := Sum.elim read (fun _ : A => false)
-  have htie : lexSwap a a = false := by simp [lexSwap]
-  have hquestions (i : Fin 3) (hi : linearityQuery i a a = c) :
-      game.query (i, a, dummy) = cond roles Prod.swap id (question, pointQuestion) := by
-    cases roles <;>
-      simp only [game, pauliBraidingDiagonalGame, SeededGame.pullbackSeed, Function.comp_apply,
-        pauliBraidingGame, pauliBraidingBranchGame, SymmetricLinearitySeed.diagonal,
-        Function.Embedding.coeFn_mk, symmetricLinearityGame, hi, htie, Bool.cond_false,
-        Bool.cond_true, id_eq, Prod.swap_prod_mk, question, pointQuestion]
   have hloss (i : Fin 3) (hi : linearityQuery i a a = c) :
-      loss i = ∑ p, ∑ q, if accepted i p q then 0 else logical.prob question pointQuestion p q := by
-    dsimp only [loss]
-    rw [game.one_sub_commutingWinProb_pure_seed (i, a, dummy) S, hquestions i hi]
-    cases roles
-    · rfl
-    · simp only [accepted, logical, Bool.cond_true, Prod.swap_prod_mk, S.prob_swap]
-      exact sum_comm
+      loss i = ∑ p, ∑ q, if game.accepts (i, a, dummy) (cond roles q p) (cond roles p q) then 0
+        else logical.prob question pointQuestion p q := by
+    simpa only [pointQuestion, hi] using
+      pauliBraidingDiagonalGame_pure_loss_eq G special decode roles basis S i a dummy
   have hmarginal :
-      ((logical.alice question).map bad).prob logical.state true =
-        ∑ p, ∑ q, if bad p = true then logical.prob question pointQuestion p q else 0 := by
+      ((logical.alice question).map (Sum.elim read (fun _ => false))).prob logical.state true =
+        ∑ p, ∑ q, if Sum.elim read (fun _ => false) p = true then
+          logical.prob question pointQuestion p q else 0 := by
     rw [Measurement.prob_map, sum_filter]
     refine sum_congr rfl fun p _ => ?_
     split_ifs
     · exact (logical.sum_prob_bob question pointQuestion p).symm
     · simp
-  have hchecks (p q : (Bool × Bool) ⊕ A) (hp : bad p = true) :
-      ¬ (accepted k p q ∧ accepted l p q) := by
-    rintro ⟨hk, hl⟩
-    rcases p with bits | malformed
-    · rcases q with point | malformed
-      · have hdecoded (i : Fin 3) (hi : linearityQuery i a a = c) :
-            accepted i (.inl bits) (.inl point) ↔
-              (cond (lexSwap c dummy) Prod.swap id point).1 = linearityCheck i bits := by
-          cases roles <;>
-            simp only [accepted, game, pauliBraidingDiagonalGame, SeededGame.pullbackSeed,
-              pauliBraidingGame, pauliBraidingBranchGame, SymmetricLinearitySeed.diagonal,
-              Function.Embedding.coeFn_mk, symmetricLinearityGame, hi, htie, Bool.cond_false,
-              Bool.cond_true, id_eq, Prod.swap_prod_mk]
-        exact hcheck bits hp ((hdecoded k rfl |>.mp hk).symm.trans
-          (hdecoded l hquery.symm |>.mp hl))
-      · cases roles <;> exact hk
-    · exact Bool.noConfusion hp
-  change ((logical.alice question).map bad).prob logical.state true ≤ _
+  change ((logical.alice question).map (Sum.elim read (fun _ => false))).prob logical.state true ≤ _
   rw [hmarginal, hloss k rfl, hloss l hquery.symm]
   simp only [← sum_add_distrib]
   refine sum_le_sum fun p _ => sum_le_sum fun q _ => ?_
   have hn := logical.prob_nonneg question pointQuestion p q
-  split_ifs with hp hk hl <;> first | linarith | exact absurd ⟨hk, hl⟩ (hchecks p q hp)
+  split_ifs with hp hk hl <;> try linarith
+  obtain ⟨bits, pt, rfl, rfl, hkeq⟩ :=
+    (pauliBraidingDiagonalGame_accepts_iff G special decode roles basis k a dummy p q).mp hk
+  obtain ⟨_, _, h1, h2, hleq⟩ :=
+    (pauliBraidingDiagonalGame_accepts_iff G special decode roles basis l a dummy _ _).mp hl
+  cases h1; cases h2
+  exact absurd (hkeq.symm.trans (by simpa only [hquery] using hleq)) (hcheck bits hp)
 
-open Quantum in
 /-- If the two bits of the duplicated pair answer differ, at least one of the two
 equality checks rejects. The average mismatch is weighted by the uniform mass of a tie. -/
-theorem expect_prob_mismatch_pauliBraidingDiagonal_le {𝒜 : Type*} [Fintype A] [Ring 𝒜] [StarRing 𝒜]
-    [PartialOrder 𝒜] [StarOrderedRing 𝒜] [Algebra ℂ 𝒜] [TopologicalSpace 𝒜]
-    [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint] [NonnegSpectrumClass ℝ 𝒜]
-    (G : TwoProverGame Q Q A A) (special : Bool → Q) (decode : Bool → A → Bool)
-    (roles basis : Bool)
-    (S : CommutingStrategy (PauliBraidingQuestion n Q) (PauliBraidingQuestion n Q)
-      ((Bool × Bool) ⊕ A) ((Bool × Bool) ⊕ A) 𝒜) :
+theorem expect_prob_mismatch_pauliBraidingDiagonal_le :
     let logical := cond roles S.swap S
     (𝔼 a, ((logical.alice (.basis basis (a, a))).map
       (Sum.elim (fun bits => bits.1 ^^ bits.2) (fun _ => false))).prob logical.state true) /
@@ -239,5 +244,7 @@ theorem expect_prob_mismatch_pauliBraidingDiagonal_le {𝒜 : Type*} [Fintype A]
             seed := PMF.pure (2, a, d) }) S.answers)
       simp only [SeededGame.commutingWinProb] at h01 ⊢
       linarith only [h01, h₂]
+
+end Commuting
 
 end Cslib.PCP

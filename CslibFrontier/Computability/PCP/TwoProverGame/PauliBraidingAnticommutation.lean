@@ -169,12 +169,10 @@ theorem commutingWinProb_pauliBraidingAnticommutation_le
       Real.cos (π / 8) ^ 2 := by
   rw [commutingWinProb_pauliBraidingAnticommutation_eq_expect]
   let := oddPairs_nonempty (ι := Fin n)
-  rw [← Fintype.expect_const (ι := Bool) (Real.cos (π / 8) ^ 2)]
-  refine Finset.expect_le_expect fun roles _ => ?_
-  rw [← Fintype.expect_const (ι := ↥(oddPairs (Fin n))) (Real.cos (π / 8) ^ 2)]
-  exact Finset.expect_le_expect fun p _ =>
-    (commutingWinProb_pauliBraidingCHSHGame_le S roles p).trans
-      (TwoProverGame.commutingWinProb_chsh_le _)
+  exact Finset.expect_le Finset.univ_nonempty fun roles _ =>
+    Finset.expect_le Finset.univ_nonempty fun p _ =>
+      (commutingWinProb_pauliBraidingCHSHGame_le S roles p).trans
+        (TwoProverGame.commutingWinProb_chsh_le _)
 
 /-- At a fixed physical role assignment the mean CHSH deficit of the decoded strategies
 is at most twice the deficit of the full anticommutation branch against the CHSH optimum. -/
@@ -253,16 +251,8 @@ theorem expect_norm_pauliBraidingBasis_anticomm_sq_le
       9 * (4096 * (1 - (branch 2).commutingWinProb S) +
         2 * chshAnticommConst * (Real.cos (π / 8) ^ 2 - (branch 1).commutingWinProb S)) := by
   intro measure X Z branch
-  let logical := cond roles S.swap S
   let special := pauliBraidingSpecialObservable (cond roles S.alice S.bob)
   let P := ↥(oddPairs (Fin n))
-  let basisQuestion (basis : Bool) (r : (Fin n → Bool) × (Fin n → Bool)) :=
-    PauliConsistencyQuestion.ofChecked basis r.1 r.2
-  let decoded (basis : Bool) (p : P) :=
-    logical.map (fun r => (basisQuestion basis r).toBraidingQuestion)
-      (fun q => .anticommutation true q p)
-      (fun r => Sum.elim (basisQuestion basis r).braidingCheckedBit fun _ => false)
-      (fun _ => Sum.elim (fun _ : Bool × Bool => false) id)
   let M := pauliBraidingBasisBitMeasurement measure
   have hspecial (q : Bool) (p : P) : star (special q id p) * special q id p ≤ 1 := by
     simpa only [special, pauliBraidingCHSHStrategy_bob_observable] using
@@ -271,10 +261,15 @@ theorem expect_norm_pauliBraidingBasis_anticomm_sq_le
       Commute (𝔼 d, (M basis x d).observable) (special q id p) := by
     rw [← Measurement.observable_average]
     refine Measurement.commute_observable_average _ _ fun d => ?_
-    have h := (decoded basis p).commute_observable (x, d) q
+    have h := ((cond roles S.swap S).map
+      (fun r : (Fin n → Bool) × (Fin n → Bool) =>
+        (PauliConsistencyQuestion.ofChecked basis r.1 r.2).toBraidingQuestion)
+      (fun q => .anticommutation true q p)
+      (fun r => Sum.elim (PauliConsistencyQuestion.ofChecked basis r.1 r.2).braidingCheckedBit
+        fun _ => false)
+      (fun _ => Sum.elim (fun _ : Bool × Bool => false) id)).commute_observable (x, d) q
     cases roles <;> exact h
-  let density : ℝ := (oddPairs (Fin n)).dens
-  have hdensity : 0 < density := by
+  have hdensity : (0 : ℝ) < (oddPairs (Fin n)).dens := by
     obtain ⟨p⟩ := oddPairs_nonempty (ι := Fin n)
     exact NNRat.cast_pos.2 (Finset.dens_pos.mpr ⟨p.val, p.property⟩)
   have hclose (basis : Bool) :
@@ -284,11 +279,10 @@ theorem expect_norm_pauliBraidingBasis_anticomm_sq_le
       TwoProverGame.chsh id (fun _ => id) roles basis S
     dsimp only at h
     rw [TwoProverGame.chsh_questions_snd_toReal] at h
-    apply (mul_le_mul_iff_right₀ (show 0 < (1 / 2 : ℝ) * density by positivity)).mp
+    apply (mul_le_mul_iff_right₀ (show 0 < (1 / 2 : ℝ) * (oddPairs (Fin n)).dens by positivity)).mp
     convert h using 1 <;> first | rfl | ring
   have h := expect_norm_mul_sub_smul_mul_sq_le_of_consistent S.state
-    (fun p : P => X p.val.1) (fun p => Z p.val.2)
-    (special false id) (special true id) (fun _ => -1)
+    (fun p : P => X p.val.1) (fun p => Z p.val.2) (special false id) (special true id) (fun _ => -1)
     (fun p => star_pauliBraidingBasisObservable_average_mul_self_le_one measure false p.val.1)
     (fun p => star_pauliBraidingBasisObservable_average_mul_self_le_one measure true p.val.2)
     (hspecial false) (hspecial true)
