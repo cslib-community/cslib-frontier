@@ -11,7 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Rt
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Helpers
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Tables
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Walk
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -38,7 +40,6 @@ open Finset
 open scoped BigOperators
 open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.DataStructure Cslib.DataStructure.Memory
-open Cslib.DataStructure.StateTransitionSpec (clientState_bind clientResult_bind)
 open Cslib.DataStructure.Dictionary.FeistelQuotient
 open Cslib.DataStructure.Dictionary.SuccinctBucket
 open Cslib.DataStructure.Dictionary.SuccinctWhp
@@ -65,23 +66,6 @@ attribute [local simp] clientResult_pure_whp clientState_pure_whp
     else
       let id ← pure (id1 - 1)
       bufReadItemPairRtProg (rt, id)
-
-private theorem bufLookupLeafRtProg_eq (d : BufRt × ℕ) :
-    bufLookupLeafRtProg d = (do
-      let rt := d.1
-      let idxLI ← pure (4 * d.2 + 2)
-      let id1 ← readPackedGenProg (((brBase rt, brOffMeta rt), (brGBits rt, brW rt)), idxLI)
-      if id1 = 0 then
-        pure (0, (0, 0))
-      else
-        let idxAct ← pure (4 * d.2 + 3)
-        let act ← readPackedGenProg (((brBase rt, brOffMeta rt), (brGBits rt, brW rt)), idxAct)
-        if act = 0 then
-          pure (0, (0, 0))
-        else
-          let id ← pure (id1 - 1)
-          bufReadItemPairRtProg (rt, id)) := by
-  unfold bufLookupLeafRtProg; rfl
 
 /-- Precondition for `bufLookupLeafRtProg`. -/
 private def BufLookupLeafPre (w : ℕ) (d : BufRt × ℕ) (s : Memory.State) : Prop :=
@@ -160,150 +144,33 @@ theorem bufLookupGenProg_spec {c U V w n_max base ep rKey : ℕ}
        | some (b, loc) => (1, (b, loc))) ∧
     memoryCost prog s ≤ 2 * cTabWhp c + 8 ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
-  have hth := henv.2.2.2.1
   have hw := henv.2.1
-  have hchild : ∀ v ch, tr.trieChild v ch ≠ 0 → tr.trieChild v ch < tr.nodeAlloc :=
-    fun v ch hnz => hv.bounds.2.2.1 v ch hnz
-  have hleaf_ia : ∀ u < tr.nodeAlloc, tr.nodeLeafItem u ≠ 0 → tr.nodeLeafItem u ≤ tr.itemAlloc :=
-    fun u hu hnz => hv.bounds.2.2.2 u hu hnz
-  obtain ⟨hrt_st, hrt_res, hrt_mc, hrt_vp⟩ := mkBufRtGenProg_spec (c := c) (U := U) (V := V)
-    (w := w) (n_max := n_max) (base := base) (ep := ep) hth s
-  set rt := mkBufRt c U V w n_max base ep
-  obtain ⟨_, hw_st, hw_mc, hw_vp, _, hw_a1⟩ :=
-    bufWalkLoop_spec henv hep hrep hv.bounds.1 hchild (cTabWhp c) 1 0 rKey hv.bounds.1
-  have hw1 := hw_a1 rfl
-  obtain ⟨_, _, _, hm_seg, hi_seg⟩ := rt_seg_le c U V w n_max base ep hep
-  have hrep_meta : ∀ u < tr.nodeAlloc,
-      readPacked (base + brOffMeta rt) (globalPtrBits n_max) w s.mem (4 * u + 2) =
-        tr.nodeLeafItem u ∧
-      (tr.nodeLeafItem u ≠ 0 →
-        readPacked (base + brOffMeta rt) (globalPtrBits n_max) w s.mem (4 * u + 3) =
-          tr.nodeActive u) := by
-    have hm := hrep.2.2.2.2.2.2.1
-    rcases hep with rfl | rfl <;> exact hm
-  have hrep_items : ∀ id < tr.itemAlloc,
-      readPacked (base + brOffItems rt) (globalPtrBits n_max) w s.mem (qEpochWhp n_max + id) =
-        tr.itemBucket id ∧
-      readPacked (base + brOffItems rt) (globalPtrBits n_max) w s.mem (2 * qEpochWhp n_max + id) =
-        tr.itemLoc id := by
-    have hi := hrep.2.2.2.2.2.2.2
-    rcases hep with rfl | rfl <;> exact fun id hid => (hi id hid).2
-  unfold bufLookupGenProg
-  simp only [pure_bind]
-  set wprog := bufWalkLoopGenProg ((rt, (1, (0, rKey))), cTabWhp c)
-  set wres := (Memory.spec 0).clientResult s wprog
-  have hbr_cTab : brCTab rt = cTabWhp c := rfl
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · rw [clientState_bind, hrt_st, hrt_res, hbr_cTab,
-      clientState_bind, hw_st]
-    split_ifs with hz
-    · rfl
-    · rw [bufLookupLeafRtProg_eq]
-      simp only [pure_bind]
-      rw [clientState_bind, clientState_readPackedGen]
-      split_ifs with h1
-      · rfl
-      · rw [clientState_bind, clientState_readPackedGen]
-        split_ifs with h2
-        · rfl
-        · rw [bufReadItemPairRtProg_eq]
-          simp only [pure_bind]
-          rw [clientState_bind, clientState_readPackedGen,
-            clientState_bind, clientState_readPackedGen]
-          rfl
-  · rw [clientResult_bind, hrt_st, hrt_res, hbr_cTab,
-      clientResult_bind, hw_st]
-    dsimp only [bufLookup]
-    rcases hwk : bufWalk (bCharWhp n_max) tr.trieChild rKey (cTabWhp c) 0 0 with _ | leaf
-    · rw [hwk] at hw1
-      rw [ite_eq_left hw1]; rfl
-    · rw [hwk] at hw1
-      obtain ⟨_, hw_eq, hlf_lt⟩ := hw1
-      have hw_one : wres.1 = 1 := congrArg Prod.fst hw_eq
-      have hw_lf : wres.2.1 = leaf := congrArg (fun p => p.2.1) hw_eq
-      rw [ite_eq_right (by omega : wres.1 ≠ 0), hw_lf, bufLookupLeafRtProg_eq]
-      simp only [pure_bind]
-      rw [clientResult_bind, clientState_readPackedGen,
-        clientResult_readPackedGen, show brBase rt = base from rfl,
-        show brGBits rt = globalPtrBits n_max from rfl, show brW rt = w from rfl]
-      obtain ⟨hli_eq, hact_eq⟩ := hrep_meta leaf hlf_lt
-      rw [hli_eq]
-      by_cases hli0 : tr.nodeLeafItem leaf = 0
-      · simp [hli0]
-      · rw [ite_eq_right hli0, clientResult_bind,
-          clientState_readPackedGen, clientResult_readPackedGen, hact_eq hli0]
-        by_cases hact0 : tr.nodeActive leaf = 0
-        · simp [hli0, hact0]
-        · rw [ite_eq_right hact0]
-          simp only [hli0, hact0, false_or, ↓reduceIte]
-          have hid_lt : tr.nodeLeafItem leaf - 1 < tr.itemAlloc := by
-            have := hleaf_ia leaf hlf_lt hli0; omega
-          obtain ⟨hb_eq, hloc_eq⟩ := hrep_items (tr.nodeLeafItem leaf - 1) hid_lt
-          rw [bufReadItemPairRtProg_eq]
-          simp only [pure_bind, clientResult_bind,
-            clientResult_readPackedGen, StateTransitionSpec.clientResult_pure]
-          exact Prod.ext rfl (Prod.ext hb_eq hloc_eq)
-  · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-    rw [hrt_st, hrt_res, hrt_mc, hbr_cTab, hw_st, hw_mc]
-    split_ifs with hz
-    · change 0 + (2 * cTabWhp c + 0) ≤ _; omega
-    · rw [bufLookupLeafRtProg_eq]
-      simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind,
-        memoryCost_readPackedGen]
-      split_ifs with h1
-      · change 0 + (2 * cTabWhp c + (2 + 0)) ≤ _; omega
-      · simp only [memoryCost_bind, memoryCost_readPackedGen]
-        split_ifs with h2
-        · change 0 + (2 * cTabWhp c + (2 + (2 + 0))) ≤ _; omega
-        · rw [bufReadItemPairRtProg_eq]
-          simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind,
-            memoryCost_readPackedGen]
-          change 0 + (2 * cTabWhp c + (2 + (2 + (2 + (2 + 0))))) ≤ _; omega
-  · refine validProg_bind hrt_vp ?_
-    rw [hrt_st, hrt_res, hbr_cTab]
-    refine validProg_bind hw_vp ?_
-    rw [hw_st]
-    split_ifs with hz
-    · exact validProg_pure _
-    · rcases hwk : bufWalk (bCharWhp n_max) tr.trieChild rKey (cTabWhp c) 0 0 with _ | leaf
-      · rw [hwk] at hw1; exact absurd hw1 hz
-      · rw [hwk] at hw1
-        obtain ⟨_, hw_eq, hlf_lt⟩ := hw1
-        have hw_lf : wres.2.1 = leaf := congrArg (fun p => p.2.1) hw_eq
-        change ValidProg w (base + largeSpaceWhp c U V w n_max) s
-          (bufLookupLeafRtProg (rt, wres.2.1))
-        rw [hw_lf, bufLookupLeafRtProg_eq]
-        have hna_max := hrep.1
-        have hia_le := hrep.2.1
-        simp only [pure_bind]
-        refine validProg_bind
-          (validProg_readPacked hw (show 4 * leaf + 2 < 6 * maxTrieNodesWhp c n_max by omega)
-            hm_seg) ?_
-        rw [clientState_readPackedGen, clientResult_readPackedGen,
-          show brBase rt = base from rfl, show brGBits rt = globalPtrBits n_max from rfl,
-          show brW rt = w from rfl, (hrep_meta leaf hlf_lt).1]
-        split_ifs with hli0
-        · exact validProg_pure _
-        · refine validProg_bind
-            (validProg_readPacked hw (show 4 * leaf + 3 < 6 * maxTrieNodesWhp c n_max by omega)
-              hm_seg) ?_
-          rw [clientState_readPackedGen]
-          split_ifs with hact0
-          · exact validProg_pure _
-          · have hid_lt : tr.nodeLeafItem leaf - 1 < tr.itemAlloc := by
-              have := hleaf_ia leaf hlf_lt hli0; omega
-            rw [bufReadItemPairRtProg_eq]
-            simp only [pure_bind]
-            refine validProg_bind
-              (validProg_readPacked hw
-                (show brQEp rt + (tr.nodeLeafItem leaf - 1) < 6 * qEpochWhp n_max + 6
-                  by dsimp [rt, mkBufRt, brQEp]; omega) hi_seg) ?_
-            rw [clientState_readPackedGen]
-            exact validProg_bind
-              (validProg_readPacked hw
-                (show 2 * brQEp rt + (tr.nodeLeafItem leaf - 1) < 6 * qEpochWhp n_max + 6
-                  by dsimp [rt, mkBufRt, brQEp]; omega) hi_seg)
-              (validProg_pure _)
+  obtain ⟨hnone, hsome⟩ :=
+    bufWalkLoop_root_bind_spec (rKey := rKey) (0, (0, 0)) bufLookupLeafRtProg henv hep hrep hv
+  have hm_seg := (rt_seg_le c U V w n_max base ep hep).meta_le
+  obtain ⟨hna_max, hia_le, -, -, -, -, hlf, hit⟩ := bufTrieMemRep_iff_rt.mp hrep
+  unfold bufLookupGenProg bufLookupLeafRtProg
+  unfold bufLookupLeafRtProg at hnone hsome
+  simp only [pure_bind] at hnone hsome ⊢
+  rcases hwk : bufWalk (bCharWhp n_max) tr.trieChild rKey (cTabWhp c) 0 0 with _ | leaf
+  · obtain ⟨hst, hres, hmc, hvp⟩ := hnone hwk
+    exact ⟨hst, by simp [bufLookup, hwk, hres], hmc.trans_le (Nat.le_add_right _ _), hvp⟩
+  -- The walk hands over to the leaf program at the unchanged state.
+  obtain ⟨hlf_lt, hst, hres, hmc, hvp⟩ := hsome leaf hwk
+  obtain ⟨hli, hact⟩ := hlf leaf hlf_lt
+  have hrd := CostBoundedStep.readPackedGen (F := base + largeSpaceWhp c U V w n_max) (s := s) hw
+    (show 4 * leaf + 2 < 6 * maxTrieNodesWhp c n_max by omega) hm_seg hli
+  by_cases hli0 : tr.nodeLeafItem leaf = 0
+  · exact (CostBoundedStep.of_run hst hres hmc hvp (hrd.bind (.if_pos hli0 (.pure s _)))).toSpec
+      (by simp [bufLookup, hwk, hli0]) (by omega)
+  have hid : tr.nodeLeafItem leaf - 1 < tr.itemAlloc := by
+    have := hv.bounds.2.2.2 leaf hlf_lt hli0; omega
+  obtain ⟨-, hb, hloc⟩ := hit _ hid
+  exact (CostBoundedStep.of_run hst hres hmc hvp (hrd.bind (.if_neg hli0
+    ((CostBoundedStep.readPackedGen hw (by omega) hm_seg (hact hli0)).bind
+      (.ite ((CostBoundedStep.pure s _).mono (Nat.zero_le _))
+        (bufReadItemPairRtProg_step henv hep (by omega) hb hloc)))))).toSpec
+    (by by_cases ha : tr.nodeActive leaf = 0 <;> simp [bufLookup, hwk, hli0, ha]) (by omega)
 
 theorem realizes_bufLookupGen :
     Realizes .exact bufLookupGenProg
@@ -322,14 +189,10 @@ theorem realizes_bufLookupGen :
     have hth := henv.2.2.2.1
     have hw_eq := henv.2.2.1
     subst hw_eq
-    have hchild : ∀ v ch, tr.trieChild v ch ≠ 0 → tr.trieChild v ch < tr.nodeAlloc :=
-      fun v ch hnz => hv.bounds.2.2.1 v ch hnz
-    have hleaf_ia : ∀ u < tr.nodeAlloc, tr.nodeLeafItem u ≠ 0 → tr.nodeLeafItem u ≤ tr.itemAlloc :=
-      fun u hu hnz => hv.bounds.2.2.2 u hu hnz
     obtain ⟨hrt_st, hrt_res, _, _⟩ := mkBufRtGenProg_spec (c := c) (U := U) (V := V)
       (w := w) (n_max := n_max) (base := base) (ep := ep) hth s
     obtain ⟨hsafe, hw_st, _, _, _, hw_a1⟩ :=
-      bufWalkLoop_spec henv hep hrep hv.bounds.1 hchild (cTabWhp c) 1 0 rKey hv.bounds.1
+      bufWalkLoop_spec henv hep hrep hv.bounds.1 hv.bounds.2.2.1 (cTabWhp c) 1 0 rKey hv.bounds.1
     have hw1 := hw_a1 rfl
     simp only [hrt_st, hrt_res] at *
     first
@@ -345,7 +208,7 @@ theorem realizes_bufLookupGen :
          obtain ⟨_, hw_eq, hlf_lt⟩ := hw1
          have hw_lf := congrArg (fun p => p.2.1) hw_eq
          exact ⟨c, U, V, w, n_max, base, ep, tr, henv, hep, rfl, hrep,
-           hw_lf ▸ hlf_lt, fun hnz => hleaf_ia _ (hw_lf ▸ hlf_lt) hnz⟩)
+           hw_lf ▸ hlf_lt, fun hnz => hv.bounds.2.2.2 _ (hw_lf ▸ hlf_lt) hnz⟩)
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

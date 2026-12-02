@@ -15,7 +15,7 @@ open Cslib.Complexity Cslib.Complexity.NCL QBF Turing.MultiTapeTM
 namespace CslibFrontierTests.NCLHardness
 
 example (x : PrenexCNF) :
-    encPrenexCNF x = encPair (encList (encPair encNat encNat)) encCNF
+    encPrenexCNF x = encProd (encList (encProd encNat encNat)) encCNF
       (x.rounds, x.matrix) := rfl
 
 example (x : PrenexCNF) : (Reduction.graphData x).checkValid = true :=

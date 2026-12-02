@@ -128,13 +128,13 @@ theorem isVerifier : IsVerifier encKnapsack Polynomial.X verifier Knapsack :=
   isVerifier_maskVerifier (fun x => by
     rw [Polynomial.eval_X]
     exact (length_le_length_encList _ _).trans
-      (length_le_encPair_left _ _ (x.items, x.capacity, x.goal)))
+      (length_le_encProd_left _ _ (x.items, x.capacity, x.goal)))
     fun _ _ _ => by simp
 
 /-- The `Knapsack` verifier is polynomial-time: the sums and comparisons are in binary. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encKnapsack encBits) encBool := by
+    ComputableInPolyTime verifier (encProd encKnapsack encBits) encBool := by
   have hsum : ComputableInPolyTime List.sum (encList encNat) encNat := by fun_prop
   have hw := hsum.comp ((map (encItem_weight_polyTime id')).comp
     (snd encKnapsack (encList encItem)))

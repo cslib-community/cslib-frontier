@@ -99,7 +99,7 @@ abbrev EncodedStructure : Type := ℕ × List (List Bool)
 /-- The binary encoding of inputs: the cardinality in unary, then the framed list of raw truth
 tables. -/
 abbrev encStructure : EncodedStructure ↪ List Bool :=
-  encPair encUnary (encList encBits)
+  encProd encUnary (encList encBits)
 
 /-- The cardinality is at most the length of the encoded input. -/
 theorem card_le_length_encStructure (a : EncodedStructure) : a.1 ≤ (encStructure a).length := by

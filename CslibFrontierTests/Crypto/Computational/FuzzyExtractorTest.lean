@@ -470,13 +470,13 @@ open Turing.MultiTapeTM in
 theorem isPPT_oneShiftReuseAdversary : oneShiftReuseAdversary.IsPPT where
   query := by
     have hreq : ComputableInPolyTime (fun p : ℕ × List Bool => List.replicate p.1 true)
-        (encPair encUnary encBits) encBits := by fun_prop
+        (encProd encUnary encBits) encBits := by fun_prop
     have hlim : ComputableInPolyTime (fun p : ℕ × List Bool => p.1)
-        (encPair encUnary encBits) encUnary := by fun_prop
+        (encProd encUnary encBits) encUnary := by fun_prop
     exact (IsOraclePPTOn.query_take () hreq hlim).isOraclePPT
   guess := by
     have hguess : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => p.2.1.headD false)
-        (encPair encUnary (encPair encBits encBits)) encBool := by fun_prop
+        (encProd encUnary (encProd encBits encBits)) encBool := by fun_prop
     exact hguess.isPPTOn
 
 open Turing.MultiTapeTM in
@@ -512,8 +512,8 @@ example (decode : (κ : ℕ) → Matrix (Fin κ) (Fin κ) (ZMod (2 ^ 1)) → (Fi
       (lweEncryptFuzzyExtractor κ κ κ (2 ^ 1) (ProbComp.uniform (Fin κ → ZMod (2 ^ 1))) (decode κ))
       (Probability.PMF.pi fun _ : Fin κ => PMF.uniformOfFintype (ZMod (2 ^ 1))) 1
       (oneShiftReuseAdversary.toReuseAdversary κ 1
-        (encPair (Cslib.Matrix.encBinary κ κ 1) (encEncryptHelper κ κ κ 1))
-        (encPair (encEncryptHelper κ κ κ 1) (encBitString κ)) (encBitString κ) κ) :=
+        (encProd (Cslib.Matrix.encBinary κ κ 1) (encEncryptHelper κ κ κ 1))
+        (encProd (encEncryptHelper κ κ κ 1) (encBitString κ)) (encBitString κ) κ) :=
   stronglyReusable_lweEncryptFuzzyExtractor (m := id) (n := id) (l := id) (w := fun _ => 1)
     ComputableInPolyTime.id' ComputableInPolyTime.id' ComputableInPolyTime.id'
     (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 1) (fun _ => 1)

@@ -14,9 +14,8 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBase
 # Internal Frame and Packed-Segment Helpers for `SuccinctWhpFastBaseProg`
 
 Privately imported proof infrastructure shared across the `SuccinctWhpFastBaseProg` submodules
-(`SliceBuf`, `HeaderBkt`, `SlotArrays`, `LocPoolArrays`). This module is intentionally omitted from
-the `SuccinctWhpFastBaseProg` umbrella's `public import`s so internal proof helpers do not leak
-into the public API.
+(`SliceBuf`, `HeaderBkt`, `SlotArrays`, `LocPoolArrays`, `Overmars`). The exact-cost read-only
+specification and its composition rules are shared by the header accessors and Overmars proofs.
 -/
 
 public section
@@ -32,6 +31,88 @@ open Cslib.DataStructure.Dictionary.SuccinctBucket
 open Cslib.DataStructure.Dictionary.SuccinctWhp
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
+
+/-- From `s`, `p` leaves the state unchanged, returns `r`, issues exactly `C` memory operations,
+and is valid below frontier `F`. -/
+structure ExactReadSpec {α : Type} (w F : ℕ) (s : Memory.State) (p : Memory.Prog α) (r : α)
+    (C : ℕ) : Prop where
+  /-- The final memory state is the initial state. -/
+  state : (Memory.spec 0).clientState s p = s
+  /-- The result read by the program. -/
+  result : (Memory.spec 0).clientResult s p = r
+  /-- The exact number of memory operations. -/
+  cost : memoryCost p s = C
+  /-- Validity of the memory history at word size `w` and frontier `F`. -/
+  valid : ValidProg w F s p
+
+/-- Package the state, result, exact cost, and validity of a read-only run. -/
+theorem ExactReadSpec.of {α : Type} {w F C : ℕ} {s : Memory.State} {p : Memory.Prog α}
+    {r : α} (h : (Memory.spec 0).clientState s p = s ∧ (Memory.spec 0).clientResult s p = r ∧
+      memoryCost p s = C ∧ ValidProg w F s p) : ExactReadSpec w F s p r C :=
+  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2⟩
+
+/-- Package the exact cost of a read-only run and identify its result. -/
+theorem ExactReadSpec.ofResult {α : Type} {w F C : ℕ} {s : Memory.State} {p : Memory.Prog α}
+    {r r' : α} (h : (Memory.spec 0).clientState s p = s ∧ (Memory.spec 0).clientResult s p = r ∧
+      memoryCost p s = C ∧ ValidProg w F s p) (hr : r = r') : ExactReadSpec w F s p r' C :=
+  hr ▸ ExactReadSpec.of h
+
+/-- Read a specification as a conjunction, with the result and cost rewritten. -/
+theorem ExactReadSpec.toAnd {α : Type} {w F C C' : ℕ} {s : Memory.State}
+    {p : Memory.Prog α} {r r' : α} (h : ExactReadSpec w F s p r C) (hr : r = r') (hC : C = C') :
+    (Memory.spec 0).clientState s p = s ∧ (Memory.spec 0).clientResult s p = r' ∧
+      memoryCost p s = C' ∧ ValidProg w F s p :=
+  ⟨h.state, hr ▸ h.result, hC ▸ h.cost, h.valid⟩
+
+/-- Read a specification as a conjunction with an upper bound on the exact cost. -/
+theorem ExactReadSpec.toAnd_le {α : Type} {w F C C' : ℕ} {s : Memory.State}
+    {p : Memory.Prog α} {r r' : α} (h : ExactReadSpec w F s p r C) (hr : r = r') (hC : C ≤ C') :
+    (Memory.spec 0).clientState s p = s ∧ (Memory.spec 0).clientResult s p = r' ∧
+      memoryCost p s ≤ C' ∧ ValidProg w F s p :=
+  ⟨h.state, hr ▸ h.result, h.cost ▸ hC, h.valid⟩
+
+/-- Returning a value leaves memory unchanged and has zero cost. -/
+theorem ExactReadSpec.pure {α : Type} {w F : ℕ} {s : Memory.State} (a : α) :
+    ExactReadSpec w F s (pure a) a 0 :=
+  ⟨rfl, rfl, rfl, validProg_pure a⟩
+
+/-- Peel a read-only prefix `m` off `m >>= k`. -/
+theorem ExactReadSpec.bind_eq {α β : Type} {w F C : ℕ} {s : Memory.State}
+    {m : Memory.Prog α} {a : α} (hm : ExactReadSpec w F s m a C) (k : α → Memory.Prog β) :
+    (Memory.spec 0).clientState s (m >>= k) = (Memory.spec 0).clientState s (k a) ∧
+    (Memory.spec 0).clientResult s (m >>= k) = (Memory.spec 0).clientResult s (k a) ∧
+    memoryCost (m >>= k) s = C + memoryCost (k a) s ∧
+    (ValidProg w F s (k a) → ValidProg w F s (m >>= k)) :=
+  have h := bind_of_readOnly hm.state hm.result hm.valid β k
+  ⟨h.1, h.2.1, hm.cost ▸ h.2.2.1, h.2.2.2.mpr⟩
+
+/-- Compose read-only runs by adding their costs and passing the first result to the second. -/
+theorem ExactReadSpec.bind {α β : Type} {w F C₁ C₂ : ℕ} {s : Memory.State}
+    {m : Memory.Prog α} {k : α → Memory.Prog β} {a : α} {b : β}
+    (hm : ExactReadSpec w F s m a C₁) (hk : ExactReadSpec w F s (k a) b C₂) :
+    ExactReadSpec w F s (m >>= k) b (C₁ + C₂) :=
+  have h := hm.bind_eq k
+  ⟨h.1.trans hk.state, h.2.1.trans hk.result, h.2.2.1.trans (congrArg _ hk.cost),
+    h.2.2.2 hk.valid⟩
+
+/-- Combine read-only branches that both have the same cost. -/
+theorem ExactReadSpec.ite {α : Type} {w F C : ℕ} {s : Memory.State} {c : Prop}
+    [Decidable c] {p₁ p₂ : Memory.Prog α} {r₁ r₂ : α}
+    (h₁ : ExactReadSpec w F s p₁ r₁ C) (h₂ : ExactReadSpec w F s p₂ r₂ C) :
+    ExactReadSpec w F s (if c then p₁ else p₂) (if c then r₁ else r₂) C := by
+  split_ifs <;> assumption
+
+/-- Use the read-only specification of the then branch when the condition holds. -/
+theorem ExactReadSpec.if_pos {α : Type} {w F C : ℕ} {s : Memory.State} {c : Prop}
+    [Decidable c] {p₁ p₂ : Memory.Prog α} {r : α} (hc : c) (h : ExactReadSpec w F s p₁ r C) :
+    ExactReadSpec w F s (if c then p₁ else p₂) r C := by
+  rwa [ite_eq_left hc]
+
+/-- Use the read-only specification of the else branch when the condition fails. -/
+theorem ExactReadSpec.if_neg {α : Type} {w F C : ℕ} {s : Memory.State} {c : Prop}
+    [Decidable c] {p₁ p₂ : Memory.Prog α} {r : α} (hc : ¬c) (h : ExactReadSpec w F s p₂ r C) :
+    ExactReadSpec w F s (if c then p₁ else p₂) r C := by
+  rwa [ite_eq_right hc]
 
 /-- Reassociate `off + len ≤ sp` into `base + off + len ≤ base + sp`. -/
 theorem seg_add_le {base off len sp : ℕ} (h : off + len ≤ sp) :

@@ -281,13 +281,13 @@ theorem computableInPolyTime_seedSearch {α : Type} {enc : α ↪ List Bool}
   have hfst := ComputableInPolyTime.fst enc encUnary
   have hq := (encLinearCongruential_q_polyTime hP).comp hfst
   have hwb := (encLinearCongruential_w_polyTime hP).comp hfst
-  have hnext {s : α × ℕ → ℕ} (hs : ComputableInPolyTime s (encPair enc encUnary) encNat) :
-      ComputableInPolyTime (fun p => (P p.1).next (s p)) (encPair enc encUnary) encNat :=
+  have hnext {s : α × ℕ → ℕ} (hs : ComputableInPolyTime s (encProd enc encUnary) encNat) :
+      ComputableInPolyTime (fun p => (P p.1).next (s p)) (encProd enc encUnary) encNat :=
     ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_add'
       (ComputableInPolyTime.binary_mul' ((encLinearCongruential_a_polyTime hP).comp hfst) hs)
       ((encLinearCongruential_b_polyTime hP).comp hfst)) hq
   have hcand : ComputableInPolyTime (fun p : α × ℕ => r₁ p.1 * (P p.1).w + p.2)
-      (encPair enc encUnary) encNat :=
+      (encProd enc encUnary) encNat :=
     ComputableInPolyTime.binary_add' (ComputableInPolyTime.binary_mul' (h₁.comp hfst) hwb)
       (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd enc encUnary))
   exact ComputableInPolyTime.binary_add'

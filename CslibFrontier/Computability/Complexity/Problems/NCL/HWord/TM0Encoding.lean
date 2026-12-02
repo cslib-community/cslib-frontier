@@ -47,7 +47,7 @@ private theorem computableInPolyTime_stableWord :
       (encCfg (Γ := Γ) (Q := Q)) (encList (encFinite (Symbol Γ Q))) :=
     (ComputableInPolyTime.of_finite _).map.comp (by fun_prop)
   have hp : ComputableInPolyTime (fun c : Cfg Γ Q => (c.state, c.scanned))
-      (encCfg (Γ := Γ) (Q := Q)) (encPair (encFinite Q) (encFinite Γ)) := by fun_prop
+      (encCfg (Γ := Γ) (Q := Q)) (encProd (encFinite Q) (encFinite Γ)) := by fun_prop
   have hhead : ComputableInPolyTime
       (fun c : Cfg Γ Q => (cell (.running c.state) (c.scanned, false) : Symbol Γ Q))
       (encCfg (Γ := Γ) (Q := Q)) (encFinite (Symbol Γ Q)) :=

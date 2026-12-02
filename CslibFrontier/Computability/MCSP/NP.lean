@@ -88,16 +88,16 @@ open Circuits Circuits.Boolean Turing.MultiTapeTM Complexity
 
 /-- Instances of MCSP encoded by the bits of the truth table, then the threshold in binary. -/
 def encInstance : Instance ↪ List Bool :=
-  ⟨fun x => encPair encBits encNat (List.ofFn x.table, x.threshold), by
+  ⟨fun x => encProd encBits encNat (List.ofFn x.table, x.threshold), by
     rintro ⟨n, T, s⟩ ⟨n', T', s'⟩ h
-    obtain ⟨hT, hs⟩ := Prod.ext_iff.1 ((encPair encBits encNat).injective h)
+    obtain ⟨hT, hs⟩ := Prod.ext_iff.1 ((encProd encBits encNat).injective h)
     obtain rfl : n = n' := Nat.pow_right_injective le_rfl (by simpa using congrArg List.length hT)
     obtain rfl := List.ofFn_injective hT
     obtain rfl : s = s' := hs
     rfl⟩
 
 theorem encInstance_apply (x : Instance) :
-    encInstance x = encPair encBits encNat (List.ofFn x.table, x.threshold) :=
+    encInstance x = encProd encBits encNat (List.ofFn x.table, x.threshold) :=
   rfl
 
 /-- The table of an instance is no longer than its encoding. -/
@@ -389,7 +389,7 @@ theorem exists_tableVerifier_append {m s : ℕ} {T : List Bool} (hT : T.length =
 @[fun_prop]
 theorem computableInPolyTime_tableValue :
     ComputableInPolyTime (fun p : List Bool × List Bool => tableValue p.1 p.2)
-      (encPair encBits encBits) encBool := by
+      (encProd encBits encBits) encBool := by
   unfold tableValue
   exact bitsGetDWithInput (fst encBits encBits)
     (bitsBoundedBinaryValueWithInput (length_bits.comp (fst encBits encBits))
@@ -441,21 +441,21 @@ theorem computableInPolyTime_checkCertificateOn {γ α : Type}
     (htests : ComputableInPolyTime tests encIn (encList encTest))
     (hinput : ComputableInPolyTime input encTest encBits)
     (haccept : ComputableInPolyTime (fun p : (γ × α) × Bool => accept p.1.1 p.1.2 p.2)
-      (encPair (encPair encIn encTest) encBool) encBool) :
+      (encProd (encProd encIn encTest) encBool) encBool) :
     ComputableInPolyTime
       (fun a => checkCertificateOn (tests a) input (accept a) (m a) (S a) (w a))
       encIn encBool := by
   have hvalid := computableInPolyTime_validCertificate hm hS hw
   have hout : ComputableInPolyTime
       (fun p : γ × α => evalCertificate (m p.1) (S p.1) (w p.1) (input p.2))
-      (encPair encIn encTest) encBool :=
+      (encProd encIn encTest) encBool :=
     computableInPolyTime_evalCertificate (hm.comp (fst encIn encTest))
       (hS.comp (fst encIn encTest)) (hw.comp (fst encIn encTest))
       (hinput.comp (snd encIn encTest))
   have htest : ComputableInPolyTime
       (fun p : γ × α => accept p.1 p.2 (evalCertificate (m p.1) (S p.1) (w p.1) (input p.2)))
-      (encPair encIn encTest) encBool :=
-    haccept.comp ((id' (encIn := encPair encIn encTest)).prod hout)
+      (encProd encIn encTest) encBool :=
+    haccept.comp ((id' (encIn := encProd encIn encTest)).prod hout)
   unfold checkCertificateOn
   simp only [List.all_eq_not_any_not]
   exact bool_and' hvalid (bool_not.comp (anyWithInput htests (bool_not.comp htest)))
@@ -470,7 +470,7 @@ theorem computableInPolyTime_checkCertificate {γ : Type} {encIn : γ ↪ List B
     {size : ℕ → ℕ} (hsize : PolynomiallyBounded size)
     (hbudget : ∀ a, 2 ^ m a * (2 * m a + 1) ≤ size (encIn a).length)
     (haccept : ComputableInPolyTime (fun p : (γ × List Bool) × Bool => accept p.1.1 p.1.2 p.2)
-      (encPair (encPair encIn encBits) encBool) encBool) :
+      (encProd (encProd encIn encBits) encBool) encBool) :
     ComputableInPolyTime (fun a => checkCertificate (accept a) (m a) (S a) (w a))
       encIn encBool :=
   computableInPolyTime_checkCertificateOn hm hS hw
@@ -490,7 +490,7 @@ theorem computableInPolyTime_sampleBudget {γ : Type} {encIn : γ ↪ List Bool}
   simpa only [sampleBudget, min_comm] using ComputableInPolyTime.binary_min_unary' hcap hs
 
 /-- A certificate verifier on a table list, threshold, and certificate is computable in
-polynomial time from `encPair (encPair encT encNat) encBits` when table length is computable
+polynomial time from `encProd (encProd encT encNat) encBits` when table length is computable
 in polynomial time into unary, the encoding length bounds the table length, and the acceptance
 condition is polynomial-time. -/
 theorem computableInPolyTime_checkCertificate_table {α : Type} {encT : List α ↪ List Bool}
@@ -499,13 +499,13 @@ theorem computableInPolyTime_checkCertificate_table {α : Type} {encT : List α 
     (hlen_le : ∀ T : List α, T.length ≤ (encT T).length)
     (haccept : ComputableInPolyTime
       (fun p : (List α × List Bool) × Bool => accept p.1.1 p.1.2 p.2)
-      (encPair (encPair encT encBits) encBool) encBool) :
+      (encProd (encProd encT encBits) encBool) encBool) :
     ComputableInPolyTime
       (fun r : (List α × ℕ) × List Bool =>
         checkCertificate (accept r.1.1) (Nat.log 2 r.1.1.length)
           (sampleBudget (Nat.log 2 r.1.1.length) r.1.1.length r.1.2) r.2)
-      (encPair (encPair encT encNat) encBits) encBool := by
-  let encIn := encPair (encPair encT encNat) encBits
+      (encProd (encProd encT encNat) encBits) encBool := by
+  let encIn := encProd (encProd encT encNat) encBits
   have hT : ComputableInPolyTime (fun r : (List α × ℕ) × List Bool => r.1.1)
       encIn encT := (fst encT encNat).comp (fst _ _)
   have hlen_r : ComputableInPolyTime (fun r : (List α × ℕ) × List Bool => r.1.1.length)
@@ -537,36 +537,36 @@ theorem computableInPolyTime_checkCertificate_table {α : Type} {encT : List α 
   have hproj : ComputableInPolyTime
       (fun p : (((List α × ℕ) × List Bool) × List Bool) × Bool =>
         ((p.1.1.1.1, p.1.2), p.2))
-      (encPair (encPair encIn encBits) encBool)
-      (encPair (encPair encT encBits) encBool) :=
+      (encProd (encProd encIn encBits) encBool)
+      (encProd (encProd encT encBits) encBool) :=
     (((fst _ _).fst'.fst'.fst').prod (fst _ _).snd').prod (snd _ _)
   have haccept_full : ComputableInPolyTime
       (fun p : (((List α × ℕ) × List Bool) × List Bool) × Bool => accept p.1.1.1.1 p.1.2 p.2)
-      (encPair (encPair encIn encBits) encBool) encBool :=
+      (encProd (encProd encIn encBits) encBool) encBool :=
     haccept.comp hproj
   exact computableInPolyTime_checkCertificate hm hS hw
     hsize hbudget haccept_full
 
 /-- The verifier on raw data is polynomial-time. -/
 theorem computableInPolyTime_tableVerifier : ComputableInPolyTime tableVerifier
-    (encPair (encPair encBits encNat) encBits) encBool := by
+    (encProd (encProd encBits encNat) encBits) encBool := by
   have hval : ComputableInPolyTime
       (fun p : (List Bool × List Bool) × Bool => tableValue p.1.1 p.1.2)
-      (encPair (encPair encBits encBits) encBool) encBool :=
+      (encProd (encProd encBits encBits) encBool) encBool :=
     computableInPolyTime_tableValue.comp ((fst _ _).fst'.prod (fst _ _).snd')
   have haccept : ComputableInPolyTime
       (fun p : (List Bool × List Bool) × Bool => p.2 == tableValue p.1.1 p.1.2)
-      (encPair (encPair encBits encBits) encBool) encBool :=
+      (encProd (encProd encBits encBits) encBool) encBool :=
     (snd _ _).beq hval
   exact computableInPolyTime_checkCertificate_table (accept := fun T y out => out == tableValue T y)
     length_bits (fun _ => le_rfl) haccept
 
 /-- The MCSP verifier is polynomial-time, on certificates of arbitrary length. -/
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encInstance encBits) encBool := by
+    ComputableInPolyTime verifier (encProd encInstance encBits) encBool := by
   have hraw : ComputableInPolyTime
       (fun p : Instance × List Bool => ((List.ofFn p.1.table, p.1.threshold), p.2))
-      (encPair encInstance encBits) (encPair (encPair encBits encNat) encBits) :=
+      (encProd encInstance encBits) (encProd (encProd encBits encNat) encBits) :=
     .of_eq fun _ => rfl
   rw [funext verifier_eq_tableVerifier]
   exact computableInPolyTime_tableVerifier.comp hraw

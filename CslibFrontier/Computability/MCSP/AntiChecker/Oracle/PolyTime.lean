@@ -140,10 +140,10 @@ end Certificate
 /-- The covering test is polynomial-time. -/
 private theorem computableInPolyTime_coverTest :
     ComputableInPolyTime coverTest
-      (encPair (encPair (encPair encQuery encBits) encBits) encBits) encBool := by
-  let e1 := encPair encQuery encBits
-  let e2 := encPair e1 encBits
-  let e3 := encPair e2 encBits
+      (encProd (encProd (encProd encQuery encBits) encBits) encBits) encBool := by
+  let e1 := encProd encQuery encBits
+  let e2 := encProd e1 encBits
+  let e3 := encProd e2 encBits
   have hq : ComputableInPolyTime (fun r : ((Query × List Bool) × List Bool) × List Bool =>
       r.1.1.1) e3 encQuery :=
     (fst encQuery encBits).comp ((fst e1 encBits).comp (fst e2 encBits))
@@ -174,13 +174,13 @@ private theorem computableInPolyTime_coverTest :
     have hcheck : ComputableInPolyTime
         (fun p : (((Query × List Bool) × List Bool) × List Bool) × List Bool =>
           checkCertificateOn p.1.1.1.1.samples (·.1) (fun q out => out == q.2)
-            p.1.1.1.1.arity p.1.1.1.1.size p.2) (encPair e3 encBits) encBool := by
+            p.1.1.1.1.arity p.1.1.1.1.size p.2) (encProd e3 encBits) encBool := by
       have h1 := fst e3 encBits
       exact computableInPolyTime_checkCertificateOn (hn.comp h1) (hs.comp h1) (snd e3 encBits)
         (hP.comp h1) (fst encBits encBool)
-        ((snd (encPair (encPair e3 encBits) (encPair encBits encBool)) encBool).beq
-          ((snd encBits encBool).comp ((snd (encPair e3 encBits) (encPair encBits encBool)).comp
-            (fst (encPair (encPair e3 encBits) (encPair encBits encBool)) encBool))))
+        ((snd (encProd (encProd e3 encBits) (encProd encBits encBool)) encBool).beq
+          ((snd encBits encBool).comp ((snd (encProd e3 encBits) (encProd encBits encBool)).comp
+            (fst (encProd (encProd e3 encBits) (encProd encBits encBool)) encBool))))
     unfold rowsConsistent
     simp only [List.all_eq_not_any_not]
     exact bool_not.comp (anyWithInput (bitsRowsWithInput hℓ hL hx) (bool_not.comp hcheck))
@@ -192,7 +192,7 @@ private theorem computableInPolyTime_coverTest :
         (fun p : (((Query × List Bool) × List Bool) × List Bool) × ℕ =>
           BitString.listRow (p.1.1.1.1.threshold * (p.1.1.1.1.power *
             certLength p.1.1.1.1.arity p.1.1.1.1.size) + p.1.1.1.1.threshold) p.2 p.1.1.1.2)
-        (encPair e3 encUnary) encBits :=
+        (encProd e3 encUnary) encBits :=
       bitsRowWithInput (unary_add' (unary_mul' (hu.comp h1) (hN.comp h1)) (hu.comp h1))
         (snd e3 encUnary) (hσ.comp h1)
     have htest : ComputableInPolyTime
@@ -200,7 +200,7 @@ private theorem computableInPolyTime_coverTest :
           decide (BitString.LinearHash.wordAffineHash p.1.1.1.1.threshold
             (BitString.listRow (p.1.1.1.1.threshold * (p.1.1.1.1.power *
               certLength p.1.1.1.1.arity p.1.1.1.1.size) + p.1.1.1.1.threshold) p.2 p.1.1.1.2)
-            p.1.2 = p.1.1.2)) (encPair e3 encUnary) encBool :=
+            p.1.2 = p.1.1.2)) (encProd e3 encUnary) encBool :=
       decide_eq' (BitString.LinearHash.computableInPolyTime_wordAffineHash (hu.comp h1) hrow
         (hx.comp h1)) (hz.comp h1)
     unfold hashesTo
@@ -214,8 +214,8 @@ private theorem computableInPolyTime_coverTest :
 circuits.** -/
 theorem smallSet_mem_PPolyOn (hNP : NP encBits ⊆ PPolyOn encBits) :
     smallSet ∈ PPolyOn encQuery := by
-  let e1 := encPair encQuery encBits
-  let e2 := encPair e1 encBits
+  let e1 := encProd encQuery encBits
+  let e2 := encProd e1 encBits
   have hn := encQuery_arity_deg.computableInPolyTime
   have hs := encQuery_size_deg.computableInPolyTime
   have hℓ := encQuery_power_deg.computableInPolyTime

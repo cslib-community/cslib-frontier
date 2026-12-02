@@ -49,7 +49,7 @@ open Cslib.Circuits.Frontier Cslib.Circuits.Frontier.ExplicitTensorNetwork Cslib
 /-- Encoding of a row-indexed explicit tensor network `(r, G)`: the binary row count `r`
 (`encNat`), framed, followed by the unframed explicit network `G` (`encExplicitNetwork`). -/
 abbrev encExplicitRowNetwork : ℕ × ExplicitTensorNetwork ℕ ↪ List Bool :=
-  encPair encNat encExplicitNetwork
+  encProd encNat encExplicitNetwork
 
 /-- Absorb a constant factor and a smaller exponent: `c₁ (n + 1) ^ e₁ + c₂ (n + 1) ^ e₂ 2 ^ x ≤
 K (n + 1) ^ K 2 ^ x` for `c₁ + c₂ ≤ K` and `e₁, e₂ ≤ K`. -/
@@ -79,14 +79,14 @@ noncomputable def ContractionAlgorithm.ofGuarded
     {guard : ℕ × ExplicitTensorNetwork ℕ → Bool}
     (hguard : ComputableInPolyTime guard encExplicitRowNetwork encBool)
     {f : ℕ × (ℕ × ExplicitTensorNetwork ℕ) → ℕ}
-    (fast : NativeCertificate f (encPair encNat encExplicitRowNetwork) encNat)
+    (fast : NativeCertificate f (encProd encNat encExplicitRowNetwork) encNat)
     (hcorrect : ∀ P G, guard G = true → f (P, G) = G.2.contraction % 2 ^ P)
     (hbound : ∀ C D : ℕ, ∃ K : ℕ, ∀ (s P : ℕ) (G : ℕ × ExplicitTensorNetwork ℕ), 2 ≤ s →
       1 ≤ P → P ≤ D * s → Adm C s G → guard G = true →
-      fast.time (P, G) ≤ K * ((encPair encNat encExplicitRowNetwork (P, G)).length + 1) ^ K *
+      fast.time (P, G) ≤ K * ((encProd encNat encExplicitRowNetwork (P, G)).length + 1) ^ K *
           2 ^ (K * s / Nat.sqrt (Nat.log 2 s)) ∧
         fast.space (P, G) ≤
-          K * ((encPair encNat encExplicitRowNetwork (P, G)).length + 1) ^ K)
+          K * ((encProd encNat encExplicitRowNetwork (P, G)).length + 1) ^ K)
     (hedges : ∀ C s G, Adm C s G → G.2.numEdges ≤ C * s)
     (hsmall : ∀ C, ∃ s₀, ∀ s G, Adm C s G → guard G = false → s ≤ s₀) :
     ContractionAlgorithm encExplicitRowNetwork (fun G => G.2.contraction) Adm where
@@ -112,12 +112,12 @@ noncomputable def ContractionAlgorithm.ofGuarded
     have hcs' := hcs (P, G)
     obtain ⟨hdt, hds⟩ := hK₂ (P, G)
     have hfast : guard G = true →
-        fast.time (P, G) ≤ K₁ * ((encPair encNat encExplicitRowNetwork (P, G)).length + 1) ^ K₁ *
+        fast.time (P, G) ≤ K₁ * ((encProd encNat encExplicitRowNetwork (P, G)).length + 1) ^ K₁ *
             2 ^ (K₁ * s / Nat.sqrt (Nat.log 2 s)) ∧
           fast.space (P, G) ≤
-            K₁ * ((encPair encNat encExplicitRowNetwork (P, G)).length + 1) ^ K₁ :=
+            K₁ * ((encProd encNat encExplicitRowNetwork (P, G)).length + 1) ^ K₁ :=
       hK₁ s P G hs hP hPD hA
-    set n := (encPair encNat encExplicitRowNetwork (P, G)).length
+    set n := (encProd encNat encExplicitRowNetwork (P, G)).length
     change (NativeCertificate.ofPolyTime
         (hguard.comp (ComputableInPolyTime.snd encNat encExplicitRowNetwork))).time (P, G) +
         (if guard G = true then fast.time (P, G)

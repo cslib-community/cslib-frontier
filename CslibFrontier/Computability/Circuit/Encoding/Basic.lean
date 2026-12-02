@@ -384,12 +384,12 @@ section SignatureEncoding
 /-- A gate with operation type `Op` as data: its operation encoded by `encOp`, then the framed
 binary numbers of the wires it reads. -/
 abbrev encGate {Op : Type} (encOp : Op ↪ List Bool) : (Op × List ℕ) ↪ List Bool :=
-  encPair encOp (encList encNat)
+  encProd encOp (encList encNat)
 
 /-- The serialized code of a circuit with operation type `Op`: its framed gates in program order,
 then its framed output wires, all wire numbers in binary. -/
 abbrev encCode {Op : Type} (encOp : Op ↪ List Bool) : (List (Op × List ℕ) × List ℕ) ↪ List Bool :=
-  encPair (encList (encGate encOp)) (encList encNat)
+  encProd (encList (encGate encOp)) (encList encNat)
 
 variable {σ : Signature}
 
@@ -402,12 +402,12 @@ def encCircuit (encOp : σ.Op ↪ List Bool) (m : ℕ) : (Σ n, Circuit σ n m) 
 
 /-- Unfolding formula for `encCircuit encOp m c`. -/
 theorem encCircuit_apply (encOp : σ.Op ↪ List Bool) (c : Σ n, Circuit σ n m) :
-    encCircuit encOp m c = encPair encUnary (encCode encOp) (c.1, c.2.code) := rfl
+    encCircuit encOp m c = encProd encUnary (encCode encOp) (c.1, c.2.code) := rfl
 
 /-- The encoding of a circuit is at least as long as its number of inputs. -/
 theorem le_length_encCircuit (encOp : σ.Op ↪ List Bool) (c : Σ n, Circuit σ n m) :
     c.1 ≤ (encCircuit encOp m c).length := by
-  rw [encCircuit_apply, length_encPair]
+  rw [encCircuit_apply, length_encProd]
   enc_len
 
 /-- The encoding of a circuit is at least as long as its gate count `c.2.size`. -/
@@ -416,7 +416,7 @@ theorem size_le_length_encCircuit (encOp : σ.Op ↪ List Bool) (c : Σ n, Circu
   have h1 : c.2.code.1.length ≤ (encList (encGate encOp) c.2.code.1).length :=
     SizedListEncoding.length_le (encA := encGate encOp) (encL := encList (encGate encOp)) _
   rw [Circuit.length_code_fst] at h1
-  rw [encCircuit_apply, length_encPair, encCode, length_encPair]
+  rw [encCircuit_apply, length_encProd, encCode, length_encProd]
   dsimp only
   omega
 

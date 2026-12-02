@@ -75,19 +75,19 @@ private theorem doubled_flatMap {α : Type} (l : List α) (f : α → List Bool)
   | cons a l ih => simp [ih]
 
 /-- The frame of a clause is its bits. -/
-theorem frame_encClause (c : Clause ℕ) :
-    frame (encList (encPair encNat encBool) c) = clauseBits c := by
-  rw [frame_eq_doubled, clauseBits]
+theorem delimit_encClause (c : Clause ℕ) :
+    delimit (encList (encProd encNat encBool) c) = clauseBits c := by
+  rw [delimit_eq_doubled, clauseBits]
   congr 1
-  change doubled (c.flatMap fun l => frame (encPair encNat encBool l)) = _
+  change doubled (c.flatMap fun l => delimit (encProd encNat encBool l)) = _
   rw [doubled_flatMap]
   congr 1 with l : 1
-  simp [frame_eq_doubled, doubled_doubled_doubled, literalBits]
+  simp [delimit_eq_doubled, doubled_doubled_doubled, literalBits]
 
 /-- **The flat layout of an encoded formula.** -/
 theorem encCNF_eq_flatMap (φ : CNF ℕ) : encCNF φ = φ.flatMap clauseBits := by
-  change φ.flatMap (fun c => frame (encList (encPair encNat encBool) c)) = _
-  simp only [frame_encClause]
+  change φ.flatMap (fun c => delimit (encList (encProd encNat encBool) c)) = _
+  simp only [delimit_encClause]
 
 /-! ### Positions -/
 

@@ -38,9 +38,10 @@ Non-vacuous client checks and boundary witnesses for
   randomized `expectedRSPE`.
 * **CEPE (`Lemmas 13.47–13.48`, `Theorem 13.49`, `Exercise 13.11`):** concrete evaluations of
   `roundDown 2` (positive, zero, and negative inputs), exact consensus measure `1 / 2` at
-  `α = 4, ρ = 2`, exact integral `4 / (2 * Real.log 2)` at `α = 2, V = 4`, concrete instantiation
-  of `cepeDigitalGoods 2` on `Fin 3` (`v = (1, 1, 1)`, `m = 3` winners), and boundary witness
-  showing `ℱ⁽²⁾` drops from `2` to `0` at `m = 2` (`v = (1, 1)`).
+  `α = 4, ρ = 2`, exact integral `4 / (2 * Real.log 2)` at `α = 2, V = 4`, negative boundary
+  witnesses for `IsRhoConsensus` at `ρ = 1 / 2`, `ρ = 0`, `ρ = -1`, and `ρ = 2`, concrete
+  instantiation of `cepeDigitalGoods 2` on `Fin 3` (`v = (1, 1, 1)`, `m = 3` winners), and boundary
+  witness showing `ℱ⁽²⁾` drops from `2` to `0` at `m = 2` (`v = (1, 1)`).
 -/
 
 set_option linter.privateModule false
@@ -395,6 +396,28 @@ example :
       norm_num
     rw [hset, Real.volume_real_Icc_of_le zero_le_one] at h1
     linarith
+
+/-- Negative boundary witnesses for `IsRhoConsensus`:
+* `ρ = 1 / 2`, `ρ = 0`, and `ρ = -1` are all rejected by the `1 ≤ ρ` guard (preventing vacuous
+  satisfaction when `V / ρ > V`, Lean's `V / 0 = 0` collapse, and negative lower endpoints);
+* at valid `ρ = 2`, the identity function `fun _ V => V` fails `IsRhoConsensus` at `ε = 1 / 2`. -/
+example :
+    ¬ IsRhoConsensus (fun _ V => V) (1 / 2) 0 ∧
+      ¬ IsRhoConsensus (fun _ _ => 0) 0 0 ∧
+      ¬ IsRhoConsensus (fun _ _ => 0) (-1) 0 ∧
+      ¬ IsRhoConsensus (fun _ V => V) 2 (1 / 2) := by
+  refine ⟨fun h => by linarith [h.1], fun h => by linarith [h.1], fun h => by linarith [h.1], ?_⟩
+  intro h
+  have h1 := h.2 1 one_pos
+  have hset : {u ∈ Set.Icc (0 : ℝ) 1 |
+      ¬ ∀ V' ∈ Set.Icc ((1 : ℝ) / 2) 1, V' = 1} = Set.Icc (0 : ℝ) 1 := by
+    ext u
+    simp only [Set.mem_sep_iff, and_iff_left_iff_imp]
+    intro _ hcons
+    have := hcons (1 / 2) ⟨le_rfl, by norm_num⟩
+    norm_num at this
+  rw [hset, Real.volume_real_Icc_of_le zero_le_one] at h1
+  linarith
 
 /-- Concrete digital goods CEPE instantiation (**Theorem 13.49**, `α = 2`) on `Fin 3` with
 `v = (1, 1, 1)` (`m = 3` winners): `2 * Real.log 2`-competitive against `ℱ⁽²⁾` and truthful for

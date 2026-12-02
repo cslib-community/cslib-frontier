@@ -200,7 +200,7 @@ theorem isPPTOn_millerRabinRound : Probability.IsPPTOn encNat encBool millerRabi
     simpa only [two_mul] using hsize.unary_add' hsize
   have hverdict : ComputableInPolyTime
       (fun x : ℕ × List Bool => !Complexity.MillerRabin.verifier x)
-      (encPair encNat encBits) encBool := by
+      (encProd encNat encBits) encBool := by
     have h := Complexity.MillerRabin.verifier_polyTime
     fun_prop
   refine (Probability.IsPPTOn.of_seeded hcount hverdict).congr fun n => ?_
@@ -210,9 +210,9 @@ theorem isPPTOn_millerRabinRound : Probability.IsPPTOn encNat encBool millerRabi
 /-- **The test is a strict PPT program** in the binary length of `n` and the number of rounds
 `t`, given in unary. -/
 theorem isPPTOn_millerRabinTest :
-    Probability.IsPPTOn (encPair encNat encUnary) encBool
+    Probability.IsPPTOn (encProd encNat encUnary) encBool
       fun x : ℕ × ℕ => millerRabinTest x.1 x.2 := by
-  have hround : Probability.IsPPTOn (encPair encNat encUnary) encBool
+  have hround : Probability.IsPPTOn (encProd encNat encUnary) encBool
       fun x : ℕ × ℕ => millerRabinRound x.1 :=
     isPPTOn_millerRabinRound.preprocess (by fun_prop)
   have hall : ComputableInPolyTime (fun verdicts : List Bool => verdicts.all id) encBits

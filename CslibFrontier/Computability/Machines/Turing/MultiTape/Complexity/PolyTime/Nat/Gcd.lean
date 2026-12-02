@@ -438,7 +438,7 @@ theorem binary_modInv' {α : Type} {input : α ↪ List Bool} {left right : α �
 /-- Least common multiple `Nat.lcm` of binary naturals, computed as `a * b / Nat.gcd a b`. -/
 @[fun_prop, program_certificate]
 theorem binary_lcm :
-    ComputableInPolyTime (fun p : ℕ × ℕ => Nat.lcm p.1 p.2) (encPair encNat encNat) encNat :=
+    ComputableInPolyTime (fun p : ℕ × ℕ => Nat.lcm p.1 p.2) (encProd encNat encNat) encNat :=
   binary_div' (binary_mul' (fst _ _) (snd _ _)) (binary_gcd' (fst _ _) (snd _ _))
 
 /-- Least common multiple of computed binary naturals. -/

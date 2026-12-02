@@ -178,10 +178,10 @@ private def supportScanFoldStep (par : ResolveParameters) (suffix : Code) (index
 private theorem computableInPolyTime_supportScanFoldStep :
     ComputableInPolyTime
       (fun p : (ResolveParameters × Code) × ℕ => supportScanFoldStep p.1.1 p.1.2 p.2)
-      (encPair (encPair (encPair encUnary (encPair encUnary encUnary)) encCode) encNat)
+      (encProd (encProd (encProd encUnary (encProd encUnary encUnary)) encCode) encNat)
         encCode := by
   have hp := ComputableInPolyTime.id'
-    (encIn := encPair (encPair (encPair encUnary (encPair encUnary encUnary)) encCode) encNat)
+    (encIn := encProd (encProd (encProd encUnary (encProd encUnary encUnary)) encCode) encNat)
   have hb := hp.fst'.fst'.fst'
   have ho := hp.fst'.fst'.snd'.fst'
   have hc := hp.fst'.fst'.snd'.snd'
@@ -231,7 +231,7 @@ parameters, with every intermediate circuit encoding charged by the loop bound. 
     (hc : ComputableInPolyTime count enc encUnary) :
     ComputableInPolyTime
       (fun a => (supportScanCircuit (bits a) (offset a) (count a)).code) enc encCode := by
-  let parEnc := encPair encUnary (encPair encUnary encUnary)
+  let parEnc := encProd encUnary (encProd encUnary encUnary)
   have hpar := hb.prod (ho.prod hc)
   have hlist : ComputableInPolyTime (fun a => List.range (count a)) enc (encList encNat) :=
     (range.comp hc).reencodeList unary_to_binary

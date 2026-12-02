@@ -386,7 +386,7 @@ structure PrecisionInput (α : Type) where
     PrecisionInput α ↪ List Bool :=
   Function.Embedding.trans
     ⟨fun x => (x.precision, x.input), fun ⟨_, _⟩ ⟨_, _⟩ h => by cases h; rfl⟩
-    (encPair encUnary enc)
+    (encProd encUnary enc)
 
 section UniformFamily
 

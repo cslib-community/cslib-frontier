@@ -49,7 +49,7 @@ namespace Turing.MultiTapePTM.ConfigurationGraph
 
 open MultiTapeNTM.ConfigurationGraph MultiTapeTM MultiTapeTM.ComputableInSpace Finset
 
-private abbrev encSeedWord := encPair encNat encBits
+private abbrev encSeedWord := encProd encNat encBits
 
 private abbrev seedBudget (p : ℕ × List Bool) :=
   2 * (encNat p.1).length + saksZhouSpace p.2.length + 2
@@ -65,7 +65,7 @@ private abbrev columnBudget (q : ℕ × (ℕ × List Bool)) :=
   2 * (encNat q.1).length + seedBudget q.2 + 2
 
 private theorem log_column_le (q : ℕ × (ℕ × List Bool)) :
-    Nat.log2 (encPair encNat encSeedWord q).length ≤ columnBudget q :=
+    Nat.log2 (encProd encNat encSeedWord q).length ≤ columnBudget q :=
   (log2_length_encPair_le encNat encSeedWord q).trans (by
     have := log_seed_le q.2
     simp only [columnBudget]
@@ -82,7 +82,7 @@ private theorem onSeedInput {β : Type} {enc : β ↪ List Bool} {g : List Bool 
 
 private theorem onColumn {β : Type} {enc : β ↪ List Bool} {g : ℕ × List Bool → β}
     (hg : ComputableInSpace g encSeedWord enc seedBudget) :
-    ComputableInSpace (fun q : ℕ × (ℕ × List Bool) => g q.2) (encPair encNat encSeedWord) enc
+    ComputableInSpace (fun q : ℕ × (ℕ × List Bool) => g q.2) (encProd encNat encSeedWord) enc
       columnBudget :=
   (hg.comp_logSpace_context (ComputableInLogSpace.snd encNat encSeedWord)
     (.of_le fun _ => Nat.le_add_left _ _) log_seed_le).mono_le fun q => by
@@ -93,7 +93,7 @@ variable {k : ℕ} {State : Type} [Fintype State] (M : MultiTapePTM k Bool State
 /-- Sum the accepting positions of the rounded row and compare with half the grid denominator.
 The seed and the input word are given separately to the native machine. -/
 theorem saksZhouSeedAccepts_inSpace :
-    ComputableInSpace (saksZhouSeedAccepts M c clk) (encPair encNat encBits) encBool
+    ComputableInSpace (saksZhouSeedAccepts M c clk) (encProd encNat encBits) encBool
       fun p => (encNat p.1).length + saksZhouSpace p.2.length := by
   have hn := onSeedInput
     (computableInLogSpace_bitsLength.inSpace_of_length_log length_bitsLength_log)
@@ -107,7 +107,7 @@ theorem saksZhouSeedAccepts_inSpace :
         simp only [seedBudget, encBits_apply]
         omega
   have hj : ComputableInSpace (fun q : ℕ × (ℕ × List Bool) => q.1)
-      (encPair encNat encSeedWord) encNat columnBudget :=
+      (encProd encNat encSeedWord) encNat columnBudget :=
     ((ComputableInLogSpace.fst encNat encSeedWord).inSpace_context
       (.of_le fun _ => Nat.le_add_right _ _))
       |>.mono_le fun q => by
@@ -123,7 +123,7 @@ theorem saksZhouSeedAccepts_inSpace :
     have := log_column_le q
     simp only [columnBudget] at *
     omega : (fun q => columnBudget q + columnBudget q +
-      Nat.log2 (encPair encNat encSeedWord q).length)
+      Nat.log2 (encProd encNat encSeedWord q).length)
       ≼ fun q => (encNat q.1).length + seedBudget q.2)
   have hbad := (bad_budget (k := k) (State := State) (onColumn hB) (onColumn hn) hj).weaken
     (.of_le_linear 2 2 fun q => by simp only [columnBudget]; omega :

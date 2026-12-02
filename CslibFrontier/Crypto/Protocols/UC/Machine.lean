@@ -54,6 +54,8 @@ running time: pure computation between calls, message sizes and state growth are
   activation.
 * `Cslib.Crypto.Protocols.UC.Machine.isQueryBounded_closeProgram`: closing a program with no
   imports preserves its call budget.
+* `Cslib.Crypto.Protocols.UC.Machine.closeEval_comp_handle`: the closed distribution of one
+  activation of a sequential composition.
 * `Cslib.Crypto.Protocols.UC.Machine.runFrom_interpret_intertwine`,
   `Cslib.Crypto.Protocols.UC.Machine.runFrom_intertwine`,
   `Cslib.Crypto.Protocols.UC.Machine.closeEval_runFrom_interpret_le_intertwine`,
@@ -208,6 +210,13 @@ variable {β : Type}
 @[simp] theorem closeEval_sample (p : ProbComp α) :
     closeEval (ProbOracleComp.sample p) = p.eval := by
   simp only [closeEval, closeProgram_sample]
+
+/-- Evaluating one activation of `Machine.comp A P` equals `PMF.map` of `P.runFrom`. -/
+theorem closeEval_comp_handle (A : Machine J E) (P : Machine OracleSpec.empty J) (q : ιE)
+    (sA : A.State) (sP : P.State) :
+    closeEval (((A.comp P).handle q).run (sA, sP)) =
+      (closeEval (P.runFrom ((A.handle q).run sA) sP)).map (Equiv.prodAssoc _ _ _) := by
+  exact closeEval_map (Equiv.prodAssoc _ _ _) (P.runFrom ((A.handle q).run sA) sP)
 
 /-- Support of `closeEval (pure a)`. -/
 theorem mem_support_closeEval_pure {a x : α} :

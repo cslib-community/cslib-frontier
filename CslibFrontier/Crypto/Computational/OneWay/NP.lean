@@ -92,7 +92,7 @@ preimage under `f` with prefix `u`. -/
 /-- The encoding of instances of the preimage-prefix problem: the length `n` in unary, then the
 image and the prefix. -/
 abbrev encPreimagePrefix : ℕ × List Bool × List Bool ↪ List Bool :=
-  encPair encUnary (encPair encBits encBits)
+  encProd encUnary (encProd encBits encBits)
 
 variable {f : List Bool → List Bool}
 
@@ -132,14 +132,14 @@ theorem isVerifier_preimagePrefixVerifier (f : List Bool → List Bool) :
 @[fun_prop]
 theorem computableInPolyTime_preimagePrefixVerifier
     (hf : ComputableInPolyTime f encBits encBits) :
-    ComputableInPolyTime (preimagePrefixVerifier f) (encPair encPreimagePrefix encBits)
+    ComputableInPolyTime (preimagePrefixVerifier f) (encProd encPreimagePrefix encBits)
       encBool := by
   change ComputableInPolyTime
     (fun p : (ℕ × List Bool × List Bool) × List Bool =>
       decide (p.1.2.2.length ≤ p.1.1) &&
         f (p.1.2.2 ++ p.2.take (p.1.1 - p.1.2.2.length)) == p.1.2.1)
-    (encPair encPreimagePrefix encBits) encBool
-  have hp := ComputableInPolyTime.id' (encIn := encPair encPreimagePrefix encBits)
+    (encProd encPreimagePrefix encBits) encBool
+  have hp := ComputableInPolyTime.id' (encIn := encProd encPreimagePrefix encBits)
   have hlength := ComputableInPolyTime.length_bits.comp hp.fst'.snd'.snd'
   exact ComputableInPolyTime.bool_and'
     (ComputableInPolyTime.unary_le.comp (hlength.prod hp.fst'.fst'))
@@ -234,14 +234,14 @@ procedure `D x` and a target `q x` that depend on the input `x`. -/
 theorem computableInPolyTime_preimageSearch_of_input {γ : Type} {encIn : γ ↪ List Bool}
     {D : γ → ℕ × List Bool × List Bool → Bool} {q : γ → ℕ × List Bool}
     (hD : ComputableInPolyTime (fun p : γ × (ℕ × List Bool × List Bool) => D p.1 p.2)
-      (encPair encIn encPreimagePrefix) encBool)
-    (hq : ComputableInPolyTime q encIn (encPair encUnary encBits)) :
+      (encProd encIn encPreimagePrefix) encBool)
+    (hq : ComputableInPolyTime q encIn (encProd encUnary encBits)) :
     ComputableInPolyTime (fun x => preimageSearch (D x) (q x)) encIn encBits := by
   unfold preimageSearch
   refine iterateWithInput_of_bounded_growth hq.fst' (const []) ?_ ⟨.const 1, fun x u => ?_⟩
   · have hinst : ComputableInPolyTime (fun p : γ × List Bool =>
         (p.1, ((q p.1).1, (q p.1).2, p.2 ++ [false])))
-        (encPair encIn encBits) (encPair encIn encPreimagePrefix) :=
+        (encProd encIn encBits) (encProd encIn encPreimagePrefix) :=
       (fst _ _).prod ((hq.comp (fst _ _)).fst'.prod ((hq.comp (fst _ _)).snd'.prod
         (bitsAppend (snd _ _) (const [false]))))
     unfold preimageSearchStep
@@ -252,7 +252,7 @@ theorem computableInPolyTime_preimageSearch_of_input {γ : Type} {encIn : γ ↪
 @[fun_prop]
 theorem computableInPolyTime_preimageSearch {D : ℕ × List Bool × List Bool → Bool}
     (hD : ComputableInPolyTime D encPreimagePrefix encBool) :
-    ComputableInPolyTime (preimageSearch D) (encPair encUnary encBits) encBits :=
+    ComputableInPolyTime (preimageSearch D) (encProd encUnary encBits) encBits :=
   computableInPolyTime_preimageSearch_of_input (D := fun _ => D) (hD.comp
     (ComputableInPolyTime.snd _ _)) ComputableInPolyTime.id'
 
@@ -261,7 +261,7 @@ theorem computableInPolyTime_preimageSearch {D : ℕ × List Bool × List Bool �
 every image. -/
 theorem exists_inverse_of_preimagePrefix_mem_P (h : preimagePrefix f ∈ P encPreimagePrefix) :
     ∃ inverse : ℕ × List Bool → List Bool,
-      ComputableInPolyTime inverse (encPair encUnary encBits) encBits ∧
+      ComputableInPolyTime inverse (encProd encUnary encBits) encBits ∧
         ∀ x, f (inverse (x.length, f x)) = f x := by
   obtain ⟨D, hD, hDf⟩ := h
   exact ⟨preimageSearch D, computableInPolyTime_preimageSearch hD,
@@ -273,7 +273,7 @@ theorem exists_inverse_of_preimagePrefix_mem_P (h : preimagePrefix f ∈ P encPr
 told the length of the input, finds a preimage of every image, inverts with probability one. This
 is `Cslib.Crypto.not_oneWay_of_inverse` for an inverter certified on the pair encoding. -/
 theorem not_oneWay_of_lengthInverse (inverse : ℕ × List Bool → List Bool)
-    (hinverse : ComputableInPolyTime inverse (encPair encUnary encBits) encBits)
+    (hinverse : ComputableInPolyTime inverse (encProd encUnary encBits) encBits)
     (h : ∀ x, f (inverse (x.length, f x)) = f x) : ¬ OneWay f := by
   exact not_oneWay_of_inverse f (fun n y => inverse (n, y)) hinverse.isPPTOn.isPPT h
 

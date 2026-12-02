@@ -90,6 +90,10 @@ cost, and leaves the postcondition of the step.
 * `Cslib.DataStructure.Memory.FramedTriple.ite_max`,
   `Cslib.DataStructure.Memory.FramedTriple.dite_max`: conditionals with branch costs combined by
   `max`.
+* `Cslib.DataStructure.Memory.FramedTriple.safe_and`: a realization safety predicate that the
+  triple's admissible history implies, alongside the triple.
+* `Cslib.DataStructure.Memory.FramedTriple.exists_eq`: the result and final state of a program,
+  named with a triple that fixes them, for `FramedTriple.call_eq` and `framed_triple`.
 * `Cslib.DataStructure.Memory.FramedTriple.drop_fresh`,
   `Cslib.DataStructure.Memory.FramedTriple.weaken`: dropping the cells above the initial frontier
   from a frame, and postconditions that use the frame.
@@ -179,6 +183,24 @@ theorem weaken {p : Prog α} {Q₁ : α → State → Prop} (h : FramedTriple w 
     (hS : S₁ ⊆ S) (hQ : ∀ r t, Q₁ r t → Memory.Modifies S₁ s t → Q r t) :
     FramedTriple w s p c S Q :=
   Triple.mono h le_rfl fun r t ⟨hm, hq⟩ => ⟨hm.mono hS, hQ r t hq hm⟩
+
+/-- A framed triple meets any safety predicate that its admissible history implies. A realization
+safety predicate that ends in the program's `ValidHistory` is proved this way alongside the
+triple. -/
+theorem safe_and {p : Prog α} {P : Prop} (h : FramedTriple w s p c S Q)
+    (hP : (spec w).ValidHistory s ((spec w).clientHistory s p) → P) :
+    P ∧ FramedTriple w s p c S Q :=
+  ⟨hP h.validHistory, h⟩
+
+/-- Name the result `r` and final state `t` of a program from its framed triple: the triple then
+fixes them, in the form `FramedTriple.call_eq` and `framed_triple` take from the local context,
+and they carry the triple's frame and postcondition. -/
+theorem exists_eq {p : Prog α} (h : FramedTriple w s p c S Q) :
+    ∃ r t, (spec 0).clientResult s p = r ∧ (spec 0).clientState s p = t ∧
+      FramedTriple w s p c S (fun r' t' => r' = r ∧ t' = t) ∧ Memory.Modifies S s t ∧ Q r t := by
+  obtain ⟨-, -, hm, hq⟩ := framedTriple_iff_realization.mp h
+  exact ⟨_, _, rfl, rfl, (framedTriple_with_realization h).mono le_rfl fun _ _ h => ⟨h.1, h.2.1⟩,
+    hm, hq⟩
 
 /-- **Bounded iteration.** Each of the `n` steps, run from a state satisfying the invariant and
 reached from `s` within the frame `S`, meets the body's realization safety predicate and a framed

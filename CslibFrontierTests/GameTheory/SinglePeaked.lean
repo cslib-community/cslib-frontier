@@ -158,7 +158,7 @@ example :
       rw [Preference.symmetric_prefers_iff]
       norm_num [pt0, pt12, pt34]
   have hNotSP : ¬ f.IsStrategyProof := fun hSP =>
-    hNotPO ((hSP.surjective_iff_isParetoOptimal).mp hSurj)
+    hNotPO ((Rule.IsStrategyProof.surjective_iff_isParetoOptimal hSP).mp hSurj)
   exact ⟨hU, hSurj, hNotPO, hNotSP⟩
 
 /-- A constant rule is strongly group strategy-proof yet not surjective, unanimous, or
@@ -243,8 +243,9 @@ example :
     dsimp only [f]
     rw [ofPhantomMedian_apply, ofPhantomMedian_apply]
     exact phantomMedian_isAnonymous phantoms3 σ (fun i => (P i).peak)
-  have hPO : f.IsParetoOptimal := (hSP.surjective_iff_isParetoOptimal).mp hSurj
-  have hPeaks : f.IsPeaksOnly := hSP.isPeaksOnly_of_surjective hSurj
+  have hPO : f.IsParetoOptimal :=
+    (Rule.IsStrategyProof.surjective_iff_isParetoOptimal hSP).mp hSurj
+  have hPeaks : f.IsPeaksOnly := Rule.IsStrategyProof.isPeaksOnly_of_surjective hSP hSurj
   exact ⟨hGSP, hSP, hSurj, hAnon, hPO, hPeaks, eval_eq_maxMinEval scheme3,
     MoulinScheme.ofPhantoms_eval_eq_phantomMedian (by norm_num) phantoms3 phantoms3_mono⟩
 
@@ -320,7 +321,7 @@ example :
     hf_eq ▸ ofMoulinScheme_isStrategyProof scheme3
   have hSurj : Function.Surjective (ofPhantomMedian (ι := Fin 3) phantoms3) :=
     hf_eq ▸ ofMoulinScheme_surjective scheme3
-  rw [hSP.optionSet_eq_Icc hSurj P 0 (by norm_num)]
+  rw [Rule.IsStrategyProof.optionSet_eq_Icc hSP hSurj P 0 (by norm_num)]
   have hL : ofPhantomMedian (ι := Fin 3) phantoms3
       (Function.update P 0 (Preference.leftExtreme (by norm_num))) = pt14 := by
     rw [hf_eq, ofMoulinScheme_apply]

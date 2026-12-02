@@ -127,10 +127,7 @@ theorem isQF_substLiteral {N L L' : Language} {r k l : ℕ}
     (substLiteral pI lit).IsQF := by
   cases lit with
   | const => trivial
-  | rel S _ neg =>
-    cases neg with
-    | false => exact (hpI S).relabel _
-    | true => exact ((hpI S).relabel _).not
+  | rel S _ _ => exact ProjectionFormula.IsQF.ite ((hpI S).relabel _).not ((hpI S).relabel _)
 
 end ProjectionFormula
 

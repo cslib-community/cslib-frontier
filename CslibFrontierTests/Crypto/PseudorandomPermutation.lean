@@ -205,12 +205,12 @@ private noncomputable def oneBitCipher : BlockCipher where
   decrypt _ key block := List.zipWith Bool.xor (key ++ [false]) block
   encrypt_polyTime := by
     have hp := ComputableInPolyTime.id'
-      (encIn := encPair encUnary (encPair encBits encBits))
+      (encIn := encProd encUnary (encProd encBits encBits))
     exact ComputableInPolyTime.bitsZipWithInput Bool.xor
       (hp.snd'.fst'.bitsAppend (ComputableInPolyTime.const [false])) hp.snd'.snd'
   decrypt_polyTime := by
     have hp := ComputableInPolyTime.id'
-      (encIn := encPair encUnary (encPair encBits encBits))
+      (encIn := encProd encUnary (encProd encBits encBits))
     exact ComputableInPolyTime.bitsZipWithInput Bool.xor
       (hp.snd'.fst'.bitsAppend (ComputableInPolyTime.const [false])) hp.snd'.snd'
   length_encrypt _ key block _ hblock := by
@@ -334,16 +334,16 @@ private noncomputable def distinctOneBitQuery : OracleDistinguisher := fun _ _ =
 
 private theorem distinctOneBitQuery_isOraclePPT : IsOraclePPT encBool distinctOneBitQuery := by
   have hq₀ : ComputableInPolyTime (fun _ : ℕ × List Bool => [false])
-      (encPair encUnary encBits) encBits := by polytime
+      (encProd encUnary encBits) encBits := by polytime
   have hq₁ : ComputableInPolyTime (fun _ : (ℕ × List Bool) × List Bool => [true])
-      (encPair (encPair encUnary encBits) encBits) encBits := by polytime
+      (encProd (encProd encUnary encBits) encBits) encBits := by polytime
   have hlim₀ : ComputableInPolyTime (fun _ : ℕ × List Bool => (1 : ℕ))
-      (encPair encUnary encBits) encUnary := by polytime
+      (encProd encUnary encBits) encUnary := by polytime
   have hlim₁ : ComputableInPolyTime (fun _ : (ℕ × List Bool) × List Bool => (1 : ℕ))
-      (encPair (encPair encUnary encBits) encBits) encUnary := by polytime
+      (encProd (encProd encUnary encBits) encBits) encUnary := by polytime
   have hout : ComputableInPolyTime
       (fun p : ((ℕ × List Bool) × List Bool) × List Bool => decide (p.1.2 = p.2))
-      (encPair (encPair (encPair encUnary encBits) encBits) encBits) encBool := by
+      (encProd (encProd (encProd encUnary encBits) encBits) encBits) encBool := by
     polytime
   unfold distinctOneBitQuery
   exact ((IsOraclePPTOn.query_take () hq₀ hlim₀).bind_with

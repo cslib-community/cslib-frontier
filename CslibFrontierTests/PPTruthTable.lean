@@ -51,12 +51,12 @@ theorem polyTime_count : ComputableInPolyTime count encBits encUnary := by
   fun_prop
 
 theorem polyTime_query :
-    ComputableInPolyTime query (encPair encBits encUnary) encBits := by
+    ComputableInPolyTime query (encProd encBits encUnary) encBits := by
   unfold query
   fun_prop
 
 theorem polyTime_combine :
-    ComputableInPolyTime combine (encPair encBits encBits) encBool := by
+    ComputableInPolyTime combine (encProd encBits encBits) encBool := by
   unfold combine
   fun_prop
 
@@ -66,7 +66,7 @@ def language : Set (List Bool) :=
 theorem reduction : PolyTimeTruthTableReducible encBits encBits language headTrue :=
   ⟨count, query, combine, ⟨polyTime_count, polyTime_query, polyTime_combine⟩, fun _ => Iff.rfl⟩
 
-theorem joint_mem_PP : query ⁻¹' headTrue ∈ PP (encPair encBits encUnary) :=
+theorem joint_mem_PP : query ⁻¹' headTrue ∈ PP (encProd encBits encUnary) :=
   PolyTimeReducible.mem_PP ⟨query, polyTime_query, fun _ => Iff.rfl⟩ headTrue_mem_PP
 
 /-- Truth-table reductions preserve `PP` and `P` membership, including under left, right, and

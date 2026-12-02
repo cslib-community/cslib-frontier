@@ -41,7 +41,7 @@ open Turing.MultiTapeTM
 theorem length_encNode (node : Node) :
     (encNode node).length =
       10 + 2 * (encNat node.code.2.1).length + (encNat node.code.2.2).length := by
-  change (encPair (encPair encBool encBool) (encPair encNat encNat) node.code).length = _
+  change (encProd (encProd encBool encBool) (encProd encNat encNat) node.code).length = _
   enc_len [List.length_singleton]
 
 /-- Valid references have logarithmic binary encodings; the bound also covers constants. -/
@@ -81,7 +81,7 @@ theorem WellFormed.length_encList_le {inputCount width : ℕ} {layers : List (Li
         _ ≤ layer.length * (2 * (10 + 3 * (Nat.log2 width + 1)) + 1) := hhead
         _ ≤ width * (2 * (10 + 3 * (Nat.log2 width + 1)) + 1) := by gcongr
         _ = _ := by ring
-    simp only [encList_cons, List.length_append, length_frame, List.length_cons]
+    simp only [encList_cons, List.length_append, length_delimit, List.length_cons]
     nlinarith
 
 end Cslib.Circuits.Boolean.Layered

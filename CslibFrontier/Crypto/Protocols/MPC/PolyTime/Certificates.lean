@@ -1100,7 +1100,7 @@ private theorem runSharedMulSteps_gmwCircuitSteps {m coins n k : ℕ} [NeZero m]
     Functor.map_map]
   refine congrArg (Functor.map (f := WordOracleComp Unit) · _) (funext fun res₃ => ?_)
   dsimp only [Function.comp_def, encodeViewsAndOutputs, packRealOutput, packPartyViewWord]
-  refine congrArg (encPair (encList encBits) (encList encBits))
+  refine congrArg (encProd (encList encBits) (encList encBits))
     (Prod.ext (List.map_congr_left fun i _ => ?_) rfl)
   rw [encGMWPartyView_of_join, ← hst]
   rfl

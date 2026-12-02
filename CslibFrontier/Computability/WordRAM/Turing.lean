@@ -448,7 +448,7 @@ theorem initMemory_polyTime :
     Turing.MultiTapeTM.ComputableInPolyTime initMemory (encList encNat)
       (SparseMemory.encoding encNat encNat) := by
   have hentries : Turing.MultiTapeTM.ComputableInPolyTime initEntries (encList encNat)
-      (encList (encPair encNat encNat)) := by
+      (encList (encProd encNat encNat)) := by
     unfold initEntries
     fun_prop
   exact hentries.of_enc_eq fun l => by

@@ -17,6 +17,7 @@ import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
+import Mathlib.Topology.Instances.Real.Lemmas
 
 /-!
 # Exchange and Fisher markets: Walras's law and the First Welfare Theorem
@@ -117,6 +118,10 @@ theorem expenditure_add (p b₁ b₂ : G → ℝ) :
     expenditure p (b₁ + b₂) = expenditure p b₁ + expenditure p b₂ := by
   simp only [expenditure, Pi.add_apply, mul_add, Finset.sum_add_distrib]
 
+theorem expenditure_add_left (p₁ p₂ b : G → ℝ) :
+    expenditure (p₁ + p₂) b = expenditure p₁ b + expenditure p₂ b := by
+  simp only [expenditure, Pi.add_apply, add_mul, Finset.sum_add_distrib]
+
 theorem expenditure_sub (p b₁ b₂ : G → ℝ) :
     expenditure p (b₁ - b₂) = expenditure p b₁ - expenditure p b₂ := by
   simp only [expenditure, Pi.sub_apply, mul_sub, Finset.sum_sub_distrib]
@@ -133,6 +138,23 @@ theorem expenditure_smul_right (c : ℝ) (p b : G → ℝ) :
 theorem expenditure_nonneg {p b : G → ℝ} (hp : ∀ g, 0 ≤ p g) (hb : ∀ g, 0 ≤ b g) :
     0 ≤ expenditure p b :=
   Finset.sum_nonneg fun g _ => mul_nonneg (hp g) (hb g)
+
+/-- Expenditure is jointly continuous in prices and consumption bundles. -/
+theorem continuous_expenditure :
+    Continuous fun pq : (G → ℝ) × (G → ℝ) => expenditure pq.1 pq.2 := by
+  simp_rw [expenditure_eq_sum]
+  exact continuous_finsetSum Finset.univ fun g _ =>
+    ((continuous_apply g).comp continuous_fst).mul ((continuous_apply g).comp continuous_snd)
+
+/-- Expenditure `p ↦ expenditure p b` is continuous for any fixed bundle `b`. -/
+theorem continuous_expenditure_left (b : G → ℝ) :
+    Continuous fun p : G → ℝ => expenditure p b :=
+  continuous_expenditure.comp (continuous_id.prodMk continuous_const)
+
+/-- Expenditure `b ↦ expenditure p b` is continuous for any fixed price vector `p`. -/
+theorem continuous_expenditure_right (p : G → ℝ) :
+    Continuous fun b : G → ℝ => expenditure p b :=
+  continuous_expenditure.comp (continuous_const.prodMk continuous_id)
 
 /-- Bundle `b` is **budget-feasible on `X`** at prices `p` and scalar budget `m` if `b ∈ X` and
 its expenditure is at most `m`. -/
@@ -152,6 +174,23 @@ its expenditure is at most `m`. -/
 theorem IsBudgetFeasible.smul_price_budget {p : G → ℝ} {m c : ℝ} {b : G → ℝ} (hc : 0 < c) :
     IsBudgetFeasible (c • p) (c * m) b ↔ IsBudgetFeasible p m b := by
   simp only [IsBudgetFeasible, expenditure_smul_left, mul_le_mul_iff_right₀ hc]
+
+/-- The cost of an aggregate bundle `∑ i ∈ s, x i` is the total cost of the individual bundles. -/
+theorem expenditure_sum {ι : Type*} (p : G → ℝ) (s : Finset ι) (x : ι → G → ℝ) :
+    expenditure p (fun g => ∑ i ∈ s, x i g) = ∑ i ∈ s, expenditure p (x i) := by
+  simp only [expenditure, Finset.mul_sum]
+  exact Finset.sum_comm
+
+/-- At nonnegative prices, expenditure is monotone in the bundle. -/
+theorem expenditure_mono {p b₁ b₂ : G → ℝ} (hp : ∀ g, 0 ≤ p g) (hb : ∀ g, b₁ g ≤ b₂ g) :
+    expenditure p b₁ ≤ expenditure p b₂ :=
+  Finset.sum_le_sum fun g _ => mul_le_mul_of_nonneg_left (hb g) (hp g)
+
+/-- At nonnegative prices, bundles whose aggregate is at most `b` cost at most `b` in total. -/
+theorem sum_expenditure_le {ι : Type*} {p b : G → ℝ} {s : Finset ι} {x : ι → G → ℝ}
+    (hp : ∀ g, 0 ≤ p g) (hx : ∀ g, ∑ i ∈ s, x i g ≤ b g) :
+    ∑ i ∈ s, expenditure p (x i) ≤ expenditure p b :=
+  expenditure_sum p s x ▸ expenditure_mono hp hx
 
 /-- The **Marshallian demand set on `X`** of a consumer with consumption set `X`, utility `u`,
 and budget `m` at prices `p`. -/
@@ -457,15 +496,8 @@ theorem not_exists_paretoImprovement {I : Type*} [Fintype I]
       (∀ i, u i (x i) ≤ u i (y i)) ∧
       ∃ i, u i (x i) < u i (y i) := by
   rintro ⟨y, hy_feas, hy_le, hi_lt⟩
-  have hsum_le : ∑ i : I, expenditure p (y i) ≤ ∑ i : I, budget i := by
-    calc
-      ∑ i : I, expenditure p (y i)
-        = ∑ g : G, p g * ∑ i : I, y i g := by
-            simp only [expenditure, Finset.mul_sum]
-            exact Finset.sum_comm
-      _ ≤ ∑ g : G, p g * supply g :=
-            Finset.sum_le_sum fun g _ => mul_le_mul_of_nonneg_left (hy_feas.2 g) (hp g)
-      _ = ∑ i : I, budget i := hbudget.symm
+  have hsum_le : ∑ i : I, expenditure p (y i) ≤ ∑ i : I, budget i :=
+    hbudget ▸ sum_expenditure_le hp hy_feas.2
   exact not_exists_paretoImprovementOn (X := fun _ => {b | ∀ g, 0 ≤ b g})
     (fun i _ => hdem i) (fun i _ => hlns i) (fun i _ => hy_feas.1 i) hsum_le
     ⟨fun i _ => hy_le i, let ⟨i₀, hi₀⟩ := hi_lt; ⟨i₀, Finset.mem_univ i₀, hi₀⟩⟩
@@ -515,9 +547,8 @@ omit [Fintype I] in
 theorem income_nonneg {p : G → ℝ} (hp : ∀ g, 0 ≤ p g) (i : I) : 0 ≤ E.income p i :=
   expenditure_nonneg hp (E.endowment_nonneg i)
 
-theorem sum_income (p : G → ℝ) : ∑ i : I, E.income p i = expenditure p E.totalSupply := by
-  simp only [income, expenditure, totalSupply, Finset.mul_sum]
-  exact Finset.sum_comm
+theorem sum_income (p : G → ℝ) : ∑ i : I, E.income p i = expenditure p E.totalSupply :=
+  (expenditure_sum p Finset.univ E.endowment).symm
 
 /-- Bundle `b` is budget-feasible for trader `i` at prices `p`. -/
 @[expose] def IsBudgetFeasible (p : G → ℝ) (i : I) (b : G → ℝ) : Prop :=
@@ -554,17 +585,8 @@ theorem excessDemand_eq (x : I → G → ℝ) (g : G) :
 
 theorem expenditure_excessDemand (p : G → ℝ) (x : I → G → ℝ) :
     expenditure p (E.excessDemand x) = ∑ i : I, (expenditure p (x i) - E.income p i) := by
-  calc
-    expenditure p (E.excessDemand x)
-      = (∑ g : G, p g * ∑ i : I, x i g) - expenditure p E.totalSupply := by
-          simp only [expenditure, excessDemand, mul_sub, Finset.sum_sub_distrib]
-    _ = (∑ i : I, expenditure p (x i)) - ∑ i : I, E.income p i := by
-          rw [E.sum_income p]
-          congr 1
-          simp only [expenditure, Finset.mul_sum]
-          exact Finset.sum_comm
-    _ = ∑ i : I, (expenditure p (x i) - E.income p i) :=
-          (Finset.sum_sub_distrib _ _).symm
+  rw [Finset.sum_sub_distrib, E.sum_income, ← expenditure_sum, ← expenditure_sub]
+  rfl
 
 /-- **Weak Walras inequality**: if every trader chooses a budget-feasible bundle at prices `p`,
 the market value of aggregate excess demand is nonpositive. -/
@@ -829,9 +851,7 @@ theorem IsEquilibrium.expenditure_supply_eq_totalBudget {M : FisherMarket I G}
       = ∑ g : G, p g * ∑ i : I, x i g := by
           refine Finset.sum_congr rfl fun g _ => ?_
           linarith [heq.2.2.2 g]
-    _ = ∑ i : I, expenditure p (x i) := by
-          simp only [expenditure, Finset.mul_sum]
-          exact Finset.sum_comm
+    _ = ∑ i : I, expenditure p (x i) := expenditure_sum p Finset.univ x
     _ = M.totalBudget :=
           Finset.sum_congr rfl fun i _ => (hlns i).expenditure_eq_of_mem_demandSet (heq.2.1 i)
 

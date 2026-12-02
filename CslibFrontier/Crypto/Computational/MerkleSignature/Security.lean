@@ -813,7 +813,7 @@ private theorem plantedHandler_bound (hlen : ∀ k m, (H k m).length = k.length)
     | none => simp
     | some e =>
       have hmem := length_le_encList_of_mem (encPair encBits encBits) (List.mem_of_getElem? hget)
-      simp only [encPair_apply, encBits_apply, List.length_append, length_frame] at hmem
+      simp only [encPair_apply, encBits_apply, List.length_append, length_delimit] at hmem
       simp only [Option.getD_some]
       constructor <;> omega
   have hvks : (keys.map Prod.fst).length ≤ L := by
@@ -838,7 +838,7 @@ private theorem plantedHandler_bound (hlen : ∀ k m, (H k m).length = k.length)
     have hvk := (hkeyLen u).1
     have hp := hpath u
     refine ⟨?_, ?_⟩
-    · simp only [encodeSignature, encPair_apply, encBits_apply, List.length_append, length_frame]
+    · simp only [encodeSignature, encPair_apply, encBits_apply, List.length_append, length_delimit]
       omega
     · enc_len [hdecode, encPair_apply]
   unfold plantedHandler at hres
@@ -852,7 +852,7 @@ private theorem plantedHandler_bound (hlen : ∀ k m, (H k m).length = k.length)
       PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hsig
     obtain ⟨ots, hots, rfl⟩ := hsig
     have hotsLen := hsignLen (_, _) ots hots
-    simp only [encBits_apply, encPair_apply, List.length_append, length_frame, hlen] at hotsLen
+    simp only [encBits_apply, encPair_apply, List.length_append, length_delimit, hlen] at hotsLen
     set u := (IndexedSignatureScheme.requestDecoder.decode w).1
     have hvk := (hkeyLen u).2
     have hpow : cs * (2 * (keys.getD u ([], [])).2.length + 1 + k.length + 1) ^ ds ≤

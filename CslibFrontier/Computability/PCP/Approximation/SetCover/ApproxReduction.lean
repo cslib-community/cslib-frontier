@@ -109,7 +109,7 @@ validity and feasibility and transform any `ρ₂`-approximate solution of `toIn
     (g : α₁ → ℝ → ℝ) : Prop :=
   ∃ (toInst : α₁ → α₂) (liftSol : α₁ → σ₂ → σ₁),
     ComputableInPolyTime toInst encα₁ encα₂ ∧
-    ComputableInPolyTime (fun p : α₁ × σ₂ => liftSol p.1 p.2) (encPair encα₁ encσ₂) encσ₁ ∧
+    ComputableInPolyTime (fun p : α₁ × σ₂ => liftSol p.1 p.2) (encProd encα₁ encσ₂) encσ₁ ∧
     (∀ x, P₁.IsValid x → P₂.IsValid (toInst x)) ∧
     (∀ x y₂, P₁.IsValid x → P₂.Feasible (toInst x) y₂ → P₁.Feasible x (liftSol x y₂)) ∧
     (∀ x ρ₂ y₂, P₁.IsValid x → P₂.Feasible (toInst x) y₂ →
@@ -428,7 +428,7 @@ private theorem gapOpt_mem_PromiseP_of_approx {α : Type} {enc : α ↪ List Boo
     (G : PromiseProblem (α × ℕ))
     (hyes : ∀ x k, (x, k) ∈ G.yes → Valid x ∧ opt x ≤ k)
     (hno : ∀ x k, (x, k) ∈ G.no → Valid x ∧ r * k ≤ opt x ∧ (k : ℝ) < r * k) :
-    G ∈ PromiseP (encPair enc encNat) := by
+    G ∈ PromiseP (encProd enc encNat) := by
   obtain ⟨p, q, hq, hlow, hhigh⟩ := exists_nat_rat_between hρ0 hρ
   refine mem_PromiseP_iff.2 ⟨fun x => decide (q * cost x.1 ≤ p * x.2),
     binary_le' (binary_mul' (const q) (hcost.comp (fst enc encNat)))
@@ -496,7 +496,7 @@ theorem gapWeightedSetCover_mem_PromiseP_of_approx {A : WeightedSetSystem → Li
     binary_sum.comp (mapWithInput hA (computableInPolyTime_weightedSetWeight.comp
       (listGetD_binary (⟨[], 0⟩ : WeightedSet)
         (by fun_prop : ComputableInPolyTime (fun q : WeightedSetSystem × ℕ => q.1.sets)
-          (encPair encWeightedSetSystem encNat) (encList encWeightedSet))
+          (encProd encWeightedSetSystem encNat) (encList encWeightedSet))
         (snd encWeightedSetSystem encNat))))
   exact gapOpt_mem_PromiseP_of_approx (Valid := WeightedSetSystem.Coverable) hρ0 hρ hcost
     (fun W hW => minWeightedSetCover.opt_le W (A W) hW (happrox W hW).1)

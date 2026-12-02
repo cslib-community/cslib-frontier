@@ -70,17 +70,17 @@ def fit (k : ℕ) (word : List Bool) : List Bool :=
 /-- Fitting always produces exactly `k` bits. -/
 @[simp]
 theorem length_fit (k : ℕ) (word : List Bool) : (fit k word).length = k := by
-  simp only [fit, BitString.padWord, List.length_take, List.length_append, length_frame,
+  simp only [fit, BitString.padWord, List.length_take, List.length_append, length_delimit,
     List.length_replicate]
   omega
 
 /-- Words with `2 |word| + 1 ≤ k` are determined by their fitted form. -/
 theorem word_eq_of_fit_eq {k : ℕ} {word word' : List Bool} (hword : 2 * word.length + 1 ≤ k)
     (hword' : 2 * word'.length + 1 ≤ k) (h : fit k word = fit k word') : word = word' := by
-  simp only [fit, BitString.padWord, List.take_append, length_frame,
-    List.take_of_length_le (show (frame word).length ≤ k by rwa [length_frame]),
-    List.take_of_length_le (show (frame word').length ≤ k by rwa [length_frame])] at h
-  exact (frame_append_inj h).1
+  simp only [fit, BitString.padWord, List.take_append, length_delimit,
+    List.take_of_length_le (show (delimit word).length ≤ k by rwa [length_delimit]),
+    List.take_of_length_le (show (delimit word').length ≤ k by rwa [length_delimit])] at h
+  exact (delimit_append_inj h).1
 
 /-! ### The construction -/
 

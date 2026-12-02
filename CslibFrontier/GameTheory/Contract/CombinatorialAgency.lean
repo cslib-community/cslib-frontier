@@ -9,19 +9,17 @@ module
 
 public import CslibFrontier.GameTheory.Strategic.StrongNash
 public import CslibFrontier.Init
-public import Mathlib.Algebra.Order.Archimedean.Real.Basic
+public import Mathlib.Basic.ENNReal.Inv
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Fintype.Fin
 public import Mathlib.Data.Fintype.Pi
-public import Mathlib.Order.ConditionallyCompleteLattice.Basic
 import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import Mathlib.Algebra.BigOperators.Ring.Finset
+import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Order.Bounds.Defs
 import Mathlib.Order.CompleteLattice.Defs
-import Mathlib.Order.ConditionallyCompleteLattice.Indexed
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -48,7 +46,7 @@ and 23.6, pp. 610–611):
 * **First-best welfare, hidden-action utility, Monotonicity Lemma, and POU**
   (Definition 23.6, pp. 605–606; Lemma 23.7, p. 606): `firstBestWelfare`, `agencyPrincipalUtility`,
   `monotonicity_firstBest`, `monotonicity_agency`, and `priceOfUnaccountability`
-  (`POU(t, c) = ⨆ v > 0, SW_ns(v) / U_ag(v)`).
+  (`POU(t, c) = ⨆ v > 0, SW_ns(v) / U_ag(v)` valued in `ℝ≥0∞`).
 * **Anonymous technologies and transition characterization**:
   `countTrue` and general slope monotonicity criteria (`strictly_decreasing_slope_skips`,
   `strictly_increasing_slope_attains_all`) characterizing when optimal team size skips intermediate
@@ -74,6 +72,7 @@ public section
 namespace Cslib.GameTheory.Contract
 
 open Finset
+open scoped ENNReal
 
 section CoreAgency
 
@@ -648,77 +647,74 @@ theorem monotonicity_agency (t : (ι → Bool) → ℝ) (c : ι → ℝ) {v₁ v
     affineSup_maximizer_cost_mono (cost := optPayment t c) hm₁ hm₂ hv₀ hv⟩
 
 /-- **Price of Unaccountability** (`POU(t, c)`, [BabaioffChuangFeldman2007], Definition 23.6,
-pp. 605–606): worst-case ratio `sup_{v > 0} SW_ns(v) / U_ag(v)` measuring welfare loss from hidden
-action under limited liability. -/
+pp. 605–606): worst-case ratio `sup_{v > 0} SW_ns(v) / U_ag(v)` in `ℝ≥0∞` measuring welfare loss
+from hidden action under limited liability. Taking the ratio and supremum in `ℝ≥0∞` represents
+infinite or unbounded welfare ratios faithfully as `⊤` (including noiseless technologies with
+`t(0) = 0` where `SW_ns(v) > 0` while `U_ag(v) = 0`), while `0 / 0 = 0` is benign under `⨆`. -/
 noncomputable def priceOfUnaccountability (t : (ι → Bool) → ℝ)
-    (c : ι → ℝ) : ℝ :=
-  ⨆ v : {v : ℝ // 0 < v}, firstBestWelfare t c v.val / agencyPrincipalUtility t c v.val
+    (c : ι → ℝ) : ℝ≥0∞ :=
+  ⨆ v : {v : ℝ // 0 < v},
+    ENNReal.ofReal (firstBestWelfare t c v.val) / ENNReal.ofReal (agencyPrincipalUtility t c v.val)
 
 theorem priceOfUnaccountability_eq (t : (ι → Bool) → ℝ) (c : ι → ℝ) :
     priceOfUnaccountability t c =
-      ⨆ v : {v : ℝ // 0 < v}, firstBestWelfare t c v.val / agencyPrincipalUtility t c v.val := by
+      ⨆ v : {v : ℝ // 0 < v},
+        ENNReal.ofReal (firstBestWelfare t c v.val) /
+          ENNReal.ofReal (agencyPrincipalUtility t c v.val) := by
   rfl
 
-theorem bddAbove_pou_range (t : (ι → Bool) → ℝ) (c : ι → ℝ)
-    (htpos : ∀ s, 0 < t s) (hc : ∀ i, 0 ≤ c i) :
-    BddAbove (Set.range fun v : {v : ℝ // 0 < v} =>
-      firstBestWelfare t c v.val / agencyPrincipalUtility t c v.val) := by
-  let M : ℝ := Finset.univ.sup' Finset.univ_nonempty t / t (fun _ => false)
-  refine ⟨M, ?_⟩
-  rintro _ ⟨⟨v, hv⟩, rfl⟩
-  have hU_pos : 0 < agencyPrincipalUtility t c v := agencyPrincipalUtility_pos t c htpos hv
-  have hU_ge : t (fun _ => false) * v ≤ agencyPrincipalUtility t c v := by
-    have h0 : principalUtility t c (fun _ => false) v = t (fun _ => false) * v := by
-      simp [principalUtility, optPayment_false]
-    rw [← h0]
-    exact principalUtility_le_agencyPrincipalUtility t c _ v
-  have hSW_le : firstBestWelfare t c v ≤ Finset.univ.sup' Finset.univ_nonempty t * v := by
-    refine Finset.sup'_le Finset.univ_nonempty _ fun a _ => ?_
-    have hcost : 0 ≤ ∑ i, if a i then c i else 0 :=
-      Finset.sum_nonneg fun i _ => by split_ifs <;> [exact hc i; exact le_rfl]
-    have hta : t a ≤ Finset.univ.sup' Finset.univ_nonempty t := Finset.le_sup' t (mem_univ a)
-    simp only [profileWelfare]
-    nlinarith
-  have htf_pos : 0 < t (fun _ => false) * v := mul_pos (htpos _) hv
-  rw [div_le_iff₀ hU_pos]
-  calc
-    firstBestWelfare t c v ≤ Finset.univ.sup' Finset.univ_nonempty t * v := hSW_le
-    _ = M * (t (fun _ => false) * v) := by
-      dsimp [M]
-      field_simp [(htpos _).ne']
-    _ ≤ M * agencyPrincipalUtility t c v := by
-      refine mul_le_mul_of_nonneg_left hU_ge ?_
-      dsimp [M]
-      exact div_nonneg
-        ((htpos (fun _ => false)).le.trans (Finset.le_sup' t (mem_univ _)))
-        (htpos _).le
-
-theorem le_priceOfUnaccountability (t : (ι → Bool) → ℝ) (c : ι → ℝ)
-    (htpos : ∀ s, 0 < t s) (hc : ∀ i, 0 ≤ c i) {v : ℝ} (hv : 0 < v) :
-    firstBestWelfare t c v / agencyPrincipalUtility t c v ≤ priceOfUnaccountability t c :=
-  le_ciSup (bddAbove_pou_range t c htpos hc) ⟨v, hv⟩
+theorem le_priceOfUnaccountability (t : (ι → Bool) → ℝ) (c : ι → ℝ) {v : ℝ} (hv : 0 < v) :
+    ENNReal.ofReal (firstBestWelfare t c v) / ENNReal.ofReal (agencyPrincipalUtility t c v) ≤
+      priceOfUnaccountability t c :=
+  le_iSup (fun v : {v : ℝ // 0 < v} =>
+    ENNReal.ofReal (firstBestWelfare t c v.val) /
+      ENNReal.ofReal (agencyPrincipalUtility t c v.val)) ⟨v, hv⟩
 
 theorem priceOfUnaccountability_le_iff (t : (ι → Bool) → ℝ) (c : ι → ℝ)
-    (htpos : ∀ s, 0 < t s) (hc : ∀ i, 0 ≤ c i) {B : ℝ} :
-    priceOfUnaccountability t c ≤ B ↔
+    (ht0 : 0 ≤ t (fun _ => false)) {B : ℝ} (hB : 0 ≤ B) :
+    priceOfUnaccountability t c ≤ ENNReal.ofReal B ↔
       ∀ v : ℝ, 0 < v → firstBestWelfare t c v ≤ B * agencyPrincipalUtility t c v := by
-  have : Nonempty {v : ℝ // 0 < v} := ⟨⟨1, zero_lt_one⟩⟩
-  rw [priceOfUnaccountability, ciSup_le_iff (bddAbove_pou_range t c htpos hc)]
-  constructor
-  · intro h v hv
-    have hU := agencyPrincipalUtility_pos t c htpos hv
-    exact (div_le_iff₀ hU).mp (h ⟨v, hv⟩)
-  · rintro h ⟨v, hv⟩
-    exact (div_le_iff₀ (agencyPrincipalUtility_pos t c htpos hv)).mpr (h v hv)
+  rw [priceOfUnaccountability, iSup_le_iff, Subtype.forall]
+  refine forall₂_congr fun v hv => ?_
+  have hU : 0 ≤ agencyPrincipalUtility t c v := by
+    have h0 : principalUtility t c (fun _ => false) v = t (fun _ => false) * v := by
+      simp [principalUtility, optPayment_false]
+    calc
+      0 ≤ t (fun _ => false) * v := mul_nonneg ht0 hv.le
+      _ = principalUtility t c (fun _ => false) v := h0.symm
+      _ ≤ agencyPrincipalUtility t c v := principalUtility_le_agencyPrincipalUtility t c _ v
+  rw [ENNReal.div_le_iff_le_mul (Or.inr ENNReal.ofReal_ne_top) (Or.inl ENNReal.ofReal_ne_top),
+    ← ENNReal.ofReal_mul hB, ENNReal.ofReal_le_ofReal_iff (mul_nonneg hB hU)]
 
-theorem one_le_priceOfUnaccountability (t : (ι → Bool) → ℝ) (c : ι → ℝ)
-    (htpos : ∀ s, 0 < t s) (hΔ : ∀ i s, 0 < marginalContrib t i s) (hc : ∀ i, 0 ≤ c i) :
+theorem one_le_priceOfUnaccountability [Nonempty ι] (t : (ι → Bool) → ℝ) (c : ι → ℝ)
+    (ht0 : ∀ s, 0 ≤ t s) (hΔ : ∀ i s, 0 < marginalContrib t i s) (hc : ∀ i, 0 ≤ c i) :
     1 ≤ priceOfUnaccountability t c := by
-  have ht0 : ∀ s, 0 ≤ t s := fun s => (htpos s).le
-  have h1 : 1 ≤ firstBestWelfare t c 1 / agencyPrincipalUtility t c 1 :=
-    (one_le_div (agencyPrincipalUtility_pos t c htpos zero_lt_one)).mpr
-      (agencyPrincipalUtility_le_firstBestWelfare t c ht0 hΔ hc 1)
-  exact h1.trans (le_priceOfUnaccountability t c htpos hc zero_lt_one)
+  obtain ⟨i₀⟩ := ‹Nonempty ι›
+  let allTrue : ι → Bool := fun _ => true
+  have ht_pos : 0 < t allTrue := by
+    have hself : Function.update allTrue i₀ true = allTrue :=
+      Function.update_eq_self_iff.mpr rfl
+    have hm := hΔ i₀ allTrue
+    rw [marginalContrib, hself] at hm
+    linarith [ht0 (Function.update allTrue i₀ false)]
+  have hcost_nn : 0 ≤ ∑ i : ι, c i := Finset.sum_nonneg fun i _ => hc i
+  let v : ℝ := ((∑ i : ι, c i) + 1) / t allTrue
+  have hv : 0 < v := div_pos (by linarith) ht_pos
+  have hSW_pos : 0 < firstBestWelfare t c v := by
+    have hprof : profileWelfare t c allTrue v = 1 := by
+      simp only [profileWelfare, allTrue, ↓reduceIte, v]
+      rw [mul_div_cancel₀ _ ht_pos.ne']
+      ring
+    linarith [profileWelfare_le_firstBestWelfare t c allTrue v]
+  have hle := agencyPrincipalUtility_le_firstBestWelfare t c ht0 hΔ hc v
+  have h1 : 1 ≤ ENNReal.ofReal (firstBestWelfare t c v) /
+      ENNReal.ofReal (agencyPrincipalUtility t c v) := by
+    by_cases hU : ENNReal.ofReal (agencyPrincipalUtility t c v) = 0
+    · rw [hU, ENNReal.div_zero (ENNReal.ofReal_pos.mpr hSW_pos).ne']
+      exact le_top
+    · rw [ENNReal.le_div_iff_mul_le (Or.inl hU) (Or.inl ENNReal.ofReal_ne_top), one_mul]
+      exact ENNReal.ofReal_le_ofReal hle
+  exact h1.trans (le_priceOfUnaccountability t c hv)
 
 end WelfareAndPOU
 
@@ -1180,12 +1176,12 @@ theorem andTech_skips_interior {n : ℕ} (hn : 1 ≤ n) {γ c : ℝ} (hγ₀ : 0
 
 /-- **Price of Unaccountability for the noisy AND technology** ([BabaioffChuangFeldman2007],
 Theorem 23.8, p. 606; Exercise 23.3, p. 610):
-`POU(andTech n γ, c) = (1 / γ - 1) ^ (n - 1) + (1 - γ / (1 - γ))`, attained at
+`POU(andTech n γ, c) = ENNReal.ofReal ((1 / γ - 1) ^ (n - 1) + (1 - γ / (1 - γ)))`, attained at
 `v = andThreshold n γ c`. -/
 theorem andTech_pou_eq {n : ℕ} (hn : 1 ≤ n) {γ c : ℝ} (hγ₀ : 0 < γ) (hγh : γ < 1 / 2)
     (hc : 0 < c) :
     priceOfUnaccountability (andTech n γ) (fun _ => c) =
-      (1 / γ - 1) ^ (n - 1) + (1 - γ / (1 - γ)) := by
+      ENNReal.ofReal ((1 / γ - 1) ^ (n - 1) + (1 - γ / (1 - γ))) := by
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
   rw [Nat.add_sub_cancel]
   set R : ℝ := (1 / γ - 1) ^ m + (1 - γ / (1 - γ)) with hR
@@ -1217,10 +1213,9 @@ theorem andTech_pou_eq {n : ℕ} (hn : 1 ≤ n) {γ c : ℝ} (hγ₀ : 0 < γ) (
     field_simp [h1γ.ne', hγ₀.ne']
     ring
   have hR_ge_one : 1 ≤ R := le_of_mul_le_mul_right (by rw [one_mul, hRA]; linarith) hden
-  have htpos : ∀ s, 0 < andTech (m + 1) γ s := fun s => andTech_pos hγ₀ (by linarith) s
-  have hc_nn : ∀ _ : Fin (m + 1), 0 ≤ c := fun _ => hc.le
   apply le_antisymm
-  · rw [priceOfUnaccountability_le_iff (andTech (m + 1) γ) (fun _ => c) htpos hc_nn]
+  · rw [priceOfUnaccountability_le_iff (andTech (m + 1) γ) (fun _ => c)
+      (andTech_pos hγ₀ (by linarith) _).le (zero_le_one.trans hR_ge_one)]
     intro v hv
     rw [firstBestWelfare_andTech hn hγ₀ hγh hc v, agencyPrincipalUtility_andTech hn hγ₀ hγh hc v]
     rcases le_total v vStar with hvle | hvge
@@ -1242,21 +1237,25 @@ theorem andTech_pou_eq {n : ℕ} (hn : 1 ≤ n) {γ c : ℝ} (hγ₀ : 0 < γ) (
       linarith [mul_le_mul_of_nonneg_left hvge
         (mul_nonneg (sub_nonneg.mpr hR_ge_one) (pow_nonneg h1γ.le (m + 1)))]
   · calc
-      R = ((1 - γ) ^ (m + 1) * vStar - ((m + 1 : ℕ) : ℝ) * c) / (γ ^ (m + 1) * vStar) := by
+      ENNReal.ofReal R =
+          ENNReal.ofReal (((1 - γ) ^ (m + 1) * vStar - ((m + 1 : ℕ) : ℝ) * c) /
+            (γ ^ (m + 1) * vStar)) := by
         rw [← hRA, mul_div_cancel_right₀ _ hden.ne']
-      _ ≤ firstBestWelfare (andTech (m + 1) γ) (fun _ => c) vStar /
-          agencyPrincipalUtility (andTech (m + 1) γ) (fun _ => c) vStar := by
+      _ = ENNReal.ofReal ((1 - γ) ^ (m + 1) * vStar - ((m + 1 : ℕ) : ℝ) * c) /
+          ENNReal.ofReal (γ ^ (m + 1) * vStar) := ENNReal.ofReal_div_of_pos hden
+      _ ≤ ENNReal.ofReal (firstBestWelfare (andTech (m + 1) γ) (fun _ => c) vStar) /
+          ENNReal.ofReal (agencyPrincipalUtility (andTech (m + 1) γ) (fun _ => c) vStar) := by
         rw [firstBestWelfare_andTech hn hγ₀ hγh hc, agencyPrincipalUtility_andTech hn hγ₀ hγh hc,
           ← hvStar_bal, max_self]
-        exact div_le_div_of_nonneg_right (le_max_right _ _) hden.le
+        exact ENNReal.div_le_div_right (ENNReal.ofReal_le_ofReal (le_max_right _ _)) _
       _ ≤ priceOfUnaccountability (andTech (m + 1) γ) (fun _ => c) :=
-        le_priceOfUnaccountability (andTech (m + 1) γ) (fun _ => c) htpos hc_nn hvStar_pos
+        le_priceOfUnaccountability (andTech (m + 1) γ) (fun _ => c) hvStar_pos
 
 /-- `POU(andTech n γ, c)` is unbounded in `n` for any fixed `γ ∈ (0, 1 / 2)` and `c > 0`
 ([BabaioffChuangFeldman2007], Theorem 23.8, p. 606). -/
 theorem andTech_pou_unbounded_in_n {γ c : ℝ} (hγ₀ : 0 < γ) (hγh : γ < 1 / 2) (hc : 0 < c)
     (B : ℝ) :
-    ∃ n ≥ 1, B < priceOfUnaccountability (andTech n γ) (fun _ => c) := by
+    ∃ n ≥ 1, ENNReal.ofReal B < priceOfUnaccountability (andTech n γ) (fun _ => c) := by
   have hδ : 0 < 1 / γ - 2 := by
     have : 2 < 1 / γ := by
       rw [lt_div_iff₀ hγ₀]; linarith
@@ -1284,12 +1283,16 @@ theorem andTech_pou_unbounded_in_n {γ c : ℝ} (hγ₀ : 0 < γ) (hγh : γ < 1
     linarith
   have hsub : (m + 1 - 1 : ℕ) = m := Nat.add_sub_cancel m 1
   rw [hsub]
-  linarith
+  have hpos : 0 < (1 / γ - 1) ^ m + (1 - γ / (1 - γ)) := by
+    have : 0 ≤ (m : ℝ) * (1 / γ - 2) := mul_nonneg (Nat.cast_nonneg m) hδ.le
+    linarith
+  exact (ENNReal.ofReal_lt_ofReal_iff hpos).mpr (by linarith)
 
 /-- `POU(andTech n γ, c)` is unbounded as `γ → 0⁺` for any fixed `n ≥ 2` and `c > 0`
 ([BabaioffChuangFeldman2007], Theorem 23.8, p. 606). -/
 theorem andTech_pou_unbounded_in_gamma {n : ℕ} (hn : 2 ≤ n) {c : ℝ} (hc : 0 < c) (B : ℝ) :
-    ∃ γ, 0 < γ ∧ γ < 1 / 2 ∧ B < priceOfUnaccountability (andTech n γ) (fun _ => c) := by
+    ∃ γ, 0 < γ ∧ γ < 1 / 2 ∧
+      ENNReal.ofReal B < priceOfUnaccountability (andTech n γ) (fun _ => c) := by
   let M : ℝ := max B 0 + 3
   let γ : ℝ := 1 / M
   have hM : 3 ≤ M := by simp [M]
@@ -1313,7 +1316,7 @@ theorem andTech_pou_unbounded_in_gamma {n : ℕ} (hn : 2 ≤ n) {c : ℝ} (hc : 
   have htail : 0 < 1 - γ / (1 - γ) := by
     have : γ / (1 - γ) < 1 := (div_lt_one (by linarith)).mpr (by linarith)
     linarith
-  linarith
+  exact (ENNReal.ofReal_lt_ofReal_iff (by linarith)).mpr (by linarith)
 
 /-! ### OR technology (Theorem 23.9, p. 607; Exercise 23.4, p. 610) -/
 
@@ -1545,9 +1548,9 @@ Theorem 23.9, p. 607): `POU(orTech n γ, c) ≤ 2` uniformly across all `n ≥ 1
 theorem orTech_pou_le_two {n : ℕ} (hn : 1 ≤ n) {γ c : ℝ} (hγ₀ : 0 < γ) (hγh : γ < 1 / 2)
     (hc : 0 < c) :
     priceOfUnaccountability (orTech n γ) (fun _ => c) ≤ 2 := by
-  have htpos : ∀ s, 0 < orTech n γ s := fun s => orTech_pos hn hγ₀ hγh s
-  have hc_nn : ∀ _ : Fin n, 0 ≤ c := fun _ => hc.le
-  rw [priceOfUnaccountability_le_iff (orTech n γ) (fun _ => c) htpos hc_nn]
+  rw [show (2 : ℝ≥0∞) = ENNReal.ofReal 2 by norm_num,
+    priceOfUnaccountability_le_iff (orTech n γ) (fun _ => c)
+      (orTech_pos hn hγ₀ hγh _).le zero_le_two]
   intro v hv
   rw [firstBestWelfare_anon (t := orTech n γ) (f := orProb n γ) (fun _ => rfl),
     agencyPrincipalUtility_anon (t := orTech n γ) (f := orProb n γ) (fun _ => rfl)]

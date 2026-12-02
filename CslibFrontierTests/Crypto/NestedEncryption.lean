@@ -109,10 +109,10 @@ theorem otp_nested_indistinguishable (n : ℕ) {σ : Type} (encσ : σ ↪ List 
         (otpCipher.nestedExperiment (ProbComp.uniform Bool) (fun _ _ => true) n (A sec) true))
       (TwoStage.IsPPT encUnit (encNestedRequest encBool n) (encNestedChallenge encBool encBool n)
         encBool encσ) := by
-  have hencrypt : IsPPTOn (encPair encUnary (encPair encBool encBool)) encBool
+  have hencrypt : IsPPTOn (encProd encUnary (encProd encBool encBool)) encBool
       fun ⟨_, k, m⟩ => otpCipher.encrypt k m :=
     (ComputableInPolyTime.bool_xor.comp
-      (ComputableInPolyTime.snd encUnary (encPair encBool encBool))).isPPTOn
+      (ComputableInPolyTime.snd encUnary (encProd encBool encBool))).isPPTOn
   refine indistinguishable_nestedExperiment_of_oneTimeExperiment
     (fun _ => otpCipher) (fun _ => ProbComp.uniform Bool) (fun _ _ _ => true)
     (isPPTOn_uniform_bool encUnary) hencrypt (ComputableInPolyTime.const true)

@@ -36,7 +36,7 @@ There is no supplied key, saved-state or ciphertext support premise: the game it
 all three. Fixed supported secret width and the depth convention `2 * budget` are inherited
 from the canonical leveled overhead theorem. -/
 theorem exists_modLeveledGame_coin_evaluator {E : Scheme}
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) E.keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encBool) encBits
       (fun (n, pk, bit) => E.encrypt n pk bit))
     {adversary : Encryption.Adversary} (hadversary : adversary.IsPPT)
@@ -53,7 +53,7 @@ theorem exists_modLeveledGame_coin_evaluator {E : Scheme}
       ComputableInPolyTime chooseCoins encUnary encUnary ∧
       ComputableInPolyTime guessCoins encUnary encUnary ∧
       (∀ bit, ComputableInPolyTime (fun (n, tape) => evaluate bit n tape)
-        (encPair encUnary encBits) encBool) ∧
+        (encProd encUnary encBits) encBool) ∧
       PolynomiallyBounded (fun n => modLeveledGameCoinBudget (coins n) (2 * budget n)
         (capacity n) (keyCoins n) (encCoins n) (chooseCoins n) (guessCoins n)) ∧
       ∀ bit n, ProbComp.eval (Encryption.game E.keyGen E.encrypt

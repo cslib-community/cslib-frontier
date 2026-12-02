@@ -87,12 +87,12 @@ variable (I : BoundedSTCONInstance) {B : ℕ}
 
 private theorem input_graph {i : ℕ} (hi : i < I.graph.encode.length) :
     (encBoundedSTCON I)[2 * i + 1]? = I.graph.encode[i]? := by
-  change (frame I.graph.encode ++ I.bound.bits)[2 * i + 1]? = _
-  rw [(getElem?_frame_append _ _ hi).2, List.getElem?_eq_getElem hi]
+  change (delimit I.graph.encode ++ I.bound.bits)[2 * i + 1]? = _
+  rw [(getElem?_delimit_append _ _ hi).2, List.getElem?_eq_getElem hi]
 
 private theorem input_bound (j : ℕ) :
     (encBoundedSTCON I)[2 * I.graph.encode.length + 1 + j]? = I.bound.bits[j]? :=
-  getElem?_frame_append_boundary _ _ _
+  getElem?_delimit_append_boundary _ _ _
 
 private theorem bounded {n s t a p j u v : ℕ}
     (hn : n ≤ B) (hs : s ≤ B) (ht : t ≤ B) (ha : a ≤ B)
@@ -329,7 +329,7 @@ theorem computableInLogSpace_layered :
   let L := (encBoundedSTCON I).length
   let B := (L + 1) ^ 2
   have hlen : L = 2 * I.graph.encode.length + 1 + I.bound.bits.length :=
-    length_frame_append _ _
+    length_delimit_append _ _
   have hnL := I.graph.n_le_length_encode
   have hcap := Nat.min_le_right I.bound I.graph.n
   have hnB : I.graph.n ≤ B := by dsimp [B]; nlinarith

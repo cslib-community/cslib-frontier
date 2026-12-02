@@ -57,12 +57,12 @@ theorem IsOraclePPTOn.foldlM_of_bounded_growth
     {step : Acc → Item → WordOracleComp Operation Acc}
     (hlist : ComputableInPolyTime list input (encList element))
     (hinitial : ComputableInPolyTime initial input output)
-    (hstep : IsOraclePPTOn (encPair output element) output (Function.uncurry step))
+    (hstep : IsOraclePPTOn (encProd output element) output (Function.uncurry step))
     {growth : ℕ} (hgrowth : ∀ acc item, ∀ next ∈ OracleComp.support (step acc item),
       (output next).length ≤ (output acc).length + growth) :
     IsOraclePPTOn input output (fun a => (list a).foldlM step (initial a)) := by
-  have hloopStep : IsOraclePPTOn (encPair (encList element) output)
-      (encPair (encList element) output) (foldStep fallback step) :=
+  have hloopStep : IsOraclePPTOn (encProd (encList element) output)
+      (encProd (encList element) output) (foldStep fallback step) :=
     (hstep.preprocess ((ComputableInPolyTime.snd _ _).prod
       ((ComputableInPolyTime.headD fallback).comp (ComputableInPolyTime.fst _ _)))).pair'
       ((ComputableInPolyTime.tail (encA := element) (encL := encList element)).comp
@@ -72,9 +72,9 @@ theorem IsOraclePPTOn.foldlM_of_bounded_growth
     (growth := growth) fun ⟨items, acc⟩ next hnext => by
       obtain ⟨nextAcc, hnextAcc, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
       have htail : (encList element items.tail).length ≤ (encList element items).length :=
-        ((List.tail_sublist items).flatMap (frame ∘ element)).length_le
+        ((List.tail_sublist items).flatMap (delimit ∘ element)).length_le
       have hacc := hgrowth acc (items.headD fallback) nextAcc hnextAcc
-      simp only [encPair_apply, List.length_append, length_frame]
+      simp only [encProd_apply, List.length_append, length_delimit]
       omega
   simpa only [Function.comp_apply, iterate_foldStep_eq_foldlM] using
     hloop.map (ComputableInPolyTime.snd (encList element) output)
@@ -88,7 +88,7 @@ theorem IsPPTOn.foldlM_of_bounded_growth
     {step : Acc → Item → ProbComp Acc}
     (hlist : ComputableInPolyTime list input (encList element))
     (hinitial : ComputableInPolyTime initial input output)
-    (hstep : IsPPTOn (encPair output element) output (Function.uncurry step))
+    (hstep : IsPPTOn (encProd output element) output (Function.uncurry step))
     {growth : ℕ} (hgrowth : ∀ acc item,
       ∀ next ∈ (ProbComp.eval (step acc item)).support,
       (output next).length ≤ (output acc).length + growth) :

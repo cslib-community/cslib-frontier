@@ -135,15 +135,15 @@ theorem computableInPolyTime_to3CNFAssignment :
         let (state, v) := p
         let (φ, w) := state
         φ.to3CNFAssignment (SAT.assignment φ w) v)
-      (encPair (encPair encCNF encBits) (encSum encNat (encPair encUnary encUnary))) encBool := by
+      (encProd (encProd encCNF encBits) (encSum encNat (encProd encUnary encUnary))) encBool := by
   simp only [to3CNFAssignment_eq_elim]
   refine ComputableInPolyTime.sumElimWithInput (.snd _ _) (by fun_prop [SAT.assignment]) ?_
   have hclause : ComputableInPolyTime
       (fun p : ((CNF ℕ × List Bool) × (ℕ ⊕ (ℕ × ℕ))) × (ℕ × ℕ) =>
         (p.1.1.1.getD p.2.1 []).drop (p.2.2 + 2))
-      (encPair (encPair (encPair encCNF encBits) (encSum encNat (encPair encUnary encUnary)))
-        (encPair encUnary encUnary)) (encList (encPair encNat encBool)) :=
-    (ComputableInPolyTime.dropUnary (encA := encPair encNat encBool)).comp
+      (encProd (encProd (encProd encCNF encBits) (encSum encNat (encProd encUnary encUnary)))
+        (encProd encUnary encUnary)) (encList (encProd encNat encBool)) :=
+    (ComputableInPolyTime.dropUnary (encA := encProd encNat encBool)).comp
       ((ComputableInPolyTime.listGetDWithInput
         (by fun_prop)
         (ComputableInPolyTime.snd _ _).fst' []).prod
@@ -154,9 +154,9 @@ theorem computableInPolyTime_to3CNFAssignment :
 /-- The forward witness map is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_toThreeSATWitness :
-    ComputableInPolyTime toThreeSATWitness (encPair encCNF encBits) encBits := by
+    ComputableInPolyTime toThreeSATWitness (encProd encCNF encBits) encBits := by
   have hvars : ComputableInPolyTime (fun x : CNF ℕ × List Bool => x.1.to3CNF.vars)
-      (encPair encCNF encBits) (encList (encSum encNat (encPair encUnary encUnary))) :=
+      (encProd encCNF encBits) (encList (encSum encNat (encProd encUnary encUnary))) :=
     (CNF.computableInPolyTime_vars _).comp ((CNF.isPolyTime_to3CNF encNat).comp (.fst _ _))
   exact SAT.computableInPolyTime_padCertificate (computableInPolyTime_toThreeSAT.comp (.fst _ _))
     (ComputableInPolyTime.mapToBitsWithInput hvars computableInPolyTime_to3CNFAssignment)
@@ -164,19 +164,19 @@ theorem computableInPolyTime_toThreeSATWitness :
 /-- The backward witness map is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_ofThreeSATWitness :
-    ComputableInPolyTime ofThreeSATWitness (encPair encCNF encBits) encBits := by
+    ComputableInPolyTime ofThreeSATWitness (encProd encCNF encBits) encBits := by
   have hvars : ComputableInPolyTime (fun x : CNF ℕ × List Bool => x.1.vars)
-      (encPair encCNF encBits) (encList encNat) :=
+      (encProd encCNF encBits) (encList encNat) :=
     SAT.computableInPolyTime_vars.comp (.fst _ _)
   have hbody : ComputableInPolyTime
       (fun p : (CNF ℕ × List Bool) × ℕ =>
         SAT.assignment (toThreeSAT p.1.1) p.1.2 (splitVarToNat (.inl p.2)))
-      (encPair (encPair encCNF encBits) encNat) encBool :=
-    let hinput := ComputableInPolyTime.fst (encPair encCNF encBits) encNat
+      (encProd (encProd encCNF encBits) encNat) encBool :=
+    let hinput := ComputableInPolyTime.fst (encProd encCNF encBits) encNat
     SAT.computableInPolyTime_assignment.comp
       (((computableInPolyTime_toThreeSAT.comp hinput.fst').prod hinput.snd').prod
         (computableInPolyTime_splitVarToNat.comp
-          ((ComputableInPolyTime.sumInl _ (encPair encUnary encUnary)).comp (.snd _ _))))
+          ((ComputableInPolyTime.sumInl _ (encProd encUnary encUnary)).comp (.snd _ _))))
   exact SAT.computableInPolyTime_padCertificate (.fst _ _)
     (ComputableInPolyTime.mapToBitsWithInput hvars hbody)
 

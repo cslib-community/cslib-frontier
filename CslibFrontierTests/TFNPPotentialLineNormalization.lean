@@ -294,20 +294,20 @@ private theorem hfamN : ComputableInPolyTime famN encOffsetLineConfig encUnary :
   unfold famN; fun_prop
 
 private theorem hfamS :
-    ComputableInPolyTime famS (encPair encOffsetLineConfig encBits) encBits := by
+    ComputableInPolyTime famS (encProd encOffsetLineConfig encBits) encBits := by
   unfold famS
   exact (bitsReplicate true).comp (hfamN.comp (fst encOffsetLineConfig encBits))
 
 private theorem hfamP :
-    ComputableInPolyTime famP (encPair encOffsetLineConfig encBits) encBits := by
+    ComputableInPolyTime famP (encProd encOffsetLineConfig encBits) encBits := by
   unfold famP
   exact computableInPolyTime_zeroVertex_comp (hfamN.comp (fst encOffsetLineConfig encBits))
 
 private theorem hfamV :
-    ComputableInPolyTime famV (encPair encOffsetLineConfig encBits) encNat := by
+    ComputableInPolyTime famV (encProd encOffsetLineConfig encBits) encNat := by
   unfold famV
   have hoff : ComputableInPolyTime (fun p : OffsetLineConfig × List Bool => p.1.offset)
-      (encPair encOffsetLineConfig encBits) encNat := by fun_prop
+      (encProd encOffsetLineConfig encBits) encNat := by fun_prop
   exact binary_add' hoff (computableInPolyTime_binaryValue_comp (snd encOffsetLineConfig encBits))
 
 private theorem hfamP_len (c : OffsetLineConfig) (u : List Bool) (_ : u.length = famN c) :
@@ -353,9 +353,9 @@ example :
         (V : OffsetLineConfig × List Bool → ℕ),
       ComputableInPolyTime n encOffsetLineConfig encUnary ∧
       ComputableInPolyTime m encOffsetLineConfig encUnary ∧
-      ComputableInPolyTime P (encPair encOffsetLineConfig encBits) encBits ∧
-      ComputableInPolyTime S (encPair encOffsetLineConfig encBits) encBits ∧
-      ComputableInPolyTime V (encPair encOffsetLineConfig encBits) encNat ∧
+      ComputableInPolyTime P (encProd encOffsetLineConfig encBits) encBits ∧
+      ComputableInPolyTime S (encProd encOffsetLineConfig encBits) encBits ∧
+      ComputableInPolyTime V (encProd encOffsetLineConfig encBits) encNat ∧
       PreservesWidth n P ∧ PreservesWidth n S ∧
       (∀ c u, u.length = n c → V (c, u) < 2 ^ m c) ∧
       (∀ c, PromisedPotentialLine n P S V c) ∧
@@ -367,9 +367,9 @@ example :
         (V : OffsetLineConfig × List Bool → ℕ),
       ComputableInPolyTime n encOffsetLineConfig encUnary ∧
       ComputableInPolyTime m encOffsetLineConfig encUnary ∧
-      ComputableInPolyTime P (encPair encOffsetLineConfig encBits) encBits ∧
-      ComputableInPolyTime S (encPair encOffsetLineConfig encBits) encBits ∧
-      ComputableInPolyTime V (encPair encOffsetLineConfig encBits) encNat ∧
+      ComputableInPolyTime P (encProd encOffsetLineConfig encBits) encBits ∧
+      ComputableInPolyTime S (encProd encOffsetLineConfig encBits) encBits ∧
+      ComputableInPolyTime V (encProd encOffsetLineConfig encBits) encNat ∧
       PreservesWidth n P ∧ PreservesWidth n S ∧
       (∀ c u, u.length = n c → V (c, u) < 2 ^ m c) ∧
       (∀ c, PromisedPotentialLine n P S V c) ∧

@@ -77,7 +77,7 @@ noncomputable def tableauWitness (tm : MultiTapeTM k Bool State) (u w : List Boo
   (tableau tm u L T).vars.map fun v => decide (v ∈ trueVars tm u w T)
 
 /-- The forward witness map of the Cook–Levin reduction: the variables listed along the run of
-`tm` on `frame (enc a) ++ w`, evaluated along the occurrences of the tableau and padded. -/
+`tm` on `delimit (enc a) ++ w`, evaluated along the occurrences of the tableau and padded. -/
 noncomputable def forwardWitness (tm : MultiTapeTM k Bool State) (p : Polynomial ℕ) (c d : ℕ)
     (enc : α ↪ List Bool) (x : α × List Bool) : List Bool :=
   let (u, L, T) := parameters p c d enc x.1
@@ -97,10 +97,10 @@ noncomputable def backwardWitness (tm : MultiTapeTM k Bool State) (p : Polynomia
 def RunsVerifier {enc : α ↪ List Bool} (R : NPRelation enc) (tm : MultiTapeTM k Bool State)
     (c d : ℕ) : Prop :=
   ∀ a w, w.length = R.certLength.eval (enc a).length →
-    (tm.runFrom (tm.initCfg (encPair enc encBits (a, w)))
-        (c * ((encPair enc encBits (a, w)).length + 1) ^ d)).state = none ∧
-      (tm.runFrom (tm.initCfg (encPair enc encBits (a, w)))
-        (c * ((encPair enc encBits (a, w)).length + 1) ^ d)).output = [R.verifier (a, w)]
+    (tm.runFrom (tm.initCfg (encProd enc encBits (a, w)))
+        (c * ((encProd enc encBits (a, w)).length + 1) ^ d)).state = none ∧
+      (tm.runFrom (tm.initCfg (encProd enc encBits (a, w)))
+        (c * ((encProd enc encBits (a, w)).length + 1) ^ d)).output = [R.verifier (a, w)]
 
 variable {enc : α ↪ List Bool} {R : NPRelation enc} {tm : MultiTapeTM k Bool State} {c d : ℕ}
 
@@ -109,16 +109,16 @@ omit [Fintype State] [DecidableEq State] in
 time bound of `Cslib.Complexity.CookLevin.parameters`. -/
 private theorem run_parameters (hrun : RunsVerifier R tm c d) {a : α} {w : List Bool}
     (hw : w.length = R.certLength.eval (enc a).length) :
-    (tm.runFrom (tm.initCfg (frame (enc a) ++ w))
+    (tm.runFrom (tm.initCfg (delimit (enc a) ++ w))
         (c * (2 * (enc a).length + 1 + R.certLength.eval (enc a).length + 1) ^ d)).state = none ∧
-      (tm.runFrom (tm.initCfg (frame (enc a) ++ w))
+      (tm.runFrom (tm.initCfg (delimit (enc a) ++ w))
         (c * (2 * (enc a).length + 1 + R.certLength.eval (enc a).length + 1) ^ d)).output =
           [R.verifier (a, w)] := by
-  have hlen : (encPair enc encBits (a, w)).length =
+  have hlen : (encProd enc encBits (a, w)).length =
       2 * (enc a).length + 1 + R.certLength.eval (enc a).length := by
-    rw [length_encPair, encBits_apply, hw]
+    rw [length_encProd, encBits_apply, hw]
   obtain ⟨hhalt, hout⟩ := hrun a w hw
-  rw [hlen, encPair_apply, encBits_apply] at hhalt hout
+  rw [hlen, encProd_apply, encBits_apply] at hhalt hout
   exact ⟨hhalt, hout⟩
 
 /-- **Forward witnesses.** A witness for `a` is sent to a witness of `SAT` for the reduced
@@ -162,23 +162,23 @@ bounds, for a fixed machine. -/
 theorem computableInPolyTime_tableauWitness (tm : MultiTapeTM k Bool State) :
     ComputableInPolyTime
       (fun y : (List Bool × ℕ × ℕ) × List Bool => tableauWitness tm y.1.1 y.2 y.1.2.1 y.1.2.2)
-      (encPair (encPair encBits (encPair encUnary encUnary)) encBits) encBits := by
+      (encProd (encProd encBits (encProd encUnary encUnary)) encBits) encBits := by
   have hvars := (CNF.computableInPolyTime_vars (encVar (k := k) (State := State))).comp
     ((computableInPolyTime_tableau tm).comp
-      (fst (encPair encBits (encPair encUnary encUnary)) encBits))
+      (fst (encProd encBits (encProd encUnary encUnary)) encBits))
   have htrue := (computableInPolyTime_trueVars tm).comp
     ((((fst _ _).comp ((fst _ _).comp (fst _ _))).prod ((snd _ _).comp (fst _ _))).prod
       ((snd _ _).comp ((snd _ _).comp ((fst _ _).comp
-        (fst (encPair (encPair encBits (encPair encUnary encUnary)) encBits)
+        (fst (encProd (encProd encBits (encProd encUnary encUnary)) encBits)
           (encVar (k := k) (State := State)))))))
   exact mapToBitsWithInput hvars (decide_mem htrue (snd _ _))
 
 /-- The forward witness map is polynomial-time, for a fixed machine and fixed bounds. -/
 theorem computableInPolyTime_forwardWitness (tm : MultiTapeTM k Bool State) (p : Polynomial ℕ)
     (c d : ℕ) (enc : α ↪ List Bool) :
-    ComputableInPolyTime (forwardWitness tm p c d enc) (encPair enc encBits) encBits := by
+    ComputableInPolyTime (forwardWitness tm p c d enc) (encProd enc encBits) encBits := by
   have hq : ComputableInPolyTime (fun x : α × List Bool => parameters p c d enc x.1)
-      (encPair enc encBits) (encPair encBits (encPair encUnary encUnary)) :=
+      (encProd enc encBits) (encProd encBits (encProd encUnary encUnary)) :=
     (computableInPolyTime_parameters p c d enc).comp (fst _ _)
   have h := SAT.computableInPolyTime_padCertificate
     ((computableInPolyTime_reduce tm p c d enc).comp (fst _ _))
@@ -188,16 +188,16 @@ theorem computableInPolyTime_forwardWitness (tm : MultiTapeTM k Bool State) (p :
 /-- The backward witness map is polynomial-time, for a fixed machine and fixed bounds. -/
 theorem computableInPolyTime_backwardWitness (tm : MultiTapeTM k Bool State) (p : Polynomial ℕ)
     (c d : ℕ) (enc : α ↪ List Bool) :
-    ComputableInPolyTime (backwardWitness tm p c d enc) (encPair enc encBits) encBits := by
+    ComputableInPolyTime (backwardWitness tm p c d enc) (encProd enc encBits) encBits := by
   have hq : ComputableInPolyTime (fun x : α × List Bool => parameters p c d enc x.1)
-      (encPair enc encBits) (encPair encBits (encPair encUnary encUnary)) :=
+      (encProd enc encBits) (encProd encBits (encProd encUnary encUnary)) :=
     (computableInPolyTime_parameters p c d enc).comp (fst _ _)
   have hL : ComputableInPolyTime (fun x : α × List Bool => p.eval (enc x.1).length)
-      (encPair enc encBits) encUnary := (fst _ _).comp ((snd _ _).comp hq)
+      (encProd enc encBits) encUnary := (fst _ _).comp ((snd _ _).comp hq)
   have hbody : ComputableInPolyTime
       (fun y : (α × List Bool) × ℕ => SAT.assignment (reduce tm p c d enc y.1.1) y.1.2
         (Var.cert (k := k) (State := State) y.2).index)
-      (encPair (encPair enc encBits) encUnary) encBool :=
+      (encProd (encProd enc encBits) encUnary) encBool :=
     SAT.computableInPolyTime_assignment.comp
       ((((computableInPolyTime_reduce tm p c d enc).comp ((fst _ _).comp (fst _ _))).prod
         ((snd _ _).comp (fst _ _))).prod

@@ -885,11 +885,8 @@ private theorem IsRegularMarketClearing.priceScale_props {D : ℝ → ℝ → �
     rwa [(hΛ_spec _ hμ).2] at hB_le
   have hB'_pos : ∀ p, 0 < p → 0 < deriv B p := by
     intro p hp
-    have hd : HasDerivWithinAt B (deriv B p) (Ioi 0) p :=
+    have htan := hB_conc.le_add_mul_of_hasDerivWithinAt hp (mem_Ioi.mpr (by linarith : 0 < p + 1))
       (hB_diff_at p hp).hasDerivAt.hasDerivWithinAt
-    have htan := hB_conc.neg.add_le_of_hasFDerivWithinAt hp (mem_Ioi.mpr (by linarith : 0 < p + 1))
-      hd.neg.hasFDerivWithinAt
-    simp only [Pi.neg_apply, ContinuousLinearMap.toSpanSingleton_apply, smul_eq_mul] at htan
     have hlt : B p < B (p + 1) := hB_mono hp (by linarith : 0 < p + 1) (by linarith)
     linarith
   have hΛ_cont : ContinuousOn Λ (Ioi 0) := hΛ_conv.continuousOn isOpen_Ioi
@@ -1007,80 +1004,34 @@ end FunctionalForm
 
 section NashEquilibrium
 
-private theorem isMaxOn_Ici_deriv_nonpos {φ : ℝ → ℝ} {x d : ℝ} (hx : 0 ≤ x)
-    (hd : HasDerivWithinAt φ d (Ici 0) x) (hmax : ∀ t, 0 ≤ t → φ t ≤ φ x) : d ≤ 0 := by
-  have hd_gt : HasDerivWithinAt φ d (Ioi x) x :=
-    hd.mono fun y (hy : x < y) => mem_Ici.mpr (le_trans hx hy.le)
-  have hlim : Tendsto (slope φ x) (𝓝[>] x) (𝓝 d) := by
-    simpa only [Set.sdiff_singleton_eq_self (notMem_Ioi.mpr le_rfl)] using
-      hasDerivWithinAt_iff_tendsto_slope.mp hd_gt
-  refine le_of_tendsto hlim ?_
-  filter_upwards [self_mem_nhdsWithin] with y (hy : x < y)
-  rw [slope_def_field]
-  exact div_nonpos_of_nonpos_of_nonneg (sub_nonpos.mpr (hmax y (le_trans hx hy.le))) (by linarith)
-
 /-- Every convex differentiable function on `(0, ∞)` has a nondecreasing, continuous derivative
-on `(0, ∞)`. -/
+on `(0, ∞)`: near `x`, `f'` is squeezed between secant slopes through a fixed point `z ≠ x`. -/
 private theorem monotoneOn_and_continuousOn_deriv_of_convexOn_Ioi {f : ℝ → ℝ}
     (hconv : ConvexOn ℝ (Ioi 0) f) (hdiff : DifferentiableOn ℝ f (Ioi 0)) :
     MonotoneOn (deriv f) (Ioi 0) ∧ ContinuousOn (deriv f) (Ioi 0) := by
-  have hhd : ∀ x, 0 < x → HasDerivAt f (deriv f x) x := fun x hx =>
-    ((hdiff x hx).differentiableAt (Ioi_mem_nhds hx)).hasDerivAt
-  have htan : ∀ x y, 0 < x → 0 < y → f x + deriv f x * (y - x) ≤ f y := fun x y hx hy => by
-    have h := hconv.add_le_of_hasFDerivAt hx hy (hhd x hx).hasFDerivAt
-    simp only [ContinuousLinearMap.toSpanSingleton_apply, smul_eq_mul] at h
-    linarith
-  have hmono : MonotoneOn (deriv f) (Ioi 0) := by
-    intro x hx y hy hxy
-    rcases eq_or_lt_of_le hxy with rfl | hlt
-    · exact le_rfl
-    · have h1 := htan x y hx hy
-      have h2 := htan y x hy hx
-      nlinarith
-  refine ⟨hmono, fun x hx => (Metric.continuousAt_iff.mpr fun ε hε => ?_).continuousWithinAt⟩
-  have hx_pos : 0 < x := mem_Ioi.mp hx
+  have hd : ∀ x ∈ Ioi (0 : ℝ), DifferentiableAt ℝ f x := fun x hx =>
+    hdiff.differentiableAt (Ioi_mem_nhds hx)
+  refine ⟨hconv.monotoneOn_deriv hd, fun x (hx : 0 < x) => ContinuousAt.continuousWithinAt ?_⟩
   have hsl : Tendsto (slope f x) (𝓝[≠] x) (𝓝 (deriv f x)) :=
-    hasDerivAt_iff_tendsto_slope.mp (hhd x hx_pos)
-  have hR_ev : ∀ᶠ y in 𝓝[>] x, slope f x y < deriv f x + ε / 2 :=
-    (hsl.mono_left (nhdsGT_le_nhdsNE x)).eventually (Iio_mem_nhds (by linarith))
-  obtain ⟨x₂, hx₂_sl, hx₂_gt⟩ := (hR_ev.and self_mem_nhdsWithin).exists
-  have hL_ev : ∀ᶠ y in 𝓝[<] x, deriv f x - ε / 2 < slope f x y :=
-    (hsl.mono_left (nhdsLT_le_nhdsNE x)).eventually (Ioi_mem_nhds (by linarith))
-  obtain ⟨x₁, ⟨hx₁_sl, hx₁_pos⟩, hx₁_lt⟩ :=
-    ((hL_ev.and (Ioo_mem_nhdsLT hx_pos)).and self_mem_nhdsWithin).exists
-  set uR : ℝ → ℝ := fun t => (f x₂ - f t) / (x₂ - t)
-  set uL : ℝ → ℝ := fun t => (f t - f x₁) / (t - x₁)
-  have huR_cont : ContinuousAt uR x :=
-    (continuousAt_const.sub (hhd x hx_pos).continuousAt).div
-      (continuousAt_const.sub continuousAt_id) (by linarith [mem_Ioi.mp hx₂_gt])
-  have huL_cont : ContinuousAt uL x :=
-    ((hhd x hx_pos).continuousAt.sub continuousAt_const).div
-      (continuousAt_id.sub continuousAt_const) (by linarith [mem_Iio.mp hx₁_lt])
-  have huR_x : uR x < deriv f x + ε / 2 := by
-    simpa only [uR, slope_def_field] using hx₂_sl
-  have huL_x : deriv f x - ε / 2 < uL x := by
-    have : slope f x x₁ = uL x := by rw [slope_comm, slope_def_field]
-    linarith
-  have hnhds : {t : ℝ | x₁ < t ∧ t < x₂ ∧ uR t < deriv f x + ε ∧ deriv f x - ε < uL t} ∈ 𝓝 x :=
-    Filter.Eventually.and (Ioi_mem_nhds hx₁_lt) (Filter.Eventually.and (Iio_mem_nhds hx₂_gt)
-      ((huR_cont.eventually (Iio_mem_nhds (by linarith))).and
-        (huL_cont.eventually (Ioi_mem_nhds (by linarith)))))
-  obtain ⟨δ, hδ_pos, hδ_ball⟩ := Metric.mem_nhds_iff.mp hnhds
-  refine ⟨δ, hδ_pos, fun t ht => ?_⟩
-  obtain ⟨ht_gt, ht_lt, ht_uR, ht_uL⟩ := hδ_ball ht
-  have ht_pos : 0 < t := lt_trans hx₁_pos.1 ht_gt
-  have hle_uR : deriv f t ≤ uR t := by
-    have h := htan t x₂ ht_pos (lt_trans hx_pos hx₂_gt)
-    dsimp only [uR]
-    rw [le_div_iff₀ (by linarith)]
-    linarith
-  have huL_le : uL t ≤ deriv f t := by
-    have h := htan t x₁ ht_pos hx₁_pos.1
-    dsimp only [uL]
-    rw [div_le_iff₀ (by linarith)]
-    linarith
-  rw [Real.dist_eq, abs_lt]
-  exact ⟨by linarith, by linarith⟩
+    hasDerivAt_iff_tendsto_slope.mp (hd x hx).hasDerivAt
+  have hcont : ∀ z, z ≠ x → ContinuousAt (slope f z) x := fun z hz => by
+    rw [slope_fun_def_field]
+    exact ((hd x hx).continuousAt.sub continuousAt_const).div
+      (continuousAt_id.sub continuousAt_const) (sub_ne_zero.2 hz.symm)
+  refine tendsto_order.2 ⟨fun b hb => ?_, fun b hb => ?_⟩
+  · obtain ⟨z, hzb, hz0, hzx⟩ := (((hsl.mono_left (nhdsLT_le_nhdsNE x)).eventually
+      (Ioi_mem_nhds hb)).and (Ioo_mem_nhdsLT hx)).exists
+    rw [slope_comm] at hzb
+    filter_upwards [(hcont z hzx.ne).eventually (Ioi_mem_nhds hzb), Ioi_mem_nhds hzx]
+      with y hy (hzy : z < y)
+    exact hy.trans_le (hconv.slope_le_deriv hz0 (hz0.trans hzy) hzy (hd y (hz0.trans hzy)))
+  · obtain ⟨z, hzb, hxz : x < z⟩ := (((hsl.mono_left (nhdsGT_le_nhdsNE x)).eventually
+      (Iio_mem_nhds hb)).and self_mem_nhdsWithin).exists
+    rw [slope_comm] at hzb
+    filter_upwards [(hcont z hxz.ne').eventually (Iio_mem_nhds hzb), Iio_mem_nhds hxz,
+      Ioi_mem_nhds hx] with y hy (hyz : y < z) (hy0 : 0 < y)
+    rw [slope_comm] at hy
+    exact (hconv.deriv_le_slope hy0 (hy0.trans hyz) hyz (hd y hy0)).trans_lt hy
 
 /-- Transport of `concaveOn_payoff_nonneg` from `Fin R` to any `[Fintype ι] [DecidableEq ι]`. -/
 private theorem IsRegularMarketClearing.concaveOn_payoff_nonneg_fintype
@@ -1156,6 +1107,13 @@ private theorem IsMarketNashEquilibrium.sum_erase_pos {ι : Type*} [Fintype ι] 
   change marketPayoff D G θ' i ≤ marketPayoff D G θ i at hbr
   simp only [marketPayoff_apply, halloc_θ, halloc_θ'] at hbr
   nlinarith
+
+/-- If every user faces positive competing bids, the total bid is positive. -/
+private theorem sum_pos_of_sum_erase_pos {ι : Type*} [Fintype ι] [DecidableEq ι] [Nonempty ι]
+    {θ : ι → ℝ} (hθ : ∀ i, 0 ≤ θ i) (h : ∀ i, 0 < ∑ j ∈ Finset.univ.erase i, θ j) :
+    0 < ∑ j, θ j :=
+  (h (Classical.arbitrary ι)).trans_le
+    (Finset.sum_le_sum_of_subset_of_nonneg (Finset.erase_subset _ _) fun j _ _ => hθ j)
 
 /-- Step 6 KKT characterization of Nash equilibria for `D ∈ 𝒟` ([Johari2007], Eqs. (21.31)–(21.32),
 p. 556). -/
@@ -1245,78 +1203,92 @@ private theorem IsRegularMarketClearing.isMarketNashEquilibrium_iff_kkt
     rw [hW_eq, hs_eq]
     field_simp [hC.ne', hW_pos.ne']
     ring
-  -- For each user `i`, the payoff `φ` of deviating to `t` is maximized at `θ i` when `θ` is a Nash
-  -- equilibrium; its derivative at `θ i` is the KKT slack divided by `μ = (∑ j, θ j) / C > 0`.
+  -- For each user `i` facing positive competing bids, the payoff of deviating to `t` is concave in
+  -- `t` with slope (KKT slack) / `μ` at `θ i`, so `θ i` is a best response iff (21.31)–(21.32).
+  have hbr_iff : ∀ i, (∀ j, 0 ≤ θ j) → 0 < ∑ j ∈ Finset.univ.erase i, θ j →
+      ((∀ t, 0 ≤ t → (∃ j, Function.update θ i t j ≠ 0) →
+          marketPayoff D G (Function.update θ i t) i ≤ marketPayoff D G θ i) ↔
+        (derivWithin (G.utility i) (Ici 0) (G.allocation θ i) * (1 - G.allocation θ i / C) ≤
+          Λ ((∑ j, θ j) / C) * (1 - G.allocation θ i / C) +
+            ((∑ j, θ j) / C) * deriv Λ ((∑ j, θ j) / C) * (G.allocation θ i / C)) ∧
+        (0 < G.allocation θ i →
+          derivWithin (G.utility i) (Ici 0) (G.allocation θ i) * (1 - G.allocation θ i / C) =
+            Λ ((∑ j, θ j) / C) * (1 - G.allocation θ i / C) +
+              ((∑ j, θ j) / C) * deriv Λ ((∑ j, θ j) / C) * (G.allocation θ i / C))) := by
+    intro i hθ0 hs
+    set s := ∑ j ∈ Finset.univ.erase i, θ j
+    obtain ⟨k₀, hk₀_mem, hk₀_nz⟩ := Finset.exists_ne_zero_of_sum_ne_zero hs.ne'
+    have hW_pos : 0 < ∑ j, θ j := by
+      rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i)]; linarith [hθ0 i]
+    have hμ_pos : 0 < (∑ j, θ j) / C := div_pos hW_pos hC
+    have hconc : ConcaveOn ℝ (Ici 0)
+        (fun x => G.utility i (C * x / (x + s)) - (C * x / (x + s)) * Λ ((x + s) / C)) :=
+      (hD.concaveOn_payoff_nonneg_fintype hcard hC (hU i) hθ0
+        ⟨k₀, Finset.ne_of_mem_erase hk₀_mem, hk₀_nz⟩).congr fun x hx => hpay_upd i hθ0 hs x hx
+    have hd := hderiv_upd i s hs (θ i) (hθ0 i)
+    rw [hslope_simp i hθ0 hs] at hd
+    have hiff := hconc.isMaxOn_Ici_iff (hθ0 i) hd
+    have hpos : 0 < θ i ↔ 0 < G.allocation θ i := by
+      rw [KellyGame.allocation, div_pos_iff_of_pos_right hW_pos, mul_pos_iff_of_pos_left hC]
+    rw [div_le_iff₀ hμ_pos, zero_mul, sub_nonpos, hpos] at hiff
+    simp only [div_eq_zero_iff, hμ_pos.ne', or_false, sub_eq_zero] at hiff
+    have h0 := hpay_upd i hθ0 hs (θ i) (hθ0 i)
+    rw [Function.update_eq_self] at h0
+    rw [← hiff, isMaxOn_iff]
+    refine forall₂_congr fun t (ht : 0 ≤ t) => ?_
+    rw [hpay_upd i hθ0 hs t ht, h0, imp_iff_right
+      ⟨k₀, by simp [Function.update_of_ne (Finset.ne_of_mem_erase hk₀_mem), hk₀_nz]⟩]
   constructor
   · intro hne
     have herase : ∀ i, 0 < ∑ j ∈ Finset.univ.erase i, θ j :=
       fun i => hne.sum_erase_pos hD hcard hC i
-    have hkey : ∀ i, ∃ φ : ℝ → ℝ, (∀ t, 0 ≤ t → φ t ≤ φ (θ i)) ∧
-        HasDerivWithinAt φ ((derivWithin (G.utility i) (Ici 0) (G.allocation θ i) *
-            (1 - G.allocation θ i / C) - (Λ ((∑ j, θ j) / C) * (1 - G.allocation θ i / C) +
-            ((∑ j, θ j) / C) * deriv Λ ((∑ j, θ j) / C) * (G.allocation θ i / C))) /
-          ((∑ j, θ j) / C)) (Ici 0) (θ i) ∧ 0 < (∑ j, θ j) / C := by
-      intro i
-      set s := ∑ j ∈ Finset.univ.erase i, θ j
-      obtain ⟨k₀, hk₀_mem, hk₀_nz⟩ := Finset.exists_ne_zero_of_sum_ne_zero (herase i).ne'
-      have hd := hderiv_upd i s (herase i) (θ i) (hne.nonneg i)
-      rw [hslope_simp i hne.nonneg (herase i)] at hd
-      refine ⟨fun x => G.utility i (C * x / (x + s)) - (C * x / (x + s)) * Λ ((x + s) / C),
-        fun t ht0 => ?_, hd, div_pos ?_ hC⟩
-      · have hbr := hne.best_response i t ht0
-          ⟨k₀, by simp [Function.update_of_ne (Finset.ne_of_mem_erase hk₀_mem), hk₀_nz]⟩
-        have h0 := hpay_upd i hne.nonneg (herase i) (θ i) (hne.nonneg i)
-        rw [Function.update_eq_self] at h0
-        rwa [hpay_upd i hne.nonneg (herase i) t ht0, h0] at hbr
-      · rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i)]; linarith [hne.nonneg i, herase i]
-    refine ⟨hne.nonneg, herase, fun i => ?_, fun i hdi => ?_⟩
-    · obtain ⟨φ, hmax, hd, hμ_pos⟩ := hkey i
-      linarith [(div_le_iff₀ hμ_pos).mp (isMaxOn_Ici_deriv_nonpos (hne.nonneg i) hd hmax)]
-    · obtain ⟨φ, hmax, hd, hμ_pos⟩ := hkey i
-      have hθi_pos : 0 < θ i :=
-        (hne.nonneg i).lt_of_ne fun h => by simp [KellyGame.allocation, ← h] at hdi
-      have hzero := IsLocalMax.hasDerivAt_eq_zero
-        (Filter.eventually_of_mem (Ici_mem_nhds hθi_pos) hmax)
-        (hd.hasDerivAt (Ici_mem_nhds hθi_pos))
-      rw [div_eq_zero_iff] at hzero
-      linarith [hzero.resolve_right hμ_pos.ne']
+    have h := fun i => (hbr_iff i hne.nonneg (herase i)).1 (hne.best_response i)
+    exact ⟨hne.nonneg, herase, fun i => (h i).1, fun i => (h i).2⟩
   · rintro ⟨hθ0, herase, hle, heq⟩
     have : Nonempty ι := Fintype.card_pos_iff.mp (by omega)
-    obtain ⟨i₀⟩ := ‹Nonempty ι›
-    have hW_pos : 0 < ∑ j, θ j := by
-      rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i₀)]
-      linarith [hθ0 i₀, herase i₀]
-    obtain ⟨j₀, -, hj₀⟩ := Finset.exists_ne_zero_of_sum_ne_zero hW_pos.ne'
-    refine ⟨hθ0, ⟨j₀, hj₀⟩, fun i t ht0 _ => ?_⟩
-    set s := ∑ j ∈ Finset.univ.erase i, θ j
-    have hs : 0 < s := herase i
-    obtain ⟨k₀, hk₀_mem, hk₀_nz⟩ := Finset.exists_ne_zero_of_sum_ne_zero hs.ne'
-    have hconc := hD.concaveOn_payoff_nonneg_fintype hcard hC (hU i) hθ0
-      ⟨k₀, Finset.ne_of_mem_erase hk₀_mem, hk₀_nz⟩
-    set φ : ℝ → ℝ :=
-      fun x => G.utility i (C * x / (x + s)) - (C * x / (x + s)) * Λ ((x + s) / C)
-    have hconc_φ : ConcaveOn ℝ (Ici 0) φ :=
-      hconc.congr fun x hx => hpay_upd i hθ0 hs x hx
-    have hd := hderiv_upd i s hs (θ i) (hθ0 i)
-    rw [hslope_simp i hθ0 hs] at hd
-    have htan_raw := hconc_φ.neg.add_le_of_hasFDerivWithinAt (hθ0 i) ht0 hd.neg.hasFDerivWithinAt
-    simp only [Pi.neg_apply, ContinuousLinearMap.toSpanSingleton_apply, smul_eq_mul] at htan_raw
-    have hμ_pos : 0 < (∑ j, θ j) / C := div_pos hW_pos hC
-    -- The tangent slope times `t - θ i` is nonpositive: `θ i = 0` uses (21.31) and `θ i > 0`
-    -- uses (21.32).
-    have hterm_nonpos : (derivWithin (G.utility i) (Ici 0) (G.allocation θ i) *
-        (1 - G.allocation θ i / C) - (Λ ((∑ j, θ j) / C) * (1 - G.allocation θ i / C) +
-          ((∑ j, θ j) / C) * deriv Λ ((∑ j, θ j) / C) * (G.allocation θ i / C))) /
-        ((∑ j, θ j) / C) * (t - θ i) ≤ 0 := by
-      rcases eq_or_lt_of_le (hθ0 i) with hi0 | hi_pos
-      · rw [← hi0, sub_zero]
-        exact mul_nonpos_of_nonpos_of_nonneg
-          (div_nonpos_of_nonpos_of_nonneg (sub_nonpos.mpr (hle i)) hμ_pos.le) ht0
-      · rw [heq i (div_pos (mul_pos hC hi_pos) hW_pos), sub_self, zero_div, zero_mul]
-    have h0 := hpay_upd i hθ0 hs (θ i) (hθ0 i)
-    rw [Function.update_eq_self] at h0
-    rw [hpay_upd i hθ0 hs t ht0, h0]
-    linarith
+    obtain ⟨j₀, -, hj₀⟩ :=
+      Finset.exists_ne_zero_of_sum_ne_zero (sum_pos_of_sum_erase_pos hθ0 herase).ne'
+    exact ⟨hθ0, ⟨j₀, hj₀⟩, fun i => (hbr_iff i hθ0 (herase i)).2 ⟨hle i, heq i⟩⟩
+
+/-- `x` solves the one-dimensional complementarity problem of `g` on `[0, C]`: `x ∈ [0, C]`,
+`g x ≤ 0`, and `g x = 0` whenever `x > 0` (the per-user KKT system (21.31)–(21.32)). -/
+private def IsKKTPoint (g : ℝ → ℝ) (C x : ℝ) : Prop :=
+  x ∈ Icc 0 C ∧ g x ≤ 0 ∧ (0 < x → g x = 0)
+
+namespace IsKKTPoint
+
+variable {g : ℝ → ℝ} {C x y : ℝ}
+
+/-- For strictly decreasing `g`, the KKT point lies below every `y` with `g y < 0`. -/
+private theorem le_of_neg (hg : StrictAntiOn g (Icc 0 C)) (hx : IsKKTPoint g C x)
+    (hy : y ∈ Icc 0 C) (hgy : g y < 0) : x ≤ y :=
+  not_lt.1 fun h => by linarith [hg hy hx.1 h, hx.2.2 (hy.1.trans_lt h)]
+
+/-- For strictly decreasing `g`, the KKT point lies strictly below every `y > 0` with `g y < 0`. -/
+private theorem lt_of_neg (hg : StrictAntiOn g (Icc 0 C)) (hx : IsKKTPoint g C x)
+    (hy : y ∈ Icc 0 C) (hy0 : 0 < y) (hgy : g y < 0) : x < y :=
+  not_le.1 fun h => by linarith [hg.antitoneOn hy hx.1 h, hx.2.2 (hy0.trans_le h)]
+
+/-- For strictly decreasing `g`, the KKT point lies strictly above every `y` with `g y > 0`. -/
+private theorem lt_of_pos (hg : StrictAntiOn g (Icc 0 C)) (hx : IsKKTPoint g C x)
+    (hy : y ∈ Icc 0 C) (hgy : 0 < g y) : y < x :=
+  not_le.1 fun h => by linarith [hg.antitoneOn hx.1 hy h, hx.2.1]
+
+private theorem unique (hg : StrictAntiOn g (Icc 0 C)) (hx : IsKKTPoint g C x)
+    (hy : IsKKTPoint g C y) : x = y := by
+  have key : ∀ {a b}, IsKKTPoint g C a → IsKKTPoint g C b → a ≤ b := fun ha hb =>
+    not_lt.1 fun h => by linarith [hg hb.1 ha.1 h, hb.2.1, ha.2.2 (hb.1.1.trans_lt h)]
+  exact le_antisymm (key hx hy) (key hy hx)
+
+/-- A continuous `g` on `[0, C]` with `g C < 0` has a KKT point (intermediate value theorem). -/
+private theorem exists_of_continuousOn (hC : 0 ≤ C) (hcont : ContinuousOn g (Icc 0 C))
+    (hgC : g C < 0) : ∃ x, IsKKTPoint g C x := by
+  by_cases h0 : g 0 ≤ 0
+  · exact ⟨0, ⟨le_rfl, hC⟩, h0, fun h => absurd h (lt_irrefl 0)⟩
+  · obtain ⟨x, hx, hgx⟩ := intermediate_value_Icc' hC hcont ⟨hgC.le, (not_le.1 h0).le⟩
+    exact ⟨x, hx, hgx.le, fun _ => hgx⟩
+
+end IsKKTPoint
 
 /-- **Existence and uniqueness of the price-anticipating Nash equilibrium in `𝒟`** ([Johari2007],
 §21.3, Theorem 21.10, Step 6, p. 556): for every mechanism `D ∈ 𝒟`, user type with
@@ -1335,321 +1307,156 @@ theorem IsRegularMarketClearing.existsUnique_isMarketNashEquilibrium
   set C := G.capacity
   obtain ⟨hΛ'_mono, hΛ'_cont⟩ := monotoneOn_and_continuousOn_deriv_of_convexOn_Ioi hΛ_conv hΛ_diff
   have hΛ_cont : ContinuousOn Λ (Ioi 0) := hΛ_conv.continuousOn isOpen_Ioi
-  set lhs : ι → ℝ → ℝ := fun i x => derivWithin (G.utility i) (Ici 0) x * (1 - x / C)
-  set rhs : ℝ → ℝ → ℝ := fun μ x => Λ μ * (1 - x / C) + μ * deriv Λ μ * (x / C)
-  have hlhs_cont : ∀ i, ContinuousOn (lhs i) (Icc 0 C) := fun i =>
-    ((hU i).continuousOn_derivWithin.mono Icc_subset_Ici_self).mul
-      (continuousOn_const.sub (continuousOn_id.div_const C))
-  have hlhs_anti : ∀ i, StrictAntiOn (lhs i) (Icc 0 C) := by
-    intro i x hx y hy hxy
-    have hux_pos : 0 < derivWithin (G.utility i) (Ici 0) x := (hU i).derivWithin_pos hx.1
-    have huy_le : derivWithin (G.utility i) (Ici 0) y ≤ derivWithin (G.utility i) (Ici 0) x :=
-      (hU i).derivWithin_antitoneOn hx.1 hy.1 hxy.le
-    have h1y_nonneg : 0 ≤ 1 - y / C := sub_nonneg.mpr ((div_le_one hC).mpr hy.2)
-    have h1_lt : 1 - y / C < 1 - x / C := by
-      have : x / C < y / C := div_lt_div_of_pos_right hxy hC
-      linarith
-    calc lhs i y = derivWithin (G.utility i) (Ici 0) y * (1 - y / C) := rfl
-      _ ≤ derivWithin (G.utility i) (Ici 0) x * (1 - y / C) :=
-          mul_le_mul_of_nonneg_right huy_le h1y_nonneg
-      _ < derivWithin (G.utility i) (Ici 0) x * (1 - x / C) :=
-          mul_lt_mul_of_pos_left h1_lt hux_pos
-  have hrhs_mono_x : ∀ μ, 0 < μ → MonotoneOn (rhs μ) (Icc 0 C) := by
-    intro μ hμ x hx y hy hxy
-    have hdiff : rhs μ y - rhs μ x = (μ * deriv Λ μ - Λ μ) * ((y - x) / C) := by
-      dsimp only [rhs]; ring
-    have hel := hΛ_elast μ hμ
-    have hnonneg : 0 ≤ (μ * deriv Λ μ - Λ μ) * ((y - x) / C) :=
-      mul_nonneg (by linarith) (div_nonneg (by linarith) hC.le)
-    linarith
-  have hrhs_strict_μ : ∀ x ∈ Icc (0 : ℝ) C, StrictMonoOn (fun μ => rhs μ x) (Ioi 0) := by
-    intro x hx μ₁ hμ₁ μ₂ hμ₂ hlt
-    have hΛ₁_lt : Λ μ₁ < Λ μ₂ := hΛ_mono hμ₁ hμ₂ hlt
-    have hμd₁_pos : 0 < Λ μ₁ := (hΛ_spec μ₁ hμ₁).2
-    have hd₁_pos : 0 < deriv Λ μ₁ := by nlinarith [hΛ_elast μ₁ hμ₁, mem_Ioi.mp hμ₁]
-    have hd_le : deriv Λ μ₁ ≤ deriv Λ μ₂ := hΛ'_mono hμ₁ hμ₂ hlt.le
-    have hprod_lt : μ₁ * deriv Λ μ₁ < μ₂ * deriv Λ μ₂ :=
-      calc μ₁ * deriv Λ μ₁ < μ₂ * deriv Λ μ₁ := mul_lt_mul_of_pos_right hlt hd₁_pos
-        _ ≤ μ₂ * deriv Λ μ₂ := mul_le_mul_of_nonneg_left hd_le (le_of_lt hμ₂)
-    have hw1 : 0 ≤ 1 - x / C := sub_nonneg.mpr ((div_le_one hC).mpr hx.2)
-    have hw2 : 0 ≤ x / C := div_nonneg hx.1 hC.le
-    rcases eq_or_lt_of_le hw2 with hw2_0 | hw2_pos
-    · have hw1_1 : 1 - x / C = 1 := by linarith
-      dsimp only [rhs]
-      rw [hw1_1, ← hw2_0]
-      linarith
-    · have h1 : Λ μ₁ * (1 - x / C) ≤ Λ μ₂ * (1 - x / C) :=
-        mul_le_mul_of_nonneg_right hΛ₁_lt.le hw1
-      have h2 : μ₁ * deriv Λ μ₁ * (x / C) < μ₂ * deriv Λ μ₂ * (x / C) :=
-        mul_lt_mul_of_pos_right hprod_lt hw2_pos
-      dsimp only [rhs]
-      linarith
-  have hrhs_cont_μ : ∀ x, ContinuousOn (fun μ => rhs μ x) (Ioi 0) := fun x =>
-    (hΛ_cont.mul continuousOn_const).add ((continuousOn_id.mul hΛ'_cont).mul continuousOn_const)
-  set KKT_i : ι → ℝ → ℝ → Prop := fun i μ x =>
-    x ∈ Icc 0 C ∧ lhs i x ≤ rhs μ x ∧ (0 < x → lhs i x = rhs μ x)
-  have hex_sol : ∀ i (μ : ℝ), 0 < μ → ∃! x, KKT_i i μ x := by
-    intro i μ hμ
-    have hnlt : ∀ x₁ x₂, KKT_i i μ x₁ → KKT_i i μ x₂ → ¬ x₁ < x₂ := fun x₁ x₂ h₁ h₂ hlt => by
-      linarith [hlhs_anti i h₁.1 h₂.1 hlt, hrhs_mono_x μ hμ h₁.1 h₂.1 hlt.le, h₁.2.1,
-        h₂.2.2 (lt_of_le_of_lt h₁.1.1 hlt)]
-    have huniq : ∀ x₁ x₂, KKT_i i μ x₁ → KKT_i i μ x₂ → x₁ = x₂ := fun x₁ x₂ h₁ h₂ =>
-      le_antisymm (not_lt.mp (hnlt x₂ x₁ h₂ h₁)) (not_lt.mp (hnlt x₁ x₂ h₁ h₂))
-    rcases le_or_gt (lhs i 0) (Λ μ) with h0_le | h0_gt
-    · refine ⟨0, ⟨⟨le_rfl, hC.le⟩, ?_, fun h => absurd h (lt_irrefl 0)⟩,
-        fun y hy => huniq y 0 hy ⟨⟨le_rfl, hC.le⟩, ?_, fun h => absurd h (lt_irrefl 0)⟩⟩
-      · simpa only [rhs, zero_div, sub_zero, mul_one, mul_zero, add_zero] using h0_le
-      · simpa only [rhs, zero_div, sub_zero, mul_one, mul_zero, add_zero] using h0_le
-    · set g : ℝ → ℝ := fun x => lhs i x - rhs μ x
-      have hg_cont : ContinuousOn g (Icc 0 C) :=
-        (hlhs_cont i).sub
-          ((continuousOn_const.mul (continuousOn_const.sub (continuousOn_id.div_const C))).add
-            (continuousOn_const.mul (continuousOn_id.div_const C)))
-      have hg0 : 0 < g 0 := by
-        dsimp only [g, rhs]
-        rw [zero_div, sub_zero, mul_one, mul_zero, add_zero]
-        linarith
-      have hgC : g C < 0 := by
-        dsimp only [g, lhs, rhs]
-        rw [div_self hC.ne', sub_self, mul_zero, mul_zero, zero_add, mul_one]
-        linarith [(hΛ_spec μ hμ).2, hΛ_elast μ hμ]
-      obtain ⟨xStar, hx_mem, hgx⟩ := intermediate_value_Icc' hC.le hg_cont ⟨hgC.le, hg0.le⟩
-      have hx_pos : 0 < xStar := lt_of_le_of_ne hx_mem.1 fun h0 => by
-        rw [← h0] at hgx; linarith
-      have heq_x : lhs i xStar = rhs μ xStar := sub_eq_zero.mp hgx
-      have hkkt : KKT_i i μ xStar := ⟨hx_mem, heq_x.le, fun _ => heq_x⟩
-      exact ⟨xStar, hkkt, fun y hy => huniq y xStar hy hkkt⟩
-  let sol : ι → ℝ → ℝ := fun i μ => if hμ : 0 < μ then Classical.choose (hex_sol i μ hμ) else 0
-  have hsol_spec : ∀ i {μ : ℝ} (hμ : 0 < μ), KKT_i i μ (sol i μ) := by
-    intro i μ hμ
-    dsimp only [sol]
-    split_ifs
-    exact (Classical.choose_spec (hex_sol i μ hμ)).1
-  have hsol_eq_iff : ∀ i {μ : ℝ} (hμ : 0 < μ) {x : ℝ}, sol i μ = x ↔ KKT_i i μ x := by
-    intro i μ hμ x
-    have hsp := hsol_spec i hμ
-    obtain ⟨_, _, hu⟩ := hex_sol i μ hμ
-    exact ⟨fun h => h ▸ hsp, fun hx => (hu _ hsp).trans (hu _ hx).symm⟩
-  have hsol_lt_C : ∀ i {μ : ℝ} (hμ : 0 < μ), sol i μ < C := by
-    intro i μ hμ
-    have hsp := hsol_spec i hμ
-    refine lt_of_le_of_ne hsp.1.2 fun heqC => ?_
-    have heq := hsp.2.2 (heqC ▸ hC)
-    rw [heqC] at heq
-    dsimp only [lhs, rhs] at heq
-    rw [div_self hC.ne', sub_self, mul_zero, mul_zero, zero_add, mul_one] at heq
-    have hΛμ_pos : 0 < Λ μ := (hΛ_spec μ hμ).2
-    linarith [hΛ_elast μ hμ]
-  have hsol_anti : ∀ i {μ₁ μ₂ : ℝ}, 0 < μ₁ → μ₁ < μ₂ →
+  have hCC : C / C = 1 := div_self hC.ne'
+  -- The KKT slack (21.31)–(21.32) of user `i` at allocation `x` and scaled price `μ = ∑ θ / C`.
+  set gap : ι → ℝ → ℝ → ℝ := fun i μ x => derivWithin (G.utility i) (Ici 0) x * (1 - x / C) -
+    (Λ μ * (1 - x / C) + μ * deriv Λ μ * (x / C))
+  have hgap_anti : ∀ i μ, 0 < μ → StrictAntiOn (gap i μ) (Icc 0 C) := by
+    intro i μ hμ x hx y hy hxy
+    have hw : x / C < y / C := div_lt_div_of_pos_right hxy hC
+    have hw1 : 0 ≤ 1 - y / C := sub_nonneg.2 ((div_le_one hC).2 hy.2)
+    simp only [gap]
+    nlinarith [mul_le_mul_of_nonneg_right ((hU i).derivWithin_antitoneOn hx.1 hy.1 hxy.le) hw1,
+      mul_lt_mul_of_pos_left (sub_lt_sub_left hw 1) ((hU i).derivWithin_pos hx.1),
+      mul_le_mul_of_nonneg_right (hΛ_elast μ hμ) (sub_nonneg.2 hw.le)]
+  have hgap_cont : ∀ i μ, ContinuousOn (gap i μ) (Icc 0 C) := fun i μ =>
+    (((hU i).continuousOn_derivWithin.mono Icc_subset_Ici_self).mul (by fun_prop)).sub
+      (by fun_prop)
+  have hgap_C : ∀ i {μ}, 0 < μ → gap i μ C < 0 := fun i μ hμ => by
+    simp only [gap, hCC, sub_self, mul_zero, mul_one, zero_add, zero_sub, neg_neg_iff_pos]
+    linarith [hΛ_elast μ hμ, (hΛ_spec μ hμ).2]
+  -- Raising `μ` strictly raises `Λ μ` and `μ Λ'(μ)`, hence strictly lowers the slack.
+  have hgap_μ : ∀ i {x}, x ∈ Icc 0 C → ∀ {μ₁ μ₂}, 0 < μ₁ → μ₁ < μ₂ →
+      gap i μ₂ x < gap i μ₁ x := by
+    intro i x hx μ₁ μ₂ hμ₁ hlt
+    have hμ₂ := hμ₁.trans hlt
+    have hΛlt := hΛ_mono hμ₁ hμ₂ hlt
+    have hd₁ : 0 < deriv Λ μ₁ := by nlinarith [hΛ_elast μ₁ hμ₁, (hΛ_spec μ₁ hμ₁).2]
+    have hPlt : μ₁ * deriv Λ μ₁ < μ₂ * deriv Λ μ₂ := by
+      nlinarith [mul_le_mul_of_nonneg_left (hΛ'_mono hμ₁ hμ₂ hlt.le) hμ₂.le]
+    have hw1 : 0 ≤ 1 - x / C := sub_nonneg.2 ((div_le_one hC).2 hx.2)
+    simp only [gap]
+    rcases (div_nonneg hx.1 hC.le).eq_or_lt with h0 | hpos
+    · rw [← h0]; linarith
+    · nlinarith [mul_le_mul_of_nonneg_right hΛlt.le hw1, mul_lt_mul_of_pos_right hPlt hpos]
+  have hgap_cont_μ : ∀ i x, ContinuousOn (fun μ => gap i μ x) (Ioi 0) := fun i x =>
+    continuousOn_const.sub
+      ((hΛ_cont.mul continuousOn_const).add ((continuousOn_id.mul hΛ'_cont).mul continuousOn_const))
+  -- `sol i μ` is user `i`'s unique KKT allocation at scaled price `μ`.
+  choose! sol hsol using fun i μ (hμ : 0 < μ) =>
+    IsKKTPoint.exists_of_continuousOn hC.le (hgap_cont i μ) (hgap_C i hμ)
+  have hsol_anti : ∀ i {μ₁ μ₂}, 0 < μ₁ → μ₁ < μ₂ →
       sol i μ₂ ≤ sol i μ₁ ∧ (0 < sol i μ₁ → sol i μ₂ < sol i μ₁) := by
     intro i μ₁ μ₂ hμ₁ hlt
-    have hμ₂ : 0 < μ₂ := lt_trans hμ₁ hlt
-    have h1 := hsol_spec i hμ₁
-    have h2 := hsol_spec i hμ₂
-    have hle : sol i μ₂ ≤ sol i μ₁ := by
-      by_contra hgt
-      push Not at hgt
-      have hx₂_pos : 0 < sol i μ₂ := lt_of_le_of_lt h1.1.1 hgt
-      have hl_lt := hlhs_anti i h1.1 h2.1 hgt
-      have hr_le := hrhs_mono_x μ₁ hμ₁ h1.1 h2.1 hgt.le
-      have hr_μ := hrhs_strict_μ (sol i μ₂) h2.1 hμ₁ hμ₂ hlt
-      linarith [h1.2.1, h2.2.2 hx₂_pos]
-    refine ⟨hle, fun hpos₁ => lt_of_le_of_ne hle fun heq => ?_⟩
-    have heq₁ := h1.2.2 hpos₁
-    have heq₂ := h2.2.2 (heq.symm ▸ hpos₁)
-    rw [heq] at heq₂
-    have hr_μ : rhs μ₁ (sol i μ₁) < rhs μ₂ (sol i μ₁) :=
-      hrhs_strict_μ (sol i μ₁) h1.1 hμ₁ hμ₂ hlt
-    linarith
+    have h₁ := hsol i μ₁ hμ₁
+    have hlt₁ := hgap_μ i h₁.1 hμ₁ hlt
+    have h₂ := hsol i μ₂ (hμ₁.trans hlt)
+    have hanti := hgap_anti i μ₂ (hμ₁.trans hlt)
+    exact ⟨h₂.le_of_neg hanti h₁.1 (hlt₁.trans_le h₁.2.1),
+      fun hpos => h₂.lt_of_neg hanti h₁.1 hpos (by linarith [h₁.2.2 hpos])⟩
+  -- Continuity of `sol i`: the sign of `gap i μ y` persists near `μ₀`, trapping `sol i μ`.
   have hsol_cont : ∀ i, ContinuousOn (sol i) (Ioi 0) := by
-    intro i μ₀ hμ₀
-    have hμ₀_pos : 0 < μ₀ := mem_Ioi.mp hμ₀
-    refine (Metric.continuousAt_iff.mpr fun ε hε => ?_).continuousWithinAt
-    set x₀ := sol i μ₀
-    have hx₀_sp := hsol_spec i hμ₀_pos
-    -- Upper barrier: near `μ₀`, the KKT point stays below `x_hi = min C (x₀ + ε / 2)`.
-    set x_hi := min C (x₀ + ε / 2)
-    have hx_hi_gt : x₀ < x_hi := lt_min (hsol_lt_C i hμ₀_pos) (by linarith)
-    have hx_hi_mem : x_hi ∈ Icc 0 C := ⟨by linarith [hx₀_sp.1.1], min_le_left _ _⟩
-    have hhi_ev : ∀ᶠ μ in 𝓝 μ₀, sol i μ < x_hi := by
-      have hgap_hi : lhs i x_hi < rhs μ₀ x_hi := by
-        linarith [hlhs_anti i hx₀_sp.1 hx_hi_mem hx_hi_gt, hx₀_sp.2.1,
-          hrhs_mono_x μ₀ hμ₀_pos hx₀_sp.1 hx_hi_mem hx_hi_gt.le]
-      filter_upwards [Ioi_mem_nhds hμ₀_pos, ((hrhs_cont_μ x_hi).continuousAt
-        (Ioi_mem_nhds hμ₀_pos)).preimage_mem_nhds (Ioi_mem_nhds hgap_hi)]
-        with μ (hμ_pos : 0 < μ) (hμ_hi : lhs i x_hi < rhs μ x_hi)
-      have hsp := hsol_spec i hμ_pos
-      by_contra hge
-      push Not at hge
-      linarith [(hlhs_anti i).antitoneOn hx_hi_mem hsp.1 hge,
-        hrhs_mono_x μ hμ_pos hx_hi_mem hsp.1 hge,
-        hsp.2.2 (lt_of_le_of_lt hx₀_sp.1.1 (lt_of_lt_of_le hx_hi_gt hge))]
-    -- Lower barrier: near `μ₀`, the KKT point stays above `x₀ - ε / 2`.
-    have hlo_ev : ∀ᶠ μ in 𝓝 μ₀, x₀ - ε / 2 < sol i μ := by
-      rcases eq_or_lt_of_le hx₀_sp.1.1 with hx₀_0 | hx₀_pos
-      · filter_upwards [Ioi_mem_nhds hμ₀_pos] with μ hμ_pos
-        linarith [(hsol_spec i hμ_pos).1.1]
-      set x_lo := max 0 (x₀ - ε / 2)
-      have hx_lo_lt : x_lo < x₀ := max_lt hx₀_pos (by linarith)
-      have hx_lo_mem : x_lo ∈ Icc 0 C := ⟨le_max_left _ _, by linarith [hx₀_sp.1.2]⟩
-      have hgap_lo : rhs μ₀ x_lo < lhs i x_lo := by
-        linarith [hlhs_anti i hx_lo_mem hx₀_sp.1 hx_lo_lt, hx₀_sp.2.2 hx₀_pos,
-          hrhs_mono_x μ₀ hμ₀_pos hx_lo_mem hx₀_sp.1 hx_lo_lt.le]
-      filter_upwards [Ioi_mem_nhds hμ₀_pos, ((hrhs_cont_μ x_lo).continuousAt
-        (Ioi_mem_nhds hμ₀_pos)).preimage_mem_nhds (Iio_mem_nhds hgap_lo)]
-        with μ (hμ_pos : 0 < μ) (hμ_lo : rhs μ x_lo < lhs i x_lo)
-      have hsp := hsol_spec i hμ_pos
-      by_contra hle
-      push Not at hle
-      have hle' : sol i μ ≤ x_lo := by linarith [le_max_right 0 (x₀ - ε / 2)]
-      linarith [(hlhs_anti i).antitoneOn hsp.1 hx_lo_mem hle',
-        hrhs_mono_x μ hμ_pos hsp.1 hx_lo_mem hle', hsp.2.1]
-    obtain ⟨δ, hδ_pos, hδ_ball⟩ := Metric.mem_nhds_iff.mp (hhi_ev.and hlo_ev)
-    refine ⟨δ, hδ_pos, fun μ hμ_dist => ?_⟩
-    obtain ⟨hμ_hi, hμ_lo⟩ := hδ_ball hμ_dist
-    rw [Real.dist_eq, abs_lt]
-    have : x_hi ≤ x₀ + ε / 2 := min_le_right _ _
-    exact ⟨by linarith, by linarith⟩
-  set M_hi := (∑ i, lhs i 0) + 1
-  have hl0_nonneg : ∀ j, 0 ≤ lhs j 0 := fun j => by
-    dsimp only [lhs]
-    rw [zero_div, sub_zero, mul_one]
-    exact ((hU j).derivWithin_pos le_rfl).le
-  have hM_hi_pos : 0 < M_hi := by
-    have : 0 ≤ ∑ i, lhs i 0 := Finset.sum_nonneg fun i _ => hl0_nonneg i
-    dsimp only [M_hi]; linarith
-  set μ_hi := B M_hi
-  have hμ_hi_pos : 0 < μ_hi := hB_bij.mapsTo hM_hi_pos
-  have hΛ_hi : Λ μ_hi = M_hi := hΛB M_hi hM_hi_pos
-  have hsum_hi : ∑ i, sol i μ_hi = 0 := by
-    refine Finset.sum_eq_zero fun i _ => ?_
-    rw [hsol_eq_iff i hμ_hi_pos]
-    refine ⟨⟨le_rfl, hC.le⟩, ?_, fun h => absurd h (lt_irrefl 0)⟩
-    dsimp only [rhs, M_hi]
-    rw [zero_div, sub_zero, mul_one, mul_zero, add_zero, hΛ_hi]
-    linarith [Finset.single_le_sum (fun j _ => hl0_nonneg j) (Finset.mem_univ i)]
-  set x_mid := C * (3 / 4)
-  have hx_mid_div : x_mid / C = 3 / 4 := mul_div_cancel_left₀ _ hC.ne'
-  have hx_mid_mem : x_mid ∈ Icc 0 C :=
-    ⟨by dsimp only [x_mid]; positivity, by dsimp only [x_mid]; linarith⟩
-  obtain ⟨i_min, -, hi_min_le⟩ := Finset.exists_min_image Finset.univ (fun i => lhs i x_mid)
-    Finset.univ_nonempty
-  set m_lo := lhs i_min x_mid
-  have hm_lo_pos : 0 < m_lo := by
-    dsimp only [m_lo, lhs]
-    rw [hx_mid_div]
-    exact mul_pos ((hU i_min).derivWithin_pos hx_mid_mem.1) (by norm_num)
-  set μ_lo := B (m_lo / 2) / 2
-  have hμ_lo_pos : 0 < μ_lo := half_pos (hB_bij.mapsTo (half_pos hm_lo_pos))
-  have hΛ_2μ_lo : Λ (2 * μ_lo) = m_lo / 2 := by
-    have h2 : 2 * μ_lo = B (m_lo / 2) := by dsimp only [μ_lo]; ring
-    rw [h2, hΛB _ (half_pos hm_lo_pos)]
+    intro i μ₀ (hμ₀ : 0 < μ₀)
+    have h₀ := hsol i μ₀ hμ₀
+    have hev : ∀ y, ∀ U ∈ 𝓝 (gap i μ₀ y), ∀ᶠ μ in 𝓝 μ₀, 0 < μ ∧ gap i μ y ∈ U := fun y U hU =>
+      (eventually_gt_nhds hμ₀).and
+        (((hgap_cont_μ i y).continuousAt (Ioi_mem_nhds hμ₀)).eventually hU)
+    refine ContinuousAt.continuousWithinAt (tendsto_order.2 ⟨fun b hb => ?_, fun b hb => ?_⟩)
+    · rcases lt_or_ge b 0 with hb0 | hb0
+      · filter_upwards [Ioi_mem_nhds hμ₀] with μ hμ using hb0.trans_le (hsol i μ hμ).1.1
+      have hb' : b ∈ Icc 0 C := ⟨hb0, hb.le.trans h₀.1.2⟩
+      have hpos : 0 < gap i μ₀ b := by
+        linarith [hgap_anti i μ₀ hμ₀ hb' h₀.1 hb, h₀.2.2 (hb0.trans_lt hb)]
+      filter_upwards [hev b _ (Ioi_mem_nhds hpos)] with μ ⟨hμ, hgμ⟩
+      exact (hsol i μ hμ).lt_of_pos (hgap_anti i μ hμ) hb' hgμ
+    · rcases lt_or_ge C b with hCb | hbC
+      · filter_upwards [Ioi_mem_nhds hμ₀] with μ hμ using (hsol i μ hμ).1.2.trans_lt hCb
+      have hb' : b ∈ Icc 0 C := ⟨h₀.1.1.trans hb.le, hbC⟩
+      have hneg : gap i μ₀ b < 0 := (hgap_anti i μ₀ hμ₀ h₀.1 hb' hb).trans_le h₀.2.1
+      filter_upwards [hev b _ (Iio_mem_nhds hneg)] with μ ⟨hμ, hgμ⟩
+      exact (hsol i μ hμ).lt_of_neg (hgap_anti i μ hμ) hb' (h₀.1.1.trans_lt hb) hgμ
+  -- At a high price `μ_hi` with `Λ μ_hi > U_i'(0)` for all `i`, nobody buys.
+  set M := ∑ i, derivWithin (G.utility i) (Ici 0) 0 + 1
+  have hM : ∀ i, derivWithin (G.utility i) (Ici 0) 0 < M := fun i => by
+    linarith [Finset.single_le_sum (fun j _ => ((hU j).derivWithin_pos le_rfl).le)
+      (Finset.mem_univ i)]
+  have hM_pos : 0 < M := ((hU (Classical.arbitrary ι)).derivWithin_pos le_rfl).trans (hM _)
+  have hμ_hi : 0 < B M := hB_bij.mapsTo hM_pos
+  have hsum_hi : ∑ i, sol i (B M) < C := by
+    refine (Finset.sum_nonpos fun i _ => (hsol i _ hμ_hi).le_of_neg (hgap_anti i _ hμ_hi)
+      ⟨le_rfl, hC.le⟩ ?_).trans_lt hC
+    simp only [gap, zero_div, sub_zero, mul_one, mul_zero, add_zero, hΛB M hM_pos]
+    linarith [hM i]
+  -- At a low price `μ_lo` with `Λ (2 μ_lo) < U_i'(C / 2)` for all `i`, everyone buys over `C / 2`.
+  obtain ⟨i₁, hi₁⟩ := Finite.exists_min fun i => derivWithin (G.utility i) (Ici 0) (C / 2)
+  set m := derivWithin (G.utility i₁) (Ici 0) (C / 2)
+  have hm : 0 < m := (hU i₁).derivWithin_pos (by positivity)
+  set μ_lo := B (m / 2) / 2
+  have hμ_lo : 0 < μ_lo := half_pos (hB_bij.mapsTo (half_pos hm))
+  have hΛ2 : Λ (2 * μ_lo) = m / 2 := by
+    rw [show 2 * μ_lo = B (m / 2) by ring, hΛB _ (half_pos hm)]
+  have htan : μ_lo * deriv Λ μ_lo ≤ Λ (2 * μ_lo) - Λ μ_lo := by
+    have h := hΛ_conv.deriv_le_slope (y := 2 * μ_lo) hμ_lo (by simpa using hμ_lo) (by linarith)
+      ((hΛ_diff _ hμ_lo).differentiableAt (Ioi_mem_nhds hμ_lo))
+    rwa [slope_def_field, show 2 * μ_lo - μ_lo = μ_lo by ring, le_div_iff₀ hμ_lo,
+      mul_comm] at h
   have hsum_lo : C < ∑ i, sol i μ_lo := by
-    have hdΛ_lo : HasDerivAt Λ (deriv Λ μ_lo) μ_lo :=
-      ((hΛ_diff μ_lo hμ_lo_pos).differentiableAt (Ioi_mem_nhds hμ_lo_pos)).hasDerivAt
-    have htan_lo := hΛ_conv.add_le_of_hasFDerivAt hμ_lo_pos
-      (mem_Ioi.mpr (by positivity : 0 < 2 * μ_lo)) hdΛ_lo.hasFDerivAt
-    simp only [ContinuousLinearMap.toSpanSingleton_apply, smul_eq_mul] at htan_lo
-    rw [show 2 * μ_lo - μ_lo = μ_lo by ring, hΛ_2μ_lo] at htan_lo
-    have hΛ_lo_pos : 0 < Λ μ_lo := (hΛ_spec μ_lo hμ_lo_pos).2
-    have hrhs_lt : rhs μ_lo x_mid < m_lo := by
-      dsimp only [rhs]
-      rw [hx_mid_div]
-      linarith [hΛ_elast μ_lo hμ_lo_pos]
-    have hgt_mid : ∀ i, x_mid < sol i μ_lo := fun i => by
-      have hsp := hsol_spec i hμ_lo_pos
-      by_contra hle
-      push Not at hle
-      linarith [(hlhs_anti i).antitoneOn hsp.1 hx_mid_mem hle, hsp.2.1,
-        hrhs_mono_x μ_lo hμ_lo_pos hsp.1 hx_mid_mem hle, hi_min_le i (Finset.mem_univ i)]
-    have hsum_ge : ∑ _i : ι, x_mid ≤ ∑ i, sol i μ_lo :=
-      Finset.sum_le_sum fun i _ => (hgt_mid i).le
-    rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at hsum_ge
-    have hcard_r : (2 : ℝ) ≤ (Fintype.card ι : ℝ) := by exact_mod_cast hcard
-    dsimp only [x_mid] at hsum_ge
-    nlinarith
-  have hμ_lo_lt_hi : μ_lo < μ_hi := by
-    by_contra hge
-    push Not at hge
-    have hsum_le : ∑ i, sol i μ_lo ≤ ∑ i, sol i μ_hi :=
-      Finset.sum_le_sum fun i _ => by
-        rcases eq_or_lt_of_le hge with heq | hlt
-        · rw [heq]
-        · exact (hsol_anti i hμ_hi_pos hlt).1
-    linarith
-  have hS_cont : ContinuousOn (fun μ => ∑ i, sol i μ) (Icc μ_lo μ_hi) :=
-    continuousOn_finsetSum _ fun i _ =>
-      (hsol_cont i).mono fun μ hμ => lt_of_lt_of_le hμ_lo_pos hμ.1
-  obtain ⟨μStar, hμStar_mem, hsumStar⟩ :=
-    intermediate_value_Icc' hμ_lo_lt_hi.le hS_cont ⟨by linarith, hsum_lo.le⟩
-  have hμStar_pos : 0 < μStar := lt_of_lt_of_le hμ_lo_pos hμStar_mem.1
-  set dStar : ι → ℝ := fun i => sol i μStar
-  set θStar : ι → ℝ := fun i => μStar * dStar i
-  have hθStar0 : ∀ i, 0 ≤ θStar i := fun i =>
-    mul_nonneg hμStar_pos.le (hsol_spec i hμStar_pos).1.1
-  have hsum_θStar : ∑ i, θStar i = μStar * C := by
-    simp only [θStar, ← Finset.mul_sum, dStar, hsumStar]
-  have hμ_θStar : (∑ i, θStar i) / G.capacity = μStar := by
-    rw [hsum_θStar, mul_div_cancel_right₀ _ hC.ne']
-  have hallocStar : G.allocation θStar = dStar := funext fun i => by
-    rw [KellyGame.allocation, hsum_θStar]
-    dsimp only [θStar, C]
-    rw [mul_comm μStar G.capacity, mul_div_mul_left _ _ hC.ne',
-      mul_div_cancel_left₀ _ hμStar_pos.ne']
-  have heraseStar : ∀ i, 0 < ∑ j ∈ Finset.univ.erase i, θStar j := fun i => by
-    have hsum_e : ∑ j ∈ Finset.univ.erase i, dStar j = C - dStar i := by
-      have := Finset.add_sum_erase Finset.univ dStar (Finset.mem_univ i)
-      linarith [hsumStar]
-    have hwe : ∑ j ∈ Finset.univ.erase i, θStar j = μStar * (C - dStar i) := by
-      simp only [θStar, ← Finset.mul_sum, hsum_e]
-    rw [hwe]
-    exact mul_pos hμStar_pos (sub_pos.mpr (hsol_lt_C i hμStar_pos))
-  have hneStar : IsMarketNashEquilibrium D G θStar :=
-    (hD.isMarketNashEquilibrium_iff_kkt hcard hC hU).mpr ⟨hθStar0, heraseStar,
-      fun i => by simpa only [hallocStar, hμ_θStar, lhs, rhs, dStar, C, Λ] using
-        (hsol_spec i hμStar_pos).2.1,
-      fun i => by simpa only [hallocStar, hμ_θStar, lhs, rhs, dStar, C, Λ] using
-        (hsol_spec i hμStar_pos).2.2⟩
-  refine ⟨θStar, hneStar, fun θ hne => ?_⟩
-  obtain ⟨hθ0, herase, hle, heq⟩ := (hD.isMarketNashEquilibrium_iff_kkt hcard hC hU).mp hne
+    have hhalf : C / 2 / C = 1 / 2 := by field_simp
+    have hgt : ∀ i, C / 2 < sol i μ_lo := fun i =>
+      (hsol i _ hμ_lo).lt_of_pos (hgap_anti i _ hμ_lo) ⟨by positivity, by linarith⟩ (by
+        simp only [gap, hhalf]
+        linarith [hi₁ i, (hΛ_spec μ_lo hμ_lo).2])
+    have hcard' : (2 : ℝ) ≤ Fintype.card ι := by exact_mod_cast hcard
+    calc C ≤ Fintype.card ι * (C / 2) := by nlinarith
+      _ = ∑ _i : ι, C / 2 := by simp
+      _ < ∑ i, sol i μ_lo := Finset.sum_lt_sum_of_nonempty Finset.univ_nonempty fun i _ => hgt i
+  -- Intermediate value theorem for the aggregate demand `∑ i, sol i μ` in `μ`.
+  have hsub : uIcc μ_lo (B M) ⊆ Ioi 0 := fun μ hμ => (lt_min hμ_lo hμ_hi).trans_le hμ.1
+  obtain ⟨μs, hμs_mem, hμs : ∑ i, sol i μs = C⟩ := intermediate_value_uIcc
+    (continuousOn_finsetSum _ fun i _ => (hsol_cont i).mono hsub)
+    (Set.mem_uIcc.2 (Or.inr ⟨hsum_hi.le, hsum_lo.le⟩) : C ∈ uIcc _ _)
+  have hμs_pos : 0 < μs := hsub hμs_mem
+  set θs : ι → ℝ := fun i => μs * sol i μs
+  have hμ_θs : (∑ i, θs i) / C = μs := by
+    simp only [θs, ← Finset.mul_sum, hμs, mul_div_cancel_right₀ _ hC.ne']
+  have halloc : ∀ i, G.allocation θs i = sol i μs := fun i => by
+    rw [G.allocation_eq_div_price hC.ne', KellyGame.price, hμ_θs]
+    exact mul_div_cancel_left₀ _ hμs_pos.ne'
+  have hkkt := fun θ => hD.isMarketNashEquilibrium_iff_kkt hcard hC hU (θ := θ)
+  refine ⟨θs, (hkkt θs).2 ⟨fun i => mul_nonneg hμs_pos.le (hsol i μs hμs_pos).1.1, fun i => ?_,
+    fun i => ?_, fun i _ => ?_⟩, fun θ hθ => ?_⟩
+  · rw [← Finset.mul_sum, Finset.sum_erase_eq_sub (Finset.mem_univ i), hμs]
+    exact mul_pos hμs_pos (sub_pos.2 ((hsol i μs hμs_pos).lt_of_neg (hgap_anti i _ hμs_pos)
+      ⟨hC.le, le_rfl⟩ hC (hgap_C i hμs_pos)))
+  · rw [halloc, hμ_θs]; exact sub_nonpos.1 (hsol i μs hμs_pos).2.1
+  · rw [halloc, hμ_θs]; exact sub_eq_zero.1 ((hsol i μs hμs_pos).2.2 (halloc i ▸ ‹_›))
+  -- Uniqueness: any equilibrium allocates `sol i μ` at its own `μ`, and `μ = μs`.
+  obtain ⟨hθ0, herase, hle, heq⟩ := (hkkt θ).1 hθ
+  have hW := sum_pos_of_sum_erase_pos hθ0 herase
   set μ := (∑ j, θ j) / C
-  have hW_pos : 0 < ∑ j, θ j := by
-    obtain ⟨i₀⟩ := ‹Nonempty ι›
-    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i₀)]
-    linarith [hθ0 i₀, herase i₀]
-  have hμ_pos : 0 < μ := div_pos hW_pos hC
-  have hd_eq_sol : ∀ i, G.allocation θ i = sol i μ := fun i => by
-    symm
-    rw [hsol_eq_iff i hμ_pos]
-    have hfeas := G.isFeasibleAllocation_allocation hC.le hθ0
-    exact ⟨⟨hfeas.1 i, G.isFeasibleAllocation_le_capacity hfeas i⟩, hle i, heq i⟩
-  have hsum_sol_μ : ∑ i, sol i μ = C := by
-    rw [← Finset.sum_congr rfl fun i _ => hd_eq_sol i]
-    exact G.sum_allocation_eq_capacity hW_pos.ne'
-  have hμ_eq : μ = μStar := by
-    by_contra hne_μ
-    have hex_pos : ∀ m, 0 < m → ∑ i, sol i m = C → ∃ i₀, 0 < sol i₀ m := fun m hm hsm => by
-      by_contra hall
-      push Not at hall
-      have h0 : ∑ i, sol i m ≤ 0 := Finset.sum_nonpos fun i _ => hall i
-      linarith
-    rcases lt_or_gt_of_ne hne_μ with hlt | hgt
-    · obtain ⟨i₀, hi₀⟩ := hex_pos μ hμ_pos hsum_sol_μ
-      have hsum_lt : ∑ i, sol i μStar < ∑ i, sol i μ :=
-        Finset.sum_lt_sum (fun i _ => (hsol_anti i hμ_pos hlt).1)
-          ⟨i₀, Finset.mem_univ i₀, (hsol_anti i₀ hμ_pos hlt).2 hi₀⟩
-      linarith
-    · obtain ⟨i₀, hi₀⟩ := hex_pos μStar hμStar_pos hsumStar
-      have hsum_lt : ∑ i, sol i μ < ∑ i, sol i μStar :=
-        Finset.sum_lt_sum (fun i _ => (hsol_anti i hμStar_pos hgt).1)
-          ⟨i₀, Finset.mem_univ i₀, (hsol_anti i₀ hμStar_pos hgt).2 hi₀⟩
-      linarith
+  have hμ : 0 < μ := div_pos hW hC
+  have hd : ∀ i, G.allocation θ i = sol i μ := fun i =>
+    IsKKTPoint.unique (hgap_anti i μ hμ) ⟨⟨G.allocation_nonneg hC.le hθ0 i,
+      G.allocation_le_capacity hC.le hθ0 i⟩, sub_nonpos.2 (hle i), fun h => sub_eq_zero.2 (heq i h)⟩
+      (hsol i μ hμ)
+  have hsum : ∑ i, sol i μ = C := by
+    simp only [← hd]; exact G.sum_allocation_eq_capacity hW.ne'
+  -- `μ ↦ ∑ i, sol i μ` is strictly decreasing wherever it equals `C > 0`.
+  have hdec : ∀ {μ₁ μ₂}, 0 < μ₁ → μ₁ < μ₂ → ∑ i, sol i μ₁ = C → ∑ i, sol i μ₂ < C := by
+    intro μ₁ μ₂ hμ₁ hlt hs
+    obtain ⟨i₀, -, hi₀⟩ := Finset.exists_lt_of_sum_lt (s := Finset.univ) (f := fun _ => (0 : ℝ))
+      (g := fun i => sol i μ₁) (by simpa [hs] using hC)
+    exact hs ▸ Finset.sum_lt_sum (fun i _ => (hsol_anti i hμ₁ hlt).1)
+      ⟨i₀, Finset.mem_univ _, (hsol_anti i₀ hμ₁ hlt).2 hi₀⟩
+  have hμ_eq : μ = μs := by
+    rcases lt_trichotomy μ μs with h | h | h
+    · linarith [hdec hμ h hsum]
+    · exact h
+    · linarith [hdec hμs_pos h hμs]
   funext i
-  have halloc_i := G.allocation_eq_div_price (w := θ) hC.ne' i
-  have hprice_eq : G.price θ = μStar := by simp only [KellyGame.price, ← hμ_eq, μ, C]
-  rw [hprice_eq, hd_eq_sol i, hμ_eq] at halloc_i
-  calc θ i = μStar * (θ i / μStar) := (mul_div_cancel₀ (θ i) hμStar_pos.ne').symm
-    _ = μStar * dStar i := by rw [← halloc_i]
+  have h : G.allocation θ i = θ i / μ := G.allocation_eq_div_price hC.ne' i
+  rw [hd i, hμ_eq] at h
+  simp only [θs, h, mul_div_cancel₀ _ hμs_pos.ne']
 
 end NashEquilibrium
 
@@ -2497,10 +2304,7 @@ theorem isMarketNashEquilibrium_powerElasticity_iff_kkt
           (y / G.capacity) =
       ((∑ j, θ j) / G.capacity) ^ c * (1 + (c - 1) * (y / G.capacity)) := by
     intro hθ0 her y
-    obtain ⟨i₀⟩ := ‹Nonempty ι›
-    have hW_pos : 0 < ∑ j, θ j := by
-      rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i₀)]
-      linarith [hθ0 i₀, her i₀]
+    have hW_pos := sum_pos_of_sum_erase_pos hθ0 her
     set μ := (∑ j, θ j) / G.capacity
     have hμ_pos : 0 < μ := div_pos hW_pos hC
     rw [invPriceScale_powerElasticity hc hμ_pos, deriv_invPriceScale_powerElasticity hc hμ_pos]

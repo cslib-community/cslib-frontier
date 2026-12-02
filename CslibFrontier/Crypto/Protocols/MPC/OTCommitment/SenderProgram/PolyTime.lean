@@ -72,18 +72,18 @@ Only the combined round's final state needs additive growth on supported choices
 theorem senderViewProgram_isPPT (stateEncoding : State ↪ List Bool)
     (choose : ℕ → State → ProbComp ((Fin 4 → Bool) × State))
     (receive : State → Unit → State)
-    (hchoose : IsPPTOn (encPair encUnary stateEncoding)
-      (encPair (encFinEnum (Fin 4 → Bool)) stateEncoding) (fun p => choose p.1 p.2))
+    (hchoose : IsPPTOn (encProd encUnary stateEncoding)
+      (encProd (encFinEnum (Fin 4 → Bool)) stateEncoding) (fun p => choose p.1 p.2))
     (hreceive : ComputableInPolyTime (fun st => receive st ()) stateEncoding stateEncoding)
     (growth : ℕ)
     (hgrowth : ∀ k st t middle, (t, middle) ∈ (ProbComp.eval (choose k st)).support →
       (stateEncoding (receive middle ())).length ≤ (stateEncoding st).length + growth) :
-    IsPPTOn (encPair encUnary stateEncoding)
-      (encPair (encList (encFinEnum (Fin 4 → Bool))) stateEncoding)
+    IsPPTOn (encProd encUnary stateEncoding)
+      (encProd (encList (encFinEnum (Fin 4 → Bool))) stateEncoding)
       (fun p => senderViewProgram choose receive p.1 p.2) := by
   let tableEncoding := encFinEnum (Fin 4 → Bool)
-  let accEncoding := encPair encUnary (encPair stateEncoding (encList tableEncoding))
-  have hstep : IsPPTOn (encPair accEncoding (encFinite Unit)) accEncoding
+  let accEncoding := encProd encUnary (encProd stateEncoding (encList tableEncoding))
+  have hstep : IsPPTOn (encProd accEncoding (encFinite Unit)) accEncoding
       (Function.uncurry (senderLoopStep choose receive)) := by
     unfold senderLoopStep Function.uncurry
     dsimp only [accEncoding, tableEncoding]
@@ -100,14 +100,14 @@ theorem senderViewProgram_isPPT (stateEncoding : State ↪ List Bool)
     norm_num [Nat.card_eq_fintype_card, Fintype.card_fun, Fintype.card_bool,
       Fintype.card_fin] at htable
     enc_len [accEncoding, tableEncoding]
-  have hloop : IsPPTOn (encPair encUnary stateEncoding) accEncoding
+  have hloop : IsPPTOn (encProd encUnary stateEncoding) accEncoding
       (fun p : ℕ × State => (List.replicate p.1 ()).foldlM
         (senderLoopStep choose receive) (p.1, p.2, [])) :=
     IsPPTOn.foldlM_of_bounded_growth () (by fun_prop) (by fun_prop) hstep hbound
   have hresult := hloop.map
     (show ComputableInPolyTime
       (fun p : ℕ × State × List (Fin 4 → Bool) => (p.2.2.reverse, p.2.1))
-      accEncoding (encPair (encList tableEncoding) stateEncoding) by
+      accEncoding (encProd (encList tableEncoding) stateEncoding) by
         dsimp only [accEncoding, tableEncoding]
         fun_prop)
   simpa [senderLoop_eq, Function.comp_def] using hresult
@@ -115,17 +115,17 @@ theorem senderViewProgram_isPPT (stateEncoding : State ↪ List Bool)
 /-- Selected OT answers from explicitly encoded fixed-size tables and raw choice bits. -/
 theorem selectedBits_polyTime :
     ComputableInPolyTime (fun p : List (Fin 4 → Bool) × List Bool => selectedBits p.1 p.2)
-      (encPair (encList (encFinEnum (Fin 4 → Bool))) encBits) encBits := by
+      (encProd (encList (encFinEnum (Fin 4 → Bool))) encBits) encBits := by
   let encTable := encFinEnum (Fin 4 → Bool)
-  let encInput := encPair (encList encTable) encBits
+  let encInput := encProd (encList encTable) encBits
   have hzip := (ComputableInPolyTime.zip encTable encBool).comp
     ((ComputableInPolyTime.fst (encList encTable) encBits).prod
       ((bits_encList_polyTime encBool).1.comp
         (ComputableInPolyTime.snd (encList encTable) encBits)))
   have hlookup : ComputableInPolyTime
       (fun p : (Fin 4 → Bool) × Bool => p.1 (boolPairToFin4 (false, p.2)))
-      (encPair encTable encBool) encBool := .of_finite _
-  exact hzip.mapToBitsWithInput (hlookup.comp (.snd encInput (encPair encTable encBool)))
+      (encProd encTable encBool) encBool := .of_finite _
+  exact hzip.mapToBitsWithInput (hlookup.comp (.snd encInput (encProd encTable encBool)))
 
 /-- The complete simulator is uniformly strict PPT. The one-time finish callback can grow its
 output polynomially; the extra additive premise applies only to repeated rounds. -/
@@ -134,18 +134,18 @@ theorem senderClosedProgram_isPPT {Output : Type}
     (choose : ℕ → State → ProbComp ((Fin 4 → Bool) × State))
     (receive : State → Unit → State)
     (finish : ℕ → State → ProbComp (Option (Bool × List (Bool × Bool)) × Output))
-    (hchoose : IsPPTOn (encPair encUnary stateEncoding)
-      (encPair (encFinEnum (Fin 4 → Bool)) stateEncoding) (fun p => choose p.1 p.2))
+    (hchoose : IsPPTOn (encProd encUnary stateEncoding)
+      (encProd (encFinEnum (Fin 4 → Bool)) stateEncoding) (fun p => choose p.1 p.2))
     (hreceive : ComputableInPolyTime (fun st => receive st ()) stateEncoding stateEncoding)
-    (hfinish : IsPPTOn (encPair encUnary stateEncoding)
-      (encPair (encOption (encPair encBool encOpeningPairs)) outputEncoding)
+    (hfinish : IsPPTOn (encProd encUnary stateEncoding)
+      (encProd (encOption (encProd encBool encOpeningPairs)) outputEncoding)
       (fun p => finish p.1 p.2))
     (growth : ℕ)
     (hgrowth : ∀ k st t middle, (t, middle) ∈ (ProbComp.eval (choose k st)).support →
       (stateEncoding (receive middle ())).length ≤ (stateEncoding st).length + growth) :
-    IsPPTOn (encPair encUnary stateEncoding)
-      (encPair (encFinite Phased.Observation)
-        (encPair (encFinite Phased.Observation) (encPair stateEncoding outputEncoding)))
+    IsPPTOn (encProd encUnary stateEncoding)
+      (encProd (encFinite Phased.Observation)
+        (encProd (encFinite Phased.Observation) (encProd stateEncoding outputEncoding)))
       (fun p => senderClosedProgram choose receive p.1 p.2 finish) := by
   have hview := senderViewProgram_isPPT stateEncoding choose receive hchoose hreceive growth hgrowth
   have hextract : ComputableInPolyTime
@@ -159,7 +159,7 @@ theorem senderClosedProgram_isPPT {Output : Type}
   have hobserve : ComputableInPolyTime
       (fun p : Option Bool × Bool =>
         if p.1 == some p.2 then Phased.Observation.opened p.2 else .aborted)
-      (encPair (encOption encBool) encBool) (encFinite Phased.Observation) := .of_finite _
+      (encProd (encOption encBool) encBool) (encFinite Phased.Observation) := .of_finite _
   simp only [senderClosedProgram_eq]
   apply hview.bind_with
   apply IsPPTOn.bind_with (left := encBits)
@@ -170,11 +170,11 @@ theorem senderClosedProgram_isPPT {Output : Type}
         (p.1.1.1, p.1.2.2)) (by fun_prop)
   apply ComputableInPolyTime.isPPTOn
   let encTables := encList (encFinEnum (Fin 4 → Bool))
-  let encSubmission := encOption (encPair encBool encOpeningPairs)
-  let encContext := encPair
-    (encPair (encPair encUnary stateEncoding) (encPair encTables stateEncoding)) encBits
-  have hcontext := ComputableInPolyTime.fst encContext (encPair encSubmission outputEncoding)
-  have hresult := ComputableInPolyTime.snd encContext (encPair encSubmission outputEncoding)
+  let encSubmission := encOption (encProd encBool encOpeningPairs)
+  let encContext := encProd
+    (encProd (encProd encUnary stateEncoding) (encProd encTables stateEncoding)) encBits
+  have hcontext := ComputableInPolyTime.fst encContext (encProd encSubmission outputEncoding)
+  have hresult := ComputableInPolyTime.snd encContext (encProd encSubmission outputEncoding)
   have hchoices := hcontext.snd'
   have htables := hcontext.fst'.snd'.fst'
   have hstate := hcontext.fst'.snd'.snd'
