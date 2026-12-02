@@ -30,10 +30,9 @@ These kernel-checked tests (using no `native_decide`) exercise:
    rejected rank mismatch).
 3. Non-vacuity witnesses instantiating:
    * `makeSet_then_disjointSetSeq_tarjan_two_param` (pointer-machine two-parameter bound);
-   * `disjointSetSeq_linear_of_dense` (pointer-machine linear dense corollary);
-   * `disjointSet_worstCase_bound` (per-operation logarithmic bound);
    * `makeSet_then_disjointSetSeq_wordRAM_tarjan_two_param` (compiled standard word-RAM end-to-end
-     theorem with an explicit `8`-bit word-fit witness and external sentinel record).
+     theorem with an explicit `8`-bit word-fit witness, external sentinel record, and final
+     word-RAM register preservation via `Repr`).
 -/
 
 -- This regression module intentionally exports no declarations.
@@ -41,7 +40,7 @@ set_option linter.privateModule false
 
 open Cslib.PointerMachine Cslib.DataStructure Cslib.DataStructure.DisjointSet
 open Cslib.DataStructure.DisjointSet.PointerMachine
-open Cslib.PointerMachine.WordRAM (Repr Fits encodeState repr_encodeState nodeAddr regCount)
+open Cslib.PointerMachine.WordRAM (Repr Fits encodeState repr_encodeState nodeAddr regCount dataReg)
 open Cslib.PointerMachine.WordRAM.Natural (model scalars)
 
 /-- Layout with `extra = 1` payload field and `regs = 1` client scalar register. -/
@@ -229,45 +228,6 @@ example :
   exact ⟨s₁, s₂, opTime, hmk, hseq, by simp [sampleOps] at htime; omega,
     hprior 0 (by decide), hdata 0⟩
 
--- Pointer-machine linear dense corollary witness (`4 * log₂ 4 = 8 ≤ 8` ops).
-private def denseOps : List (PMOp 4) :=
-  sampleOps ++ [.same 1 2, .same 0 3]
-
-private theorem mk4_rep :
-    RepresentsForest mk4.1.heap (fun i : Fin 4 => 1 + i.val) (UnionFind.init 4).uf := by
-  refine ⟨rfl, fun i j h => Fin.ext (by omega), fun i => ?_⟩
-  fin_cases i
-  · exact ⟨(mk4.1.heap[1]?).get (by decide +kernel), (Option.some_get _).symm,
-      by decide +kernel, by decide +kernel⟩
-  · exact ⟨(mk4.1.heap[2]?).get (by decide +kernel), (Option.some_get _).symm,
-      by decide +kernel, by decide +kernel⟩
-  · exact ⟨(mk4.1.heap[3]?).get (by decide +kernel), (Option.some_get _).symm,
-      by decide +kernel, by decide +kernel⟩
-  · exact ⟨(mk4.1.heap[4]?).get (by decide +kernel), (Option.some_get _).symm,
-      by decide +kernel, by decide +kernel⟩
-
-example :
-    ∃ t answers totalTime,
-      OpSeqExec (fun i : Fin 4 => 1 + i.val) dsProg denseOps mk4.1 t answers totalTime ∧
-      totalTime ≤ 64 * 8 := by
-  obtain ⟨t, answers, totalTime, hseq, _, htime, _⟩ :=
-    disjointSetSeq_linear_of_dense denseOps mk4.1 (fun i : Fin 4 => 1 + i.val) mk4_rep
-      (by decide)
-  exact ⟨t, answers, totalTime, hseq, htime⟩
-
--- Per-operation worst-case logarithmic bound witness (`n = 4`).
-example :
-    ∃ t time, time ≤ 18 * Nat.log 2 4 + 28 ∧
-      Cslib.PointerMachine.Executes dsProg
-        { ((mk4.1.setPtr PtrReg.argX (some 1)).setPtr PtrReg.argY (some 4)).setData
-            DataReg.tagAns 1 with pc := 0 } t time := by
-  obtain ⟨t, time, htime, hexec, _⟩ := disjointSet_worstCase_bound
-    { ((mk4.1.setPtr PtrReg.argX (some 1)).setPtr PtrReg.argY (some 4)).setData
-        DataReg.tagAns 1 with pc := 0 }
-    (fun i : Fin 4 => 1 + i.val) (UnionFind.init 4) mk4_rep (UnionFind.ValidRank.ofSize 4)
-    (.union 0 3) (by decide +kernel) (by decide +kernel) (by decide +kernel) rfl
-  exact ⟨t, time, htime, hexec⟩
-
 private theorem initState_valid : initState.Valid := by
   refine ⟨fun r a ha => by fin_cases r <;> simp [initState] at ha, fun n hn f a ha => ?_⟩
   simp only [initState, List.mem_singleton] at hn
@@ -285,7 +245,8 @@ private theorem initState_fits8 : Fits (scalars L).encode 8 initState := by
   fin_cases f <;> decide
 
 -- End-to-end compiled standard word-RAM witness (`w = 8`, `extra = 1`, `regs = 1`, sentinel + 4
--- dynamic `makeSet` calls + 6 `{same, union}` ops on persistent word-RAM memory).
+-- dynamic `makeSet` calls + 6 `{same, union}` ops on persistent word-RAM memory, verifying the
+-- preserved client scalar register directly on the final word-RAM state `y₂`).
 example :
     ∃ (y₁ y₂ : Cslib.WordRAM.Data (regCount L)) (mkSteps opSteps : ℕ),
       WordRAMMakeSetSeq 8 (makeSetProgram (extra := 1) (regs := 1)) 4
@@ -294,14 +255,19 @@ example :
         (disjointSetProgram (extra := 1) (regs := 1)) sampleOps y₁ y₂
         [false, true, true, true, true, false] opSteps ∧
       mkSteps ≤ 90 * 4 ∧
-      opSteps ≤ 6 * (315 * Nat.inverseAckermannTwo 6 4 + 133) := by
+      opSteps ≤ 6 * (315 * Nat.inverseAckermannTwo 6 4 + 133) ∧
+      y₂.regs (dataReg L (DataReg.clientData 0)) = 99 := by
   have hfinalFit : Cslib.WordRAM.Fits 8 (nodeAddr L (initState.heap.length + 4)) := by
     change Cslib.WordRAM.Fits 8 (nodeAddr L 5)
     decide
-  obtain ⟨_, y₁, y₂, answers, mkSteps, opSteps, hmk, hseq, hans, _, hmkT, hopT, _, _, _, _⟩ :=
+  obtain ⟨s₂, y₁, y₂, answers, mkSteps, opSteps, hmk, hseq, hans, _, hmkT, hopT,
+      _, _, _, hdata, hzr₂, _, _⟩ :=
     makeSet_then_disjointSetSeq_wordRAM_tarjan_two_param (w := 8) sampleOps initState
       (encodeState (scalars L).encode initState) initState_valid
       (repr_encodeState (scalars L).encode initState) initState_fits8 hfinalFit
   have hans' : answers = [false, true, true, true, true, false] := hans.trans (by decide +kernel)
   subst hans'
-  exact ⟨y₁, y₂, mkSteps, opSteps, hmk, hseq, hmkT, hopT⟩
+  have hreg : y₂.regs (dataReg L (DataReg.clientData 0)) = 99 := by
+    rw [hzr₂.data (DataReg.clientData 0), hdata 0]
+    decide
+  exact ⟨y₁, y₂, mkSteps, opSteps, hmk, hseq, hmkT, hopT, hreg⟩

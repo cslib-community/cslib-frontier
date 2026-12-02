@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PointerMachine.Assemble
-public import CslibFrontier.Computability.PointerMachine.SymbolicExec
+public import CslibFrontier.Computability.PointerMachine.Notation
 public import CslibFrontier.DataStructure.DisjointSet.PointerMachine.Model
 
 /-!
@@ -46,11 +46,6 @@ allocation-free binary operation dispatcher `disjointSetCode` over
 
 ## Main results
 
-* `findCode_keepsSize`, `findCode_dataDests`, `findCode_fieldDests`: syntactic zero-allocation and
-  data/payload frame guarantees for `findCode`.
-* `disjointSetCode_keepsSize`, `disjointSetCode_dataDests`, `disjointSetCode_fieldDests`:
-  syntactic zero-allocation, client-register preservation, and extra-payload preservation for
-  `disjointSetCode`.
 * `mem_disjointSetCode_program`, `mem_makeSetCode_program`: instruction-cleanliness guarantees
   enabling `Natural.overhead_le_of_no_create` (`≤ 7`) and scalar safety during word-RAM compilation.
 
@@ -169,35 +164,7 @@ tie-breaking and setting `tagAns := 1` iff `root1 ≠ root2`. -/
   ]
 ]
 
-/-! ## Syntactic frame and cleanliness properties -/
-
-@[simp] theorem findCode_keepsSize (src dst : Fin (layout extra regs).ptrRegs) :
-    (findCode (extra := extra) (regs := regs) src dst).KeepsSize := by
-  simp [findCode, findRootLoop, compressLoop, Op.creates]
-
-@[simp] theorem findCode_dataDests (src dst : Fin (layout extra regs).ptrRegs) :
-    (findCode (extra := extra) (regs := regs) src dst).dataDests = [] := by
-  simp [findCode, findRootLoop, compressLoop, Op.dataDest]
-
-@[simp] theorem findCode_fieldDests (src dst : Fin (layout extra regs).ptrRegs) :
-    (findCode (extra := extra) (regs := regs) src dst).fieldDests = [] := by
-  simp [findCode, findRootLoop, compressLoop, Op.fieldDest]
-
-@[simp] theorem disjointSetCode_keepsSize :
-    (disjointSetCode (extra := extra) (regs := regs)).KeepsSize := by
-  simp [disjointSetCode, unionCode, sameCode, linkCode, findCode, findRootLoop, compressLoop,
-    Op.creates]
-
-@[simp] theorem disjointSetCode_dataDests :
-    (disjointSetCode (extra := extra) (regs := regs)).dataDests =
-      [rk1, tagAns, rk1, rk2, rk2, tagAns, tagAns, tagAns] := by
-  simp [disjointSetCode, unionCode, sameCode, linkCode, findCode, findRootLoop, compressLoop,
-    Op.dataDest]
-
-@[simp] theorem disjointSetCode_fieldDests :
-    (disjointSetCode (extra := extra) (regs := regs)).fieldDests = [Field.rank] := by
-  simp [disjointSetCode, unionCode, sameCode, linkCode, findCode, findRootLoop, compressLoop,
-    Op.fieldDest]
+/-! ## Instruction cleanliness properties -/
 
 private def CleanInstr (i : Instr model (layout extra regs)) : Prop :=
   (∀ r, i ≠ .create r) ∧ (∀ p a b l, i = .ifTest p a b l → p = .lt)

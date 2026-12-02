@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.DisjointSet.PointerMachine.Tarjan
 public import CslibFrontier.Computability.PointerMachine.WordRAM.NaturalSimulation
+import CslibFrontier.Computability.PointerMachine.SymbolicExec
 import Mathlib.Tactic.Ring
 
 /-!
@@ -21,7 +22,7 @@ This module is an unregistered compiled standard word-RAM formalization step tow
 standard word-RAM programs (`makeSetProgram`, `disjointSetProgram`) via
 `Cslib.PointerMachine.WordRAM.Natural.scalars`.
 
-Because `disjointSetCode` allocates zero records (`disjointSetCode_keepsSize`), tests only `<`
+Because `disjointSetCode` allocates zero records (`mem_disjointSetCode_program`), tests only `<`
 (`Natural.Test.lt`), and only applies `Natural.Operation.maxSucc` either to `0` (producing Boolean
 `1`) or to equal-rank distinct roots `rx ≠ ry` (producing `rank[ry] + 1 < n ≤ heap.length <
 nodeAddr L heap.length` under `UnionFind.ValidRank`):
@@ -422,30 +423,6 @@ private theorem findCode_noMaxSucc (src dst : Fin (layout extra regs).ptrRegs) :
   rcases ho with rfl | rfl | (rfl | rfl) | rfl | rfl | (rfl | rfl | rfl) <;>
     simp [Cslib.PointerMachine.Op.creates]
 
-/-- Under `ValidRank uf`, two distinct roots of equal rank satisfy `uf.rank ry + 1 < uf.size`,
-because their disjoint equivalence classes together contain at least `2 ^ (uf.rank ry + 1)`
-elements. -/
-private theorem rank_succ_lt_of_ne_roots {uf : Batteries.UnionFind}
-    (hvalid : UnionFind.ValidRank uf) {rx ry : Fin uf.size}
-    (hrx : uf.parent rx.val = rx.val) (hry : uf.parent ry.val = ry.val)
-    (hne : rx.val ≠ ry.val) (heq : uf.rank rx.val = uf.rank ry.val) :
-    uf.rank ry.val + 1 < uf.size := by
-  have h1 := hvalid rx.isLt hrx
-  have h2 := hvalid ry.isLt hry
-  rw [heq] at h1
-  have hdisj := UnionFind.disjoint_equivClass_of_ne uf hne
-  have hsub : UnionFind.equivClass uf rx.val ∪ UnionFind.equivClass uf ry.val ⊆
-      Finset.range uf.size := Finset.union_subset
-    (fun i hi => Finset.mem_range.mpr (UnionFind.mem_equivClass.mp hi).1)
-    (fun i hi => Finset.mem_range.mpr (UnionFind.mem_equivClass.mp hi).1)
-  have hcard : (UnionFind.equivClass uf rx.val).card + (UnionFind.equivClass uf ry.val).card ≤
-      uf.size := by
-    rw [← Finset.card_union_of_disjoint hdisj]
-    exact (Finset.card_le_card hsub).trans (by simp)
-  have hpow : uf.rank ry.val + 1 < 2 ^ (uf.rank ry.val + 1) := Nat.lt_two_pow_self
-  rw [pow_succ, Nat.mul_two] at hpow
-  omega
-
 private theorem fits_val_of_lt_len {w len v : ℕ}
     (hfree : Cslib.WordRAM.Fits w (nodeAddr (layout extra regs) len)) (hv : v < len) :
     Cslib.WordRAM.Fits w v := by
@@ -567,9 +544,9 @@ private theorem safeExec_linkCode_ge {w n : ℕ} {s2 : State model (layout extra
         ((Cslib.PointerMachine.Op.storePtr Field.parent root1 root2).effect s2) := by
       rw [Test.Holds, hst_data, hrk1, hrk2]; simpa [model] using hlt2
     have hlt_sz : uf.rank ry.val + 1 < s2.heap.length :=
-      lt_of_lt_of_le (rank_succ_lt_of_ne_roots hvalid
-        (rx := ⟨rx.val, rep.size_eq.symm ▸ rx.isLt⟩)
-        (ry := ⟨ry.val, rep.size_eq.symm ▸ ry.isLt⟩) hrx hry hne (by simp only; omega))
+      lt_of_lt_of_le
+        (hvalid.rank_succ_lt_of_ne_roots (rep.size_eq.symm ▸ rx.isLt) (rep.size_eq.symm ▸ ry.isLt)
+          hrx hry hne (by omega))
         (rep.size_eq.symm ▸ rep.size_le_length)
     have hinc := SafeExec.op_maxSucc_lt_len (r := rk2)
       (by rw [hst_data, hrk2, hst_len]; exact hlt_sz) hst.end_holds
@@ -991,6 +968,7 @@ theorem disjointSetSeq_wordRAM_linear_of_dense {w n : ℕ} (ops : List (PMOp n))
     (fit : Fits (scalars (layout extra regs)).encode w s)
     (rep : RepresentsForest s.heap addr (UnionFind.init n).uf)
     (hdense : n * Nat.log 2 n ≤ ops.length) :
+    let S := scalars (layout extra regs)
     let (specAnswers, _, _) :=
       (DisjointSet.spec n).runClient (Partition.discrete n) (PMOp.toClient ops)
     ∃ (t : State model (layout extra regs))
@@ -1000,12 +978,13 @@ theorem disjointSetSeq_wordRAM_linear_of_dense {w n : ℕ} (ops : List (PMOp n))
         ops y z answers totalSteps ∧
       answers = specAnswers ∧
       totalSteps ≤ 448 * ops.length ∧
-      DisjointSetSeqResult addr (UnionFind.init n) ops s t answers := by
+      DisjointSetSeqResult addr (UnionFind.init n) ops s t answers ∧
+      Repr S.encode t z ∧ t.Valid ∧ Fits S.encode w t := by
   dsimp only
-  obtain ⟨t, z, answers, totalSteps, hseq, hans, _, hsteps, hres, _, _, _⟩ :=
+  obtain ⟨t, z, answers, totalSteps, hseq, hans, _, hsteps, hres, hzr, hval, hfit⟩ :=
     disjointSetSeq_wordRAM_tarjan_two_param ops s addr y valid repr fit rep
   rw [Nat.inverseAckermannTwo_eq_one_of_mul_log_le hdense] at hsteps
-  exact ⟨t, z, answers, totalSteps, hseq, hans, by omega, hres⟩
+  exact ⟨t, z, answers, totalSteps, hseq, hans, by omega, hres, hzr, hval, hfit⟩
 
 private theorem makeSetSeq_wordRAM_aux {w : ℕ} (k : ℕ) :
     ∀ {m : ℕ} (s : State model (layout extra regs)) (base : ℕ)
@@ -1039,23 +1018,12 @@ private theorem makeSetSeq_wordRAM_aux {w : ℕ} (k : ℕ) :
       makeSet_wordRAM_correct { s with pc := 0 } (fun i : Fin m => base + i.val)
         (UnionFind.ofSize m) y hv (hr.with_pc 0) (fits_withPc hf) hnext hrep rfl
     dsimp only at hrep₁ hlen₁ hprior₁ hdata₁
-    have hsnoc : Fin.snoc (fun i : Fin m => base + i.val) (base + m) =
-        fun i : Fin (m + 1) => base + i.val := by
-      funext i; exact Fin.lastCases (by simp) (fun _ => by simp) i
-    have hrep₁' : RepresentsForest s₁.heap (fun i : Fin (m + 1) => base + i.val)
-        (UnionFind.ofSize (m + 1)) := by
-      change RepresentsForest s₁.heap (fun i : Fin (m + 1) => base + i.val)
-        (UnionFind.ofSize m).push
-      simpa only [hlen, hsnoc] using hrep₁
+    have hrep₁' := RepresentsForest.snoc_ofSize_add (hlen ▸ hrep₁)
     obtain ⟨t, z, k₂, htail, hk₂, hzr₂, hval₂, hfit₂, hrep₂, hlen₂, hprior₂, hdata₂⟩ :=
       ih s₁ base z₁ hval₁ hzr₁ hfit₁ (by simpa only [Nat.add_assoc, Nat.add_comm 1 k] using hfinal)
         (by omega) hrep₁'
-    have hcast : ∀ {a b : ℕ} (h : a = b),
-        RepresentsForest t.heap (fun i : Fin a => base + i.val) (UnionFind.ofSize a) →
-        RepresentsForest t.heap (fun i : Fin b => base + i.val) (UnionFind.ofSize b) := by
-      rintro _ _ rfl hr; exact hr
     refine ⟨t, z, (k₁ + 1) + k₂, .succ hrun₁ hhalt₁ htail, ?_, hzr₂, hval₂, hfit₂,
-      hcast (by omega) hrep₂, by omega,
+      RepresentsForest.cast_ofSize_add (by omega) hrep₂, by omega,
       fun a ha => (hprior₂ a ha).trans (hprior₁ a (by omega)),
       fun j => (hdata₂ j).trans (hdata₁ _ (Fin.ne_of_val_ne (by simp)))⟩
     rw [Nat.mul_succ]; omega
@@ -1067,14 +1035,15 @@ of `ops.length`), dynamically allocating `n` singletons via `makeSetProgram` tak
 `(20 * extra + 70) * n` instructions and serving `ops : List (PMOp n)` on the same persistent
 word-RAM memory via `disjointSetProgram` takes at most
 `ops.length * (315 * Nat.inverseAckermannTwo ops.length n + 133)` standard word-RAM instructions,
-matching `(DisjointSet.spec n).runClient` identically while preserving all pre-existing heap
-records and client scalar registers. -/
+matching `(DisjointSet.spec n).runClient` identically while preserving `Repr`, `Valid`, `Fits`,
+all pre-existing heap records, and all client scalar registers on the final state `(s₂, y₂)`. -/
 theorem makeSet_then_disjointSetSeq_wordRAM_tarjan_two_param {w n : ℕ} (ops : List (PMOp n))
     (s₀ : State model (layout extra regs))
     (y₀ : Cslib.WordRAM.Data (regCount (layout extra regs)))
     (valid : s₀.Valid) (repr : Repr (scalars (layout extra regs)).encode s₀ y₀)
     (fit : Fits (scalars (layout extra regs)).encode w s₀)
     (finalFit : Cslib.WordRAM.Fits w (nodeAddr (layout extra regs) (s₀.heap.length + n))) :
+    let S := scalars (layout extra regs)
     let addr : Fin n → ℕ := fun i => s₀.heap.length + i.val
     let (specAnswers, finalPartition, _) :=
       (DisjointSet.spec n).runClient (Partition.discrete n) (PMOp.toClient ops)
@@ -1092,23 +1061,19 @@ theorem makeSet_then_disjointSetSeq_wordRAM_tarjan_two_param {w n : ℕ} (ops : 
         (UnionFind.run (UnionFind.init n) (PMOp.toClient ops)).state.uf ∧
       s₂.heap.length = s₀.heap.length + n ∧
       (∀ a < s₀.heap.length, s₂.heap[a]? = s₀.heap[a]?) ∧
-      (∀ j : Fin regs, s₂.data (DataReg.clientData j) = s₀.data (DataReg.clientData j)) := by
+      (∀ j : Fin regs, s₂.data (DataReg.clientData j) = s₀.data (DataReg.clientData j)) ∧
+      Repr S.encode s₂ y₂ ∧ s₂.Valid ∧ Fits S.encode w s₂ := by
   dsimp only
-  have hrep0 : RepresentsForest s₀.heap (fun i : Fin 0 => s₀.heap.length + i.val)
-      (UnionFind.ofSize 0) := ⟨rfl, fun i => Fin.elim0 i, fun i => Fin.elim0 i⟩
   obtain ⟨s₁, y₁, mkSteps, hmk, hmkSteps, hzr₁, hval₁, hfit₁, hrep₁, hlen₁, hprior₁, hdata₁⟩ :=
     makeSetSeq_wordRAM_aux n (m := 0) s₀ s₀.heap.length y₀ valid repr fit
-      (by simpa only [Nat.zero_add] using finalFit) (Nat.add_zero _).symm hrep0
-  have hcast : ∀ {a b : ℕ} (h : a = b),
-      RepresentsForest s₁.heap (fun i : Fin a => s₀.heap.length + i.val) (UnionFind.ofSize a) →
-      RepresentsForest s₁.heap (fun i : Fin b => s₀.heap.length + i.val) (UnionFind.ofSize b) := by
-    rintro _ _ rfl hr; exact hr
-  obtain ⟨s₂, y₂, answers, opSteps, hseq, hans, hrepP, hopSteps, hres, _, _, _⟩ :=
+      (by simpa only [Nat.zero_add] using finalFit) (Nat.add_zero _).symm
+      (RepresentsForest.empty s₀.heap (fun i : Fin 0 => s₀.heap.length + i.val))
+  obtain ⟨s₂, y₂, answers, opSteps, hseq, hans, hrepP, hopSteps, hres, hzr₂, hval₂, hfit₂⟩ :=
     disjointSetSeq_wordRAM_tarjan_two_param ops s₁ (fun i : Fin n => s₀.heap.length + i.val) y₁
-      hval₁ hzr₁ hfit₁ (hcast (Nat.zero_add n) hrep₁)
+      hval₁ hzr₁ hfit₁ (RepresentsForest.cast_ofSize_add (Nat.zero_add n) hrep₁)
   refine ⟨s₂, y₁, y₂, answers, mkSteps, opSteps, hmk, hseq, hans, hrepP, hmkSteps, hopSteps,
     hres.rep, hres.size.trans (by omega), fun a ha => ?_,
-    fun j => (hres.clientData j).trans (hdata₁ j)⟩
+    fun j => (hres.clientData j).trans (hdata₁ j), hzr₂, hval₂, hfit₂⟩
   exact (hres.external a (fun i => by omega)).trans (hprior₁ a ha)
 
 end Cslib.DataStructure.DisjointSet.PointerMachine

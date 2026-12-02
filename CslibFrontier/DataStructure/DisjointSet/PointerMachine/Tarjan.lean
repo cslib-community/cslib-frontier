@@ -178,20 +178,6 @@ structure DisjointSetSeqResult {n : ℕ} (addr : Fin n → ℕ) (ufs : UnionFind
 
 /-! ## Dynamic `makeSet` sequence -/
 
-private theorem snoc_base_add (base k : ℕ) :
-    Fin.snoc (fun i : Fin k => base + i.val) (base + k) =
-      fun i : Fin (k + 1) => base + i.val := by
-  funext i
-  refine Fin.lastCases ?_ (fun j => ?_) i
-  · simp
-  · simp
-
-private theorem rep_ofSize_cast {base a b : ℕ} (h : a = b)
-    {heap : List (Record model (layout extra regs))}
-    (hr : RepresentsForest heap (fun i : Fin a => base + i.val) (UnionFind.ofSize a)) :
-    RepresentsForest heap (fun i : Fin b => base + i.val) (UnionFind.ofSize b) := by
-  subst h; exact hr
-
 private theorem makeSetSeq_aux (k : ℕ) :
     ∀ {m : ℕ} (s : State model (layout extra regs)) (base : ℕ),
       s.heap.length = base + m →
@@ -212,14 +198,10 @@ private theorem makeSetSeq_aux (k : ℕ) :
       makeSetCode_executes { s with pc := 0 } (fun i : Fin m => base + i.val)
         (UnionFind.ofSize m) hrep rfl
     dsimp only at hrep₁ hlen₁ hprior₁ hdata₁
-    have hrep₁' : RepresentsForest s₁.heap (fun i : Fin (m + 1) => base + i.val)
-        (UnionFind.ofSize (m + 1)) := by
-      change RepresentsForest s₁.heap (fun i : Fin (m + 1) => base + i.val)
-        (UnionFind.ofSize m).push
-      simpa only [hlen, snoc_base_add] using hrep₁
+    have hrep₁' := RepresentsForest.snoc_ofSize_add (hlen ▸ hrep₁)
     obtain ⟨t, htail, hrep₂, hlen₂, hprior₂, hdata₂⟩ :=
       ih s₁ base (by omega) hrep₁'
-    refine ⟨t, ?_, rep_ofSize_cast (by omega) hrep₂, by omega,
+    refine ⟨t, ?_, RepresentsForest.cast_ofSize_add (by omega) hrep₂, by omega,
       fun a ha => (hprior₂ a ha).trans (hprior₁ a (by omega)),
       fun j => (hdata₂ j).trans (hdata₁ _ (Fin.ne_of_val_ne (by simp)))⟩
     simpa only [Nat.mul_succ, Nat.add_comm] using MakeSetSeqExec.succ hexec₁ htail
@@ -236,11 +218,10 @@ theorem makeSetSeq_correct (n : ℕ) (s₀ : State model (layout extra regs)) :
       s₁.heap.length = s₀.heap.length + n ∧
       (∀ a < s₀.heap.length, s₁.heap[a]? = s₀.heap[a]?) ∧
       (∀ j : Fin regs, s₁.data (DataReg.clientData j) = s₀.data (DataReg.clientData j)) := by
-  have hrep0 : RepresentsForest s₀.heap (fun i : Fin 0 => s₀.heap.length + i.val)
-      (UnionFind.ofSize 0) := ⟨rfl, fun i => Fin.elim0 i, fun i => Fin.elim0 i⟩
   obtain ⟨s₁, hseq, hrep, hlen, hprior, hdata⟩ :=
-    makeSetSeq_aux n (m := 0) s₀ s₀.heap.length (Nat.add_zero _).symm hrep0
-  exact ⟨s₁, hseq, rep_ofSize_cast (Nat.zero_add n) hrep, by omega, hprior, hdata⟩
+    makeSetSeq_aux n (m := 0) s₀ s₀.heap.length (Nat.add_zero _).symm
+      (RepresentsForest.empty s₀.heap (fun i : Fin 0 => s₀.heap.length + i.val))
+  exact ⟨s₁, hseq, RepresentsForest.cast_ofSize_add (Nat.zero_add n) hrep, by omega, hprior, hdata⟩
 
 /-! ## Whole-sequence correctness and Tarjan amortized pointer-machine bounds -/
 

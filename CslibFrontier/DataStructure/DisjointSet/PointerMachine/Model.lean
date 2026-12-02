@@ -51,9 +51,11 @@ and `makeSet` dynamically allocates fresh singleton records via `Batteries.Union
 * `RepresentsForest.addr_lt`: every represented element address lies inside the allocated heap.
 * `RepresentsForest.size_le_length`: a represented `n`-element forest requires at least `n` heap
   records (`n ≤ heap.length`).
-* `RepresentsForest.empty`: any heap represents the empty `0`-element forest.
+* `RepresentsForest.empty`: any heap represents the empty `0`-element forest for any `Fin 0 → ℕ`.
 * `RepresentsForest.push`: appending a self-parented rank-`0` singleton record extends
   `RepresentsForest heap addr uf` to `uf.push` at `Fin.snoc addr heap.length`.
+* `RepresentsForest.snoc_ofSize_add`, `RepresentsForest.cast_ofSize_add`: contiguous offset-map
+  transport helpers for iterated `UnionFind.ofSize` construction.
 
 ## References
 
@@ -178,9 +180,10 @@ theorem size_le_length (h : RepresentsForest heap addr uf) : n ≤ heap.length :
     rw [Finset.card_image_of_injective _ h.injective, Finset.card_univ, Fintype.card_fin]
   exact hcard ▸ (Finset.card_le_card hsub).trans (by simp only [Finset.card_range, le_refl])
 
-/-- Any heap represents the empty `0`-element `Batteries.UnionFind.empty` forest. -/
-theorem empty (heap : List (Record model (layout extra regs))) :
-    RepresentsForest heap Fin.elim0 .empty where
+/-- Any heap represents the empty `0`-element `Batteries.UnionFind.empty` forest for any
+`addr : Fin 0 → ℕ`. -/
+theorem empty (heap : List (Record model (layout extra regs))) (addr : Fin 0 → ℕ) :
+    RepresentsForest heap addr .empty where
   size_eq := rfl
   injective := fun i => Fin.elim0 i
   node := fun i => Fin.elim0 i
@@ -241,6 +244,25 @@ theorem push (h : RepresentsForest heap addr uf)
         exact hrp
       · rw [Fin.val_castSucc, Batteries.UnionFind.rank_push]
         exact hrr
+
+/-- Rewrite a `Fin.snoc` contiguous offset map on `(UnionFind.ofSize m).push` to
+`fun i : Fin (m + 1) => base + i.val` on `UnionFind.ofSize (m + 1)`. -/
+theorem snoc_ofSize_add {base m : ℕ}
+    (hr : RepresentsForest heap (Fin.snoc (fun i : Fin m => base + i.val) (base + m))
+      (UnionFind.ofSize m).push) :
+    RepresentsForest heap (fun i : Fin (m + 1) => base + i.val) (UnionFind.ofSize (m + 1)) := by
+  have hsnoc : Fin.snoc (fun i : Fin m => base + i.val) (base + m) =
+      fun i : Fin (m + 1) => base + i.val := by
+    funext i; exact Fin.lastCases (by simp) (fun _ => by simp) i
+  change RepresentsForest heap (fun i : Fin (m + 1) => base + i.val) (UnionFind.ofSize m).push
+  simpa only [hsnoc] using hr
+
+/-- Transport `RepresentsForest` across an equality of universe sizes for a contiguous offset map
+on `UnionFind.ofSize`. -/
+theorem cast_ofSize_add {base a b : ℕ} (hab : a = b)
+    (hr : RepresentsForest heap (fun i : Fin a => base + i.val) (UnionFind.ofSize a)) :
+    RepresentsForest heap (fun i : Fin b => base + i.val) (UnionFind.ofSize b) := by
+  subst hab; exact hr
 
 end RepresentsForest
 

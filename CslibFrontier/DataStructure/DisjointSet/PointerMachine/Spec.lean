@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.DisjointSet.PointerMachine.Program
+import CslibFrontier.Computability.PointerMachine.SymbolicExec
 import Mathlib.Tactic.SplitIfs
 
 /-!
@@ -178,113 +179,6 @@ private theorem getElem?_modify_eq {α : Type} {l : List α} {a b : ℕ} {f : α
       simp [List.getElem?_set_self hlt, h]
     · simp [hab]
 
-private theorem findGo_fst_indep (uf : Batteries.UnionFind) :
-    ∀ (f₁ f₂ : ℕ) (x : Fin uf.size),
-      uf.rankMax - uf.rank x.val ≤ f₁ →
-      uf.rankMax - uf.rank x.val ≤ f₂ →
-      (UnionFind.findGo uf f₁ x).1 = (UnionFind.findGo uf f₂ x).1
-  | 0, _, x, h₁, _ => by have := uf.lt_rankMax x.val; omega
-  | _ + 1, 0, x, _, h₂ => by have := uf.lt_rankMax x.val; omega
-  | f₁ + 1, f₂ + 1, x, h₁, h₂ => by
-    rw [UnionFind.findGo, UnionFind.findGo]
-    dsimp only
-    split
-    · rfl
-    · next h =>
-      have hr := uf.rank'_lt x.val x.isLt h
-      have hm := uf.lt_rankMax x.val
-      have ih := findGo_fst_indep uf f₁ f₂ ⟨uf.arr[x.val].parent, uf.parent'_lt x.val x.isLt⟩
-        (by dsimp only; omega) (by dsimp only; omega)
-      simp only [ih]
-
-private theorem parentD_modify {arr : Array Batteries.UFNode} {x p i : ℕ} :
-    Batteries.UnionFind.parentD (arr.modify x fun s => { s with parent := p }) i =
-      if i < arr.size ∧ x = i then p else Batteries.UnionFind.parentD arr i := by
-  simp only [Batteries.UnionFind.parentD, Array.size_modify]
-  by_cases hi : i < arr.size
-  · simp only [hi, ↓reduceDIte, true_and]
-    rw [Array.getElem_modify]
-    split_ifs <;> rfl
-  · simp [hi]
-
-private theorem findGo_parentD_of_rank_lt (uf : Batteries.UnionFind) :
-    ∀ (fuel : ℕ) (x : Fin uf.size) {i : ℕ},
-      uf.rank i < uf.rank x.val →
-      Batteries.UnionFind.parentD (UnionFind.findGo uf fuel x).1.s i = uf.parent i
-  | 0, _, _, _ => rfl
-  | fuel + 1, x, i, hi => by
-    rw [UnionFind.findGo]
-    dsimp only
-    split
-    · rfl
-    · next h =>
-      have hr := uf.rank'_lt x.val x.isLt h
-      have hne : x.val ≠ i := fun heq => by subst heq; omega
-      rw [parentD_modify, ite_eq_right (fun h' => (hne h'.2).elim)]
-      exact findGo_parentD_of_rank_lt uf fuel ⟨uf.arr[x.val].parent, uf.parent'_lt x.val x.isLt⟩
-        (lt_trans hi hr)
-
-private theorem compressWithSteps_parent_of_rank_lt (uf : Batteries.UnionFind) (x : Fin uf.size)
-    {i : ℕ} (hi : uf.rank i < uf.rank x.val) :
-    (UnionFind.compressWithSteps uf x).1.parent i = uf.parent i :=
-  findGo_parentD_of_rank_lt uf (UnionFind.rankBound uf) x hi
-
-private theorem compressWithSteps_parent_eq (uf : Batteries.UnionFind) (x : Fin uf.size) :
-    (UnionFind.compressWithSteps uf x).1.parent x.val = uf.rootD x.val ∧
-      ∀ i, i ≠ x.val →
-        (UnionFind.compressWithSteps uf x).1.parent i =
-          if _ : uf.parent x.val = x.val then uf.parent i
-          else (UnionFind.compressWithSteps uf
-            ⟨uf.parent x.val, (uf.parent_lt x.val).mpr x.isLt⟩).1.parent i := by
-  have hrb_pos : 0 < UnionFind.rankBound uf := Nat.succ_pos _
-  obtain ⟨m, hm⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt hrb_pos)
-  have hpar_eq : uf.arr[x.val].parent = uf.parent x.val :=
-    (Batteries.UnionFind.parentD_eq x.isLt).symm
-  by_cases hself : uf.parent x.val = x.val
-  · have hstep : (UnionFind.findGo uf (UnionFind.rankBound uf) x).1 = ⟨uf.arr, x, rfl⟩ := by
-      rw [hm, UnionFind.findGo]; simp [hpar_eq, hself]
-    refine ⟨?_, fun i _ => ?_⟩
-    · change Batteries.UnionFind.parentD (UnionFind.findGo uf (UnionFind.rankBound uf) x).1.s
-        x.val = uf.rootD x.val
-      rw [hstep, Batteries.UnionFind.rootD_eq_self.mpr hself]; exact hself
-    · simp only [hself, ↓reduceDIte]
-      change Batteries.UnionFind.parentD (UnionFind.findGo uf (UnionFind.rankBound uf) x).1.s i =
-        uf.parent i
-      rw [hstep]
-  · let y : Fin uf.size := ⟨uf.parent x.val, (uf.parent_lt x.val).mpr x.isLt⟩
-    have hr : uf.rank x.val < uf.rank y.val := uf.rank_lt hself
-    have hmax : uf.rank y.val < uf.rankMax := uf.lt_rankMax y.val
-    have hm_ge : uf.rankMax - uf.rank y.val ≤ m := by
-      rw [← UnionFind.rankBound_eq_rankMax, hm] at hmax ⊢; omega
-    have hsub : (UnionFind.findGo uf m y).1 =
-        (UnionFind.findGo uf (UnionFind.rankBound uf) y).1 :=
-      findGo_fst_indep uf m (UnionFind.rankBound uf) y hm_ge
-        (by rw [UnionFind.rankBound_eq_rankMax]; exact Nat.sub_le _ _)
-    have hroot : (UnionFind.findGo uf (UnionFind.rankBound uf) y).1.root.val = uf.rootD x.val := by
-      have hyr := congrArg (fun p => (p.2.1 : ℕ)) (UnionFind.compressWithSteps_eq uf y)
-      simpa only [UnionFind.compressWithSteps] using
-        hyr.trans (Batteries.UnionFind.rootD_parent uf x.val)
-    have hstep : (UnionFind.findGo uf (UnionFind.rankBound uf) x).1.s =
-        (UnionFind.findGo uf (UnionFind.rankBound uf) y).1.s.modify x.val
-          fun s => { s with parent := uf.rootD x.val } := by
-      have hcond : uf.arr[x.val].parent ≠ x.val := by rwa [hpar_eq]
-      have hfin : (⟨uf.arr[x.val].parent, uf.parent'_lt x.val x.isLt⟩ : Fin uf.size) = y :=
-        Fin.ext hpar_eq
-      rw [hm, UnionFind.findGo]
-      dsimp only
-      rw [ite_eq_right hcond]
-      dsimp only
-      rw [hfin, hsub, ← hm, hroot]
-    have hsz : (UnionFind.findGo uf (UnionFind.rankBound uf) y).1.s.size = uf.size :=
-      (UnionFind.findGo uf (UnionFind.rankBound uf) y).1.size_eq
-    refine ⟨?_, fun i hne => ?_⟩
-    · change Batteries.UnionFind.parentD (UnionFind.findGo uf (UnionFind.rankBound uf) x).1.s
-        x.val = uf.rootD x.val
-      rw [hstep, parentD_modify, ite_eq_left ⟨by rw [hsz]; exact x.isLt, rfl⟩]
-    · simp only [hself, ↓reduceDIte]
-      change Batteries.UnionFind.parentD (UnionFind.findGo uf (UnionFind.rankBound uf) x).1.s i = _
-      rw [hstep, parentD_modify, ite_eq_right (fun h => hne h.2.symm)]; rfl
-
 private theorem findSteps_step_eq {n : ℕ} {uf : Batteries.UnionFind} (hsz : uf.size = n)
     (u : Fin n) (hpne : uf.parent u.val ≠ u.val) :
     UnionFind.findSteps uf ⟨u.val, hsz.symm ▸ u.isLt⟩ =
@@ -444,8 +338,10 @@ private theorem compress_step_nodes {n : ℕ} {heap : List (Record model (layout
           · exact parent_lt_n hsz i⟩) ∧
       rec.data Field.rank = uf.rank i.val := by
   intro p i
+  have hu_lt : u.val < uf.size := hsz.symm ▸ u.isLt
+  have hpar_u : uf.arr[u.val].parent = uf.parent u.val :=
+    (Batteries.UnionFind.parentD_eq hu_lt).symm
   have hr_up : uf.rank u.val < uf.rank p.val := uf.rank_lt hpne
-  have hsub := compressWithSteps_parent_eq uf ⟨u.val, hsz.symm ▸ u.isLt⟩
   rw [getElem?_modify_eq]
   by_cases hiu : u = i
   · subst hiu
@@ -453,8 +349,9 @@ private theorem compress_step_nodes {n : ℕ} {heap : List (Record model (layout
     refine ⟨{ recU with ptr := Function.update recU.ptr Field.parent (some (addr rootFin)) },
       by simp [hrecU], ?_, hrecU_rk⟩
     simp only [Function.update_self, hr_up, ↓reduceIte]
-    congr 2; apply Fin.ext
-    exact (hroot.symm.trans hsub.1.symm).trans (hagree u.val le_rfl).symm
+    congr 2; apply Fin.ext; dsimp only
+    rw [hagree u.val le_rfl, UnionFind.compressWithSteps_fst, UnionFind.find_parent_eq]
+    simp [hroot]
   · obtain ⟨recI, hrecI, hrecI_par, hrecI_rk⟩ := hnodes i
     have hne_addr : addr u ≠ addr i := fun h => hiu (hinj h)
     refine ⟨recI, by simp [hne_addr, hrecI], ?_, hrecI_rk⟩
@@ -462,11 +359,12 @@ private theorem compress_step_nodes {n : ℕ} {heap : List (Record model (layout
     by_cases h1 : uf.rank i.val < uf.rank u.val <;> by_cases h2 : uf.rank i.val < uf.rank p.val <;>
       simp only [h1, h2, ↓reduceIte]
     · exact (h2 (lt_trans h1 hr_up)).elim
-    · have h1' := hagree i.val (not_lt.mp h1)
-      have h2' := hsub.2 i.val (fun h => hiu (Fin.ext h.symm))
-      simp only [hpne, ↓reduceDIte] at h2'
-      exact (compressWithSteps_parent_of_rank_lt uf ⟨p.val, hsz.symm ▸ p.isLt⟩ h2).symm.trans
-        (h1'.trans h2').symm
+    · have hne : i.val ≠ u.val := fun h => hiu (Fin.ext h.symm)
+      have h1' := hagree i.val (not_lt.mp h1)
+      rw [UnionFind.compressWithSteps_fst, UnionFind.find_parent_eq] at h1'
+      simp only [hne, hpar_u, hpne, ↓reduceIte] at h1'
+      rw [UnionFind.find_parent_of_rank_lt uf _ h2] at h1'
+      exact h1'.symm
 
 /-- When Pass 2 (`compressLoop`) reaches the root `rootFin`, the rank-threshold node invariant
 collapses to full `RepresentsForest` of `ufFinal`. -/
@@ -486,6 +384,9 @@ private theorem compress_exit_rep {n : ℕ} {heap : List (Record model (layout e
           · exact parent_lt_n hsz i⟩) ∧
       rec.data Field.rank = uf.rank i.val) :
     RepresentsForest heap addr ufFinal := by
+  have hr_lt : rootFin.val < uf.size := hsz.symm ▸ rootFin.isLt
+  have hpar_r : uf.arr[rootFin.val].parent = rootFin.val :=
+    (Batteries.UnionFind.parentD_eq hr_lt).symm.trans hself
   refine ⟨hfsz, hinj, fun i => ?_⟩
   obtain ⟨recI, hrecI, hrecI_par, hrecI_rk⟩ := hnodes i
   refine ⟨recI, hrecI, ?_, by rw [hrecI_rk, hranks i]⟩
@@ -493,14 +394,13 @@ private theorem compress_exit_rep {n : ℕ} {heap : List (Record model (layout e
   by_cases hlt : uf.rank i.val < uf.rank rootFin.val
   · simp only [hlt, ↓reduceIte]
   · simp only [hlt, ↓reduceIte]
+    have h1 := hagree i.val (not_lt.mp hlt)
+    rw [UnionFind.compressWithSteps_fst, UnionFind.find_parent_eq] at h1
     by_cases hir : i.val = rootFin.val
-    · rw [hir]
-      have h1 := (compressWithSteps_parent_eq uf ⟨rootFin.val, hsz.symm ▸ rootFin.isLt⟩).1
-      rw [hagree rootFin.val le_rfl, h1, Batteries.UnionFind.rootD_eq_self.mpr hself, hself]
-    · have h2 := (compressWithSteps_parent_eq uf ⟨rootFin.val, hsz.symm ▸ rootFin.isLt⟩).2
-        i.val hir
-      simp only [hself, ↓reduceDIte] at h2
-      exact ((hagree i.val (not_lt.mp hlt)).trans h2).symm
+    · rw [hir]; simp only [hir, ↓reduceIte] at h1
+      rw [h1, Batteries.UnionFind.rootD_eq_self.mpr hself, hself]
+    · simp only [hir, hpar_r, ↓reduceIte] at h1
+      exact h1.symm
 
 /-- Pass-2 (`compressLoop`) invariant at node `u` descending from `start` toward `rootD start`. -/
 private structure CompressInv {n : ℕ} (s : State model (layout extra regs)) (addr : Fin n → ℕ)
@@ -537,10 +437,28 @@ private theorem compressInv_init {n : ℕ} {s : State model (layout extra regs)}
     fun _ _ => rfl, fun i => ?_⟩
   obtain ⟨rec, hrec, hpar, hrk⟩ := rep.node i
   refine ⟨rec, hrec, ?_, hrk⟩
-  rw [hpar]; congr 2; apply Fin.ext
+  rw [hpar]; congr 2; apply Fin.ext; dsimp only
   split_ifs with hlt
-  · exact (compressWithSteps_parent_of_rank_lt uf start' hlt).symm
+  · rw [UnionFind.compressWithSteps_fst, UnionFind.find_parent_of_rank_lt uf start' hlt]
   · rfl
+
+private theorem compress_step_agree {n : ℕ} {uf ufFinal : Batteries.UnionFind}
+    (hsz : uf.size = n) {u : Fin n} (hpne : uf.parent u.val ≠ u.val)
+    (hagree : ∀ j, uf.rank u.val ≤ uf.rank j →
+      ufFinal.parent j = (UnionFind.compressWithSteps uf ⟨u.val, hsz.symm ▸ u.isLt⟩).1.parent j)
+    {j : ℕ} (hj : uf.rank (uf.parent u.val) ≤ uf.rank j) :
+    ufFinal.parent j =
+      (UnionFind.compressWithSteps uf
+        ⟨uf.parent u.val, hsz.symm ▸ parent_lt_n hsz u⟩).1.parent j := by
+  have hu_lt : u.val < uf.size := hsz.symm ▸ u.isLt
+  have hpar_u : uf.arr[u.val].parent = uf.parent u.val :=
+    (Batteries.UnionFind.parentD_eq hu_lt).symm
+  have hr_up : uf.rank u.val < uf.rank (uf.parent u.val) := uf.rank_lt hpne
+  have hne_j : j ≠ u.val := fun heq => by subst heq; omega
+  have h1 := hagree j (le_trans (le_of_lt hr_up) hj)
+  rw [UnionFind.compressWithSteps_fst, UnionFind.find_parent_eq] at h1
+  simp only [hne_j, hpar_u, hpne, ↓reduceIte] at h1
+  rw [h1, UnionFind.compressWithSteps_fst]
 
 /-- Pass 2 (`compressLoop dst`): walks from `start` to `dst = addr (rootD start)`, redirecting
 every traversed node's `Field.parent` directly to `dst` to realize `(compressWithSteps uf start').1`
@@ -577,7 +495,6 @@ private theorem compressLoop_exec {n : ℕ} (s : State model (layout extra regs)
       exact congrArg (some ∘ addr)
         (Fin.ext ((Batteries.UnionFind.rootD_eq_self.mpr hself).symm.trans hroot))
     let p : Fin n := ⟨uf.parent u.val, parent_lt_n rep.size_eq u⟩
-    have hr_up : uf.rank u.val < uf.rank p.val := uf.rank_lt hpne
     have hstep_eq := findSteps_step_eq rep.size_eq u hpne
     have hpos := UnionFind.findSteps_pos uf ⟨p.val, rep.size_eq.symm ▸ p.isLt⟩
     obtain ⟨recU, hrecU, hrecU_par, _⟩ := hnodes u
@@ -594,13 +511,11 @@ private theorem compressLoop_exec {n : ℕ} (s : State model (layout extra regs)
         State.heap_setPtr]
     refine ⟨by omega, UnionFind.findSteps uf ⟨p.val, rep.size_eq.symm ▸ p.isLt⟩ - 1,
       by dsimp only [p] at hpos ⊢; omega,
-      p, ⟨rfl, (Batteries.UnionFind.rootD_parent uf u.val).trans hroot, fun j hj => ?_,
+      p, ⟨rfl, (Batteries.UnionFind.rootD_parent uf u.val).trans hroot,
+      fun _ hj => compress_step_agree rep.size_eq hpne hagree hj,
       by rw [hmod_heap]; simp [hlen], by simp [State.data_setPtr, State.data_modify, hdata],
       fun r hrc hrn => by simp [State.ptr_setPtr, State.ptr_modify, hrc, hrn, hkeep r hrc hrn],
       by simp [State.ptr_setPtr], fun a ha => ?_, fun a f => ?_, ?_⟩⟩
-    · have hsub := (compressWithSteps_parent_eq uf ⟨u.val, rep.size_eq.symm ▸ u.isLt⟩).2 j
-        (fun heq => by subst heq; dsimp only at hr_up hj; omega)
-      simpa only [hpne, ↓reduceDIte] using (hagree j (le_trans (le_of_lt hr_up) hj)).trans hsub
     · rw [hmod_heap, getElem?_modify_eq, ite_eq_right (fun h => ha u h)]; exact hext a ha
     · rw [hmod_heap, getElem?_modify_eq]
       split_ifs <;> simp [Option.map_map, Function.comp_def, hfield a f]
