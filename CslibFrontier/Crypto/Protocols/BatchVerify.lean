@@ -22,9 +22,9 @@ import Mathlib.GroupTheory.OrderOfElement
 /-!
 # Small-Exponent and Random-Linear-Combination Batch Verification
 
-This module formalizes the algebraic and exact-`PMF` soundness of random-linear-combination and
-small-exponent batch verification following Bellare, Garay, and Rabin (*Fast Batch Verification for
-Modular Exponentiation and Digital Signatures*, EUROCRYPT 1998), together with instantiations to
+This module formalizes an algebraic and exact-`PMF` core for random-linear-combination and
+small-exponent batch verification motivated by Bellare, Garay, and Rabin (*Fast Batch Verification
+for Modular Exponentiation and Digital Signatures*, EUROCRYPT 1998), together with instantiations to
 batch Schnorr verification and batch bilinear-pairing (BLS-style) verification.
 
 ## Overview
@@ -101,7 +101,6 @@ batch Schnorr verification and batch bilinear-pairing (BLS-style) verification.
   `Cslib.Crypto.Protocols.BatchVerify.eval_batchCheckAdd_le_inv_q`: `≤ 1 / q` soundness over any
   `ZMod q`-vector space.
 * `Cslib.Crypto.Protocols.BatchVerify.eval_batchCheckAdd_eq_inv_q_of_mem_span`,
-  `Cslib.Crypto.Protocols.BatchVerify.card_filter_batchCheckAdd_eq_of_mem_span`,
   `Cslib.Crypto.Protocols.BatchVerify.card_filter_batchCheckAdd_eq`,
   `Cslib.Crypto.Protocols.BatchVerify.eval_batchCheckAdd_eq_inv_q`: exact `= 1 / q` false-accept
   law when discrepancies lie in a 1D span (in particular when `Fintype.card G = q`).
@@ -142,11 +141,17 @@ batch Schnorr verification and batch bilinear-pairing (BLS-style) verification.
 
 ## Scope
 
-This module covers the algebraic identities and exact finite-`PMF` soundness bounds for
-random-linear-combination and small-exponent batch verification, plus their reduction to batch
-Schnorr and batch pairing equations. Multi-exponentiation algorithms, computational cost models,
-Fiat–Shamir or random-oracle derivation of batching scalars, subgroup-membership testing algorithms,
-and signature unforgeability or malleability games are out of scope.
+This module is a standalone algebraic and exact finite-`PMF` core for random-linear-combination and
+small-exponent batch verification, together with reductions to batch Schnorr and batch pairing
+equations. Bellare, Garay, and Rabin (EUROCRYPT 1998) serve as background motivation: no
+primary-source theorem, section, or page locators in BGR98 are claimed, and no cited BGR98
+endpoint is registered in `CslibFrontierResults`. Beyond BGR98's `{0, 1}^ℓ` (`L = 2 ^ ℓ`)
+prime-order exponentiation test (`batchCheckMul` and `batchVerifySchnorrSmall`), this module
+includes the positive-exponent `{1, ..., L}` extension (`batchCheckMulPos`) and the additive/pairing
+extensions (`batchCheckAdd`, `batchVerifyPairing`, `batchVerifyPairingShared`). Multi-exponentiation
+algorithms, computational cost models, Fiat–Shamir or random-oracle derivation of batching scalars,
+subgroup-membership testing algorithms, and signature unforgeability or malleability games are out
+of scope.
 
 ## References
 
@@ -318,7 +323,7 @@ theorem eval_batchCheckAdd_eq_inv_q_of_mem_span [DecidableEq G] {lhs rhs : Fin m
 /-- **Exact cardinality law when all discrepancies lie in a 1D span**: if `lhs i ≠ rhs i` and every
 discrepancy `lhs j - rhs j` is a `ZMod q`-multiple of `lhs i - rhs i`, then exactly `q ^ (m - 1)`
 scalar tuples pass `batchCheckAdd`. -/
-theorem card_filter_batchCheckAdd_eq_of_mem_span [DecidableEq G] {lhs rhs : Fin m → G}
+private theorem card_filter_batchCheckAdd_eq_of_mem_span [DecidableEq G] {lhs rhs : Fin m → G}
     (hbad : ∃ i : Fin m, lhs i ≠ rhs i ∧ ∀ j : Fin m, ∃ c : ZMod q,
       lhs j - rhs j = c • (lhs i - rhs i)) :
     (Finset.univ.filter fun s : Fin m → ZMod q => batchCheckAdd s lhs rhs).card = q ^ (m - 1) := by
@@ -364,7 +369,7 @@ theorem eval_batchCheckAdd_eq_inv_q [Fintype G] [DecidableEq G] (hcard : Fintype
 
 end AdditivePrimeOrder
 
-/-! ### Multiplicative small-exponent batch verification (Bellare–Garay–Rabin) -/
+/-! ### Multiplicative small-exponent batch verification -/
 
 section MultiplicativeBatch
 
@@ -403,20 +408,21 @@ theorem noSmallOrder_of_prime_card [Fintype G] {q L : ℕ} [Fact q.Prime]
   have heq : orderOf e = q := ((Fact.out : q.Prime).eq_one_or_self_of_dvd _ hdvd).resolve_left hne1
   exact noSmallOrder_iff.mpr (Or.inr (heq ▸ hL))
 
-/-- If every prime divisor of `orderOf e` (for a finite-order non-identity element `e`) is at least
-`L`, then `NoSmallOrder L e`. -/
-theorem noSmallOrder_of_minFac {L : ℕ} {e : G} (hpos : 0 < orderOf e) (he : e ≠ 1)
+/-- If every prime divisor of `orderOf e` (for any non-identity element `e`, including
+infinite-order `orderOf e = 0`) is at least `L`, then `NoSmallOrder L e`. -/
+theorem noSmallOrder_of_minFac {L : ℕ} {e : G} (he : e ≠ 1)
     (hprime : ∀ p : ℕ, p.Prime → p ∣ orderOf e → L ≤ p) :
     NoSmallOrder L e := by
-  have hne1 : orderOf e ≠ 1 := fun h1 => he (orderOf_eq_one_iff.mp h1)
-  have hmp : (orderOf e).minFac.Prime := Nat.minFac_prime hne1
-  have hmdvd : (orderOf e).minFac ∣ orderOf e := Nat.minFac_dvd (orderOf e)
-  have hleOrd : (orderOf e).minFac ≤ orderOf e := Nat.le_of_dvd hpos hmdvd
-  exact noSmallOrder_iff.mpr (Or.inr ((hprime _ hmp hmdvd).trans hleOrd))
+  by_cases h0 : orderOf e = 0
+  · exact noSmallOrder_iff.mpr (Or.inl h0)
+  · have hne1 : orderOf e ≠ 1 := fun h1 => he (orderOf_eq_one_iff.mp h1)
+    have hmp : (orderOf e).minFac.Prime := Nat.minFac_prime hne1
+    have hmdvd : (orderOf e).minFac ∣ orderOf e := Nat.minFac_dvd (orderOf e)
+    have hleOrd : (orderOf e).minFac ≤ orderOf e := Nat.le_of_dvd (Nat.pos_of_ne_zero h0) hmdvd
+    exact noSmallOrder_iff.mpr (Or.inr ((hprime _ hmp hmdvd).trans hleOrd))
 
-/-- Small-exponent multiplicative batch check (Bellare–Garay–Rabin): for exponents
-`s : Fin m → Fin L` in `{0, ..., L - 1}`, checks `∏ i, lhs i ^ (s i).val = ∏ i, rhs i ^ (s i).val`.
--/
+/-- Small-exponent multiplicative batch check: for exponents `s : Fin m → Fin L` in
+`{0, ..., L - 1}`, checks `∏ i, lhs i ^ (s i).val = ∏ i, rhs i ^ (s i).val`. -/
 @[expose] def batchCheckMul {m L : ℕ} (s : Fin m → Fin L) (lhs rhs : Fin m → G) : Prop :=
   ∏ i, lhs i ^ (s i).val = ∏ i, rhs i ^ (s i).val
 
@@ -700,24 +706,16 @@ theorem eval_batchVerifySchnorrSmall_le_inv [Fact q.Prime] {L : ℕ} [NeZero L] 
   rw [uniform_map_decide_congr (fun s => batchVerifySchnorrSmall_iff_batchCheckMul g s entries)]
   rcases hbad with ⟨i, hi⟩
   refine eval_batchCheckMul_le_inv ⟨i, fun d hdPos hdLt hpow => ?_⟩
-  have hsub : (entries i).z • g - ((entries i).R + (entries i).c • (entries i).pk) ≠ 0 :=
-    sub_ne_zero.mpr hi
-  have hzero : d • ((entries i).z • g - ((entries i).R + (entries i).c • (entries i).pk)) = 0 := by
-    have h1 : Multiplicative.ofAdd
-        (d • ((entries i).z • g - ((entries i).R + (entries i).c • (entries i).pk))) =
-        Multiplicative.ofAdd (0 : G) := by
+  have hzero : d • ((entries i).z • g - ((entries i).R + (entries i).c • (entries i).pk)) = 0 :=
+    Multiplicative.ofAdd.injective <| by
       simpa only [ofAdd_sub, ofAdd_nsmul, div_eq_mul_inv, ofAdd_zero] using hpow
-    exact Multiplicative.ofAdd.injective h1
   have hzmod : (d : ZMod q) •
-      ((entries i).z • g - ((entries i).R + (entries i).c • (entries i).pk)) = 0 := by
-    rw [Nat.cast_smul_eq_nsmul]
-    exact hzero
+      ((entries i).z • g - ((entries i).R + (entries i).c • (entries i).pk)) = 0 :=
+    (Nat.cast_smul_eq_nsmul (ZMod q) d _).trans hzero
   have hdNe : (d : ZMod q) ≠ 0 := by
-    intro h0
-    have hdvd : q ∣ d := (ZMod.natCast_eq_zero_iff d q).mp h0
-    have hle : q ≤ d := Nat.le_of_dvd hdPos hdvd
-    omega
-  exact hsub ((smul_eq_zero.mp hzmod).resolve_left hdNe)
+    rw [Ne, ZMod.natCast_eq_zero_iff]
+    exact Nat.not_dvd_of_pos_of_lt hdPos (hdLt.trans_le hL)
+  exact sub_ne_zero.mpr hi ((smul_eq_zero.mp hzmod).resolve_left hdNe)
 
 end SchnorrBatch
 
