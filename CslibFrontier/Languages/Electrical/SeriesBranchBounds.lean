@@ -51,6 +51,7 @@ a computed enclosure can be stated with rounded, readable bounds (`ImmittanceBou
 
 * `Cslib.Electrical.drivingPointImpedance_seriesRL`,
   `Cslib.Electrical.drivingPointImpedance_seriesRLC`,
+  `Cslib.Electrical.drivingPointAdmittance_seriesRL`,
   `Cslib.Electrical.drivingPointAdmittance_seriesRLC`: the link to the branch realizations.
 * `Cslib.Electrical.RLBox.impedance_holds`, `Cslib.Electrical.RLCBox.impedance_holds`: the
   bounds on a band, for every element value of the box.
@@ -71,9 +72,14 @@ namespace Cslib.Electrical
 /-- A rational upper bound on `√q`, within `2⁻³⁹` for `q ≥ 0`: `(⌊√⌈4⁴⁰ q⌉⌋ + 1) / 2⁴⁰`. -/
 @[expose] def sqrtAbove (q : ℚ) : ℚ := ((Nat.sqrt ⌈q * 4 ^ 40⌉₊ + 1 : ℕ) : ℚ) / 2 ^ 40
 
-/-- `sqrtBelow q` is at most `√x` for every real `x ≥ q`. -/
-theorem sqrtBelow_le {q : ℚ} (hq : 0 ≤ q) {x : ℝ} (hx : 0 ≤ x) (h : (q : ℝ) ≤ x ^ 2) :
+/-- `sqrtBelow q` is at most every real `x ≥ 0` with `q ≤ x²`; in particular
+`sqrtBelow q ≤ √q`. -/
+theorem sqrtBelow_le {q : ℚ} {x : ℝ} (hx : 0 ≤ x) (h : (q : ℝ) ≤ x ^ 2) :
     (sqrtBelow q : ℝ) ≤ x := by
+  rcases lt_or_ge q 0 with hq | hq
+  · have h4 : (0 : ℚ) < 4 ^ 40 := by positivity
+    rw [sqrtBelow, Nat.floor_eq_zero.2 (by nlinarith)]
+    simpa using hx
   set m := ⌊q * 4 ^ 40⌋₊
   have h1 : ((Nat.sqrt m : ℚ)) ^ 2 ≤ m := by exact_mod_cast Nat.sqrt_le' m
   have h2 : (m : ℚ) ≤ q * 4 ^ 40 := Nat.floor_le (by positivity)
@@ -88,7 +94,8 @@ theorem sqrtBelow_le {q : ℚ} (hq : 0 ≤ q) {x : ℝ} (hx : 0 ≤ x) (h : (q :
       _ ≤ x ^ 2 := h
   exact (pow_le_pow_iff_left₀ h0 hx two_ne_zero).1 this
 
-/-- `sqrtAbove q` is at least `√x` for every real `0 ≤ x ≤ q`. -/
+/-- `sqrtAbove q` is at least every real `x ≥ 0` with `x² ≤ q`; in particular
+`√q ≤ sqrtAbove q` for `q ≥ 0`. -/
 theorem le_sqrtAbove {q : ℚ} {x : ℝ} (hx : 0 ≤ x) (h : x ^ 2 ≤ q) : x ≤ sqrtAbove q := by
   set m := ⌈q * 4 ^ 40⌉₊
   have h1 : (m : ℚ) < ((Nat.sqrt m + 1 : ℕ) : ℚ) ^ 2 := by exact_mod_cast Nat.lt_succ_sqrt' m
@@ -271,21 +278,17 @@ theorem impedance_holds {P : RLBox} (hP : P.valid = true) {B : FreqBand} (hB : 0
   have hX0 : (0 : ℝ) ≤ B.lo * P.L₁ := mul_nonneg hB' hL0'
   rw [seriesRLImpedance_mul_I]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro a ha; simp only [impedanceBounds, Option.mem_def, Option.some.injEq] at ha
-    subst ha; exact hR1
-  · intro a ha; simp only [impedanceBounds, Option.mem_def, Option.some.injEq] at ha
-    subst ha; exact hR2
-  · intro a ha; simp only [impedanceBounds, Option.mem_def, Option.some.injEq] at ha
-    subst ha; push_cast; exact hX1
+  · rintro _ ⟨⟩; exact hR1
+  · rintro _ ⟨⟩; exact hR2
+  · rintro _ ⟨⟩; push_cast; exact hX1
   · intro a ha
     simp only [impedanceBounds, Option.mem_def, Option.map_eq_some_iff] at ha
     obtain ⟨h, hh, rfl⟩ := ha
     push_cast
     rw [mul_comm L]
     exact mul_le_mul (hhi h hh) hL2 (hL0'.trans hL1) ((hB'.trans hlo).trans (hhi h hh))
-  · intro a ha; simp only [impedanceBounds, Option.mem_def, Option.some.injEq] at ha
-    subst ha
-    refine sqrtBelow_le (by positivity) (norm_nonneg _) ?_
+  · rintro _ ⟨⟩
+    refine sqrtBelow_le (norm_nonneg _) ?_
     rw [normSq_eq]
     push_cast
     exact add_le_add (sq_le_sq_of_le hR0' hR1) (sq_le_sq_of_le hX0 hX1)
@@ -320,13 +323,10 @@ namespace RLCBox
 @[expose] def reactanceHi (P : RLCBox) (B : FreqBand) : Option ℚ :=
   B.hi.map fun h => h * P.L₂ - 1 / (h * P.C₂)
 
-/-- The distance from `0` of the reactance interval: the lower bound if it is positive, minus the
-upper bound if that is negative, otherwise `0`. -/
+/-- A lower bound on the distance from `0` of the reactance interval: the larger of the positive
+part of the lower bound and the negative part of the upper bound. -/
 @[expose] def reactanceGap (P : RLCBox) (B : FreqBand) : ℚ :=
-  match P.reactanceLo B, P.reactanceHi B with
-  | some a, _ => if 0 < a then a else (P.reactanceHi B).elim 0 fun b => max (-b) 0
-  | none, some b => max (-b) 0
-  | none, none => 0
+  max ((P.reactanceLo B).elim 0 fun a => max a 0) ((P.reactanceHi B).elim 0 fun b => max (-b) 0)
 
 /-- **The impedance bounds** of a series R–L–C branch on the band `B`: resistance in `[R₁, R₂]`,
 reactance between `reactanceLo` and `reactanceHi`, and modulus between the rounded square roots
@@ -340,10 +340,61 @@ of `R₁² + reactanceGap²` and of `R₂²` plus the larger squared reactance b
   absHi := Option.map₂ (fun a b => sqrtAbove (P.R₂ ^ 2 + max (a ^ 2) (b ^ 2)))
     (P.reactanceLo B) (P.reactanceHi B)
 
+/-- The lower reactance bound is at most the reactance, for `ω > 0` above the band's lower edge. -/
+private theorem reactanceLo_le {P : RLCBox} {B : FreqBand} (hL0 : (0 : ℝ) ≤ P.L₁)
+    (hC0 : (0 : ℝ) < P.C₁) {L C ω : ℝ} (hL1 : (P.L₁ : ℝ) ≤ L) (hC1 : (P.C₁ : ℝ) ≤ C) (h0 : 0 < ω)
+    (hlo : (B.lo : ℝ) ≤ ω) : ∀ a ∈ P.reactanceLo B, (a : ℝ) ≤ L * ω - 1 / (C * ω) := by
+  intro a ha
+  simp only [reactanceLo] at ha
+  split_ifs at ha with hpos
+  · cases ha
+    have hpos' : (0 : ℝ) < B.lo := by exact_mod_cast hpos
+    have h1 : (B.lo : ℝ) * P.L₁ ≤ L * ω := by
+      rw [mul_comm L]; exact mul_le_mul hlo hL1 hL0 h0.le
+    have h2 : 1 / (C * ω) ≤ 1 / ((B.lo : ℝ) * P.C₁) :=
+      one_div_le_one_div_of_le (mul_pos hpos' hC0) (by rw [mul_comm C]; nlinarith)
+    push_cast; linarith
+  · cases ha
+
+/-- The upper reactance bound is at least the reactance, for `ω > 0` below the band's upper edge.
+-/
+private theorem le_reactanceHi {P : RLCBox} {B : FreqBand} {L C ω : ℝ} (hL : 0 ≤ L) (hC : 0 < C)
+    (hL2 : L ≤ P.L₂) (hC2 : C ≤ P.C₂) (h0 : 0 < ω) (hhi : ∀ h ∈ B.hi, ω ≤ (h : ℝ)) :
+    ∀ b ∈ P.reactanceHi B, L * ω - 1 / (C * ω) ≤ (b : ℝ) := by
+  intro b hb
+  simp only [reactanceHi, Option.mem_def, Option.map_eq_some_iff] at hb
+  obtain ⟨h, hh, rfl⟩ := hb
+  have hωh := hhi h hh
+  have h1 : L * ω ≤ h * (P.L₂ : ℝ) := by
+    rw [mul_comm L]; exact mul_le_mul hωh hL2 hL (h0.le.trans hωh)
+  have h2 : 1 / ((h : ℝ) * P.C₂) ≤ 1 / (C * ω) :=
+    one_div_le_one_div_of_le (mul_pos hC h0) (by rw [mul_comm C]; nlinarith)
+  push_cast; linarith
+
+/-- The positive part `max (f a) 0` of a bound `a`, if any, lies in `[0, |X|]` when `f a ≤ |X|`. -/
+private theorem part_le_abs {o : Option ℚ} {f : ℚ → ℚ} {X : ℝ} (h : ∀ a ∈ o, (f a : ℝ) ≤ |X|) :
+    (0 : ℝ) ≤ (o.elim 0 fun a => max (f a) 0 : ℚ) ∧
+      ((o.elim 0 fun a => max (f a) 0 : ℚ) : ℝ) ≤ |X| := by
+  cases o with
+  | none => simp
+  | some a =>
+    simp only [Option.elim_some, Rat.cast_max, Rat.cast_zero]
+    exact ⟨le_max_right _ _, max_le (h a rfl) (abs_nonneg X)⟩
+
+/-- `reactanceGap` is at most the distance from `0` of every reactance between the bounds. -/
+private theorem reactanceGap_sq_le {P : RLCBox} {B : FreqBand} {X : ℝ}
+    (hXlo : ∀ a ∈ P.reactanceLo B, (a : ℝ) ≤ X) (hXhi : ∀ b ∈ P.reactanceHi B, X ≤ (b : ℝ)) :
+    (P.reactanceGap B : ℝ) ^ 2 ≤ X ^ 2 := by
+  obtain ⟨u0, u1⟩ := part_le_abs (o := P.reactanceLo B) (f := fun a => a) fun a ha =>
+    (hXlo a ha).trans (le_abs_self X)
+  obtain ⟨-, v1⟩ := part_le_abs (o := P.reactanceHi B) (f := fun b => -b) fun b hb => by
+    push_cast; linarith [hXhi b hb, neg_abs_le X]
+  rw [reactanceGap, Rat.cast_max, ← sq_abs X]
+  exact sq_le_sq_of_le (le_max_of_le_left u0) (max_le u1 v1)
+
 /-- **The R–L–C bounds hold**: for every element value of a valid box and every `ω > 0` of the
-band `B` (with `0 ≤ B.lo`), the impedance `R + i (ω L - 1 / (ω C))` satisfies
-`P.impedanceBounds B`. -/
-theorem impedance_holds {P : RLCBox} (hP : P.valid = true) {B : FreqBand} (hB : 0 ≤ B.lo)
+band `B`, the impedance `R + i (ω L - 1 / (ω C))` satisfies `P.impedanceBounds B`. -/
+theorem impedance_holds {P : RLCBox} (hP : P.valid = true) {B : FreqBand}
     {R L C : ℝ} (hm : P.Mem R L C) {ω : ℝ} (h0 : 0 < ω) (hω : B.Mem ω) :
     (P.impedanceBounds B).Holds (seriesRLCImpedance R L C (ω * I)) := by
   simp only [valid, RLBox.valid, Bool.and_eq_true, decide_eq_true_eq] at hP
@@ -352,74 +403,19 @@ theorem impedance_holds {P : RLCBox} (hP : P.valid = true) {B : FreqBand} (hB : 
   have hR0' : (0 : ℝ) ≤ P.R₁ := by exact_mod_cast hR0
   have hL0' : (0 : ℝ) ≤ P.L₁ := by exact_mod_cast hL0
   have hC0' : (0 : ℝ) < P.C₁ := by exact_mod_cast hC0
-  have hB' : (0 : ℝ) ≤ B.lo := by exact_mod_cast hB
-  have hC : 0 < C := hC0'.trans_le hC1
-  have hL : 0 ≤ L := hL0'.trans hL1
   obtain ⟨hlo, hhi⟩ := hω
   rw [abs_of_pos h0] at hlo hhi
-  set X := L * ω - 1 / (C * ω)
-  -- the reactance between its corner values
-  have hXlo : ∀ a ∈ P.reactanceLo B, (a : ℝ) ≤ X := by
-    intro a ha
-    simp only [reactanceLo] at ha
-    split_ifs at ha with hpos
-    · simp only [Option.mem_def, Option.some.injEq] at ha
-      subst ha
-      have hpos' : (0 : ℝ) < B.lo := by exact_mod_cast hpos
-      push_cast
-      have h1 : (B.lo : ℝ) * P.L₁ ≤ L * ω := by
-        rw [mul_comm L]; exact mul_le_mul hlo hL1 hL0' h0.le
-      have h2 : 1 / (C * ω) ≤ 1 / ((B.lo : ℝ) * P.C₁) :=
-        one_div_le_one_div_of_le (mul_pos hpos' hC0') (by rw [mul_comm C]; nlinarith)
-      linarith
-    · simp at ha
-  have hXhi : ∀ b ∈ P.reactanceHi B, X ≤ (b : ℝ) := by
-    intro b hb
-    simp only [reactanceHi, Option.mem_def, Option.map_eq_some_iff] at hb
-    obtain ⟨h, hh, rfl⟩ := hb
-    have hωh := hhi h hh
-    push_cast
-    have h1 : L * ω ≤ h * (P.L₂ : ℝ) := by
-      rw [mul_comm L]; exact mul_le_mul hωh hL2 hL (h0.le.trans hωh)
-    have h2 : 1 / ((h : ℝ) * P.C₂) ≤ 1 / (C * ω) :=
-      one_div_le_one_div_of_le (mul_pos hC h0) (by rw [mul_comm C]; nlinarith)
-    linarith
-  have hgap : (P.reactanceGap B : ℝ) ^ 2 ≤ X ^ 2 := by
-    have hneg : ∀ b ∈ P.reactanceHi B, ((max (-b) 0 : ℚ) : ℝ) ^ 2 ≤ X ^ 2 := by
-      intro b hb
-      have := hXhi b hb
-      push_cast
-      rcases le_total (-(b : ℝ)) 0 with h | h
-      · rw [max_eq_right h]; simpa using sq_nonneg X
-      · rw [max_eq_left h]; nlinarith
-    unfold reactanceGap
-    rcases hlo' : P.reactanceLo B with _ | a <;> rcases hhi' : P.reactanceHi B with _ | b
-    · simpa using sq_nonneg X
-    · exact hneg b hhi'
-    · dsimp only
-      split_ifs with ha
-      · have := hXlo a hlo'
-        have ha' : (0 : ℝ) < a := by exact_mod_cast ha
-        nlinarith
-      · simpa using sq_nonneg X
-    · dsimp only
-      split_ifs with ha
-      · have := hXlo a hlo'
-        have ha' : (0 : ℝ) < a := by exact_mod_cast ha
-        nlinarith
-      · simp only [Option.elim_some]; exact hneg b hhi'
+  have hXlo := reactanceLo_le hL0' hC0' hL1 hC1 h0 hlo
+  have hXhi := le_reactanceHi (P := P) (hL0'.trans hL1) (hC0'.trans_le hC1) hL2 hC2 h0 hhi
   rw [seriesRLCImpedance_mul_I]
   refine ⟨?_, ?_, hXlo, hXhi, ?_, ?_⟩
-  · intro a ha; simp only [impedanceBounds, Option.mem_def, Option.some.injEq] at ha
-    subst ha; exact hR1
-  · intro a ha; simp only [impedanceBounds, Option.mem_def, Option.some.injEq] at ha
-    subst ha; exact hR2
-  · intro a ha; simp only [impedanceBounds, Option.mem_def, Option.some.injEq] at ha
-    subst ha
-    refine sqrtBelow_le (by positivity) (norm_nonneg _) ?_
+  · rintro _ ⟨⟩; exact hR1
+  · rintro _ ⟨⟩; exact hR2
+  · rintro _ ⟨⟩
+    refine sqrtBelow_le (norm_nonneg _) ?_
     rw [normSq_eq]
     push_cast
-    exact add_le_add (sq_le_sq_of_le hR0' hR1) hgap
+    exact add_le_add (sq_le_sq_of_le hR0' hR1) (reactanceGap_sq_le hXlo hXhi)
   · intro c hc
     simp only [impedanceBounds, Option.mem_def] at hc
     rcases hlo' : P.reactanceLo B with _ | a <;> rcases hhi' : P.reactanceHi B with _ | b <;>
@@ -430,13 +426,10 @@ theorem impedance_holds {P : RLCBox} (hP : P.valid = true) {B : FreqBand} (hB : 
     rw [normSq_eq]
     push_cast
     have hx := abs_le_max_abs_abs (hXlo a hlo') (hXhi b hhi')
-    have hX2 : X ^ 2 ≤ max ((a : ℝ) ^ 2) ((b : ℝ) ^ 2) := by
-      rw [← sq_abs X, ← sq_abs (a : ℝ), ← sq_abs (b : ℝ)]
-      rcases le_total |(a : ℝ)| |(b : ℝ)| with h | h
-      · rw [max_eq_right h] at hx
-        exact (sq_le_sq_of_le (abs_nonneg _) hx).trans (le_max_right _ _)
-      · rw [max_eq_left h] at hx
-        exact (sq_le_sq_of_le (abs_nonneg _) hx).trans (le_max_left _ _)
+    have hX2 : (L * ω - 1 / (C * ω)) ^ 2 ≤ max ((a : ℝ) ^ 2) ((b : ℝ) ^ 2) := by
+      rw [← sq_abs (L * ω - 1 / (C * ω)), ← sq_abs (a : ℝ), ← sq_abs (b : ℝ), le_max_iff]
+      exact (le_max_iff.1 hx).imp (sq_le_sq_of_le (abs_nonneg _))
+        (sq_le_sq_of_le (abs_nonneg _))
     exact add_le_add (sq_le_sq_of_le (hR0'.trans hR1) hR2) hX2
 
 end RLCBox
