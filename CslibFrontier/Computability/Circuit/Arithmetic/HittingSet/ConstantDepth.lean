@@ -124,7 +124,7 @@ abbrev numVars (t n : ℕ) : ℕ :=
   depth t n * (dim t n * dim t n)
 
 /-- The least prime `q` at least `max m 2`: the blocks lie in `Fin m × ZMod q`. -/
-def prime (t n : ℕ) : ℕ :=
+abbrev prime (t n : ℕ) : ℕ :=
   Nat.find (Nat.exists_infinite_primes (max (numVars t n) 2))
 
 /-- `q` is prime. -/
@@ -173,7 +173,7 @@ variable {t n : ℕ}
 /-! ### Parameters -/
 
 /-- `n < (2 ν) ^ 8t`. -/
-private theorem lt_two_mul_dim_pow (ht : 1 ≤ t) (n : ℕ) : n < (2 * dim t n) ^ (8 * t) := by
+theorem lt_two_mul_dim_pow (ht : 1 ≤ t) (n : ℕ) : n < (2 * dim t n) ^ (8 * t) := by
   have hL := Nat.lt_mul_div_succ (Nat.log 2 n) (by omega : 0 < 8 * t)
   calc n < 2 ^ (Nat.log 2 n + 1) := Nat.lt_pow_succ_log_self one_lt_two n
     _ ≤ 2 ^ ((Nat.log 2 n / (8 * t) + 1) * (8 * t)) :=

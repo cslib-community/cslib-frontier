@@ -90,7 +90,7 @@ variable {K : Type} [Field K] {I : Type} [Fintype I] [DecidableEq I]
 
 
 /-- The array over `K[ε]` that local maps with polynomial entries make of a tensor. -/
-private noncomputable def polyApp {α : I → Type} (z : PartyTensor K I)
+@[expose] noncomputable def polyApp {α : I → Type} (z : PartyTensor K I)
     (Φ : ∀ p, α p → z.Index p → Polynomial K)
     (x : ∀ p, α p) : Polynomial K :=
   localApply Φ (fun y => C (z.entry y)) x

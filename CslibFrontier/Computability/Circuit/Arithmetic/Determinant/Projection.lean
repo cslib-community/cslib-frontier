@@ -145,7 +145,7 @@ theorem isProjection_det_mono {P : MvPolynomial σ K} {m k : ℕ} (hmk : m ≤ k
 /-- A polynomial `P` is computed by a *specialization branching program* of size `k + 1` when some
 strictly upper-triangular specialization matrix `N` on `Fin (k + 2)` has path-sum vector `q`
 (`q = Pi.single 0 1 + q ᵥ* N`) ending at `q (Fin.last (k + 1)) = P`. -/
-def IsSubstABP (k : ℕ) (P : MvPolynomial σ K) : Prop :=
+@[expose] def IsSubstABP (k : ℕ) (P : MvPolynomial σ K) : Prop :=
   ∃ (N : Matrix (Fin (k + 2)) (Fin (k + 2)) (MvPolynomial σ K))
     (q : Fin (k + 2) → MvPolynomial σ K),
     IsSubstMatrix N ∧ (∀ i j, j ≤ i → N i j = 0) ∧

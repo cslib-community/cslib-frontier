@@ -102,32 +102,37 @@ namespace ReverseMode
 
 /-- The state of the backward pass: a program extending the forward program, the copy of each
 forward wire, the adjoint accumulator of each forward wire and the kept output wires. -/
-private structure State (C : Type u) (n g m : ℕ) where
+structure State (C : Type u) (n g m : ℕ) where
+  /-- Number of gates currently emitted in `program`. -/
   {size : ℕ}
+  /-- Extended arithmetic program built so far. -/
   program : Program (arithSignature C) n size
+  /-- Mapping from each forward wire to its wire in `program`. -/
   value : Wire n g → Wire n size
+  /-- Mapping from each forward wire to its accumulated adjoint wire in `program`. -/
   adjoint : Wire n g → Wire n size
+  /-- Kept original circuit output wires in `program`. -/
   kept : Fin m → Wire n size
 
 variable {g m : ℕ}
 
 /-- Emit one gate. -/
-@[reducible] private def State.push (s : State C n g m) (op : ArithOp C)
+@[expose, reducible] def State.push (s : State C n g m) (op : ArithOp C)
     (args : Fin op.arity → Wire n s.size) : State C n g m :=
   ⟨s.program.gate ⟨op, args⟩, Wire.castSucc ∘ s.value, Wire.castSucc ∘ s.adjoint,
     Wire.castSucc ∘ s.kept⟩
 
 /-- The new wire emitted by `push`. -/
-private abbrev State.last (s : State C n g m) : Wire n (s.size + 1) := .gate (Fin.last s.size)
+abbrev State.last (s : State C n g m) : Wire n (s.size + 1) := .gate (Fin.last s.size)
 
 /-- Add `t` into the adjoint of `w`. -/
-@[reducible] private def State.accumulate (s : State C n g m) (w : Wire n g)
+@[expose, reducible] def State.accumulate (s : State C n g m) (w : Wire n g)
     (t : Wire n s.size) : State C n g m :=
   ⟨s.program.gate ⟨.add, ![s.adjoint w, t]⟩, Wire.castSucc ∘ s.value,
     Function.update (Wire.castSucc ∘ s.adjoint) w s.last, Wire.castSucc ∘ s.kept⟩
 
 /-- Forget the last forward wire. -/
-@[reducible] private def State.restrict (s : State C n (g + 1) m) : State C n g m :=
+@[expose, reducible] def State.restrict (s : State C n (g + 1) m) : State C n g m :=
   ⟨s.program, s.value ∘ Wire.castSucc, s.adjoint ∘ Wire.castSucc, s.kept⟩
 
 /-- Process the last forward gate, with operation `op` reading `wires`. -/
@@ -153,7 +158,7 @@ private def backward : {g : ℕ} → Program (arithSignature C) n g → State C 
 
 /-- The state before the backward pass: the forward circuit followed by the constant gates
 `seed` and `zero`; the adjoint of output `j` is `seed` and every other adjoint is `zero`. -/
-private def init {m : ℕ} (c : Circuit (arithSignature C) n m) (j : Fin m) (seed zero : C) :
+@[expose] def init {m : ℕ} (c : Circuit (arithSignature C) n m) (j : Fin m) (seed zero : C) :
     State C n c.size m :=
   let p₁ := c.program.gate ⟨.const seed, Fin.elim0⟩
   let p₂ := p₁.gate ⟨.const zero, Fin.elim0⟩
@@ -186,11 +191,11 @@ variable {R : Type*} [CommSemiring R] (constant : C → R) (x : Fin n → R)
 local notation "I" => arithInterpretationWith C constant
 
 /-- The state computes the forward values `v` and the kept values `out`. -/
-private def State.Represents (s : State C n g m) (v : Wire n g → R) (out : Fin m → R) : Prop :=
+@[expose] def State.Represents (s : State C n g m) (v : Wire n g → R) (out : Fin m → R) : Prop :=
   s.program.trace I x ∘ s.value = v ∧ s.program.trace I x ∘ s.kept = out
 
 /-- The adjoint-weighted sum of the derivatives of the forward values. -/
-private def State.adjointSum (s : State C n g m) (v : Wire n g → R) : M :=
+@[expose] def State.adjointSum (s : State C n g m) (v : Wire n g → R) : M :=
   ∑ w, s.program.trace I x (s.adjoint w) • D (v w)
 
 variable {constant x D}

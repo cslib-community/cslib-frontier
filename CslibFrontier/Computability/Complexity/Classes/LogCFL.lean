@@ -67,7 +67,7 @@ tracked in #7920.
 * [M. Sipser, *Introduction to the Theory of Computation*][Sipser2013]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity
 
@@ -77,7 +77,7 @@ variable {α : Type} {enc : α ↪ List Bool} {A : Set α}
 
 /-- Problems decided by one finite-state, finite-stack-alphabet binary `AuxPDA` within work space
 `O(s n)` (stack uncharged) and all-branches clock `O(t n)` on encoded instances of length `n`. -/
-def AuxPDATimeSpace (enc : α ↪ List Bool) (s t : ℕ → ℕ) : Set (Set α) :=
+@[expose] def AuxPDATimeSpace (enc : α ↪ List Bool) (s t : ℕ → ℕ) : Set (Set α) :=
   {A | ∃ (k : ℕ) (StackSym State : Type) (_ : Finite StackSym) (_ : Finite State)
     (M : AuxPDA k Bool StackSym State) (cs₁ cs₂ ct₁ ct₂ : ℕ),
     M.DecidesInTimeAndSpace enc A
@@ -87,7 +87,7 @@ def AuxPDATimeSpace (enc : α ↪ List Bool) (s t : ℕ → ℕ) : Set (Set α) 
 /-- Problems decided unambiguously by one finite-state, finite-stack-alphabet binary
 `CountingAuxPDA` within work space `O(s n)` (stack uncharged) and all-branches clock `O(t n)`:
 exactly one accepting branch on members and zero on nonmembers. -/
-def UAuxPDATimeSpace (enc : α ↪ List Bool) (s t : ℕ → ℕ) : Set (Set α) :=
+@[expose] def UAuxPDATimeSpace (enc : α ↪ List Bool) (s t : ℕ → ℕ) : Set (Set α) :=
   {A | ∃ (k : ℕ) (StackSym State : Type) (_ : Finite StackSym) (_ : Finite State)
     (M : CountingAuxPDA k Bool StackSym State) (cs₁ cs₂ ct₁ ct₂ : ℕ) (f : α → ℕ),
     M.CountsInTimeAndSpace enc f
@@ -98,7 +98,7 @@ def UAuxPDATimeSpace (enc : α ↪ List Bool) (s t : ℕ → ℕ) : Set (Set α)
 /-- **`LogCFL` via `AuxPDA(O(log n), poly)`** (Sudborough's characterization): problems decided by
 one finite-state, finite-stack-alphabet binary `AuxPDA` within logarithmic work space
 `c * (Nat.log2 n + 1)` (stack uncharged) and a polynomial all-branches clock. -/
-def LogCFL (enc : α ↪ List Bool) : Set (Set α) :=
+@[expose] def LogCFL (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ (k : ℕ) (StackSym State : Type) (_ : Finite StackSym) (_ : Finite State)
     (M : AuxPDA k Bool StackSym State) (c : ℕ) (t : α → ℕ),
     PolyBounded (fun a => (enc a).length) t ∧
@@ -108,7 +108,7 @@ def LogCFL (enc : α ↪ List Bool) : Set (Set α) :=
 finite-stack-alphabet binary `CountingAuxPDA` within logarithmic work space `c * (Nat.log2 n + 1)`
 and a polynomial all-branches clock, having one accepting branch on members and zero on
 nonmembers. -/
-def UAuxPDA (enc : α ↪ List Bool) : Set (Set α) :=
+@[expose] def UAuxPDA (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ (k : ℕ) (StackSym State : Type) (_ : Finite StackSym) (_ : Finite State)
     (M : CountingAuxPDA k Bool StackSym State) (c : ℕ) (t : α → ℕ) (f : α → ℕ),
     PolyBounded (fun a => (enc a).length) t ∧
@@ -116,7 +116,7 @@ def UAuxPDA (enc : α ↪ List Bool) : Set (Set α) :=
     (∀ a, f a ≤ 1) ∧ ∀ a, a ∈ A ↔ 0 < f a}
 
 /-- Complements of problems in `UAuxPDA enc`, under the same encoding. -/
-def coUAuxPDA (enc : α ↪ List Bool) : Set (Set α) :=
+@[expose] def coUAuxPDA (enc : α ↪ List Bool) : Set (Set α) :=
   {A | Aᶜ ∈ UAuxPDA enc}
 
 /-! ### Monotone resource closure -/
