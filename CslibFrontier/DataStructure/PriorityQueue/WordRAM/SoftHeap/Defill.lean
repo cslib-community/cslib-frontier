@@ -938,7 +938,7 @@ private theorem SHTree.swap_child {rt : ℕ} {cur c : SHTree} {sib : Option SHTr
 /-- What one descending `defillStep` establishes, for either kind of picked child: `c` is the
 child of `cur` with the smaller key and `sib` its sibling; the step moves `c`'s items up into
 `cur` and ends in state `s₃`. The swap fields compare `cur` with `cur` listing `c` first. -/
-private structure DefillStepPSRes (rt w itemBase nodeBase : ℕ) (t₀ cur c : SHTree)
+private structure DefillStepPSRes (rt w itemBase nodeBase : ℕ) (cur c : SHTree)
     (sib : Option SHTree) (s s₃ : Memory.State) : Prop where
   c_val : c.rank + 1 = cur.rank ∧ c.Valid rt cur.ckey
   sib_val : ∀ sc, sib = some sc → sc.rank + 1 = cur.rank ∧ sc.Valid rt c.ckey
@@ -1161,7 +1161,7 @@ private theorem defillStep_ps_spec {rt w itemBase nodeBase : ℕ} {t₀ cur : SH
     (hinfo : DefillCurInfo rt itemBase nodeBase t₀ cur s)
     (hc_cond : cur.items.length < targetSize rt cur.rank ∧
       (cur.left.isSome ∨ cur.right.isSome)) :
-    ∃ c sib s₃, DefillStepPSRes rt w itemBase nodeBase t₀ cur c sib s s₃ := by
+    ∃ c sib s₃, DefillStepPSRes rt w itemBase nodeBase cur c sib s s₃ := by
   rcases hinv with ⟨h16, hmem, hn_lt, hi_lt, hdisj, _, _, _, _, _, _,
     _, _, _, _, hcur_mem, _, hval, _⟩
   rcases hinfo with ⟨hcur_sub, hcur_nd, hcur_items_sub, hcur_item_nd, hcur_root_lt,
@@ -1464,11 +1464,8 @@ private theorem defill_zipFrames_step {rt itemBase nodeBase : ℕ} {t₀ cur cur
         exact List.mem_append_right _ (List.mem_map.mpr ⟨(it, ck), hck, rfl⟩)
       exact (hdisj id' (hcur_sub id' hid') it hit_t₀ j' (by omega) j hj) ha.symm
     · have : it.id = it'.id := by omega
-      have hit_in_cur : it'.id ∈ List.map (SHItem.id ∘ Prod.fst) cur.allEntries := by
-        rw [List.mem_map]
-        exact ⟨(it', cur.ckey), by
-          cases cur; dsimp only [SHTree.items, SHTree.ckey] at hit' ⊢
-          simp [SHTree.allEntries_node, hit'], rfl⟩
+      have hit_in_cur : it'.id ∈ List.map (SHItem.id ∘ Prod.fst) cur.allEntries :=
+        List.mem_map_of_mem (f := SHItem.id ∘ Prod.fst) (defill_cur_items_mem_allEntries cur hit')
       have hit_in_ctx : it.id ∈ (ctx.flatMap (fun g => g.items.map (fun x => (x, g.ckey)) ++
           g.sibling.elim [] SHTree.allEntries)).map (SHItem.id ∘ Prod.fst) :=
         List.mem_map.mpr ⟨(it, ck), hck, rfl⟩
@@ -1487,7 +1484,7 @@ private theorem defillStep_post_of_replace {rt w itemBase nodeBase : ℕ}
     {s s₃ : Memory.State}
     (hinv : ZipInv rt w itemBase nodeBase t₀ (some cur) ctx s)
     (hinfo : DefillCurInfo rt itemBase nodeBase t₀ cur s)
-    (hps : DefillStepPSRes rt w itemBase nodeBase t₀ cur c sib s s₃)
+    (hps : DefillStepPSRes rt w itemBase nodeBase cur c sib s s₃)
     (hwhole : zipRebuild cur'' ctx'' = zipRebuild X ctx)
     (hres : (Memory.spec 0).clientResult s (defillStep ![itemBase, nodeBase, cur.rootId]) =
       cur''.rootId)
@@ -1569,7 +1566,7 @@ private theorem defillStep_leaf_spec {rt w itemBase nodeBase : ℕ} {t₀ cur c 
     {sib : Option SHTree} {ctx : List ZipFrame} {s s₃ : Memory.State}
     (hinv : ZipInv rt w itemBase nodeBase t₀ (some cur) ctx s)
     (hinfo : DefillCurInfo rt itemBase nodeBase t₀ cur s)
-    (hps : DefillStepPSRes rt w itemBase nodeBase t₀ cur c sib s s₃)
+    (hps : DefillStepPSRes rt w itemBase nodeBase cur c sib s s₃)
     (hleaf : ¬ (c.left.isSome ∨ c.right.isSome)) :
     DefillStepPost rt w itemBase nodeBase t₀ cur ctx s := by
   obtain ⟨hm_step, hres, hc4, hX_mem⟩ := hps.leaf hleaf
@@ -1624,7 +1621,7 @@ private theorem defillStep_descend_spec {rt w itemBase nodeBase : ℕ} {t₀ cur
     {sib : Option SHTree} {ctx : List ZipFrame} {s s₃ : Memory.State}
     (hinv : ZipInv rt w itemBase nodeBase t₀ (some cur) ctx s)
     (hinfo : DefillCurInfo rt itemBase nodeBase t₀ cur s)
-    (hps : DefillStepPSRes rt w itemBase nodeBase t₀ cur c sib s s₃)
+    (hps : DefillStepPSRes rt w itemBase nodeBase cur c sib s s₃)
     (hc_nonleaf : c.left.isSome ∨ c.right.isSome) :
     DefillStepPost rt w itemBase nodeBase t₀ cur ctx s := by
   obtain ⟨hm_step, hres, h3_8, hX_mem⟩ := hps.descend hc_nonleaf
