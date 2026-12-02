@@ -88,6 +88,7 @@ def capAbove : FreqBand := ⟨6700000, none⟩
 
 theorem cap_checks :
     poleFreeOn capLTI capBelow = true ∧ poleFreeOn capLTI capAbove = true ∧
+      capLTI.resolventOk = true ∧
       (portAdmittance capLTI)⁻¹.checkOn capBelow
         { reLo := some (1 / 100), reHi := some (1 / 100), imHi := some 0 } = true ∧
       (portAdmittance capLTI)⁻¹.checkOn capAbove
@@ -102,7 +103,8 @@ part has resistance `10 mΩ` and reactance `X ≤ 0`. -/
 theorem cap_capacitive {ω : ℝ} (h0 : 0 ≤ ω) (hω : capBelow.Mem ω) :
     (drivingPointImpedance capLTI.toSystem (ω * I)).re = 1 / 100 ∧
       (drivingPointImpedance capLTI.toSystem (ω * I)).im ≤ 0 := by
-  obtain ⟨h1, h2, -, h4, -⟩ := drivingPointImpedance_holds cap_checks.1 cap_checks.2.2.1 h0 hω
+  obtain ⟨hB, -, -, hZ, -⟩ := cap_checks
+  obtain ⟨h1, h2, -, h4, -⟩ := drivingPointImpedance_holds hB hZ h0 hω
   exact ⟨le_antisymm (by simpa using h2 _ rfl) (by simpa using h1 _ rfl), by simpa using h4 _ rfl⟩
 
 /-- **Inductive above its self-resonance**: on `[6.7 · 10⁶, ∞) rad/s` the resistance is
@@ -111,8 +113,8 @@ theorem cap_inductive {ω : ℝ} (h0 : 0 ≤ ω) (hω : capAbove.Mem ω) :
     (drivingPointImpedance capLTI.toSystem (ω * I)).re = 1 / 100 ∧
       0 ≤ (drivingPointImpedance capLTI.toSystem (ω * I)).im ∧
       1 / 100 ≤ ‖drivingPointImpedance capLTI.toSystem (ω * I)‖ := by
-  obtain ⟨h1, h2, h3, -, h5, -⟩ :=
-    drivingPointImpedance_holds cap_checks.2.1 cap_checks.2.2.2.1 h0 hω
+  obtain ⟨-, hA, -, -, hZ, -⟩ := cap_checks
+  obtain ⟨h1, h2, h3, -, h5, -⟩ := drivingPointImpedance_holds hA hZ h0 hω
   exact ⟨le_antisymm (by simpa using h2 _ rfl) (by simpa using h1 _ rfl), by simpa using h3 _ rfl,
     by simpa using h5 _ rfl⟩
 
@@ -122,8 +124,8 @@ theorem cap_admittance {ω : ℝ} (h0 : 0 ≤ ω) (hω : capAbove.Mem ω) :
     0 ≤ (drivingPointAdmittance capLTI.toSystem (ω * I)).re ∧
       (drivingPointAdmittance capLTI.toSystem (ω * I)).im ≤ 0 ∧
       ‖drivingPointAdmittance capLTI.toSystem (ω * I)‖ ≤ 100 := by
-  obtain ⟨h1, -, -, h4, -, h6⟩ :=
-    drivingPointAdmittance_holds cap_checks.2.1 cap_checks.2.2.2.2 h0 hω
+  obtain ⟨-, -, hc, -, -, hY⟩ := cap_checks
+  obtain ⟨h1, -, -, h4, -, h6⟩ := drivingPointAdmittance_holds hc hY h0 hω
   exact ⟨by simpa using h1 _ rfl, by simpa using h4 _ rfl, by simpa using h6 _ rfl⟩
 
 /-- A band straddling the self-resonance. -/
@@ -242,9 +244,9 @@ theorem ladder_rows :
 theorem ladder_realization :
     ladderParsed.netlist.sparseRealization ladderCert.dec ladderCert.real ladderParsed.probes =
       ladderLTI.toSystem := by
-  simp only [Netlist.sparseRealization, RatLTI.toSystem, realOfSparse_eq_of_eqSparse ladder_rows.1,
-    realOfSparse_eq_of_eqSparse ladder_rows.2.1, realOfSparse_eq_of_eqSparse ladder_rows.2.2,
-    realOfSparse_sparseOfRows]
+  obtain ⟨hA, hB, hC⟩ := ladder_rows
+  simp only [Netlist.sparseRealization, RatLTI.toSystem, realOfSparse_eq_of_eqSparse hA,
+    realOfSparse_eq_of_eqSparse hB, realOfSparse_eq_of_eqSparse hC, realOfSparse_sparseOfRows]
   rfl
 
 /-- The port impedance of the checked realization of `ladderText` at `i ω`. -/
