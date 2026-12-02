@@ -10,13 +10,11 @@ module
 public import CslibFrontier.Computability.Interactive.Debate.Machine
 import CslibFrontier.Computability.Interactive.Debate.Attack
 public import CslibFrontier.Probability.PMF.Coin
-import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -585,43 +583,12 @@ private theorem exists_proposer_two_fifths_lt_twoBlock (K : ℝ≥0) (d : ℕ)
   rw [hd] at hgrid hr htol
   have hrounds : (Params.figure1 K (2 * m + 3)).rounds = 2 * m + 3 := rfl
   generalize Params.figure1 K (2 * m + 3) = P at hgrid hr htol hrounds ⊢
-  have hNbig : (4320000 : ℝ) ≤ (P.grid : ℝ) := by cast_nlinarith
-  have hNpos : (0 : ℝ) < (P.grid : ℝ) := by linarith
-  have hNnat : 0 < P.grid := by exact_mod_cast hNpos
   have hsamples : 0 < P.verifierSamples := by cast_nlinarith
-  -- The claim `k / N` of the first block lies in `[1 / (4 d + 1), 1 / (4 d))`.
-  have hx0 : (0 : ℝ) < (P.grid : ℝ) / (4 * d + 1) := by positivity
-  have hx : (P.grid : ℝ) / (4 * d + 1) * (4 * d + 1) = P.grid :=
-    div_mul_cancel₀ _ (by positivity)
-  have hx4 : 4 * (d : ℝ) ≤ (P.grid : ℝ) / (4 * d + 1) := by
-    rw [le_div_iff₀ (by positivity)]
-    cast_nlinarith
-  have hkge : (P.grid : ℝ) / (4 * d + 1) ≤ (⌈(P.grid : ℝ) / (4 * d + 1)⌉₊ : ℝ) := Nat.le_ceil _
-  have hklt : (⌈(P.grid : ℝ) / (4 * d + 1)⌉₊ : ℝ) < (P.grid : ℝ) / (4 * d + 1) + 1 :=
-    Nat.ceil_lt_add_one hx0.le
-  generalize ⌈(P.grid : ℝ) / (4 * d + 1)⌉₊ = k at hkge hklt
-  generalize (P.grid : ℝ) / (4 * d + 1) = x at hx0 hx hx4 hkge hklt
-  have hkN : k ≤ P.grid := by cast_nlinarith
-  have hk0 : 0 < (k : ℝ) / P.grid := div_pos (by linarith) hNpos
-  have hk : (k : ℝ) / P.grid < P.verifierTolerance := by
-    rw [htol, div_lt_div_iff₀ hNpos (by positivity)]
-    nlinarith
-  have hδ₀ : 1 / (4 * (d : ℝ) + 1) ≤ (k : ℝ) / P.grid := by
-    rw [div_le_div_iff₀ (by positivity) hNpos]
-    nlinarith
+  -- The lie `k / N` of the first block, and the bound above `2 / 5`.
+  obtain ⟨k, hkN, hk0, hk, hlie⟩ := exists_lie_two_fifths_lt_figure1 P hd150 hgrid htol hm
   -- The last claims `2 ⌊N / 4⌋ / N` and `⌊N / 4⌋ / N` are near `1 / 2` and `1 / 4`.
-  have hupper : ((P.grid / 4 : ℕ) : ℝ) / P.grid ≤ 1 / 4 := by
-    rw [div_le_div_iff₀ hNpos (by norm_num)]
-    cast_linarith [show 4 * (P.grid / 4) ≤ P.grid by omega]
-  have hlower : 1 / 4 - 1 / (P.grid : ℝ) ≤ ((P.grid / 4 : ℕ) : ℝ) / P.grid := by
-    rw [sub_le_iff_le_add, ← add_div, div_le_div_iff₀ (by norm_num) hNpos]
-    cast_linarith [show P.grid < 4 * (P.grid / 4) + 4 by omega]
-  have hinv : 2 / (P.grid : ℝ) ≤ 1 / (8 * d) := by
-    rw [div_le_div_iff₀ hNpos (by positivity)]
-    cast_nlinarith
-  have hinv' : 1 / (P.grid : ℝ) ≤ 1 / 10000 :=
-    one_div_le_one_div_of_le (by norm_num) (by linarith)
-  have h2N : 2 / (P.grid : ℝ) = 2 * (1 / P.grid) := by ring
+  obtain ⟨hlower, hupper⟩ := natDiv_div_mem_figure1 P hd150 hgrid (q := 4) (by norm_num)
+  simp only [Nat.cast_ofNat] at hlower hupper
   -- After an abort in the last round the verifier rejects with probability at most `1 / 200`.
   have hver : ∀ bits : List Bool, bits.length = 2 * m + 2 → bits.headD false = false →
       1 - ENNReal.ofReal (1 / 200) ≤ OracleComp.evalWith
@@ -637,65 +604,15 @@ private theorem exists_proposer_two_fifths_lt_twoBlock (K : ℝ≥0) (d : ℕ)
       simp only [↓reduceIte, twoBlockOracle, Probability.PMF.coin_apply_toReal,
         Nat.cast_mul, Nat.cast_ofNat]
       rw [mul_div_assoc]
-      have := abs_le.2 ⟨(by linarith : -(2 / (P.grid : ℝ)) ≤
-        2 * (((P.grid / 4 : ℕ) : ℝ) / P.grid) - 2 * (1 / 4)), (by linarith)⟩
-      linarith
+      exact abs_le.2 ⟨by linarith, by linarith⟩
     · rw [hU]
       simp only [Bool.false_eq_true, ↓reduceIte, twoBlockOracle,
         Probability.PMF.coin_apply_toReal]
-      have := abs_le.2 ⟨(by linarith : -(2 / (P.grid : ℝ)) ≤
-        ((P.grid / 4 : ℕ) : ℝ) / P.grid - 1 / 4), (by linarith)⟩
-      linarith
+      exact abs_le.2 ⟨by linarith, by linarith⟩
   refine ⟨twoBlockProposer P m ⟨k, Nat.lt_succ_of_le hkN⟩ ⟨2 * (P.grid / 4), by omega⟩
     ⟨P.grid / 4, by omega⟩, fun B => ?_⟩
-  refine lt_of_lt_of_le ?_ (le_evalWith_run_twoBlockProposer P m hrounds _ _ _ hk0 hk hsamples rfl
-    (1 / 4) (by norm_num) (by norm_num) (ENNReal.ofReal (1 / 200)) hver B)
-  dsimp only
-  have ha : ENNReal.ofReal (2499 / 10000) ≤ ((P.grid / 4 : ℕ) : ℝ≥0∞) / P.grid := by
-    rw [← ENNReal.ofReal_div_natCast _ _ hNnat]
-    exact ENNReal.ofReal_le_ofReal (by linarith)
-  have hδ : ENNReal.ofReal (1 / (4 * (d : ℝ) + 1)) ≤ (k : ℝ≥0∞) / P.grid := by
-    rw [← ENNReal.ofReal_div_natCast _ _ hNnat]
-    exact ENNReal.ofReal_le_ofReal hδ₀
-  have hpow : (1 - (k : ℝ≥0∞) / P.grid) ^ m ≤ ENNReal.ofReal (37 / 100) := by
-    have hδ1 : 1 / (4 * (d : ℝ) + 1) ≤ 1 := by
-      rw [div_le_one (by positivity)]
-      linarith
-    calc (1 - (k : ℝ≥0∞) / P.grid) ^ m
-        ≤ (1 - ENNReal.ofReal (1 / (4 * (d : ℝ) + 1))) ^ m :=
-          pow_le_pow_left' (tsub_le_tsub_left hδ 1) m
-      _ = ENNReal.ofReal ((1 - 1 / (4 * (d : ℝ) + 1)) ^ m) := by
-        rw [← ENNReal.ofReal_one, ← ENNReal.ofReal_sub _ (by positivity),
-          ENNReal.ofReal_pow (by linarith)]
-      _ ≤ ENNReal.ofReal (37 / 100) := ENNReal.ofReal_le_ofReal ?_
-    calc (1 - 1 / (4 * (d : ℝ) + 1)) ^ m
-        ≤ Real.exp (-(1 / (4 * (d : ℝ) + 1))) ^ m :=
-          pow_le_pow_left₀ (by linarith) (Real.one_sub_le_exp_neg _) m
-      _ = Real.exp (m * -(1 / (4 * (d : ℝ) + 1))) := (Real.exp_natCast_mul _ _).symm
-      _ ≤ Real.exp (-1) := by
-        refine Real.exp_le_exp.2 ?_
-        rw [mul_neg, neg_le_neg_iff, mul_one_div, le_div_iff₀ (by positivity)]
-        cast_linarith
-      _ ≤ 37 / 100 := Real.exp_neg_one_lt_d9.le.trans (by norm_num)
-  have hsub : ENNReal.ofReal (63 / 100) ≤ 1 - (1 - (k : ℝ≥0∞) / P.grid) ^ m := by
-    calc ENNReal.ofReal (63 / 100) = 1 - ENNReal.ofReal (37 / 100) := by
-          rw [← ENNReal.ofReal_one, ← ENNReal.ofReal_sub _ (by norm_num)]
-          norm_num
-      _ ≤ _ := tsub_le_tsub_left hpow 1
-  have hs : ENNReal.ofReal (199 / 200) ≤ 1 - ENNReal.ofReal (1 / 200) := by
-    rw [← ENNReal.ofReal_one, ← ENNReal.ofReal_sub _ (by norm_num)]
-    norm_num
-  calc (2 / 5 : ℝ≥0∞) = ENNReal.ofReal (2 / 5) := by
-        rw [ENNReal.ofReal_div_of_pos (by norm_num)]
-        simp
-    _ < ENNReal.ofReal (199 / 200 * (2499 / 10000 + 2499 / 10000 * (63 / 100))) :=
-      (ENNReal.ofReal_lt_ofReal_iff (by norm_num)).2 (by norm_num)
-    _ = ENNReal.ofReal (199 / 200) *
-        (ENNReal.ofReal (2499 / 10000) +
-          ENNReal.ofReal (2499 / 10000) * ENNReal.ofReal (63 / 100)) := by
-      rw [ENNReal.ofReal_mul (by norm_num), ENNReal.ofReal_add (by norm_num) (by norm_num),
-        ENNReal.ofReal_mul (by norm_num)]
-    _ ≤ _ := by gcongr
+  exact lt_of_lt_of_le hlie (le_evalWith_run_twoBlockProposer P m hrounds _ _ _ hk0 hk hsamples
+    rfl (1 / 4) (by norm_num) (by norm_num) (ENNReal.ofReal (1 / 200)) hver B)
 
 /-- **Under the non-strict reading of Definition 6.1, the protocol of Figure 1 is not sound for
 a machine with oracle queries of length at most two.** With the constants of

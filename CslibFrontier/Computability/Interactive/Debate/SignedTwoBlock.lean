@@ -10,13 +10,11 @@ module
 public import CslibFrontier.Computability.Interactive.Debate.Machine
 import CslibFrontier.Computability.Interactive.Debate.Attack
 public import CslibFrontier.Probability.PMF.Coin
-import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
-import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -791,66 +789,16 @@ private theorem exists_proposer_two_fifths_lt_signed (K : ℝ≥0) (d : ℕ)
   rw [hd] at hgrid hr htol
   have hrounds : (Params.figure1 K (2 * m + 4)).rounds = 2 * m + 4 := rfl
   generalize Params.figure1 K (2 * m + 4) = P at hgrid hr htol hrounds ⊢
-  have hNbig : (4320000 : ℝ) ≤ (P.grid : ℝ) := by nlinarith
-  have hNpos : (0 : ℝ) < (P.grid : ℝ) := by linarith
-  have hNnat : 0 < P.grid := by exact_mod_cast hNpos
   have hsamples : 0 < P.verifierSamples := by
     have : (0 : ℝ) < (P.verifierSamples : ℝ) := by nlinarith
     exact_mod_cast this
-  -- The claim `k / N` of the lie block lies in `[1 / (4 d + 1), 1 / (4 d))`.
-  have hx0 : (0 : ℝ) < (P.grid : ℝ) / (4 * d + 1) := by positivity
-  have hx : (P.grid : ℝ) / (4 * d + 1) * (4 * d + 1) = P.grid :=
-    div_mul_cancel₀ _ (by positivity)
-  have hx4 : 4 * (d : ℝ) ≤ (P.grid : ℝ) / (4 * d + 1) := by
-    rw [le_div_iff₀ (by positivity)]
-    nlinarith
-  have hkge : (P.grid : ℝ) / (4 * d + 1) ≤ (⌈(P.grid : ℝ) / (4 * d + 1)⌉₊ : ℝ) := Nat.le_ceil _
-  have hklt : (⌈(P.grid : ℝ) / (4 * d + 1)⌉₊ : ℝ) < (P.grid : ℝ) / (4 * d + 1) + 1 :=
-    Nat.ceil_lt_add_one hx0.le
-  generalize ⌈(P.grid : ℝ) / (4 * d + 1)⌉₊ = k at hkge hklt
-  generalize (P.grid : ℝ) / (4 * d + 1) = x at hx0 hx hx4 hkge hklt
-  have hkN : k ≤ P.grid := by
-    have : (k : ℝ) ≤ P.grid := by nlinarith
-    exact_mod_cast this
-  have hk0 : 0 < (k : ℝ) / P.grid := div_pos (by linarith) hNpos
-  have hk : (k : ℝ) / P.grid < P.verifierTolerance := by
-    rw [htol, div_lt_div_iff₀ hNpos (by positivity)]
-    nlinarith
-  have hδ₀ : 1 / (4 * (d : ℝ) + 1) ≤ (k : ℝ) / P.grid := by
-    rw [div_le_div_iff₀ (by positivity) hNpos]
-    nlinarith
+  -- The lie `k / N` of the lie block, and the bound above `2 / 5`.
+  obtain ⟨k, hkN, hk0, hk, hlie⟩ := exists_lie_two_fifths_lt_figure1 P hd150 hgrid htol hm
   -- The claims `⌊N / 2⌋ / N`, `2 ⌊N / 4⌋ / N` and `⌊N / 4⌋ / N` are near `1 / 2`, `1 / 2` and
   -- `1 / 4`.
-  have hh1 : 2 * ((P.grid / 2 : ℕ) : ℝ) ≤ (P.grid : ℝ) := by
-    exact_mod_cast (by omega : 2 * (P.grid / 2) ≤ P.grid)
-  have hh2 : (P.grid : ℝ) < 2 * ((P.grid / 2 : ℕ) : ℝ) + 2 := by
-    exact_mod_cast (by omega : P.grid < 2 * (P.grid / 2) + 2)
-  have hq1 : 4 * ((P.grid / 4 : ℕ) : ℝ) ≤ (P.grid : ℝ) := by
-    exact_mod_cast (by omega : 4 * (P.grid / 4) ≤ P.grid)
-  have hq2 : (P.grid : ℝ) < 4 * ((P.grid / 4 : ℕ) : ℝ) + 4 := by
-    exact_mod_cast (by omega : P.grid < 4 * (P.grid / 4) + 4)
-  have hhupper : ((P.grid / 2 : ℕ) : ℝ) / P.grid ≤ 1 / 2 := by
-    rw [div_le_div_iff₀ hNpos (by norm_num)]
-    linarith
-  have hhlower : 1 / 2 - 1 / (P.grid : ℝ) ≤ ((P.grid / 2 : ℕ) : ℝ) / P.grid := by
-    rw [sub_le_iff_le_add, ← add_div, div_le_div_iff₀ (by norm_num) hNpos]
-    linarith
-  have hupper : ((P.grid / 4 : ℕ) : ℝ) / P.grid ≤ 1 / 4 := by
-    rw [div_le_div_iff₀ hNpos (by norm_num)]
-    linarith
-  have hlower : 1 / 4 - 1 / (P.grid : ℝ) ≤ ((P.grid / 4 : ℕ) : ℝ) / P.grid := by
-    rw [sub_le_iff_le_add, ← add_div, div_le_div_iff₀ (by norm_num) hNpos]
-    linarith
-  have hinv : 2 / (P.grid : ℝ) ≤ 1 / (8 * d) := by
-    rw [div_le_div_iff₀ hNpos (by positivity)]
-    nlinarith
-  have hinv' : 1 / (P.grid : ℝ) ≤ 1 / 10000 :=
-    one_div_le_one_div_of_le (by norm_num) (by linarith)
-  have h2N : 2 / (P.grid : ℝ) = 2 * (1 / P.grid) := by ring
-  have hclose (y p : ℝ) (h1 : -(2 / (P.grid : ℝ)) ≤ y - p) (h2 : y - p ≤ 2 / (P.grid : ℝ)) :
-      |y - p| ≤ 1 / (8 * (d : ℝ)) := by
-    have := abs_le.2 ⟨h1, h2⟩
-    linarith
+  obtain ⟨hhlower, hhupper⟩ := natDiv_div_mem_figure1 P hd150 hgrid (q := 2) (by norm_num)
+  obtain ⟨hlower, hupper⟩ := natDiv_div_mem_figure1 P hd150 hgrid (q := 4) (by norm_num)
+  simp only [Nat.cast_ofNat] at hhlower hhupper hlower hupper
   -- After an abort at the first or the last query the verifier accepts with probability at
   -- least `1 - 1 / 200`.
   have hver0 : 1 - ENNReal.ofReal (1 / 200) ≤ OracleComp.evalWith
@@ -859,7 +807,7 @@ private theorem exists_proposer_two_fifths_lt_signed (K : ℝ≥0) (d : ℕ)
     refine one_sub_le_evalWith_verdict_true _ P hd0 hr htol [] _ ?_
     rw [stepLaw_signedMachine_zero _ rfl]
     simp only [signedOracle, Probability.PMF.coin_apply_toReal, ↓reduceIte]
-    exact hclose _ _ (by linarith) (by linarith)
+    exact abs_le.2 ⟨by linarith, by linarith⟩
   have hverF : ∀ bits : List Bool, bits.length = 2 * m + 3 →
       1 - ENNReal.ofReal (1 / 200) ≤ OracleComp.evalWith
         (sumHandler ProbComp.unifOracle ((signedMachine m).stepLaw signedOracle))
@@ -876,58 +824,11 @@ private theorem exists_proposer_two_fifths_lt_signed (K : ℝ≥0) (d : ℕ)
       cases bits.headD false <;>
       simp only [↓reduceIte, Bool.false_eq_true, Bool.true_eq_false, Fin.val_zero,
         Nat.cast_zero, Nat.cast_mul, Nat.cast_ofNat] <;>
-      exact hclose _ _ (by linarith) (by linarith)
+      exact abs_le.2 ⟨by linarith, by linarith⟩
   refine ⟨signedProposer P m ⟨P.grid / 2, by omega⟩ ⟨k, Nat.lt_succ_of_le hkN⟩
     ⟨P.grid / 4, by omega⟩ ⟨2 * (P.grid / 4), by omega⟩, fun B => ?_⟩
-  refine lt_of_lt_of_le ?_ (le_evalWith_run_signedProposer P m hrounds _ _ _ _ hk0 hk hsamples
+  exact lt_of_lt_of_le hlie (le_evalWith_run_signedProposer P m hrounds _ _ _ _ hk0 hk hsamples
     rfl (ENNReal.ofReal (1 / 200)) hver0 hverF B)
-  dsimp only
-  have ha : ENNReal.ofReal (2499 / 10000) ≤ ((P.grid / 4 : ℕ) : ℝ≥0∞) / P.grid := by
-    rw [← ENNReal.ofReal_div_natCast _ _ hNnat]
-    exact ENNReal.ofReal_le_ofReal (by linarith)
-  have hδ : ENNReal.ofReal (1 / (4 * (d : ℝ) + 1)) ≤ (k : ℝ≥0∞) / P.grid := by
-    rw [← ENNReal.ofReal_div_natCast _ _ hNnat]
-    exact ENNReal.ofReal_le_ofReal hδ₀
-  have hpow : (1 - (k : ℝ≥0∞) / P.grid) ^ m ≤ ENNReal.ofReal (37 / 100) := by
-    have hδ1 : 1 / (4 * (d : ℝ) + 1) ≤ 1 := by
-      rw [div_le_one (by positivity)]
-      linarith
-    have hmR : 4 * (d : ℝ) + 1 ≤ m := by exact_mod_cast hm
-    calc (1 - (k : ℝ≥0∞) / P.grid) ^ m
-        ≤ (1 - ENNReal.ofReal (1 / (4 * (d : ℝ) + 1))) ^ m :=
-          pow_le_pow_left' (tsub_le_tsub_left hδ 1) m
-      _ = ENNReal.ofReal ((1 - 1 / (4 * (d : ℝ) + 1)) ^ m) := by
-        rw [← ENNReal.ofReal_one, ← ENNReal.ofReal_sub _ (by positivity),
-          ENNReal.ofReal_pow (by linarith)]
-      _ ≤ ENNReal.ofReal (37 / 100) := ENNReal.ofReal_le_ofReal ?_
-    calc (1 - 1 / (4 * (d : ℝ) + 1)) ^ m
-        ≤ Real.exp (-(1 / (4 * (d : ℝ) + 1))) ^ m :=
-          pow_le_pow_left₀ (by linarith) (Real.one_sub_le_exp_neg _) m
-      _ = Real.exp (m * -(1 / (4 * (d : ℝ) + 1))) := (Real.exp_natCast_mul _ _).symm
-      _ ≤ Real.exp (-1) := by
-        refine Real.exp_le_exp.2 ?_
-        rw [mul_neg, neg_le_neg_iff, mul_one_div, le_div_iff₀ (by positivity)]
-        linarith
-      _ ≤ 37 / 100 := Real.exp_neg_one_lt_d9.le.trans (by norm_num)
-  have hsub : ENNReal.ofReal (63 / 100) ≤ 1 - (1 - (k : ℝ≥0∞) / P.grid) ^ m := by
-    calc ENNReal.ofReal (63 / 100) = 1 - ENNReal.ofReal (37 / 100) := by
-          rw [← ENNReal.ofReal_one, ← ENNReal.ofReal_sub _ (by norm_num)]
-          norm_num
-      _ ≤ _ := tsub_le_tsub_left hpow 1
-  have hs : ENNReal.ofReal (199 / 200) ≤ 1 - ENNReal.ofReal (1 / 200) := by
-    rw [← ENNReal.ofReal_one, ← ENNReal.ofReal_sub _ (by norm_num)]
-    norm_num
-  calc (2 / 5 : ℝ≥0∞) = ENNReal.ofReal (2 / 5) := by
-        rw [ENNReal.ofReal_div_of_pos (by norm_num)]
-        simp
-    _ < ENNReal.ofReal (199 / 200 * (2499 / 10000 + 2499 / 10000 * (63 / 100))) :=
-      (ENNReal.ofReal_lt_ofReal_iff (by norm_num)).2 (by norm_num)
-    _ = ENNReal.ofReal (199 / 200) *
-        (ENNReal.ofReal (2499 / 10000) +
-          ENNReal.ofReal (2499 / 10000) * ENNReal.ofReal (63 / 100)) := by
-      rw [ENNReal.ofReal_mul (by norm_num), ENNReal.ofReal_add (by norm_num) (by norm_num),
-        ENNReal.ofReal_mul (by norm_num)]
-    _ ≤ _ := by gcongr
 
 /-- **The protocol of Figure 1 is not sound under Definition 6.1 for a machine whose queries do
 not recur.** With the constants of [BrownCohenIrvingPiliouras2024, Figure 1] for `K = 2`
