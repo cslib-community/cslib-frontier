@@ -48,7 +48,7 @@ theorem length_encTally_fields_le_of_caps {n limit : ℕ} {tally : Tally}
   exact ⟨by omega, by omega⟩
 
 /-- The actual tally (framed), followed by the expected tally. -/
-abbrev encTallies := encPair encTally encTally
+abbrev encTallies := encProd encTally encTally
 
 /-- The terminal test uses linear work space in the size of the two binary tallies. -/
 theorem matches_inSpace :
@@ -69,11 +69,11 @@ enc_structure encRoundUpdate : RoundUpdate where tally : encTally, bad : encBool
 theorem addVertex_inSpace :
     ComputableInSpace
       (fun (⟨a, k, predecessors⟩ : RoundUpdate × (ℕ × ℕ)) => a.addVertex k predecessors)
-      (encPair encRoundUpdate (encPair encNat encNat)) encRoundUpdate
-      (fun p => (encPair encRoundUpdate (encPair encNat encNat) p).length) := by
-  let encIn := encPair encRoundUpdate (encPair encNat encNat)
-  have ha := fst encRoundUpdate (encPair encNat encNat)
-  have hargs := snd encRoundUpdate (encPair encNat encNat)
+      (encProd encRoundUpdate (encProd encNat encNat)) encRoundUpdate
+      (fun p => (encProd encRoundUpdate (encProd encNat encNat) p).length) := by
+  let encIn := encProd encRoundUpdate (encProd encNat encNat)
+  have ha := fst encRoundUpdate (encProd encNat encNat)
+  have hargs := snd encRoundUpdate (encProd encNat encNat)
   have hk := hargs.fst'
   have hp := hargs.snd'
   have hOne := budget_const (Bs := fun a => (encIn a).length) (encIn := encIn) (encB := encNat) 1
@@ -94,7 +94,7 @@ theorem length_encRoundUpdate_le {a : RoundUpdate} {n : ℕ}
   have hcount := length_encNat_le_log2 (hc.trans hn)
   have hsum := length_encNat_le_log2 hs
   simp only [encRoundUpdate_apply, encRoundUpdateFields, encTally_apply, encTallyFields,
-    length_encPair, encBool_apply, List.length_singleton]
+    length_encProd, encBool_apply, List.length_singleton]
   omega
 
 /-- An exact current-round tally and its tie bit fit in logarithmic space in the

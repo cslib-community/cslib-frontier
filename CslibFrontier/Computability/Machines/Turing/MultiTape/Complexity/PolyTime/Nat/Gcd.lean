@@ -173,14 +173,14 @@ theorem iterate_gcdStep_eq (p : ℕ × ℕ) :
   exact Prod.ext hgcd hsnd
 
 /-- At every Euclidean step, the encoded pair has length at most
-`3 * (encPair encNat encNat p).length`. -/
-theorem length_encPair_iterate_gcdStep_le (p : ℕ × ℕ) (i : ℕ) :
-    (encPair encNat encNat (gcdStep^[i] p)).length ≤ 3 * (encPair encNat encNat p).length := by
+`3 * (encProd encNat encNat p).length`. -/
+theorem length_encProd_iterate_gcdStep_le (p : ℕ × ℕ) (i : ℕ) :
+    (encProd encNat encNat (gcdStep^[i] p)).length ≤ 3 * (encProd encNat encNat p).length := by
   have hmax := max_iterate_gcdStep_le p i
   have hs₁ := Nat.size_le_size ((le_max_left _ _).trans hmax)
   have hs₂ := Nat.size_le_size ((le_max_right _ _).trans hmax)
   have hm : (max p.1 p.2).size ≤ p.1.size + p.2.size := by grind
-  simp only [length_encPair, encNat_apply, Nat.size_eq_bits_len] at hs₁ hs₂ hm ⊢
+  simp only [length_encProd, encNat_apply, Nat.size_eq_bits_len] at hs₁ hs₂ hm ⊢
   lia
 
 /-- Initial state `((m, a), (0, if m ≤ 1 then 0 else 1))` for the unsigned extended-Euclidean
@@ -330,11 +330,11 @@ theorem modInv_eq_zmod_inv_val {a m : ℕ} (hm : 0 < m) (hcop : Nat.Coprime a m)
     rw [ZMod.inv_eq_of_mul_eq_one (m + 2) _ _ hmul, ZMod.val_natCast_of_lt (modInv_lt (by lia))]
 
 /-- At every extended-Euclidean step, the encoded state has length at most
-`9 * (encPair encNat encNat (a, m)).length`. -/
-private theorem length_encPair_iterate_modInvStep_le (a m i : ℕ) :
-    (encPair (encPair encNat encNat) (encPair encNat encNat)
+`9 * (encProd encNat encNat (a, m)).length`. -/
+private theorem length_encProd_iterate_modInvStep_le (a m i : ℕ) :
+    (encProd (encProd encNat encNat) (encProd encNat encNat)
       ((modInvStep m)^[i] (modInvInit a m))).length ≤
-      9 * (encPair encNat encNat (a, m)).length := by
+      9 * (encProd encNat encNat (a, m)).length := by
   set s := (modInvStep m)^[i] (modInvInit a m)
   have hfst : s.1 = gcdStep^[i] (m, a) := fst_iterate_modInvStep m (modInvInit a m) i
   have hmax := hfst ▸ max_iterate_gcdStep_le (m, a) i
@@ -345,7 +345,7 @@ private theorem length_encPair_iterate_modInvStep_le (a m i : ℕ) :
   obtain ⟨ht₁, ht₂⟩ := snd_iterate_modInvStep_le m (modInvInit a m) hinit₁ hinit₂ i
   have hst₁ := Nat.size_le_size ht₁
   have hst₂ := Nat.size_le_size ht₂
-  simp only [length_encPair, encNat_apply, Nat.size_eq_bits_len] at hsr₁ hsr₂ hm hst₁ hst₂ ⊢
+  simp only [length_encProd, encNat_apply, Nat.size_eq_bits_len] at hsr₁ hsr₂ hm hst₁ hst₂ ⊢
   lia
 
 attribute [irreducible] modInv
@@ -357,26 +357,26 @@ namespace Turing.MultiTapeTM.ComputableInPolyTime
 /-- Iterate the binary Euclidean step a supplied unary number of times. -/
 theorem binary_gcdIterate :
     ComputableInPolyTime (fun x : (ℕ × ℕ) × ℕ => BinaryGcd.gcdStep^[x.2] x.1)
-      (encPair (encPair encNat encNat) encUnary) (encPair encNat encNat) := by
+      (encProd (encProd encNat encNat) encUnary) (encProd encNat encNat) := by
   have hstep : ComputableInPolyTime BinaryGcd.gcdStep
-      (encPair encNat encNat) (encPair encNat encNat) := by
+      (encProd encNat encNat) (encProd encNat encNat) := by
     unfold BinaryGcd.gcdStep
     exact (decide_eq' (snd encNat encNat) (const 0)).ite_decide id'
       ((snd encNat encNat).prod (binary_mod' (fst encNat encNat) (snd encNat encNat)))
   exact iterate (snd _ _) (fst _ _) hstep ((PolyBounded.const 3).mul .self)
-    fun x j _ => (BinaryGcd.length_encPair_iterate_gcdStep_le x.1 j).trans
-      (Nat.mul_le_mul_left 3 (length_le_encPair_left (encPair encNat encNat) encUnary x))
+    fun x j _ => (BinaryGcd.length_encProd_iterate_gcdStep_le x.1 j).trans
+      (Nat.mul_le_mul_left 3 (length_le_encProd_left (encProd encNat encNat) encUnary x))
 
 /-- Greatest common divisor of binary naturals via Euclid's algorithm. -/
 @[fun_prop, program_certificate]
 theorem binary_gcd : ComputableInPolyTime (fun p : ℕ × ℕ => Nat.gcd p.1 p.2)
-    (encPair encNat encNat) encNat := by
+    (encProd encNat encNat) encNat := by
   have hcount : ComputableInPolyTime BinaryGcd.gcdCount
-      (encPair encNat encNat) encUnary := by
+      (encProd encNat encNat) encUnary := by
     unfold BinaryGcd.gcdCount
     fun_prop
   simpa only [Function.comp_apply, BinaryGcd.iterate_gcdStep_eq] using
-    (binary_gcdIterate.comp ((id' (encIn := encPair encNat encNat)).prod hcount)).fst'
+    (binary_gcdIterate.comp ((id' (encIn := encProd encNat encNat)).prod hcount)).fst'
 
 /-- Greatest common divisor of computed binary values, fixing their intermediate encodings for
 proof search. -/
@@ -401,31 +401,31 @@ private theorem computableInPolyTime_modInvNext {α : Type} {enc : α ↪ List B
 /-- Unsigned modular inverse of binary naturals via the extended Euclidean algorithm. -/
 @[fun_prop, program_certificate]
 theorem binary_modInv : ComputableInPolyTime (fun p : ℕ × ℕ => BinaryGcd.modInv p.1 p.2)
-    (encPair encNat encNat) encNat := by
+    (encProd encNat encNat) encNat := by
   have hcount : ComputableInPolyTime (fun p : ℕ × ℕ => BinaryGcd.gcdCount (p.2, p.1))
-      (encPair encNat encNat) encUnary := by
+      (encProd encNat encNat) encUnary := by
     unfold BinaryGcd.gcdCount
     fun_prop
   have hinit : ComputableInPolyTime (fun p : ℕ × ℕ => BinaryGcd.modInvInit p.1 p.2)
-      (encPair encNat encNat) (encPair (encPair encNat encNat) (encPair encNat encNat)) := by
+      (encProd encNat encNat) (encProd (encProd encNat encNat) (encProd encNat encNat)) := by
     unfold BinaryGcd.modInvInit
     fun_prop
   have hstep : ComputableInPolyTime
       (fun q : ℕ × ((ℕ × ℕ) × (ℕ × ℕ)) => BinaryGcd.modInvStep q.1 q.2)
-      (encPair encNat (encPair (encPair encNat encNat) (encPair encNat encNat)))
-      (encPair (encPair encNat encNat) (encPair encNat encNat)) := by
+      (encProd encNat (encProd (encProd encNat encNat) (encProd encNat encNat)))
+      (encProd (encProd encNat encNat) (encProd encNat encNat)) := by
     unfold BinaryGcd.modInvStep
-    have hm := fst encNat (encPair (encPair encNat encNat) (encPair encNat encNat))
-    have hs := snd encNat (encPair (encPair encNat encNat) (encPair encNat encNat))
+    have hm := fst encNat (encProd (encProd encNat encNat) (encProd encNat encNat))
+    have hs := snd encNat (encProd (encProd encNat encNat) (encProd encNat encNat))
     exact (decide_eq' hs.fst'.snd' (const 0)).ite_decide hs
       ((hs.fst'.snd'.prod (binary_mod' hs.fst'.fst' hs.fst'.snd')).prod
         (hs.snd'.snd'.prod (computableInPolyTime_modInvNext hm
           (binary_div' hs.fst'.fst' hs.fst'.snd') hs.snd'.fst' hs.snd'.snd')))
   unfold BinaryGcd.modInv
   exact (iterateWith (snd encNat encNat) hcount hinit hstep
-    (bound := fun p => 9 * (encPair encNat encNat p).length)
+    (bound := fun p => 9 * (encProd encNat encNat p).length)
     ((PolyBounded.const 9).mul .self)
-    fun p i _ => BinaryGcd.length_encPair_iterate_modInvStep_le p.1 p.2 i).snd'.fst'
+    fun p i _ => BinaryGcd.length_encProd_iterate_modInvStep_le p.1 p.2 i).snd'.fst'
 
 /-- Unsigned modular inverse of computed binary values, fixing their intermediate encodings for
 proof search. -/

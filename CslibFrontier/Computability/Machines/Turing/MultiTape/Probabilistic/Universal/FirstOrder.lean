@@ -422,8 +422,8 @@ def Command.equivSum (r : ℕ) :
 /-- Injective encoding of interpreted instructions. -/
 def eCommand (r : ℕ) : Command r ↪ List Bool :=
   encOfEquiv (Command.equivSum r)
-    (encSum eICfg (encPair (eOperation r)
-      (encPair (encList encUnary) (encPair encUnary eICfg))))
+    (encSum eICfg (encProd (eOperation r)
+      (encProd (encList encUnary) (encProd encUnary eICfg))))
 
 /-- Interpret one selected first-order action. Every operation and successor tag is validated
 before a query can expose a `Fin r` channel. -/
