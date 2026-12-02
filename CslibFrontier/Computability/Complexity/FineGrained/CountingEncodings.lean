@@ -192,7 +192,9 @@ private theorem computableInPolyTime_toOneHotCNFAt (encRel : Rel ↪ List Bool) 
   mapFilterConst (finTuples q r)
     (test := fun (c : Constraint Rel ℕ) (ts : List (Fin q)) => !sem c.rel ts)
     (f := fun (c : Constraint Rel ℕ) (ts : List (Fin q)) => forbidOneHotClause q c.scope ts)
-    (fun ts hts => by have := hsem ts hts; fun_prop)
+    (fun ts hts => by
+      have := hsem ts hts
+      fun_prop)
     fun ts _ => by fun_prop
 
 private theorem computableInPolyTime_constraintToOneHotCNFBounded

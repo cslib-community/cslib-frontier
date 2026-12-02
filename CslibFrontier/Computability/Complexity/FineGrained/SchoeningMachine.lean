@@ -312,15 +312,12 @@ clause of `φ` is empty or longer than `k`; otherwise runs `schoeningBodyProg k 
 noncomputable def schoeningTrialProg (k : ℕ) (φ : CNF ℕ) : ProbComp Bool :=
   if guardKSAT k φ then schoeningBodyProg k φ else pure false
 
-attribute [local program_certificate] isPPTOn_sampleModNat
-
 @[local fun_prop]
 private theorem computableInPolyTime_firstUnsatClauseBits :
     ComputableInPolyTime (fun p : CNF ℕ × List Bool => firstUnsatClauseBits p.1 p.2)
       (encProd (encCNFOver encUnary) encBits) (encClause encUnary) := by
   polytime [firstUnsatClauseBits, bitsAssign]
 
-@[local fun_prop]
 private theorem computableInPolyTime_flipBitAt :
     ComputableInPolyTime (fun p : List Bool × ℕ => flipBitAt p.1 p.2)
       (encProd encBits encUnary) encBits := by
