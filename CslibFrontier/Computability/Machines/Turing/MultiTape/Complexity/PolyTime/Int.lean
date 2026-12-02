@@ -66,7 +66,7 @@ theorem int_negSucc : ComputableInPolyTime Int.negSucc encUnary encIntUnary :=
 @[fun_prop]
 theorem int_natCast_sub :
     ComputableInPolyTime (fun p : ℕ × ℕ => (p.1 : ℤ) - p.2)
-      (encPair encUnary encUnary) encIntUnary := by
+      (encProd encUnary encUnary) encIntUnary := by
   have heq (p : ℕ × ℕ) :
       (p.1 : ℤ) - p.2 = if decide (p.2 ≤ p.1) then ((p.1 - p.2 : ℕ) : ℤ)
         else Int.negSucc (p.2 - p.1 - 1) := by
@@ -74,9 +74,9 @@ theorem int_natCast_sub :
   simpa only [Function.comp_def, ← heq] using
     (unary_le.comp ((snd encUnary encUnary).prod (fst encUnary encUnary))).ite'
       (show ComputableInPolyTime (fun p : ℕ × ℕ => ((p.1 - p.2 : ℕ) : ℤ))
-        (encPair encUnary encUnary) encIntUnary by fun_prop)
+        (encProd encUnary encUnary) encIntUnary by fun_prop)
       (show ComputableInPolyTime (fun p : ℕ × ℕ => Int.negSucc (p.2 - p.1 - 1))
-        (encPair encUnary encUnary) encIntUnary by fun_prop)
+        (encProd encUnary encUnary) encIntUnary by fun_prop)
 
 /-- Shift a signed unary integer one cell to the right. -/
 @[fun_prop]
@@ -102,7 +102,7 @@ private theorem int_tailEmpty :
 /-- Test whether a signed unary integer is positive. -/
 @[fun_prop]
 theorem int_pos : ComputableInPolyTime (fun z : ℤ => decide (0 < z)) encIntUnary encBool := by
-  convert (of_finite (encIn := encPair encBool encBool) (encOut := encBool)
+  convert (of_finite (encIn := encProd encBool encBool) (encOut := encBool)
     (fun t : Bool × Bool => !t.1 && !t.2)).comp (int_head.prod int_tailEmpty) using 1
   funext z
   rcases z with (_ | n) | n <;> simp
@@ -153,7 +153,7 @@ theorem int_neg_toNat' {α : Type} {input : α ↪ List Bool} {f : α → ℤ}
 /-- Subtract two signed unary integers. -/
 @[fun_prop]
 theorem int_sub : ComputableInPolyTime (fun p : ℤ × ℤ => p.1 - p.2)
-    (encPair encIntUnary encIntUnary) encIntUnary := by
+    (encProd encIntUnary encIntUnary) encIntUnary := by
   convert int_natCast_sub.comp
     ((unary_add.comp ((int_toNat.comp (fst encIntUnary encIntUnary)).prod
         (int_neg_toNat.comp (snd encIntUnary encIntUnary)))).prod
@@ -174,7 +174,7 @@ theorem int_sub_sign (direction : SignType) :
 @[fun_prop]
 theorem int_abs_le_nat :
     ComputableInPolyTime (fun p : ℤ × ℕ => decide (|p.1| ≤ (p.2 : ℤ)))
-      (encPair encIntUnary encUnary) encBool := by
+      (encProd encIntUnary encUnary) encBool := by
   simpa only [← Int.natCast_natAbs, Int.ofNat_le, Function.comp_def] using
     unary_le.comp ((int_natAbs.comp (fst encIntUnary encUnary)).prod (snd encIntUnary encUnary))
 

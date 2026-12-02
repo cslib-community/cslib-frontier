@@ -41,35 +41,37 @@ public section
 
 namespace Cslib.Crypto.Protocols.FRI
 
-open scoped BigOperators ENNReal
+open scoped BigOperators ENNReal FRIBatchNotation
 open Finset Cslib.Code Cslib.OracleComp Cslib.Crypto.Protocols.BCS Cslib.Probability
 
 section BinaryDiscrete
 
-variable {F : Type} [Field F]
+variable {F : Type} [Field F] [Fintype F] [DecidableEq F] (params : FRIParams F) (t : ℕ)
+  {e m₀ D₀ B_batch B_commit : ℕ} (he : e < 2 ^ params.d)
+  (hm₀ : 1 ≤ m₀) (hk₀_le : params.dim 0 ≤ 2 ^ params.d - e)
+  (hinterp₀ : 2 ^ params.d * (m₀ * (m₀ + 1) / 2) < #(Sudan.monomials (params.dim 0 - 1) D₀))
+  (hroot₀ : D₀ < m₀ * (2 ^ params.d - e))
+  (hbound₀ : ProximityGap.johnsonCurveBound (2 ^ params.d) m₀
+    (params.dim 0 - 1) D₀ 1 (2 ^ params.d) ≤ B_batch)
+  (mRound DRound : Fin params.m → ℕ) (hm : ∀ i : Fin params.m, 1 ≤ mRound i)
+  (hk_le : ∀ i : Fin params.m,
+    params.dim (i.val + 1) ≤ 2 ^ (params.d - (i.val + 1)) - e / 2 ^ (i.val + 1))
+  (hinterp : ∀ i : Fin params.m,
+    2 ^ (params.d - (i.val + 1)) * (mRound i * (mRound i + 1) / 2) <
+      #(Sudan.monomials (params.dim (i.val + 1) - 1) (DRound i)))
+  (hroot : ∀ i : Fin params.m,
+    DRound i < mRound i * (2 ^ (params.d - (i.val + 1)) - e / 2 ^ (i.val + 1)))
+include hm₀ hk₀_le hinterp₀ hroot₀ hbound₀ hm hk_le hinterp hroot
 
-/-- **Explicit-parameter Guruswami–Sudan step toward batched FRI commit-phase soundness**
-(corollary of `friSmoothBatchCommitGame_le_of_johnson_discrete`). -/
-theorem friBatchCommitGame_le_of_johnson_discrete [Fintype F]
-    (params : FRIParams F) (t : ℕ) {e m₀ D₀ B_batch : ℕ}
-    (hm₀ : 1 ≤ m₀)
-    (hk₀_le : params.dim 0 ≤ 2 ^ params.d - e)
-    (hinterp₀ : 2 ^ params.d * (m₀ * (m₀ + 1) / 2) <
-      #(Sudan.monomials (params.dim 0 - 1) D₀))
-    (hroot₀ : D₀ < m₀ * (2 ^ params.d - e))
-    (hbound₀ : ProximityGap.johnsonCurveBound (2 ^ params.d) m₀
-      (params.dim 0 - 1) D₀ 1 (2 ^ params.d) ≤ B_batch)
-    (mRound DRound : Fin params.m → ℕ)
-    (hm : ∀ i : Fin params.m, 1 ≤ mRound i)
-    (hk_le : ∀ i : Fin params.m,
-      params.dim (i.val + 1) ≤ 2 ^ (params.d - (i.val + 1)) - e / 2 ^ (i.val + 1))
-    (hinterp : ∀ i : Fin params.m,
-      2 ^ (params.d - (i.val + 1)) * (mRound i * (mRound i + 1) / 2) <
-        #(Sudan.monomials (params.dim (i.val + 1) - 1) (DRound i)))
-    (hroot : ∀ i : Fin params.m,
-      DRound i < mRound i * (2 ^ (params.d - (i.val + 1)) - e / 2 ^ (i.val + 1)))
-    {stmt : FRIBatchStmt F params.d t} (hfar : stmt ∉ params.batchProximityLang t e)
-    (P : InteractiveIOPProver params.d F (FRIBatchChal F params.d params.q t)) :
+section IOPDiscrete
+
+variable {stmt : FRIBatchStmt F params.d t} (hfar : stmt ∉ params.batchProximityLang t e)
+  (P : InteractiveIOPProver params.d F (FRIBatchChal F params.d params.q t))
+include hfar
+
+omit [DecidableEq F] B_commit he in
+/-- **Explicit-parameter Guruswami–Sudan step toward batched FRI commit-phase soundness**. -/
+theorem friBatchCommitGame_le_of_johnson_discrete :
     friBatchCommitGame params t (2 ^ params.d - e - 1) stmt P true ≤
       ((B_batch + ∑ i : Fin params.m,
           ProximityGap.johnsonCurveBound (2 ^ (params.d - (i.val + 1))) (mRound i)
@@ -83,27 +85,9 @@ theorem friBatchCommitGame_le_of_johnson_discrete [Fintype F]
       (weightedLineGapPerRound_of_johnson_discrete params he_lt mRound DRound hm hk_le hinterp
         hroot)) hfar P).trans_eq (add_sum_natCast_div_ennreal _ _ _ _)
 
+omit B_commit he in
 /-- **Explicit-parameter Guruswami–Sudan step toward interactive batched FRI soundness**. -/
-theorem friBatchIOP_interactiveGame_le_of_johnson_discrete [Fintype F] [DecidableEq F]
-    (params : FRIParams F) (t : ℕ) {e m₀ D₀ B_batch : ℕ}
-    (hm₀ : 1 ≤ m₀)
-    (hk₀_le : params.dim 0 ≤ 2 ^ params.d - e)
-    (hinterp₀ : 2 ^ params.d * (m₀ * (m₀ + 1) / 2) <
-      #(Sudan.monomials (params.dim 0 - 1) D₀))
-    (hroot₀ : D₀ < m₀ * (2 ^ params.d - e))
-    (hbound₀ : ProximityGap.johnsonCurveBound (2 ^ params.d) m₀
-      (params.dim 0 - 1) D₀ 1 (2 ^ params.d) ≤ B_batch)
-    (mRound DRound : Fin params.m → ℕ)
-    (hm : ∀ i : Fin params.m, 1 ≤ mRound i)
-    (hk_le : ∀ i : Fin params.m,
-      params.dim (i.val + 1) ≤ 2 ^ (params.d - (i.val + 1)) - e / 2 ^ (i.val + 1))
-    (hinterp : ∀ i : Fin params.m,
-      2 ^ (params.d - (i.val + 1)) * (mRound i * (mRound i + 1) / 2) <
-        #(Sudan.monomials (params.dim (i.val + 1) - 1) (DRound i)))
-    (hroot : ∀ i : Fin params.m,
-      DRound i < mRound i * (2 ^ (params.d - (i.val + 1)) - e / 2 ^ (i.val + 1)))
-    {stmt : FRIBatchStmt F params.d t} (hfar : stmt ∉ params.batchProximityLang t e)
-    (P : InteractiveIOPProver params.d F (FRIBatchChal F params.d params.q t)) :
+theorem friBatchIOP_interactiveGame_le_of_johnson_discrete :
     iopInteractiveGame (friBatchIOP params t) stmt P true ≤
       ((B_batch + ∑ i : Fin params.m,
             ProximityGap.johnsonCurveBound (2 ^ (params.d - (i.val + 1))) (mRound i)
@@ -119,46 +103,28 @@ theorem friBatchIOP_interactiveGame_le_of_johnson_discrete [Fintype F] [Decidabl
   rw [friBatchSumError, friSmoothBatchSumError, friSmoothSumError, ← add_assoc,
     add_sum_natCast_div_ennreal]
 
+end IOPDiscrete
+
+section ROMDiscrete
+
+variable (hbound : ∀ i : Fin params.m,
+    ProximityGap.johnsonCurveBound (2 ^ (params.d - (i.val + 1))) (mRound i)
+      (params.dim (i.val + 1) - 1) (DRound i) 1 (2 ^ params.d) ≤ B_commit)
+  {encSym : F → List Bool} {decSym : List Bool → F}
+  (hdec : Function.LeftInverse decSym encSym) (σ : ℕ)
+  {P : BatchROMProver(F, params.d, params.q, t, params.m + 2)}
+include he hbound hdec
+
 /-- **Explicit-parameter Guruswami–Sudan adaptive two-channel batched BCS-FRI ROM soundness**
 ([BenSassonChiesaSpooner2016]; [ChiesaYogev2024]). -/
-theorem friBatchBCS_romSoundness_bound_of_johnson_discrete [Fintype F] [DecidableEq F]
-    (params : FRIParams F) (t : ℕ) {e m₀ D₀ B_batch B_commit : ℕ} (he : e < 2 ^ params.d)
-    (hm₀ : 1 ≤ m₀)
-    (hk₀_le : params.dim 0 ≤ 2 ^ params.d - e)
-    (hinterp₀ : 2 ^ params.d * (m₀ * (m₀ + 1) / 2) <
-      #(Sudan.monomials (params.dim 0 - 1) D₀))
-    (hroot₀ : D₀ < m₀ * (2 ^ params.d - e))
-    (hbound₀ : ProximityGap.johnsonCurveBound (2 ^ params.d) m₀
-      (params.dim 0 - 1) D₀ 1 (2 ^ params.d) ≤ B_batch)
-    (mRound DRound : Fin params.m → ℕ)
-    (hm : ∀ i : Fin params.m, 1 ≤ mRound i)
-    (hk_le : ∀ i : Fin params.m,
-      params.dim (i.val + 1) ≤ 2 ^ (params.d - (i.val + 1)) - e / 2 ^ (i.val + 1))
-    (hinterp : ∀ i : Fin params.m,
-      2 ^ (params.d - (i.val + 1)) * (mRound i * (mRound i + 1) / 2) <
-        #(Sudan.monomials (params.dim (i.val + 1) - 1) (DRound i)))
-    (hroot : ∀ i : Fin params.m,
-      DRound i < mRound i * (2 ^ (params.d - (i.val + 1)) - e / 2 ^ (i.val + 1)))
-    (hbound : ∀ i : Fin params.m,
-      ProximityGap.johnsonCurveBound (2 ^ (params.d - (i.val + 1))) (mRound i)
-        (params.dim (i.val + 1) - 1) (DRound i) 1 (2 ^ params.d) ≤ B_commit)
-    {encSym : F → List Bool} {decSym : List Bool → F}
-    (hdec : Function.LeftInverse decSym encSym) (σ : ℕ)
-    {P : OracleComp
-      (BCSROMSpec (FRIBatchStmt F params.d t) (FRIBatchChal F params.d params.q t))
-      (FRIBatchStmt F params.d t × BCSProof (params.m + 2) F)}
-    {t_FS Q_MT : ℕ}
+theorem friBatchBCS_romSoundness_bound_of_johnson_discrete {t_FS Q_MT : ℕ}
     (hFS : IsCostBounded bcsFSCost P t_FS)
     (hMT : IsCostBounded bcsMTCost
       (bcsSoundnessProg (friBatchIOP params t) encSym (params.batchProximityLang t e) P) Q_MT) :
     bcsSoundnessGame (friBatchIOP params t) encSym (params.batchProximityLang t e) P σ true ≤
-      ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
-          (friBatchRBRError params ((B_batch : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞)) e B_commit +
-            ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
-              ((1 : ℝ≥0∞) / Fintype.card (FRIBatchChal F params.d params.q t))) +
-        (Q_MT : ℝ≥0∞) *
-          (((3 * Q_MT + (params.m + 2) * (t_FS + (params.m + 2)) : ℕ) : ℝ≥0∞) *
-            ((1 : ℝ≥0∞) / 2 ^ σ)) :=
+      friBatchBCSROMBound(F, params.d, params.q, t, params.m + 2, t_FS,
+        friBatchRBRError params ((B_batch : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞)) e B_commit,
+        Q_MT, σ) :=
   friBatchBCS_romSoundness_bound_of_escape params t
     (batchRound0Escape_of_johnson_discrete params t hm₀ hk₀_le hinterp₀ hroot₀ hbound₀)
     (weightedLineGapBound_of_johnson_discrete params he mRound DRound hm hk_le hinterp hroot hbound)
@@ -167,50 +133,18 @@ theorem friBatchBCS_romSoundness_bound_of_johnson_discrete [Fintype F] [Decidabl
 /-- **Explicit-parameter Guruswami–Sudan adaptive two-channel batched BCS-FRI ROM soundness with
 separate prover/verifier Merkle budgets** ([BenSassonChiesaSpooner2016]; [ChiesaYogev2024]). -/
 theorem friBatchBCS_romSoundness_bound_of_prover_verifier_of_johnson_discrete
-    [Fintype F] [DecidableEq F]
-    (params : FRIParams F) (t : ℕ) {e m₀ D₀ B_batch B_commit : ℕ} (he : e < 2 ^ params.d)
-    (hm₀ : 1 ≤ m₀)
-    (hk₀_le : params.dim 0 ≤ 2 ^ params.d - e)
-    (hinterp₀ : 2 ^ params.d * (m₀ * (m₀ + 1) / 2) <
-      #(Sudan.monomials (params.dim 0 - 1) D₀))
-    (hroot₀ : D₀ < m₀ * (2 ^ params.d - e))
-    (hbound₀ : ProximityGap.johnsonCurveBound (2 ^ params.d) m₀
-      (params.dim 0 - 1) D₀ 1 (2 ^ params.d) ≤ B_batch)
-    (mRound DRound : Fin params.m → ℕ)
-    (hm : ∀ i : Fin params.m, 1 ≤ mRound i)
-    (hk_le : ∀ i : Fin params.m,
-      params.dim (i.val + 1) ≤ 2 ^ (params.d - (i.val + 1)) - e / 2 ^ (i.val + 1))
-    (hinterp : ∀ i : Fin params.m,
-      2 ^ (params.d - (i.val + 1)) * (mRound i * (mRound i + 1) / 2) <
-        #(Sudan.monomials (params.dim (i.val + 1) - 1) (DRound i)))
-    (hroot : ∀ i : Fin params.m,
-      DRound i < mRound i * (2 ^ (params.d - (i.val + 1)) - e / 2 ^ (i.val + 1)))
-    (hbound : ∀ i : Fin params.m,
-      ProximityGap.johnsonCurveBound (2 ^ (params.d - (i.val + 1))) (mRound i)
-        (params.dim (i.val + 1) - 1) (DRound i) 1 (2 ^ params.d) ≤ B_commit)
-    {encSym : F → List Bool} {decSym : List Bool → F}
-    (hdec : Function.LeftInverse decSym encSym) (σ : ℕ)
-    {P : OracleComp
-      (BCSROMSpec (FRIBatchStmt F params.d t) (FRIBatchChal F params.d params.q t))
-      (FRIBatchStmt F params.d t × BCSProof (params.m + 2) F)}
-    {t_MT t_FS L_path : ℕ}
-    (hMT : IsCostBounded bcsMTCost P t_MT)
+    {t_MT t_FS L_path : ℕ} (hMT : IsCostBounded bcsMTCost P t_MT)
     (hFS : IsCostBounded bcsFSCost P t_FS)
     (hops : ∀ x prf, (x, prf) ∈ P.support → ∀ op ∈ prf.openings, op.path.length ≤ L_path) :
     bcsSoundnessGame (friBatchIOP params t) encSym (params.batchProximityLang t e) P σ true ≤
-      ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
-          (friBatchRBRError params ((B_batch : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞)) e B_commit +
-            ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
-              ((1 : ℝ≥0∞) / Fintype.card (FRIBatchChal F params.d params.q t))) +
-        ((t_MT + params.proofOracleQueries * (L_path + 1) : ℕ) : ℝ≥0∞) *
-          (((3 * (t_MT + params.proofOracleQueries * (L_path + 1)) +
-              (params.m + 2) * (t_FS + (params.m + 2)) : ℕ) : ℝ≥0∞) *
-            ((1 : ℝ≥0∞) / 2 ^ σ)) :=
-  friBatchBCS_romSoundness_bound_of_prover_verifier_of_escape params t
-    (batchRound0Escape_of_johnson_discrete params t hm₀ hk₀_le hinterp₀ hroot₀ hbound₀)
-    (weightedLineGapBound_of_johnson_discrete params he mRound DRound hm hk_le hinterp hroot hbound)
-    hdec σ hMT hFS hops
+      friBatchBCSROMBound(F, params.d, params.q, t, params.m + 2, t_FS,
+        friBatchRBRError params ((B_batch : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞)) e B_commit,
+        t_MT + params.proofOracleQueries * (L_path + 1), σ) :=
+  friBatchBCS_romSoundness_bound_of_johnson_discrete params t he hm₀ hk₀_le hinterp₀ hroot₀ hbound₀
+    mRound DRound hm hk_le hinterp hroot hbound hdec σ hFS
+    (bcsMTCost_friBatchSoundnessProg params t hMT hops)
 
+end ROMDiscrete
 
 end BinaryDiscrete
 

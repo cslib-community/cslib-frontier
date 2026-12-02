@@ -450,15 +450,12 @@ theorem buildMatrix_exchTables {n w b : ℕ} (indep₁ indep₂ : Finset (Fin n)
         ∀ a, a < b ∨ b + (2 + n) ^ 2 ≤ a → z.mem a = d.mem a := by
   intro T h
   obtain ⟨z, hz, _, hm, hf⟩ := buildMatrix_exec T d h
-  have hl (p : Fin n → Bool) : ((List.finRange n).filter p).length ≤ n := by
-    simpa using List.length_filter_le p (List.finRange n)
-  have hp : (exchPairs (List.finRange n) I).length ≤ n ^ 2 := by
-    rw [length_exchPairs, Nat.pow_two]
-    exact Nat.mul_le_mul (hl _) (hl _)
-  have h₁ : T.sources.length ≤ n := (List.length_filter_le _ _).trans (hl _)
-  have h₂ : T.sinks.length ≤ n := (List.length_filter_le _ _).trans (hl _)
-  have h₃ : T.arcs₁.length ≤ n ^ 2 := (List.length_filter_le _ _).trans hp
-  have h₄ : T.arcs₂.length ≤ n ^ 2 := (List.length_filter_le _ _).trans hp
+  obtain ⟨h₁, h₂, h₃, h₄⟩ := exchTables_lengths indep₁ indep₂ (List.finRange n) I
+  simp only [List.length_finRange] at h₁ h₂ h₃ h₄
+  change T.sources.length ≤ n at h₁
+  change T.sinks.length ≤ n at h₂
+  change T.arcs₁.length ≤ n ^ 2 at h₃
+  change T.arcs₂.length ≤ n ^ 2 at h₄
   exact ⟨z, ⟨_, by omega, hz⟩, hm, hf⟩
 
 end Cslib.Algorithms.WordRAM.MatroidIntersection

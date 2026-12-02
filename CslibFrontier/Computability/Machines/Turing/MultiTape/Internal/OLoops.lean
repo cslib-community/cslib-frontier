@@ -54,7 +54,7 @@ theorem foldl [ListEncoding encA encL] [hS : SizedListEncoding encA encL]
     {Ts Ss : β × α → ℕ}
     (hlist : ComputableInO list encIn encL Tl Sl)
     (hinit : ComputableInO init encIn encB Ti Si)
-    (hstep : ComputableInO (fun p : β × α => step p.1 p.2) (encPair encB encA) encB Ts Ss)
+    (hstep : ComputableInO (fun p : β × α => step p.1 p.2) (encProd encB encA) encB Ts Ss)
     (hround : ∀ x i (hi : i < (list x).length),
       Ts (((list x).take i).foldl step (init x), (list x)[i]) ≤ R x)
     (hspace : ∀ x i (hi : i < (list x).length),
@@ -69,8 +69,8 @@ theorem foldl [ListEncoding encA encL] [hS : SizedListEncoding encA encL]
   obtain ⟨cs, ⟨ks, Qs, _, tms, hs⟩, -⟩ := Internal.NormalForm.inO hstep
   obtain ⟨c, k, State, hfinite, tm, h⟩ := Internal.FoldCompiler.foldl
     (encA := encA) (encL := encL)
-    (encBA := encPair encB encA) (encS := encPair encL encB)
-    (encO := encOption (encPair encL encB))
+    (encBA := encProd encB encA) (encS := encProd encL encB)
+    (encO := encOption (encProd encL encB))
     (fun x => (hl x).mono (t' := cl * (Tl x + 1) + ci * (Ti x + 1))
       (s' := cl * (Sl x + 1) + ci * (Si x + 1))
       (Nat.le_add_right _ _) (Nat.le_add_right _ _))
@@ -82,7 +82,7 @@ theorem foldl [ListEncoding encA encL] [hS : SizedListEncoding encA encL]
     (fun x i hi => by
       have h₁ := hstate x i hi
       have h₂ := hS.length_drop_le (list x) i
-      simp only [length_encPair]
+      simp only [length_encProd]
       omega)
   set K := cl + ci + 2 * cs + 4
   refine of_bounds ⟨k, State, hfinite, tm, fun x => (h x).computesInTimeAndSpace⟩
@@ -117,7 +117,7 @@ theorem foldlWith [ListEncoding encA encL] [hS : SizedListEncoding encA encL]
     (hlist : ComputableInO list encIn encL Tl Sl)
     (hinit : ComputableInO init encIn encB Ti Si)
     (hstep : ComputableInO (fun p : (π × β) × α => step p.1.1 p.1.2 p.2)
-      (encPair (encPair encP encB) encA) encB Ts Ss)
+      (encProd (encProd encP encB) encA) encB Ts Ss)
     (hround : ∀ x i (hi : i < (list x).length),
       Ts ((par x, ((list x).take i).foldl (step (par x)) (init x)), (list x)[i]) ≤ R x)
     (hspace : ∀ x i (hi : i < (list x).length),
@@ -132,8 +132,8 @@ theorem foldlWith [ListEncoding encA encL] [hS : SizedListEncoding encA encL]
   have heq (l : List α) (s : π × β) :
       l.foldl (fun s a => (s.1, step s.1 s.2 a)) s = (s.1, l.foldl (step s.1) s.2) :=
     List.foldl_hom (fun acc => (s.1, acc)) (fun _ _ => rfl)
-  have hkeep := (fst encP encB).comp_linear (fst (encPair encP encB) encA)
-  have hfold := foldl (encB := encPair encP encB) hlist (hpar.prod hinit)
+  have hkeep := (fst encP encB).comp_linear (fst (encProd encP encB) encA)
+  have hfold := foldl (encB := encProd encP encB) hlist (hpar.prod hinit)
     (step := fun s a => (s.1, step s.1 s.2 a)) (hkeep.prod hstep)
     (R := fun x => 4 * (encP (par x)).length + 2 * B x + (encL (list x)).length + 3 + R x)
     (Q := fun x => 4 * (encP (par x)).length + 2 * B x + (encL (list x)).length + 3 + Q x)
@@ -143,19 +143,19 @@ theorem foldlWith [ListEncoding encA encL] [hS : SizedListEncoding encA encL]
       have h₂ := hstate x i hi.le
       have h₃ := hS.length_elem_le (list x) _ (List.getElem_mem hi)
       rw [heq]
-      simp only [length_encPair] at h₂ ⊢
+      simp only [length_encProd] at h₂ ⊢
       omega)
     (fun x i hi => by
       have h₁ := hspace x i hi
       have h₂ := hstate x i hi.le
       have h₃ := hS.length_elem_le (list x) _ (List.getElem_mem hi)
       rw [heq]
-      simp only [length_encPair] at h₂ ⊢
+      simp only [length_encProd] at h₂ ⊢
       omega)
     (fun x i hi => by
       have := hstate x i hi
       rw [heq]
-      simp only [length_encPair]
+      simp only [length_encProd]
       omega)
   refine (((snd encP encB).comp_linear hfold).mono 8 (fun x => ?_) fun x => ?_).of_enc_eq
     fun x => ?_

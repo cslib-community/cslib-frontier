@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Complexity.Classes.NP
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.Nodup
 import Mathlib.Data.List.GetD
 
@@ -138,83 +139,43 @@ private theorem computableInPolyTime_spanTest {α : Type} {input : α ↪ List B
     (he : ComputableInPolyTime e input encNat) (hf : ComputableInPolyTime f input encNat) :
     ComputableInPolyTime (fun x => decide (e x = f x ∧ e x < count x →
       a x ≤ b x + bound ∧ b x ≤ a x + bound)) input encBool :=
-  (ComputableInPolyTime.bool_or'
-    (ComputableInPolyTime.bool_not.comp
-      (ComputableInPolyTime.decide_and (he.decide_eq' hf) (he.binary_lt' hc)))
-    (ComputableInPolyTime.decide_and
-      (ha.binary_le' (hb.binary_add' (.const bound)))
-      (hb.binary_le' (ha.binary_add' (.const bound))))).of_enc_eq fun _ => by
-    simp only [Function.comp_apply, encBool_apply, imp_iff_not_or, Bool.decide_or, decide_not]
-
-private theorem computableInPolyTime_portSpans {α : Type} {input : α ↪ List Bool}
-    {left right : α → Vertex ℕ} {count a b : α → ℕ} (bound : ℕ)
-    (hl : ComputableInPolyTime left input (encVertex encNat))
-    (hr : ComputableInPolyTime right input (encVertex encNat))
-    (hc : ComputableInPolyTime count input encNat)
-    (ha : ComputableInPolyTime a input encNat) (hb : ComputableInPolyTime b input encNat) :
-    ComputableInPolyTime (fun x => (left x).ports.all fun p => (right x).ports.all fun q =>
-      decide (p.port.edge = q.port.edge ∧ p.port.edge < count x →
-        a x ≤ b x + bound ∧ b x ≤ a x + bound)) input encBool := by
-  have ht : ComputableInPolyTime
-      (fun z : (α × WeightedPort ℕ) × WeightedPort ℕ =>
-        decide (z.1.2.port.edge = z.2.port.edge ∧ z.1.2.port.edge < count z.1.1 →
-          a z.1.1 ≤ b z.1.1 + bound ∧ b z.1.1 ≤ a z.1.1 + bound))
-      (encProd (encProd input (encWeightedPort encNat)) (encWeightedPort encNat)) encBool :=
-    computableInPolyTime_spanTest bound (by fun_prop) (by fun_prop) (by fun_prop)
-      (by fun_prop) (by fun_prop)
-  have hi : ComputableInPolyTime (fun z : α × WeightedPort ℕ =>
-      (right z.1).ports.all fun q =>
-        decide (z.2.port.edge = q.port.edge ∧ z.2.port.edge < count z.1 →
-          a z.1 ≤ b z.1 + bound ∧ b z.1 ≤ a z.1 + bound))
-      (encProd input (encWeightedPort encNat)) encBool :=
-    ComputableInPolyTime.allWithEncoding ht (by fun_prop) (by fun_prop)
-  exact ComputableInPolyTime.allWithEncoding hi (by fun_prop) (by fun_prop)
-
-private theorem computableInPolyTime_rankRange :
-    ComputableInPolyTime (fun p : AndOrGraph × List ℕ =>
-      p.2.all fun r => decide (r < p.1.vertices.length))
-      (encProd encAndOrGraph (encList encNat)) encBool := by
-  have hn : ComputableInPolyTime (fun p : AndOrGraph × List ℕ => p.1.vertices.length)
-      (encProd encAndOrGraph (encList encNat)) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
-  have ht : ComputableInPolyTime
-      (fun p : (AndOrGraph × List ℕ) × ℕ => decide (p.2 < p.1.1.vertices.length))
-      (encProd (encProd encAndOrGraph (encList encNat)) encNat) encBool :=
-    ComputableInPolyTime.binary_lt' (by fun_prop) (hn.comp (by fun_prop))
-  exact ComputableInPolyTime.allWithEncoding ht (by fun_prop) (by fun_prop)
+  (show ComputableInPolyTime (fun x =>
+      !(decide (e x = f x) && decide (e x < count x)) ||
+        (decide (a x ≤ b x + bound) && decide (b x ≤ a x + bound))) input encBool by
+    fun_prop).of_enc_eq fun _ => by
+    simp only [encBool_apply, imp_iff_not_or, Bool.decide_or, decide_not, Bool.decide_and]
 
 /-- Checking a supplied array of binary vertex ranks runs in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_checkBandwidth (bound : ℕ) :
     ComputableInPolyTime (fun p : AndOrGraph × List ℕ => p.1.checkBandwidth bound p.2)
       (encProd encAndOrGraph (encList encNat)) encBool := by
+  have hports : ComputableInPolyTime
+      (fun z : ((AndOrGraph × List ℕ) × (Vertex ℕ × ℕ)) × (Vertex ℕ × ℕ) =>
+        z.1.2.1.ports.all fun q => z.2.1.ports.all fun r =>
+          decide (q.port.edge = r.port.edge ∧ q.port.edge < z.1.1.1.edgeCount →
+            z.1.2.2 ≤ z.2.2 + bound ∧ z.2.2 ≤ z.1.2.2 + bound))
+      (encProd (encProd (encProd encAndOrGraph (encList encNat))
+        (encProd (encVertex encNat) encNat)) (encProd (encVertex encNat) encNat)) encBool :=
+    ComputableInPolyTime.allWithInput (by fun_prop)
+      (ComputableInPolyTime.allWithInput (by fun_prop)
+        (computableInPolyTime_spanTest bound (by fun_prop) (by fun_prop) (by fun_prop)
+          (by fun_prop) (by fun_prop)))
+  have hspan : ComputableInPolyTime (fun p : AndOrGraph × List ℕ =>
+      (p.1.vertices.zip p.2).all fun u => (p.1.vertices.zip p.2).all fun v =>
+        u.1.ports.all fun q => v.1.ports.all fun r =>
+          decide (q.port.edge = r.port.edge ∧ q.port.edge < p.1.edgeCount →
+            u.2 ≤ v.2 + bound ∧ v.2 ≤ u.2 + bound))
+      (encProd encAndOrGraph (encList encNat)) encBool :=
+    ComputableInPolyTime.allWithInput (by fun_prop)
+      (ComputableInPolyTime.allWithInput (by fun_prop) hports)
+  have hrank : ComputableInPolyTime (fun p : AndOrGraph × List ℕ =>
+      p.2.all fun r => decide (r < p.1.vertices.length))
+      (encProd encAndOrGraph (encList encNat)) encBool :=
+    ComputableInPolyTime.allWithInput (by fun_prop) (by polytime)
   have hd : ComputableInPolyTime (fun p : AndOrGraph × List ℕ => decide p.2.Nodup)
       (encProd encAndOrGraph (encList encNat)) encBool :=
     ComputableInPolyTime.decide_nodup (by fun_prop)
-  have hb := computableInPolyTime_rankRange
-  let encInput := encProd encAndOrGraph (encList encNat)
-  let encRanked := encProd (encVertex encNat) encNat
-  let test := fun (x : AndOrGraph × List ℕ) (u v : Vertex ℕ × ℕ) =>
-    u.1.ports.all fun p => v.1.ports.all fun q =>
-      decide (p.port.edge = q.port.edge ∧ p.port.edge < x.1.edgeCount →
-        u.2 ≤ v.2 + bound ∧ v.2 ≤ u.2 + bound)
-  have ht : ComputableInPolyTime
-      (fun p : ((AndOrGraph × List ℕ) × (Vertex ℕ × ℕ)) × (Vertex ℕ × ℕ) =>
-        test p.1.1 p.1.2 p.2)
-      (encProd (encProd encInput encRanked) encRanked) encBool :=
-    computableInPolyTime_portSpans bound (by fun_prop) (by fun_prop) (by fun_prop)
-      (by fun_prop) (by fun_prop)
-  have hz : ComputableInPolyTime (fun p : AndOrGraph × List ℕ => p.1.vertices.zip p.2)
-      encInput (encList encRanked) := by fun_prop
-  have hi : ComputableInPolyTime
-      (fun p : (AndOrGraph × List ℕ) × (Vertex ℕ × ℕ) =>
-        (p.1.1.vertices.zip p.1.2).all (test p.1 p.2))
-      (encProd encInput encRanked) encBool :=
-    ComputableInPolyTime.allWithEncoding ht (by fun_prop) (hz.comp (by fun_prop))
-  have hs : ComputableInPolyTime (fun p : AndOrGraph × List ℕ =>
-      (p.1.vertices.zip p.2).all fun u => (p.1.vertices.zip p.2).all (test p u))
-      encInput encBool :=
-    ComputableInPolyTime.allWithEncoding hi (by fun_prop) hz
   unfold checkBandwidth
   fun_prop
 

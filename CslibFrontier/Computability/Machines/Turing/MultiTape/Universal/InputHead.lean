@@ -52,7 +52,9 @@ theorem stepWith_withInputMarker (d : Desc) (c : SCfg) (a : Option ℕ) :
     · next h => rw [h, hp]
     · next e h => rw [h, ← hm]
 
-private theorem stepWith_clip (d : Desc) (c : SCfg) (a : Option ℕ) (n : ℕ)
+/-- Truncating an observed symbol strictly above the description length preserves every
+transition: both the oversized symbol and its cutoff miss every table key. -/
+theorem stepWith_clip (d : Desc) (c : SCfg) (a : Option ℕ) (n : ℕ)
     (hn : descLen d < n) : stepWith d c (a.map (min n)) = stepWith d c a := by
   cases a with
   | none => rfl

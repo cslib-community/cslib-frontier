@@ -144,37 +144,30 @@ theorem le_countViolated_amplify {k : ℕ} (hk : 0 < k) {F : QuadSystem ℕ} {a 
 theorem computableInPolyTime_linearCombination :
     ComputableInPolyTime (fun p : QuadSystem ℕ × List Bool => p.1.linearCombination p.2)
       (encProd encoding encBits) (encQuadEquation encNat) := by
+  have hbits : ComputableInPolyTime (fun p : QuadSystem ℕ × List Bool => p.2)
+      (encProd encoding encBits) (encList encBool) :=
+    (bits_encList_polyTime encBool).1.comp (by fun_prop)
+  have hz : ComputableInPolyTime (fun p : QuadSystem ℕ × List Bool => p.2.zip p.1)
+      (encProd encoding encBits) (encList (encProd encBool (encQuadEquation encNat))) := by
+    unfold encoding at hbits ⊢
+    fun_prop
   have hG : ComputableInPolyTime (fun p : QuadSystem ℕ × List Bool =>
       ((p.2.zip p.1).filter (·.1)).map (·.2)) (encProd encoding encBits) encoding := by
-    have hz := (ComputableInPolyTime.zip encBool (encQuadEquation encNat)).comp
-      (((bits_encList_polyTime encBool).1.comp (ComputableInPolyTime.snd encoding encBits)).prod
-        (ComputableInPolyTime.fst encoding encBits))
-    exact (ComputableInPolyTime.map (ComputableInPolyTime.snd _ _)).comp
-      ((ComputableInPolyTime.filter (ComputableInPolyTime.fst _ _)).comp hz)
-  have hsum : ComputableInPolyTime (fun G : QuadSystem ℕ =>
-      (⟨G.flatMap (·.terms), (G.map (·.rhs)).sum⟩ : QuadEquation ℕ)) encoding
-        (encQuadEquation encNat) := by
-    have hxor (l : List Bool) : l.sum = l.foldl xor false := by
-      rw [List.sum_eq_foldl]
-      rfl
-    simp only [hxor]
-    unfold encoding
+    unfold encoding at hz ⊢
     fun_prop
-  exact hsum.comp hG
+  have hxor (l : List Bool) : l.sum = l.foldl xor false := by rw [List.sum_eq_foldl]; rfl
+  unfold QuadSystem.linearCombination encoding at hG ⊢
+  simp only [hxor]
+  fun_prop
 
 /-- **The amplifying self-reduction runs in polynomial time**, for every fixed `k`. The
 certificate includes the construction of the small-bias family on the unary width
 `F.length`. -/
 theorem computableInPolyTime_amplify (k : ℕ) :
     ComputableInPolyTime (amplify k) encoding encoding := by
-  have hmasks : ComputableInPolyTime (fun F : QuadSystem ℕ => BitString.poweringMasks F.length k)
-      encoding (encList encBits) := by
-    simpa only [Function.comp_def] using BitString.poweringMasks_polyTime.comp (encIn := encoding)
-      (ComputableInPolyTime.prod (encIn := encoding)
-        (ComputableInPolyTime.length_list (encQuadEquation encNat))
-        (ComputableInPolyTime.const (encIn := encoding) (encOut := encUnary) k))
-  exact ComputableInPolyTime.mapWithInput (encB := encQuadEquation encNat)
-    (f := QuadSystem.linearCombination) hmasks computableInPolyTime_linearCombination
+  have := BitString.poweringMasks_polyTime
+  have := computableInPolyTime_linearCombination
+  fun_prop [amplify, encoding]
 
 end QUADEQ
 

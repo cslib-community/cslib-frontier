@@ -273,11 +273,7 @@ private theorem extractPopItem_spec {rt w itemBase nodeBase id r ck : ℕ}
           else s.mem (nodeBase + 12 * id + 5) := by
     unfold extractPopItem
     simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
-    refine .read_bind (by omega) (.read_bind (by omega) (.read_bind (by omega) ?_))
-    rw [hck, hhead, hsz]
-    refine .read_bind (by omega) (.read_bind (by omega) ?_)
-    rw [hit0]
-    framed_triple
+    framed_triple [hck, hhead, hsz, hit0]
     all_goals refine ⟨rfl, rfl, ?_, ?_, ?_⟩ <;> simp only [Function.update_apply] <;> split_ifs <;>
       omega
   obtain ⟨hv, hm, hfr, hframe, hres, h3, h4, h5⟩ := FramedTriple.realization_of_frontier_eq hft
@@ -342,13 +338,8 @@ private theorem unlinkLinks_spec {w nodeBase : ℕ} {s : Memory.State}
         (P ≠ 0 → t.mem (nodeBase + 12 * P + 10) = N) := by
     unfold unlinkLinks
     simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
-    refine .read_bind (by omega) (.read_bind (by omega) ?_)
-    rw [hx9, hx10]
-    framed_triple
-    all_goals first
-      | exact .inl ⟨‹_›, rfl⟩
-      | exact .inr ⟨‹_›, rfl⟩
-      | refine ⟨rfl, Prod.ext ?_ (by omega), fun _ => ?_, fun _ => ?_⟩
+    framed_triple [hx9, hx10]
+    all_goals refine ⟨rfl, Prod.ext ?_ (by omega), fun _ => ?_, fun _ => ?_⟩
     all_goals first
       | exact (hP_lt ‹_›).2
       | exact hP0 (by omega)
@@ -680,10 +671,7 @@ private theorem extractFixup_leaf_nil_spec {w ic₀ nc₀ maxItems maxNodes fuel
     have := FramedTriple.univ_of_realization hv_u hm_u hres_u hs₂
     unfold extractFixup
     simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
-    refine .read_bind (by omega) (.read_bind (by omega) (.read_bind (by omega) (.read_bind
-      (by omega) ?_)))
-    simp only [hxl_eq, hxr_eq, hsz_eq, and_self, ↓reduceIte]
-    framed_triple)
+    framed_triple [hxl_eq, hxr_eq, hsz_eq, and_self])
   have htrees₂ : ∀ t ∈ pre ++ suf,
       TreeMemRep h.rankThreshold h.itemBase h.nodeBase s₂.mem t := by
     intro t ht
@@ -902,10 +890,7 @@ private theorem extractFixup_defill_spec {w ic₀ nc₀ maxItems maxNodes fuel x
     have := FramedTriple.univ_of_realization hv_u le_rfl rfl hs₂
     unfold extractFixup
     simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
-    refine .read_bind (by omega) (.read_bind (by omega) (.read_bind (by omega) (.read_bind
-      (by omega) ?_)))
-    simp only [hxl_eq, hxr_eq, hsz_eq, htgt_eq, hnl_rw, hlt_tgt, ↓reduceIte]
-    framed_triple)
+    framed_triple [hxl_eq, hxr_eq, hsz_eq, htgt_eq, hnl_rw, hlt_tgt])
   have hall₂ : ∀ t ∈ pre ++ [x'] ++ suf,
       TreeMemRep h.rankThreshold h.itemBase h.nodeBase s₂.mem t := fun t ht =>
     TreeMemRep.congr (fun _ _ _ hj => (upd_node_mem_eq hmem_u (by omega) (by omega)).symm)
@@ -996,13 +981,9 @@ private theorem extractFixup_pure_spec {w itemBase nodeBase firstRoot xId fuel :
       fun r t => r = firstRoot ∧ t = s := by
   unfold extractFixup
   simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
-  refine .read_bind (by omega) (.read_bind (by omega) (.read_bind (by omega) (.read_bind
-    (by omega) ?_)))
   by_cases hl : s.mem (nodeBase + 12 * xId + 6) = 0 ∧ s.mem (nodeBase + 12 * xId + 7) = 0
-  · simp only [hl, hleaf hl, and_self, ↓reduceIte]
-    framed_triple
-  · simp only [hl, hbig hl, ↓reduceIte]
-    framed_triple
+  · framed_triple [hl, hleaf hl, and_self]
+  · framed_triple [hl, hbig hl]
 
 private theorem extractFixup_spec {w ic₀ nc₀ maxItems maxNodes fuel xId xRank xCk : ℕ}
     {it₀ : SHItem} {restIt : List SHItem} {xLeft xRight : Option SHTree}
@@ -1294,9 +1275,7 @@ theorem shExtractMin_spec {w ic₀ nc₀ maxItems maxNodes fuel : ℕ}
     unfold shExtractMin shExtractMinRaw
     simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val,
       hfirst_pos.ne', ↓reduceIte, bind_assoc]
-    refine .read_bind (by omega) ?_
-    rw [← hsm_rt]
-    framed_triple)
+    framed_triple [← hsm_rt])
   have hit₀_mem : (it₀, xCk) ∈
       forestEntries (pre ++ [.node xId xRank xCk (it₀ :: restIt) xLeft xRight] ++ suf) := by simp
   refine ⟨hv, hsafe, ?_⟩

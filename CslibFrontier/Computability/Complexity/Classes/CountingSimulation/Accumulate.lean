@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Computability.GenericRAM.Native.IndexFold
 public import CslibFrontier.Foundations.Data.Nat.ResidueSum
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Tactic.EncLen
@@ -45,6 +47,8 @@ context. Neither `R` nor `Q` needs to be polynomial.
 * `Cslib.Complexity.CountingSimulation.modSum_eq_sum_mod`: the streamed sum is the sum of the terms
   modulo the modulus.
 * `Cslib.Complexity.CountingSimulation.exists_computableInO_modSum`: its time and space bounds.
+* `Cslib.Complexity.CountingSimulation.computableInPolySpace_modSum`: polynomial-space closure
+  for terms computable in polynomial space.
 -/
 
 public section
@@ -55,16 +59,18 @@ open Turing.MultiTapeTM Cslib.GenericRAM
 
 variable {C : Type}
 
-/-- One round of the streamed sum at index `p.1`, with context `p.2.1` and accumulator `p.2.2`:
+/-- One round of the streamed sum at index `i`, with context `c` and accumulator `acc`:
 below the number of terms, add the term and reduce modulo the modulus; otherwise leave the state
 unchanged. -/
 def modSumStep (r : C × ℕ → ℕ) (modulus count : C → ℕ) (p : ℕ × (C × ℕ)) : C × ℕ :=
-  if p.1 < count p.2.1 then (p.2.1, (p.2.2 + r (p.2.1, p.1)) % modulus p.2.1) else p.2
+  let ⟨i, c, acc⟩ := p
+  if i < count c then (c, (acc + r (c, i)) % modulus c) else (c, acc)
 
 /-- The terms `r (c, 0)`, …, `r (c, count c - 1)` summed one at a time from zero, reducing modulo
 `modulus c` after each addition, by a streaming fold over a binary index. -/
 def modSum (r : C × ℕ → ℕ) (modulus count : C → ℕ) (c : C) : ℕ :=
-  (IndexFold.run (modSumStep r modulus count) (count c) (c, 0)).2.2
+  let ⟨_, _, acc⟩ := IndexFold.run (modSumStep r modulus count) (count c) (c, 0)
+  acc
 
 variable {r : C × ℕ → ℕ} {modulus count : C → ℕ}
 
@@ -91,6 +97,38 @@ private theorem foldl_add_mod_lt {f : ℕ → ℕ} {m : ℕ} (hm : 0 < m) (j : �
   cases j with
   | zero => exact hm
   | succ j => simpa [List.range_succ] using Nat.mod_lt _ hm
+
+/-- Binary-counted modular accumulation preserves polynomial space, even when an individual
+term takes superpolynomial time. The accumulator holds a single residue between calls. -/
+theorem computableInPolySpace_modSum {encC : C ↪ List Bool}
+    (hmodulus : ComputableInPolyTime modulus encC encNat)
+    (hcount : ComputableInPolyTime count encC encNat)
+    (hterm : ComputableInPolySpace r (encProd encC encNat) encNat)
+    (hpos : ∀ c, 0 < modulus c) :
+    ComputableInPolySpace (modSum r modulus count) encC encNat := by
+  classical
+  rcases isEmpty_or_nonempty C with he | h
+  · exact (ComputableInPolySpace.of_polyTime (ComputableInPolyTime.const 0)).congr
+      fun c => (he.false c).elim
+  let := Classical.inhabited_of_nonempty h
+  let step (c : C) (i acc : ℕ) := (acc + r (c, i)) % modulus c
+  have hx := ComputableInPolyTime.fst encC (encProd encNat encNat)
+  have hi := (ComputableInPolyTime.fst encNat encNat).comp (ComputableInPolyTime.snd encC _)
+  have ha := (ComputableInPolyTime.snd encNat encNat).comp (ComputableInPolyTime.snd encC _)
+  have hstep : ComputableInPolySpace (fun p : C × ℕ × ℕ => step p.1 p.2.1 p.2.2)
+      (encProd encC (encProd encNat encNat)) encNat :=
+    (ComputableInPolySpace.of_polyTime ComputableInPolyTime.binary_mod).comp
+      (((ComputableInPolySpace.of_polyTime ComputableInPolyTime.binary_add).comp
+        ((ComputableInPolySpace.of_polyTime ha).prod (hterm.comp (.of_polyTime (hx.prod hi))))).prod
+        (.of_polyTime (hmodulus.comp hx)))
+  obtain ⟨hfold, hvalue⟩ := ComputableInPolySpace.natFold_spec hcount
+    (.of_polyTime (ComputableInPolyTime.const 0)) hstep
+    (fun c k acc => acc = (∑ i ∈ Finset.range k, r (c, i)) % modulus c)
+    (fun _ => by simp) (fun c k acc _ h => by
+      simp only [step, h, Finset.sum_range_succ, Nat.mod_add_mod])
+    hmodulus.polyBounded_length (fun c k acc _ h =>
+      length_encNat_mono (h ▸ Nat.mod_lt _ (hpos c)).le)
+  exact hfold.congr fun c => (hvalue c).trans (modSum_eq_sum_mod ..).symm
 
 /-- **Resource bound of the streamed sum.** Suppose the number of terms and the modulus are
 computable in polynomial time, the modulus is positive, every summed term lies below it, and a

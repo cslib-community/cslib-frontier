@@ -218,10 +218,6 @@ end RatLTI
 
 /-! ### Residual matrices, recomputed from the model and the certificate -/
 
-/-- The rows of `a • M - b • N` for `M`, `N` read as `k × k`. -/
-@[expose] def rowsLin (k : ℕ) (a b : ℚ) (M N : List (List ℚ)) : List (List ℚ) :=
-  rowsMap₂ (fun x y => a * x - b * y) k k M N
-
 private theorem re_rowsLin (k : ℕ) (a b : ℚ) (M N : List (List ℚ)) :
     re (ofLists k k (rowsLin k a b M N)) =
       (a : ℝ) • re (ofLists k k M) - (b : ℝ) • re (ofLists k k N) := by
@@ -357,6 +353,12 @@ namespace DecayInequalities
 
 variable {n m p : ℕ} {S : LTISystem (Fin n) (Fin m) (Fin p)} {P : Matrix (Fin n) (Fin n) ℝ}
   {k : DecayConstants} {τ : ℚ}
+
+/-- The matrix `P` of the decay inequalities is positive semidefinite: `P ⪰ lo • 1` with
+`lo > 0`. -/
+theorem posSemidef (h : DecayInequalities S P k τ) : P.PosSemidef := by
+  simpa using h.lo_le.add (Matrix.PosSemidef.one.smul (by exact_mod_cast h.lo_pos.le :
+    (0 : ℝ) ≤ k.lo))
 
 /-- **Certified state decay.** Every solution `x : ℝ → Fin n → ℝ` of `x' = A *ᵥ x` on `[0, ∞)`
 satisfies `‖x t‖₂² ≤ (hi / lo) exp (-2 α t) ‖x 0‖₂²` for `t ≥ 0`, where `‖y‖₂² = y ⬝ᵥ y`. -/

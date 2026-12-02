@@ -13,10 +13,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Probability.BitString.UniformSplit
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Saved tapes for bit encryption and a challenge splice
@@ -120,19 +118,11 @@ theorem eval_spliceEncryptedBit_eq_map_coins (E : Scheme)
     (htape : ComputableInPolyTime tape input encBits) :
     ComputableInPolyTime (fun a => encryptBitsCoins evaluate (n a) (encCoins a)
       (pk a) (bits a) (tape a)) input (encList encBits) := by
-  have hpairs := (ComputableInPolyTime.zip encBool encBits).comp
-    ((ComputableInPolyTime.bitsToList.comp hbits).prod
-      (by fun_prop : ComputableInPolyTime
-        (fun a => BitString.listRows (bits a).length (encCoins a) (tape a))
-        input (encList encBits)))
-  have hstep : ComputableInPolyTime
-      (fun p : α × Bool × List Bool => evaluate (n p.1, pk p.1, p.2.1) p.2.2)
-      (encProd input (encProd encBool encBits)) encBits :=
-    hevaluate.comp (by fun_prop : ComputableInPolyTime
-      (fun p : α × Bool × List Bool => ((n p.1, pk p.1, p.2.1), p.2.2)) _ _)
-  convert ComputableInPolyTime.mapWithInput
-    (f := fun a pair => evaluate (n a, pk a, pair.1) pair.2) hpairs hstep using 1
-  exact funext fun _ => List.map_uncurry_zip_eq_zipWith.symm
+  have _ : ComputableInPolyTime bits input (encList encBool) :=
+    ComputableInPolyTime.bitsToList.comp hbits
+  unfold encryptBitsCoins
+  simp_rw [← List.map_uncurry_zip_eq_zipWith, Function.uncurry_def]
+  polytime
 
 /-- Native splice replay retains the actual supplied challenge and charges its full length. -/
 @[fun_prop] theorem computableInPolyTime_spliceEncryptedBitCoins

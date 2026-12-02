@@ -240,15 +240,6 @@ theorem rel_edgePartitionFrom_iff_eqvGen {n : ℕ} {W : Type} (p : Partition n)
   rw [edgePartitionFrom_eq_eval_spanningForestEdges]
   exact DisjointSet.spanningForestEdges_rel_iff_eqvGen WeightedEdge.endpoints es p a b
 
-private theorem eqvGen_of_imp {α : Type*} {r s : α → α → Prop}
-    (h : ∀ a b, r a b → Relation.EqvGen s a b) {a b : α} (hab : Relation.EqvGen r a b) :
-    Relation.EqvGen s a b := by
-  induction hab with
-  | rel _ _ hr => exact h _ _ hr
-  | refl => exact .refl _
-  | symm _ _ _ ih => exact .symm _ _ ih
-  | trans _ _ _ _ _ ih₁ ih₂ => exact .trans _ _ _ ih₁ ih₂
-
 /-- Two vertices are in the same component of `edgePartition es` iff they are connected by the
 equivalence closure of the edges in `es`. -/
 theorem rel_edgePartition_iff_eqvGen {n : ℕ} {W : Type}
@@ -256,8 +247,8 @@ theorem rel_edgePartition_iff_eqvGen {n : ℕ} {W : Type}
     (edgePartition es).rel a b = true ↔
       Relation.EqvGen (fun x y => ∃ e ∈ es, x = e.u ∧ y = e.v) a b := by
   rw [edgePartition, rel_edgePartitionFrom_iff_eqvGen]
-  refine ⟨eqvGen_of_imp fun x y h => h.elim
-    (fun hxy => Partition.rel_discrete_eq_true.mp hxy ▸ .refl x) (fun he => .rel x y he),
+  refine ⟨Relation.eqvGen_le (fun x y h => h.elim
+    (fun hxy => Partition.rel_discrete_eq_true.mp hxy ▸ .refl x) (fun he => .rel x y he)) _ _,
     fun h => h.mono fun _ _ => .inr⟩
 
 /-- Every edge in `es` relates its endpoints in `edgePartitionFrom p es`. -/
@@ -286,7 +277,7 @@ theorem edgePartitionFrom_merge {n : ℕ} {W : Type} (p : Partition n) (x y : Fi
     edgePartitionFrom (p.merge x y) es = (edgePartitionFrom p es).merge x y := by
   ext a b
   rw [Bool.eq_iff_iff, rel_edgePartitionFrom_iff_eqvGen, Partition.rel_merge_iff_eqvGen]
-  refine ⟨eqvGen_of_imp fun _ _ huv => ?_, eqvGen_of_imp fun _ _ huv => ?_⟩
+  refine ⟨Relation.eqvGen_le (fun _ _ huv => ?_) _ _, Relation.eqvGen_le (fun _ _ huv => ?_) _ _⟩
   · rcases huv with huv | ⟨e, he, rfl, rfl⟩
     · exact (Partition.rel_merge_iff_eqvGen.mp huv).mono fun w z hwz =>
         hwz.elim (fun hwz' => .inl ((rel_edgePartitionFrom_iff_eqvGen p es w z).mpr
