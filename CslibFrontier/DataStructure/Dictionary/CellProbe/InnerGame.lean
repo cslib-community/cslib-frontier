@@ -19,6 +19,7 @@ import CslibFrontier.Probability.MinEntropy
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Probability.PMF.Symmetry
 import CslibFrontier.Tactic.LRATTauto
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.GroupTheory.Perm.ViaEmbedding
@@ -44,6 +45,8 @@ inflation in Eq. (11); (2) Step 3 uses `exists_prefixFree_separator_code` (`β =
 
 ## Main definitions
 
+* `postMemDiffCode`: three-piece prefix-free difference code `(I_AB, Δ_set, C_A|_{Δ_set})`
+  recovering post-segment memory `C_A` from `(mixMem C_bef C_A mask, ops_B)`.
 * `IsSeedConsistent`: single-segment probe-capped consistency on `HardKeyValSeed`.
 * `innerPoolDist`, `section5Dist`, `section5LtHalfDist`, `segmentRestDist`,
   `segmentRestLtHalfDist`: generic and specialized conditional `(seed, B)` candidate-pool
@@ -51,6 +54,8 @@ inflation in Eq. (11); (2) Step 3 uses `exists_prefixFree_separator_code` (`β =
 
 ## Main results
 
+* `postMemDiffCode_prefix_imp`, `length_postMemDiffCode_le`: prefix-free recovery of `(S_B, C_A)`
+  and `2 * m * t + γ * m * w` length bound for `postMemDiffCode`.
 * `toReal_innerPoolDist_apply`, `prob_innerPoolDist_eq`,
   `prob_and_expect_innerPoolDist_lt_half_le`: generic density, event-probability, and `< m / 2`
   intersection aggregation laws for `innerPoolDist`.
@@ -470,9 +475,8 @@ private theorem exists_perm_innerKeyConfig {U n m g : ℕ}
   refine ⟨τ, InnerKeyConfig.ext ?_ ?_ ?_ ?_⟩ <;> ext y <;>
     simp only [InnerKeyConfig.perm, Finset.mem_map_equiv, hiff]
 
-private def offsetEmb {N : ℕ} (off m : ℕ) (h : off + m ≤ N) : Fin m ↪ Fin N where
-  toFun r := ⟨off + r.val, by omega⟩
-  inj' _ _ heq := Fin.ext (by have := congrArg Fin.val heq; dsimp at this; omega)
+private def offsetEmb {N : ℕ} (off m : ℕ) (h : off + m ≤ N) : Fin m ↪ Fin N :=
+  (Fin.natAddEmb off).trans (Fin.castLEEmb h)
 
 @[simp]
 private theorem offsetEmb_apply {N : ℕ} (off m : ℕ) (h : off + m ≤ N) (r : Fin m) :
@@ -547,53 +551,6 @@ private theorem image_offsetEmb_perm_eq {U N L k : ℕ} (h : L + k ≤ N) (γ : 
     refine ⟨⟨j.val - L, by omega⟩, ?_⟩
     have heq : (⟨L + (j.val - L), by omega⟩ : Fin N) = j := Fin.ext (by dsimp; omega)
     rw [heq]; dsimp [j]; rw [Equiv.apply_symm_apply]
-
-/-- Pushforward invariance under an equivariant bijection preserving real point masses of `μ`. -/
-theorem toReal_map_apply_equiv {Ω β : Type*} [Finite Ω]
-    (μ : PMF Ω) (f : Ω → β) (eΩ : Ω ≃ Ω) (eβ : β ≃ β)
-    (hμ : ∀ ω, (μ (eΩ ω)).toReal = (μ ω).toReal)
-    (hcomm : ∀ ω, f (eΩ ω) = eβ (f ω)) (b : β) :
-    ((μ.map f) (eβ b)).toReal = ((μ.map f) b).toReal := by
-  classical
-  let _ := Fintype.ofFinite Ω
-  rw [PMF.map_apply_toReal, PMF.map_apply_toReal, ← eΩ.sum_comp]
-  exact Finset.sum_congr rfl fun ω _ => by simp [hμ ω, hcomm ω, eβ.injective.eq_iff]
-
-/-- A finite `PMF` with constant real point mass has mass `(Fintype.card β)⁻¹` everywhere. -/
-theorem toReal_eq_inv_card_of_const {β : Type*} [Fintype β] (q : PMF β)
-    (hconst : ∀ y₁ y₂, (q y₁).toReal = (q y₂).toReal) (y₀ : β) :
-    (q y₀).toReal = (Fintype.card β : ℝ)⁻¹ := by
-  have hsum := PMF.sum_toReal q
-  simp_rw [fun y => hconst y y₀, Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at hsum
-  exact eq_inv_of_mul_eq_one_right hsum
-
-open Classical in
-/-- Pointwise indicator form of `windowDict` for a `HardKeyValSeed`. -/
-theorem HardKeyValSeed.windowDict_eq_ite {U V n t : ℕ} (s : HardKeyValSeed U V n)
-    (ht : t ≤ n) :
-    (windowDict s.permKeyEmb (fun idx => s.kv (s.permKeyEmb idx)) t ht).val =
-      fun u => if u ∈ s.activeKeys t ht then some (s.kv u).val else none := by
-  rw [windowDict_coe]; funext u; split_ifs with hu
-  · obtain ⟨k, _, rfl⟩ := Finset.mem_map.mp hu
-    rw [dictOfEmb_apply_self, windowVals_apply, windowEmb_apply]
-  · exact dictOfEmb_apply_eq_none _ _ fun k heq =>
-      hu (Finset.mem_map.mpr ⟨k, Finset.mem_univ k, heq⟩)
-
-open Classical in
-/-- Decoded dictionary at meta-step `t ≤ n` of `s.modeOps withQueries`. -/
-theorem HardKeyValSeed.decodeDict_memAt_modeOps (withQueries : Bool) {U V n t cells w : ℕ}
-    {D_det : IndexedScheme (Dynamic.Op U) Dynamic.Op.Result cells w}
-    (hcorr : ∀ ops ∈ validHistoriesUpTo U V n (modeHorizon withQueries n + 1),
-      (D_det.runSeq ops).1 = ((Dynamic.spec U V n).run (Dictionary.empty U) ops).2)
-    (s : HardKeyValSeed U V n) (ht : t ≤ n) :
-    decodeDict D_det (n + modeStride withQueries * t)
-        (memAt D_det (s.modeOps withQueries) (n + modeStride withQueries * t)) =
-      fun u => if u ∈ s.activeKeys t ht then some (s.kv u).val else none := by
-  have hlen := s.length_take_modeOps withQueries ht
-  have hdec := decodeDict_runSeq_eq hcorr (s.validHistory_take_modeOps withQueries ht)
-    (by rw [hlen]; exact Nat.add_le_add_left (Nat.mul_le_mul_left _ ht) n)
-  rw [hlen] at hdec
-  exact hdec.trans ((s.run_take_modeOps_fst withQueries ht).trans (s.windowDict_eq_ite ht))
 
 open Classical in
 /-- Three-piece prefix-free difference code `(I_AB, Δ_set, C_A|_{Δ_set})` recovering the true
@@ -769,34 +726,6 @@ private theorem insertedSet_eq_pkeyInsEmb {U V n t₀ r : ℕ} (s : HardKeyValSe
     (ht : t₀ + r ≤ n) :
     s.insertedSet t₀ r ht = Finset.univ.image (pkeyInsEmb s.permKeyEmb t₀ r ht) := by
   rw [HardKeyValSeed.insertedSet, segInsertedKeys_eq_pkeyInsEmb]
-
-/-- Advancing the active window by `m` meta-operations deletes `segDeletedKeys` and inserts
-`insertedSet`. -/
-theorem HardKeyValSeed.activeKeys_add {U V n t₀ m : ℕ} (s : HardKeyValSeed U V n)
-    (ht₀ : t₀ + m ≤ n) :
-    s.activeKeys (t₀ + m) ht₀ =
-      (s.activeKeys t₀ (by omega) \
-        Finset.univ.image (segDeletedKeys s.keys s.delPerm t₀ m ht₀)) ∪
-      s.insertedSet t₀ m ht₀ := by
-  rw [insertedSet_eq_pkeyInsEmb, segDeletedKeys_eq_pkeyDelEmb]
-  ext u
-  simp only [HardKeyValSeed.activeKeys, pkeyDelEmb, pkeyInsEmb, Finset.mem_map, Finset.mem_union,
-    Finset.mem_sdiff, Finset.mem_image, Finset.mem_univ, true_and, windowEmb_apply,
-    segDeletedKeys_apply, Equiv.Perm.coe_one, id_eq, Function.Embedding.trans_apply,
-    offsetEmb_apply]
-  constructor
-  · rintro ⟨k, rfl⟩
-    by_cases hk : k.val < n - m
-    · refine Or.inl ⟨⟨⟨m + k.val, by omega⟩, congrArg s.permKeyEmb (Fin.ext (by dsimp; omega))⟩,
-        fun ⟨r, hr⟩ => by
-          have := congrArg Fin.val (s.permKeyEmb.injective hr); dsimp at this; omega⟩
-    · exact Or.inr ⟨⟨k.val - (n - m), by omega⟩,
-        congrArg s.permKeyEmb (Fin.ext (by dsimp; omega))⟩
-  · rintro (⟨⟨k, rfl⟩, hnotD⟩ | ⟨r, rfl⟩)
-    · have hge : m ≤ k.val := by
-        by_contra hlt; exact hnotD ⟨⟨k.val, by omega⟩, congrArg s.permKeyEmb (Fin.ext rfl)⟩
-      exact ⟨⟨k.val - m, by omega⟩, congrArg s.permKeyEmb (Fin.ext (by dsimp; omega))⟩
-    · exact ⟨⟨n - m + r.val, by omega⟩, congrArg s.permKeyEmb (Fin.ext (by dsimp; omega))⟩
 
 private theorem pkeyActive_eq_image_offsetEmb {U n : ℕ} (pk : Fin (2 * n) ↪ Fin U) (t₀ : ℕ)
     (ht : t₀ ≤ n) :
@@ -1059,7 +988,7 @@ private theorem prob_innerPool_eq_le {U V n t₀ m g cells w : ℕ} {γ R t : �
           (o₀, (⟨c₀, v₂⟩ : TgtT))
         congr 2; funext ⟨u, hu⟩; simp only [ψ, hu, ↓reduceDIte, Equiv.swap_apply_left]
       rw [← hb]
-      exact toReal_map_apply_equiv μ g_ot hfV_inv.toPerm eβ₁ (hμ_inv _) (fun ⟨_, _⟩ => rfl) _
+      exact PMF.toReal_map_apply_equiv μ g_ot hfV_inv.toPerm eβ₁ (hμ_inv _) (fun ⟨_, _⟩ => rfl) _
     have hslot_eq (o₁ o₂ : ObsT) (tgt : TgtT) : (q (o₂, tgt)).toReal = (q (o₁, tgt)).toReal := by
       let α := o₂.2.trans o₁.2.symm; let β := o₂.1.trans o₁.1.symm
       let slSeed (γp : Equiv.Perm (Fin (2 * n))) (s : HardKeyValSeed U V n) :
@@ -1136,7 +1065,7 @@ private theorem prob_innerPool_eq_le {U V n t₀ m g cells w : ℕ} {γ R t : �
       have hb : eβ₂ (o₁, tgt) = (o₂, tgt) :=
         Prod.ext (Prod.ext (by change β.trans o₁.1 = o₂.1; ext r; simp [β])
           (by change α.trans o₁.2 = o₂.2; ext r; simp [α])) rfl
-      rw [← hb]; exact toReal_map_apply_equiv μ g_ot eΩ₂ eβ₂ (hμ_inv _) hcomm _
+      rw [← hb]; exact PMF.toReal_map_apply_equiv μ g_ot eΩ₂ eβ₂ (hμ_inv _) hcomm _
     have hcfg_eq (c₁ c₂ : InnerKeyConfig U n m g) :
         ((μ.map cfg) c₂).toReal = ((μ.map cfg) c₁).toReal := by
       obtain ⟨τ, rfl⟩ := exists_perm_innerKeyConfig c₁ c₂
@@ -1169,7 +1098,7 @@ private theorem prob_innerPool_eq_le {U V n t₀ m g cells w : ℕ} {γ R t : �
         refine InnerKeyConfig.ext ?_ ?_ ?_ rfl <;> ext x <;>
           simp [cfg, cfgOfPk, eΩ₃, eCfg, unSeed, InnerKeyConfig.perm, pkeyActive, pkeyDelEmb,
             pkeyInsEmb, HardKeyValSeed.permKeyEmb, ← Equiv.eq_symm_apply]
-      exact toReal_map_apply_equiv μ cfg eΩ₃ eCfg (hμ_inv _) hcomm_c c₁
+      exact PMF.toReal_map_apply_equiv μ cfg eΩ₃ eCfg (hμ_inv _) hcomm_c c₁
     have hmul_cfg (o₀ : ObsT) (c₀ : InnerKeyConfig U n m g) (v₀ : ↥(c₀.K ∪ c₀.B) → Fin V) :
         ((Fintype.card ObsT * V ^ (n + m) : ℕ) : ℝ) * (q (o₀, ⟨c₀, v₀⟩)).toReal =
           ((μ.map cfg) c₀).toReal := by
@@ -1190,7 +1119,7 @@ private theorem prob_innerPool_eq_le {U V n t₀ m g cells w : ℕ} {γ R t : �
         Nat.cast_pow, mul_assoc]
     have hpos_m : (0 : ℝ) < ((Fintype.card ObsT * V ^ (n + m) : ℕ) : ℝ) := by
       rw [Nat.cast_mul, Fintype.card_prod, Fintype.card_perm, Fintype.card_fin]; positivity
-    exact fun ot => (toReal_eq_inv_card_of_const q (fun ⟨o₁, ⟨c₁, v₁⟩⟩ ⟨o₂, ⟨c₂, v₂⟩⟩ =>
+    exact fun ot => (PMF.toReal_eq_inv_card_of_const q (fun ⟨o₁, ⟨c₁, v₁⟩⟩ ⟨o₂, ⟨c₂, v₂⟩⟩ =>
       mul_left_cancel₀ hpos_m.ne' ((hmul_cfg o₁ c₁ v₁).trans
         ((hcfg_eq c₂ c₁).trans (hmul_cfg o₂ c₂ v₂).symm))) ot).le
   set step₀ := n + 3 * t₀
@@ -1267,7 +1196,7 @@ private theorem prob_innerPool_eq_le {U V n t₀ m g cells w : ℕ} {γ R t : �
         segDeletedKeys_eq_pkeyDelEmb, insertedSet_eq_pkeyInsEmb] using hd
     refine ⟨ω.1.validHistory_take_modeOps true (by omega),
       ω.1.length_take_modeOps true (by omega),
-      by rw [hst₀]; exact Finset.ext fun u => by by_cases hu : u ∈ (cfg ω).K <;> simp [hu],
+      by rw [hst₀, dom_ite_eq],
       fun u hu => by dsimp only; rw [congrFun hst₀ u, ite_eq_left hu], hdec_A⟩
   obtain ⟨enc_sep, sep, hpf_sep, hsep_corr, hsep_len⟩ :=
     exists_prefixFree_separator_code cells (p.map fun ω => (S_B ω, S_A ω \ S_B ω)) (by
@@ -1354,11 +1283,7 @@ private theorem prob_innerPool_eq_le {U V n t₀ m g cells w : ℕ} {γ R t : �
         (cfg ω).A ∈ (K_after ω).powersetCard m ∧ ((K_after ω).powersetCard m).card ≤ n.choose m ∧
           (cfg ω).K = (K_after ω \ (cfg ω).A) ∪ (cfg ω).D := by
       have hKa : K_after ω = ((cfg ω).K \ (cfg ω).D) ∪ (cfg ω).A := by
-        dsimp only [K_after]; rw [(hstate ω).2.2.2.2]
-        exact Finset.ext fun u => by
-          by_cases hu : u ∈ ((cfg ω).K \ (cfg ω).D) ∪ (cfg ω).A <;>
-            simp only [Dictionary.mem_dom_iff, hu, ↓reduceIte, Option.some.injEq, exists_eq',
-              reduceCtorEq, exists_false]
+        dsimp only [K_after]; rw [(hstate ω).2.2.2.2, dom_ite_eq]
       have hKa_card : (K_after ω).card = n := by
         have hs := Finset.card_sdiff_add_card_eq_card (cfg ω).D_sub
         rw [(cfg ω).card_D, (cfg ω).card_K] at hs

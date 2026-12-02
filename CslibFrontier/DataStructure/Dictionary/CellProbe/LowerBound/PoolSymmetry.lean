@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.Dictionary.CellProbe.LowerBound.Candid
 public import Mathlib.Algebra.Group.Fin.Basic
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Symmetry
 import Mathlib.Logic.Equiv.Fintype
 
 /-!
@@ -331,7 +332,7 @@ theorem prob_gt_cap_stateFiber_le {U V n t₀ m g P_size cells w : ℕ} {γ R : 
   have hunif_pair (p₁ p₂ : SizedDict U V n) :
       ((μ_g.map (pairBOf t₀ m ht₀)) p₁).toReal = ((μ_g.map (pairBOf t₀ m ht₀)) p₂).toReal := by
     obtain ⟨τ, δ, rfl⟩ := exists_actSizedDictEquiv p₁ p₂
-    exact (toReal_map_apply_equiv μ_g (pairBOf t₀ m ht₀)
+    exact (PMF.toReal_map_apply_equiv μ_g (pairBOf t₀ m ht₀)
       ((actSeed8Equiv τ δ).prodCongr τ.finsetCongr) (actSizedDictEquiv τ δ)
       (fun sb => toReal_innerPoolDist_actSeed8Equiv hU hV ctx τ δ sb.1 sb.2)
       (fun sb => actSizedDictEquiv_pairBOf ht₀ τ δ sb) p₁).symm
@@ -339,7 +340,7 @@ theorem prob_gt_cap_stateFiber_le {U V n t₀ m g P_size cells w : ℕ} {γ R : 
   have hN_eq : N_tot = U.choose n * V ^ n := card_sizedDict U V n
   have hN_pos : (0 : ℝ) < (N_tot : ℝ) := by
     rw [hN_eq]; exact_mod_cast Nat.mul_pos (Nat.choose_pos (by omega)) (Nat.pow_pos hV)
-  have hpair_prob := toReal_eq_inv_card_of_const (μ_g.map (pairBOf t₀ m ht₀)) hunif_pair
+  have hpair_prob := PMF.toReal_eq_inv_card_of_const (μ_g.map (pairBOf t₀ m ht₀)) hunif_pair
   have hexp_fiber : (∑ sb : HardKeyValSeed U V n × Finset (Fin U),
       (μ_g sb).toReal *
         ((stateFiber D_det stepIdx (pairBOf t₀ m ht₀ sb).val).card : ℝ)) ≤

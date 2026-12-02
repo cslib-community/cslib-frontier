@@ -13,7 +13,6 @@ import CslibFrontier.Foundations.Data.BitString.List.PrefixFree
 import CslibFrontier.Foundations.Data.Finset.OrderEmb
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Probability.Coding.PrefixFreeEntropy
-import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
 

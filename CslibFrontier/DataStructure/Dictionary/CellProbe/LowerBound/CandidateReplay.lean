@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.OuterGame
 import CslibFrontier.Foundations.Data.Finset.OrderEmb
-import CslibFrontier.Foundations.Data.List.Counting
 
 /-!
 # Candidate Segment Replay and State Multiplicity Fibers
@@ -96,11 +95,6 @@ private theorem modeCandPrefix_succ (withQueries : Bool) {U V m : ℕ}
   rw [List.take_add_one, List.getElem?_eq_getElem (by simp only [List.length_finRange]; exact hk),
     Option.toList_some, List.flatMap_append, List.flatMap_singleton, List.getElem_finRange]
   rfl
-
-open Classical in
-theorem dom_ite_eq {U V : ℕ} (S : Finset (Fin U)) (kv : Fin U → Fin V) :
-    Dictionary.dom (fun u => if u ∈ S then some (kv u).val else none) = S :=
-  Finset.ext fun u => by by_cases hu : u ∈ S <;> simp [hu]
 
 theorem card_activeKeys {U V n t₀ : ℕ} (s : HardKeyValSeed U V n) (ht₀ : t₀ ≤ n) :
     (s.activeKeys t₀ ht₀).card = n := by

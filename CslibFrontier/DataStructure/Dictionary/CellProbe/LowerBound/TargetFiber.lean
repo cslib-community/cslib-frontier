@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.LowerBound.PoolSymmetry
-import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Symmetry
 import Mathlib.GroupTheory.Perm.Support
 import Mathlib.Logic.Equiv.Fintype
 
@@ -128,7 +128,7 @@ theorem fiber_le_queryFreePoolDist {U V n t₀ m g P_size : ℕ}
     change (μ_g (actSeed8Equiv (Equiv.Perm.ofSubtype γ.1) γ.2 s, B)).toReal = (μ_g (s, B)).toReal
     conv_lhs => rw [← hB_fix γ.1 hBo]
     exact toReal_innerPoolDist_actSeed8Equiv (by omega : 2 * n ≤ U) hV ctx _ γ.2 s B
-  refine toReal_map_pair_le_div_of_orbit_bound μ_g (obs8 t₀ m ht₀) (target8 t₀ m ht₀) o T actG
+  refine PMF.toReal_map_pair_le_div_of_orbit_bound μ_g (obs8 t₀ m ht₀) (target8 t₀ m ht₀) o T actG
     hM_pos (fun γ sb ho => hμ_obs γ sb ((hobs_iff γ sb).mp ho)) fun sb hsupp => ?_
   by_cases ho : obs8 t₀ m ht₀ sb = o
   · have hB_Fg : sb.2 ∈ ctx.Fg sb.1 := of_not_not fun h =>

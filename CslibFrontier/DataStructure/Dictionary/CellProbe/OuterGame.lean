@@ -11,15 +11,11 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.InnerGame
 public import CslibFrontier.Probability.Entropy
 import CslibFrontier.Foundations.Data.BitString.List.PrefixFree
-import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.Nat.Choose
-import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Probability.Coding.PrefixFreeEntropy
-import CslibFrontier.Probability.Conditioning
-import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.MinEntropy
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Symmetry
 import Mathlib.GroupTheory.Perm.ViaEmbedding
 import Mathlib.Logic.Equiv.Fin.Basic
 
@@ -224,9 +220,8 @@ private theorem conditionalEntropy_endMem_le (withQueries : Bool) {U V n cells w
   exact hce_step.trans (by rw [PMF.conditionalEntropy, hinj_mem, hkv_ent]; linarith)
 
 private def insKeyOffsetEmb {n : ℕ} (t_st N : ℕ) (h : t_st + N ≤ n) :
-    Fin N ↪ Fin (2 * n) where
-  toFun r := ⟨n + t_st + r.val, by have := r.isLt; omega⟩
-  inj' _ _ heq := Fin.ext (by have := congrArg Fin.val heq; dsimp only at this; omega)
+    Fin N ↪ Fin (2 * n) :=
+  (Fin.natAddEmb (n + t_st)).trans (Fin.castLEEmb (by omega))
 
 private noncomputable def actInsKeyPerm {n : ℕ} (t_st N : ℕ) (h : t_st + N ≤ n)
     (γ : Equiv.Perm (Fin N)) : Equiv.Perm (Fin (2 * n)) :=
@@ -270,49 +265,6 @@ private theorem blockPerm_apply {F m : ℕ} (δ : Fin F → Equiv.Perm (Fin m))
     (i : Fin F) (r : Fin m) :
     blockPerm δ (finProdFinEquiv (i, r)) = finProdFinEquiv (i, δ i r) := by
   simp [blockPerm, blockProdPerm]
-
-private theorem toReal_map_mul_card_of_equiv_on {Ω β G : Type*} [Fintype Ω] [Fintype G]
-    [DecidableEq β] (μ : PMF Ω) (act : G → Ω ≃ Ω) (f : Ω → β) (b : β)
-    (hf : ∀ γ ω, f (act γ ω) = b → (μ (act γ ω)).toReal = (μ ω).toReal) :
-    ((μ.map f) b).toReal * (Fintype.card G : ℝ) =
-      ∑ ω, (μ ω).toReal * ((Finset.univ.filter fun γ : G => f (act γ ω) = b).card : ℝ) := by
-  have hstep (γ : G) : ((μ.map f) b).toReal =
-      ∑ ω, (μ ω).toReal * (if f (act γ ω) = b then 1 else 0) := by
-    rw [PMF.map_apply_toReal, ← Equiv.sum_comp (act γ)]
-    refine Finset.sum_congr rfl fun ω _ => ?_
-    by_cases h : f (act γ ω) = b
-    · simp [h, hf γ ω h]
-    · simp [h, Ne.symm h]
-  rw [mul_comm, ← nsmul_eq_mul, ← Finset.card_univ, ← Finset.sum_const,
-    Finset.sum_congr rfl fun γ _ => hstep γ, Finset.sum_comm]
-  refine Finset.sum_congr rfl fun ω _ => ?_
-  rw [← Finset.mul_sum, Finset.card_filter]; push_cast; rfl
-
-/-- Orbit-averaging fiber bound: if a finite family of bijections `act : G → Ω ≃ Ω` preserves
-`μ`-masses on the `obs = o` fiber and, for every `ω ∈ μ.support`, at least `M` times as many
-`γ : G` satisfy `obs (act γ ω) = o` as satisfy `(obs (act γ ω), tgt (act γ ω)) = (o, t)`, then
-`Pr[obs = o, tgt = t] ≤ Pr[obs = o] / M`. -/
-theorem toReal_map_pair_le_div_of_orbit_bound {Ω Obs Tgt G : Type*} [Finite Ω] [Fintype G]
-    [Nonempty G] [DecidableEq Obs] [DecidableEq Tgt]
-    (μ : PMF Ω) (obs : Ω → Obs) (tgt : Ω → Tgt) (o : Obs) (t : Tgt)
-    (act : G → Ω ≃ Ω) {M : ℝ} (hM : 0 < M)
-    (hμ : ∀ γ ω, obs (act γ ω) = o → (μ (act γ ω)).toReal = (μ ω).toReal)
-    (horbit : ∀ ω ∈ μ.support,
-      ((Finset.univ.filter fun γ : G => obs (act γ ω) = o ∧ tgt (act γ ω) = t).card : ℝ) * M ≤
-        ((Finset.univ.filter fun γ : G => obs (act γ ω) = o).card : ℝ)) :
-    ((μ.map fun ω => (obs ω, tgt ω)) (o, t)).toReal ≤ ((μ.map obs) o).toReal / M := by
-  let _ := Fintype.ofFinite Ω
-  rw [le_div_iff₀ hM]
-  refine le_of_mul_le_mul_right ?_ (Nat.cast_pos.mpr Fintype.card_pos : (0 : ℝ) < Fintype.card G)
-  rw [mul_right_comm,
-    toReal_map_mul_card_of_equiv_on μ act (fun ω => (obs ω, tgt ω)) (o, t)
-      fun γ ω h => hμ γ ω (Prod.mk.inj h).1,
-    toReal_map_mul_card_of_equiv_on μ act obs o hμ, Finset.sum_mul]
-  refine Finset.sum_le_sum fun ω _ => ?_
-  by_cases hω : ω ∈ μ.support
-  · simp only [Prod.mk.injEq, mul_assoc]
-    exact mul_le_mul_of_nonneg_left (horbit ω hω) ENNReal.toReal_nonneg
-  · simp [(_root_.PMF.apply_eq_zero_iff μ ω).mpr hω]
 
 open Classical in
 /-- Eq. (1) of [LiLiangYuZhou2023] (Section 4.1, p. 14 / PDF p. 15): given Bob's observation
@@ -446,7 +398,7 @@ private theorem sum_logb_choose_le_conditionalEntropy_outerTarget (withQueries :
     simp only [Fintype.card_fun, Fintype.card_perm, Fintype.card_fin] at hpart
     rw [← Nat.prod_choose_partition_mul_pow_factorial F m, mul_comm M_nat] at hpart
     exact Nat.eq_of_mul_eq_mul_left (pow_pos (Nat.factorial_pos m) F) hpart
-  refine toReal_map_pair_le_div_of_orbit_bound μ obs tgt o P act hM_pos
+  refine PMF.toReal_map_pair_le_div_of_orbit_bound μ obs tgt o P act hM_pos
     (fun _ _ _ => by dsimp only [μ]; rw [PMF.uniformOfFintype_apply, PMF.uniformOfFintype_apply])
     fun s _ => ?_
   by_cases hbase : (obs s).1 = o.1 ∧ (obs s).2.1 = o.2.1 ∧ (obs s).2.2.1 = o.2.2.1 ∧
