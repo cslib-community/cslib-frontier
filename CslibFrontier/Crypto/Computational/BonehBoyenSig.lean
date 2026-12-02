@@ -7,17 +7,16 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import Cslib.Init
-public import CslibFrontier.Crypto.Game.Experiment
+public import CslibFrontier.Init
+public import CslibFrontier.Languages.Probabilistic.Basic
 public import Mathlib.FieldTheory.Finite.Basic
 public import Mathlib.LinearAlgebra.BilinearMap
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # Boneh–Boyen Short Signatures Without Random Oracles
 
-This module formalizes the algebraic and probabilistic core of the Boneh–Boyen short signature
+This module formalizes the algebraic and exact-`PMF` core of the Boneh–Boyen short signature
 schemes without random oracles (Boneh and Boyen, EUROCRYPT 2004 / J. Cryptology 2008) over
 additive prime-order `ZMod q`-modules `G₁`, `G₂`, `GT` equipped with a `ZMod q`-bilinear pairing
 `pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT` and generators `g₁ : G₁`, `g₂ : G₂`.
@@ -25,33 +24,33 @@ additive prime-order `ZMod q`-modules `G₁`, `G₂`, `GT` equipped with a `ZMod
 ## Scope
 
 This module formalizes:
-1. The **weak (deterministic) Boneh–Boyen signature** (`weakSign`, `weakSignVal`, `weakVerify`,
-   `weakVerifyBool`): completeness, unique-signature / `1`-SDH witness extraction
-   (`smul_eq_generator_of_weakVerify`, `eq_weakSignVal_of_weakVerify`), scalar uniqueness in
-   `⟨g₁⟩`, and impossibility at the forbidden message `m = -x`.
+1. The **weak (deterministic) Boneh–Boyen signature** (`weakSign`, `weakSignVal`, `weakVerify`):
+   completeness, unique-signature / `1`-SDH witness extraction
+   (`smul_eq_generator_of_weakVerify`, `eq_weakSignVal_of_weakVerify`), and impossibility at the
+   forbidden message `m = -x` (`not_weakVerify_of_add_eq_zero`).
 2. The **full (randomized) Boneh–Boyen signature** (`FullSig`, `fullSign`, `fullSignVal`,
-   `fullVerify`, `fullVerifyBool`): completeness, uniqueness of `s.sig` given `s.salt`,
-   impossibility at `x + m + y * r = 0`, exact `PMF` uniformity over the `(q - 1)` valid salts
-   (`card_validSalt`, `eval_fullSignProb_apply_mem`, `eval_resign_fullSignProb`), and an
-   algebraic exponent-collision / SDH-equation dichotomy (`recoverY_of_sig_eq` for `y`-recovery
-   on colliding signatures vs `sdh_or_keyRecovery_of_forgery` for a fresh SDH equation witness).
+   `fullVerify`): completeness, salt-conditioned uniqueness of `s.sig`, impossibility at
+   `x + m + y * r = 0`, exact `PMF` uniformity over the `(q - 1)` valid salts (`card_validSalt`,
+   `mem_support_fullSignProb_iff`, `eval_fullSignProb_apply_mem`,
+   `fullVerify_of_mem_support_fullSignProb`), and an algebraic exponent-collision / SDH-equation
+   dichotomy (`recoverY_of_sig_eq` for `y`-recovery on colliding signatures vs
+   `sdh_or_keyRecovery_of_forgery` for a fresh SDH equation witness).
 
-Follows the algebraic presentation of Boneh and Boyen (EUROCRYPT 2004 / J. Cryptology 2008). The
-computational `q`-SDH assumption, full BB04 simulator / polynomial-quotient reduction, and
-word-level polynomial-time security reductions are out of scope.
+The computational `q`-SDH assumption, full Boneh–Boyen simulator / polynomial-quotient
+reduction, and word-level polynomial-time security reductions are out of scope. No primary-source
+section or theorem locators were checked against a copy of Boneh and Boyen (EUROCRYPT 2004 /
+J. Cryptology 2008).
 
 ## Main definitions
 
 * `Cslib.Crypto.BonehBoyenSig.weakSignVal`, `Cslib.Crypto.BonehBoyenSig.weakSign`,
-  `Cslib.Crypto.BonehBoyenSig.weakVerify`, `Cslib.Crypto.BonehBoyenSig.weakVerifyBool`:
-  weak (deterministic) Boneh–Boyen signing and pairing verification.
-* `Cslib.Crypto.BonehBoyenSig.FullSig`, `Cslib.Crypto.BonehBoyenSig.fullSignVal`,
-  `Cslib.Crypto.BonehBoyenSig.fullSign`, `Cslib.Crypto.BonehBoyenSig.fullVerify`,
-  `Cslib.Crypto.BonehBoyenSig.fullVerifyBool`: full (salted) Boneh–Boyen signatures and pairing
+  `Cslib.Crypto.BonehBoyenSig.weakVerify`: weak (deterministic) Boneh–Boyen signing and pairing
   verification.
-* `Cslib.Crypto.BonehBoyenSig.ValidSalt`, `Cslib.Crypto.BonehBoyenSig.fullSignProb`,
-  `Cslib.Crypto.BonehBoyenSig.resign`: valid salts `{r : ZMod q // x + m + y * r ≠ 0}` and
-  uniform-salt probabilistic signing.
+* `Cslib.Crypto.BonehBoyenSig.FullSig`, `Cslib.Crypto.BonehBoyenSig.fullSignVal`,
+  `Cslib.Crypto.BonehBoyenSig.fullSign`, `Cslib.Crypto.BonehBoyenSig.fullVerify`: full (salted)
+  Boneh–Boyen signatures and pairing verification.
+* `Cslib.Crypto.BonehBoyenSig.ValidSalt`, `Cslib.Crypto.BonehBoyenSig.fullSignProb`: valid salts
+  `{r : ZMod q // x + m + y * r ≠ 0}` and uniform-salt probabilistic signing.
 * `Cslib.Crypto.BonehBoyenSig.recoverY`: secret scalar `y` recovery from two colliding full
   signatures.
 
@@ -70,12 +69,21 @@ word-level polynomial-time security reductions are out of scope.
   `Cslib.Crypto.BonehBoyenSig.not_fullVerify_of_linear_eq_zero`: full Boneh–Boyen completeness,
   salt-conditioned uniqueness, SDH witness equation, and forbidden-salt failure.
 * `Cslib.Crypto.BonehBoyenSig.card_validSalt`,
+  `Cslib.Crypto.BonehBoyenSig.nonempty_validSalt`,
+  `Cslib.Crypto.BonehBoyenSig.mem_support_fullSignProb_iff`,
   `Cslib.Crypto.BonehBoyenSig.eval_fullSignProb_apply_mem`,
-  `Cslib.Crypto.BonehBoyenSig.eval_resign_fullSignProb`: exact `(q - 1)`-uniformity of
-  probabilistic signing and invariance under resampling.
+  `Cslib.Crypto.BonehBoyenSig.fullVerify_of_mem_support_fullSignProb`: exact `(q - 1)`-uniformity
+  and support soundness of `fullSignProb`.
 * `Cslib.Crypto.BonehBoyenSig.recoverY_of_sig_eq`,
   `Cslib.Crypto.BonehBoyenSig.sdh_or_keyRecovery_of_forgery`: algebraic `y`-recovery from
   colliding signatures and exponent-collision / SDH-equation dichotomy.
+
+## References
+
+* Dan Boneh and Xavier Boyen, *Short Signatures Without Random Oracles*, Advances in Cryptology —
+  EUROCRYPT 2004, Lecture Notes in Computer Science 3027, pp. 56–73, Springer, 2004; expanded
+  version *Short Signatures Without Random Oracles and the SDH Assumption in Bilinear Groups*,
+  Journal of Cryptology 21(2), pp. 149–177, 2008.
 -/
 
 public section
@@ -106,16 +114,10 @@ otherwise. -/
     (m : ZMod q) (σ : G₁) : Prop :=
   pair σ (u + m • g₂) = pair g₁ g₂
 
-/-- Boolean weak Boneh–Boyen verification for decidable equality on `GT`. -/
-@[expose] def weakVerifyBool [DecidableEq GT] (pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT) (g₁ : G₁)
-    (g₂ u : G₂) (m : ZMod q) (σ : G₁) : Bool :=
-  decide (pair σ (u + m • g₂) = pair g₁ g₂)
-
-/-- Boolean weak verification agrees with `weakVerify`. -/
-theorem weakVerifyBool_eq_true [DecidableEq GT] (pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT)
+instance instDecidableWeakVerify [DecidableEq GT] (pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT)
     (g₁ : G₁) (g₂ u : G₂) (m : ZMod q) (σ : G₁) :
-    weakVerifyBool pair g₁ g₂ u m σ = true ↔ weakVerify pair g₁ g₂ u m σ :=
-  decide_eq_true_iff
+    Decidable (weakVerify pair g₁ g₂ u m σ) :=
+  inferInstanceAs (Decidable (pair σ (u + m • g₂) = pair g₁ g₂))
 
 /-- Exact weak Boneh–Boyen completeness when `x + m ≠ 0`. -/
 theorem weakVerify_weakSignVal [Fact q.Prime] (pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT)
@@ -161,22 +163,6 @@ theorem eq_weakSignVal_of_weakVerify [Fact q.Prime] (pair : G₁ →ₗ[ZMod q] 
     _ = (x + m)⁻¹ • ((x + m) • σ) := mul_smul _ _ _
     _ = weakSignVal g₁ x m := by rw [hsdh, weakSignVal]
 
-/-- **Scalar uniqueness in `⟨g₁⟩`** (without requiring full left non-degeneracy, using only
-`pair g₁ g₂ ≠ 0`): if `s • g₁` verifies at `(x • g₂, m)`, then `s = (x + m)⁻¹`. -/
-theorem scalar_eq_inv_of_weakVerify [Fact q.Prime] (pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT)
-    (g₁ : G₁) (g₂ : G₂) (hz : pair g₁ g₂ ≠ 0) {x m s : ZMod q}
-    (hver : weakVerify pair g₁ g₂ (x • g₂) m (s • g₁)) :
-    s = (x + m)⁻¹ := by
-  rw [weakVerify, ← add_smul, map_smul (pair _), map_smul, LinearMap.smul_apply, smul_smul] at hver
-  have hdiff : ((x + m) * s - 1) • pair g₁ g₂ = 0 := by
-    rw [sub_smul, one_smul, hver, sub_self]
-  rcases smul_eq_zero.mp hdiff with hcoef | hpair
-  · have hmul : s * (x + m) = 1 := by
-      rw [mul_comm]
-      exact sub_eq_zero.mp hcoef
-    exact eq_inv_of_mul_eq_one_left hmul
-  · exact absurd hpair hz
-
 /-- **Forbidden-message impossibility**: when `x + m = 0` and `pair g₁ g₂ ≠ 0`, no element
 `σ : G₁` can pass weak Boneh–Boyen verification. -/
 theorem not_weakVerify_of_add_eq_zero (pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT)
@@ -216,27 +202,25 @@ variable {q : ℕ} {G₁ G₂ GT : Type*}
     (m : ZMod q) (s : FullSig G₁ q) : Prop :=
   pair s.sig (u + m • g₂ + s.salt • v) = pair g₁ g₂
 
-/-- Boolean full Boneh–Boyen verification for decidable equality on `GT`. -/
-@[expose] def fullVerifyBool [DecidableEq GT] (pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT) (g₁ : G₁)
-    (g₂ u v : G₂) (m : ZMod q) (s : FullSig G₁ q) : Bool :=
-  decide (pair s.sig (u + m • g₂ + s.salt • v) = pair g₁ g₂)
-
-/-- Boolean full verification agrees with `fullVerify`. -/
-theorem fullVerifyBool_eq_true [DecidableEq GT] (pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT)
+instance instDecidableFullVerify [DecidableEq GT] (pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT)
     (g₁ : G₁) (g₂ u v : G₂) (m : ZMod q) (s : FullSig G₁ q) :
-    fullVerifyBool pair g₁ g₂ u v m s = true ↔ fullVerify pair g₁ g₂ u v m s :=
-  decide_eq_true_iff
+    Decidable (fullVerify pair g₁ g₂ u v m s) :=
+  inferInstanceAs (Decidable (pair s.sig (u + m • g₂ + s.salt • v) = pair g₁ g₂))
 
-private theorem full_pk_comb {x y m r : ZMod q} (g₂ : G₂) :
-    x • g₂ + m • g₂ + r • (y • g₂) = (x + m + y * r) • g₂ := by
-  rw [smul_smul, mul_comm r y, ← add_smul, ← add_smul]
+private theorem fullVerify_iff_weakVerify (pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT)
+    (g₁ : G₁) (g₂ : G₂) (x y m : ZMod q) (s : FullSig G₁ q) :
+    fullVerify pair g₁ g₂ (x • g₂) (y • g₂) m s ↔
+      weakVerify pair g₁ g₂ (x • g₂) (m + y * s.salt) s.sig := by
+  rw [fullVerify, weakVerify, smul_smul, mul_comm s.salt y, add_assoc (x • g₂), ← add_smul]
 
 /-- Exact full Boneh–Boyen completeness when `x + m + y * r ≠ 0`. -/
 theorem fullVerify_fullSignVal [Fact q.Prime] (pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT)
     (g₁ : G₁) (g₂ : G₂) {x y m r : ZMod q} (hne : x + m + y * r ≠ 0) :
-    fullVerify pair g₁ g₂ (x • g₂) (y • g₂) m (fullSignVal g₁ x y m r) := by
-  rw [fullVerify, fullSignVal, full_pk_comb, map_smul (pair _), map_smul, LinearMap.smul_apply,
-    smul_smul, mul_inv_cancel₀ hne, one_smul]
+    fullVerify pair g₁ g₂ (x • g₂) (y • g₂) m (fullSignVal g₁ x y m r) :=
+  (fullVerify_iff_weakVerify pair g₁ g₂ x y m _).mpr
+    (by
+      simpa only [fullSignVal, weakSignVal, add_assoc] using
+        weakVerify_weakSignVal pair g₁ g₂ (by rwa [← add_assoc]))
 
 /-- Checked full Boneh–Boyen signing completeness. -/
 theorem fullVerify_of_fullSign_eq_some [Fact q.Prime] (pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT)
@@ -257,10 +241,9 @@ theorem smul_eq_generator_of_fullVerify (pair : G₁ →ₗ[ZMod q] G₂ →ₗ[
     (g₁ : G₁) (g₂ : G₂) (hnondeg : ∀ a : G₁, pair a g₂ = 0 → a = 0)
     {x y m : ZMod q} {s : FullSig G₁ q} (hver : fullVerify pair g₁ g₂ (x • g₂) (y • g₂) m s) :
     (x + m + y * s.salt) • s.sig = g₁ := by
-  rw [fullVerify, full_pk_comb, map_smul (pair _)] at hver
-  have hzero : pair ((x + m + y * s.salt) • s.sig - g₁) g₂ = 0 := by
-    rw [map_sub, LinearMap.sub_apply, map_smul, LinearMap.smul_apply, hver, sub_self]
-  exact sub_eq_zero.mp (hnondeg _ hzero)
+  rw [add_assoc]
+  exact smul_eq_generator_of_weakVerify pair g₁ g₂ hnondeg
+    ((fullVerify_iff_weakVerify pair g₁ g₂ x y m s).mp hver)
 
 /-- **Salt-conditioned uniqueness**: under left non-degeneracy, any verifying signature `s` with
 `x + m + y * s.salt ≠ 0` equals `fullSignVal g₁ x y m s.salt`. -/
@@ -269,16 +252,11 @@ theorem eq_fullSignVal_of_fullVerify [Fact q.Prime] (pair : G₁ →ₗ[ZMod q] 
     {x y m : ZMod q} {s : FullSig G₁ q} (hne : x + m + y * s.salt ≠ 0)
     (hver : fullVerify pair g₁ g₂ (x • g₂) (y • g₂) m s) :
     s = fullSignVal g₁ x y m s.salt := by
-  have hsdh := smul_eq_generator_of_fullVerify pair g₁ g₂ hnondeg hver
-  have hsig : s.sig = (x + m + y * s.salt)⁻¹ • g₁ := by
-    calc
-      s.sig = (1 : ZMod q) • s.sig := (one_smul _ _).symm
-      _ = ((x + m + y * s.salt)⁻¹ * (x + m + y * s.salt)) • s.sig := by rw [inv_mul_cancel₀ hne]
-      _ = (x + m + y * s.salt)⁻¹ • ((x + m + y * s.salt) • s.sig) := mul_smul _ _ _
-      _ = (x + m + y * s.salt)⁻¹ • g₁ := by rw [hsdh]
+  have hsig := eq_weakSignVal_of_weakVerify pair g₁ g₂ hnondeg (by rwa [← add_assoc])
+    ((fullVerify_iff_weakVerify pair g₁ g₂ x y m s).mp hver)
   cases s with
   | mk sig salt =>
-    simp only [fullSignVal] at hsig ⊢
+    simp only [fullSignVal, weakSignVal, add_assoc] at hsig ⊢
     congr 1
 
 /-- **Forbidden-salt impossibility**: if `x + m + y * s.salt = 0` and `pair g₁ g₂ ≠ 0`, `s` fails
@@ -286,20 +264,11 @@ verification. -/
 theorem not_fullVerify_of_linear_eq_zero (pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT)
     (g₁ : G₁) (g₂ : G₂) (hz : pair g₁ g₂ ≠ 0) {x y m : ZMod q} {s : FullSig G₁ q}
     (hzero : x + m + y * s.salt = 0) :
-    ¬ fullVerify pair g₁ g₂ (x • g₂) (y • g₂) m s := by
-  intro hver
-  rw [fullVerify, full_pk_comb, hzero, zero_smul, map_zero] at hver
-  exact hz hver.symm
+    ¬ fullVerify pair g₁ g₂ (x • g₂) (y • g₂) m s :=
+  fun hver => not_weakVerify_of_add_eq_zero pair g₁ g₂ hz (by rwa [← add_assoc]) s.sig
+    ((fullVerify_iff_weakVerify pair g₁ g₂ x y m s).mp hver)
 
-/-- Non-zero exponent invariant holds automatically for any verifying signature whenever
-`pair g₁ g₂ ≠ 0`. -/
-theorem linear_ne_zero_of_fullVerify (pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT)
-    (g₁ : G₁) (g₂ : G₂) (hz : pair g₁ g₂ ≠ 0) {x y m : ZMod q} {s : FullSig G₁ q}
-    (hver : fullVerify pair g₁ g₂ (x • g₂) (y • g₂) m s) :
-    x + m + y * s.salt ≠ 0 :=
-  fun hzero => not_fullVerify_of_linear_eq_zero pair g₁ g₂ hz hzero hver
-
-/-! ### Exact `PMF` salt uniformity and resampling invariance -/
+/-! ### Exact `PMF` salt uniformity -/
 
 /-- Valid salts `{r : ZMod q // x + m + y * r ≠ 0}` for full Boneh–Boyen signing. -/
 abbrev ValidSalt (x y m : ZMod q) : Type :=
@@ -346,19 +315,12 @@ theorem nonempty_validSalt [Fact q.Prime] {x y m : ZMod q} (hy : y ≠ 0) :
   let r ← @ProbComp.uniform (ValidSalt x y m) _ (nonempty_validSalt hy)
   return fullSignVal g₁ x y m r.val
 
-/-- Secret-key fresh re-signing of a message via `fullSignProb` (not public-key
-rerandomization; ignores the previous signature argument). -/
-@[expose] noncomputable def resign [Fact q.Prime] {G₁ : Type} [AddCommGroup G₁]
-    [Module (ZMod q) G₁] (g₁ : G₁) (x y m : ZMod q) (hy : y ≠ 0) (_ : FullSig G₁ q) :
-    ProbComp (FullSig G₁ q) :=
-  fullSignProb g₁ x y m hy
-
 /-- A signature `s` lies in `(ProbComp.eval (fullSignProb g₁ x y m hy)).support` iff `s` is
 produced from a valid salt `s.salt`. -/
 theorem mem_support_fullSignProb_iff [Fact q.Prime] {G₁ : Type} [AddCommGroup G₁]
     [Module (ZMod q) G₁] (g₁ : G₁) {x y m : ZMod q} (hy : y ≠ 0) (s : FullSig G₁ q) :
     s ∈ (ProbComp.eval (fullSignProb g₁ x y m hy)).support ↔
-      ∃ _ : x + m + y * s.salt ≠ 0, s = fullSignVal g₁ x y m s.salt := by
+      x + m + y * s.salt ≠ 0 ∧ s = fullSignVal g₁ x y m s.salt := by
   have : Nonempty (ValidSalt x y m) := nonempty_validSalt hy
   simp only [fullSignProb, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
     PMF.mem_support_bind_iff, PMF.mem_support_uniformOfFintype, true_and,
@@ -396,19 +358,6 @@ theorem fullVerify_of_mem_support_fullSignProb [Fact q.Prime] {G₁ : Type} [Add
   rw [hsig]
   exact fullVerify_fullSignVal pair g₁ g₂ hsalt
 
-/-- Exact distribution invariance under resampling via `resign`. -/
-theorem eval_resign_fullSignProb [Fact q.Prime] {G₁ : Type} [AddCommGroup G₁]
-    [Module (ZMod q) G₁] (g₁ : G₁) {x y m : ZMod q} (hy : y ≠ 0) :
-    ProbComp.eval (do
-        let s ← fullSignProb g₁ x y m hy
-        resign g₁ x y m hy s) =
-      ProbComp.eval (fullSignProb g₁ x y m hy) := by
-  rw [ProbComp.eval_bind]
-  have hstep : ∀ s ∈ (ProbComp.eval (fullSignProb g₁ x y m hy)).support,
-      ProbComp.eval (resign g₁ x y m hy s) = ProbComp.eval (fullSignProb g₁ x y m hy) :=
-    fun _ _ => rfl
-  exact (Cslib.Probability.PMF.bind_congr_on_support _ _ _ hstep).trans (PMF.bind_const _ _)
-
 end FullBB
 
 section Collisions
@@ -423,6 +372,21 @@ variable {q : ℕ} {G₁ G₂ GT : Type*}
 @[expose] def recoverY (m₁ r₁ m₂ r₂ : ZMod q) : ZMod q :=
   -(m₁ - m₂) * (r₁ - r₂)⁻¹
 
+private theorem recoverY_eq_of_linear_eq {q : ℕ} [Fact q.Prime] {y m₁ r₁ m₂ r₂ : ZMod q}
+    (heq : m₁ + y * r₁ = m₂ + y * r₂) (hr : r₁ ≠ r₂) :
+    recoverY m₁ r₁ m₂ r₂ = y := by
+  have hyr : y * (r₁ - r₂) = -(m₁ - m₂) := by
+    have hlin : (m₁ - m₂) + y * (r₁ - r₂) = 0 := by
+      calc
+        (m₁ - m₂) + y * (r₁ - r₂) = (m₁ + y * r₁) - (m₂ + y * r₂) := by ring
+        _ = 0 := sub_eq_zero.mpr heq
+    exact eq_neg_of_add_eq_zero_right hlin
+  have hdiff_ne : r₁ - r₂ ≠ 0 := sub_ne_zero.mpr hr
+  calc
+    recoverY m₁ r₁ m₂ r₂ = -(m₁ - m₂) * (r₁ - r₂)⁻¹ := rfl
+    _ = y * (r₁ - r₂) * (r₁ - r₂)⁻¹ := by rw [hyr]
+    _ = y := mul_inv_cancel_right₀ hdiff_ne y
+
 /-- **Type-I collision key recovery**: if two full signatures `s₁` (on `m₁`) and `s₂` (on `m₂`)
 share the same group element `s₁.sig = s₂.sig` with distinct salts `s₁.salt ≠ s₂.salt`, then
 `recoverY m₁ s₁.salt m₂ s₂.salt = y` whenever `pair g₁ g₂ ≠ 0`. -/
@@ -433,90 +397,48 @@ theorem recoverY_of_sig_eq [Fact q.Prime] (pair : G₁ →ₗ[ZMod q] G₂ →�
     (hv₂ : fullVerify pair g₁ g₂ (x • g₂) (y • g₂) m₂ s₂)
     (hsig : s₁.sig = s₂.sig) (hsalt : s₁.salt ≠ s₂.salt) :
     recoverY m₁ s₁.salt m₂ s₂.salt = y := by
-  rw [fullVerify, full_pk_comb, map_smul (pair _)] at hv₁ hv₂
+  rw [fullVerify, smul_smul, mul_comm _ y, ← add_smul, ← add_smul, map_smul (pair _)] at hv₁ hv₂
   rw [← hsig] at hv₂
-  have hsub : ((m₁ - m₂) + y * (s₁.salt - s₂.salt)) • pair s₁.sig g₂ = 0 := by
-    have hcoeff : (m₁ - m₂) + y * (s₁.salt - s₂.salt) =
-        (x + m₁ + y * s₁.salt) - (x + m₂ + y * s₂.salt) := by ring
-    rw [hcoeff, sub_smul, hv₁, hv₂, sub_self]
+  have hsub : ((x + m₁ + y * s₁.salt) - (x + m₂ + y * s₂.salt)) • pair s₁.sig g₂ = 0 := by
+    rw [sub_smul, hv₁, hv₂, sub_self]
   have hpair_ne : pair s₁.sig g₂ ≠ 0 := by
     intro hp0
     rw [hp0, smul_zero] at hv₁
     exact hz hv₁.symm
-  have hlin : (m₁ - m₂) + y * (s₁.salt - s₂.salt) = 0 :=
-    (smul_eq_zero.mp hsub).resolve_right hpair_ne
-  have hyr : y * (s₁.salt - s₂.salt) = -(m₁ - m₂) := eq_neg_of_add_eq_zero_right hlin
-  have hdiff_ne : s₁.salt - s₂.salt ≠ 0 := sub_ne_zero.mpr hsalt
-  calc
-    recoverY m₁ s₁.salt m₂ s₂.salt = -(m₁ - m₂) * (s₁.salt - s₂.salt)⁻¹ := rfl
-    _ = y * (s₁.salt - s₂.salt) * (s₁.salt - s₂.salt)⁻¹ := by rw [hyr]
-    _ = y := mul_inv_cancel_right₀ hdiff_ne y
-
-/-- Any collision `s₁.sig = s₂.sig` between valid signatures on distinct messages `m₁ ≠ m₂` forces
-distinct salts `s₁.salt ≠ s₂.salt` and therefore recovers `y`. -/
-theorem recoverY_of_sig_eq_distinct_msg [Fact q.Prime]
-    (pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT) (g₁ : G₁) (g₂ : G₂) (hz : pair g₁ g₂ ≠ 0)
-    {x y m₁ m₂ : ZMod q} {s₁ s₂ : FullSig G₁ q}
-    (hv₁ : fullVerify pair g₁ g₂ (x • g₂) (y • g₂) m₁ s₁)
-    (hv₂ : fullVerify pair g₁ g₂ (x • g₂) (y • g₂) m₂ s₂)
-    (hsig : s₁.sig = s₂.sig) (hm : m₁ ≠ m₂) :
-    s₁.salt ≠ s₂.salt ∧ recoverY m₁ s₁.salt m₂ s₂.salt = y := by
-  have hsalt : s₁.salt ≠ s₂.salt := by
-    intro heq
-    rw [fullVerify, full_pk_comb, map_smul (pair _)] at hv₁ hv₂
-    rw [← hsig, ← heq] at hv₂
-    have hdiff : (m₁ - m₂) • pair s₁.sig g₂ = 0 := by
-      have hc : m₁ - m₂ = (x + m₁ + y * s₁.salt) - (x + m₂ + y * s₁.salt) := by ring
-      rw [hc, sub_smul, hv₁, hv₂, sub_self]
-    have hpair_ne : pair s₁.sig g₂ ≠ 0 := by
-      intro hp0
-      rw [hp0, smul_zero] at hv₁
-      exact hz hv₁.symm
-    exact hm (sub_eq_zero.mp ((smul_eq_zero.mp hdiff).resolve_right hpair_ne))
-  exact ⟨hsalt, recoverY_of_sig_eq pair g₁ g₂ hz hv₁ hv₂ hsig hsalt⟩
+  have heq : m₁ + y * s₁.salt = m₂ + y * s₂.salt := by
+    have hdiff := sub_eq_zero.mp ((smul_eq_zero.mp hsub).resolve_right hpair_ne)
+    exact add_left_cancel (by simpa only [add_assoc] using hdiff)
+  exact recoverY_eq_of_linear_eq heq hsalt
 
 /-- **Algebraic exponent-collision / SDH-equation dichotomy**: given any finite set `Q` of
-`(m_i, s_i)` pairs and a valid signature `s*` on `m*` not colliding in `(m, r)` with `Q`:
-either some `p ∈ Q` collides in exponent `m* + y * s*.salt = p.fst + y * p.snd.salt`,
-recovering `y = recoverY m* s*.salt p.fst p.snd.salt`, or `c* = m* + y * s*.salt` lies outside
-`Q.image (fun p => p.fst + y * p.snd.salt)` and satisfies `(x + c*) • s*.sig = g₁` with
+`(m_i, r_i)` message-salt pairs and a valid signature `s*` on `m*` with `(m*, s*.salt) ∉ Q`:
+either some `p ∈ Q` collides in exponent `m* + y * s*.salt = p.fst + y * p.snd`,
+recovering `y = recoverY m* s*.salt p.fst p.snd`, or `c* = m* + y * s*.salt` lies outside
+`Q.image (fun p => p.fst + y * p.snd)` and satisfies `(x + c*) • s*.sig = g₁` with
 `s*.sig = (x + c*)⁻¹ • g₁`. -/
 theorem sdh_or_keyRecovery_of_forgery [Fact q.Prime]
     (pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT) (g₁ : G₁) (g₂ : G₂)
     (hz : pair g₁ g₂ ≠ 0) (hnondeg : ∀ a : G₁, pair a g₂ = 0 → a = 0)
-    {x y : ZMod q} {Q : Finset (ZMod q × FullSig G₁ q)}
+    {x y : ZMod q} {Q : Finset (ZMod q × ZMod q)}
     {mStar : ZMod q} {sStar : FullSig G₁ q}
     (hforged : fullVerify pair g₁ g₂ (x • g₂) (y • g₂) mStar sStar)
-    (hfresh : ∀ p ∈ Q, (mStar, sStar.salt) ≠ (p.fst, p.snd.salt)) :
-    (∃ p ∈ Q, sStar.salt ≠ p.snd.salt ∧ recoverY mStar sStar.salt p.fst p.snd.salt = y) ∨
+    (hfresh : (mStar, sStar.salt) ∉ Q) :
+    (∃ p ∈ Q, sStar.salt ≠ p.snd ∧ recoverY mStar sStar.salt p.fst p.snd = y) ∨
       (x + (mStar + y * sStar.salt) ≠ 0 ∧
-        (mStar + y * sStar.salt) ∉ Q.image (fun p => p.fst + y * p.snd.salt) ∧
+        (mStar + y * sStar.salt) ∉ Q.image (fun p => p.fst + y * p.snd) ∧
         (x + (mStar + y * sStar.salt)) • sStar.sig = g₁ ∧
         sStar.sig = (x + (mStar + y * sStar.salt))⁻¹ • g₁) := by
-  by_cases hcoll : ∃ p ∈ Q, mStar + y * sStar.salt = p.fst + y * p.snd.salt
+  by_cases hcoll : ∃ p ∈ Q, mStar + y * sStar.salt = p.fst + y * p.snd
   · left
     rcases hcoll with ⟨p, hpQ, heq_exp⟩
-    have hp_ne := hfresh p hpQ
-    have hsalt : sStar.salt ≠ p.snd.salt := by
+    have hsalt : sStar.salt ≠ p.snd := by
       intro hrs
       rw [hrs] at heq_exp
-      have hm_eq : mStar = p.fst := add_right_cancel heq_exp
-      exact hp_ne (Prod.ext hm_eq hrs)
-    have hlin : (mStar - p.fst) + y * (sStar.salt - p.snd.salt) = 0 := by
-      calc
-        (mStar - p.fst) + y * (sStar.salt - p.snd.salt) =
-            (mStar + y * sStar.salt) - (p.fst + y * p.snd.salt) := by ring
-        _ = 0 := sub_eq_zero.mpr heq_exp
-    have hyr : y * (sStar.salt - p.snd.salt) = -(mStar - p.fst) := eq_neg_of_add_eq_zero_right hlin
-    have hdiff_ne : sStar.salt - p.snd.salt ≠ 0 := sub_ne_zero.mpr hsalt
-    refine ⟨p, hpQ, hsalt, ?_⟩
-    calc
-      recoverY mStar sStar.salt p.fst p.snd.salt = -(mStar - p.fst) * (sStar.salt - p.snd.salt)⁻¹ :=
-        rfl
-      _ = y * (sStar.salt - p.snd.salt) * (sStar.salt - p.snd.salt)⁻¹ := by rw [hyr]
-      _ = y := mul_inv_cancel_right₀ hdiff_ne y
+      exact hfresh (by simpa only [add_right_cancel heq_exp, hrs] using hpQ)
+    exact ⟨p, hpQ, hsalt, recoverY_eq_of_linear_eq heq_exp hsalt⟩
   · right
-    have hne := linear_ne_zero_of_fullVerify pair g₁ g₂ hz hforged
+    have hne : x + mStar + y * sStar.salt ≠ 0 := fun hzero =>
+      not_fullVerify_of_linear_eq_zero pair g₁ g₂ hz hzero hforged
     have hsdh := smul_eq_generator_of_fullVerify pair g₁ g₂ hnondeg hforged
     have huniq := eq_fullSignVal_of_fullVerify pair g₁ g₂ hnondeg hne hforged
     refine ⟨?_, ?_, ?_, ?_⟩
