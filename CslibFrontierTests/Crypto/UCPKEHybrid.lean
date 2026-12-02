@@ -22,7 +22,6 @@ This regression suite imports `UCPKE.Hybrid` via ordinary imports and exercises:
    non-vacuous admission of `probeEnv` at `C = ∅` via real/ideal endpoint `Computational.ReplyCap`s
    (`PKEReplyFit`, without unfolding `hybridMachine`), and checks first-write-wins ciphertext
    collision on `hybridMachine idPKE 2`.
-   `(1 : ℕ).bits ≠ (2 : ℕ).bits` with identical `dummy` and `validPair = true` (plus rejection of
 -/
 
 namespace CslibFrontierTests.Crypto.UCPKEHybrid
