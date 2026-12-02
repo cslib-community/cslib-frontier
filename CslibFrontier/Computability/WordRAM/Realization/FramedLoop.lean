@@ -373,26 +373,25 @@ a definition, as a `set t := …` naming the state after a call, copies a large 
 that names it, while `omega` reads `t.frontier` and the copy alike as an unknown. -/
 private def regionLets (types : Array Expr) : MetaM FVarIdSet := do
   let env ← getEnv
-  let lets := (← getLCtx).foldl (init := #[]) fun acc d =>
-    if d.isImplementationDetail || !d.isLet then acc else acc.push d
+  let lets ← ((← getLCtx).foldl (init := #[]) fun acc d =>
+    if d.isImplementationDetail || !d.isLet then acc else acc.push d).mapM fun d =>
+    return (d, ← instantiateMVars d.value)
   let mut out : FVarIdSet := {}
-  for d in lets do
-    let value ← instantiateMVars d.value
+  for (d, value) in lets do
     let unfold ← do
       let .const name _ := (← whnfR (← instantiateMVars d.type)).getAppFn | pure true
       if !isStructure env name || isClass env name || name == ``Set || name == ``Fin then
         pure true
       else if ← isConstructorApp (← whnfCore value) then pure true
       else
-        let others ← lets.filterMapM fun d' =>
-          if d'.fvarId == d.fvarId then pure none else some <$> instantiateMVars d'.value
-        pure ((types ++ others).any value.occurs)
+        pure (types.any value.occurs ||
+          lets.any fun (d', v') => d'.fvarId != d.fvarId && value.occurs v')
     if unfold then out := out.insert d.fvarId
   return out
 
 /-- Rewrite the goal and the propositional hypotheses with the simp set `region_simps` (interval
-membership and the region definitions of a development) and the default simprocs, unfolding the
-local definitions that `regionLets` selects. It never fails. -/
+membership and the region definitions of a development), unfolding the local definitions that
+`regionLets` selects, with no default simprocs. It never fails. -/
 elab (name := regionSimp) "region_simp" : tactic => liftMetaTactic fun g => g.withContext do
   let hyps ← g.getNondepPropHyps
   let types ← (#[← g.getType] ++ (← hyps.mapM (·.getType))).mapM instantiateMVars
@@ -404,7 +403,7 @@ elab (name := regionSimp) "region_simp" : tactic => liftMetaTactic fun g => g.wi
     (simpTheorems := #[thms, ← ext.getTheorems])
     (congrTheorems := ← getSimpCongrTheorems)
   let ctx := ctx.setZetaDeltaSet lets {}
-  match ← simpGoal g ctx #[← Simp.getSimprocs] (fvarIdsToSimp := hyps) with
+  match ← simpGoal g ctx #[] (fvarIdsToSimp := hyps) with
   | (none, _) => return []
   | (some (_, g), _) => return [g]
 

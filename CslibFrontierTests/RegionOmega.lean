@@ -60,10 +60,15 @@ example (dst len i : ℕ) (hi : i < len) : True := by
 example (s : State) (a n : ℕ) (f : State → State) (hf : s.frontier ≤ (f s).frontier)
     (ha : a + n ≤ s.frontier) : True := by
   set t := f s with ht
-  have : a < t.frontier + 1 := by region_omega
+  have : a ∉ ({t.frontier + 1} : Set ℕ) := by
+    region_prune
+    region_simp
+    guard_target =ₛ ¬a = t.frontier + 1
+    guard_hyp hf :ₛ s.frontier ≤ t.frontier
+    omega
   trivial
 
-/-! A memory state named by `set` whose value is a structure instance is unfolded. -/
+/-! A memory state named by `let` whose value is a structure instance is unfolded. -/
 
 example (s : State) (a : ℕ) (ha : a < s.frontier) : True := by
   let t : State := { s with frontier := s.frontier + 4 }
@@ -76,5 +81,10 @@ example (s : State) (a : ℕ) (f : State → State) (ha : a < (f s).frontier) : 
   let t := f s
   have : a < t.frontier := by region_omega
   trivial
+
+/-! Power-of-two bounds in hypotheses stay intact for `fits` (no `Nat.reducePow` simproc). -/
+
+example (w a : ℕ) (hw : 64 ≤ w) (ha : a < 2 ^ 64) : Fits w a := by
+  region_omega
 
 end CslibFrontierTests.RegionOmega
