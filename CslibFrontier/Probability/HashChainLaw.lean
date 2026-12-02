@@ -84,17 +84,8 @@ theorem sum_prod_repQ [∀ a, Nonempty (A a)] (a : ℕ) :
   rw [← Fintype.prod_sum (fun (j : Fin a) ω => repQ R j ω)]
   simp [sum_repQ]
 
-omit [Fintype Ω] [DecidableEq Ω] in
-theorem snoc_eq_iff {n : ℕ} {p : Fin n → Ω} {y : Ω} {H : Fin (n + 1) → Ω} :
-    (Fin.snoc p y : Fin (n + 1) → Ω) = H ↔ p = Fin.init H ∧ y = H (Fin.last n) := by
-  constructor
-  · rintro rfl
-    simp [Fin.init_snoc]
-  · rintro ⟨rfl, rfl⟩
-    exact Fin.snoc_init_self H
-
 /-- The fibers of the step map `(h, x) ↦ (h ++ R x, σ x)`. -/
-theorem sum_fiber_step (a : ℕ) (H : Fin (a + 1) → Ω) (z : A (a + 1))
+private theorem sum_fiber_step (a : ℕ) (H : Fin (a + 1) → Ω) (z : A (a + 1))
     (F : (Fin a → Ω) × A a → ℝ) :
     ∑ y ∈ univ.filter (fun y : (Fin a → Ω) × A a =>
       ((Fin.snoc y.1 (R a y.2) : Fin (a + 1) → Ω), σ a y.2) = (H, z)), F y =
@@ -103,8 +94,9 @@ theorem sum_fiber_step (a : ℕ) (H : Fin (a + 1) → Ω) (z : A (a + 1))
       ((Fin.snoc y.1 (R a y.2) : Fin (a + 1) → Ω), σ a y.2) = (H, z)) =
       (univ.filter fun x => R a x = H (Fin.last a) ∧ σ a x = z).image fun x => (Fin.init H, x) := by
     ext ⟨h, x⟩
-    simp only [mem_filter, mem_univ, true_and, Prod.mk.injEq, snoc_eq_iff, mem_image,
-      Prod.mk.injEq]
+    simp only [mem_filter, mem_univ, true_and, Prod.mk.injEq, mem_image]
+    nth_rw 1 [← Fin.snoc_init_self H]
+    rw [Fin.snoc_inj]
     constructor
     · rintro ⟨⟨rfl, h2⟩, h3⟩
       exact ⟨x, ⟨h2, h3⟩, rfl, rfl⟩
@@ -123,7 +115,9 @@ theorem lawP_succ (a : ℕ) (H : Fin (a + 1) → Ω) (z : A (a + 1)) :
   rw [← Nat.cast_sum, ← card_biUnion]
   · congr 2
     ext x₀
-    simp only [mem_filter, mem_univ, true_and, mem_biUnion, hist_succ, snoc_eq_iff]
+    simp only [mem_filter, mem_univ, true_and, mem_biUnion, hist_succ]
+    nth_rw 1 [← Fin.snoc_init_self H]
+    rw [Fin.snoc_inj]
     constructor
     · rintro ⟨⟨h1, h2⟩, h3⟩
       exact ⟨chain σ x₀ a, ⟨h2, h3⟩, h1, rfl⟩

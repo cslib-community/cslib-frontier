@@ -63,22 +63,13 @@ theorem sum_abs_joint_sub_prod_le [Nonempty A] [Nonempty B] (R : A → Ω) (σ :
   set f : Ω → B → ℝ := fun ω z => ((univ.filter fun x => R x = ω ∧ σ x = z).card : ℝ)
   have hfsum (ω : Ω) : ∑ z, f ω z = c ω := by
     simp only [f, c]
-    rw [← Nat.cast_sum, ← card_biUnion]
-    · congr 2
-      ext x
-      simp
-    · intro z _ z' _ hzz'
-      refine disjoint_filter.2 fun x _ h h' => hzz' ?_
-      rw [← h.2, ← h'.2]
+    rw [← Nat.cast_sum]
+    congr 1
+    simpa only [filter_filter] using (card_eq_sum_card_fiberwise
+      (s := univ.filter fun x => R x = ω) (fun x _ => mem_univ (σ x))).symm
   have hcsum : ∑ ω, c ω = a := by
     simp only [c, a]
-    rw [← Nat.cast_sum, ← card_biUnion, ← card_univ]
-    · congr 2
-      ext x
-      simp
-    · intro ω _ ω' _ hωω'
-      refine disjoint_filter.2 fun x _ h h' => hωω' ?_
-      rw [← h, ← h']
+    rw [← Nat.cast_sum, ← card_eq_sum_card_fiberwise (fun x _ => mem_univ (R x)), card_univ]
   have hterm (ω : Ω) (z : B) : |f ω z / a - c ω / a * (1 / nb)| = |f ω z - c ω / nb| / a := by
     rw [show f ω z / a - c ω / a * (1 / nb) = (f ω z - c ω / nb) / a by field_simp, abs_div,
       abs_of_pos ha]
@@ -122,13 +113,17 @@ theorem sum_abs_joint_sub_prod_le [Nonempty A] [Nonempty B] (R : A → Ω) (σ :
     rw [← mul_sum, ← sum_div]
     congr 2
     simp only [c]
-    rw [← Nat.cast_sum, ← card_biUnion]
-    · congr 2
-      ext x
-      simp
-    · intro ω _ ω' _ hωω'
-      refine disjoint_filter.2 fun x _ h h' => hωω' ?_
-      rw [← h, ← h']
+    rw [← Nat.cast_sum]
+    congr 1
+    let U := univ.filter fun ω => ω ∉ T
+    have hm : (↑(univ.filter fun x => R x ∉ T) : Set A).MapsTo R U :=
+      fun _ hx => mem_filter.mpr ⟨mem_univ _, (mem_filter.mp hx).2⟩
+    rw [card_eq_sum_card_fiberwise hm]
+    refine sum_congr rfl fun ω hω => ?_
+    congr 1
+    ext x
+    simp only [mem_filter, mem_univ, true_and]
+    exact ⟨fun h => ⟨h ▸ (mem_filter.mp hω).2, h⟩, And.right⟩
   linarith
 
 /-- **Deterministic maps do not increase `L¹` distances.** -/
