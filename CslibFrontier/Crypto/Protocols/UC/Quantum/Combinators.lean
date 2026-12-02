@@ -342,19 +342,6 @@ private theorem stateT_run_map {ι σ α β : Type} {spec : ι → Type} (f : α
     (f <$> x).run s = (fun p => (f p.1, p.2)) <$> x.run s :=
   StateT.run_map f x s
 
-/-- `Machine.liftRightProgram` is the substitution sending each call to the right summand. -/
-theorem liftRightProgram_eq_simulate {β : Type} (L : ιL → Type) (p : ProbOracleComp R β) :
-    Machine.liftRightProgram L p =
-      ProbOracleComp.simulate (fun q => ProbOracleComp.query (spec := L ⊕ₒ R) (.inr q)) p := by
-  induction p using ProbOracleComp.induction with
-  | pure a => rfl
-  | sample_bind n cont ih =>
-    simp only [Machine.liftRightProgram_bind, Machine.liftRightProgram_sample,
-      ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample, ih]
-  | query_bind q cont ih =>
-    simp only [Machine.liftRightProgram_bind, Machine.liftRightProgram_query,
-      ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, ih]
-
 namespace QMachine
 
 /-- `QMachine.liftRight` of a classical machine is the classical `Machine.liftRight`. -/
@@ -369,7 +356,8 @@ theorem liftRight_ofMachine (LL L : ιL → Type) [∀ p, IsEmpty (LL p)] [∀ r
   · exact (bind_query_eq_liftC _ _ _).trans rfl
   · refine (ProbOracleComp.simulate_simulate _ _ _).trans (Eq.trans ?_
       ((ProbOracleComp.simulate_simulate _ _ _).symm.trans
-        (congrArg (ProbOracleComp.simulate _) (liftRightProgram_eq_simulate L _).symm)))
+        (congrArg (ProbOracleComp.simulate _)
+          (Machine.liftRightProgram_eq_simulate L _).symm)))
     exact congrArg (fun h => ProbOracleComp.simulate h _) (funext fun i =>
       (ProbOracleComp.simulate_query (liftImports LL L) _).trans
         (ProbOracleComp.simulate_query

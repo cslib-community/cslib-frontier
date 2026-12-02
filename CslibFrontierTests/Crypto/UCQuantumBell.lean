@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test)
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Security
+public import CslibFrontierTests.Crypto.UCQuantumCommon
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Circuit
 
 /-!
@@ -18,7 +19,7 @@ The environment has two wires, starting in `|00⟩`. It prepares the Bell pair
 second wire. The adversary, a quantum machine with no register of its own, measures the lent wire
 and reports the bit; the environment then measures its first wire. The protocol is a classical
 one-party protocol (`Protocol.toQ`). `bell_law` gives the law of the environment's output in
-`qexec`: the two bits are equal, and each is uniform.
+`qExec`: the two bits are equal, and each is uniform.
 -/
 
 @[expose] public section
@@ -26,6 +27,7 @@ one-party protocol (`Protocol.toQ`). `bell_law` gives the law of the environment
 namespace CslibFrontierTests.Crypto.UCQuantumBell
 
 open Cslib Cslib.Quantum Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.Quantum
+open CslibFrontierTests.Crypto.UCQuantumCommon
 
 /-! ### Helpers -/
 
@@ -42,20 +44,7 @@ private theorem map_fst_bindOnSupport_pure {α β γ : Type} (p : PMF α) (g : �
   rw [PMF.bindOnSupport_eq_bind (f := fun a => PMF.pure (g a))]
   exact PMF.bind_pure_comp g p
 
-/-! ### The protocol, the adversary and the environment -/
-
-/-- One party that answers every input, and a network port that answers every query. -/
-abbrev echo : Protocol 1 Unit Unit Unit Unit := fun _ _ =>
-  { State := Unit
-    init := pure ()
-    handle
-      | .inl _ => fun s => pure (some (), s)
-      | .inr _ => fun s => pure ((), s) }
-
-/-- `echo` as a quantum protocol: no register, and its ports lend nothing. -/
-abbrev echoQ : QProtocol 1 Unit Unit Unit Unit (fun _ => Empty) (fun _ _ => Empty)
-    (fun _ _ => Empty) :=
-  Protocol.toQ echo
+/-! ### The adversary and the environment -/
 
 /-- The adversary's ports in an activation that is lent one wire: the device of its (empty)
 register and the lent wire, and the protocol's routed network port. -/
@@ -120,11 +109,11 @@ noncomputable abbrev bellEnv (f : Bool → Bool → Bool) :
 /-- The joint register: the environment's wires, the adversary's and the protocol's. -/
 abbrev Sys := Fin 2 ⊕ (Empty ⊕ Empty)
 
-/-- The closed system, placed below the environment: `qexecMachine` hosted on its wires. -/
-abbrev BellSys (κ : ℕ) := (qexecMachine echoQ reader κ ∅).host (Fin 2)
+/-- The closed system, placed below the environment: `qExecMachine` hosted on its wires. -/
+abbrev BellSys (κ : ℕ) := (qExecMachine echoQ reader κ ∅).host (Fin 2)
 
 /-- The only state of the closed system. -/
-def sysState (κ : ℕ) : (qexecMachine echoQ reader κ ∅).State := ((), ())
+def sysState (κ : ℕ) : (qExecMachine echoQ reader κ ∅).State := ((), ())
 
 /-- The device of the joint register, the only import of the closed system. -/
 abbrev SysPorts := QPorts Sys (fun _ : Empty => Empty) OracleSpec.empty
@@ -135,7 +124,7 @@ theorem step_adv (κ : ℕ) (s : (BellSys κ).State) :
     ((BellSys κ).handle (.inr ⟨.inr (), second⟩)).run s =
       (fun b => (b 0, s)) <$> ProbOracleComp.query (spec := SysPorts)
         (.inl ⟨1, Function.Embedding.inr.trans (outerWires (OP := Empty) second), .measure⟩) := by
-  erw [qexecMachine_host_adv]
+  erw [qExecMachine_host_adv]
   rfl
 
 /-- The environment's program against the closed system is a device program on the joint
@@ -158,21 +147,6 @@ theorem run_bell (κ : ℕ) (f : Bool → Bool → Bool) :
 
 /-- `1/√2`. -/
 noncomputable abbrev c : ℂ := ((Real.sqrt 2)⁻¹ : ℝ)
-
-/-- A placed classical reversible gate sends a basis vector to the basis vector `y` that agrees
-with the permuted bits on the gate's wires and with the old ones elsewhere. -/
-theorem perm_ket {N k : ℕ} (w : Fin k ↪ Fin N) (σ : Equiv.Perm (Fin k → Bool))
-    (x y : Fin N → Bool) (hy : ∀ i, y (w i) = σ (x ∘ w) i)
-    (hoff : ∀ j, (¬∃ i, w i = j) → y j = x j) :
-    (place w (Gate.ofPerm σ) : Matrix _ _ ℂ).toEuclideanLin (ket x) = ket y := by
-  have hy' : (splitEquiv w).symm (σ (x ∘ w), (splitEquiv w x).2) = y := by
-    funext j
-    by_cases hj : ∃ i, w i = j
-    · obtain ⟨i, rfl⟩ := hj
-      rw [splitEquiv_symm_apply_wire, hy]
-    · rw [splitEquiv_symm_apply_of_not _ _ _ _ hj, hoff j hj, splitEquiv_apply_snd]
-  rw [← hy', ← PlacedGate.eval_ofPerm_ket σ w x]
-  rfl
 
 /-- A Hadamard on a wire in state `0` of a basis vector gives the equal superposition of that
 vector and the one with the wire set. -/
@@ -230,7 +204,7 @@ noncomputable def bellVec : EuclideanSpace ℂ ((Fin N → Bool) × Unit) :=
 theorem cnot_zero :
     (place cnotWires Gate.cnot : Matrix (Fin N → Bool) (Fin N → Bool) ℂ).toEuclideanLin
         (ket fun _ => false) = ket fun _ => false := by
-  apply perm_ket
+  apply place_ofPerm_ket
   · intro i
     fin_cases i <;> rfl
   · intro j hj
@@ -239,7 +213,7 @@ theorem cnot_zero :
 theorem cnot_one :
     (place cnotWires Gate.cnot : Matrix (Fin N → Bool) (Fin N → Bool) ℂ).toEuclideanLin
         (ket (Function.update (fun _ => false) (hadWires 0) true)) = ket fun _ => true := by
-  apply perm_ket
+  apply place_ofPerm_ket
   · intro i
     fin_cases i <;> rfl
   · intro j hj
@@ -351,9 +325,9 @@ theorem bell_readouts (f : Bool → Bool → Bool) :
 wire to the adversary; the adversary's readout and the environment's later readout of its first
 wire are equal and uniform. -/
 theorem bell_law (κ : ℕ) (z : List Bool) (f : Bool → Bool → Bool) :
-    qexec echoQ reader ∅ (bellEnv f) κ z =
+    qExec echoQ reader ∅ (bellEnv f) κ z =
       (Probability.PMF.uniformOfFintype Bool).map fun b => f b b := by
-  rw [qexec_of_init_pure _ _ _ _ _ _ (sysState κ) rfl, run_bell, zeroExtend_basis,
+  rw [qExec_of_init_pure _ _ _ _ _ _ (sysState κ) rfl, run_bell, zeroExtend_basis,
     zeroIndex_zeros]
   simp only [map_bind, map_pure, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
     ProbOracleComp.runWith_pure, closedHandler_unitary, closedHandler_measure, PMF.pure_bind]

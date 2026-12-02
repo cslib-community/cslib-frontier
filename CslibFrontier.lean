@@ -9634,6 +9634,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Components
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Walk.Map
 public import CslibFrontier.Computability.RAM.Squaring
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxTradeoff
+public import CslibFrontier.Crypto.Protocols.UC.Machine.SimulateGlobal
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.NodeExec
 public import CslibFrontier.Foundations.Geometry.Polygonal.LocalSplitFan
 public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.ENPLinearSize

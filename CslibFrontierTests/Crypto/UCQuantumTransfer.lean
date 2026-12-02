@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test)
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Security
+public import CslibFrontierTests.Crypto.UCQuantumCommon
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Circuit
 
 /-!
@@ -32,21 +33,9 @@ activation, it swaps them back.
 namespace CslibFrontierTests.Crypto.UCQuantumTransfer
 
 open Cslib Cslib.Quantum Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.Quantum
+open CslibFrontierTests.Crypto.UCQuantumCommon
 
-/-! ### The protocol and the adversary -/
-
-/-- One party that answers every input, and a network port that answers every query. -/
-abbrev echo : Protocol 1 Unit Unit Unit Unit := fun _ _ =>
-  { State := Unit
-    init := pure ()
-    handle
-      | .inl _ => fun s => pure (some (), s)
-      | .inr _ => fun s => pure ((), s) }
-
-/-- `echo` as a quantum protocol: no register, and its ports lend nothing. -/
-abbrev echoQ : QProtocol 1 Unit Unit Unit Unit (fun _ => Empty) (fun _ _ => Empty)
-    (fun _ _ => Empty) :=
-  Protocol.toQ echo
+/-! ### The adversary -/
 
 /-- The adversary's commands: swap the lent wire in, read its own wire, swap the lent wire out. -/
 inductive Cmd | take | peek | give
@@ -157,10 +146,10 @@ noncomputable abbrev envOf (ρ : DeviceState 1 Unit Unit) (prog : ProbOracleComp
 abbrev Sys := Fin 1 ⊕ (Fin 1 ⊕ Empty)
 
 /-- The closed system, placed below the environment. -/
-noncomputable abbrev TSys (κ : ℕ) := (qexecMachine echoQ holder κ ∅).host (Fin 1)
+noncomputable abbrev TSys (κ : ℕ) := (qExecMachine echoQ holder κ ∅).host (Fin 1)
 
 /-- The only state of the closed system. -/
-def sysState (κ : ℕ) : (qexecMachine echoQ holder κ ∅).State := ((), ())
+def sysState (κ : ℕ) : (qExecMachine echoQ holder κ ∅).State := ((), ())
 
 /-- The device of the joint register. -/
 abbrev SysPorts := QPorts Sys (fun _ : Empty => Empty) OracleSpec.empty
@@ -238,8 +227,8 @@ theorem swap_basis (b c : Bool) :
 `0`: after lending, the environment reads `0` and the adversary reads `b`; after the adversary
 gives the wire back, the environment reads `b`. -/
 theorem transfer_basis (κ : ℕ) (z : List Bool) (b : Bool) (f : Bool → Bool → Bool → Bool) :
-    qexec echoQ holder ∅ (transferEnv b f) κ z = PMF.pure (f false b b) := by
-  rw [qexec_of_init_pure _ _ _ _ _ _ (sysState κ) rfl, run_transfer, zeroExtend_basis,
+    qExec echoQ holder ∅ (transferEnv b f) κ z = PMF.pure (f false b b) := by
+  rw [qExec_of_init_pure _ _ _ _ _ _ (sysState κ) rfl, run_transfer, zeroExtend_basis,
     zeroIndex_one]
   simp only [map_bind, map_pure, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
     ProbOracleComp.runWith_pure, closedHandler_unitary, closedHandler_measure, PMF.pure_bind,
@@ -262,10 +251,10 @@ and every one-qubit unitary `U`, sending the qubit to the adversary and getting 
 activation, then applying `U` and reading the wire, has the law of applying `U` and reading the
 wire with no round trip. -/
 theorem roundTrip_preserves (κ : ℕ) (z : List Bool) (ρ : DeviceState 1 Unit Unit) (U : Gate 1) :
-    qexec echoQ holder ∅ (envOf ρ (roundTripProg U)) κ z =
-      qexec echoQ holder ∅ (envOf ρ (keepProg U)) κ z := by
-  rw [qexec_of_init_pure _ _ _ _ _ _ (sysState κ) rfl,
-    qexec_of_init_pure _ _ _ _ _ _ (sysState κ) rfl, run_roundTrip, run_keep]
+    qExec echoQ holder ∅ (envOf ρ (roundTripProg U)) κ z =
+      qExec echoQ holder ∅ (envOf ρ (keepProg U)) κ z := by
+  rw [qExec_of_init_pure _ _ _ _ _ _ (sysState κ) rfl,
+    qExec_of_init_pure _ _ _ _ _ _ (sysState κ) rfl, run_roundTrip, run_keep]
   simp only [map_bind, map_pure, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
     ProbOracleComp.runWith_pure, closedHandler_unitary, closedHandler_measure, PMF.pure_bind]
   rw [← DeviceState.evolve_mul (place (swapWires.trans Wires.equiv.toEmbedding) swapGate)

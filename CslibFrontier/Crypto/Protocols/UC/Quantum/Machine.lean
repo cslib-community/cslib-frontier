@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Device
 public import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 
 /-!
 # Quantum machines
@@ -35,6 +37,7 @@ caller and the machine is placed in a finite register (`Wires`), the machine's w
 * `QMachine.host`, `QMachine.comp`, `QMachine.ofMachine`, `QMachine.IsBounded`.
 * `liftC`: a classical call, lending no wires.
 * `Wires`, `closedHandler`, `QMachine.run`: closing the device.
+* `relabelState`: a state of the closed register with its wires moved along a bijection.
 * `compWires`, `outerWires`, `innerWires`, `QMachine.below`: the wires of an activation in a
   composition, and the inner machine as one activation of the outer machine sees it.
 
@@ -50,6 +53,10 @@ caller and the machine is placed in a finite register (`Wires`), the machine's w
   closed machine, from its initial state.
 * `QMachine.ofMachine_host_runFrom`, `QMachine.ofMachine_host_link`: a hosted classical machine
   answers classical calls as the machine does.
+* `closedHandler_relabelState`, `runWith_closedHandler_wireMap`, `relabelState_zeroExtend`: moving
+  the wires of the closed register commutes with running a program on it.
+* `QMachine.run_wires_irrel`: the placement `Wires O` of a machine's register does not change what
+  runs against it.
 -/
 
 public section
@@ -118,7 +125,7 @@ namespace QMachine
 /-- The machine placed below a caller whose wires are `WC`: an ordinary cslib `Machine`. The
 caller's device calls pass through, on the left of the joint register; a call lending `e` runs the
 activation on `resolve e`. -/
-@[expose, reducible] def host (M : QMachine O LI I LE E) (WC : Type) :
+abbrev host (M : QMachine O LI I LE E) (WC : Type) :
     Machine (QPorts (WC ⊕ O) LI I) (QPorts WC LE E) where
   State := M.State
   init := M.init
@@ -131,7 +138,7 @@ activation on `resolve e`. -/
 /-- Sequential composition, as `Machine.comp`: `A.comp P` answers a query of `A`'s exports by
 running `A`'s activation, whose calls to `J` are answered by `P`. The registers add. It is
 `Machine.comp` of the two hosted machines, with the wires put back in the local order. -/
-@[expose, reducible] def comp (A : QMachine OA LJ J LE E) (P : QMachine OP LI I LJ J) :
+abbrev comp (A : QMachine OA LJ J LE E) (P : QMachine OP LI I LJ J) :
     QMachine (OA ⊕ OP) LI I LE E where
   State := A.State × P.State
   init := do
@@ -309,7 +316,7 @@ activation's lent wires are placed by `ρ`. The activation's device calls act on
 composition hosted below a caller lending `e` has `ρ = resolve e` (`host_comp_handle_inr`); a
 composition by itself has `ρ = refl` (`comp_handle_run_below`). Classically this is `P` itself, as
 in `Machine.comp`. -/
-@[expose, reducible] def below (P : QMachine OP LI I LJ J) (OA : Type) {L V : Type}
+abbrev below (P : QMachine OP LI I LJ J) (OA : Type) {L V : Type}
     (ρ : (OA ⊕ OP) ⊕ L ↪ V) : Machine (QPorts V LI I) (QPorts (OA ⊕ L) LJ J) where
   State := P.State
   init := P.init
@@ -386,8 +393,9 @@ end QMachine
 
 /-! ### Classical machines -/
 
-/-- Lending from an empty family lends nothing: a sum of empty families is empty. -/
-instance isEmpty_sumElim {β γ : Type} {f : β → Type} {g : γ → Type} [∀ b, IsEmpty (f b)]
+/-- Lending from an empty family lends nothing: a sum of empty families is empty. It is scoped to
+this namespace, where the classical embeddings need it. -/
+scoped instance isEmpty_sumElim {β γ : Type} {f : β → Type} {g : γ → Type} [∀ b, IsEmpty (f b)]
     [∀ c, IsEmpty (g c)] (x : β ⊕ γ) : IsEmpty (Sum.elim f g x) :=
   match x with
   | .inl b => inferInstanceAs (IsEmpty (f b))
@@ -400,7 +408,7 @@ abbrev liftC {ι V : Type} {L Q : ι → Type} [∀ i, IsEmpty (L i)] (i : ι) :
 
 /-- A classical machine is a quantum machine with no register (a `QFunctionality`) whose imports
 lend nothing; it ignores the wires its callers lend. Its calls are made by `liftC`. -/
-@[expose, reducible] def QMachine.ofMachine (LI : ιI → Type) (LE : ιE → Type)
+abbrev QMachine.ofMachine (LI : ιI → Type) (LE : ιE → Type)
     [∀ i, IsEmpty (LI i)] (M : Machine I E) : QMachine Empty LI I LE E where
   State := M.State
   init := M.init
@@ -427,18 +435,6 @@ theorem simulate_wireMap_liftC {ι V V' β : Type} {L Q : ι → Type} [∀ i, I
   rw [ProbOracleComp.simulate_simulate]
   exact congrArg (fun h => ProbOracleComp.simulate h p) (funext fun i =>
     (ProbOracleComp.simulate_query _ _).trans (query_eq_liftC i _))
-
-/-- A program with no imports, run in any interface, is its private sampling. -/
-theorem simulate_closed {ι' β : Type} {spec' : ι' → Type}
-    (h : (q : Empty) → ProbOracleComp spec' (OracleSpec.empty q))
-    (p : ProbOracleComp OracleSpec.empty β) :
-    ProbOracleComp.simulate h p = ProbOracleComp.sample (Machine.closeProgram p) := by
-  induction p using ProbOracleComp.induction with
-  | pure a => rfl
-  | sample_bind n cont ih =>
-    simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
-      Machine.closeProgram_bind, Machine.closeProgram_sample, ProbOracleComp.sample_bind, ih]
-  | query_bind q cont ih => exact q.elim
 
 namespace QMachine
 
@@ -481,7 +477,8 @@ instance (k : ℕ) : Wires (Fin k) := ⟨k, Equiv.refl _⟩
 
 instance : Wires Empty := ⟨0, Equiv.equivOfIsEmpty _ _⟩
 
-instance {A B : Type} [Wires A] [Wires B] : Wires (A ⊕ B) :=
+/-- The wires of a sum: those of the left summand first. -/
+instance instWiresSum {A B : Type} [Wires A] [Wires B] : Wires (A ⊕ B) :=
   ⟨Wires.card A + Wires.card B, (Equiv.sumCongr Wires.equiv Wires.equiv).trans finSumFinEquiv⟩
 
 /-- The device of a whole register `V`, placed by `Wires`; there are no other imports left. -/
@@ -562,6 +559,284 @@ theorem run_of_init_map (M : QMachine O (fun _ : Empty => Empty) OracleSpec.empt
       (Prod.fst <$> (M.host WZ).runFrom Z (g x)) (zeroExtend ρ (Wires.card O))).map Prod.fst := by
   rw [run_eq_bind, h, ProbComp.eval_map]
   exact PMF.bind_map _ _ _
+
+end QMachine
+
+/-! ### Moving the wires of the closed register
+
+A state of a register `V` is a state of any register `V'` in bijection with it, the wire at
+position `Wires.equiv v` moved to position `Wires.equiv (f v)` (`relabelState`). Running a program
+commutes with moving the wires (`runWith_closedHandler_wireMap`), so the placement `Wires O` of a
+machine's register does not change what runs against it (`QMachine.run_wires_irrel`). The device
+semantics is used only through its public laws: a map of device states acting on the joint density
+matrix by a reindexing commutes with the unitaries and the readouts. -/
+
+section Relabel
+
+open Matrix
+open scoped Kronecker ComplexOrder
+
+/-- Supported continuations of equal laws agree when they agree pointwise. -/
+private theorem bindOnSupport_congr {α β : Type*} {p q : PMF α} (h : p = q)
+    {f : ∀ a ∈ p.support, PMF β} {g : ∀ a ∈ q.support, PMF β}
+    (hfg : ∀ a (ha : a ∈ p.support) (hb : a ∈ q.support), f a ha = g a hb) :
+    p.bindOnSupport f = q.bindOnSupport g := by
+  subst h
+  congr 1
+  funext a ha
+  exact hfg a ha ha
+
+/-- Reindexing along an equivalence preserves the trace. -/
+private theorem trace_submatrix_equiv {α β : Type*} [Fintype α] [Fintype β] (M : Matrix β β ℂ)
+    (e : α ≃ β) : (M.submatrix e e).trace = M.trace := by
+  simp only [Matrix.trace, Matrix.diag_apply, Matrix.submatrix_apply]
+  exact e.sum_comp (fun i => M i i)
+
+/-- Conjugation commutes with reindexing along an equivalence. -/
+private theorem densityConj_submatrix {α β : Type*} [Fintype α] [Fintype β] (A M : Matrix α α ℂ)
+    (e : β ≃ α) :
+    densityConj (A.submatrix e e) (M.submatrix e e) = (densityConj A M).submatrix e e := by
+  rw [densityConj_apply, densityConj_apply, conjTranspose_submatrix, submatrix_mul_equiv,
+    submatrix_mul_equiv]
+
+/-- Conjugating by a matrix with reindexed rows reindexes the result. -/
+private theorem densityConj_submatrix_left {α β γ : Type*} [Fintype β] (A : Matrix α β ℂ)
+    (M : Matrix β β ℂ) (e : γ → α) :
+    densityConj (A.submatrix e id) M = (densityConj A M).submatrix e e := by
+  rw [densityConj_apply, densityConj_apply, conjTranspose_submatrix]
+  ext i j
+  simp only [Matrix.mul_apply, Matrix.submatrix_apply, id]
+
+/-- A classical readout branch commutes with reindexing along an equivalence. -/
+private theorem classicalDensityBranch_submatrix {α β A : Type*} [Fintype α] [DecidableEq α]
+    [Fintype β] [DecidableEq β] [DecidableEq A] (f : β → A) (y : A) (e : α ≃ β)
+    (M : Matrix β β ℂ) :
+    (classicalDensityBranch f y M).submatrix e e =
+      classicalDensityBranch (f ∘ e) y (M.submatrix e e) := by
+  ext i j
+  simp only [submatrix_apply, classicalDensityBranch_apply, Function.comp_apply]
+
+variable {σ : Type}
+
+/-- A map of device states acting on densities by `Φ` commutes with a unitary, if `Φ` intertwines
+the two conjugations. -/
+private theorem evolve_map_of_density {m m' : ℕ} {R R' : Type} [Fintype R] [DecidableEq R]
+    [Fintype R'] [DecidableEq R']
+    (V : unitaryGroup (Fin m → Bool) ℂ) (V' : unitaryGroup (Fin m' → Bool) ℂ)
+    (Φ : Matrix ((Fin m → Bool) × R) ((Fin m → Bool) × R) ℂ →
+      Matrix ((Fin m' → Bool) × R') ((Fin m' → Bool) × R') ℂ)
+    (hconj : ∀ M, Φ (densityConj ((V : Matrix _ _ ℂ) ⊗ₖ (1 : Matrix R R ℂ)) M) =
+      densityConj ((V' : Matrix _ _ ℂ) ⊗ₖ (1 : Matrix R' R' ℂ)) (Φ M))
+    (T : DeviceState m R σ → DeviceState m' R' σ) (hT : ∀ s, (T s).density = Φ s.density)
+    (hTs : ∀ s, (T s).serviceState = s.serviceState) (s : DeviceState m R σ) :
+    T (s.evolve V) = (T s).evolve V' := by
+  apply DeviceState.ext
+  · rw [hT, DeviceState.evolve_density, DeviceState.evolve_density, hconj, hT]
+  · simp only [hTs, DeviceState.evolve_serviceState]
+
+/-- A map of device states acting on densities by a trace-preserving, real-homogeneous `Φ` that
+carries each readout branch of `read` to the branch of `read'` commutes with the readout. -/
+private theorem measure_map_of_density {m m' : ℕ} {R R' O : Type} [Fintype R] [DecidableEq R]
+    [Fintype R'] [DecidableEq R'] [DecidableEq O]
+    (read : (Fin m → Bool) → O) (read' : (Fin m' → Bool) → O)
+    (Φ : Matrix ((Fin m → Bool) × R) ((Fin m → Bool) × R) ℂ →
+      Matrix ((Fin m' → Bool) × R') ((Fin m' → Bool) × R') ℂ)
+    (hsmul : ∀ (c : ℝ) M, Φ (c • M) = c • Φ M)
+    (htrace : ∀ M, (Φ M).trace = M.trace)
+    (hbranch : ∀ y M, Φ (classicalDensityBranch (read ∘ Prod.fst) y M) =
+      classicalDensityBranch (read' ∘ Prod.fst) y (Φ M))
+    (T : DeviceState m R σ → DeviceState m' R' σ) (hT : ∀ s, (T s).density = Φ s.density)
+    (hTs : ∀ s, (T s).serviceState = s.serviceState) (s : DeviceState m R σ) :
+    (s.measure read).map (fun p => (p.1, T p.2)) = (T s).measure read' := by
+  have hl := DeviceState.measure_bind read s (fun y t => PMF.pure (y, T t))
+  have hr := DeviceState.measure_bind read' (T s) (fun y t => PMF.pure (y, t))
+  have hr' : ((T s).measure read').bind (fun p => PMF.pure (p.1, p.2)) = (T s).measure read' :=
+    PMF.bind_pure _
+  refine (hl.trans ?_).trans (hr.symm.trans hr')
+  refine bindOnSupport_congr ?_ ?_
+  · ext y
+    rw [map_measureDensity_basis_apply, map_measureDensity_basis_apply, hT s, ← hbranch, htrace]
+  · intro y _ _
+    refine congrArg (fun t => PMF.pure (y, t)) (DeviceState.ext ?_ ?_)
+    · simp only [hT]
+      rw [← hbranch, normalizeDensity_apply, normalizeDensity_apply, hsmul, htrace]
+    · simp only [hTs]
+
+/-- The positions of `V` among those of `V'`, along `f : V ≃ V'`. -/
+private def posEquiv {V V' : Type} [Wires V] [Wires V'] (f : V ≃ V') :
+    Fin (Wires.card V) ≃ Fin (Wires.card V') :=
+  (Wires.equiv (W := V)).symm.trans (f.trans Wires.equiv)
+
+private theorem posEquiv_apply {V V' : Type} [Wires V] [Wires V'] (f : V ≃ V') (v : V) :
+    posEquiv f (Wires.equiv v) = Wires.equiv (f v) := by
+  simp [posEquiv]
+
+/-- Read a joint basis index of `c` wires off one of `c'` wires, along positions `p`. -/
+private def bitsEquiv {c c' : ℕ} (p : Fin c ≃ Fin c') (Ref : Type) :
+    (Fin c' → Bool) × Ref ≃ (Fin c → Bool) × Ref :=
+  Equiv.prodCongr (Equiv.arrowCongr p.symm (Equiv.refl Bool)) (Equiv.refl Ref)
+
+private theorem bitsEquiv_apply {c c' : ℕ} (p : Fin c ≃ Fin c') {Ref : Type}
+    (y : Fin c' → Bool) (r : Ref) : bitsEquiv p Ref (y, r) = (y ∘ p, r) :=
+  rfl
+
+/-- A state of the register `V` as a state of the register `V'`, along `f : V ≃ V'`: the wire at
+position `Wires.equiv v` moves to position `Wires.equiv (f v)`. The reference and the service state
+are unchanged. -/
+noncomputable def relabelState {V V' : Type} [Wires V] [Wires V'] (f : V ≃ V') {Ref : Type}
+    [Fintype Ref] (s : DeviceState (Wires.card V) Ref σ) : DeviceState (Wires.card V') Ref σ where
+  density := s.density.submatrix (bitsEquiv (posEquiv f) Ref) (bitsEquiv (posEquiv f) Ref)
+  isDensityMatrix :=
+    ⟨s.isDensityMatrix.posSemidef.submatrix _,
+      ((bitsEquiv (posEquiv f) Ref).sum_comp (fun p => s.density p p)).trans
+        s.isDensityMatrix.trace_eq_one⟩
+  serviceState := s.serviceState
+
+private theorem relabelState_density {V V' : Type} [Wires V] [Wires V'] (f : V ≃ V') {Ref : Type}
+    [Fintype Ref] (s : DeviceState (Wires.card V) Ref σ) :
+    (relabelState f s).density =
+      s.density.submatrix (bitsEquiv (posEquiv f) Ref) (bitsEquiv (posEquiv f) Ref) :=
+  rfl
+
+/-- Placing a gate along positions moved by `p` is placing it before the move. -/
+private theorem place_trans_equiv {k c c' : ℕ} (w : Fin k ↪ Fin c) (p : Fin c ≃ Fin c')
+    (U : Gate k) (y y' : Fin c' → Bool) :
+    (place (w.trans p.toEmbedding) U : Matrix _ _ ℂ) y y' =
+      (place w U : Matrix _ _ ℂ) (y ∘ p) (y' ∘ p) := by
+  rw [place_apply, place_apply]
+  refine if_congr ⟨fun h j hj => h (p j) fun ⟨i, hi⟩ => hj ⟨i, p.injective (by rw [← hi]; rfl)⟩,
+    fun h j hj => ?_⟩ rfl rfl
+  obtain ⟨j, rfl⟩ := p.surjective j
+  exact h j fun ⟨i, hi⟩ => hj ⟨i, by rw [← hi]; rfl⟩
+
+private theorem place_kronecker_relabel {k c c' : ℕ} {R : Type} [DecidableEq R]
+    (w : Fin k ↪ Fin c) (p : Fin c ≃ Fin c') (U : Gate k) :
+    (place (w.trans p.toEmbedding) U : Matrix _ _ ℂ) ⊗ₖ (1 : Matrix R R ℂ) =
+      ((place w U : Matrix _ _ ℂ) ⊗ₖ (1 : Matrix R R ℂ)).submatrix (bitsEquiv p R)
+        (bitsEquiv p R) := by
+  ext ⟨y, r⟩ ⟨y', r'⟩
+  rw [submatrix_apply, kroneckerMap_apply, kroneckerMap_apply, place_trans_equiv]
+  rfl
+
+variable {V V' : Type} [Wires V] [Wires V'] {Ref : Type} [Fintype Ref] [DecidableEq Ref]
+
+/-- **Moving the wires, call by call**: an operation of the closed device on `V`, followed by
+moving the wires along `f`, is the renamed operation on the moved state. -/
+theorem closedHandler_relabelState (f : V ≃ V') (op : QOp V)
+    (s : DeviceState (Wires.card V) Ref Unit) :
+    (closedHandler V (.inl op) s).map (fun x => (x.1, relabelState f x.2)) =
+      closedHandler V' (.inl (op.map f.toEmbedding)) (relabelState f s) := by
+  obtain ⟨k, w, a⟩ := op
+  have hw : (w.trans f.toEmbedding).trans (Wires.equiv (W := V')).toEmbedding =
+      (w.trans (Wires.equiv (W := V)).toEmbedding).trans (posEquiv f).toEmbedding := by
+    ext i
+    simp [posEquiv]
+  cases a with
+  | unitary U =>
+    change PMF.map _ (PMF.pure ((), s.evolve (place (w.trans Wires.equiv.toEmbedding) U))) =
+      PMF.pure ((), (relabelState f s).evolve
+        (place ((w.trans f.toEmbedding).trans Wires.equiv.toEmbedding) U))
+    rw [PMF.pure_map, hw]
+    refine congrArg (fun t => PMF.pure ((), t)) ?_
+    exact evolve_map_of_density _ _
+      (fun M => M.submatrix (bitsEquiv (posEquiv f) Ref) (bitsEquiv (posEquiv f) Ref))
+      (fun M => by rw [place_kronecker_relabel, densityConj_submatrix]) (relabelState f)
+      (fun _ => rfl) (fun _ => rfl) s
+  | measure =>
+    change PMF.map _ (s.measure (fun x => x ∘ (w.trans Wires.equiv.toEmbedding))) =
+      (relabelState f s).measure (fun x => x ∘ ((w.trans f.toEmbedding).trans
+        Wires.equiv.toEmbedding))
+    rw [hw]
+    exact measure_map_of_density (O := Fin k → Bool) _ _
+      (fun M => M.submatrix (bitsEquiv (posEquiv f) Ref) (bitsEquiv (posEquiv f) Ref))
+      (fun _ _ => rfl) (fun M => trace_submatrix_equiv M _)
+      (fun y M => by rw [classicalDensityBranch_submatrix]; rfl) (relabelState f)
+      (fun _ => rfl) (fun _ => rfl) s
+
+/-- **Moving the wires of the closed register**: running a program on the register `V` and then
+moving the wires along `f : V ≃ V'` is running the renamed program on the moved state. -/
+theorem runWith_closedHandler_wireMap {α : Type} (f : V ≃ V')
+    (p : ProbOracleComp (QPorts V (fun _ : Empty => Empty) OracleSpec.empty) α)
+    (s : DeviceState (Wires.card V) Ref Unit) :
+    (ProbOracleComp.runWith (closedHandler V) p s).map (fun x => (x.1, relabelState f x.2)) =
+      ProbOracleComp.runWith (closedHandler V')
+        (ProbOracleComp.simulate (wireMap f.toEmbedding) p) (relabelState f s) := by
+  rw [ProbOracleComp.runWith_simulate]
+  refine ProbOracleComp.runWith_map_state (closedHandler V)
+    (fun q => ProbOracleComp.runWith (closedHandler V') (wireMap f.toEmbedding q))
+    (relabelState f) (fun q t => ?_) p s
+  rcases q with op | ⟨g, _⟩
+  · exact (closedHandler_relabelState f op t).trans (ProbOracleComp.runWith_query _ _ _).symm
+  · exact g.elim
+
+/-- Renaming along the identity changes nothing. -/
+theorem simulate_wireMap_refl {ι W β : Type} {L Q : ι → Type}
+    (p : ProbOracleComp (QPorts W L Q) β) :
+    ProbOracleComp.simulate (wireMap (L := L) (Q := Q) (Equiv.refl W).toEmbedding) p = p := by
+  conv_rhs => rw [← ProbOracleComp.simulate_query_self p]
+  congr 1
+  funext q
+  rcases q with op | ⟨i, e⟩ <;> rfl
+
+/-- **Moving fresh wires**: moving the wires of `WZ ⊕ O` along a bijection that fixes `WZ` keeps
+`ρ` on `WZ` and the fresh wires in `|0⟩`. -/
+theorem relabelState_zeroExtend {WZ O O' : Type} [Wires WZ] [Wires O] [Wires O']
+    (F : WZ ⊕ O ≃ WZ ⊕ O') (hF : ∀ w, F (.inl w) = .inl w)
+    (ρ : DeviceState (Wires.card WZ) Ref Unit) :
+    relabelState F (zeroExtend ρ (Wires.card O)) = zeroExtend ρ (Wires.card O') := by
+  have hpos : ∀ x : Fin (Wires.card WZ) → Bool,
+      zeroIndex (Wires.card O') x ∘ posEquiv F = zeroIndex (Wires.card O) x := by
+    intro x
+    funext j
+    obtain ⟨v, rfl⟩ := (Wires.equiv (W := WZ ⊕ O)).surjective j
+    rw [Function.comp_apply, posEquiv_apply]
+    rcases v with w | o
+    · rw [hF]
+      change Fin.append x (fun _ => false) (Fin.castAdd _ (Wires.equiv w)) =
+        Fin.append x (fun _ => false) (Fin.castAdd _ (Wires.equiv w))
+      rw [Fin.append_left, Fin.append_left]
+    · cases h : F (.inr o) with
+      | inl w => exact absurd (F.injective (h.trans (hF w).symm)) Sum.inr_ne_inl
+      | inr o' =>
+        change Fin.append x (fun _ => false) (Fin.natAdd _ (Wires.equiv o')) =
+          Fin.append x (fun _ => false) (Fin.natAdd _ (Wires.equiv o))
+        rw [Fin.append_right, Fin.append_right]
+  have hE : embedMatrix (Prod.map (zeroIndex (Wires.card O')) (id : Ref → Ref)) =
+      (embedMatrix (Prod.map (zeroIndex (Wires.card O)) (id : Ref → Ref))).submatrix
+        (bitsEquiv (posEquiv F) Ref) id := by
+    ext ⟨y, r⟩ ⟨x, r'⟩
+    have hb : (zeroIndex (Wires.card O) x, r') =
+        bitsEquiv (posEquiv F) Ref (zeroIndex (Wires.card O') x, r') := by
+      rw [bitsEquiv_apply, hpos]
+    simp only [embedMatrix, Matrix.submatrix_apply, id, Prod.map_apply]
+    simp only [hb, Equiv.apply_eq_iff_eq]
+  apply DeviceState.ext
+  · rw [relabelState_density]
+    change (densityConj (embedMatrix (Prod.map (zeroIndex (Wires.card O)) (id : Ref → Ref)))
+        ρ.density).submatrix _ _ =
+      densityConj (embedMatrix (Prod.map (zeroIndex (Wires.card O')) (id : Ref → Ref))) ρ.density
+    rw [hE, densityConj_submatrix_left]
+  · rfl
+
+end Relabel
+
+namespace QMachine
+
+/-- **The placement of a machine's register does not matter**: running a program against a closed
+machine has the same law whichever `Wires O` places the machine's register. -/
+theorem run_wires_irrel {WZ : Type} [Wires WZ] (w₁ w₂ : Wires O)
+    (M : QMachine O (fun _ : Empty => Empty) OracleSpec.empty LE E)
+    (Z : ProbOracleComp (QPorts WZ LE E) α) {Ref : Type} [Fintype Ref] [DecidableEq Ref]
+    (ρ : DeviceState (Wires.card WZ) Ref Unit) :
+    (letI := w₁; M.run Z ρ) = (letI := w₂; M.run Z ρ) := by
+  have h := @runWith_closedHandler_wireMap (WZ ⊕ O) (WZ ⊕ O) (@instWiresSum WZ O _ w₂)
+    (@instWiresSum WZ O _ w₁) Ref _ _ α (Equiv.refl _) ((M.host WZ).link Z)
+    (@zeroExtend _ Ref _ _ ρ (@Wires.card O w₂))
+  rw [simulate_wireMap_refl,
+    @relabelState_zeroExtend Ref _ _ WZ O O _ w₂ w₁ (Equiv.refl _) (fun _ => rfl) ρ] at h
+  dsimp only [QMachine.run]
+  rw [← h, PMF.map_comp]
+  rfl
 
 end QMachine
 

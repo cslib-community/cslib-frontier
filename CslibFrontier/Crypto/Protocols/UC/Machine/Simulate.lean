@@ -18,7 +18,7 @@ Two machines, possibly with different imports and exports, intertwine up to a st
 substitution `τ` of the second machine's imports when each activation of the first, run from
 `φ s`, is the activation of the second, run from `s`, with its calls replaced by `τ`. This
 generalizes `Machine.runFrom_map_state`, which keeps the imports. The lemmas here lift such an
-intertwining from activations to runs, links and compositions.
+intertwining from activations to runs and links.
 
 ## Main results
 
@@ -27,13 +27,10 @@ intertwining from activations to runs, links and compositions.
   `Cslib.Crypto.Protocols.UC.Machine.runFrom_simulate_left`,
   `Cslib.Crypto.Protocols.UC.Machine.runFrom_simulate_self`: from activations to runs.
 * `Cslib.Crypto.Protocols.UC.Machine.link_simulate`: from activations to links.
-* `Cslib.Crypto.Protocols.UC.Machine.comp_runFrom_simulate`,
-  `Cslib.Crypto.Protocols.UC.Machine.comp_handle_simulate`: intertwining compositions.
-* `Cslib.Crypto.Protocols.UC.Machine.comp_init_map`,
-  `Cslib.Crypto.Protocols.UC.Machine.comp_init_pure`: initial states of compositions.
-* `Cslib.Crypto.Protocols.UC.Machine.link_of_init_map`,
-  `Cslib.Crypto.Protocols.UC.Machine.link_of_init_pure`: linking against a machine whose initial
-  state is known.
+* `Cslib.Crypto.Protocols.UC.Machine.simulate_closed`: a program with no imports, substituted, is
+  its private sampling.
+* `Cslib.Crypto.Protocols.UC.Machine.liftRightProgram_eq_simulate`: `liftRightProgram` is a
+  substitution.
 -/
 
 public section
@@ -113,76 +110,30 @@ theorem link_simulate (M₁ : Machine I₁ E) (M₂ : Machine I₂ E) (φ : M₂
     ProbOracleComp.simulate_sample, ProbOracleComp.simulate_map, Functor.map_map]
   rfl
 
-/-- Intertwining the outer machines activation by activation, and the inner machines run by run,
-intertwines the compositions. -/
-theorem comp_runFrom_simulate {ιJ₁ ιJ₂ : Type} {J₁ : ιJ₁ → Type} {J₂ : ιJ₂ → Type}
-    (A₁ : Machine J₁ E₁) (A₂ : Machine J₂ E₂) (P₁ : Machine I₁ J₁) (P₂ : Machine I₂ J₂)
-    (ψ : A₂.State → A₁.State) (χ : P₂.State → P₁.State)
-    (σE : (q : ιE₂) → ProbOracleComp E₁ (E₂ q))
-    (σ : (j : ιJ₂) → ProbOracleComp J₁ (J₂ j)) (τ : (i : ιI₂) → ProbOracleComp I₁ (I₂ i))
-    (hA : ∀ q s, A₁.runFrom (σE q) (ψ s) =
-      Prod.map _root_.id ψ <$> ProbOracleComp.simulate σ ((A₂.handle q).run s))
-    (hP : ∀ {β : Type} (Y : ProbOracleComp J₂ β) s,
-      P₁.runFrom (ProbOracleComp.simulate σ Y) (χ s) =
-        Prod.map _root_.id χ <$> ProbOracleComp.simulate τ (P₂.runFrom Y s))
-    (q : ιE₂) (s : A₂.State × P₂.State) :
-    (A₁.comp P₁).runFrom (σE q) (Prod.map ψ χ s) =
-      Prod.map _root_.id (Prod.map ψ χ) <$>
-        ProbOracleComp.simulate τ (((A₂.comp P₂).handle q).run s) := by
-  rcases s with ⟨sA, sP⟩
-  refine (runFrom_comp A₁ P₁ (σE q) (ψ sA) (χ sP)).trans ?_
-  change _ = Prod.map _root_.id (Prod.map ψ χ) <$>
-    ProbOracleComp.simulate τ (Equiv.prodAssoc _ _ _ <$> P₂.runFrom ((A₂.handle q).run sA) sP)
-  rw [hA, runFrom_map, hP, ProbOracleComp.simulate_map, Functor.map_map, Functor.map_map,
-    Functor.map_map]
-  rfl
+/-- A program with no imports, run in any interface, is its private sampling. -/
+theorem simulate_closed {ι' β : Type} {spec' : ι' → Type}
+    (h : (q : Empty) → ProbOracleComp spec' (OracleSpec.empty q))
+    (p : ProbOracleComp OracleSpec.empty β) :
+    ProbOracleComp.simulate h p = ProbOracleComp.sample (closeProgram p) := by
+  induction p using ProbOracleComp.induction with
+  | pure a => rfl
+  | sample_bind n cont ih =>
+    simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample, closeProgram_bind,
+      closeProgram_sample, ProbOracleComp.sample_bind, ih]
+  | query_bind q cont ih => exact q.elim
 
-/-- `comp_runFrom_simulate` for compositions with the same exports, activation by activation. -/
-theorem comp_handle_simulate {ιJ₁ ιJ₂ : Type} {J₁ : ιJ₁ → Type} {J₂ : ιJ₂ → Type}
-    (A₁ : Machine J₁ E) (A₂ : Machine J₂ E) (P₁ : Machine I₁ J₁) (P₂ : Machine I₂ J₂)
-    (ψ : A₂.State → A₁.State) (χ : P₂.State → P₁.State)
-    (σ : (j : ιJ₂) → ProbOracleComp J₁ (J₂ j)) (τ : (i : ιI₂) → ProbOracleComp I₁ (I₂ i))
-    (hA : ∀ q s, (A₁.handle q).run (ψ s) =
-      Prod.map _root_.id ψ <$> ProbOracleComp.simulate σ ((A₂.handle q).run s))
-    (hP : ∀ {β : Type} (Y : ProbOracleComp J₂ β) s,
-      P₁.runFrom (ProbOracleComp.simulate σ Y) (χ s) =
-        Prod.map _root_.id χ <$> ProbOracleComp.simulate τ (P₂.runFrom Y s))
-    (q : ιE) (s : A₂.State × P₂.State) :
-    ((A₁.comp P₁).handle q).run (Prod.map ψ χ s) =
-      Prod.map _root_.id (Prod.map ψ χ) <$>
-        ProbOracleComp.simulate τ (((A₂.comp P₂).handle q).run s) := by
-  refine (runFrom_query (A₁.comp P₁) q _).symm.trans ?_
-  exact comp_runFrom_simulate A₁ A₂ P₁ P₂ ψ χ (fun q => ProbOracleComp.query q) σ τ
-    (fun q s => (runFrom_query A₁ q (ψ s)).trans (hA q s)) hP q s
-
-/-- Initialization of compositions related by state maps. -/
-theorem comp_init_map {ιJ₁ ιJ₂ : Type} {J₁ : ιJ₁ → Type} {J₂ : ιJ₂ → Type}
-    (A₁ : Machine J₁ E₁) (A₂ : Machine J₂ E₂) (P₁ : Machine I₁ J₁) (P₂ : Machine I₂ J₂)
-    (ψ : A₂.State → A₁.State) (χ : P₂.State → P₁.State)
-    (hA : A₁.init = ψ <$> A₂.init) (hP : P₁.init = χ <$> P₂.init) :
-    (A₁.comp P₁).init = Prod.map ψ χ <$> (A₂.comp P₂).init := by
-  rw [comp_init, comp_init, hA, hP]
-  simp only [map_bind, bind_map_left, map_pure, Prod.map_apply]
-  rfl
-
-/-- Linking against a machine whose initial state is a function of a sample runs the program from
-that function of the sample. -/
-theorem link_of_init_map {β : Type} (M : Machine I₁ E) (X : ProbComp β) (g : β → M.State)
-    (h : M.init = g <$> X) (Z : ProbOracleComp E α) :
-    M.link Z = ProbOracleComp.sample X >>= fun x => Prod.fst <$> M.runFrom Z (g x) := by
-  unfold link
-  rw [h, ProbOracleComp.sample_map, bind_map_left]
-
-/-- Linking against a machine whose initial state is fixed runs the program from it. -/
-theorem link_of_init_pure (M : Machine I₁ E) (s : M.State) (h : M.init = pure s)
-    (Z : ProbOracleComp E α) : M.link Z = Prod.fst <$> M.runFrom Z s := by
-  unfold link
-  rw [h, ProbOracleComp.sample_pure, pure_bind]
-
-/-- A composition with an inner machine whose initial state is fixed. -/
-theorem comp_init_pure {ιJ : Type} {J : ιJ → Type} (A : Machine J E) (P : Machine I₁ J)
-    (u : P.State) (h : P.init = pure u) :
-    (A.comp P).init = (fun sA => (sA, u)) <$> A.init := by
-  rw [comp_init, h, pure_bind, bind_pure_comp]
+/-- `liftRightProgram` is the substitution sending each call to the right summand. -/
+theorem liftRightProgram_eq_simulate {ιL ιR : Type} {R : ιR → Type} {β : Type} (L : ιL → Type)
+    (p : ProbOracleComp R β) :
+    liftRightProgram L p =
+      ProbOracleComp.simulate (fun q => ProbOracleComp.query (spec := L ⊕ₒ R) (.inr q)) p := by
+  induction p using ProbOracleComp.induction with
+  | pure a => rfl
+  | sample_bind n cont ih =>
+    simp only [liftRightProgram_bind, liftRightProgram_sample, ProbOracleComp.simulate_bind,
+      ProbOracleComp.simulate_sample, ih]
+  | query_bind q cont ih =>
+    simp only [liftRightProgram_bind, liftRightProgram_query, ProbOracleComp.simulate_bind,
+      ProbOracleComp.simulate_query, ih]
 
 end Cslib.Crypto.Protocols.UC.Machine

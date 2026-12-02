@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test)
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Security
+public import CslibFrontierTests.Crypto.UCQuantumCommon
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Circuit
 
 /-!
@@ -24,24 +25,12 @@ make that readout uniform.
 
 @[expose] public section
 
-namespace CslibFrontierTests.Crypto.UCQuantumRouting
+namespace CslibFrontierTests.Crypto.UCQuantumPhase
 
 open Cslib Cslib.Quantum Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.Quantum
+open CslibFrontierTests.Crypto.UCQuantumCommon
 
 /-! ### The scenario -/
-
-/-- One party that answers every input, and a network port that answers every query. -/
-abbrev echo : Protocol 1 Unit Unit Unit Unit := fun _ _ =>
-  { State := Unit
-    init := pure ()
-    handle
-      | .inl _ => fun s => pure (some (), s)
-      | .inr _ => fun s => pure ((), s) }
-
-/-- `echo` as a quantum protocol: no register, and its ports lend nothing. -/
-abbrev echoQ : QProtocol 1 Unit Unit Unit Unit (fun _ => Empty) (fun _ _ => Empty)
-    (fun _ _ => Empty) :=
-  Protocol.toQ echo
 
 /-- The adversary's commands: a Hadamard, a classical network call, a Hadamard and a readout. -/
 inductive Cmd | hadamard | ping | readout
@@ -106,10 +95,10 @@ noncomputable abbrev phaseEnv :
 abbrev Sys := Fin 0 ⊕ (Fin 1 ⊕ Empty)
 
 /-- The closed system, placed below the environment. -/
-noncomputable abbrev PhaseSys (κ : ℕ) := (qexecMachine echoQ phaseAdv κ ∅).host (Fin 0)
+noncomputable abbrev PhaseSys (κ : ℕ) := (qExecMachine echoQ phaseAdv κ ∅).host (Fin 0)
 
 /-- The only state of the closed system. -/
-def sysState (κ : ℕ) : (qexecMachine echoQ phaseAdv κ ∅).State := ((), ())
+def sysState (κ : ℕ) : (qExecMachine echoQ phaseAdv κ ∅).State := ((), ())
 
 /-- The device of the joint register. -/
 abbrev SysPorts := QPorts Sys (fun _ : Empty => Empty) OracleSpec.empty
@@ -138,8 +127,8 @@ theorem run_phase (κ : ℕ) :
 activations with an honest party call and a classical network call in between, cancel: the readout
 is `0` with certainty, so the environment outputs `true`. -/
 theorem phase_interference (κ : ℕ) (z : List Bool) :
-    qexec echoQ phaseAdv ∅ phaseEnv κ z = PMF.pure true := by
-  rw [qexec_of_init_pure _ _ _ _ _ _ (sysState κ) rfl, run_phase, zeroExtend_basis,
+    qExec echoQ phaseAdv ∅ phaseEnv κ z = PMF.pure true := by
+  rw [qExec_of_init_pure _ _ _ _ _ _ (sysState κ) rfl, run_phase, zeroExtend_basis,
     zeroIndex_zeros]
   simp only [map_bind, map_pure, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
     ProbOracleComp.runWith_pure, closedHandler_unitary, closedHandler_measure, PMF.pure_bind]
@@ -148,4 +137,4 @@ theorem phase_interference (κ : ℕ) (z : List Bool) :
   simp only [measure_basis, PMF.pure_bind, PMF.pure_map]
   rfl
 
-end CslibFrontierTests.Crypto.UCQuantumRouting
+end CslibFrontierTests.Crypto.UCQuantumPhase

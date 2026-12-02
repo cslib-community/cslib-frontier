@@ -8,11 +8,12 @@ module
 -- upstream: local-only (test)
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup
+public import CslibFrontierTests.Crypto.UCQuantumCommon
 
 /-!
 # A global quantum oracle
 
-Global setups whose port lends wires, in the execution `qgexec` of
+Global setups whose port lends wires, in the execution `qgExec` of
 `CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup`. Both are defined here and not exported.
 
 **One oracle for everyone.** `roOracle` holds a uniform table `H : Bool → Bool`; a call lends two
@@ -26,13 +27,15 @@ it is lent, to `G` through its own port. The simulator `programmer` answers that
 with an independent uniform bit. The environment `compareEnv` queries `G` directly on one wire,
 asks the adversary on another, and compares the two readings: it always sees agreement with
 `relay` (`relay_law`) and agreement with probability `1/2` with `programmer` (`programmer_law`), so
-its advantage is exactly `1/2` (`programming_detected`). This is what separates the global notion
-`QGEmulatesWithin` from the local `QEmulatesWithin`.
+its advantage is exactly `1/2` (`programming_detected`). This exhibits one environment that
+detects this programming simulator against this adversary in the global execution; it is not a
+proof that `QGEmulatesWithin` and `QEmulatesWithin` differ as notions.
 
 **The local counterpart.** When the same coin is part of the protocol (`localCoin`), reached only
-through the network port, the environment can query it only through the adversary. The comparison
-of two such queries cannot tell `localRelay` from the same programming simulator
-(`local_programming_undetected`): the advantage is `0`.
+through the network port, the environment can query it only through the adversary. Then no
+environment tells `localRelay` from the same programming simulator
+(`local_programming_undetected`): the world of the simulator with its bit `c` is, call by call,
+the world of the relaying adversary with the protocol's coin `c`, and the advantage is `0`.
 -/
 
 @[expose] public section
@@ -40,6 +43,7 @@ of two such queries cannot tell `localRelay` from the same programming simulator
 namespace CslibFrontierTests.Crypto.UCQuantumGlobalOracle
 
 open Cslib Cslib.Quantum Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.Quantum
+open CslibFrontierTests.Crypto.UCQuantumCommon
 
 /-! ### Device helpers -/
 
@@ -47,51 +51,6 @@ open Cslib Cslib.Quantum Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.Qua
 def cw {V : Type} (v : V) : Fin 1 ↪ V := ⟨fun _ => v, fun _ _ _ => Subsingleton.elim _ _⟩
 
 @[simp] theorem cw_apply {V : Type} (v : V) (i : Fin 1) : cw v i = v := rfl
-
-/-- Flip a bit when `a` is set. -/
-def flipIf (a : Bool) (x : Fin 1 → Bool) : Fin 1 → Bool := fun _ => x 0 ^^ a
-
-theorem flipIf_involutive (a : Bool) : Function.Involutive (flipIf a) := fun x => by
-  funext i
-  fin_cases i
-  simp [flipIf]
-
-/-- XOR `a` into one wire. -/
-noncomputable def setGate (a : Bool) : Gate 1 :=
-  Gate.ofInvolutive (flipIf a) (flipIf_involutive a)
-
-/-- XOR-ing `a` into the wire `w 0` of a basis state. -/
-theorem evolve_setGate {N : ℕ} (w : Fin 1 ↪ Fin N) (x : Fin N → Bool) (a : Bool) :
-    (basis x).evolve (place w (setGate a)) = basis (Function.update x (w 0) (x (w 0) ^^ a)) := by
-  apply evolve_basis_ofPerm
-  · intro i
-    obtain rfl : i = 0 := Subsingleton.elim _ _
-    simp [flipIf]
-  · intro j hj
-    have : j ≠ w 0 := fun h => hj ⟨0, h.symm⟩
-    simp [Function.update_of_ne this]
-
-/-- The oracle permutation `|x, y⟩ ↦ |x, y ⊕ H x⟩` on two bits. -/
-def xorBits (H : Bool → Bool) (x : Fin 2 → Bool) : Fin 2 → Bool := ![x 0, x 1 ^^ H (x 0)]
-
-theorem xorBits_involutive (H : Bool → Bool) : Function.Involutive (xorBits H) := fun x => by
-  funext i
-  fin_cases i <;> simp [xorBits]
-
-/-- The oracle unitary of the table `H`. -/
-noncomputable def oracleGate (H : Bool → Bool) : Gate 2 :=
-  Gate.ofInvolutive (xorBits H) (xorBits_involutive H)
-
-/-- The oracle unitary on two wires of a basis state XORs `H` of the first into the second. -/
-theorem evolve_oracleGate {N : ℕ} (w : Fin 2 ↪ Fin N) (x : Fin N → Bool) (H : Bool → Bool) :
-    (basis x).evolve (place w (oracleGate H)) =
-      basis (Function.update x (w 1) (x (w 1) ^^ H (x (w 0)))) := by
-  apply evolve_basis_ofPerm
-  · intro i
-    fin_cases i <;> simp [xorBits]
-  · intro j hj
-    have : j ≠ w 1 := fun h => hj ⟨1, h.symm⟩
-    simp [Function.update_of_ne this]
 
 /-! ### The closed device on basis states -/
 
@@ -323,9 +282,9 @@ theorem run_lookup (κ : ℕ) (H : Bool → Bool) (a : Bool) (f : Bool → Bool 
 its own wires, read the same entry of the same table: the output is `f (H a) (H a)` for a uniform
 table `H`. -/
 theorem shared_oracle_law (κ : ℕ) (z : List Bool) (a : Bool) (f : Bool → Bool → Bool) :
-    qgexec roOracle idle querier ∅ (lookupEnv a f) κ z =
+    qgExec roOracle idle querier ∅ (lookupEnv a f) κ z =
       (Probability.PMF.uniformOfFintype (Bool → Bool)).map fun H => f (H a) (H a) := by
-  rw [qgexec_of_init_map _ _ _ _ _ _ _ _ _ (ro_init κ), ProbComp.eval_uniform]
+  rw [qgExec_of_init_map _ _ _ _ _ _ _ _ _ (ro_init κ), ProbComp.eval_uniform]
   unfold lookupEnv
   have h (H : Bool → Bool) : (ProbOracleComp.runWith (closedHandler V₂)
       (Prod.fst <$> (RoWorld κ).runFrom (lookupProg a f) (((), ()), H))
@@ -336,7 +295,7 @@ theorem shared_oracle_law (κ : ℕ) (z : List Bool) (a : Bool) (f : Bool → Bo
 
 /-- The two answers always agree. -/
 theorem shared_oracle_agree (κ : ℕ) (z : List Bool) (a : Bool) :
-    qgexec roOracle idle querier ∅ (lookupEnv a (· == ·)) κ z = PMF.pure true := by
+    qgExec roOracle idle querier ∅ (lookupEnv a (· == ·)) κ z = PMF.pure true := by
   rw [shared_oracle_law]
   simp only [beq_self_eq_true]
   exact PMF.map_const _ _
@@ -457,8 +416,8 @@ theorem run_relay (κ : ℕ) (b : Bool) :
 
 /-- With the relaying adversary, both readings are the bit of `G`: they always agree. -/
 theorem relay_law (κ : ℕ) (z : List Bool) :
-    qgexec coinOracle idle relay ∅ compareEnv κ z = PMF.pure true := by
-  rw [qgexec_of_init_map _ _ _ _ _ _ _ _ _ (relay_init κ), ProbComp.eval_uniform]
+    qgExec coinOracle idle relay ∅ compareEnv κ z = PMF.pure true := by
+  rw [qgExec_of_init_map _ _ _ _ _ _ _ _ _ (relay_init κ), ProbComp.eval_uniform]
   unfold compareEnv
   have h (b : Bool) : (ProbOracleComp.runWith (closedHandler (Fin 2 ⊕ ((Empty ⊕ Empty) ⊕ Empty)))
       (Prod.fst <$> (RelayWorld κ).runFrom compareProg (((), ()), b))
@@ -509,10 +468,10 @@ theorem run_programmer (κ : ℕ) (b c : Bool) :
 /-- With the programming simulator, the readings are `G`'s bit and the simulator's own bit: they
 agree with probability `1/2`. -/
 theorem programmer_law (κ : ℕ) (z : List Bool) :
-    qgexec coinOracle idle programmer ∅ compareEnv κ z =
+    qgExec coinOracle idle programmer ∅ compareEnv κ z =
       (Probability.PMF.uniformOfFintype Bool).bind fun b =>
         (Probability.PMF.uniformOfFintype Bool).bind fun c => PMF.pure (b == c) := by
-  rw [qgexec_of_init_map _ _ _ _ _ _ _ _ _ (programmer_init κ)]
+  rw [qgExec_of_init_map _ _ _ _ _ _ _ _ _ (programmer_init κ)]
   unfold compareEnv
   have h (p : Bool × Bool) :
       (ProbOracleComp.runWith (closedHandler (Fin 2 ⊕ ((Empty ⊕ Empty) ⊕ Empty)))
@@ -528,8 +487,8 @@ theorem programmer_law (κ : ℕ) (z : List Bool) :
 adversary's answer with its own direct query to `G` tells the relaying adversary apart from the
 programming simulator with advantage exactly `1/2`. -/
 theorem programming_detected (κ : ℕ) (z : List Bool) :
-    qgadvantage coinOracle idle idle relay programmer ∅ compareEnv κ z = 1 / 2 := by
-  rw [qgadvantage, relay_law, programmer_law, Crypto.Game.advantage_pure_true_left,
+    qgAdvantage coinOracle idle idle relay programmer ∅ compareEnv κ z = 1 / 2 := by
+  rw [qgAdvantage, relay_law, programmer_law, Crypto.Game.advantage_pure_true_left,
     Crypto.Game.failProbability, uniform_beq_false, ← ENNReal.coe_inj,
     ENNReal.coe_toNNReal (by norm_num)]
   norm_num
@@ -581,123 +540,90 @@ noncomputable abbrev localProgrammer : LocalAdversary where
           (.inl ⟨1, Function.Embedding.inr, .unitary (setGate c)⟩)
         pure ((), c) }
 
-/-- The ports of the local environment. -/
-abbrev LocalEnvPorts := QPorts (Fin 2)
-  (Sum.elim (fun _ : Fin 1 × Unit => Empty) (fun _ : Unit => Fin 1))
-  (execSpec 1 Unit Unit Unit Unit)
-
-/-- The local comparison: the environment cannot query the coin itself, so it asks the adversary
-on both wires, measures both, and reports whether they agree. -/
-def twiceProg : ProbOracleComp LocalEnvPorts Bool := do
-  let _ ← ProbOracleComp.query (spec := LocalEnvPorts) (.inr ⟨.inr (), cw 0⟩)
-  let _ ← ProbOracleComp.query (spec := LocalEnvPorts) (.inr ⟨.inr (), cw 1⟩)
-  let u ← ProbOracleComp.query (spec := LocalEnvPorts) (.inl ⟨1, cw 0, .measure⟩)
-  let v ← ProbOracleComp.query (spec := LocalEnvPorts) (.inl ⟨1, cw 1, .measure⟩)
-  pure (u 0 == v 0)
-
-/-- The local comparing environment: two wires in `|00⟩`, running `twiceProg`. -/
-noncomputable def twiceEnv : QEnvironment 1 Unit Unit Unit Unit (fun _ _ => Empty)
-    (fun _ _ => Fin 1) where
-  Reg _ := Fin 2
-  init _ _ := basis fun _ => false
-  prog _ _ := twiceProg
-
-/-- The device of the closed register of the local worlds. -/
-abbrev LocalDevice := QPorts (Fin 2 ⊕ (Empty ⊕ Empty)) (fun _ : Empty => Empty) OracleSpec.empty
-
-/-- The two positions of the environment's wires are distinct. -/
-theorem local_pos_ne : Wires.equiv (W := Fin 2 ⊕ (Empty ⊕ Empty)) (.inl 1) ≠
-    Wires.equiv (.inl 0) := by
-  simp
-
-/-- The local world with the relaying adversary. -/
-noncomputable abbrev LocalRelayWorld (κ : ℕ) :=
-  (qexecMachine localCoin localRelay κ ∅).host (Fin 2)
+/-- The local world with the relaying adversary, below an environment with wires `WZ`. -/
+noncomputable abbrev LocalRelayWorld (WZ : Type) (κ : ℕ) :=
+  (qExecMachine localCoin localRelay κ ∅).host WZ
 
 theorem localRelay_init (κ : ℕ) :
-    (qexecMachine localCoin localRelay κ ∅).init = (fun b => ((), b)) <$> ProbComp.uniform Bool :=
+    (qExecMachine localCoin localRelay κ ∅).init = (fun b => ((), b)) <$> ProbComp.uniform Bool :=
   rfl
 
-theorem localRelay_adv (κ : ℕ) (b : Bool) (v : Fin 2) :
-    ((LocalRelayWorld κ).handle (.inr ⟨.inr (), cw v⟩)).run ((), b) = (do
-      let _ ← ProbOracleComp.query (spec := LocalDevice)
-        (.inl ⟨1, cw (.inl v), .unitary (setGate b)⟩)
-      pure ((), ((), b))) := by
-  erw [qexecMachine_host_adv]
+/-- The relaying adversary's activation, with the protocol's coin `c`: the coin is XOR-ed into the
+lent wire. -/
+theorem localRelay_adv {WZ : Type} (κ : ℕ) (c : Bool) (e : Fin 1 ↪ WZ) :
+    ((LocalRelayWorld WZ κ).handle (.inr ⟨.inr (), e⟩)).run ((), c) = (do
+      let _ ← ProbOracleComp.query
+        (spec := QPorts (WZ ⊕ (Empty ⊕ Empty)) (fun _ : Empty => Empty) OracleSpec.empty)
+        (.inl ⟨1, e.trans Function.Embedding.inl, .unitary (setGate c)⟩)
+      pure ((), ((), c))) := by
+  erw [qExecMachine_host_adv]
   rfl
 
-theorem run_localRelay (κ : ℕ) (b : Bool) :
-    Prod.fst <$> (LocalRelayWorld κ).runFrom twiceProg ((), b) =
-      flipsOn (.inl 0) (.inl 1) b b := by
-  unfold twiceProg
-  erw [Machine.runFrom_bind, Machine.runFrom_query, localRelay_adv]
-  simp only [bind_assoc, pure_bind]
-  erw [Machine.runFrom_bind, Machine.runFrom_query, localRelay_adv]
-  simp only [bind_assoc, pure_bind]
-  erw [Machine.runFrom_bind, Machine.runFrom_query, QMachine.host_handle_inl]
-  simp only [bind_map_left]
-  rfl
-
-/-- The local world with the programming simulator. -/
-noncomputable abbrev LocalProgWorld (κ : ℕ) :=
-  (qexecMachine localCoin localProgrammer κ ∅).host (Fin 2)
+/-- The local world with the programming simulator, below an environment with wires `WZ`. -/
+noncomputable abbrev LocalProgWorld (WZ : Type) (κ : ℕ) :=
+  (qExecMachine localCoin localProgrammer κ ∅).host WZ
 
 theorem localProgrammer_init (κ : ℕ) :
-    (qexecMachine localCoin localProgrammer κ ∅).init =
+    (qExecMachine localCoin localProgrammer κ ∅).init =
       (fun p : Bool × Bool => (p.2, p.1)) <$> (do
         let b ← ProbComp.uniform Bool
         let c ← ProbComp.uniform Bool
         pure (b, c)) := rfl
 
-theorem localProgrammer_adv (κ : ℕ) (b c : Bool) (v : Fin 2) :
-    ((LocalProgWorld κ).handle (.inr ⟨.inr (), cw v⟩)).run (c, b) = (do
-      let _ ← ProbOracleComp.query (spec := LocalDevice)
-        (.inl ⟨1, cw (.inl v), .unitary (setGate c)⟩)
+/-- The programming simulator's activation, with its bit `c`: the bit is XOR-ed into the lent
+wire. -/
+theorem localProgrammer_adv {WZ : Type} (κ : ℕ) (b c : Bool) (e : Fin 1 ↪ WZ) :
+    ((LocalProgWorld WZ κ).handle (.inr ⟨.inr (), e⟩)).run (c, b) = (do
+      let _ ← ProbOracleComp.query
+        (spec := QPorts (WZ ⊕ (Empty ⊕ Empty)) (fun _ : Empty => Empty) OracleSpec.empty)
+        (.inl ⟨1, e.trans Function.Embedding.inl, .unitary (setGate c)⟩)
       pure ((), (c, b))) := by
-  erw [qexecMachine_host_adv]
+  erw [qExecMachine_host_adv]
   rfl
 
-theorem run_localProgrammer (κ : ℕ) (b c : Bool) :
-    Prod.fst <$> (LocalProgWorld κ).runFrom twiceProg (c, b) =
-      flipsOn (.inl 0) (.inl 1) c c := by
-  unfold twiceProg
-  erw [Machine.runFrom_bind, Machine.runFrom_query, localProgrammer_adv]
-  simp only [bind_assoc, pure_bind]
-  erw [Machine.runFrom_bind, Machine.runFrom_query, localProgrammer_adv]
-  simp only [bind_assoc, pure_bind]
-  erw [Machine.runFrom_bind, Machine.runFrom_query, QMachine.host_handle_inl]
-  simp only [bind_map_left]
-  rfl
+/-- **The two local worlds intertwine**: the simulator's world with its bit `c` and the protocol's
+coin `b` answers every call of the environment as the relaying adversary's world with the coin
+`c`. -/
+theorem local_intertwine {WZ : Type} (κ : ℕ)
+    (q : QOp WZ ⊕ (Σ g : (Fin 1 × Unit) ⊕ Unit,
+      Sum.elim (fun _ : Fin 1 × Unit => Empty) (fun _ : Unit => Fin 1) g ↪ WZ))
+    (s : Bool × Bool) :
+    ((LocalRelayWorld WZ κ).handle q).run (((), s.1) : Unit × Bool) =
+      Prod.map _root_.id (fun s : Bool × Bool => (((), s.1) : Unit × Bool)) <$>
+        ((LocalProgWorld WZ κ).handle q).run s := by
+  obtain ⟨c, b⟩ := s
+  rcases q with op | ⟨⟨i, x⟩ | u, e⟩
+  · erw [QMachine.host_handle_inl, QMachine.host_handle_inl, Functor.map_map]
+    rfl
+  · erw [qExecMachine_host_party_of_notMem _ _ _ _ (Finset.notMem_empty i),
+      qExecMachine_host_party_of_notMem _ _ _ _ (Finset.notMem_empty i)]
+    rfl
+  · cases u
+    erw [localRelay_adv, localProgrammer_adv, map_bind]
+    rfl
 
-/-- Locally, both readings come from the same bit, whichever adversary answers. -/
-theorem localRelay_law (κ : ℕ) (z : List Bool) :
-    qexec localCoin localRelay ∅ twiceEnv κ z = PMF.pure true := by
-  rw [qexec_of_init_map _ _ _ _ _ _ _ _ (localRelay_init κ), ProbComp.eval_uniform]
-  unfold twiceEnv
-  have h (b : Bool) : (ProbOracleComp.runWith (closedHandler (Fin 2 ⊕ (Empty ⊕ Empty)))
-      (Prod.fst <$> (LocalRelayWorld κ).runFrom twiceProg ((), b))
-      (zeroExtend (basis fun _ => false) (Wires.card (Empty ⊕ Empty)))).map Prod.fst =
-      PMF.pure true := by
-    rw [run_localRelay, runWith_flipsOn _ _ local_pos_ne, beq_self_eq_true]
-  exact (congrArg _ (funext h)).trans (PMF.bind_const _ _)
-
-theorem localProgrammer_law (κ : ℕ) (z : List Bool) :
-    qexec localCoin localProgrammer ∅ twiceEnv κ z = PMF.pure true := by
-  rw [qexec_of_init_map _ _ _ _ _ _ _ _ (localProgrammer_init κ)]
-  unfold twiceEnv
-  have h (p : Bool × Bool) : (ProbOracleComp.runWith (closedHandler (Fin 2 ⊕ (Empty ⊕ Empty)))
-      (Prod.fst <$> (LocalProgWorld κ).runFrom twiceProg (p.2, p.1))
-      (zeroExtend (basis fun _ => false) (Wires.card (Empty ⊕ Empty)))).map Prod.fst =
-      PMF.pure true := by
-    rw [run_localProgrammer, runWith_flipsOn _ _ local_pos_ne, beq_self_eq_true]
-  exact (congrArg _ (funext h)).trans (PMF.bind_const _ _)
-
-/-- **Locally, the same programming is undetected.** When the coin is part of the protocol and
-reached through the network port, the environment comparing two answers cannot tell the relaying
-adversary from the programming simulator. -/
-theorem local_programming_undetected (κ : ℕ) (z : List Bool) :
-    qadvantage localCoin localCoin localRelay localProgrammer ∅ twiceEnv κ z = 0 := by
-  rw [qadvantage, localRelay_law, localProgrammer_law]
+/-- **Locally, programming is undetected.** When the coin is part of the protocol and reached only
+through the network port, no environment tells the relaying adversary from the programming
+simulator. -/
+theorem local_programming_undetected
+    (Z : QEnvironment 1 Unit Unit Unit Unit (fun _ _ => Empty) (fun _ _ => Fin 1)) (κ : ℕ)
+    (z : List Bool) :
+    qAdvantage localCoin localCoin localRelay localProgrammer ∅ Z κ z = 0 := by
+  have hrun : ∀ c b : Bool,
+      Prod.fst <$> ((qExecMachine localCoin localProgrammer κ ∅).host (Z.Reg κ)).runFrom (Z κ z)
+        ((c, b) : Bool × Bool) =
+      Prod.fst <$> ((qExecMachine localCoin localRelay κ ∅).host (Z.Reg κ)).runFrom (Z κ z)
+        (((), c) : Unit × Bool) := fun c b => by
+    rw [Machine.runFrom_map_state (LocalRelayWorld (Z.Reg κ) κ) (LocalProgWorld (Z.Reg κ) κ)
+      (fun s : Bool × Bool => (((), s.1) : Unit × Bool)) (local_intertwine κ) (Z κ z) (c, b),
+      Functor.map_map]
+    rfl
+  have hexec : qExec localCoin localRelay ∅ Z κ z = qExec localCoin localProgrammer ∅ Z κ z := by
+    rw [qExec_of_init_map _ _ _ _ _ _ _ _ (localRelay_init κ),
+      qExec_of_init_map _ _ _ _ _ _ _ _ (localProgrammer_init κ)]
+    simp only [hrun, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_bind,
+      PMF.pure_bind, PMF.bind_const]
+  rw [qAdvantage, hexec]
   exact Crypto.Game.advantage_self _
 
 end CslibFrontierTests.Crypto.UCQuantumGlobalOracle

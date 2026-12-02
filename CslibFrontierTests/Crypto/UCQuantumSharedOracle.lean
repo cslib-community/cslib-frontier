@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test)
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Security
+public import CslibFrontierTests.Crypto.UCQuantumCommon
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Circuit
 
 /-!
@@ -22,15 +23,18 @@ port, and the adversary reaches the oracle's network port, with its lending, thr
 network port of the composition. So the oracle is local: it is part of the protocol.
 
 * `lookup_law`, `lookup_agree`: the environment asks the honest party for the entry at `a`, then
-  has the adversary query the oracle at `a` in superposition, on two wires of its own register,
-  and read the answer. Both answers are the same entry of the same table.
-* `programmed_law`: in the ideal world the simulator is the adversary composed (`QMachine.comp`)
-  with `programmer p`, a machine that implements the adversary's network port itself. It answers
-  oracle queries from its own table, with the oracle unitary on the wires the adversary lends,
-  and programs the entry at `p` to `true` on the adversary's classical network call. An oracle
-  query made after that call sees the programmed value, and the answer given before it is
-  unchanged. `real_program_law` gives the same environment's law in the real world, where both
-  answers are `H p`.
+  has the adversary query the oracle at `a` through its quantum port, lending two wires of its own
+  register prepared in the basis state `|a, 0⟩`, and read the answer. Both answers are the same
+  entry of the same table. The query is on a basis state, so this test exercises the lending and
+  the oracle unitary, not superposition.
+* `programmed_law`: a simulator can program its oracle. The simulator is the adversary composed
+  (`QMachine.comp`) with `programmer p`, a machine that implements the adversary's network port
+  itself. It answers oracle queries from its own table, with the oracle unitary on the wires the
+  adversary lends, and programs the entry at `p` to `true` on the adversary's classical network
+  call. An oracle query made after that call sees the programmed value, and the answer given
+  before it is unchanged. `real_program_law` gives the same environment's law in the real world,
+  where both answers are `H p`. The two laws differ, so this simulator does not simulate `asker`:
+  the test shows only that a write of the simulator in one activation is seen in a later one.
 -/
 
 @[expose] public section
@@ -38,53 +42,7 @@ network port of the composition. So the oracle is local: it is part of the proto
 namespace CslibFrontierTests.Crypto.UCQuantumSharedOracle
 
 open Cslib Cslib.Quantum Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.Quantum
-
-/-! ### Gates -/
-
-/-- The oracle permutation `|x, y⟩ ↦ |x, y ⊕ H x⟩` on two bits. -/
-def xorBits (H : Bool → Bool) (x : Fin 2 → Bool) : Fin 2 → Bool := ![x 0, x 1 ^^ H (x 0)]
-
-theorem xorBits_involutive (H : Bool → Bool) : Function.Involutive (xorBits H) := fun x => by
-  funext i
-  fin_cases i <;> simp [xorBits]
-
-/-- The oracle unitary of the table `H`. -/
-noncomputable def oracleGate (H : Bool → Bool) : Gate 2 :=
-  Gate.ofInvolutive (xorBits H) (xorBits_involutive H)
-
-/-- Flip a bit when `a` is set. -/
-def flipIf (a : Bool) (x : Fin 1 → Bool) : Fin 1 → Bool := fun _ => x 0 ^^ a
-
-theorem flipIf_involutive (a : Bool) : Function.Involutive (flipIf a) := fun x => by
-  funext i
-  fin_cases i
-  simp [flipIf]
-
-/-- Flip a wire when `a` is set. -/
-noncomputable def setGate (a : Bool) : Gate 1 := Gate.ofInvolutive (flipIf a) (flipIf_involutive a)
-
-/-- Flipping a wire of a basis state by `a`. -/
-theorem set_bit {N : ℕ} (w : Fin 1 ↪ Fin N) (a : Bool) (x : Fin N → Bool) :
-    (basis x).evolve (place w (setGate a)) = basis (Function.update x (w 0) (x (w 0) ^^ a)) := by
-  apply evolve_basis_ofPerm
-  · intro i
-    rw [Subsingleton.elim i 0, Function.update_self]
-    rfl
-  · intro j hj
-    exact Function.update_of_ne (fun h => hj ⟨0, h.symm⟩) _ _
-
-/-- The oracle unitary on two wires of a basis state. -/
-theorem oracle_bits {N : ℕ} (w : Fin 2 ↪ Fin N) (H : Bool → Bool) (x : Fin N → Bool) :
-    (basis x).evolve (place w (oracleGate H)) =
-      basis (Function.update x (w 1) (x (w 1) ^^ H (x (w 0)))) := by
-  have hne : w 0 ≠ w 1 := fun h => absurd (w.injective h) (by decide)
-  apply evolve_basis_ofPerm
-  · intro i
-    fin_cases i
-    · simp [hne, xorBits]
-    · simp [xorBits]
-  · intro j hj
-    exact Function.update_of_ne (fun h => hj ⟨1, h.symm⟩) _ _
+open CslibFrontierTests.Crypto.UCQuantumCommon
 
 /-! ### The oracle, the hybrid protocol and their composition -/
 
@@ -248,9 +206,9 @@ theorem runWith_askProgram {V : Type} [Wires V] (w : Fin 2 ⊕ Empty ↪ V) (a :
       Wires.equiv (w (.inl 1)) := rfl
   simp only [askProgram, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
     ProbOracleComp.runWith_pure, closedHandler_unitary, closedHandler_measure, PMF.pure_bind]
-  rw [set_bit, oracle_bits]
+  rw [evolve_setGate, evolve_oracleGate]
   simp only [measure_basis, PMF.pure_bind]
-  rw [set_bit, set_bit]
+  rw [evolve_setGate, evolve_setGate]
   simp only [h₀, h₁, h₂, h₃, Function.comp_apply]
   refine congrArg PMF.pure (Prod.ext ?_ (congrArg basis ?_))
   · simp [hne.symm]
@@ -264,15 +222,15 @@ theorem runWith_askProgram {V : Type} [Wires V] (w : Fin 2 ⊕ Empty ↪ V) (a :
 abbrev Sys := Fin 0 ⊕ (Fin 2 ⊕ (Empty ⊕ Empty))
 
 /-- The closed system of the real world, placed below the environment. -/
-noncomputable abbrev RealSys (κ : ℕ) := (qexecMachine lookupProtocol asker κ ∅).host (Fin 0)
+noncomputable abbrev RealSys (κ : ℕ) := (qExecMachine lookupProtocol asker κ ∅).host (Fin 0)
 
 /-- The state of the real system when the oracle holds the table `H`. -/
-def realState (κ : ℕ) (H : Bool → Bool) : (qexecMachine lookupProtocol asker κ ∅).State :=
+def realState (κ : ℕ) (H : Bool → Bool) : (qExecMachine lookupProtocol asker κ ∅).State :=
   ((), ((), H))
 
 /-- The real system starts with a uniform table. -/
 theorem init_real (κ : ℕ) :
-    (qexecMachine lookupProtocol asker κ ∅).init = realState κ <$> ProbComp.uniform (Bool → Bool) :=
+    (qExecMachine lookupProtocol asker κ ∅).init = realState κ <$> ProbComp.uniform (Bool → Bool) :=
   rfl
 
 /-- Where the adversary's wires lie in the real joint register. -/
@@ -282,7 +240,7 @@ abbrev realWires : Fin 2 ⊕ Empty ↪ Sys :=
 /-- The honest lookup touches no wire and returns the entry of the oracle's table. -/
 theorem step_party_real (κ : ℕ) (a : Bool) (H : Bool → Bool) :
     (RealSys κ).runFrom (callParty a) (realState κ H) = pure (some (H a), realState κ H) := by
-  erw [Machine.runFrom_query, qexecMachine_host_party_of_notMem _ _ _ _ (Finset.notMem_empty 0)]
+  erw [Machine.runFrom_query, qExecMachine_host_party_of_notMem _ _ _ _ (Finset.notMem_empty 0)]
   rfl
 
 /-- The adversary's message reaches the hybrid protocol and changes nothing. -/
@@ -327,12 +285,12 @@ theorem run_program_real (κ : ℕ) (a : Bool) (f : Bool → Bool → Bool) (H :
   simp only [bind_map_left]
 
 /-- **One table behind both ports.** The honest party's classical answer and the adversary's
-superposition query at the same address have the joint law of `(H a, H a)` for a uniform table
-`H`. -/
+quantum query, on the basis state `|a, 0⟩`, at the same address have the joint law of `(H a, H a)`
+for a uniform table `H`. -/
 theorem lookup_law (κ : ℕ) (z : List Bool) (a : Bool) (f : Bool → Bool → Bool) :
-    qexec lookupProtocol asker ∅ (envOf (lookupProg a f)) κ z =
+    qExec lookupProtocol asker ∅ (envOf (lookupProg a f)) κ z =
       (Probability.PMF.uniformOfFintype (Bool → Bool)).map fun H => f (H a) (H a) := by
-  rw [qexec_of_init_map _ _ _ _ _ _ _ _ (init_real κ), ProbComp.eval_uniform, ← PMF.bind_pure_comp]
+  rw [qExec_of_init_map _ _ _ _ _ _ _ _ (init_real κ), ProbComp.eval_uniform, ← PMF.bind_pure_comp]
   congr 1
   funext H
   rw [run_lookup, zeroExtend_basis, zeroIndex_zeros]
@@ -342,7 +300,7 @@ theorem lookup_law (κ : ℕ) (z : List Bool) (a : Bool) (f : Bool → Bool → 
 
 /-- The two answers always agree. -/
 theorem lookup_agree (κ : ℕ) (z : List Bool) (a : Bool) :
-    qexec lookupProtocol asker ∅ (envOf (lookupProg a (· == ·))) κ z = PMF.pure true := by
+    qExec lookupProtocol asker ∅ (envOf (lookupProg a (· == ·))) κ z = PMF.pure true := by
   rw [lookup_law]
   simp only [beq_self_eq_true]
   exact PMF.map_const _ _
@@ -350,9 +308,9 @@ theorem lookup_agree (κ : ℕ) (z : List Bool) (a : Bool) :
 /-- In the real world the adversary's two queries at `p`, before and after its message, both
 answer `H p`. -/
 theorem real_program_law (κ : ℕ) (z : List Bool) (p : Bool) (f : Bool → Bool → Bool) :
-    qexec lookupProtocol asker ∅ (envOf (programProg p f)) κ z =
+    qExec lookupProtocol asker ∅ (envOf (programProg p f)) κ z =
       (Probability.PMF.uniformOfFintype (Bool → Bool)).map fun H => f (H p) (H p) := by
-  rw [qexec_of_init_map _ _ _ _ _ _ _ _ (init_real κ), ProbComp.eval_uniform, ← PMF.bind_pure_comp]
+  rw [qExec_of_init_map _ _ _ _ _ _ _ _ (init_real κ), ProbComp.eval_uniform, ← PMF.bind_pure_comp]
   congr 1
   funext H
   rw [run_program_real, zeroExtend_basis, zeroIndex_zeros]
@@ -412,11 +370,11 @@ abbrev SimSys := Fin 0 ⊕ ((Fin 2 ⊕ Empty) ⊕ Empty)
 
 /-- The closed system of the ideal world, placed below the environment. -/
 noncomputable abbrev IdealSys (κ : ℕ) (p : Bool) :=
-  (qexecMachine silentQ (simulator p) κ ∅).host (Fin 0)
+  (qExecMachine silentQ (simulator p) κ ∅).host (Fin 0)
 
 /-- The state of the ideal system when the programmer's table is `T`. -/
 def simState (κ : ℕ) (p : Bool) (T : Bool → Bool) :
-    (qexecMachine silentQ (simulator p) κ ∅).State :=
+    (qExecMachine silentQ (simulator p) κ ∅).State :=
   (((), T), ())
 
 /-- Where the adversary's wires lie in the ideal joint register: first inside the simulator
@@ -455,10 +413,12 @@ theorem run_program (κ : ℕ) (p a : Bool) (f : Bool → Bool → Bool) :
 
 /-- **The simulator's write is seen by later queries.** Asked at `p` before and after the
 adversary's message, the simulated oracle first answers from the initial table (`false`) and then
-from the table the simulator programmed during the message's activation (`true`). -/
+from the table the simulator programmed during the message's activation (`true`). This shows that
+the simulator can program; it is not a simulation, since `real_program_law` gives a different
+law. -/
 theorem programmed_law (κ : ℕ) (z : List Bool) (p : Bool) (f : Bool → Bool → Bool) :
-    qexec silentQ (simulator p) ∅ (envOf (programProg p f)) κ z = PMF.pure (f false true) := by
-  rw [qexec_of_init_pure _ _ _ _ _ _ (simState κ p fun _ => false) rfl, run_program,
+    qExec silentQ (simulator p) ∅ (envOf (programProg p f)) κ z = PMF.pure (f false true) := by
+  rw [qExec_of_init_pure _ _ _ _ _ _ (simState κ p fun _ => false) rfl, run_program,
     zeroExtend_basis, zeroIndex_zeros]
   simp only [map_bind, map_pure, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure]
   erw [runWith_askProgram]
