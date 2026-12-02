@@ -35,7 +35,7 @@ namespace CslibFrontierTests.Crypto.DamgardJurik
 open Cslib.Crypto Cslib.Crypto.DamgardJurik
 
 /-- The unit `a` of `ZMod (15 ^ 3)`, for `a` coprime to `15`. -/
-@[expose] def u (a : ℕ) (h : a.Coprime (15 ^ (2 + 1)) := by decide) : (ZMod (15 ^ (2 + 1)))ˣ :=
+private def u (a : ℕ) (h : a.Coprime (15 ^ (2 + 1)) := by decide) : (ZMod (15 ^ (2 + 1)))ˣ :=
   ZMod.unitOfCoprime a h
 
 /-! ### Extraction beyond Paillier -/

@@ -9,13 +9,20 @@ module
 
 public import CslibFrontier.Crypto.Computational.Paillier.Algebra
 public import Cslib.Probability.PMF
-public import Mathlib.Data.Nat.Prime.Factorial
-public import Mathlib.RingTheory.Polynomial.Pochhammer
-import Mathlib.NumberTheory.Basic
+public import Mathlib.Data.Nat.Factorial.Basic
+import Mathlib.Data.Nat.Prime.Factorial
 import Mathlib.FieldTheory.Finite.Basic
+import Mathlib.NumberTheory.Basic
+import Mathlib.RingTheory.Polynomial.Pochhammer
 
 /-!
-# Damgård–Jurik encryption
+# Damgård–Jurik encryption: the fixed-modulus algebraic construction
+
+This module formalizes the algebraic construction of the Damgård–Jurik cryptosystem for one fixed
+modulus, in `ZMod (n ^ (s + 1))`: the extraction of discrete logarithms to the base `1 + n`,
+correctness of decryption, the homomorphic identities, and exact uniform rerandomization. It has
+no key generation, no word encodings, no efficiency certificates and no semantic security under
+the decisional composite residuosity assumption.
 
 The Damgård–Jurik cryptosystem (Damgård and Jurik, PKC 2001) generalizes Paillier encryption from
 the modulus `n ^ 2` to `n ^ (s + 1)` for an expansion parameter `s ≥ 1`: a plaintext
@@ -26,7 +33,7 @@ Decryption raises the ciphertext to a secret exponent `d`, a multiple of `φ(n)`
 This removes the blinding factor (`pow_pow_totient_eq_one`) and leaves `(1 + n) ^ (m * d)`,
 whose discrete logarithm the extraction algorithm of Damgård and Jurik recovers level by level
 (`djExtract`). In `ZMod (n ^ (k + 2))`, the binomial theorem gives
-`(1 + n) ^ i = 1 + n * ∑_{j < k + 1} C(i, j + 1) * n ^ j` (`one_add_pow_eq_one_add_mul`), so the
+`(1 + n) ^ i = 1 + n * ∑_{j < k + 1} C(i, j + 1) * n ^ j`, so the
 function `L(u) = (u mod n ^ (k + 2) - 1) / n` (`levelL`) yields
 `∑_{j < k + 1} C(i, j + 1) * n ^ j mod n ^ (k + 1)`. Knowing `i mod n ^ k` determines every term
 with `j ≥ 1` modulo `n ^ (k + 1)`, by writing `C(i, j + 1)` as the falling factorial divided by
@@ -37,8 +44,9 @@ with `j ≥ 1` modulo `n ^ (k + 1)`, by writing `C(i, j + 1)` as the falling fac
   `oneAddPowHom : Multiplicative (ZMod (n ^ s)) →* (ZMod (n ^ (s + 1)))ˣ` is injective
   (`oneAddPowHom_injective`).
 * `dec_enc`: decryption inverts encryption.
-* `dec_mul`, `dec_pow`: decryption turns the product of ciphertexts into the sum of plaintexts and
-  the `k`-th power into the multiple `k * m`.
+* `enc_mul_enc`, `enc_pow`, `dec_mul`, `dec_pow`: the product of two ciphertexts encrypts the sum
+  of the plaintexts and the `k`-th power encrypts the multiple `k * m`, and decryption turns the
+  product of ciphertexts into the sum of plaintexts and the `k`-th power into `k * m`.
 * `map_mul_enc_zero_eq`: multiplying a ciphertext by a fresh encryption of `0` gives a uniformly
   rerandomized ciphertext of the same plaintext.
 * `val_djExtract_one`: for `s = 1` the extraction is the Paillier function
@@ -49,9 +57,9 @@ with `j ≥ 1` modulo `n ^ (k + 1)`, by writing `C(i, j + 1)` as the falling fac
 The statements are exact algebraic identities in `ZMod (n ^ (s + 1))` for any modulus `n > 1` with
 `s < minFac n` (for an RSA modulus `n = p * q`, any `s < min p q`). The secret exponent is any
 multiple `d` of `φ(n)` coprime to `n`; the paper's choice with `d ≡ 1 mod n ^ s` is one of them.
-Semantic security under the decisional composite residuosity assumption, key generation, and
-efficiency certificates are outside the scope of this file. The paper was not consulted for this
-file; no theorem or page numbers are cited.
+Semantic security under the decisional composite residuosity assumption, key generation, word
+encodings and efficiency certificates are outside the scope of this file. No theorem or page
+numbers of the paper are cited.
 
 ## Main definitions
 
@@ -65,7 +73,8 @@ file; no theorem or page numbers are cited.
 * `Cslib.Crypto.DamgardJurik.one_add_pow_pow_eq_one`, `pow_pow_totient_eq_one`: `1 + n` has order
   dividing `n ^ s`, and blinding factors vanish under `φ(n)`-th powers.
 * `Cslib.Crypto.DamgardJurik.extractNat_eq`, `djExtract_one_add_pow`, `oneAddPowHom_injective`.
-* `Cslib.Crypto.DamgardJurik.dec_enc`, `dec_mul`, `dec_pow`, `map_mul_enc_zero_eq`.
+* `Cslib.Crypto.DamgardJurik.dec_enc`, `enc_mul_enc`, `enc_pow`, `dec_mul`, `dec_pow`,
+  `map_mul_enc_zero_eq`.
 * `Cslib.Crypto.DamgardJurik.val_djExtract_one`: the `s = 1` (Paillier) case.
 
 ## References
@@ -116,7 +125,7 @@ theorem one_add_pow_eq_sum (k i : ℕ) :
 
 /-- The binomial expansion with the constant term split off:
 `(1 + n) ^ i = 1 + n * ∑_{j < k} C(i, j + 1) * n ^ j` in `ZMod (n ^ (k + 1))`. -/
-theorem one_add_pow_eq_one_add_mul (k i : ℕ) :
+private theorem one_add_pow_eq_one_add_mul (k i : ℕ) :
     (1 + (n : ZMod (n ^ (k + 1)))) ^ i =
       1 + n * ((∑ j ∈ Finset.range k, i.choose (j + 1) * n ^ j : ℕ) : ZMod (n ^ (k + 1))) := by
   rw [one_add_pow_eq_sum, Finset.sum_range_succ', Nat.choose_zero_right, Nat.cast_one, pow_zero,
@@ -127,7 +136,7 @@ theorem one_add_pow_eq_one_add_mul (k i : ℕ) :
   exact Finset.sum_congr rfl fun j _ => by ring
 
 /-- An element congruent to `1` modulo `n` has `n ^ s`-th power `1` in `ZMod (n ^ (s + 1))`. -/
-theorem pow_pow_eq_one_of_dvd {s : ℕ} {x : ZMod (n ^ (s + 1))}
+private theorem pow_pow_eq_one_of_dvd {s : ℕ} {x : ZMod (n ^ (s + 1))}
     (hx : (n : ZMod (n ^ (s + 1))) ∣ x - 1) : x ^ n ^ s = 1 := by
   have h := dvd_sub_pow_of_dvd_sub hx s
   rw [one_pow, ← Nat.cast_pow, ZMod.natCast_self, zero_dvd_iff, sub_eq_zero] at h
@@ -139,7 +148,7 @@ theorem one_add_pow_pow_eq_one (s : ℕ) : (1 + (n : ZMod (n ^ (s + 1)))) ^ n ^ 
 
 /-- An element of `ZMod (n ^ (s + 1))` whose reduction modulo `n` is `1` is congruent to `1`
 modulo `n`. -/
-theorem natCast_dvd_sub_one [NeZero n] {s : ℕ} {x : ZMod (n ^ (s + 1))}
+private theorem natCast_dvd_sub_one [NeZero n] {s : ℕ} {x : ZMod (n ^ (s + 1))}
     (hx : ZMod.castHom (dvd_pow_self n s.succ_ne_zero) (ZMod n) x = 1) :
     (n : ZMod (n ^ (s + 1))) ∣ x - 1 := by
   have : NeZero (n ^ (s + 1)) := ⟨pow_ne_zero _ (NeZero.ne n)⟩
@@ -162,17 +171,17 @@ theorem pow_pow_totient_eq_one [NeZero n] {s : ℕ} (r : (ZMod (n ^ (s + 1)))ˣ)
   rw [map_pow, ZMod.castHom_apply, h]
 
 /-- The unit `1 + n` of `ZMod (n ^ (s + 1))`. -/
-@[expose] def oneAddUnit [NeZero n] (s : ℕ) : (ZMod (n ^ (s + 1)))ˣ :=
+private def oneAddUnit [NeZero n] (s : ℕ) : (ZMod (n ^ (s + 1)))ˣ :=
   Units.ofPowEqOne _ (n ^ s) (one_add_pow_pow_eq_one n s) (pow_ne_zero _ (NeZero.ne n))
 
 @[simp]
-theorem coe_oneAddUnit [NeZero n] (s : ℕ) :
+private theorem coe_oneAddUnit [NeZero n] (s : ℕ) :
     (oneAddUnit n s : ZMod (n ^ (s + 1))) = 1 + n :=
   rfl
 
 /-- `m ↦ (1 + n) ^ m` from `ZMod (n ^ s)`, written multiplicatively, to the units of
 `ZMod (n ^ (s + 1))`. -/
-@[expose] def oneAddPowHom [NeZero n] (s : ℕ) :
+def oneAddPowHom [NeZero n] (s : ℕ) :
     Multiplicative (ZMod (n ^ s)) →* (ZMod (n ^ (s + 1)))ˣ where
   toFun a := oneAddUnit n s ^ (Multiplicative.toAdd a).val
   map_one' := by simp
@@ -336,7 +345,7 @@ variable {n s : ℕ}
   djExtract n s (c ^ d) * (d : ZMod (n ^ s))⁻¹
 
 /-- Powers of `1 + n` depend only on the exponent modulo `n ^ s`. -/
-theorem one_add_pow_mod (i : ℕ) :
+private theorem one_add_pow_mod (i : ℕ) :
     (1 + (n : ZMod (n ^ (s + 1)))) ^ i = (1 + (n : ZMod (n ^ (s + 1)))) ^ (i % n ^ s) :=
   pow_eq_pow_mod i (one_add_pow_pow_eq_one n s)
 
