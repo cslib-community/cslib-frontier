@@ -8,9 +8,9 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Foundations.Control.Except
-import CslibFrontier.Languages.Electrical.NetlistCertificate
-import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
-import CslibFrontierTests.TIDA060021
+public import CslibFrontier.Languages.Electrical.NetlistCertificate
+public import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
+public import CslibFrontierTests.TIDA060021
 import Mathlib.Analysis.Real.Pi.Bounds
 
 /-! # TIDA-060021: the frequency specification of the flattened fourth-order board
@@ -180,7 +180,7 @@ theorem db_le_of_le_sq {y : ℝ} {s g₀ L : ℚ} (hy : 0 ≤ y) (hs : (s : ℝ)
 variable {n m : ℕ} {G : RatLTI n m 1} {j : Fin m} {T : List GainBand}
 
 /-- A common upper bound `c` of the checked bands of a section bounds the gain on it. -/
-theorem norm_le_of_cover {c : ℚ} (hT : ∀ b ∈ T, b.check G j = true)
+public theorem norm_le_of_cover {c : ℚ} (hT : ∀ b ∈ T, b.check G j = true)
     (hc : ∀ b ∈ T, decide (b.hi ≤ c) = true) {f : ℝ} (hf : ∃ b ∈ T, b.Mem f) :
     ‖hzGain G.toSystem j f‖ ≤ c := by
   obtain ⟨b, hb, hm⟩ := hf
@@ -189,7 +189,7 @@ theorem norm_le_of_cover {c : ℚ} (hT : ∀ b ∈ T, b.check G j = true)
 
 /-- If every checked band of a section has `hi² / g₀² ≤ 10 ^ (L / 10)`, the gain on the section
 is at most `10 ^ (L / 20) g₀`. -/
-theorem norm_le_db_of_cover {g₀ L : ℚ} (hT : ∀ b ∈ T, b.check G j = true)
+public theorem norm_le_db_of_cover {g₀ L : ℚ} (hT : ∀ b ∈ T, b.check G j = true)
     (hc : ∀ b ∈ T, dbLe (b.hi ^ 2 / g₀ ^ 2) L = true) (hg : 0 < g₀) {f : ℝ}
     (hf : ∃ b ∈ T, b.Mem f) : ‖hzGain G.toSystem j f‖ ≤ (10 : ℝ) ^ ((L : ℝ) / 20) * g₀ := by
   obtain ⟨b, hb, hm⟩ := hf
@@ -227,8 +227,14 @@ theorem norm_le_db_of_pointOk {B : FreqBand} {ω g₀ L : ℚ} (hω : G.pointOk 
     ‖hzGain G.toSystem j ((ω : ℝ) / (2 * π))‖ ≤ (10 : ℝ) ^ ((L : ℝ) / 20) * g₀ :=
   le_db_of_sq_le (norm_nonneg _) (sq_norm_hzGain_of_pointOk hω).le hg h
 
+/-- A lower decibel level at a witness point. -/
+public theorem db_le_norm_of_pointOk {B : FreqBand} {ω g₀ L : ℚ} (hω : G.pointOk B ω = true)
+    (hg : 0 < g₀) (h : dbGe (G.sqGainAt 0 j ω / g₀ ^ 2) L = true) :
+    (10 : ℝ) ^ ((L : ℝ) / 20) * g₀ ≤ ‖hzGain G.toSystem j ((ω : ℝ) / (2 * π))‖ :=
+  db_le_of_le_sq (norm_nonneg _) (sq_norm_hzGain_of_pointOk hω).ge hg h
+
 /-- A strict lower bound at a witness point. -/
-theorem lt_norm_of_pointOk {B : FreqBand} {ω c : ℚ} (hω : G.pointOk B ω = true) (hc : 0 ≤ c)
+public theorem lt_norm_of_pointOk {B : FreqBand} {ω c : ℚ} (hω : G.pointOk B ω = true) (hc : 0 ≤ c)
     (h : c ^ 2 < G.sqGainAt 0 j ω) : (c : ℝ) < ‖hzGain G.toSystem j ((ω : ℝ) / (2 * π))‖ := by
   have hsq := sq_norm_hzGain_of_pointOk (j := j) hω
   have hc' : (0 : ℝ) ≤ c := by exact_mod_cast hc
@@ -242,7 +248,7 @@ theorem witness_le_1040000 : 6534320 / (2 * π) ≤ 1040000 := by
   nlinarith [Real.pi_gt_d4]
 
 /-- The stopband witness frequency `28462896 / (2π) Hz` is at least `4.53 MHz`. -/
-theorem le_stop_witness : 4530000 ≤ 28462896 / (2 * π) := by
+public theorem le_stop_witness : 4530000 ≤ 28462896 / (2 * π) := by
   rw [le_div_iff₀ (by positivity)]
   nlinarith [Real.pi_lt_d4]
 
@@ -290,7 +296,7 @@ RLOAD out 0 50
 "
 
 /-- The netlist that `boardText` describes (nodes numbered in order of appearance). -/
-abbrev boardParsed : ParsedNetlist where
+public abbrev boardParsed : ParsedNetlist where
   netlist := { nodes := 19, inputs := 1
                branches := [
                  ⟨1, 0, .voltageSource 0 (some 0)⟩,
@@ -1122,7 +1128,7 @@ RLOAD out 0 50
 "
 
 /-- The netlist that `idealText` describes (nodes numbered in order of appearance). -/
-abbrev idealParsed : ParsedNetlist where
+public abbrev idealParsed : ParsedNetlist where
   netlist := { nodes := 18, inputs := 1
                branches := [
                  ⟨1, 0, .voltageSource 0 (some 0)⟩,

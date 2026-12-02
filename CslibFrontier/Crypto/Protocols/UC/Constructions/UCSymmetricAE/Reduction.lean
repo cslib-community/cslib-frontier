@@ -161,7 +161,6 @@ structure AERedState : Type where
 /-! ### Private polytime, state-encoding, and growth helpers -/
 
 attribute [local fun_prop] computable_lookup_bits computable_insertTableIfAbsent
-  computable_option_isNone
 
 private enc_structure encAERedState : AERedState where
   pending0 : (encOption encBits), ready1 : (encOption encBits), table : encAETable

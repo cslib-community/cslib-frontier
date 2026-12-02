@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.Tile
-import Mathlib.Algebra.BigOperators.Intervals
+import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.Tiles
 
 /-!
 # All routed tiles with one shared box geometry
@@ -24,26 +24,6 @@ namespace Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct
 
 open Cslib.WordRAM Cslib.Algorithms.MatrixMultiplication.Schonhage
 open scoped BigOperators
-
-private structure Progress {L m t N : ℕ} (hm : m ≤ L)
-    (X : Matrix (Fin N) (Fin (D m)) ℤ) (Y : Matrix (Fin (D m)) (Fin N) ℤ)
-    (qs : List (Fin N × Fin N)) (old initial : ℕ → ℕ) (z : Data 160) : Prop where
-  fixed : QueriedProduct.Parameters L m N qs.length z
-  boxes : Parameters L m t N qs.length z
-  index_le : z.regs QueriedProduct.Reg.index ≤ numBands L m N ^ 2
-  groups : QueriedProduct.SavedGroups L m N qs.length old z.mem
-  catalogue : QueriedProduct.EncodedBands hm X Y z.mem
-  geometry : Geometry L m t N qs.length z.mem
-  answers : ∀ i : Fin qs.length,
-    (Wanted.tileKey L m N ∘ Wanted.inputPairs qs) i.val < z.regs QueriedProduct.Reg.index →
-      z.mem (QueriedProduct.groupedBase L m N qs.length +
-          CountingSort.position (Wanted.tileKey L m N ∘ Wanted.inputPairs qs) qs.length i) =
-        Signed.encode ((X * Y) (qs.get i).1 (qs.get i).2)
-  frame : ∀ p,
-    ¬(QueriedProduct.groupedBase L m N qs.length ≤ p ∧
-      p < QueriedProduct.outputBase L m N qs.length) →
-    ¬(directoryBase L m N qs.length ≤ p ∧ p < memoryEnd L m t N qs.length) →
-      z.mem p = initial p
 
 /-- The fixed native loop evaluates every original wanted occurrence and preserves both
 actual routing and shared encoding/geometry readback, with no tile/time oracle. -/
@@ -78,53 +58,17 @@ theorem exec_evaluateTiles {w L m t N A : ℕ} (hw : 0 < w) (hm : m ≤ L) (ht :
         p < QueriedProduct.outputBase L m N qs.length) →
         ¬(directoryBase L m N qs.length ≤ p ∧ p < memoryEnd L m t N qs.length) →
           y.mem p = x.mem p) := by
-  let key := Wanted.tileKey L m N ∘ Wanted.inputPairs qs
-  let T := numBands L m N ^ 2
-  let I := Progress (t := t) hm X Y qs old x.mem
-  let Φ (z : Data 160) :=
-    ∑ j ∈ Finset.Ico (z.regs QueriedProduct.Reg.index) T, tileCharge L m t qs j
-  have hout : QueriedProduct.groupedBase L m N qs.length + qs.length =
-      QueriedProduct.outputBase L m N qs.length := rfl
-  have hgroupBefore := (allocation_order L m t N qs.length).2.1
-  have hstart : I x := ⟨hp, hb, by rw [hi]; omega, hg, he, hgeom,
-    by intro i hk; rw [hi] at hk; omega, by intro p _ _; rfl⟩
-  have hbody (z : Data 160) (hz : I z)
-      (hc : (Cond.lt QueriedProduct.Reg.index QueriedProduct.Reg.tiles).Holds z) :
-      ∃ y C, ExecWithin (w + 2) tileStep z y C ∧ I y ∧ C + 2 + Φ y ≤ Φ z := by
-    have hj : z.regs QueriedProduct.Reg.index < T := by
-      simpa only [Cond.holds_lt, hz.fixed.tiles, T] using hc
-    obtain ⟨y, hr, yp, yb, yi, yg, ye, ygeom, yvalues, yf⟩ :=
-      exec_tileStep hw hm ht X Y qs old z hz.fixed hz.boxes rfl hj
-        hz.groups hz.catalogue hz.geometry hvalues hoffsets hX hY hmag hfit
-    rw [hz.groups.span_length key hoffsets hj] at hr
-    refine ⟨y, _, hr, ?_, ?_⟩
-    · refine ⟨yp, yb, by rw [yi]; omega, yg, ye, ygeom, ?_, ?_⟩
-      · intro i hik
-        change key i.val < y.regs QueriedProduct.Reg.index at hik
-        by_cases hki : key i.val = z.regs QueriedProduct.Reg.index
-        · exact yvalues i hki
-        · have hold : key i.val < z.regs QueriedProduct.Reg.index := by rw [yi] at hik; omega
-          have hpos := hz.groups.position_lt_span key hoffsets hj.le i.isLt hold
-          have hposQ := CountingSort.position_lt key i.isLt
-          dsimp only [key] at hpos hposQ
-          exact (yf _ (by omega) (by omega)).trans (hz.answers i hold)
-      · intro p ho hf
-        have hbQ := (hz.groups.span_bounds key hoffsets hj).2
-        exact (yf p (by omega) hf).trans (hz.frame p ho hf)
-    · have hsplit := Finset.sum_eq_sum_Ico_succ_bot hj (tileCharge L m t qs)
-      dsimp only [Φ]
-      rw [yi, hsplit]
-      dsimp only [tileCharge, key]
-      omega
-  obtain ⟨y, hr, hy, hc⟩ := ExecWithin.loop_potential I Φ hbody hstart
-  have hlast : y.regs QueriedProduct.Reg.index = T := by
-    have h := hy.index_le
-    simp only [Cond.holds_lt, hy.fixed.tiles] at hc
-    dsimp only [T] at *
-    omega
-  refine ⟨y, by simpa only [Φ, hi, Nat.Ico_zero_eq_range, T, evaluateTiles] using hr, hy.fixed,
-    hy.boxes, hy.groups, hy.catalogue, hy.geometry, fun i => hy.answers i ?_, hy.frame⟩
-  obtain ⟨h1, h2⟩ := Wanted.inputPairs_lt qs i i.isLt
-  exact hlast ▸ Wanted.tileKey_lt hm _ h1 h2
+  obtain ⟨y, hr, yp, yg, ye, ⟨yb, ygeom⟩, yans, yfr⟩ := QueriedProduct.exec_evaluateTiles_of_step
+    hm X Y qs old x tileStep (tileCharge L m t qs)
+    (fun z => Parameters L m t N qs.length z ∧ Geometry L m t N qs.length z.mem)
+    (directoryBase L m N qs.length) (memoryEnd L m t N qs.length)
+    (allocation_order L m t N qs.length).2.1 hp hi hg he ⟨hb, hgeom⟩ hoffsets
+    fun z zp hj zg ze ⟨zb, zgeom⟩ => by
+      obtain ⟨y, hr, yp, yb, yi, yg, ye, ygeom, yvalues, yf⟩ :=
+        exec_tileStep hw hm ht X Y qs old z zp zb rfl hj zg ze zgeom hvalues hoffsets hX hY hmag
+          hfit
+      rw [zg.span_length (Wanted.tileKey L m N ∘ Wanted.inputPairs qs) hoffsets hj] at hr
+      exact ⟨y, _, hr, by dsimp only [tileCharge]; omega, yp, yi, yg, ye, ⟨yb, ygeom⟩, yvalues, yf⟩
+  exact ⟨y, hr, yp, yb, yg, ye, ygeom, yans, yfr⟩
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct

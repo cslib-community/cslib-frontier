@@ -36,7 +36,9 @@ the stateless relay in `Machine.IsPPTFamily.comp_of_replyBounded_subsingleton`.
 whose replies are bounded relative to its encoded state, when the caller's growth bound does
 not depend on the reply bound and its per-activation request cost (`WordInterface.requestCost`)
 is polynomially bounded; `PPTCertificate.exists_steady_of_subsingleton` supplies that steady
-growth bound for any caller with subsingleton state.
+growth bound for any caller with subsingleton state. `SteadyAdversaryAdmissible` packages those
+caller premises for a UC adversary over `WordPort`s, and `steadyAdversaryAdmissible_dummy`
+discharges them unconditionally for `dummyAdversary`.
 `Machine.IsReplyBounded.comp` transports global bounds on both machines' replies to
 the exported replies of the composite.
 These are original library constructions for strict PPT.
@@ -668,6 +670,52 @@ theorem PPTCertificate.exists_steady_of_subsingleton {M : ℕ → Finset (Fin n)
   have := hM p.secParam p.corrupted
   rw [← hs', Subsingleton.elim s' s]
   exact Nat.le_add_right _ _
+
+/-- Structural admissibility predicate for a UC adversary `A` relative to imported network port
+`net` and exported control port `control`, packaging the caller premises of
+`PPTCertificate.isPPT_comp_of_steady` (#8377, #5293; migrating sibling construction-specific
+admissibility predicates is tracked in #5293).
+
+* `steady` (per-activation additive state growth independent of `PPTParam.replyBound`) excludes
+  stateful adversaries that retain replies across activations.
+* `sends` (`IsCostBounded requestCost` on the unlowered handler quantified over all states and
+  untruncated replies) excludes adversaries whose request lengths depend on untruncated replies.
+
+`dummyAdversary` satisfies both fields unconditionally (`steadyAdversaryAdmissible_dummy`).
+Removing this admissibility restriction for general strict-PPT adversaries is tracked in #5293. -/
+structure SteadyAdversaryAdmissible {n : ℕ} {NetQ NetR AdvQ AdvR : Type}
+    (net : WordPort NetQ NetR) (control : WordPort AdvQ AdvR)
+    (A : Adversary n AdvQ AdvR NetQ NetR) : Prop where
+  /-- `A` admits a strict-PPT certificate whose additive growth ignores `PPTParam.replyBound`. -/
+  steady : ∃ cert : PPTCertificate A (WordInterface.net net) (WordInterface.net control),
+    ∀ (p : PPTParam n) (b : ℕ) (req : List Bool),
+      cert.growth ⟨p.secParam, b, p.corrupted⟩ req ≤ cert.growth p req
+  /-- Per-activation `WordInterface.requestCost` of `A` is bounded by a uniform polytime unary
+  function of `(p, req)`. -/
+  sends : ∃ budget : PPTParam n → List Bool → ℕ,
+    ComputableInPolyTime (fun x : PPTParam n × List Bool => budget x.1 x.2)
+      (encProd (encPPTParam n) encBits) encUnary ∧
+    ∀ (p : PPTParam n) (req : List Bool) (s : (A p.secParam p.corrupted).State),
+      OracleComp.IsCostBounded (WordInterface.net net).requestCost
+        (((A p.secParam p.corrupted).handle (control.queryDecoder.decode req)).run s)
+        (budget p req)
+
+/-- `dummyAdversary` satisfies `SteadyAdversaryAdmissible` unconditionally for any network port
+`net` (#8377, #5293). -/
+theorem steadyAdversaryAdmissible_dummy (n : ℕ) {NetQ NetR : Type} (net : WordPort NetQ NetR) :
+    SteadyAdversaryAdmissible net net (dummyAdversary n NetQ NetR) where
+  steady := by
+    obtain ⟨c⟩ := Adversary.isPPT_dummyAdversary n net
+    exact c.exists_steady_of_subsingleton fun _ _ => inferInstanceAs (Subsingleton PUnit)
+  sends := ⟨fun _ req => (net.query (net.queryDecoder.decode req)).length + 1,
+    (ComputableInPolyTime.length_bits.comp
+      (net.queryDecoder.computableInPolyTime.encoding_comp.comp
+        (ComputableInPolyTime.snd (encPPTParam n) encBits))).unary_add'
+      (ComputableInPolyTime.const 1),
+    fun _ req _ => ((OracleComp.IsCostBounded.query
+      (cost := (WordInterface.net net).requestCost)
+      (Sum.inr (net.queryDecoder.decode req))).bind fun _ =>
+        OracleComp.IsCostBounded.pure _ 0).mono (by simp [WordInterface.net])⟩
 
 /-! ### Composition via a reflexive-transitive callee step relation -/
 

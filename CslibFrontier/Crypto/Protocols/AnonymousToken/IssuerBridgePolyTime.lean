@@ -507,30 +507,6 @@ private theorem computableInPolyTime_acceptDraftSpendPre {PolicyState : Type}
   dsimp only [acceptDraftSpendPre, DraftSpendRequest.withinRange]
   fun_prop
 
-/-- Branching on a computed option runs only the selected certified continuation. -/
-private theorem isOraclePPTOn_optionElim {Caller α β Operation : Type} [DecidableEq Operation]
-    {encIn : Caller ↪ List Bool} {encA : α ↪ List Bool} {encOut : β ↪ List Bool}
-    {opt : Caller → Option α} {onNone : Caller → WordOracleComp Operation β}
-    {onSome : Caller → α → WordOracleComp Operation β}
-    (hopt : ComputableInPolyTime opt encIn (encOption encA))
-    (hNone : IsOraclePPTOn encIn encOut onNone)
-    (hSome : IsOraclePPTOn (encProd encIn encA) encOut (fun p => onSome p.1 p.2)) :
-    IsOraclePPTOn encIn encOut fun a => (opt a).elim (onNone a) (onSome a) := by
-  rcases isEmpty_or_nonempty α with hα | hα
-  · refine hNone.congr fun a State oracle s => ?_
-    cases opt a with
-    | none => rfl
-    | some x => exact isEmptyElim x
-  obtain ⟨dflt⟩ := hα
-  have hgetD : ComputableInPolyTime (fun a => (opt a).getD dflt) encIn encA :=
-    (ComputableInPolyTime.optionElimWithInput hopt (.const dflt) (.snd encIn encA)).of_enc_eq
-      fun a => by cases opt a <;> rfl
-  refine (IsOraclePPTOn.cond (condition := fun a => (opt a).isSome) (by fun_prop)
-    (hSome.preprocess (ComputableInPolyTime.id'.prod hgetD)) hNone).congr fun a State oracle s => ?_
-  cases opt a <;> rfl
-
-attribute [local fun_prop] isOraclePPTOn_optionElim
-
 private theorem isOraclePPTOn_draftQueryCases {Caller β : Type}
     {encIn : Caller ↪ List Bool} {encOut : β ↪ List Bool}
     {q : Caller →
@@ -629,7 +605,7 @@ private theorem isOraclePPTOn_spendBranchHandler {PolicyState : Type}
   dsimp only [spendBranchHandler]
   option_match_to_elim
   refine IsOraclePPTOn.cond hpre (IsOraclePPTOn.bind_with hchoose ?_) (by fun_prop)
-  refine isOraclePPTOn_optionElim (by fun_prop) (by fun_prop) ?_
+  refine IsOraclePPTOn.optionElim (by fun_prop) (by fun_prop) ?_
   refine IsOraclePPTOn.ite (.binary_lt' (.snd _ _) (by fun_prop)) ?_ (by fun_prop)
   fun_prop
 
