@@ -91,4 +91,9 @@ example : ComputableInLogSpace (fun p : ℕ × ℕ => ((List.range p.1).map fun 
     (f := fun p : ((ℕ × ℕ) × ℕ) × ℕ => p.1.1.2 + p.2 + p.1.2) (by fun_prop)
   fun_prop
 
+/-- The same equality test reads its first number in binary and its second in unary. -/
+example : ComputableInPolySpace (fun p : ℕ × ℕ => decide (p.1 = p.2))
+    (encProd encNat encUnary) encBool :=
+  (ComputableInLogSpace.unaryEq (.fst encUnary encUnary) (.snd encUnary encUnary)).binaryParameter
+
 end CslibFrontierTests.LogSpaceUnary

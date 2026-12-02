@@ -12,9 +12,9 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.MPC.Basic
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Malicious Real/Ideal Multi-Party Computation Taxonomy
@@ -382,14 +382,9 @@ theorem idealWithAbort_toAbortSimulator {ι : Type u} {In Out : ι → Type u} [
     (f : OptFunctionality ι In Out) (C : Finset ι) {AdvOut : Type u}
     (S : FairSimulator ι In Out C AdvOut) (t : ∀ i, In i) :
     idealWithAbort f C S.toAbortSimulator t = idealFair f C S t := by
-  simp only [idealWithAbort, idealFair, FairSimulator.toAbortSimulator, PMF.bind_map]
-  congr 1
-  funext act
-  cases act with
-  | inl sa =>
-    simp only [PMF.map_comp, Function.comp_def, Bool.false_eq_true, ↓reduceIte, PMF.bind_const]
-  | inr p =>
-    simp only [PMF.map_comp, Function.comp_def, ↓reduceIte]
+  simp only [idealWithAbort, idealFair, FairSimulator.toAbortSimulator, pmf_norm]
+  peel_binds act
+  cases act <;> simp only [pmf_norm, Bool.false_eq_true, ↓reduceIte, PMF.bind_const]
 
 /-- Embed a `DeliverySimulator` directly into `AbortSimulator`. -/
 noncomputable def DeliverySimulator.toAbortSimulator {ι : Type u} {In Out : ι → Type u}
@@ -412,10 +407,8 @@ theorem delivered_of_mem_support_idealDelivery {ι : Type u} {In Out : ι → Ty
     {S : DeliverySimulator ι In Out C AdvOut} {t : ∀ i, In i}
     {o : ExecutionOutcome ι Out C AdvOut} (ho : o ∈ (idealDelivery f C S t).support) :
     o.Delivered := by
-  simp only [idealDelivery, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at ho
-  rcases ho with ⟨⟨_, _⟩, _, _, _, _, _, rfl⟩
-  intro i hi
-  simp
+  supp_cases ho [idealDelivery]
+  exact fun _ _ => rfl
 
 /-- Every outcome in the support of `idealFair` satisfies all-or-nothing fairness: either every
 honest party receives an output or none does. -/
@@ -424,17 +417,10 @@ theorem isFair_of_mem_support_idealFair {ι : Type u} {In Out : ι → Type u} [
     {S : FairSimulator ι In Out C AdvOut} {t : ∀ i, In i}
     {o : ExecutionOutcome ι Out C AdvOut} (ho : o ∈ (idealFair f C S t).support) :
     o.IsFair := by
-  simp only [idealFair, PMF.mem_support_bind_iff] at ho
-  rcases ho with ⟨act, _, ho⟩
-  cases act with
-  | inl sa =>
-    simp only [PMF.mem_support_map_iff] at ho
-    rcases ho with ⟨_, _, rfl⟩
-    exact Or.inr fun _ _ => rfl
-  | inr p =>
-    simp only [PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at ho
-    rcases ho with ⟨_, _, _, _, rfl⟩
-    exact Or.inl fun _ _ => rfl
+  supp_cases ho [idealFair] with ⟨act, -, ho⟩
+  cases act <;> supp_cases ho
+  · exact Or.inr fun _ _ => rfl
+  · exact Or.inl fun _ _ => rfl
 
 /-- Deterministic correctness of `idealWithAbort`: in any supported outcome of `idealWithAbort`
 for a deterministic functionality `f`, there is a single effective coalition input `t'C` such that
@@ -449,12 +435,10 @@ theorem exists_effectiveInput_of_mem_support_idealWithAbort_deterministic
     ∃ t'C : (i : C) → Option (In i.val),
       ∀ (i : ι) (hi : i ∉ C) (y : Out i),
         o.honestOut i hi = some y → y = f (patchOptInput C t t'C) i := by
-  simp only [idealWithAbort, OptFunctionality.ofDeterministic, PMF.pure_bind,
-    PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at ho
-  rcases ho with ⟨⟨t'C, st⟩, _, ⟨deliv, a⟩, _, rfl⟩
+  supp_cases ho [idealWithAbort, OptFunctionality.ofDeterministic] with ⟨⟨t'C, _⟩, -, _, -, rfl⟩
   refine ⟨t'C, fun i hi y hy => ?_⟩
   dsimp only at hy
-  split_ifs at hy with h
+  split_ifs at hy
   exact (Option.some.inj hy).symm
 
 /-! ### Definition 8.1: Perfect, statistical, and computational malicious MPC security -/
@@ -798,15 +782,9 @@ theorem map_outcome_idealFairDetectable {ι : Type u} {In Out : ι → Type u} [
     (S : DetectableFairSimulator ι In Out C AdvOut) (t : ∀ i, In i) :
     (idealFairDetectable f C S t).map DetectableOutcome.outcome =
       idealFair f C S.toFairSimulator t := by
-  simp only [idealFairDetectable, idealFair, DetectableFairSimulator.toFairSimulator, PMF.map_bind,
-    PMF.bind_map]
-  congr 1
-  funext act
-  cases act with
-  | inl p =>
-    simp [PMF.map_comp, Function.comp_def]
-  | inr p =>
-    simp [PMF.map_bind, PMF.map_comp, Function.comp_def]
+  simp only [idealFairDetectable, idealFair, DetectableFairSimulator.toFairSimulator, pmf_norm]
+  peel_binds act
+  cases act <;> simp only [pmf_norm]
 
 /-- Perfect security for **detectable-abort fair MPC**. -/
 @[expose] def PerfectDetectableFairSecure {ι : Type u} {In Out : ι → Type u} [DecidableEq ι]
@@ -850,16 +828,13 @@ theorem delivered_or_blame_mem_of_mem_support_idealFairDetectable
     {d : DetectableOutcome ι Out C AdvOut} (hd : d ∈ (idealFairDetectable f C S t).support) :
     (d.outcome.Delivered ∧ d.blame = none) ∨
       (d.outcome.Aborted ∧ ∃ p ∈ C, d.blame = some p) := by
-  simp only [idealFairDetectable, PMF.mem_support_bind_iff] at hd
-  rcases hd with ⟨act, _, hd⟩
+  supp_cases hd [idealFairDetectable] with ⟨act, -, hd⟩
   cases act with
   | inl p =>
-    simp only [PMF.mem_support_map_iff] at hd
-    rcases hd with ⟨_, _, rfl⟩
+    supp_cases hd
     exact Or.inr ⟨fun _ _ => rfl, p.1.val, p.1.property, rfl⟩
-  | inr p =>
-    simp only [PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hd
-    rcases hd with ⟨_, _, _, _, rfl⟩
+  | inr _ =>
+    supp_cases hd
     exact Or.inl ⟨fun _ _ => rfl, rfl⟩
 
 /-- Under perfect detectable-abort fair security, whenever an execution aborts (and at least one
@@ -951,14 +926,9 @@ theorem PerfectSemiHonestPrivateLe.toPerfectMaliciousSecure {m : ℕ} {spec : Mu
       chooseInput := fun tC => PMF.pure (fun i => some (tC i), tC)
       finish := fun tC yC => ProbComp.eval (S C tC yC) }
   refine ⟨sim, fun t => ?_⟩
-  have hreal := (h C hC t).symm
-  have hgetD : (fun i =>
-      (patchOptInput C t (fun i : C => some (t i.val)) i).getD (defaultIn i)) = t := by
-    funext i
-    simp [patchOptInput_some_self]
   simp only [Protocol.toPassiveRealModel, idealExec, idealDelivery, sim,
-    OptFunctionality.ofTotalFunctionality, hreal, eval_idealJoint, PMF.pure_bind, hgetD,
-    PMF.map_bind, PMF.map_comp, Function.comp_def]
+    OptFunctionality.ofTotalFunctionality, (h C hC t).symm, eval_idealJoint,
+    patchOptInput_some_self, Option.getD_some, pmf_norm]
   rfl
 
 end PassiveBridge

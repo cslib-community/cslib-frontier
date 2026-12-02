@@ -30,7 +30,7 @@ namespace Turing.MultiTapeTM
 and first argument form a framed pair, followed by the unframed second argument. -/
 abbrev encCapturedComparison {α γ : Type} (encIn : γ ↪ List Bool) (encA : α ↪ List Bool) :
     ((γ × α) × α) ↪ List Bool :=
-  encPair (encPair encIn encA) encA
+  encProd (encProd encIn encA) encA
 
 namespace ComputableInPolyTime
 
@@ -48,10 +48,10 @@ theorem orderedInsertWithInput {list : γ → List α} {value : γ → α}
       encIn (encList encA) := by
   have htest : ComputableInPolyTime
       (fun p : γ × α => decide (¬ r p.1 (value p.1) p.2))
-      (encPair encIn encA) encBool := by
+      (encProd encIn encA) encBool := by
     have hcmp : ComputableInPolyTime
         (fun p : γ × α => decide (r p.1 (value p.1) p.2))
-        (encPair encIn encA) encBool :=
+        (encProd encIn encA) encBool :=
       hrel.comp (g := fun p : γ × α => ((p.1, value p.1), p.2)) (by fun_prop)
     simpa only [_root_.decide_not, Function.comp_def] using bool_not.comp hcmp
   simpa only [List.orderedInsert_eq_take_drop] using
@@ -69,7 +69,7 @@ theorem insertionSortWithInput {list : γ → List α}
     fun_prop
   have hstep : ComputableInPolyTime
       (fun p : (γ × List α) × α => p.1.2.orderedInsert (r p.1.1) p.2)
-      (encPair (encPair encIn (encList encA)) encA) (encList encA) := by
+      (encProd (encProd encIn (encList encA)) encA) (encList encA) := by
     apply orderedInsertWithInput (by fun_prop) (by fun_prop)
     exact hrel.comp
       (g := fun p : (((γ × List α) × α) × α) × α => ((p.1.1.1.1, p.1.2), p.2))

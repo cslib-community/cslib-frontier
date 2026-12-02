@@ -247,4 +247,72 @@ theorem iterateWith_of_bounded_growth {initial : α → σ} {count : α → ℕ}
 
 end IsTidyOraclePPTOn
 
+/-- If each supported transition decreases a positive counter by one, one native
+word machine performs all the rounds in time linear in their number and polynomial in
+the maximum active state length. The only operation required on the counter is a test for
+zero. A state encoding is nonempty so that a blank output can stop the machine. -/
+theorem IsTidyOraclePPTOn.exists_time_iterate_to_zero {σ Operation : Type} [DecidableEq Operation]
+    {enc : σ ↪ List Bool} {step : σ → WordOracleComp Operation σ} {remaining size : σ → ℕ}
+    (hp : IsTidyOraclePPTOn enc enc step) (hne : ∀ a, enc a ≠ [])
+    (htest : ComputableInPolyTime (fun a => decide (remaining a = 0)) enc encBool)
+    (hdec : ∀ a, 0 < remaining a → ∀ b ∈ OracleComp.support (step a),
+      remaining b + 1 = remaining a)
+    (inv : σ → ℕ → σ → Prop) (hbase : ∀ a, inv a 0 a)
+    (hpreserve : ∀ a i x, i < remaining a → inv a i x →
+      ∀ y ∈ OracleComp.support (step x), inv a (i + 1) y)
+    (hbound : ∀ a i x, i ≤ remaining a → inv a i x → (enc x).length ≤ size a) :
+    ∃ Q : ℕ → ℕ, Cslib.PolynomiallyBounded Q ∧
+      ComputesTidilyInTimeOn enc enc (fun a => (remaining a + 1) * Q (size a))
+        (fun a => OracleComp.iterate (remaining a) step a) ∧
+      ∀ a z, z ∈ OracleComp.support (OracleComp.iterate (remaining a) step a) →
+        (enc z).length ≤ size a := by
+  classical
+  let : Finite Operation := hp.1
+  let body (x : σ) : WordOracleComp Operation (List Bool) :=
+    if decide (remaining x = 0) then pure [] else enc <$> step x
+  have hbody : IsTidyOraclePPTOn enc encBits body :=
+    IsTidyOraclePPTOn.cond (yes := fun _ => pure []) (no := fun x => enc <$> step x) htest
+      (IsTidyOraclePPTOn.of_computableInPolyTime (ComputableInPolyTime.const ([] : List Bool)))
+      (hp.map (ComputableInPolyTime.of_eq (f := fun x => enc x) fun _ => rfl))
+  obtain ⟨hops, k, State, hfinite, M, c, d, hM⟩ := hbody
+  let Q (n : ℕ) := c * (n + 1) ^ d + 18 * n + 40
+  refine ⟨Q, by dsimp [Q]; fun_prop, ⟨hops, _, _, inferInstance,
+    M.iterateWhile true, fun a => ?_⟩, ?_⟩
+  case refine_2 =>
+    exact fun a z hz => hbound a _ z le_rfl
+      (OracleComp.iterate_invariant (inv a) (hbase a) (hpreserve a) z hz)
+  let program (w : List Bool) : WordOracleComp Operation (List Bool) :=
+    Function.extend enc (fun x => enc <$> step x) (fun _ => pure []) w
+  have hprog (x : σ) : program (enc x) = enc <$> step x :=
+    enc.injective.extend_apply _ _ x
+  let active (n : ℕ) (w : List Bool) := ∃ x, w = enc x ∧
+    remaining x + n = remaining a ∧ inv a n x
+  let t := c * (size a + 1) ^ d
+  have htime (n : ℕ) (hn : n ≤ remaining a) (x : σ) (hx : inv a n x) :
+      M.ComputesTidily (enc x) t (body x) := by
+    have h := (hM x).mono (Nat.mul_le_mul_left c
+      (Nat.pow_le_pow_left (Nat.add_le_add_right (hbound a n x hn hx) 1) d))
+    simpa only [encBits, Function.Embedding.coe_refl, id_map] using h
+  have hlo := ComputesTidily.iterateWhile (tm := M) true (step := program) active
+    (r := remaining a) (t := t) (L := size a) (w₀ := enc a)
+    ⟨a, rfl, by omega, hbase a⟩ (by
+      rintro n hn _ ⟨x, rfl, hr, hx⟩
+      have hpos : remaining x ≠ 0 := by omega
+      simpa only [hprog, body, hpos, decide_false, Bool.false_eq_true, ↓reduceIte] using
+        htime n hn.le x hx) (by
+      rintro n hn _ ⟨x, rfl, hr, hx⟩ _ oracle s s' w hw
+      rw [hprog] at hw
+      obtain ⟨y, hy, rfl⟩ :=
+        OracleComp.mem_supportWith_map_iff.mp (ProbOracleComp.mem_support_of_mem oracle hw)
+      have hd := hdec x (by omega) y hy
+      exact ⟨⟨y, rfl, by omega, hpreserve a n x hn hx y hy⟩, hne y⟩) (by
+      rintro _ ⟨x, rfl, hr, hx⟩
+      have hz : remaining x = 0 := by omega
+      simpa only [body, hz, decide_true, ↓reduceIte] using htime _ le_rfl x hx) (by
+      rintro n hn _ ⟨x, rfl, _, hx⟩
+      exact hbound a n x hn hx)
+  have heq := OracleComp.iterate_map (remaining a) step program enc hprog a
+  rw [heq] at hlo
+  exact hlo.mono (by dsimp only [Q, t]; nlinarith [Nat.zero_le (remaining a * size a)])
+
 end Turing.MultiTapePTM.Internal.Oracle

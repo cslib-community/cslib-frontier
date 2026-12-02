@@ -158,7 +158,11 @@ structure WordInterface {ι : Type} (E : ι → Type) : Type 1 where
   /-- Total decoder recovering a typed reply from a word. -/
   decodeReply : (q : ι) → List Bool → E q
   decodeReply_reply : ∀ q r, decodeReply q (reply q r) = r
-  /-- Decoding a reply word and re-encoding it is one polynomial-time word map per channel. -/
+  /-- Decoding a reply word and re-encoding it is one polynomial-time word map per channel.
+  Because `replyNormalize : Channel → List Bool → List Bool` is indexed only by `Channel` (via
+  `reply_decodeReply`), queries mapped to the same `Channel` must share the same reply-word image
+  (and hence equinumerous reply types `E q`); otherwise distinct reply types should use distinct
+  `Channel` tags. -/
   replyNormalize : Channel → List Bool → List Bool
   reply_decodeReply : ∀ q w, reply q (decodeReply q w) = replyNormalize (channel q) w
   computable_replyNormalize :

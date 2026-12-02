@@ -94,15 +94,13 @@ public lemma read_deg : ComputableInDegree Tape.read eTape eSym 1 1 := by
 @[local fun_prop]
 public lemma movePos_deg :
     ComputableInDegree (fun t : Tape => t.move .pos) eTape eTape 1 1 := by
-  simp only [Tape.move]
-  degree
+  degree [Tape.move]
 
 /-- A left move. -/
 @[local fun_prop]
 public lemma moveNeg_deg :
     ComputableInDegree (fun t : Tape => t.move .neg) eTape eTape 1 1 := by
-  simp only [Tape.move]
-  degree
+  degree [Tape.move]
 
 /-- Moving the head. -/
 @[local fun_prop]
@@ -433,8 +431,8 @@ public theorem stepWith_inO :
     have hcfg : (eCfg c.cfg).length ≤ (eWCtx c).length := by ctx_len
     have hdesc : (eDesc c.desc).length ≤ (eWCtx c).length := by ctx_len
     have htapes : (encList eTape c.cfg.workTapes).length ≤ (eWCtx c).length := by ctx_len
-    have htable : (encList (encPair eKey eAct) c.desc.table).length ≤ (eDesc c.desc).length := by
-      ctx_len
+    have htable : (encList (encPair eKey eAct) c.desc.table).length ≤ (eDesc c.desc).length :=
+      eDesc_table_length_le c.desc
     have hsq : ((encNat c.cfg.inputPos).length + 1) ^ 2 ≤ wTime c := Nat.le_add_left _ _
     rcases hq : c.cfg.state with _ | q
     · simp only [Option.elim_none]
