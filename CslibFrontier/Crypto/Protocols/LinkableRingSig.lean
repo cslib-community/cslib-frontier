@@ -8,17 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Linear
+public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Data.Fin.Basic
-import CslibFrontier.Probability.Uniform
-import Mathlib.Algebra.Field.ZMod
+import Mathlib.Tactic.Abel
 
 /-!
-# Linkable Spontaneous Anonymous Group (LSAG) Ring Signatures
+# Linkable Spontaneous Anonymous Group (LSAG) Ring Signatures: cyclic challenge chain and linking
 
-This module formalizes the algebraic and exact-`PMF` core of the linkable ring signatures of Liu,
-Wei, and Wong (*Linkable Spontaneous Anonymous Group Signature for Ad Hoc Groups*, ACISP 2004)
-over an additive `ZMod q`-module `G` with generators `g` and `h`.
+This module formalizes the cyclic challenge-chain construction and linking of the linkable ring
+signatures of Liu, Wei, and Wong (*Linkable Spontaneous Anonymous Group Signature for Ad Hoc
+Groups*, ACISP 2004) over an additive `ZMod q`-module `G` with generators `g` and `h`.
 
 A ring is `ring : Fin n → G`; a signer at position `π` with `ring π = sk • g` publishes the key
 image `I = sk • h`. The signature `⟨I, c₀, s⟩` is accepted when the challenge chain
@@ -45,33 +44,24 @@ once around the ring, returns to `c₀`. Each step is a Chaum–Pedersen equatio
   chain is closed, and `Cslib.Crypto.Protocols.LinkableRingSig.verify_sign` is completeness.
 * `Cslib.Crypto.Protocols.LinkableRingSig.link_sign_iff`: for `h ≠ 0` (prime `q`), two honest
   signatures link exactly when they use the same secret key.
-* `Cslib.Crypto.Protocols.LinkableRingSig.exists_dlog_of_fork`: two accepting steps at one ring
-  position with equal commitments and distinct challenges give `x` with `x • g = ring j` and
-  `x • h = I` (via `SigmaProtocol.chaumPedersen_specialSoundness`).
-* `Cslib.Crypto.Protocols.LinkableRingSig.eq_of_fork_keyImage`,
-  `Cslib.Crypto.Protocols.LinkableRingSig.eq_sk_of_fork_keyImage`: linkability soundness (forks
-  with one key image at two positions of a ring of distinct keys are at the same position) and
-  non-slanderability (a fork for the key image `sk • h` extracts `sk` itself).
-* `Cslib.Crypto.Protocols.LinkableRingSig.map_signerStep_eq_map_simStep`: for every challenge `c`,
-  the signer's step `(u • g, u • h, u - c * sk)` under a uniform nonce has the law of the
-  simulated step `(s • g + c • ring π, s • h + c • I, s)` under a uniform response.
 
 ## Scope
 
 The tag base `h` is fixed, which models linkability within one scope or event (Liu, Wei, and Wong
 take `h` to be a hash of the ring); per-key tags as in later one-time ring signatures are not
-modeled. The hash `H` is an arbitrary function, and all results hold for every `H`: the random
-oracle, unforgeability, the rewinding argument that produces forks, and signer anonymity of the
-full signature (which needs a programmable oracle) are out of scope; the step-level law above is
-the algebraic fact that anonymity rests on. The ring is nonempty (`[NeZero n]`). With `h = 0` every
-key image is `0`, so all signatures link; with `g = 0` every ring key is `0`.
+modeled. The hash `H` is an arbitrary function, and all results hold for every `H`: dual-base
+Chaum–Pedersen extraction and fixed-challenge simulation live in
+`SigmaProtocol.chaumPedersen_specialSoundness` and `SigmaProtocol.chaumPedersen_specialHVZK`, while
+random-oracle unforgeability, rewinding, and full signer anonymity are out of scope. The ring is
+nonempty (`[NeZero n]`). With `h = 0` every key image is `0`, so all signatures link; with `g = 0`
+every ring key is `0`.
 -/
 
 public section
 
 namespace Cslib.Crypto.Protocols.LinkableRingSig
 
-open Cslib.Probability Fin.NatCast
+open Fin.NatCast
 
 /-- An LSAG signature: key image, initial challenge, and one response per ring position. -/
 structure Signature (G : Type*) (q n : ℕ) where
@@ -187,11 +177,11 @@ theorem verify_sign (g h : G) (H : (Fin n → G) → G → M → G → G → ZMo
 
 end Chain
 
-/-! ### Linkability and extraction -/
+/-! ### Linkability -/
 
 section Link
 
-variable {q n : ℕ} {G : Type}
+variable {q n : ℕ} {G : Type*}
 
 /-- Two signatures are linked when their key images agree. -/
 @[expose] def link (σ₁ σ₂ : Signature G q n) : Prop :=
@@ -208,61 +198,16 @@ positions, nonces, and responses) are linked exactly when they use the same secr
 theorem link_sign_iff [NeZero n] {M : Type*} {g h : G} (hh : h ≠ 0)
     (H : (Fin n → G) → G → M → G → G → ZMod q) (ring₁ ring₂ : Fin n → G) (m₁ m₂ : M)
     (π₁ π₂ : Fin n) (sk₁ sk₂ u₁ u₂ : ZMod q) (s₁ s₂ : Fin n → ZMod q) :
-    link (sign g h H ring₁ m₁ π₁ sk₁ u₁ s₁) (sign g h H ring₂ m₂ π₂ sk₂ u₂ s₂) ↔ sk₁ = sk₂ :=
-  ⟨fun hl => smul_left_injective (ZMod q) hh hl, fun hsk => congrArg (· • h) hsk⟩
-
-/-- **Dual-base extraction**: two accepting chain steps at one ring key `pk` with equal
-commitments and distinct challenges give `x` with `x • g = pk` and `x • h = I`. -/
-theorem exists_dlog_of_fork {g h pk I : G} {c₁ c₂ s₁ s₂ : ZMod q}
-    (hc : c₁ ≠ c₂) (hL : s₁ • g + c₁ • pk = s₂ • g + c₂ • pk)
-    (hR : s₁ • h + c₁ • I = s₂ • h + c₂ • I) :
-    ∃ x : ZMod q, x • g = pk ∧ x • h = I := by
-  classical
-  have := SigmaProtocol.chaumPedersen_specialSoundness (ι := Function.Embedding.refl (ZMod q))
-    (g := g) (h, pk, I) (s₁ • g + c₁ • pk, s₁ • h + c₁ • I) (-c₁) s₁ (-c₂) s₂ (neg_injective.ne hc)
-    (by simp only [SigmaProtocol.chaumPedersen_accepts_iff, Function.Embedding.refl_apply,
-      neg_smul, add_neg_cancel_right, and_self])
-    (by simp only [SigmaProtocol.chaumPedersen_accepts_iff, Function.Embedding.refl_apply,
-      neg_smul, hL, hR, add_neg_cancel_right, and_self])
-  exact ⟨_, this⟩
-
-/-- **Non-slanderability**: for `h ≠ 0`, a witness extracted at position `j` for the key image
-`sk • h` is `sk` itself, so `ring j = sk • g`. -/
-theorem eq_sk_of_fork_keyImage {g h : G} (hh : h ≠ 0) {ring : Fin n → G} {j : Fin n}
-    {x sk : ZMod q} (hx : x • g = ring j ∧ x • h = sk • h) : x = sk ∧ ring j = sk • g := by
-  have hxs : x = sk := smul_left_injective (ZMod q) hh hx.right
-  exact ⟨hxs, hxs ▸ hx.left.symm⟩
-
-/-- **Linkability soundness**: for `h ≠ 0` and a ring of distinct keys, witnesses extracted at
-positions `j` and `k` for one key image `I` agree, so `j = k`. -/
-theorem eq_of_fork_keyImage {g h : G} (hh : h ≠ 0) {ring : Fin n → G}
-    (hring : Function.Injective ring) {j k : Fin n} {x₁ x₂ : ZMod q} {I : G}
-    (h₁ : x₁ • g = ring j ∧ x₁ • h = I) (h₂ : x₂ • g = ring k ∧ x₂ • h = I) :
-    x₁ = x₂ ∧ j = k := by
-  have hx : x₁ = x₂ := smul_left_injective (ZMod q) hh (h₁.right.trans h₂.right.symm)
-  exact ⟨hx, hring (h₁.left.symm.trans (hx ▸ h₂.left))⟩
+    link (sign g h H ring₁ m₁ π₁ sk₁ u₁ s₁) (sign g h H ring₂ m₂ π₂ sk₂ u₂ s₂) ↔ sk₁ = sk₂ := by
+  refine ⟨fun hl => ?_, fun hsk => congrArg (· • h) hsk⟩
+  by_contra hne
+  have hsub : (sk₁ - sk₂) • h = 0 := by
+    rw [sub_smul]
+    exact sub_eq_zero.mpr hl
+  have hzero : h = 0 := by
+    simpa [inv_smul_smul₀ (sub_ne_zero.mpr hne) h] using congrArg ((sk₁ - sk₂)⁻¹ • ·) hsub
+  exact hh hzero
 
 end Link
-
-/-! ### The signer's step can be simulated -/
-
-section Simulation
-
-variable {q : ℕ} [NeZero q] {G : Type*} [AddCommGroup G] [Module (ZMod q) G]
-
-/-- **Step-level signer ambiguity**: for every challenge `c`, with `pk = sk • g` and
-`I = sk • h`, the signer's commitments and response `(u • g, u • h, u - c * sk)` under a uniform
-nonce `u` have the law of the simulated step `(s • g + c • pk, s • h + c • I, s)` under a uniform
-response `s`, which uses neither `sk` nor the signer's position. -/
-theorem map_signerStep_eq_map_simStep (g h : G) (sk c : ZMod q) :
-    ((PMF.uniformOfFintype (ZMod q)).map fun u => ((u • g, u • h), u - c * sk)) =
-      (PMF.uniformOfFintype (ZMod q)).map
-        fun s => ((s • g + c • (sk • g), s • h + c • (sk • h)), s) := by
-  conv_lhs => rw [← PMF.uniformOfFintype_map_add_right (c * sk), PMF.map_comp]
-  congr 1
-  funext s
-  simp only [Function.comp_apply, add_smul, mul_smul, add_sub_cancel_right]
-
-end Simulation
 
 end Cslib.Crypto.Protocols.LinkableRingSig
