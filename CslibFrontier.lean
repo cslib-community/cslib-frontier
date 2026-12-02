@@ -7234,6 +7234,7 @@ public import CslibFrontier.Computability.Communication.Lifting.GeneralParameter
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 public import CslibFrontier.Logics.SecondOrder.Ordered.Grounding
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Security
+public import CslibFrontier.Computability.Interactive.GKR.WiringEvaluation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Blocks
 public import CslibFrontier.Computability.Complexity.Classes.Time.ZeroError
 public import CslibFrontier.Crypto.Computational.SIS.ModuleEncryption.Sampling.Native
@@ -10502,6 +10503,7 @@ public import CslibFrontier.Probability.LocalitySensitiveHash
 public import CslibFrontier.Computability.Kolmogorov.TimeBounded.PolyTime
 public import CslibFrontier.Algorithms.LinearAlgebra.LDLCertificate
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.TruncatedBoundedDegree
+public import CslibFrontier.Computability.Interactive.GKR.WiringDelegation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Finite
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph
 public import CslibFrontier.MachineLearning.Replicable.Rounding
