@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Witness
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.Width
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.ValidProg
 
 /-!
@@ -121,11 +122,6 @@ theorem memoryCost_writePackedProg (base offset k w idx val : ℕ) (s : Memory.S
     memoryCost (writePackedProg base offset k w idx val) s = 4 :=
   rfl
 
-private theorem xor_masked_lt {a b m : ℕ} :
-    ((a &&& (2 ^ m - 1)) ^^^ (b &&& (2 ^ m - 1))) < 2 ^ m := by
-  refine Nat.xor_lt_two_pow ?_ ?_ <;>
-    (rw [Nat.and_two_pow_sub_one_eq_mod]; exact Nat.mod_lt _ (Nat.two_pow_pos _))
-
 theorem validHistory_readPackedProg {w base offset N k idx : ℕ} {s : Memory.State}
     (hw : 0 < w) (hidx : idx < N)
     (ha : base + offset + packedWords N k w ≤ s.frontier) :
@@ -147,10 +143,7 @@ theorem validHistory_writePackedProg {w base offset N k idx val : ℕ} {s : Memo
   have hk1 : highWidth k w idx ≤ w := by have := lowWidth_add_highWidth k w idx; omega
   unfold writePackedProg
   valid_prog
-  all_goals first
-    | ((try dsimp only); omega)
-    | exact Nat.xor_lt_two_pow (hwf.mem_fits _)
-        (shiftLeft_lt_two_pow_of_lt xor_masked_lt (by omega))
+  all_goals first | ((try dsimp only); omega) | fits
 
 /-- `writePackedProg` preserves `Memory.WellFormed w` at every interpreter width `w'` whenever
 `0 < w` and `k ≤ w`. -/

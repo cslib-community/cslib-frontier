@@ -47,7 +47,7 @@ enc_structure eKey : Key where state : encUnary, input : eSym, work : (encList e
 public abbrev TapeAct := Option (Option ℕ) × SignType
 
 /-- Actions on a work tape. -/
-public abbrev eTA : Option (Option ℕ) × SignType ↪ List Bool := encPair (encOption eSym) encSign
+public abbrev eTA : Option (Option ℕ) × SignType ↪ List Bool := encProd (encOption eSym) encSign
 
 /-- Actions, as their fields. -/
 enc_structure eAct : Act where

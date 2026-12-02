@@ -14,11 +14,15 @@ import Mathlib.Algebra.Order.Field.Rat
 import Mathlib.Algebra.Order.Ring.Unbundled.Rat
 
 /-!
-# Properties of integer quotients `Rat.divInt`
+# Properties of integer quotients `Rat.divInt` and rational heights
 
-Elementary properties of `Rat.divInt a b`: the reduced numerator magnitude in terms of
+Elementary properties of `Rat.divInt a b` (the reduced numerator magnitude in terms of
 `Nat.gcd a.natAbs b.natAbs`, the numerator sign bit, and magnitude bounds on numerator and
-denominator.
+denominator), together with the multiplicative rational height `Rat.height`.
+
+## Main definitions
+
+* `Rat.height`: multiplicative rational height `max q.num.natAbs q.den`.
 
 ## Main results
 
@@ -33,6 +37,8 @@ denominator.
   `Rat.natAbs_num_div_le`, `Rat.den_div_le`, `Rat.natAbs_num_intCast_div_le`,
   `Rat.den_intCast_div_le`: numerator magnitude and denominator bounds for rational arithmetic
   operations.
+* `Rat.height_inv`, `Rat.height_divInt_le`, `Rat.height_mul_le`, `Rat.height_div_le`,
+  `Rat.height_add_le`: arithmetic height bounds.
 -/
 
 public section
@@ -153,5 +159,66 @@ theorem natAbs_num_intCast_div_le (m n : ℤ) : ((m : ℚ) / n).num.natAbs ≤ m
 theorem den_intCast_div_le (m : ℤ) {n : ℤ} (hn : n ≠ 0) : ((m : ℚ) / n).den ≤ n.natAbs := by
   rw [← Rat.divInt_eq_div]
   exact den_divInt_le m n hn
+
+/-- Multiplicative height `max |num| den` of a rational number `q`. -/
+@[expose] def height (q : ℚ) : ℕ :=
+  max q.num.natAbs q.den
+
+theorem height_def (q : ℚ) : q.height = max q.num.natAbs q.den :=
+  rfl
+
+theorem natAbs_num_le_height (q : ℚ) : q.num.natAbs ≤ height q :=
+  le_max_left _ _
+
+theorem den_le_height (q : ℚ) : q.den ≤ height q :=
+  le_max_right _ _
+
+theorem one_le_height (q : ℚ) : 1 ≤ height q :=
+  le_trans q.den_nz.bot_lt (den_le_height q)
+
+@[simp]
+theorem height_zero : height 0 = 1 := by
+  simp [height]
+
+@[simp]
+theorem height_one : height 1 = 1 := by
+  simp [height]
+
+@[simp]
+theorem height_neg (q : ℚ) : height (-q) = height q := by
+  simp [height]
+
+theorem height_inv {q : ℚ} (hq : q ≠ 0) : height q⁻¹ = height q := by
+  rw [height, height, Rat.num_inv, Int.natAbs_mul,
+    Int.natAbs_sign_of_ne_zero (Rat.num_ne_zero.mpr hq), Int.natAbs_natCast, one_mul,
+    Rat.den_inv_of_ne_zero hq, max_comm]
+
+theorem height_divInt_le (a b : ℤ) (hb : b ≠ 0) :
+    height (Rat.divInt a b) ≤ max a.natAbs b.natAbs :=
+  max_le (le_trans (Rat.natAbs_num_divInt_le a b hb) (le_max_left _ _))
+    (le_trans (Rat.den_divInt_le a b hb) (le_max_right _ _))
+
+theorem height_mul_le (p q : ℚ) : height (p * q) ≤ height p * height q :=
+  max_le
+    ((natAbs_num_mul_le p q).trans
+      (Nat.mul_le_mul (natAbs_num_le_height p) (natAbs_num_le_height q)))
+    ((den_mul_le p q).trans (Nat.mul_le_mul (den_le_height p) (den_le_height q)))
+
+/-- Multiplicative height of `p / q` is bounded by `height p * height q`. -/
+theorem height_div_le (p q : ℚ) : height (p / q) ≤ height p * height q :=
+  max_le
+    ((natAbs_num_div_le p q).trans
+      (Nat.mul_le_mul (natAbs_num_le_height p) (den_le_height q)))
+    ((den_div_le p q).trans
+      (Nat.mul_le_mul (den_le_height p) (max_le (natAbs_num_le_height q) (one_le_height q))))
+
+theorem height_add_le (p q : ℚ) : height (p + q) ≤ 2 * height p * height q := by
+  have h1 := Nat.mul_le_mul (natAbs_num_le_height p) (den_le_height q)
+  have h2 := (Nat.mul_le_mul (natAbs_num_le_height q) (den_le_height p)).trans_eq (mul_comm _ _)
+  have h3 := Nat.mul_le_mul (den_le_height p) (den_le_height q)
+  have hnum := natAbs_num_add_le p q
+  have hden := den_add_le p q
+  rw [height, max_le_iff, mul_assoc]
+  omega
 
 end Rat

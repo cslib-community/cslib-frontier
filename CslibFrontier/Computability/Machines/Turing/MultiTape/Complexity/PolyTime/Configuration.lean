@@ -68,8 +68,8 @@ theorem finiteCfg_mk {word : α → List Bool} {state : α → Option State}
 private theorem finiteCfg_parts : ComputableInPolyTime
     (fun cfg : FiniteCfg k Bool State =>
       (cfg.input, cfg.state, cfg.inputPos.val, cfg.workTapes, cfg.output)) encFiniteCfg
-    (encPair encBits (encPair (encFinite (Option State))
-      (encPair encUnary (encPair (encPi (encBiTape encBool)) encBits)))) := of_eq fun _ => rfl
+    (encProd encBits (encProd (encFinite (Option State))
+      (encProd encUnary (encProd (encPi (encBiTape encBool)) encBits)))) := of_eq fun _ => rfl
 
 /-- Read the stored input word. -/
 @[fun_prop]
@@ -185,7 +185,7 @@ theorem finiteConfig_mk {tapes : α → FiniteCfg k Bool State}
 
 private theorem finiteConfig_parts : ComputableInPolyTime
     (fun cfg : FiniteConfig k Bool State Oracle => (cfg.tapes, cfg.channels)) encFiniteConfig
-    (encPair encFiniteCfg encChannels) := of_eq fun _ => rfl
+    (encProd encFiniteCfg encChannels) := of_eq fun _ => rfl
 
 /-- Read the ordinary finite storage. -/
 @[fun_prop]
@@ -219,7 +219,7 @@ theorem finiteConfig_step (action : Action k Bool State) (symbol : Oracle → Op
       encFiniteConfig encFiniteConfig := by
   unfold FiniteConfig.step
   refine finiteConfig_mk ((finiteCfg_step action).comp finiteConfig_tapes) (pi fun channel => ?_)
-  have hchannel := (pi_apply (encPair encBits (encBiTape encBool)) channel).comp
+  have hchannel := (pi_apply (encProd encBits (encBiTape encBool)) channel).comp
     (finiteConfig_channels (k := k) (State := State) (Oracle := Oracle))
   exact (bitsAppend hchannel.fst' (const (symbol channel).toList)).prod
     (biTape_step (none, move channel) hchannel.snd')

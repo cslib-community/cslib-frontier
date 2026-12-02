@@ -47,7 +47,7 @@ theorem computableInPolyTime_windowList :
 @[fun_prop]
 theorem MultiTapeTM.ComputableInPolyTime.moveInputPosNat (direction : SignType) :
     ComputableInPolyTime (fun p : ℕ × ℕ => Turing.moveInputPosNat p.1 p.2 direction)
-      (encPair encUnary encUnary) encUnary := by
+      (encProd encUnary encUnary) encUnary := by
   have heq (n j : ℕ) : Turing.moveInputPosNat n j direction = min (n + 1)
       (match direction with | .zero => j | .neg => j - 1 | .pos => j + 1) := by
     cases direction <;> simp only [Turing.moveInputPosNat, SignType.cast] <;> lia

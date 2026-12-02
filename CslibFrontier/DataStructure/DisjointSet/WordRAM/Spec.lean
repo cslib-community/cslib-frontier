@@ -192,7 +192,7 @@ private theorem compress_step_parent_eq {b n : ℕ} {uf : Batteries.UnionFind}
   have hrank_lt : uf.rank cur.val < uf.rank uf.arr[cur.val].parent :=
     uf.rank'_lt cur.val cur.isLt hpar_arr
   intro j hj hle
-  rw [find_parent_eq]
+  rw [UnionFind.find_parent_eq]
   by_cases hjeq : j = cur.val
   · subst hjeq
     simp only [↓reduceIte]
@@ -205,7 +205,7 @@ private theorem compress_step_parent_eq {b n : ℕ} {uf : Batteries.UnionFind}
     · rw [hy_out (b + 1 + j) (fun k _ hk heq => by
         have : k = j := by omega
         subst this; omega), Function.update_of_ne (by omega), hmem j hj hle]
-      exact (find_parent_of_rank_lt uf next (Nat.lt_of_not_ge hjn)).symm
+      exact (UnionFind.find_parent_of_rank_lt uf next (Nat.lt_of_not_ge hjn)).symm
 
 private theorem compressLoop_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
     {uf : Batteries.UnionFind} (hsz : uf.size = n) (cur : Fin uf.size) {x : Data 17}
@@ -228,7 +228,7 @@ private theorem compressLoop_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
     refine WP.loop_exit (by simp only [Cond.holds_eq]; wram_simp [hone])
       ⟨?_, fun j hj hle => ?_, fun _ _ => rfl⟩
     · rw [UnionFind.findSteps_eq uf cur, ite_eq_left hpar_arr]
-    · rw [find_parent_eq]
+    · rw [UnionFind.find_parent_eq]
       by_cases hjeq : j = cur.val
       · subst hjeq; simp only [↓reduceIte]; exact (hmem cur.val hj hle).trans (hpar_self.trans hc)
       · simp only [hjeq, hpar_arr, ↓reduceIte]; exact hmem j hj hle
@@ -330,7 +330,7 @@ theorem findCode_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
           subst this
           omega), hx₂_mem_x]
         exact (hm.parent_eq j hj).trans
-          (find_parent_of_rank_lt s.uf elem' (Nat.lt_of_not_ge hle)).symm
+          (UnionFind.find_parent_of_rank_lt s.uf elem' (Nat.lt_of_not_ge hle)).symm
     · rw [hy₂_out (b + 1 + n + j) (fun k hk _ => by omega), hx₂_mem_x]
       simp only [c, UnionFind.compressWithSteps_fst, UnionFind.find_rank]
       exact hm.rank_eq j hj
@@ -447,7 +447,7 @@ theorem linkCode_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
     · by_cases heq : s.uf.rank rx.val = s.uf.rank ry.val
       · have hrk_succ : s.uf.rank ry.val + 1 < n := by
           have := s.size_eq
-          have := rank_succ_lt_of_ne_roots hvalid rx.isLt ry.isLt hxroot hyroot hxy heq
+          have := hvalid.rank_succ_lt_of_ne_roots rx.isLt ry.isLt hxroot hyroot hxy heq
           omega
         wram_exec [linkCode, hans, hroot, hxy, hb, hn, hpbase, hone, hrk_x, hrk_y, hnc_m, hgt, heq]
         refine ⟨by wram_simp [hxy], ?_, ?_⟩

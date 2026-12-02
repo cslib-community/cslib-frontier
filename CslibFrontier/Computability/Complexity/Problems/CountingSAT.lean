@@ -15,13 +15,9 @@ public import CslibFrontier.Computability.Complexity.Reduction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
 import CslibFrontier.Computability.Complexity.CookLevin.Counting
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Logics.Propositional.CNF.ModelCount.Relabel
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Complete problems for the counting classes
@@ -185,15 +181,6 @@ theorem compl_ModSAT_coModPComplete (k : ℕ) : PolyTimeComplete (coModP k) encC
 
 /-! ### Thresholds and exact counts -/
 
-/-- The polynomial-time threshold `2 ^ q(n) + j`, in binary, for instances of encoded length
-`n`. -/
-private theorem computableInPolyTime_two_pow_add {α : Type} (enc : α ↪ List Bool)
-    (q : Polynomial ℕ) (j : ℕ) :
-    ComputableInPolyTime (fun a => 2 ^ q.eval (enc a).length + j) enc encNat :=
-  ComputableInPolyTime.binary_add.comp ((ComputableInPolyTime.binary_two_pow.comp
-    ((ComputableInPolyTime.unary_eval q).comp
-      (ComputableInPolyTime.encoding_length enc))).prod (.const j))
-
 /-- The target count of an instance, as a function in `#P`. -/
 private theorem target_mem_SharpP :
     (fun x : SharpSATTarget => x.target) ∈ SharpP encSharpSATTarget :=
@@ -214,8 +201,7 @@ theorem SharpSATAtLeast_ppComplete :
     fun _ enc A hA => ?_⟩
   obtain ⟨f, hf, q, hA⟩ := mem_PP_iff_exists_SharpP.1 hA
   obtain ⟨r, hr, hfr⟩ := CookLevin.SharpSAT_sharpPHard enc _ (SharpP.add_mem hf hf)
-  refine ⟨fun a => ⟨r a, 2 ^ q.eval (enc a).length + 1⟩,
-    encSharpSATTarget_mk_polyTime hr (computableInPolyTime_two_pow_add enc q 1), fun a => ?_⟩
+  refine ⟨fun a => ⟨r a, 2 ^ q.eval (enc a).length + 1⟩, by polytime, fun a => ?_⟩
   have := hfr a
   simp only [Pi.add_apply] at this
   simp only [SharpSATAtLeast, Set.mem_ofPred_eq, hA a, ← this]; omega
@@ -229,9 +215,7 @@ theorem SharpSATExact_ceqPComplete :
   obtain ⟨f₁, hf₁, f₂, hf₂, hA⟩ := mem_CeqP_iff_exists_SharpP.1 hA
   obtain ⟨p, hle, hsub⟩ := SharpP.exists_two_pow_sub_mem hf₂
   obtain ⟨r, hr, hfr⟩ := CookLevin.SharpSAT_sharpPHard enc _ (SharpP.add_mem hf₁ hsub)
-  refine ⟨fun a => ⟨r a, 2 ^ p.eval (enc a).length⟩,
-    by simpa using encSharpSATTarget_mk_polyTime hr (computableInPolyTime_two_pow_add enc p 0),
-    fun a => ?_⟩
+  refine ⟨fun a => ⟨r a, 2 ^ p.eval (enc a).length⟩, by polytime, fun a => ?_⟩
   have h₁ := hfr a
   have h₂ := hle a
   simp only [Pi.add_apply] at h₁
@@ -274,39 +258,15 @@ resulting formula has `1 + Q + φ.vars.toFinset.card` occurring variables and
     dummyClauses Q ++
     [(0, false) :: (shiftOdd φ).vars.map (·, true)]
 
-@[local fun_prop]
-private theorem computableInPolyTime_shiftOdd :
-    ComputableInPolyTime shiftOdd encCNF encCNF := by
-  unfold shiftOdd encCNF
-  exact CNF.computableInPolyTime_relabel (f := fun v : ℕ => v + v + 1) (by fun_prop)
-
-@[local fun_prop]
-private theorem computableInPolyTime_dummyClauses :
-    ComputableInPolyTime dummyClauses encUnary encCNF := by
-  fun_prop [dummyClauses]
-
 /-- Padding a formula to a majority instance is computable in polynomial time, with `Q` in unary. -/
 @[fun_prop]
 theorem computableInPolyTime_padMajority :
     ComputableInPolyTime (fun p : CNF ℕ × ℕ => padMajority p.1 p.2)
       (encProd encCNF encUnary) encCNF := by
-  have hshift : ComputableInPolyTime (fun p : CNF ℕ × ℕ => shiftOdd p.1)
-      (encProd encCNF encUnary) (encList (encList (encProd encNat encBool))) :=
-    computableInPolyTime_shiftOdd.comp (.fst encCNF encUnary)
-  have hdummy : ComputableInPolyTime (fun p : CNF ℕ × ℕ => dummyClauses p.2)
-      (encProd encCNF encUnary) (encList (encList (encProd encNat encBool))) :=
-    computableInPolyTime_dummyClauses.comp (.snd encCNF encUnary)
-  unfold padMajority encCNF
-  refine ComputableInPolyTime.listAppend'
-    (ComputableInPolyTime.listAppend' ?_ hdummy) ?_
-  · exact (ComputableInPolyTime.map
-      (encA := encList (encProd encNat encBool))
-      (encB := encList (encProd encNat encBool)) (by fun_prop)).comp hshift
-  · refine ComputableInPolyTime.cons' ?_ (.const [])
-    refine ComputableInPolyTime.cons' (.const (0, false)) ?_
-    exact (ComputableInPolyTime.map (encA := encNat)
-      (encB := encProd encNat encBool) (by fun_prop)).comp
-      ((CNF.computableInPolyTime_vars encNat).comp hshift)
+  have : ComputableInPolyTime shiftOdd encCNF encCNF := by
+    unfold shiftOdd encCNF
+    exact CNF.computableInPolyTime_relabel (f := fun v : ℕ => v + v + 1) (by fun_prop)
+  polytime [padMajority, dummyClauses, encCNF]
 
 private theorem injective_shiftOdd_fn : Function.Injective (fun v : ℕ => v + v + 1) :=
   fun _ _ h => by dsimp only at h; omega
@@ -490,9 +450,7 @@ theorem MAJSAT_ppHard : PolyTimeHard PP encCNF MAJSAT := by
   intro α enc A hA
   obtain ⟨f, hf, q, hA⟩ := mem_PP_iff_exists_SharpP.1 hA
   obtain ⟨r, hr, hfr⟩ := CookLevin.SharpSAT_sharpPHard enc _ (SharpP.add_mem hf hf)
-  refine ⟨fun a => padMajority (r a) (q.eval (enc a).length),
-    computableInPolyTime_padMajority.comp
-      (hr.prod ((ComputableInPolyTime.unary_eval q).comp (.encoding_length enc))), fun a => ?_⟩
+  refine ⟨fun a => padMajority (r a) (q.eval (enc a).length), by polytime, fun a => ?_⟩
   have h := hfr a
   simp only [Pi.add_apply] at h
   rw [hA a, padMajority_mem_MAJSAT_iff, ← h]; omega

@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable.CatalogueWrite
-
 import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
 /-!
 # Complete native shared-catalogue scan
@@ -51,26 +50,11 @@ structure CatalogueParameters (L H D R : ℕ) (x : Data registers) : Prop where
   /-- Scalar zero outside signed arithmetic. -/
   nil : x.regs Reg.nil = 0
 
-private def parameterRegisters : Finset (Fin registers) :=
-  {Reg.levels, Reg.height, Reg.span, Reg.directory, Reg.records, Reg.slots,
-    Reg.one, Reg.ten, Reg.nine, Reg.three, Reg.nil}
-
-private theorem CatalogueParameters.of_eq {L H D R : ℕ} {x y : Data registers}
-    (hx : CatalogueParameters L H D R x)
-    (h : ∀ i ∈ parameterRegisters, y.regs i = x.regs i) :
-    CatalogueParameters L H D R y := by regs_frame
-
 /-- Scalar registers changed by a complete catalogue iteration. -/
 @[expose] def CatalogueLocal (i : Fin registers) : Prop := InspectLocal i ∨ WriteLocal i
 
 instance (i : Fin registers) : Decidable (CatalogueLocal i) :=
   inferInstanceAs (Decidable (InspectLocal i ∨ WriteLocal i))
-
-private theorem catalogueStep_preserves (i : Fin registers) :
-    ¬CatalogueLocal i → catalogueStep.Preserves i := by decide +revert
-
-private theorem parameter_not_local :
-    ∀ i ∈ parameterRegisters, ¬CatalogueLocal i := by decide
 
 /-- Compose the complete native digit scan with the real compact stores. -/
 theorem exec_catalogueStep {w L H D R s : ℕ} (x : Data registers)
@@ -83,23 +67,14 @@ theorem exec_catalogueStep {w L H D R s : ℕ} (x : Data registers)
       y.regs Reg.count = Nat.count (Eligible L H) (s + 1) ∧
       CatalogueParameters L H D R y ∧
       (∀ i, ¬CatalogueLocal i → y.regs i = x.regs i) := by
-  obtain ⟨u, hu, he, hcode, hpop, hstride, hmem, hframe⟩ :=
-    exec_inspect x hx.levels hx.span hs hx.one hx.ten hx.nine (hfit.of_le (by omega))
-  obtain ⟨y, hy, hym, hys, hyc, _⟩ := exec_writeSlot u
-    (by regs_frame)
-    (by regs_frame)
-    (by regs_frame)
-    (by regs_frame)
-    (by regs_frame) hcode he hpop hstride
-    (by regs_frame)
-    (by regs_frame)
-    (by regs_frame)
-    (hfit.of_le (by omega))
-  have hwhole : ExecWithin w catalogueStep x y (11 * L + 26) := (hu.seq hy).mono (by omega)
-  have hregs (i : Fin registers) (hi : ¬CatalogueLocal i) : y.regs i = x.regs i :=
-    hwhole.regs_eq (catalogueStep_preserves i hi)
-  exact ⟨y, hwhole, hmem ▸ hym, hys, hyc,
-    hx.of_eq fun i hi => hregs i (parameter_not_local i hi), hregs⟩
+  refine WP.exists_execWithin ?_
+  unfold catalogueStep
+  wram_call (exec_inspect x ..) [hx.levels, hx.span, hx.one, hx.ten, hx.nine]
+    with u ⟨he, hcode, hpop, hstride, hmem, hframe⟩
+  wram_call (exec_writeSlot u ..) [hx.height, hx.directory, hx.records, hx.one, hx.three, hx.nil]
+    with y ⟨hym, hys, hyc, hyf⟩
+  exact ⟨by omega, hmem ▸ hym, hys, hyc, by regs_frame,
+    fun i hi => (hyf i (mt Or.inr hi)).trans (hframe i (mt Or.inl hi))⟩
 
 /-- The actual scan fills every directory word and emits every eligible compact record once. -/
 theorem exec_catalogueLoop {w L H D R : ℕ} (x : Data registers)

@@ -66,7 +66,7 @@ namespace Turing.MultiTapeTM.Universal
 
 /-- Descriptions, as their fields. -/
 enc_structure eDesc : Desc where
-  tapes : encUnary, q₀ : encUnary, table : (encList (encPair eKey eAct))
+  tapes : encUnary, q₀ : encUnary, table : (encList (encProd eKey eAct))
 
 /-- Work tapes, as their fields. -/
 enc_structure eTape : Tape where head : encIntUnary, left : (encList eSym), right : (encList eSym)
@@ -105,7 +105,7 @@ public lemma moveNeg_deg :
 /-- Moving the head. -/
 @[local fun_prop]
 lemma move_deg : ComputableInDegree (fun p : Tape × SignType => p.1.move p.2)
-    (encPair eTape encSign) eTape 1 1 := by
+    (encProd eTape encSign) eTape 1 1 := by
   have ht := fst eTape encSign
   have hm := snd eTape encSign
   have hpos := (of_finite (encMid := encBool) fun m : SignType => decide (m = .pos)).comp hm
@@ -119,7 +119,7 @@ lemma move_deg : ComputableInDegree (fun p : Tape × SignType => p.1.move p.2)
 /-- Applying an action to a work tape: write, then move. -/
 @[local fun_prop]
 lemma apply_deg : ComputableInDegree (fun p : Tape × TapeAct =>
-    p.1.apply p.2) (encPair eTape eTA) eTape 1 1 := by
+    p.1.apply p.2) (encProd eTape eTA) eTape 1 1 := by
   degree [Tape.apply, Tape.write]
 
 /-! ### Applying actions to all work tapes -/
@@ -141,7 +141,7 @@ lemma zipFold_applyOne (ts : List Tape) (as : List TapeAct) :
   | cons t ts ih => cases as <;> simp [zipFold, applyOne, applyTapes, ih, applyTapes_nil_right]
 
 lemma applyOne_deg : ComputableInDegree (fun q : Unit × Tape × Option TapeAct =>
-    applyOne q.1 q.2.1 q.2.2) (encPair encUnit (encPair eTape (encOption eTA)))
+    applyOne q.1 q.2.1 q.2.2) (encProd encUnit (encProd eTape (encOption eTA)))
     (encOption eTape) 1 1 := by
   degree [applyOne]
 
@@ -169,7 +169,7 @@ lemma length_eTape_apply (t : Tape) (a : Option (Option ℕ) × SignType) :
   have := length_encIntUnary_sub_one_le h
   rcases w with _ | o <;> rcases m with _ | _ | _ <;>
     simp only [Tape.apply, Tape.move, Tape.write, Tape.read, Option.elim, eTape_apply,
-      length_encPair, encList_cons, List.length_append, length_delimit, encOption_some,
+      length_encProd, encList_cons, List.length_append, length_delimit, encOption_some,
       List.length_cons, List.headD_cons, List.tail_cons] <;> omega
 
 /-- An integer's unary encoding is nonempty. Its natural home is the `Primitives` module, next to
@@ -181,7 +181,7 @@ public lemma _root_.Turing.MultiTapeTM.one_le_length_encIntUnary (z : ℤ) :
 
 lemma four_le_length_eTape (t : Tape) : 4 ≤ (eTape t).length := by
   have := one_le_length_encIntUnary t.head
-  simp only [eTape_apply, length_encPair]
+  simp only [eTape_apply, length_encProd]
   omega
 
 lemma length_applyTapes (ts : List Tape) (as : List TapeAct) :
@@ -202,7 +202,7 @@ lemma length_applyTapes (ts : List Tape) (as : List TapeAct) :
 /-- The symbol under the head is no longer than the work tape. -/
 public lemma length_eSym_read_le (t : Tape) : (eSym t.read).length ≤ (eTape t).length := by
   have := length_eSym_headD_le t.right
-  simp only [Tape.read, eTape_apply, length_encPair] at *
+  simp only [Tape.read, eTape_apply, length_encProd] at *
   omega
 
 /-- The symbols under the heads are no longer than the work tapes. -/
@@ -223,20 +223,20 @@ open ComputableInO
 the arguments, and linear space. -/
 public theorem applyTapes_inO :
     ComputableInO (Function.uncurry applyTapes)
-      (encPair (encList eTape) (encList eTA)) (encList eTape)
-      (fun p => (p.1.length + 1) * ((encPair (encList eTape) (encList eTA) p).length + 1))
-      fun p => (encPair (encList eTape) (encList eTA) p).length := by
+      (encProd (encList eTape) (encList eTA)) (encList eTape)
+      (fun p => (p.1.length + 1) * ((encProd (encList eTape) (encList eTA) p).length + 1))
+      fun p => (encProd (encList eTape) (encList eTA) p).length := by
   have hzip := ComputableInO.zipFold applyOne_deg.inO_one 4 fun q i => by
     have h₁ := length_applyTapes (q.2.1.take i) q.2.2
     have h₂ := length_encList_take_le eTape q.2.1 i
     obtain ⟨⟨⟩, ts, as⟩ := q
     rw [zipFold_applyOne]
-    simp only [length_encPair] at *
+    simp only [length_encProd] at *
     omega
   refine ((hzip.comp (g := fun p : List Tape × List TapeAct => ((), p))
     ((const ()).prod id')).mono 16 (fun p => ?_) fun p => ?_).of_enc_eq
     fun p => congrArg _ (zipFold_applyOne p.1 p.2).symm
-  all_goals simp only [length_encPair, encUnit_apply, List.length_nil]
+  all_goals simp only [length_encProd, encUnit_apply, List.length_nil]
   · nlinarith
   · omega
 
@@ -251,11 +251,11 @@ public theorem reads_inO :
     (of_linear (.of_eq fun _ => rfl))).mono 8 (fun ts => ?_) fun ts => ?_)
   all_goals
     have h₁ : (encList eSym (ts.map fun t => t.read)).length ≤ _ := length_encList_map_read_le ts
-    have h₂ : listMax (fun t => (encPair encUnit eTape ((), t)).length) ts ≤
+    have h₂ : listMax (fun t => (encProd encUnit eTape ((), t)).length) ts ≤
         (encList eTape ts).length + 1 :=
       listMax_le fun t ht => by
         have := length_le_encList_of_mem eTape ht
-        simp only [length_encPair, encUnit_apply, List.length_nil]
+        simp only [length_encProd, encUnit_apply, List.length_nil]
         omega
     simp only [encUnit_apply, List.length_nil] at h₁ h₂ ⊢
   · nlinarith
@@ -266,16 +266,16 @@ public theorem reads_inO :
 /-- Moving the input head, charging binary arithmetic only to the encoded position length. -/
 public theorem moveInput_inO :
     ComputableInO (fun q : ℕ × Option ℕ × SignType => moveInput q.1 q.2.1 q.2.2)
-      (encPair encNat (encPair eSym encSign)) encNat
-      (fun q => (encPair encNat (encPair eSym encSign) q).length +
+      (encProd encNat (encProd eSym encSign)) encNat
+      (fun q => (encProd encNat (encProd eSym encSign) q).length +
         ((encNat q.1).length + 1) ^ 2)
-      fun q => (encPair encNat (encPair eSym encSign) q).length + 1 := by
-  have hp := fst encNat (encPair eSym encSign)
-  have ha := (snd encNat (encPair eSym encSign)).fst'
-  have hm := (snd encNat (encPair eSym encSign)).snd'
+      fun q => (encProd encNat (encProd eSym encSign) q).length + 1 := by
+  have hp := fst encNat (encProd eSym encSign)
+  have ha := (snd encNat (encProd eSym encSign)).fst'
+  have hm := (snd encNat (encProd eSym encSign)).snd'
   have hsign (s : SignType) := (ComputableInDegree.of_finite (encIn := encSign)
     (encMid := encBool) fun m : SignType => decide (m = s)).inO_one.comp_linear hm
-  have hright := (ComputableInDegree.of_finite (encIn := encPair encBool encBool)
+  have hright := (ComputableInDegree.of_finite (encIn := encProd encBool encBool)
     (encMid := encBool) fun b : Bool × Bool => b.1 || b.2).inO_one.comp_linear
       ((ComputableInO.natIsZero.comp_linear hp).prod
         ((ComputableInDegree.isSome encUnary).inO_one.comp_linear ha))
@@ -284,8 +284,8 @@ public theorem moveInput_inO :
     fun q => ?_).of_enc_eq fun ⟨p, a, m⟩ => ?_
   on_goal 3 => rcases m with _ | _ | _ <;> simp [moveInput]
   all_goals
-    have h₁ : (encNat q.1).length ≤ (encPair encNat (encPair eSym encSign) q).length := by
-      rw [length_encPair]; omega
+    have h₁ : (encNat q.1).length ≤ (encProd encNat (encProd eSym encSign) q).length := by
+      rw [length_encProd]; omega
     have h₂ : (encNat q.1).length + 1 ≤ ((encNat q.1).length + 1) ^ 2 :=
       Nat.le_self_pow two_ne_zero _
     simp only [Function.comp_apply]
@@ -298,7 +298,7 @@ under the input head. -/
 public abbrev WCtx := (Desc × SCfg) × Option ℕ
 
 /-- The encoding of contexts without the input. -/
-public abbrev eWCtx : WCtx ↪ List Bool := encPair (encPair eDesc eCfg) eSym
+public abbrev eWCtx : WCtx ↪ List Bool := encProd (encProd eDesc eCfg) eSym
 
 /-- The description of a context without the input. -/
 public abbrev WCtx.desc (c : WCtx) : Desc := c.1.1
@@ -313,7 +313,7 @@ public abbrev WCtx.sym (c : WCtx) : Option ℕ := c.2
 public abbrev Ctx := (Desc × List ℕ) × SCfg
 
 /-- The encoding of contexts. -/
-public abbrev eCtx : Ctx ↪ List Bool := encPair (encPair eDesc (encList encUnary)) eCfg
+public abbrev eCtx : Ctx ↪ List Bool := encProd (encProd eDesc (encList encUnary)) eCfg
 
 /-- The description of a context. -/
 public abbrev Ctx.desc (c : Ctx) : Desc := c.1.1
@@ -365,30 +365,30 @@ attribute [local fun_prop] reads_inO moveInput_inO applyTapes_inO
 length times the combined length of the entry and the key. -/
 @[local fun_prop]
 lemma find_inO {k : γ → Key} {t : γ → List (Key × Act)} (hk : ComputableInO k encIn eKey T₁ S₁)
-    (ht : ComputableInO t encIn (encList (encPair eKey eAct)) T₂ S₂) :
-    ComputableInO (fun x => (t x).find? (·.1 = k x)) encIn (encOption (encPair eKey eAct))
+    (ht : ComputableInO t encIn (encList (encProd eKey eAct)) T₂ S₂) :
+    ComputableInO (fun x => (t x).find? (·.1 = k x)) encIn (encOption (encProd eKey eAct))
       (fun x => (encIn x).length + T₁ x + T₂ x + ((t x).length + 1) *
-        ((encList (encPair eKey eAct) (t x)).length + 1) *
-          ((encList (encPair eKey eAct) (t x)).length + (eKey (k x)).length + 1))
+        ((encList (encProd eKey eAct) (t x)).length + 1) *
+          ((encList (encProd eKey eAct) (t x)).length + (eKey (k x)).length + 1))
       fun x => (encIn x).length + S₁ x + S₂ x + (eKey (k x)).length +
-        (encList (encPair eKey eAct) (t x)).length := by
-  have htest := (ComputableInO.eq eKey).comp ((snd eKey (encPair eKey eAct)).fst'.prod
-    (fst eKey (encPair eKey eAct)))
+        (encList (encProd eKey eAct) (t x)).length := by
+  have htest := (ComputableInO.eq eKey).comp ((snd eKey (encProd eKey eAct)).fst'.prod
+    (fst eKey (encProd eKey eAct)))
   refine (findWith htest hk ht).mono 64 (fun x => ?_) fun x => ?_
   all_goals
     dsimp only
     have hentry {e : Key × Act} (he : e ∈ t x) :
-        (encPair eKey (encPair eKey eAct) (k x, e)).length + (eKey e.1).length ≤
-          4 * ((eKey (k x)).length + (encList (encPair eKey eAct) (t x)).length + 1) ∧
-        (eKey e.1).length ≤ (encList (encPair eKey eAct) (t x)).length := by
-      have h₁ := length_le_encList_of_mem (encPair eKey eAct) he
-      have h₂ := length_le_encPair_left eKey eAct e
-      simp only [length_encPair] at *
+        (encProd eKey (encProd eKey eAct) (k x, e)).length + (eKey e.1).length ≤
+          4 * ((eKey (k x)).length + (encList (encProd eKey eAct) (t x)).length + 1) ∧
+        (eKey e.1).length ≤ (encList (encProd eKey eAct) (t x)).length := by
+      have h₁ := length_le_encList_of_mem (encProd eKey eAct) he
+      have h₂ := length_le_encProd_left eKey eAct e
+      simp only [length_encProd] at *
       omega
-    generalize hE : (encList (encPair eKey eAct) (t x)).length = E at *
+    generalize hE : (encList (encProd eKey eAct) (t x)).length = E at *
     generalize hK : (eKey (k x)).length = K at *
-  · have h₁ : listMax (fun e => (encPair eKey (encPair eKey eAct) (k x, e)).length +
-        (encPair eKey (encPair eKey eAct) (k x, e)).length +
+  · have h₁ : listMax (fun e => (encProd eKey (encProd eKey eAct) (k x, e)).length +
+        (encProd eKey (encProd eKey eAct) (k x, e)).length +
         ((eKey e.1).length + 1) * ((eKey e.1).length + K + 1)) (t x) ≤
         16 * ((E + 1) * (E + K + 1)) :=
       listMax_le fun e he => by
@@ -402,12 +402,12 @@ lemma find_inO {k : γ → Key} {t : γ → List (Key × Act)} (hk : ComputableI
         17 * (((t x).length + 1) * ((E + 1) * (E + K + 1))) := by ring
     rw [Nat.mul_assoc ((t x).length + 1)]
     omega
-  · have h₁ : listMax (fun e => (encPair eKey (encPair eKey eAct) (k x, e)).length +
-        (encPair eKey (encPair eKey eAct) (k x, e)).length +
-        (encPair eKey eKey (e.1, k x)).length) (t x) ≤ 16 * (E + K + 1) :=
+  · have h₁ : listMax (fun e => (encProd eKey (encProd eKey eAct) (k x, e)).length +
+        (encProd eKey (encProd eKey eAct) (k x, e)).length +
+        (encProd eKey eKey (e.1, k x)).length) (t x) ≤ 16 * (E + K + 1) :=
       listMax_le fun e he => by
         have h₂ := (hentry he).1
-        simp only [length_encPair, hK] at *
+        simp only [length_encProd, hK] at *
         omega
     omega
 
@@ -420,7 +420,7 @@ local macro "ctx_len" : tactic => `(tactic|
 /-- One step of the simulation without the input, within the time `wTime` and linear space. The
 machine is assembled from the definition of `stepWith`, and its bounds are checked once. -/
 public theorem stepWith_inO :
-    ComputableInO (fun c : WCtx => stepWith c.desc c.cfg c.sym) eWCtx (encPair eCfg eSym)
+    ComputableInO (fun c : WCtx => stepWith c.desc c.cfg c.sym) eWCtx (encProd eCfg eSym)
       wTime fun c => (eWCtx c).length := by
   unfold stepWith
   option_match_to_elim
@@ -431,7 +431,7 @@ public theorem stepWith_inO :
     have hcfg : (eCfg c.cfg).length ≤ (eWCtx c).length := by ctx_len
     have hdesc : (eDesc c.desc).length ≤ (eWCtx c).length := by ctx_len
     have htapes : (encList eTape c.cfg.workTapes).length ≤ (eWCtx c).length := by ctx_len
-    have htable : (encList (encPair eKey eAct) c.desc.table).length ≤ (eDesc c.desc).length :=
+    have htable : (encList (encProd eKey eAct) c.desc.table).length ≤ (eDesc c.desc).length :=
       eDesc_table_length_le c.desc
     have hsq : ((encNat c.cfg.inputPos).length + 1) ^ 2 ≤ wTime c := Nat.le_add_left _ _
     rcases hq : c.cfg.state with _ | q
@@ -440,12 +440,12 @@ public theorem stepWith_inO :
     have hq' : q ≤ (eSym c.cfg.state).length := by simp [hq]
     have hkey : (eKey ⟨q, c.sym, c.cfg.workTapes.map Tape.read⟩).length + 1 ≤
         16 * ((eWCtx c).length + 1) := by ctx_len
-    have hctx : (encPair eWCtx encUnary (c, q)).length ≤ 4 * ((eWCtx c).length + 1) := by ctx_len
+    have hctx : (encProd eWCtx encUnary (c, q)).length ≤ 4 * ((eWCtx c).length + 1) := by ctx_len
     have hrun := mul_le_wTime c (A := c.cfg.workTapes.length) (k := 1)
       (B := (encList eTape c.cfg.workTapes).length) (C := 1) (by omega) (by omega) (by omega)
     have hscan := mul_le_wTime c (A := c.desc.table.length)
-      (k := (encList (encPair eKey eAct) c.desc.table).length + 1)
-      (B := (encList (encPair eKey eAct) c.desc.table).length +
+      (k := (encList (encProd eKey eAct) c.desc.table).length + 1)
+      (B := (encList (encProd eKey eAct) c.desc.table).length +
         (eKey ⟨q, c.sym, c.cfg.workTapes.map Tape.read⟩).length) (C := 32)
       (by omega) (by omega) (by omega)
     rw [Nat.mul_one] at hrun
@@ -453,14 +453,14 @@ public theorem stepWith_inO :
     rcases hf : c.desc.table.find? (·.1 = ⟨q, c.sym, c.cfg.workTapes.map Tape.read⟩) with _ | e
     · simp only [hf, Option.elim_none]
       omega
-    have he := length_le_encList_of_mem (encPair eKey eAct) (List.mem_of_find?_eq_some hf)
+    have he := length_le_encList_of_mem (encProd eKey eAct) (List.mem_of_find?_eq_some hf)
     have hact : (eAct e.2).length ≤ (eDesc c.desc).length :=
-      (length_le_encPair_right eKey eAct e).trans (by omega)
-    have hctx' : (encPair (encPair eWCtx encUnary) (encPair eKey eAct) ((c, q), e)).length ≤
+      (length_le_encProd_right eKey eAct e).trans (by omega)
+    have hctx' : (encProd (encProd eWCtx encUnary) (encProd eKey eAct) ((c, q), e)).length ≤
         16 * ((eWCtx c).length + 1) := by ctx_len
-    have hmove : (encPair encNat (encPair eSym encSign)
+    have hmove : (encProd encNat (encProd eSym encSign)
         (c.cfg.inputPos, c.sym, e.2.inputTape)).length ≤ 8 * ((eWCtx c).length + 1) := by ctx_len
-    have hargs : (encPair (encList eTape) (encList eTA)
+    have hargs : (encProd (encList eTape) (encList eTA)
         (c.cfg.workTapes, e.2.workTapes)).length + 1 ≤ 8 * ((eWCtx c).length + 1) := by ctx_len
     have happly := mul_le_wTime c (A := c.cfg.workTapes.length) (k := 1) (C := 8) (by omega)
       (by omega) hargs
@@ -486,7 +486,7 @@ attribute [local fun_prop] inputSymbol_stream_inO
 /-- One step of the simulation, on contexts, within the time `stepTime` and linear space: the
 symbol under the input head, and the step without the input. -/
 public theorem step_inO :
-    ComputableInO (fun c : Ctx => step c.desc c.input c.cfg) eCtx (encPair eCfg eSym)
+    ComputableInO (fun c : Ctx => step c.desc c.input c.cfg) eCtx (encProd eCfg eSym)
       stepTime fun c => (eCtx c).length := by
   refine ((stepWith_inO.comp (g := fun c : Ctx =>
     ((c.desc, c.cfg), inputSymbol c.input c.cfg.inputPos)) (by fun_prop)).mono 32
@@ -496,7 +496,7 @@ public theorem step_inO :
         (encList encUnary c.input).length + 1 := length_inputSymbol_le c.input c.cfg.inputPos
     have hW := le_stepTime_ctx c
     have hcfg : (eCfg c.cfg).length ≤ (eCtx c).length := by ctx_len
-    have hinput : (encPair (encList encUnary) encNat (c.input, c.cfg.inputPos)).length ≤
+    have hinput : (encProd (encList encUnary) encNat (c.input, c.cfg.inputPos)).length ≤
         (eCtx c).length := by ctx_len
     have hctx : (eWCtx ((c.desc, c.cfg), inputSymbol c.input c.cfg.inputPos)).length + 1 ≤
         3 * ((eCtx c).length + 1) := by ctx_len

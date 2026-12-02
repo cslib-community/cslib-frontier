@@ -64,15 +64,12 @@ structure ProcessNodesArgs where
   /-- Number `n` of nonroot nodes (`1 .. n`). -/
   numNodes : ℕ
 
-/-- Tuple equivalence encoding `ProcessNodesArgs` into Word-RAM registers. -/
-@[expose] def ProcessNodesArgs.equiv :
-    ProcessNodesArgs ≃ ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun a := (((((a.numVerts, a.adjPtr), a.wtPtr), a.parPtr), a.descBase), a.numNodes)
-  invFun := fun (((((nv, ap), wp), pp), db), nn) => ⟨nv, ap, wp, pp, db, nn⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful six-word encoding of `ProcessNodesArgs`. -/
+word_enc_structure encProcessNodesArgs : ProcessNodesArgs where
+  numVerts : wordWords, adjPtr : wordWords, wtPtr : wordWords, parPtr : wordWords,
+  descBase : wordWords, numNodes : wordWords
 
-instance : WordEncoding ProcessNodesArgs := .ofEquiv ProcessNodesArgs.equiv
+instance : WordEncoding ProcessNodesArgs := ⟨6, encProcessNodesArgs⟩
 
 private def processNodeStep (q : ProcessNodesArgs × ℕ) : Memory.Prog ℕ := do
   let a := q.1
@@ -337,9 +334,7 @@ private theorem processNodeStep_full {w : ℕ} (inst : MWISInstance) (descBase :
       fun r t' => r = k ∧ t' = t_p := by
     unfold processNodeStep
     dsimp only [a]
-    iterate 9 (eapply Memory.FramedTriple.read_bind; on_goal 1 => omega)
-    rw [hp_read, hj_len_m, hj_pow_m, hp_len_m, hp_pow_m]
-    framed_triple
+    framed_triple [hp_read, hj_len_m, hj_pow_m, hp_len_m, hp_pow_m]
   obtain ⟨hv_step, hc_step, -, hres, hst_eq⟩ := framedTriple_iff_realization.mp hft
   refine ⟨hv_step, hres, ?_, hst_eq ▸ hlay_p, hpfx_next, hc_step.trans (by omega), fun h4 => ?_⟩
   · rw [hst_eq, hfr_pp, hfr_cp]

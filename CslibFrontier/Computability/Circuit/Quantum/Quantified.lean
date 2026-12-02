@@ -406,32 +406,32 @@ private theorem computableInPolyTime_relabel_insertGap {cut shift : ℕ → ℕ}
     ComputableInPolyTime
       (fun n => (gates n).map (PhaseGateCode.relabel (insertGap (cut n) (shift n))))
       encUnary (encList encPhaseGateCode) := by
-  let encParam : (ℕ × ℕ) ↪ List Bool := encPair encUnary encUnary
+  let encParam : (ℕ × ℕ) ↪ List Bool := encProd encUnary encUnary
   have hwire : ComputableInPolyTime
       (fun p : (ℕ × ℕ) × ℕ => insertGap p.1.1 p.1.2 p.2)
-      (encPair encParam encUnary) encUnary := by
+      (encProd encParam encUnary) encUnary := by
     have hcond : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => decide (p.2 < p.1.1))
-        (encPair encParam encUnary) encBool := by
-      have := ComputableInPolyTime.unary_lt' (input := encPair encParam encUnary)
+        (encProd encParam encUnary) encBool := by
+      have := ComputableInPolyTime.unary_lt' (input := encProd encParam encUnary)
         (left := fun p : (ℕ × ℕ) × ℕ => p.2) (right := fun p => p.1.1) (by fun_prop) (by fun_prop)
       simpa using this
     simpa [insertGap, decide_eq_true_eq] using hcond.ite' (by fun_prop) (by fun_prop)
   have hcontrols : ComputableInPolyTime
       (fun p : (ℕ × ℕ) × PhaseGateCode => p.2.2.2.2.map (insertGap p.1.1 p.1.2))
-      (encPair encParam encPhaseGateCode) (encList encUnary) :=
+      (encProd encParam encPhaseGateCode) (encList encUnary) :=
     ComputableInPolyTime.mapWith hwire (by fun_prop) (by fun_prop)
   have htarget : ComputableInPolyTime
       (fun p : (ℕ × ℕ) × PhaseGateCode => insertGap p.1.1 p.1.2 p.2.2.2.1)
-      (encPair encParam encPhaseGateCode) encUnary :=
+      (encProd encParam encPhaseGateCode) encUnary :=
     hwire.comp (ComputableInPolyTime.prod (by fun_prop) (by fun_prop))
   have hcode : ComputableInPolyTime
       (fun p : (ℕ × ℕ) × PhaseGateCode => p.2.relabel (insertGap p.1.1 p.1.2))
-      (encPair encParam encPhaseGateCode) encPhaseGateCode := by
+      (encProd encParam encPhaseGateCode) encPhaseGateCode := by
     have hpair : ComputableInPolyTime
         (fun p : (ℕ × ℕ) × PhaseGateCode =>
           (p.2.1, p.2.2.1, insertGap p.1.1 p.1.2 p.2.2.2.1,
             p.2.2.2.2.map (insertGap p.1.1 p.1.2)))
-        (encPair encParam encPhaseGateCode) encPhaseGateCode :=
+        (encProd encParam encPhaseGateCode) encPhaseGateCode :=
       ComputableInPolyTime.prod (by fun_prop)
         (ComputableInPolyTime.prod (by fun_prop) (ComputableInPolyTime.prod htarget hcontrols))
     exact hpair.of_enc_eq fun ⟨⟨_, _⟩, ⟨_, _, _, _⟩⟩ => rfl
