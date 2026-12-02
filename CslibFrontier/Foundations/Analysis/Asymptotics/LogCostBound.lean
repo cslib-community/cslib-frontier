@@ -13,6 +13,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.Nat.Size
 import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Foundations.Data.Nat.Bits
 
 /-!
 # Logarithmic asymptotic cost bounds and halving recurrences
@@ -102,14 +103,6 @@ theorem log_isBigO_logb :
   Filter.Eventually.isBigO <| Eventually.of_forall fun n ↦ by
     rw [Real.norm_natCast]; exact Real.natLog_le_logb n 2
 
-private theorem size_div_two_add_one_le {w : ℕ} (hw : 0 < w) : (w / 2).size + 1 ≤ w.size := by
-  rcases lt_or_ge w 2 with hlt | hge
-  · obtain rfl : w = 1 := by omega
-    decide
-  · rw [_root_.Nat.size_eq_log_two_add_one hw.ne',
-      _root_.Nat.size_eq_log_two_add_one (_root_.Nat.div_pos hge (by decide)).ne',
-      _root_.Nat.log_of_one_lt_of_le one_lt_two hge]
-
 /-- General halving recurrence bound: if `f 0 = 0` and every positive `w` halves to some
 `w' ≤ w / 2` with `f w ≤ 1 + f w'`, then `f w ≤ w.size`. -/
 theorem le_size_of_halving {f : ℕ → ℕ}
@@ -126,7 +119,7 @@ theorem le_size_of_halving {f : ℕ → ℕ}
       have ihw' := ih w'
         (lt_of_le_of_lt hw' (_root_.Nat.div_lt_self (_root_.Nat.succ_pos k) (by decide)))
       have hmono := _root_.Nat.size_le_size hw'
-      have hsize := size_div_two_add_one_le (by omega : 0 < k + 1)
+      have hsize := _root_.Nat.size_div_two_add_one (_root_.Nat.add_one_ne_zero k)
       omega
 
 /-- Early-stopping halving recurrence bound: if every positive `w` either stops (`f w = 0`) or
@@ -142,7 +135,7 @@ theorem succ_le_size_of_halving {f : ℕ → ℕ}
       exact _root_.Nat.size_pos.mpr hw
     · have ihw' := ih w' (lt_of_le_of_lt hw'_le (_root_.Nat.div_lt_self hw (by decide))) hw'_pos
       have hmono := _root_.Nat.size_le_size hw'_le
-      have hsize := size_div_two_add_one_le hw
+      have hsize := _root_.Nat.size_div_two_add_one hw.ne'
       omega
 
 end Nat
@@ -174,12 +167,8 @@ theorem of_le_add_mul_log (a b : ℕ) (h : ∀ x, cost x ≤ a + b * _root_.Nat.
 theorem of_le_add_mul_clog (a b : ℕ) (h : ∀ x, cost x ≤ a + b * _root_.Nat.clog 2 (size x)) :
     CostIsBigO Filter.atTop (fun n : ℕ ↦ Real.logb 2 n) size cost :=
   of_le_add_mul_size a b fun x ↦ (h x).trans <|
-    _root_.Nat.add_le_add_left (_root_.Nat.mul_le_mul_left b <| by
-      rcases _root_.Nat.eq_zero_or_pos (size x) with h0 | hpos
-      · simp [h0]
-      · rw [_root_.Nat.size_eq_log_two_add_one hpos.ne',
-          _root_.Nat.clog_le_iff_le_pow one_lt_two]
-        exact (_root_.Nat.lt_pow_succ_log_self one_lt_two _).le) a
+    _root_.Nat.add_le_add_left (_root_.Nat.mul_le_mul_left b
+      (_root_.Nat.clog_le_of_le_pow (_root_.Nat.lt_size_self (size x)).le)) a
 
 /-- Any cost bounded by an affine function of a halving recurrence `f` is `O(log₂ (size x))`. -/
 theorem of_halving {f : ℕ → ℕ} (a b : ℕ)

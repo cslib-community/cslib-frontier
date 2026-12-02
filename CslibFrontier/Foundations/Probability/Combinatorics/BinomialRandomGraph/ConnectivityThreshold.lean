@@ -595,16 +595,9 @@ private theorem tendsto_componentGap_tail {p : ℕ → I} {c : ℝ}
     refine hsq_lim.congr' ?_
     filter_upwards [eventually_ge_atTop 1] with n hn
     dsimp [A, r]
-    have hexp6 : Real.exp (-((n : ℝ) * (p n : ℝ) / 2)) ^ 6 =
-        Real.exp (-((n : ℝ) * (p n : ℝ))) ^ 3 := by
-      rw [show (6 : ℕ) = 2 * 3 from rfl, pow_mul, hexp2]
-    rw [show (2 * ((n : ℝ) * Real.exp 1 * Real.exp (-((n : ℝ) * (p n : ℝ) / 2))) *
-          ((n : ℝ) * Real.exp 1 ^ 2 * (p n : ℝ) / 2 *
-            Real.exp (-((n : ℝ) * (p n : ℝ) / 2))) ^ 2) ^ 2 =
-        ((n : ℝ) ^ 6 * Real.exp 1 ^ 10 * (p n : ℝ) ^ 4 / 4) *
-          Real.exp (-((n : ℝ) * (p n : ℝ) / 2)) ^ 6 by ring,
-      hexp6, mul_pow, mul_pow]
+    simp only [mul_pow, hexp2]
     field_simp [Nat.cast_ne_zero.mpr (by omega : n ≠ 0)]
+    ring
   refine squeeze_zero'
     (Eventually.of_forall fun n => Finset.sum_nonneg fun k _ => componentGapTerm_nonneg p n k)
     ?_ htail

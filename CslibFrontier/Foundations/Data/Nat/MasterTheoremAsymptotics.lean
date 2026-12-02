@@ -259,7 +259,7 @@ theorem pow_mul_log_isBigO (h : DivideConquerLower T a b n₀ T₀ fun n => c * 
   have hq_lt : n / n₀ < b ^ (k + 1) := Nat.lt_pow_succ_log_self hb (n / n₀)
   have hn₀_lt_bk : n₀ < b ^ k :=
     Nat.lt_of_mul_lt_mul_right (hdiv_ge.trans_lt (pow_succ b k ▸ hq_lt))
-  have hk_pos : 1 ≤ k := by by_contra hk0; rw [show k = 0 by omega, pow_zero] at hn₀_lt_bk; omega
+  have hk_pos : 1 ≤ k := Nat.log_pos hb ((Nat.le_mul_of_pos_left b hn₀).trans hdiv_ge)
   have hn_lt_step : n < n₀ * b ^ (k + 1) := by
     nlinarith [Nat.mod_lt n (by omega : 0 < n₀), Nat.div_add_mod n n₀]
   have hn_le_b3k : n ≤ b ^ (3 * k) :=
