@@ -38,8 +38,12 @@ PPT goals (`IsPPTOn`, `IsPPT`) likewise disable Aesop's built-in `norm simp`, wh
 `zetaDelta` stays off, whereas all five were off before — needed so `CslibFrontierTests.MemoizePPT`
 does not time out at `whnf`) and erase the monad-map fusion lemmas (`bind_map_left`,
 `LawfulMonad.bind_pure_comp`, `Functor.map_map`, `LawfulMonad.map_map`, `map_bind`,
-`PFunctor.FreeM.bind_pure_comp`, `PFunctor.FreeM.map_bind`) so encoded samplers
-(`enc _ <$> sample _`) stay intact. Local
+`PFunctor.FreeM.bind_pure_comp`, `PFunctor.FreeM.map_bind`) as well as `encOfEquiv_apply` and
+custom/structure `<enc>_apply` `@[simp]` lemmas so encoded samplers (`enc _ <$> sample _`) and
+encoded arguments stay intact. Before booting Aesop, `ppt`
+keeps `Decidable.decide` and primitive encodings irreducible and tries bounded `fun_prop` directly
+on eligible `IsPPTOn`/`IsOraclePPTOn` goals, falling back to Aesop without duplicating the root
+search. Local
 and structure-field oracle routine calls prepare tuple arguments with `IsOraclePPTOn.preprocess`;
 `pure`, `ProbOracleComp.sample` and `IsOraclePPTOn.query_take` bridge to deterministic `PolyTime`,
 closed `PPT`
@@ -243,6 +247,8 @@ private meta def pptFunProp : TacticM Unit :=
     let target := (← instantiateMVars (← getMainTarget)).consumeMData
     unless target.isAppOfArity ``IsPPTOn 5 do throwError "expected an encoded-input PPT goal"
     if target.getAppArgs[2]!.hasExprMVar then throwError "input encoding is not yet determined"
+    if ← Cslib.Tactic.PolyTime.Internal.isFailedFastPath then
+      throwError "root goal already failed compositional fast path"
     Cslib.Tactic.PolyTime.Internal.funPropWithPlainBoundary 128
 
 /-- Let plain compositional rules finish an oracle PPT goal before splitting binds, while
@@ -259,6 +265,8 @@ private meta def oraclePptFunProp : TacticM Unit :=
       throwError "oracle iterations use explicit loop rules"
     if (← Cslib.Tactic.withConditionalBody? program fun _ => pure true).isSome then
       throwError "conditional alternatives precede generic composition"
+    if ← Cslib.Tactic.PolyTime.Internal.isFailedFastPath then
+      throwError "root goal already failed compositional fast path"
     Cslib.Tactic.PolyTime.Internal.funPropWithPlainBoundary 128
 
 attribute [program_certificate]
@@ -366,11 +374,11 @@ allowance. -/
 private meta def oraclePptIterateCaptured : TacticM Unit :=
   applyIterate ``IsOraclePPTOn ``IsOraclePPTOn.iterateWith_of_bounded_growth
 
-/-- Unfold parameterized oracle PPT (`IsOraclePPT`) to its encoded-input form in the goal and
+/-- Unfold parameterized PPT (`IsPPT`, `IsOraclePPT`) to its encoded-input form in the goal and
 the hypotheses, and expose bundled `Finite Operation` facts from local `IsOraclePPTOn`
 certificates when typeclass synthesis does not already find one. -/
 private meta def unfoldOracleParameter : TacticM Unit := withMainContext do
-  let parameterized := (· == `Cslib.Probability.IsOraclePPT)
+  let parameterized := fun n => n == `Cslib.Probability.IsOraclePPT || n == `Cslib.Probability.IsPPT
   let mut goal ← getMainGoal
   let target ← instantiateMVars (← goal.getType)
   let expanded ← deltaExpand target parameterized
@@ -483,10 +491,23 @@ replaces local encoding `let`s by their values and adds the certificates stored 
 structures (`S.encrypt_ppt`, `hA.guess`, …) as local facts. -/
 syntax (name := pptTactic) "ppt" (" [" ident,* "]")? : tactic
 
-/-- Elaborate `ppt`: prepare the goal and unfold `IsOraclePPT` before and after exposing structure
-fields, then search with `[OraclePPT, PPT, PolyTime]` (preserving query syntax) on oracle goals or
-`[PPT, PolyTime]` on closed goals (with built-in `norm simp` disabled so monad-map fusion does not
-rewrite encoded samplers). -/
+/-- Whether a prepared PPT goal can try `fun_prop` directly before booting `aesop`, matching the
+eligibility guards of `pptFunProp` and `oraclePptFunProp`. -/
+private meta def pptFastEligible (goal : MVarId) : MetaM Bool := goal.withContext do
+  let target := (← instantiateMVars (← goal.getType)).consumeMData
+  if target.isAppOfArity ``IsPPTOn 5 then
+    return !target.getAppArgs[2]!.hasExprMVar
+  if target.isAppOfArity ``IsOraclePPTOn 7 then
+    if target.getAppArgs[4]!.hasExprMVar then return false
+    let program := target.getAppArgs[6]!
+    if (program.find? (·.isConstOf ``OracleComp.iterate)).isSome then return false
+    return (← Cslib.Tactic.withConditionalBody? program fun _ => pure true).isNone
+  return false
+
+/-- Elaborate `ppt`: prepare the goal and unfold `IsPPT`/`IsOraclePPT` before and after exposing
+structure fields, try a bounded compositional fast path, and fall back to `[OraclePPT, PPT,
+PolyTime]` (preserving query syntax) on oracle goals or `[PPT, PolyTime]` on closed goals (with
+built-in `norm simp` disabled so monad-map fusion does not rewrite encoded samplers). -/
 @[tactic pptTactic] meta def evalPPT : Tactic := fun stx => do
   let hints := match stx with
     | `(tactic| ppt [$hints,*]) => hints.getElems
@@ -496,27 +517,30 @@ rewrite encoded samplers). -/
   unfoldOracleParameter
   let oracle := hasOraclePPTGoal (← instantiateMVars (← getMainTarget))
   Cslib.Tactic.PolyTime.Internal.withFailureHint "ppt" <|
-      Cslib.Tactic.PolyTime.Internal.withPlainRuleCache do
+      Cslib.Tactic.PolyTime.Internal.withPlainRuleMemo do
     let env := foldedPredicateEnvironment (← getEnv)
-    if oracle then
-      let env ← oraclePolyTimeEnvironment env
-      withEnv env do
-        evalTactic (← `(tactic| solve |
-          aesop
-            (config :=
-              { terminal := true
-                enableSimp := false
-                assumptionTransparency := .reducible })
-            (rule_sets := [OraclePPT, PPT, PolyTime])))
-    else
-      withEnv env do
-        evalTactic (← `(tactic| solve |
-          aesop
-            (config :=
-              { terminal := true
-                enableSimp := false
-                assumptionTransparency := .reducible })
-            (rule_sets := [PPT, PolyTime])))
+    withEnv env <| Cslib.Tactic.PolyTime.Internal.withEncodingGuard <|
+      Cslib.Tactic.PolyTime.Internal.withFunPropFastPath pptFastEligible
+          (Cslib.Tactic.PolyTime.Internal.funPropWithPlainBoundary 128) do
+      Cslib.Tactic.PolyTime.Internal.withPlainRuleCache do
+        if oracle then
+          let env ← oraclePolyTimeEnvironment (← getEnv)
+          withEnv env do
+            evalTactic (← `(tactic| solve |
+              aesop
+                (config :=
+                  { terminal := true
+                    enableSimp := false
+                    assumptionTransparency := .reducible })
+                (rule_sets := [OraclePPT, PPT, PolyTime])))
+        else
+          evalTactic (← `(tactic| solve |
+            aesop
+              (config :=
+                { terminal := true
+                  enableSimp := false
+                  assumptionTransparency := .reducible })
+              (rule_sets := [PPT, PolyTime])))
 
 end Cslib.Tactic.PPT
 

@@ -500,4 +500,16 @@ example (tag : Bool) :
     ComputableInPolyTime (fun n : ℕ => if True then n else 0) encNat encNat := by
   exact ⟨by polytime, by polytime, by polytime⟩
 
+set_option maxHeartbeats 20000 in
+-- Tight heartbeat bound: mismatched primitive encodings (`encProd` vs `encFinEnum`) and
+-- uncertified `decide` conditions fail quickly without unfolding `encFinEnum`/`Decidable.decide`.
+example (f : ℕ → Fin 16 × Fin 16)
+    (_hf : ComputableInPolyTime f encUnary (encProd (encFinEnum (Fin 16)) (encFinEnum (Fin 16))))
+    (p : ℕ → Prop) [DecidablePred p] : True := by
+  fail_if_success
+    have : ComputableInPolyTime f encUnary (encFinEnum (Fin 16 × Fin 16)) := by polytime
+  fail_if_success
+    have : ComputableInPolyTime (fun n => decide (p n)) encUnary encBool := by polytime
+  trivial
+
 end CslibFrontierTests.PolyTimeTactic

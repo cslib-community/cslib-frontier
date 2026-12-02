@@ -274,4 +274,20 @@ example (_sample : List Bool → ProbComp Bool) : True := by
   fail_if_success have : IsPPTOn encBits encFin3 (fun _ => ProbComp.uniform (Fin 3)) := by ppt
   trivial
 
+private def encTagPair : (List Bool × Bool) ↪ List Bool :=
+  ⟨fun p => encProd encBits encBool p, (encProd encBits encBool).injective⟩
+
+@[simp]
+private theorem encTagPair_apply (p : List Bool × Bool) :
+    encTagPair p = encProd encBits encBool p := rfl
+
+-- Closed PPT normalization preserves custom primitive-encoding `_apply` lemmas so
+-- `polytimeNormSimp` does not unfold encoded arguments before certificates or `fun_prop` match.
+example (f : List Bool → ProbComp Bool)
+    (hf : IsPPTOn (encProd encBits encBool) encBool (fun p => f (encTagPair p))) :
+    IsPPTOn encBits encBool (fun word => do
+      let bit ← ProbComp.uniform Bool
+      if bit then f (encTagPair (word, bit)) else pure false) := by
+  ppt
+
 end CslibFrontierTests.PPTTactic

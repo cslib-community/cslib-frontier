@@ -35,7 +35,12 @@ and interrupt exceptions are unchanged.
 
 Plain search excludes rules that would start search in the internal tidy calculus. Whether an
 imported rule is excluded is decided once per file and shared by later calls (#1155); rules of
-the current module are classified by each call.
+the current module are classified by each call. During search, `Decidable.decide` and primitive
+encodings (`⟨_, _⟩ : α ↪ List Bool`) stay irreducible in the local environment copy so unification
+never unfolds enumerations or decision procedures; arithmetic and fallback `simp_all` side-goal
+dischargers restore standard unfolding. On plain goals without top-level conditionals or loops,
+`polytime` first peels top-level constructors (`++`, `::`, `Prod.mk`) and tries `fun_prop` directly
+before booting Aesop, falling back to Aesop without repeating an unchanged root `fun_prop` call.
 
 Goal preparation, shared with `ppt`, `logspace` and `space`, runs before the search.
 `polytime [f, g]` unfolds the hinted definitions in the goal and inlines the `let`s they expose.
@@ -661,12 +666,144 @@ meta def Internal.withFailureHint (tacticName : String) (action : TacticM Unit) 
         one attempted route:\n{message}")
     | .internal .. => throw ex
 
+open Lean in
+/-- Whether `e`, under binders, `let`s and metadata, is an embedding `⟨_, _⟩ : α ↪ List Bool`. -/
+private meta partial def isEncodingBody (e : Expr) : Bool :=
+  match e.consumeMData with
+  | .lam _ _ b _ | .letE _ _ _ b _ => isEncodingBody b
+  | e => e.isAppOfArity ``Function.Embedding.mk 4 &&
+      (e.getArg! 1).isAppOfArity ``List 1 && (e.getArg! 1).appArg!.isConstOf ``Bool
+
+open Lean in
+/-- Whether `type`, under universal binders, returns an encoding `α ↪ List Bool`. -/
+private meta partial def returnsEncoding (type : Expr) : Bool :=
+  match type.consumeMData with
+  | .forallE _ _ b _ => returnsEncoding b
+  | e => e.isAppOfArity ``Function.Embedding 2 &&
+      (e.getArg! 1).isAppOfArity ``List 1 && (e.getArg! 1).appArg!.isConstOf ``Bool
+
+open Lean in
+/-- Core constants kept folded during certificate search (`Decidable.decide` plus the standard
+primitive encodings). Augmented dynamically with primitive encodings referenced by the goal or
+local context (including through encoding aliases). -/
+private meta def coreFoldedEncodings : Array Name := #[
+  ``Decidable.decide,
+  `Cslib.Encoding.encDelimited, `Cslib.Encoding.encBool, `Cslib.Encoding.encBits,
+  `Cslib.Encoding.encNat, `Cslib.Encoding.encFin, `Cslib.Encoding.encFintype,
+  `Cslib.Encoding.encSubsingleton, `Cslib.Encoding.encProd, `Cslib.Encoding.encSigma,
+  `Cslib.Encoding.encSum, `Cslib.Encoding.encOption, `Cslib.Encoding.encList,
+  `Turing.MultiTapeTM.encUnary, `Turing.MultiTapeTM.encOption, `Turing.MultiTapeTM.encBits,
+  `Turing.MultiTapeTM.encFinEnum, `Turing.MultiTapeTM.encFinite,
+  `Turing.MultiTapeTM.encPi, `Turing.MultiTapeTM.encDPi, `Turing.MultiTapeTM.encOfEquiv,
+  `Turing.MultiTapeTM.encBitString, `Turing.MultiTapeTM.encIntBin, `Turing.MultiTapeTM.encRat,
+  `Turing.MultiTapeTM.encSign]
+
+open Lean in
+/-- Collect primitive encodings (`⟨_, _⟩ : α ↪ List Bool`) referenced by `target` or `lctx`,
+following encoding aliases (definitions returning `α ↪ List Bool` whose body is not itself
+`Function.Embedding.mk`) up to 3 hops. -/
+private meta def collectGoalPrimitiveEncodings (env : Environment) (target : Expr)
+    (lctx : LocalContext) : Array Name := Id.run do
+  let mut seen : Std.HashSet Name := {}
+  let mut work : Array (Name × Nat) := #[]
+  let pushConsts (e : Expr) (seen : Std.HashSet Name) (work : Array (Name × Nat)) :=
+    e.foldConsts (seen, work) fun name (seen, work) =>
+      if seen.contains name then (seen, work) else (seen.insert name, work.push (name, 3))
+  (seen, work) := pushConsts target seen work
+  for decl in lctx do
+    if !decl.isImplementationDetail then
+      (seen, work) := pushConsts decl.type seen work
+  let mut folded : Array Name := #[]
+  let mut i := 0
+  while i < work.size do
+    let (name, depth) := work[i]!
+    i := i + 1
+    if let some (.defnInfo d) := env.find? name then
+      if isEncodingBody d.value then
+        folded := folded.push name
+      else if depth > 0 && returnsEncoding d.type then
+        (seen, work) := d.value.foldConsts (seen, work) fun c (seen, work) =>
+          if seen.contains c then (seen, work) else (seen.insert c, work.push (c, depth - 1))
+  return folded
+
+open Lean Meta in
+/-- Saved reducibility state from before `Internal.withEncodingGuard`, so side-goal `simp_all`
+dischargers can restore standard unfolding in O(1). -/
+private meta initialize unguardedReducibility :
+    EnvExtension (Option (SMap Name ReducibilityStatus)) ←
+  registerEnvExtension (pure none) (asyncMode := .local)
+
+open Lean Meta in
+/-- Mark `Decidable.decide` and primitive encodings (`⟨_, _⟩ : α ↪ List Bool`) irreducible in the
+search's local environment copy. Because unfolding stays on Lean's native `canUnfoldDefault` path
+(`customCanUnfoldPredicate? := none`), there is zero interpreter overhead per `whnf`/`isDefEq`
+step while aliases naming an encoding still unfold. -/
+private meta def foldedEncodingEnvironment (env : Environment) (target : Expr)
+    (lctx : LocalContext) : Environment :=
+  let extra := collectGoalPrimitiveEncodings env target lctx
+  searchRuleState reducibilityExtraExt env fun status =>
+    let status := coreFoldedEncodings.foldl (init := status) fun status name =>
+      if env.contains name then status.insert name .irreducible else status
+    extra.foldl (init := status) fun status name => status.insert name .irreducible
+
+open Lean Meta Elab Tactic in
+/-- Run `action` without unfolding `Decidable.decide` or primitive encodings. Idempotent when
+already active. -/
+meta def Internal.withEncodingGuard {α : Type} (action : TacticM α) : TacticM α := do
+  let env ← getEnv
+  if (unguardedReducibility.getState env).isSome then
+    action
+  else
+    withMainContext do
+      let target ← instantiateMVars (← getMainTarget)
+      let saved := reducibilityExtraExt.getState env
+      let env := unguardedReducibility.setState
+        (foldedEncodingEnvironment env target (← getLCtx)) (some saved)
+      withEnv env action
+
+open Lean Meta in
+/-- Restore standard unfolding for arithmetic and fallback `simp_all` side-goal dischargers. -/
+private meta def withoutEncodingGuard {α : Type} (action : MetaM α) : MetaM α := do
+  let env ← getEnv
+  match unguardedReducibility.getState env with
+  | none => action
+  | some saved =>
+    let env := searchRuleState reducibilityExtraExt env fun _ => saved
+    let env := unguardedReducibility.setState env none
+    withEnv env action
+
+open Lean Meta in
+/-- Snapshot `(target, local decl types)` of a root goal whose pre-Aesop `fun_prop` fast path
+failed, so Aesop's `fun_prop` rule skips repeating the identical search on an unchanged root. -/
+private meta initialize failedFastPathSnapshot :
+    EnvExtension (Option (Expr × Array Expr)) ←
+  registerEnvExtension (pure none) (asyncMode := .local)
+
+open Lean Meta in
+/-- Capture `(target, local decl types)` of `goal` for fast-path deduplication. -/
+private meta def captureGoalSnapshot (goal : MVarId) : MetaM (Expr × Array Expr) :=
+  goal.withContext do
+    let target ← instantiateMVars (← goal.getType)
+    let mut declTypes : Array Expr := #[]
+    for decl in ← getLCtx do
+      unless decl.isImplementationDetail do
+        declTypes := declTypes.push (← instantiateMVars decl.type)
+    return (target, declTypes)
+
+open Lean Meta Elab Tactic in
+/-- Whether the current goal matches the snapshot of a just-failed pre-Aesop fast path. -/
+meta def Internal.isFailedFastPath : TacticM Bool := withMainContext do
+  let some (savedTarget, savedDecls) := failedFastPathSnapshot.getState (← getEnv)
+    | return false
+  let (target, decls) ← captureGoalSnapshot (← getMainGoal)
+  return target == savedTarget && decls == savedDecls
+
 open Lean Meta Elab Tactic Mathlib.Meta.FunProp in
 /-- Shared compositional backend with a fresh alias-aware raw-premise boundary. The standard
 assumption discharger and ordinary transition depth are retained; callers keep their step limit.
 Consumers can reuse the same boundary for nested plain deterministic goals. -/
 meta def Internal.funPropWithPlainBoundary (maxSteps : Nat) : TacticM Unit := do
-  withMainContext do
+  withMainContext <| Internal.withEncodingGuard do
     let goal ← getMainGoal
     let target ← goal.getType
     let disch : Expr → MetaM (Option Expr) := fun e => do
@@ -692,6 +829,40 @@ meta def Internal.funPropWithPlainBoundary (maxSteps : Nat) : TacticM Unit := do
       throwError "no compositional plain certificate: {state.msgLog}"
     goal.assign result.proof
     replaceMainGoal []
+
+open Lean Meta Elab Tactic in
+/-- Try `attempt` before booting `aesop`. On success, return immediately without running `fallback`.
+On failure, restore tactic state, run `fallback` while suppressing duplicate `fun_prop` on the
+unchanged root goal, and keep the fast path's diagnostic hint only if `fallback` fails without
+recording a more specific subterm hint. -/
+meta def Internal.withFunPropFastPath (eligible : MVarId → MetaM Bool) (attempt : TacticM Unit)
+    (fallback : TacticM Unit) : TacticM Unit := do
+  let goal ← getMainGoal
+  unless ← eligible goal do
+    fallback
+    return
+  let saved ← saveState
+  let fastHint ← IO.mkRef (none : Option String)
+  let env ← getEnv
+  let ok ←
+    try
+      withEnv (failureHint.setState env (some fastHint)) <|
+        Term.withoutErrToSorry <| withoutRecover attempt
+      pure true
+    catch _ =>
+      saved.restore
+      pure false
+  if ok then return
+  let snap ← captureGoalSnapshot goal
+  let env ← getEnv
+  try
+    withEnv (failedFastPathSnapshot.setState env (some snap)) fallback
+  catch ex =>
+    if let some outerHint := failureHint.getState (← getEnv) then
+      if (← outerHint.get).isNone then
+        if let some msg ← fastHint.get then
+          outerHint.set (some msg)
+    throw ex
 open Lean Elab Tactic in
 /-- Plain deterministic goals use the shared backend at their original step limit. -/
 private meta def polytimePlainFunProp : TacticM Unit :=
@@ -701,6 +872,8 @@ open Lean Meta Elab Tactic in
 /-- Let composition finish before trying loop specifications. -/
 private meta def polytimeFunProp : TacticM Unit := withMainContext do
   discard <| polytimePredicate (← getMainTarget)
+  if ← Internal.isFailedFastPath then
+    throwError "root goal already failed compositional fast path"
   polytimePlainFunProp
 
 namespace Internal
@@ -867,20 +1040,40 @@ private meta def polytimeSimpAll (preserveDefinitions : Bool) : TacticM Unit := 
         thms := thms.modify 0 (·.addLetDeclToUnfold decl.fvarId)
     pure (ctx.setSimpTheorems thms)
   let ctx ←
-    if closedPPT then
-      -- Note: `eraseCore` silently ignores names that are not in the simp theorem set.
-      let erased := #[
-        `bind_map_left, `LawfulMonad.bind_pure_comp,
-        `Functor.map_map, `LawfulMonad.map_map, `map_bind,
-        `PFunctor.FreeM.bind_pure_comp, `PFunctor.FreeM.map_bind]
-      let thms := ctx.simpTheorems.map fun t =>
-        erased.foldl (init := t) fun acc nm => acc.eraseCore (.decl nm)
-      pure (ctx.setSimpTheorems thms)
+    if preserveDefinitions then
+      let env ← getEnv
+      let target ← instantiateMVars (← goal.getType)
+      let mut erased : Array Name := #[]
+      if closedPPT then
+        erased := #[
+          `bind_map_left, `LawfulMonad.bind_pure_comp,
+          `Functor.map_map, `LawfulMonad.map_map, `map_bind,
+          `PFunctor.FreeM.bind_pure_comp, `PFunctor.FreeM.map_bind,
+          `Turing.MultiTapeTM.encOfEquiv_apply]
+      else if (target.find? (·.isConstOf `Turing.MultiTapeTM.encOfEquiv)).isSome then
+        erased := erased.push `Turing.MultiTapeTM.encOfEquiv_apply
+      for enc in collectGoalPrimitiveEncodings env target (← getLCtx) do
+        unless coreFoldedEncodings.contains enc do
+          let applyName := enc.appendAfter "_apply"
+          if env.contains applyName then
+            erased := erased.push applyName
+      if erased.isEmpty then
+        pure ctx
+      else
+        -- Note: `eraseCore` silently ignores names that are not in the simp theorem set.
+        let thms := ctx.simpTheorems.map fun t =>
+          erased.foldl (init := t) fun acc nm => acc.eraseCore (.decl nm)
+        pure (ctx.setSimpTheorems thms)
     else
       pure ctx
   let simprocs := #[← simprocExt.getSimprocs, ← Simp.getSimprocs]
   let preState ← saveState
-  match ← Lean.Meta.simpAll goal ctx simprocs with
+  let simpResult ←
+    if preserveDefinitions then
+      Lean.Meta.simpAll goal ctx simprocs
+    else
+      withoutEncodingGuard (Lean.Meta.simpAll goal ctx simprocs)
+  match simpResult with
   | (none, _) =>
     if ← goalMVars.toList.anyM fun m => not <$> m.isAssignedOrDelayedAssigned then
       preState.restore
@@ -1002,20 +1195,67 @@ scheme `S` or `h.guess` for an admissibility hypothesis `h`, as local facts. -/
 -- contain large fixed enumerations; their named certificates should be tried before unfolding.
 syntax (name := polytimeTactic) "polytime" (" [" ident,* "]")? : tactic
 
+open Lean Meta in
+/-- Plain deterministic goals without top-level conditionals or loops can attempt `fun_prop`
+directly before booting `aesop`. -/
+private meta def polytimeFastEligible (goal : MVarId) : MetaM Bool := goal.withContext do
+  let target := (← instantiateMVars (← goal.getType)).consumeMData
+  unless target.isAppOf ``ComputableInPolyTime do return false
+  if (← plainConditionalRules? target).isSome then return false
+  let program ← Core.betaReduce (← etaExpand target.getAppArgs[2]!)
+  lambdaTelescope program fun _ body =>
+    return !(body.isAppOf ``List.foldl || body.isAppOf ``Nat.iterate)
+
+open Lean Meta Elab Tactic in
+/-- Peel top-level constructors (`++`, `::`, `Prod.mk`) via `polytimeConstruct` before calling
+`fun_prop` on each leaf, avoiding overloaded `++`/`::` encoding guesses in `fun_prop`. -/
+private meta def polytimeFastAttempt : TacticM Unit := do
+  let mut queue : List MVarId := ← getGoals
+  let mut leaves : List MVarId := []
+  let mut listGoals : List MVarId := []
+  while let goal :: rest := queue do
+    queue := rest
+    let target ← goal.withContext do instantiateMVars (← goal.getType)
+    if target.isAppOf ``ListEncoding || target.isAppOf ``SizedListEncoding then
+      listGoals := goal :: listGoals
+      continue
+    setGoals [goal]
+    let split? ←
+      try
+        polytimeConstruct id
+        pure (some (← getGoals))
+      catch _ =>
+        pure none
+    match split? with
+    | some subgoals => queue := subgoals ++ queue
+    | none => leaves := goal :: leaves
+  for goal in leaves.reverse do
+    unless ← goal.isAssigned do
+      setGoals [goal]
+      Internal.funPropWithPlainBoundary 256
+  for goal in listGoals.reverse do
+    unless ← goal.isAssigned do
+      synthListInterface goal
+  setGoals []
+
 open Lean Elab Tactic in
-/-- Elaborate `polytime`: prepare the goal, then search with the `PolyTime` Aesop rule set. -/
+/-- Elaborate `polytime`: prepare the goal, try a bounded compositional fast path on plain goals,
+and fall back to the `PolyTime` Aesop rule set. -/
 @[tactic polytimeTactic] meta def evalPolytime : Tactic := fun stx => do
   let hints := match stx with
     | `(tactic| polytime [$hints,*]) => hints.getElems
     | _ => #[]
   withMainContext do prepareCertificateGoal hints
-  Internal.withFailureHint "polytime" <| Internal.withPlainRuleCache do
-    evalTactic (← `(tactic| solve |
-      aesop
-        (config :=
-          { terminal := true
-            enableSimp := false
-            assumptionTransparency := .reducible })
-        (rule_sets := [PolyTime])))
+  Internal.withFailureHint "polytime" <| Internal.withPlainRuleMemo <|
+      Internal.withEncodingGuard do
+    Internal.withFunPropFastPath polytimeFastEligible polytimeFastAttempt do
+      Internal.withPlainRuleCache do
+        evalTactic (← `(tactic| solve |
+          aesop
+            (config :=
+              { terminal := true
+                enableSimp := false
+                assumptionTransparency := .reducible })
+            (rule_sets := [PolyTime])))
 
 end Cslib.Tactic.PolyTime
