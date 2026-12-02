@@ -287,13 +287,7 @@ theorem keyHashWord_polyTime {γ : Type} {encIn : γ ↪ List Bool} {k : γ → 
   polytime [keyHashWord, BitString.listRow]
 
 attribute [local fun_prop] keyHashWord_polyTime PointPermute.tweak_polyTime
-  PointPermute.wireWidth_polyTime HalfGates.labelAt_polyTime HalfGates.xorCut_polyTime
-  HalfGates.encInfoWord_polyTime_of
-
-@[local fun_prop] private theorem isXorTable_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {t : γ → List Bool} (ht : ComputableInPolyTime t encIn encBits) :
-    ComputableInPolyTime (fun x => isXorTable (t x)) encIn encBool :=
-  isXorTable_polyTime.comp ht
+  PointPermute.wireWidth_polyTime HalfGates.encInfoWord_polyTime_of isXorTable_polyTime
 
 private theorem propagateWordStep_polyTime :
     ComputableInPolyTime (fun p : ((ℕ × List Bool) × List (List Bool)) × (ℕ × ℕ × List Bool) =>

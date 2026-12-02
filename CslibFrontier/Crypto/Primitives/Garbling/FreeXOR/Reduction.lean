@@ -1260,7 +1260,7 @@ section Efficiency
 open Turing.MultiTapeTM
 
 attribute [local fun_prop] PointPermute.tweak_polyTime PointPermute.simLabel_polyTime
-  keyHashWord_polyTime nonXorCount_polyTime rowData_polyTime
+  keyHashWord_polyTime nonXorCount_polyTime isXorTable_polyTime xorFlags_polyTime
 
 @[local fun_prop] private theorem validCircuit_n_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {f : γ → ValidCircuit} (hf : ComputableInPolyTime f encIn encValidCircuit) :
@@ -1283,18 +1283,6 @@ attribute [local fun_prop] PointPermute.tweak_polyTime PointPermute.simLabel_pol
     ComputableInPolyTime (fun x => (f x).val.q) encIn encUnary := by
   simpa only [Function.comp_def, ConventionalCircuit.length_gateList] using
     (ComputableInPolyTime.length_list _).comp (validCircuit_gateList_polyTime hf)
-
-@[local fun_prop] private theorem isXorTable_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {t : γ → List Bool} (ht : ComputableInPolyTime t encIn encBits) :
-    ComputableInPolyTime (fun x => isXorTable (t x)) encIn encBool :=
-  isXorTable_polyTime.comp ht
-
-@[local fun_prop] private theorem xorFlags_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {gates : γ → List (ℕ × ℕ × List Bool)}
-    (hgates : ComputableInPolyTime gates encIn
-      (encList (encProd encNat (encProd encNat encBits)))) :
-    ComputableInPolyTime (fun x => xorFlags (gates x)) encIn encBits :=
-  xorFlags_polyTime.comp hgates
 
 @[local fun_prop] private theorem wires_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {f : γ → ValidCircuit} {x : γ → List Bool}
