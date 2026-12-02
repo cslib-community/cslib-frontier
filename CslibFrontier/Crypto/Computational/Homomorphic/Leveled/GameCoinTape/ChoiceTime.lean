@@ -310,7 +310,8 @@ private theorem swap_linear : ComputableInO swapLeveledChoice
   let tag := selectorTag (selectorInput x)
   if tag.1 then (if tag.2 then 0 else zero (zeroInput x)) else link (linkJob x)
 
-private theorem choose_eq_dispatch
+/-- The raw chooser evaluates only the selected link or zero-link payload. -/
+theorem choose_eq_dispatch
     (evalK : ℕ → List Bool → List Bool × List Bool)
     (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
     (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool) (x : ChoiceInput) :
@@ -320,9 +321,9 @@ private theorem choose_eq_dispatch
     let link := Scheme.chooseModLinkCoins evalK m.n m.indexCoins m.keyCoins m.depth m.capacity
       j.pk j.seed
     let zero := zeroLinkChooseCoins evalK evalE evalCh m.n m.depth m.capacity m.keyCoins m.encCoins
-      z.2.1 z.2.2
+      z.targetKey z.tape
     let tag := selectorTag (selectorInput x)
-    x.1.choose evalK evalE evalCh x.2.1 x.2.2 =
+    x.1.choose evalK evalE evalCh x.targetKey x.tape =
       if tag.1 then (if tag.2 then rejectLeveledChoice else tagLeveledChoice true false zero)
       else (if tag.2 then tagLeveledChoice false true (swapLeveledChoice link)
         else tagLeveledChoice false false link) := by

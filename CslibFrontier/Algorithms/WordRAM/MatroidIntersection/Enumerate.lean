@@ -34,11 +34,13 @@ structure TableOutput {r : ℕ} (g : Fin 9 ↪ Fin r) (limit : ℕ)
   /-- Other caller memory is preserved. -/
   frame : ∀ j < limit, j < d.regs (g 7) ∨ d.regs (g 7) + words.length ≤ j → z.mem j = d.mem j
 
-private theorem TableOutput.empty {r : ℕ} {g : Fin 9 ↪ Fin r} {lim : ℕ} {d z : Data r}
+/-- An unchanged cursor and memory represent an empty segment. -/
+theorem TableOutput.empty {r : ℕ} {g : Fin 9 ↪ Fin r} {lim : ℕ} {d z : Data r}
     (hcur : z.regs (g 7) = d.regs (g 7)) (hm : z.mem = d.mem) : TableOutput g lim d z [] :=
   ⟨by simpa using hcur, Block.holdsList_nil _ _, fun j _ _ => congrFun hm j⟩
 
-private theorem TableOutput.append {r : ℕ} {g : Fin 9 ↪ Fin r} {lim : ℕ} {a b c : Data r}
+/-- Concatenate two consecutive runs while retaining their caller-memory frame. -/
+theorem TableOutput.append {r : ℕ} {g : Fin 9 ↪ Fin r} {lim : ℕ} {a b c : Data r}
     {xs ys : List ℕ} (h : TableOutput g lim a b xs) (h' : TableOutput g lim b c ys)
     (hcap : a.regs (g 7) + xs.length ≤ lim) : TableOutput g lim a c (xs ++ ys) := by
   refine ⟨by rw [h'.cursor, h.cursor, List.length_append, Nat.add_assoc], ?_, ?_⟩
@@ -72,7 +74,8 @@ structure RowRegisters {r : ℕ} (g : Fin 9 ↪ Fin r) (b : Block)
   /-- Number of original vertices. -/
   size : d.regs (g 6) = b.length
 
-private theorem RowRegisters.frame {r : ℕ} {g : Fin 9 ↪ Fin r} {b : Block}
+/-- The fixed row arguments survive changes to the scan counter, cursor and temporaries. -/
+theorem RowRegisters.frame {r : ℕ} {g : Fin 9 ↪ Fin r} {b : Block}
     {x : Option (Fin b.length)} {d z : Data r} (h : RowRegisters g b x d)
     (hf : ∀ j : Fin 9, j ≠ 2 → j ≠ 5 → j ≠ 7 → j ≠ 8 → z.regs (g j) = d.regs (g j)) :
     RowRegisters g b x z :=
@@ -81,6 +84,22 @@ private theorem RowRegisters.frame {r : ℕ} {g : Fin 9 ↪ Fin r} {b : Block}
     (hf 3 (by decide) (by decide) (by decide) (by decide)).trans h.zero,
     (hf 4 (by decide) (by decide) (by decide) (by decide)).trans h.one,
     (hf 6 (by decide) (by decide) (by decide) (by decide)).trans h.size⟩
+
+/-- Load the bitmap at either the outside or inside scan index, preserving memory and all
+other interface registers. -/
+theorem readMembership_exec {r w : ℕ} (g : Fin 9 ↪ Fin r) (j : Fin 9) (b : Block)
+    (I : Finset (Fin b.length)) (i : Fin b.length) (d : Data r)
+    (base : d.regs (g 0) = b.base) (index : d.regs (g j) = i.val)
+    (bits : b.Realizes d.mem (membership I)) (fits : Fits w (b.base + i.val)) :
+    ∃ a, Exec w (readAt (g 5) (g 5) (g 0) (g j)) d a 2 ∧ a.mem = d.mem ∧
+      (∀ {k : Fin 9}, k ≠ 5 → a.regs (g k) = d.regs (g k)) ∧
+      a.regs (g 5) = if i ∈ I then 1 else 0 := by
+  let a := (d.set (g 5) (d.regs (g 0) + d.regs (g j))).set (g 5)
+    (d.mem (d.regs (g 0) + d.regs (g j)))
+  refine ⟨a, readAt_exec (by simpa only [base, index] using fits), rfl, ?_, ?_⟩
+  · intro k hk
+    simp [a, Function.update_of_ne (g.injective.ne hk)]
+  · simpa [a, base, index, Block.read, membership] using bits i
 
 -- The loop body is expanded into the publicly executable scanner.
 local notation "outsideStep" => fun {r : ℕ} (g : Fin 9 ↪ Fin r) (exchange : Bool)
@@ -111,14 +130,7 @@ private theorem outsideStep_exec {w r lim Q : ℕ} (g : Fin 9 ↪ Fin r) (b : Bl
       TableOutput g lim d z (rowWord indep I x y) ∧
       z.regs (g 2) = y.val + 1 ∧
       ∀ j : Fin 9, j ≠ 2 → j ≠ 5 → j ≠ 7 → j ≠ 8 → z.regs (g j) = d.regs (g j) := by
-  let a := (d.set (g 5) (d.regs (g 0) + d.regs (g 2))).set (g 5)
-    (d.mem (d.regs (g 0) + d.regs (g 2)))
-  have ha : Exec w (readAt (g 5) (g 5) (g 0) (g 2)) d a 2 :=
-    readAt_exec (hw.of_le (by rw [p.base, hy]; omega))
-  have ar {j : Fin 9} (hj : j ≠ 5) : a.regs (g j) = d.regs (g j) := by
-    simp [a, Function.update_of_ne (g.injective.ne hj)]
-  have af : a.regs (g 5) = if y ∈ I then 1 else 0 := by
-    simpa [a, p.base, hy, Block.read, membership] using hm y
+  obtain ⟨a, ha, am, ar, af⟩ := readMembership_exec g 2 b I y d p.base hy hm (hw.of_le (by omega))
   have az : a.regs (g 3) = 0 := (ar (by decide)).trans p.zero
   let branch := Code.branch (.eq (g 5) (g 3)) (queryAndAppend g x.isSome ask)
     (.op (.copy (g 8) (g 8)))
@@ -130,30 +142,27 @@ private theorem outsideStep_exec {w r lim Q : ℕ} (g : Fin 9 ↪ Fin r) (b : Bl
         change a.regs (g 5) ≠ a.regs (g 3)
         simp [af, az, hi]
       have he := Exec.branch_neg (w := w) (pos := queryAndAppend g x.isSome ask) hc
-        (Exec.copy (x := a) (d := g 8) (s := g 8))
+        (Exec.copy_self (x := a) (d := g 8))
       refine ⟨_, he.within.mono (by simp [hi]), ?_, ?_⟩
-      · simpa [rowWord, hi] using TableOutput.empty (g := g) (lim := lim)
-          (d := d) (z := a.set (g 8) (a.regs (g 8)))
-          (by simpa [Function.update_of_ne (g.injective.ne (by decide : (7 : Fin 9) ≠ 8))] using
-            ar (j := 7) (by decide)) rfl
-      · intro j h₅ _ h₈
-        simpa [Function.update_of_ne (g.injective.ne h₈)] using ar h₅
+      · simpa [rowWord, hi] using TableOutput.empty (g := g) (lim := lim) (d := d) (z := a)
+          (ar (k := 7) (by decide)) am
+      · exact fun _ h₅ _ _ => ar h₅
     · have hc : (Cond.eq (g 5) (g 3)).Holds a := by
         change a.regs (g 5) = a.regs (g 3)
         simp [af, az, hi]
       have pos : Positioned (tableCandidateRegs g) b x y a :=
         ⟨(ar (by decide)).trans p.base, fun i hi => (ar (by decide)).trans (p.removed i hi),
           (ar (by decide)).trans hy, az, (ar (by decide)).trans p.one⟩
-      have ac := ar (j := 7) (by decide)
+      have ac := ar (k := 7) (by decide)
       obtain ⟨z, he, hcur, hwds, _, hf, hm'⟩ := queryAndAppend_exec g b indep ask
-        hr I x y a (ha.bounded hb) pos hm hx hi (ac ▸ hsep) hw
+        hr I x y a (ha.bounded hb) pos (am ▸ hm) hx hi (ac ▸ hsep) hw
         (by simpa [ac, rowWord, hi] using hcap)
       refine ⟨z, (ExecWithin.branch_pos hc he).mono ?_, ?_, ?_⟩
       · simp only [hi, ↓reduceIte]
         split <;> omega
       · refine ⟨by simpa [ac, rowWord, hi] using hcur, by simpa [ac, rowWord, hi] using hwds, ?_⟩
         intro j hj hj'
-        exact hm' j hj (by simpa [ac, rowWord, hi] using hj')
+        exact (hm' j hj (by simpa [ac, rowWord, hi] using hj')).trans (congrFun am j)
       · exact fun j h₅ h₇ h₈ => (hf j h₅ h₇ h₈).trans (ar h₅)
   obtain ⟨z, he, hout, hr⟩ := hbranch
   have hindex := (hr 2 (by decide) (by decide) (by decide)).trans hy
@@ -244,11 +253,9 @@ theorem scanOutside_exec {w r limit budget : ℕ} (g : Fin 9 ↪ Fin r) (b : Blo
       ∀ j : Fin 9, j ≠ 2 → j ≠ 5 → j ≠ 7 → j ≠ 8 → z.regs (g j) = d.regs (g j) := by
   dsimp only
   intro hcap
-  have hs : (List.finRange b.length).map Fin.val =
-      List.range' 0 (List.finRange b.length).length := by
-    apply List.ext_getElem <;> simp
-  have h := scanSuffix_exec g b indep ask hr I x hx hw (List.finRange b.length) 0 d hb p hy hm hs
-    (by simp) hsep (by simpa only [rowWords_eq] using hcap)
+  have h := scanSuffix_exec g b indep ask hr I x hx hw (List.finRange b.length) 0 d hb p hy hm
+    (by simp [List.map_coe_finRange_eq_range, List.range_eq_range']) (by simp) hsep
+    (by simpa only [rowWords_eq] using hcap)
   simpa only [List.length_finRange, rowWords_eq] using h
 
 end Cslib.Algorithms.WordRAM.MatroidIntersection

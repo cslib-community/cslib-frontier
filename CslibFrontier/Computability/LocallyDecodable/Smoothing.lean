@@ -357,7 +357,7 @@ instance [Finite P] [Finite Γ] : Finite (NonadaptivePlan P Γ q) := by
   rw [h.1, h.2]
 
 /-- Evaluate a non-adaptive query plan against a received word `y`. -/
-def eval (plan : NonadaptivePlan P Γ q) (y : P → Γ) : Bool :=
+@[expose] def eval (plan : NonadaptivePlan P Γ q) (y : P → Γ) : Bool :=
   plan.decide fun k => (plan.queries k).map y
 
 /-- The set of positions queried by a non-adaptive query plan. -/

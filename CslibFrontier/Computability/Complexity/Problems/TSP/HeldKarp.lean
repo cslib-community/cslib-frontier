@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Complexity.Problems.TSP
 public import CslibFrontier.Computability.Complexity.FineGrained
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
+import Cslib.Computability.Machines.Turing.MultiTape.Combinators.Id
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.StreamFold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.StreamFold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
@@ -795,8 +795,8 @@ private theorem computableInO_lastRow :
       (encList encRow) encRow
       (fun L => (encList encRow L).length + L.length * (listMax (fun r => (encRow r).length) L + 1))
       (fun L => (encList encRow L).length + listMax (fun r => (encRow r).length) L) := by
-  obtain ⟨cnext, hnext⟩ := Internal.NormalForm.linear
-    (PairEncoding.snd (enc₁ := encRow) (enc₂ := encRow) (enc := encProd encRow encRow))
+  obtain ⟨cnext, hnext, -⟩ :=
+    (PairEncoding.snd (enc₁ := encRow) (enc₂ := encRow) (enc := encProd encRow encRow)).inO_one
   obtain ⟨ce, he⟩ := computableInTimeAndSpace_of_const (encIn := encProd encRow encRow)
     (encOut := encUnit) ()
   have hstate_le : ∀ (L : List Row) (j : ℕ),
@@ -813,7 +813,7 @@ private theorem computableInO_lastRow :
     rw [length_encProd]
     simp only [streamState] at h0 ⊢
     omega
-  obtain ⟨c, hc⟩ := ComputableTidilyInTimeAndSpace.streamFold_pair_sum
+  obtain ⟨c, hc⟩ := ComputableInTimeAndSpace.streamFold_pair_sum
     (g := fun p : Unit × List Row => p.2.foldl (fun _ r => r) [])
     (encIn := encProd encUnit (encList encRow)) (encOut := encRow)
     (encA := encRow) (encS := encRow) (encE := encUnit) (encF := encRow)
@@ -822,7 +822,7 @@ private theorem computableInO_lastRow :
     (fun r rest => read_frameValueReader (encRow r) rest)
     (fun _ => []) Prod.snd
     (fun p => by cases p.1; rfl)
-    hnext he.computableTidilyInTimeAndSpace computableTidilyInTimeAndSpace_id
+    hnext he computableInTimeAndSpace_id
     (fun p => by
       simp [streamState, encRow])
     (roundCost := fun p _ =>
@@ -854,7 +854,7 @@ private theorem computableInO_lastRow :
       (fun p => (encList encRow p.2).length +
         p.2.length * (listMax (fun r => (encRow r).length) p.2 + 1))
       (fun p => listMax (fun r => (encRow r).length) p.2) := by
-    refine computableInO_of_bigO hc.computableInTimeAndSpace
+    refine computableInO_of_bigO hc
       (.const_mul c (.of_le_linear (3 * cnext + 2 * ce + 9) 6 fun p => ?_))
       (.const_mul c (.of_le_linear (3 * cnext + 1) (3 * cnext + 1) fun p => by nlinarith))
       (.of_le fun p => hf p.2)
@@ -1690,7 +1690,7 @@ private theorem computableInO_hkStep :
     have := hP st do_ (listMax (fun r => (encRow r).length) st.2 +
       (encOddParams (st.1.1.getD (st.1.2 + 1) [], st.1.2)).length + 1) (by omega)
       (by simp only [M] at hodd ⊢; omega)
-    dsimp only [Function.comp_def] at *
+    dsimp only [Function.comp_def, encPair] at *
     omega
 
 private theorem computableInO_tmOptCost :

@@ -166,10 +166,14 @@ private theorem vertexValue_column (P ℓ J n : ℕ) (sys : List (List (List ℕ
   have hv : v ∈ ss.map Prod.snd ↔ v ∈ ss.toFinset.image Prod.snd := by simp
   exact if_congr hv rfl rfl
 
+/-- For a subset of each incidence block, the union of the pairs seen by a row group. -/
+@[expose] def rowSelection {J : ℕ} (S : Fin (J * J) → Finset (ℕ × ℕ)) (g : Fin J) :
+    Finset (ℕ × ℕ) := univ.biUnion fun h : Fin J => S (finProdFinEquiv (g, h))
+
 /-- The product of all row and column factors for a fixed tuple of block subsets. -/
 @[expose] noncomputable def blockChoiceWeight (P ℓ J n : ℕ) (sys : List (List (List ℕ)))
     (S : Fin (J * J) → Finset (ℕ × ℕ)) : Ring P (truncFl ℓ) :=
-  (∏ g : Fin J, rowFactor P ℓ J sys g (univ.biUnion fun h : Fin J => S (finProdFinEquiv (g, h)))) *
+  (∏ g : Fin J, rowFactor P ℓ J sys g (rowSelection S g)) *
   (∏ h : Fin J, columnFactor P ℓ J n h (univ.biUnion fun g : Fin J => S (finProdFinEquiv (g, h))))
 
 /-- The contraction for a live degree array is precisely the sum over one subset of the
