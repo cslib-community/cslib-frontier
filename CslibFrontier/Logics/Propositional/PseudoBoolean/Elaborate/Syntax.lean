@@ -1227,33 +1227,25 @@ def header (L : Lexer) : PM (Option ℕ) := do
     return n
   return none
 
-/-! #### Entry points for the front end of version 2.0 -/
+/-! #### The entry point for the front end of version 2.0 -/
 
-/-- The tokens of the text `s`, as the lexer reads them (`Lexer.scan`): the token boundaries
-with which the front end of version 2.0 (`Cslib.Logic.PL.VeriPB.Elab.toVersion3`) checks a line. -/
-def tokens (s : String) : List String :=
+/-- The tokens of the text `s`, as the lexer reads them (`Lexer.scan`), or an error: the token
+boundaries with which the front end of version 2.0 (`Cslib.Logic.PL.VeriPB.Elab.toVersion3`)
+checks a line. The tokens do not depend on the names of variables. -/
+def tokens (s : String) : Except String (List String) :=
   let N : Text.Names := ⟨[], 0⟩
   let L := Lexer.new s N
   match (go L (fuelOf L) #[]).run (Lexer.init N) with
-  | .ok ts _ => ts
-  | .error _ _ => []
+  | .ok ts _ => .ok ts
+  | .error e _ => .error e
 where
   /-- The tokens of `L` after the tokens `acc`, with fuel above their number. -/
   go (L : Lexer) : ℕ → Array String → PM (List String)
-    | 0, acc => return acc.toList
+    | 0, _ => throw "internal error: out of fuel"
     | fuel + 1, acc => do
       let t ← L.scan
       if t == "" then return acc.toList
       go L fuel (acc.push t)
-
-/-- The operations of the `pol` step `pol s;`, as this parser reads them (`polOps`), or its error:
-for the front end of version 2.0 (`Cslib.Logic.PL.VeriPB.Elab.toVersion3`), which checks the
-operations of a `p` or `pol` step of version 2.0. The text `s` has no `;`. -/
-def polOpsOf (s : String) : Except String (List AOp) :=
-  let N : Text.Names := ⟨[], 0⟩
-  match (polOps (Lexer.new (s ++ "\n;") N)).run (Lexer.init N) with
-  | .ok ops _ => .ok ops
-  | .error e _ => .error e
 
 end Parse
 

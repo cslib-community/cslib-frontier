@@ -39,10 +39,12 @@ legacy_v2`), each rewritten to the rule of version 3.0 on the right:
 * `f N` to `f N;`;
 * `p ops` and `pol ops` to `pol ops;`, the operations being those of version 2.0: constraint
   references, literals, `+`, `k *`, `k d`, `s` and `x w`. The operations `k c`, `k m`, `k n` and
-  `k -` of version 3.0 are rejected wherever the reader of version 3.0 reads them
-  (`Cslib.Logic.PL.VeriPB.Elab.Parse.polOpsOf`), so also in `2c` or `2 c+`; a variable named `c`,
-  `m` or `n` elsewhere, a relative reference `-1` and a name such as `x-1` are read as in
-  version 2.0;
+  `k -` of version 3.0, a number followed by the token `c`, `m`, `n` or `-` as the reader of
+  version 3.0 splits tokens (`Cslib.Logic.PL.VeriPB.Elab.Parse.tokens`), are rejected, so also in
+  `2c` or `2 c+`, whatever the rest of the line and the names of the variables. A variable name of
+  version 2.0 has at least two characters (`PolToken::Var` in `legacy_v2/tokens.rs`), so `c`, `m`
+  and `n` are not variables, and `2 c1` is the reference `2` and the variable `c1`; a relative
+  reference `-1` and a name such as `x-1` are one token each;
 * `rup C; [hints]` to `rup C [: hints];`, where `C;` is a constraint with the `;` that ends it in
   version 2.0, and without hints the rule searches for them;
 * `ia C; [id]` to `ia C [: id];`, and `e C; [id]` to `e C [: id];`;
@@ -95,13 +97,14 @@ private def splitSemi (s : String) : String × Option String :=
   | p :: ps@(_ :: _) => (p, some (";".intercalate ps))
   | _ => (s, none)
 
-/-- The spelling of an operation of `pol` that version 3.0 has and version 2.0 does not: `k c`,
-`k n`, `k m` and `k -`. -/
-private def notInVersion2 : AOp → Option String
-  | .vdiv _ => some "c"
-  | .nmir _ => some "n"
-  | .vmir _ => some "m"
-  | .minus _ => some "-"
+/-- The first operation of `pol` in the tokens `ts` of a `p` or `pol` step that version 3.0 has and
+version 2.0 does not, by its spelling: a number followed by `c`, `m`, `n` or `-`, which the reader
+of version 3.0 reads as the operation `k c`, `k m`, `k n` or `k -`. In version 2.0 no number is
+followed by those tokens, which are not variable names there. -/
+private def notInVersion2 : List String → Option String
+  | k :: ts@(o :: _) =>
+    if !k.isEmpty && k.all Char.isDigit && ["c", "m", "n", "-"].contains o then some o
+    else notInVersion2 ts
   | _ => none
 
 /-- Whether `s` is only whitespace. -/
@@ -142,13 +145,13 @@ private def rule (n : ℕ) (blocks : List Block) (l : String) :
   | "f" => noSemi; return (s!"f{rest};", blocks, false)
   | "p" | "pol" =>
     noSemi
-    -- The operations as the reader of version 3.0 reads them, which tells the operation `c`
-    -- after a number from a variable `c`, and the operation `-` from a reference `-1` or a name
-    -- `x-1`; so `2c` and `2 c+` are the operation `2 c`. A text the reader rejects is copied,
-    -- and the reader rejects it at its line.
-    if let .ok ops := Parse.polOpsOf rest then
-      if let some o := ops.findSome? notInVersion2 then
-        fail n s!"the operation `{o}` of `pol` is not in version 2.0"
+    -- The tokens as the reader of version 3.0 splits them, so `2c` and `2 c+` have the
+    -- operation `2 c`, and a reference `-1`, a name `x-1` and a variable `c1` are one token each.
+    -- The check reads no variable, so it holds whatever the rest of the line, which the reader
+    -- then checks at its line, and whatever names the reader is given.
+    let ts ← (Parse.tokens rest).mapError (s!"line {n}: {·}")
+    if let some o := notInVersion2 ts then
+      fail n s!"the operation `{o}` of `pol` is not in version 2.0"
     return (s!"pol{rest};", blocks, false)
   | "rup" | "ia" | "e" =>
     let (c, h) := splitSemi rest
@@ -188,7 +191,8 @@ private def rule (n : ℕ) (blocks : List Block) (l : String) :
     -- A proof goal of version 2.0 is the goal on a line of its own, the rule that proves it on
     -- the next lines: one token, as the reader of version 3.0 splits them, so `#1extra`, the
     -- two tokens `#1` and `extra`, is rejected.
-    let [g] := Parse.tokens rest |
+    let ts ← (Parse.tokens rest).mapError (s!"line {n}: {·}")
+    let [g] := ts |
       fail n "expected a goal and the end of the line after `proofgoal`"
     match blocks with
     | .red :: _ => return (s!"proofgoal {g}", .goal :: blocks, false)

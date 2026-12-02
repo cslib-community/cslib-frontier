@@ -28,7 +28,8 @@ puts one back.
 
 And rejections: the bound `4` in place of `3`, the changed `red` subproofs and cut that VeriPB
 rejects, the short rules `u`, `#` and `w` of version 2.0, which the front end does not read, the
-operations `c`, `m`, `n` and `-` of `pol` with or without spaces around them, a `proofgoal` line
+operations `c`, `m`, `n` and `-` of `pol` with or without spaces around them, also before a
+token that the reader of version 3.0 rejects and with any names of variables, a `proofgoal` line
 with more than its goal, a `;` after `end`, a subproof left open at `conclusion` or at the end of
 the text, and a proof goal in the subproof of a `red` with an empty witness. -/
 
@@ -274,10 +275,30 @@ def frontEndError (pbp : String) : Option String :=
     some s!"line 8: the operation `{o}` of `pol` is not in version 2.0"
 #guard ["p 1 2c", "p 1 2m", "p 1 2n", "p 1 2-", "p 1 2 c+", "p 1 2 -+"].all fun l =>
   checkAugmented php32 (php32Log.replace "p 1 10 +" l) == none
--- A relative reference `-1` and a name with `-` in it are not the operation `-`, and a variable
--- `c` that does not follow a number is not the operation `c`.
+-- A relative reference `-1` and a name with `-` in it are not the operation `-`.
 #guard (toVersion3 (php32Log.replace "p 1 10 +" "p 1 -1 + x-1 +")).toOption.isSome
-#guard (toVersion3 (php32Log.replace "p 1 10 +" "p 1 10 + c + m + n +")).toOption.isSome
+-- A variable name has at least two characters, so in `2 c1` the token after the number `2` is
+-- the variable `c1`, not the operation `c`; likewise `m1` and `n1`. The step is rewritten
+-- unchanged, and the reader of version 3.0 and the kernel checker accept the proof.
+/-- `php32Log` with a step that adds the variables `c1`, `m1` and `n1`. -/
+def php32NamesLog : String :=
+  php32Log.replace "p 1 10 +\n" "p 1 10 +\np 2 c1 + 3 + m1 + n1 2 * +\n"
+
+#guard (toVersion3 php32NamesLog).toOption.any
+  fun t => (t.splitOn "\n").contains "pol 2 c1 + 3 + m1 + n1 2 * +;"
+#guard match checkAugmented php32 php32NamesLog with
+  | some (.unsat _) => true
+  | _ => false
+-- An operation of version 3.0 is rejected also when a later token is not read by the reader of
+-- version 3.0 (`c` is not a variable name), and whatever names the elaborator is given.
+#guard [("p 1 2 c c +", "c"), ("p 1 2 c 0", "c"), ("p 1 2 m + x +", "m"),
+    ("p 1 2n + c +", "n"), ("p 1 2 - 3 +", "-")].all fun (l, o) =>
+  frontEndError (php32Log.replace "p 1 10 +" l) ==
+    some s!"line 8: the operation `{o}` of `pol` is not in version 2.0"
+#guard match elaborateAnyVersion [] none none
+    "pseudo-Boolean proof version 2.0\np 1 2 c c +\n" ⟨["c"], 0⟩ with
+  | .error e => e == "line 2: the operation `c` of `pol` is not in version 2.0"
+  | .ok _ => false
 
 /-! A proof goal is a line of its own, `proofgoal g`; the rule that proves it is on the next
 lines, as in VeriPB's parser of version 2.0, which reads one rule per line. A `;` that would end
