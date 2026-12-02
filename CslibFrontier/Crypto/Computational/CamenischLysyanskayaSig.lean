@@ -53,8 +53,9 @@ accepted when `a ≠ 0`, `pair a Y = pair b g₂`, and `pair (a + m • b) X = p
   signatures when `pair` is nondegenerate at `g₂`.
 * `Cslib.Crypto.CamenischLysyanskayaSig.Params.verify_rerand_iff`: invariance of `Verify` under
   nonzero re-randomization `t ≠ 0` when `q` is prime.
-* `Cslib.Crypto.CamenischLysyanskayaSig.Params.verify_iff_exists_sign`: bijection witness with
-  `(ZMod q)ˣ` bases `u • g₁` when `g₁ ≠ 0` generates `G₁` and `pair` is nondegenerate at `g₂`.
+* `Cslib.Crypto.CamenischLysyanskayaSig.Params.verify_iff_exists_sign`: characterization of
+  accepted signatures as `sign sk m ((u : ZMod q) • g₁)` over units `u : (ZMod q)ˣ` when `g₁ ≠ 0`
+  generates `G₁` and `pair` is nondegenerate at `g₂`.
 * `Cslib.Crypto.CamenischLysyanskayaSig.Params.eq_of_verify_sign`: message binding of honest
   signatures when `q` is prime, `x ≠ 0`, `y ≠ 0`, and `pair` is nondegenerate at `g₂`.
 * `Cslib.Crypto.CamenischLysyanskayaSig.Params.map_rerand_eq` and
