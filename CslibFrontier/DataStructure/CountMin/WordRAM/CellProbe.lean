@@ -150,19 +150,6 @@ theorem cellProbeImpl_charge {w base d w₀ M : ℕ} [NeZero d]
   rw [persistentRegCount_subroutineCode]
   rfl
 
-private theorem totalCost_cp_le_mul {w base d w₀ M : ℕ} [NeZero d]
-    (hw₀ : 0 < w₀) (hM : M ≤ w₀) (hw : 2 * w₀ ≤ w) (hfit : Fits w (base + sketchSpace d M))
-    (s : SketchState d w₀ M) (ops : List CountMinOp) :
-    (spec w d w₀ M hM).totalCost (cellProbeImpl hw₀ hM hw hfit).charge s ops ≤
-      ops.length * (20 * d + 21) := by
-  induction ops generalizing s with
-  | nil => simp [StateTransitionSpec.totalCost]
-  | cons o ops ih =>
-    simp only [StateTransitionSpec.totalCost, List.length_cons, Nat.add_mul, Nat.one_mul,
-      cellProbeImpl_charge]
-    have ho : opCharge d o + 2 ≤ 20 * d + 21 := by cases o <;> (simp only [opCharge]; omega)
-    exact (Nat.add_le_add ho (ih _)).trans_eq (Nat.add_comm _ _)
-
 /-- **Multi-operation deterministic cell-probe Count-Min theorem**: starting from the fixed all-zero
 seed bank `SketchState.empty d w₀ M` (deterministic, without seed sampling), `cellProbeScheme` on
 `sketchSpace d M + 1` cells serves every admissible sequence `ops` matching `spec` identically in
@@ -176,7 +163,9 @@ theorem cellProbe_seq_bound {w base d w₀ M : ℕ} [NeZero d]
       (cellProbeScheme hw₀ hM hw hfit).seqProbes ops ≤ ops.length * (20 * d + 21) := by
   obtain ⟨htr, -, hpr⟩ := (cellProbeImpl hw₀ hM hw hfit).runSeq_ofFn ops hv
   have hinit := cellProbeImpl_initPotential hw₀ hM hw hfit
-  have hcost := totalCost_cp_le_mul hw₀ hM hw hfit (SketchState.empty d w₀ M) ops
+  have hcost := (spec w d w₀ M hM).totalCost_le_length_mul (cellProbeImpl hw₀ hM hw hfit).charge
+    (20 * d + 21) (fun s o _ => by
+      rw [cellProbeImpl_charge]; cases o <;> (simp only [opCharge]; omega)) hv
   exact ⟨htr, by omega⟩
 
 /-- **Adaptive-client deterministic cell-probe Count-Min theorem**: starting from the fixed all-zero
@@ -197,8 +186,9 @@ theorem cellProbe_client_bound {w base d w₀ M : ℕ} [NeZero d]
   obtain ⟨m', traces, hexec, -, htot⟩ :=
     (cellProbeImpl hw₀ hM hw hfit).run_client_amortized p hv
   have hinit := cellProbeImpl_initPotential hw₀ hM hw hfit
-  have hcost := totalCost_cp_le_mul hw₀ hM hw hfit (SketchState.empty d w₀ M)
-    ((spec w d w₀ M hM).clientHistory (SketchState.empty d w₀ M) p)
+  have hcost := (spec w d w₀ M hM).totalCost_le_length_mul (cellProbeImpl hw₀ hM hw hfit).charge
+    (20 * d + 21) (fun s o _ => by
+      rw [cellProbeImpl_charge]; cases o <;> (simp only [opCharge]; omega)) hv
   exact ⟨m', traces, hexec, by omega⟩
 
 /-- Fresh zeroed-memory initialization (`initFresh`: 3-word header setup plus `rBase` spill, with no

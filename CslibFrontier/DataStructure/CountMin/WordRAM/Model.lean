@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.CountMin.Basic
 public import CslibFrontier.DataStructure.WordRAM.StateTransition
 public import CslibFrontier.Probability.HashFamily.MultiplyShift
-import CslibFrontier.Tactic.Fits
 
 /-!
 # Memory layout, register convention, and specification for Word-RAM Count-Min sketches

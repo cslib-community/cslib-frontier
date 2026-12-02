@@ -171,17 +171,6 @@ theorem instruction_bound {w base d w₀ M : ℕ} [NeZero d]
   exact (implStandard hw₀ hM hw hfit).toBound (recoding hw₀ hM hw hfit)
     (fun _ _ _ _ => trivial) (fun _ => rfl) hr hv he
 
-private theorem totalCost_le_mul {w d w₀ M : ℕ} {hM : M ≤ w₀} [NeZero d]
-    (s : SketchState d w₀ M) (ops : List CountMinOp) :
-    (spec w d w₀ M hM).totalCost (fun _ o => opCharge d o + 2) s ops ≤
-      ops.length * (20 * d + 21) := by
-  induction ops generalizing s with
-  | nil => simp [StateTransitionSpec.totalCost]
-  | cons o ops ih =>
-    simp only [StateTransitionSpec.totalCost, List.length_cons, Nat.add_mul, Nat.one_mul]
-    have ho : opCharge d o + 2 ≤ 20 * d + 21 := by cases o <;> (simp only [opCharge]; omega)
-    exact (Nat.add_le_add ho (ih _)).trans_eq (Nat.add_comm _ _)
-
 /-- Every admissible adaptive client executes on the standard-basis Word-RAM Count-Min sketch from
 any valid representation `Rep base d w₀ M w hM s x` (for arbitrary fixed row seeds `s.seeds`),
 returning the exact specification answer in at most `history.length * (20 * d + 21)`
@@ -201,6 +190,8 @@ theorem client_bound {w base d w₀ M : ℕ} [NeZero d]
   obtain ⟨y, traces, he, hy, htot⟩ :=
     (implStandard hw₀ hM hw hfit).run_client_bound (recoding hw₀ hM hw hfit)
       (fun _ _ _ _ => trivial) (fun _ => rfl) p hr hv
-  exact ⟨y, traces, he, hy, htot.trans (totalCost_le_mul s _)⟩
+  have hcost := (spec w d w₀ M hM).totalCost_le_length_mul (fun _ o => opCharge d o + 2)
+    (20 * d + 21) (fun _ o _ => by cases o <;> (simp only [opCharge]; omega)) hv
+  exact ⟨y, traces, he, hy, htot.trans hcost⟩
 
 end Cslib.DataStructure.CountMin.WordRAM
