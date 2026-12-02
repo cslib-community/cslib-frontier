@@ -27,25 +27,34 @@ The unit-weight `0/1` knapsack equation `X₁ + … + Xₙ = r` with the Boolean
 `Xᵢ² - Xᵢ = 0` is represented in this library by
 `[Algebraic.subsetSumPoly (fun _ => 1) r] ++ Algebraic.boolAxioms ι F`
 ([Grigoriev, equation (0.7), p. 4][Grigoriev2001Knapsack]). Over a strictly ordered field `F`
-(such as `ℚ` or `ℝ`), [Grigoriev, Theorem (i) and Remark 0.8, p. 5][Grigoriev2001Knapsack]
-establishes that the minimum degree of a static Positivstellensatz (sum-of-squares) refutation
-depends sharply on `r`:
+(such as `ℚ` or `ℝ`), [Grigoriev, p. 5][Grigoriev2001Knapsack] establishes the following bounds on
+the degree of a static Positivstellensatz (sum-of-squares) refutation:
 
 * **Outside `[0, n]` (`r < 0` or `n < r`):** degree `2` suffices
   (`SOS.refutableInDegree_two_subsetSumPoly_one_of_lt_zero`,
-  `SOS.refutableInDegree_two_subsetSumPoly_one_of_card_lt`), and for `n ≥ 1` degree `1` is
-  impossible (`SOS.refutableInDegree_subsetSumPoly_one_iff_of_lt_zero_or_card_lt`). Together with
-  the `⌈n/2⌉` polynomial-calculus degree lower bound `PC.not_refutableInDegree_subsetSumPoly`,
-  this witnesses the separation between static Positivstellensatz and polynomial calculus noted on
-  p. 5 of [Grigoriev][Grigoriev2001Knapsack].
-* **Inside `(0, n)` (`k < r < n - k` for `k : ℕ`):** there is no sum-of-squares refutation of
-  degree at most `min n (2 * k + 3)` (`SOS.not_refutableInDegree_subsetSumPoly_one`), i.e., every
-  refutation has degree at least `2 * k + 4` when `0 ≤ k ≤ (n - 3) / 2` and at least `n + 1` when
-  `k ≥ (n - 2) / 2`.
-* **Matching upper bound (`j < r < j + 1`, `j < n`):** letting `k = min j (n - 1 - j)`, the lower
-  bound `min (2 * k + 4) (n + 1)` is achieved by explicit falling-factorial sums of squares of
-  degree `2 * k + 4` (or by Nullstellensatz completeness in degree `n + 1`), giving the exact
-  threshold `SOS.refutableInDegree_subsetSumPoly_one_iff_of_lt_succ`.
+  `SOS.refutableInDegree_two_subsetSumPoly_one_of_card_lt`, [Grigoriev, p. 5]
+  [Grigoriev2001Knapsack]). Together with the `⌈n/2⌉` polynomial-calculus degree lower bound
+  `PC.not_refutableInDegree_subsetSumPoly`, this witnesses the separation between static
+  Positivstellensatz and polynomial calculus noted on p. 5 of [Grigoriev][Grigoriev2001Knapsack].
+* **Inside `(0, n)` (`k < r < n - k` for `k : ℕ`):** [Grigoriev, Theorem (i) and Remark 0.8,
+  p. 5][Grigoriev2001Knapsack] proves the staircase lower bound: there is no sum-of-squares
+  refutation of degree at most `min n (2 * k + 3)` (`SOS.not_refutableInDegree_subsetSumPoly_one`),
+  i.e., every refutation has degree at least `2 * k + 4` when `0 ≤ k ≤ (n - 3) / 2` and at least
+  `n + 1` when `k ≥ (n - 2) / 2`.
+
+In the paragraph immediately following Remark 0.8 (p. 5), Grigoriev asks how close these lower
+bounds are to upper bounds. As **additional results proved directly in this formalization** (not
+proved in Remark 0.8), we establish matching upper bounds and exact degree thresholds for every
+non-integer `r`:
+
+* **Exact degree outside `[0, n]`:** for `n ≥ 1`, evaluation at the fractional point `xᵢ = r / n`
+  rules out degree `1`, yielding `RefutableInDegree … d ↔ 2 ≤ d`
+  (`SOS.refutableInDegree_subsetSumPoly_one_iff_of_lt_zero_or_card_lt`).
+* **Matching interior upper bound and exact threshold (`j < r < j + 1`, `j < n`):** letting
+  `k = min j (n - 1 - j)`, explicit falling-factorial sums of squares (with the symmetry
+  `Xᵢ ↦ 1 - Xᵢ`) give a degree-`2 * k + 4` refutation and Nullstellensatz completeness gives a
+  degree-`n + 1` refutation, matching Grigoriev's lower bound to the exact integer
+  (`SOS.refutableInDegree_subsetSumPoly_one_iff_of_lt_succ`).
 
 ## Proof outline
 
@@ -71,10 +80,12 @@ The lower bound is proved directly through Grigoriev's permutation-symmetric pse
 
 ## Scope notes
 
-* Part (i) (static Positivstellensatz `PS_>`, formalized here as `Cslib.Logic.PL.SOS` =
-  `Cslib.Logic.PL.SOS.Psatz ∅`) is formalized over any strictly ordered field `F`, generalizing
-  the source's `ℝ`.
-* Part (ii) (dynamic Positivstellensatz calculus `PC_>`) is not formalized here.
+* Part (i) (equations-only static Positivstellensatz `PS_>`, formalized here as
+  `Cslib.Logic.PL.SOS` = `Cslib.Logic.PL.SOS.Psatz ∅`) is formalized over any strictly ordered
+  field `F`, generalizing the source's `ℝ`.
+* Positivstellensatz refutations with the explicit `0/1` box inequalities `Xᵢ ≥ 0`, `1 - Xᵢ ≥ 0`
+  (`Cslib.Logic.PL.SOS.Psatz`) and part (ii) (dynamic Positivstellensatz calculus `PC_>`) are not
+  formalized here.
 
 ## Main definitions
 
@@ -84,16 +95,16 @@ The lower bound is proved directly through Grigoriev's permutation-symmetric pse
 ## Main results
 
 * `Cslib.Logic.PL.SOS.not_refutableInDegree_subsetSumPoly_one`: **Grigoriev's theorem (part (i))**
-  [Grigoriev, Theorem (i), p. 5][Grigoriev2001Knapsack]: for `k < r < n - k`, there is no
-  sum-of-squares refutation of degree at most `min n (2 * k + 3)`.
+  [Grigoriev, Theorem (i) and Remark 0.8, p. 5][Grigoriev2001Knapsack]: for `k < r < n - k`, there
+  is no sum-of-squares refutation of degree at most `min n (2 * k + 3)`.
 * `Cslib.Logic.PL.SOS.refutableInDegree_two_subsetSumPoly_one_of_lt_zero`,
   `Cslib.Logic.PL.SOS.refutableInDegree_two_subsetSumPoly_one_of_card_lt`: degree-`2`
   sum-of-squares refutations for `r < 0` and `n < r`
   [Grigoriev, p. 5][Grigoriev2001Knapsack].
 * `Cslib.Logic.PL.SOS.refutableInDegree_subsetSumPoly_one_iff_of_lt_zero_or_card_lt`,
-  `Cslib.Logic.PL.SOS.refutableInDegree_subsetSumPoly_one_iff_of_lt_succ`: exact degree
-  characterizations for every non-integer `r` (`2 ≤ d` outside `[0, n]`, and
-  `min (2 * min j (n - 1 - j) + 4) (n + 1) ≤ d` for `j < r < j + 1`).
+  `Cslib.Logic.PL.SOS.refutableInDegree_subsetSumPoly_one_iff_of_lt_succ`: additional exact degree
+  characterizations proved directly in this formalization for every non-integer `r` (`2 ≤ d`
+  outside `[0, n]`, and `min (2 * min j (n - 1 - j) + 4) (n + 1) ≤ d` for `j < r < j + 1`).
 
 ## References
 
@@ -1495,9 +1506,11 @@ private theorem not_refutableInDegree_one_subsetSumPoly_one [Fintype ι] [Nonemp
           rw [Psatz.eq_zero_of_totalDegree_mul_le_one hf' hq, map_zero] }
   exact E.not_refutableInDegree
 
-/-- **Exact sum-of-squares degree outside `[0, n]`** ([Grigoriev, p. 5][Grigoriev2001Knapsack]):
-for `n ≥ 1` and `r < 0` or `n < r`, the unit-weight `0/1` knapsack system has a sum-of-squares
-refutation of degree at most `d` if and only if `2 ≤ d`. -/
+/-- **Exact sum-of-squares degree outside `[0, n]`:** for `n ≥ 1` and `r < 0` or `n < r`, the
+unit-weight `0/1` knapsack system has a sum-of-squares refutation of degree at most `d` if and only
+if `2 ≤ d`. The degree-`2` upper bound is [Grigoriev, p. 5][Grigoriev2001Knapsack]; the matching
+degree-`1` impossibility (via the fractional point `xᵢ = r / n`) is an additional library result
+proved here. -/
 theorem refutableInDegree_subsetSumPoly_one_iff_of_lt_zero_or_card_lt [Fintype ι] [Nonempty ι]
     [LinearOrder F] [IsStrictOrderedRing F]
     {r : F} (hr : r < 0 ∨ (Fintype.card ι : F) < r) {d : ℕ} :
@@ -1835,11 +1848,15 @@ private theorem refutableInDegree_two_mul_add_four_of_lt_succ [Fintype ι]
       simp
     linear_combination hcf
 
-/-- **Exact sum-of-squares degree threshold inside `(0, n)`**
-([Grigoriev, Theorem (i) and Remark 0.8, p. 5][Grigoriev2001Knapsack]): over any strictly ordered
-field `F`, for `j < n` and `j < r < j + 1`, letting `k = min j (n - 1 - j)`, the unit-weight
-`0/1` knapsack system `X₁ + … + Xₙ = r` has a sum-of-squares refutation of degree at most `d` if
-and only if `min (2 * k + 4) (n + 1) ≤ d`. -/
+/-- **Exact sum-of-squares degree threshold inside `(0, n)`:** over any strictly ordered field `F`,
+for `j < n` and `j < r < j + 1`, letting `k = min j (n - 1 - j)`, the unit-weight `0/1` knapsack
+system `X₁ + … + Xₙ = r` has a sum-of-squares refutation of degree at most `d` if and only if
+`min (2 * k + 4) (n + 1) ≤ d`. The lower-bound direction is
+[Grigoriev, Theorem (i) and Remark 0.8, p. 5][Grigoriev2001Knapsack]; the matching interior upper
+bound (by explicit falling-factorial sums of squares with the symmetry `Xᵢ ↦ 1 - Xᵢ`, together with
+Nullstellensatz completeness in degree `n + 1`) and the resulting exact characterization are
+additional results proved directly here, answering the tightness question Grigoriev raises
+immediately after Remark 0.8 on p. 5. -/
 theorem refutableInDegree_subsetSumPoly_one_iff_of_lt_succ [Fintype ι]
     [LinearOrder F] [IsStrictOrderedRing F] {j : ℕ} (hj : j < Fintype.card ι)
     {r : F} (hr₁ : (j : F) < r) (hr₂ : r < (j + 1 : F)) {d : ℕ} :
