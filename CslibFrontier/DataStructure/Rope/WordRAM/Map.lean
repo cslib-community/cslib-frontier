@@ -331,9 +331,6 @@ private theorem own_ne_bank {r : ℕ} (k : Fin 16) (j : Fin r) : own k ≠ bank 
 private theorem own_ne {r : ℕ} {k k' : Fin 16} (h : k ≠ k') : (own k : Fin (16 + r)) ≠ own k' :=
   fun e => h (own_injective e)
 
-private theorem own_eq_own {r : ℕ} {k k' : Fin 16} :
-    (own k : Fin (16 + r)) = own k' ↔ k = k' := own_injective.eq_iff
-
 /-- Lift a program on the copy's registers to the full register file. -/
 private theorem lift {r w c : ℕ} {P : Code .standard 16} {x : Data (16 + r)}
     {Post : Data 16 → Prop} (h : ∃ y, ExecWithin w P (x.comap own) y c ∧ Post y) :
@@ -348,10 +345,6 @@ variable {r w c S len : ℕ} {σ : Type*} {g : σ → ℕ → σ} {R : σ → Da
   {Q : ℕ → Prop} {f : ℕ → ℕ} {s : Step r} {res : Fin r}
 
 private theorem dst_ne_pos : (dst : Fin (16 + r)) ≠ pos := own_ne (by decide)
-
-private theorem one_ne_pos : (one : Fin (16 + r)) ≠ pos := own_ne (by decide)
-
-private theorem fin_ne_pos : (fin : Fin (16 + r)) ≠ pos := own_ne (by decide)
 
 private theorem own_free (k : Fin 16) : ∀ j, j ≠ s.arg → bank j ≠ (own k : Fin (16 + r)) :=
   fun j _ h => own_ne_bank k j h.symm
