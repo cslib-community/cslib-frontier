@@ -28,7 +28,6 @@ reconstruct the universe key in `out` while restoring `sp = stackBase₀`.
 
 ## Main definitions
 
-* `SuccessorEntry`: register invariant at entry to `successorDescent`.
 * `UnwindState`: register and memory invariant during `successorUnwind`.
 
 ## Main results
@@ -49,20 +48,6 @@ namespace Cslib.DataStructure.VanEmdeBoas.WordRAM
 
 open Cslib.WordRAM
 open Cslib.DataStructure.VanEmdeBoas
-
-/-- The constant, stack, and traversal registers at entry to `successorDescent`. -/
-structure SuccessorEntry (stackBase₀ sp₀ base query : ℕ) (s : Data 32) : Prop where
-  zero_eq : s.regs zero = 0
-  one_eq : s.regs one = 1
-  two_eq : s.regs two = 2
-  three_eq : s.regs three = 3
-  four_eq : s.regs four = 4
-  five_eq : s.regs five = 5
-  stackBase_eq : s.regs stackBase = stackBase₀
-  sp_eq : s.regs sp = sp₀
-  p_eq : s.regs p = base
-  x_eq : s.regs x = query
-  runFlag_eq : s.regs runFlag = 1
 
 /-- Register and memory invariant at the start of an unwind stage at stack pointer `sp₀`. -/
 structure UnwindState (stackBase₀ sp₀ ans : ℕ) (mem : ℕ → ℕ) (s : Data 32) : Prop where
@@ -127,17 +112,17 @@ descent/unwind certificate `hrec` and the single-frame pop `hclose` into the cer
 -/
 private theorem successor_push_step
     {d w stackBase₀ sp₀ base query ans childAns P X k pay qv tv : ℕ}
-    {child : Tree d} {s : Data 32} (hs : SuccessorEntry stackBase₀ sp₀ base query s)
+    {child : Tree d} {s : Data 32} (hs : StackEntry stackBase₀ sp₀ base query s)
     (hsp_le : stackBase₀ ≤ sp₀) (hdisj : base + span (d + 1) ≤ sp₀)
     (hfit : Fits w (sp₀ + 4 * (d + 1)))
     (hstep : ∃ next, ExecWithin w successorDescentBody s next 42 ∧
-      SuccessorEntry stackBase₀ (sp₀ + 4) P X next ∧
+      StackEntry stackBase₀ (sp₀ + 4) P X next ∧
       (next.mem sp₀ = k ∧ next.mem (sp₀ + 1) = pay ∧
         next.mem (sp₀ + 2) = qv ∧ next.mem (sp₀ + 3) = tv) ∧
       (∀ a, a < sp₀ ∨ sp₀ + 4 ≤ a → next.mem a = s.mem a))
     (hrc : Rep child P s.mem) (hend : P + span d ≤ base + span (d + 1))
     (hrec : ∀ {next : Data 32},
-      SuccessorEntry stackBase₀ (sp₀ + 4) P X next →
+      StackEntry stackBase₀ (sp₀ + 4) P X next →
       Rep child P next.mem → stackBase₀ ≤ sp₀ + 4 →
       P + span d ≤ sp₀ + 4 → Fits w (sp₀ + 4 + 4 * d) →
       ∃ s₁ s₂, ExecWithin w successorDescent next s₁ (44 * (d + 1) + 2) ∧
@@ -177,7 +162,7 @@ private theorem successor_push_step
 /-- Terminate `successorDescent` in one body pass when `successorDescentBody` clears `runFlag`
 without pushing any stack frames. -/
 private theorem successor_some_finish {d w stackBase₀ sp₀ base query ans : ℕ} {s : Data 32}
-    (hs : SuccessorEntry stackBase₀ sp₀ base query s)
+    (hs : StackEntry stackBase₀ sp₀ base query s)
     (hstep : ∃ s₁, ExecWithin w successorDescentBody s s₁ 42 ∧
       s₁.regs runFlag = 0 ∧ UnwindState stackBase₀ sp₀ ans s.mem s₁) :
     ∃ s₁ s₃, ExecWithin w successorDescent s s₁ (44 * (d + 1) + 2) ∧
@@ -194,7 +179,7 @@ private theorem successor_some_finish {d w stackBase₀ sp₀ base query ans : �
 /-- Combined inductive certification of `successorDescent` and CPS `successorUnwind` whenever
 `tree.successor query = some ans`. -/
 private theorem successor_some_spec {d w stackBase₀ sp₀ base query ans : ℕ} {tree : Tree d}
-    {s : Data 32} (hs : SuccessorEntry stackBase₀ sp₀ base query s) (ht : tree.Valid)
+    {s : Data 32} (hs : StackEntry stackBase₀ sp₀ base query s) (ht : tree.Valid)
     (hr : Rep tree base s.mem) (hans : tree.successor query = some ans)
     (hsp_le : stackBase₀ ≤ sp₀) (hdisj : base + span d ≤ sp₀) (hfit : Fits w (sp₀ + 4 * d)) :
     ∃ s₁ s₃, ExecWithin w successorDescent s s₁ (44 * (d + 1) + 2) ∧
@@ -246,7 +231,7 @@ private theorem successor_some_spec {d w stackBase₀ sp₀ base query ans : ℕ
     have summary_branch
         (hc_max : (cluster i).maximum.any (lo < ·) = false)
         (hstep : ∃ next, ExecWithin w successorDescentBody s next 42 ∧
-          SuccessorEntry stackBase₀ (sp₀ + 4) (base + 5) i.val next ∧
+          StackEntry stackBase₀ (sp₀ + 4) (base + 5) i.val next ∧
           (next.mem sp₀ = 1 ∧ next.mem (sp₀ + 1) = base ∧
             next.mem (sp₀ + 2) = universeSize d ∧ next.mem (sp₀ + 3) = span d) ∧
           (∀ a, a < sp₀ ∨ sp₀ + 4 ≤ a → next.mem a = s.mem a)) :
@@ -325,7 +310,7 @@ private theorem successor_some_spec {d w stackBase₀ sp₀ base query ans : ℕ
           have hu1_le : universeSize (d + 1) ≤ span (d + 1) := universeSize_le_span (d + 1)
           exact ha.of_le (by omega)
         have hstep : ∃ next, ExecWithin w successorDescentBody s next 42 ∧
-            SuccessorEntry stackBase₀ (sp₀ + 4) ch lo next ∧
+            StackEntry stackBase₀ (sp₀ + 4) ch lo next ∧
             (next.mem sp₀ = 0 ∧ next.mem (sp₀ + 1) = i.val * universeSize d ∧
               next.mem (sp₀ + 2) = universeSize d ∧ next.mem (sp₀ + 3) = span d) ∧
             (∀ a, a < sp₀ ∨ sp₀ + 4 ≤ a → next.mem a = s.mem a) := by
@@ -362,7 +347,7 @@ private theorem successor_some_spec {d w stackBase₀ sp₀ base query ans : ℕ
 /-- When `tree.successor query = none`, `successorDescent` terminates in one iteration (46
 instructions) with `found = 0`, `out = 0`, `sp = sp₀`, and unchanged memory. -/
 private theorem successor_none_spec {d w stackBase₀ sp₀ base query : ℕ} {tree : Tree d}
-    {s : Data 32} (hs : SuccessorEntry stackBase₀ sp₀ base query s) (ht : tree.Valid)
+    {s : Data 32} (hs : StackEntry stackBase₀ sp₀ base query s) (ht : tree.Valid)
     (hr : Rep tree base s.mem) (hnone : tree.successor query = none)
     (hdisj : base + span d ≤ sp₀) (hfit : Fits w (sp₀ + 4 * d)) :
     ∃ s₁, ExecWithin w successorDescent s s₁ 46 ∧
@@ -393,14 +378,15 @@ private theorem successor_none_spec {d w stackBase₀ sp₀ base query : ℕ} {t
   · simp [Cond.holds_lt, hz₁, hk₁]
 
 /-- Complete certification of `successorDescent; successorUnwind` from `sp = stackBase₀`:
-executes in at most `65 * (d + 1) + 4` instructions, computes `tree.successor query`,
-restores `sp = stackBase₀`, preserves `Rep tree base z.mem`, and frames memory outside
-`[stackBase₀, stackBase₀ + 4 * d)`. -/
+executes in at most `65 * (d + 1) + 4` instructions, computes `tree.successor query` with
+canonical flag `found ∈ {0, 1}`, restores `sp = stackBase₀`, preserves `Rep tree base z.mem`, and
+frames memory outside `[stackBase₀, stackBase₀ + 4 * d)`. -/
 theorem successor_loop_spec {d w stackBase₀ base query : ℕ} {tree : Tree d} {s : Data 32}
-    (hs : SuccessorEntry stackBase₀ stackBase₀ base query s)
+    (hs : StackEntry stackBase₀ stackBase₀ base query s)
     (ht : tree.Valid) (hr : Rep tree base s.mem)
     (hdisj : base + span d ≤ stackBase₀) (hfit : Fits w (stackBase₀ + 4 * d)) :
     ∃ z, ExecWithin w (ram[ ⟪successorDescent⟫; ⟪successorUnwind⟫ ]) s z (65 * (d + 1) + 4) ∧
+      z.regs found = (if (tree.successor query).isSome then 1 else 0) ∧
       (if z.regs found = 0 then none else some (z.regs out)) = tree.successor query ∧
       z.regs sp = stackBase₀ ∧
       Rep tree base z.mem ∧
@@ -411,14 +397,15 @@ theorem successor_loop_spec {d w stackBase₀ base query : ℕ} {tree : Tree d} 
       successor_none_spec hs ht hr hsuc hdisj hfit
     have hexit : ExecWithin w successorUnwind s₁ s₁ 2 :=
       ExecWithin.loop_exit (by simp [Cond.holds_lt, hsb₁, hsp₁])
-    exact ⟨s₁, (hs₁.seq hexit).mono (by omega), by simp [hfound₁], hsp₁, hmem₁ ▸ hr,
-      fun a _ => by rw [hmem₁]⟩
+    exact ⟨s₁, (hs₁.seq hexit).mono (by omega), by simp [hfound₁], by simp [hfound₁], hsp₁,
+      hmem₁ ▸ hr, fun a _ => by rw [hmem₁]⟩
   | some ans =>
     obtain ⟨s₁, z, hs₁, hframe₁, hz, hunwind₁⟩ :=
       successor_some_spec hs ht hr hsuc le_rfl hdisj hfit
     have hunwind := hunwind₁ z 2
       (ExecWithin.loop_exit (by simp [Cond.holds_lt, hz.stackBase_eq, hz.sp_eq]))
-    exact ⟨z, (hs₁.seq hunwind).mono (by omega), by simp [hz.found_eq, hz.out_eq], hz.sp_eq,
+    exact ⟨z, (hs₁.seq hunwind).mono (by omega), by simp [hz.found_eq],
+      by simp [hz.found_eq, hz.out_eq], hz.sp_eq,
       rep_frame hr fun a _ _ => by mem_frame, by mem_frame⟩
 
 end Cslib.DataStructure.VanEmdeBoas.WordRAM

@@ -39,10 +39,9 @@ operation). In particular:
   `withBounds`, `eraseTarget`, `clusterMax`), immutable `Function.update` cluster-array updates,
   initial tree allocation (`Tree.empty d`, whose span is `O(universeSize d)`), division/modulo
   coordinate arithmetic, `Fin` bounds wrapping, and pure client continuations are **not** charged
-  here. See `CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Model` (and its companion
-  initialization,
-  membership, insertion, and successor modules; Word-RAM deletion and predecessor remain separate)
-  for explicit Word-RAM memory and instruction accounting.
+  here. See `CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Call` (and its companion
+  initialization, membership, insertion, deletion, successor, predecessor, and `CellProbe` modules)
+  for explicit Word-RAM memory, instruction, and cell-probe accounting.
 
 ## Main definitions
 
