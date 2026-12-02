@@ -493,8 +493,8 @@ private def positivePrependValid (n : ℕ) (word : List Bool) : Bool :=
   decide (0 < n) && lpBlockValid id n word
 
 example {F : List Bool → List Bool → List Bool} (hF : PseudorandomFunction F) :
-    (lengthPrependedCbcMacFamily F [false, true] []).length = 2 ∧
-    positivePrependValid 0 [] = false := by
+    PseudorandomFunctionOn positivePrependValid id (lengthPrependedCbcMacFamily F) ∧
+    (lengthPrependedCbcMacFamily F [false, true] []).length = 2 := by
   have hBlock := hF.prefixFreePRF_cbcMac (ℓ := fun n => n + 1) (by polytime)
   have hDomain : ComputableInPolyTime (fun p => positivePrependValid p.1 p.2)
       (encProd encUnary encBits) encBool := by polytime [positivePrependValid, lpBlockValid]
@@ -543,7 +543,7 @@ example {F : List Bool → List Bool → List Bool} (hF : PseudorandomFunction F
         BitString.length_lowBits, hlen])
       simpa only [prependLengthWord, heq, List.append_cancel_left_eq] using hword
   have hPRF := hBlock.precompose_prefixFreeEncoding hDomain hEncode .id' hTarget hPrefix
-  exact ⟨hPRF.length_eq [false, true] [] (by decide), by decide⟩
+  exact ⟨hPRF, hPRF.length_eq [false, true] [] (by decide)⟩
 
 -- A bitwise client specializes the generalized block guard to the CBC-MAC guard and
 -- checks the accepted and rejected domains through an ordinary import.

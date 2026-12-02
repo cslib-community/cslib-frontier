@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Probability.PMF.Bind
@@ -148,44 +149,16 @@ private def reduction (valid : ℕ → List Bool → Bool) (encode : ℕ → Lis
     (outLen : ℕ → ℕ) (A : OracleDistinguisher) : OracleDistinguisher := fun n aux =>
   ProbOracleComp.simulate (forward (valid n) (encode n) (outLen n)) (A n aux)
 
-private theorem mem_trace_simulate_forward {α : Type}
-    (valid : List Bool → Bool) (encode : List Bool → List Bool) (width : ℕ)
-    (oracle : List Bool → List Bool) (program : WordOracleComp Unit α)
-    {result : α × List (List Bool)}
-    (hr : result ∈ (wordQueryRunDist oracle
-      (ProbOracleComp.simulate (forward valid encode width) program)).support) :
-    ∀ word ∈ result.2, ∃ input, valid input = true ∧ encode input = word := by
-  induction program generalizing result with
-  | pure a =>
-    change result ∈ (PMF.pure (a, ([] : List (List Bool)))).support at hr
-    rw [PMF.mem_support_pure_iff] at hr
-    subst hr
-    intro word hw
-    cases hw
-  | liftBind op cont ih =>
-    cases op with
-    | inl k =>
-      change result ∈ ((ProbComp.unifOracle k).bind fun c =>
-        wordQueryRunDist oracle
-          (ProbOracleComp.simulate (forward valid encode width) (cont c))).support at hr
-      rw [PMF.mem_support_bind_iff] at hr
-      obtain ⟨c, _, hc⟩ := hr
-      exact ih c hc
-    | inr req =>
-      change result ∈ (wordQueryRunDist oracle
-        (ProbOracleComp.simulate (forward valid encode width)
-          (ProbOracleComp.query req >>= cont))).support at hr
-      rw [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query] at hr
-      by_cases hv : valid req.2 = true
-      · simp only [forward, hv, ite_true, map_eq_bind_pure_comp, bind_assoc, pure_bind,
-          Function.comp_def, wordQueryRunDist_query_bind, PMF.mem_support_map_iff] at hr
-        obtain ⟨⟨a, trace⟩, htrace, rfl⟩ := hr
-        intro word hw
-        rcases List.mem_cons.mp hw with rfl | hw
-        · exact ⟨req.2, hv, rfl⟩
-        · exact ih _ htrace word hw
-      · simp only [forward, ite_eq_right hv, pure_bind] at hr
-        exact ih [] hr
+private theorem queriesSatisfy_forward (valid : List Bool → Bool)
+    (encode : List Bool → List Bool) (width : ℕ) (request : Unit × List Bool) :
+    (forward valid encode width request).QueriesSatisfy
+      (fun q => ∃ input, valid input = true ∧ encode input = q.2) := by
+  unfold forward
+  split
+  next hvalid =>
+    exact (OracleComp.queriesSatisfy_map_iff _ _).mpr
+      (ProbOracleComp.QueriesSatisfy.query ⟨request.2, hvalid, rfl⟩)
+  next => exact OracleComp.QueriesSatisfy.pure []
 
 private theorem eval_prfIdealGameOn_runWith (valid : ℕ → List Bool → Bool) (outLen : ℕ → ℕ)
     (A : OracleDistinguisher) (n : ℕ) :
@@ -332,8 +305,10 @@ theorem _root_.Cslib.Crypto.PrefixFreePseudorandomFunctionOn.precompose_prefixFr
   · intro A hA
     refine ⟨isOraclePPT_reduction hvalid hencode houtLen hA, ?_⟩
     intro n oracle _ _ result hr x hx _ y hy _ hne hpre
-    obtain ⟨a, ha, rfl⟩ := mem_trace_simulate_forward _ _ _ _ _ hr x hx
-    obtain ⟨b, hb, rfl⟩ := mem_trace_simulate_forward _ _ _ _ _ hr y hy
+    have hQueries := ProbOracleComp.queriesSatisfy_simulate
+      (queriesSatisfy_forward (valid n) (encode n) (outLen n)) (A n [])
+    obtain ⟨a, ha, rfl⟩ := mem_wordQueryRunDist_of_queriesSatisfy oracle hQueries hr hx
+    obtain ⟨b, hb, rfl⟩ := mem_wordQueryRunDist_of_queriesSatisfy oracle hQueries hr hy
     exact hne ((hprefix n).isPrefixFree_range _ ⟨⟨a, ha⟩, rfl⟩ _ ⟨⟨b, hb⟩, rfl⟩ hpre)
 
 /-- Test whether the bit length fits the block limit. At width zero all words are rejected. -/
