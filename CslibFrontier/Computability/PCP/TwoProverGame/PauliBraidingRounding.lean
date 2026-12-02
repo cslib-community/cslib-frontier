@@ -96,25 +96,32 @@ private theorem roundPauliSide [Fintype η] [DecidableEq η]
   have hself (c : Fin n → Bool) : IsSelfAdjoint (L c) :=
     (pauliBraidingPointMeasurement M basis c).isSelfAdjoint_observable
   have hcon (c : Fin n → Bool) : L c * L c ≤ 1 := by
-    have h : star (L c) * L c ≤ 1 :=
-      (pauliBraidingPointMeasurement M basis c).star_observable_mul_self_le_one
+    have h := (pauliBraidingPointMeasurement M basis c).star_observable_mul_self_le_one
+    change star (L c) * L c ≤ 1 at h
     rwa [(hself c).star_eq] at h
   obtain ⟨P, hP, _, _, hround⟩ :=
     exists_isProjective_charObs_of_linear_contractions (S.state.comap f hf) L hself hcon hδ
   simp only [AlgState.norm_comap, map_sub, ← hL] at hround
   have hdec := expect_norm_asymmetricLinearity_sub_basis_sq_le G special decode S basis roles
   change (𝔼 c, S.state.norm ((T.alice c).observable - B c) ^ 2) ≤ _ at hdec
+  have hε : 0 ≤ ε := by
+    have h := SeededGame.answersWinProb_le_one (pauliBraidingBranchGame n G special decode 0)
+      S.answers
+    change (pauliBraidingBranchGame n G special decode 0).commutingWinProb S ≤ 1 at h
+    linarith only [h, hwin]
   have hdec' : (𝔼 c, S.state.norm ((T.alice c).observable - B c) ^ 2) ≤ 24 * ε := by
-    have hreject : 0 ≤ 1 - (pauliBraidingBranchGame n G special decode 0).commutingWinProb S :=
-      sub_nonneg.mpr (SeededGame.answersWinProb_le_one _ S.answers)
     refine hdec.trans ?_
     cases basis
-    · simp only [Bool.false_eq_true, ite_false]; linarith only [hreject, hwin]
+    · simp only [Bool.false_eq_true, ite_false]
+      positivity
     · simp only [ite_true]
       have hsize : (2 : ℝ) ≤ Fintype.card (Fin n → Bool) := by
         exact_mod_cast Nat.succ_le_of_lt (Fintype.one_lt_card (α := Fin n → Bool))
-      have hweight : (48 : ℝ) / Fintype.card (Fin n → Bool) ≤ 24 :=
-        (div_le_iff₀ (by linarith)).mpr (by linarith)
+      have hreject : 0 ≤ 1 - (pauliBraidingBranchGame n G special decode 0).commutingWinProb S :=
+        sub_nonneg.mpr (SeededGame.answersWinProb_le_one _ S.answers)
+      have hweight : (48 : ℝ) / Fintype.card (Fin n → Bool) ≤ 24 := by
+        apply (div_le_iff₀ (lt_of_lt_of_le (by norm_num) hsize)).mpr
+        linarith only [hsize]
       exact (mul_le_mul_of_nonneg_right hweight hreject).trans
         (mul_le_mul_of_nonneg_left (by linarith only [hwin]) (by norm_num))
   refine ⟨P, hP, ?_⟩

@@ -178,7 +178,8 @@ theorem pauliBraidingDiagonalGame_pure_loss_eq (k : Fin 3) (a dummy : Fin n → 
   rw [game.one_sub_commutingWinProb_pure_seed (k, a, dummy) S, hquery]
   cases roles
   · rfl
-  · simp only [Bool.cond_true, Prod.swap_prod_mk, S.prob_swap]; exact sum_comm
+  · simp only [Bool.cond_true, Prod.swap_prod_mk, S.prob_swap]
+    exact sum_comm
 
 /-- Two checks with the same visible questions charge the probability of any pair
 answer on which their required bits differ to the sum of their rejection probabilities. -/
@@ -221,7 +222,8 @@ theorem prob_bad_le_of_pauliBraidingDiagonal_checks (a dummy : Fin n → Bool)
     (pauliBraidingDiagonalGame_accepts_iff G special decode roles basis k a dummy p q).mp hk
   obtain ⟨_, _, h1, h2, hleq⟩ :=
     (pauliBraidingDiagonalGame_accepts_iff G special decode roles basis l a dummy _ _).mp hl
-  cases h1; cases h2
+  cases h1
+  cases h2
   exact absurd (hkeq.symm.trans (by simpa only [hquery] using hleq)) (hcheck bits hp)
 
 /-- If the two bits of the duplicated pair answer differ, at least one of the two

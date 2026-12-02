@@ -172,6 +172,7 @@ theorem expect_prob_true_pauliBraidingConsistencyZero_le :
       pauliBraidingZeroBit).prob logical.state true
   let secondBit : ℝ := ((logical.bob (.basis basis (0, 0))).map
     (Sum.elim Prod.snd (fun _ => false))).prob logical.state true
+  have hnonneg : 0 ≤ secondBit := Measurement.prob_nonneg _ _ _
   have hcompare (dummy : Fin n → Bool) :
       consistency dummy ≤ linearity dummy + if dummy = 0 then secondBit else 0 := by
     by_cases h : dummy ≠ 0 ∨ basis = false
@@ -179,33 +180,32 @@ theorem expect_prob_true_pauliBraidingConsistencyZero_le :
         PauliConsistencyQuestion.ofChecked_braiding (Q := Q) basis 0 dummy h
       dsimp only [consistency, linearity] at hq hread ⊢
       rw [hq, hread, lexSwap_zero_left]
-      exact le_add_of_nonneg_right
-        (by split_ifs <;> first | exact Measurement.prob_nonneg _ _ _ | exact le_rfl)
+      exact le_add_of_nonneg_right (by split_ifs <;> positivity)
     · obtain ⟨rfl, rfl⟩ : dummy = 0 ∧ basis = true := by simpa using h
+      have htie : lexSwap (0 : Fin n → Bool) 0 = false := by simp [lexSwap]
       have heq : consistency 0 = secondBit := by
         dsimp [consistency, secondBit, PauliConsistencyQuestion.ofChecked,
-          PauliConsistencyQuestion.toBraidingQuestion, PauliConsistencyQuestion.braidingStrings]
-        rw [lexSwap_zero_left]
+          PauliConsistencyQuestion.toBraidingQuestion]
+        rw [PauliConsistencyQuestion.braidingStrings, htie]
         congr 2
         funext answer
         cases answer <;> simp [PauliConsistencyQuestion.braidingCheckedBit,
-          PauliConsistencyQuestion.checkedBit, lexSwap_zero_left]
+          PauliConsistencyQuestion.checkedBit, htie]
       rw [heq, ite_eq_left rfl]
       exact le_add_of_nonneg_left (Measurement.prob_nonneg _ _ _)
   have haverage := expect_le_expect (s := (univ : Finset (Fin n → Bool))) fun d _ => hcompare d
   rw [expect_add_distrib, Fintype.expect_ite_eq'] at haverage
   simp only [NNRat.smul_def, NNRat.cast_inv, NNRat.cast_natCast, inv_mul_eq_div] at haverage
   have hlinear := expect_prob_true_pauliBraidingZero_le G special decode roles basis S
+  have htie := weighted_prob_true_second_pauliBraidingZero_tie_le G special decode (!roles) basis S
   have hsecond : secondBit / (Fintype.card (Fin n → Bool) : ℝ) ^ 2 ≤
       12 * (1 - (pauliBraidingBranchGame n G special decode 0).commutingWinProb S) := by
-    have htie :=
-      weighted_prob_true_second_pauliBraidingZero_tie_le G special decode (!roles) basis S
     cases roles <;> exact htie
+  change (𝔼 d, linearity d) / (Fintype.card (Fin n → Bool) : ℝ) ≤ _ at hlinear
+  change (𝔼 d, consistency d) / (Fintype.card (Fin n → Bool) : ℝ) ≤ _
   have hscaled := div_le_div_of_nonneg_right haverage
     (Nat.cast_nonneg (α := ℝ) (Fintype.card (Fin n → Bool)))
   rw [add_div, div_div, ← pow_two] at hscaled
-  change (𝔼 d, consistency d) / (Fintype.card (Fin n → Bool) : ℝ) ≤ _
-  change (𝔼 d, linearity d) / (Fintype.card (Fin n → Bool) : ℝ) ≤ _ at hlinear
   linarith only [hscaled, hlinear, hsecond]
 
 end Diagonal
