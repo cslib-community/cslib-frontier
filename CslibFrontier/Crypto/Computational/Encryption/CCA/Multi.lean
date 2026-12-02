@@ -26,6 +26,7 @@ import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Computational.Encryption.DecryptionBound
 import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Probability.PMF
@@ -690,36 +691,22 @@ theorem cca2MultiHybridGameOn_step_gap {Msg Out : Type} [Inhabited Msg]
         (ProbComp.eval
           (cca2GameOn valid encOut keyGen encrypt decrypt
             (cca2MultiToSingleAt valid encrypt decBound adversary split) true n)) := by
-  have hadd :
-      ProbComp.eval
-        (cca2MultiHybridGameOn valid encOut keyGen encrypt decrypt adversary split n) true +
-      ProbComp.eval
-        (cca2GameOn valid encOut keyGen encrypt decrypt
-          (cca2MultiToSingleAt valid encrypt decBound adversary split) true n) true =
-      ProbComp.eval
-        (cca2MultiHybridGameOn valid encOut keyGen encrypt decrypt adversary (split + 1) n) true +
-      ProbComp.eval
-        (cca2GameOn valid encOut keyGen encrypt decrypt
-          (cca2MultiToSingleAt valid encrypt decBound adversary split) false n) true := by
-    rw [eval_cca2GameOn_cca2MultiToSingleAt valid encOut keyGen encrypt decrypt decBound adversary
-        split false n hdecBound,
-      eval_cca2GameOn_cca2MultiToSingleAt valid encOut keyGen encrypt decrypt decBound adversary
-        split true n hdecBound]
-    simp only [cca2MultiHybridGameOn, ProbComp.eval_bind]
-    refine PMF.bind_apply_add_eq_on_support fun keys _ =>
-      PMF.bind_apply_add_eq_on_support fun ⟨⟨challenges, stateA⟩, ⟨⟩⟩ _ => ?_
-    by_cases hall : challenges.all (fun p => valid n keys.1 p.1 p.2) = true
-    · by_cases hlt : split < challenges.length
-      · simp [hall, decide_eq_true hlt, add_comm]
-      · have hle : challenges.length ≤ split := Nat.le_of_not_lt hlt
-        simp [hall, decide_eq_false hlt, cca2MultiHybridCont, List.take_of_length_le hle,
-          List.take_of_length_le (Nat.le_add_right_of_le hle), List.drop_eq_nil_of_le hle,
-          List.drop_eq_nil_of_le (Nat.le_add_right_of_le hle)]
-    · simp [hall, ProbComp.eval_pure]
-  have hreal := congrArg ENNReal.toReal hadd
-  simp only [ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
-    Game.succProbability, ENNReal.coe_toNNReal_eq_toReal] at hreal ⊢
-  linarith
+  refine Game.succProbability_sub_eq_of_add_eq ?_
+  rw [eval_cca2GameOn_cca2MultiToSingleAt valid encOut keyGen encrypt decrypt decBound adversary
+      split false n hdecBound,
+    eval_cca2GameOn_cca2MultiToSingleAt valid encOut keyGen encrypt decrypt decBound adversary
+      split true n hdecBound]
+  simp only [cca2MultiHybridGameOn, ProbComp.eval_bind]
+  refine PMF.bind_apply_add_eq_on_support fun keys _ =>
+    PMF.bind_apply_add_eq_on_support fun ⟨⟨challenges, stateA⟩, ⟨⟩⟩ _ => ?_
+  by_cases hall : challenges.all (fun p => valid n keys.1 p.1 p.2) = true
+  · by_cases hlt : split < challenges.length
+    · simp [hall, decide_eq_true hlt, add_comm]
+    · have hle : challenges.length ≤ split := Nat.le_of_not_lt hlt
+      simp [hall, decide_eq_false hlt, cca2MultiHybridCont, List.take_of_length_le hle,
+        List.take_of_length_le (Nat.le_add_right_of_le hle), List.drop_eq_nil_of_le hle,
+        List.drop_eq_nil_of_le (Nat.le_add_right_of_le hle)]
+  · simp [hall, ProbComp.eval_pure]
 
 /-- Signed hybrid gap for batch-challenge multi-challenge CCA, a step toward [BonehShoup2023],
 Theorem 12.1 (printed p. 468) for batch challenges only: when every supported Phase 1 challenge
