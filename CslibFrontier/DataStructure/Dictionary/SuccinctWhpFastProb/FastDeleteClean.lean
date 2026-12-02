@@ -56,7 +56,8 @@ private theorem fastDeleteRemove_rebSliceIdx (c U n_max : ℕ) (θ : SeedWhp c U
     dsimp [FastState.rebSliceIdx, FastState.liveSliceIdx, FastState.rebRole]; omega
   have hne2 : s.rebSliceIdx b ≠ s.overmarsSliceIdx b := by
     dsimp [FastState.rebSliceIdx, FastState.overmarsSliceIdx, FastState.rebRole]; omega
-  dsimp only [fastDeleteRemove, fastDeleteLiveSlice, fastDeleteOvermarsSlice, fastDeleteRebuildSlice]
+  dsimp only [fastDeleteRemove, fastDeleteLiveSlice, fastDeleteOvermarsSlice,
+    fastDeleteRebuildSlice]
   split_ifs <;> simp [Function.update_of_ne hne1, Function.update_of_ne hne2]
 
 private theorem fastDelete_rKey_ne {c U V n_max : ℕ} {θ : SeedWhp c U n_max}

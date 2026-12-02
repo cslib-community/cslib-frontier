@@ -239,13 +239,17 @@ theorem fastDelete_afterDel_reloc_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_m
   -- Parametric slice non-interference across `slices1`, `slices2`, `slices3`, `sl_live'`,
   -- `sl_om'`, and `rebuild.slices`
   have hsl1_ne : ∀ {idx}, idx ≠ lIdx → slices1 idx = fs.slices idx := fun hne => by
-    dsimp only [slices1, fastDeleteLiveSlice]; split_ifs <;> [exact Function.update_of_ne hne _ _; rfl]
+    dsimp only [slices1, fastDeleteLiveSlice]
+    split_ifs <;> [exact Function.update_of_ne hne _ _; rfl]
   have hsl2_ne : ∀ {idx}, idx ≠ omIdx → slices2 idx = slices1 idx := fun hne => by
-    dsimp only [slices2, fastDeleteOvermarsSlice]; split_ifs <;> [exact Function.update_of_ne hne _ _; rfl]
+    dsimp only [slices2, fastDeleteOvermarsSlice]
+    split_ifs <;> [exact Function.update_of_ne hne _ _; rfl]
   have hsl3_ne : ∀ {idx}, idx ≠ rIdx → slices3 idx = slices2 idx := fun hne => by
-    dsimp only [slices3, fastDeleteRebuildSlice]; split_ifs <;> [exact Function.update_of_ne hne _ _; rfl]
+    dsimp only [slices3, fastDeleteRebuildSlice]
+    split_ifs <;> [exact Function.update_of_ne hne _ _; rfl]
   have hsll_ne : ∀ {idx}, idx ≠ lIdx → sl_live' idx = slices3 idx := fun hne => by
-    dsimp only [sl_live', fastDeleteMoveLiveSlice, fs1]; split_ifs <;> [exact Function.update_of_ne hne _ _; rfl]
+    dsimp only [sl_live', fastDeleteMoveLiveSlice, fs1]
+    split_ifs <;> [exact Function.update_of_ne hne _ _; rfl]
   have hslom_ne : ∀ {idx}, idx ≠ omIdx → sl_om' idx = sl_live' idx := fun hne => by
     dsimp only [sl_om', omPair, fastDeleteMoveSlices]
     split_ifs <;> first | rfl | exact Function.update_of_ne hne _ _
@@ -584,7 +588,8 @@ theorem fastDelete_afterDel_reloc_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_m
         rw [ite_eq_right hin_l] at hrel_pre
         exact ⟨ha1, h16, hcur_le, by omega, by omega, m1, hv_om1, hrel_pre⟩
     · have homPair_eq : omPair = (sl_live', fs.overmarsInsCount) := by
-        dsimp only [omPair, fastDeleteMoveSlices]; rw [ite_eq_right hnll_cur, ite_eq_right hld_cur, ite_self]
+        dsimp only [omPair, fastDeleteMoveSlices]
+        rw [ite_eq_right hnll_cur, ite_eq_right hld_cur, ite_self]
       have hsl2_om : slices2 omIdx = fs.slices omIdx := by
         dsimp only [slices2, fastDeleteOvermarsSlice]
         rw [ite_eq_right (fun ⟨_, h, _⟩ => hld_cur h), hsl1_om]
