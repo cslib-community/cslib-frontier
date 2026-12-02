@@ -10,15 +10,15 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.Data.Finset.Powerset
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Tactic.Positivity
+import CslibFrontier.Probability.Product.Event
 
 /-!
 # HORS Few-Time Signature Subset-Resilience Core
 
-This module formalizes the finite-type combinatorial `r`-time subset-resilience core of the HORS
-("Hash to Obtain Random Subset") few-time signature construction of Leonid Reyzin and Natan Reyzin,
-*Better than BiBa: Short One-time Signatures with Fast Signing and Verifying* (ACISP 2002).
+This module formalizes the finite-type combinatorial subset-resilience core and exact `PMF`
+covering laws of the HORS ("Hash to Obtain Random Subset") few-time signature construction of
+Leonid Reyzin and Natan Reyzin, *Better than BiBa: Short One-time Signatures with Fast Signing and
+Verifying* (ACISP 2002).
 
 In HORS with `t` secret-key components `sk : Fin t → SK`, a map `f : SK → PK`, and a `k`-index
 selector `H : M → Fin k → Fin t`:
@@ -30,60 +30,51 @@ After seeing `r` prior signatures on messages `msgs : Fin r → M`, an adversary
 the secret values on `revealedIndices H msgs` (of cardinality at most `r * k`). If every index
 `H mStar i` of a fresh challenge `mStar` falls inside `revealedIndices H msgs`, `forgeOfSubset`
 constructs a valid signature solely from the prior transcripts without reading `sk` or inverting
-`f`. Conversely, when `f` (or `pkGen f sk`) is injective, any valid signature agrees entrywise
-with `sk (H mStar i)` and any signature composed solely of revealed secret keys forces
-`∀ i, H mStar i ∈ revealedIndices H msgs`.
+`f`. Conversely, when `pkGen f sk` is injective, any valid signature composed solely of revealed
+secret keys forces `∀ i, H mStar i ∈ revealedIndices H msgs`.
 
 ## Main definitions
 
-* `Cslib.Crypto.Primitives.HORS.pkGen`, `Cslib.Crypto.Primitives.HORS.sign`,
-  `Cslib.Crypto.Primitives.HORS.verify`: HORS key derivation, signing, and decidable verification.
-* `Cslib.Crypto.Primitives.HORS.revealedIndices`: set of `Fin t` positions exposed by `r` signed
-  messages.
-* `Cslib.Crypto.Primitives.HORS.lookupRevealed?`,
-  `Cslib.Crypto.Primitives.HORS.forgeOfSubset`: computable subset-covering forgery constructed
-  purely from prior message-signature pairs.
+* `Cslib.Crypto.HORS.pkGen`, `Cslib.Crypto.HORS.sign`, `Cslib.Crypto.HORS.verify`: HORS key
+  derivation, signing, and decidable verification.
+* `Cslib.Crypto.HORS.revealedIndices`: set of `Fin t` positions exposed by `r` signed messages.
+* `Cslib.Crypto.HORS.forgeOfSubset`: computable subset-covering forgery constructed purely from
+  prior message-signature pairs.
 
 ## Main results
 
-* `Cslib.Crypto.Primitives.HORS.verify_sign`: honest HORS signatures satisfy `verify`.
-* `Cslib.Crypto.Primitives.HORS.card_revealedIndices_le`: `r` signatures reveal at most `r * k`
-  indices in `Fin t`.
-* `Cslib.Crypto.Primitives.HORS.forgeOfSubset_isSome_iff`,
-  `Cslib.Crypto.Primitives.HORS.verify_forgeOfSubset`: `forgeOfSubset` succeeds and verifies
-  whenever every target index is covered by prior signatures.
-* `Cslib.Crypto.Primitives.HORS.eq_sign_of_verify_of_injective`,
-  `Cslib.Crypto.Primitives.HORS.subset_of_verify_of_injective_pk`: for injective `f` (respectively
-  `pkGen f sk`), valid signatures must equal `sign sk H m` and any revealed-key signature requires
-  target-index coverage.
-* `Cslib.Crypto.Primitives.HORS.uniformTuple_subset_eq`,
-  `Cslib.Crypto.Primitives.HORS.uniformTuple_subset_revealedIndices_le`: exact `(|R| / t) ^ k`
-  and `((r * k) / t) ^ k` subset-covering probability laws under uniform `k`-tuple sampling with
-  replacement.
-* `Cslib.Crypto.Primitives.HORS.uniformPowerset_subset_eq`,
-  `Cslib.Crypto.Primitives.HORS.uniformPowerset_subset_eq_zero`,
-  `Cslib.Crypto.Primitives.HORS.uniformPowerset_subset_revealedIndices_le`: exact
-  `Nat.choose |R| k / Nat.choose t k` law (and `0` when `|R| < k`) under distinct `k`-subset
-  sampling without replacement.
-* `Cslib.Crypto.Primitives.HORS.choose_mul_pow_le_pow_mul_choose`,
-  `Cslib.Crypto.Primitives.HORS.div_choose_le_div_pow`: without-replacement sampling strictly
-  dominates with-replacement sampling for `s ≤ t` (`k ≤ t`).
+* `Cslib.Crypto.HORS.card_revealedIndices_le`: `r` signatures reveal at most `r * k` indices in
+  `Fin t`.
+* `Cslib.Crypto.HORS.forgeOfSubset_isSome_iff`, `Cslib.Crypto.HORS.verify_forgeOfSubset`:
+  `forgeOfSubset` succeeds and verifies whenever every target index is covered by prior
+  signatures.
+* `Cslib.Crypto.HORS.subset_of_verify_of_injective_pk`: for injective `pkGen f sk`, any
+  revealed-key signature requires target-index coverage.
+* `Cslib.Crypto.HORS.uniformTuple_subset_revealedIndices_le`: bound `((r * k) / t) ^ k` on the
+  probability that a single fresh uniform `k`-tuple draw (`Fin k → Fin t`) hits the fixed revealed
+  set `revealedIndices H msgs`.
+* `Cslib.Crypto.HORS.uniformPowerset_subset_revealedIndices_le`: bound
+  `Nat.choose (r * k) k / Nat.choose t k` on the probability that a single fresh uniform distinct
+  `k`-subset draw (`Finset.powersetCard k Finset.univ`) lands inside the fixed revealed set
+  `revealedIndices H msgs`.
 
 ## Scope
 
-* This module formalizes the finite combinatorial `r`-time subset-resilience core and exact `PMF`
+* This module formalizes the standalone finite combinatorial subset-resilience core and exact `PMF`
   covering laws of HORS (Reyzin and Reyzin, ACISP 2002) rather than computational reductions.
-* Computational one-wayness of `f` (hardness of inverting `f` on unrevealed indices), PPT word
-  encodings or random-oracle hashing for `H`, and adaptive chosen-message subset-resilience games
-  are out of scope. Probability bounds quantify the event that a uniformly chosen target index
-  tuple (`Fin k → Fin t`) or distinct `k`-subset (`Finset.powersetCard k Finset.univ`) lands inside
-  a fixed set `R` of at most `r * k` revealed indices. (For a deterministic containment-free
-  one-time subset word encoding, see `Cslib.Crypto.OneTimeSignature.horsSet`.)
+* One-wayness of `f` (hardness of inverting `f` on unrevealed indices), PPT word encodings or
+  random-oracle hashing for `H`, adaptive chosen-message subset-resilience games, and
+  `Signature.Scheme` wiring are out of scope. The probability bounds quantify only the event that a
+  single fresh uniform draw (`Fin k → Fin t` with replacement, or `Finset.powersetCard k
+  Finset.univ` without replacement) lands inside the fixed revealed set `revealedIndices H msgs`
+  (of size `≤ r * k` by `card_revealedIndices_le`), not a union bound over `q` oracle or forgery
+  queries. (For a deterministic containment-free one-time subset word encoding, see
+  `Cslib.Crypto.OneTimeSignature.horsSet`.)
 -/
 
 public section
 
-namespace Cslib.Crypto.Primitives.HORS
+namespace Cslib.Crypto.HORS
 
 open Cslib.Probability
 open scoped ENNReal
@@ -112,6 +103,7 @@ instance {t k : ℕ} {M SK PK : Type*} [DecidableEq PK] (f : SK → PK) (pk : Fi
   inferInstanceAs (Decidable (∀ i : Fin k, f (σ i) = pk (H m i)))
 
 /-- Completeness: every honest HORS signature `sign sk H m` passes `verify` against `pkGen f sk`. -/
+@[simp]
 theorem verify_sign {t k : ℕ} {M SK PK : Type*} (f : SK → PK) (sk : Fin t → SK)
     (H : M → Fin k → Fin t) (m : M) :
     verify f (pkGen f sk) H m (sign sk H m) :=
@@ -145,18 +137,12 @@ theorem card_revealedIndices_le {r t k : ℕ} {M : Type*} (H : M → Fin k → F
           _ = k := Fintype.card_fin k
     _ = r * k := by simp
 
-/-- Look up a prior `(j, l)` entry matching `idx : Fin t` in message-signature pairs `(msgs, sigs)`
-and return `sigs j l`. -/
-@[expose] def lookupRevealed? {r t k : ℕ} {M SK : Type*} (H : M → Fin k → Fin t)
-    (msgs : Fin r → M) (sigs : Fin r → Fin k → SK) (idx : Fin t) : Option SK :=
-  (List.finRange r).findSome? fun j =>
-    (List.finRange k).findSome? fun l =>
-      if H (msgs j) l = idx then some (sigs j l) else none
-
-private theorem lookupRevealed?_eq_none_iff {r t k : ℕ} {M SK : Type*} (H : M → Fin k → Fin t)
+private theorem findRevealed_eq_none_iff {r t k : ℕ} {M SK : Type*} (H : M → Fin k → Fin t)
     (msgs : Fin r → M) (sigs : Fin r → Fin k → SK) (idx : Fin t) :
-    lookupRevealed? H msgs sigs idx = none ↔ idx ∉ revealedIndices H msgs := by
-  unfold lookupRevealed?
+    ((List.finRange r).findSome? fun j =>
+      (List.finRange k).findSome? fun l =>
+        if H (msgs j) l = idx then some (sigs j l) else none) = none ↔
+      idx ∉ revealedIndices H msgs := by
   simp only [List.findSome?_eq_none_iff, List.mem_finRange, true_implies,
     mem_revealedIndices_iff, not_exists]
   constructor
@@ -166,11 +152,21 @@ private theorem lookupRevealed?_eq_none_iff {r t k : ℕ} {M SK : Type*} (H : M 
   · intro h j l
     simp only [h j l, ↓reduceIte]
 
-private theorem lookupRevealed?_eq_some_spec {r t k : ℕ} {M SK : Type*} (H : M → Fin k → Fin t)
+private theorem findRevealed_isSome_iff {r t k : ℕ} {M SK : Type*} (H : M → Fin k → Fin t)
+    (msgs : Fin r → M) (sigs : Fin r → Fin k → SK) (idx : Fin t) :
+    ((List.finRange r).findSome? fun j =>
+      (List.finRange k).findSome? fun l =>
+        if H (msgs j) l = idx then some (sigs j l) else none).isSome = true ↔
+      idx ∈ revealedIndices H msgs :=
+  (Option.isSome_iff_ne_none.trans
+    (not_congr (findRevealed_eq_none_iff H msgs sigs idx))).trans not_not
+
+private theorem findRevealed_eq_some_spec {r t k : ℕ} {M SK : Type*} (H : M → Fin k → Fin t)
     (msgs : Fin r → M) (sigs : Fin r → Fin k → SK) (idx : Fin t) {s : SK}
-    (hs : lookupRevealed? H msgs sigs idx = some s) :
+    (hs : ((List.finRange r).findSome? fun j =>
+      (List.finRange k).findSome? fun l =>
+        if H (msgs j) l = idx then some (sigs j l) else none) = some s) :
     ∃ j : Fin r, ∃ l : Fin k, H (msgs j) l = idx ∧ sigs j l = s := by
-  unfold lookupRevealed? at hs
   rw [List.findSome?_eq_some_iff] at hs
   obtain ⟨_, j, _, _, hjl, _⟩ := hs
   rw [List.findSome?_eq_some_iff] at hjl
@@ -184,8 +180,14 @@ private theorem lookupRevealed?_eq_some_spec {r t k : ℕ} {M SK : Type*} (H : M
 transcripts `(msgs, sigs)`, returning `none` if any coordinate `H mStar i` is unrevealed. -/
 @[expose] def forgeOfSubset {r t k : ℕ} {M SK : Type*} (H : M → Fin k → Fin t)
     (msgs : Fin r → M) (sigs : Fin r → Fin k → SK) (mStar : M) : Option (Fin k → SK) :=
-  if h : ∀ i : Fin k, (lookupRevealed? H msgs sigs (H mStar i)).isSome then
-    some fun i => (lookupRevealed? H msgs sigs (H mStar i)).get (h i)
+  if h : ∀ i : Fin k,
+      ((List.finRange r).findSome? fun j =>
+        (List.finRange k).findSome? fun l =>
+          if H (msgs j) l = H mStar i then some (sigs j l) else none).isSome then
+    some fun i =>
+      ((List.finRange r).findSome? fun j =>
+        (List.finRange k).findSome? fun l =>
+          if H (msgs j) l = H mStar i then some (sigs j l) else none).get (h i)
   else
     none
 
@@ -195,20 +197,7 @@ theorem forgeOfSubset_isSome_iff {r t k : ℕ} {M SK : Type*} (H : M → Fin k �
     (msgs : Fin r → M) (sigs : Fin r → Fin k → SK) (mStar : M) :
     (forgeOfSubset H msgs sigs mStar).isSome ↔ ∀ i : Fin k, H mStar i ∈ revealedIndices H msgs := by
   unfold forgeOfSubset
-  split_ifs with h
-  · simp only [Option.isSome_some, true_iff]
-    intro i
-    by_contra hnot
-    have hnone := (lookupRevealed?_eq_none_iff H msgs sigs (H mStar i)).mpr hnot
-    have his : (lookupRevealed? H msgs sigs (H mStar i)).isSome = true := h i
-    rw [hnone] at his
-    contradiction
-  · simp only [Option.isSome_none, Bool.false_eq_true, false_iff]
-    intro hcov
-    apply h
-    intro i
-    exact Option.isSome_iff_ne_none.mpr
-      (mt (lookupRevealed?_eq_none_iff H msgs sigs (H mStar i)).mp (not_not.mpr (hcov i)))
+  split_ifs with h <;> simpa [findRevealed_isSome_iff] using h
 
 /-- Whenever every coordinate `H mStar i` is covered by `revealedIndices H msgs` and all prior
 signatures `sigs j` verify under `(f, pk)`, `forgeOfSubset` constructs a verifying signature
@@ -230,16 +219,8 @@ theorem verify_forgeOfSubset {r t k : ℕ} {M SK PK : Type*} {f : SK → PK} {pk
   dsimp only
   have hget := Option.some_get (h i)
   obtain ⟨j, l, hmatch, heq⟩ :=
-    lookupRevealed?_eq_some_spec H msgs sigs (H mStar i) hget.symm
+    findRevealed_eq_some_spec H msgs sigs (H mStar i) hget.symm
   rw [← heq, hsigs j l, hmatch]
-
-/-- When `f` is injective, any signature accepted against `pkGen f sk` must agree entrywise with
-the honest signature `sign sk H m`. -/
-theorem eq_sign_of_verify_of_injective {t k : ℕ} {M SK PK : Type*} {f : SK → PK}
-    (hf : Function.Injective f) {sk : Fin t → SK} {H : M → Fin k → Fin t} {m : M}
-    {σ : Fin k → SK} (hver : verify f (pkGen f sk) H m σ) :
-    ∀ i : Fin k, σ i = sk (H m i) :=
-  fun i => hf (hver i)
 
 /-- Converse for subset-covering attacks: when `pkGen f sk` is injective, any valid signature
 whose components all come from `{sk idx | idx ∈ R}` requires `∀ i, H m i ∈ R`. -/
@@ -261,26 +242,20 @@ end Scheme
 
 section Probability
 
-/-- **With-replacement `k`-tuple subset-covering law**: for a uniform index tuple
-`h : Fin k → Fin t` (`NeZero t`) and fixed revealed set `R : Finset (Fin t)`, the probability that
-every coordinate of `h` lies in `R` equals `(|R| / t) ^ k`. -/
-theorem uniformTuple_subset_eq {t k : ℕ} [NeZero t] (R : Finset (Fin t)) :
+private theorem uniformTuple_subset_eq {t k : ℕ} [NeZero t] (R : Finset (Fin t)) :
     (PMF.uniformOfFintype (Fin k → Fin t)).toOuterMeasure {h | ∀ i : Fin k, h i ∈ R} =
       ((R.card : ℝ≥0∞) / (t : ℝ≥0∞)) ^ k := by
   classical
-  rw [Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype]
-  have hfilter :
-      Finset.univ.filter (· ∈ {h : Fin k → Fin t | ∀ i : Fin k, h i ∈ R}) =
-        Fintype.piFinset fun _ : Fin k => R := by
-    ext h
-    simp [Fintype.mem_piFinset]
-  rw [hfilter, Fintype.card_piFinset, Finset.prod_const, Finset.card_univ, Fintype.card_fin,
-    Fintype.card_pi, Finset.prod_const, Finset.card_univ, Fintype.card_fin, Fintype.card_fin]
-  rw [Nat.cast_pow, Nat.cast_pow, div_eq_mul_inv, mul_pow, ENNReal.inv_pow]
+  rw [← Cslib.Probability.PMF.pi_uniformOfFintype,
+    show {h : Fin k → Fin t | ∀ i, h i ∈ R} =
+      {u : Fin k → Fin t | ∀ i, u i ∈ (R : Set (Fin t))} from rfl,
+    Cslib.Probability.PMF.toOuterMeasure_pi_forall,
+    Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype]
+  simp [div_eq_mul_inv]
 
-/-- **With-replacement `r`-time union bound**: for `r` prior messages `msgs`, a uniform target tuple
-`h : Fin k → Fin t` (`NeZero t`) lands inside `revealedIndices H msgs` with probability at most
-`((r * k) / t) ^ k`. -/
+/-- **With-replacement fixed-revealed-set bound**: for `r` prior messages `msgs`, a single fresh
+uniform target tuple `h : Fin k → Fin t` (`NeZero t`) lands inside the fixed revealed set
+`revealedIndices H msgs` with probability at most `((r * k) / t) ^ k`. -/
 theorem uniformTuple_subset_revealedIndices_le {r t k : ℕ} [NeZero t] {M : Type*}
     (H : M → Fin k → Fin t) (msgs : Fin r → M) :
     (PMF.uniformOfFintype (Fin k → Fin t)).toOuterMeasure
@@ -291,10 +266,7 @@ theorem uniformTuple_subset_revealedIndices_le {r t k : ℕ} [NeZero t] {M : Typ
     exact_mod_cast card_revealedIndices_le H msgs
   gcongr
 
-/-- **Without-replacement `k`-subset covering law**: for `k ≤ t` and a uniform `k`-subset `S` of
-`Fin t` (`Finset.powersetCard k Finset.univ`), the probability that `S ⊆ R` equals
-`Nat.choose R.card k / Nat.choose t k`. -/
-theorem uniformPowerset_subset_eq {t k : ℕ} (hk : k ≤ t) (R : Finset (Fin t)) :
+private theorem uniformPowerset_subset_eq {t k : ℕ} (hk : k ≤ t) (R : Finset (Fin t)) :
     (PMF.uniformOfFinset ((Finset.univ : Finset (Fin t)).powersetCard k)
         (Finset.powersetCard_nonempty.mpr (by simpa [Finset.card_univ] using hk))).toOuterMeasure
         {S : Finset (Fin t) | S ⊆ R} =
@@ -312,18 +284,9 @@ theorem uniformPowerset_subset_eq {t k : ℕ} (hk : k ≤ t) (R : Finset (Fin t)
   rw [hfilter, Finset.card_powersetCard, Finset.card_powersetCard, Finset.card_univ,
     Fintype.card_fin, div_eq_mul_inv]
 
-/-- When fewer than `k` indices are revealed (`R.card < k`), a uniform `k`-subset of `Fin t`
-cannot be covered by `R` (probability `0`). -/
-theorem uniformPowerset_subset_eq_zero {t k : ℕ} (hk : k ≤ t) {R : Finset (Fin t)}
-    (hR : R.card < k) :
-    (PMF.uniformOfFinset ((Finset.univ : Finset (Fin t)).powersetCard k)
-        (Finset.powersetCard_nonempty.mpr (by simpa [Finset.card_univ] using hk))).toOuterMeasure
-        {S : Finset (Fin t) | S ⊆ R} = 0 := by
-  rw [uniformPowerset_subset_eq hk R, Nat.choose_eq_zero_of_lt hR, Nat.cast_zero, ENNReal.zero_div]
-
-/-- **Without-replacement `r`-time union bound**: for `k ≤ t` and `r` prior messages `msgs`, a
-uniform distinct `k`-subset of `Fin t` is covered by `revealedIndices H msgs` with probability at
-most `Nat.choose (r * k) k / Nat.choose t k`. -/
+/-- **Without-replacement fixed-revealed-set bound**: for `k ≤ t` and `r` prior messages `msgs`, a
+single fresh uniform distinct `k`-subset of `Fin t` lands inside the fixed revealed set
+`revealedIndices H msgs` with probability at most `Nat.choose (r * k) k / Nat.choose t k`. -/
 theorem uniformPowerset_subset_revealedIndices_le {r t k : ℕ} (hk : k ≤ t) {M : Type*}
     (H : M → Fin k → Fin t) (msgs : Fin r → M) :
     (PMF.uniformOfFinset ((Finset.univ : Finset (Fin t)).powersetCard k)
@@ -336,72 +299,6 @@ theorem uniformPowerset_subset_revealedIndices_le {r t k : ℕ} (hk : k ≤ t) {
     exact_mod_cast Nat.choose_le_choose k (card_revealedIndices_le H msgs)
   gcongr
 
-/-- Combinatorial monotonicity comparing sampling without replacement (`Nat.choose`) against
-sampling with replacement (`^ k`) in cross-multiplied natural-number form: for `s ≤ t`,
-`Nat.choose s k * t ^ k ≤ s ^ k * Nat.choose t k`. -/
-theorem choose_mul_pow_le_pow_mul_choose {s t k : ℕ} (hst : s ≤ t) :
-    Nat.choose s k * t ^ k ≤ s ^ k * Nat.choose t k := by
-  induction k with
-  | zero => simp
-  | succ k ih =>
-      by_cases hsk : s < k + 1
-      · simp [Nat.choose_eq_zero_of_lt hsk]
-      · have hks : k ≤ s := by omega
-        have hkt : k ≤ t := hks.trans hst
-        have hsub : (s - k) * t ≤ s * (t - k) := by
-          have hs : s - k + k = s := Nat.sub_add_cancel hks
-          have ht : t - k + k = t := Nat.sub_add_cancel hkt
-          calc
-            (s - k) * t = (s - k) * (t - k + k) := by rw [ht]
-            _ = (s - k) * (t - k) + (s - k) * k := by ring
-            _ ≤ (s - k) * (t - k) + (t - k) * k := by
-                have hdif : s - k ≤ t - k := Nat.sub_le_sub_right hst k
-                gcongr
-            _ = (s - k + k) * (t - k) := by ring
-            _ = s * (t - k) := by rw [hs]
-        have hstep :
-            Nat.choose s (k + 1) * t ^ (k + 1) * (k + 1) ≤
-              s ^ (k + 1) * Nat.choose t (k + 1) * (k + 1) := by
-          calc
-            Nat.choose s (k + 1) * t ^ (k + 1) * (k + 1)
-              = (Nat.choose s (k + 1) * (k + 1)) * (t ^ k * t) := by ring
-            _ = (Nat.choose s k * (s - k)) * (t ^ k * t) := by
-                rw [Nat.choose_succ_right_eq s k]
-            _ = (Nat.choose s k * t ^ k) * ((s - k) * t) := by ring
-            _ ≤ (s ^ k * Nat.choose t k) * (s * (t - k)) := Nat.mul_le_mul ih hsub
-            _ = (s ^ k * s) * (Nat.choose t k * (t - k)) := by ring
-            _ = (s ^ k * s) * (Nat.choose t (k + 1) * (k + 1)) := by
-                rw [← Nat.choose_succ_right_eq t k]
-            _ = s ^ (k + 1) * Nat.choose t (k + 1) * (k + 1) := by ring
-        exact Nat.le_of_mul_le_mul_right hstep (Nat.succ_pos k)
-
-/-- Distinct `k`-subset sampling without replacement gives covering probability at most that of
-with-replacement `k`-tuple sampling for all `s ≤ t` and `k ≤ t`. -/
-theorem div_choose_le_div_pow {s t k : ℕ} (hst : s ≤ t) (hk : k ≤ t) :
-    (Nat.choose s k : ℝ≥0∞) / (Nat.choose t k : ℝ≥0∞) ≤
-      ((s : ℝ≥0∞) / (t : ℝ≥0∞)) ^ k := by
-  cases k with
-  | zero => simp
-  | succ k =>
-      have ht0 : t ≠ 0 := by omega
-      have hc0 : (Nat.choose t (k + 1) : ℝ≥0∞) ≠ 0 :=
-        Nat.cast_ne_zero.mpr (Nat.choose_pos hk).ne'
-      have hctop : (Nat.choose t (k + 1) : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
-      have htp0 : (t ^ (k + 1) : ℝ≥0∞) ≠ 0 := by
-        rw [← Nat.cast_pow]
-        exact Nat.cast_ne_zero.mpr (pow_ne_zero (k + 1) ht0)
-      have htptop : (t ^ (k + 1) : ℝ≥0∞) ≠ ⊤ := ENNReal.pow_ne_top (ENNReal.natCast_ne_top _)
-      rw [div_eq_mul_inv (s : ℝ≥0∞) (t : ℝ≥0∞), mul_pow, ← ENNReal.inv_pow, ← div_eq_mul_inv]
-      rw [ENNReal.div_le_iff hc0 hctop]
-      have hmul :
-          ((s : ℝ≥0∞) ^ (k + 1) / (t : ℝ≥0∞) ^ (k + 1)) * (Nat.choose t (k + 1) : ℝ≥0∞) =
-            ((s : ℝ≥0∞) ^ (k + 1) * (Nat.choose t (k + 1) : ℝ≥0∞)) /
-              (t : ℝ≥0∞) ^ (k + 1) := by
-        rw [div_eq_mul_inv, div_eq_mul_inv]
-        ring
-      rw [hmul, ENNReal.le_div_iff_mul_le (Or.inl htp0) (Or.inl htptop)]
-      exact_mod_cast choose_mul_pow_le_pow_mul_choose hst (k := k + 1)
-
 end Probability
 
-end Cslib.Crypto.Primitives.HORS
+end Cslib.Crypto.HORS
