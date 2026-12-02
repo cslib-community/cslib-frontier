@@ -783,6 +783,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.VisitorRelease
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Construction
 public import CslibFrontier.Crypto.Computational.MLDSA.RandomXofCoverage
+public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedCandidates
 public import CslibFrontier.Crypto.Computational.MLDSA.ExpansionTrial
 public import CslibFrontier.Crypto.Game.Multiplicative
 public import CslibFrontier.Computability.StreamArithmetic.QueryTree
