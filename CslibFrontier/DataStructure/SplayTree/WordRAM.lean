@@ -150,15 +150,6 @@ private theorem fits_runs_splayAccess {w n : ℕ} {x y : State model (layout ext
     have h := fits_effect_of_clean ⟨hclean.1, hclean.2.1, hclean.2.2.1⟩ ih
     exact ⟨h.free, h.data, h.heapData⟩
 
-private theorem le_foldr_max {α : Type*} (f : α → ℕ) {l : List α} {x : α} (hx : x ∈ l) :
-    f x ≤ l.foldr (fun y acc => max (f y) acc) 1 := by
-  induction l with
-  | nil => cases hx
-  | cons a l ih =>
-    rcases List.mem_cons.mp hx with rfl | hx
-    · exact le_max_left _ _
-    · exact (ih hx).trans (le_max_right _ _)
-
 private theorem step_compile_halt {w pc : ℕ} {code : List (Instr model (layout extra regs))}
     {x : State model (layout extra regs)}
     {z : Cslib.WordRAM.Data (regCount (layout extra regs))}
@@ -170,8 +161,17 @@ private theorem step_compile_halt {w pc : ℕ} {code : List (Instr model (layout
   have hlen : ∀ (p : ℕ) (i : Instr model (layout extra regs)), i ∈ code →
       (S.block (S.blockSize code) p i).length = S.blockSize code := by
     intro p i hi
-    have hb : (S.effect i).size + 2 ≤ S.blockSize code :=
-      le_foldr_max (fun j => (S.effect j).size + 2) hi
+    have hb : ∀ {l : List (Instr model (layout extra regs))}, i ∈ l →
+        (S.effect i).size + 2 ≤ S.blockSize l := by
+      intro l
+      induction l with
+      | nil => intro h; cases h
+      | cons a l ih =>
+        intro h
+        rcases List.mem_cons.mp h with rfl | h
+        · exact le_max_left _ _
+        · exact (ih h).trans (le_max_right _ _)
+    have hb := hb hi
     have hr : (S.rawBlock (S.blockSize code) p i).length ≤ S.blockSize code := by
       cases i <;> simp only [Cslib.PointerMachine.WordRAM.Scalars.rawBlock, List.length_append,
         Cslib.WordRAM.Code.length_assemble, List.length_cons, List.length_nil] <;> omega
