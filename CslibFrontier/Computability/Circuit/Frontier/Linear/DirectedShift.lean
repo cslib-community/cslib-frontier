@@ -50,11 +50,11 @@ biases `∑_{B ∈ P_d} σ(B)` positively, reducing `inCut P_d = (|edgeCut P_d| 
   `g(d) = (E[|inCut P_d|] / h) / F(-d)` is strictly below `c(0)`. Its upper envelope has derivative
   `-f(0) (1 - 2 c(0)) < 0` at zero. On a cross-sign edge with equal scores in `(-d, d]`,
   the shifted cut separates the endpoints (`tie_mem_edgeCut_shiftedCut`).
-* **Unconditional shifted `VertexGaussian` bound (`4.2170 N`)**: Gaussian vertex scores `Z_B` have
-  zero tie mass, adjacent correlation approaching `2√2 / 3`, and satisfy bivariate quadrant
-  correlation antitonicity (`measureReal_correlatedGaussian_gt_and_le_anti`). Maximizing over the
-  4-type cubic degree-balance polytope (`x₃⁺, x₁⁺, x₁⁻, x₃⁻`) attains its exact global maximum
-  `p_{+-} + p_{-+} / 2` on balanced `(1, 2)` / `(2, 1)` bipartite graphs. Evaluating at `d = 1 / 20`
+* **Unconditional shifted `VertexGaussian` bound (`4.2170 N`)**. The kernel parameters give a
+  uniform lower bound on adjacent score correlations that can approach `2√2 / 3`. Bivariate
+  quadrant antitonicity (`measureReal_correlatedGaussian_gt_and_le_anti`) and the four cubic
+  degree types bound the expected number of entering edges per vertex by
+  `shiftedSupply ρ d = p_{+-} + p_{-+} / 2`. Evaluating the bound at `d = 1 / 20`
   lifts the pure `VertexGaussian` linear-map bound from `≈ 4.0815 N` to
   **`(4217 / 1000 - ε) N = (4.217 - ε) N`**
   (`eventually_4217_div_1000_sub_mul_lt_innerSize_of_isTotallyRegular`), uniformly over fields and
@@ -576,8 +576,8 @@ open _root_.Cslib.Circuits.Frontier.Multigraph ProbabilityTheory Gaussian
 local notation "Φ" => cdf (gaussianReal 0 1)
 local notation "φ" => gaussianPDFReal 0 1
 
-/-- Worst-case expected entering edges per vertex `p_{+-} + p_{-+} / 2` for shifted `VertexGaussian`
-at correlation `ρ` and shift `d`. -/
+/-- Upper bound `p_{+-} + p_{-+} / 2` on expected entering edges per vertex for shifted
+`VertexGaussian` at correlation floor `ρ` and shift `d`. -/
 noncomputable def shiftedSupply (ρ d : ℝ) : ℝ :=
   (correlatedGaussian ρ).real {p | d < p.1 ∧ p.2 ≤ -d} +
     1 / 2 * (correlatedGaussian ρ).real {p | -d < p.1 ∧ p.2 ≤ d}
@@ -596,9 +596,10 @@ private theorem card_edges_eq_of_cubic {V E : Type*} [Fintype V] [Fintype E]
   push_cast at this
   linarith
 
-/-- **Exact 4-type cubic degree-balance LP.** On any finite loopless 3-regular multigraph `Q`, if
-every adjacent pair has inner product at least `ρ ∈ [0, 1]` and `0 ≤ d`, then the expected size of
-`Q.inCut (shiftedCut Q (vertexScore Q q R ω) d)` is at most `shiftedSupply ρ d * |V(Q)|`. -/
+/-- On a finite loopless cubic multigraph, take `q, d ≥ 0` and `ρ ∈ [0, 1]` with
+`ρ ≤ 2q / (1 + q²) - 3 (2q²)^R`, the lower bound on adjacent kernel correlations at radius `R`.
+The four degree types give the upper bound `shiftedSupply ρ d * |V(Q)|` on the expected size
+of `Q.inCut (shiftedCut Q (vertexScore Q q R ω) d)`. -/
 theorem sum_measureReal_inCut_vertexScore_le {V E : Type*} [Fintype V] [Fintype E]
     (Q : Multigraph V E) (hloop : Q.Loopless) (h3 : ∀ v, (Q.incidenceSet v).ncard = 3)
     {q ρ d : ℝ} (hq : 0 ≤ q) (R : ℕ) (hρ0 : 0 ≤ ρ) (hρ1 : ρ ≤ 1)
