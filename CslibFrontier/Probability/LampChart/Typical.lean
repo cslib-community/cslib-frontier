@@ -10,8 +10,10 @@ module
 public import CslibFrontier.Foundations.Geometry.CAT0.BalancedLayout
 public import CslibFrontier.Probability.Entropy
 public import CslibFrontier.Probability.LampChart.Reports
-import CslibFrontier.Probability.BernsteinUniform
+import CslibFrontier.Probability.Concentration
+import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # Typical reports of a balanced layout
@@ -19,8 +21,8 @@ import CslibFrontier.Probability.PMF.Expect
 **[OpenAI2026HamiltonianPermanent, proof of Lemma 7.2, "Identifying a word from its reports"].**
 For a balanced layout, a single report bit has entropy at least half a bit. Reading the first
 `⌊r / (2H)⌋` letters of a length-`r` batch, where `H` is the entropy of the layout bit, gives
-mean report information within two bits of `r / 2`. The probability of a report with atypical
-cell size admits an explicit finite two-sided Bernstein bound.
+mean report information within one bit of `r / 2`. The probability of a report with atypical
+cell size admits an explicit finite two-sided Hoeffding bound.
 
 The manuscript uses tolerance `δ r / 4` and gives an exponential estimate for sufficiently
 large batches. The bound here keeps the tolerance as a parameter and tracks the rounding
@@ -64,9 +66,12 @@ private noncomputable def bitLaw [NeZero n] : PMF Bool := (uniformOfFintype (Fin
 @[simp] theorem mem_cell {count r : ℕ} {ρ : Fin r → Bool} {y : Fin r → Fin n} :
     y ∈ cell β count ρ ↔ read β count y = ρ := by simp [cell]
 
+private noncomputable def letterInfo [NeZero n] (count : ℕ) {r : ℕ} (k : Fin r) (x : Fin n) : ℝ :=
+  if (k : ℕ) < count then surprisal (bitLaw β) (β x) else 0
+
 /-- The information of a batch is the sum of the surprisals of its read letters. -/
 private noncomputable def info [NeZero n] (count : ℕ) {r : ℕ} (y : Fin r → Fin n) : ℝ :=
-  ∑ k : Fin r, if (k : ℕ) < count then surprisal (bitLaw β) (β (y k)) else 0
+  ∑ k, letterInfo β count k (y k)
 
 /-- A report is typical when its cell has between `2^{-(r/2 + t)} n^r` and
 `2^{-(r/2 - t)} n^r` batches. -/
@@ -89,23 +94,16 @@ private theorem quarter_le_mass (hb : CAT0.IsBalanced β) (v : Bool) :
   rw [bitLaw_mass, le_div_iff₀ hn]
   linarith [hb v]
 
-private theorem mass_add : (bitLaw β true).toReal + (bitLaw β false).toReal = 1 := by
-  simpa only [Fintype.sum_bool] using sum_toReal (bitLaw β)
-
 private theorem mass_le_three_quarters (hb : CAT0.IsBalanced β) (v : Bool) :
     (bitLaw β v).toReal ≤ 3 / 4 := by
-  cases v <;> linarith [mass_add (β := β), quarter_le_mass hb true, quarter_le_mass hb false]
+  have hsum := toReal_true_add_toReal_false (bitLaw β)
+  cases v <;> linarith [quarter_le_mass hb true, quarter_le_mass hb false]
 
 private theorem surprisal_le_two (hb : CAT0.IsBalanced β) (v : Bool) :
     surprisal (bitLaw β) v ≤ 2 := by
   refine surprisal_le_of_mass_ge _ _ ?_
   calc (2 : ℝ) ^ (-(2 : ℝ)) = 1 / 4 := by norm_num
     _ ≤ _ := quarter_le_mass hb v
-
-private theorem entropy_eq_expect :
-    entropy (bitLaw β) = 𝔼 x, surprisal (bitLaw β) (β x) := by
-  rw [entropy_eq_sum_surprisal]
-  exact sum_uniformOfFintype_map_mul β (surprisal (bitLaw β))
 
 private theorem entropy_le_one : entropy (bitLaw β) ≤ 1 := by
   simpa using entropy_le_log_card (bitLaw β)
@@ -125,7 +123,7 @@ private theorem half_le_entropy (hb : CAT0.IsBalanced β) : 1 / 2 ≤ entropy (b
   rw [logb_pow, log_half] at hlog
   have hthird (v : Bool) : 1 / 3 ≤ surprisal (bitLaw β) v := by
     linarith [lower v (mass_le_three_quarters hb v)]
-  have hsum := mass_add (β := β)
+  have hsum := toReal_true_add_toReal_false (bitLaw β)
   have ht := quarter_le_mass hb true
   have hf := quarter_le_mass hb false
   rw [entropy_eq_sum_surprisal, Fintype.sum_bool]
@@ -142,7 +140,7 @@ theorem readCount_le (hb : CAT0.IsBalanced β) (r : ℕ) : readCount β r ≤ r 
   exact_mod_cast (Nat.floor_le (by positivity)).trans hdiv
 
 private theorem abs_readCount_mul_entropy_sub_le (hb : CAT0.IsBalanced β) (r : ℕ) :
-    |(readCount β r : ℝ) * entropy (bitLaw β) - r / 2| ≤ 2 := by
+    |(readCount β r : ℝ) * entropy (bitLaw β) - r / 2| ≤ 1 := by
   have h := half_le_entropy hb
   have h1 := entropy_le_one (β := β)
   have he : 0 < 2 * entropy (bitLaw β) := by linarith
@@ -173,11 +171,11 @@ private theorem card_cell_read (hb : CAT0.IsBalanced β) (c : ℕ) {r : ℕ} (y 
     Real.rpow_sum_of_pos (by norm_num), ← Fin.prod_const r (n : ℝ), ← prod_mul_distrib]
   refine prod_congr rfl fun k _ => ?_
   by_cases hk : (k : ℕ) < c
-  · simp only [hS, hk, ↓reduceIte]
+  · simp only [hS, letterInfo, hk, ↓reduceIte]
     rw [surprisal, neg_neg, Real.rpow_logb (by norm_num) (by norm_num)
       (by linarith [quarter_le_mass hb (β (y k))]), bitLaw_mass]
     field_simp
-  · simp [hS, hk]
+  · simp [hS, letterInfo, hk]
 
 /-- A batch whose information is within `t` of `r / 2` has a typical report. -/
 private theorem isTypical_read_of_info (hb : CAT0.IsBalanced β) (c : ℕ) {t : ℝ} {r : ℕ}
@@ -192,78 +190,48 @@ private theorem isTypical_read_of_info (hb : CAT0.IsBalanced β) (c : ℕ) {t : 
       (Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)) hn
 
 open Classical in
-/-- **Atypical reports are rare**: with `⌊r / (2H)⌋` read letters and `2 ≤ t`, at most a fraction
-`2 exp (-(t - 2)² / (2 (4 r + 2 (t - 2)/3)))` of the batches have atypical reports. -/
-theorem card_not_isTypical_le (hb : CAT0.IsBalanced β) (r : ℕ) {t : ℝ} (ht : 2 ≤ t) :
+/-- **Atypical reports are rare**: with `⌊r / (2H)⌋` read letters and `1 ≤ t`, at most a fraction
+`2 exp (-(t - 1)² / (2 r))` of the batches have atypical reports. -/
+theorem card_not_isTypical_le (hb : CAT0.IsBalanced β) (r : ℕ) {t : ℝ} (ht : 1 ≤ t) :
     (#{y : Fin r → Fin n | ¬IsTypical β (readCount β r) t
         (read β (readCount β r) y)} : ℝ) ≤
-      2 * exp (-(t - 2) ^ 2 / (2 * (4 * r + 2 * (t - 2) / 3))) * (n : ℝ) ^ r := by
+      2 * exp (-(t - 1) ^ 2 / (2 * r)) * (n : ℝ) ^ r := by
   classical
-  set c := readCount β r
-  set H := entropy (bitLaw β) with hHdef
-  have hH := half_le_entropy hb
-  have hH2 := entropy_le_one (β := β)
-  have hcr : c ≤ r := readCount_le hb r
-  have hcm := abs_readCount_mul_entropy_sub_le hb r
-  -- centered letters
-  set f : Fin r → Fin n → ℝ := fun k x =>
-    if (k : ℕ) < c then surprisal (bitLaw β) (β x) - H else 0 with hf
-  have hsum (y : Fin r → Fin n) : ∑ k, f k (y k) = info β c y - c * H := by
-    have centered (k : Fin r) : f k (y k) =
-        (if (k : ℕ) < c then surprisal (bitLaw β) (β (y k)) else 0) -
-          (if (k : ℕ) < c then H else 0) := by
-      simp only [hf]
-      split_ifs <;> ring
-    rw [sum_congr rfl fun k _ => centered k, sum_sub_distrib, info]
-    congr 1
-    rw [← Finset.sum_filter, sum_const, nsmul_eq_mul, Fin.card_filter_val_lt, min_eq_right hcr]
-  have hmean (k : Fin r) : 𝔼 x, f k x = 0 := by
-    simp only [hf]
+  let c := readCount β r
+  let p := uniformOfFintype (Fin n)
+  let score := letterInfo β c (r := r)
+  have hmean : (∑ k, ∑ x, (p x).toReal * score k x) = c * entropy (bitLaw β) := by
+    have h := entropy_map_eq_sum p β
+    change entropy (bitLaw β) = ∑ x, (p x).toReal * surprisal (bitLaw β) (β x) at h
+    simp_rw [score, letterInfo, mul_ite, mul_zero, sum_ite_irrel, sum_const_zero, ← h]
+    rw [← sum_filter, sum_const, nsmul_eq_mul, Fin.card_filter_val_lt,
+      min_eq_right (readCount_le hb r)]
+  have hscore (k : Fin r) (x : Fin n) : score k x ∈ Set.Icc 0 2 := by
+    dsimp only [score, letterInfo]
     split_ifs
-    · rw [Finset.expect_sub_distrib, Finset.expect_const univ_nonempty, hHdef,
-        ← entropy_eq_expect, sub_self]
-    · simp
-  have habs (k : Fin r) (x : Fin n) : |f k x| ≤ 2 := by
-    simp only [hf]
-    split_ifs
-    · rw [abs_le]
-      constructor <;> linarith [surprisal_nonneg (bitLaw β) (β x), surprisal_le_two hb (β x)]
-    · simp
-  have hvar (k : Fin r) (g : Fin r → Fin n → ℝ) (hg : ∀ x, |g k x| ≤ 2) :
-      𝔼 x, g k x ^ 2 ≤ 4 := by
-    refine (Finset.expect_le_expect fun x _ => ?_).trans
-      (le_of_eq (Finset.expect_const univ_nonempty _))
-    have := hg x
-    rw [show (4 : ℝ) = 2 ^ 2 by norm_num, ← sq_abs]
-    exact pow_le_pow_left₀ (abs_nonneg _) this 2
-  have hε : 0 ≤ t - 2 := by linarith
-  have hup := ProbabilityTheory.card_filter_sum_ge_le_bernstein f (b := 2) (ε := t - 2)
-    (s2 := fun _ => 4) (by norm_num) (fun _ => by norm_num) hε (fun k => (hmean k).le)
-    (fun k x => (abs_le.1 (habs k x)).2) (fun k => hvar k f (habs k))
-  have hlo := ProbabilityTheory.card_filter_sum_ge_le_bernstein (fun k x => -f k x) (b := 2)
-    (ε := t - 2) (s2 := fun _ => 4) (by norm_num) (fun _ => by norm_num) hε
-    (fun k => by rw [Finset.expect_neg_distrib, hmean k, neg_zero])
-    (fun k x => by linarith [(abs_le.1 (habs k x)).1])
-    (fun k => hvar k (fun k x => -f k x) fun x => by rw [abs_neg]; exact habs k x)
-  simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, Fintype.card_fun] at hup hlo
-  push_cast at hup hlo
-  -- atypical batches have a large deviation
-  have hsub : (univ.filter fun y : Fin r → Fin n => ¬IsTypical β c t (read β c y)) ⊆
-      (univ.filter fun y : Fin r → Fin n => t - 2 ≤ ∑ k, f k (y k)) ∪
-        (univ.filter fun y : Fin r → Fin n => t - 2 ≤ ∑ k, -f k (y k)) := by
-    intro y hy
-    simp only [mem_filter, mem_univ, true_and, mem_union] at hy ⊢
-    by_contra hcon
-    push Not at hcon
-    refine hy (isTypical_read_of_info hb c y ?_)
-    rw [sum_neg_distrib, hsum] at hcon
-    rw [abs_le] at hcm ⊢
-    constructor <;> linarith [hcon.1, hcon.2]
-  have := (Nat.cast_le (α := ℝ)).2 ((card_le_card hsub).trans (card_union_le _ _))
-  push_cast at this
-  have e : -(t - 2) ^ 2 / (2 * ((r : ℝ) * 4 + 2 * (t - 2) / 3)) =
-      -(t - 2) ^ 2 / (2 * (4 * r + 2 * (t - 2) / 3)) := by ring_nf
-  rw [e] at hup hlo
-  linarith
+    · exact ⟨surprisal_nonneg _ _, surprisal_le_two hb _⟩
+    · exact ⟨le_rfl, by norm_num⟩
+  have htail := pi_sum_abs_sub_mean_ge (fun _ : Fin r => p) score (bound := 2) (ε := t - 1)
+    (by norm_num) (fun k x _ => hscore k x) (by linarith)
+  rw [hmean, pi_uniformOfFintype, toOuterMeasure_uniformOfFintype_toReal] at htail
+  simp only [Set.mem_ofPred_eq, Fintype.card_fun, Fintype.card_fin, Nat.cast_pow] at htail
+  have hn : (0 : ℝ) < n := by exact_mod_cast Nat.pos_of_ne_zero (NeZero.ne n)
+  rw [div_le_iff₀ (pow_pos hn r)] at htail
+  have hexponent : -2 * (t - 1) ^ 2 / ((r : ℝ) * 2 ^ 2) = -(t - 1) ^ 2 / (2 * r) := by
+    rw [show (-2 : ℝ) * (t - 1) ^ 2 = 2 * (-(t - 1) ^ 2) by ring,
+      show (r : ℝ) * 2 ^ 2 = 2 * (2 * r) by ring,
+      mul_div_mul_left _ _ (by norm_num : (2 : ℝ) ≠ 0)]
+  rw [hexponent] at htail
+  refine (Nat.cast_le.mpr (card_le_card ?_)).trans htail
+  intro y hy
+  simp only [mem_filter, mem_univ, true_and] at hy ⊢
+  by_contra! h
+  change |info β c y - c * entropy (bitLaw β)| < t - 1 at h
+  refine hy (isTypical_read_of_info hb c y ?_)
+  have hround : |(c : ℝ) * entropy (bitLaw β) - r / 2| ≤ 1 :=
+    abs_readCount_mul_entropy_sub_le hb r
+  rw [abs_le] at hround ⊢
+  rw [abs_lt] at h
+  constructor <;> linarith [h.1, h.2, hround.1, hround.2]
 
 end Cslib.Probability.LampChart.Report
