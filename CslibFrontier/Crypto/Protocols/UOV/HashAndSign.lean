@@ -1671,37 +1671,19 @@ private theorem detWorld_advantage_detPSReal_le [DecidableEq M] [DecidableEq Tar
       fun q st => (detLazyInvStep sys sk q st).map fun (a, s, _) => (a, s)
     have hdrop := ProbOracleComp.runWith_withBadFlag_map_fst (detLazyInvStep sys sk) lazyH
       (fun _ _ => rfl) (forger pk) ([], [], []) false
-    have hreassoc :
-        ProbOracleComp.runWith (memoize fun y => ProbComp.eval (sys.invert sk y))
-          ((OracleComp.interpret
-            (OracleComp.sumHandler
-              (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))
-              (detEagerHandler (M := M) (Target := Target) (Preimage := Preimage)))
-            (forger pk)).run ([], [])) [] =
-        (ProbOracleComp.runWith lazyH (forger pk) ([], [], [])).map
-          fun (out, (cache, signed, invCache)) => ((out, (cache, signed)), invCache) := by
-      rw [ProbOracleComp.runWith_run_interpret]
-      have hstep_map := ProbOracleComp.runWith_map_state lazyH
-        (fun q (state :
-            (List (M × (Target × Option Preimage)) × List M) × List (Target × Option Preimage)) =>
-          PMF.map (fun ((a, b), c) => (a, b, c))
-            (ProbOracleComp.runWith (memoize fun y => ProbComp.eval (sys.invert sk y))
-              ((detEagerHandler (M := M) (Target := Target) (Preimage := Preimage) q).run state.1)
-              state.2))
-        (fun (cache, signed, invCache) => ((cache, signed), invCache))
-        (fun q ⟨cache, signed, invCache⟩ => by
-          rcases q with m | m <;>
-            dsimp only [detEagerHandler, lazyH, detLazyInvStep, StateT.run] <;>
-            cases cache.lookup m with
-            | some _ => simp only [runWith_norm, pmf_norm]
-            | none =>
-              simp only [runWith_norm, pmf_norm, ProbComp.eval_uniform, memoize]
-              refine PMF.bind_congr_on_support _ _ _ fun y _ => ?_
-              cases invCache.lookup y <;> simp only [pmf_norm]
-              exact PMF.bind_pure_comp _ _)
-        (forger pk) ([], [], [])
-      simpa only [PMF.map_comp, Function.comp_def] using
-        (congrArg (PMF.map fun (a, (b, c)) => ((a, b), c)) hstep_map).symm
+    have hreassoc := ProbOracleComp.runWith_run_interpret_map detEagerHandler
+      (memoize fun y => ProbComp.eval (sys.invert sk y)) lazyH
+      (fun (cache, signed, _) => (cache, signed)) (fun st => st.2.2)
+      (prog := forger pk) (s₁ := ([], [], [])) (by
+        rintro (m | m) ⟨cache, signed, invCache⟩ <;>
+          dsimp only [detEagerHandler, lazyH, detLazyInvStep, StateT.run] <;>
+          cases cache.lookup m with
+          | some _ => simp only [runWith_norm, pmf_norm]
+          | none =>
+            simp only [runWith_norm, pmf_norm, ProbComp.eval_uniform, memoize]
+            refine PMF.bind_congr_on_support _ _ _ fun y _ => ?_
+            cases invCache.lookup y <;> simp only [pmf_norm]
+            exact PMF.bind_pure_comp _ _)
     unfold detEagerProg
     rw [ProbOracleComp.runWith_bind, hreassoc, PMF.map_bind, PMF.bind_map, ← hdrop, PMF.bind_map]
     refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨mStar, sigStar⟩, ⟨⟨cache, signed, _⟩, _⟩⟩ _ => ?_
