@@ -10527,6 +10527,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile
 public import CslibFrontier.Logics.FirstOrder.Ordered.Packing
 public import CslibFrontier.Probability.DDGTree
 public import CslibFrontier.Foundations.Computability.RecursiveInSmn
+public import CslibFrontier.Computability.PCP.ReedSolomonQueryPlan
 public import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtomRows.FirstOverflow
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.FairCoin.PairedPorts.LogSpace
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Walk.Subpath
