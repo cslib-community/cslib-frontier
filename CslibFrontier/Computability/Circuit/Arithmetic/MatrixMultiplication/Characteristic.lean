@@ -9,10 +9,13 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.StrassenRank
 public import Mathlib.FieldTheory.IsAlgClosed.Basic
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Flattening
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.RestrictScalars
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Specialization
+import Mathlib.Analysis.SpecificLimits.Basic
 
 /-!
-# The exponent under field specialization
+# The matrix multiplication exponent under change of field
 
 For every field `F` of characteristic `p` and every algebraically closed field `KK` of
 characteristic `p`, `omega KK ≤ omega F` (`omega_le_of_isAlgClosed`). A rank decomposition of
@@ -25,11 +28,17 @@ field. This gives [OpenAI][OpenAI2026MatrixExponentNineFourths], §2.3, Lemma 2.
 division-free formal circuit exponent and any real threshold. The finite-field lower bound at
 `9 / 4` in Proposition 2.3 is a separate result.
 
+For any field extension `L/K` the two exponents agree. A rank saving descends to a finite
+extension, and taking tensor powers there absorbs the fixed cost of restriction of scalars.
+This is the field-extension argument from the formal release accompanying
+[OpenAI][OpenAI2026MatrixExponentNineFourths], adapted to division-free formal circuits.
+
 ## Main results
 
 * `Cslib.Circuits.Arithmetic.MatrixMultiplication.omega_le_of_isAlgClosed`
 * `Cslib.Circuits.Arithmetic.MatrixMultiplication.exists_finite_field_of_omega_lt`
 * `Cslib.Circuits.Arithmetic.MatrixMultiplication.le_omega_of_forall_finite_field`
+* `Cslib.Circuits.Arithmetic.MatrixMultiplication.omega_eq_of_algebra`
 -/
 
 public section
@@ -67,5 +76,35 @@ theorem le_omega_of_forall_finite_field {τ : ℝ}
   by_contra! hR
   obtain ⟨k, _, _, hk⟩ := exists_finite_field_of_omega_lt hR
   exact hk.not_ge (h k)
+
+/-- The square matrix multiplication exponent is invariant under any field extension.
+The circuit outputs are formal polynomial identities, including over finite fields. -/
+theorem omega_eq_of_algebra (K L : Type*) [Field K] [Field L] [Algebra K L] :
+    omega L = omega K := by
+  apply le_antisymm
+  · rw [omega_eq_rankExponent, omega_eq_rankExponent]
+    refine rankExponent_le_of_rank fun n r hr => ?_
+    simpa only [map_mm] using hr.map (algebraMap K L)
+  · by_contra! h
+    obtain ⟨n, r, hn, hr, hs⟩ := (omega_lt_iff_exists_rank L).mp h
+    obtain ⟨E, _, _, _, hE⟩ := Rank.exists_finite_extension K (mm n n n : Tensor K _ _ _)
+      (r := r) (L := L) (by rwa [map_mm])
+    rw [map_mm] at hE
+    have hrpos : (0 : ℝ) < r := by
+      exact_mod_cast (Nat.mul_pos (by lia : 0 < n) (by lia : 0 < n)).trans_le
+        (mul_self_le_of_rank_mm hr)
+    have hratio := tendsto_pow_atTop_atTop_of_one_lt ((one_lt_div hrpos).mpr hs)
+    obtain ⟨m, hm, hbig⟩ := ((Filter.eventually_ge_atTop 1).and
+      (hratio.eventually_gt_atTop ((Module.finrank K E : ℝ) ^ 2))).exists
+    have hpow := Rank.of_isRestriction (isRestriction_mm_pow_tpow n m) (hE.tpow m)
+    have hdesc := Rank.restrictScalars (K := K) (L := E) (T := mm (n ^ m) (n ^ m) (n ^ m))
+      (by simpa only [map_mm] using hpow)
+    apply (lt_irrefl (omega K)) ((omega_lt_iff_exists_rank K).mpr ⟨_, _, ?_, hdesc, ?_⟩)
+    · exact hn.trans (by simpa using pow_le_pow_right₀ (by lia : 1 ≤ n) hm)
+    · rw [div_pow, lt_div_iff₀ (pow_pos hrpos m)] at hbig
+      push_cast
+      rw [← Real.rpow_natCast_mul (Nat.cast_nonneg n), mul_comm (m : ℝ),
+        Real.rpow_mul_natCast (Nat.cast_nonneg n), mul_comm]
+      exact hbig
 
 end Cslib.Circuits.Arithmetic.MatrixMultiplication

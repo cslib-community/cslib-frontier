@@ -7,7 +7,11 @@ Authors: Aviv Bar Natan
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.NineQuarters
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Characteristic
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.StrassenRank
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.RestrictScalars
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Specialization
+import Mathlib.FieldTheory.Finite.GaloisField
 import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
+import Mathlib.FieldTheory.RatFunc.Basic
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 
@@ -149,6 +153,17 @@ example {τ : ℝ} (hτ : omega (ZMod 2) < τ) : ∃ c : ℝ, 0 < c ∧ ∀ D : 
 /-- A lower bound on `omega` over the algebraic closure of `𝔽₂` holds over `𝔽₂`. -/
 example : omega (AlgebraicClosure (ZMod 2)) ≤ omega (ZMod 2) :=
   omega_le_of_isAlgClosed 2
+
+/-- Over the rational function field, even transcendental coefficients preserve the exponent. -/
+example : omega (RatFunc (ZMod 2)) = omega (ZMod 2) :=
+  omega_eq_of_algebra _ _
+
+/-- The extension of four elements has degree two in characteristic two. Expanding the two
+inputs of the rectangular product costs a factor of four. -/
+example : Rank 120 (mm 2 3 5 : Tensor (ZMod 2) _ _ _) := by
+  have h := Rank.restrictScalars (K := ZMod 2) (L := GaloisField 2 2)
+    (T := mm 2 3 5) (r := 30) (by rw [map_mm]; exact rank_mm 2 3 5)
+  simpa [GaloisField.finrank 2 (by decide : 2 ≠ 0)] using h
 
 /-- The strict saving below `5/2` supplied by the characteristic-zero upper bound survives
 in some finite field. -/

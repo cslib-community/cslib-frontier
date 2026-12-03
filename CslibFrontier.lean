@@ -2298,6 +2298,7 @@ public import CslibFrontier.Computability.Complexity.Problems.StronglyConnected.
 public import CslibFrontier.Foundations.Computability.RecursiveInStreamPoints
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Stack
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.RankMeasure
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.RestrictScalars
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolynomialPadding
 public import CslibFrontier.Computability.Complexity.Classes.IP.Simulation
 public import CslibFrontier.Languages.Probabilistic.Traverse.CoinTape

@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.RingTheory.Specialization
 import Mathlib.Algebra.Field.Shrink
 import Mathlib.Algebra.Ring.Shrink
 import Mathlib.Data.Fintype.Shrink
+import Mathlib.RingTheory.Jacobson.Ring
 
 /-!
 # Tensor rank under specialization
@@ -33,11 +34,15 @@ specializes the decomposition to some finite field (`Cslib.Tensor.Rank.exists_fi
 
 * `Cslib.Tensor.map_unit`, `Cslib.Tensor.map_mm`: ring homomorphisms fix `⟨n⟩` and `⟨p, q, r⟩`.
 * `Cslib.Tensor.Rank.map`: rank is kept by ring homomorphisms.
+* `Cslib.Tensor.Rank.exists_finite_extension`: a witness over an extension specializes to one
+  over some finite extension of the base field.
 * `Cslib.Tensor.Rank.transfer`: rank transfer to an algebraically closed field of the same
   characteristic.
 -/
 
 public section
+
+universe v
 
 namespace Cslib.Tensor
 
@@ -71,13 +76,13 @@ private theorem rank_map_intCast {R S : Type*} [CommRing R] [CommRing S] (f : R 
 
 variable [Finite X] [Finite Y] [Finite Z]
 
-/-- A finite-format decomposition is defined over any subring containing its coefficients. -/
-private theorem exists_rank_subring {R : Type*} [CommRing R] (T : Tensor ℤ X Y Z) {r : ℕ}
-    (h : Rank r (T.map (Int.castRingHom R))) :
-    ∃ s : Finset R, ∀ A : Subring R, (s : Set R) ⊆ A → Rank r (T.map (Int.castRingHom A)) := by
+/-- A decomposition is defined over any subalgebra containing its finitely many coefficients. -/
+private theorem exists_rank_subalgebra {R S : Type*} [CommRing R] [CommRing S] [Algebra R S]
+    (T : Tensor R X Y Z) {r : ℕ} (h : Rank r (T.map (algebraMap R S))) :
+    ∃ s : Finset S, ∀ A : Subalgebra R S, (s : Set S) ⊆ A → Rank r (T.map (algebraMap R A)) := by
   classical
   obtain ⟨a, b, c, habc⟩ := h
-  let f (u : Fin r × (X ⊕ Y ⊕ Z)) : R :=
+  let f (u : Fin r × (X ⊕ Y ⊕ Z)) : S :=
     Sum.elim (a u.1) (Sum.elim (b u.1) (fun z => c z u.1)) u.2
   refine ⟨(Set.finite_range f).toFinset, fun A hA => ?_⟩
   let coeff (u : Fin r × (X ⊕ Y ⊕ Z)) : A :=
@@ -95,9 +100,9 @@ theorem Rank.transfer {F KK : Type} [Field F] [Field KK] [IsAlgClosed KK] (p : �
     [CharP KK p] (T : Tensor ℤ X Y Z) {r : ℕ} (h : Rank r (T.map (Int.castRingHom F))) :
     Rank r (T.map (Int.castRingHom KK)) := by
   obtain ⟨R, _, _, ⟨φF⟩, ⟨φK⟩⟩ := exists_common_ring F KK p
-  obtain ⟨s, hs⟩ := exists_rank_subring T (rank_map_intCast φF h)
+  obtain ⟨s, hs⟩ := exists_rank_subalgebra T (rank_map_intCast φF h)
   obtain ⟨A, hA, ⟨ψ⟩⟩ := exists_specialisation φK s
-  exact rank_map_intCast ψ (hs A hA)
+  exact rank_map_intCast ψ (hs (subalgebraOfSubring A) hA)
 
 /-- A rank decomposition of a finite integer tensor over a nontrivial commutative ring
 specializes to one of the same length over some finite field. The field may depend on the
@@ -106,9 +111,9 @@ decomposition. This is the coefficient-ring argument in
 theorem Rank.exists_finite_field {R : Type*} [CommRing R] [Nontrivial R] (T : Tensor ℤ X Y Z)
     {r : ℕ} (h : Rank r (T.map (Int.castRingHom R))) :
     ∃ (k : Type) (_ : Field k) (_ : Finite k), Rank r (T.map (Int.castRingHom k)) := by
-  obtain ⟨s, hs⟩ := exists_rank_subring T h
+  obtain ⟨s, hs⟩ := exists_rank_subalgebra T h
   let A := Algebra.adjoin ℤ (s : Set R)
-  have hA := hs A.toSubring (fun _ ha => Algebra.subset_adjoin ha)
+  have hA := hs A (fun _ ha => Algebra.subset_adjoin ha)
   have : Algebra.FiniteType ℤ A := .adjoin_of_finite s.finite_toSet
   obtain ⟨I, hI⟩ := Ideal.exists_maximal A
   let _ : Field (A ⧸ I) := Ideal.Quotient.field I
@@ -116,5 +121,20 @@ theorem Rank.exists_finite_field {R : Type*} [CommRing R] [Nontrivial R] (T : Te
   let q : A →+* Shrink.{0} (A ⧸ I) :=
     (Shrink.ringEquiv _).symm.toRingHom.comp (Ideal.Quotient.mk I)
   exact ⟨Shrink.{0} (A ⧸ I), inferInstance, inferInstance, rank_map_intCast q hA⟩
+
+/-- A finite-format tensor attaining a rank bound over an extension attains it over a finite
+extension of its base field. The finite extension is a residue field of the coefficient algebra. -/
+theorem Rank.exists_finite_extension (K : Type*) [Field K] {L : Type v} [Field L] [Algebra K L]
+    (T : Tensor K X Y Z) {r : ℕ} (h : Rank r (T.map (algebraMap K L))) :
+    ∃ (E : Type v) (_ : Field E) (_ : Algebra K E) (_ : Module.Finite K E),
+      Rank r (T.map (algebraMap K E)) := by
+  obtain ⟨s, hs⟩ := exists_rank_subalgebra T h
+  let A := Algebra.adjoin K (s : Set L)
+  have hA := hs A (fun _ ha => Algebra.subset_adjoin ha)
+  have : Algebra.FiniteType K A := .adjoin_of_finite s.finite_toSet
+  obtain ⟨I, hI⟩ := Ideal.exists_maximal A
+  let _ : Field (A ⧸ I) := Ideal.Quotient.field I
+  refine ⟨A ⧸ I, inferInstance, inferInstance, finite_of_finite_type_of_isJacobsonRing K _, ?_⟩
+  exact hA.map (Ideal.Quotient.mk I)
 
 end Cslib.Tensor
