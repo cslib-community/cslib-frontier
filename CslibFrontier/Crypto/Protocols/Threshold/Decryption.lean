@@ -1763,7 +1763,7 @@ private theorem isPPTOn_consistencyRun [FinEnum Party] {F : WordSchemeFamily Par
     (fun _ _ => True) (fun _ => trivial) hres (fun caller req _ _ res hmem => ?_)
   exact ⟨trivial, wordShareOracle_output_bound hlen caller req res hmem, Nat.le_add_right _ _⟩
 
-private theorem isPPTOn_consistencySample [FinEnum Party] {F : WordSchemeFamily Party}
+private theorem isPPTOn_consistencySample {F : WordSchemeFamily Party}
     (hdec : IsPPTOn encShareDecryptInput encBits
       (fun ⟨n, pk, sk, c, d⟩ => (F n).shareDecrypt pk sk c d)) :
     IsPPTOn (encProd (encRobustnessCaller (Party := Party))
