@@ -555,8 +555,10 @@ theorem signBound_mono (S : WordSignatureScheme) (κ : ℕ) {l₁ l₂ : ℕ} (h
   Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)
 
 /-- Internal word clamping at length `B` (returns `[]` when exceeded). -/
-@[expose] def clampWord (B : ℕ) (w : List Bool) : List Bool :=
+@[expose] def JucPlainInternal.clampWord (B : ℕ) (w : List Bool) : List Bool :=
   if w.length ≤ B then w else []
+
+open JucPlainInternal (clampWord)
 
 /-- Internal extractor for pending signature requests from `JucRoutedR`. -/
 @[expose] def extractSign : JucRoutedR → Option (List Bool)

@@ -34,6 +34,7 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open Turing.MultiTapeTM Cslib.Probability
+open JucPlainInternal (clampWord)
 
 section PlainDummySim
 
