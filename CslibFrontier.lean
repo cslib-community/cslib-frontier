@@ -2144,6 +2144,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.PlaneRotation
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Normalization.Rotation
 public import CslibFrontier.Computability.QueryComplexity.SensitivityBounds
 public import CslibFrontier.GameTheory.Cooperative.FacilityLocationCostSharing
+public import CslibFrontier.Probability.PMF.Simplex
 public import CslibFrontier.Crypto.Computational.MLDSA.CompressedKeyOnly
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.AncestryPolyTime
 public import CslibFrontier.Computability.Complexity.CookLevin.Encoding
