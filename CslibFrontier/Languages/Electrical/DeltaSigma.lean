@@ -18,6 +18,7 @@ import Mathlib.Data.Nat.Factorization.Basic
 import Mathlib.Data.Nat.ModEq
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.IntervalCases
+import Mathlib.Tactic.LinearCombination
 
 /-!
 # Delta-sigma modulators for fractional-N synthesis
@@ -527,6 +528,10 @@ private theorem accum_binom {M σ L : ℕ} (hσ : σ < M) (f : ℕ → ℕ) {x :
 private def consF (σ : ℕ) (f : ℕ → ℕ) : ℕ → ℕ
   | 0 => σ
   | j + 1 => f j
+
+@[simp] private theorem consF_zero (σ : ℕ) (f : ℕ → ℕ) : consF σ f 0 = σ := rfl
+
+@[simp] private theorem consF_succ (σ : ℕ) (f : ℕ → ℕ) (j : ℕ) : consF σ f (j + 1) = f j := rfl
 
 /-- The input of the next stage: if a stage with seed `σ` is fed `x m ≡ Σ_{j<L} f j C(m + j, j)`,
 its residue after cycle `m` is `Σ_{j<L+1} (consF σ f) j C(m + j, j)` modulo `M`. -/
@@ -1090,28 +1095,6 @@ theorem map_acc_runState_eq_iff_of_odd {n : ℕ} (F : ℕ) {u₁ u₂ u₃ : Sta
 
 /-! ### Odd seeds at other orders -/
 
-/-- Prepending a seed to a list of coefficients. -/
-private def consF (σ : ℕ) (f : ℕ → ℕ) : ℕ → ℕ
-  | 0 => σ
-  | j + 1 => f j
-
-@[simp] private theorem consF_zero (σ : ℕ) (f : ℕ → ℕ) : consF σ f 0 = σ := rfl
-
-@[simp] private theorem consF_succ (σ : ℕ) (f : ℕ → ℕ) (j : ℕ) : consF σ f (j + 1) = f j := rfl
-
-/-- The input of the next stage: if a stage with seed `σ` is fed `x m ≡ Σ_{j<L} f j C(m + j, j)`,
-its residue after cycle `m` is `Σ_{j<L+1} (consF σ f) j C(m + j, j)` modulo `M`. -/
-private theorem accum_succ_binom {M σ L : ℕ} (hσ : σ < M) (f : ℕ → ℕ) {x : ℕ → ℕ}
-    (hx : ∀ m, x m % M = (∑ j ∈ Finset.range L, f j * (m + j).choose j) % M) (m : ℕ) :
-    accum M σ x (m + 1) % M =
-      (∑ j ∈ Finset.range (L + 1), consF σ f j * (m + j).choose j) % M := by
-  rw [accum_binom hσ f hx, Nat.mod_mod, Finset.sum_range_succ']
-  simp only [consF_zero, consF_succ, Nat.add_zero, Nat.choose_zero_right, mul_one]
-  rw [add_comm]
-  congr 2
-  refine Finset.sum_congr rfl fun j _ => ?_
-  rw [show m + 1 + j = m + (j + 1) by omega]
-
 /-- The accumulators of the first stages of a run are those of the run of the first stages. -/
 private theorem take_map_acc_runState {M : ℕ} : ∀ (x : ℕ → ℕ) (s s' : List Stage) (t : ℕ),
     ((runState (step M) x (s ++ s') t).map Stage.acc).take s.length =
@@ -1184,20 +1167,8 @@ private theorem two_pow_dvd_of_odd_two {n F σ₁ t : ℕ} (hn : 1 ≤ n) (hodd 
 private theorem acc_two {M F : ℕ} {u₁ u₂ : Stage} (h₁ : u₁.acc < M) (h₂ : u₂.acc < M) (t : ℕ) :
     (runState (step M) (fun _ => F) [u₁, u₂] t).map Stage.acc =
       [(u₁.acc + F * t) % M, (u₂.acc + (u₁.acc * t + F * (t + 1).choose 2)) % M] := by
-  have x1 : ∀ m, (fun _ => F) m % M =
-      (∑ j ∈ Finset.range 1, (fun _ => F) j * (m + j).choose j) % M := by simp
-  have x2 := accum_succ_binom h₁ _ x1
-  rw [runState_cons, runState_cons, runState_nil]
-  simp only [List.map_cons, List.map_nil]
-  rw [accum_binom h₁ _ x1, accum_binom h₂ _ x2]
-  congr 3
-  · simp
-  · simp [Finset.sum_range_succ]
-
-private theorem eq_of_mod_eq {M σ X : ℕ} (hσ : σ < M) (h : (σ + X) % M = σ) : M ∣ X := by
-  have : σ + X ≡ σ + 0 [MOD M] := by
-    unfold Nat.ModEq; rw [add_zero, Nat.mod_eq_of_lt hσ]; exact h
-  exact Nat.modEq_zero_iff_dvd.1 (Nat.ModEq.add_left_cancel' σ this)
+  rw [map_acc_runState _ 1 (fun _ => F) _ (by simp [h₁, h₂]) (fun m => by simp)]
+  simp [accForm, Finset.sum_range_succ]
 
 /-- **Order 2: an odd seed does not force the maximal period.** For the second-order MASH with
 modulus `2^n`, an odd first seed only guarantees a period of at least `2^(n-1)`: every return of
@@ -1211,7 +1182,7 @@ theorem two_pow_dvd_of_map_acc_runState_order_two {n : ℕ} (hn : 1 ≤ n) (F : 
     2 ^ (n - 1) ∣ t := by
   rw [acc_two h₁ h₂] at h
   simp only [List.cons.injEq, and_true] at h
-  exact two_pow_dvd_of_odd_two hn hodd (eq_of_mod_eq h₁ h.1) (eq_of_mod_eq h₂ h.2)
+  exact two_pow_dvd_of_odd_two hn hodd (dvd_of_add_mod_eq h₁ h.1) (dvd_of_add_mod_eq h₂ h.2)
 
 /-- The minimum of the order-2 row is attained: with input `2` and seeds `(1, 0)`, the
 accumulators of the second-order MASH with modulus `2^n` (`n ≥ 2`) return exactly at the
@@ -1248,8 +1219,8 @@ theorem map_acc_runState_eq_iff_order_two_odd {n F : ℕ} (hn : 1 ≤ n) (hF : O
   · intro h
     rw [acc_two h₁ h₂] at h
     simp only [List.cons.injEq, and_true] at h
-    have d1 := eq_of_mod_eq h₁ h.1
-    have d2 := eq_of_mod_eq h₂ h.2
+    have d1 := dvd_of_add_mod_eq h₁ h.1
+    have d2 := dvd_of_add_mod_eq h₂ h.2
     have hFc : Nat.Coprime (2 ^ n) F :=
       Nat.Coprime.pow_left n ((Nat.Prime.coprime_iff_not_dvd Nat.prime_two).2
         (by rw [← even_iff_two_dvd]; exact Nat.not_even_iff_odd.2 hF))
@@ -1392,7 +1363,7 @@ theorem map_acc_runState_eq_iff_of_odd_five {n : ℕ} (F : ℕ) {u₁ u₂ u₃ 
     have x5 := accum_succ_binom h₄ _ x4
     have e := accum_binom h₅ _ x5 t
     rw [h.2.2.2.2] at e
-    have d := eq_of_mod_eq h₅ e.symm
+    have d := dvd_of_add_mod_eq h₅ e.symm
     simp only [Finset.sum_range_succ, Finset.sum_range_zero, consF_zero, consF_succ, zero_add,
       Nat.add_zero, Nat.choose_one_right] at d
     refine two_pow_dvd_of_odd_five (F := F) (σ₂ := u₂.acc) (σ₃ := u₃.acc) (σ₄ := u₄.acc) hn
