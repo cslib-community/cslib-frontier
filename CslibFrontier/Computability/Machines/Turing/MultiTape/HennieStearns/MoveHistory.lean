@@ -19,8 +19,9 @@ namespace Turing.MultiTapeTM.HennieStearns
 variable {k : ℕ} {Symbol State : Type}
 
 /-- The chronological nonstationary moves of work head `i` in the first `n` source steps.
-The transition into a halting state contributes its movement; subsequent steps leave the history fixed. -/
-noncomputable def moveHistory (tm : MultiTapeTM k Symbol State) (x : List Symbol) : ℕ → Fin k → List Side
+The halting transition contributes its movement. Later steps leave the history fixed. -/
+noncomputable def moveHistory (tm : MultiTapeTM k Symbol State) (x : List Symbol) :
+    ℕ → Fin k → List Side
   | 0, _ => []
   | n + 1, i =>
     let c := tm.runFrom (tm.initCfg x) n
