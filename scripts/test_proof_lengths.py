@@ -484,6 +484,117 @@ class ProofLengthsTests(unittest.TestCase):
                 else:
                     os.environ["GITHUB_STEP_SUMMARY"] = old_summary
 
+    def test_escape_github(self) -> None:
+        raw = "a%b\rc\nd:e,f"
+        self.assertEqual(pl.escape_github(raw), "a%25b%0Dc%0Ad:e,f")
+        self.assertEqual(pl.escape_github(raw, True), "a%25b%0Dc%0Ad%3Ae%2Cf")
+        self.assertEqual(pl.escape_github(raw, prop=True), "a%25b%0Dc%0Ad%3Ae%2Cf")
+
+    def test_report_changes_threshold_crossings_preserve_long_proofs(self) -> None:
+        def proof(name: str, lines: int) -> str:
+            return f"theorem {name} : True := by\n" + f"  {name}_step\n" * lines + "\n"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, git = self._init_temp_repo(tmp)
+            cross = repo / "CslibFrontier" / "Cross.lean"
+            moved = repo / "CslibFrontier" / "Moved.lean"
+            dest = repo / "CslibFrontier" / "Dest.lean"
+            cross.write_text(
+                proof("cross_199", 199)
+                + proof("cross_200", 200)
+                + proof("cross_large", 195)
+                + proof("at_200", 195)
+                + proof("touched_over", 205)
+                + proof("grown_over", 205)
+                + proof("shrunk_over", 250)
+                + proof("cross_custom", 79),
+                encoding="utf-8",
+            )
+            moved.write_text(proof("moved_verbatim", 210), encoding="utf-8")
+            git("add", ".")
+            git("commit", "-q", "-m", "base")
+            c1 = git("rev-parse", "HEAD")
+
+            cross.write_text(
+                proof("cross_199", 201)
+                + proof("cross_200", 201)
+                + proof("cross_large", 206)
+                + proof("at_200", 200)
+                + proof("touched_over", 215)
+                + proof("grown_over", 216)
+                + proof("shrunk_over", 220)
+                + proof("cross_custom", 81),
+                encoding="utf-8",
+            )
+            moved.unlink()
+            dest.write_text(proof("moved_verbatim", 210), encoding="utf-8")
+            git("add", "-A")
+            git("commit", "-q", "-m", "crossings")
+            c2 = git("rev-parse", "HEAD")
+
+            solo = repo / "CslibFrontier" / "Solo.lean"
+            solo.write_text(proof("sole_cross", 199), encoding="utf-8")
+            git("add", ".")
+            git("commit", "-q", "-m", "solo-base")
+            c3 = git("rev-parse", "HEAD")
+
+            solo.write_text(proof("sole_cross", 201), encoding="utf-8")
+            git("add", ".")
+            git("commit", "-q", "-m", "solo-cross")
+            c4 = git("rev-parse", "HEAD")
+
+            old_root = pl.ROOT
+            try:
+                pl.ROOT = repo
+                _, _, old_src, new_src = pl.comparison_sources(c1, c2, [])
+                self.assertEqual(
+                    [row["full_name"] for row in pl.long_proofs(old_src, new_src)],
+                    ["grown_over", "cross_large"],
+                )
+
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    pl.main(["--base", c1, "--ref", c2, "--github"])
+                out = buf.getvalue()
+                compression_block, notice_block = out.split("### Long-proof notice (advisory)")
+                self.assertIn("4 added or lengthened proofs over 200 lines", compression_block)
+                for expected in ("grown_over", "cross_large", "cross_199", "cross_200"):
+                    self.assertIn(f"`{expected}`", compression_block)
+                for excluded in ("at_200", "touched_over", "shrunk_over", "moved_verbatim", "cross_custom"):
+                    self.assertNotIn(f"`{excluded}`", compression_block)
+                self.assertIn("2 added or lengthened proofs over 60 lines", notice_block)
+                notice_bullets = [line for line in notice_block.splitlines() if line.startswith("- ")]
+                self.assertEqual(len(notice_bullets), 2)
+                self.assertTrue(any("`grown_over`" in line for line in notice_bullets))
+                self.assertTrue(any("`cross_large`" in line for line in notice_bullets))
+                self.assertFalse(any("`cross_199`" in line or "`cross_200`" in line
+                                     for line in notice_bullets))
+                warnings = [line for line in out.splitlines() if line.startswith("::warning ")]
+                self.assertEqual(len(warnings), 4)
+                self.assertTrue(any("`cross_199` has 201 proof-body lines (> 200)" in w for w in warnings))
+                self.assertTrue(any("`cross_200` has 201 proof-body lines (> 200)" in w for w in warnings))
+
+                buf_custom = io.StringIO()
+                with contextlib.redirect_stdout(buf_custom):
+                    pl.main(["--base", c1, "--ref", c2, "--warn-over", "80", "--github"])
+                custom_comp, custom_notice = buf_custom.getvalue().split("### Long-proof notice (advisory)")
+                self.assertIn("`cross_custom`", custom_comp)
+                self.assertIn("2 added or lengthened proofs over 60 lines", custom_notice)
+
+                buf_solo = io.StringIO()
+                with contextlib.redirect_stdout(buf_solo):
+                    pl.main(["--base", c3, "--ref", c4, "--github"])
+                solo_out = buf_solo.getvalue()
+                self.assertIn("1 added or lengthened proofs over 200 lines", solo_out)
+                self.assertIn("`sole_cross` (CslibFrontier/Solo.lean:1) [file proof lines: 199 -> 201, +2]",
+                              solo_out)
+                self.assertIn("0 added or lengthened proofs over 60 lines", solo_out)
+                solo_warnings = [line for line in solo_out.splitlines() if line.startswith("::warning ")]
+                self.assertEqual(len(solo_warnings), 1)
+                self.assertIn("`sole_cross` has 201 proof-body lines (> 200)", solo_warnings[0])
+            finally:
+                pl.ROOT = old_root
+
 
 if __name__ == "__main__":
     unittest.main()

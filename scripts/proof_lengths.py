@@ -8,11 +8,12 @@ Usage: python3 scripts/proof_lengths.py [--ref REV] [--path PATH ...] [--json OU
 With `--base`, it lists only the proofs with more than `LONG_PROOF` lines that the change since
 the merge base of REF adds, or lengthens by more than `LONG_GROWTH` lines; a proof moved or renamed
 with the same body is not listed. Reviewers name these in the review record (policy/review.md,
-"Review record"). Added or lengthened proofs over `--warn-over` (default `200`, `0` disables) are
-additionally highlighted as compression-pass targets alongside per-file body-line deltas, and
-`--base` ignores untracked working-tree files (`include_untracked=False`). The list is advisory:
-it always exits 0. With `--github` it also writes the job summary and emits up to `--limit`
-(default `10`) `::warning` annotations to stdout.
+"Review record"). Proofs over `--warn-over` (default `200`, `0` disables) that the change adds,
+pushes over `--warn-over`, or lengthens by more than `LONG_GROWTH` lines are additionally
+highlighted as compression-pass targets alongside per-file body-line deltas, and `--base` ignores
+untracked working-tree files (`include_untracked=False`). The list is advisory: it always exits 0.
+With `--github` it also writes the job summary and emits up to `--limit` (default `10`) `::warning`
+annotations to stdout.
 
 With `--path`, the scan is restricted to the named file(s) or directory prefix(es) under
 `CslibFrontier/` (repeatable), skipping unrelated files for fast area triage. With `--file-totals`,
@@ -51,11 +52,6 @@ LONG_PROOF = 60  # policy/review.md, "Review record", item 4
 LONG_GROWTH = 10
 COMPRESSION_PASS_PROOF = 200  # policy/workflow.md, "Authoring and compressing long proofs"
 DEFAULT_WARNING_LIMIT = 10
-
-
-def _escape_github(text: str, *, prop: bool = False) -> str:
-    escaped = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-    return escaped.replace(":", "%3A").replace(",", "%2C") if prop else escaped
 # Lean.Parser.charLitFnAux/quotedCharCoreFn: one character, or a supported escape.
 # Apostrophes inside identifiers are primes, not the start of character literals.
 CHAR_LITERAL = re.compile(r"(?<![\w'!?])'(?:\\(?:[\\\"'rnt]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4})|[^\\'])'")
@@ -370,11 +366,8 @@ def scan_bodies(text: str, path: str) -> list[tuple[dict, str]]:
     return rows
 
 
-def long_proofs(old: dict[str, str], new: dict[str, str]) -> list[dict]:
-    """The long proofs that a change of these sources (text by path) adds or lengthens.
-
-    A proof's old length is that of the declaration with the same path and full name, or, when there
-    is none, of the only declaration with that full name that the change takes from another path."""
+def _proof_deltas(old: dict[str, str], new: dict[str, str]) -> list[tuple[dict, int | None]]:
+    """Changed or added proofs (excluding verbatim moved/renamed bodies) with their old length."""
     def declarations(sources: dict[str, str]) -> dict[tuple[str, str], tuple[dict, str]]:
         return {(path, row["full_name"]): (row, body) for path, text in sources.items()
                 for row, body in scan_bodies(text, path)}
@@ -395,14 +388,39 @@ def long_proofs(old: dict[str, str], new: dict[str, str]) -> list[dict]:
         moved = removed[key[1]]
         return moved[0][0]["body_lines"] if len(moved) == len(added[key[1]]) == 1 else None
 
-    found = []
-    for key, (row, body) in after.items():
-        if row["body_lines"] <= LONG_PROOF or body in bodies:
-            continue
-        length = old_length(key)
-        if length is None or row["body_lines"] > length + LONG_GROWTH:
-            found.append(row)
+    return [(row, old_length(key)) for key, (row, body) in after.items() if body not in bodies]
+
+
+def _select_long_proofs(
+    deltas: list[tuple[dict, int | None]],
+    threshold: int,
+    *,
+    include_crossings: bool = False,
+) -> list[dict]:
+    found = [
+        row for row, length in deltas
+        if row["body_lines"] > threshold
+        and (
+            length is None
+            or row["body_lines"] > length + LONG_GROWTH
+            or (include_crossings and length <= threshold)
+        )
+    ]
     return sorted(found, key=lambda row: (-row["body_lines"], row["file"], row["line"]))
+
+
+def long_proofs(old: dict[str, str], new: dict[str, str]) -> list[dict]:
+    """The long proofs that a change of these sources (text by path) adds or lengthens.
+
+    A proof's old length is that of the declaration with the same path and full name, or, when there
+    is none, of the only declaration with that full name that the change takes from another path."""
+    return _select_long_proofs(_proof_deltas(old, new), LONG_PROOF)
+
+
+def escape_github(text: str, prop: bool = False) -> str:
+    """Escape a GitHub workflow command's message, or a property value when `prop`."""
+    text = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    return text.replace(":", "%3A").replace(",", "%2C") if prop else text
 
 
 def report_changes(
@@ -414,8 +432,9 @@ def report_changes(
     limit: int = DEFAULT_WARNING_LIMIT,
 ) -> None:
     _, _, old, new = comparison_sources(ref, head_ref, [])
-    rows = long_proofs(old, new)
-    severe = [row for row in rows if warn_over > 0 and row["body_lines"] > warn_over]
+    deltas = _proof_deltas(old, new)
+    rows = _select_long_proofs(deltas, LONG_PROOF)
+    severe = _select_long_proofs(deltas, warn_over, include_crossings=True) if warn_over > 0 else []
     blocks: list[str] = []
     if severe:
         delta_by_file = {item["file"]: item for item in file_totals(old, new)[0]}
@@ -450,9 +469,9 @@ def report_changes(
                    "Run a post-green compression pass before review "
                    "(policy/workflow.md#authoring-and-compressing-long-proofs).")
             print(
-                f"::warning file={_escape_github(row['file'], prop=True)},line={row['line']},"
-                f"title={_escape_github(f'Long proof (>{warn_over} lines)', prop=True)}::"
-                f"{_escape_github(msg)}"
+                f"::warning file={escape_github(row['file'], prop=True)},line={row['line']},"
+                f"title={escape_github(f'Long proof (>{warn_over} lines)', prop=True)}::"
+                f"{escape_github(msg)}"
             )
 
 
@@ -720,7 +739,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--base", help="list only long proofs added or lengthened since this revision")
     parser.add_argument("--file-totals", metavar="REF",
                         help="report per-file and per-declaration body-line deltas since this revision")
-    parser.add_argument("--github", action="store_true", help="with --base, write the job summary")
+    parser.add_argument("--github", action="store_true",
+                        help="with --base, write the job summary and ::warning annotations")
     parser.add_argument(
         "--warn-over", type=int, default=None, metavar="N",
         help="with --base, highlight proofs over N lines as compression-pass targets "
