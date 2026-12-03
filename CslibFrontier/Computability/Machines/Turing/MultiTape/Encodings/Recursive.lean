@@ -283,7 +283,7 @@ theorem splitTree_polyTime {encToken : τ ↪ List Bool} {arity : τ → ℕ}
     (harity : ComputableInPolyTime arity encToken encUnary)
     {maximum : ℕ} (hmax : ∀ token, arity token ≤ maximum) :
     ComputableInPolyTime (splitTree arity) (encList encToken)
-      (encOption (encProd (encList encToken) (encList encToken))) := by
+      (encSilentOption (encProd (encList encToken) (encList encToken))) := by
   have hs := scan_polyTime harity hmax
   have hp := encScanState_pending_polyTime hs
   have hc := encScanState_consumed_polyTime hs

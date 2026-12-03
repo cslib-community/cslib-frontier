@@ -72,7 +72,7 @@ private noncomputable def detAdaptHandler (sys : WordTrapdoorPreimageSystem) (n 
       let x ← ProbOracleComp.query
         (spec := ROMSignature.ForgerSpec (List Bool) (List Bool) (Option (BoundedWord bound))
           (BitString (sys.targetLen n))) (Sum.inl m)
-      pure (encOption encBits (x.map Subtype.val))
+      pure (encSilentOption encBits (x.map Subtype.val))
     | Sum.inr w =>
       ProbOracleComp.query
         (spec := ROMSignature.ForgerSpec (List Bool) (List Bool) (Option (BoundedWord bound))
@@ -167,11 +167,11 @@ abbrev DetPSReplayOut.signed (r : DetPSReplayOut) : List (List Bool) := r.2.2
       return (yx.1, ((req.2, yx) :: st.1, st.2))
   else
     if yOpt.isSome then
-      return (encOption encBits (yOpt.getD ([], none)).2, (st.1, req.2 :: st.2))
+      return (encSilentOption encBits (yOpt.getD ([], none)).2, (st.1, req.2 :: st.2))
     else do
       let yxWord ← List.take (psBound caller.1) <$> ProbOracleComp.query ((), [])
       let yx := decodeWordPSReplyList (targetLen caller.1) yxWord
-      return (encOption encBits yx.2, ((req.2, yx) :: st.1, req.2 :: st.2))
+      return (encSilentOption encBits yx.2, ((req.2, yx) :: st.1, req.2 :: st.2))
 
 /-- Word-level deterministic `PS` distinguisher corresponding to
 `UOV.HashAndSign.detPSDistinguisher` for a saved-coin word forger `machine`. -/
@@ -205,7 +205,7 @@ theorem isOraclePPT_detPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
   have htLen := sys.targetLen_poly
   have hbudget : ComputableInPolyTime (savedCoinBudget c d keyC keyD) encUnary encUnary := by
     unfold savedCoinBudget; fun_prop
-  let entryEnc : DetPSCacheEntry ↪ List Bool := encProd encBits (encOption encBits)
+  let entryEnc : DetPSCacheEntry ↪ List Bool := encProd encBits (encSilentOption encBits)
   let stateEnc : List (List Bool × DetPSCacheEntry) × List (List Bool) ↪ List Bool :=
     encProd (encList (encProd encBits entryEnc)) (encList encBits)
   let callerEnc : (ℕ × List Bool) × List Bool ↪ List Bool :=
@@ -307,11 +307,11 @@ abbrev DetPSOneReplayOut.state (r : DetPSOneReplayOut) : DetPSOneState := r.2
             (st.signed, st.hCount + 1)))
   else
     if yOpt.isSome then
-      return (encOption encBits (yOpt.getD ([], (false, (none, none)))).xOpt,
+      return (encSilentOption encBits (yOpt.getD ([], (false, (none, none)))).xOpt,
         (st.cache, (req.2 :: st.signed, st.hCount)))
     else do
       let yx ← sys.wordSampleSimPair caller.n caller.pk
-      return (encOption encBits yx.2,
+      return (encSilentOption encBits yx.2,
         ((req.2, (yx.1, (true, (yx.2, none)))) :: st.cache, (req.2 :: st.signed, st.hCount)))
 
 /-- 1-query word-level `PS` distinguisher corresponding to
@@ -365,7 +365,7 @@ theorem isOraclePPT_detPSOneDistinguisherWord (sys : WordTrapdoorPreimageSystem)
     unfold savedCoinBudget; fun_prop
   obtain ⟨B, _, hBp, hB⟩ := isPPTOn_exists_mono_poly_length sys.isPPTOn_wordSampleSimPair
   let entryEnc : DetPSOneEntry ↪ List Bool :=
-    encProd encBits (encProd encBool (encProd (encOption encBits) (encOption encBool)))
+    encProd encBits (encProd encBool (encProd (encSilentOption encBits) (encSilentOption encBool)))
   let stateEnc : DetPSOneState ↪ List Bool :=
     encProd (encList (encProd encBits entryEnc)) (encProd (encList encBits) encUnary)
   let callerEnc : (((ℕ × List Bool) × List Bool) × ℕ) × List Bool ↪ List Bool :=
@@ -437,10 +437,10 @@ abbrev DetInvState.hCount (s : DetInvState) : ℕ := s.2
         return (yx.1, ((req.2, (yx.1, (true, yx.2))) :: st.cache, st.hCount + 1))
   else
     if yOpt.isSome then
-      return (encOption encBits (yOpt.getD ([], (false, none))).xOpt, st)
+      return (encSilentOption encBits (yOpt.getD ([], (false, none))).xOpt, st)
     else do
       let yx ← sys.wordSampleSimPair caller.n caller.pk
-      return (encOption encBits yx.2, ((req.2, (yx.1, (true, yx.2))) :: st.cache, st.hCount))
+      return (encSilentOption encBits yx.2, ((req.2, (yx.1, (true, yx.2))) :: st.cache, st.hCount))
 
 /-- Word-level deterministic `INV` reduction corresponding to `UOV.HashAndSign.detInverter` for a
 saved-coin word forger `machine` using exact dyadic target-query guessing (`sampleDyadicIndex`).
@@ -463,7 +463,7 @@ saved-coin word forger `machine` using exact dyadic target-query guessing (`samp
 theorem isPPT_detInverterWord (sys : WordTrapdoorPreimageSystem)
     (keyC keyD c d k : ℕ) (Control : Type) [Finite Control]
     (machine : Turing.MultiTapePTM k Bool Control Bool) :
-    IsPPTOn encTrapdoorInput (encOption encBits)
+    IsPPTOn encTrapdoorInput (encSilentOption encBits)
       (fun p => detInverterWord sys keyC keyD c d k Control machine p.1 p.2) := by
   have hreplay := ROMSignature.isOraclePPTOn_savedWordReplay machine c d keyC keyD
   have hsmp := sys.isPPTOn_wordSampleSimPair
@@ -472,7 +472,7 @@ theorem isPPT_detInverterWord (sys : WordTrapdoorPreimageSystem)
     unfold savedCoinBudget; fun_prop
   obtain ⟨B, _, hBp, hB⟩ := isPPTOn_exists_mono_poly_length sys.isPPTOn_wordSampleSimPair
   let entryEnc : DetInvEntry ↪ List Bool :=
-    encProd encBits (encProd encBool (encOption encBits))
+    encProd encBits (encProd encBool (encSilentOption encBits))
   let stateEnc : DetInvState ↪ List Bool :=
     encProd (encList (encProd encBits entryEnc)) encUnary
   let callerEnc : DetTargetCaller × List Bool ↪ List Bool :=

@@ -445,7 +445,7 @@ def party {n : ℕ} [NeZero n] {In Out : Type} (input : WordPort In Out) :
     WordPort (Fin n × In) (Option Out) where
   query := encProd (encFinEnum (Fin n)) input.query
   queryDecoder := Decoder.pair (finDecoder n) input.queryDecoder
-  reply := encOption input.reply
+  reply := encSilentOption input.reply
   replyDecoder := Decoder.option input.replyDecoder
 
 /-- Library infrastructure (no cited result): `WordPort.party input` exposes the decoded party

@@ -181,12 +181,12 @@ noncomputable def macThenEncrypt (E : SymmetricCipher) (M : MACScheme)
         EDecIn encBits := by dsimp only [EDecIn]; fun_prop
     have hdec : ComputableInPolyTime
         (fun a : ℕ × List Bool × List Bool => E.decrypt (ptLen a.1) (undelimit a.2.1) a.2.2)
-        EDecIn (encOption encBits) :=
+        EDecIn (encSilentOption encBits) :=
       E.decrypt_polyTime.comp
         ((hptLenPoly.comp hn).prod ((ComputableInPolyTime.undelimit.comp hk).prod hct))
     have hnone : ComputableInPolyTime
         (fun _ : ℕ × List Bool × List Bool => (none : Option (List Bool)))
-        EDecIn (encOption encBits) := ComputableInPolyTime.const none
+        EDecIn (encSilentOption encBits) := ComputableInPolyTime.const none
     have q_n : ComputableInPolyTime
         (fun q : (ℕ × List Bool × List Bool) × List Bool => q.1.1)
         EBIn encUnary := hn.comp (ComputableInPolyTime.fst _ _)
@@ -228,7 +228,7 @@ noncomputable def macThenEncrypt (E : SymmetricCipher) (M : MACScheme)
             some msg
           else
             none)
-        EBIn (encOption encBits) :=
+        EBIn (encSilentOption encBits) :=
       ((hframeEq.bool_and' hmsgLenPoly).bool_and' hverPoly).ite'
         ((ComputableInPolyTime.optionSome encBits).comp q_msg)
         (ComputableInPolyTime.const none)
