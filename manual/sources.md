@@ -5256,6 +5256,9 @@ Bibliography key `OpenAI2026HamiltonianPermanent`.
 [HashChainLaw.lean](../CslibFrontier/Probability/HashChainLaw.lean) iterates the steps over the whole chain: the joint law of a batch and the reports before it is within the sum of the one-step errors in `L¹` of a fresh uniform batch and the reports of independent batches.
 The typical reports, the lamp graph of Lemma 7.2 and the rest of Theorem 7.1 are not formalized there.
 [Hash maps between batches](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/lamps.tex#L121-L131), in [Identifying a word from its reports](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/lamps.tex#L84-L152).
+[Coding.lean](../CslibFrontier/Probability/LampChart/Coding.lean) bounds the entropy of the lamp arrays for a stationary walk along lamp-graph edges and holds, using the stale-report correction argument in the proof of Lemma 7.2.
+It assumes explicit description-length budgets for the reset and increment moves and gives a finite-block inequality, leaving the absolute-constant parameter choice and the placement from Lemma 7.3 to further steps.
+[Coding estimate for the lamp graph](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/lamps.tex#L207-L235).
 
 <a id="openai-logspace26"></a>
 ## openai-logspace26
