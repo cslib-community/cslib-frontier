@@ -3154,6 +3154,7 @@ public import CslibFrontier.Foundations.Geometry.Polygonal.RouteParity
 public import CslibFrontier.Crypto.Computational.RabinFactoring
 public import CslibFrontier.Foundations.BooleanAnalysis.Tribes
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Compression
 public import CslibFrontier.Computability.WordRAM.PointerMachine.Representation
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.MSBProgram
 public import CslibFrontier.Privacy.DifferentialPrivacy.DiscreteLaplace
@@ -11351,6 +11352,7 @@ public import CslibFrontier.Computability.Languages.Copy
 public import CslibFrontier.Algorithms.Lean.ZFunction.Basic
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.TotalIsolation
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpFastProb.ScanMeta
+public import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Compression
 public import CslibFrontier.Foundations.Probability.Multilinear.Invariance
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Structured.Rotation
 public import CslibFrontier.Computability.Complexity.Problems.CSP.OneHot3.Order
