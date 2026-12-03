@@ -5172,8 +5172,10 @@ Igor Carboni Oliveira and Rahul Santhanam.
 *Conspiracies Between Learning Algorithms, Circuit Lower Bounds, and Pseudorandomness*.
 CCC 2017, LIPIcs 79, 18:1–18:49. https://doi.org/10.4230/LIPIcs.CCC.2017.18 . Full version arXiv:1611.01190.
 Bibliographic data comes from the repository bibliography and the LIPIcs record.
-The Lean module [CryptoHardness/NaturalProperty.lean](../CslibFrontier/MachineLearning/UniformLearning/CryptoHardness/NaturalProperty.lean) formalizes an intermediate `P/poly`-natural step after Theorem 8 `(1) ⇒ (5)` for accurate small-seed circuit learners (not registered in the results inventory; source locators are unverified).
-The faithful Theorem 8 `(1) ⇒ (5)` objective (covering `(1/2 - 1/n^k, 1/n)` learners, `poly(n)`-bit randomness, Lemma 4, and uniform `BPP`-/`P`-natural constructivity) remains open on [#9175](https://github.com/cslib-community/cslib-frontier/issues/9175).
+The Lean module [UniformLearning/ComplexityDistinguisher.lean](../CslibFrontier/MachineLearning/UniformLearning/ComplexityDistinguisher.lean) states Definitions 1 and 9 and proves Theorem 8 `(1) ⇒ (5)`: classes with non-trivial learners have complexity distinguishers running in time `2^O(n)`.
+Locators follow arXiv:1611.01190v1, pages 16 (Definition 1), 19 (Definition 9, Lemma 4), 20 (Lemma 5) and 22–23 (Theorem 8).
+The printed proof of `(1) ⇒ (5)` thresholds the agreement at `2/3`; the module uses the advantage of a weak learner, as in Lemma 5.
+The module [CryptoHardness/NaturalProperty.lean](../CslibFrontier/MachineLearning/UniformLearning/CryptoHardness/NaturalProperty.lean) is a separate intermediate `P/poly`-natural step for accurate small-seed circuit learners; Theorem 8 states no natural property ([#9175](https://github.com/cslib-community/cslib-frontier/issues/9175)).
 
 <a id="oliveirasanthanam2018"></a>
 ## oliveirasanthanam2018

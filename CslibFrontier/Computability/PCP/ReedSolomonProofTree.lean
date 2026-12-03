@@ -51,15 +51,21 @@ graph addresses. -/
 
 namespace ReedSolomonSplit
 
+/-- Route a table coordinate to the input word or to the off-graph proof. A coordinate
+outside both domains has no source. -/
+@[expose] noncomputable def tableSource (split : ReedSolomonSplit F) (L : Submodule (ZMod 2) F)
+    (x y : F) : Option (L ⊕ split.proofAddresses L) :=
+  open Classical in
+  if h : x ∈ L ∧ y = split.vertical.eval x then some (.inl ⟨x, h.1⟩)
+  else if h' : (x, y) ∈ split.tableAddresses then
+    some (.inr ⟨(x, y), And.intro h' h⟩)
+  else none
+
 /-- Read the input word on its graph and the proof values on the other table addresses.
 Outside these domains, use zero. -/
 @[expose] noncomputable def combinedTable (split : ReedSolomonSplit F) {L : Submodule (ZMod 2) F}
     (word : L → F) (proofValues : split.proofAddresses L → F) (x y : F) : F :=
-  open Classical in
-  if h : x ∈ L ∧ y = split.vertical.eval x then word ⟨x, h.1⟩
-  else if h' : (x, y) ∈ split.tableAddresses then
-    proofValues ⟨(x, y), And.intro h' h⟩
-  else 0
+  ((split.tableSource L x y).map (Sum.elim word proofValues)).getD 0
 
 private theorem combinedTable_eq_of_agree (split : ReedSolomonSplit F) {L : Submodule (ZMod 2) F}
     {word : L → F} {table : F → F → F}
@@ -67,7 +73,7 @@ private theorem combinedTable_eq_of_agree (split : ReedSolomonSplit F) {L : Subm
     {x y : F} (hxy : (x, y) ∈ split.tableAddresses) :
     split.combinedTable word (fun a => table a.val.1 a.val.2) x y = table x y := by
   classical
-  unfold combinedTable
+  unfold combinedTable tableSource
   split_ifs with h
   · exact (agree ⟨x, h.1⟩).symm.trans (congrArg (table x) h.2.symm)
   · rfl
