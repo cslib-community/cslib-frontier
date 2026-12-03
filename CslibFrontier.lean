@@ -2473,6 +2473,7 @@ public import CslibFrontier.Logics.Propositional.CNF.Parity
 public import CslibFrontier.Computability.Distributed.SelfStabilization.Basic
 public import CslibFrontier.Logics.SecondOrder.Reduction
 public import CslibFrontier.Computability.Catalytic.PrefixSemimeasureCoding
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.DescriptionRealization
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Additive
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.Unsymmetrize
 public import CslibFrontier.Languages.SQL.Expr
