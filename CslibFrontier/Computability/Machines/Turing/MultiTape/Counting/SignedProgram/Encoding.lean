@@ -24,7 +24,8 @@ The complete input, including that prefix and all subsequent data, is visible to
 `decode_encode_append` recovers every program, with any suffix. `decode_size_le` bounds the
 tape and row counts of every successfully decoded input. `signedWitness_eq_sum_verifier`
 identifies the clocked signed count with the sum of a deterministic two-output Boolean
-function. Constructing a polynomial-size circuit for variable program encodings is a further step.
+function. `abs_signedWitness_le` bounds each coefficient by the number of guesses.
+The polynomial-size circuit for variable program encodings remains open in #8448 and #9127.
 -/
 
 namespace Turing.MultiTapeCTM.SignedProgram
