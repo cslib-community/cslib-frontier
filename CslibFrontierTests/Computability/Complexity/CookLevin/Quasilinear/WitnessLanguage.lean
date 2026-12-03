@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger, Olivia Daniels
 module
 -- upstream: local-only (test driver)
 
-import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.PolyWitness
+import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.WitnessLanguage
 
 /-!
 # Tests for the witness language of a succinct reduction
@@ -19,7 +19,7 @@ structure can hold together, and a word that is in its witness language.
 
 set_option linter.privateModule false
 
-namespace CslibFrontierTests.Computability.Circuit.Boolean.SymAnd.ACC0.PolyWitness
+namespace CslibFrontierTests.Computability.Complexity.CookLevin.Quasilinear.WitnessLanguage
 
 open Cslib Cslib.Complexity Cslib.Complexity.CookLevin.Quasilinear Cslib.Logic.PL
   Turing.MultiTapeTM
@@ -55,4 +55,4 @@ example : delimit [true] ++ [false] ∈ forcingReduction.witnessLanguage := by
   obtain rfl : l = (0, true) := by simpa using hl
   exact hv
 
-end CslibFrontierTests.Computability.Circuit.Boolean.SymAnd.ACC0.PolyWitness
+end CslibFrontierTests.Computability.Complexity.CookLevin.Quasilinear.WitnessLanguage

@@ -7,11 +7,18 @@ Authors: Samuel Schlesinger, Olivia Daniels
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Boolean.ACC0.Simulation
-public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.CheckedDecoders
-public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.PolyWitness
-public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Reduction
+public import CslibFrontier.Computability.Circuit.Boolean.ACC0.Basic
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.Exponential
+public import CslibFrontier.Computability.Complexity.Classes.Time
+public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Succinct
+public import CslibFrontier.Foundations.Data.BitString.List
+public import CslibFrontier.Foundations.Data.BitString.List.Binary
+public import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 import CslibFrontier.Computability.Circuit.Boolean.ACC0.CodeLength
+import CslibFrontier.Computability.Circuit.Boolean.ACC0.Simulation
+import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.CheckedDecoders
+import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Reduction
+import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.WitnessLanguage
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import CslibFrontier.Foundations.Data.List.RowMajor
@@ -24,9 +31,9 @@ import Mathlib.Tactic.GCongr
 A step toward Williams's lower bound for `E ^ NP` ([Williams2014], Theorem 1.2, Section 5), and
 not that theorem: `E ^ NP` is not contained in `ACC⁰`, the class of polynomial size. Williams's
 Theorem 1.2 is stronger in size: for every depth `d` and modulus `m` there are an `ε > 0` and a
-language in `E ^ NP` with no depth-`d` circuits of size `2 ^ n ^ ε` with `MOD_m` gates. Here the
-size is polynomial, and a single language has no such circuits of any depth or modulus. The proof
-is assembled from:
+language in `E ^ NP` with no depth-`d` circuits of size `2 ^ n ^ ε` with `MOD_m` gates (open under
+#889). Here the size is polynomial, and a single language has no such circuits of any depth or
+modulus. The proof is assembled from:
 
 * the quasilinear succinct reduction of `NTIME (2 ^ n)` to 3-SAT with a polynomial-time clause
   function (`Cslib.Complexity.CookLevin.Quasilinear.exists_polySuccinctReduction`,
@@ -292,8 +299,8 @@ language in `E ^ NP` has no polynomial-size circuits of any constant depth over 
 unbounded fan-in conjunction and disjunction, and `MOD_m` gates, for any modulus `m ≥ 2`.
 Williams's Theorem 1.2 is an exponential size-depth tradeoff: for every depth `d` and modulus `m`
 there are an `ε > 0` and a language in `E ^ NP` with no depth-`d` circuits of size `2 ^ n ^ ε`
-with `MOD_m` gates. This theorem has polynomial size instead, and one language for every depth
-and modulus. If `E ^ NP ⊆ ACC⁰`, the witness language
+with `MOD_m` gates (open under #889). This theorem has polynomial size instead, and one language
+for every depth and modulus. If `E ^ NP ⊆ ACC⁰`, the witness language
 of the reduction of `exists_hard_formula`, which is in `E ^ NP`, has small `AC⁰[m]` circuits, and
 with the instance hardwired they compute a satisfying assignment of its formula. -/
 public theorem not_forall_ENP_mem_ACC0 :
