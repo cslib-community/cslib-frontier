@@ -4,8 +4,10 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Aviv Bar Natan
 -/
 
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.GeometricBorderRank
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Polynomial
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Primal
+import Mathlib.Algebra.Field.ZMod
 
 /-! # Finite tensors: checked instances
 
@@ -82,5 +84,17 @@ full products and one middle product of length-one polynomials from two full pro
 example : IsSLDegen (K := ℚ) (Fin.castLE (by omega)) 1 (slSum (primalTargets 1 1 2))
     (slSum fun _ : Fin 2 => full 1 (1 + 1)) :=
   isSLDegen_primal le_rfl le_rfl le_rfl (by norm_num)
+
+/-- A row times a `3 × 5` matrix has geometric border rank exactly fifteen even over
+the two-element field. Counting its five output entries alone gives a weaker lower bound. -/
+example : GeometricBorderRankLE 15 (mm 1 3 5 : Cslib.Tensor (ZMod 2) _ _ _) ∧
+    ¬GeometricBorderRankLE 14 (mm 1 3 5 : Cslib.Tensor (ZMod 2) _ _ _) := by
+  refine ⟨(rank_mm 1 3 5).geometricBorderRankLE, fun h => ?_⟩
+  have hle := pairProducts_le_of_geometricBorderRank_mm (by decide) (by decide) (by decide) h
+  norm_num at hle
+
+/-- With no shared index the product vanishes, even though the output still has twenty entries. -/
+example : GeometricBorderRankLE 0 (mm 4 0 5 : Cslib.Tensor (ZMod 2) _ _ _) := by
+  simpa using (rank_mm (R := ZMod 2) 4 0 5).geometricBorderRankLE
 
 end CslibFrontierTests.TensorBasic
