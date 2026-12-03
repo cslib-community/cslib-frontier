@@ -36,65 +36,7 @@ attribute [local client_simps] StateTransitionSpec.clientState
 attribute [local wram_arith] curAdjBase curCostBase candPredBase candCostBase
   frameBase frameParentBase frameMaskBase frameBEntryBase frameBExitBase wsSize WsFits
 
-@[local region_simps] private abbrev candidateRegion (ws n : ℕ) : Set ℕ :=
-  Set.Ico (candPredBase ws n) (candCostBase ws n + n)
-
-private theorem candidateRegion_read {ws n addr v : ℕ} {s t : Memory.State}
-    (hm : Memory.Modifies (candidateRegion ws n) s t) (hv : s.mem addr = v)
-    (ha : addr < s.frontier := by region_omega)
-    (hout : addr ∉ candidateRegion ws n := by region_omega) :
-    t.mem addr = v :=
-  (hm.mem_eq_of_not_mem ha hout).trans hv
-
-/-- The common final two writes of an entry or exit step. -/
-private theorem writeCandidate_spec {w ws n pred cost extra : ℕ} {t : Memory.State} (x : Fin n)
-    (hf : ws + wsSize n ≤ t.frontier) (hp : Fits w pred) (hc : Fits w cost) :
-    Memory.FramedTriple w t (do
-      Memory.write (candPredBase ws n + x.val) pred
-      Memory.write (candCostBase ws n + x.val) cost
-      pure (x.val + 1)) (extra + 2) (candidateRegion ws n) fun r t' =>
-        r = x.val + 1 ∧ t' = ⟨Function.update
-          (Function.update t.mem (candPredBase ws n + x.val) pred)
-          (candCostBase ws n + x.val) cost, t.frontier⟩ := by
-  apply Memory.FramedTriple.write_bind_of_mem (by region_omega) hp (by region_omega)
-  apply Memory.FramedTriple.write_bind_of_mem (by region_omega) hc (by region_omega)
-  exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
-
-/-- Both scans write one feasibility word and one encoded cost per candidate. -/
-private theorem fillCandidateRow_spec {δ : Type} {body : δ × ℕ → Memory.Prog ℕ}
-    {safe : ℕ → δ × ℕ → Memory.State → Prop} {d : δ} {ws w n budget : ℕ} {s : Memory.State}
-    (pred cost : Fin n → ℕ)
-    (step : ∀ (x : Fin n) (t : Memory.State), t.frontier = s.frontier →
-      Memory.Modifies (candidateRegion ws n) s t → safe w (d, x.val) t ∧
-      Memory.FramedTriple w t (body (d, x.val)) budget (candidateRegion ws n) fun r t' =>
-        r = x.val + 1 ∧ t' = ⟨Function.update
-          (Function.update t.mem (candPredBase ws n + x.val) (pred x))
-          (candCostBase ws n + x.val) (cost x), t.frontier⟩) :
-    iterationSafe body safe w d n 0 s ∧
-      Memory.FramedTriple w s (iterate body d n 0) (budget * n) (candidateRegion ws n) fun _ t =>
-        t.frontier = s.frontier ∧ ∀ x : Fin n,
-          t.mem (candPredBase ws n + x.val) = pred x ∧
-          t.mem (candCostBase ws n + x.val) = cost x := by
-  refine Memory.FramedTriple.iterate
-    (fun k idx t => idx = k ∧ t.frontier = s.frontier ∧ ∀ z : Fin n, z.val < k →
-      t.mem (candPredBase ws n + z.val) = pred z ∧ t.mem (candCostBase ws n + z.val) = cost z)
-    ⟨rfl, rfl, by simp⟩ (fun k hk idx t ⟨hi, hfr, hprev⟩ hm => ?_)
-    fun _ _ ⟨_, hfr, hdone⟩ _ => ⟨hfr, fun z => hdone z z.isLt⟩
-  subst idx
-  obtain ⟨hs, ht⟩ := step ⟨k, hk⟩ t hfr hm
-  refine ⟨hs, ht.mono le_rfl ?_⟩
-  rintro r t' ⟨hr, ht'⟩
-  subst r
-  subst t'
-  refine ⟨rfl, hfr, fun z hz => ?_⟩
-  dsimp only
-  by_cases heq : z.val = k
-  · obtain rfl : z = ⟨k, hk⟩ := Fin.ext heq
-    rw [Function.update_of_ne (by region_omega), Function.update_self, Function.update_self]
-    exact ⟨rfl, rfl⟩
-  · rw [Function.update_of_ne (by region_omega), Function.update_of_ne (by omega),
-      Function.update_of_ne (by omega), Function.update_of_ne (by region_omega)]
-    exact hprev z (by omega)
+attribute [local region_simps] candidateRegion
 
 private theorem fillBestEntryRowProg_spec {w n ws k : ℕ} (uFin : Fin n)
     (a : AdjTable n) (c : CostTable ℤ n) (inCycle : Vector Bool n) (s : Memory.State)
@@ -119,9 +61,9 @@ private theorem fillBestEntryRowProg_spec {w n ws k : ℕ} (uFin : Fin n)
   intro y t hfr hmod
   have hcell := List.mul_add_lt_sq uFin.isLt y.isLt
   have hframe := frame_le_frames hk
-  have hm := candidateRegion_read hmod (hm_s y)
-  have ha := candidateRegion_read hmod (ha_s uFin y)
-  have hc := candidateRegion_read hmod (hc_s uFin y)
+  have hm := (hmod.mem_eq_of_not_mem (by region_omega) (by region_omega)).trans (hm_s y)
+  have ha := (hmod.mem_eq_of_not_mem (by region_omega) (by region_omega)).trans (ha_s uFin y)
+  have hc := (hmod.mem_eq_of_not_mem (by region_omega) (by region_omega)).trans (hc_s uFin y)
   refine ⟨?_, ?_⟩
   · dsimp only [BestEntryRowStepSafe, rowArgs]
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> apply hws.of_le <;> region_omega
@@ -134,7 +76,7 @@ private theorem fillBestEntryRowProg_spec {w n ws k : ℕ} (uFin : Fin n)
     repeat' refine Memory.FramedTriple.read_bind (by region_omega) ?_
     rw [hm, ha, hc]
     simp only [hguard]
-    exact writeCandidate_spec (extra := 0) y (hfr ▸ hf)
+    exact writeCandidate_spec y (hfr ▸ hf)
       (by split_ifs <;> apply hws.of_le <;> region_omega) (hfit_c uFin y)
 
 public theorem bestEntryProg_spec {w n ws k : ℕ} (hpos : 0 < n)
@@ -298,11 +240,11 @@ private theorem fillBestExitRowProg_spec {w n ws k B_k : ℕ} (colFin : Fin n)
   have hcell := List.mul_add_lt_sq x.isLt colFin.isLt
   have hparent := List.mul_add_lt_sq x.isLt (f[x.val]).isLt
   have hframe := frame_le_frames hk
-  have hm := candidateRegion_read hmod (hm_s x)
-  have ha := candidateRegion_read hmod (ha_s x colFin)
-  have hc := candidateRegion_read hmod (hc_s x colFin)
-  have hp := candidateRegion_read hmod (hf_s x)
-  have hcp := candidateRegion_read hmod (hc_s x f[x.val])
+  have hm := (hmod.mem_eq_of_not_mem (by region_omega) (by region_omega)).trans (hm_s x)
+  have ha := (hmod.mem_eq_of_not_mem (by region_omega) (by region_omega)).trans (ha_s x colFin)
+  have hc := (hmod.mem_eq_of_not_mem (by region_omega) (by region_omega)).trans (hc_s x colFin)
+  have hp := (hmod.mem_eq_of_not_mem (by region_omega) (by region_omega)).trans (hf_s x)
+  have hcp := (hmod.mem_eq_of_not_mem (by region_omega) (by region_omega)).trans (hc_s x f[x.val])
   have hb := hB x colFin
   have hb' := hB x f[x.val]
   refine ⟨?_, ?_⟩
@@ -335,9 +277,10 @@ private theorem fillBestExitRowProg_spec {w n ws k B_k : ℕ} (colFin : Fin n)
       rw [hcp]
       apply hsub.call_eq (c₂ := 2) (Set.empty_subset _)
       simpa only [exitVal, ite_eq_left h] using
-        writeCandidate_spec (extra := 0) x (hfr ▸ hf) (hws.of_le (by region_omega)) hfit
+        writeCandidate_spec x (hfr ▸ hf) (hws.of_le (by region_omega)) hfit
     · simpa only [exitVal, ite_eq_right h, show Signed.encode 0 = 0 from rfl] using
-        writeCandidate_spec (extra := 1) x (hfr ▸ hf) (fits_zero w) (fits_zero w)
+        (writeCandidate_spec x (hfr ▸ hf) (fits_zero w) (fits_zero w)).mono
+          (by decide : 2 ≤ 3) fun _ _ => id
 
 public theorem bestExitProg_spec {w n ws k B_k : ℕ} (hpos : 0 < n)
     (a : AdjTable n) (c : CostTable ℤ n) (f : ParentTable n) (inCycle : Vector Bool n)
