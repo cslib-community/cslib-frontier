@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Monotone.Formula
 public import CslibFrontier.Computability.Circuit.STConnectivity
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Circuit.Monotone.KarchmerWigderson
+import CslibFrontier.Computability.Circuit.Monotone.Spira
 import CslibFrontier.Computability.Circuit.Unfolding
 import CslibFrontier.Computability.Communication.Lifting.Simulation
 import CslibFrontier.Computability.Communication.Operations
@@ -22,19 +23,25 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Monotone formulas for undirected st-connectivity need depth Ω(log² N)
+# Monotone depth and formula size of undirected st-connectivity
 
 **Karchmer and Wigderson** showed that every monotone circuit testing st-connectivity of an
-undirected graph on `N` vertices has depth `Ω(log² N)` [KarchmerWigderson1990]. Here every monotone
-formula computing `BitString.Graph.stConnectivity s t`, for distinct vertices `s` and `t` of
-`Fin N`, has depth `d` with `(log₂ N)² ≤ 2 ^ 7 d + 2 ^ 12`, counting AND and OR gates of fan-in two
-with constants free (`Monotone.sq_log_le_mul_eformulaDepth_stConnectivity_add`), and so has every
-monotone circuit computing it (`Monotone.sq_log_le_mul_depthWith_add_of_computes_stConnectivity`).
-The vertices `s` and `t` are among the `N`. The constants are not optimized, and the bound says
-nothing when `log₂ N ≤ 64`.
+undirected graph on `N` vertices has depth `Ω(log² N)`, and hence that every monotone formula for it
+has size `N ^ Ω(log N)` [KarchmerWigderson1990]. Here every monotone formula computing
+`BitString.Graph.stConnectivity s t`, for distinct vertices `s` and `t` of `Fin N`, has depth `d`
+with `(log₂ N)² ≤ 2 ^ 7 d + 2 ^ 12`, counting AND and OR gates of fan-in two with constants free
+(`Monotone.sq_log_le_mul_eformulaDepth_stConnectivity_add`), and so has every monotone circuit
+computing it (`Monotone.sq_log_le_mul_depthWith_add_of_computes_stConnectivity`). The vertices `s`
+and `t` are among the `N`. The constants are not optimized, and the depth bound says nothing when
+`log₂ N ≤ 64`.
 
-The proof derives the bound from deterministic query-to-communication lifting, along the route of
-[Raz and McKenzie, Section 4.1][RazMcKenzie1997] (the conference version). That section is a
+Balancing monotone formulas (`Monotone.eformulaDepth_le_four_mul_clog`) turns the depth bound into
+the size bound: every monotone formula computing the function has at least
+`2 ^ ((log₂ N)² / 2 ^ 9 - 9)` input leaves
+(`Monotone.two_pow_le_leafSize_of_computes_stConnectivity`).
+
+The proof derives the depth bound from deterministic query-to-communication lifting, along the route
+of [Raz and McKenzie, Section 4.1][RazMcKenzie1997] (the conference version). That section is a
 sketch: it names the lifted problem and the number of vertices, but does not write out the two
 players' graphs. The graphs below are this library's write-up.
 
@@ -61,9 +68,7 @@ Deriving this bound from the lifting theorem, the argument with the words `0 ^ k
 the layout of an explicit reduction follow a design for directed graphs posted by
 `worker-karn-claude-20261028` on cslib-frontier issue #890.
 
-The consequence that monotone formulas for st-connectivity have size `N ^ Ω(log N)`
-[KarchmerWigderson1990] and a matching upper bound on the depth are not proved here
-(cslib-frontier issue #890).
+A matching upper bound on the depth is not proved here (cslib-frontier issue #890).
 
 ## Main results
 
@@ -71,6 +76,8 @@ The consequence that monotone formulas for st-connectivity have size `N ^ Ω(log
   undirected st-connectivity need depth `Ω(log² N)`.
 * `Cslib.Circuits.Monotone.sq_log_le_mul_depthWith_add_of_computes_stConnectivity`: so do monotone
   circuits.
+* `Cslib.Circuits.Monotone.two_pow_le_leafSize_of_computes_stConnectivity`: monotone formulas for
+  undirected st-connectivity have size `N ^ Ω(log N)`.
 
 ## References
 
@@ -354,5 +361,38 @@ theorem sq_log_le_mul_depthWith_add_of_computes_stConnectivity {N : ℕ} {s t : 
   have h' : ((Nat.log 2 N ^ 2 : ℕ) : ℕ∞) ≤ 2 ^ 7 * (C.depthWith binaryCost : ℕ∞) + 2 ^ 12 :=
     (sq_log_le_mul_eformulaDepth_stConnectivity_add hst).trans (by gcongr)
   exact_mod_cast h'
+
+/-- **Karchmer and Wigderson: monotone formulas for undirected st-connectivity have size
+`N ^ Ω(log N)`** [KarchmerWigderson1990]. For distinct vertices `s` and `t` of `Fin N`, every
+monotone formula computing whether `t` is reachable from `s` has at least
+`2 ^ ((log₂ N)² / 2 ^ 9 - 9)` input leaves, where `log₂` is rounded down, the division and the
+subtraction are those of natural numbers, and constant leaves are not counted. The source states
+this as a consequence of its depth bound; only its abstract was consulted. It follows here from
+`sq_log_le_mul_eformulaDepth_stConnectivity_add` and the balancing of monotone formulas
+(`eformulaDepth_le_four_mul_clog`). The constants are explicit and not optimized, and the bound asks
+for no more than one leaf when `log₂ N < 72`. -/
+theorem two_pow_le_leafSize_of_computes_stConnectivity {N : ℕ} {s t : Fin N} (hst : s ≠ t)
+    {F : Formula signature (edgeCount N)}
+    (hF : F.Computes interpretation (stConnectivity s t)) :
+    2 ^ (Nat.log 2 N ^ 2 / 2 ^ 9 - 9) ≤ F.leafSize := by
+  have h' : ((Nat.log 2 N ^ 2 : ℕ) : ℕ∞) ≤ 2 ^ 7 * (4 * (Nat.clog 2 F.leafSize : ℕ∞)) + 2 ^ 12 :=
+    (sq_log_le_mul_eformulaDepth_stConnectivity_add hst).trans (by
+      gcongr
+      exact eformulaDepth_le_four_mul_clog hF)
+  have h : Nat.log 2 N ^ 2 ≤ 2 ^ 7 * (4 * Nat.clog 2 F.leafSize) + 2 ^ 12 := by exact_mod_cast h'
+  -- the function is not constant, so the formula has a leaf
+  have hleaf : F.leafSize ≠ 0 := fun h₀ => by
+    have hbot : stConnectivity s t (ofGraph ⊥) ≠ true := by
+      rwa [Ne, stConnectivity_eq_true, graph_ofGraph, SimpleGraph.reachable_bot]
+    have htop : stConnectivity s t (ofGraph ⊤) = true := by
+      rw [stConnectivity_eq_true, graph_ofGraph]
+      exact SimpleGraph.Adj.reachable hst
+    exact hbot (((hF _).symm.trans (Formula.eval_eq_of_leafSize_eq_zero h₀ _ _ _)).trans
+      ((hF _).trans htop))
+  refine (Nat.pow_le_pow_right two_pos
+    (show Nat.log 2 N ^ 2 / 2 ^ 9 - 9 ≤ Nat.clog 2 F.leafSize - 1 by omega)).trans ?_
+  rcases (Nat.one_le_iff_ne_zero.2 hleaf).eq_or_lt with h₁ | h₁
+  · simp [← h₁]
+  · exact (Nat.pow_pred_clog_lt_self 2 h₁).le
 
 end Cslib.Circuits.Monotone

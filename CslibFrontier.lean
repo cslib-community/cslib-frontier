@@ -9419,6 +9419,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Rew
 public import CslibFrontier.Foundations.Quantum.POVM.Mixture
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.Primality
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Precomposition
+public import CslibFrontier.Computability.Circuit.Monotone.Spira
 public import CslibFrontier.Computability.WangTile.Robinson.Carrier.BorderCertificates
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.ForestDuality
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.OriginCount
