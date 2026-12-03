@@ -60,6 +60,7 @@ theorem honest_validity_seven_two (i : Fin 7) :
 
 /-! ### 2. Mixed-Grade Schedules (`(2, 1)` and `(1, 0)`) at `n = 4, t = 1` -/
 
+/-- Mixed `(2, 1)` schedule at `n = 4, t = 1` with Byzantine party `3`. -/
 def mixedTwoOneSchedFourOne : GradecastSchedule 4 Bool where
   dealerInput := none
   byzR1 := fun i => if i = 0 ∨ i = 1 then some true else none
@@ -88,6 +89,7 @@ theorem mixed_two_one_theorems_four_one (i j : Fin 4) :
     grade_gap_le_one (by decide : 3 * 1 < 4) (by decide : ({3} : Finset (Fin 4)).card ≤ 1)
       3 mixedTwoOneSchedFourOne i j⟩
 
+/-- Mixed `(1, 0)` schedule at `n = 4, t = 1` with Byzantine party `3`. -/
 def mixedOneZeroSchedFourOne : GradecastSchedule 4 Bool where
   dealerInput := none
   byzR1 := fun i => if i = 0 ∨ i = 1 then some true else none
@@ -102,6 +104,7 @@ theorem mixed_one_zero_four_one :
 
 /-! ### 3. Mixed-Grade Schedule at `n = 7, t = 2` -/
 
+/-- Mixed `(2, 1)` schedule at `n = 7, t = 2` with Byzantine parties `{5, 6}`. -/
 def mixedTwoOneSchedSevenTwo : GradecastSchedule 7 Bool where
   dealerInput := none
   byzR1 := fun i => if i.val < 3 then some true else none

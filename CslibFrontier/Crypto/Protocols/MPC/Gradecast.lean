@@ -205,14 +205,20 @@ dealer honestly distributes `dealerInput`; otherwise `byzR1` determines each rec
 input. In rounds 2 and 3, `byzR2 s i` and `byzR3 s i` supply messages from Byzantine senders
 `s ∈ F`. -/
 structure GradecastSchedule (n : ℕ) (Val : Type*) where
+  /-- Round-1 value broadcast when the dealer is honest. -/
   dealerInput : Option Val
+  /-- Per-receiver round-1 values injected by a Byzantine dealer. -/
   byzR1 : Fin n → Option Val
+  /-- Round-2 echo messages `byzR2 s i` sent from Byzantine party `s` to `i`. -/
   byzR2 : Fin n → Fin n → Option Val
+  /-- Round-3 vote messages `byzR3 s i` sent from Byzantine party `s` to `i`. -/
   byzR3 : Fin n → Fin n → Option Val
 
 /-- Gradecast output pair `(val, grade)` where `grade ∈ {0, 1, 2}`. -/
 structure GradecastOutput (Val : Type*) where
+  /-- Value output by a party at the end of Gradecast. -/
   val : Val
+  /-- Confidence grade in `{0, 1, 2}` assigned to the output. -/
   grade : Fin 3
   deriving DecidableEq, Repr
 
