@@ -244,7 +244,7 @@ theorem migrateSetupShiftCode_exec {U V w N_old n n_init base : ℕ}
     ⟨s_fix_old, hinv_old, (congrArg (totalSlots N_old) hgm_old_y).trans htot_old, hcpl_old_y⟩,
     (hf_8_y _ rfl).trans hs₈_base, (hf_8_y _ rfl).trans hs₈_cnt,
     by simp [y, s₁₄, RData.set, hs₁₃_fr, peakF], (hf_8_y _ rfl).trans hs₈_nm,
-    by simp [y, s₁₄, RData.set, hs₁₃_off, offNew], (hf_8_y _ rfl).trans hs₈_iwn,
+    by simp [y, s₁₄, RData.set, hs₁₃_off, offNew, N_new], (hf_8_y _ rfl).trans hs₈_iwn,
     (hf_8_y _ rfl).trans hs₈_ar, (hf_8_y _ rfl).trans hs₈_pf, (hf_8_y _ rfl).trans hs₈_oid,
     by simp [y, RData.set],
     fun i => (hf_8_y.oldHp rfl i).trans (hs₈_ohp i),

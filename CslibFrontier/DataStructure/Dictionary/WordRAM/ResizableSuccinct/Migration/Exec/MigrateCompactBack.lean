@@ -194,10 +194,10 @@ theorem migrateCompactBackCode_exec {U V w N_old N_new n base : ℕ}
   set z₁₄ := z₁₃.set mCur frNew
   obtain ⟨hex_c15, hz₁₅b⟩ := RDemonicExec.sub_bdd mK mPeakFront mCur (peakF - frNew) hz₁₄b hz₁₃f.le
     (by simpa [z₁₄, RData.set, (hf_4_13 _ rfl).trans hz₄_pf] using hfrNew_le)
-    (by simp [z₁₄, RData.set, (hf_4_13 _ rfl).trans hz₄_pf]; rfl) (hfit_peak.of_le (Nat.sub_le _ _))
+    (by simp [z₁₄, RData.set, (hf_4_13 _ rfl).trans hz₄_pf, peakF, frNew])
   set z₁₅ := z₁₄.set mK (peakF - frNew)
   obtain ⟨hex_sh, hzb, hzf_raw, hz_clear_lt, hf_sh⟩ :=
-    exec_shrink hz₁₅b hfit1 hz₁₃f le_rfl hfrNew_le (by simp [z₁₅, RData.set]; rfl)
+    exec_shrink hz₁₅b hfit1 hz₁₃f le_rfl hfrNew_le (by simp [z₁₅, RData.set, peakF, frNew])
   set z := shrinkPost mK mIdx mZero mOne z₁₅
   have hf_all := (hf_4_13.set_right.set_right).trans hf_sh
   have hzf : z.frontier = base + compactedEpochWords U V w N_new n := hzf_raw.trans (by

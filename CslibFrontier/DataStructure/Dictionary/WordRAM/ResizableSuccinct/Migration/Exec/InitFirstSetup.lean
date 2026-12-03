@@ -119,7 +119,7 @@ private theorem initFirstParamsCode_exec {U V w base : ℕ} {x : RData rResize}
   have hf₃ : MigFrame _ x s₃ := MigFrame.of_set.set_right.set_right
   obtain ⟨s₄, hex_tc, hs₄b, hs₄m, hs₄f, -, hs₄_nn, hf₄⟩ :=
     exec_wTargetCap hs₃b hfr_le rfl (by simp [s₃, s₂, RData.set, hfr]) hhdr
-      (by rw [hfr]; omega) hhdr.pos_U hfit1 ((hf₃ _ rfl).trans hbase) (by simp [s₃, RData.set])
+      (by rw [hfr]; omega) hhdr.pos_U ((hf₃ _ rfl).trans hbase) (by simp [s₃, RData.set])
   -- 2. `mK := 55; growZeroCode` (`frontier = base + 63`)
   have h63_le : base + 63 ≤ fr₁ := by rw [hfr₁_eq]; omega
   have hfit_b63 : Fits w (base + 63) := hfit_off.of_le (by omega)
@@ -235,7 +235,7 @@ private theorem initFirstGrowCode_exec {U V w base : ℕ} {x s₁₀ : RData rRe
   set y₂ := y₁.set mPeakFront fr₁
   obtain ⟨hex₃, hy₃b⟩ := RDemonicExec.sub_bdd mK mPeakFront mFr (fr₁ - (base + 63)) hy₂b
     (hs₁₀f.le.trans h63_le) (by simpa [y₂, y₁, RData.set, hs₁₀_fr] using h63_le)
-    (by simp [y₂, y₁, RData.set, hs₁₀_fr]) (hfit_peak.of_le (Nat.sub_le _ _))
+    (by simp [y₂, y₁, RData.set, hs₁₀_fr])
   set y₃ := y₂.set mK (fr₁ - (base + 63))
   obtain ⟨hex_gz, hy₄b, hy₄m, hy₄f, hf₄⟩ :=
     exec_growZero (fr₁ - (base + 63)) hy₃b hfit1 (by simp [y₃, RData.set])

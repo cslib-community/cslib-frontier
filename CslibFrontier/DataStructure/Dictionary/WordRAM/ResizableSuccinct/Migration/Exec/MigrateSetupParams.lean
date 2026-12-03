@@ -115,7 +115,6 @@ private theorem migrateLoadOldCode_exec {U V w N_old n n_init base L_peak : ℕ}
   have h225_old : 225 ≤ offCompItems U w N_old := le_offCompItems_225 U w N_old
   have hfit_fr : Fits w x.frontier := hx.frontier_fits
   have hfit6 : Fits w 6 := hfit_fr.of_le (by rw [hfr, hce_old]; omega)
-  have hfit1 : Fits w 1 := hfit6.of_le (by decide)
   obtain ⟨hex_ldn, hx₁b⟩ := loadAtOffCode_exec (rAddr := mBase) (rDst := mCnt) (rTmp := mCur)
     hx hL (mReg_ne (by decide)) hbase hfit6 (by rw [hfr, hce_old]; omega)
   set x₁ := (x.set mCur (base + 6)).set mCnt (x.mem (base + 6))
@@ -147,7 +146,7 @@ private theorem migrateLoadOldCode_exec {U V w N_old n n_init base L_peak : ℕ}
   have hx₅m_eq : x₅.mem = x.mem := hx₅m.trans hx₃m
   obtain ⟨y, hex_tc, hyb, hym, hyf, hy_fr, hy_nnew, hf_y⟩ :=
     exec_wTargetCap hx₇b hL (hx₅f.trans hx₃f) (by simp [x₇, RData.set])
-      (hx₅m_eq.symm ▸ hsplit.root_hdr) (by rw [hfr, hce_old]; omega) hnU hfit1
+      (hx₅m_eq.symm ▸ hsplit.root_hdr) (by rw [hfr, hce_old]; omega) hnU
       (((hf₁.trans hf₃).trans hf_3_7) _ rfl |>.trans hbase)
       ((hf_3_7 _ rfl).trans ((hf₃ _ rfl).trans hx₁_cnt))
   have hf_3_y := hf_3_7.trans hf_y
@@ -201,25 +200,25 @@ private theorem migrateComputeArenaCode_exec {w L_peak newMeta offNew iwOld iwNe
   obtain ⟨hex₂, hx₂b⟩ := RDemonicExec.const_bdd mCur 6 hx₁b hL (hfit_peak.of_le (by omega))
   set x₂ := x₁.set mCur 6
   obtain ⟨hex₃, hx₃b⟩ := RDemonicExec.add_bdd mArenaWords mArenaWords mCur arenaW hx₂b hL
-    (by simp [x₂, x₁, RData.set]; rfl) (hfit_peak.of_le (by dsimp only [arenaW]; omega))
+    (by simp [x₂, x₁, RData.set, arenaW]) (hfit_peak.of_le (by dsimp only [arenaW]; omega))
   set x₃ := x₂.set mArenaWords arenaW
   obtain ⟨hex₄, hx₄b⟩ := RDemonicExec.add_bdd mArena mNewMeta mOffNew arenaB hx₃b hL
-    (by simp [x₃, x₂, x₁, RData.set, h_nm, h_on]; rfl)
+    (by simp [x₃, x₂, x₁, RData.set, h_nm, h_on, arenaB])
     (hfit_peak.of_le (by dsimp only [arenaB]; omega))
   set x₄ := x₃.set mArena arenaB
   obtain ⟨hex₅, hx₅b⟩ := RDemonicExec.add_bdd mPeakFront mArena mArenaWords peakF hx₄b hL
-    (by simp [x₄, x₃, RData.set]; rfl) hfit_peak
+    (by simp [x₄, x₃, RData.set, peakF]) hfit_peak
   set x₅ := x₄.set mPeakFront peakF
   have hiwo_le_aw : iwOld ≤ arenaW := (le_max_left _ _).trans (Nat.le_add_right _ 6)
   have hfr_le_peak : frOld ≤ peakF := by omega
   obtain ⟨hex₆, hx₆b⟩ := RDemonicExec.sub_bdd mK mPeakFront mFr (peakF - frOld) hx₅b hL
     (by simpa [x₅, x₄, x₃, x₂, x₁, RData.set, h_fr] using hfr_le_peak)
-    (by simp [x₅, x₄, x₃, x₂, x₁, RData.set, h_fr]) (hfit_peak.of_le (Nat.sub_le _ _))
+    (by simp [x₅, x₄, x₃, x₂, x₁, RData.set, h_fr])
   set x₆ := x₅.set mK (peakF - frOld)
   obtain ⟨hex₇, hyb⟩ := RDemonicExec.sub_bdd mOldItemDst mPeakFront mIwOld
     (arenaB + (arenaW - iwOld)) hx₆b hL
     (by simp [x₆, x₅, x₄, x₃, x₂, x₁, RData.set, h_iwo]; omega)
-    (by simp [x₆, x₅, x₄, x₃, x₂, x₁, RData.set, h_iwo]; omega) (hfit_peak.of_le (by omega))
+    (by simp [x₆, x₅, x₄, x₃, x₂, x₁, RData.set, h_iwo]; omega)
   set y := x₆.set mOldItemDst (arenaB + (arenaW - iwOld))
   have hf_y : MigFrame _ x y :=
     MigFrame.of_set.set_right.set_right.set_right.set_right.set_right.set_right

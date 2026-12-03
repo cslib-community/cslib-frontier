@@ -252,7 +252,7 @@ private theorem deleteLastHitTailCode_exec {U V w N n_init base : ℕ} {x y : RD
   have hb8_le : base + 8 ≤ x.frontier := by rw [hfr_eq]; omega
   obtain ⟨hex_sub, hy₇b⟩ := RDemonicExec.sub_bdd mK mFr mCur (x.frontier - (base + 8)) hy₆b hyf.le
     (by simpa [y₆, y₅, RData.set, hy₄_fr] using hb8_le)
-    (by simp [y₆, y₅, RData.set, hy₄_fr]) (hfit_fr.of_le (Nat.sub_le _ _))
+    (by simp [y₆, y₅, RData.set, hy₄_fr])
   set y₇ := y₆.set mK (x.frontier - (base + 8))
   obtain ⟨hex_sh, hzb, hfr_sub, hz_lt8, hf_sh⟩ :=
     exec_shrink hy₇b hfit1 hyf le_rfl hb8_le (by simp [y₇, RData.set])

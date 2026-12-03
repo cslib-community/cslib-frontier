@@ -646,9 +646,10 @@ theorem add_bdd (d i j : Fin r) (v : ℕ) (hx : x.Bounded w) (hL : x.frontier �
 
 /-- Execute `.op (.exactBin .sub d i j)` and preserve `RData.Bounded`. -/
 theorem sub_bdd (d i j : Fin r) (v : ℕ) (hx : x.Bounded w) (hL : x.frontier ≤ L_peak)
-    (hle : x.regs j ≤ x.regs i) (hv : x.regs i - x.regs j = v) (hfit : Fits w v) :
+    (hle : x.regs j ≤ x.regs i) (hv : x.regs i - x.regs j = v) :
     RDemonicExec (B := .exact) w L_peak (.op (.exactBin .sub d i j)) x 1 (· = x.set d v) ∧
       (x.set d v).Bounded w :=
+  let hfit : Fits w v := (hx.regs_fits i).of_le (hv ▸ Nat.sub_le _ _)
   ⟨exactBin hL (by simp [BinOp.evalExact, hle, hv]) hfit, hx.set hfit⟩
 
 /-- Indexed relational loop rule for `RDemonicExec`. -/

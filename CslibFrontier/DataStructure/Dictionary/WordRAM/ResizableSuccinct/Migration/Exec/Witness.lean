@@ -756,7 +756,7 @@ theorem exec_wNewItemWords {U V w N n L_peak : ℕ} {x : RData rResize}
 theorem exec_wTargetCap {U V w N_old n_hdr n_init_hdr base n L_peak fr : ℕ} {x : RData rResize}
     (hx : x.Bounded w) (hL : fr ≤ L_peak) (hxf : x.frontier = fr) (hfr : x.regs mFr = fr)
     (hhdr : RootHeaderValid U V w N_old n_hdr n_init_hdr base x.mem)
-    (hbase_lt : base < fr) (hnU : n ≤ U) (hfit1 : Fits w 1)
+    (hbase_lt : base < fr) (hnU : n ≤ U)
     (hbase : x.regs mBase = base) (hcnt : x.regs mCnt = n) :
     ∃ y : RData rResize,
       RDemonicExec w L_peak (RCode.ofCode (wTargetCap.code mFr srcTargetCap tmpTargetCap)) x
@@ -764,6 +764,7 @@ theorem exec_wTargetCap {U V w N_old n_hdr n_init_hdr base n L_peak fr : ℕ} {x
       y.Bounded w ∧ y.mem = x.mem ∧ y.frontier = fr ∧ y.regs mFr = fr ∧
       y.regs mNNew = targetCap U n ∧
       MigFrame (fun c => c == 1 || c == 149) x y := by
+  have hfit1 : Fits w 1 := (hxf ▸ hx.frontier_fits).of_le (by omega)
   obtain ⟨hpre, hv, hst, hres, hc⟩ :=
     computeTargetCapProg_spec (s := ⟨x.mem, fr⟩) hhdr hbase_lt hnU hfit1
   have hin : x.regs ∘ srcTargetCap = WordEncoding.encode (base, n) :=
@@ -963,23 +964,5 @@ theorem exec_shrink {w L_peak fr fr' : ℕ} {x : RData rResize}
     have h12 : mReg c ≠ mOne := mReg_ne fun h => by subst h; omega
     simp only [shrinkPost, Function.update_of_ne h10, Function.update_of_ne h12,
       Function.update_of_ne h11]
-
-/-- Transfer `ReducedKWise.Rep (base + epochHdrWords) ...` across memory agreeing below
-`base + offCompItems U w N`. -/
-theorem hashRep_congr_below_offCompItems {U w N base : ℕ} {θ : QuotHashSeed U N}
-    {mem₁ mem₂ : ℕ → ℕ}
-    (hrep : ReducedKWise.Rep (base + epochHdrWords) w (qBits U N) (hashB N)
-      (totalMicroBits N) 3 θ mem₁)
-    (heq : ∀ a < base + offCompItems U w N, mem₂ a = mem₁ a) :
-    ReducedKWise.Rep (base + epochHdrWords) w (qBits U N) (hashB N)
-      (totalMicroBits N) 3 θ mem₂ := by
-  have hsp : epochHdrWords + ReducedKWise.space w (qBits U N) (hashB N) (totalMicroBits N) 3 ≤
-      offCompItems U w N := by
-    unfold offCompItems offDenseToTail offTailToDense offCompGM offCompLM
-    dsimp only [epochHdrWords, epochHashSpace, epochQBits, epochHashB, qBits, hashB]; omega
-  have hsw : ReducedKWise.seedWords (qBits U N) (hashB N) (totalMicroBits N) 3 ≤
-      ReducedKWise.space w (qBits U N) (hashB N) (totalMicroBits N) 3 := Nat.le_add_right _ _
-  exact ⟨ReducedKWise.tableRep_congr hrep.1 (fun a _ h₂ => (heq a (by omega)).symm),
-    ReducedKWise.seedRep_congr (w := w) hrep.2 (fun a _ h₂ => (heq a (by omega)).symm)⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
