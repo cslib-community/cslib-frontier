@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.LampChart.Graph
-public import CslibFrontier.Foundations.Geometry.CAT0.NestedBarycenter
-public import CslibFrontier.Foundations.Geometry.CAT0.Exchange
-public import Mathlib.Analysis.InnerProductSpace.PiL2
+public import CslibFrontier.Foundations.Geometry.CAT0.Basic
+import CslibFrontier.Foundations.Data.Finset.ExpectResample
+import CslibFrontier.Foundations.Geometry.CAT0.NestedBarycenter
+import CslibFrontier.Foundations.Geometry.CAT0.Exchange
 
 /-!
 # Changing one lamp through the batches
@@ -19,7 +20,7 @@ public import Mathlib.Analysis.InnerProductSpace.PiL2
 batches"].** Let `p` place the states of the lamp graph in a complete CAT(0) space with every
 squared edge length at most its cost. For an array `g` and batches `y`, the point `T(g, y)`
 averages `p(g, θ, reports of y under θ)` over independent layouts `θ_a ∼ q` by nested
-barycenters, the last batch first (`Cslib.Probability.LampChart.Tpt`).
+barycenters, the last batch first.
 
 The paper compares the change of one lamp by a uniform word `x` along two routes: with independent
 batches, and with the batches of the hash chain of `x` itself, whose reports put `x` on their
@@ -33,7 +34,6 @@ step costs `√(cl + cS τ)`. Against the separation of the placement, this give
 
 * `Cslib.Probability.LampChart.readRep`: the report of a batch, the layout bits of its first
   letters.
-* `Cslib.Probability.LampChart.Tpt`: the nested barycenter `T(g, y)`.
 
 ## Main results
 
@@ -56,51 +56,28 @@ namespace Cslib.Probability.LampChart
 
 section Expect
 
-/-- **Resampling one coordinate** of a uniform point of a finite product leaves its law
-unchanged. -/
-theorem expect_expect_update {κ : Type*} [Fintype κ] [DecidableEq κ] {β : κ → Type*}
-    [∀ c, Fintype (β c)] [∀ c, Nonempty (β c)] (a : κ) (G : (∀ c, β c) → ℝ) :
-    𝔼 y, 𝔼 w : β a, G (Function.update y a w) = 𝔼 y, G y := by
-  classical
-  set e := Equiv.piSplitAt a β
-  have hupd (x : β a) (f : ∀ c : {c // c ≠ a}, β c) (w : β a) :
-      Function.update (e.symm (x, f)) a w = e.symm (w, f) := by
-    funext c
-    by_cases hc : c = a
-    · subst hc; simp [e, Equiv.piSplitAt]
-    · simp [e, Equiv.piSplitAt, hc]
-  have hsum : ∑ y, ∑ w : β a, G (Function.update y a w) =
-      Fintype.card (β a) * ∑ y, G y := by
-    rw [← e.symm.sum_comp, Fintype.sum_prod_type]
-    simp only [hupd, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-    rw [← e.symm.sum_comp, Fintype.sum_prod_type, Finset.sum_comm, Finset.mul_sum]
-  have hβ : (0 : ℝ) < Fintype.card (β a) := by exact_mod_cast Fintype.card_pos
-  have hY : (0 : ℝ) < Fintype.card (∀ c, β c) := by exact_mod_cast Fintype.card_pos
-  simp only [Fintype.expect_eq_sum_div_card, ← Finset.sum_div, hsum]
-  field_simp
-
 /-- **Minkowski's inequality for root mean squares** along a path: if `0 ≤ D ≤ ∑ₖ fₖ`, then
 `√(𝔼 D²) ≤ ∑ₖ √(𝔼 fₖ²)`. -/
-theorem sqrt_expect_sq_le_sum {Ω κ : Type*} [Fintype Ω] [Nonempty Ω] (K : Finset κ)
+private theorem sqrt_expect_sq_le_sum {Ω κ : Type*} [Fintype Ω] (K : Finset κ)
     (D : Ω → ℝ) (f : κ → Ω → ℝ) (hD : ∀ ω, 0 ≤ D ω)
     (hle : ∀ ω, D ω ≤ ∑ k ∈ K, f k ω) :
     √(𝔼 ω, D ω ^ 2) ≤ ∑ k ∈ K, √(𝔼 ω, f k ω ^ 2) := by
-  have hN : (0 : ℝ) < Fintype.card Ω := by exact_mod_cast Fintype.card_pos
-  have hnorm (g : Ω → ℝ) : √(𝔼 ω, g ω ^ 2) = ‖(WithLp.toLp 2 g : EuclideanSpace ℝ Ω)‖ /
-      √(Fintype.card Ω) := by
-    rw [EuclideanSpace.norm_eq, Fintype.expect_eq_sum_div_card, Real.sqrt_div' _ hN.le]
-    simp [Real.norm_eq_abs, sq_abs]
-  have h1 : 𝔼 ω, D ω ^ 2 ≤ 𝔼 ω, (∑ k ∈ K, f k ω) ^ 2 :=
-    Finset.expect_le_expect fun ω _ => pow_le_pow_left₀ (hD ω) (hle ω) 2
-  have h2 : (WithLp.toLp 2 (fun ω => ∑ k ∈ K, f k ω) : EuclideanSpace ℝ Ω) =
-      ∑ k ∈ K, (WithLp.toLp 2 (f k) : EuclideanSpace ℝ Ω) := by
-    ext ω; simp
-  calc √(𝔼 ω, D ω ^ 2) ≤ √(𝔼 ω, (∑ k ∈ K, f k ω) ^ 2) := Real.sqrt_le_sqrt h1
-    _ = ‖(WithLp.toLp 2 (fun ω => ∑ k ∈ K, f k ω) : EuclideanSpace ℝ Ω)‖ /
-          √(Fintype.card Ω) := hnorm _
-    _ ≤ (∑ k ∈ K, ‖(WithLp.toLp 2 (f k) : EuclideanSpace ℝ Ω)‖) / √(Fintype.card Ω) := by
-        rw [h2]; gcongr; exact norm_sum_le _ _
-    _ = ∑ k ∈ K, √(𝔼 ω, f k ω ^ 2) := by rw [Finset.sum_div]; simp only [hnorm]
+  classical
+  refine (Real.sqrt_le_sqrt (Finset.expect_le_expect fun ω _ =>
+    pow_le_pow_left₀ (hD ω) (hle ω) 2)).trans ?_
+  clear hle
+  induction K using Finset.induction_on with
+  | empty => simp
+  | insert k K hk ih =>
+    simp only [Finset.sum_insert hk]
+    apply Real.sqrt_le_iff.mpr
+    refine ⟨add_nonneg (Real.sqrt_nonneg _) (Finset.sum_nonneg fun _ _ => Real.sqrt_nonneg _), ?_⟩
+    have h := Fintype.expect_add_sq_le (X := f k) (Y := fun ω => ∑ j ∈ K, f j ω)
+      (a := 1) (b := 1) (A := 1) zero_le_one zero_le_one (Real.sqrt_nonneg _)
+      (Finset.sum_nonneg fun _ _ => Real.sqrt_nonneg _) zero_le_one
+      (by rw [Real.sq_sqrt (Finset.expect_nonneg fun _ _ => sq_nonneg _), mul_one])
+      (by simpa only [mul_one] using (Real.sqrt_le_iff.mp ih).2)
+    simpa only [one_mul, mul_one] using h
 
 end Expect
 
@@ -128,7 +105,7 @@ abbrev Batches (n : ℕ) (r : ℕ → ℕ) (P : ℕ) : Type := ∀ a : Fin P, Ba
   fun a => HashChain.chain σ x a
 
 /-- The first `a` batches from the hash chain of `x`, the others from `y`. -/
-@[expose] def mixB (σ : ∀ a, Batch n r a → Batch n r (a + 1)) (a : ℕ) (x : Batch n r 0)
+private def mixB (σ : ∀ a, Batch n r a → Batch n r (a + 1)) (a : ℕ) (x : Batch n r 0)
     (y : Batches n r P) : Batches n r P :=
   fun c => if (c : ℕ) < a then HashChain.chain σ x c else y c
 
@@ -136,31 +113,31 @@ variable {Y : Type*} [MetricSpace Y] [CompleteCAT0Space Y] [Nonempty Y] (q : ι 
   (hq : ∀ ℓ, 0 ≤ q ℓ) (p : State n r ι P M → Y)
 
 /-- The placed states of an array and batches, as a function of the chart. -/
-@[expose] def Fpl (g : Fin M → Batch n r 0) (y : Batches n r P) : (Fin P → ι) → Y :=
-  fun θ => p (g, θ, repOf b cut θ y)
+private def Fpl (g : Fin M → Batch n r 0) (y : Batches n r P) : (Fin P → ι) → Y :=
+  fun θ => p ⟨g, θ, repOf b cut θ y⟩
 
 variable [Fintype ι] [Nonempty ι]
 
 /-- **The averaged point** `T(g, y)`: the placed states averaged over the chart by nested
 barycenters, the last batch first. -/
-@[expose] noncomputable def Tpt (g : Fin M → Batch n r 0) (y : Batches n r P) : Y :=
+private noncomputable def Tpt (g : Fin M → Batch n r 0) (y : Batches n r P) : Y :=
   CAT0.nest q hq (Fpl b cut p g y) 0 P fun _ => Classical.arbitrary ι
+
+omit [Nonempty ι] in
+private theorem dist_nest_const_sq_le (hq1 : ∑ ℓ, q ℓ = 1) (F : (Fin P → ι) → Y)
+    (o : Y) {c : ℝ} (hF : ∀ θ, dist (F θ) o ^ 2 ≤ c) (a b' : ℕ) (θ : Fin P → ι) :
+    dist (CAT0.nest q hq F a b' θ) o ^ 2 ≤ c := by
+  conv_lhs => rw [← CAT0.nest_const q hq hq1 o a b' θ]
+  exact (CAT0.dist_nest_sq_le hq1 _ _ a b' θ).trans <|
+    (CAT0.nestEx_mono q hq hF a b' θ).trans_eq (CAT0.nestEx_const q hq1 c a b' θ)
 
 /-- **The averaged point is near the reference state**: every change of the chart and the reports
 costs at most `cS`. -/
-theorem dist_Tpt_ref_sq_le (hq1 : ∑ ℓ, q ℓ = 1) {cS : ℝ} (θ₀ : Fin P → ι)
-    (hSame : ∀ u v : State n r ι P M, u.1 = v.1 → dist (p u) (p v) ^ 2 ≤ cS)
+private theorem dist_Tpt_ref_sq_le (hq1 : ∑ ℓ, q ℓ = 1) {cS : ℝ} (θ₀ : Fin P → ι)
+    (hSame : ∀ u v : State n r ι P M, u.lamps = v.lamps → dist (p u) (p v) ^ 2 ≤ cS)
     (g : Fin M → Batch n r 0) (y : Batches n r P) :
     dist (Tpt b cut q hq p g y) (p (ref θ₀ g)) ^ 2 ≤ cS := by
-  have hconst := CAT0.nest_const q hq hq1 (p (ref θ₀ g)) 0 P
-    (fun _ : Fin P => Classical.arbitrary ι)
-  unfold Tpt
-  conv_lhs => rw [← hconst]
-  refine (CAT0.dist_nest_sq_le hq1 _ _ 0 P _).trans ?_
-  refine (CAT0.nestEx_mono q hq (ψ := fun _ => cS)
-    (fun θ => hSame (g, θ, repOf b cut θ y) (ref θ₀ g) rfl) 0 P _).trans
-    (le_of_eq ?_)
-  exact CAT0.nestEx_const q hq1 cS 0 P _
+  exact dist_nest_const_sq_le q hq hq1 _ _ (fun θ => hSame ⟨g, θ, repOf b cut θ y⟩ _ rfl) 0 P _
 
 end Setup
 
@@ -176,31 +153,31 @@ variable {n : ℕ} [NeZero n] {r : ℕ → ℕ} {ι : Type} [Fintype ι] {P M : 
   (θ : Fin P → ι)
 
 /-- The reports with the prefix `H` before the batch `a`, and the reports of `y` from it on. -/
-@[expose] def Rb (θ' : Fin P → ι) : Reports r P := fun c =>
+private def Rb (θ' : Fin P → ι) : Reports r P := fun c =>
   if (c : ℕ) < a then H c else readRep b cut c (θ' c) (y c)
 
 /-- The reports with the prefix `H`, the word `w` at the batch `a` and `y` after it. -/
-@[expose] def Rw (θ' : Fin P → ι) (w : Batch n r a) : Reports r P :=
+private def Rw (θ' : Fin P → ι) (w : Batch n r a) : Reports r P :=
   Rb b cut H (Function.update y a w) a θ'
 
 /-- The inner point: the placed states with the prefix reports `H` and the word `w` at the batch
 `a`, averaged over the layouts from `a` on. -/
-@[expose] noncomputable def fw (w : Batch n r a) : Y :=
-  CAT0.nest q hq (fun θ' => p (g, θ', Rw b cut H y a θ' w)) a P θ
+private noncomputable def fw (w : Batch n r a) : Y :=
+  CAT0.nest q hq (fun θ' => p ⟨g, θ', Rw b cut H y a θ' w⟩) a P θ
 
 /-- The report of the batch `a` under `ℓ`, with the bit of the letter `k` set to `β` if it is
 read. -/
-@[expose] def rk (w : Batch n r a) (k : Fin (r a)) (ℓ : ι) (β : Bool) : Fin (r a) → Bool :=
+private def rk (w : Batch n r a) (k : Fin (r a)) (ℓ : ι) (β : Bool) : Fin (r a) → Bool :=
   fun k' => if k' = k then (decide ((k : ℕ) < cut a ℓ) && β) else readRep b cut a ℓ w k'
 
 /-- The test points: the layout `ℓ` at the batch `a`, the bit `β` for the letter `k`, averaged
 over the later layouts. -/
-@[expose] noncomputable def zc (w : Batch n r a) (k : Fin (r a)) (ℓ : ι) (β : Bool) : Y :=
-  CAT0.nest q hq (fun θ' => p (g, θ', Function.update (Rb b cut H y a θ') a (rk b cut a w k ℓ β)))
+private noncomputable def zc (w : Batch n r a) (k : Fin (r a)) (ℓ : ι) (β : Bool) : Y :=
+  CAT0.nest q hq (fun θ' => p ⟨g, θ', Function.update (Rb b cut H y a θ') a (rk b cut a w k ℓ β)⟩)
     (a + 1) P (Function.update θ a ℓ)
 
 omit [NeZero n] [Fintype ι] in
-theorem Rw_update_eq (w : Batch n r a) (k : Fin (r a)) (i : Fin n) (ℓ : ι) {θ'' : Fin P → ι}
+private theorem Rw_update_eq (w : Batch n r a) (k : Fin (r a)) (i : Fin n) (ℓ : ι) {θ'' : Fin P → ι}
     (hθ : θ'' a = ℓ) :
     Rw b cut H y a θ'' (Function.update w k i) =
       Function.update (Rb b cut H y a θ'') a (rk b cut a w k ℓ (b ℓ i)) := by
@@ -218,7 +195,7 @@ theorem Rw_update_eq (w : Batch n r a) (k : Fin (r a)) (i : Fin n) (ℓ : ι) {�
 
 omit [NeZero n] in
 /-- **The inner point of a changed letter** is the barycenter of the test points. -/
-theorem fw_update (w : Batch n r a) (k : Fin (r a)) (i : Fin n) :
+private theorem fw_update (w : Batch n r a) (k : Fin (r a)) (i : Fin n) :
     fw b cut q hq p g H y a θ (Function.update w k i) =
       CAT0.bary q hq fun ℓ => zc b cut q hq p g H y a θ w k ℓ (b ℓ i) := by
   unfold fw
@@ -232,25 +209,14 @@ theorem fw_update (w : Batch n r a) (k : Fin (r a)) (i : Fin n) :
     rw [← this]; simp
   rw [Rw_update_eq b cut H y a w k i ℓ hθ]
 
-omit [NeZero n] in
-/-- The test points do not depend on the letter `k` itself. -/
-theorem zc_update (w : Batch n r a) (k : Fin (r a)) (i : Fin n) :
-    zc b cut q hq p g H y a θ (Function.update w k i) k = zc b cut q hq p g H y a θ w k := by
-  have : ∀ ℓ β, rk b cut a (Function.update w k i) k ℓ β = rk b cut a w k ℓ β := fun ℓ β => by
-    funext k'
-    by_cases hk : k' = k
-    · simp [rk, hk]
-    · simp [rk, readRep, hk]
-  funext ℓ β
-  simp only [zc, this]
-
 variable {q hq p}
 
 omit [NeZero n] in
 /-- **The two bits of a test are one flip apart.** -/
-theorem dist_zc_bit_sq_le (hq1 : ∑ ℓ, q ℓ = 1) {cf : ℝ} (hcf : 0 ≤ cf)
-    (hFlip : ∀ u v : State n r ι P M, u.1 = v.1 → OneBit u.chart v.chart u.reports v.reports →
-      dist (p u) (p v) ^ 2 ≤ cf) (w : Batch n r a) (k : Fin (r a)) (ℓ : ι) :
+private theorem dist_zc_bit_sq_le (hq1 : ∑ ℓ, q ℓ = 1) {cf : ℝ} (hcf : 0 ≤ cf)
+    (hFlip : ∀ u v : State n r ι P M, u.lamps = v.lamps →
+      OneBit u.chart v.chart u.reports v.reports → dist (p u) (p v) ^ 2 ≤ cf)
+    (w : Batch n r a) (k : Fin (r a)) (ℓ : ι) :
     dist (zc b cut q hq p g H y a θ w k ℓ false) (zc b cut q hq p g H y a θ w k ℓ true) ^ 2 ≤
       cf := by
   refine (CAT0.dist_nest_sq_le hq1 _ _ (a + 1) P _).trans ?_
@@ -258,7 +224,7 @@ theorem dist_zc_bit_sq_le (hq1 : ∑ ℓ, q ℓ = 1) {cf : ℝ} (hcf : 0 ≤ cf)
     (le_of_eq (CAT0.nestEx_const q hq1 cf (a + 1) P _))
   by_cases hk : (k : ℕ) < cut a ℓ
   · refine hFlip _ _ rfl ⟨rfl, a, k, ?_⟩
-    simp only [State.reports, Function.update_self, Function.update_idem]
+    simp only [Function.update_self, Function.update_idem]
     congr 1
     funext k'
     by_cases hk' : k' = k
@@ -271,14 +237,14 @@ theorem dist_zc_bit_sq_le (hq1 : ∑ ℓ, q ℓ = 1) {cf : ℝ} (hcf : 0 ≤ cf)
 
 omit [NeZero n] in
 /-- **The tests have diameter at most a batch change.** -/
-theorem dist_zc_sq_le (hq1 : ∑ ℓ, q ℓ = 1) {cb : ℝ}
-    (hBatch : ∀ (u v : State n r ι P M) (c : Fin P), u.1 = v.1 →
+private theorem dist_zc_sq_le (hq1 : ∑ ℓ, q ℓ = 1) {cb : ℝ}
+    (hBatch : ∀ (u v : State n r ι P M) (c : Fin P), u.lamps = v.lamps →
       AgreeOff c u.chart v.chart u.reports v.reports → dist (p u) (p v) ^ 2 ≤ cb)
     (w : Batch n r a) (k : Fin (r a)) (ℓ ℓ' : ι) (β β' : Bool) :
     dist (zc b cut q hq p g H y a θ w k ℓ β) (zc b cut q hq p g H y a θ w k ℓ' β') ^ 2 ≤ cb := by
   have hre : zc b cut q hq p g H y a θ w k ℓ' β' = CAT0.nest q hq (fun θ'' =>
-      p (g, Function.update θ'' a ℓ', Function.update (Rb b cut H y a (Function.update θ'' a ℓ'))
-        a (rk b cut a w k ℓ' β'))) (a + 1) P (Function.update θ a ℓ) := by
+      p ⟨g, Function.update θ'' a ℓ', Function.update (Rb b cut H y a (Function.update θ'' a ℓ'))
+        a (rk b cut a w k ℓ' β')⟩) (a + 1) P (Function.update θ a ℓ) := by
     unfold zc
     rw [← Function.update_idem (a := a) ℓ ℓ' θ]
     exact CAT0.nest_update_below q hq _ ℓ' (a + 1) (Nat.lt_succ_self _) _
@@ -286,16 +252,16 @@ theorem dist_zc_sq_le (hq1 : ∑ ℓ, q ℓ = 1) {cb : ℝ}
   refine (CAT0.dist_nest_sq_le hq1 _ _ (a + 1) P _).trans ?_
   refine (CAT0.nestEx_mono q hq (ψ := fun _ => cb) (fun θ'' => ?_) (a + 1) P _).trans
     (le_of_eq (CAT0.nestEx_const q hq1 cb (a + 1) P _))
-  refine hBatch _ _ a rfl fun c hc => ⟨by simp [State.chart, Function.update_of_ne hc], ?_⟩
-  simp only [State.reports, Function.update_of_ne hc, Rb]
+  refine hBatch _ _ a rfl fun c hc => ⟨by simp [Function.update_of_ne hc], ?_⟩
+  simp only [Function.update_of_ne hc, Rb]
 
 omit [NeZero n] in
 /-- **One letter**: changing the letter `k` of the batch `a` moves the inner point, in mean
 square, by at most `cf J²`. -/
-theorem letter_bound (hq1 : ∑ ℓ, q ℓ = 1) {cf cb J : ℝ} (hcf : 0 ≤ cf)
-    (hFlip : ∀ u v : State n r ι P M, u.1 = v.1 → OneBit u.chart v.chart u.reports v.reports →
-      dist (p u) (p v) ^ 2 ≤ cf)
-    (hBatch : ∀ (u v : State n r ι P M) (c : Fin P), u.1 = v.1 →
+private theorem letter_bound (hq1 : ∑ ℓ, q ℓ = 1) {cf cb J : ℝ} (hcf : 0 ≤ cf)
+    (hFlip : ∀ u v : State n r ι P M, u.lamps = v.lamps →
+      OneBit u.chart v.chart u.reports v.reports → dist (p u) (p v) ^ 2 ≤ cf)
+    (hBatch : ∀ (u v : State n r ι P M) (c : Fin P), u.lamps = v.lamps →
       AgreeOff c u.chart v.chart u.reports v.reports → dist (p u) (p v) ^ 2 ≤ cb)
     (hJ : ∀ (z : ι → Bool → Y) (u : Fin n → Y), (∀ ℓ, dist (z ℓ false) (z ℓ true) ^ 2 ≤ cf) →
       (∀ ℓ β ℓ' β', dist (z ℓ β) (z ℓ' β') ^ 2 ≤ cb) →
@@ -305,8 +271,9 @@ theorem letter_bound (hq1 : ∑ ℓ, q ℓ = 1) {cf cb J : ℝ} (hcf : 0 ≤ cf)
     𝔼 w : Batch n r a, 𝔼 i : Fin n,
       dist (fw b cut q hq p g H y a θ w) (fw b cut q hq p g H y a θ (Function.update w k i)) ^ 2 ≤
         cf * J ^ 2 := by
-  have hres := expect_expect_update (β := fun _ : Fin (r a) => Fin n) k fun w => 𝔼 i : Fin n,
-    dist (fw b cut q hq p g H y a θ w) (fw b cut q hq p g H y a θ (Function.update w k i)) ^ 2
+  have hres := Fintype.expect_expect_update_pi (X := fun _ : Fin (r a) => Fin n) (fun w =>
+    𝔼 i : Fin n, dist (fw b cut q hq p g H y a θ w)
+      (fw b cut q hq p g H y a θ (Function.update w k i)) ^ 2) k
   rw [← hres]
   refine (Finset.expect_le_expect fun w _ => ?_).trans
     (le_of_eq (Finset.expect_const Finset.univ_nonempty _))
@@ -320,10 +287,10 @@ theorem letter_bound (hq1 : ∑ ℓ, q ℓ = 1) {cf cb J : ℝ} (hcf : 0 ≤ cf)
 omit [NeZero n] in
 /-- **One batch**: replacing the batch `a` by an independent word moves the inner point, in mean
 square, by at most `r_a cf J²`. -/
-theorem batch_bound (hq1 : ∑ ℓ, q ℓ = 1) {cf cb J : ℝ} (hcf : 0 ≤ cf)
-    (hFlip : ∀ u v : State n r ι P M, u.1 = v.1 → OneBit u.chart v.chart u.reports v.reports →
-      dist (p u) (p v) ^ 2 ≤ cf)
-    (hBatch : ∀ (u v : State n r ι P M) (c : Fin P), u.1 = v.1 →
+private theorem batch_bound (hq1 : ∑ ℓ, q ℓ = 1) {cf cb J : ℝ} (hcf : 0 ≤ cf)
+    (hFlip : ∀ u v : State n r ι P M, u.lamps = v.lamps →
+      OneBit u.chart v.chart u.reports v.reports → dist (p u) (p v) ^ 2 ≤ cf)
+    (hBatch : ∀ (u v : State n r ι P M) (c : Fin P), u.lamps = v.lamps →
       AgreeOff c u.chart v.chart u.reports v.reports → dist (p u) (p v) ^ 2 ≤ cb)
     (hJ : ∀ (z : ι → Bool → Y) (u : Fin n → Y), (∀ ℓ, dist (z ℓ false) (z ℓ true) ^ 2 ≤ cf) →
       (∀ ℓ β ℓ' β', dist (z ℓ β) (z ℓ' β') ^ 2 ≤ cb) →
@@ -343,7 +310,7 @@ theorem batch_bound (hq1 : ∑ ℓ, q ℓ = 1) {cf cb J : ℝ} (hcf : 0 ≤ cf)
 
 omit [NeZero n] in
 /-- The inner point uses the prefix only before the batch `a`. -/
-theorem fw_prefix {H' : Reports r P} (hH : ∀ c : Fin P, (c : ℕ) < a → H c = H' c)
+private theorem fw_prefix {H' : Reports r P} (hH : ∀ c : Fin P, (c : ℕ) < a → H c = H' c)
     (w : Batch n r a) : fw b cut q hq p g H y a θ w = fw b cut q hq p g H' y a θ w := by
   have : ∀ θ', Rw b cut H y a θ' w = Rw b cut H' y a θ' w := fun θ' => by
     funext c
@@ -355,22 +322,17 @@ theorem fw_prefix {H' : Reports r P} (hH : ∀ c : Fin P, (c : ℕ) < a → H c 
 
 omit [NeZero n] in
 /-- The inner point does not use the batch `a` of `y`. -/
-theorem fw_update_y (w' w : Batch n r a) :
+private theorem fw_update_y (w' w : Batch n r a) :
     fw b cut q hq p g H (Function.update y a w') a θ w = fw b cut q hq p g H y a θ w := by
   simp only [fw, Rw, Function.update_idem]
 
 omit [NeZero n] in
 /-- **The inner point is near the reference state.** -/
-theorem dist_fw_ref_sq_le (hq1 : ∑ ℓ, q ℓ = 1) {cS : ℝ} (θ₀ : Fin P → ι)
-    (hSame : ∀ u v : State n r ι P M, u.1 = v.1 → dist (p u) (p v) ^ 2 ≤ cS)
+private theorem dist_fw_ref_sq_le (hq1 : ∑ ℓ, q ℓ = 1) {cS : ℝ} (θ₀ : Fin P → ι)
+    (hSame : ∀ u v : State n r ι P M, u.lamps = v.lamps → dist (p u) (p v) ^ 2 ≤ cS)
     (w : Batch n r a) : dist (fw b cut q hq p g H y a θ w) (p (ref θ₀ g)) ^ 2 ≤ cS := by
-  have hconst := CAT0.nest_const q hq hq1 (p (ref θ₀ g)) a P θ
-  unfold fw
-  conv_lhs => rw [← hconst]
-  refine (CAT0.dist_nest_sq_le hq1 _ _ a P _).trans ?_
-  refine (CAT0.nestEx_mono q hq (ψ := fun _ => cS)
-    (fun θ' => hSame (g, θ', Rw b cut H y a θ' w) (ref θ₀ g) rfl) a P _).trans
-    (le_of_eq (CAT0.nestEx_const q hq1 cS a P _))
+  exact dist_nest_const_sq_le q hq hq1 _ _
+    (fun θ' => hSame ⟨g, θ', Rw b cut H y a θ' w⟩ _ rfl) a P θ
 
 end Letters
 
@@ -385,8 +347,8 @@ variable {n : ℕ} [NeZero n] {r : ℕ → ℕ} {ι : Type} [Fintype ι] {P M : 
 
 omit [NeZero n] in
 /-- With the first `a` batches from the chain, the inner point is that of the word `y a`. -/
-theorem nest_mixB (g : Fin M → Batch n r 0) (a : Fin P) (x : Batch n r 0) (y : Batches n r P)
-    (θ : Fin P → ι) :
+private theorem nest_mixB (g : Fin M → Batch n r 0) (a : Fin P) (x : Batch n r 0)
+    (y : Batches n r P) (θ : Fin P → ι) :
     CAT0.nest q hq (Fpl b cut p g (mixB σ a x y)) a P θ =
       fw b cut q hq p g (repOf b cut θ (chainB σ x)) y a θ (y a) := by
   unfold fw
@@ -402,7 +364,7 @@ theorem nest_mixB (g : Fin M → Batch n r 0) (a : Fin P) (x : Batch n r 0) (y :
 omit [NeZero n] in
 /-- With the first `a + 1` batches from the chain, the inner point is that of the chain's batch
 `a`. -/
-theorem nest_mixB_succ (g : Fin M → Batch n r 0) (a : Fin P) (x : Batch n r 0)
+private theorem nest_mixB_succ (g : Fin M → Batch n r 0) (a : Fin P) (x : Batch n r 0)
     (y : Batches n r P) (θ : Fin P → ι) :
     CAT0.nest q hq (Fpl b cut p g (mixB σ (a + 1) x y)) a P θ =
       fw b cut q hq p g (repOf b cut θ (chainB σ x)) y a θ (HashChain.chain σ x a) := by
@@ -425,10 +387,10 @@ theorem nest_mixB_succ (g : Fin M → Batch n r 0) (a : Fin P) (x : Batch n r 0)
 omit [NeZero n] in
 /-- **The fresh comparison**: with independent prefix reports and an independent word at the
 batch `a`, the inner point moves in mean square by at most `r_a cf J²`. -/
-theorem inner_fresh_bound (hq1 : ∑ ℓ, q ℓ = 1) {cf cb J : ℝ} (hcf : 0 ≤ cf)
-    (hFlip : ∀ u v : State n r ι P M, u.1 = v.1 → OneBit u.chart v.chart u.reports v.reports →
-      dist (p u) (p v) ^ 2 ≤ cf)
-    (hBatch : ∀ (u v : State n r ι P M) (c : Fin P), u.1 = v.1 →
+private theorem inner_fresh_bound (hq1 : ∑ ℓ, q ℓ = 1) {cf cb J : ℝ} (hcf : 0 ≤ cf)
+    (hFlip : ∀ u v : State n r ι P M, u.lamps = v.lamps →
+      OneBit u.chart v.chart u.reports v.reports → dist (p u) (p v) ^ 2 ≤ cf)
+    (hBatch : ∀ (u v : State n r ι P M) (c : Fin P), u.lamps = v.lamps →
       AgreeOff c u.chart v.chart u.reports v.reports → dist (p u) (p v) ^ 2 ≤ cb)
     (hJ : ∀ (z : ι → Bool → Y) (u : Fin n → Y), (∀ ℓ, dist (z ℓ false) (z ℓ true) ^ 2 ≤ cf) →
       (∀ ℓ β ℓ' β', dist (z ℓ β) (z ℓ' β') ^ 2 ≤ cb) →
@@ -446,14 +408,14 @@ theorem inner_fresh_bound (hq1 : ∑ ℓ, q ℓ = 1) {cf cb J : ℝ} (hcf : 0 �
       𝔼 y : Batches n r P, 𝔼 w : Batch n r a,
         dist (fw b cut q hq p g (repOf b cut θ y') y a θ w)
           (fw b cut q hq p g (repOf b cut θ y') y a θ (y' a)) ^ 2 := by
-    rw [← expect_expect_update (β := fun c : Fin P => Batch n r c) a]
+    rw [← Fintype.expect_expect_update_pi (X := fun c : Fin P => Batch n r c) _ a]
     simp only [Function.update_self, fw_update_y]
   simp only [h1]
   -- resample the batch `a` of `y'`
-  have h2 := expect_expect_update (β := fun c : Fin P => Batch n r c) a fun y' =>
+  have h2 := Fintype.expect_expect_update_pi (X := fun c : Fin P => Batch n r c) (fun y' =>
     𝔼 y : Batches n r P, 𝔼 w : Batch n r a,
       dist (fw b cut q hq p g (repOf b cut θ y') y a θ w)
-        (fw b cut q hq p g (repOf b cut θ y') y a θ (y' a)) ^ 2
+        (fw b cut q hq p g (repOf b cut θ y') y a θ (y' a)) ^ 2) a
   rw [← h2]
   have hpre (y' : Batches n r P) (w' : Batch n r a) :
       ∀ c : Fin P, (c : ℕ) < a →
@@ -482,11 +444,11 @@ theorem inner_fresh_bound (hq1 : ∑ ℓ, q ℓ = 1) {cf cb J : ℝ} (hcf : 0 �
 omit [NeZero n] in
 /-- **Replacing the batch `a`** by the chain's batch moves `T`, in mean square, by at most
 `r_a cf J² + 4 cS tv`, where `tv` bounds the error of the chain's law (property 1). -/
-theorem step_bound (hq1 : ∑ ℓ, q ℓ = 1) {cf cb cS J tv : ℝ} (hcf : 0 ≤ cf) (θ₀ : Fin P → ι)
-    (hSame : ∀ u v : State n r ι P M, u.1 = v.1 → dist (p u) (p v) ^ 2 ≤ cS)
-    (hFlip : ∀ u v : State n r ι P M, u.1 = v.1 → OneBit u.chart v.chart u.reports v.reports →
-      dist (p u) (p v) ^ 2 ≤ cf)
-    (hBatch : ∀ (u v : State n r ι P M) (c : Fin P), u.1 = v.1 →
+private theorem step_bound (hq1 : ∑ ℓ, q ℓ = 1) {cf cb cS J tv : ℝ} (hcf : 0 ≤ cf) (θ₀ : Fin P → ι)
+    (hSame : ∀ u v : State n r ι P M, u.lamps = v.lamps → dist (p u) (p v) ^ 2 ≤ cS)
+    (hFlip : ∀ u v : State n r ι P M, u.lamps = v.lamps →
+      OneBit u.chart v.chart u.reports v.reports → dist (p u) (p v) ^ 2 ≤ cf)
+    (hBatch : ∀ (u v : State n r ι P M) (c : Fin P), u.lamps = v.lamps →
       AgreeOff c u.chart v.chart u.reports v.reports → dist (p u) (p v) ^ 2 ≤ cb)
     (hJ : ∀ (z : ι → Bool → Y) (u : Fin n → Y), (∀ ℓ, dist (z ℓ false) (z ℓ true) ^ 2 ≤ cf) →
       (∀ ℓ β ℓ' β', dist (z ℓ β) (z ℓ' β') ^ 2 ≤ cb) →
@@ -502,9 +464,6 @@ theorem step_bound (hq1 : ∑ ℓ, q ℓ = 1) {cf cb cS J tv : ℝ} (hcf : 0 ≤
       dist (Tpt b cut q hq p g (mixB σ a x y)) (Tpt b cut q hq p g (mixB σ (a + 1) x y)) ^ 2 ≤
         r a * (cf * J ^ 2) + 4 * cS * tv := by
   set θz : Fin P → ι := fun _ => Classical.arbitrary ι
-  have hcS : 0 ≤ cS := by
-    have := hSame (fun _ => 0, θz, fun _ _ => false) (fun _ => 0, θz, fun _ _ => false) rfl
-    simpa using (sq_nonneg _).trans this
   set Φ : (Fin M → Batch n r 0) → (Fin P → ι) → Batches n r P → Reports r P → Batch n r a → ℝ :=
     fun g θ y H w => dist (fw b cut q hq p g H y a θ (y a)) (fw b cut q hq p g H y a θ w) ^ 2
   -- the outer layouts: contraction
@@ -523,17 +482,11 @@ theorem step_bound (hq1 : ∑ ℓ, q ℓ = 1) {cf cb cS J tv : ℝ} (hcf : 0 ≤
   -- the bound on `Φ`
   have hΦ (g : Fin M → Batch n r 0) (θ : Fin P → ι) (y : Batches n r P) (H : Reports r P)
       (w : Batch n r a) : Φ g θ y H w ≤ 4 * cS := by
-    have h1 := dist_fw_ref_sq_le (hq := hq) b cut g H y a θ hq1 θ₀ hSame (y a)
-    have h2 := dist_fw_ref_sq_le (hq := hq) b cut g H y a θ hq1 θ₀ hSame w
-    have h3 := dist_triangle_right (fw b cut q hq p g H y a θ (y a)) (fw b cut q hq p g H y a θ w)
-      (p (ref θ₀ g))
-    have hs1 : dist (fw b cut q hq p g H y a θ (y a)) (p (ref θ₀ g)) ≤ √cS :=
-      Real.le_sqrt_of_sq_le h1
-    have hs2 : dist (fw b cut q hq p g H y a θ w) (p (ref θ₀ g)) ≤ √cS := Real.le_sqrt_of_sq_le h2
-    have : dist (fw b cut q hq p g H y a θ (y a)) (fw b cut q hq p g H y a θ w) ≤ 2 * √cS := by
-      linarith
-    calc Φ g θ y H w ≤ (2 * √cS) ^ 2 := pow_le_pow_left₀ dist_nonneg this 2
-      _ = 4 * cS := by rw [mul_pow, Real.sq_sqrt hcS]; ring
+    have hd := dist_fw_ref_sq_le (hq := hq) b cut g H y a θ hq1 θ₀ hSame
+    let f := fw b cut q hq p g H y a θ
+    let o := p (ref θ₀ g)
+    apply (pow_le_pow_left₀ dist_nonneg (dist_triangle_right (f (y a)) (f w) o) 2).trans
+    nlinarith only [hd (y a), hd w, sq_nonneg (dist (f (y a)) o - dist (f w) o)]
   have hpre (g : Fin M → Batch n r 0) (θ : Fin P → ι) (y : Batches n r P) :
       ∀ H H' w, (∀ c : Fin P, (c : ℕ) < a → H c = H' c) → Φ g θ y H w = Φ g θ y H' w :=
     fun H H' w hH => by simp only [Φ, fw_prefix b cut g H y a θ hH]
@@ -570,19 +523,18 @@ theorem step_bound (hq1 : ∑ ℓ, q ℓ = 1) {cf cb cS J tv : ℝ} (hcf : 0 ≤
           have := inner_fresh_bound (hq := hq) b cut hq1 hcf hFlip hBatch hJ g a θ
           simp only [Φ]
           linarith) 0 a θz
-    _ = _ := by
-        rw [CAT0.nestEx_const q hq1 _ 0 a,
-          Finset.expect_const Finset.univ_nonempty]
+    _ = _ := by rw [CAT0.nestEx_const q hq1, Fintype.expect_const]
 
 open Classical in
 /-- **The middle step**: with the chain's own batches in place, a lamp increment by the word
 uses the list move when the reports are typical: in mean square at most `cl + cS τ`. -/
-theorem middle_bound (hq1 : ∑ ℓ, q ℓ = 1) {cS cl τ : ℝ} (hcl : 0 ≤ cl) (hcS : 0 ≤ cS)
+private theorem middle_bound (hq1 : ∑ ℓ, q ℓ = 1) {cS cl τ : ℝ} (hcl : 0 ≤ cl) (hcS : 0 ≤ cS)
     (typ : ∀ a, ι → (Fin (r a) → Bool) → Prop)
-    (hLamp : ∀ (u v : State n r ι P M) (j : Fin M), u.2 = v.2 → OneLamp j u.1 v.1 →
-      dist (p u) (p v) ^ 2 ≤ cS)
-    (hList : ∀ (u v : State n r ι P M) (j : Fin M), u.2 = v.2 → Typical typ u.chart u.reports →
-      OneLamp j u.1 v.1 → v.1 j - u.1 j ∈ list σ (readRep b cut) u.chart u.reports →
+    (hLamp : ∀ (u v : State n r ι P M) (j : Fin M), u.chart = v.chart → u.reports = v.reports →
+      OneLamp j u.lamps v.lamps → dist (p u) (p v) ^ 2 ≤ cS)
+    (hList : ∀ (u v : State n r ι P M) (j : Fin M), u.chart = v.chart → u.reports = v.reports →
+      Typical typ u.chart u.reports → OneLamp j u.lamps v.lamps →
+      v.lamps j - u.lamps j ∈ list σ (readRep b cut) u.chart u.reports →
       dist (p u) (p v) ^ 2 ≤ cl)
     [Nonempty ι] (hτ : ∀ θ : Fin P → ι,
       𝔼 x : Batch n r 0, (if Typical typ θ (repOf b cut θ (chainB σ x)) then (0 : ℝ) else 1) ≤ τ)
@@ -598,16 +550,14 @@ theorem middle_bound (hq1 : ∑ ℓ, q ℓ = 1) {cS cl τ : ℝ} (hcl : 0 ≤ cl
         cl + cS * (if Typical typ θ (repOf b cut θ (chainB σ x)) then (0 : ℝ) else 1) := by
     by_cases ht : Typical typ θ (repOf b cut θ (chainB σ x))
     · simp only [ht, ↓reduceIte, mul_zero, add_zero]
-      refine hList _ _ j rfl ht (fun i hi => (Function.update_of_ne hi _ _).symm) ?_
+      refine hList _ _ j rfl rfl ht (fun i hi => (Function.update_of_ne hi _ _).symm) ?_
       have hx : Function.update g j (g j + x) j - g j = x := by
         rw [Function.update_self]; abel
       rw [hx]
-      simp only [list, Finset.mem_filter, Finset.mem_univ, true_and]
-      intro a
-      rfl
+      exact mem_list_chain σ (readRep b cut) θ x
     · simp only [ht, ↓reduceIte, mul_one]
-      have := hLamp (g, θ, repOf b cut θ (chainB σ x))
-        (Function.update g j (g j + x), θ, repOf b cut θ (chainB σ x)) j rfl
+      have := hLamp ⟨g, θ, repOf b cut θ (chainB σ x)⟩
+        ⟨Function.update g j (g j + x), θ, repOf b cut θ (chainB σ x)⟩ j rfl rfl
         (fun i hi => (Function.update_of_ne hi _ _).symm)
       unfold Fpl
       linarith
@@ -634,16 +584,11 @@ theorem middle_bound (hq1 : ∑ ℓ, q ℓ = 1) {cS cl τ : ℝ} (hcl : 0 ≤ cl
     _ = cl + cS * τ := by
         rw [CAT0.nestEx_const q hq1 _ 0 P, Finset.expect_const Finset.univ_nonempty]
 
-omit [NeZero n] in
-theorem expect_prod_univ {α β : Type*} [Fintype α] [Fintype β] (f : α → β → ℝ) :
-    𝔼 ω : α × β, f ω.1 ω.2 = 𝔼 a, 𝔼 b', f a b' := by
-  rw [← Finset.expect_product', Finset.univ_product_univ]
-
 /-- **The demand separation survives averaging**: the placement's reference states are separated,
 the averaged points stay within `√cS` of them, and the coordinate exchange over the lamps bounds
 the separation by the changes of single lamps. -/
-theorem demand_bound (hq1 : ∑ ℓ, q ℓ = 1) {cS : ℝ} (θ₀ : Fin P → ι)
-    (hSame : ∀ u v : State n r ι P M, u.1 = v.1 → dist (p u) (p v) ^ 2 ≤ cS)
+private theorem demand_bound (hq1 : ∑ ℓ, q ℓ = 1) {cS : ℝ} (θ₀ : Fin P → ι)
+    (hSame : ∀ u v : State n r ι P M, u.lamps = v.lamps → dist (p u) (p v) ^ 2 ≤ cS)
     [Nonempty ι] (y : Batches n r P) :
     √(𝔼 g : Fin M → Batch n r 0, 𝔼 g' : Fin M → Batch n r 0,
         dist (p (ref θ₀ g)) (p (ref θ₀ g')) ^ 2) ≤
@@ -651,9 +596,6 @@ theorem demand_bound (hq1 : ∑ ℓ, q ℓ = 1) {cS : ℝ} (θ₀ : Fin P → ι
         dist (Tpt b cut q hq p g y) (Tpt b cut q hq p (Function.update g j (g j + x)) y) ^ 2) +
         2 * √cS := by
   set T := fun g : Fin M → Batch n r 0 => Tpt b cut q hq p g y
-  have hcS : 0 ≤ cS := by
-    have := dist_Tpt_ref_sq_le b cut q hq p hq1 θ₀ hSame (fun _ => 0) y
-    exact (sq_nonneg _).trans this
   have hc (g : Fin M → Batch n r 0) : dist (T g) (p (ref θ₀ g)) ≤ √cS :=
     Real.le_sqrt_of_sq_le (dist_Tpt_ref_sq_le b cut q hq p hq1 θ₀ hSame g y)
   -- Minkowski over pairs
@@ -667,31 +609,27 @@ theorem demand_bound (hq1 : ∑ ℓ, q ℓ = 1) {cS : ℝ} (θ₀ : Fin P → ι
       linarith [hc ω.1, hc ω.2, dist_comm (p (ref θ₀ ω.1)) (T ω.1)])
   rw [Fin.sum_univ_two] at hmink
   simp only [↓reduceIte, Fin.one_eq_zero_iff, OfNat.ofNat_ne_one] at hmink
-  rw [expect_prod_univ (fun g g' => dist (p (ref θ₀ g)) (p (ref θ₀ g')) ^ 2),
-    expect_prod_univ (fun g g' => dist (T g) (T g') ^ 2)] at hmink
-  have hconst : √(𝔼 _ω : (Fin M → Batch n r 0) × (Fin M → Batch n r 0), (2 * √cS) ^ 2) =
-      2 * √cS := by
-    rw [Fintype.expect_const, Real.sqrt_sq (by positivity)]
-  rw [hconst] at hmink
+  simp only [Fintype.expect_prod_type, Fintype.expect_const,
+    Real.sqrt_sq (by positivity : 0 ≤ 2 * √cS)] at hmink
   refine hmink.trans (add_le_add_left (Real.sqrt_le_sqrt ?_) _)
   -- the coordinate exchange over the lamps
   refine (CAT0.expect_dist_sq_le_sum_expect_update (α := fun _ : Fin M => Batch n r 0) T).trans
     (le_of_eq ?_)
   refine Finset.sum_congr rfl fun j _ => Finset.expect_congr rfl fun g _ => ?_
-  exact (Fintype.expect_equiv (Equiv.addLeft (g j)) _ _ fun x => rfl).symm
+  exact (Fintype.expect_add_left (fun w => dist (T g) (T (Function.update g j w)) ^ 2) (g j)).symm
 
 omit [NeZero n] in
-theorem mixB_zero (x : Batch n r 0) (y : Batches n r P) : mixB σ 0 x y = y := by
+private theorem mixB_zero (x : Batch n r 0) (y : Batches n r P) : mixB σ 0 x y = y := by
   funext c; simp [mixB]
 
 omit [NeZero n] in
-theorem mixB_P (x : Batch n r 0) (y : Batches n r P) : mixB σ P x y = chainB σ x := by
+private theorem mixB_P (x : Batch n r 0) (y : Batches n r P) : mixB σ P x y = chainB σ x := by
   funext c; simp [mixB, chainB, c.isLt]
 
 omit [NeZero n] in
 /-- **The path through the batches**: change the lamp after replacing every batch by the chain's,
 and restore them. -/
-theorem dist_Tpt_le_path [Nonempty ι] (g g' : Fin M → Batch n r 0) (x : Batch n r 0)
+private theorem dist_Tpt_le_path [Nonempty ι] (g g' : Fin M → Batch n r 0) (x : Batch n r 0)
     (y : Batches n r P) :
     dist (Tpt b cut q hq p g y) (Tpt b cut q hq p g' y) ≤
       (∑ a : Fin P, dist (Tpt b cut q hq p g (mixB σ a x y))
@@ -718,15 +656,16 @@ Lemma 7.2]: against the separation of the placement's reference states,
 `√D₀ - 2 √cS ≤ √M (2 ∑ₐ √(rₐ cf J² + 4 cS tvₐ) + √(cl + cS τ))`. -/
 theorem separation_le (hq1 : ∑ ℓ, q ℓ = 1) {cf cb cS cl J τ : ℝ} (tv : Fin P → ℝ)
     (hcf : 0 ≤ cf) (hcl : 0 ≤ cl) (θ₀ : Fin P → ι) (typ : ∀ a, ι → (Fin (r a) → Bool) → Prop)
-    (hSame : ∀ u v : State n r ι P M, u.1 = v.1 → dist (p u) (p v) ^ 2 ≤ cS)
-    (hFlip : ∀ u v : State n r ι P M, u.1 = v.1 → OneBit u.chart v.chart u.reports v.reports →
-      dist (p u) (p v) ^ 2 ≤ cf)
-    (hBatch : ∀ (u v : State n r ι P M) (c : Fin P), u.1 = v.1 →
+    (hSame : ∀ u v : State n r ι P M, u.lamps = v.lamps → dist (p u) (p v) ^ 2 ≤ cS)
+    (hFlip : ∀ u v : State n r ι P M, u.lamps = v.lamps →
+      OneBit u.chart v.chart u.reports v.reports → dist (p u) (p v) ^ 2 ≤ cf)
+    (hBatch : ∀ (u v : State n r ι P M) (c : Fin P), u.lamps = v.lamps →
       AgreeOff c u.chart v.chart u.reports v.reports → dist (p u) (p v) ^ 2 ≤ cb)
-    (hLamp : ∀ (u v : State n r ι P M) (j : Fin M), u.2 = v.2 → OneLamp j u.1 v.1 →
-      dist (p u) (p v) ^ 2 ≤ cS)
-    (hList : ∀ (u v : State n r ι P M) (j : Fin M), u.2 = v.2 → Typical typ u.chart u.reports →
-      OneLamp j u.1 v.1 → v.1 j - u.1 j ∈ list σ (readRep b cut) u.chart u.reports →
+    (hLamp : ∀ (u v : State n r ι P M) (j : Fin M), u.chart = v.chart → u.reports = v.reports →
+      OneLamp j u.lamps v.lamps → dist (p u) (p v) ^ 2 ≤ cS)
+    (hList : ∀ (u v : State n r ι P M) (j : Fin M), u.chart = v.chart → u.reports = v.reports →
+      Typical typ u.chart u.reports → OneLamp j u.lamps v.lamps →
+      v.lamps j - u.lamps j ∈ list σ (readRep b cut) u.chart u.reports →
       dist (p u) (p v) ^ 2 ≤ cl)
     (hJ : ∀ (z : ι → Bool → Y) (u : Fin n → Y), (∀ ℓ, dist (z ℓ false) (z ℓ true) ^ 2 ≤ cf) →
       (∀ ℓ β ℓ' β', dist (z ℓ β) (z ℓ' β') ^ 2 ≤ cb) →
@@ -744,9 +683,7 @@ theorem separation_le (hq1 : ∑ ℓ, q ℓ = 1) {cf cb cS cl J τ : ℝ} (tv : 
         dist (p (ref θ₀ g)) (p (ref θ₀ g')) ^ 2) - 2 * √cS ≤
       √M * (2 * ∑ a : Fin P, √(r a * (cf * J ^ 2) + 4 * cS * tv a) + √(cl + cS * τ)) := by
   set T := Tpt b cut q hq p
-  have hcS : 0 ≤ cS := by
-    have := dist_Tpt_ref_sq_le b cut q hq p hq1 θ₀ hSame (fun _ => 0) (fun _ _ => 0)
-    exact (sq_nonneg _).trans this
+  have hcS := (sq_nonneg _).trans (hSame (ref θ₀ 0) (ref θ₀ 0) rfl)
   set Bd := 2 * ∑ a : Fin P, √(r a * (cf * J ^ 2) + 4 * cS * tv a) + √(cl + cS * τ)
   have hBd : 0 ≤ Bd := add_nonneg (mul_nonneg (by norm_num)
     (Finset.sum_nonneg fun _ _ => Real.sqrt_nonneg _)) (Real.sqrt_nonneg _)
@@ -754,10 +691,6 @@ theorem separation_le (hq1 : ∑ ℓ, q ℓ = 1) {cf cb cS cl J τ : ℝ} (tv : 
   have hlamp (j : Fin M) : 𝔼 g : Fin M → Batch n r 0, 𝔼 x : Batch n r 0, 𝔼 y : Batches n r P,
       dist (T g y) (T (Function.update g j (g j + x)) y) ^ 2 ≤ Bd ^ 2 := by
     set Ω := (Fin M → Batch n r 0) × (Batch n r 0 × Batches n r P)
-    have h3 (F : (Fin M → Batch n r 0) → Batch n r 0 → Batches n r P → ℝ) :
-        𝔼 ω : Ω, F ω.1 ω.2.1 ω.2.2 = 𝔼 g, 𝔼 x, 𝔼 y, F g x y := by
-      rw [expect_prod_univ (fun g (xy : Batch n r 0 × Batches n r P) => F g xy.1 xy.2)]
-      exact Finset.expect_congr rfl fun g _ => expect_prod_univ (F g)
     set gt := fun (g : Fin M → Batch n r 0) (x : Batch n r 0) => Function.update g j (g j + x)
     set fwd := fun (a : Fin P) (g : Fin M → Batch n r 0) (x : Batch n r 0) (y : Batches n r P) =>
       dist (T g (mixB σ a x y)) (T g (mixB σ (a + 1) x y))
@@ -770,32 +703,29 @@ theorem separation_le (hq1 : ∑ ℓ, q ℓ = 1) {cf cb cS cl J τ : ℝ} (tv : 
         | Sum.inr (Sum.inr _) => dist (T ω.1 (chainB σ ω.2.1)) (T (gt ω.1 ω.2.1) (chainB σ ω.2.1)))
       (fun ω => dist_nonneg) (fun ω => by
         simp only [Fintype.sum_sum_type, Finset.univ_unique, Finset.sum_singleton]
-        have := dist_Tpt_le_path σ b cut (q := q) (hq := hq) (p := p) ω.1 (gt ω.1 ω.2.1) ω.2.1
-          ω.2.2
-        linarith)
+        linarith [dist_Tpt_le_path σ b cut (q := q) (hq := hq) (p := p) ω.1
+          (gt ω.1 ω.2.1) ω.2.1 ω.2.2])
     simp only [Fintype.sum_sum_type, Finset.univ_unique, Finset.sum_singleton] at hmink
     -- the forward steps
     have hfwd (a : Fin P) : √(𝔼 ω : Ω, fwd a ω.1 ω.2.1 ω.2.2 ^ 2) ≤
         √(r a * (cf * J ^ 2) + 4 * cS * tv a) := by
-      rw [h3 (fun g x y => fwd a g x y ^ 2)]
+      simp only [Ω, Fintype.expect_prod_type]
       exact Real.sqrt_le_sqrt (step_bound σ b cut hq1 hcf θ₀ hSame hFlip hBatch hJ a (hP1 a))
     -- the backward steps: the shifted array is uniform
     have hbwd (a : Fin P) : 𝔼 ω : Ω, fwd a (gt ω.1 ω.2.1) ω.2.1 ω.2.2 ^ 2 =
         𝔼 ω : Ω, fwd a ω.1 ω.2.1 ω.2.2 ^ 2 := by
-      rw [h3 (fun g x y => fwd a (gt g x) x y ^ 2), h3 (fun g x y => fwd a g x y ^ 2),
-        Finset.expect_comm, Finset.expect_comm (s := (univ : Finset (Fin M → Batch n r 0)))]
+      simp only [Ω, Fintype.expect_prod_type]
+      rw [Finset.expect_comm, Finset.expect_comm (s := (univ : Finset (Fin M → Batch n r 0)))]
       refine Finset.expect_congr rfl fun x _ => ?_
-      let e : (Fin M → Batch n r 0) ≃ (Fin M → Batch n r 0) :=
-        { toFun := fun g => gt g x
-          invFun := fun g => Function.update g j (g j - x)
-          left_inv := fun g => by simp [gt]
-          right_inv := fun g => by simp [gt] }
-      exact Fintype.expect_equiv e _ _ fun g => rfl
+      have hgt (g : Fin M → Batch n r 0) : gt g x = Pi.single j x + g := by
+        ext i
+        by_cases h : i = j <;> simp [gt, h, add_comm]
+      simp only [hgt]
+      exact Fintype.expect_add_left (fun g => 𝔼 y, fwd a g x y ^ 2) _
     -- the middle step
     have hmid : √(𝔼 ω : Ω, dist (T ω.1 (chainB σ ω.2.1)) (T (gt ω.1 ω.2.1) (chainB σ ω.2.1)) ^ 2) ≤
         √(cl + cS * τ) := by
-      rw [h3 (fun g x _ => dist (T g (chainB σ x)) (T (gt g x) (chainB σ x)) ^ 2)]
-      simp only [Fintype.expect_const]
+      simp only [Ω, Fintype.expect_prod_type, Fintype.expect_const]
       exact Real.sqrt_le_sqrt (middle_bound σ b cut hq1 hcl hcS typ hLamp hList hτ j)
     have hD : √(𝔼 ω : Ω, dist (T ω.1 ω.2.2) (T (gt ω.1 ω.2.1) ω.2.2) ^ 2) ≤ Bd := by
       refine hmink.trans ?_
@@ -803,14 +733,7 @@ theorem separation_le (hq1 : ∑ ℓ, q ℓ = 1) {cf cb cS cl J τ : ℝ} (tv : 
       have := Finset.sum_le_sum fun a (_ : a ∈ Finset.univ) => hfwd a
       simp only [Bd]
       linarith
-    rw [h3 (fun g x y => dist (T g y) (T (gt g x) y) ^ 2)] at hD
-    have hnn : 0 ≤ 𝔼 g : Fin M → Batch n r 0, 𝔼 x : Batch n r 0, 𝔼 y : Batches n r P,
-        dist (T g y) (T (gt g x) y) ^ 2 :=
-      Finset.expect_nonneg fun _ _ => Finset.expect_nonneg fun _ _ =>
-        Finset.expect_nonneg fun _ _ => sq_nonneg _
-    calc _ = (√(𝔼 g : Fin M → Batch n r 0, 𝔼 x : Batch n r 0, 𝔼 y : Batches n r P,
-          dist (T g y) (T (gt g x) y) ^ 2)) ^ 2 := (Real.sq_sqrt hnn).symm
-      _ ≤ Bd ^ 2 := pow_le_pow_left₀ (Real.sqrt_nonneg _) hD 2
+    simpa only [Ω, Fintype.expect_prod_type] using (Real.sqrt_le_iff.mp hD).2
   -- the demand
   set Dm := √(𝔼 g : Fin M → Batch n r 0, 𝔼 g' : Fin M → Batch n r 0,
     dist (p (ref θ₀ g)) (p (ref θ₀ g')) ^ 2)
@@ -820,34 +743,20 @@ theorem separation_le (hq1 : ∑ ℓ, q ℓ = 1) {cf cb cS cl J τ : ℝ} (tv : 
       𝔼 g : Fin M → Batch n r 0, 𝔼 x : Batch n r 0,
         dist (T g y) (T (Function.update g j (g j + x)) y) ^ 2 := by
     have := demand_bound b cut hq1 θ₀ hSame (q := q) (hq := hq) (p := p) y
-    have hnn : 0 ≤ ∑ j : Fin M, 𝔼 g : Fin M → Batch n r 0, 𝔼 x : Batch n r 0,
-        dist (T g y) (T (Function.update g j (g j + x)) y) ^ 2 :=
-      Finset.sum_nonneg fun _ _ => Finset.expect_nonneg fun _ _ => Finset.expect_nonneg
-        fun _ _ => sq_nonneg _
-    calc (Dm - 2 * √cS) ^ 2 ≤ (√(∑ j : Fin M, 𝔼 g : Fin M → Batch n r 0, 𝔼 x : Batch n r 0,
-          dist (T g y) (T (Function.update g j (g j + x)) y) ^ 2)) ^ 2 :=
-          pow_le_pow_left₀ h.le (by linarith) 2
-      _ = _ := Real.sq_sqrt hnn
+    exact (Real.le_sqrt' h).mp (by linarith)
   have hall : (Dm - 2 * √cS) ^ 2 ≤ M * Bd ^ 2 := by
-    calc (Dm - 2 * √cS) ^ 2 = 𝔼 _y : Batches n r P, (Dm - 2 * √cS) ^ 2 :=
-          (Fintype.expect_const _).symm
-      _ ≤ 𝔼 y : Batches n r P, ∑ j : Fin M, 𝔼 g : Fin M → Batch n r 0, 𝔼 x : Batch n r 0,
-            dist (T g y) (T (Function.update g j (g j + x)) y) ^ 2 :=
-          Finset.expect_le_expect fun y _ => hy y
-      _ = ∑ j : Fin M, 𝔼 g : Fin M → Batch n r 0, 𝔼 x : Batch n r 0, 𝔼 y : Batches n r P,
-            dist (T g y) (T (Function.update g j (g j + x)) y) ^ 2 := by
-          rw [Finset.expect_sum_comm]
-          refine Finset.sum_congr rfl fun j _ => ?_
-          rw [Finset.expect_comm]
-          refine Finset.expect_congr rfl fun g _ => Finset.expect_comm _ _ _
-      _ ≤ ∑ _j : Fin M, Bd ^ 2 := Finset.sum_le_sum fun j _ => hlamp j
-      _ = M * Bd ^ 2 := by simp
+    have havg := Finset.expect_le_expect (s := univ) fun y _ => hy y
+    rw [Fintype.expect_const, Finset.expect_sum_comm] at havg
+    refine havg.trans ?_
+    suffices ∀ j : Fin M, (𝔼 y, 𝔼 g, 𝔼 x, dist (T g y) (T (Function.update g j (g j + x)) y) ^ 2)
+        ≤ Bd ^ 2 by simpa using Finset.sum_le_sum (s := univ) fun j _ => this j
+    intro j
+    rw [Finset.expect_comm]
+    exact (Finset.expect_congr rfl (fun g _ => Finset.expect_comm _ _ _)).le.trans (hlamp j)
   calc Dm - 2 * √cS = √((Dm - 2 * √cS) ^ 2) := (Real.sqrt_sq h.le).symm
     _ ≤ √(M * Bd ^ 2) := Real.sqrt_le_sqrt hall
     _ = √M * Bd := by rw [Real.sqrt_mul (Nat.cast_nonneg _), Real.sqrt_sq hBd]
 
 end Step
-
-
 
 end Cslib.Probability.LampChart
