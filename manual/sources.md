@@ -5268,6 +5268,9 @@ The separation hypothesis for the paper's classes without ports remains open und
 [HashChain.lean](../CslibFrontier/Probability/HashChain.lean) proves the list bound for a chain of hashed batches: at most the size of the last batch space times the product of the fiber bounds of the hashes on the report cells, by guessing the last batch and working backwards.
 [HashStep.lean](../CslibFrontier/Probability/HashStep.lean) proves one step of the near-uniformity of the chain: for a uniform batch, the joint law of its report and the next batch is within `ε + 2τ` in `L¹` of the report law times a uniform batch, and `L¹` distances do not grow under the deterministic maps that propagate the comparison.
 [HashChainLaw.lean](../CslibFrontier/Probability/HashChainLaw.lean) iterates the steps over the whole chain: the joint law of a batch and the reports before it is within the sum of the one-step errors in `L¹` of a fresh uniform batch and the reports of independent batches.
+[LampChart/Lengths.lean](../CslibFrontier/Probability/LampChart/Lengths.lean) floors the lengths after each contraction by `1 - κ` and keeps the batches before the first length strictly below `δ r₀`.
+It proves bounds on the final retained length, the number of batches, the total length and the sum of the square roots, with `κ = (1/2 + δ)/m` in the manuscript.
+[Rounded batch lengths in Section 7.1](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/lamps.tex#L92-L108).
 [LampChart/ChainLaw.lean](../CslibFrontier/Probability/LampChart/ChainLaw.lean) applies this law to tests bounded by `B` of the earlier chart reports and the current batch.
 Replacing the hash-chain batches by independent uniform batches incurs an additive upper error of `B` times the sum of earlier one-step `L¹` errors.
 This supplies the bounded-test hypothesis of `LampChart.separation_le`.
