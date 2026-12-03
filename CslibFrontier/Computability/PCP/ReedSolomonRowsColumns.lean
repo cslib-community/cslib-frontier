@@ -36,7 +36,9 @@ distance bound transfers a bivariate fit on the common columns to an enlarged ro
 With few disagreements on a product domain, a vanishing polynomial makes the
 products with the row and column fits agree and admit one bivariate interpolant.
 Dividing by the vanishing polynomial then recovers a bivariate fit that matches
-whole row and column polynomials outside the exceptional slices.
+whole row and column polynomials outside the exceptional slices. When the degree
+budgets are below half the side lengths, the univariate distance bound controls
+the pointwise error by the number of disagreements between the supplied fits.
 -/
 
 public section
@@ -346,6 +348,106 @@ theorem exists_bivariate_agree_on_grid_slices [DecidableEq F] (A B : Finset F)
   · exact (Nat.sub_le_sub_left hEdegX _).trans
       ((Bivariate.card_sub_natDegree_swap_le_filter_map_ne_zero A hE).trans
         (Finset.card_le_card (Finset.monotone_filter_right A hQcol)))
+
+private theorem card_filter_eval_ne_le_twice [DecidableEq F] (A S : Finset F)
+    (hSA : S ⊆ A) {p q : F[X]} {d : ℕ} (hp : p.degree < d) (hq : q.degree < d)
+    (hsize : A.card ≤ 2 * (S.card - (d - 1))) (f : F → F)
+    (hf : ∀ x ∈ S, q.eval x = f x) :
+    (A.filter fun x => p.eval x ≠ q.eval x).card ≤ 2 * (A.filter fun x => p.eval x ≠ f x).card := by
+  by_cases heq : p = q
+  · simp [heq]
+  have hagree : (S.filter fun x => p.eval x = q.eval x).card ≤ d - 1 := by
+    have h := card_filter_eval_eq_eval_le (ι := S) Subtype.val_injective
+      (natDegree_le_pred_of_degree_lt hp) (natDegree_le_pred_of_degree_lt hq) heq
+    rw [Finset.univ_eq_attach, Finset.filter_attach (fun x => p.eval x = q.eval x) S,
+      Finset.card_map, Finset.card_attach] at h
+    exact h
+  have hsep := Finset.card_filter_add_card_filter_not (s := S) (fun x => p.eval x = q.eval x)
+  change _ + (S.filter fun x => p.eval x ≠ q.eval x).card = S.card at hsep
+  have hsub : (S.filter fun x => p.eval x ≠ q.eval x) ⊆ (A.filter fun x => p.eval x ≠ f x) := by
+    intro x hx
+    obtain ⟨hxS, hne⟩ := Finset.mem_filter.1 hx
+    exact Finset.mem_filter.2 ⟨hSA hxS, hf x hxS ▸ hne⟩
+  exact (Finset.card_filter_le _ _).trans (hsize.trans (Nat.mul_le_mul_left _
+    ((show S.card - (d - 1) ≤ (S.filter fun x => p.eval x ≠ q.eval x).card by omega).trans
+      (Finset.card_le_card hsub))))
+
+/-- A common low-degree fit whose pointwise distance from each family of slices is at
+most twice the distance between those families. The disagreement threshold ensures that
+the slice-agreement theorem applies. The half-side degree bounds ensure any different
+slice still disagrees on enough of the good coordinates. This is the small-disagreement
+step toward the product-set proximity estimate of [BenSassonSudan2008], §6.6. -/
+private theorem exists_bivariate_close_to_grid_slices_of_small_disagreement [DecidableEq F]
+    (A B : Finset F)
+    (rows cols : F → F[X]) {a b eX eY : ℕ} (ha : 0 < a) (hb : 0 < b)
+    (hrow : ∀ y ∈ B, (rows y).degree < a) (hcol : ∀ x ∈ A, (cols x).degree < b)
+    (hwideA : 2 * (eX + a - 1) < A.card) (hwideB : 2 * (eY + b - 1) < B.card)
+    (hbad : ((A ×ˢ B).filter fun z => (rows z.2).eval z.1 ≠ (cols z.1).eval z.2).card < eX * eY) :
+    let bad := ((A ×ˢ B).filter fun z => (rows z.2).eval z.1 ≠ (cols z.1).eval z.2).card
+    ∃ Q : F[X][Y], (∀ j, (Q.coeff j).degree < a) ∧ Q.degree < b ∧
+      ((A ×ˢ B).filter fun z => (rows z.2).eval z.1 ≠ Q.evalEval z.1 z.2).card ≤ 2 * bad ∧
+      ((A ×ˢ B).filter fun z => (cols z.1).eval z.2 ≠ Q.evalEval z.1 z.2).card ≤ 2 * bad := by
+  dsimp only
+  have hsize : (eX + a - 1) * B.card + (eY + b - 1) * A.card < A.card * B.card := by
+    nlinarith only [Nat.mul_lt_mul_of_pos_right hwideA (show 0 < B.card by omega),
+      Nat.mul_lt_mul_of_pos_right hwideB (show 0 < A.card by omega)]
+  obtain ⟨Q, hQX, hQY, hgoodRows, hgoodCols⟩ :=
+    exists_bivariate_agree_on_grid_slices A B rows cols ha hb hrow hcol hsize hbad
+  let goodRows := B.filter fun y => Q.eval (C y) = rows y
+  let goodCols := A.filter fun x => Q.map (evalRingHom x) = cols x
+  have hrows : B.card ≤ 2 * (goodRows.card - (b - 1)) := by
+    change B.card - (eY - 1) ≤ goodRows.card at hgoodRows
+    omega
+  have hcols : A.card ≤ 2 * (goodCols.card - (a - 1)) := by
+    change A.card - (eX - 1) ≤ goodCols.card at hgoodCols
+    omega
+  refine ⟨Q, hQX, hQY, ?_, ?_⟩
+  · have h := Finset.sum_le_sum (s := B) fun y hy =>
+      card_filter_eval_ne_le_twice A goodCols (Finset.filter_subset _ _) (hrow y hy)
+        (degree_eval_C_lt_of_coeff_degree_lt Q y hQX) hcols (fun x => (cols x).eval y)
+        (fun x hx => by
+          change Q.evalEval x y = _
+          rw [← map_evalRingHom_eval, (Finset.mem_filter.1 hx).2])
+    rw [← Finset.mul_sum] at h
+    simpa only [Finset.card_filter, Finset.sum_product_right, evalEval] using h
+  · have h := Finset.sum_le_sum (s := A) fun x hx =>
+      card_filter_eval_ne_le_twice B goodRows (Finset.filter_subset _ _) (hcol x hx)
+        (degree_map_le.trans_lt hQY) hrows (fun y => (rows y).eval x)
+        (fun y hy => by rw [map_evalRingHom_eval, evalEval, (Finset.mem_filter.1 hy).2])
+    rw [← Finset.mul_sum] at h
+    simpa only [Finset.card_filter, Finset.sum_product, map_evalRingHom_eval, ne_comm] using h
+
+/-- For degree cutoffs at most one quarter of the corresponding side lengths, a common
+bivariate fit disagrees with each family of slice fits on at most sixteen times the
+number of grid points where the families disagree. This bounds the distance to the
+common fit in the product-set argument of [BenSassonSudan2008], §6.6. -/
+theorem exists_bivariate_close_to_grid_slices [DecidableEq F] (A B : Finset F)
+    (rows cols : F → F[X]) {a b : ℕ} (ha : 0 < a) (hb : 0 < b)
+    (hA : 4 * a ≤ A.card) (hB : 4 * b ≤ B.card)
+    (hrow : ∀ y ∈ B, (rows y).degree < a) (hcol : ∀ x ∈ A, (cols x).degree < b) :
+    let bad := ((A ×ˢ B).filter fun z => (rows z.2).eval z.1 ≠ (cols z.1).eval z.2).card
+    ∃ Q : F[X][Y], (∀ j, (Q.coeff j).degree < a) ∧ Q.degree < b ∧
+      ((A ×ˢ B).filter fun z => (rows z.2).eval z.1 ≠ Q.evalEval z.1 z.2).card ≤ 16 * bad ∧
+      ((A ×ˢ B).filter fun z => (cols z.1).eval z.2 ≠ Q.evalEval z.1 z.2).card ≤ 16 * bad := by
+  let bad := ((A ×ˢ B).filter fun z => (rows z.2).eval z.1 ≠ (cols z.1).eval z.2).card
+  let eX := (A.card + 3) / 4
+  let eY := (B.card + 3) / 4
+  by_cases hsmall : bad < eX * eY
+  · have hwideA : 2 * (eX + a - 1) < A.card := by dsimp only [eX]; omega
+    have hwideB : 2 * (eY + b - 1) < B.card := by dsimp only [eY]; omega
+    obtain ⟨Q, hQX, hQY, hrows, hcols⟩ :=
+      exists_bivariate_close_to_grid_slices_of_small_disagreement A B rows cols ha hb hrow hcol
+        hwideA hwideB hsmall
+    have hscale : 2 * bad ≤ 16 * bad := Nat.mul_le_mul_right _ (by decide)
+    exact ⟨Q, hQX, hQY, hrows.trans hscale, hcols.trans hscale⟩
+  · have hgrid : (A ×ˢ B).card ≤ 16 * bad := calc
+      (A ×ˢ B).card = A.card * B.card := Finset.card_product _ _
+      _ ≤ (4 * eX) * (4 * eY) := Nat.mul_le_mul (by dsimp only [eX]; omega)
+        (by dsimp only [eY]; omega)
+      _ = 16 * (eX * eY) := by ring
+      _ ≤ 16 * bad := Nat.mul_le_mul_left _ (Nat.le_of_not_gt hsmall)
+    exact ⟨0, by simp, by simp, (Finset.card_filter_le _ _).trans hgrid,
+      (Finset.card_filter_le _ _).trans hgrid⟩
 
 /-- If all enlarged rows and common columns are codewords, the additive split's
 input graph is a codeword. This is the exact-agreement case of the table argument
