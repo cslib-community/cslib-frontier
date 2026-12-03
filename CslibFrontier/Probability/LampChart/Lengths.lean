@@ -136,12 +136,6 @@ theorem stop_spec : (seq κ r₀ (stop κ δ r₀) : ℝ) < δ * r₀ := by
   simp only [stop, h, ↓reduceDIte]
   exact Nat.find_spec h
 
-theorem le_seq_of_lt_stop {a : ℕ} (ha : a < stop κ δ r₀) : δ * r₀ ≤ seq κ r₀ a := by
-  classical
-  have h := exists_seq_lt (r₀ := r₀) hκ0 hκ1 hδ
-  simp only [stop, h, ↓reduceDIte] at ha
-  exact le_of_not_gt (Nat.find_min h ha)
-
 theorem one_le_stop (hδ1 : δ ≤ 1) : 1 ≤ stop κ δ r₀ := by
   by_contra h
   have h0 : stop κ δ r₀ = 0 := by omega
@@ -151,18 +145,21 @@ theorem one_le_stop (hδ1 : δ ≤ 1) : 1 ≤ stop κ δ r₀ := by
   nlinarith
 
 omit hκ0 hκ1 hδ in
+theorem le_seq_of_lt_stop {a : ℕ} (ha : a < stop κ δ r₀) : δ * r₀ ≤ seq κ r₀ a := by
+  classical
+  unfold stop at ha
+  split at ha
+  · exact le_of_not_gt (Nat.find_min ‹∃ a, (seq κ r₀ a : ℝ) < δ * r₀› ha)
+  · exact (Nat.not_lt_zero _ ha).elim
+
+omit hκ0 hκ1 hδ in
 theorem len_of_lt {a : ℕ} (ha : a < stop κ δ r₀) : len κ δ r₀ a = seq κ r₀ a := by
   simp only [len, ha, ↓reduceIte]
 
+omit hκ0 hκ1 hδ in
 theorem le_len {a : ℕ} (ha : a < stop κ δ r₀) : δ * r₀ ≤ len κ δ r₀ a := by
-  rw [len_of_lt ha]; exact le_seq_of_lt_stop hκ0 hκ1 hδ ha
-
-omit hδ in
-theorem len_le (a : ℕ) : (len κ δ r₀ a : ℝ) ≤ r₀ := by
-  unfold len
-  split_ifs
-  · exact seq_le hκ0.le hκ1 a
-  · simp
+  rw [len_of_lt ha]
+  exact le_seq_of_lt_stop ha
 
 omit hκ1 hδ in
 /-- The last length is at most `3 δ r₀`. -/
@@ -183,7 +180,7 @@ theorem mul_stop_sub_one_le (hδ1 : δ ≤ 1) :
     κ * ((stop κ δ r₀ : ℝ) - 1) ≤ Real.log (1 / δ) := by
   have h1 := one_le_stop hκ0 hκ1 hδ hδ1
   have hlt : stop κ δ r₀ - 1 < stop κ δ r₀ := by omega
-  have h2 := le_seq_of_lt_stop hκ0 hκ1 hδ hlt
+  have h2 := le_seq_of_lt_stop hlt
   have h3 := seq_le_pow (r₀ := r₀) hκ1 (stop κ δ r₀ - 1)
   have hδ0 : 0 < δ := pos_of_mul_pos_left hδ (Nat.cast_nonneg _)
   have hr : (0 : ℝ) < r₀ := pos_of_mul_pos_right hδ hδ0.le
@@ -200,6 +197,12 @@ theorem mul_stop_sub_one_le (hδ1 : δ ≤ 1) :
   linarith
 
 end Stop
+
+theorem len_le (hκ0 : 0 ≤ κ) (hκ1 : κ ≤ 1) (a : ℕ) : (len κ δ r₀ a : ℝ) ≤ r₀ := by
+  unfold len
+  split_ifs
+  · exact seq_le hκ0 hκ1 a
+  · simp
 
 /-- The sum of the lengths up to the stop, as a sum over `range`. -/
 theorem sum_len (P : ℕ) (f : ℕ → ℝ) (hP : P = stop κ δ r₀) :
@@ -219,13 +222,15 @@ private theorem mul_sum_le_of_le_geom {f : ℕ → ℝ} {q B : ℝ} (hq0 : 0 ≤
     _ ≤ B := mul_le_of_le_one_left hB (sub_le_self _ (pow_nonneg hq0 _))
 
 /-- The geometric upper bound on total length. -/
-theorem sum_seq_le (hκ0 : 0 < κ) (hκ1 : κ ≤ 1) (P : ℕ) :
+theorem sum_seq_le (hκ0 : 0 ≤ κ) (hκ1 : κ ≤ 1) (P : ℕ) :
     κ * ∑ a ∈ range P, (seq κ r₀ a : ℝ) ≤ r₀ := by
   simpa only [sub_sub_cancel] using mul_sum_le_of_le_geom (sub_nonneg.mpr hκ1)
-    (sub_le_self _ hκ0.le) (Nat.cast_nonneg r₀) P (fun a _ => seq_le_pow hκ1 a)
+    (sub_le_self _ hκ0) (Nat.cast_nonneg r₀) P (fun a _ => seq_le_pow hκ1 a)
 
-/-- The total length is large: `r₀ - s_{P-1} - P ≤ κ ∑_{a < P} s_a`. -/
-theorem sub_le_sum_seq (hκ0 : 0 < κ) (P : ℕ) :
+/-- A lower bound on the total length accounting for floor losses. In the batch-schedule
+construction for #8623, this bounds the typical-report list size by controlling the term
+`P + S - (1/2 - δ/4) R`, where `R` is the total length. -/
+theorem sub_le_sum_seq (hκ0 : 0 ≤ κ) (P : ℕ) :
     (r₀ : ℝ) - seq κ r₀ (P - 1) - P ≤ κ * ∑ a ∈ range P, (seq κ r₀ a : ℝ) := by
   have htel : ∑ a ∈ range (P - 1), ((seq κ r₀ a : ℝ) - seq κ r₀ (a + 1)) =
       r₀ - seq κ r₀ (P - 1) := by
@@ -241,8 +246,8 @@ theorem sub_le_sum_seq (hκ0 : 0 < κ) (P : ℕ) :
   have hP : ((P - 1 : ℕ) : ℝ) ≤ P := by exact_mod_cast Nat.sub_le P 1
   nlinarith
 
-/-- `∑ √sₐ ≤ 2 √r₀ / κ`. -/
-theorem mul_sum_sqrt_seq_le (hκ0 : 0 < κ) (hκ1 : κ ≤ 1) (P : ℕ) :
+/-- The scaled square-root sum is at most `2 √r₀`. -/
+theorem mul_sum_sqrt_seq_le (hκ0 : 0 ≤ κ) (hκ1 : κ ≤ 1) (P : ℕ) :
     κ * ∑ a ∈ range P, √(seq κ r₀ a : ℝ) ≤ 2 * √(r₀ : ℝ) := by
   let q := √(1 - κ)
   have hq0 : 0 ≤ q := Real.sqrt_nonneg _
