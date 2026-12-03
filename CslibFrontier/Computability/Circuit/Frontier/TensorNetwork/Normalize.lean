@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Open
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Coarsening
 import CslibFrontier.Foundations.Data.Nat.Card
 import Mathlib.Algebra.BigOperators.Pi
 import Mathlib.Algebra.BigOperators.GroupWithZero.Finset
@@ -16,11 +16,10 @@ import Mathlib.Algebra.BigOperators.GroupWithZero.Finset
 # Separate equality leaves for the exterior bits
 
 The exact compiler of [OpenAI2026EuclideanSpectrum, Proposition 14.1] takes a loopless
-trivalent network with one equality leaf at each exterior bit. Subdivide every internal
-edge and attach every exterior bit by an equality wire. An old internal labeling and a
-fixed input determine exactly one nonzero choice of the new labels. The construction
-preserves contraction over any commutative semiring and costs at most three times the
-original volume.
+trivalent network with one equality leaf at each exterior bit. Sum the internal self-loops
+at their vertices, then attach each exterior bit by an equality wire. The construction preserves
+the entire exterior tensor over any commutative semiring. Each exterior bit adds one vertex and one
+internal wire, even when several bits initially meet at a vertex.
 -/
 
 public section
@@ -44,24 +43,6 @@ structure IsNormalized : Prop where
   leaf : ∀ i, ∃ e, N.incidenceSet (N.site i) = {e} ∧
     ((∀ j, N.src e ≠ N.site j) ∨ (∀ j, N.tgt e ≠ N.site j)) ∧
     (∀ α x, N.tensor (N.site i) α x = if α e = x i then 1 else 0)
-
-open scoped Classical in
-private noncomputable def splitEdges : OpenBitNetwork R I (V ⊕ E) (E ⊕ E) where
-  toTensorNetwork := N.toTensorNetwork.subdivide
-  site i := .inl (N.site i)
-  exterior_congr v α x y h := by
-    cases v with
-    | inl v => exact N.exterior_congr _ _ _ _ fun i hi => h i (congrArg Sum.inl hi)
-    | inr e =>
-      rw [TensorNetwork.subdivide_tensor_inr]
-      split <;> rfl
-
-private theorem trivalent_splitEdges (hN : N.Trivalent) : (splitEdges N).Trivalent := by
-  classical
-  rintro (v | e)
-  · simpa [Set.ncard_ofPred, Nat.card_subtype_sum, splitEdges, TensorNetwork.subdivide]
-      using hN v
-  · simp [Set.ncard_ofPred, Nat.card_subtype_sum, splitEdges, TensorNetwork.subdivide]
 
 private def attachLeaves : OpenBitNetwork R I (V ⊕ I) (E ⊕ I) where
   src := Sum.elim (Sum.inl ∘ N.src) (Sum.inl ∘ N.site)
@@ -115,20 +96,21 @@ private theorem contraction_attachLeaves [Fintype V] [Fintype E] [DecidableEq E]
     exact mul_eq_zero_of_right _ (Finset.prod_eq_zero (Finset.mem_univ i) (ite_eq_right hi))
   · simp
 
-/-- Every trivalent open bit network has a normalized realization of its entire exterior
-tensor with at most three times its volume. This includes networks with loops or multiple
-exterior bits at one vertex. -/
-theorem exists_normalized [Fintype V] [Fintype E] [DecidableEq E] [Fintype I]
+open scoped Classical in
+/-- A trivalent network admits a loopless realization with a distinct equality leaf at each
+exterior bit. Summing the loops costs no new vertices, and each exterior bit adds one vertex
+and one wire. -/
+theorem exists_normalized [Fintype V] [DecidableEq V] [Fintype E] [DecidableEq E] [Fintype I]
     [DecidableEq I] (hN : N.Trivalent) :
-    ∃ M : OpenBitNetwork R I ((V ⊕ E) ⊕ I) ((E ⊕ E) ⊕ I), M.IsNormalized ∧
-      M.volume ≤ 3 * N.volume ∧ ∀ x, M.contraction x = N.contraction x := by
+    ∃ M : OpenBitNetwork R I (V ⊕ I) ({e : E // N.src e ≠ N.tgt e} ⊕ I), M.IsNormalized ∧
+      M.volume ≤ N.volume + 2 * Nat.card I ∧ ∀ x, M.contraction x = N.contraction x := by
   classical
-  let S := splitEdges N
-  have hl : S.Loopless := by rintro (e | e) <;> exact Sum.inl_ne_inr
-  refine ⟨attachLeaves S, isNormalized_attachLeaves S (trivalent_splitEdges N hN) hl, ?_, ?_⟩
-  · simp only [volume, Nat.card_sum]
-    lia
-  · intro x
-    exact (contraction_attachLeaves S x).trans (congrFun N.toTensorNetwork.contraction_subdivide x)
+  let S := N.eraseLoops
+  refine ⟨attachLeaves S, isNormalized_attachLeaves S (Trivalent.eraseLoops N hN)
+    N.loopless_eraseLoops, ?_, fun x => (contraction_attachLeaves S x).trans
+      (N.contraction_eraseLoops x)⟩
+  have h := N.volume_eraseLoops_le
+  simp only [volume, Nat.card_sum] at h ⊢
+  lia
 
 end Cslib.Circuits.Frontier.OpenBitNetwork

@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction
 public import CslibFrontier.Crypto.Game.Forgery
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Norm
+public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
@@ -109,8 +110,8 @@ $$\Pr[\text{Forge}] \le \mathrm{Adv}_{\mathrm{PRF}}(B(\mathcal{A}), n) + 2^{-n}.
 * `Cslib.Crypto.prfMAC`: canonical deterministic MAC constructed from a keyed function family
   ([Boneh and Shoup, Section 6.3][BonehShoup2023]).
 * `Cslib.Crypto.macLogHandlerOn`, `Cslib.Crypto.macLogHandler`,
-  `Cslib.Crypto.macToPrfDistinguisher`: domain-parameterized and fixed-length oracle logging
-  handlers and reduction turning a MAC forger into a PRF distinguisher.
+  `Cslib.Crypto.macToPrfOnDistinguisher`, `Cslib.Crypto.macToPrfDistinguisher`:
+  domain-parameterized and fixed-length query logging and MAC-to-PRF reductions.
 * `Cslib.Crypto.encNonceTaggedMessage`: the encoding of a nonce-tagged message
   `((msg, nonce), tag)`.
 * `Cslib.Crypto.NonceMACForger`, `Cslib.Crypto.NonceMACScheme`: uniform nonce-based message
@@ -158,7 +159,10 @@ $$\Pr[\text{Forge}] \le \mathrm{Adv}_{\mathrm{PRF}}(B(\mathcal{A}), n) + 2^{-n}.
   `Cslib.Crypto.eval_sufOneTimeGame_prfMAC`,
   `Cslib.Crypto.oneTimeSUFCMA_prfMAC_iff_oneTimeEUFCMA`,
   `Cslib.Crypto.isOraclePPTOn_run_macLogHandlerOn`,
+  `Cslib.Crypto.isOraclePPT_macToPrfOnDistinguisher`,
   `Cslib.Crypto.isOraclePPT_macToPrfDistinguisher`,
+  `Cslib.Crypto.isQueryBounded_macToPrfOnDistinguisher`,
+  `Cslib.Crypto.isQueryBounded_macToPrfDistinguisher`,
   `Cslib.Crypto.eval_prfRealGame_macToPrfDistinguisher`,
   `Cslib.Crypto.eval_prfRealGame_macToPrfDistinguisher_eq_sufCmaGame`,
   `Cslib.Crypto.succProbability_prfIdealGame_macToPrfDistinguisher_le`,
@@ -1352,33 +1356,86 @@ def macLogHandler (n : ℕ) (request : Unit × List Bool) :
     StateT (List (List Bool)) (WordOracleComp Unit) (List Bool) :=
   macLogHandlerOn (fun m msg => msg.length == m) n request
 
-/-- Oracle reduction turning an adaptive MAC forger `adversary` into an `OracleDistinguisher` for
-the PRF security game [Boneh and Shoup, Section 6.3, Theorem 6.2][BonehShoup2023]:
-1. Run `adversary n []`, answering each tagging query via `macLogHandler n`, which logs the queried
-   `n`-bit messages and refuses the others.
-2. When `adversary` outputs `((msg, tag), queried)`, if `msg.length == n` and
-   `!queried.contains msg`, query the external oracle once on `msg` (reading at most `n` bits) and
-   check whether the reply equals `tag`; otherwise return `false`. -/
-def macToPrfDistinguisher (adversary : Forger) : OracleDistinguisher :=
+/-- Run a MAC forger with `macLogHandlerOn valid` and check its final candidate tag with one
+external PRF query if the message is valid and fresh. This is the domain-restricted wrapper
+from [BonehShoup2023], Section 6.3, Theorem 6.2, printed p. 224. -/
+def macToPrfOnDistinguisher (valid : ℕ → List Bool → Bool) (adversary : Forger) :
+    OracleDistinguisher :=
   fun n _ => do
     let out ← (OracleComp.interpret
       (OracleComp.sumHandler
         (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-        (macLogHandler n))
+        (macLogHandlerOn valid n))
       (adversary n [])).run []
-    let (msg, tag) := out.1
-    if (msg.length == n) && !out.2.contains msg then
+    let ((msg, tag), queried) := out
+    if valid n msg && !queried.contains msg then
       (· == tag) <$> (List.take n <$> ProbOracleComp.query ((), msg))
     else
       pure false
 
+/-- `macToPrfOnDistinguisher valid adversary` is uniform strict oracle PPT whenever `valid` is
+computable in polynomial time on `(1ⁿ, msg)` and `adversary` is uniform strict oracle PPT. -/
+theorem isOraclePPT_macToPrfOnDistinguisher {valid : ℕ → List Bool → Bool}
+    (hvalid : ComputableInPolyTime (fun (n, msg) => valid n msg)
+      (encProd encUnary encBits) encBool)
+    {adversary : Forger} (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
+    IsOraclePPT encBool (macToPrfOnDistinguisher valid adversary) := by
+  have hrun := isOraclePPTOn_run_macLogHandlerOn hvalid hadversary
+  ppt [macToPrfOnDistinguisher]
+
+private theorem isQueryBounded_run_macLogHandlerOn {α : Type} (valid : ℕ → List Bool → Bool)
+    (n : ℕ) {prog : WordOracleComp Unit α} {q : ℕ}
+    (hq : prog.IsQueryBounded q) (queried : List (List Bool)) :
+    ((OracleComp.interpret
+      (OracleComp.sumHandler
+        (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+        (macLogHandlerOn valid n))
+      prog).run queried).IsQueryBounded q := by
+  refine OracleComp.IsCostBounded.run_interpret (fun op s => ?_) hq queried
+  cases op with
+  | inl k =>
+    simp only [OracleComp.sumHandler, StateT.run_lift]
+    simpa using (ProbOracleComp.isCostBounded_sample (fun _ => 1) (ProbComp.unifFin k)).bind
+      fun a => OracleComp.IsCostBounded.pure (a, s) 0
+  | inr req =>
+    dsimp only [OracleComp.sumHandler, macLogHandlerOn, StateT.run, Sum.elim_inr]
+    split_ifs
+    · simp only [OracleComp.isCostBounded_map_iff]
+      exact ProbOracleComp.isCostBounded_query _ _
+    · exact OracleComp.IsCostBounded.pure ([], s) 1
+
+/-- A forger making at most `Q` signing queries yields a PRF distinguisher making at most `Q + 1`
+queries (`Q` signing queries plus one verification query). -/
+theorem isQueryBounded_macToPrfOnDistinguisher (valid : ℕ → List Bool → Bool) (adversary : Forger)
+    {n Q : ℕ} (hQ : (adversary n []).IsQueryBounded Q) :
+    (macToPrfOnDistinguisher valid adversary n []).IsQueryBounded (Q + 1) := by
+  unfold macToPrfOnDistinguisher
+  refine (isQueryBounded_run_macLogHandlerOn valid n hQ []).bind fun out => ?_
+  rcases out with ⟨⟨msg, tag⟩, queried⟩
+  dsimp only
+  split_ifs
+  · rw [OracleComp.isCostBounded_map_iff, OracleComp.isCostBounded_map_iff]
+    exact ProbOracleComp.isCostBounded_query _ _
+  · exact OracleComp.IsCostBounded.pure false 1
+
+/-- PRF distinguisher obtained from a MAC forger on `n`-bit messages by specializing
+`macToPrfOnDistinguisher` to the domain of `prfMAC`. -/
+def macToPrfDistinguisher (adversary : Forger) : OracleDistinguisher :=
+  macToPrfOnDistinguisher (fun n msg => msg.length == n) adversary
+
 /-- `macToPrfDistinguisher` preserves strict oracle-PPT admissibility (`IsOraclePPT`). -/
 theorem isOraclePPT_macToPrfDistinguisher {adversary : Forger}
     (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
-    IsOraclePPT encBool (macToPrfDistinguisher adversary) := by
-  have hrun := isOraclePPTOn_run_macLogHandlerOn
-    (valid := fun m msg => msg.length == m) (by polytime) hadversary
-  ppt [macToPrfDistinguisher, macLogHandler]
+    IsOraclePPT encBool (macToPrfDistinguisher adversary) :=
+  isOraclePPT_macToPrfOnDistinguisher (by polytime) hadversary
+
+/-- Query-count step for the length-preserving word case of [BonehShoup2023], Theorem 6.2,
+printed p. 224. A forger with at most `Q` signing queries gives a distinguisher with at most
+`Q + 1` PRF queries, including the final candidate-tag check. -/
+theorem isQueryBounded_macToPrfDistinguisher {adversary : Forger} {n Q : ℕ}
+    (hQ : (adversary n []).IsQueryBounded Q) :
+    (macToPrfDistinguisher adversary n []).IsQueryBounded (Q + 1) :=
+  isQueryBounded_macToPrfOnDistinguisher (fun n msg => msg.length == n) adversary hQ
 
 private noncomputable def prfRealLogHandler
     (family : List Bool → List Bool → List Bool) (n : ℕ) (sk : List Bool)
@@ -1427,7 +1484,7 @@ private theorem run_macLogHandler_eq_signingOracle
       ((OracleComp.interpret
         (OracleComp.sumHandler
           (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-          (macLogHandler n))
+          (macLogHandlerOn (fun m msg => msg.length == m) n))
         prog).run [])) =
     ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
@@ -1437,7 +1494,7 @@ private theorem run_macLogHandler_eq_signingOracle
     ((OracleComp.interpret
       (OracleComp.sumHandler
         (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-        (macLogHandler n))
+        (macLogHandlerOn (fun m msg => msg.length == m) n))
       prog).run []) ())
   have hid : (fun x : (List Bool × List Bool) × List (List Bool) => x) = id := rfl
   simp only [PMF.map_comp, Function.comp_def, hid, PMF.map_id] at hfst
@@ -1450,7 +1507,7 @@ private theorem run_macLogHandler_eq_signingOracle
     (represent := Prod.fst)
     (step := step_prfRealLogHandler hpoly hlen n sk hsk)
     prog ([], ())
-  unfold prfRealLogHandler at hsim
+  unfold prfRealLogHandler macLogHandler at hsim
   simpa only [PMF.map_comp, Function.comp_def] using hsim
 
 /-- Running `macToPrfDistinguisher adversary` in `prfRealGame id family` produces the exact same
@@ -1464,7 +1521,7 @@ theorem eval_prfRealGame_macToPrfDistinguisher
     ProbComp.eval (prfRealGame id family (macToPrfDistinguisher adversary) n) =
       ProbComp.eval ((prfMAC family hpoly).eufCmaGame adversary n) := by
   simp only [prfRealGame, id_eq, ProbOracleComp.run, MACScheme.eufCmaGame, macToPrfDistinguisher,
-    OracleComp.interpret_bind, ProbComp.eval_bind, ProbComp.eval_pure]
+    macToPrfOnDistinguisher, OracleComp.interpret_bind, ProbComp.eval_bind, ProbComp.eval_pure]
   refine PMF.bind_congr_on_support _ _ _ fun sk hsk => ?_
   have hskLen : sk.length = n := BitString.length_of_mem_support_uniformList
     (by rwa [BitString.eval_sampleList] at hsk)
@@ -1517,7 +1574,7 @@ private theorem eval_prfIdealGame_macToPrfDistinguisher_eq_bind (adversary : For
           (prfIdealLogOracle n))
         (adversary n [])).run ([], fun _ => none)).bind (prfIdealPost n) := by
   classical
-  dsimp only [macToPrfDistinguisher, prfIdealLogOracle]
+  dsimp only [macToPrfDistinguisher, macToPrfOnDistinguisher, prfIdealLogOracle]
   simp only [OracleComp.interpret_bind, StateT.run_bind, ProbOracleComp.run_interpret_run_interpret,
     pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨out, queried, cache⟩ _ => ?_

@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Extension
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Hubs
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Random
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.WireExponent
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.MatrixMultiplication
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
@@ -132,5 +133,17 @@ example (n : ℕ) :
     simp [h]
   · rw [unit_entry_of_not (mt key.1 fun h' => h (hb.symm.trans (h'.trans ha)))]
     simp [Ne.symm h]
+
+/-- In a `2 × 3` by `3 × 5` multiplication with coincident left and output sites, the
+dimension-two row wire is a loop. Only the labels of sizes three and five cross the cut. -/
+example (F : SpectralPoint K Bool) :
+    (3 : ℝ) ^ F.wireExponent false true * (5 : ℝ) ^ F.wireExponent true false ≤
+      (30 : ℝ) ^ F.unitExponent ![false, true, false] := by
+  simpa [F.wireExponent_self] using F.wireProduct_le_of_rank_mm false true false
+    (by decide : 0 < 2) (by decide : 0 < 3) (by decide : 0 < 5) (Tensor.rank_mm 2 3 5)
+
+/-- The inner dimension can vanish even over a semiring: the zero rank label suffices. -/
+example : wires ℕ ![0, 0, 1] ![2, 1, 2] ![2, 0, 5] ≤ unit ℕ (Fin 3) 0 :=
+  wires_le_unit_of_rank_mm (Tensor.rank_mm 2 0 5)
 
 end Cslib.PartyTensorTests

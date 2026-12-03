@@ -208,39 +208,49 @@ theorem WellFormed.deleteGate (hC : C.WellFormed) {J : ℕ} {ℓ : Lit} (h : C.D
     (C.deleteGate J ℓ).WellFormed :=
   hC.deleteGate_of_reads h.mem h.reads
 
-/-- A consistent assignment of a gate deletion lifts, by giving the deleted gate its value. -/
-theorem DeleteGateOK.liftsTo (hC : C.WellFormed) {J : ℕ} {ℓ : Lit} (h : C.DeleteGateOK J ℓ) :
-    (C.deleteGate J ℓ).LiftsTo C := by
-  intro val hval
-  have hℓJ := h.not_reads hC
+/-- Pointwise lift of a consistent assignment through `deleteGate`, given that either `J` agrees
+with `ℓ` at `val` or `J` is unread by all remaining gates and the output. -/
+theorem exists_lift_deleteGate (hC : C.WellFormed) {J : ℕ} {ℓ : Lit}
+    (hJ : J ∈ C.gates) (hℓJ : ℓ.arg ≠ .node J) {val : ℕ → Bool}
+    (hval : (C.deleteGate J ℓ).Consistent val)
+    (hvalJ : (C.EqnsHold val → (C.gate J).eval val = ℓ.eval val) ∨
+      (∀ K ∈ C.gates, ¬ (C.gate K).Reads J) ∧ ¬ C.out.Reads J) :
+    ∃ w, C.Consistent w ∧ (∀ j ∈ C.params, w j = val j) ∧
+      (C.deleteGate J ℓ).out.eval val = C.out.eval w := by
   set w := Function.update val J ((C.gate J).eval val)
   have hw : ∀ i, i ≠ J → w i = val i := fun i hi => Function.update_of_ne hi _ _
   have hwJval : w J = (C.gate J).eval val := Function.update_self _ _ _
   have hℓw : ℓ.eval w = ℓ.eval val := Lit.eval_congr fun i hi => hw i fun he => hℓJ (he ▸ hi)
-  have hJw : (∀ val', C.EqnsHold val' → (C.gate J).eval val' = ℓ.eval val') → w J = ℓ.eval w :=
-    fun hv => by rw [hwJval, hv val ((eqnsHold_deleteGate hC h.mem val).1 hval.1), hℓw]
+  have hJw : (C.EqnsHold val → (C.gate J).eval val = ℓ.eval val) → w J = ℓ.eval w := fun hv => by
+    rw [hwJval, hv ((eqnsHold_deleteGate hC hJ val).1 hval.1), hℓw]
   refine ⟨w, ⟨fun e he => ?_, fun K hK => ?_⟩, fun j hj =>
-    hw j fun he => hC.notMem_gates_of_mem_params hj (he ▸ h.mem), ?_⟩
+    hw j fun he => hC.notMem_gates_of_mem_params hj (he ▸ hJ), ?_⟩
   · refine (Equation.holds_congr fun i hi => hw i fun he' => ?_).2
-      ((eqnsHold_deleteGate hC h.mem val).1 hval.1 e he)
-    exact hC.notMem_terms_of_mem_gates h.mem he (he' ▸ hi)
+      ((eqnsHold_deleteGate hC hJ val).1 hval.1 e he)
+    exact hC.notMem_terms_of_mem_gates hJ he (he' ▸ hi)
   · rcases eq_or_ne K J with rfl | hKJ
     · exact hwJval.trans <| Gate.eval_congr fun i hi =>
-        (hw i fun he => hC.not_reads_self h.mem (he ▸ hi)).symm
+        (hw i fun he => hC.not_reads_self hJ (he ▸ hi)).symm
     · rw [hw K hKJ, hval.2 K (Finset.mem_erase.2 ⟨hKJ, hK⟩)]
       change ((C.gate K).subst J ℓ).eval val = _
-      rcases h.value with hv | ⟨hun, -⟩
+      rcases hvalJ with hv | ⟨hun, -⟩
       · rw [← Gate.eval_subst (hJw hv)]
         exact Gate.eval_congr fun i hi =>
           (hw i fun he => Gate.not_reads_subst hℓJ (he ▸ hi)).symm
       · rw [Gate.eval_subst_of_not_reads (hun K hK)]
         exact Gate.eval_congr fun i hi => (hw i fun he => hun K hK (he ▸ hi)).symm
   · change (C.out.subst J ℓ).eval val = _
-    rcases h.value with hv | ⟨-, hun⟩
+    rcases hvalJ with hv | ⟨-, hun⟩
     · rw [← Lit.eval_subst (hJw hv)]
       exact Lit.eval_congr fun i hi => (hw i fun he => Lit.not_reads_subst hℓJ (he ▸ hi)).symm
     · rw [Lit.subst_of_not_reads hun]
       exact Lit.eval_congr fun i hi => (hw i fun he => hun (he ▸ hi)).symm
+
+/-- A consistent assignment of a gate deletion lifts, by giving the deleted gate its value. -/
+theorem DeleteGateOK.liftsTo (hC : C.WellFormed) {J : ℕ} {ℓ : Lit} (h : C.DeleteGateOK J ℓ) :
+    (C.deleteGate J ℓ).LiftsTo C :=
+  fun val hval => exists_lift_deleteGate hC h.mem (h.not_reads hC) hval
+    (h.value.imp_left fun hv => hv val)
 
 /-! ### Deleting an equation -/
 
