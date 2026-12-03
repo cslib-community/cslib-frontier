@@ -35,7 +35,8 @@ theorem tape_at {w : ℕ} (hw : 0 < w) (T : ℤ → Option ℕ) (p j : ℤ)
     ⟨add_comm _ _, hj, hjw⟩
   simp only [tape, hd, hm]
 
-/-- Transferring the block to a scratch tape that is blank outside the block gives the complete symbol at its origin. -/
+/-- Transferring the block to a scratch tape that is blank outside the block gives the complete
+symbol at its origin. -/
 theorem readBlock {w : ℕ} (hw : 0 < w) (T : ℤ → Option ℕ) (p : ℤ)
     (hfit : (eSym (T p)).length ≤ w) (scratch : ℤ → Option Bool := fun _ => none)
     (hout : ∀ z, z < 0 ∨ (w : ℤ) ≤ z → scratch z = none := by intros; rfl) :

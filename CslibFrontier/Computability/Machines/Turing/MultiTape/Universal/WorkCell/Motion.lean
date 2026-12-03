@@ -100,9 +100,9 @@ private theorem backwardSpec (d : Fin 3 → SignType) (c : Cfg 3 Bool Unit input
       h | ⟨j, hj, h⟩ | h <;>
       change ((countedMotion 2 _ _ _).runFrom (c.withState (some false)) n).workTapePos i ∈ _ <;>
       rw [h] <;> by_cases hi : i = 2
-    all_goals simp [backwardCells, CountedMotion.finish, CountedMotion.position, edge,
-      backwardStride, hi, Finset.mem_uIcc]
-    all_goals first | omega | (cases hd : d i <;> simp_all)
+    all_goals cases hd : d i <;>
+      simp [backwardCells, CountedMotion.finish, CountedMotion.position, edge, backwardStride,
+        hi, hd] <;> omega
 
 /-- Copy a block from tape `0` to tape `1`, restoring all three heads. -/
 noncomputable def transfer : MultiTapeTM 3 Bool (Unit ⊕ Bool) :=
