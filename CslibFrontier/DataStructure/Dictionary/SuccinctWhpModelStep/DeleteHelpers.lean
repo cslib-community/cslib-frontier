@@ -20,9 +20,9 @@ declarations enter the public export closure of `SuccinctWhpModelStep`) factors 
 combinators for `fastDelete`:
 * `SliceMapRel` and `BufMapRel` last-slot deletion, swap-with-last relocation, and conditional
   `ValidWhpSlice` deletion;
-* shared post-delete invariant assembly (`fastDelete_afterDel_of_slices`) covering `CoreFastInv`,
-  off-bucket `OvermarsBucketInv`, `PreOvermarsBucketInv`, and Stages `0, 1, 3` (plus Stage `2`
-  metadata/injectivity) of `ValidEpochStagePreTick`.
+* `deleteOrig` and shared post-delete invariant assembly (`fastDelete_afterDel_of_slices`)
+  covering `CoreFastInv`, off-bucket `OvermarsBucketInv`, `PreOvermarsBucketInv`, and Stages
+  `0, 1, 3` (plus Stage `2` metadata/injectivity) of `ValidEpochStagePreTick`.
 -/
 
 public section
@@ -57,16 +57,53 @@ theorem rebRole_props {r₁ r₂ : ℕ} (hr₁ : r₁ < 3) (hr₂ : r₂ < 3) (h
     3 - r₁ - r₂ < 3 ∧ 3 - r₁ - r₂ ≠ r₁ ∧ 3 - r₁ - r₂ ≠ r₂ :=
   ⟨by omega, by omega, by omega⟩
 
-theorem sliceIdx_ne {b b' r r' : ℕ} (hr' : r' < 3) (hr : r < 3)
-    (hne : b' = b → r' ≠ r) : 3 * b' + r' ≠ 3 * b + r := fun heq =>
-  have ⟨hb, hr⟩ := sliceIdx_inj hr' hr heq
-  hne hb hr
-
 theorem lt_of_lt_update_le {cnt : ℕ → ℕ} {b k b' loc : ℕ} (hk : k ≤ cnt b)
     (h : loc < Function.update cnt b k b') : loc < cnt b' := by
   by_cases hbb : b' = b
   · subst hbb; rw [Function.update_self] at h; omega
   · rwa [Function.update_of_ne hbb] at h
+
+/-- Coordinate in `fs` whose item occupies `(b', l)` after deleting `(b, loc_del)` and (when
+`loc_del < loc_last`) relocating `(b, loc_last)` into `(b, loc_del)`. When `loc_del = loc_last`,
+every active coordinate satisfies `l < loc_last` on bucket `b`, so this equals `l` identically. -/
+abbrev deleteOrig (b loc_del loc_last b' l : ℕ) : ℕ :=
+  if b' = b ∧ l = loc_del then loc_last else l
+
+private theorem deleteOrig_lt {cnt : ℕ → ℕ} {b loc_del loc_last b' l : ℕ}
+    (hcnt : cnt b = loc_last + 1)
+    (hl : l < Function.update cnt b loc_last b') :
+    deleteOrig b loc_del loc_last b' l < cnt b' := by
+  by_cases hbd : b' = b ∧ l = loc_del
+  · rw [hbd.1, hbd.2]; simp only [deleteOrig, and_self, ↓reduceIte]; omega
+  · simp only [deleteOrig, hbd, ↓reduceIte]
+    exact lt_of_lt_update_le (by omega) hl
+
+private theorem deleteOrig_ne_del {b loc_del loc_last l : ℕ}
+    (hl : l < loc_last) :
+    deleteOrig b loc_del loc_last b l ≠ loc_del := by
+  simp only [deleteOrig, true_and]; split_ifs <;> omega
+
+private theorem deleteOrig_inj {cnt : ℕ → ℕ} {b loc_del loc_last b' l₁ l₂ : ℕ}
+    (h₁ : l₁ < Function.update cnt b loc_last b')
+    (h₂ : l₂ < Function.update cnt b loc_last b')
+    (heq : deleteOrig b loc_del loc_last b' l₁ = deleteOrig b loc_del loc_last b' l₂) :
+    l₁ = l₂ := by
+  rcases eq_or_ne b' b with rfl | hbb
+  · rw [Function.update_self] at h₁ h₂
+    simp only [deleteOrig, true_and] at heq; split_ifs at heq <;> omega
+  · simpa only [deleteOrig, hbb, false_and, ↓reduceIte] using heq
+
+private theorem deleteOrig_bwd {b loc_del loc_last loc : ℕ}
+    (hld_lt : loc_del < loc_last + 1) (hloc : loc < loc_last + 1) (hne : loc ≠ loc_del) :
+    ∃ loc' < loc_last, deleteOrig b loc_del loc_last b loc' = loc := by
+  by_cases hll : loc = loc_last
+  · exact ⟨loc_del, by omega, hll ▸ ite_eq_left ⟨rfl, rfl⟩⟩
+  · exact ⟨loc, by omega, ite_eq_right fun ⟨_, h⟩ => hne h⟩
+
+private theorem deleteOrig_eq_self {cnt : ℕ → ℕ} {b loc_del loc_last b' l : ℕ}
+    (heq : loc_del = loc_last) (hl : l < Function.update cnt b loc_last b') :
+    deleteOrig b loc_del loc_last b' l = l :=
+  ite_eq_right fun ⟨h1, h2⟩ => by subst h1; rw [Function.update_self] at hl; omega
 
 private theorem ite_update_apply_of_ne {α β : Type*} [DecidableEq α] {P : Prop} [Decidable P]
     {m : α → β} {k₀ k : α} {x : β} (h : P → k ≠ k₀) :
@@ -110,24 +147,6 @@ private theorem sliceMapRel_of_some_iff {f : ℕ → ℕ} {P : ℕ → Prop} {X 
   obtain ⟨hlt, hp, heq⟩ := (hsome fp loc).mp hmem
   exact hall loc hlt hp heq
 
-/-- A `SliceMapRel` map is a partial inverse of `f`, so `f` is injective on indexed coordinates. -/
-private theorem sliceMapRel_inj {f : ℕ → ℕ} {P : ℕ → Prop} {X : ℕ} {m : ℕ → Option ℕ}
-    (hrel : SliceMapRel f P X m) {l₁ l₂ : ℕ} (hl₁ : l₁ < X) (hl₂ : l₂ < X)
-    (hp₁ : P l₁) (hp₂ : P l₂) (heq : f l₁ = f l₂) : l₁ = l₂ :=
-  Option.some_injective _ <|
-    ((hrel.2 _ l₁).mpr ⟨hl₁, hp₁, rfl⟩).symm.trans ((hrel.2 _ l₂).mpr ⟨hl₂, hp₂, heq.symm⟩)
-
-theorem sliceMapRel_delete_eq_none_ne {f : ℕ → ℕ} {P : ℕ → Prop} [DecidablePred P]
-    {loc_del cur fp : ℕ} {m0 : ℕ → Option ℕ}
-    (hrel : SliceMapRel f P cur m0) (hlt_del : loc_del < cur)
-    (hnone : (if P loc_del then Function.update m0 (f loc_del) none else m0) fp = none) :
-    ∀ l < cur, l ≠ loc_del → P l → f l ≠ fp := by
-  intro l hl hne hpl heq
-  rw [← heq, ite_update_apply_of_ne fun hpd hfe =>
-    hne (sliceMapRel_inj hrel hl hlt_del hpl hpd hfe)] at hnone
-  rw [(hrel.2 _ l).mpr ⟨hl, hpl, rfl⟩] at hnone
-  cases hnone
-
 theorem sliceMapRel_delete_last {f : ℕ → ℕ} {P : ℕ → Prop} {X : ℕ} {m : ℕ → Option ℕ}
     (hrel : SliceMapRel f P (X + 1) m) (hp : P X) :
     SliceMapRel f P X (Function.update m (f X) none) := by
@@ -136,8 +155,7 @@ theorem sliceMapRel_delete_last {f : ℕ → ℕ} {P : ℕ → Prop} {X : ℕ} {
   · subst hfp
     simp only [Function.update_self, reduceCtorEq, false_iff]
     rintro ⟨hlt, hpl, heq⟩
-    exact Nat.ne_of_lt hlt (sliceMapRel_inj hrel (Nat.lt_succ_of_lt hlt) (Nat.lt_succ_self X)
-      hpl hp heq)
+    exact Nat.ne_of_lt hlt (hrel.inj (Nat.lt_succ_of_lt hlt) (Nat.lt_succ_self X) hpl hp heq)
   · rw [Function.update_of_ne hfp, hrel.2 fp loc]
     exact ⟨fun ⟨hlt, hpl, heq⟩ =>
       ⟨Nat.lt_of_le_of_ne (Nat.le_of_lt_succ hlt) (fun h => hfp (h ▸ heq.symm)), hpl, heq⟩,
@@ -171,7 +189,7 @@ theorem sliceMapRel_relocate_full {f f' : ℕ → ℕ} {P P' : ℕ → Prop} [De
     have h : m1 (f loc_last) = some loc_last := by
       dsimp only [m1]
       rw [ite_update_apply_of_ne fun hpd heq => Nat.ne_of_gt hlt_del
-        (sliceMapRel_inj hrel (Nat.lt_succ_self _) (by omega) hpl hpd heq)]
+        (hrel.inj (Nat.lt_succ_self _) (by omega) hpl hpd heq)]
       exact (hrel.2 (f loc_last) loc_last).mpr ⟨Nat.lt_succ_self _, hpl, rfl⟩
     rw [h]; rfl
   refine ⟨hm1_last, sliceMapRel_of_some_iff fun fp loc => ⟨fun hs => ?_, ?_⟩⟩
@@ -192,10 +210,10 @@ theorem sliceMapRel_relocate_full {f f' : ℕ → ℕ} {P P' : ℕ → Prop} [De
     · have hpl_loc : P loc := (hP_pres loc hlt_ll hld).mp hp'
       have hfl_eq : f loc = fp := (hf_pres loc hlt_ll hld).symm.trans hf'_eq
       rw [ite_update_apply_of_ne fun hpl heq => Nat.ne_of_lt hlt_ll
-        (sliceMapRel_inj hrel (by omega) (Nat.lt_succ_self _) hpl_loc hpl (hfl_eq.trans heq))]
+        (hrel.inj (by omega) (Nat.lt_succ_self _) hpl_loc hpl (hfl_eq.trans heq))]
       dsimp only [m1]
       rw [ite_update_apply_of_ne fun hpd heq =>
-        hld (sliceMapRel_inj hrel (by omega) (by omega) hpl_loc hpd (hfl_eq.trans heq))]
+        hld (hrel.inj (by omega) (by omega) hpl_loc hpd (hfl_eq.trans heq))]
       exact (hrel.2 fp loc).mpr ⟨by omega, hpl_loc, hfl_eq⟩
 
 /-- Relocating `loc_last` into `loc_del < cur ≤ loc_last` across a prefix `0 .. cur - 1`, assuming
@@ -232,7 +250,7 @@ theorem sliceMapRel_relocate_prefix {f f' : ℕ → ℕ} {P P' : ℕ → Prop} [
         hno_coll hpl loc hlt_c hld hpl_loc (hfl_eq.trans heq)]
       dsimp only [m1]
       rw [ite_update_apply_of_ne fun hpd heq =>
-        hld (sliceMapRel_inj hrel hlt_c hlt_cur hpl_loc hpd (hfl_eq.trans heq))]
+        hld (hrel.inj hlt_c hlt_cur hpl_loc hpd (hfl_eq.trans heq))]
       exact (hrel.2 fp loc).mpr ⟨hlt_c, hpl_loc, hfl_eq⟩
 
 /-- Conditional deletion of a single fingerprint from a valid WHP B+-tree slice. -/
@@ -447,8 +465,8 @@ private theorem pool_release_last {c U V n_max b loc_last : ℕ} {θ : SeedWhp c
         exact hc.back_free_disj b' hb' k (hk.trans_le (hsub_le b' hb')) j (by omega)
     · exact hc.back_free_disj b' hb' k (hk.trans_le (hsub_le b' hb')) j hj
 
-/-- Abstract dictionary-map and quotient-injectivity preservation under deleting `(b, loc_del)` and
-relocating `(b, loc_last)` (when `loc_del < loc_last`). -/
+/-- Dictionary-map and quotient-injectivity preservation under deleting `(b, loc_del)` and
+relocating `(b, loc_last)` via `deleteOrig` (which is the identity when `loc_del = loc_last`). -/
 private theorem dict_map_after_delete {c U V n_max b loc_del loc_last : ℕ}
     {θ : SeedWhp c U n_max} {fs fs' : FastState} {dict : State U} {u : Fin U}
     (hc : CoreFastInv c U V n_max θ fs dict)
@@ -457,18 +475,11 @@ private theorem dict_map_after_delete {c U V n_max b loc_del loc_last : ℕ}
     (hld_lt : loc_del < loc_last + 1)
     (hq_del : fs.quotArr (fs.physSlot n_max b loc_del) = keyQuotient (bWhp n_max) u.val)
     (hbkt' : fs'.bktCount = Function.update fs.bktCount b loc_last)
-    (hother : ∀ b' < numBucketsWhp n_max, b' ≠ b → ∀ loc < fs.bktCount b',
-      fs'.quotArr (fs'.physSlot n_max b' loc) = fs.quotArr (fs.physSlot n_max b' loc) ∧
-      fs'.valArr (fs'.physSlot n_max b' loc) = fs.valArr (fs.physSlot n_max b' loc))
-    (hfwd : ∀ loc' < loc_last, ∃ loc < loc_last + 1, loc ≠ loc_del ∧
-      fs'.quotArr (fs'.physSlot n_max b loc') = fs.quotArr (fs.physSlot n_max b loc) ∧
-      fs'.valArr (fs'.physSlot n_max b loc') = fs.valArr (fs.physSlot n_max b loc) ∧
-      (∀ l₂ < loc_last,
-        fs'.quotArr (fs'.physSlot n_max b loc') = fs'.quotArr (fs'.physSlot n_max b l₂) →
-        loc' = l₂))
-    (hbwd : ∀ loc < loc_last + 1, loc ≠ loc_del → ∃ loc' < loc_last,
-      fs'.quotArr (fs'.physSlot n_max b loc') = fs.quotArr (fs.physSlot n_max b loc) ∧
-      fs'.valArr (fs'.physSlot n_max b loc') = fs.valArr (fs.physSlot n_max b loc)) :
+    (hphys : fs'.physSlot n_max = fs.physSlot n_max)
+    (horig_qv : ∀ b' < numBucketsWhp n_max, ∀ l < fs'.bktCount b',
+      let o := deleteOrig b loc_del loc_last b' l
+      fs'.quotArr (fs.physSlot n_max b' l) = fs.quotArr (fs.physSlot n_max b' o) ∧
+      fs'.valArr (fs.physSlot n_max b' l) = fs.valArr (fs.physSlot n_max b' o)) :
     (∀ b' < numBucketsWhp n_max, ∀ l₁ < fs'.bktCount b', ∀ l₂ < fs'.bktCount b',
       fs'.quotArr (fs'.physSlot n_max b' l₁) = fs'.quotArr (fs'.physSlot n_max b' l₂) →
       l₁ = l₂) ∧
@@ -482,73 +493,64 @@ private theorem dict_map_after_delete {c U V n_max b loc_del loc_last : ℕ}
           fs'.quotArr (fs'.physSlot n_max b' loc) = q' ∧
           fs'.valArr (fs'.physSlot n_max b' loc) = v)) := by
   have hb : b < numBucketsWhp n_max := hb_eq ▸ feistelBucket_lt _ _ _
+  have hcnt'_b : fs'.bktCount b = loc_last := hbkt' ▸ Function.update_self _ _ _
+  have hcnt'_other {b' : ℕ} (hbb : b' ≠ b) : fs'.bktCount b' = fs.bktCount b' :=
+    hbkt' ▸ Function.update_of_ne hbb _ _
   refine ⟨fun b' hb' l₁ hl₁ l₂ hl₂ heq => ?_, fun u' => ?_⟩
-  · rw [hbkt'] at hl₁ hl₂
-    by_cases hbb : b' = b
-    · subst hbb
-      rw [Function.update_self] at hl₁ hl₂
-      obtain ⟨_, _, _, _, _, hinj⟩ := hfwd l₁ hl₁
-      exact hinj l₂ hl₂ heq
-    · rw [Function.update_of_ne hbb] at hl₁ hl₂
-      rw [(hother b' hb' hbb l₁ hl₁).1, (hother b' hb' hbb l₂ hl₂).1] at heq
-      exact hc.quot_inj b' hb' l₁ hl₁ l₂ hl₂ heq
+  · rw [hphys, (horig_qv b' hb' l₁ hl₁).1, (horig_qv b' hb' l₂ hl₂).1] at heq
+    exact deleteOrig_inj (hbkt' ▸ hl₁) (hbkt' ▸ hl₂) <|
+      hc.quot_inj b' hb' _ (deleteOrig_lt hcnt (hbkt' ▸ hl₁))
+        _ (deleteOrig_lt hcnt (hbkt' ▸ hl₂)) heq
   · dsimp only
     set b' := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u'.val
     set q' := keyQuotient (bWhp n_max) u'.val
     have hb' : b' < numBucketsWhp n_max := feistelBucket_lt _ _ _
-    by_cases hu_eq : u' = u
-    · subst hu_eq
-      have hb'_eq : b' = b := hb_eq
-      simp only [Function.update_self, hbkt', hb'_eq, true_iff, reduceCtorEq, false_iff,
-        not_exists, not_and]
-      refine ⟨fun loc' hloc' hq' => ?_, fun v loc' hloc' hq' _ => ?_⟩ <;> (
-        obtain ⟨loc, hloc, hne_d, hqe, _⟩ := hfwd loc' hloc'
-        have h1 : fs.quotArr (fs.physSlot n_max b loc) = fs.quotArr (fs.physSlot n_max b loc_del) :=
-          hqe.symm.trans (hq'.trans hq_del.symm)
-        exact hne_d (hc.quot_inj b hb loc (hcnt ▸ hloc) loc_del (hcnt ▸ hld_lt) h1))
-    · rw [Function.update_of_ne hu_eq]
-      obtain ⟨hnone_iff, hsome_iff⟩ := hc.dict_map u'
-      by_cases hbb : b' = b
-      · have hq_ne : q' ≠ keyQuotient (bWhp n_max) u.val := by
-          intro hqe
-          apply hu_eq
-          apply Fin.ext
-          rw [← feistelReconstruct_feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u'.val,
-            ← feistelReconstruct_feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val]
-          change feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.1) b' q' =
-            feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.1)
-              (feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val)
-              (keyQuotient (bWhp n_max) u.val)
-          rw [hbb, hb_eq, hqe]
-        have hbb_raw : feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u'.val = b := hbb
-        rw [hbkt', hbb, Function.update_self]
-        refine ⟨?_, fun v => ?_⟩
-        · rw [hnone_iff, hbb_raw, hcnt]
-          refine ⟨fun hall loc' hloc' hqe' => ?_, fun hall loc hloc hqe => ?_⟩
-          · obtain ⟨loc, hloc, _, hq1, _⟩ := hfwd loc' hloc'
-            exact hall loc hloc (hq1.symm.trans hqe')
-          · have hne_d : loc ≠ loc_del := fun h => hq_ne (hqe.symm.trans (h ▸ hq_del))
-            obtain ⟨loc', hloc', hq1, _⟩ := hbwd loc hloc hne_d
-            exact hall loc' hloc' (hq1.trans hqe)
-        · rw [hsome_iff v, hbb_raw, hcnt]
+    have hsome : ∀ v, (Function.update dict u none) u' = some v ↔
+        ∃ loc < fs'.bktCount b',
+          fs'.quotArr (fs'.physSlot n_max b' loc) = q' ∧
+          fs'.valArr (fs'.physSlot n_max b' loc) = v := fun v => by
+      by_cases hu_eq : u' = u
+      · subst hu_eq
+        simp only [Function.update_self, hbkt', show b' = b from hb_eq, reduceCtorEq, false_iff,
+          not_exists, not_and]
+        intro loc' hloc' hq' _
+        have hl' : loc' < fs'.bktCount b := hcnt'_b.symm ▸ hloc'
+        rw [hphys] at hq'
+        exact deleteOrig_ne_del hloc'
+          (hc.quot_inj b hb _ (deleteOrig_lt hcnt (hbkt' ▸ hl')) loc_del (hcnt ▸ hld_lt)
+            ((horig_qv b hb loc' hl').1.symm.trans (hq'.trans hq_del.symm)))
+      · rw [Function.update_of_ne hu_eq, (hc.dict_map u').2 v]
+        by_cases hbb : b' = b
+        · have hq_ne : q' ≠ keyQuotient (bWhp n_max) u.val := fun hqe =>
+            hu_eq (Fin.ext (eq_of_feistelBucket_eq_of_keyQuotient_eq (hbb.trans hb_eq.symm) hqe))
+          have hbb_raw : feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u'.val = b := hbb
+          rw [hbkt', hbb, Function.update_self, hbb_raw, hcnt]
           refine ⟨fun ⟨loc, hloc, hqe, hve⟩ => ?_, fun ⟨loc', hloc', hqe', hve'⟩ => ?_⟩
           · have hne_d : loc ≠ loc_del := fun h => hq_ne (hqe.symm.trans (h ▸ hq_del))
-            obtain ⟨loc', hloc', hq1, hv1⟩ := hbwd loc hloc hne_d
-            exact ⟨loc', hloc', hq1.trans hqe, hv1.trans hve⟩
-          · obtain ⟨loc, hloc, _, hq1, hv1, _⟩ := hfwd loc' hloc'
-            exact ⟨loc, hloc, hq1.symm.trans hqe', hv1.symm.trans hve'⟩
-      · rw [hbkt', Function.update_of_ne hbb]
-        refine ⟨?_, fun v => ?_⟩
-        · rw [hnone_iff]
-          exact ⟨fun hall loc hloc => (hother b' hb' hbb loc hloc).1.symm ▸ hall loc hloc,
-            fun hall loc hloc => (hother b' hb' hbb loc hloc).1 ▸ hall loc hloc⟩
-        · rw [hsome_iff v]
+            obtain ⟨loc', hloc', ho⟩ := deleteOrig_bwd (b := b) hld_lt hloc hne_d
+            obtain ⟨hq1, hv1⟩ := horig_qv b hb loc' (hcnt'_b.symm ▸ hloc')
+            rw [ho] at hq1 hv1
+            exact ⟨loc', hloc', hphys ▸ hq1.trans hqe, hphys ▸ hv1.trans hve⟩
+          · have hl' : loc' < fs'.bktCount b := hcnt'_b.symm ▸ hloc'
+            obtain ⟨hq1, hv1⟩ := horig_qv b hb loc' hl'
+            rw [hphys] at hqe' hve'
+            exact ⟨_, hcnt ▸ deleteOrig_lt hcnt (hbkt' ▸ hl'),
+              hq1.symm.trans hqe', hv1.symm.trans hve'⟩
+        · have hqv_o {loc} (hloc : loc < fs.bktCount b') :
+              fs'.quotArr (fs'.physSlot n_max b' loc) = fs.quotArr (fs.physSlot n_max b' loc) ∧
+              fs'.valArr (fs'.physSlot n_max b' loc) = fs.valArr (fs.physSlot n_max b' loc) := by
+            obtain ⟨hq1, hv1⟩ := horig_qv b' hb' loc (hcnt'_other hbb ▸ hloc)
+            simp only [deleteOrig, hbb, false_and, ↓reduceIte] at hq1 hv1
+            rw [hphys]; exact ⟨hq1, hv1⟩
+          rw [hbkt', Function.update_of_ne hbb]
           refine ⟨fun ⟨loc, hloc, hqe, hve⟩ =>
-            ⟨loc, hloc, (hother b' hb' hbb loc hloc).1.trans hqe,
-              (hother b' hb' hbb loc hloc).2.trans hve⟩,
+            ⟨loc, hloc, (hqv_o hloc).1.trans hqe, (hqv_o hloc).2.trans hve⟩,
             fun ⟨loc, hloc, hqe, hve⟩ =>
-            ⟨loc, hloc, (hother b' hb' hbb loc hloc).1.symm.trans hqe,
-              (hother b' hb' hbb loc hloc).2.symm.trans hve⟩⟩
+            ⟨loc, hloc, (hqv_o hloc).1.symm.trans hqe, (hqv_o hloc).2.symm.trans hve⟩⟩
+    exact ⟨⟨fun hn loc hloc hq =>
+        (by cases hn.symm.trans ((hsome _).mpr ⟨loc, hloc, hq, rfl⟩)),
+      fun hall => Option.eq_none_iff_forall_ne_some.mpr fun v h =>
+        let ⟨loc, hloc, hq, _⟩ := (hsome v).mp h; hall loc hloc hq⟩, hsome⟩
 
 private theorem bufEnsurePath_allocations (bChar rKey : ℕ) :
     ∀ (rem off : ℕ) (tr : BufTrie) (cur : ℕ),
@@ -672,16 +674,10 @@ private theorem buf_valid_after_delete {c U V n_max b loc_del loc_last ep : ℕ}
         BufMapRel (numBucketsWhp n_max) (2 + ep) fs.bktCount fs.locState
           (fs.rKeyAt c U n_max θ) m0)
     (hbkt' : fs'.bktCount = Function.update fs.bktCount b loc_last)
-    (hpres_eq : loc_del = loc_last →
-      ∀ b' < numBucketsWhp n_max, ∀ loc < fs'.bktCount b',
-        fs'.locState b' loc = fs.locState b' loc ∧
-        fs'.rKeyAt c U n_max θ b' loc = fs.rKeyAt c U n_max θ b' loc)
-    (hpres_lt : loc_del < loc_last →
-      (∀ b' < numBucketsWhp n_max, ∀ loc < fs'.bktCount b', ¬(b' = b ∧ loc = loc_del) →
-        fs'.locState b' loc = fs.locState b' loc ∧
-        fs'.rKeyAt c U n_max θ b' loc = fs.rKeyAt c U n_max θ b' loc) ∧
-      fs'.locState b loc_del = fs.locState b loc_last ∧
-      fs'.rKeyAt c U n_max θ b loc_del = fs.rKeyAt c U n_max θ b loc_last) :
+    (horig_buf : ∀ b' < numBucketsWhp n_max, ∀ loc < fs'.bktCount b',
+      let o := deleteOrig b loc_del loc_last b' loc
+      fs'.locState b' loc = fs.locState b' o ∧
+      fs'.rKeyAt c U n_max θ b' loc = fs.rKeyAt c U n_max θ b' o) :
     let tr1 :=
       if fs.locState b loc_del = 2 + ep then
         bufDelete (cTabWhp c) (bCharWhp n_max) (fs.buf ep) rKey_u
@@ -733,10 +729,16 @@ private theorem buf_valid_after_delete {c U V n_max b loc_del loc_last ep : ℕ}
   by_cases hlt : loc_del < loc_last
   · dsimp only [tr']
     rw [ite_eq_left hlt]
-    obtain ⟨hpres, hst_d, hrk_d⟩ := hpres_lt hlt
+    have hld_lt' : loc_del < fs'.bktCount b := by rw [hbkt', Function.update_self]; exact hlt
+    obtain ⟨hst_d, hrk_d⟩ := horig_buf b hb loc_del hld_lt'
+    simp only [deleteOrig, and_self, ↓reduceIte] at hst_d hrk_d
     obtain ⟨hm1_last, hrel2⟩ := bufMapRel_relocate_last hrel0 hb hcnt hlt hinj_ep
-      (fun b' hb' loc hloc hne => (hpres b' hb' loc (hbkt' ▸ hloc) hne).1) hst_d
-      (fun b' hb' loc hloc hne => (hpres b' hb' loc (hbkt' ▸ hloc) hne).2) hrk_d
+      (fun b' hb' loc hloc hne => by
+        simpa only [deleteOrig, hne, ↓reduceIte] using (horig_buf b' hb' loc (hbkt' ▸ hloc)).1)
+      hst_d
+      (fun b' hb' loc hloc hne => by
+        simpa only [deleteOrig, hne, ↓reduceIte] using (horig_buf b' hb' loc (hbkt' ▸ hloc)).2)
+      hrk_d
     rw [← hbkt'] at hrel2
     split_ifs with htl
     · rw [ite_eq_left htl] at hrel2
@@ -754,17 +756,19 @@ private theorem buf_valid_after_delete {c U V n_max b loc_del loc_last ep : ℕ}
     dsimp only [tr']
     rw [ite_eq_right hlt]
     subst heq_ll
-    have hpres := hpres_eq rfl
-    have hrel2 := bufMapRel_delete_last hrel0 hb hcnt
+    have hrel2 := bufMapRel_delete_last
+      (locSt' := fs'.locState) (rKeyOf' := fs'.rKeyAt c U n_max θ) hrel0 hb hcnt
       (fun b' hb' loc hloc h1 h2 =>
         hinj_ep b' hb' loc hloc b hb loc_del (by omega) h1 h2)
-      (fun b' hb' loc hloc => (hpres b' hb' loc (hbkt' ▸ hloc)).1)
-      (fun b' hb' loc hloc => (hpres b' hb' loc (hbkt' ▸ hloc)).2)
+      (fun b' hb' loc hloc =>
+        (horig_buf b' hb' loc (hbkt' ▸ hloc)).1.trans (congrArg _ (deleteOrig_eq_self rfl hloc)))
+      (fun b' hb' loc hloc =>
+        (horig_buf b' hb' loc (hbkt' ▸ hloc)).2.trans (congrArg _ (deleteOrig_eq_self rfl hloc)))
     rw [← hbkt'] at hrel2
     exact ⟨hia1, hna1, ⟨m1, hv1, hrel2⟩, hnone1, fun id b' loc' h => ⟨loc', hsome1 id b' loc' h⟩⟩
 
-/-- Unified preservation of `CoreFastInv.bufOld_valid` across both `loc_del = loc_last` and
-`loc_del < loc_last` deletion cases. -/
+/-- Unified preservation of `CoreFastInv.bufOld_valid` (together with `rebStage ≤ 3` slot-transport
+facts) across both `loc_del = loc_last` and `loc_del < loc_last` deletion cases. -/
 private theorem bufOld_valid_after_delete {c U V n_max b loc_del loc_last : ℕ}
     {θ : SeedWhp c U n_max} {fs fs' : FastState} {dict : State U} {rKey_u : ℕ}
     (hc : CoreFastInv c U V n_max θ fs dict)
@@ -785,17 +789,11 @@ private theorem bufOld_valid_after_delete {c U V n_max b loc_del loc_last : ℕ}
             (fs.rKeyAt c U n_max θ b loc_last) b loc_del
         else tr1
       else tr1)
-    (hpres_eq : loc_del = loc_last →
-      ∀ b' < numBucketsWhp n_max, ∀ loc < fs'.bktCount b',
-        fs'.locState b' loc = fs.locState b' loc ∧
-        fs'.rKeyAt c U n_max θ b' loc = fs.rKeyAt c U n_max θ b' loc)
-    (hpres_lt : loc_del < loc_last →
-      (∀ b' < numBucketsWhp n_max, ∀ loc < fs'.bktCount b', ¬(b' = b ∧ loc = loc_del) →
-        fs'.locState b' loc = fs.locState b' loc ∧
-        fs'.rKeyAt c U n_max θ b' loc = fs.rKeyAt c U n_max θ b' loc) ∧
-      fs'.locState b loc_del = fs.locState b loc_last ∧
-      fs'.rKeyAt c U n_max θ b loc_del = fs.rKeyAt c U n_max θ b loc_last) :
-    if fs'.rebStage ≤ 3 then
+    (horig_buf : ∀ b' < numBucketsWhp n_max, ∀ loc < fs'.bktCount b',
+      let o := deleteOrig b loc_del loc_last b' loc
+      fs'.locState b' loc = fs.locState b' o ∧
+      fs'.rKeyAt c U n_max θ b' loc = fs.rKeyAt c U n_max θ b' o) :
+    (if fs'.rebStage ≤ 3 then
       (fs'.buf fs'.oldEp).itemAlloc ≤ 2 * sMaxWhp c n_max ∧
       (fs'.buf fs'.oldEp).nodeAlloc ≤ 1 + cTabWhp c * (fs'.buf fs'.oldEp).itemAlloc ∧
       ∃ oldMap,
@@ -810,7 +808,13 @@ private theorem bufOld_valid_after_delete {c U V n_max b loc_del loc_last : ℕ}
       (∀ b' < numBucketsWhp n_max, ∀ loc < fs'.bktCount b', fs'.locState b' loc ≠ 2 + fs'.oldEp) ∧
       ValidBufTrie (cTabWhp c) (bCharWhp n_max) (fs'.buf fs'.oldEp) (fun _ => none) ∧
       (fs'.buf fs'.oldEp).nodeAlloc = 1 ∧
-      (fs'.buf fs'.oldEp).itemAlloc = 0 := by
+      (fs'.buf fs'.oldEp).itemAlloc = 0) ∧
+    (fs.rebStage ≤ 3 →
+      (fs'.buf fs.oldEp).itemAlloc = (fs.buf fs.oldEp).itemAlloc ∧
+      (∀ id, bufCheckSlot (fs.buf fs.oldEp) id = none →
+        bufCheckSlot (fs'.buf fs.oldEp) id = none) ∧
+      (∀ id b' loc', bufCheckSlot (fs'.buf fs.oldEp) id = some (b', loc') →
+        ∃ loc₀, bufCheckSlot (fs.buf fs.oldEp) id = some (b', loc₀))) := by
   have hbo := hc.bufOld_valid
   dsimp only at hbuf_old
   rw [ho_eq, hrs_eq]
@@ -828,34 +832,29 @@ private theorem bufOld_valid_after_delete {c U V n_max b loc_del loc_last : ℕ}
       · rw [ite_eq_left hlt, ite_eq_right hne_l, ite_eq_right hne_d]
       · rw [ite_eq_right hlt, ite_eq_right hne_d]
     refine ⟨hbe, fun b' hb' loc hloc => ?_⟩
-    by_cases hlt : loc_del < loc_last
-    · obtain ⟨hpres, hst_d, _⟩ := hpres_lt hlt
-      by_cases hbd : b' = b ∧ loc = loc_del
-      · rcases hbd with ⟨rfl, rfl⟩; rwa [hst_d]
-      · rw [(hpres b' hb' loc hloc hbd).1]
-        exact hno b' hb' loc (lt_of_lt_update_le (by omega) (hbkt' ▸ hloc))
-    · have heq : loc_del = loc_last := by omega
-      rw [((hpres_eq heq) b' hb' loc hloc).1]
-      exact hno b' hb' loc (lt_of_lt_update_le (by omega) (hbkt' ▸ hloc))
-  split_ifs at hbo ⊢ with hs3 hs4
-  · obtain ⟨hia_eq, hna_eq, hmap_old, _⟩ :=
+    rw [(horig_buf b' hb' loc hloc).1]
+    exact hno b' hb' _ (deleteOrig_lt hcnt (hbkt' ▸ hloc))
+  split_ifs at hbo with hs3 hs4
+  · obtain ⟨hia_eq, hna_eq, hmap_old, hnone_old, hsome_old⟩ :=
       buf_valid_after_delete (ep := fs.oldEp) (fs' := fs') hc hb hcnt hld_lt hrk_del hbo hbkt'
-        hpres_eq hpres_lt
-    rw [← hbuf_old] at hia_eq hna_eq hmap_old
-    exact ⟨hia_eq ▸ hbo.1, hna_eq ▸ hia_eq ▸ hbo.2.1, hmap_old⟩
+        horig_buf
+    rw [← hbuf_old] at hia_eq hna_eq hmap_old hnone_old hsome_old
+    exact ⟨by rw [ite_eq_left hs3]; exact ⟨hia_eq ▸ hbo.1, hna_eq ▸ hia_eq ▸ hbo.2.1, hmap_old⟩,
+      fun _ => ⟨hia_eq, hnone_old, hsome_old⟩⟩
   · obtain ⟨hbe, hno'⟩ := hno_old_lift hbo.1
-    rw [hbe]; exact ⟨hno', hbo.2.1, hbo.2.2⟩
+    exact ⟨by rw [ite_eq_right hs3, ite_eq_left hs4, hbe]; exact ⟨hno', hbo.2.1, hbo.2.2⟩,
+      fun h => absurd h hs3⟩
   · obtain ⟨hbe, hno'⟩ := hno_old_lift hbo.1
-    rw [hbe]; exact ⟨hno', hbo.2.1, hbo.2.2.1, hbo.2.2.2⟩
+    exact ⟨by rw [ite_eq_right hs3, ite_eq_right hs4, hbe]
+              exact ⟨hno', hbo.2.1, hbo.2.2.1, hbo.2.2.2⟩,
+      fun h => absurd h hs3⟩
 
 /-- Shared post-delete invariant assembly across both `fastDelete` branches (`loc_del = loc_last`
-with `orig _ l = l` and `loc_del < loc_last` with swap-last relocation `orig`): establishes
-`CoreFastInv`, off-bucket `OvermarsBucketInv`, `PreOvermarsBucketInv` on `b` (given the
-`overmarsActive b = 1` branch), and `ValidEpochStagePreTick` (given only the Stage-2 rebuild
-slice preservation). -/
+and `loc_del < loc_last`), unified via `deleteOrig`: establishes `CoreFastInv`, off-bucket
+`OvermarsBucketInv`, `PreOvermarsBucketInv` on `b` (given the `overmarsActive b = 1` branch), and
+`ValidEpochStagePreTick` (given only the Stage-2 rebuild slice preservation). -/
 theorem fastDelete_afterDel_of_slices {c U V n_max b loc_del loc_last : ℕ}
     {θ : SeedWhp c U n_max} {fs fs' : FastState} {dict : State U} {u : Fin U}
-    (orig : ℕ → ℕ → ℕ)
     (hv : ValidFastState c U V n_max θ fs dict)
     (hb_eq : feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val = b)
     (hcnt : fs.bktCount b = loc_last + 1) (hld_lt : loc_del < loc_last + 1)
@@ -881,22 +880,10 @@ theorem fastDelete_afterDel_of_slices {c U V n_max b loc_del loc_last : ℕ}
     (hls_inact : ∀ b' loc, ¬(b' < numBucketsWhp n_max ∧ loc < fs'.bktCount b') →
       fs'.locState b' loc = 0)
     (horig : ∀ b' < numBucketsWhp n_max, ∀ l < fs'.bktCount b',
-      orig b' l < fs.bktCount b' ∧
-      fs'.locState b' l = fs.locState b' (orig b' l) ∧
-      (∀ salt, fs'.fpAt c U n_max θ salt b' l = fs.fpAt c U n_max θ salt b' (orig b' l)) ∧
-      fs'.rKeyAt c U n_max θ b' l = fs.rKeyAt c U n_max θ b' (orig b' l) ∧
-      fs'.keyValAt c U n_max θ.1 b' l = fs.keyValAt c U n_max θ.1 b' (orig b' l) ∧
-      fs'.quotArr (fs.physSlot n_max b' l) = fs.quotArr (fs.physSlot n_max b' (orig b' l)) ∧
-      fs'.valArr (fs.physSlot n_max b' l) = fs.valArr (fs.physSlot n_max b' (orig b' l)) ∧
-      (b' ≠ b → orig b' l = l) ∧ (b' = b → orig b' l ≠ loc_del))
-    (horig_inj : ∀ {b' l₁ l₂}, l₁ < fs'.bktCount b' → l₂ < fs'.bktCount b' →
-      orig b' l₁ = orig b' l₂ → l₁ = l₂)
-    (hbwd : ∀ loc < loc_last + 1, loc ≠ loc_del → ∃ loc' < loc_last, orig b loc' = loc)
-    (horig_eq : loc_del = loc_last →
-      ∀ b' < numBucketsWhp n_max, ∀ l < fs'.bktCount b', orig b' l = l)
-    (horig_lt : loc_del < loc_last →
-      (∀ b' < numBucketsWhp n_max, ∀ l < fs'.bktCount b', ¬(b' = b ∧ l = loc_del) →
-        orig b' l = l) ∧ orig b loc_del = loc_last)
+      let o := deleteOrig b loc_del loc_last b' l
+      fs'.locState b' l = fs.locState b' o ∧
+      fs'.quotArr (fs.physSlot n_max b' l) = fs.quotArr (fs.physSlot n_max b' o) ∧
+      fs'.valArr (fs.physSlot n_max b' l) = fs.valArr (fs.physSlot n_max b' o))
     (hsl_other : ∀ b' < numBucketsWhp n_max, b' ≠ b → ∀ r < 3,
       fs'.slices (3 * b' + r) = fs.slices (3 * b' + r))
     (hoi_other : ∀ b' < numBucketsWhp n_max, b' ≠ b →
@@ -968,48 +955,47 @@ theorem fastDelete_afterDel_of_slices {c U V n_max b loc_del loc_last : ℕ}
     hbkt' ▸ Function.update_of_ne hbb _ _
   have hrk_del : fs.rKeyAt c U n_max θ b loc_del = fpReducedKey c U n_max θ.2 u :=
     (hb_eq ▸ keyHashes_of_quotient_match (θ := θ) (hb_eq.symm ▸ hq_del)).1
-  have hpool := pool_release_last hv.toCore hb hcnt hbkt' hbp' hown' htop' hstk'
-  obtain ⟨hq_inj, hdict_map⟩ := dict_map_after_delete hv.toCore hb_eq hcnt hld_lt hq_del hbkt'
-    (fun b' hb' hbb loc hloc => by
-      obtain ⟨_, _, _, _, _, hq, hv', ho, _⟩ := horig b' hb' loc (hcnt'_other hbb ▸ hloc)
-      rw [ho hbb] at hq hv'; rw [hphys]; exact ⟨hq, hv'⟩)
-    (fun loc' hloc' => by
-      have hl' : loc' < fs'.bktCount b := hcnt'_b.symm ▸ hloc'
-      obtain ⟨ho, _, _, _, _, hq, hv', _, hne⟩ := horig b hb loc' hl'
-      refine ⟨orig b loc', hcnt ▸ ho, hne rfl, hphys ▸ hq, hphys ▸ hv',
-        fun l₂ hl₂ heq => horig_inj hl' (hcnt'_b.symm ▸ hl₂) ?_⟩
-      obtain ⟨ho₂, _, _, _, _, hq₂, _⟩ := horig b hb l₂ (hcnt'_b.symm ▸ hl₂)
-      rw [hphys] at heq
-      exact hv.quot_inj b hb _ ho _ ho₂ (hq.symm.trans (heq.trans hq₂)))
-    (fun loc hloc hne => by
-      obtain ⟨loc', hloc', ho⟩ := hbwd loc hloc hne
-      obtain ⟨_, _, _, _, _, hq, hv', _⟩ := horig b hb loc' (hcnt'_b.symm ▸ hloc')
-      rw [ho] at hq hv'; exact ⟨loc', hloc', hphys ▸ hq, hphys ▸ hv'⟩)
-  have hpres_eq : loc_del = loc_last →
-      ∀ b' < numBucketsWhp n_max, ∀ loc < fs'.bktCount b',
-        fs'.locState b' loc = fs.locState b' loc ∧
-        fs'.rKeyAt c U n_max θ b' loc = fs.rKeyAt c U n_max θ b' loc :=
-    fun heq b' hb' loc hloc => by
-      obtain ⟨_, hs, _, hr, _⟩ := horig b' hb' loc hloc
-      rw [horig_eq heq b' hb' loc hloc] at hs hr; exact ⟨hs, hr⟩
-  have hpres_lt : loc_del < loc_last →
-      (∀ b' < numBucketsWhp n_max, ∀ loc < fs'.bktCount b', ¬(b' = b ∧ loc = loc_del) →
-        fs'.locState b' loc = fs.locState b' loc ∧
-        fs'.rKeyAt c U n_max θ b' loc = fs.rKeyAt c U n_max θ b' loc) ∧
-      fs'.locState b loc_del = fs.locState b loc_last ∧
-      fs'.rKeyAt c U n_max θ b loc_del = fs.rKeyAt c U n_max θ b loc_last := fun hlt => by
-    obtain ⟨ho_ne, ho_del⟩ := horig_lt hlt
-    obtain ⟨_, hsd, _, hrd, _⟩ := horig b hb loc_del (hcnt'_b.symm ▸ hlt)
-    rw [ho_del] at hsd hrd
-    exact ⟨fun b' hb' loc hloc hne => by
-      obtain ⟨_, hs, _, hr, _⟩ := horig b' hb' loc hloc
-      rw [ho_ne b' hb' loc hloc hne] at hs hr; exact ⟨hs, hr⟩, hsd, hrd⟩
+  have hkv {b' l} (hb' : b' < numBucketsWhp n_max) (hl : l < fs'.bktCount b') :
+      fs'.keyValAt c U n_max θ.1 b' l =
+        fs.keyValAt c U n_max θ.1 b' (deleteOrig b loc_del loc_last b' l) := by
+    dsimp only [FastState.keyValAt]; rw [hphys, (horig b' hb' l hl).2.1]
+  have hrk {b' l} (hb' : b' < numBucketsWhp n_max) (hl : l < fs'.bktCount b') :
+      fs'.rKeyAt c U n_max θ b' l =
+        fs.rKeyAt c U n_max θ b' (deleteOrig b loc_del loc_last b' l) := by
+    dsimp only [FastState.rKeyAt]; rw [hkv hb' hl]
+  have horig_buf : ∀ b' < numBucketsWhp n_max, ∀ l < fs'.bktCount b',
+      let o := deleteOrig b loc_del loc_last b' l
+      fs'.locState b' l = fs.locState b' o ∧
+      fs'.rKeyAt c U n_max θ b' l = fs.rKeyAt c U n_max θ b' o :=
+    fun b' hb' l hl => ⟨(horig b' hb' l hl).1, hrk hb' hl⟩
   have hother_loc {b' loc} (hb' : b' < numBucketsWhp n_max) (hbb : b' ≠ b)
       (hloc : loc < fs.bktCount b') :
       fs'.locState b' loc = fs.locState b' loc ∧
       ∀ salt, fs'.fpAt c U n_max θ salt b' loc = fs.fpAt c U n_max θ salt b' loc := by
-    obtain ⟨_, hs, hf, _, _, _, _, ho, _⟩ := horig b' hb' loc (hcnt'_other hbb ▸ hloc)
-    rw [ho hbb] at hs hf; exact ⟨hs, hf⟩
+    have hl : loc < fs'.bktCount b' := hcnt'_other hbb ▸ hloc
+    have ho : deleteOrig b loc_del loc_last b' loc = loc := ite_eq_right fun h => hbb h.1
+    exact ⟨(horig b' hb' loc hl).1.trans (congrArg _ ho), fun salt => by
+      dsimp only [FastState.fpAt]; rw [hkv hb' hl, ho]⟩
+  have hpool := pool_release_last hv.toCore hb hcnt hbkt' hbp' hown' htop' hstk'
+  obtain ⟨hq_inj, hdict_map⟩ := dict_map_after_delete hv.toCore hb_eq hcnt hld_lt hq_del hbkt'
+    hphys (fun b' hb' l hl => (horig b' hb' l hl).2)
+  obtain ⟨hbufOld', hold_props⟩ := bufOld_valid_after_delete hv.toCore hb hcnt hld_lt hrk_del
+    hbkt' hstg hold (hbuf_ep (FastState.oldEp_or hv.curEp_or)) horig_buf
+  have hlive' : ∀ b' < numBucketsWhp n_max, ∃ liveMap,
+      ValidWhpSlice n_max (fs'.liveInsCount b') (fs'.slices (fs'.liveSliceIdx b')) liveMap ∧
+      SliceMapRel (fs'.fpAt c U n_max θ (fs'.bktSalt b') b')
+        (fun loc => inLiveTree fs'.rebStage fs'.oldEp (fs'.rebDoneFlag b') (fs'.locState b' loc) =
+          true) (fs'.bktCount b') liveMap := fun b' hb' => by
+    rcases eq_or_ne b' b with rfl | hbb
+    · exact hlive_b
+    · obtain ⟨lm, hvl, hrl⟩ := hv.live_valid b' hb'
+      refine ⟨lm, ?_, ?_⟩
+      · dsimp only [FastState.liveSliceIdx]
+        rw [hlic', hlr', hsl_other b' hb' hbb _ (hv.roles_valid b' hb').1]
+        exact hvl
+      · rw [hcnt'_other hbb, hsalt', hstg, hold, hdn']
+        exact hrl.congr (fun loc hloc => (hother_loc hb' hbb hloc).2 _)
+          (fun loc hloc => by rw [(hother_loc hb' hbb hloc).1])
   refine ⟨?_, ?_, ?_, ?_⟩
   · refine
       { hth := hv.hth
@@ -1024,13 +1010,14 @@ theorem fastDelete_afterDel_of_slices {c U V n_max b loc_del loc_last : ℕ}
           · rw [hcnt'_other hbb]; exact hv.bktCount_le b' hb'
         bktCount_ge_zero := fun b' hge =>
           hcnt'_other ((hb.trans_le hge).ne') ▸ hv.bktCount_ge_zero b' hge
-        locState_active := fun b' hb' loc hloc => by
-          obtain ⟨ho, hs, _⟩ := horig b' hb' loc hloc
-          exact hs.symm ▸ hv.locState_active b' hb' _ ho
+        locState_active := fun b' hb' loc hloc =>
+          (horig b' hb' loc hloc).1.symm ▸
+            hv.locState_active b' hb' _ (deleteOrig_lt hcnt (hbkt' ▸ hloc))
         locState_inactive := hls_inact
         active_item := fun b' hb' loc hloc => by
-          obtain ⟨ho, _, _, _, hk, hq, hv', _⟩ := horig b' hb' loc hloc
-          dsimp only; rw [hk, hphys, hq, hv']; exact hv.active_item b' hb' _ ho
+          obtain ⟨_, hq, hv'⟩ := horig b' hb' loc hloc
+          dsimp only; rw [hkv hb' hloc, hphys, hq, hv']
+          exact hv.active_item b' hb' _ (deleteOrig_lt hcnt (hbkt' ▸ hloc))
         quot_inj := hq_inj
         dict_map := hdict_map
         poolFreeTop_le := hpool.1
@@ -1042,38 +1029,24 @@ theorem fastDelete_afterDel_of_slices {c U V n_max b loc_del loc_last : ℕ}
         pool_conservation := hpool.2.2.2.2.2.2
         roles_valid := by rw [hlr', hor']; exact hv.roles_valid
         bktSalt_lt := hsalt' ▸ hv.bktSalt_lt
-        live_fp_inj := fun b' hb' l₁ hl₁ l₂ hl₂ hin₁ hin₂ hfeq => by
-          obtain ⟨ho₁, hs₁, hf₁, _⟩ := horig b' hb' l₁ hl₁
-          obtain ⟨ho₂, hs₂, hf₂, _⟩ := horig b' hb' l₂ hl₂
-          rw [hstg, hold, hdn', hs₁] at hin₁; rw [hstg, hold, hdn', hs₂] at hin₂
-          rw [hsalt', hf₁, hf₂] at hfeq
-          exact horig_inj hl₁ hl₂ (hv.live_fp_inj b' hb' _ ho₁ _ ho₂ hin₁ hin₂ hfeq)
-        live_valid := fun b' hb' => by
-          rcases eq_or_ne b' b with rfl | hbb
-          · exact hlive_b
-          · obtain ⟨lm, hvl, hrl⟩ := hv.live_valid b' hb'
-            refine ⟨lm, ?_, ?_⟩
-            · dsimp only [FastState.liveSliceIdx]
-              rw [hlic', hlr', hsl_other b' hb' hbb _ (hv.roles_valid b' hb').1]
-              exact hvl
-            · rw [hcnt'_other hbb, hsalt', hstg, hold, hdn']
-              exact hrl.congr (fun loc hloc => (hother_loc hb' hbb hloc).2 _)
-                (fun loc hloc => by rw [(hother_loc hb' hbb hloc).1])
+        live_fp_inj := fun b' hb' _ hl₁ _ hl₂ hin₁ hin₂ hfeq =>
+          let ⟨_, _, hrl⟩ := hlive' b' hb'
+          hrl.inj hl₁ hl₂ hin₁ hin₂ hfeq
+        live_valid := hlive'
         rKey_buf_inj := fun b₁ hb₁ l₁ hl₁ b₂ hb₂ l₂ hl₂ hst₁ hst₂ hrkeq => by
-          obtain ⟨ho₁, hs₁, _, hr₁, _⟩ := horig b₁ hb₁ l₁ hl₁
-          obtain ⟨ho₂, hs₂, _, hr₂, _⟩ := horig b₂ hb₂ l₂ hl₂
-          rw [hs₁] at hst₁; rw [hs₂] at hst₂; rw [hr₁, hr₂] at hrkeq
-          obtain ⟨rfl, heq_o⟩ := hv.rKey_buf_inj b₁ hb₁ _ ho₁ b₂ hb₂ _ ho₂ hst₁ hst₂ hrkeq
-          exact ⟨rfl, horig_inj hl₁ hl₂ heq_o⟩
+          rw [(horig b₁ hb₁ l₁ hl₁).1] at hst₁; rw [(horig b₂ hb₂ l₂ hl₂).1] at hst₂
+          rw [hrk hb₁ hl₁, hrk hb₂ hl₂] at hrkeq
+          obtain ⟨rfl, heq_o⟩ := hv.rKey_buf_inj b₁ hb₁ _ (deleteOrig_lt hcnt (hbkt' ▸ hl₁))
+            b₂ hb₂ _ (deleteOrig_lt hcnt (hbkt' ▸ hl₂)) hst₁ hst₂ hrkeq
+          exact ⟨rfl, deleteOrig_inj (hbkt' ▸ hl₁) (hbkt' ▸ hl₂) heq_o⟩
         bufCur_valid := by
           obtain ⟨hia_eq, hna_eq, hmap_cur, _⟩ :=
             buf_valid_after_delete (ep := fs.curEp) (fs' := fs') hv.toCore hb hcnt hld_lt hrk_del
-              hv.bufCur_valid hbkt' hpres_eq hpres_lt
+              hv.bufCur_valid hbkt' horig_buf
           rw [← hbuf_ep hv.curEp_or] at hia_eq hna_eq hmap_cur
           rw [hcurEp]
           exact ⟨hia_eq ▸ hv.bufCur_valid.1, hna_eq ▸ hia_eq ▸ hv.bufCur_valid.2.1, hmap_cur⟩
-        bufOld_valid := bufOld_valid_after_delete hv.toCore hb hcnt hld_lt hrk_del hbkt'
-          hstg hold (hbuf_ep (FastState.oldEp_or hv.curEp_or)) hpres_eq hpres_lt }
+        bufOld_valid := hbufOld' }
   · intro b' hb' hbb
     refine OvermarsBucketInv.of_eq_lt (hv.overmars_valid b' hb') (congrFun hsalt' b')
       (fun loc hloc => (hother_loc hb' hbb hloc).2 _)
@@ -1097,46 +1070,31 @@ theorem fastDelete_afterDel_of_slices {c U V n_max b loc_del loc_last : ℕ}
   · have hpre0 := hv.stage_valid.toPreTick
     dsimp only [ValidEpochStagePreTick] at hpre0 ⊢
     rw [hstg, hold, hsc', hdc', hdb', hdi', hrq', hdn']
-    have hold_props : fs.rebStage ≤ 3 →
-        (fs'.buf fs.oldEp).itemAlloc = (fs.buf fs.oldEp).itemAlloc ∧
-        (∀ id, bufCheckSlot (fs.buf fs.oldEp) id = none →
-          bufCheckSlot (fs'.buf fs.oldEp) id = none) ∧
-        (∀ id b' loc', bufCheckSlot (fs'.buf fs.oldEp) id = some (b', loc') →
-          ∃ loc₀, bufCheckSlot (fs.buf fs.oldEp) id = some (b', loc₀)) := by
-      intro hle3
-      have hbo_v := hv.toCore.bufOld_valid
-      simp only [hle3, ↓reduceIte] at hbo_v
-      obtain ⟨hia_eq, _, _, hnone_old, hsome_old⟩ :=
-        buf_valid_after_delete (ep := fs.oldEp) (fs' := fs') hv.toCore hb hcnt hld_lt hrk_del
-          hbo_v hbkt' hpres_eq hpres_lt
-      rw [← hbuf_ep (FastState.oldEp_or hv.curEp_or)] at hia_eq hnone_old hsome_old
-      exact ⟨hia_eq, hnone_old, hsome_old⟩
     split_ifs at hpre0 ⊢ with hs0 hs1 hs2 hs3
     · obtain ⟨hia_eq, _, hsome_old⟩ := hold_props (by omega)
       rw [hia_eq]
       exact ⟨hpre0.1, fun id hid b' loc' hchk =>
-        (hsome_old id b' loc' hchk).elim fun loc₀ h => hpre0.2 id hid b' loc₀ h⟩
+        (hsome_old id b' loc' hchk).elim fun loc₀ => hpre0.2 id hid b' loc₀⟩
     · obtain ⟨hia_eq, _, hsome_old⟩ := hold_props (by omega)
       rcases hpre0 with ⟨hs1_1, hs1_2, hs1_3, hs1_4, hs1_5, hs1_6⟩
       rw [hia_eq]
       exact ⟨hs1_1, hs1_2, hs1_3, hs1_4,
         fun id hid b' loc' hchk =>
-          (hsome_old id b' loc' hchk).elim fun loc₀ h => hs1_5 id hid b' loc₀ h,
+          (hsome_old id b' loc' hchk).elim fun loc₀ => hs1_5 id hid b' loc₀,
         fun id hid b' loc' hchk =>
-          (hsome_old id b' loc' hchk).elim fun loc₀ h => hs1_6 id hid b' loc₀ h⟩
+          (hsome_old id b' loc' hchk).elim fun loc₀ => hs1_6 id hid b' loc₀⟩
     · have hstg_full := hv.stage_valid
       dsimp only [ValidEpochStage] at hstg_full
       simp only [hs2, show ¬(2 = 0) by decide, show ¬(2 = 1) by decide, ↓reduceIte] at hstg_full
       rcases hstg_full with ⟨hd1, hd2, hd3, hd4, hd5, hd6, hreb⟩
-      refine ⟨hd1, hd2, hd3, hd4, hd5, fun b' hb' loc hloc hst => ?_, fun hcs => ?_⟩
-      · obtain ⟨ho, hs, _⟩ := horig b' hb' loc hloc; exact hd6 b' hb' _ ho (hs ▸ hst)
-      · obtain ⟨hcur', rm', hvr', hrr'⟩ :=
-          hstage2_reb hs2 hd2 hd3 (fun h => have ⟨h1, _, h3⟩ := hreb h; ⟨h1, h3⟩) hcs
-        exact ⟨hcur', fun _ hl₁ _ hl₂ hp₁ hp₂ => sliceMapRel_inj hrr' hl₁ hl₂ hp₁ hp₂,
-          rm', hvr', hrr'⟩
+      refine ⟨hd1, hd2, hd3, hd4, hd5, fun b' hb' loc hloc hst =>
+        hd6 b' hb' _ (deleteOrig_lt hcnt (hbkt' ▸ hloc)) ((horig b' hb' loc hloc).1 ▸ hst),
+        fun hcs => ?_⟩
+      obtain ⟨hcur', rm', hvr', hrr'⟩ :=
+        hstage2_reb hs2 hd2 hd3 (fun h => have ⟨h1, _, h3⟩ := hreb h; ⟨h1, h3⟩) hcs
+      exact ⟨hcur', fun _ hl₁ _ hl₂ hp₁ hp₂ => hrr'.inj hl₁ hl₂ hp₁ hp₂, rm', hvr', hrr'⟩
     · obtain ⟨hia_eq, hnone_old, _⟩ := hold_props (by omega)
-      rw [hia_eq]
-      exact ⟨hpre0.1, fun id hid => hnone_old id (hpre0.2 id hid)⟩
+      rw [hia_eq]; exact ⟨hpre0.1, fun id hid => hnone_old id (hpre0.2 id hid)⟩
 
 end Cslib.DataStructure.Dictionary.SuccinctWhp.ModelStepAux
 

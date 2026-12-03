@@ -104,7 +104,6 @@ theorem fastDelete_afterDel_last_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_ma
   have hcntA_b : fsA.bktCount b = loc_last := Function.update_self _ _ _
   have hfp_eq : ∀ salt b', fsA.fpAt c U n_max θ salt b' = fs.fpAt c U n_max θ salt b' :=
     fun salt b' => fpAt_eq_of_fields rfl rfl salt b'
-  have hrk_eq : fsA.rKeyAt c U n_max θ = fs.rKeyAt c U n_max θ := rKeyAt_eq_of_fields rfl rfl
   have hls_pres : ∀ b' < numBucketsWhp n_max, ∀ loc < fsA.bktCount b',
       fsA.locState b' loc = fs.locState b' loc := by
     intro b' _ loc hloc
@@ -113,9 +112,9 @@ theorem fastDelete_afterDel_last_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_ma
     · rw [Function.update_self] at hloc ⊢
       exact Function.update_of_ne (Nat.ne_of_lt hloc) _ _
     · simp [hbb]
-  have hcnt_lt_orig : ∀ {b' loc}, loc < fsA.bktCount b' → loc < fs.bktCount b' :=
-    fun hloc => lt_of_lt_update_le (by omega) hloc
-  refine fastDelete_afterDel_of_slices (fs' := fsA) (fun _ l => l) hv rfl hcnt
+  have hdo {b' l} (hl : l < fsA.bktCount b') : deleteOrig b loc_del loc_last b' l = l :=
+    ite_eq_right fun ⟨h1, h2⟩ => by subst h1; rw [hcntA_b] at hl; omega
+  refine fastDelete_afterDel_of_slices (fs' := fsA) hv rfl hcnt
       (hcnt ▸ hld_lt) hq_del rfl rfl rfl rfl rfl rfl rfl
       (by dsimp only [fsA, fastDeleteShrink, fs1_loc]; split_ifs <;> rfl)
       (by dsimp only [fsA, fastDeleteShrink, fs1_loc]; split_ifs <;> rfl)
@@ -129,12 +128,7 @@ theorem fastDelete_afterDel_last_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_ma
           · rw [Function.update_of_ne hll]
             exact hv.locState_inactive b loc fun ⟨_, hlt⟩ => hna ⟨hb, by omega⟩
         · simp only [Function.update_of_ne hbb] at hna ⊢; exact hv.locState_inactive b' loc hna)
-      (fun b' hb' l hl =>
-        ⟨hcnt_lt_orig hl, hls_pres b' hb' l hl, fun salt => congrFun (hfp_eq salt b') l,
-          congrFun (congrFun hrk_eq b') l, rfl, rfl, rfl, fun _ => rfl, fun hbb => by
-            rw [hbb, hcntA_b] at hl; omega⟩)
-      (fun _ _ h => h) (fun loc hloc hne => ⟨loc, by omega, rfl⟩)
-      (fun _ _ _ _ _ => rfl) (fun h => absurd h hnot_lt)
+      (fun b' hb' l hl => by rw [hdo hl]; exact ⟨hls_pres b' hb' l hl, rfl, rfl⟩)
       (fun b' hb' hbb r hr => hsl_other (hl_ne_other b' hb' hbb r hr))
       (fun _ _ _ => rfl) ?_
       (fun hep => by dsimp only; rw [ite_eq_right hnot_lt]; exact buf_del_at_ep fs.buf hep) ?_ ?_

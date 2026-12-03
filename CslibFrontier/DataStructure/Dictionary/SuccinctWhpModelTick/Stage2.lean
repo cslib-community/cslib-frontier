@@ -193,13 +193,6 @@ private theorem rebScanSteps_spec {c U n_max b : ℕ} (hth : whpThreshold c ≤ 
           by simpa only [hr1_idx, fs1, cur, rIdx, hadd] using heq,
           by omega, hinj', hv', hr'⟩
 
-
-/-- Slice indices `3 * b' + r'` and `3 * b + r` with roles `< 3` differ unless the buckets and the
-roles both agree. -/
-private theorem sliceIdx_ne {b b' r r' : ℕ} (hr' : r' < 3) (hr : r < 3)
-    (hne : b' = b → r' ≠ r) : 3 * b' + r' ≠ 3 * b + r := fun heq =>
-  hne (sliceIdx_inj hr' hr heq).1 (sliceIdx_inj hr' hr heq).2
-
 private theorem rebSlice_disjoint {c U V n_max b : ℕ} {θ : SeedWhp c U n_max}
     {fs : FastState} {dict : State U} (hc : CoreFastInv c U V n_max θ fs dict)
     (hb : b < numBucketsWhp n_max) :
