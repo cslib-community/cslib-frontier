@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveStorage
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Core
-import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -19,9 +18,9 @@ Internal helper module for `UCAdaptiveOTPChannel.Separation`. It provides two co
 
 1. **Pre-corruption relational coupling for `(fsmtGroupAdaptive F d).withWriteOnce .nonErasing`:**
    before any party is corrupted (`corrupted = ∅`), neither write-once tapes nor snapshot traces are
-   exposed, so runs under any adaptive simulator `S` on two valid submitted messages `w₁, w₂` have
-   identical observable distributions (collapsing all post-corruption branches to a fixed `bot`),
-   provided party queries satisfy `SafeSepPartyQ noLive`.
+   exposed, so runs under any adaptive simulator `S` on two valid submitted messages `w₁, w₂`
+   satisfy a pointwise `closeEval` bound at any event `y` assigned mass `0` on post-corruption
+   states, provided party queries satisfy `SafeSepPartyQ noLive`.
 2. **Write-once router stepping lemmas for `(bhOTPChannel F d).withWriteOnce .nonErasing`:**
    single-step evaluation equations for honest party activations, network queries, corruption-status
    queries, and receiver-`1` corruption under `adaptiveRouter`.
@@ -100,30 +99,6 @@ executions. -/
   | .party 1 _ => noLive = true
   | .status => True
 
-private theorem pure_bind_couple {α β δ : Type} {p₁ : PMF α} {p₂ : PMF β}
-    {a : α} {b : β} {k₁ : α → PMF δ} {k₂ : β → PMF δ}
-    (hp₁ : p₁ = PMF.pure a) (hp₂ : p₂ = PMF.pure b) (h : k₁ a = k₂ b) :
-    p₁.bind k₁ = p₂.bind k₂ := by
-  rw [hp₁, hp₂, PMF.pure_bind, PMF.pure_bind, h]
-
-private theorem fsmtWORouter_dead_keep (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (κ : ℕ) (C₀ : Finset (Fin 2))
-    (q : AdaptivePartyQ 2 SmtInput ⊕ AdaptiveNetQ 2 SmtInput SmtBackdoor) (rs : FsmtWORouterState)
-    (hd : fsmtWODead rs = true)
-    (x : adaptiveProtocolSpec 2 SmtInput (List Bool) SmtBackdoor SmtStatus FsmtWOView q ×
-      FsmtWORouterState)
-    (hx : x ∈ (closeEval (((adaptiveRouter .adaptive
-      ((fsmtGroupAdaptive F d).withWriteOnce .nonErasing) κ C₀).handle q).run rs)).support) :
-    fsmtWODead x.2 = true := by
-  have hsub : rs.corrupted ⊆ x.2.corrupted := by
-    let R := adaptiveRouter .adaptive ((fsmtGroupAdaptive F d).withWriteOnce .nonErasing) κ C₀
-    have hrun := mem_support_closeEval_adaptiveRouter_withWriteOnce_tapePrefix .adaptive
-      (fsmtGroupAdaptive F d) .nonErasing κ C₀ (ProbOracleComp.query q) rs (x := x)
-    exact (hrun (congrArg (fun p => (closeEval p).support)
-      (Machine.runFrom_query R q rs).symm ▸ hx)).2
-  exact decide_eq_true fun he =>
-    of_decide_eq_true hd (Finset.subset_empty.mp (hsub.trans (he ▸ Finset.Subset.rfl)))
-
 /-- Corruption monotonicity for
 `adaptiveExecMachine .adaptive ((fsmtGroupAdaptive F d).withWriteOnce .nonErasing) S κ`. -/
 theorem fsmtWOExec_dead_keep {NetQ NetR : Type} (F : DecodablePrimeOrderGroupFamily)
@@ -154,9 +129,10 @@ theorem fsmtWOExec_dead_keep {NetQ NetR : Type} (F : DecodablePrimeOrderGroupFam
           (Equiv.prodAssoc _ _ _) := closeEval_map _ _
     obtain ⟨p, hp, hpeq⟩ := (PMF.mem_support_map_iff _ _ _).mp (congrArg PMF.support hm ▸ hx)
     have hdeq : rs' = p.2 := (Prod.mk.inj (Prod.mk.inj hpeq).2).2.symm
-    exact hdeq ▸ Machine.mem_support_closeEval_runFrom_absorbing
-      (adaptiveRouter .adaptive Fwo κ (S.initial κ)) (fun r => fsmtWODead r = true)
-      (fsmtWORouter_dead_keep F d κ (S.initial κ)) _ rs hd (x := p) hp
+    have hsub := (mem_support_closeEval_adaptiveRouter_withWriteOnce_tapePrefix .adaptive
+      (fsmtGroupAdaptive F d) .nonErasing κ (S.initial κ) _ rs hp).2
+    exact hdeq ▸ decide_eq_true fun he =>
+      of_decide_eq_true hd (Finset.subset_empty.mp (hsub.trans (he ▸ Finset.Subset.rfl)))
 
 private theorem fsmtWORel_inner_eq {noLive : Bool} {w₁ w₂ : List Bool} {s₁ s₂ : FsmtWORouterState}
     (hs : FsmtWORel noLive w₁ w₂ s₁ s₂) :
@@ -199,68 +175,66 @@ private theorem fsmtWORel_backdoor (F : DecodablePrimeOrderGroupFamily) (d : ℕ
         ↓reduceIte]
       exact ⟨trivial, (hnl h).2⟩
 
-private theorem fsmtWORouter_couple {α δ : Type} (F : DecodablePrimeOrderGroupFamily)
+private theorem fsmtWORouter_couple {α β : Type} (F : DecodablePrimeOrderGroupFamily)
     (d : ℕ → F.Desc) (κ : ℕ) (C₀ : Finset (Fin 2)) (noLive : Bool) (w₁ w₂ : List Bool)
     (netProg : ProbOracleComp
       (netSpec (AdaptiveNetQ 2 SmtInput SmtBackdoor)
         (AdaptiveNetR (List Bool) SmtStatus FsmtWOView)) α)
     (r₁ r₂ : FsmtWORouterState) (hR : FsmtWORel noLive w₁ w₂ r₁ r₂)
-    (bot : PMF δ) (f₁ f₂ : α × FsmtWORouterState → PMF δ)
-    (hf₁ : ∀ x, fsmtWODead x.2 = true → f₁ x = bot)
-    (hf₂ : ∀ x, fsmtWODead x.2 = true → f₂ x = bot)
-    (heq : ∀ a s₁ s₂, FsmtWORel noLive w₁ w₂ s₁ s₂ → f₁ (a, s₁) = f₂ (a, s₂)) :
+    (f g : α × FsmtWORouterState → ProbOracleComp OracleSpec.empty β) (y : β)
+    (hfg : ∀ a s₁ s₂, FsmtWORel noLive w₁ w₂ s₁ s₂ →
+      closeEval (f (a, s₁)) y ≤ closeEval (g (a, s₂)) y)
+    (hzero : ∀ a s₁, fsmtWODead s₁ = true → closeEval (f (a, s₁)) y = 0) :
     let Fwo := (fsmtGroupAdaptive F d).withWriteOnce .nonErasing
     let R := adaptiveRouter .adaptive Fwo κ C₀
-    (closeEval (R.runFrom (liftAdaptiveNet netProg) r₁)).bind f₁ =
-      (closeEval (R.runFrom (liftAdaptiveNet netProg) r₂)).bind f₂ := by
+    closeEval (R.runFrom (liftAdaptiveNet netProg) r₁ >>= f) y ≤
+      closeEval (R.runFrom (liftAdaptiveNet netProg) r₂ >>= g) y := by
   intro Fwo R
-  have hq : OracleComp.QueriesSatisfy
-      (Sum.elim (fun _ => True) (Sum.elim (fun _ => False) (fun _ => True)))
-      (liftAdaptiveNet (n := 2) (In := SmtInput) (Out := List Bool) netProg) := by
-    induction netProg using OracleComp.induction with
-    | pure a => exact .pure a
-    | query_bind q _ ih =>
-      dsimp only [liftAdaptiveNet, Machine.liftRightProgram]
-      rw [PFunctor.FreeM.bind_eq_bind, OracleComp.interpret_bind, OracleComp.interpret_query]
-      rcases q with k | q <;> exact .bind (.query trivial) ih
-  refine Machine.closeEval_runFrom_dead_eq R R (Sum.elim (fun _ => False) (fun _ => True))
-    (FsmtWORel noLive w₁ w₂) fsmtWODead fsmtWODead bot _ hq r₁ r₂ hR
-    (by simp [fsmtWODead, hR.cor1]) (by simp [fsmtWODead, hR.cor2]) f₁ f₂ hf₁ hf₂
-    (fun a s₁ s₂ _ _ hs => heq a s₁ s₂ hs)
-    (fsmtWORouter_dead_keep F d κ C₀) (fsmtWORouter_dead_keep F d κ C₀) ?_
-  intro q s₁ s₂ hqp hs _ _ k₁ k₂ hk₁ hk₂ hkeq
-  rcases q with _ | (⟨i, u⟩ | i | bq)
-  · exact hqp.elim
-  · have hp (s : FsmtWORouterState) (hc : s.corrupted = ∅) :
-        closeEval ((R.handle (.inr (.party i u))).run s) = PMF.pure (.party none, s) := by
-      dsimp only [R, adaptiveRouter, StateT.run]; simp only [hc, Finset.notMem_empty, ↓reduceIte]
-      exact closeEval_pure _
-    exact pure_bind_couple (hp s₁ hs.cor1) (hp s₂ hs.cor2)
-      (hkeq (.party none) s₁ s₂ (by simp [fsmtWODead, hs.cor1]) (by simp [fsmtWODead, hs.cor2]) hs)
-  · have hp (s : FsmtWORouterState) (hc : s.corrupted = ∅) :
-        closeEval ((R.handle (.inr (.corrupt i))).run s) =
-          PMF.pure (.corrupt (some (Fwo.corruptionReport κ i { s with corrupted := {i} })),
-            { s with corrupted := {i} }) := by
-      dsimp only [R, adaptiveRouter, StateT.run]
-      simp only [hc, Finset.notMem_empty, ↓reduceIte, Finset.insert_empty]
-      exact closeEval_pure _
-    have hd (s : FsmtWORouterState) : fsmtWODead { s with corrupted := {i} } = true :=
+  refine Machine.closeEval_runFrom_interpret_le_intertwine R R
+    (fun q => ProbOracleComp.query
+      (spec := adaptiveProtocolSpec 2 SmtInput (List Bool) SmtBackdoor SmtStatus FsmtWOView)
+      (.inr q))
+    (fun q => ProbOracleComp.query
+      (spec := adaptiveProtocolSpec 2 SmtInput (List Bool) SmtBackdoor SmtStatus FsmtWOView)
+      (.inr q))
+    (fun _ => True) (FsmtWORel noLive w₁ w₂) (fun s => fsmtWODead s = true) netProg
+    (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _)
+    r₁ r₂ hR f g y hfg hzero
+    (fun q s₁ z _ hd hz =>
+      let hsub := (mem_support_closeEval_adaptiveRouter_withWriteOnce_tapePrefix .adaptive
+        (fsmtGroupAdaptive F d) .nonErasing κ C₀ _ s₁ (x := z) hz).2
+      decide_eq_true fun he =>
+        of_decide_eq_true hd (Finset.subset_empty.mp (hsub.trans (he ▸ Finset.Subset.rfl))))
+    fun q s₁ s₂ k₁ k₂ _ hs hcont htrap => ?_
+  have hstep (s : FsmtWORouterState) (k : _ → ProbOracleComp OracleSpec.empty β) :
+      R.runFrom (ProbOracleComp.query (.inr q)) s >>= k = (R.handle (.inr q)).run s >>= k :=
+    congrArg (· >>= k) (Machine.runFrom_query R (.inr q) s)
+  refine le_trans (le_trans (congrArg (fun p => closeEval p y) (hstep s₁ k₁)).le ?_)
+    (congrArg (fun p => closeEval p y) (hstep s₂ k₂)).symm.le
+  rcases q with ⟨i, u⟩ | i | bq
+  · dsimp only [R, adaptiveRouter, StateT.run]
+    simp only [hs.cor1, hs.cor2, Finset.notMem_empty, ↓reduceIte]
+    exact le_trans (le_trans (congrArg (fun p => closeEval p y) (pure_bind _ k₁)).le
+      (hcont (.party none) s₁ s₂ hs)) (congrArg (fun p => closeEval p y) (pure_bind _ k₂)).symm.le
+  · dsimp only [R, adaptiveRouter, StateT.run]
+    simp only [hs.cor1, Finset.notMem_empty, ↓reduceIte, Finset.insert_empty]
+    have hd : fsmtWODead { s₁ with corrupted := {i} } = true :=
       decide_eq_true fun he => Finset.notMem_empty i (he ▸ Finset.mem_singleton_self i)
-    exact pure_bind_couple (hp s₁ hs.cor1) (hp s₂ hs.cor2)
-      ((hk₁ _ (hd s₁)).trans (hk₂ _ (hd s₂)).symm)
-  · have hp (s : FsmtWORouterState) (hc : s.corrupted = ∅) :
-        closeEval ((R.handle (.inr (.net bq))).run s) =
-          PMF.pure (.net (SmtState.backdoor bq s.inner.inner).1,
+    exact (congrArg (fun p => closeEval p y) (pure_bind _ k₁)).le.trans
+      ((htrap _ { s₁ with corrupted := {i} } hd).le.trans zero_le)
+  · have hp (s : FsmtWORouterState) (hc : s.corrupted = ∅)
+        (k : _ → ProbOracleComp OracleSpec.empty β) :
+        (R.handle (.inr (.net bq))).run s >>= k =
+          k (.net (SmtState.backdoor bq s.inner.inner).1,
             Fwo.recordSnapshot κ
               { s.inner with inner := (SmtState.backdoor bq s.inner.inner).2 } ∅ s.trace) := by
       dsimp only [R, Fwo, adaptiveRouter, AdaptiveProtocol.withWriteOnce, fsmtGroupAdaptive,
         IdealFunctionality.toAdaptive, fsmt, StateT.run]
-      simp only [hc, ProbOracleComp.sample_pure, pure_bind]; exact closeEval_pure _
+      simp only [hc, ProbOracleComp.sample_pure, pure_bind]
+      exact pure_bind _ _
     obtain ⟨hrep, hrel⟩ := fsmtWORel_backdoor F d κ noLive w₁ w₂ bq s₁ s₂ hs
-    exact pure_bind_couple (hp s₁ hs.cor1) (hp s₂ hs.cor2)
-      ((congrArg (fun r => k₁ (.net r, _)) hrep).trans
-        (hkeq _ _ _ (by simp [fsmtWODead, AdaptiveProtocol.recordSnapshot])
-          (by simp [fsmtWODead, AdaptiveProtocol.recordSnapshot]) hrel))
+    exact le_trans (le_trans (congrArg (fun p => closeEval p y) (hp s₁ hs.cor1 k₁)).le
+      (hrep ▸ hcont _ _ _ hrel)) (congrArg (fun p => closeEval p y) (hp s₂ hs.cor2 k₂)).symm.le
 
 private theorem fsmtWORel_input (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) (κ : ℕ)
     (noLive : Bool) (w₁ w₂ : List Bool) (i : Fin 2) (u : SmtInput)
@@ -293,9 +267,9 @@ private theorem fsmtWORel_input (F : DecodablePrimeOrderGroupFamily) (d : ℕ �
 
 /-- Pre-corruption relational coupling for
 `adaptiveExecMachine .adaptive ((fsmtGroupAdaptive F d).withWriteOnce .nonErasing) S κ`: runs on
-two valid messages `w₁, w₂` produce identical post-bind distributions whenever all post-corruption
-continuations collapse to `bot`. -/
-theorem fsmtWOExec_couple {NetQ NetR α δ : Type} (F : DecodablePrimeOrderGroupFamily)
+two valid messages `w₁, w₂` satisfy a pointwise `closeEval` bound at any event `y` assigned mass `0`
+by `f` on post-corruption states. -/
+theorem fsmtWOExec_couple {NetQ NetR α β : Type} (F : DecodablePrimeOrderGroupFamily)
     (d : ℕ → F.Desc)
     (S : AdaptiveAdversary 2 SmtInput (List Bool) SmtBackdoor SmtStatus FsmtWOView NetQ NetR)
     (κ : ℕ) (noLive : Bool) (w₁ w₂ : List Bool)
@@ -303,24 +277,24 @@ theorem fsmtWOExec_couple {NetQ NetR α δ : Type} (F : DecodablePrimeOrderGroup
     (hprog : OracleComp.QueriesSatisfy
       (Sum.elim (fun _ => True) (Sum.elim (SafeSepPartyQ noLive) (fun _ => True))) prog)
     (sS : (S.machine κ).State) (r₁ r₂ : FsmtWORouterState) (hR : FsmtWORel noLive w₁ w₂ r₁ r₂)
-    (bot : PMF δ) (f₁ f₂ : α × ((S.machine κ).State × FsmtWORouterState) → PMF δ)
-    (hf₁ : ∀ a sA r, fsmtWODead r = true → f₁ (a, sA, r) = bot)
-    (hf₂ : ∀ a sA r, fsmtWODead r = true → f₂ (a, sA, r) = bot)
-    (heq : ∀ a sA t₁ t₂, FsmtWORel noLive w₁ w₂ t₁ t₂ → f₁ (a, sA, t₁) = f₂ (a, sA, t₂)) :
+    (f g : α × ((S.machine κ).State × FsmtWORouterState) → ProbOracleComp OracleSpec.empty β)
+    (y : β)
+    (hfg : ∀ a sA t₁ t₂, FsmtWORel noLive w₁ w₂ t₁ t₂ →
+      closeEval (f (a, sA, t₁)) y ≤ closeEval (g (a, sA, t₂)) y)
+    (hzero : ∀ a sA r, fsmtWODead r = true → closeEval (f (a, sA, r)) y = 0) :
     let Fwo := (fsmtGroupAdaptive F d).withWriteOnce .nonErasing
     let M := adaptiveExecMachine .adaptive Fwo S κ
-    (closeEval (M.runFrom prog (sS, r₁))).bind f₁ =
-      (closeEval (M.runFrom prog (sS, r₂))).bind f₂ := by
+    closeEval (M.runFrom prog (sS, r₁) >>= f) y ≤
+      closeEval (M.runFrom prog (sS, r₂) >>= g) y := by
   intro Fwo M
-  refine Machine.closeEval_runFrom_dead_eq M M (Sum.elim (SafeSepPartyQ noLive) (fun _ => True))
-    (fun a b => a.1 = b.1 ∧ FsmtWORel noLive w₁ w₂ a.2 b.2) (fun x => fsmtWODead x.2)
-    (fun x => fsmtWODead x.2) bot prog hprog (sS, r₁) (sS, r₂) ⟨rfl, hR⟩
-    (by simp [fsmtWODead, hR.cor1]) (by simp [fsmtWODead, hR.cor2]) f₁ f₂
-    (fun ⟨a, sA, r⟩ hr => hf₁ a sA r hr) (fun ⟨a, sA, r⟩ hr => hf₂ a sA r hr)
-    (fun a ⟨sA, t₁⟩ ⟨sB, t₂⟩ _ _ ⟨hs, ht⟩ => by subst hs; exact heq a sA t₁ t₂ ht)
-    (fun q ⟨sA, r⟩ hd ⟨_, _, _⟩ hx => fsmtWOExec_dead_keep F d S κ q sA r hd hx)
-    (fun q ⟨sA, r⟩ hd ⟨_, _, _⟩ hx => fsmtWOExec_dead_keep F d S κ q sA r hd hx) ?_
-  intro q ⟨sA, t₁⟩ ⟨sB, t₂⟩ hqp ⟨hs, ht⟩ _ _ k₁ k₂ hk₁ hk₂ hkeq
+  refine Machine.closeEval_runFrom_le_intertwine M M
+    (Sum.elim (SafeSepPartyQ noLive) (fun _ => True))
+    (fun a b => a.1 = b.1 ∧ FsmtWORel noLive w₁ w₂ a.2 b.2)
+    (fun x => fsmtWODead x.2 = true) prog hprog (sS, r₁) (sS, r₂) ⟨rfl, hR⟩ f g y
+    (fun a ⟨sA, t₁⟩ ⟨sB, t₂⟩ ⟨hs, ht⟩ => by subst hs; exact hfg a sA t₁ t₂ ht)
+    (fun a ⟨sA, r⟩ hr => hzero a sA r hr)
+    (fun q ⟨sA, r⟩ ⟨_, _, _⟩ _ hd hx => fsmtWOExec_dead_keep F d S κ q sA r hd hx) ?_
+  intro q ⟨sA, t₁⟩ ⟨sB, t₂⟩ k₁ k₂ hqp ⟨hs, ht⟩ hcont htrap
   subst hs
   rcases q with (⟨i, u⟩ | _) | nq
   · let upd (t : FsmtWORouterState) : FsmtWOState :=
@@ -329,43 +303,42 @@ theorem fsmtWOExec_couple {NetQ NetR α δ : Type} (F : DecodablePrimeOrderGroup
         { input := u, output := res.1, coins := [], postView := fsmtGroupReveal κ res.2 i }
       { inner := res.2
         tapes := fun j => if j = i then t.inner.tapes i ++ [r_] else t.inner.tapes j }
-    have hp (t : FsmtWORouterState) (hc : t.corrupted = ∅) :
-        closeEval ((M.handle (.inl (.party i u))).run (sA, t)) =
-          PMF.pure ((SmtState.input (fun k w => F.isElem (d k, w)) i u t.inner.inner).1,
+    have hp (t : FsmtWORouterState) (hc : t.corrupted = ∅)
+        (k : _ → ProbOracleComp OracleSpec.empty β) :
+        (M.handle (.inl (.party i u))).run (sA, t) >>= k =
+          k ((SmtState.input (fun k w => F.isElem (d k, w)) i u t.inner.inner).1,
             (sA, Fwo.recordSnapshot κ (upd t) ∅ t.trace)) := by
-      refine (congrArg closeEval (adaptiveExecMachine_handle_inl_party .adaptive
+      refine (congrArg (· >>= k) (adaptiveExecMachine_handle_inl_party .adaptive
         Fwo S κ i u sA t)).trans ?_
       simp only [hc, Finset.notMem_empty, ↓reduceIte, Fwo, AdaptiveProtocol.withWriteOnce,
         fsmtGroupAdaptive, IdealFunctionality.toAdaptive, fsmt, StateT.run,
-        ProbOracleComp.sample_pure, recordCoins, recordCoinsFrom]
-      exact closeEval_pure _
+        ProbOracleComp.sample_pure, recordCoins, recordCoinsFrom_pure, pure_bind]
+      exact pure_bind _ _
     obtain ⟨hrep, hrel⟩ := fsmtWORel_input F d κ noLive w₁ w₂ i u hqp t₁ t₂ ht
       (upd t₁).tapes (upd t₂).tapes
-    exact pure_bind_couple (hp t₁ ht.cor1) (hp t₂ ht.cor2)
-      ((congrArg (fun r => k₁ (r, _)) hrep).trans
-        (hkeq _ _ _ (by simp [fsmtWODead, AdaptiveProtocol.recordSnapshot])
-          (by simp [fsmtWODead, AdaptiveProtocol.recordSnapshot]) ⟨rfl, hrel⟩))
-  · have hp (t : FsmtWORouterState) (hc : t.corrupted = ∅) :
-        closeEval ((M.handle (.inl .status)).run (sA, t)) =
-          PMF.pure ((∅ : Finset (Fin 2)), (sA, t)) := by
-      refine (congrArg closeEval (adaptiveExecMachine_handle_inl_status .adaptive
+    refine le_trans (le_trans (congrArg (fun p => closeEval p y) (hp t₁ ht.cor1 k₁)).le ?_)
+      (congrArg (fun p => closeEval p y) (hp t₂ ht.cor2 k₂)).symm.le
+    exact hrep ▸ hcont _ _ _ ⟨rfl, hrel⟩
+  · have hp (t : FsmtWORouterState) (hc : t.corrupted = ∅)
+        (k : _ → ProbOracleComp OracleSpec.empty β) :
+        (M.handle (.inl .status)).run (sA, t) >>= k = k ((∅ : Finset (Fin 2)), (sA, t)) := by
+      refine (congrArg (· >>= k) (adaptiveExecMachine_handle_inl_status .adaptive
         Fwo S κ sA t)).trans ?_
-      rw [hc]; exact closeEval_pure _
-    exact pure_bind_couple (hp t₁ ht.cor1) (hp t₂ ht.cor2)
-      (hkeq (∅ : Finset (Fin 2)) (sA, t₁) (sA, t₂)
-        (decide_eq_false (not_not.mpr ht.cor1)) (decide_eq_false (not_not.mpr ht.cor2)) ⟨rfl, ht⟩)
-  · have hm (t : FsmtWORouterState) : closeEval ((M.handle (.inr nq)).run (sA, t)) =
-        (closeEval ((adaptiveRouter .adaptive Fwo κ (S.initial κ)).runFrom
-          (liftAdaptiveNet (((S.machine κ).handle nq).run sA)) t)).bind fun p =>
-          PMF.pure (p.1.1, (p.1.2, p.2)) := closeEval_map _ _
-    refine (congrArg (·.bind k₁) (hm t₁)).trans ((PMF.bind_bind _ _ _).trans ?_)
-    refine Eq.trans ?_ ((PMF.bind_bind _ _ _).symm.trans (congrArg (·.bind k₂) (hm t₂)).symm)
-    exact fsmtWORouter_couple F d κ (S.initial κ) noLive w₁ w₂ _ t₁ t₂ ht bot _ _
-      (fun x hx => (PMF.pure_bind _ _).trans (hk₁ _ hx))
-      (fun x hx => (PMF.pure_bind _ _).trans (hk₂ _ hx))
-      fun a s₁ s₂ hs => (PMF.pure_bind _ _).trans ((hkeq a.1 (a.2, s₁) (a.2, s₂)
-        (by simp [fsmtWODead, hs.cor1]) (by simp [fsmtWODead, hs.cor2]) ⟨rfl, hs⟩).trans
-        (PMF.pure_bind _ _).symm)
+      rw [hc]; exact pure_bind _ _
+    refine le_trans (le_trans (congrArg (fun p => closeEval p y) (hp t₁ ht.cor1 k₁)).le ?_)
+      (congrArg (fun p => closeEval p y) (hp t₂ ht.cor2 k₂)).symm.le
+    exact hcont (∅ : Finset (Fin 2)) (sA, t₁) (sA, t₂) ⟨rfl, ht⟩
+  · have hm (t : FsmtWORouterState) (k : _ → ProbOracleComp OracleSpec.empty β) :
+        (M.handle (.inr nq)).run (sA, t) >>= k =
+          (adaptiveRouter .adaptive Fwo κ (S.initial κ)).runFrom
+            (liftAdaptiveNet (((S.machine κ).handle nq).run sA)) t >>=
+            fun p => k (p.1.1, (p.1.2, p.2)) :=
+      bind_map_left (Equiv.prodAssoc _ _ _) _ k
+    refine le_trans (le_trans (congrArg (fun p => closeEval p y) (hm t₁ k₁)).le ?_)
+      (congrArg (fun p => closeEval p y) (hm t₂ k₂)).symm.le
+    exact fsmtWORouter_couple F d κ (S.initial κ) noLive w₁ w₂ _ t₁ t₂ ht _ _ y
+      (fun a s₁ s₂ hs => hcont a.1 (a.2, s₁) (a.2, s₂) ⟨rfl, hs⟩)
+      (fun a s₁ hd => htrap a.1 (a.2, s₁) hd)
 
 /-! ### Write-once router stepping lemmas for `(bhOTPChannel F d).withWriteOnce .nonErasing` -/
 
@@ -459,7 +432,9 @@ theorem bhWriteOnce_step_status (F : DecodablePrimeOrderGroupFamily) (d : ℕ �
       (closeEval (R.runFrom (k e) (AdaptiveRouterState.mk ws ∅ tr))).map Prod.fst := by
   intro R e
   refine (congrArg (PMF.map Prod.fst)
-    (Machine.closeEval_runFrom_query_bind R (.inl .status) k _)).trans ?_
+    ((congrArg closeEval ((Machine.runFrom_bind R _ k _).trans
+      (congrArg (· >>= _) (Machine.runFrom_query R (.inl .status) _)))).trans
+      (closeEval_bind _ _))).trans ?_
   have h : closeEval ((R.handle (.inl .status)).run (AdaptiveRouterState.mk ws ∅ tr)) =
       PMF.pure (e, AdaptiveRouterState.mk ws ∅ tr) := closeEval_pure _
   exact (PMF.map_bind _ _ _).trans ((congrArg (fun μ => PMF.bind μ _) h).trans (PMF.pure_bind _ _))
@@ -480,7 +455,9 @@ theorem bhWriteOnce_step_corrupt1 (F : DecodablePrimeOrderGroupFamily) (d : ℕ 
         (AdaptiveRouterState.mk { ws with inner := inn' } {1} tr))).map Prod.fst := by
   intro P R inn' rep
   refine (congrArg (PMF.map Prod.fst)
-    (Machine.closeEval_runFrom_query_bind R (.inr (.corrupt 1)) k _)).trans ?_
+    ((congrArg closeEval ((Machine.runFrom_bind R _ k _).trans
+      (congrArg (· >>= _) (Machine.runFrom_query R (.inr (.corrupt 1)) _)))).trans
+      (closeEval_bind _ _))).trans ?_
   have h : closeEval ((R.handle (.inr (.corrupt 1))).run (AdaptiveRouterState.mk ws ∅ tr)) =
       PMF.pure (.corrupt (some rep), AdaptiveRouterState.mk { ws with inner := inn' } {1} tr) := by
     dsimp only [R, P, adaptiveRouter, AdaptiveProtocol.corruptionReport,

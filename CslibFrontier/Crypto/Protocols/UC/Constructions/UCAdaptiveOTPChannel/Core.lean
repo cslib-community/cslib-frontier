@@ -428,8 +428,17 @@ private theorem bhDeliverC_honest_afterC (F : DecodablePrimeOrderGroupFamily) (d
 
 /-! ### Honest-run completeness -/
 
-/-- Exported execution port signature for `bhOTPChannel` with the adaptive dummy adversary. -/
-abbrev BHDummySpec :=
+end Cslib.Crypto.Protocols.UC
+end
+
+public section
+
+namespace Cslib.Crypto.Protocols.UC
+
+open Cslib.Crypto Probability
+open Machine (closeEval closeEval_pure closeEval_bind closeEval_map closeEval_sample)
+
+private abbrev BHDummySpec :=
   adaptiveProtocolSpec 2 SmtInput (List Bool) BHNetQ BHNetR BHView
 
 /-- Canonical honest-execution environment for `bhOTPChannel`: sends `m κ`, relays `A`, `B`, `c`
