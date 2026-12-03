@@ -1967,6 +1967,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Flat
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Step
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.CodecWordMachines
 public import CslibFrontier.MachineLearning.UniformLearning.KushilevitzMansour
+public import CslibFrontier.Computability.PCP.ReedSolomonRandomCheck
 public import CslibFrontier.Logics.Propositional.PseudoBoolean
 public import CslibFrontier.Foundations.Probability.Cauchy
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredDependency
@@ -8964,7 +8965,6 @@ public import CslibFrontier.Foundations.Combinatorics.MinIsolation.BaseSix
 public import CslibFrontier.GameTheory.RandomAssignment.ProbabilisticSerial
 public import CslibFrontier.Computability.Complexity.Classes.MIP.SumcheckVerifier
 public import CslibFrontier.Foundations.Computability.RecursiveInUniversalPartial
-public import CslibFrontier.Computability.PCP.ReedSolomonPathCheck
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.VisitorInitialize
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.FineNondeterministicExponentialTime
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.LinearStrongExtractor
