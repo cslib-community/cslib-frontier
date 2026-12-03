@@ -131,6 +131,7 @@ private theorem toyTagCoalition_traceCorrect {n : ℕ} {PK SK M PartSig Sig : Ty
   combine _ _ S shares := pure (lagrangeCombineTwo S shares)
   verify pk m σ := decide (σ = pk * (m + 1))
 
+/-- Decidable authorization predicate for `shamir23Scheme`. -/
 local instance : DecidablePred shamir23Scheme.access.authorized :=
   inferInstanceAs (DecidablePred (AccessStructure.threshold (Fin 3) 2).authorized)
 
@@ -147,7 +148,9 @@ private theorem lagrangeCombineTwo_eq_of_authorized (k a m : ZMod 5)
   rcases hcases with rfl | rfl | rfl | rfl
   · simp [lagrangeCombineTwo, shamirPoint]; norm_num; ring
   · simp [lagrangeCombineTwo, shamirPoint]; norm_num; ring
-  · simp [lagrangeCombineTwo, shamirPoint]; norm_num
+  · simp only [lagrangeCombineTwo, Fin.isValue, Finset.mem_insert, Finset.mem_singleton,
+      shamirPoint]
+    norm_num
     rw [h2inv]; linear_combination (k * (m + 1)) * h5
   · simp [lagrangeCombineTwo, shamirPoint]; norm_num; ring
 
@@ -227,9 +230,15 @@ theorem boundaries_corrupt_and_unauthorized :
           return sigOpt.isSome) b) =
       PMF.pure false := by
     intro b
-    cases b <;>
-      · simp [ThresholdScheme.ptsExperiment, hunauth, ProbOracleComp.run_query]
-        exact PMF.map_const _ false
+    cases b
+    · simp only [ThresholdScheme.ptsExperiment, Bool.false_eq_true, ↓reduceIte, Fin.isValue,
+        bind_pure_comp, ProbOracleComp.run_map, ProbOracleComp.run_query, hunauth, map_pure,
+        Option.isSome_none, ProbComp.eval_map]
+      exact PMF.map_const _ false
+    · simp only [ThresholdScheme.ptsExperiment, ↓reduceIte, Fin.isValue, bind_pure_comp,
+        ProbOracleComp.run_map, ProbOracleComp.run_query, hunauth, map_pure, Option.isSome_none,
+        ProbComp.eval_map]
+      exact PMF.map_const _ false
   simp only [ThresholdScheme.ptsAdvantage, Experiment.advantage, hrun false, hrun true,
     Game.advantage_self]
 
@@ -238,6 +247,7 @@ theorem boundaries_corrupt_and_unauthorized :
     AccountableScheme 3 (ZMod 5) (ZMod 5) (ZMod 5) (ZMod 5) (Finset (Fin 3) × ZMod 5) :=
   toyTagCoalition shamir23Scheme
 
+/-- Decidable authorization predicate for `shamir23ATS`. -/
 local instance : DecidablePred shamir23ATS.access.authorized :=
   inferInstanceAs (DecidablePred (AccessStructure.threshold (Fin 3) 2).authorized)
 
@@ -309,6 +319,7 @@ theorem toyTagCoalition_framable :
     ThresholdScheme 3 (ZMod 5) (ZMod 5) (ZMod 5) (ZMod 5) (ZMod 5) :=
   { shamir23Scheme with access := AccessStructure.threshold (Fin 3) 3 }
 
+/-- Decidable authorization predicate for `shamir33Scheme`. -/
 local instance : DecidablePred shamir33Scheme.access.authorized :=
   inferInstanceAs (DecidablePred (AccessStructure.threshold (Fin 3) 3).authorized)
 
@@ -326,6 +337,7 @@ private theorem shamir33Scheme_correct : shamir33Scheme.Correct := by
     AccountableScheme 3 (ZMod 5) (ZMod 5) (ZMod 5) (ZMod 5) (Finset (Fin 3) × ZMod 5) :=
   toyTagCoalition shamir33Scheme
 
+/-- Decidable authorization predicate for `shamir33ATS`. -/
 local instance : DecidablePred shamir33ATS.access.authorized :=
   inferInstanceAs (DecidablePred (AccessStructure.threshold (Fin 3) 3).authorized)
 
@@ -361,6 +373,7 @@ theorem shamir33ATS_coexistence
   verify _ _ _ := true
   trace _ _ _ := some {0, 1}
 
+/-- Decidable authorization predicate for `framableATS`. -/
 local instance : DecidablePred framableATS.access.authorized :=
   inferInstanceAs (DecidablePred (AccessStructure.threshold (Fin 3) 2).authorized)
 
@@ -413,6 +426,7 @@ probability `0` for every adversary—demonstrating why `TraceSound` is essentia
   verify _ _ _ := true
   trace _ _ _ := none
 
+/-- Decidable authorization predicate for `noTraceATS`. -/
 local instance : DecidablePred noTraceATS.access.authorized :=
   inferInstanceAs (DecidablePred (AccessStructure.threshold (Fin 3) 2).authorized)
 
@@ -440,6 +454,7 @@ theorem noTraceATS_necessity_of_traceSound
       simp [AccountableScheme.victimFramingWin, noTraceATS]
     simp [Experiment.succProbability, Game.succProbability, heq]
 
+/-- Single-query victim-framing adversary for `framableATS` witnessing `sound_reduction_witness`. -/
 @[expose] def queryFramingAdv :
     AccountableScheme.VictimFramingAdversary 3 Unit Unit (ZMod 5) Unit Unit :=
   ⟨0, fun _ _ => do let _ ← ProbOracleComp.query 1; return (0, ())⟩
