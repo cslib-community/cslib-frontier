@@ -61,13 +61,6 @@ private def descendStepGenProg
     let r ← swarRankGenProg (d.1.1.1.1, ((cnt, d.1.2), nd.2.1))
     laneGetGenProg ((wpWVal d.1.1.1.1, nd.2.2), r)
 
-private theorem memoryCost_descendStepGenProg_pos
-    (d : (((WhpCoreParams × ℕ) × ℕ) × ℕ) × ℕ) (s : Memory.State) :
-    1 ≤ memoryCost (descendStepGenProg d) s := by
-  unfold descendStepGenProg
-  rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_readBTreeNodeGenProg]
-  omega
-
 private theorem realizes_descendStepGen :
     Realizes .exact descendStepGenProg
       (WordEncoding.encode (α := (((WhpCoreParams × ℕ) × ℕ) × ℕ) × ℕ))
@@ -129,11 +122,9 @@ theorem realizes_descendLoopGen :
       (WordEncoding.encode (α := ((((WhpCoreParams × ℕ) × ℕ) × ℕ) × ℕ) × ℕ))
       (WordEncoding.encode (α := ℕ))
       DescendLoopGenPre
-      (fun _ _ => 0) :=
-  Realizes.iterate₀
-    (WordEncoding.encode (α := ((WhpCoreParams × ℕ) × ℕ) × ℕ))
-    (WordEncoding.encode (α := ℕ))
-    realizes_descendStepGen memoryCost_descendStepGenProg_pos
+      (fun _ _ => 0) := by
+  realize [realizes_descendStepGen]
+  exact iterationSafe_imp h (fun _ => rfl) (fun _ _ hs => hs)
 
 theorem descendLoopGenProg_spec {isRoot : Bool}
     {c U V w n_max base sIdx q cur fuel lo hi : ℕ}

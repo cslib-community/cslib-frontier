@@ -33,12 +33,6 @@ open StateTransitionSpec (clientResult_bind clientState_bind clientResult_pure c
 
 attribute [local client_simps] runClient_read runClient_write
 
-/-- `omega` after unfolding the layout abbreviations and reducing projections. -/
-local macro "ek_omega" : tactic => `(tactic| (
-  dsimp -failIfUnchanged only [CtxFits, ekScratch, ekBound, capAddr, flowAddr, distAddr,
-    predAddr, Prod.fst, Prod.snd] at *
-  omega))
-
 /-! ### Memory-operation counts -/
 
 private theorem memoryCost_readResCap_le (d : (Ctx × ℕ) × ℕ) (s : Memory.State) :

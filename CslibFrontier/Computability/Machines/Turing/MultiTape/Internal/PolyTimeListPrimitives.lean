@@ -88,7 +88,7 @@ private theorem snocRun (left right : List Bool) :
 private abbrev RangeState := ℕ × List ℕ
 
 private abbrev rangeEncoding : RangeState ↪ List Bool :=
-  encPair encUnary (encList encUnary)
+  encProd encUnary (encList encUnary)
 
 private def rangeStep (state : RangeState) (_ : Bool) : RangeState :=
   (state.1 + 1, state.2 ++ [state.1])
@@ -118,8 +118,8 @@ private theorem rangeEncodingSize (n : ℕ) :
 
 private theorem rangeStateSize (n : ℕ) :
     (rangeEncoding (n, List.range n)).length = 2 * n + 1 + n * n := by
-  change (encPair encUnary (encList encUnary) (n, List.range n)).length = _
-  rw [length_encPair]
+  change (encProd encUnary (encList encUnary) (n, List.range n)).length = _
+  rw [length_encProd]
   simp only [encUnary_apply, List.length_replicate, rangeEncodingSize]
 
 private def rangeOutputBound (n : ℕ) : ℕ := n * (2 * n + 1)
@@ -140,7 +140,7 @@ theorem unary_succ : ComputableInPolyTime (· + 1) encUnary encUnary := by
 @[fun_prop]
 theorem snoc {α : Type} (enc : α ↪ List Bool) :
     ComputableInPolyTime (fun p : List α × α => p.1 ++ [p.2])
-      (encPair (encList enc) enc) (encList enc) := by
+      (encProd (encList enc) enc) (encList enc) := by
   apply ofTransducer snocTransducer
   intro p
   change encList enc (p.1 ++ [p.2]) =
@@ -201,7 +201,7 @@ theorem listIsEmpty {α : Type} {encA : α ↪ List Bool} {encL : List α ↪ Li
 
 private theorem rangeStepCertificate :
     ComputableInPolyTime (fun p : RangeState × Bool => rangeStep p.1 p.2)
-      (encPair rangeEncoding encBool) rangeEncoding := by
+      (encProd rangeEncoding encBool) rangeEncoding := by
   have hstate := fst rangeEncoding encBool
   exact (unary_succ.comp hstate.fst').prod
     ((snoc encUnary).comp (hstate.snd'.prod hstate.fst'))
@@ -237,13 +237,13 @@ theorem allWithInput {α γ : Type} {encA : α ↪ List Bool} {encIn : γ ↪ Li
     {test : γ → α → Bool} {list : γ → List α}
     (hlist : ComputableInPolyTime list encIn (encList encA))
     (htest : ComputableInPolyTime (fun p : γ × α => test p.1 p.2)
-      (encPair encIn encA) encBool) :
+      (encProd encIn encA) encBool) :
     ComputableInPolyTime (fun x => (list x).all (test x)) encIn encBool := by
-  have houter := fst (encPair encIn encBool) encA
-  have hvalue := snd (encPair encIn encBool) encA
+  have houter := fst (encProd encIn encBool) encA
+  have hvalue := snd (encProd encIn encBool) encA
   have hstep : ComputableInPolyTime
       (fun q : (γ × Bool) × α => q.1.2 && test q.1.1 q.2)
-      (encPair (encPair encIn encBool) encA) encBool :=
+      (encProd (encProd encIn encBool) encA) encBool :=
     bool_and.comp (houter.snd'.prod (htest.comp (houter.fst'.prod hvalue)))
   have hfold := foldlWith (encA := encA) (encL := encList encA) (encP := encIn)
     (encB := encBool) (par := id) (list := list) (init := fun _ => true)
@@ -274,7 +274,7 @@ theorem map {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool} {
   let bound := fun n : ℕ => n * (2 * (c * (n + 1) ^ d) + 1)
   have hb : PolynomiallyBounded bound := by dsimp [bound]; fun_prop
   have hstep : ComputableInPolyTime (fun p : List β × α => p.1 ++ [f p.2])
-      (encPair (encList encB) encA) (encList encB) :=
+      (encProd (encList encB) encA) (encList encB) :=
     (snoc encB).comp ((fst (encList encB) encA).prod (hf.comp (snd (encList encB) encA)))
   have hfold := foldl' (encA := encA) (encL := encList encA) (encB := encList encB)
     (list := id) (init := fun _ => []) (step := fun mapped value => mapped ++ [f value])

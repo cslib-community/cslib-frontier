@@ -51,7 +51,7 @@ variable {ι : Type*} {X : ι → Type*} [∀ i, MetricSpace (X i)] [∀ i, Comp
 
 /-- The law of the translation of the lamps by the Cesàro average of the lazy physical walk up to
 time `2T`. -/
-noncomputable def cesaroZ [NeZero r] [NeZero m] (ρ : PMF V) (P : V → PMF V)
+@[expose] noncomputable def cesaroZ [NeZero r] [NeZero m] (ρ : PMF V) (P : V → PMF V)
     (hash : (Fin r → V) → A) {T : ℕ} (hT : 0 < T) : PMF (Fin m → A) :=
   letI : NeZero (T + T) := ⟨by omega⟩
   (PMF.uniformOfFintype (Fin (T + T))).bind fun j =>
@@ -114,21 +114,15 @@ theorem card_lt_of_lamps (hno : ¬RotationMap.HasPorts X) (h2 : ∀ a : A, a + a
       ((physWalk P hash).lazy ^ (j + 1)) z).toReal * dist (f s) (f (s + z)) ^ 2) / (2 * T) =
       𝔼 s, ∑ z, (cesaroZ ρ P hash hTpos z).toReal * dist (f s) (f (s + z)) ^ 2 := by
     have : NeZero (T + T) := ⟨by omega⟩
-    have hmass (z : Fin m → A) : (cesaroZ ρ P hash hTpos z).toReal =
-        (∑ j ∈ range (T + T), (zLaw (PMF.pi fun _ : Fin r => ρ)
-          ((physWalk P hash).lazy ^ (j + 1)) z).toReal) / (2 * T) := by
-      rw [cesaroZ, Cslib.Probability.PMF.toReal_uniformOfFintype_bind_apply,
-        Fintype.expect_eq_sum_div_card, Fintype.card_fin, Fin.sum_univ_eq_sum_range
-          (fun j : ℕ => (zLaw (PMF.pi fun _ : Fin r => ρ)
-            ((physWalk P hash).lazy ^ (j + 1)) z).toReal)]
-      push_cast
-      rw [two_mul]
-    simp only [hmass, sum_div, ← expect_sum_comm, div_mul_eq_mul_div, sum_mul]
-    rw [expect_div]
-    congr 1
+    simp only [cesaroZ, Cslib.Probability.PMF.sum_bind_mul, PMF.uniformOfFintype_apply,
+      ENNReal.toReal_inv, ENNReal.toReal_natCast, Fintype.card_fin,
+      inv_mul_eq_div, ← sum_div, ← expect_sum_comm, ← expect_div]
+    rw [Nat.cast_add, two_mul]
+    congr 2
     funext s
-    rw [sum_div, sum_comm]
-    exact sum_congr rfl fun z _ => by rw [sum_div]
+    exact (Fin.sum_univ_eq_sum_range (fun j : ℕ => ∑ z,
+      (zLaw (PMF.pi fun _ : Fin r => ρ) ((physWalk P hash).lazy ^ (j + 1)) z).toReal *
+        dist (f s) (f (s + z)) ^ 2) _).symm
   rw [havg] at h41
   nlinarith
 

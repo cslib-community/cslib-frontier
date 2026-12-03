@@ -12,9 +12,8 @@ public import CslibFrontier.Computability.Complexity.FineGrained.ContractionCirc
 public import CslibFrontier.Computability.Circuit.Boolean.PopulationCount.ThresholdPolyTime
 import CslibFrontier.Computability.Circuit.Boolean.BalancedCode
 import CslibFrontier.Computability.Circuit.FanIn
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Native exact MAX-SAT threshold counting
@@ -50,17 +49,13 @@ private theorem literalCode_eq (n : ℕ) (l : Literal ℕ) :
   unfold literalCode literalCircuit
   split_ifs <;> rfl
 
+@[local fun_prop]
 private theorem literalCode_polyTime {α : Type} {enc : α ↪ List Bool}
     {n : α → ℕ} {l : α → Literal ℕ} (hn : ComputableInPolyTime n enc encNat)
     (hl : ComputableInPolyTime l enc literalEncoding) :
     ComputableInPolyTime (fun a => literalCode (n a) (l a)) enc encCode := by
-  have hv := hl.fst'
-  have hs := hl.snd'
-  have hop : ComputableInPolyTime (fun b : Bool => Op.const (!b)) encBool encOp :=
-    .of_finite _
-  have htag := hop.comp hs
-  unfold literalCode
-  fun_prop
+  have : ComputableInPolyTime (fun b : Bool => Op.const (!b)) encBool encOp := .of_finite _
+  polytime [literalCode]
 
 private def clauseCode (n : ℕ) (c : Clause ℕ) : List (Op × List ℕ) × List ℕ :=
   balancedCode n clauseJoin.code ([(.const false, [])], [n]) (c.map (literalCode n))
@@ -74,19 +69,12 @@ private theorem clauseCode_eq (n : ℕ) (c : Clause ℕ) :
   exact balancedCode_eq_code clauseJoin (Circuit.oneGate (.const false) Fin.elim0)
     (c.map (literalCircuit n))
 
+@[local fun_prop]
 private theorem clauseCode_polyTime :
     ComputableInPolyTime (fun p : ℕ × Clause ℕ => clauseCode p.1 p.2)
-      (encProd encUnary clauseEncoding) encCode := by
-  have hn := unary_to_binary.comp (fst encUnary clauseEncoding)
-  have hl := literalCode_polyTime
-    (hn.comp (fst (encProd encUnary clauseEncoding) literalEncoding))
-    (snd (encProd encUnary clauseEncoding) literalEncoding)
-  have hs := mapWithInput (f := fun p l => literalCode p.1 l)
-    (snd encUnary clauseEncoding) hl
-  have hz : ComputableInPolyTime
-      (fun p : ℕ × Clause ℕ => ([(Op.const false, [])], [p.1]))
-      (encProd encUnary clauseEncoding) encCode := by fun_prop
-  exact computableInPolyTime_balancedCode hn (const clauseJoin.code) hz hs
+      (encProd encUnary clauseEncoding) encCode :=
+  computableInPolyTime_balancedCode (by polytime) (const clauseJoin.code) (by polytime)
+    (by polytime)
 
 private theorem scoreCircuit_code (F : Instance) :
     (scoreCircuit F).code = appendCodes F.1 (F.2.map (clauseCode F.1)) := by
@@ -97,18 +85,8 @@ private theorem scoreCircuit_code (F : Instance) :
 /-- The complete code of the clause-value circuit is generated in native polynomial time. -/
 theorem computableInPolyTime_scoreCircuit :
     ComputableInPolyTime (fun F => (scoreCircuit F).code) encInstance encCode := by
-  have hn : ComputableInPolyTime (fun F : Instance => F.1) encInstance encUnary :=
-    fst encUnary encCNF
-  have hc : ComputableInPolyTime (fun F : Instance => F.2) encInstance encCNF :=
-    snd encUnary encCNF
-  have hb : ComputableInPolyTime
-      (fun p : Instance × Clause ℕ => clauseCode p.1.1 p.2)
-      (encProd encInstance clauseEncoding) encCode :=
-    clauseCode_polyTime.comp
-      ((hn.comp (fst encInstance clauseEncoding)).prod (snd encInstance clauseEncoding))
-  have h := computableInPolyTime_appendCodes (unary_to_binary.comp hn)
-    (mapWithInput (f := fun F c => clauseCode F.1 c) hc hb)
-  simpa only [scoreCircuit_code, Function.comp_def] using h
+  simpa only [scoreCircuit_code, Function.comp_def] using
+    computableInPolyTime_appendCodes (by polytime) (by polytime)
 
 /-- Native compilation of a threshold query to the complete typed circuit encoding. -/
 theorem computableInPolyTime_thresholdCircuit :
@@ -116,16 +94,16 @@ theorem computableInPolyTime_thresholdCircuit :
       (fun ((numVars, clauses), cutoff) =>
         (⟨numVars, thresholdCircuit (numVars, clauses) cutoff⟩ : Σ n, Circuit signature n 1))
       encQuery (Boolean.encCircuit 1) := by
-  have hF : ComputableInPolyTime (fun p : Query => p.1) encQuery encInstance :=
-    fst encInstance encUnary
-  have hn := hF.fst'
-  have hq : ComputableInPolyTime (fun p : Query => p.2) encQuery encUnary :=
-    snd encInstance encUnary
-  have hcode := computableInPolyTime_compCode (unary_to_binary.comp hn)
-    (computableInPolyTime_linearThresholdCircuit.comp
-      (((length_list clauseEncoding).comp hF.snd').prod hq))
-    (computableInPolyTime_scoreCircuit.comp hF)
-  refine (hn.prod hcode).of_enc_eq fun p => ?_
+  have hcode : ComputableInPolyTime
+      (fun p : Query =>
+        compCode p.1.1 (linearThresholdCircuit p.1.2.length p.2).code (scoreCircuit p.1).code)
+      encQuery encCode := by
+    refine computableInPolyTime_compCode (by polytime)
+      (computableInPolyTime_linearThresholdCircuit.comp
+        (g := fun p : Query => (p.1.2.length, p.2)) (by polytime))
+      (computableInPolyTime_scoreCircuit.comp (g := Prod.fst) (by polytime))
+  refine (ComputableInPolyTime.prod (f := fun p : Query => p.1.1) (enc₁ := encUnary)
+    (by polytime) hcode).of_enc_eq fun p => ?_
   simp [Boolean.encCircuit_apply, compCode_code, thresholdCircuit]
 
 private def compiledFormula (p : Query) : CNF ℕ :=

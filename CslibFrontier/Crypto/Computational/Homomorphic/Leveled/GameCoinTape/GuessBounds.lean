@@ -35,7 +35,7 @@ private theorem length_raw_le (p : ModLeveledGameParameters) (state challenge ta
     (encModLeveledGuessReplay (p, state, challenge, tape)).length ≤
       16 * ((encModLeveledPrimitiveParameters p.primitive).length + p.chooseCoins + p.guessCoins +
         p.choiceBudget + state.length + challenge.length + tape.length + 1) := by
-  simp only [encModLeveledGuessReplay, length_encPair, encModLeveledGameParameters_apply,
+  simp only [encModLeveledGuessReplay, length_encProd, encModLeveledGameParameters_apply,
     encModLeveledGameParametersFields, encBits_apply, encUnary_apply, List.length_replicate]
   omega
 
@@ -46,7 +46,7 @@ private theorem length_core_le (x : ModLeveledGuessInput) (pkBound ctBound : ℕ
       primitiveSize x.1.primitive pkBound ctBound := by
   obtain ⟨p, state, ct, tape⟩ := x
   dsimp only at hstate
-  simp only [core, length_encPair, encBits_apply, primitiveSize]
+  simp only [core, length_encProd, encBits_apply, primitiveSize]
   omega
 
 private theorem length_job_le (x : ModLeveledGuessInput) (pkBound ctBound : ℕ)
@@ -58,7 +58,7 @@ private theorem length_job_le (x : ModLeveledGuessInput) (pkBound ctBound : ℕ)
     (encModLinkGuessJob (job x)).length ≤ primitiveSize x.1.primitive pkBound ctBound := by
   obtain ⟨p, state, ct, tape⟩ := x
   dsimp only at hstate hchallenge
-  simp only [encModLinkGuessJob_apply, encModLinkGuessJobFields, length_encPair,
+  simp only [encModLinkGuessJob_apply, encModLinkGuessJobFields, length_encProd,
     encBits_apply, primitiveSize]
   change _ ≤ _ at hseed
   dsimp only [job] at hseed ⊢
@@ -68,7 +68,7 @@ private theorem length_test_le (p : ModLeveledGuessTestInput) (bound : ℕ)
     (hp : (encPublicKey p.1.2).length ≤ bound) :
     (encModLeveledGuessTestInput p).length ≤
       8 * (p.1.1 + bound + p.2.1 + p.2.2.1 + p.2.2.2.length + 1) := by
-  simp only [encModLeveledGuessTestInput, length_encPair, encUnary_apply, List.length_replicate,
+  simp only [encModLeveledGuessTestInput, length_encProd, encUnary_apply, List.length_replicate,
     encBits_apply]
   omega
 
@@ -463,7 +463,7 @@ theorem exists_primitiveSize_majorant :
     let s := m.n + m.depth + m.capacity + m.indexCoins + m.keyCoins + m.encCoins + K + L + 1
     have hm : (encModLeveledPrimitiveParameters m).length ≤ 3 * s + 5 := by
       simp only [encModLeveledPrimitiveParameters_apply, encModLeveledPrimitiveParametersFields,
-        length_encPair, encUnary_apply, List.length_replicate, s]
+        length_encProd, encUnary_apply, List.length_replicate, s]
       omega
     have hn : m.n ≤ s := by dsimp [s]; omega
     have hd : m.depth ≤ s := by dsimp [s]; omega

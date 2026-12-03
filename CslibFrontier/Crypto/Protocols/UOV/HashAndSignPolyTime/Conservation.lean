@@ -146,8 +146,8 @@ private theorem bind_map_eval_ite_eq {α β γ : Type} (μ : PMF α) (f : β →
   cases c a <;> rfl
 
 private theorem bind_ite_map_eq_of_proj {tLen : ℕ} {Y₁ RO Good Bad S₁ S₂ Out : Type}
-    (μ₁ : PMF (Y₁ × RO)) (μ₂ : PMF (BitString tLen × (Good × Bad)))
-    (proj : Y₁ × RO → BitString tLen × (Good × Bad))
+    {μ₁ : PMF (Y₁ × RO)} {μ₂ : PMF (BitString tLen × (Good × Bad))}
+    {proj : Y₁ × RO → BitString tLen × (Good × Bad)}
     (hμ : μ₁.map proj = μ₂) (rep : S₁ → S₂)
     (chk₁ : Y₁ → Bool) (chk₂ : BitString tLen → Bool)
     (then₁ else₁ : RO → PMF (Out × S₁))
@@ -194,8 +194,8 @@ private theorem filterBadBitCache_lookupOrSampleTarget_eq {Q : Type} {tLen : ℕ
     simp [filterBadBitCache, filterBadCache, hq]
 
 private theorem bind_ite_map_eq_of_proj' {tLen : ℕ} {Y₁ RO Good Bad S₂ T₁ T₂ Out : Type}
-    (μ₁ : PMF (Y₁ × RO)) (μ₂ : PMF (BitString tLen × (Good × Bad)))
-    (proj : Y₁ × RO → BitString tLen × (Good × Bad))
+    {μ₁ : PMF (Y₁ × RO)} {μ₂ : PMF (BitString tLen × (Good × Bad))}
+    {proj : Y₁ × RO → BitString tLen × (Good × Bad)}
     (hμ : μ₁.map proj = μ₂)
     (chk₁ : Y₁ → Bool) (chk₂ : BitString tLen → Bool)
     (f₁ : T₁ → Out × S₂) (f₂ : T₂ → Out × S₂)
@@ -661,45 +661,24 @@ private theorem eval_detCommitmentBindingReductionWord_eq
           exact ⟨hRoInv, hInvCacheInv⟩
       | spend sr =>
         dsimp only [detBindingProgHandler, StateT.run, mapWordRequestSig]
-        have hspend :
-            AnonymousToken.Conservation.hasSpentNullifier
-                (accepted.map (mapWordRequestSig wordToSig)) sr.ctx sr.nullifier =
-              AnonymousToken.Conservation.hasSpentNullifier accepted sr.ctx sr.nullifier :=
-          hasSpentNullifier_map_mapWordRequestSig wordToSig accepted sr.ctx sr.nullifier
-        rw [hspend]
+        rw [hasSpentNullifier_map_mapWordRequestSig]
         by_cases hguard :
             (decide (com n ck sr.newNullifier sr.ctx sr.newCredit sr.newOpening =
                 sr.changeCommitment) &&
               decide (sr.oldCredit + sr.oldRefund = sr.newCredit + sr.debit) &&
               !AnonymousToken.Conservation.hasSpentNullifier accepted sr.ctx sr.nullifier) = true
-        · have hsigClip :
-              (clipPreimageWord bound (decodePreimageWord sr.signature)).map Subtype.val =
-                decodePreimageWord sr.signature :=
-            clipPreimageWord_decodePreimageWord_eq (by simpa [hdec, reqToSpendDefault] using hq)
-          have hRo1 := lookupOrSampleWord_map_ofList tLen parseWordTag? wordTagEmbed
-            parseWordTag?_iff_wordTagEmbed roCache
-            (AnonymousToken.Conservation.wordTag
-              (com n ck sr.inputNote.nullifier sr.inputNote.context
-                sr.inputNote.credit sr.oldOpening)
-              sr.inputNote.refund)
-          rw [parseWordTag?_wordTag] at hRo1
-          simp only [hguard, ↓reduceIte, ProbComp.eval_bind, ProbOracleComp.runWith_bind,
+        · simp only [hguard, ↓reduceIte, ProbComp.eval_bind, ProbOracleComp.runWith_bind,
             ProbOracleComp.runWith_sample, PMF.map_bind, PMF.bind_map, Function.comp_def]
           refine ⟨?_, ?_⟩
           · rw [bind_map_eval_ite_eq]
+            have hRo1 := lookupOrSampleWord_map_ofList tLen parseWordTag? wordTagEmbed
+              parseWordTag?_iff_wordTagEmbed roCache
+              (AnonymousToken.Conservation.wordTag
+                (com n ck sr.inputNote.nullifier sr.inputNote.context
+                  sr.inputNote.credit sr.oldOpening)
+                sr.inputNote.refund)
+            rw [parseWordTag?_wordTag] at hRo1
             have hMain := bind_ite_map_eq_of_proj (tLen := tLen)
-              (ProbComp.eval (lookupOrSampleWord tLen
-                (AnonymousToken.Conservation.wordTag
-                  (com n ck sr.inputNote.nullifier sr.inputNote.context
-                    sr.inputNote.credit sr.oldOpening)
-                  sr.inputNote.refund) roCache))
-              ((ProbComp.eval (lookupOrSampleTarget (Target := BitString tLen)
-                (AnonymousToken.Credit.target (com n ck) Prod.mk sr.inputNote sr.oldOpening)
-                (filterGoodWordCache parseWordTag? tLen roCache))).map fun yg =>
-                (yg.1, (yg.2, filterBadWordCache parseWordTag? tLen roCache)))
-              (fun yr => (BitString.ofList tLen yr.1,
-                (filterGoodWordCache parseWordTag? tLen yr.2,
-                  filterBadWordCache parseWordTag? tLen yr.2)))
               hRo1 repState
               (fun y₁W => sys.wordCheck n pk y₁W (decodePreimageWord sr.signature))
               (fun y₁ => (toBoundedTyped sys n bound).check pk y₁ (wordToSig sr.signature))
@@ -726,7 +705,9 @@ private theorem eval_detCommitmentBindingReductionWord_eq
                 have henc₁ : encBitString tLen (BitString.ofList tLen y₁W) = y₁W := by
                   rw [encBitString_apply, BitString.ofFn_ofList hy₁]
                 dsimp only [wordToSig]
-                rw [toBoundedTyped_check_eq, henc₁, hsigClip])
+                rw [toBoundedTyped_check_eq, henc₁,
+                  clipPreimageWord_decodePreimageWord_eq
+                    (by simpa [hdec, reqToSpendDefault] using hq)])
               (fun _ ro₁ hsupp1 => by
                 have hro₁Inv := (lookupOrSampleWord_support_eq hRoInv hsupp1).2
                 have hS := detBindingWord_signStep_eq sys n bound pk sk hkeys hboundInv
@@ -1048,21 +1029,15 @@ private theorem romBindingExperiment_wordDetScheme_eq_toTyped
   | spend sr =>
     dsimp only [romExtractedIssuerHandler, mapWordRequestSig, pairROMScheme, wordDetScheme,
       detScheme]
-    have hspend :
-        AnonymousToken.Conservation.hasSpentNullifier
-            (accepted.map (mapWordRequestSig wordToSig)) sr.ctx sr.nullifier =
-          AnonymousToken.Conservation.hasSpentNullifier accepted sr.ctx sr.nullifier :=
-      hasSpentNullifier_map_mapWordRequestSig wordToSig accepted sr.ctx sr.nullifier
-    rw [hspend]
+    rw [hasSpentNullifier_map_mapWordRequestSig]
     by_cases hguard :
         (decide (com n ck sr.newNullifier sr.ctx sr.newCredit sr.newOpening =
             sr.changeCommitment) &&
           decide (sr.oldCredit + sr.oldRefund = sr.newCredit + sr.debit) &&
           !AnonymousToken.Conservation.hasSpentNullifier accepted sr.ctx sr.nullifier) = true
-    · have hsigClip :
-          (clipPreimageWord bound (decodePreimageWord sr.signature)).map Subtype.val =
-            decodePreimageWord sr.signature :=
-        clipPreimageWord_decodePreimageWord_eq (by simpa [hdec, reqToSpendDefault] using hq)
+    · simp only [hguard, ↓reduceIte, interp_norm, PMF.monad_bind_eq_bind,
+        PMF.monad_pure_eq_pure, ← eval_lookupOrSampleTarget, PMF.map_bind, PMF.bind_bind,
+        PMF.pure_bind]
       have hRo1 := lookupOrSampleTarget_map_split tLen parseWordTag? wordTagEmbed
         parseWordTag?_iff_wordTagEmbed roCache
         (AnonymousToken.Conservation.wordTag
@@ -1070,22 +1045,7 @@ private theorem romBindingExperiment_wordDetScheme_eq_toTyped
             sr.inputNote.credit sr.oldOpening)
           sr.inputNote.refund)
       rw [parseWordTag?_wordTag] at hRo1
-      dsimp only at hRo1
-      simp only [hguard, ↓reduceIte, interp_norm, PMF.monad_bind_eq_bind,
-        PMF.monad_pure_eq_pure, ← eval_lookupOrSampleTarget, PMF.map_bind, PMF.bind_bind,
-        PMF.pure_bind]
       have hMain := bind_ite_map_eq_of_proj' (tLen := tLen)
-        (ProbComp.eval (lookupOrSampleTarget
-          (AnonymousToken.Conservation.wordTag
-            (com n ck sr.inputNote.nullifier sr.inputNote.context
-              sr.inputNote.credit sr.oldOpening)
-            sr.inputNote.refund) roCache))
-        ((ProbComp.eval (lookupOrSampleTarget (Target := BitString tLen)
-          (AnonymousToken.Credit.target (com n ck) Prod.mk sr.inputNote sr.oldOpening)
-          (filterGoodBitCache parseWordTag? roCache))).map fun yg =>
-          (yg.1, (yg.2, filterBadBitCache parseWordTag? roCache)))
-        (fun yr => (yr.1,
-          (filterGoodBitCache parseWordTag? yr.2, filterBadBitCache parseWordTag? yr.2)))
         hRo1
         (fun y₁ => sys.wordCheck n pk (encBitString tLen y₁) (decodePreimageWord sr.signature))
         (fun y₁ => (toBoundedTyped sys n bound).check pk y₁ (wordToSig sr.signature))
@@ -1111,7 +1071,8 @@ private theorem romBindingExperiment_wordDetScheme_eq_toTyped
         (fun good₁ _ => PMF.pure (none, (good₁, accepted.map (mapWordRequestSig wordToSig))))
         (fun y₁ _ _ => by
           dsimp only [wordToSig]
-          rw [toBoundedTyped_check_eq, hsigClip])
+          rw [toBoundedTyped_check_eq,
+            clipPreimageWord_decodePreimageWord_eq (by simpa [hdec, reqToSpendDefault] using hq)])
         (fun _ ro₁ hy₁ => by
           have hbad := filterBadBitCache_lookupOrSampleTarget_eq parseWordTag?
             (parseWordTag?_wordTag _ _) hy₁
@@ -1393,27 +1354,14 @@ private theorem eval_saltedCommitmentBindingReductionWord_eq
           · simp [hcond, repState, PMF.pure_map]
         | spend sr =>
           dsimp only [mapWordRequestSig]
-          have hspent :
-              AnonymousToken.Conservation.hasSpentNullifier
-                  (accepted.map (mapWordRequestSig wordToSig)) sr.ctx sr.nullifier =
-                AnonymousToken.Conservation.hasSpentNullifier accepted sr.ctx sr.nullifier :=
-            hasSpentNullifier_map_mapWordRequestSig wordToSig accepted sr.ctx sr.nullifier
-          have hsigLen : sr.signature.length ≤ bound := by
-            simpa only [hdec, reqToSpendDefault] using hQ
+          rw [hasSpentNullifier_map_mapWordRequestSig]
           by_cases hcond :
               (decide (com n ck sr.newNullifier sr.ctx sr.newCredit sr.newOpening =
                   sr.changeCommitment) &&
                 decide (sr.oldCredit + sr.oldRefund = sr.newCredit + sr.debit) &&
                 !AnonymousToken.Conservation.hasSpentNullifier accepted sr.ctx sr.nullifier) =
                 true
-          · have hcond' :
-                (decide (com n ck sr.newNullifier sr.ctx sr.newCredit sr.newOpening =
-                    sr.changeCommitment) &&
-                  decide (sr.oldCredit + sr.oldRefund = sr.newCredit + sr.debit) &&
-                  !AnonymousToken.Conservation.hasSpentNullifier
-                    (accepted.map (mapWordRequestSig wordToSig)) sr.ctx sr.nullifier) = true := by
-              simpa only [hspent] using hcond
-            simp only [Bool.false_eq_true, hcond, hcond', ↓reduceIte, ProbComp.eval_bind,
+          · simp only [Bool.false_eq_true, hcond, ↓reduceIte, ProbComp.eval_bind,
               PMF.map_bind, repState, AnonymousToken.Credit.target,
               AnonymousToken.Conservation.SpendRequest.inputNote]
             have hsaltEq := encBitString_decodeSaltedSig_fst sLen sr.signature
@@ -1421,7 +1369,8 @@ private theorem eval_saltedCommitmentBindingReductionWord_eq
                 (clipPreimageWord bound (decodeSaltedSig sLen sr.signature).2).map Subtype.val =
                   (parseSaltedSigWord sLen sr.signature).2 := by
               rw [parseSaltedSigWord_snd_eq_decode]
-              exact clipPreimageWord_decodeSaltedSig_eq sLen bound hsigLen
+              exact clipPreimageWord_decodeSaltedSig_eq sLen bound
+                (by simpa only [hdec, reqToSpendDefault] using hQ)
             let tgt1 := com n ck sr.nullifier sr.ctx sr.oldCredit sr.oldOpening
             let qW1 :=
               encProd encBits encBits
@@ -1443,14 +1392,6 @@ private theorem eval_saltedCommitmentBindingReductionWord_eq
             dsimp only at hRo1
             rw [bind_map_eval_ite_eq]
             have hMain := bind_ite_map_eq_of_proj (tLen := tLen)
-              (ProbComp.eval (lookupOrSampleWord tLen qW1 roCache))
-              ((ProbComp.eval (lookupOrSampleTarget (Target := BitString tLen)
-                ((tgt1, sr.oldRefund), (wordToSig sr.signature).1)
-                (filterGoodWordCache (parseSaltedTagQuery? sLen) tLen roCache))).map fun yg =>
-                (yg.1, (yg.2, filterBadWordCache (parseSaltedTagQuery? sLen) tLen roCache)))
-              (fun yr => (BitString.ofList tLen yr.1,
-                (filterGoodWordCache (parseSaltedTagQuery? sLen) tLen yr.2,
-                  filterBadWordCache (parseSaltedTagQuery? sLen) tLen yr.2)))
               hRo1 repState
               (fun y₁ => sys.wordCheck n pk y₁ (parseSaltedSigWord sLen sr.signature).2)
               (fun yb₁ => (toBoundedTyped sys n bound).check pk yb₁ (wordToSig sr.signature).2)
@@ -1502,15 +1443,7 @@ private theorem eval_saltedCommitmentBindingReductionWord_eq
                 ProbComp.eval_uniform, PMF.map_bind, PMF.pure_map, Option.map_some,
                 sigToWord, wordToSig, mapWordRequestSig]
               rfl
-          · have hcond' :
-                (decide (com n ck sr.newNullifier sr.ctx sr.newCredit sr.newOpening =
-                    sr.changeCommitment) &&
-                  decide (sr.oldCredit + sr.oldRefund = sr.newCredit + sr.debit) &&
-                  !AnonymousToken.Conservation.hasSpentNullifier
-                    (accepted.map (mapWordRequestSig wordToSig)) sr.ctx sr.nullifier) =
-                  false := by
-              simpa only [hspent] using Bool.eq_false_iff.mpr hcond
-            simp [hcond, hcond', repState, PMF.pure_map]
+          · simp [hcond, repState, PMF.pure_map]
       · intro a s₁' hs₁'
         dsimp only [lhsStep, saltedBindingHandlerWord] at hs₁'
         simp only [Bool.false_eq_true, ↓reduceIte] at hs₁'
@@ -1719,31 +1652,19 @@ private theorem romBindingExperiment_wordSaltedScheme_eq_toTyped
   | spend sr =>
     dsimp only [romExtractedIssuerHandler, mapWordRequestSig, pairROMScheme, wordSaltedScheme,
       saltedScheme]
-    have hspent :
-        AnonymousToken.Conservation.hasSpentNullifier
-            (accepted.map (mapWordRequestSig wordToSig)) sr.ctx sr.nullifier =
-          AnonymousToken.Conservation.hasSpentNullifier accepted sr.ctx sr.nullifier :=
-      hasSpentNullifier_map_mapWordRequestSig wordToSig accepted sr.ctx sr.nullifier
-    have hsigLen : sr.signature.length ≤ bound := by
-      simpa only [hdec, reqToSpendDefault] using hQ
+    rw [hasSpentNullifier_map_mapWordRequestSig]
     by_cases hcond :
         (decide (com n ck sr.newNullifier sr.ctx sr.newCredit sr.newOpening =
             sr.changeCommitment) &&
           decide (sr.oldCredit + sr.oldRefund = sr.newCredit + sr.debit) &&
           !AnonymousToken.Conservation.hasSpentNullifier accepted sr.ctx sr.nullifier) =
           true
-    · have hcond' :
-          (decide (com n ck sr.newNullifier sr.ctx sr.newCredit sr.newOpening =
-              sr.changeCommitment) &&
-            decide (sr.oldCredit + sr.oldRefund = sr.newCredit + sr.debit) &&
-            !AnonymousToken.Conservation.hasSpentNullifier
-              (accepted.map (mapWordRequestSig wordToSig)) sr.ctx sr.nullifier) = true := by
-        simpa only [hspent] using hcond
-      have hclipEq :
+    · have hclipEq :
           (clipPreimageWord bound (decodeSaltedSig sLen sr.signature).2).map Subtype.val =
             (decodeSaltedSig sLen sr.signature).2 :=
-        clipPreimageWord_decodeSaltedSig_eq sLen bound hsigLen
-      simp only [hcond, hcond', ↓reduceIte, interp_norm, PMF.monad_bind_eq_bind,
+        clipPreimageWord_decodeSaltedSig_eq sLen bound
+          (by simpa only [hdec, reqToSpendDefault] using hQ)
+      simp only [hcond, ↓reduceIte, interp_norm, PMF.monad_bind_eq_bind,
         PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind, PMF.map_bind,
         ← eval_lookupOrSampleTarget, AnonymousToken.Credit.target]
       let tgt1 :=
@@ -1763,14 +1684,6 @@ private theorem romBindingExperiment_wordSaltedScheme_eq_toTyped
       rw [hq1] at hRo1
       dsimp only at hRo1
       have hMain := bind_ite_map_eq_of_proj' (tLen := tLen)
-        (ProbComp.eval (lookupOrSampleTarget qW1 roCache))
-        ((ProbComp.eval (lookupOrSampleTarget ((tgt1, sr.inputNote.refund),
-          (wordToSig sr.signature).1)
-          (filterGoodBitCache (parseSaltedTagQuery? sLen) roCache))).map fun yg =>
-          (yg.1, (yg.2, filterBadBitCache (parseSaltedTagQuery? sLen) roCache)))
-        (fun yr => (yr.1,
-          (filterGoodBitCache (parseSaltedTagQuery? sLen) yr.2,
-            filterBadBitCache (parseSaltedTagQuery? sLen) yr.2)))
         hRo1
         (fun y₁ => sys.wordCheck n pk (encBitString tLen y₁)
           (decodeSaltedSig sLen sr.signature).2)
@@ -1823,14 +1736,7 @@ private theorem romBindingExperiment_wordSaltedScheme_eq_toTyped
       dsimp only [tgt1, qW1] at hMain
       simpa only [Function.comp_def, AnonymousToken.Conservation.SpendRequest.inputNote,
         mapWordRequestSig] using hMain
-    · have hcond' :
-          (decide (com n ck sr.newNullifier sr.ctx sr.newCredit sr.newOpening =
-              sr.changeCommitment) &&
-            decide (sr.oldCredit + sr.oldRefund = sr.newCredit + sr.debit) &&
-            !AnonymousToken.Conservation.hasSpentNullifier
-              (accepted.map (mapWordRequestSig wordToSig)) sr.ctx sr.nullifier) = false := by
-        simpa only [hspent] using Bool.eq_false_iff.mpr hcond
-      simp [hcond, hcond', sigToWord, PMF.pure_map]
+    · simp [hcond, sigToWord, PMF.pure_map]
 
 private theorem negligible_wordNoteComBinding_of_isPPT
     (H : List Bool → List Bool → List Bool) (hCR : CollisionResistant H)

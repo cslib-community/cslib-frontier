@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Lin
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Words
 public import Cslib.Computability.Encoding.Basic
 import Mathlib.Tactic.Linarith
-meta import Lean.Elab.Command
 
 /-!
 # The framed encoding of pairs
@@ -27,9 +26,6 @@ which does, and upstream's get low `simp` priority, so that the restatements app
 
 * `Cslib.Encoding.encDelimited`: an encoding with every encoded value framed.
 * `Cslib.Encoding.encProd`: the framed encoding of pairs.
-
-`encPair` and the lemmas named after it are the former names of `encProd` and its lemmas. Most
-clients still use them; #7738 renames these clients in parts and then removes the names.
 -/
 
 attribute [simp low] Cslib.Encoding.encDelimited_apply Cslib.Encoding.encProd_apply
@@ -48,7 +44,8 @@ public lemma encDelimited_apply (enc : α ↪ List Bool) (a : α) :
 
 variable {enc₁ : α ↪ List Bool} {enc₂ : β ↪ List Bool}
 
--- Below the default priority, so that `simp [encPair_apply]` uses the lemma it names.
+-- Below the default priority: clients name it in `simp [encProd_apply]`, which would otherwise be
+-- an unused argument.
 @[simp 500, nolint simpNF]
 public lemma encProd_apply (p : α × β) : encProd enc₁ enc₂ p = delimit (enc₁ p.1) ++ enc₂ p.2 :=
   rfl
@@ -101,28 +98,5 @@ public instance : PairEncoding enc₁ enc₂ (encProd enc₁ enc₂) where
         dsimp [cs, overhead] at *
         nlinarith)
     exact (hm.mono hct hcs).computesInTimeAndSpace
-
-/-! ### Former names -/
-
-/-! `encPair` is the former name of `Cslib.Encoding.encProd`. As with `export`, it is a second name
-of the same constant and not a declaration: statements in the two names are identical, also to
-tactics such as `omega` that compare terms syntactically. -/
-
-run_cmd Lean.modifyEnv (Lean.addAlias · `Turing.MultiTapeTM.encPair `Cslib.Encoding.encProd)
-
-public lemma encPair_apply (p : α × β) : encProd enc₁ enc₂ p = delimit (enc₁ p.1) ++ enc₂ p.2 :=
-  rfl
-
-public lemma length_encPair (p : α × β) :
-    (encProd enc₁ enc₂ p).length = 2 * (enc₁ p.1).length + 1 + (enc₂ p.2).length :=
-  length_encProd enc₁ enc₂ p
-
-public lemma length_le_encPair_left (enc₁ : α ↪ List Bool) (enc₂ : β ↪ List Bool) (p : α × β) :
-    (enc₁ p.1).length ≤ (encProd enc₁ enc₂ p).length :=
-  length_le_encProd_left enc₁ enc₂ p
-
-public lemma length_le_encPair_right (enc₁ : α ↪ List Bool) (enc₂ : β ↪ List Bool) (p : α × β) :
-    (enc₂ p.2).length ≤ (encProd enc₁ enc₂ p).length :=
-  length_le_encProd_right enc₁ enc₂ p
 
 end Turing.MultiTapeTM

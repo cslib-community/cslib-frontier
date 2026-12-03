@@ -102,7 +102,11 @@ Mathlib's standard linter set already enforces the mechanical part; reviews enfo
    `python3 scripts/proof_lengths.py --path CslibFrontier/<Area> --top 30`, run a read-only triage
    pass to separate substantial incidental length from essential or API-blocked length, and
    refactor only those long for bad reasons
-   ([targeting long proofs](policy/workflow.md#targeting-long-proofs)). Do not copy a proof block into another proof. When a proof you add or change needs an
+   ([targeting long proofs](policy/workflow.md#targeting-long-proofs)); after a batch of
+   improvement PRs lands, review recurring findings and repeated helpers to upstream shared
+   combinators and harden front-door checks
+   ([closing the loop](policy/workflow.md#closing-the-loop-post-mortems-and-front-door-hardening)).
+   Do not copy a proof block into another proof. When a proof you add or change needs an
    argument that another proof makes, first look for an existing lemma in this library, CSLib,
    Mathlib or core. If there is none and a lemma would make both proofs clearer, state it once and
    use it in both, `private` if it is plumbing ([Placement and reuse](AGENTS.md#placement-and-reuse)
@@ -114,7 +118,11 @@ Mathlib's standard linter set already enforces the mechanical part; reviews enfo
    fragile `simpa` or a similar opaque step. A shared lemma pays when each call site can supply
    its hypotheses directly; one whose hypotheses restate most of what the copied block derives
    saves nothing.
-6. **Placement.** No duplicates; small topic modules; clients import what they use.
+6. **Placement.** No duplicates (check `scripts/parallel_defs.py --theorems` and neighbouring topic
+   modules even for `private` helpers); put general helpers in small shared topic modules rather
+   than application leaves ([Placement and reuse](policy/workflow.md#placement-and-reuse)); remove
+   `private` helpers and imports left unused by the change
+   ([review cleanup rule](policy/review.md#review-record)).
 7. **Documentation.** Definitions and theorems are documented, citing sources; module docstrings
    list the actual public API; each area has a chapter in the guide.
 8. **Tests.** Tests that another rule requires stay required, such as
@@ -238,7 +246,7 @@ experiments, advantages, ideal laws, encodings and the theorem's own variables n
 The scan is advisory. It points a reviewer at premises about a constructed object, and a hit is a
 prompt to open the statement, not a debt. On a pull request CI prints, without failing, the hits
 in the changed modules that `scripts/security_premises_baseline.json` does not record and the
-entries there that no longer match; pushes to `main` print every difference. A baseline
+entries there that no longer match; `Daily lint` prints every difference on `main`. A baseline
 entry is a note that a hit is known (an algebraic helper whose name and docstring say so, a
 premise that the rule allows but the scan cannot tell apart, or a misformalization tracked under
 #5293). It is not a clearance, and the number of entries does not measure progress.
@@ -267,7 +275,7 @@ theorem concludes an efficiency certificate that mentions it (`IsPPT…`, `IsOra
 reductions, or when a certified definition such as its word-level program applies it.
 
 Pull requests enforce `scripts/reduction_witnesses_baseline.json` in the changed modules (`--base
-REF`), while merge groups do not enforce the step and pushes to `main` print a full `--report`
+REF`), while merge groups do not enforce the step and `Daily lint` prints a full `--report`
 without failing (`--advisory` prints differences without failing locally). When a reduction gains an
 efficiency witness, drop its stale baseline entry in the same PR with `--update-baseline` so the
 witness cannot silently regress; when a PR introduces an uncertified reduction, prove `isPPT_…` or
@@ -307,7 +315,7 @@ gaps of these kinds are recorded, each with a justification, in
 `scripts/hardness_assumptions_baseline.json`, which only shrinks: an entry that no longer matches
 fails as well. The check covers the whole library, so pull requests and merge groups both enforce
 it, and a merge group in which two pull requests conflict only in meaning (say, both register the
-same assumption) ejects the later one instead of landing it; pushes to `main` only report. To
+same assumption) ejects the later one instead of landing it; `Daily lint` only reports. To
 register a new assumption, add its row, cite its source in its docstring, and link a nonvacuity test
 where one is easy; `--list` prints the theorems that rest on each assumption, and `--json FILE` /
 `--summary-json` export the full assumption-to-theorem graph and baseline metrics. A row drops "locator

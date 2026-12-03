@@ -144,8 +144,8 @@ theorem elGamalDecryptDet_elGamalMaulCiphertext (d : ℕ → F.Desc) (n a b : �
       F.encode (d n) (m + F.generator (d n)) := by
   simp only [encodeElGamalPublicKey_eq_encode, encodeElGamalEncrypt_encode,
     elGamalMaulCiphertext_encode, elGamalDecryptDet, ofBits_encNat, undelimit_encProd_encBits,
-    dropDelimited_encProd_encBits, decodeElGamal_encode, elGamalDecrypt, elGamalEncrypt, smul_smul,
-    mul_comm (b : ZMod (F.order (d n)))]
+    dropDelimited_encProd_encBits, decodeElGamal_encode, elGamalDecrypt, ElGamal.decrypt,
+    elGamalEncrypt, ElGamal.encrypt, smul_smul, mul_comm (b : ZMod (F.order (d n)))]
   congr 1
   abel
 

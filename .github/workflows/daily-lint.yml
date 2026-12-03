@@ -6,6 +6,11 @@ name: Daily lint
 # linters (`simpNF`, `simpComm`) over the combined environment of changes that were linted apart.
 # A failed scheduled run opens an issue, or comments on the open one. A manual run lints the
 # branch it is started on and opens no issue.
+#
+# The run also prints the whole-library security-premise, reduction-witness and named-assumption
+# reports, which no run of lean_action_ci.yml prints: pull requests check the modules they change,
+# and what the reports list has already passed the pull request and its merge group. The reports
+# never fail the run and never open the issue.
 on:
   schedule:
     - cron: "23 4 * * *"
@@ -72,9 +77,24 @@ jobs:
       # The linter reads the compiled default targets. Warnings are the business of
       # lean_action_ci.yml, so this build does not pass `--wfail`.
       - name: "lake build"
+        id: build
         run: lake build @cslib-frontier
       - name: "lake lint"
         run: lake lint
+      # Report-only: each step needs the build, runs even when `lake lint` failed, and never fails
+      # the job, so it never opens the issue below.
+      - name: "Security premise report"
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        continue-on-error: true
+        run: python3 -B scripts/check_security_premises.py --report
+      - name: "Reduction witness report"
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        continue-on-error: true
+        run: python3 -B scripts/check_reduction_witnesses.py --report
+      - name: "Named assumptions report"
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        continue-on-error: true
+        run: python3 -B scripts/check_hardness_assumptions.py --report
       # One open issue at a time: later failures comment on it until someone closes it.
       - name: Open or update the failure issue
         if: failure() && github.event_name == 'schedule'

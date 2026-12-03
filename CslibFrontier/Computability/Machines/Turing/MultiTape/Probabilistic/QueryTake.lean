@@ -20,7 +20,7 @@ import CslibFrontier.Tactic.SuppCases
 # Fair-bit and bounded-prefix oracle query machines
 
 `coinMachine` emits a single fair bit in one step. `queryTakePTM op` realizes the primitive
-bounded-prefix oracle call on an encoded pair `encPair encBits encUnary (q, limit)`: it undelimits
+bounded-prefix oracle call on an encoded pair `encProd encBits encUnary (q, limit)`: it undelimits
 `q` into channel `op`'s query buffer, submits the query once, copies at most `limit` reply bits
 while scanning the unary limit, and rewinds the input head.
 
@@ -352,12 +352,12 @@ end QueryTakeCore
 /-- In `4 * q.length + 2 * limit + 6` steps, `queryTakePTM op` queries `(op, q)`
 and appends `answer.take limit` to the output tape. -/
 theorem runsWords_queryTakePTM (op : Operation) (q : List Bool) (limit : ℕ) (out₀ : List Bool) :
-    (queryTakePTM op).RunsWords (encPair encBits encUnary (q, limit)) (fun _ => []) out₀
+    (queryTakePTM op).RunsWords (encProd encBits encUnary (q, limit)) (fun _ => []) out₀
       (4 * q.length + 2 * limit + 6) (ProbOracleComp.query (op, q)) (fun _ _ => [])
       (List.take limit) := by
-  let x := encPair encBits encUnary (q, limit)
+  let x := encProd encBits encUnary (q, limit)
   have hx : x = delimit q ++ List.replicate limit true := by
-    simp [x, encPair_apply, encBits_apply, encUnary_apply]
+    simp [x, encProd_apply, encBits_apply, encUnary_apply]
   have hxlen : x.length = 2 * q.length + 1 + limit := by simp [hx]
   let t₁ := 2 * q.length + 2
   let t₂ := limit + 1

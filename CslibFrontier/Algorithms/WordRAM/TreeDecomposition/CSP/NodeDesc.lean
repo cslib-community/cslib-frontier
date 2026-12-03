@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.Model
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.Scan
+public import CslibFrontier.Computability.WordRAM.Realization.Structure
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -66,15 +67,11 @@ structure DescWriteArgs where
   /-- Length of the DP table slice (`q ^ bagLen`). -/
   tblLen : ℕ
 
-/-- Tuple equivalence encoding `DescWriteArgs` into Word-RAM registers. -/
-@[expose] def DescWriteArgs.equiv :
-    DescWriteArgs ≃ (((ℕ × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun a := ((((a.dCur, a.bagPtr), a.bagLen), a.tblPtr), a.tblLen)
-  invFun := fun ((((dc, bp), bl), tp), tl) => ⟨dc, bp, bl, tp, tl⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful five-word encoding of `DescWriteArgs`. -/
+word_enc_structure encDescWriteArgs : DescWriteArgs where
+  dCur : wordWords, bagPtr : wordWords, bagLen : wordWords, tblPtr : wordWords, tblLen : wordWords
 
-instance : WordEncoding DescWriteArgs := .ofEquiv DescWriteArgs.equiv
+instance : WordEncoding DescWriteArgs := ⟨5, encDescWriteArgs⟩
 
 /-- Write the 4-word descriptor `[bagPtr, bagLen, tblPtr, tblLen]` at `a.dCur`. -/
 def writeDescProg (a : DescWriteArgs) : Memory.Prog Unit := do

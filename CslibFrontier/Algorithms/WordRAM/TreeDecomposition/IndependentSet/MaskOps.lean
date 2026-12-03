@@ -77,26 +77,20 @@ private structure SelMemArgs where
   len : ℕ
   mask : ℕ
 
-private def SelMemArgs.equiv : SelMemArgs ≃ ((ℕ × ℕ) × ℕ) × ℕ where
-  toFun a := (((a.target, a.ptr), a.len), a.mask)
-  invFun := fun (((t, p), l), m) => ⟨t, p, l, m⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encSelMemArgs : SelMemArgs where
+  target : wordWords, ptr : wordWords, len : wordWords, mask : wordWords
 
-private instance : WordEncoding SelMemArgs := .ofEquiv SelMemArgs.equiv
+private instance : WordEncoding SelMemArgs := ⟨4, encSelMemArgs⟩
 
 private structure SelMemState where
   cur : ℕ
   curM : ℕ
   found : ℕ
 
-private def SelMemState.equiv : SelMemState ≃ (ℕ × ℕ) × ℕ where
-  toFun s := ((s.cur, s.curM), s.found)
-  invFun := fun ((c, m), f) => ⟨c, m, f⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encSelMemState : SelMemState where
+  cur : wordWords, curM : wordWords, found : wordWords
 
-private instance : WordEncoding SelMemState := .ofEquiv SelMemState.equiv
+private instance : WordEncoding SelMemState := ⟨3, encSelMemState⟩
 
 private def selMemStep (p : ℕ × SelMemState) : Memory.Prog SelMemState := do
   let target := p.1
@@ -185,40 +179,32 @@ structure MaskTransArgs where
   `restrictMaskProg`). -/
   mask : ℕ
 
-/-- Tuple equivalence encoding `MaskTransArgs` into Word-RAM registers. -/
-@[expose] def MaskTransArgs.equiv : MaskTransArgs ≃ (((ℕ × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun a := ((((a.bagBPtr, a.bagBLen), a.bagPPtr), a.bagPLen), a.mask)
-  invFun := fun ((((bp, bl), pp), pl), m) => ⟨bp, bl, pp, pl, m⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful five-word encoding of `MaskTransArgs`. -/
+word_enc_structure encMaskTransArgs : MaskTransArgs where
+  bagBPtr : wordWords, bagBLen : wordWords, bagPPtr : wordWords, bagPLen : wordWords,
+  mask : wordWords
 
-instance : WordEncoding MaskTransArgs := .ofEquiv MaskTransArgs.equiv
+instance : WordEncoding MaskTransArgs := ⟨5, encMaskTransArgs⟩
 
 private structure KeyMaskEnv where
   bagBPtr : ℕ
   bagBLen : ℕ
   mask : ℕ
 
-private def KeyMaskEnv.equiv : KeyMaskEnv ≃ (ℕ × ℕ) × ℕ where
-  toFun e := ((e.bagBPtr, e.bagBLen), e.mask)
-  invFun := fun ((bp, bl), m) => ⟨bp, bl, m⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encKeyMaskEnv : KeyMaskEnv where
+  bagBPtr : wordWords, bagBLen : wordWords, mask : wordWords
 
-private instance : WordEncoding KeyMaskEnv := .ofEquiv KeyMaskEnv.equiv
+private instance : WordEncoding KeyMaskEnv := ⟨3, encKeyMaskEnv⟩
 
 private structure KeyMaskState where
   curP : ℕ
   pow2 : ℕ
   acc : ℕ
 
-private def KeyMaskState.equiv : KeyMaskState ≃ (ℕ × ℕ) × ℕ where
-  toFun s := ((s.curP, s.pow2), s.acc)
-  invFun := fun ((c, p), a) => ⟨c, p, a⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encKeyMaskState : KeyMaskState where
+  curP : wordWords, pow2 : wordWords, acc : wordWords
 
-private instance : WordEncoding KeyMaskState := .ofEquiv KeyMaskState.equiv
+private instance : WordEncoding KeyMaskState := ⟨3, encKeyMaskState⟩
 
 private def keyMaskStep (p : KeyMaskEnv × KeyMaskState) : Memory.Prog KeyMaskState := do
   let env := p.1
@@ -287,16 +273,36 @@ theorem keyMaskProg_spec {w : ℕ} (args : MaskTransArgs) {LB LP : List ℕ}
   obtain ⟨hv, hc, -, hres⟩ := framedTriple_iff_realization.mp hft
   exact ⟨hv, keyMaskProg_state args s, hres, hc⟩
 
-private theorem maskAccumulatorStep {w len j pow2 acc : ℕ} (hj : j + 1 ≤ len)
-    (hp : pow2 = 2 ^ (len - (j + 1))) (ha : acc < pow2) (hw : Fits w (2 ^ len)) :
-    2 * pow2 = 2 ^ (len - j) ∧ Fits w (2 * pow2) ∧
-      ∀ add ≤ pow2, acc + add < 2 * pow2 ∧ Fits w (acc + add) := by
-  have hnext : 2 * pow2 = 2 ^ (len - j) :=
-    hp ▸ (Nat.pow_succ' ..).symm.trans (congrArg (2 ^ ·) (by lia))
-  have hfit := hw.of_le (hnext ▸ Nat.pow_le_pow_right (by decide) (Nat.sub_le len j))
-  exact ⟨hnext, hfit, fun add hadd =>
-    have hlt : acc + add < 2 * pow2 := by lia
-    ⟨hlt, hfit.of_le hlt.le⟩⟩
+private theorem iterationSafe_maskLoop {δ σ : Type}
+    (body : δ × σ → Memory.Prog σ) (safe : ℕ → δ × σ → Memory.State → Prop)
+    {w ptr len : ℕ} {d : δ} {a₀ : σ} {s₀ : Memory.State}
+    (curP pow2 acc : σ → ℕ)
+    (hcur₀ : curP a₀ = ptr) (hpow₀ : pow2 a₀ = 1) (hacc₀ : acc a₀ = 0)
+    (hfitP : Fits w (ptr + len)) (hpow : Fits w (2 ^ len))
+    (hstep : ∀ st m,
+      Fits w (curP st + 1) → Fits w (2 * pow2 st) →
+      Fits w (acc st + pow2 st) → Fits w (acc st + 0) →
+      safe w (d, st) m ∧
+        ∃ add ≤ pow2 st,
+          let st' := (Memory.spec 0).clientResult m (body (d, st))
+          curP st' = curP st + 1 ∧ pow2 st' = 2 * pow2 st ∧ acc st' = acc st + add) :
+    iterationSafe body safe w d len a₀ s₀ := by
+  refine iterationSafe_of_stepInv body safe w d
+    (fun j st _ => j ≤ len ∧ curP st + j = ptr + len ∧ pow2 st = 2 ^ (len - j) ∧ acc st < pow2 st)
+    (fun j st m ⟨hj_le, hcur, hp2, hacc_lt⟩ => ?_)
+    ⟨le_rfl, hcur₀ ▸ rfl, hpow₀ ▸ by simp only [Nat.sub_self, Nat.pow_zero],
+      hacc₀ ▸ hpow₀ ▸ Nat.zero_lt_one⟩
+  have hp2_next : 2 * pow2 st = 2 ^ (len - j) :=
+    hp2 ▸ (Nat.pow_succ' ..).symm.trans (congrArg (2 ^ ·) (by lia))
+  have hp2_fit := hpow.of_le (hp2_next ▸ Nat.pow_le_pow_right (by decide) (Nat.sub_le len j))
+  have hacc_fit {add} (hadd : add ≤ pow2 st) : acc st + add < 2 * pow2 st ∧ Fits w (acc st + add) :=
+    have hlt : acc st + add < 2 * pow2 st := by lia
+    ⟨hlt, hp2_fit.of_le hlt.le⟩
+  obtain ⟨hsafe, add, hadd_le, hcur', hp2', hacc'⟩ := hstep st m (hfitP.of_le (by lia)) hp2_fit
+    (hacc_fit le_rfl).2 (hacc_fit (Nat.zero_le _)).2
+  exact ⟨hsafe, Nat.le_of_succ_le hj_le,
+    hcur' ▸ Nat.add_right_comm (curP st) 1 j ▸ hcur, hp2' ▸ hp2_next,
+    hacc' ▸ hp2' ▸ (hacc_fit hadd_le).1⟩
 
 /-- Exact-basis Word-RAM realization certificate for `keyMaskProg`. -/
 theorem keyMaskProg_realizes :
@@ -310,28 +316,13 @@ theorem keyMaskProg_realizes :
   · exact h.1.of_le (by decide)
   · obtain ⟨h2, hfitB, hfitP, hpow⟩ := h
     have h1 : Fits w 1 := h2.of_le (by decide)
-    refine iterationSafe_of_stepInv _ _ w _
-      (fun (j : ℕ) (st : KeyMaskState) (_ : Memory.State) =>
-        j ≤ d.bagPLen ∧ st.curP + j = d.bagPPtr + d.bagPLen ∧
-        st.pow2 = 2 ^ (d.bagPLen - j) ∧ st.acc < st.pow2)
-      (fun j st m ⟨hj_le, hcur, hp2, hacc_lt⟩ => ?_)
-      ⟨le_rfl, rfl, by simp only [Nat.sub_self, Nat.pow_zero], Nat.zero_lt_one⟩
-    obtain ⟨hp2_next, hp2_fit, hacc_step⟩ := maskAccumulatorStep hj_le hp2 hacc_lt hpow
-    have hcur_fit : Fits w (st.curP + 1) := hfitP.of_le (by lia)
-    have hacc1_fit := (hacc_step st.pow2 le_rfl).2
-    have hacc0_fit := (hacc_step 0 (Nat.zero_le _)).2
-    obtain ⟨add, hadd_le, hres⟩ : ∃ add ≤ st.pow2, (Memory.spec 0).clientResult m
-        (keyMaskStep (⟨d.bagBPtr, d.bagBLen, d.mask⟩, st)) =
-        ⟨st.curP + 1, 2 * st.pow2, st.acc + add⟩ := by
-      unfold keyMaskStep
-      dsimp only
+    refine iterationSafe_maskLoop _ _ KeyMaskState.curP KeyMaskState.pow2 KeyMaskState.acc
+      rfl rfl rfl hfitP hpow fun st m hcur_fit hp2_fit hacc1_fit hacc0_fit => ⟨?_, ?_⟩
+    · repeat (first | split | assumption | refine And.intro ?_ ?_)
+    · unfold keyMaskStep; dsimp only
       rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_bind,
         selMemBagProg_state]
-      exact ⟨_, by split_ifs <;> first | exact le_rfl | exact Nat.zero_le _, rfl⟩
-    refine ⟨by repeat (first | split | assumption | refine And.intro ?_ ?_),
-      Nat.le_of_succ_le hj_le, ?_⟩
-    rw [hres]
-    exact ⟨Nat.add_right_comm st.curP 1 j ▸ hcur, hp2_next, (hacc_step add hadd_le).1⟩
+      exact ⟨_, by split_ifs <;> first | exact le_rfl | exact Nat.zero_le _, rfl, rfl, rfl⟩
 
 /-! ### Parent-mask restriction (`restrictMaskProg`) -/
 
@@ -339,13 +330,10 @@ private structure RestrictEnv where
   bagBPtr : ℕ
   bagBLen : ℕ
 
-private def RestrictEnv.equiv : RestrictEnv ≃ ℕ × ℕ where
-  toFun e := (e.bagBPtr, e.bagBLen)
-  invFun := fun (bp, bl) => ⟨bp, bl⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encRestrictEnv : RestrictEnv where
+  bagBPtr : wordWords, bagBLen : wordWords
 
-private instance : WordEncoding RestrictEnv := .ofEquiv RestrictEnv.equiv
+private instance : WordEncoding RestrictEnv := ⟨2, encRestrictEnv⟩
 
 private structure RestrictState where
   curP : ℕ
@@ -353,13 +341,10 @@ private structure RestrictState where
   pow2 : ℕ
   acc : ℕ
 
-private def RestrictState.equiv : RestrictState ≃ ((ℕ × ℕ) × ℕ) × ℕ where
-  toFun s := (((s.curP, s.curS), s.pow2), s.acc)
-  invFun := fun (((cp, cs), p2), a) => ⟨cp, cs, p2, a⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encRestrictState : RestrictState where
+  curP : wordWords, curS : wordWords, pow2 : wordWords, acc : wordWords
 
-private instance : WordEncoding RestrictState := .ofEquiv RestrictState.equiv
+private instance : WordEncoding RestrictState := ⟨4, encRestrictState⟩
 
 private def restrictStep (p : RestrictEnv × RestrictState) : Memory.Prog RestrictState := do
   let env := p.1
@@ -442,27 +427,12 @@ theorem restrictMaskProg_realizes :
   · obtain ⟨h2, hfitB, hfitP, hpow⟩ := h
     have h1 : Fits w 1 := h2.of_le (by decide)
     have h2_ne : 2 ≠ 0 := by decide
-    refine iterationSafe_of_stepInv _ _ w _
-      (fun (j : ℕ) (st : RestrictState) (_ : Memory.State) =>
-        j ≤ d.bagPLen ∧ st.curP + j = d.bagPPtr + d.bagPLen ∧
-        st.pow2 = 2 ^ (d.bagPLen - j) ∧ st.acc < st.pow2)
-      (fun j st m ⟨hj_le, hcur, hp2, hacc_lt⟩ => ?_)
-      ⟨le_rfl, rfl, by simp only [Nat.sub_self, Nat.pow_zero], Nat.zero_lt_one⟩
-    obtain ⟨hp2_next, hp2_fit, hacc_step⟩ := maskAccumulatorStep hj_le hp2 hacc_lt hpow
-    have hcur_fit : Fits w (st.curP + 1) := hfitP.of_le (by lia)
-    have hacc1_fit := (hacc_step st.pow2 le_rfl).2
-    have hacc0_fit := (hacc_step 0 (Nat.zero_le _)).2
-    obtain ⟨add, hadd_le, hres⟩ : ∃ add ≤ st.pow2, (Memory.spec 0).clientResult m
-        (restrictStep (⟨d.bagBPtr, d.bagBLen⟩, st)) =
-        ⟨st.curP + 1, st.curS / 2, 2 * st.pow2, st.acc + add⟩ := by
-      unfold restrictStep
-      dsimp only
+    refine iterationSafe_maskLoop _ _ RestrictState.curP RestrictState.pow2 RestrictState.acc
+      rfl rfl rfl hfitP hpow fun st m hcur_fit hp2_fit hacc1_fit hacc0_fit => ⟨?_, ?_⟩
+    · repeat (first | split | assumption | refine And.intro ?_ ?_)
+    · unfold restrictStep; dsimp only
       rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_bind,
         bagMemProg_state]
-      exact ⟨_, by split_ifs <;> first | exact le_rfl | exact Nat.zero_le _, rfl⟩
-    refine ⟨by repeat (first | split | assumption | refine And.intro ?_ ?_),
-      Nat.le_of_succ_le hj_le, ?_⟩
-    rw [hres]
-    exact ⟨Nat.add_right_comm st.curP 1 j ▸ hcur, hp2_next, (hacc_step add hadd_le).1⟩
+      exact ⟨_, by split_ifs <;> first | exact le_rfl | exact Nat.zero_le _, rfl, rfl, rfl⟩
 
 end Cslib.Algorithms.WordRAM.TreeDecomposition

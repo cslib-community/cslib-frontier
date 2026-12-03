@@ -21,7 +21,7 @@ import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Polynomial-time random-target reduction witnesses for anonymous tokens
@@ -366,21 +366,7 @@ theorem isOraclePPT_reduceRedemptionsWord {budget : ℕ → ℕ}
       (encProd encUnary encBits) encNat)
     {A : WordRedemptionAdversary} (hA : IsOraclePPT (encRedemptionTokenList encBits) A) :
     IsOraclePPT encBits (reduceRedemptionsWord budget slotWord A) := by
-  have henc : ComputableInPolyTime
-      (fun q : (ℕ × List Bool) × List (Token (List Bool) Unit (List Bool)) =>
-        encWordClaimList ((q.2.take (budget q.1.1 + 1)).map fun tok =>
-          (⟨slotWord q.1.1 tok.payload.message, tok.signature⟩ : WordClaim)))
-      (encProd (encProd encUnary encBits) (encRedemptionTokenList encBits)) encBits :=
-    (ComputableInPolyTime.of_eq (f := encWordClaimList) (encOut := encBits) fun _ => rfl).comp <|
-      ComputableInPolyTime.mapWithInput
-        (ComputableInPolyTime.listTakeWithInput
-          (ComputableInPolyTime.snd _ _)
-          (hbudget.comp (ComputableInPolyTime.fst _ _).fst'))
-        (by fun_prop)
-  have hon : IsOraclePPTOn (encProd encUnary encBits) encBits
-      (fun p => reduceRedemptionsWord budget slotWord A p.1 p.2) := by
-    simpa only [reduceRedemptionsWord] using hA.on.map_with henc
-  exact hon.isOraclePPT
+  realize_ppt [reduceRedemptionsWord]
 
 private theorem reduceRedemptionsWord_queryBound (budget : ℕ → ℕ) (slotWord : ℕ → List Bool → ℕ)
     (A : WordRedemptionAdversary) (n : ℕ) (input : List Bool) {queries : ℕ}

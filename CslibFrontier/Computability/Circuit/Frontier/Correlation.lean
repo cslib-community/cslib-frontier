@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.SubmatrixRobust
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound
+import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 import CslibFrontier.Tactic.FinIndex
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -246,31 +247,15 @@ theorem half_le_cutRank_hardMatrix (n : ℕ) {U : Set (Fin n)} (hU : U.ncard = n
 
 /-- The deficiency `2 (2 ⌊√⌊n/2⌋⌋ + 1) + 1` of the chosen family is sublinear. -/
 theorem isLittleO_hardDeficiency :
-    (fun n : ℕ => ((2 * (2 * Nat.sqrt (n / 2) + 1) + 1 : ℕ) : ℝ)) =o[atTop] fun n => (n : ℝ) := by
-  rw [isLittleO_iff]
-  intro ε hε
-  have hlarge : ∀ᶠ n : ℕ in atTop, (8 / ε) ^ 2 + 6 / ε ≤ (n : ℝ) :=
-    tendsto_natCast_atTop_atTop.eventually (eventually_ge_atTop _)
-  filter_upwards [hlarge] with n hn
-  have hn0 : (0 : ℝ) ≤ n := Nat.cast_nonneg n
-  have h8 : (0 : ℝ) ≤ 8 / ε := by positivity
-  have h6 : (0 : ℝ) ≤ 6 / ε := by positivity
-  have hsqrt : (Nat.sqrt (n / 2) : ℝ) ≤ √n :=
-    Real.nat_sqrt_le_real_sqrt.trans (Real.sqrt_le_sqrt (by exact_mod_cast Nat.div_le_self n 2))
-  have hss : √n * √n = n := Real.mul_self_sqrt hn0
-  have hroot : 8 / ε ≤ √n := Real.le_sqrt_of_sq_le (by nlinarith [sq_nonneg (8 / ε)])
-  have hs0 : 0 ≤ √n := Real.sqrt_nonneg _
-  have h4 : 4 * √n ≤ ε / 2 * n := by
-    have hm := mul_le_mul_of_nonneg_left hroot (by positivity : (0 : ℝ) ≤ ε / 2 * √n)
-    have e1 : ε / 2 * √n * (8 / ε) = 4 * √n := by field_simp; ring
-    have e2 : ε / 2 * √n * √n = ε / 2 * n := by rw [mul_assoc, hss]
-    linarith
-  have h3 : 3 ≤ ε / 2 * n := by
-    have : 6 / ε * ε = 6 := by field_simp
-    nlinarith
-  simp only [Real.norm_eq_abs, Nat.abs_cast]
-  push_cast
-  linarith
+    (fun n : ℕ => ((2 * (2 * Nat.sqrt (n / 2) + 1) + 1 : ℕ) : ℝ)) =o[atTop] fun n => (n : ℝ) :=
+  ((isLittleO_sqrt_natCast.const_mul_left 4).add
+    (isLittleO_const_id_atTop 3).natCast_atTop).of_eventually_le
+    (Eventually.of_forall fun _ => Nat.cast_nonneg _)
+    (Eventually.of_forall fun n => by
+      have hsqrt : (Nat.sqrt (n / 2) : ℝ) ≤ √n :=
+        Real.nat_sqrt_le_real_sqrt.trans
+          (Real.sqrt_le_sqrt (by exact_mod_cast Nat.div_le_self n 2))
+      push_cast; linarith)
 
 /-- The bisection hypothesis for the chosen family, in the form used by the asymptotic bounds. -/
 theorem half_le_cutRank_hardMatrix_add (n : ℕ) (U : Set (Fin n)) (hU : U.ncard = n / 2) :

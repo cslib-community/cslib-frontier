@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Communication.TopDown.Parity
 public import CslibFrontier.Computability.Communication.TopDown.Majority
 public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import CslibFrontier.Computability.Circuit.Depth
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
+import CslibFrontier.Foundations.Data.Nat.LogRpow
 
 /-!
 # Top-down lower bounds for circuits of constant depth
@@ -268,48 +268,34 @@ theorem two_rpow_lt_add_size_of_computes_majority {d : ℕ} (hd : 2 ≤ d) :
     (fun P h => hN n (le_of_max_le_left hn) h P) fun x y hx hy => ?_
   exact hP.swapPlayers.comap_compl x y ((hneg x).trans hx) ((hneg y).trans hy)
 
-/-- Polynomials are eventually below `2 ^ (ε n ^ r)` for `r, ε > 0`. -/
-private theorem exists_add_pow_le_two_rpow {r ε : ℝ} (hr : 0 < r) (hε : 0 < ε) (k : ℕ) :
-    ∃ N : ℕ, ∀ n : ℕ, N ≤ n → (n : ℝ) + n ^ k ≤ 2 ^ (ε * (n : ℝ) ^ r) := by
-  have hD : (0 : ℝ) < ((k + 2 : ℕ) : ℝ) := by positivity
-  -- `log n = o(n ^ r)`
-  obtain ⟨N, hN⟩ := Filter.eventually_atTop.1 <| tendsto_natCast_atTop_atTop.eventually <|
-    (isLittleO_log_rpow_atTop hr).def
-      (div_pos (mul_pos hε (Real.log_pos one_lt_two)) hD)
-  refine ⟨max N 2, fun n hn => ?_⟩
-  have hn2 : 2 ≤ n := le_of_max_le_right hn
-  have hnpos : (0 : ℝ) < n := by positivity
-  have hlog : ((k + 2 : ℕ) : ℝ) * Real.log n ≤ Real.log 2 * (ε * (n : ℝ) ^ r) := by
-    have h := (le_abs_self _).trans (hN n (le_of_max_le_left hn))
-    rw [Real.norm_eq_abs, abs_of_nonneg (Real.rpow_nonneg hnpos.le _), div_mul_eq_mul_div,
-      le_div_iff₀ hD] at h
-    linarith
-  -- `n + n ^ k ≤ 2 n ^ (k + 1) ≤ n ^ (k + 2)`
-  have hnat : n + n ^ k ≤ n ^ (k + 2) :=
-    calc n + n ^ k ≤ 2 * n ^ (k + 1) := by
-          have h1 : n ≤ n ^ (k + 1) := by
-            simpa using Nat.pow_le_pow_right (zero_lt_two.trans_le hn2) (Nat.le_add_left 1 k)
-          have h2 : n ^ k ≤ n ^ (k + 1) :=
-            Nat.pow_le_pow_right (zero_lt_two.trans_le hn2) (Nat.le_succ k)
-          omega
-      _ ≤ n * n ^ (k + 1) := Nat.mul_le_mul_right _ hn2
-      _ = n ^ (k + 2) := by ring
-  calc (n : ℝ) + n ^ k ≤ ((n ^ (k + 2) : ℕ) : ℝ) := mod_cast hnat
-    _ = Real.exp (((k + 2 : ℕ) : ℝ) * Real.log n) := by
-        rw [Real.exp_natCast_mul, Real.exp_log hnpos]
-        norm_cast
-    _ ≤ Real.exp (Real.log 2 * (ε * (n : ℝ) ^ r)) := Real.exp_le_exp.2 hlog
-    _ = 2 ^ (ε * (n : ℝ) ^ r) := (Real.rpow_def_of_pos two_pos _).symm
-
 /-- Bounds `n + g > 2 ^ (ε n ^ r)` with `r, ε > 0` on the circuits satisfying `Q` give more than
 `n ^ k` gates for large `n`. -/
 theorem pow_lt_size_of_two_rpow_lt {σ : Signature} {Q : ∀ n, Circuit σ n 1 → Prop} {r ε : ℝ}
     (hr : 0 < r) (hε : 0 < ε)
     (h : ∀ᶠ n : ℕ in Filter.atTop, ∀ C, Q n C → (2 : ℝ) ^ (ε * (n : ℝ) ^ r) < n + C.size)
     (k : ℕ) : ∀ᶠ n : ℕ in Filter.atTop, ∀ C, Q n C → n ^ k < C.size := by
-  obtain ⟨N, hN⟩ := exists_add_pow_le_two_rpow hr hε k
-  filter_upwards [h, Filter.eventually_ge_atTop N] with n hn hnN C hC
-  exact_mod_cast show (n : ℝ) ^ k < C.size by linarith [hn C hC, hN n hnN]
+  filter_upwards [h, Nat.eventually_mul_log_add_pow_le_rpow one_lt_two 0 1 1
+    (show 0 < (k + 2 : ℝ) / ε by positivity) hr] with n hn hlog C hC
+  have hpow : n + n ^ k ≤ 2 ^ ((k + 2) * (Nat.log 2 n + 1)) := by
+    set L := Nat.log 2 n + 1
+    have h1 : n ≤ 2 ^ L := (Nat.lt_pow_succ_log_self one_lt_two n).le
+    have h2 : 2 ≤ 2 ^ L := Nat.le_self_pow (Nat.succ_ne_zero _) 2
+    have ha : n ≤ (2 ^ L) ^ (k + 1) := h1.trans (Nat.le_self_pow (Nat.succ_ne_zero _) _)
+    have hb : n ^ k ≤ (2 ^ L) ^ (k + 1) :=
+      (Nat.pow_le_pow_left h1 k).trans (Nat.pow_le_pow_right (by omega) (Nat.le_succ k))
+    calc n + n ^ k ≤ 2 * (2 ^ L) ^ (k + 1) := by omega
+      _ ≤ 2 ^ L * (2 ^ L) ^ (k + 1) := Nat.mul_le_mul_right _ h2
+      _ = 2 ^ ((k + 2) * L) := by rw [← pow_succ', ← pow_mul]; congr 1; ring
+  have hexp : ((k + 2) * (Nat.log 2 n + 1) : ℝ) ≤ ε * (n : ℝ) ^ r := by
+    simp only [add_zero, pow_one, Nat.cast_one] at hlog
+    rwa [div_mul_eq_mul_div, div_le_iff₀ hε, mul_comm _ ε] at hlog
+  have hle : (n : ℝ) + n ^ k ≤ 2 ^ (ε * (n : ℝ) ^ r) := calc
+    (n : ℝ) + n ^ k ≤ ((2 ^ ((k + 2) * (Nat.log 2 n + 1)) : ℕ) : ℝ) := mod_cast hpow
+    _ = (2 : ℝ) ^ (((k + 2) * (Nat.log 2 n + 1) : ℕ) : ℝ) := by
+        rw [Nat.cast_pow, Nat.cast_ofNat, Real.rpow_natCast]
+    _ ≤ 2 ^ (ε * (n : ℝ) ^ r) :=
+        Real.rpow_le_rpow_of_exponent_le one_le_two (by push_cast; exact hexp)
+  exact_mod_cast show (n : ℝ) ^ k < C.size by linarith [hn C hC, hle]
 
 /-- At every depth `d`, bounds `n + g > 2 ^ (ε n ^ (1 / (d - 1)))` at depth `max d 2` give more than
 `n ^ k` gates for large `n`. -/

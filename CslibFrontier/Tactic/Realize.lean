@@ -81,15 +81,17 @@ value dominates it, for example `a - b` and `b` by `a`, or the summands by a sum
 Fixed glue and finite control work is absorbed (`Realizes.mono_mul`). Called methods retain
 their work; binds sum it and branches select only the reached alternative's work. Loops retain
 `iterationWork` or `whileWork`, including one control unit per reached iteration. A zero-work
-body that begins with a query keeps the existing query-paid rule (`iterate₀` or `while₀`).
+body that begins with a query, or matches a local `1 ≤ memoryCost` / `0 < memoryCost` hypothesis,
+keeps the query-paid rule (`iterate₀` or `while₀`).
 Intermediate domains and grades are stated in the client's own terms, with the replies of
 earlier queries written as `s.mem a`, `s.frontier`, updated memories, or the interpreter's result
 of a called method; a loop contributes its `iterationSafe` or `whileSafe` domain.
 
 After composition, `realize` introduces `w d s hwords hmem h`: the word width, the environment,
 memory, input fits, memory well-formedness and the goal's domain. Nonzero generated work also
-adds the client's valid history as `hv`. It splits conjunctions and `if`s of the domain, then leaves
-the generated work's comparison with the requested budget under the same entry assumptions.
+adds the client's valid history as `hv`; `realize with <name>` retains the client's valid history
+under `<name>` for zero-work goals as well. It splits conjunctions and `if`s of the domain, then
+leaves the generated work's comparison with the requested budget under the same entry assumptions.
 Zero work and definitionally matching budgets close automatically. Local method certificates
 are tried in context order; the remaining rule selection follows the client syntax, without
 searching for bounds. An unsupported form is reported with its subterm.
@@ -1153,17 +1155,43 @@ private def proveSplit (d r ty : Expr) : MetaM Expr := do
   for sg in ← g.cases zs[0]! do sg.mvarId.refl
   instantiateMVars mvar
 
+/-- Match a local `1 ≤ memoryCost prog s` or `0 < memoryCost prog s` hypothesis against `goal`. -/
+private def matchLocalMemoryCost (prog s goal : Expr) : MetaM (Option Expr) := do
+  for decl in ← getLCtx do
+    if decl.isImplementationDetail then continue
+    let body := (← instantiateMVars decl.type).getForallBody
+    unless (body.isAppOfArity ``LE.le 4 || body.isAppOfArity ``LT.lt 4) &&
+        (body.getArg! 3).isAppOfArity ``memoryCost 3 do continue
+    if let some pf ← tryBacktrack? (do
+        let (params, _, ty) ← forallMetaTelescope (← instantiateMVars decl.type)
+        let mc := ty.getArg! 3
+        unless (← whnfR (ty.getArg! 0)).isConstOf ``Nat &&
+            (← isDefEq (mc.getArg! 2) s) && (← withReducible (isDefEq (mc.getArg! 1) prog)) do
+          return none
+        let pf ← instantiateMVars (mkAppN decl.toExpr params)
+        if pf.hasMVar then return none
+        unless ← withNewMCtxDepth (isDefEq (← inferType pf) goal) do return none
+        return some (← mkExpectedTypeHint pf goal)) then
+      return some pf
+  return none
+
 /-- Keep query-paid loop control (`∀ x s, 1 ≤ memoryCost (body x) s`) when the body has zero local
-work and begins with a memory query. -/
+work and either begins with a memory query or matches a local `1 ≤ memoryCost` / `0 < memoryCost`
+hypothesis. -/
 private def queryPayment? (body ty work : Expr) : MetaM (Option Expr) := do
   unless ← isZeroWork ty work do return none
   withLocalDeclD `x ty fun x => withLocalDeclD `s (mkConst ``Memory.State) fun s => do
-    let b ← whnf (mkApp body x)
-    unless b.isAppOfArity ``PFunctor.FreeM.liftBind 4 do return none
-    tryBacktrack? do
-      let pf ← mkAppM ``one_le_memoryCost_liftBind #[b.getArg! 2, b.getArg! 3, s]
-      let goal ← mkAppM ``LE.le #[mkNatLit 1, ← mkAppM ``memoryCost #[mkApp body x, s]]
-      return some (← mkLambdaFVars #[x, s] (← mkExpectedTypeHint pf goal))
+    let prog := mkApp body x
+    let goal ← mkAppM ``LE.le #[mkNatLit 1, ← mkAppM ``memoryCost #[prog, s]]
+    let b ← whnf prog
+    if b.isAppOfArity ``PFunctor.FreeM.liftBind 4 then
+      if let some pf ← tryBacktrack? (do
+          let pf ← mkAppM ``one_le_memoryCost_liftBind #[b.getArg! 2, b.getArg! 3, s]
+          return some (← mkLambdaFVars #[x, s] (← mkExpectedTypeHint pf goal))) then
+        return some pf
+    if let some pf ← matchLocalMemoryCost prog.headBeta s goal then
+      return some (← mkLambdaFVars #[x, s] pf)
+    return none
 
 /-- Apply `funext` across `xs` in outer-to-inner order around a pointwise equality proof `eq`. -/
 private def mkFunextN (xs : Array Expr) (eq : Expr) : MetaM Expr :=
@@ -2263,19 +2291,19 @@ private partial def splitDomain (g : MVarId) : MetaM (List MVarId) := g.withCont
   return [g]
 
 /-- Present an entry obligation in the same source context as its domain and work budget. -/
-private def entryGoal (g : MVarId) (keepHistory : Bool) : MetaM MVarId := do
-  let (xs, g) ← g.introN 7 [`w, `d, `s, `hwords, `hmem, `hv, `h]
-  -- Preserve the existing zero-work context: clients may introduce their own `hv` from `h`.
-  let g ← if keepHistory then pure g else g.clear xs[5]!
+private def entryGoal (g : MVarId) (historyName? : Option Name) : MetaM MVarId := do
+  let (xs, g) ← g.introN 7 [`w, `d, `s, `hwords, `hmem, historyName?.getD `hv, `h]
+  let g ← if historyName?.isSome then pure g else g.clear xs[5]!
   g.withContext do
     let g ← g.replaceTargetDefEq (← Core.betaReduce (← g.getType))
     let hdecl := (← getLCtx).lastDecl.get!
     g.replaceLocalDeclDefEq hdecl.fvarId (← Core.betaReduce hdecl.type)
 
 /-- Prove a goal matching `comb.cert B p input output safe work`, leaving genuine fit, domain and
-budget conditions in the entry context, with valid history also available for nonzero generated
-work. -/
-def elabRealize (comb : Combinators) : TacticM Unit := withMainContext do
+budget conditions in the entry context, with valid history available for nonzero generated work or
+when `historyName?` is provided (`realize with <name>`). -/
+def elabRealize (comb : Combinators) (historyName? : Option Name := none) :
+    TacticM Unit := withMainContext do
   let goal ← getMainGoal
   let target ← instantiateMVars (← whnfR (← goal.getType))
   unless target.isAppOfArity comb.cert 10 do
@@ -2304,8 +2332,8 @@ def elabRealize (comb : Combinators) : TacticM Unit := withMainContext do
     evalTactic (← `(tactic| exact fun _ _ _ _ _ _ _ => Nat.zero_le _))
   else
     evalTactic (← `(tactic| try exact fun _ _ _ _ _ _ _ => le_rfl))
-  let workGoals ← (← getGoals).mapM fun g => liftMetaM (entryGoal g true)
-  let g ← entryGoal hsafe (!zero)
+  let workGoals ← (← getGoals).mapM fun g => liftMetaM (entryGoal g (some (historyName?.getD `hv)))
+  let g ← entryGoal hsafe (historyName?.orElse fun _ => if zero then none else some `hv)
   setGoals [g]
   evalTactic (← `(tactic|
     try simp only [true_and, and_true, and_self, Nat.add_zero, iterationSafe_true]))
@@ -2328,30 +2356,38 @@ end Cslib.Tactic.Realize
 
 namespace Cslib.WordRAM
 
-open Lean Elab Tactic Cslib.Tactic.Realize in
 /-- Prove `Realizes B p input output safe work`, leaving genuine fit, domain and budget
-conditions in the entry context, with valid history also available for nonzero generated work. -/
-scoped elab "realize" : tactic =>
-  elabRealize unboundedCombinators
+conditions in the entry context. Nonzero generated work exposes the client's valid history as `hv`;
+pass `with <name>` to retain the valid history in zero-work goals as well. -/
+scoped syntax "realize" (" with " ident)? : tactic
 
-/-- Supply method or scalar-glue certificates as local facts before running `realize`. -/
-scoped macro "realize" "[" certificates:term,* "]" : tactic => do
-  let mut script ← `(tactic| realize)
-  for certificate in certificates.getElems.reverse do
-    script ← `(tactic| (have hcert := $certificate; $script))
-  return script
+open Lean Elab Tactic Cslib.Tactic.Realize in
+elab_rules : tactic
+  | `(tactic| realize $[with $hv:ident]?) =>
+    elabRealize unboundedCombinators (hv.map (·.getId))
+
+/-- Supply method, scalar-glue or `1 ≤ memoryCost` facts before running `realize`. -/
+scoped syntax "realize" " [" term,* "]" (" with " ident)? : tactic
+
+macro_rules
+  | `(tactic| realize [$certificates,*] $[with $hv:ident]?) => do
+    let mut script ← `(tactic| realize $[with $hv:ident]?)
+    for certificate in certificates.getElems.reverse do
+      script ← `(tactic| (have hcert := $certificate; $script))
+    return script
 
 /-- `realize [c₁, …] rewriting [r₁, …]` first rewrites the client, under its environment binder,
 with `simp only [r₁, …]`, and then runs `realize [c₁, …]`; the certificate list may be omitted.
 It stages a client whose syntax must be restated before it can be certified: a recursion replaced
 by its loop, definitions unfolded with a repeated subterm folded, or a client equation proved
 beforehand. Only the client is rewritten, not the domain or the work. -/
-scoped syntax "realize" (" [" term,* "]")? " rewriting " "[" Lean.Parser.Tactic.simpLemma,* "]" :
-  tactic
+scoped syntax "realize" (" [" term,* "]")? " rewriting " "[" Lean.Parser.Tactic.simpLemma,* "]"
+    (" with " ident)? : tactic
 
 macro_rules
-  | `(tactic| realize $[[$certificates,*]]? rewriting [$rules,*]) => do
+  | `(tactic| realize $[[$certificates,*]]? rewriting [$rules,*] $[with $hv:ident]?) => do
     let certificates := certificates.map (·.getElems) |>.getD #[]
-    `(tactic| (conv => arg 2; ext d; simp only [$rules,*]); realize [$certificates,*])
+    `(tactic| (conv => arg 2; ext d; simp only [$rules,*]);
+      realize [$certificates,*] $[with $hv:ident]?)
 
 end Cslib.WordRAM

@@ -128,8 +128,8 @@ private theorem le_add_mul {W i j : ℕ} : W ≤ i + (j + 1) * W := by
 
 /-- The gates of `moveInCodes` have distinct targets. -/
 theorem nodup_moveInCodes {n p W k : ℕ} (hW : n + p ≤ W) :
-    ((moveInCodes n p W k).map fun g => g.2.1).Nodup := by
-  simp only [moveInCodes, List.map_flatMap, List.map_map, Function.comp_def]
+    ((moveInCodes n p W k).map target).Nodup := by
+  simp only [moveInCodes, List.map_flatMap, List.map_map, Function.comp_def, target_mk]
   refine List.nodup_flatMap.mpr ⟨fun j _ => (List.nodup_range).map fun i i' h => by
     simpa using h, ?_⟩
   refine (List.nodup_range).pairwise_of_forall_ne fun j _ j' _ hjj' => ?_
@@ -141,8 +141,8 @@ theorem nodup_moveInCodes {n p W k : ℕ} (hW : n + p ≤ W) :
 
 /-- The gates of `moveOutCodes` have distinct targets. -/
 theorem nodup_moveOutCodes {n p W k : ℕ} :
-    ((moveOutCodes n p W k).map fun g => g.2.1).Nodup := by
-  simp only [moveOutCodes, List.map_flatMap, List.map_map, Function.comp_def]
+    ((moveOutCodes n p W k).map target).Nodup := by
+  simp only [moveOutCodes, List.map_flatMap, List.map_map, Function.comp_def, target_mk]
   refine List.nodup_flatMap.mpr ⟨fun j _ => (List.nodup_range).map fun i i' h => by
     simpa using h, ?_⟩
   refine (List.nodup_range).pairwise_of_forall_ne fun j _ j' _ hjj' => ?_

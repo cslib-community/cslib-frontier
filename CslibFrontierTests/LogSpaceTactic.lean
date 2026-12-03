@@ -7,6 +7,7 @@ Authors: Christian Reitwiessner
 import CslibFrontier.Tactic.LogSpace
 import CslibFrontierTests.LogSpaceCertificates
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Words
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 
 /-! # Bounded logspace automation and its resource boundary -/
 
@@ -203,5 +204,24 @@ example {f : List Bool → List Bool} (_hf : ComputableInLogSpace f encBits encB
     ComputableInLogSpace (Scoped.scopedNamed f) encBits encBits := by
   fail_if_success (clear h; logspace)
   exact h
+
+set_option maxHeartbeats 20000 in
+-- Tight heartbeat bound: mismatched primitive encodings (`encProd` vs `encFinEnum`) and
+-- uncertified `decide` conditions fail quickly without unfolding `encFinEnum`.
+example (f : ℕ → Fin 16 × Fin 16)
+    (_hf : ComputableInLogSpace f encUnary (encProd (encFinEnum (Fin 16)) (encFinEnum (Fin 16))))
+    (p : ℕ → Prop) [DecidablePred p] : True := by
+  fail_if_success
+    have : ComputableInLogSpace f encUnary (encFinEnum (Fin 16 × Fin 16)) := by logspace
+  fail_if_success
+    have : ComputableInLogSpace (fun n => decide (p n)) encUnary encBool := by logspace
+  trivial
+
+-- The pre-Aesop fast path prefers an applicable local implication over global rules,
+-- keeping the local hypothesis referenced.
+example (P : Prop) (hp : P)
+    (h : P → ComputableInLogSpace (fun x : List Bool => x) encBits encBits) :
+    ComputableInLogSpace (fun x : List Bool => x) encBits encBits := by
+  logspace
 
 end CslibFrontierTests.LogSpaceTactic

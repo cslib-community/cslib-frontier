@@ -301,13 +301,8 @@ private theorem bmEdgeOuter_realizes :
   all_goals
     obtain ⟨hw, hu⟩ := h
     try (apply hw.of_le; bm_omega)
-  refine iterationSafe_of_stepInv _ _ w _ (fun rem (v : ℕ) _ => v + rem = d.1.2) ?_ (Nat.zero_add _)
-  intro rem v t hsum
-  dsimp only at hsum ⊢
-  refine ⟨⟨hw, hu, by omega⟩, ?_⟩
-  rw [clientResult_bmEdgeInner]
-  dsimp only
-  omega
+  exact iterationSafe_of_stateless_step _ _ (fun _ hv _ => ⟨hw, hu, hv⟩)
+    (fun _ _ _ => by exact clientResult_bmEdgeInner _ _) _ _ _ (Nat.zero_add _).le
 
 private theorem bmCovRStep_realizes :
     Realizes .exact bmCovRStep (WordEncoding.encode (α := (ℕ × ℕ) × ℕ))
@@ -342,13 +337,8 @@ private theorem bmCovLOuter_realizes :
   all_goals
     obtain ⟨hw, hu⟩ := h
     try (apply hw.of_le; bm_omega)
-  refine iterationSafe_of_stepInv _ _ w _ (fun rem (v : ℕ) _ => v + rem = d.1.2) ?_ (Nat.zero_add _)
-  intro rem v t hsum
-  dsimp only at hsum ⊢
-  refine ⟨⟨hw, hu, by omega⟩, ?_⟩
-  rw [clientResult_bmCovLInner]
-  dsimp only
-  omega
+  exact iterationSafe_of_stateless_step _ _ (fun _ hv _ => ⟨hw, hu, hv⟩)
+    (fun _ _ _ => by exact clientResult_bmCovLInner _ _) _ _ _ (Nat.zero_add _).le
 
 private theorem bmMain_realizes :
     Realizes .exact bmMain (WordEncoding.encode (α := ℕ × ℕ)) (WordEncoding.encode (α := ℕ))
@@ -362,32 +352,14 @@ private theorem bmMain_realizes :
     obtain ⟨hw, hwB⟩ := h
     try (apply hw.of_le; bm_omega)
     try bm_omega
-  · refine iterationSafe_of_stepInv _ _ w _ (fun rem (u : ℕ) _ => u + rem = d.1) ?_ (Nat.zero_add _)
-    intro rem u t hsum
-    dsimp only at hsum ⊢
-    refine ⟨⟨hw, by omega⟩, ?_⟩
-    change u + 1 + rem = d.1; omega
-  · refine iterationSafe_of_stepInv _ _ w _ (fun rem (v : ℕ) _ => v + rem = d.2) ?_ (Nat.zero_add _)
-    intro rem v t hsum
-    dsimp only at hsum ⊢
-    refine ⟨⟨hw, by omega⟩, ?_⟩
-    change v + 1 + rem = d.2; omega
-  · refine iterationSafe_of_stepInv _ _ w _ (fun rem (u : ℕ) _ => u + rem = d.1) ?_ (Nat.zero_add _)
-    intro rem u t hsum
-    dsimp only at hsum ⊢
-    refine ⟨⟨hw, by omega⟩, ?_⟩
-    rw [clientResult_bmEdgeOuter]; dsimp only; omega
+    try
+      exact iterationSafe_of_stateless_step _ _ (fun _ hi _ => ⟨hw, hi⟩)
+        (fun _ _ _ => rfl) _ _ _ (Nat.zero_add _).le
+  · exact iterationSafe_of_stateless_step _ _ (fun _ hi _ => ⟨hw, hi⟩)
+      (fun _ _ _ => by exact clientResult_bmEdgeOuter _ _) _ _ _ (Nat.zero_add _).le
   · refine ⟨by bm_omega, hw.of_le (by bm_omega), hwB⟩
-  · refine iterationSafe_of_stepInv _ _ w _ (fun rem (v : ℕ) _ => v + rem = d.2) ?_ (Nat.zero_add _)
-    intro rem v t hsum
-    dsimp only at hsum ⊢
-    refine ⟨⟨hw, by omega⟩, ?_⟩
-    change v + 1 + rem = d.2; omega
-  · refine iterationSafe_of_stepInv _ _ w _ (fun rem (u : ℕ) _ => u + rem = d.1) ?_ (Nat.zero_add _)
-    intro rem u t hsum
-    dsimp only at hsum ⊢
-    refine ⟨⟨hw, by omega⟩, ?_⟩
-    rw [clientResult_bmCovLOuter]; dsimp only; omega
+  · exact iterationSafe_of_stateless_step _ _ (fun _ hi _ => ⟨hw, hi⟩)
+      (fun _ _ _ => by exact clientResult_bmCovLOuter _ _) _ _ _ (Nat.zero_add _).le
 
 private theorem bmProg_realizes :
     Realizes .exact bmProg (WordEncoding.encode (α := Unit)) (WordEncoding.encode (α := ℕ))
@@ -481,6 +453,29 @@ private theorem memoryCost_bmMain_le (m r : ℕ) (s : Memory.State) :
 private abbrev BmReady (w m r : ℕ) (s : Memory.State) : Prop :=
   Memory.WellFormed w s ∧ bmWorkspace m r ≤ s.frontier
 
+private theorem validHistory_bmBind {α β : Type} {w m r : ℕ} {s : Memory.State}
+    {p : Memory.Prog α} {q : α → Memory.Prog β}
+    (hs : BmReady w m r s)
+    (hp : (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s p))
+    (hq : ∀ s', BmReady w m r s' →
+      (Memory.spec w).ValidHistory s'
+        ((Memory.spec w).clientHistory s' (q ((Memory.spec 0).clientResult s p)))) :
+    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (p >>= q)) :=
+  validHistory_bind_step hp (hq _ (MonotoneMemInv.pres hs hp))
+
+private theorem validHistory_bmIter {α β : Type} {w m r n : ℕ} {s : Memory.State}
+    {body : α × ℕ → Memory.Prog ℕ} {d : α} {q : Memory.Prog β}
+    (hs : BmReady w m r s)
+    (hstep : ∀ i < n, ∀ t, BmReady w m r t →
+      (Memory.spec w).ValidHistory t ((Memory.spec w).clientHistory t (body (d, i))) ∧
+        (Memory.spec 0).clientResult t (body (d, i)) = i + 1)
+    (hq : ∀ s', BmReady w m r s' →
+      (Memory.spec w).ValidHistory s' ((Memory.spec w).clientHistory s' q)) :
+    (Memory.spec w).ValidHistory s
+      ((Memory.spec w).clientHistory s (iterate body d n 0 >>= fun _ => q)) :=
+  validHistory_bmBind hs
+    (validHistory_iterate_nat (Inv := BmReady w m r) n 0 (fun i hi => hstep i (by omega)) hs) hq
+
 private theorem validHistory_bmMain {w m r : ℕ} {st : Memory.State}
     (hwf : Memory.WellFormed w st) (hfr : st.frontier = 3 + m * r)
     (hw : Fits w (bmWorkspace m r)) (hwB : Fits w (ekBound (bmNodes m r) 1)) :
@@ -491,103 +486,62 @@ private theorem validHistory_bmMain {w m r : ℕ} {st : Memory.State}
       ((Memory.spec w).clientHistory st (Memory.alloc (bmScratch m r))) :=
     validHistory_alloc (by rw [hfr]; exact hw.of_le (by bm_omega))
   refine validHistory_bind_step halloc ?_
-  set s1 := (Memory.spec 0).clientState st (Memory.alloc (bmScratch m r))
-  have hs1 : BmReady w m r s1 :=
+  have hs1 : BmReady w m r ((Memory.spec 0).clientState st (Memory.alloc (bmScratch m r))) :=
     ⟨wellFormed_clientState hwf halloc,
       by change bmWorkspace m r ≤ st.frontier + bmScratch m r; rw [hfr]; bm_omega⟩
-  have hfill := validHistory_fillConstProg (base := bmMatBase m r) (val := 0)
-    (count := bmNodes m r * bmNodes m r) hs1.1 (by have := hs1.2; bm_omega) (fits_zero w)
-  refine validHistory_bind_step hfill ?_
-  set s2 := (Memory.spec 0).clientState s1
-    (fillConstProg (bmMatBase m r) 0 (bmNodes m r * bmNodes m r))
-  have hs2 : BmReady w m r s2 := MonotoneMemInv.pres hs1 hfill
-  have hsrc : (Memory.spec w).ValidHistory s2
-      ((Memory.spec w).clientHistory s2 (iterate bmSrcStep (m, r) m 0)) := by
-    refine validHistory_iterate_nat (Inv := BmReady w m r) m 0 (fun u hu t ht => ⟨?_, ?_⟩) hs2
-    · unfold bmSrcStep
-      exact validHistory_write_bind (by have := ht.2; bm_omega)
-        (hw.of_le (by bm_omega)) (validHistory_pure _ _ _)
-    · rfl
-  refine validHistory_bind_step hsrc ?_
-  set s3 := (Memory.spec 0).clientState s2 (iterate bmSrcStep (m, r) m 0)
-  have hs3 : BmReady w m r s3 := MonotoneMemInv.pres hs2 hsrc
-  have hsnk : (Memory.spec w).ValidHistory s3
-      ((Memory.spec w).clientHistory s3 (iterate bmSnkStep (m, r) r 0)) := by
-    refine validHistory_iterate_nat (Inv := BmReady w m r) r 0 (fun v hv t ht => ⟨?_, ?_⟩) hs3
-    · unfold bmSnkStep
-      have h1 : (2 + m + v) * bmNodes m r + 1 < bmNodes m r * bmNodes m r :=
-        List.mul_add_lt_sq (by dsimp only [bmNodes]; omega) (by dsimp only [bmNodes]; omega)
-      exact validHistory_write_bind (by have := ht.2; bm_omega)
-        (hw.of_le (by bm_omega)) (validHistory_pure _ _ _)
-    · rfl
-  refine validHistory_bind_step hsnk ?_
-  set s4 := (Memory.spec 0).clientState s3 (iterate bmSnkStep (m, r) r 0)
-  have hs4 : BmReady w m r s4 := MonotoneMemInv.pres hs3 hsnk
-  have hedge : (Memory.spec w).ValidHistory s4
-      ((Memory.spec w).clientHistory s4 (iterate bmEdgeOuter (m, r) m 0)) := by
-    refine validHistory_iterate_nat (Inv := BmReady w m r) m 0 (fun u hu t ht => ⟨?_, ?_⟩) hs4
-    · unfold bmEdgeOuter
-      refine validHistory_read_bind (by have := ht.2; bm_omega) ?_
-      refine validHistory_bind_step
-        (validHistory_iterate_nat (Inv := BmReady w m r) r 0 (fun v hv t' ht' => ⟨?_, ?_⟩) ht)
-        (validHistory_pure _ _ _)
-      · unfold bmEdgeInner
-        have h1 : u * r + v < m * r :=
-          Nat.mul_comm r u ▸ Nat.mul_add_lt_mul_of_lt_of_lt (by omega) (by omega)
-        have h2 : (2 + u) * bmNodes m r + (2 + m + v) < bmNodes m r * bmNodes m r :=
-          List.mul_add_lt_sq (by dsimp only [bmNodes]; omega) (by dsimp only [bmNodes]; omega)
-        refine validHistory_read_bind (by have := ht'.2; bm_omega) ?_
-        exact validHistory_write_bind (by have := ht'.2; bm_omega)
-          (hw.of_le (by split_ifs <;> bm_omega)) (validHistory_pure _ _ _)
-      · exact clientResult_bmEdgeInner _ t'
-    · exact clientResult_bmEdgeOuter _ t
-  refine validHistory_bind_step hedge ?_
-  set s5 := (Memory.spec 0).clientState s4 (iterate bmEdgeOuter (m, r) m 0)
-  have hs5 : BmReady w m r s5 := MonotoneMemInv.pres hs4 hedge
-  have hek := validHistory_ekProg (c := ⟨bmNodes m r, bmMatBase m r, bmScrBase m r, 1⟩)
-    (src := 0) (snk := 1) ⟨by bm_omega, hw.of_le (by bm_omega), hwB⟩
-    (by bm_omega) (by bm_omega) hs5.1 (by have := hs5.2; bm_omega)
-  refine validHistory_bind_step hek ?_
-  set s6 := (Memory.spec 0).clientState s5
-    (ekProg (⟨bmNodes m r, bmMatBase m r, bmScrBase m r, 1⟩, (0, 1)))
-  have hs6 : BmReady w m r s6 := MonotoneMemInv.pres hs5 hek
-  have hcr : (Memory.spec w).ValidHistory s6
-      ((Memory.spec w).clientHistory s6 (iterate bmCovRStep (m, r) r 0)) := by
-    refine validHistory_iterate_nat (Inv := BmReady w m r) r 0 (fun v hv t ht => ⟨?_, ?_⟩) hs6
-    · unfold bmCovRStep
-      refine validHistory_read_bind (by have := ht.2; bm_omega) ?_
-      exact validHistory_write_bind (by have := ht.2; bm_omega)
-        (hw.of_le (by split_ifs <;> bm_omega)) (validHistory_pure _ _ _)
-    · rfl
-  refine validHistory_bind_step hcr ?_
-  set s7 := (Memory.spec 0).clientState s6 (iterate bmCovRStep (m, r) r 0)
-  have hs7 : BmReady w m r s7 := MonotoneMemInv.pres hs6 hcr
-  have hcl : (Memory.spec w).ValidHistory s7
-      ((Memory.spec w).clientHistory s7 (iterate bmCovLOuter (m, r) m 0)) := by
-    refine validHistory_iterate_nat (Inv := BmReady w m r) m 0 (fun u hu t ht => ⟨?_, ?_⟩) hs7
-    · unfold bmCovLOuter
-      refine validHistory_read_bind (by have := ht.2; bm_omega) ?_
-      have hw0 : (Memory.spec w).ValidHistory t
-          ((Memory.spec w).clientHistory t (Memory.write (bmCovLBase m r + u)
-            (if t.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + u)) = bmNodes m r
-             then 1 else 0))) :=
-        validHistory_write (by have := ht.2; bm_omega) (hw.of_le (by split_ifs <;> bm_omega))
-      refine validHistory_bind_step hw0 ?_
-      have ht1 := MonotoneMemInv.pres ht hw0
-      refine validHistory_bind_step
-        (validHistory_iterate_nat (Inv := BmReady w m r) r 0 (fun v hv t' ht' => ⟨?_, ?_⟩) ht1)
-        (validHistory_pure _ _ _)
-      · unfold bmCovLInner
-        have h1 : u * r + v < m * r :=
-          Nat.mul_comm r u ▸ Nat.mul_add_lt_mul_of_lt_of_lt (by omega) (by omega)
-        refine validHistory_read_bind (by have := ht'.2; bm_omega) ?_
-        refine validHistory_read_bind (by have := ht'.2; bm_omega) ?_
-        refine validHistory_ite (fun _ => ?_) (fun _ => validHistory_pure _ _ _)
-        exact validHistory_write_bind (by have := ht'.2; bm_omega)
-          (hw.of_le (by bm_omega)) (validHistory_pure _ _ _)
-      · exact clientResult_bmCovLInner _ t'
-    · exact clientResult_bmCovLOuter _ t
-  exact validHistory_bind_step hcl (validHistory_pure _ _ _)
+  refine validHistory_bmBind hs1 (validHistory_fillConstProg (base := bmMatBase m r) (val := 0)
+    (count := bmNodes m r * bmNodes m r) hs1.1 (by have := hs1.2; bm_omega) (fits_zero w))
+    fun s2 hs2 => ?_
+  refine validHistory_bmIter hs2 (fun u hu t ht => ⟨?_, rfl⟩) fun s3 hs3 => ?_
+  · unfold bmSrcStep
+    exact validHistory_write_bind (by have := ht.2; bm_omega)
+      (hw.of_le (by bm_omega)) (validHistory_pure _ _ _)
+  refine validHistory_bmIter hs3 (fun v hv t ht => ⟨?_, rfl⟩) fun s4 hs4 => ?_
+  · unfold bmSnkStep
+    have h1 : (2 + m + v) * bmNodes m r + 1 < bmNodes m r * bmNodes m r :=
+      List.mul_add_lt_sq (by dsimp only [bmNodes]; omega) (by dsimp only [bmNodes]; omega)
+    exact validHistory_write_bind (by have := ht.2; bm_omega)
+      (hw.of_le (by bm_omega)) (validHistory_pure _ _ _)
+  refine validHistory_bmIter hs4 (fun u hu t ht => ⟨?_, clientResult_bmEdgeOuter _ t⟩)
+    fun s5 hs5 => ?_
+  · unfold bmEdgeOuter
+    refine validHistory_read_bind (by have := ht.2; bm_omega) ?_
+    refine validHistory_bmIter ht (fun v hv t' ht' => ⟨?_, clientResult_bmEdgeInner _ t'⟩)
+      (fun _ _ => validHistory_pure _ _ _)
+    unfold bmEdgeInner
+    dsimp only at hv
+    have h1 : u * r + v < m * r :=
+      Nat.mul_comm r u ▸ Nat.mul_add_lt_mul_of_lt_of_lt hu hv
+    have h2 : (2 + u) * bmNodes m r + (2 + m + v) < bmNodes m r * bmNodes m r :=
+      List.mul_add_lt_sq (by dsimp only [bmNodes]; omega) (by dsimp only [bmNodes]; omega)
+    refine validHistory_read_bind (by have := ht'.2; bm_omega) ?_
+    exact validHistory_write_bind (by have := ht'.2; bm_omega)
+      (hw.of_le (by split_ifs <;> bm_omega)) (validHistory_pure _ _ _)
+  refine validHistory_bmBind hs5 (validHistory_ekProg
+    (c := ⟨bmNodes m r, bmMatBase m r, bmScrBase m r, 1⟩) (src := 0) (snk := 1)
+    ⟨by bm_omega, hw.of_le (by bm_omega), hwB⟩ (by bm_omega) (by bm_omega) hs5.1
+    (by have := hs5.2; bm_omega)) fun s6 hs6 => ?_
+  refine validHistory_bmIter hs6 (fun v hv t ht => ⟨?_, rfl⟩) fun s7 hs7 => ?_
+  · unfold bmCovRStep
+    refine validHistory_read_bind (by have := ht.2; bm_omega) ?_
+    exact validHistory_write_bind (by have := ht.2; bm_omega)
+      (hw.of_le (by split_ifs <;> bm_omega)) (validHistory_pure _ _ _)
+  refine validHistory_bmIter hs7 (fun u hu t ht => ⟨?_, clientResult_bmCovLOuter _ t⟩)
+    (fun _ _ => validHistory_pure _ _ _)
+  unfold bmCovLOuter
+  refine validHistory_read_bind (by have := ht.2; bm_omega) ?_
+  refine validHistory_bmBind ht (validHistory_write (by have := ht.2; bm_omega)
+    (hw.of_le (by split_ifs <;> bm_omega))) fun t1 ht1 => ?_
+  refine validHistory_bmIter ht1 (fun v hv t' ht' => ⟨?_, clientResult_bmCovLInner _ t'⟩)
+    (fun _ _ => validHistory_pure _ _ _)
+  unfold bmCovLInner
+  have h1 : u * r + v < m * r :=
+    Nat.mul_comm r u ▸ Nat.mul_add_lt_mul_of_lt_of_lt (by omega) (by omega)
+  refine validHistory_read_bind (by have := ht'.2; bm_omega) ?_
+  refine validHistory_read_bind (by have := ht'.2; bm_omega) ?_
+  refine validHistory_ite (fun _ => ?_) (fun _ => validHistory_pure _ _ _)
+  exact validHistory_write_bind (by have := ht'.2; bm_omega)
+    (hw.of_le (by bm_omega)) (validHistory_pure _ _ _)
 
 private theorem bipartiteFinEquiv_val {m r : ℕ} :
     (bipartiteFinEquiv m r .source).val = 0 ∧
@@ -995,6 +949,41 @@ private theorem bmInit_setup {m r w : ℕ} (G : Fin m × Fin r → Bool)
     by simp [Memory.State.init, encodeBipartiteInput], hlen,
     Memory.wellFormed_init (inputFits_encodeBipartiteInput G hw) hlen⟩
 
+private theorem exists_bm_run {body : ℕ → ℕ → Memory.Prog ℕ}
+    (hreal : Realizes .exact
+      (fun _ : Unit => Memory.read 1 >>= fun m => Memory.read 2 >>= fun r => body m r)
+      (WordEncoding.encode (α := Unit)) (WordEncoding.encode (α := ℕ))
+      (fun w _ st => Fits w (bmWorkspace (st.mem 1) (st.mem 2)) ∧
+        Fits w (ekBound (2 + (st.mem 1 + st.mem 2)) 1)) (fun _ _ => 0)) :
+    ∃ R C₀ pc : ℕ, ∃ prog : Program .exact R,
+      ∀ {m r w : ℕ} (G : Fin m × Fin r → Bool),
+        Fits w (ekBound (2 + (m + r)) 1) →
+        let st := Memory.State.init (encodeBipartiteInput G)
+        (Memory.WellFormed w st → st.frontier = 3 + m * r → Fits w (bmWorkspace m r) →
+          (Memory.spec w).ValidHistory st ((Memory.spec w).clientHistory st (body m r))) →
+        ∃ y steps,
+          Runs w prog (State.init (encodeBipartiteInput G)) ⟨pc, y⟩ steps ∧
+          step w prog ⟨pc, y⟩ = .halt ((Memory.spec 0).clientResult st (body m r)) ∧
+          y.mem = ((Memory.spec 0).clientState st (body m r)).mem ∧
+          steps + 1 ≤ C₀ * (memoryCost (body m r) st + 3) + 1 ∧
+          st.frontier = 3 + m * r := by
+  obtain ⟨R, C₀, pc, prog, _, _, hprog⟩ :=
+    hreal.exists_standard_init_program_state_from_words 0
+  refine ⟨R, C₀, pc, prog, fun {m r w} G hwB hvh => ?_⟩
+  have hw : Fits w (bmWorkspace m r) := hwB.of_le (by dsimp only [bmWorkspace, ekBound]; nlinarith)
+  obtain ⟨hfr, h1, h2, hlen, hwf⟩ := bmInit_setup G hw
+  obtain ⟨y, steps, hruns, hhalt, hmem, _, hbound⟩ :=
+    hprog w () (encodeBipartiteInput G) (fun j => Fin.elim0 j) (Nat.zero_le _) hlen
+      (inputFits_encodeBipartiteInput G hw) ⟨by rw [h1, h2]; exact hw, by rw [h1, h2]; exact hwB⟩
+      (validHistory_read_bind (by rw [hfr]; omega)
+        (validHistory_read_bind (by rw [hfr]; omega) (by rw [h1, h2]; exact hvh hwf hfr hw)))
+  rw [clientState_width w, clientState_bind_read, clientState_bind_read, h1, h2] at hmem
+  rw [clientResult_width w, clientResult_bind_read, clientResult_bind_read, h1, h2] at hhalt
+  rw [memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
+    memoryCost_bind', memoryCost_read, clientResult_read, clientState_read, h1, h2] at hbound
+  exact ⟨y, steps, hruns, hhalt, congrArg Memory.State.mem hmem,
+    hbound.trans (Nat.add_le_add_right (Nat.mul_le_mul_left _ (by omega)) 1), hfr⟩
+
 /-- **Maximum bipartite matching and König vertex cover on the Word-RAM** ([Koenig1931];
 [CLRS2009], Section 26.3): one uniform flat program over `Basis.exact` that, on
 `encodeBipartiteInput G` for any `G : Fin m × Fin r → Bool`, halts within `C * (m + r + 1) ^ 5`
@@ -1015,50 +1004,22 @@ theorem exists_bipartiteMatching_program :
             y.mem (bmMatchAddr m r u.val v.val) = if (u, v) ∈ M then 1 else 0) ∧
           (∀ u : Fin m, y.mem (bmCovLAddr m r u.val) = if u ∈ cov.left then 1 else 0) ∧
           (∀ v : Fin r, y.mem (bmCovRAddr m r v.val) = if v ∈ cov.right then 1 else 0) := by
-  obtain ⟨R, C₀, pc, prog, _, _, hprog⟩ :=
-    bmProg_realizes.exists_standard_init_program_state_from_words 0
-  refine ⟨R, 5204 * C₀ + 2, pc, by omega, prog, ?_⟩
-  intro m r w G hwB
-  have hw : Fits w (bmWorkspace m r) := hwB.of_le (by dsimp only [bmWorkspace, ekBound]; nlinarith)
+  obtain ⟨R, C₀, pc, prog, hrun⟩ := exists_bm_run (body := fun m r => bmMain (m, r)) bmProg_realizes
+  refine ⟨R, 5204 * C₀ + 2, pc, by omega, prog, fun {m r w} G hwB => ?_⟩
   set st := Memory.State.init (encodeBipartiteInput G)
-  obtain ⟨hfr, h1, h2, hlen, hwf⟩ := bmInit_setup G hw
-  have hvh : (Memory.spec w).ValidHistory st ((Memory.spec w).clientHistory st (bmProg ())) := by
-    unfold bmProg
-    refine validHistory_read_bind (by rw [hfr]; omega) ?_
-    refine validHistory_read_bind (by rw [hfr]; omega) ?_
-    rw [h1, h2]
-    exact validHistory_bmMain hwf hfr hw hwB
-  obtain ⟨y, steps, hruns, hhalt, hmem, _, hbound⟩ :=
-    hprog w () (encodeBipartiteInput G) (fun j => Fin.elim0 j) (Nat.zero_le _) hlen
-      (inputFits_encodeBipartiteInput G hw) ⟨by rw [h1, h2]; exact hw, by rw [h1, h2]; exact hwB⟩
-      hvh
-  rw [clientState_width w (bmProg ())] at hmem
-  rw [clientResult_width w (bmProg ())] at hhalt
-  have hst_eq : (Memory.spec 0).clientState st (bmProg ()) =
-      (Memory.spec 0).clientState st (bmMain (m, r)) := by
-    unfold bmProg; rw [clientState_bind_read, clientState_bind_read, h1, h2]
-  have hres_eq : (Memory.spec 0).clientResult st (bmProg ()) =
-      (Memory.spec 0).clientResult st (bmMain (m, r)) := by
-    unfold bmProg; rw [clientResult_bind_read, clientResult_bind_read, h1, h2]
+  obtain ⟨y, steps, hruns, hhalt, hymem, hbound, hfr⟩ :=
+    hrun G hwB fun hwf hfr hw => validHistory_bmMain hwf hfr hw hwB
   obtain ⟨M, cov, hM, hC, hMC, hres, hm_mem, hcl_mem, hcr_mem⟩ :=
     bmMain_spec G (bmInit_mem_edge G) hfr
-  have hymem : y.mem = ((Memory.spec 0).clientState st (bmMain (m, r))).mem := by
-    rw [← hst_eq]; exact congrArg Memory.State.mem hmem
-  have hmc : memoryCost (bmProg ()) st ≤ 5202 * (m + r + 1) ^ 5 := by
-    unfold bmProg
-    rw [memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
-      memoryCost_bind', memoryCost_read, clientResult_read, clientState_read, h1, h2]
-    have h1p : 1 ≤ (m + r + 1) ^ 5 := Nat.one_le_pow _ _ (by omega)
-    have := memoryCost_bmMain_le m r st
-    omega
+  have hmc := memoryCost_bmMain_le m r st
   have hp : 1 ≤ (m + r + 1) ^ 5 := Nat.one_le_pow _ _ (by omega)
-  refine ⟨y, steps, _, M, cov, hruns, hhalt, ?_, hM, hC, hMC, hres_eq.trans hres,
+  refine ⟨y, steps, _, M, cov, hruns, hhalt, ?_, hM, hC, hMC, hres,
     fun u v => by rw [hymem]; exact hm_mem u v,
     fun u => by rw [hymem]; exact hcl_mem u,
     fun v => by rw [hymem]; exact hcr_mem v⟩
   calc steps + 1
-      ≤ C₀ * (memoryCost (bmProg ()) st + 0 + 1) + 1 := hbound
-    _ ≤ C₀ * (5202 * (m + r + 1) ^ 5 + 1) + 1 :=
+      ≤ C₀ * (memoryCost (bmMain (m, r)) st + 3) + 1 := hbound
+    _ ≤ C₀ * (5200 * (m + r + 1) ^ 5 + 3) + 1 :=
         Nat.add_le_add_right (Nat.mul_le_mul_left _ (by omega)) 1
     _ ≤ (5204 * C₀ + 2) * (m + r + 1) ^ 5 := by nlinarith
 
@@ -1076,50 +1037,37 @@ theorem exists_perfectMatching_program :
           steps + 1 ≤ C * (n + 1) ^ 5 ∧
           (res = 1 ↔ Cslib.Circuits.BipartiteMatching.HasPerfectMatching G) ∧
           res ≤ 1 := by
-  obtain ⟨R, C₀, pc, prog, _, _, hprog⟩ :=
-    pmProg_realizes.exists_standard_init_program_state_from_words 0
-  refine ⟨R, 168000 * C₀ + 2, pc, by omega, prog, ?_⟩
-  intro n w G hwB
-  have hw : Fits w (bmWorkspace n n) := hwB.of_le (by dsimp only [bmWorkspace, ekBound]; nlinarith)
+  obtain ⟨R, C₀, pc, prog, hrun⟩ := exists_bm_run
+    (body := fun m r => bmMain (m, r) >>= fun res => if m = r ∧ res = m then pure 1 else pure 0)
+    pmProg_realizes
+  refine ⟨R, 168000 * C₀ + 2, pc, by omega, prog, fun {n w} G hwB => ?_⟩
   set st := Memory.State.init (encodeBipartiteInput G)
-  obtain ⟨hfr, h1, h2, hlen, hwf⟩ := bmInit_setup G hw
-  have hvh : (Memory.spec w).ValidHistory st ((Memory.spec w).clientHistory st (pmProg ())) := by
-    unfold pmProg
-    refine validHistory_read_bind (by rw [hfr]; omega) ?_
-    refine validHistory_read_bind (by rw [hfr]; omega) ?_
-    rw [h1, h2]
-    exact validHistory_bind_step (validHistory_bmMain hwf hfr hw hwB)
+  obtain ⟨y, steps, hruns, hhalt, _, hbound, hfr⟩ := hrun G hwB fun hwf hfr hw =>
+    validHistory_bind_step (validHistory_bmMain hwf hfr hw hwB)
       (validHistory_ite (fun _ => validHistory_pure _ _ _) (fun _ => validHistory_pure _ _ _))
-  obtain ⟨y, steps, hruns, hhalt, _, _, hbound⟩ :=
-    hprog w () (encodeBipartiteInput G) (fun j => Fin.elim0 j) (Nat.zero_le _) hlen
-      (inputFits_encodeBipartiteInput G hw) ⟨by rw [h1, h2]; exact hw, by rw [h1, h2]; exact hwB⟩
-      hvh
-  rw [clientResult_width w (pmProg ())] at hhalt
   obtain ⟨M, _, hM, _, _, hres, _, _, _⟩ := bmMain_spec G (bmInit_mem_edge G) hfr
-  have hres_pm : (Memory.spec 0).clientResult st (pmProg ()) =
+  have hres_pm : (Memory.spec 0).clientResult st
+      (bmMain (n, n) >>= fun res => if n = n ∧ res = n then pure 1 else pure 0) =
       if M.card = n then 1 else 0 := by
-    unfold pmProg
-    rw [clientResult_bind_read, clientResult_bind_read, h1, h2, clientResult_bind, hres]
+    rw [clientResult_bind, hres]
     by_cases hc : M.card = n
     · rw [ite_eq_left ⟨rfl, hc⟩, ite_eq_left hc, clientResult_pure]
     · rw [ite_eq_right (fun h => hc h.2), ite_eq_right hc, clientResult_pure]
-  have hmc : memoryCost (pmProg ()) st ≤ 167000 * (n + 1) ^ 5 := by
-    unfold pmProg
-    rw [memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
-      memoryCost_bind', memoryCost_read, clientResult_read, clientState_read, h1, h2]
+  have hmc : memoryCost (bmMain (n, n) >>= fun res =>
+      if n = n ∧ res = n then pure 1 else pure 0) st ≤ 166400 * (n + 1) ^ 5 := by
     have hmain : memoryCost (bmMain (n, n) >>= fun res =>
         if n = n ∧ res = n then pure 1 else pure 0) st ≤ 5200 * (n + n + 1) ^ 5 + 0 :=
       memoryCost_bind_le (memoryCost_bmMain_le n n st) fun _ _ => by
         rw [memoryCost_ite]; split_ifs <;> exact le_refl 0
     have h2 : (n + n + 1) ^ 5 ≤ (2 * (n + 1)) ^ 5 := Nat.pow_le_pow_left (by omega) 5
     have h25 : (2 * (n + 1)) ^ 5 = 32 * (n + 1) ^ 5 := by ring
-    have h1p : 1 ≤ (n + 1) ^ 5 := Nat.one_le_pow _ _ (by omega)
     nlinarith
   have hp : 1 ≤ (n + 1) ^ 5 := Nat.one_le_pow _ _ (by omega)
-  refine ⟨y, steps, (Memory.spec 0).clientResult st (pmProg ()), hruns, hhalt, ?_, ?_, ?_⟩
+  refine ⟨y, steps, _, hruns, hhalt, ?_, ?_, ?_⟩
   · calc steps + 1
-        ≤ C₀ * (memoryCost (pmProg ()) st + 0 + 1) + 1 := hbound
-      _ ≤ C₀ * (167000 * (n + 1) ^ 5 + 1) + 1 :=
+        ≤ C₀ * (memoryCost (bmMain (n, n) >>= fun res =>
+            if n = n ∧ res = n then pure 1 else pure 0) st + 3) + 1 := hbound
+      _ ≤ C₀ * (166400 * (n + 1) ^ 5 + 3) + 1 :=
           Nat.add_le_add_right (Nat.mul_le_mul_left _ (by omega)) 1
       _ ≤ (168000 * C₀ + 2) * (n + 1) ^ 5 := by nlinarith
   · rw [hres_pm, hasPerfectMatching_iff_exists_matching_card, Fintype.card_fin]

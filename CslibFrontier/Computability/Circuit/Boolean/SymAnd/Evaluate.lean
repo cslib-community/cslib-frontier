@@ -18,7 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.B
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamFold
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Subtraction
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.StreamFold
@@ -360,32 +360,8 @@ private theorem list_range_filter_unique {N k : ℕ} (hk : k < N) (p : ℕ → B
 private theorem encBool_length_le_two (b : Bool) : (encBool b).length ≤ 2 := by
   cases b <;> enc_len
 
-private theorem encNat_length_le (n : ℕ) : (encNat n).length ≤ n := by
-  rw [encNat_apply, Nat.size_eq_bits_len]
-  exact Nat.size_le_self n
-
 private theorem encNat_length_le_succ (n : ℕ) : (encNat n).length ≤ n + 1 :=
-  (encNat_length_le n).trans (Nat.le_succ n)
-
-private theorem pow_shift_le {x k d D : ℕ} (hk : 1 ≤ k) (hd : d ≤ D) :
-    (x + k) ^ d ≤ k ^ d * (x + 1) ^ D := by
-  calc (x + k) ^ d ≤ (k * (x + 1)) ^ d := Nat.pow_le_pow_left (by nlinarith) d
-    _ = k ^ d * (x + 1) ^ d := Nat.mul_pow _ _ _
-    _ ≤ k ^ d * (x + 1) ^ D :=
-        Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos _) hd)
-
-private theorem pow_two_mul_shift_le {x k d D : ℕ} (hk : 2 ≤ k) (hd : d ≤ D) :
-    (2 * x + k) ^ d ≤ k ^ d * (x + 1) ^ D := by
-  calc (2 * x + k) ^ d ≤ (k * (x + 1)) ^ d := Nat.pow_le_pow_left (by nlinarith) d
-    _ = k ^ d * (x + 1) ^ d := Nat.mul_pow _ _ _
-    _ ≤ k ^ d * (x + 1) ^ D :=
-        Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos _) hd)
-
-private theorem computableInO_pair_const_id {α σ : Type} {encA : α ↪ List Bool}
-    {encS : σ ↪ List Bool} (s : σ) :
-    ComputableInO (fun L : List α => (s, L)) (encList encA) (encProd encS (encList encA))
-      (fun L => (encList encA L).length) (fun L => (encList encA L).length) :=
-  ((ComputableInO.constZero s).prod (ComputableInO.id')).weaken (by bigO) (by bigO)
+  (length_encNat_le_self n).trans (Nat.le_succ n)
 
 private theorem testBit_evalBits (b : ℕ) (bs : List Bool) (i : ℕ) :
     (evalBits b bs).testBit i = (decide (i < b) && bs.getD i false) := by
@@ -497,38 +473,6 @@ private theorem perm_radixStep {α : Type*} (k i : ℕ) (L : List (List Bool × 
     exact (ih _ _).trans
       (List.perm_append_comm.trans (List.filter_append_perm (fun p => p.1.getD i false) L))
 
-private theorem streamState_const {α σ : Type*} (s : σ) (xs : List α) (j : ℕ) :
-    streamState s (fun p : σ × α => p.1) xs j = s := by
-  have htake : ∀ (l : List α) (st : σ), l.foldl (fun p _ => p) st = st := by
-    intro l st; induction l with | nil => rfl | cons _ _ ih => exact ih
-  exact htake (xs.take j) s
-
-private theorem computableInO_streamFold {α σ β γ : Type}
-    {encA : α ↪ List Bool} {encS : σ ↪ List Bool} {encB : β ↪ List Bool}
-    {encIn : γ ↪ List Bool}
-    (init : γ → σ) (elems : γ → List α)
-    (hL : ∀ x, encIn x = encProd encS (encList encA) (init x, elems x))
-    {next : σ × α → σ} {emit : σ × α → List β} {g : γ → List β}
-    (hnext : ComputableInPolyTime next (encProd encS encA) encS)
-    (hemit : ComputableInPolyTime emit (encProd encS encA) (encList encB))
-    (hg : ∀ x, encList encB (g x) =
-      streamEmit next (fun p => encList encB (emit p)) (init x) (elems x))
-    {lMax B : γ → ℕ}
-    (hS : ∀ x j, j ≤ (elems x).length →
-      (encS (streamState (init x) next (elems x) j)).length ≤ lMax x)
-    (hA : ∀ x j (hj : j < (elems x).length), (encA (elems x)[j]).length ≤ lMax x)
-    (hl : ∃ c', ∀ x, (encList encB (g x)).length ≤ c' * (B x + 1)) :
-    ∃ d, ComputableInO g encIn (encList encB)
-      (fun x => (encIn x).length + ((elems x).length + 1) * (lMax x + 1) ^ d)
-      (fun x => (lMax x + 1) ^ d + B x) := by
-  obtain ⟨c, d, hf⟩ := ComputableInTimeAndSpace.streamFold_pair_list init elems hL hnext hemit hg
-    hS hA
-  obtain ⟨c', hc'⟩ := hl
-  exact ⟨d, ComputableInO.of_bounds hf (max c c')
-    (fun x => (Nat.mul_le_mul_right _ (le_max_left c c')).trans (Nat.mul_le_mul_left _ (by omega)))
-    (fun x => (Nat.mul_le_mul_right _ (le_max_left c c')).trans (Nat.mul_le_mul_left _ (by omega)))
-    (fun x => (hc' x).trans (Nat.mul_le_mul (le_max_right c c') (by omega)))⟩
-
 private theorem computableInO_radixPass {α : Type} (encα : α ↪ List Bool) :
     ∃ d, ComputableInO (fun q : ℕ × List (List Bool × α) => radixPass q.1 q.2)
       (encProd encNat (encList (encProd encBits encα))) (encList (encProd encBits encα))
@@ -546,122 +490,40 @@ private theorem computableInO_radixPass {α : Type} (encα : α ↪ List Bool) :
         listMax (fun p => (encElem p).length) q.2 + 1) ^ d)
       (fun q => (encList encElem q.2).length + ((encNat q.1).length +
         listMax (fun p => (encElem p).length) q.2 + 1) ^ d) := by
-    let next : ℕ × (List Bool × α) → ℕ := fun p => p.1
-    let emit : ℕ × (List Bool × α) → List (List Bool × α) := fun p =>
-      if p.2.1.getD p.1 false == bTarget then [p.2] else []
-    have hnext : ComputableInPolyTime next (encProd encNat encElem) encNat := by fun_prop
-    have hemit : ComputableInPolyTime emit (encProd encNat encElem) (encList encElem) := by
-      have htest : ComputableInPolyTime
-          (fun p : ℕ × (List Bool × α) => p.2.1.getD (min p.2.1.length p.1) false == bTarget)
-          (encProd encNat encElem) encBool := by
-        have hkey : ComputableInPolyTime (fun p : ℕ × (List Bool × α) => p.2.1)
-            (encProd encNat encElem) encBits := by fun_prop
-        have hidx : ComputableInPolyTime
-            (fun p : ℕ × (List Bool × α) => min p.2.1.length p.1)
-            (encProd encNat encElem) encUnary :=
-          binary_min_unary' ((length encBool).comp hkey) (by fun_prop)
-        exact (bitsGetDWithInput hkey hidx false).beq (const bTarget)
-      have htest_eq : (fun p : ℕ × (List Bool × α) => p.2.1.getD p.1 false == bTarget) =
-          (fun p : ℕ × (List Bool × α) => p.2.1.getD (min p.2.1.length p.1) false == bTarget) := by
-        funext ⟨i, bs, _⟩
-        by_cases hi : i < bs.length
-        · rw [Nat.min_eq_right hi.le]
-        · have h1 : bs.getD i false = false := by
-            rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]; rfl
-          have h2 : bs.getD (min bs.length i) false = false := by
-            rw [Nat.min_eq_left (by omega), List.getD_eq_getElem?_getD,
-              List.getElem?_eq_none le_rfl]; rfl
-          rw [h1, h2]
-      rw [← htest_eq] at htest
-      have hcons : ComputableInPolyTime (fun p : ℕ × (List Bool × α) => [p.2])
-          (encProd encNat encElem) (encList encElem) :=
-        (ComputableInPolyTime.snd encNat encElem).cons' (const ([] : List (List Bool × α)))
-      exact htest.ite hcons (const ([] : List (List Bool × α)))
-    have hg : ∀ q : ℕ × List (List Bool × α),
-        encList encElem (q.2.filter fun p => p.1.getD q.1 false == bTarget) =
-          streamEmit next (fun p => encList encElem (emit p)) q.1 q.2 := by
-      have hrec : ∀ i (L : List (List Bool × α)),
-          encList encElem (L.filter fun p => p.1.getD i false == bTarget) =
-            streamEmit next (fun p => encList encElem (emit p)) i L := by
-        intro i L
-        induction L with
-        | nil => simp [streamEmit, encList_nil]
-        | cons a t ih =>
-          rw [List.filter_cons, streamEmit]
-          dsimp only [next, emit]
-          cases hm : (a.1.getD i false == bTarget)
-          · simp only [Bool.false_eq_true, ↓reduceIte, encList_nil, List.nil_append]
-            exact ih
-          · simp only [↓reduceIte, encList_cons, encList_nil, List.append_nil]
-            exact congrArg (_ ++ ·) ih
-      exact fun ⟨i, L⟩ => hrec i L
-    have hstate_eq : ∀ i (L : List (List Bool × α)) j, streamState i next L j = i :=
-      fun i L j => streamState_const i L j
-    let lMax : ℕ × List (List Bool × α) → ℕ :=
-      fun q => (encNat q.1).length + listMax (fun p => (encElem p).length) q.2
-    obtain ⟨d, hd⟩ := computableInO_streamFold Prod.fst Prod.snd (fun _ => rfl) hnext hemit hg
-      (lMax := lMax) (B := fun q => (encList encElem q.2).length)
-      (fun q j _ => by rw [hstate_eq]; exact Nat.le_add_right _ _)
-      (fun q j hj => (le_listMax (f := fun p => (encElem p).length)
-        (List.getElem_mem hj)).trans (Nat.le_add_left _ _))
-      ⟨1, fun q => (ComputableInDegree.length_encList_filter_le encElem _ q.2).trans (by omega)⟩
-    let D := max d 1
-    refine ⟨D, hd.weaken ⟨3, fun q => ?_⟩ (BigOLe.of_le fun q => ?_)⟩
-    · dsimp only [lMax, encElem, D]
-      rw [length_encProd]
-      have h0 : (encNat q.1).length ≤
-          ((encNat q.1).length + listMax (fun p => (encProd encBits encα p).length) q.2 + 1) := by
-        omega
-      have h1 : (encNat q.1).length ≤
-          (q.2.length + 1) *
-            ((encNat q.1).length + listMax (fun p => (encProd encBits encα p).length) q.2 + 1) ^
-              max d 1 :=
-        (h0.trans (Nat.le_self_pow
-          (Nat.ne_of_gt (lt_of_lt_of_le zero_lt_one (le_max_right d 1))) _)).trans
-          (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
-      have h2 : ((encNat q.1).length +
-            listMax (fun p => (encProd encBits encα p).length) q.2 + 1) ^ d ≤
-          ((encNat q.1).length +
-            listMax (fun p => (encProd encBits encα p).length) q.2 + 1) ^ max d 1 :=
-        Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_left d 1)
-      have h3 : (q.2.length + 1) * ((encNat q.1).length +
-            listMax (fun p => (encProd encBits encα p).length) q.2 + 1) ^ d ≤
-          (q.2.length + 1) * ((encNat q.1).length +
-            listMax (fun p => (encProd encBits encα p).length) q.2 + 1) ^ max d 1 :=
-        Nat.mul_le_mul_left _ h2
-      omega
-    · dsimp only [lMax, encElem, D]
-      have h2 : ((encNat q.1).length +
-            listMax (fun p => (encProd encBits encα p).length) q.2 + 1) ^ d ≤
-          ((encNat q.1).length +
-            listMax (fun p => (encProd encBits encα p).length) q.2 + 1) ^ max d 1 :=
-        Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_left d 1)
-      omega
+    have htest : ComputableInPolyTime
+        (fun p : ℕ × (List Bool × α) => p.2.1.getD (min p.2.1.length p.1) false == bTarget)
+        (encProd encNat encElem) encBool := by
+      have hkey : ComputableInPolyTime (fun p : ℕ × (List Bool × α) => p.2.1)
+          (encProd encNat encElem) encBits := by fun_prop
+      have hidx : ComputableInPolyTime (fun p : ℕ × (List Bool × α) => min p.2.1.length p.1)
+          (encProd encNat encElem) encUnary :=
+        binary_min_unary' ((length encBool).comp hkey) (by fun_prop)
+      exact (bitsGetDWithInput hkey hidx false).beq (const bTarget)
+    have htest_eq : (fun p : ℕ × (List Bool × α) => p.2.1.getD p.1 false == bTarget) =
+        (fun p : ℕ × (List Bool × α) => p.2.1.getD (min p.2.1.length p.1) false == bTarget) := by
+      funext ⟨i, bs, _⟩
+      by_cases hi : i < bs.length
+      · rw [Nat.min_eq_right hi.le]
+      · simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega : bs.length ≤ i),
+          Nat.min_eq_left (by omega : bs.length ≤ i)]
+    rw [← htest_eq] at htest
+    exact ComputableInO.streamFilterWith htest
   obtain ⟨d0, h0⟩ := hbranch false
   obtain ⟨d1, h1⟩ := hbranch true
   refine ⟨max d0 d1, (h0.append h1 fun q => by
     rw [radixPass, encList_append]
     exact congrArg (fun l => encList encElem l ++ _)
       (List.filter_congr fun p _ => by cases p.1.getD q.1 false <;> rfl)).weaken
-    ⟨2, fun q => ?_⟩ ⟨2, fun q => ?_⟩⟩
+    ⟨2, fun q => ?_⟩ ⟨2, fun q => ?_⟩⟩ <;>
   · dsimp only
-    have hle0 : ((encNat q.1).length + listMax (fun p => (encElem p).length) q.2 + 1) ^ d0 ≤
-        ((encNat q.1).length + listMax (fun p => (encElem p).length) q.2 + 1) ^ max d0 d1 :=
-      Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_left d0 d1)
-    have hle1 : ((encNat q.1).length + listMax (fun p => (encElem p).length) q.2 + 1) ^ d1 ≤
-        ((encNat q.1).length + listMax (fun p => (encElem p).length) q.2 + 1) ^ max d0 d1 :=
-      Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_right d0 d1)
+    have hle0 := Nat.pow_le_pow_right
+      (by omega : 1 ≤ (encNat q.1).length + listMax (fun p => (encElem p).length) q.2 + 1)
+      (le_max_left d0 d1)
+    have hle1 := Nat.pow_le_pow_right
+      (by omega : 1 ≤ (encNat q.1).length + listMax (fun p => (encElem p).length) q.2 + 1)
+      (le_max_right d0 d1)
     dsimp only [encElem] at hle0 hle1 ⊢
     nlinarith
-  · dsimp only
-    have hle0 : ((encNat q.1).length + listMax (fun p => (encElem p).length) q.2 + 1) ^ d0 ≤
-        ((encNat q.1).length + listMax (fun p => (encElem p).length) q.2 + 1) ^ max d0 d1 :=
-      Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_left d0 d1)
-    have hle1 : ((encNat q.1).length + listMax (fun p => (encElem p).length) q.2 + 1) ^ d1 ≤
-        ((encNat q.1).length + listMax (fun p => (encElem p).length) q.2 + 1) ^ max d0 d1 :=
-      Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_right d0 d1)
-    dsimp only [encElem] at hle0 hle1 ⊢
-    omega
 
 private theorem computableInO_radixSortLSB {α γ : Type} {encα : α ↪ List Bool}
     {encIn : γ ↪ List Bool}
@@ -853,15 +715,6 @@ private theorem allMasks_eq (n : ℕ) :
 private theorem length_allMasks (n : ℕ) : (allMasks n).length = 2 ^ n := by
   rw [allMasks_eq, List.length_map, List.length_range]
 
-private theorem maskMap_streamEmit (b : Bool) (M : List (List Bool)) :
-    encList encBits (M.map (· ++ [b])) =
-      streamEmit (fun q : Bool × List Bool => q.1)
-        (fun q => encList encBits [q.2 ++ [q.1]]) b M := by
-  induction M with
-  | nil => rfl
-  | cons a t ih =>
-    simp [List.map_cons, streamEmit, encList_cons, ih]
-
 private theorem computableInO_n_unary :
     ComputableInO (fun x : SymAndInstance => x.n) encSymAndInstance encUnary
       (fun x => (encSymAndInstance x).length) (fun x => (encSymAndInstance x).length) := by
@@ -894,85 +747,24 @@ private theorem computableInO_allMasks :
       (encList encBits)
       (fun x => (encSymAndInstance x).length + 2 ^ x.n * (x.n + 1) ^ d)
       (fun x => (encSymAndInstance x).length + 2 ^ x.n * (x.n + 1) ^ d) := by
-  have hnext : ComputableInPolyTime (fun q : Bool × List Bool => q.1)
-      (encProd encBool encBits) encBool := by fun_prop
-  have hemit : ComputableInPolyTime (fun q : Bool × List Bool => [q.2 ++ [q.1]])
-      (encProd encBool encBits) (encList encBits) := by
-    have happ : ComputableInPolyTime (fun q : Bool × List Bool => q.2 ++ [q.1])
-        (encProd encBool encBits) encBits :=
-      bitsAppend (by fun_prop) (bitsCons (by fun_prop) (const []))
-    exact happ.cons' (const [])
-  have hlen_map : ∀ (b : Bool) (M : List (List Bool)),
-      (encList encBits (M.map (· ++ [b]))).length ≤
-        (encList encBits M).length + 2 * M.length := fun b M => by
-    induction M with
-    | nil => simp
-    | cons a t ih =>
-      simp only [List.map_cons, encList_cons, List.length_append, List.length_cons,
-        List.length_nil, length_delimit, encBits_apply] at ih ⊢
-      have hl1 : (a ++ [b]).length = a.length + 1 := by simp
-      omega
-  obtain ⟨d, hsf⟩ := computableInO_streamFold (encA := encBits) (encS := encBool) (encB := encBits)
-    Prod.fst Prod.snd (fun _ => rfl) hnext hemit
-    (g := fun q : Bool × List (List Bool) => q.2.map (· ++ [q.1]))
-    (fun q => maskMap_streamEmit q.1 q.2)
-    (lMax := fun q => listMax List.length q.2 + 2)
-    (B := fun q => (encList encBits q.2).length + 2 * q.2.length)
-    (fun q j _ => by
-      change (encBool (streamState q.1 (fun p : Bool × List Bool => p.1) q.2 j)).length ≤ _
-      rw [streamState_const]
-      exact (encBool_length_le_two q.1).trans (Nat.le_add_left _ _))
-    (fun q j hj => (le_listMax (f := List.length) (List.getElem_mem hj)).trans (by omega))
-    ⟨1, fun q => (hlen_map q.1 q.2).trans (by omega)⟩
-  have hmap (b : Bool) : ComputableInO (fun M : List (List Bool) => M.map (· ++ [b]))
-      (encList encBits) (encList encBits)
-      (fun M => (encList encBits M).length + (M.length + 1) * (listMax List.length M + 1) ^ d)
-      (fun M => (encList encBits M).length + M.length + (listMax List.length M + 1) ^ d) := by
-    have hp := hsf.comp (computableInO_pair_const_id b)
-    refine hp.weaken ⟨3 ^ d + 5, fun M => ?_⟩ ⟨3 ^ d + 2, fun M => ?_⟩
-    · dsimp only
-      rw [length_encProd]
-      dsimp only
-      have hb : (encBool b).length ≤ 2 := encBool_length_le_two b
-      have hpow : (listMax List.length M + 2 + 1) ^ d ≤ 3 ^ d * (listMax List.length M + 1) ^ d :=
-        pow_shift_le (k := 3) (by decide) le_rfl
-      have hmul : (M.length + 1) * (listMax List.length M + 2 + 1) ^ d ≤
-          3 ^ d * ((M.length + 1) * (listMax List.length M + 1) ^ d) := by
-        calc _ ≤ (M.length + 1) * (3 ^ d * (listMax List.length M + 1) ^ d) :=
-              Nat.mul_le_mul_left _ hpow
-          _ = _ := by ring
-      have h3m : (M.length + 1) * (listMax List.length M + 1) ^ d ≤
-          ((encList encBits M).length + (M.length + 1) * (listMax List.length M + 1) ^ d + 1) := by
-        omega
-      have hmul3 := Nat.mul_le_mul_left (3 ^ d) h3m
-      have hlin : 2 * (encList encBits M).length + 2 * (encBool b).length + 1 ≤
-          5 * ((encList encBits M).length +
-            (M.length + 1) * (listMax List.length M + 1) ^ d + 1) := by
-        omega
-      calc _ ≤ (2 * (encList encBits M).length + 2 * (encBool b).length + 1) +
-            3 ^ d * ((M.length + 1) * (listMax List.length M + 1) ^ d) := by omega
-        _ ≤ 5 * _ + 3 ^ d * _ := Nat.add_le_add hlin hmul3
-        _ = (3 ^ d + 5) * _ := by ring
-    · dsimp only
-      have hpow : (listMax List.length M + 2 + 1) ^ d ≤ 3 ^ d * (listMax List.length M + 1) ^ d :=
-        pow_shift_le (k := 3) (by decide) le_rfl
-      have hm1 : (listMax List.length M + 1) ^ d ≤
-          ((encList encBits M).length + M.length + (listMax List.length M + 1) ^ d + 1) := by
-        omega
-      have hmul3 := Nat.mul_le_mul_left (3 ^ d) hm1
-      have hlin : 2 * (encList encBits M).length + 2 * M.length ≤
-          2 * ((encList encBits M).length + M.length + (listMax List.length M + 1) ^ d + 1) := by
-        omega
-      calc _ ≤ 2 * (encList encBits M).length + 2 * M.length +
-            3 ^ d * (listMax List.length M + 1) ^ d := by omega
-        _ ≤ 2 * _ + 3 ^ d * _ := Nat.add_le_add hlin hmul3
-        _ = (3 ^ d + 2) * _ := by ring
+  have hsnoc (b : Bool) : ComputableInPolyTime (fun bs : List Bool => bs ++ [b]) encBits encBits :=
+    bitsAppend (id' (encIn := encBits)) (const [b])
+  obtain ⟨d0, hm0⟩ := ComputableInO.streamMap (hsnoc false)
+  obtain ⟨d1, hm1⟩ := ComputableInO.streamMap (hsnoc true)
+  let d := max d0 d1
   have hstep : ComputableInO maskStep (encList encBits) (encList encBits)
       (fun M => (encList encBits M).length + (M.length + 1) * (listMax List.length M + 1) ^ d)
-      (fun M => (encList encBits M).length + M.length + (listMax List.length M + 1) ^ d) :=
-    ((ComputableInO.of_linear (ComputableInDegree.listAppend encBits)).comp_linear
-      ((hmap false).prod (hmap true))).weaken
-      ⟨2, fun _ => by dsimp only; omega⟩ ⟨2, fun _ => by dsimp only; omega⟩
+      (fun M => (encList encBits M).length + (M.length + 1) * (listMax List.length M + 1) ^ d) := by
+    refine ((ComputableInO.of_linear (ComputableInDegree.listAppend encBits)).comp_linear
+      (hm0.prod hm1)).weaken ⟨2, fun M => ?_⟩ ⟨2, fun M => ?_⟩ <;>
+    · dsimp only [d]
+      have hlm : listMax (fun a : List Bool => (encBits a).length) M = listMax List.length M := rfl
+      rw [hlm]
+      have hp0 := Nat.mul_le_mul_left (M.length + 1) (Nat.pow_le_pow_right
+        (by omega : 1 ≤ listMax List.length M + 1) (le_max_left d0 d1))
+      have hp1 := Nat.mul_le_mul_left (M.length + 1) (Nat.pow_le_pow_right
+        (by omega : 1 ≤ listMax List.length M + 1) (le_max_right d0 d1))
+      omega
   have hlen_allMasks_k : ∀ k : ℕ, ∀ bs ∈ allMasks k, bs.length = k := fun k bs hbs => by
     rw [allMasks_eq, List.mem_map] at hbs
     obtain ⟨j, _, rfl⟩ := hbs
@@ -984,40 +776,27 @@ private theorem computableInO_allMasks :
           length_encList_le encBits _ (b := k) fun bs hbs => by
             simpa [encBits_apply] using (hlen_allMasks_k k bs hbs).le
       _ = 2 ^ k * (2 * k + 1) := by rw [length_allMasks]
+  have hbound (x : SymAndInstance) (k : ℕ) (hk : k ≤ x.n) :
+      (encList encBits (allMasks k)).length +
+        ((allMasks k).length + 1) * (listMax List.length (allMasks k) + 1) ^ d ≤
+      2 ^ x.n * (2 * x.n + 1) + (2 ^ x.n + 1) * (x.n + 1) ^ d := by
+    have hlen := henc_allMasks_k k
+    have hm : listMax List.length (allMasks k) ≤ x.n :=
+      listMax_le fun bs hbs => (hlen_allMasks_k k bs hbs).le.trans hk
+    have h2k : 2 ^ k ≤ 2 ^ x.n := Nat.pow_le_pow_right (by decide) hk
+    have hpow : (listMax List.length (allMasks k) + 1) ^ d ≤ (x.n + 1) ^ d :=
+      Nat.pow_le_pow_left (by omega) d
+    have h1 : 2 ^ k * (2 * k + 1) ≤ 2 ^ x.n * (2 * x.n + 1) := Nat.mul_le_mul h2k (by omega)
+    have h2 := Nat.mul_le_mul (by omega : 2 ^ k + 1 ≤ 2 ^ x.n + 1) hpow
+    rw [length_allMasks]; omega
   have hit := ComputableInO.iterate computableInO_n_nat
     (ComputableInO.const ([[]] : List (List Bool))) hstep
     (R := fun x => 2 ^ x.n * (2 * x.n + 1) + (2 ^ x.n + 1) * (x.n + 1) ^ d)
-    (Q := fun x => 2 ^ x.n * (2 * x.n + 1) + 2 ^ x.n + (x.n + 1) ^ d)
+    (Q := fun x => 2 ^ x.n * (2 * x.n + 1) + (2 ^ x.n + 1) * (x.n + 1) ^ d)
     (B := fun x => 2 ^ x.n * (2 * x.n + 1))
-    (fun x k hk => by
-      change (encList encBits (allMasks k)).length +
-        ((allMasks k).length + 1) * (listMax List.length (allMasks k) + 1) ^ d ≤ _
-      have hlen := henc_allMasks_k k
-      have hm : listMax List.length (allMasks k) ≤ x.n :=
-        listMax_le fun bs hbs => (hlen_allMasks_k k bs hbs).le.trans hk
-      have h2k : 2 ^ k ≤ 2 ^ x.n := Nat.pow_le_pow_right (by decide) hk
-      have hpow : (listMax List.length (allMasks k) + 1) ^ d ≤ (x.n + 1) ^ d :=
-        Nat.pow_le_pow_left (by omega) d
-      have h1 : 2 ^ k * (2 * k + 1) ≤ 2 ^ x.n * (2 * x.n + 1) := Nat.mul_le_mul h2k (by omega)
-      have h2 := Nat.mul_le_mul (by omega : 2 ^ k + 1 ≤ 2 ^ x.n + 1) hpow
-      rw [length_allMasks]
-      omega)
-    (fun x k hk => by
-      change (encList encBits (allMasks k)).length + (allMasks k).length +
-        (listMax List.length (allMasks k) + 1) ^ d ≤ _
-      have hlen := henc_allMasks_k k
-      have hm : listMax List.length (allMasks k) ≤ x.n :=
-        listMax_le fun bs hbs => (hlen_allMasks_k k bs hbs).le.trans hk
-      have h2k : 2 ^ k ≤ 2 ^ x.n := Nat.pow_le_pow_right (by decide) hk
-      have hpow : (listMax List.length (allMasks k) + 1) ^ d ≤ (x.n + 1) ^ d :=
-        Nat.pow_le_pow_left (by omega) d
-      have h1 : 2 ^ k * (2 * k + 1) ≤ 2 ^ x.n * (2 * x.n + 1) := Nat.mul_le_mul h2k (by omega)
-      rw [length_allMasks]
-      omega)
-    (fun x k hk => by
-      change (encList encBits (allMasks k)).length ≤ 2 ^ x.n * (2 * x.n + 1)
-      have h2k : 2 ^ k ≤ 2 ^ x.n := Nat.pow_le_pow_right (by decide) hk
-      exact (henc_allMasks_k k).trans (Nat.mul_le_mul h2k (by omega)))
+    hbound hbound
+    (fun x k hk => (henc_allMasks_k k).trans
+      (Nat.mul_le_mul (Nat.pow_le_pow_right (by decide) hk) (by omega)))
   refine ⟨d + 4, hit.weaken ⟨12, fun x => ?_⟩ ⟨8, fun x => ?_⟩⟩
   · dsimp only
     have hpow_len := encNat_length_le_succ x.n
@@ -1047,8 +826,11 @@ private theorem computableInO_allMasks :
   · dsimp only
     have h6 : 1 ≤ 2 ^ x.n := Nat.one_le_pow _ _ (by decide)
     have h1 := encNat_length_le_succ x.n
-    have hb : (x.n + 1) ^ d ≤ 2 ^ x.n * (x.n + 1) ^ (d + 4) :=
-      (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)).trans (Nat.le_mul_of_pos_left _ h6)
+    have hmul : (2 ^ x.n + 1) * (x.n + 1) ^ d ≤ 2 * (2 ^ x.n * (x.n + 1) ^ (d + 4)) := by
+      calc (2 ^ x.n + 1) * (x.n + 1) ^ d
+          ≤ (2 * 2 ^ x.n) * (x.n + 1) ^ (d + 4) :=
+            Nat.mul_le_mul (by omega) (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega))
+        _ = 2 * (2 ^ x.n * (x.n + 1) ^ (d + 4)) := by ring
     have hp1 : (x.n + 1) ^ 1 ≤ (x.n + 1) ^ (d + 4) :=
       Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)
     have h2x : 2 ^ x.n * (2 * x.n + 1) ≤ 2 * (2 ^ x.n * (x.n + 1) ^ (d + 4)) := by
@@ -1056,8 +838,6 @@ private theorem computableInO_allMasks :
         have : x.n + 1 ≤ (x.n + 1) ^ (d + 4) := (pow_one _).symm.le.trans hp1
         omega
       exact (Nat.mul_le_mul_left _ h).trans (by ring_nf; rfl)
-    have h1p : 2 ^ x.n ≤ 2 ^ x.n * (x.n + 1) ^ (d + 4) :=
-      Nat.le_mul_of_pos_right _ (Nat.one_le_pow _ _ (Nat.succ_pos _))
     have hn1 : (encNat x.n).length ≤ 2 ^ x.n * (x.n + 1) ^ (d + 4) :=
       (h1.trans ((pow_one _).symm.le.trans hp1)).trans (Nat.le_mul_of_pos_left _ h6)
     omega
@@ -1250,115 +1030,6 @@ private theorem countMasks_mem_le (x : SymAndInstance) {v : ℕ} (hv : v ∈ cou
   rw [countMasks_eq, List.mem_map] at hv
   obtain ⟨k, _, rfl⟩ := hv
   exact (List.count_le_length).trans (by simp)
-
-private theorem streamMap_streamEmit {α β : Type} (encB : β ↪ List Bool) (f : α → β)
-    (L : List α) :
-    encList encB (L.map f) =
-      streamEmit (fun q : Unit × α => q.1) (fun q => encList encB [f q.2]) () L := by
-  induction L with
-  | nil => rfl
-  | cons a t ih => simp [List.map_cons, streamEmit, encList_cons, ih]
-
-private theorem computableInO_streamMap {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
-    (f : α → β) (hf : ComputableInPolyTime f encA encB) :
-    ∃ d, ComputableInO (List.map f) (encList encA) (encList encB)
-      (fun L => (encList encA L).length +
-        (L.length + 1) * (listMax (fun a => (encA a).length) L + 1) ^ d)
-      (fun L => (encList encA L).length +
-        (L.length + 1) * (listMax (fun a => (encA a).length) L + 1) ^ d) := by
-  have hnext : ComputableInPolyTime (fun q : Unit × α => q.1)
-      (encProd encUnit encA) encUnit := by fun_prop
-  have hemit : ComputableInPolyTime (fun q : Unit × α => [f q.2])
-      (encProd encUnit encA) (encList encB) :=
-    (hf.comp (snd encUnit encA)).cons' (const [])
-  obtain ⟨d_out, _, hdeg⟩ := hf.exists_degree
-  obtain ⟨c_out, hc_out⟩ := hdeg.inO.length_le
-  have hlen_aux : ∀ (M : ℕ) (l : List α), (∀ a ∈ l, (encA a).length ≤ M) →
-      (encList encB (l.map f)).length ≤ l.length * (4 * c_out * (M + 1) ^ d_out + 1) := by
-    intro M l hl
-    induction l with
-    | nil => simp
-    | cons a t ih =>
-      have ha : (encA a).length ≤ M := hl a (List.mem_cons_self ..)
-      have ht := ih fun b hb => hl b (List.mem_cons_of_mem _ hb)
-      have hf_le : (encB (f a)).length ≤ c_out * ((M + 1) ^ d_out + 1) :=
-        (hc_out a).trans (Nat.mul_le_mul_left _ (by
-          exact Nat.add_le_add_right (Nat.pow_le_pow_left (by omega) d_out) 1))
-      have hpow1 : 1 ≤ (M + 1) ^ d_out := Nat.one_le_pow _ _ (Nat.succ_pos _)
-      have helem : (encB (f a)).length ≤ 2 * c_out * (M + 1) ^ d_out := by nlinarith
-      rw [List.map_cons, encList_cons, List.length_append, List.length_cons, length_delimit]
-      nlinarith
-  obtain ⟨d, hsf⟩ := computableInO_streamFold (encA := encA) (encS := encUnit) (encB := encB)
-    Prod.fst Prod.snd (fun _ => rfl) hnext hemit
-    (g := fun q : Unit × List α => q.2.map f)
-    (fun q => streamMap_streamEmit encB f q.2)
-    (lMax := fun q => listMax (fun a => (encA a).length) q.2 + 2)
-    (B := fun q => (q.2.length + 1) * (listMax (fun a => (encA a).length) q.2 + 1) ^ d_out)
-    (fun q j _ => by
-      change (encUnit (streamState q.1 (fun p : Unit × α => p.1) q.2 j)).length ≤ _
-      rw [streamState_const, encUnit_apply, List.length_nil]; omega)
-    (fun q j hj => (le_listMax (f := fun a => (encA a).length) (List.getElem_mem hj)).trans
-      (by omega))
-    ⟨4 * c_out + 1, fun q => by
-      have h1 := hlen_aux (listMax (fun a => (encA a).length) q.2) q.2
-        (fun a ha => le_listMax (f := fun a => (encA a).length) ha)
-      have hpow1 : 1 ≤ (listMax (fun a => (encA a).length) q.2 + 1) ^ d_out :=
-        Nat.one_le_pow _ _ (Nat.succ_pos _)
-      nlinarith⟩
-  let D := max d d_out
-  refine ⟨D, (hsf.comp (computableInO_pair_const_id ())).weaken
-    ⟨3 ^ d + 2, fun L => ?_⟩ ⟨3 ^ d + 2, fun L => ?_⟩⟩
-  · dsimp only [D]
-    rw [length_encProd, encUnit_apply, List.length_nil]
-    dsimp only
-    have hpow := pow_shift_le (x := listMax (fun a => (encA a).length) L) (k := 3) (by decide)
-      (le_max_left d d_out)
-    have hmul : (L.length + 1) * (listMax (fun a => (encA a).length) L + 2 + 1) ^ d ≤
-        3 ^ d * ((L.length + 1) * (listMax (fun a => (encA a).length) L + 1) ^ max d d_out) := by
-      calc _ ≤ (L.length + 1) *
-            (3 ^ d * (listMax (fun a => (encA a).length) L + 1) ^ max d d_out) :=
-            Nat.mul_le_mul_left _ hpow
-        _ = _ := by ring
-    have h1 : (L.length + 1) * (listMax (fun a => (encA a).length) L + 1) ^ max d d_out ≤
-        ((encList encA L).length +
-          (L.length + 1) * (listMax (fun a => (encA a).length) L + 1) ^ max d d_out + 1) := by
-      omega
-    have hmul3 := Nat.mul_le_mul_left (3 ^ d) h1
-    have hlin : 2 * (encList encA L).length + 1 ≤
-        2 * ((encList encA L).length +
-          (L.length + 1) * (listMax (fun a => (encA a).length) L + 1) ^ max d d_out + 1) := by
-      omega
-    calc _ ≤ 2 * (encList encA L).length + 1 +
-          3 ^ d * ((L.length + 1) * (listMax (fun a => (encA a).length) L + 1) ^ max d d_out) := by
-          omega
-      _ ≤ 2 * _ + 3 ^ d * _ := Nat.add_le_add hlin hmul3
-      _ = (3 ^ d + 2) * _ := by ring
-  · dsimp only [D]
-    have hpow1 := (pow_shift_le (x := listMax (fun a => (encA a).length) L) (k := 3) (by decide)
-      (le_max_left d d_out)).trans
-        (Nat.mul_le_mul_left _ (Nat.le_mul_of_pos_left _ (by omega : 0 < L.length + 1)))
-    have hpow2 : (listMax (fun a => (encA a).length) L + 1) ^ d_out ≤
-        (listMax (fun a => (encA a).length) L + 1) ^ max d d_out :=
-      Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_right d d_out)
-    have hmul2 := Nat.mul_le_mul_left (L.length + 1) hpow2
-    have h1 : (L.length + 1) * (listMax (fun a => (encA a).length) L + 1) ^ max d d_out ≤
-        ((encList encA L).length +
-          (L.length + 1) * (listMax (fun a => (encA a).length) L + 1) ^ max d d_out + 1) := by
-      omega
-    have hmul3 := Nat.mul_le_mul_left (3 ^ d) h1
-    have hlin : (encList encA L).length +
-        (L.length + 1) * (listMax (fun a => (encA a).length) L + 1) ^ d_out ≤
-        2 * ((encList encA L).length +
-          (L.length + 1) * (listMax (fun a => (encA a).length) L + 1) ^ max d d_out + 1) := by
-      omega
-    have hassoc : (listMax (fun a => (encA a).length) L + 2 + 1) ^ d =
-        (listMax (fun a => (encA a).length) L + 3) ^ d := by ring_nf
-    calc _ ≤ (encList encA L).length +
-          (L.length + 1) * (listMax (fun a => (encA a).length) L + 1) ^ d_out +
-          3 ^ d * ((L.length + 1) * (listMax (fun a => (encA a).length) L + 1) ^ max d d_out) := by
-          rw [hassoc]; omega
-      _ ≤ 2 * _ + 3 ^ d * _ := Nat.add_le_add hlin hmul3
-      _ = (3 ^ d + 2) * _ := by ring
 
 private theorem countEmitted_streamEmit (c : ℕ) (L : List (List Bool × Bool)) :
     encList encNat (countEmitted c L) =
@@ -1554,8 +1225,8 @@ private theorem computableInO_countMasks :
       (fun x => ((encSymAndInstance x).length + 1) ^ d₁)
       (fun x => ((encSymAndInstance x).length + 1) ^ d₁) := hdeg₁.inO
   obtain ⟨d_masks, hmasks⟩ := computableInO_allMasks
-  obtain ⟨d_map, hmap_pair⟩ := computableInO_streamMap
-    (fun bs : List Bool => (bs, true)) ((id' (encIn := encBits)).prod (const true))
+  obtain ⟨d_map, hmap_pair⟩ := ComputableInO.streamMap
+    (f := fun bs : List Bool => (bs, true)) ((id' (encIn := encBits)).prod (const true))
   let D_t := max d_masks d_map + 3
   have hright : ComputableInO (fun x : SymAndInstance => (allMasks x.n).map (·, true))
       encSymAndInstance (encList (encProd encBits encBool))
@@ -1728,13 +1399,13 @@ private theorem computableInO_countMasks :
       (encProd encNat (encProd encBits encBool)) encNat := by fun_prop
   have hemit : ComputableInPolyTime (fun q : ℕ × (List Bool × Bool) => if q.2.2 then [q.1] else [])
       (encProd encNat (encProd encBits encBool)) (encList encNat) := by fun_prop
-  obtain ⟨d_fold, hfold⟩ := computableInO_streamFold (encA := encProd encBits encBool)
+  obtain ⟨d_fold, hfold⟩ := ComputableInO.streamFold (encA := encProd encBits encBool)
     (encS := encNat) (encB := encNat) Prod.fst Prod.snd (fun _ => rfl) hnext hemit
     (g := fun q : ℕ × List (List Bool × Bool) => countEmitted q.1 q.2)
     (fun q => countEmitted_streamEmit q.1 q.2)
     (lMax := fun q => Nat.log2 (q.1 + q.2.length + 1) +
       2 * listMax (fun p : List Bool × Bool => p.1.length) q.2 + 8)
-    (B := fun q => (q.2.length + 1) * (Nat.log2 (q.1 + q.2.length + 1) + 2))
+    (B := fun q => (q.2.length + 1) * (Nat.log2 (q.1 + q.2.length + 1) + 2)) 1
     (fun q j _ => by
       have hst := streamState_count_le q.1 q.2 j
       have hlen := length_encNat_le_log2 (hst.trans (Nat.le_add_right (q.1 + q.2.length) 1))
@@ -1838,7 +1509,8 @@ private theorem computableInO_countMasks :
     have h30 : 30 ^ (D_f + 1) * symBox C_fin (fun _ => 0) x ≤
         30 ^ (D_f + 1) * (symBox C_fin (fun _ => 0) x + 1) := Nat.mul_le_mul_left _ h1
     calc _ ≤ (symBox C_fin (fun _ => 0) x + 1) + c_w * (symBox C_fin (fun _ => 0) x + 1) +
-          30 ^ (D_f + 1) * (symBox C_fin (fun _ => 0) x + 1) := by omega
+          30 ^ (D_f + 1) * (symBox C_fin (fun _ => 0) x + 1) := by
+          dsimp only [encStreamInput] at hlen_w ⊢; omega
       _ = (c_w + 30 ^ (D_f + 1) + 1) * (symBox C_fin (fun _ => 0) x + 1) := by ring
       _ ≤ (c_w + 30 ^ (D_f + 1) + 4) * (symBox C_fin (fun _ => 0) x + 1) :=
           Nat.mul_le_mul_right _ (by omega)
@@ -1870,15 +1542,9 @@ private theorem computableInO_countMasks :
 
 /-! ### Stage 3: Cyclic butterfly fast zeta transform over `List ℕ` -/
 
-private def evens : List ℕ → List ℕ
-  | [] => []
-  | [x] => [x]
-  | x :: _ :: rest => x :: evens rest
+private abbrev evens : List ℕ → List ℕ := Turing.MultiTapeTM.streamEvens
 
-private def passOddsAdd : List ℕ → List ℕ
-  | [] => []
-  | [_] => []
-  | x :: y :: rest => (x + y) :: passOddsAdd rest
+private abbrev passOddsAdd : List ℕ → List ℕ := Turing.MultiTapeTM.pairAdjacent (· + ·)
 
 private def yatesStep (L : List ℕ) : List ℕ :=
   evens L ++ passOddsAdd L
@@ -1896,28 +1562,26 @@ private theorem list_two_step_ind {P : List ℕ → Prop} (h0 : P []) (h1 : ∀ 
 private theorem length_evens_two_mul {L : List ℕ} {m : ℕ} (h : L.length = 2 * m) :
     (evens L).length = m := by
   induction L using list_two_step_ind generalizing m with
-  | h0 => simp at h; simp [evens, h]
+  | h0 => simp at h; simp [evens, streamEvens, h]
   | h1 x => simp at h; omega
   | h2 x y rest ih =>
     rcases m with _ | m
     · simp at h
     · simp only [List.length_cons] at h
-      simp only [evens, List.length_cons]
-      have := ih (m := m) (by omega)
-      omega
+      simp only [evens, streamEvens, List.length_cons]
+      exact congrArg (· + 1) (ih (m := m) (by omega))
 
 private theorem length_passOddsAdd_two_mul {L : List ℕ} {m : ℕ} (h : L.length = 2 * m) :
     (passOddsAdd L).length = m := by
   induction L using list_two_step_ind generalizing m with
-  | h0 => simp at h; simp [passOddsAdd, h]
+  | h0 => simp at h; simp [passOddsAdd, pairAdjacent, h]
   | h1 x => simp at h; omega
   | h2 x y rest ih =>
     rcases m with _ | m
     · simp at h
     · simp only [List.length_cons] at h
-      simp only [passOddsAdd, List.length_cons]
-      have := ih (m := m) (by omega)
-      omega
+      simp only [passOddsAdd, pairAdjacent, List.length_cons]
+      exact congrArg (· + 1) (ih (m := m) (by omega))
 
 private theorem length_yatesStep_two_mul {L : List ℕ} {m : ℕ} (h : L.length = 2 * m) :
     (yatesStep L).length = 2 * m := by
@@ -1927,30 +1591,31 @@ private theorem length_yatesStep_two_mul {L : List ℕ} {m : ℕ} (h : L.length 
 private theorem getElem_evens {L : List ℕ} (k : ℕ) (hk : k < (evens L).length) :
     ∃ h : 2 * k < L.length, (evens L)[k] = L[2 * k]'h := by
   induction L using list_two_step_ind generalizing k with
-  | h0 => simp [evens] at hk
+  | h0 => simp [evens, streamEvens] at hk
   | h1 x =>
-    simp only [evens, List.length_singleton] at hk
+    simp only [evens, streamEvens, List.length_singleton] at hk
     have : k = 0 := by omega
     subst this
-    simp [evens]
+    simp [evens, streamEvens]
   | h2 x y rest ih =>
     rcases k with _ | k
-    · simp [evens]
-    · simp only [evens, List.length_cons, Nat.add_lt_add_iff_right] at hk
+    · simp [evens, streamEvens]
+    · simp only [evens, streamEvens, List.length_cons, Nat.add_lt_add_iff_right] at hk
       obtain ⟨hl, he⟩ := ih k hk
-      exact ⟨by simp; omega, by simpa [evens, Nat.mul_add] using he⟩
+      exact ⟨by simp; omega, by simpa [evens, streamEvens, Nat.mul_add] using he⟩
 
 private theorem getElem_passOddsAdd {L : List ℕ} (k : ℕ) (hk : k < (passOddsAdd L).length) :
     ∃ h : 2 * k + 1 < L.length, (passOddsAdd L)[k] = L[2 * k]'(by omega) + L[2 * k + 1]'h := by
   induction L using list_two_step_ind generalizing k with
-  | h0 => simp [passOddsAdd] at hk
-  | h1 x => simp [passOddsAdd] at hk
+  | h0 => simp [passOddsAdd, pairAdjacent] at hk
+  | h1 x => simp [passOddsAdd, pairAdjacent] at hk
   | h2 x y rest ih =>
     rcases k with _ | k
-    · simp [passOddsAdd]
-    · simp only [passOddsAdd, List.length_cons, Nat.add_lt_add_iff_right] at hk
+    · simp [passOddsAdd, pairAdjacent]
+    · simp only [passOddsAdd, pairAdjacent, List.length_cons, Nat.add_lt_add_iff_right] at hk
       obtain ⟨hl, he⟩ := ih k hk
-      exact ⟨by simp; omega, by simpa [passOddsAdd, Nat.mul_add, Nat.add_assoc] using he⟩
+      exact ⟨by simp; omega,
+        by simpa [passOddsAdd, pairAdjacent, Nat.mul_add, Nat.add_assoc] using he⟩
 
 private theorem length_yatesStep_iter_two_pow {n i : ℕ} {L : List ℕ} (hL : L.length = 2 ^ n)
     (hi : i ≤ n) : (yatesStep^[i] L).length = 2 ^ n := by
@@ -2261,26 +1926,26 @@ private theorem yatesStep_mem_le {L : List ℕ} {M : ℕ} (hL : ∀ v ∈ L, v �
   have hev : ∀ L' : List ℕ, (∀ v ∈ L', v ≤ M) → ∀ v ∈ evens L', v ≤ M := by
     intro L' hL'
     induction L' using list_two_step_ind with
-    | h0 => simp [evens]
+    | h0 => simp [evens, streamEvens]
     | h1 a =>
       intro v hv
-      simp only [evens, List.mem_singleton] at hv
+      simp only [evens, streamEvens, List.mem_singleton] at hv
       subst hv
       exact hL' v (List.mem_cons_self ..)
     | h2 a b rest ih =>
       intro v hv
-      simp only [evens, List.mem_cons] at hv
+      simp only [evens, streamEvens, List.mem_cons] at hv
       rcases hv with rfl | hv
       · exact hL' v (List.mem_cons_self ..)
       · exact ih (fun w hw => hL' w (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hw))) v hv
   have hpo : ∀ L' : List ℕ, (∀ v ∈ L', v ≤ M) → ∀ v ∈ passOddsAdd L', v ≤ 2 * M := by
     intro L' hL'
     induction L' using list_two_step_ind with
-    | h0 => simp [passOddsAdd]
-    | h1 a => simp [passOddsAdd]
+    | h0 => simp [passOddsAdd, pairAdjacent]
+    | h1 a => simp [passOddsAdd, pairAdjacent]
     | h2 a b rest ih =>
       intro v hv
-      simp only [passOddsAdd, List.mem_cons] at hv
+      simp only [passOddsAdd, pairAdjacent, List.mem_cons] at hv
       rcases hv with rfl | hv
       · have ha := hL' a (List.mem_cons_self ..)
         have hb := hL' b (List.mem_cons_of_mem _ (List.mem_cons_self ..))
@@ -2303,308 +1968,48 @@ private theorem yatesStep_iter_mem_le (x : SymAndInstance) (i : ℕ) :
     calc v ≤ 2 * (2 ^ i * x.gates.length) := this
       _ = 2 ^ (i + 1) * x.gates.length := by ring
 
-private theorem evens_streamEmit (b : Bool) (L : List ℕ) :
-    encList encNat (if b then evens L else match L with | [] => [] | _ :: rest => evens rest) =
-      streamEmit (fun q : Bool × ℕ => !q.1)
-        (fun q => encList encNat (if q.1 then [q.2] else [])) b L := by
-  induction L generalizing b with
-  | nil => cases b <;> rfl
-  | cons x t ih =>
-    cases t with
-    | nil => cases b <;> simp [evens, streamEmit]
-    | cons y rest =>
-      cases b
-      · have h1 := ih true
-        simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, streamEmit, encList_nil,
-          List.nil_append] at h1 ⊢
-        rw [← h1]
-      · have h1 := ih false
-        simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_true, streamEmit, encList_cons,
-          encList_nil, List.append_nil, evens] at h1 ⊢
-        rw [← h1]
-
-private theorem passOddsAdd_streamEmit (L : List ℕ) :
-    encList encNat (passOddsAdd L) =
-      streamEmit (fun q : (Bool × ℕ) × ℕ => if q.1.1 then (false, 0) else (true, q.2))
-        (fun q => encList encNat (if q.1.1 then [q.1.2 + q.2] else [])) (false, 0) L := by
-  induction L using list_two_step_ind with
-  | h0 => rfl
-  | h1 x => simp [passOddsAdd, streamEmit]
-  | h2 x y rest ih =>
-    simp only [passOddsAdd, streamEmit, Bool.false_eq_true, ↓reduceIte, encList_nil,
-      List.nil_append, encList_cons, List.append_nil] at ih ⊢
-    rw [ih]
-
 private theorem computableInO_yatesZeta :
     ∃ c, ComputableInO (fun x : SymAndInstance => yatesZeta x.n (countMasks x))
       encSymAndInstance (encList encNat)
       (fun x => (2 ^ x.n + ((encSymAndInstance x).length + 1) ^ c) * (x.n + 1) ^ c)
       (fun x => (2 ^ x.n + ((encSymAndInstance x).length + 1) ^ c) * (x.n + 1) ^ c) := by
-  have hnext_ev : ComputableInPolyTime (fun q : Bool × ℕ => !q.1)
-      (encProd encBool encNat) encBool := by fun_prop
-  have hemit_ev : ComputableInPolyTime (fun q : Bool × ℕ => if q.1 then [q.2] else [])
-      (encProd encBool encNat) (encList encNat) := by fun_prop
-  have hlen_ev : ∀ L : List ℕ, (encList encNat (evens L)).length ≤ (encList encNat L).length := by
-    intro L
-    induction L using list_two_step_ind with
-    | h0 => simp [evens]
-    | h1 a => simp [evens]
-    | h2 a b rest ih => simp only [evens, encList_cons, List.length_append]; omega
-  obtain ⟨d_ev, hev_sf⟩ := computableInO_streamFold (encA := encNat) (encS := encBool)
-    (encB := encNat) Prod.fst Prod.snd (fun _ => rfl) hnext_ev hemit_ev
-    (g := fun q : Bool × List ℕ =>
-      if q.1 then evens q.2 else match q.2 with | [] => [] | _ :: rest => evens rest)
-    (fun q => evens_streamEmit q.1 q.2)
-    (lMax := fun q => listMax (fun v => (encNat v).length) q.2 + 2)
-    (B := fun q => (encList encNat q.2).length)
-    (fun q j _ => (encBool_length_le_two _).trans (Nat.le_add_left _ _))
-    (fun q j hj => (le_listMax (f := fun v => (encNat v).length) (List.getElem_mem hj)).trans
-      (by omega))
-    ⟨1, fun q => by
-      have hlen_g : (encList encNat (if q.1 then evens q.2
-            else match q.2 with | [] => [] | _ :: rest => evens rest)).length ≤
-          (encList encNat q.2).length := by
-        cases q.1
-        · cases q.2 with
-          | nil => simp
-          | cons a t => simpa [encList_cons] using (hlen_ev t).trans (Nat.le_add_left _ _)
-        · exact hlen_ev q.2
-      exact hlen_g.trans (by omega)⟩
-  have hev : ComputableInO evens (encList encNat) (encList encNat)
-      (fun L => (encList encNat L).length +
-        (L.length + 1) * (listMax (fun v => (encNat v).length) L + 1) ^ d_ev)
-      (fun L => (encList encNat L).length +
-        (listMax (fun v => (encNat v).length) L + 1) ^ d_ev) := by
-    refine (hev_sf.comp (computableInO_pair_const_id true)).weaken
-      ⟨3 ^ d_ev + 5, fun L => ?_⟩ ⟨3 ^ d_ev + 2, fun L => ?_⟩
-    · dsimp only
-      rw [length_encProd]
-      dsimp only
-      have hb := encBool_length_le_two true
-      have hpow : (listMax (fun v => (encNat v).length) L + 2 + 1) ^ d_ev ≤
-          3 ^ d_ev * (listMax (fun v => (encNat v).length) L + 1) ^ d_ev :=
-        pow_shift_le (k := 3) (by decide) le_rfl
-      have hmul : (L.length + 1) * (listMax (fun v => (encNat v).length) L + 2 + 1) ^ d_ev ≤
-          3 ^ d_ev * ((L.length + 1) * (listMax (fun v => (encNat v).length) L + 1) ^ d_ev) := by
-        calc _ ≤ (L.length + 1) *
-              (3 ^ d_ev * (listMax (fun v => (encNat v).length) L + 1) ^ d_ev) :=
-              Nat.mul_le_mul_left _ hpow
-          _ = _ := by ring
-      have h1 : (L.length + 1) * (listMax (fun v => (encNat v).length) L + 1) ^ d_ev ≤
-          (encList encNat L).length +
-            (L.length + 1) * (listMax (fun v => (encNat v).length) L + 1) ^ d_ev + 1 := by
-        omega
-      have hmul3 := Nat.mul_le_mul_left (3 ^ d_ev) h1
-      have hlin : 2 * (encList encNat L).length + 2 * (encBool true).length + 1 ≤
-          5 * ((encList encNat L).length +
-            (L.length + 1) * (listMax (fun v => (encNat v).length) L + 1) ^ d_ev + 1) := by
-        omega
-      calc _ ≤ (2 * (encList encNat L).length + 2 * (encBool true).length + 1) +
-            3 ^ d_ev * ((L.length + 1) *
-              (listMax (fun v => (encNat v).length) L + 1) ^ d_ev) := by omega
-        _ ≤ 5 * _ + 3 ^ d_ev * _ := Nat.add_le_add hlin hmul3
-        _ = (3 ^ d_ev + 5) * _ := by ring
-    · dsimp only
-      have hpow : (listMax (fun v => (encNat v).length) L + 2 + 1) ^ d_ev ≤
-          3 ^ d_ev * (listMax (fun v => (encNat v).length) L + 1) ^ d_ev :=
-        pow_shift_le (k := 3) (by decide) le_rfl
-      have h1 : (listMax (fun v => (encNat v).length) L + 1) ^ d_ev ≤
-          (encList encNat L).length +
-            (listMax (fun v => (encNat v).length) L + 1) ^ d_ev + 1 := by
-        omega
-      have hmul3 := Nat.mul_le_mul_left (3 ^ d_ev) h1
-      have hlin : 2 * (encList encNat L).length ≤
-          2 * ((encList encNat L).length +
-            (listMax (fun v => (encNat v).length) L + 1) ^ d_ev + 1) := by
-        omega
-      calc _ ≤ 2 * (encList encNat L).length +
-            3 ^ d_ev * (listMax (fun v => (encNat v).length) L + 1) ^ d_ev := by omega
-        _ ≤ 2 * _ + 3 ^ d_ev * _ := Nat.add_le_add hlin hmul3
-        _ = (3 ^ d_ev + 2) * _ := by ring
-  have hnext_po : ComputableInPolyTime
-      (fun q : (Bool × ℕ) × ℕ => if q.1.1 then (false, 0) else (true, q.2))
-      (encProd (encProd encBool encNat) encNat) (encProd encBool encNat) := by fun_prop
-  have hemit_po : ComputableInPolyTime
-      (fun q : (Bool × ℕ) × ℕ => if q.1.1 then [q.1.2 + q.2] else [])
-      (encProd (encProd encBool encNat) encNat) (encList encNat) := by fun_prop
-  have hadd_len : ∀ a b : ℕ, (encNat (a + b)).length ≤ (encNat a).length + (encNat b).length + 1 :=
-    fun a b => by
-      rw [encNat_apply, encNat_apply, encNat_apply, Nat.size_eq_bits_len, Nat.size_eq_bits_len,
-        Nat.size_eq_bits_len]
-      have ha_lt : a < 2 ^ Nat.size a := Nat.size_le.1 le_rfl
-      have hb_lt : b < 2 ^ Nat.size b := Nat.size_le.1 le_rfl
-      have hsum_lt : a + b < 2 ^ (max (Nat.size a) (Nat.size b) + 1) := by
-        have h1 : a < 2 ^ max (Nat.size a) (Nat.size b) :=
-          ha_lt.trans_le (Nat.pow_le_pow_right (by decide) (le_max_left _ _))
-        have h2 : b < 2 ^ max (Nat.size a) (Nat.size b) :=
-          hb_lt.trans_le (Nat.pow_le_pow_right (by decide) (le_max_right _ _))
-        rw [pow_succ']; omega
-      exact (Nat.size_le.2 hsum_lt).trans (by omega)
-  have hlen_po : ∀ L : List ℕ,
-      (encList encNat (passOddsAdd L)).length ≤ (encList encNat L).length + 2 * L.length := by
-    intro L
-    induction L using list_two_step_ind with
-    | h0 => simp [passOddsAdd]
-    | h1 a => simp [passOddsAdd]
-    | h2 a b rest ih =>
-      have hab := hadd_len a b
-      simp only [passOddsAdd, encList_cons, List.length_append, length_delimit, List.length_cons]
-      omega
-  obtain ⟨d_po, hpo_sf⟩ := computableInO_streamFold (encA := encNat)
-    (encS := encProd encBool encNat) (encB := encNat) Prod.fst Prod.snd (fun _ => rfl)
-    hnext_po hemit_po
-    (g := fun q : (Bool × ℕ) × List ℕ =>
-      if q.1.1 then match q.2 with | [] => [] | y :: rest => (q.1.2 + y) :: passOddsAdd rest
-      else passOddsAdd q.2)
-    (fun q => by
-      rcases q with ⟨⟨b, prev⟩, L⟩
-      cases b with
-      | false =>
-        cases L with
-        | nil => rfl
-        | cons x t => simpa [streamEmit] using passOddsAdd_streamEmit (x :: t)
-      | true =>
-        cases L with
-        | nil => rfl
-        | cons y rest =>
-          simp only [↓reduceIte, encList_cons, streamEmit, encList_nil, List.append_nil]
-          rw [passOddsAdd_streamEmit])
-    (lMax := fun q => (encNat q.1.2).length + listMax (fun v => (encNat v).length) q.2 + 8)
-    (B := fun q => (encNat q.1.2).length + listMax (fun v => (encNat v).length) q.2 +
-      (encList encNat q.2).length + 2 * q.2.length + 1)
-    (fun q j _ => by
-      let next_fn : (Bool × ℕ) × ℕ → Bool × ℕ :=
-        fun q => if q.1.1 then (false, 0) else (true, q.2)
-      have hst : (streamState q.1 next_fn q.2 j).2 = q.1.2 ∨
-          (streamState q.1 next_fn q.2 j).2 = 0 ∨
-          ∃ v ∈ q.2, (streamState q.1 next_fn q.2 j).2 = v := by
-        have htake : ∀ xs : List ℕ, (∀ v ∈ xs, v ∈ q.2) → ∀ st : Bool × ℕ,
-            (st.2 = q.1.2 ∨ st.2 = 0 ∨ ∃ v ∈ q.2, st.2 = v) →
-            (xs.foldl (fun s a => if s.1 then (false, 0) else (true, a)) st).2 = q.1.2 ∨
-            (xs.foldl (fun s a => if s.1 then (false, 0) else (true, a)) st).2 = 0 ∨
-            ∃ v ∈ q.2, (xs.foldl (fun s a => if s.1 then (false, 0) else (true, a)) st).2 = v := by
-          intro xs hxs st hst
-          induction xs generalizing st with
-          | nil => exact hst
-          | cons a t ih =>
-            apply ih (fun v hv => hxs v (List.mem_cons_of_mem _ hv))
-            cases hb : st.1
-            · right; right; exact ⟨a, hxs a (List.mem_cons_self ..), by simp [hb]⟩
-            · right; left; simp [hb]
-        exact htake (q.2.take j) (fun v hv => List.mem_of_mem_take hv) q.1 (Or.inl rfl)
-      have hb := encBool_length_le_two (streamState q.1 next_fn q.2 j).1
-      have hn : (encNat (streamState q.1 next_fn q.2 j).2).length ≤
-          (encNat q.1.2).length + listMax (fun v => (encNat v).length) q.2 := by
-        rcases hst with h | h | ⟨v, hv, h⟩
-        · rw [h]; omega
-        · rw [h, encNat_apply, Nat.zero_bits]; simp
-        · rw [h]
-          exact (le_listMax (f := fun v => (encNat v).length) hv).trans (Nat.le_add_left _ _)
-      change (encProd encBool encNat (streamState q.1 next_fn q.2 j)).length ≤ _
-      rw [length_encProd]; omega)
-    (fun q j hj => (le_listMax (f := fun v => (encNat v).length) (List.getElem_mem hj)).trans
-      (by omega))
-    ⟨3, fun q => by
-      rcases q with ⟨⟨b, prev⟩, L⟩
-      cases b
-      · have h1 := hlen_po L
-        dsimp only
-        simp only [Bool.false_eq_true, ↓reduceIte]
-        omega
-      · cases L with
-        | nil => simp
-        | cons y rest =>
-          have hy : (encNat y).length ≤ listMax (fun v => (encNat v).length) (y :: rest) :=
-            le_listMax (f := fun v => (encNat v).length) (List.mem_cons_self ..)
-          have had := hadd_len prev y
-          have hr := hlen_po rest
-          dsimp only
-          simp only [↓reduceIte, encList_cons, List.length_append, length_delimit, List.length_cons]
-          omega⟩
-  let D_po := max d_po 1
+  obtain ⟨d_ev, hev⟩ := ComputableInO.streamEvens encNat
+  obtain ⟨d_po, hpo0⟩ := ComputableInO.streamPairAdjacentWith (encP := encUnit)
+    (f := fun (_ : Unit) x y => x + y)
+    (ComputableInPolyTime.binary_add'
+      ((ComputableInPolyTime.snd encUnit encNat).comp
+        (ComputableInPolyTime.fst (encProd encUnit encNat) encNat))
+      (ComputableInPolyTime.snd (encProd encUnit encNat) encNat))
+  have hwrapU : ComputableInO (fun L : List ℕ => ((), L))
+      (encList encNat) (encProd encUnit (encList encNat))
+      (fun L => (encList encNat L).length) (fun L => (encList encNat L).length) :=
+    ((ComputableInO.constZero ()).prod ComputableInO.id').weaken (by bigO) (by bigO)
   have hpo : ComputableInO passOddsAdd (encList encNat) (encList encNat)
       (fun L => (encList encNat L).length +
-        (L.length + 1) * (listMax (fun v => (encNat v).length) L + 1) ^ D_po)
-      (fun L => (encList encNat L).length + L.length +
-        (listMax (fun v => (encNat v).length) L + 1) ^ D_po) := by
-    refine (hpo_sf.comp (computableInO_pair_const_id (false, (0 : ℕ)))).weaken
-      ⟨9 ^ d_po + 12, fun L => ?_⟩ ⟨9 ^ d_po + 3, fun L => ?_⟩
-    · dsimp only [D_po]
-      rw [length_encProd]
-      dsimp only
-      have h0 : (encNat 0).length = 0 := by simp [encNat_apply]
-      have hb0 : (encProd encBool encNat (false, 0)).length ≤ 5 := by
-        rw [length_encProd, h0]; dsimp only; have := encBool_length_le_two false; omega
-      rw [h0]
-      have hpow : (0 + listMax (fun v => (encNat v).length) L + 8 + 1) ^ d_po ≤
-          9 ^ d_po * (listMax (fun v => (encNat v).length) L + 1) ^ max d_po 1 := by
-        rw [Nat.zero_add, Nat.add_assoc _ 8 1]
-        exact pow_shift_le (k := 9) (by decide) (le_max_left _ _)
-      have hmul : (L.length + 1) * (0 + listMax (fun v => (encNat v).length) L + 8 + 1) ^ d_po ≤
-          9 ^ d_po *
-            ((L.length + 1) * (listMax (fun v => (encNat v).length) L + 1) ^ max d_po 1) := by
-        calc _ ≤ (L.length + 1) *
-              (9 ^ d_po * (listMax (fun v => (encNat v).length) L + 1) ^ max d_po 1) :=
-              Nat.mul_le_mul_left _ hpow
-          _ = _ := by ring
-      have h1 : (L.length + 1) * (listMax (fun v => (encNat v).length) L + 1) ^ max d_po 1 ≤
-          (encList encNat L).length +
-            (L.length + 1) * (listMax (fun v => (encNat v).length) L + 1) ^ max d_po 1 + 1 := by
-        omega
-      have hmul9 := Nat.mul_le_mul_left (9 ^ d_po) h1
-      have hlin :
-          2 * (encList encNat L).length + 2 * (encProd encBool encNat (false, 0)).length + 1 ≤
-          12 * ((encList encNat L).length +
-            (L.length + 1) * (listMax (fun v => (encNat v).length) L + 1) ^ max d_po 1 + 1) := by
-        omega
-      calc _ ≤ (2 * (encList encNat L).length +
-              2 * (encProd encBool encNat (false, 0)).length + 1) +
-            9 ^ d_po * ((L.length + 1) *
-              (listMax (fun v => (encNat v).length) L + 1) ^ max d_po 1) := by omega
-        _ ≤ 12 * _ + 9 ^ d_po * _ := Nat.add_le_add hlin hmul9
-        _ = (9 ^ d_po + 12) * _ := by ring
-    · dsimp only [D_po]
-      have h0 : (encNat 0).length = 0 := by simp [encNat_apply]
-      rw [h0]
-      have hpow : (0 + listMax (fun v => (encNat v).length) L + 8 + 1) ^ d_po ≤
-          9 ^ d_po * (listMax (fun v => (encNat v).length) L + 1) ^ max d_po 1 := by
-        rw [Nat.zero_add, Nat.add_assoc _ 8 1]
-        exact pow_shift_le (k := 9) (by decide) (le_max_left _ _)
-      have h1 : (listMax (fun v => (encNat v).length) L + 1) ^ max d_po 1 ≤
-          (encList encNat L).length + L.length +
-            (listMax (fun v => (encNat v).length) L + 1) ^ max d_po 1 + 1 := by
-        omega
-      have hmul9 := Nat.mul_le_mul_left (9 ^ d_po) h1
-      have hlin : 2 * (encList encNat L).length + 2 * L.length +
-            listMax (fun v => (encNat v).length) L + 1 ≤
-          3 * ((encList encNat L).length + L.length +
-            (listMax (fun v => (encNat v).length) L + 1) ^ max d_po 1 + 1) := by
-        have hp := Nat.le_self_pow (Nat.ne_of_gt (lt_of_lt_of_le zero_lt_one (le_max_right d_po 1)))
-          (listMax (fun v => (encNat v).length) L + 1)
-        omega
-      calc _ ≤ (2 * (encList encNat L).length + 2 * L.length +
-              listMax (fun v => (encNat v).length) L + 1) +
-            9 ^ d_po * (listMax (fun v => (encNat v).length) L + 1) ^ max d_po 1 := by omega
-        _ ≤ 3 * _ + 9 ^ d_po * _ := Nat.add_le_add hlin hmul9
-        _ = (9 ^ d_po + 3) * _ := by ring
-  let D_st := max d_ev D_po
+        (L.length + 1) * (listMax (fun v => (encNat v).length) L + 1) ^ d_po)
+      (fun L => (encList encNat L).length +
+        (L.length + 1) * (listMax (fun v => (encNat v).length) L + 1) ^ d_po) := by
+    refine (hpo0.comp hwrapU).mono 3 (fun L => ?_) (fun L => ?_) <;>
+    · simp only [encStreamInput, length_encProd, encUnit_apply, List.length_nil, mul_zero,
+        zero_add]; omega
+  let D_st := max d_ev (max d_po 1)
   have hyst : ComputableInO yatesStep (encList encNat) (encList encNat)
       (fun L => (encList encNat L).length +
         (L.length + 1) * (listMax (fun v => (encNat v).length) L + 1) ^ D_st)
-      (fun L => (encList encNat L).length + L.length +
-        (listMax (fun v => (encNat v).length) L + 1) ^ D_st) := by
+      (fun L => (encList encNat L).length +
+        (L.length + 1) * (listMax (fun v => (encNat v).length) L + 1) ^ D_st) := by
     have happ := (ComputableInO.of_linear (ComputableInDegree.listAppend encNat)).comp_linear
       (hev.prod hpo)
     refine happ.weaken ⟨2, fun L => ?_⟩ ⟨2, fun L => ?_⟩ <;>
-    · dsimp only
-      have hp1 : (listMax (fun v => (encNat v).length) L + 1) ^ d_ev ≤
-          (listMax (fun v => (encNat v).length) L + 1) ^ D_st :=
-        Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_left _ _)
-      have hp2 : (listMax (fun v => (encNat v).length) L + 1) ^ D_po ≤
-          (listMax (fun v => (encNat v).length) L + 1) ^ D_st :=
-        Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_right _ _)
+    · dsimp only [D_st]
+      have hp1 := Nat.pow_le_pow_right
+        (by omega : 1 ≤ listMax (fun v => (encNat v).length) L + 1) (le_max_left d_ev (max d_po 1))
+      have hp2 := Nat.pow_le_pow_right
+        (by omega : 1 ≤ listMax (fun v => (encNat v).length) L + 1)
+        ((le_max_left d_po 1).trans (le_max_right d_ev (max d_po 1)))
       have hm1 := Nat.mul_le_mul_left (L.length + 1) hp1
       have hm2 := Nat.mul_le_mul_left (L.length + 1) hp2
+      have hle := hp1.trans (Nat.le_mul_of_pos_left _ (by omega : 0 < L.length + 1))
       omega
   obtain ⟨c_cm, hcm⟩ := computableInO_countMasks
   have hmax_k : ∀ x : SymAndInstance, ∀ k ≤ x.n,
@@ -2630,31 +2035,23 @@ private theorem computableInO_yatesZeta :
   let R_y (x : SymAndInstance) :=
     2 * (2 ^ x.n * (2 * (x.n + Nat.log2 ((encSymAndInstance x).length + 1) + 1) + 1)) +
       (2 ^ x.n + 1) * (x.n + Nat.log2 ((encSymAndInstance x).length + 1) + 2) ^ D_st
+  have hstep_R (x : SymAndInstance) (k : ℕ) (hk : k ≤ x.n) :
+      (encList encNat (yatesStep^[k] (countMasks x))).length +
+        ((yatesStep^[k] (countMasks x)).length + 1) *
+          (listMax (fun v => (encNat v).length) (yatesStep^[k] (countMasks x)) + 1) ^ D_st ≤
+        R_y x := by
+    have h1 := henc_k x k hk
+    have h2 := length_yatesStep_iter_two_pow (countMasks_length x) hk
+    have h3 := hmax_k x k hk
+    have hp := Nat.pow_le_pow_left (by omega : listMax (fun v => (encNat v).length)
+      (yatesStep^[k] (countMasks x)) + 1 ≤
+      x.n + Nat.log2 ((encSymAndInstance x).length + 1) + 2) D_st
+    have hm := Nat.mul_le_mul_left (2 ^ x.n + 1) hp
+    dsimp only [R_y]; rw [h2]; omega
   have hit := ComputableInO.iterate computableInO_n_nat hcm hyst
     (R := R_y) (Q := R_y)
     (B := fun x => 2 ^ x.n * (2 * (x.n + Nat.log2 ((encSymAndInstance x).length + 1) + 1) + 1))
-    (fun x k hk => by
-      have h1 := henc_k x k hk
-      have h2 := length_yatesStep_iter_two_pow (countMasks_length x) hk
-      have h3 := hmax_k x k hk
-      have hp := Nat.pow_le_pow_left (by omega : listMax (fun v => (encNat v).length)
-        (yatesStep^[k] (countMasks x)) + 1 ≤
-        x.n + Nat.log2 ((encSymAndInstance x).length + 1) + 2) D_st
-      have hm := Nat.mul_le_mul_left (2 ^ x.n + 1) hp
-      dsimp only [R_y]; rw [h2]; omega)
-    (fun x k hk => by
-      have h1 := henc_k x k hk
-      have h2 := length_yatesStep_iter_two_pow (countMasks_length x) hk
-      have h3 := hmax_k x k hk
-      have hp := (Nat.pow_le_pow_left (by omega : listMax (fun v => (encNat v).length)
-        (yatesStep^[k] (countMasks x)) + 1 ≤
-        x.n + Nat.log2 ((encSymAndInstance x).length + 1) + 2) D_st).trans
-        (Nat.le_mul_of_pos_left _ (by omega : 0 < 2 ^ x.n + 1))
-      have h2n_1 : 2 ^ x.n ≤
-          2 ^ x.n * (2 * (x.n + Nat.log2 ((encSymAndInstance x).length + 1) + 1) + 1) :=
-        Nat.le_mul_of_pos_right _ (by omega)
-      dsimp only [R_y]; rw [h2]; omega)
-    (fun x k hk => henc_k x k hk)
+    hstep_R hstep_R (fun x k hk => henc_k x k hk)
   let C_y := max c_cm (D_st + 2) + 2 * D_st + 4
   have hR_bound : ∀ (r : ℕ) (_hr : r ≤ 1) (x : SymAndInstance),
       (x.n + 1) ^ r * R_y x ≤ 18 ^ (D_st + 2) * symBox C_y (fun _ => 0) x :=
@@ -2674,8 +2071,7 @@ private theorem computableInO_yatesZeta :
           _ = (2 ^ x.n + A) * (x.n + 1) ^ (D_st + r) * (Nat.log2 A + 2) ^ D_st := by
               rw [pow_add]; ring
           _ ≤ 2 * 3 ^ (D_st + 1) * 2 ^ D_st * symBox C_y (fun _ => 0) x := hlog
-      have hD1 : 1 ≤ D_st := by
-        dsimp only [D_st, D_po]; exact le_trans (le_max_right _ _) (le_max_right _ _)
+      have hD1 : 1 ≤ D_st := by dsimp only [D_st]; omega
       have h2pow : 2 * (x.n + Nat.log2 A + 1) + 1 ≤ 2 * (x.n + Nat.log2 A + 2) ^ D_st := by
         have hle := Nat.le_self_pow (Nat.ne_of_gt hD1) (x.n + Nat.log2 A + 2)
         omega
@@ -3318,7 +2714,7 @@ private theorem computableInO_tabulateOut {out : ℕ → Bool} {T S : ℕ → �
     have h_enc := hstep_enc_le x x.gates.length le_rfl
     have hg := gates_length_le_encSymAndInstance x
     have hn_s : (encNat x.gates.length).length + 1 ≤ A := by
-      have := encNat_length_le x.gates.length; omega
+      have := length_encNat_le_self x.gates.length; omega
     have hA_c : A ^ c_s ≤ A ^ C := Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_left _ _)
     have hA_3 : A ^ 3 ≤ A ^ C := Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_right _ _)
     have hA_2 : A ^ 2 ≤ A ^ C := Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)
@@ -3386,7 +2782,7 @@ private theorem computableInO_queryEntries :
         ComputableInPolyTime.natBits.comp (snd encNat encNat)
       exact hbits.prod ((const true).prod ((fst encNat encNat).prod (const false)))
     exact h1.cons' (const [])
-  obtain ⟨d_f, hfold⟩ := computableInO_streamFold (encA := encNat) (encS := encNat)
+  obtain ⟨d_f, hfold⟩ := ComputableInO.streamFold (encA := encNat) (encS := encNat)
     (encB := encJoinItem) (encIn := encProd encNat (encList encNat))
     Prod.fst Prod.snd (fun _ => rfl) hnext hemit
     (g := fun q : ℕ × List ℕ => queryEntriesFrom q.1 q.2)
@@ -3394,7 +2790,7 @@ private theorem computableInO_queryEntries :
     (lMax := fun q => Nat.log2 (q.1 + q.2.length + 1) +
       listMax (fun v => (encNat v).length) q.2 + 8)
     (B := fun q => (q.2.length + 1) * (Nat.log2 (q.1 + q.2.length + 1) +
-      listMax (fun v => (encNat v).length) q.2 + 10))
+      listMax (fun v => (encNat v).length) q.2 + 10)) 1
     (fun q j _ => by
       have hst : streamState q.1 (fun p : ℕ × ℕ => p.1 + 1) q.2 j ≤ q.1 + q.2.length := by
         have htake : ∀ xs : List ℕ, ∀ s : ℕ, xs.foldl (fun a _ => a + 1) s = s + xs.length :=
@@ -3624,22 +3020,22 @@ private theorem computableInO_extractMatched :
     have htest : ComputableInPolyTime (fun q : Bool × JoinItem => q.2.2.1)
         (encProd encBool encJoinItem) encBool := by fun_prop
     exact htest.ite (hpair.cons' (const [])) (const [])
-  obtain ⟨d_f, hsf⟩ := computableInO_streamFold (encA := encJoinItem) (encS := encBool)
-    (encB := encProd encBits encBool) Prod.fst Prod.snd (fun _ => rfl) hnext hemit
-    (g := fun q : Bool × List JoinItem => extractMatched q.1 q.2)
-    (fun q => extractMatched_streamEmit q.1 q.2)
-    (lMax := fun q => listMax (fun p : JoinItem => (encJoinItem p).length) q.2 + 4)
-    (B := fun q => (q.2.length + 1) *
-      (listMax (fun p : JoinItem => (encJoinItem p).length) q.2 + 1))
-    (fun q j _ => (encBool_length_le_two _).trans (by omega))
-    (fun q j hj => (le_listMax (f := fun p : JoinItem => (encJoinItem p).length)
-      (List.getElem_mem hj)).trans (by omega))
-    ⟨6, fun q => by
+  obtain ⟨d_f, hsf⟩ := ComputableInO.streamFold_const (encA := encJoinItem) (encS := encBool)
+    (encB := encProd encBits encBool) false hnext hemit (g := extractMatched false)
+    (extractMatched_streamEmit false)
+    (lMax := fun L => listMax (fun p : JoinItem => (encJoinItem p).length) L)
+    (B := fun L => (L.length + 1) *
+      (listMax (fun p : JoinItem => (encJoinItem p).length) L + 1)) 1
+    (fun _ _ _ => by simp only [encBool_apply, List.length_singleton]; omega)
+    (fun L j hj => by
+      have := le_listMax (f := fun p : JoinItem => (encJoinItem p).length) (List.getElem_mem hj)
+      omega)
+    ⟨6, fun L => by
       have haux : ∀ (b : Bool) (l : List JoinItem),
           (∀ p ∈ l, (encJoinItem p).length ≤
-            listMax (fun r : JoinItem => (encJoinItem r).length) q.2) →
+            listMax (fun r : JoinItem => (encJoinItem r).length) L) →
           (encList (encProd encBits encBool) (extractMatched b l)).length ≤
-            l.length * (2 * (listMax (fun r : JoinItem => (encJoinItem r).length) q.2 + 3)) := by
+            l.length * (2 * (listMax (fun r : JoinItem => (encJoinItem r).length) L + 3)) := by
         intro b l hl
         induction l generalizing b with
         | nil => simp [extractMatched]
@@ -3660,84 +3056,28 @@ private theorem computableInO_extractMatched :
               omega
             have := ht b
             nlinarith
-      have h1 := haux q.1 q.2 (fun p hp =>
+      have h1 := haux false L (fun p hp =>
         le_listMax (f := fun r : JoinItem => (encJoinItem r).length) hp)
-      have hmul : q.2.length *
-            (2 * (listMax (fun r : JoinItem => (encJoinItem r).length) q.2 + 3)) ≤
-          6 * ((q.2.length + 1) *
-            (listMax (fun p : JoinItem => (encJoinItem p).length) q.2 + 1)) := by
-        calc _ ≤ (q.2.length + 1) *
-                (6 * (listMax (fun p : JoinItem => (encJoinItem p).length) q.2 + 1)) :=
+      have hmul : L.length *
+            (2 * (listMax (fun r : JoinItem => (encJoinItem r).length) L + 3)) ≤
+          6 * ((L.length + 1) *
+            (listMax (fun p : JoinItem => (encJoinItem p).length) L + 1)) := by
+        calc _ ≤ (L.length + 1) *
+                (6 * (listMax (fun p : JoinItem => (encJoinItem p).length) L + 1)) :=
                 Nat.mul_le_mul (Nat.le_succ _) (by omega)
           _ = _ := by ring
       exact (h1.trans hmul).trans (Nat.mul_le_mul_left 6 (Nat.le_succ _))⟩
-  let D := max d_f 1
-  refine ⟨D, (hsf.comp (computableInO_pair_const_id false)).weaken
-    ⟨5 ^ d_f + 4, fun L => ?_⟩ ⟨5 ^ d_f + 3, fun L => ?_⟩⟩
-  · dsimp only [D]
-    rw [length_encProd]
-    dsimp only
-    have hb := encBool_length_le_two false
-    have hpow := pow_shift_le (x := listMax (fun p : JoinItem => (encJoinItem p).length) L)
-      (k := 5) (by decide) (le_max_left d_f 1)
-    have hmul : (L.length + 1) *
-          (listMax (fun p : JoinItem => (encJoinItem p).length) L + 4 + 1) ^ d_f ≤
-        5 ^ d_f * ((L.length + 1) *
-          (listMax (fun p : JoinItem => (encJoinItem p).length) L + 1) ^ max d_f 1) := by
-      calc _ ≤ (L.length + 1) *
-            (5 ^ d_f * (listMax (fun p : JoinItem => (encJoinItem p).length) L + 1) ^
-              max d_f 1) := Nat.mul_le_mul_left _ hpow
-        _ = _ := by ring
-    have h1 : (L.length + 1) *
-          (listMax (fun p : JoinItem => (encJoinItem p).length) L + 1) ^ max d_f 1 ≤
-        (encList encJoinItem L).length +
-          (L.length + 1) *
-            (listMax (fun p : JoinItem => (encJoinItem p).length) L + 1) ^ max d_f 1 + 1 + 1 := by
-      omega
-    have hmul5 := Nat.mul_le_mul_left (5 ^ d_f) h1
-    have hlin : 2 * (encList encJoinItem L).length + 2 * (encBool false).length + 1 ≤
-        4 * ((encList encJoinItem L).length + (L.length + 1) *
-          (listMax (fun p : JoinItem => (encJoinItem p).length) L + 1) ^ max d_f 1 + 1 + 1) := by
-      omega
-    calc _ ≤ 2 * (encList encJoinItem L).length + 2 * (encBool false).length + 1 +
-          5 ^ d_f * ((L.length + 1) *
-            (listMax (fun p : JoinItem => (encJoinItem p).length) L + 1) ^ max d_f 1) := by omega
-      _ ≤ 4 * _ + 5 ^ d_f * _ := Nat.add_le_add hlin hmul5
-      _ = (5 ^ d_f + 4) * _ := by ring
-  · dsimp only [D]
-    have hpow := pow_shift_le (x := listMax (fun p : JoinItem => (encJoinItem p).length) L)
-      (k := 5) (by decide) (le_max_left d_f 1)
-    have h1 : (encList encJoinItem L).length ≤
-        2 * ((L.length + 1) * (listMax (fun p : JoinItem => (encJoinItem p).length) L + 1)) := by
-      have hlen := length_encList_le encJoinItem L
-        (b := listMax (fun r : JoinItem => (encJoinItem r).length) L)
-        fun p hp => le_listMax (f := fun r : JoinItem => (encJoinItem r).length) hp
-      calc _ ≤ (L.length + 1) *
-              (2 * (listMax (fun p : JoinItem => (encJoinItem p).length) L + 1)) :=
-            hlen.trans (Nat.mul_le_mul (Nat.le_succ _) (by omega))
-        _ = _ := by ring
-    set A := (listMax (fun p : JoinItem => (encJoinItem p).length) L + 1) ^ max d_f 1
-    set B := (L.length + 1) * (listMax (fun p : JoinItem => (encJoinItem p).length) L + 1)
-    have hpow' : (listMax (fun p : JoinItem => (encJoinItem p).length) L + 4 + 1) ^ d_f ≤
-        5 ^ d_f * A := by
-      rw [Nat.add_assoc _ 4 1]; exact hpow
-    have hsum : 5 ^ d_f * A + 3 * B ≤ (5 ^ d_f + 3) * (A + B + 1 + 1) := by
-      have h1' := Nat.add_le_add (Nat.mul_le_mul_right A (Nat.le_add_right (5 ^ d_f) 3))
-        (Nat.mul_le_mul_right B (Nat.le_add_left 3 (5 ^ d_f)))
-      calc 5 ^ d_f * A + 3 * B ≤ (5 ^ d_f + 3) * A + (5 ^ d_f + 3) * B := h1'
-        _ = (5 ^ d_f + 3) * (A + B) := by ring
-        _ ≤ (5 ^ d_f + 3) * (A + B + 1 + 1) := Nat.mul_le_mul_left _ (by omega)
-    have hpow'' : (listMax (fun p : JoinItem => (encJoinItem p).length) L + (4 + 1)) ^ d_f ≤
-        5 ^ d_f * A := by
-      rw [← Nat.add_assoc]; exact hpow'
-    calc (encList encJoinItem L).length +
-          ((listMax (fun p : JoinItem => (encJoinItem p).length) L + 4 + 1) ^ d_f +
-            (L.length + 1) * (listMax (fun p : JoinItem => (encJoinItem p).length) L + 1))
-        ≤ 2 * B + (5 ^ d_f * A + B) := by
-          rw [Nat.add_assoc (listMax (fun p : JoinItem => (encJoinItem p).length) L) 4 1]
-          omega
-      _ = 5 ^ d_f * A + 3 * B := by ring
-      _ ≤ (5 ^ d_f + 3) * (A + B + 1 + 1) := hsum
+  refine ⟨d_f, hsf.mono 3 (fun L => by omega) (fun L => ?_)⟩
+  have h1 : (encList encJoinItem L).length ≤
+      2 * ((L.length + 1) * (listMax (fun p : JoinItem => (encJoinItem p).length) L + 1)) := by
+    have hlen := length_encList_le encJoinItem L
+      (b := listMax (fun r : JoinItem => (encJoinItem r).length) L)
+      fun p hp => le_listMax (f := fun r : JoinItem => (encJoinItem r).length) hp
+    calc _ ≤ (L.length + 1) *
+            (2 * (listMax (fun p : JoinItem => (encJoinItem p).length) L + 1)) :=
+          hlen.trans (Nat.mul_le_mul (Nat.le_succ _) (by omega))
+      _ = _ := by ring
+  omega
 
 private theorem length_joinInput_le (out : ℕ → Bool) (x : SymAndInstance) :
     (tabulateOut out x.gates.length ++ queryEntries (yatesZeta x.n (countMasks x))).length ≤
@@ -4211,8 +3551,8 @@ theorem computableInO_truthTableList_of_computableInO {out : ℕ → Bool} {T S 
           have := hsub S
           dsimp only [N, extracted, joined, joinInput] at this ⊢
           omega)
-  obtain ⟨d_st, hstrip_raw⟩ := computableInO_streamMap
-    (fun r : List Bool × Bool => r.2) (ComputableInPolyTime.snd encBits encBool)
+  obtain ⟨d_st, hstrip_raw⟩ := ComputableInO.streamMap
+    (f := fun r : List Bool × Bool => r.2) (ComputableInPolyTime.snd encBits encBool)
   have hbits_raw : ComputableInO (fun x : SymAndInstance => (restored x).map Prod.snd)
       encSymAndInstance encBits
       (fun x => (2 ^ x.n + ((encSymAndInstance x).length + 1) ^ (C_r + d_st + 2) *
@@ -4330,8 +3670,7 @@ theorem computableInO_truthTableList {out : ℕ → Bool}
   · set A := (encSymAndInstance x).length + 1
     set N := x.n + 1
     have hg := gates_length_le_encSymAndInstance x
-    have hlen : (encNat x.gates.length).length ≤ x.gates.length := by
-      rw [encNat_apply, Nat.size_eq_bits_len]; exact Nat.size_le_self _
+    have hlen := length_encNat_le_self x.gates.length
     have hB : B x.gates.length + 1 ≤ 2 * A ^ d := by
       have h1 : B x.gates.length ≤ A ^ d := by
         dsimp only [B]
