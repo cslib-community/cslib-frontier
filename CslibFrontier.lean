@@ -6557,6 +6557,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.SparseBranchAsy
 public import CslibFrontier.Foundations.Computability.DistinctValues
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Tournament
 public import CslibFrontier.Crypto.Computational.PRGToOneWay
+public import CslibFrontier.Crypto.Protocols.UC.PPT.HybridSim
 public import CslibFrontier.Foundations.Relation.Transport
 public import CslibFrontier.Algorithms.WordRAM.Yates
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
