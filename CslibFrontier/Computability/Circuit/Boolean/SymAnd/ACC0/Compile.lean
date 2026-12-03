@@ -42,6 +42,7 @@ import CslibFrontier.Foundations.Data.Polynomial.ParityAmplifier
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.Data.Nat.ResidueSum
 import Mathlib.Algebra.BigOperators.ModEq
@@ -2476,17 +2477,8 @@ private theorem evalLayerQMod_modEq {n g m ℓ M : ℕ} (hm : 0 < m) (hM : 0 < M
             · rintro ⟨⟨p, i⟩, ⟨hprime, hdvd⟩, hmem⟩
               exact ⟨(p.val, i.val), mem_relList_iff.2 ⟨p.isLt, i.isLt, hprime, hdvd⟩, by
                 simpa only [slotToNat, slotOffset, rIdx, nSlot, Nat.add_assoc] using hmem⟩
-          have hprod : (1 - ∏ pi ∈ rel m,
-              (1 - bitVal ℤ (decide ((r, Sum.inr (k, pi)) ∈
-                decodeIdxSet c.1 c.2.size m (Nat.log 2 (c.1 + c.2.size) + 1) uSub)))) =
-              bitVal ℤ (decide (∃ pi ∈ rel m, (r, Sum.inr (k, pi)) ∈
-                decodeIdxSet c.1 c.2.size m (Nat.log 2 (c.1 + c.2.size) + 1) uSub)) := by
-            simp only [← bitVal_not]
-            simp only [bitVal, Bool.not_eq_true', decide_eq_false_iff_not, Finset.prod_boole,
-              decide_eq_true_eq]
-            simp only [← not_and, ← not_exists, ite_not]
-            split <;> simp
-          rw [hprod, Bool.eq_iff_iff.2 (hany_iff.trans decide_eq_true_iff.symm)]
+          rw [← bitVal_decide_exists_mem,
+            Bool.eq_iff_iff.2 (hany_iff.trans decide_eq_true_iff.symm)]
           exact hbitMod _
     · have hnotlt1 :
           ¬ c.1 + c.2.size + (k.val * ((m + 1) * (m + 1)) + p.val * (m + 1) + i.val) < c.1 := by
