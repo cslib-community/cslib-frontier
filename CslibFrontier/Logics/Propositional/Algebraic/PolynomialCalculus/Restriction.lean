@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Logics.Propositional.Algebraic.Boolean
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.SubstituteOne
-import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Composition
 import Mathlib.Algebra.MonoidAlgebra.Module
 import Mathlib.Algebra.Ring.GeomSum

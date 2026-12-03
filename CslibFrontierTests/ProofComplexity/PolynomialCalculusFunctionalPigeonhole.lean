@@ -17,7 +17,7 @@ uniformly in the number of pigeons, and its boundaries: with one hole the bound 
 refutation of `algFPHP 2 1` in `CslibFrontierTests.ProofComplexity.AlgebraicFunctionalPigeonhole`
 attains, and without holes there is a refutation of degree `0`. The size lower bound for a thousand
 holes, where a refutation exists, its linear exponent `n / 128`, and the bound `2 ^ Ω(n)` along a
-family with `n ^ 3` pigeons.
+family of refutations with `n ^ 3` pigeons, which exists from two holes on.
 -/
 
 namespace CslibFrontierTests.ProofComplexity.PolynomialCalculusFunctionalPigeonhole
@@ -67,11 +67,21 @@ example {m n : ℕ} {ls : List (MvPolynomial (Fin m × Fin n) ℚ)} (hn : 4 ≤ 
   nlinarith [mul_self_le_mul_self (by linarith : (0 : ℝ) ≤ (n : ℝ) / 2)
     (by linarith : (n : ℝ) / 2 ≤ (n : ℝ) - 2)]
 
-/-- The bound `2 ^ Ω(n)` for `n ^ 3` pigeons and `n` holes. -/
-example (ls : ∀ n : ℕ, List (MvPolynomial (Fin (n ^ 3) × Fin n) ℚ))
-    (h : ∀ n, PC.IsProof (algFPHP (n ^ 3) n ℚ) (ls n)) (h1 : ∀ n, 1 ∈ ls n) :
-    (fun n : ℕ => (n : ℝ)) =O[atTop] fun n => Real.log (PC.size (ls n)) :=
-  isBigO_natCast_log_size_of_isProof_algFPHP (m := fun n => n ^ 3) (n := fun n => n)
-    (R := fun _ => ℚ) h h1 tendsto_id
+/-- The bound `2 ^ Ω(n)` for `n ^ 3` pigeons and `n` holes: there is a family that refutes the
+principle from two holes on, and its sizes satisfy `n = O(ln S)`. -/
+example : ∃ ls : ∀ n : ℕ, List (MvPolynomial (Fin (n ^ 3) × Fin n) ℚ),
+    (∀ᶠ n in atTop, PC.IsProof (algFPHP (n ^ 3) n ℚ) (ls n) ∧ 1 ∈ ls n) ∧
+      (fun n : ℕ => (n : ℝ)) =O[atTop] fun n => Real.log (PC.size (ls n)) := by
+  have hex (n : ℕ) : ∃ ls : List (MvPolynomial (Fin (n ^ 3) × Fin n) ℚ),
+      2 ≤ n → PC.IsProof (algFPHP (n ^ 3) n ℚ) ls ∧ 1 ∈ ls := by
+    by_cases hn : 2 ≤ n
+    · have hlt : n < n ^ 3 := lt_self_pow₀ (by omega) (by norm_num)
+      obtain ⟨_, ls, h, h1, _⟩ := exists_pc_refutableInDegree_algFPHP_iff (K := ℚ).2 hlt
+      exact ⟨ls, fun _ => ⟨h, h1⟩⟩
+    · exact ⟨[], fun h => absurd h hn⟩
+  choose ls hls using hex
+  have h := (eventually_ge_atTop 2).mono hls
+  exact ⟨ls, h, isBigO_natCast_log_size_of_isProof_algFPHP (m := fun n => n ^ 3) (n := fun n => n)
+    (R := fun _ => ℚ) (h.mono fun _ h => h.1) (h.mono fun _ h => h.2) tendsto_id⟩
 
 end CslibFrontierTests.ProofComplexity.PolynomialCalculusFunctionalPigeonhole

@@ -412,18 +412,19 @@ theorem exp_sq_div_le_size_of_isProof_algFPHP [Nontrivial R]
   nlinarith
 
 /-- **The size of refutations of the algebraic functional pigeonhole principle is `2 ^ Ω(n)`**
-(Corollary 5.7 of the ECCC preprint TR97-042 of [ImpagliazzoPudlakSgall1999]). Along any family of
-refutations of `algFPHP (m i) (n i)` over nontrivial commutative rings, with the number of holes
-tending to infinity and arbitrary numbers of pigeons, `n = O(ln S)`. -/
+(Corollary 5.7 of the ECCC preprint TR97-042 of [ImpagliazzoPudlakSgall1999]). Along any family
+whose members are eventually refutations of `algFPHP (m i) (n i)` over nontrivial commutative
+rings, with the number of holes tending to infinity and arbitrary numbers of pigeons,
+`n = O(ln S)`. -/
 theorem isBigO_natCast_log_size_of_isProof_algFPHP {ι : Type*} {l : Filter ι} {m n : ι → ℕ}
     {R : ι → Type*} [∀ i, CommRing (R i)] [∀ i, Nontrivial (R i)]
     {ls : ∀ i, List (MvPolynomial (Fin (m i) × Fin (n i)) (R i))}
-    (h : ∀ i, PC.IsProof (algFPHP (m i) (n i) (R i)) (ls i)) (h1 : ∀ i, 1 ∈ ls i)
+    (h : ∀ᶠ i in l, PC.IsProof (algFPHP (m i) (n i) (R i)) (ls i)) (h1 : ∀ᶠ i in l, 1 ∈ ls i)
     (hn : Tendsto n l atTop) :
     (fun i => (n i : ℝ)) =O[l] fun i => Real.log (PC.size (ls i)) := by
   refine IsBigO.of_bound 128 ?_
-  filter_upwards [hn.eventually_ge_atTop 4] with i hi
-  have hlow := exp_sq_div_le_size_of_isProof_algFPHP (by omega) (h i) (h1 i)
+  filter_upwards [hn.eventually_ge_atTop 4, h, h1] with i hi h h1
+  have hlow := exp_sq_div_le_size_of_isProof_algFPHP (by omega) h h1
   rw [← Real.le_log_iff_exp_le ((Real.exp_pos _).trans_le hlow),
     div_le_iff₀ (by positivity)] at hlow
   have h4 : (4 : ℝ) ≤ n i := by exact_mod_cast hi
