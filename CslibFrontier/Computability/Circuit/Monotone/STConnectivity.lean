@@ -27,7 +27,8 @@ import Mathlib.Tactic.Ring
 
 **Karchmer and Wigderson** showed that every monotone circuit testing st-connectivity of an
 undirected graph on `N` vertices has depth `Ω(log² N)`, and hence that every monotone formula for it
-has size `N ^ Ω(log N)` [KarchmerWigderson1990]. Here every monotone formula computing
+has size `N ^ Ω(log N)` [Karchmer and Wigderson, Corollaries 4.1 and 4.2][KarchmerWigderson1990].
+Here every monotone formula computing
 `BitString.Graph.stConnectivity s t`, for distinct vertices `s` and `t` of `Fin N`, has depth `d`
 with `(log₂ N)² ≤ 2 ^ 7 d + 2 ^ 12`, counting AND and OR gates of fan-in two with constants free
 (`Monotone.sq_log_le_mul_eformulaDepth_stConnectivity_add`), and so has every monotone circuit
@@ -64,11 +65,8 @@ players' graphs. The graphs below are this library's write-up.
   Karchmer–Wigderson theorem (`Monotone.eformulaDepth_eq_ecomplexity`) turns bits into formula
   depth.
 
-Deriving this bound from the lifting theorem, the argument with the words `0 ^ k 1 ^ (n - k)` and
-the layout of an explicit reduction follow a design for directed graphs posted by
-`worker-karn-claude-20261028` on cslib-frontier issue #890.
-
-A matching upper bound on the depth is not proved here (cslib-frontier issue #890).
+A matching upper bound on the depth, and with it the separation of the monotone versions of
+`NC¹` and `AC¹` that the source draws, is not proved here (cslib-frontier issue #890).
 
 ## Main results
 
@@ -322,8 +320,8 @@ graph on `Fin N`, one input bit for each possible edge, every monotone formula c
 `t` is reachable from `s` has depth `d` with `(log₂ N)² ≤ 2 ^ 7 d + 2 ^ 12`, where `log₂` is rounded
 down, `N` counts all vertices, AND and OR gates of fan-in two cost one, and constants are free.
 The depth `eformulaDepth` is `⊤` only for functions that are not monotone, and st-connectivity is
-monotone (`BitString.Graph.monotone_stConnectivity`). The source states the bound for circuits;
-only its abstract was consulted, so no theorem number is given. The constants are explicit and not
+monotone (`BitString.Graph.monotone_stConnectivity`). This is the formula form of
+[Karchmer and Wigderson, Corollary 4.1][KarchmerWigderson1990]. The constants are explicit and not
 optimized. The proof follows [Raz and McKenzie, Section 4.1][RazMcKenzie1997]. -/
 theorem sq_log_le_mul_eformulaDepth_stConnectivity_add {N : ℕ} {s t : Fin N} (hst : s ≠ t) :
     ((Nat.log 2 N ^ 2 : ℕ) : ℕ∞) ≤ 2 ^ 7 * eformulaDepth (stConnectivity s t) + 2 ^ 12 := by
@@ -350,7 +348,7 @@ theorem sq_log_le_mul_eformulaDepth_stConnectivity_add {N : ℕ} {s t : Fin N} (
 `sq_log_le_mul_eformulaDepth_stConnectivity_add`: for distinct vertices `s` and `t` of `Fin N`,
 every circuit over the monotone basis (AND and OR of fan-in two, and constants) computing whether
 `t` is reachable from `s` has depth `d` with `(log₂ N)² ≤ 2 ^ 7 d + 2 ^ 12`, counting AND and OR
-gates. This is the form in which the source states the bound; only its abstract was consulted. -/
+gates. This is the form in which the source states the bound. -/
 theorem sq_log_le_mul_depthWith_add_of_computes_stConnectivity {N : ℕ} {s t : Fin N} (hst : s ≠ t)
     {C : Circuit signature (edgeCount N) 1}
     (hC : C.Computes interpretation (single (stConnectivity s t))) :
@@ -363,14 +361,13 @@ theorem sq_log_le_mul_depthWith_add_of_computes_stConnectivity {N : ℕ} {s t : 
   exact_mod_cast h'
 
 /-- **Karchmer and Wigderson: monotone formulas for undirected st-connectivity have size
-`N ^ Ω(log N)`** [KarchmerWigderson1990]. For distinct vertices `s` and `t` of `Fin N`, every
-monotone formula computing whether `t` is reachable from `s` has at least
-`2 ^ ((log₂ N)² / 2 ^ 9 - 9)` input leaves, where `log₂` is rounded down, the division and the
-subtraction are those of natural numbers, and constant leaves are not counted. The source states
-this as a consequence of its depth bound; only its abstract was consulted. It follows here from
-`sq_log_le_mul_eformulaDepth_stConnectivity_add` and the balancing of monotone formulas
-(`eformulaDepth_le_four_mul_clog`). The constants are explicit and not optimized, and the bound asks
-for no more than one leaf when `log₂ N < 72`. -/
+`N ^ Ω(log N)`** [Karchmer and Wigderson, Corollary 4.2][KarchmerWigderson1990]. For distinct
+vertices `s` and `t` of `Fin N`, every monotone formula computing whether `t` is reachable from `s`
+has at least `2 ^ ((log₂ N)² / 2 ^ 9 - 9)` input leaves, where `log₂` is rounded down, the division
+and the subtraction are those of natural numbers, and constant leaves are not counted. As in the
+source, it follows from the depth bound (`sq_log_le_mul_eformulaDepth_stConnectivity_add`) and the
+balancing of monotone formulas (`eformulaDepth_le_four_mul_clog`). The constants are explicit and
+not optimized, and the bound asks for no more than one leaf when `log₂ N < 72`. -/
 theorem two_pow_le_leafSize_of_computes_stConnectivity {N : ℕ} {s t : Fin N} (hst : s ≠ t)
     {F : Formula signature (edgeCount N)}
     (hF : F.Computes interpretation (stConnectivity s t)) :

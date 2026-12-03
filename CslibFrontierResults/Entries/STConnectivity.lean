@@ -17,8 +17,9 @@ register_result "st-connectivity-monotone-depth" where
     st-connectivity need depth Ω(log² N), and monotone formulas size N^Ω(log N)"
   topic := "circuit complexity"
   sources := [
-    { paper := KarchmerWigderson1990, theorem := unverified,
-      locator := "journal version, SIAM J. Discrete Math. 3(2), pp. 255–265: abstract only" },
+    { paper := KarchmerWigderson1990, theorem := "Corollaries 4.1 and 4.2",
+      locator := "journal version, SIAM J. Discrete Math. 3(2), §4, p. 260; scan at \
+        https://www.math.ias.edu/~avi/PUBLICATIONS/MYPAPERS/KW90/KW90.pdf" },
     { paper := RazMcKenzie1997, theorem := "Section 4.1, lower bound for st-connectivity",
       locator := "conference version, §4.1, p. 239 (a sketch of the proof route)" }
   ]
@@ -27,6 +28,13 @@ register_result "st-connectivity-monotone-depth" where
     Cslib.Circuits.Monotone.sq_log_le_mul_depthWith_add_of_computes_stConnectivity,
     Cslib.Circuits.Monotone.two_pow_le_leafSize_of_computes_stConnectivity
   ]
+  review := .recorded
+  reviewNote := "First two theorems: outside-authoring-fleet agent source check by \
+    reviewer-codex-edemaine at aa09fc3d9, against Raz–McKenzie (FOCS 1997), Theorem 2.1 and \
+    §4.1, and Karchmer–Wigderson, Corollary 4.1, in \
+    https://github.com/cslib-community/cslib-frontier/pull/10728#pullrequestreview-6168427748. \
+    The third theorem against Corollary 4.2: read by the authoring side only, not yet by a \
+    non-author."
   scope := "For distinct vertices s and t of an undirected simple graph on N vertices, s and t \
     included, with one input bit for each unordered pair of distinct vertices: every monotone \
     formula (first theorem), and every monotone circuit (second theorem), computing whether t is \
@@ -35,11 +43,12 @@ register_result "st-connectivity-monotone-depth" where
     has at least 2^((log₂ N)² / 512 - 9) input leaves, with division and subtraction of natural \
     numbers and constant leaves not counted. The constants are explicit and not optimized; the \
     depth bound says nothing when log₂ N ≤ 64, and the size bound asks for no more than one leaf \
-    when log₂ N < 72. The abstract of Karchmer and Wigderson states the circuit bound Ω(log² n) \
-    and, as its consequence, an n^Ω(log n) lower bound on monotone formula size; the rest of that \
-    paper was not consulted. The proof of the depth bound follows the route of Raz and McKenzie, \
-    §4.1, through query-to-communication lifting, using the library's lifting theorem with the \
-    index gadget on 2^(12k) bits for 2^k - 1 variables in place of the source's n^20; the \
-    players' graphs, which the source does not write out, are this library's. The size bound \
+    when log₂ N < 72. Karchmer and Wigderson state the circuit bound Ω(log² n) as Corollary 4.1 \
+    and the n^Ω(log n) lower bound on monotone formula size as Corollary 4.2. The proof of the \
+    depth bound follows the route of Raz and McKenzie, §4.1, through query-to-communication \
+    lifting, using the library's lifting theorem with the index gadget on 2^(12k) bits for \
+    2^k - 1 variables in place of the source's n^20; the players' graphs, which the source does \
+    not write out, are this library's. The size bound \
     follows from the depth bound by Spira's balancing of monotone formulas. Not covered: a \
-    matching upper bound on the depth, and the directed problem (#890)."
+    matching upper bound on the depth, the separation of the monotone versions of NC¹ and AC¹ \
+    that the paper's introduction draws using it, and the directed problem (#890)."
