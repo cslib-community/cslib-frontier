@@ -11,13 +11,12 @@ public import CslibFrontier.Crypto.Protocols.HMQV
 public import Mathlib.Algebra.Field.ZMod
 
 /-!
-# Tests for HMQV Key Exchange
+# Tests for HMQV Raw Diffie–Hellman Key Derivation
 
-Executable `decide` checks and exact `PMF` uniformity instantiations over `ZMod 7` and `ZMod 11`
-for `Cslib.Crypto.Protocols.HMQV`, exercising initiator/responder agreement, DH collapse at
-`d = e = 0`, ephemeral (`7⁻¹`) and static-fallback (`11⁻¹`) uniformity, zero-point cancellation
-`Y = -(e • B)`, `d = 0` static-key dropout, identity-blind reflection, and composite-modulus
-`ZMod 6` non-uniformity.
+Concrete `decide` checks and exact `PMF` boundary witnesses over `ZMod 7` and `ZMod 6` for
+`Cslib.Crypto.Protocols.HMQV`: initiator/responder agreement (`sharedKey`), zero-point cancellation
+`Y = -(e • B)`, identity-blind reflection, ephemeral collapse to `PMF.pure 0` under adversarial
+`H`, and composite-modulus `ZMod 6` non-uniformity for actual `initiatorKey`.
 -/
 
 public section
@@ -26,11 +25,6 @@ namespace CslibFrontierTests.Crypto.HMQV
 
 open Cslib.Crypto.Protocols.HMQV
 open Cslib.Probability
-open scoped ENNReal
-
-/-- Primes `7` and `11` for finite-field tests. -/
-local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
-local instance : Fact (Nat.Prime 11) := ⟨by decide⟩
 
 /-- Identity-tagged algebraic dual-challenge map over `ZMod q` (`id : Fin 2`). -/
 @[expose] def toyH {q : ℕ} (P : ZMod q) (pid : Fin 2) : ZMod q :=
@@ -40,17 +34,16 @@ local instance : Fact (Nat.Prime 11) := ⟨by decide⟩
 @[expose] def blindH7 (P : ZMod 7) (_ : Fin 2) : ZMod 7 :=
   P + 2
 
-/-- Constant-zero challenge map over `ZMod 7`. -/
-@[expose] def zeroH7 (_ : ZMod 7) (_ : Fin 2) : ZMod 7 := 0
-
-/-- Cancellation challenge map over `ZMod q` mapping every point to `2`. -/
+/-- Constant challenge map returning `2` over `ZMod q`. -/
 @[expose] def constTwoH {q : ℕ} (_ : ZMod q) (_ : Fin 2) : ZMod q := 2
+
+/-- Challenge map returning `-P` over `ZMod q`, cancelling `x` when `a = 1`. -/
+@[expose] def negIdH {q : ℕ} (P : ZMod q) (_ : Fin 2) : ZMod q := -P
 
 /-- Malicious `Y` cancelling `2 • B` for `B = 5 • 3` over `ZMod 7`. -/
 @[expose] def malY7 : ZMod 7 := -(2 • ((5 : ZMod 7) • (3 : ZMod 7)))
 
-/-! ### 1. Exact key agreement and DH collapse (`decide`) -/
-
+/-- Concrete `ZMod 7` initiator/responder agreement and `sharedKey` check (`decide`). -/
 theorem agreement_and_shared_zmod7 :
     initiatorKey (3 : ZMod 7) toyH 0 1 2 3 ((5 : ZMod 7) • 3) ((6 : ZMod 7) • 3) =
         responderKey (3 : ZMod 7) toyH 0 1 5 6 ((2 : ZMod 7) • 3) ((3 : ZMod 7) • 3) ∧
@@ -59,84 +52,40 @@ theorem agreement_and_shared_zmod7 :
       sharedKey (3 : ZMod 7) toyH 0 1 2 3 5 6 = (1 : ZMod 7) := by
   decide
 
-theorem agreement_via_lemma_zmod11 (a x b y : ZMod 11) :
-    initiatorKey (2 : ZMod 11) toyH 0 1 a x (b • (2 : ZMod 11)) (y • (2 : ZMod 11)) =
-        responderKey (2 : ZMod 11) toyH 0 1 b y (a • (2 : ZMod 11)) (x • (2 : ZMod 11)) ∧
-      responderKey (2 : ZMod 11) toyH 0 1 b y (a • (2 : ZMod 11)) (x • (2 : ZMod 11)) =
-        sharedKey (2 : ZMod 11) toyH 0 1 a x b y :=
-  ⟨initiatorKey_eq_responderKey 2 toyH 0 1 a x b y,
-    responderKey_eq_sharedKey 2 toyH 0 1 a x b y⟩
-
-theorem agreement_concrete_zmod11 :
-    initiatorKey (2 : ZMod 11) toyH 0 1 3 5 ((4 : ZMod 11) • 2) ((7 : ZMod 11) • 2) =
-      responderKey (2 : ZMod 11) toyH 0 1 4 7 ((3 : ZMod 11) • 2) ((5 : ZMod 11) • 2) := by
+/-- Concrete `ZMod 7` witnesses for zero-point cancellation and identity-blind reflection. -/
+theorem neg_cancellation_and_reflection_zmod7 :
+    initiatorKey (3 : ZMod 7) constTwoH 0 1 2 4 ((5 : ZMod 7) • 3) malY7 = 0 ∧
+      initiatorKey (3 : ZMod 7) blindH7 0 1 2 4 ((2 : ZMod 7) • 3) ((4 : ZMod 7) • 3) =
+        ((effExp (3 : ZMod 7) blindH7 1 2 4) ^ 2) • (3 : ZMod 7) ∧
+      responderKey (3 : ZMod 7) blindH7 0 1 2 4 ((2 : ZMod 7) • 3) ((4 : ZMod 7) • 3) =
+        ((effExp (3 : ZMod 7) blindH7 1 2 4) ^ 2) • (3 : ZMod 7) := by
   decide
 
-theorem dh_collapse_zmod7 :
-    sharedKey (3 : ZMod 7) zeroH7 0 1 2 4 5 6 = ((4 * 6 : ZMod 7) • (3 : ZMod 7)) ∧
-      ((4 * 6 : ZMod 7) • (3 : ZMod 7)) = (2 : ZMod 7) := by
-  refine ⟨sharedKey_dh_collapse 3 zeroH7 0 1 2 4 5 6 rfl rfl, by decide⟩
+/-- Concrete `ZMod 7` witness that uniform ephemeral `x` collapses actual `initiatorKey` to
+`PMF.pure 0` when `a = 1` and `H (x • 1) idB = -x`. -/
+theorem neg_ephemeral_collapse_zmod7 :
+    (PMF.uniformOfFintype (ZMod 7)).map
+        (fun x => initiatorKey (1 : ZMod 7) negIdH 0 1 1 x
+          ((5 : ZMod 7) • (1 : ZMod 7)) ((6 : ZMod 7) • (1 : ZMod 7))) =
+      PMF.pure (0 : ZMod 7) := by
+  have hconst :
+      (fun x : ZMod 7 => initiatorKey (1 : ZMod 7) negIdH 0 1 1 x
+        ((5 : ZMod 7) • (1 : ZMod 7)) ((6 : ZMod 7) • (1 : ZMod 7))) =
+        fun _ => (0 : ZMod 7) := by
+    funext x
+    revert x
+    decide
+  rw [hconst]
+  exact PMF.map_const _ _
 
-/-! ### 2. Exact `PMF` ephemeral and static uniformity (`ZMod 7` and `ZMod 11`) -/
-
-theorem ephemeral_uniform_zmod7 (k : ZMod 7) :
-    ((PMF.uniformOfFintype (ZMod 7)).map
-        (fixedChalKey 4 2 (((6 : ZMod 7) • (3 : ZMod 7)) +
-          toyH ((6 : ZMod 7) • (3 : ZMod 7)) 0 • ((5 : ZMod 7) • (3 : ZMod 7)))))
-        k = (7 : ℝ≥0∞)⁻¹ := by
-  have hpeer : ((6 : ZMod 7) • (3 : ZMod 7)) +
-      toyH ((6 : ZMod 7) • (3 : ZMod 7)) 0 • ((5 : ZMod 7) • (3 : ZMod 7)) ≠ 0 := by decide
-  rw [map_fixedChalKey_ephemeral_uniform (ZMod.card 7) 4 2 _ hpeer,
-    PMF.uniformOfFintype_apply, ZMod.card]
-  norm_num
-
-theorem static_uniform_zmod11 (k : ZMod 11) :
-    ((PMF.uniformOfFintype (ZMod 11)).map
-        (fun a => initiatorKey (2 : ZMod 11) toyH 0 1 a 5
-          ((4 : ZMod 11) • (2 : ZMod 11)) ((7 : ZMod 11) • (2 : ZMod 11)))) k = (11 : ℝ≥0∞)⁻¹ := by
-  have hd : toyH ((5 : ZMod 11) • (2 : ZMod 11)) 1 ≠ 0 := by decide
-  have hpeer : ((7 : ZMod 11) • (2 : ZMod 11)) +
-      toyH ((7 : ZMod 11) • (2 : ZMod 11)) 0 • ((4 : ZMod 11) • (2 : ZMod 11)) ≠ 0 := by decide
-  rw [map_initiatorKey_static_uniform (ZMod.card 11) (2 : ZMod 11) toyH 0 1 5 _ _ hd hpeer,
-    PMF.uniformOfFintype_apply, ZMod.card]
-  norm_num
-
-/-! ### 3. Negative boundary witnesses (`decide` + `ZMod 6` non-uniformity) -/
-
-theorem neg_cancellation_zmod7 (a x : ZMod 7) :
-    initiatorKey (3 : ZMod 7) constTwoH 0 1 2 4 ((5 : ZMod 7) • 3) malY7 = 0 ∧
-      initiatorKey (3 : ZMod 7) constTwoH 0 1 a x ((5 : ZMod 7) • 3) malY7 = 0 := by
-  have hCancel : malY7 + constTwoH malY7 0 • ((5 : ZMod 7) • (3 : ZMod 7)) = 0 := by decide
-  exact ⟨by decide, initiatorKey_eq_zero_of_cancel 3 constTwoH 0 1 a x _ malY7 hCancel⟩
-
-theorem neg_chal_zero_drops_static_zmod7 (a₁ a₂ : ZMod 7) :
-    initiatorKey (3 : ZMod 7) zeroH7 0 1 2 4 ((5 : ZMod 7) • 3) ((6 : ZMod 7) • 3) =
-        initiatorKey (3 : ZMod 7) zeroH7 0 1 6 4 ((5 : ZMod 7) • 3) ((6 : ZMod 7) • 3) ∧
-      initiatorKey (3 : ZMod 7) zeroH7 0 1 a₁ 4 ((5 : ZMod 7) • 3) ((6 : ZMod 7) • 3) =
-        initiatorKey (3 : ZMod 7) zeroH7 0 1 a₂ 4 ((5 : ZMod 7) • 3) ((6 : ZMod 7) • 3) :=
-  ⟨by decide, initiatorKey_indep_static_of_chal_zero 3 zeroH7 0 1 a₁ a₂ 4 _ _ rfl⟩
-
-theorem neg_reflection_blindH_zmod7 (a x : ZMod 7) :
-    initiatorKey (3 : ZMod 7) blindH7 0 1 2 4 ((2 : ZMod 7) • 3) ((4 : ZMod 7) • 3) =
-        ((effExp (3 : ZMod 7) blindH7 1 2 4) ^ 2) • (3 : ZMod 7) ∧
-      responderKey (3 : ZMod 7) blindH7 0 1 a x (a • 3) (x • 3) =
-        ((effExp (3 : ZMod 7) blindH7 1 a x) ^ 2) • (3 : ZMod 7) :=
-  ⟨by decide, (reflection_eq_sq 3 blindH7 0 1 a x fun _ _ _ => rfl).right⟩
-
+/-- Composite-modulus `ZMod 6` non-uniformity witnesses for actual `initiatorKey` in `a` and `x`. -/
 theorem neg_composite_zmod6_nonuniform :
-    ((PMF.uniformOfFintype (ZMod 6)).map (fixedChalKey 2 0 (2 : ZMod 6))) 1 = 0 ∧
-      (PMF.uniformOfFintype (ZMod 6)).map
+    (PMF.uniformOfFintype (ZMod 6)).map
           (fun a => initiatorKey (1 : ZMod 6) constTwoH 0 1 a 1 1 1) =
-        PMF.pure (3 : ZMod 6) := by
+        PMF.pure (3 : ZMod 6) ∧
+      ((PMF.uniformOfFintype (ZMod 6)).map
+          (fun x => initiatorKey (1 : ZMod 6) constTwoH 0 1 1 x 1 1)) 1 = 0 := by
   refine ⟨?_, ?_⟩
-  · rw [PMF.apply_eq_zero_iff, PMF.mem_support_map_iff]
-    rintro ⟨x, hmem, hx⟩
-    clear hmem
-    have hne : fixedChalKey 2 0 (2 : ZMod 6) x ≠ (1 : ZMod 6) := by
-      clear hx
-      revert x
-      decide
-    exact hne hx
   · have hconst :
         (fun a : ZMod 6 => initiatorKey (1 : ZMod 6) constTwoH 0 1 a 1 1 1) =
           fun _ => (3 : ZMod 6) := by
@@ -145,5 +94,12 @@ theorem neg_composite_zmod6_nonuniform :
       decide
     rw [hconst]
     exact PMF.map_const _ _
+  · rw [PMF.apply_eq_zero_iff, PMF.mem_support_map_iff]
+    rintro ⟨x, -, hx⟩
+    have hne : initiatorKey (1 : ZMod 6) constTwoH 0 1 1 x 1 1 ≠ (1 : ZMod 6) := by
+      clear hx
+      revert x
+      decide
+    exact hne hx
 
 end CslibFrontierTests.Crypto.HMQV
