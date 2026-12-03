@@ -16,7 +16,7 @@ register_result "golden-thompson-inequality" where
   sources := [
     { paper := ForresterThompson2014,
       theorem := "Equation (1.1) and equation (3.17) (p = ∞)",
-      locator := "arXiv:1408.2008v1, Section 1, p. 1 (trace) and Section 3.2, p. 8 (norm)" }
+      locator := "arXiv:1408.2008v1, Section 1, p. 1 (trace) and Section 3, p. 8 (norm)" }
   ]
   theorems := [
     Matrix.trace_exp_add_le_trace_exp_mul_exp,
@@ -24,10 +24,11 @@ register_result "golden-thompson-inequality" where
   ]
   scope := "Applies to all complex Hermitian matrices A, B : Matrix ι ι ℂ over any finite \
     decidable index type ι (including empty ι). Because Matrix.trace on Matrix ι ι ℂ is \
-    ℂ-valued, the trace inequality compares Complex.re on both sides; both traces have zero \
-    imaginary part (Matrix.im_trace_exp_mul_exp). The norm inequality is the L2Operator \
-    (p → ∞ spectral-norm) case of equation (3.17); general Schatten p-norms, general unitarily \
-    invariant norms, and equality characterization are not included."
+    ℂ-valued, the trace inequality compares Complex.re on both sides; both traces are real and \
+    nonnegative by Matrix.IsHermitian.posSemidef_exp and Matrix.PosSemidef.trace_mul_nonneg. \
+    The norm inequality is the L2Operator (p → ∞ spectral-norm) case of equation (3.17); \
+    general Schatten p-norms, general unitarily invariant norms, and equality characterization \
+    are not included."
 
 register_result "lie-trotter-matrix-product-formula" where
   title := "Lie–Trotter product formula for complex matrices"

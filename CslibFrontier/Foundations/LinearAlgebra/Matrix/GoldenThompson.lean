@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Exponential
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Compound
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
+import Mathlib.Analysis.CStarAlgebra.Spectrum
+import Mathlib.Analysis.Matrix.PosDef
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -26,11 +27,10 @@ that `Tr(exp (A + B)) ≤ Tr(exp A * exp B)`.
 
 On `Matrix ι ι ℂ`, `Matrix.trace` takes values in `ℂ`. For Hermitian `A` and `B`, both
 `NormedSpace.exp (A + B)` and `NormedSpace.exp A * NormedSpace.exp B` have real, nonnegative trace:
-the left-hand matrix is positive semidefinite (`Matrix.IsHermitian.posSemidef_exp`), and although
-`exp A * exp B` need not be Hermitian when `A` and `B` do not commute, cyclicity equates its trace
-to that of the positive semidefinite sandwich
-`exp ((1 / 2 : ℝ) • A) * exp B * exp ((1 / 2 : ℝ) • A)`
-(and `Matrix.im_trace_exp_mul_exp` records `(exp A * exp B).trace.im = 0` directly). Accordingly,
+both `exp A` and `exp B` (as well as `exp (A + B)`) are positive semidefinite by
+`Matrix.IsHermitian.posSemidef_exp`, so `hA.posSemidef_exp.trace_mul_nonneg hB.posSemidef_exp`
+(`Matrix.PosSemidef.trace_mul_nonneg`) shows `0 ≤ (exp A * exp B).trace` (in particular, its
+imaginary part vanishes) even when `A` and `B` do not commute. Accordingly,
 `Matrix.trace_exp_add_le_trace_exp_mul_exp` states the exact real inequality via `Complex.re`.
 
 ## Proof outline and scope of the square-root Cordes inequality
@@ -39,15 +39,15 @@ to that of the positive semidefinite sandwich
    the `p = 1 / 2` square-root case `‖CFC.sqrt A * CFC.sqrt B‖ ^ 2 ≤ ‖A * B‖` of Cordes' operator
    norm inequality `‖A ^ p * B ^ p‖ ≤ ‖A * B‖ ^ p` (`0 < p ≤ 1`)
    [Fujii, Mićić Hot, Pečarić, and Seo, Theorem 5.10][FujiiMicicHotPecaricSeo2012] for positive
-   semidefinite complex matrices `A` and `B`, via the shared positive eigenvalues of
-   `√B * A * √B` and `B * A`.
+   semidefinite complex matrices `A` and `B`, comparing the `C⋆`-norm of `√A * √B` to the spectral
+   radius of `√B * A * √B` and rotating cyclically to `A * B`.
 2. **Dyadic Lie–Trotter norm bound**: iterating the square-root Cordes inequality along dyadic
    steps `2 ^ (r + 1)` and passing to the limit via `Matrix.tendsto_lieTrotter` through any
    continuous multiplicative `⋆`-preserving, positive-semidefinite-preserving matrix map `Φ`
    bounds `‖Φ (exp (A + B))‖ ≤ ‖Φ (exp (A / 2) * exp B * exp (A / 2))‖`. Taking `Φ = id` (plus one
    more application of square-root Cordes) yields the `L²` operator-norm inequality
    `‖exp (A + B)‖ ≤ ‖exp A * exp B‖` (`Matrix.l2_opNorm_exp_add_le_l2_opNorm_exp_mul_exp`,
-   [ForresterThompson2014, Section 3.2, equation (3.17), `p → ∞`]); taking
+   [ForresterThompson2014, Section 3, p. 8, equation (3.17), `p → ∞`]); taking
    `Φ = Matrix.compoundMatrix k` yields weak log-majorization between the eigenvalues of
    `exp (A + B)` and `exp (A / 2) * exp B * exp (A / 2)`.
 3. **Trace comparison**: convexity of `Real.exp` combined with Abel summation converts weak
@@ -61,8 +61,7 @@ to that of the positive semidefinite sandwich
   [FujiiMicicHotPecaricSeo2012, Section 5.2, Theorem 5.10 (`p = 1 / 2`)].
 * `Matrix.l2_opNorm_exp_add_le_l2_opNorm_exp_mul_exp`: spectral-norm exponential inequality
   `‖exp (A + B)‖ ≤ ‖exp A * exp B‖` for Hermitian matrices `A, B`
-  [ForresterThompson2014, Section 3.2, equation (3.17), `p → ∞`].
-* `Matrix.im_trace_exp_mul_exp`: `(exp A * exp B).trace.im = 0` for Hermitian `A, B`.
+  [ForresterThompson2014, Section 3, p. 8, equation (3.17), `p → ∞`].
 * `Matrix.trace_exp_add_le_trace_exp_mul_exp`: the Golden–Thompson trace inequality
   `(exp (A + B)).trace.re ≤ (exp A * exp B).trace.re` for Hermitian complex matrices `A, B`
   [ForresterThompson2014, Section 1, equation (1.1)].
@@ -91,54 +90,47 @@ for positive semidefinite complex matrices `A` and `B`,
 theorem PosSemidef.l2_opNorm_sqrt_mul_sqrt_sq_le {ι : Type*} [Fintype ι] [DecidableEq ι]
     {A B : Matrix ι ι ℂ} (hA : A.PosSemidef) (hB : B.PosSemidef) :
     ‖CFC.sqrt A * CFC.sqrt B‖ ^ 2 ≤ ‖A * B‖ := by
-  rcases isEmpty_or_nonempty ι with hι | hι
-  · simp [Subsingleton.elim (CFC.sqrt A * CFC.sqrt B) 0]
-  let P := CFC.sqrt A
-  let Q := CFC.sqrt B
-  have hP : P.PosSemidef := nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg A)
-  have hQ : Q.PosSemidef := nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg B)
-  have hP2 : P * P = A := CFC.sqrt_mul_sqrt_self A hA.nonneg
-  have hQ2 : Q * Q = B := CFC.sqrt_mul_sqrt_self B hB.nonneg
-  let M : Matrix ι ι ℂ := Q * A * Q
-  have hM : M.PosSemidef := by
-    simpa only [M, hQ.isHermitian.eq] using hA.mul_mul_conjTranspose_same Q
-  have hsq : ‖P * Q‖ ^ 2 = ‖M‖ := by
-    rw [sq, ← l2_opNorm_conjTranspose_mul_self, conjTranspose_mul, hP.isHermitian.eq,
-      hQ.isHermitian.eq, Matrix.mul_assoc, ← Matrix.mul_assoc P P Q, hP2, ← Matrix.mul_assoc]
-  obtain ⟨i₀, hi₀⟩ := hM.exists_eigenvalue_eq_l2_opNorm
-  rw [hsq, ← hi₀]
-  set lam := hM.isHermitian.eigenvalues i₀
-  rcases (hM.eigenvalues_nonneg i₀).eq_or_lt with h0 | hpos
-  · rw [show lam = 0 from h0.symm]; exact norm_nonneg _
-  let u := hM.isHermitian.eigenvectorBasis i₀
-  have hv : M *ᵥ u.ofLp = (lam : ℂ) • u.ofLp := by
-    ext j
-    simpa [u, lam, Complex.real_smul] using congrFun (hM.isHermitian.mulVec_eigenvectorBasis i₀) j
-  let w : ι → ℂ := Q *ᵥ u.ofLp
-  have hw : (B * A) *ᵥ w = (lam : ℂ) • w := by
-    calc (B * A) *ᵥ w = Q *ᵥ (M *ᵥ u.ofLp) := by
-          simp only [M, w, ← hQ2, Matrix.mul_assoc, mulVec_mulVec]
-      _ = (lam : ℂ) • w := by rw [hv, mulVec_smul]
-  let wLp : EuclideanSpace ℂ ι := WithLp.toLp 2 w
-  have hw_pos : 0 < ‖wLp‖ := norm_pos_iff.mpr fun hw0 => by
-    have hMv0 : M *ᵥ u.ofLp = 0 := by
-      rw [show M *ᵥ u.ofLp = (Q * A) *ᵥ w by simp [M, w, Matrix.mul_assoc, mulVec_mulVec],
-        show w = 0 from funext fun j => congrArg (fun z : EuclideanSpace ℂ ι => z.ofLp j) hw0,
-        mulVec_zero]
-    have hnorm : ‖(lam : ℂ) • u‖ = 0 := by
-      rw [show (lam : ℂ) • u = 0 by ext j; exact (congrFun (hMv0.symm.trans hv) j).symm, norm_zero]
-    rw [norm_smul, Complex.norm_real, Real.norm_of_nonneg hpos.le,
-      hM.isHermitian.eigenvectorBasis.orthonormal.1 i₀, mul_one] at hnorm
-    exact hpos.ne' hnorm
-  have hmul : lam * ‖wLp‖ ≤ ‖B * A‖ * ‖wLp‖ := by
-    have h1 : ‖WithLp.toLp 2 ((B * A) *ᵥ w)‖ = lam * ‖wLp‖ := by
-      rw [hw]; change ‖(lam : ℂ) • wLp‖ = _
-      rw [norm_smul, Complex.norm_real, Real.norm_of_nonneg hpos.le]
-    exact h1 ▸ (B * A).l2_opNorm_mulVec wLp
-  have hsym : ‖B * A‖ = ‖A * B‖ := by
-    simpa [conjTranspose_mul, hA.isHermitian.eq, hB.isHermitian.eq] using
-      l2_opNorm_conjTranspose (A * B)
-  exact (le_of_mul_le_mul_right hmul hw_pos).trans_eq hsym
+  have hP : IsSelfAdjoint (CFC.sqrt A) := (CFC.sqrt_nonneg A).isSelfAdjoint
+  have hQ : IsSelfAdjoint (CFC.sqrt B) := (CFC.sqrt_nonneg B).isSelfAdjoint
+  have hstar : star (CFC.sqrt A * CFC.sqrt B) * (CFC.sqrt A * CFC.sqrt B) =
+      CFC.sqrt B * (A * CFC.sqrt B) := by
+    rw [star_mul, hP.star_eq, hQ.star_eq, Matrix.mul_assoc,
+      ← Matrix.mul_assoc (CFC.sqrt A), CFC.sqrt_mul_sqrt_self A hA.nonneg]
+  have hrad : spectralRadius ℂ (CFC.sqrt B * (A * CFC.sqrt B)) = spectralRadius ℂ (A * B) := by
+    have hq : quasispectrum ℂ (CFC.sqrt B * (A * CFC.sqrt B)) = quasispectrum ℂ (A * B) := by
+      simpa only [Matrix.mul_assoc, CFC.sqrt_mul_sqrt_self B hB.nonneg] using
+        quasispectrum.mul_comm (R := ℂ) (CFC.sqrt B) (A * CFC.sqrt B)
+    simp only [spectralRadius, hq]
+  have hle : spectralRadius ℂ (A * B) ≤ ‖A * B‖ₑ := spectralRadius_le_eNorm ℂ (A * B)
+  rw [show ‖CFC.sqrt A * CFC.sqrt B‖ ^ 2 =
+      (spectralRadius ℂ (star (CFC.sqrt A * CFC.sqrt B) * (CFC.sqrt A * CFC.sqrt B))).toReal from
+      (CStarAlgebra.toReal_spectralRadius_star_mul_self_eq_norm_sq _).symm, hstar, hrad]
+  exact ENNReal.toReal_le_of_le_ofReal (norm_nonneg _) (hle.trans_eq (ofReal_norm _).symm)
+
+private theorem exp_half_smul_mul_self {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (r : ℝ) (H : Matrix ι ι ℂ) :
+    NormedSpace.exp ((r / 2) • H) * NormedSpace.exp ((r / 2) • H) = NormedSpace.exp (r • H) := by
+  rw [← Matrix.exp_add_of_commute _ _ (Commute.refl _), ← add_smul, add_halves]
+
+/-- Shared `C⋆`-norm squaring identity `‖Φ (exp (A / 2)) * Φ (exp (B / 2))‖ ^ 2 =
+‖Φ (exp (A / 2) * exp B * exp (A / 2))‖`. -/
+private theorem l2_opNorm_map_exp_half_mul_sq {ι κ : Type*}
+    [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ]
+    (Φ : Matrix ι ι ℂ → Matrix κ κ ℂ)
+    (hΦ_mul : ∀ X Y, Φ (X * Y) = Φ X * Φ Y) (hΦ_conj : ∀ X, Φ Xᴴ = (Φ X)ᴴ)
+    {A B : Matrix ι ι ℂ} (hA : A.IsHermitian) (hB : B.IsHermitian) :
+    ‖Φ (NormedSpace.exp ((2 : ℝ)⁻¹ • A)) * Φ (NormedSpace.exp ((2 : ℝ)⁻¹ • B))‖ ^ 2 =
+      ‖Φ (NormedSpace.exp ((1 / 2 : ℝ) • A) * NormedSpace.exp B *
+        NormedSpace.exp ((1 / 2 : ℝ) • A))‖ := by
+  let S := Φ (NormedSpace.exp ((2 : ℝ)⁻¹ • A)) * Φ (NormedSpace.exp ((2 : ℝ)⁻¹ • B))
+  have hB2 : NormedSpace.exp ((2 : ℝ)⁻¹ • B) * NormedSpace.exp ((2 : ℝ)⁻¹ • B) =
+      NormedSpace.exp B := by simpa [one_div] using exp_half_smul_mul_self 1 B
+  rw [show ‖S‖ ^ 2 = ‖S * Sᴴ‖ by
+    rw [sq, ← l2_opNorm_conjTranspose S, ← l2_opNorm_conjTranspose_mul_self Sᴴ,
+      conjTranspose_conjTranspose]]
+  simp only [S, one_div, conjTranspose_mul, ← hΦ_conj, (hA.smul (.all _)).exp.eq,
+    (hB.smul (.all _)).exp.eq, Matrix.mul_assoc]
+  rw [← Matrix.mul_assoc (Φ (NormedSpace.exp ((2 : ℝ)⁻¹ • B))), ← hΦ_mul, hB2, ← hΦ_mul, ← hΦ_mul]
 
 /-- Shared dyadic Cordes norm induction through any multiplicative, PSD-preserving matrix map `Φ`:
 `‖Φ (exp (2^{-(r+1)} • A)) * Φ (exp (2^{-(r+1)} • B))‖ ^ (2 ^ r) ≤
@@ -184,25 +176,10 @@ private theorem l2_opNorm_map_exp_add_le {ι κ : Type*}
     induction m with
     | zero => simp [hΦ_one]
     | succ m ih => rw [pow_succ, hΦ_mul, ih, pow_succ]
-  let S := Φ (NormedSpace.exp ((2 : ℝ)⁻¹ • A)) * Φ (NormedSpace.exp ((2 : ℝ)⁻¹ • B))
-  have hS_sq : ‖S‖ ^ 2 =
-      ‖Φ (NormedSpace.exp ((1 / 2 : ℝ) • A) * NormedSpace.exp B *
-        NormedSpace.exp ((1 / 2 : ℝ) • A))‖ := by
-    have hB2 : NormedSpace.exp ((2 : ℝ)⁻¹ • B) * NormedSpace.exp ((2 : ℝ)⁻¹ • B) =
-        NormedSpace.exp B := by
-      simpa [one_div] using exp_half_smul_mul_self 1 B
-    calc ‖S‖ ^ 2 = ‖Sᴴ‖ * ‖Sᴴ‖ := by rw [l2_opNorm_conjTranspose, sq]
-      _ = ‖S * Sᴴ‖ := by
-          simpa [conjTranspose_conjTranspose] using (l2_opNorm_conjTranspose_mul_self Sᴴ).symm
-      _ = _ := by
-          simp only [S, one_div, conjTranspose_mul, ← hΦ_conj, (hA.smul (.all _)).exp.eq,
-            (hB.smul (.all _)).exp.eq, Matrix.mul_assoc]
-          rw [← Matrix.mul_assoc (Φ (NormedSpace.exp ((2 : ℝ)⁻¹ • B))), ← hΦ_mul, hB2,
-            ← hΦ_mul, ← hΦ_mul]
   have hpow2 : Tendsto (fun r : ℕ => 2 ^ (r + 1)) atTop atTop :=
     (tendsto_pow_atTop_atTop_of_one_lt one_lt_two).comp (tendsto_add_atTop_nat 1)
   have htend := ((hΦ_cont.tendsto _).comp ((tendsto_lieTrotter A B).comp hpow2)).norm
-  rw [← hS_sq]
+  rw [← l2_opNorm_map_exp_half_mul_sq Φ hΦ_mul hΦ_conj hA hB]
   refine le_of_tendsto htend (Eventually.of_forall fun r => ?_)
   dsimp only [Function.comp_def]
   rw [hΦ_pow, Nat.cast_pow, Nat.cast_ofNat, hΦ_mul]
@@ -212,30 +189,22 @@ private theorem l2_opNorm_map_exp_add_le {ι κ : Type*}
           Φ (NormedSpace.exp (((2 : ℝ) ^ (r + 1))⁻¹ • B))‖ ^ (2 ^ r)) ^ 2 := by
         rw [← pow_mul, mul_comm (2 ^ r) 2, ← pow_succ']
         exact norm_pow_le' _ (by positivity)
-    _ ≤ ‖S‖ ^ 2 :=
+    _ ≤ _ :=
         pow_le_pow_left₀ (by positivity) (l2_opNorm_map_exp_dyadic_le Φ hΦ_mul hΦ_psd hA hB r) 2
 
 /-- **Spectral-norm exponential inequality**
-[Forrester and Thompson, Section 3.2, equation (3.17), `p → ∞`][ForresterThompson2014]: for
+[Forrester and Thompson, Section 3, p. 8, equation (3.17), `p → ∞`][ForresterThompson2014]: for
 Hermitian complex matrices `A` and `B`,
 `‖NormedSpace.exp (A + B)‖ ≤ ‖NormedSpace.exp A * NormedSpace.exp B‖` in the `L2Operator` norm. -/
 theorem l2_opNorm_exp_add_le_l2_opNorm_exp_mul_exp {ι : Type*} [Fintype ι] [DecidableEq ι]
     {A B : Matrix ι ι ℂ} (hA : A.IsHermitian) (hB : B.IsHermitian) :
     ‖NormedSpace.exp (A + B)‖ ≤ ‖NormedSpace.exp A * NormedSpace.exp B‖ := by
   have h1 := l2_opNorm_map_exp_add_le id rfl (fun _ _ => rfl) (fun _ => rfl) id continuous_id hA hB
+  have h2 := (l2_opNorm_map_exp_half_mul_sq id (fun _ _ => rfl) (fun _ => rfl) hA hB).symm
   have hsqrt {H : Matrix ι ι ℂ} (hH : H.IsHermitian) :
-      CFC.sqrt (NormedSpace.exp H) = NormedSpace.exp ((1 / 2 : ℝ) • H) :=
+      CFC.sqrt (NormedSpace.exp H) = NormedSpace.exp ((2 : ℝ)⁻¹ • H) :=
     CFC.sqrt_unique (by simpa [one_div] using exp_half_smul_mul_self 1 H)
       (hH.smul (.all _)).posSemidef_exp.nonneg
-  let S := NormedSpace.exp ((1 / 2 : ℝ) • A) * NormedSpace.exp ((1 / 2 : ℝ) • B)
-  have h2 : ‖NormedSpace.exp ((1 / 2 : ℝ) • A) * NormedSpace.exp B *
-      NormedSpace.exp ((1 / 2 : ℝ) • A)‖ = ‖S‖ ^ 2 := by
-    have hB2 : NormedSpace.exp ((1 / 2 : ℝ) • B) * NormedSpace.exp ((1 / 2 : ℝ) • B) =
-        NormedSpace.exp B := by simpa using exp_half_smul_mul_self 1 B
-    rw [sq, ← l2_opNorm_conjTranspose S, ← l2_opNorm_conjTranspose_mul_self Sᴴ]
-    simp only [S, conjTranspose_mul, (hA.smul (.all _)).exp.eq, (hB.smul (.all _)).exp.eq,
-      Matrix.mul_assoc]
-    rw [← Matrix.mul_assoc (NormedSpace.exp ((1 / 2 : ℝ) • B)), hB2]
   have hcord := hA.posSemidef_exp.l2_opNorm_sqrt_mul_sqrt_sq_le hB.posSemidef_exp
   rw [hsqrt hA, hsqrt hB] at hcord
   exact (h1.trans_eq h2).trans hcord
@@ -274,8 +243,7 @@ private theorem sum_exp_le_of_antitone_of_sum_le {d : ℕ} {x y : Fin d → ℝ}
         mul_zero, add_zero, add_comm _ (p m * S (m + 1)), add_sub_assoc, ← sum_sub_distrib]
       simp_rw [sub_mul]
     have htail : p m * S (m + 1) ≤ 0 :=
-      mul_nonpos_of_nonneg_of_nonpos
-        (by simp [p, Real.exp_nonneg]) (hS (m + 1) le_rfl)
+      mul_nonpos_of_nonneg_of_nonpos (by simp [p, Real.exp_nonneg]) (hS (m + 1) le_rfl)
     have hmid : ∑ k ∈ range m, (p k - p (k + 1)) * S (k + 1) ≤ 0 :=
       sum_nonpos fun k hk => by
         have hk' : k < m := mem_range.mp hk
@@ -303,24 +271,10 @@ private theorem sum_filter_lt_log_eq_log_prod {d k : ℕ} (hk : k ≤ d) {s : Fi
     (∑ i : Fin d with i.val < k, Real.log (s i)) =
       Real.log (∏ j : Fin k, s ⟨j.val, j.isLt.trans_le hk⟩) := by
   rw [Real.log_prod fun j _ => (hs _).ne']
-  exact sum_bij (fun i hi => ⟨i.val, (mem_filter.mp hi).2⟩) (fun _ _ => mem_univ _)
+  exact sum_bij (fun i hi => ⟨i.val, (mem_filter.mp hi).right⟩) (fun _ _ => mem_univ _)
     (fun _ _ _ _ h => Fin.ext (Fin.mk.inj h))
     (fun j _ => ⟨⟨j.val, j.isLt.trans_le hk⟩, mem_filter.mpr ⟨mem_univ _, j.isLt⟩, rfl⟩)
     (fun _ _ => rfl)
-
-/-- Every eigenvalue of a left-invertible positive semidefinite complex matrix is strictly
-positive. -/
-private theorem posSemidef_eigenvalues_pos_of_left_inv {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {M N : Matrix ι ι ℂ} (hM : M.PosSemidef) (hinv : N * M = 1) (i : ι) :
-    0 < hM.isHermitian.eigenvalues i := by
-  refine (hM.eigenvalues_nonneg i).lt_of_ne' fun h0 => ?_
-  let u := hM.isHermitian.eigenvectorBasis i
-  have hMu : M *ᵥ u.ofLp = 0 := by
-    simpa [u, h0, RCLike.ofReal_real_eq_id] using hM.isHermitian.mulVec_eigenvectorBasis i
-  have hu : u = 0 := WithLp.ofLp_injective 2 <| by
-    rw [← one_mulVec u.ofLp, ← hinv, ← mulVec_mulVec, hMu, mulVec_zero]; rfl
-  have h1 := hM.isHermitian.eigenvectorBasis.orthonormal.1 i
-  simp [u, hu] at h1
 
 private theorem sum_exp_log_sortDesc_eq_re_trace {d : ℕ} {M : Matrix (Fin d) (Fin d) ℂ}
     (hM : M.PosSemidef) (hpos : ∀ i, 0 < hM.isHermitian.eigenvalues i) :
@@ -342,20 +296,10 @@ private theorem trace_exp_add_le_trace_exp_mul_exp_fin {d : ℕ}
     simpa only [Q, Ah, (hA.smul (.all (1 / 2 : ℝ))).exp.eq] using
       hB.posSemidef_exp.mul_mul_conjTranspose_same Ah
   have hP_pos : ∀ i, 0 < hP.isHermitian.eigenvalues i :=
-    posSemidef_eigenvalues_pos_of_left_inv hP (exp_neg_mul_exp (A + B))
-  have hQ_inv : (NormedSpace.exp (-((1 / 2 : ℝ) • A)) * NormedSpace.exp (-B) *
-      NormedSpace.exp (-((1 / 2 : ℝ) • A))) * Q = 1 := by
-    have h1 := exp_neg_mul_exp ((1 / 2 : ℝ) • A)
-    have h2 := exp_neg_mul_exp B
-    dsimp only [Q, Ah]
-    calc _ = NormedSpace.exp (-((1 / 2 : ℝ) • A)) * NormedSpace.exp (-B) *
-            (NormedSpace.exp (-((1 / 2 : ℝ) • A)) * NormedSpace.exp ((1 / 2 : ℝ) • A)) *
-            NormedSpace.exp B * NormedSpace.exp ((1 / 2 : ℝ) • A) := by simp [Matrix.mul_assoc]
-      _ = NormedSpace.exp (-((1 / 2 : ℝ) • A)) * (NormedSpace.exp (-B) * NormedSpace.exp B) *
-            NormedSpace.exp ((1 / 2 : ℝ) • A) := by rw [h1, Matrix.mul_one]; simp [Matrix.mul_assoc]
-      _ = 1 := by rw [h2, Matrix.mul_one, h1]
+    (hP.posDef_iff_isUnit.mpr (Matrix.isUnit_exp _)).eigenvalues_pos
   have hQ_pos : ∀ i, 0 < hQ.isHermitian.eigenvalues i :=
-    posSemidef_eigenvalues_pos_of_left_inv hQ hQ_inv
+    (hQ.posDef_iff_isUnit.mpr
+      (((Matrix.isUnit_exp _).mul (Matrix.isUnit_exp _)).mul (Matrix.isUnit_exp _))).eigenvalues_pos
   let sP (j : Fin d) : ℝ :=
     hP.isHermitian.eigenvalues (Tuple.sortDesc hP.isHermitian.eigenvalues j)
   let sQ (j : Fin d) : ℝ :=
@@ -363,14 +307,14 @@ private theorem trace_exp_add_le_trace_exp_mul_exp_fin {d : ℕ}
   have hmaj (k : ℕ) (hk : k ≤ d) :
       (∑ i : Fin d with i.val < k, Real.log (sP i)) ≤
         ∑ i : Fin d with i.val < k, Real.log (sQ i) := by
-    rw [sum_filter_lt_log_eq_log_prod hk (fun j => hP_pos _),
-      sum_filter_lt_log_eq_log_prod hk (fun j => hQ_pos _)]
+    rw [sum_filter_lt_log_eq_log_prod hk (fun _ => hP_pos _),
+      sum_filter_lt_log_eq_log_prod hk (fun _ => hQ_pos _)]
     have hck := l2_opNorm_map_exp_add_le (compoundMatrix k) (compoundMatrix_one k)
       (compoundMatrix_mul k) (compoundMatrix_conjTranspose k) (PosSemidef.compoundMatrix k)
       (continuous_compoundMatrix k) hA hB
     rw [hP.l2_opNorm_compoundMatrix_eq_prod_sortDesc hk,
       hQ.l2_opNorm_compoundMatrix_eq_prod_sortDesc hk] at hck
-    exact Real.log_le_log (prod_pos fun j _ => hP_pos _) hck
+    exact Real.log_le_log (prod_pos fun _ _ => hP_pos _) hck
   have hkar := sum_exp_le_of_antitone_of_sum_le
     (fun _ _ hij => Real.log_le_log (hP_pos _)
       (Tuple.antitone_sortDesc hP.isHermitian.eigenvalues hij)) hmaj
@@ -380,18 +324,12 @@ private theorem trace_exp_add_le_trace_exp_mul_exp_fin {d : ℕ}
   rwa [show Q.trace = (NormedSpace.exp A * NormedSpace.exp B).trace by
     dsimp only [Q]; rw [trace_mul_cycle, hAh2]] at hkar
 
-/-- For Hermitian complex matrices `A` and `B`, `Tr(exp A * exp B)` has zero imaginary part, even
-when `A` and `B` do not commute. -/
-theorem im_trace_exp_mul_exp {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {A B : Matrix ι ι ℂ} (hA : A.IsHermitian) (hB : B.IsHermitian) :
-    (NormedSpace.exp A * NormedSpace.exp B).trace.im = 0 :=
-  (Complex.nonneg_iff.mp (hA.posSemidef_exp.trace_mul_nonneg hB.posSemidef_exp)).2.symm
-
 /-- **Golden–Thompson trace inequality**
 [Forrester and Thompson, Section 1, equation (1.1)][ForresterThompson2014]: for Hermitian complex
 matrices `A` and `B` on any finite index type `ι`,
 `(NormedSpace.exp (A + B)).trace.re ≤ (NormedSpace.exp A * NormedSpace.exp B).trace.re`. Both
-traces have zero imaginary part (`Matrix.im_trace_exp_mul_exp`). -/
+traces are real and nonnegative (by `Matrix.IsHermitian.posSemidef_exp` and
+`Matrix.PosSemidef.trace_mul_nonneg`). -/
 theorem trace_exp_add_le_trace_exp_mul_exp {ι : Type*} [Fintype ι] [DecidableEq ι]
     {A B : Matrix ι ι ℂ} (hA : A.IsHermitian) (hB : B.IsHermitian) :
     (NormedSpace.exp (A + B)).trace.re ≤ (NormedSpace.exp A * NormedSpace.exp B).trace.re := by

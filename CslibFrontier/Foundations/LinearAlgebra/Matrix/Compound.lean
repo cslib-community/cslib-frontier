@@ -11,7 +11,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CauchyBinet
 public import Mathlib.Analysis.Matrix.Order
 public import Mathlib.Analysis.Matrix.Spectrum
 public import Mathlib.Data.Fin.Tuple.Sort
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.Exponential
+import Mathlib.Analysis.CStarAlgebra.Matrix
 
 /-!
 # Exterior Compound Matrices
@@ -197,8 +197,11 @@ theorem PosSemidef.l2_opNorm_compoundMatrix_eq_prod_sortDesc {d k : ℕ} (hk : k
     fun S => ∏ j : Fin k, (e (ofFinEmbEquiv.symm S j) : ℂ)
   have hnorm : ‖Matrix.compoundMatrix k M‖ = ‖diagVec‖ := by
     conv_lhs => rw [hspec, compoundMatrix_mul, compoundMatrix_mul, compoundMatrix_conjTranspose]
-    exact (l2_opNorm_unitary_conj Uk _).trans
-      (by rw [compoundMatrix_diagonal, l2_opNorm_diagonal])
+    rw [show (Matrix.compoundMatrix k (U : Matrix (Fin d) (Fin d) ℂ))ᴴ =
+        ((star Uk : unitaryGroup (Set.powersetCard (Fin d) k) ℂ) : Matrix _ _ ℂ) from rfl,
+      show Matrix.compoundMatrix k (U : Matrix (Fin d) (Fin d) ℂ) = (Uk : Matrix _ _ ℂ) from rfl,
+      CStarRing.norm_mul_coe_unitary, CStarRing.norm_coe_unitary_mul,
+      compoundMatrix_diagonal, l2_opNorm_diagonal]
   let top : ℝ := ∏ j : Fin k, e (σ ⟨j.val, j.isLt.trans_le hk⟩)
   have htop_nn : 0 ≤ top := prod_nonneg fun j _ => hM.eigenvalues_nonneg _
   have hinj : Function.Injective fun j : Fin k => σ ⟨j.val, j.isLt.trans_le hk⟩ :=

@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.CStarAlgebra.Matrix
 public import Mathlib.Analysis.Matrix.Order
-public import Mathlib.Analysis.Matrix.Spectrum
 public import Mathlib.Analysis.Normed.Algebra.MatrixExponential
 import CslibFrontier.Foundations.Analysis.Normed.Ring.PowSub
+import Mathlib.Analysis.SpecialFunctions.ContinuousFunctionalCalculus.ExpLog.Basic
 import Mathlib.Analysis.SpecialFunctions.Exponential
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -20,24 +20,17 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Spectral Matrix Exponential, `L²` Operator Norm, and the Lie–Trotter Product Formula
+# Matrix Exponential Positivity, Reindexing, and the Lie–Trotter Product Formula
 
-Unitary invariance and eigenvalue characterizations of the `L²` operator norm on complex matrices,
-spectral diagonalization and positive semidefiniteness of `NormedSpace.exp` for Hermitian matrices,
-and the Lie–Trotter matrix product formula
-[Forrester and Thompson, equation (2.8)][ForresterThompson2014].
+Positive semidefiniteness of `NormedSpace.exp` for Hermitian complex matrices, compatibility of
+`NormedSpace.exp` with `Matrix.reindex`, and the Lie–Trotter matrix product formula
+[Forrester and Thompson, Section 2.2, equation (2.8)][ForresterThompson2014].
 
 ## Main results
 
-* `Matrix.l2_opNorm_unitary_mul`, `Matrix.l2_opNorm_unitary_conj`: unitary multiplication and
-  conjugation preserve the `L2Operator` norm.
-* `Matrix.IsHermitian.l2_opNorm_le_iff`, `Matrix.PosSemidef.exists_eigenvalue_eq_l2_opNorm`:
-  spectral-radius bound for Hermitian matrices and eigenvalue attainment for positive semidefinite
-  matrices.
-* `Matrix.IsHermitian.exp_eq_conj_diagonal`, `Matrix.IsHermitian.posSemidef_exp`: spectral formula
-  and positive semidefiniteness of `NormedSpace.exp H` for Hermitian `H`.
-* `Matrix.exp_half_smul_mul_self`, `Matrix.exp_neg_mul_exp`, `Matrix.reindex_exp`: halving,
-  inversion, and index-transport identities for `NormedSpace.exp`.
+* `Matrix.IsHermitian.posSemidef_exp`: positive semidefiniteness of `NormedSpace.exp H` for
+  Hermitian complex `H`.
+* `Matrix.reindex_exp`: `reindex e e (NormedSpace.exp M) = NormedSpace.exp (reindex e e M)`.
 * `Matrix.tendsto_lieTrotter`: the Lie–Trotter matrix product formula
   `(exp ((m : ℝ)⁻¹ • A) * exp ((m : ℝ)⁻¹ • B)) ^ m → exp (A + B)` as `m → ∞`
   [ForresterThompson2014, Section 2.2, equation (2.8)].
@@ -57,127 +50,26 @@ open scoped Matrix.Norms.L2Operator MatrixOrder ComplexOrder
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
-/-! ### Unitary invariance and spectral characterization of the `L²` operator norm -/
-
-/-- Left multiplication by a unitary matrix preserves the `L2Operator` norm. -/
-theorem l2_opNorm_unitary_mul (U : unitaryGroup ι ℂ) (A : Matrix ι ι ℂ) :
-    ‖(U : Matrix ι ι ℂ) * A‖ = ‖A‖ := by
-  have hUU : (U : Matrix ι ι ℂ)ᴴ * (U : Matrix ι ι ℂ) = 1 := by
-    simpa [star_eq_conjTranspose] using Unitary.coe_star_mul_self U
-  have hsq : ‖(U : Matrix ι ι ℂ) * A‖ * ‖(U : Matrix ι ι ℂ) * A‖ = ‖A‖ * ‖A‖ := by
-    rw [← l2_opNorm_conjTranspose_mul_self, ← l2_opNorm_conjTranspose_mul_self,
-      conjTranspose_mul, Matrix.mul_assoc, ← Matrix.mul_assoc (U : Matrix ι ι ℂ)ᴴ, hUU,
-      Matrix.one_mul]
-  nlinarith [norm_nonneg ((U : Matrix ι ι ℂ) * A), norm_nonneg A]
-
-/-- Conjugation by a unitary matrix preserves the `L2Operator` norm. -/
-theorem l2_opNorm_unitary_conj (U : unitaryGroup ι ℂ) (A : Matrix ι ι ℂ) :
-    ‖(U : Matrix ι ι ℂ) * A * (U : Matrix ι ι ℂ)ᴴ‖ = ‖A‖ := by
-  calc ‖(U : Matrix ι ι ℂ) * A * (U : Matrix ι ι ℂ)ᴴ‖
-      = ‖((U : Matrix ι ι ℂ) * A * (U : Matrix ι ι ℂ)ᴴ)ᴴ‖ := (l2_opNorm_conjTranspose _).symm
-    _ = ‖Aᴴ * (U : Matrix ι ι ℂ)ᴴ‖ := by
-        rw [conjTranspose_mul, conjTranspose_mul, conjTranspose_conjTranspose,
-          l2_opNorm_unitary_mul U]
-    _ = ‖(U : Matrix ι ι ℂ) * A‖ := by
-        rw [← l2_opNorm_conjTranspose ((U : Matrix ι ι ℂ) * A), conjTranspose_mul]
-    _ = ‖A‖ := l2_opNorm_unitary_mul U A
-
-/-- For a Hermitian matrix `H` and `c ≥ 0`, `‖H‖ ≤ c` iff every eigenvalue satisfies
-`|hH.eigenvalues i| ≤ c`. -/
-theorem IsHermitian.l2_opNorm_le_iff {H : Matrix ι ι ℂ} (hH : H.IsHermitian)
-    {c : ℝ} (hc : 0 ≤ c) :
-    ‖H‖ ≤ c ↔ ∀ i, |hH.eigenvalues i| ≤ c := by
-  have hspec : H = (hH.eigenvectorUnitary : Matrix ι ι ℂ) *
-      diagonal (fun i => (hH.eigenvalues i : ℂ)) * (hH.eigenvectorUnitary : Matrix ι ι ℂ)ᴴ := by
-    simpa [Unitary.conjStarAlgAut_apply, star_eq_conjTranspose, Function.comp_def,
-      RCLike.ofReal_real_eq_id] using hH.spectral_theorem
-  have hnorm : ‖H‖ = ‖diagonal (fun i => (hH.eigenvalues i : ℂ))‖ := by
-    conv_lhs => rw [hspec]
-    exact l2_opNorm_unitary_conj hH.eigenvectorUnitary _
-  rw [hnorm, l2_opNorm_diagonal, pi_norm_le_iff_of_nonneg hc]
-  simp [Complex.norm_real, Real.norm_eq_abs]
-
-/-- For a positive semidefinite matrix `P` on a nonempty index type, `‖P‖` is attained by an
-eigenvalue of `P`. -/
-theorem PosSemidef.exists_eigenvalue_eq_l2_opNorm [Nonempty ι] {P : Matrix ι ι ℂ}
-    (hP : P.PosSemidef) :
-    ∃ i : ι, hP.isHermitian.eigenvalues i = ‖P‖ := by
-  obtain ⟨i, _, hi⟩ := exists_mem_eq_sup' univ_nonempty hP.isHermitian.eigenvalues
-  refine ⟨i, le_antisymm ?_ ?_⟩
-  · exact (le_abs_self _).trans ((hP.isHermitian.l2_opNorm_le_iff (norm_nonneg P)).mp le_rfl i)
-  · refine (hP.isHermitian.l2_opNorm_le_iff (hP.eigenvalues_nonneg i)).mpr fun j => ?_
-    rw [abs_of_nonneg (hP.eigenvalues_nonneg j), ← hi]
-    exact le_sup' hP.isHermitian.eigenvalues (mem_univ j)
-
-/-! ### Spectral exponential and algebraic identities -/
-
-/-- Matrix exponential of a Hermitian matrix via unitary diagonalization. -/
-theorem IsHermitian.exp_eq_conj_diagonal {H : Matrix ι ι ℂ} (hH : H.IsHermitian) :
-    NormedSpace.exp H =
-      (hH.eigenvectorUnitary : Matrix ι ι ℂ) *
-        diagonal (fun i => (Real.exp (hH.eigenvalues i) : ℂ)) *
-        (hH.eigenvectorUnitary : Matrix ι ι ℂ)ᴴ := by
-  let u : (Matrix ι ι ℂ)ˣ := Unitary.toUnits hH.eigenvectorUnitary
-  let D : Matrix ι ι ℂ := diagonal fun i => (hH.eigenvalues i : ℂ)
-  have hspec : H = (u : Matrix ι ι ℂ) * D * ((u⁻¹ : (Matrix ι ι ℂ)ˣ) : Matrix ι ι ℂ) := by
-    simpa [u, D, Unitary.conjStarAlgAut_apply, star_eq_conjTranspose, Function.comp_def,
-      RCLike.ofReal_real_eq_id] using hH.spectral_theorem
-  have hdiag : NormedSpace.exp D = diagonal fun i => (Real.exp (hH.eigenvalues i) : ℂ) := by
-    rw [Matrix.exp_diagonal]
-    exact congrArg diagonal (funext fun i => by
-      rw [Pi.coe_exp, ← Complex.exp_eq_exp_ℂ, Complex.ofReal_exp])
-  calc NormedSpace.exp H
-      = (u : Matrix ι ι ℂ) * NormedSpace.exp D * ((u⁻¹ : (Matrix ι ι ℂ)ˣ) : Matrix ι ι ℂ) := by
-        conv_lhs => rw [hspec]
-        exact Matrix.exp_units_conj u D
-    _ = _ := by simp [u, hdiag, star_eq_conjTranspose]
-
-/-- The matrix exponential of a Hermitian matrix is positive semidefinite. -/
+/-- The matrix exponential of a Hermitian complex matrix is positive semidefinite. -/
 theorem IsHermitian.posSemidef_exp {H : Matrix ι ι ℂ} (hH : H.IsHermitian) :
-    (NormedSpace.exp H).PosSemidef := by
-  rw [hH.exp_eq_conj_diagonal]
-  refine (posSemidef_diagonal_iff.mpr fun i => ?_).mul_mul_conjTranspose_same _
-  exact Complex.zero_le_real.mpr (Real.exp_pos _).le
-
-/-- Halving-and-squaring identity `exp ((r / 2) • H) * exp ((r / 2) • H) = exp (r • H)`. -/
-theorem exp_half_smul_mul_self (r : ℝ) (H : Matrix ι ι ℂ) :
-    NormedSpace.exp ((r / 2) • H) * NormedSpace.exp ((r / 2) • H) = NormedSpace.exp (r • H) := by
-  rw [← Matrix.exp_add_of_commute _ _ (Commute.refl _), ← add_smul, add_halves]
-
-/-- Multiplicative inverse identity `exp (-X) * exp X = 1`. -/
-theorem exp_neg_mul_exp (X : Matrix ι ι ℂ) :
-    NormedSpace.exp (-X) * NormedSpace.exp X = 1 := by
-  rw [← Matrix.exp_add_of_commute _ _ (Commute.refl X).neg_left, neg_add_cancel,
-    NormedSpace.exp_zero]
+    (NormedSpace.exp H).PosSemidef :=
+  nonneg_iff_posSemidef.mp hH.isSelfAdjoint.exp_nonneg
 
 /-- Reindexing a square complex matrix commutes with `NormedSpace.exp`. -/
 theorem reindex_exp {κ : Type*} [Fintype κ] [DecidableEq κ]
     (e : ι ≃ κ) (M : Matrix ι ι ℂ) :
-    reindex e e (NormedSpace.exp M) = NormedSpace.exp (reindex e e M) := by
-  let F := reindexStarAlgEquiv ℂ ℂ e
-  have hcont : Continuous (F : Matrix ι ι ℂ → Matrix κ κ ℂ) :=
-    F.toAlgEquiv.toLinearMap.continuous_of_finiteDimensional
-  have hs := ((NormedSpace.expSeries_summable' (𝕂 := ℂ) M).hasSum.map F hcont)
-  have heq : (⇑F ∘ fun n : ℕ => ((n.factorial : ℂ)⁻¹) • M ^ n) =
-      fun n : ℕ => ((n.factorial : ℂ)⁻¹) • F M ^ n := by
-    ext n; simp [Function.comp_apply, map_smul, map_pow]
-  rw [heq] at hs
-  change F (NormedSpace.exp M) = NormedSpace.exp (F M)
-  rw [NormedSpace.exp_eq_tsum ℂ, NormedSpace.exp_eq_tsum ℂ, ← hs.tsum_eq]
+    reindex e e (NormedSpace.exp M) = NormedSpace.exp (reindex e e M) :=
+  NormedSpace.map_exp_of_mem_ball (𝕂 := ℂ) (reindexAlgEquiv ℂ ℂ e)
+    (continuous_id.matrix_reindex e e) M
+    ((NormedSpace.expSeries_radius_eq_top ℂ (Matrix ι ι ℂ)).symm ▸ edist_lt_top _ _)
 
 /-! ### Lie–Trotter matrix product formula -/
-
-private theorem l2_opNorm_one_le : ‖(1 : Matrix ι ι ℂ)‖ ≤ 1 := by
-  rw [← l2_opNorm_toEuclideanCLM]
-  refine ContinuousLinearMap.opNorm_le_bound _ zero_le_one fun x => ?_
-  have hx : toEuclideanCLM (n := ι) (𝕜 := ℂ) (1 : Matrix ι ι ℂ) x = x := by ext i; simp
-  rw [hx, one_mul]
 
 private theorem l2_opNorm_exp_le (W : Matrix ι ι ℂ) :
     ‖NormedSpace.exp W‖ ≤ Real.exp ‖W‖ := by
   have hpow (n : ℕ) : ‖W ^ n‖ ≤ ‖W‖ ^ n := by
     rcases n.eq_zero_or_pos with rfl | hn
-    · simpa using l2_opNorm_one_le (ι := ι)
+    · simpa using IsStarProjection.norm_le (1 : Matrix ι ι ℂ) (.one _)
     · exact norm_pow_le' W hn
   have hsumm := NormedSpace.norm_expSeries_summable' (𝕂 := ℂ) W
   rw [NormedSpace.exp_eq_tsum ℂ, Real.exp_eq_exp_ℝ, NormedSpace.exp_eq_tsum ℝ]
@@ -247,9 +139,10 @@ private theorem l2_opNorm_exp_mul_exp_sub_exp_add_le {Am Bm : Matrix ι ι ℂ} 
     have hZ : NormedSpace.exp (Am + Bm) = 1 + (Am + Bm) + RZ := by simp [RZ]
     rw [hX, hY, hZ]
     noncomm_ring
+  have h1_le : ‖(1 : Matrix ι ι ℂ)‖ ≤ 1 := IsStarProjection.norm_le (1 : Matrix ι ι ℂ) (.one _)
   have h1Am : ‖(1 : Matrix ι ι ℂ) + Am‖ ≤ 2 * M :=
-    (norm_add_le _ _).trans ((add_le_add (l2_opNorm_one_le.trans hM) (hAm.trans hMm)).trans_eq
-      (two_mul M).symm)
+    (norm_add_le _ _).trans
+      ((add_le_add (h1_le.trans hM) (hAm.trans hMm)).trans_eq (two_mul M).symm)
   have h1 : ‖(1 + Am) * RY‖ ≤ 2 * M ^ 3 * Real.exp (2 * M) / m ^ 2 :=
     ((norm_mul_le _ _).trans (mul_le_mul h1Am hRY (norm_nonneg _) (by positivity))).trans <| by
       rw [show 2 * M * ((M / m) ^ 2 * Real.exp M) = 2 * M ^ 3 * Real.exp M / m ^ 2 by ring]
@@ -287,11 +180,10 @@ theorem tendsto_lieTrotter (A B : Matrix ι ι ℂ) :
   have hM : 1 ≤ M := by dsimp only [M]; linarith [norm_nonneg A, norm_nonneg B]
   let Cstep : ℝ := (2 * M + 6) * M ^ 2 * Real.exp (2 * M)
   let C : ℝ := Real.exp (2 * M) * Cstep
-  rw [Metric.tendsto_atTop]
-  intro ε hε
-  obtain ⟨N, hN⟩ := exists_nat_gt (C / ε)
-  refine ⟨max N 1, fun m hm => ?_⟩
-  have hm1 : 1 ≤ m := (le_max_right N 1).trans hm
+  rw [tendsto_iff_norm_sub_tendsto_zero]
+  refine squeeze_zero_norm' (a := fun m : ℕ => C / m)
+    ((eventually_ge_atTop 1).mono fun m hm1 => ?_)
+    (tendsto_const_nhds.div_atTop tendsto_natCast_atTop_atTop)
   have hm_pos : (0 : ℝ) < m := Nat.cast_pos.mpr hm1
   let Am : Matrix ι ι ℂ := (m : ℝ)⁻¹ • A
   let Bm : Matrix ι ι ℂ := (m : ℝ)⁻¹ • B
@@ -326,17 +218,12 @@ theorem tendsto_lieTrotter (A B : Matrix ι ι ℂ) :
       smul_smul, mul_inv_cancel₀ hm_pos.ne', one_smul]
   have hstep := l2_opNorm_exp_mul_exp_sub_exp_add_le hM hm1 hAm hBm
   have hr1 : r ≤ 1 := Real.exp_le_one_iff.mpr (neg_nonpos.mpr (by positivity))
-  have hbd : ‖(X * Y) ^ m - NormedSpace.exp (A + B)‖ ≤ C / m := by
-    rw [← hZm]
-    calc ‖(X * Y) ^ m - Z ^ m‖
-        = Real.exp (2 * M) * (Real.exp (-(2 * M)) * ‖(X * Y) ^ m - Z ^ m‖) := by
-          rw [← mul_assoc, ← Real.exp_add, add_neg_cancel, Real.exp_zero, one_mul]
-      _ ≤ Real.exp (2 * M) * (m * (1 * (Cstep / m ^ 2))) :=
-          (mul_le_mul_of_nonneg_left hpow (Real.exp_nonneg _)).trans (by gcongr)
-      _ = C / m := by dsimp only [C]; field_simp [hm_pos.ne']
-  have hm_gt : C / ε < m := hN.trans_le (by exact_mod_cast (le_max_left N 1).trans hm)
-  rw [dist_eq_norm]
-  exact hbd.trans_lt ((div_lt_iff₀ hm_pos).mpr
-    (by rw [div_lt_iff₀ hε] at hm_gt; linarith))
+  rw [norm_norm, ← hZm]
+  calc ‖(X * Y) ^ m - Z ^ m‖
+      = Real.exp (2 * M) * (Real.exp (-(2 * M)) * ‖(X * Y) ^ m - Z ^ m‖) := by
+        rw [← mul_assoc, ← Real.exp_add, add_neg_cancel, Real.exp_zero, one_mul]
+    _ ≤ Real.exp (2 * M) * (m * (1 * (Cstep / m ^ 2))) :=
+        (mul_le_mul_of_nonneg_left hpow (Real.exp_nonneg _)).trans (by gcongr)
+    _ = C / m := by dsimp only [C]; field_simp [hm_pos.ne']
 
 end Matrix
