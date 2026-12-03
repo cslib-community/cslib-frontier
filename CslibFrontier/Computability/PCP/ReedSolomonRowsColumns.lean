@@ -39,6 +39,8 @@ Dividing by the vanishing polynomial then recovers a bivariate fit that matches
 whole row and column polynomials outside the exceptional slices. When the degree
 budgets are below half the side lengths, the univariate distance bound controls
 the pointwise error by the number of disagreements between the supplied fits.
+Consequently, fitting an arbitrary table separately by rows and by columns bounds
+its distance to one bivariate polynomial with both cutoffs.
 -/
 
 public section
@@ -448,6 +450,44 @@ theorem exists_bivariate_close_to_grid_slices [DecidableEq F] (A B : Finset F)
       _ ≤ 16 * bad := Nat.mul_le_mul_left _ (Nat.le_of_not_gt hsmall)
     exact ⟨0, by simp, by simp, (Finset.card_filter_le _ _).trans hgrid,
       (Finset.card_filter_le _ _).trans hgrid⟩
+
+private theorem card_filter_ne_triangle {ι β : Type*} [DecidableEq β] (S : Finset ι)
+    (f g h : ι → β) :
+    (S.filter fun i => f i ≠ h i).card ≤
+      (S.filter fun i => f i ≠ g i).card + (S.filter fun i => g i ≠ h i).card := by
+  have htriangle := hammingDist_triangle (fun i : S => f i) (fun i : S => g i) (fun i : S => h i)
+  rw [hammingDist, hammingDist, hammingDist, Finset.univ_eq_attach,
+    Finset.filter_attach (fun i => f i ≠ h i) S, Finset.filter_attach (fun i => f i ≠ g i) S,
+    Finset.filter_attach (fun i => g i ≠ h i) S] at htriangle
+  simpa only [Finset.card_map, Finset.card_attach] using htriangle
+
+/-- A table on a product set has a common bivariate fit with distance at most seventeen
+times the sum of the supplied row and column fitting errors, counted on the same grid.
+The separate degree cutoffs are positive and are at most a quarter of the corresponding
+side lengths. This is the fitted-polynomial form of the product-set proximity estimate
+in [BenSassonSudan2008], Lemma 6.13. -/
+theorem exists_bivariate_close_to_received_grid [DecidableEq F] (A B : Finset F)
+    (table : F → F → F) (rows cols : F → F[X]) {a b : ℕ} (ha : 0 < a) (hb : 0 < b)
+    (hA : 4 * a ≤ A.card) (hB : 4 * b ≤ B.card)
+    (hrow : ∀ y ∈ B, (rows y).degree < a) (hcol : ∀ x ∈ A, (cols x).degree < b) :
+    let grid := A ×ˢ B
+    let rowErrors := (grid.filter fun z => table z.1 z.2 ≠ (rows z.2).eval z.1).card
+    let colErrors := (grid.filter fun z => table z.1 z.2 ≠ (cols z.1).eval z.2).card
+    ∃ Q : F[X][Y], (∀ j, (Q.coeff j).degree < a) ∧ Q.degree < b ∧
+      (grid.filter fun z => table z.1 z.2 ≠ Q.evalEval z.1 z.2).card ≤
+        17 * (rowErrors + colErrors) := by
+  dsimp only
+  obtain ⟨Q, hQX, hQY, hQrow, _⟩ :=
+    exists_bivariate_close_to_grid_slices A B rows cols ha hb hA hB hrow hcol
+  have hfam := card_filter_ne_triangle (A ×ˢ B) (fun z => (rows z.2).eval z.1)
+    (fun z => table z.1 z.2) (fun z => (cols z.1).eval z.2)
+  have htable := card_filter_ne_triangle (A ×ˢ B) (fun z => table z.1 z.2)
+    (fun z => (rows z.2).eval z.1) (fun z => Q.evalEval z.1 z.2)
+  have hrowSwap : ((A ×ˢ B).filter fun z => (rows z.2).eval z.1 ≠ table z.1 z.2) =
+      ((A ×ˢ B).filter fun z => table z.1 z.2 ≠ (rows z.2).eval z.1) :=
+    Finset.filter_congr fun _ _ => ne_comm
+  rw [hrowSwap] at hfam
+  exact ⟨Q, hQX, hQY, by omega⟩
 
 /-- If all enlarged rows and common columns are codewords, the additive split's
 input graph is a codeword. This is the exact-agreement case of the table argument
