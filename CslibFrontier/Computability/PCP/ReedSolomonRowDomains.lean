@@ -65,6 +65,10 @@ structure ReedSolomonSplit (F : Type*) [Field F] [Algebra (ZMod 2) F] where
   /-- The common evaluation subspace of the columns. -/
   columnSpace : Submodule (ZMod 2) F
 
+/-- Addresses of the combined table, the union of the enlarged rows. -/
+@[expose] def ReedSolomonSplit.tableAddresses (split : ReedSolomonSplit F) : Set (F × F) :=
+  {a | ∃ label ∈ split.rowLabels, a.1 ∈ split.rowSpace label ∧ a.2 = split.vertical.eval label}
+
 /-- The row and column split of [BenSassonSudan2008], §6.2, equations (6.2)–(6.3). -/
 @[expose] noncomputable def reedSolomonSplitOfBasis {k : ℕ} (v : Fin k → F) (hk : 5 ≤ k) :
     ReedSolomonSplit F :=
@@ -153,8 +157,7 @@ theorem reedSolomon_row_column_domains_of_basis [FiniteDimensional (ZMod 2) F] {
     let q := split.vertical
     let rows := split.rowSpace
     let columns := split.columnSpace
-    let domain : Set (F × F) :=
-      {p | ∃ label ∈ V, p.1 ∈ rows label ∧ p.2 = q.eval label}
+    let domain := split.tableAddresses
     Set.InjOn q.eval V ∧
       (∀ z ∈ Submodule.span (ZMod 2) (Set.range v), (z, q.eval z) ∈ domain) ∧
       (∀ label ∈ V, {x | (x, q.eval label) ∈ domain} = (rows label : Set F)) ∧

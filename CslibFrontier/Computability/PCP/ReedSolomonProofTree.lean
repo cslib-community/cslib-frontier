@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.ReedSolomonRowsColumns
-public import Mathlib.LinearAlgebra.Dimension.Free
 import Mathlib.FieldTheory.Finiteness
 
 /-!
@@ -43,10 +42,6 @@ seven. -/
 @[expose] noncomputable def reedSolomonSplitOfSubmodule (bases : ReedSolomonBases F)
     (L : Submodule (ZMod 2) F) (hlarge : 7 ≤ finrank (ZMod 2) L) : ReedSolomonSplit F :=
   reedSolomonSplitOfBasis (Subtype.val ∘ bases L) (by omega)
-
-/-- Addresses of the combined table, the union of the enlarged rows. -/
-def ReedSolomonSplit.tableAddresses (split : ReedSolomonSplit F) : Set (F × F) :=
-  {a | ∃ label ∈ split.rowLabels, a.1 ∈ split.rowSpace label ∧ a.2 = split.vertical.eval label}
 
 /-- Addresses from Definition 6.5 at which a proof supplies values. The input word supplies the
 graph addresses. -/
