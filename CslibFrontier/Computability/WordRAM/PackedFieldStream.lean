@@ -111,14 +111,19 @@ private theorem one_exec {w s : ℕ} (x : Data 14) (field : BitString s) (hTwo :
   let start := init.extend reader x
   have hPrep : ExecWithin w prepare x start 8 := by
     simpa only [hSize] using prepare_exec x hTwo (hSize.symm ▸ hSrc)
-  obtain ⟨read, hr, hm, hval, _⟩ :=
-    PackedFieldScan.exec_encoded (x.regs source) x.mem field hSrc hWidth hRead
   have hReadView : start.comap reader = init := Data.comap_extend reader_inj init x
-  let readback := read.extend reader start
-  have hReadCall : ExecWithin w (PackedFieldScan.code.rename reader) start readback (11 * s + 2) :=
-    ExecWithin.rename reader_inj (hReadView.symm ▸ hr)
+  have hReadCall : ∃ read,
+      ExecWithin w PackedFieldScan.code (start.comap reader) read (11 * s + 2) ∧
+        read.mem = x.mem ∧ read.regs PackedFieldScan.value = (BitString.equivFin s field).val := by
+    rw [hReadView]
+    obtain ⟨read, hRun, hMem, hVal, _⟩ :=
+      PackedFieldScan.exec_encoded (x.regs source) x.mem field hSrc hWidth hRead
+    exact ⟨read, hRun, hMem, hVal⟩
+  simp only [body, show 11 * s + 14 = 8 + (11 * s + 2) + 4 by omega]
+  refine ExecWithin.call reader_inj hPrep hReadCall ?_
+  rintro readback ⟨hrMem, hv⟩ hFrame
   have keep (j : Fin 14) (hj : j.val < 6) : readback.regs j = x.regs j :=
-    (Data.extend_regs_of_forall_ne read start j (fun i => bank_disjoint i j hj)).trans
+    (hFrame j (fun i => bank_disjoint i j hj)).trans
       (Data.extend_regs_of_forall_ne init x j (fun i => bank_disjoint i j hj))
   have hs := keep source (by decide)
   have hd := keep target (by decide)
@@ -126,12 +131,11 @@ private theorem one_exec {w s : ℕ} (x : Data 14) (field : BitString s) (hTwo :
   have hw : readback.regs fieldWidth = s := (keep fieldWidth (by decide)).trans hSize
   have hz := keep zero (by decide)
   have ho : readback.regs one = 1 := (keep one (by decide)).trans hOne
-  have hv : readback.regs readerVal = (BitString.equivFin s field).val :=
-    (Data.extend_regs_of_eq reader_inj read start _ _ rfl).trans hval
-  have hrMem : readback.mem = x.mem := hm
+  change readback.regs readerVal = (BitString.equivFin s field).val at hv
+  change readback.mem = x.mem at hrMem
   have hWrite := write_exec readback ho (by rwa [hs, hw]) (by rwa [hd])
     (by rwa [hn]) (by rwa [hn])
-  refine ⟨afterWrite readback, (hPrep.seq (hReadCall.seq hWrite)).mono (by omega), ?_⟩
+  refine ⟨afterWrite readback, hWrite, ?_⟩
   wram_simp [afterWrite, hs, hd, hn, hw, hz, ho, hv, hrMem]
 
 private theorem run {w s count : ℕ} (x : Data 14) (fields : Fin count → BitString s)
