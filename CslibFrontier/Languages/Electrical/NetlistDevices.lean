@@ -549,31 +549,17 @@ theorem modelCard_modelCardWords {c : ModelCard} (h : c.printable = true) :
       (.cons (param?_lit "vto".toList (by decide) h1) (.cons (param?_lit "kp".toList (by decide) h2)
       (.cons (param?_lit "lambda".toList (by decide) h3)
       (.cons (param?_lit "is".toList (by decide) h4) .nil)))))
-    cases pol with
-    | nmos =>
-      have hw := modelWords_plain (t := "nmos".toList) (by decide)
-        (ps := [paramWord "level".toList 1, paramWord "vto".toList vto, paramWord "kp".toList kp,
-          paramWord "lambda".toList lambda, paramWord "is".toList is]) (by simp [paramWord])
-      simp only [modelCardWords, Polarity.word, List.tail_cons, modelCard, hn, Bool.not_true,
-        Bool.false_eq_true, ↓reduceIte, hw, hp]
-      have hk : modelKind (lower "nmos".toList) [("level".toList, 1), ("vto".toList, vto),
-          ("kp".toList, kp), ("lambda".toList, lambda), ("is".toList, is)] =
-          .ok (.mos1 .nmos vto kp lambda is) := by
-        simp [modelKind, checkKeys, lookupParam, lower]
-      rw [hk]
-      simp [hv]
-    | pmos =>
-      have hw := modelWords_plain (t := "pmos".toList) (by decide)
-        (ps := [paramWord "level".toList 1, paramWord "vto".toList vto, paramWord "kp".toList kp,
-          paramWord "lambda".toList lambda, paramWord "is".toList is]) (by simp [paramWord])
-      simp only [modelCardWords, Polarity.word, List.tail_cons, modelCard, hn, Bool.not_true,
-        Bool.false_eq_true, ↓reduceIte, hw, hp]
-      have hk : modelKind (lower "pmos".toList) [("level".toList, 1), ("vto".toList, vto),
-          ("kp".toList, kp), ("lambda".toList, lambda), ("is".toList, is)] =
-          .ok (.mos1 .pmos vto kp lambda is) := by
-        simp [modelKind, checkKeys, lookupParam, lower]
-      rw [hk]
-      simp [hv]
+    have hw := modelWords_plain (t := Polarity.word pol) (by cases pol <;> decide)
+      (ps := [paramWord "level".toList 1, paramWord "vto".toList vto, paramWord "kp".toList kp,
+        paramWord "lambda".toList lambda, paramWord "is".toList is]) (by simp [paramWord])
+    simp only [modelCardWords, List.tail_cons, modelCard, hn, Bool.not_true,
+      Bool.false_eq_true, ↓reduceIte, hw, hp]
+    have hk : modelKind (lower (Polarity.word pol)) [("level".toList, 1), ("vto".toList, vto),
+        ("kp".toList, kp), ("lambda".toList, lambda), ("is".toList, is)] =
+        .ok (.mos1 pol vto kp lambda is) := by
+      cases pol <;> simp [modelKind, checkKeys, lookupParam, lower, Polarity.word]
+    rw [hk]
+    simp [hv]
 
 theorem deviceCard_deviceCardWords {d : DeviceCard} (h : d.printable = true) :
     deviceCard d.name (deviceCardWords d).tail = .ok d := by

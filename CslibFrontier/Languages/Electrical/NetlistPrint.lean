@@ -866,6 +866,18 @@ theorem isNodeName_nodeName {names : List (List Char)}
     rw [List.getElem?_eq_getElem hk', Option.getD_some]
     exact hv _ (List.getElem_mem _)
 
+/-- A branch name of the normal form starts with its element's letter. -/
+private theorem branchName_cons {P : ParsedNetlist}
+    (hbn : ∀ nb ∈ List.zip P.branchNames P.netlist.branches, isName nb.1 = true ∧
+      Option.map Char.toLower nb.1.head? = some (elemLetter nb.2.elem)) :
+    ∀ nb ∈ List.zip P.branchNames P.netlist.branches,
+      ∃ c rest, nb.1 = c :: rest ∧ c.toLower = elemLetter nb.2.elem := by
+  intro nb hnb
+  obtain ⟨h1, h2⟩ := hbn nb hnb
+  rcases hnm : nb.1 with _ | ⟨c, rest⟩
+  · rw [hnm] at h2; simp at h2
+  · rw [hnm] at h2; exact ⟨c, rest, rfl, by simpa using h2⟩
+
 /-- **The cards of a printable netlist are printable.** -/
 theorem toCards_printable {P : ParsedNetlist} (h : P.isPrintable = true) :
     ∀ c ∈ toCards P, c.Printable := by
@@ -873,13 +885,7 @@ theorem toCards_printable {P : ParsedNetlist} (h : P.isPrintable = true) :
     decide_eq_true_eq] at h
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨hn, hv⟩, -⟩, horder⟩, hl⟩, hbn⟩, -⟩, -⟩, hval⟩, hpr⟩ := h
   have hv' : ∀ w ∈ P.nodeNames, isNodeName w = true := fun w hw => (hv w hw).1
-  have hzip : ∀ nb ∈ List.zip P.branchNames P.netlist.branches,
-      ∃ c rest, nb.1 = c :: rest ∧ c.toLower = elemLetter nb.2.elem := by
-    intro nb hnb
-    obtain ⟨h1, h2⟩ := hbn nb hnb
-    rcases hnm : nb.1 with _ | ⟨c, rest⟩
-    · rw [hnm] at h2; simp at h2
-    · rw [hnm] at h2; exact ⟨c, rest, rfl, by simpa using h2⟩
+  have hzip := branchName_cons hbn
   intro c hc
   rcases List.mem_append.1 hc with hc | hc
   · rw [← List.map_uncurry_zip_eq_zipWith, List.mem_map] at hc
@@ -927,13 +933,7 @@ theorem parse_print {P : ParsedNetlist} (h : P.isPrintable = true) : parse (prin
   have hbnd : P.branchNames.Nodup := hblow.of_map _
   have h0 : ['0'] ∉ P.nodeNames := fun h => by simpa using (hv _ h).2
   have hv' : ∀ w ∈ P.nodeNames, isNodeName w = true := fun w hw => (hv w hw).1
-  have hzip : ∀ nb ∈ List.zip P.branchNames P.netlist.branches,
-      ∃ c rest, nb.1 = c :: rest ∧ c.toLower = elemLetter nb.2.elem := by
-    intro nb hnb
-    obtain ⟨h1, h2⟩ := hbn nb hnb
-    rcases hnm : nb.1 with _ | ⟨c, rest⟩
-    · rw [hnm] at h2; simp at h2
-    · rw [hnm] at h2; exact ⟨c, rest, rfl, by simpa using h2⟩
+  have hzip := branchName_cons hbn
   have hfo : ((nodeRefIdx P.netlist).map (nodeName P.nodeNames)).eraseDups =
       P.nodeNames := by
     rw [eraseDups_map (nodeName P.nodeNames) (nodeRefIdx P.netlist) (by
