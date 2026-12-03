@@ -177,6 +177,7 @@ public import CslibFrontier.Algorithms.Lean.Simplex.Minimax
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Replacement.Enumeration
 public import CslibFrontier.Computability.TreeEval.Reader.Cert.Regs
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalTime
+public import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.Get
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalRootLabelEvaluation
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Labeling
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.TruthTable
@@ -9014,6 +9015,7 @@ public import CslibFrontier.Foundations.Combinatorics.MinIsolation.BaseSix
 public import CslibFrontier.GameTheory.RandomAssignment.ProbabilisticSerial
 public import CslibFrontier.Computability.Complexity.Classes.MIP.SumcheckVerifier
 public import CslibFrontier.Foundations.Computability.RecursiveInUniversalPartial
+public import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.AVL
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.VisitorInitialize
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.FineNondeterministicExponentialTime
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.LinearStrongExtractor

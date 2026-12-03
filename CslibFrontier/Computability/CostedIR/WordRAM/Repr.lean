@@ -879,7 +879,8 @@ structure OpsRealization {B : Type} {S : SortInterp B} {O : OpSig B}
       y.regs hpReg ≤ x.regs hpReg + spaceFactor * (O.cost o + 1) ∧
       ValRep BRep (y.regs hpReg) y.mem (O.cod o) (OI.eval o a) (y.regs resReg)
 
-private theorem isRandFree_rename {B : Basis} {r r' : ℕ} (f : Fin r → Fin r') {c : Code B r}
+/-- Register renaming preserves randomness-freeness of Word-RAM programs. -/
+theorem isRandFree_rename {B : Basis} {r r' : ℕ} (f : Fin r → Fin r') {c : Code B r}
     (h : c.IsRandFree) : (c.rename f).IsRandFree := by
   induction c using Code.induct with
   | skip => trivial
