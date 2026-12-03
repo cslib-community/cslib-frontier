@@ -217,23 +217,16 @@ example (m : ℕ) [NeZero m] (x : SubSessionInput (Fin m) SigInput) (t : JucNetQ
     (jucBackPort m).query b = encProd (encFinEnum (Fin m)) sigBackPort.query (b.ssid, b.query) :=
   ⟨rfl, by cases t <;> rfl, rfl⟩
 
-example (ci : CommitmentInput) (co : CommitmentOutput) (cb : CommitmentBackdoor)
-    (rq : ROCommitQuery) (nq : ROCommitNetQ) (nr : ROCommitNetR) :
-    comInputPort.query ci = encSum encBool encBool (match ci with
-      | .commit b => .inl b | .openCom => .inr false | .query => .inr true) ∧
-    comInputPort.reply co = encOption encBool (match co with
-      | .receipt => none | .opened b => some b) ∧
-    comBackPort.query cb = encOption encBool (match cb with
-      | .query => none | .deliverCommit => some false | .deliverOpen => some true) ∧
+example (rq : ROCommitQuery) (v : ℕ) (nq : ROCommitNetQ) (nr : ROCommitNetR) :
     roQueryPort.query rq = encProd encBool encNat rq ∧
+    roQueryPort.reply v = encNat v ∧
     roCommitRawNetPort.query nq = encSum encBool (encSum encNat encROCommitQuery) (match nq with
       | .readCommit => .inl false | .readOpen => .inl true
       | .deliverCommit c => .inr (.inl c) | .deliverOpen o => .inr (.inr o)) ∧
     roCommitRawNetPort.reply nr =
       encOption (encSum (encOption encNat) (encOption encROCommitQuery)) (match nr with
         | .ack => none | .commitMsg c => some (.inl c) | .openMsg o => some (.inr o)) :=
-  ⟨by cases ci <;> rfl, by cases co <;> rfl, by cases cb <;> rfl, rfl,
-   by cases nq <;> rfl, by cases nr <;> rfl⟩
+  ⟨rfl, rfl, by cases nq <;> rfl, by cases nr <;> rfl⟩
 
 end CslibFrontierTests.Crypto.Protocols.UC.PortCodec
 

@@ -41,7 +41,7 @@ admitted unconditionally alongside every strict-PPT environment via `roCommit_du
 * `Cslib.Crypto.Protocols.UC.roCommitSource`: real-world `Computational.Profile` for
   `roCommitProtocol` over `control` requiring `SteadyAdversaryAdmissible` and `AdversaryCap`.
 * `Cslib.Crypto.Protocols.UC.roCommitTarget`: unrestricted ideal-world `Computational.Profile` for
-  `fcom` at `comIdealNetPort`.
+  `fcom` at `fcomIdealNetPort`.
 
 ## Main results
 
@@ -73,7 +73,7 @@ open ROCommitmentInternal (lt_two_pow_dyadic roCommitSim_step_cases)
 open scoped NNReal ENNReal
 
 private abbrev execIface : WordInterface ROExecSpec :=
-  WordInterface.exec comPartyPort roCommitRealNetPort
+  WordInterface.exec fcomPartyPort roCommitRealNetPort
 
 private abbrev ROEnv :=
   Environment 2 CommitmentInput CommitmentOutput ROCommitRoutedQ ROCommitRoutedR
@@ -226,10 +226,10 @@ private theorem realStep_inl_inv (sb ob : ℕ → ℕ) (κ : ℕ) (C : Finset (F
     (hinv : RealInv sb ob κ ((comm, recS), ro)) {x : Option CommitmentOutput × RealSt}
     (hx : x ∈ (Machine.closeEval (((corruptRouter C (roCommitProtocol sb ob κ C)).handle
       (.inl (i, inp))).run ((comm, recS), ro))).support) :
-    (comPartyPort.reply x.1).length ≤ roReplyCap sb ob κ ∧ RealInv sb ob κ x.2 := by
+    (fcomPartyPort.reply x.1).length ≤ roReplyCap sb ob κ ∧ RealInv sb ob κ x.2 := by
   obtain ⟨hsec, hca, hcomm⟩ := hinv
-  have hrep : ∀ r, (comPartyPort.reply r).length ≤ roReplyCap sb ob κ := fun r =>
-    (length_comPartyPort_reply_le r).trans (by unfold roReplyCap; omega)
+  have hrep : ∀ r, (fcomPartyPort.reply r).length ≤ roReplyCap sb ob κ := fun r =>
+    (length_fcomPartyPort_reply_le r).trans (by unfold roReplyCap; omega)
   by_cases hi : i ∈ C
   · have h1 : Machine.closeEval (((corruptRouter C (roCommitProtocol sb ob κ C)).handle
         (.inl (i, inp))).run ((comm, recS), ro)) =
@@ -240,7 +240,7 @@ private theorem realStep_inl_inv (sb ob : ℕ → ℕ) (κ : ℕ) (C : Finset (F
     exact ⟨hrep _, hsec, hca, hcomm⟩
   have ofInl {st' r} (hp : ((roCommitHybrid sb κ C).handle (.inl (i, inp))).run (comm, recS) =
       pure (r, st')) (hc : RealInv sb ob κ (st', ro)) :
-      (comPartyPort.reply x.1).length ≤ roReplyCap sb ob κ ∧ RealInv sb ob κ x.2 := by
+      (fcomPartyPort.reply x.1).length ≤ roReplyCap sb ob κ ∧ RealInv sb ob κ x.2 := by
     have hmem := (closeEval_real_inl_pure sb ob κ C hi inp (comm, recS) st' ro r hp) ▸ hx
     obtain rfl := (PMF.mem_support_pure_iff _ _).mp hmem
     exact ⟨hrep _, hc⟩
@@ -344,8 +344,8 @@ private theorem idealStep_inv (sb ob : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 
   rcases st with ⟨s, sF⟩
   obtain ⟨hca, hsc, hso, hrec⟩ := hinv
   rcases q with ⟨i, inp⟩ | nq
-  · have hrep : ∀ r, (comPartyPort.reply r).length ≤ roReplyCap sb ob κ := fun r =>
-      (length_comPartyPort_reply_le r).trans (by unfold roReplyCap; omega)
+  · have hrep : ∀ r, (fcomPartyPort.reply r).length ≤ roReplyCap sb ob κ := fun r =>
+      (length_fcomPartyPort_reply_le r).trans (by unfold roReplyCap; omega)
     by_cases hi : i ∈ C
     · have h1 : Machine.closeEval (((execMachine fcom.toProtocol (roCommitSim sb ob) κ C).handle
           (.inl (i, inp))).run (s, sF)) =
@@ -456,7 +456,7 @@ private theorem isQueryBounded_ptm_runFrom {k : ℕ} {Control Op : Type} [Decida
           fun _ => ih _).mono (by omega)
 
 private theorem exists_polyBounded_equiv_of_isPPT {Z : ROEnv}
-    (hZ : Z.IsPPT comPartyPort roCommitRealNetPort) {L D : ℕ → ℕ} {cL dL cD dD : ℕ}
+    (hZ : Z.IsPPT fcomPartyPort roCommitRealNetPort) {L D : ℕ → ℕ} {cL dL cD dD : ℕ}
     (hL : ∀ κ, L κ ≤ cL * (κ + 1) ^ dL) (hD : ∀ κ, D κ ≤ cD * (κ + 1) ^ dD) :
     ∃ (Z' : ROEnv) (pZ : Polynomial ℕ), Z'.PolyBounded pZ ∧ ∀ κ z, z.length ≤ D κ → ∀ {σ : Type}
         (oracle : (q : (Fin 2 × CommitmentInput) ⊕ ROCommitRoutedQ) → StateT σ PMF (ROExecSpec q))
@@ -514,7 +514,7 @@ private theorem exists_polyBounded_equiv_of_isPPT {Z : ROEnv}
 
 private theorem roCommit_close_dummy {sb ob : ℕ → ℕ} (hp : ROCommitParamsEfficient sb ob)
     (hSalt : ∀ᶠ κ in Filter.atTop, κ ≤ sb κ) (hOut : ∀ᶠ κ in Filter.atTop, κ ≤ ob κ)
-    (C : Finset (Fin 2)) {Z : ROEnv} (hZ : Z.IsPPT comPartyPort roCommitRealNetPort) :
+    (C : Finset (Fin 2)) {Z : ROEnv} (hZ : Z.IsPPT fcomPartyPort roCommitRealNetPort) :
     Computational.Close (exec (roCommitProtocol sb ob) RODummy C Z)
       (exec fcom.toProtocol (roCommitSim sb ob) C Z) := by
   intro draw hdraw
@@ -568,12 +568,12 @@ private theorem roCommit_close_dummy {sb ob : ℕ → ℕ} (hp : ROCommitParamsE
 @[expose] def roCommitSource {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR) :
     Computational.Profile 2 CommitmentInput CommitmentOutput ROCommitFullNetQ ROCommitFullNetR
       AdvQ AdvR := ⟨roCommitRealNetPort, SteadyAdversaryAdmissible roCommitRealNetPort control,
-    Computational.AdversaryCap comPartyPort roCommitRealNetPort control⟩
+    Computational.AdversaryCap fcomPartyPort roCommitRealNetPort control⟩
 
-/-- Ideal-world `Computational.Profile` for `fcom` at `comIdealNetPort` (#8377, #5293). -/
+/-- Ideal-world `Computational.Profile` for `fcom` at `fcomIdealNetPort` (#8377, #5293). -/
 @[expose] def roCommitTarget (AdvQ AdvR : Type) :
     Computational.Profile 2 CommitmentInput CommitmentOutput CommitmentBackdoor
-      (Option CommitmentOutput) AdvQ AdvR := ⟨comIdealNetPort, fun _ => True, fun _ _ _ => True⟩
+      (Option CommitmentOutput) AdvQ AdvR := ⟨fcomIdealNetPort, fun _ => True, fun _ _ _ => True⟩
 
 /-- The dummy adversary is unconditionally eligible under `roCommitSource`. -/
 theorem roCommitSource_eligible_dummy :
@@ -585,11 +585,12 @@ theorem roCommitSource_eligible_dummy :
 /-- Every strict-PPT environment is unconditionally admitted when paired with `dummyAdversary`. -/
 theorem roCommitSource_tests_dummy (C : Finset (Fin 2))
     {Z : Environment 2 CommitmentInput CommitmentOutput ROCommitRoutedQ ROCommitRoutedR}
-    (hZ : Z.IsPPT comPartyPort roCommitRealNetPort) :
-    (roCommitSource roCommitRealNetPort).Tests comPartyPort roCommitRealNetPort
+    (hZ : Z.IsPPT fcomPartyPort roCommitRealNetPort) :
+    (roCommitSource roCommitRealNetPort).Tests fcomPartyPort roCommitRealNetPort
       (dummyAdversary 2 ROCommitRoutedQ ROCommitRoutedR) C Z := by
   refine ⟨hZ, ?_⟩
-  change Computational.AdversaryCap comPartyPort roCommitRealNetPort roCommitRealNetPort RODummy C Z
+  change Computational.AdversaryCap fcomPartyPort roCommitRealNetPort roCommitRealNetPort
+    RODummy C Z
   apply Computational.ReplyCap.of_global
   simpa only [RODummy, dummyAdversary, liftAdversary, Machine.liftRight_id] using
     Machine.isReplyBounded_id (n := 2) execIface
@@ -608,13 +609,13 @@ theorem roCommit_admissible_witness {saltBits outBits : ℕ → ℕ}
     {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR)
     {A : ExecAdversary 2 CommitmentInput CommitmentOutput ROCommitFullNetQ ROCommitFullNetR
       AdvQ AdvR} (hA : (roCommitSource control).Eligible control A) :
-    Computational.Witness comPartyPort control (roCommitSource control)
+    Computational.Witness fcomPartyPort control (roCommitSource control)
       (roCommitTarget AdvQ AdvR) (roCommitProtocol saltBits outBits) fcom.toProtocol A
       (compSim (roCommitSim saltBits outBits) A) := by
   refine ⟨⟨isPPT_compSim_roCommitSim hp hA.2, trivial⟩, fun _ _ hZ => ⟨hZ.1, trivial⟩,
     fun C Z hZ draw hdraw => ?_⟩
   obtain ⟨L, hL, hfit⟩ := hZ.2
-  have hAZ := hZ.1.link_of_reachable (hA.1.liftAdversary (party := comPartyPort)) C L hL hfit
+  have hAZ := hZ.1.link_of_reachable (hA.1.liftAdversary (party := fcomPartyPort)) C L hL hfit
   refine (roCommit_close_dummy hp hSalt hOut C hAZ draw hdraw).congr fun κ => ?_
   have hs {f g : ℕ → List Bool → ProbComp Bool} (h : ∀ z, f κ z = g κ z) :
       Computational.sampled f draw κ = Computational.sampled g draw κ := by
@@ -633,7 +634,7 @@ ports, local programmable `froDyadic` rather than global setup [CanettiDPW2007],
 theorem roCommit_dummy_witness {saltBits outBits : ℕ → ℕ}
     (hp : ROCommitParamsEfficient saltBits outBits)
     (hSalt : ∀ᶠ κ in Filter.atTop, κ ≤ saltBits κ) (hOut : ∀ᶠ κ in Filter.atTop, κ ≤ outBits κ) :
-    Computational.Witness comPartyPort roCommitRealNetPort
+    Computational.Witness fcomPartyPort roCommitRealNetPort
       (roCommitSource roCommitRealNetPort)
       (roCommitTarget ROCommitRoutedQ ROCommitRoutedR)
       (roCommitProtocol saltBits outBits) fcom.toProtocol
@@ -657,7 +658,7 @@ theorem roCommit_emulatesOn_admissible {saltBits outBits : ℕ → ℕ}
     (hp : ROCommitParamsEfficient saltBits outBits)
     (hSalt : ∀ᶠ κ in Filter.atTop, κ ≤ saltBits κ) (hOut : ∀ᶠ κ in Filter.atTop, κ ≤ outBits κ)
     {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR) :
-    Computational.EmulatesOn comPartyPort control (roCommitSource control)
+    Computational.EmulatesOn fcomPartyPort control (roCommitSource control)
       (roCommitTarget AdvQ AdvR) (roCommitProtocol saltBits outBits) fcom.toProtocol :=
   fun _ hA =>
     ⟨compSim (roCommitSim saltBits outBits) _, roCommit_admissible_witness hp hSalt hOut control hA⟩

@@ -51,6 +51,7 @@ import CslibFrontierResults.Entries.LowBasis
 import CslibFrontierResults.Entries.YaoNextBit
 import CslibFrontierResults.Entries.ODonnellHastadTest
 import CslibFrontierResults.Entries.LupanovFormula
+import CslibFrontierResults.Entries.KhinchinFlatness
 import CslibFrontierResults.Entries.PermanentBooleanSum
 import CslibFrontierResults.Entries.SinglePeaked
 import CslibFrontierResults.Entries.ODonnellSpectralConcentration
@@ -148,6 +149,7 @@ import CslibFrontierResults.Entries.EvolutionaryStability
 import CslibFrontierResults.Entries.ODonnellFriedgutConcentration
 import CslibFrontierResults.Entries.BooleanAggregation
 import CslibFrontierResults.Entries.LupanovRectifier
+import CslibFrontierResults.Entries.IrregularMooreBound
 import CslibFrontierResults.Entries.CBCMAC
 import CslibFrontierResults.Entries.CircuitPorts
 import CslibFrontierResults.Entries.BiddingLanguage

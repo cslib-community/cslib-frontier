@@ -87,11 +87,9 @@ private theorem scanLayer_spec
     (∀ a < distBase c, t_end.mem a = s.mem a) ∧
     LayerInv size distBase predBase (c := c) f (layer + 1) t_end := by
   let M := size c
-  have hmid := iterate_invariant_of (vertex size distBase predBase readCap) (c, layer)
-    (fun urem (u : ℕ) t' =>
-      u + urem = M ∧ ScanInv size distBase predBase (c := c) f s layer u t')
-    (fun urem u t' ⟨husum, ⟨ht_low, hd_le, hd_gt, hd_eq, hd_found, hpar⟩⟩ => by
-      have hu_lt : u < M := by omega
+  have hmid := iterate_nat_inv (vertex size distBase predBase readCap) (c, layer) M
+    (fun u t' => ScanInv size distBase predBase (c := c) f s layer u t')
+    (fun u hu_lt t' ⟨ht_low, hd_le, hd_gt, hd_eq, hd_found, hpar⟩ => by
       let uFin : Fin M := ⟨u, hu_lt⟩
       unfold vertex visitVertex
       dsimp only
@@ -107,14 +105,11 @@ private theorem scanLayer_spec
           have h3 : f.resDist uFin = layer + 1 → t'.mem (distBase c + u) = layer + 1 ∨
               t'.mem (distBase c + u) = M := hd_eq uFin
           omega
-        have hinn := iterate_invariant_of (neighbor size distBase predBase readCap)
-          ((c, layer), u)
-          (fun vrem (v : ℕ) t'' =>
-            v + vrem = M ∧ ScanInv size distBase predBase (c := c) f s layer u t'' ∧
+        have hinn := iterate_nat_inv (neighbor size distBase predBase readCap) ((c, layer), u) M
+          (fun v t'' => ScanInv size distBase predBase (c := c) f s layer u t'' ∧
             ∀ x : Fin M, x.val < v → 0 < f.resCap uFin x → f.resDist x = layer + 1 →
               t''.mem (distBase c + x.val) = layer + 1)
-          (fun vrem v t'' ⟨hvsum, ⟨hi_low, hi_le, hi_gt, hi_eq, hi_found, hi_par⟩, hi_cur⟩ => by
-            have hv_lt : v < M := by omega
+          (fun v hv_lt t'' ⟨⟨hi_low, hi_le, hi_gt, hi_eq, hi_found, hi_par⟩, hi_cur⟩ => by
             let vFin : Fin M := ⟨v, hv_lt⟩
             unfold neighbor visitNeighbor
             dsimp only
@@ -137,7 +132,7 @@ private theorem scanLayer_spec
                 have := x.isLt
                 omega
               have pred_ne_dist (x : Fin M) : predBase c + x.val ≠ distBase c + v := by omega
-              refine ⟨by omega, ⟨fun a ha => ?_, fun x hx => ?_, fun x hx => ?_,
+              refine ⟨trivial, ⟨fun a ha => ?_, fun x hx => ?_, fun x hx => ?_,
                 fun x hx => ?_, fun x hx hex => ?_, fun x hpos hlt => ?_⟩,
                 fun x hx hpos hx1 => ?_⟩
               all_goals dsimp -failIfUnchanged only
@@ -179,28 +174,23 @@ private theorem scanLayer_spec
                   exact hi_cur x (by omega) hpos hx1
             · rw [ite_eq_right hcond]
               simp only [client_simps]
-              refine ⟨by omega, ⟨hi_low, hi_le, hi_gt, hi_eq, hi_found, hi_par⟩,
+              refine ⟨trivial, ⟨hi_low, hi_le, hi_gt, hi_eq, hi_found, hi_par⟩,
                 fun x hx hpos hx1 => ?_⟩
               by_cases hxv : x.val = v
               · obtain rfl : x = vFin := Fin.ext hxv
                 exact (hi_eq _ hx1).resolve_right fun hM' => hcond ⟨hM', hpos⟩
               · exact hi_cur x (by omega) hpos hx1)
-          (n := M) (a := 0) (s := t')
-          ⟨Nat.zero_add _, ⟨ht_low, hd_le, hd_gt, hd_eq, hd_found, hpar⟩,
+          t' ⟨⟨ht_low, hd_le, hd_gt, hd_eq, hd_found, hpar⟩,
             fun _ hx => absurd hx (Nat.not_lt_zero _)⟩
-        obtain ⟨hvsum_end, ⟨h1, h2, h3, h4, h5, h7⟩, h6⟩ := hinn
-        have hv_end : (Memory.spec 0).clientResult t'
-            (iterate (neighbor size distBase predBase readCap) ((c, layer), u) M 0) = M := by
-          omega
-        rw [hv_end] at h6
-        refine ⟨by omega, ⟨h1, h2, h3, h4, fun x hx ⟨u', hu', hru', hrc'⟩ => ?_, h7⟩⟩
+        obtain ⟨_, ⟨h1, h2, h3, h4, h5, h7⟩, h6⟩ := hinn
+        refine ⟨rfl, ⟨h1, h2, h3, h4, fun x hx ⟨u', hu', hru', hrc'⟩ => ?_, h7⟩⟩
         by_cases hu_eq : u'.val = u
         · obtain rfl : u' = uFin := Fin.ext hu_eq
           exact h6 x x.isLt hrc' hx
         · exact h5 x hx ⟨u', by omega, hru', hrc'⟩
       · rw [ite_eq_right hdu]
         simp only [client_simps]
-        refine ⟨by omega, ⟨ht_low, hd_le, hd_gt, hd_eq,
+        refine ⟨trivial, ⟨ht_low, hd_le, hd_gt, hd_eq,
           fun x hx ⟨u', hu', hru', hrc'⟩ => ?_, hpar⟩⟩
         by_cases hu_eq : u'.val = u
         · obtain rfl : u' = uFin := Fin.ext hu_eq
@@ -208,16 +198,12 @@ private theorem scanLayer_spec
             hd_le uFin (le_of_eq hru')
           omega
         · exact hd_found x hx ⟨u', by omega, hru', hrc'⟩)
-    (n := M) (a := 0) (s := st)
-    ⟨Nat.zero_add _, ⟨hst_low, fun x hx => (hlinv.1 x).1 hx,
+    st ⟨hst_low, fun x hx => (hlinv.1 x).1 hx,
       fun x hx => (hlinv.1 x).2 (by omega),
       fun x hx => Or.inr ((hlinv.1 x).2 (by omega)),
       fun _ _ ⟨_, hu, _⟩ => absurd hu (Nat.not_lt_zero _),
-      hlinv.2⟩⟩
-  obtain ⟨husum_end, ⟨hm_low, hm_le, hm_gt, _, hm_found, hm_par⟩⟩ := hmid
-  have hu_end : (Memory.spec 0).clientResult st
-      (iterate (vertex size distBase predBase readCap) (c, layer) M 0) = M := by omega
-  rw [hu_end] at hm_found
+      hlinv.2⟩
+  obtain ⟨hu_end, hm_low, hm_le, hm_gt, _, hm_found, hm_par⟩ := hmid
   refine ⟨hu_end, hm_low, ⟨fun x => ⟨fun hx => ?_, fun hx => hm_gt x hx⟩, hm_par⟩⟩
   by_cases hx_eq : f.resDist x = layer + 1
   · have hcard : layer + 1 < Fintype.card (Fin M) := by rw [Fintype.card_fin]; exact hlayer_lt
@@ -286,26 +272,20 @@ theorem search_spec {s : Memory.State} (f : N.Flow)
         rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
           hdist_fill x] at hlt
         omega
-  have hlayers := iterate_invariant_of (layerStep size distBase predBase readCap) c
-    (fun rem (layer : ℕ) st =>
-      layer + rem = M - 1 ∧ (∀ a < distBase c, st.mem a = s.mem a) ∧
-        LayerInv size distBase predBase (c := c) f layer st)
-    (fun rem layer st ⟨hsum, hst_low, hlinv⟩ => by
-      have hlayer_lt : layer + 1 < M := by omega
+  obtain ⟨_, hs3_low, hinv_end⟩ := iterate_nat_inv (layerStep size distBase predBase readCap) c
+    (M - 1) (fun layer st => (∀ a < distBase c, st.mem a = s.mem a) ∧
+      LayerInv size distBase predBase (c := c) f layer st)
+    (fun layer hlayer st ⟨hst_low, hlinv⟩ => by
       obtain ⟨_, hm_low, hm_inv⟩ := scanLayer_spec size distBase predBase readCap f hlay hread
-        hlayer_lt hst_low hlinv
+        (by omega) hst_low hlinv
       unfold layerStep visitLayer
       dsimp only
       rw [clientResult_bind_read, clientState_bind_read, clientResult_bind,
         clientState_bind, clientResult_pure, clientState_pure]
-      exact ⟨by omega, hm_low, hm_inv⟩)
-    (n := M - 1) (a := 0) (s := s2) ⟨Nat.zero_add _, hs2_low, hinv0⟩
-  obtain ⟨hsum_end, hs3_low, hinv_end⟩ := hlayers
+      exact ⟨rfl, hm_low, hm_inv⟩)
+    s2 ⟨hs2_low, hinv0⟩
   set s3 := (Memory.spec 0).clientState s2
     (iterate (layerStep size distBase predBase readCap) c (M - 1) 0)
-  have hlay_eq : ((Memory.spec 0).clientResult s2
-      (iterate (layerStep size distBase predBase readCap) c (M - 1) 0)) = M - 1 := by omega
-  rw [hlay_eq] at hinv_end
   have ht_eq : t = s3 := by
     change (Memory.spec 0).clientState s
       (search size (fun c i => distBase c + i) (fun c i => predBase c + i)

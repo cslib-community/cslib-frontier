@@ -192,10 +192,10 @@ private theorem eufCmaGame_wordDetScheme_eq_worldGame (sys : WordTrapdoorPreimag
       rfl
   have hrun := oracleRunWith_map_state_of_invariant innerL innerR repState (fun _ => True)
     (fun _ _ _ _ _ _ => trivial) (fun q s _ => hstep q s) (A.forge pk coins) ([], []) trivial
-  have hR_eq := runWith_interpret_post_map midR (detAdaptHandler sys n bound) (A.forge pk coins)
-    (wordDetDecodeSig bound) ([], [])
   have hrep0 : repState ([], []) = ([], []) := rfl
-  rw [oracleRunWith_liftOracleForger, hR_eq, ← hrep0, ← hrun, PMF.bind_map, PMF.bind_map]
+  rw [oracleRunWith_liftOracleForger, ProbOracleComp.runWith_bind,
+    ProbOracleComp.runWith_interpret, ← hrep0, ← hrun, PMF.bind_map, PMF.bind_bind]
+  simp only [ProbOracleComp.runWith_pure, Function.comp_def, PMF.pure_bind]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨msig, pairsW, cW⟩ hsup => ?_
   have hclip := clipPreimageWord_map_val_eq bound
     (hforgeBound (pk, sk) coins _ innerL ([], []) (pairsW, cW) msig hkeys hcoinsSup hsup)
@@ -205,7 +205,7 @@ private theorem eufCmaGame_wordDetScheme_eq_worldGame (sys : WordTrapdoorPreimag
     simp [List.map_map, Function.comp_def]
   simp only [wordDetScheme, detScheme, wordDetDecodeSig, repState,
     OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.interpret_pure,
-    StateT.run_bind, StateT.run_pure, pmf_norm, Function.comp_def]
+    StateT.run_bind, StateT.run_pure, pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun (y, cW') _ => ?_
   simp only [toBoundedTyped_check_eq, hclip, hmap_fst, list_contains_instBEq_eq_dec]
 
@@ -361,14 +361,14 @@ private theorem eval_detPSDistinguisher_of_oracle
           clipPreimageWord_map_val_self]
   have hrun := oracleRunWith_map_state_of_invariant stepL stepR repPS InvPS hinvL hstep
     (progW coins) ([], []) (by simp [InvPS])
-  have hL_prog := eval_run_run_interpret_savedWordReplay machine c d keyC keyD n pk coins
-    (fun req st => wordDetPSHandler sys.targetLen psBound (n, pk) req st) (fun _ => O_w) ([], [])
-  have hR_prog := runWith_interpret_savedWordReplay_post_map midR (detAdaptHandler sys n bound)
-    machine c d keyC keyD n pk coins (wordDetDecodeSig bound) ([], [])
   have hrep0 : repPS ([], []) = ([], []) := rfl
-  rw [ProbOracleComp.run_bind, ProbComp.eval_bind, hL_prog, hR_prog, ← hrep0, ← hrun,
-    PMF.map_comp, PMF.bind_map]
-  dsimp only [Function.comp_def]
+  rw [ProbOracleComp.run_bind, ProbComp.eval_bind, ProbOracleComp.eval_run_eq_evalWith,
+    ProbOracleComp.evalWith_run_interpret, ROMSignature.runWith_savedWordReplay,
+    ProbOracleComp.runWith_bind, ROMSignature.savedWordReplay_eq_interpret
+      (query := ROMSignature.wordQuery _), OracleComp.interpret_interpret,
+    ProbOracleComp.runWith_interpret, ← hrep0, ← hrun, PMF.bind_map, PMF.bind_bind]
+  simp only [← ProbOracleComp.eval_run_eq_evalWith, ProbOracleComp.runWith_pure,
+    Function.comp_def, PMF.pure_bind]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨res, cacheW, signedW⟩ hsup => ?_
   have hinv' : InvPS (cacheW, signedW) :=
     oracleRunWith_invariant stepL InvPS hinvL (progW coins) ([], []) (by simp [InvPS])
@@ -599,14 +599,13 @@ private theorem eval_detPSOneDistinguisher_of_oracle
   have hrun := oracleRunWith_map_state_of_costBounded
     (fun q : Bool × List Bool => if q.1 then 1 else 0) stepR stepL repR InvR
     hpreserve hstep (progW coins) budget ([], [], 0) hcost_progW (by simp [InvR])
-  have hL_prog := eval_run_interpret_savedWordReplay machine c d keyC keyD n pk coins
-    (fun req st => wordDetPSOneSimHandler sys
-      ((n, pk), (encBitString (sys.targetLen n) yxStar.1, jStar.val)) req st) ([], ([], 0))
-  have hR_prog := runWith_interpret_savedWordReplay_post_map midR (detAdaptHandler sys n bound)
-    machine c d keyC keyD n pk coins (wordDetDecodeSig bound) ([], [], 0)
   have hrep0 : repR ([], [], 0) = ([], ([], 0)) := rfl
-  rw [hL_prog, hR_prog, ← hrep0, ← hrun, PMF.bind_map, PMF.bind_map]
-  dsimp only [Function.comp_def]
+  rw [ProbOracleComp.eval_run_interpret_eq_runWith, ROMSignature.runWith_savedWordReplay,
+    ProbOracleComp.runWith_bind,
+    ROMSignature.savedWordReplay_eq_interpret (query := ROMSignature.wordQuery _),
+    OracleComp.interpret_interpret, ProbOracleComp.runWith_interpret,
+    ← hrep0, ← hrun, PMF.bind_map, PMF.bind_bind]
+  simp only [ProbOracleComp.runWith_pure, Function.comp_def, PMF.pure_bind]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨res, cacheT, signedT, hCount⟩ hsup => ?_
   have hCount_lt : hCount < dyadicSize budget := by
     have hinv0 := oracleRunWith_invariant_of_costBounded
@@ -840,18 +839,17 @@ private theorem eval_wordTargetGame_detInverterWord_eq
           BitString.ofList_ofFn, clipPreimageWord_map_val_self]
   have hrun := oracleRunWith_map_state_of_invariant stepL stepR repInv InvInv hinvL hstep
     (progW pk coins) ([], 0) (by simp [InvInv, DetInvState.cache])
-  have hL_prog := eval_run_interpret_savedWordReplay machine c d keyC keyD n pk coins
-    (fun req st => wordDetInvHandler sys
-      ((n, pk), (encBitString (sys.targetLen n) yStar, jStar.val)) req st) ([], 0)
-  have hR_prog := runWith_interpret_savedWordReplay_post_map midR (detAdaptHandler sys n bound)
-    machine c d keyC keyD n pk coins (wordDetDecodeSig bound) ([], 0)
   have hrep0 : repInv ([], 0) = ([], 0) := rfl
-  rw [hL_prog, hR_prog, ← hrep0, ← hrun, PMF.map_comp, PMF.bind_map]
-  dsimp only [Function.comp_def]
+  rw [ProbOracleComp.eval_run_interpret_eq_runWith, ROMSignature.runWith_savedWordReplay,
+    ProbOracleComp.runWith_bind,
+    ROMSignature.savedWordReplay_eq_interpret (query := ROMSignature.wordQuery _),
+    OracleComp.interpret_interpret, ProbOracleComp.runWith_interpret,
+    ← hrep0, ← hrun, PMF.bind_map, PMF.bind_bind]
+  simp only [ProbOracleComp.runWith_pure, Function.comp_def, PMF.pure_bind]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨res, st⟩ hsup => ?_
   have hclip := clipPreimageWord_map_val_eq bound
     (hforgeBound pk coins _ stepL ([], 0) st res ⟨sk, hkeys⟩ hcoinsLen hsup)
-  simp only [wordDetDecodeSig, PMF.pure_bind, toBoundedTyped_check_eq, hclip]
+  simp only [wordDetDecodeSig, toBoundedTyped_check_eq, hclip]
 
 /-- Classical ROM EUF-CMA reduction step for `wordDetScheme` under `WordPreimageResistant` and
 the novel no-retry `WordPreimageSimulatable` assumption (original to this library, adapting the

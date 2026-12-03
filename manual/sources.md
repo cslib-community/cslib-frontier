@@ -1647,6 +1647,15 @@ Section 15.5 ("Optimal binary search trees": the recurrence for `e[i, j]` and th
 Section 21.4 ("Analysis of union by rank with path compression", pp. 573–581, Lemmas 21.11–21.13 and Theorem 21.14, together with Exercise 21.4-2) gives the `(j + 1)`-fold Ackermann recurrence and `level`/`iter` node potential adapted (with an explicit `+ d` rank shift) in [InverseAckermann.lean](../CslibFrontier/Foundations/Data/Nat/InverseAckermann.lean), [UnionFind.lean](../CslibFrontier/DataStructure/DisjointSet/UnionFind.lean), and [Tarjan.lean](../CslibFrontier/DataStructure/DisjointSet/Tarjan.lean); the Section 21.4 statement numbers and page span were checked against secondary course material, not the printed book.
 Kosaraju's two-pass strongly connected components algorithm in [DFS/SCC.lean](../CslibFrontier/Algorithms/Lean/DFS/SCC.lean) cites the book without attributing a section or theorem number, as the corresponding section has not been checked against the printed book.
 
+<a id="codenottihallhofscheier2021"></a>
+## codenottihallhofscheier2021
+
+Giulia Codenotti, Thomas Hall and Johannes Hofscheier.
+*Generalised Flatness Constants: A Framework Applied in Dimension 2*.
+Preprint arXiv:2110.02770 (bibliography key `CodenottiHallHofscheier2021`), https://arxiv.org/abs/2110.02770.
+PDF of arXiv:2110.02770v1 (2021-09-21) checked on 2026-12-01 at https://arxiv.org/pdf/2110.02770v1 : Section 1 ("Introduction", p. 1) defines convex bodies `K^d` as nonempty compact convex sets in `ℝ^d`, defines the lattice width `width_u(K) := sup_{x, y ∈ K} |u(x) - u(y)|` and `width(K) := min_{u ∈ (ℤ^d)* \ {0}} width_u(K)`, and states Khinchin's flatness theorem ([khinchin1948](#khinchin1948)): for every dimension `d` there exists a constant bounding the width of convex bodies disjoint from `ℤ^d` (defining `Flt_d = sup { width(K) : K ∈ K^d, K ∩ ℤ^d = ∅ }`).
+Cited in [Flatness.lean](../CslibFrontier/Foundations/Geometry/Flatness.lean) and [KhinchinFlatness.lean](../CslibFrontierResults/Entries/KhinchinFlatness.lean) as the inspected secondary formulation of Khinchin's dimension-only flatness theorem.
+
 <a id="codenottivaradarajan2007"></a>
 ## codenottivaradarajan2007
 
@@ -2000,7 +2009,7 @@ Cited by [ApproxAgreement/TrimmedMidpoint.lean](../CslibFrontier/Computability/D
 Danny Dolev and H. Raymond Strong.
 "Authenticated Algorithms for Byzantine Agreement."
 *SIAM Journal on Computing* 12(4), 656–666, 1983. https://doi.org/10.1137/0212045 . Inspected on 2026-11-22 UTC against the published journal PDF (11 pages, printed pp. 656–666, SHA-256 `6067a27c37468c41c4b43fe3e6bab95b1829b74883625d944d6ce77756e165bb`, https://www2.imm.dtu.dk/courses/02220/2015/L12/DolevStrong83.pdf): §1 (pp. 656–657) and §2 (pp. 657–659) for synchronous single-sender agreement and correctness/decision rules (`n ≥ 3`, `t ≤ n` in the paper); §4 (pp. 661–662) for the nested authentication label syntax `(label a)p` and semantics; and §4, Theorem 3 (pp. 662–663) for the `(t + 1)`-phase two-value-capped broadcast algorithm using at most two messages per directed edge (`O(e) = O(n²)`).
-Cited by [Byzantine/DolevStrong.lean](../CslibFrontier/Computability/Distributed/Byzantine/DolevStrong.lean), which enforces Theorem 3's dealer-rooted exact-phase-length chains (`c.signers.getLast? = some dealer`, `c.signers.length = r + 1 ≤ t + 1`, `Nodup`, `i ∉ c.signers`) and forwarding only to recipients `dst ∉ c.signers` (`≤ 2 * (n - F.card) * (n - 1)` point-to-point `SignedChain` transmissions in `AuthProtocol.correctMessagesSent`), generalizes `P` and `t` to arbitrary `[Fintype P]` and `[DecidableEq V]` using `[LinearOrder P]` (`Finset.min'`) in place of Theorem 3's lexicographic message order, and abstracts signatures via value-level execution-trace provenance (`AuthProtocol.WellSigned` and `AuthProtocol.Unforgeable`) rather than nested syntactic labels.
+Cited by [Byzantine/DolevStrong.lean](../CslibFrontier/Computability/Distributed/Byzantine/DolevStrong.lean), which enforces Theorem 3's dealer-rooted exact-phase-length chains (`c.signers.getLast? = some dealer`, `c.signers.length = r + 1 ≤ t + 1`, `Nodup`, `i ∉ c.signers`) and forwarding only to recipients `dst ∉ c.signers` (`≤ 2 * (n - F.card) * (n - 1)` point-to-point `SignedChain` transmissions in `AuthProtocol.correctMessagesSent`), generalizes `P` and `t` to arbitrary `[Fintype P]` and `[DecidableEq V]` using `[LinearOrder P]` (`Finset.min'`) in place of Theorem 3's lexicographic message order, and abstracts signatures via value-level execution-trace provenance (`AuthProtocol.WellSigned` and `AuthProtocol.Unforgeable`) rather than nested syntactic labels; and by [Broadcast.lean](../CslibFrontier/Crypto/Protocols/UC/Functionality/Broadcast.lean), [SyncSig.lean](../CslibFrontier/Crypto/Protocols/UC/Functionality/SyncSig.lean), and [DolevStrong/Protocol.lean](../CslibFrontier/Crypto/Protocols/UC/Constructions/DolevStrong/Protocol.lean), which adapt Theorem 3 to this library's call-bounded static-corruption pull-based UC model (using value-level signatures in `fsyncSig`, tail-appended `head?`-rooted chains, uncapped all-party relaying, `Option M` fallback, and adversary-scheduled per-party steps behind a synchronous round barrier) to prove reachable-state agreement, validity, and honest completeness.
 
 <a id="dosasgall2013"></a>
 ## dosasgall2013
@@ -2681,6 +2690,15 @@ The author's page https://www.wisdom.weizmann.ac.il/~oded/foc-drafts.html posts 
 Printed page numbers run continuously across the four files.
 Read on 2026-11-15: Definitions 2.2.1 (strong one-way functions, p. 29), 2.2.6 (non-uniformly one-way functions, with the remark that follows it, p. 36) and 2.5.1 (hard-core predicates, p. 54); Definitions 3.2.2 (polynomial-time indistinguishability, p. 78) and 3.3.2 (pseudorandom generators, p. 85), the description of one-way permutations as length-preserving one-to-one one-way functions in Section 3.4.1 (p. 91), and the definition of indistinguishability by polynomial-size circuits in Exercise 8 of Chapter 3 (p. 121); Definition 4.2.6 (generalized interactive proofs with a soundness bound, p. 136), the remark that probabilistic polynomial time means a strict bound on the running time (p. 145), and Definition 4.3.8 (auxiliary-input zero knowledge, with the discussion of its clocks that follows it, pp. 151–152).
 The published volume was not inspected, so its numbering is not claimed to match the draft's.
+
+<a id="golumbic04"></a>
+## golumbic04
+
+Martin Charles Golumbic.
+*Algorithmic Graph Theory and Perfect Graphs*, second edition.
+Annals of Discrete Mathematics 57, Elsevier, 2004.
+The definition for Chordal Graphs (also called Triangulated Graphs in the book) is given on page 281.
+The chordal-graph module cites it as a reference for the definition of chordality.
 
 <a id="gomoryhu61"></a>
 ## gomoryhu61
@@ -3714,6 +3732,18 @@ Sanjeev Khanna, Aaron Putterman and Junkai Song.
 Electronic Colloquium on Computational Complexity, Report No. 339 (2026) / https://github.com/Louiealbp/DLMST (`final.pdf` at commit `0072335`, bibliography key `KhannaPuttermanSong2026`), inspected on 2026-12-02 UTC for §1 (p. 1, Theorem 1.1: deterministic `O(m)` comparison-based MST on connected multigraphs with opaque real weights, distinguished in §1 from Fredman–Willard's linear-time Word-RAM bound on word-sized integers), §2 (p. 12, Theorem 2.6 citing [PR02] Theorem 5.8 and Remark 2.7 on the pointer-machine model), and §4 (p. 25, Theorem 4.1 `T*(m, n) = O(m)` and Corollary 4.2 deterministic `O(m)` MST / `O(m + n)` MSF).
 In [Linear.lean](../CslibFrontier/Algorithms/Lean/Query/MinimumSpanningForest/Linear.lean), `Cslib.Query.exists_msf_program_countQueries_le` (registered as `khanna-putterman-song-linear-msf-comparisons`) proves Theorem 4.1 in the comparison decision-tree model (`FreeM (LEQuery E)`) for arbitrary finite multigraphs and injective weights.
 As an unregistered word-sized natural-weight Word-RAM realization toward [#8624](https://github.com/cslib-community/cslib-frontier/issues/8624), [LinearTime.lean](../CslibFrontier/Algorithms/WordRAM/MinimumSpanningForest/LinearTime.lean) proves `exists_optDepthMN_le_linear`, `linearMSF_wordRAM_spec`, `linearMSF_connected_multigraph_wordRAM_spec`, and `linearMSF_simpleGraph_isMST_spec`, composing Theorem 4.1 with [Driver.lean](../CslibFrontier/Algorithms/WordRAM/MinimumSpanningForest/OptimalMSF/Driver.lean) (`optimalMSF_wordRAM_spec` and `optimalMSF_simpleGraph_isMST_spec`) under `Program .standard` / `ExecutesList` on `WeightedEdge n ℕ` with `Fits w e.weight` (allowing ties) and logarithmic sufficient word width (`Fits w (optimalMSFWordBound n m)`, any larger width allowed, additive `+ 1` small-input term), without supplying an opaque-key comparison-only interface; the comparison-only Theorem 1.1 / Corollary 4.2 endpoint and Remark 2.7's pointer-machine realization remain open under [#8624](https://github.com/cslib-community/cslib-frontier/issues/8624).
+
+<a id="khinchin1948"></a>
+## khinchin1948
+
+A. Ya.
+Khinchin.
+"A quantitative formulation of the approximation theory of Kronecker" (in Russian).
+*Izvestiya Akademii Nauk SSSR.
+Seriya Matematicheskaya* 12(2), 113–122, 1948 (bibliography key `Khinchin1948`).
+Math-Net.Ru bibliographic record checked on 2026-12-01: https://www.mathnet.ru/eng/im3022 (MR24925, Zbl 0030.02002).
+The Russian full text was not inspected locally, so no internal theorem or section locator in the 1948 paper is asserted here.
+Cited in [Flatness.lean](../CslibFrontier/Foundations/Geometry/Flatness.lean) and [KhinchinFlatness.lean](../CslibFrontierResults/Entries/KhinchinFlatness.lean) as the origin of Khinchin's flatness theorem (inspected secondary formulation in [codenottihallhofscheier2021](#codenottihallhofscheier2021), Section 1, p. 1); that module proves an elementary explicit dimension-only bound (`2 * n^2 * (n + 1) * 2^(n - 1) * (n - 1)!`) for all compact convex sets `K ⊆ ℝⁿ` disjoint from `ℤⁿ` (`n ≥ 1`), compared against [reisrothvoss2023](#reisrothvoss2023).
 
 <a id="khot10"></a>
 ## khot10
@@ -5569,6 +5599,15 @@ Nick Reingold, Jeffery Westbrook and Daniel D. Sleator.
 *Algorithmica* 11(1), 15–32, 1994. https://doi.org/10.1007/BF01294261 (bibliography key `ReingoldWestbrookSleator1994`).
 Bibliographic metadata checked on 2026-11-29; the paywalled journal PDF was not inspected firsthand, so no internal theorem or section locators are asserted.
 Cited by [ListUpdate/Bit.lean](../CslibFrontier/DataStructure/ListUpdate/Bit.lean) for the `BIT` algorithm and its `7/4`-competitiveness against oblivious adversaries.
+
+<a id="reisrothvoss2023"></a>
+## reisrothvoss2023
+
+Victor Reis and Thomas Rothvoss.
+*The Subspace Flatness Conjecture and Faster Integer Programming*.
+Preprint arXiv:2303.14605 (bibliography key `ReisRothvoss2023`), https://arxiv.org/abs/2303.14605.
+HTML version of arXiv:2303.14605v5 (2026-03-27) checked on 2026-12-01 at https://arxiv.org/html/2303.14605 : Section 1.1 (Corollary 9) and Section 7 state that every convex body `K ⊆ ℝⁿ` with `K ∩ ℤⁿ = ∅` admits `c ∈ ℤⁿ \ {0}` such that at most `O(n log² (2n))` integer hyperplanes `⟨c, x⟩ = δ` (`δ ∈ ℤ`) intersect `K`.
+Cited in [Flatness.lean](../CslibFrontier/Foundations/Geometry/Flatness.lean) for the lattice-free convex-body formulation and asymptotic scale comparison with the module's elementary bound `flatnessConst n`.
 
 <a id="renyi61"></a>
 ## renyi61

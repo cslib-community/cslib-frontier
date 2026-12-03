@@ -145,26 +145,24 @@ theorem buildWProg_spec {n m : ℕ} (hm : m < n) {s : Memory.State}
       by_cases h1 : s.mem (sepBase n + v.val) = 1
       · rw [h1, ite_eq_left (hmemW.mpr h1)]
       · rw [ite_eq_right (fun h => h1 (hmemW.mp h))]; omega
-  have hiter := iterate_invariant_of buildWListStep n
-    (fun rem (vL : ℕ × ℕ) st =>
-      vL.1 + rem = n ∧
+  have hiter := iterate_fst_inv buildWListStep n n
+    (fun v k st =>
       (∀ a < wListBase n, st.mem a = s2.mem a) ∧
-      vL.2 = (Wset.filter fun w => w.val < vL.1).card ∧
-      (∀ j < vL.2, st.mem (wListBase n + j) < vL.1 ∧
+      k = (Wset.filter fun w => w.val < v).card ∧
+      (∀ j < k, st.mem (wListBase n + j) < v ∧
         ∃ w ∈ Wset, st.mem (wListBase n + j) = w.val) ∧
-      (∀ i j, i < j → j < vL.2 → st.mem (wListBase n + i) < st.mem (wListBase n + j)) ∧
-      (∀ w ∈ Wset, w.val < vL.1 → ∃ j < vL.2, st.mem (wListBase n + j) = w.val))
-    (fun rem vL st ⟨hvsum, hlow, hcard, hlt_mem, hmono, hex⟩ => by
-      have hv_lt : vL.1 < n := by omega
-      let vFin : Fin n := ⟨vL.1, hv_lt⟩
-      have hwv : st.mem (wBase n + vL.1) = if vFin ∈ Wset then 1 else 0 :=
+      (∀ i j, i < j → j < k → st.mem (wListBase n + i) < st.mem (wListBase n + j)) ∧
+      (∀ w ∈ Wset, w.val < v → ∃ j < k, st.mem (wListBase n + j) = w.val))
+    (fun v hv_lt k st ⟨hlow, hcard, hlt_mem, hmono, hex⟩ => by
+      let vFin : Fin n := ⟨v, hv_lt⟩
+      have hwv : st.mem (wBase n + v) = if vFin ∈ Wset then 1 else 0 :=
         (hlow _ (by dsimp only [wBase, wListBase]; omega)).trans (hs2_w vFin)
-      have hL_le_v : vL.2 ≤ vL.1 := by
+      have hL_le_v : k ≤ v := by
         rw [hcard]
-        calc (Wset.filter fun w => w.val < vL.1).card
-            ≤ ((Finset.univ : Finset (Fin n)).filter fun w => w.val < vL.1).card :=
+        calc (Wset.filter fun w => w.val < v).card
+            ≤ ((Finset.univ : Finset (Fin n)).filter fun w => w.val < v).card :=
               Finset.card_le_card (Finset.filter_subset_filter _ (Finset.subset_univ _))
-          _ = ((Finset.range vL.1).attach.image
+          _ = ((Finset.range v).attach.image
                 fun x => (⟨x.val, (Finset.mem_range.mp x.property).trans hv_lt⟩ : Fin n)).card := by
               congr 1
               ext w
@@ -172,33 +170,32 @@ theorem buildWProg_spec {n m : ℕ} (hm : m < n) {s : Memory.State}
                 Finset.mem_attach]
               exact ⟨fun hw => ⟨⟨w.val, Finset.mem_range.mpr hw⟩, Fin.ext rfl⟩,
                 fun ⟨⟨x, hx⟩, hwx⟩ => by subst hwx; exact Finset.mem_range.mp hx⟩
-          _ ≤ (Finset.range vL.1).attach.card := Finset.card_image_le
-          _ = vL.1 := by simp
+          _ ≤ (Finset.range v).attach.card := Finset.card_image_le
+          _ = v := by simp
       unfold buildWListStep
       dsimp only [LoopAccArgs.idx, LoopAccArgs.acc]
       rw [clientResult_bind_read, clientState_bind_read, hwv]
       by_cases hvW : vFin ∈ Wset
       · rw [ite_eq_left hvW, ite_eq_left rfl, clientResult_bind_write, clientState_bind_write,
-        clientResult_pure,
-          clientState_pure]
+          clientResult_pure, clientState_pure]
         dsimp only
-        refine ⟨by omega, fun a ha => ?_, ?_, fun j hj => ?_,
+        refine ⟨rfl, fun a ha => ?_, ?_, fun j hj => ?_,
           fun i j hij hj => ?_, fun w hw hlt => ?_⟩
         · rw [Function.update_of_ne (by omega)]; exact hlow a ha
-        · have hfilt : (Wset.filter fun w => w.val < vL.1 + 1) =
-              insert vFin (Wset.filter fun w => w.val < vL.1) := by
+        · have hfilt : (Wset.filter fun w => w.val < v + 1) =
+              insert vFin (Wset.filter fun w => w.val < v) := by
             ext w
             simp only [Finset.mem_filter, Finset.mem_insert]
             constructor
             · rintro ⟨hw, hwlt⟩
-              by_cases hweq : w.val = vL.1
+              by_cases hweq : w.val = v
               · exact Or.inl (Fin.ext hweq)
               · exact Or.inr ⟨hw, by omega⟩
             · rintro (rfl | ⟨hw, hwlt⟩)
               · exact ⟨hvW, by dsimp only [vFin]; omega⟩
               · exact ⟨hw, by omega⟩
           rw [hfilt, Finset.card_insert_of_notMem (by simp [vFin]), hcard]
-        · by_cases hjL : j = vL.2
+        · by_cases hjL : j = k
           · subst hjL
             rw [Function.update_self]
             exact ⟨by omega, vFin, hvW, rfl⟩
@@ -206,20 +203,20 @@ theorem buildWProg_spec {n m : ℕ} (hm : m < n) {s : Memory.State}
             rw [Function.update_of_ne (by omega)]
             exact ⟨by omega, w, hwW, hweq⟩
         · rw [Function.update_of_ne (by omega)]
-          by_cases hjL : j = vL.2
+          by_cases hjL : j = k
           · subst hjL
             rw [Function.update_self]
             exact (hlt_mem i hij).1
           · rw [Function.update_of_ne (by omega)]
             exact hmono i j hij (by omega)
-        · by_cases hweq : w.val = vL.1
-          · exact ⟨vL.2, by omega, by rw [Function.update_self, hweq]⟩
+        · by_cases hweq : w.val = v
+          · exact ⟨k, by omega, by rw [Function.update_self, hweq]⟩
           · obtain ⟨j, hj, hjw⟩ := hex w hw (by omega)
             exact ⟨j, by omega, (Function.update_of_ne (by omega) _ _).trans hjw⟩
       · rw [ite_eq_right hvW, ite_eq_right (by decide : ¬ (0 = 1)), clientResult_pure,
           clientState_pure]
         dsimp only
-        refine ⟨by omega, hlow, ?_,
+        refine ⟨rfl, hlow, ?_,
           fun j hj => ⟨(hlt_mem j hj).1.trans (by omega), (hlt_mem j hj).2⟩, hmono,
           fun w hw hlt => ?_⟩
         · rw [hcard]
@@ -230,23 +227,20 @@ theorem buildWProg_spec {n m : ℕ} (hm : m < n) {s : Memory.State}
           constructor
           · rintro ⟨hw, hwlt⟩
             refine ⟨hw, ?_⟩
-            by_cases hweq : w.val = vL.1
+            by_cases hweq : w.val = v
             · have : w = vFin := Fin.ext hweq; subst this; exact absurd hw hvW
             · omega
           · rintro ⟨hw, hwlt⟩
             exact ⟨hw, by omega⟩
-        · by_cases hweq : w.val = vL.1
+        · by_cases hweq : w.val = v
           · have : w = vFin := Fin.ext hweq; subst this; exact absurd hw hvW
           · exact hex w hw (by omega))
-    (n := n) (a := (0, 0)) (s := s2)
-    ⟨Nat.zero_add _, fun _ _ => rfl, by simp, fun _ h => absurd h (Nat.not_lt_zero _),
+    0 s2 ⟨fun _ _ => rfl, by simp, fun _ h => absurd h (Nat.not_lt_zero _),
       fun _ _ _ h => absurd h (Nat.not_lt_zero _),
       fun _ _ h => absurd h (Nat.not_lt_zero _)⟩
-  obtain ⟨hvsum_end, hlow_end, hcard_end, hlt_mem_end, hmono_end, hex_end⟩ := hiter
+  obtain ⟨_, hlow_end, hcard_end, hlt_mem_end, hmono_end, hex_end⟩ := hiter
   set s3 := (Memory.spec 0).clientState s2 (iterate buildWListStep n n (0, 0))
   set vL_end := (Memory.spec 0).clientResult s2 (iterate buildWListStep n n (0, 0))
-  have hv1 : vL_end.1 = n := by omega
-  rw [hv1] at hcard_end hlt_mem_end hex_end
   have ht_eq : t = s3 := by
     change (Memory.spec 0).clientState s (buildWProg (n, m)) = s3
     unfold buildWProg
@@ -301,17 +295,15 @@ theorem unpackGuessProg_spec {n L : ℕ} {Wset : Finset (Fin n)} {s : Memory.Sta
   refine ⟨hlow_all, ?_⟩
   set s1 := (Memory.spec 0).clientState s (fillConstProg (guessBase n) 0 n)
   have hs1 := fillConstProg_state (guessBase n) 0 n s
-  have hiter := iterate_invariant_of unpackStep n
-    (fun rem (j : ℕ) st =>
-      j + rem = L ∧
+  obtain ⟨_, _, hset_end, hzero_end, hle2_end⟩ := iterate_nat_inv unpackStep n L
+    (fun j st =>
       (∀ a < guessBase n, st.mem a = s.mem a) ∧
       (∀ i : Fin L, i.val < j →
         st.mem (guessBase n + s.mem (wListBase n + i.val)) = s.mem (digitBase n + i.val)) ∧
       (∀ v : Fin n, (∀ i : Fin L, i.val < j → s.mem (wListBase n + i.val) ≠ v.val) →
         st.mem (guessBase n + v.val) = 0) ∧
       (∀ v : Fin n, st.mem (guessBase n + v.val) ≤ 2))
-    (fun rem j st ⟨hjsum, hst_low, hset, hzero, hle2⟩ => by
-      have hj_lt : j < L := by omega
+    (fun j hj_lt st ⟨hst_low, hset, hzero, hle2⟩ => by
       let jFin : Fin L := ⟨j, hj_lt⟩
       have hL_le : L ≤ n := hW.card_le_n
       have hwv_eq : st.mem (wListBase n + j) = s.mem (wListBase n + j) :=
@@ -326,7 +318,7 @@ theorem unpackGuessProg_spec {n L : ℕ} {Wset : Finset (Fin n)} {s : Memory.Sta
         clientState_bind_read, hwv_eq, hdg_eq,
         ite_eq_left ⟨hwv_lt, hdg_le⟩, clientResult_bind_write, clientState_bind_write]
       simp only [client_simps]
-      refine ⟨by omega, fun a ha => ?_, fun i hi => ?_, fun v hv => ?_, fun v => ?_⟩
+      refine ⟨trivial, fun a ha => ?_, fun i hi => ?_, fun v hv => ?_, fun v => ?_⟩
       · rw [Function.update_of_ne (by omega)]; exact hst_low a ha
       · by_cases hij : i.val = j
         · rw [hij, Function.update_self]
@@ -340,15 +332,11 @@ theorem unpackGuessProg_spec {n L : ℕ} {Wset : Finset (Fin n)} {s : Memory.Sta
       · by_cases hv_eq : v.val = s.mem (wListBase n + j)
         · rw [hv_eq, Function.update_self]; exact hdg_le
         · rw [Function.update_of_ne (by omega)]; exact hle2 v)
-    (n := L) (a := 0) (s := s1)
-    ⟨Nat.zero_add _, fun a ha => hs1.2 a (Or.inl ha),
+    s1 ⟨fun a ha => hs1.2 a (Or.inl ha),
       fun _ h => absurd h (Nat.not_lt_zero _),
       fun v _ => hs1.1 v.val v.isLt,
       fun v => by rw [hs1.1 v.val v.isLt]; decide⟩
-  obtain ⟨hjsum_end, _, hset_end, hzero_end, hle2_end⟩ := hiter
   set s2 := (Memory.spec 0).clientState s1 (iterate unpackStep n L 0)
-  have hj_end : (Memory.spec 0).clientResult s1 (iterate unpackStep n L 0) = L := by omega
-  rw [hj_end] at hset_end hzero_end
   have ht_eq : t = s2 := by
     change (Memory.spec 0).clientState s (unpackGuessProg (n, L)) = s2
     unfold unpackGuessProg
@@ -375,45 +363,41 @@ theorem checkProperProg_spec {n m L : ℕ} {G : SimpleGraph (Fin n)} [DecidableR
       s.mem (digitBase n + i.val) = s.mem (digitBase n + j.val) ∧ (prefixGraph G m).Adj u v
   unfold checkProperProg
   rw [clientResult_bind_read, clientResult_bind, clientResult_pure]
-  have hout := iterate_invariant_of properOuterStep ((n, m), L)
-    (fun rem (iok : ℕ × ℕ) st =>
-      iok.1 + rem = L ∧
+  obtain ⟨_, _, hok_fin⟩ := iterate_fst_inv properOuterStep ((n, m), L) L
+    (fun i ok st =>
       (∀ a, st.mem a = s.mem a) ∧
-      iok.2 = if ∀ i j : Fin L, i.val < iok.1 → ¬ BadPair i j then 1 else 0)
-    (fun rem iok st ⟨hisum, hmem_eq, hok_eq⟩ => by
-      have hi_lt : iok.1 < L := by omega
-      let iFin : Fin L := ⟨iok.1, hi_lt⟩
-      let uFin : Fin n := ⟨s.mem (wListBase n + iok.1), hW.entry_lt iok.1 hi_lt⟩
+      ok = if ∀ i' j : Fin L, i'.val < i → ¬ BadPair i' j then 1 else 0)
+    (fun i hi_lt ok st ⟨hmem_eq, hok_eq⟩ => by
+      let iFin : Fin L := ⟨i, hi_lt⟩
+      let uFin : Fin n := ⟨s.mem (wListBase n + i), hW.entry_lt i hi_lt⟩
       unfold properOuterStep
       dsimp only [ProperOuterArgs.n, ProperOuterArgs.m, ProperOuterArgs.L,
         ProperOuterArgs.i, ProperOuterArgs.ok]
       rw [clientResult_bind_read, clientState_bind_read, clientResult_bind_read,
         clientState_bind_read, hmem_eq, hmem_eq]
-      by_cases hdu : 0 < s.mem (digitBase n + iok.1)
+      by_cases hdu : 0 < s.mem (digitBase n + i)
       · rw [ite_eq_left ⟨uFin.isLt, hdu⟩, clientResult_bind, clientResult_pure,
           clientState_bind, clientState_pure]
-        have hinn := iterate_invariant_of properInnerStep
-          (((n, m), s.mem (wListBase n + iok.1)), s.mem (digitBase n + iok.1))
-          (fun jrem (jok : ℕ × ℕ) st' =>
-            jok.1 + jrem = L ∧
+        obtain ⟨_, hmem_end, hjok_end⟩ := iterate_fst_inv properInnerStep
+          (((n, m), s.mem (wListBase n + i)), s.mem (digitBase n + i)) L
+          (fun j jok st' =>
             (∀ a, st'.mem a = s.mem a) ∧
-            jok.2 = if (∀ i j : Fin L, i.val < iok.1 → ¬ BadPair i j) ∧
-              (∀ j : Fin L, j.val < jok.1 → ¬ BadPair iFin j) then 1 else 0)
-          (fun jrem jok st' ⟨hjsum, hmem', hjok_eq⟩ => by
-            have hj_lt : jok.1 < L := by omega
-            let jFin : Fin L := ⟨jok.1, hj_lt⟩
-            let vFin : Fin n := ⟨s.mem (wListBase n + jok.1), hW.entry_lt jok.1 hj_lt⟩
+            jok = if (∀ i' j' : Fin L, i'.val < i → ¬ BadPair i' j') ∧
+              (∀ j' : Fin L, j'.val < j → ¬ BadPair iFin j') then 1 else 0)
+          (fun j hj_lt jok st' ⟨hmem', hjok_eq⟩ => by
+            let jFin : Fin L := ⟨j, hj_lt⟩
+            let vFin : Fin n := ⟨s.mem (wListBase n + j), hW.entry_lt j hj_lt⟩
             unfold properInnerStep
             dsimp only [ProperInnerArgs.n, ProperInnerArgs.m, ProperInnerArgs.u,
               ProperInnerArgs.du, ProperInnerArgs.j, ProperInnerArgs.ok]
             rw [clientResult_bind_read, clientState_bind_read, clientResult_bind_read,
               clientState_bind_read, hmem', hmem']
-            by_cases hcond : s.mem (wListBase n + iok.1) < n ∧
-                s.mem (wListBase n + jok.1) < n ∧
-                s.mem (wListBase n + iok.1) < m ∧
-                s.mem (wListBase n + jok.1) < m ∧
-                0 < s.mem (digitBase n + jok.1) ∧
-                s.mem (digitBase n + iok.1) = s.mem (digitBase n + jok.1)
+            by_cases hcond : s.mem (wListBase n + i) < n ∧
+                s.mem (wListBase n + j) < n ∧
+                s.mem (wListBase n + i) < m ∧
+                s.mem (wListBase n + j) < m ∧
+                0 < s.mem (digitBase n + j) ∧
+                s.mem (digitBase n + i) = s.mem (digitBase n + j)
             · rw [ite_eq_left hcond, clientResult_bind_read, clientState_bind_read, hmem']
               have hmat := hG uFin vFin
               dsimp only [uFin, vFin] at hmat
@@ -421,73 +405,61 @@ theorem checkProperProg_spec {n m L : ℕ} {G : SimpleGraph (Fin n)} [DecidableR
               by_cases hadj : G.Adj uFin vFin
               · have hbad : BadPair iFin jFin :=
                   ⟨hdu, hcond.2.2.2.2.1, hcond.2.2.2.2.2, hadj, hcond.2.2.1, hcond.2.2.2.1⟩
-                have hnot_all : ¬ ((∀ i j : Fin L, i.val < iok.1 → ¬ BadPair i j) ∧
-                    (∀ j : Fin L, j.val < jok.1 + 1 → ¬ BadPair iFin j)) :=
+                have hnot_all : ¬ ((∀ i' j' : Fin L, i'.val < i → ¬ BadPair i' j') ∧
+                    (∀ j' : Fin L, j'.val < j + 1 → ¬ BadPair iFin j')) :=
                   fun h => h.2 jFin (by dsimp only [jFin]; omega) hbad
                 rw [ite_eq_left hadj, ite_eq_left rfl]
                 simp only [client_simps]
-                exact ⟨by omega, hmem', (ite_eq_right hnot_all).symm⟩
+                exact ⟨trivial, hmem', (ite_eq_right hnot_all).symm⟩
               · have hnot_bad : ¬ BadPair iFin jFin := fun hb => hadj hb.2.2.2.1
                 rw [ite_eq_right hadj, ite_eq_right (by decide : ¬ (0 = 1))]
                 simp only [client_simps]
-                refine ⟨by omega, hmem', ?_⟩
+                refine ⟨trivial, hmem', ?_⟩
                 rw [hjok_eq]
                 congr 1
-                exact propext ⟨fun ⟨h1, h2⟩ => ⟨h1, fun j hj => by
-                    by_cases hjeq : j.val = jok.1
-                    · have : j = jFin := Fin.ext hjeq; subst this; exact hnot_bad
-                    · exact h2 j (by omega)⟩,
-                  fun ⟨h1, h2⟩ => ⟨h1, fun j hj => h2 j (by omega)⟩⟩
+                exact propext ⟨fun ⟨h1, h2⟩ => ⟨h1, fun j' hj => by
+                    by_cases hjeq : j'.val = j
+                    · have : j' = jFin := Fin.ext hjeq; subst this; exact hnot_bad
+                    · exact h2 j' (by omega)⟩,
+                  fun ⟨h1, h2⟩ => ⟨h1, fun j' hj => h2 j' (by omega)⟩⟩
             · rw [ite_eq_right hcond]
               have hnot_bad : ¬ BadPair iFin jFin := fun hb =>
                 hcond ⟨uFin.isLt, vFin.isLt, hb.2.2.2.2.1, hb.2.2.2.2.2, hb.2.1, hb.2.2.1⟩
               simp only [client_simps]
-              refine ⟨by omega, hmem', ?_⟩
+              refine ⟨trivial, hmem', ?_⟩
               rw [hjok_eq]
               congr 1
-              exact propext ⟨fun ⟨h1, h2⟩ => ⟨h1, fun j hj => by
-                  by_cases hjeq : j.val = jok.1
-                  · have : j = jFin := Fin.ext hjeq; subst this; exact hnot_bad
-                  · exact h2 j (by omega)⟩,
-                fun ⟨h1, h2⟩ => ⟨h1, fun j hj => h2 j (by omega)⟩⟩)
-          (n := L) (a := (0, iok.2)) (s := st)
-          ⟨Nat.zero_add _, hmem_eq, by
+              exact propext ⟨fun ⟨h1, h2⟩ => ⟨h1, fun j' hj => by
+                  by_cases hjeq : j'.val = j
+                  · have : j' = jFin := Fin.ext hjeq; subst this; exact hnot_bad
+                  · exact h2 j' (by omega)⟩,
+                fun ⟨h1, h2⟩ => ⟨h1, fun j' hj => h2 j' (by omega)⟩⟩)
+          ok st ⟨hmem_eq, by
             rw [hok_eq]
             congr 1
             exact propext ⟨fun h => ⟨h, fun _ hj => absurd hj (Nat.not_lt_zero _)⟩, And.left⟩⟩
-        obtain ⟨hjsum_end, hmem_end, hjok_end⟩ := hinn
-        set res_in := (Memory.spec 0).clientResult st
-          (iterate properInnerStep
-            (((n, m), s.mem (wListBase n + iok.1)), s.mem (digitBase n + iok.1)) L (0, iok.2))
-        have hj1 : res_in.1 = L := by omega
-        rw [hj1] at hjok_end
-        refine ⟨by omega, hmem_end, ?_⟩
+        refine ⟨rfl, hmem_end, ?_⟩
         rw [hjok_end]
         congr 1
-        exact propext ⟨fun ⟨h1, h2⟩ i j hi => by
-            by_cases hieq : i.val = iok.1
-            · have : i = iFin := Fin.ext hieq; subst this; exact h2 j j.isLt
-            · exact h1 i j (by omega),
-          fun h => ⟨fun i j hi => h i j (by omega),
-            fun j _ => h iFin j (by dsimp only [iFin]; omega)⟩⟩
-      · have hnot_cond : ¬ (s.mem (wListBase n + iok.1) < n ∧ 0 < s.mem (digitBase n + iok.1)) :=
+        exact propext ⟨fun ⟨h1, h2⟩ i' j' hi => by
+            by_cases hieq : i'.val = i
+            · have : i' = iFin := Fin.ext hieq; subst this; exact h2 j' j'.isLt
+            · exact h1 i' j' (by omega),
+          fun h => ⟨fun i' j' hi => h i' j' (by omega),
+            fun j' _ => h iFin j' (by dsimp only [iFin]; omega)⟩⟩
+      · have hnot_cond : ¬ (s.mem (wListBase n + i) < n ∧ 0 < s.mem (digitBase n + i)) :=
           fun h => hdu h.2
         rw [ite_eq_right hnot_cond]
         simp only [client_simps]
-        refine ⟨by omega, hmem_eq, ?_⟩
+        refine ⟨trivial, hmem_eq, ?_⟩
         rw [hok_eq]
         congr 1
-        exact propext ⟨fun h i j hi => by
-            by_cases hieq : i.val = iok.1
-            · have : i = iFin := Fin.ext hieq; subst this; exact fun hb => hdu hb.1
-            · exact h i j (by omega),
-          fun h i j hi => h i j (by omega)⟩)
-    (n := L) (a := (0, 1)) (s := s)
-    ⟨Nat.zero_add _, fun _ => rfl, by simp⟩
-  obtain ⟨hisum_end, _, hok_fin⟩ := hout
-  set res_out := (Memory.spec 0).clientResult s (iterate properOuterStep ((n, m), L) L (0, 1))
-  have hi1 : res_out.1 = L := by omega
-  rw [hi1] at hok_fin
+        exact propext ⟨fun h i' j' hi => by
+            by_cases hieq : i'.val = i
+            · have : i' = iFin := Fin.ext hieq; subst this; exact fun hb => hdu hb.1
+            · exact h i' j' (by omega),
+          fun h i' j' hi => h i' j' (by omega)⟩)
+    1 s ⟨fun _ => rfl, by simp⟩
   rw [hok_fin]
   congr 1
   apply propext
@@ -565,17 +537,15 @@ theorem buildTerminalsProg_spec {n m L : ℕ} {G : SimpleGraph (Fin n)} [Decidab
   let FlipPred (v : Fin n) : Prop :=
     v ∈ flipTerminals (prefixGraph G m) (Wset : Set (Fin n))
       (delSet Wset s : Set (Fin n)) (guessCol n s) c₀
-  have hout := iterate_invariant_of termOuterStep ((n, m), L)
-    (fun rem (v : ℕ) st =>
-      v + rem = n ∧
+  obtain ⟨_, _, hdone_end, _⟩ := iterate_nat_inv termOuterStep ((n, m), L) n
+    (fun v st =>
       (∀ a < keepBase n, st.mem a = s.mem a) ∧
       (∀ x : Fin n, x.val < v →
         (st.mem (keepBase n + x.val) ≤ 1 ∧ (st.mem (keepBase n + x.val) = 1 ↔ KeepPred x)) ∧
         (st.mem (flipBase n + x.val) ≤ 1 ∧ (st.mem (flipBase n + x.val) = 1 ↔ FlipPred x))) ∧
       (∀ x : Fin n, v ≤ x.val →
         st.mem (keepBase n + x.val) = 0 ∧ st.mem (flipBase n + x.val) = 0))
-    (fun rem v st ⟨hvsum, hst_low, hdone, hzero⟩ => by
-      have hv_lt : v < n := by omega
+    (fun v hv_lt st ⟨hst_low, hdone, hzero⟩ => by
       let vFin : Fin n := ⟨v, hv_lt⟩
       have hzv_eq : st.mem (wBase n + v) = s.mem (wBase n + v) :=
         hst_low _ (by dsimp only [wBase, keepBase]; omega)
@@ -602,146 +572,140 @@ theorem buildTerminalsProg_spec {n m L : ℕ} {G : SimpleGraph (Fin n)} [Decidab
             let u : Fin n := ⟨s.mem (wListBase n + idx.val), hW.entry_lt idx.val idx.isLt⟩
             0 < s.mem (digitBase n + idx.val) ∧ (prefixGraph G m).Adj u vFin ∧
               guessCol n s u = c₀ vFin
-        have hinn := iterate_invariant_of termInnerStep ((n, m), (v, s.mem (colBase n + v)))
-          (fun jrem (j : ℕ) st' =>
-            j + jrem = L ∧
-            (∀ a < keepBase n, st'.mem a = s.mem a) ∧
-            (∀ x : Fin n, x ≠ vFin →
-              st'.mem (keepBase n + x.val) = st.mem (keepBase n + x.val) ∧
-              st'.mem (flipBase n + x.val) = st.mem (flipBase n + x.val)) ∧
-            (st'.mem (keepBase n + v) ≤ 1 ∧ (st'.mem (keepBase n + v) = 1 ↔ KeepBefore j)) ∧
-            (st'.mem (flipBase n + v) ≤ 1 ∧ (st'.mem (flipBase n + v) = 1 ↔ FlipBefore j)))
-          (fun jrem j st' ⟨hjsum, hi_low, hi_other, hi_keep, hi_flip⟩ => by
-            have hj_lt : j < L := by omega
-            let jFin : Fin L := ⟨j, hj_lt⟩
-            let uFin : Fin n := ⟨s.mem (wListBase n + j), hW.entry_lt j hj_lt⟩
-            unfold termInnerStep
-            dsimp only [TermInnerArgs.n, TermInnerArgs.m, TermInnerArgs.v, TermInnerArgs.cv]
-            rw [clientResult_bind_read, clientState_bind_read, clientResult_bind_read,
-              clientState_bind_read,
-              hi_low _ (by dsimp only [wListBase, keepBase]; have := hW.card_le_n; omega),
-              hi_low _ (by dsimp only [digitBase, keepBase]; have := hW.card_le_n; omega)]
-            by_cases hicond : s.mem (wListBase n + j) < n ∧ v < n ∧
-                s.mem (wListBase n + j) < m ∧ v < m ∧ 0 < s.mem (digitBase n + j)
-            · rw [ite_eq_left hicond, clientResult_bind_read, clientState_bind_read,
-                hi_low _ (by dsimp only [keepBase]; nlinarith [uFin.isLt, vFin.isLt])]
-              have hmat := hG uFin vFin
-              dsimp only [uFin, vFin] at hmat
-              rw [hmat]
-              by_cases hadj : G.Adj uFin vFin
-              · have hp_adj : (prefixGraph G m).Adj uFin vFin :=
-                  ⟨hadj, hicond.2.2.1, hicond.2.2.2.1⟩
-                rw [ite_eq_left hadj, ite_eq_left rfl]
-                have hgu : s.mem (guessBase n + uFin.val) = s.mem (digitBase n + j) := hg_eq jFin
-                have hdu_le : s.mem (digitBase n + j) ≤ 2 := hgu ▸ hg_le uFin
-                have hcv_le : s.mem (colBase n + v) ≤ 1 := hcol01 vFin
-                have hcol_iff : s.mem (digitBase n + j) - 1 = s.mem (colBase n + v) ↔
-                    guessCol n s uFin = c₀ vFin := by
-                  unfold guessCol c₀
-                  dsimp only [vFin]
-                  rw [hgu]
-                  have hdpos := hicond.2.2.2.2
-                  rcases (by omega : s.mem (digitBase n + j) = 1 ∨ s.mem (digitBase n + j) = 2)
-                      with hd | hd <;>
-                    rcases (by omega : s.mem (colBase n + v) = 0 ∨ s.mem (colBase n + v) = 1)
-                      with hc | hc <;>
-                    simp [hd, hc]
-                by_cases hsame : s.mem (digitBase n + j) - 1 = s.mem (colBase n + v)
-                · have hsame' := hcol_iff.mp hsame
-                  rw [ite_eq_left hsame, clientResult_bind_write, clientState_bind_write]
+        obtain ⟨_, hi_low_end, hi_other_end, hi_keep_end, hi_flip_end⟩ :=
+          iterate_nat_inv termInnerStep ((n, m), (v, s.mem (colBase n + v))) L
+            (fun j st' =>
+              (∀ a < keepBase n, st'.mem a = s.mem a) ∧
+              (∀ x : Fin n, x ≠ vFin →
+                st'.mem (keepBase n + x.val) = st.mem (keepBase n + x.val) ∧
+                st'.mem (flipBase n + x.val) = st.mem (flipBase n + x.val)) ∧
+              (st'.mem (keepBase n + v) ≤ 1 ∧ (st'.mem (keepBase n + v) = 1 ↔ KeepBefore j)) ∧
+              (st'.mem (flipBase n + v) ≤ 1 ∧ (st'.mem (flipBase n + v) = 1 ↔ FlipBefore j)))
+            (fun j hj_lt st' ⟨hi_low, hi_other, hi_keep, hi_flip⟩ => by
+              let jFin : Fin L := ⟨j, hj_lt⟩
+              let uFin : Fin n := ⟨s.mem (wListBase n + j), hW.entry_lt j hj_lt⟩
+              unfold termInnerStep
+              dsimp only [TermInnerArgs.n, TermInnerArgs.m, TermInnerArgs.v, TermInnerArgs.cv]
+              rw [clientResult_bind_read, clientState_bind_read, clientResult_bind_read,
+                clientState_bind_read,
+                hi_low _ (by dsimp only [wListBase, keepBase]; have := hW.card_le_n; omega),
+                hi_low _ (by dsimp only [digitBase, keepBase]; have := hW.card_le_n; omega)]
+              by_cases hicond : s.mem (wListBase n + j) < n ∧ v < n ∧
+                  s.mem (wListBase n + j) < m ∧ v < m ∧ 0 < s.mem (digitBase n + j)
+              · rw [ite_eq_left hicond, clientResult_bind_read, clientState_bind_read,
+                  hi_low _ (by dsimp only [keepBase]; nlinarith [uFin.isLt, vFin.isLt])]
+                have hmat := hG uFin vFin
+                dsimp only [uFin, vFin] at hmat
+                rw [hmat]
+                by_cases hadj : G.Adj uFin vFin
+                · have hp_adj : (prefixGraph G m).Adj uFin vFin :=
+                    ⟨hadj, hicond.2.2.1, hicond.2.2.2.1⟩
+                  rw [ite_eq_left hadj, ite_eq_left rfl]
+                  have hgu : s.mem (guessBase n + uFin.val) = s.mem (digitBase n + j) := hg_eq jFin
+                  have hdu_le : s.mem (digitBase n + j) ≤ 2 := hgu ▸ hg_le uFin
+                  have hcv_le : s.mem (colBase n + v) ≤ 1 := hcol01 vFin
+                  have hcol_iff : s.mem (digitBase n + j) - 1 = s.mem (colBase n + v) ↔
+                      guessCol n s uFin = c₀ vFin := by
+                    unfold guessCol c₀
+                    dsimp only [vFin]
+                    rw [hgu]
+                    have hdpos := hicond.2.2.2.2
+                    rcases (by omega : s.mem (digitBase n + j) = 1 ∨ s.mem (digitBase n + j) = 2)
+                        with hd | hd <;>
+                      rcases (by omega : s.mem (colBase n + v) = 0 ∨ s.mem (colBase n + v) = 1)
+                        with hc | hc <;>
+                      simp [hd, hc]
+                  by_cases hsame : s.mem (digitBase n + j) - 1 = s.mem (colBase n + v)
+                  · have hsame' := hcol_iff.mp hsame
+                    rw [ite_eq_left hsame, clientResult_bind_write, clientState_bind_write]
+                    simp only [client_simps]
+                    have hflip_succ : FlipBefore (j + 1) :=
+                      ⟨jFin, by dsimp only [jFin]; omega, hicond.2.2.2.2, hp_adj, hsame'⟩
+                    have hkeep_iff : KeepBefore (j + 1) ↔ KeepBefore j :=
+                      ⟨fun ⟨idx, hidx, h1, h2, h3⟩ => by
+                          by_cases heq : idx.val = j
+                          · have : idx = jFin := Fin.ext heq; subst this; exact absurd hsame' h3
+                          · exact ⟨idx, by omega, h1, h2, h3⟩,
+                        fun ⟨idx, hidx, h1, h2, h3⟩ => ⟨idx, by omega, h1, h2, h3⟩⟩
+                    refine ⟨trivial, fun a ha => ?_, fun x hx => ?_, ?_, ?_⟩
+                    · rw [Function.update_of_ne (by dsimp only [keepBase, flipBase] at ha ⊢; omega)]
+                      exact hi_low a ha
+                    · have hxv : x.val ≠ v := fun h => hx (Fin.ext h)
+                      exact ⟨(Function.update_of_ne
+                          (by dsimp only [keepBase, flipBase]; omega) _ _).trans (hi_other x hx).1,
+                        (Function.update_of_ne (by omega) _ _).trans (hi_other x hx).2⟩
+                    · rw [Function.update_of_ne (by dsimp only [keepBase, flipBase]; omega),
+                        hkeep_iff]
+                      exact hi_keep
+                    · rw [Function.update_self]
+                      exact ⟨le_rfl, ⟨fun _ => hflip_succ, fun _ => rfl⟩⟩
+                  · have hdiff : guessCol n s uFin ≠ c₀ vFin := fun h => hsame (hcol_iff.mpr h)
+                    rw [ite_eq_right hsame, clientResult_bind_write, clientState_bind_write]
+                    simp only [client_simps]
+                    have hkeep_succ : KeepBefore (j + 1) :=
+                      ⟨jFin, by dsimp only [jFin]; omega, hicond.2.2.2.2, hp_adj, hdiff⟩
+                    have hflip_iff : FlipBefore (j + 1) ↔ FlipBefore j :=
+                      ⟨fun ⟨idx, hidx, h1, h2, h3⟩ => by
+                          by_cases heq : idx.val = j
+                          · have : idx = jFin := Fin.ext heq; subst this; exact absurd h3 hdiff
+                          · exact ⟨idx, by omega, h1, h2, h3⟩,
+                        fun ⟨idx, hidx, h1, h2, h3⟩ => ⟨idx, by omega, h1, h2, h3⟩⟩
+                    refine ⟨trivial, fun a ha => ?_, fun x hx => ?_, ?_, ?_⟩
+                    · rw [Function.update_of_ne (by omega)]; exact hi_low a ha
+                    · have hxv : x.val ≠ v := fun h => hx (Fin.ext h)
+                      exact ⟨(Function.update_of_ne (by omega) _ _).trans (hi_other x hx).1,
+                        (Function.update_of_ne
+                          (by dsimp only [keepBase, flipBase]; omega) _ _).trans (hi_other x hx).2⟩
+                    · rw [Function.update_self]
+                      exact ⟨le_rfl, ⟨fun _ => hkeep_succ, fun _ => rfl⟩⟩
+                    · rw [Function.update_of_ne (by dsimp only [keepBase, flipBase]; omega),
+                        hflip_iff]
+                      exact hi_flip
+                · rw [ite_eq_right hadj, ite_eq_right (by decide : ¬ (0 = 1))]
                   simp only [client_simps]
-                  have hflip_succ : FlipBefore (j + 1) :=
-                    ⟨jFin, by dsimp only [jFin]; omega, hicond.2.2.2.2, hp_adj, hsame'⟩
                   have hkeep_iff : KeepBefore (j + 1) ↔ KeepBefore j :=
                     ⟨fun ⟨idx, hidx, h1, h2, h3⟩ => by
                         by_cases heq : idx.val = j
-                        · have : idx = jFin := Fin.ext heq; subst this; exact absurd hsame' h3
+                        · have : idx = jFin := Fin.ext heq; subst this; exact absurd h2.1 hadj
                         · exact ⟨idx, by omega, h1, h2, h3⟩,
                       fun ⟨idx, hidx, h1, h2, h3⟩ => ⟨idx, by omega, h1, h2, h3⟩⟩
-                  refine ⟨by omega, fun a ha => ?_, fun x hx => ?_, ?_, ?_⟩
-                  · rw [Function.update_of_ne (by dsimp only [keepBase, flipBase] at ha ⊢; omega)]
-                    exact hi_low a ha
-                  · have hxv : x.val ≠ v := fun h => hx (Fin.ext h)
-                    exact ⟨(Function.update_of_ne
-                        (by dsimp only [keepBase, flipBase]; omega) _ _).trans (hi_other x hx).1,
-                      (Function.update_of_ne (by omega) _ _).trans (hi_other x hx).2⟩
-                  · rw [Function.update_of_ne (by dsimp only [keepBase, flipBase]; omega),
-                      hkeep_iff]
-                    exact hi_keep
-                  · rw [Function.update_self]
-                    exact ⟨le_rfl, ⟨fun _ => hflip_succ, fun _ => rfl⟩⟩
-                · have hdiff : guessCol n s uFin ≠ c₀ vFin := fun h => hsame (hcol_iff.mpr h)
-                  rw [ite_eq_right hsame, clientResult_bind_write, clientState_bind_write]
-                  simp only [client_simps]
-                  have hkeep_succ : KeepBefore (j + 1) :=
-                    ⟨jFin, by dsimp only [jFin]; omega, hicond.2.2.2.2, hp_adj, hdiff⟩
                   have hflip_iff : FlipBefore (j + 1) ↔ FlipBefore j :=
                     ⟨fun ⟨idx, hidx, h1, h2, h3⟩ => by
                         by_cases heq : idx.val = j
-                        · have : idx = jFin := Fin.ext heq; subst this; exact absurd h3 hdiff
+                        · have : idx = jFin := Fin.ext heq; subst this; exact absurd h2.1 hadj
                         · exact ⟨idx, by omega, h1, h2, h3⟩,
                       fun ⟨idx, hidx, h1, h2, h3⟩ => ⟨idx, by omega, h1, h2, h3⟩⟩
-                  refine ⟨by omega, fun a ha => ?_, fun x hx => ?_, ?_, ?_⟩
-                  · rw [Function.update_of_ne (by omega)]; exact hi_low a ha
-                  · have hxv : x.val ≠ v := fun h => hx (Fin.ext h)
-                    exact ⟨(Function.update_of_ne (by omega) _ _).trans (hi_other x hx).1,
-                      (Function.update_of_ne
-                        (by dsimp only [keepBase, flipBase]; omega) _ _).trans (hi_other x hx).2⟩
-                  · rw [Function.update_self]
-                    exact ⟨le_rfl, ⟨fun _ => hkeep_succ, fun _ => rfl⟩⟩
-                  · rw [Function.update_of_ne (by dsimp only [keepBase, flipBase]; omega),
-                      hflip_iff]
-                    exact hi_flip
-              · rw [ite_eq_right hadj, ite_eq_right (by decide : ¬ (0 = 1))]
+                  refine ⟨trivial, hi_low, hi_other, ?_, ?_⟩
+                  · rw [hkeep_iff]; exact hi_keep
+                  · rw [hflip_iff]; exact hi_flip
+              · rw [ite_eq_right hicond]
                 simp only [client_simps]
+                have hno_j : ¬ (0 < s.mem (digitBase n + j) ∧ (prefixGraph G m).Adj uFin vFin) :=
+                  fun ⟨hpos, hadj⟩ => hicond ⟨uFin.isLt, hv_lt, hadj.2.1, hadj.2.2, hpos⟩
                 have hkeep_iff : KeepBefore (j + 1) ↔ KeepBefore j :=
                   ⟨fun ⟨idx, hidx, h1, h2, h3⟩ => by
                       by_cases heq : idx.val = j
-                      · have : idx = jFin := Fin.ext heq; subst this; exact absurd h2.1 hadj
+                      · have : idx = jFin := Fin.ext heq; subst this; exact absurd ⟨h1, h2⟩ hno_j
                       · exact ⟨idx, by omega, h1, h2, h3⟩,
                     fun ⟨idx, hidx, h1, h2, h3⟩ => ⟨idx, by omega, h1, h2, h3⟩⟩
                 have hflip_iff : FlipBefore (j + 1) ↔ FlipBefore j :=
                   ⟨fun ⟨idx, hidx, h1, h2, h3⟩ => by
                       by_cases heq : idx.val = j
-                      · have : idx = jFin := Fin.ext heq; subst this; exact absurd h2.1 hadj
+                      · have : idx = jFin := Fin.ext heq; subst this; exact absurd ⟨h1, h2⟩ hno_j
                       · exact ⟨idx, by omega, h1, h2, h3⟩,
                     fun ⟨idx, hidx, h1, h2, h3⟩ => ⟨idx, by omega, h1, h2, h3⟩⟩
-                refine ⟨by omega, hi_low, hi_other, ?_, ?_⟩
+                refine ⟨trivial, hi_low, hi_other, ?_, ?_⟩
                 · rw [hkeep_iff]; exact hi_keep
-                · rw [hflip_iff]; exact hi_flip
-            · rw [ite_eq_right hicond]
-              simp only [client_simps]
-              have hno_j : ¬ (0 < s.mem (digitBase n + j) ∧ (prefixGraph G m).Adj uFin vFin) :=
-                fun ⟨hpos, hadj⟩ => hicond ⟨uFin.isLt, hv_lt, hadj.2.1, hadj.2.2, hpos⟩
-              have hkeep_iff : KeepBefore (j + 1) ↔ KeepBefore j :=
-                ⟨fun ⟨idx, hidx, h1, h2, h3⟩ => by
-                    by_cases heq : idx.val = j
-                    · have : idx = jFin := Fin.ext heq; subst this; exact absurd ⟨h1, h2⟩ hno_j
-                    · exact ⟨idx, by omega, h1, h2, h3⟩,
-                  fun ⟨idx, hidx, h1, h2, h3⟩ => ⟨idx, by omega, h1, h2, h3⟩⟩
-              have hflip_iff : FlipBefore (j + 1) ↔ FlipBefore j :=
-                ⟨fun ⟨idx, hidx, h1, h2, h3⟩ => by
-                    by_cases heq : idx.val = j
-                    · have : idx = jFin := Fin.ext heq; subst this; exact absurd ⟨h1, h2⟩ hno_j
-                    · exact ⟨idx, by omega, h1, h2, h3⟩,
-                  fun ⟨idx, hidx, h1, h2, h3⟩ => ⟨idx, by omega, h1, h2, h3⟩⟩
-              refine ⟨by omega, hi_low, hi_other, ?_, ?_⟩
-              · rw [hkeep_iff]; exact hi_keep
-              · rw [hflip_iff]; exact hi_flip)
-          (n := L) (a := 0) (s := st)
-          ⟨Nat.zero_add _, hst_low, fun _ _ => ⟨rfl, rfl⟩,
-            by
-              rw [(hzero vFin le_rfl).1]
-              exact ⟨Nat.zero_le 1, ⟨fun h => absurd h (by decide),
-                fun ⟨_, h, _⟩ => absurd h (Nat.not_lt_zero _)⟩⟩,
-            by
-              rw [(hzero vFin le_rfl).2]
-              exact ⟨Nat.zero_le 1, ⟨fun h => absurd h (by decide),
-                fun ⟨_, h, _⟩ => absurd h (Nat.not_lt_zero _)⟩⟩⟩
-        obtain ⟨hjsum_end, hi_low_end, hi_other_end, hi_keep_end, hi_flip_end⟩ := hinn
-        have hj_end : (Memory.spec 0).clientResult st
-            (iterate termInnerStep ((n, m), (v, s.mem (colBase n + v))) L 0) = L := by omega
-        rw [hj_end] at hi_keep_end hi_flip_end
+                · rw [hflip_iff]; exact hi_flip)
+            st ⟨hst_low, fun _ _ => ⟨rfl, rfl⟩,
+              by
+                rw [(hzero vFin le_rfl).1]
+                exact ⟨Nat.zero_le 1, ⟨fun h => absurd h (by decide),
+                  fun ⟨_, h, _⟩ => absurd h (Nat.not_lt_zero _)⟩⟩,
+              by
+                rw [(hzero vFin le_rfl).2]
+                exact ⟨Nat.zero_le 1, ⟨fun h => absurd h (by decide),
+                  fun ⟨_, h, _⟩ => absurd h (Nat.not_lt_zero _)⟩⟩⟩
         have hkeep_eq : KeepBefore L ↔ KeepPred vFin := by
           dsimp only [KeepPred]
           rw [mem_keepTerminals]
@@ -792,7 +756,7 @@ theorem buildTerminalsProg_spec {n m L : ℕ} {G : SimpleGraph (Fin n)} [Decidab
                 huD (Finset.mem_filter.mpr ⟨huW, h⟩)
               omega
             exact ⟨idx, idx.isLt, hpos, by rwa [hui], by rwa [hui]⟩
-        refine ⟨by omega, hi_low_end, fun x hx => ?_, fun x hx => ?_⟩
+        refine ⟨rfl, hi_low_end, fun x hx => ?_, fun x hx => ?_⟩
         · by_cases hxv : x.val = v
           · have hxeq : x = vFin := Fin.ext hxv
             subst hxeq
@@ -814,7 +778,7 @@ theorem buildTerminalsProg_spec {n m L : ℕ} {G : SimpleGraph (Fin n)} [Decidab
         have hno_flip : ¬ FlipPred vFin := fun h => by
           obtain ⟨hnW, u, _, _, hadj, _⟩ := mem_flipTerminals.mp h
           exact hcond ⟨hzv_W.mpr hnW, hadj.2.2⟩
-        refine ⟨by omega, hst_low, fun x hx => ?_, fun x hx => hzero x (by omega)⟩
+        refine ⟨trivial, hst_low, fun x hx => ?_, fun x hx => hzero x (by omega)⟩
         by_cases hxv : x.val = v
         · have hxeq : x = vFin := Fin.ext hxv
           subst hxeq
@@ -825,14 +789,9 @@ theorem buildTerminalsProg_spec {n m L : ℕ} {G : SimpleGraph (Fin n)} [Decidab
               rw [(hzero vFin le_rfl).2]
               exact ⟨Nat.zero_le 1, ⟨fun h => absurd h (by decide), fun h => absurd h hno_flip⟩⟩⟩
         · exact hdone x (by omega))
-    (n := n) (a := 0) (s := s2)
-    ⟨Nat.zero_add _, hs2_low, fun _ h => absurd h (Nat.not_lt_zero _),
+    s2 ⟨hs2_low, fun _ h => absurd h (Nat.not_lt_zero _),
       fun x _ => ⟨hs2_keep x, hs2_flip x⟩⟩
-  obtain ⟨hvsum_end, _, hdone_end, _⟩ := hout
   set s3 := (Memory.spec 0).clientState s2 (iterate termOuterStep ((n, m), L) n 0)
-  have hv_end : (Memory.spec 0).clientResult s2 (iterate termOuterStep ((n, m), L) n 0) = n := by
-    omega
-  rw [hv_end] at hdone_end
   have ht_eq : t = s3 := by
     change (Memory.spec 0).clientState s (buildTerminalsProg ((n, m), L)) = s3
     unfold buildTerminalsProg
@@ -849,30 +808,28 @@ theorem countDelProg_spec {n L : ℕ} {Wset : Finset (Fin n)} {s : Memory.State}
     (Memory.spec 0).clientResult s (countDelProg (n, L)) = (delSet Wset s).card := by
   unfold countDelProg
   rw [clientResult_bind_read, clientResult_bind, clientResult_pure]
-  have hiter := iterate_invariant_of countDelStep n
-    (fun rem (jc : ℕ × ℕ) st =>
-      jc.1 + rem = L ∧
+  obtain ⟨_, _, hcnt_end⟩ := iterate_fst_inv countDelStep n L
+    (fun j c st =>
       (∀ a, st.mem a = s.mem a) ∧
-      jc.2 = ((Finset.univ : Finset (Fin L)).filter fun j =>
-        j.val < jc.1 ∧ s.mem (digitBase n + j.val) = 0).card)
-    (fun rem jc st ⟨hjsum, hmem_eq, hcnt⟩ => by
-      have hj_lt : jc.1 < L := by omega
-      let jFin : Fin L := ⟨jc.1, hj_lt⟩
+      c = ((Finset.univ : Finset (Fin L)).filter fun j' =>
+        j'.val < j ∧ s.mem (digitBase n + j'.val) = 0).card)
+    (fun j hj_lt c st ⟨hmem_eq, hcnt⟩ => by
+      let jFin : Fin L := ⟨j, hj_lt⟩
       unfold countDelStep
       dsimp only [LoopAccArgs.idx, LoopAccArgs.acc]
       rw [clientResult_bind_read, clientState_bind_read, hmem_eq]
-      by_cases h0 : s.mem (digitBase n + jc.1) = 0
+      by_cases h0 : s.mem (digitBase n + j) = 0
       · rw [ite_eq_left h0, clientResult_pure, clientState_pure]
         dsimp only
-        refine ⟨by omega, hmem_eq, ?_⟩
-        have hfilt : ((Finset.univ : Finset (Fin L)).filter fun j =>
-            j.val < jc.1 + 1 ∧ s.mem (digitBase n + j.val) = 0) =
-            insert jFin (((Finset.univ : Finset (Fin L)).filter fun j =>
-              j.val < jc.1 ∧ s.mem (digitBase n + j.val) = 0)) := by
-          ext j
+        refine ⟨rfl, hmem_eq, ?_⟩
+        have hfilt : ((Finset.univ : Finset (Fin L)).filter fun j' =>
+            j'.val < j + 1 ∧ s.mem (digitBase n + j'.val) = 0) =
+            insert jFin (((Finset.univ : Finset (Fin L)).filter fun j' =>
+              j'.val < j ∧ s.mem (digitBase n + j'.val) = 0)) := by
+          ext j'
           simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert]
           exact ⟨fun ⟨hlt, hd⟩ => by
-              by_cases hjeq : j.val = jc.1
+              by_cases hjeq : j'.val = j
               · exact Or.inl (Fin.ext hjeq)
               · exact Or.inr ⟨by omega, hd⟩,
             fun h => h.elim (fun h => by subst h; exact ⟨by dsimp only [jFin]; omega, h0⟩)
@@ -880,23 +837,18 @@ theorem countDelProg_spec {n L : ℕ} {Wset : Finset (Fin n)} {s : Memory.State}
         rw [hfilt, Finset.card_insert_of_notMem (by simp [jFin]), hcnt]
       · rw [ite_eq_right h0, clientResult_pure, clientState_pure]
         dsimp only
-        refine ⟨by omega, hmem_eq, ?_⟩
+        refine ⟨rfl, hmem_eq, ?_⟩
         rw [hcnt]
         symm
         congr 1
-        ext j
+        ext j'
         simp only [Finset.mem_filter, Finset.mem_univ, true_and]
         exact ⟨fun ⟨hlt, hd⟩ => by
-            by_cases hjeq : j.val = jc.1
+            by_cases hjeq : j'.val = j
             · exact absurd (hjeq ▸ hd) h0
             · exact ⟨by omega, hd⟩,
           fun ⟨hlt, hd⟩ => ⟨by omega, hd⟩⟩)
-    (n := L) (a := (0, 0)) (s := s)
-    ⟨Nat.zero_add _, fun _ => rfl, by simp⟩
-  obtain ⟨hjsum_end, _, hcnt_end⟩ := hiter
-  set jc_end := (Memory.spec 0).clientResult s (iterate countDelStep n L (0, 0))
-  have hj1 : jc_end.1 = L := by omega
-  rw [hj1] at hcnt_end
+    0 s ⟨fun _ => rfl, by simp⟩
   rw [hcnt_end]
   let fEmb : Fin L → Fin n := fun j => ⟨s.mem (wListBase n + j.val), hW.entry_lt j.val j.isLt⟩
   have hf_inj : Function.Injective fEmb := fun i j h => hW.entry_inj (congrArg Fin.val h)
@@ -936,16 +888,14 @@ theorem commitLeafProg_spec {n L : ℕ} {Wset : Finset (Fin n)} {s : Memory.Stat
       if s.mem (colBase n + v.val) = 1 then 1 else 0
     else
       if s.mem (colBase n + v.val) = 1 then 0 else 1
-  have hiter := iterate_invariant_of commitStep n
-    (fun rem (v : ℕ) st =>
-      v + rem = n ∧
+  obtain ⟨_, _, _, hdone_end⟩ := iterate_nat_inv commitStep n n
+    (fun v st =>
       (∀ a, (a < sepBase n ∨ wBase n ≤ a) → st.mem a = s.mem a) ∧
       (∀ u : Fin n, v ≤ u.val → st.mem (colBase n + u.val) = s.mem (colBase n + u.val)) ∧
       (∀ u : Fin n, u.val < v →
         st.mem (sepBase n + u.val) = (if u ∈ delSet Wset s ∪ X then 1 else 0) ∧
         st.mem (colBase n + u.val) = NewCol u))
-    (fun rem v st ⟨hvsum, hst_out, hcol_ge, hdone⟩ => by
-      have hv_lt : v < n := by omega
+    (fun v hv_lt st ⟨hst_out, hcol_ge, hdone⟩ => by
       let vFin : Fin n := ⟨v, hv_lt⟩
       have hwv : st.mem (wBase n + v) = s.mem (wBase n + v) :=
         hst_out _ (Or.inr (Nat.le_add_right _ _))
@@ -1022,7 +972,7 @@ theorem commitLeafProg_spec {n L : ℕ} {Wset : Finset (Fin n)} {s : Memory.Stat
               clientState_bind_write, clientResult_bind_write]; exact ⟨rfl, rfl⟩
       rw [hstep1.1, hstep1.2]
       dsimp only
-      refine ⟨by omega, fun a ha => ?_, fun u hu => ?_, fun u hu => ?_⟩
+      refine ⟨rfl, fun a ha => ?_, fun u hu => ?_, fun u hu => ?_⟩
       · rw [Function.update_of_ne (by dsimp only [sepBase, colBase, wBase] at ha ⊢; omega),
           Function.update_of_ne (by dsimp only [sepBase, wBase] at ha ⊢; omega)]
         exact hst_out a ha
@@ -1043,12 +993,8 @@ theorem commitLeafProg_spec {n L : ℕ} {Wset : Finset (Fin n)} {s : Memory.Stat
           · rw [Function.update_of_ne (by omega),
               Function.update_of_ne (by dsimp only [sepBase, colBase]; have := u.isLt; omega)]
             exact (hdone u (by omega)).2)
-    (n := n) (a := 0) (s := s)
-    ⟨Nat.zero_add _, fun _ _ => rfl, fun _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
-  obtain ⟨hvsum_end, _, _, hdone_end⟩ := hiter
+    s ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
   set s1 := (Memory.spec 0).clientState s (iterate commitStep n n 0)
-  have hv_end : (Memory.spec 0).clientResult s (iterate commitStep n n 0) = n := by omega
-  rw [hv_end] at hdone_end
   have ht_eq : t = s1 := by
     change (Memory.spec 0).clientState s (commitLeafProg n) = s1
     unfold commitLeafProg
