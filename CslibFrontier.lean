@@ -3362,6 +3362,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime
 public import CslibFrontier.GameTheory.Strategic.IrrationalNash
 public import CslibFrontier.Computability.WordRAM.Allocation
 public import CslibFrontier.Algorithms.Reachability.MinIsolation.Generator.SeedDigits
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CoefficientCount
 public import CslibFrontier.Computability.Complexity.Problems.TwoSAT.Reduction
 public import CslibFrontier.Computability.Languages.ChomskyNormalForm
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting.MembershipTally.Runtime
