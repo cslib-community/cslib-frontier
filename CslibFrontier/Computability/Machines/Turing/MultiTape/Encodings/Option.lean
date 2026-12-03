@@ -32,7 +32,8 @@ universe u
 
 variable {α : Type u}
 
-/-- Options encoded silently: `none` as the empty word and `some a` as `true` followed by `enc a`. -/
+/-- Options encoded silently: `none` as the empty word and `some a` as `true` followed by
+`enc a`. -/
 @[expose] public def encSilentOption (enc : α ↪ List Bool) : Option α ↪ List Bool :=
   ⟨fun o => o.elim [] (true :: enc ·), by rintro (_ | a) (_ | b) h <;> simp_all⟩
 
