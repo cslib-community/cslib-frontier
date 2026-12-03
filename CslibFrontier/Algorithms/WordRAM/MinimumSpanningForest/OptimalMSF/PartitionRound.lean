@@ -187,13 +187,6 @@ private theorem realizes_pr02MergeNextProg : Realizes .exact
     | exact h16 | exact hc | exact hmg | exact hfit1 | exact hbd1
     | exact hdd | exact hfit2 | exact hbd2 | fits
 
-/-- The endpoints of the edges that memory holds are in range. -/
-private theorem HoldsIndexedEdges.endpoints_lt {n base : ℕ} {es : List (IndexedEdge n)}
-    {m : ℕ → ℕ} (h : HoldsIndexedEdges base es m) :
-    ∀ j < es.length, m (base + 4 * j) < n ∧ m (base + 4 * j + 1) < n := fun j hj => by
-  obtain ⟨hu, hv, _, _⟩ := h j hj
-  exact ⟨hu ▸ (es[j]'hj).u.isLt, hv ▸ (es[j]'hj).v.isLt⟩
-
 private theorem pr02MergeNextProg_spec {w n_orig n' nConglom fcBase hlBase mcBase : ℕ}
     {es : List (WeightedEdge n_orig ℕ)} {accIds : List (Fin es.length)}
     {es' : List (IndexedEdge n')}
@@ -631,11 +624,9 @@ theorem pr02LoopBodyProg_spec {w n_orig n₀ r0 tableFrontier nCur : ℕ}
   have hS0_sub : Set.Ico (env.selBuf + accIds.length) (env.selBuf + accIds.length + esCur.length) ⊆
       Set.Ico (env.selBuf + accIds.length) (env.selBuf + es.length) := fun x hx => by
     simp only [Set.mem_Ico] at hx ⊢; omega
-  have hsafe_b3 : boruvkaThreeStageProgSafe w ⟨nCur, esCur.length, eb, env.selBuf, accIds.length⟩ s
-    := by
-    refine ⟨h16, hedges_fr, by dsimp only; omega, hfit.of_le (by dsimp only; omega), fun j hj => ?_⟩
-    obtain ⟨hu, hv, _, _⟩ := hholds j hj
-    exact ⟨hu ▸ (esCur[j]'hj).u.isLt, hv ▸ (esCur[j]'hj).v.isLt⟩
+  have hsafe_b3 :
+      boruvkaThreeStageProgSafe w ⟨nCur, esCur.length, eb, env.selBuf, accIds.length⟩ s :=
+    ⟨h16, hedges_fr, by dsimp only; omega, hfit.of_le (by dsimp only; omega), hholds.endpoints_lt⟩
   -- Three Borůvka stages contract the graph and append the selected identifiers.
   obtain ⟨b3, s₁, h_b3, h_s1, hb3, hmod_b3, hn'_8, hoff_ge, hsum_b3, -, heb'_fr, hs1_fr, hwf₁, acc1,
     es', hes'_len, hholds_es', hsimp_es', hacc1_len, hacc1_mem, hinv1⟩ :=

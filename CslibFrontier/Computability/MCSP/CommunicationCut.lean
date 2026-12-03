@@ -104,6 +104,12 @@ def mask (r : ℕ) (h : BooleanFunction s) : BitString (2 ^ (r + (s + 1))) :=
     (t : BitString s) : probe s f (position a b t) = f a := by
   simp [probe, position, Function.comp_def]
 
+/-- Recovering the underlying function of a prefix probe yields `f` on the first `r` bits. -/
+theorem truthTable_symm_probe (s : ℕ) (f : BooleanFunction r)
+    (x : BitString (r + (s + 1))) :
+    (MCSP.truthTable (r + (s + 1))).symm (probe s f) x = f (x ∘ Fin.castAdd (s + 1)) := by
+  simp [probe]
+
 /-- Value of a cut mask at `(a, b, t)`. -/
 @[simp] theorem mask_at_position (h : BooleanFunction s) (a : BitString r) (b : Bool)
     (t : BitString s) : mask r h (position a b t) = (b ^^ h t) := by

@@ -19,9 +19,9 @@ such a bound band by band with the gain checks of
 `CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate`.
 
 A list of bands with lower edges `lo₀ = 0, lo₁, …, lo_k` stands for `[lo₀, lo₁], [lo₁, lo₂], …,
-[lo_k, ∞)` in `|ω|` (`Cslib.LinearAlgebra.coverBands`); every real `ω` lies in one of them
-(`Cslib.LinearAlgebra.exists_mem_coverBands`). The edges need not be increasing: a band whose
-upper edge lies below its lower edge is empty, and the covering argument does not need it.
+[lo_k, ∞)` in `|ω|` (`Cslib.LinearAlgebra.coverBands`, from
+`CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate`); every real `ω` lies in one of
+them (`Cslib.LinearAlgebra.exists_mem_coverBands`).
 
 * **Loop gain** (`Cslib.LinearAlgebra.loopGainCheck`). Each band carries upper bounds `g₁`, `g₂` on
   `|H₁|²` and `|H₂|²`, checked by `RatLTI.gainLe` on that band, and `σ² g₁ g₂ < 1`. Since the two
@@ -38,13 +38,11 @@ only: the Hurwitz property of the two state matrices is a separate certificate (
 
 ## Main definitions
 
-* `Cslib.LinearAlgebra.coverBands`
 * `Cslib.LinearAlgebra.LoopBand`, `Cslib.LinearAlgebra.loopGainCheck`
 * `Cslib.LinearAlgebra.GainBand`, `Cslib.LinearAlgebra.gainBelowOneCheck`
 
 ## Main results
 
-* `Cslib.LinearAlgebra.exists_mem_coverBands`: the bands cover the frequency axis.
 * `Cslib.LinearAlgebra.RatLTI.feedback_isHurwitz_of_loopGainCheck`: an accepted loop-gain
   certificate and Hurwitz state matrices give an internally stable loop.
 * `Cslib.LinearAlgebra.RatLTI.feedback_isHurwitz_of_gainBelowOneCheck`: an accepted certificate
@@ -57,41 +55,6 @@ public section
 open Complex
 
 namespace Cslib.LinearAlgebra
-
-/-! ### Covering the frequency axis -/
-
-section Cover
-
-variable {α : Type*} (lo : α → ℚ)
-
-/-- The bands of a list of band records with lower edges `lo a₀, …, lo a_k`:
-`[lo a₀, lo a₁], …, [lo a_{k-1}, lo a_k], [lo a_k, ∞)` in `|ω|`, each paired with its record. -/
-@[expose] def coverBands : List α → List (FreqBand × α)
-  | [] => []
-  | [a] => [(⟨lo a, none⟩, a)]
-  | a :: b :: rest => (⟨lo a, some (lo b)⟩, a) :: coverBands (b :: rest)
-
-variable {lo}
-
-private theorem exists_mem_coverBands_aux (ω : ℝ) :
-    ∀ (a : α) (l : List α), (lo a : ℝ) ≤ |ω| → ∃ x ∈ coverBands lo (a :: l), x.1.Mem ω
-  | a, [], h => ⟨(⟨lo a, none⟩, a), by simp [coverBands], h, by simp⟩
-  | a, b :: rest, h => by
-    by_cases hb : |ω| ≤ (lo b : ℝ)
-    · exact ⟨(⟨lo a, some (lo b)⟩, a), by simp [coverBands], h, by simpa using hb⟩
-    · obtain ⟨x, hx, hxω⟩ := exists_mem_coverBands_aux ω b rest (le_of_lt (not_le.1 hb))
-      exact ⟨x, by simp only [coverBands]; exact List.mem_cons_of_mem _ hx, hxω⟩
-
-/-- **The bands cover the frequency axis.** If the first lower edge is `0`, every real `ω` lies
-in one of the bands. -/
-theorem exists_mem_coverBands {l : List α} (h : (l.head?.map lo) = some 0) (ω : ℝ) :
-    ∃ x ∈ coverBands lo l, x.1.Mem ω := by
-  obtain _ | ⟨a, l⟩ := l
-  · simp at h
-  · simp only [List.head?_cons, Option.map_some, Option.some.injEq] at h
-    exact exists_mem_coverBands_aux ω a l (by rw [h]; simp)
-
-end Cover
 
 /-- A finite family of reals each below `1` has a common bound below `1`. -/
 private theorem exists_lt_one_forall_le {β : Type*} (f : β → ℝ) :
