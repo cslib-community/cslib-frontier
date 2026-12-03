@@ -638,14 +638,12 @@ private theorem computable_fanon_sendReply (n : ℕ) {repDom : ℕ → List Bool
             { p.1.2 with entries := p.1.2.entries.set p.2.1 { e with reply := some p.2.2 } }
           else p.1.2) encP (encAnonState n) :=
     ComputableInPolyTime.optionElimWithInput (by polytime) hs (by polytime)
-  have hdom : ComputableInPolyTime (fun p : (Fin (n + 1) × AnonState n) × (ℕ × List Bool) =>
-      decide (repDom p.1.2.secParam p.2.2 = true)) encP encBool :=
-    (hrep.comp (by polytime : ComputableInPolyTime
-      (fun p : (Fin (n + 1) × AnonState n) × (ℕ × List Bool) => (p.1.2.secParam, p.2.2))
-      encP (encProd encUnary encBits))).of_enc_eq fun _ => by simp
+  have hdom := hrep.comp (by polytime : ComputableInPolyTime
+    (fun p : (Fin (n + 1) × AnonState n) × (ℕ × List Bool) => (p.1.2.secParam, p.2.2))
+    encP (encProd encUnary encBits))
   refine ((ComputableInPolyTime.const (encOut := (anonPartyPort n).reply)
     (none : Option AnonOutput)).prod
-    (ComputableInPolyTime.ite_decide hdom hupd hs)).of_enc_eq fun p => ?_
+    (ComputableInPolyTime.ite' hdom hupd hs)).of_enc_eq fun p => ?_
   simp only [fanonOnInput, ↓reduceIte]
   by_cases hd : repDom p.1.2.secParam p.2.2 = true
   · cases p.1.2.entries[p.2.1]? with
@@ -734,12 +732,10 @@ private theorem computable_fanon_client (n : ℕ) {reqDom : ℕ → List Bool �
       (encProd (encProd (encFinEnum (Fin (n + 1))) (encAnonState n)) encBits)
       (encProd (anonPartyPort n).reply (encAnonState n)) := by
     let encQ := encProd (encProd (encFinEnum (Fin (n + 1))) (encAnonState n)) encBits
-    have hdom : ComputableInPolyTime (fun q : (Fin (n + 1) × AnonState n) × List Bool =>
-        decide (reqDom q.1.2.secParam q.2 = true)) encQ encBool :=
+    exact ComputableInPolyTime.ite'
       (hreq.comp (by polytime : ComputableInPolyTime
         (fun q : (Fin (n + 1) × AnonState n) × List Bool => (q.1.2.secParam, q.2))
-        encQ (encProd encUnary encBits))).of_enc_eq fun _ => by simp
-    exact ComputableInPolyTime.ite_decide hdom (by polytime) (by polytime)
+        encQ (encProd encUnary encBits))) (by polytime) (by polytime)
   have hPoll : ComputableInPolyTime
       (fun q : (Fin (n + 1) × AnonState n) × ℕ => bPoll q.1 q.2)
       (encProd (encProd (encFinEnum (Fin (n + 1))) (encAnonState n)) encNat)

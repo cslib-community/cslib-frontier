@@ -1514,15 +1514,10 @@ private theorem computable_nizk_verdict (n : ℕ) {R : ℕ → List Bool → Lis
           fun b => (b, r.1.1.verifyTable))
       encR (encProd encBool encTbl) :=
     ComputableInPolyTime.optionElimWithInput (by polytime) hnone (by polytime)
-  have haccD : ComputableInPolyTime
-      (fun r : (NIZKState n × Option (List Bool)) × (List Bool × List Bool) =>
-        decide ((r.1.1.accepted.any fun p => p.1 == r.2.2 && p.2 == r.2.1) = true))
-      encR encBool :=
+  refine (ComputableInPolyTime.ite'
     (by polytime : ComputableInPolyTime
       (fun r : (NIZKState n × Option (List Bool)) × (List Bool × List Bool) =>
-        r.1.1.accepted.any fun p => p.1 == r.2.2 && p.2 == r.2.1)
-      encR encBool).of_enc_eq fun _ => by simp only [Bool.decide_eq_true]
-  refine (ComputableInPolyTime.ite_decide haccD
+        r.1.1.accepted.any fun p => p.1 == r.2.2 && p.2 == r.2.1) encR encBool)
     ((ComputableInPolyTime.const true).prod hvt) helse).of_enc_eq fun r => ?_
   unfold NIZKState.verdict
   by_cases ha : (r.1.1.accepted.any fun p => p.1 == r.2.2 && p.2 == r.2.1) = true
