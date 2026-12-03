@@ -241,6 +241,72 @@ namespace AdditiveReedSolomonProofTree
   open Classical in (AdditiveReedSolomonPath.sample bases L).map
     (fun path => decide (tree.AcceptsPath path word))
 
+/-- At a leaf the randomized test deterministically checks Reed–Solomon membership. -/
+theorem randomCheck_leaf {bases : ReedSolomonBases F} {L : Submodule (ZMod 2) F}
+    (hsmall : finrank (ZMod 2) L ≤ 6) (word : L → F) :
+    (leaf (bases := bases) hsmall).randomCheck word =
+      PMF.pure (open Classical in decide (word ∈ reedSolomon Subtype.val (Nat.card L / 8))) := by
+  classical
+  unfold randomCheck AdditiveReedSolomonPath.sample
+  rw [AdditiveReedSolomonPath.sampler, dite_eq_left hsmall, ProbComp.eval_pure, PMF.pure_map]
+  rfl
+
+/-- At an internal node the check chooses a row or column fairly, then a label uniformly,
+and checks the corresponding slice of the combined table. -/
+theorem randomCheck_node {bases : ReedSolomonBases F} {L : Submodule (ZMod 2) F}
+    (hlarge : 7 ≤ finrank (ZMod 2) L) (word : L → F) :
+    let split := reedSolomonSplitOfSubmodule bases L hlarge
+    letI : Finite F := Module.finite_of_finite (ZMod 2)
+    letI := Fintype.ofFinite split.rowLabels
+    letI := Fintype.ofFinite split.columnLabels
+    ∀ (values : split.proofAddresses L → F)
+      (rows : (label : split.rowLabels) → AdditiveReedSolomonProofTree bases (split.rowSpace label))
+      (columns : split.columnLabels → AdditiveReedSolomonProofTree bases split.columnSpace),
+      (node hlarge values rows columns).randomCheck word =
+        (Probability.PMF.uniformOfFintype Bool).bind fun row =>
+          if row then
+            (Probability.PMF.uniformOfFintype split.rowLabels).bind fun label =>
+              (rows label).randomCheck (fun x => split.combinedTable word values x
+                (split.vertical.eval label))
+          else
+            (Probability.PMF.uniformOfFintype split.columnLabels).bind fun x =>
+              (columns x).randomCheck (fun y => split.combinedTable word values x y) := by
+  classical
+  intro split values rows columns
+  unfold randomCheck
+  rw [AdditiveReedSolomonPath.sample_of_large bases L hlarge, PMF.map_bind]
+  congr 1
+  funext row
+  cases row <;>
+    simp only [Bool.false_eq_true, ite_false, ite_true, PMF.map_bind, PMF.map_comp] <;> rfl
+
+open scoped ENNReal in
+/-- The one-step rejection recurrence for the soundness analysis in [BenSassonSudan2008], §6.4:
+half the mean rejection probability of the columns plus half the mean for the rows. -/
+theorem randomCheck_node_false {bases : ReedSolomonBases F} {L : Submodule (ZMod 2) F}
+    (hlarge : 7 ≤ finrank (ZMod 2) L) (word : L → F) :
+    let split := reedSolomonSplitOfSubmodule bases L hlarge
+    letI : Finite F := Module.finite_of_finite (ZMod 2)
+    letI := Fintype.ofFinite split.rowLabels
+    letI := Fintype.ofFinite split.columnLabels
+    ∀ (values : split.proofAddresses L → F)
+      (rows : (label : split.rowLabels) → AdditiveReedSolomonProofTree bases (split.rowSpace label))
+      (columns : split.columnLabels → AdditiveReedSolomonProofTree bases split.columnSpace),
+      (node hlarge values rows columns).randomCheck word false =
+        (2 : ℝ≥0∞)⁻¹ * (∑ x : split.columnLabels, (Fintype.card split.columnLabels : ℝ≥0∞)⁻¹ *
+          (columns x).randomCheck (fun y => split.combinedTable word values x y) false) +
+        (2 : ℝ≥0∞)⁻¹ * (∑ label : split.rowLabels, (Fintype.card split.rowLabels : ℝ≥0∞)⁻¹ *
+          (rows label).randomCheck (fun x => split.combinedTable word values x
+            (split.vertical.eval label)) false) := by
+  intro split values rows columns
+  let : Finite F := Module.finite_of_finite (ZMod 2)
+  let := Fintype.ofFinite (reedSolomonSplitOfSubmodule bases L hlarge).rowLabels
+  let := Fintype.ofFinite (reedSolomonSplitOfSubmodule bases L hlarge).columnLabels
+  rw [randomCheck_node hlarge word values rows columns, PMF.bind_apply, tsum_bool]
+  simp only [Bool.false_eq_true, ite_false, ite_true, PMF.bind_apply, tsum_fintype,
+    Probability.PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat]
+  rfl
+
 /-- Perfect completeness of the distribution-level check. Every Reed–Solomon codeword
 admits a tree for which the randomized check always returns true. -/
 theorem exists_randomCheck_eq_pure_true_of_mem_reedSolomon
