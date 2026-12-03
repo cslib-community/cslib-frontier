@@ -103,15 +103,16 @@ cryptographic guarantees from pull-model mechanics as follows:
 ## Scope
 
 This module provides the ideal functionality `foprf`, its constant-polynomial call budgets,
-repeated-lookup consistency, and execution-level ticket and table-namespace invariants. Realization
-of `foprf` by the Hashed-DH protocol `oprfReal` and candidate simulator `oprfSim` (defined in
-`CslibFrontier/Crypto/Protocols/UC/Constructions/UCOPRF/Protocol.lean`) is **not** proved here for
-any corruption set and is tracked in #8377 (with concrete computational reductions and
-polynomial-time execution tracked in #5293 and #6043). The call budgets `foprf_isBounded` and
-`foprf_polyBounded` feed the call-bounded UC execution and composition interfaces of
-`CslibFrontier/Crypto/Protocols/UC/Execution.lean` and
-`CslibFrontier/Crypto/Protocols/UC/Composition.lean` (including exact corrupted-server emulation in
-#8377).
+repeated-lookup consistency (`evalTable_repeat`), and execution-level ticket and table-namespace
+invariants. **Realization of `foprf` by the Hashed-DH protocol `oprfReal` (defined in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCOPRF/Protocol.lean`) is not proved here for any
+corruption set.** The simulator and UC emulation proofs across all four static corruption sets
+`C ⊆ {0, 1}` are tracked as a concrete next step in #8377
+(https://github.com/cslib-community/cslib-frontier/issues/8377#issuecomment-7379845332), with
+computational reductions and polynomial-time execution tracked in #5293 and #6043. The call budgets
+`foprf_isBounded` and `foprf_polyBounded` feed the call-bounded UC execution and composition
+interfaces of `CslibFrontier/Crypto/Protocols/UC/Execution.lean` and
+`CslibFrontier/Crypto/Protocols/UC/Composition.lean`.
 
 ## Main definitions
 
@@ -128,17 +129,12 @@ polynomial-time execution tracked in #5293 and #6043). The call budgets `foprf_i
 
 * `Cslib.Crypto.Protocols.UC.OPRF.foprf_isBounded`,
   `Cslib.Crypto.Protocols.UC.OPRF.foprf_polyBounded`: call budgets.
-* `Cslib.Crypto.Protocols.UC.OPRF.evalTable_repeat`: repeated-lookup consistency derived from
-  `evalRandomOracle_repeat`.
 * `Cslib.Crypto.Protocols.UC.OPRF.foprf_ticket_conservation`: `used ≤ allowed` across every
   reachable execution state.
 * `Cslib.Crypto.Protocols.UC.OPRF.foprf_honestTable_invariant`: no adversarial tag `(some _, _)`
   enters `table` across any reachable execution state when `0 ∉ C`.
 
-Supporting one-step lemmas (`foprfOnInput_corruptClient_of_no_tickets`,
-`foprfOnBackdoor_deliver_of_no_tickets`, `foprfOnBackdoor_offlineEval_of_honestServer`,
-`foprfOnInput_eval_toStatus_indep`, `foprf_deliver_reply_indep`) record boundary behavior on single
-activations.
+`evalTable_repeat` transports `evalRandomOracle_repeat` across `evalTable` as an interface lemma.
 
 ## References
 
@@ -252,8 +248,7 @@ structure OPRFState (Param : Type) : Type where
 
 /-- Evaluate the lazy PRF table of `foprf` at `(tag, x)` by delegating to `evalRandomOracle` with
 `dyadicSample`. `OPRFState` keeps `table` as a flat list field rather than embedding
-`RandomOracleState` so follow-up state-coupling and encoding proofs (#8377) can update `table`
-directly without nested record wrapping. -/
+`RandomOracleState` so state updates touch `table` directly without nested record wrapping. -/
 @[expose] def evalTable {Param : Type} (outBits : ℕ → ℕ)
     (key : Option (List Bool) × List Bool) (s : OPRFState Param) :
     ProbComp (ℕ × OPRFState Param) := do
@@ -417,9 +412,7 @@ theorem evalTable_repeat {Param : Type} (outBits : ℕ → ℕ)
   simp only [evalTable, sample, ro₀, bind_assoc, pure_bind, ProbComp.eval_bind,
     ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
 
-/-- Every supported transition of `evalTable` either leaves `s` unchanged (cache hit) or prepends
-`(key, y)` to `s.table` (cache miss). -/
-theorem evalTable_mem_support_entries {Param : Type} (outBits : ℕ → ℕ)
+private theorem evalTable_mem_support_entries {Param : Type} (outBits : ℕ → ℕ)
     (key : Option (List Bool) × List Bool) (s : OPRFState Param) {y : ℕ} {s' : OPRFState Param}
     (h : (y, s') ∈ (evalTable outBits key s).eval.support) :
     s' = s ∨ s' = { s with table := (key, y) :: s.table } := by
@@ -436,8 +429,7 @@ theorem evalTable_mem_support_entries {Param : Type} (outBits : ℕ → ℕ)
     rcases h with ⟨v, -, rfl, rfl⟩
     exact Or.inr rfl
 
-/-- Every supported transition of `evalTable` modifies only the `table` field of `OPRFState`. -/
-theorem evalTable_mem_support {Param : Type} (outBits : ℕ → ℕ)
+private theorem evalTable_mem_support {Param : Type} (outBits : ℕ → ℕ)
     (key : Option (List Bool) × List Bool) (s : OPRFState Param) {y : ℕ} {s' : OPRFState Param}
     (h : (y, s') ∈ (evalTable outBits key s).eval.support) :
     ∃ table', s' = { s with table := table' } :=
@@ -551,26 +543,6 @@ private theorem foprf_runFrom_inv {Param : Type} (gen : ℕ → ProbComp Param) 
     (fun s₁ s₂ => P s₁ → P s₂)
     (fun _ h => h) (fun h12 h23 h1 => h23 (h12 h1)) hstep prog s₀ h hs₀
 
-/-- Every party-port transition of `foprf` preserves ticket conservation `s.used ≤ s.allowed`. -/
-theorem foprfOnInput_ticketInv {Param : Type} (outBits : ℕ → ℕ)
-    (i : Fin 2) (x : OPRFInput) (s : OPRFState Param) (hs : s.TicketInv)
-    {out : Option (OPRFOutput Param)} {s' : OPRFState Param}
-    (h : (out, s') ∈ (foprfOnInput outBits i x s).eval.support) : s'.TicketInv :=
-  foprfOnInput_inv outBits OPRFState.TicketInv
-    (fun _ h => Nat.le_succ_of_le h) (fun _ _ hlt => Nat.succ_le_of_lt hlt) (fun _ _ _ h => h)
-    (fun _ _ _ _ ht _ hm => by rcases evalTable_mem_support outBits _ _ hm with ⟨_, rfl⟩; exact ht)
-    i x s hs h
-
-/-- Every backdoor transition of `foprf` preserves ticket conservation `s.used ≤ s.allowed`. -/
-theorem foprfOnBackdoor_ticketInv {Param : Type} (outBits : ℕ → ℕ)
-    (q : OPRFBackQ) (s : OPRFState Param) (hs : s.TicketInv)
-    {out : OPRFBackR Param} {s' : OPRFState Param}
-    (h : (out, s') ∈ (foprfOnBackdoor outBits q s).eval.support) : s'.TicketInv :=
-  foprfOnBackdoor_inv outBits OPRFState.TicketInv
-    (fun _ _ hlt => Nat.succ_le_of_lt hlt) (fun _ _ _ h => h)
-    (fun _ _ _ _ ht _ hm => by rcases evalTable_mem_support outBits _ _ hm with ⟨_, rfl⟩; exact ht)
-    q s hs h
-
 /-- Ticket conservation holds across every reachable state of any execution against `foprf`. -/
 theorem foprf_ticket_conservation {Param : Type} (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) {α : Type}
@@ -612,72 +584,5 @@ theorem foprf_honestTable_invariant {Param : Type} (gen : ℕ → ProbComp Param
           exact hkey hsf
         · exact hh hsf tag x v hmem)
     prog s₀ hs₀ a s' h
-
-/-! ### Supporting one-step boundary lemmas -/
-
-/-- Exhausted tickets block corrupted-client `.eval` calls. -/
-theorem foprfOnInput_corruptClient_of_no_tickets {Param : Type} (outBits : ℕ → ℕ)
-    (s : OPRFState Param) (hc : s.clientCorrupt = true)
-    (hno : s.allowed ≤ s.used) (inp : List Bool) :
-    foprfOnInput outBits 1 (.eval inp) s = pure (none, s) := by
-  have hlt : ¬ s.used < s.allowed := Nat.not_lt.mpr hno
-  simp [foprfOnInput, hc, hlt]
-
-/-- Exhausted tickets block backdoor delivery when the server is honest. -/
-theorem foprfOnBackdoor_deliver_of_no_tickets {Param : Type} (outBits : ℕ → ℕ)
-    (s : OPRFState Param) (hs : s.serverCorrupt = false) (hno : s.allowed ≤ s.used)
-    (tag : Option (List Bool)) :
-    foprfOnBackdoor outBits (.deliver tag) s = pure (.status s.toStatus, s) := by
-  have hlt : ¬ s.used < s.allowed := Nat.not_lt.mpr hno
-  cases hp : s.pending <;> simp [foprfOnBackdoor, hp, hs, hlt]
-
-/-- One-step `offlineEval` isolation: `offlineEval` returns `none` without modifying `s` when
-`0 ∉ C`. -/
-@[simp] theorem foprfOnBackdoor_offlineEval_of_honestServer {Param : Type} (outBits : ℕ → ℕ)
-    (s : OPRFState Param) (hs : s.serverCorrupt = false) (tag inp : List Bool) :
-    foprfOnBackdoor outBits (.offlineEval tag inp) s = pure (.evalResult none, s) := by
-  simp [foprfOnBackdoor, hs]
-
-/-- One-step status independence: honest `eval x₁` and `eval x₂` induce identical `OPRFStatus`. -/
-theorem foprfOnInput_eval_toStatus_indep {Param : Type} (outBits : ℕ → ℕ)
-    (s : OPRFState Param) (hc : s.clientCorrupt = false) (x₁ x₂ : List Bool) :
-    (foprfOnInput outBits 1 (.eval x₁) s).eval.map (fun r => r.2.toStatus) =
-      (foprfOnInput outBits 1 (.eval x₂) s).eval.map (fun r => r.2.toStatus) := by
-  cases hp : s.pending <;> simp [foprfOnInput, hc, hp, OPRFState.toStatus]
-
-/-- One-step delivery reply independence: after honest `eval x₁` vs `eval x₂` into an empty slot,
-`deliver tag` returns the identical marginal `.status` reply (regardless of `serverCorrupt`). -/
-theorem foprf_deliver_reply_indep {Param : Type} (outBits : ℕ → ℕ)
-    (s : OPRFState Param) (hc : s.clientCorrupt = false)
-    (hp : s.pending = none) (tag : Option (List Bool)) (x₁ x₂ : List Bool) :
-    (do let (_, s₁) ← foprfOnInput outBits 1 (.eval x₁) s
-        let (r, _) ← foprfOnBackdoor outBits (.deliver tag) s₁; return r).eval =
-    (do let (_, s₂) ← foprfOnInput outBits 1 (.eval x₂) s
-        let (r, _) ← foprfOnBackdoor outBits (.deliver tag) s₂; return r).eval := by
-  have step (x : List Bool) :
-      (do let (_, s₁) ← foprfOnInput outBits 1 (.eval x) s
-          let (r, _) ← foprfOnBackdoor outBits (.deliver tag) s₁; return r).eval =
-      PMF.pure (.status {
-        param := s.param, allowed := s.allowed
-        pending := !(s.serverCorrupt || decide (s.used < s.allowed)) }) := by
-    by_cases hsc : s.serverCorrupt = true
-    · simp only [foprfOnInput, foprfOnBackdoor, hc, hsc, hp, Bool.false_eq_true, ↓reduceIte,
-        Fin.one_eq_zero_iff, Nat.reduceEqDiff, pure_bind, bind_assoc, ProbComp.eval_bind,
-        ProbComp.eval_pure, Bool.true_or, Bool.not_true]
-      refine (Probability.PMF.bind_congr_on_support _ _ _ fun ⟨_, s'⟩ hmem => ?_).trans
-        (PMF.bind_const _ _)
-      rcases evalTable_mem_support outBits _ _ hmem with ⟨_, rfl⟩; rfl
-    · have hsf : s.serverCorrupt = false := Bool.eq_false_iff.mpr hsc
-      by_cases hlt : s.used < s.allowed
-      · simp only [foprfOnInput, foprfOnBackdoor, hc, hsf, hp, hlt, Bool.false_eq_true, ↓reduceIte,
-          Fin.one_eq_zero_iff, Nat.reduceEqDiff, pure_bind, bind_assoc, ProbComp.eval_bind,
-          ProbComp.eval_pure, Bool.false_or, decide_true, Bool.not_true]
-        refine (Probability.PMF.bind_congr_on_support _ _ _ fun ⟨_, s'⟩ hmem => ?_).trans
-          (PMF.bind_const _ _)
-        rcases evalTable_mem_support outBits _ _ hmem with ⟨_, rfl⟩; rfl
-      · simp only [foprfOnInput, foprfOnBackdoor, hc, hsf, hp, hlt, Bool.false_eq_true, ↓reduceIte,
-          Fin.one_eq_zero_iff, Nat.reduceEqDiff, pure_bind, ProbComp.eval_pure, Bool.false_or,
-          decide_false, Bool.not_false, OPRFState.toStatus, Option.isSome_some]
-  rw [step x₁, step x₂]
 
 end Cslib.Crypto.Protocols.UC.OPRF
