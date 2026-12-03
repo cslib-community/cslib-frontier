@@ -26,7 +26,8 @@ Toeplitz family over `ZMod 2` and for uniformly random Boolean matrices. The sca
 
 With `k` bits of min-entropy and `m = k - 2 e` output bits the bound is `2 ^ (-(e + 1))`, that of
 [Håstad, Impagliazzo, Levin, Luby][HILL1999], Section 4.5, Lemma 4.8 (p. 1378), which assumes
-Rényi entropy at least `k` and a pairwise independent family. -/
+Rényi entropy at least `k` and a pairwise independent family. That paper does not use the name
+"leftover hash lemma". -/
 
 namespace CslibFrontierTests.Probability.LeftoverHash
 
