@@ -61,3 +61,6 @@ register_result "nisan-general-noncommutative-abp" where
     representation with as many states as the rank of the Hankel matrix, and an exact size for \
     f = 0 or degree 0."
   review := .recorded
+  reviewNote := "Not yet checked against the sources by a non-author. The authoring agents read \
+    the listed pages of the two ECCC reports and of the open copy of the extended abstract, not \
+    the published versions."
