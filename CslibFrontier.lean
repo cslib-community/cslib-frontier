@@ -5795,6 +5795,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Co
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingLoad
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.PrescribedOrder
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Pad
+public import CslibFrontier.Logics.BoundedArithmetic.VPV
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Depth
 public import CslibFrontier.Computability.WordRAM.Trace
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time.Capture
