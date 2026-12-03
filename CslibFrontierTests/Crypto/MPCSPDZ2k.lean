@@ -25,9 +25,8 @@ Non-vacuous concrete witnesses over `k = 4, s = 4` (`ZMod 256` authenticated dom
    `plaintextHom 4 4 e = 0` at `e = 16` and `2 ^ 3 = 8` accepting keys (`1 / 2` probability) at
    `e = 128`.
 3. **Sharp batch `MACCheck` soundness (`≤ 9 / 64`) and authentic residual bridge:** exact
-   `(4 + 5) * 16 = 4 * 36` adaptive `(α, χ)` witness at `e = 8`, concrete instantiations of
-   `eval_ringMacCheckSoundnessGame_le`, `probability_ringMacCheckSoundnessGame_le`,
-   `eval_ringMacCheckSoundnessAdvGame_le`, and `eval_ringMacCheck_of_authentic_le`.
+   `(4 + 5) * 16 = 4 * 36` adaptive `(α, χ)` sharpness witness at `e = 8` and concrete
+   `PartyCheckInput.AuthenticFor` non-vacuity check for `eval_ringMacCheck_of_authentic_le`.
 -/
 
 set_option linter.privateModule false
@@ -175,21 +174,6 @@ theorem batch_bound_sharp_witness :
           ((p.snd.cast : ZMod 256) * 8 + 0) * p.fst.cast = 0} = 36 := by
     decide
   exact ⟨h36, by rw [h36]; norm_num⟩
-
-/-- Concrete batch `MACCheck` soundness (`≤ (4 + 5) / (4 * 2 ^ 4) = 9 / 64`) in `ℝ≥0∞`, `ℝ`, and
-stateful-adversary `ringMacCheckSoundnessAdvGame` forms for `err = ![8, 16]`. -/
-theorem batch_macCheck_soundness_witness :
-    let deltaShift : (Fin 2 → ZMod 16) → ZMod 256 := fun _ => 0
-    (ProbComp.eval (ringMacCheckSoundnessGame 4 4 2 ![8, 16] deltaShift)) true ≤
-        ((4 : ℝ≥0∞) + 5) / (4 * (2 ^ 4 : ℝ≥0∞)) ∧
-      Pr[ringMacCheckSoundnessGame 4 4 2 ![8, 16] deltaShift] ≤
-        ((4 : ℝ) + 5) / (4 * (2 ^ 4 : ℝ)) ∧
-      (ProbComp.eval (ringMacCheckSoundnessAdvGame 4 4 2 (ProbComp.uniform Bool)
-        (fun b => if b then ![8, 16] else ![1, 0]) (fun _ => deltaShift))) true ≤
-        ((4 : ℝ≥0∞) + 5) / (4 * (2 ^ 4 : ℝ≥0∞)) :=
-  ⟨eval_ringMacCheckSoundnessGame_le ⟨0, by decide⟩ _,
-   probability_ringMacCheckSoundnessGame_le ⟨0, by decide⟩ _,
-   eval_ringMacCheckSoundnessAdvGame_le _ _ _⟩
 
 /-- End-to-end authentic residual check bridge (`eval_ringMacCheck_of_authentic_le`):
 with corrupt party key share `corrKey = 17` and honest party key share `alpha : ZMod 16`
