@@ -167,10 +167,6 @@ private theorem routedPure_inl {n : ℕ} {In Out BackQ BackR S : Type} (C : Fins
 private theorem routedPure_inr {n : ℕ} {In Out BackQ BackR S : Type} (C : Finset (Fin n))
     (onIn : Fin n → In → S → Option Out × S) (onBack : BackQ → S → BackR × S) (b : BackQ) (s : S) :
     routedPure C onIn onBack (.inr b) s = let (reply, next) := onBack b s; (.inr reply, next) := rfl
-private theorem poly_isNone {α β : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
-    {f : α → Option β} (hf : PTime f ea (encOption eb)) :
-    PTime (fun x => (f x).isNone) ea encBool :=
-  (bool_not.comp (optionIsSome hf)).of_enc_eq fun x => by cases h : f x <;> simp [h]
 private theorem poly_fin {α β : Type} [Finite β] {ea : α ↪ List Bool} {eb : β ↪ List Bool}
     (p : β → Bool) {f : α → β} (hf : PTime f ea eb) : PTime (fun x => p (f x)) ea encBool :=
   (of_finite (encIn := eb) (encOut := encBool) p).comp hf
@@ -214,8 +210,9 @@ private theorem poly_submit {dom : ℕ → List Bool → Bool}
     (hdom : PTime (fun x : ℕ × List Bool => dom x.1 x.2) (encProd encUnary encBits) encBool) :
     PTime (fun x : (ℕ × List Bool) × AuthSlot => x.2.submit (dom x.1.1) x.1.2)
       (encProd (encProd encUnary encBits) encAuthSlot) encAuthSlot :=
-  (bool_and' (poly_isNone (by fun_prop : PTime (fun x : (ℕ × List Bool) × AuthSlot => x.2.msg) _
-    encOB)) (hdom.comp (fst _ _))).ite' (by fun_prop) (snd _ _)
+  (bool_and' (ComputableInPolyTime.optionIsNone
+    (by fun_prop : PTime (fun x : (ℕ × List Bool) × AuthSlot => x.2.msg) _ encOB))
+    (hdom.comp (fst _ _))).ite' (by fun_prop) (snd _ _)
 private theorem poly_authRouted (P : PadScheme) {gen : ℕ → ProbComp (List Bool)}
     (h : P.Efficient gen) :
     PTime (fun x : (F2 × AuthState) × PadNetQ => authRouted P.ctDom x.1.1 x.2 x.1.2)
@@ -314,9 +311,10 @@ private theorem poly_keRouted (P : PadScheme) {gen : ℕ → ProbComp (List Bool
         (encProd E encBool) encKeState := by unfold E G fDel; fun_prop
     have hset : PTime (fun q : ((F2 × KeState) × KeBackdoor) × List Bool => fSet q.1 q.2)
         (encProd E encBits) encKeState :=
-      (bool_and' (bool_and' (encKeState_external_polyTime hst') (poly_isNone
-        (encKeState_key_polyTime hst'))) (h.keyDom_poly.comp ((encKeState_secParam_polyTime
-        hst').prod (snd E encBits)))).ite' (by unfold E G; fun_prop) hst'
+      (bool_and' (bool_and' (encKeState_external_polyTime hst')
+        (ComputableInPolyTime.optionIsNone (encKeState_key_polyTime hst')))
+        (h.keyDom_poly.comp ((encKeState_secParam_polyTime hst').prod (snd E encBits)))).ite'
+        (by unfold E G; fun_prop) hst'
     have hnext : PTime (fun p : (F2 × KeState) × KeBackdoor => (KeState.backdoor P.keyDom p.2
         p.1.2).2) E encKeState :=
       (hopt.optionElimWithInput (body := fun p s => s.elim (fDel p) (fSet p)) hst
@@ -401,7 +399,7 @@ private theorem poly_needsCt : PTime (fun z : SimCtx × SmtStatus => (z.1.2.2.ob
     z.1.1.corrupted z.2).needsCt z.1.1.corrupted z.2) (encProd encSimCtx smtBack.reply) encBool :=
   bool_and' (bool_and' (poly_fin (fun C : F2 => decide ((0 : Fin 2) ∉ C)) (poly_corrupted.comp
     ((fst encP _).comp (fst _ _)))) ((poly_equiv SmtStatus.equivProd _).comp
-    (snd _ _)).snd'.fst') (poly_isNone
+    (snd _ _)).snd'.fst') (ComputableInPolyTime.optionIsNone
     (encAuthSlot_msg_polyTime (encAuthState_slot_polyTime (encPadSimState_auth_polyTime
       poly_observe))))
 

@@ -115,12 +115,6 @@ environment `Z` with no additional tester restriction (`tester := fun _ _ _ => T
 
 /-! ### Shared machine-activation evaluation helpers -/
 
-private theorem closeEval_stateT_map {σ α β : Type} (f : α → β)
-    (x : StateT σ (ProbOracleComp OracleSpec.empty) α) (s : σ) :
-    Machine.closeEval ((f <$> x).run s) =
-      (Machine.closeEval (x.run s)).map (fun r => (f r.1, r.2)) := by
-  rw [StateT.run_map, Machine.closeEval_map]
-
 private theorem closeEval_real_handle (E : SymmetricCipher) (C : Finset (Fin 2)) (κ : ℕ)
     (q : Fin 2 × AEInput ⊕ RoutedNetQ 2 AEInput AENetQ) (s : RealAEState) :
     Machine.closeEval (((corruptRouter C (aeProtocol E κ C)).handle q).run s) =
@@ -140,14 +134,14 @@ private theorem closeEval_real_handle (E : SymmetricCipher) (C : Finset (Fin 2))
     · simp only [corruptRouter_handle_inl_of_notMem C _ hiC, hiC, ↓reduceIte, aeProtocol]; rfl
   · by_cases hiC : i ∈ C
     · simp only [corruptRouter_handle_inr_inl_of_mem C _ hiC, hiC, ↓reduceIte, aeProtocol]
-      exact (closeEval_stateT_map (σ := RealAEState) Sum.inl
-        (fun s => pure (RealAEState.partyStep E κ i inp s)) s).trans
-        (by simp only [StateT.run, Machine.closeEval_pure, PMF.pure_map]; rfl)
+      exact (Machine.closeEval_map (fun r => (Sum.inl r.1, r.2))
+        (pure (RealAEState.partyStep E κ i inp s))).trans
+        (by simp only [Machine.closeEval_pure, PMF.pure_map]; rfl)
     · simp only [corruptRouter_handle_inr_inl_of_notMem C _ hiC, hiC, ↓reduceIte]; rfl
   · simp only [corruptRouter_handle_inr_inr, aeProtocol]
-    exact (closeEval_stateT_map (σ := RealAEState) Sum.inr
-      (fun s => ProbOracleComp.sample (RealAEState.netStep E κ C nq s)) s).trans
-      (by simp only [StateT.run, Machine.closeEval_sample]; rfl)
+    exact (congrArg Machine.closeEval (StateT.run_map (σ := RealAEState) Sum.inr
+      (fun s => ProbOracleComp.sample (RealAEState.netStep E κ C nq s)) s)).trans
+      ((Machine.closeEval_map _ _).trans (by simp only [StateT.run, Machine.closeEval_sample]; rfl))
 
 private theorem closeEval_ideal_net (C : Finset (Fin 2)) (κ : ℕ)
     (q : RoutedNetQ 2 AEInput AEBackQ) (s : AEState) :
@@ -165,12 +159,14 @@ private theorem closeEval_ideal_net (C : Finset (Fin 2)) (κ : ℕ)
   · by_cases hiC : i ∈ C
     · simp only [corruptRouter_handle_inr_inl_of_mem C _ hiC, hiC, ↓reduceIte,
         IdealFunctionality.toProtocol, faeFixedLen, fae]
-      exact (closeEval_stateT_map (σ := AEState) Sum.inl _ s).trans
-        (by simp only [StateT.run, Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_map]; rfl)
+      exact (Machine.closeEval_map (fun r => (Sum.inl r.1, r.2))
+        (ProbOracleComp.sample (pure (AEState.input (fun κ m => m.length == κ) i inp s)))).trans
+        (by simp only [Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_map]; rfl)
     · simp only [corruptRouter_handle_inr_inl_of_notMem C _ hiC, hiC, ↓reduceIte]; rfl
   · simp only [corruptRouter_handle_inr_inr, IdealFunctionality.toProtocol, faeFixedLen, fae]
-    exact (closeEval_stateT_map (σ := AEState) Sum.inr _ s).trans
-      (by simp only [StateT.run, Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_map]; rfl)
+    exact (Machine.closeEval_map (fun r => (Sum.inr r.1, r.2))
+      (ProbOracleComp.sample (pure (AEState.backdoor (fun κ m => m.length == κ) bq s)))).trans
+      (by simp only [Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_map]; rfl)
 
 private theorem closeEval_execIdeal_handle_inr (E : SymmetricCipher) (C : Finset (Fin 2)) (κ : ℕ)
     (rq : RoutedNetQ 2 AEInput AENetQ) (ks : List Bool) (fs : AEState) :
@@ -874,10 +870,11 @@ theorem emulatesOn_aeProtocol {Q R : Type} (E : SymmetricCipher) (control : Word
       (aeProtocol E) faeFixedLen.toProtocol :=
   fun A hA => ⟨compSim (aeSim E) A, witness_aeProtocol E control hAE A hA⟩
 
-/-- End-to-end non-vacuous PRF instantiation of `emulatesOn_aeProtocol` ([BonehShoup2023],
-Theorem 9.2): any uniform `PseudorandomFunction family` yields a concrete protocol
-`aeProtocol (prfEncryptThenMAC ...)` computationally UC-emulating `faeFixedLen` in this library's
-word-port UC model. -/
+/-- End-to-end non-vacuous PRF instantiation of `emulatesOn_aeProtocol`: combining
+`emulatesOn_aeProtocol` with `authenticatedEncryption_prfEncryptThenMAC` (Encrypt-then-MAC AE
+security, [BonehShoup2023], Theorem 9.2), any uniform `PseudorandomFunction family` yields a
+concrete protocol `aeProtocol (prfEncryptThenMAC ...)` computationally UC-emulating `faeFixedLen`
+in this library's word-port UC model. -/
 theorem emulatesOn_prfEncryptThenMAC {Q R : Type}
     {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFunction family)
     (control : WordPort Q R) :

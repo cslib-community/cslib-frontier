@@ -287,11 +287,6 @@ private def keyProbeAdv :
       | .inl _ => pure (none, ())
   }
 
-private def unitCodec : WordCodec Unit where
-  enc := encUnit
-  decode _ := ()
-  decode_enc _ := rfl
-
 private theorem keyProbeAdv_isPPT : keyProbeAdv.IsPPT aeRealNetPort unitNetControlPort := by
   let Call := PPTParam 2 × ((WordInterface.net unitNetControlPort).Channel × List Bool) × List Bool
   let encC : Call ↪ List Bool :=
@@ -321,13 +316,15 @@ private theorem keyProbeAdv_isPPT : keyProbeAdv.IsPPT aeRealNetPort unitNetContr
   have hHandle : IsOraclePPTOn (Operation := (WordInterface.net aeRealNetPort).Channel)
       encC (encProd encBits encBits)
       (fun x => wordHandle keyProbeAdv (WordInterface.net aeRealNetPort)
-        (WordInterface.net unitNetControlPort) (fun _ _ => unitCodec) x.1 x.2.1 x.2.2) :=
+        (WordInterface.net unitNetControlPort) (fun _ _ => WordCodec.ofDecoder Decoder.unit)
+        x.1 x.2.1 x.2.2) :=
     ((IsOraclePPTOn.query_take () (ComputableInPolyTime.const (aeRealNetPort.query (.inr .getKey)))
       hRb).map_with (f := fun _ w => match aeRealNetPort.replyDecoder.decode w with
         | .inr r => (unitNetControlPort.reply r, encUnit ())
         | .inl _ => (unitNetControlPort.reply none, encUnit ())) hPost).congr
       fun ⟨p, ⟨⟨⟩, req⟩, st⟩ _ oracle s => by
-        dsimp only [wordHandle, keyProbeAdv, unitCodec, WordInterface.net, StateT.run]
+        dsimp only [wordHandle, keyProbeAdv, WordCodec.ofDecoder, Decoder.unit, WordInterface.net,
+          StateT.run]
         simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
           ProbOracleComp.simulate_query, WordInterface.lowerQuery, map_bind, Functor.map_map,
           ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
@@ -338,9 +335,9 @@ private theorem keyProbeAdv_isPPT : keyProbeAdv.IsPPT aeRealNetPort unitNetContr
           simp only [ProbOracleComp.simulate_pure, ProbOracleComp.runWith_pure, PMF.pure_map,
             Prod.map, id_eq] <;> rfl
   refine ⟨{
-    codec := fun _ _ => unitCodec
+    codec := fun _ _ => WordCodec.ofDecoder Decoder.unit
     init := (ComputableInPolyTime.const (encUnit ())).isPPTOn.congr fun _ => by
-      simp [keyProbeAdv, unitCodec]; rfl
+      simp [keyProbeAdv]; rfl
     handle := hHandle
     normalize := ComputableInPolyTime.const (encUnit ())
     growth := fun _ _ => 0
@@ -348,7 +345,7 @@ private theorem keyProbeAdv_isPPT : keyProbeAdv.IsPPT aeRealNetPort unitNetContr
     preserve := fun p ⟨⟨⟩, req⟩ () ⟨r, s'⟩ hres => by
       dsimp only [wordHandle] at hres
       obtain ⟨⟨_, ⟨⟩⟩, _, hEq⟩ := OracleComp.mem_supportWith_map_iff.mp hres
-      cases (Prod.mk.inj hEq).2; simp [unitCodec] }⟩
+      cases (Prod.mk.inj hEq).2; simp }⟩
 
 private theorem keyProbeAdv_isReplyBounded :
     Machine.IsReplyBounded keyProbeAdv

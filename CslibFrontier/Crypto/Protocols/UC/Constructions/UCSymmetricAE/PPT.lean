@@ -72,11 +72,6 @@ private theorem computable_keyLenBound (E : SymmetricCipher) :
     ComputableInPolyTime (keyLenBound E) encUnary encUnary := by
   unfold keyLenBound; fun_prop
 
-private def bitsWordCodec : WordCodec (List Bool) where
-  enc := encBits
-  decode := id
-  decode_enc _ := rfl
-
 /-! ### Strict-PPT and reply-bound certificates for `aeSimOf E`, `aeSim E`, and `compSim` -/
 
 private theorem aeSimOf_mOpt_state_eq (E : SymmetricCipher) (keyBound : ℕ → ℕ)
@@ -482,8 +477,11 @@ private theorem runWith_simDeliverSendStep_eq {State : Type}
     ProbOracleComp.runWith oracle (simDeliverSendStep E keyBound (p, ((), req), k)) s =
       ProbOracleComp.runWith oracle
         (wordHandle (aeSimOf E keyBound) (WordInterface.net aeIdealNetPort)
-          (WordInterface.net aeRealNetPort) (fun _ _ => bitsWordCodec) p ((), req) k) s := by
-  dsimp only [wordHandle, aeSimOf, bitsWordCodec, WordInterface.net, StateT.run]; rw [hq]
+          (WordInterface.net aeRealNetPort) (fun _ _ => WordCodec.ofDecoder Decoder.bits)
+          p ((), req) k) s := by
+  dsimp only [wordHandle, aeSimOf, WordCodec.ofDecoder, Decoder.bits, WordInterface.net,
+    StateT.run]
+  rw [hq]
   simp only [simDeliverSendStep, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
     ProbOracleComp.simulate_query, WordInterface.lowerQuery, map_bind, Functor.map_map,
     ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
@@ -505,7 +503,8 @@ private theorem aeSimOf_handler_isPPT (E : SymmetricCipher) (keyBound : ℕ → 
     IsOraclePPTOn (Operation := (WordInterface.net aeIdealNetPort).Channel) encSimCall
       (encProd encBits encBits)
       (fun x => wordHandle (aeSimOf E keyBound) (WordInterface.net aeIdealNetPort)
-        (WordInterface.net aeRealNetPort) (fun _ _ => bitsWordCodec) x.1 x.2.1 x.2.2) := by
+        (WordInterface.net aeRealNetPort) (fun _ _ => WordCodec.ofDecoder Decoder.bits)
+        x.1 x.2.1 x.2.2) := by
   let branch : Fin 4 → SimCall → WordOracleComp Unit (List Bool × List Bool)
     | 0, x => simPartyStep x
     | 1, x => simDeliverSendStep E keyBound x
@@ -521,8 +520,8 @@ private theorem aeSimOf_handler_isPPT (E : SymmetricCipher) (keyBound : ℕ → 
     · exact aeSimOf_getKey_isPPT keyBound hkb).congr fun ⟨p, ⟨⟨⟩, req⟩, k⟩ _ oracle s => ?_
   cases hq : aeRealNetPort.queryDecoder.decode req with
   | inl pi =>
-    dsimp only [branch, simNetTag, simPartyStep, simPartyArg, wordHandle, aeSimOf, bitsWordCodec,
-      WordInterface.net, StateT.run]; rw [hq]
+    dsimp only [branch, simNetTag, simPartyStep, simPartyArg, wordHandle, aeSimOf,
+      WordCodec.ofDecoder, Decoder.bits, WordInterface.net, StateT.run]; rw [hq]
     simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
       ProbOracleComp.simulate_query, WordInterface.lowerQuery, map_bind, Functor.map_map,
       ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
@@ -535,15 +534,15 @@ private theorem aeSimOf_handler_isPPT (E : SymmetricCipher) (keyBound : ℕ → 
     | deliverSend => exact runWith_simDeliverSendStep_eq E keyBound oracle s p req k hq
     | deliverRecv c =>
       dsimp only [branch, simNetTag, simDeliverRecvStep, simRecvArg, wordHandle, aeSimOf,
-        bitsWordCodec, WordInterface.net, StateT.run]; rw [hq]
+        WordCodec.ofDecoder, Decoder.bits, WordInterface.net, StateT.run]; rw [hq]
       simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
         ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, WordInterface.lowerQuery,
         map_bind, Functor.map_map, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
         ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, PMF.bind_map, PMF.pure_map,
         Function.comp_def, Prod.map, id_eq]; rfl
     | getKey =>
-      dsimp only [branch, simNetTag, simGetKeyStep, wordHandle, aeSimOf, bitsWordCodec,
-        WordInterface.net, StateT.run]; rw [hq]
+      dsimp only [branch, simNetTag, simGetKeyStep, wordHandle, aeSimOf, WordCodec.ofDecoder,
+        Decoder.bits, WordInterface.net, StateT.run]; rw [hq]
       simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure, map_pure,
         ProbOracleComp.runWith_pure, id_eq]
       by_cases h1 : p.corrupted.Nonempty <;> by_cases h2 : k.length ≤ keyBound p.secParam <;>
@@ -555,7 +554,7 @@ private theorem aeSimOf_isPPT (E : SymmetricCipher) (keyBound : ℕ → ℕ)
     Machine.IsPPTFamily (aeSimOf E keyBound)
       (WordInterface.net aeIdealNetPort) (WordInterface.net aeRealNetPort) := by
   refine ⟨{
-    codec := fun _ _ => bitsWordCodec
+    codec := fun _ _ => WordCodec.ofDecoder Decoder.bits
     init := (E.keyGen_ppt.preprocess (by fun_prop : ComputableInPolyTime
       (fun p : PPTParam 2 => p.secParam) (encPPTParam 2) encUnary)).congr fun p => by
       change (E.keyGen p.secParam).eval = ProbComp.eval (encBits <$> E.keyGen p.secParam)
@@ -572,7 +571,7 @@ private theorem aeSimOf_isPPT (E : SymmetricCipher) (keyBound : ℕ → ℕ)
   rw [OracleComp.mem_supportWith_map_iff] at hres
   obtain ⟨y, hy, rfl⟩ := hres
   have hEq := aeSimOf_state_eq E keyBound p (aeRealNetPort.queryDecoder.decode req) k hy
-  simp [bitsWordCodec, hEq]
+  simp [hEq]
 
 /-- Canonical ideal simulator `aeSim E` is strict-PPT in this library's word-port UC model. -/
 theorem aeSim_isPPT (E : SymmetricCipher) :

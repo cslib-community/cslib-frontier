@@ -428,16 +428,20 @@ private theorem isOraclePPTOn_draftQueryCases {Caller β : Type}
     (ComputableInPolyTime.of_eq (f := draftQueryEquiv)
       (encOut := encSum (encProd encBits encBits)
         (encSum encDraftIssueRequest encDraftSpendRequest)) fun _ => rfl).comp hq
-  exact (IsOraclePPTOn.optionElim (opt := fun a => (draftQueryEquiv (q a)).getLeft?)
-    (yes := fun a x => onAgree a x.1 x.2) (by fun_prop)
-    (IsOraclePPTOn.optionElim
-      (opt := fun a => ((draftQueryEquiv (q a)).getRight?.getD (.inl ⟨0, [], [], []⟩)).getLeft?)
-      (yes := onIssue) (by fun_prop)
-      (hSpend.preprocess (prepare := fun a => (a, (((draftQueryEquiv (q a)).getRight?.getD
-        (.inl ⟨0, [], [], []⟩)).getRight?).getD ⟨[], [], 0, [], 0, [], 0, [], [], 0, []⟩))
-        (by fun_prop))
-      hIssue)
-    hAgree).congr fun a _ _ _ => by cases q a <;> rfl
+  let E := encProd encIn (encSum encDraftIssueRequest encDraftSpendRequest)
+  exact (IsOraclePPTOn.sumElim
+    (left := fun a x => onAgree a x.1 x.2)
+    (right := fun a s => s.elim (onIssue a) (onSpend a))
+    hsum hAgree
+    (IsOraclePPTOn.sumElim
+      (left := fun p r => onIssue p.1 r)
+      (right := fun p r => onSpend p.1 r)
+      (ComputableInPolyTime.snd encIn (encSum encDraftIssueRequest encDraftSpendRequest))
+      (hIssue.preprocess (input := encProd E encDraftIssueRequest)
+        (prepare := fun x => (x.1.1, x.2)) (by fun_prop))
+      (hSpend.preprocess (input := encProd E encDraftSpendRequest)
+        (prepare := fun x => (x.1.1, x.2)) (by fun_prop)))).congr
+    fun a _ _ _ => by cases q a <;> rfl
 
 section HandlerPPT
 
