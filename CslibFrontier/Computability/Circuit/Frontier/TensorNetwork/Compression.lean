@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Open
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Nat.Log
-import CslibFrontier.Foundations.Data.Set.Card
 
 /-!
 # Compression of trivalent bit networks
@@ -24,34 +23,6 @@ same semiring. The saving exponent and the threshold are uniform over input grap
 namespace Cslib.Circuits.Frontier.OpenBitNetwork
 
 open Filter
-
-variable {K I V E : Type*} [Finite I] [Finite V] [Finite E]
-
-/-- Number of vertices plus the number of named exterior bits. -/
-@[expose] public noncomputable def size (_ : OpenBitNetwork K I V E) : ℕ :=
-  Nat.card V + Nat.card I
-
-/-- Adding the internal wires can only increase the cost. -/
-public theorem size_le_volume (N : OpenBitNetwork K I V E) : N.size ≤ N.volume := by
-  simp only [size, volume]
-  lia
-
-private theorem sum_ncard_fiber {A B : Type*} [Finite A] [Fintype B] (f : A → B) :
-    ∑ v, {a : A | f a = v}.ncard = Nat.card A := by
-  simpa using (Set.ncard_eq_sum_ncard_fiberwise (s := Set.univ) (f := f) (t := Finset.univ)
-    Set.finite_univ (fun _ _ => Finset.mem_univ _)).symm
-
-/-- In a trivalent network the volume is at most three times the size. Each internal edge
-has both ends in the incidence sum, including when the edge is a loop. -/
-public theorem Trivalent.volume_le_three_mul_size
-    {N : OpenBitNetwork K I V E} (ht : N.Trivalent) : N.volume ≤ 3 * N.size := by
-  classical
-  let := Fintype.ofFinite V
-  have h := Finset.sum_le_sum (s := Finset.univ) (fun v _ => ht v)
-  simp only [Finset.sum_add_distrib, sum_ncard_fiber, Finset.sum_const, Finset.card_univ,
-    nsmul_eq_mul, ← Nat.card_eq_fintype_card] at h
-  simp only [size, volume]
-  lia
 
 /-- The conclusion of [OpenAI2026MatrixExponentNineFourths, Theorem 2.1]. For each requested
 exterior charge the saving exponent is fixed. The bound `d ≤ n ^ δ` holds at every positive

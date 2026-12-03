@@ -149,6 +149,17 @@ theorem evalWith_reedSolomonRandomOracleCheck {bases : ReedSolomonBases F}
   exact Bool.eq_iff_iff.mpr ((path.evalPure_queryPlan_oracleCheck tree word).trans
     (iff_of_eq decide_eq_true_eq).symm)
 
+/-- With deterministic replies from any proof tree, certain acceptance of the randomized oracle
+verifier implies that the input is a Reed–Solomon codeword. -/
+theorem mem_reedSolomon_of_evalWith_reedSolomonRandomOracleCheck_eq_pure_true
+    {bases : ReedSolomonBases F} {L : Submodule (ZMod 2) F}
+    (tree : AdditiveReedSolomonProofTree bases L) {word : L → F}
+    (h : evalWith (sumHandler ProbComp.unifOracle (fun q => PMF.pure (Sum.elim word tree.read q)))
+      (reedSolomonRandomOracleCheck bases L) = PMF.pure true) :
+    word ∈ reedSolomon Subtype.val (Nat.card L / 8) := by
+  rw [evalWith_reedSolomonRandomOracleCheck, tree.randomCheck_eq_pure_true_iff] at h
+  exact tree.mem_reedSolomon_of_allLeavesAccept h
+
 /-- Every codeword has an honest proof for which the randomized oracle verifier accepts
 with probability one. -/
 theorem exists_evalWith_reedSolomonRandomOracleCheck_eq_pure_true
