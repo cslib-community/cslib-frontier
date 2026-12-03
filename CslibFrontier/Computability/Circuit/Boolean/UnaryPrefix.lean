@@ -10,6 +10,7 @@ module
 public import Cslib.Computability.Circuit.Basic
 public import Cslib.Foundations.Data.BitString
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Data.BitString.Block
 public import CslibFrontier.Foundations.Data.List.UnaryCode
 public import Mathlib.Logic.Equiv.Fin.Basic
 import Cslib.Computability.Circuit.Full
@@ -26,8 +27,8 @@ This is the unary prefix step of the signed program verifier in [OpenAI2026Hamil
 The source is the November 24, 2026 release of `openai/math` at
 `3344da59991ed94f9ba711217b29c1d760badfa6`, under
 `OAI/LinearAlgebra/SpectralBooks/SignedProgram`. The local cursor check follows
-`SignedProgramUnary.existsUnique_marks_iff`. The circuit uses the same legal transitions as
-`SignedProgramUnaryCircuit.check_correct` and derives its own gate bound for input wire selectors
+`SignedProgram.Unary.existsUnique_marks_iff`. The circuit uses the same legal transitions as
+`SignedProgram.Unary.check_correct` and derives its own gate bound for input wire selectors
 using the native circuit synthesis API.
 
 ## Main results
@@ -301,9 +302,8 @@ values from zero upwards. Each cursor row includes positions zero through the in
     (mark : Fin (s + 1) → Fin (n + 1) → Bool) :
     BitString (n + (s * (n + 2) + (s + 1) * (n + 1))) :=
   Fin.append x (Fin.append
-    (fun j => decide (finSuccEquiv (n + 1) (finProdFinEquiv.symm j).2 =
-      f (finProdFinEquiv.symm j).1))
-    (fun j => mark (finProdFinEquiv.symm j).1 (finProdFinEquiv.symm j).2))
+    (BitString.blocksEquiv.symm fun i j => decide (finSuccEquiv (n + 1) j = f i))
+    (BitString.blocksEquiv.symm mark))
 
 /-- The packed-input verifier accepts a unique cursor witness exactly when the concatenated
 unary fields are a prefix of the input. The bound counts all gates, including constants. -/
@@ -326,11 +326,13 @@ theorem exists_packed_verifier (n s : ℕ) :
     hc (pack x f mark) f (by
       intro i z
       simp only [pack, packedWires, Fin.append_right, Fin.append_left,
-        Equiv.symm_apply_apply, Equiv.apply_symm_apply, decide_eq_true_eq])
+        BitString.blocksEquiv_symm_apply, Equiv.symm_apply_apply, Equiv.apply_symm_apply,
+        decide_eq_true_eq])
   have hspec (mark : Fin (s + 1) → Fin (n + 1) → Bool) :
       c.eval fullInterpretation (pack x f mark) 0 = true ↔ Marked (List.ofFn x) f mark := by
     rw [hcheck, hread, marked_iff]
-    simp only [pack, packedWires, Fin.append_right, Equiv.symm_apply_apply]
+    simp only [pack, packedWires, Fin.append_right, BitString.blocksEquiv_symm_apply,
+      Equiv.symm_apply_apply]
     rfl
   have htrace := trace_exists (List.ofFn x) List.length_ofFn f 0
   simp only [Fin.val_zero, List.drop_zero] at htrace
