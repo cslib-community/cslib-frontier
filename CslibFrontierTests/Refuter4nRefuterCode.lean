@@ -13,6 +13,8 @@ import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
+public import CslibFrontierTests.Refuter4nCircuits
+public meta import CslibFrontierTests.Refuter4nCircuits
 
 /-!
 # Tests for the packed `4n - 9d` refuter as one Word-RAM program
@@ -21,17 +23,18 @@ import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 circuits, with concrete evaluators, and the result register is compared with the result word of
 the search `refuteSearch` of the refuter.
 
-* `refCheck` runs the program at an admitted width (`fitsB` is `RefuterFits` as a boolean) and
+* `refCheck` runs the program at an admitted width (`RefuterFits`, decided) and
   checks the result word against `resultWord (refuteSearch C f d)`, the instruction count against
   `refuterTime d ev C`, and that the input cells are intact.
 * The evaluators: `constEvaluator n b` for the constant function `b` (one instruction, no
   workspace) and `bitEvaluator n` for `x ↦ x 0` on `n + 1` bits (a one-cell window that it
   overwrites with the point, so the window is dirty from the second call on).
-* The circuits cover four of the five cases of the family of the terminal state (`caseOf`): a
-  constant output, a parameter output with a pivot, an auxiliary output over no gates and the
-  minimal gate, with `d` from `0` to `3`, and both values of the success flag. No run on these
-  circuits ends in the Case 5a gate; that branch of the family code is executed on a hand-written
-  image in `CslibFrontierTests.Refuter4nFamilyCode`.
+* The circuits (the shared fixtures of `CslibFrontierTests.Refuter4nCircuits`, and `and1Circuit`
+  and `auxCircuit` here) cover four of the five cases of the family of the terminal state
+  (`caseOf`): a constant output, a parameter output with a pivot, an auxiliary output over no
+  gates and the minimal gate, with `d` from `0` to `3`, and both values of the success flag. No
+  run on these circuits ends in the Case 5a gate; that branch of the family code is executed on a
+  hand-written image in `CslibFrontierTests.Refuter4nFamilyCode`.
 -/
 
 set_option linter.privateModule false
@@ -43,6 +46,8 @@ open Cslib Cslib.Circuits Cslib.Circuits.Boolean Cslib.WordRAM Cslib.BitString
 open Cslib.Circuits.Boolean.AffineDisperser4n Cslib.Circuits.Boolean.SemiCircuit
 open Cslib.Circuits.Boolean.AffineDisperserCore
 open Cslib.Algorithms.WordRAM.Refuter4n
+open CslibFrontierTests.Refuter4nCircuits (projCircuit constCircuit xor3Circuit and3Circuit
+  degCircuit swapCircuit pairAndCircuit)
 
 /-! ### Evaluators -/
 
@@ -103,28 +108,6 @@ def bitEvaluator (n : ℕ) : FramedEvaluator (n + 1) (fun x => x 0) 4 where
 
 /-! ### Circuits -/
 
-/-- No line on `2` bits: the output is `x₀`. -/
-def projCircuit : Circuit (fullSignature 2 Bool) 2 1 :=
-  ⟨Program.empty, fun _ => Wire.input ⟨0, by decide⟩⟩
-
-/-- No inputs and one constant line `g₀ = true`. -/
-def constCircuit : Circuit (fullSignature 2 Bool) 0 1 :=
-  ⟨(Program.empty : Program (fullSignature 2 Bool) 0 0).gate ⟨FullOp.con true, fun i => i.elim0⟩,
-    fun _ => Wire.gate ⟨0, by decide⟩⟩
-
-/-- One XOR line on `3` bits. -/
-def xor3Circuit : Circuit (fullSignature 2 Bool) 3 1 :=
-  ⟨Program.gate Program.empty
-    ⟨FullOp.fn fun xs => xs 0 ^^ xs 1,
-      fun i => if _ : i.val = 0 then Wire.input ⟨0, by decide⟩ else Wire.input ⟨1, by decide⟩⟩,
-    fun _ => Wire.gate ⟨0, by decide⟩⟩
-
-/-- One degenerate line on `2` bits: `g₀ = x₀ ∧ x₀`. -/
-def degCircuit : Circuit (fullSignature 2 Bool) 2 1 :=
-  ⟨Program.gate Program.empty
-    ⟨FullOp.fn fun xs => xs 0 && xs 1, fun _ => Wire.input ⟨0, by decide⟩⟩,
-    fun _ => Wire.gate ⟨0, by decide⟩⟩
-
 /-- One AND line on `3` bits: `g₀ = x₀ ∧ x₁`. -/
 def and1Circuit : Circuit (fullSignature 2 Bool) 3 1 :=
   ⟨Program.gate Program.empty
@@ -132,50 +115,14 @@ def and1Circuit : Circuit (fullSignature 2 Bool) 3 1 :=
       fun i => if _ : i.val = 0 then Wire.input ⟨0, by decide⟩ else Wire.input ⟨1, by decide⟩⟩,
     fun _ => Wire.gate ⟨0, by decide⟩⟩
 
-/-- Three AND lines on `4` bits: `g₀ = x₀ ∧ x₂`, `g₁ = x₁ ∧ x₃`, `g₂ = g₀ ∧ g₁`. -/
-def and3Circuit : Circuit (fullSignature 2 Bool) 4 1 :=
-  let p0 : Program (fullSignature 2 Bool) 4 0 := Program.empty
-  let p1 := p0.gate ⟨FullOp.fn fun xs => xs 0 && xs 1,
-    fun i => if _ : i.val = 0 then Wire.input ⟨0, by decide⟩ else Wire.input ⟨2, by decide⟩⟩
-  let p2 := p1.gate ⟨FullOp.fn fun xs => xs 0 && xs 1,
-    fun i => if _ : i.val = 0 then Wire.input ⟨1, by decide⟩ else Wire.input ⟨3, by decide⟩⟩
-  let p3 := p2.gate ⟨FullOp.fn fun xs => xs 0 && xs 1,
-    fun i => if _ : i.val = 0 then Wire.gate ⟨0, by decide⟩ else Wire.gate ⟨1, by decide⟩⟩
-  ⟨p3, fun _ => Wire.gate ⟨2, by decide⟩⟩
-
-/-- Four lines on `4` bits: `g₀ = x₀ ∨ x₂`, `g₁ = x₁ ∧ x₀`, `g₂ = g₁ ⊕ x₂`, `g₃ = g₀ ∧ g₂`. -/
-def pairAndCircuit : Circuit (fullSignature 2 Bool) 4 1 :=
-  let p0 : Program (fullSignature 2 Bool) 4 0 := Program.empty
-  let p1 := p0.gate ⟨FullOp.fn fun xs => xs 0 || xs 1,
-    fun i => if _ : i.val = 0 then Wire.input ⟨0, by decide⟩ else Wire.input ⟨2, by decide⟩⟩
-  let p2 := p1.gate ⟨FullOp.fn fun xs => xs 0 && xs 1,
-    fun i => if _ : i.val = 0 then Wire.input ⟨1, by decide⟩ else Wire.input ⟨0, by decide⟩⟩
-  let p3 := p2.gate ⟨FullOp.fn fun xs => xs 0 ^^ xs 1,
-    fun i => if _ : i.val = 0 then Wire.gate ⟨1, by decide⟩ else Wire.input ⟨2, by decide⟩⟩
-  let p4 := p3.gate ⟨FullOp.fn fun xs => xs 0 && xs 1,
-    fun i => if _ : i.val = 0 then Wire.gate ⟨0, by decide⟩ else Wire.gate ⟨2, by decide⟩⟩
-  ⟨p4, fun _ => Wire.gate ⟨3, by decide⟩⟩
-
-/-- Four lines on `3` bits: `g₀ = x₂ ⊕ x₀`, `g₁ = x₂ ∧ g₀`, `g₂ = x₀ ∨ x₂`, `g₃ = g₂ ∨ g₁`. -/
-def swapCircuit : Circuit (fullSignature 2 Bool) 3 1 :=
-  let p0 : Program (fullSignature 2 Bool) 3 0 := Program.empty
-  let p1 := p0.gate ⟨FullOp.fn fun xs => xs 0 ^^ xs 1,
-    fun i => if _ : i.val = 0 then Wire.input ⟨2, by decide⟩ else Wire.input ⟨0, by decide⟩⟩
-  let p2 := p1.gate ⟨FullOp.fn fun xs => xs 0 && xs 1,
-    fun i => if _ : i.val = 0 then Wire.input ⟨2, by decide⟩ else Wire.gate ⟨0, by decide⟩⟩
-  let p3 := p2.gate ⟨FullOp.fn fun xs => xs 0 || xs 1,
-    fun i => if _ : i.val = 0 then Wire.input ⟨0, by decide⟩ else Wire.input ⟨2, by decide⟩⟩
-  let p4 := p3.gate ⟨FullOp.fn fun xs => xs 0 || xs 1,
-    fun i => if _ : i.val = 0 then Wire.gate ⟨2, by decide⟩ else Wire.gate ⟨1, by decide⟩⟩
-  ⟨p4, fun _ => Wire.gate ⟨3, by decide⟩⟩
-
 /-! ### The checks -/
 
-/-- `RefuterFits d ev C w` as a boolean. -/
-def fitsB {n r : ℕ} {f : BooleanFunction n} (d : ℕ) (ev : FramedEvaluator n f r)
-    (C : Circuit (fullSignature 2 Bool) n 1) (w : ℕ) : Bool :=
-  decide (nameBound C + 2 ≤ w) && decide (7 ≤ w) && decide (d < w) &&
-    decide (runEnd C + ev.space < 2 ^ w)
+/-- `RefuterFits` is decided from its own definition (and that of `FitsWidth`), so the checks run
+at exactly the widths the theorems admit. -/
+instance {n r : ℕ} {f : BooleanFunction n} (d : ℕ) (ev : FramedEvaluator n f r)
+    (C : Circuit (fullSignature 2 Bool) n 1) (w : ℕ) : Decidable (RefuterFits d ev C w) := by
+  unfold RefuterFits FitsWidth
+  infer_instance
 
 /-- The terminal state of the run of the refuter on `C`. -/
 def terminal {n : ℕ} (C : Circuit (fullSignature 2 Bool) n 1) :
@@ -198,7 +145,7 @@ the input cells are intact. -/
 def refCheck {n r : ℕ} {f : BooleanFunction n} (d : ℕ) (ev : FramedEvaluator n f r)
     (C : Circuit (fullSignature 2 Bool) n 1) (w fuel : ℕ) : Bool :=
   let x₀ : Data (48 + r) := .init (encode C)
-  fitsB d ev C w &&
+  decide (RefuterFits d ev C w) &&
   match (refuterCode d ev).eval w fuel x₀ with
   | some (y, t) => y.regs (searchBank r SReg.result) == resultWord (refuteSearch C f d) &&
       decide (t ≤ refuterTime d ev C) &&
