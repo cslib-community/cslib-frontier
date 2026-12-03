@@ -64,21 +64,28 @@ private theorem slotStoreInv_of_gm_eq {N : ℕ} {gm₁ gm₂ : ℕ → ℕ} (h :
     (hs : SlotStoreInv N gm₂) :
     SlotStoreInv N gm₁ := h ▸ hs
 
-private theorem compOpFrame_writeCompQuot {metaBase itemBase U V w N m_cap d q : ℕ}
-    (hw : 0 < w) (hd : d < m_cap) (s : Memory.State) :
-    CompOpFrame metaBase itemBase U V w N m_cap s
-      ((Memory.spec 0).clientState s
-        (writeCompQuotGenProg (((mkCompParams U V w N, itemBase), d), q))) := by
-  rw [clientState_writeCompQuotGenProg]
-  exact ⟨rfl, fun a _ hi => writeCompQuot_outside hw hd s.mem hi⟩
+/-- Write `(q_val, v_val)` to dense compacted item slot `dst` at `itemBase`. -/
+private def writeCompItemGenProg : ((CompParams × ℕ) × ℕ) × (ℕ × ℕ) → Memory.Prog Unit
+  | (((cp, itemBase), dst), (q_val, v_val)) => do
+    writeCompQuotGenProg (((cp, itemBase), dst), q_val)
+    writeCompValGenProg (((cp, itemBase), dst), v_val)
 
-private theorem compOpFrame_writeCompVal {metaBase itemBase U V w N m_cap d v : ℕ}
+private theorem clientState_writeCompItemGenProg (itemBase U V w N d q v : ℕ) (s : Memory.State) :
+    (Memory.spec 0).clientState s
+        (writeCompItemGenProg (((mkCompParams U V w N, itemBase), d), (q, v))) =
+      { s with
+        mem := writeCompVal itemBase U V w N (writeCompQuot itemBase U V w N s.mem d q) d v } := by
+  rw [writeCompItemGenProg, StateTransitionSpec.clientState_bind, clientState_writeCompValGenProg,
+    clientState_writeCompQuotGenProg]
+
+private theorem compOpFrame_writeCompItem {metaBase itemBase U V w N m_cap d q v : ℕ}
     (hw : 0 < w) (hd : d < m_cap) (s : Memory.State) :
     CompOpFrame metaBase itemBase U V w N m_cap s
       ((Memory.spec 0).clientState s
-        (writeCompValGenProg (((mkCompParams U V w N, itemBase), d), v))) := by
-  rw [clientState_writeCompValGenProg]
-  exact ⟨rfl, fun a _ hi => writeCompVal_outside hw hd s.mem hi⟩
+        (writeCompItemGenProg (((mkCompParams U V w N, itemBase), d), (q, v)))) := by
+  rw [clientState_writeCompItemGenProg]
+  exact ⟨rfl, fun a _ hi =>
+    (writeCompVal_outside hw hd _ hi).trans (writeCompQuot_outside hw hd s.mem hi)⟩
 
 private theorem compOpFrame_copyCompItem {metaBase itemBase U V w N m_cap src dst : ℕ}
     (hw : 0 < w) (hsrc : src < m_cap) (hdst : dst < m_cap) (s : Memory.State) :
@@ -98,9 +105,51 @@ private theorem compOpFrame_tailWindow {metaBase itemBase U V w N m_cap : ℕ} {
   have h1 : offCompGM U w N ≤ offTailToDense U w N := Nat.le_add_right _ _
   exact ⟨hfr, fun a hm _ => hout a (by omega)⟩
 
-private theorem copyCompItem_meta_frame {metaBase itemBase U V w N m_cap src dst : ℕ}
+private theorem writeCompItem_meta_frame {metaBase itemBase U V w N d q v : ℕ}
+    (hw : 0 < w) (hitem : metaBase + offCompItems U w N ≤ itemBase)
+    (mem : ℕ → ℕ) :
+    let mem' := writeCompVal itemBase U V w N (writeCompQuot itemBase U V w N mem d q) d v
+    compLmAt metaBase U w N mem' = compLmAt metaBase U w N mem ∧
+    compGmAt metaBase U w N mem' = compGmAt metaBase U w N mem ∧
+    compTDAt metaBase U w N mem' = compTDAt metaBase U w N mem ∧
+    compDTAt metaBase U w N mem' = compDTAt metaBase U w N mem := by
+  obtain ⟨hlq, hgq, htq, hdq⟩ := writeCompQuot_meta_frame (U := U) (V := V) (N := N) (q := q)
+    hw hitem (Nat.lt_succ_self d) mem
+  obtain ⟨hlv, hgv, htv, hdv⟩ := writeCompVal_meta_frame (U := U) (V := V) (N := N) (v := v)
+    hw hitem (Nat.lt_succ_self d) (writeCompQuot itemBase U V w N mem d q)
+  exact ⟨hlv.trans hlq, hgv.trans hgq, htv.trans htq, hdv.trans hdq⟩
+
+private theorem writeCompItemGenProg_effect {metaBase itemBase U V w N m_items d q v : ℕ}
+    (hw : 0 < w) (hitem : metaBase + offCompItems U w N ≤ itemBase) (hd : d < m_items)
+    (hq : q < 2 ^ quotientBits U N) (hv : v < 2 ^ valBits V) (s : Memory.State) :
+    let s' := (Memory.spec 0).clientState s
+      (writeCompItemGenProg (((mkCompParams U V w N, itemBase), d), (q, v)))
+    compLmAt metaBase U w N s'.mem = compLmAt metaBase U w N s.mem ∧
+    compGmAt metaBase U w N s'.mem = compGmAt metaBase U w N s.mem ∧
+    compTDAt metaBase U w N s'.mem = compTDAt metaBase U w N s.mem ∧
+    compDTAt metaBase U w N s'.mem = compDTAt metaBase U w N s.mem ∧
+    compQuotAt itemBase U V w N m_items s'.mem =
+      Function.update (compQuotAt itemBase U V w N m_items s.mem) d q ∧
+    compValAt itemBase U V w N m_items s'.mem =
+      Function.update (compValAt itemBase U V w N m_items s.mem) d v := by
+  dsimp only
+  rw [clientState_writeCompItemGenProg]
+  obtain ⟨hl, hg, ht, hdt⟩ := writeCompItem_meta_frame (U := U) (V := V) (N := N)
+    (d := d) (q := q) (v := v) hw hitem s.mem
+  refine ⟨hl, hg, ht, hdt, ?_, ?_⟩
+  · funext i
+    rw [compQuotAt_writeCompVal hw]
+    rcases eq_or_ne i d with rfl | h
+    · rw [compQuotAt_writeCompQuot_self s.mem hd hq, Function.update_self]
+    · rw [compQuotAt_writeCompQuot_of_ne hw s.mem h, Function.update_of_ne h]
+  · funext i
+    rcases eq_or_ne i d with rfl | h
+    · rw [compValAt_writeCompVal_self _ hd hv, Function.update_self]
+    · rw [compValAt_writeCompVal_of_ne hw _ h, compValAt_writeCompQuot hw, Function.update_of_ne h]
+
+private theorem copyCompItem_meta_frame {metaBase itemBase U V w N : ℕ}
     (hw : 0 < w) (h_order : metaBase + offCompItems U w N ≤ itemBase)
-    (hsrc : src < m_cap) (hdst : dst < m_cap) (s : Memory.State) :
+    (src dst : ℕ) (s : Memory.State) :
     let s' := (Memory.spec 0).clientState s
       (copyCompItemGenProg ((mkCompParams U V w N, itemBase), (src, dst)))
     s'.frontier = s.frontier ∧
@@ -109,18 +158,9 @@ private theorem copyCompItem_meta_frame {metaBase itemBase U V w N m_cap src dst
     compTDAt metaBase U w N s'.mem = compTDAt metaBase U w N s.mem ∧
     compDTAt metaBase U w N s'.mem = compDTAt metaBase U w N s.mem := by
   intro s'
-  have hs' := clientState_copyCompItemGenProg (U := U) (V := V) (w := w) (N := N)
-    (m_items := m_cap) (itemBase := itemBase) (dst := dst) hsrc s
-  obtain ⟨hlm1, hgm1, htd1, hdt1⟩ := writeCompQuot_meta_frame (metaBase := metaBase)
-    (U := U) (V := V) (N := N) (q := compQuotAt itemBase U V w N m_cap s.mem src)
-    hw h_order hdst s.mem
-  obtain ⟨hlm2, hgm2, htd2, hdt2⟩ := writeCompVal_meta_frame (metaBase := metaBase)
-    (U := U) (V := V) (N := N) (v := compValAt itemBase U V w N m_cap s.mem src)
-    hw h_order hdst
-    (writeCompQuot itemBase U V w N s.mem dst (compQuotAt itemBase U V w N m_cap s.mem src))
   dsimp only [s']
-  rw [hs']
-  exact ⟨rfl, hlm2.trans hlm1, hgm2.trans hgm1, htd2.trans htd1, hdt2.trans hdt1⟩
+  rw [clientState_copyCompItemGenProg (Nat.lt_succ_self src)]
+  exact ⟨rfl, writeCompItem_meta_frame hw h_order s.mem⟩
 
 private theorem writeQuotValProg_effect {U V w N g q v : ℕ}
     (hw : 0 < ghostW w) (hg : g < N)
@@ -146,6 +186,16 @@ private theorem writeQuotValProg_effect {U V w N g q v : ℕ}
       (h_space := epochHashSpace U (ghostW w) N) hw hg hv _
   exact ⟨hg_b.trans hg_a, hl_b.trans hl_a, hq_b.trans hq_a,
     hv_b.trans (congrArg (fun f => Function.update f _ _) hv_a)⟩
+
+/-- Appending a field to a compact array preserves agreement through the address map when
+the new slot maps to a fresh physical address. -/
+private theorem update_at_end_coupled {compact fixed physical : ℕ → ℕ} {n dst : ℕ}
+    (hlast : physical n = dst) (hfresh : ∀ i < n, physical i ≠ dst)
+    (value : ℕ) (hfield : ∀ i < n, compact i = fixed (physical i)) {i : ℕ} (hi : i < n + 1) :
+    Function.update compact n value i = Function.update fixed dst value (physical i) := by
+  rcases lt_or_eq_of_le (Nat.le_of_lt_succ hi) with h | rfl
+  · rw [Function.update_of_ne h.ne, Function.update_of_ne (hfresh i h), hfield i h]
+  · rw [hlast, Function.update_self, Function.update_self]
 
 private theorem maxTailItems_pos_of_bucketBits_pos {N : ℕ} (hb_pos : 0 < bucketBits N) :
     0 < maxTailItems N := by
@@ -225,17 +275,11 @@ private theorem windowCoupled_write_at {metaBase itemBase U V w N b_win n_win d 
         frontier := s.frontier }
     WindowCoupled metaBase itemBase U V w N b_win n_win (b_win + n_win) s_fix' s' := by
   intro s'
-  obtain ⟨hlm1, hgm1, htd1, hdt1⟩ :=
-    writeCompQuot_meta_frame (metaBase := metaBase) (U := U) (V := V) (N := N) (q := q)
-      hw hitem hd s.mem
-  obtain ⟨hlm2, hgm2, htd2, hdt2⟩ :=
-    writeCompVal_meta_frame (metaBase := metaBase) (U := U) (V := V) (N := N) (v := v)
-      hw hitem hd (writeCompQuot itemBase U V w N s.mem d q)
-  have htd_s : compTDAt metaBase U w N s'.mem = compTDAt metaBase U w N s.mem := htd2.trans htd1
-  have hdt_s : compDTAt metaBase U w N s'.mem = compDTAt metaBase U w N s.mem := hdt2.trans hdt1
+  obtain ⟨hlm, hgm, htd_s, hdt_s⟩ := writeCompItem_meta_frame (V := V) (q := q) (v := v)
+    hw hitem (d := d) s.mem
   have hinj := (physByBase_range_and_inj hb_pos hbn hM hcpl.win_inv).2
-  refine ⟨hgm2.trans (hgm1.trans (hcpl.gm_eq.trans hgm_fix.symm)),
-    hlm2.trans (hlm1.trans (hcpl.lm_eq.trans hlm_fix.symm)),
+  refine ⟨hgm.trans (hcpl.gm_eq.trans hgm_fix.symm),
+    hlm.trans (hcpl.lm_eq.trans hlm_fix.symm),
     htd_s.symm ▸ hdt_s.symm ▸ hcpl.win_inv,
     fun i => htd_s.symm ▸ hcpl.td_lt i,
     fun i => hdt_s.symm ▸ hcpl.dt_lt i,
@@ -310,19 +354,9 @@ private theorem windowCoupled_shrinkRight {metaBase itemBase U V w N b_win n' : 
   have hd_last_lt : d_last < b_win + (n' + 1) := hcpl.win_inv.dense_lt n' (Nat.lt_succ_self n')
   have hs1_eq := clientState_copyCompItemGenProg (U := U) (V := V) (w := w) (N := N)
     (m_items := b_win + (n' + 1)) (itemBase := itemBase) (dst := d_last) hbn_lt s
-  obtain ⟨hlm_c1, hgm_c1, htd_c1, hdt_c1⟩ := writeCompQuot_meta_frame (metaBase := metaBase)
-    (U := U) (V := V) (N := N)
-    (q := compQuotAt itemBase U V w N (b_win + (n' + 1)) s.mem (b_win + n'))
-    hw hitem hd_last_lt s.mem
-  obtain ⟨hlm_c2, hgm_c2, htd_c2, hdt_c2⟩ := writeCompVal_meta_frame (metaBase := metaBase)
-    (U := U) (V := V) (N := N)
-    (v := compValAt itemBase U V w N (b_win + (n' + 1)) s.mem (b_win + n'))
-    hw hitem hd_last_lt _
   have hs1_mem : s₁.mem = _ := congrArg Memory.State.mem hs1_eq
-  have hgm1 := (congrArg (compGmAt metaBase U w N) hs1_mem).trans (hgm_c2.trans hgm_c1)
-  have hlm1 := (congrArg (compLmAt metaBase U w N) hs1_mem).trans (hlm_c2.trans hlm_c1)
-  have htd1 := (congrArg (compTDAt metaBase U w N) hs1_mem).trans (htd_c2.trans htd_c1)
-  have hdt1 := (congrArg (compDTAt metaBase U w N) hs1_mem).trans (hdt_c2.trans hdt_c1)
+  obtain ⟨_, hlm1, hgm1, htd1, hdt1⟩ := copyCompItem_meta_frame (U := U) (V := V) (N := N)
+    hw hitem (b_win + n') d_last s
   have htd_b : ∀ i, compTDAt metaBase U w N s.mem i < M := fun i => hmax_eq ▸ hcpl.td_lt i
   have hdt_b : ∀ i, compDTAt metaBase U w N s.mem i < M := fun i => hmax_eq ▸ hcpl.dt_lt i
   obtain ⟨_, htd2, hdt2, hlm2, hgm2, hq2, hv2, _⟩ :=
@@ -398,17 +432,9 @@ private theorem windowCoupled_shrinkLeft_write {metaBase itemBase U V w N b_win 
   have hd_last_lt : d_last < b_win + (n' + 1) := hcpl.win_inv.dense_lt n' (Nat.lt_succ_self n')
   have hs1_eq := clientState_copyCompItemGenProg (U := U) (V := V) (w := w) (N := N)
     (m_items := b_win + (n' + 1)) (itemBase := itemBase) (dst := d_last) hb_lt s
-  obtain ⟨hlm_c1, hgm_c1, htd_c1, hdt_c1⟩ := writeCompQuot_meta_frame (metaBase := metaBase)
-    (U := U) (V := V) (N := N) (q := compQuotAt itemBase U V w N (b_win + (n' + 1)) s.mem b_win)
-    hw hitem hd_last_lt s.mem
-  obtain ⟨hlm_c2, hgm_c2, htd_c2, hdt_c2⟩ := writeCompVal_meta_frame (metaBase := metaBase)
-    (U := U) (V := V) (N := N) (v := compValAt itemBase U V w N (b_win + (n' + 1)) s.mem b_win)
-    hw hitem hd_last_lt _
   have hs1_mem : s₁.mem = _ := congrArg Memory.State.mem hs1_eq
-  have hgm1 := (congrArg (compGmAt metaBase U w N) hs1_mem).trans (hgm_c2.trans hgm_c1)
-  have hlm1 := (congrArg (compLmAt metaBase U w N) hs1_mem).trans (hlm_c2.trans hlm_c1)
-  have htd1 := (congrArg (compTDAt metaBase U w N) hs1_mem).trans (htd_c2.trans htd_c1)
-  have hdt1 := (congrArg (compDTAt metaBase U w N) hs1_mem).trans (hdt_c2.trans hdt_c1)
+  obtain ⟨_, hlm1, hgm1, htd1, hdt1⟩ := copyCompItem_meta_frame (U := U) (V := V) (N := N)
+    hw hitem b_win d_last s
   have htd_b (i) : compTDAt metaBase U w N s.mem i < maxTailItems N := hmax_eq ▸ hcpl.td_lt i
   have hdt_b (i) : compDTAt metaBase U w N s.mem i < maxTailItems N := hmax_eq ▸ hcpl.dt_lt i
   obtain ⟨_, htd2, hdt2, hlm2, hgm2, hq2, hv2, _⟩ :=
@@ -416,16 +442,13 @@ private theorem windowCoupled_shrinkLeft_write {metaBase itemBase U V w N b_win 
       (w := w) (N := N) (m_items := b_win + (n' + 1)) (b_win := b_win) (n_win := n')
       hw hitem (by omega) s₁ (by rw [hdt1]; exact hdt_b _) (by rw [htd1]; exact htd_b _)
   rw [htd1, hdt1] at htd2 hdt2
-  obtain ⟨hlm3, hgm3, htd3, hdt3⟩ := writeCompQuot_meta_frame (metaBase := metaBase)
-    (U := U) (V := V) (N := N) (q := q) hw hitem hb_lt s₂.mem
-  obtain ⟨hlm4, hgm4, htd4, hdt4⟩ := writeCompVal_meta_frame (metaBase := metaBase)
-    (U := U) (V := V) (N := N) (v := v) hw hitem hb_lt
-    (writeCompQuot itemBase U V w N s₂.mem b_win q)
+  obtain ⟨hlm3, hgm3, htd3, hdt3⟩ := writeCompItem_meta_frame (V := V) (q := q) (v := v)
+    hw hitem (d := b_win) s₂.mem
   have hspec := winShrinkLeft_spec hcpl.win_inv hM htd_b hdt_b
   have hp := physByBase_winShrinkLeft hb_pos hcpl.win_inv hM
   dsimp only [winShrinkLeft] at htd2 hdt2 hspec hp
-  have htd_s3 := htd4.trans (htd3.trans htd2)
-  have hdt_s3 := hdt4.trans (hdt3.trans hdt2)
+  have htd_s3 := htd3.trans htd2
+  have hdt_s3 := hdt3.trans hdt2
   have hq_b_lt : compQuotAt itemBase U V w N (b_win + (n' + 1)) s.mem b_win <
       2 ^ quotientBits U N :=
     (hcpl.quot_eq _ hb_lt).trans_lt (quotAt_lt _ _ _ _ _ _ _)
@@ -440,8 +463,8 @@ private theorem windowCoupled_shrinkLeft_write {metaBase itemBase U V w N b_win 
       N - 1 - compDTAt metaBase U w N s.mem (b_win % maxTailItems N) := by
     unfold physByBase
     rw [ite_eq_right hb_pos.ne', ite_eq_right (Nat.lt_irrefl b_win)]
-  refine ⟨hgm4.trans (hgm3.trans (hgm2.trans (hgm1.trans (hcpl.gm_eq.trans hgm_fix.symm)))),
-    hlm4.trans (hlm3.trans (hlm2.trans (hlm1.trans (hcpl.lm_eq.trans hlm_fix.symm)))),
+  refine ⟨hgm3.trans (hgm2.trans (hgm1.trans (hcpl.gm_eq.trans hgm_fix.symm))),
+    hlm3.trans (hlm2.trans (hlm1.trans (hcpl.lm_eq.trans hlm_fix.symm))),
     by rw [htd_s3, hdt_s3]; exact hspec.1,
     fun i => by rw [htd_s3, hmax_eq]; exact hspec.2.1 i,
     fun i => by rw [hdt_s3, hmax_eq]; exact hspec.2.2 i,
@@ -478,12 +501,6 @@ private theorem windowCoupled_shrinkLeft_write {metaBase itemBase U V w N b_win 
           hp.2.2.2 d (by omega) hdeb hdel]
         exact hcpl.val_eq d hd
 
-
-/-- Write `(q_val, v_val)` to dense compacted item slot `dst` at `itemBase`. -/
-private def writeCompItemGenProg : ((CompParams × ℕ) × ℕ) × (ℕ × ℕ) → Memory.Prog Unit
-  | (((cp, itemBase), dst), (q_val, v_val)) => do
-    writeCompQuotGenProg (((cp, itemBase), dst), q_val)
-    writeCompValGenProg (((cp, itemBase), dst), v_val)
 
 /-- Precondition for `writeCompItemGenProg`. -/
 private def WriteCompItemPre (w : ℕ) : ((CompParams × ℕ) × ℕ) × (ℕ × ℕ) → Memory.State → Prop
