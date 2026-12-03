@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel.PPT
 
 /-!
 # Ideal key registration (`freg`)
@@ -49,15 +47,16 @@ follow-up PRs of this series; `#8377`, `#5293`).
 
 ## Relation to `fauth` and deviations from [Canetti2004]
 
-`freg pkDom` has the exact shape of the single-message authenticated channel `fauth pkDom` of
-`CslibFrontier/Crypto/Protocols/UC/Functionality/Channel.lean` under a renaming of constructors
-(`register`, `retrieve`, and `poll` for `send`, `recv`, and `leak`), reusing `AuthSlot`, and its
-word ports `regIOPort` and `regBackPort` encode identically to `authIn` and `authBack` in
-`CslibFrontier/Crypto/Protocols/UC/Constructions/OTPSecureChannel/Ports.lean`. Separate
-key-registration types are kept here so the registration vocabulary stays distinct from message
-transmission when `freg` (setup) and `fauth` (target) appear together in the planned hybrid
-authenticated-channel construction, and `freg_isPPT` supplies a uniform strict-PPT certificate for
-this `AuthSlot`-based functionality shape.
+`freg pkDom` adapts the single-message authenticated channel `fauth pkDom` of
+`CslibFrontier/Crypto/Protocols/UC/Functionality/Channel.lean` under `RegInput.equivAuth` and
+`RegBackQ.equivAuth`, aliasing `RegState` to `AuthState` and delegating `fregOnInput` and
+`fregOnBackdoor` directly to `AuthState.input` and `AuthState.backdoor`. Its word ports `regIOPort`
+and `regBackPort` encode identically to `authIn` and `authBack` in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/OTPSecureChannel/Ports.lean`, keeping the
+registration vocabulary syntactically distinct from message transmission when `freg` (setup) and
+`fauth` (target) appear together in the planned hybrid authenticated-channel construction, while
+`freg_isPPT` delegates to the shared strict-PPT adapter `IdealFunctionality.isPPT_of_authAdapter` in
+`CslibFrontier/Crypto/Protocols/UC/Functionality/Channel/PPT.lean`.
 
 `freg` is a library construction in this repository's UC execution model rather than a literal
 transcription of [Canetti2004]:
@@ -81,9 +80,13 @@ transcription of [Canetti2004]:
 
 * `Cslib.Crypto.Protocols.UC.RegInput`, `Cslib.Crypto.Protocols.UC.RegOutput`,
   `Cslib.Crypto.Protocols.UC.RegBackQ`, `Cslib.Crypto.Protocols.UC.RegBackR`,
-  `Cslib.Crypto.Protocols.UC.RegState`: party inputs/outputs, backdoor queries/replies, and state.
+  `Cslib.Crypto.Protocols.UC.RegState`: party inputs/outputs, backdoor queries/replies, and state
+  alias (`AuthState`).
+* `Cslib.Crypto.Protocols.UC.RegInput.equivAuth`, `Cslib.Crypto.Protocols.UC.RegBackQ.equivAuth`:
+  equivalences adapting key-registration vocabulary to `AuthInput` and `AuthBackdoor`.
 * `Cslib.Crypto.Protocols.UC.fregOnInput`, `Cslib.Crypto.Protocols.UC.fregOnBackdoor`,
-  `Cslib.Crypto.Protocols.UC.freg`: deterministic step functions and ideal functionality.
+  `Cslib.Crypto.Protocols.UC.freg`: step wrappers delegating to `AuthState.input` /
+  `AuthState.backdoor` and the ideal functionality.
 * `Cslib.Crypto.Protocols.UC.RegInput.equivOption`, `Cslib.Crypto.Protocols.UC.RegBackQ.equivBool`,
   `Cslib.Crypto.Protocols.UC.regIOPort`, `Cslib.Crypto.Protocols.UC.regPartyPort`,
   `Cslib.Crypto.Protocols.UC.regBackPort`: total word ports for `freg`.
@@ -131,35 +134,38 @@ inductive RegBackQ : Type
 /-- Backdoor replies of `freg`: the registered key, if there is one and the query was `poll`. -/
 abbrev RegBackR : Type := Option (List Bool)
 
-/-- The state of `freg`: the security parameter and the registration slot. -/
-structure RegState : Type where
-  /-- The security parameter, stored at initialization; it fixes the key domain. -/
-  secParam : ℕ
-  /-- The registration: the registered key, and whether it has been released. -/
-  slot : AuthSlot := {}
-  deriving DecidableEq, Repr
+/-- The state of `freg`: an alias for `AuthState` (`secParam` and `AuthSlot`). -/
+abbrev RegState : Type := AuthState
 
-/-- The step of `freg` on the input `x` of party `i`: the party's output and the next state. Only
-party `0` registers, and only party `1` retrieves. The first key in `pkDom s.secParam` wins. -/
+/-- Equivalence adapting registration inputs (`RegInput`) to `fauth` inputs (`AuthInput`), mapping
+`register pk` to `send pk` and `retrieve` to `recv`. -/
+@[expose] port_equiv RegInput.equivAuth : RegInput ≃ AuthInput where
+  | .register pk <=> .send pk
+  | .retrieve <=> .recv
+
+/-- Equivalence adapting registration backdoor queries (`RegBackQ`) to `fauth` backdoor queries
+(`AuthBackdoor`), mapping `poll` to `leak` and `release` to `release`. -/
+@[expose] port_equiv RegBackQ.equivAuth : RegBackQ ≃ AuthBackdoor where
+  | .poll <=> .leak
+  | .release <=> .release
+
+/-- The step of `freg` on the input `x` of party `i`, delegating directly to `AuthState.input`
+via `RegInput.equivAuth`. -/
 @[expose] def fregOnInput (pkDom : ℕ → List Bool → Bool) (i : Fin 2) (x : RegInput)
     (s : RegState) : Option RegOutput × RegState :=
-  match x with
-  | .register pk =>
-    (none, if i = 0 then { s with slot := s.slot.submit (pkDom s.secParam) pk } else s)
-  | .retrieve => (if i = 1 then s.slot.read else none, s)
+  AuthState.input pkDom i (RegInput.equivAuth x) s
 
-/-- The step of `freg` on the backdoor query `q`: the reply and the next state. -/
+/-- The step of `freg` on the backdoor query `q`, delegating directly to `AuthState.backdoor` via
+`RegBackQ.equivAuth`. -/
 @[expose] def fregOnBackdoor (q : RegBackQ) (s : RegState) : RegBackR × RegState :=
-  match q with
-  | .poll => (s.slot.msg, s)
-  | .release => (none, { s with slot := s.slot.release })
+  AuthState.backdoor (RegBackQ.equivAuth q) s
 
 /-- Single-key registration from party `0` to party `1` for a key domain `pkDom`: two parties,
-static corruption, one key, pull-based backdoor. Structurally, `freg pkDom` is `fauth pkDom`
-(`CslibFrontier/Crypto/Protocols/UC/Functionality/Channel.lean`) with `register`, `retrieve`, and
-`poll` in place of `send`, `recv`, and `leak`. Party `0` registers a key of `pkDom κ` (first valid
-registration wins); the adversary reads the key via `poll` and grants visibility via a single
-irrevocable `release`; party `1` polls via `retrieve`.
+static corruption, one key, pull-based backdoor. Adapts `fauth pkDom`
+(`CslibFrontier/Crypto/Protocols/UC/Functionality/Channel.lean`) via `RegInput.equivAuth` and
+`RegBackQ.equivAuth` (`register`, `retrieve`, and `poll` for `send`, `recv`, and `leak`). Party `0`
+registers a key of `pkDom κ` (first valid registration wins); the adversary reads the key via
+`poll` and grants visibility via a single irrevocable `release`; party `1` polls via `retrieve`.
 
 This is a library construction in the pull-based static-corruption UC execution model motivated by
 [Canetti2004] (August 15, 2004 revision; locator not verified), not a literal transcription of the
@@ -205,162 +211,33 @@ abbrev regPartyPort : WordPort (Fin 2 × RegInput) (Option RegOutput) := WordPor
 @[expose] def regBackPort : WordPort RegBackQ RegBackR :=
   .ofDecoder (Decoder.bool.mapEquiv RegBackQ.equivBool) (Decoder.option Decoder.bits)
 
-/-! ### Private state codec, transitions, and growth bounds for `freg_isPPT` -/
-
-private dec_structure encRegSlot regSlotDecoder : AuthSlot where
-  msg : (Decoder.option Decoder.bits),
-  released : Decoder.bool
-
-private dec_structure encRegState regStateDecoder : RegState where
-  secParam : Decoder.unary,
-  slot : regSlotDecoder
-
-private theorem computable_fregOnInput {pkDom : ℕ → List Bool → Bool}
-    (hdom : ComputableInPolyTime (fun x : ℕ × List Bool => pkDom x.1 x.2)
-      (encProd encUnary encBits) encBool) :
-    ComputableInPolyTime
-      (fun x : (Fin 2 × RegInput) × RegState => fregOnInput pkDom x.1.1 x.1.2 x.2)
-      (encProd regPartyPort.query encRegState) (encProd regPartyPort.reply encRegState) := by
-  let encIn := encProd regPartyPort.query encRegState
-  have hq : ComputableInPolyTime (fun x : (Fin 2 × RegInput) × RegState => x.1) encIn
-      regPartyPort.query := ComputableInPolyTime.fst regPartyPort.query encRegState
-  have hi : ComputableInPolyTime (fun x : (Fin 2 × RegInput) × RegState => x.1.1) encIn
-      (encFinEnum (Fin 2)) :=
-    (ComputableInPolyTime.fst (encFinEnum (Fin 2)) regIOPort.query).comp hq
-  have hx : ComputableInPolyTime
-      (fun x : (Fin 2 × RegInput) × RegState => RegInput.equivOption x.1.2) encIn
-      (encSilentOption encBits) :=
-    (ComputableInPolyTime.of_eq fun _ => rfl :
-      ComputableInPolyTime RegInput.equivOption regIOPort.query (encSilentOption encBits)).comp
-      ((ComputableInPolyTime.snd (encFinEnum (Fin 2)) regIOPort.query).comp hq)
-  have hs : ComputableInPolyTime (fun x : (Fin 2 × RegInput) × RegState => x.2) encIn
-      encRegState := ComputableInPolyTime.snd regPartyPort.query encRegState
-  have hvalid : ComputableInPolyTime
-      (fun p : ((Fin 2 × RegInput) × RegState) × List Bool => pkDom p.1.2.secParam p.2)
-      (encProd encIn encBits) encBool :=
-    hdom.comp ((encRegState_secParam_polyTime
-      (hs.comp (ComputableInPolyTime.fst encIn encBits))).prod
-      (ComputableInPolyTime.snd encIn encBits))
-  have hretrieve : ComputableInPolyTime
-      (fun x : (Fin 2 × RegInput) × RegState => fregOnInput pkDom x.1.1 .retrieve x.2) encIn
-      (encProd (encSilentOption encBits) encRegState) := by
-    simp only [fregOnInput, AuthSlot.read]; polytime
-  have hregister : ComputableInPolyTime
-      (fun p : ((Fin 2 × RegInput) × RegState) × List Bool =>
-        fregOnInput pkDom p.1.1.1 (.register p.2) p.1.2)
-      (encProd encIn encBits) (encProd (encSilentOption encBits) encRegState) := by
-    simp only [fregOnInput, AuthSlot.submit, ← Option.not_isSome]; polytime
-  exact (hx.optionElimWithInput
-    (body := fun x pk => fregOnInput pkDom x.1.1 (.register pk) x.2)
-    hretrieve hregister).of_enc_eq fun x => by cases x.1.2 <;> rfl
-
-private theorem computable_fregOnBackdoor :
-    ComputableInPolyTime (fun x : RegBackQ × RegState => fregOnBackdoor x.1 x.2)
-      (encProd regBackPort.query encRegState) (encProd regBackPort.reply encRegState) := by
-  let E := encProd regBackPort.query encRegState
-  have hq : ComputableInPolyTime (fun x : RegBackQ × RegState => RegBackQ.equivBool x.1) E
-      encBool :=
-    (ComputableInPolyTime.of_eq fun _ => rfl :
-      ComputableInPolyTime RegBackQ.equivBool regBackPort.query encBool).comp
-      (ComputableInPolyTime.fst regBackPort.query encRegState)
-  have hrelease : ComputableInPolyTime
-      (fun x : RegBackQ × RegState => fregOnBackdoor .release x.2) E
-      (encProd (encSilentOption encBits) encRegState) := by
-    simp only [fregOnBackdoor, AuthSlot.release]; polytime
-  have hpoll : ComputableInPolyTime
-      (fun x : RegBackQ × RegState => fregOnBackdoor .poll x.2) E
-      (encProd (encSilentOption encBits) encRegState) := by
-    simp only [fregOnBackdoor]; polytime
-  exact (hq.ite' hrelease hpoll).of_enc_eq fun x => by rcases x with ⟨_ | _, _⟩ <;> rfl
-
-private theorem length_encRegState (s : RegState) :
-    (encRegState s).length =
-      2 * s.secParam + 2 * (encSilentOption encBits s.slot.msg).length + 3 := by
-  simp only [encRegState_apply, encRegStateFields, encRegSlot_apply, encRegSlotFields,
-    length_encProd, encUnary_apply, List.length_replicate, encBool_apply, List.length_cons,
-    List.length_nil]
-  omega
-
-private theorem length_encRegState_fregOnInput_le (pkDom : ℕ → List Bool → Bool) (i : Fin 2)
-    (x : RegInput) (s : RegState) :
-    (encRegState (fregOnInput pkDom i x s).2).length ≤
-      (encRegState s).length + 2 * ((regPartyPort.query (i, x)).length + 1) := by
-  cases x with
-  | retrieve => exact Nat.le_add_right _ _
-  | register pk =>
-    simp only [fregOnInput, AuthSlot.submit]
-    split_ifs
-    · have hq : pk.length + 2 ≤ (regPartyPort.query (i, .register pk)).length := by
-        change _ ≤ (encProd (encFinEnum (Fin 2)) regIOPort.query (i, .register pk)).length
-        have hx : (regIOPort.query (.register pk)).length = pk.length + 1 := rfl
-        simp only [length_encProd, hx]; omega
-      simp only [length_encRegState, encSilentOption_some, List.length_cons, encBits_apply]; omega
-    · exact Nat.le_add_right _ _
-    · omega
-
-private theorem length_encRegState_fregOnBackdoor (q : RegBackQ) (s : RegState) :
-    (encRegState (fregOnBackdoor q s).2).length = (encRegState s).length := by
-  cases q with
-  | poll => rfl
-  | release =>
-    simp only [fregOnBackdoor, AuthSlot.release]
-    split_ifs <;> simp only [length_encRegState]
-
 /-! ### Strict polynomial time -/
 
-open Cslib.Probability in
 /-- `freg pkDom` is uniform strict PPT in this library's word-port UC model whenever `pkDom` is
 decidable in polynomial time in the unary security parameter and the key word. No length bound on
 `pkDom` is required because per-activation state growth is bounded linearly in the normalized
-request length. -/
+request length, reusing `IdealFunctionality.isPPT_of_authAdapter` on `AuthState`. -/
 theorem freg_isPPT {pkDom : ℕ → List Bool → Bool}
     (hdom : ComputableInPolyTime (fun x : ℕ × List Bool => pkDom x.1 x.2)
       (encProd encUnary encBits) encBool) :
-    (freg pkDom).IsPPT regPartyPort regBackPort := by
-  let codec : WordCodec RegState := .ofDecoder regStateDecoder
-  have hdec := regStateDecoder.computableInPolyTime
-  have hinit : ComputableInPolyTime
-      (fun p : ℕ × Finset (Fin 2) => ({ secParam := p.1 } : RegState))
-      (encProd encUnary (encFinite (Finset (Fin 2)))) encRegState := by polytime
-  have hin : ComputableInPolyTime
-      (fun p : List Bool × List Bool =>
-        (fun r : Option RegOutput × RegState => (regPartyPort.reply r.1, encRegState r.2))
-          (fregOnInput pkDom (regPartyPort.queryDecoder.decode p.1).1
-            (regPartyPort.queryDecoder.decode p.1).2 (regStateDecoder.decode p.2)))
-      (encProd encBits encBits) (encProd encBits encBits) :=
-    ((computable_fregOnInput hdom).comp
-      ((regPartyPort.queryDecoder.computableInPolyTime.comp
-        (ComputableInPolyTime.fst encBits encBits)).prod
-        (hdec.comp (ComputableInPolyTime.snd encBits encBits)))).of_enc_eq fun _ => rfl
-  have hback : ComputableInPolyTime
-      (fun p : List Bool × List Bool =>
-        (fun r : RegBackR × RegState => (regBackPort.reply r.1, encRegState r.2))
-          (fregOnBackdoor (regBackPort.queryDecoder.decode p.1) (regStateDecoder.decode p.2)))
-      (encProd encBits encBits) (encProd encBits encBits) :=
-    (computable_fregOnBackdoor.comp
-      ((regBackPort.queryDecoder.computableInPolyTime.comp
-        (ComputableInPolyTime.fst encBits encBits)).prod
-        (hdec.comp (ComputableInPolyTime.snd encBits encBits)))).of_enc_eq fun _ => rfl
-  refine ⟨{
-    stateCodec := codec
-    init := isPPTOn_iff_encoded.mp hinit.isPPTOn
-    onInput := hin.isPPTOn.congr fun _ => by
-      simp only [IdealFunctionality.wordStep, freg, codec, StateT.run, map_pure]; rfl
-    onBackdoor := hback.isPPTOn.congr fun _ => by
-      simp only [IdealFunctionality.wordStep, freg, codec, StateT.run, map_pure]; rfl
-    normalize := hdec.encoding_comp
-    growth := fun req =>
-      2 * ((regPartyPort.query (regPartyPort.queryDecoder.decode req)).length + 1)
-    growth_poly := (PolyBounded.const 2).mul
-      (regPartyPort.queryDecoder.computableInPolyTime.polyBounded_length.add
-        (PolyBounded.const 1))
-    preserve_onInput := fun req (s : RegState) (result : Option RegOutput × RegState) hres => by
-      change result ∈ (PMF.pure (fregOnInput pkDom _ _ s)).support at hres
-      rw [PMF.mem_support_pure_iff] at hres; subst hres
-      exact length_encRegState_fregOnInput_le pkDom _ _ s
-    preserve_onBackdoor := fun req (s : RegState) (result : RegBackR × RegState) hres => by
-      change result ∈ (PMF.pure (fregOnBackdoor _ s)).support at hres
-      rw [PMF.mem_support_pure_iff] at hres; subst hres
-      exact (length_encRegState_fregOnBackdoor _ s).le.trans (Nat.le_add_right _ _) }⟩
+    (freg pkDom).IsPPT regPartyPort regBackPort :=
+  IdealFunctionality.isPPT_of_authAdapter hdom regIOPort regBackPort
+    (fun x => RegInput.equivAuth x) (fun x => RegInput.equivOption x)
+    (fun q => by cases q <;> rfl)
+    (ComputableInPolyTime.of_eq fun _ => rfl)
+    (fun q w hq => by
+      cases q with
+      | retrieve =>
+        change AuthInput.recv = .send w at hq
+        cases hq
+      | register pk =>
+        change AuthInput.send pk = .send w at hq
+        cases hq
+        have hx : (regIOPort.query (.register w)).length = w.length + 1 := rfl
+        omega)
+    (fun q => RegBackQ.equivAuth q) (fun q => RegBackQ.equivBool q)
+    (fun b => by cases b <;> rfl)
+    (ComputableInPolyTime.of_eq fun _ => rfl)
+    rfl rfl
 
 end Cslib.Crypto.Protocols.UC

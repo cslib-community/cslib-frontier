@@ -11660,6 +11660,7 @@ public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.
 public import CslibFrontier.GameTheory.Strategic.Dominance
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.PlaneWord.PSPACE
 public import CslibFrontier.Computability.RAM.Input
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel.PPT
 public import CslibFrontier.Computability.Circuit.Local
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.RewriteGadget
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.Flat
