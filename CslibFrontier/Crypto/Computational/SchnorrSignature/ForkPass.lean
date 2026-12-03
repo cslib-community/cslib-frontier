@@ -267,7 +267,7 @@ enc_structure encSchnorrForkPassInput : SchnorrForkPassInput where
 
 /-- Run the guarded saved-coin replay of a native forger against `schnorrForkStep`, from the empty
 table. Returns the forger's output words and the final state. -/
-noncomputable def schnorrForkRun {k : ℕ} {Control : Type}
+@[expose] noncomputable def schnorrForkRun {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
     (input : SchnorrForkPassInput) : ProbComp ((List Bool × List Bool) × SchnorrForkState) :=
   (OracleComp.interpret
