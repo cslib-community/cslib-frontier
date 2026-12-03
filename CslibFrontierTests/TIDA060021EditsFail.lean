@@ -393,11 +393,8 @@ theorem openC8_rows :
 /-- The checked realization of the edited board `openC8` is the rational model `openC8LTI`. -/
 theorem openC8_realization :
     openC8Parsed.netlist.sparseRealization openC8Cert.dec openC8Cert.real
-      openC8Parsed.probes = openC8LTI.toSystem := by
-  simp only [Netlist.sparseRealization, RatLTI.toSystem,
-    realOfSparse_eq_of_eqSparse openC8_rows.1, realOfSparse_eq_of_eqSparse openC8_rows.2.1,
-    realOfSparse_eq_of_eqSparse openC8_rows.2.2, realOfSparse_sparseOfRows]
-  rfl
+      openC8Parsed.probes = openC8LTI.toSystem :=
+  sparseRealization_eq_toSystem rfl openC8_rows
 
 /-- The gain `‖H (2π f i)‖` from the generator to J3 at the frequency `f` in hertz, for the
 checked realization of the edited board `openC8`. -/
@@ -776,11 +773,8 @@ theorem openC9_rows :
 /-- The checked realization of the edited board `openC9` is the rational model `openC9LTI`. -/
 theorem openC9_realization :
     openC9Parsed.netlist.sparseRealization openC9Cert.dec openC9Cert.real
-      openC9Parsed.probes = openC9LTI.toSystem := by
-  simp only [Netlist.sparseRealization, RatLTI.toSystem,
-    realOfSparse_eq_of_eqSparse openC9_rows.1, realOfSparse_eq_of_eqSparse openC9_rows.2.1,
-    realOfSparse_eq_of_eqSparse openC9_rows.2.2, realOfSparse_sparseOfRows]
-  rfl
+      openC9Parsed.probes = openC9LTI.toSystem :=
+  sparseRealization_eq_toSystem rfl openC9_rows
 
 /-- The gain `‖H (2π f i)‖` from the generator to J3 at the frequency `f` in hertz, for the
 checked realization of the edited board `openC9`. -/
@@ -1203,11 +1197,8 @@ theorem openC12_rows :
 /-- The checked realization of the edited board `openC12` is the rational model `openC12LTI`. -/
 theorem openC12_realization :
     openC12Parsed.netlist.sparseRealization openC12Cert.dec openC12Cert.real
-      openC12Parsed.probes = openC12LTI.toSystem := by
-  simp only [Netlist.sparseRealization, RatLTI.toSystem,
-    realOfSparse_eq_of_eqSparse openC12_rows.1, realOfSparse_eq_of_eqSparse openC12_rows.2.1,
-    realOfSparse_eq_of_eqSparse openC12_rows.2.2, realOfSparse_sparseOfRows]
-  rfl
+      openC12Parsed.probes = openC12LTI.toSystem :=
+  sparseRealization_eq_toSystem rfl openC12_rows
 
 /-- The gain `‖H (2π f i)‖` from the generator to J3 at the frequency `f` in hertz, for the
 checked realization of the edited board `openC12`. -/
@@ -1723,11 +1714,8 @@ theorem openC13_rows :
 /-- The checked realization of the edited board `openC13` is the rational model `openC13LTI`. -/
 theorem openC13_realization :
     openC13Parsed.netlist.sparseRealization openC13Cert.dec openC13Cert.real
-      openC13Parsed.probes = openC13LTI.toSystem := by
-  simp only [Netlist.sparseRealization, RatLTI.toSystem,
-    realOfSparse_eq_of_eqSparse openC13_rows.1, realOfSparse_eq_of_eqSparse openC13_rows.2.1,
-    realOfSparse_eq_of_eqSparse openC13_rows.2.2, realOfSparse_sparseOfRows]
-  rfl
+      openC13Parsed.probes = openC13LTI.toSystem :=
+  sparseRealization_eq_toSystem rfl openC13_rows
 
 /-- The gain `‖H (2π f i)‖` from the generator to J3 at the frequency `f` in hertz, for the
 checked realization of the edited board `openC13`. -/
@@ -2194,11 +2182,8 @@ theorem shortR3_rows :
 /-- The checked realization of the edited board `shortR3` is the rational model `shortR3LTI`. -/
 theorem shortR3_realization :
     shortR3Parsed.netlist.sparseRealization shortR3Cert.dec shortR3Cert.real
-      shortR3Parsed.probes = shortR3LTI.toSystem := by
-  simp only [Netlist.sparseRealization, RatLTI.toSystem,
-    realOfSparse_eq_of_eqSparse shortR3_rows.1, realOfSparse_eq_of_eqSparse shortR3_rows.2.1,
-    realOfSparse_eq_of_eqSparse shortR3_rows.2.2, realOfSparse_sparseOfRows]
-  rfl
+      shortR3Parsed.probes = shortR3LTI.toSystem :=
+  sparseRealization_eq_toSystem rfl shortR3_rows
 
 /-- The gain `‖H (2π f i)‖` from the generator to J3 at the frequency `f` in hertz, for the
 checked realization of the edited board `shortR3`. -/
@@ -2626,11 +2611,8 @@ theorem shortR5_rows :
 /-- The checked realization of the edited board `shortR5` is the rational model `shortR5LTI`. -/
 theorem shortR5_realization :
     shortR5Parsed.netlist.sparseRealization shortR5Cert.dec shortR5Cert.real
-      shortR5Parsed.probes = shortR5LTI.toSystem := by
-  simp only [Netlist.sparseRealization, RatLTI.toSystem,
-    realOfSparse_eq_of_eqSparse shortR5_rows.1, realOfSparse_eq_of_eqSparse shortR5_rows.2.1,
-    realOfSparse_eq_of_eqSparse shortR5_rows.2.2, realOfSparse_sparseOfRows]
-  rfl
+      shortR5Parsed.probes = shortR5LTI.toSystem :=
+  sparseRealization_eq_toSystem rfl shortR5_rows
 
 /-- The gain `‖H (2π f i)‖` from the generator to J3 at the frequency `f` in hertz, for the
 checked realization of the edited board `shortR5`. -/
@@ -3163,11 +3145,8 @@ theorem shortR6_rows :
 /-- The checked realization of the edited board `shortR6` is the rational model `shortR6LTI`. -/
 theorem shortR6_realization :
     shortR6Parsed.netlist.sparseRealization shortR6Cert.dec shortR6Cert.real
-      shortR6Parsed.probes = shortR6LTI.toSystem := by
-  simp only [Netlist.sparseRealization, RatLTI.toSystem,
-    realOfSparse_eq_of_eqSparse shortR6_rows.1, realOfSparse_eq_of_eqSparse shortR6_rows.2.1,
-    realOfSparse_eq_of_eqSparse shortR6_rows.2.2, realOfSparse_sparseOfRows]
-  rfl
+      shortR6Parsed.probes = shortR6LTI.toSystem :=
+  sparseRealization_eq_toSystem rfl shortR6_rows
 
 /-- The gain `‖H (2π f i)‖` from the generator to J3 at the frequency `f` in hertz, for the
 checked realization of the edited board `shortR6`. -/
@@ -3586,11 +3565,8 @@ theorem shortR8_rows :
 /-- The checked realization of the edited board `shortR8` is the rational model `shortR8LTI`. -/
 theorem shortR8_realization :
     shortR8Parsed.netlist.sparseRealization shortR8Cert.dec shortR8Cert.real
-      shortR8Parsed.probes = shortR8LTI.toSystem := by
-  simp only [Netlist.sparseRealization, RatLTI.toSystem,
-    realOfSparse_eq_of_eqSparse shortR8_rows.1, realOfSparse_eq_of_eqSparse shortR8_rows.2.1,
-    realOfSparse_eq_of_eqSparse shortR8_rows.2.2, realOfSparse_sparseOfRows]
-  rfl
+      shortR8Parsed.probes = shortR8LTI.toSystem :=
+  sparseRealization_eq_toSystem rfl shortR8_rows
 
 /-- The gain `‖H (2π f i)‖` from the generator to J3 at the frequency `f` in hertz, for the
 checked realization of the edited board `shortR8`. -/

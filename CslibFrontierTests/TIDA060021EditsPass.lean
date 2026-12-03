@@ -578,11 +578,8 @@ theorem openR1_rows :
 /-- The checked realization of the edited board `openR1` is the rational model `openR1LTI`. -/
 theorem openR1_realization :
     openR1Parsed.netlist.sparseRealization openR1Cert.dec openR1Cert.real
-      openR1Parsed.probes = openR1LTI.toSystem := by
-  simp only [Netlist.sparseRealization, RatLTI.toSystem,
-    realOfSparse_eq_of_eqSparse openR1_rows.1, realOfSparse_eq_of_eqSparse openR1_rows.2.1,
-    realOfSparse_eq_of_eqSparse openR1_rows.2.2, realOfSparse_sparseOfRows]
-  rfl
+      openR1Parsed.probes = openR1LTI.toSystem :=
+  sparseRealization_eq_toSystem rfl openR1_rows
 
 /-- The gain `‖H (2π f i)‖` from the generator to J3 at the frequency `f` in hertz, for the
 checked realization of the edited board `openR1`. -/
@@ -605,15 +602,8 @@ theorem openR1_checks :
 /-- The DC gain to J3 of the edited board `openR1`: `H 0 = 171874999947500000000/19716221892141 ≈
 8.71744e+06`, exactly. -/
 theorem openR1Gain_zero : openR1Gain 0 = |((171874999947500000000/19716221892141 : ℚ) : ℝ)| := by
-  have h : hzGain (openR1Parsed.netlist.sparseRealization openR1Cert.dec openR1Cert.real
-      openR1Parsed.probes) 0 0 = ((171874999947500000000/19716221892141 : ℚ) : ℝ) := by
-    rw [openR1_realization]
-    simp only [hzGain, mul_zero, Complex.ofReal_zero, zero_mul]
-    change LTISystem.transferFunction (n := Fin 10) (m := Fin 1) (p := Fin 1)
-      openR1LTI.toSystem 0 0 0 = _
-    rw [openR1LTI.transferFunction_zero_eq openR1_checks.1.1, openR1_checks.1.2]
-    norm_num [Mathlib.Tactic.Matrix.ofLists_apply, Mathlib.Tactic.Matrix.ofList_apply]
-  rw [openR1Gain, h, Complex.norm_real, Real.norm_eq_abs]
+  rw [openR1Gain_eq]
+  exact norm_hzGain_zero openR1_checks.1.1 openR1_checks.1.2
 
 /-- **Opening `R1` passes both stop-band readings**: from `4.53 MHz` on, the gain to J3 is at most
 `42131/100000 ≈ 0.42131`, below `500 / 999` and so below `1`. -/
@@ -1169,11 +1159,8 @@ theorem openR2_rows :
 /-- The checked realization of the edited board `openR2` is the rational model `openR2LTI`. -/
 theorem openR2_realization :
     openR2Parsed.netlist.sparseRealization openR2Cert.dec openR2Cert.real
-      openR2Parsed.probes = openR2LTI.toSystem := by
-  simp only [Netlist.sparseRealization, RatLTI.toSystem,
-    realOfSparse_eq_of_eqSparse openR2_rows.1, realOfSparse_eq_of_eqSparse openR2_rows.2.1,
-    realOfSparse_eq_of_eqSparse openR2_rows.2.2, realOfSparse_sparseOfRows]
-  rfl
+      openR2Parsed.probes = openR2LTI.toSystem :=
+  sparseRealization_eq_toSystem rfl openR2_rows
 
 /-- The gain `‖H (2π f i)‖` from the generator to J3 at the frequency `f` in hertz, for the
 checked realization of the edited board `openR2`. -/
@@ -1196,15 +1183,8 @@ theorem openR2_checks :
 /-- The DC gain to J3 of the edited board `openR2`: `H 0 = 114062499921250000000/45861873321429 ≈
 2.48709e+06`, exactly. -/
 theorem openR2Gain_zero : openR2Gain 0 = |((114062499921250000000/45861873321429 : ℚ) : ℝ)| := by
-  have h : hzGain (openR2Parsed.netlist.sparseRealization openR2Cert.dec openR2Cert.real
-      openR2Parsed.probes) 0 0 = ((114062499921250000000/45861873321429 : ℚ) : ℝ) := by
-    rw [openR2_realization]
-    simp only [hzGain, mul_zero, Complex.ofReal_zero, zero_mul]
-    change LTISystem.transferFunction (n := Fin 10) (m := Fin 1) (p := Fin 1)
-      openR2LTI.toSystem 0 0 0 = _
-    rw [openR2LTI.transferFunction_zero_eq openR2_checks.1.1, openR2_checks.1.2]
-    norm_num [Mathlib.Tactic.Matrix.ofLists_apply, Mathlib.Tactic.Matrix.ofList_apply]
-  rw [openR2Gain, h, Complex.norm_real, Real.norm_eq_abs]
+  rw [openR2Gain_eq]
+  exact norm_hzGain_zero openR2_checks.1.1 openR2_checks.1.2
 
 /-- **Opening `R2` passes both stop-band readings**: from `4.53 MHz` on, the gain to J3 is at most
 `1823/4000 ≈ 0.45575`, below `500 / 999` and so below `1`. -/
@@ -1646,11 +1626,8 @@ theorem openR3_rows :
 /-- The checked realization of the edited board `openR3` is the rational model `openR3LTI`. -/
 theorem openR3_realization :
     openR3Parsed.netlist.sparseRealization openR3Cert.dec openR3Cert.real
-      openR3Parsed.probes = openR3LTI.toSystem := by
-  simp only [Netlist.sparseRealization, RatLTI.toSystem,
-    realOfSparse_eq_of_eqSparse openR3_rows.1, realOfSparse_eq_of_eqSparse openR3_rows.2.1,
-    realOfSparse_eq_of_eqSparse openR3_rows.2.2, realOfSparse_sparseOfRows]
-  rfl
+      openR3Parsed.probes = openR3LTI.toSystem :=
+  sparseRealization_eq_toSystem rfl openR3_rows
 
 /-- The gain `‖H (2π f i)‖` from the generator to J3 at the frequency `f` in hertz, for the
 checked realization of the edited board `openR3`. -/
@@ -1673,15 +1650,8 @@ theorem openR3_checks :
 
 /-- The DC gain to J3 of the edited board `openR3`: `H 0 = 0`, exactly. -/
 theorem openR3Gain_zero : openR3Gain 0 = |((0 : ℚ) : ℝ)| := by
-  have h : hzGain (openR3Parsed.netlist.sparseRealization openR3Cert.dec openR3Cert.real
-      openR3Parsed.probes) 0 0 = ((0 : ℚ) : ℝ) := by
-    rw [openR3_realization]
-    simp only [hzGain, mul_zero, Complex.ofReal_zero, zero_mul]
-    change LTISystem.transferFunction (n := Fin 10) (m := Fin 1) (p := Fin 1)
-      openR3LTI.toSystem 0 0 0 = _
-    rw [openR3LTI.transferFunction_zero_eq openR3_checks.1.1, openR3_checks.1.2]
-    norm_num [Mathlib.Tactic.Matrix.ofLists_apply, Mathlib.Tactic.Matrix.ofList_apply]
-  rw [openR3Gain, h, Complex.norm_real, Real.norm_eq_abs]
+  rw [openR3Gain_eq]
+  exact norm_hzGain_zero openR3_checks.1.1 openR3_checks.1.2
 
 /-- **Opening `R3` passes both stop-band readings**: from `4.53 MHz` on, the gain to J3 is at most
 `5001/5000000000 ≈ 1.0002e-06`, below `500 / 999` and so below `1`. -/
@@ -1954,11 +1924,8 @@ theorem openR6_rows :
 /-- The checked realization of the edited board `openR6` is the rational model `openR6LTI`. -/
 theorem openR6_realization :
     openR6Parsed.netlist.sparseRealization openR6Cert.dec openR6Cert.real
-      openR6Parsed.probes = openR6LTI.toSystem := by
-  simp only [Netlist.sparseRealization, RatLTI.toSystem,
-    realOfSparse_eq_of_eqSparse openR6_rows.1, realOfSparse_eq_of_eqSparse openR6_rows.2.1,
-    realOfSparse_eq_of_eqSparse openR6_rows.2.2, realOfSparse_sparseOfRows]
-  rfl
+      openR6Parsed.probes = openR6LTI.toSystem :=
+  sparseRealization_eq_toSystem rfl openR6_rows
 
 /-- The gain `‖H (2π f i)‖` from the generator to J3 at the frequency `f` in hertz, for the
 checked realization of the edited board `openR6`. -/
@@ -1981,15 +1948,8 @@ theorem openR6_checks :
 
 /-- The DC gain to J3 of the edited board `openR6`: `H 0 = 0`, exactly. -/
 theorem openR6Gain_zero : openR6Gain 0 = |((0 : ℚ) : ℝ)| := by
-  have h : hzGain (openR6Parsed.netlist.sparseRealization openR6Cert.dec openR6Cert.real
-      openR6Parsed.probes) 0 0 = ((0 : ℚ) : ℝ) := by
-    rw [openR6_realization]
-    simp only [hzGain, mul_zero, Complex.ofReal_zero, zero_mul]
-    change LTISystem.transferFunction (n := Fin 10) (m := Fin 1) (p := Fin 1)
-      openR6LTI.toSystem 0 0 0 = _
-    rw [openR6LTI.transferFunction_zero_eq openR6_checks.1.1, openR6_checks.1.2]
-    norm_num [Mathlib.Tactic.Matrix.ofLists_apply, Mathlib.Tactic.Matrix.ofList_apply]
-  rw [openR6Gain, h, Complex.norm_real, Real.norm_eq_abs]
+  rw [openR6Gain_eq]
+  exact norm_hzGain_zero openR6_checks.1.1 openR6_checks.1.2
 
 /-- **Opening `R6` passes both stop-band readings**: from `4.53 MHz` on, the gain to J3 is at most
 `5001/5000000000 ≈ 1.0002e-06`, below `500 / 999` and so below `1`. -/
@@ -2413,11 +2373,8 @@ theorem openR9_rows :
 /-- The checked realization of the edited board `openR9` is the rational model `openR9LTI`. -/
 theorem openR9_realization :
     openR9Parsed.netlist.sparseRealization openR9Cert.dec openR9Cert.real
-      openR9Parsed.probes = openR9LTI.toSystem := by
-  simp only [Netlist.sparseRealization, RatLTI.toSystem,
-    realOfSparse_eq_of_eqSparse openR9_rows.1, realOfSparse_eq_of_eqSparse openR9_rows.2.1,
-    realOfSparse_eq_of_eqSparse openR9_rows.2.2, realOfSparse_sparseOfRows]
-  rfl
+      openR9Parsed.probes = openR9LTI.toSystem :=
+  sparseRealization_eq_toSystem rfl openR9_rows
 
 /-- The gain `‖H (2π f i)‖` from the generator to J3 at the frequency `f` in hertz, for the
 checked realization of the edited board `openR9`. -/
@@ -2440,15 +2397,8 @@ theorem openR9_checks :
 
 /-- The DC gain to J3 of the edited board `openR9`: `H 0 = 0`, exactly. -/
 theorem openR9Gain_zero : openR9Gain 0 = |((0 : ℚ) : ℝ)| := by
-  have h : hzGain (openR9Parsed.netlist.sparseRealization openR9Cert.dec openR9Cert.real
-      openR9Parsed.probes) 0 0 = ((0 : ℚ) : ℝ) := by
-    rw [openR9_realization]
-    simp only [hzGain, mul_zero, Complex.ofReal_zero, zero_mul]
-    change LTISystem.transferFunction (n := Fin 10) (m := Fin 1) (p := Fin 1)
-      openR9LTI.toSystem 0 0 0 = _
-    rw [openR9LTI.transferFunction_zero_eq openR9_checks.1.1, openR9_checks.1.2]
-    norm_num [Mathlib.Tactic.Matrix.ofLists_apply, Mathlib.Tactic.Matrix.ofList_apply]
-  rw [openR9Gain, h, Complex.norm_real, Real.norm_eq_abs]
+  rw [openR9Gain_eq]
+  exact norm_hzGain_zero openR9_checks.1.1 openR9_checks.1.2
 
 /-- **Opening `R9` passes both stop-band readings**: from `4.53 MHz` on, the gain to J3 is at most
 `5001/5000000000 ≈ 1.0002e-06`, below `500 / 999` and so below `1`. -/
@@ -2874,11 +2824,8 @@ theorem shortR9_rows :
 /-- The checked realization of the edited board `shortR9` is the rational model `shortR9LTI`. -/
 theorem shortR9_realization :
     shortR9Parsed.netlist.sparseRealization shortR9Cert.dec shortR9Cert.real
-      shortR9Parsed.probes = shortR9LTI.toSystem := by
-  simp only [Netlist.sparseRealization, RatLTI.toSystem,
-    realOfSparse_eq_of_eqSparse shortR9_rows.1, realOfSparse_eq_of_eqSparse shortR9_rows.2.1,
-    realOfSparse_eq_of_eqSparse shortR9_rows.2.2, realOfSparse_sparseOfRows]
-  rfl
+      shortR9Parsed.probes = shortR9LTI.toSystem :=
+  sparseRealization_eq_toSystem rfl shortR9_rows
 
 /-- The gain `‖H (2π f i)‖` from the generator to J3 at the frequency `f` in hertz, for the
 checked realization of the edited board `shortR9`. -/
@@ -2920,15 +2867,8 @@ theorem shortR9_checks :
 156835937343812500033075/1761419420339949344306 ≈ 89.0395`, exactly. -/
 theorem shortR9Gain_zero : shortR9Gain 0 = |((156835937343812500033075/1761419420339949344306 : ℚ)
     : ℝ)| := by
-  have h : hzGain (shortR9Parsed.netlist.sparseRealization shortR9Cert.dec shortR9Cert.real
-      shortR9Parsed.probes) 0 0 = ((156835937343812500033075/1761419420339949344306 : ℚ) : ℝ) := by
-    rw [shortR9_realization]
-    simp only [hzGain, mul_zero, Complex.ofReal_zero, zero_mul]
-    change LTISystem.transferFunction (n := Fin 10) (m := Fin 1) (p := Fin 1)
-      shortR9LTI.toSystem 0 0 0 = _
-    rw [shortR9LTI.transferFunction_zero_eq shortR9_checks.1.1, shortR9_checks.1.2]
-    norm_num [Mathlib.Tactic.Matrix.ofLists_apply, Mathlib.Tactic.Matrix.ofList_apply]
-  rw [shortR9Gain, h, Complex.norm_real, Real.norm_eq_abs]
+  rw [shortR9Gain_eq]
+  exact norm_hzGain_zero shortR9_checks.1.1 shortR9_checks.1.2
 
 /-- **Shorting `R9` passes the reading at J3 against unity**: from `4.53 MHz` on, the gain to J3
 is at most

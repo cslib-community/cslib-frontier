@@ -1220,6 +1220,36 @@ theorem shortR9_lines :
       shortR9.text boardParsed = print shortR9Parsed :=
   Edit.toCards_of_parse_text (by decide +kernel) shortR9_parse
 
+/-! ### Checked realizations as rational models
+
+Shared by the passing and failing edits (`CslibFrontierTests.TIDA060021EditsPass`,
+`CslibFrontierTests.TIDA060021EditsFail`): each states its rows and numeric checks as data. -/
+
+/-- **A checked realization is a rational model** `G` that has the state matrix of the
+certificate, once `eqSparse` identifies the computed input, output and feedthrough rows with the
+rows of `G`. -/
+theorem sparseRealization_eq_toSystem {P : ParsedNetlist} {cert : NetlistCert}
+    {G : RatLTI cert.dec.k P.netlist.inputs P.probes.length} (hA : G.A = cert.dec.A)
+    (h : eqSparse cert.real.B (sparseOfRows G.B) = true ∧
+      eqSparse (SparseRealizationCert.outputRows cert.dec (P.netlist.probeSparse P.probes))
+          (sparseOfRows G.C) = true ∧
+      eqSparse (cert.real.feedthroughRows cert.dec (P.netlist.probeSparse P.probes))
+          (sparseOfRows G.D) = true) :
+    P.netlist.sparseRealization cert.dec cert.real P.probes = G.toSystem := by
+  simp only [Netlist.sparseRealization, RatLTI.toSystem, realOfSparse_eq_of_eqSparse h.1,
+    realOfSparse_eq_of_eqSparse h.2.1, realOfSparse_eq_of_eqSparse h.2.2,
+    realOfSparse_sparseOfRows, hA]
+
+/-- **The DC gain of a single-input, single-output rational model**: if `RatLTI.dcCheck`
+accepts `G` and its DC gain is `[[g]]`, then `‖H 0‖ = |g|`. -/
+theorem norm_hzGain_zero {n : ℕ} {G : RatLTI n 1 1} {g : ℚ} (hdc : G.dcCheck = true)
+    (hg : G.dcGain = [[g]]) : ‖hzGain G.toSystem 0 0‖ = |(g : ℝ)| := by
+  have h : hzGain G.toSystem 0 0 = ((g : ℝ) : ℂ) := by
+    simp only [hzGain, mul_zero, Complex.ofReal_zero, zero_mul]
+    rw [G.transferFunction_zero_eq hdc, hg]
+    norm_num [Mathlib.Tactic.Matrix.ofLists_apply, Mathlib.Tactic.Matrix.ofList_apply]
+  rw [h, Complex.norm_real, Real.norm_eq_abs]
+
 /-! ### The stop band with an upper bound -/
 
 /-- The stop band `[4.53 MHz, ∞)` with the upper gain bound `hi`. -/
