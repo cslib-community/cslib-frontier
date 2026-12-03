@@ -92,9 +92,7 @@ theorem btree_slice_param_bounds {c n_max : ℕ} (hth : whpThreshold c ≤ n_max
 theorem validWhpProg_splitFullNodeGenProg {w F : ℕ} {s : Memory.State}
     (d : WhpCoreParams × (ℕ × (ℕ × ℕ))) : ValidProg w F s (splitFullNodeGenProg d) := by
   unfold splitFullNodeGenProg
-  simp only [pure_bind]
-  refine validProg_bind (validWhpProg_laneGetGenProg _) ?_
-  rw [clientState_laneGetGenProg]
+  simp only [pure_bind, laneGetGenProg_eq_pure]
   split_ifs <;> exact validProg_pure _
 
 theorem descendToLeaf_leaf {isRoot : Bool}
