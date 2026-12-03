@@ -23,6 +23,7 @@ resource bound: the encoding and cost convention are part of the theorem.
 | State a model and resource contract | [Choose a model](workflows/choosing-models.md) |
 | Compose deterministic certificates or prove P/NP membership | [Deterministic workflows](workflows/deterministic-workflows.md) |
 | Write randomized or oracle programs and prove efficiency | [Probabilistic workflows](workflows/probabilistic-workflows.md) |
+| Audit a UC security claim, its TCB and model deviations | [Audit a UC security claim](workflows/uc-tcb-audit.md) |
 | Locate a theorem and check its assumptions | [Find results](workflows/finding-results.md) |
 | Understand a failed proof or build | [Troubleshoot](workflows/troubleshooting.md) |
 | Prepare, validate and review a change | [Contribute and review](workflows/contributing.md) |

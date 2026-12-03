@@ -750,19 +750,21 @@ class QuickCheckTests(unittest.TestCase):
         source_lints = ("changed-file source lints (doc-name lint skipped)",
                         [sys.executable, "-B", "scripts/check_changed_files.py", "--base", base,
                          "--source-only"])
-        labels = ["source hygiene (changed files)", source_lints[0],
+        dead_code = ("dead code (changed files)",
+                     [sys.executable, "-B", "scripts/check_dead_code.py", "--base", base])
+        labels = ["source hygiene (changed files)", source_lints[0], dead_code[0],
                   "encoding readability ratchet", "projection chain ratchet"]
         with patch.object(quick, "HYGIENE_ROOTS", ("Demo/", "DemoTests/")), \
              patch.object(quick, "RATCHET_ROOT", "Demo/"):
             self.write("DemoTests/Client.lean", "import Demo.Middle\nexample : Nat := middle + 0\n")
             self.assertEqual(self.plan().checks, [
                 ("source hygiene (changed files)", [*hygiene, "DemoTests/Client.lean"]),
-                source_lints])
+                source_lints, dead_code])
             self.write("Demo/Base.lean", "def value : Nat := 2\n")
             self.assertEqual(self.plan().checks, [
                 ("source hygiene (changed files)",
-                 [*hygiene, "Demo/Base.lean", "DemoTests/Client.lean"]), source_lints, encoding,
-                projection])
+                 [*hygiene, "Demo/Base.lean", "DemoTests/Client.lean"]), source_lints, dead_code,
+                encoding, projection])
             # A changed baseline already selects its ratchet; each ratchet runs once.
             for baseline in ("scripts/encoding_readability_baseline.json",
                              "scripts/projection_chains_baseline.json"):

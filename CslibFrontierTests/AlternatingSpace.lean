@@ -243,7 +243,7 @@ example : (∅ : Set (List Bool)) ∈ P encBits ∧ (Set.univ : Set (List Bool))
 never marked. -/
 example (input : List Bool) :
     (loopOrAccept true).boundedAccepts input
-      (2 ^ (2 * MultiTapeNTM.coreLengthBound 0 Unit input.length 0 + 1)) = false := by
+      (MultiTapeNTM.viewCountBound 0 Unit input.length 0) = false := by
   rw [← Bool.not_eq_true, MultiTapeATM.boundedAccepts_iff
     (MultiTapeNTM.runsInSpace_zero_tapes _ _ _) le_rfl]
   exact not_accepts_loop input
@@ -251,7 +251,7 @@ example (input : List Bool) :
 /-- Marking the views of the existential machine accepts. -/
 example (input : List Bool) :
     (loopOrAccept false).boundedAccepts input
-      (2 ^ (2 * MultiTapeNTM.coreLengthBound 0 Unit input.length 0 + 1)) = true :=
+      (MultiTapeNTM.viewCountBound 0 Unit input.length 0) = true :=
   (MultiTapeATM.boundedAccepts_iff (MultiTapeNTM.runsInSpace_zero_tapes _ _ _) le_rfl).mpr
     (accepts_loop input)
 

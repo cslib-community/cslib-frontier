@@ -64,14 +64,10 @@ private instance instIsProbabilityMeasure_blockMeasure :
 private theorem measurePreserving_dot2_unit {u : ℝ × ℝ} (hu : u.1 ^ 2 + u.2 ^ 2 = 1) :
     MeasurePreserving (dot2 u) gauss2 (gaussianReal 0 1) := by
   let v : EuclideanSpace ℝ (Fin 2) := WithLp.toLp 2 ![u.1, u.2]
-  have hv_nn : ‖v‖₊ ^ 2 = 1 :=
-    Subtype.ext (by simp [EuclideanSpace.norm_eq, Fin.sum_univ_two, v, hu])
-  have hmp3 : MeasurePreserving (fun x : EuclideanSpace ℝ (Fin 2) => ⟪v, x⟫)
-      (stdGaussian (EuclideanSpace ℝ (Fin 2))) (gaussianReal 0 1) :=
-    ⟨by fun_prop, by rw [stdGaussian_map_inner, hv_nn]⟩
+  have hv : ‖v‖ = 1 := by simp [EuclideanSpace.norm_eq, Fin.sum_univ_two, v, hu]
   unfold gauss2
-  convert ((hmp3.comp (measurePreserving_toLp_pi_gaussianReal (Fin 2))).comp
-    (measurePreserving_finTwoArrow (gaussianReal 0 1)).symm) using 1
+  convert (measurePreserving_inner_toLp_pi_gaussianReal_of_norm_eq_one hv).comp
+    (measurePreserving_finTwoArrow (gaussianReal 0 1)).symm using 1
   funext p
   simp only [Function.comp_apply, PiLp.inner_apply, Fin.sum_univ_two, v,
     Matrix.cons_val_zero, Matrix.cons_val_one, RCLike.inner_apply, conj_trivial, dot2]

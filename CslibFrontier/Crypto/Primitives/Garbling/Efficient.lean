@@ -110,7 +110,7 @@ structure IsEfficient (G : Scheme Fn) (encFn : Fn ↪ List Bool) : Prop where
     encBits
   /-- Decoding is polynomial-time on `(d, Y)`. -/
   decode : ComputableInPolyTime (fun (d, Y) => G.decode d Y) (encProd encBits encBits)
-    (encOption encBits)
+    (encSilentOption encBits)
   /-- The semantics is polynomial-time on `(f, x)`. -/
   ev : ComputableInPolyTime (fun (f, x) => G.ev f x) (encProd encFn encBits) encBits
 
@@ -378,7 +378,7 @@ abbrev encPrvChosen {Fn σ : Type} (encFn : Fn ↪ List Bool) (encσ : σ ↪ Li
 functions whose words have length polynomial in the security parameter `k`. -/
 theorem exists_length_fn_le_of_isPPT {Fn σ : Type} {encFn : Fn ↪ List Bool}
     {encσ : σ ↪ List Bool} {B : ℕ → PrvSimAdversary Fn σ}
-    (hB : TwoStage.IsPPT encUnit (encQuery Fn encFn) (encOption encPrvView) encBool encσ B) :
+    (hB : TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encPrvView) encBool encσ B) :
     ∃ c d : ℕ, ∀ k query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
       (encFn query.fn).length ≤ c * (4 * (k + 1)) ^ d := by
   obtain ⟨c, d, hlen⟩ := hB.choose.length_le
@@ -400,7 +400,7 @@ to `cont` when `guard` holds, and runs `B.guess` on `⊥` otherwise. -/
 theorem isOraclePPT_prvSimReduction_of_guard
     {Fn σ : Type} {encFn : Fn ↪ List Bool} {encσ : σ ↪ List Bool}
     {B : ℕ → PrvSimAdversary Fn σ}
-    (hB : TwoStage.IsPPT encUnit (encQuery Fn encFn) (encOption encPrvView) encBool encσ B)
+    (hB : TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encPrvView) encBool encσ B)
     (guard : ℕ → Query Fn → Prop) [∀ k q, Decidable (guard k q)]
     (hguard : ComputableInPolyTime (fun p : (ℕ × List Bool) × (Query Fn × σ) =>
       decide (guard p.1.1 p.2.1)) (encPrvChosen encFn encσ) encBool)
@@ -420,7 +420,7 @@ samples `coinLen k query.fn` uniform coin bits and delegates to `cont`, or runs 
 theorem isOraclePPT_prvSimReduction_of_bounded
     {Fn σ : Type} {encFn : Fn ↪ List Bool} {encσ : σ ↪ List Bool}
     {B : ℕ → PrvSimAdversary Fn σ}
-    (hB : TwoStage.IsPPT encUnit (encQuery Fn encFn) (encOption encPrvView) encBool encσ B)
+    (hB : TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encPrvView) encBool encσ B)
     {n q : Fn → ℕ} (mult : ℕ) {coinLen : ℕ × Fn → ℕ}
     (hn : ComputableInPolyTime n encFn encUnary)
     (hq : ComputableInPolyTime q encFn encUnary)

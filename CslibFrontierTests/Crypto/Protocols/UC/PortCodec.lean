@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Ports
+import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Ports
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Ports
+import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Ports
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Ports
 import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthenticatedEncryption
 import CslibFrontier.Crypto.Protocols.UC.Functionality.PKE
@@ -203,6 +205,28 @@ example (q : PKEInput) (r : PKEOutput) (nq : PKENetQ) (p0 : PKEBackPending0)
         | .ack => .inr (.inr ())) :=
   ⟨by cases q <;> rfl, by cases r <;> rfl, by cases nq <;> rfl,
    by cases p0 <;> rfl, by cases bq <;> rfl, by cases br <;> rfl⟩
+
+/-! ### Non-tautological encoded-word preservation: JointStateSignature and ROCommitment -/
+
+example (m : ℕ) [NeZero m] (x : SubSessionInput (Fin m) SigInput) (t : JucNetQ m)
+    (b : SubSessionBackdoor (Fin m) SigBackQ) :
+    (jucIOPort m).query x = encProd (encFinEnum (Fin m)) sigIOPort.query (x.ssid, x.input) ∧
+    (jucTickPort m).query t = encSum (encProd (encFinEnum (Fin m)) encUnit)
+      (encProd (encFinEnum (Fin 2)) (encProd (encFinEnum (Fin m)) encUnit)) (match t with
+        | .key j => .inl (j, ()) | .submit i j => .inr (i, j, ())) ∧
+    (jucBackPort m).query b = encProd (encFinEnum (Fin m)) sigBackPort.query (b.ssid, b.query) :=
+  ⟨rfl, by cases t <;> rfl, rfl⟩
+
+example (rq : ROCommitQuery) (v : ℕ) (nq : ROCommitNetQ) (nr : ROCommitNetR) :
+    roQueryPort.query rq = encProd encBool encNat rq ∧
+    roQueryPort.reply v = encNat v ∧
+    roCommitRawNetPort.query nq = encSum encBool (encSum encNat encROCommitQuery) (match nq with
+      | .readCommit => .inl false | .readOpen => .inl true
+      | .deliverCommit c => .inr (.inl c) | .deliverOpen o => .inr (.inr o)) ∧
+    roCommitRawNetPort.reply nr =
+      encOption (encSum (encOption encNat) (encOption encROCommitQuery)) (match nr with
+        | .ack => none | .commitMsg c => some (.inl c) | .openMsg o => some (.inr o)) :=
+  ⟨rfl, rfl, by cases nq <;> rfl, by cases nr <;> rfl⟩
 
 end CslibFrontierTests.Crypto.Protocols.UC.PortCodec
 

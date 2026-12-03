@@ -171,28 +171,12 @@ private theorem tickStage2_props {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
     have hne_s_opt : fs.rebCandSalt ≠ s_opt.val := by
       intro heq_s; apply hcoll_nz
       have hins_ub : fs.rebInsCount + 16 ≤ 8 * (slabScale n_max) ^ 12 := by
-        have hL2 := two_le_slabScale n_max
-        have : 4096 ≤ (slabScale n_max) ^ 12 := by
-          calc 4096 = 2 ^ 12 := by norm_num
-            _ ≤ (slabScale n_max) ^ 12 := Nat.pow_le_pow_left hL2 12
+        have : 4096 ≤ (slabScale n_max) ^ 12 := Nat.pow_le_pow_left (two_le_slabScale n_max) 12
         rcases hcur_r with ⟨_, hi0⟩ | ⟨_, hc_le, hins_le⟩ <;> omega
-      refine rebScanSteps_rebCollision_eq_zero_of_inj hc.hth θ 16 fs hc.rebCollision_zero
-        hcnt_3L hins_ub (fun l₁ hl₁ l₂ hl₂ _ _ hfp_eq => ?_) ⟨rm0, hvr0, hrr0⟩
-      have hmem_fp {l : ℕ} (hl : l < fs.bktCount b) :
-          ∃ u ∈ W_keys.filter
-              (fun u => feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val = b),
-            u.val = fs.keyValAt c U n_max θ.1 b l ∧
-            fs.fpAt c U n_max θ fs.rebCandSalt b l = fpHash c U n_max θ.2 s_opt u := by
-        obtain ⟨hm, hfb⟩ := hc.mem_dom_of_loc hb hl
-        refine ⟨⟨_, (hc.active_item b hb l hl).1⟩, mem_filter.mpr ⟨hdom_sub hm, hfb⟩, rfl, ?_⟩
-        simp [FastState.fpAt, heq_s, s_opt.isLt, (hc.active_item b hb l hl).1]
-      obtain ⟨u₁, hw₁, hk₁, hf₁⟩ := hmem_fp hl₁
-      obtain ⟨u₂, hw₂, hk₂, hf₂⟩ := hmem_fp hl₂
-      have hkv_eq : fs.keyValAt c U n_max θ.1 b l₁ = fs.keyValAt c U n_max θ.1 b l₂ :=
-        hk₁ ▸ hk₂ ▸ congrArg Fin.val (hs_opt_inj hw₁ hw₂ (hf₁.symm.trans (hfp_eq.trans hf₂)))
-      exact hc.quot_inj b hb l₁ hl₁ l₂ hl₂
-        ((hc.active_item b hb l₁ hl₁).2.2.1.symm.trans
-          (hkv_eq ▸ (hc.active_item b hb l₂ hl₂).2.2.1))
+      apply rebScanSteps_rebCollision_eq_zero_of_inj hc.hth θ 16 fs hc.rebCollision_zero
+        hcnt_3L hins_ub _ ⟨rm0, hvr0, hrr0⟩
+      intro i hi j hj _ _ hfp
+      exact hc.injOn_fpAt_of_injOn_fpHash hdom_sub hb hs_opt_inj hi hj (heq_s ▸ hfp)
     have hlt_s_opt : fs.rebCandSalt < s_opt.val := Nat.lt_of_le_of_ne hc_le_s_opt hne_s_opt
     refine ⟨hm_clk, by dsimp only; rw [hm_buf, hm_ep], ?_, ?_⟩
     · dsimp only [stageWorkRemaining]
@@ -265,12 +249,7 @@ private theorem tickStage3_props {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
     | some p =>
       rcases p with ⟨b₀, loc₀⟩; dsimp only
       obtain ⟨_, hna_eq, hia_eq, _, _⟩ :=
-        hv_o.delete_spec (rKey := fs.rKeyAt c U n_max θ b₀ loc₀)
-          (by
-            dsimp only [FastState.rKeyAt]
-            split_ifs with hu
-            · exact fpReducedKey_lt c U n_max θ.2 ⟨_, hu⟩
-            · exact Nat.two_pow_pos _)
+        hv_o.delete_spec (rKeyAt_lt θ fs b₀ loc₀)
       set tr' := bufDelete (cTabWhp c) (bCharWhp n_max) (fs.buf fs.oldEp)
         (fs.rKeyAt c U n_max θ b₀ loc₀)
       have hbuf_o' : Function.update fs.buf fs.oldEp tr' fs.oldEp = tr' :=

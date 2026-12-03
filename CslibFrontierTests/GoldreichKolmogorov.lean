@@ -9,7 +9,8 @@ module
 
 import CslibFrontier.Computability.Kolmogorov.UniversalMachine
 
-/-! Checked clients of Goldreich's Theorem 1.10 (complexity with respect to a universal machine),
+/-! Checked clients of Goldreich's Theorems 1.9 and 1.10 (existence of a universal machine
+and complexity with respect to it),
 `Turing.MultiTapeTM.IsUniversal.exists_ecomplexity_le`. Applied to a machine computing the
 identity it gives the first fact listed after the theorem in the December 2006 draft:
 `K(s) ≤ |s| + O(1)`. -/
@@ -20,10 +21,11 @@ namespace CslibFrontierTests.GoldreichKolmogorov
 
 open Turing MultiTapeTM Cslib.Kolmogorov DescriptionMethod
 
-/-- `K_U(s) ≤ |s| + O(1)` for every universal machine `U` (Goldreich, the first fact after
-Theorem 1.10): apply the theorem to a machine computing the identity. -/
-example {k : ℕ} {S : Type*} {U : MultiTapeTM k Bool S} (hU : U.IsUniversal) :
+/-- A universal machine satisfying `K_U(s) ≤ |s| + O(1)` for every string. -/
+example : ∃ (k : ℕ) (S : Type) (U : MultiTapeTM k Bool S), U.IsUniversal ∧
     ∃ c : ℕ, ∀ s : List Bool, (ofMultiTapeTM U).ecomplexity s ≤ s.length + c := by
+  obtain ⟨k, S, U, hU⟩ := exists_isUniversal
+  refine ⟨k, S, U, hU, ?_⟩
   obtain ⟨_, _, _, M, ⟨L⟩⟩ := exists_simulation_literal
   obtain ⟨c, hc⟩ := hU.exists_ecomplexity_le M
   refine ⟨c, fun s => (hc s).trans ?_⟩

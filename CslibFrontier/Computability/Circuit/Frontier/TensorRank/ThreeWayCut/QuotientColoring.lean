@@ -36,6 +36,8 @@ set_option linter.privateModule false
 open MeasureTheory ProbabilityTheory Real Set
 open scoped RealInnerProductSpace
 
+open SimpleGraph (closedBall)
+
 namespace Cslib.Circuits.Frontier.TensorRank
 
 open Cslib.Circuits.Frontier.Gaussian Cslib.Circuits.Frontier.Multigraph

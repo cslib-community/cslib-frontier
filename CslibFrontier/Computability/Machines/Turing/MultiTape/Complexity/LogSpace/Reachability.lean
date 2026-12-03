@@ -115,10 +115,10 @@ theorem reflTransGen_viewSucc_iff {finite next : FiniteCfg k Bool State} :
 
 open scoped Classical in
 /-- **Enough rounds find every reachable view**: under a space bound `s`, breadth-first search
-for at least `2 ^ (2 * coreLengthBound k State n s + 1)` rounds finds exactly the views reachable
+for at least `viewCountBound k State n s` rounds finds exactly the views reachable
 from the initial view. -/
 theorem mem_search_iff {input : List Bool} {s rounds : ℕ} (hs : ntm.RunsInSpace input s)
-    (hrounds : 2 ^ (2 * coreLengthBound k State input.length s + 1) ≤ rounds)
+    (hrounds : viewCountBound k State input.length s ≤ rounds)
     {finite : FiniteCfg k Bool State} :
     finite ∈ Cslib.Reachability.search ntm.viewSucc rounds (ntm.initView input) ↔
       Relation.ReflTransGen ntm.ViewStep (ntm.initView input) finite := by
@@ -216,13 +216,13 @@ theorem computableInPolyTime_initView {α : Type} (enc : α ↪ List Bool) :
 
 open scoped Classical in
 /-- **Breadth-first search finds few short views**: under a space bound `s`, any number of rounds
-of the search from the initial view finds at most `2 ^ (2 * coreLengthBound + 1)` views, each
+of the search from the initial view finds at most `viewCountBound k State n s` views, each
 encoded within `2 * viewLengthBound + 1` bits. -/
 theorem length_encList_search_le {input : List Bool} {s : ℕ} (hs : ntm.RunsInSpace input s)
     (rounds : ℕ) :
     (encList encFiniteCfg (Cslib.Reachability.search ntm.viewSucc rounds
       (ntm.initView input))).length ≤
-        2 ^ (2 * coreLengthBound k State input.length s + 1) *
+        viewCountBound k State input.length s *
           (2 * viewLengthBound k State input.length s + 1) := by
   have hreach (finite) (hf : finite ∈ Cslib.Reachability.search ntm.viewSucc rounds
       (ntm.initView input)) : Relation.ReflTransGen ntm.ViewStep (ntm.initView input) finite :=
@@ -239,12 +239,12 @@ the list of views found by breadth-first search from the initial view is polynom
 encoded instance. -/
 theorem exists_computableInPolyTime_search {α : Type} {enc : α ↪ List Bool} {c : ℕ}
     (hs : ∀ a, ntm.RunsInSpace (enc a) (c * (Nat.log2 (enc a).length + 1))) :
-    ∃ rounds : α → ℕ, (∀ a, 2 ^ (2 * coreLengthBound k State (enc a).length
-        (c * (Nat.log2 (enc a).length + 1)) + 1) ≤ rounds a) ∧
+    ∃ rounds : α → ℕ, (∀ a, viewCountBound k State (enc a).length
+        (c * (Nat.log2 (enc a).length + 1)) ≤ rounds a) ∧
       ComputableInPolyTime (fun a => Cslib.Reachability.search ntm.viewSucc (rounds a)
         (ntm.initView (enc a))) enc (encList encFiniteCfg) := by
   set rounds : α → ℕ := fun a => polyClock (logSpaceClockExponent k State c) (enc a).length
-  refine ⟨rounds, fun _ => two_pow_coreLengthBound_log_le k State c _, ?_⟩
+  refine ⟨rounds, fun _ => viewCountBound_log_le_polyClock k State c _, ?_⟩
   -- the number of rounds in unary
   have hcount : ComputableInPolyTime rounds enc encUnary := by
     simp only [rounds, polyClock]
@@ -260,6 +260,6 @@ theorem exists_computableInPolyTime_search {α : Type} {enc : α ↪ List Bool} 
       (ComputableInPolyTime.const []))
     (ComputableInPolyTime.expand computableInPolyTime_viewSucc) hbound fun a i _ =>
       (length_encList_search_le (hs a) i).trans
-        (Nat.mul_le_mul_right _ (two_pow_coreLengthBound_log_le k State c _))
+        (Nat.mul_le_mul_right _ (viewCountBound_log_le_polyClock k State c _))
 
 end Turing.MultiTapeNTM

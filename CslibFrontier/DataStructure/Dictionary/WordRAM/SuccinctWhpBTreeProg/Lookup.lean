@@ -88,27 +88,14 @@ theorem btreeLookupGenProg_spec {c U V w n_max base sIdx insCount q : ℕ}
   simp only [wp_large_wVal henv.2.2.2.1, pure_bind]
   rcases hres with ⟨hres0, hmap0, _, _⟩ |
       ⟨_, r, hres1, _, _, _, _, _, _, _, hmap1, _, _⟩
-  · refine ⟨by rw [clientState_bind, hst, hres0]; rfl,
-      by rw [clientResult_bind, hst, hres0, hmap0]; rfl, ?_,
-      validProg_bind hvp <| by
-        rw [hst, hres0]
-        exact validProg_pure _⟩
-    rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hst, hres0]
-    simpa only [↓reduceIte, memoryCost_pure, Nat.add_zero] using hmc
-  · refine ⟨?_, ?_, ?_, ?_⟩
-    · rw [clientState_bind, hst, hres1]
-      simp only [Nat.one_ne_zero, ↓reduceIte]
-      rw [clientState_bind, clientState_laneGetGenProg]; rfl
-    · simp only [client_simps, hst, hres1, hmap1, Nat.one_ne_zero, ↓reduceIte,
-      clientResult_laneGetGenProg]
-    · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hst, hres1, Nat.one_ne_zero,
-        ↓reduceIte, memoryCost_laneGetGenProg, memoryCost_pure]
-      omega
-    · refine validProg_bind hvp ?_
-      simp only [hst, hres1, Nat.one_ne_zero, ↓reduceIte]
-      refine validProg_bind (validWhpProg_laneGetGenProg _) ?_
-      rw [clientState_laneGetGenProg]
-      exact validProg_pure _
+  · have hloc := bind_of_readOnly hst hres0 hvp
+    rw [(hloc _ _).1, (hloc _ _).2.1, (hloc _ _).2.2.1, (hloc _ _).2.2.2, hmap0]
+    exact ⟨rfl, rfl, by simpa using hmc, validProg_pure _⟩
+  · have hloc := bind_of_readOnly hst hres1 hvp
+    rw [(hloc _ _).1, (hloc _ _).2.1, (hloc _ _).2.2.1, (hloc _ _).2.2.2, hmap1]
+    simp only [Nat.one_ne_zero, ↓reduceIte, laneGetGenProg_eq_pure, pure_bind,
+      memoryCost_pure, Nat.add_zero]
+    exact ⟨rfl, rfl, hmc, validProg_pure _⟩
 
 theorem realizes_btreeLookupGen :
     Realizes .exact btreeLookupGenProg

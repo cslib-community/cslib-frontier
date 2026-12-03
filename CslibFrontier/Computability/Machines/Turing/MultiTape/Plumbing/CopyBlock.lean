@@ -16,7 +16,8 @@ import Mathlib.Tactic.FinCases
 
 `Turing.MultiTapeTM.copyBlock` copies a block from work tape `0` to work tape `1`, using a
 unary counter on work tape `2`. Each nonblank counter cell authorizes one transfer, including
-a blank source cell, and is erased. All three heads advance together. The first blank counter
+a blank source cell. Counters are erased by default and may be retained for a later sweep. All
+three heads advance together. The first blank counter
 cell halts the machine without moving a head. The optional erasure mode also clears the source.
 
 The machine has one control state. Its contract allows arbitrary initial head positions and
@@ -48,10 +49,11 @@ namespace Turing.MultiTapeTM
 
 variable {Symbol : Type*} {input : List Symbol}
 
-/-- Copy from tape `0` to tape `1` while erasing a unary counter on tape `2`.
+/-- Copy from tape `0` to tape `1` using a unary counter on tape `2`.
+If `consume` is true, erase each nonblank counter cell as it is used.
 If `erase` is true, also erase each copied source cell. Physical blanks in the source are copied
-as blanks; only the counter determines where the block ends. -/
-@[expose] def copyBlock (erase : Bool) : MultiTapeTM 3 Symbol Unit :=
+as blanks. Only the counter determines where the block ends. -/
+@[expose] def copyBlock (erase : Bool) (consume : Bool := true) : MultiTapeTM 3 Symbol Unit :=
   ofTr () fun _ _ work =>
     match work 2 with
     | none =>
@@ -60,7 +62,7 @@ as blanks; only the counter determines where the block ends. -/
       { inputTape := 0
         workTapes := fun i =>
           (if i = 0 then (if erase then some none else none)
-            else if i = 1 then some (work 0) else some none, 1)
+            else if i = 1 then some (work 0) else if consume then some none else none, 1)
         output := none
         state := some () }
 
@@ -127,7 +129,8 @@ private theorem writeBlock_succ (tape : ℤ → Option Symbol) (start : ℤ)
     simp only [hiff]
 
 /-- The tapes after `count` transfers, before or after the final halting transition. -/
-@[expose] def tapes (erase : Bool) (cfg : Cfg 3 Symbol Unit input) (count : ℕ) :
+@[expose] def tapes (erase : Bool) (cfg : Cfg 3 Symbol Unit input) (count : ℕ)
+    (consume : Bool := true) :
     Fin 3 → ℤ → Option Symbol :=
   fun i => if i = 0 then
       if erase then writeBlock (cfg.workTapes 0) (cfg.workTapePos 0) (fun _ => none) count
@@ -135,40 +138,48 @@ private theorem writeBlock_succ (tape : ℤ → Option Symbol) (start : ℤ)
     else if i = 1 then
       writeBlock (cfg.workTapes 1) (cfg.workTapePos 1)
         (fun j => cfg.workTapes 0 (cfg.workTapePos 0 + j)) count
-    else writeBlock (cfg.workTapes 2) (cfg.workTapePos 2) (fun _ => none) count
+    else if consume then writeBlock (cfg.workTapes 2) (cfg.workTapePos 2) (fun _ => none) count
+    else cfg.workTapes 2
 
 /-- The configuration after `count` transfers, still in the running state. -/
-@[expose] def progress (erase : Bool) (cfg : Cfg 3 Symbol Unit input) (count : ℕ) :
+@[expose] def progress (erase : Bool) (cfg : Cfg 3 Symbol Unit input) (count : ℕ)
+    (consume : Bool := true) :
     Cfg 3 Symbol Unit input :=
-  ⟨some (), cfg.inputPos, tapes erase cfg count, fun i => cfg.workTapePos i + count, cfg.output⟩
+  ⟨some (), cfg.inputPos, tapes erase cfg count consume,
+    fun i => cfg.workTapePos i + count, cfg.output⟩
 
-/-- The final configuration: the transferred segments, erased counter, shifted heads and
+/-- The final configuration: the transferred segments, counter, shifted heads and
 unchanged input position and output. -/
-@[expose] def finish (erase : Bool) (cfg : Cfg 3 Symbol Unit input) (count : ℕ) :
+@[expose] def finish (erase : Bool) (cfg : Cfg 3 Symbol Unit input) (count : ℕ)
+    (consume : Bool := true) :
     Cfg 3 Symbol Unit input :=
-  (progress erase cfg count).withState none
+  (progress erase cfg count consume).withState none
 
 @[simp] theorem progress_zero (erase : Bool) (cfg : Cfg 3 Symbol Unit input)
-    (hstate : cfg.state = some ()) : progress erase cfg 0 = cfg := by
+    (hstate : cfg.state = some ())
+    (consume : Bool := true) : progress erase cfg 0 consume = cfg := by
   refine Cfg.ext hstate.symm rfl ?_ ?_ rfl
   · funext i
-    fin_cases i <;> simp [progress, tapes]
+    fin_cases i <;> cases consume <;> simp [progress, tapes]
   · funext i
     simp [progress]
 
-private theorem source_at_progress (erase : Bool) (cfg : Cfg 3 Symbol Unit input) (count : ℕ) :
-    (progress erase cfg count).workTapeSymbols 0 =
+private theorem source_at_progress (erase : Bool) (cfg : Cfg 3 Symbol Unit input) (count : ℕ)
+    (consume : Bool := true) :
+    (progress erase cfg count consume).workTapeSymbols 0 =
       cfg.workTapes 0 (cfg.workTapePos 0 + count) := by
   cases erase <;> simp [progress, tapes, Cfg.workTapeSymbols]
 
-private theorem counter_at_progress (erase : Bool) (cfg : Cfg 3 Symbol Unit input) (count : ℕ) :
-    (progress erase cfg count).workTapeSymbols 2 =
+private theorem counter_at_progress (erase : Bool) (cfg : Cfg 3 Symbol Unit input) (count : ℕ)
+    (consume : Bool := true) :
+    (progress erase cfg count consume).workTapeSymbols 2 =
       cfg.workTapes 2 (cfg.workTapePos 2 + count) := by
-  simp [progress, tapes, Cfg.workTapeSymbols]
+  cases consume <;> simp [progress, tapes, Cfg.workTapeSymbols]
 
 private theorem step_progress (erase : Bool) (cfg : Cfg 3 Symbol Unit input) (count : ℕ)
-    (hcount : cfg.workTapes 2 (cfg.workTapePos 2 + count) ≠ none) :
-    (copyBlock erase).step (progress erase cfg count) = progress erase cfg (count + 1) := by
+    (hcount : cfg.workTapes 2 (cfg.workTapePos 2 + count) ≠ none) (consume : Bool := true) :
+    (copyBlock erase consume).step (progress erase cfg count consume) =
+      progress erase cfg (count + 1) consume := by
   rw [step_of_state (by rfl)]
   simp only [copyBlock, tr_ofTr, counter_at_progress, source_at_progress]
   cases hc : cfg.workTapes 2 (cfg.workTapePos 2 + count) with
@@ -181,7 +192,7 @@ private theorem step_progress (erase : Bool) (cfg : Cfg 3 Symbol Unit input) (co
       · cases erase <;> simp [Action.apply, progress, tapes, writeBlock_succ]
       · simp only [Action.apply, progress, tapes]
         simp [writeBlock_succ]
-      · simp [Action.apply, progress, tapes, writeBlock_succ]
+      · cases consume <;> simp [Action.apply, progress, tapes, writeBlock_succ]
     · funext i
       simp [Action.apply, progress, Nat.cast_add, add_assoc]
     · simp [Action.apply, progress]
@@ -189,23 +200,24 @@ private theorem step_progress (erase : Bool) (cfg : Cfg 3 Symbol Unit input) (co
 /-- Each nonblank counter cell permits one native transfer. -/
 theorem runFrom_progress (erase : Bool) (cfg : Cfg 3 Symbol Unit input) (count : ℕ)
     (hstate : cfg.state = some ())
-    (hcount : ∀ j < count, cfg.workTapes 2 (cfg.workTapePos 2 + j) ≠ none) :
-    (copyBlock erase).runFrom cfg count = progress erase cfg count := by
+    (hcount : ∀ j < count, cfg.workTapes 2 (cfg.workTapePos 2 + j) ≠ none)
+    (consume : Bool := true) :
+    (copyBlock erase consume).runFrom cfg count = progress erase cfg count consume := by
   induction count with
   | zero => simpa only [runFrom, Function.iterate_zero, id_eq] using
-      (progress_zero erase cfg hstate).symm
+      (progress_zero erase cfg hstate consume).symm
   | succ count ih =>
     rw [runFrom_succ, ih (fun j hj => hcount j (by omega))]
-    exact step_progress erase cfg count (hcount count (by omega))
+    exact step_progress erase cfg count (hcount count (by omega)) consume
 
 /-- The exact result of transferring a counted block. Only the counter must be nonblank:
 the copied block may contain any mixture of symbols and physical blanks. -/
 theorem runFrom_copyBlock (erase : Bool) (cfg : Cfg 3 Symbol Unit input) (count : ℕ)
     (hstate : cfg.state = some ())
     (hcount : ∀ j < count, cfg.workTapes 2 (cfg.workTapePos 2 + j) ≠ none)
-    (hend : cfg.workTapes 2 (cfg.workTapePos 2 + count) = none) :
-    (copyBlock erase).runFrom cfg (count + 1) = finish erase cfg count := by
-  rw [runFrom_succ, runFrom_progress erase cfg count hstate hcount, step_of_state (by rfl)]
+    (hend : cfg.workTapes 2 (cfg.workTapePos 2 + count) = none) (consume : Bool := true) :
+    (copyBlock erase consume).runFrom cfg (count + 1) = finish erase cfg count consume := by
+  rw [runFrom_succ, runFrom_progress erase cfg count hstate hcount consume, step_of_state (by rfl)]
   simp only [copyBlock, tr_ofTr, counter_at_progress, hend]
   simp [Action.apply, finish, progress, Cfg.withState]
 
@@ -214,13 +226,13 @@ theorem runFrom_copyBlock (erase : Bool) (cfg : Cfg 3 Symbol Unit input) (count 
 theorem haltsAt_copyBlock (erase : Bool) (cfg : Cfg 3 Symbol Unit input) (count : ℕ)
     (hstate : cfg.state = some ())
     (hcount : ∀ j < count, cfg.workTapes 2 (cfg.workTapePos 2 + j) ≠ none)
-    (hend : cfg.workTapes 2 (cfg.workTapePos 2 + count) = none) :
-    (copyBlock erase).HaltsAt cfg (count + 1) := by
+    (hend : cfg.workTapes 2 (cfg.workTapePos 2 + count) = none) (consume : Bool := true) :
+    (copyBlock erase consume).HaltsAt cfg (count + 1) := by
   constructor
-  · rw [runFrom_copyBlock erase cfg count hstate hcount hend]
+  · rw [runFrom_copyBlock erase cfg count hstate hcount hend consume]
     rfl
   · intro j hj
-    rw [runFrom_progress erase cfg j hstate (fun i hi => hcount i (by omega))]
+    rw [runFrom_progress erase cfg j hstate (fun i hi => hcount i (by omega)) consume]
     simp [Cfg.Halted, progress]
 
 /-- Every visited head position lies in the transferred interval together with its right
@@ -228,14 +240,16 @@ boundary. The final halting transition visits no additional cell. -/
 theorem workTapePos_runFrom (erase : Bool) (cfg : Cfg 3 Symbol Unit input) (count : ℕ)
     (hstate : cfg.state = some ())
     (hcount : ∀ j < count, cfg.workTapes 2 (cfg.workTapePos 2 + j) ≠ none)
-    (hend : cfg.workTapes 2 (cfg.workTapePos 2 + count) = none) (time : ℕ) (i : Fin 3) :
-    ((copyBlock erase).runFrom cfg time).workTapePos i = cfg.workTapePos i + min time count := by
+    (hend : cfg.workTapes 2 (cfg.workTapePos 2 + count) = none) (time : ℕ) (i : Fin 3)
+    (consume : Bool := true) :
+    ((copyBlock erase consume).runFrom cfg time).workTapePos i =
+      cfg.workTapePos i + min time count := by
   by_cases ht : time ≤ count
-  · rw [runFrom_progress erase cfg time hstate fun j hj => hcount j (by omega),
+  · rw [runFrom_progress erase cfg time hstate (fun j hj => hcount j (by omega)) consume,
       Nat.min_eq_left ht]
     rfl
-  · rw [(haltsAt_copyBlock erase cfg count hstate hcount hend).runFrom_eq (by omega),
-      runFrom_copyBlock erase cfg count hstate hcount hend, Nat.min_eq_right (by omega)]
+  · rw [(haltsAt_copyBlock erase cfg count hstate hcount hend consume).runFrom_eq (by omega),
+      runFrom_copyBlock erase cfg count hstate hcount hend consume, Nat.min_eq_right (by omega)]
     rfl
 
 /-- A native run path for a length-`count` block visits at most `3 * (count + 1)` work-tape
@@ -243,16 +257,16 @@ cells, independent of the initial heads and of data outside the three touched in
 theorem space_copyBlock_le (erase : Bool) (cfg : Cfg 3 Symbol Unit input) (count : ℕ)
     (hstate : cfg.state = some ())
     (hcount : ∀ j < count, cfg.workTapes 2 (cfg.workTapePos 2 + j) ≠ none)
-    (hend : cfg.workTapes 2 (cfg.workTapePos 2 + count) = none) :
-    (MultiTapeNTM.RunPath.ofDeterministic (copyBlock erase) cfg (count + 1)).space ≤
+    (hend : cfg.workTapes 2 (cfg.workTapePos 2 + count) = none) (consume : Bool := true) :
+    (MultiTapeNTM.RunPath.ofDeterministic (copyBlock erase consume) cfg (count + 1)).space ≤
       3 * (count + 1) := by
   classical
   apply le_trans (MultiTapeNTM.RunPath.space_le_sum_card _
     (S := fun i => Finset.Icc (cfg.workTapePos i) (cfg.workTapePos i + count)) ?_)
   · simp [add_assoc]
   · rintro c ⟨t, rfl⟩ i
-    change ((copyBlock erase).runFrom cfg t.val).workTapePos i ∈ _
-    rw [workTapePos_runFrom erase cfg count hstate hcount hend]
+    change ((copyBlock erase consume).runFrom cfg t.val).workTapePos i ∈ _
+    rw [workTapePos_runFrom erase cfg count hstate hcount hend t.val i consume]
     simp only [Finset.mem_Icc]
     constructor <;> omega
 

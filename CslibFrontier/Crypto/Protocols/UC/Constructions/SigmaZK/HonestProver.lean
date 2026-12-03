@@ -324,27 +324,10 @@ theorem advantage_sigmaZK_honestProver [DecidableRel cfg.rel] [DecidableEq X] [D
                   · exact ⟨⟨fun h1' => (h1 h1').elim, trivial, trivial⟩, rfl⟩
                 · simp only [realNormStep, idealStep, repHonest_verifier, h1, h0, ↓reduceIte, hr,
                     hi, PMF.map_comp]
-                  let s0 : IdealState X T E Z := repHonest ((.ready x w, .committed e), fc)
-                  have hfn : (Prod.map id (repHonest (W := W)) ∘
-                      (fun mp => if mp.1 = some (x', t') then
-                          ((.inr (.inl .ack) :
-                              ExecSpec W X T E Z (.inr (.inr (.inl (.deliverCommit x' t'))))),
-                            ((mp.2, .opened e x' t'), ValComState.applyOpen fc))
-                        else (.inr (.inl .ack), ((mp.2, .committed e), fc))) ∘
-                      fun tz : T × Z => (some (x, tz.1), .sentCommitNorm x tz.1 tz.2)) =
-                    ((fun ms : Option (X × T) × SigmaZKSimState X T E Z =>
-                        if ms.1 = some (x', t') then
-                          (.inr (.inl .ack),
-                            ({ ms.2 with
-                                fcom := ValComState.applyOpen ms.2.fcom,
-                                verifier := .opened e x' t' }, s0.2))
-                        else (.inr (.inl .ack), (ms.2, s0.2))) ∘
-                      fun tz : T × Z =>
-                        (some (x, tz.1), { s0.1 with simTranscript := some (x, tz.1, tz.2) })) := by
-                    funext tz; dsimp only [Function.comp_def, Prod.map_apply, id_eq, s0]
-                    split_ifs <;> rfl
-                  rw [hfn]
-                  exact (hhvzk w x hR e').map _
+                  convert (hhvzk w x hR e').map _ using 2
+                  funext tz
+                  dsimp only [Function.comp_apply, Prod.map_apply, id_eq]
+                  split_ifs <;> rfl
         | readResp =>
           left
           obtain ⟨hrel, hst, hsp, hsim⟩ := ensureProverRespNormVal_spec cfg p v fc

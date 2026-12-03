@@ -147,10 +147,8 @@ private theorem compPromoteStep_effect {metaBase itemBase U V w N m_cap b k : �
       StateTransitionSpec.clientState_pure]
   set s₄ := (Memory.spec 0).clientState s₃
     (winShrinkLeftGenProg ((mkCompParams U V w N, metaBase), (b_win, n')))
-  set s₅ := (Memory.spec 0).clientState s₄
-    (writeCompQuotGenProg (((mkCompParams U V w N, itemBase), b_win), qA g_u))
-  set s₆ := (Memory.spec 0).clientState s₅
-    (writeCompValGenProg (((mkCompParams U V w N, itemBase), b_win), vA g_u))
+  set s₆ := (Memory.spec 0).clientState s₄
+    (writeCompItemGenProg (((mkCompParams U V w N, itemBase), b_win), (qA g_u, vA g_u)))
   set s₇ := (Memory.spec 0).clientState s₆
     (compRemoveTailGMOnlyGenProg ((mkCompParams U V w N, metaBase), b))
   have hres_all : (Memory.spec 0).clientResult s (compPromoteStepGenProg d) = k + 1 := by
@@ -158,7 +156,7 @@ private theorem compPromoteStep_effect {metaBase itemBase U V w N m_cap b k : �
       hst_ds, hres_ds]
   have hst_all : s' = s₇ := by
     simp [s', d, compPromoteStepGenProg, compPromoteFinishStepProg,
-      hst_gm, hres_gm, hst_ds, hres_ds, hmv_st, hmv_res, s₇, s₆, s₅, s₄]
+      hst_gm, hres_gm, hst_ds, hres_ds, hmv_st, hmv_res, s₇, s₆, s₄]
   have hgu_lt : g_u < N := by dsimp only [g_u]; omega
   have hgtop_lt : g_top < N := by dsimp only [g_top]; omega
   have hbwin_lt_N : b_win < N := by omega
@@ -181,7 +179,7 @@ private theorem compPromoteStep_effect {metaBase itemBase U V w N m_cap b k : �
   obtain ⟨hg_f2, hl_f2, hq_f2, hv_f2⟩ := writeQuotValProg_effect hwg hgtop_lt
     (quotAt_lt _ _ _ _ _ _ _) (valAt_lt _ _ _ _ _ _ _ _) sf₁
   obtain ⟨_, _, _, htd1_eq, hdt1_eq⟩ := copyCompItem_meta_frame henv.pos_w henv.meta_le_item
-    hp_top.2.1 hp_u.2.1 s
+    d_top d_u s
   have hcpl2 : WindowCoupled metaBase itemBase U V w N b_win (n' + 1) (b_win + (n' + 1))
       sf₂ s₂ :=
     windowCoupled_copyCompItem henv.pos_w henv.meta_le_item hb_pos (by rw [hn1_eq]; exact htot_N)
@@ -195,7 +193,7 @@ private theorem compPromoteStep_effect {metaBase itemBase U V w N m_cap b k : �
   obtain ⟨hg_f3, hl_f3, hq_f3, hv_f3⟩ := writeQuotValProg_effect hwg hbwin_lt_N
     (quotAt_lt _ _ _ _ _ _ _) (valAt_lt _ _ _ _ _ _ _ _) sf₂
   obtain ⟨_, _, _, htd2_step, hdt2_step⟩ := copyCompItem_meta_frame henv.pos_w henv.meta_le_item
-    hp_last.2.1 hp_top.2.1 s₁
+    d_last d_top s₁
   have htd2_eq : compTDAt metaBase U w N s₂.mem = td := htd2_step.trans htd1_eq
   have hcpl6 : WindowCoupled metaBase itemBase U V w N (b_win + 1) n' ((b_win + 1) + n')
       sf₃ s₆ := by
@@ -204,8 +202,8 @@ private theorem compPromoteStep_effect {metaBase itemBase U V w N m_cap b k : �
       (quotAt_lt 0 U (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem g_u)
       (valAt_lt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem g_u)
       hg_f3 hl_f3 hq_f3 hv_f3
-    dsimp only [s₆, s₅] at h ⊢
-    rw [clientState_writeCompValGenProg, clientState_writeCompQuotGenProg]
+    dsimp only [s₆] at h ⊢
+    rw [clientState_writeCompItemGenProg]
     rwa [htd2_eq] at h
   have hgm6_eq : compGmAt metaBase U w N s₆.mem = gm :=
     hcpl6.gm_eq.trans ((hg_f3.trans (hg_f2.trans hg_f1)).trans hgm_fix_eq)
@@ -215,7 +213,7 @@ private theorem compPromoteStep_effect {metaBase itemBase U V w N m_cap b k : �
     (tailBijection_of_gm_eq hgm6_eq htail) (by rw [hgm6_eq]; omega)
   rw [hgm6_eq] at hgm7
   obtain ⟨_, _, _, htd3_step, hdt3_step⟩ := copyCompItem_meta_frame henv.pos_w henv.meta_le_item
-    (Nat.lt_add_of_pos_right (Nat.succ_pos n')) hp_last.2.1 s₂
+    b_win d_last s₂
   have hdt3_eq : compDTAt metaBase U w N s₃.mem = compDTAt metaBase U w N s.mem :=
     hdt3_step.trans (hdt2_step.trans hdt1_eq)
   have htd3_eq : compTDAt metaBase U w N s₃.mem = td := htd3_step.trans htd2_eq
@@ -231,8 +229,7 @@ private theorem compPromoteStep_effect {metaBase itemBase U V w N m_cap b k : �
       (compOpFrame_copyCompItem henv.pos_w hdlast_cap hdtop_cap s₁).trans <|
       (compOpFrame_copyCompItem henv.pos_w hbwin_cap hdlast_cap s₂).trans <|
       (compOpFrame_tailWindow hf_w4 hout_w4).trans <|
-      (compOpFrame_writeCompQuot henv.pos_w hbwin_cap s₄).trans <|
-      (compOpFrame_writeCompVal henv.pos_w hbwin_cap s₅).trans <|
+      (compOpFrame_writeCompItem henv.pos_w hbwin_cap s₄).trans <|
       CompOpFrame.of_gmFrame hfr7
   obtain ⟨_, _, _, hq_ps, hv_ps, hl_ps, hgm_ps⟩ :=
     promoteStepProg_effect (base := 0) (U := U) (V := V) (w := ghostW w) (n_max := N)

@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinato
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.PolyTime
+import Mathlib.Algebra.Order.Floor.Semifield
 
 /-!
 # Preimage counting and self-reduction for constant-locality Boolean maps
@@ -552,15 +553,11 @@ private theorem computableInO_of_declared_localMap_bounds {β : Type*} {encOut :
     have hXN : X ≤ N := Nat.le_ceil X
     have hN1 : 1 ≤ N := Nat.one_le_ceil_iff.mpr (Real.rpow_pos_of_pos (by norm_num) _)
     have hNY1 : 1 ≤ N * Y ^ e := Nat.mul_pos hN1 (Nat.one_le_pow _ _ (Nat.le_add_left 1 _))
-    have hTq : T q ≤ c * (N * Y ^ e) + c := by
-      have h1 : X * (((encLocalMapQuery q).length : ℝ) + 1) ^ e ≤
-          (N : ℝ) * (((encLocalMapQuery q).length : ℝ) + 1) ^ e := by gcongr
-      have : (T q : ℝ) ≤ (c * (N * Y ^ e) + c : ℕ) := by
-        dsimp only [Y]
-        push_cast
-        linarith [hT q, mul_le_mul_of_nonneg_left h1 (Nat.cast_nonneg c)]
-      exact_mod_cast this
-    calc T q ≤ c * (N * Y ^ e) + c := hTq
+    calc T q ≤ c * (N * Y ^ e) + c := by
+            apply Nat.cast_le (α := ℝ) |>.mp
+            dsimp only [Y]
+            push_cast
+            exact (hT q).trans (by gcongr)
       _ ≤ c * (N * Y ^ e) + c * (N * Y ^ e) :=
         Nat.add_le_add_left (Nat.le_mul_of_pos_right c hNY1) _
       _ = (c + c) * (N * Y ^ e) := by ring
@@ -965,19 +962,19 @@ public theorem exists_localMapPreimageFinder_declared (k : ℕ) :
   -- Step 4: Trajectory bounds B, M, R, Q
   let B (q : LocalMap × List Bool) : ℕ :=
     2 * (encDeclaredCNF (toDeclaredCNF k q)).length + 1 + q.1.numVars
+  let stateAt (q : LocalMap × List Bool) (i : ℕ) :=
+    (preimageStepWith count)^[i] ⟨toDeclaredCNF k q, []⟩
+  let queryAt (q : LocalMap × List Bool) (i : ℕ) := makePreimageQuery (stateAt q i)
   have hstate : ∀ (q : LocalMap × List Bool) (i : ℕ), i ≤ q.1.numVars →
-      (encPreimageSearchState
-        ((preimageStepWith count)^[i] ⟨toDeclaredCNF k q, []⟩)).length ≤ B q := by
+      (encPreimageSearchState (stateAt q i)).length ≤ B q := by
     intro q i hi
-    simp only [encPreimageSearchState_apply, encPreimageSearchStateFields, length_encProd,
+    simp only [stateAt, encPreimageSearchState_apply, encPreimageSearchStateFields, length_encProd,
       iterate_preimageStepWith_cnf, encBits_apply, length_prefixBits_iterate_preimageStepWith,
       List.length_nil, Nat.zero_add, B]
     omega
   let M (q : LocalMap × List Bool) : ℕ := p_mk * (B q + 1) ^ q_mk
   have hM_le : ∀ (q : LocalMap × List Bool) (i : ℕ), i ≤ q.1.numVars →
-      (encProd encUnary encCNF
-        (makePreimageQuery ((preimageStepWith count)^[i] ⟨toDeclaredCNF k q, []⟩))).length ≤
-        M q :=
+      (encProd encUnary encCNF (queryAt q i)).length ≤ M q :=
     fun q i hi => (hp_mk _).trans
       (Nat.mul_le_mul_left p_mk (Nat.pow_le_pow_left (Nat.add_le_add_right (hstate q i hi) 1) q_mk))
   let N_exp (q : LocalMap × List Bool) : ℕ :=
@@ -986,54 +983,33 @@ public theorem exists_localMapPreimageFinder_declared (k : ℕ) :
     B q + ((B q + 1) ^ d_mk + (c * N_exp q * (M q + 1) ^ e + c))
   let Q (q : LocalMap × List Bool) : ℕ :=
     B q + ((B q + 1) ^ d_mk + a * (M q + 1) ^ b)
-  have hround : ∀ (q : LocalMap × List Bool) (i : ℕ), i ≤ q.1.numVars →
-      (let st := (preimageStepWith count)^[i] ⟨toDeclaredCNF k q, []⟩
-       (encPreimageSearchState st).length +
-        (((encPreimageSearchState st).length + 1) ^ d_mk + T₀ (makePreimageQuery st))) ≤
-        R q := by
-    intro q i hi
-    dsimp only [R]
-    have hst_len := hstate q i hi
-    have hmk_len := hM_le q i hi
-    have hmk_fst :
-        (makePreimageQuery ((preimageStepWith count)^[i] ⟨toDeclaredCNF k q, []⟩)).1 =
-          q.1.numVars := by
-      simp [makePreimageQuery, iterate_preimageStepWith_cnf]
-    have hT_mk :
-        T₀ (makePreimageQuery ((preimageStepWith count)^[i] ⟨toDeclaredCNF k q, []⟩)) ≤
-          c * N_exp q * (M q + 1) ^ e + c := by
-      have h := hT₀ (makePreimageQuery ((preimageStepWith count)^[i] ⟨toDeclaredCNF k q, []⟩))
-      rw [hmk_fst] at h
-      have hpow :
-          (((encProd encUnary encCNF
-            (makePreimageQuery
-              ((preimageStepWith count)^[i] ⟨toDeclaredCNF k q, []⟩))).length : ℝ)
-              + 1) ^ e ≤ ((M q : ℝ) + 1) ^ e := by
-        exact_mod_cast Nat.pow_le_pow_left (Nat.add_le_add_right hmk_len 1) e
-      have h1 := mul_le_mul (Nat.le_ceil _) hpow (by positivity) (Nat.cast_nonneg (N_exp q))
-      have h2 := mul_le_mul_of_nonneg_left h1 (Nat.cast_nonneg c)
-      exact_mod_cast (show
-        (T₀ (makePreimageQuery ((preimageStepWith count)^[i] ⟨toDeclaredCNF k q, []⟩)) : ℝ) ≤
-          ((c * N_exp q * (M q + 1) ^ e + c : ℕ) : ℝ) by
-        push_cast
-        rw [mul_assoc]
-        linarith only [h, h2])
-    have hpow_dmk := Nat.pow_le_pow_left (Nat.add_le_add_right hst_len 1) d_mk
-    omega
-  have hspace : ∀ (q : LocalMap × List Bool) (i : ℕ), i ≤ q.1.numVars →
-      (let st := (preimageStepWith count)^[i] ⟨toDeclaredCNF k q, []⟩
-       (encPreimageSearchState st).length +
-        (((encPreimageSearchState st).length + 1) ^ d_mk + S₀ (makePreimageQuery st))) ≤
-        Q q := by
-    intro q i hi
-    dsimp only [Q]
-    have hst_len := hstate q i hi
-    have hS_mk :=
-      (hS₀ (makePreimageQuery ((preimageStepWith count)^[i] ⟨toDeclaredCNF k q, []⟩))).trans
-        (Nat.mul_le_mul_left a (Nat.pow_le_pow_left (Nat.add_le_add_right (hM_le q i hi) 1) b))
-    have hpow_dmk := Nat.pow_le_pow_left (Nat.add_le_add_right hst_len 1) d_mk
-    omega
-  have hiter := ComputableInO.iterate hdn.inO hdi.inO hstep hround hspace hstate
+  have hround {cost : ℕ × CNF ℕ → ℕ} {limit : LocalMap × List Bool → ℕ}
+      (hcost : ∀ q i, i ≤ q.1.numVars → cost (queryAt q i) ≤ limit q)
+      (q : LocalMap × List Bool) (i : ℕ) (hi : i ≤ q.1.numVars) :
+      let len := (encPreimageSearchState (stateAt q i)).length
+      len + ((len + 1) ^ d_mk + cost (queryAt q i)) ≤ B q + ((B q + 1) ^ d_mk + limit q) := by
+    have hs := hstate q i hi
+    exact Nat.add_le_add hs (Nat.add_le_add (Nat.pow_le_pow_left (Nat.add_le_add_right hs 1) d_mk)
+      (hcost q i hi))
+  have htime (q : LocalMap × List Bool) (i : ℕ) (hi : i ≤ q.1.numVars) :
+      T₀ (queryAt q i) ≤ c * N_exp q * (M q + 1) ^ e + c := by
+    have hn : (queryAt q i).1 = q.1.numVars := by
+      simp [queryAt, stateAt, makePreimageQuery, iterate_preimageStepWith_cnf]
+    have ht := hT₀ (queryAt q i)
+    rw [hn] at ht
+    apply Nat.cast_le (α := ℝ) |>.mp
+    push_cast
+    rw [mul_assoc]
+    refine ht.trans ?_
+    gcongr
+    · exact Nat.le_ceil _
+    · exact_mod_cast hM_le q i hi
+  have hspace (q : LocalMap × List Bool) (i : ℕ) (hi : i ≤ q.1.numVars) :
+      S₀ (queryAt q i) ≤ a * (M q + 1) ^ b :=
+    (hS₀ _).trans (Nat.mul_le_mul_left a
+      (Nat.pow_le_pow_left (Nat.add_le_add_right (hM_le q i hi) 1) b))
+  have hiter := ComputableInO.iterate (R := R) (Q := Q) hdn.inO hdi.inO hstep
+    (hround htime) (hround hspace) hstate
   -- Step 5: Post-compose with finishPreimageSearch
   obtain ⟨df, _, hdf⟩ := computableInPolyTime_finishPreimageSearch.exists_degree
   have hcomp : ComputableInO (fun q : LocalMap × List Bool => q.1.findPreimage k q.2)
@@ -1057,7 +1033,7 @@ public theorem exists_localMapPreimageFinder_declared (k : ℕ) :
       (numVars_le_length_encLocalMapQuery q)
   have hencNat_poly : PolyBounded size (fun q => (encNat q.1.numVars).length) := by growth_poly
   let R_poly (q : LocalMap × List Bool) : ℕ :=
-    B q + (B q + 1) ^ d_mk + c * (M q + 1) ^ e + c
+    B q + ((B q + 1) ^ d_mk + (c * (M q + 1) ^ e + c))
   have hR_poly : PolyBounded size R_poly := by growth_poly
   let T_poly (q : LocalMap × List Bool) : ℕ :=
     (size q + 1) ^ dn + (size q + 1) ^ di +
@@ -1071,67 +1047,46 @@ public theorem exists_localMapPreimageFinder_declared (k : ℕ) :
   obtain ⟨C_T, d_T, hCT⟩ := hT_poly.exists_le
   obtain ⟨C_S, d_S, hCS⟩ := hS_poly.exists_le
   have hfin_le (q : LocalMap × List Bool) :
-      ((encPreimageSearchState
-        ((preimageStepWith count)^[q.1.numVars] ⟨toDeclaredCNF k q, []⟩)).length + 1) ^ df ≤
+      ((encPreimageSearchState (stateAt q q.1.numVars)).length + 1) ^ df ≤
       (B q + 1) ^ df :=
     Nat.pow_le_pow_left (Nat.add_le_add_right (hstate q q.1.numVars le_rfl) 1) df
-  refine ⟨_, _, A, 2 * C_T + 1, d_T, C_S, d_S, hcomp, fun q => ?_,
+  refine ⟨_, _, A, 2 * C_T, d_T, C_S, d_S, hcomp, fun q => ?_,
     fun q => (Nat.add_le_add_left (hfin_le q) _).trans (hCS q)⟩
   have hN1 : 1 ≤ N_exp q :=
     Nat.one_le_ceil_iff.mpr (Real.rpow_pos_of_pos (by norm_num) _)
+  have hscale (z : ℕ) : z ≤ N_exp q * z := Nat.le_mul_of_pos_left z hN1
   have hR_le : R q ≤ N_exp q * R_poly q := by
     dsimp only [R, R_poly]
-    have h1 := Nat.le_mul_of_pos_left (B q + (B q + 1) ^ d_mk + c) hN1
-    have h2 : c * N_exp q * (M q + 1) ^ e = N_exp q * (c * (M q + 1) ^ e) := by ring
-    simp only [Nat.mul_add] at h1 ⊢
-    omega
-  have hfin_q := hfin_le q
+    rw [Nat.mul_right_comm c (N_exp q), Nat.mul_comm _ (N_exp q)]
+    simp only [Nat.mul_add (N_exp q)]
+    exact Nat.add_le_add (hscale _) (Nat.add_le_add (hscale _) (Nat.add_le_add le_rfl (hscale _)))
   have hT_le_N :
-      ((size q + 1) ^ dn + (size q + 1) ^ di +
-        (q.1.numVars + 1) * (R q + B q + ((encNat q.1.numVars).length + 1) ^ 2)) +
-        ((encPreimageSearchState
-          ((preimageStepWith count)^[q.1.numVars] ⟨toDeclaredCNF k q, []⟩)).length + 1) ^ df ≤
+      (size q + 1) ^ dn + (size q + 1) ^ di +
+        (q.1.numVars + 1) * (R q + B q + ((encNat q.1.numVars).length + 1) ^ 2) +
+        ((encPreimageSearchState (stateAt q q.1.numVars)).length + 1) ^ df ≤
       N_exp q * T_poly q := by
-    have hstep_le : R q + B q + ((encNat q.1.numVars).length + 1) ^ 2 ≤
-        N_exp q * (R_poly q + B q + ((encNat q.1.numVars).length + 1) ^ 2) := by
-      have h1 := Nat.le_mul_of_pos_left (B q + ((encNat q.1.numVars).length + 1) ^ 2) hN1
-      simp only [Nat.mul_add] at h1 ⊢
-      omega
-    have hmul_step := Nat.mul_le_mul_left (q.1.numVars + 1) hstep_le
-    rw [← Nat.mul_assoc, Nat.mul_comm (q.1.numVars + 1) (N_exp q), Nat.mul_assoc] at hmul_step
-    have hrest := Nat.le_mul_of_pos_left
-      ((size q + 1) ^ dn + (size q + 1) ^ di + (B q + 1) ^ df) hN1
     dsimp only [T_poly]
-    rw [Nat.mul_add (N_exp q), Nat.mul_add (N_exp q), Nat.mul_add (N_exp q)]
-    simp only [Nat.mul_add] at hrest
-    omega
+    simp only [Nat.mul_add (N_exp q), Nat.mul_left_comm (N_exp q) (q.1.numVars + 1)]
+    have hroundCost := Nat.add_le_add (Nat.add_le_add hR_le (hscale (B q)))
+      (hscale (((encNat q.1.numVars).length + 1) ^ 2))
+    exact Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (hscale _) (hscale _))
+      (Nat.mul_le_mul_left _ hroundCost)) ((hfin_le q).trans (hscale _))
   clear_value B M R Q R_poly T_poly S_poly
   set X : ℝ := (2 : ℝ) ^ ((A : ℝ) * interpolationScale q.1.numVars)
   set Y : ℝ := ((encLocalMapQuery q).length : ℝ) + 1
   have hX1 : (1 : ℝ) ≤ X :=
     Real.one_le_rpow (by norm_num) (mul_nonneg (Nat.cast_nonneg A) (interpolationScale_nonneg _))
-  have hNX : (N_exp q : ℝ) ≤ 2 * X := by
-    linarith only [(Nat.ceil_lt_add_one (zero_le_one.trans hX1)).le, hX1]
+  have hNX : (N_exp q : ℝ) ≤ 2 * X :=
+    Nat.ceil_le_two_mul (by linarith only [hX1])
   clear_value N_exp
-  have htotal :
-      ((((size q + 1) ^ dn + (size q + 1) ^ di +
-        (q.1.numVars + 1) * (R q + B q + ((encNat q.1.numVars).length + 1) ^ 2)) +
-        ((encPreimageSearchState
-          ((preimageStepWith count)^[q.1.numVars] ⟨toDeclaredCNF k q, []⟩)).length + 1) ^ df :
-        ℕ) : ℝ) ≤
-      (N_exp q : ℝ) * ((C_T : ℝ) * Y ^ d_T) := by
-    dsimp only [Y, size]
-    exact_mod_cast hT_le_N.trans (Nat.mul_le_mul_left _ (hCT q))
-  have hY0 : (0 : ℝ) ≤ Y ^ d_T :=
-    pow_nonneg (add_nonneg (Nat.cast_nonneg _) zero_le_one) d_T
-  have hmul1 : (N_exp q : ℝ) * ((C_T : ℝ) * Y ^ d_T) ≤ 2 * X * ((C_T : ℝ) * Y ^ d_T) := by gcongr
-  have hZ0 : (0 : ℝ) ≤ X * Y ^ d_T := mul_nonneg (zero_le_one.trans hX1) hY0
-  have hring : ((2 * C_T + 1 : ℕ) : ℝ) * (X * Y ^ d_T) =
-      2 * X * ((C_T : ℝ) * Y ^ d_T) + X * Y ^ d_T := by
-    push_cast; ring
-  have hc_nonneg : (0 : ℝ) ≤ ((2 * C_T + 1 : ℕ) : ℝ) := Nat.cast_nonneg _
-  dsimp only [Function.comp_def, encLocalMapQuery, size] at htotal ⊢
-  linarith only [htotal, hmul1, hZ0, hring, hc_nonneg]
+  calc
+    _ ≤ (N_exp q : ℝ) * ((C_T : ℝ) * Y ^ d_T) := by
+      dsimp only [Y, size]
+      exact_mod_cast hT_le_N.trans (Nat.mul_le_mul_left _ (hCT q))
+    _ ≤ 2 * X * ((C_T : ℝ) * Y ^ d_T) := by gcongr
+    _ ≤ _ := by
+      push_cast
+      linarith only [Nat.cast_nonneg (α := ℝ) C_T]
 
 /-- **Subexponential local map preimage finding (Corollary C.2):** For every fixed locality bound
 `k`, one native machine computes `G.findPreimage k target` (returning `some x` with `x.length =

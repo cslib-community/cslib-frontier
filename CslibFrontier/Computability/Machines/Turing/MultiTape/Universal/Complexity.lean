@@ -364,7 +364,8 @@ attribute [local fun_prop] reads_inO moveInput_inO applyTapes_inO
 /-- Looking up a key in a table: the key is compared with each entry. A comparison costs the entry
 length times the combined length of the entry and the key. -/
 @[local fun_prop]
-lemma find_inO {k : γ → Key} {t : γ → List (Key × Act)} (hk : ComputableInO k encIn eKey T₁ S₁)
+public lemma find_inO {k : γ → Key} {t : γ → List (Key × Act)}
+    (hk : ComputableInO k encIn eKey T₁ S₁)
     (ht : ComputableInO t encIn (encList (encProd eKey eAct)) T₂ S₂) :
     ComputableInO (fun x => (t x).find? (·.1 = k x)) encIn (encOption (encProd eKey eAct))
       (fun x => (encIn x).length + T₁ x + T₂ x + ((t x).length + 1) *

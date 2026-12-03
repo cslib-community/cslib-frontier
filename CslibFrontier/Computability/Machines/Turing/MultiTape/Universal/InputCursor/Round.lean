@@ -60,13 +60,13 @@ private theorem sample_register (V N : Fin K) (hVN : V ≠ N) (e : Fin 2 ↪ Fin
     let cap := descLen d + 1
     let v := eStored (snapshot d x j)
     let budget := encUnary cap
-    ∃ t, TransformsWordsAt (sampleInput.extendTapes e) (eCursorInput (d, x))
+    TransformsWordsAt (sampleInput.extendTapes e) (eCursorInput (d, x))
       (physicalInputPos d x p) (physicalInputPos d x p)
-      (registers V N v budget) (registers V N (eRequest (request d x j)) budget) [] t
+      (registers V N v budget) (registers V N (eRequest (request d x j)) budget) []
+      (4 * descLen d + 4 * v.length + 5 * cap + 17)
       (10 * (v.length + cap + 4) + (K - 2)) := by
   dsimp only
-  obtain ⟨t, ht⟩ := exists_time_sampleInput d x _ _ (inv_iterate d x j).1.inputPos
-    (eStored (snapshot d x j))
+  have ht := transformsWordsAt_sampleInput_run d x j (descLen d + 1) (eStored (snapshot d x j))
   have reg (v n : List Bool) (i : Fin 2) :
       registers V N v n (e i) = Fin.snoc (α := fun _ => List Bool) (fun _ : Fin 1 => n) v i := by
     fin_cases i
@@ -74,7 +74,7 @@ private theorem sample_register (V N : Fin K) (hVN : V ≠ N) (e : Fin 2 ↪ Fin
       simp [e₀, registers]
     · change registers V N v n (e 1) = v
       simp [e₁, registers, hVN]
-  refine ⟨t, ht.extendTapes e (reg _ _) ?_ ?_⟩
+  apply ht.extendTapes e (reg _ _)
   · rw [encode_request]
     exact reg _ _
   · intro i hi
@@ -84,18 +84,13 @@ private theorem sample_register (V N : Fin K) (hVN : V ≠ N) (e : Fin 2 ↪ Fin
 private theorem move_register (V N : Fin K) (v : List Bool) (d : Desc) (x : List ℕ) (j : ℕ) :
     let m := (snapshot d x (j + 1)).move
     let ws := registers V N v (encSign m)
-    ∃ t, TransformsWordsAt (MultiTapeMachine.directedUnaryCursor.toTM.extendTapes (tapeEmb N))
+    TransformsWordsAt (MultiTapeMachine.directedUnaryCursor.toTM.extendTapes (tapeEmb N))
       (eCursorInput (d, x)) (physicalInputPos d x (run d x j).inputPos)
-      (physicalInputPos d x (run d x (j + 1)).inputPos) ws ws [] t (1 + (K - 1)) := by
+      (physicalInputPos d x (run d x (j + 1)).inputPos) ws ws []
+      (4 * (descLen d + 1)) (1 + (K - 1)) := by
   dsimp only
-  obtain ⟨t, ht⟩ := exists_time_directedUnaryCursor d x (run d x j).inputPos
-    (inv_iterate d x j).1.inputPos
-    (motion d x (run d x j))
-  have hp : moveInput (run d x j).inputPos (inputSymbol x (run d x j).inputPos)
-      (motion d x (run d x j)) = (run d x (j + 1)).inputPos := by
-    rw [run_succ]; exact moveInput_markerMove d x (run d x j)
-  rw [hp] at ht
-  refine ⟨t, ht.extendTapes (tapeEmb N) ?_ ?_ (fun _ _ => rfl)⟩ <;>
+  have ht := transformsWordsAt_directedUnaryCursor_run d x j
+  apply ht.extendTapes (tapeEmb N) _ _ (fun _ _ => rfl) <;>
     intro i <;> exact Function.update_self _ _ _
 
 /-- The workspace of a live simulation prefix, before the interpreter's fixed constant. -/
@@ -143,12 +138,12 @@ theorem exists_round :
   let direction := encSign (snapshot d x (j+1)).move
   have h₁ := clear_register V N hVN (w j) (mark j) i (p j)
   obtain ⟨_, h₂⟩ := hc (snapshot d x j) i (p j)
-  obtain ⟨_, h₃⟩ := sample_register V N hVN e e₀ e₁ d x j
+  have h₃ := sample_register V N hVN e e₀ e₁ d x j
   have h₄ := clear_register V N hVN q budget i (p j)
   have h₅ := (hu (request d x j)).freezeInput i (p j)
   rw [update_request, emit_request] at h₅
   obtain ⟨_, h₆⟩ := hm (snapshot d x (j+1)) i (p j)
-  obtain ⟨_, h₇⟩ := move_register V N (w (j+1)) d x j
+  have h₇ := move_register V N (w (j+1)) d x j
   have h₈ := clear_register V N hVN (w (j+1)) direction i (p (j+1))
   obtain ⟨_, h₉⟩ := hg (snapshot d x (j+1)) i (p (j+1))
   have h := h₁.seq (h₂.seq (h₃.seq (h₄.seq (h₅.seq (h₆.seq (h₇.seq (h₈.seq h₉)))))))

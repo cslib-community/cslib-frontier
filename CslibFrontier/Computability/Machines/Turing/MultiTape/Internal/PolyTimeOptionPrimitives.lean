@@ -22,7 +22,7 @@ types need no inhabitant assumption.
 ## Main results
 
 * `ComputableInPolyTime.optionSome`: construct an optional value.
-* `ComputableInPolyTime.optionIsSome`: test a computed optional value.
+* `ComputableInPolyTime.optionIsSome`, `.optionIsNone`: test a computed optional value.
 * `ComputableInPolyTime.optionGetD`: read an option with a runtime fallback.
 * `ComputableInPolyTime.optionGetDWithInput`, `.optionElimWithInput`: retain captured inputs.
 * `ComputableInPolyTime.optionMapWithInput`: map a computed option with a captured callback.
@@ -45,6 +45,15 @@ theorem optionIsSome {value : α → Option β}
     (hvalue : ComputableInPolyTime value encA (encOption encB)) :
     ComputableInPolyTime (fun a => (value a).isSome) encA encBool :=
   (ComputableInDegree.isSome encB).computableInPolyTime.comp hvalue
+
+/-- Test whether a computed option is empty, without requiring a default value. -/
+@[fun_prop]
+theorem optionIsNone {value : α → Option β}
+    (hvalue : ComputableInPolyTime value encA (encOption encB)) :
+    ComputableInPolyTime (fun a => (value a).isNone) encA encBool :=
+  (bool_not.comp (optionIsSome hvalue)).of_enc_eq fun a => by
+    dsimp only [Function.comp_apply]
+    cases value a <;> rfl
 
 /-- Branch on a computed option, charging its full value and any captured original input. -/
 @[fun_prop]
