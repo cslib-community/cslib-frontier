@@ -23,7 +23,7 @@ hypothesis `Interpreter.CutHyp` at the scales `v ^ H` with `H = 16 h`, `h ≥ 17
 `v` with `(lg v) ^ (C a) ≤ v`, no nontrivial commutative `A`-algebra has an accelerator of size
 `v ^ a` at the scale `v` (`Interpreter.HasAcc`). The proof has four parts:
 
-* reduce to a finite field, using `Cslib.finite_of_finiteType_int`;
+* reduce to a finite field, using `Cslib.finite_quotient_of_finiteType_int`;
 * over a finite ring the powers `c ^ 2 ^ j` are periodic;
 * lift the accelerator to all scales with `Interpreter.prop_next`;
 * contradict the diagonal program `Interpreter.diagF`.
@@ -57,21 +57,11 @@ private theorem thm_noacc_finite_field [Algebra.FiniteType ℤ A] [Nontrivial R]
   have h1 : IsAccT θ H v t K' B D := by
     rw [← hK'] at h
     exact h.of_map Subtype.val_injective
-  have f1 : (Int.castRingHom A).FiniteType := by
-    rw [← algebraMap_int_eq, RingHom.finiteType_algebraMap]
-    infer_instance
-  have f2 : (algebraMap A S).FiniteType := by
-    rw [RingHom.finiteType_algebraMap]
-    exact .adjoin_of_finite K.consts_finite
+  have hS : Algebra.FiniteType A S := .adjoin_of_finite K.consts_finite
+  have : Algebra.FiniteType ℤ S := .trans (S := A) inferInstance hS
   obtain ⟨I, hI⟩ := Ideal.exists_maximal S
-  have f3 : (Ideal.Quotient.mk I).FiniteType :=
-      RingHom.FiniteType.of_surjective _ Ideal.Quotient.mk_surjective
-  have f4 : (Int.castRingHom (S ⧸ I)).FiniteType := by
-    have := (f3.comp f2).comp f1
-    rwa [Subsingleton.elim (((Ideal.Quotient.mk I).comp (algebraMap A S)).comp (Int.castRingHom A))
-      (Int.castRingHom (S ⧸ I))] at this
   let _ : Field (S ⧸ I) := Ideal.Quotient.field I
-  refine ⟨S ⧸ I, inferInstance, inferInstance, finite_of_finiteType_int _ f4,
+  refine ⟨S ⧸ I, inferInstance, inferInstance, finite_quotient_of_finiteType_int I,
       K'.map (Ideal.Quotient.mkₐ A I), h1.map _, ?_, ?_⟩
   · rw [KT.nds_map, ← hK', KT.nds_map]
   · rw [KT.ht_map, ← hK', KT.ht_map]
