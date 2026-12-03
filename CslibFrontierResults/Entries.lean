@@ -2495,8 +2495,9 @@ register_result "matrix-multiplication" where
   title := "Matrix multiplication: the exponent is at most 9/4"
   topic := "algebraic complexity"
   sources := [
-    { paper := Pass2026, theorem := unverified, locator := unverified },
-    { paper := OpenAI2026MatrixMultiplication, theorem := unverified, locator := unverified }
+    { paper := Pass2026, theorem := "Theorem 1.1", locator := "v2, §1, p. 1 and §4.3, p. 19" },
+    { paper := OpenAI2026MatrixMultiplication, theorem := "Theorem 1.1",
+      locator := "October 2, 2026, §1, p. 1" }
   ]
   theorems := [
     Cslib.Circuits.Arithmetic.MatrixMultiplication.admissibleExponent_nine_quarters,

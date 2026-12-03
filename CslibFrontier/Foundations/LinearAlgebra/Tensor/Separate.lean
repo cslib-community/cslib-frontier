@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Degeneration
 import Mathlib.Algebra.Polynomial.Expand
-import Mathlib.Algebra.Polynomial.Roots
-import Mathlib.LinearAlgebra.Lagrange
+import CslibFrontier.Foundations.Data.Polynomial.InterpolationCoeff
 
 /-!
 # From shared-left packings to packings with independent left inputs
@@ -131,16 +130,10 @@ private theorem lag_eval {m : ℕ} (k k' : Fin m) :
 first `m` nodes. -/
 private theorem eq_sum_eval_lag {m : ℕ} (p : K[X][X]) (hp : p.natDegree < m) :
     p = ∑ k : Fin m, C (p.eval (C (nodes K k))) * (lag (K := K) m k).map C := by
-  refine eq_of_natDegree_lt_card_of_eval_eq p _
-    (f := fun k : Fin m => (C (nodes K k) : K[X])) (C_injective.comp (nodes K (m := m)).injective)
-    ?_ ?_
-  · intro k'
-    simp only [eval_finsetSum, eval_mul, eval_C, eval_map_apply, lag_eval, apply_ite C, C_0, C_1,
-      mul_ite, mul_one, mul_zero, sum_ite_eq', mem_univ, ite_true]
-  · rw [Fintype.card_fin, max_lt_iff]
-    refine ⟨hp, lt_of_le_of_lt (natDegree_sum_le_of_forall_le (n := m - 1) _ _ fun k _ => ?_)
-      (by omega)⟩
-    exact (natDegree_C_mul_le _ _).trans (natDegree_map_le.trans (lag_natDegree k).le)
+  refine AddMonoidAlgebra.ext (Finsupp.ext fun i => ?_)
+  simpa [lag, Polynomial.finsetSum_coeff, Polynomial.coeff_C_mul, Polynomial.coeff_map,
+    Algebra.smul_def, mul_comm] using Lagrange.coeff_eq_sum_coeff_basis_smul_eval
+      (s := univ) (nodes K (m := m)).injective.injOn (q := p) (by simpa using hp) i
 
 omit [Infinite K] in
 /-- The value of a polynomial at `a + ε b` is its value at `a` modulo `ε`. -/

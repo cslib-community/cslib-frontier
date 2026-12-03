@@ -8,12 +8,13 @@ module
 -- upstream: candidate (Mathlib, bilinear complexity: degenerations and border rank)
 
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Basic
+public import Mathlib.Algebra.CharZero.Infinite
 public import Mathlib.Algebra.Polynomial.Degree.Operations
 public import Mathlib.Algebra.Polynomial.Eval.Coeff
 import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Algebra.Polynomial.Expand
 import Mathlib.Algebra.Polynomial.Inductions
-import Mathlib.LinearAlgebra.Lagrange
+import CslibFrontier.Foundations.Data.Polynomial.InterpolationCoeff
 
 /-!
 # Degenerations of tensors and Bini's conversion
@@ -546,23 +547,7 @@ end Degenerations
 
 section Bini
 
-variable [Field K]
-
-/-- The coefficient of `ε ^ h` of a polynomial of degree at most `D` is a fixed linear
-combination of its values at the `D + 1` distinct evaluation nodes. -/
-theorem exists_coeff_eq_sum_eval (h D : ℕ) (v : Fin (D + 1) ↪ K) :
-    ∃ c : Fin (D + 1) → K, ∀ p : K[X], p.natDegree ≤ D →
-      p.coeff h = ∑ k, c k * p.eval (v k) := by
-  refine ⟨fun k => (Lagrange.basis univ v k).coeff h,
-    fun p hp => ?_⟩
-  have hdeg : p.degree < (univ : Finset (Fin (D + 1))).card := by
-    rw [Finset.card_univ, Fintype.card_fin]
-    exact Polynomial.degree_le_natDegree.trans_lt (by exact_mod_cast Nat.lt_add_one_iff.mpr hp)
-  conv_lhs => rw [Lagrange.eq_interpolate v.injective.injOn hdeg]
-  simp only [Lagrange.interpolate_apply, Polynomial.finsetSum_coeff, Polynomial.coeff_C_mul]
-  exact Finset.sum_congr rfl fun k _ => mul_comm _ _
-
-variable [Infinite K]
+variable [Field K] [Infinite K]
 
 /-- A degeneration of `unit r` whose witness has degree at most `D` gives rank `(D + 1) r`. -/
 theorem IsDegen.rank_of_natDegree_le [Finite X] [Finite Y] [Finite Z] {h D r : ℕ}
@@ -575,14 +560,17 @@ theorem IsDegen.rank_of_natDegree_le [Finite X] [Finite Y] [Finite Z] {h D r : �
   rcases nonempty_fintype X, nonempty_fintype Y, nonempty_fintype Z with ⟨⟨_⟩, ⟨_⟩, ⟨_⟩⟩
   classical
   let v : Fin (D + 1) ↪ K := Fin.valEmbedding.trans (Infinite.natEmbedding K)
-  obtain ⟨c, hc⟩ := exists_coeff_eq_sum_eval h D v
+  let c (k : Fin (D + 1)) := (Lagrange.basis univ v k).coeff h
   have hT : T = ∑ k : Fin (D + 1), c k •
       (restrict α β γ ((unit r).map C)).map (Polynomial.evalRingHom (v k)) := by
     funext x y z
-    simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Tensor.map_apply,
-      Polynomial.coe_evalRingHom]
-    rw [← hc _ (hD x y z), hw]
-    exact (coeff_X_pow_mul_C_add h _ _).symm
+    have hdeg : (restrict α β γ ((unit r).map C) x y z).natDegree <
+        #(univ : Finset (Fin (D + 1))) := by simpa using Nat.lt_succ_of_le (hD x y z)
+    calc T x y z = (restrict α β γ ((unit r).map C) x y z).coeff h := by
+           rw [hw]
+           exact (coeff_X_pow_mul_C_add h _ _).symm
+         _ = _ := by
+           simpa [c] using Lagrange.coeff_eq_sum_coeff_basis_smul_eval v.injective.injOn hdeg h
   have h₁ (k : Fin (D + 1)) : IsRestriction
       ((restrict α β γ ((unit r).map C)).map (Polynomial.evalRingHom (v k))) (unit r) := by
     let ev := Polynomial.evalRingHom (v k)

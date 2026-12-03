@@ -8,8 +8,9 @@ module
 -- upstream: candidate (Mathlib, bilinear complexity: the polynomial multiplication tensor)
 
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Basic
+public import Mathlib.Algebra.CharZero.Infinite
 public import Mathlib.Algebra.Polynomial.Coeff
-import Mathlib.LinearAlgebra.Lagrange
+import CslibFrontier.Foundations.Data.Polynomial.InterpolationCoeff
 
 /-!
 # The polynomial multiplication tensors
@@ -131,20 +132,13 @@ theorem rank_full [Field K] [Infinite K] (a b : ℕ) :
   by_cases hi : i.val < a
   · by_cases hj : j.val < b
     · simp only [hi, hj, ↓reduceIte, true_and]
-      have hdeg : ((X : K[X]) ^ (i.val + j.val)).degree <
-          (#(univ : Finset (Fin (a + b - 1))) : WithBot ℕ) := by
-        rw [Polynomial.degree_X_pow, Finset.card_univ, Fintype.card_fin]
-        exact_mod_cast (by omega : i.val + j.val < a + b - 1)
-      calc ∑ t, v t ^ i.val * v t ^ j.val * (Lagrange.basis univ v t).coeff k.val
-          = (∑ t, C (((X : K[X]) ^ (i.val + j.val)).eval (v t)) *
-              Lagrange.basis univ v t).coeff k.val := by
-            simp only [Polynomial.eval_pow, Polynomial.eval_X]
-            simp only [Polynomial.finsetSum_coeff, Polynomial.coeff_C_mul, pow_add]
-        _ = ((X : K[X]) ^ (i.val + j.val)).coeff k.val := by
-            rw [← Lagrange.interpolate_apply, ← Lagrange.eq_interpolate hv hdeg]
-        _ = _ := by
-            rw [Polynomial.coeff_X_pow]
-            exact if_congr eq_comm rfl rfl
+      have hdeg : ((X : K[X]) ^ (i.val + j.val)).natDegree <
+          #(univ : Finset (Fin (a + b - 1))) := by
+        rw [Polynomial.natDegree_X_pow, Finset.card_univ, Fintype.card_fin]
+        lia
+      have hcoeff := Lagrange.coeff_eq_sum_coeff_basis_smul_eval hv hdeg k.val
+      rw [Polynomial.coeff_X_pow] at hcoeff
+      simpa [pow_add, smul_eq_mul, mul_comm, mul_left_comm, mul_assoc, eq_comm] using hcoeff.symm
     · simp [hj]
   · simp [hi]
 
