@@ -55,37 +55,37 @@ theorem ComputableInSpace.bindWith {α β γ : Type} {encA : α ↪ List Bool} {
   obtain ⟨-, cg, -, hgout⟩ := id hg
   -- the registers in context form, and the parts of the body
   have hreg : ComputableInSpace (fun p : (β × Option γ) × α => p.1)
-      (encProd (encProd encB (encOption encC)) encA) (encProd encB (encOption encC))
-      fun p => (encProd encB (encOption encC) p.1).length +
+      (encProd (encProd encB (encSilentOption encC)) encA) (encProd encB (encSilentOption encC))
+      fun p => (encProd encB (encSilentOption encC) p.1).length +
         (Sh p.2 + Sg p.2 + Nat.log2 (encA p.2).length) :=
     ((ComputableInLogSpace.fst _ encA).inSpace_context
       (.of_le fun _ => Nat.le_add_right _ _)).mono_le fun _ => by omega
   have hgp : ComputableInSpace (fun p : (β × Option γ) × α => g (p.1.1, p.2))
-      (encProd (encProd encB (encOption encC)) encA) encC
-      fun p => (encProd encB (encOption encC) p.1).length +
+      (encProd (encProd encB (encSilentOption encC)) encA) encC
+      fun p => (encProd encB (encSilentOption encC) p.1).length +
         (Sh p.2 + Sg p.2 + Nat.log2 (encA p.2).length) :=
     hg.comp_logSpace_context (f := fun p : (β × Option γ) × α => (p.1.1, p.2))
       (S := fun a => Sh a + Sg a + Nat.log2 (encA a).length)
       (ComputableInLogSpace.pair
-        ((ComputableInLogSpace.fst encB (encOption encC)).comp'
+        ((ComputableInLogSpace.fst encB (encSilentOption encC)).comp'
           (ComputableInLogSpace.fst _ encA))
         (ComputableInLogSpace.snd _ encA))
       (.of_le fun p => by simp only [length_encProd]; omega) fun _ => by omega
-  have hstep : ComputableInSpace (bindStep g) (encProd (encProd encB (encOption encC)) encA)
-      (encOption (encProd encB (encOption encC)))
-      fun p => (encProd encB (encOption encC) p.1).length +
+  have hstep : ComputableInSpace (bindStep g) (encProd (encProd encB (encSilentOption encC)) encA)
+      (encSilentOption (encProd encB (encSilentOption encC)))
+      fun p => (encProd encB (encSilentOption encC) p.1).length +
         (Sh p.2 + Sg p.2 + Nat.log2 (encA p.2).length) :=
     (budget_ite (budget_optionIsSome hreg.snd')
       (ComputableInSpace.budget_const none)
       (budget_optionSome (budget_prod hreg.fst' (budget_optionSome hgp)))).of_enc_eq
       fun _ => rfl
   have hinit : ComputableInSpace (fun a => (h a, (none : Option γ))) encA
-      (encProd encB (encOption encC)) fun a => Sh a + Sg a + Nat.log2 (encA a).length :=
+      (encProd encB (encSilentOption encC)) fun a => Sh a + Sg a + Nat.log2 (encA a).length :=
     budget_prod (hh.mono_le fun _ => by omega)
       (ComputableInSpace.budget_const _)
   -- the loop of two rounds
   have hloop := ComputableInSpace.loopWith (step := bindStep g)
-    (B := fun a => (encProd encB (encOption encC) (h a, some (g (h a, a)))).length +
+    (B := fun a => (encProd encB (encSilentOption encC) (h a, some (g (h a, a)))).length +
       (Sh a + Sg a + Nat.log2 (encA a).length))
     (fun a j => if j = 0 then (h a, none) else (h a, some (g (h a, a)))) (fun _ => 1)
     hinit hstep (fun _ => rfl)
@@ -100,13 +100,13 @@ theorem ComputableInSpace.bindWith {α β γ : Type} {encA : α ↪ List Bool} {
   refine (budget_comp_linear
     (of_inO (.of_linear (ListEncoding.tail encBool)) :
       ComputableInSpace List.tail encBits encBits fun w => (encBits w).length)
-    (hloop.snd'.of_enc_eq (encC := encBits) (g := fun a => encOption encC (some (g (h a, a))))
+    (hloop.snd'.of_enc_eq (encC := encBits) (g := fun a => encSilentOption encC (some (g (h a, a))))
       fun a => by simp)).of_enc_eq (encC := encC) (fun a => by simp) |>.weaken
     ⟨4 + 2 * ch + cg * (ch + 1), fun a => ?_⟩
   -- the stored value and the result are within the budgets of `h` and `g`
   have h₁ := hhout a
   have h₂ := hgout (h a, a)
-  simp only [length_encProd, encOption_some, List.length_cons] at h₂ ⊢
+  simp only [length_encProd, encSilentOption_some, List.length_cons] at h₂ ⊢
   generalize (encB (h a)).length = X at *
   generalize (encC (g (h a, a))).length = Y at *
   generalize hL : Sh a + Sg a + Nat.log2 (encA a).length + 1 = L

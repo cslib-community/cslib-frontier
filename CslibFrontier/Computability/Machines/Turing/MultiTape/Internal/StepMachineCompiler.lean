@@ -133,7 +133,7 @@ public lemma peek_snd : ComputableInO Prod.snd (encPeek enc) enc
     obtain ⟨_ | b, t⟩ := p <;> simp [peekWord, dropTwoT_run_two])
 
 /-- The recorded symbol. -/
-public lemma peek_fst : ComputableInO Prod.fst (encPeek enc) (encOption encBool)
+public lemma peek_fst : ComputableInO Prod.fst (encPeek enc) (encSilentOption encBool)
     (fun p => (encPeek enc p).length) fun p => (encPeek enc p).length :=
   of_linear (ComputableInDegree.of_transducer peekSymT fun p => by
     obtain ⟨_ | b, t⟩ := p <;> simp [peekWord, peekSymT_run_three])
@@ -160,7 +160,7 @@ public abbrev encAug (encS : σ ↪ List Bool) : σ × SignType ↪ List Bool :=
 /-- The step, read from the state behind the symbol under the input head. -/
 lemma step_peek_inO
     (hstep : ComputableInO (fun p : σ × Option Bool => step p.1 p.2)
-      (encProd encS (encOption encBool)) (encProd encS (encProd encSign encBits)) TS SS) :
+      (encProd encS (encSilentOption encBool)) (encProd encS (encProd encSign encBits)) TS SS) :
     ComputableInO (fun p : Option Bool × (σ × SignType) => step p.2.1 p.1)
       (encPeek (encAug encS)) (encProd encS (encProd encSign encBits))
       (fun p => (encPeek (encAug encS) p).length + (encPeek (encAug encS) p).length +
@@ -234,7 +234,7 @@ private theorem Internal.compileStepMachine {σ γ ω : Type} {encS : σ ↪ Lis
     (hinit : ComputableInO init encIn encS TI SI)
     (hhalt : ComputableInO halt encS encBool TH SH)
     (hstep : ComputableInO (fun p : σ × Option Bool => step p.1 p.2)
-      (encProd encS (encOption encBool)) (encProd encS (encProd encSign encBits)) TS SS)
+      (encProd encS (encSilentOption encBool)) (encProd encS (encProd encSign encBits)) TS SS)
     (hrounds : ∀ x, (StepMachine.mk (init x) halt step).HaltsAt (encIn x) (rounds x))
     (hg : ∀ x, encOut (g x) =
       ((StepMachine.mk (init x) halt step).run (encIn x) (rounds x)).out)
@@ -435,7 +435,7 @@ public structure ResourceCertificate {σ : Type} (m : StepMachine σ Bool Bool) 
     (T S : σ → ℕ) : Prop where
   computable_halt : ComputableInO m.halt encS encBool T S
   computable_step : ComputableInO (fun p : σ × Option Bool => m.step p.1 p.2)
-    (encProd encS (encOption encBool)) (encProd encS (encProd encSign encBits))
+    (encProd encS (encSilentOption encBool)) (encProd encS (encProd encSign encBits))
     (fun p => T p.1) fun p => S p.1
 
 /-- The step machine `m` started in the state `s`. -/
