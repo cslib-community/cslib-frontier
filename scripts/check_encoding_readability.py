@@ -7,8 +7,8 @@ Usage: python3 scripts/check_encoding_readability.py
            [--update-baseline [--allow-increase]] [--summary [N]] [--root DIR] [--baseline FILE]
 
 This checks rules 1 and 3 of "Encodings in statements" in AGENTS.md. A *compound encoding* is an
-application of one of the generic combinators `encProd`, `encList`, `encOption`, `encSum`,
-`encSigma`, `encDelimited`, `encPi` or `encDPi` (`COMBINATORS`) with an application of one of them
+application of one of the generic combinators `encProd`, `encList`, `encOption`,
+`encSilentOption`, `encSum`, `encSigma`, `encDelimited`, `encPi` or `encDPi` (`COMBINATORS`) with an application of one of them
 as an argument, such as `encProd encS (encOption encBool)`. `encProd encNat encNat` is not compound, and
 neither is `encProd encNat (encCSP (encOption e) encNat)`, whose inner combinator is an argument of
 another function. A compound encoding
@@ -102,8 +102,8 @@ BASELINE = ROOT / "scripts/encoding_readability_baseline.json"
 UPDATE = "python3 scripts/check_encoding_readability.py --update-baseline"
 # The generic encoding combinators (`CslibFrontier/Computability/Machines/Turing/MultiTape/
 # Encodings/`) and their explicit arities.
-COMBINATORS = {"encProd": 2, "encList": 1, "encOption": 1, "encSum": 2, "encSigma": 2,
-               "encDelimited": 1, "encPi": 1, "encDPi": 1}
+COMBINATORS = {"encProd": 2, "encList": 1, "encOption": 1, "encSilentOption": 1, "encSum": 2,
+               "encSigma": 2, "encDelimited": 1, "encPi": 1, "encDPi": 1}
 # A compound term is repeated when at least this many public declarations of a module spell it out.
 MIN_DECLARATIONS = 3
 
