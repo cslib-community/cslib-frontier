@@ -9521,6 +9521,7 @@ public import CslibFrontier.Crypto.Computational.MLDSA.RejectedCommitmentWrites
 public import CslibFrontier.Foundations.FieldTheory.Finite.HornerCoordinates
 public import CslibFrontier.Computability.Circuit.Boolean.Formula
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Memory
+public import CslibFrontier.Computability.Probabilistic.PPT.Cases
 public import CslibFrontier.Crypto.Computational.LWE.Regev
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.TreeInsert
 public import CslibFrontier.Computability.Complexity.FineGrained.PPZ.LazyOrder
