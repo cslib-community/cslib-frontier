@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.Restriction
-import Mathlib.Tactic.FinCases
 
 /-!
 # Håstad's formula simplification and restriction commutativity
@@ -557,10 +556,6 @@ private theorem compatible_single_iff {i : Fin n} {b : Bool} {ρ : PartialAssign
 theorem compatible_single_of_eq_none {i : Fin n} {b : Bool} {ρ : PartialAssignment (Fin n)}
     (h : ρ i = none) : Compatible (single i b) ρ :=
   compatible_single_iff.mpr (by simp [h])
-
-private theorem compatible_single_of_eq_some {i : Fin n} {b : Bool} {ρ : PartialAssignment (Fin n)}
-    (h : ρ i = some b) : Compatible (single i b) ρ :=
-  compatible_single_iff.mpr (by cases b <;> simp [h])
 
 theorem Compatible.union_comm {ρ₁ ρ₂ : PartialAssignment (Fin n)} (h : Compatible ρ₁ ρ₂) :
     union ρ₁ ρ₂ = union ρ₂ ρ₁ := by
