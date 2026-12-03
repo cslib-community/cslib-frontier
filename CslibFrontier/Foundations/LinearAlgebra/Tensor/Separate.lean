@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Degeneration
 import Mathlib.Algebra.Polynomial.Expand
-import Mathlib.Algebra.Polynomial.Roots
-import Mathlib.LinearAlgebra.Lagrange
+import CslibFrontier.Foundations.Data.Polynomial.InterpolationCoeff
 
 /-!
 # From shared-left packings to packings with independent left inputs
@@ -25,6 +24,9 @@ at most `2 w - 2`, and evaluating at `ξ = i + ε j` recovers `F i (A i) (B i j)
 `A(i + ε j) ≡ A i` modulo `ε`. The denominators `ε ^ (w - 1)` of the right encodings are
 cleared by raising the order, and the inner degeneration is used with `ε` replaced by `ε ^ w`
 so that its error survives the division.
+
+Here `i`, `j` and `k` in the interpolation formulas denote distinct field nodes chosen
+from a fixed embedding of the natural numbers. Their images need no arithmetic relation.
 
 The result (`IsSLDegen.separate`) is a degeneration, of order `w h + w - 1`, of `2 w - 1`
 independent copies of `S ⊗ mm 1 1 u` to the direct sum of the targets `F i ⊗ mm 1 1 w`, each
@@ -45,11 +47,11 @@ namespace Cslib.Tensor
 
 open Finset Polynomial
 
-variable {K : Type*} [Field K] [CharZero K] {X Y Z X' Y' Z' : Type*}
+variable {K : Type*} [Field K] [Infinite K] {X Y Z X' Y' Z' : Type*}
 
 /-! ### Structural helpers -/
 
-omit [Field K] [CharZero K] in
+omit [Field K] [Infinite K] in
 /-- Mapping entries commutes with direct sums when the map fixes `0`. -/
 private theorem map_dsum {R R' : Type*} [Zero R] [Zero R'] {ι : Type*} [DecidableEq ι]
     (f : R → R') (hf : f 0 = 0) (G : ι → Tensor R X Y Z) :
@@ -57,7 +59,7 @@ private theorem map_dsum {R R' : Type*} [Zero R] [Zero R'] {ι : Type*} [Decidab
   funext x y z
   simp only [Tensor.map_apply, dsum_apply, apply_ite f, hf]
 
-omit [Field K] [CharZero K] in
+omit [Field K] [Infinite K] in
 /-- A direct sum of reindexed tensors is a reindexed direct sum. -/
 private theorem dsum_reindex {R : Type*} [Zero R] {ι : Type*} [DecidableEq ι] (e₁ : X ≃ X')
     (e₂ : Y ≃ Y') (e₃ : Z ≃ Z') (G : ι → Tensor R X Y Z) :
@@ -66,7 +68,7 @@ private theorem dsum_reindex {R : Type*} [Zero R] {ι : Type*} [DecidableEq ι] 
         (Equiv.prodCongr (Equiv.refl ι) e₃) (dsum G) :=
   rfl
 
-omit [Field K] [CharZero K] in
+omit [Field K] [Infinite K] in
 /-- Direct sums are linear in the summands. -/
 private theorem dsum_add_smul {R : Type*} [Semiring R] {ι : Type*} [DecidableEq ι] (a b : R)
     (G G' : ι → Tensor R X Y Z) :
@@ -77,7 +79,7 @@ private theorem dsum_add_smul {R : Type*} [Semiring R] {ι : Type*} [DecidableEq
 
 /-! ### Substituting `ε ↦ ε ^ w` -/
 
-omit [CharZero K] in
+omit [Infinite K] in
 /-- Substituting `ε ↦ ε ^ w` in a shared-left degeneration of order `h` gives one of order
 `w h` whose error is divisible by `ε ^ (w h + w)`. -/
 private theorem IsSLDegen.expand [Fintype X'] [Fintype Y'] [Fintype Z'] [DecidableEq X']
@@ -102,44 +104,38 @@ private theorem IsSLDegen.expand [Fintype X'] [Fintype Y'] [Fintype Z'] [Decidab
   simp only [Tensor.map_apply, Pi.add_apply, Pi.smul_apply, smul_eq_mul, map_add, map_mul,
     map_pow, hX, hC, ← pow_mul]
 
-/-! ### Lagrange interpolation at the nodes `0, …, m - 1` -/
+/-! ### Lagrange interpolation at distinct field elements -/
 
-/-- The nodes `0, …, m - 1` are distinct in characteristic zero. -/
-private theorem node_injective (m : ℕ) : Function.Injective fun k : Fin m => (k.val : K) :=
-  Nat.cast_injective.comp Fin.val_injective
+/-- A common sequence supplies distinct nodes for the three interpolation grids. -/
+private noncomputable abbrev nodes (K : Type*) [Infinite K] {m : ℕ} : Fin m ↪ K :=
+  Fin.valEmbedding.trans (Infinite.natEmbedding K)
 
-omit [CharZero K] in
-/-- The Lagrange basis polynomial of the node `k` among `0, …, m - 1`. -/
+/-- The Lagrange basis polynomial of the node `k` among the first `m` nodes. -/
 private noncomputable def lag (m : ℕ) (k : Fin m) : K[X] :=
-  Lagrange.basis univ (fun t : Fin m => (t.val : K)) k
+  Lagrange.basis univ (nodes K (m := m)) k
 
 private theorem lag_natDegree {m : ℕ} (k : Fin m) : (lag (K := K) m k).natDegree = m - 1 := by
-  rw [lag, Lagrange.natDegree_basis (Set.injOn_of_injective (node_injective m)) (mem_univ k),
+  rw [lag, Lagrange.natDegree_basis (nodes K (m := m)).injective.injOn (mem_univ k),
     card_univ, Fintype.card_fin]
 
 private theorem lag_eval {m : ℕ} (k k' : Fin m) :
-    (lag (K := K) m k).eval (k'.val : K) = if k = k' then 1 else 0 := by
+    (lag (K := K) m k).eval (nodes K k') = if k = k' then 1 else 0 := by
   rw [lag]
   split_ifs with h
   · subst h
-    exact Lagrange.eval_basis_self (Set.injOn_of_injective (node_injective m)) (mem_univ k)
-  · exact Lagrange.eval_basis_of_ne (s := univ) (v := fun t : Fin m => (t.val : K)) h (mem_univ k')
+    exact Lagrange.eval_basis_self (nodes K (m := m)).injective.injOn (mem_univ k)
+  · exact Lagrange.eval_basis_of_ne (s := univ) (v := nodes K (m := m)) h (mem_univ k')
 
 /-- A polynomial over `K[ε]` of degree below `m` is the interpolation of its values at the
-nodes `0, …, m - 1`. -/
+first `m` nodes. -/
 private theorem eq_sum_eval_lag {m : ℕ} (p : K[X][X]) (hp : p.natDegree < m) :
-    p = ∑ k : Fin m, C (p.eval (C (k.val : K))) * (lag (K := K) m k).map C := by
-  refine eq_of_natDegree_lt_card_of_eval_eq p _
-    (f := fun k : Fin m => (C (k.val : K) : K[X])) (C_injective.comp (node_injective (K := K) m))
-    ?_ ?_
-  · intro k'
-    simp [eval_finsetSum, lag_eval, apply_ite C, sum_ite_eq']
-  · rw [Fintype.card_fin, max_lt_iff]
-    refine ⟨hp, lt_of_le_of_lt (natDegree_sum_le_of_forall_le (n := m - 1) _ _ fun k _ => ?_)
-      (by omega)⟩
-    exact (natDegree_C_mul_le _ _).trans (natDegree_map_le.trans (lag_natDegree k).le)
+    p = ∑ k : Fin m, C (p.eval (C (nodes K k))) * (lag (K := K) m k).map C := by
+  refine AddMonoidAlgebra.ext (Finsupp.ext fun i => ?_)
+  simpa [lag, Polynomial.finsetSum_coeff, Polynomial.coeff_C_mul, Polynomial.coeff_map,
+    Algebra.smul_def, mul_comm] using Lagrange.coeff_eq_sum_coeff_basis_smul_eval
+      (s := univ) (nodes K (m := m)).injective.injOn (q := p) (by simpa using hp) i
 
-omit [CharZero K] in
+omit [Infinite K] in
 /-- The value of a polynomial at `a + ε b` is its value at `a` modulo `ε`. -/
 private theorem X_dvd_eval_sub (p : K[X]) (a b : K) :
     (Polynomial.X : K[X]) ∣ (p.map C).eval (C a + Polynomial.X * C b) - C (p.eval a) := by
@@ -149,14 +145,12 @@ private theorem X_dvd_eval_sub (p : K[X]) (a b : K) :
 
 /-! ### The right encoder polynomials -/
 
-omit [CharZero K] in
 /-- The polynomial `∏_{j' ≠ j} (ξ - (i + ε j')) / (j - j')` over `K[ε]`: it vanishes at
 `ξ = i + ε j'` for `j' ≠ j` and equals `ε ^ (w - 1)` at `ξ = i + ε j`. -/
 private noncomputable def rightPoly {w : ℕ} (i j : Fin w) : K[X][X] :=
-  ∏ j' ∈ univ.erase j, (Polynomial.X - C (C (i.val : K) + Polynomial.X * C (j'.val : K))) *
-    C (C ((j.val : K) - (j'.val : K))⁻¹)
+  ∏ j' ∈ univ.erase j, (Polynomial.X - C (C (nodes K i) + Polynomial.X * C (nodes K j'))) *
+    C (C (nodes K j - nodes K j')⁻¹)
 
-omit [CharZero K] in
 private theorem rightPoly_natDegree_le {w : ℕ} (i j : Fin w) :
     (rightPoly (K := K) i j).natDegree ≤ w - 1 := by
   refine (natDegree_prod_le _ _).trans
@@ -166,7 +160,7 @@ private theorem rightPoly_natDegree_le {w : ℕ} (i j : Fin w) :
       mul_one]
 
 private theorem rightPoly_eval {w : ℕ} (i j j' : Fin w) :
-    (rightPoly (K := K) i j).eval (C (i.val : K) + Polynomial.X * C (j'.val : K)) =
+    (rightPoly (K := K) i j).eval (C (nodes K i) + Polynomial.X * C (nodes K j')) =
       if j = j' then Polynomial.X ^ (w - 1) else 0 := by
   rw [rightPoly, eval_prod]
   split_ifs with hj
@@ -174,33 +168,30 @@ private theorem rightPoly_eval {w : ℕ} (i j j' : Fin w) :
     rw [show w - 1 = #(univ.erase j) by
       rw [card_erase_of_mem (mem_univ j), card_univ, Fintype.card_fin], ← prod_const]
     refine prod_congr rfl fun j'' hj'' => ?_
-    have hne : (j.val : K) - (j''.val : K) ≠ 0 :=
-      sub_ne_zero.mpr fun h => (mem_erase.mp hj'').1 (node_injective (K := K) w h).symm
+    have hne : nodes K j - nodes K j'' ≠ 0 :=
+      sub_ne_zero.mpr fun h => (mem_erase.mp hj'').1 ((nodes K (m := w)).injective h).symm
     rw [eval_mul, eval_sub, eval_X, eval_C, eval_C, add_sub_add_left_eq_sub, ← mul_sub, ← C_sub,
       mul_assoc, ← C_mul, mul_inv_cancel₀ hne, C_1, mul_one]
   · exact prod_eq_zero (mem_erase.mpr ⟨Ne.symm hj, mem_univ j'⟩) (by simp)
 
 /-! ### The encoders and the decoder -/
 
-omit [CharZero K] in
 /-- The left encoder: the `w` left inputs `A i` are batched into `A(ξ) = ∑ᵢ ℓᵢ(ξ) A i`,
-with `ℓᵢ` the Lagrange basis at `0, …, w - 1`, and evaluated at the `2 w - 1` nodes. -/
+with `ℓᵢ` the Lagrange basis at the first `w` nodes, and evaluated at the first `2 w - 1`. -/
 private noncomputable def leftEnc [DecidableEq X] (w : ℕ) :
     Matrix (Fin (2 * w - 1) × X) (Fin w × (X × (Fin 1 × Fin 1))) K[X] :=
   Matrix.of fun kx ix =>
-    if kx.2 = ix.2.1 then C ((lag (K := K) w ix.1).eval (kx.1.val : K)) else 0
+    if kx.2 = ix.2.1 then C ((lag (K := K) w ix.1).eval (nodes K kx.1)) else 0
 
-omit [CharZero K] in
 /-- The right encoder: the column blocks `B i j` of the `i`-th right input are batched into
 `B'ᵢ(ξ) = ∑ⱼ rightPoly i j (ξ) B i j` and evaluated at the `2 w - 1` nodes. -/
 private noncomputable def rightEnc [DecidableEq Y] (w : ℕ) :
     Matrix (Fin (2 * w - 1) × (Fin w × Y)) (Fin w × (Y × (Fin 1 × Fin w))) K[X] :=
   Matrix.of fun kiy iyj =>
     if kiy.2.1 = iyj.1 ∧ kiy.2.2 = iyj.2.1 then
-      (rightPoly (K := K) iyj.1 iyj.2.2.2).eval (C (kiy.1.val : K))
+      (rightPoly (K := K) iyj.1 iyj.2.2.2).eval (C (nodes K kiy.1))
     else 0
 
-omit [CharZero K] in
 /-- The decoder: interpolate the `2 w - 1` outputs of the `i`-th target and evaluate at
 `ξ = i + ε j`. -/
 private noncomputable def dec [DecidableEq Z] (w : ℕ) :
@@ -208,10 +199,9 @@ private noncomputable def dec [DecidableEq Z] (w : ℕ) :
   Matrix.of fun izj kiz =>
     if izj.1 = kiz.2.1 ∧ izj.2.1 = kiz.2.2 then
       ((lag (K := K) (2 * w - 1) kiz.1).map C).eval
-        (C (izj.1.val : K) + Polynomial.X * C (izj.2.2.2.val : K))
+        (C (nodes K izj.1) + Polynomial.X * C (nodes K izj.2.2.2))
     else 0
 
-omit [CharZero K] in
 /-- The entries of the encoded shared-left sum: a single sum over the nodes. -/
 private theorem restrict_enc_apply [Fintype X] [Fintype Y] [Fintype Z] [DecidableEq X]
     [DecidableEq Y] [DecidableEq Z] {w : ℕ}
@@ -220,10 +210,10 @@ private theorem restrict_enc_apply [Fintype X] [Fintype Y] [Fintype Z] [Decidabl
     restrict (leftEnc w) (rightEnc w) (dec w) ((dsum fun _ : Fin (2 * w - 1) => slSum F).map C)
       (i, (x, a)) (i', (y, (b, j))) (i'', (z, (c, j'))) =
       if i' = i'' then
-        C (F i' x y z) * ∑ k : Fin (2 * w - 1), C ((lag (K := K) w i).eval (k.val : K)) *
-          (rightPoly (K := K) i' j).eval (C (k.val : K)) *
+        C (F i' x y z) * ∑ k : Fin (2 * w - 1), C ((lag (K := K) w i).eval (nodes K k)) *
+          (rightPoly (K := K) i' j).eval (C (nodes K k)) *
           ((lag (K := K) (2 * w - 1) k).map C).eval
-            (C (i'.val : K) + Polynomial.X * C (j'.val : K))
+            (C (nodes K i') + Polynomial.X * C (nodes K j'))
       else 0 := by
   simp only [restrict, Fintype.sum_prod_type, leftEnc, rightEnc, dec, Matrix.of_apply,
     Tensor.map_apply, dsum_apply, slSum_apply]
@@ -264,7 +254,7 @@ private theorem exists_restrict_dsum_slSum [Fintype X] [Fintype Y] [Fintype Z] {
   · subst hi
     obtain ⟨w', rfl⟩ : ∃ w', w = w' + 1 := ⟨w - 1, by have := i.pos; omega⟩
     simp only [Nat.add_sub_cancel, and_true, ite_true]
-    set θ : K[X] := C (i'.val : K) + Polynomial.X * C (j'.val : K) with hθ
+    set θ : K[X] := C (nodes K i') + Polynomial.X * C (nodes K j') with hθ
     have hp : ((lag (K := K) (w' + 1) i).map C * rightPoly (K := K) i' j).natDegree <
         2 * (w' + 1) - 1 := by
       refine lt_of_le_of_lt natDegree_mul_le ?_
@@ -272,8 +262,8 @@ private theorem exists_restrict_dsum_slSum [Fintype X] [Fintype Y] [Fintype Z] {
         natDegree_map_le.trans (lag_natDegree i).le
       have h2 := rightPoly_natDegree_le (K := K) i' j
       omega
-    have hsum : ∑ k : Fin (2 * (w' + 1) - 1), C ((lag (K := K) (w' + 1) i).eval (k.val : K)) *
-        (rightPoly (K := K) i' j).eval (C (k.val : K)) *
+    have hsum : ∑ k : Fin (2 * (w' + 1) - 1), C ((lag (K := K) (w' + 1) i).eval (nodes K k)) *
+        (rightPoly (K := K) i' j).eval (C (nodes K k)) *
         ((lag (K := K) (2 * (w' + 1) - 1) k).map C).eval θ =
         ((lag (K := K) (w' + 1) i).map C).eval θ * (rightPoly (K := K) i' j).eval θ := by
       rw [← eval_mul]
@@ -281,7 +271,7 @@ private theorem exists_restrict_dsum_slSum [Fintype X] [Fintype Y] [Fintype Z] {
       rw [eval_finsetSum]
       refine sum_congr rfl fun k _ => ?_
       rw [eval_mul, eval_C, eval_mul, eval_map_apply]
-    obtain ⟨r, hr⟩ := X_dvd_eval_sub (lag (K := K) (w' + 1) i) (i'.val : K) (j'.val : K)
+    obtain ⟨r, hr⟩ := X_dvd_eval_sub (lag (K := K) (w' + 1) i) (nodes K i') (nodes K j')
     rw [sub_eq_iff_eq_add] at hr
     refine ⟨if j = j' then C (F i' x y z) * r else 0, ?_⟩
     rw [hsum, hθ, rightPoly_eval, ← hθ, hr, lag_eval, Nat.add_sub_cancel]

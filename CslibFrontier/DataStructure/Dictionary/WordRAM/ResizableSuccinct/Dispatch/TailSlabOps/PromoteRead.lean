@@ -105,8 +105,7 @@ private def compPromoteFinishStepProg :
     (((CompParams × (ℕ × ℕ)) × ℕ) × (ℕ × ℕ)) × (ℕ × ℕ) → Memory.Prog Unit
   | ((((cp, (metaBase, itemBase)), b), (b_win, n')), (q_u, v_u)) => do
     winShrinkLeftGenProg ((cp, metaBase), (b_win, n'))
-    writeCompQuotGenProg (((cp, itemBase), b_win), q_u)
-    writeCompValGenProg (((cp, itemBase), b_win), v_u)
+    writeCompItemGenProg (((cp, itemBase), b_win), (q_u, v_u))
     compRemoveTailGMOnlyGenProg ((cp, metaBase), b)
 
 /-- Single step `k` of `K`-step compacted slab promotion for bucket `b`. -/
@@ -126,7 +125,8 @@ private def compPromoteStepGenProg :
   rcases x with ⟨⟨⟨cp, ⟨metaBase, itemBase⟩⟩, b⟩, k⟩
   simp [compPromoteStepGenProg, compPromoteReadGMProg, compPromoteReadPtrsProg,
     compPromoteReadCountsProg, compPromoteReadDenseProg, compPromoteReadTDProg,
-    compPromoteCalcDenseProg, compPromoteMoveItemsProg, compPromoteFinishStepProg]
+    compPromoteCalcDenseProg, compPromoteMoveItemsProg, compPromoteFinishStepProg,
+    writeCompItemGenProg]
 
 private theorem one_le_memoryCost_compPromoteStepGenProg
     (x : ((CompParams × (ℕ × ℕ)) × ℕ) × ℕ) (s : Memory.State) :

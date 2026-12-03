@@ -1282,28 +1282,11 @@ private theorem eval_saltedCommitmentBindingReductionWord_eq
   simp only [ProbComp.eval_bind, ProbComp.eval_pure]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ hkeys => ?_
   dsimp only
-  have hL_run :
-      ProbComp.eval
-          (ProbOracleComp.runState (A n (AnonymousToken.encWordPair (pk, ck)))
-            (saltedBindingHandlerWord sys saltLen com ((n, ck), (pk, sk))) ([], [])) =
-        ProbOracleComp.runWith
-          (fun q st =>
-            ProbComp.eval (saltedBindingHandlerWord sys saltLen com ((n, ck), (pk, sk)) q st))
-          (A n (AnonymousToken.encWordPair (pk, ck))) ([], []) := by
-    dsimp only [ProbOracleComp.runState]
-    exact ProbOracleComp.eval_run_interpret_eq_runWith _ _ _
-  have hR_run :
-      ProbComp.eval
-          (((saltedTypedAdversary sys saltLen bound A n ck pk).runState
-            (saltedBindingHandler (com n ck) (toBoundedTyped sys n bound) (pk, sk))).run
-            ([], [])) =
-        ProbOracleComp.runWith
-          (fun q st =>
-            ProbComp.eval
-              (saltedBindingHandler (com n ck) (toBoundedTyped sys n bound) (pk, sk) q st))
-          (saltedTypedAdversary sys saltLen bound A n ck pk) ([], []) :=
-    ProbOracleComp.eval_run_interpret_eq_runWith _ _ _
-  rw [hL_run, hR_run]
+  rw [ProbOracleComp.eval_runState]
+  have hWord := ProbOracleComp.eval_runState (A n (AnonymousToken.encWordPair (pk, ck)))
+    (saltedBindingHandlerWord sys saltLen com ((n, ck), (pk, sk))) ([], [])
+  dsimp only [StateT.run] at hWord
+  rw [hWord]
   unfold saltedTypedAdversary
   let lhsStep : Bool × List Bool →
       (List (List Bool × List Bool) × List WordConservationRequest) →
@@ -1333,35 +1316,35 @@ private theorem eval_saltedCommitmentBindingReductionWord_eq
       (romFindBindingCollision_map_mapWordRequestSig wordToSig (com n ck) accepted).symm
   · intro ⟨isHash, w⟩ ⟨roCache, accepted⟩ hQ hRoInv
     cases isHash
-    · constructor
-      · dsimp only [lhsStep, wordTypedStep, rhsOuter, saltedBindingHandlerWord,
-          saltedBindingHandler]
-        dsimp only at hQ
-        cases hdec : AnonymousToken.Conservation.wordRequestDecoder.decode w with
-        | issue ir =>
-          dsimp only [mapWordRequestSig]
-          by_cases hcond : decide (com n ck ir.nullifier ir.ctx ir.amount ir.opening =
-              ir.commitment) = true
-          · simp only [Bool.false_eq_true, hcond, ↓reduceIte, ProbComp.eval_bind,
-              ProbComp.eval_pure, ProbComp.eval_uniform, PMF.map_bind, PMF.pure_map,
-              repState, Option.map_some, List.map_append, List.map_cons, List.map_nil,
-              mapWordRequestSig]
-            have hS := saltedBindingWord_signStep_eq sys sLen n bound pk sk hkeys hboundInv
+    · dsimp only [lhsStep, wordTypedStep, rhsOuter, saltedBindingHandlerWord, saltedBindingHandler]
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      dsimp only at hQ
+      cases hdec : AnonymousToken.Conservation.wordRequestDecoder.decode w with
+      | issue ir =>
+        dsimp only [mapWordRequestSig]
+        by_cases hcond : decide (com n ck ir.nullifier ir.ctx ir.amount ir.opening =
+            ir.commitment) = true
+        · simp only [hcond, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure]
+          refine ⟨?_, fun a next hnext => saltedBindingWord_signStep_support sys sLen n sk
+            (ir.commitment, 0) roCache accepted (.issue ir) hRoInv hnext⟩
+          simpa only [ProbComp.eval_uniform, PMF.map_bind, PMF.pure_map,
+            repState, Option.map_some, List.map_append, List.map_cons, List.map_nil,
+            mapWordRequestSig] using
+            saltedBindingWord_signStep_eq sys sLen n bound pk sk hkeys hboundInv
               (ir.commitment, 0) roCache accepted (.issue ir) hRoInv
-            simp only [PMF.map_bind, PMF.pure_map, List.map_append, List.map_cons,
-              List.map_nil, mapWordRequestSig] at hS
-            exact hS
-          · simp [hcond, repState, PMF.pure_map]
-        | spend sr =>
-          dsimp only [mapWordRequestSig]
-          rw [hasSpentNullifier_map_mapWordRequestSig]
-          by_cases hcond :
-              (decide (com n ck sr.newNullifier sr.ctx sr.newCredit sr.newOpening =
-                  sr.changeCommitment) &&
-                decide (sr.oldCredit + sr.oldRefund = sr.newCredit + sr.debit) &&
-                !AnonymousToken.Conservation.hasSpentNullifier accepted sr.ctx sr.nullifier) =
-                true
-          · simp only [Bool.false_eq_true, hcond, ↓reduceIte, ProbComp.eval_bind,
+        · simp [hcond, repState, PMF.pure_map, ProbComp.eval_pure, hRoInv]
+      | spend sr =>
+        dsimp only [mapWordRequestSig]
+        rw [hasSpentNullifier_map_mapWordRequestSig]
+        by_cases hcond :
+            (decide (com n ck sr.newNullifier sr.ctx sr.newCredit sr.newOpening =
+                sr.changeCommitment) &&
+              decide (sr.oldCredit + sr.oldRefund = sr.newCredit + sr.debit) &&
+              !AnonymousToken.Conservation.hasSpentNullifier accepted sr.ctx sr.nullifier) =
+              true
+        · simp only [hcond, ↓reduceIte]
+          constructor
+          · simp only [ProbComp.eval_bind,
               PMF.map_bind, repState, AnonymousToken.Credit.target,
               AnonymousToken.Conservation.SpendRequest.inputNote]
             have hsaltEq := encBitString_decodeSaltedSig_fst sLen sr.signature
@@ -1443,45 +1426,19 @@ private theorem eval_saltedCommitmentBindingReductionWord_eq
                 ProbComp.eval_uniform, PMF.map_bind, PMF.pure_map, Option.map_some,
                 sigToWord, wordToSig, mapWordRequestSig]
               rfl
-          · simp [hcond, repState, PMF.pure_map]
-      · intro a s₁' hs₁'
-        dsimp only [lhsStep, saltedBindingHandlerWord] at hs₁'
-        simp only [Bool.false_eq_true, ↓reduceIte] at hs₁'
-        cases hdec : AnonymousToken.Conservation.wordRequestDecoder.decode w <;>
-          simp only [hdec] at hs₁'
-        · rename_i ir
-          by_cases hcond : decide (com n ck ir.nullifier ir.ctx ir.amount ir.opening =
-              ir.commitment) = true
-          · simp only [hcond, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure] at hs₁'
-            exact saltedBindingWord_signStep_support sys sLen n sk (ir.commitment, 0)
-              roCache accepted (.issue ir) hRoInv hs₁'
-          · simp only [hcond, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure,
-              PMF.mem_support_pure_iff, Prod.mk.injEq] at hs₁'
-            rcases hs₁' with ⟨_, rfl⟩
-            exact hRoInv
-        · rename_i sr
-          by_cases hcond :
-              (decide (com n ck sr.newNullifier sr.ctx sr.newCredit sr.newOpening =
-                  sr.changeCommitment) &&
-                decide (sr.oldCredit + sr.oldRefund = sr.newCredit + sr.debit) &&
-                !AnonymousToken.Conservation.hasSpentNullifier accepted sr.ctx sr.nullifier) =
-                true
-          · simp only [hcond, ↓reduceIte, ProbComp.eval_bind] at hs₁'
-            rw [PMF.mem_support_bind_iff] at hs₁'
-            rcases hs₁' with ⟨⟨y₁, ro₁⟩, hy₁, hrem⟩
-            have hy₁Inv := (lookupOrSampleWord_support_eq hRoInv hy₁).2
-            cases hchk : sys.wordCheck n pk y₁ (parseSaltedSigWord (saltLen n) sr.signature).2
-            · simp only [hchk, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure,
-                PMF.mem_support_pure_iff, Prod.mk.injEq] at hrem
-              rcases hrem with ⟨_, rfl⟩
-              exact hy₁Inv
-            · simp only [hchk, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure] at hrem
+          · intro a next hnext
+            rw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hnext
+            obtain ⟨⟨y, ro⟩, hy, hrest⟩ := hnext
+            have hro := (lookupOrSampleWord_support_eq hRoInv hy).2
+            cases hcheck : sys.wordCheck n pk y (parseSaltedSigWord (saltLen n) sr.signature).2
+            · simp only [hcheck, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure,
+                PMF.mem_support_pure_iff, Prod.mk.injEq] at hrest
+              rcases hrest with ⟨_, rfl⟩
+              exact hro
+            · simp only [hcheck, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure] at hrest
               exact saltedBindingWord_signStep_support sys sLen n sk
-                (sr.changeCommitment, sr.refund) ro₁ accepted (.spend sr) hy₁Inv hrem
-          · simp only [hcond, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure,
-              PMF.mem_support_pure_iff, Prod.mk.injEq] at hs₁'
-            rcases hs₁' with ⟨_, rfl⟩
-            exact hRoInv
+                (sr.changeCommitment, sr.refund) ro accepted (.spend sr) hro hrest
+        · simp [hcond, repState, PMF.pure_map, ProbComp.eval_pure, hRoInv]
     · constructor
       · dsimp only [lhsStep, wordTypedStep, rhsOuter, saltedBindingHandlerWord,
           saltedBindingHandler, repState]

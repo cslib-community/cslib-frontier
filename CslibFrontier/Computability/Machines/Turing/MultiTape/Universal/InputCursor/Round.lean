@@ -84,18 +84,13 @@ private theorem sample_register (V N : Fin K) (hVN : V ≠ N) (e : Fin 2 ↪ Fin
 private theorem move_register (V N : Fin K) (v : List Bool) (d : Desc) (x : List ℕ) (j : ℕ) :
     let m := (snapshot d x (j + 1)).move
     let ws := registers V N v (encSign m)
-    ∃ t, TransformsWordsAt (MultiTapeMachine.directedUnaryCursor.toTM.extendTapes (tapeEmb N))
+    TransformsWordsAt (MultiTapeMachine.directedUnaryCursor.toTM.extendTapes (tapeEmb N))
       (eCursorInput (d, x)) (physicalInputPos d x (run d x j).inputPos)
-      (physicalInputPos d x (run d x (j + 1)).inputPos) ws ws [] t (1 + (K - 1)) := by
+      (physicalInputPos d x (run d x (j + 1)).inputPos) ws ws []
+      (4 * (descLen d + 1)) (1 + (K - 1)) := by
   dsimp only
-  obtain ⟨t, ht⟩ := exists_time_directedUnaryCursor d x (run d x j).inputPos
-    (inv_iterate d x j).1.inputPos
-    (motion d x (run d x j))
-  have hp : moveInput (run d x j).inputPos (inputSymbol x (run d x j).inputPos)
-      (motion d x (run d x j)) = (run d x (j + 1)).inputPos := by
-    rw [run_succ]; exact moveInput_markerMove d x (run d x j)
-  rw [hp] at ht
-  refine ⟨t, ht.extendTapes (tapeEmb N) ?_ ?_ (fun _ _ => rfl)⟩ <;>
+  have ht := transformsWordsAt_directedUnaryCursor_run d x j
+  apply ht.extendTapes (tapeEmb N) _ _ (fun _ _ => rfl) <;>
     intro i <;> exact Function.update_self _ _ _
 
 /-- The workspace of a live simulation prefix, before the interpreter's fixed constant. -/
@@ -148,7 +143,7 @@ theorem exists_round :
   have h₅ := (hu (request d x j)).freezeInput i (p j)
   rw [update_request, emit_request] at h₅
   obtain ⟨_, h₆⟩ := hm (snapshot d x (j+1)) i (p j)
-  obtain ⟨_, h₇⟩ := move_register V N (w (j+1)) d x j
+  have h₇ := move_register V N (w (j+1)) d x j
   have h₈ := clear_register V N hVN (w (j+1)) direction i (p (j+1))
   obtain ⟨_, h₉⟩ := hg (snapshot d x (j+1)) i (p (j+1))
   have h := h₁.seq (h₂.seq (h₃.seq (h₄.seq (h₅.seq (h₆.seq (h₇.seq (h₈.seq h₉)))))))
