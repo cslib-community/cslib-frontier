@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Christian Reitwiessner
+Authors: Christian Reitwiessner, Edward Lockhart
 -/
 
 module
@@ -34,10 +34,13 @@ queries transfer to every tree.
 
 * `Cslib.DecisionTree.eval_prune_of_agrees`: agreeing inputs retain their output.
 * `Cslib.DecisionTree.weightedCost_prune_le_of_agrees`: their weighted query cost does not grow.
+* `Cslib.DecisionTree.queries_prune_subset_of_agrees`,
+  `Cslib.DecisionTree.queries_prune_empty_subset`: pruning only removes queried coordinates.
 * `Cslib.DecisionTree.depth_prune_le_card_free`: each initially free coordinate is read at most
   once along any remaining structural path.
-* `Cslib.DecisionTree.queriesDistinctFrom_prune`, `Cslib.DecisionTree.leafCount_prune_le`: pruned
-  trees never repeat a query and have no more leaves.
+* `Cslib.DecisionTree.queriesDistinctFrom_prune`, `Cslib.DecisionTree.leafCount_prune_le`,
+  `Cslib.DecisionTree.QueriesDistinctFrom.queries_update_of_mem`: pruned trees never repeat a
+  query, do not depend on coordinates in the forbidden set, and have no more leaves.
 
 ## References
 
@@ -197,5 +200,37 @@ theorem queriesDistinctFrom_prune {ρ : PartialAssignment ι} {A : Finset ι}
         · rw [Function.update_of_ne hji]; exact hA j ((Finset.mem_insert.1 hj).resolve_left hji)
       simp only [prune, hρ]
       exact ⟨fun hi => hA i hi hρ, ih₀ (hA' false), ih₁ (hA' true)⟩
+
+/-- Pruning only drops already-determined queries on any input agreeing with `ρ`. -/
+theorem queries_prune_subset_of_agrees (t : DecisionTree ι β) (ρ : PartialAssignment ι)
+    {x : ι → Bool} (hx : ρ.Agrees x) : (t.prune ρ).queries x ⊆ t.queries x := by
+  induction t generalizing ρ with
+  | leaf _ => simp [prune]
+  | node i left right ihl ihr =>
+    cases hρ : ρ i with
+    | some b =>
+      have hxi : x i = b := hx i b hρ
+      cases b
+      · simpa only [prune, hρ, queries_node, hxi, Bool.cond_false] using
+          (ihl ρ hx).trans (Finset.subset_insert i _)
+      · simpa only [prune, hρ, queries_node, hxi, Bool.cond_true] using
+          (ihr ρ hx).trans (Finset.subset_insert i _)
+    | none =>
+      have hupd := hx.update (i := i) rfl
+      cases hxi : x i <;>
+        simp only [prune, hρ, queries_node, hxi, Bool.cond_false, Bool.cond_true]
+      · exact Finset.insert_subset_insert i (ihl _ (by simpa only [hxi] using hupd))
+      · exact Finset.insert_subset_insert i (ihr _ (by simpa only [hxi] using hupd))
+
+theorem queries_prune_empty_subset (t : DecisionTree ι β) (x : ι → Bool) :
+    (t.prune PartialAssignment.empty).queries x ⊆ t.queries x :=
+  queries_prune_subset_of_agrees t _ (PartialAssignment.agrees_empty x)
+
+/-- A tree avoiding `A` makes the same queries after updating any coordinate `i ∈ A`. -/
+theorem QueriesDistinctFrom.queries_update_of_mem {A : Finset ι} {t : DecisionTree ι β}
+    (h : t.QueriesDistinctFrom A) {i : ι} (hi : i ∈ A) (x : ι → Bool) (b : Bool) :
+    t.queries (Function.update x i b) = t.queries x :=
+  t.queries_eq_of_forall_mem_queries fun j hj =>
+    Function.update_of_ne (fun hji : j = i => h.notMem_queries x hj (hji.symm ▸ hi)) b x
 
 end Cslib.DecisionTree

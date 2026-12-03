@@ -80,10 +80,6 @@ open scoped ENNReal
 
 section PriceSampling
 
-local instance instNonemptyPermTransversal (L : Type*) [Fintype L] :
-    Nonempty (Fin (Fintype.card L) ≃ L) :=
-  ⟨(Fintype.equivFin L).symm⟩
-
 /-- Item price `w(l*_S(r))`: maximum weight of a sampled neighbor of `r`, or `0` if `r` has no
 sampled neighbors. -/
 @[expose] noncomputable def itemPrice {L R : Type*} (G : L × R → Bool) (w : L → ℝ)

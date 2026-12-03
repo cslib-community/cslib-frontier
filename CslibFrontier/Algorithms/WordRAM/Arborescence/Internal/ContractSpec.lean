@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.CoreProg
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.ReducedCost
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.BasicSpec
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.List.RowMajor
 
 /-!
@@ -27,446 +28,254 @@ open Cslib.WordRAM
 open Cslib.WordRAM.Realization
 open Cslib.WordRAM.Realization.Signed
 
-attribute [local client_simps] StateTransitionSpec.clientState
-  StateTransitionSpec.runClient_pure'
-  runClient_read runClient_write runClient_allocDirty runClient_ite
-  prog_clientState_ite runClient_signedSubProg
+attribute [local wram_arith] curAdjBase curCostBase nextAdjBase nextCostBase
+  frameBase frameParentBase frameMaskBase frameBEntryBase frameBExitBase wsSize WsFits
+
+@[local region_simps]
+private abbrev nextRowRegion (ws n u : ℕ) : Set ℕ :=
+  Set.Ico (nextAdjBase ws n + u * n) (nextAdjBase ws n + u * n + n) ∪
+    Set.Ico (nextCostBase ws n + u * n) (nextCostBase ws n + u * n + n)
+
+@[local region_simps]
+private abbrev nextTablesRegion (ws n : ℕ) : Set ℕ :=
+  Set.Ico (nextAdjBase ws n) (nextCostBase ws n + n * n)
+
+private structure ContractInputs {n : ℕ} (ws k : ℕ) (a : AdjTable n) (c : CostTable ℤ n)
+    (f : ParentTable n) (inCycle : Vector Bool n)
+    (bEntry bExit : Vector (Option (Fin n)) n) (s : Memory.State) : Prop where
+  adj : ∀ x y : Fin n,
+    s.mem (curAdjBase ws n + x.val * n + y.val) = if a[x.val][y.val] then 1 else 0
+  cost : ∀ x y : Fin n,
+    s.mem (curCostBase ws n + x.val * n + y.val) = Signed.encode c[x.val][y.val]
+  mask : ∀ y : Fin n,
+    s.mem (frameMaskBase ws n k + y.val) = if inCycle[y.val] then 1 else 0
+  parent : ∀ x : Fin n,
+    s.mem (frameParentBase ws n k + x.val) = (f[x.val]).val
+  bEntry : ∀ x : Fin n,
+    s.mem (frameBEntryBase ws n k + x.val) = optFinIdx bEntry[x.val]
+  bExit : ∀ y : Fin n,
+    s.mem (frameBExitBase ws n k + y.val) = optFinIdx bExit[y.val]
+
+private theorem ContractInputs.of_modifies {n ws k : ℕ} {a : AdjTable n} {c : CostTable ℤ n}
+    {f : ParentTable n} {inCycle : Vector Bool n} {bEntry bExit : Vector (Option (Fin n)) n}
+    {s₀ s : Memory.State} {S : Set ℕ}
+    (h : ContractInputs ws k a c f inCycle bEntry bExit s₀)
+    (hk : k < n) (hf : ws + wsSize n ≤ s₀.frontier)
+    (hmod : Memory.Modifies S s₀ s)
+    (hS : S ⊆ nextTablesRegion ws n := by region_omega) :
+    ContractInputs ws k a c f inCycle bEntry bExit s := by
+  have hfr := frame_le_frames hk
+  have hmem := (hmod.mono hS).2
+  refine ⟨fun x y => (hmem _ ?_ ?_).trans (h.adj x y),
+    fun x y => (hmem _ ?_ ?_).trans (h.cost x y),
+    fun y => (hmem _ ?_ ?_).trans (h.mask y),
+    fun x => (hmem _ ?_ ?_).trans (h.parent x),
+    fun x => (hmem _ ?_ ?_).trans (h.bEntry x),
+    fun y => (hmem _ ?_ ?_).trans (h.bExit y)⟩
+  all_goals
+    try have := List.mul_add_lt_sq x.isLt y.isLt
+    region_omega
+
+private theorem fits_contractReducedCost {w n B_k : ℕ} (a : AdjTable n) (c : CostTable ℤ n)
+    (f : ParentTable n) (inCycle : Vector Bool n) (bEntry bExit : Vector (Option (Fin n)) n)
+    (x0 : Fin n) (hfit_diff : Fits w (4 * B_k + 2))
+    (hB : ∀ u col : Fin n, (c[u.val][col.val]).natAbs ≤ B_k) (u col : Fin n) :
+    Fits w (Signed.encode
+      (contractReducedCostTable a c f inCycle bEntry bExit x0)[u.val][col.val]) := by
+  have habs := contractReducedCostTable_natAbs_le a c f inCycle bEntry bExit x0 hB u col
+  unfold Signed.encode
+  exact hfit_diff.of_le (by split_ifs <;> linarith only [habs])
 
 private theorem contractCostCellProg_eval {w n ws k B_k : ℕ} (r x0 u col : Fin n)
     (a : AdjTable n) (c : CostTable ℤ n) (f : ParentTable n) (inCycle : Vector Bool n)
     (bEntry bExit : Vector (Option (Fin n)) n) (s : Memory.State)
     (hk : k < n) (hws : WsFits w ws n) (hf : ws + wsSize n ≤ s.frontier)
     (hfit_diff : Fits w (4 * B_k + 2))
-    (ha : ∀ x y : Fin n,
-      s.mem (curAdjBase ws n + x.val * n + y.val) = if a[x.val][y.val] then 1 else 0)
-    (hc : ∀ x y : Fin n,
-      s.mem (curCostBase ws n + x.val * n + y.val) = Signed.encode c[x.val][y.val])
-    (hm : ∀ y : Fin n, s.mem (frameMaskBase ws n k + y.val) = if inCycle[y.val] then 1 else 0)
-    (hfp : ∀ x : Fin n, s.mem (frameParentBase ws n k + x.val) = (f[x.val]).val)
-    (hbe : ∀ x : Fin n, s.mem (frameBEntryBase ws n k + x.val) = optFinIdx bEntry[x.val])
-    (hbx : ∀ y : Fin n, s.mem (frameBExitBase ws n k + y.val) = optFinIdx bExit[y.val])
+    (hin : ContractInputs ws k a c f inCycle bEntry bExit s)
     (hB : ∀ x y : Fin n, (c[x.val][y.val]).natAbs ≤ B_k) :
     let q : ContractRowArgs × ℕ := (⟨n, r.val, x0.val, u.val, ws, k⟩, col.val)
     let c' := contractReducedCostTable a c f inCycle bEntry bExit x0
     ContractRowStepSafe w q s ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (contractCostCellProg q)) ∧
-      memoryCost (contractCostCellProg q) s ≤ 10 ∧
-      (Memory.spec 0).clientState s (contractCostCellProg q) =
-        ⟨Function.update s.mem (nextCostBase ws n + u.val * n + col.val)
-          (Signed.encode c'[u.val][col.val]), s.frontier⟩ := by
-  let q : ContractRowArgs × ℕ := (⟨n, r.val, x0.val, u.val, ws, k⟩, col.val)
-  have hu_lt := u.isLt
-  have hc_lt := col.isLt
-  have hcell_uc := List.mul_add_lt_sq hu_lt hc_lt
+      Memory.FramedTriple w s (contractCostCellProg q) 10 {nextCostBase ws n + u.val * n + col.val}
+        fun res t => res = () ∧
+          t = ⟨Function.update s.mem (nextCostBase ws n + u.val * n + col.val)
+            (Signed.encode c'[u.val][col.val]), s.frontier⟩ := by
+  have hcell_uc := List.mul_add_lt_sq u.isLt col.isLt
   have hfr_le := frame_le_frames hk
-  have hm_u := hm u
-  have hm_c := hm col
-  have ha_uc := ha u col
-  have hc_uc := hc u col
-  have hbe_u := hbe u
-  have hbx_c := hbx col
-  have hfit_c' : Fits w (Signed.encode
-      (contractReducedCostTable a c f inCycle bEntry bExit x0)[u.val][col.val]) := by
-    have habs := contractReducedCostTable_natAbs_le a c f inCycle bEntry bExit x0 hB u col
-    unfold Signed.encode
-    exact hfit_diff.of_le (by split_ifs <;> linarith only [habs])
-  have hsafe : ContractRowStepSafe w q s := by
-    dsimp only [ContractRowStepSafe, q]
-    refine ⟨hu_lt, hc_lt, hk, hws, fun _ _ _ hbx_lt => ?_⟩
-    rw [hbx_c] at hbx_lt ⊢
+  refine ⟨⟨u.isLt, col.isLt, hk, hws, fun _ _ _ hbx_lt => ?_⟩, ?_⟩
+  · rw [hin.bExit col] at hbx_lt ⊢
     cases hb_case : bExit[col.val] with
     | none => simp [hb_case, optFinIdx] at hbx_lt
     | some xs =>
       simp only [optFinIdx]
-      rw [hfp xs, hc xs col, hc xs f[xs.val], Signed.encode_div_two, Signed.encode_div_two]
+      rw [hin.parent xs, hin.cost xs col, hin.cost xs f[xs.val],
+        Signed.encode_div_two, Signed.encode_div_two]
       have h1b := hB xs col
       have h2b := hB xs f[xs.val]
       refine ⟨(f[xs.val]).isLt, ?_, hfit_diff.of_le (by linarith only [h1b, h2b])⟩
       unfold Signed.encode
       exact hfit_diff.of_le (by split_ifs <;> linarith only [h2b])
-  refine ⟨hsafe, ?_, ?_, ?_⟩
   · unfold contractCostCellProg
-    dsimp only [q]
-    refine validHistory_read_bind
-      (by dsimp only [wsSize, frameMaskBase, frameBase] at hf ⊢; omega)
-      (validHistory_read_bind
-        (by dsimp only [wsSize, frameMaskBase, frameBase] at hf ⊢; omega)
-        (validHistory_read_bind
-          (by dsimp only [wsSize, curAdjBase] at hf ⊢; omega)
-          (validHistory_read_bind
-            (by dsimp only [wsSize, curCostBase] at hf ⊢; omega)
-            (validHistory_read_bind
-              (by dsimp only [wsSize, frameBEntryBase, frameBase] at hf ⊢; omega)
-              (validHistory_read_bind
-                (by dsimp only [wsSize, frameBExitBase, frameBase] at hf ⊢; omega) ?_)))))
-    rw [hm_u, hm_c, ha_uc, hc_uc, hbe_u, hbx_c]
-    by_cases huC : inCycle[u.val] = true
-    · simp only [huC, ↓reduceIte]
-      by_cases hux : u = x0
-      · subst hux
-        simp only [↓reduceIte]
-        by_cases hwC : inCycle[col.val] = true
-        · simp only [hwC, ↓reduceIte, Nat.one_ne_zero, false_and]
-          exact validHistory_write_bind
-            (by dsimp only [wsSize, nextCostBase] at hf ⊢; omega) (fits_zero w)
-            (validHistory_pure w _ _)
-        · simp only [hwC, Bool.false_eq_true, ↓reduceIte, true_and]
-          cases hb_case : bExit[col.val] with
-          | none =>
-            simp only [optFinIdx, lt_irrefl, ↓reduceIte]
-            exact validHistory_write_bind
-              (by dsimp only [wsSize, nextCostBase] at hf ⊢; omega) (fits_zero w)
-              (validHistory_pure w _ _)
-          | some xs =>
-            have hcell_xc := List.mul_add_lt_sq xs.isLt hc_lt
-            have hcell_xf := List.mul_add_lt_sq xs.isLt (f[xs.val]).isLt
-            have hxs_lt := xs.isLt
-            simp only [optFinIdx, hxs_lt, ↓reduceIte]
-            refine validHistory_read_bind
-              (by dsimp only [wsSize, curCostBase] at hf ⊢; omega)
-              (validHistory_read_bind
-                (by dsimp only [wsSize, frameParentBase, frameBase] at hf ⊢; omega) ?_)
-            rw [hfp xs]
-            refine validHistory_read_bind
-              (by dsimp only [wsSize, curCostBase] at hf ⊢; omega) ?_
-            refine validHistory_bind_step (validHistory_signedSubProg w _ _) ?_
-            rw [clientState_signedSubProg, hc xs col, hc xs f[xs.val], clientResult_signedSubProg]
-            refine validHistory_write_bind
-              (by dsimp only [wsSize, nextCostBase] at hf ⊢; omega) ?_
-              (validHistory_pure w _ _)
-            simpa [getElem_contractReducedCostTable, huC, hwC, hb_case] using hfit_c'
-      · have hux_v : u.val ≠ x0.val := fun h => hux (Fin.ext h)
-        simp only [hux_v, ↓reduceIte]
-        exact validHistory_write_bind
-          (by dsimp only [wsSize, nextCostBase] at hf ⊢; omega) (fits_zero w)
-          (validHistory_pure w _ _)
-    · simp only [huC, Bool.false_eq_true, ↓reduceIte, Nat.zero_ne_one]
-      by_cases hwC : inCycle[col.val] = true
-      · simp only [hwC, ↓reduceIte]
+    dsimp only
+    have hfit_c' := fits_contractReducedCost a c f inCycle bEntry bExit x0 hfit_diff hB u col
+    let c' := contractReducedCostTable a c f inCycle bEntry bExit x0
+    let Q : Unit → Memory.State → Prop := fun res t => res = () ∧
+      t = ⟨Function.update s.mem (nextCostBase ws n + u.val * n + col.val)
+        (Signed.encode c'[u.val][col.val]), s.frontier⟩
+    change Memory.FramedTriple w s _ 10 _ Q
+    have hwrite {cost v : ℕ} (hv : v = Signed.encode c'[u.val][col.val]) :
+        Memory.FramedTriple w s (Memory.write (nextCostBase ws n + u.val * n + col.val) v)
+          (cost + 1) {nextCostBase ws n + u.val * n + col.val} Q := by
+      subst hv
+      exact (Memory.FramedTriple.write (by region_omega) hfit_c' rfl ⟨rfl, rfl⟩).mono
+        (Nat.le_add_left 1 cost) fun _ _ => id
+    have hzero (h0 : c'[u.val][col.val] = 0) :
+        Memory.FramedTriple w s
+          (pure 0 >>= Memory.write (nextCostBase ws n + u.val * n + col.val))
+          4 {nextCostBase ws n + u.val * n + col.val} Q :=
+      hwrite (cost := 3) (by simp [h0, Signed.encode])
+    repeat' refine Memory.FramedTriple.read_bind (by region_omega) ?_
+    rw [hin.mask u, hin.mask col, hin.adj u col, hin.cost u col, hin.bEntry u, hin.bExit col]
+    cases huC : inCycle[u.val]
+    · simp only [Bool.false_eq_true, ↓reduceIte, Nat.zero_ne_one]
+      cases hwC : inCycle[col.val]
+      · simp only [Bool.false_eq_true, ↓reduceIte, Nat.zero_ne_one]
+        cases ha_b : a[u.val][col.val]
+        · simp only [Bool.false_eq_true, ↓reduceIte, Nat.zero_ne_one]
+          exact hzero (by simp [c', getElem_contractReducedCostTable, huC, hwC, ha_b])
+        · simp only [↓reduceIte]
+          apply hwrite
+          simp [c', getElem_contractReducedCostTable, huC, hwC, ha_b]
+      · simp only [↓reduceIte]
         by_cases hcx : col = x0
         · subst hcx
           simp only [true_and]
           cases hbe_case : bEntry[u.val] with
           | none =>
             simp only [optFinIdx, lt_irrefl, ↓reduceIte]
-            exact validHistory_write_bind
-              (by dsimp only [wsSize, nextCostBase] at hf ⊢; omega) (fits_zero w)
-              (validHistory_pure w _ _)
+            exact hzero (by simp [c', getElem_contractReducedCostTable, huC, hwC, hbe_case])
           | some ys =>
-            have hcell_uy := List.mul_add_lt_sq hu_lt ys.isLt
+            have hcell_uy := List.mul_add_lt_sq u.isLt ys.isLt
             simp only [optFinIdx, ys.isLt, ↓reduceIte]
-            refine validHistory_read_bind
-              (by dsimp only [wsSize, curCostBase] at hf ⊢; omega) ?_
-            rw [hc u ys]
-            refine validHistory_write_bind
-              (by dsimp only [wsSize, nextCostBase] at hf ⊢; omega) ?_
-              (validHistory_pure w _ _)
-            simpa [getElem_contractReducedCostTable, huC, hwC, hbe_case] using hfit_c'
-        · have hcx_v : col.val ≠ x0.val := fun h => hcx (Fin.ext h)
-          simp only [hcx_v, false_and, ↓reduceIte]
-          exact validHistory_write_bind
-            (by dsimp only [wsSize, nextCostBase] at hf ⊢; omega) (fits_zero w)
-            (validHistory_pure w _ _)
-      · simp only [hwC, Bool.false_eq_true, ↓reduceIte, Nat.zero_ne_one]
-        by_cases ha_b : a[u.val][col.val] = true
-        · simp only [ha_b, ↓reduceIte]
-          refine validHistory_write_bind
-            (by dsimp only [wsSize, nextCostBase] at hf ⊢; omega) ?_
-            (validHistory_pure w _ _)
-          simpa [getElem_contractReducedCostTable, huC, hwC, ha_b] using hfit_c'
-        · simp only [ha_b, Bool.false_eq_true, ↓reduceIte, Nat.zero_ne_one]
-          exact validHistory_write_bind
-            (by dsimp only [wsSize, nextCostBase] at hf ⊢; omega) (fits_zero w)
-            (validHistory_pure w _ _)
-  · unfold contractCostCellProg
-    dsimp only [q]
-    rw [memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
-      memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
-      memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
-      memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
-      memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
-      memoryCost_bind', memoryCost_read, clientResult_read, clientState_read]
-    split_ifs <;> simp only [memoryCost_bind', memoryCost_read, clientResult_read,
-      memoryCost_signedSubProg, memoryCost_write, client_simps] <;> omega
-  · unfold contractCostCellProg
-    dsimp only [q]
-    simp only [client_simps, hm_u, hm_c, ha_uc, hc_uc, hbe_u, hbx_c]
-    rw [getElem_contractReducedCostTable]
-    by_cases huC : inCycle[u.val] = true
-    · simp only [huC, ↓reduceIte]
+            refine Memory.FramedTriple.read_bind (by region_omega) ?_
+            apply hwrite
+            simp [c', getElem_contractReducedCostTable, huC, hwC, hbe_case, hin.cost u ys]
+        · simp only [Fin.val_ne_of_ne hcx, false_and, ↓reduceIte]
+          exact hzero (by simp [c', getElem_contractReducedCostTable, huC, hwC,
+            beq_false_of_ne hcx])
+    · simp only [↓reduceIte]
       by_cases hux : u = x0
       · subst hux
-        simp only [beq_self_eq_true, ↓reduceIte]
-        by_cases hwC : inCycle[col.val] = true
-        · simp [hwC, Signed.encode, client_simps]
-        · simp only [hwC, Bool.false_eq_true, ↓reduceIte, Bool.not_false, true_and]
+        simp only [↓reduceIte]
+        cases hwC : inCycle[col.val]
+        · simp only [Bool.false_eq_true, ↓reduceIte, true_and]
           cases hb_case : bExit[col.val] with
-          | none => simp [optFinIdx, Signed.encode, client_simps]
+          | none =>
+            simp only [optFinIdx, lt_irrefl, ↓reduceIte]
+            exact hzero (by simp [c', getElem_contractReducedCostTable, huC, hwC, hb_case])
           | some xs =>
-            simp [optFinIdx, xs.isLt, hc xs col, hfp xs, hc xs f[xs.val],
-              clientResult_signedSubProg, client_simps]
-      · have hux_v : u.val ≠ x0.val := fun h => hux (Fin.ext h)
-        have hux_b : (u == x0) = false := beq_false_of_ne hux
-        simp [hux_v, hux_b, Signed.encode, client_simps]
-    · simp only [huC, Bool.false_eq_true, ↓reduceIte, Nat.zero_ne_one]
-      by_cases hwC : inCycle[col.val] = true
-      · simp only [hwC, ↓reduceIte]
-        by_cases hcx : col = x0
-        · subst hcx
-          simp only [beq_self_eq_true, ↓reduceIte, true_and]
-          cases hbe_case : bEntry[u.val] with
-          | none => simp [optFinIdx, Signed.encode, client_simps]
-          | some ys => simp [optFinIdx, ys.isLt, hc u ys, client_simps]
-        · have hcx_v : col.val ≠ x0.val := fun h => hcx (Fin.ext h)
-          have hcx_b : (col == x0) = false := beq_false_of_ne hcx
-          simp [hcx_v, hcx_b, Signed.encode, client_simps]
-      · simp only [hwC, Bool.false_eq_true, ↓reduceIte, Nat.zero_ne_one]
-        by_cases ha_b : a[u.val][col.val] = true
-        · simp [ha_b, client_simps]
-        · simp [ha_b, Signed.encode, client_simps]
+            have hcell_xc := List.mul_add_lt_sq xs.isLt col.isLt
+            have hcell_xf := List.mul_add_lt_sq xs.isLt (f[xs.val]).isLt
+            simp only [optFinIdx, xs.isLt, ↓reduceIte]
+            have hsub := Memory.FramedTriple.of_readOnly (validHistory_signedSubProg w s _)
+              (clientState_signedSubProg s _)
+              (clientResult_signedSubProg s c[xs.val][col.val] c[xs.val][f[xs.val].val])
+              (memoryCost_signedSubProg _ s).le
+            framed_triple [hin.cost xs col, hin.parent xs, hin.cost xs f[xs.val]]
+            · simpa [c', getElem_contractReducedCostTable, huC, hwC, hb_case] using hfit_c'
+            · simp [Q, c', getElem_contractReducedCostTable, huC, hwC, hb_case]
+        · simp only [↓reduceIte, Nat.one_ne_zero, false_and]
+          exact hzero (by simp [c', getElem_contractReducedCostTable, huC, hwC])
+      · simp only [Fin.val_ne_of_ne hux, ↓reduceIte]
+        exact hzero (by simp [c', getElem_contractReducedCostTable, huC, beq_false_of_ne hux])
 
 private theorem contractAdjCellProg_eval {w n ws k : ℕ} (r x0 u col : Fin n)
-    (a : AdjTable n) (inCycle : Vector Bool n) (bEntry bExit : Vector (Option (Fin n)) n)
-    (s : Memory.State) (hk : k < n) (hws : WsFits w ws n) (hf : ws + wsSize n ≤ s.frontier)
-    (ha : ∀ x y : Fin n,
-      s.mem (curAdjBase ws n + x.val * n + y.val) = if a[x.val][y.val] then 1 else 0)
-    (hm : ∀ y : Fin n, s.mem (frameMaskBase ws n k + y.val) = if inCycle[y.val] then 1 else 0)
-    (hbe : ∀ x : Fin n, s.mem (frameBEntryBase ws n k + x.val) = optFinIdx bEntry[x.val])
-    (hbx : ∀ y : Fin n, s.mem (frameBExitBase ws n k + y.val) = optFinIdx bExit[y.val]) :
+    (a : AdjTable n) (c : CostTable ℤ n) (f : ParentTable n) (inCycle : Vector Bool n)
+    (bEntry bExit : Vector (Option (Fin n)) n) (s : Memory.State)
+    (hk : k < n) (hws : WsFits w ws n) (hf : ws + wsSize n ≤ s.frontier)
+    (hin : ContractInputs ws k a c f inCycle bEntry bExit s) :
     let q : ContractRowArgs × ℕ := (⟨n, r.val, x0.val, u.val, ws, k⟩, col.val)
     let a' := contractAdjTable a inCycle bEntry bExit x0 r
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (contractAdjCellProg q)) ∧
-      memoryCost (contractAdjCellProg q) s ≤ 6 ∧
-      (Memory.spec 0).clientState s (contractAdjCellProg q) =
-        ⟨Function.update s.mem (nextAdjBase ws n + u.val * n + col.val)
+    Memory.FramedTriple w s (contractAdjCellProg q) 6 {nextAdjBase ws n + u.val * n + col.val}
+      fun res t => res = () ∧
+        t = ⟨Function.update s.mem (nextAdjBase ws n + u.val * n + col.val)
           (if a'[u.val][col.val] then 1 else 0), s.frontier⟩ := by
-  let q : ContractRowArgs × ℕ := (⟨n, r.val, x0.val, u.val, ws, k⟩, col.val)
-  have h1 : Fits w 1 := hws.of_le (by dsimp only [wsSize]; omega)
-  have hu_lt := u.isLt
-  have hc_lt := col.isLt
-  have hcell_uc := List.mul_add_lt_sq hu_lt hc_lt
+  have hcell_uc := List.mul_add_lt_sq u.isLt col.isLt
   have hfr_le := frame_le_frames hk
-  have hm_u := hm u
-  have hm_c := hm col
-  have ha_uc := ha u col
-  have hbe_u := hbe u
-  have hbx_c := hbx col
-  refine ⟨?_, ?_, ?_⟩
-  · unfold contractAdjCellProg
-    dsimp only [q]
-    refine validHistory_read_bind
-      (by dsimp only [wsSize, frameMaskBase, frameBase] at hf ⊢; omega)
-      (validHistory_read_bind
-        (by dsimp only [wsSize, frameMaskBase, frameBase] at hf ⊢; omega)
-        (validHistory_read_bind
-          (by dsimp only [wsSize, curAdjBase] at hf ⊢; omega)
-          (validHistory_read_bind
-            (by dsimp only [wsSize, frameBEntryBase, frameBase] at hf ⊢; omega)
-            (validHistory_read_bind
-              (by dsimp only [wsSize, frameBExitBase, frameBase] at hf ⊢; omega) ?_))))
-    refine validHistory_write_bind
-      (by dsimp only [wsSize, nextAdjBase] at hf ⊢; omega) ?_
-      (validHistory_pure w _ _)
-    rw [ha_uc]
-    split_ifs <;> first | exact h1 | exact fits_zero w
-  · unfold contractAdjCellProg
-    dsimp only [q]
-    rw [memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
-      memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
-      memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
-      memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
-      memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
-      memoryCost_write]
-  · unfold contractAdjCellProg
-    dsimp only [q]
-    simp only [client_simps, hm_u, hm_c, ha_uc, hbe_u, hbx_c, getElem_contractAdjTable]
-    apply congrArg (fun v =>
-      (⟨Function.update s.mem (nextAdjBase ws n + u.val * n + col.val) v,
-        s.frontier⟩ : Memory.State))
-    cases hu_b : inCycle[u.val] <;> cases hc_b : inCycle[col.val]
-    · cases a[u.val][col.val] <;> simp
-    · by_cases hcx : col = x0
-      · subst hcx
-        cases bEntry[u.val] with
-        | none => simp [optFinIdx]
-        | some ys => simp [optFinIdx, ys.isLt]
-      · have hcx_v : col.val ≠ x0.val := fun h => hcx (Fin.ext h)
-        simp [hcx, hcx_v]
+  unfold contractAdjCellProg
+  framed_triple [hin.mask u, hin.mask col, hin.adj u col, hin.bEntry u, hin.bExit col]
+  · split_ifs <;> wram_omega
+  · refine ⟨rfl, ?_⟩
+    congr 2
+    rw [getElem_contractAdjTable]
+    cases inCycle[u.val]
+    · cases inCycle[col.val]
+      · cases a[u.val][col.val] <;> simp
+      · by_cases hcx : col = x0
+        · subst hcx; cases bEntry[u.val] <;> simp [optFinIdx, Fin.is_lt]
+        · simp [hcx, Fin.val_ne_of_ne hcx]
     · by_cases hux : u = x0
       · subst hux
-        cases bExit[col.val] with
-        | none => simp [optFinIdx]
-        | some xs => simp [optFinIdx, xs.isLt]
-      · have hux_v : u.val ≠ x0.val := fun h => hux (Fin.ext h)
-        by_cases hcr : col = r
-        · subst hcr; simp [hux, hux_v]
-        · have hcr_v : col.val ≠ r.val := fun h => hcr (Fin.ext h)
-          simp [hux, hux_v, hcr, hcr_v]
-    · by_cases hux : u = x0
-      · subst hux; simp
-      · have hux_v : u.val ≠ x0.val := fun h => hux (Fin.ext h)
-        by_cases hcr : col = r
-        · subst hcr; simp [hux, hux_v]
-        · have hcr_v : col.val ≠ r.val := fun h => hcr (Fin.ext h)
-          simp [hux, hux_v, hcr, hcr_v]
+        cases inCycle[col.val]
+        · cases bExit[col.val] <;> simp [optFinIdx, Fin.is_lt]
+        · simp
+      · by_cases hcr : col = r
+        · subst hcr; simp [hux, Fin.val_ne_of_ne hux]
+        · simp [hux, Fin.val_ne_of_ne hux, hcr, Fin.val_ne_of_ne hcr]
 
 private theorem fillContractRowProg_spec {w n ws k B_k : ℕ} (r x0 uFin : Fin n)
     (a : AdjTable n) (c : CostTable ℤ n) (f : ParentTable n) (inCycle : Vector Bool n)
     (bEntry bExit : Vector (Option (Fin n)) n) (s : Memory.State)
     (hk : k < n) (hws : WsFits w ws n) (hf : ws + wsSize n ≤ s.frontier)
     (hfit_diff : Fits w (4 * B_k + 2))
-    (ha_s : ∀ u col : Fin n,
-      s.mem (curAdjBase ws n + u.val * n + col.val) = if a[u.val][col.val] then 1 else 0)
-    (hc_s : ∀ u col : Fin n,
-      s.mem (curCostBase ws n + u.val * n + col.val) = Signed.encode c[u.val][col.val])
-    (hm_s : ∀ y : Fin n, s.mem (frameMaskBase ws n k + y.val) = if inCycle[y.val] then 1 else 0)
-    (hfp_s : ∀ x : Fin n, s.mem (frameParentBase ws n k + x.val) = (f[x.val]).val)
-    (hbe_s : ∀ u : Fin n, s.mem (frameBEntryBase ws n k + u.val) = optFinIdx bEntry[u.val])
-    (hbx_s : ∀ col : Fin n, s.mem (frameBExitBase ws n k + col.val) = optFinIdx bExit[col.val])
+    (hin : ContractInputs ws k a c f inCycle bEntry bExit s)
     (hB : ∀ u col : Fin n, (c[u.val][col.val]).natAbs ≤ B_k) :
     let ra : ContractRowArgs := ⟨n, r.val, x0.val, uFin.val, ws, k⟩
-    let sr' := (Memory.spec 0).clientState s (fillContractRowProg ra)
     iterationSafe contractRowStep ContractRowStepSafe w ra n 0 s ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (fillContractRowProg ra)) ∧
-      memoryCost (fillContractRowProg ra) s ≤ 16 * n ∧
-      sr'.frontier = s.frontier ∧
-      (∀ addr, ¬(nextAdjBase ws n + uFin.val * n ≤ addr ∧
-        addr < nextAdjBase ws n + uFin.val * n + n ∨
-        nextCostBase ws n + uFin.val * n ≤ addr ∧ addr < nextCostBase ws n + uFin.val * n + n) →
-        sr'.mem addr = s.mem addr) ∧
-      (∀ col : Fin n,
-        sr'.mem (nextAdjBase ws n + uFin.val * n + col.val) =
-          (if (contractAdjTable a inCycle bEntry bExit x0 r)[uFin.val][col.val] then 1 else 0) ∧
-        sr'.mem (nextCostBase ws n + uFin.val * n + col.val) =
-          Signed.encode
-            (contractReducedCostTable a c f inCycle bEntry bExit x0)[uFin.val][col.val]) := by
-  let ra : ContractRowArgs := ⟨n, r.val, x0.val, uFin.val, ws, k⟩
-  have hrow := iterate_spec contractRowStep ContractRowStepSafe w ra 16 n
-    (fun col idxR sr =>
-      idxR = col ∧ sr.frontier = s.frontier ∧
-        (∀ u c0 : Fin n,
-          sr.mem (curAdjBase ws n + u.val * n + c0.val) = if a[u.val][c0.val] then 1 else 0) ∧
-        (∀ u c0 : Fin n,
-          sr.mem (curCostBase ws n + u.val * n + c0.val) = Signed.encode c[u.val][c0.val]) ∧
-        (∀ y : Fin n, sr.mem (frameMaskBase ws n k + y.val) = if inCycle[y.val] then 1 else 0) ∧
-        (∀ x : Fin n, sr.mem (frameParentBase ws n k + x.val) = (f[x.val]).val) ∧
-        (∀ u : Fin n, sr.mem (frameBEntryBase ws n k + u.val) = optFinIdx bEntry[u.val]) ∧
-        (∀ c0 : Fin n, sr.mem (frameBExitBase ws n k + c0.val) = optFinIdx bExit[c0.val]) ∧
-        (∀ c0 : Fin n, c0.val < col →
-          sr.mem (nextAdjBase ws n + uFin.val * n + c0.val) =
-            (if (contractAdjTable a inCycle bEntry bExit x0 r)[uFin.val][c0.val] then 1 else 0) ∧
-          sr.mem (nextCostBase ws n + uFin.val * n + c0.val) =
-            Signed.encode
-              (contractReducedCostTable a c f inCycle bEntry bExit x0)[uFin.val][c0.val]))
-    (fun addr => nextAdjBase ws n + uFin.val * n ≤ addr ∧
-      addr < nextAdjBase ws n + uFin.val * n + n ∨
-      nextCostBase ws n + uFin.val * n ≤ addr ∧ addr < nextCostBase ws n + uFin.val * n + n)
-    (fun col hcol idxR sr ⟨hidxR, hfr_r, ha_r, hc_r, hm_r, hfp_r, hbe_r, hbx_r, hcur⟩ => by
-      subst idxR
+      Memory.FramedTriple w s (fillContractRowProg ra) (16 * n) (nextRowRegion ws n uFin.val)
+        fun _ t => t.frontier = s.frontier ∧
+          ∀ col : Fin n,
+            t.mem (nextAdjBase ws n + uFin.val * n + col.val) =
+              (if (contractAdjTable a inCycle bEntry bExit x0 r)[uFin.val][col.val] then 1 else 0) ∧
+            t.mem (nextCostBase ws n + uFin.val * n + col.val) =
+              Signed.encode
+                (contractReducedCostTable a c f inCycle bEntry bExit x0)[uFin.val][col.val] := by
+  let a' := contractAdjTable a inCycle bEntry bExit x0 r
+  let c' := contractReducedCostTable a c f inCycle bEntry bExit x0
+  have hrow_le : uFin.val * n + n ≤ n * n := by
+    simpa [Nat.succ_mul] using Nat.mul_le_mul_right n uFin.isLt
+  refine Memory.FramedTriple.iterate
+    (fun col idx t => idx = col ∧ t.frontier = s.frontier ∧
+      ∀ c0 : Fin n, c0.val < col →
+        t.mem (nextAdjBase ws n + uFin.val * n + c0.val) = (if a'[uFin.val][c0.val] then 1 else 0) ∧
+        t.mem (nextCostBase ws n + uFin.val * n + c0.val) = Signed.encode c'[uFin.val][c0.val])
+    ⟨rfl, rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
+    (fun col hcol idx t ⟨hidx, hfr, hcur⟩ hmod => by
+      subst idx
       set colFin : Fin n := ⟨col, hcol⟩
-      have hu_lt := uFin.isLt
-      have hcell_uc := List.mul_add_lt_sq hu_lt hcol
-      have hcost_ev := contractCostCellProg_eval r x0 uFin colFin a c f inCycle bEntry bExit
-        sr hk hws (by rw [hfr_r]; exact hf) hfit_diff ha_r hc_r hm_r hfp_r hbe_r hbx_r hB
-      set sr1 : Memory.State :=
-        ⟨Function.update sr.mem (nextCostBase ws n + uFin.val * n + col)
-          (Signed.encode (contractReducedCostTable a c f inCycle bEntry bExit x0)[uFin.val][col]),
-          sr.frontier⟩
-      have hsr1 (addr : ℕ) (h : addr ≠ nextCostBase ws n + uFin.val * n + col) :
-          sr1.mem addr = sr.mem addr := Function.update_of_ne h _ _
-      have hadj_ev := contractAdjCellProg_eval r x0 uFin colFin a inCycle bEntry bExit
-        sr1 hk hws (by dsimp only [sr1]; rw [hfr_r]; exact hf)
-        (fun x y => (hsr1 _ (by
-          have := List.mul_add_lt_sq x.isLt y.isLt
-          dsimp only [curAdjBase, nextCostBase]; omega)).trans (ha_r x y))
-        (fun y => (hsr1 _ (by
-          have := y.isLt
-          dsimp only [frameMaskBase, frameBase, nextCostBase]; omega)).trans (hm_r y))
-        (fun x => (hsr1 _ (by
-          have := x.isLt
-          dsimp only [frameBEntryBase, frameBase, nextCostBase]; omega)).trans (hbe_r x))
-        (fun y => (hsr1 _ (by
-          have := y.isLt
-          dsimp only [frameBExitBase, frameBase, nextCostBase]; omega)).trans (hbx_r y))
-      have hcost_s := hcost_ev.2.2.2
-      have hadj_s := hadj_ev.2.2
-      dsimp only [ra, colFin] at hcost_s hadj_s
-      have hrow_le : uFin.val * n + n ≤ n * n := by
-        simpa [Nat.succ_mul] using Nat.mul_le_mul_right n hu_lt
-      have hout : ∀ addr, ¬(nextAdjBase ws n + uFin.val * n ≤ addr ∧
-            addr < nextAdjBase ws n + uFin.val * n + n ∨
-          nextCostBase ws n + uFin.val * n ≤ addr ∧ addr < nextCostBase ws n + uFin.val * n + n) →
-          ((Memory.spec 0).clientState sr (contractRowStep (ra, col))).mem addr = sr.mem addr := by
-        intro addr haddr
-        unfold contractRowStep
-        dsimp only [ra, colFin]
-        simp only [client_simps, hcost_s, hadj_s, sr1]
-        dsimp only [nextAdjBase, nextCostBase] at haddr ⊢
-        rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
-      have hfr_step :
-          ((Memory.spec 0).clientState sr (contractRowStep (ra, col))).frontier = sr.frontier := by
-        unfold contractRowStep
-        dsimp only [ra, colFin]
-        dsimp only [sr1] at hadj_s
-        simp only [client_simps, hcost_s, hadj_s]
-      refine ⟨hcost_ev.1, ?_, ?_, hfr_step, hout, ?_, hfr_step.trans hfr_r,
-        fun u0 c0 => (hout _ (by
-          have := List.mul_add_lt_sq u0.isLt c0.isLt
-          dsimp only [curAdjBase, nextAdjBase, nextCostBase]; omega)).trans (ha_r u0 c0),
-        fun u0 c0 => (hout _ (by
-          have := List.mul_add_lt_sq u0.isLt c0.isLt
-          dsimp only [curCostBase, nextAdjBase, nextCostBase]; omega)).trans (hc_r u0 c0),
-        fun y => (hout _ (by
-          have := y.isLt
-          dsimp only [frameMaskBase, frameBase, nextAdjBase, nextCostBase]; omega)).trans
-            (hm_r y),
-        fun x => (hout _ (by
-          have := x.isLt
-          dsimp only [frameParentBase, frameBase, nextAdjBase, nextCostBase]; omega)).trans
-            (hfp_r x),
-        fun u0 => (hout _ (by
-          have := u0.isLt
-          dsimp only [frameBEntryBase, frameBase, nextAdjBase, nextCostBase]; omega)).trans
-            (hbe_r u0),
-        fun c0 => (hout _ (by
-          have := c0.isLt
-          dsimp only [frameBExitBase, frameBase, nextAdjBase, nextCostBase]; omega)).trans
-            (hbx_r c0),
-        ?_⟩
-      · unfold contractRowStep
-        refine validHistory_bind_step hcost_ev.2.1 ?_
-        rw [hcost_s]
-        exact validHistory_bind_step hadj_ev.1 (validHistory_pure w _ _)
-      · unfold contractRowStep
-        rw [memoryCost_bind', hcost_s, memoryCost_bind']
-        have h1c := hcost_ev.2.2.1
-        have h2c := hadj_ev.2.1
-        dsimp only [ra, colFin, sr1] at h1c h2c ⊢
-        simp only [client_simps]
-        omega
-      · unfold contractRowStep
-        dsimp only [ra, colFin]
-        simp only [client_simps, hcost_s, hadj_s, sr1]
-      · intro c0 hc0
-        unfold contractRowStep
-        dsimp only [ra, colFin]
-        simp only [client_simps, hcost_s, hadj_s, sr1]
-        by_cases heq : c0.val = col
-        · have hc0_eq : c0 = colFin := Fin.ext heq
-          subst hc0_eq
-          simp only [Function.update_self, colFin]
-          rw [Function.update_of_ne (by dsimp only [nextAdjBase, nextCostBase]; omega),
-            Function.update_self]
-          simp
-        · rw [Function.update_of_ne (by omega),
-            Function.update_of_ne (by dsimp only [nextAdjBase, nextCostBase]; omega),
-            Function.update_of_ne (by dsimp only [nextAdjBase, nextCostBase]; omega),
-            Function.update_of_ne (by omega)]
-          exact hcur c0 (by omega))
-    0 s ⟨rfl, rfl, ha_s, hc_s, hm_s, hfp_s, hbe_s, hbx_s, fun _ h => absurd h (Nat.not_lt_zero _)⟩
-  obtain ⟨hsafe, hvh, hmc, hfr_end, hmod_end, _, _, _, _, _, _, _, _, hdone_end⟩ := hrow
-  unfold fillContractRowProg
-  exact ⟨hsafe, hvh, hmc, hfr_end, hmod_end, fun col => hdone_end col col.isLt⟩
+      have hcell_uc := List.mul_add_lt_sq uFin.isLt hcol
+      have hin_t := hin.of_modifies hk hf hmod
+      obtain ⟨hsafe, hcost⟩ := contractCostCellProg_eval r x0 uFin colFin a c f inCycle bEntry bExit
+        t hk hws (hfr ▸ hf) hfit_diff hin_t hB
+      have hin_t1 := hin_t.of_modifies hk (hfr ▸ hf)
+        (Memory.Modifies.write t (nextCostBase ws n + uFin.val * n + col)
+          (Signed.encode c'[uFin.val][col]))
+      have hadj := contractAdjCellProg_eval r x0 uFin colFin a c f inCycle bEntry bExit _
+        hk hws (hfr ▸ hf) hin_t1
+      refine ⟨hsafe, ?_⟩
+      unfold contractRowStep
+      framed_triple
+      refine ⟨rfl, hfr, fun c0 hc0 => ?_⟩
+      dsimp only [colFin]
+      by_cases heq : c0.val = col
+      · obtain rfl : c0 = colFin := Fin.ext heq
+        simp only [Function.update_self, colFin]
+        rw [Function.update_of_ne (by region_omega), Function.update_self]
+        exact ⟨rfl, rfl⟩
+      · rw [Function.update_of_ne (by omega), Function.update_of_ne (by region_omega),
+          Function.update_of_ne (by region_omega), Function.update_of_ne (by omega)]
+        exact hcur c0 (by omega))
+    fun _ _ ⟨_, hfr, hdone⟩ _ => ⟨hfr, fun col => hdone col col.isLt⟩
 
 public theorem contractTablesProg_spec {w n ws k B_k : ℕ} (r x0 : Fin n)
     (a : AdjTable n) (c : CostTable ℤ n) (f : ParentTable n) (inCycle : Vector Bool n)
@@ -499,185 +308,92 @@ public theorem contractTablesProg_spec {w n ws k B_k : ℕ} (r x0 : Fin n)
       (∀ u col : Fin n,
         s'.mem (curCostBase ws n + u.val * n + col.val) = Signed.encode c'[u.val][col.val]) := by
   let ca : ContractArgs := ⟨n, r.val, x0.val, ws, k⟩
-  have hf_pos : 0 < s₀.frontier := by have := r.pos; dsimp only [wsSize] at hf; nlinarith
-  have h1 : Fits w 1 := hws.of_le (by dsimp only [wsSize]; omega)
-  have hfit_c' : ∀ u col : Fin n,
-      Fits w (Signed.encode
-        (contractReducedCostTable a c f inCycle bEntry bExit x0)[u.val][col.val]) := by
-    intro u col
-    have habs := contractReducedCostTable_natAbs_le a c f inCycle bEntry bExit x0 hB u col
-    unfold Signed.encode
-    exact hfit_diff.of_le (by split_ifs <;> linarith only [habs])
-  have hloop := iterate_spec contractOuterStep ContractOuterStepSafe w ca (16 * n + 1) n
-    (fun m idx s =>
-      idx = m ∧ s.frontier = s₀.frontier ∧
-        (∀ u col : Fin n,
-          s.mem (curAdjBase ws n + u.val * n + col.val) = if a[u.val][col.val] then 1 else 0) ∧
-        (∀ u col : Fin n,
-          s.mem (curCostBase ws n + u.val * n + col.val) = Signed.encode c[u.val][col.val]) ∧
-        (∀ y : Fin n, s.mem (frameMaskBase ws n k + y.val) = if inCycle[y.val] then 1 else 0) ∧
-        (∀ x : Fin n, s.mem (frameParentBase ws n k + x.val) = (f[x.val]).val) ∧
-        (∀ u : Fin n, s.mem (frameBEntryBase ws n k + u.val) = optFinIdx bEntry[u.val]) ∧
-        (∀ col : Fin n, s.mem (frameBExitBase ws n k + col.val) = optFinIdx bExit[col.val]) ∧
-        (∀ u col : Fin n, u.val < m →
-          s.mem (nextAdjBase ws n + u.val * n + col.val) =
-            (if (contractAdjTable a inCycle bEntry bExit x0 r)[u.val][col.val] then 1 else 0) ∧
-          s.mem (nextCostBase ws n + u.val * n + col.val) =
-            Signed.encode
-              (contractReducedCostTable a c f inCycle bEntry bExit x0)[u.val][col.val]))
-    (fun addr => nextAdjBase ws n ≤ addr ∧ addr < nextCostBase ws n + n * n)
-    (fun m hm idx s ⟨hidx, hfr, ha_s, hc_s, hm_s, hfp_s, hbe_s, hbx_s, hdone_o⟩ => by
-      subst idx
-      set uFin : Fin n := ⟨m, hm⟩
-      let ra : ContractRowArgs := ⟨n, r.val, x0.val, m, ws, k⟩
-      have hrow := fillContractRowProg_spec r x0 uFin a c f inCycle bEntry bExit s
-        hk hws (by rw [hfr]; exact hf) hfit_diff ha_s hc_s hm_s hfp_s hbe_s hbx_s hB
-      have hdisj_row : ∀ addr, addr < nextAdjBase ws n + m * n ∨
-          nextAdjBase ws n + m * n + n ≤ addr ∧ addr < nextCostBase ws n + m * n ∨
-          nextCostBase ws n + m * n + n ≤ addr →
-          ((Memory.spec 0).clientState s (fillContractRowProg ra)).mem addr = s.mem addr :=
-        fun addr h => hrow.2.2.2.2.1 addr
-          (by dsimp only [uFin, nextAdjBase, nextCostBase] at h ⊢; omega)
-      have hm_mul : m * n + n ≤ n * n := by
-        simpa [Nat.succ_mul] using Nat.mul_le_mul_right n hm
-      refine ⟨by dsimp only [ContractOuterStepSafe, ca]; exact ⟨hws.of_le
-          (by dsimp only [wsSize]; omega), hrow.1⟩,
-        ?_, ?_, ?_, ?_, ?_⟩
-      · unfold contractOuterStep
-        dsimp only [ca]
-        exact validHistory_read_bind (by omega)
-          (validHistory_bind_step hrow.2.1 (validHistory_pure w _ _))
-      · unfold contractOuterStep
-        dsimp only [ca]
-        rw [memoryCost_bind', memoryCost_read, clientState_read, memoryCost_bind']
-        have hc_r : memoryCost (fillContractRowProg ra) s ≤ 16 * n := hrow.2.2.1
-        dsimp only [ra] at hc_r ⊢
-        simp only [client_simps]
-        omega
-      · unfold contractOuterStep
-        dsimp only [ca]
-        have hrow_fr := hrow.2.2.2.1
-        dsimp only [uFin] at hrow_fr
-        simp [client_simps, hrow_fr, hfr]
-      · intro addr haddr
-        unfold contractOuterStep
-        dsimp only [ca]
-        simp only [client_simps]
-        exact hrow.2.2.2.2.1 addr
-          (by dsimp only [uFin, nextAdjBase, nextCostBase] at haddr ⊢; omega)
-      · unfold contractOuterStep
-        dsimp only [ca]
-        have hrow_fr := hrow.2.2.2.1
-        dsimp only [uFin] at hrow_fr
-        simp only [client_simps]
-        refine ⟨trivial, hrow_fr.trans hfr, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-        · intro u0 c0
-          have := List.mul_add_lt_sq u0.isLt c0.isLt
-          rw [hdisj_row _ (Or.inl (by dsimp only [curAdjBase, nextAdjBase]; omega))]
-          exact ha_s u0 c0
-        · intro u0 c0
-          have := List.mul_add_lt_sq u0.isLt c0.isLt
-          rw [hdisj_row _ (Or.inl (by dsimp only [curCostBase, nextAdjBase]; omega))]
-          exact hc_s u0 c0
-        · intro y
-          have := y.isLt
-          rw [hdisj_row _ (Or.inr (Or.inr
-            (by dsimp only [frameMaskBase, frameBase, nextCostBase]; omega)))]
-          exact hm_s y
-        · intro x
-          have := x.isLt
-          rw [hdisj_row _ (Or.inr (Or.inr
-            (by dsimp only [frameParentBase, frameBase, nextCostBase]; omega)))]
-          exact hfp_s x
-        · intro u0
-          have := u0.isLt
-          rw [hdisj_row _ (Or.inr (Or.inr
-            (by dsimp only [frameBEntryBase, frameBase, nextCostBase]; omega)))]
-          exact hbe_s u0
-        · intro c0
-          have := c0.isLt
-          rw [hdisj_row _ (Or.inr (Or.inr
-            (by dsimp only [frameBExitBase, frameBase, nextCostBase]; omega)))]
-          exact hbx_s c0
-        · intro u0 c0 hu0
-          rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hu0) with hlt | heq
-          · have hlt_mul : u0.val * n + c0.val < m * n := by
-              have hc_lt := c0.isLt
-              have hu_le : (u0.val + 1) * n ≤ m * n := Nat.mul_le_mul_right n hlt
-              linarith [Nat.succ_mul u0.val n]
-            rw [hdisj_row _ (Or.inl (by dsimp only [nextAdjBase]; omega)),
-              hdisj_row _ (Or.inr (Or.inl (by dsimp only [nextAdjBase, nextCostBase]; omega)))]
-            exact hdone_o u0 c0 hlt
-          · have hu_eq : u0 = uFin := Fin.ext heq
-            subst hu_eq
-            exact hrow.2.2.2.2.2 c0)
-    0 s₀ ⟨rfl, rfl, ha, hc, hm, hfp, hbe, hbx, fun _ _ h => absurd h (Nat.not_lt_zero _)⟩
-  obtain ⟨hsafe_l, hvh_l, hmc_l, hs1_fr, hmod_l, _, _, _, _, _, _, _, _, hs1_cells⟩ := hloop
-  set s1 := (Memory.spec 0).clientState s₀ (contractLoopProg ca)
-  have hs1_fr' : s1.frontier = s₀.frontier := hs1_fr
   let cp : CopyArgs := ⟨nextAdjBase ws n, curAdjBase ws n, 2 * (n * n)⟩
-  have hcopy := copyWordsProg_spec cp s1
-    (by dsimp only [cp, wsSize, nextAdjBase] at hf ⊢; rw [hs1_fr']; omega)
-    (by dsimp only [cp, wsSize, curAdjBase] at hf ⊢; rw [hs1_fr']; omega)
-    (Or.inr (by dsimp only [cp, curAdjBase, nextAdjBase]; omega))
-    (hws.of_le (by dsimp only [cp, wsSize, nextAdjBase]; omega))
-    (hws.of_le (by dsimp only [cp, wsSize, curAdjBase]; omega))
-    (hws.of_le (by dsimp only [cp, wsSize]; omega))
+  let a' := contractAdjTable a inCycle bEntry bExit x0 r
+  let c' := contractReducedCostTable a c f inCycle bEntry bExit x0
+  let cellsDone (m : ℕ) (t : Memory.State) : Prop :=
+    ∀ u col : Fin n, u.val < m →
+      t.mem (nextAdjBase ws n + u.val * n + col.val) = (if a'[u.val][col.val] then 1 else 0) ∧
+      t.mem (nextCostBase ws n + u.val * n + col.val) = Signed.encode c'[u.val][col.val]
+  have hin₀ : ContractInputs ws k a c f inCycle bEntry bExit s₀ := ⟨ha, hc, hm, hfp, hbe, hbx⟩
+  have hf_pos : 0 < s₀.frontier := by have := r.pos; dsimp only [wsSize] at hf; nlinarith
+  obtain ⟨hsafe_l, hloop_ft⟩ := Memory.FramedTriple.iterate (w := w) (s := s₀)
+    (S := nextTablesRegion ws n) (c := 16 * n + 1)
+    (body := contractOuterStep) (safe := ContractOuterStepSafe) (d := ca) (n := n) (a₀ := 0)
+    (Q := fun _ t => t.frontier = s₀.frontier ∧ cellsDone n t)
+    (fun m idx t => idx = m ∧ t.frontier = s₀.frontier ∧ cellsDone m t)
+    ⟨rfl, rfl, fun _ _ h => absurd h (Nat.not_lt_zero _)⟩
+    (fun m hm_lt idx t ⟨hidx, hfr, hdone⟩ hmod => by
+      subst idx
+      have hm_mul : m * n + n ≤ n * n := by
+        simpa [Nat.succ_mul] using Nat.mul_le_mul_right n hm_lt
+      obtain ⟨hrow_safe, hrow_ft⟩ := fillContractRowProg_spec r x0 ⟨m, hm_lt⟩ a c f inCycle
+        bEntry bExit t hk hws (hfr ▸ hf) hfit_diff (hin₀.of_modifies hk hf hmod subset_rfl) hB
+      refine ⟨⟨by wram_omega, hrow_safe⟩, ?_⟩
+      unfold contractOuterStep
+      refine Memory.FramedTriple.read_bind (by omega) ?_
+      refine Memory.FramedTriple.call (c₂ := 0) (S := nextTablesRegion ws n) hrow_ft
+        (by dsimp only; region_omega) fun _ t1 ⟨ht1_fr, ht1_row⟩ hrow_mod => ?_
+      refine Memory.FramedTriple.pure ⟨rfl, ht1_fr.trans hfr, fun u0 c0 hu0 => ?_⟩
+      rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hu0) with hlt | heq
+      · have hlt_mul : u0.val * n + c0.val < m * n := by
+          have := c0.isLt
+          have : (u0.val + 1) * n ≤ m * n := Nat.mul_le_mul_right n hlt
+          linarith [Nat.succ_mul u0.val n]
+        rw [hrow_mod.mem_eq_of_not_mem (by region_omega) (by region_omega),
+          hrow_mod.mem_eq_of_not_mem (by region_omega) (by region_omega)]
+        exact hdone u0 c0 hlt
+      · obtain rfl : u0 = ⟨m, hm_lt⟩ := Fin.ext heq
+        exact ht1_row c0)
+    fun _ _ h _ => h.2
+  change Memory.FramedTriple w s₀ (contractLoopProg ca) ((16 * n + 1) * n) (nextTablesRegion ws n)
+    _ at hloop_ft
+  set s1 := (Memory.spec 0).clientState s₀ (contractLoopProg ca)
+  obtain ⟨-, -, -, hs1_fr, hs1_cells⟩ := framedTriple_iff_realization.mp hloop_ft
+  change s1.frontier = s₀.frontier at hs1_fr
+  obtain ⟨hcp_safe, hcp_vh, hcp_mc, hcp_fr, hcp_mod, hcp_val⟩ := copyWordsProg_spec (w := w) cp s1
+    (by region_omega) (by region_omega) (Or.inr (by region_omega))
+    (by wram_omega) (by wram_omega) (by wram_omega)
     (fun i hi => by
       dsimp only [cp] at hi ⊢
       by_cases hlt : i < n * n
-      · set u0 : Fin n := ⟨i / n, Nat.div_lt_of_lt_mul hlt⟩
-        set c0 : Fin n := ⟨i % n, Nat.mod_lt i r.pos⟩
-        rw [show nextAdjBase ws n + i = nextAdjBase ws n + u0.val * n + c0.val by
-          have := Nat.div_add_mod' i n; dsimp only [u0, c0]; omega]
-        dsimp only [s1, contractLoopProg]
-        rw [(hs1_cells u0 c0 u0.isLt).1]
-        split_ifs <;> first | exact h1 | exact fits_zero w
+      · rw [show nextAdjBase ws n + i = nextAdjBase ws n + (i / n) * n + i % n by
+            have := Nat.div_add_mod' i n; omega,
+          show s1.mem _ = _ from (hs1_cells ⟨i / n, Nat.div_lt_of_lt_mul hlt⟩
+            ⟨i % n, Nat.mod_lt i r.pos⟩ (Nat.div_lt_of_lt_mul hlt)).1]
+        split_ifs <;> wram_omega
       · set j := i - n * n
         have hj : j < n * n := by omega
-        set u0 : Fin n := ⟨j / n, Nat.div_lt_of_lt_mul hj⟩
-        set c0 : Fin n := ⟨j % n, Nat.mod_lt j r.pos⟩
-        rw [show nextAdjBase ws n + i = nextCostBase ws n + u0.val * n + c0.val by
-          have hdm : (j / n) * n + j % n = j := Nat.div_add_mod' j n
-          dsimp only [u0, c0, nextAdjBase, nextCostBase]
-          omega]
-        dsimp only [s1, contractLoopProg]
-        rw [(hs1_cells u0 c0 u0.isLt).2]
-        exact hfit_c' u0 c0)
-  unfold contractTablesProg
-  refine ⟨⟨hsafe_l, hcopy.1⟩, validHistory_bind_step hvh_l hcopy.2.1,
-    by
-      rw [memoryCost_bind']
-      have hl_c : memoryCost (contractLoopProg ca) s₀ ≤ (16 * n + 1) * n := hmc_l
-      have hcp_c := hcopy.2.2.1
-      dsimp only [ca, cp] at hl_c hcp_c ⊢
-      nlinarith only [hl_c, hcp_c],
-    by
-      rw [StateTransitionSpec.clientState_bind]
-      exact hcopy.2.2.2.1.trans hs1_fr',
-    fun addr haddr => by
-      rw [StateTransitionSpec.clientState_bind]
-      rw [hcopy.2.2.2.2.1 addr (by dsimp only [cp, curAdjBase]; omega)]
-      exact hmod_l addr (by dsimp only [nextAdjBase, nextCostBase]; omega),
-    fun u col => by
-      rw [StateTransitionSpec.clientState_bind]
-      have hidx_lt : u.val * n + col.val < 2 * (n * n) := by
-        have := List.mul_add_lt_sq u.isLt col.isLt; omega
+        rw [show nextAdjBase ws n + i = nextCostBase ws n + (j / n) * n + j % n by
+            have := Nat.div_add_mod' j n; wram_omega,
+          show s1.mem _ = _ from (hs1_cells ⟨j / n, Nat.div_lt_of_lt_mul hj⟩
+            ⟨j % n, Nat.mod_lt j r.pos⟩ (Nat.div_lt_of_lt_mul hj)).2]
+        exact fits_contractReducedCost a c f inCycle bEntry bExit x0 hfit_diff hB _ _)
+  have hft : Memory.FramedTriple w s₀ (contractTablesProg ca) ((16 * n + 1) * n + 4 * (n * n))
+      (Set.Ico ws (ws + 4 * (n * n))) fun _ t =>
+        t.frontier = s₀.frontier ∧
+        (∀ u col : Fin n, t.mem (curAdjBase ws n + u.val * n + col.val) =
+          if a'[u.val][col.val] then 1 else 0) ∧
+        (∀ u col : Fin n, t.mem (curCostBase ws n + u.val * n + col.val) =
+          Signed.encode c'[u.val][col.val]) := by
+    unfold contractTablesProg
+    refine hloop_ft.seq (by region_omega) (framedTriple_iff_realization.mpr
+      ⟨hcp_vh, hcp_mc.trans (by dsimp only [cp]; omega),
+        ⟨hcp_fr.ge, fun addr _ hnot => hcp_mod addr (by region_omega)⟩, hcp_fr.trans hs1_fr,
+        fun u col => ?_, fun u col => ?_⟩)
+    · have := List.mul_add_lt_sq u.isLt col.isLt
       rw [show curAdjBase ws n + u.val * n + col.val = cp.dst + (u.val * n + col.val) by
-          dsimp only [cp, curAdjBase]; omega,
-        hcopy.2.2.2.2.2 _ hidx_lt,
-        show cp.src + (u.val * n + col.val) = nextAdjBase ws n + u.val * n + col.val by
-          dsimp only [cp, nextAdjBase]; omega]
-      exact (hs1_cells u col u.isLt).1,
-    fun u col => by
-      rw [StateTransitionSpec.clientState_bind]
-      have hidx_lt : n * n + (u.val * n + col.val) < 2 * (n * n) := by
-        have := List.mul_add_lt_sq u.isLt col.isLt; omega
+          wram_omega, hcp_val _ (by dsimp only [cp]; omega),
+        show cp.src + (u.val * n + col.val) = nextAdjBase ws n + u.val * n + col.val by wram_omega]
+      exact (hs1_cells u col u.isLt).1
+    · have := List.mul_add_lt_sq u.isLt col.isLt
       rw [show curCostBase ws n + u.val * n + col.val = cp.dst + (n * n + (u.val * n + col.val)) by
-          dsimp only [cp, curAdjBase, curCostBase]; omega,
-        hcopy.2.2.2.2.2 _ hidx_lt,
+          wram_omega, hcp_val _ (by dsimp only [cp]; omega),
         show cp.src + (n * n + (u.val * n + col.val)) = nextCostBase ws n + u.val * n + col.val by
-          dsimp only [cp, nextAdjBase, nextCostBase]; omega]
-      exact (hs1_cells u col u.isLt).2⟩
+          wram_omega]
+      exact (hs1_cells u col u.isLt).2
+  obtain ⟨hvh, hmc, hfr_e, hS, ha_e, hc_e⟩ := Memory.FramedTriple.realization_of_frontier_eq hft
+  exact ⟨⟨hsafe_l, hcp_safe⟩, hvh, hmc, hfr_e,
+    fun addr haddr => by_contra fun hne => haddr (hS addr hne), ha_e, hc_e⟩
 
 end Cslib.Algorithms.WordRAM.Arborescence.Internal
