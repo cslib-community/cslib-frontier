@@ -41,15 +41,6 @@ theorem CoreFastInv.mem_dom_of_loc {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
   refine ⟨Dictionary.mem_dom_iff.mpr ⟨fs.valArr (fs.physSlot n_max b loc), ?_⟩, hfb⟩
   exact ((hc.dict_map u).2 _).mpr ⟨loc, hfb.symm ▸ hloc, hfb.symm ▸ hq_eq.symm, hfb.symm ▸ rfl⟩
 
-/-- The reconstructed keys distinguish the occupied coordinates of a bucket. -/
-theorem CoreFastInv.injOn_keyValAt {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
-    {fs : FastState} {dict : State U} (hc : CoreFastInv c U V n_max θ fs dict)
-    {b : ℕ} (hb : b < numBucketsWhp n_max) :
-    Set.InjOn (fs.keyValAt c U n_max θ.1 b) (Set.Iio (fs.bktCount b)) := by
-  intro i hi j hj heq
-  exact hc.quot_inj b hb i hi j hj ((hc.active_item b hb i hi).2.2.1.symm.trans
-    (heq ▸ (hc.active_item b hb j hj).2.2.1))
-
 /-- A salt separating the keys in a bucket also separates its occupied coordinates. -/
 theorem CoreFastInv.injOn_fpAt_of_injOn_fpHash {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
     {fs : FastState} {dict : State U} (hc : CoreFastInv c U V n_max θ fs dict)

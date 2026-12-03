@@ -165,14 +165,7 @@ theorem epochTickStage3_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
         · simp [fs', hbl.1, hbl.2, inLiveTree, hst₀]
         · simp [fs', Function.update_update_apply_of_ne hbl]
       have hc' : CoreFastInv c U V n_max θ fs' dict :=
-        { hth := hc.hth
-          curEp_or := hc.curEp_or
-          epochClock_lt := hc.epochClock_lt
-          rebStage_le := hc.rebStage_le
-          rebCollision_zero := hc.rebCollision_zero
-          qv_global := hc.qv_global
-          bktCount_le := hc.bktCount_le
-          bktCount_ge_zero := hc.bktCount_ge_zero
+        { hc with
           locState_active := fun b hb loc hloc => by
             by_cases hbl : b = b₀ ∧ loc = loc₀
             · simp [fs', hbl.1, hbl.2]
@@ -182,18 +175,6 @@ theorem epochTickStage3_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
             dsimp only [fs']
             rw [Function.update_update_apply_of_ne (fun ⟨rfl, rfl⟩ => hnot ⟨hb₀, hl₀⟩)]
             exact hc.locState_inactive b loc hnot
-          active_item := hc.active_item
-          quot_inj := hc.quot_inj
-          dict_map := hc.dict_map
-          poolFreeTop_le := hc.poolFreeTop_le
-          backPtr_valid := hc.backPtr_valid
-          freeStack_lt := hc.freeStack_lt
-          backPtr_inj := hc.backPtr_inj
-          freeStack_inj := hc.freeStack_inj
-          back_free_disj := hc.back_free_disj
-          pool_conservation := hc.pool_conservation
-          roles_valid := hc.roles_valid
-          bktSalt_lt := hc.bktSalt_lt
           live_fp_inj := fun b hb l₁ hl₁ l₂ hl₂ hin₁ hin₂ hfeq =>
             hc.live_fp_inj b hb l₁ hl₁ l₂ hl₂ ((hinL_pres b hb l₁ hl₁).symm.trans hin₁)
               ((hinL_pres b hb l₂ hl₂).symm.trans hin₂) hfeq

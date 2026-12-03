@@ -249,12 +249,7 @@ private theorem tickStage3_props {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
     | some p =>
       rcases p with ⟨b₀, loc₀⟩; dsimp only
       obtain ⟨_, hna_eq, hia_eq, _, _⟩ :=
-        hv_o.delete_spec (rKey := fs.rKeyAt c U n_max θ b₀ loc₀)
-          (by
-            dsimp only [FastState.rKeyAt]
-            split_ifs with hu
-            · exact fpReducedKey_lt c U n_max θ.2 ⟨_, hu⟩
-            · exact Nat.two_pow_pos _)
+        hv_o.delete_spec (rKeyAt_lt θ fs b₀ loc₀)
       set tr' := bufDelete (cTabWhp c) (bCharWhp n_max) (fs.buf fs.oldEp)
         (fs.rKeyAt c U n_max θ b₀ loc₀)
       have hbuf_o' : Function.update fs.buf fs.oldEp tr' fs.oldEp = tr' :=
