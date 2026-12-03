@@ -1020,24 +1020,11 @@ theorem isVirtualWelfareMaximizing_myersonSlotAlloc {μ : Fin k → ℝ} {β : �
   have hy_decomp : ∀ j, y j = ∑ r : Fin k, (slotStep μ r * β j) * z r j := fun j => by
     rw [hy_eq j]
     cases ha : assign j with
-    | none =>
-      symm; refine Finset.sum_eq_zero fun r _ => ?_
-      simp [z, ha]
+    | none => simp [z, ha]
     | some i =>
-      calc μ i * β j
-          = (∑ r ∈ Finset.Ici i, slotStep μ r) * β j := by rw [sum_Ici_slotStep]
-        _ = ∑ r ∈ Finset.Ici i, slotStep μ r * β j := Finset.sum_mul ..
-        _ = ∑ r : Fin k, (slotStep μ r * β j) * z r j := by
-            rw [← Finset.sum_subset (Finset.subset_univ (Finset.Ici i))]
-            · refine Finset.sum_congr rfl fun r hr => ?_
-              have hcond : ∃ i' ≤ r, assign j = some i' := ⟨i, Finset.mem_Ici.mp hr, ha⟩
-              simp only [z, hcond, ↓reduceIte, mul_one]
-            · intro r _ hr
-              have hnot : ¬∃ i' ≤ r, assign j = some i' := by
-                rintro ⟨i', hi'r, hi'a⟩
-                rw [ha] at hi'a
-                exact hr (Finset.mem_Ici.mpr (Option.some.inj hi'a ▸ hi'r))
-              simp only [z, hnot, ↓reduceIte, mul_zero]
+      simpa only [z, ha, Option.some.injEq, exists_eq_right', and_true, i.isLt, ↓reduceDIte,
+        Nat.lt_succ_iff, Fin.le_def] using
+        (slotStep_sum_ind μ (β j) i.val True)
   have hz_sum_le : ∀ r : Fin k, ∑ j : ι, z r j ≤ (r.val + 1 : ℝ) := fun r => by
     simp only [z, Finset.sum_boole]
     have hcard : (Finset.univ.filter fun j => ∃ i ≤ r, assign j = some i).card ≤
@@ -1072,19 +1059,17 @@ theorem isVirtualWelfareMaximizing_myersonSlotAlloc {μ : Fin k → ℝ} {β : �
     have hscore : 0 < β j * φ j (b j) := by simpa [posScore, hact] using hj
     have hrank : MultiUnit.rank posScore j = MultiUnit.rank (activeScore β φ b) j := by
       simp only [MultiUnit.rank_def]
-      congr 1
-      ext a
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+      apply congrArg Finset.card
+      refine Finset.filter_congr fun a _ => ?_
       by_cases ha : 0 < b a ∧ 0 ≤ φ a (b a)
       · simp [MultiUnit.Beats, posScore, activeScore, hact, ha]
-      · simp only [MultiUnit.Beats, posScore, activeScore, hact, ha, ↓reduceIte]
-        grind
+      · have hneg : (-1 : ℝ) < β j * φ j (b j) := (neg_lt_zero.mpr zero_lt_one).trans hscore
+        simp [MultiUnit.Beats, posScore, activeScore, hact, ha, hscore.not_gt, hscore.ne',
+          hneg.not_gt, hneg.ne']
     congr 1
-    by_cases hwin : MultiUnit.rank posScore j < r.val + 1
-    · rw [MultiUnit.allocation_eq_one_iff.mpr hwin]
-      simp [myersonStepInd, ← hrank, hwin, hact]
-    · rw [MultiUnit.allocation_eq_zero_iff.mpr hwin]
-      simp [myersonStepInd, ← hrank, hwin]
+    simp only [myersonStepInd, ← hrank, hact, and_true]
+    split_ifs with h
+    exacts [MultiUnit.allocation_eq_one_iff.mpr h, MultiUnit.allocation_eq_zero_iff.mpr h]
   -- Combine across slots `r : Fin k`.
   have hlhs : ∑ j, φ j (b j) * y j ≤ ∑ r : Fin k, slotStep μ r * ∑ j, posScore j * z r j := by
     calc ∑ j, φ j (b j) * y j
