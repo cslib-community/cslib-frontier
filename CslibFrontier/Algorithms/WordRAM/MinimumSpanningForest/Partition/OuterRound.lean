@@ -404,7 +404,7 @@ structure PartitionRoundExecution {w n : ℕ} (L : PartLayout w n) (s₀ : Memor
   frontier_eq : s'.frontier = s₀.frontier
   /-- The final memory is well formed. -/
   wellFormed : Memory.WellFormed w s'
-  /-- Writes lie in the heap pools, scratch space or appended output blocks. -/
+  /-- Cells whose values changed lie in the heap pools, scratch space or appended output blocks. -/
   modified : ∀ x, s'.mem x ≠ s₀.mem x →
       InSHPool 0 0 (2 * L.es.length) (4 * L.es.length)
         ⟨L.itemBase, L.nodeBase, 0, 0, 0, partRankThreshold⟩ x ∨
