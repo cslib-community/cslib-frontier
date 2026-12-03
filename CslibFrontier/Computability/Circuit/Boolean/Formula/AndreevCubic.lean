@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.Andreev
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Computability.Circuit.Boolean.Formula.Counting
 import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
@@ -33,9 +34,8 @@ fixed-table function yields an almost cubic bound with an explicit polylogarithm
 ## Main results
 
 - `Cslib.Circuits.Boolean.andreev_almost_cubic_formulaSize_lower_bound` shows
-  `Ω(N^3 / ((log₂ N)^(9/2) (log₂ log₂ N)^2))` formula leaf size. The library's hard-table
-  estimate gives a weaker polylogarithmic factor than the one in
-  [Hastad1998, Theorem 8.1, author's PDF p. 16].
+  `Ω(N^3 / ((log₂ N)^(7/2) (log₂ log₂ N)^3))` formula leaf size by direct formula counting
+  and quadratic shrinkage [Hastad1998, Theorem 8.1, author's PDF p. 16].
 - `Cslib.Circuits.Boolean.pow_three_sub_le_formulaSize_andreev` absorbs that factor to
   obtain the eventual `N^(3 - ε)` bound for each real `ε > 0`.
 
@@ -223,15 +223,13 @@ private theorem rpProb_andreevBlock_empty_at_log {b m : ℕ} (hb : 0 < b) (hm : 
   rw [Real.exp_neg, Real.exp_log (by positivity)]
   field_simp
 
-private theorem andreev_shrinkage_sandwich {b m : ℕ} (hb : 0 < b) {p : ℝ}
-    (hp0 : 0 < p) (hp15 : p ≤ 1 / 5) {h : BooleanFunction b}
-    (hh : 2 ^ b < 3 * b * formulaSize h)
+private theorem andreev_shrinkage_sandwich {b m : ℕ} {p : ℝ}
+    (hp0 : 0 < p) (hp15 : p ≤ 1 / 5) (h : BooleanFunction b)
     (hbad : rpProb p (Finset.univ.filter fun ρ : PartialAssignment (Fin (2 ^ b + b * m)) =>
       ∃ j : Fin b, (ρ.free ∩ andreevBlock b m j) = ∅) ≤ 1 / 2) :
-    (2 ^ b : ℝ) / (6 * (b : ℝ)) ≤
-      12000 * p ^ 2 * (formulaSize (andreev b m) : ℝ) * Real.logb 2 (1 / p) *
-          Real.sqrt (Real.logb 2 (1 / p)) +
-        2 * p * Real.sqrt (formulaSize (andreev b m) : ℝ) := by
+    (formulaSize h : ℝ) / 2 - 1 ≤
+      12001 * p ^ 2 * (formulaSize (andreev b m) : ℝ) * Real.logb 2 (1 / p) *
+        Real.sqrt (Real.logb 2 (1 / p)) := by
   have hp1 : p ≤ 1 := by linarith
   let g : BooleanFunction (2 ^ b + b * m) := andreev b m ∘ (andreevFixTable b m h).fill
   have hexp_lb : (1 / 2 : ℝ) * (formulaSize h : ℝ) ≤
@@ -243,10 +241,6 @@ private theorem andreev_shrinkage_sandwich {b m : ℕ} (hb : 0 < b) {p : ℝ}
   have hLf_le : (f.leafSize : ℝ) ≤ (formulaSize (andreev b m) : ℝ) := by
     rw [hf_sz]
     exact_mod_cast formulaSize_comp_fill_le (andreev b m) (andreevFixTable b m h)
-  have hh_r : (2 ^ b : ℝ) < 3 * (b : ℝ) * (formulaSize h : ℝ) := by exact_mod_cast hh
-  have h6b : (2 ^ b : ℝ) / (6 * (b : ℝ)) < (1 / 2 : ℝ) * (formulaSize h : ℝ) := by
-    rw [div_lt_iff₀ (by positivity)]
-    linarith
   have h1p_ge5 : (5 : ℝ) ≤ 1 / p := by rw [le_div_iff₀ hp0]; linarith
   have hlogp_0 : 0 ≤ Real.logb 2 (1 / p) := Real.logb_nonneg one_lt_two (by linarith)
   have hM_bound :
@@ -265,7 +259,25 @@ private theorem andreev_shrinkage_sandwich {b m : ℕ} (hb : 0 < b) {p : ℝ}
       2 * p * Real.sqrt (f.leafSize : ℝ) ≤
         2 * p * Real.sqrt (formulaSize (andreev b m) : ℝ) := by
     gcongr
-  linarith [h6b, hexp_lb, hexp_ub, hterm1, hterm2]
+  let L : ℝ := formulaSize (andreev b m)
+  let a := Real.logb 2 (1 / p)
+  have ha : 1 ≤ a :=
+    (Real.logb_self_eq_one one_lt_two).symm.trans_le
+      (Real.logb_le_logb_of_le one_lt_two (by norm_num) (by linarith))
+  have hsqrt : 1 ≤ Real.sqrt a := by
+    simpa only [Real.sqrt_one] using Real.sqrt_le_sqrt ha
+  have hL : 0 ≤ L := Nat.cast_nonneg _
+  have habs : 2 * p * Real.sqrt L ≤ p ^ 2 * L + 1 := by
+    have hsq : (p * Real.sqrt L) ^ 2 = p ^ 2 * L := by
+      rw [mul_pow, Real.sq_sqrt hL]
+    nlinarith only [sq_nonneg (p * Real.sqrt L - 1), hsq]
+  have hquad : p ^ 2 * L ≤ p ^ 2 * L * a * Real.sqrt a :=
+    (le_mul_of_one_le_right (by positivity) ha).trans
+      (le_mul_of_one_le_right (by positivity) hsqrt)
+  change 2 * p * Real.sqrt (f.leafSize : ℝ) ≤ 2 * p * Real.sqrt L at hterm2
+  change _ ≤ 12000 * p ^ 2 * L * a * Real.sqrt a at hterm1
+  change _ ≤ 12001 * p ^ 2 * L * a * Real.sqrt a
+  nlinarith only [hexp_lb, hexp_ub, hterm1, hterm2, habs, hquad]
 
 private theorem andreev_restriction_log_bounds {b m : ℕ} (hb64 : 64 ≤ b) {N p : ℝ}
     (hlogN_ge : (b : ℝ) ≤ Real.logb 2 N)
@@ -312,108 +324,33 @@ private theorem andreev_restriction_log_bounds {b m : ℕ} (hb64 : 64 ≤ b) {N 
       _ = (b : ℝ) := by rw [Real.logb_two_pow]
   exact ⟨hloglogN_ge, hlog2b_le, hlogp_le_b⟩
 
-private theorem andreev_sqrt_term_le {b : ℕ} (hb : 0 < b) (hpoly6 : 1000000 * b ^ 6 ≤ 2 ^ b) {N
-  L p : ℝ}
-    (hN_pos : 0 < N) (hN_le : N ≤ 2 * (2 ^ b : ℝ)) (hL_le_N3 : L ≤ N ^ 3)
-    (hlog_le : Real.log (2 * (b : ℝ)) ≤ 2 * (b : ℝ)) (hp0 : 0 ≤ p)
-    (hp_le : p ≤ 4 * (b : ℝ) * Real.log (2 * (b : ℝ)) / N) :
-    2 * p * Real.sqrt L ≤ (2 ^ b : ℝ) / (12 * (b : ℝ)) := by
-  have hsqrt_L : Real.sqrt L ≤ N * Real.sqrt N := by
-    have hsq : L ≤ (N * Real.sqrt N) ^ 2 := by
-      rw [mul_pow, Real.sq_sqrt hN_pos.le]
-      linarith [show N ^ 3 = N ^ 2 * N by ring]
-    exact Real.sqrt_le_iff.mpr ⟨by positivity, hsq⟩
-  have h1 : 2 * p * Real.sqrt L ≤ 8 * (b : ℝ) * Real.log (2 * (b : ℝ)) * Real.sqrt N := by
-    have hm := mul_le_mul hp_le hsqrt_L (Real.sqrt_nonneg _) (hp0.trans hp_le)
-    have hne : N ≠ 0 := hN_pos.ne'
-    calc
-      2 * p * Real.sqrt L ≤ 2 * (4 * (b : ℝ) * Real.log (2 * (b : ℝ)) / N * (N * Real.sqrt N)) :=
-        by linarith
-      _ = 8 * (b : ℝ) * Real.log (2 * (b : ℝ)) * Real.sqrt N := by field_simp; ring
-  have hN_sqrt : Real.sqrt N ≤ 2 * Real.sqrt (2 ^ b : ℝ) := by
-    have hsq : N ≤ (2 * Real.sqrt (2 ^ b : ℝ)) ^ 2 := by
-      rw [mul_pow, Real.sq_sqrt (by positivity)]
-      linarith [hN_le]
-    exact Real.sqrt_le_iff.mpr ⟨by positivity, hsq⟩
-  have h2 : 8 * (b : ℝ) * Real.log (2 * (b : ℝ)) * Real.sqrt N ≤
-      32 * (b : ℝ) ^ 2 * Real.sqrt (2 ^ b : ℝ) := by
-    have hm := mul_le_mul hlog_le hN_sqrt (Real.sqrt_nonneg _) (by positivity)
-    have hm2 := mul_le_mul_of_nonneg_left hm (by positivity : 0 ≤ 8 * (b : ℝ))
-    calc
-      8 * (b : ℝ) * Real.log (2 * (b : ℝ)) * Real.sqrt N
-          = 8 * (b : ℝ) * (Real.log (2 * (b : ℝ)) * Real.sqrt N) := by ring
-      _ ≤ 8 * (b : ℝ) * (2 * (b : ℝ) * (2 * Real.sqrt (2 ^ b : ℝ))) := hm2
-      _ = 32 * (b : ℝ) ^ 2 * Real.sqrt (2 ^ b : ℝ) := by ring
-  have hpoly_rt : 32 * (b : ℝ) ^ 2 * (12 * (b : ℝ)) * Real.sqrt (2 ^ b : ℝ) ≤ (2 ^ b : ℝ) := by
-    have hsq : (384 * (b : ℝ) ^ 3) ^ 2 ≤ (2 ^ b : ℝ) := by
-      have h384 : (384 : ℝ) ^ 2 ≤ 1000000 := by norm_num
-      have h6 : (384 * (b : ℝ) ^ 3) ^ 2 ≤ 1000000 * (b : ℝ) ^ 6 := by
-        calc
-          (384 * (b : ℝ) ^ 3) ^ 2 = (384 : ℝ) ^ 2 * (b : ℝ) ^ 6 := by ring
-          _ ≤ 1000000 * (b : ℝ) ^ 6 := by gcongr
-      have h6_n : 1000000 * (b : ℝ) ^ 6 ≤ (2 ^ b : ℝ) := by exact_mod_cast hpoly6
-      exact h6.trans h6_n
-    have hrt : 384 * (b : ℝ) ^ 3 ≤ Real.sqrt (2 ^ b : ℝ) :=
-      Real.le_sqrt_of_sq_le hsq
-    have hmul := mul_le_mul_of_nonneg_right hrt (Real.sqrt_nonneg (2 ^ b : ℝ))
-    rw [Real.mul_self_sqrt (by positivity)] at hmul
-    calc
-      32 * (b : ℝ) ^ 2 * (12 * (b : ℝ)) * Real.sqrt (2 ^ b : ℝ)
-          = 384 * (b : ℝ) ^ 3 * Real.sqrt (2 ^ b : ℝ) := by ring
-      _ ≤ (2 ^ b : ℝ) := hmul
-  have hdiv : 32 * (b : ℝ) ^ 2 * Real.sqrt (2 ^ b : ℝ) ≤ (2 ^ b : ℝ) / (12 * (b : ℝ)) := by
-    rw [le_div_iff₀ (by positivity), mul_right_comm]
-    exact hpoly_rt
-  exact h1.trans (h2.trans hdiv)
-
-private theorem andreev_quadratic_term_lt {b : ℕ} (hb : 0 < b) {N L p : ℝ}
-    (hN_pos : 0 < N) (hN_le : N ≤ 2 * (2 ^ b : ℝ)) (hL0 : 0 ≤ L)
-    (hp0 : 0 < p) (hp1 : p ≤ 1) (hlog_pos : 0 < Real.log (2 * (b : ℝ)))
-    (hlogN_ge : (b : ℝ) ≤ Real.logb 2 N)
-    (hlog2b_le : Real.log (2 * (b : ℝ)) ≤ Real.logb 2 (Real.logb 2 N) * 2)
-    (hlogp_le_b : Real.logb 2 (1 / p) ≤ (b : ℝ))
-    (hp_le : p ≤ 4 * (b : ℝ) * Real.log (2 * (b : ℝ)) / N)
-    (hlt : L < (1 / (4 * 192000 * 48) : ℝ) * N ^ 3 /
-      ((Real.logb 2 N) ^ (9 / 2 : ℝ) * (Real.logb 2 (Real.logb 2 N)) ^ 2)) :
-    12000 * p ^ 2 * L * Real.logb 2 (1 / p) * Real.sqrt (Real.logb 2 (1 / p)) <
-      (2 ^ b : ℝ) / (12 * (b : ℝ)) := by
-  let a := Real.logb 2 N
-  let d := a ^ (9 / 2 : ℝ) * (Real.logb 2 a) ^ 2
-  have ha : 0 < a := lt_of_lt_of_le (by positivity) hlogN_ge
-  have hb' : (0 : ℝ) < b := by positivity
-  have hloglog : 0 < Real.logb 2 a := by linarith
-  have hd : 0 < d := by dsimp [d]; positivity
-  have hlogp : 0 ≤ Real.logb 2 (1 / p) :=
-    Real.logb_nonneg one_lt_two (by rwa [le_div_iff₀ hp0, one_mul])
-  have hrpow : a ^ (9 / 2 : ℝ) = a ^ 4 * Real.sqrt a := by
-    rw [show (9 / 2 : ℝ) = (4 : ℕ) + (1 / 2 : ℝ) by norm_num,
+private theorem andreev_quadratic_term_le {L p N : ℝ}
+    (hL : 0 ≤ L) (hp : 0 ≤ p) {a z : ℝ} (ha : 0 < a)
+    (hlog₀ : 0 ≤ Real.logb 2 (1 / p)) (hlog : Real.logb 2 (1 / p) ≤ a)
+    (hp_le : p ≤ 8 * a * z / N) :
+    12001 * p ^ 2 * L * Real.logb 2 (1 / p) * Real.sqrt (Real.logb 2 (1 / p)) ≤
+      768064 * L * (a ^ (7 / 2 : ℝ) * z ^ 2) / N ^ 2 := by
+  have hrpow : a ^ (7 / 2 : ℝ) = a ^ 3 * Real.sqrt a := by
+    rw [show (7 / 2 : ℝ) = (3 : ℕ) + (1 / 2 : ℝ) by norm_num,
       Real.rpow_add_of_nonneg ha.le (by norm_num) (by norm_num), Real.rpow_natCast,
       Real.sqrt_eq_rpow]
-  rw [lt_div_iff₀ (by positivity)]
   calc
-    _ ≤ (12000 * (4 * (b : ℝ) * Real.log (2 * (b : ℝ)) / N) ^ 2 * L *
-        (b : ℝ) * Real.sqrt (b : ℝ)) * (12 * (b : ℝ)) := by gcongr
-    _ = 2304000 * (b : ℝ) ^ 4 * Real.sqrt (b : ℝ) *
-        Real.log (2 * (b : ℝ)) ^ 2 / N ^ 2 * L := by ring
-    _ ≤ 2304000 * a ^ 4 * Real.sqrt a * (Real.logb 2 a * 2) ^ 2 / N ^ 2 * L := by gcongr
-    _ = 9216000 * d / N ^ 2 * L := by dsimp only [d]; rw [hrpow]; ring
-    _ < 9216000 * d / N ^ 2 * ((1 / (4 * 192000 * 48)) * N ^ 3 / d) := by gcongr
-    _ = N / 4 := by field_simp [hN_pos.ne', hd.ne']; ring
-    _ ≤ (2 ^ b : ℝ) := by linarith
+    _ ≤ 12001 * (8 * a * z / N) ^ 2 * L * a * Real.sqrt a := by gcongr
+    _ = _ := by rw [hrpow]; ring
 
 /-- **Andreev's almost cubic formula leaf-size lower bound via Håstad's `p²` shrinkage.**
 For `m = 2 ^ b / b` and `N = 2 ^ b + b * m`, the bound is
-`Ω(N ^ 3 / ((log₂ N) ^ (9 / 2) * (log₂ log₂ N) ^ 2))`. The available hard-table estimate
-gives a weaker polylogarithmic factor than [Hastad1998, Theorem 8.1, author's PDF p. 16]. -/
+`Ω(N ^ 3 / ((log₂ N) ^ (7 / 2) * (log₂ log₂ N) ^ 3))`
+[Hastad1998, Theorem 8.1, author's PDF p. 16]. -/
 theorem andreev_almost_cubic_formulaSize_lower_bound :
     ∃ c : ℝ, 0 < c ∧ ∃ B : ℕ, ∀ b ≥ B,
       let N : ℝ := ((2 ^ b + b * (2 ^ b / b) : ℕ) : ℝ)
-      c * N ^ 3 / ((Real.logb 2 N) ^ (9 / 2 : ℝ) * (Real.logb 2 (Real.logb 2 N)) ^ 2) ≤
+      c * N ^ 3 / ((Real.logb 2 N) ^ (7 / 2 : ℝ) * (Real.logb 2 (Real.logb 2 N)) ^ 3) ≤
         (formulaSize (andreev b (2 ^ b / b)) : ℝ) := by
-  obtain ⟨B₀, hB₀⟩ := exists_hard_function_formulaSize
+  obtain ⟨B₀, hB₀⟩ := exists_hard_function_formulaSize_log
   obtain ⟨B₁, hB₁⟩ := eventually_atTop.mp
     (Nat.eventually_mul_add_one_pow_le_pow 1000000 6 (by decide : 1 < 2))
-  refine ⟨1 / (4 * 192000 * 48), by norm_num, max B₀ (max B₁ 64), fun b hb => ?_⟩
+  refine ⟨1 / (24 * 768064), by norm_num, max B₀ (max B₁ 64), fun b hb => ?_⟩
   have hbB : B₀ ≤ b := by omega
   have hb64 : 64 ≤ b := by omega
   have hpoly6 : 1000000 * b ^ 6 ≤ 2 ^ b :=
@@ -440,21 +377,11 @@ theorem andreev_almost_cubic_formulaSize_lower_bound :
     linarith [hm'.trans hm_ge]
   have hp1 : p ≤ 1 := by linarith
   have hbad := rpProb_andreevBlock_empty_at_log (by omega) hm_pos_nat rfl hp0.le hp1
-  have hmain_ineq := andreev_shrinkage_sandwich (by omega) hp0 hp15 hh hbad
+  have hmain_ineq := andreev_shrinkage_sandwich hp0 hp15 h hbad
   obtain ⟨hloglogN_ge, hlog2b_le, hlogp_le_b⟩ :=
     andreev_restriction_log_bounds hb64 hlogN_ge hm_le rfl hlog_pos hp0
   set L : ℝ := (formulaSize (andreev b (2 ^ b / b)) : ℝ)
   have hN_pos : 0 < N := by positivity
-  by_cases hL : N ^ 3 ≤ L
-  · have hlog : 1 ≤ Real.logb 2 N := by linarith [show (64 : ℝ) ≤ b by exact_mod_cast hb64]
-    have hdenom : 1 ≤ (Real.logb 2 N) ^ (9 / 2 : ℝ) * (Real.logb 2 (Real.logb 2 N)) ^ 2 :=
-      one_le_mul_of_one_le_of_one_le (Real.one_le_rpow hlog (by norm_num))
-        (by nlinarith [hloglogN_ge])
-    exact ((div_le_self (by positivity) hdenom).trans
-      (mul_le_of_le_one_left (by positivity) (by norm_num))).trans hL
-  by_contra hlt
-  dsimp only at hlt
-  push Not at hlt
   have hp_le : p ≤ 4 * (b : ℝ) * Real.log (2 * (b : ℝ)) / N := by
     have hm_N : N / (4 * (b : ℝ)) ≤ (m : ℝ) := calc
       _ ≤ (2 * (2 ^ b : ℝ)) / (4 * (b : ℝ)) := by gcongr
@@ -464,13 +391,54 @@ theorem andreev_almost_cubic_formulaSize_lower_bound :
       p ≤ Real.log (2 * (b : ℝ)) / (N / (4 * (b : ℝ))) :=
         div_le_div_of_nonneg_left hlog_pos.le (by positivity) hm_N
       _ = _ := by rw [div_div_eq_mul_div]; ring
-  have hterm2_small := andreev_sqrt_term_le (by omega) hpoly6 hN_pos hN_le (le_of_not_ge hL)
-    hlog_le hp0.le hp_le
-  have hterm1_small := andreev_quadratic_term_lt (by omega) hN_pos hN_le (Nat.cast_nonneg _)
-    hp0 hp1 hlog_pos hlogN_ge hlog2b_le hlogp_le_b hp_le hlt
-  have hsum_half : (2 ^ b : ℝ) / (12 * (b : ℝ)) + (2 ^ b : ℝ) / (12 * (b : ℝ)) =
-      (2 ^ b : ℝ) / (6 * (b : ℝ)) := by ring
-  linarith only [hmain_ineq, hterm1_small, hterm2_small, hsum_half]
+  let a := Real.logb 2 N
+  let z := Real.logb 2 a
+  have ha : 0 < a := hlogN_ge.trans_lt' (by positivity)
+  have hz : 0 < z := by dsimp only [z, a]; linarith
+  have hbz : Real.logb 2 (b : ℝ) ≤ z :=
+    Real.logb_le_logb_of_le one_lt_two (by positivity) hlogN_ge
+  have hK : 2 * ((Nat.log 2 b : ℝ) + 3) ≤ 3 * z := by
+    have hz6 : 6 ≤ z := hloglogN_ge
+    have hlog_le : (Nat.log 2 b : ℝ) ≤ z := (Real.natLog_le_logb b 2).trans hbz
+    linarith only [hlog_le, hz6]
+  have hfour : 4 ≤ formulaSize h := by
+    have hlog := Nat.log_le_self 2 b
+    have hmul : 8 * (b + 3) ≤ 2 ^ b := by
+      have hb₁ : b ≤ b ^ 6 := Nat.le_self_pow (by decide) b
+      nlinarith only [hpoly6, hb₁, hb64]
+    have hscaled : (2 * (Nat.log 2 b + 3)) * 4 ≤ (2 * (Nat.log 2 b + 3)) * formulaSize h :=
+      (show 2 * (Nat.log 2 b + 3) * 4 ≤ 2 ^ b by omega).trans hh
+    exact Nat.le_of_mul_le_mul_left hscaled (by omega)
+  have hhReal : (2 ^ b : ℝ) ≤ 2 * ((Nat.log 2 b : ℝ) + 3) * (formulaSize h : ℝ) := by
+    exact_mod_cast hh
+  have hLower : N ≤ 6 * z * (formulaSize h : ℝ) := calc
+    N ≤ 2 * (2 ^ b : ℝ) := hN_le
+    _ ≤ 2 * (2 * ((Nat.log 2 b : ℝ) + 3) * (formulaSize h : ℝ)) := by gcongr
+    _ ≤ _ := by
+      have hKL := mul_le_mul_of_nonneg_right hK (Nat.cast_nonneg (formulaSize h) :
+        0 ≤ (formulaSize h : ℝ))
+      nlinarith only [hKL]
+  have hp_bound : p ≤ 8 * a * z / N := hp_le.trans (by
+    calc
+      _ ≤ 4 * a * (z * 2) / N := by gcongr
+      _ = _ := by ring)
+  have hq := andreev_quadratic_term_le (by positivity : 0 ≤ L) hp0.le ha
+    (Real.logb_nonneg one_lt_two (by rw [le_div_iff₀ hp0]; linarith))
+    (hlogp_le_b.trans hlogN_ge) hp_bound
+  have hquarter : (formulaSize h : ℝ) / 4 ≤
+      12001 * p ^ 2 * L * Real.logb 2 (1 / p) * Real.sqrt (Real.logb 2 (1 / p)) := by
+    linarith only [hmain_ineq, show (4 : ℝ) ≤ (formulaSize h : ℝ) by exact_mod_cast hfour]
+  have hbase : N / (24 * z) ≤ (formulaSize h : ℝ) / 4 := by
+    rw [div_le_iff₀ (by positivity)]
+    nlinarith only [hLower]
+  have hscaled := (le_div_iff₀ (by positivity : 0 < N ^ 2)).mp (hbase.trans (hquarter.trans hq))
+  have hcube : N ^ 3 ≤ (768064 * L * (a ^ (7 / 2 : ℝ) * z ^ 2)) * (24 * z) := by
+    apply (div_le_iff₀ (by positivity : 0 < 24 * z)).mp
+    convert hscaled using 1
+    ring
+  change (1 / (24 * 768064) : ℝ) * N ^ 3 / (a ^ (7 / 2 : ℝ) * z ^ 3) ≤ L
+  rw [div_le_iff₀ (by positivity)]
+  nlinarith only [hcube]
 
 /-- **Andreev's `n ^ (3 - ε)` lower bound** for every `ε > 0` at block size `m = 2 ^ b / b`
 [Hastad1998, abstract and §1, author's PDF p. 1]. -/
@@ -495,24 +463,24 @@ theorem pow_three_sub_le_formulaSize_andreev :
       _ ≤ Real.logb 2 ((2 : ℝ) ^ b) := Real.logb_le_logb_of_le one_lt_two (by linarith)
         (hlog_hi.trans (by exact_mod_cast Nat.succ_le_of_lt (Nat.lt_two_pow_self (n := b))))
       _ = _ := Real.logb_two_pow b
-  have h92 : (Real.logb 2 N) ^ (9 / 2 : ℝ) ≤ (Real.logb 2 N) ^ (5 : ℕ) := by
+  have h74 : (Real.logb 2 N) ^ (7 / 2 : ℝ) ≤ (Real.logb 2 N) ^ (4 : ℕ) := by
     calc
-      _ ≤ (Real.logb 2 N) ^ (5 : ℝ) :=
+      _ ≤ (Real.logb 2 N) ^ (4 : ℝ) :=
         Real.rpow_le_rpow_of_exponent_le (by linarith) (by norm_num)
       _ = _ := by norm_cast
-  have hD : (Real.logb 2 N) ^ (9 / 2 : ℝ) * (Real.logb 2 (Real.logb 2 N)) ^ 2 ≤
+  have hD : (Real.logb 2 N) ^ (7 / 2 : ℝ) * (Real.logb 2 (Real.logb 2 N)) ^ 3 ≤
       ((b : ℝ) + 1) ^ 7 := by
-    have hu : (Real.logb 2 N) ^ (5 : ℕ) ≤ ((b : ℝ) + 1) ^ 5 := by gcongr
-    have hv : (Real.logb 2 (Real.logb 2 N)) ^ 2 ≤ ((b : ℝ) + 1) ^ 2 := by gcongr; linarith
+    have hu : (Real.logb 2 N) ^ (4 : ℕ) ≤ ((b : ℝ) + 1) ^ 4 := by gcongr
+    have hv : (Real.logb 2 (Real.logb 2 N)) ^ 3 ≤ ((b : ℝ) + 1) ^ 3 := by gcongr; linarith
     calc
-      _ ≤ ((b : ℝ) + 1) ^ 5 * ((b : ℝ) + 1) ^ 2 := by
-        exact mul_le_mul (h92.trans hu) hv (by positivity) (by positivity)
+      _ ≤ ((b : ℝ) + 1) ^ 4 * ((b : ℝ) + 1) ^ 3 := by
+        exact mul_le_mul (h74.trans hu) hv (by positivity) (by positivity)
       _ = _ := by ring
   have hpow : ((2 : ℝ) ^ ε) ^ b ≤ N ^ ε := by
     rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num : (0 : ℝ) ≤ 2),
       mul_comm ε, Real.rpow_mul (by norm_num : (0 : ℝ) ≤ 2), Real.rpow_natCast]
     gcongr
-  have hden : (Real.logb 2 N) ^ (9 / 2 : ℝ) * (Real.logb 2 (Real.logb 2 N)) ^ 2 ≤ c * N ^ ε := by
+  have hden : (Real.logb 2 N) ^ (7 / 2 : ℝ) * (Real.logb 2 (Real.logb 2 N)) ^ 3 ≤ c * N ^ ε := by
     rw [mul_comm c, ← div_le_iff₀ hc]
     exact ((div_le_div_of_nonneg_right hD hc.le).trans (by
       simpa only [div_eq_mul_inv, one_mul, mul_one, mul_comm] using (hB₂ b (by
@@ -523,7 +491,7 @@ theorem pow_three_sub_le_formulaSize_andreev :
       field_simp [hc.ne', (Real.rpow_pos_of_pos hN0 ε).ne']
       norm_cast
     _ ≤ (c * N ^ 3) /
-          ((Real.logb 2 N) ^ (9 / 2 : ℝ) * (Real.logb 2 (Real.logb 2 N)) ^ 2) := by gcongr
+          ((Real.logb 2 N) ^ (7 / 2 : ℝ) * (Real.logb 2 (Real.logb 2 N)) ^ 3) := by gcongr
     _ ≤ _ := hB₁ b (by omega)
 
 end CubicAndAlmostCubicBounds

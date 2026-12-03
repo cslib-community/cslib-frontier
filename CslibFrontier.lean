@@ -4426,6 +4426,7 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Place
 public import CslibFrontier.Logics.FirstOrder.Ordered.Projection
 public import CslibFrontier.Computability.Complexity.FineGrained.SharpThreeOccurrenceReduction
 public import CslibFrontier.Algorithms.PolynomialArithmetic.FastHalfGCD
+public import CslibFrontier.Computability.Circuit.Boolean.Formula.Counting
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.Range
 public import CslibFrontier.Probability.PMF.UniformBridge
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Units

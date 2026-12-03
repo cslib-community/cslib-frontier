@@ -43,7 +43,7 @@ register_result "hastad-andreev-almost-cubic-formula-lower-bound" where
   topic := "circuit complexity"
   sources := [
     { paper := Hastad1998,
-      theorem := "Theorem 8.1 (with a weaker polylogarithmic factor)",
+      theorem := "Theorem 8.1",
       locator := "§8, author's PDF pp. 15–16 (function definition and theorem)" }
   ]
   theorems := [
@@ -55,11 +55,9 @@ register_result "hastad-andreev-almost-cubic-formula-lower-bound" where
   scope := "For the native Andreev function with b parity blocks of length m = floor(2^b/b) \
     and a 2^b-bit lookup table, the total input count is N = 2^b + b*m. For every ε > 0, \
     all sufficiently large b give minimum De Morgan formula leaf size at least N^(3-ε). \
-    The explicit bound is Ω(N³ / ((log₂ N)^(9/2) (log₂ log₂ N)^2)). \
-    The source uses a sharper hard-table size estimate and obtains denominator \
-    (log N)^(7/2) (log log N)^3. Lean's native formula model permits constants and \
-    negations and counts input leaves. The sharper factor is tracked in \
-    cslib-frontier issue #10773."
-  review := .agentReviewed
-  reviewNote := "Independent agent source check of §1 and Theorem 8.1, including the \
-    polylogarithmic deviation, in cslib-frontier PR #10464, review comment 7360553330."
+    The explicit bound is Ω(N³ / ((log₂ N)^(7/2) (log₂ log₂ N)^3)). \
+    Direct counting of constant-free formulas in negation normal form supplies a hard lookup \
+    table. \
+    The source uses 2n inputs and assumes equal blocks of size n / log n. The native floor in the \
+    block length gives N = Θ(n) and the same asymptotic denominator. Lean's formula model permits \
+    constants and negations and counts input leaves."
