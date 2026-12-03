@@ -276,8 +276,8 @@ example (w bits : List Bool) :
             [encSum_inr, encSilentOption_some, encBool_apply, List.length_cons, List.length_nil]
           omega)
     bits
-  change (encState (encSum encNat (encSilentOption encBool)) (scheduler.run w bits)).length ≤ _ at
-    hbound
+  change (encState (encSum encNat (encSilentOption encBool))
+    (scheduler.run w bits)).length ≤ _ at hbound
   omega
 
 end CslibFrontierTests.STCONSeedSchedulerMachine

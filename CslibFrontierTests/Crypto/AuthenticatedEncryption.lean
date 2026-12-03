@@ -108,7 +108,7 @@ example :
   rfl
 
 -- In `ccaOracle`, querying decryption on a fresh ciphertext returns
-  `encSilentOption encBits (some msg)`.
+-- `encSilentOption encBits (some msg)`.
 example :
     echoCipher.ccaOracle 2 [] false (true, [true, false]) [] =
       pure (encSilentOption encBits (some [true, false]), []) := by

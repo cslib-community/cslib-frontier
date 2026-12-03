@@ -1351,8 +1351,8 @@ theorem next_inSpace (encCallee : τ ↪ List Bool)
     ComputableInSpace (M).next
       (encProd (encState encCallee) (encProd (encSilentOption encBool) encBool))
         (encState encCallee)
-      (fun p => (encProd (encState encCallee) (encProd (encSilentOption encBool) encBool) p).length)
-        := by
+      (fun p =>
+        (encProd (encState encCallee) (encProd (encSilentOption encBool) encBool) p).length) := by
   have h := sumElimFst (chooseNext_inSpace edge start verdict clock initial encCallee hstart)
     (sumElimFst (callNext_inSpace edge start verdict clock initial encCallee hnext hhalted hverdict)
       (done_budget (encCallee := encCallee) (N := N) (fst (encSilentOption encNat) encAnswer)))

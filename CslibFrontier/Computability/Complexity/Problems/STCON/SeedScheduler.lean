@@ -118,8 +118,8 @@ theorem seedSchedulerFrame_indexed_request (s : SeedSearchSetup) (seed position 
 theorem seedScanRequest_inSpace :
     ComputableInSpace seedScanRequest
       (encProd encSeedSearchSetup (encProd encNat (encSilentOption encNat))) encSeedScanRequest
-      (fun p => (encProd encSeedSearchSetup (encProd encNat (encSilentOption encNat)) p).length)
-        := by
+      (fun p =>
+        (encProd encSeedSearchSetup (encProd encNat (encSilentOption encNat)) p).length) := by
   let e := encProd encNat (encSilentOption encNat)
   have hs := fst encSeedSearchSetup e
   have ht := snd encSeedSearchSetup e
