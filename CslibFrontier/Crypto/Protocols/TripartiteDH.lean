@@ -7,375 +7,552 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import Cslib.Probability.PMF
-public import Mathlib.Algebra.Field.ZMod
-public import Mathlib.LinearAlgebra.BilinearMap
-import CslibFrontier.Probability.Uniform
+public import CslibFrontier.Crypto.Computational.Pairing.Assumptions
+public import CslibFrontier.Crypto.Computational.KeyExchange
+import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Computability.Probabilistic.PPT.Extension
+import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
+import CslibFrontier.Crypto.Game.FourHop
+import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Joux One-Round Tripartite Diffie–Hellman Key Exchange: algebraic and marginal-PMF core
+# Joux One-Round Tripartite Diffie–Hellman Key Exchange
 
-Algebraic formalization of Joux's one-round three-party Diffie–Hellman protocol over bilinear
-pairings (Joux, ANTS 2000; *Journal of Cryptology*, 2004; Boneh and Shoup, 2023). Groups are
-written additively as `ZMod q`-modules (`a • g` represents `g ^ a`, `u + v` is the group operation,
-and `0` is the identity), matching `CslibFrontier/Crypto/Computational/Pairing.lean`.
+Formalization of Joux's one-round three-party Diffie–Hellman key-exchange protocol over a
+`PairingGroupFamily` (`Cslib.Crypto.PairingGroupFamily`, [BonehShoup2023], Section 15.4,
+Definition 15.2 and equation (15.7), p. 625; background attribution to Joux, ANTS 2000 / *J.
+Cryptology* 2004, without claimed primary-source locators). Groups are written additively as
+`ZMod q`-modules with bilinear pairing `P.pair d : G₀ d → G₁ d → GT d`.
+
+To match `PairingGroupFamily.DBDHInput` ([BonehShoup2023], Attack Game 15.8, p. 649) over an
+asymmetric pairing:
+
+* Alice draws `α`, publishes `(u₀, u₁) = (α • g₀, α • g₁)`, and derives `α • P.pair d v₀ w₁`;
+* Bob draws `β`, publishes `v₀ = β • g₀`, and derives `β • P.pair d u₀ w₁`;
+* Carol draws `γ`, publishes `w₁ = γ • g₁`, and derives `γ • P.pair d v₀ u₁`.
+
+All three parties obtain the shared target-group element `(α * β * γ) • g_T`. Projecting the
+agreed pair `(aliceKey, bobKey)` connects directly to `Cslib.Crypto.KeyExchange`, while
+`jouxExecutionProb_three_way_correct` and `map_carolView_jouxExecutionProb` verify that Carol's
+derived key and view agree with Alice's and Bob's on every honest execution.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.TripartiteDH.Params`: symmetric (Type-1) bilinear pairing parameters
-  with generator `g` and symmetric pairing `pair`.
-* `Cslib.Crypto.Protocols.TripartiteDH.Params.deriveKey` and
-  `Cslib.Crypto.Protocols.TripartiteDH.Params.sharedKey`: symmetric key derivation from two peer
-  broadcasts and canonical three-exponent shared key `(a * b * c) • pair g g`.
-* `Cslib.Crypto.Protocols.TripartiteDH.AsymPublicKey`: named two-group broadcast key `(left, right)`
-  for asymmetric (Type-2/Type-3) pairings.
-* `Cslib.Crypto.Protocols.TripartiteDH.AsymParams`: asymmetric bilinear pairing parameters over
-  distinct source `ZMod q`-modules `G₁` and `G₂` with generators `g₁` and `g₂`.
-* `Cslib.Crypto.Protocols.TripartiteDH.Params.toAsym`: views symmetric parameters as asymmetric
-  parameters with `G₁ = G₂ = G`.
-* `Cslib.Crypto.Protocols.TripartiteDH.AsymParams.pubKey`,
-  `Cslib.Crypto.Protocols.TripartiteDH.AsymParams.deriveKey`, and
-  `Cslib.Crypto.Protocols.TripartiteDH.AsymParams.sharedKey`: asymmetric broadcast key generation,
-  key derivation, and canonical tripartite shared key `(a * b * c) • pair g₁ g₂`.
+* `Cslib.Crypto.Protocols.TripartiteDH.JouxTranscript`,
+  `Cslib.Crypto.Protocols.TripartiteDH.encJouxTranscript`: the four-element broadcast transcript
+  `(d, α • g₀, α • g₁, β • g₀, γ • g₁)` matching `PairingGroupFamily.DBDHInput`.
+* `Cslib.Crypto.Protocols.TripartiteDH.JouxKey`,
+  `Cslib.Crypto.Protocols.TripartiteDH.encJouxKey`: target-group keys `P.GT.Carrier d`.
+* `Cslib.Crypto.Protocols.TripartiteDH.JouxOutcome`,
+  `Cslib.Crypto.Protocols.TripartiteDH.encJouxOutcome`: three-party execution outcomes.
+* `Cslib.Crypto.Protocols.TripartiteDH.jouxExecution`,
+  `Cslib.Crypto.Protocols.TripartiteDH.jouxKeyExchange`: ideal-exponent tripartite DH execution
+  and `KeyExchange` wrapper.
+* `Cslib.Crypto.Protocols.TripartiteDH.jouxExecutionProb`,
+  `Cslib.Crypto.Protocols.TripartiteDH.jouxKeyExchangeProb`: fair-coin tripartite DH execution
+  using `PrimeOrderGroupFamily.sampleExp` and its `KeyExchange` wrapper.
+* `Cslib.Crypto.Protocols.TripartiteDH.jouxIdealKey`,
+  `Cslib.Crypto.Protocols.TripartiteDH.jouxEavToDBDH`: ideal target-group key law and reduction
+  from `KeyExchange.Eavesdropper` to `PairingGroupFamily.DBDHDistinguisher`.
+* `Cslib.Crypto.Protocols.TripartiteDH.JouxMitmOutcome`,
+  `Cslib.Crypto.Protocols.TripartiteDH.jouxMitmExecution`: active man-in-the-middle attack
+  against unauthenticated tripartite DH.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.TripartiteDH.Params.deriveKey_eq_sharedKey`,
-  `Cslib.Crypto.Protocols.TripartiteDH.Params.deriveKey_comm`, and
-  `Cslib.Crypto.Protocols.TripartiteDH.Params.deriveKey_three_way_eq`: exact three-party key
-  agreement and peer-argument symmetry for arbitrary modulus `q`.
-* `Cslib.Crypto.Protocols.TripartiteDH.AsymParams.deriveKey_eq_sharedKey` and
-  `Cslib.Crypto.Protocols.TripartiteDH.AsymParams.deriveKey_three_way_eq`: asymmetric three-party
-  agreement for arbitrary modulus `q`.
-* `Cslib.Crypto.Protocols.TripartiteDH.Params.map_sharedKey_fst_uniform`,
-  `Cslib.Crypto.Protocols.TripartiteDH.Params.map_sharedKey_snd_uniform`,
-  `Cslib.Crypto.Protocols.TripartiteDH.Params.map_sharedKey_thd_uniform`,
-  `Cslib.Crypto.Protocols.TripartiteDH.AsymParams.map_sharedKey_fst_uniform`,
-  `Cslib.Crypto.Protocols.TripartiteDH.AsymParams.map_sharedKey_snd_uniform`, and
-  `Cslib.Crypto.Protocols.TripartiteDH.AsymParams.map_sharedKey_thd_uniform`: marginal uniformity
-  for prime `q` with `|GT| = q` and non-degenerate generator pairing—sampling any single party's
-  exponent uniformly conditioned on fixed nonzero peer exponents produces a uniformly distributed
-  key on `GT` (not joint indistinguishability given public broadcasts).
-* `Cslib.Crypto.Protocols.TripartiteDH.AsymParams.sharedKey_eq_zero_of_zero`,
-  `Cslib.Crypto.Protocols.TripartiteDH.Params.sharedKey_eq_zero_of_zero`,
-  `Cslib.Crypto.Protocols.TripartiteDH.AsymParams.sharedKey_eq_zero_of_pair_zero`,
-  `Cslib.Crypto.Protocols.TripartiteDH.Params.sharedKey_eq_zero_of_pair_zero`, and
-  `Cslib.Crypto.Protocols.TripartiteDH.AsymParams.sharedKey_eq_zero_of_mul_eq_zero`,
-  `Cslib.Crypto.Protocols.TripartiteDH.Params.sharedKey_eq_zero_of_mul_eq_zero`: zero-exponent,
-  degenerate-pairing, and zero-divisor key-collapse boundaries.
-* `Cslib.Crypto.Protocols.TripartiteDH.Params.deriveKey_mitm_split`: active man-in-the-middle
-  substitution `b' ≠ b` makes Alice, Carol, and the attacker share `sharedKey a b' c` while
-  honest Bob derives a distinct key when `q` is prime and `a, c, pair g g ≠ 0`.
+* `Cslib.Crypto.Protocols.TripartiteDH.jouxExecution_three_way_correct`,
+  `Cslib.Crypto.Protocols.TripartiteDH.jouxExecutionProb_three_way_correct`,
+  `Cslib.Crypto.Protocols.TripartiteDH.jouxKeyExchange_correct`,
+  `Cslib.Crypto.Protocols.TripartiteDH.jouxKeyExchangeProb_correct`: all three parties derive the
+  exact same session key `(α * β * γ) • g_T` on every supported execution.
+* `Cslib.Crypto.Protocols.TripartiteDH.isPPTOn_jouxExecutionProb`: honest fair-coin execution is
+  uniform strict polynomial-time.
+* `Cslib.Crypto.Protocols.TripartiteDH.advantage_eavGame_jouxKeyExchangeProb_le`,
+  `Cslib.Crypto.Protocols.TripartiteDH.jouxKeyExchangeProb_eavSecure`: explicit `6 / 2 ^ n`
+  sampling-loss bound and passive eavesdropper security (`KeyExchange.EavSecure`) against
+  `jouxIdealKey` under `PairingGroupFamily.DecisionBDH` ([BonehShoup2023], Attack Game 15.8 and
+  Definition 15.12, pp. 649–650).
+* `Cslib.Crypto.Protocols.TripartiteDH.jouxMitmExecution_keys`,
+  `Cslib.Crypto.Protocols.TripartiteDH.map_aliceView_jouxMitmExecution`,
+  `Cslib.Crypto.Protocols.TripartiteDH.map_bobView_jouxMitmExecution`,
+  `Cslib.Crypto.Protocols.TripartiteDH.map_carolView_jouxMitmExecution`: an active adversary learns
+  both session keys while every party's marginal view matches an honest execution.
+
+## Ideal-sampling steps
+
+* `Cslib.Crypto.Protocols.TripartiteDH.jouxKeyExchange_eavSecure_ideal`: `DecisionBDH` implies
+  `KeyExchange.EavSecure` for the ideal-exponent execution `jouxKeyExchange setup`, consumed by
+  `jouxKeyExchangeProb_eavSecure`.
 
 ## Scope
 
-This module models algebraic correctness, marginal `PMF` key uniformity, degenerate boundaries, and
-active man-in-the-middle desynchronization over `ZMod q`-modules. Computational word encodings and
-polynomial-time execution (compare `PairingGroupFamily` in
-`CslibFrontier/Crypto/Computational/Pairing.lean`), passive eavesdropper security under the
-decisional bilinear Diffie–Hellman (DBDH) assumption (marginal uniformity does not imply joint
-indistinguishability given `a • g`, `b • g`, and `c • g`), and authenticated key-exchange signatures
-are out of scope.
+Security is established against passive eavesdroppers (`KeyExchange.EavSecure`) under
+`PairingGroupFamily.DecisionBDH` (requiring an asymmetric `DecisionBDH`-hard pairing family;
+symmetric pairings fail DDH per `PairingGroupFamily.not_ddh_of_symmetric`) with raw target-group
+keys (`jouxIdealKey`) rather than KDF-derived bit strings (`KeyExchange.EavSecureBits`). Fair-coin
+execution incurs statistical error `≤ 3 / 2 ^ n` per execution (`#5293`). Unauthenticated
+tripartite DH does not resist active man-in-the-middle attacks (`jouxMitmExecution`); deriving
+uniform bit-string keys and authenticated tripartite key exchange are tracked in `#640` and
+`#5739`.
+
+## References
+
+* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
+  Version 0.6][BonehShoup2023], Section 15.4 (Definition 15.2 and equation (15.7), p. 625) and
+  Section 15.6 (Attack Game 15.8 and Definition 15.12, pp. 649–650).
 -/
 
 public section
 
 namespace Cslib.Crypto.Protocols.TripartiteDH
 
-open Cslib.Probability
-open Cslib.Probability.PMF (uniformOfFintype_map_addHom)
+open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+open Cslib.Crypto.KeyExchange (Eavesdropper View realView idealView)
+open scoped ENNReal NNReal Cslib.Probability.PMF
+open scoped Cslib.Crypto.KeyExchange Cslib.Crypto.PairingGroupFamily
 
-/-! ### Pairing Parameters and Key Derivation -/
+variable (P : PairingGroupFamily)
 
-/-- Symmetric (Type-1) pairing parameters over `ZMod q`-modules `G` and `GT`. -/
-structure Params (G GT : Type*) (q : ℕ) [AddCommGroup G] [Module (ZMod q) G]
-    [AddCommGroup GT] [Module (ZMod q) GT] where
-  /-- Public source generator `g`. -/
-  g : G
-  /-- Bilinear symmetric pairing map `G × G → GT`. -/
-  pair : G →ₗ[ZMod q] G →ₗ[ZMod q] GT
-  /-- Pairing symmetry `pair u v = pair v u`. -/
-  pair_symm : ∀ u v, pair u v = pair v u
+/-! ### Transcript, keys, and outcomes -/
 
-/-- Two-component round-1 broadcast key `(left, right) : G₁ × G₂` for asymmetric pairings. -/
-@[ext] structure AsymPublicKey (G₁ G₂ : Type*) where
-  /-- Component in the first source group `G₁`. -/
-  left : G₁
-  /-- Component in the second source group `G₂`. -/
-  right : G₂
+/-- A one-round Joux tripartite Diffie–Hellman transcript over `P`: public group parameters `d`,
+Alice's pair `(α • g₀, α • g₁)`, Bob's `β • g₀`, and Carol's `γ • g₁`. -/
+structure JouxTranscript where
+  /-- Public pairing-group parameters chosen by Alice. -/
+  groupParameters : P.G₀.Desc
+  /-- Alice's first-group share `α • g₀ ∈ G₀`. -/
+  aliceZero : P.G₀.Carrier groupParameters
+  /-- Alice's second-group share `α • g₁ ∈ G₁`. -/
+  aliceOne : P.G₁.Carrier groupParameters
+  /-- Bob's first-group share `β • g₀ ∈ G₀`. -/
+  bobZero : P.G₀.Carrier groupParameters
+  /-- Carol's second-group share `γ • g₁ ∈ G₁`. -/
+  carolOne : P.G₁.Carrier groupParameters
 
-instance {G₁ G₂ : Type*} [DecidableEq G₁] [DecidableEq G₂] :
-    DecidableEq (AsymPublicKey G₁ G₂) := fun a b =>
-  if h₁ : a.left = b.left then
-    if h₂ : a.right = b.right then isTrue (AsymPublicKey.ext h₁ h₂)
-    else isFalse fun h => h₂ (congrArg AsymPublicKey.right h)
-  else isFalse fun h => h₁ (congrArg AsymPublicKey.left h)
+/-- The encoding of a Joux transcript: `d` and the four group shares, each framed except the last.
+-/
+enc_structure encJouxTranscript (P : PairingGroupFamily) : JouxTranscript P where
+  groupParameters : P.G₀.encDesc,
+  aliceZero : (P.G₀.encode groupParameters) using (P.G₀.encode_injective groupParameters),
+  aliceOne : (P.G₁.encode groupParameters) using (P.G₁.encode_injective groupParameters),
+  bobZero : (P.G₀.encode groupParameters) using (P.G₀.encode_injective groupParameters),
+  carolOne : (P.G₁.encode groupParameters) using (P.G₁.encode_injective groupParameters)
 
-/-- Asymmetric (Type-2/Type-3) pairing parameters over source `ZMod q`-modules `G₁`, `G₂` and
-target `ZMod q`-module `GT`. -/
-structure AsymParams (G₁ G₂ GT : Type*) (q : ℕ) [AddCommGroup G₁] [Module (ZMod q) G₁]
-    [AddCommGroup G₂] [Module (ZMod q) G₂] [AddCommGroup GT] [Module (ZMod q) GT] where
-  /-- Generator `g₁` of `G₁`. -/
-  g₁ : G₁
-  /-- Generator `g₂` of `G₂`. -/
-  g₂ : G₂
-  /-- Bilinear pairing map `G₁ × G₂ → GT`. -/
-  pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT
+/-- A session key of Joux tripartite DH lives in the target group `P.GT.Carrier d`. -/
+abbrev JouxKey (transcript : JouxTranscript P) : Type :=
+  P.GT.Carrier transcript.groupParameters
 
-section Operations
+/-- A Joux session key is encoded by `P.GT.encode` at `transcript.groupParameters`. -/
+@[expose] def encJouxKey (transcript : JouxTranscript P) : JouxKey P transcript ↪ List Bool :=
+  ⟨P.GT.encode transcript.groupParameters, P.GT.encode_injective _⟩
 
-variable {G G₁ G₂ GT : Type*} {q : ℕ}
-variable [AddCommGroup G] [Module (ZMod q) G]
-variable [AddCommGroup G₁] [Module (ZMod q) G₁]
-variable [AddCommGroup G₂] [Module (ZMod q) G₂]
-variable [AddCommGroup GT] [Module (ZMod q) GT]
+@[simp] theorem encJouxKey_apply (transcript : JouxTranscript P) (key : JouxKey P transcript) :
+    encJouxKey P transcript key = P.GT.encode transcript.groupParameters key :=
+  rfl
 
-/-- View symmetric pairing parameters as asymmetric parameters with `G₁ = G₂ = G` and
-`g₁ = g₂ = P.g`. -/
-@[expose] def Params.toAsym (P : Params G GT q) : AsymParams G G GT q where
-  g₁ := P.g
-  g₂ := P.g
-  pair := P.pair
+variable {P} in
+/-- A computed Joux session key is encoded by its target-group encoding. -/
+@[fun_prop] theorem computableInPolyTime_encJouxKey {α : Type} {enc : α ↪ List Bool}
+    {t : α → JouxTranscript P} {key : (a : α) → JouxKey P (t a)}
+    (h : ComputableInPolyTime (fun a => P.GT.encode (t a).groupParameters (key a)) enc encBits) :
+    ComputableInPolyTime (fun a => encJouxKey P (t a) (key a)) enc encBits :=
+  h
 
-/-- Compute a symmetric tripartite session key from secret exponent `sk` and peer public keys
-`pk₁, pk₂`. -/
-@[expose] def Params.deriveKey (P : Params G GT q) (sk : ZMod q) (pk₁ pk₂ : G) : GT :=
-  sk • P.pair pk₁ pk₂
+/-- The three-party outcome of one honest execution of Joux tripartite DH. -/
+structure JouxOutcome (P : PairingGroupFamily) where
+  /-- Public four-element transcript seen by an eavesdropper. -/
+  transcript : JouxTranscript P
+  /-- Key output by Alice (`α • e(v₀, w₁)`). -/
+  aliceKey : JouxKey P transcript
+  /-- Key output by Bob (`β • e(u₀, w₁)`). -/
+  bobKey : JouxKey P transcript
+  /-- Key output by Carol (`γ • e(v₀, u₁)`). -/
+  carolKey : JouxKey P transcript
 
-/-- Canonical symmetric tripartite shared key `(a * b * c) • P.pair P.g P.g`. -/
-@[expose] def Params.sharedKey (P : Params G GT q) (a b c : ZMod q) : GT :=
-  (a * b * c) • P.pair P.g P.g
+/-- The encoding of a three-party Joux outcome. -/
+enc_structure encJouxOutcome (P : PairingGroupFamily) : JouxOutcome P where
+  transcript : (encJouxTranscript P),
+  aliceKey : (P.GT.encode transcript.groupParameters) using
+    (P.GT.encode_injective transcript.groupParameters),
+  bobKey : (P.GT.encode transcript.groupParameters) using
+    (P.GT.encode_injective transcript.groupParameters),
+  carolKey : (P.GT.encode transcript.groupParameters) using
+    (P.GT.encode_injective transcript.groupParameters)
 
-/-- Publish an asymmetric round-1 broadcast `(r • A.g₁, r • A.g₂)`. -/
-@[expose] def AsymParams.pubKey (A : AsymParams G₁ G₂ GT q) (r : ZMod q) : AsymPublicKey G₁ G₂ where
-  left := r • A.g₁
-  right := r • A.g₂
+/-- Project a three-party outcome to a `KeyExchange.Outcome` carrying `(aliceKey, bobKey)`. -/
+@[expose] def JouxOutcome.toKeyExchangeOutcome {P : PairingGroupFamily}
+    (outcome : JouxOutcome P) : KeyExchange.Outcome (JouxTranscript P) (JouxKey P) where
+  transcript := outcome.transcript
+  aliceKey := outcome.aliceKey
+  bobKey := outcome.bobKey
 
-/-- Compute an asymmetric tripartite session key from secret exponent `sk` and peer broadcasts
-`pk₁, pk₂`. -/
-@[expose] def AsymParams.deriveKey (A : AsymParams G₁ G₂ GT q) (sk : ZMod q)
-    (pk₁ pk₂ : AsymPublicKey G₁ G₂) : GT :=
-  sk • A.pair pk₁.left pk₂.right
+/-! ### Ideal-exponent protocol and reduction to Decision BDH -/
 
-/-- Canonical asymmetric tripartite shared key `(a * b * c) • A.pair A.g₁ A.g₂`. -/
-@[expose] def AsymParams.sharedKey (A : AsymParams G₁ G₂ GT q) (a b c : ZMod q) : GT :=
-  (a * b * c) • A.pair A.g₁ A.g₂
+/-- Exact-uniform honest execution of Joux tripartite DH at group parameters `d`. -/
+@[expose] noncomputable def jouxExecution (d : P.G₀.Desc) : PMF (JouxOutcome P) := do
+  let α ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+  let β ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+  let γ ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+  let u₀ := α • P.G₀.generator d
+  let u₁ := α • P.G₁.generator d
+  let v₀ := β • P.G₀.generator d
+  let w₁ := γ • P.G₁.generator d
+  return {
+    transcript := ⟨d, u₀, u₁, v₀, w₁⟩
+    aliceKey := α • P.pair d v₀ w₁
+    bobKey := β • P.pair d u₀ w₁
+    carolKey := γ • P.pair d v₀ u₁ }
 
-end Operations
+/-- Ideal-exponent Joux `KeyExchange` protocol drawing group parameters from `setup n`. -/
+@[expose] noncomputable def jouxKeyExchange (setup : ℕ → PMF P.G₀.Desc) :
+    KeyExchange (JouxTranscript P) (JouxKey P) where
+  execute n := (setup n).bind fun d => (jouxExecution P d).map JouxOutcome.toKeyExchangeOutcome
 
-/-! ### Correctness and Three-Party Agreement -/
+private theorem joux_three_way_identity (d : P.G₀.Desc) (α β γ : ZMod (P.G₀.order d)) :
+    α • P.pair d (β • P.G₀.generator d) (γ • P.G₁.generator d) =
+        (α * β * γ) • P.GT.generator d ∧
+      β • P.pair d (α • P.G₀.generator d) (γ • P.G₁.generator d) =
+        (α * β * γ) • P.GT.generator d ∧
+      γ • P.pair d (β • P.G₀.generator d) (α • P.G₁.generator d) =
+        (α * β * γ) • P.GT.generator d := by
+  simp only [P.pair_smul_generator_smul_generator, smul_smul]
+  refine ⟨?_, ?_, ?_⟩ <;> congr 1 <;> ring
 
-section Agreement
+/-- Every honest ideal-exponent execution yields `(α * β * γ) • g_T` for all three parties. -/
+theorem mem_support_jouxExecution {d : P.G₀.Desc} {outcome : JouxOutcome P}
+    (h : outcome ∈ (jouxExecution P d).support) :
+    ∃ α β γ : ZMod (P.G₀.order d), outcome = {
+      transcript :=
+        ⟨d, α • P.G₀.generator d, α • P.G₁.generator d, β • P.G₀.generator d, γ • P.G₁.generator d⟩
+      aliceKey := (α * β * γ) • P.GT.generator d
+      bobKey := (α * β * γ) • P.GT.generator d
+      carolKey := (α * β * γ) • P.GT.generator d } := by
+  supp_cases h [jouxExecution] with ⟨α, β, γ, rfl⟩
+  obtain ⟨hA, hB, hC⟩ := joux_three_way_identity P d α β γ
+  exact ⟨α, β, γ, by simp only [hA, hB, hC]⟩
 
-variable {G G₁ G₂ GT : Type*} {q : ℕ}
-variable [AddCommGroup G] [Module (ZMod q) G]
-variable [AddCommGroup G₁] [Module (ZMod q) G₁]
-variable [AddCommGroup G₂] [Module (ZMod q) G₂]
-variable [AddCommGroup GT] [Module (ZMod q) GT]
+/-- All three parties agree on the exact same session key in `jouxExecution`. -/
+theorem jouxExecution_three_way_correct {d : P.G₀.Desc} {outcome : JouxOutcome P}
+    (h : outcome ∈ (jouxExecution P d).support) :
+    outcome.aliceKey = outcome.bobKey ∧ outcome.bobKey = outcome.carolKey := by
+  rcases mem_support_jouxExecution P h with ⟨_, _, _, rfl⟩
+  exact ⟨rfl, rfl⟩
 
-/-- Any party deriving a key from secret `r₁` and peer broadcasts `r₂ • g` and `r₃ • g` obtains
-`P.sharedKey r₁ r₂ r₃`. -/
-theorem Params.deriveKey_eq_sharedKey (P : Params G GT q) (r₁ r₂ r₃ : ZMod q) :
-    P.deriveKey r₁ (r₂ • P.g) (r₃ • P.g) = P.sharedKey r₁ r₂ r₃ := by
-  simp only [Params.deriveKey, Params.sharedKey, map_smul, LinearMap.smul_apply, smul_smul]
-  congr 1
-  ring
+/-- `jouxKeyExchange` satisfies `KeyExchange.Correct`. -/
+theorem jouxKeyExchange_correct (setup : ℕ → PMF P.G₀.Desc) :
+    (jouxKeyExchange P setup).Correct := by
+  intro n outcome h
+  supp_cases h [jouxKeyExchange] with ⟨d, -, outcome', h', rfl⟩
+  exact (jouxExecution_three_way_correct P h').left
 
-/-- Swapping peer public keys leaves `Params.deriveKey` unchanged by pairing symmetry. -/
-theorem Params.deriveKey_comm (P : Params G GT q) (sk : ZMod q) (pk₁ pk₂ : G) :
-    P.deriveKey sk pk₁ pk₂ = P.deriveKey sk pk₂ pk₁ := by
-  simp only [Params.deriveKey, P.pair_symm]
+/-- Carol's marginal key-and-transcript view coincides with `realView` in `jouxExecution`. -/
+theorem map_carolView_jouxExecution (d : P.G₀.Desc) :
+    (jouxExecution P d).map (fun o => (⟨o.transcript, o.carolKey⟩ : View _ _)) =
+      realView ((jouxExecution P d).map JouxOutcome.toKeyExchangeOutcome) := by
+  simp only [pmf_norm, realView, jouxExecution, JouxOutcome.toKeyExchangeOutcome]
+  peel_binds α β γ
+  obtain ⟨hA, -, hC⟩ := joux_three_way_identity P d α β γ
+  rw [hA, hC]
 
-/-- All three symmetric parties (`a`, `b`, and `c`) derive the exact same session key. -/
-theorem Params.deriveKey_three_way_eq (P : Params G GT q) (a b c : ZMod q) :
-    P.deriveKey b (a • P.g) (c • P.g) = P.deriveKey a (b • P.g) (c • P.g) ∧
-    P.deriveKey c (a • P.g) (b • P.g) = P.deriveKey a (b • P.g) (c • P.g) := by
-  simp only [Params.deriveKey_eq_sharedKey, Params.sharedKey]
-  refine ⟨?_, ?_⟩ <;> congr 1 <;> ring
+/-- The ideal session key for a Joux transcript: a uniform element of the target group. -/
+@[expose] noncomputable def jouxIdealKey (transcript : JouxTranscript P) :
+    PMF (JouxKey P transcript) :=
+  (PMF.uniformOfFintype (ZMod (P.G₀.order transcript.groupParameters))).map
+    fun δ => δ • P.GT.generator transcript.groupParameters
 
-/-- Any asymmetric party deriving a key from secret `r₁` and broadcasts `A.pubKey r₂`,
-`A.pubKey r₃` obtains `A.sharedKey r₁ r₂ r₃`. -/
-theorem AsymParams.deriveKey_eq_sharedKey (A : AsymParams G₁ G₂ GT q) (r₁ r₂ r₃ : ZMod q) :
-    A.deriveKey r₁ (A.pubKey r₂) (A.pubKey r₃) = A.sharedKey r₁ r₂ r₃ := by
-  simp only [AsymParams.deriveKey, AsymParams.pubKey, AsymParams.sharedKey, map_smul,
-    LinearMap.smul_apply, smul_smul]
-  congr 1
-  ring
+/-- Embed an eavesdropper on Joux views into a `PairingGroupFamily.DBDHDistinguisher`. -/
+@[expose] def jouxEavToDBDH (adversary : Eavesdropper (JouxTranscript P) (JouxKey P)) :
+    P.DBDHDistinguisher :=
+  fun n d u₀ u₁ v₀ w₁ z => adversary n ⟨⟨d, u₀, u₁, v₀, w₁⟩, z⟩
 
-/-- All three asymmetric parties (`a`, `b`, and `c`) derive the exact same session key. -/
-theorem AsymParams.deriveKey_three_way_eq (A : AsymParams G₁ G₂ GT q) (a b c : ZMod q) :
-    A.deriveKey b (A.pubKey a) (A.pubKey c) = A.deriveKey a (A.pubKey b) (A.pubKey c) ∧
-    A.deriveKey c (A.pubKey a) (A.pubKey b) = A.deriveKey a (A.pubKey b) (A.pubKey c) := by
-  simp only [AsymParams.deriveKey_eq_sharedKey, AsymParams.sharedKey]
-  refine ⟨?_, ?_⟩ <;> congr 1 <;> ring
+/-- The real eavesdropping experiment on `jouxExecution` is `dbdhRealExperiment`. -/
+private theorem withSetup_realView_jouxExecution
+    (adversary : Eavesdropper (JouxTranscript P) (JouxKey P)) (n : ℕ) (d : P.G₀.Desc) :
+    Game.withSetup (realView ((jouxExecution P d).map JouxOutcome.toKeyExchangeOutcome))
+        (adversary n) =
+      ProbComp.eval (dbdhRealExperiment (P.G₀.order d) (P.G₀.generator d) (P.G₁.generator d)
+        (P.GT.generator d) (jouxEavToDBDH P adversary n d)) := by
+  simp only [pmf_norm, Game.withSetup, realView, jouxExecution,
+    JouxOutcome.toKeyExchangeOutcome, eval_dbdhRealExperiment, jouxEavToDBDH]
+  peel_binds α β γ
+  obtain ⟨hA, -, -⟩ := joux_three_way_identity P d α β γ
+  rw [hA]
 
-end Agreement
+/-- The ideal eavesdropping experiment on `jouxExecution` is `dbdhRandomExperiment`. -/
+private theorem withSetup_idealView_jouxExecution
+    (adversary : Eavesdropper (JouxTranscript P) (JouxKey P)) (n : ℕ) (d : P.G₀.Desc) :
+    Game.withSetup (idealView (jouxIdealKey P)
+        ((jouxExecution P d).map JouxOutcome.toKeyExchangeOutcome)) (adversary n) =
+      ProbComp.eval (dbdhRandomExperiment (P.G₀.order d) (P.G₀.generator d) (P.G₁.generator d)
+        (P.GT.generator d) (jouxEavToDBDH P adversary n d)) := by
+  simp only [pmf_norm, Game.withSetup, idealView, jouxExecution, jouxIdealKey,
+    JouxOutcome.toKeyExchangeOutcome, eval_dbdhRandomExperiment, jouxEavToDBDH]
 
-/-! ### Marginal Key Uniformity -/
+/-- The real eavesdropping game of `jouxKeyExchange` equals `P.dbdhRealGame`. -/
+theorem realGame_jouxKeyExchange (setup : ℕ → PMF P.G₀.Desc)
+    (adversary : Eavesdropper (JouxTranscript P) (JouxKey P)) (n : ℕ) :
+    (jouxKeyExchange P setup).realGame adversary n =
+      P.dbdhRealGame setup (jouxEavToDBDH P adversary) n := by
+  rw [PairingGroupFamily.dbdhRealGame, Game.withSetup]
+  simp only [KeyExchange.realGame, jouxKeyExchange, KeyExchange.withSetup_realView_bind,
+    withSetup_realView_jouxExecution]
 
-section Uniformity
+/-- The ideal eavesdropping game of `jouxKeyExchange` equals `P.dbdhRandomGame`. -/
+theorem idealGame_jouxKeyExchange (setup : ℕ → PMF P.G₀.Desc)
+    (adversary : Eavesdropper (JouxTranscript P) (JouxKey P)) (n : ℕ) :
+    (jouxKeyExchange P setup).idealGame (fun _ => jouxIdealKey P) adversary n =
+      P.dbdhRandomGame setup (jouxEavToDBDH P adversary) n := by
+  rw [PairingGroupFamily.dbdhRandomGame, Game.withSetup]
+  simp only [KeyExchange.idealGame, jouxKeyExchange, KeyExchange.withSetup_idealView_bind,
+    withSetup_idealView_jouxExecution]
 
-private theorem map_mul_smul_uniform {GT : Type*} {q : ℕ} [Fact q.Prime]
-    [AddCommGroup GT] [Module (ZMod q) GT] [Fintype GT]
-    (hq : Fintype.card GT = q) {y : GT} (hy : y ≠ 0) {k : ZMod q} (hk : k ≠ 0) :
-    (PMF.uniformOfFintype (ZMod q)).map (fun r => (r * k) • y) = PMF.uniformOfFintype GT := by
-  have hky : k • y ≠ 0 := by
-    intro h0
-    exact hk (smul_left_injective (ZMod q) hy (h0.trans (zero_smul (ZMod q) y).symm))
-  have hinj : Function.Injective fun r : ZMod q => r • (k • y) := smul_left_injective (ZMod q) hky
-  have hsurj : Function.Surjective fun r : ZMod q => r • (k • y) :=
-    ((Fintype.bijective_iff_injective_and_card _).mpr ⟨hinj, by rw [ZMod.card, hq]⟩).surjective
-  have hhom :
-      (fun r : ZMod q => (r * k) • y) =
-        AddMonoidHom.mk' (fun r : ZMod q => r • (k • y)) fun r₁ r₂ => add_smul r₁ r₂ (k • y) := by
-    ext r
-    simp only [AddMonoidHom.mk'_apply, mul_smul]
-  rw [hhom]
-  exact uniformOfFintype_map_addHom _ hsurj
+/-- `jouxEavToDBDH` preserves uniform strict polynomial time. -/
+theorem isPPT_jouxEavToDBDH {adversary : Eavesdropper (JouxTranscript P) (JouxKey P)}
+    (hA : adversary.IsPPT (encJouxTranscript P) (encJouxKey P)) :
+    (jouxEavToDBDH P adversary).IsPPT :=
+  IsPPTOn.preprocess hA (prepare := fun x : P.DBDHInput =>
+    (x.secParam, (⟨⟨x.groupParameters, x.leftZero, x.leftOne, x.rightZero, x.thirdOne⟩,
+      x.candidateTarget⟩ : View (JouxTranscript P) (JouxKey P))))
+    (by fun_prop)
 
-variable {G G₁ G₂ GT : Type*} {q : ℕ} [Fact q.Prime]
-variable [AddCommGroup G] [Module (ZMod q) G]
-variable [AddCommGroup G₁] [Module (ZMod q) G₁]
-variable [AddCommGroup G₂] [Module (ZMod q) G₂]
-variable [AddCommGroup GT] [Module (ZMod q) GT] [Fintype GT]
+/-- Ideal-sampling step toward `jouxKeyExchangeProb_eavSecure`: under `DecisionBDH`, no PPT
+eavesdropper distinguishes the transcript and shared key of `jouxKeyExchange` from a uniform
+target-group element. -/
+theorem jouxKeyExchange_eavSecure_ideal {setup : ℕ → PMF P.G₀.Desc} (hDBDH : P.DecisionBDH setup) :
+    (jouxKeyExchange P setup).EavSecure (encJouxTranscript P) (encJouxKey P)
+      fun _ => jouxIdealKey P := by
+  intro adversary hA
+  simpa only [realGame_jouxKeyExchange, idealGame_jouxKeyExchange] using
+    hDBDH _ (isPPT_jouxEavToDBDH P hA)
 
-/-- For prime `q` with `|GT| = q` and `A.pair A.g₁ A.g₂ ≠ 0`, a uniform first secret `a` makes
-`A.sharedKey a b c` uniform on `GT` whenever `b ≠ 0` and `c ≠ 0`. -/
-theorem AsymParams.map_sharedKey_fst_uniform (A : AsymParams G₁ G₂ GT q)
-    (hq : Fintype.card GT = q) (hpair : A.pair A.g₁ A.g₂ ≠ 0)
-    {b c : ZMod q} (hb : b ≠ 0) (hc : c ≠ 0) :
-    (PMF.uniformOfFintype (ZMod q)).map (fun a => A.sharedKey a b c) = PMF.uniformOfFintype GT := by
-  have hfn : (fun a => A.sharedKey a b c) = fun a => (a * (b * c)) • A.pair A.g₁ A.g₂ := by
-    ext a
-    simp only [AsymParams.sharedKey, mul_assoc]
-  rw [hfn]
-  exact map_mul_smul_uniform hq hpair (mul_ne_zero hb hc)
+/-! ### Fair-coin Joux protocol -/
 
-/-- A uniform second secret `b` makes `A.sharedKey a b c` uniform on `GT` whenever `a ≠ 0` and
-`c ≠ 0`. -/
-theorem AsymParams.map_sharedKey_snd_uniform (A : AsymParams G₁ G₂ GT q)
-    (hq : Fintype.card GT = q) (hpair : A.pair A.g₁ A.g₂ ≠ 0)
-    {a c : ZMod q} (ha : a ≠ 0) (hc : c ≠ 0) :
-    (PMF.uniformOfFintype (ZMod q)).map (fun b => A.sharedKey a b c) = PMF.uniformOfFintype GT := by
-  have hfn : (fun b => A.sharedKey a b c) = fun b => A.sharedKey b a c := by
-    ext b
-    simp only [AsymParams.sharedKey]
-    congr 1
-    ring
-  rw [hfn]
-  exact A.map_sharedKey_fst_uniform hq hpair ha hc
+/-- Fair-coin execution of Joux tripartite DH using `P.G₀.sampleExp n d` for each party. -/
+@[expose] noncomputable def jouxExecutionProb (n : ℕ) (d : P.G₀.Desc) :
+    ProbComp (JouxOutcome P) := do
+  let α ← P.G₀.sampleExp n d
+  let β ← P.G₀.sampleExp n d
+  let γ ← P.G₀.sampleExp n d
+  let a : ZMod (P.G₀.order d) := α
+  let b : ZMod (P.G₀.order d) := β
+  let c : ZMod (P.G₀.order d) := γ
+  let u₀ := a • P.G₀.generator d
+  let u₁ := a • P.G₁.generator d
+  let v₀ := b • P.G₀.generator d
+  let w₁ := c • P.G₁.generator d
+  return {
+    transcript := ⟨d, u₀, u₁, v₀, w₁⟩
+    aliceKey := a • P.pair d v₀ w₁
+    bobKey := b • P.pair d u₀ w₁
+    carolKey := c • P.pair d v₀ u₁ }
 
-/-- A uniform third secret `c` makes `A.sharedKey a b c` uniform on `GT` whenever `a ≠ 0` and
-`b ≠ 0`. -/
-theorem AsymParams.map_sharedKey_thd_uniform (A : AsymParams G₁ G₂ GT q)
-    (hq : Fintype.card GT = q) (hpair : A.pair A.g₁ A.g₂ ≠ 0)
-    {a b : ZMod q} (ha : a ≠ 0) (hb : b ≠ 0) :
-    (PMF.uniformOfFintype (ZMod q)).map (fun c => A.sharedKey a b c) = PMF.uniformOfFintype GT := by
-  have hfn : (fun c => A.sharedKey a b c) = fun c => A.sharedKey c a b := by
-    ext c
-    simp only [AsymParams.sharedKey]
-    congr 1
-    ring
-  rw [hfn]
-  exact A.map_sharedKey_fst_uniform hq hpair ha hb
+/-- Fair-coin Joux tripartite `KeyExchange` protocol over `setup`. -/
+@[expose] noncomputable def jouxKeyExchangeProb (setup : ℕ → PMF P.G₀.Desc) :
+    KeyExchange (JouxTranscript P) (JouxKey P) where
+  execute n := (setup n).bind fun d =>
+    (ProbComp.eval (jouxExecutionProb P n d)).map JouxOutcome.toKeyExchangeOutcome
 
-/-- Symmetric marginal uniformity in the first secret `a` when `b ≠ 0` and `c ≠ 0`. -/
-theorem Params.map_sharedKey_fst_uniform (P : Params G GT q)
-    (hq : Fintype.card GT = q) (hpair : P.pair P.g P.g ≠ 0)
-    {b c : ZMod q} (hb : b ≠ 0) (hc : c ≠ 0) :
-    (PMF.uniformOfFintype (ZMod q)).map (fun a => P.sharedKey a b c) = PMF.uniformOfFintype GT :=
-  P.toAsym.map_sharedKey_fst_uniform hq hpair hb hc
+/-- Honest fair-coin execution `jouxExecutionProb` is uniform strict PPT when `n` and `d` are
+computable in polynomial time. -/
+theorem isPPTOn_jouxExecutionProb {ξ : Type} {encIn : ξ ↪ List Bool}
+    {n : ξ → ℕ} {d : ξ → P.G₀.Desc}
+    (hn : ComputableInPolyTime n encIn encUnary)
+    (hd : ComputableInPolyTime d encIn P.G₀.encDesc) :
+    IsPPTOn encIn (encJouxOutcome P) (fun a => jouxExecutionProb P (n a) (d a)) :=
+  let hn1 := hn.comp (.fst encIn encNat)
+  let hd1 := hd.comp (.fst encIn encNat)
+  (P.G₀.isPPTOn_sampleExp hn hd).bind_with <|
+    (P.G₀.isPPTOn_sampleExp hn1 hd1).bind_with <|
+      (P.G₀.isPPTOn_sampleExp (hn1.comp (.fst _ encNat)) (hd1.comp (.fst _ encNat))).bind_with <|
+        ComputableInPolyTime.isPPTOn (by fun_prop)
 
-/-- Symmetric marginal uniformity in the second secret `b` when `a ≠ 0` and `c ≠ 0`. -/
-theorem Params.map_sharedKey_snd_uniform (P : Params G GT q)
-    (hq : Fintype.card GT = q) (hpair : P.pair P.g P.g ≠ 0)
-    {a c : ZMod q} (ha : a ≠ 0) (hc : c ≠ 0) :
-    (PMF.uniformOfFintype (ZMod q)).map (fun b => P.sharedKey a b c) = PMF.uniformOfFintype GT :=
-  P.toAsym.map_sharedKey_snd_uniform hq hpair ha hc
+/-- All three parties derive the same key in every supported fair-coin execution. -/
+theorem jouxExecutionProb_three_way_correct {n : ℕ} {d : P.G₀.Desc} {outcome : JouxOutcome P}
+    (h : outcome ∈ (ProbComp.eval (jouxExecutionProb P n d)).support) :
+    outcome.aliceKey = outcome.bobKey ∧ outcome.bobKey = outcome.carolKey := by
+  supp_cases h [jouxExecutionProb] with ⟨α, -, β, -, γ, -, rfl⟩
+  obtain ⟨hA, hB, hC⟩ := joux_three_way_identity P d α β γ
+  exact ⟨hA.trans hB.symm, hB.trans hC.symm⟩
 
-/-- Symmetric marginal uniformity in the third secret `c` when `a ≠ 0` and `b ≠ 0`. -/
-theorem Params.map_sharedKey_thd_uniform (P : Params G GT q)
-    (hq : Fintype.card GT = q) (hpair : P.pair P.g P.g ≠ 0)
-    {a b : ZMod q} (ha : a ≠ 0) (hb : b ≠ 0) :
-    (PMF.uniformOfFintype (ZMod q)).map (fun c => P.sharedKey a b c) = PMF.uniformOfFintype GT :=
-  P.toAsym.map_sharedKey_thd_uniform hq hpair ha hb
+/-- `jouxKeyExchangeProb` satisfies `KeyExchange.Correct`. -/
+theorem jouxKeyExchangeProb_correct (setup : ℕ → PMF P.G₀.Desc) :
+    (jouxKeyExchangeProb P setup).Correct := by
+  intro n outcome h
+  supp_cases h [jouxKeyExchangeProb] with ⟨d, -, outcome', h', rfl⟩
+  exact (jouxExecutionProb_three_way_correct P h').left
 
-end Uniformity
+/-- Replacing `jouxKeyExchangeProb` by `jouxKeyExchange` before a Boolean continuation changes
+`Game.advantage` by at most `3 / 2 ^ n` (from three `sampleExp` draws). -/
+theorem advantage_bind_jouxKeyExchangeProb_le (setup : ℕ → PMF P.G₀.Desc) (n : ℕ)
+    (k : KeyExchange.Outcome (JouxTranscript P) (JouxKey P) → Game) :
+    Game.advantage
+      (((jouxKeyExchangeProb P setup).execute n).bind k)
+      (((jouxKeyExchange P setup).execute n).bind k) ≤
+      3 / 2 ^ n := by
+  simp only [jouxKeyExchangeProb, jouxKeyExchange, PMF.bind_bind]
+  refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
+  simpa only [jouxExecutionProb, jouxExecution, JouxOutcome.toKeyExchangeOutcome,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+    PMF.bind_bind, PMF.pure_bind, PMF.map_bind, PMF.pure_map] using
+    P.G₀.advantage_bind_sampleExp_triple_le n d fun α β γ => k
+      { transcript := ⟨d, α • P.G₀.generator d, α • P.G₁.generator d,
+          β • P.G₀.generator d, γ • P.G₁.generator d⟩
+        aliceKey := α • P.pair d (β • P.G₀.generator d) (γ • P.G₁.generator d)
+        bobKey := β • P.pair d (α • P.G₀.generator d) (γ • P.G₁.generator d) }
 
-/-! ### Degenerate Boundaries and Active MitM Attack -/
+/-- Quantitative passive-eavesdropping bound for `jouxKeyExchangeProb`: distinguishing from
+`jouxIdealKey` has advantage at most the `DecisionBDH` advantage via `jouxEavToDBDH` plus
+`6 / 2 ^ n`. -/
+theorem advantage_eavGame_jouxKeyExchangeProb_le (setup : ℕ → PMF P.G₀.Desc)
+    (adversary : Eavesdropper (JouxTranscript P) (JouxKey P)) (n : ℕ) :
+    Game.advantage
+      ((jouxKeyExchangeProb P setup).realGame adversary n)
+      ((jouxKeyExchangeProb P setup).idealGame (fun _ => jouxIdealKey P) adversary n) ≤
+      Game.advantage
+        (P.dbdhRealGame setup (jouxEavToDBDH P adversary) n)
+        (P.dbdhRandomGame setup (jouxEavToDBDH P adversary) n) +
+      6 / 2 ^ n := by
+  have hreal : Game.advantage ((jouxKeyExchangeProb P setup).realGame adversary n)
+      ((jouxKeyExchange P setup).realGame adversary n) ≤ 3 / 2 ^ n := by
+    simpa only [KeyExchange.realGame, Game.withSetup, KeyExchange.realView,
+      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind] using
+      advantage_bind_jouxKeyExchangeProb_le P setup n
+        (fun o => ProbComp.eval (adversary n ⟨o.transcript, o.aliceKey⟩))
+  have hideal : Game.advantage
+      ((jouxKeyExchangeProb P setup).idealGame (fun _ => jouxIdealKey P) adversary n)
+      ((jouxKeyExchange P setup).idealGame (fun _ => jouxIdealKey P) adversary n) ≤ 3 / 2 ^ n := by
+    simpa only [KeyExchange.idealGame, Game.withSetup, KeyExchange.idealView,
+      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind] using
+      advantage_bind_jouxKeyExchangeProb_le P setup n
+        (fun o => (jouxIdealKey P o.transcript).bind
+          fun key => ProbComp.eval (adversary n ⟨o.transcript, key⟩))
+  have h4 := Game.advantage_four_hop_le hreal hideal
+  rw [realGame_jouxKeyExchange, idealGame_jouxKeyExchange] at h4
+  refine h4.trans_eq (NNReal.eq ?_)
+  push_cast; ring
 
-section Boundaries
+/-- **Under Decision BDH, Joux tripartite Diffie–Hellman is passive-eavesdropper secure**: the
+fair-coin protocol `jouxKeyExchangeProb setup` satisfies `KeyExchange.EavSecure` against
+uniform strict PPT eavesdroppers relative to `jouxIdealKey`. -/
+theorem jouxKeyExchangeProb_eavSecure {setup : ℕ → PMF P.G₀.Desc} (hDBDH : P.DecisionBDH setup) :
+    (jouxKeyExchangeProb P setup).EavSecure (encJouxTranscript P) (encJouxKey P)
+      fun _ => jouxIdealKey P := by
+  intro adversary hA
+  have hideal := jouxKeyExchange_eavSecure_ideal P hDBDH adversary hA
+  simp only [realGame_jouxKeyExchange, idealGame_jouxKeyExchange] at hideal
+  negligible using advantage_eavGame_jouxKeyExchangeProb_le P setup adversary
 
-variable {G G₁ G₂ GT : Type*} {q : ℕ}
-variable [AddCommGroup G] [Module (ZMod q) G]
-variable [AddCommGroup G₁] [Module (ZMod q) G₁]
-variable [AddCommGroup G₂] [Module (ZMod q) G₂]
-variable [AddCommGroup GT] [Module (ZMod q) GT]
+/-! ### Active man-in-the-middle attack -/
 
-/-- If any party chooses exponent `0`, the asymmetric shared key collapses to `0`. -/
-theorem AsymParams.sharedKey_eq_zero_of_zero (A : AsymParams G₁ G₂ GT q) {a b c : ZMod q}
-    (hz : a = 0 ∨ b = 0 ∨ c = 0) :
-    A.sharedKey a b c = 0 := by
-  rcases hz with rfl | rfl | rfl <;> simp [AsymParams.sharedKey]
+/-- Outcome of an active man-in-the-middle attack against unauthenticated Joux tripartite DH: the
+attacker replaces Bob's broadcast with `β' • g₀` toward Alice and Carol, and replaces Alice's
+broadcast with `(α' • g₀, α' • g₁)` toward Bob. -/
+structure JouxMitmOutcome (P : PairingGroupFamily) where
+  /-- Alice's view with substituted Bob share `β' • g₀`. -/
+  aliceView : View (JouxTranscript P) (JouxKey P)
+  /-- Bob's view with substituted Alice share `(α' • g₀, α' • g₁)`. -/
+  bobView : View (JouxTranscript P) (JouxKey P)
+  /-- Carol's view with substituted Bob share `β' • g₀`. -/
+  carolView : View (JouxTranscript P) (JouxKey P)
+  /-- The attacker's session key shared with Alice and Carol. -/
+  adversaryACKey : JouxKey P aliceView.transcript
+  /-- The attacker's session key shared with Bob. -/
+  adversaryBobKey : JouxKey P bobView.transcript
 
-/-- If any party chooses exponent `0`, the symmetric shared key collapses to `0`. -/
-theorem Params.sharedKey_eq_zero_of_zero (P : Params G GT q) {a b c : ZMod q}
-    (hz : a = 0 ∨ b = 0 ∨ c = 0) :
-    P.sharedKey a b c = 0 :=
-  P.toAsym.sharedKey_eq_zero_of_zero hz
+/-- Distributional man-in-the-middle execution over group parameters `d`. -/
+@[expose] noncomputable def jouxMitmExecution (d : P.G₀.Desc) : PMF (JouxMitmOutcome P) := do
+  let α ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+  let β ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+  let γ ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+  let α' ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+  let β' ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+  let u₀ := α • P.G₀.generator d
+  let u₁ := α • P.G₁.generator d
+  let v₀ := β • P.G₀.generator d
+  let w₁ := γ • P.G₁.generator d
+  let u₀' := α' • P.G₀.generator d
+  let u₁' := α' • P.G₁.generator d
+  let v₀' := β' • P.G₀.generator d
+  let kAC := α • P.pair d v₀' w₁
+  return {
+    aliceView := ⟨⟨d, u₀, u₁, v₀', w₁⟩, kAC⟩
+    bobView := ⟨⟨d, u₀', u₁', v₀, w₁⟩, β • P.pair d u₀' w₁⟩
+    carolView := ⟨⟨d, u₀, u₁, v₀', w₁⟩, γ • P.pair d v₀' u₁⟩
+    adversaryACKey := β' • P.pair d u₀ w₁
+    adversaryBobKey := α' • P.pair d v₀ w₁ }
 
-/-- A degenerate asymmetric pairing (`A.pair A.g₁ A.g₂ = 0`) collapses all keys to `0`. -/
-theorem AsymParams.sharedKey_eq_zero_of_pair_zero (A : AsymParams G₁ G₂ GT q)
-    (hdeg : A.pair A.g₁ A.g₂ = 0) (a b c : ZMod q) :
-    A.sharedKey a b c = 0 := by
-  simp [AsymParams.sharedKey, hdeg]
+/-- In `jouxMitmExecution`, the attacker computes the exact same session key as Alice and Carol on
+their shared transcript, and the exact same session key as Bob on Bob's transcript. -/
+theorem jouxMitmExecution_keys (d : P.G₀.Desc) :
+    ∀ outcome ∈ (jouxMitmExecution P d).support,
+      ∃ α β γ α' β' : ZMod (P.G₀.order d),
+        let acTranscript : JouxTranscript P :=
+          ⟨d, α • P.G₀.generator d, α • P.G₁.generator d,
+            β' • P.G₀.generator d, γ • P.G₁.generator d⟩
+        let bobTranscript : JouxTranscript P :=
+          ⟨d, α' • P.G₀.generator d, α' • P.G₁.generator d,
+            β • P.G₀.generator d, γ • P.G₁.generator d⟩
+        outcome = {
+          aliceView := ⟨acTranscript, (α * β' * γ) • P.GT.generator d⟩
+          bobView := ⟨bobTranscript, (α' * β * γ) • P.GT.generator d⟩
+          carolView := ⟨acTranscript, (α * β' * γ) • P.GT.generator d⟩
+          adversaryACKey := (α * β' * γ) • P.GT.generator d
+          adversaryBobKey := (α' * β * γ) • P.GT.generator d } := by
+  intro outcome h
+  supp_cases h [jouxMitmExecution] with ⟨α, β, γ, α', β', rfl⟩
+  obtain ⟨hA1, hB1, hC1⟩ := joux_three_way_identity P d α β' γ
+  obtain ⟨hA2, hB2, _⟩ := joux_three_way_identity P d α' β γ
+  refine ⟨α, β, γ, α', β', ?_⟩
+  rw [hB1, hC1, hA2]
+  exact congrArg₂
+    (fun (kA kB : P.GT.Carrier d) => ({
+      aliceView := ⟨⟨d, α • P.G₀.generator d, α • P.G₁.generator d,
+        β' • P.G₀.generator d, γ • P.G₁.generator d⟩, kA⟩
+      bobView := ⟨⟨d, α' • P.G₀.generator d, α' • P.G₁.generator d,
+        β • P.G₀.generator d, γ • P.G₁.generator d⟩, kB⟩
+      carolView := ⟨⟨d, α • P.G₀.generator d, α • P.G₁.generator d,
+        β' • P.G₀.generator d, γ • P.G₁.generator d⟩, (α * β' * γ) • P.GT.generator d⟩
+      adversaryACKey := (α * β' * γ) • P.GT.generator d
+      adversaryBobKey := (α' * β * γ) • P.GT.generator d } : JouxMitmOutcome P))
+    hA1 hB2
 
-/-- A degenerate symmetric pairing (`P.pair P.g P.g = 0`) collapses all keys to `0`. -/
-theorem Params.sharedKey_eq_zero_of_pair_zero (P : Params G GT q)
-    (hdeg : P.pair P.g P.g = 0) (a b c : ZMod q) :
-    P.sharedKey a b c = 0 :=
-  P.toAsym.sharedKey_eq_zero_of_pair_zero hdeg a b c
+/-- Alice's marginal view in `jouxMitmExecution` is indistinguishable from an honest execution. -/
+theorem map_aliceView_jouxMitmExecution (d : P.G₀.Desc) :
+    (jouxMitmExecution P d).map JouxMitmOutcome.aliceView =
+      realView ((jouxExecution P d).map JouxOutcome.toKeyExchangeOutcome) := by
+  simp only [pmf_norm, jouxMitmExecution, realView, jouxExecution,
+    JouxOutcome.toKeyExchangeOutcome, PMF.bind_const]
+  peel_binds α
+  rw [PMF.bind_comm]
 
-/-- Zero-divisor collapse for composite moduli: if `(a * b : ZMod q) = 0`, the asymmetric shared
-key vanishes even when `a ≠ 0`, `b ≠ 0`, `c ≠ 0`, and `A.pair A.g₁ A.g₂ ≠ 0`. -/
-theorem AsymParams.sharedKey_eq_zero_of_mul_eq_zero (A : AsymParams G₁ G₂ GT q) {a b : ZMod q}
-    (hab : a * b = 0) (c : ZMod q) :
-    A.sharedKey a b c = 0 := by
-  simp [AsymParams.sharedKey, hab]
+/-- Carol's marginal view in `jouxMitmExecution` equals Alice's marginal view. -/
+theorem map_carolView_jouxMitmExecution (d : P.G₀.Desc) :
+    (jouxMitmExecution P d).map JouxMitmOutcome.carolView =
+      realView ((jouxExecution P d).map JouxOutcome.toKeyExchangeOutcome) := by
+  rw [← map_aliceView_jouxMitmExecution]
+  simp only [pmf_norm, jouxMitmExecution]
+  peel_binds α β γ α' β'
+  obtain ⟨hA, _, hC⟩ := joux_three_way_identity P d α β' γ
+  rw [hA, hC]
 
-/-- Zero-divisor collapse for composite moduli in symmetric pairings: if `(a * b : ZMod q) = 0`,
-`P.sharedKey a b c = 0`. -/
-theorem Params.sharedKey_eq_zero_of_mul_eq_zero (P : Params G GT q) {a b : ZMod q}
-    (hab : a * b = 0) (c : ZMod q) :
-    P.sharedKey a b c = 0 :=
-  P.toAsym.sharedKey_eq_zero_of_mul_eq_zero hab c
-
-/-- Active man-in-the-middle attack against unauthenticated Joux tripartite DH: if an adversary
-replaces Bob's broadcast `b • P.g` with `b' • P.g` (`b' ≠ b`), then Alice, Carol, and the attacker
-all derive `P.sharedKey a b' c`, while honest Bob derives a strictly different key whenever `q` is
-prime and `a ≠ 0`, `c ≠ 0`, and `P.pair P.g P.g ≠ 0`. -/
-theorem Params.deriveKey_mitm_split [Fact q.Prime] (P : Params G GT q)
-    (hpair : P.pair P.g P.g ≠ 0) {a b b' c : ZMod q}
-    (ha : a ≠ 0) (hc : c ≠ 0) (hb : b' ≠ b) :
-    P.deriveKey a (b' • P.g) (c • P.g) = P.sharedKey a b' c ∧
-    P.deriveKey c (a • P.g) (b' • P.g) = P.sharedKey a b' c ∧
-    P.deriveKey b' (a • P.g) (c • P.g) = P.sharedKey a b' c ∧
-    P.deriveKey a (b' • P.g) (c • P.g) ≠ P.deriveKey b (a • P.g) (c • P.g) := by
-  refine ⟨P.deriveKey_eq_sharedKey a b' c, ?_, ?_, ?_⟩
-  · simp only [Params.deriveKey_eq_sharedKey, Params.sharedKey]
-    congr 1
-    ring
-  · simp only [Params.deriveKey_eq_sharedKey, Params.sharedKey]
-    congr 1
-    ring
-  · simp only [Params.deriveKey_eq_sharedKey, Params.sharedKey]
-    intro heq
-    rw [mul_comm b a] at heq
-    have hmul : a * b' * c = a * b * c := smul_left_injective (ZMod q) hpair heq
-    have hleft : b' * c = b * c := mul_left_cancel₀ ha (by simpa [mul_assoc] using hmul)
-    exact hb (mul_right_cancel₀ hc hleft)
-
-end Boundaries
+/-- Bob's marginal view in `jouxMitmExecution` is indistinguishable from an honest execution. -/
+theorem map_bobView_jouxMitmExecution (d : P.G₀.Desc) :
+    (jouxMitmExecution P d).map JouxMitmOutcome.bobView =
+      realView ((jouxExecution P d).map JouxOutcome.toKeyExchangeOutcome) := by
+  simp only [pmf_norm, jouxMitmExecution, realView, jouxExecution,
+    JouxOutcome.toKeyExchangeOutcome, PMF.bind_const]
+  conv_lhs => enter [2, β]; rw [PMF.bind_comm]
+  rw [PMF.bind_comm]
+  peel_binds α β γ
+  obtain ⟨hA, hB, -⟩ := joux_three_way_identity P d α β γ
+  rw [hB, hA]
 
 end Cslib.Crypto.Protocols.TripartiteDH
