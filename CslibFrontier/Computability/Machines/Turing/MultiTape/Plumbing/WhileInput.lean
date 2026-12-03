@@ -112,9 +112,7 @@ public theorem ConfinedRun.exists_combine_round {test : MultiTapeTM k Symbol Uni
     rw [runFrom_succ_eq_step, hstart, hhalt.runFrom_combine_left (handOver_some ()) le_rfl,
       ← hhalt.runFrom_eq hu, hrun]
     rfl
-  refine ⟨u, hu, by rw [runFrom_add, hd.reaches, hround], fun l => ?_⟩
-  rw [visitedByTapeHead_add, hd.reaches]
-  refine Finset.union_subset (hd.confined l) (visitedByTapeHead_subset _ fun m hm => ?_)
+  refine ⟨u, hu, hd.trans ⟨hround, fun l => visitedByTapeHead_subset _ fun m hm => ?_⟩⟩
   rcases m with _ | m
   · simp [runFrom]
   · rw [runFrom_succ_eq_step, hstart]

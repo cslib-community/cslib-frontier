@@ -17,7 +17,6 @@ import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Inv
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.Calculus.Deriv.Mul
-import Mathlib.Analysis.Calculus.Deriv.Pow
 import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
@@ -566,7 +565,6 @@ theorem elasticNonConcaveDeriv_efficiency_lt {ε : ℝ} (hε : 0 < ε) :
       elasticSocialSurplus nonConcaveDerivUtility (fun _ t => δ * t) x <
         ε * elasticSocialSurplus nonConcaveDerivUtility (fun _ t => δ * t) xS := by
   let A : ℝ := 2 / ε + 1
-  have hA : 0 < A := by positivity
   let δ : ℝ := min (1 / 8) (Real.exp (-16 * A))
   have hδ_pos : 0 < δ := lt_min (by norm_num) (Real.exp_pos _)
   have hδ_le8 : δ ≤ 1 / 8 := min_le_left _ _
@@ -579,55 +577,30 @@ theorem elasticNonConcaveDeriv_efficiency_lt {ε : ℝ} (hε : 0 < ε) :
       hasDerivAt := fun _ t _ => by simpa only [mul_one] using (hasDerivAt_id' t).const_mul δ }
   -- Step 1: maximize monopolist profit `prof(t) = t * (u'(t) - δ t)` on `[0, 9 / 7]`.
   let prof : ℝ → ℝ := fun t => t * (nonConcaveDerivUtilityDeriv t - δ * t)
-  have hprof_cont : ContinuousOn prof (Set.Icc 0 (9 / 7)) := by
-    intro t ht
-    have h1t : 1 + t ≠ 0 := by linarith [ht.1]
-    have hd_cont : ContinuousAt nonConcaveDerivUtilityDeriv t := by
-      unfold nonConcaveDerivUtilityDeriv
-      fun_prop (disch := assumption)
-    exact (continuousAt_id.mul
-      (hd_cont.sub (continuousAt_const.mul continuousAt_id))).continuousWithinAt
+  have hu'_cont (t : ℝ) (ht : 0 ≤ t) : ContinuousAt nonConcaveDerivUtilityDeriv t := by
+    have h1t : 1 + t ≠ 0 := by positivity
+    unfold nonConcaveDerivUtilityDeriv
+    fun_prop (disch := assumption)
+  have hprof_cont : ContinuousOn prof (Set.Icc 0 (9 / 7)) := fun t ht =>
+    ContinuousAt.continuousWithinAt <|
+      continuousAt_id.mul ((hu'_cont t ht.1).sub (continuousAt_const.mul continuousAt_id))
   obtain ⟨x0, hx0_mem, hx0_max⟩ :=
     isCompact_Icc.exists_isMaxOn ⟨(0 : ℝ), by norm_num, by norm_num⟩ hprof_cont
-  -- Show `t * u'(t)` is antitone on `[9 / 7, ∞)`, so `x0` is a global maximizer on `[0, ∞)`.
-  have hprof0_anti : AntitoneOn (fun t => t * nonConcaveDerivUtilityDeriv t) (Set.Ici (9 / 7)) := by
-    have hdiff : ∀ t ∈ Set.Ici (9 / 7 : ℝ), HasDerivAt (fun z => z * nonConcaveDerivUtilityDeriv z)
-        ((9 - 7 * t) / (8 * (1 + t) ^ 3)) t := by
-      intro t ht
-      have h1t : 1 + t ≠ 0 := by linarith [Set.mem_Ici.mp ht]
-      have hadd : HasDerivAt (fun z : ℝ => 1 + z) 1 t := (hasDerivAt_id' t).const_add 1
-      have hinv : HasDerivAt (fun z : ℝ => (1 + z)⁻¹) (-(1 / (1 + t) ^ 2)) t := by
-        simpa only [neg_div] using hadd.fun_inv h1t
-      have hinv2 : HasDerivAt (fun z : ℝ => (1 + z)⁻¹ ^ 2)
-          (2 * (1 + t)⁻¹ ^ (2 - 1) * -(1 / (1 + t) ^ 2)) t := hinv.pow 2
-      have hu' : HasDerivAt nonConcaveDerivUtilityDeriv
-          (2 * (1 + t)⁻¹ ^ (2 - 1) * -(1 / (1 + t) ^ 2) + (1 / 8) * -(1 / (1 + t) ^ 2)) t :=
-        hinv2.fun_add (hinv.const_mul (1 / 8))
-      have hmul := (hasDerivAt_id' t).fun_mul hu'
-      have hder : 1 * nonConcaveDerivUtilityDeriv t +
-          t * (2 * (1 + t)⁻¹ ^ (2 - 1) * -(1 / (1 + t) ^ 2) + (1 / 8) * -(1 / (1 + t) ^ 2)) =
-          (9 - 7 * t) / (8 * (1 + t) ^ 3) := by
-        unfold nonConcaveDerivUtilityDeriv
-        rw [show (2 - 1 : ℕ) = 1 by rfl, pow_one]
-        field_simp [h1t]
-        ring
-      rwa [hder] at hmul
-    refine antitoneOn_of_deriv_nonpos (convex_Ici (9 / 7))
-      (fun t ht => (hdiff t ht).continuousAt.continuousWithinAt)
-      (fun t ht => (hdiff t (interior_subset ht)).differentiableAt.differentiableWithinAt)
-      fun t ht => ?_
-    rw [interior_Ici] at ht
-    rw [(hdiff t ht.le).deriv]
-    have ht' : (9 / 7 : ℝ) < t := Set.mem_Ioi.mp ht
-    have hden : 0 < 8 * (1 + t) ^ 3 := by positivity
-    exact div_nonpos_of_nonpos_of_nonneg (by linarith) hden.le
+  -- The gross revenue loss from the cutoff is a square. Beyond the cutoff, costs only rise.
   have hx0_global : ∀ t : ℝ, 0 ≤ t → prof t ≤ prof x0 := by
     intro t ht
     rcases le_or_gt t (9 / 7) with hle | hgt
     · exact hx0_max ⟨ht, hle⟩
-    · have h1 : t * nonConcaveDerivUtilityDeriv t ≤
-          (9 / 7 : ℝ) * nonConcaveDerivUtilityDeriv (9 / 7) :=
-        hprof0_anti (Set.mem_Ici.mpr le_rfl) (Set.mem_Ici.mpr hgt.le) hgt.le
+    · have hgap : 81 / 256 - t * nonConcaveDerivUtilityDeriv t =
+          (7 * t - 9) ^ 2 / (256 * (1 + t) ^ 2) := by
+        unfold nonConcaveDerivUtilityDeriv
+        field_simp [show 1 + t ≠ 0 by positivity]
+        ring
+      have h1 : t * nonConcaveDerivUtilityDeriv t ≤ 81 / 256 := by
+        rw [← sub_nonneg, hgap]
+        positivity
+      have hcut : (9 / 7 : ℝ) * nonConcaveDerivUtilityDeriv (9 / 7) = 81 / 256 := by
+        norm_num [nonConcaveDerivUtilityDeriv]
       have h2 : δ * (9 / 7 : ℝ) ^ 2 ≤ δ * t ^ 2 :=
         mul_le_mul_of_nonneg_left (by nlinarith) hδ_pos.le
       have h3 : prof t ≤ prof (9 / 7) := by dsimp only [prof]; nlinarith
@@ -662,13 +635,8 @@ theorem elasticNonConcaveDeriv_efficiency_lt {ε : ℝ} (hε : 0 < ε) :
       linarith
   -- Step 2: construct the elastic social optimum `yS` via IVT on `u'(y) - 2 δ y = 0`.
   let g : ℝ → ℝ := fun y => nonConcaveDerivUtilityDeriv y - 2 * δ * y
-  have hg_cont : ContinuousOn g (Set.Icc 0 (2 / δ)) := by
-    intro t ht
-    have h1t : 1 + t ≠ 0 := by linarith [ht.1]
-    have hd_cont : ContinuousAt nonConcaveDerivUtilityDeriv t := by
-      unfold nonConcaveDerivUtilityDeriv
-      fun_prop (disch := assumption)
-    exact (hd_cont.sub (continuousAt_const.mul continuousAt_id)).continuousWithinAt
+  have hg_cont : ContinuousOn g (Set.Icc 0 (2 / δ)) := fun t ht =>
+    ((hu'_cont t ht.1).sub (continuousAt_const.mul continuousAt_id)).continuousWithinAt
   have hg0 : 0 ≤ g 0 := by dsimp only [g, nonConcaveDerivUtilityDeriv]; norm_num
   have hg_hi : g (2 / δ) ≤ 0 := by
     have h2δ : (0 : ℝ) ≤ 2 / δ := by positivity
@@ -694,7 +662,7 @@ theorem elasticNonConcaveDeriv_efficiency_lt {ε : ℝ} (hε : 0 < ε) :
     have heq' : nonConcaveDerivUtilityDeriv yS = 2 * δ * yS := by dsimp only [g] at hyS_eq; linarith
     rw [heq'] at hu_tan
     nlinarith
-  -- Step 3: compare `S(x0) < 2` with `S(yS) ≥ S(1 / √δ) > 2 / ε`.
+  -- Step 3: compare the equilibrium surplus with the surplus at flow exp(8A).
   have hSx0_lt : elasticSocialSurplus nonConcaveDerivUtility
       (fun (_ : Fin 1) t => δ * t) (fun _ => x0) < 2 := by
     simp only [elasticSocialSurplus, Fin.sum_univ_one]
@@ -709,52 +677,24 @@ theorem elasticNonConcaveDeriv_efficiency_lt {ε : ℝ} (hε : 0 < ε) :
   have hSyS_gt : 2 / ε <
       elasticSocialSurplus nonConcaveDerivUtility
         (fun (_ : Fin 1) t => δ * t) (fun _ => yS) := by
-    let yTest : ℝ := 1 / Real.sqrt δ
-    have hsqrt_pos : 0 < Real.sqrt δ := Real.sqrt_pos.mpr hδ_pos
-    have htest_le : elasticSocialSurplus nonConcaveDerivUtility
-          (fun (_ : Fin 1) t => δ * t) (fun _ => yTest) ≤
-        elasticSocialSurplus nonConcaveDerivUtility
-          (fun (_ : Fin 1) t => δ * t) (fun _ => yS) :=
-      hyS_opt.2 (fun _ => yTest) fun _ => by positivity
-    have hsqrt_le : Real.sqrt δ ≤ Real.exp (-8 * A) := by
-      rw [Real.sqrt_le_iff]
-      refine ⟨(Real.exp_pos _).le, ?_⟩
-      calc δ ≤ Real.exp (-16 * A) := hδ_exp
-        _ = Real.exp (-8 * A) ^ 2 := by rw [sq, ← Real.exp_add]; congr 1; ring
-    have hexp_le_y : Real.exp (8 * A) ≤ yTest := by
-      dsimp only [yTest]
-      rw [le_div_iff₀ hsqrt_pos]
-      calc Real.exp (8 * A) * Real.sqrt δ ≤ Real.exp (8 * A) * Real.exp (-8 * A) :=
-            mul_le_mul_of_nonneg_left hsqrt_le (Real.exp_pos _).le
-        _ = 1 := by rw [← Real.exp_add]; simp
-    have hlog_gt : 8 * A < Real.log (1 + yTest) := by
-      have h1 : Real.exp (8 * A) < 1 + yTest := by linarith
-      calc 8 * A = Real.log (Real.exp (8 * A)) := (Real.log_exp _).symm
-        _ < Real.log (1 + yTest) := Real.log_lt_log (Real.exp_pos _) h1
-    have hinv_lt : (1 + yTest)⁻¹ < 1 := inv_lt_one_of_one_lt₀ (by linarith [Real.exp_pos (8 * A)])
-    have hquad_eq : δ * yTest * yTest = 1 := by
-      dsimp only [yTest]
-      have hsq : Real.sqrt δ * Real.sqrt δ = δ := Real.mul_self_sqrt hδ_pos.le
-      field_simp [hsqrt_pos.ne']
-      linarith
-    have htest_gt : 2 / ε <
-        elasticSocialSurplus nonConcaveDerivUtility
-          (fun (_ : Fin 1) t => δ * t) (fun _ => yTest) := by
-      simp only [elasticSocialSurplus, Fin.sum_univ_one, nonConcaveDerivUtility]
-      rw [hquad_eq]
-      dsimp only [A] at hlog_gt
-      linarith
+    let yTest := Real.exp (8 * A)
+    have hy : 0 < yTest := Real.exp_pos _
+    have hlog : 8 * A < Real.log (1 + yTest) := by
+      simpa only [yTest, Real.log_exp] using Real.log_lt_log hy (lt_one_add yTest)
+    have hcost : δ * yTest * yTest ≤ 1 := by
+      calc
+        δ * yTest * yTest ≤ Real.exp (-16 * A) * yTest * yTest := by gcongr
+        _ = 1 := by
+          simp only [yTest, ← Real.exp_add]
+          ring_nf
+          exact Real.exp_zero
+    apply lt_of_lt_of_le ?_ (hyS_opt.2 (fun _ => yTest) fun _ => hy.le)
+    simp only [elasticSocialSurplus, Fin.sum_univ_one, nonConcaveDerivUtility]
+    have hinv := inv_lt_one_of_one_lt₀ (lt_add_of_pos_right 1 hy)
+    dsimp only [A] at hlog
     linarith
-  have hSyS_pos : 0 < elasticSocialSurplus nonConcaveDerivUtility
-      (fun (_ : Fin 1) t => δ * t) (fun _ => yS) :=
-    lt_trans (by positivity) hSyS_gt
-  have hmul_lt : 2 <
-      ε * elasticSocialSurplus nonConcaveDerivUtility
-        (fun (_ : Fin 1) t => δ * t) (fun _ => yS) := by
-    have h1 := mul_lt_mul_of_pos_left hSyS_gt hε
-    rwa [mul_div_cancel₀ _ hε.ne'] at h1
-  exact ⟨δ, hδ_pos, fun _ => p0, fun _ => x0, fun _ => yS, hlat, hoe, hyS_opt, hSyS_pos,
-    hSx0_lt.trans hmul_lt⟩
+  exact ⟨δ, hδ_pos, fun _ => p0, fun _ => x0, fun _ => yS, hlat, hoe, hyS_opt,
+    (div_pos two_pos hε).trans hSyS_gt, hSx0_lt.trans ((div_lt_iff₀' hε).mp hSyS_gt)⟩
 
 end ElasticNonConcaveDeriv
 

@@ -25,7 +25,7 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
 - **Matrix inversion from the determinant**: inversion through the adjugate circuits of [`Arithmetic/Adjugate`](../CslibFrontier/Computability/Circuit/Arithmetic/Adjugate.lean), in a circuit model with division.
 - **Determinantal complexity**: Cai–Chen–Li's extension of the Mignon–Ressayre bound `n² ≤ 2 · dc(perm_n)` to every characteristic other than two, and Yabe's real bound `dc(perm_n) ≥ (n - 1)² + 1` through Sylvester's law of inertia.
   Also border determinantal complexity in geometric complexity theory (Landsberg–Manivel–Ressayre).
-- **The matrix multiplication exponent**: the bound `ω ≤ 9/4` over fields of positive characteristic, extending Pass's constructive proof (arXiv:2610.28627v2) of OpenAI's bound beyond characteristic zero.
+- **The matrix multiplication exponent**: the matching lower bound `9/4 ≤ ω` and the finite-size rank bound over every field ([#9127](https://github.com/cslib-community/cslib-frontier/issues/9127)).
   Also the rectangular and dual exponents, and explicit sizes and constants.
 - **Fast integer and polynomial multiplication** ([#2923](https://github.com/cslib-community/cslib-frontier/issues/2923)): Karatsuba multiplication with smaller constants, logarithmic or polylogarithmic depth, uniform generation, and a native or word-RAM realization.
   Also Toom–Cook (`O(n ^ log₃ 5)` for Toom-3) and lower bounds such as rank `3` for the two-term product tensor.

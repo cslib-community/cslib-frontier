@@ -579,28 +579,20 @@ theorem closeTo_retrySome_retrySome (attempt : ProbComp (Option α))
       (q ^ min fuel₁ fuel₂) := by
   classical
   set p := ProbComp.eval attempt none
-  have hp : p ≤ 1 := PMF.coe_le_one _ _
   have hle : ∀ {k₁ k₂ : ℕ}, k₁ ≤ k₂ →
       CloseTo (ProbComp.eval (retrySome attempt k₁)) (ProbComp.eval (retrySome attempt k₂))
         (p ^ k₁) := by
     intro k₁ k₂ hk
-    rw [closeTo_iff_tsum_tsub_le]
-    have hpow : p ^ k₂ ≤ p ^ k₁ := pow_le_pow_of_le_one zero_le hp hk
-    have hdiff : ∀ o : Option α,
-        ProbComp.eval (retrySome attempt k₁) o - ProbComp.eval (retrySome attempt k₂) o =
-          if o = none then p ^ k₁ - p ^ k₂ else 0 := by
-      intro o
-      cases o with
-      | none => simp [eval_retrySome_none, p]
-      | some a =>
-        simp only [eval_retrySome_some, Option.some_ne_none, ↓reduceIte]
-        exact tsub_eq_zero_of_le (mul_le_mul_of_nonneg_left
-          (Finset.sum_le_sum_of_subset (Finset.range_mono hk)) zero_le)
-    rw [tsum_congr hdiff, tsum_eq_single (none : Option α)]
-    · rw [ite_eq_left_iff.mpr fun h => (h rfl).elim]
-      exact tsub_le_self
-    · intro o ho
-      exact ite_eq_right_iff.mpr fun h => absurd h ho
+    have h := CloseTo.of_le_off_event
+      (μ := ProbComp.eval (retrySome attempt k₁)) (ν := ProbComp.eval (retrySome attempt k₂))
+      {none} fun o ho => by
+        cases o with
+        | none => exact False.elim (ho rfl)
+        | some a =>
+          rw [eval_retrySome_some, eval_retrySome_some]
+          exact mul_le_mul_of_nonneg_left
+            (Finset.sum_le_sum_of_subset (Finset.range_mono hk)) zero_le
+    simpa only [PMF.toOuterMeasure_apply_singleton, eval_retrySome_none, p] using h
   rcases le_total fuel₁ fuel₂ with h | h
   · rw [min_eq_left h]
     exact (hle h).mono (pow_le_pow_left' hfail fuel₁)

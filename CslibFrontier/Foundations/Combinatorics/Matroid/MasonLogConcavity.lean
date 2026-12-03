@@ -194,7 +194,7 @@ private theorem mHypH_all : ∀ (k : ℕ), 1 ≤ k →
       hA_conn
     have hsum_Rv : ∑ u : NL, R v u.val = 0 := by
       have h := hdot (mhVec E) v rfl
-      rw [dotProduct_mulVec_comm hsym, hvh] at h
+      rw [hsym.dotProduct_mulVec_comm, hvh] at h
       simpa [mhVec] using h.symm
     obtain ⟨wU, hwU⟩ := hL_surj (fun u => R v u.val) hsum_Rv
     have hL : ∀ u : NL, d u.val * wU u - ∑ u', A u u' * wU u' = R v u.val := fun u => by
@@ -221,7 +221,7 @@ private theorem mHypH_all : ∀ (k : ℕ), 1 ≤ k →
     have hexp : v' ⬝ᵥ (matroidMat M (m + 1) *ᵥ v') = v ⬝ᵥ (matroidMat M (m + 1) *ᵥ v) +
         δ ⬝ᵥ (matroidMat M (m + 1) *ᵥ v) + δ ⬝ᵥ (matroidMat M (m + 1) *ᵥ v') := by
       simp only [v', add_dotProduct, Matrix.mulVec_add, dotProduct_add,
-        dotProduct_mulVec_comm hsym v δ]
+        hsym.dotProduct_mulVec_comm (x := v) (y := δ)]
     linarith
 
 private theorem finMatroid_mason_ultra_log_concave {E : Type*} [Fintype E] [DecidableEq E]
@@ -229,7 +229,7 @@ private theorem finMatroid_mason_ultra_log_concave {E : Type*} [Fintype E] [Deci
     (k + 1) * M.indepCount (k + 1) * M.indepCount (k - 1) ≤ k * (M.indepCount k) ^ 2 := by
   have h := mHypH_all k hk M (me0Vec E)
   rw [dotProduct_matroidMat_me0_me0, dotProduct_matroidMat_mh_mh,
-    dotProduct_mulVec_comm (matroidMat_symm M k), dotProduct_matroidMat_mh_me0] at h
+    (matroidMat_symm M k).dotProduct_mulVec_comm, dotProduct_matroidMat_mh_me0] at h
   push_cast at h
   have hq : ((k : ℚ) + 1) * M.indepCount (k + 1) * M.indepCount (k - 1) ≤
       k * (M.indepCount k : ℚ) ^ 2 :=

@@ -254,11 +254,7 @@ theorem measureReal_pi_gaussianReal_inner_eq_zero {ι : Type*} [Fintype ι]
     {u : EuclideanSpace ℝ ι} (hu : ‖u‖ = 1) :
     (Measure.pi fun _ : ι => gaussianReal 0 1).real {ω | ⟪u, WithLp.toLp 2 ω⟫ = 0} = 0 := by
   have := nullSingletonClass_gaussianReal (μ := 0) (v := 1) one_ne_zero
-  have hnn : ‖u‖₊ ^ 2 = 1 := Subtype.ext (by simp [hu])
-  have hmp : MeasurePreserving (fun ω : ι → ℝ => ⟪u, WithLp.toLp 2 ω⟫)
-      (Measure.pi fun _ : ι => gaussianReal 0 1) (gaussianReal 0 1) :=
-    MeasurePreserving.comp ⟨by fun_prop, by rw [stdGaussian_map_inner, hnn]⟩
-      (measurePreserving_toLp_pi_gaussianReal ι)
+  have hmp := measurePreserving_inner_toLp_pi_gaussianReal_of_norm_eq_one hu
   rw [show {ω : ι → ℝ | ⟪u, WithLp.toLp 2 ω⟫ = 0} = (⟪u, WithLp.toLp 2 ·⟫) ⁻¹' {0} from rfl,
     hmp.measureReal_preimage (measurableSet_singleton 0).nullMeasurableSet,
     measureReal_def, measure_singleton, ENNReal.toReal_zero]

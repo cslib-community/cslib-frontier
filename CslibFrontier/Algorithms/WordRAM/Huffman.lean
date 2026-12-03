@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.WordRAM.ListOutput
 
 import CslibFrontier.Computability.WordRAM.Allocation
 import CslibFrontier.Computability.WordRAM.CountingLoop
+import CslibFrontier.Computability.WordRAM.MemoryView
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Foundations.Data.List.Lookup
 import Mathlib.Data.List.GetD
@@ -652,8 +653,8 @@ private theorem mergeBody_exec {w wtb wb pb_init fo_init : ℕ}
   obtain ⟨hyz, hyo, hyn, hywtb, hywb, hyns, hypb, hyfo, hyi1, hyh2, hpool_sz, hmod,
     trees, i1_hist, h2_hist, q₂, hlen_t, htrees_leaf, hi1_0, hh2_0, hi1_s, hh2_s,
     hhist, hwf, hq₂, hwt_eq, hsum_eq, hloop_eq⟩ := hy
-  have hy_sws : Block.HoldsList wtb sws y.mem :=
-    hsws.frame fun a ha1 ha2 => Modifies.block_iff.mp hmod a (by dsimp only; omega)
+  have hy_sws : Block.HoldsList wtb sws y.mem := by
+    ram_keep hsws using hmod
   obtain ⟨y₂, u_a, wt_a, u_b, wt_b, i1_mid, q₂', q₂'', hex_pop2, hmem2_eq,
     hy2_z, hy2_o, hy2_n, hy2_wtb, hy2_wb, hy2_ns, hy2_pb, hy2_fo, hy2_step,
     huA2, hwA2, huB2, hwB2, hi1_2, hh2_2, hpool_next,
@@ -1176,9 +1177,8 @@ theorem fromSortedCode_exec {w : ℕ} (ws : List ℕ)
       (hmem_s ▸ hinit_ws) (by omega) (hfit_mem.of_le (by omega)) hfit_sum
   have hex_all : ExecWithin w fromSortedCode (Data.init ws) y (57 * ws.length + 23) :=
     (hex_s.seq hex_tq).mono (by omega)
-  have hy_ws : Block.HoldsList 1 ws y.mem :=
-    (hmem_s ▸ hinit_ws).frame fun a ha1 ha2 =>
-      Modifies.block_iff.mp hmod_tq a (by dsimp only; omega)
+  have hy_ws : Block.HoldsList 1 ws y.mem := by
+    ram_keep (hmem_s ▸ hinit_ws) using hmod_tq
   have hout_reg : y.regs Reg.out = (if ws = [] then 1 else 4 * ws.length + 1) := by
     by_cases hws_nil : ws = []
     · simp [hout_addr, hws_nil]
@@ -1336,10 +1336,10 @@ private theorem gather_exec {w kb pb wtb wb fo : ℕ} (ws perm sws : List ℕ) (
         GathInv ws sws kb pb wtb wb fo yS.mem (v.regs step + 1) v' ∧
         v'.regs step = v.regs step + 1 := by
     obtain ⟨hvz, hvo, hvn, hvkb, hvpb, hvwtb, hvwb, hvfo, hmodG, hpreG⟩ := hv
-    have hv_perm : Block.HoldsList pb perm v.mem :=
-      hperm_hold.frame fun a ha1 ha2 => Modifies.block_iff.mp hmodG a (by dsimp only; omega)
-    have hv_ws : Block.HoldsList kb ws v.mem :=
-      hyS_ws.frame fun a ha1 ha2 => Modifies.block_iff.mp hmodG a (by dsimp only; omega)
+    have hv_perm : Block.HoldsList pb perm v.mem := by
+      ram_keep hperm_hold using hmodG
+    have hv_ws : Block.HoldsList kb ws v.mem := by
+      ram_keep hyS_ws using hmodG
     have hs_lt : v.regs step < perm.length := by omega
     have hp_lt_n : perm[v.regs step] < ws.length := hperm_bound _ (List.getElem_mem hs_lt)
     have hread_p : v.mem (pb + v.regs step) = perm[v.regs step] := hv_perm.get _ hs_lt
@@ -1582,8 +1582,8 @@ private theorem setupSortGather_exec {w : ℕ} (ws : List ℕ)
   have hperm_bound : ∀ v ∈ perm, v < ws.length := fun v hv =>
     List.mem_range.mp (hperm_range.subset hv)
   have hperm_nodup : perm.Nodup := hperm_range.nodup_iff.mpr List.nodup_range
-  have hyS_ws : Block.HoldsList 1 ws yS.mem :=
-    (hmem1 ▸ hinit_ws).frame fun a ha1 ha2 => Modifies.block_iff.mp hmodS a (by dsimp only; omega)
+  have hyS_ws : Block.HoldsList 1 ws yS.mem := by
+    ram_keep (hmem1 ▸ hinit_ws) using hmodS
   obtain ⟨sws, hsws_def⟩ : ∃ s : List ℕ, s = perm.map (ws.getD · 0) := ⟨_, rfl⟩
   have hsws_len : sws.length = ws.length := by simp [hsws_def, hperm_len]
   have hsws_perm : sws.Perm ws := by
@@ -1604,10 +1604,10 @@ private theorem setupSortGather_exec {w : ℕ} (ws : List ℕ)
       (by omega) (by omega) (hfit_mem.of_le (by omega))
   have hyG_sws : Block.HoldsList (3 * ws.length + 1) sws yG.mem := fun i =>
     hsws_mem i.val (hsws_len ▸ (i.isLt : i.val < sws.length)) i.isLt
-  have hyG_ws : Block.HoldsList 1 ws yG.mem :=
-    hyS_ws.frame fun a ha1 ha2 => Modifies.block_iff.mp hmodG_end a (by dsimp only; omega)
-  have hyG_perm : Block.HoldsList (ws.length + 1) perm yG.mem :=
-    hperm_hold.frame fun a ha1 ha2 => Modifies.block_iff.mp hmodG_end a (by dsimp only; omega)
+  have hyG_ws : Block.HoldsList 1 ws yG.mem := by
+    ram_keep hyS_ws using hmodG_end
+  have hyG_perm : Block.HoldsList (ws.length + 1) perm yG.mem := by
+    ram_keep hperm_hold using hmodG_end
   exact ⟨x₁, yS, yG, perm, sws, hex_setup, hex_sort, hex_gath,
     hyGz, hyGo, hyGn, hyGpb, hyGwtb, hyGwb, hyGfo,
     hperm_range, hperm_len, hperm_bound, hperm_nodup,
@@ -1655,12 +1655,10 @@ theorem huffmanCode_exec {w : ℕ} (ws : List ℕ)
     hsorted_out, hsorted_len, _, _, hQ_pos⟩ :=
     twoQueueCore_exec sws yG hyGz hyGo (by rw [hyGn, hsws_len]) hyGwtb hyGwb hyG_sws
       (by omega) (hfit_mem.of_le (by rw [hsws_len]; omega)) (by rwa [hsws_sum])
-  have hyQ_ws : Block.HoldsList 1 ws yQ.mem :=
-    hyG_ws.frame fun a ha1 ha2 =>
-      Modifies.block_iff.mp hmodQ a (by dsimp only; rw [hsws_len]; omega)
-  have hyQ_perm : Block.HoldsList (ws.length + 1) perm yQ.mem :=
-    hyG_perm.frame fun a ha1 ha2 =>
-      Modifies.block_iff.mp hmodQ a (by dsimp only; rw [hsws_len]; omega)
+  have hyQ_ws : Block.HoldsList 1 ws yQ.mem := by
+    ram_keep hyG_ws using hmodQ
+  have hyQ_perm : Block.HoldsList (ws.length + 1) perm yQ.mem := by
+    ram_keep hyG_perm using hmodQ
   have htqOut_lt : yQ.regs out + ws.length < 9 * ws.length + 2 := by
     rw [hyQout]
     split_ifs <;> omega
@@ -1669,8 +1667,8 @@ theorem huffmanCode_exec {w : ℕ} (ws : List ℕ)
       (hyQpb.trans hyGpb) rfl (hyQfo.trans hyGfo)
       hperm_len hperm_bound hperm_nodup hyQ_perm hsorted_out (hsorted_len.trans hsws_len)
       (by omega) htqOut_lt (hfit_mem.of_le (by omega))
-  have hyF_ws : Block.HoldsList 1 ws yF.mem :=
-    hyQ_ws.frame fun a ha1 ha2 => Modifies.block_iff.mp hmodSc a (by dsimp only; omega)
+  have hyF_ws : Block.HoldsList 1 ws yF.mem := by
+    ram_keep hyQ_ws using hmodSc
   have hex_all : ExecWithin w huffmanCode (Data.init ws) yF
       (52 * ws.length * Nat.clog 2 ws.length + 82 * ws.length + 46) := by
     unfold huffmanCode huffmanPostSort

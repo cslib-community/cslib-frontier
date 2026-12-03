@@ -104,6 +104,17 @@ private theorem exists_wireIntervalTree {N g : ℕ} (p : Program prefixSignature
       · exact Or.inr (Or.inl (hancL j hj0 p₀ q₀ hpq hjw))
       · exact Or.inr (Or.inr (hancR j hj1 p₀ q₀ hpq hjw))
 
+/-- A multiplication on the principal chain extends the left prefix by the right interval. -/
+private structure SpineStep {N g : ℕ} (p : Program prefixSignature N g) (d a b : ℕ)
+    (left right next : Wire N g) : Prop where
+  lt : a < b
+  gate : ∃ sg : Fin g, next = .gate sg ∧ p.lines sg = ⟨.mul, ![left, right]⟩
+  leftDepth : p.wireDepths left = d
+  rightDepth : p.wireDepths right ≤ d
+  leftWord : programWord p left = List.range' 0 a
+  rightWord : programWord p right = List.range' a (b - a)
+  nextWord : programWord p next = List.range' 0 b
+
 private theorem spine_decomposition {N g : ℕ} (p : Program prefixSignature N g) (hN : 1 ≤ N) :
     ∀ (w : Wire N g) (M : ℕ), 1 ≤ M →
       programWord p w = List.range' 0 M →
@@ -113,17 +124,7 @@ private theorem spine_decomposition {N g : ℕ} (p : Program prefixSignature N g
         T 0 = 1 ∧
         v (p.wireDepths w) = w ∧
         T (p.wireDepths w) = M ∧
-        (∀ d < p.wireDepths w,
-          T d < T (d + 1) ∧
-          (∃ sg : Fin g,
-            (leftSpine p w)[d]? = some sg ∧
-            v (d + 1) = .gate sg ∧
-            ∃ wires : Fin 2 → Wire N g,
-              p.lines sg = ⟨.mul, wires⟩ ∧ wires 0 = v d ∧ wires 1 = u d) ∧
-          p.wireDepths (v d) = d ∧
-          p.wireDepths (u d) ≤ d ∧
-          programWord p (v d) = List.range' 0 (T d) ∧
-          programWord p (u d) = List.range' (T d) (T (d + 1) - T d)) ∧
+        (∀ d < p.wireDepths w, SpineStep p d (T d) (T (d + 1)) (v d) (u d) (v (d + 1))) ∧
         (∀ j ∈ ancMul p w,
           j ∈ leftSpine p w ∨ ∃ d < p.wireDepths w, j ∈ ancMul p (u d)) := by
   intro w
@@ -164,16 +165,11 @@ private theorem spine_decomposition {N g : ℕ} (p : Program prefixSignature N g
     · intro d hd
       rw [hdepth_gate] at hd
       rcases Nat.lt_succ_iff_lt_or_eq.mp hd with hd_lt | rfl
-      · obtain ⟨hTd_lt, ⟨sg₀, hsg₀, hvd_succ, hwires_d⟩, hrest⟩ := hseg0 d hd_lt
-        simp only [v, u, T, show d ≠ D₀ + 1 by omega, show d + 1 ≠ D₀ + 1 by omega,
-          show d ≠ D₀ by omega, ↓reduceIte]
-        refine ⟨hTd_lt, ⟨sg₀, ?_, hvd_succ, hwires_d⟩, hrest⟩
-        rwa [leftSpine_gate_mul p k wires hline, List.getElem?_append_left (by omega)]
+      · simpa only [v, u, T, show d ≠ D₀ + 1 by omega, show d + 1 ≠ D₀ + 1 by omega,
+          show d ≠ D₀ by omega, ↓reduceIte] using hseg0 d hd_lt
       · simp only [v, u, T, show D₀ ≠ D₀ + 1 by omega, ↓reduceIte, hvD0, hTD0]
-        refine ⟨hm, ⟨k, ?_, rfl, wires, hline, rfl, rfl⟩, rfl, hd1_le, hw0, hw1⟩
-        simp only [leftSpine_gate_mul p k wires hline,
-          List.getElem?_append_right (by rw [hlen0]), hlen0, Nat.sub_self,
-          List.getElem?_cons_zero]
+        exact ⟨hm, ⟨k, rfl, hline.trans (congrArg _ (List.ofFn_inj.mp rfl))⟩,
+          rfl, hd1_le, hw0, hw1, hw⟩
     · intro j hj
       rw [ancMul_gate_mul p k wires hline, Finset.mem_insert, Finset.mem_union] at hj
       rw [leftSpine_gate_mul p k wires hline, List.mem_append, List.mem_singleton, hdepth_gate]

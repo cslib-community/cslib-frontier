@@ -238,11 +238,6 @@ private theorem FinMatroid.sum_nonloop_extCount {E : Type*} [Fintype E] [Decidab
 
 /-! ### 2. Symmetric Quadratic Form, Connected Rational Laplacian, and Contraction Matrix -/
 
-private lemma dotProduct_mulVec_comm {ι : Type*} [Fintype ι] {M : Matrix ι ι ℚ}
-    (hsym : M.IsSymm) (v w : ι → ℚ) :
-    v ⬝ᵥ (M *ᵥ w) = w ⬝ᵥ (M *ᵥ v) := by
-  rw [Matrix.dotProduct_mulVec, ← Matrix.mulVec_transpose, hsym.eq, dotProduct_comm]
-
 /-- Hyperbolic signature criterion: if `h^T M h > 0` and `u^T M h = 0 → u^T M u ≤ 0`, then
 `(v^T M v)(h^T M h) ≤ (v^T M h)^2` for all `v`. -/
 private theorem hyp_of_orth_nonpos {ι : Type*} [Fintype ι] {M : Matrix ι ι ℚ}
@@ -258,7 +253,8 @@ private theorem hyp_of_orth_nonpos {ι : Type*} [Fintype ι] {M : Matrix ι ι �
   have huu := horth u huh
   have hexp : u ⬝ᵥ (M *ᵥ u) = a * (a * (v ⬝ᵥ (M *ᵥ v)) - b ^ 2) := by
     simp only [u, sub_dotProduct, Matrix.mulVec_sub, dotProduct_sub, smul_dotProduct,
-      Matrix.mulVec_smul, dotProduct_smul, smul_eq_mul, dotProduct_mulVec_comm hsym h v]
+      Matrix.mulVec_smul, dotProduct_smul, smul_eq_mul,
+      hsym.dotProduct_mulVec_comm (x := h) (y := v)]
     ring
   rw [hexp] at huu
   have hle : a * (v ⬝ᵥ (M *ᵥ v)) - b ^ 2 ≤ 0 := nonpos_of_mul_nonpos_right huu hh
@@ -501,8 +497,7 @@ private theorem mHypH_one {E : Type*} [Fintype E] [DecidableEq E] (M : FinMatroi
     MHypH M 1 := by
   classical
   have hHypE0 : ∀ v : E ⊕ Unit → ℚ,
-      (v ⬝ᵥ (matroidMat M 1 *ᵥ v)) * (me0Vec E ⬝ᵥ (matroidMat M 1 *ᵥ me0Vec E)) ≤
-        (v ⬝ᵥ (matroidMat M 1 *ᵥ me0Vec E)) ^ 2 := by
+      v ⬝ᵥ (matroidMat M 1 *ᵥ v) ≤ (v ⬝ᵥ (matroidMat M 1 *ᵥ me0Vec E)) ^ 2 := by
     intro v
     let NL := { e : E // {e} ∈ M.Indep }
     let par : NL → NL → Prop := fun a b => a = b ∨ ({a.val, b.val} : Finset E) ∉ M.Indep
@@ -531,149 +526,75 @@ private theorem mHypH_one {E : Type*} [Fintype E] [DecidableEq E] (M : FinMatroi
               exact hbc hxb
     let setoid : Setoid NL := ⟨par, ⟨hpar_refl, hpar_symm, hpar_trans⟩⟩
     let Q := Quotient setoid
-    let S : Q → ℚ := fun q => ∑ a ∈ Finset.univ.filter (fun a : NL => ⟦a⟧ = q), v (Sum.inl a.val)
-    let tot : ℚ := ∑ a : NL, v (Sum.inl a.val)
-    have hQ_e0 : ∀ e : E, matroidMat M 1 (Sum.inl e) (Sum.inr ()) =
-        if {e} ∈ M.Indep then 1 else 0 := fun e => by
-      have h := M.supCount_card {e}
-      rw [Finset.card_singleton] at h
-      simp [matroidMat_inl_inr, h]
-    have hQ_ef : ∀ e f : E, matroidMat M 1 (Sum.inl e) (Sum.inl f) =
-        if e ≠ f ∧ ({e, f} : Finset E) ∈ M.Indep then 1 else 0 := fun e f => by
+    have hQ_e0 (e : E) : matroidMat M 1 (Sum.inl e) (Sum.inr ()) =
+        if {e} ∈ M.Indep then 1 else 0 := by
+      simpa [matroidMat_inl_inr] using congrArg (Nat.cast : ℕ → ℚ) (M.supCount_card {e})
+    have hQ_ef (e f : E) : matroidMat M 1 (Sum.inl e) (Sum.inl f) =
+        if e ≠ f ∧ ({e, f} : Finset E) ∈ M.Indep then 1 else 0 := by
       by_cases hef : e = f
       · simp [matroidMat_inl_inl, hef]
-      · have h := M.supCount_card {e, f}
-        rw [Finset.card_pair hef] at h
-        simp [matroidMat_inl_inl, hef, h]
-    have hsum_nl : (∑ e : E, v (Sum.inl e) * matroidMat M 1 (Sum.inl e) (Sum.inr ())) = tot := by
-      rw [sum_subtype_of_zero (fun e : E => {e} ∈ M.Indep)]
-      · refine Finset.sum_congr rfl fun a _ => by simp [hQ_e0, a.property]
-      · intro e he; simp [hQ_e0, he]
-    set y := v (Sum.inr ())
-    have hve0 : v ⬝ᵥ (matroidMat M 1 *ᵥ me0Vec E) = tot + y := by
-      simp only [dotProduct, mulVec, Fintype.sum_sum_type, me0Vec, mul_zero, mul_one,
-        Finset.sum_const_zero, zero_add, Fintype.sum_unique, show (default : Unit) = () from rfl]
-      have h00 : matroidMat M 1 (Sum.inr ()) (Sum.inr ()) = 1 := by
-        simp [matroidMat, M.indepCount_zero]
-      rw [h00, mul_one, hsum_nl]
-    have he0e0 : me0Vec E ⬝ᵥ (matroidMat M 1 *ᵥ me0Vec E) = 1 := by
-      rw [dotProduct_matroidMat_me0_me0]; simp [M.indepCount_zero]
-    have hvv_NL : (∑ e : E, ∑ f : E,
-          v (Sum.inl e) * (matroidMat M 1 (Sum.inl e) (Sum.inl f) * v (Sum.inl f))) =
-        tot ^ 2 - ∑ q : Q, (S q) ^ 2 := by
-      have h1 : (∑ e : E, ∑ f : E,
-            v (Sum.inl e) * (matroidMat M 1 (Sum.inl e) (Sum.inl f) * v (Sum.inl f))) =
-          ∑ a : NL, ∑ b : NL, if (⟦a⟧ : Q) ≠ ⟦b⟧ then v (Sum.inl a.val) *
-            v (Sum.inl b.val) else 0 := by
-        have hloop : ∀ e f : E, ({e} ∉ M.Indep ∨ {f} ∉ M.Indep) →
-            matroidMat M 1 (Sum.inl e) (Sum.inl f) = 0 := by
-          intro e f h
-          rw [hQ_ef, ite_eq_right_iff]
-          rintro ⟨-, hI⟩
-          rcases h with h | h <;> exact absurd (M.indep_subset (by simp) hI) h
-        rw [sum_subtype_of_zero (fun e : E => {e} ∈ M.Indep) _
-          fun e he => Finset.sum_eq_zero fun f _ => by simp [hloop e f (Or.inl he)]]
-        refine Finset.sum_congr rfl fun a _ => ?_
-        rw [sum_subtype_of_zero (fun f : E => {f} ∈ M.Indep) _
-          fun f hf => by simp [hloop _ f (Or.inr hf)]]
-        refine Finset.sum_congr rfl fun b _ => ?_
-        have hiff : (a.val ≠ b.val ∧ ({a.val, b.val} : Finset E) ∈ M.Indep) ↔
-            (⟦a⟧ : Q) ≠ ⟦b⟧ := by
-          change _ ↔ ¬((⟦a⟧ : Q) = ⟦b⟧)
-          rw [Quotient.eq (r := setoid)]
-          change _ ↔ ¬(a = b ∨ ({a.val, b.val} : Finset E) ∉ M.Indep)
-          simp only [not_or, not_not, Subtype.ext_iff]
-        simp only [hQ_ef, hiff]; split_ifs <;> ring
-      rw [h1]
-      have hsplit : (∑ a : NL, ∑ b : NL,
-            if (⟦a⟧ : Q) ≠ ⟦b⟧ then v (Sum.inl a.val) * v (Sum.inl b.val) else 0) +
-          (∑ a : NL, ∑ b : NL,
-            if (⟦a⟧ : Q) = ⟦b⟧ then v (Sum.inl a.val) * v (Sum.inl b.val) else 0) = tot ^ 2 := by
-        rw [← Finset.sum_add_distrib]
-        have hrow : ∀ a : NL, (∑ b : NL,
-              if (⟦a⟧ : Q) ≠ ⟦b⟧ then v (Sum.inl a.val) * v (Sum.inl b.val) else 0) +
-            (∑ b : NL, if (⟦a⟧ : Q) = ⟦b⟧ then v (Sum.inl a.val) * v (Sum.inl b.val) else 0) =
-            v (Sum.inl a.val) * tot := by
-          intro a; rw [← Finset.sum_add_distrib, Finset.mul_sum]
-          refine Finset.sum_congr rfl fun b _ => by by_cases h : (⟦a⟧ : Q) = ⟦b⟧ <;> simp [h]
-        simp_rw [hrow, ← Finset.sum_mul, sq]
+      · simpa [matroidMat_inl_inl, hef, Finset.card_pair] using
+          congrArg (Nat.cast : ℕ → ℚ) (M.supCount_card {e, f})
+    -- The last column is one on nonloops and on the apex, zero on loops.
+    let c (i : E ⊕ Unit) := matroidMat M 1 i (Sum.inr ())
+    -- The rows indexed by nonloops record their parallel class. The remaining rows vanish.
+    let B : Matrix (E ⊕ Unit) Q ℚ := Sum.elim (fun e =>
+      if he : {e} ∈ M.Indep then Pi.single (⟦(⟨e, he⟩ : NL)⟧ : Q) 1 else 0) (fun _ => 0)
+    have h00 : c (Sum.inr ()) = 1 := by
+      change (M.indepCount 0 : ℚ) = 1
+      rw [M.indepCount_zero, Nat.cast_one]
+    have hmat : matroidMat M 1 = vecMulVec c c - B * Bᵀ := by
+      ext i j
+      change matroidMat M 1 i j = c i * c j - B i ⬝ᵥ B j
+      rcases i with e | ⟨⟩ <;> rcases j with f | ⟨⟩
+      · rw [hQ_ef]
+        by_cases he : {e} ∈ M.Indep <;> by_cases hf : {f} ∈ M.Indep
+        · have hpar : ((⟦(⟨e, he⟩ : NL)⟧ : Q) = ⟦(⟨f, hf⟩ : NL)⟧) ↔
+              e = f ∨ {e, f} ∉ M.Indep :=
+            (Quotient.eq (r := setoid)).trans (or_congr Subtype.ext_iff Iff.rfl)
+          simp only [c, hQ_e0, B, Sum.elim_inl, he, hf, ite_true, dite_eq_left, single_dotProduct,
+            one_mul, Pi.single_apply, hpar]
+          by_cases h : e = f <;> by_cases hi : {e, f} ∈ M.Indep <;> simp [h, hi]
+        all_goals
+          have hpair : ({e, f} : Finset E) ∉ M.Indep := by
+            intro h
+            first | exact he (M.indep_subset (by simp) h) | exact hf (M.indep_subset (by simp) h)
+          simp [c, hQ_e0, B, he, hf, hpair]
+      · simp only [h00, mul_one, B, Sum.elim_inr, dotProduct_zero, sub_zero]
         rfl
-      have hdiag : (∑ a : NL, ∑ b : NL,
-            if (⟦a⟧ : Q) = ⟦b⟧ then v (Sum.inl a.val) * v (Sum.inl b.val) else 0) =
-          ∑ q : Q, (S q) ^ 2 := by
-        rw [← Finset.sum_fiberwise_of_maps_to (g := fun a : NL => (⟦a⟧ : Q))
-          (fun _ _ => Finset.mem_univ _)]
-        refine Finset.sum_congr rfl fun q _ => ?_
-        have hinner : ∀ a ∈ Finset.univ.filter (fun a : NL => (⟦a⟧ : Q) = q),
-            (∑ b : NL, if (⟦a⟧ : Q) = ⟦b⟧ then v (Sum.inl a.val) * v (Sum.inl b.val) else 0) =
-            v (Sum.inl a.val) * S q := by
-          intro a ha
-          have haq : (⟦a⟧ : Q) = q := (Finset.mem_filter.mp ha).2
-          simp only [haq, S, Finset.mul_sum, Finset.sum_filter]
-          refine Finset.sum_congr rfl fun b _ => by
-            by_cases hbq : (⟦b⟧ : Q) = q
-            · simp [hbq]
-            · simp [hbq, Ne.symm hbq]
-        rw [Finset.sum_congr rfl hinner, ← Finset.sum_mul, sq]
-      linarith
-    have hvv : v ⬝ᵥ (matroidMat M 1 *ᵥ v) =
-        (tot ^ 2 - ∑ q : Q, (S q) ^ 2) + 2 * tot * y + y ^ 2 := by
-      simp only [dotProduct, mulVec, Fintype.sum_sum_type, mul_add, Finset.sum_add_distrib,
-        Finset.mul_sum, Fintype.sum_unique, show (default : Unit) = () from rfl]
-      rw [hvv_NL]
-      have h00 : v (Sum.inr ()) * (matroidMat M 1 (Sum.inr ()) (Sum.inr ()) * v (Sum.inr ())) =
-          y ^ 2 := by
-        simp [matroidMat, M.indepCount_zero, sq, y]
-      have hcross : (∑ e : E, v (Sum.inl e) * (matroidMat M 1 (Sum.inl e) (Sum.inr ()) * y)) =
-          tot * y := by
-        rw [← hsum_nl, Finset.sum_mul]; exact Finset.sum_congr rfl fun e _ => by ring
-      have hcross2 : (∑ e : E, y * (matroidMat M 1 (Sum.inr ()) (Sum.inl e) * v (Sum.inl e))) =
-          tot * y := by
-        rw [← hcross]
-        exact Finset.sum_congr rfl fun e _ => by rw [matroidMat_inr_inl, ← matroidMat_inl_inr]; ring
-      rw [h00, hcross, hcross2]; ring
-    rw [hve0, he0e0, hvv]
-    have hsq : 0 ≤ ∑ q : Q, (S q) ^ 2 := Finset.sum_nonneg fun q _ => sq_nonneg (S q)
-    linarith
+      · rw [matroidMat_inr_inl, ← matroidMat_inl_inr]
+        simp only [h00, one_mul, B, Sum.elim_inr, zero_dotProduct, sub_zero]
+        rfl
+      · change c (.inr ()) = c (.inr ()) * c (.inr ()) - (0 : Q → ℚ) ⬝ᵥ 0
+        simp only [h00, mul_one, zero_dotProduct, sub_zero]
+    have hcol : matroidMat M 1 *ᵥ me0Vec E = c := by
+      ext i
+      simp [mulVec, dotProduct, me0Vec, Fintype.sum_sum_type, c]
+    rw [hcol, hmat]
+    simp only [sub_mulVec, dotProduct_sub, dotProduct_mulVec, vecMul_vecMulVec, smul_dotProduct,
+      smul_eq_mul, dotProduct_comm c v, ← mulVec_mulVec, mulVec_transpose]
+    have hn : 0 ≤ (v ᵥ* B) ⬝ᵥ (v ᵥ* B) := Finset.sum_nonneg fun _ _ => mul_self_nonneg _
+    simpa only [sq] using sub_le_self _ hn
   by_cases hI2 : M.indepCount 2 = 0
   · intro v
     rw [dotProduct_matroidMat_mh_mh, hI2, Nat.cast_zero, mul_zero, mul_zero]
     exact sq_nonneg _
   have hI2_pos : 0 < M.indepCount 2 := Nat.pos_of_ne_zero hI2
-  have hI1_pos : 0 < M.indepCount 1 := by
-    rw [FinMatroid.indepCount, ncard_setOf_eq_card_filter] at hI2_pos ⊢
-    obtain ⟨S, hS⟩ := Finset.card_pos.mp hI2_pos
-    have ⟨hSI, hScard⟩ := (Finset.mem_filter.mp hS).2
-    obtain ⟨e, heS⟩ := Finset.card_pos.mp (by omega : 0 < S.card)
-    exact Finset.card_pos.mpr ⟨{e}, Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-      M.indep_subset (Finset.singleton_subset_iff.mpr heS) hSI, Finset.card_singleton e⟩⟩
   have hhh_pos : 0 < mhVec E ⬝ᵥ (matroidMat M 1 *ᵥ mhVec E) := by
     rw [dotProduct_matroidMat_mh_mh]; positivity
-  have he0_pos : 0 < me0Vec E ⬝ᵥ (matroidMat M 1 *ᵥ me0Vec E) := by
-    rw [dotProduct_matroidMat_me0_me0]; simp [M.indepCount_zero]
-  have hhe0_pos : 0 < mhVec E ⬝ᵥ (matroidMat M 1 *ᵥ me0Vec E) := by
-    rw [dotProduct_matroidMat_mh_me0]; positivity
   refine hyp_of_orth_nonpos (matroidMat_symm M 1) (mhVec E) hhh_pos fun v hvh => ?_
   set a := mhVec E ⬝ᵥ (matroidMat M 1 *ᵥ me0Vec E)
   set b := v ⬝ᵥ (matroidMat M 1 *ᵥ me0Vec E)
-  let u : E ⊕ Unit → ℚ := a • v - b • mhVec E
-  have hue0 : u ⬝ᵥ (matroidMat M 1 *ᵥ me0Vec E) = 0 := by
-    simp only [u, sub_dotProduct, smul_dotProduct, smul_eq_mul]; ring
-  have huu : u ⬝ᵥ (matroidMat M 1 *ᵥ u) ≤ 0 := by
-    have h := hHypE0 u; rw [hue0, zero_pow two_ne_zero] at h
-    exact nonpos_of_mul_nonpos_left h he0_pos
-  have hexp : u ⬝ᵥ (matroidMat M 1 *ᵥ u) =
-      a ^ 2 * (v ⬝ᵥ (matroidMat M 1 *ᵥ v)) +
-        b ^ 2 * (mhVec E ⬝ᵥ (matroidMat M 1 *ᵥ mhVec E)) := by
-    simp only [u, sub_dotProduct, Matrix.mulVec_sub, dotProduct_sub, smul_dotProduct,
-      Matrix.mulVec_smul, dotProduct_smul, smul_eq_mul,
-      dotProduct_mulVec_comm (matroidMat_symm M 1) (mhVec E) v, hvh]
-    ring
-  rw [hexp] at huu
-  have hnn : 0 ≤ b ^ 2 * (mhVec E ⬝ᵥ (matroidMat M 1 *ᵥ mhVec E)) :=
-    mul_nonneg (sq_nonneg b) hhh_pos.le
-  have ha2 : 0 < a ^ 2 := pow_pos hhe0_pos 2
-  nlinarith
+  -- The combination a • v - b • h is orthogonal to the apex for the atlas form. Its cross term
+  -- also vanishes because v is orthogonal to h.
+  have hu := hHypE0 (a • v - b • mhVec E)
+  simp only [sub_dotProduct, Matrix.mulVec_sub, dotProduct_sub, smul_dotProduct,
+    Matrix.mulVec_smul, dotProduct_smul, smul_eq_mul,
+    (matroidMat_symm M 1).dotProduct_mulVec_comm (x := mhVec E) (y := v), hvh] at hu
+  have ha2 : 0 < a ^ 2 := hhh_pos.trans_le (hHypE0 (mhVec E))
+  apply nonpos_of_mul_nonpos_right _ ha2
+  dsimp only [a, b] at hu ⊢
+  nlinarith only [hu, mul_nonneg (sq_nonneg b) hhh_pos.le]
 
 /-! ### 4. Contraction Pullback Identities (`k ≥ 2`) -/
 

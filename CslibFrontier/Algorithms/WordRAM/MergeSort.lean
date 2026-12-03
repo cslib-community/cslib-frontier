@@ -12,6 +12,7 @@ public import Mathlib.Data.Nat.Log
 
 import CslibFrontier.Computability.WordRAM.Copy
 import CslibFrontier.Computability.WordRAM.CountingLoop
+import CslibFrontier.Computability.WordRAM.MemoryView
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import Mathlib.Data.List.Sort
 
@@ -289,27 +290,6 @@ private theorem slice_append_left {α : Type*} {xs ys : List α} {a k : ℕ}
     List.take_append_of_le_length (by simp; omega)]
   rfl
 
-private theorem prefix_snoc_mem {bb lo_v idx_v : ℕ} {u_mem v_mem : ℕ → ℕ}
-    {pref : List ℕ} {elem : ℕ}
-    (hlen : pref.length = idx_v - lo_v) (hlo : lo_v ≤ idx_v)
-    (hmod : Modifies (Block.mk (bb + lo_v) (idx_v - lo_v)).footprint u_mem v_mem)
-    (hmem : ∀ d : ℕ, (hd : d < pref.length) → v_mem (bb + lo_v + d) = pref[d]) :
-    Modifies (Block.mk (bb + lo_v) (idx_v + 1 - lo_v)).footprint u_mem
-        (Function.update v_mem (bb + idx_v) elem) ∧
-      ∀ d : ℕ, (hd : d < (pref ++ [elem]).length) →
-        Function.update v_mem (bb + idx_v) elem (bb + lo_v + d) = (pref ++ [elem])[d] := by
-  refine ⟨fun a ha => ?_, fun d hd => ?_⟩
-  · rw [Block.mem_footprint, Block.Owns] at ha; dsimp only at ha
-    rw [Function.update_of_ne (by omega)]
-    exact hmod a (by rw [Block.mem_footprint, Block.Owns]; dsimp only; omega)
-  · by_cases hdeq : d = pref.length
-    · subst hdeq
-      rw [show bb + lo_v + pref.length = bb + idx_v by omega, Function.update_self]
-      simp
-    · have hd_lt : d < pref.length := by simp at hd; omega
-      rw [Function.update_of_ne (by omega), List.getElem_append_left hd_lt]
-      exact hmem d hd_lt
-
 private theorem holdsList_read_key {kb pb : ℕ} {keys L : List ℕ} {mem : ℕ → ℕ}
     (hkeys : Block.HoldsList kb keys mem) (hL : Block.HoldsList pb L mem)
     (hbound : ∀ v ∈ L, v < keys.length) {p : ℕ} (hp : p < L.length) :
@@ -418,6 +398,26 @@ def mergeSortPerm : Code .standard 18 := ram[
 
 /-! ## Loop Invariants and Execution Proof -/
 
+/-- Each block of the given width is stable-sorted and contains only indices in the
+corresponding original interval. The last block may be shorter than the width. -/
+structure StableRuns (keys : List ℕ) (width : ℕ) (indices : List ℕ) : Prop where
+  /-- Every block is sorted by key and then by original index. -/
+  ordered : ∀ q : ℕ, ((indices.drop (q * width)).take width).Pairwise (StableKeyOrder keys)
+  /-- Every index in a block belongs to that block's original interval. -/
+  index_bounds : ∀ q a : ℕ, a ∈ (indices.drop (q * width)).take width →
+    q * width ≤ a ∧ a < (q + 1) * width
+
+/-- The completed prefix of a pass permutes the same prefix of the source and has
+stable-sorted, range-bounded blocks at the new width. -/
+structure StableMergePrefix (keys source : List ℕ) (width written : ℕ)
+    (output : List ℕ) : Prop where
+  /-- The output occupies exactly the written prefix. -/
+  length_eq : output.length = written
+  /-- The output contains exactly the indices of the written part of the source. -/
+  perm : output.Perm (source.take written)
+  /-- The written blocks have the new width. -/
+  runs : StableRuns keys width output
+
 private structure OuterInv (keys : List ℕ) (kb pb bb : ℕ) (x_mem : ℕ → ℕ) (y : Data 18) : Prop where
   len_eq : y.regs len = keys.length
   keyBase_eq : y.regs keyBase = kb
@@ -430,9 +430,7 @@ private structure OuterInv (keys : List ℕ) (kb pb bb : ℕ) (x_mem : ℕ → �
       y.regs wRun = 2 ^ pass ∧
       Block.HoldsList pb L y.mem ∧
       L.Perm (List.range keys.length) ∧
-      (∀ q : ℕ, (slice L (q * 2 ^ pass) (2 ^ pass)).Pairwise (StableKeyOrder keys)) ∧
-      (∀ q : ℕ, ∀ v ∈ slice L (q * 2 ^ pass) (2 ^ pass),
-        q * 2 ^ pass ≤ v ∧ v < (q + 1) * 2 ^ pass)
+      StableRuns keys (2 ^ pass) L
 
 private structure MidInv (keys L : List ℕ) (kb pb bb W : ℕ)
     (y_mem : ℕ → ℕ) (u : Data 18) : Prop where
@@ -447,12 +445,7 @@ private structure MidInv (keys L : List ℕ) (kb pb bb W : ℕ)
   mod : Modifies (Block.mk bb keys.length).footprint y_mem u.mem
   state :
     ∃ acc : List ℕ,
-      acc.length = u.regs lo ∧
-      (∀ j : ℕ, (hj : j < acc.length) → u.mem (bb + j) = acc[j]) ∧
-      acc.Perm (L.take (u.regs lo)) ∧
-      (∀ q : ℕ, (slice acc (q * (2 * W)) (2 * W)).Pairwise (StableKeyOrder keys)) ∧
-      (∀ q : ℕ, ∀ v ∈ slice acc (q * (2 * W)) (2 * W),
-        q * (2 * W) ≤ v ∧ v < (q + 1) * (2 * W))
+      Block.HoldsList bb acc u.mem ∧ StableMergePrefix keys L (2 * W) (u.regs lo) acc
 
 private structure InInv (keys L : List ℕ) (kb pb bb W lo_v mid_v hi_v : ℕ)
     (u_mem : ℕ → ℕ) (idx_v : ℕ) (v : Data 18) : Prop where
@@ -471,11 +464,11 @@ private structure InInv (keys L : List ℕ) (kb pb bb W lo_v mid_v hi_v : ℕ)
   pB_hi : v.regs pB ≤ hi_v
   idx_lo : lo_v ≤ idx_v
   rem_sum : (mid_v - v.regs pA) + (hi_v - v.regs pB) = hi_v - idx_v
-  mod : Modifies (Block.mk (bb + lo_v) (idx_v - lo_v)).footprint u_mem v.mem
+  mod : Modifies (Block.mk (bb + lo_v) (hi_v - lo_v)).footprint u_mem v.mem
   state :
     ∃ pref : List ℕ,
       pref.length = idx_v - lo_v ∧
-      (∀ d : ℕ, (hd : d < pref.length) → v.mem (bb + lo_v + d) = pref[d]) ∧
+      Block.HoldsList (bb + lo_v) pref v.mem ∧
       pref ++ List.merge (slice L (v.regs pA) (mid_v - v.regs pA))
           (slice L (v.regs pB) (hi_v - v.regs pB))
           (fun a b => decide (keys.getD a 0 ≤ keys.getD b 0)) =
@@ -490,7 +483,7 @@ private structure InitPermInv (keys : List ℕ) (kb pb bb : ℕ)
   permBase_eq : y.regs permBase = pb
   bufBase_eq : y.regs bufBase = bb
   mod : Modifies (Block.mk pb keys.length).footprint x_mem y.mem
-  init_cells : ∀ j < s, y.mem (pb + j) = j
+  init_cells : Block.HoldsList pb (List.range s) y.mem
 
 private theorem mergeElemBody_exec {w kb pb bb W lo_v mid_v hi_v : ℕ}
     (keys L : List ℕ) (u_mem : ℕ → ℕ)
@@ -510,10 +503,10 @@ private theorem mergeElemBody_exec {w kb pb bb W lo_v mid_v hi_v : ℕ}
   obtain ⟨hvo, hvn, hvkb, hvpb, hvbb, hvw, hvlo, hvmid, hvhi,
     hpa1, hpa2, hpb1, hpb2, hidx_lo, hrem_sum, hmod_in, pref, hpref_len, hpref_mem,
     hmerge_inv⟩ := hv
-  have hv_keys : Block.HoldsList kb keys v.mem :=
-    hu_keys.frame fun a ha1 ha2 => Modifies.block_iff.mp hmod_in a (by dsimp only; omega)
-  have hv_L : Block.HoldsList pb L v.mem :=
-    hu_L.frame fun a ha1 ha2 => Modifies.block_iff.mp hmod_in a (by dsimp only; omega)
+  have hv_keys : Block.HoldsList kb keys v.mem := by
+    ram_keep hu_keys using hmod_in
+  have hv_L : Block.HoldsList pb L v.mem := by
+    ram_keep hu_L using hmod_in
   have hstep (elem pa' pb' : ℕ) (v' : Data 18)
       (hbds : lo_v ≤ pa' ∧ pa' ≤ mid_v ∧ mid_v ≤ pb' ∧ pb' ≤ hi_v ∧
         (mid_v - pa') + (hi_v - pb') = hi_v - (v.regs outIdx + 1))
@@ -531,13 +524,18 @@ private theorem mergeElemBody_exec {w kb pb bb W lo_v mid_v hi_v : ℕ}
       InInv keys L kb pb bb W lo_v mid_v hi_v u_mem (v.regs outIdx + 1) v' ∧
         v'.regs outIdx = v.regs outIdx + 1 := by
     obtain ⟨hpA1, hpA2, hpB1, hpB2, hrem⟩ := hbds
-    obtain ⟨hmod_snoc, hmem_snoc⟩ :=
-      prefix_snoc_mem (elem := elem) hpref_len hidx_lo hmod_in hpref_mem
+    have haddr : bb + lo_v + pref.length = bb + v.regs outIdx := by
+      rw [hpref_len, Nat.add_assoc, Nat.add_sub_of_le hidx_lo]
+    have hwrite := Modifies.write_of_owns (m := v.mem) (base := bb + lo_v) (n := hi_v - lo_v)
+      (a := bb + v.regs outIdx) ⟨Nat.add_le_add_left hidx_lo bb, by
+        rw [Nat.add_assoc, Nat.add_sub_of_le (hidx_lo.trans hlt_in.le)]
+        exact Nat.add_lt_add_left hlt_in bb⟩ elem
     refine ⟨⟨ho, hn, hkb, hpb, hbb, hw, hlo, hmid, hhi,
       hpA ▸ hpA1, hpA ▸ hpA2, hpB ▸ hpB1, hpB ▸ hpB2, by omega,
-      by rwa [hpA, hpB], hmem ▸ hmod_snoc, pref ++ [elem],
-      by simp [hpref_len]; omega, hmem ▸ hmem_snoc, ?_⟩, hout⟩
-    rw [List.append_assoc, List.singleton_append, hpA, hpB, hmrg, hmerge_inv]
+      by rwa [hpA, hpB], ?_, pref ++ [elem], by simp [hpref_len]; omega, ?_, ?_⟩, hout⟩
+    · simpa only [hmem, Finset.union_self] using hmod_in.trans hwrite
+    · simpa only [hmem, haddr] using hpref_mem.append_one elem
+    · rw [List.append_assoc, List.singleton_append, hpA, hpB, hmrg, hmerge_inv]
   refine WP.exists_execWithin ?_
   unfold mergeElemBody
   by_cases hcA : v.regs pA < mid_v
@@ -611,7 +609,7 @@ private theorem mergePassSetup_exec {w kb pb bb W lo_v mid_v hi_v : ℕ}
     ⟨⟨ho, hn, hkb, hpb, hbb, hw, hlo, hmid, hhi, hpA.symm ▸ le_rfl, hpA.symm ▸ hle1,
       hpB.symm ▸ le_rfl, hpB.symm ▸ hle2, hout.symm ▸ le_rfl,
       by rwa [hpA, hpB, hout], hmem ▸ Modifies.refl _ _, [],
-      by simp [hout], fun d hd => absurd hd (Nat.not_lt_zero d),
+      by simp [hout], Block.holdsList_nil _ _,
       by simp [hpA, hpB]⟩, hout⟩
   refine WP.exists_execWithin ?_
   unfold mergePassSetup
@@ -640,8 +638,7 @@ private theorem mergeRuns_stable {keys L M : List ℕ} {W p lo_v mid_v hi_v : �
     (hlo_eq : lo_v = p * (2 * W))
     (hmid_def : mid_v = min keys.length (lo_v + W))
     (hhi_def : hi_v = min keys.length (mid_v + W))
-    (hL_pw : ∀ q : ℕ, (slice L (q * W) W).Pairwise (StableKeyOrder keys))
-    (hL_rng : ∀ q : ℕ, ∀ v ∈ slice L (q * W) W, q * W ≤ v ∧ v < (q + 1) * W)
+    (hruns : StableRuns keys W L)
     (hM_eq : M = List.merge (slice L lo_v (mid_v - lo_v)) (slice L mid_v (hi_v - mid_v))
       (fun a b => decide (keys.getD a 0 ≤ keys.getD b 0))) :
     M.Pairwise (StableKeyOrder keys) ∧
@@ -667,7 +664,7 @@ private theorem mergeRuns_stable {keys L M : List ℕ} {W p lo_v mid_v hi_v : �
       rw [show hi_v - mid_v = 0 by omega, slice_zero]
   have hB_pw : (slice L mid_v (hi_v - mid_v)).Pairwise (StableKeyOrder keys) := by
     rcases hB_cases with hB_eq | hB_nil
-    · exact hB_eq ▸ hL_pw (2 * p + 1)
+    · exact hB_eq ▸ hruns.ordered (2 * p + 1)
     · rw [hB_nil]; exact .nil
   have hB_sub : ∀ y ∈ slice L mid_v (hi_v - mid_v), y ∈ slice L ((2 * p + 1) * W) W := by
     intro y hy
@@ -678,43 +675,23 @@ private theorem mergeRuns_stable {keys L M : List ℕ} {W p lo_v mid_v hi_v : �
     rw [hM_eq]; exact List.merge_perm_append _
   refine ⟨?_, fun z hz => ?_⟩
   · rw [hM_eq]
-    refine pairwise_stableKeyOrder_merge (hA_eq ▸ hL_pw (2 * p)) hB_pw fun a ha b hb => ?_
-    have ha' := hL_rng (2 * p) a (hA_eq ▸ ha)
-    have hb' := hL_rng (2 * p + 1) b (hB_sub b hb)
+    refine pairwise_stableKeyOrder_merge (hA_eq ▸ hruns.ordered (2 * p)) hB_pw fun a ha b hb => ?_
+    have ha' := hruns.index_bounds (2 * p) a (by rwa [hA_eq] at ha)
+    have hb' := hruns.index_bounds (2 * p + 1) b (hB_sub b hb)
     omega
   · rcases List.mem_append.mp (hM_perm.subset hz) with hzA | hzB
-    · have h1 := hL_rng (2 * p) z (hA_eq ▸ hzA)
+    · have h1 := hruns.index_bounds (2 * p) z (by rwa [hA_eq] at hzA)
       have hp1 : 2 * p * W = p * (2 * W) := by rw [Nat.mul_comm 2 p, Nat.mul_assoc]
       have hp2 : (2 * p + 1) * W ≤ (p + 1) * (2 * W) := by
         rw [Nat.add_mul, Nat.add_mul, Nat.one_mul, ← hp1]; omega
       omega
-    · have h1 := hL_rng (2 * p + 1) z (hB_sub z hzB)
+    · have h1 := hruns.index_bounds (2 * p + 1) z (hB_sub z hzB)
       have hp1 : p * (2 * W) ≤ (2 * p + 1) * W := by
         rw [Nat.add_mul, Nat.one_mul, ← Nat.mul_assoc, Nat.mul_comm p 2]; omega
       have hp2 : (2 * p + 1 + 1) * W = (p + 1) * (2 * W) := by
         change (2 * (p + 1)) * W = (p + 1) * (2 * W)
         rw [Nat.mul_comm 2 (p + 1), Nat.mul_assoc]
       omega
-
-/-- Each block of the given width is stable-sorted and contains only indices in the
-corresponding original interval. The last block may be shorter than the width. -/
-structure StableRuns (keys : List ℕ) (width : ℕ) (indices : List ℕ) : Prop where
-  /-- Every block is sorted by key and then by original index. -/
-  ordered : ∀ q : ℕ, ((indices.drop (q * width)).take width).Pairwise (StableKeyOrder keys)
-  /-- Every index in a block belongs to that block's original interval. -/
-  index_bounds : ∀ q a : ℕ, a ∈ (indices.drop (q * width)).take width →
-    q * width ≤ a ∧ a < (q + 1) * width
-
-/-- The completed prefix of a pass permutes the same prefix of the source and has
-stable-sorted, range-bounded blocks at the new width. -/
-structure StableMergePrefix (keys source : List ℕ) (width written : ℕ)
-    (output : List ℕ) : Prop where
-  /-- The output occupies exactly the written prefix. -/
-  length_eq : output.length = written
-  /-- The output contains exactly the indices of the written part of the source. -/
-  perm : output.Perm (source.take written)
-  /-- The written blocks have the new width. -/
-  runs : StableRuns keys width output
 
 /-- The initial list of original indices has stable runs of width one. -/
 theorem stableRuns_range (keys : List ℕ) : StableRuns keys 1 (List.range keys.length) := by
@@ -774,7 +751,7 @@ theorem stableMergePrefix_step {keys source output merged : List ℕ} {width p l
     omega
   have hM_le : merged.length ≤ 2 * width := by omega
   obtain ⟨hmOrder, hmRange⟩ :=
-    mergeRuns_stable hlen hlo hmid hhi hs.ordered hs.index_bounds hm
+    mergeRuns_stable hlen hlo hmid hhi hs hm
   have hmPerm : merged.Perm (slice source lo (mid - lo) ++ slice source mid (hi - mid)) :=
     hm ▸ List.merge_perm_append _
   have htake :
@@ -835,9 +812,7 @@ private theorem mergePassBody_exec {w kb pb bb W : ℕ}
     (keys L : List ℕ) (y_mem : ℕ → ℕ)
     (hL_len : L.length = keys.length)
     (hL_bound : ∀ v ∈ L, v < keys.length)
-    (hL_pw : ∀ q : ℕ, (slice L (q * W) W).Pairwise (StableKeyOrder keys))
-    (hL_rng : ∀ q : ℕ, ∀ v ∈ slice L (q * W) W, q * W ≤ v ∧ v < (q + 1) * W)
-    (_hW_pos : 0 < W) (hW_lt : W < keys.length)
+    (hruns : StableRuns keys W L) (hW_pos : 0 < W) (hW_lt : W < keys.length)
     (hdisj1 : kb + keys.length ≤ pb) (hdisj2 : pb + keys.length ≤ bb)
     (hfit : Fits w (bb + 2 * keys.length + 1))
     (u : Data 18)
@@ -849,17 +824,17 @@ private theorem mergePassBody_exec {w kb pb bb W : ℕ}
       MidInv keys L kb pb bb W y_mem u' ∧
       T_m + 2 + 34 * (keys.length - u'.regs lo) ≤ 34 * (keys.length - u.regs lo) := by
   obtain ⟨huo, hun, hukb, hupb, hubb, huw, hulo_le, hulo_div,
-    hmodM_u, acc, hacc_len, hacc_mem, hacc_perm, hacc_pw, hacc_rng⟩ := hu
-  obtain ⟨lo_v, hlo_def⟩ : ∃ l, u.regs lo = l := ⟨_, rfl⟩
-  rw [hlo_def] at hulo_le hulo_div hacc_len hacc_perm ⊢
-  have hlo_lt : lo_v < keys.length := by simpa only [Cond.holds_lt, hun, hlo_def] using hcu
-  obtain ⟨p, hlo_eq⟩ := hulo_div hlo_lt
-  obtain ⟨mid_v, hmid_def⟩ : ∃ m, m = min keys.length (lo_v + W) := ⟨_, rfl⟩
-  obtain ⟨hi_v, hhi_def⟩ : ∃ h, h = min keys.length (mid_v + W) := ⟨_, rfl⟩
-  have hhi_eq : hi_v = min keys.length (lo_v + 2 * W) := by omega
+    hmodM_u, acc, hacc_mem, hacc⟩ := hu
+  let lo_v := u.regs lo
+  have hacc_len : acc.length = lo_v := hacc.length_eq
+  have hlo_lt : lo_v < keys.length := by simpa only [Cond.holds_lt, hun] using hcu
+  obtain ⟨p, hlo_eq⟩ : ∃ p, lo_v = p * (2 * W) := hulo_div hlo_lt
+  let mid_v := min keys.length (lo_v + W)
+  let hi_v := min keys.length (mid_v + W)
+  have hhi_eq : hi_v = min keys.length (lo_v + 2 * W) := by dsimp [hi_v, mid_v]; omega
   obtain ⟨u1, hex_ms, hP1, hout1⟩ :=
-    mergePassSetup_exec keys L u hW_lt hlo_lt hmid_def hhi_def hfit
-      huo hun hukb hupb hubb huw hlo_def
+    mergePassSetup_exec (mid_v := mid_v) (hi_v := hi_v) keys L u hW_lt hlo_lt rfl rfl hfit
+      huo hun hukb hupb hubb huw rfl
   obtain ⟨u2, hex_in, hP2, _⟩ :=
     ExecWithin.loop_count (index := outIdx) (limit := hi) (N := hi_v) (T := 16)
       (InInv keys L kb pb bb W lo_v mid_v hi_v u.mem)
@@ -873,8 +848,7 @@ private theorem mergePassBody_exec {w kb pb bb W : ℕ}
   have hpB_end : u2.regs pB = hi_v := by omega
   rw [hpA_end, hpB_end, Nat.sub_self, Nat.sub_self, slice_zero, slice_zero] at hM_eq
   simp only [List.nil_merge, List.append_nil] at hM_eq
-  have hprefix := stableMergePrefix_step hL_len ⟨hL_pw, hL_rng⟩
-    ⟨hacc_len, hacc_perm, ⟨hacc_pw, hacc_rng⟩⟩ hlo_eq hmid_def hhi_def hM_eq
+  have hprefix := stableMergePrefix_step hL_len hruns hacc hlo_eq rfl rfl hM_eq
   let u' := u2.set lo (u2.regs hi)
   have hex_mp : ExecWithin w mergePassBody u u' (18 * (hi_v - lo_v) + 14) := by
     unfold mergePassBody
@@ -883,10 +857,8 @@ private theorem mergePassBody_exec {w kb pb bb W : ℕ}
   refine ⟨u', 18 * (hi_v - lo_v) + 14, hex_mp, ?_, ?_⟩
   · refine ⟨by wram_simp [u', hu2o], by wram_simp [u', hu2n],
       by wram_simp [u', hu2kb], by wram_simp [u', hu2pb], by wram_simp [u', hu2bb],
-      by wram_simp [u', hu2w], by wram_simp [u', hu2hi]; omega, ?_, ?_, acc ++ M,
-      by wram_simp [u', hu2hi]; exact hprefix.length_eq,
-      ?_, by wram_simp [u', hu2hi]; exact hprefix.perm,
-      hprefix.runs.ordered, hprefix.runs.index_bounds⟩
+      by wram_simp [u', hu2w], by wram_simp [u', hu2hi]; omega, ?_, ?_, acc ++ M, ?_,
+      by wram_simp [u', hu2hi]; exact hprefix⟩
     · intro hlt_hi
       wram_simp [u', hu2hi] at hlt_hi ⊢
       have hhi_full : hi_v = lo_v + 2 * W := by omega
@@ -895,22 +867,12 @@ private theorem mergePassBody_exec {w kb pb bb W : ℕ}
       intro a ha; dsimp only at ha
       have h1 := Modifies.block_iff.mp hmod_u2 a (by dsimp only; omega)
       exact h1.trans (Modifies.block_iff.mp hmodM_u a (by dsimp only; omega))
-    · intro j hj
-      by_cases hj_lo : j < lo_v
-      · have hj_acc : j < acc.length := by omega
-        rw [List.getElem_append_left hj_acc]
-        have h1 := Modifies.block_iff.mp hmod_u2 (bb + j) (by dsimp only; omega)
-        exact h1.trans (hacc_mem j hj_acc)
-      · have hj_ge : acc.length ≤ j := by omega
-        have hd_lt : j - lo_v < M.length := by simp at hj; omega
-        have haddr : bb + lo_v + (j - lo_v) = bb + j := by omega
-        rw [List.getElem_append_right hj_ge]
-        simpa [u', hacc_len, haddr] using hM_mem (j - lo_v) hd_lt
-  · have hlo_u' : u'.regs lo = hi_v := by wram_simp [u', hu2hi]
-    rw [hlo_u']
-    have hk1 : 18 * (hi_v - lo_v) + 16 ≤ 34 * (hi_v - lo_v) := by omega
-    have hsub : 34 * (keys.length - hi_v) + 34 * (hi_v - lo_v) = 34 * (keys.length - lo_v) := by
-      rw [← Nat.mul_add]; congr 1; omega
+    · have hprev : Block.HoldsList bb acc u2.mem := by
+        ram_keep hacc_mem using hmod_u2
+      exact hprev.append (hacc_len ▸ hM_mem)
+  · wram_simp [u', hu2hi]
+    change 18 * (hi_v - lo_v) + 14 + 2 + 34 * (keys.length - hi_v) ≤
+      34 * (keys.length - lo_v)
     omega
 
 /-- **`O(n log n)` Word-RAM Stable Key-Indexed Permutation Merge Sort**: given `keys : List ℕ` at
@@ -947,15 +909,11 @@ theorem mergeSortPerm_exec {w kb pb bb : ℕ} (keys : List ℕ) (x : Data 18)
     refine ⟨⟨by wram_simp [hyo], by wram_simp [hyn],
       by wram_simp [hykb], by wram_simp [hypb], by wram_simp [hybb], ?_, ?_⟩, by wram_simp⟩
     · wram_simp [Data.write_mem]
-      rw [Modifies.block_iff]
-      intro a ha; dsimp only at ha
-      rw [Function.update_of_ne (by omega)]
-      exact Modifies.block_iff.mp hmod a (by dsimp only; omega)
-    · intro j hj
-      wram_simp [Data.write_mem]
-      by_cases hjeq : j = y.regs step
-      · subst hjeq; exact Function.update_self _ _ _
-      · rw [Function.update_of_ne (by omega)]; exact hpre j (by omega)
+      have hwrite := Modifies.write_of_owns (m := y.mem) (base := pb) (n := keys.length)
+        (a := pb + y.regs step) (by omega) (y.regs step)
+      simpa only [Finset.union_self] using hmod.trans hwrite
+    · wram_simp [Data.write_mem]
+      simpa only [List.range_succ, List.length_range] using hpre.append_one (y.regs step)
   have houter_body (y : Data 18)
       (hy : OuterInv keys kb pb bb x.mem y)
       (hc : (Cond.lt wRun len).Holds y) :
@@ -964,84 +922,53 @@ theorem mergeSortPerm_exec {w kb pb bb : ℕ} (keys : List ℕ) (x : Data 18)
         Nat.clog 2 keys.length - Nat.log 2 (z.regs wRun) <
           Nat.clog 2 keys.length - Nat.log 2 (y.regs wRun) := by
     obtain ⟨hyn, hykb, hypb, hybb, hmodO,
-      pass, L, hpass_le, hwrun, hL_hold, hL_perm, hL_pw, hL_rng⟩ := hy
+      pass, L, hpass_le, hwrun, hL_hold, hL_perm, hRuns⟩ := hy
     have hL_len : L.length = keys.length := by simpa using hL_perm.length_eq
     have hL_bound : ∀ v ∈ L, v < keys.length := fun v hv => List.mem_range.mp (hL_perm.subset hv)
     let W := 2 ^ pass
-    have hW_pos : 0 < W := Nat.two_pow_pos pass
     have hW_lt : W < keys.length := by simpa only [Cond.holds_lt, hwrun, hyn] using hc
     have hpass_lt : pass < Nat.clog 2 keys.length :=
       (Nat.lt_clog_iff_pow_lt Nat.one_lt_two).mpr hW_lt
-    have hmid_body (u : Data 18)
-        (hu : MidInv keys L kb pb bb W y.mem u)
-        (hcu : (Cond.lt lo len).Holds u) :
-        ∃ u' T_m, ExecWithin w mergePassBody u u' T_m ∧
-          MidInv keys L kb pb bb W y.mem u' ∧
-          T_m + 2 + 34 * (keys.length - u'.regs lo) ≤ 34 * (keys.length - u.regs lo) := by
-      have hu_keys : Block.HoldsList kb keys u.mem := by
-        refine hkeys.frame fun a ha1 ha2 => ?_
-        have h1 := Modifies.block_iff.mp hu.mod a (by dsimp only; omega)
-        have h2 := Modifies.block_iff.mp hmodO a (by dsimp only; omega)
-        exact h1.trans h2
-      have hu_L : Block.HoldsList pb L u.mem :=
-        hL_hold.frame fun a ha1 ha2 => Modifies.block_iff.mp hu.mod a (by dsimp only; omega)
-      exact mergePassBody_exec keys L y.mem hL_len hL_bound hL_pw hL_rng hW_pos hW_lt
-        hdisj1 hdisj2 hfit u hu_keys hu_L hu hcu
+    have hy_keys : Block.HoldsList kb keys y.mem := by
+      ram_keep hkeys using hmodO
     refine WP.exists_execWithin ?_
     wram_exec [outerPassBody, hfit1]
     refine WP.of_spec
       (ExecWithin.loop_potential (cond := .lt lo len) (body := mergePassBody)
-        (MidInv keys L kb pb bb W y.mem)
-        (fun u => 34 * (keys.length - u.regs lo)) hmid_body ?_) ?_
-    · have hp := stableMergePrefix_empty keys L (2 * W)
-      refine ⟨by wram_simp, by wram_simp [hyn],
+        (MidInv keys L kb pb bb W y.mem) (fun u => 34 * (keys.length - u.regs lo))
+        (fun u hu hcu => mergePassBody_exec keys L y.mem hL_len hL_bound hRuns
+          (Nat.two_pow_pos pass) hW_lt hdisj1 hdisj2 hfit u (by ram_keep hy_keys using hu.mod)
+          (by ram_keep hL_hold using hu.mod) hu hcu) ?_) ?_
+    · refine ⟨by wram_simp, by wram_simp [hyn],
         by wram_simp [hykb], by wram_simp [hypb], by wram_simp [hybb],
         by wram_simp [hwrun]; rfl, by wram_simp; omega,
         fun _ => ⟨0, by wram_simp; simp⟩,
-        Modifies.refl _ _, [], by wram_simp; rfl,
-        fun j hj => absurd hj (Nat.not_lt_zero j),
-        by wram_simp; exact hp.perm, hp.runs.ordered, hp.runs.index_bounds⟩
+        Modifies.refl _ _, [], Block.holdsList_nil _ _,
+        by wram_simp; exact stableMergePrefix_empty keys L (2 * W)⟩
     · rintro uM ⟨hIM, hstopM⟩
       obtain ⟨huMo, huMn, huMkb, huMpb, huMbb, huMw,
-        huMlo_le, _, hmodM_end, L', hL'_len, hL'_mem, hL'_perm, hL'_pw, hL'_rng⟩ := hIM
+        huMlo_le, _, hmodM_end, L', hL'_mem, hfull⟩ := hIM
       have hlo_end : uM.regs lo = keys.length := by
         simp only [Cond.holds_lt, huMn] at hstopM; omega
-      rw [hlo_end, ← hL_len, List.take_length] at hL'_perm
-      have hL'_perm_n : L'.Perm (List.range keys.length) := hL'_perm.trans hL_perm
-      have hL'_len_n : L'.length = keys.length := by rw [hL'_len, hlo_end]
-      have hsrc_uM : (uM.comap copyMap).regs ArrayCopy.src = bb := by
-        simpa [Data.comap, copyMap, ArrayCopy.src] using huMbb
-      have hdst_uM : (uM.comap copyMap).regs ArrayCopy.dst = pb := by
-        simpa [Data.comap, copyMap, ArrayCopy.dst] using huMpb
-      have hlen_uM : (uM.comap copyMap).regs ArrayCopy.len = keys.length := by
-        simpa [Data.comap, copyMap, ArrayCopy.len] using huMn
-      have hcopy := ExecWithin.rename_post copyMap_injective
-        (ArrayCopy.exec_of_separated_or_eq (uM.comap copyMap) hfit1
-          (by rw [hsrc_uM, hlen_uM]; exact hfit.of_le (by omega))
-          (by rw [hdst_uM, hlen_uM]; exact hfit.of_le (by omega))
-          (by rw [hsrc_uM, hdst_uM, hlen_uM]; exact Or.inr (Or.inl hdisj2)))
-      rw [hlen_uM] at hcopy
-      apply WP.seq
-      refine WP.of_spec hcopy ?_
-      rintro uC ⟨⟨huCm, huCs, huCd, huCl⟩, hout_cp⟩
-      rw [hsrc_uM, hdst_uM] at huCm
-      change uC.mem = ArrayCopy.copyPrefix uM.mem bb pb keys.length at huCm
-      have huCbb : uC.regs bufBase = bb := by
-        simpa [Data.comap, copyMap, ArrayCopy.src, huMbb] using huCs
-      have huCpb : uC.regs permBase = pb := by
-        simpa [Data.comap, copyMap, ArrayCopy.dst, huMpb] using huCd
-      have huCn : uC.regs len = keys.length := by
-        simpa [Data.comap, copyMap, ArrayCopy.len, huMn] using huCl
-      have huCkb : uC.regs keyBase = kb :=
-        (hout_cp keyBase (by decide)).trans huMkb
-      have huCw : uC.regs wRun = W :=
-        (hout_cp wRun (by decide)).trans huMw
+      rw [hlo_end] at hfull
+      have hL'_perm : L'.Perm L := by simpa only [← hL_len, List.take_length] using hfull.perm
+      have hf_src : Fits w (bb + keys.length) := hfit.of_le (by omega)
+      have hf_dst : Fits w (pb + keys.length) := hfit.of_le (by omega)
+      have hsep : bb + keys.length ≤ pb ∨ pb + keys.length ≤ bb ∨ bb = pb := Or.inr (Or.inl hdisj2)
+      wram_call @ArrayCopy.exec_of_separated_or_eq renamed copyMap_injective
+        [hfit1, huMbb, huMpb, huMn, hf_src, hf_dst, hsep]
+        with uC ⟨⟨huCm, huCs, huCd, huCl⟩, hout_cp⟩
+      wram_simp [copyMap, ArrayCopy.src, ArrayCopy.dst, ArrayCopy.len, huMbb, huMpb, huMn] at huCm
+      have huCw : uC.regs wRun = W := (hout_cp wRun (by decide)).trans huMw
       have hfit_w2 : Fits w (W + W) := hfit.of_le (by omega)
       wram_exec [huCw, hfit_w2]
+      refine ⟨?_, ?_⟩
+      · wram_simp [copyMap, ArrayCopy.len, huMn]; omega
       have hpow_succ : W + W = 2 ^ (pass + 1) := by simp [W, Nat.pow_succ]; omega
-      refine ⟨⟨by wram_simp [huCn], by wram_simp [huCkb],
-        by wram_simp [huCpb], by wram_simp [huCbb], ?_, pass + 1, L', by omega,
-        by wram_simp [hpow_succ], ?_, hL'_perm_n, ?_, ?_⟩, ?_⟩
+      refine ⟨⟨by wram_simp; exact huCl.trans huMn,
+        by wram_simp; exact (hout_cp keyBase (by decide)).trans huMkb,
+        by wram_simp; exact huCd.trans huMpb, by wram_simp; exact huCs.trans huMbb,
+        ?_, pass + 1, L', by omega, by wram_simp [hpow_succ], ?_, hL'_perm.trans hL_perm, ?_⟩, ?_⟩
       · wram_simp
         rw [Modifies.block_iff]
         intro a ha; dsimp only at ha
@@ -1050,18 +977,11 @@ theorem mergeSortPerm_exec {w kb pb bb : ℕ} (keys : List ℕ) (x : Data 18)
         have h3 := Modifies.block_iff.mp hmodO a (by dsimp only; omega)
         exact h2.trans h3
       · intro i
-        change (uC.set wRun (W + W)).mem (pb + i.val) = L'[i.val]
-        wram_simp
-        have hi_L' : i.val < L'.length := i.isLt
-        have hi_lt : i.val < keys.length := hL'_len_n ▸ hi_L'
-        rw [huCm, ArrayCopy.copyPrefix_read hi_lt]
-        exact hL'_mem i.val hi_L'
-      · intro q
-        simpa [show 2 ^ (pass + 1) = 2 * W by simp [W, Nat.pow_succ]; omega] using hL'_pw q
-      · intro q z hz
-        have h2W : 2 ^ (pass + 1) = 2 * W := by simp [W, Nat.pow_succ]; omega
-        rw [h2W] at hz ⊢
-        exact hL'_rng q z hz
+        change uC.mem (pb + i.val) = L'[i.val]
+        rw [huCm, ArrayCopy.copyPrefix_read (hfull.length_eq ▸ i.isLt)]
+        exact hL'_mem i
+      · rw [← hpow_succ, ← two_mul]
+        exact hfull.runs
       · wram_simp [hpow_succ, hwrun, Nat.log_pow Nat.one_lt_two]
         omega
   refine WP.exists_execWithin ?_
@@ -1072,7 +992,7 @@ theorem mergeSortPerm_exec {w kb pb bb : ℕ} (keys : List ℕ) (x : Data 18)
       (fun _ hu => hu.len_eq) hinit_body (by wram_simp; omega) ?_) ?_
   · refine ⟨by wram_simp, by wram_simp [hn],
       by wram_simp [hkb], by wram_simp [hpb], by wram_simp [hbb],
-      Modifies.refl _ _, fun _ hj => by wram_simp at hj⟩
+      Modifies.refl _ _, by wram_simp; exact Block.holdsList_nil _ _⟩
   · rintro yI ⟨hPI, _⟩
     obtain ⟨hyIo, hyIn, hyIkb, hyIpb, hyIbb, hmodI, hpreI⟩ := hPI
     wram_exec [hfit1]
@@ -1081,26 +1001,21 @@ theorem mergeSortPerm_exec {w kb pb bb : ℕ} (keys : List ℕ) (x : Data 18)
         (OuterInv keys kb pb bb x.mem)
         (fun y => Nat.clog 2 keys.length - Nat.log 2 (y.regs wRun)) (T := 41 * keys.length + 9)
         houter_body ?_) ?_
-    · have hRuns := stableRuns_range keys
-      refine ⟨by wram_simp [hyIn], by wram_simp [hyIkb],
+    · refine ⟨by wram_simp [hyIn], by wram_simp [hyIkb],
         by wram_simp [hyIpb], by wram_simp [hyIbb], ?_,
-        0, List.range keys.length, Nat.zero_le _, by wram_simp; rfl, ?_, List.Perm.refl _,
-        hRuns.ordered, hRuns.index_bounds⟩
+        0, List.range keys.length, Nat.zero_le _, by wram_simp; rfl, hpreI,
+        List.Perm.refl _, stableRuns_range keys⟩
       · rw [Modifies.block_iff]
         intro a ha; dsimp only at ha
         exact Modifies.block_iff.mp hmodI a (by dsimp only; omega)
-      · intro i
-        have hi_lt : i.val < keys.length := by simpa using i.isLt
-        change yI.mem (pb + i.val) = (List.range keys.length)[i.val]
-        simp [hpreI i.val hi_lt]
     · rintro yF ⟨hIF, hstopF⟩
       obtain ⟨hyFn, hyFkb, hyFpb, hyFbb, hmodF,
-        pass, perm, _, hwrunF, hperm_hold, hperm_range, hperm_pw, hperm_rng⟩ := hIF
+        pass, perm, _, hwrunF, hperm_hold, hperm_range, hruns⟩ := hIF
       have hge_n : keys.length ≤ 2 ^ pass := by
         simp only [Cond.holds_lt, hwrunF, hyFn] at hstopF; omega
       have hperm_len : perm.length = keys.length := by simpa using hperm_range.length_eq
       have hperm_stable : perm.Pairwise (StableKeyOrder keys) :=
-        StableRuns.finish ⟨hperm_pw, hperm_rng⟩ (hperm_len ▸ hge_n)
+        hruns.finish (hperm_len ▸ hge_n)
       refine ⟨?_, perm, hmodF, hperm_hold, hperm_range, hperm_stable,
         hperm_stable.imp StableKeyOrder.le, hyFn, hyFkb, hyFpb, hyFbb⟩
       wram_simp

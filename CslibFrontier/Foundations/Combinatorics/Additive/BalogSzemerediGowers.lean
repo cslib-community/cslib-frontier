@@ -15,6 +15,7 @@ public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.ZMod.Defs
 
 import Mathlib.Algebra.BigOperators.Ring.Finset
+import Mathlib.Algebra.Group.Pointwise.Set.BigOperators
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Combinatorics.Additive.PluenneckeRuzsa
 import Mathlib.Combinatorics.Pigeonhole
@@ -486,31 +487,6 @@ private theorem pluennecke_inequality {G : Type*} [AddCommGroup G] [DecidableEq 
 
 section Gowers
 
-private lemma multiset_split_of_card_eq {α : Type*} {m : Multiset α} {a b : ℕ}
-    (h : m.card = a + b) :
-    ∃ m₁ m₂ : Multiset α, m = m₁ + m₂ ∧ m₁.card = a ∧ m₂.card = b := by
-  induction m using Quotient.inductionOn with
-  | h l =>
-    refine ⟨(l.take a : Multiset α), (l.drop a : Multiset α), ?_, ?_, ?_⟩
-    · exact ((Multiset.coe_add (l.take a) (l.drop a)).symm.trans
-        (congr_arg Multiset.ofList (List.take_append_drop a l))).symm
-    · simp only [Multiset.coe_card, List.length_take]
-      have hl : l.length = a + b := by simpa using h
-      omega
-    · simp only [Multiset.coe_card, List.length_drop]
-      have hl : l.length = a + b := by simpa using h
-      omega
-
-private lemma multiset_sum_mem_nsmul {G : Type*} [AddCommMonoid G] [DecidableEq G]
-    {S : Finset G} {m : Multiset G} (hm : ∀ x ∈ m, x ∈ S) :
-    m.sum ∈ m.card • S := by
-  induction m using Multiset.induction_on with
-  | empty => simp
-  | cons a m ih =>
-    rw [Multiset.sum_cons, Multiset.card_cons, succ_nsmul']
-    refine Finset.add_mem_add (hm a (Multiset.mem_cons_self a m)) ?_
-    exact ih fun x hx ↦ hm x (Multiset.mem_cons_of_mem hx)
-
 private lemma nsmul_sub_add_nsmul_sub {G : Type*} [AddCommGroup G] [DecidableEq G]
     (S : Finset G) (k : ℕ) {a b : G}
     (ha : a ∈ k • S - k • S) (hb : b ∈ k • S - k • S) :
@@ -522,18 +498,6 @@ private lemma nsmul_sub_add_nsmul_sub {G : Type*} [AddCommGroup G] [DecidableEq 
   have h2k : (2 * k) • S = k • S + k • S := by rw [two_mul, add_nsmul]
   rw [h2k]
   exact Finset.sub_mem_sub (Finset.add_mem_add hx₁ hx₂) (Finset.add_mem_add hy₁ hy₂)
-
-private lemma nsmul_sub_sub_nsmul_sub {G : Type*} [AddCommGroup G] [DecidableEq G]
-    (S : Finset G) (k : ℕ) {a b : G}
-    (ha : a ∈ k • S - k • S) (hb : b ∈ k • S - k • S) :
-    a - b ∈ (2 * k) • S - (2 * k) • S := by
-  obtain ⟨x₁, hx₁, y₁, hy₁, rfl⟩ := Finset.mem_sub.mp ha
-  obtain ⟨x₂, hx₂, y₂, hy₂, rfl⟩ := Finset.mem_sub.mp hb
-  have heq : (x₁ - y₁) - (x₂ - y₂) = (x₁ + y₂) - (y₁ + x₂) := by abel
-  rw [heq]
-  have h2k : (2 * k) • S = k • S + k • S := by rw [two_mul, add_nsmul]
-  rw [h2k]
-  exact Finset.sub_mem_sub (Finset.add_mem_add hx₁ hy₂) (Finset.add_mem_add hy₁ hx₂)
 
 private lemma card_subset_sum_zero_le {n : ℕ} {y : Fin n → ZMod 4} (hy : y ≠ 0) :
     2 * ((Finset.univ : Finset (Finset (Fin n))).filter fun J ↦ ∑ j ∈ J, y j = 0).card ≤
@@ -660,15 +624,6 @@ private lemma exists_heavy_fiber {α β : Type*} [Fintype β] [Nonempty β] [Dec
   rw [div_le_iff₀' hβ] at hb
   exact ⟨b, by exact_mod_cast hb⟩
 
-private lemma multiset_map_prod_sum {α β : Type*} [AddCommMonoid α] [AddCommMonoid β]
-    (φ : α → β) (m : Multiset α) :
-    (m.map fun u ↦ (u, φ u)).sum = (m.sum, (m.map φ).sum) := by
-  induction m using Multiset.induction_on with
-  | empty => rfl
-  | cons a m ih =>
-    rw [Multiset.map_cons, Multiset.sum_cons, Multiset.sum_cons, Multiset.map_cons,
-      Multiset.sum_cons, ih, Prod.mk_add_mk]
-
 private lemma gowers_size_algebra {ξ twon a : ℝ} (hξ : 0 < ξ)
     (hprod : (1 / 4 : ℝ) * ξ * twon ≤ (4 * ((16384 * ξ⁻¹ ^ 4) ^ 32) ^ 2) * a) :
     ((1 : ℝ) / (2 : ℝ) ^ 900) * ξ ^ 257 * twon ≤ a := by
@@ -724,6 +679,11 @@ theorem gowers_freiman_hom_explicit (n : ℕ) (φ : (Fin n → ZMod 2) → (Fin 
     rw [hΓ_card]
     exact hQ
   obtain ⟨Γ', hΓ'_sub, hΓ'_size, hΓ'_dbl⟩ := balog_szemeredi_gowers_explicit Γ hξ hE
+  have hgraph : (↑Γ' : Set _) ⊆ (Set.univ : Set (Fin n → ZMod 2)).graphOn φ := by
+    intro p hp
+    obtain ⟨x, _, rfl⟩ := Finset.mem_image.mp (hΓ'_sub hp)
+    exact Set.mem_graphOn.mpr ⟨Set.mem_univ _, rfl⟩
+  have hfst_inj := Set.InjOn.mono hgraph (Set.fst_injOn_graph (f := φ))
   have hΓ'_pos : (0 : ℝ) < (Γ'.card : ℝ) := by
     have h2n : (0 : ℝ) < (Γ.card : ℝ) := by rw [hΓ_card]; positivity
     have hlow : 0 < (1 / 4 : ℝ) * ξ * (Γ.card : ℝ) := by positivity
@@ -738,47 +698,27 @@ theorem gowers_freiman_hom_explicit (n : ℕ) (φ : (Fin n → ZMod 2) → (Fin 
     Finset.univ.filter fun y ↦ ((0 : Fin n → ZMod 2), y) ∈ 8 • Γ' - 8 • Γ'
   obtain ⟨p₀, hp₀⟩ := hΓ'_ne
   have h0Y : (0 : Fin n → ZMod 4) ∈ Y := by
-    rw [Finset.mem_filter]
-    refine ⟨Finset.mem_univ _, ?_⟩
     have h8 : 8 • p₀ ∈ 8 • Γ' := Finset.nsmul_mem_nsmul hp₀
-    have hsub : 8 • p₀ - 8 • p₀ ∈ 8 • Γ' - 8 • Γ' := Finset.sub_mem_sub h8 h8
-    have hzero : 8 • p₀ - 8 • p₀ = ((0 : Fin n → ZMod 2), (0 : Fin n → ZMod 4)) := sub_self _
-    rwa [hzero] at hsub
+    refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩
+    change (0 : (Fin n → ZMod 2) × (Fin n → ZMod 4)) ∈ _
+    simpa only [sub_self] using Finset.sub_mem_sub h8 h8
   have hY_le_C : (Y.card : ℝ) ≤ C := by
     have hinj : (Γ' ×ˢ Y).card ≤ (16 • Γ' - 16 • Γ').card := by
       refine Finset.card_le_card_of_injOn (fun q ↦ (q.1 - p₀) + (0, q.2)) ?_ ?_
       · intro q hq
         rw [Finset.mem_coe, Finset.mem_product] at hq
         have hp_mem : q.1 - p₀ ∈ 8 • Γ' - 8 • Γ' := by
-          have h1 : q.1 + 7 • p₀ ∈ 8 • Γ' := by
-            have h8 : (8 : ℕ) • Γ' = Γ' + 7 • Γ' := by
-              rw [show (8 : ℕ) = 1 + 7 by decide, add_nsmul, one_nsmul]
-            rw [h8]
-            exact Finset.add_mem_add hq.1 (Finset.nsmul_mem_nsmul hp₀)
-          have h2 : 8 • p₀ ∈ 8 • Γ' := Finset.nsmul_mem_nsmul hp₀
-          have hsub : (q.1 + 7 • p₀) - 8 • p₀ ∈ 8 • Γ' - 8 • Γ' := Finset.sub_mem_sub h1 h2
-          have heq : (q.1 + 7 • p₀) - 8 • p₀ = q.1 - p₀ := by
-            have h8p : 8 • p₀ = p₀ + 7 • p₀ := by
-              rw [show (8 : ℕ) = 1 + 7 by decide, add_nsmul, one_nsmul]
-            rw [h8p]; abel
-          rwa [heq] at hsub
+          have hpad (p) (hp : p ∈ Γ') : p + 7 • p₀ ∈ 8 • Γ' := by
+            rw [succ_nsmul']
+            exact Finset.add_mem_add hp (Finset.nsmul_mem_nsmul hp₀)
+          simpa only [add_sub_add_right_eq_sub] using Finset.sub_mem_sub (hpad _ hq.1) (hpad _ hp₀)
         have hy_mem : (0, q.2) ∈ 8 • Γ' - 8 • Γ' := (Finset.mem_filter.mp hq.2).2
         have h16 := nsmul_sub_add_nsmul_sub Γ' 8 hp_mem hy_mem
         exact Finset.mem_coe.mpr (by simpa using h16)
       · intro q₁ hq₁ q₂ hq₂ heq
         rw [Finset.mem_coe, Finset.mem_product] at hq₁ hq₂
-        have hfst : q₁.1.1 - p₀.1 = q₂.1.1 - p₀.1 := by
-          have h1 := congr_arg Prod.fst heq
-          simpa using h1
-        have hx : q₁.1.1 = q₂.1.1 := sub_left_injective hfst
-        have hp1 : q₁.1 ∈ Γ := hΓ'_sub hq₁.1
-        have hp2 : q₂.1 ∈ Γ := hΓ'_sub hq₂.1
-        obtain ⟨x₁, _, hx₁⟩ := Finset.mem_image.mp hp1
-        obtain ⟨x₂, _, hx₂⟩ := Finset.mem_image.mp hp2
-        have hp_eq : q₁.1 = q₂.1 := by
-          rw [← hx₁, ← hx₂] at hx ⊢
-          dsimp at hx
-          rw [hx]
+        have hp_eq : q₁.1 = q₂.1 := hfst_inj hq₁.1 hq₂.1 <|
+          sub_left_injective (b := p₀.1) (by simpa using congr_arg Prod.fst heq)
         have hsnd : q₁.1.2 - p₀.2 + q₁.2 = q₂.1.2 - p₀.2 + q₂.2 := congr_arg Prod.snd heq
         rw [hp_eq] at hsnd
         exact Prod.ext hp_eq (add_left_cancel hsnd)
@@ -799,14 +739,8 @@ theorem gowers_freiman_hom_explicit (n : ℕ) (φ : (Fin n → ZMod 2) → (Fin 
   let Γ'b : Finset ((Fin n → ZMod 2) × (Fin n → ZMod 4)) :=
     Γ'.filter fun p ↦ subsetSumHom (t := t) I p.2 = b
   let A : Finset (Fin n → ZMod 2) := Γ'b.image Prod.fst
-  have hA_card : A.card = Γ'b.card := by
-    refine Finset.card_image_of_injOn fun p₁ hp₁ p₂ hp₂ heq ↦ ?_
-    have h1 := Finset.mem_image.mp (hΓ'_sub (Finset.mem_filter.mp hp₁).1)
-    have h2 := Finset.mem_image.mp (hΓ'_sub (Finset.mem_filter.mp hp₂).1)
-    obtain ⟨x₁, _, rfl⟩ := h1
-    obtain ⟨x₂, _, rfl⟩ := h2
-    dsimp at heq
-    rw [heq]
+  have hA_card : A.card = Γ'b.card := Finset.card_image_of_injOn <|
+    Set.InjOn.mono (Finset.filter_subset _ Γ') hfst_inj
   have h2t_le : (2 ^ t : ℝ) ≤ 2 * C := by
     have hY_ne : Y.card ≠ 0 := (Finset.card_pos.mpr ⟨0, h0Y⟩).ne'
     have hpow : 2 ^ Nat.log 2 Y.card ≤ Y.card := Nat.pow_log_le_self 2 hY_ne
@@ -837,67 +771,33 @@ theorem gowers_freiman_hom_explicit (n : ℕ) (φ : (Fin n → ZMod 2) → (Fin 
   have hA_mem : ∀ u ∈ A, (u, φ u) ∈ Γ' ∧ subsetSumHom (t := t) I (φ u) = b := by
     intro u hu
     obtain ⟨p, hp, rfl⟩ := Finset.mem_image.mp hu
-    have hp_filt := Finset.mem_filter.mp hp
-    obtain ⟨x, _, hx⟩ := Finset.mem_image.mp (hΓ'_sub hp_filt.1)
-    have hpeq : p = (p.1, φ p.1) := by rw [← hx]
-    rw [hpeq] at hp_filt
-    exact hp_filt
+    obtain ⟨hpΓ, hpb⟩ := Finset.mem_filter.mp hp
+    have hφ := (Set.mem_graphOn.mp (hgraph hpΓ)).2
+    simpa only [hφ, Prod.mk.eta] using And.intro hpΓ hpb
   have hFreiman : IsAddFreimanHom 8 (A : Set (Fin n → ZMod 2)) Set.univ φ := by
     refine ⟨Set.mapsTo_univ _ _, ?_⟩
     intro s r hsA hrA hs hr hsum
-    obtain ⟨s₁, s₂, rfl, hs₁, hs₂⟩ := multiset_split_of_card_eq (a := 4) (b := 4) hs
-    obtain ⟨r₁, r₂, rfl, hr₁, hr₂⟩ := multiset_split_of_card_eq (a := 4) (b := 4) hr
-    have hsum_split : s₁.sum + s₂.sum = r₁.sum + r₂.sum := by
-      simpa [Multiset.sum_add] using hsum
-    let x : Fin n → ZMod 2 := s₁.sum - r₂.sum
-    let y : Fin n → ZMod 4 := (s₁.map φ).sum - (r₂.map φ).sum
-    let y' : Fin n → ZMod 4 := (r₁.map φ).sum - (s₂.map φ).sum
-    have hx_eq : r₁.sum - s₂.sum = x := by
-      dsimp [x]
-      exact sub_eq_sub_iff_add_eq_add.mpr hsum_split.symm
-    have hmem4 : ∀ m : Multiset (Fin n → ZMod 2), (∀ u ∈ m, u ∈ A) → m.card = 4 →
-        (m.sum, (m.map φ).sum) ∈ 4 • Γ' := by
-      intro m hm hcard
-      have hpair := multiset_sum_mem_nsmul (S := Γ') (m := m.map fun u ↦ (u, φ u)) (fun p hp ↦ by
-        obtain ⟨u, hu, rfl⟩ := Multiset.mem_map.mp hp
-        exact (hA_mem u (hm u hu)).1)
-      rw [Multiset.card_map, hcard, multiset_map_prod_sum] at hpair
-      exact hpair
-    have hs₁A : ∀ u ∈ s₁, u ∈ A := fun u hu ↦ hsA (Multiset.mem_add.mpr (Or.inl hu))
-    have hs₂A : ∀ u ∈ s₂, u ∈ A := fun u hu ↦ hsA (Multiset.mem_add.mpr (Or.inr hu))
-    have hr₁A : ∀ u ∈ r₁, u ∈ A := fun u hu ↦ hrA (Multiset.mem_add.mpr (Or.inl hu))
-    have hr₂A : ∀ u ∈ r₂, u ∈ A := fun u hu ↦ hrA (Multiset.mem_add.mpr (Or.inr hu))
-    have hxy : (x, y) ∈ 4 • Γ' - 4 • Γ' :=
-      Finset.sub_mem_sub (hmem4 s₁ hs₁A hs₁) (hmem4 r₂ hr₂A hr₂)
-    have hxy' : (x, y') ∈ 4 • Γ' - 4 • Γ' := by
-      rw [← hx_eq]
-      exact Finset.sub_mem_sub (hmem4 r₁ hr₁A hr₁) (hmem4 s₂ hs₂A hs₂)
-    have hdiffY : y - y' ∈ Y := by
-      rw [Finset.mem_filter]
-      refine ⟨Finset.mem_univ _, ?_⟩
-      have h8 := nsmul_sub_sub_nsmul_sub Γ' 4 hxy hxy'
-      simpa using h8
-    have hmap_sum : ∀ m : Multiset (Fin n → ZMod 2), (∀ u ∈ m, u ∈ A) → m.card = 4 →
-        subsetSumHom (t := t) I (m.map φ).sum = 4 • b := by
-      intro m hm hcard
+    have hgraph_sum (m : Multiset (Fin n → ZMod 2)) (hm : ∀ u ∈ m, u ∈ A) (hcard : m.card = 8) :
+        (m.sum, (m.map φ).sum) ∈ 8 • Γ' := by
+      have hpair := Set.multiset_sum_mem_multiset_sum m (fun _ ↦ (↑Γ' : Set _))
+        (fun u ↦ (u, φ u)) fun u hu ↦ (hA_mem u (hm u hu)).1
+      have hsum_pair : (m.map fun u ↦ (u, φ u)).sum = (m.sum, (m.map φ).sum) := by
+        simpa only [id_eq, Multiset.map_id'] using
+          m.sum_hom₂ Prod.mk (fun _ _ _ _ ↦ rfl) rfl id φ
+      simpa only [Multiset.map_const', Multiset.sum_replicate, hcard,
+        ← Finset.coe_nsmul, Finset.mem_coe, hsum_pair] using hpair
+    have hdiff : (s.map φ).sum - (r.map φ).sum ∈ Y := by
+      refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩
+      simpa only [Prod.mk_sub_mk, hsum, sub_self] using
+        Finset.sub_mem_sub (hgraph_sum s hsA hs) (hgraph_sum r hrA hr)
+    have hmap_sum (m : Multiset (Fin n → ZMod 2)) (hm : ∀ u ∈ m, u ∈ A) (hcard : m.card = 8) :
+        subsetSumHom (t := t) I (m.map φ).sum = 8 • b := by
       rw [map_multiset_sum, Multiset.map_map]
-      have hcongr : m.map (subsetSumHom (t := t) I ∘ φ) = Multiset.replicate m.card b := by
-        refine Multiset.eq_replicate.mpr ⟨Multiset.card_map _ _, fun c hc ↦ ?_⟩
-        obtain ⟨u, hu, rfl⟩ := Multiset.mem_map.mp hc
-        exact (hA_mem u (hm u hu)).2
-      rw [hcongr, hcard, Multiset.sum_replicate]
-    have hΦ_zero : subsetSumHom (t := t) I (y - y') = 0 := by
-      rw [map_sub]
-      have hy0 : subsetSumHom (t := t) I y = 0 := by
-        dsimp [y]
-        rw [map_sub, hmap_sum s₁ hs₁A hs₁, hmap_sum r₂ hr₂A hr₂, sub_self]
-      have hy'0 : subsetSumHom (t := t) I y' = 0 := by
-        dsimp [y']
-        rw [map_sub, hmap_sum r₁ hr₁A hr₁, hmap_sum s₂ hs₂A hs₂, sub_self]
-      rw [hy0, hy'0, sub_self]
-    have hy_eq : y = y' := sub_eq_zero.mp (hI' (y - y') hdiffY hΦ_zero)
-    rw [Multiset.map_add, Multiset.map_add, Multiset.sum_add, Multiset.sum_add]
-    exact sub_eq_sub_iff_add_eq_add.mp hy_eq
+      have hconst : m.map (subsetSumHom (t := t) I ∘ φ) = m.map (fun _ ↦ b) :=
+        Multiset.map_congr rfl fun u hu ↦ (hA_mem u (hm u hu)).2
+      rw [hconst, Multiset.map_const', hcard, Multiset.sum_replicate]
+    exact sub_eq_zero.mp (hI' _ hdiff (by
+      rw [map_sub, hmap_sum s hsA hs, hmap_sum r hrA hr, sub_self]))
   exact ⟨A, hFreiman, hA_size⟩
 
 /-- **Order-8 Freiman-homomorphism extraction**: universal-constant formulation. -/

@@ -520,14 +520,6 @@ theorem fastInsertFresh_base {c U V n_max : ℕ} (hnU : n_max ≤ U)
           fun hall => Option.eq_none_iff_forall_ne_some.mpr fun v' h =>
             let ⟨loc, hloc, hql, _⟩ := (hsome v').mp h; hall loc hloc hql⟩, hsome⟩ }
 
-/-- A `SliceMapRel` map is a partial inverse of `f`, so `f` is injective on the indexed
-coordinates. -/
-private theorem SliceMapRel.inj {f : ℕ → ℕ} {P : ℕ → Prop} {X : ℕ} {m : ℕ → Option ℕ}
-    (hrel : SliceMapRel f P X m) {l₁ l₂ : ℕ} (hl₁ : l₁ < X) (hl₂ : l₂ < X) (hp₁ : P l₁)
-    (hp₂ : P l₂) (heq : f l₁ = f l₂) : l₁ = l₂ :=
-  Option.some_injective _ <|
-    ((hrel.2 _ l₁).mpr ⟨hl₁, hp₁, rfl⟩).symm.trans ((hrel.2 _ l₂).mpr ⟨hl₂, hp₂, heq.symm⟩)
-
 /-- Invariant assembly shared by both branches of `fastInsertFresh`. Given the branch's live slice
 of the target bucket `b` and its current-epoch buffer, the inserted state satisfies `CoreFastInv`,
 every off-bucket `OvermarsBucketInv`, the target-bucket `PreOvermarsBucketInv`, and

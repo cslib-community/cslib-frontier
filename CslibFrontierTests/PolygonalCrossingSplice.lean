@@ -280,51 +280,43 @@ theorem removes_orthogonal_crossing :
   intro r crossings onLine
   have hz : (0 : ℂ) ∈ crossings route := ⟨0, 3, by decide, hx, hy⟩
   refine ⟨route, hz, ?_⟩
-  obtain ⟨q, hstart, hfinish, hn, hout, hparity, hgerm, hcross, hpos, hExt, hNondeg,
-    hVisit, _, _, hOpen, _⟩ :=
+  obtain ⟨q, splice⟩ :=
     route.exists_splice_of_isolated_crossing 0 3 (by decide) (by norm_num) hx hy hpair
       route_ends_outside connector_segments_outside
-  refine ⟨q, hstart, hfinish, hn, hout, ?_, ?_, hpos, ?_,
-    hNondeg route_segments_nondegenerate, ?_, ?_, hparity r observer_disjoint_disk⟩
+  refine ⟨q, splice.start_eq, splice.finish_eq, splice.center_not_mem, splice.exterior.support_eq,
+    ?_, ?_, splice.position_eq_inside, ?_,
+    splice.nondegenerate route_segments_nondegenerate, ?_, ?_,
+    splice.exterior.parity_eq r observer_disjoint_disk.subset_compl_left⟩
   · intro b
-    obtain ⟨c, hc, he⟩ := hgerm b
+    obtain ⟨c, hc, he⟩ := splice.germs b
     rw [he, Complex.real_smul, Complex.arg_ofReal_mul hc _]
   · exact Set.ssubset_iff_exists.mpr
-      ⟨fun _ hw => (hcross hw).1, 0, hz,
-        fun h => (hcross h).2 (Metric.mem_closedBall_self zero_le_one)⟩
+      ⟨fun _ hw => (splice.crossings_subset hw).1, 0, hz,
+        fun h => (splice.crossings_subset h).2 (Metric.mem_closedBall_self zero_le_one)⟩
   · have hfirst : q.eval 0 0 = q.start := by simp [Route.eval, Route.start]
     have hlast : q.eval (Fin.last q.bends) 1 = q.finish := by simp [Route.eval, Route.finish]
-    have houtside : q.start ∉ Metric.closedBall (0 : ℂ) 1 := hstart.symm ▸ route_ends_outside 0
-    have hclosed : q.start = q.finish := hstart.trans hfinish.symm
+    have hclosed : q.start = q.finish := splice.start_eq.trans splice.finish_eq.symm
     have hneq : q.position 0 0 ≠ q.position (Fin.last q.bends) 1 := by
       apply ne_of_lt
       simp only [Route.position, Fin.val_zero, Fin.val_last, Nat.cast_zero, zero_add]
       linarith only [Nat.cast_nonneg (α := ℝ) q.bends]
     obtain ⟨a, b, u, v, hu, hv, ha, hb, hab, hua, hvb⟩ :=
-      hExt 0 (Fin.last q.bends) (by simp) (by simp) (hfirst.symm ▸ houtside)
+      splice.lift_distinct_positions 0 (Fin.last q.bends) (by simp) (by simp)
         (hfirst.trans (hclosed.trans hlast.symm)) hneq
     exact ⟨a, b, u, v, hu, hv, ha.trans hfirst, hb.trans hlast, hab,
       fun h => (lt_irrefl 0) (hua.mpr h).1, fun h => (lt_irrefl 1) (hvb.mpr h).2⟩
   · intro w hw hp hnodes
-    have hq : w ∈ q.support \ Metric.closedBall (0 : ℂ) 1 := hout.symm ▸ ⟨hp, hw⟩
+    have hq := (Set.ext_iff.mp splice.exterior.support_eq w).mpr ⟨hp, hw⟩
     obtain ⟨k, s, hs, hks⟩ := (q.mem_support_iff w).mp hq.1
-    obtain ⟨j, t, ht, hjt, hclass⟩ := hVisit k hs (hks.symm ▸ hw)
+    obtain ⟨j, t, ht, hjt, hclass⟩ := splice.exterior.visits k hs (hks.symm ▸ hw)
     refine ⟨k, s, hclass.mpr ?_, hks⟩
     by_contra hboundary
-    have ht' : t ∈ ({0, 1} : Set ℝ) :=
-      Set.Icc_sdiff_Ioo_same (show (0 : ℝ) ≤ 1 from zero_le_one) ▸ ⟨ht, hboundary⟩
-    rcases Set.mem_insert_iff.mp ht' with rfl | ht'
-    · apply hnodes j.castSucc
-      simpa only [Route.eval, AffineMap.lineMap_apply_zero] using hjt.trans hks
-    · rw [Set.mem_singleton_iff] at ht'
-      subst t
-      apply hnodes j.succ
-      simpa only [Route.eval, AffineMap.lineMap_apply_one] using hjt.trans hks
+    obtain ⟨a, ha, _⟩ := Route.exists_point_at_end_parameter j ht hboundary
+    exact hnodes a (ha.symm.trans (hjt.trans hks))
   · intro w hw L
-    obtain ⟨f, hline⟩ := hOpen w hw
+    obtain ⟨f, hline⟩ := splice.exterior.open_segments w hw
     let g (k : onLine q w L) : onLine route w L :=
-      let x : {j : Fin q.segments // w ∈ openSegment ℝ (q.point j.castSucc) (q.point j.succ)} :=
-        ⟨k.val, k.property.1⟩
+      let x : q.OpenSegmentsThrough w := ⟨k.val, k.property.1⟩
       ⟨(f x).val, (f x).property, (hline x).symm.trans k.property.2⟩
     refine Nat.card_le_card_of_injective g ?_
     intro a b hab

@@ -85,6 +85,12 @@ noncomputable def essentialPositions (f : BitString n → Bool) (free : Finset (
     Finset (Fin n) :=
   open scoped Classical in free.filter (EssentialAt f)
 
+/-- Membership in the essential positions means being free and essential. -/
+theorem mem_essentialPositions {f : BitString n → Bool} {free : Finset (Fin n)}
+    {i : Fin n} : i ∈ essentialPositions f free ↔ i ∈ free ∧ EssentialAt f i := by
+  classical
+  simp [essentialPositions]
+
 /-- Finset of all truth tables accepted by `f`. -/
 noncomputable def acceptingTables (f : BitString n → Bool) : Finset (BitString n) :=
   Finset.univ.filter fun t => f t = true
@@ -172,15 +178,22 @@ noncomputable def mcspSquare (m : ℕ) : BitString (2 ^ m) → Bool :=
 abbrev descriptionBitBound (m : ℕ) : ℕ :=
   computableFunctionsLogBound m (m ^ 2)
 
-/-- Sparsity upper bound on the accepted tables of `mcspSquare m`. -/
-theorem card_accepting_mcspSquare_le (m : ℕ) :
-    (acceptingTables (mcspSquare m)).card ≤ 2 ^ descriptionBitBound m := by
-  have hAccepted : (↑(acceptingTables (mcspSquare m)) : Set (BitString (2 ^ m))) =
-      {T | (⟨m, T, m ^ 2⟩ : MCSP.Instance) ∈ Cslib.MCSP} := by
+/-- The circuit description bound at an arbitrary exact MCSP cutoff. -/
+private theorem card_accepting_mcsp_slice_le (s : ℕ → ℕ) (m : ℕ) :
+    (acceptingTables ((GapMCSP.yesSet s).slice (2 ^ m))).card ≤
+      2 ^ computableFunctionsLogBound m (s m) := by
+  have hAccepted :
+      (↑(acceptingTables ((GapMCSP.yesSet s).slice (2 ^ m))) : Set (BitString (2 ^ m))) =
+      {T | (⟨m, T, s m⟩ : MCSP.Instance) ∈ Cslib.MCSP} := by
     ext T
     simp [MCSP.mem_iff, MCSP.Instance.function]
   rw [← Set.ncard_coe_finset, hAccepted, MCSP.ncard_setOf_mem]
-  exact card_computableFunctions_le_two_pow m (m ^ 2)
+  exact card_computableFunctions_le_two_pow m (s m)
+
+/-- Sparsity upper bound on the accepted tables of `mcspSquare m`. -/
+theorem card_accepting_mcspSquare_le (m : ℕ) :
+    (acceptingTables (mcspSquare m)).card ≤ 2 ^ descriptionBitBound m :=
+  card_accepting_mcsp_slice_le (fun j => j ^ 2) m
 
 /-- Both constant truth tables are accepted by `mcspSquare m` for `1 ≤ m`. -/
 theorem mcspSquare_constant_table (m : ℕ) (hm : 1 ≤ m) (b : Bool) :
@@ -190,22 +203,32 @@ theorem mcspSquare_constant_table (m : ℕ) (hm : 1 ≤ m) (b : Bool) :
   rw [Boolean.complexity_const]
   exact Nat.one_le_pow _ _ hm
 
+/-- An accepting restriction loses at most the cutoff's circuit-description bit bound. -/
+theorem mcsp_slice_restriction_loss (s : ℕ → ℕ) (m : ℕ) (center : BitString (2 ^ m))
+    (free : Finset (Fin (2 ^ m))) (accepted : (GapMCSP.yesSet s).slice (2 ^ m) center = true) :
+    free.card ≤
+      (essentialPositions (fun x => (GapMCSP.yesSet s).slice (2 ^ m) (free.piecewise x center))
+        free).card +
+        computableFunctionsLogBound m (s m) := by
+  classical
+  let f := (GapMCSP.yesSet s).slice (2 ^ m)
+  let ess := essentialPositions (fun x => f (free.piecewise x center)) free
+  have hPow := (pow_card_inessential_le f center free accepted).trans
+    (card_accepting_mcsp_slice_le s m)
+  change 2 ^ (free \ ess).card ≤ 2 ^ computableFunctionsLogBound m (s m) at hPow
+  have hLost := (Nat.pow_le_pow_iff_right (by decide : 1 < (2 : ℕ))).mp hPow
+  have hSubset : ess ⊆ free := Finset.filter_subset _ _
+  have hParts := Finset.card_sdiff_add_card_eq_card hSubset
+  change free.card ≤ ess.card + computableFunctionsLogBound m (s m)
+  omega
+
 /-- Essential-coordinate lower bound for any accepting restriction of `mcspSquare m`. -/
 theorem mcspSquare_restriction_loss (m : ℕ) (center : BitString (2 ^ m))
     (free : Finset (Fin (2 ^ m))) (accepted : mcspSquare m center = true) :
     free.card ≤
       (essentialPositions (fun x => mcspSquare m (free.piecewise x center)) free).card +
-        descriptionBitBound m := by
-  classical
-  let ess := essentialPositions (fun x => mcspSquare m (free.piecewise x center)) free
-  have hPow := (pow_card_inessential_le (mcspSquare m) center free accepted).trans
-    (card_accepting_mcspSquare_le m)
-  change 2 ^ (free \ ess).card ≤ 2 ^ descriptionBitBound m at hPow
-  have hLost := (Nat.pow_le_pow_iff_right (by decide : 1 < (2 : ℕ))).mp hPow
-  have hSubset : ess ⊆ free := Finset.filter_subset _ _
-  have hParts := Finset.card_sdiff_add_card_eq_card hSubset
-  change free.card ≤ ess.card + descriptionBitBound m
-  omega
+        descriptionBitBound m :=
+  mcsp_slice_restriction_loss (fun j => j ^ 2) m center free accepted
 
 /-- A near-linear lower bound in `N = 2^m`, with an explicit `O(m^2 log m)` loss. -/
 theorem mcspSquare_near_linear (m : ℕ) (hm : 1 ≤ m) :

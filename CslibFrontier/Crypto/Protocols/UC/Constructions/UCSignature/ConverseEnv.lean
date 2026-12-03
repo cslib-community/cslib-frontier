@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Tactic.EncLen
@@ -175,29 +176,17 @@ private theorem computable_replyGetVer :
 
 private theorem computable_signQuery :
     ComputableInPolyTime (fun msg : List Bool => ((0 : Fin 2), SigInput.sign msg))
-      encBits sigPartyPort.query :=
-  (ComputableInPolyTime.const (encIn := encBits) (encOut := encFinEnum (Fin 2)) 0).prod
-    (computable_sigInputEquiv_symm.comp ((ComputableInPolyTime.sumInr _ _).comp
-      ((ComputableInPolyTime.sumInr _ _).comp (ComputableInPolyTime.sumInl _ _))))
+      encBits sigPartyPort.query := by
+  change ComputableInPolyTime _ encBits (encProd (encFinEnum (Fin 2)) encSigInput)
+  fun_prop
 
 private theorem computable_verifyQuery :
     ComputableInPolyTime
       (fun t : List Bool × List Bool × List Bool =>
         ((1 : Fin 2), SigInput.verify t.1 t.2.1 t.2.2))
-      (encProd encBits (encProd encBits encBits)) sigPartyPort.query :=
-  (ComputableInPolyTime.const (encOut := encFinEnum (Fin 2)) 1).prod
-    (computable_sigInputEquiv_symm.comp ((ComputableInPolyTime.sumInr _ _).comp
-      ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInr _ _).comp
-        ((ComputableInPolyTime.sumInr _ _).comp (ComputableInPolyTime.sumInl _ _))))))
-
-/-- Sequence two oracle-PPT computations, ignoring the first result. -/
-private theorem isOraclePPTOn_seq {Op α β γ : Type} [DecidableEq Op]
-    {encIn : α ↪ List Bool} {encMid : β ↪ List Bool} {encOut : γ ↪ List Bool}
-    {first : α → WordOracleComp Op β} {second : α → WordOracleComp Op γ}
-    (h1 : IsOraclePPTOn encIn encMid first) (h2 : IsOraclePPTOn encIn encOut second) :
-    IsOraclePPTOn encIn encOut (fun a => first a >>= fun _ => second a) :=
-  h1.bind_with (second := fun a _ => second a)
-    (h2.preprocess (ComputableInPolyTime.fst encIn encMid))
+      (encProd encBits (encProd encBits encBits)) sigPartyPort.query := by
+  change ComputableInPolyTime _ _ (encProd (encFinEnum (Fin 2)) encSigInput)
+  fun_prop
 
 /-- One lowered three-step pull handshake `q1 → tick → q2` is uniform strict oracle PPT. -/
 private theorem isOraclePPTOn_handshake {α : Type} {encIn : α ↪ List Bool}
@@ -207,13 +196,11 @@ private theorem isOraclePPTOn_handshake {α : Type} {encIn : α ↪ List Bool}
     IsOraclePPTOn encIn sigPartyPort.reply (fun a =>
       envPartyCall (limit a) (q1 a) >>= fun _ =>
         envTickCall (limit a) tick >>= fun _ => envPartyCall (limit a) q2) :=
-  isOraclePPTOn_seq
-    ((IsOraclePPTOn.query_take (Sum.inl () : Unit ⊕ Unit) hq1.encoding_comp hlim).map
-      sigPartyPort.replyDecoder.computableInPolyTime)
-    (isOraclePPTOn_seq
-      ((IsOraclePPTOn.query_take (Sum.inr () : Unit ⊕ Unit)
-        (ComputableInPolyTime.const (sigRealNetPort.query (.inr tick))) hlim).map
-        sigRealNetPort.replyDecoder.computableInPolyTime)
+  ((IsOraclePPTOn.query_take (Sum.inl () : Unit ⊕ Unit) hq1.encoding_comp hlim).map
+    sigPartyPort.replyDecoder.computableInPolyTime).seq
+    (((IsOraclePPTOn.query_take (Sum.inr () : Unit ⊕ Unit)
+      (ComputableInPolyTime.const (sigRealNetPort.query (.inr tick))) hlim).map
+      sigRealNetPort.replyDecoder.computableInPolyTime).seq
       ((IsOraclePPTOn.query_take (Sum.inl () : Unit ⊕ Unit)
         (ComputableInPolyTime.const (sigPartyPort.query q2)) hlim).map
         sigPartyPort.replyDecoder.computableInPolyTime))
@@ -276,8 +263,8 @@ private theorem isOraclePPTOn_envSignWord :
       ((ComputableInPolyTime.cons encBits).comp
         ((hmsg.comp (ComputableInPolyTime.fst encH sigPartyPort.reply)).prod
           (hlog.comp (ComputableInPolyTime.fst encH sigPartyPort.reply))))
-  exact (hhs.map_with (f := fun x r => (replyGetSig r, x.2.1.2 :: x.2.2)) hmap).congr
-    fun _ _ _ _ => by simp only [envSignWord, map_eq_bind_pure_comp, bind_assoc]; rfl
+  exact (hhs.map_with (f := fun x r => (replyGetSig r, x.2.1.2 :: x.2.2)) hmap).of_eq
+    fun _ => by simp only [envSignWord, map_eq_bind_pure_comp, bind_assoc]; rfl
 
 private theorem isOraclePPTOn_envRun {forger : Forger}
     (hforger : IsOraclePPT (encProd encBits encBits) forger) :
@@ -413,7 +400,6 @@ private theorem envWord_eq_lowerWith (forger : Forger) (e : EnvParam) :
 theorem isPPT_sigForgerEnv {forger : Forger}
     (hforger : IsOraclePPT (encProd encBits encBits) forger) :
     (sigForgerEnv forger).IsPPT sigPartyPort sigRealNetPort :=
-  (isOraclePPTOn_envWord hforger).congr fun e _ o t =>
-    congrArg (fun prog => ProbOracleComp.runWith o prog t) (envWord_eq_lowerWith forger e)
+  (isOraclePPTOn_envWord hforger).of_eq (envWord_eq_lowerWith forger)
 
 end Cslib.Crypto.Protocols.UC

@@ -48,6 +48,7 @@ SOURCE_CHECK_NAMES = frozenset({
     "Encoding readability report",
     "Projection chain ratchet (changed modules)",
     "Projection chain report",
+    "Dead code (changed files)",
     "Documentation pins",
     "Playground Lean declaration links",
 })
@@ -463,6 +464,15 @@ class AncestorHandoffFailurePolicyTests(unittest.TestCase):
         self.assertIn("RESTORED_LAKE_KEY: ${{ steps.lake-cache.outputs.cache-matched-key }}", step["env"])
         for name in ("Stage merge-group build outputs", "Upload merge-group build outputs"):
             self.assertIn("github.event_name == 'merge_group' &&", self.steps[names.index(name)]["if"])
+
+    def test_every_handoff_reader_can_be_told_to_download_with_gh_only(self):
+        readers = [step for step in self.steps
+                   if step.get("run", "").find("scripts/cache_handoff.py restore") >= 0]
+        self.assertEqual([step.get("id") for step in readers],
+                         ["ancestor-handoff", "pr-handoff", "main-handoff"])
+        for step in readers:
+            self.assertIn("HANDOFF_DOWNLOAD: ${{ vars.HANDOFF_DOWNLOAD }}", step["env"])
+            self.assertIn("GH_TOKEN: ${{ github.token }}", step["env"])
 
     def test_no_later_step_runs_after_the_guard_fails(self):
         # A failed step skips every later step whose condition has no status function. Those that

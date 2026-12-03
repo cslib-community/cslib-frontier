@@ -98,6 +98,8 @@ The full computational theorems with `IsOraclePPT` reduction certificates on `MA
   `Q_v = 0 ∨ Q_v ∣ 2 ^ width`).
 * `Cslib.Crypto.succProbability_vqForgeExperiment_prf_le`: finite query-bounded step of Exercise 6.2
   (`≤ PRF.advantage F (vqMacToPrfAdversary A) + Q_v / Fintype.card R`).
+* `Cslib.Crypto.forgeExperiment_prf_queryBound_and_success_le`: the single-verification
+  specialization for the ordinary forgery experiment.
 
 ## References
 
@@ -1146,5 +1148,30 @@ theorem succProbability_vqForgeExperiment_prf_le {Key D R : Type} [Fintype Key] 
         rw [Game.advantage_pure_false]
     _ ≤ PRF.advantage F (vqMacToPrfAdversary A) + Q_v / Fintype.card R :=
         add_le_add le_rfl hideal_le
+
+/-- Finite query-bounded step of [BonehShoup2023], v0.6, Theorem 6.2 (printed p. 224).
+For a keyed function on finite types, embed the strong MAC forger as a single-verification
+adversary. The resulting PRF reduction makes at most `Q + 1` queries, and the forgery
+probability is bounded by its PRF advantage plus the reciprocal of the tag-space size.
+The theorem uses one finite instance and counts oracle queries. The uniform polynomial-time
+security implication is outside this statement. -/
+theorem forgeExperiment_prf_queryBound_and_success_le {Key D R : Type}
+    [Fintype Key] [Nonempty Key] [Fintype D] [DecidableEq D]
+    [Fintype R] [DecidableEq R] [Nonempty R]
+    (F : Key → D → R) (A : Unit → ProbOracleComp (fun _ : D => R) (D × R))
+    {Q : ℕ} (hA : (A ()).IsQueryBounded Q) :
+    have : Inhabited R := Classical.inhabited_of_nonempty ‹Nonempty R›
+    let B := vqMacToPrfAdversary (forgerToVq A)
+    B.IsQueryBounded (Q + 1) ∧
+      Experiment.succProbability
+        (forgeExperiment (((), ·) <$> ProbComp.uniform Key)
+          (Signer.ofSign fun k m => pure (F k m))
+          (fun _ k m σ => decide (F k m = σ)) freshPair A) ≤
+        PRF.advantage F B + 1 / Fintype.card R := by
+  let _ : Inhabited R := Classical.inhabited_of_nonempty ‹Nonempty R›
+  have hv := isVerificationQueryBounded_forgerToVq A ()
+  refine ⟨isQueryBounded_vqMacToPrfAdversary (isSigningQueryBounded_forgerToVq hA) hv, ?_⟩
+  simpa only [Experiment.succProbability, eval_vqForgeExperiment_forgerToVq, Nat.cast_one] using
+    succProbability_vqForgeExperiment_prf_le F 1 hv
 
 end Cslib.Crypto

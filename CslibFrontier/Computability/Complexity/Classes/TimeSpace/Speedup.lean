@@ -25,7 +25,7 @@ import Mathlib.Data.Nat.Size
 import CslibFrontier.Tactic.EncLen
 
 /-!
-# The time–space speedup: `TISP(t, s) ⊆ Σ₂TIME`
+# The time–space speedup for a machine on a virtual input
 
 A machine running in time `T` and work space `S` is simulated in two-quantifier alternating time by
 guessing configurations. The existential player writes `b = ⌊√T⌋ + 1` configurations of the
@@ -37,28 +37,22 @@ This is the speedup lemma of [Kannan][Kannan1984], in the form of Arora and Bara
 §5.4) and of
 [Fortnow, Lipton, van Melkebeek and Viglas, Lemma 3.1][FortnowLiptonVanMelkebeekViglas2005].
 
-**The bound is weaker than the textbook one.** The textbook bound is `TISP(t, s) ⊆ Σ₂TIME(√(t s))`.
-This file proves `TISP(t, s) ⊆ Σ₂TIME(√t · (s + n log² n + log² t))`. The verifier recomputes a
-block step by step, and each step copies the whole configuration of `O(s + log n)` bits, so a block
-of `√t` steps costs `√t · s` rather than `√t + s`. Reaching `√(t s)` needs a simulation whose
-steps cost `O(1)` amortized, and that remains open. The weaker bound still suffices for the
-Arora–Barak instance `TISP(n¹², n²) ⊆ Σ₂TIME(n⁸)`. At `t = n¹²` and `s = n²` the general bound
-would give `n⁷`.
-
 The simulation reads the input through an oracle `look` (`Turing.MultiTapeTM.Universal.lookStep`),
 not from the instance. The input of the simulated machine is then any word `ι a` that `look`
 describes from a short parameter `P a`. The lower bound `NTIME(n) ⊄ TISP(n^{1.2}, n^{0.2})` needs
 exactly this: it simulates a machine on an input padded to a polynomial length, without writing the
 padding.
 
+**The bound is weaker than the textbook one.** The verifier recomputes a block step by step, and
+each step copies the whole configuration of `O(s + log n)` bits, so a block of `√T` steps costs
+`√T · s` rather than `√T + s`. For a machine that reads its own instance,
+`Cslib.Complexity.TISP_subset_SigmaTwoTIME_windowed` replaces the block check by the windowed
+simulation and gets `√(t (n + s))` up to a logarithm, the textbook `√(t s)` for `n ≤ s ≤ t`.
+
 ## Main results
 
 * `Cslib.Complexity.mem_SigmaTwoTIME_of_virtualRun`: the speedup for a machine on an input
   described by an oracle, with an explicit cost bound.
-* `Cslib.Complexity.TISP_subset_SigmaTwoTIME`: `TISP(t, s) ⊆ Σ₂TIME(τ)` whenever
-  `(√t + 1) · (s + (n + 1) (log n)² + (log t)²) = O(τ)`.
-* `Cslib.Complexity.TISP_pow_twelve_subset_SigmaTwoTIME`: `TISP(n¹², n²) ⊆ Σ₂TIME(n⁸)`, the
-  Arora–Barak instance.
 
 ## References
 
@@ -96,7 +90,7 @@ private lemma length_eSym_inputSymbol_le (y : List Bool) (q : ℕ) :
 /-- **Honest configurations.** Along the simulation of the description of a machine within the
 space `s`, the configuration is encoded within `O(s + log n)` bits, at most one symbol is
 emitted while the machine computes a single bit, and the input head stays on the input. -/
-private lemma honest_bounds {y : List Bool} {b : Bool} {T s : ℕ}
+lemma honest_bounds {y : List Bool} {b : Bool} {T s : ℕ}
     (hM : M.ComputesInTimeAndSpace y [b] T s) (j : ℕ) :
     (eCfg ((stepOut (desc eS eBit M) (y.map eBit))^[j] (init (desc eS eBit M), [])).1).length ≤
         (12 * descLen (desc eS eBit M) + 40) * (s + (encNat y.length).length + 2) ∧
@@ -254,6 +248,26 @@ private lemma iterate_lookRun {π : Type} (d : Desc) (look : π × ℕ → Optio
   rw [Function.iterate_mul]
   rfl
 
+/-- **The test of a chain's last state**: whether the output list of a state `(p, (c, o))` is
+`[1]`, in linear time. -/
+theorem computableInO_decide_one_eq_output {π X : Type} (eP : π ↪ List Bool)
+    (eX : X ↪ List Bool) :
+    ComputableInO (fun x : π × (X × List ℕ) => decide ([1] = x.2.2))
+      (encProd eP (encProd eX (encList encUnary))) encBool
+      (fun x => (encProd eP (encProd eX (encList encUnary)) x).length)
+      (fun x => (encProd eP (encProd eX (encList encUnary)) x).length) := by
+  have h := (ComputableInO.const (encIn := encProd eP (encProd eX (encList encUnary)))
+    (encMid := encList encUnary) [1]).eq'
+    (ComputableInO.snd eP (encProd eX (encList encUnary))).snd'
+  have h1 : (encList encUnary [1]).length ≤ 4 := by decide
+  have h2 (x : π × (X × List ℕ)) : (encList encUnary x.2.2).length ≤
+      (encProd eP (encProd eX (encList encUnary)) x).length := by
+    simp only [length_encProd]; omega
+  refine h.mono 64 (fun x => ?_) (fun x => ?_)
+  · nlinarith [h2 x]
+  · have hx := h2 x
+    enc_len at hx ⊢
+
 variable {α : Type} {enc : α ↪ List Bool}
 
 /-- **The speedup by a virtual run.** Let `M` compute the bit `g a` from the input `ι a` within
@@ -297,21 +311,7 @@ theorem mem_SigmaTwoTIME_of_virtualRun {π : Type} [Inhabited π] {eP : π ↪ L
       (Finset.mem_range.mpr (Nat.lt_succ_of_le hk)))
   have hnext := hrun.prod (ComputableInO.const (encMid := encBool) true)
   -- the test: the output is the bit `1`
-  have hgoal : ComputableInO (fun x : π × (SCfg × List ℕ) => decide ([1] = x.2.2))
-      (encProd eP (encProd eCfg (encList encUnary))) encBool
-      (fun x => (encProd eP (encProd eCfg (encList encUnary)) x).length)
-      (fun x => (encProd eP (encProd eCfg (encList encUnary)) x).length) := by
-    have h := (ComputableInO.const (encIn := encProd eP (encProd eCfg (encList encUnary)))
-      (encMid := encList encUnary) [1]).eq'
-      (ComputableInO.snd eP (encProd eCfg (encList encUnary))).snd'
-    have h1 : (encList encUnary [1]).length ≤ 4 := by decide
-    have h2 (x : π × (SCfg × List ℕ)) : (encList encUnary x.2.2).length ≤
-        (encProd eP (encProd eCfg (encList encUnary)) x).length := by
-      simp only [length_encProd]; omega
-    refine h.mono 64 (fun x => ?_) (fun x => ?_)
-    · nlinarith [h2 x]
-    · have hx := h2 x
-      enc_len at hx ⊢
+  have hgoal := computableInO_decide_one_eq_output eP eCfg
   refine mem_SigmaTwoTIME_of_chain (eS := encProd eCfg (encList encUnary)) (t := τ)
     (s₀ := (init d, [])) (next := lookRun d look) hP hnext hgoal ?_ ?_
   · intro a bw m h
@@ -434,166 +434,5 @@ theorem mem_SigmaTwoTIME_of_virtualRun {π : Type} [Inhabited π] {eP : π ↪ L
         exact hcfg _
       rw [List.length_map, List.length_range] at hl
       exact cert_arith hz hl
-
-/-- The square root of a linear bound, up to a constant. -/
-private lemma sqrt_mul_add_le (c₁ c₂ t : ℕ) :
-    Nat.sqrt (c₁ * t + c₂) + 1 ≤ (c₁ + c₂ + 1) * (Nat.sqrt t + 1) := by
-  have ht := Nat.lt_succ_sqrt' t
-  rw [Nat.succ_eq_add_one] at ht
-  refine Nat.succ_le_of_lt (Nat.sqrt_lt'.mpr ?_)
-  have h₁ : 1 ≤ (Nat.sqrt t + 1) ^ 2 := Nat.one_le_pow _ _ (Nat.succ_pos _)
-  have h₄ : (c₁ + c₂ + 1) * (Nat.sqrt t + 1) ^ 2 ≤
-      ((c₁ + c₂ + 1) * (Nat.sqrt t + 1)) ^ 2 := by
-    rw [mul_pow, sq (c₁ + c₂ + 1)]
-    exact Nat.mul_le_mul_right _ (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
-  nlinarith [Nat.mul_le_mul_left c₁ ht.le]
-
-/-- The length of a linear bound, up to an additive constant. -/
-private lemma size_mul_add_le (c₁ c₂ t : ℕ) : (c₁ * t + c₂).size ≤ t.size + c₁ + c₂ := by
-  have ht := Nat.lt_size_self t
-  have h₁ : c₁ < 2 ^ c₁ := Nat.lt_two_pow_self
-  have h₂ : c₂ < 2 ^ c₂ := Nat.lt_two_pow_self
-  have h₃ : 1 ≤ 2 ^ t.size := Nat.one_le_two_pow
-  have h₄ : c₁ * t ≤ 2 ^ c₁ * 2 ^ t.size := Nat.mul_le_mul h₁.le ht.le
-  have h₅ : 2 ^ (t.size + c₁ + c₂) = (2 ^ c₁ * 2 ^ t.size) * 2 ^ c₂ := by
-    rw [pow_add, pow_add]; ring
-  rw [Nat.size_le, h₅]
-  have h₆ : 1 ≤ 2 ^ c₁ * 2 ^ t.size := Nat.one_le_iff_ne_zero.mpr (by positivity)
-  nlinarith
-
-/-- **The time–space speedup: `TISP(t, s) ⊆ Σ₂TIME(√t · (s + n log² n + log² t))`.** A problem
-decidable within time `O(t)` and work space `O(s)` simultaneously is in `Σ₂TIME(τ)` for every
-`τ` with `(√t + 1) · (s + (n + 1) (log n)² + (log t)²) = O(τ)`. The textbook bound is
-`Σ₂TIME(√(t s))`; the factor `s` here, rather than `√s`, comes from copying a configuration of
-`O(s)` bits at each of the `√t` steps of the checked block. -/
-theorem TISP_subset_SigmaTwoTIME {t s τ : ℕ → ℕ}
-    (hτ : ∃ C, ∀ n, (Nat.sqrt (t n) + 1) * (s n + (n + 1) * (n.size + 1) ^ 2 +
-      ((t n).size + 1) ^ 2) ≤ C * τ n + C) :
-    TISP enc t s ⊆ SigmaTwoTIME enc τ := by
-  obtain ⟨C, hC⟩ := hτ
-  intro A hA
-  obtain ⟨c, ⟨k, State, hfin, M, hM⟩, -⟩ := mem_TISP_iff_computableInO.mp hA
-  have hset : A = {a | indicator A a = true} := Set.ext (indicator_eq_iff.mp rfl)
-  rw [hset]
-  have hP : ComputableInO (fun a => (enc a).map eBit) enc (encList encUnary)
-      (fun a => (enc a).length) (fun a => (enc a).length) :=
-    computableInO_map_eBit.comp_linear (ComputableInO.of_eq (encMid := encBits) fun _ => rfl)
-  have hPlen (a : α) := length_encList_map_eBit_le (enc a)
-  refine mem_SigmaTwoTIME_of_virtualRun (ι := enc) (g := indicator A) (M := M)
-    (T := fun a => c * (t (enc a).length + 1)) (S := fun a => c * (s (enc a).length + 1))
-    (fun a => hM a) hP inputSymbol_stream_inO (fun a q _ => rfl)
-    (L := fun a => 12 * ((enc a).length + 2) * ((enc a).length.size + 2) ^ 2)
-    (fun a q hq => ?_) ?_
-  · -- the cost of the input oracle
-    have he := hPlen a
-    have hm : (encNat q).length ≤ (enc a).length.size + 1 := by
-      have := (length_encNat_mono hq).trans
-        (length_encNat_add_le (enc a).length 1)
-      rwa [length_encNat_eq_size (enc a).length] at this
-    simp only [length_encProd]
-    generalize (encList encUnary ((enc a).map eBit)).length = e at he ⊢
-    generalize (encNat q).length = m at hm ⊢
-    generalize (enc a).length = n at he hm ⊢
-    have hY : (m + 1) ^ 2 ≤ (n.size + 2) ^ 2 := Nat.pow_le_pow_left (by omega) 2
-    have hY1 : m + 1 ≤ (m + 1) ^ 2 := Nat.le_self_pow two_ne_zero _
-    have h1 : (e + 1) * (m + 1) ^ 2 ≤ (3 * n + 1) * (n.size + 2) ^ 2 :=
-      Nat.mul_le_mul (by omega) hY
-    have hY0 : 1 ≤ (n.size + 2) ^ 2 := Nat.one_le_pow _ _ (by omega)
-    have h2 : n * 1 ≤ n * (n.size + 2) ^ 2 := Nat.mul_le_mul_left _ hY0
-    linarith
-  · -- the bound
-    refine ⟨(c + c + 1) * (c + c + 100 + (c + c + 1) ^ 2) * C, fun a => ?_⟩
-    obtain ⟨p, hp, hpn⟩ : ∃ p, (encList encUnary ((enc a).map eBit)).length = p ∧
-        p ≤ 3 * (enc a).length := ⟨_, rfl, hPlen a⟩
-    simp only [hp]
-    generalize (enc a).length = n at hpn ⊢
-    have hsq := sqrt_mul_add_le c c (t n)
-    have hsz := size_mul_add_le c c (t n)
-    have hct : c * (t n + 1) = c * t n + c := by ring
-    rw [hct]
-    have hs1 : 1 ≤ (n.size + 1) ^ 2 := Nat.one_le_pow _ _ (by omega)
-    have ht1 : 1 ≤ ((t n).size + 1) ^ 2 := Nat.one_le_pow _ _ (by omega)
-    have hQ1 : 1 ≤ s n + (n + 1) * (n.size + 1) ^ 2 + ((t n).size + 1) ^ 2 := by omega
-    have hn : n + 1 ≤ (n + 1) * (n.size + 1) ^ 2 := Nat.le_mul_of_pos_right _ hs1
-    have hsn : (n.size + 1) ^ 2 ≤ (n + 1) * (n.size + 1) ^ 2 :=
-      Nat.le_mul_of_pos_left _ (Nat.succ_pos n)
-    have h3 : 12 * (n + 2) * (n.size + 2) ^ 2 ≤ 96 * ((n + 1) * (n.size + 1) ^ 2) := by
-      have h₁ : (n.size + 2) ^ 2 ≤ 4 * (n.size + 1) ^ 2 := by nlinarith
-      have h₂ := Nat.mul_le_mul (show 12 * (n + 2) ≤ 24 * (n + 1) by omega) h₁
-      linarith
-    have h5 : ((c * t n + c).size + 1) ^ 2 ≤ (c + c + 1) ^ 2 * ((t n).size + 1) ^ 2 := by
-      rw [← mul_pow]
-      refine Nat.pow_le_pow_left ?_ 2
-      have := Nat.mul_le_mul_left (c + c) (Nat.succ_pos (t n).size)
-      nlinarith
-    have hcQ := Nat.mul_le_mul_left c hQ1
-    have h5' := Nat.mul_le_mul_left ((c + c + 1) ^ 2)
-      (show ((t n).size + 1) ^ 2 ≤ s n + (n + 1) * (n.size + 1) ^ 2 + ((t n).size + 1) ^ 2 by
-        omega)
-    have hcs := Nat.mul_le_mul_left c
-      (show s n ≤ s n + (n + 1) * (n.size + 1) ^ 2 + ((t n).size + 1) ^ 2 by omega)
-    have hsum : c * (s n + 1) + p + 12 * (n + 2) * (n.size + 2) ^ 2 + (n.size + 1) ^ 2 +
-        ((c * t n + c).size + 1) ^ 2 ≤ (c + c + 100 + (c + c + 1) ^ 2) *
-          (s n + (n + 1) * (n.size + 1) ^ 2 + ((t n).size + 1) ^ 2) := by
-      nlinarith
-    calc (Nat.sqrt (c * t n + c) + 1) * (c * (s n + 1) + p + 12 * (n + 2) * (n.size + 2) ^ 2 +
-          (n.size + 1) ^ 2 + ((c * t n + c).size + 1) ^ 2)
-        ≤ ((c + c + 1) * (Nat.sqrt (t n) + 1)) * ((c + c + 100 + (c + c + 1) ^ 2) *
-          (s n + (n + 1) * (n.size + 1) ^ 2 + ((t n).size + 1) ^ 2)) := Nat.mul_le_mul hsq hsum
-      _ = (c + c + 1) * (c + c + 100 + (c + c + 1) ^ 2) * ((Nat.sqrt (t n) + 1) *
-          (s n + (n + 1) * (n.size + 1) ^ 2 + ((t n).size + 1) ^ 2)) := by ring
-      _ ≤ (c + c + 1) * (c + c + 100 + (c + c + 1) ^ 2) * (C * τ n + C) :=
-        Nat.mul_le_mul_left _ (hC n)
-      _ = _ := by ring
-
-/-- The square of the length of a number is linear in the number. -/
-private lemma size_succ_sq_le (n : ℕ) : (n.size + 1) ^ 2 ≤ 8 * (n + 1) := by
-  have h₁ : ∀ k : ℕ, (k + 1) ^ 2 ≤ 4 * 2 ^ k := by
-    intro k
-    induction k with
-    | zero => decide
-    | succ k ih =>
-      have := Nat.lt_two_pow_self (n := k)
-      have h2 : 2 ^ (k + 1) = 2 * 2 ^ k := by ring
-      rw [h2]
-      nlinarith
-  have h₂ : 2 ^ n.size ≤ 2 * (n + 1) := by
-    rcases Nat.eq_zero_or_pos n with rfl | hn
-    · simp
-    · obtain ⟨k, hk⟩ : ∃ k, n.size = k + 1 :=
-        Nat.exists_eq_add_one.mpr (Nat.size_pos.mpr hn)
-      have : 2 ^ k ≤ n := Nat.lt_size.mp (by omega)
-      rw [hk, pow_succ]
-      omega
-  have := h₁ n.size
-  omega
-
-/-- The length of the twelfth power. -/
-private lemma size_pow_twelve_le (n : ℕ) : ((n + 1) ^ 12).size + 1 ≤ 13 * (n.size + 1) := by
-  have h₁ : (n + 1).size ≤ n.size + 1 := by
-    rw [Nat.size_le, pow_succ]
-    have := Nat.lt_size_self n
-    omega
-  have h₂ : ((n + 1) ^ 12).size ≤ 12 * (n + 1).size := by
-    rw [Nat.size_le, pow_mul']
-    exact Nat.pow_lt_pow_left (Nat.lt_size_self _) (by decide)
-  omega
-
-/-- **Arora–Barak's instance of the speedup: `TISP(n¹², n²) ⊆ Σ₂TIME(n⁸)`**, the inclusion used in
-the proof of `NTIME(n) ⊄ TISP(n^{1.2}, n^{0.2})` ([AroraBarak09], §5.4). -/
-theorem TISP_pow_twelve_subset_SigmaTwoTIME :
-    TISP enc (fun n => (n + 1) ^ 12) (fun n => (n + 1) ^ 2) ⊆
-      SigmaTwoTIME enc (fun n => (n + 1) ^ 8) := by
-  refine TISP_subset_SigmaTwoTIME ⟨2722, fun n => ?_⟩
-  rw [show (n + 1) ^ 12 = ((n + 1) ^ 6) ^ 2 by ring, Nat.sqrt_eq', ← pow_mul]
-  have h₂ : (((n + 1) ^ 12).size + 1) ^ 2 ≤ 169 * (n.size + 1) ^ 2 :=
-    (Nat.pow_le_pow_left (size_pow_twelve_le n) 2).trans_eq (by ring)
-  have h₅ : (n + 1) ^ 2 + (n + 1) * (n.size + 1) ^ 2 + (((n + 1) ^ 12).size + 1) ^ 2 ≤
-      1361 * (n + 1) ^ 2 := by
-    nlinarith [size_succ_sq_le n, Nat.mul_le_mul_left (n + 1) (size_succ_sq_le n),
-      Nat.le_self_pow two_ne_zero (n + 1)]
-  have h₇ : (n + 1) ^ 6 + 1 ≤ 2 * (n + 1) ^ 6 := by
-    linarith [Nat.one_le_pow 6 (n + 1) (Nat.succ_pos n)]
-  exact ((Nat.mul_le_mul h₇ h₅).trans_eq (by ring)).trans (Nat.le_add_right _ _)
 
 end Cslib.Complexity

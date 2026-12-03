@@ -95,19 +95,28 @@ namespace MultiTapeTM
 
 variable {tm : MultiTapeTM k Symbol State}
 
+/-- The final configuration is included: in `duration` steps a head is within `duration`
+cells of its starting position. This holds for negative tape positions and halted prefixes. -/
+theorem workTapePos_runFrom_abs_sub_le (tm : MultiTapeTM k Symbol State) {input : List Symbol}
+    (cfg : Cfg k Symbol State input)
+    (duration : ℕ) (tape : Fin k) :
+    |(tm.runFrom cfg duration).workTapePos tape - cfg.workTapePos tape| ≤ (duration : ℤ) := by
+  induction duration with
+  | zero => simp [runFrom]
+  | succ duration ih =>
+    rw [runFrom_succ]
+    have hs := abs_le.mp (MultiTapeNTM.Step.workTapePos_le
+      (step_iff.mpr rfl : tm.Step (tm.runFrom cfg duration) _) tape)
+    have hi := abs_le.mp ih
+    apply abs_le.mpr
+    constructor <;> push_cast <;> omega
+
 /-- After `t` steps from the initial configuration, a work head is within `t` cells of the
 origin. -/
 theorem abs_workTapePos_runFrom_le (x : List Symbol) (t : ℕ) (i : Fin k) :
     |(tm.runFrom (tm.initCfg x) t).workTapePos i| ≤ t := by
-  induction t with
-  | zero => simp [runFrom]
-  | succ t ih =>
-    have h := MultiTapeNTM.Step.workTapePos_le
-      (step_iff.mpr rfl : tm.Step (tm.runFrom (tm.initCfg x) t) _) i
-    rw [runFrom_succ]
-    rw [abs_le] at h ih ⊢
-    push_cast
-    omega
+  simpa only [MultiTapeNTM.initCfg, Cfg.init, sub_zero] using
+    tm.workTapePos_runFrom_abs_sub_le (tm.initCfg x) t i
 
 /-- The initial configuration is the configuration with the input and blank work tapes. -/
 theorem initCfg_eq_wordsCfg (input : List Symbol) :
