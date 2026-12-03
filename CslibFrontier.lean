@@ -233,6 +233,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ColorPar
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Scatter
 public import CslibFrontier.Foundations.Probability.Gaussian.PolynomialDense
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Trial
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Coarsening
 public import CslibFrontier.Computability.Circuit.Frontier.Demand
 public import CslibFrontier.Computability.Complexity.Problems.CircuitValue
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxBatch
