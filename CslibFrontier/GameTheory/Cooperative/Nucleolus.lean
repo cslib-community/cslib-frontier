@@ -1109,12 +1109,17 @@ private theorem sum_filter_mem_eq_of_eq_zero [Fintype A] [DecidableEq A]
     (fun _ hS => Finset.mem_filter.2 ⟨Finset.mem_univ _, (Finset.mem_filter.1 hS).2⟩)
     fun S hS hnot => hf S fun h => hnot (Finset.mem_filter.2 ⟨h, (Finset.mem_filter.1 hS).2⟩)
 
+private theorem add_smul_mem_preimputations [Fintype A] {G : CooperativeGame A} {x d : A → ℝ}
+    (hx : x ∈ G.preimputations) (hd : ∑ j, d j = 0) (ε : ℝ) :
+    x + ε • d ∈ G.preimputations := by
+  simpa only [preimputations, Set.mem_ofPred_eq, Pi.add_apply, Pi.smul_apply, smul_eq_mul,
+    Finset.sum_add_distrib, ← Finset.mul_sum, hd, mul_zero, add_zero] using hx
+
 private theorem kohlberg_forward [Fintype A] [DecidableEq A] (G : CooperativeGame A)
     {K : Set (A → ℝ)} {x : A → ℝ} (hx_pre : x ∈ G.preimputations)
     (hx_opt : G.IsLexMinimizerOn K x) (I : Finset A)
     (hmove : ∀ d : A → ℝ, (∑ j : A, d j = 0) → (∀ j ∈ I, 0 ≤ d j) →
       ∀ᶠ ε : ℝ in 𝓝[>] 0, x + ε • d ∈ K)
-    (hK_pre : K ⊆ G.preimputations)
     {t : ℝ} (hℬ : (G.upperLevel x t).Nonempty) :
     ∃ (w : Finset A → ℝ) (u : A → ℝ),
       (∀ S ∈ G.upperLevel x t, 0 < w S) ∧ (∀ S ∉ G.upperLevel x t, w S = 0) ∧
@@ -1143,7 +1148,7 @@ private theorem kohlberg_forward [Fintype A] [DecidableEq A] (G : CooperativeGam
         |>.eventually_lt tendsto_const_nhds (by simpa using hlt)
     obtain ⟨ε, hgapε, hx'K, hε0 : 0 < ε⟩ :=
       (hgap.and ((hmove d hd_sum hd_I).and self_mem_nhdsWithin)).exists
-    have hx'_pre : x + ε • d ∈ G.preimputations := hK_pre hx'K
+    have hx'_pre := add_smul_mem_preimputations hx_pre hd_sum ε
     let r₀ := G.excess S₀ x
     have hr₀_ge : t ≤ r₀ := (Finset.mem_filter.mp hS₀).2
     have hlt_S₀ : G.excess S₀ (x + ε • d) < r₀ := by
@@ -1353,12 +1358,6 @@ private theorem kohlberg_backward [Fintype A] [DecidableEq A] (G : CooperativeGa
         simpa only [Finset.sum_singleton, d, sub_eq_zero] using hsingle
       rw [hyx]
 
-private theorem add_smul_mem_preimputations [Fintype A] {G : CooperativeGame A} {x d : A → ℝ}
-    (hx : x ∈ G.preimputations) (hd : ∑ j, d j = 0) (ε : ℝ) :
-    x + ε • d ∈ G.preimputations := by
-  simpa only [preimputations, Set.mem_ofPred_eq, Pi.add_apply, Pi.smul_apply, smul_eq_mul,
-    Finset.sum_add_distrib, ← Finset.mul_sum, hd, mul_zero, add_zero] using hx
-
 /-- **Kohlberg's balanced-collection theorem for the prenucleolus** ([Kohlberg1971]): a
 preimputation `x ∈ G.preimputations` is the prenucleolus of `G` iff every nonempty upper-level
 coalition family `G.upperLevel x t` (`t ≤ G.excess S x` for proper nonempty `S`) is positively
@@ -1374,7 +1373,7 @@ theorem isPrenucleolus_iff_kohlberg [Fintype A] [DecidableEq A] (G : Cooperative
       intro d hd_sum _
       exact Eventually.of_forall (add_smul_mem_preimputations hx hd_sum)
     obtain ⟨w, u, hw_pos, hw_zero, _, hu_zero, hrow⟩ :=
-      kohlberg_forward G hx hx_opt ∅ hmove (Set.Subset.refl _) hℬ
+      kohlberg_forward G hx hx_opt ∅ hmove hℬ
     refine ⟨w, hw_pos, hw_zero, fun j => ?_⟩
     have hj : u j = 0 := hu_zero j (Finset.notMem_empty j)
     simpa only [hj, zero_add] using hrow j
@@ -1409,7 +1408,7 @@ theorem isNucleolus_iff_kohlberg [Fintype A] [DecidableEq A] (G : CooperativeGam
       filter_upwards [Filter.eventually_all.mpr hIR] with ε hε
       exact ⟨add_smul_mem_preimputations hx.1 hd_sum ε, hε⟩
     obtain ⟨w, u, hw_pos, hw_zero, hu_nn, hu_zero, hrow⟩ :=
-      kohlberg_forward G hx.1 hx_opt I hmove (fun _ hy => hy.1) hℬ
+      kohlberg_forward G hx.1 hx_opt I hmove hℬ
     exact ⟨w, u, hw_pos, hw_zero, hu_nn,
       fun j hj => hu_zero j fun hjI => hj.ne' (Finset.mem_filter.1 hjI).2, hrow⟩
   · intro hbal
