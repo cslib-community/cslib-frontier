@@ -2507,7 +2507,8 @@ register_result "matrix-multiplication" where
   scope := "Over every field and for each ε > 0, exact n × n matrix multiplication has \
     nonuniform formal polynomial circuits of size at most c·n^(9/4 + ε). The constant may \
     depend on ε and the field. Addition, multiplication and constant gates each cost one, \
-    with free inputs and outputs. The matrix multiplication exponent is at most 9/4."
+    with free inputs and outputs. Pass supplies the polynomial packing for the proof. \
+    His explicit integer algorithm and its bit complexity are separate results."
 
 register_result "depth-five-imm" where
   title := "OpenAI: homogeneous depth-five circuits for iterated matrix multiplication"

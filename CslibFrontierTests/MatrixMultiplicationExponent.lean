@@ -55,9 +55,12 @@ example : AdmissibleExponent ℚ 3 :=
 example : omega ℚ ≤ 9 / 4 :=
   omega_le_nine_quarters ℚ
 
-/-- Circuits of size `O(n ^ (9/4 + 1/100))` for every `n`. -/
-example : AdmissibleExponent ℚ (9 / 4 + 1 / 100) :=
-  (admissibleExponent_nine_quarters ℚ).mono (by norm_num)
+open Cslib.Circuits in
+/-- Circuits of size `O(n ^ (9/4 + 1/100))` for every positive `n`. -/
+example : ∃ c : ℝ, 0 < c ∧ ∀ n : ℕ, 1 ≤ n →
+    ∃ C : Circuit (arithSignature ℚ) (n * n + n * n) (n * n),
+      ComputesMatMul ℚ C ∧ (C.size : ℝ) ≤ c * (n : ℝ) ^ (9 / 4 + 1 / 100 : ℝ) :=
+  admissibleExponent_nine_quarters ℚ (1 / 100) (by norm_num)
 
 /-- The same over any field of characteristic zero, for instance `ℝ`. -/
 example : omega ℝ ≤ 9 / 4 :=
