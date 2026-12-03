@@ -137,6 +137,12 @@ private theorem card_disagreements_eq_hammingDist {S : Set F} (hS : S.Finite) (f
   refine (Nat.card_congr e).trans ?_
   rw [Nat.card_eq_fintype_card, Fintype.card_subtype, hammingDist]
 
+private theorem card_submodule_toFinset [Finite F] (S : Submodule (ZMod 2) F) :
+    (Set.toFinite (S : Set F)).toFinset.card = 2 ^ finrank (ZMod 2) S := by
+  rw [← Set.ncard_eq_toFinset_card, ← Nat.card_coe_set_eq]
+  change Nat.card S = _
+  rw [Module.natCard_eq_pow_finrank (K := ZMod 2), Nat.card_zmod]
+
 /-- Given a low-bidegree fit on the common grid and a low-degree fit on each enlarged row,
 the input graph is close to a Reed–Solomon codeword. The bound sums the enlarged-row fit
 errors and three times the two fit errors on the common columns. This is a conditional
@@ -193,16 +199,11 @@ theorem exists_reedSolomon_graph_of_row_fits [FiniteDimensional (ZMod 2) F]
   let y := split.vertical.eval (label : F)
   let hA := Set.toFinite (split.columnLabels : Set F)
   let hB := Set.toFinite (split.rowSpace label : Set F)
-  have hcard (S : Submodule (ZMod 2) F) : (Set.toFinite (S : Set F)).toFinset.card =
-      2 ^ finrank (ZMod 2) S := by
-    rw [← Set.ncard_eq_toFinset_card, ← Nat.card_coe_set_eq]
-    change Nat.card S = _
-    rw [Module.natCard_eq_pow_finrank (K := ZMod 2), Nat.card_zmod]
   have hAcard : hA.toFinset.card = 4 * 2 ^ (finrank (ZMod 2) L / 2) := by
-    rw [hcard, hcols, pow_add, Nat.mul_comm]
+    rw [card_submodule_toFinset, hcols, pow_add, Nat.mul_comm]
     rfl
   have hBcard : hB.toFinset.card = 2 * hA.toFinset.card := by
-    rw [hcard, hrows label, hAcard, pow_add]
+    rw [card_submodule_toFinset, hrows label, hAcard, pow_add]
     omega
   have hfit := hammingDist_evalEval_row_le_of_row_fit hA.toFinset hB.toFinset hAcard.ge hBcard.le
     (f · y) (p label) Q y (hp label) hcoeff
@@ -211,6 +212,122 @@ theorem exists_reedSolomon_graph_of_row_fits [FiniteDimensional (ZMod 2) F]
     ← card_disagreements_eq_hammingDist hA (f · y) (p label).eval,
     ← card_disagreements_eq_hammingDist hA (f · y) (Q.evalEval · y)] at hfit
   exact hfit
+
+omit [Field F] [Algebra (ZMod 2) F] in
+open Classical in
+private theorem sum_slice_disagreements {ι : Type*} [Fintype ι] {S : Set F}
+    (hS : S.Finite) (T : Finset F) (e : ι ≃ T) (f g : F → F → F) :
+    (∑ y ∈ T, ∑ x ∈ hS.toFinset, if f x y ≠ g x y then (1 : ℕ) else 0) =
+      ∑ i : ι, Nat.card {x : S | f x (e i : F) ≠ g x (e i : F)} := by
+  rw [← Finset.sum_attach T, Finset.attach_eq_univ, ← e.sum_comp]
+  apply Finset.sum_congr rfl
+  intro i _
+  rw [card_disagreements_eq_hammingDist hS (fun x => f x (e i : F)) (fun x => g x (e i : F)),
+    hammingDist, Finset.univ_eq_attach,
+    Finset.filter_attach (fun x => f x (e i : F) ≠ g x (e i : F)) hS.toFinset,
+    Finset.card_map, Finset.card_attach, Finset.card_filter]
+
+/-- Transfer the errors of supplied low-degree row and column fits to a Reed–Solomon fit
+on the input graph. Errors are counted on each full recursive slice. This combines the
+common-grid estimate with the enlarged-row argument of [BenSassonSudan2008], §6.4,
+Steps 1–3. -/
+theorem exists_reedSolomon_graph_of_row_column_fits [FiniteDimensional (ZMod 2) F]
+    (bases : ReedSolomonBases F) (L : Submodule (ZMod 2) F) (hlarge : 7 ≤ finrank (ZMod 2) L)
+    (f : F → F → F) :
+    let split := reedSolomonSplitOfSubmodule bases L hlarge
+    letI : Finite F := Module.finite_of_finite (ZMod 2)
+    letI := Fintype.ofFinite split.rowLabels
+    letI := Fintype.ofFinite split.columnLabels
+    ∀ (p : split.rowLabels → F[X]) (q : split.columnLabels → F[X]),
+      (∀ label, (p label).degree < ↑(Nat.card (split.rowSpace label) / 8)) →
+      (∀ x, (q x).degree < ↑(Nat.card split.columnSpace / 8)) →
+      ∃ word ∈ reedSolomon Subtype.val (Nat.card L / 8),
+        Nat.card {z : L | f z (split.vertical.eval z) ≠ word z} ≤
+          55 * (∑ label : split.rowLabels,
+            Nat.card {x : split.rowSpace label |
+              f x (split.vertical.eval label) ≠ (p label).eval (x : F)}) +
+          51 * (∑ x : split.columnLabels,
+            Nat.card {y : split.columnSpace | f x y ≠ (q x).eval (y : F)}) := by
+  classical
+  intro split p q hp hq
+  let : Finite F := Module.finite_of_finite (ZMod 2)
+  let := Fintype.ofFinite split.rowLabels
+  let := Fintype.ofFinite split.columnLabels
+  let k := finrank (ZMod 2) L
+  let v : Fin k → F := Subtype.val ∘ bases L
+  have hv := (bases L).linearIndependent.map' L.subtype (Submodule.ker_subtype L)
+  have hk : 5 ≤ k := by dsimp only [k]; omega
+  obtain ⟨hinj, _, _, _, _, hcolumnDim⟩ := reedSolomon_row_column_domains_of_basis v hv hk
+  obtain ⟨hrowCut, hcolCut⟩ := additive_rowColumn_cutoffs v hv hk
+  have hcolLabelDim := (finrank_reedSolomonSplitOfBasis_labels v hv hk).2
+  change finrank (ZMod 2) split.columnSpace = k - k / 2 at hcolumnDim
+  change finrank (ZMod 2) split.columnLabels = k / 2 + 2 at hcolLabelDim
+  change ∀ l, Nat.card (split.rowSpace l) / 8 = 2 ^ (k / 2) at hrowCut
+  change Nat.card split.columnSpace / 8 = 2 ^ (k - k / 2) / 8 at hcolCut
+  let hA := Set.toFinite (split.columnLabels : Set F)
+  let hB := Set.toFinite (split.columnSpace : Set F)
+  let A := hA.toFinset
+  let B := hB.toFinset
+  let eA : split.columnLabels ≃ A := hA.subtypeEquivToFinset
+  let yOf (l : split.rowLabels) : B := ⟨split.vertical.eval l,
+    hB.mem_toFinset.mpr (Submodule.mem_map.mpr ⟨l, l.property, rfl⟩)⟩
+  let eB : split.rowLabels ≃ B := Equiv.ofBijective yOf
+    ⟨fun l l' h => Subtype.ext (hinj l.property l'.property (congrArg Subtype.val h)),
+      fun y => by
+        obtain ⟨l, hl, hyl⟩ := Submodule.mem_map.mp (hB.mem_toFinset.mp y.property)
+        exact ⟨⟨l, hl⟩, Subtype.ext hyl⟩⟩
+  let rows (y : F) : F[X] := if hy : y ∈ B then p (eB.symm ⟨y, hy⟩) else 0
+  let cols (x : F) : F[X] := if hx : x ∈ A then q (eA.symm ⟨x, hx⟩) else 0
+  have hrows (l : split.rowLabels) : rows (split.vertical.eval l) = p l := by
+    change rows (eB l : F) = p l
+    simp [rows, (eB l).property]
+  have hcols (x : split.columnLabels) : cols x = q x := by
+    change cols (eA x : F) = q x
+    simp [cols, (eA x).property]
+  have hcardA : A.card = 4 * 2 ^ (k / 2) := by
+    change hA.toFinset.card = _
+    rw [card_submodule_toFinset, hcolLabelDim, pow_add, Nat.mul_comm]
+    rfl
+  have hcardB : B.card = 2 ^ (k - k / 2) := by
+    change hB.toFinset.card = _
+    rw [card_submodule_toFinset, hcolumnDim]
+  have hpow : 8 ≤ 2 ^ (k - k / 2) :=
+    Nat.pow_le_pow_right (by decide : 0 < (2 : ℕ)) (by omega : 3 ≤ k - k / 2)
+  obtain ⟨Q, hQX, hQY, hgrid⟩ := exists_bivariate_close_to_received_grid A B f rows cols
+    (a := 2 ^ (k / 2)) (b := 2 ^ (k - k / 2) / 8)
+    (Nat.two_pow_pos _) (by omega) hcardA.ge (by omega)
+    (fun y hy => by simpa only [rows, dite_eq_left hy] using hrowCut _ ▸ hp (eB.symm ⟨y, hy⟩))
+    (fun x hx => by simpa only [cols, dite_eq_left hx] using hcolCut ▸ hq (eA.symm ⟨x, hx⟩))
+  have rowCount (g : F → F → F) :
+      ((A ×ˢ B).filter fun z => f z.1 z.2 ≠ g z.1 z.2).card =
+        ∑ l : split.rowLabels, Nat.card {x : split.columnLabels |
+          f x (split.vertical.eval l) ≠ g x (split.vertical.eval l)} := by
+    simp only [Finset.card_filter, Finset.sum_product_right]
+    exact sum_slice_disagreements hA B eB f g
+  have colCount (g : F → F → F) :
+      ((A ×ˢ B).filter fun z => f z.1 z.2 ≠ g z.1 z.2).card =
+        ∑ x : split.columnLabels, Nat.card {y : split.columnSpace | f x y ≠ g x y} := by
+    simp only [Finset.card_filter, Finset.sum_product]
+    exact sum_slice_disagreements hB A eA (fun y x => f x y) (fun y x => g x y)
+  rw [rowCount Q.evalEval, rowCount (fun x y => (rows y).eval x),
+    colCount (fun x y => (cols x).eval y)] at hgrid
+  simp only [hrows, hcols] at hgrid
+  have hcore : (∑ l : split.rowLabels, Nat.card {x : split.columnLabels |
+      f x (split.vertical.eval l) ≠ (p l).eval (x : F)}) ≤
+      ∑ l : split.rowLabels, Nat.card {x : split.rowSpace l |
+        f x (split.vertical.eval l) ≠ (p l).eval (x : F)} := by
+    refine Finset.sum_le_sum fun l _ => ?_
+    have hsub : split.columnLabels ≤ split.rowSpace l := le_sup_left
+    exact Nat.card_le_card_of_injective
+      (fun x => (⟨⟨x.val, hsub x.val.property⟩, x.property⟩ :
+        {x : split.rowSpace l | f x (split.vertical.eval l) ≠ (p l).eval (x : F)}))
+      (fun _ _ h => Subtype.ext (Subtype.ext (congrArg (fun x => x.val.val) h)))
+  obtain ⟨word, hword, hdist⟩ := exists_reedSolomon_graph_of_row_fits bases L hlarge f Q hQX hQY p
+    (fun l => hrowCut _ ▸ hp l)
+  simp only [Finset.sum_add_distrib, ← Finset.mul_sum] at hdist
+  refine ⟨word, hword, ?_⟩
+  dsimp only [split] at hgrid hcore ⊢
+  omega
 
 /-- The proof data for additive Reed–Solomon proximity. Internal nodes store off-graph values and
 the row and column subproofs. Neither a word nor any acceptance condition is part of the data. -/

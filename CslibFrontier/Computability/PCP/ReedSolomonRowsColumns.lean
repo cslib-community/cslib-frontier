@@ -139,7 +139,8 @@ private theorem two_pow_div_eight_eq {k : ℕ} (hk : 5 ≤ k) :
   have hdvd : 8 ∣ 2 ^ (k - k / 2) := Nat.pow_dvd_pow 2 (by omega : 3 ≤ k - k / 2)
   rw [← Nat.mul_div_assoc _ hdvd, ← pow_add, hsplit]
 
-private theorem additive_rowColumn_cutoffs [Algebra (ZMod 2) F]
+/-- The one-eighth cutoffs for the additive split, expressed in terms of the input dimension. -/
+theorem additive_rowColumn_cutoffs [Algebra (ZMod 2) F]
     [FiniteDimensional (ZMod 2) F] {k : ℕ} (v : Fin k → F)
     (hv : LinearIndependent (ZMod 2) v) (hk : 5 ≤ k) :
     let split := reedSolomonSplitOfBasis v hk
