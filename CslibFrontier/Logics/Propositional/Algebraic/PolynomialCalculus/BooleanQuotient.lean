@@ -25,7 +25,8 @@ in `F` of degree at most `k` and is closed under multiplication by a variable wh
 stays at most `k`. It formalizes the set `D_k(F)` of Section 4 of that report, the polynomials
 with a derivation from `F` of degree at most `k`, as a closure: no separate system of derivations
 on the cube is defined, and a refutation of degree at most `k` there means that this submodule
-contains the constant `1`.
+contains the constant `1`. The report's background axioms are not part of it; they are treated in
+`CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.PseudoReduction`.
 
 The formal system `Cslib.Logic.PL.PC.IsProof`, which takes the Boolean axioms as inputs and bounds
 the total degree of the formal polynomials, matches it up to one degree.

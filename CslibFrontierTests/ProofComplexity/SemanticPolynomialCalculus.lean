@@ -15,7 +15,9 @@ import Mathlib.Tactic.FinCases
 
 Three pigeons with one address bit (`BPHP` with two holes) have an explicit semantic refutation of
 degree `2` with eleven lines (`lines`). With two pigeons the formula is satisfiable, and evaluation
-at a satisfying assignment is a nonzero pseudo-reduction operator in every degree.
+at a satisfying assignment is a nonzero pseudo-reduction operator in every degree, even when all
+the axioms are taken as background. A last example uses the background to refute in degree `0` an
+axiom of degree `1`.
 -/
 
 namespace CslibFrontierTests.ProofComplexity.SemanticPolynomialCalculus
@@ -119,22 +121,43 @@ private theorem eval_sat : (CNF.bitPigeonhole 2 1).eval sat = true := by decide
 private def evalSat (k : ℕ) : lowDegree (ZMod 2) (Fin 2 × Fin 1) k →ₗ[ZMod 2] ZMod 2 :=
   LinearMap.proj sat ∘ₗ (lowDegree (ZMod 2) (Fin 2 × Fin 1) k).subtype
 
-/-- Two pigeons and two holes: evaluation at a satisfying assignment is a pseudo-reduction operator
-in every degree. -/
-example (k : ℕ) : PC.IsPseudoReduction (axioms 2 1) (evalSat k) where
-  map_axiom f hf := by
-    obtain ⟨p, hp, hf⟩ := hf
-    obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hp
-    change (f : (Fin 2 × Fin 1 → Bool) → ZMod 2) sat = 0
-    rw [← hf, evalCubeHom_apply, Clause.eval_toBoolPoly,
-      (CNF.eval_eq_true_iff _ _).1 eval_sat c hc, ite_eq_left rfl]
-  map_bitVal_mul p i _ hp := by
-    change bitVal (ZMod 2) (sat i) * (p : (Fin 2 × Fin 1 → Bool) → ZMod 2) sat = 0
+private theorem apply_sat_of_mem_axioms {f : (Fin 2 × Fin 1 → Bool) → ZMod 2}
+    (hf : f ∈ axioms 2 1) : f sat = 0 := by
+  obtain ⟨p, hp, rfl⟩ := hf
+  obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hp
+  rw [evalCubeHom_apply, Clause.eval_toBoolPoly, (CNF.eval_eq_true_iff _ _).1 eval_sat c hc,
+    ite_eq_left rfl]
+
+private theorem apply_sat_of_mem_span {g : (Fin 2 × Fin 1 → Bool) → ZMod 2}
+    (hg : g ∈ Ideal.span (axioms 2 1)) : g sat = 0 :=
+  (Ideal.span_le.2 (fun _ hf => RingHom.mem_ker.2 (apply_sat_of_mem_axioms hf)) :
+    Ideal.span (axioms 2 1) ≤ RingHom.ker (Pi.evalRingHom (fun _ => ZMod 2) sat)) hg
+
+/-- Two pigeons and two holes, with every axiom also in the background: evaluation at a satisfying
+assignment is a pseudo-reduction operator in every degree. -/
+example (k : ℕ) : PC.IsPseudoReduction (Ideal.span (axioms 2 1)) (axioms 2 1) (evalSat k) where
+  map_axiom f hf q h := by
+    have hf0 : f sat = 0 := by
+      rcases hf with rfl | hf
+      exacts [rfl, apply_sat_of_mem_axioms hf]
+    exact (sub_eq_zero.1 (apply_sat_of_mem_span h)).trans hf0
+  map_bitVal_mul p q i h hp := by
     change (p : (Fin 2 × Fin 1 → Bool) → ZMod 2) sat = 0 at hp
-    rw [hp, mul_zero]
+    exact (sub_eq_zero.1 (apply_sat_of_mem_span h)).trans (mul_eq_zero_of_right _ hp)
 
 /-- That operator is not zero: it does not vanish on the constant `1`. -/
 example (k : ℕ) : evalSat k ≠ 0 := fun h =>
   (by decide : (1 : ZMod 2) ≠ 0) (LinearMap.congr_fun h ⟨1, one_mem_lowDegree (R := ZMod 2) k⟩)
+
+/-! ### Degrees modulo background -/
+
+/-- With the background `x = 0`, the axiom `1 - x` of degree `1` is congruent to `1`, so it is
+refuted already in degree `0`. -/
+example : (1 : (Fin 1 → Bool) → ZMod 2) ∈
+    PC.cubeDerivableModulo (Ideal.span {fun x => bitVal (ZMod 2) (x 0)})
+      {fun x => 1 - bitVal (ZMod 2) (x 0)} 0 := by
+  refine PC.mem_cubeDerivableModulo_of_sub_mem (Set.mem_insert_of_mem _ rfl) (one_mem_lowDegree 0)
+    (Ideal.subset_span (Set.mem_singleton_iff.2 (funext fun x => ?_)))
+  simp
 
 end CslibFrontierTests.ProofComplexity.SemanticPolynomialCalculus
