@@ -98,9 +98,9 @@ rule 4).
   only the exponent draw is native, the title does not say the scheme is.
 - A module docstring describes mathematics, not the process that produced it: no review notes,
   provenance of checks or status of other PRs.
-- State the conclusion a caller obtains. If a proof chooses a witness by maximizing entropy,
-  describe maximization as the construction unless the conclusion supplies an optimality guarantee.
-  Apply the same distinction when describing a cited source.
+- Attribute the source's claim and state separately what the Lean conclusion gives its caller.
+  When a proof chooses a witness by maximizing entropy, describe maximization as a proof step
+  unless the conclusion also gives an optimality guarantee.
 - A locator names the line, page or section you looked at in the pinned source.
 
 ## A stated limitation is tracked
