@@ -295,6 +295,7 @@ structure DPFCW (κ : ℕ) where
   ctrlR : Bool
   deriving DecidableEq
 
+/-- Equivalence between `DPFCW κ` and its flat tuple representation. -/
 def dpfCWEquivProd (κ : ℕ) : DPFCW κ ≃ BitString κ × Bool × Bool where
   toFun cw := (cw.seedCW, cw.ctrlL, cw.ctrlR)
   invFun | (seedCW, ctrlL, ctrlR) => { seedCW, ctrlL, ctrlR }
@@ -327,6 +328,7 @@ structure DPFTreeKey (κ n : ℕ) (Out : Type) where
   cwOut : Out
   deriving DecidableEq
 
+/-- Equivalence between `DPFTreeKey κ n Out` and its flat tuple representation. -/
 def dpfTreeKeyEquivProd (κ n : ℕ) (Out : Type) :
     DPFTreeKey κ n Out ≃ BitString κ × (Fin n → DPFCW κ) × Out where
   toFun k := (k.initSeed, k.cws, k.cwOut)
@@ -2121,7 +2123,7 @@ private theorem eval_treeDPFWordReduction_eq_treeDPFReduction
 
 /-! ### Asymptotic uniform strict-PPT privacy steps for BGI DPF and 2-server PIR -/
 
-private theorem eval_wordReduction_on_map {γ : Type} [Fintype γ] (κ : ℕ) (ν : PMF γ)
+private theorem eval_wordReduction_on_map {γ : Type} (κ : ℕ) (ν : PMF γ)
     (toWord : γ → BitString (2 * κ + 2))
     (generator : List Bool → List Bool) (hlen : ∀ w, (generator w).length = 2 * w.length + 2)
     (b : Bool) (depth : ℕ → ℕ) (αf βf : ℕ → List Bool) (D : Distinguisher)
