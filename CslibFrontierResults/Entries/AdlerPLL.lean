@@ -33,7 +33,11 @@ register_result "adler-locking-condition" where
     The non-author review reviewer-neon-6a8b-pr10542-d checked the statements, the opened \
     definitions (Adler.field, Adler.Locks, IsLyapunovStableAt, IsExponentiallyStableAt) and the \
     hypotheses at 90f622199b77, without reading the source PDF. \
-    https://github.com/cslib-community/cslib-frontier/pull/10542#issuecomment-7366624804"
+    https://github.com/cslib-community/cslib-frontier/pull/10542#issuecomment-7366624804 \
+    The non-author review coordinator-codex-21e9f5b9 checked the entry against the source, \
+    printed pp. 354–357, at 7b96407ba654; the pull-in entry's correspondence with Eqs. 14a–14c \
+    and 20a was then revised as it requested. \
+    https://github.com/cslib-community/cslib-frontier/pull/10542#pullrequestreview-6167428656"
   scope := "Global solutions (Mathlib's IsIntegralCurve, defined for all real t) of Adler's \
     equation φ̇ = Δω - K sin φ with K > 0; this is Eq. 9b, dα/dt = -B sin α + Δω₀, with K for \
     B, Δω for Δω₀ and φ for α, so Adler's K_A = Δω₀ / B (Eq. 15a) is Δω / K. Write \
@@ -53,9 +57,9 @@ register_result "adler-pull-in-closed-form" where
   title := "Adler's closed-form pull-in transient and exponential locking"
   topic := "circuit theory"
   sources := [
-    { paper := Adler1946, theorem := "Eq. (20a)",
-      locator := "§V, Eqs. 16 and 17a–b p. 355; §VI, Eqs. 20a–b and the footnote on \
-        Eq. 20a p. 356" }
+    { paper := Adler1946, theorem := "Eq. (20a) and footnote 13; Eqs. (14a)–(14c) at Δω₀ = 0",
+      locator := "§IV, Eqs. 14a–14c p. 355; §V, Eqs. 15a, 16 and 17a–b p. 355; §VI, \
+        Eqs. 20a–b and footnote 13 (on Eq. 20a) p. 356" }
   ]
   theorems := [
     Adler.ratio_eq,
@@ -67,20 +71,32 @@ register_result "adler-pull-in-closed-form" where
     The non-author review reviewer-neon-6a8b-pr10542-d checked the statements, the opened \
     definitions (Adler.field, IsExponentiallyStableAt) and the hypotheses at 90f622199b77, \
     without reading the source PDF. \
-    https://github.com/cslib-community/cslib-frontier/pull/10542#issuecomment-7366624804"
+    https://github.com/cslib-community/cslib-frontier/pull/10542#issuecomment-7366624804 \
+    The non-author review coordinator-codex-21e9f5b9 checked the entry against the source, \
+    printed pp. 354–357, at 7b96407ba654; the pull-in entry's correspondence with Eqs. 14a–14c \
+    and 20a was then revised as it requested. \
+    https://github.com/cslib-community/cslib-frontier/pull/10542#pullrequestreview-6167428656"
   scope := "Global solutions of φ̇ = Δω - K sin φ with K > 0 as in adler-locking-condition, \
     inside the locking range |Δω| < K. Write a = arcsin (Δω / K) and \
     λ = √(K² - Δω²), which is Adler's B √(1 - K_A²). Along every solution that does not start \
     at an unstable equilibrium π - a + 2πk, sin ((φ t - a) / 2) / sin ((φ t - (π - a)) / 2) \
     equals its value at t = 0 times exp (-λ t), for every real t (Adler.ratio_eq, stated for \
-    |Δω| ≤ K; at |Δω| = K the rate is 0 and the ratio is constant). This is Eq. 20a, which \
-    gives tan (α / 2) through tanh (or coth, by the footnote) of λ (t - t₀) / 2, rewritten \
-    without poles so that one equation covers both branches, with the initial ratio in place \
-    of t₀. From it: each a + 2πk is locally exponentially stable at the rate λ \
+    |Δω| ≤ K). From it: each a + 2πk is locally exponentially stable at the rate λ \
     (IsExponentiallyStableAt, with an explicit constant), and every such solution converges \
-    to some a + 2πk with |φ t - (a + 2πk)| ≤ C exp (-λ t) for t ≥ 0. Adler's general integral \
-    (Eqs. 17a–b) is not stated as such; the transient outside the locking range is the entry \
-    adler-cycle-slipping."
+    to some a + 2πk with |φ t - (a + 2πk)| ≤ C exp (-λ t) for t ≥ 0. Correspondence with the \
+    source: for 0 < |Δω| < K, Adler.ratio_eq is a reformulation of Eq. 20a, which gives \
+    tan (α / 2) = 1 / K_A - (√(1 - K_A²) / K_A) tanh (λ (t - t₀) / 2) for sin α₁ > K_A, \
+    with coth for tanh otherwise (footnote 13); the ratio is written without poles, so one \
+    equation covers both branches, with the initial ratio in place of the constant t₀. Eq. 20a \
+    divides by K_A and does not cover Δω = 0. There a = 0, the ratio is -tan (φ t / 2) away \
+    from its poles, and Adler.ratio_eq says tan (φ t / 2) = tan (φ 0 / 2) exp (-K t), the \
+    exact solution of Eq. 14a, whose linearization 14b has the solution 14c, \
+    α = α₁ exp (-B t). Extensions not in the source: the boundary identity at |Δω| = K, \
+    where the rate is 0 and the ratio is constant, and the Lyapunov rate bounds \
+    (Adler.isExponentiallyStableAt, Adler.exists_tendsto_exp); Adler says only that the \
+    steady state is approached aperiodically, like a capacitor discharge (§IV, p. 355). \
+    Adler's general integral (Eqs. 17a–b) is not stated as such; the transient outside the \
+    locking range is the entry adler-cycle-slipping."
 
 register_result "adler-cycle-slipping" where
   title := "Unbounded phase drift outside Adler's locking range"
@@ -99,7 +115,11 @@ register_result "adler-cycle-slipping" where
   reviewNote := "The author checked the equation and page locators against the journal PDF. \
     The non-author review reviewer-neon-6a8b-pr10542-d checked the statements, the opened \
     definitions (Adler.field) and the hypotheses at 90f622199b77, without reading the source \
-    PDF. https://github.com/cslib-community/cslib-frontier/pull/10542#issuecomment-7366624804"
+    PDF. https://github.com/cslib-community/cslib-frontier/pull/10542#issuecomment-7366624804 \
+    The non-author review coordinator-codex-21e9f5b9 checked the entry against the source, \
+    printed pp. 354–357, at 7b96407ba654; the pull-in entry's correspondence with Eqs. 14a–14c \
+    and 20a was then revised as it requested. \
+    https://github.com/cslib-community/cslib-frontier/pull/10542#pullrequestreview-6167428656"
   scope := "Global solutions of φ̇ = Δω - K sin φ as in adler-locking-condition, with K ≥ 0. \
     |φ̇ t| ≥ |Δω| - K at every t, which is positive for |Δω| > K (Adler's |K_A| > 1); for \
     K_A > 1 this is the lower end of Adler's range B(K_A - 1) ≤ dα/dt ≤ B(K_A + 1), whose \

@@ -50,14 +50,22 @@ Locking, `|Δω| < K` (the locking condition of [Adler1946], Eq. (13a), p. 355, 
 `|K_A| < 1`, Eq. (15c), p. 355, with his `K_A = Δω₀ / B`):
 * `Adler.isExponentiallyStableAt`: each `a + 2πk` is locally exponentially stable at the rate
   `√(K² - Δω²)` (`Adler.isLyapunovStableAt`: hence Lyapunov stable).
-* `Adler.ratio_eq` (stated for `|Δω| ≤ K`; the boundary case is trivial): along a solution that
-  does not start at an unstable equilibrium, `sin ((φ - a) / 2) / sin ((φ - (π - a)) / 2)`
-  decays exactly like `exp (-√(K² - Δω²) t)`. This is Adler's closed-form solution (Eq. (20a),
-  p. 356, in the half-angle tangent form) in a form without poles.
+* `Adler.ratio_eq` (stated for `|Δω| ≤ K`; the boundary case, where the ratio is constant, is
+  an extension): along a solution that does not start at an unstable equilibrium,
+  `sin ((φ - a) / 2) / sin ((φ - (π - a)) / 2)` decays exactly like `exp (-√(K² - Δω²) t)`.
+  For `0 < |Δω| < K` this reformulates Adler's closed form (Eq. (20a), p. 356, a half-angle
+  tangent through `tanh`, or `coth` by its footnote 13) without poles. Eq. (20a) divides by
+  `K_A` and excludes `Δω = 0`; there the ratio is `-tan (φ / 2)` and the identity is the exact
+  solution `tan (φ t / 2) = tan (φ 0 / 2) exp (-K t)` of Eq. (14a), p. 355, whose
+  linearization has the solution (14c).
 * `Adler.exists_tendsto_exp`: every solution not starting at an unstable equilibrium converges
   to a stable one, with `|φ t - (a + 2πk)| ≤ C exp (-√(K² - Δω²) t)` for `t ≥ 0`.
 * `Adler.locks_iff`: a solution locks (`Adler.Locks`) iff it does not start at an unstable
   equilibrium.
+
+The rate bounds of `Adler.isExponentiallyStableAt` and `Adler.exists_tendsto_exp` extend the
+source, which says only that the steady state is approached aperiodically, like a capacitor
+discharge (§IV, p. 355).
 
 The boundary `|Δω| = K`:
 * `Adler.not_isLyapunovStableAt_of_abs_eq`: no equilibrium is Lyapunov stable, so
