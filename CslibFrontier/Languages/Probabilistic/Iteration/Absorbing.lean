@@ -64,35 +64,24 @@ private theorem iterTail_of_output_eq_some
     (hs : output s = some b) : iterTail step output k s = PMF.pure (some b) := by
   rw [iterTail, OracleComp.iterate_eq_pure k step s (habsorb s b hs), map_pure, eval_pure, hs]
 
-open scoped Classical in
-private theorem eval_iterate_le_of_pointwise (init : ProbComp State) {fuel₁ fuel₂ : ℕ}
-    (h : fuel₁ ≤ fuel₂) (r : Option Out)
-    (hpt : ∀ (k : ℕ) (s : State),
-      (if r = output s then eval (init >>= OracleComp.iterate fuel₁ step) s else 0) ≤
-        eval (init >>= OracleComp.iterate fuel₁ step) s * iterTail step output k s r) :
-    eval (output <$> (init >>= OracleComp.iterate fuel₁ step)) r ≤
-      eval (output <$> (init >>= OracleComp.iterate fuel₂ step)) r := by
-  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le h
-  rw [eval_iter_add, eval_map, PMF.map_apply, PMF.bind_apply]
-  refine tsum_le_tsum fun s => ?_
-  by_cases hro : r = output s
-  · simpa [hro] using hpt k s
-  · simp [hro]
-
 /-- Fuel monotonicity: for an absorbing step, increasing `fuel` never decreases the probability of
 a decided outcome `some b`. -/
 theorem eval_iterate_some_mono (habsorb : ∀ s b, output s = some b → step s = pure s)
     (init : ProbComp State) {fuel₁ fuel₂ : ℕ} (h : fuel₁ ≤ fuel₂) (b : Out) :
     eval (output <$> (init >>= OracleComp.iterate fuel₁ step)) (some b) ≤
       eval (output <$> (init >>= OracleComp.iterate fuel₂ step)) (some b) := by
-  refine eval_iterate_le_of_pointwise init h (some b) fun k s => ?_
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le h
+  rw [eval_iter_add, eval_map, PMF.map_apply, PMF.bind_apply]
+  refine tsum_le_tsum fun s => ?_
   cases hs : output s with
-  | none => simp only [reduceCtorEq, ↓reduceIte]; exact zero_le
-  | some _ =>
+  | none =>
+    simp only [reduceCtorEq, ↓reduceIte]
+    exact zero_le
+  | some b' =>
     rw [iterTail_of_output_eq_some habsorb k hs, PMF.pure_apply]
-    split_ifs
-    · simp only [mul_one, le_rfl]
-    · simp only [mul_zero, le_rfl]
+    by_cases hb : some b = some b'
+    · simp only [hb, ↓reduceIte, mul_one, le_rfl]
+    · simp only [hb, ↓reduceIte, mul_zero, le_rfl]
 
 /-- Timeout antitonicity: for an absorbing step, increasing `fuel` never increases the probability
 of remaining undecided (`none`). -/
