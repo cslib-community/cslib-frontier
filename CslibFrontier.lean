@@ -5802,6 +5802,7 @@ public import CslibFrontier.DataStructure.BTree.WordRAM
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Correctness
 public import CslibFrontier.DataStructure.BTree.WordRAM.Arena
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.WeightScan
+public import CslibFrontier.Computability.Circuit.Boolean.UnaryPrefix
 public import CslibFrontier.Foundations.BooleanAnalysis.PolynomialThreshold
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.PotentialLineCollapse
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.OuterRound
