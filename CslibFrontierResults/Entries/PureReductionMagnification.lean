@@ -33,6 +33,7 @@ register_result "chopr-allender-koucky-locality" where
   corollaries := [
     Cslib.Circuits.Boolean.localPureClass_wordProblemS5,
     Cslib.Circuits.Boolean.localPureClass_w5STConn,
+    Cslib.Circuits.Boolean.exists_pureReduction_w5STConnProduct,
     Cslib.Circuits.Boolean.exists_pureReduction_chunkProd
   ]
   scope := "Unconditional and nonuniform. There is a constant A such that for every β in (0, 1) \
@@ -49,7 +50,10 @@ register_result "chopr-allender-koucky-locality" where
     connectives in the source's order and then the leaves, in three-bit letters; WS5 is the \
     language of words (m, m1, …, mn) with m = m1⋯mn, with permutations written as 25-bit \
     permutation matrices; w5STConn s t asks for entry (s, t) of the (OR, AND) product of 25-bit \
-    matrices, whereas the source's W5-STCONN outputs the whole product. All languages are \
+    matrices. The source's W5-STCONN outputs the whole product: \
+    exists_pureReduction_w5STConnProduct computes it by one circuit with 25 outputs within the \
+    same bounds, under the oracle w5STConnBits, which answers one bit of a product; it is a \
+    circuit statement, since the local classes are for languages. All languages are \
     total: other bit strings are non-members. Deviations: the bounds are for 0 < β < 1, \
     although Proposition 63 says every β > 0 (Allender and Koucký state 0 < ε < 1; for β > 1 \
     the bound on the number of oracle gates would leave no oracle gates for large n); the BFE \

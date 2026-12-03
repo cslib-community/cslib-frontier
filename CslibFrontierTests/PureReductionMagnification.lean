@@ -127,6 +127,18 @@ example : matrixWord [edge 0 1, edge 1 2] ∈ w5STConn 0 2 :=
 example : matrixWord [edge 1 2, edge 0 1] ∉ w5STConn 0 2 := fun h =>
   absurd ((matrixWord_mem_w5STConn_iff _ _ _).1 h) (by decide)
 
+/-- Asking for entry `(0, 2)` of the product of the two edges gives a set bit. -/
+example : List.ofFn (fun i => decide (i = finProdFinEquiv ((0 : Fin 5), (2 : Fin 5)))) ++
+    matrixWord [edge 0 1, edge 1 2] ∈ w5STConnBits :=
+  (ofFn_append_mem_w5STConnBits_iff _ _ _).2
+    ((matrixWord_mem_w5STConn_iff _ _ _).2 (by decide))
+
+/-- Asking for entry `(0, 1)` of the same product gives a bit that is not set. -/
+example : List.ofFn (fun i => decide (i = finProdFinEquiv ((0 : Fin 5), (1 : Fin 5)))) ++
+    matrixWord [edge 0 1, edge 1 2] ∉ w5STConnBits := fun h =>
+  absurd ((matrixWord_mem_w5STConn_iff _ _ _).1 ((ofFn_append_mem_w5STConnBits_iff _ _ _).1 h))
+    (by decide)
+
 /-! ### The measures of pure oracle circuits -/
 
 /-- One oracle gate reading three inputs has size three, its number of wires, and one query. -/

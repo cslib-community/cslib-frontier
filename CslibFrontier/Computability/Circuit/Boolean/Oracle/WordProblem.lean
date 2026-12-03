@@ -50,6 +50,9 @@ p. 52].
 * `Cslib.Circuits.Boolean.localPureClass_wordProblemS5`,
   `Cslib.Circuits.Boolean.localPureClass_w5STConn`: the word problem over `S₅` and `s`–`t`
   connectivity in graphs of width five are in these local classes.
+* `Cslib.Circuits.Boolean.exists_pureReduction_w5STConnProduct`: Proposition 9 of Allender and
+  Koucký, nonuniformly: the whole product of a sequence of `5 × 5` Boolean matrices, within the
+  same bounds.
 
 ## References
 
@@ -523,8 +526,8 @@ p. 52; Section 2.5, Definition 11, p. 13], after [AllenderKoucky2010, Propositio
 `A` such that for every `β` in `(0, 1)` there is a `C` such that `w5STConn s t` is in
 `[C n ^ (1 - β), n ^ β, A / β]` for pure oracle circuits of depth at most `A / β` with at most
 `C n` wires, all bounds rounded down. The source's problem outputs the whole product; this is one
-language for each entry `(s, t)`. The proposition prints every `β > 0`; see the module docstring
-for the range. -/
+language for each entry `(s, t)`, and `exists_pureReduction_w5STConnProduct` computes the whole
+product. The proposition prints every `β > 0`; see the module docstring for the range. -/
 theorem localPureClass_w5STConn (s t : Fin 5) :
     ∃ A : ℕ, ∀ β : ℝ, 0 < β → β < 1 → ∃ C : ℝ,
       LocalPureClass ⌊(A : ℝ) / β⌋₊
@@ -543,5 +546,59 @@ theorem localPureClass_w5STConn (s t : Fin 5) :
       rw [Bool.eq_iff_iff, Language.slice_eq_true_iff, hx, ofFn_mem_w5STConn_iff, Fin.append_right]
       simp [layerLetter, matrixLetter]
   exact ⟨A, localPureClass_of_exists_circuit hA⟩
+
+/-- The product oracle for matrix letters is the language of the bits of the whole product. -/
+private theorem productBits_layerValue : productBits layerValue layerLetter = w5STConnBits := by
+  ext q
+  constructor
+  · rintro ⟨j, L, x, rfl, h⟩
+    obtain ⟨⟨s, t⟩, rfl⟩ := finProdFinEquiv.surjective j
+    refine mem_w5STConnBits_iff.2 ⟨s, t, List.ofFn x, rfl, (ofFn_mem_w5STConn_iff s t x).2 ?_⟩
+    simpa [layerLetter, matrixLetter] using h
+  · intro h
+    obtain ⟨s, t, w, rfl, hw⟩ := mem_w5STConnBits_iff.1 h
+    obtain ⟨As, rfl, -⟩ := mem_w5STConn_iff.1 hw
+    have hx : matrixWord As =
+        List.ofFn (BitString.blocksEquiv.symm fun i => matrixLetter (As.get i)) := by
+      rw [← matrixWord_ofFn, List.ofFn_get]
+    rw [hx] at hw ⊢
+    refine ⟨finProdFinEquiv (s, t), As.length, _, rfl, ?_⟩
+    simpa [layerLetter, matrixLetter] using (ofFn_mem_w5STConn_iff s t _).1 hw
+
+/-- **The product of `5 × 5` Boolean matrices over `(OR, AND)` reduces to itself on `n ^ ε`
+bits** [AllenderKoucky2010, Proposition 9, ECCC TR08-038 Revision 2, p. 12], nonuniformly and with
+the number of oracle gates: the `W5-STCONN` item of
+[ChenHiraharaOliveiraPichRajgopalSanthanam2020, Proposition 63, \[AK10\] bullet] with the whole
+product as output. There is an `A` such that for every `ε` in `(0, 1)` there is a `C` such that for
+every number `k` of matrices, with `n = 25 k` input bits, a pure oracle circuit with `25` outputs
+and the oracle `w5STConnBits`, which answers one bit of a product,
+- has depth at most `⌊A / ε⌋`,
+- has at most `C n` wires,
+- has at most `C n ^ (1 - ε)` oracle gates,
+- each of fan-in at most `⌊n ^ ε⌋`,
+- and writes the letter of the product of the `k` matrices. -/
+theorem exists_pureReduction_w5STConnProduct :
+    ∃ A : ℕ, ∀ ε : ℝ, 0 < ε → ε < 1 → ∃ C : ℝ, ∀ k : ℕ,
+      ∃ c : Circuit oracleSignature (k * (5 * 5)) (5 * 5),
+        c.depth ≤ ⌊(A : ℝ) / ε⌋₊ ∧
+        (c.program.cost OracleOp.arity : ℝ) ≤ C * (k * (5 * 5) : ℕ) ∧
+        (c.program.cost OracleOp.queryWeight : ℝ) ≤ C * ((k * (5 * 5) : ℕ) : ℝ) ^ (1 - ε) ∧
+        c.QueryArityAtMost ⌊((k * (5 * 5) : ℕ) : ℝ) ^ ε⌋₊ ∧
+        ∀ As : Fin k → Matrix (Fin 5) (Fin 5) Bool,
+          c.eval (oracleInterpretation w5STConnBits)
+              (BitString.blocksEquiv.symm fun i => matrixLetter (As i)) =
+            matrixLetter ((List.ofFn As).foldr boolMul (Matrix.of fun i j => decide (i = j))) := by
+  obtain ⟨A, hA⟩ := exists_pureReduction_chunkProd layerValue layerLetter layerValue_layerLetter
+  rw [productBits_layerValue] at hA
+  refine ⟨A, fun ε hε hε1 => ?_⟩
+  obtain ⟨C, hC⟩ := hA ε hε hε1
+  refine ⟨C, fun k => ?_⟩
+  obtain ⟨c, h₁, h₂, h₃, h₄, h₅⟩ := hC k
+  refine ⟨c, h₁, h₂, h₃, h₄, fun As => ?_⟩
+  have hadj (M : Matrix (Fin 5) (Fin 5) Bool) : (layerValue (matrixLetter M)).adj = M :=
+    congrArg Layer.adj (layerValue_layerLetter ⟨M⟩)
+  rw [h₅, layerLetter, chunkProd, adj_prod, List.map_ofFn,
+    BitString.block_blocksEquiv_symm]
+  simp only [Function.comp_def, hadj]
 
 end Cslib.Circuits.Boolean
