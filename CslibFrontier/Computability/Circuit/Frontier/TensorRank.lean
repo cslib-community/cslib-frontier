@@ -64,8 +64,8 @@ using `exists_balanced_threeWayCut`:
   existence of `ThreeTensorHard` sets over *any* field `K` (including `ZMod 2` and `ℚ`).
 * `Cslib.Circuits.Frontier.TensorRank.innerSize_gt_of_threeTensorHard`: parametric fan-in-`2` lower
   bound `(1 + 1 / (omega K * threeWayCapCoefficient) - ε) * n < c.innerSize`.
-* `Cslib.Circuits.Frontier.TensorRank.innerSize_gt_3041_of_threeTensorHard`: every circuit deciding a
-  `ThreeTensorHard` set satisfies `(3041 / 1000 - ε) * n < c.innerSize` by `NineQuarters.omega_le_nine_quarters`.
+* `Cslib.Circuits.Frontier.TensorRank.innerSize_gt_3041_of_threeTensorHard`: every circuit deciding
+  a `ThreeTensorHard` set satisfies `(3041 / 1000 - ε) * n < c.innerSize`.
 * `Cslib.Circuits.Frontier.TensorRank.exists_set_innerSize_gt_3041`: end-to-end unconditional
   existence of `U`-ary functions requiring `> (3.041 - ε) n` inner fan-in-`2` gates.
 -/
