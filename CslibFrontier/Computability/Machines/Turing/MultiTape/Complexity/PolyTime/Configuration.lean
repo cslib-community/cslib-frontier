@@ -119,7 +119,7 @@ theorem finiteCfg_workTapeSymbols : ComputableInPolyTime
       (encFinEnum (Fin k → Option Bool)) := by
   have hheads : ComputableInPolyTime
       (fun cfg : FiniteCfg k Bool State => fun tape => (cfg.workTapes tape).head)
-      encFiniteCfg (encPi (encOption encBool)) :=
+      encFiniteCfg (encPi (encSilentOption encBool)) :=
     pi fun tape => (biTape_head encBool).comp ((pi_apply _ tape).comp finiteCfg_workTapes)
   exact (of_finite id).comp hheads
 
@@ -206,7 +206,7 @@ theorem finiteConfig_answerSymbols : ComputableInPolyTime
       (encFinite (Oracle → Option Bool)) := by
   have hheads : ComputableInPolyTime
       (fun cfg : FiniteConfig k Bool State Oracle => fun channel => (cfg.channels channel).2.head)
-      encFiniteConfig (encPi (encOption encBool)) :=
+      encFiniteConfig (encPi (encSilentOption encBool)) :=
     pi fun channel =>
       (biTape_head encBool).comp ((pi_apply _ channel).comp finiteConfig_channels).snd'
   exact (of_finite id).comp hheads

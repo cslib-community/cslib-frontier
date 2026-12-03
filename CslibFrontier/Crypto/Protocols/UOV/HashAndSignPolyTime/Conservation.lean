@@ -165,7 +165,7 @@ private noncomputable def wordTypedStep {Sig Q State : Type} (tLen : ℕ)
   | (false, w), st =>
     let req := AnonymousToken.Conservation.wordRequestDecoder.decode w
     (outer (Sum.inl (mapWordRequestSig wordToSig req)) st.2).map fun rs =>
-      (encOption encBits (rs.1.map sigToWord), (st.1, rs.2))
+      (encSilentOption encBits (rs.1.map sigToWord), (st.1, rs.2))
 
 private theorem eval_runWith_wordAdversaryToTyped_step {Sig Q State : Type} (tLen : ℕ)
     (parse : List Bool → Option Q) (sigToWord : Sig → List Bool)
@@ -266,7 +266,7 @@ private noncomputable abbrev detWordToSig (bound : ℕ) (sigWord : List Bool) :
   clipPreimageWord bound (decodePreimageWord sigWord)
 
 private abbrev detSigToWord (bound : ℕ) (xOpt : Option (BoundedWord bound)) : List Bool :=
-  encOption encBits (xOpt.map Subtype.val)
+  encSilentOption encBits (xOpt.map Subtype.val)
 
 private noncomputable def detOuterInv (sys : WordTrapdoorPreimageSystem) (n bound : ℕ)
     (sk : List Bool) :
@@ -364,7 +364,7 @@ private theorem detBindingWord_signStep_eq (sys : WordTrapdoorPreimageSystem) (n
       (ProbComp.eval (lookupOrSampleTarget (Target := BitString tLen) tgt
           (filterGoodWordCache parseWordTag? tLen ro0))).bind fun yg =>
         (detOuterInv sys n bound sk yg.1 (repInv inv0)).map fun xi =>
-          (encOption encBits (some (encOption encBits (xi.1.map Subtype.val))),
+          (encSilentOption encBits (some (encSilentOption encBits (xi.1.map Subtype.val))),
             (filterBadWordCache parseWordTag? tLen ro0,
               ((yg.2, acc0.map (mapWordRequestSig (detWordToSig bound)) ++
                 [mapWordRequestSig (detWordToSig bound) reqItem]), xi.2))) := by
@@ -686,14 +686,14 @@ private theorem romExtracted_runWith_toTyped_eq
         (pairROMScheme wordScheme AnonymousToken.Conservation.wordTag) keys₁
       let rhsOuter := romExtractedIssuerHandler com typedScheme keys₂
       (lhsOuter (Sum.inl req) (roCache, accepted)).map
-        (fun rs => (encOption encBits rs.1,
+        (fun rs => (encSilentOption encBits rs.1,
           (filterBadBitCache parse rs.2.1,
             (filterGoodBitCache parse rs.2.1,
               rs.2.2.map (mapWordRequestSig wordToSig))))) =
       (rhsOuter (Sum.inl (mapWordRequestSig wordToSig req))
         (filterGoodBitCache parse roCache,
           accepted.map (mapWordRequestSig wordToSig))).map
-        (fun rs => (encOption encBits (rs.1.map sigToWord),
+        (fun rs => (encSilentOption encBits (rs.1.map sigToWord),
           (filterBadBitCache parse roCache, rs.2)))) :
     let lhsOuter := romExtractedIssuerHandler com
       (pairROMScheme wordScheme AnonymousToken.Conservation.wordTag) keys₁
@@ -725,7 +725,7 @@ private theorem romExtracted_runWith_toTyped_eq
       | (true, w) => (lhsOuter (Sum.inr w) st).map fun yd => (encBitString tLen yd.1, yd.2)
       | (false, w) =>
         (lhsOuter (Sum.inl (AnonymousToken.Conservation.wordRequestDecoder.decode w)) st).map
-          fun rs => (encOption encBits rs.1, rs.2)
+          fun rs => (encSilentOption encBits rs.1, rs.2)
   rw [eval_runWith_toTyped (encBitString tLen) A n ck pk lhsOuter ([], []),
     eval_runWith_wordAdversaryToTyped_step tLen parse sigToWord wordToSig A n ck pk rhsOuter
       ([], [])]
@@ -774,12 +774,12 @@ private theorem detTyped_signStep_eq (sys : WordTrapdoorPreimageSystem) (n bound
             acc.map (mapWordRequestSig (detWordToSig bound))))
     ((ProbComp.eval (lookupOrSampleTarget
           (AnonymousToken.Conservation.wordTag tgt.1 tgt.2) ro0)).map fun p =>
-        (encOption encBits (some (encOption encBits
+        (encSilentOption encBits (some (encSilentOption encBits
           ((tbl (BitString.ofList tLen (encBitString tLen p.1))).map Subtype.val))),
           rep (p.2, acc0 ++ [reqItem]))) =
       (ProbComp.eval (lookupOrSampleTarget (Target := BitString tLen) tgt
           (filterGoodBitCache parseWordTag? ro0))).map fun yg =>
-        (encOption encBits (some (detSigToWord bound (tbl yg.1))),
+        (encSilentOption encBits (some (detSigToWord bound (tbl yg.1))),
           (filterBadBitCache parseWordTag? ro0,
             (yg.2, acc0.map (mapWordRequestSig (detWordToSig bound)) ++
               [mapWordRequestSig (detWordToSig bound) reqItem]))) := by
@@ -941,7 +941,7 @@ private noncomputable abbrev saltedWordToSig (sLen bound : ℕ) (sigWord : List 
 
 private noncomputable abbrev saltedSigToWord (sLen bound : ℕ)
     (sx : BitString sLen × Option (BoundedWord bound)) : List Bool :=
-  encProd encBits (encOption encBits) (encBitString sLen sx.1, sx.2.map Subtype.val)
+  encProd encBits (encSilentOption encBits) (encBitString sLen sx.1, sx.2.map Subtype.val)
 
 private theorem saltedBindingWord_signStep_eq (sys : WordTrapdoorPreimageSystem)
     (sLen n bound : ℕ) (pk sk : List Bool)
@@ -969,7 +969,7 @@ private theorem saltedBindingWord_signStep_eq (sys : WordTrapdoorPreimageSystem)
           fun (yb, good') =>
             (ProbComp.eval ((toBoundedTyped sys n bound).invert sk yb)).bind fun xOpt' =>
               PMF.pure
-                (encOption encBits (some (saltedSigToWord sLen bound (s, xOpt'))),
+                (encSilentOption encBits (some (saltedSigToWord sLen bound (s, xOpt'))),
                   (filterBadWordCache (parseSaltedTagQuery? sLen) tLen ro0,
                     (good',
                       acc0.map (mapWordRequestSig (saltedWordToSig sLen bound)) ++
@@ -1248,8 +1248,8 @@ private theorem saltedTyped_signStep_eq (sys : WordTrapdoorPreimageSystem)
                 (AnonymousToken.Conservation.wordTag tgt.1 tgt.2, encBitString sLen r))
               ro0)).bind fun (y, ro') =>
               PMF.pure
-                (encOption encBits
-                  (some (encProd encBits (encOption encBits) (encBitString sLen r, f y))),
+                (encSilentOption encBits
+                  (some (encProd encBits (encSilentOption encBits) (encBitString sLen r, f y))),
                   (ro', acc0 ++ [reqItem]))) =
       (Probability.PMF.uniformOfFintype (BitString sLen)).bind fun r =>
         (Probability.PMF.pi fun y : BitString tLen =>
@@ -1257,7 +1257,7 @@ private theorem saltedTyped_signStep_eq (sys : WordTrapdoorPreimageSystem)
           (ProbComp.eval (lookupOrSampleTarget (tgt, r)
             (filterGoodBitCache (parseSaltedTagQuery? sLen) ro0))).bind fun (y, good') =>
             PMF.pure
-              (encOption encBits (some (saltedSigToWord sLen bound (r, tbl y))),
+              (encSilentOption encBits (some (saltedSigToWord sLen bound (r, tbl y))),
                 (filterBadBitCache (parseSaltedTagQuery? sLen) ro0,
                   (good',
                     acc0.map (mapWordRequestSig (saltedWordToSig sLen bound)) ++
@@ -1422,7 +1422,7 @@ private theorem exists_wordPreimageOptBound (sys : WordTrapdoorPreimageSystem) :
       ∀ n keys, keys ∈ (ProbComp.eval (sys.keyGen n)).support →
         ∀ y : BitString (sys.targetLen n),
           ∀ xOpt ∈ (ProbComp.eval (sys.invert n keys.2 (encBitString (sys.targetLen n) y))).support,
-            (encOption encBits xOpt).length ≤ optBound n := by
+            (encSilentOption encBits xOpt).length ≤ optBound n := by
   obtain ⟨keyBound, _, hkeyPoly, _, hkeyLen, _, _⟩ := sys.exists_bounds
   obtain ⟨ci, di, hinvLen⟩ := sys.invert_ppt.length_le
   let inBound : ℕ → ℕ := fun n => 2 * n + 1 + (2 * keyBound n + 1 + sys.targetLen n)
@@ -1467,7 +1467,7 @@ private theorem exists_wordDetScheme_sigBound (sys : WordTrapdoorPreimageSystem)
   rw [Probability.PMF.mem_support_pi_iff] at hbTblSupp
   change (sig, dCache') ∈ ((interpret (ROMSignature.oracle (BitString (sys.targetLen n)))
     (OracleComp.query msg >>= fun y =>
-      pure (encOption encBits (sk.2 (encBitString (sys.targetLen n) y))))).run dCache).support
+      pure (encSilentOption encBits (sk.2 (encBitString (sys.targetLen n) y))))).run dCache).support
     at hsupp
   simp only [OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.interpret_pure,
     StateT.run_bind, StateT.run_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure] at hsupp
@@ -1480,7 +1480,7 @@ private theorem exists_wordDetScheme_sigBound (sys : WordTrapdoorPreimageSystem)
   dsimp only
   have hMem := hbTblSupp (BitString.ofList (sys.targetLen n) (encBitString (sys.targetLen n) y))
   simp only [encBitString_apply, BitString.ofList_ofFn] at hMem ⊢
-  change (encOption encBits ((bTbl y).map Subtype.val)).length ≤ optBound n
+  change (encSilentOption encBits ((bTbl y).map Subtype.val)).length ≤ optBound n
   rw [PMF.mem_support_map_iff] at hMem
   rcases hMem with ⟨xOpt, hxOptSupp, hxOptEq⟩
   rw [← hxOptEq]
@@ -1553,7 +1553,7 @@ private theorem exists_wordSaltedScheme_sigBound (sys : WordTrapdoorPreimageSyst
     | some pre =>
       have hpre := sysInvBound_spec sys n hkeys y hxOptSupp
       simp [clipPreimageWord, hpre]
-  have hyLen : (encOption encBits (coins'.2 y)).length ≤ optBound n := by
+  have hyLen : (encSilentOption encBits (coins'.2 y)).length ≤ optBound n := by
     have hc2 : coins'.2 y = xOpt := by
       rw [← hcoinsEq]
       dsimp only

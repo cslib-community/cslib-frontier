@@ -54,7 +54,7 @@ separately prove an execution-level `ReplyCap` from its activation-count and pay
   handles.
 * Private state codec: `AnonEntry n` is encoded via `private enc_structure` as
   `(client : encFinEnum, req : encBits, reqDelivered : encBool, replyDelivered : encBool,
-  reply : encOption encBits)` (with `reply` unframed in last position), and `AnonState n` as
+  reply : encSilentOption encBits)` (with `reply` unframed in last position), and `AnonState n` as
   `(secParam : encUnary, entries : encList (encAnonEntry n))`. Handles equal list indices, so no
   counter is duplicated into entries and additive state growth depends solely on `req.length`.
 
@@ -394,7 +394,7 @@ private enc_structure encAnonEntry (n : ℕ) : AnonEntry n where
   req : encBits,
   reqDelivered : encBool,
   replyDelivered : encBool,
-  reply : (encOption encBits)
+  reply : (encSilentOption encBits)
 
 private enc_structure encAnonState (n : ℕ) : AnonState n where
   secParam : encUnary,
@@ -422,7 +422,7 @@ private def anonStateCodec (n : ℕ) : WordCodec (AnonState n) :=
 private theorem length_encAnonEntry {n : ℕ} (e : AnonEntry n) :
     (encAnonEntry n e).length =
       2 * (encFinEnum (Fin (n + 1)) e.client).length + 2 * e.req.length +
-        (encOption encBits e.reply).length + 8 := by
+        (encSilentOption encBits e.reply).length + 8 := by
   enc_len [encAnonEntry_apply]
 
 private theorem length_encAnonState {n : ℕ} (s : AnonState n) :
@@ -589,7 +589,7 @@ private theorem computable_entryIdxReq (n : ℕ) :
 @[local fun_prop]
 private theorem computable_nextDeliveredReq (n : ℕ) :
     ComputableInPolyTime (AnonState.nextDeliveredReq (n := n))
-      (encAnonState n) (encOption (encProd encNat encBits)) := by
+      (encAnonState n) (encSilentOption (encProd encNat encBits)) := by
   have hfind := ComputableInPolyTime.findWithInput
     (test := fun (_ : AnonState n) (p : AnonEntry n × ℕ) => p.1.reqDelivered && !p.1.reply.isSome)
     (by polytime : ComputableInPolyTime (fun s : AnonState n => s.entries.zipIdx)

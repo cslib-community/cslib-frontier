@@ -355,15 +355,15 @@ theorem eval_exec_aeProtocol_of_nonempty {Q R : Type} (E : SymmetricCipher)
 
 private theorem fit_party_none (ctBound : ℕ → ℕ) (κ : ℕ) :
     (aePartyPort.reply none).length ≤ aeReplyCap ctBound κ := by
-  change (encOption encAEOutput none).length ≤ ctBound κ + κ + 4; simp
+  change (encSilentOption encAEOutput none).length ≤ ctBound κ + κ + 4; simp
 
 private theorem fit_party_received (ctBound : ℕ → ℕ) (κ : ℕ)
     (m? : Option (List Bool)) (hm : ∀ m, m? = some m → m.length = κ) :
     (aePartyPort.reply (some (.received m?))).length ≤ aeReplyCap ctBound κ := by
-  change (encOption encAEOutput (some (.received m?))).length ≤ ctBound κ + κ + 4
+  change (encSilentOption encAEOutput (some (.received m?))).length ≤ ctBound κ + κ + 4
   cases m? with
-  | none => simp [encAEOutput, encOption]
-  | some m => have := hm m rfl; simp [encAEOutput, encOption, this]; omega
+  | none => simp [encAEOutput, encSilentOption]
+  | some m => have := hm m rfl; simp [encAEOutput, encSilentOption, this]; omega
 
 private theorem fit_net_none (ctBound : ℕ → ℕ) (κ : ℕ)
     (r : RoutedNetR AEOutput AENetR) (hr : r = .inl none ∨ r = .inr none) :
@@ -371,13 +371,13 @@ private theorem fit_net_none (ctBound : ℕ → ℕ) (κ : ℕ)
   rcases hr with rfl | rfl <;>
   · change (aeRealNetPort.reply _).length ≤ ctBound κ + κ + 4
     simp only [aeRealNetPort, WordPort.sum, aePartyPort, WordPort.party, aeNetPort, encSum,
-      encOption_none, Sum.elim_inl, Sum.elim_inr, Function.Embedding.coeFn_mk, List.length_cons,
-      List.length_nil]; omega
+      encSilentOption_none, Sum.elim_inl, Sum.elim_inr, Function.Embedding.coeFn_mk,
+      List.length_cons, List.length_nil]; omega
 
 private theorem fit_net_some (ctBound : ℕ → ℕ) (κ : ℕ) (c : List Bool) (hc : c.length ≤ ctBound κ) :
     (aeRealNetPort.reply (.inr (some c))).length ≤ aeReplyCap ctBound κ := by
-  change (encSum (encOption encAEOutput) (encOption encBits) (.inr (some c))).length ≤ _
-  simp [encSum, encOption, aeReplyCap]; omega
+  change (encSum (encSilentOption encAEOutput) (encSilentOption encBits) (.inr (some c))).length ≤ _
+  simp [encSum, encSilentOption, aeReplyCap]; omega
 
 private theorem decode_take_port {Q R : Type} (P : WordPort Q R) {limit : ℕ}
     (r : R) (hfit : (P.reply r).length ≤ limit) :
