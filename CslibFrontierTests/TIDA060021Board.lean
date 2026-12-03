@@ -120,7 +120,7 @@ open CslibFrontierTests.TIDA060021
 
 /-- Whether a list of gain bands covers `[a, e]`: the first starts at `a`, each next one starts
 where the previous one ends, and the last one ends at `e`. -/
-def coversTo (a e : ℚ) : List GainBand → Bool
+@[expose] public def coversTo (a e : ℚ) : List GainBand → Bool
   | [] => false
   | b :: bs => decide (b.flo = a) && match b.fhi with
     | none => false
@@ -128,7 +128,7 @@ def coversTo (a e : ℚ) : List GainBand → Bool
 
 /-- **Covering bands of an interval**: every `f ∈ [a, e]` lies in a band of a list that covers
 `[a, e]`. -/
-theorem exists_mem_of_coversTo {a e : ℚ} {T : List GainBand} (h : coversTo a e T = true)
+public theorem exists_mem_of_coversTo {a e : ℚ} {T : List GainBand} (h : coversTo a e T = true)
     {f : ℝ} (ha : (a : ℝ) ≤ f) (he : f ≤ e) : ∃ b ∈ T, b.Mem f := by
   induction T generalizing a with
   | nil => simp [coversTo] at h
@@ -155,7 +155,7 @@ private theorem sq_ten_rpow (L : ℝ) : ((10 : ℝ) ^ (L / 20)) ^ 2 = (10 : ℝ)
 
 /-- An upper decibel level from a squared bound: if `y² ≤ s` and `s / g₀² ≤ 10 ^ (L / 10)`
 (`dbLe`), then `y ≤ 10 ^ (L / 20) g₀`. -/
-theorem le_db_of_sq_le {y : ℝ} {s g₀ L : ℚ} (hy : 0 ≤ y) (hs : y ^ 2 ≤ s) (hg : 0 < g₀)
+public theorem le_db_of_sq_le {y : ℝ} {s g₀ L : ℚ} (hy : 0 ≤ y) (hs : y ^ 2 ≤ s) (hg : 0 < g₀)
     (h : dbLe (s / g₀ ^ 2) L = true) : y ≤ (10 : ℝ) ^ ((L : ℝ) / 20) * g₀ := by
   have h2 := (dbLe_eq_true_iff.1 h).2
   have hg' : (0 : ℝ) < g₀ := by exact_mod_cast hg
@@ -167,7 +167,7 @@ theorem le_db_of_sq_le {y : ℝ} {s g₀ L : ℚ} (hy : 0 ≤ y) (hs : y ^ 2 ≤
 
 /-- A lower decibel level from a squared bound: if `s ≤ y²` and `10 ^ (L / 10) ≤ s / g₀²`
 (`dbGe`), then `10 ^ (L / 20) g₀ ≤ y`. -/
-theorem db_le_of_le_sq {y : ℝ} {s g₀ L : ℚ} (hy : 0 ≤ y) (hs : (s : ℝ) ≤ y ^ 2) (hg : 0 < g₀)
+public theorem db_le_of_le_sq {y : ℝ} {s g₀ L : ℚ} (hy : 0 ≤ y) (hs : (s : ℝ) ≤ y ^ 2) (hg : 0 < g₀)
     (h : dbGe (s / g₀ ^ 2) L = true) : (10 : ℝ) ^ ((L : ℝ) / 20) * g₀ ≤ y := by
   have h2 := (dbGe_eq_true_iff.1 h).2
   have hg' : (0 : ℝ) < g₀ := by exact_mod_cast hg

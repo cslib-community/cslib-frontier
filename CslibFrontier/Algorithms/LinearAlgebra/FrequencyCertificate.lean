@@ -129,7 +129,8 @@ operator norm of `H (ω * I)`; a SISO `violated ω` lifts to one
 * `Cslib.LinearAlgebra.exists_mem_coverBands`: the bands of a list cover the frequency axis.
 * `RatLTI.sq_norm_le_of_gainLe`, `RatLTI.norm_le_of_gainLe`, `RatLTI.le_sq_norm_of_gainGe`,
   `RatLTI.le_norm_of_gainGe`: gain bounds on a band.
-* `RatLTI.isUnit_of_gainGe`: no pole on the band of an accepted lower gain check.
+* `RatLTI.isUnit_of_gainGe`, `RatLTI.isUnit_of_gainLe`: no pole on the band of an accepted gain
+  check.
 * `RatLTI.norm_le_db_of_gainLe`, `RatLTI.rpow_le_norm_of_gainGe`, `RatLTI.db_le_of_gainGe`:
   decibel forms.
 * `Cslib.LinearAlgebra.dbLe_eq_true_iff`, `Cslib.LinearAlgebra.dbGe_eq_true_iff`: the decibel
@@ -718,6 +719,16 @@ theorem isUnit_of_gainGe {i : Fin p} {j : Fin m} {B : FreqBand} {γsq : ℚ}
     IsUnit (((ω : ℂ) * I) • (1 : Matrix (Fin n) (Fin n) ℂ) -
       G.toSystem.A.map (algebraMap ℝ ℂ)) := by
   simp only [gainGe, Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨⟨⟨hc, hlo⟩, hQ⟩, -⟩ := h
+  exact (G.gainDen_pos_of_rootFreeOn hc hlo hQ hω).2
+
+/-- **The upper gain check excludes poles from the band**: `i ω I - A` is invertible at every
+`ω` of the band. -/
+theorem isUnit_of_gainLe {i : Fin p} {j : Fin m} {B : FreqBand} {γsq : ℚ}
+    (h : G.gainLe i j B γsq = true) {ω : ℝ} (hω : B.Mem ω) :
+    IsUnit (((ω : ℂ) * I) • (1 : Matrix (Fin n) (Fin n) ℂ) -
+      G.toSystem.A.map (algebraMap ℝ ℂ)) := by
+  simp only [gainLe, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨hc, hlo⟩, hQ⟩, -⟩ := h
   exact (G.gainDen_pos_of_rootFreeOn hc hlo hQ hω).2
 

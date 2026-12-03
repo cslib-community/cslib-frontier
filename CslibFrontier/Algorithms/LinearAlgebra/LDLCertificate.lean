@@ -952,7 +952,9 @@ theorem eq_of_factorsLyapunovResidual (hPs : (ofLists n n P)ᵀ = ofLists n n P)
     (den := fun _ => lyapunovScale A P) (rows := scaledLyapunovResidual n A P) hval
     (fun _ _ => hσ) hsymm h⟩
 
-private theorem map_lyapunovResidual :
+/-- The real cast of the rational residual `-(Aᵀ * P + P * A)` is the residual of the real
+casts. -/
+theorem map_lyapunovResidual :
     (ofLists n n (lyapunovResidual n A P)).map ((↑) : ℚ → ℝ) =
       -(((ofLists n n A).map ((↑) : ℚ → ℝ))ᵀ * (ofLists n n P).map ((↑) : ℚ → ℝ) +
         (ofLists n n P).map ((↑) : ℚ → ℝ) * (ofLists n n A).map ((↑) : ℚ → ℝ)) := by
@@ -981,7 +983,7 @@ theorem posSemidef_of_factorsLyapunovResidual (hPs : (ofLists n n P)ᵀ = ofList
 
 /-- A well-formed witness that factors the residual `-(Aᵀ * P + P * A)` passes the integer
 residual check. -/
-private theorem factorsLyapunovResidual_of_eq (hlen : c.lower.length = n)
+theorem factorsLyapunovResidual_of_eq (hlen : c.lower.length = n)
     (hdlen : c.diag.length = n) (hl : unitLowerFrom 0 c.lower = true)
     (hLd : ofLists n n (lyapunovResidual n A P) = c.L n * diagonal (c.d n) * (c.L n)ᵀ) :
     c.factorsLyapunovResidual n A P = true := by
