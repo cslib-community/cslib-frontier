@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Electrical.Scattering
+public import CslibFrontier.Foundations.Topology.Compactification.OnePoint.ProjectiveLine
 public import Mathlib.Analysis.Normed.Field.Basic
+import CslibFrontier.Foundations.GroupTheory.Calibration.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.LinearCombination
 
@@ -40,13 +42,33 @@ rule, with determinant `oslDenom c m`. This is the same expression as the `denom
 
 * `oslDenom_mul_prod`: on data measured through an error box,
   `oslDenom c m (1 - S c₀)(1 - S c₁)(1 - S c₂) = -R (c₀ - c₁)(c₁ - c₂)(c₂ - c₀)`. So `denom`
-  is the Vandermonde determinant of the definitions times a nonzero factor, and
-  (`oslDenom_ne_zero_iff`) the system is nonsingular iff the three definitions are pairwise
-  distinct.
+  is the Vandermonde determinant of the definitions times a nonzero factor.
 * `oslSolve_eq_of_measure`: a nonsingular solve has exactly one solution;
   `measure_oslSolve`: the solve reproduces the measurements.
+
+## One port as a Möbius instrument
+
+The one-port calibration is the Möbius instance of the generic layer
+`CslibFrontier.Foundations.GroupTheory.Calibration.Basic`: the instrument is an element of
+`PGL(2, K)` acting on the extended line `OnePoint K`, where three distinct points identify it
+(`OnePoint.fixingSubgroup_range_eq_bot`).
+
+* `OnePortError.toPGL`: the error box as a Möbius map, with determinant `R`;
+  `OnePortError.toPGL_smul_coe` and `OnePortError.toPGL_inv_smul_coe`: it measures, and its
+  inverse corrects, away from resonances; `OnePortError.toPGL_injective`.
+  `OnePortError.correct_measure` is the identity `g⁻¹ • g • Γ = Γ` read through these.
+* `oslMobius c m`: the **projective solve**, the Möbius map of the Cramer matrix `oslMatrix`
+  (determinant: the product of the two Vandermonde determinants, `det_oslMatrix`), taking any
+  pairwise distinct measurements to any pairwise distinct definitions (`oslMobius_smul_coe`).
+  `oslMobius_smul_infty_eq_zero_iff`: `oslDenom c m = 0` iff it sends `∞` to `0`, that is, iff
+  the identified instrument is not a 3-term box.
+* `oslDenom_ne_zero_iff`: on data measured through a box, the system is nonsingular iff the
+  three definitions are pairwise distinct; the substantial direction is proved through the
+  identification of the instrument. `oslDenom_ne_zero_iff_fixingSubgroup`: over a field with an
+  element other than `0` and `1`, `oslDenom ≠ 0` iff the definitions identify every Möbius
+  instrument, so it is the instance's identifiability condition.
 * `oslSolve_measure`: **exact recovery**. With pairwise distinct definitions, the solve returns
-  the true error box.
+  the true error box: it reproduces the measurements, and three distinct standards identify.
 
 ## Two ports: twelve terms, SOLT and the wave-matrix correction
 
@@ -78,9 +100,14 @@ errors `ε = c' - x`. With the nodes `x` and `j`, `k` the other two indices, let
 `κᵢ(z) = (z - xᵢ) / ((xᵢ - xⱼ)(xᵢ - x k))`
 (`nodeFactor`) and `ℓᵢ` the Lagrange basis (`lagrangeFactor`).
 
+* `correct_oslSolve_eq_smul`: with pairwise distinct definitions, the corrected value of a load
+  `z` is `oslMobius c' x • z`, the Möbius map taking the true values to the definitions, whatever
+  the error box (`Cslib.Calibration.inv_smul_smul_eq_smul`).
 * `correct_oslSolve_sub`: the corrected value of a load `z` is off by exactly
   `(Σ εᵢ ℓᵢ(z) + Σ εⱼ (ε k) κᵢ(z)) / (1 - Σ εᵢ κᵢ(z))` (`oslErrNum / oslErrDen`). It does **not
-  depend on the error box**: the corrected value is the Möbius map taking `xᵢ` to `c'ᵢ`.
+  depend on the error box**: the corrected value is the Möbius map taking `xᵢ` to `c'ᵢ`. The
+  identity also holds when two definitions coincide, where the solved box has `R = 0` and is not
+  a Möbius map; so it is proved by direct algebra rather than from `correct_oslSolve_eq_smul`.
 * `sub_correct_oslSolve`: the same identity with the roles swapped, with nodes at the defined
   standards `c'` and the point at the corrected value. Both are known after calibration.
 * `norm_oslErr_le`, `norm_sub_correct_oslSolve_le`: over a normed field, writing `|a|` for the
@@ -96,15 +123,19 @@ checked exactly by the kernel; see `CslibFrontierTests.VNACalibration`.
 
 * `Cslib.Electrical.VNA.OnePortError`, `OnePortError.measure`, `OnePortError.correct`,
   `oslDenom`, `oslSolve`.
+* `OnePortError.toPGL`, `oslMatrix`, `oslMobius`.
 * `TwoPortError`, `TwoPortError.measure`, `TwoPortError.correct`, `solt`, `soltNoRx`.
 * `oslErrNum`, `oslErrDen`.
 
 ## Main results
 
 * `oslDenom_mul_prod`, `oslDenom_ne_zero_iff`, `oslSolve_measure`.
+* `OnePortError.toPGL_smul_coe`, `OnePortError.toPGL_inv_smul_coe`,
+  `OnePortError.toPGL_injective`, `det_oslMatrix`, `oslMobius_smul_coe`,
+  `oslMobius_smul_infty_eq_zero_iff`, `oslDenom_ne_zero_iff_fixingSubgroup`.
 * `TwoPortError.correct_measure`, `solt_measure`, `soltNoRx_measure_eq_iff`,
   `correct_solt_measure`.
-* `correct_oslSolve_sub`, `sub_correct_oslSolve`, `norm_oslErr_le`,
+* `correct_oslSolve_eq_smul`, `correct_oslSolve_sub`, `sub_correct_oslSolve`, `norm_oslErr_le`,
   `norm_sub_correct_oslSolve_le`.
 
 ## References
@@ -127,6 +158,8 @@ public section
 namespace Cslib.Electrical.VNA
 
 open TwoPort
+
+open scoped MatrixGroups OnePoint
 
 variable {K : Type*} [Field K]
 
@@ -176,16 +209,75 @@ theorem terminate_eq_measure (A : Matrix (Fin 2) (Fin 2) K) (Γ : K) :
     terminate A Γ = (ofAdapter A).measure Γ := by
   simp only [measure_eq, ofAdapter, terminate]
 
-/-- **Exact one-port correction**: correcting the measurement of `Γ` returns `Γ`, when the
-reflection tracking `R` is nonzero and `1 - S Γ ≠ 0`. -/
-theorem correct_measure {e : OnePortError K} (hR : e.R ≠ 0) {Γ : K} (hΓ : 1 - e.S * Γ ≠ 0) :
-    e.correct (e.measure Γ) = Γ :=
-  deembed_terminate (by simpa [box] using hR) (by simpa [box] using hΓ)
-
 /-- Measuring a corrected value returns it, when `R ≠ 0` and `R + S (m - D) ≠ 0`. -/
 theorem measure_correct {e : OnePortError K} (hR : e.R ≠ 0) {m : K}
     (hm : e.R + e.S * (m - e.D) ≠ 0) : e.measure (e.correct m) = m :=
   terminate_deembed (by simpa [box] using hR) (by simpa [box] using hm)
+
+/-! ### The error box as a Möbius map -/
+
+section Mobius
+
+variable [DecidableEq K]
+
+/-- The error box as a **Möbius map** of the extended line `OnePoint K`: the class in
+`PGL(2, K)` of `!![R - D S, D; -S, 1]`, whose determinant is `R`. -/
+def toPGL (e : OnePortError K) (hR : e.R ≠ 0) : PGL(2, K) :=
+  Matrix.ProjGenLinGroup.mk <| Matrix.GeneralLinearGroup.mkOfDetNeZero
+    !![e.R - e.D * e.S, e.D; -e.S, 1]
+    (by rwa [Matrix.det_fin_two_of, show (e.R - e.D * e.S) * 1 - e.D * -e.S = e.R by ring])
+
+/-- The Möbius map of the error box takes a load `Γ` to its measurement, when
+`1 - S Γ ≠ 0`. -/
+theorem toPGL_smul_coe {e : OnePortError K} (hR : e.R ≠ 0) {Γ : K} (hΓ : 1 - e.S * Γ ≠ 0) :
+    e.toPGL hR • (Γ : OnePoint K) = (e.measure Γ : OnePoint K) := by
+  have hΓ' : -e.S * Γ + 1 ≠ 0 := by rwa [neg_mul, neg_add_eq_sub]
+  simp only [toPGL, OnePoint.pgl_mk_smul, OnePoint.smul_some_eq_ite,
+    Matrix.GeneralLinearGroup.val_mkOfDetNeZero, Matrix.of_apply, Matrix.cons_val',
+    Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.empty_val', Matrix.cons_val_fin_one,
+    ite_eq_right hΓ']
+  congr 1
+  rw [measure_eq, eq_comm, add_div' _ _ _ hΓ, div_eq_div_iff hΓ hΓ']
+  ring
+
+/-- The inverse Möbius map corrects a measurement `m`, when `R + S (m - D) ≠ 0`. -/
+theorem toPGL_inv_smul_coe {e : OnePortError K} (hR : e.R ≠ 0) {m : K}
+    (hm : e.R + e.S * (m - e.D) ≠ 0) :
+    (e.toPGL hR)⁻¹ • (m : OnePoint K) = (e.correct m : OnePoint K) := by
+  have h : 1 - e.S * e.correct m ≠ 0 := by
+    rw [correct_eq, show 1 - e.S * ((m - e.D) / (e.R + e.S * (m - e.D))) =
+      e.R / (e.R + e.S * (m - e.D)) by field_simp; ring]
+    exact div_ne_zero hR hm
+  rw [inv_smul_eq_iff, toPGL_smul_coe hR h, measure_correct hR hm]
+
+omit [DecidableEq K] in
+/-- Error boxes are determined by their Möbius maps. -/
+theorem toPGL_injective {e e' : OnePortError K} (hR : e.R ≠ 0) (hR' : e'.R ≠ 0)
+    (h : e.toPGL hR = e'.toPGL hR') : e = e' := by
+  obtain ⟨u, hu⟩ := Matrix.ProjGenLinGroup.mk_eq_mk_iff.1 h
+  have hij (i j : Fin 2) :=
+    congrArg (fun g : GL (Fin 2) K => (g : Matrix (Fin 2) (Fin 2) K) i j) hu
+  have h00 := hij 0 0
+  have h01 := hij 0 1
+  have h10 := hij 1 0
+  have h11 := hij 1 1
+  simp [Matrix.mul_apply, Fin.sum_univ_two] at h00 h01 h10 h11
+  ext <;> simp_all
+
+end Mobius
+
+/-- **Exact one-port correction**: correcting the measurement of `Γ` returns `Γ`, when the
+reflection tracking `R` is nonzero and `1 - S Γ ≠ 0`. This is the identity `g⁻¹ • g • Γ = Γ` of
+the Möbius map `g = e.toPGL hR`. -/
+theorem correct_measure {e : OnePortError K} (hR : e.R ≠ 0) {Γ : K} (hΓ : 1 - e.S * Γ ≠ 0) :
+    e.correct (e.measure Γ) = Γ := by
+  classical
+  have hm : e.R + e.S * (e.measure Γ - e.D) ≠ 0 := by
+    rw [measure_eq, add_sub_cancel_left, show e.R + e.S * (e.R * Γ / (1 - e.S * Γ)) =
+      e.R / (1 - e.S * Γ) by field_simp; ring]
+    exact div_ne_zero hR hΓ
+  apply OnePoint.coe_injective
+  rw [← toPGL_inv_smul_coe hR hm, ← toPGL_smul_coe hR hΓ, inv_smul_smul]
 
 /-- The measurement equation with its denominator cleared:
 `m (1 - S Γ) = D (1 - S Γ) + R Γ`, when `1 - S Γ ≠ 0`. -/
@@ -293,31 +385,6 @@ theorem oslDenom_mul_prod {e : OnePortError K} {c m : Fin 3 → K} (hS : ∀ i, 
     c 1 * (c 2 - c 0) * (1 - e.S * c 0) * (1 - e.S * c 2) * h1 +
     c 2 * (c 0 - c 1) * (1 - e.S * c 0) * (1 - e.S * c 1) * h2
 
-/-- On data measured through an error box with `R ≠ 0` (and `1 - S cᵢ ≠ 0`), the OSL system is
-nonsingular **iff the three defined reflection coefficients are pairwise distinct**. -/
-theorem oslDenom_ne_zero_iff {e : OnePortError K} (hR : e.R ≠ 0) {c m : Fin 3 → K}
-    (hS : ∀ i, 1 - e.S * c i ≠ 0) (hm : ∀ i, m i = e.measure (c i)) :
-    oslDenom c m ≠ 0 ↔ c 0 ≠ c 1 ∧ c 1 ≠ c 2 ∧ c 2 ≠ c 0 := by
-  rw [← mul_ne_zero_iff_right (mul_ne_zero (mul_ne_zero (hS 0) (hS 1)) (hS 2)),
-    oslDenom_mul_prod hS hm]
-  simp [hR, sub_eq_zero, and_assoc]
-
-/-- **Exact OSL recovery**: if three standards with pairwise distinct defined reflection
-coefficients `c` are measured through an error box `e` with `R ≠ 0` (and `1 - S cᵢ ≠ 0`), the
-OSL solve returns `e`. -/
-theorem oslSolve_measure {e : OnePortError K} (hR : e.R ≠ 0) {c : Fin 3 → K}
-    (hS : ∀ i, 1 - e.S * c i ≠ 0) (hc : c 0 ≠ c 1 ∧ c 1 ≠ c 2 ∧ c 2 ≠ c 0) :
-    oslSolve c (fun i => e.measure (c i)) = e :=
-  oslSolve_eq_of_measure ((oslDenom_ne_zero_iff hR hS fun _ => rfl).2 hc) hS fun _ => rfl
-
-/-- On data measured through `e`, a nonsingular OSL solve forces `R ≠ 0`: with `R = 0` every
-measurement is `D`. -/
-private theorem R_ne_zero_of_oslDenom {e : OnePortError K} {x c : Fin 3 → K}
-    (hd : oslDenom c (fun i => e.measure (x i)) ≠ 0) : e.R ≠ 0 := by
-  intro hR
-  apply hd
-  simp [oslDenom, OnePortError.measure_eq, hR]
-
 /-- With `R ≠ 0`, distinct loads have distinct measurements. -/
 private theorem measure_ne_measure {e : OnePortError K} (hR : e.R ≠ 0) {a b : K}
     (ha : 1 - e.S * a ≠ 0) (hb : 1 - e.S * b ≠ 0) (h : a ≠ b) : e.measure a ≠ e.measure b :=
@@ -363,6 +430,163 @@ private theorem oslSolve_S_ne {c m : Fin 3 → K} (hd : oslDenom c m ≠ 0)
   rw [key]
   fin_cases i <;>
     simp [sub_eq_zero, h01, h12, h20, h01.symm, h12.symm, h20.symm, g01, g12, g20]
+
+/-- On data measured through `e`, a nonsingular OSL solve forces `R ≠ 0`: with `R = 0` every
+measurement is `D`. -/
+private theorem R_ne_zero_of_oslDenom {e : OnePortError K} {x c : Fin 3 → K}
+    (hd : oslDenom c (fun i => e.measure (x i)) ≠ 0) : e.R ≠ 0 := by
+  intro hR
+  apply hd
+  simp [oslDenom, OnePortError.measure_eq, hR]
+
+/-- Three values are pairwise distinct iff they are distinct points of the extended line. -/
+private theorem coe_injective_iff {K : Type*} {c : Fin 3 → K} :
+    Function.Injective (fun i => (c i : OnePoint K)) ↔ c 0 ≠ c 1 ∧ c 1 ≠ c 2 ∧ c 2 ≠ c 0 := by
+  refine ⟨fun h => ⟨fun e => absurd (h (congrArg _ e)) (by decide),
+    fun e => absurd (h (congrArg _ e)) (by decide), fun e => absurd (h (congrArg _ e)) (by decide)⟩,
+    fun ⟨h01, h12, h20⟩ i j hij => ?_⟩
+  have := OnePoint.coe_injective hij
+  fin_cases i <;> fin_cases j <;> first | rfl | (exfalso; simp_all [eq_comm])
+
+/-- The **Cramer matrix** of the OSL solve, `!![d, -n_D; n_S, -n_δ]`: in homogeneous coordinates,
+the correction `w ↦ (w d - n_D) / (w n_S - n_δ)` of the solved error box. -/
+def oslMatrix (c m : Fin 3 → K) : Matrix (Fin 2) (Fin 2) K :=
+  !![oslDenom c m, -oslNumD c m; oslNumS c m, -oslNumδ c m]
+
+/-- The determinant of the Cramer matrix is the product of the Vandermonde determinants of the
+definitions and of the measurements. -/
+theorem det_oslMatrix (c m : Fin 3 → K) :
+    (oslMatrix c m).det =
+      (c 0 - c 1) * (c 1 - c 2) * (c 2 - c 0) * ((m 0 - m 1) * (m 1 - m 2) * (m 2 - m 0)) := by
+  simp only [oslMatrix, Matrix.det_fin_two_of, oslDenom, oslNumD, oslNumS, oslNumδ]
+  ring
+
+/-- The **projective OSL solve**: the Möbius map that the Cramer matrix defines, taking the
+measurements `m` to the definitions `c` whenever both are pairwise distinct
+(`oslMobius_smul_coe`); the identity otherwise. It is defined even when `oslDenom c m = 0`. -/
+def oslMobius [DecidableEq K] (c m : Fin 3 → K) : PGL(2, K) :=
+  if h : (oslMatrix c m).det ≠ 0 then
+    Matrix.ProjGenLinGroup.mk (Matrix.GeneralLinearGroup.mkOfDetNeZero _ h)
+  else 1
+
+section Mobius
+
+variable [DecidableEq K] {c m : Fin 3 → K}
+
+omit [DecidableEq K] in
+private theorem det_oslMatrix_ne_zero (hc : c 0 ≠ c 1 ∧ c 1 ≠ c 2 ∧ c 2 ≠ c 0)
+    (hm : m 0 ≠ m 1 ∧ m 1 ≠ m 2 ∧ m 2 ≠ m 0) : (oslMatrix c m).det ≠ 0 := by
+  rw [det_oslMatrix]
+  obtain ⟨h01, h12, h20⟩ := hc
+  obtain ⟨g01, g12, g20⟩ := hm
+  simp [sub_eq_zero, h01, h12, h20, g01, g12, g20]
+
+/-- The Möbius map of the Cramer matrix, at a point and at infinity. -/
+private theorem oslMobius_smul (hc : c 0 ≠ c 1 ∧ c 1 ≠ c 2 ∧ c 2 ≠ c 0)
+    (hm : m 0 ≠ m 1 ∧ m 1 ≠ m 2 ∧ m 2 ≠ m 0) (x : OnePoint K) :
+    oslMobius c m • x =
+      Matrix.GeneralLinearGroup.mkOfDetNeZero _ (det_oslMatrix_ne_zero hc hm) • x := by
+  rw [oslMobius, dite_eq_left (det_oslMatrix_ne_zero hc hm), OnePoint.pgl_mk_smul]
+
+/-- **The projective OSL solve is correct**: when the definitions `c` and the measurements `m`
+are pairwise distinct, `oslMobius c m` takes each `mᵢ` to `cᵢ`. -/
+theorem oslMobius_smul_coe (hc : c 0 ≠ c 1 ∧ c 1 ≠ c 2 ∧ c 2 ≠ c 0)
+    (hm : m 0 ≠ m 1 ∧ m 1 ≠ m 2 ∧ m 2 ≠ m 0) (i : Fin 3) :
+    oslMobius c m • (m i : OnePoint K) = (c i : OnePoint K) := by
+  have key : oslDenom c m * m i + -oslNumD c m = c i * (oslNumS c m * m i + -oslNumδ c m) := by
+    fin_cases i <;> simp [oslDenom, oslNumD, oslNumS, oslNumδ] <;> ring
+  have hden : oslNumS c m * m i + -oslNumδ c m ≠ 0 := by
+    intro h0
+    have h1 : oslDenom c m * m i + -oslNumD c m = 0 := by rw [key, h0, mul_zero]
+    apply det_oslMatrix_ne_zero hc hm
+    simp only [oslMatrix, Matrix.det_fin_two_of]
+    linear_combination oslDenom c m * h0 - oslNumS c m * h1
+  rw [oslMobius_smul hc hm, OnePoint.smul_some_eq_ite]
+  simp only [Matrix.GeneralLinearGroup.val_mkOfDetNeZero, oslMatrix, Matrix.of_apply,
+    Matrix.cons_val', Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.empty_val',
+    Matrix.cons_val_fin_one, ite_eq_right hden]
+  congr 1
+  rw [div_eq_iff hden]
+  linear_combination key
+
+/-- **What `oslDenom` decides.** For pairwise distinct definitions and measurements, the
+instrument is always identified as a Möbius map (`oslMobius_smul_coe`); `oslDenom c m = 0` iff
+that map sends `∞` to `0`, i.e. iff the identified instrument would read the zero load at
+infinity, so that it is not a 3-term error box. -/
+theorem oslMobius_smul_infty_eq_zero_iff (hc : c 0 ≠ c 1 ∧ c 1 ≠ c 2 ∧ c 2 ≠ c 0)
+    (hm : m 0 ≠ m 1 ∧ m 1 ≠ m 2 ∧ m 2 ≠ m 0) :
+    oslMobius c m • (∞ : OnePoint K) = ((0 : K) : OnePoint K) ↔ oslDenom c m = 0 := by
+  rw [oslMobius_smul hc hm, OnePoint.smul_infty_eq_ite]
+  simp only [Matrix.GeneralLinearGroup.val_mkOfDetNeZero, oslMatrix, Matrix.of_apply,
+    Matrix.cons_val', Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.empty_val',
+    Matrix.cons_val_fin_one]
+  by_cases hS : oslNumS c m = 0
+  · simp only [hS, ite_true, OnePoint.infty_ne_coe, false_iff]
+    intro hd
+    apply det_oslMatrix_ne_zero hc hm
+    simp [oslMatrix, Matrix.det_fin_two_of, hd, hS]
+  · simp [hS]
+
+end Mobius
+
+/-- On data measured through an error box with `R ≠ 0` (and `1 - S cᵢ ≠ 0`), the OSL system is
+nonsingular **iff the three defined reflection coefficients are pairwise distinct**.
+
+Via the Möbius layer: distinct definitions identify the instrument (sharp 3-transitivity), so
+the projective solve `oslMobius` is the inverse of the error box's Möbius map; that map reads the
+zero load at the finite value `D`, so by `oslMobius_smul_infty_eq_zero_iff`, `oslDenom ≠ 0`.
+Conversely two equal definitions give two equal rows. -/
+theorem oslDenom_ne_zero_iff {e : OnePortError K} (hR : e.R ≠ 0) {c m : Fin 3 → K}
+    (hS : ∀ i, 1 - e.S * c i ≠ 0) (hm : ∀ i, m i = e.measure (c i)) :
+    oslDenom c m ≠ 0 ↔ c 0 ≠ c 1 ∧ c 1 ≠ c 2 ∧ c 2 ≠ c 0 := by
+  classical
+  refine ⟨fun hd => ⟨fun h => hd ?_, fun h => hd ?_, fun h => hd ?_⟩, fun hc hd => ?_⟩
+  · simp only [oslDenom, hm, h]; ring
+  · simp only [oslDenom, hm, h]; ring
+  · simp only [oslDenom, hm, h]; ring
+  have hm' : m 0 ≠ m 1 ∧ m 1 ≠ m 2 ∧ m 2 ≠ m 0 := by
+    simp only [hm]
+    exact ⟨measure_ne_measure hR (hS 0) (hS 1) hc.1, measure_ne_measure hR (hS 1) (hS 2) hc.2.1,
+      measure_ne_measure hR (hS 2) (hS 0) hc.2.2⟩
+  -- The projective solve is the inverse of the error box.
+  have hinv : oslMobius c m = (e.toPGL hR)⁻¹ :=
+    Cslib.Calibration.eq_of_smul_eq (OnePoint.fixingSubgroup_range_eq_bot
+      (coe_injective_iff.2 hm')) fun i => by
+        rw [oslMobius_smul_coe hc hm', eq_inv_smul_iff, hm, OnePortError.toPGL_smul_coe hR (hS i)]
+  have hinf := (oslMobius_smul_infty_eq_zero_iff hc hm').2 hd
+  rw [hinv, inv_smul_eq_iff, OnePortError.toPGL_smul_coe hR (by simp)] at hinf
+  exact OnePoint.infty_ne_coe _ hinf
+
+/-- **`oslDenom` is the identifiability condition.** On data measured through an error box with
+`R ≠ 0` (and `1 - S cᵢ ≠ 0`), over a field with an element other than `0` and `1`, the OSL system
+is nonsingular iff the definitions have a trivial joint stabilizer among the Möbius maps, i.e.
+iff the three standards identify every Möbius instrument. -/
+theorem oslDenom_ne_zero_iff_fixingSubgroup [DecidableEq K] (hK : ∃ a : K, a ≠ 0 ∧ a ≠ 1)
+    {e : OnePortError K} (hR : e.R ≠ 0) {c m : Fin 3 → K} (hS : ∀ i, 1 - e.S * c i ≠ 0)
+    (hm : ∀ i, m i = e.measure (c i)) :
+    oslDenom c m ≠ 0 ↔
+      fixingSubgroup PGL(2, K) (Set.range fun i => (c i : OnePoint K)) = ⊥ := by
+  rw [oslDenom_ne_zero_iff hR hS hm, OnePoint.fixingSubgroup_range_eq_bot_iff hK, coe_injective_iff]
+
+/-- **Exact OSL recovery**: if three standards with pairwise distinct defined reflection
+coefficients `c` are measured through an error box `e` with `R ≠ 0` (and `1 - S cᵢ ≠ 0`), the
+OSL solve returns `e`. The solved box reproduces the measurements (`measure_oslSolve`), and three
+distinct standards identify a Möbius map (`OnePoint.fixingSubgroup_range_eq_bot`). -/
+theorem oslSolve_measure {e : OnePortError K} (hR : e.R ≠ 0) {c : Fin 3 → K}
+    (hS : ∀ i, 1 - e.S * c i ≠ 0) (hc : c 0 ≠ c 1 ∧ c 1 ≠ c 2 ∧ c 2 ≠ c 0) :
+    oslSolve c (fun i => e.measure (c i)) = e := by
+  classical
+  have hd := (oslDenom_ne_zero_iff hR hS fun _ => rfl).2 hc
+  have hm : e.measure (c 0) ≠ e.measure (c 1) ∧ e.measure (c 1) ≠ e.measure (c 2) ∧
+      e.measure (c 2) ≠ e.measure (c 0) :=
+    ⟨measure_ne_measure hR (hS 0) (hS 1) hc.1, measure_ne_measure hR (hS 1) (hS 2) hc.2.1,
+      measure_ne_measure hR (hS 2) (hS 0) hc.2.2⟩
+  have hPR := oslSolve_R_ne_zero hd hc hm
+  have hPS := oslSolve_S_ne hd hc hm
+  refine OnePortError.toPGL_injective hPR hR <| Cslib.Calibration.eq_of_smul_eq
+    (OnePoint.fixingSubgroup_range_eq_bot (coe_injective_iff.2 hc)) fun i => ?_
+  rw [OnePortError.toPGL_smul_coe hPR (hPS i), OnePortError.toPGL_smul_coe hR (hS i),
+    measure_oslSolve hd (hPS i)]
 
 /-! ## Sensitivity of OSL to the standards' definitions -/
 
@@ -473,6 +697,35 @@ theorem correct_oslSolve_sub {e : OnePortError K} {x c' : Fin 3 → K}
   rw [correct_oslSolve hd, eq_div_of_mul_eq hP hn, eq_div_of_mul_eq hP hm]
   field_simp
   ring
+
+/-- **Instrument-independence, as a Möbius map.** Standards whose true reflection coefficients
+are `x` are defined as `c'`, both pairwise distinct. A load `z` measured through any error box `e`
+and corrected with the OSL solve on the definitions is read as `oslMobius c' x • z`: the Möbius
+map taking each true value `xᵢ` to its definition `c'ᵢ`, which **does not depend on `e`**. This
+is `Cslib.Calibration.inv_smul_smul_eq_smul` for `PGL(2, K)`, where three distinct definitions
+identify. `correct_oslSolve_sub` gives the error in closed form, and holds also for coincident
+definitions, where the solved box is singular and no Möbius map is involved. -/
+theorem correct_oslSolve_eq_smul [DecidableEq K] {e : OnePortError K} (hR : e.R ≠ 0)
+    {x c' : Fin 3 → K} (hx : x 0 ≠ x 1 ∧ x 1 ≠ x 2 ∧ x 2 ≠ x 0)
+    (hc' : c' 0 ≠ c' 1 ∧ c' 1 ≠ c' 2 ∧ c' 2 ≠ c' 0) (hS : ∀ i, 1 - e.S * x i ≠ 0) {z : K}
+    (hz : 1 - e.S * z ≠ 0) (hd : oslDenom c' (fun i => e.measure (x i)) ≠ 0)
+    (hPw : (oslSolve c' fun i => e.measure (x i)).R + (oslSolve c' fun i => e.measure (x i)).S *
+      (e.measure z - (oslSolve c' fun i => e.measure (x i)).D) ≠ 0) :
+    ((oslSolve c' fun i => e.measure (x i)).correct (e.measure z) : OnePoint K) =
+      oslMobius c' x • (z : OnePoint K) := by
+  have hm : e.measure (x 0) ≠ e.measure (x 1) ∧ e.measure (x 1) ≠ e.measure (x 2) ∧
+      e.measure (x 2) ≠ e.measure (x 0) :=
+    ⟨measure_ne_measure hR (hS 0) (hS 1) hx.1, measure_ne_measure hR (hS 1) (hS 2) hx.2.1,
+      measure_ne_measure hR (hS 2) (hS 0) hx.2.2⟩
+  set P := oslSolve c' fun i => e.measure (x i)
+  have hPR : P.R ≠ 0 := oslSolve_R_ne_zero hd hc' hm
+  have hPS : ∀ i, 1 - P.S * c' i ≠ 0 := oslSolve_S_ne hd hc' hm
+  rw [← OnePortError.toPGL_inv_smul_coe hPR hPw, ← OnePortError.toPGL_smul_coe hR hz]
+  exact Cslib.Calibration.inv_smul_smul_eq_smul
+    (OnePoint.fixingSubgroup_range_eq_bot (coe_injective_iff.2 hc'))
+    (fun i => oslMobius_smul_coe hc' hx i) (fun i => by
+      rw [OnePortError.toPGL_smul_coe hPR (hPS i), OnePortError.toPGL_smul_coe hR (hS i),
+        measure_oslSolve hd (hPS i)]) _
 
 /-- **The OSL error in terms of known quantities.** In the setting of `correct_oslSolve_sub`,
 let `g` be the corrected value, computed with the solved error box. Then the true load is
