@@ -24,6 +24,7 @@ import CslibFrontierResults.Entries.VeriPBSubgraphIso
 import CslibFrontierResults.Entries.SergeevAdditiveMultiplicative
 import CslibFrontierResults.Entries.RangeAvoidance
 import CslibFrontierResults.Entries.HennieStearns
+import CslibFrontierResults.Entries.UniversalTuringMachine
 import CslibFrontierResults.Entries.Frugality
 import CslibFrontierResults.Entries.FDivergence
 import CslibFrontierResults.Entries.LinearMinimumSpanningForest
