@@ -208,18 +208,21 @@ private theorem length_plainSimCodec (m : ℕ) [NeZero m] (S : WordSignatureSche
       4 * (((jucSigSimCertificate m).codec κ C).enc st.1.1).length +
         2 * (encProd encBits encBits st.1.2).length +
         2 * st.2 + sigPot m S κ C st.2 + 4 := by
-  have h1 : ((plainSimCodec m S κ C).enc st).length =
-      2 * (encProd ((jucSigSimCertificate m).codec κ C).enc (encProd encBits encBits) st.1).length +
-        1 + (encProd encUnary encUnary (st.2, sigPot m S κ C st.2)).length := by
-    simp only [plainSimCodec, length_encProd]
+  rcases st with ⟨⟨e, keys⟩, cs⟩
+  have h1 : ((plainSimCodec m S κ C).enc ((e, keys), cs)).length =
+      2 * (encProd ((jucSigSimCertificate m).codec κ C).enc (encProd encBits encBits)
+        (e, keys)).length + 1 +
+        (encProd encUnary encUnary (cs, sigPot m S κ C cs)).length :=
+    length_encProd _ _ ((e, keys), cs)
   have h2 : (encProd ((jucSigSimCertificate m).codec κ C).enc
-      (encProd encBits encBits) st.1).length =
-      2 * (((jucSigSimCertificate m).codec κ C).enc st.1.1).length + 1 +
-        (encProd encBits encBits st.1.2).length := by
-    simp only [length_encProd]
-  have h3 : (encProd encUnary encUnary (st.2, sigPot m S κ C st.2)).length =
-      2 * st.2 + 1 + sigPot m S κ C st.2 := by
+      (encProd encBits encBits) (e, keys)).length =
+      2 * (((jucSigSimCertificate m).codec κ C).enc e).length + 1 +
+        (encProd encBits encBits keys).length :=
+    length_encProd _ _ (e, keys)
+  have h3 : (encProd encUnary encUnary (cs, sigPot m S κ C cs)).length =
+      2 * cs + 1 + sigPot m S κ C cs := by
     simp only [length_encProd, encUnary_apply, List.length_replicate]
+  dsimp only
   omega
 
 private abbrev PlainArg := PPTParam 2 × (Unit × List Bool) × List Bool
@@ -881,12 +884,8 @@ private theorem length_sigBack_signPending_le (w msg : List Bool)
   · cases a <;> cases h
   · cases a <;> cases b <;> cases h
   · cases a <;> cases b <;> cases c
-    case true.false.true =>
-      dsimp [sigBackPort, Decoder.sum, Decoder.option, Decoder.bits,
-        Decoder.mapEquiv, sigBackREquiv] at h
-      cases h; simp only [List.tail_cons, List.length_cons]; omega
-    case true.false.false =>
-      dsimp [sigBackPort, Decoder.sum, Decoder.option, Decoder.bits,
+    case true.false.true | true.false.false =>
+      dsimp [sigBackPort, decSigBackR, Decoder.sum, Decoder.option, Decoder.bits,
         Decoder.mapEquiv, sigBackREquiv] at h
       cases h; simp only [List.tail_cons, List.length_cons]; omega
     all_goals cases h
@@ -1266,7 +1265,8 @@ private theorem plainDummySim_step_tickVerify_le (m : ℕ) [NeZero m] (S : WordS
     have hql : ((jucRealNetPort m).query (.inr (.inr (.inr
         (.deliverVerify (S.verify trip.1 trip.2.1 trip.2.2)))))).length + 1 ≤ 16 := by
       cases S.verify trip.1 trip.2.1 trip.2.2 <;>
-        simp [jucRealNetPort, WordPort.sum, sigBackPort, encSum_inr, encBool_apply, sigBackQEquiv]
+        (simp only [jucRealNetPort, WordPort.sum, sigBackPort, encSum_inr, List.length_cons];
+          decide)
     have hkm := Nat.mul_le_mul_left (4 * jucK0 m p.secParam p.corrupted) hql
     have hlen1 := length_plainSimCodec m S p.secParam p.corrupted ((z.2, keys), cs)
     dsimp only at hlen0 hlen1 ⊢; rw [hrep_unit]
@@ -1533,26 +1533,27 @@ private theorem runFrom_cost_bounds_le {ιI ιJ α : Type} {I : ιI → Type} {J
     | inl k =>
       change v ∈ OracleComp.support (ProbOracleComp.lowerWith iI b
         (M.runFrom (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont) sd)) at hv
-      rw [Machine.runFrom_bind, Machine.runFrom_sample, bind_map_left] at hv
-      simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_sample] at hv
-      obtain ⟨u, _, hu⟩ := OracleComp.mem_supportWith_bind_iff.mp hv
+      have hv' : v ∈ OracleComp.support (ProbOracleComp.lowerWith iI b
+          (ProbOracleComp.sample (ProbComp.unifFin k) >>= fun u => M.runFrom (cont u) sd)) := by
+        simpa only [Machine.runFrom_bind, Machine.runFrom_sample, bind_map_left] using hv
+      obtain ⟨u, _, hu⟩ := mem_support_simulate_sample_bind hv'
       obtain ⟨hu', hbd⟩ := ih u B hB (by simpa using hcont u) sd hs v hu
       exact ⟨OracleComp.mem_supportWith_bind_iff.mpr ⟨u, by simp [PMF.uniformOfFintype_apply], hu'⟩,
         hbd⟩
     | inr q =>
       change v ∈ OracleComp.support (ProbOracleComp.lowerWith iI b
         (M.runFrom (ProbOracleComp.query q >>= cont) sd)) at hv
-      rw [Machine.runFrom_bind, Machine.runFrom_query] at hv
-      simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind] at hv
-      obtain ⟨y, hy, hv'⟩ := OracleComp.mem_supportWith_bind_iff.mp hv
+      have hv' : v ∈ OracleComp.support (ProbOracleComp.lowerWith iI b
+          (((M.handle q).run sd) >>= fun y => M.runFrom (cont y.1) y.2)) := by
+        simpa only [Machine.runFrom_bind, Machine.runFrom_query] using hv
+      obtain ⟨y, hy, hv''⟩ := mem_support_simulate_bind hv'
       have hcq : (iJ.request q).length + 1 ≤ B := hle
       have ⟨h1, h2⟩ := step q sd y (hcq.trans hB) hy
       have hsp : K * ((iJ.request q).length + 1) + K * (B - ((iJ.request q).length + 1)) =
           K * B := by
         rw [← Nat.mul_add, Nat.add_sub_cancel' hcq]
       obtain ⟨hout, hend⟩ := ih y.1 (B - ((iJ.request q).length + 1)) (by omega) (hcont y.1)
-        y.2 (by omega) v hv'
+        y.2 (by omega) v hv''
       exact ⟨OracleComp.mem_supportWith_bind_iff.mpr ⟨y.1,
           WordInterface.mem_support_lowerWith_query iJ q y.1 M_cap
             (h1.trans ((Nat.add_le_add_left (Nat.mul_le_mul_left K hcq) _).trans hs)), hout⟩,

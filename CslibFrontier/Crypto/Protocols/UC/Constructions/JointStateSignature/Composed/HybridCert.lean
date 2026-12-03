@@ -255,25 +255,26 @@ private theorem computable_jucSide_next (m : ℕ) (i : Fin 2) (j : Fin m) :
     computable_sigInputEquiv_symm.comp ((ComputableInPolyTime.sumInr _ _).comp
       ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInr _ _).comp
         ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInl _ _).comp ht)))))
+  have mkBranch {β : Type} {eb : β ↪ List Bool} {get : JucSide m → Option β}
+      {wrap : β → SigInput} (hget : ComputableInPolyTime get (encJucSide m) (encOption eb))
+      (hwrap : ComputableInPolyTime wrap eb sigIOPort.query)
+      (heq : ∀ d : JucSide m, d.next i j =
+        if d.active.isNone then (get d).map wrap else none) :
+      ComputableInPolyTime (fun d : JucSide m => d.next i j)
+        (encJucSide m) (encOption sigIOPort.query) := by
+    have hm := ComputableInPolyTime.optionElimWithInput
+      (body := fun (_ : JucSide m) (x : β) => some (wrap x)) hget
+      (ComputableInPolyTime.const (encOut := encOption sigIOPort.query) none)
+      ((ComputableInPolyTime.optionSome sigIOPort.query).comp
+        (hwrap.comp (ComputableInPolyTime.snd _ _)))
+    exact (ComputableInPolyTime.ite hnone hm (ComputableInPolyTime.const none)).of_enc_eq
+      fun d => by rw [heq d]; cases get d <;> cases d.active <;> rfl
   obtain rfl | rfl : i = 0 ∨ i = 1 := by fin_cases i <;> simp
-  · have hm := ComputableInPolyTime.optionElimWithInput
-      (body := fun (_ : JucSide m) (w : List Bool) => some (SigInput.sign (tagSession j w)))
-      (encSigSlots_pendingSign_polyTime hsl)
-      (ComputableInPolyTime.const (encOut := encOption sigIOPort.query) none)
-      ((ComputableInPolyTime.optionSome sigIOPort.query).comp
-        (hsign.comp (ComputableInPolyTime.snd _ _)))
-    exact (ComputableInPolyTime.ite hnone hm (ComputableInPolyTime.const none)).of_enc_eq fun d =>
-      by cases h : (d.slots j).pendingSign <;> cases ha' : d.active <;>
+  · exact mkBranch (encSigSlots_pendingSign_polyTime hsl) hsign fun d => by
+      cases h : (d.slots j).pendingSign <;> cases ha' : d.active <;>
         simp [JucSide.next, SigSlots.unanswered, tagInput, h, ha']
-  · have hm := ComputableInPolyTime.optionElimWithInput
-      (body := fun (_ : JucSide m) (t : List Bool × List Bool × List Bool) =>
-        some (SigInput.verify t.1 (tagSession j t.2.1) t.2.2))
-      (encSigSlots_pendingVerify_polyTime hsl)
-      (ComputableInPolyTime.const (encOut := encOption sigIOPort.query) none)
-      ((ComputableInPolyTime.optionSome sigIOPort.query).comp
-        (hver.comp (ComputableInPolyTime.snd _ _)))
-    exact (ComputableInPolyTime.ite hnone hm (ComputableInPolyTime.const none)).of_enc_eq fun d =>
-      by cases h : (d.slots j).pendingVerify <;> cases ha' : d.active <;>
+  · exact mkBranch (encSigSlots_pendingVerify_polyTime hsl) hver fun d => by
+      cases h : (d.slots j).pendingVerify <;> cases ha' : d.active <;>
         simp [JucSide.next, SigSlots.unanswered, tagInput, h, ha']
 
 private theorem computable_jucState_onParty (m : ℕ) [NeZero m] (i : Fin 2) :
