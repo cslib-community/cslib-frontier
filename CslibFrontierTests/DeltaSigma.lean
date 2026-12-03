@@ -26,6 +26,8 @@ Kernel-checked clients of `CslibFrontier.Languages.Electrical.DeltaSigma`.
   5, 6 and 8, where the general theorem goes beyond Banerjee's table. The sequence lengths of
   Hosseini and Kennedy's Fig. 3 (p. 2629), from zero seeds and from an odd first seed, and a
   seed that lengthens the period of a zero numerator (Banerjee, p. 171).
+* **Odd seeds** at orders 1, 2, 4 and 5, against the rows of Hosseini and Kennedy's Table I
+  (p. 2629), and the period of the second-order error-feedback modulator.
 * **Ranges**: the bound `[1 − 2^k, 2^k]` of `MASH.output_mem_Icc` is attained at orders 2 to 4
   from seeded states (`M = 10`); from the reset state with `M = 10` the outputs of orders 3 and 4
   stay in `[−2, 3]` and `[−5, 5]` for every numerator.
@@ -248,6 +250,68 @@ example : (List.range 20).map (runOutput (EFM2.step 10) (fun _ => 1) ⟨0, 0⟩)
       [0, 0, 0, 1, -1, 1, -1, 1, 0, 0, 0, 0, 1, -1, 1, -1, 1, 0, 0, 0] ∧
     (runState (EFM2.step 10) (fun _ => 1) ⟨0, 0⟩ 20).e1 = 0 ∧
     (runState (EFM2.step 10) (fun _ => 1) ⟨0, 0⟩ 20).e2 = 0 := by
+  decide +kernel
+
+/-! ### Odd seeds at every order of Hosseini and Kennedy's Table I (p. 2629) -/
+
+/-- Order 1: the period is `M / gcd F M` whatever the seed; with `M = 8` and input `2` it is 4,
+even from the odd seed 1. -/
+example (t : ℕ) :
+    (runState (MASH.step 8) (fun _ => 2) [⟨1, 0⟩] t).map MASH.Stage.acc = [1] ↔ 4 ∣ t :=
+  MASH.map_acc_runState_eq_iff_order_one 2 (by norm_num) t
+
+/-- Order 2 with `M = 2^4`: the minimum `2^(n-1) = 8` (input 2, seeds `(1, 0)`) and the maximum
+`2^(n+1) = 32` (input 1) of the table's row. -/
+example (t : ℕ) :
+    ((runState (MASH.step (2 ^ 4)) (fun _ => 2) [⟨1, 0⟩, ⟨0, 0⟩] t).map MASH.Stage.acc =
+        [1, 0] ↔ 8 ∣ t) ∧
+    ((runState (MASH.step (2 ^ 4)) (fun _ => 1) [⟨1, 0⟩, ⟨0, 0⟩] t).map MASH.Stage.acc =
+        [1, 0] ↔ 32 ∣ t) :=
+  ⟨MASH.map_acc_runState_eq_iff_order_two_two (n := 4) (by norm_num) t,
+    MASH.map_acc_runState_eq_iff_order_two_odd (n := 4) (by norm_num) (by decide) (by norm_num)
+      (by norm_num) t⟩
+
+/-- Order 4 with `M = 2^3`: the table's minimum `2^(n+1) = 16` (input 0) and maximum
+`2^(n+2) = 32` (input 1), from the odd seed `(1, 0, 0, 0)`; `MASH.two_pow_succ_dvd_of_odd` and
+`MASH.map_acc_runState_period` show that no other period is possible. -/
+example : (runState (MASH.step 8) (fun _ => 0) [⟨1, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩] 16).map
+      MASH.Stage.acc = [1, 0, 0, 0] ∧
+    (∀ t < 16, 0 < t → (runState (MASH.step 8) (fun _ => 0)
+      [⟨1, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩] t).map MASH.Stage.acc ≠ [1, 0, 0, 0]) ∧
+    (runState (MASH.step 8) (fun _ => 1) [⟨1, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩] 32).map
+      MASH.Stage.acc = [1, 0, 0, 0] ∧
+    (∀ t < 32, 0 < t → (runState (MASH.step 8) (fun _ => 1)
+      [⟨1, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩] t).map MASH.Stage.acc ≠ [1, 0, 0, 0]) := by
+  decide +kernel
+
+/-- Order 5 with `M = 2^3`, input 3 and seeds `(1, 2, 3, 4, 5)`: the theorem gives the returns at
+the multiples of `2^(n+2) = 32`, and a direct run agrees at 32. -/
+example : (∀ t, (runState (MASH.step (2 ^ 3)) (fun _ => 3)
+      [⟨1, 0⟩, ⟨2, 0⟩, ⟨3, 0⟩, ⟨4, 0⟩, ⟨5, 0⟩] t).map MASH.Stage.acc = [1, 2, 3, 4, 5] ↔
+        32 ∣ t) ∧
+    (runState (MASH.step 8) (fun _ => 3) [⟨1, 0⟩, ⟨2, 0⟩, ⟨3, 0⟩, ⟨4, 0⟩, ⟨5, 0⟩] 32).map
+      MASH.Stage.acc = [1, 2, 3, 4, 5] :=
+  ⟨fun t => MASH.map_acc_runState_eq_iff_of_odd_five 3 (by norm_num) (by norm_num) (by norm_num)
+    (by norm_num) (by norm_num) (by decide) t, by decide +kernel⟩
+
+/-! ### Period of the second-order error-feedback modulator -/
+
+/-- From the zero state, `EFM2` has the period of the second-order MASH: 20 for `1/10`, 24 for
+`5/12` and 3 for `4/12 = 1/3`. -/
+example : Function.minimalPeriod (fun s => (EFM2.step 10 ((1 : ℕ) : ℤ) s).2) ⟨0, 0⟩ = 20 ∧
+    Function.minimalPeriod (fun s => (EFM2.step 12 ((5 : ℕ) : ℤ) s).2) ⟨0, 0⟩ = 24 ∧
+    Function.minimalPeriod (fun s => (EFM2.step 12 ((4 : ℕ) : ℤ) s).2) ⟨0, 0⟩ = 3 := by
+  rw [EFM2.minimalPeriod_zero (by norm_num), EFM2.minimalPeriod_zero (by norm_num),
+    EFM2.minimalPeriod_zero (by norm_num)]
+  decide +kernel
+
+/-- A seed changes the period: with input 0 the zero state is fixed, but from the errors
+`(−1, 0)` the state of `EFM2` with `M = 10` first returns after 10 cycles, a divisor of the bound
+`MASH.period 2 10 = 20` of `EFM2.minimalPeriod_dvd`. -/
+example : (runState (EFM2.step 10) (fun _ => 0) ⟨-1, 0⟩ 10).e1 = -1 ∧
+    (runState (EFM2.step 10) (fun _ => 0) ⟨-1, 0⟩ 10).e2 = 0 ∧
+    ∀ t < 10, 0 < t → (runState (EFM2.step 10) (fun _ => 0) ⟨-1, 0⟩ t).e1 ≠ -1 ∨
+      (runState (EFM2.step 10) (fun _ => 0) ⟨-1, 0⟩ t).e2 ≠ 0 := by
   decide +kernel
 
 end CslibFrontierTests.DeltaSigma
