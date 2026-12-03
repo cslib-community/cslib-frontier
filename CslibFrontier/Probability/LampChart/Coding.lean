@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Probability.LampChart.Graph
 public import CslibFrontier.Probability.MarkovChain.PathLaw
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Probability.MarkovChain.CodedEntropy
+import CslibFrontier.Probability.PMF.Expect
 
 /-!
 # Block entropy of the lamp arrays
@@ -20,7 +22,7 @@ values have block entropy at most `log₂ |states| + m (1 + (C + 1) 𝔼 cost)` 
 Holds have zero cost. The theorem takes explicit description-length budgets for the reset and
 lamp moves as hypotheses. It supplies the coding estimate used for the padded walk in the
 proof of Lemma 7.2. The choice of parameters yielding an absolute constant and the placement
-argument of Lemma 7.3 are further steps.
+argument of Lemma 7.3 remain open in [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
 
 As in the paper, the description keeps a stale copy of the reports: the decoder knows the array
 and the chart exactly, and refreshes reports when a lamp changes or a batch is reset. A single
@@ -40,7 +42,6 @@ The discrepancy count, times `cf`, is the potential of
 ## Main definitions
 
 * `Cslib.Probability.LampChart.nbits`: the total number of report bits in a chart.
-* `Cslib.Probability.LampChart.charge`: the coding budget charged to each step.
 
 ## Main results
 
@@ -205,16 +206,14 @@ private theorem sum_weight_le (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1) (z : State n r
       push_cast
       ring
     simp only [e]
-    have hle (a : Fin P) : (Fintype.card ι : ℝ) * 2 ^ r a *
-        (1 / (8 * P * Fintype.card ι * 2 ^ r a)) ≤ 1 / (8 * P) := by
-      rcases (Nat.cast_nonneg (α := ℝ) (Fintype.card ι)).eq_or_lt with h0 | h0
-      · rw [← h0]; simp
-      · have hP : (0 : ℝ) < P := by exact_mod_cast a.pos
-        rw [le_div_iff₀ (by positivity)]
-        field_simp
-        rfl
+    have hcancel (a : Fin P) : (Fintype.card ι : ℝ) * 2 ^ r a *
+        (1 / (8 * P * Fintype.card ι * 2 ^ r a)) = 1 / (8 * P) := by
+      have hP : (0 : ℝ) < P := by exact_mod_cast a.pos
+      have : Nonempty ι := ⟨z.chart a⟩
+      have hι : (0 : ℝ) < Fintype.card ι := by exact_mod_cast Fintype.card_pos
+      field_simp
     calc ∑ a : Fin P, (Fintype.card ι : ℝ) * 2 ^ r a * (1 / (8 * P * Fintype.card ι * 2 ^ r a))
-        ≤ ∑ _a : Fin P, (1 : ℝ) / (8 * P) := Finset.sum_le_sum fun a _ => hle a
+        = ∑ _a : Fin P, (1 : ℝ) / (8 * P) := Finset.sum_congr rfl fun a _ => hcancel a
       _ ≤ 1 / 8 := by
         rcases Nat.eq_zero_or_pos P with hP | hP
         · subst hP; simp
@@ -231,13 +230,13 @@ private theorem sum_weight_le (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1) (z : State n r
       Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, Finset.sum_const, Finset.card_univ,
       nsmul_eq_mul, card_reports, Fintype.card_fun, Fintype.card_fin]
     push_cast
-    rcases (Nat.cast_nonneg (α := ℝ) (Fintype.card ι)).eq_or_lt with h0 | h0
-    · rw [← h0]
-      rcases Nat.eq_zero_or_pos P with hP | hP
-      · subst hP; simp
-      · simp [zero_pow hP.ne']
-    · field_simp
-      rfl
+    have : Nonempty (Fin P → ι) := ⟨z.chart⟩
+    have hcharts : (0 : ℝ) < (Fintype.card ι : ℝ) ^ P := by
+      have h := Fintype.card_pos (α := Fin P → ι)
+      rw [Fintype.card_fun, Fintype.card_fin] at h
+      exact_mod_cast h
+    field_simp
+    rfl
   have hT3 : ∑ x : State n r ι P M, ∑ j : Fin M, ∑ d : Batch n r 0, ∑ h' : Reports r P,
       (if x = lampSet z j d h' then
         1 / (8 * (M : ℝ)) * bern ε z.reports h' * winc σ rep typ z.chart h' d else 0) ≤ 1 / 8 := by
@@ -404,11 +403,6 @@ private theorem neg_logb_one_sub_le {ε : ℝ} (h0 : 0 ≤ ε) (h1 : ε ≤ 1 / 
   rw [Real.logb, ← neg_div, ← Real.log_inv, inv_eq_one_div, div_le_iff₀ (by linarith)]
   nlinarith
 
-private theorem correctionRate_le_half {cf : ℝ} (hcf : 1 ≤ cf) :
-    (2 : ℝ) ^ (-cf) ≤ 1 / 2 := by
-  rw [show (1 : ℝ) / 2 = 2 ^ (-1 : ℝ) by norm_num]
-  exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)
-
 variable {r : ℕ → ℕ} {P : ℕ}
 
 /-- **The length of a correction**: with `ε = 2^{-cf}`, the Bernoulli code spends `cf` bits per
@@ -418,7 +412,9 @@ private theorem neg_logb_bern_le {cf : ℝ} (hcf : 1 ≤ cf) (h h' : Reports r P
       4 * (2 : ℝ) ^ (-cf) * nbits r P + cf * disc h h' := by
   set ε := (2 : ℝ) ^ (-cf) with hε
   have hε0 : 0 < ε := by positivity
-  have hε1 : ε ≤ 1 / 2 := correctionRate_le_half hcf
+  have hε1 : ε ≤ 1 / 2 := by
+    simpa only [pow_one] using Real.two_rpow_le_half_pow 1 (x := -cf)
+      (by exact_mod_cast neg_le_neg hcf)
   have hpos : ∀ (a : Fin P) (k : Fin (r a)), 0 < (if h a k = h' a k then 1 - ε else ε) :=
     fun a k => by
     split_ifs <;> linarith
@@ -589,8 +585,7 @@ private theorem step_batch (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1) {z u v : State n 
     refine (neg_logb_le_of_le hpos hw).trans (le_of_eq ?_)
     rw [neg_logb_one_div, Real.logb_mul (by positivity) (by positivity),
       Real.logb_mul (by positivity) hι.ne', Real.logb_mul (by norm_num) hP.ne',
-      show (8 : ℝ) = 2 ^ (3 : ℕ) by norm_num, Real.logb_pow, Real.logb_pow, Real.logb_self_eq_one
-        (by norm_num)]
+      show (8 : ℝ) = 2 ^ (3 : ℕ) by norm_num, Real.logb_two_pow, Real.logb_two_pow]
     push_cast
     ring
 
@@ -622,7 +617,7 @@ private theorem step_full (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1) {z u v : State n r
   refine (neg_logb_le_of_le hpos hw).trans (le_of_eq ?_)
   rw [neg_logb_one_div, Real.logb_mul (by positivity) (by positivity),
     Real.logb_mul (by norm_num) (by positivity), show (8 : ℝ) = 2 ^ (3 : ℕ) by norm_num,
-    Real.logb_pow, Real.logb_pow, Real.logb_pow, Real.logb_self_eq_one (by norm_num)]
+    Real.logb_two_pow, Real.logb_pow, Real.logb_two_pow]
   push_cast
   ring
 
@@ -640,12 +635,13 @@ private theorem step_lamp (hcf : 1 ≤ cf) {z u v : State n r ι P M}
           else 1 + logb 2 (Fintype.card (Batch n r 0))) := by
   set ε := (2 : ℝ) ^ (-cf)
   have hε0 : 0 < ε := by positivity
-  have hε1 : ε ≤ 1 / 2 := correctionRate_le_half hcf
+  have hε1 : ε ≤ 1 / 2 := by
+    simpa only [pow_one] using Real.two_rpow_le_half_pow 1 (x := -cf)
+      (by exact_mod_cast neg_le_neg hcf)
   have hupd : upd z u v = v := by simp only [upd, hg, ↓reduceIte]
   obtain ⟨-, h | ⟨hθ, hr, j, hj⟩⟩ := huv
   · exact absurd h hg
-  let d := v.lamps j - u.lamps j
-  have hd : d = v.lamps j - u.lamps j := rfl
+  set d := v.lamps j - u.lamps j with hd
   have hv : v = lampSet z j d v.reports := by
     refine State.ext (funext fun i => ?_) (hz2.trans hθ).symm rfl
     change v.lamps i = Function.update z.lamps j (z.lamps j + d) i
@@ -676,11 +672,6 @@ private theorem step_lamp (hcf : 1 ≤ cf) {z u v : State n r ι P M}
       linarith
     have hpos : (0 : ℝ) < 1 / (2 * Fintype.card (Batch n r 0)) := by positivity
     refine ⟨hpos.trans_le hbase, ?_⟩
-    have hgen : -logb 2 (winc σ rep typ z.chart v.reports d) ≤
-        1 + logb 2 (Fintype.card (Batch n r 0)) := by
-      refine (neg_logb_le_of_le hpos hbase).trans (le_of_eq ?_)
-      rw [neg_logb_one_div, Real.logb_mul (by norm_num) hW.ne', Real.logb_self_eq_one
-        (by norm_num)]
     split_ifs with hc
     · -- the list case
       obtain ⟨-, -, ht, j', hj', hl'⟩ := hc
@@ -704,11 +695,11 @@ private theorem step_lamp (hcf : 1 ≤ cf) {z u v : State n r ι P M}
         linarith
       refine (neg_logb_le_of_le (by positivity) hlist).trans (le_of_eq ?_)
       rw [neg_logb_one_div, Real.logb_mul (by norm_num) hL.ne',
-        show (4 : ℝ) = 2 ^ (2 : ℕ) by norm_num, Real.logb_pow, Real.logb_self_eq_one
-          (by norm_num), hLdef, hz2, hvh]
+        show (4 : ℝ) = 2 ^ (2 : ℕ) by norm_num, Real.logb_two_pow, hLdef, hz2, hvh]
       push_cast
       ring
-    · exact hgen
+    · refine (neg_logb_le_of_le hpos hbase).trans (le_of_eq ?_)
+      rw [neg_logb_one_div, Real.logb_mul (by norm_num) hW.ne', Real.logb_self_eq_one (by norm_num)]
   -- the length of the description
   have hterm : 0 < 1 / (8 * (M : ℝ)) * bern ε z.reports v.reports *
       winc σ rep typ z.chart v.reports d :=
@@ -717,7 +708,7 @@ private theorem step_lamp (hcf : 1 ≤ cf) {z u v : State n r ι P M}
   refine ⟨rfl, hterm.trans_le hw, (neg_logb_le_of_le hterm hw).trans ?_⟩
   rw [Real.logb_mul (by positivity) hwinc.1.ne', Real.logb_mul (by positivity) hbpos.ne',
     one_div, Real.logb_inv, Real.logb_mul (by norm_num) hM.ne',
-    show (8 : ℝ) = 2 ^ (3 : ℕ) by norm_num, Real.logb_pow, Real.logb_self_eq_one (by norm_num)]
+    show (8 : ℝ) = 2 ^ (3 : ℕ) by norm_num, Real.logb_two_pow]
   have hb := neg_logb_bern_le hcf z.reports v.reports
   rw [hvh] at hb ⊢
   have hw2 := hwinc.2
@@ -738,17 +729,13 @@ variable {n : ℕ} [NeZero n] {r : ℕ → ℕ} {ι : Type} [Fintype ι] {P M : 
   (typ : ∀ a, ι → (Fin (r a) → Bool) → Prop) {cf cb cS cl C : ℝ}
 
 open Classical in
-/-- One bit for every step, plus `(C + 1)` times the cost for a move. -/
-@[expose] noncomputable def charge (u v : State n r ι P M) : ℝ :=
-  (C + 1) * (if u = v then 0 else cost σ rep typ cf cb cS cl u v) + 1
-
 /-- **Block entropy of the lamp arrays.** Let a stationary walk on the states move along
 edges or hold, and let every kind of move be described in at most `C` times its cost:
 `3 + log₂ P + log₂ |ι| + rₐ ≤ C cb`, `3 + P log₂ |ι| + R ≤ C cS`,
 `4 + log₂ M + 4 · 2^{-cf} R + log₂ |words| ≤ C cS`, and
 `5 + log₂ M + 4 · 2^{-cf} R + log₂ |list| ≤ C cl` for typical reports, with `cf ≥ 1`. Then the
-arrays of the first `m + 1` states have entropy at most `log₂ |states|` plus `m` times the mean
-of `(C + 1) cost + 1` over a step. -/
+arrays of the first `m + 1` states have entropy at most `log₂ |states|` plus
+`m (1 + (C + 1) 𝔼 cost)`, where holds have zero cost. -/
 theorem blockEntropy_lamps_le (hcf : 1 ≤ cf) (hC : 0 ≤ C)
     (hb : ∀ a : Fin P, 3 + logb 2 P + logb 2 (Fintype.card ι) + r a ≤ C * cb)
     (hF : 3 + P * logb 2 (Fintype.card ι) + nbits r P ≤ C * cS)
@@ -759,18 +746,27 @@ theorem blockEntropy_lamps_le (hcf : 1 ≤ cf) (hC : 0 ≤ C)
     (ρ : PMF (State n r ι P M)) (K : State n r ι P M → PMF (State n r ι P M))
     (hK : ρ.bind K = ρ) (hKadj : ∀ u v, ρ u ≠ 0 → K u v ≠ 0 → u = v ∨ Adj u v) (m : ℕ) :
     MarkovChain.blockEntropy ρ K State.lamps m ≤ logb 2 (Fintype.card (State n r ι P M)) +
-      m * ∑ u, (ρ u).toReal * ∑ v, (K u v).toReal *
-        charge σ rep typ (cf := cf) (cb := cb) (cS := cS) (cl := cl) (C := C) u v := by
+      m * (1 + (C + 1) * ∑ u, (ρ u).toReal * ∑ v, (K u v).toReal *
+        (if u = v then 0 else cost σ rep typ cf cb cS cl u v)) := by
   classical
   let _ : DecidableEq ι := Classical.decEq ι
+  let stepCharge (u v : State n r ι P M) : ℝ :=
+    1 + (C + 1) * (if u = v then 0 else cost σ rep typ cf cb cS cl u v)
+  have hmean : ∑ u, (ρ u).toReal * ∑ v, (K u v).toReal * stepCharge u v =
+      1 + (C + 1) * ∑ u, (ρ u).toReal * ∑ v, (K u v).toReal *
+        (if u = v then 0 else cost σ rep typ cf cb cS cl u v) := by
+    simp only [stepCharge, Cslib.Probability.PMF.sum_affine]
+  rw [← hmean]
   set ε := (2 : ℝ) ^ (-cf)
   have hε0 : 0 < ε := by positivity
-  have hε1 : ε ≤ 1 := (correctionRate_le_half hcf).trans (by norm_num)
+  have hε1 : ε ≤ 1 := by
+    have hhalf := Real.two_rpow_le_half_pow 1 (x := -cf) (by exact_mod_cast neg_le_neg hcf)
+    exact hhalf.trans (by norm_num)
   have hcf0 : 0 ≤ cf := by linarith
   refine MarkovChain.blockEntropy_le_of_tracker ρ K hK State.lamps State.lamps id upd
     (fun (z u : State n r ι P M) => z.lamps = u.lamps ∧ z.chart = u.chart) (weight σ rep typ ε)
     (weight_nonneg σ rep typ hε0.le hε1)
-    (sum_weight_le σ rep typ ε hε0.le hε1) _
+    (sum_weight_le σ rep typ ε hε0.le hε1) stepCharge
     (fun (z u : State n r ι P M) => cf * disc z.reports u.reports)
     (fun v => ⟨⟨rfl, rfl⟩, rfl, by simp [disc_self]⟩)
     (fun z v => mul_nonneg hcf0 (disc_nonneg _ _)) ?_ m
@@ -794,9 +790,9 @@ theorem blockEntropy_lamps_le (hcf : 1 ≤ cf) (hC : 0 ≤ C)
         rw [← hk] at hd
         have hc : cost σ rep typ cf cb cS cl u v = cf :=
           cost_of_oneBit hg ⟨hθ, a, k, hk⟩
-        simp only [charge, huv, ↓reduceIte, hc]
+        simp only [stepCharge, huv, ↓reduceIte, hc]
         nlinarith
-      · simp only [charge, ↓reduceIte]
+      · simp only [stepCharge, ↓reduceIte]
         linarith
     · push Not at hob
       obtain ⟨hob, huv⟩ := hob
@@ -810,34 +806,20 @@ theorem blockEntropy_lamps_le (hcf : 1 ≤ cf) (hC : 0 ≤ C)
         obtain ⟨hinv, hpos, hbits⟩ := step_batch (σ := σ) (rep := rep) (typ := typ)
           hε0.le hε1 hz1 hz2 hg hob huv ha
         refine ⟨hinv, hinv.1, hpos, hbits.trans ?_⟩
-        have hc : cost σ rep typ cf cb cS cl u v = cb := by
-          unfold cost
-          simp only [hg, hob, ↓reduceIte,
-            show ∃ a, AgreeOff a u.chart v.chart u.reports v.reports from ⟨a, ha⟩]
-        simp only [charge, huv, ↓reduceIte, hc]
-        have h1 := hb a
-        have : (0 : ℝ) ≤ r a := Nat.cast_nonneg _
-        have hcb : 0 < cb := by
-          by_contra h
-          push Not at h
-          nlinarith
+        have hex : ∃ a, AgreeOff a u.chart v.chart u.reports v.reports := ⟨a, ha⟩
+        simp only [stepCharge, cost, huv, hg, hob, hex, ↓reduceIte]
+        have hcb : 0 < C * cb := by linarith [hb a, Nat.cast_nonneg (α := ℝ) (r a)]
         have := mul_le_mul_of_nonneg_left hdisc hcf0
-        nlinarith
+        linarith [hb a, pos_of_mul_pos_right hcb hC]
       · obtain ⟨hinv, hpos, hbits⟩ := step_full (σ := σ) (rep := rep) (typ := typ)
           hε0.le hε1 hz1 hg hob huv
         refine ⟨hinv, hinv.1, hpos, hbits.trans ?_⟩
-        have hc : cost σ rep typ cf cb cS cl u v = cS := by
-          unfold cost
-          simp only [hg, hob, ha, ↓reduceIte]
-        simp only [charge, huv, ↓reduceIte, hc]
-        have : (0 : ℝ) ≤ P * logb 2 (Fintype.card ι) := mul_nonneg (Nat.cast_nonneg _) hlb2
-        have : (0 : ℝ) ≤ nbits r P := Nat.cast_nonneg _
-        have hcS : 0 < cS := by
-          by_contra h
-          push Not at h
-          nlinarith
+        simp only [stepCharge, cost, huv, hg, hob, ha, ↓reduceIte]
+        have hchart : (0 : ℝ) ≤ P * logb 2 (Fintype.card ι) :=
+          mul_nonneg (Nat.cast_nonneg _) hlb2
+        have hcS : 0 < C * cS := by linarith [Nat.cast_nonneg (α := ℝ) (nbits r P)]
         have := mul_le_mul_of_nonneg_left hdisc hcf0
-        nlinarith
+        linarith [pos_of_mul_pos_right hcS hC]
   · have huv : Adj u v := hadj.resolve_left fun h => hg (h ▸ rfl)
     have huv' : u ≠ v := fun h => hg (h ▸ rfl)
     obtain ⟨hupd, hpos, hbits⟩ := step_lamp (σ := σ) (rep := rep) (typ := typ)
@@ -845,7 +827,7 @@ theorem blockEntropy_lamps_le (hcf : 1 ≤ cf) (hC : 0 ≤ C)
     refine ⟨by rw [hupd]; exact ⟨rfl, rfl⟩, by rw [hupd], hpos, hbits.trans ?_⟩
     rw [hupd, disc_self, mul_zero, sub_zero]
     have hW := logb_nat_nonneg (Fintype.card (Batch n r 0))
-    simp only [charge, huv', ↓reduceIte]
+    simp only [stepCharge, huv', ↓reduceIte]
     unfold cost
     simp only [hg, ↓reduceIte]
     split_ifs with hc
