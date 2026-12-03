@@ -19,22 +19,20 @@ the goal and local encoding `let`s, and expose the `fun_prop` certificates store
 structures and conjunctions. Program values and resource invariants stay explicit; preparation does
 not add a computation rule or change a bound.
 
-`canUnfoldWithoutPrimitiveEncodings` provides the unfolding predicate for `space` and `degree`,
-keeping primitive encodings `⟨fun a => …, _⟩ : α ↪ List Bool` folded during `fun_prop` search.
-`withEncodingGuard`, `withoutEncodingGuard`, `foldedEncodingSimpLemmas`, and `withFunPropFastPath`
-provide the scoped `reducibilityExtraExt` encoding guard and pre-Aesop compositional fast path
-shared by `polytime`, `ppt`, and `logspace`.
+`withEncodingGuard` and `withoutEncodingGuard` provide the scoped `reducibilityExtraExt` encoding
+guard shared by all five tactics, keeping primitive encodings `⟨fun a => …, _⟩ : α ↪ List Bool`
+(and optional extra constants) folded during proof search without `withCanUnfoldPred` interpreter
+overhead. `foldedEncodingSimpLemmas` and `withFunPropFastPath` provide encoding-aware `simp`
+erasure and the pre-Aesop compositional fast path shared by `polytime`, `ppt`, and `logspace`.
 
 ## Main definitions
 
 * `Cslib.Tactic.prepareCertificateGoal`: prepare a certificate goal and its local facts.
-* `Cslib.Tactic.canUnfoldWithoutPrimitiveEncodings`: unfolding predicate that keeps primitive
-  encodings (and optional extra constants) folded.
 * `Cslib.Tactic.modifyLocalScopedState`: modify a scoped environment extension only in the current
   local `withEnv` search copy.
 * `Cslib.Tactic.withEncodingGuard` / `Cslib.Tactic.withoutEncodingGuard`: mark primitive encodings
-  irreducible in the local search environment and restore standard unfolding for side-goal
-  dischargers.
+  (and optional extra constants) irreducible in the local search environment and restore standard
+  unfolding for side-goal dischargers.
 * `Cslib.Tactic.foldedEncodingSimpLemmas`: `@[simp]` lemmas unfolding encodings kept folded by
   `withEncodingGuard`.
 * `Cslib.Tactic.matchLocalCertificate`: match a local certificate fact without leaving unassigned
@@ -140,8 +138,8 @@ private meta partial def returnsEncoding (type : Expr) : Bool :=
 
 open Lean in
 /-- Modify only the search's environment copy of a scoped extension, including during asynchronous
-proof elaboration. The change cannot escape `withEnv`, so it is local and needs no persistent
-write log. -/
+proof elaboration. Because callers restore the extension locally (via `withEnv` or `try`/`finally`),
+the change cannot escape the tactic and needs no persistent write log. -/
 meta def modifyLocalScopedState {α β σ : Type} (ext : ScopedEnvExtension α β σ)
     (env : Environment) (f : σ → σ) : Environment :=
   ext.ext.modifyState (asyncMode := .local) (log := .unlogged) env fun s =>
@@ -229,47 +227,64 @@ private meta def collectGoalEncodings (target : Expr) : MetaM (Array Name × Arr
   return (primitive, nonCore)
 
 open Lean Meta in
-/-- Saved reducibility state from before `withEncodingGuard`, so side-goal `simp_all` dischargers
-can restore standard unfolding in O(1). -/
+/-- Saved reducibility state from before `withEncodingGuard`, so side-goal dischargers can restore
+standard unfolding in O(1). -/
 private meta initialize unguardedReducibility :
     EnvExtension (Option (SMap Name ReducibilityStatus)) ←
   registerEnvExtension (pure none) (asyncMode := .local)
 
 open Lean Meta in
-/-- Mark primitive encodings (`⟨_, _⟩ : α ↪ List Bool`) irreducible in the search's local
-environment copy. Because unfolding stays on Lean's native `canUnfoldDefault` path
-(`customCanUnfoldPredicate? := none`), there is zero interpreter overhead per `whnf`/`isDefEq`
-step while aliases naming an encoding still unfold. -/
-private meta def foldedEncodingEnvironment (env : Environment) (extra : Array Name) :
-    Environment :=
+/-- Mark `names` irreducible in the search's local environment copy. Because unfolding stays on
+Lean's native `canUnfoldDefault` path (`customCanUnfoldPredicate? := none`), there is zero
+interpreter overhead per `whnf`/`isDefEq` step and Lean's `whnf`/`isDefEq` caches remain active,
+while aliases naming an encoding still unfold. -/
+private meta def markIrreducible (env : Environment) (names : Array Name) : Environment :=
   modifyLocalScopedState reducibilityExtraExt env fun status =>
-    let status := coreFoldedEncodings.foldl (init := status) fun status name =>
+    names.foldl (init := status) fun status name =>
       if env.contains name then status.insert name .irreducible else status
-    extra.foldl (init := status) fun status name => status.insert name .irreducible
+
+open Lean Meta in
+/-- Temporarily update `reducibilityExtraExt` and `unguardedReducibility`, restoring only those two
+local extensions on exit so auxiliary declarations added during `action` stay in the environment. -/
+private meta def withLocalReducibility {m : Type → Type} [Monad m] [MonadEnv m] [MonadFinally m]
+    {α : Type} (update : Environment → Environment) (action : m α) : m α := do
+  let env ← getEnv
+  let saved := reducibilityExtraExt.getState env
+  let savedUnguarded := unguardedReducibility.getState env
+  try
+    modifyEnv update
+    action
+  finally
+    modifyEnv fun cur =>
+      unguardedReducibility.setState
+        (modifyLocalScopedState reducibilityExtraExt cur fun _ => saved) savedUnguarded
 
 open Lean Meta Elab Tactic in
-/-- Run `action` without unfolding primitive encodings. Idempotent when already active. -/
-meta def withEncodingGuard {α : Type} (action : TacticM α) : TacticM α := do
+/-- Run `action` without unfolding primitive encodings (and any additional constants in
+`extraBlocked`). Idempotent when already active with no additional blocked constants. -/
+meta def withEncodingGuard {α : Type} (action : TacticM α)
+    (extraBlocked : Array Name := #[]) : TacticM α := do
   let env ← getEnv
   if (unguardedReducibility.getState env).isSome then
-    action
+    if extraBlocked.isEmpty then action
+    else withLocalReducibility (markIrreducible · extraBlocked) action
   else
     withMainContext do
       let saved := reducibilityExtraExt.getState env
-      let extra := (← collectGoalEncodings (← getMainTarget)).1
-      let env := unguardedReducibility.setState (foldedEncodingEnvironment env extra) (some saved)
-      withEnv env action
+      let names := coreFoldedEncodings ++ (← collectGoalEncodings (← getMainTarget)).1 ++
+        extraBlocked
+      withLocalReducibility
+        (fun e => unguardedReducibility.setState (markIrreducible e names) (some saved)) action
 
 open Lean Meta in
-/-- Restore standard unfolding for arithmetic and fallback `simp_all` side-goal dischargers. -/
-meta def withoutEncodingGuard {α : Type} (action : MetaM α) : MetaM α := do
-  let env ← getEnv
-  match unguardedReducibility.getState env with
-  | none => action
-  | some saved =>
-    let env := modifyLocalScopedState reducibilityExtraExt env fun _ => saved
-    let env := unguardedReducibility.setState env none
-    withEnv env action
+/-- Restore standard unfolding for side-goal dischargers (such as arithmetic, reflexivity/hypothesis
+matching, and fallback `simp_all`). -/
+meta def withoutEncodingGuard {m : Type → Type} [Monad m] [MonadEnv m] [MonadFinally m]
+    {α : Type} (action : m α) : m α := do
+  let some saved := unguardedReducibility.getState (← getEnv) | action
+  withLocalReducibility
+    (fun e => unguardedReducibility.setState
+      (modifyLocalScopedState reducibilityExtraExt e fun _ => saved) none) action
 
 open Lean Meta in
 /-- `@[simp]` lemmas that unfold encodings kept irreducible by `withEncodingGuard` for `goal`:
@@ -432,18 +447,6 @@ meta def withFunPropFastPath (eligible : MVarId → MetaM Bool)
           if let some msg ← fastHint.get then
             outerHint.set (some msg)
     throw ex
-
-open Lean Meta in
-/-- The usual unfolding predicate, except that primitive encodings (and any constants in
-`extraBlocked`) stay folded during certificate search. -/
-meta def canUnfoldWithoutPrimitiveEncodings (extraBlocked : Array Name := #[])
-    (cfg : Meta.Config) (info : ConstantInfo) : CoreM Bool := do
-  if extraBlocked.contains info.name then return false
-  if let .defnInfo d := info then
-    if isEncodingBody d.value then return false
-  match cfg.canUnfoldPredicateConfig with
-  | .default => Meta.canUnfoldDefault cfg info
-  | .atMatcher => Meta.canUnfoldAtMatcher cfg info
 
 open Lean Meta Elab Tactic in
 /-- Prepare a certificate goal: unfold the hinted definitions in order (as `unfold` does, so an
