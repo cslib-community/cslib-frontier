@@ -128,6 +128,15 @@ private theorem isSolutionOn_sub {w : ℝ → m → ℝ}
   HasDerivWithinAt.congr_deriv (HasDerivWithinAt.sub (hx t ht) (hxl t ht))
     (by rw [Pi.sub_apply, mulVec_sub]; abel)
 
+omit [Fintype m] [Fintype p] in
+/-- The controlling variable `C y` of a curve `y` differentiable within `[0, ∞)` is continuous
+there. -/
+private theorem continuousOn_mulVec {y y' : ℝ → n → ℝ}
+    (hy : ∀ t ∈ Ici (0 : ℝ), HasDerivWithinAt y (y' t) (Ici 0) t) :
+    ContinuousOn (fun t => S.C *ᵥ y t) (Ici 0) :=
+  ((continuous_const (y := S.C)).matrix_mulVec continuous_id).comp_continuousOn
+    fun t ht => (hy t ht).continuousWithinAt
+
 /-- The controlling variable stays within `ρ₀ + δ` of `v₀` while it stays within `δ` of the
 linear trajectory's. -/
 private theorem norm_sub_le_of_le {a b v₀ : p → ℝ} (h : ‖a - b‖ ≤ δ) (hb : ‖b - v₀‖ ≤ ρ₀) :
@@ -150,12 +159,8 @@ theorem norm_mulVec_sub_lt_of_firstExit (hG : S.PeakGainLE G)
     (hR : ∀ v, ‖v - v₀‖ ≤ ρ₀ + δ → ‖R v‖ ≤ K) (hK : 0 ≤ K) (hδ : G * (U + K) < δ) {t : ℝ}
     (ht : 0 ≤ t) : ‖S.C *ᵥ x t - S.C *ᵥ xl t‖ < δ := by
   have he := isSolutionOn_sub (w := fun t => d t + R (S.C *ᵥ x t)) hx hxl
-  have hCx : ContinuousOn (fun t => S.C *ᵥ x t) (Ici 0) :=
-    ((continuous_const (y := S.C)).matrix_mulVec continuous_id).comp_continuousOn
-      fun t ht => (hx t ht).continuousWithinAt
-  have hCxl : ContinuousOn (fun t => S.C *ᵥ xl t) (Ici 0) :=
-    ((continuous_const (y := S.C)).matrix_mulVec continuous_id).comp_continuousOn
-      fun t ht => (hxl t ht).continuousWithinAt
+  have hCx := continuousOn_mulVec (S := S) hx
+  have hCxl := continuousOn_mulVec (S := S) hxl
   have hδ0 : 0 < δ := lt_of_le_of_lt
     (mul_nonneg hG.nonneg (add_nonneg ((norm_nonneg _).trans (hdU 0 le_rfl)) hK)) hδ
   refine ContinuousOn.lt_of_firstExit (hCx.sub hCxl).norm (by simpa [hx₀] using hδ0)
@@ -268,12 +273,8 @@ theorem firstExit_piecewiseLinear [DecidableEq n]
     simp only [Pi.sub_apply, hx₀, sub_self, mulVec_zero, Pi.zero_apply,
       intervalIntegral.integral_zero, add_zero] at h
     exact sub_eq_zero.1 h
-  have hCx : ContinuousOn (fun t => S.C *ᵥ x t) (Ici 0) :=
-    ((continuous_const (y := S.C)).matrix_mulVec continuous_id).comp_continuousOn
-      fun t ht => (hx t ht).continuousWithinAt
-  have hCxl : ContinuousOn (fun t => S.C *ᵥ xl t) (Ici 0) :=
-    ((continuous_const (y := S.C)).matrix_mulVec continuous_id).comp_continuousOn
-      fun t ht => (hxl t ht).continuousWithinAt
+  have hCx := continuousOn_mulVec (S := S) hx
+  have hCxl := continuousOn_mulVec (S := S) hxl
   have hlt : ∀ t, 0 ≤ t → ‖S.C *ᵥ x t - S.C *ᵥ xl t‖ < ρ - ρ₀ := fun t ht =>
     ContinuousOn.lt_of_firstExit (hCx.sub hCxl).norm (by simpa [hx₀] using hρ)
       (fun T hT hle => by simpa [hstep T hT hle] using hρ) ht
