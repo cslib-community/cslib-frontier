@@ -24,16 +24,17 @@ exactly from `Φ`, `ρ` and `P` by the checker), the certificates below are chec
 * **`Cslib.LinearAlgebra.SchurCert`**: witnesses for `P ≻ 0` and `P - Φᵀ P Φ ≻ 0` (the Stein
   inequality). Acceptance proves that `Φ` is Schur stable
   (`SchurCert.isSchurStable_of_check`), so its spectral radius is less than `1`
-  (`SchurCert.spectralRadius_lt_one_of_check`), and that `‖Φ ^ k x‖ ≤ C ρ ^ k ‖x‖` for some `C`
-  and `ρ < 1` (`SchurCert.exists_norm_le_pow_of_check`). The checker is complete: a rational
+  (`Matrix.IsSchurStable.spectralRadius_lt_one`), and `‖Φ ^ k x‖ ≤ C ρ ^ k ‖x‖` for some `C`
+  and `ρ < 1` (`Matrix.IsSchurStable.exists_norm_le_pow`). The checker is complete: a rational
   `Φ` has an accepted certificate iff it is Schur stable
   (`SchurCert.exists_check_iff_isSchurStable`).
 * **`Cslib.LinearAlgebra.PolytopeSchurCert`**: a rate `ρ ≥ 0`, a witness for `P ≻ 0` and, at each
   vertex `Φᵢ` of a list, a witness for `ρ ^ 2 P - Φᵢᵀ P Φᵢ ⪰ 0`. The inequality is convex in `Φ`
   (`Matrix.posSemidef_stein_of_mem_convexHull`), so acceptance gives, for every `Φ` in the convex
-  hull of the vertices, the energy bound `‖Φ ^ k x‖_P ≤ ρ ^ k ‖x‖_P`
-  (`PolytopeSchurCert.dotProduct_mulVec_pow_le_of_check`), the spectral bound `ρ(Φ) ≤ ρ`
-  (`PolytopeSchurCert.spectralRadius_le_of_check`), and Schur stability when `ρ < 1`; and
+  hull of the vertices, the inequality itself (`PolytopeSchurCert.posSemidef_of_check`), hence
+  the energy bound `‖Φ ^ k x‖_P ≤ ρ ^ k ‖x‖_P` (`Matrix.dotProduct_mulVec_pow_le`), the spectral
+  bound `ρ(Φ) ≤ ρ` (`PolytopeSchurCert.spectralRadius_le_of_check`), and Schur stability when
+  `ρ < 1`; and
   geometric decay with one constant for every time-varying recursion `x (k + 1) = Φ k x k` with
   `Φ k` in the hull (`PolytopeSchurCert.exists_norm_le_pow_of_check`). With one vertex this is the
   rate variant of `SchurCert`. `PolytopeSchurCert.checkBox` applies it to a matrix that depends
@@ -41,8 +42,9 @@ exactly from `Φ`, `ρ` and `P` by the checker), the certificates below are chec
   `PolytopeLyapunovCert.checkBox`).
 * **`Cslib.LinearAlgebra.SchurInstabilityCert`**: for a symmetric, possibly indefinite `P`, a rate
   `μ > 0`, a vector `x₀` with `x₀ᵀ P x₀ < 0` and a witness for `μ ^ 2 P - Φᵀ P Φ ⪰ 0`. Acceptance
-  proves `‖Φ ^ k x₀‖ ≥ c μ ^ k` with `c > 0` (`SchurInstabilityCert.sqrt_mul_pow_le_norm_of_check`)
-  and an eigenvalue of modulus at least `μ`
+  proves these inequalities over `ℝ` (`SchurInstabilityCert.sound_of_check`), hence
+  `‖Φ ^ k x₀‖ ≥ c μ ^ k` with `c > 0` (`Matrix.sqrt_mul_pow_le_norm_pow_mulVec`), and an
+  eigenvalue of modulus at least `μ`
   (`SchurInstabilityCert.exists_mem_spectrum_le_norm_of_check`); with `μ ≥ 1`, `Φ` is not Schur
   stable. A `PolytopeSchurCert` with rate `ρ` and an instability certificate with rate `μ` bracket
   the spectral radius, `μ ≤ ρ(Φ) ≤ ρ`. `SchurInstabilityCert.checkSegment` covers a segment
@@ -61,7 +63,7 @@ fraction-free integer path of `LDLCert.factorsLyapunovResidual` is not used: the
 
 ## Main definitions
 
-* `Cslib.LinearAlgebra.steinResidual`, `Cslib.LinearAlgebra.congrRows`
+* `Cslib.LinearAlgebra.steinResidual`, through `Cslib.LinearAlgebra.rowsCongr`
 * `Cslib.LinearAlgebra.SchurCert`, `SchurCert.check`
 * `Cslib.LinearAlgebra.PolytopeSchurCert`, `PolytopeSchurCert.check`, `PolytopeSchurCert.checkBox`
 * `Cslib.LinearAlgebra.SchurInstabilityCert`, `SchurInstabilityCert.check`,
@@ -69,15 +71,15 @@ fraction-free integer path of `LDLCert.factorsLyapunovResidual` is not used: the
 
 ## Main results
 
-* `Cslib.LinearAlgebra.SchurCert.isSchurStable_of_check`,
-  `Cslib.LinearAlgebra.SchurCert.spectralRadius_lt_one_of_check`,
-  `Cslib.LinearAlgebra.SchurCert.exists_norm_le_pow_of_check`: soundness.
+* `Cslib.LinearAlgebra.SchurCert.posDef_of_check`,
+  `Cslib.LinearAlgebra.SchurCert.isSchurStable_of_check`: soundness.
 * `Cslib.LinearAlgebra.SchurCert.exists_check_iff`,
   `Cslib.LinearAlgebra.SchurCert.exists_check_iff_isSchurStable`: completeness.
-* `Cslib.LinearAlgebra.PolytopeSchurCert.exists_norm_le_pow_of_check`,
+* `Cslib.LinearAlgebra.PolytopeSchurCert.posSemidef_of_check`,
+  `Cslib.LinearAlgebra.PolytopeSchurCert.exists_norm_le_pow_of_check`,
   `Cslib.LinearAlgebra.PolytopeSchurCert.spectralRadius_le_of_check`,
   `Cslib.LinearAlgebra.PolytopeSchurCert.isSchurStable_of_check` and their `checkBox` forms.
-* `Cslib.LinearAlgebra.SchurInstabilityCert.sqrt_mul_pow_le_norm_of_check`,
+* `Cslib.LinearAlgebra.SchurInstabilityCert.sound_of_check`,
   `Cslib.LinearAlgebra.SchurInstabilityCert.exists_mem_spectrum_le_norm_of_check`,
   `Cslib.LinearAlgebra.SchurInstabilityCert.not_isSchurStable_of_check` and their segment forms.
 -/
@@ -93,12 +95,7 @@ namespace Cslib.LinearAlgebra
 /-- The rows of the Stein residual `ρ ^ 2 P - Φᵀ P Φ` of the `n × n` matrices with rows `Φ` and
 `P`, computed by the kernel. -/
 @[expose] def steinResidual (n : ℕ) (ρ : ℚ) (Φ P : List (List ℚ)) : List (List ℚ) :=
-  rowsMap₂ (fun x y => ρ * ρ * x - y) n n P
-    (rowsMul n n n (ListMatrix.transpose n Φ) (rowsMul n n n P Φ))
-
-/-- The rows of `Dᵀ P D`, computed by the kernel. -/
-@[expose] def congrRows (n : ℕ) (D P : List (List ℚ)) : List (List ℚ) :=
-  rowsMul n n n (ListMatrix.transpose n D) (rowsMul n n n P D)
+  rowsMap₂ (fun x y => ρ * ρ * x - y) n n P (rowsCongr n n Φ P)
 
 variable {n : ℕ}
 
@@ -110,22 +107,13 @@ theorem map_ofLists_steinResidual (ρ : ℚ) (Φ P : List (List ℚ)) :
           (ofLists n n Φ).map ((↑) : ℚ → ℝ) := by
   have h : ofLists n n (steinResidual n ρ Φ P) =
       (ρ * ρ) • ofLists n n P - (ofLists n n Φ)ᵀ * ofLists n n P * ofLists n n Φ := by
-    rw [steinResidual, ofLists_rowsMap₂, ofLists_rowsMul, ofLists_rowsMul, ofLists_transpose,
-      Matrix.mul_assoc]
+    rw [steinResidual, ofLists_rowsMap₂, ofLists_rowsCongr]
     rfl
   rw [h, Matrix.map_sub _ Rat.cast_sub, Matrix.map_smul' _ _ _ (fun _ _ => Rat.cast_mul _ _),
     Matrix.map_mul_ratCast, Matrix.map_mul_ratCast, transpose_map, Rat.cast_mul, sq]
 
-/-- `congrRows` computes `Dᵀ P D` over `ℝ`, with no shape hypothesis. -/
-theorem map_ofLists_congrRows (D P : List (List ℚ)) :
-    (ofLists n n (congrRows n D P)).map ((↑) : ℚ → ℝ) =
-      ((ofLists n n D).map ((↑) : ℚ → ℝ))ᵀ * (ofLists n n P).map ((↑) : ℚ → ℝ) *
-        (ofLists n n D).map ((↑) : ℚ → ℝ) := by
-  rw [congrRows, ofLists_rowsMul, ofLists_rowsMul, ofLists_transpose, ← Matrix.mul_assoc,
-    Matrix.map_mul_ratCast, Matrix.map_mul_ratCast, transpose_map]
-
 /-- The Stein residual has `n` rows of `n` entries. -/
-theorem isShape_steinResidual (ρ : ℚ) (Φ P : List (List ℚ)) :
+private theorem isShape_steinResidual (ρ : ℚ) (Φ P : List (List ℚ)) :
     isShape n n (steinResidual n ρ Φ P) = true :=
   isShape_rowsMap₂ _ _ _ _ _
 
@@ -165,19 +153,6 @@ theorem isSchurStable_of_check (h : c.check n Φ P = true) :
     ((ofLists n n Φ).map ((↑) : ℚ → ℝ)).IsSchurStable :=
   have ⟨hP, hQ⟩ := posDef_of_check h
   isSchurStable_of_posDef_stein hP hQ
-
-/-- **The spectral radius is less than `1`.** -/
-theorem spectralRadius_lt_one_of_check (h : c.check n Φ P = true) :
-    spectralRadius ℂ (((ofLists n n Φ).map ((↑) : ℚ → ℝ)).map (algebraMap ℝ ℂ)) < 1 :=
-  (isSchurStable_of_check h).spectralRadius_lt_one
-
-/-- **Geometric decay.** If the kernel accepts `c` for `Φ` and `P`, there are `C` and
-`0 ≤ ρ < 1` such that `‖Φ ^ k x‖ ≤ C ρ ^ k ‖x‖` in the Euclidean norm, for every `k` and `x`. -/
-theorem exists_norm_le_pow_of_check (h : c.check n Φ P = true) :
-    ∃ C ρ : ℝ, 0 ≤ ρ ∧ ρ < 1 ∧ ∀ (k : ℕ) (x : Fin n → ℝ),
-      ‖WithLp.toLp 2 (((ofLists n n Φ).map ((↑) : ℚ → ℝ)) ^ k *ᵥ x)‖ ≤
-        C * ρ ^ k * ‖WithLp.toLp 2 x‖ :=
-  (isSchurStable_of_check h).exists_norm_le_pow
 
 /-- **Completeness for a given `P`.** Some certificate is accepted for `Φ` and `P` exactly when
 both list `n` rows of `n` entries, `P ≻ 0` and `P - Φᵀ P Φ ≻ 0` over `ℝ`. -/
@@ -253,26 +228,14 @@ theorem posSemidef_of_check (h : c.check n Φs P = true) :
     0 ≤ c.rate ∧ ((ofLists n n P).map ((↑) : ℚ → ℝ)).PosDef ∧ ∀ Φ ∈ hull n Φs,
       ((c.rate : ℝ) ^ 2 • (ofLists n n P).map ((↑) : ℚ → ℝ) -
         Φᵀ * (ofLists n n P).map ((↑) : ℚ → ℝ) * Φ).PosSemidef := by
-  simp only [check, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, List.all_eq_true] at h
+  simp only [check, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, all_zip_iff] at h
   obtain ⟨⟨⟨hρ, hP⟩, hlen⟩, hall⟩ := h
   have hPd := c.P.posDef_of_checkPosDef hP
   refine ⟨hρ, hPd, fun Φ hΦ => posSemidef_stein_of_mem_convexHull hPd.posSemidef ?_ hΦ⟩
   rintro _ ⟨V, hV, rfl⟩
   obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hV
-  have hi' : i < (Φs.zip c.vertices).length := by rw [List.length_zip, ← hlen, min_self]; exact hi
-  have hmem : (Φs.zip c.vertices)[i]'hi' ∈ Φs.zip c.vertices := List.getElem_mem _
-  rw [List.getElem_zip] at hmem
-  have hQ := LDLCert.posSemidef_of_checkPosSemidef _ (hall _ hmem)
+  have hQ := LDLCert.posSemidef_of_checkPosSemidef _ (hall i hi (by omega))
   rwa [map_ofLists_steinResidual] at hQ
-
-/-- **Energy decay on the polytope.** If the kernel accepts `c`, every `Φ` of the hull satisfies
-`V (Φ ^ k x) ≤ ρ ^ (2 k) V x` for the energy `V x = xᵀ P x`, i.e.
-`‖Φ ^ k x‖_P ≤ ρ ^ k ‖x‖_P`, with `ρ = c.rate`. -/
-theorem dotProduct_mulVec_pow_le_of_check (h : c.check n Φs P = true) {Φ}
-    (hΦ : Φ ∈ hull n Φs) (x : Fin n → ℝ) (k : ℕ) :
-    (Φ ^ k *ᵥ x) ⬝ᵥ (ofLists n n P).map ((↑) : ℚ → ℝ) *ᵥ (Φ ^ k *ᵥ x) ≤
-      (c.rate : ℝ) ^ (2 * k) * (x ⬝ᵥ (ofLists n n P).map ((↑) : ℚ → ℝ) *ᵥ x) :=
-  dotProduct_mulVec_pow_le ((posSemidef_of_check h).2.2 Φ hΦ) x k
 
 /-- **Quadratic stability on the polytope.** If the kernel accepts `c` for the vertex matrices
 `Φs` and `P`, there is a constant `C` such that, for every sequence of matrices `Φ k` in the
@@ -383,7 +346,7 @@ at `Φ₀`, `Q₁` is a witness for `μ ^ 2 P - Φ₁ᵀ P Φ₁ ⪰ 0` and `D` 
 @[expose] def checkSegment (c : SchurInstabilityCert) (Q₁ D : LDLCert) (n : ℕ)
     (Φ₀ Φ₁ P : List (List ℚ)) : Bool :=
   c.check n Φ₀ P && Q₁.checkPosSemidef n (steinResidual n c.rate Φ₁ P) &&
-    D.checkPosSemidef n (congrRows n (rowsMap₂ (· - ·) n n Φ₀ Φ₁) P)
+    D.checkPosSemidef n (rowsCongr n n (rowsMap₂ (· - ·) n n Φ₀ Φ₁) P)
 
 variable {c : SchurInstabilityCert} {Φ P : List (List ℚ)}
 
@@ -424,20 +387,10 @@ theorem sound_of_checkSegment {Q₁ D : LDLCert} {Φ₀ Φ₁ : List (List ℚ)}
     have hsub : ofLists n n (rowsMap₂ (· - ·) n n Φ₀ Φ₁) = ofLists n n Φ₀ - ofLists n n Φ₁ := by
       rw [ofLists_rowsMap₂]
       rfl
-    rwa [map_ofLists_congrRows, hsub, Matrix.map_sub _ Rat.cast_sub] at this
+    rwa [ofLists_rowsCongr, hsub, Matrix.map_mul_ratCast, Matrix.map_mul_ratCast, transpose_map,
+      Matrix.map_sub _ Rat.cast_sub] at this
   · have := Q₁.posSemidef_of_checkPosSemidef h₁
     rwa [map_ofLists_steinResidual] at this
-
-/-- **Geometric growth.** If the kernel accepts `c` for `Φ` and `P`, the solution `Φ ^ k x₀`
-from the certified `x₀` satisfies `‖Φ ^ k x₀‖ ≥ √(-(x₀ᵀ P x₀) / ‖P‖) μ ^ k` in the Euclidean
-norm, for `μ = c.rate` and the `ℓ²` operator norm `‖P‖`; the constant is positive
-(`Matrix.sqrt_div_norm_pos_of_dotProduct_neg`). -/
-theorem sqrt_mul_pow_le_norm_of_check (h : c.check n Φ P = true) (k : ℕ) :
-    Real.sqrt (-(c.x₀ℝ n ⬝ᵥ (ofLists n n P).map ((↑) : ℚ → ℝ) *ᵥ c.x₀ℝ n) /
-        ‖toEuclideanCLM (𝕜 := ℝ) ((ofLists n n P).map ((↑) : ℚ → ℝ))‖) * (c.rate : ℝ) ^ k ≤
-      ‖WithLp.toLp 2 (((ofLists n n Φ).map ((↑) : ℚ → ℝ)) ^ k *ᵥ c.x₀ℝ n)‖ :=
-  have ⟨hμ, hx, hR⟩ := sound_of_check h
-  sqrt_mul_pow_le_norm_pow_mulVec (Rat.cast_nonneg.2 hμ.le) hR hx k
 
 /-- **An eigenvalue of modulus at least the certified rate.** If the kernel accepts `c` for `Φ`
 and `P`, then `Φ`, read over `ℝ`, has a complex eigenvalue `ν` with `c.rate ≤ ‖ν‖`. With a

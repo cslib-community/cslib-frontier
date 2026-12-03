@@ -533,11 +533,19 @@ theorem sqrt_mul_exp_le_norm_exp_smul_mulVec {A P : Matrix n n ℝ} {ε : ℝ}
     exp_smul_toLp, WithLp.ofLp_toLp] using h
 
 omit [DecidableEq n] in
-private theorem norm_toLp_sq (y : n → ℝ) : ‖WithLp.toLp 2 y‖ ^ 2 = y ⬝ᵥ y := by
+/-- The squared Euclidean norm of a vector is its dot product with itself. -/
+theorem norm_toLp_sq (y : n → ℝ) : ‖WithLp.toLp 2 y‖ ^ 2 = y ⬝ᵥ y := by
   classical
   rw [← real_inner_self_eq_norm_sq]
   have h := inner_toEuclideanCLM (1 : Matrix n n ℝ) (WithLp.toLp 2 y) (WithLp.toLp 2 y)
   rwa [map_one, one_apply_eq_self, WithLp.ofLp_toLp, one_mulVec] at h
+
+omit [DecidableEq n] in
+/-- The quadratic form of `Bᵀ * W * B` at `v` is that of `W` at `B v`:
+`vᵀ (Bᵀ W B) v = (B v)ᵀ W (B v)`. -/
+theorem dotProduct_transpose_mul_mul_mulVec {m : Type*} [Fintype m] (B : Matrix n m ℝ)
+    (W : Matrix n n ℝ) (v : m → ℝ) : v ⬝ᵥ (Bᵀ * W * B) *ᵥ v = B *ᵥ v ⬝ᵥ W *ᵥ (B *ᵥ v) := by
+  rw [← mulVec_mulVec, ← mulVec_mulVec, dotProduct_mulVec, vecMul_transpose]
 
 /-- **A lower bound on settling.** If `-((A - ε • 1)ᵀ * P + P * (A - ε • 1)) ⪰ 0`, then the
 solution `x t = exp (t • A) *ᵥ x₀` of `ẋ = A x` satisfies

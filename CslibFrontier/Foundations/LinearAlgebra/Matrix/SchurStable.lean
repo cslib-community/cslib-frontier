@@ -115,12 +115,6 @@ eigenvalues are allowed. -/
 /-! ### Energy bounds -/
 
 omit [DecidableEq n] in
-/-- The quadratic form of `Φᵀ * P * Φ` at `x` is the energy of `Φ x`. -/
-theorem dotProduct_transpose_mul_mul_mulVec (Φ P : Matrix n n ℝ) (x : n → ℝ) :
-    x ⬝ᵥ (Φᵀ * P * Φ) *ᵥ x = (Φ *ᵥ x) ⬝ᵥ P *ᵥ (Φ *ᵥ x) := by
-  rw [← mulVec_mulVec, ← mulVec_mulVec, dotProduct_mulVec, vecMul_transpose]
-
-omit [DecidableEq n] in
 /-- **One step of the Stein inequality.** If `c • P - Φᵀ * P * Φ ⪰ 0`, then
 `V (Φ x) ≤ c V x` for the energy `V x = xᵀ P x`. `P` need not be definite. -/
 theorem dotProduct_mulVec_le_of_posSemidef_stein {Φ P : Matrix n n ℝ} {c : ℝ}
@@ -163,13 +157,8 @@ theorem dotProduct_mulVec_pow_le {Φ P : Matrix n n ℝ} {ρ : ℝ}
 
 /-! ### Coercivity of quadratic forms -/
 
-omit [DecidableEq n] in
-private theorem norm_toLp_sq (y : n → ℝ) : ‖WithLp.toLp 2 y‖ ^ 2 = y ⬝ᵥ y := by
-  rw [EuclideanSpace.norm_sq_eq]
-  simp [dotProduct, sq]
-
 /-- `|xᵀ P x| ≤ ‖P‖ (x ⬝ᵥ x)`, for the `ℓ²` operator norm of `P`. -/
-theorem abs_dotProduct_mulVec_le (P : Matrix n n ℝ) (x : n → ℝ) :
+private theorem abs_dotProduct_mulVec_le (P : Matrix n n ℝ) (x : n → ℝ) :
     |x ⬝ᵥ P *ᵥ x| ≤ ‖toEuclideanCLM (𝕜 := ℝ) P‖ * (x ⬝ᵥ x) := by
   have h := abs_real_inner_le_norm (WithLp.toLp 2 x) (toEuclideanCLM (𝕜 := ℝ) P (WithLp.toLp 2 x))
   rw [inner_toEuclideanCLM] at h
@@ -370,7 +359,7 @@ private theorem ofReal_mem_spectrum_of_mulVec_eq {Φ : Matrix n n ℝ} {v : n �
     smul_eq_mul] using e
 
 /-- `-1` is not an eigenvalue of a Schur-stable matrix, so `Φ + 1` is invertible. -/
-theorem IsSchurStable.isUnit_det_add_one {Φ : Matrix n n ℝ} (h : Φ.IsSchurStable) :
+private theorem IsSchurStable.isUnit_det_add_one {Φ : Matrix n n ℝ} (h : Φ.IsSchurStable) :
     IsUnit (Φ + 1).det := by
   rw [isUnit_iff_ne_zero]
   intro h0
@@ -379,6 +368,16 @@ theorem IsSchurStable.isUnit_det_add_one {Φ : Matrix n n ℝ} (h : Φ.IsSchurSt
     rw [neg_one_smul]
     rwa [add_mulVec, one_mulVec, add_eq_zero_iff_eq_neg] at hv
   simpa using h _ (ofReal_mem_spectrum_of_mulVec_eq hv0 hv')
+
+/-- The Cayley transform `(Φ - 1) (Φ + 1)⁻¹` commutes with a field homomorphism applied
+entrywise. -/
+private theorem mapMatrix_cayley {K L : Type*} [Field K] [Field L] (f : K →+* L)
+    (Φ : Matrix n n K) :
+    f.mapMatrix ((Φ - 1) * (Φ + 1)⁻¹) = (f.mapMatrix Φ - 1) * (f.mapMatrix Φ + 1)⁻¹ := by
+  rw [map_mul, map_sub, map_one]
+  simp only [RingHom.mapMatrix_apply]
+  rw [map_nonsing_inv, ← RingHom.mapMatrix_apply (M := Φ + 1), map_add, map_one,
+    RingHom.mapMatrix_apply]
 
 /-- **The Cayley transform of a Schur-stable matrix is Hurwitz.** If `Φ` is Schur stable, then
 `(Φ - 1) * (Φ + 1)⁻¹` is Hurwitz: an eigenvalue `λ` of it gives the eigenvalue
@@ -391,11 +390,8 @@ theorem IsSchurStable.isHurwitz_cayley {Φ : Matrix n n ℝ} (h : Φ.IsSchurStab
     have := (algebraMap ℝ ℂ).isUnit_map h.isUnit_det_add_one
     rwa [RingHom.map_det, RingHom.mapMatrix_apply, Matrix.map_add _ (map_add _),
       Matrix.map_one _ (map_zero _) (map_one _)] at this
-  have hmap : ((Φ - 1) * (Φ + 1)⁻¹).map (algebraMap ℝ ℂ) = (Φc - 1) * (Φc + 1)⁻¹ := by
-    rw [← RingHom.mapMatrix_apply, map_mul, map_sub, map_one]
-    simp only [RingHom.mapMatrix_apply]
-    rw [map_nonsing_inv, ← RingHom.mapMatrix_apply (M := Φ + 1), map_add, map_one,
-      RingHom.mapMatrix_apply]
+  have hmap : ((Φ - 1) * (Φ + 1)⁻¹).map (algebraMap ℝ ℂ) = (Φc - 1) * (Φc + 1)⁻¹ :=
+    mapMatrix_cayley (algebraMap ℝ ℂ) Φ
   rw [hmap] at hμ
   obtain ⟨v, hv0, hv⟩ := mem_spectrum_iff_exists_mulVec.1 hμ
   set w := (Φc + 1)⁻¹ *ᵥ v with hwdef
@@ -487,11 +483,7 @@ theorem IsSchurStable.exists_posDef_stein_of_map_ratCast {Φ : Matrix n n ℚ}
     exact isUnit_iff_ne_zero.2 fun h0 => by simp [h0] at hBℝ
   have hA : (((Φ - 1) * (Φ + 1)⁻¹).map ((↑) : ℚ → ℝ)).IsHurwitz := by
     convert h.isHurwitz_cayley using 1
-    rw [hmap, map_mul, map_sub, map_one]
-    simp only [RingHom.mapMatrix_apply]
-    rw [map_nonsing_inv, ← RingHom.mapMatrix_apply (M := Φ + 1), map_add, map_one,
-      RingHom.mapMatrix_apply]
-    rfl
+    exact mapMatrix_cayley f Φ
   obtain ⟨P, hP⟩ := hA.exists_lyapunov_eq_of_map_ratCast 1
   have hPℝ := congrArg f.mapMatrix hP
   rw [map_add, map_mul, map_mul, map_neg, map_one] at hPℝ
@@ -571,7 +563,7 @@ theorem posSemidef_stein_of_mem_convexHull {P : Matrix n n ℝ} (hP : P.PosSemid
 /-- **Energy growth.** If `μ ^ 2 • P - Φᵀ * P * Φ ⪰ 0`, then
 `μ ^ (2 k) (-(x₀ᵀ P x₀)) ≤ ‖P‖ ‖Φ ^ k x₀‖ ^ 2` in the Euclidean norm, for the `ℓ²` operator norm
 of `P`. This is a lower bound when `x₀ᵀ P x₀ < 0`. -/
-theorem pow_mul_neg_le_norm_mul_norm_sq {Φ P : Matrix n n ℝ} {μ : ℝ}
+private theorem pow_mul_neg_le_norm_mul_norm_sq {Φ P : Matrix n n ℝ} {μ : ℝ}
     (h : (μ ^ 2 • P - Φᵀ * P * Φ).PosSemidef) (x₀ : n → ℝ) (k : ℕ) :
     μ ^ (2 * k) * -(x₀ ⬝ᵥ P *ᵥ x₀) ≤
       ‖toEuclideanCLM (𝕜 := ℝ) P‖ * ‖WithLp.toLp 2 (Φ ^ k *ᵥ x₀)‖ ^ 2 := by
@@ -587,11 +579,8 @@ theorem sqrt_mul_pow_le_norm_pow_mulVec {Φ P : Matrix n n ℝ} {μ : ℝ} (hμ 
     (h : (μ ^ 2 • P - Φᵀ * P * Φ).PosSemidef) {x₀ : n → ℝ} (hx₀ : x₀ ⬝ᵥ P *ᵥ x₀ < 0) (k : ℕ) :
     Real.sqrt (-(x₀ ⬝ᵥ P *ᵥ x₀) / ‖toEuclideanCLM (𝕜 := ℝ) P‖) * μ ^ k ≤
       ‖WithLp.toLp 2 (Φ ^ k *ᵥ x₀)‖ := by
-  have hP : 0 < ‖toEuclideanCLM (𝕜 := ℝ) P‖ := by
-    by_contra h0
-    have := (abs_dotProduct_mulVec_le P x₀).trans_eq (by
-      rw [le_antisymm (not_lt.1 h0) (norm_nonneg _), zero_mul])
-    linarith [neg_abs_le (x₀ ⬝ᵥ P *ᵥ x₀)]
+  have hP : 0 < ‖toEuclideanCLM (𝕜 := ℝ) P‖ := (div_pos_iff_of_pos_left (neg_pos.2 hx₀)).1
+    (Real.sqrt_pos.1 (sqrt_div_norm_pos_of_dotProduct_neg hx₀))
   refine pow_le_pow_iff_left₀ (by positivity) (norm_nonneg _) two_ne_zero |>.1 ?_
   rw [mul_pow, Real.sq_sqrt (div_nonneg (by linarith) hP.le), ← pow_mul, mul_comm k 2,
     div_mul_eq_mul_div, div_le_iff₀ hP, mul_comm _ ‖toEuclideanCLM (𝕜 := ℝ) P‖,

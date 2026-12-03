@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.SchurStable
 public import Mathlib.Analysis.Normed.Algebra.MatrixExponential
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
-import Mathlib.Analysis.SpecialFunctions.Exponential
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Exponential
 import Mathlib.Tactic.FieldSimp
 
 /-!
@@ -18,10 +18,10 @@ import Mathlib.Tactic.FieldSimp
 
 A charge-pump phase detector does not output a continuous current. Once per reference period `T`
 it turns the pump current on for a time proportional to the phase error. Around lock, the
-**impulse model** (F. M. Gardner, "Charge-Pump Phase-Lock Loops", *IEEE Trans. Commun.*
-COM-28(11), 1980, Appendix, pp. 1856–1857; #9896) replaces each pump pulse by an impulse of the
-same charge. This module states that model (`Cslib.Electrical.ChargePump.impulseMap`) and proves
-Gardner's stability limit of the sampled second-order loop for it.
+**impulse model** ([Gardner1980], Appendix, pp. 1856–1857; #9896) replaces each pump pulse by an
+impulse of the same charge. This module states that model
+(`Cslib.Electrical.ChargePump.impulseMap`) and proves Gardner's stability limit of the sampled
+second-order loop for it.
 
 ## The modelling step
 
@@ -66,16 +66,14 @@ Jury criterion for `2 × 2` matrices (`Matrix.isSchurStable_fin_two_iff`): the d
 
 ## Main results
 
-* `Cslib.Electrical.ChargePump.exp_eq_one_add_of_mul_self_eq_zero`: `exp N = 1 + N` if `N² = 0`.
 * `Cslib.Electrical.ChargePump.impulseMap_seriesRC`: the impulse model of the series-RC loop is
   Gardner's linearized difference equation.
 * `Cslib.Electrical.ChargePump.isSchurStable_gardnerMap_iff`: Gardner's stability limit, Eq. (14).
 
 ## References
 
-* F. M. Gardner, "Charge-Pump Phase-Lock Loops", *IEEE Trans. Commun.* COM-28(11), Nov. 1980,
-  pp. 1849–1858, doi:10.1109/TCOM.1980.1094619: Eqs. (9)–(10), p. 1851; Eqs. (13)–(14),
-  p. 1852; Appendix, Eqs. (A6), (A13)–(A15), p. 1857.
+* [F. M. Gardner, *Charge-Pump Phase-Lock Loops*][Gardner1980]: Eqs. (9)–(10), p. 1851;
+  Eqs. (13)–(14), p. 1852; Appendix, Eqs. (A6), (A13)–(A15), p. 1857.
 -/
 
 public section
@@ -96,20 +94,6 @@ lock. -/
 @[expose] noncomputable def impulseMap (A : Matrix n n ℝ) (B : Matrix n (Fin 1) ℝ)
     (C : Matrix (Fin 1) n ℝ) (T : ℝ) : Matrix n n ℝ :=
   exp (T • A) * (1 - T • (B * C))
-
-/-- **The exponential of a square-zero matrix.** If `N * N = 0`, the exponential series stops after
-two terms: `exp N = 1 + N`. -/
-theorem exp_eq_one_add_of_mul_self_eq_zero {N : Matrix n n ℝ} (h : N * N = 0) :
-    exp N = 1 + N := by
-  have h2 : ∀ k, 2 ≤ k → N ^ k = 0 := by
-    intro k hk
-    obtain ⟨j, rfl⟩ := Nat.exists_eq_add_of_le hk
-    rw [pow_add, sq, h, zero_mul]
-  rw [exp_eq_tsum ℝ]
-  dsimp only
-  rw [tsum_eq_sum (s := Finset.range 2) fun k hk => by
-    rw [h2 k (by simp at hk; omega), smul_zero]]
-  simp [Finset.sum_range_succ]
 
 /-- **Gardner's linearized difference equations** (A14)–(A15), p. 1857, with `ΔΩ = 0`: the map of
 the state `(θₑ, vₓ)` (phase error in radians, capacitor voltage) over one period of the sampled
@@ -133,7 +117,13 @@ theorem impulseMap_seriesRC {K₀ Iₚ R₂ C ωᵢ : ℝ} (hC : C ≠ 0) (hω :
   have hπ : π ≠ 0 := Real.pi_ne_zero
   ext i j
   fin_cases i <;> fin_cases j <;>
-    simp [gardnerMap, Matrix.mul_apply, Fin.sum_univ_two, Matrix.one_apply]
+    simp only [gardnerMap, smul_of, smul_cons, smul_eq_mul, mul_zero, mul_neg, smul_empty, one_div,
+      cons_mul, Nat.succ_eq_add_one, Nat.reduceAdd, vecMul_cons, head_cons, neg_smul, neg_cons,
+      neg_neg, neg_zero, neg_empty, tail_cons, empty_vecMul, add_zero, Matrix.symm_of, empty_mul,
+      coe_rowEquiv, row_of, Fin.zero_eta, Fin.isValue, Fin.mk_one, Matrix.mul_apply,
+      Matrix.add_apply, Matrix.one_apply, Matrix.sub_apply, of_apply, cons_val', cons_val_fin_one,
+      cons_val_zero, cons_val_one, Fin.sum_univ_two, ↓reduceIte, one_mul, zero_mul, mul_one,
+      zero_ne_one, one_ne_zero, zero_add, sub_self, sub_zero, sub_neg_eq_add, neg_mul, neg_inj]
   all_goals field_simp
   ring
 

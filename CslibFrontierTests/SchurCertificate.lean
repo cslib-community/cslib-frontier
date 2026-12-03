@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests of the Schur stability certificates)
 
 import CslibFrontier.Algorithms.LinearAlgebra.SchurCertificate
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Exponential
 import CslibFrontier.Languages.Electrical.ChargePumpImpulse
 import CslibFrontierTests.PLLBanerjee
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -332,16 +333,8 @@ private theorem Nil_mul_Nil : Nil * Nil = 0 := by
   decide +kernel
 
 /-- `exp` of the nilpotent part: `Nil ^ 2 = 0`, so the series stops after two terms. -/
-private theorem exp_Nil : exp (castR Nil) = 1 + castR Nil := by
-  have h2 : ∀ k, 2 ≤ k → castR Nil ^ k = 0 := by
-    intro k hk
-    obtain ⟨j, rfl⟩ := Nat.exists_eq_add_of_le hk
-    rw [pow_add, sq, ← map_mul, Nil_mul_Nil, map_zero, zero_mul]
-  rw [exp_eq_tsum ℝ]
-  dsimp only
-  rw [tsum_eq_sum (s := Finset.range 2) fun k hk =>
-    by rw [h2 k (by simp at hk; omega), smul_zero]]
-  simp [Finset.sum_range_succ]
+private theorem exp_Nil : exp (castR Nil) = 1 + castR Nil :=
+  Matrix.exp_eq_one_add_of_mul_self_eq_zero (by rw [← map_mul, Nil_mul_Nil, map_zero])
 
 /-- **The matrix exponential over one period**: `exp (T F) = E₀ + q E₁`, with
 `q = exp (-T / τ)`. -/
