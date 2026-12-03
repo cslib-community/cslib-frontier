@@ -5904,6 +5904,7 @@ public import CslibFrontier.Algorithms.WordRAM.RadixSort
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.WitnessScan.Setup
 public import CslibFrontier.Algorithms.Lean.EditDistance.HirschbergSplit
 public import CslibFrontier.Computability.Circuit.StraightLine
+public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.GeneralABP
 public import CslibFrontier.Foundations.Data.BitString.Block
 public import CslibFrontier.Computability.Circuit.Monotone.Basic
 public import CslibFrontier.Computability.Circuit.CutProgram

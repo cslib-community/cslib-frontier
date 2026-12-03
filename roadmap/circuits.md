@@ -17,7 +17,7 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
   Also the Kabanets–Impagliazzo theorem: a deterministic PIT algorithm implies NEXP ⊄ P/poly or the permanent has no polynomial-size arithmetic circuits.
 - **VNP-completeness of the permanent** ([#321](https://github.com/cslib-community/cslib-frontier/issues/321)): Valiant's theorem that the permanent is VNP-complete over fields of characteristic other than two.
   Hardness still needs formulas for VP witnesses and elimination of Boolean sums with repeated selectors.
-- **Non-commutative formulas and branching programs**: the reduction from general to homogeneous layered non-commutative ABPs, so that Nisan's lower bounds apply to general ABPs, and non-commutative formula lower bounds for the determinant and permanent.
+- **Non-commutative formulas and branching programs** ([#10776](https://github.com/cslib-community/cslib-frontier/issues/10776)): non-commutative formula lower bounds for the determinant and permanent, building on Nisan's lower bounds for general non-commutative ABPs.
 - **Tensor, rank and partial-derivative methods**: arithmetic lower bounds by tensor and rank methods and partial-derivative measures: Nisan–Wigderson's all-orders measure with their elementary symmetric polynomial and iterated matrix multiplication bounds, and shifted partial derivatives.
 - **Depth-reduction chasms**: depth four (Agrawal–Vinay) and depth three (Gupta–Kamath–Kayal–Saptharishi), with uniform construction costs certified separately from gate counts.
 - **Strassen's degree bound**: Bézout's inequality and the `n log d` multiplication lower bound for the power map.
