@@ -1232,6 +1232,7 @@ public import CslibFrontier.Foundations.Computability.RecursiveInStreamLimit
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.Powers
 public import CslibFrontier.Computability.Circuit.Boolean.ACC0.CodeLength
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Encoding
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkCell.Motion
 public import CslibFrontier.Foundations.Data.List.Palindrome
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Agreement
 public import CslibFrontier.Algorithms.BranchAndBound.Basic
@@ -1701,6 +1702,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.Projective
 public import CslibFrontier.Computability.GenericRAM.Signed
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Bridge
 public import CslibFrontier.Computability.Complexity.Problems.JobSequencing
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkCell.Layout
 public import CslibFrontier.Computability.BranchingProgram.Algebraic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.AlternatingQueryMachine
 public import CslibFrontier.DataStructure.PrefixSums.CellProbe.LowerBound
@@ -6295,6 +6297,7 @@ public import CslibFrontier.Computability.Circuit.Monotone.BipartiteMatching.App
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalParameterEvaluation
 public import CslibFrontier.Computability.Circuit.Quantum.Teleportation
 public import CslibFrontier.Algorithms.LinearAlgebra.MarginCertificate
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkCell
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Forest.Program
 public import CslibFrontier.Algorithms.WordRAM.PPZ.Amplify
 public import CslibFrontier.Algorithms.WordRAM.ZFunction.ToPrefix
@@ -8613,6 +8616,7 @@ public import CslibFrontier.Algorithms.WordRAM.HopcroftKarp.DFS
 public import CslibFrontier.Computability.GenericRAM.Native
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.BalancedProducts
 public import CslibFrontier.Foundations.BooleanAnalysis.MeanWeight
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.CountedMotion
 public import CslibFrontier.GameTheory.Market.Auction
 public import CslibFrontier.DataStructure.Paging.RandomizedLowerBound
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Query.Node

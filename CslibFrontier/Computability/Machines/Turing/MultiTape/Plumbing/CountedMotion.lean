@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.TapeLemmas
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Deterministic
 
 /-!
 # Counted head motion on a read-only width tape

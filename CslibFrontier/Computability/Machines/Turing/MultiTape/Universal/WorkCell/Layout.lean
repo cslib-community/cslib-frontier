@@ -35,16 +35,18 @@ theorem tape_at {w : ℕ} (hw : 0 < w) (T : ℤ → Option ℕ) (p j : ℤ)
     ⟨add_comm _ _, hj, hjw⟩
   simp only [tape, hd, hm]
 
-/-- Transferring the block to a blank scratch tape gives the complete symbol at its origin. -/
+/-- Transferring the block to a scratch tape that is blank outside the block gives the complete symbol at its origin. -/
 theorem readBlock {w : ℕ} (hw : 0 < w) (T : ℤ → Option ℕ) (p : ℤ)
-    (hfit : (eSym (T p)).length ≤ w) :
-    CopyBlock.writeBlock (fun _ => none) 0 (fun j => tape w T (w * p + j)) w =
+    (hfit : (eSym (T p)).length ≤ w) (scratch : ℤ → Option Bool := fun _ => none)
+    (hout : ∀ z, z < 0 ∨ (w : ℤ) ≤ z → scratch z = none := by intros; rfl) :
+    CopyBlock.writeBlock scratch 0 (fun j => tape w T (w * p + j)) w =
       tapeOfList (eSym (T p)) := by
   funext z
   by_cases hz : 0 ≤ z ∧ z < (w : ℤ)
   · simpa [CopyBlock.writeBlock, hz] using
       tape_at hw T p z hz.1 hz.2
   · simp only [CopyBlock.writeBlock, zero_add, hz, ite_false]
+    rw [hout z (by omega)]
     exact ((tapeOfList_eq_none_iff _ _).mpr (by omega)).symm
 
 /-- Writing a symbol word into a block implements a single logical tape update. -/
