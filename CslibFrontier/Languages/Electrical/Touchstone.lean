@@ -466,18 +466,11 @@ private theorem lines_print {F : File} (hw : ∀ ws ∈ printedWords F, ∀ w �
 private theorem unitOf?_unitWord (u : FreqUnit) : unitOf? (lower (unitWord u)) = some u := by
   cases u <;> rfl
 
-private theorem formatOf?_unitWord (u : FreqUnit) : formatOf? (lower (unitWord u)) = none := by
-  cases u <;> rfl
-
 private theorem unitOf?_formatWord (f : Format) : unitOf? (lower (formatWord f)) = none := by
   cases f <;> rfl
 
 private theorem formatOf?_formatWord (f : Format) : formatOf? (lower (formatWord f)) = some f := by
   cases f <;> rfl
-
-private theorem lower_formatWord (f : Format) : lower (formatWord f) ≠ ['s'] ∧
-    lower (formatWord f) ≠ ['r'] := by
-  cases f <;> decide
 
 private theorem optionWords_print {u : FreqUnit} {f : Format} {z : ℚ} (hz : 0 < z)
     (hd : isDecimal z = true) :

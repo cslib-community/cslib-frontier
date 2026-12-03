@@ -11,7 +11,6 @@ public import CslibFrontier.Languages.Electrical.Scattering
 public import Mathlib.Analysis.Complex.Basic
 public import Mathlib.Order.Bounds.Defs
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.LinearCombination
 
 /-!
 # Mismatch: delivered power and its uncertainty under bounded reflection coefficients
