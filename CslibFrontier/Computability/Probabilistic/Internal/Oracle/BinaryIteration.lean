@@ -69,9 +69,6 @@ namespace ExpIterateInternal
 
 /-! ### Closed bridges and opaque two-phase composition -/
 
-private noncomputable def emptyOracle : Empty × List Bool → StateT Unit PMF (List Bool) :=
-  fun q => q.1.elim
-
 /-- A closed run with a fixed clock, output law and workspace bound on every branch. -/
 private structure ClosedRunSpec {k : ℕ} {State : Type} (M : MultiTapePTM k Bool State)
     (x : List Bool) (time space : ℕ) (law : PMF (List Bool)) : Prop where
@@ -99,18 +96,13 @@ private theorem ClosedRunSpec.of_computesTidily {k : ℕ} {State : Type} {x : Li
     {time space : ℕ} {prog : ProbComp (List Bool)} {M : MultiTapePTM k Bool State}
     (h : M.ComputesTidily x time (ProbOracleComp.sample prog))
     (hs : M.toNTM.RunsInSpace x space) : ClosedRunSpec M x time space (ProbComp.eval prog) := by
-  refine ⟨?_, ?_, hs⟩
-  · intro final hfinal
-    have hh := (h []).halted emptyOracle () (M.initialConfig x) (Cfg.init_eq_wordsCfg M.initial x)
-      (fun op => op.elim) (final, ())
-    rw [MultiTapePTM.runOracleConfigFrom_empty, ProbOracleComp.runWith_sample,
-      PMF.mem_support_map_iff] at hh
-    exact hh ⟨final, hfinal, rfl⟩
-  · have hlaw := congrArg (PMF.map Prod.fst) (h.runOracle emptyOracle ())
-    rw [runOracle_eq_sample_runClosed, ProbOracleComp.runWith_sample,
-      ProbOracleComp.runWith_sample, PMF.map_comp, PMF.map_comp] at hlaw
-    have hid : (Prod.fst ∘ fun a : List Bool => (a, ())) = id := rfl
-    rwa [hid, PMF.map_id, PMF.map_id] at hlaw
+  refine ⟨M.runsWords_closed_halted (h []) (M.initialConfig x) (Cfg.init_eq_wordsCfg M.initial x),
+    ?_, hs⟩
+  have hlaw := congrArg (PMF.map Prod.fst) (h.runOracle (fun q => q.1.elim) ())
+  rw [runOracle_eq_sample_runClosed, ProbOracleComp.runWith_sample,
+    ProbOracleComp.runWith_sample, PMF.map_comp, PMF.map_comp] at hlaw
+  have hid : (Prod.fst ∘ fun a : List Bool => (a, ())) = id := rfl
+  rwa [hid, PMF.map_id, PMF.map_id] at hlaw
 
 /-- Existential closed composition keeping machine terms opaque to the kernel. -/
 private theorem exists_comp_closed {α : Type} {k₀ k₁ : ℕ} {S₀ S₁ : Type} [Finite S₀] [Finite S₁]
