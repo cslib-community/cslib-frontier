@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.In
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OnWords
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.StreamFold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer.Copy
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendCursor
 
 /-!
 # Local input registers for the universal transition lookup
@@ -35,40 +36,7 @@ public section
 
 namespace Turing.MultiTapeTM.Universal.InputCursor
 
-variable {K : ℕ} {input : List Bool}
-
-private theorem runsBetween_onRegisters {k : ℕ} {S : Type*} {tm : MultiTapeTM k Bool S}
-    (e : Fin k ↪ Fin K) (c : Cfg K Bool Unit input) (tapes : Fin K → ℤ → Option Bool)
-    {ws ws' : Fin k → List Bool} {t s : ℕ}
-    (hstart : ∀ i, c.workTapes (e i) = tapeOfList (ws i))
-    (hhead : ∀ i, c.workTapePos (e i) = 0)
-    (hfinish : ∀ i, tapes (e i) = tapeOfList (ws' i))
-    (hframe : ∀ i ∉ Set.range e, tapes i = c.workTapes i)
-    (h : TransformsWordsAt tm input c.inputPos.val c.inputPos.val ws ws' [] t s) :
-    RunsBetween (tm.extendTapes e) c { c with workTapes := tapes } t (s + (K - k)) := by
-  obtain ⟨p, final, written, hrun, ⟨_, hp, hw, he⟩, hspace⟩ :=
-    h input c.inputPos ws c.output ⟨rfl, rfl, rfl⟩
-  subst final written
-  obtain rfl : p = c.inputPos := Fin.ext hp
-  rw [List.append_nil] at hrun
-  let finish := wordsCfgAt input c.inputPos (none : Option Unit) ws' c.output
-  have hv : viewCfg e c = wordsCfgAt input c.inputPos c.state ws c.output :=
-    Cfg.ext rfl rfl (funext hstart) (funext hhead) rfl
-  have hr : RunsBetween tm (viewCfg e c) finish t s := by
-    rw [hv]
-    exact ⟨hrun, hspace⟩
-  have hout : embed e finish c.workTapes c.workTapePos =
-      { c with state := none, workTapes := tapes } := by
-    refine Cfg.ext rfl rfl (funext fun i => ?_) (funext fun i => ?_) rfl <;>
-      rcases hi : partialInv e i with _ | j
-    · have h := hframe i (fun ⟨j, hj⟩ => by simp [← hj] at hi)
-      simp [finish, embed, hi, h]
-    · obtain rfl := partialInv_eq_some e hi
-      simp [finish, embed, hfinish, wordsCfgAt]
-    · simp [embed, hi]
-    · obtain rfl := partialInv_eq_some e hi
-      simp [finish, embed, hhead]
-  exact ⟨(hr.extendTapes e).1.trans (by rw [hout]; rfl), (hr.extendTapes e).2⟩
+variable {K : ℕ}
 
 private theorem sampleInput_words (d : Desc) (x : List ℕ) (j : ℕ) :
     let p := (run d x j).inputPos
@@ -102,15 +70,17 @@ theorem runsBetween_sampleInput_register (e : Fin 2 ↪ Fin K) (d : Desc) (x : L
     RunsBetween (sampleInput.extendTapes e) c
       { c with workTapes := Function.update c.workTapes (e 1) (tapeOfList (eObservation a)) }
       (9 * descLen d + 22) (10 * (descLen d + 5) + (K - 2)) := by
-  dsimp only
-  have h := sampleInput_words d x j
-  dsimp only at h
-  rw [← hpos] at h
-  refine runsBetween_onRegisters e c _ ht hp ?_ ?_ h
-  · intro i
-    fin_cases i <;> simp [e.injective.eq_iff, ht 0]
-  · intro i hi
-    exact Function.update_of_ne (fun h => hi ⟨1, h.symm⟩) _ _
+  intro a
+  obtain ⟨pos', hpos', hrun⟩ := TransformsWordsAt.runsBetween_extendTapes
+    (sampleInput_words d x j) e c hpos ht hp
+    (tapes := Function.update c.workTapes (e 1) (tapeOfList (eObservation a)))
+    (fun i => by
+      fin_cases i
+      · simpa [e.injective.eq_iff] using ht 0
+      · exact Function.update_self _ _ _)
+    (fun _ hi => Function.update_of_ne (fun h => hi ⟨1, h.symm⟩) _ _)
+  obtain rfl : pos' = c.inputPos := Fin.ext (hpos'.trans hpos.symm)
+  simpa only [List.append_nil] using hrun
 
 /-- Skip the marker and copy the optional symbol, or emit the blank code and discard the dummy
 symbol when the marker signals the left end. -/
@@ -129,11 +99,6 @@ private def sampleSymbol : Transducer Bool (Option Bool) where
 private theorem sampleSymbol_run (x : List ℕ) (p cap : ℕ) :
     sampleSymbol.run sampleSymbol.q₀ (eObservation (observation x p cap)) =
       eSym ((inputSymbol x p).map (min cap)) := by
-  have ignore (w : List Bool) : sampleSymbol.run (some true) w = [] := by
-    induction w with
-    | nil => rfl
-    | cons b w ih =>
-      simpa only [Transducer.run_cons, sampleSymbol, ite_true, List.nil_append] using ih
   have copy (w : List Bool) : sampleSymbol.run (some false) w = w :=
     sampleSymbol.run_eq_self (some false) (fun _ => rfl) rfl w
   rw [eObservation_observation]
@@ -142,7 +107,8 @@ private theorem sampleSymbol_run (x : List ℕ) (p cap : ℕ) :
     simp only [decide_true, List.singleton_append, List.getElem?_cons_zero, Option.map_some,
       inputSymbol]
     change sampleSymbol.run (some true) (eSym (some (min cap 0))) = eSym none
-    rw [ignore, encOption_none]
+    rw [Nat.min_zero]
+    rfl
   | succ p =>
     change sampleSymbol.run (some false) (eSym (x[p]?.map (min cap))) = _
     simp [copy, inputSymbol, List.head?_drop]
@@ -226,20 +192,22 @@ theorem runsBetween_sampleForLookup (e : Fin 4 ↪ Fin K) (d : Desc) (x : List �
     · exact Function.update_self _ _ _
     · change sampled (e 3) = tapeOfList []
       simpa [sampled, e.injective.eq_iff] using ht 3
-  have hread := runsBetween_onRegisters (symbolRegisters.trans e) mid
-    (Function.update sampled (e 2) (tapeOfList (eSym u))) ht'
-    (fun i => hp (symbolRegisters i)) ?_ ?_ (readSampleSymbol_words d x p c.inputPos.val)
-  · exact (hsample.seq hread).mono (by omega) (by omega)
-  · intro i
-    fin_cases i
-    · exact Function.update_self _ _ _
-    · change Function.update sampled (e 2) (tapeOfList (eSym u)) (e 1) = _
-      rw [Function.update_of_ne (e.injective.ne (by decide : (1 : Fin 4) ≠ 2))]
-      exact ht' 1
-    · change Function.update sampled (e 2) (tapeOfList (eSym u)) (e 3) = _
-      rw [Function.update_of_ne (e.injective.ne (by decide : (3 : Fin 4) ≠ 2))]
-      exact ht' 2
-  · intro i hi
-    exact Function.update_of_ne (fun h => hi ⟨0, h.symm⟩) _ _
+  obtain ⟨pos', hpos', hread⟩ := TransformsWordsAt.runsBetween_extendTapes
+    (readSampleSymbol_words d x p c.inputPos.val) (symbolRegisters.trans e) mid rfl ht'
+    (fun i => hp (symbolRegisters i))
+    (tapes := Function.update sampled (e 2) (tapeOfList (eSym u)))
+    (fun i => by
+      fin_cases i
+      · exact Function.update_self _ _ _
+      · change Function.update sampled (e 2) (tapeOfList (eSym u)) (e 1) = _
+        rw [Function.update_of_ne (e.injective.ne (by decide : (1 : Fin 4) ≠ 2))]
+        exact ht' 1
+      · change Function.update sampled (e 2) (tapeOfList (eSym u)) (e 3) = _
+        rw [Function.update_of_ne (e.injective.ne (by decide : (3 : Fin 4) ≠ 2))]
+        exact ht' 2)
+    (fun _ hi => Function.update_of_ne (fun h => hi ⟨0, h.symm⟩) _ _)
+  obtain rfl : pos' = c.inputPos := Fin.ext hpos'
+  have h := hsample.seq hread
+  simpa only [List.append_nil, sampleForLookup, mid] using h.mono (by omega) (by omega)
 
 end Turing.MultiTapeTM.Universal.InputCursor
