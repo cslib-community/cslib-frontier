@@ -7,7 +7,7 @@ Authors: Peter Rindal
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Quantum.Security
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Worlds
 
 /-!
 # Quantum UC emulation up to explicit reductions
@@ -52,6 +52,7 @@ distinguishers, is future work. It needs a cost model on device operations, such
 
 ## Main results
 
+* `QGame.adv_eq_dist`: the advantage against a game is the distance of its two worlds.
 * `QGame.adv_linkWith`: the advantage of a linked environment is the environment's advantage in
   telling the reduction composed with the left world from the reduction composed with the right.
 * `QEnvironmentOn.linkWith_polyBounded`: the budget of a linked environment.
@@ -75,9 +76,10 @@ open scoped NNReal
 /-- A hardness game: two closed worlds with one interface, `left` and `right`. A distinguisher is
 an environment of the interface (`QEnvironmentOn G.L G.spec`); it tries to tell the two worlds
 apart (`QGame.adv`). The port has the queries `ι` and the replies `spec`, and a call of the query
-`q` lends `L κ q` wires of the caller. Each world is a closed quantum machine with its own register,
-`O₀ κ` or `O₁ κ`, as the closed system of an execution is (`qExecMachine`). The interface is part
-of the game, so that a family `Gs : Fin m → QGame` may hold games with different interfaces.
+`q` lends `L κ q` wires of the caller. Each world is a `QWorld` of the interface: a closed quantum
+machine with its own register, as the closed system of an execution is (`execWorld`). The
+interface is part of the game, so that a family `Gs : Fin m → QGame` may hold games with different
+interfaces.
 
 Module-LWE is an example: each world is the lift (`QMachine.ofMachine`) of a classical
 functionality with a `challenge` port, which samples at `init` the public matrix together with
@@ -90,27 +92,23 @@ structure QGame : Type 1 where
   spec : ι → Type
   /-- What a call of each query lends, at each security parameter. -/
   L : ℕ → ι → Type
-  /-- The register of the left world. -/
-  O₀ : ℕ → Type
-  /-- The register of the right world. -/
-  O₁ : ℕ → Type
-  /-- The positions of the left world's wires. -/
-  [wires₀ : ∀ κ, Wires (O₀ κ)]
-  /-- The positions of the right world's wires. -/
-  [wires₁ : ∀ κ, Wires (O₁ κ)]
   /-- The left world. -/
-  left : (κ : ℕ) → QMachine (O₀ κ) (fun _ : Empty => Empty) OracleSpec.empty (L κ) spec
+  left : QWorld L spec
   /-- The right world. -/
-  right : (κ : ℕ) → QMachine (O₁ κ) (fun _ : Empty => Empty) OracleSpec.empty (L κ) spec
-
-attribute [instance] QGame.wires₀ QGame.wires₁
+  right : QWorld L spec
 
 /-- The advantage of the distinguisher `D` against the game `G`, at security parameter `κ` and
 input `z`: `D`'s program run against the left world and against the right world, from `D`'s initial
-state, with the world's register in `|0⟩`. -/
+state, with the world's register in `|0⟩`. It is the distance of the two worlds
+(`QGame.adv_eq_dist`). -/
 @[expose] noncomputable def QGame.adv (G : QGame) (D : QEnvironmentOn G.L G.spec) (κ : ℕ)
     (z : List Bool) : ℝ≥0 :=
   Game.advantage ((G.left κ).run (D κ z) (D.init κ z)) ((G.right κ).run (D κ z) (D.init κ z))
+
+/-- The advantage against a game is the distance of its two worlds. -/
+theorem QGame.adv_eq_dist (G : QGame) (D : QEnvironmentOn G.L G.spec) (κ : ℕ) (z : List Bool) :
+    G.adv D κ z = G.left.dist G.right D κ z :=
+  rfl
 
 /-! ### Reductions -/
 

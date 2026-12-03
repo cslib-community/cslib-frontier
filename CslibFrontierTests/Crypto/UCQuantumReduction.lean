@@ -44,11 +44,11 @@ variable {n : ℕ} {In Out NetQ NetR : Type} {LP : ℕ → Fin n × In → Type}
     (protocolSpec n In Out NetQ NetR))
 
 /-- The protocol `ρ` with its calls of the game answered by the left world. -/
-abbrev hopLeft : QProtocol n In Out NetQ NetR (fun κ => Oρ κ ⊕ G.O₀ κ) LP LN :=
+abbrev hopLeft : QProtocol n In Out NetQ NetR (fun κ => Oρ κ ⊕ G.left.O κ) LP LN :=
   fun κ _ => (ρ κ).comp (G.left κ)
 
 /-- The protocol `ρ` with its calls of the game answered by the right world. -/
-abbrev hopRight : QProtocol n In Out NetQ NetR (fun κ => Oρ κ ⊕ G.O₁ κ) LP LN :=
+abbrev hopRight : QProtocol n In Out NetQ NetR (fun κ => Oρ κ ⊕ G.right.O κ) LP LN :=
   fun κ _ => (ρ κ).comp (G.right κ)
 
 /-- The reduction of the hop: the adversary in front of the corruption-routed `ρ`, as in
@@ -106,12 +106,10 @@ abbrev bitGame : QGame where
   ι := Unit
   spec _ := Bool
   L _ _ := Empty
-  O₀ _ := Empty
-  O₁ _ := Empty
-  wires₀ _ := inferInstanceAs (Wires Empty)
-  wires₁ _ := inferInstanceAs (Wires Empty)
-  left _ := bitWorld false
-  right _ := bitWorld true
+  left := { O := fun _ => Empty, wires := fun _ => inferInstanceAs (Wires Empty),
+             machine := fun _ => bitWorld false }
+  right := { O := fun _ => Empty, wires := fun _ => inferInstanceAs (Wires Empty),
+             machine := fun _ => bitWorld true }
 
 /-- One party that answers its input with the game's challenge bit; its network port does
 nothing. It has no register and lends nothing. -/

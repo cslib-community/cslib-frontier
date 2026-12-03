@@ -37,6 +37,7 @@ On a classical machine (`QMachine.ofMachine`), a combinator is the classical one
 * `QMachine.liftRight_handle_inl`, `QMachine.routeCorrupt_handle_inl_of_notMem`,
   `QMachine.gLiftAdversary_handle_adv` and their siblings: the combinators, call by call.
 * `QMachine.routeCorrupt_comp`: routing a composition routes its outer machine.
+* `QMachine.liftRight_comp`: lifting a composition lifts both machines.
 * `QMachine.isBounded_liftRight`, `QMachine.isBounded_routeCorrupt`,
   `QMachine.isBounded_hybridWrap`, `QMachine.isBounded_gLiftAdversary`,
   `QMachine.isBounded_shareRight`, `QMachine.isBounded_passRight`: budgets, with the overheads of
@@ -437,6 +438,50 @@ theorem routeCorrupt_comp {n : ℕ} {In Out NetQ NetR : Type} {LP : Fin n × In 
       erw [h1, Machine.runFrom_map, Functor.map_map, Functor.map_map]
       rfl
   exact congrArg (QMachine.mk (M.comp P).State (M.comp P).init) (funext fun q => funext (key q))
+
+/-- Comparing two runs with the same state through `Prod.map id id`. -/
+private theorem map_prodMap_id {m : Type → Type} [Functor m] [LawfulFunctor m] {β σ : Type}
+    (x : m (β × σ)) : Prod.map _root_.id _root_.id <$> x = x := by
+  simp
+
+/-- Renaming the wires commutes with sending the imports to the right summand. -/
+theorem simulate_wireMap_liftImports (LL : ιL → Type) (L : ιL → Type) {V V' β : Type}
+    (g : V ↪ V') (p : ProbOracleComp (QPorts V LR R) β) :
+    ProbOracleComp.simulate (wireMap g) (ProbOracleComp.simulate (liftImports LL L) p) =
+      ProbOracleComp.simulate (liftImports LL L) (ProbOracleComp.simulate (wireMap g) p) := by
+  rw [ProbOracleComp.simulate_simulate, ProbOracleComp.simulate_simulate]
+  refine congrArg (fun h => ProbOracleComp.simulate h p) (funext fun q => ?_)
+  rcases q with op | ⟨r, e⟩ <;>
+    exact (ProbOracleComp.simulate_query _ _).trans (ProbOracleComp.simulate_query _ _).symm
+
+/-- The lifted inner machine below an outer activation is the inner machine below it, with the
+imports sent to the right summand. -/
+theorem liftRight_below_runFrom (LL : ιL → Type) (L : ιL → Type) {OA OP ιJ : Type}
+    {LJ : ιJ → Type} {J : ιJ → Type} (P : QMachine OP LR R LJ J) {Lw V β : Type}
+    (ρ : (OA ⊕ OP) ⊕ Lw ↪ V) (X : ProbOracleComp (QPorts (OA ⊕ Lw) LJ J) β) (s : P.State) :
+    ((P.liftRight LL L).below OA ρ).runFrom (ProbOracleComp.simulate (liftImports LL L) X) s =
+      ProbOracleComp.simulate (liftImports LL L) ((P.below OA ρ).runFrom X s) := by
+  refine (Machine.runFrom_simulate_left ((P.liftRight LL L).below OA ρ) (P.below OA ρ) _root_.id
+    (liftImports LL L) (liftImports LL L) (fun q s => ?_) X s).trans (map_prodMap_id _)
+  rcases q with op | ⟨j, f⟩ <;> refine (Machine.runFrom_query _ _ _).trans ?_
+  · refine (below_handle_inl _ _ _ _ _).trans ?_
+    rw [below_handle_inl, ProbOracleComp.simulate_map, ProbOracleComp.simulate_query]
+    exact (map_prodMap_id _).symm
+  · exact (simulate_wireMap_liftImports LL L _ _).trans (map_prodMap_id _).symm
+
+/-- **Lifting a composition lifts both machines**: passing the port `L` through `A.comp P` is
+passing it through `A` and then through `P`, as the classical `Machine.liftRight_comp`. -/
+theorem liftRight_comp (LL : ιL → Type) (L : ιL → Type) {OA OP ιJ : Type} {LJ : ιJ → Type}
+    {J : ιJ → Type} (A : QMachine OA LJ J LE E) (P : QMachine OP LR R LJ J) :
+    (A.comp P).liftRight LL L = (A.liftRight LL L).comp (P.liftRight LL L) := by
+  have key : ∀ q (s : A.State × P.State), (((A.comp P).liftRight LL L).handle q).run s =
+      (((A.liftRight LL L).comp (P.liftRight LL L)).handle q).run s := by
+    rintro (p | q) s
+    · erw [liftRight_handle_inl]
+    · erw [liftRight_handle_inr, comp_handle_run_below, comp_handle_run_below,
+        liftRight_handle_inr, ProbOracleComp.simulate_map, liftRight_below_runFrom]
+      rfl
+  exact congrArg (QMachine.mk (A.comp P).State (A.comp P).init) (funext fun q => funext (key q))
 
 end QMachine
 
