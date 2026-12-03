@@ -158,6 +158,13 @@ example (w k : ℕ) (x y z : Data 8) (f : Fin 4 → Fin 8)
     z.mem = x.mem := by
   mem_frame
 
+/-- A shared until-loop with a parameterized body preserves memory in the generic relation. -/
+example (w k t : ℕ) (x y : Data 4)
+    (he : Cslib.Program.Exec (instructionSet w .exact 4)
+      (.seq .skip (.loopUntil (.eq r0 r0) (paramReadCode k))) x y t) :
+    y.mem = x.mem := by
+  mem_frame
+
 /-- Rejected store-containing execution leaves no axiom and falls back to explicit frame. -/
 theorem rejected_store_exec (w : ℕ) (x y z : Data 4) (base v : ℕ) (hx : x.mem (base + 5) = v)
     (zf : ∀ a, a ≠ base → z.mem a = x.mem a) (_he : ExecWithin w storeCode y z 1) :

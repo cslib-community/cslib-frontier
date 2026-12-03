@@ -607,6 +607,7 @@ theorem eval_elGamalEncryptProb_encode (d : ℕ → F.Desc) (n : ℕ)
         encProd encBits encBits (F.encode (d n) ct.1, F.encode (d n) ct.2)) <$>
           (F.elGamalProbExplicitCoinPKE n (d n)).encrypt u x) := by
   simp only [elGamalEncryptProb, elGamalExplicitCoinPKEWith, Protocols.ExplicitCoinPKE.encrypt,
-    dropDelimited_encProd_encBits, F.encodeElGamalEncrypt_encode, elGamalEncrypt, pmf_norm]
+    dropDelimited_encProd_encBits, F.encodeElGamalEncrypt_encode, elGamalEncrypt,
+    ElGamal.encrypt, pmf_norm]
 
 end Cslib.Crypto.PrimeOrderGroupFamily

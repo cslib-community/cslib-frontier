@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Prefix
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Width
 import CslibFrontier.Foundations.Data.Nat.ClogPow
 
 /-!
@@ -38,43 +39,10 @@ private theorem window_le_pow {n F B κ : ℕ} (values : List ℤ)
     (hn : n + 2 ≤ B) (hF : F ≤ B ^ κ) :
     CallableFixedPrime.windowSize n (ParameterChoice.window n) (ParameterChoice.groups n)
       (Nat.sqrt (ParameterChoice.window n)) (CallableFixedPrime.rawTotal n values) ≤
-      B ^ (12332 * (κ + 9)) := by
-  have hb : 2 ≤ B := by omega
-  have hb1 : 1 ≤ B := by omega
-  have hκ : 1 ≤ B ^ κ := Nat.one_le_pow _ _ hb1
-  have hnB : n ≤ B := by omega
+      B ^ (12332 * (κ + 9)) :=
   have hd : ParameterChoice.window n ≤ B := (ParameterChoice.powers_le n).2.trans (by omega)
-  have hg : ParameterChoice.groups n ≤ B := (ParameterChoice.powers_le n).1.trans (by omega)
-  have hp : Nat.sqrt (ParameterChoice.window n) ≤ B := (Nat.sqrt_le_self _).trans hd
-  have h3 : 3 ≤ B ^ 2 := le_pow_of_le_two_pow hb (by decide)
-  have ha : 2 * F + 1 ≤ B ^ (κ + 2) := by
-    calc
-      _ ≤ 3 * B ^ κ := by omega
-      _ ≤ B ^ 2 * B ^ κ := Nat.mul_le_mul_right _ h3
-      _ = _ := by ring
-  have hn2 : n * n ≤ B ^ 2 := (Nat.mul_le_mul hnB hnB).trans_eq (by ring)
-  have ht : CallableFixedPrime.rawTotal n values ≤ B ^ (κ + 6) := by
-    calc
-      _ ≤ 3 * (n * n) * (2 * F + 1) := CallableFixedPrime.rawTotal_le values hlen hv
-      _ ≤ B ^ 2 * B ^ 2 * B ^ (κ + 2) :=
-        Nat.mul_le_mul (Nat.mul_le_mul h3 hn2) ha
-      _ = _ := by ring
-  have hbase : B ≤ B ^ (κ + 6) := Nat.le_self_pow (by omega) B
-  have h4 : 4 ≤ B ^ (κ + 6) :=
-    (le_pow_of_le_two_pow hb (by decide : 4 ≤ 2 ^ 6)).trans (Nat.pow_le_pow_right hb1 (by omega))
-  have hs : n + ParameterChoice.window n + ParameterChoice.groups n +
-      Nat.sqrt (ParameterChoice.window n) + CallableFixedPrime.rawTotal n values + 4 ≤
-      B ^ (κ + 9) := by
-    calc
-      _ ≤ 6 * B ^ (κ + 6) := by omega
-      _ ≤ B ^ 3 * B ^ (κ + 6) := Nat.mul_le_mul_right _ (le_pow_of_le_two_pow hb (by decide))
-      _ = _ := by ring
-  have hc := clog_le_mul_clog hs
-  unfold CallableFixedPrime.windowSize CallableFixedPrime.sourceWidth
-  calc
-    _ ≤ 2 ^ ((6166 * (κ + 9)) * Nat.clog 2 B) := Nat.pow_le_pow_right (by decide)
-      ((Nat.mul_le_mul_left _ hc).trans_eq (by ring))
-    _ ≤ _ := Nat.two_pow_mul_clog_le_pow (by omega) (by omega)
+  CallableFixedPrime.windowSize_le_pow_of_le values hlen hv hn hd
+    ((ParameterChoice.powers_le n).1.trans (by omega)) ((Nat.sqrt_le_self _).trans hd) hF
 
 /-- Polynomial original scalars and placement bound every intermediate numerical admission.
 The common base also permits direct use with a host's address-plus-magnitude logarithm. -/
