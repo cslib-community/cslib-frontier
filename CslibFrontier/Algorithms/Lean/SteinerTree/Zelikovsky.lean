@@ -146,10 +146,8 @@ the stars connect `R` through shared terminals (full components intersecting onl
 theorem IsThreeRestricted.connects {α : Type*} {R : List α} {Z : List (ThreeStar α)}
     (hZ : IsThreeRestricted R Z) : Connects (threeRestrictedEdges Z) R := by
   intro u hu v hv
-  refine (hZ.2 u hu v hv).rec
-    (motive := fun x y _ => Relation.EqvGen (fun a b => (a, b) ∈ threeRestrictedEdges Z) x y)
-    (fun x y hxy => ?_) (fun _ => .refl _) (fun _ _ _ ih => .symm _ _ ih)
-    (fun _ _ _ _ _ ih1 ih2 => .trans _ _ _ ih1 ih2)
+  refine (Relation.EqvGen.equivalence _).eqvGen_iff.mp <| (hZ.2 u hu v hv).mono ?_
+  intro x y hxy
   obtain ⟨s, hsZ, hse⟩ := List.mem_flatMap.mp hxy
   have ha : Relation.EqvGen (fun a b => (a, b) ∈ threeRestrictedEdges Z) s.center s.a :=
     .rel _ _ (List.mem_flatMap.mpr ⟨s, hsZ, by simp [ThreeStar.edges]⟩)
@@ -1985,35 +1983,29 @@ theorem two_mul_edgeCost_zelikovskySteiner_le {δ : α → α → ℕ} (hdiag : 
     simp only [List.length_nil, hloop0, mstCost, hscan0, totalWeight_nil, List.map_nil,
       List.sum_nil, Nat.add_zero, Nat.mul_zero]
     exact Nat.zero_le _
-  · -- Pick a canonical index in `Fin R.length` for every terminal `x ∈ R`.
-    have hidx : ∀ x, x ∈ R → ∃ i : Fin R.length, R[i] = x := fun x hx => by
-      obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
-      exact ⟨⟨i, hi⟩, rfl⟩
-    let idxOf (x : α) (hx : x ∈ R) : Fin R.length := Classical.choose (hidx x hx)
-    have hidx_spec : ∀ (x : α) (hx : x ∈ R), R[idxOf x hx] = x :=
-      fun x hx => Classical.choose_spec (hidx x hx)
-    -- Duplicate-collapsing zero-cost 2-stars plus indexed copies of `Z`.
+  · -- One representative index per terminal value, even when the list contains duplicates.
+    have : Nonempty (Fin R.length) := ⟨⟨0, hRpos⟩⟩
+    let index := Function.invFun R.get
+    have hget {x : α} (hx : x ∈ R) : R[index x] = x :=
+      Function.invFun_eq (List.mem_iff_get.mp hx)
     let dupStars : List (ThreeStarIdx R.length α) :=
-      (List.finRange R.length).map fun j => twoStarIdx R j (idxOf R[j] (List.getElem_mem j.isLt))
-    let Z_idx : List (ThreeStarIdx R.length α) :=
-      Z.attach.map fun ⟨s, hs⟩ =>
-        ⟨idxOf s.a (hZ.1 s hs).1, idxOf s.b (hZ.1 s hs).2.1, idxOf s.c (hZ.1 s hs).2.2, s.center⟩
+      (List.finRange R.length).map fun j => twoStarIdx R j (index R[j])
+    let indexStar (s : ThreeStar α) : ThreeStarIdx R.length α :=
+      ⟨index s.a, index s.b, index s.c, s.center⟩
+    let Z_idx := Z.map indexStar
     let Z_all := dupStars ++ Z_idx
     have hdup_cost : (dupStars.map (ThreeStarIdx.cost δ R)).sum = 0 := by
       refine List.sum_eq_zero fun c hc => ?_
       obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hc
       obtain ⟨j, _, rfl⟩ := List.mem_map.mp hs
-      rw [cost_twoStarIdx hdiag, hidx_spec R[j] (List.getElem_mem j.isLt), hdiag]
+      rw [cost_twoStarIdx hdiag, hget (x := R[j]) (List.getElem_mem _), hdiag]
     have hZidx_cost : (Z_idx.map (ThreeStarIdx.cost δ R)).sum = threeRestrictedCost δ Z := by
-      simp only [Z_idx, List.map_map, threeRestrictedCost]
-      have heq : (Z.attach.map (ThreeStarIdx.cost δ R ∘ fun ⟨s, hs⟩ =>
-          (⟨idxOf s.a (hZ.1 s hs).1, idxOf s.b (hZ.1 s hs).2.1,
-            idxOf s.c (hZ.1 s hs).2.2, s.center⟩ : ThreeStarIdx R.length α))) =
-          Z.map (ThreeStar.cost δ) := by
-        refine List.ext_getElem (by simp) fun i h1 h2 => ?_
-        simp only [List.getElem_map, List.getElem_attach, Function.comp_apply,
-          ThreeStarIdx.cost, ThreeStar.cost, hidx_spec]
-      rw [heq]
+      unfold Z_idx threeRestrictedCost
+      rw [List.map_map]
+      refine congrArg List.sum (List.map_congr_left fun s hs => ?_)
+      obtain ⟨ha, hb, hc⟩ := hZ.1 s hs
+      simp only [Function.comp_apply, indexStar, ThreeStarIdx.cost, ThreeStar.cost,
+        hget ha, hget hb, hget hc]
     have hZall_cost : (Z_all.map (ThreeStarIdx.cost δ R)).sum = threeRestrictedCost δ Z := by
       simp only [Z_all, List.map_append, List.sum_append, hdup_cost, hZidx_cost, Nat.zero_add]
     have hZall_V : ∀ z ∈ Z_all, z.center ∈ V ∨ z.a = z.b := by
@@ -2021,7 +2013,7 @@ theorem two_mul_edgeCost_zelikovskySteiner_le {δ : α → α → ℕ} (hdiag : 
       rcases List.mem_append.mp hz with hd | hi
       · obtain ⟨j, _, rfl⟩ := List.mem_map.mp hd
         exact Or.inr rfl
-      · obtain ⟨⟨s, hs⟩, _, rfl⟩ := List.mem_map.mp hi
+      · obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hi
         exact Or.inl (hZV s hs)
     have hZall_conn : (ThreeStarIdx.contractAll (Partition.discrete R.length) Z_all).numComponents =
         1 := by
@@ -2044,57 +2036,20 @@ theorem two_mul_edgeCost_zelikovskySteiner_le {δ : α → α → ℕ} (hdiag : 
               ⟨Partition.refl _ _, Partition.refl _ _⟩))))
         · exact Partition.rel_merge_eq_true.mpr (Or.inr (Or.inl
             ⟨Partition.refl _ _, Partition.refl _ _⟩))
-      have hrel_dup : ∀ j : Fin R.length,
-          P.rel j (idxOf R[j] (List.getElem_mem j.isLt)) = true := by
-        intro j
-        have hmem : twoStarIdx R j (idxOf R[j] (List.getElem_mem j.isLt)) ∈ Z_all :=
-          List.mem_append_left _ (List.mem_map.mpr ⟨j, List.mem_finRange j, rfl⟩)
-        exact (hrel_star _ hmem).2
-      have hrel_eqv : ∀ a b : α,
-          Relation.EqvGen (fun u v => (u, v) ∈ Z.flatMap ThreeStar.terminalEdges) a b →
-          ∀ (ha : a ∈ R) (hb : b ∈ R), P.rel (idxOf a ha) (idxOf b hb) = true := by
-        intro a b hab
-        induction hab with
-        | rel u v huv =>
-          intro hu hv
-          obtain ⟨s, hsZ, hse⟩ := List.mem_flatMap.mp huv
-          have hmem : (⟨idxOf s.a (hZ.1 s hsZ).1, idxOf s.b (hZ.1 s hsZ).2.1,
-              idxOf s.c (hZ.1 s hsZ).2.2, s.center⟩ : ThreeStarIdx R.length α) ∈ Z_all :=
-            List.mem_append_right _ (List.mem_map.mpr ⟨⟨s, hsZ⟩, List.mem_attach _ _, rfl⟩)
-          have hr := hrel_star _ hmem
-          simp only [ThreeStar.terminalEdges, List.mem_cons, List.not_mem_nil, or_false,
-            Prod.mk.injEq] at hse
-          rcases hse with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-          · exact hr.1
-          · exact hr.2
-        | refl x => intro hx _; exact P.refl (idxOf x hx)
-        | symm x y _ ih => intro hy hx; exact P.symm (ih hx hy)
-        | trans x y z hxy _ ih1 ih2 =>
-          intro hx hz
-          have hy : y ∈ R := by
-            have hboth : ∀ p' q',
-                Relation.EqvGen
-                  (fun a' b' => (a', b') ∈ Z.flatMap ThreeStar.terminalEdges) p' q' →
-                (p' ∈ R ↔ q' ∈ R) := by
-              intro p' q' h'
-              induction h' with
-              | rel a' b' hab' =>
-                obtain ⟨s, hsZ, hse⟩ := List.mem_flatMap.mp hab'
-                simp only [ThreeStar.terminalEdges, List.mem_cons, List.not_mem_nil, or_false,
-                  Prod.mk.injEq] at hse
-                rcases hse with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-                · exact iff_of_true (hZ.1 s hsZ).1 (hZ.1 s hsZ).2.1
-                · exact iff_of_true (hZ.1 s hsZ).2.1 (hZ.1 s hsZ).2.2
-              | refl => exact Iff.rfl
-              | symm _ _ _ ih' => exact ih'.symm
-              | trans _ _ _ _ _ ih'1 ih'2 => exact ih'1.trans ih'2
-            exact (hboth x y hxy).mp hx
-          exact P.trans (ih1 hx hy) (ih2 hy hz)
-      refine numComponents_eq_one_of_forall_rel hRpos fun i j => ?_
-      have hi := List.getElem_mem i.isLt
-      have hj := List.getElem_mem j.isLt
-      exact P.trans (hrel_dup i)
-        (P.trans (hrel_eqv R[i] R[j] (hZ.2 R[i] hi R[j] hj) hi hj) (P.symm (hrel_dup j)))
+      have hrel_dup (j : Fin R.length) : P.rel j (index R[j]) = true :=
+        (hrel_star _ (List.mem_append_left _ (List.mem_map_of_mem (List.mem_finRange j)))).2
+      refine numComponents_eq_one_of_forall_rel hRpos fun i j =>
+        P.trans (hrel_dup i) (P.trans ?_ (P.symm (hrel_dup j)))
+      refine (P.toSetoid.iseqv.comap index).eqvGen_iff.mp <|
+        (hZ.2 R[i] (List.getElem_mem _) R[j] (List.getElem_mem _)).mono ?_
+      intro u v huv
+      obtain ⟨s, hs, he⟩ := List.mem_flatMap.mp huv
+      have hr := hrel_star (indexStar s) (List.mem_append_right _ (List.mem_map_of_mem hs))
+      simp only [ThreeStar.terminalEdges, List.mem_cons, List.not_mem_nil, or_false,
+        Prod.mk.injEq] at he
+      rcases he with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+      · exact hr.1
+      · exact hr.2
     have hfuel : (Partition.discrete R.length).numComponents ≤ R.length + 1 := by
       rw [Partition.numComponents_discrete]; omega
     have hmain := two_mul_zelikovskyLoop_le hdiag hsymm htri V R hRpos R.length

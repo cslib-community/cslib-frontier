@@ -168,8 +168,7 @@ private theorem initStoreConstCode_exec {w L_peak base off val : ℕ} {x : RData
       y.regs mBase = base ∧
       y.mem (base + off) = val ∧
       (∀ a, a ≠ base + off → y.mem a = x.mem a) := by
-  have hs1 := RDemonicExec.const (B := .exact) (d := mRes) (v := val) (x := x) hL hval_fit
-  have hx1b : (x.set mRes val).Bounded w := hx.set hval_fit
+  obtain ⟨hs1, hx1b⟩ := RDemonicExec.const_bdd mRes val hx hL hval_fit
   have hbase1 : (x.set mRes val).regs mBase = base := by
     rw [RData.set_regs, Function.update_of_ne (mReg_ne (by decide))]; exact hbase
   obtain ⟨hs2, hyb⟩ := storeAtOffCode_exec (rAddr := mBase) (rSrc := mRes) (rTmp := mCur)
@@ -222,8 +221,7 @@ theorem initCode_demonicExec {U V w base : ℕ} {x₀ : RData rResize}
   have hL₀ : x₀.frontier ≤ base + 8 := hfr₀ ▸ Nat.le_add_right base 8
   -- Step 1: `mK := 8` (1 step)
   let x₁ := x₀.set mK 8
-  have hs_k8 := RDemonicExec.const (B := .exact) (d := mK) (v := 8) (x := x₀) hL₀ hfit8_const
-  have hx₁b : x₁.Bounded w := hx₀.set hfit8_const
+  obtain ⟨hs_k8, hx₁b⟩ := RDemonicExec.const_bdd mK 8 hx₀ hL₀ hfit8_const
   have hx₁_fr : x₁.frontier = base := hfr₀
   have hx₁_k : x₁.regs mK = 8 := by simp [x₁]
   -- Step 2: `growZeroCode mK mRes mCur mIdx mZero mOne` (46 steps)
@@ -240,11 +238,9 @@ theorem initCode_demonicExec {U V w base : ℕ} {x₀ : RData rResize}
   have hx₂b : x₂.Bounded w :=
     growZeroPost_bounded hx₁b hfit1 (by rwa [hx₁_fr, hx₁_k])
   -- Step 3: `mBase := mRes` (1 step)
-  let x₃ := x₂.set mBase (x₂.regs mRes)
-  have hs_cp := RDemonicExec.copy (B := .exact) (w := w) (L_peak := base + 8)
-    (d := mBase) (s := mRes) (x := x₂) hx₂_fr.le
-  have hx₃b : x₃.Bounded w := hx₂b.set (hx₂b.regs_fits mRes)
-  have hx₃_base : x₃.regs mBase = base := by simp [x₃, hx₂_res]
+  let x₃ := x₂.set mBase base
+  obtain ⟨hs_cp, hx₃b⟩ := RDemonicExec.copy_bdd mBase mRes base hx₂b hx₂_fr.le hx₂_res
+  have hx₃_base : x₃.regs mBase = base := by simp [x₃]
   have hx₃_mem : x₃.mem = x₀.mem := rfl
   -- Steps 4..8: store `U - 1`, `V - 1`, `w`, `keyBits U`, `valBits V` into `base + 0 .. 4`
   have storeStep (off val : ℕ) {x : RData rResize} (hxb : x.Bounded w)

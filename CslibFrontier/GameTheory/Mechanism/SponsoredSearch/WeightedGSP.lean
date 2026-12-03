@@ -1020,24 +1020,11 @@ theorem isVirtualWelfareMaximizing_myersonSlotAlloc {μ : Fin k → ℝ} {β : �
   have hy_decomp : ∀ j, y j = ∑ r : Fin k, (slotStep μ r * β j) * z r j := fun j => by
     rw [hy_eq j]
     cases ha : assign j with
-    | none =>
-      symm; refine Finset.sum_eq_zero fun r _ => ?_
-      simp [z, ha]
+    | none => simp [z, ha]
     | some i =>
-      calc μ i * β j
-          = (∑ r ∈ Finset.Ici i, slotStep μ r) * β j := by rw [sum_Ici_slotStep]
-        _ = ∑ r ∈ Finset.Ici i, slotStep μ r * β j := Finset.sum_mul ..
-        _ = ∑ r : Fin k, (slotStep μ r * β j) * z r j := by
-            rw [← Finset.sum_subset (Finset.subset_univ (Finset.Ici i))]
-            · refine Finset.sum_congr rfl fun r hr => ?_
-              have hcond : ∃ i' ≤ r, assign j = some i' := ⟨i, Finset.mem_Ici.mp hr, ha⟩
-              simp only [z, hcond, ↓reduceIte, mul_one]
-            · intro r _ hr
-              have hnot : ¬∃ i' ≤ r, assign j = some i' := by
-                rintro ⟨i', hi'r, hi'a⟩
-                rw [ha] at hi'a
-                exact hr (Finset.mem_Ici.mpr (Option.some.inj hi'a ▸ hi'r))
-              simp only [z, hnot, ↓reduceIte, mul_zero]
+      simpa only [z, ha, Option.some.injEq, exists_eq_right', and_true, i.isLt, ↓reduceDIte,
+        Nat.lt_succ_iff, Fin.le_def] using
+        (slotStep_sum_ind μ (β j) i.val True)
   have hz_sum_le : ∀ r : Fin k, ∑ j : ι, z r j ≤ (r.val + 1 : ℝ) := fun r => by
     simp only [z, Finset.sum_boole]
     have hcard : (Finset.univ.filter fun j => ∃ i ≤ r, assign j = some i).card ≤
@@ -1053,112 +1040,36 @@ theorem isVirtualWelfareMaximizing_myersonSlotAlloc {μ : Fin k → ℝ} {β : �
         exact hinj j₁ j₂ i₂ (heq ▸ h1) h2
     rw [Fin.card_Iic] at hcard
     exact_mod_cast hcard
-  -- Every active bidder strictly beats every inactive bidder under `activeScore`.
-  let Act : Finset ι := Finset.univ.filter fun j => 0 < b j ∧ 0 ≤ φ j (b j)
-  have hbeat_act : ∀ {a c : ι}, a ∈ Act → c ∉ Act →
-      MultiUnit.Beats (activeScore β φ b) a c := fun {a c} ha hc => by
-    have ha' : 0 < b a ∧ 0 ≤ φ a (b a) := (Finset.mem_filter.mp ha).2
-    have hc' : ¬(0 < b c ∧ 0 ≤ φ c (b c)) :=
-      fun h => hc (Finset.mem_filter.mpr ⟨Finset.mem_univ c, h⟩)
-    refine Or.inl ?_
-    rw [activeScore, activeScore, ite_eq_left ha', ite_eq_right hc']
-    linarith [mul_nonneg (hβ a) ha'.2]
-  -- Step-by-step maximization for each `r : Fin k`.
-  have hstep : ∀ r : Fin k,
-      ∑ j : ι, posScore j * z r j ≤ ∑ j : ι, posScore j * myersonStepInd r β φ b j := fun r => by
-    rcases le_or_gt Act.card (r.val + 1) with hle | hgt
-    · refine Finset.sum_le_sum fun j _ => ?_
-      by_cases hj : j ∈ Act
-      · have hj' : 0 < b j ∧ 0 ≤ φ j (b j) := (Finset.mem_filter.mp hj).2
-        have hsub : (Finset.univ.filter fun l => MultiUnit.Beats (activeScore β φ b) l j) ⊆
-            Act.erase j := fun l hl => by
-          have hb' := (Finset.mem_filter.mp hl).2
-          have hne : l ≠ j := fun h => MultiUnit.beats_irrefl _ j (h ▸ hb')
-          have hlact : l ∈ Act := by
-            by_contra hnot
-            exact (MultiUnit.rank_lt_of_beats (hbeat_act hj hnot)).asymm
-              (MultiUnit.rank_lt_of_beats hb')
-          exact Finset.mem_erase.mpr ⟨hne, hlact⟩
-        have hrank : MultiUnit.rank (activeScore β φ b) j < r.val + 1 := by
-          rw [MultiUnit.rank_def]
-          have hc := (Finset.card_le_card hsub).trans_lt (Finset.card_erase_lt_of_mem hj)
-          exact hc.trans_le hle
-        have hind : myersonStepInd r β φ b j = 1 := ite_eq_left ⟨hrank, hj'⟩
-        rw [hind, mul_one]
-        have hz1 : z r j ≤ 1 := by dsimp only [z]; split_ifs <;> norm_num
-        exact (mul_le_mul_of_nonneg_left hz1 (hpos_nn j)).trans_eq (mul_one _)
-      · have hpos0 : posScore j = 0 := by
-          dsimp only [posScore]
-          rw [ite_eq_right fun h => hj (Finset.mem_filter.mpr ⟨Finset.mem_univ j, h⟩)]
-        rw [hpos0, zero_mul, zero_mul]
-    · have hr_lt_card : r.val + 1 < Fintype.card ι :=
-        hgt.trans_le (Finset.card_le_univ Act)
-      obtain ⟨jstar, hjstar⟩ := MultiUnit.exists_rank_eq (b := activeScore β φ b) hr_lt_card
-      have hmem_act_of_le : ∀ l, MultiUnit.rank (activeScore β φ b) l ≤ r.val + 1 → l ∈ Act := by
-        intro l hl
-        by_contra hnot
-        have hsub : Act ⊆ Finset.univ.filter fun a => MultiUnit.Beats (activeScore β φ b) a l :=
-          fun a ha => Finset.mem_filter.mpr ⟨Finset.mem_univ a, hbeat_act ha hnot⟩
-        have hc : Act.card ≤ MultiUnit.rank (activeScore β φ b) l := by
-          rw [MultiUnit.rank_def]; exact Finset.card_le_card hsub
-        omega
-      have hjstar_act : jstar ∈ Act := hmem_act_of_le jstar hjstar.le
-      have hjstar' : 0 < b jstar ∧ 0 ≤ φ jstar (b jstar) := (Finset.mem_filter.mp hjstar_act).2
-      set p : ℝ := posScore jstar
-      have hp_eq : p = activeScore β φ b jstar := by
-        dsimp only [p, posScore]
-        rw [activeScore, ite_eq_left hjstar', ite_eq_left hjstar']
-      have hp_nn : 0 ≤ p := hpos_nn jstar
-      have hind_eq : ∀ j, myersonStepInd r β φ b j =
-          MultiUnit.allocation (r.val + 1) (activeScore β φ b) j := fun j => by
-        unfold myersonStepInd
-        by_cases hlt : MultiUnit.rank (activeScore β φ b) j < r.val + 1
-        · have hj' := (Finset.mem_filter.mp (hmem_act_of_le j hlt.le)).2
-          rw [ite_eq_left ⟨hlt, hj'⟩, (MultiUnit.allocation_eq_one_iff.mpr hlt).symm]
-        · rw [ite_eq_right (fun h => hlt h.1), (MultiUnit.allocation_eq_zero_iff.mpr hlt).symm]
-      have hpt : ∀ j, (posScore j - p) * z r j ≤ (posScore j - p) * myersonStepInd r β φ b j := by
-        intro j
-        rw [hind_eq j]
-        by_cases hw : MultiUnit.Wins (r.val + 1) (activeScore β φ b) j
-        · have hj' := (Finset.mem_filter.mp (hmem_act_of_le j hw.le)).2
-          have hbeat : MultiUnit.Beats (activeScore β φ b) j jstar :=
-            MultiUnit.beats_iff_rank_lt.mpr (hjstar ▸ hw)
-          have hge : p ≤ posScore j := by
-            have hact_j : posScore j = activeScore β φ b j := by
-              dsimp only [posScore]; rw [activeScore, ite_eq_left hj', ite_eq_left hj']
-            rw [hp_eq, hact_j]
-            exact MultiUnit.le_of_beats hbeat
-          rw [MultiUnit.allocation_eq_one_iff.mpr hw]
-          have hz1 : z r j ≤ 1 := by dsimp only [z]; split_ifs <;> norm_num
-          exact mul_le_mul_of_nonneg_left hz1 (sub_nonneg.mpr hge)
-        · have hle_p : posScore j ≤ p := by
-            by_cases hj : j ∈ Act
-            · have hj' := (Finset.mem_filter.mp hj).2
-              have hnot : ¬MultiUnit.Beats (activeScore β φ b) j jstar := fun hb' =>
-                hw (hjstar ▸ MultiUnit.beats_iff_rank_lt.mp hb')
-              have hact_j : posScore j = activeScore β φ b j := by
-                dsimp only [posScore]; rw [activeScore, ite_eq_left hj', ite_eq_left hj']
-              rw [hp_eq, hact_j]
-              exact MultiUnit.le_of_not_beats hnot
-            · have hpos0 : posScore j = 0 := by
-                dsimp only [posScore]
-                rw [ite_eq_right fun h => hj (Finset.mem_filter.mpr ⟨Finset.mem_univ j, h⟩)]
-              exact hpos0 ▸ hp_nn
-          rw [MultiUnit.allocation_eq_zero_iff.mpr hw, mul_zero]
-          have hz0 : 0 ≤ z r j := by dsimp only [z]; split_ifs <;> norm_num
-          exact mul_nonpos_of_nonpos_of_nonneg (sub_nonpos.mpr hle_p) hz0
-      have hsum_shift : ∑ j : ι, (posScore j - p) * z r j ≤
-          ∑ j : ι, (posScore j - p) * myersonStepInd r β φ b j :=
-        Finset.sum_le_sum fun j _ => hpt j
-      have hexp : ∀ f : ι → ℝ,
-          ∑ j, (posScore j - p) * f j = (∑ j, posScore j * f j) - p * ∑ j, f j :=
-        fun f => by simp only [sub_mul, Finset.sum_sub_distrib, ← Finset.mul_sum]
-      have hsum_ind : ∑ j, myersonStepInd r β φ b j = (r.val + 1 : ℝ) := by
-        simp_rw [hind_eq]
-        rw [MultiUnit.sum_allocation, min_eq_left hr_lt_card.le]
-        push_cast; rfl
-      rw [hexp, hexp, hsum_ind] at hsum_shift
-      linarith [mul_le_mul_of_nonneg_left (hz_sum_le r) hp_nn]
+  -- Each slot prefix is a feasible multi-unit allocation. Only strictly positive scores
+  -- contribute to welfare; ranking those bidders is unaffected by ties at zero.
+  have hstep (r : Fin k) :
+      ∑ j : ι, posScore j * z r j ≤ ∑ j : ι, posScore j * myersonStepInd r β φ b j := by
+    have hz : z r ∈ MultiUnit.multiUnitFeasible (r.val + 1) := by
+      refine MultiUnit.mem_multiUnitFeasible.mpr ⟨fun j => ?_, by exact_mod_cast hz_sum_le r⟩
+      dsimp only [z]
+      split_ifs <;> simp
+    have htop := (MultiUnit.isWelfareMaximizing_allocation (r.val + 1) posScore hpos_nn).2 _ hz
+    refine htop.trans_eq ?_
+    refine Finset.sum_congr rfl fun j _ => ?_
+    rcases (hpos_nn j).eq_or_lt with hj | hj
+    · rw [← hj, zero_mul, zero_mul]
+    have hact : 0 < b j ∧ 0 ≤ φ j (b j) := by
+      by_contra h
+      simp [posScore, h] at hj
+    have hscore : 0 < β j * φ j (b j) := by simpa [posScore, hact] using hj
+    have hrank : MultiUnit.rank posScore j = MultiUnit.rank (activeScore β φ b) j := by
+      simp only [MultiUnit.rank_def]
+      apply congrArg Finset.card
+      refine Finset.filter_congr fun a _ => ?_
+      by_cases ha : 0 < b a ∧ 0 ≤ φ a (b a)
+      · simp [MultiUnit.Beats, posScore, activeScore, hact, ha]
+      · have hneg : (-1 : ℝ) < β j * φ j (b j) := (neg_lt_zero.mpr zero_lt_one).trans hscore
+        simp [MultiUnit.Beats, posScore, activeScore, hact, ha, hscore.not_gt, hscore.ne',
+          hneg.not_gt, hneg.ne']
+    congr 1
+    simp only [myersonStepInd, ← hrank, hact, and_true]
+    split_ifs with h
+    exacts [MultiUnit.allocation_eq_one_iff.mpr h, MultiUnit.allocation_eq_zero_iff.mpr h]
   -- Combine across slots `r : Fin k`.
   have hlhs : ∑ j, φ j (b j) * y j ≤ ∑ r : Fin k, slotStep μ r * ∑ j, posScore j * z r j := by
     calc ∑ j, φ j (b j) * y j

@@ -210,8 +210,13 @@ class RuleTests(unittest.TestCase):
         source = "\n".join(p.read_text() for p in root.rglob("*.lean"))
         exported = set(" ".join(re.findall(r"^export Cslib\.Encoding \(([^)]*)\)", source,
                                            re.M)).split())
+        renamed = dict(re.findall(r"addAlias · `Turing\.MultiTapeTM\.(\w+)\s+`[\w.]*?(\w+)\)",
+                                  source))
         for name, arity in c.COMBINATORS.items():
             with self.subTest(name=name):
+                if name in renamed:  # a second name of a combinator
+                    self.assertEqual(c.COMBINATORS[renamed[name]], arity)
+                    continue
                 if name in exported:  # defined in cslib, where Lean checks that it exists
                     continue
                 definition = re.search(rf"\b(?:def|abbrev) {name}\b((?:\s*(?:\{{[^}}]*\}}|\([^)]*\)))*)",

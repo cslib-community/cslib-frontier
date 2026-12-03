@@ -45,9 +45,10 @@ All theorems in this module are unconditional in the static-corruption single-se
 premise enters the corrupt-committer bound (in particular, at `κ = 0` the bound can exceed `1`, and
 for a fixed group order `q` the `q⁻¹` term does not vanish). The concrete honest-committer DDH
 advantage bound (`0 ∉ C`) and `fixedCRSRun` live in
-`CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Security`; strict-PPT word-model
-certificates (including `fixedCRSRun`) and asymptotic `Computational.EmulatesOn` composition
-remain tracked under #5293 and #8377.
+`CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Security`; the strict-PPT
+word-model certificates and the emulation theorem for `Computational.EmulatesOn` are in
+`CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Certificates` and
+`CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Realize` (#5293, #8377).
 
 ## Main definitions
 

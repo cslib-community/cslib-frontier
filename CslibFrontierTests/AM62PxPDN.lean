@@ -12,6 +12,7 @@ import CslibFrontier.Algorithms.LinearAlgebra.SparseLyapunovCertificate
 import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
 import CslibFrontier.Algorithms.LinearAlgebra.BlockDiagonalCertificate
 import CslibFrontier.Languages.Electrical.SeriesBranch
+import CslibFrontier.Languages.Electrical.PortImmittance
 import Mathlib.Analysis.Real.Pi.Bounds
 
 /-! # A power-delivery network against a banded target impedance, from netlist text
@@ -206,17 +207,17 @@ theorem mem_band₃ {f : ℝ} (h₀ : 2 * 10 ^ 7 ≤ f) (h₁ : f ≤ 5 * 10 ^ 7
 
 /-- **An admittance lower bound is an impedance upper bound.** If the lower gain check accepts
 `(1 / γ)²` for the single entry of a rational model `G` on the band `B`, then at every `ω` of
-the band the port impedance `-(H (iω))⁻¹`, with `H` the transfer function from the port voltage
-to the probed source current, has `‖-(H (iω))⁻¹‖ ≤ γ`. -/
+the band the port impedance `-(H (iω))⁻¹` (`Cslib.Electrical.drivingPointImpedance`), with `H`
+the transfer function from the port voltage to the probed source current, is at most `γ`. -/
 theorem norm_impedance_le {n : ℕ} {G : RatLTI n 1 1} {B : FreqBand} {γ : ℚ} (hγ : 0 < γ)
     (h : G.gainGe 0 0 B ((1 / γ) ^ 2) = true) {ω : ℝ} (hω : B.Mem ω) :
-    ‖-(G.toSystem.transferFunction ((ω : ℂ) * Complex.I) 0 0)⁻¹‖ ≤ γ := by
+    ‖drivingPointImpedance G.toSystem ((ω : ℂ) * Complex.I)‖ ≤ γ := by
   have hγ' : (0 : ℝ) < γ := by exact_mod_cast hγ
   have hle := G.le_norm_of_gainGe (by positivity) h hω
   push_cast at hle
   have hpos : 0 < ‖G.toSystem.transferFunction ((ω : ℂ) * Complex.I) 0 0‖ :=
     lt_of_lt_of_le (by positivity) hle
-  rw [norm_neg, norm_inv]
+  rw [drivingPointImpedance, norm_neg, norm_inv]
   calc ‖G.toSystem.transferFunction ((ω : ℂ) * Complex.I) 0 0‖⁻¹ ≤ (1 / (γ : ℝ))⁻¹ :=
         inv_anti₀ (by positivity) hle
     _ = γ := by simp
@@ -1241,10 +1242,11 @@ theorem no10_realization :
 /-- The **port impedance** at the frequency `f` (in hertz) of a model `S` whose input is the port
 voltage and whose output is the current of the port's source in the direction of its element law
 (from the load node through `V1` to ground, so minus the current drawn by the network):
-`Z (f) = -1 / H (2π f i)`. -/
+`Z (f) = -1 / H (2π f i)`, the driving-point impedance `Cslib.Electrical.drivingPointImpedance`
+at `s = 2π f i`. -/
 noncomputable def impedance {n : Type*} [Fintype n] [DecidableEq n]
     (S : LTISystem n (Fin 1) (Fin 1)) (f : ℝ) : ℂ :=
-  -(S.transferFunction (((2 * π * f : ℝ) : ℂ) * Complex.I) 0 0)⁻¹
+  drivingPointImpedance S (((2 * π * f : ℝ) : ℂ) * Complex.I)
 
 /-- The three band checks give `|Z| ≤ γᵢ` on the three Table 7-9 bands, in hertz. -/
 theorem impedance_le_of_bands {n : ℕ} {G : RatLTI n 1 1} {γ₁ γ₂ γ₃ : ℚ} (h₁' : 0 < γ₁)
@@ -1417,7 +1419,7 @@ theorem pdnLTI_isExponentiallyStable :
 and the lumped baselines agree. -/
 theorem impedance_pdn_eq {B : FreqBand} {γsq : ℚ} (h : lumpLTI.gainGe 0 0 B γsq = true) {f : ℝ}
     (hf : B.Mem (2 * π * f)) : impedance pdnLTI.toSystem f = impedance lumpLTI.toSystem f := by
-  unfold impedance
+  unfold impedance drivingPointImpedance
   rw [pdn_transferFunction_eq (isUnit_of_isExponentiallyStable pdnLTI_isExponentiallyStable _)
     (lumpLTI.isUnit_of_gainGe h hf)]
 

@@ -36,6 +36,66 @@ an error (unlike Figure 14). This keeps `fpke` scheme-independent, parameterized
 validity `validMsg` and leakage function `dummy`. Static corruptions (`0 ∈ C`) are captured in
 `PKEState.decryptorCorrupt` at `init κ C`.
 
+## Functionality box (textbook style)
+
+```text
++-----------------------------------------------------------------------------------------+
+| Ideal Functionality fpke (validMsg : N -> List Bool -> Bool,                            |
+|                           dummy : N -> List Bool -> List Bool)                          |
+|   Special case: fpkeWord accepts all bit strings; dummy _ m = List.replicate |m| false. |
+| Parties: 0 (decryptor / key owner), 1 (encryptor).                                      |
+| Init:    secParam := kappa, decryptorCorrupt := (0 in C), pk := none,                   |
+|          pending0/ready0/pending1/ready1 := none, table := [].                          |
++-----------------------------------------------------------------------------------------+
+| Party 0 (decryptor):                                                                    |
+|   keyGen:    if pk = none and pending0 = none, set pending0 := some .keyGen; -> none.   |
+|   decrypt c: if pk is some _ and pending0 = none, set pending0 := some (.decrypt c);    |
+|              -> none.                                                                   |
+|   poll:      non-consuming read of ready0:                                              |
+|                none              -> none                                                |
+|                publicKey pk'     -> some (.publicKey pk')                               |
+|                decryptTable c    -> some (.plaintext (table.lookup c))  [poll-time]     |
+|                plaintext m?      -> some (.plaintext m?)                                |
+| Party 1 (encryptor):                                                                    |
+|   encrypt pk' m: if pending1 = none and validMsg kappa m = true,                        |
+|                    set pending1 := some (pk', m); -> none.  (Invalid m ignored.)        |
+|   poll:          return ready1.  (Non-consuming poll.)                                  |
+|   (Cross-role party inputs are no-ops returning none.)                                  |
++-----------------------------------------------------------------------------------------+
+| Backdoor -- PKEBackQ:                                                                   |
+|   readPending0:   returns pending0, masking (.decrypt c) as .decryptRecorded when       |
+|                   !decryptorCorrupt and (table.lookup c).isSome.                        |
+|   readPending1:   returns pending1, masking m as (dummy kappa m) when                   |
+|                   !decryptorCorrupt and pk = some pk'; else reveals (pk', m).           |
+|   deliverKeyGen pk': if pk = none and pending0 = some .keyGen,                          |
+|       set pk := some pk', pending0 := none, ready0 := some (.publicKey pk'); -> ack.    |
+|   deliverEncrypt c: if pending1 = some (pk', m), clear pending1,                        |
+|       set ready1 := some (.ciphertext c); if !decryptorCorrupt and pk = some pk',       |
+|       insert (c, m) into table via insertTableIfAbsent (first-write-wins); -> ack.      |
+|   deliverDecrypt m?: if pending0 = some (.decrypt c), clear pending0, set ready0 :=     |
+|       some (if !decryptorCorrupt and (table.lookup c).isSome                            |
+|             then .decryptTable c else .plaintext m?); -> ack.                           |
++-----------------------------------------------------------------------------------------+
+```
+
+*The Lean definitions below are authoritative; the box above is a reading aid.*
+
+## Model-specific mechanics (pull vs. textbook push)
+
+* **Single pending and ready slots with non-consuming `poll`**: each party has one pending slot
+  (`pending0`, `pending1`) and one ready slot (`ready0`, `ready1`); overlapping submissions while
+  pending and invalid messages (`validMsg κ m = false`) are silently ignored, `poll` is
+  non-consuming, and later deliveries overwrite the previous ready output.
+* **Poll-time `table` lookup (`PKEReady0.decryptTable`)**: on `deliverDecrypt` for a recorded
+  honest-owner ciphertext `c`, `fpke` stores `PKEReady0.decryptTable c` and resolves
+  `table.lookup c` at `poll` time, keeping `onBackdoor .deliverDecrypt` state growth `O(1)` beyond
+  `c` (matching the additive state-growth obligation of `IdealFunctionality.PPTCertificate`; no
+  strict-PPT certificate for `fpke` is proved yet).
+* **Per-request pull backdoor vs. registered algorithms**: instead of Canetti–Herzog Figure 14's
+  push-model algorithm registration, the backdoor polls `readPending0`/`readPending1` and answers
+  each request individually via `deliverKeyGen`/`deliverEncrypt`/`deliverDecrypt`. Delivery is
+  adversary-scheduled (no built-in liveness).
+
 ## Observable differences from Canetti–Herzog (Appendix B.2, Figure 14)
 
 * **First-write-wins collision rule**: if the backdoor delivers the same ciphertext `c` for two
@@ -52,16 +112,26 @@ validity `validMsg` and leakage function `dummy`. Static corruptions (`0 ∈ C`)
   backdoor may read a pending message before registration and deliver its ciphertext after
   registering a matching key). Generic `fpke validMsg dummy` makes no length-only leakage promise;
   `fpkeWord` specializes `validMsg` to accept all bit strings and `dummy` to leak only `m.length`.
-* **Per-request backdoor powers**: the backdoor answers individual pending requests
-  (`deliverKeyGen`, `deliverEncrypt`, `deliverDecrypt`) rather than registering fixed formal
-  encryption and decryption algorithms once. For an honest owner's recorded ciphertext,
-  `readPending0` returns `decryptRecorded` (hiding both ciphertext and plaintext), `deliverDecrypt`
-  ignores its supplied answer, and `poll` defers table lookup via `PKEReady0.decryptTable c` (so
-  `onBackdoor .deliverDecrypt` has `O(1)` state growth beyond the pending ciphertext). On
-  unrecorded decryption misses (or when `0 ∈ C`), the backdoor sees `c` and may supply an arbitrary
-  answer (`none` or `some m`, not forced to match across repeated calls), whereas the canonical
-  simulator `pkeSim` decrypts misses with its saved secret key. The zero call budget below counts
+* **Per-request backdoor powers**: for an honest owner's recorded ciphertext, `readPending0`
+  returns `decryptRecorded` (hiding both ciphertext and plaintext), `deliverDecrypt` ignores its
+  supplied answer, and `poll` defers table lookup via `PKEReady0.decryptTable c`. On unrecorded
+  decryption misses (or when `0 ∈ C`), the backdoor sees `c` and may supply an arbitrary answer
+  (`none` or `some m`, not forced to match across repeated calls), whereas the canonical simulator
+  `pkeSim` decrypts misses with its saved secret key. The zero call budget below counts
   deterministic oracle calls, not constant running time for `table` lookup.
+
+## How to audit this file
+
+See `manual/workflows/uc-tcb-audit.md` for the full UC TCB checklist. Typed statements about
+`fpke` or `fpkeWord` (such as `fpke_isBounded`, `fpke_polyBounded`, or state-transition lemmas)
+depend only on `fpke` and `insertTableIfAbsent` (`FirstWriteTable.lean`) below. Word-level
+statements on the unrouted functionality ports depend on `pkePartyPort` and `pkeBackPort`, while
+`pkeIdealNetPort` enters when the backdoor is combined with corruption routing (for example in
+`pkeSim_isPPT` and `pkeTargetProfile`). Computational realization theorems in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCPKE/Realize.lean` additionally depend on
+`pkeSourceProfile` (e.g., reply-fit conditions) and `pkeTargetProfile`, together with each
+theorem's hardness premise (`Encryption.INDCCA2On` in `emulatesOn_pkeProtocol_admissibleTesters`,
+and `Encryption.WordINDCCA2` in `emulatesOn_pkeProtocol_wordINDCCA2_admissibleTesters`).
 
 ## Main definitions
 

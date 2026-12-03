@@ -255,12 +255,7 @@ private theorem computable_submitSlot :
   let enc := encProd encAuthSlot encBits
   have hs := ComputableInPolyTime.fst encAuthSlot encBits
   have hw := ComputableInPolyTime.snd encAuthSlot encBits
-  have hnone : ComputableInPolyTime (fun p : AuthSlot × List Bool => p.1.msg.isNone) enc
-      encBool :=
-    (ComputableInPolyTime.bool_not.comp
-      (encAuthSlot_msg_polyTime hs).optionIsSome).of_enc_eq fun p => by
-        simp only [Function.comp_apply]
-        cases p.1.msg <;> rfl
+  have hnone := (encAuthSlot_msg_polyTime hs).optionIsNone
   have hnew : ComputableInPolyTime
       (fun p : AuthSlot × List Bool => ({ msg := some p.2, released := p.1.released } : AuthSlot))
       enc encAuthSlot :=

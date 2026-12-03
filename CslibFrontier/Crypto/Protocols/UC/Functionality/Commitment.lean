@@ -9,6 +9,7 @@ module
 
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
+public import CslibFrontier.Crypto.Protocols.UC.WordInterface
 
 /-!
 # Ideal UC Commitment Functionalities (`fcomVal`, `fcom`) and Plain-Model Schemes
@@ -51,6 +52,9 @@ commit and opening messages sent by honest committer `0`.
   `Cslib.Crypto.Protocols.UC.fcom`,
   `Cslib.Crypto.Protocols.UC.FcomAdversary`: bit-commitment specializations (`sender = 0`,
   `E = Bool`) of `fcomVal`.
+* `Cslib.Crypto.Protocols.UC.fcomPartyPort`, `Cslib.Crypto.Protocols.UC.fcomBackPort`,
+  `Cslib.Crypto.Protocols.UC.fcomIdealNetPort`: certified binary word ports for the party,
+  backdoor, and routed network interfaces of `fcom`.
 * `Cslib.Crypto.Protocols.UC.PlainNetQ`, `Cslib.Crypto.Protocols.UC.PlainNetR`,
   `Cslib.Crypto.Protocols.UC.CommitterState`, `Cslib.Crypto.Protocols.UC.ReceiverState`,
   `Cslib.Crypto.Protocols.UC.PlainCommitmentScheme`,
@@ -62,9 +66,15 @@ commit and opening messages sent by honest committer `0`.
 
 * `Cslib.Crypto.Protocols.UC.fcomVal_polyBounded`,
   `Cslib.Crypto.Protocols.UC.PlainCommitmentScheme.toProtocol_polyBounded`: call-budget bounds.
-* `Cslib.Crypto.Protocols.UC.CommitmentBackdoor.equivOptionBool`,
-  `Cslib.Crypto.Protocols.UC.finite_commitmentBackdoor`: bijective payload equivalence and
-  finiteness witness for `CommitmentBackdoor`.
+* `Cslib.Crypto.Protocols.UC.ValComInput.equivSum`,
+  `Cslib.Crypto.Protocols.UC.ValComOutput.equivOption`,
+  `Cslib.Crypto.Protocols.UC.CommitmentBackdoor.equivOptionBool`,
+  `Cslib.Crypto.Protocols.UC.finite_commitmentInput`,
+  `Cslib.Crypto.Protocols.UC.finite_commitmentOutput`,
+  `Cslib.Crypto.Protocols.UC.finite_commitmentBackdoor`: bijective payload equivalences and
+  finiteness witnesses for `fcomVal`/`fcom` message types.
+* `Cslib.Crypto.Protocols.UC.length_fcomPartyPort_reply_le`: length bound on `fcomPartyPort`
+  replies.
 * `Cslib.Crypto.Protocols.UC.finset_fin2_cases`: exhaustive 4-way split on static corruption
   subsets of `Fin 2`.
 
@@ -80,7 +90,7 @@ commit and opening messages sent by honest committer `0`.
 
 namespace Cslib.Crypto.Protocols.UC
 
-open Polynomial
+open Polynomial Turing.MultiTapeTM
 open scoped NNReal
 
 /-! ### Ideal two-party value- and bit-commitment functionalities `fcomVal`, `fcom` -/
@@ -93,6 +103,20 @@ inductive ValComInput (E : Type) : Type
   | query
   deriving DecidableEq, Repr
 
+/-- Bijective payload representation of `ValComInput E` as `E ⊕ Bool`:
+`commit v ↦ .inl v`, `openCom ↦ .inr false`, `query ↦ .inr true`. -/
+def ValComInput.equivSum {E : Type} : ValComInput E ≃ E ⊕ Bool where
+  toFun
+    | .commit v => .inl v
+    | .openCom => .inr false
+    | .query => .inr true
+  invFun
+    | .inl v => .commit v
+    | .inr false => .openCom
+    | .inr true => .query
+  left_inv := by rintro (_ | _ | _) <;> rfl
+  right_inv := by rintro (_ | (_ | _)) <;> rfl
+
 /-- Outputs of the two-party commitment functionality over `E`: `receipt` acknowledges that a
 commitment has been recorded without revealing the value, and `opened v` reveals the committed
 value `v`. -/
@@ -100,6 +124,18 @@ inductive ValComOutput (E : Type) : Type
   | receipt
   | opened (v : E)
   deriving DecidableEq, Repr
+
+/-- Bijective payload representation of `ValComOutput E` as `Option E`:
+`receipt ↦ none`, `opened v ↦ some v`. -/
+def ValComOutput.equivOption {E : Type} : ValComOutput E ≃ Option E where
+  toFun
+    | .receipt => none
+    | .opened v => some v
+  invFun
+    | none => .receipt
+    | some v => .opened v
+  left_inv := by rintro (_ | _) <;> rfl
+  right_inv := by rintro (_ | _) <;> rfl
 
 /-- Backdoor queries of `fcomVal` and `fcom`: the simulator can `query` the commitment status
 (`none` when idle, `some .receipt` when committed, `some (.opened v)` when opened), `deliverCommit`
@@ -342,6 +378,51 @@ abbrev FcomAdversary (AdvQ AdvR : Type) : Type 1 :=
   ExecAdversary 2 CommitmentInput CommitmentOutput CommitmentBackdoor (Option CommitmentOutput)
     AdvQ AdvR
 
+/-- `CommitmentInput` is finite, witnessed by `ValComInput.equivSum`. -/
+theorem finite_commitmentInput : Finite CommitmentInput :=
+  Finite.of_equiv _ (ValComInput.equivSum (E := Bool)).symm
+
+/-- `CommitmentOutput` is finite, witnessed by `ValComOutput.equivOption`. -/
+theorem finite_commitmentOutput : Finite CommitmentOutput :=
+  Finite.of_equiv _ (ValComOutput.equivOption (E := Bool)).symm
+
+/-- Certified binary word presentation of the two-party `fcom` party port. Built with
+`WordPort.party` over the payload encodings `commit b ↦ [false, b]`, `openCom ↦ [true, false]`,
+`query ↦ [true, true]`, `receipt ↦ []`, and `opened b ↦ [true, b]`. On the exported port a
+request is the framed unary party index followed by the payload
+(`(0, .commit b) ↦ [false, false, b]`, `(1, .query) ↦ [true, true, false, true, true]`), and
+replies are `none ↦ []`, `some .receipt ↦ [true]`, and `some (.opened b) ↦ [true, true, b]`. -/
+def fcomPartyPort : WordPort (Fin 2 × CommitmentInput) (Option CommitmentOutput) :=
+  WordPort.party {
+    query := ValComInput.equivSum.toEmbedding.trans (encSum encBool encBool)
+    queryDecoder := (Decoder.sum Decoder.bool Decoder.bool).mapEquiv ValComInput.equivSum
+    reply := ValComOutput.equivOption.toEmbedding.trans (encOption encBool)
+    replyDecoder := (Decoder.option Decoder.bool).mapEquiv ValComOutput.equivOption
+  }
+
+/-- Certified binary word presentation of the pull-based `fcom` backdoor port: requests
+`query ↦ []`, `deliverCommit ↦ [true, false]`, `deliverOpen ↦ [true, true]`, and replies
+`none ↦ []`, `some .receipt ↦ [true]`, `some (.opened b) ↦ [true, true, b]`. -/
+def fcomBackPort : WordPort CommitmentBackdoor (Option CommitmentOutput) where
+  query := CommitmentBackdoor.equivOptionBool.toEmbedding.trans (encOption encBool)
+  queryDecoder := (Decoder.option Decoder.bool).mapEquiv CommitmentBackdoor.equivOptionBool
+  reply := encOption (ValComOutput.equivOption.toEmbedding.trans (encOption encBool))
+  replyDecoder :=
+    Decoder.option ((Decoder.option Decoder.bool).mapEquiv ValComOutput.equivOption)
+
+/-- Certified routed ideal network word port for `fcom` behind static two-party corruption routing,
+formed as `WordPort.sum fcomPartyPort fcomBackPort` (`false :: _` for routed party requests and
+replies, `true :: _` for the backdoor). Every encoded reply has at most `4` bits. -/
+def fcomIdealNetPort :
+    WordPort (RoutedNetQ 2 CommitmentInput CommitmentBackdoor)
+      (RoutedNetR CommitmentOutput (Option CommitmentOutput)) :=
+  WordPort.sum fcomPartyPort fcomBackPort
+
+/-- Every encoded reply of `fcomPartyPort` (and of `fcomBackPort`) has at most `3` bits. -/
+theorem length_fcomPartyPort_reply_le (r : Option CommitmentOutput) :
+    (fcomPartyPort.reply r).length ≤ 3 := by
+  rcases r with _ | _ | (_ | _) <;> decide
+
 /-! ### Plain-model two-party commitment schemes and UC protocol compilation -/
 
 /-- Network queries for a two-party plain-model commitment protocol: the adversary can read the
@@ -510,9 +591,10 @@ theorem toProtocol_polyBounded {scheme : PlainCommitmentScheme CommitMsg OpenMsg
   refine ⟨OracleComp.IsCostBounded.pure _ _, fun q ⟨s₁, s₂⟩ => ?_⟩
   have h10 : (⟨1, by decide⟩ : Fin 2) ≠ 0 := by decide
   have hverify (c : CommitMsg) (o : OpenMsg) :
-      (ProbOracleComp.sample (spec := OracleSpec.empty) (scheme.verify κ c o) >>= fun res =>
-        pure (PlainNetR.ack (CommitMsg := CommitMsg) (OpenMsg := OpenMsg),
-          (s₁, ReceiverState.finished (CommitMsg := CommitMsg) res))).IsQueryBounded
+      OracleComp.IsQueryBounded
+        (ProbOracleComp.sample (spec := OracleSpec.empty) (scheme.verify κ c o) >>= fun res =>
+          pure (PlainNetR.ack (CommitMsg := CommitMsg) (OpenMsg := OpenMsg),
+            (s₁, ReceiverState.finished (CommitMsg := CommitMsg) res)))
         (pC.eval κ + pV.eval κ) :=
     ((Machine.isQueryBounded_sample (I := OracleSpec.empty) (h.verify κ c o)).bind
       fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)

@@ -50,6 +50,8 @@ public section
 open MeasureTheory ProbabilityTheory Real Set
 open scoped RealInnerProductSpace Interval
 
+open SimpleGraph (closedBall)
+
 namespace Cslib.Circuits.Frontier.Gaussian
 
 variable {V E : Type*} {G : Multigraph V E} {q : ℝ}

@@ -286,6 +286,26 @@ A missing artifact, a rerun
 still in progress, a changed commit or incompatible metadata leaves the normal build in place.
 It never waits for another run to finish and does not reuse artifacts from pull-request runs.
 
+A reader downloads the artifact with parallel range requests (`scripts/cache/ranged_artifact.py`,
+#10473). `gh run download` fetches the artifact's zip over one connection, at about 100 MB/s, and
+unzips it. On 2026-12-02 that took 51 to 102 seconds for a 4.6 GB handoff on Namespace runners,
+where this download took 7 to 11, and 234 seconds on `ubuntu-24.04`, where it took 66. The artifact is uploaded with `compression-level: 0`, so the zip stores
+`build.tar.gz` and `metadata.json` as contiguous byte ranges. The reader asks the artifact API for
+the download URL without following the redirect, so the job's token goes to the API only; reads the
+zip's directory from its last 64 KiB; requires exactly those two files, stored uncompressed and
+within the handoff's size limits; and writes each file's range straight to its destination, the
+archive through up to 16 connections. Every request names the `ETag` that the first one returned,
+and a part that is cut short resumes where it stopped, with at most three requests per part.
+
+Any failure (no token, no redirect, a server that ignores or shifts a range, a part that keeps
+failing, another zip layout, 120 seconds without finishing) deletes what was written and runs
+`gh run download` with the rest of the step's 480-second download budget; the log says which
+path ran and why. Both paths hand the same two files to the same validation, which compares the
+archive's size and SHA-256 with the metadata and checks every member, so the range download adds
+no trust: the archive's CRC-32 in the zip is not checked, and does not need to be. Set the
+repository variable `HANDOFF_DOWNLOAD` to `gh` to use `gh run download` only. Each restore logs
+`Build handoff timing: download … s, unpack … s`.
+
 `scripts/cache_handoff.py` writes and unpacks a gzip-compressed tar archive through `pigz` (up to
 8 workers matching `os.cpu_count()`) when available, falling back to Python gzip/tarfile
 otherwise. It records the archive digest and provenance, validates

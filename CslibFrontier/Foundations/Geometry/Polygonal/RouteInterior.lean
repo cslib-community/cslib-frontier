@@ -56,6 +56,17 @@ theorem exists_point_at_end_parameter {p : Route} (k : Fin p.segments) {u : ℝ}
   · obtain rfl := Set.mem_singleton_iff.mp he
     exact ⟨k.succ, AffineMap.lineMap_apply_one _ _, by simp [position]⟩
 
+/-- Equal route positions identify the segment and its parameter when the second visit
+is in the open unit interval. -/
+theorem index_time_eq_of_position_eq_of_mem_Ioo {p : Route} {k l : Fin p.segments} {u v : ℝ}
+    (hu : u ∈ Set.Icc 0 1) (hv : v ∈ Set.Ioo 0 1) (h : p.position k u = p.position l v) :
+    k = l ∧ u = v := by
+  dsimp only [position] at h
+  have h₁ : k.val < l.val + 1 := mod_cast (by linarith [hu.1, hv.2] : (k.val : ℝ) < l.val + 1)
+  have h₂ : l.val < k.val + 1 := mod_cast (by linarith [hu.2, hv.1] : (l.val : ℝ) < k.val + 1)
+  obtain rfl : k = l := Fin.ext (by omega)
+  exact ⟨rfl, add_left_cancel h⟩
+
 /-- A contact in an open segment of a simple route identifies its index and parameter,
 even when the other parameter is initially only known to be in the closed unit interval. -/
 theorem IsSimple.index_time_eq_of_eval_eq_of_mem_Ioo {p : Route} (hp : p.IsSimple)
@@ -66,13 +77,7 @@ theorem IsSimple.index_time_eq_of_eval_eq_of_mem_Ioo {p : Route} (hp : p.IsSimpl
     · exact h
     · exact (p.not_atEnd_of_mem_Ioo i hs false h).elim
     · exact (p.not_atEnd_of_mem_Ioo i hs true h).elim
-  dsimp only [position] at hpos
-  have hij : i.val < j.val + 1 := by
-    exact_mod_cast (show (i.val : ℝ) < (j.val : ℝ) + 1 by linarith [hs.1, ht.2])
-  have hji : j.val < i.val + 1 := by
-    exact_mod_cast (show (j.val : ℝ) < (i.val : ℝ) + 1 by linarith [hs.2, ht.1])
-  have hi : i = j := Fin.ext (by omega)
-  subst j
-  exact ⟨rfl, add_left_cancel hpos⟩
+  obtain ⟨hij, hst⟩ := index_time_eq_of_position_eq_of_mem_Ioo ht hs hpos.symm
+  exact ⟨hij.symm, hst.symm⟩
 
 end Cslib.Polygonal.Route
