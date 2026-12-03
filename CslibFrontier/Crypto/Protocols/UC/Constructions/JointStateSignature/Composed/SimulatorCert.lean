@@ -561,10 +561,11 @@ private theorem isOraclePPTOn_plain_fwd (m : ℕ) [NeZero m] (S : WordSignatureS
     (ComputableInPolyTime.const (.inr (.inr (.inr .pollSign)))) computable_plainArg_jc0
   exact (s1.bind_with (second := plainFwdMid m S) hmid).congr fun x _ o t => by
     apply congrArg (fun prog => ProbOracleComp.runWith o prog t)
-    dsimp only [plainFwdMid, plainFwdPoll, ProbOracleComp.lowerWith]
+    dsimp only [plainFwdMid, ProbOracleComp.lowerWith]
     refine simulate_bind_map_congr _ _ _ _ _ _ fun a => ?_
     rw [jucSimCodec_decode_enc m x.1.secParam x.1.corrupted a.2]
     refine simulate_bind_map_congr _ _ _ _ _ _ fun b => ?_
+    dsimp only [plainFwdPoll]
     rw [jucSimCodec_decode_enc m x.1.secParam x.1.corrupted b.2]
     exact map_map_eq_simulate_bind_pure _ _ _ _ _ _ fun c => by
       dsimp only [plainFwdOut, plainSimCodec, plainSimEnc]
