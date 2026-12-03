@@ -4,6 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Aviv Bar Natan
 -/
 
+module
+-- upstream: local-only (test driver)
+
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.GeometricBorderRank
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Polynomial
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Primal
@@ -16,6 +19,8 @@ product tensor `full 2 2` multiplies `1 + 2 z` by `3 + 4 z` into `3 + 10 z + 8 z
 tensor is the diagonal, the trivial rank bounds `Rank 8 (mm 2 2 2)` and `Rank 3 (full 2 2)`
 are instances of `rank_mm` and `rank_full`, Strassen's algorithm is a checked witness of
 `Rank 7 (mm 2 2 2)`, and the primal packing has a nonvacuous instance. -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.TensorBasic
 
@@ -96,5 +101,13 @@ example : GeometricBorderRankLE 15 (mm 1 3 5 : Cslib.Tensor (ZMod 2) _ _ _) ∧
 /-- With no shared index the product vanishes, even though the output still has twenty entries. -/
 example : GeometricBorderRankLE 0 (mm 4 0 5 : Cslib.Tensor (ZMod 2) _ _ _) := by
   simpa using (rank_mm (R := ZMod 2) 4 0 5).geometricBorderRankLE
+
+/-- Every polynomial vanishing on the rank locus vanishes at a geometric border-rank witness. -/
+example {K X Y Z : Type*} [Field K] {r : ℕ} {T : Cslib.Tensor K X Y Z}
+    (h : GeometricBorderRankLE r T) (f : MvPolynomial (X × Y × Z) (AlgebraicClosure K))
+    (hf : ∀ v : X × Y × Z → AlgebraicClosure K, Rank r (fun x y z => v (x, y, z)) →
+      MvPolynomial.aeval v f = 0) :
+    MvPolynomial.aeval (fun ⟨x, y, z⟩ => algebraMap K (AlgebraicClosure K) (T x y z)) f = 0 :=
+  MvPolynomial.mem_zeroLocus_iff.mp h f (MvPolynomial.mem_vanishingIdeal_iff.mpr hf)
 
 end CslibFrontierTests.TensorBasic

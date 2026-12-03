@@ -38,8 +38,9 @@ namespace Cslib.Tensor
 variable {K X Y Z : Type*} [Field K]
 
 /-- The geometric border rank is at most `r` when the tensor lies in the Zariski closure of the
-rank-at-most-`r` locus after extending scalars to the algebraic closure. -/
-def GeometricBorderRankLE (r : ℕ) (T : Tensor K X Y Z) : Prop :=
+rank-at-most-`r` locus after extending scalars to the algebraic closure. The body is exposed
+so callers can apply `MvPolynomial.mem_zeroLocus_iff` to obtain the vanishing equations. -/
+@[expose] def GeometricBorderRankLE (r : ℕ) (T : Tensor K X Y Z) : Prop :=
   (fun ⟨x, y, z⟩ => algebraMap K (AlgebraicClosure K) (T x y z)) ∈
     MvPolynomial.zeroLocus (AlgebraicClosure K) (MvPolynomial.vanishingIdeal (AlgebraicClosure K)
       {v : X × Y × Z → AlgebraicClosure K | Rank r (fun x y z => v (x, y, z))})
