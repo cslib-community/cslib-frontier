@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Aviv Bar Natan, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Aviv Bar Natan, Samuel Schlesinger
 -/
 
 module
@@ -13,25 +13,27 @@ import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Stras
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.MatrixMultiplication
 
 /-!
-# The spectral perimeter lower bound for the matrix multiplication exponent
+# The spectral perimeter lower bound for the division-free matrix multiplication exponent
 
 At three sites, let `P` be the sum of the three wire prices per bit and `D` the price per bit
-of one label shared by all three. Then `P ≤ omega K * D`. For positive `D`, division gives
-the ratio lower bound in [OpenAI][OpenAI2026MatrixExponentNineFourths], §1.3, p. 3, following
-the displayed perimeter inequality.
+of one label shared by all three. Then `P ≤ omega K * D`, so `P / D ≤ omega K` when `D > 0`.
+This is the division-free version of the geometric step proposed in #9127, following
+[OpenAI][OpenAI2026MatrixExponentNineFourths], §1.3, p. 3.
 
 The rates here are base-two logarithms of spectral values at binary wires and binary shared
 labels. Changing their common price scale preserves the inequality. The paper uses additive
-spectral points and formal circuits with division. Here spectral points are multiplicative and
-subadditive under covers, and `omega` counts the gates of division-free formal circuits.
+spectral points. Frontier's spectral points are multiplicative and subadditive under covers.
+Frontier's `omega` counts gates in division-free formal circuits. Applying the bound to the paper's
+formal rational circuits with division requires a separate theorem identifying the exponents.
 -/
 
 public section
 
 namespace Cslib.Circuits.Arithmetic.MatrixMultiplication
 
-/-- The perimeter of three sites is at most the matrix multiplication exponent times the
-shared-label rate. This includes coincident sites and zero shared-label rate. -/
+/-- Division-free perimeter comparison. The perimeter of three sites is at most Frontier's
+division-free circuit exponent times the shared-label rate. This includes coincident sites and
+zero shared-label rate. A positive rate gives a ratio lower bound for `omega K`. -/
 theorem perimeter_le_omega_mul_unitExponent {K I : Type} [Field K] [Fintype I] [DecidableEq I]
     (F : PartyTensor.SpectralPoint K I) (a b c : I) :
     F.wireExponent a c + F.wireExponent a b + F.wireExponent b c ≤
