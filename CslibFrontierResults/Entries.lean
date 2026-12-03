@@ -2502,7 +2502,7 @@ register_result "matrix-multiplication" where
     Cslib.Circuits.Arithmetic.MatrixMultiplication.admissibleExponent_nine_quarters,
     Cslib.Circuits.Arithmetic.MatrixMultiplication.omega_le_nine_quarters
   ]
-  scope := "Over every field of characteristic zero, every τ > 9/4 is an admissible exponent: \
+  scope := "Over every infinite field, every τ > 9/4 is an admissible exponent: \
     for every ε > 0, exact n × n matrix multiplication has nonuniform arithmetic circuits of \
     at most c·n^(τ + ε) gates, addition, multiplication and constant gates each charged one, \
     inputs and outputs free; hence ω ≤ 9/4. No uniform generation, explicit constants or \

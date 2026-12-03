@@ -58,6 +58,10 @@ example : AdmissibleExponent ℚ (9 / 4 + 1 / 100) :=
 example : omega ℝ ≤ 9 / 4 :=
   omega_le_nine_quarters ℝ
 
+/-- Distinct evaluation nodes exist in the algebraic closure of the two-element field. -/
+example : omega (AlgebraicClosure (ZMod 2)) ≤ 9 / 4 :=
+  omega_le_nine_quarters _
+
 /-! ### Formal versus semantic correctness
 
 Over `𝔽₂` every element satisfies `c ^ 2 = c`. So a circuit that multiplies the `1 × 1` matrices

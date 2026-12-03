@@ -27,7 +27,7 @@ Exchanging the two inputs exchanges the lengths (`Tensor.swap12_full`,
 [Pass][Pass2026], equation (9)), and `full 1 1` is the unit tensor.
 
 **Rank** ([Pass][Pass2026], Lemma 2.3, for the full product): `full a b` has rank at most
-`a + b - 1` over a field of characteristic zero, by evaluation at `a + b - 1` integer points and
+`a + b - 1` over an infinite field, by evaluation at `a + b - 1` distinct points and
 Lagrange interpolation (`Tensor.rank_full`). The bound transfers to `mid a b` and to the other
 leg exchanges, since rank is invariant under them.
 
@@ -114,14 +114,14 @@ theorem full_one_one [Zero K] [One K] : (full 1 1 : Tensor K _ _ _) = unit 1 := 
   exact if_congr (by omega) rfl rfl
 
 /-- **Interpolation bound** ([Pass][Pass2026], Lemma 2.3): `Full_{a,b}` has rank at most
-`a + b - 1` over a field of characteristic zero. Evaluate both inputs at the integer points
+`a + b - 1` over an infinite field. Evaluate both inputs at distinct nodes indexed by
 `0, …, a + b - 2`, multiply the values, and recover the coefficients of the product by Lagrange
 interpolation. -/
-theorem rank_full [Field K] [CharZero K] (a b : ℕ) :
+theorem rank_full [Field K] [Infinite K] (a b : ℕ) :
     Rank (a + b - 1) (full a b : Tensor K _ _ _) := by
-  let v : Fin (a + b - 1) → K := fun t => (t.val : K)
+  let v : Fin (a + b - 1) ↪ K := Fin.valEmbedding.trans (Infinite.natEmbedding K)
   have hv : Set.InjOn v (univ : Finset (Fin (a + b - 1))) :=
-    Set.injOn_of_injective (Nat.cast_injective.comp Fin.val_injective)
+    v.injective.injOn
   refine ⟨Matrix.of fun t i => if i.val < a then v t ^ i.val else 0,
     Matrix.of fun t j => if j.val < b then v t ^ j.val else 0,
     Matrix.of fun k t => (Lagrange.basis univ v t).coeff k.val, ?_⟩
@@ -148,7 +148,7 @@ theorem rank_full [Field K] [CharZero K] (a b : ℕ) :
     · simp [hj]
   · simp [hi]
 
-theorem rank_mid [Field K] [CharZero K] (a b : ℕ) :
+theorem rank_mid [Field K] [Infinite K] (a b : ℕ) :
     Rank (a + b - 1) (mid a b : Tensor K _ _ _) :=
   (rank_full a b).swap23
 
