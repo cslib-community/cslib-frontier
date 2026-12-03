@@ -34,7 +34,7 @@ public section
 
 namespace Cslib.PCP
 
-open Polynomial Code
+open Polynomial Code Module
 open scoped Polynomial.Bivariate
 
 variable {F : Type*} [Field F]
@@ -87,6 +87,20 @@ private theorem two_pow_div_eight_eq {k : ℕ} (hk : 5 ≤ k) :
   have hdvd : 8 ∣ 2 ^ (k - k / 2) := Nat.pow_dvd_pow 2 (by omega : 3 ≤ k - k / 2)
   rw [← Nat.mul_div_assoc _ hdvd, ← pow_add, hsplit]
 
+private theorem additive_rowColumn_cutoffs [Algebra (ZMod 2) F]
+    [FiniteDimensional (ZMod 2) F] {k : ℕ} (v : Fin k → F)
+    (hv : LinearIndependent (ZMod 2) v) (hk : 5 ≤ k) :
+    let split := reedSolomonSplitOfBasis v hk
+    (∀ label, Nat.card (split.rowSpace label) / 8 = 2 ^ (k / 2)) ∧
+      Nat.card split.columnSpace / 8 = 2 ^ (k - k / 2) / 8 := by
+  intro split
+  obtain ⟨_, _, _, _, hrows, hcolumns⟩ := reedSolomon_row_column_domains_of_basis v hv hk
+  constructor
+  · intro label
+    rw [Module.natCard_eq_pow_finrank (K := ZMod 2), hrows label, Nat.card_zmod,
+      pow_add, show (2 : ℕ) ^ 3 = 8 by decide, Nat.mul_div_cancel _ (by decide : 0 < 8)]
+  · rw [Module.natCard_eq_pow_finrank (K := ZMod 2), hcolumns, Nat.card_zmod]
+
 /-- The honest table for the additive Reed–Solomon recursion. On the original graph
 it agrees with the input polynomial, and each recursive row or column is a codeword
 at the cutoff given by one eighth of the corresponding domain size. This is the
@@ -107,7 +121,7 @@ theorem exists_additive_reedSolomon_recursive_table [Algebra (ZMod 2) F]
         reedSolomon Subtype.val (Nat.card columns / 8)) := by
   intro split q rows columns
   let b : Fin (k / 2) → F := fun j => v (Fin.castLE (by omega) j)
-  obtain ⟨_, _, _, _, hrows, hcolumns⟩ := reedSolomon_row_column_domains_of_basis v hv hk
+  obtain ⟨hrows, hcolumns⟩ := additive_rowColumn_cutoffs v hv hk
   have hq : q.natDegree = 2 ^ (k / 2) := natDegree_subspacePoly b
   have hdiv : 2 ^ k / 8 = q.natDegree * (2 ^ (k - k / 2) / 8) :=
     hq.symm ▸ two_pow_div_eight_eq hk
@@ -116,16 +130,10 @@ theorem exists_additive_reedSolomon_recursive_table [Algebra (ZMod 2) F]
     exists_reedSolomon_rows_columns p q hpos (hdiv ▸ hp)
   refine ⟨table, fun z _ => hagree z, ?_, ?_⟩
   · intro label _
-    have hcutoff : Nat.card (rows label) / 8 = q.natDegree := by
-      rw [Module.natCard_eq_pow_finrank (K := ZMod 2), hrows label, Nat.card_zmod,
-        pow_add, show (2 : ℕ) ^ 3 = 8 by decide,
-        Nat.mul_div_cancel _ (by decide : 0 < 8), hq]
-    rw [hcutoff]
+    rw [hrows label, ← hq]
     exact hrow (q.eval label) (rows label)
   · intro x _
-    have hcutoff : Nat.card columns = 2 ^ (k - k / 2) := by
-      rw [Module.natCard_eq_pow_finrank (K := ZMod 2), hcolumns, Nat.card_zmod]
-    rw [hcutoff]
+    rw [hcolumns]
     exact hcol x columns
 
 /-- Restrict a low-bidegree polynomial to the additive split's input graph to obtain a
@@ -191,5 +199,72 @@ theorem exists_bivariate_of_reedSolomon_rows_columns (A B : Finset F) (a b : ℕ
       simp only [Q, eval_finsetSum, eval_mul, eval_C, eval_map_apply, mul_comm]
     rw [evalEval, hQrow]
     exact congrFun heval ⟨x, hx⟩
+
+/-- If all enlarged rows and common columns are codewords, the additive split's
+input graph is a codeword. This is the exact-agreement case of the table argument
+in [BenSassonSudan2008], §6.4. -/
+theorem mem_reedSolomon_additiveGraph_of_rows_columns [Algebra (ZMod 2) F]
+    [FiniteDimensional (ZMod 2) F] {k : ℕ} (v : Fin k → F)
+    (hv : LinearIndependent (ZMod 2) v) (hk : 5 ≤ k) (table : F → F → F) :
+    let split := reedSolomonSplitOfBasis v hk
+    (∀ label : split.rowLabels, (fun x : split.rowSpace label =>
+      table x (split.vertical.eval label)) ∈ reedSolomon Subtype.val
+        (Nat.card (split.rowSpace label) / 8)) →
+    (∀ x : split.columnLabels, (fun y : split.columnSpace => table x y) ∈
+      reedSolomon Subtype.val (Nat.card split.columnSpace / 8)) →
+    (fun z : Submodule.span (ZMod 2) (Set.range v) => table z (split.vertical.eval z)) ∈
+      reedSolomon Subtype.val (2 ^ k / 8) := by
+  classical
+  intro split hrow hcolumn
+  let : Finite F := Module.finite_of_finite (ZMod 2)
+  let A := (Set.toFinite (split.columnLabels : Set F)).toFinset
+  let B := (Set.toFinite (split.columnSpace : Set F)).toFinset
+  have hA {x : F} : x ∈ A ↔ x ∈ split.columnLabels := Set.Finite.mem_toFinset _
+  have hB {y : F} : y ∈ B ↔ y ∈ split.columnSpace := Set.Finite.mem_toFinset _
+  have hW (label : F) : split.columnLabels ≤ split.rowSpace label := le_sup_left
+  have hcard : 2 ^ (k / 2) ≤ A.card := by
+    change _ ≤ (Set.toFinite (split.columnLabels : Set F)).toFinset.card
+    rw [← Set.ncard_eq_toFinset_card, ← Nat.card_coe_set_eq,
+      Module.natCard_eq_pow_finrank (K := ZMod 2), Nat.card_zmod]
+    change _ ≤ 2 ^ finrank (ZMod 2) split.columnLabels
+    rw [show finrank (ZMod 2) split.columnLabels = k / 2 + 2 from
+        (finrank_reedSolomonSplitOfBasis_labels v hv hk).2]
+    exact Nat.pow_le_pow_right (by decide) (by omega)
+  obtain ⟨hrowCutoff, hcolCutoff⟩ := additive_rowColumn_cutoffs v hv hk
+  choose row hdeg heval using fun label => mem_reedSolomon.mp (hrow label)
+  have hrows (y : B) : (fun x : A => table x y) ∈ reedSolomon Subtype.val (2 ^ (k / 2)) := by
+    have hy : (y : F) ∈ split.columnSpace := hB.mp y.property
+    obtain ⟨label, hlabel, hyl⟩ := Submodule.mem_map.mp hy
+    change split.vertical.eval label = y.val at hyl
+    let l : split.rowLabels := ⟨label, hlabel⟩
+    refine mem_reedSolomon.mpr ⟨row l, hrowCutoff label ▸ hdeg l, funext fun x => ?_⟩
+    exact (congrFun (heval l) ⟨x, hW label (hA.mp x.property)⟩).trans
+      (congrArg (table x) hyl)
+  have hcols (x : A) : (fun y : B => table x y) ∈
+      reedSolomon Subtype.val (2 ^ (k - k / 2) / 8) := by
+    obtain ⟨p, hp, hpval⟩ := mem_reedSolomon.mp (hcolumn ⟨x, hA.mp x.property⟩)
+    exact mem_reedSolomon.mpr ⟨p, hcolCutoff ▸ hp, funext fun y =>
+      congrFun hpval ⟨y, hB.mp y.property⟩⟩
+  obtain ⟨Q, hcoeff, hQdeg, hagree⟩ :=
+    exists_bivariate_of_reedSolomon_rows_columns A B _ _ hcard table hrows hcols
+  obtain ⟨_, hgraph, _, _, _, _⟩ := reedSolomon_row_column_domains_of_basis v hv hk
+  suffices h : ∀ z : Submodule.span (ZMod 2) (Set.range v),
+      Q.evalEval (z : F) (split.vertical.eval (z : F)) = table z (split.vertical.eval z) by
+    rw [← funext h]
+    exact evalEval_additiveGraph_mem_reedSolomon v hk Q hcoeff hQdeg
+      (Submodule.span (ZMod 2) (Set.range v) : Set F)
+  intro z
+  obtain ⟨label, hlabel, hz, hy⟩ := hgraph z z.property
+  change split.vertical.eval (z : F) = split.vertical.eval label at hy
+  let l : split.rowLabels := ⟨label, hlabel⟩
+  have hQrow : Q.eval (C (split.vertical.eval label)) = row l := by
+    apply eq_of_degrees_lt_of_eval_finset_eq A
+      ((degree_eval_C_lt_of_coeff_degree_lt _ _ hcoeff).trans_le (Nat.cast_le.mpr hcard))
+      ((hrowCutoff label ▸ hdeg l).trans_le (Nat.cast_le.mpr hcard))
+    intro x hx
+    exact (hagree x hx _ (hB.mpr (Submodule.mem_map.mpr ⟨label, hlabel, rfl⟩))).trans
+      (congrFun (heval l) ⟨x, hW label (hA.mp hx)⟩).symm
+  rw [hy, evalEval, hQrow]
+  exact congrFun (heval l) ⟨z, hz⟩
 
 end Cslib.PCP
