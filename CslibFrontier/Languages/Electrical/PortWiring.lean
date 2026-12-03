@@ -699,6 +699,59 @@ private theorem dcPortBehavior_part (h : D.check N = true) (r : Fin D.parts.leng
   rw [Netlist.dcPortBehavior_iff_isPortOperatingPoint hc hports]
   exact ⟨_, _, hi, fun j => by simp only [Port.rename, potential_part]⟩
 
+/-- **Gluing part potentials.** Part potentials `ψ` that agree with the global potentials `Φ` at
+the terminals glue into global potentials `Φ'` that give every part its potentials and agree with
+`Φ` at every node that is not the image of a non-terminal. -/
+private theorem exists_glued_potential (h : D.check N = true)
+    (ψ : ∀ r : Fin D.parts.length, Fin (D.part r).netlist.nodes → ℝ) (Φ : Fin N.netlist.nodes → ℝ)
+    (hterm : ∀ r (k : Fin (D.part r).netlist.nodes), (k : ℕ) + 1 ∈ (D.part r).terminals →
+      ψ r k = potential Φ ((D.part r).node ((k : ℕ) + 1))) :
+    ∃ Φ' : Fin N.netlist.nodes → ℝ,
+      (∀ r, ψ r = fun k : Fin (D.part r).netlist.nodes =>
+        potential Φ' ((D.part r).node ((k : ℕ) + 1))) ∧
+      ∀ x, (∀ r (k : Fin (D.part r).netlist.nodes),
+        (k : ℕ) + 1 ∉ (D.part r).terminals → (D.part r).node ((k : ℕ) + 1) ≠ x) →
+        potential Φ' x = potential Φ x := by
+  classical
+  -- the global potentials: `ψ` at the images of non-terminals, `Φ` elsewhere
+  let Φ' : Fin N.netlist.nodes → ℝ := fun g =>
+    if hx : ∃ r, ∃ k : Fin (D.part r).netlist.nodes, (k : ℕ) + 1 ∉ (D.part r).terminals ∧
+        (D.part r).node ((k : ℕ) + 1) = (g : ℕ) + 1
+    then ψ hx.choose hx.choose_spec.choose else Φ g
+  have hpot : ∀ x, (∀ r (k : Fin (D.part r).netlist.nodes),
+      (k : ℕ) + 1 ∉ (D.part r).terminals → (D.part r).node ((k : ℕ) + 1) ≠ x) →
+      potential Φ' x = potential Φ x := by
+    intro x hx
+    unfold potential
+    split_ifs with h0
+    · simp only [Φ']
+      split_ifs with hx'
+      · obtain ⟨r, k, hk, he⟩ := hx'
+        exact absurd (by rw [he]; omega) (hx r k hk)
+      · rfl
+    · rfl
+  refine ⟨Φ', fun r => funext fun k => ?_, hpot⟩
+  show ψ r k = potential Φ' ((D.part r).node ((k : ℕ) + 1))
+  obtain ⟨h0, hn⟩ := node_ne_zero_of_check h r k
+  by_cases hk : (k : ℕ) + 1 ∈ (D.part r).terminals
+  · rw [hpot _ fun q k' hk' => (node_ne_of_mem_terminals h hk' hk).symm]
+    exact hterm r k hk
+  · have hx : ∃ r', ∃ k' : Fin (D.part r').netlist.nodes,
+        (k' : ℕ) + 1 ∉ (D.part r').terminals ∧
+        (D.part r').node ((k' : ℕ) + 1) =
+          ((⟨(D.part r).node ((k : ℕ) + 1) - 1, by omega⟩ : Fin N.netlist.nodes) : ℕ) + 1 :=
+      ⟨r, k, hk, by simp only; omega⟩
+    rw [potential_of Φ' h0 hn]
+    simp only [Φ']
+    rw [dite_eq_left hx]
+    obtain ⟨hk', he⟩ := hx.choose_spec.choose_spec
+    have := node_ne_of_not_mem_terminals h (k' := hx.choose_spec.choose) hk
+    simp only at he
+    have hrk : r = hx.choose ∧ (k : ℕ) = hx.choose_spec.choose := by
+      by_contra hc
+      exact this hc (by rw [he]; omega)
+    exact eq_of_heq_part ψ hrk.1 hrk.2
+
 /-- **Wiring parts referenced to the common ground.** If every part of a checked decomposition of
 the joined netlist `N` is referenced to the ground by its ports (`GroundReferenced`), and every
 non-ground terminal of a port of `N` is the image of a terminal of a part, then the DC port
@@ -732,54 +785,14 @@ theorem dcPortBehavior_iff_of_groundReferenced (h : D.check N = true) {G : Fin n
     have hJ' := fun r => (Netlist.dcPortBehavior_iff_isPortOperatingPoint (hc r) (hports r)).1
       (hJ r)
     choose ψ ip hip hψ using hJ'
-    -- the global potentials: `ψ` at the images of non-terminals, `Φ` elsewhere
-    let Φ' : Fin N.netlist.nodes → ℝ := fun g =>
-      if hx : ∃ r, ∃ k : Fin (D.part r).netlist.nodes, (k : ℕ) + 1 ∉ (D.part r).terminals ∧
-          (D.part r).node ((k : ℕ) + 1) = (g : ℕ) + 1
-      then ψ hx.choose hx.choose_spec.choose else Φ g
-    have hpot : ∀ x, (∀ r (k : Fin (D.part r).netlist.nodes),
-        (k : ℕ) + 1 ∉ (D.part r).terminals → (D.part r).node ((k : ℕ) + 1) ≠ x) →
-        potential Φ' x = potential Φ x := by
-      intro x hx
-      unfold potential
-      split_ifs with h0
-      · simp only [Φ']
-        split_ifs with hx'
-        · obtain ⟨r, k, hk, he⟩ := hx'
-          exact absurd (by rw [he]; omega) (hx r k hk)
-        · rfl
-      · rfl
-    have hΦ : ∀ r (k : Fin (D.part r).netlist.nodes),
-        ψ r k = potential Φ' ((D.part r).node ((k : ℕ) + 1)) := by
-      intro r k
-      obtain ⟨h0, hn⟩ := node_ne_zero_of_check h r k
-      by_cases hk : (k : ℕ) + 1 ∈ (D.part r).terminals
-      · rw [hpot _ fun q k' hk' => (node_ne_of_mem_terminals h hk' hk).symm]
-        obtain ⟨j, hj⟩ := (hgr r).2 _ hk
-        obtain ⟨hz, -, -⟩ := (hgr r).1 j
-        have e := hψ r j
-        simp only [Port.rename] at e
-        rcases hj with hj | hj <;> rcases hz with hz | hz <;>
-          simp only [hj, hz, potential_succ, Part.node_zero, potential_zero, sub_zero,
-            zero_sub, neg_inj] at e <;> first | omega | linarith
-      · have hx : ∃ r', ∃ k' : Fin (D.part r').netlist.nodes,
-            (k' : ℕ) + 1 ∉ (D.part r').terminals ∧
-            (D.part r').node ((k' : ℕ) + 1) =
-              ((⟨(D.part r).node ((k : ℕ) + 1) - 1, by omega⟩ : Fin N.netlist.nodes) : ℕ) + 1 :=
-          ⟨r, k, hk, by simp only; omega⟩
-        rw [potential_of Φ' h0 hn]
-        simp only [Φ']
-        rw [dite_eq_left hx]
-        obtain ⟨hk', he⟩ := hx.choose_spec.choose_spec
-        have := node_ne_of_not_mem_terminals h (k' := hx.choose_spec.choose) hk
-        simp only at he
-        have hrk : r = hx.choose ∧ (k : ℕ) = hx.choose_spec.choose := by
-          by_contra hc
-          exact this hc (by rw [he]; omega)
-        exact eq_of_heq_part ψ hrk.1 hrk.2
-    have hψΦ : ∀ r, ψ r = fun k : Fin (D.part r).netlist.nodes =>
-        potential Φ' ((D.part r).node ((k : ℕ) + 1)) :=
-      fun r => funext (hΦ r)
+    obtain ⟨Φ', hψΦ, hpot⟩ := exists_glued_potential h ψ Φ fun r k hk => by
+      obtain ⟨j, hj⟩ := (hgr r).2 _ hk
+      obtain ⟨hz, -, -⟩ := (hgr r).1 j
+      have e := hψ r j
+      simp only [Port.rename] at e
+      rcases hj with hj | hj <;> rcases hz with hz | hz <;>
+        simp only [hj, hz, potential_succ, Part.node_zero, potential_zero, sub_zero,
+          zero_sub, neg_inj] at e <;> first | omega | linarith
     refine ⟨Φ', J, fun r => ⟨ip r, hψΦ r ▸ hip r⟩, hkcl, fun j => ?_⟩
     have hend : ∀ x ∈ [(G j).pos, (G j).neg], potential Φ' x = potential Φ x := by
       intro x hx
