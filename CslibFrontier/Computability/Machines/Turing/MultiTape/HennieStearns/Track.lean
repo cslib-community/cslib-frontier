@@ -87,33 +87,6 @@ lemma sameLen_move {Y Y' : ZTrack Symbol} {J J' : ℕ} (hV : Y.Valid J) (hV' : Y
 
 /-! ### Runs of moves -/
 
-lemma run_append (Z : ZTrack Symbol) (J : ℕ) (ss : List Side) (s : Side) :
-    Z.run J (ss ++ [s]) = (Z.run J ss).move (J + ss.length) s := by
-  induction ss generalizing Z J with
-  | nil => rfl
-  | cons s' ss ih =>
-    simp only [List.cons_append, run, ih, List.length_cons]
-    congr 1
-    omega
-
-lemma cost_append (Z : ZTrack Symbol) (J : ℕ) (ss : List Side) (s : Side) :
-    Z.cost J (ss ++ [s]) = Z.cost J ss + 2 ^ (Z.run J ss).trig (J + ss.length) s := by
-  induction ss generalizing Z J with
-  | nil => simp [cost, run]
-  | cons s' ss ih =>
-    simp only [List.cons_append, cost, ih, run, List.length_cons]
-    rw [show J + 1 + ss.length = J + (ss.length + 1) by omega]
-    omega
-
-lemma Valid.run {Z : ZTrack Symbol} {J : ℕ} (hV : Z.Valid J) (ss : List Side) :
-    (Z.run J ss).Valid (J + ss.length) := by
-  induction ss generalizing Z J with
-  | nil => exact hV
-  | cons s ss ih =>
-    simp only [ZTrack.run, List.length_cons]
-    rw [show J + (ss.length + 1) = J + 1 + ss.length by omega]
-    exact ih (hV.move s)
-
 /-- A move below the created levels creates none. -/
 lemma Valid.move_of_lt {Z : ZTrack Symbol} {J : ℕ} (hV : Z.Valid J) {s : Side}
     (h : Z.trig J s < J) : (Z.move J s).Valid J :=
