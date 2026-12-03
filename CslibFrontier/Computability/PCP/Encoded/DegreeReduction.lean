@@ -107,16 +107,7 @@ theorem isPolyTime_degreeReduceDarts {graph : Input → Graph C}
     (hgraph : ComputableInPolyTime graph input (encoding enc)) (labels : List D) :
     ComputableInPolyTime (fun x => (graph x).degreeReduceDarts labels)
       input (encList (encProd (encProd encUnary encBool) (encOption labelEncoding))) := by
-  let choices := none :: labels.map some
-  have hp := (ComputableInPolyTime.fst
-    (encProd input (encProd encUnary encBool)) (encOption labelEncoding)).snd'.prod
-    (ComputableInPolyTime.snd
-      (encProd input (encProd encUnary encBool)) (encOption labelEncoding))
-  simpa only [degreeReduceDarts, List.product, choices] using
-    ComputableInPolyTime.flatMapWithInput
-      (f := fun _ halfEdge => choices.map fun d => (halfEdge, d)) (isPolyTime_halfEdges hgraph)
-      (ComputableInPolyTime.mapWithInput (f := fun p : Input × (ℕ × Bool) => fun d => (p.2, d))
-        (ComputableInPolyTime.const (encOut := encList (encOption labelEncoding)) choices) hp)
+  polytime [degreeReduceDarts, List.product]
 
 /-- Every output edge is computed uniformly in the input graph and dart. -/
 @[fun_prop]
@@ -131,8 +122,7 @@ theorem isPolyTime_degreeReduceEdge {graph : Input → Graph C}
     ComputableInPolyTime
       (fun x => (graph x).degreeReduceEdge fallback rotate (dart x))
       input (Edge.encoding (encDegreeReduceConstraint enc)) := by
-  unfold degreeReduceEdge
-  fun_prop
+  polytime [degreeReduceEdge]
 
 /-- The whole edge-list construction is uniformly polynomial-time, including all cloud
 scans, searches, rotation calls, copying, and storage of the resulting graph. -/
@@ -143,10 +133,9 @@ theorem isPolyTime_degreeReduce (fallback : C) (labels : List D)
       (encProd encUnary (encProd encUnary labelEncoding)) (encProd encUnary labelEncoding)) :
     ComputableInPolyTime (degreeReduce fallback rotate labels)
       (encoding enc) (encoding (encDegreeReduceConstraint enc)) := by
-  have hdarts := isPolyTime_degreeReduceDarts (enc := enc)
-    (labelEncoding := labelEncoding) (ComputableInPolyTime.id' (encIn := encoding enc)) labels
-  unfold degreeReduce
-  fun_prop
+  have := isPolyTime_degreeReduceDarts (graph := id) (input := encoding enc)
+    (enc := enc) (labelEncoding := labelEncoding) (by polytime) labels
+  polytime [degreeReduce]
 
 /-- Constraint evaluation remains polynomial-time, with equality implemented by comparison
 of encoded labels. -/
@@ -158,8 +147,7 @@ theorem isPolyTime_degreeReduceEval [DecidableEq α] {alphabet : α ↪ List Boo
     ComputableInPolyTime
       (fun p : Option (Bool × C) × α × α => degreeReduceEval eval p.1 p.2.1 p.2.2)
       (encProd (encDegreeReduceConstraint enc) (encProd alphabet alphabet)) encBool := by
-  unfold degreeReduceEval
-  polytime
+  polytime [degreeReduceEval]
 
 /-- A degree-reduced edge list has the expected number of darts. -/
 theorem length_edges_degreeReduce (fallback : C) (rotate : ℕ × (ℕ × D) → ℕ × D)

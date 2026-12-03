@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.InductiveCounting.Machine
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.InductiveCounting.Routines
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 
 /-!
@@ -45,7 +46,7 @@ variable {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
 private theorem runtimeData_budget {s : α → Runtime}
     (hs : ComputableInSpace s enc encRuntime S) :
     ComputableInSpace (fun a => ((s a).length, (s a).radix, (s a).checked, (s a).counting))
-      enc (encPair encNat (encPair encNat (encPair encBool (encOption encState)))) S :=
+      enc (encProd encNat (encProd encNat (encProd encBool (encSilentOption encState)))) S :=
   hs.of_enc_eq fun _ => rfl
 
 /-- Read the binary input-length field from the runtime encoding. -/
@@ -69,7 +70,7 @@ private theorem runtimeChecked_budget {s : α → Runtime}
 /-- Read the optional counting-state field without retaining a choice history. -/
 private theorem runtimeCounting_budget {s : α → Runtime}
     (hs : ComputableInSpace s enc encRuntime S) :
-    ComputableInSpace (fun a => (s a).counting) enc (encOption encState) S :=
+    ComputableInSpace (fun a => (s a).counting) enc (encSilentOption encState) S :=
   (runtimeData_budget hs).snd'.snd'.snd'
 
 /-- Construct runtime data from its certified fields. -/
@@ -77,19 +78,9 @@ private theorem runtime_budget {n B : α → ℕ} {chk : α → Bool}
     {c : α → Option Cslib.InductiveCounting.State}
     (hn : ComputableInSpace n enc encNat S) (hB : ComputableInSpace B enc encNat S)
     (hchk : ComputableInSpace chk enc encBool S)
-    (hc : ComputableInSpace c enc (encOption encState) S) :
+    (hc : ComputableInSpace c enc (encSilentOption encState) S) :
     ComputableInSpace (fun a => (⟨n a, B a, chk a, c a⟩ : Runtime)) enc encRuntime S :=
   (budget_prod hn (budget_prod hB (budget_prod hchk hc))).of_enc_eq fun _ => rfl
-
-private theorem and_budget {f g : α → Bool}
-    (hf : ComputableInSpace f enc encBool S) (hg : ComputableInSpace g enc encBool S) :
-    ComputableInSpace (fun a => f a && g a) enc encBool S :=
-  budget_finite (fun p : Bool × Bool => p.1 && p.2) (budget_prod hf hg)
-
-private theorem or_budget {f g : α → Bool}
-    (hf : ComputableInSpace f enc encBool S) (hg : ComputableInSpace g enc encBool S) :
-    ComputableInSpace (fun a => f a || g a) enc encBool S :=
-  budget_finite (fun p : Bool × Bool => p.1 || p.2) (budget_prod hf hg)
 
 private theorem controller_budget {s : α → Runtime}
     (hs : ComputableInSpace s enc encRuntime S) :
@@ -107,7 +98,7 @@ private theorem phaseEq_budget {s : α → Cslib.InductiveCounting.State}
 private theorem overflowed_budget {s : α → Cslib.InductiveCounting.State}
     (hs : ComputableInSpace s enc encState S) :
     ComputableInSpace (fun a => overflowed (s a)) enc encBool S :=
-  (and_budget (and_budget (and_budget (phaseEq_budget hs .done) (finalScan_budget hs))
+  (budget_boolAnd (budget_boolAnd (budget_boolAnd (phaseEq_budget hs .done) (finalScan_budget hs))
     (budget_natEq (selected_budget hs) (count_budget hs))) (hit_budget hs)).of_enc_eq
     fun a => by simp only [overflowed, Bool.beq_eq_decide_eq]
 
@@ -139,7 +130,7 @@ private theorem localAnswer_budget (ntm : MultiTapeNTM k Bool State)
     (hn : ComputableInSpace n enc encNat S)
     (hchk : ComputableInSpace chk enc encBool S)
     (hs : ComputableInSpace s enc encState S)
-    (hsymbol : ComputableInSpace symbol enc (encOption encBool) S) :
+    (hsymbol : ComputableInSpace symbol enc (encSilentOption encBool) S) :
     ComputableInSpace (fun a => localAnswer ntm (B a) (n a) (chk a) (s a) (symbol a))
       enc encBool S := by
   have hmode : ComputableInSpace
@@ -183,8 +174,8 @@ private theorem runtimeHalted_budget {s : α → Runtime}
     ComputableInSpace (fun a => runtimeHalted (s a)) enc encBool S := by
   have hc := controller_budget hs
   exact (budget_ite (budget_optionIsSome (runtimeCounting_budget hs))
-    (or_budget (phaseEq_budget hc .reject)
-      (and_budget (runtimeChecked_budget hs) (phaseEq_budget hc .accept)))
+    (budget_boolOr (phaseEq_budget hc .reject)
+      (budget_boolAnd (runtimeChecked_budget hs) (phaseEq_budget hc .accept)))
     (budget_const false)).of_enc_eq fun a => by
       cases h : (s a).counting <;> simp [runtimeHalted, h]
 
@@ -192,7 +183,7 @@ private theorem runtimeHalted_budget {s : α → Runtime}
 private theorem runtimeAccept_budget {s : α → Runtime}
     (hs : ComputableInSpace s enc encRuntime S) :
     ComputableInSpace (fun a => runtimeAccept (s a)) enc encBool S := by
-  exact (and_budget (runtimeChecked_budget hs)
+  exact (budget_boolAnd (runtimeChecked_budget hs)
     (budget_ite (budget_optionIsSome (runtimeCounting_budget hs))
       (accepting_budget (controller_budget hs)) (budget_const false))).of_enc_eq
     fun a => by cases h : (s a).counting <;> simp [runtimeAccept, h]
@@ -210,7 +201,7 @@ formed. -/
 private theorem runtimeNext_budget (ntm : MultiTapeNTM k Bool State)
     {s : α → Runtime} {symbol : α → Option Bool} {choice : α → Bool}
     (hs : ComputableInSpace s enc encRuntime S)
-    (hsymbol : ComputableInSpace symbol enc (encOption encBool) S)
+    (hsymbol : ComputableInSpace symbol enc (encSilentOption encBool) S)
     (hchoice : ComputableInSpace choice enc encBool S) :
     ComputableInSpace
       (fun a => runtimeNext ntm (s a) (symbol a) (choice a)) enc encRuntime S := by
@@ -229,9 +220,9 @@ private theorem runtimeNext_budget (ntm : MultiTapeNTM k Bool State)
     (budget_optionSome (install_budget ntm hB₄))
   have hcheck := runtime_budget hn hB (budget_const true)
     (budget_optionSome (install_budget ntm hB))
-  have hnot := budget_finite (encC := encBool) Bool.not hchk
-  have hcounting := budget_ite (and_budget hnot (overflowed_budget hc)) hgrow
-    (budget_ite (and_budget hnot (phaseEq_budget hc .accept)) hcheck hadvance)
+  have hnot := budget_boolNot hchk
+  have hcounting := budget_ite (budget_boolAnd hnot (overflowed_budget hc)) hgrow
+    (budget_ite (budget_boolAnd hnot (phaseEq_budget hc .accept)) hcheck hadvance)
   have hstart := budget_natMul (budget_natAdd hn (budget_const 2))
     (budget_const (2 ^ (Fintype.card (Option State) + 2)))
   have hscan := budget_ite (budget_finite Option.isSome hsymbol)
@@ -252,10 +243,10 @@ theorem query_inSpace :
 theorem next_inSpace (ntm : MultiTapeNTM k Bool State) :
     ComputableInSpace
       (fun p : Runtime × Option Bool × Bool => runtimeNext ntm p.1 p.2.1 p.2.2)
-      (encPair encRuntime (encPair (encOption encBool) encBool)) encRuntime
-      (fun p => (encPair encRuntime (encPair (encOption encBool) encBool) p).length) := by
-  have hs := fst encRuntime (encPair (encOption encBool) encBool)
-  have hrest := snd encRuntime (encPair (encOption encBool) encBool)
+      (encProd encRuntime (encProd (encSilentOption encBool) encBool)) encRuntime
+      (fun p => (encProd encRuntime (encProd (encSilentOption encBool) encBool) p).length) := by
+  have hs := fst encRuntime (encProd (encSilentOption encBool) encBool)
+  have hrest := snd encRuntime (encProd (encSilentOption encBool) encBool)
   exact runtimeNext_budget ntm hs hrest.fst' hrest.snd'
 
 /-- Native linear workspace for full runtime halt detection. -/

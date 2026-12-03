@@ -91,9 +91,9 @@ theorem weightedTrial_probability [Fintype α] (source : ProbComp α)
 theorem isPPTOn_weightedTrial {Param : Type} {input : Param ↪ List Bool} {sample : α ↪ List Bool}
     {source : Param → ProbComp α} {mask test : Param → α → ProbComp Bool}
     (hsource : IsPPTOn input sample source)
-    (hmask : IsPPTOn (encPair input sample) encBool
+    (hmask : IsPPTOn (encProd input sample) encBool
       (fun pair => mask pair.1 pair.2))
-    (htest : IsPPTOn (encPair input sample) encBool
+    (htest : IsPPTOn (encProd input sample) encBool
       (fun pair => test pair.1 pair.2)) :
     IsPPTOn input encBool (fun a => weightedTrial (source a) (mask a) (test a)) := by
   unfold weightedTrial
@@ -335,7 +335,7 @@ attribute [program_certificate] isPPTOn_randomSign
 /-- Validation of signed descriptions is strict PPT for any supplied efficient trial. -/
 theorem isPPTOn_signedTest {Param : Type} {input : Param ↪ List Bool}
     {test : Param → List Bool → ProbComp Bool} {code : Param → List Bool}
-    (htest : IsPPTOn (encPair input encBits) encBool
+    (htest : IsPPTOn (encProd input encBits) encBool
       (fun pair => test pair.1 pair.2)) (hcode : ComputableInPolyTime code input encBits) :
     IsPPTOn input encBool (fun a => signedTest (test a) (code a)) := by
   unfold signedTest
@@ -348,9 +348,9 @@ time on every description, including malformed or truncated ones. -/
 @[fun_prop]
 theorem isPolyTime_signedPredict {input : α ↪ List Bool} {predict : List Bool → α → Bool}
     (hpredict : ComputableInPolyTime (fun pair => predict pair.1 pair.2)
-      (encPair encBits input) encBool) :
+      (encProd encBits input) encBool) :
     ComputableInPolyTime (fun pair => signedPredict predict pair.1 pair.2)
-      (encPair encBits input) encBool := by
+      (encProd encBits input) encBool := by
   unfold signedPredict
   fun_prop
 
@@ -359,7 +359,7 @@ theorem isPPTOn_learn {Param : Type} {input : Param ↪ List Bool}
     {candidates : Param → ProbComp (List Bool)} {test : Param → List Bool → ProbComp Bool}
     {confidence inverseGap : Param → ℕ}
     (hcandidates : IsPPTOn input encBits candidates)
-    (htest : IsPPTOn (encPair input encBits) encBool
+    (htest : IsPPTOn (encProd input encBits) encBool
       (fun pair => test pair.1 pair.2))
     (hconfidence : ComputableInPolyTime confidence input encUnary)
     (hgap : ComputableInPolyTime inverseGap input encUnary) :

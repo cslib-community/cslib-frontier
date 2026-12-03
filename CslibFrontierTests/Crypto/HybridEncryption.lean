@@ -210,7 +210,7 @@ example (n : ℕ) (pk sk ct : List Bool) (bit : Bool)
 example (bit : Bool) :
     hybridDecrypt (fun _ _ => true) leakingDecaps (fun n k ct => some (otpDecrypt n k ct)) 4 []
       (encProd encBits encBits ([true, false], [true ^^ bit])) = some bit := by
-  rw [hybridDecrypt_encPair]
+  rw [hybridDecrypt_encProd]
   simp [leakingDecaps, otpDecrypt]
 
 /-- In `kemRealGame`, `eqKemDistinguisher` always outputs `true` on `leakingEncaps`. -/

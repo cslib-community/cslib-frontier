@@ -265,7 +265,7 @@ abbrev encJet : List ℤ ↪ List Bool :=
 theorem computableInPolyTime_add :
     ComputableInPolyTime
       (fun (((J, a), b) : (ℕ × List ℤ) × List ℤ) => add J a b)
-      (encPair (encPair encUnary encJet) encJet) encJet :=
+      (encProd (encProd encUnary encJet) encJet) encJet :=
   (by fun_prop :
     ComputableInPolyTime (fun p : (ℕ × List ℤ) × List ℤ => add p.1.1 p.1.2 p.2) _ _).of_enc_eq
     fun ⟨⟨_, _⟩, _⟩ => rfl
@@ -283,7 +283,7 @@ theorem computableInPolyTime_add :
 theorem computableInPolyTime_sub :
     ComputableInPolyTime
       (fun (((J, a), b) : (ℕ × List ℤ) × List ℤ) => sub J a b)
-      (encPair (encPair encUnary encJet) encJet) encJet :=
+      (encProd (encProd encUnary encJet) encJet) encJet :=
   (by fun_prop :
     ComputableInPolyTime (fun p : (ℕ × List ℤ) × List ℤ => sub p.1.1 p.1.2 p.2) _ _).of_enc_eq
     fun ⟨⟨_, _⟩, _⟩ => rfl
@@ -298,7 +298,7 @@ theorem computableInPolyTime_sub :
 theorem computableInPolyTime_subConst :
     ComputableInPolyTime
       (fun (((J, c), a) : (ℕ × ℤ) × List ℤ) => subConst J c a)
-      (encPair (encPair encUnary encIntBin) encJet) encJet :=
+      (encProd (encProd encUnary encIntBin) encJet) encJet :=
   (by fun_prop :
     ComputableInPolyTime (fun p : (ℕ × ℤ) × List ℤ => subConst p.1.1 p.1.2 p.2) _ _).of_enc_eq
     fun ⟨⟨_, _⟩, _⟩ => rfl
@@ -313,7 +313,7 @@ theorem computableInPolyTime_foldl_mulZJet {γ α : Type} {encIn : γ ↪ List B
     (hxs : ComputableInPolyTime xs encIn (encList encA))
     (hfac : ComputableInPolyTime
       (fun (((J, δ), _), a) => factor J δ a)
-      (encPair (encPair (encPair encUnary encIntBin) encJet) encA) encJet)
+      (encProd (encProd (encProd encUnary encIntBin) encJet) encA) encJet)
     {K : γ → ℕ} (hK : PolyBounded (fun x => (encIn x).length) K)
     (hsz : ∀ x, ∀ a ∈ xs x,
       (Polynomial.ofCoeffList (factor (J x) (δ x) a)).coeffNorm1.size ≤ K x) :

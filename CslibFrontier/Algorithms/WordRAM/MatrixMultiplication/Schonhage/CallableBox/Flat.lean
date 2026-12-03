@@ -69,7 +69,7 @@ theorem program_length_le : (entryProgram.program Reg.result).length ≤ 131072 
   have hi : restoreInput.size = 13 := by decide +kernel
   have ho : returnOutput.size = 13 := by decide +kernel
   have ht : includeThreshold.size = 2 := by decide +kernel
-  simp only [entryProgram, program, core, Code.size] at *
+  simp only [entryProgram, program, core, Code.size, Cslib.Program.Code.size] at *
   omega
 
 /-- The width-independent code computes its own virtual modulus without reading physical width. -/

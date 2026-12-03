@@ -25,15 +25,15 @@ calling an oracle. Thus operation dispatch is part of the finite description, no
 callback.
 
 The encoding is a bit string with the following convention. The outer description uses the
-right-associated tuple encoding `encPair encUnary (encPair encUnary (encPair encUnary
-(encPair encUnary (encList ...))))`, in exact field order: work-tape count, user-state count,
+right-associated tuple encoding `encProd encUnary (encProd encUnary (encProd encUnary
+(encProd encUnary (encList ...))))`, in exact field order: work-tape count, user-state count,
 operation count, initial-state tag, transition table. Thus the first four field words are framed in
 turn, and the final `encList` word is the unframed tuple tail; that list is itself the concatenation
-of one frame per table entry. A table entry is an `encPair` of its key and two stored branches, so
+of one frame per table entry. A table entry is an `encProd` of its key and two stored branches, so
 the key is framed and the branch pair is the tail. Keys list the ordinary state/input/work-head
 fields before the answer heads, and branches are ordered `false`, then `true`. States, symbols and
 operation tags use
-`Turing.MultiTapeTM.encUnary`; blanks use `encOption`; lists use `encList`; and the two action
+`Turing.MultiTapeTM.encUnary`; blanks use `encSilentOption`; lists use `encList`; and the two action
 constructors use the leading-bit tags of `encSum`. Ordinary key and tape-action fields reuse the
 existing `Turing.MultiTapeTM.Universal.eKey` and `.eAct` encodings. The resulting `descLen` is
 therefore a rigorous unary model-code length, not an implementation byte count. It includes the
@@ -274,7 +274,7 @@ unary user-state count, unary operation count, unary initial-state tag, then the
 tail containing the transition list. The list itself consists of framed key/branch pairs. -/
 enc_structure eDesc : Desc where
   tapes : encUnary, states : encUnary, operations : encUnary, q₀ : encUnary,
-  table : (encList (encPair eKey eBranches))
+  table : (encList (encProd eKey eBranches))
 
 /-- Bit length of the injective first-order description encoding. -/
 def descLen (d : Desc) : ℕ := (eDesc d).length
@@ -297,7 +297,7 @@ theorem Desc.q₀_le_descLen (d : Desc) : d.q₀ ≤ descLen d := by
 
 /-- The number of transition-table entries is bounded by the encoded description length. -/
 theorem Desc.table_length_le_descLen (d : Desc) : d.table.length ≤ descLen d := by
-  have := length_le_length_encList (encPair eKey eBranches) d.table
+  have := length_le_length_encList (encProd eKey eBranches) d.table
   enc_len [descLen, eDesc_apply]
 
 /-! ### Exact open semantics -/

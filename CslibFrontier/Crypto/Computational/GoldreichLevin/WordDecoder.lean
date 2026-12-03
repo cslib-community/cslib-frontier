@@ -142,7 +142,7 @@ theorem polyTime_wordCandidate {α : Type} {input : α ↪ List Bool}
     {predictor : α → List Bool → Bool} {dimension : α → ℕ}
     {rows selectors : α → List (List Bool)} {guess : α → List Bool}
     (hpredictor : ComputableInPolyTime (fun p : α × List Bool => predictor p.1 p.2)
-      (encPair input encBits) encBool)
+      (encProd input encBits) encBool)
     (hdimension : ComputableInPolyTime dimension input encUnary)
     (hrows : ComputableInPolyTime rows input (encList encBits))
     (hselectors : ComputableInPolyTime selectors input (encList encBits))
@@ -180,7 +180,7 @@ def wordCandidates (predictor : List Bool → Bool) (dimension : ℕ)
 theorem polyTime_wordCandidates {α : Type} {input : α ↪ List Bool}
     {predictor : α → List Bool → Bool} {dimension : α → ℕ} {rows guesses : α → List (List Bool)}
     (hpredictor : ComputableInPolyTime (fun p : α × List Bool => predictor p.1 p.2)
-      (encPair input encBits) encBool)
+      (encProd input encBits) encBool)
     (hdimension : ComputableInPolyTime dimension input encUnary)
     (hrows : ComputableInPolyTime rows input (encList encBits))
     (hguesses : ComputableInPolyTime guesses input (encList encBits)) :
@@ -244,7 +244,7 @@ theorem polyTime_wordDecode {α : Type} {input : α ↪ List Bool} {f : List Boo
     {predictor : α → List Bool → Bool} {dimension : α → ℕ} {image masks : α → List Bool}
     (degree : ℕ) (hf : ComputableInPolyTime f encBits encBits)
     (hpredictor : ComputableInPolyTime (fun p : α × List Bool => predictor p.1 p.2)
-      (encPair input encBits) encBool)
+      (encProd input encBits) encBool)
     (hdimension : ComputableInPolyTime dimension input encUnary)
     (himage : ComputableInPolyTime image input encBits)
     (hmasks : ComputableInPolyTime masks input encBits) :

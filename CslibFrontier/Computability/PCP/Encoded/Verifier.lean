@@ -11,9 +11,7 @@ public import CslibFrontier.Computability.PCP.Encoded.Basic
 public import CslibFrontier.Computability.Complexity.Classes.PCP
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Foundations.Data.BitString.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Checking an encoded constraint graph with local proof queries
@@ -87,21 +85,8 @@ theorem proofVerdict_answers (width : ℕ) (decode : (Fin width → Bool) → α
 @[fun_prop]
 theorem isPolyTime_proofQueries (width : ℕ) (enc : C ↪ List Bool) :
     ComputableInPolyTime (proofQueries width : Edge C → List ℕ)
-      (encoding enc) (encList encNat) := by
-  have h : ComputableInPolyTime (proofQueries width : Edge C → List ℕ)
-      (encoding enc) (encList encUnary) := by
-    have hsrc : ComputableInPolyTime
-        (fun edge : Edge C => (List.range width).map (fun i => width * edge.src + i))
-        (encoding enc) (encList encUnary) :=
-      ComputableInPolyTime.mapWithInput (.const (encOut := encList encUnary) (List.range width))
-        (by fun_prop)
-    have hdst : ComputableInPolyTime
-        (fun edge : Edge C => (List.range width).map (fun i => width * edge.dst + i))
-        (encoding enc) (encList encUnary) :=
-      ComputableInPolyTime.mapWithInput (.const (encOut := encList encUnary) (List.range width))
-        (by fun_prop)
-    exact hsrc.listAppend' hdst
-  exact h.reencodeList .unary_to_binary
+      (encoding enc) (encList encNat) :=
+  ComputableInPolyTime.reencodeList (by polytime [proofQueries]) .unary_to_binary
 
 /-- A fixed finite decoder and a joint evaluator give an efficient verdict on arbitrary answers. -/
 @[fun_prop]
@@ -243,15 +228,7 @@ theorem polyTime_edgeVerifier (width : ℕ) (decode : (Fin width → Bool) → �
     (heval : ComputableInPolyTime (fun p : C × α × α => eval p.1 p.2.1 p.2.2)
       (encEvalInput enc alphabet) encBool) :
     (edgeVerifier width decode eval).PolyTime (encoding enc) := by
-  constructor
-  case coins =>
-    exact ComputableInPolyTime.unary_to_binary.comp (by
-      change ComputableInPolyTime (fun g : Graph C => Nat.clog 2 g.edges.length)
-        (encoding enc) encUnary
-      fun_prop)
-  all_goals
-    unfold edgeVerifier
-    fun_prop
+  constructor <;> unfold edgeVerifier <;> fun_prop
 
 end Graph
 

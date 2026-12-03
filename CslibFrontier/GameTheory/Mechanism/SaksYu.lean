@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Mechanism.Taxation
 public import Mathlib.Analysis.Convex.Basic
+import CslibFrontier.Foundations.MeasureTheory.Integral.MonotoneBounds
 import CslibFrontier.GameTheory.Mechanism.Bayesian
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
@@ -560,12 +561,8 @@ private theorem valSegInt_ge_left {Ω : Type*} {D : Set (Ω → ℝ)} {g : (Ω �
     · exact le_rfl
   have h0 : φ 0 = w (g u) - u (g u) := by
     simp only [φ, sub_zero, one_smul, zero_smul, add_zero]
-  have hint : IntervalIntegrable φ volume 0 1 := by
-    have hmono' : MonotoneOn φ (uIcc (0 : ℝ) 1) := by rwa [uIcc_of_le zero_le_one]
-    exact hmono'.intervalIntegrable
-  have hle := intervalIntegral.integral_mono_on zero_le_one
-    (intervalIntegrable_const (c := φ 0)) hint fun t ht => hmono ⟨le_rfl, zero_le_one⟩ ht ht.1
-  simpa only [valSegInt, φ, intervalIntegral.integral_const, sub_zero, one_smul, h0] using hle
+  simpa only [valSegInt, φ, sub_zero, one_mul, h0] using
+    (hmono.intervalIntegral_bounds zero_le_one).1
 
 private theorem valSegInt_tri_eq_zero {Ω : Type*} [Finite Ω] {D : Set (Ω → ℝ)}
     {g : (Ω → ℝ) → Ω} (hD : Convex ℝ D)

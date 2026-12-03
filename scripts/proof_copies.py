@@ -1,20 +1,22 @@
 #!/usr/bin/env python3
 """Advisory notice: proof blocks that repeat a block of another proof nearly verbatim.
 
-Usage: python3 scripts/proof_copies.py [--base REF | --all] [--min-lines N] [--min-weight N]
-           [--max-renamed N] [--max-copies N] [--limit N] [--github] [--root DIR]
+Usage: python3 scripts/proof_copies.py [--base REF | --all] [--scope {repo,dir}]
+           [--min-lines N] [--min-weight N] [--max-renamed N] [--max-copies N]
+           [--limit N] [--github] [--root DIR]
 
 A second proof that needs an argument another proof already makes should use a shared lemma
 rather than a copy of the argument (#3725). This tool points authors and reviewers at candidates:
-the same multi-line tactic block in two theorem or lemma proofs of the library, in one file or in
-two files of the same directory. It reads only the sources and needs no build.
+the same multi-line tactic block in two theorem or lemma proofs of the library, in one file, in
+the same directory or across directories. It reads only the sources and needs no build.
 
 By default it examines the `CslibFrontier/` files changed since the merge base of REF (default
 `origin/main`), as `scripts/parallel_defs.py` does, and compares their proofs with every proof in
-the same directory. It reports a pair when at least one of its two blocks contains an added or
+`CslibFrontier/` (`--scope repo`, the default) or only the proofs in the same directory
+(`--scope dir`). It reports a pair when at least one of its two blocks contains an added or
 modified line, so a new copy of an old block is reported and untouched old repetition is not.
 A renamed or moved file counts as added, so its old repetition is reported again. With `--all`
-it examines the whole library, as an audit (well under a minute).
+it examines the whole library, as an audit (under half a minute).
 
 Each proof body becomes a list of logical lines: comments are dropped, whitespace is collapsed, a
 line continues while a bracket is open, and leading `·` bullets and `by` are dropped. Local names
@@ -40,13 +42,13 @@ proofs, extended across one line that differs. It is reported when
    w k := …`) is not a block.
 
 A window of `--min-lines` lines that occurs in more than `--max-copies` (default 12) places of the
-directory is common plumbing rather than a copy, and is ignored. A block that meets a larger
+comparison scope is common plumbing rather than a copy, and is ignored. A block that meets a larger
 block of the same two proofs shows the same lines at another alignment and is dropped. Each pair
 of proofs is reported once, with its largest block; the text counts the others. The defaults
 were calibrated against the repeated-machinery findings of the #3725 audit; the PR that added
 this tool records the calibration. The detector compares text, not meaning: it does not see the
-same argument written differently, a copy in another directory, repetition inside definitions
-and instances, or copied definitions (see `scripts/parallel_defs.py`).
+same argument written differently, repetition inside definitions and instances, or copied
+definitions (see `scripts/parallel_defs.py`).
 
 A candidate is not a finding. If both blocks make the same argument and a lemma would make both
 proofs clearer, prove it once (private if it is plumbing) and use it in both; otherwise leave
@@ -63,6 +65,7 @@ import os
 import re
 import sys
 from collections import defaultdict
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -71,11 +74,18 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from parallel_defs import changed_ranges, escape  # noqa: E402
 from proof_lengths import DECL, command_starts, masks, signature_end  # noqa: E402
 
+_IDENT_PAT = r"«[^»\n]*»(?:\.[^\W\d][\w'!?]*)*|[^\W\d][\w'!?]*(?:\.(?:[^\W\d][\w'!?]*|\d+))*"
+_NUM_PAT = r"\d+(?:\.\d+)?"
+_META_PAT = r"\?[^\W\d][\w'!?]*|\?_"
+_SYM_PAT = r":=|=>|<;>|<\|>|<\||\|>\.|\|>|::|\.\.|\S"
 TOKEN = re.compile(
-    r"(?P<ident>«[^»\n]*»(?:\.[^\W\d][\w'!?]*)*|[^\W\d][\w'!?]*(?:\.(?:[^\W\d][\w'!?]*|\d+))*)"
-    r"|(?P<num>\d+(?:\.\d+)?)|(?P<meta>\?[^\W\d][\w'!?]*|\?_)"
-    r"|(?P<sym>:=|=>|<;>|<\|>|<\||\|>\.|\|>|::|\.\.|\S)")
+    rf"(?P<ident>{_IDENT_PAT})|(?P<num>{_NUM_PAT})|(?P<meta>{_META_PAT})|(?P<sym>{_SYM_PAT})")
+# Non-capturing mirror of `TOKEN` for fast shape-only scanning of background files.
+TOKEN_WORDS = re.compile(rf"{_IDENT_PAT}|{_NUM_PAT}|{_META_PAT}|{_SYM_PAT}")
+_IDENT_START = re.compile(r"[^\W\d]").match
+_NUM_START = re.compile(r"\d").match
 OPEN, CLOSE = "([{⟨⦃", ")]}⟩⦄"
+_OPEN_SET, _CLOSE_SET = frozenset(OPEN), frozenset(CLOSE)
 # Tactic names and keywords: kept in a line's shape, never taken for local names.
 KEYWORDS = frozenset("""
     by at with using only from fun λ do then else if match have haveI let letI show calc suffices
@@ -308,6 +318,87 @@ def normalize(line: Line, local: set[str]) -> None:
     line.substantive = weight >= 3 and bool(norm) and norm[0] not in SIMP_LIKE
 
 
+def line_shape(words: list[str]) -> int | None:
+    """The shape hash of a logical line's raw token strings, identical to `normalize(line, ...)`
+    since local names and non-keyword identifiers both map to `?`. Returns `None` if nothing
+    remains after dropping leading `·` and `by`."""
+    i, n = 0, len(words)
+    while i < n and words[i] in ("·", "by"):
+        i += 1
+    if i == n:
+        return None
+    shape = []
+    for word in words[i:]:
+        c = word[0]
+        if c.isascii():
+            if ("a" <= c <= "z") or ("A" <= c <= "Z") or c == "_":
+                shape.append(word if word in KEYWORDS else "?")
+            elif "0" <= c <= "9":
+                shape.append("#")
+            else:
+                shape.append(word)
+        elif (c == "«" and len(word) > 1) or _IDENT_START(c):
+            shape.append(word if word in KEYWORDS else "?")
+        elif _NUM_START(c):
+            shape.append("#")
+        else:
+            shape.append(word)
+    return hash(tuple(shape))
+
+
+def scan_shapes(text: str, min_lines: int) -> list[list[int]]:
+    """Shape-hash sequences for the proofs of a Lean source file with at least `min_lines`
+    normalized logical lines, without computing local-name sets or normalized tokens."""
+    if "theorem" not in text and "lemma" not in text:
+        return []
+    try:
+        _, syntax = masks(text)
+    except ValueError:
+        return []
+    matches = list(DECL.finditer(syntax))
+    if not matches:
+        return []
+    boundaries = command_starts(syntax) + [len(syntax)]
+    out: list[list[int]] = []
+    for match in matches:
+        start = match.start()
+        end = boundaries[bisect.bisect_right(boundaries, match.end())]
+        try:
+            _, body = signature_end(syntax[start:end])
+        except ValueError:
+            continue
+        shapes: list[int] = []
+        current: list[str] = []
+        depth = 0
+        for raw in syntax[start + body:end].split("\n"):
+            if not raw.strip():
+                continue
+            words = TOKEN_WORDS.findall(raw)
+            if not words:
+                continue
+            if current and (depth > 0 or words[0] == "<;>"):
+                current.extend(words)
+            else:
+                if current:
+                    s = line_shape(current)
+                    if s is not None:
+                        shapes.append(s)
+                current = words
+            for word in words:
+                if len(word) == 1:
+                    if word in _OPEN_SET:
+                        depth += 1
+                    elif word in _CLOSE_SET and depth > 0:
+                        depth -= 1
+        if current:
+            s = line_shape(current)
+            if s is not None:
+                shapes.append(s)
+        if len(shapes) >= min_lines:
+            out.append(shapes)
+    return out
+
+
 def scan_file(text: str, path: str) -> list[Proof]:
     """The theorem and lemma proofs of a Lean source file. Proofs whose statement cannot be
     delimited are skipped."""
@@ -376,16 +467,20 @@ class Copy:
                 f"share {self.n} tactic lines, alike up to local names{notes}.")
 
 
-def diagonals(proofs: list[Proof], window: int, max_copies: int
+def diagonals(proofs: list[Proof], window: int, max_copies: int,
+              allowed: set[tuple[int, ...]] | frozenset[tuple[int, ...]] | None = None
               ) -> dict[tuple[int, int, int], list[int]]:
     """Windows of `window` alike lines in two places, grouped by `(proof a, proof b, j - i)`, as
     the lists of their starts `i` in proof `a`. Windows in more than `max_copies` places are
-    skipped, as are overlapping windows of one proof."""
+    skipped, as are overlapping windows of one proof. When `allowed` is given, only windows in
+    `allowed` are indexed (preserving global `max_copies` filtering on a subset of proofs)."""
     index: dict[tuple[int, ...], list[tuple[int, int]]] = defaultdict(list)
     for p, proof in enumerate(proofs):
         shapes = [line.shape for line in proof.lines]
         for i in range(len(shapes) - window + 1):
-            index[tuple(shapes[i:i + window])].append((p, i))
+            w = tuple(shapes[i:i + window])
+            if allowed is None or w in allowed:
+                index[w].append((p, i))
     found: dict[tuple[int, int, int], list[int]] = defaultdict(list)
     for spots in index.values():
         if not 2 <= len(spots) <= max_copies:
@@ -424,10 +519,12 @@ def score(copy: Copy) -> Copy:
     return copy
 
 
-def copies(proofs: list[Proof], window: int, max_copies: int) -> list[Copy]:
+def copies(proofs: list[Proof], window: int, max_copies: int,
+           allowed: set[tuple[int, ...]] | frozenset[tuple[int, ...]] | None = None
+           ) -> list[Copy]:
     """The maximal runs of alike windows, joined across `MAX_GAP` differing lines."""
     found = []
-    for (p, q, d), starts in diagonals(proofs, window, max_copies).items():
+    for (p, q, d), starts in diagonals(proofs, window, max_copies, allowed=allowed).items():
         runs: list[list[int]] = []  # [first, end, gaps]
         for i in sorted(starts):
             if runs and i <= runs[-1][1] + MAX_GAP:
@@ -456,6 +553,86 @@ def overlaps(span: tuple[int, int], ranges: list[tuple[int, int]] | None) -> boo
     return ranges is None or any(a <= span[1] and span[0] <= b for a, b in ranges)
 
 
+_WORKER_STATE: dict[str, object] = {}
+
+
+def default_jobs() -> int:
+    return min(8, max(1, os.cpu_count() or 1))
+
+
+def _scan_file_worker(rel: str) -> list[Proof]:
+    root: Path = _WORKER_STATE["root"]  # type: ignore[assignment]
+    return scan_file((root / rel).read_text(encoding="utf-8"), rel)
+
+
+def _scan_wanted_worker(rel: str) -> tuple[str, dict[tuple[int, ...], int]]:
+    root: Path = _WORKER_STATE["root"]  # type: ignore[assignment]
+    min_lines: int = _WORKER_STATE["min_lines"]  # type: ignore[assignment]
+    wanted: frozenset[tuple[int, ...]] = _WORKER_STATE["wanted"]  # type: ignore[assignment]
+    max_copies: int = _WORKER_STATE["max_copies"]  # type: ignore[assignment]
+    hits: dict[tuple[int, ...], int] = {}
+    for shapes in scan_shapes((root / rel).read_text(encoding="utf-8"), min_lines):
+        for i in range(len(shapes) - min_lines + 1):
+            w = tuple(shapes[i:i + min_lines])
+            if w in wanted:
+                c = hits.get(w, 0)
+                if c <= max_copies:
+                    hits[w] = c + 1
+    return rel, hits
+
+
+def _scan_files(root: Path, rels: list[str], jobs: int | None = None) -> list[Proof]:
+    """Scan `rels` (relative to `root`), using forked workers on Linux for large batches so
+    `hash` seeds stay consistent across processes."""
+    if not rels:
+        return []
+    workers = default_jobs() if jobs is None else max(1, jobs)
+    if workers > 1 and len(rels) >= 256 and sys.platform.startswith("linux"):
+        import multiprocessing
+        _WORKER_STATE["root"] = root
+        try:
+            ctx = multiprocessing.get_context("fork")
+            proofs: list[Proof] = []
+            with ProcessPoolExecutor(max_workers=min(workers, len(rels)), mp_context=ctx) as pool:
+                for chunk in pool.map(_scan_file_worker, rels, chunksize=64):
+                    proofs.extend(chunk)
+            return proofs
+        except (OSError, PermissionError, RuntimeError):
+            pass
+        finally:
+            _WORKER_STATE.clear()
+    proofs = []
+    for rel in rels:
+        proofs += scan_file((root / rel).read_text(encoding="utf-8"), rel)
+    return proofs
+
+
+def _scan_wanted_shapes(root: Path, rels: list[str], wanted: frozenset[tuple[int, ...]],
+                        min_lines: int, max_copies: int, jobs: int | None = None
+                        ) -> list[tuple[str, dict[tuple[int, ...], int]]]:
+    """Count occurrences of `wanted` shape windows in `rels` without full local-name scanning."""
+    if not rels or not wanted:
+        return []
+    workers = default_jobs() if jobs is None else max(1, jobs)
+    _WORKER_STATE["root"] = root
+    _WORKER_STATE["min_lines"] = min_lines
+    _WORKER_STATE["wanted"] = wanted
+    _WORKER_STATE["max_copies"] = max_copies
+    try:
+        if workers > 1 and len(rels) >= 256 and sys.platform.startswith("linux"):
+            import multiprocessing
+            try:
+                ctx = multiprocessing.get_context("fork")
+                with ProcessPoolExecutor(
+                        max_workers=min(workers, len(rels)), mp_context=ctx) as pool:
+                    return list(pool.map(_scan_wanted_worker, rels, chunksize=64))
+            except (OSError, PermissionError, RuntimeError):
+                pass
+        return [_scan_wanted_worker(rel) for rel in rels]
+    finally:
+        _WORKER_STATE.clear()
+
+
 def directory_proofs(root: Path, directory: str) -> list[Proof]:
     """The proofs of the Lean files directly in `directory` (relative to `root`)."""
     proofs = []
@@ -466,12 +643,14 @@ def directory_proofs(root: Path, directory: str) -> list[Proof]:
 
 def select(proofs: list[Proof], examined: set[str],
            changed: dict[str, list[tuple[int, int]] | None] | None, min_lines: int = 4,
-           min_weight: int = 15, max_renamed: int = 2, max_copies: int = 12) -> list[Copy]:
-    """The reportable copies among the proofs of one directory with a block in an `examined`
-    file; with `changed`, that block must contain a changed line. That block comes first. Each
-    pair of proofs appears once, with its largest copy; the others are in its `others`."""
+           min_weight: int = 15, max_renamed: int = 2, max_copies: int = 12,
+           allowed: set[tuple[int, ...]] | frozenset[tuple[int, ...]] | None = None
+           ) -> list[Copy]:
+    """The reportable copies among `proofs` with a block in an `examined` file; with `changed`,
+    that block must contain a changed line. That block comes first. Each pair of proofs appears
+    once, with its largest copy; the others are in its `others`."""
     pairs: dict[tuple[int, int], list[Copy]] = defaultdict(list)
-    for copy in copies(proofs, min_lines, max_copies):
+    for copy in copies(proofs, min_lines, max_copies, allowed=allowed):
         if reportable(copy, min_lines, min_weight, max_renamed):
             pairs[(id(copy.a), id(copy.b))].append(copy)
     found = []
@@ -503,19 +682,78 @@ def select(proofs: list[Proof], examined: set[str],
 
 
 def find(root: Path, paths: list[str], changed: dict[str, list[tuple[int, int]] | None] | None,
-         **thresholds: int) -> tuple[list[Copy], int]:
-    """The copies with a block in one of `paths` (on a changed line, with `changed`), each file
-    compared with the files of its directory, largest first, and the number of proofs in
-    `paths`."""
-    directories: dict[str, set[str]] = defaultdict(set)
-    for rel in paths:
-        directories[rel.rsplit("/", 1)[0]].add(rel)
+         *, scope: str = "repo", **thresholds: int) -> tuple[list[Copy], int]:
+    """The copies with a block in one of `paths` (on a changed line, with `changed`), largest
+    first, and the number of proofs in `paths`. With `scope="repo"` (default), each file is
+    compared against every `CslibFrontier/**/*.lean` file; with `scope="dir"`, only against
+    files in the same directory."""
+    if scope not in ("repo", "dir"):
+        raise ValueError(f"invalid scope {scope!r}")
     found: list[Copy] = []
     examined = 0
-    for directory, files in sorted(directories.items()):
-        proofs = directory_proofs(root, directory)
-        examined += sum(p.path in files for p in proofs)
-        found += select(proofs, files, changed, **thresholds)
+    if scope == "dir":
+        directories: dict[str, set[str]] = defaultdict(set)
+        for rel in paths:
+            directories[rel.rsplit("/", 1)[0]].add(rel)
+        dir_files = {d: sorted(str(p.relative_to(root)) for p in (root / d).glob("*.lean"))
+                     for d in sorted(directories)}
+        all_files = [rel for rels in dir_files.values() for rel in rels]
+        if len(all_files) >= 256:
+            by_dir: dict[str, list[Proof]] = defaultdict(list)
+            for proof in _scan_files(root, all_files):
+                by_dir[proof.path.rsplit("/", 1)[0]].append(proof)
+            for directory, files in sorted(directories.items()):
+                proofs = by_dir.get(directory, [])
+                examined += sum(p.path in files for p in proofs)
+                found += select(proofs, files, changed, **thresholds)
+        else:
+            for directory, files in sorted(directories.items()):
+                proofs = directory_proofs(root, directory)
+                examined += sum(p.path in files for p in proofs)
+                found += select(proofs, files, changed, **thresholds)
+    else:
+        lib_dir = root / "CslibFrontier"
+        lib_files = [str(p.relative_to(root)) for p in lib_dir.rglob("*.lean")] \
+            if lib_dir.is_dir() else []
+        pool = sorted({*lib_files, *paths})
+        exam_set = set(paths)
+        if exam_set >= set(pool):
+            proofs = _scan_files(root, pool)
+            examined = sum(p.path in exam_set for p in proofs)
+            found = select(proofs, exam_set, changed, **thresholds)
+        else:
+            min_lines = thresholds.get("min_lines", 4)
+            max_copies = thresholds.get("max_copies", 12)
+            exam_proofs = _scan_files(root, sorted(exam_set))
+            examined = len(exam_proofs)
+            counts: dict[tuple[int, ...], int] = defaultdict(int)
+            wanted: set[tuple[int, ...]] = set()
+            for proof in exam_proofs:
+                if min_lines <= 0 or len(proof.lines) < min_lines:
+                    continue
+                touched = changed is None or overlaps(
+                    (proof.lines[0].start, proof.lines[-1].end), changed.get(proof.path, []))
+                shapes = [line.shape for line in proof.lines]
+                for i in range(len(shapes) - min_lines + 1):
+                    w = tuple(shapes[i:i + min_lines])
+                    counts[w] += 1
+                    if touched:
+                        wanted.add(w)
+            if wanted and max_copies >= 2:
+                bg_files = [rel for rel in pool if rel not in exam_set]
+                win_files: dict[tuple[int, ...], list[str]] = defaultdict(list)
+                for rel, hits in _scan_wanted_shapes(
+                        root, bg_files, frozenset(wanted), min_lines, max_copies):
+                    for w, c in hits.items():
+                        counts[w] += c
+                        if counts[w] <= max_copies:
+                            win_files[w].append(rel)
+                allowed = {w for w in wanted if 2 <= counts[w] <= max_copies}
+                if allowed:
+                    needed_bg = sorted({rel for w in allowed for rel in win_files.get(w, ())})
+                    bg_proofs = _scan_files(root, needed_bg)
+                    found = select(sorted(exam_proofs + bg_proofs, key=lambda p: p.path),
+                                   exam_set, changed, allowed=allowed, **thresholds)
     found.sort(key=lambda c: (-c.weight, c.a.path, c.span()))
     return found, examined
 
@@ -559,7 +797,7 @@ def run(args: argparse.Namespace) -> int:
     if not paths:
         print(f"{TITLE}: no `CslibFrontier/` file added or modified.")
         return 0
-    found, examined = find(root, paths, changed, min_lines=args.min_lines,
+    found, examined = find(root, paths, changed, scope=args.scope, min_lines=args.min_lines,
                            min_weight=args.min_weight, max_renamed=args.max_renamed,
                            max_copies=args.max_copies)
     report = markdown(found, examined, args.limit)
@@ -580,6 +818,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="comparison ref; changes are taken from its merge base with HEAD")
     parser.add_argument("--all", action="store_true",
                         help="examine every proof of the library (an audit)")
+    parser.add_argument("--scope", choices=("repo", "dir"), default="repo",
+                        help="compare proofs across all of `CslibFrontier/` (`repo`, default) "
+                        "or only within the same directory (`dir`)")
     parser.add_argument("--min-lines", type=int, default=4,
                         help="the fewest alike logical lines in a block (default 4)")
     parser.add_argument("--min-weight", type=int, default=15,
@@ -588,7 +829,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-renamed", type=int, default=2,
                         help="the most pairs of differing names or numerals (default 2)")
     parser.add_argument("--max-copies", type=int, default=12,
-                        help="ignore line windows found in more places of a directory "
+                        help="ignore line windows found in more places of the comparison scope "
                         "(default 12)")
     parser.add_argument("--limit", type=int, default=10, help="report at most this many")
     parser.add_argument("--github", action="store_true",

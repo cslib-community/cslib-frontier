@@ -109,8 +109,8 @@ private theorem indexedTargets_disjoint {α : Type} {yes no : α × ℕ → ℤ}
  time with unary output. Disjointness concerns used indices; zero targets are allowed. -/
 theorem mem_WPP_of_disjoint_indexed_targets {α : Type} {enc : α ↪ List Bool} {A : Set α}
     {g : α → ℤ} {yes no : α × ℕ → ℤ} {ry rn : α → ℕ} (hg : g ∈ GapP enc)
-    (hy : ComputableInPolyTime yes (encPair enc encUnary) encIntBin)
-    (hn : ComputableInPolyTime no (encPair enc encUnary) encIntBin)
+    (hy : ComputableInPolyTime yes (encProd enc encUnary) encIntBin)
+    (hn : ComputableInPolyTime no (encProd enc encUnary) encIntBin)
     (hry : ComputableInPolyTime ry enc encUnary)
     (hrn : ComputableInPolyTime rn enc encUnary)
     (hd : ∀ a i, i < ry a → ∀ j, j < rn a → yes (a, i) ≠ no (a, j))
@@ -125,8 +125,8 @@ Cross-family disjointness holds at all natural lengths and both counts have unar
 certificates. The standard positive polynomial-size families are instances. -/
 theorem mem_LWPP_of_disjoint_indexed_targets {α : Type} {enc : α ↪ List Bool} {A : Set α}
     {g : α → ℤ} {yes no : ℕ × ℕ → ℤ} {ry rn : ℕ → ℕ} (hg : g ∈ GapP enc)
-    (hy : ComputableInPolyTime yes (encPair encUnary encUnary) encIntBin)
-    (hn : ComputableInPolyTime no (encPair encUnary encUnary) encIntBin)
+    (hy : ComputableInPolyTime yes (encProd encUnary encUnary) encIntBin)
+    (hn : ComputableInPolyTime no (encProd encUnary encUnary) encIntBin)
     (hry : ComputableInPolyTime ry encUnary encUnary)
     (hrn : ComputableInPolyTime rn encUnary encUnary)
     (hd : ∀ n i, i < ry n → ∀ j, j < rn n → yes (n, i) ≠ no (n, j))

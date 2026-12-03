@@ -24,11 +24,11 @@ universe u
 
 /-- The first component of a standard framed pair. -/
 theorem fst {β₁ β₂ : Type u} (enc₁ : β₁ ↪ List Bool) (enc₂ : β₂ ↪ List Bool) :
-    ComputableInDegree Prod.fst (encPair enc₁ enc₂) enc₁ 1 1 := PairEncoding.fst enc₂
+    ComputableInDegree Prod.fst (encProd enc₁ enc₂) enc₁ 1 1 := PairEncoding.fst enc₂
 
 /-- The second component of a standard framed pair. -/
 theorem snd {β₁ β₂ : Type u} (enc₁ : β₁ ↪ List Bool) (enc₂ : β₂ ↪ List Bool) :
-    ComputableInDegree Prod.snd (encPair enc₁ enc₂) enc₂ 1 1 := PairEncoding.snd enc₁
+    ComputableInDegree Prod.snd (encProd enc₁ enc₂) enc₂ 1 1 := PairEncoding.snd enc₁
 
 variable {d₁ e₁ d₂ e₂ : ℕ}
 
@@ -37,13 +37,13 @@ theorem prod {α β₁ β₂ : Type u} {encIn : α ↪ List Bool}
     {enc₁ : β₁ ↪ List Bool} {enc₂ : β₂ ↪ List Bool}
     {f : α → β₁} {g : α → β₂} (hf : ComputableInDegree f encIn enc₁ d₁ e₁)
     (hg : ComputableInDegree g encIn enc₂ d₂ e₂) :
-    ComputableInDegree (fun x => (f x, g x)) encIn (encPair enc₁ enc₂) (max d₁ d₂)
+    ComputableInDegree (fun x => (f x, g x)) encIn (encProd enc₁ enc₂) (max d₁ d₂)
       (max e₁ e₂) :=
   ⟨(hf.pair hg).1, (((hf.2.smul 2).add_const 1).add_max hg.2).mono fun x => by simp⟩
 
 /-- Adding an element in front of a framed list: the identity on encoded words. -/
 theorem cons {α : Type} (enc : α ↪ List Bool) :
-    ComputableInDegree (fun p : α × List α => p.1 :: p.2) (encPair enc (encList enc))
+    ComputableInDegree (fun p : α × List α => p.1 :: p.2) (encProd enc (encList enc))
       (encList enc) 1 1 :=
   of_eq fun _ => rfl
 
@@ -63,7 +63,7 @@ theorem listHeadD {α : Type*} (enc : α ↪ List Bool) (fallback : α) :
 The input universe is independent of the pair's universe. -/
 theorem fst' {α : Type*} {β₁ β₂ : Type u} {encIn : α ↪ List Bool}
     {enc₁ : β₁ ↪ List Bool} {enc₂ : β₂ ↪ List Bool} {d e : ℕ}
-    {f : α → β₁ × β₂} (h : ComputableInDegree f encIn (encPair enc₁ enc₂) d e) :
+    {f : α → β₁ × β₂} (h : ComputableInDegree f encIn (encProd enc₁ enc₂) d e) :
     ComputableInDegree (fun x => (f x).1) encIn enc₁ (max d e) e :=
   ((fst enc₁ enc₂).comp h).mono
 
@@ -71,7 +71,7 @@ theorem fst' {α : Type*} {β₁ β₂ : Type u} {encIn : α ↪ List Bool}
 The input universe is independent of the pair's universe. -/
 theorem snd' {α : Type*} {β₁ β₂ : Type u} {encIn : α ↪ List Bool}
     {enc₁ : β₁ ↪ List Bool} {enc₂ : β₂ ↪ List Bool} {d e : ℕ}
-    {f : α → β₁ × β₂} (h : ComputableInDegree f encIn (encPair enc₁ enc₂) d e) :
+    {f : α → β₁ × β₂} (h : ComputableInDegree f encIn (encProd enc₁ enc₂) d e) :
     ComputableInDegree (fun x => (f x).2) encIn enc₂ (max d e) e :=
   ((snd enc₁ enc₂).comp h).mono
 
@@ -95,7 +95,7 @@ theorem isEmpty {β : Type*} {enc₁ : β ↪ List Bool} {enc : List β ↪ List
 
 /-- Adding an element at the end of a framed list. -/
 theorem snoc {α : Type} (enc : α ↪ List Bool) :
-    ComputableInDegree (fun p : List α × α => p.1 ++ [p.2]) (encPair (encList enc) enc)
+    ComputableInDegree (fun p : List α × α => p.1 ++ [p.2]) (encProd (encList enc) enc)
       (encList enc) 1 1 :=
   ((fst (encList enc) enc).append ((ComputableInDegree.of_delimit (f := id) (encIn := enc)
       (encMid := encDelimited enc) fun _ => rfl).comp (snd (encList enc) enc))
@@ -104,7 +104,7 @@ theorem snoc {α : Type} (enc : α ↪ List Bool) :
 /-- Concatenating two framed lists. -/
 theorem listAppend {α : Type} (enc : α ↪ List Bool) :
     ComputableInDegree (fun p : List α × List α => p.1 ++ p.2)
-      (encPair (encList enc) (encList enc)) (encList enc) 1 1 :=
+      (encProd (encList enc) (encList enc)) (encList enc) 1 1 :=
   ((fst (encList enc) (encList enc)).append (snd (encList enc) (encList enc))
     fun _ => by simp).mono
 

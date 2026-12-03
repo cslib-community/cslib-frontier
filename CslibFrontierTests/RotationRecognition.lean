@@ -7,10 +7,10 @@ Authors: Erik Demaine
 -- upstream: local-only (tests of the finite recognition compiler)
 
 import CslibFrontier.Computability.PolyTime.Graph.RotationSystem.Recognition.Recovery
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.CSPCorrectness
 
-/-! Small kernel-checked examples of frozen queries, successful candidate recovery and malformed
-inputs, alongside ordinary theorem clients. These examples do not establish the separate
-algebraic/topological criterion or test generated code. -/
+/-! Small kernel-checked examples of frozen queries, ordered incidence recovery and malformed
+inputs, alongside ordinary clients of the recovery correctness and polynomial-time theorems. -/
 
 open Cslib.Complexity Cslib.Complexity.Graph Cslib.Complexity.Graph.RotationRecognition
 open Cslib.Logic.PL
@@ -45,6 +45,11 @@ example : recoverCSP (body [[]]) = some ⟨[]⟩ := by decide +kernel
 example : (recoverCSP (body [[0, 0, 0]])).isSome = true := by decide +kernel
 example : (recoverCSP (body [[0], [0], [0]])).isSome = true := by decide +kernel
 example : (recoverCSP (body [[], []])).isSome = true := by decide +kernel
+
+-- The recovered rotation follows both copies of a repeated variable and admits an empty scope.
+example : ∃ r : RotationSystem (CSP.incidenceGraph (body [[0, 0], []])),
+    r.NumericalGenusZero ∧ CSP.RespectsArgumentOrder r :=
+  (recoverCSP_exists_iff _).mp (Option.isSome_iff_exists.mp (by decide +kernel))
 
 private def allFree : FixedRotationInput := ⟨⟨[0, 1], [(0, 0), (0, 1), (0, 1)]⟩, [none, none]⟩
 

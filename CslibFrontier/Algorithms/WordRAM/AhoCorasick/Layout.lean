@@ -107,7 +107,10 @@ theorem fits_of_le_outBase {inp : Input} {w v : ℕ} (hw : Fits w inp.wordBound)
     (hv : v ≤ inp.outBase) : Fits w v :=
   hw.of_le (by have := wordBound_eq_outBase inp; omega)
 
-private theorem fits_matrix_cell {inp : Input} {w base u c : ℕ} (hw : Fits w inp.wordBound)
+/-- For an in-bounds cell `(u, c)` of a flat `maxS × alphabetSize` matrix at `base` fitting below
+`inp.outBase`, the row offset `u * inp.alphabetSize`, cell offset `u * inp.alphabetSize + c`, and
+encoded address `base + (u * inp.alphabetSize + c)` all fit in `w`-bit words. -/
+theorem fits_matrix_cell {inp : Input} {w base u c : ℕ} (hw : Fits w inp.wordBound)
     (hu : u < inp.maxS) (hc : c < inp.alphabetSize)
     (hbase : base + inp.maxS * inp.alphabetSize ≤ inp.outBase) :
     Fits w (u * inp.alphabetSize) ∧ Fits w (u * inp.alphabetSize + c) ∧
@@ -118,14 +121,19 @@ private theorem fits_matrix_cell {inp : Input} {w base u c : ℕ} (hw : Fits w i
   have hoff : Fits w (u * inp.alphabetSize + c) := hcell.of_le (Nat.le_add_left _ _)
   exact ⟨hoff.of_le (Nat.le_add_right _ _), hoff, hcell⟩
 
-private theorem read_update_array_cell {mem f : ℕ → ℕ} {base i j val : ℕ}
+/-- Updating the encoded array address `base + j` in `mem` to `val` and reading cell `base + i`
+matches updating the logical array `f` at index `j` to `val`, assuming `mem (base + i) = f i`. -/
+theorem read_update_array_cell {mem f : ℕ → ℕ} {base i j val : ℕ}
     (hread : mem (base + i) = f i) :
     Function.update mem (base + j) val (base + i) = Function.update f j val i := by
   rw [Function.update_apply_of_injective mem (f := fun k => base + k)
     (fun _ _ h => Nat.add_left_cancel h)]
   simp only [Function.update_apply, hread]
 
-private theorem read_update_matrix_cell {mem : ℕ → ℕ} {base cols u v c a val old : ℕ}
+/-- Updating the row-major encoded matrix address `base + (v * cols + a)` in `mem` to `val` and
+reading cell `(u, c)` at `base + u * cols + c` yields `val` when `(u, c) = (v, a)` and preserves
+its prior value `old` otherwise, for in-bounds columns `c, a < cols`. -/
+theorem read_update_matrix_cell {mem : ℕ → ℕ} {base cols u v c a val old : ℕ}
     (hc : c < cols) (ha : a < cols) (hread : mem (base + u * cols + c) = old) :
     Function.update mem (base + (v * cols + a)) val (base + u * cols + c) =
       if u = v ∧ c = a then val else old := by

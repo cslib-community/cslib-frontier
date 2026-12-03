@@ -23,20 +23,19 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Probabilistic.PPT
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible
 import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
-import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Polynomial-time reduction witnesses for VOLE-ACT-MQ credit conservation
@@ -257,7 +256,7 @@ def toActTyped {Message Tail : Type}
   fun spk =>
     ProbOracleComp.simulate
       (fun req : Unit × List Bool =>
-        encOption encBits <$> ProbOracleComp.query
+        encSilentOption encBits <$> ProbOracleComp.query
           (requestMapCommitment (Decoder.pair decM decT).decode
             (Conservation.wordRequestDecoder.decode req.2)))
       (A n (encWordPair (spk, paramWord)))
@@ -266,8 +265,8 @@ def toActTyped {Message Tail : Type}
 
 /-- Uniform word-level realization of `ACTMQ.rangeBoundedAdversary`: decodes each `Request` word
 via `Conservation.wordRequestDecoder`, checks `requestInRange (bound n)` against binary `bound n`,
-returns `encOption encBits none` immediately when out of range, and otherwise forwards the query
-with reply truncation `replyBound n (keys.length + req.2.length) + 1`. -/
+returns `encSilentOption encBits none` immediately when out of range, and otherwise forwards the
+query with reply truncation `replyBound n (keys.length + req.2.length) + 1`. -/
 def rangeBoundedAdversaryWord (replyBound : ℕ → ℕ → ℕ) (bound : ℕ → ℕ)
     (A : Conservation.WordExtractedAdversary) : Conservation.WordExtractedAdversary :=
   fun n keys =>
@@ -276,7 +275,7 @@ def rangeBoundedAdversaryWord (replyBound : ℕ → ℕ → ℕ) (bound : ℕ �
         if requestInRange (bound n) (Conservation.wordRequestDecoder.decode req.2) then
           List.take (replyBound n (keys.length + req.2.length) + 1) <$> ProbOracleComp.query req
         else
-          pure (encOption encBits none))
+          pure (encSilentOption encBits none))
       (A n keys)
 
 private theorem computableInPolyTime_requestInRange :
@@ -284,53 +283,13 @@ private theorem computableInPolyTime_requestInRange :
       (fun p : ℕ × Conservation.Request (List Bool) (List Bool) (List Bool) (List Bool)
           (List Bool) =>
         requestInRange p.1 p.2)
-      (encProd encNat Conservation.encWordRequest) encBool := by
-  let encE := encProd encNat Conservation.encWordRequest
-  let ETy := ℕ × Conservation.Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)
-  have hfst := ComputableInPolyTime.fst encNat Conservation.encWordRequest
-  have hsnd := ComputableInPolyTime.snd encNat Conservation.encWordRequest
-  have hi : ComputableInPolyTime
-      (fun q : ETy × Conservation.IssueRequest (List Bool) (List Bool) (List Bool) (List Bool) =>
-        decide (q.2.amount < q.1.1 ∧ 0 < q.1.1))
-      (encProd encE Conservation.encIssueRequest) encBool := by
-    have hq1 := ComputableInPolyTime.fst encE Conservation.encIssueRequest
-    have hq2 := ComputableInPolyTime.snd encE Conservation.encIssueRequest
-    have hb := hfst.comp hq1
-    have h1 := ComputableInPolyTime.binary_lt' (Conservation.encIssueRequest_amount_polyTime hq2) hb
-    have h2 := ComputableInPolyTime.binary_lt' (ComputableInPolyTime.const 0) hb
-    exact (ComputableInPolyTime.bool_and.comp (h1.prod h2)).of_enc_eq fun q =>
-      congrArg encBool (Bool.decide_and _ _).symm
-  have hs : ComputableInPolyTime
-      (fun q : ETy × Conservation.SpendRequest (List Bool) (List Bool) (List Bool) (List Bool)
-          (List Bool) =>
-        decide (q.2.oldCredit < q.1.1 ∧ q.2.oldRefund < q.1.1 ∧
-          q.2.newCredit < q.1.1 ∧ q.2.refund < q.1.1 ∧ q.2.debit < q.1.1))
-      (encProd encE Conservation.encSpendRequest) encBool := by
-    have hq1 := ComputableInPolyTime.fst encE Conservation.encSpendRequest
-    have hq2 := ComputableInPolyTime.snd encE Conservation.encSpendRequest
-    have hb := hfst.comp hq1
-    have h1 := ComputableInPolyTime.binary_lt'
-      (Conservation.encSpendRequest_oldCredit_polyTime hq2) hb
-    have h2 := ComputableInPolyTime.binary_lt'
-      (Conservation.encSpendRequest_oldRefund_polyTime hq2) hb
-    have h3 := ComputableInPolyTime.binary_lt'
-      (Conservation.encSpendRequest_newCredit_polyTime hq2) hb
-    have h4 := ComputableInPolyTime.binary_lt'
-      (Conservation.encSpendRequest_refund_polyTime hq2) hb
-    have h5 := ComputableInPolyTime.binary_lt'
-      (Conservation.encSpendRequest_debit_polyTime hq2) hb
-    have hand45 := ComputableInPolyTime.bool_and.comp (h4.prod h5)
-    have hand345 := ComputableInPolyTime.bool_and.comp (h3.prod hand45)
-    have hand2345 := ComputableInPolyTime.bool_and.comp (h2.prod hand345)
-    have hand12345 := ComputableInPolyTime.bool_and.comp (h1.prod hand2345)
-    exact hand12345.of_enc_eq fun q => by
-      simp only [Bool.decide_and]
-      rfl
-  exact Conservation.computableInPolyTime_requestElim
+      (encProd encNat Conservation.encWordRequest) encBool :=
+  Conservation.computableInPolyTime_requestElim
     (fun p i => decide (i.amount < p.1 ∧ 0 < p.1))
     (fun p s => decide (s.oldCredit < p.1 ∧ s.oldRefund < p.1 ∧
       s.newCredit < p.1 ∧ s.refund < p.1 ∧ s.debit < p.1))
-    hsnd hi hs fun p => by cases p.2 <;> rfl
+    (ComputableInPolyTime.snd _ _) (by realize_ppt) (by realize_ppt) fun p => by
+      cases p.2 <;> rfl
 
 /-- `rangeBoundedAdversaryWord` is uniform strict oracle PPT whenever `replyBound` (unary), binary
 `bound` (`encNat`), and `A` are polynomial-time. -/
@@ -340,66 +299,24 @@ theorem isOraclePPT_rangeBoundedAdversaryWord
     {bound : ℕ → ℕ} (hbound : ComputableInPolyTime bound encUnary encNat)
     {A : Conservation.WordExtractedAdversary} (hA : IsOraclePPT encBits A) :
     IsOraclePPT encBits (rangeBoundedAdversaryWord replyBound bound A) := by
-  let encP := encProd encUnary encBits
-  let encReq := encProd (encFinEnum Unit) encBits
-  let encH := encProd encP encReq
-  have hp := ComputableInPolyTime.fst encP encReq
-  have hq := ComputableInPolyTime.snd encP encReq
-  have hcond : ComputableInPolyTime
-      (fun x : (ℕ × List Bool) × (Unit × List Bool) =>
-        requestInRange (bound x.1.1) (Conservation.wordRequestDecoder.decode x.2.2))
-      encH encBool :=
-    computableInPolyTime_requestInRange.comp
-      ((hbound.comp hp.fst').prod
-        (Conservation.wordRequestDecoder.computableInPolyTime.comp hq.snd'))
-  have hlim : ComputableInPolyTime
-      (fun x : (ℕ × List Bool) × (Unit × List Bool) =>
-        replyBound x.1.1 (x.1.2.length + x.2.2.length) + 1)
-      encH encUnary :=
-    ComputableInPolyTime.unary_add.comp
-      ((hreplyBound.comp (hp.fst'.prod (ComputableInPolyTime.unary_add.comp
-        ((ComputableInPolyTime.length_bits.comp hp.snd').prod
-          (ComputableInPolyTime.length_bits.comp hq.snd'))))).prod
-        (ComputableInPolyTime.const 1))
-  have hqt : IsOraclePPTOn encH encBits
-      (fun x : (ℕ × List Bool) × (Unit × List Bool) =>
-        List.take (replyBound x.1.1 (x.1.2.length + x.2.2.length) + 1) <$>
-          ProbOracleComp.query x.2) := by
-    have h := IsOraclePPTOn.query_take (input := encH) () hq.snd' hlim
-    convert h using 1
-  have hhandler : IsOraclePPTOn encH encBits
-      (fun x : (ℕ × List Bool) × (Unit × List Bool) =>
-        if requestInRange (bound x.1.1) (Conservation.wordRequestDecoder.decode x.2.2) then
-          List.take (replyBound x.1.1 (x.1.2.length + x.2.2.length) + 1) <$>
-            ProbOracleComp.query x.2
-        else
-          pure (encOption encBits none)) :=
-    IsOraclePPTOn.cond hcond hqt
-      (ComputableInPolyTime.const (encOption encBits none)).isOraclePPTOn
-  have hres : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × List Bool => replyBound p.1.1 (p.1.2.length + p.2.length) + 1)
-      (encProd encP encBits) encUnary :=
-    hlim.comp ((ComputableInPolyTime.fst encP encBits).prod
-      ((ComputableInPolyTime.const ()).prod (ComputableInPolyTime.snd encP encBits)))
-  have hinterp := hA.on.interpret_preprocess_open'
-    (operationEncoding := encFinEnum Unit)
+  have := computableInPolyTime_requestInRange
+  refine ((hA.on.interpret_preprocess_open' (operationEncoding := encFinEnum Unit)
     (handler := fun (p : ℕ × List Bool) (req : Unit × List Bool) =>
       if requestInRange (bound p.1) (Conservation.wordRequestDecoder.decode req.2) then
         List.take (replyBound p.1 (p.2.length + req.2.length) + 1) <$> ProbOracleComp.query req
       else
-        pure (encOption encBits none))
-    (prepare := fun p => p)
-    (resources := fun p w => replyBound p.1 (p.2.length + w.length) + 1)
-    ComputableInPolyTime.id' hhandler hres fun p req reply hreply => by
+        pure (encSilentOption encBits none))
+    (prepare := id) (resources := fun p w => replyBound p.1 (p.2.length + w.length) + 1)
+    ComputableInPolyTime.id' (by realize_ppt) (by realize_ppt) fun p req reply hreply => by
       split_ifs at hreply
       · obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
         exact List.length_take_le _ _
       · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hreply
-        have hlen0 : (encOption encBits none).length ≤ 1 := by simp [encOption]
-        exact hlen0.trans (Nat.le_add_left _ _)
-  refine (hinterp.congr fun a State oracle s => ?_).isOraclePPT
-  simp only [rangeBoundedAdversaryWord, ProbOracleComp.simulate,
-    OracleComp.substitute_eq_interpret]
+        have hlen0 : (encSilentOption encBits none).length ≤ 1 := by simp [encSilentOption]
+        exact hlen0.trans (Nat.le_add_left _ _)).congr
+    fun _ _ _ _ => by
+      simp only [rangeBoundedAdversaryWord, ProbOracleComp.simulate,
+        OracleComp.substitute_eq_interpret, id_eq]).isOraclePPT
 
 end
 
@@ -478,37 +395,6 @@ end
 
 @[expose] public section
 
-private theorem match_triple_assoc_eq {α β γ : Type} :
-    (fun x : α × β × γ => match x with | (a, b, c) => ((a, b), c)) =
-      fun x => ((x.1, x.2.1), x.2.2) :=
-  funext fun ⟨_, _, _⟩ => rfl
-
-private theorem match_pair_assoc_eq {α β γ : Type} :
-    (fun x : (α × β) × γ => match x with | ((a, b), c) => (a, b, c)) =
-      fun x => (x.1.1, x.1.2, x.2) :=
-  funext fun ⟨⟨_, _⟩, _⟩ => rfl
-
-private theorem computableInPolyTime_targetContains {α : Type} {encα : α ↪ List Bool}
-    {targetWord : List Bool → List Bool → List Bool → List Bool}
-    (htarget : ComputableInPolyTime
-      (fun p : List Bool × List Bool × List Bool => targetWord p.1 p.2.1 p.2.2)
-      encWordTriple encBits)
-    {param : α → List Bool} (hparam : ComputableInPolyTime param encα encBits)
-    {acc : α → List WordClawClaim}
-    (hacc : ComputableInPolyTime acc encα encWordClawClaimList)
-    {y : α → List Bool} (hy : ComputableInPolyTime y encα encBits) :
-    ComputableInPolyTime
-      (fun q : α =>
-        (acc q |>.map fun c => targetWord (param q) c.message c.opening).contains (y q))
-      encα encBool := by
-  have ha := ComputableInPolyTime.fst encBits encWordClawClaim
-  have hc := ComputableInPolyTime.snd encBits encWordClawClaim
-  have hbody := htarget.comp
-    (ha.prod ((encWordClawClaim_message_polyTime hc).prod
-      (encWordClawClaim_opening_polyTime hc)))
-  have hmap := ComputableInPolyTime.mapWith hbody hparam hacc
-  exact (ComputableInPolyTime.decide_mem hmap hy).of_enc_eq fun q => by simp
-
 private theorem isOraclePPTOn_clawReductionHandlerWord {M' : Type} {encM' : M' ↪ List Bool}
     (D : Decoder encM') (S : WordSignatureScheme) {sigBound : ℕ → ℕ → ℕ}
     (hsigBound : ComputableInPolyTime (fun p : ℕ × ℕ => sigBound p.1 p.2) encNatPair encUnary)
@@ -522,149 +408,7 @@ private theorem isOraclePPTOn_clawReductionHandlerWord {M' : Type} {encM' : M' �
     IsOraclePPTOn encClawCall encClawReply
       (fun ⟨caller, req, acc⟩ =>
         clawReductionHandlerWord D S sigBound targetWord embedWord caller.1 caller.2 req acc) := by
-  let CallTy := (ℕ × List Bool) × (Unit × List Bool) × ClawStateAcc
-  have hfst := ComputableInPolyTime.fst encParamInput
-    (encProd (encProd (encFinEnum Unit) encBits) encWordClawClaimList)
-  have hsnd := ComputableInPolyTime.snd encParamInput
-    (encProd (encProd (encFinEnum Unit) encBits) encWordClawClaimList)
-  have hn := hfst.fst'
-  have hkeys := wordPairDecoder.computableInPolyTime.comp hfst.snd'
-  have hspk := hkeys.fst'
-  have hparam := hkeys.snd'
-  have hpay := (payloadDecoderOf D).computableInPolyTime.comp hsnd.fst'.snd'
-  have hm := hembed.comp (hparam.prod (encPayloadOf_message_polyTime encM' hpay))
-  have ho := encPayloadOf_opening_polyTime encM' hpay
-  have hy := htarget.comp (hparam.prod (hm.prod ho))
-  have hqWord := ComputableInPolyTime.encoding_comp (hm.prod ho)
-  have hlim := hsigBound.comp (hn.prod (ComputableInPolyTime.length_bits.comp hy))
-  have hquery := IsOraclePPTOn.query_take () hqWord hlim
-  have hq1 := ComputableInPolyTime.fst encClawCall encBits
-  have hsig := ComputableInPolyTime.snd encClawCall encBits
-  have hparam1 := hparam.comp hq1
-  have hy1 := hy.comp hq1
-  have hacc1 := hsnd.snd'.comp hq1
-  have hver := S.computableInPolyTime_verify_comp (hspk.comp hq1) hy1 hsig
-  have hmem := computableInPolyTime_targetContains htarget hparam1 hacc1 hy1
-  have hcond :=
-    ComputableInPolyTime.bool_and.comp (hver.prod (ComputableInPolyTime.bool_not.comp hmem))
-  have hnewAcc : ComputableInPolyTime
-      (fun q : CallTy × List Bool =>
-        let acc := q.1.2.2
-        let mWord := embedWord (wordPairDecoder.decode q.1.1.2).2
-          ((payloadDecoderOf D).decode q.1.2.1.2).message
-        let openW := ((payloadDecoderOf D).decode q.1.2.1.2).opening
-        acc ++ [⟨mWord, openW, q.2⟩])
-      (encProd encClawCall encBits) encWordClawClaimList :=
-    (ComputableInPolyTime.listAppend encWordClawClaim).comp
-      (hacc1.prod ((ComputableInPolyTime.cons encWordClawClaim).comp
-        ((encWordClawClaim_mk_polyTime (hm.comp hq1) (ho.comp hq1) hsig).prod
-          (ComputableInPolyTime.const []))))
-  have haccOut := ComputableInPolyTime.ite hcond hnewAcc hacc1
-  have hpost : ComputableInPolyTime
-      (fun q : CallTy × List Bool =>
-        let (spk, paramWord) := wordPairDecoder.decode q.1.1.2
-        let payload := (payloadDecoderOf D).decode q.1.2.1.2
-        let mWord := embedWord paramWord payload.message
-        let y := targetWord paramWord mWord payload.opening
-        let acc' :=
-          if S.verify spk y q.2 &&
-              !(q.1.2.2.map fun c => targetWord paramWord c.message c.opening).contains y then
-            q.1.2.2 ++ [⟨mWord, payload.opening, q.2⟩]
-          else
-            q.1.2.2
-        (q.2, acc'))
-      (encProd encClawCall encBits) encClawReply :=
-    hsig.prod haccOut
-  simpa only [clawReductionHandlerWord, bind_pure_comp, Function.comp_def] using
-    hquery.map_with hpost
-
-private theorem mem_support_clawReductionHandlerWord_length_le
-    {M' : Type} {encM' : M' ↪ List Bool} (D : Decoder encM') (S : WordSignatureScheme)
-    {sigBound : ℕ → ℕ → ℕ}
-    {targetWord : List Bool → List Bool → List Bool → List Bool}
-    {embedWord : List Bool → M' → List Bool}
-    {kc kd pc pd dc dd mc md tc td sc sd : ℕ}
-    (hk : ∀ w : List Bool, (wordPairDecoder.decode w).2.length ≤ kc * (w.length + 1) ^ kd)
-    (hp : ∀ w : List Bool, ((payloadDecoderOf D).decode w).opening.length ≤
-      pc * (w.length + 1) ^ pd)
-    (hd : ∀ w : List Bool, (encM' ((payloadDecoderOf D).decode w).message).length ≤
-      dc * (w.length + 1) ^ dd)
-    (hm : ∀ q : List Bool × M', (embedWord q.1 q.2).length ≤
-      mc * ((encProd encBits encM' q).length + 1) ^ md)
-    (ht : ∀ q : List Bool × List Bool × List Bool, (targetWord q.1 q.2.1 q.2.2).length ≤
-      tc * ((encProd encBits (encProd encBits encBits) q).length + 1) ^ td)
-    (hs : ∀ q : ℕ × ℕ, sigBound q.1 q.2 ≤ sc * (2 * q.1 + q.2 + 3) ^ sd)
-    (caller : ℕ × List Bool) (req : Unit × List Bool) (acc : ClawStateAcc)
-    (res : List Bool × ClawStateAcc)
-    (hres : res ∈ (clawReductionHandlerWord D S sigBound targetWord embedWord
-      caller.1 caller.2 req acc).support) :
-    (encWordClawClaimList res.2).length ≤
-      (encWordClawClaimList acc).length +
-        let B := (encProd encParamInput encBits (caller, req.2)).length
-        let pkB := kc * (B + 1) ^ kd
-        let opB := pc * (B + 1) ^ pd
-        let m'B := dc * (B + 1) ^ dd
-        let mB := mc * (2 * pkB + m'B + 2) ^ md
-        let yB := tc * (2 * pkB + 2 * mB + opB + 4) ^ td
-        let sigB := sc * (2 * B + yB + 3) ^ sd
-        2 * (2 * mB + 2 * opB + sigB + 2) + 2 := by
-  dsimp only [clawReductionHandlerWord] at hres
-  simp only [OracleComp.supportWith_bind, Set.mem_iUnion, exists_prop] at hres
-  obtain ⟨sig, hsig, rfl⟩ := by
-    simpa only [OracleComp.supportWith_pure, Set.mem_singleton_iff] using hres
-  obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hsig
-  let B := (encProd encParamInput encBits (caller, req.2)).length
-  have hBn : caller.1 ≤ B := by dsimp only [B, encParamInput]; enc_len
-  have hBkeys : caller.2.length ≤ B := by dsimp only [B, encParamInput]; enc_len
-  have hBreq : req.2.length ≤ B := by dsimp only [B]; enc_len
-  set p := wordPairDecoder.decode caller.2
-  set payload := (payloadDecoderOf D).decode req.2
-  have hpLen : p.2.length ≤ kc * (B + 1) ^ kd :=
-    (hk caller.2).trans
-      (Nat.mul_le_mul_left kc (Nat.pow_le_pow_left (Nat.add_le_add_right hBkeys 1) kd))
-  have hoLen : payload.opening.length ≤ pc * (B + 1) ^ pd :=
-    (hp req.2).trans
-      (Nat.mul_le_mul_left pc (Nat.pow_le_pow_left (Nat.add_le_add_right hBreq 1) pd))
-  have hm'Len : (encM' payload.message).length ≤ dc * (B + 1) ^ dd :=
-    (hd req.2).trans
-      (Nat.mul_le_mul_left dc (Nat.pow_le_pow_left (Nat.add_le_add_right hBreq 1) dd))
-  have hmLen : (embedWord p.2 payload.message).length ≤
-      mc * (2 * (kc * (B + 1) ^ kd) + dc * (B + 1) ^ dd + 2) ^ md := by
-    have h1 := hm (p.2, payload.message)
-    refine h1.trans (Nat.mul_le_mul_left mc (Nat.pow_le_pow_left ?_ md))
-    enc_len
-  have hyLen : (targetWord p.2 (embedWord p.2 payload.message) payload.opening).length ≤
-      tc * (2 * (kc * (B + 1) ^ kd) +
-        2 * (mc * (2 * (kc * (B + 1) ^ kd) + dc * (B + 1) ^ dd + 2) ^ md) +
-        pc * (B + 1) ^ pd + 4) ^ td := by
-    have h1 := ht (p.2, embedWord p.2 payload.message, payload.opening)
-    refine h1.trans (Nat.mul_le_mul_left tc (Nat.pow_le_pow_left ?_ td))
-    enc_len
-  have hsigLen : (List.take (sigBound caller.1
-        (targetWord p.2 (embedWord p.2 payload.message) payload.opening).length) raw).length ≤
-      sc * (2 * B + tc * (2 * (kc * (B + 1) ^ kd) +
-        2 * (mc * (2 * (kc * (B + 1) ^ kd) + dc * (B + 1) ^ dd + 2) ^ md) +
-        pc * (B + 1) ^ pd + 4) ^ td + 3) ^ sd := by
-    have h1 := (List.length_take_le _ raw).trans (hs (caller.1,
-      (targetWord p.2 (embedWord p.2 payload.message) payload.opening).length))
-    refine h1.trans (Nat.mul_le_mul_left sc (Nat.pow_le_pow_left ?_ sd))
-    omega
-  dsimp only
-  split_ifs
-  · dsimp only [encWordClawClaimList]
-    rw [length_encList_append_singleton]
-    have hlen : (encWordClawClaim ⟨embedWord p.2 payload.message, payload.opening,
-          List.take (sigBound caller.1
-            (targetWord p.2 (embedWord p.2 payload.message) payload.opening).length)
-            raw⟩).length ≤
-        2 * (mc * (2 * (kc * (B + 1) ^ kd) + dc * (B + 1) ^ dd + 2) ^ md) +
-          2 * (pc * (B + 1) ^ pd) +
-          sc * (2 * B + tc * (2 * (kc * (B + 1) ^ kd) +
-            2 * (mc * (2 * (kc * (B + 1) ^ kd) + dc * (B + 1) ^ dd + 2) ^ md) +
-            pc * (B + 1) ^ pd + 4) ^ td + 3) ^ sd + 2 := by
-      enc_len [encWordClawClaim_apply]
-    exact Nat.add_le_add_left (Nat.add_le_add (Nat.mul_le_mul_left 2 hlen) (by omega)) _
-  · exact Nat.le_add_right _ _
+  realize_ppt [clawReductionHandlerWord]
 
 private theorem isOraclePPTOn_clawReductionRunWord {M' : Type} {encM' : M' ↪ List Bool}
     (D : Decoder encM') (S : WordSignatureScheme) {sigBound : ℕ → ℕ → ℕ}
@@ -679,51 +423,49 @@ private theorem isOraclePPTOn_clawReductionRunWord {M' : Type} {encM' : M' ↪ L
     {B : WordExtractedForgerOf M'} (hB : IsOraclePPT (encTokenOf encM') B) :
     IsOraclePPTOn encParamInput (encProd (encTokenOf encM') encWordClawClaimList)
       (fun p => clawReductionRunWord D S sigBound targetWord embedWord B p.1 p.2) := by
-  have hhandler := isOraclePPTOn_clawReductionHandlerWord D S hsigBound htarget hembed
-  obtain ⟨kc, kd, hkb⟩ :=
-    (wordPairDecoder.computableInPolyTime.snd').polyBounded_length.exists_le
-  have hpayD := (payloadDecoderOf D).computableInPolyTime
-  obtain ⟨pc, pd, hpb⟩ := (encPayloadOf_opening_polyTime encM' hpayD).polyBounded_length.exists_le
-  obtain ⟨dc, dd, hdb⟩ := (encPayloadOf_message_polyTime encM' hpayD).polyBounded_length.exists_le
-  obtain ⟨mc, md, hmb⟩ := hembed.polyBounded_length.exists_le
-  obtain ⟨tc, td, htb⟩ := htarget.polyBounded_length.exists_le
-  obtain ⟨sc, sd, hsb⟩ := by
-    have h := hsigBound.polyBounded_length.exists_le
-    simpa only [encUnary_apply, List.length_replicate] using h
-  have hsb' (q : ℕ × ℕ) : sigBound q.1 q.2 ≤ sc * (2 * q.1 + q.2 + 3) ^ sd := by
-    refine (hsb q).trans (Nat.mul_le_mul_left sc (Nat.pow_le_pow_left ?_ sd))
-    rw [encNatPair, length_encProd, encUnary_apply, encUnary_apply,
-      List.length_replicate, List.length_replicate]
-    omega
-  let polyG (L : ℕ) : ℕ :=
-    let pkB := kc * (L + 1) ^ kd
-    let opB := pc * (L + 1) ^ pd
-    let m'B := dc * (L + 1) ^ dd
-    let mB := mc * (2 * pkB + m'B + 2) ^ md
-    let yB := tc * (2 * pkB + 2 * mB + opB + 4) ^ td
-    let sigB := sc * (2 * L + yB + 3) ^ sd
-    2 * (2 * mB + 2 * opB + sigB + 2) + 2
   let growth (caller : ℕ × List Bool) (w : List Bool) : ℕ :=
-    polyG (encProd encParamInput encBits (caller, w)).length
-  have hgrowth : PolyBounded
-      (fun pair : (ℕ × List Bool) × List Bool => (encProd encParamInput encBits pair).length)
-      (fun ⟨c, w⟩ => growth c w) := by
-    dsimp only [growth, polyG]
-    growth_poly
-  exact hB.run_interpret_preprocess_open_of_bounded_growth
+    let paramWord := (wordPairDecoder.decode caller.2).2
+    let payload := (payloadDecoderOf D).decode w
+    let mWord := embedWord paramWord payload.message
+    let y := targetWord paramWord mWord payload.opening
+    2 * (2 * mWord.length + 2 * payload.opening.length + sigBound caller.1 y.length + 2) + 2
+  have hgrowth : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => growth p.1 p.2)
+      (encProd encParamInput encBits) encUnary := by
+    dsimp only [growth]
+    realize_ppt
+  have hhandler := isOraclePPTOn_clawReductionHandlerWord D S hsigBound htarget hembed
+  refine hB.run_interpret_preprocess_open_of_bounded_growth
     (input := encParamInput) (stateEncoding := encWordClawClaimList)
     (operationEncoding := encFinEnum Unit)
     (handler := fun caller =>
       clawReductionHandlerWord D S sigBound targetWord embedWord caller.1 caller.2)
     (prepare := fun p => p) (initial := fun _ => []) (growth := growth)
     ComputableInPolyTime.id' hhandler (ComputableInPolyTime.const [])
-    (fun _ _ => True) (fun _ => trivial) hgrowth
-    fun caller req acc _ res hres =>
-      ⟨trivial, mem_support_clawReductionHandlerWord_length_le D S
-        (fun w => by simpa only [encBits_apply] using hkb w)
-        (fun w => by simpa only [encBits_apply] using hpb w)
-        (fun w => by simpa only [encBits_apply] using hdb w)
-        hmb htb hsb' caller req acc res hres⟩
+    (fun _ _ => True) (fun _ => trivial)
+    (by simpa only [encUnary_apply, List.length_replicate] using hgrowth.polyBounded_length) ?_
+  intro caller req acc _ res hres
+  dsimp only [clawReductionHandlerWord] at hres
+  simp only [OracleComp.supportWith_bind, Set.mem_iUnion, exists_prop,
+    OracleComp.supportWith_pure, Set.mem_singleton_iff] at hres
+  obtain ⟨sig, hsig, rfl⟩ := hres
+  obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hsig
+  refine ⟨trivial, ?_⟩
+  dsimp only [growth]
+  set p := wordPairDecoder.decode caller.2
+  set payload := (payloadDecoderOf D).decode req.2
+  set mWord := embedWord p.2 payload.message
+  set y := targetWord p.2 mWord payload.opening
+  split_ifs
+  · dsimp only [encWordClawClaimList]
+    rw [length_encList_append_singleton]
+    have htake := List.length_take_le (sigBound caller.1 y.length) raw
+    have hlen : (encWordClawClaim ⟨mWord, payload.opening,
+          List.take (sigBound caller.1 y.length) raw⟩).length ≤
+        2 * mWord.length + 2 * payload.opening.length + sigBound caller.1 y.length + 2 := by
+      simp only [encWordClawClaim_apply, length_encProd, encBits_apply]
+      omega
+    omega
+  · exact Nat.le_add_right _ _
 
 /-- `clawReductionWord` is uniform strict oracle PPT whenever `sigBound`, `targetWord`, `embedWord`,
 and `B` are efficient. -/
@@ -739,51 +481,54 @@ theorem isOraclePPT_clawReductionWord {M' : Type} {encM' : M' ↪ List Bool}
       (encProd encBits encM') encBits)
     {B : WordExtractedForgerOf M'} (hB : IsOraclePPT (encTokenOf encM') B) :
     IsOraclePPT encBits (clawReductionWord D S sigBound targetWord embedWord B) := by
-  let encOut := encProd (encTokenOf encM') encWordClawClaimList
-  let ETy := (ℕ × List Bool) × (Token M' (List Bool) (List Bool) × ClawStateAcc)
-  have h1 := ComputableInPolyTime.fst encParamInput encOut
-  have h2 := ComputableInPolyTime.snd encParamInput encOut
-  have hkeys := wordPairDecoder.computableInPolyTime.comp h1.snd'
-  have hspk := hkeys.fst'
-  have hparam := hkeys.snd'
-  have htok := h2.fst'
-  have hlog := h2.snd'
-  have hpay := encTokenOf_payload_polyTime encM' htok
-  have hm := hembed.comp (hparam.prod (encPayloadOf_message_polyTime encM' hpay))
-  have ho := encPayloadOf_opening_polyTime encM' hpay
-  have hy := htarget.comp (hparam.prod (hm.prod ho))
-  have hsig := encTokenOf_signature_polyTime encM' htok
-  have hver := S.computableInPolyTime_verify_comp hspk hy hsig
-  have hmem := computableInPolyTime_targetContains htarget hparam hlog hy
-  have hcond :=
-    ComputableInPolyTime.bool_and.comp (hver.prod (ComputableInPolyTime.bool_not.comp hmem))
-  have hcons := (ComputableInPolyTime.cons encWordClawClaim).comp
-    ((encWordClawClaim_mk_polyTime hm ho hsig).prod hlog)
-  have hite := ComputableInPolyTime.ite hcond hcons (ComputableInPolyTime.const [])
-  have hpost : ComputableInPolyTime
-      (fun q : ETy =>
-        let (spk, paramWord) := wordPairDecoder.decode q.1.2
-        let mOut := embedWord paramWord q.2.1.payload.message
-        let yOut := targetWord paramWord mOut q.2.1.payload.opening
-        if S.verify spk yOut q.2.1.signature &&
-            !(q.2.2.map fun c => targetWord paramWord c.message c.opening).contains yOut then
-          encWordClawClaimList (⟨mOut, q.2.1.payload.opening, q.2.1.signature⟩ :: q.2.2)
-        else
-          encWordClawClaimList [])
-      (encProd encParamInput encOut) encBits :=
-    (ComputableInPolyTime.encoding_comp hite).of_enc_eq fun q => by
-      dsimp only [Function.comp_def, encWordClawClaimList]
-      split_ifs <;> rfl
-  exact ((isOraclePPTOn_clawReductionRunWord D S hsigBound htarget hembed hB).map_with
-    hpost).isOraclePPT
+  have := isOraclePPTOn_clawReductionRunWord D S hsigBound htarget hembed hB
+  realize_ppt [clawReductionWord]
 
-private theorem ite_bool_congr {α : Type} {b₁ b₂ : Bool} [Decidable (b₁ = true)]
-    [Decidable (b₂ = true)] {t₁ t₂ e₁ e₂ : α} (hb : b₁ = true ↔ b₂ = true)
-    (ht : b₂ = true → t₁ = t₂) (he : ¬ b₂ = true → e₁ = e₂) :
-    (if b₁ = true then t₁ else e₁) = (if b₂ = true then t₂ else e₂) := by
-  by_cases h2 : b₂ = true
-  · simp only [hb.mpr h2, h2, ↓reduceIte, ht h2]
-  · simp only [mt hb.mp h2, h2, Bool.false_eq_true, ↓reduceIte, he h2]
+private theorem runWith_interpret_map_state_simulate
+    {Q₁ Q₂ Q₃ Q₄ α S₁ S₂ Ext : Type}
+    {spec₁ : Q₁ → Type} {spec₂ : Q₂ → Type} {spec₃ : Q₃ → Type} {spec₄ : Q₄ → Type}
+    (O₁ : (q : Q₁) → StateT Ext PMF (spec₁ q)) (O₂ : (q : Q₂) → StateT Ext PMF (spec₂ q))
+    (h₁ : (q : Q₃) → StateT S₁ (ProbOracleComp spec₁) (spec₃ q))
+    (h₂ : (q : Q₄) → StateT S₂ (ProbOracleComp spec₂) (spec₄ q))
+    (adapter : (q : Q₃) → ProbOracleComp spec₄ (spec₃ q)) (rep : S₁ → S₂)
+    (hstep : ∀ q s₁ ext,
+      (ProbOracleComp.runWith O₁ (h₁ q s₁) ext).map (fun ⟨⟨r, s₁'⟩, ext'⟩ => (r, rep s₁', ext')) =
+        ProbOracleComp.runWith
+          (fun q₄ (st : S₂ × Ext) =>
+            (ProbOracleComp.runWith O₂ (h₂ q₄ st.1) st.2).map fun ⟨⟨r, s₂'⟩, ext'⟩ =>
+              (r, s₂', ext'))
+          (adapter q) (rep s₁, ext))
+    (prog : ProbOracleComp spec₃ α) (s₁ : S₁) (ext : Ext) :
+    (ProbOracleComp.runWith O₁
+      ((OracleComp.interpret
+        (OracleComp.sumHandler
+          (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))) h₁)
+        prog).run s₁) ext).map (fun ⟨⟨a, s₁'⟩, ext'⟩ => ((a, rep s₁'), ext')) =
+      ProbOracleComp.runWith O₂
+        ((OracleComp.interpret
+          (OracleComp.sumHandler
+            (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))) h₂)
+          (ProbOracleComp.simulate adapter prog)).run (rep s₁)) ext := by
+  rw [ProbOracleComp.runWith_run_interpret, ProbOracleComp.runWith_run_interpret,
+    ProbOracleComp.runWith_simulate]
+  have hsim := ProbOracleComp.runWith_map_state
+    (fun q (st : S₁ × Ext) =>
+      (ProbOracleComp.runWith O₁ (h₁ q st.1) st.2).map fun ⟨⟨r, s₁'⟩, ext'⟩ => (r, s₁', ext'))
+    (fun q (st : S₂ × Ext) =>
+      ProbOracleComp.runWith (fun q₄ (st' : S₂ × Ext) =>
+        (ProbOracleComp.runWith O₂ (h₂ q₄ st'.1) st'.2).map fun ⟨⟨r, s₂'⟩, ext'⟩ =>
+          (r, s₂', ext'))
+        (adapter q) st)
+    (fun st : S₁ × Ext => (rep st.1, st.2))
+    (fun q ⟨s, e⟩ => by
+      rw [PMF.map_comp]
+      exact (congrArg (PMF.map · _) (funext fun ⟨⟨_, _⟩, _⟩ => rfl)).trans (hstep q s e))
+    prog (s₁, ext)
+  have h := congrArg (PMF.map fun ⟨a, s₂', ext'⟩ => ((a, s₂'), ext')) hsim
+  rw [PMF.map_comp] at h
+  dsimp only [StateT.run]
+  refine (PMF.map_comp _ _ _).trans (Eq.trans ?_ h)
+  exact congrArg (PMF.map · _) (funext fun ⟨_, _, _⟩ => rfl)
 
 private theorem eval_clawReductionRunWord_eq {M' Message Tail : Type}
     {encM' : M' ↪ List Bool} {encM : Message ↪ List Bool} {encT : Tail ↪ List Bool}
@@ -832,91 +577,47 @@ private theorem eval_clawReductionRunWord_eq {M' Message Tail : Type}
     fun q log =>
       let decQ := wordPairDecoder.decode q.2
       extOracle (decM.decode decQ.1, decQ.2) log
+  let decClaim : WordClawClaim → ClawClaim Message (List Bool) (List Bool) :=
+    fun c => ⟨decM.decode c.message, c.opening, c.preimage⟩
   rw [ProbOracleComp.eval_run_interpret_eq_runWith, ProbOracleComp.eval_run_interpret_eq_runWith]
   dsimp only [clawReductionRunWord, WordExtractedForgerOf.toTyped, WordExtractedForgerOf.atKey]
-  rw [ProbOracleComp.runWith_run_interpret, ProbOracleComp.runWith_run_interpret,
-    ProbOracleComp.simulate, OracleComp.substitute_eq_interpret,
-    ProbOracleComp.runWith_interpret_sumHandler]
-  simp_rw [match_triple_assoc_eq, match_pair_assoc_eq]
-  conv_rhs =>
-    arg 2; arg 1; ext q st
-    rw [ProbOracleComp.runWith_query]
-  dsimp only [StateT.run]
   simp only [ProbComp.eval_map]
-  have hsim := ProbOracleComp.runWith_map_state
-    (fun (req : Unit × List Bool)
-        (st : ClawStateAcc × List ((Message × List Bool) × List Bool)) =>
-      (ProbOracleComp.runWith wordClawOracle
-        (clawReductionHandlerWord D S sigBound targetWord embedWord n
-          (encWordPair (pk, paramWord)) req st.1) st.2).map
-        fun p => (p.1.1, p.1.2, p.2))
-    (fun (req : Unit × List Bool)
-        (st : List (ClawClaim Message (List Bool) (List Bool)) ×
-          List ((Message × List Bool) × List Bool)) =>
-      (ProbOracleComp.runWith extOracle
-        (clawReductionHandler (targetScheme S (encProd encM encT) n) J embed pk
-          ((payloadDecoderOf D).decode req.2) st.1) st.2).map
-        fun p => (p.1.1, p.1.2, p.2))
-    (fun st => (st.1.map fun c =>
-      (⟨decM.decode c.message, c.opening, c.preimage⟩ :
-        ClawClaim Message (List Bool) (List Bool)), st.2))
-    (fun req ⟨acc, ext⟩ => by
-      unfold clawReductionHandlerWord clawReductionHandler
-      rw [wordPairDecoder.decode_enc]
-      dsimp only
-      simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-        ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, wordClawOracle, extOracle,
-        wordPairDecoder.decode_enc, PMF.bind_map, PMF.map_bind, PMF.map_comp, PMF.pure_map,
-        Function.comp_def, Prod.map, id_eq]
-      conv_lhs =>
-        arg 1
-        simp only [hembedEq, decM.decode_enc]
+  simpa only [List.map_nil] using runWith_interpret_map_state_simulate wordClawOracle extOracle
+    (clawReductionHandlerWord D S sigBound targetWord embedWord n (encWordPair (pk, paramWord)))
+    (clawReductionHandler (targetScheme S (encProd encM encT) n) J embed pk)
+    (fun req : Unit × List Bool => ProbOracleComp.query ((payloadDecoderOf D).decode req.2))
+    (List.map decClaim)
+    (fun req acc ext => by
+      simp only [clawReductionHandlerWord, clawReductionHandler, wordPairDecoder.decode_enc,
+        wordClawOracle, extOracle, hembedEq, decM.decode_enc, runWith_norm, pmf_norm]
       refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun sig hsig => ?_
       have hlen : sig.length ≤ sigBound n (targetWord paramWord
-          (embedWord paramWord ((payloadDecoderOf D).decode req.2).message)
+          (encM (embed ((payloadDecoderOf D).decode req.2).message))
           ((payloadDecoderOf D).decode req.2).opening).length := by
-        rw [htargetEq, hembedEq, decM.decode_enc]
+        rw [htargetEq, decM.decode_enc]
         exact hbound _ sig hsig
       rw [List.take_of_length_le hlen]
       simp only [stepValidClaim]
       have hmem :
           encProd encM encT (J (embed ((payloadDecoderOf D).decode req.2).message)
               ((payloadDecoderOf D).decode req.2).opening) ∈
-            (acc.map fun c => (⟨decM.decode c.message, c.opening, c.preimage⟩ :
-              ClawClaim Message (List Bool) (List Bool))).map
-                (fun c => encProd encM encT (J c.message c.opening)) ↔
+            (acc.map decClaim).map (fun c => encProd encM encT (J c.message c.opening)) ↔
           J (embed ((payloadDecoderOf D).decode req.2).message)
               ((payloadDecoderOf D).decode req.2).opening ∈
-            (acc.map fun c => (⟨decM.decode c.message, c.opening, c.preimage⟩ :
-              ClawClaim Message (List Bool) (List Bool))).map
-                fun c => J c.message c.opening := by
+            (acc.map decClaim).map fun c => J c.message c.opening := by
         simpa [List.map_map, Function.comp_def] using
           List.mem_map_of_injective (f := encProd encM encT) (encProd encM encT).injective
-            (l := (acc.map fun c => (⟨decM.decode c.message, c.opening, c.preimage⟩ :
-              ClawClaim Message (List Bool) (List Bool))).map fun c => J c.message c.opening)
-      refine congrArg PMF.pure (Prod.ext rfl (Prod.ext ?_ ?_))
-      · dsimp only
-        rw [apply_ite (List.map fun c : WordClawClaim =>
-          ({ message := decM.decode c.message, opening := c.opening, preimage := c.preimage } :
-            ClawClaim Message (List Bool) (List Bool)))]
-        refine ite_bool_congr ?_ ?_ ?_
-        · simp only [htargetEq, hembedEq, decM.decode_enc, targetScheme_verify,
-            Bool.and_eq_true, Bool.not_eq_true', Bool.eq_false_iff]
-          refine and_congr Iff.rfl (not_congr ?_)
-          simpa [List.map_map, Function.comp_def] using hmem
-        · intro _
-          simp only [List.map_append, List.map_singleton, hembedEq, decM.decode_enc]
-        · intro _; rfl
-      · simp only [hembedEq, decM.decode_enc])
-    (B n (encWordPair (pk, paramWord))) ([], [])
-  have hmap := congrArg
-    (PMF.map fun p : Token M' (List Bool) (List Bool) ×
-        List (ClawClaim Message (List Bool) (List Bool)) ×
-        List ((Message × List Bool) × List Bool) =>
-      ((p.1, p.2.1), p.2.2))
-    hsim
-  dsimp only [wordClawOracle, extOracle] at hmap
-  simpa only [PMF.map_comp, Function.comp_def, List.map_nil] using hmap
+            (l := (acc.map decClaim).map fun c => J c.message c.opening)
+      refine congrArg PMF.pure (Prod.ext rfl (Prod.ext ?_ rfl))
+      rw [apply_ite (List.map decClaim)]
+      refine ite_congr (propext ?_) ?_ (fun _ => rfl)
+      · simp only [htargetEq, decM.decode_enc, targetScheme_verify,
+          Bool.and_eq_true, Bool.not_eq_true', Bool.eq_false_iff, decClaim]
+        refine and_congr Iff.rfl (not_congr ?_)
+        simpa [decClaim, List.map_map, Function.comp_def] using hmem
+      · intro _
+        simp only [List.map_append, List.map_singleton, decClaim, decM.decode_enc])
+    (B n (encWordPair (pk, paramWord))) [] []
 
 /-- At every `(n, paramWord)`, `(clawReductionWord ... B).toTyped decM n paramWord` has the exact
 `PMF` law of `ACTMQ.clawReduction` inside `ACTMQ.runClaw` on `targetScheme S (encProd encM encT) n`
@@ -945,96 +646,47 @@ theorem eval_runClaw_clawReductionWord_eq {M' Message Tail : Type}
   simp only [runClaw, targetScheme_keyGen, targetScheme_sign, WordClawAdversary.toTyped,
     clawReductionWord, clawReduction, ProbComp.eval_bind, ProbComp.eval_pure]
   refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ hkeys => ?_
-  simp only [ProbOracleComp.runLog, ProbOracleComp.simulate, OracleComp.substitute_eq_interpret,
-    OracleComp.interpret_map, ProbOracleComp.runState_map, ProbOracleComp.runState_bind,
-    StateT.run_map, StateT.run_bind, ProbComp.eval_map, ProbComp.eval_bind,
-    ProbOracleComp.eval_runState, ProbOracleComp.runWith_interpret_sumHandler,
-    wordPairDecoder.decode_enc]
-  have hwordOracle :
-      (fun q : Unit × List Bool =>
-        ProbOracleComp.runWith
-          (fun q state =>
-            PMF.map (fun r => (r, state ++ [(q, r)]))
-              (ProbComp.eval (S.sign sk (encProd encM encT (J q.1 q.2)))))
-          (ProbOracleComp.query
-            (decM.decode (wordPairDecoder.decode q.2).1, (wordPairDecoder.decode q.2).2))) =
-      (fun q state =>
-        PMF.map
-          (fun sig =>
-            (sig, state ++ [((decM.decode (wordPairDecoder.decode q.2).1,
-              (wordPairDecoder.decode q.2).2), sig)]))
-          (ProbComp.eval (S.sign sk (encProd encM encT
-            (J (decM.decode (wordPairDecoder.decode q.2).1)
-              (wordPairDecoder.decode q.2).2))))) :=
-    funext fun q => funext fun state => ProbOracleComp.runWith_query _ _ state
-  rw [hwordOracle]
+  let decClaim : WordClawClaim → ClawClaim Message (List Bool) (List Bool) :=
+    fun c => ⟨decM.decode c.message, c.opening, c.preimage⟩
   have hrun := eval_clawReductionRunWord_eq D decM S sigBound targetWord embedWord J embed
     n paramWord pk sk hembedEq htargetEq (hbound pk sk hkeys) B
   rw [ProbOracleComp.eval_run_interpret_eq_runWith,
     ProbOracleComp.eval_run_interpret_eq_runWith] at hrun
   simp only [ProbComp.eval_map] at hrun
+  simp only [ProbOracleComp.runLog, ProbOracleComp.runState, ProbOracleComp.simulate_map,
+    ProbOracleComp.eval_run_interpret_eq_runWith, ProbOracleComp.runWith_map,
+    ProbOracleComp.runWith_bind, ProbOracleComp.runWith_simulate_eta, ProbOracleComp.runWith_query,
+    ProbComp.eval_map, wordPairDecoder.decode_enc]
   rw [← hrun, PMF.bind_map, PMF.bind_map, PMF.bind_map, PMF.bind_bind]
   refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun res _ => ?_
   rcases res with ⟨⟨tok, logged⟩, log⟩
   dsimp only [Function.comp_def, Prod.map, id_eq]
-  have hmap_tgt :
-      ((logged.map fun c => (⟨decM.decode c.message, c.opening, c.preimage⟩ :
-          ClawClaim Message (List Bool) (List Bool))).map
-          (fun c => encProd encM encT (J c.message c.opening))) =
-        logged.map fun c => targetWord paramWord c.message c.opening := by
-    simp only [List.map_map, Function.comp_def, htargetEq]
   have hmem :
       targetWord paramWord (embedWord paramWord tok.payload.message) tok.payload.opening ∈
           logged.map (fun c => targetWord paramWord c.message c.opening) ↔
         J (embed tok.payload.message) tok.payload.opening ∈
-          (logged.map fun c => (⟨decM.decode c.message, c.opening, c.preimage⟩ :
-            ClawClaim Message (List Bool) (List Bool))).map
-              fun c => J c.message c.opening := by
+          (logged.map decClaim).map fun c => J c.message c.opening := by
+    have hmap_tgt : (logged.map decClaim).map (fun c => encProd encM encT (J c.message c.opening)) =
+        logged.map fun c => targetWord paramWord c.message c.opening := by
+      simp only [decClaim, List.map_map, Function.comp_def, htargetEq]
     rw [← hmap_tgt, htargetEq, hembedEq, decM.decode_enc]
     simpa [List.map_map, Function.comp_def] using
       List.mem_map_of_injective (f := encProd encM encT) (encProd encM encT).injective
-        (l := (logged.map fun c => (⟨decM.decode c.message, c.opening, c.preimage⟩ :
-          ClawClaim Message (List Bool) (List Bool))).map fun c => J c.message c.opening)
-  have hrun_ite :
-      ∀ (c : Prop) [Decidable c]
-        (O : (Message × List Bool) →
-          List ((Message × List Bool) × List Bool) →
-          PMF (List Bool × List ((Message × List Bool) × List Bool)))
-        (t e : ProbOracleComp (fun _ : Message × List Bool => List Bool)
-          (List (ClawClaim Message (List Bool) (List Bool))))
-        (s : List ((Message × List Bool) × List Bool)),
-      ProbOracleComp.runWith O (if c then t else e) s =
-        if c then ProbOracleComp.runWith O t s else ProbOracleComp.runWith O e s := by
-    intro c _ O t e s; split_ifs <;> rfl
-  have hbind_ite :
-      ∀ (c : Prop) [Decidable c]
-        (d1 d2 : PMF (List (ClawClaim Message (List Bool) (List Bool)) ×
-          List ((Message × List Bool) × List Bool)))
-        (k : List (ClawClaim Message (List Bool) (List Bool)) ×
-            List ((Message × List Bool) × List Bool) →
-          PMF (ClawExecution (List Bool) Message (List Bool) (List Bool))),
-      (if c then d1 else d2).bind k = if c then d1.bind k else d2.bind k := by
-    intro c _ d1 d2 k; split_ifs <;> rfl
-  conv_lhs =>
-    rw [apply_ite wordClawClaimListDecoder.decode,
-      wordClawClaimListDecoder.decode_enc, wordClawClaimListDecoder.decode_enc,
-      apply_ite (List.map fun c : WordClawClaim =>
-        ({ message := decM.decode c.message, opening := c.opening, preimage := c.preimage } :
-          ClawClaim Message (List Bool) (List Bool))),
-      List.map_cons, List.map_nil,
-      apply_ite (fun cs => PMF.pure ({ publicKey := pk, claims := cs, log := log } :
-        ClawExecution (List Bool) Message (List Bool) (List Bool)))]
-  conv_rhs =>
-    rw [hrun_ite, ProbOracleComp.runWith_pure, ProbOracleComp.runWith_pure,
-      hbind_ite, PMF.pure_bind, PMF.pure_bind]
-  refine ite_bool_congr ?_ ?_ ?_
-  · simp only [htargetEq, hembedEq, decM.decode_enc, targetScheme_verify,
-      Bool.and_eq_true, Bool.not_eq_true', Bool.eq_false_iff]
-    refine and_congr Iff.rfl (not_congr ?_)
-    simpa [htargetEq, hembedEq, decM.decode_enc, List.map_map, Function.comp_def] using hmem
-  · intro _
-    simp only [hembedEq, decM.decode_enc]
-  · intro _; rfl
+        (l := (logged.map decClaim).map fun c => J c.message c.opening)
+  rw [apply_ite wordClawClaimListDecoder.decode,
+    wordClawClaimListDecoder.decode_enc, wordClawClaimListDecoder.decode_enc,
+    apply_ite (List.map decClaim), List.map_cons, List.map_nil,
+    apply_ite (fun cs => PMF.pure ({ publicKey := pk, claims := cs, log := log } :
+      ClawExecution (List Bool) Message (List Bool) (List Bool))),
+    apply_ite (ProbOracleComp.runWith _ · _), ProbOracleComp.runWith_pure,
+    ProbOracleComp.runWith_pure,
+    apply_ite (PMF.bind · _), PMF.pure_bind, PMF.pure_bind]
+  refine ite_congr (propext ?_) (fun _ => by simp only [decClaim, hembedEq, decM.decode_enc])
+    (fun _ => rfl)
+  simp only [htargetEq, hembedEq, decM.decode_enc, targetScheme_verify,
+    Bool.and_eq_true, Bool.not_eq_true', Bool.eq_false_iff]
+  exact and_congr Iff.rfl (not_congr <| by
+    simpa [htargetEq, hembedEq, decM.decode_enc, List.map_map, Function.comp_def] using hmem)
 
 /-- Exact `clawExperiment` `PMF` law equality between `clawReductionWord` and `ACTMQ.clawReduction`.
 -/
@@ -1084,31 +736,10 @@ theorem isPPTOn_gCollisionReductionWord {Message : Type} {encM : Message ↪ Lis
       (fun p : ℕ × List Bool × Message × List Bool => targetWord p.1 p.2.1 p.2.2.1 p.2.2.2)
       (encTargetArgsOf encM) encBits)
     (D : Decoder encM) {B : WordExtractedForgerOf Message} (hB : IsOraclePPT (encTokenOf encM) B) :
-    IsPPTOn encParamInput (encOption encWordPair)
+    IsPPTOn encParamInput (encSilentOption encWordPair)
       (fun p => gCollisionReductionWord S targetWord D B p.1 p.2) := by
-  let encOpt := encOption (encBindingWitnessOf encM)
-  have h2 := ComputableInPolyTime.snd encParamInput encOpt
-  have hw := ComputableInPolyTime.snd (encProd encParamInput encOpt) (encBindingWitnessOf encM)
-  have hsome : ComputableInPolyTime
-      (fun p : ((ℕ × List Bool) × Option (BindingWitness Message (List Bool))) ×
-          BindingWitness Message (List Bool) =>
-        (some (p.2.first.opening, p.2.second.opening) : Option (List Bool × List Bool)))
-      (encProd (encProd encParamInput encOpt) (encBindingWitnessOf encM)) (encOption encWordPair) :=
-    (ComputableInPolyTime.optionSome encWordPair).comp
-      ((encPayloadOf_opening_polyTime encM (encBindingWitnessOf_first_polyTime encM hw)).prod
-        (encPayloadOf_opening_polyTime encM (encBindingWitnessOf_second_polyTime encM hw)))
-  have helim := ComputableInPolyTime.optionElimWithInput
-    (body := fun (_ : (ℕ × List Bool) × Option (BindingWitness Message (List Bool)))
-        (w : BindingWitness Message (List Bool)) =>
-      (some (w.first.opening, w.second.opening) : Option (List Bool × List Bool)))
-    h2 (ComputableInPolyTime.const (encOut := encOption encWordPair) none) hsome
-  have hmap : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × Option (BindingWitness Message (List Bool)) =>
-        p.2.map fun w => (w.first.opening, w.second.opening))
-      (encProd encParamInput encOpt) (encOption encWordPair) :=
-    helim.of_enc_eq fun p => by cases p.2 <;> rfl
-  simpa only [gCollisionReductionWord] using
-    (isPPTOn_bindingReductionWord S htarget D hB).map_with hmap
+  have := isPPTOn_bindingReductionWord S htarget D hB
+  realize_ppt [gCollisionReductionWord]
 
 private theorem findBindingWitness_encTarget_eq {Message Target : Type} [DecidableEq Target]
     (encT : Target ↪ List Bool) (target : Message → List Bool → Target)
@@ -1194,19 +825,8 @@ theorem isPPTOn_gCollisionFinderWord {Param : Type} {encParam : Param ↪ List B
     (D : Decoder encM) {B : WordExtractedForgerOf Message} (hB : IsOraclePPT (encTokenOf encM) B) :
     IsPPTOn (encProd encUnary encParam) (encProd encBits encBits)
       (fun p => gCollisionFinderWord encParam S targetWord D B p.1 p.2) := by
-  have hprep : ComputableInPolyTime (fun p : ℕ × Param => (p.1, encParam p.2))
-      (encProd encUnary encParam) encParamInput :=
-    (ComputableInPolyTime.fst encUnary encParam).prod
-      (hencParam.comp (ComputableInPolyTime.snd encUnary encParam))
-  have hgetD : ComputableInPolyTime
-      (fun opt : Option (List Bool × List Bool) => opt.getD ([], []))
-      (encOption encWordPair) encWordPair :=
-    (ComputableInPolyTime.optionElimWithInput
-      (body := fun (_ : Option (List Bool × List Bool)) (p : List Bool × List Bool) => p)
-      ComputableInPolyTime.id'
-      (ComputableInPolyTime.const ([], [])) (ComputableInPolyTime.snd _ _)).of_enc_eq
-      fun opt => by cases opt <;> rfl
-  exact ((isPPTOn_gCollisionReductionWord S htarget D hB).preprocess hprep).map hgetD
+  have := isPPTOn_gCollisionReductionWord S htarget D hB
+  realize_ppt [gCollisionFinderWord]
 
 /-! ### Section 5: Word-level ACT-MQ primitives, `actNoteForgerWord`, and conservation -/
 
@@ -1293,14 +913,7 @@ private theorem canonCommitWord_eq (d : Param) (cWord : List Bool) :
 private theorem canonCommitWord_polyTime :
     ComputableInPolyTime (fun p : List Bool × List Bool => ops.canonCommitWord p.1 p.2)
       (encProd encBits encBits) encBits := by
-  have hp := ComputableInPolyTime.fst encBits encBits
-  have hw := wordPairDecoder.computableInPolyTime.comp (ComputableInPolyTime.snd encBits encBits)
-  have hm := ops.canonMsgWord_polyTime.comp (hp.prod hw.fst')
-  have ht := ops.canonTailWord_polyTime.comp (hp.prod hw.snd')
-  exact ((ComputableInPolyTime.of_eq (f := encWordPair) (encOut := encBits) fun _ => rfl).comp
-    (hm.prod ht)).of_enc_eq fun p => by
-      dsimp only [canonCommitWord]
-      rfl
+  realize_ppt [canonCommitWord]
 
 /-- Word-level realization of `ACTMQ.actCom`. -/
 def comWord (paramWord nf ctx : List Bool) (credit : ℕ) (opening : List Bool) : List Bool :=
@@ -1322,14 +935,7 @@ theorem comWord_polyTime :
       (fun p : List Bool × Conservation.ComInput =>
         ops.comWord p.1 p.2.nullifier p.2.context p.2.credit p.2.opening)
       (encProd encBits Conservation.encComInput) encBits := by
-  have h1 := ComputableInPolyTime.fst encBits Conservation.encComInput
-  have h2 := ComputableInPolyTime.snd encBits Conservation.encComInput
-  have hf := ops.fWord_polyTime.comp (h1.prod (Conservation.encComInput_opening_polyTime h2))
-  have hs := ops.encodeStateWord_polyTime.comp (h1.prod h2)
-  have hadd := ops.addMsgWord_polyTime.comp (h1.prod (hf.prod hs))
-  have hg := ops.gWord_polyTime.comp (h1.prod (Conservation.encComInput_opening_polyTime h2))
-  exact (ComputableInPolyTime.of_eq (f := encWordPair) (encOut := encBits) fun _ => rfl).comp
-    (hadd.prod hg)
+  realize_ppt [comWord]
 
 /-- Word-level realization of `ACTMQ.actEmbed`. -/
 def embedWord (paramWord : List Bool) (note : Credit.Note (List Bool) (List Bool)) : List Bool :=
@@ -1347,17 +953,14 @@ theorem embedWord_polyTime :
     ComputableInPolyTime
       (fun p : List Bool × Credit.Note (List Bool) (List Bool) => ops.embedWord p.1 p.2)
       (encProd encBits Conservation.encCreditNote) encBits := by
-  have h1 := ComputableInPolyTime.fst encBits Conservation.encCreditNote
-  have h2 := ComputableInPolyTime.snd encBits Conservation.encCreditNote
-  have hc := Conservation.encComInput_mk_polyTime
-    (Conservation.encCreditNote_nullifier_polyTime h2)
-    (Conservation.encCreditNote_context_polyTime h2)
-    (Conservation.encCreditNote_credit_polyTime h2)
-    (ComputableInPolyTime.const [])
-  have hs := ops.encodeStateWord_polyTime.comp (h1.prod hc)
-  have hr := ops.refundEmbedWord_polyTime.comp
-    (h1.prod (Conservation.encCreditNote_refund_polyTime h2))
-  exact ops.addMsgWord_polyTime.comp (h1.prod (hs.prod hr))
+  have henc : ComputableInPolyTime
+      (fun p : List Bool × Credit.Note (List Bool) (List Bool) =>
+        ops.encodeStateWord p.1 p.2.nullifier p.2.context p.2.credit)
+      (encProd encBits Conservation.encCreditNote) encBits :=
+    ops.encodeStateWord_polyTime.comp
+      (g := fun p : List Bool × Credit.Note (List Bool) (List Bool) =>
+        (p.1, Conservation.ComInput.mk p.2.nullifier p.2.context p.2.credit [])) (by realize_ppt)
+  realize_ppt [embedWord]
 
 /-- Word-level realization of `UOV.structuredTarget F G`. -/
 def targetWord (paramWord mWord r : List Bool) : List Bool :=
@@ -1377,14 +980,7 @@ theorem targetWord_polyTime :
     ComputableInPolyTime
       (fun p : List Bool × List Bool × List Bool => ops.targetWord p.1 p.2.1 p.2.2)
       encWordTriple encBits := by
-  have h1 := ComputableInPolyTime.fst encBits (encProd encBits encBits)
-  have h2 := ComputableInPolyTime.snd encBits (encProd encBits encBits)
-  have hf := ops.fWord_polyTime.comp (h1.prod h2.snd')
-  have hm := ops.canonMsgWord_polyTime.comp (h1.prod h2.fst')
-  have hadd := ops.addMsgWord_polyTime.comp (h1.prod (hf.prod hm))
-  have hg := ops.gWord_polyTime.comp (h1.prod h2.snd')
-  exact (ComputableInPolyTime.of_eq (f := encWordPair) (encOut := encBits) fun _ => rfl).comp
-    (hadd.prod hg)
+  realize_ppt [targetWord]
 
 /-- Word-level realization of `ACTMQ.actTag`. -/
 private def tagWord (paramWord cWord : List Bool) (refund : ℕ) : List Bool :=
@@ -1407,17 +1003,7 @@ private theorem tagWord_polyTime :
     ComputableInPolyTime
       (fun p : List Bool × List Bool × ℕ => ops.tagWord p.1 p.2.1 p.2.2)
       (encProd encBits (encProd encBits encNat)) encBits := by
-  have h1 := ComputableInPolyTime.fst encBits (encProd encBits encNat)
-  have h2 := ComputableInPolyTime.snd encBits (encProd encBits encNat)
-  have hw := wordPairDecoder.computableInPolyTime.comp h2.fst'
-  have hm := ops.canonMsgWord_polyTime.comp (h1.prod hw.fst')
-  have hr := ops.refundEmbedWord_polyTime.comp (h1.prod h2.snd')
-  have hadd := ops.addMsgWord_polyTime.comp (h1.prod (hm.prod hr))
-  have ht := ops.canonTailWord_polyTime.comp (h1.prod hw.snd')
-  exact ((ComputableInPolyTime.of_eq (f := encWordPair) (encOut := encBits) fun _ => rfl).comp
-    (hadd.prod ht)).of_enc_eq fun p => by
-      dsimp only [tagWord]
-      rfl
+  realize_ppt [tagWord]
 
 /-- Word-level `Conservation.acceptLocal` check for VOLE-ACT-MQ over `WordActMQOps` and `S`. -/
 private def actAcceptLocalWord (S : WordSignatureScheme) (paramWord spk : List Bool) :
@@ -1506,83 +1092,41 @@ private theorem computableInPolyTime_actAcceptRequestWord (S : WordSignatureSche
         ops.actAcceptRequestWord S p.1.1 p.1.2 p.2.1 p.2.2)
       (encProd encWordPair (encProd Conservation.encRequestLog Conservation.encWordRequest))
       encBool := by
-  let encP := encWordPair
-  let encE := encProd encP (encProd Conservation.encRequestLog Conservation.encWordRequest)
+  have := ops.canonCommitWord_polyTime
+  have := ops.targetWord_polyTime
+  have := ops.embedWord_polyTime
+  have := Conservation.computableInPolyTime_hasSpentNullifier
   let ETy := (List Bool × List Bool) ×
     List (Conservation.Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)) ×
     Conservation.Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)
-  have hparam : ComputableInPolyTime (fun p : ETy => p.1.1) encE encBits :=
-    (ComputableInPolyTime.fst _ _).fst'
-  have hspk : ComputableInPolyTime (fun p : ETy => p.1.2) encE encBits :=
-    (ComputableInPolyTime.fst _ _).snd'
-  have hlog : ComputableInPolyTime (fun p : ETy => p.2.1) encE Conservation.encRequestLog :=
-    (ComputableInPolyTime.snd _ _).fst'
-  have hreq : ComputableInPolyTime (fun p : ETy => p.2.2) encE Conservation.encWordRequest :=
-    (ComputableInPolyTime.snd _ _).snd'
-  have hi : ComputableInPolyTime
+  let encE := encProd encWordPair (encProd Conservation.encRequestLog Conservation.encWordRequest)
+  have hcomI : ComputableInPolyTime
       (fun q : ETy × Conservation.IssueRequest (List Bool) (List Bool) (List Bool) (List Bool) =>
-        ops.actAcceptLocalWord S q.1.1.1 q.1.1.2 (.issue q.2))
-      (encProd encE Conservation.encIssueRequest) encBool := by
-    have hq1 := ComputableInPolyTime.fst encE Conservation.encIssueRequest
-    have hq2 := ComputableInPolyTime.snd encE Conservation.encIssueRequest
-    have hc := ops.comWord_polyTime.comp
-      ((hparam.comp hq1).prod (Conservation.encComInput_mk_polyTime
-        (Conservation.encIssueRequest_nullifier_polyTime hq2)
-        (Conservation.encIssueRequest_ctx_polyTime hq2)
-        (Conservation.encIssueRequest_amount_polyTime hq2)
-        (Conservation.encIssueRequest_opening_polyTime hq2)))
-    have hcc := ops.canonCommitWord_polyTime.comp
-      ((hparam.comp hq1).prod (Conservation.encIssueRequest_commitment_polyTime hq2))
-    exact ComputableInPolyTime.decide_eq' hc hcc
-  have hs : ComputableInPolyTime
+        ops.comWord q.1.1.1 q.2.nullifier q.2.ctx q.2.amount q.2.opening)
+      (encProd encE Conservation.encIssueRequest) encBits :=
+    ops.comWord_polyTime.comp
+      (g := fun q : ETy ×
+          Conservation.IssueRequest (List Bool) (List Bool) (List Bool) (List Bool) =>
+        (q.1.1.1, Conservation.ComInput.mk q.2.nullifier q.2.ctx q.2.amount q.2.opening))
+      (by realize_ppt)
+  have hcomS : ComputableInPolyTime
       (fun q : ETy ×
           Conservation.SpendRequest (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) =>
-        ops.actAcceptLocalWord S q.1.1.1 q.1.1.2 (.spend q.2) &&
-          !Conservation.hasSpentNullifier q.1.2.1 q.2.ctx q.2.nullifier)
-      (encProd encE Conservation.encSpendRequest) encBool := by
-    have hq1 := ComputableInPolyTime.fst encE Conservation.encSpendRequest
-    have hq2 := ComputableInPolyTime.snd encE Conservation.encSpendRequest
-    have hnote : ComputableInPolyTime
-        (fun q : ETy × Conservation.SpendRequest (List Bool) (List Bool) (List Bool)
-            (List Bool) (List Bool) => q.2.inputNote)
-        (encProd encE Conservation.encSpendRequest) Conservation.encCreditNote := by
-      dsimp only [Conservation.SpendRequest.inputNote]
-      exact Conservation.encCreditNote_mk_polyTime
-        (Conservation.encSpendRequest_nullifier_polyTime hq2)
-        (Conservation.encSpendRequest_ctx_polyTime hq2)
-        (Conservation.encSpendRequest_oldCredit_polyTime hq2)
-        (Conservation.encSpendRequest_oldRefund_polyTime hq2)
-    have htgt := ops.targetWord_polyTime.comp
-      ((hparam.comp hq1).prod
-        ((ops.embedWord_polyTime.comp ((hparam.comp hq1).prod hnote)).prod
-          (Conservation.encSpendRequest_oldOpening_polyTime hq2)))
-    have hv := S.computableInPolyTime_verify_comp (hspk.comp hq1) htgt
-      (Conservation.encSpendRequest_signature_polyTime hq2)
-    have hcom2 := ops.comWord_polyTime.comp
-      ((hparam.comp hq1).prod (Conservation.encComInput_mk_polyTime
-        (Conservation.encSpendRequest_newNullifier_polyTime hq2)
-        (Conservation.encSpendRequest_ctx_polyTime hq2)
-        (Conservation.encSpendRequest_newCredit_polyTime hq2)
-        (Conservation.encSpendRequest_newOpening_polyTime hq2)))
-    have hcc2 := ops.canonCommitWord_polyTime.comp
-      ((hparam.comp hq1).prod (Conservation.encSpendRequest_changeCommitment_polyTime hq2))
-    have hc2 := ComputableInPolyTime.decide_eq' hcom2 hcc2
-    have hadd1 := ComputableInPolyTime.binary_add'
-      (Conservation.encSpendRequest_oldCredit_polyTime hq2)
-      (Conservation.encSpendRequest_oldRefund_polyTime hq2)
-    have hadd2 := ComputableInPolyTime.binary_add'
-      (Conservation.encSpendRequest_newCredit_polyTime hq2)
-      (Conservation.encSpendRequest_debit_polyTime hq2)
-    have hbal := ComputableInPolyTime.decide_eq' hadd1 hadd2
-    have hloc := ComputableInPolyTime.bool_and.comp
-      ((ComputableInPolyTime.bool_and.comp (hv.prod hc2)).prod hbal)
-    have hspent := Conservation.computableInPolyTime_hasSpentNullifier.comp
-      ((hlog.comp hq1).prod
-        ((Conservation.encSpendRequest_ctx_polyTime hq2).prod
-          (Conservation.encSpendRequest_nullifier_polyTime hq2)))
-    exact ComputableInPolyTime.bool_and.comp
-      (hloc.prod (ComputableInPolyTime.bool_not.comp hspent))
-  exact Conservation.computableInPolyTime_requestElim _ _ hreq hi hs
+        ops.comWord q.1.1.1 q.2.newNullifier q.2.ctx q.2.newCredit q.2.newOpening)
+      (encProd encE Conservation.encSpendRequest) encBits :=
+    ops.comWord_polyTime.comp
+      (g := fun q : ETy ×
+          Conservation.SpendRequest (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) =>
+        (q.1.1.1,
+          Conservation.ComInput.mk q.2.newNullifier q.2.ctx q.2.newCredit q.2.newOpening))
+      (by realize_ppt)
+  exact Conservation.computableInPolyTime_requestElim
+    (fun p i => ops.actAcceptLocalWord S p.1.1 p.1.2 (.issue i))
+    (fun p s => ops.actAcceptLocalWord S p.1.1 p.1.2 (.spend s) &&
+      !Conservation.hasSpentNullifier p.2.1 s.ctx s.nullifier)
+    ((ComputableInPolyTime.snd _ _).snd')
+    (by realize_ppt [actAcceptLocalWord])
+    (by realize_ppt [actAcceptLocalWord, Conservation.SpendRequest.inputNote])
     fun p => by cases p.2.2 <;> rfl
 
 /-- Stateful handler used by `actNoteForgerWord`: instantiates
@@ -1609,35 +1153,11 @@ private theorem isOraclePPTOn_actNoteForgerHandlerWord (sigBound : ℕ → ℕ �
     IsOraclePPTOn Conservation.encRequestCall Conservation.encRequestReply
       (fun ⟨caller, req, accepted⟩ =>
         ops.actNoteForgerHandlerWord sigBound S caller.1 caller.2 req accepted) := by
-  have haccept : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) ×
-          List (Conservation.Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)) ×
-          Conservation.Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) =>
-        let (spk, paramWord) := wordPairDecoder.decode p.1.2
-        ops.actAcceptRequestWord S paramWord spk p.2.1 p.2.2)
-      (encProd encParamInput
-        (encProd Conservation.encRequestLog Conservation.encWordRequest)) encBool := by
-    have hfst := ComputableInPolyTime.fst encParamInput
-      (encProd Conservation.encRequestLog Conservation.encWordRequest)
-    have hsnd := ComputableInPolyTime.snd encParamInput
-      (encProd Conservation.encRequestLog Conservation.encWordRequest)
-    have hkeys := wordPairDecoder.computableInPolyTime.comp hfst.snd'
-    exact (ops.computableInPolyTime_actAcceptRequestWord S).comp
-      ((hkeys.snd'.prod hkeys.fst').prod hsnd)
-  have htarget : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × Payload (Credit.Note (List Bool) (List Bool)) (List Bool) =>
-        let (_, paramWord) := wordPairDecoder.decode p.1.2
-        ops.targetWord paramWord (ops.embedWord paramWord p.2.message) p.2.opening)
-      (encProd encParamInput Conservation.encNotePayload) encBits := by
-    have hfst := ComputableInPolyTime.fst encParamInput Conservation.encNotePayload
-    have hout := ComputableInPolyTime.snd encParamInput Conservation.encNotePayload
-    have hkeys := wordPairDecoder.computableInPolyTime.comp hfst.snd'
-    exact ops.targetWord_polyTime.comp
-      (hkeys.snd'.prod
-        ((ops.embedWord_polyTime.comp
-          (hkeys.snd'.prod (encPayloadOf_message_polyTime _ hout))).prod
-          (encPayloadOf_opening_polyTime _ hout)))
-  exact Conservation.isOraclePPTOn_noteForgerHandlerWordOf hsigBound haccept htarget
+  have := ops.computableInPolyTime_actAcceptRequestWord S
+  have := ops.targetWord_polyTime
+  have := ops.embedWord_polyTime
+  exact Conservation.isOraclePPTOn_noteForgerHandlerWordOf hsigBound
+    (by realize_ppt) (by realize_ppt)
 
 /-- Word-level semantic note-forgery reduction corresponding to `Conservation.noteForger` on
 VOLE-ACT-MQ: instantiates `Conservation.noteForgerWordOf` with `actNoteForgerHandlerWord`. -/
@@ -1714,107 +1234,33 @@ private theorem runWith_actNoteForgerWord_eq {State : Type}
           (toActTyped (decMsg d) (decTail d) B n (encParam d)) pk) s₀ := by
   simp only [actNoteForgerWord, Conservation.noteForgerWordOf, Conservation.noteForgerRunOf,
     Conservation.noteForger, toActTyped, ProbOracleComp.runWith_map]
-  have hinner :
-      PMF.map
-          (fun x => ((x.1.1,
-            x.1.2.map (requestMapCommitment (Decoder.pair (decMsg d) (decTail d)).decode)), x.2))
-          (ProbOracleComp.runWith
-            (fun req s => O (Conservation.notePayloadDecoder.decode req.2) s)
-            ((OracleComp.interpret
-              (OracleComp.sumHandler
-                (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-                (ops.actNoteForgerHandlerWord sigBound S n (encWordPair (pk, encParam d))))
-              (B n (encWordPair (pk, encParam d)))).run []) s₀) =
-        ProbOracleComp.runWith O
-          ((OracleComp.interpret
-            (OracleComp.sumHandler
-              (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-              (Conservation.noteForgerHandler (actCom (F d) (G d) (encodeState d))
-                (actTag (refundEmbed d)) (targetScheme S (encProd (encMsg d) (encTail d)) n) pk))
-            (ProbOracleComp.simulate
-              (fun req : Unit × List Bool =>
-                encOption encBits <$> ProbOracleComp.query
-                  (requestMapCommitment (Decoder.pair (decMsg d) (decTail d)).decode
-                    (Conservation.wordRequestDecoder.decode req.2)))
-              (B n (encWordPair (pk, encParam d))))).run []) s₀ := by
-    rw [ProbOracleComp.runWith_run_interpret, ProbOracleComp.runWith_run_interpret,
-      ProbOracleComp.simulate, OracleComp.substitute_eq_interpret,
-      ProbOracleComp.runWith_interpret_sumHandler]
-    have hq :
-        (fun (req : Unit × List Bool)
-            (st : List (Conservation.Request (List Bool) (List Bool) (List Bool)
-                (Message d × Tail d) (List Bool)) × State) =>
-          ProbOracleComp.runWith
-            (fun (q : Conservation.Request (List Bool) (List Bool) (List Bool)
-                (Message d × Tail d) (List Bool))
-                (s : List (Conservation.Request (List Bool) (List Bool) (List Bool)
-                  (Message d × Tail d) (List Bool)) × State) =>
-              (ProbOracleComp.runWith O
-                ((Conservation.noteForgerHandler (actCom (F d) (G d) (encodeState d))
-                  (actTag (refundEmbed d)) (targetScheme S (encProd (encMsg d) (encTail d)) n)
-                  pk q).run s.1) s.2).map fun p => (p.1.1, p.1.2, p.2))
-            (encOption encBits <$> ProbOracleComp.query
-              (requestMapCommitment (Decoder.pair (decMsg d) (decTail d)).decode
-                (Conservation.wordRequestDecoder.decode req.2)))
-            st) =
-        fun req st =>
-          (ProbOracleComp.runWith O
-            ((Conservation.noteForgerHandler (actCom (F d) (G d) (encodeState d))
-              (actTag (refundEmbed d)) (targetScheme S (encProd (encMsg d) (encTail d)) n) pk
-              (requestMapCommitment (Decoder.pair (decMsg d) (decTail d)).decode
-                (Conservation.wordRequestDecoder.decode req.2))).run st.1)
-            st.2).map fun p => (encOption encBits p.1.1, p.1.2, p.2) := by
-      funext req st
-      rw [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, PMF.map_comp]
-      rfl
-    simp_rw [match_triple_assoc_eq, match_pair_assoc_eq]
-    rw [hq]
-    dsimp only [StateT.run]
-    have hsim := ProbOracleComp.runWith_map_state
-      (fun (req : Unit × List Bool)
-          (st : List (Conservation.Request (List Bool) (List Bool) (List Bool)
-              (List Bool) (List Bool)) × State) =>
-        (ProbOracleComp.runWith
-            (fun req s => O (Conservation.notePayloadDecoder.decode req.2) s)
-            (ops.actNoteForgerHandlerWord sigBound S n (encWordPair (pk, encParam d)) req st.1)
-            st.2).map fun p => (p.1.1, p.1.2, p.2))
-      (fun (req : Unit × List Bool)
-          (st : List (Conservation.Request (List Bool) (List Bool) (List Bool)
-              (Message d × Tail d) (List Bool)) × State) =>
-        (ProbOracleComp.runWith O
-            (Conservation.noteForgerHandler (actCom (F d) (G d) (encodeState d))
-              (actTag (refundEmbed d)) (targetScheme S (encProd (encMsg d) (encTail d)) n) pk
-              (requestMapCommitment (Decoder.pair (decMsg d) (decTail d)).decode
-                (Conservation.wordRequestDecoder.decode req.2)) st.1)
-            st.2).map fun p => (encOption encBits p.1.1, p.1.2, p.2))
-      (fun st => (st.1.map (requestMapCommitment (Decoder.pair (decMsg d) (decTail d)).decode),
-        st.2))
-      (fun req ⟨acc, ext⟩ => by
-        unfold actNoteForgerHandlerWord Conservation.noteForgerHandlerWordOf
-          Conservation.noteForgerHandler
-        simp only [wordPairDecoder.decode_enc]
-        rw [← ops.actAcceptRequestWord_eq S n d pk acc]
-        split_ifs
-        · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-            ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-            Conservation.notePayloadDecoder.decode_enc, requestMapCommitment_outputPayload,
-            PMF.bind_map, PMF.map_bind, PMF.pure_map, Function.comp_def,
-            Prod.map, id_eq]
-          refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun r hr => ?_
-          have hlen := hreply _ ext r hr
-          simp only [List.take_of_length_le hlen, List.map_append, List.map_singleton]
-        · simp only [ProbOracleComp.runWith_pure, PMF.pure_map])
-      (B n (encWordPair (pk, encParam d))) ([], s₀)
-    rw [List.map_nil] at hsim
-    have hmap := congrArg
-      (PMF.map fun p : List Bool ×
-          List (Conservation.Request (List Bool) (List Bool) (List Bool)
-            (Message d × Tail d) (List Bool)) × State =>
-        ((p.1, p.2.1), p.2.2))
-      hsim
-    rw [PMF.map_comp] at hmap
-    rw [PMF.map_comp]
-    exact hmap
+  let rep : List (Conservation.Request (List Bool) (List Bool) (List Bool) (List Bool)
+      (List Bool)) → List (Conservation.Request (List Bool) (List Bool) (List Bool)
+      (Message d × Tail d) (List Bool)) :=
+    List.map (requestMapCommitment (Decoder.pair (decMsg d) (decTail d)).decode)
+  have hinner := runWith_interpret_map_state_simulate
+    (fun req s => O (Conservation.notePayloadDecoder.decode req.2) s) O
+    (ops.actNoteForgerHandlerWord sigBound S n (encWordPair (pk, encParam d)))
+    (Conservation.noteForgerHandler (actCom (F d) (G d) (encodeState d))
+      (actTag (refundEmbed d)) (targetScheme S (encProd (encMsg d) (encTail d)) n) pk)
+    (fun req : Unit × List Bool => encSilentOption encBits <$> ProbOracleComp.query
+      (requestMapCommitment (Decoder.pair (decMsg d) (decTail d)).decode
+        (Conservation.wordRequestDecoder.decode req.2))) rep
+    (fun req acc ext => by
+      unfold actNoteForgerHandlerWord Conservation.noteForgerHandlerWordOf
+        Conservation.noteForgerHandler
+      simp only [wordPairDecoder.decode_enc, ProbOracleComp.runWith_map,
+        ProbOracleComp.runWith_query, rep]
+      rw [← ops.actAcceptRequestWord_eq S n d pk acc]
+      split_ifs
+      · simp only [Conservation.notePayloadDecoder.decode_enc,
+          requestMapCommitment_outputPayload, runWith_norm, pmf_norm]
+        refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun r hr => ?_
+        simp only [List.take_of_length_le (hreply _ ext r hr), List.map_append, List.map_singleton]
+      · simp only [runWith_norm, pmf_norm])
+    (B n (encWordPair (pk, encParam d))) [] s₀
+  dsimp only [rep] at hinner
+  rw [List.map_nil] at hinner
   simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure]
   have houter := congrArg (PMF.map fun x : (List Bool ×
       List (Conservation.Request (List Bool) (List Bool) (List Bool)
@@ -1822,7 +1268,7 @@ private theorem runWith_actNoteForgerWord_eq {State : Type}
     ((Conservation.findNoteForgery x.1.2).getD ⟨⟨⟨default, default, 0, 0⟩, default⟩, default⟩,
       x.2)) hinner
   rw [PMF.map_comp, ← PMF.bind_pure_comp] at houter
-  simpa only [Function.comp_def, Prod.map, id_eq, findNoteForgery_map_requestMapCommitment,
+  simpa only [Function.comp_def, Prod.map, id_eq, rep, findNoteForgery_map_requestMapCommitment,
     ← PMF.bind_pure_comp] using houter
 
 private theorem runWith_noteForger_rangeBoundedAdversaryWord_eq {State : Type}
@@ -1846,77 +1292,33 @@ private theorem runWith_noteForger_rangeBoundedAdversaryWord_eq {State : Type}
           (targetScheme S (encProd (encMsg d) (encTail d)) n)
           (rangeBoundedAdversary (bound n)
             (toActTyped (decMsg d) (decTail d) A n (encParam d))) pk) s₀ := by
-  simp only [Conservation.noteForger, toActTyped, rangeBoundedAdversaryWord, rangeBoundedAdversary]
-  have hinner :
-      ProbOracleComp.runWith O
-          ((OracleComp.interpret
-            (OracleComp.sumHandler
-              (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-              (Conservation.noteForgerHandler (actCom (F d) (G d) (encodeState d))
-                (actTag (refundEmbed d)) (targetScheme S (encProd (encMsg d) (encTail d)) n) pk))
-            (ProbOracleComp.simulate
-              (fun req : Unit × List Bool =>
-                encOption encBits <$> ProbOracleComp.query
-                  (requestMapCommitment (Decoder.pair (decMsg d) (decTail d)).decode
-                    (Conservation.wordRequestDecoder.decode req.2)))
-              (ProbOracleComp.simulate
-                (fun req : Unit × List Bool =>
-                  if requestInRange (bound n) (Conservation.wordRequestDecoder.decode req.2) then
-                    List.take (replyBound n ((encWordPair (pk, encParam d)).length +
-                      req.2.length) + 1) <$> ProbOracleComp.query req
-                  else
-                    pure (encOption encBits none))
-                (A n (encWordPair (pk, encParam d)))))).run []) s₀ =
-        ProbOracleComp.runWith O
-          ((OracleComp.interpret
-            (OracleComp.sumHandler
-              (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-              (Conservation.noteForgerHandler (actCom (F d) (G d) (encodeState d))
-                (actTag (refundEmbed d)) (targetScheme S (encProd (encMsg d) (encTail d)) n) pk))
-            (ProbOracleComp.simulate
-              (fun req =>
-                if requestInRange (bound n) req then ProbOracleComp.query req else pure none)
-              (ProbOracleComp.simulate
-                (fun req : Unit × List Bool =>
-                  encOption encBits <$> ProbOracleComp.query
-                    (requestMapCommitment (Decoder.pair (decMsg d) (decTail d)).decode
-                      (Conservation.wordRequestDecoder.decode req.2)))
-                (A n (encWordPair (pk, encParam d)))))).run []) s₀ := by
-    rw [ProbOracleComp.runWith_run_interpret, ProbOracleComp.runWith_run_interpret,
-      ProbOracleComp.simulate, OracleComp.substitute_eq_interpret,
-      ProbOracleComp.simulate, OracleComp.substitute_eq_interpret,
-      ProbOracleComp.simulate, OracleComp.substitute_eq_interpret,
-      ProbOracleComp.simulate, OracleComp.substitute_eq_interpret,
-      ProbOracleComp.runWith_interpret_sumHandler, ProbOracleComp.runWith_interpret_sumHandler,
-      ProbOracleComp.runWith_interpret_sumHandler, ProbOracleComp.runWith_interpret_sumHandler]
-    congr 2
-    funext req ⟨acc, ext⟩
-    conv_rhs => rw [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
-    dsimp only [StateT.run]
-    rw [requestMapCommitment_requestInRange]
-    split_ifs with hrange
-    · simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, PMF.map_comp,
-        Function.comp_def, Prod.map, id_eq]
-      dsimp only [Conservation.noteForgerHandler]
-      split_ifs
-      · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-          ProbOracleComp.runWith_pure, PMF.map_bind, PMF.pure_map]
-        refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun r hr => ?_
-        have hlen : (encOption encBits (some r.1)).length ≤
-            replyBound n ((encWordPair (pk, encParam d)).length + req.2.length) + 1 := by
-          simp only [encOption, encBits_apply]
-          exact Nat.add_le_add_right (hreply req ext r hr) 1
-        simp only [List.take_of_length_le hlen]
-      · simp only [ProbOracleComp.runWith_pure, PMF.pure_map]
-        have hlen0 : (encOption encBits (none : Option (List Bool))).length ≤
-            replyBound n ((encWordPair (pk, encParam d)).length + req.2.length) + 1 := by
-          simp [encOption]
-        simp only [List.take_of_length_le hlen0]
-    · simp only [ProbOracleComp.runWith_pure, PMF.pure_map, Prod.map, id_eq]
-  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure]
-  exact congrArg (fun p => p.bind fun x =>
-    PMF.pure ((Conservation.findNoteForgery x.1.2).getD
-      ⟨⟨⟨default, default, 0, 0⟩, default⟩, default⟩, x.2)) hinner
+  simp only [Conservation.noteForger, toActTyped, rangeBoundedAdversaryWord, rangeBoundedAdversary,
+    ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure]
+  refine congrArg (PMF.bind · _) ?_
+  rw [ProbOracleComp.runWith_run_interpret, ProbOracleComp.runWith_run_interpret,
+    ProbOracleComp.runWith_simulate, ProbOracleComp.runWith_simulate,
+    ProbOracleComp.runWith_simulate, ProbOracleComp.runWith_simulate]
+  congr 1; congr 1
+  funext req ⟨acc, ext⟩
+  dsimp only
+  conv_rhs => rw [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
+  rw [requestMapCommitment_requestInRange]
+  split_ifs with hrange
+  · simp only [StateT.run, Conservation.noteForgerHandler, runWith_norm, pmf_norm]
+    split_ifs
+    · simp only [runWith_norm, pmf_norm]
+      refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun r hr => ?_
+      have hlen : (encSilentOption encBits (some r.1)).length ≤
+          replyBound n ((encWordPair (pk, encParam d)).length + req.2.length) + 1 := by
+        simp only [encSilentOption, encBits_apply]
+        exact Nat.add_le_add_right (hreply req ext r hr) 1
+      simp only [List.take_of_length_le hlen]
+    · simp only [runWith_norm, pmf_norm]
+      have hlen0 : (encSilentOption encBits (none : Option (List Bool))).length ≤
+          replyBound n ((encWordPair (pk, encParam d)).length + req.2.length) + 1 := by
+        simp [encSilentOption]
+      simp only [List.take_of_length_le hlen0]
+  · simp only [runWith_norm, pmf_norm]
 
 private noncomputable def targetSignLogOracle (S : WordSignatureScheme)
     (d : Param) (sk : List Bool)
@@ -2053,29 +1455,9 @@ private theorem eval_runExtracted_actNoteForgerWord_rangeBounded_eq
     targetScheme_keyGen, targetScheme_sign, ProbComp.eval_bind, ProbComp.eval_pure,
     ProbOracleComp.runLog, ProbOracleComp.runState]
   refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ hkeys => ?_
-  rw [ProbOracleComp.eval_run_interpret_eq_runWith, ProbOracleComp.eval_run_interpret_eq_runWith,
-    ProbOracleComp.simulate, OracleComp.substitute_eq_interpret,
-    ProbOracleComp.runWith_interpret_sumHandler]
+  simp only [ProbOracleComp.runWith_simulate_eta, runWith_norm, pmf_norm]
   let O := targetSignLogOracle (encMsg := encMsg) (encTail := encTail)
     (F := F) (G := G) (encodeState := encodeState) (refundEmbed := refundEmbed) S d sk
-  have hOeq :
-      (fun (p : Payload (Credit.Note (List Bool) (List Bool)) (List Bool)) log =>
-        ProbComp.eval
-          ((fun sig => (sig, log ++ [(p, sig)])) <$> S.sign sk (encProd (encMsg d) (encTail d)
-            (Credit.target (actCom (F d) (G d) (encodeState d)) (actTag (refundEmbed d))
-              p.message p.opening)))) = O := by
-    funext p log
-    exact ProbComp.eval_map _ _
-  have hsim :
-      (fun (req : Unit × List Bool)
-          (log : List (Payload (Credit.Note (List Bool) (List Bool)) (List Bool) × List Bool)) =>
-        ProbOracleComp.runWith O
-          (ProbOracleComp.query ((payloadDecoderOf Conservation.creditNoteDecoder).decode req.2))
-          log) =
-        fun req log => O (Conservation.notePayloadDecoder.decode req.2) log := by
-    funext req log
-    rw [ProbOracleComp.runWith_query]
-  rw [hOeq, hsim]
   have hsig : ∀ p log r, r ∈ (O p log).support →
       r.1.length ≤ sigBound n (ops.targetWord (encParam d)
         (ops.embedWord (encParam d) p.message) p.opening).length :=
@@ -2174,8 +1556,8 @@ theorem eval_clawExperiment_actNoteForgerWord_rangeBounded_eq
     ProbOracleComp.runWith_bind, ProbOracleComp.runWith_bind]
   congr 1
   rw [ProbOracleComp.runWith_run_interpret, ProbOracleComp.runWith_run_interpret,
-    ProbOracleComp.simulate, OracleComp.substitute_eq_interpret,
-    ProbOracleComp.runWith_interpret_sumHandler]
+    ProbOracleComp.runWith_simulate_eta]
+  simp only [ProbOracleComp.runWith_query, ProbComp.eval_map]
   let outerO : (Message d × List Bool) → List ((Message d × List Bool) × List Bool) →
       PMF (List Bool × List ((Message d × List Bool) × List Bool)) :=
     fun q log =>
@@ -2192,18 +1574,6 @@ theorem eval_clawExperiment_actNoteForgerWord_rangeBounded_eq
         (clawReductionHandler (targetScheme S (encProd (encMsg d) (encTail d)) n)
           (UOV.structuredTarget (F d) (G d)) (actEmbed (encodeState d) (refundEmbed d))
           pk p st.1) st.2).map fun x => (x.1.1, x.1.2, x.2)
-  have houter :
-      (fun (q : Message d × List Bool) log =>
-        ProbComp.eval ((fun r => (r, log ++ [(q, r)])) <$>
-          S.sign sk (encProd (encMsg d) (encTail d)
-            (UOV.structuredTarget (F d) (G d) q.1 q.2)))) = outerO := by
-    funext q log
-    rw [ProbComp.eval_map]
-  simp_rw [match_triple_assoc_eq, match_pair_assoc_eq]
-  rw [houter]
-  conv_lhs =>
-    arg 2; arg 1; ext req st
-    rw [ProbOracleComp.runWith_query]
   have hsig : ∀ p st r, r ∈ (O_claw p st).support →
       r.1.length ≤ sigBound n (ops.targetWord (encParam d)
         (ops.embedWord (encParam d) p.message) p.opening).length :=
@@ -2310,32 +1680,12 @@ private theorem reqSignedWord_polyTime :
           Conservation.Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) =>
         ops.reqSignedWord p.1 p.2)
       (encProd encBits Conservation.encWordRequest) encBits := by
-  let encE := encProd encBits Conservation.encWordRequest
-  have h1 := ComputableInPolyTime.fst encBits Conservation.encWordRequest
-  have h2 := ComputableInPolyTime.snd encBits Conservation.encWordRequest
-  have hi : ComputableInPolyTime
-      (fun q : (List Bool ×
-            Conservation.Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)) ×
-          Conservation.IssueRequest (List Bool) (List Bool) (List Bool) (List Bool) =>
-        ops.tagWord q.1.1 q.2.commitment 0)
-      (encProd encE Conservation.encIssueRequest) encBits :=
-    ops.tagWord_polyTime.comp
-      ((h1.comp (ComputableInPolyTime.fst _ _)).prod
-        ((Conservation.encIssueRequest_commitment_polyTime (ComputableInPolyTime.snd _ _)).prod
-          (ComputableInPolyTime.const 0)))
-  have hs : ComputableInPolyTime
-      (fun q : (List Bool ×
-            Conservation.Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)) ×
-          Conservation.SpendRequest (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) =>
-        ops.tagWord q.1.1 q.2.changeCommitment q.2.refund)
-      (encProd encE Conservation.encSpendRequest) encBits :=
-    ops.tagWord_polyTime.comp
-      ((h1.comp (ComputableInPolyTime.fst _ _)).prod
-        ((Conservation.encSpendRequest_changeCommitment_polyTime
-            (ComputableInPolyTime.snd _ _)).prod
-          (Conservation.encSpendRequest_refund_polyTime (ComputableInPolyTime.snd _ _))))
-  exact Conservation.computableInPolyTime_requestElim _ _ h2 hi hs
-    fun p => by cases p.2 <;> rfl
+  have := ops.tagWord_polyTime
+  exact Conservation.computableInPolyTime_requestElim
+    (fun p i => ops.tagWord p.1 i.commitment 0)
+    (fun p s => ops.tagWord p.1 s.changeCommitment s.refund)
+    (ComputableInPolyTime.snd _ _) (by realize_ppt) (by realize_ppt) fun p => by
+      cases p.2 <;> rfl
 
 private def reqOutTargetWord (paramWord : List Bool)
     (req : Conservation.Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)) :
@@ -2349,13 +1699,10 @@ private theorem reqOutTargetWord_polyTime :
           Conservation.Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) =>
         ops.reqOutTargetWord p.1 p.2)
       (encProd encBits Conservation.encWordRequest) encBits := by
-  have h1 := ComputableInPolyTime.fst encBits Conservation.encWordRequest
-  have h2 := ComputableInPolyTime.snd encBits Conservation.encWordRequest
-  have hout := Conservation.computableInPolyTime_requestOutputPayload.comp h2
-  have hm := ops.embedWord_polyTime.comp
-    (h1.prod (encPayloadOf_message_polyTime Conservation.encCreditNote hout))
-  have ho := encPayloadOf_opening_polyTime Conservation.encCreditNote hout
-  exact ops.targetWord_polyTime.comp (h1.prod (hm.prod ho))
+  have := Conservation.computableInPolyTime_requestOutputPayload
+  have := ops.embedWord_polyTime
+  have := ops.targetWord_polyTime
+  realize_ppt [reqOutTargetWord]
 
 end
 
@@ -2573,10 +1920,9 @@ theorem negligible_actMQConservationWordGame_of_wordStructuredClawUnforgeable
       (fun p : ℕ × List Bool × Credit.Note (List Bool) (List Bool) × List Bool =>
         ops.targetWord p.2.1 (ops.embedWord p.2.1 p.2.2.1) p.2.2.2)
       (encTargetArgsOf Conservation.encCreditNote) encBits := by
-    have h2 := ComputableInPolyTime.snd encUnary
-      (encProd encBits (encProd Conservation.encCreditNote encBits))
-    exact ops.targetWord_polyTime.comp
-      (h2.fst'.prod ((ops.embedWord_polyTime.comp (h2.fst'.prod h2.snd'.fst')).prod h2.snd'.snd'))
+    have := ops.targetWord_polyTime
+    have := ops.embedWord_polyTime
+    realize_ppt
   have hForgePPT : IsOraclePPT Conservation.encNoteToken
       (ops.actNoteForgerWord sigBound S (rangeBoundedAdversaryWord replyBound bound A)) :=
     (ops.isOraclePPTOn_actNoteForgerWord hsigPoly S

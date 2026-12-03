@@ -48,8 +48,8 @@ Kolmogorov complexity (`CslibFrontier.Computability.Kolmogorov.SymmetryOfInforma
   `List Bool`.
 * `Cslib.Kolmogorov.DescriptionMethod.shortestPrefixProgram`: canonical shortest prefix-free
   program `x*` for `x : ℕ`.
-* `Cslib.Kolmogorov.DescriptionMethod.shortestPrefixProgramBits`: canonical prefix-free program
-  `shortestPrefixProgram (encode x)` producing `x : List Bool` under `universalPrefixBits`.
+* `Cslib.Kolmogorov.DescriptionMethod.shortestPrefixProgramBits`: canonical shortest prefix-free
+  program `x*` for `x : List Bool` under `universalPrefixBits` (`|x*| = K(x)` for every `x`).
 * `Cslib.Kolmogorov.prefixInformation`: prefix algorithmic mutual information
   `I_K(x : y) = K(y) - K(y | x*)`.
 
@@ -638,18 +638,19 @@ theorem condKraftChaitin_of_sum_le_one {req : ℕ → ℕ → Option (ℕ × ℕ
 
 /-! ### Canonical shortest programs `x*` and condition equivalence -/
 
-private def firstProgCand (x k n : ℕ) : Option (List Bool) :=
+private def firstProgByCand {α : Type*} [DecidableEq α] (φ : ℕ → α) (x : α) (k n : ℕ) :
+    Option (List Bool) :=
   (universalPrefixTable n).foldr
-    (fun py acc => if py.2 = x ∧ py.1.length = k then some py.1 else acc) Option.none
+    (fun py acc => if φ py.2 = x ∧ py.1.length = k then some py.1 else acc) Option.none
 
-private theorem primrec_firstProgCand :
-    Primrec fun arg : (ℕ × ℕ) × ℕ => firstProgCand arg.1.1 arg.1.2 arg.2 := by
-  have hcons : Primrec₂ fun (xkn : (ℕ × ℕ) × ℕ)
-      (p : (List Bool × ℕ) × Option (List Bool)) =>
-      if p.1.2 = xkn.1.1 ∧ p.1.1.length = xkn.1.2 then some p.1.1 else p.2 := by
-    have hp : PrimrecPred fun arg : ((ℕ × ℕ) × ℕ) × ((List Bool × ℕ) × Option (List Bool)) =>
-        arg.2.1.2 = arg.1.1.1 ∧ arg.2.1.1.length = arg.1.1.2 :=
-      (Primrec.eq.comp (Primrec.snd.comp (Primrec.fst.comp Primrec.snd))
+private theorem primrec_firstProgByCand {α : Type*} [Primcodable α] [DecidableEq α]
+    {φ : ℕ → α} (hφ : Primrec φ) :
+    Primrec fun arg : (α × ℕ) × ℕ => firstProgByCand φ arg.1.1 arg.1.2 arg.2 := by
+  have hcons : Primrec₂ fun (xkn : (α × ℕ) × ℕ) (p : (List Bool × ℕ) × Option (List Bool)) =>
+      if φ p.1.2 = xkn.1.1 ∧ p.1.1.length = xkn.1.2 then some p.1.1 else p.2 := by
+    have hp : PrimrecPred fun arg : ((α × ℕ) × ℕ) × ((List Bool × ℕ) × Option (List Bool)) =>
+        φ arg.2.1.2 = arg.1.1.1 ∧ arg.2.1.1.length = arg.1.1.2 :=
+      (Primrec.eq.comp (hφ.comp (Primrec.snd.comp (Primrec.fst.comp Primrec.snd)))
         (Primrec.fst.comp (Primrec.fst.comp Primrec.fst))).and
         (Primrec.eq.comp
           (Primrec.list_length.comp (Primrec.fst.comp (Primrec.fst.comp Primrec.snd)))
@@ -660,131 +661,185 @@ private theorem primrec_firstProgCand :
   exact (Primrec.list_foldr (primrec_universalPrefixTable.comp Primrec.snd)
     (Primrec.const Option.none) hcons).of_eq fun _ => rfl
 
-private theorem firstProgCand_eq_find? (x k n : ℕ) :
-    firstProgCand x k n =
-      ((universalPrefixTable n).find? fun py => py.2 = x ∧ py.1.length = k).map Prod.fst :=
-  foldr_ite_some_eq_find?_map (fun py : List Bool × ℕ => py.2 = x ∧ py.1.length = k) Prod.fst _
+private theorem firstProgByCand_eq_find? {α : Type*} [DecidableEq α] (φ : ℕ → α)
+    (x : α) (k n : ℕ) :
+    firstProgByCand φ x k n =
+      ((universalPrefixTable n).find? fun py => φ py.2 = x ∧ py.1.length = k).map Prod.fst :=
+  foldr_ite_some_eq_find?_map (fun py : List Bool × ℕ => φ py.2 = x ∧ py.1.length = k) Prod.fst _
 
-private theorem firstProgCand_spec {x k n : ℕ} {p : List Bool}
-    (h : firstProgCand x k n = some p) :
-    universalPrefix.Produces p x ∧ p.length = k := by
-  rw [firstProgCand_eq_find?] at h
-  obtain ⟨⟨p', x'⟩, hfind, rfl⟩ := Option.map_eq_some_iff.mp h
-  obtain ⟨rfl, hlen⟩ : x' = x ∧ p'.length = k := by simpa using List.find?_some hfind
-  exact ⟨mem_universalPrefixTable_produces (List.mem_of_find?_eq_some hfind), hlen⟩
+private theorem firstProgByCand_spec {α : Type*} [DecidableEq α] {φ : ℕ → α}
+    {x : α} {k n : ℕ} {p : List Bool} (h : firstProgByCand φ x k n = some p) :
+    (∃ y, universalPrefix.Produces p y ∧ φ y = x) ∧ p.length = k := by
+  rw [firstProgByCand_eq_find?] at h
+  obtain ⟨⟨p', y'⟩, hfind, rfl⟩ := Option.map_eq_some_iff.mp h
+  obtain ⟨hy, hlen⟩ : φ y' = x ∧ p'.length = k := by simpa using List.find?_some hfind
+  exact ⟨⟨y', mem_universalPrefixTable_produces (List.mem_of_find?_eq_some hfind), hy⟩, hlen⟩
 
-private theorem exists_firstProgCand_of_produces {x k : ℕ} {p : List Bool}
-    (hp : universalPrefix.Produces p x) (hlen : p.length = k) :
-    ∃ n p', firstProgCand x k n = some p' := by
-  obtain ⟨n, hn⟩ := produces_iff_exists_mem_universalPrefixTable.mp hp
+private theorem exists_firstProgByCand_of_produces {α : Type*} [DecidableEq α] {φ : ℕ → α}
+    {x : α} {k : ℕ} {p : List Bool} (hp : ∃ y, universalPrefix.Produces p y ∧ φ y = x)
+    (hlen : p.length = k) :
+    ∃ n p', firstProgByCand φ x k n = some p' := by
+  obtain ⟨y, hpy, hyx⟩ := hp
+  obtain ⟨n, hn⟩ := produces_iff_exists_mem_universalPrefixTable.mp hpy
   refine ⟨n, ?_⟩
-  rw [firstProgCand_eq_find?, ← Option.isSome_iff_exists, Option.isSome_map, List.find?_isSome]
-  exact ⟨(p, x), hn, by simpa using hlen⟩
+  rw [firstProgByCand_eq_find?, ← Option.isSome_iff_exists, Option.isSome_map, List.find?_isSome]
+  exact ⟨(p, y), hn, by simp [hyx, hlen]⟩
 
-private noncomputable def firstProgSearch (xk : ℕ) : Part (List Bool) :=
-  Nat.rfindOpt (firstProgCand xk.unpair.1 xk.unpair.2)
+private noncomputable def firstProgBySearch {α : Type*} [DecidableEq α] (φ : ℕ → α) (xk : ℕ) :
+    Part (List Bool) :=
+  Nat.rfindOpt (firstProgByCand φ (φ xk.unpair.1) xk.unpair.2)
 
-private theorem partrec_firstProgSearch : Partrec firstProgSearch :=
+private theorem partrec_firstProgBySearch {α : Type*} [Primcodable α] [DecidableEq α]
+    {φ : ℕ → α} (hφ : Primrec φ) :
+    Partrec (firstProgBySearch φ) :=
   Partrec.rfindOpt
-    (primrec_firstProgCand.comp
-      (Primrec.pair (Primrec.unpair.comp Primrec.fst) Primrec.snd)).to_comp
+    ((primrec_firstProgByCand hφ).comp
+      (Primrec.pair
+        (Primrec.pair
+          (hφ.comp (Primrec.fst.comp (Primrec.unpair.comp Primrec.fst)))
+          (Primrec.snd.comp (Primrec.unpair.comp Primrec.fst)))
+        Primrec.snd)).to_comp
 
-private theorem mem_firstProgSearch_iff {x k : ℕ} {p : List Bool} :
-    p ∈ firstProgSearch (Nat.pair x k) ↔ ∃ n, firstProgCand x k n = some p := by
+private theorem mem_firstProgBySearch_iff {α : Type*} [Primcodable α] [DecidableEq α]
+    {φ : ℕ → α} (hφ_enc : ∀ x, φ (encode x) = x) {x : α} {k : ℕ} {p : List Bool} :
+    p ∈ firstProgBySearch φ (Nat.pair (encode x) k) ↔ ∃ n, firstProgByCand φ x k n = some p := by
   have hmono : ∀ {z : List Bool} {m n : ℕ}, m ≤ n →
-      z ∈ firstProgCand x k m → z ∈ firstProgCand x k n := by
+      z ∈ firstProgByCand φ x k m → z ∈ firstProgByCand φ x k n := by
     intro z m n hmn hz
     obtain ⟨tail, htail⟩ := universalPrefixTable_prefix hmn
-    rw [Option.mem_def, firstProgCand_eq_find?] at hz ⊢
+    rw [Option.mem_def, firstProgByCand_eq_find?] at hz ⊢
     rw [← htail, List.find?_append, Option.map_or, hz, Option.some_or]
-  simpa [firstProgSearch] using Nat.rfindOpt_mono hmono
+  simpa [firstProgBySearch, hφ_enc] using Nat.rfindOpt_mono hmono
 
-private theorem dom_firstProgSearch_complexity (x : ℕ) :
-    (firstProgSearch (Nat.pair x (universalPrefix.complexity x))).Dom := by
-  obtain ⟨p, hp, hplen⟩ := exists_length_eq_complexity (ecomplexity_universalPrefix_ne_top x)
-  obtain ⟨n, p', hn⟩ := exists_firstProgCand_of_produces hp hplen
-  exact Part.dom_iff_mem.mpr ⟨p', mem_firstProgSearch_iff.mpr ⟨n, hn⟩⟩
+private theorem dom_firstProgBySearch_complexity {α : Type*} [Primcodable α] [DecidableEq α]
+    (M : DescriptionMethod α) {φ : ℕ → α} (hφ_enc : ∀ x, φ (encode x) = x)
+    (hprod : ∀ p x, M.Produces p x ↔ ∃ y, universalPrefix.Produces p y ∧ φ y = x)
+    (hfin : ∀ x, M.ecomplexity x ≠ ⊤) (x : α) :
+    (firstProgBySearch φ (Nat.pair (encode x) (M.complexity x))).Dom := by
+  obtain ⟨p, hp, hplen⟩ := exists_length_eq_complexity (hfin x)
+  obtain ⟨n, p', hn⟩ := exists_firstProgByCand_of_produces ((hprod p x).mp hp) hplen
+  exact Part.dom_iff_mem.mpr ⟨p', (mem_firstProgBySearch_iff hφ_enc).mpr ⟨n, hn⟩⟩
 
-/-- Canonical shortest prefix-free program `x*` for `x : ℕ` (the earliest halting program of
-length `K(x)` producing `x` in `universalPrefixTable`). -/
-noncomputable def shortestPrefixProgram (x : ℕ) : List Bool :=
-  (firstProgSearch (Nat.pair x (universalPrefix.complexity x))).get
-    (dom_firstProgSearch_complexity x)
+private noncomputable def shortestProgBy {α : Type*} [Primcodable α] [DecidableEq α]
+    (M : DescriptionMethod α) (φ : ℕ → α) (hφ_enc : ∀ x, φ (encode x) = x)
+    (hprod : ∀ p x, M.Produces p x ↔ ∃ y, universalPrefix.Produces p y ∧ φ y = x)
+    (hfin : ∀ x, M.ecomplexity x ≠ ⊤) (x : α) : List Bool :=
+  (firstProgBySearch φ (Nat.pair (encode x) (M.complexity x))).get
+    (dom_firstProgBySearch_complexity M hφ_enc hprod hfin x)
 
-private theorem mem_firstProgSearch_shortestPrefixProgram (x : ℕ) :
-    shortestPrefixProgram x ∈ firstProgSearch (Nat.pair x (universalPrefix.complexity x)) :=
-  Part.get_mem (dom_firstProgSearch_complexity x)
+private theorem shortestProgBy_spec {α : Type*} [Primcodable α] [DecidableEq α]
+    (M : DescriptionMethod α) (φ : ℕ → α) (hφ_enc : ∀ x, φ (encode x) = x)
+    (hprod : ∀ p x, M.Produces p x ↔ ∃ y, universalPrefix.Produces p y ∧ φ y = x)
+    (hfin : ∀ x, M.ecomplexity x ≠ ⊤) (x : α) :
+    M.Produces (shortestProgBy M φ hφ_enc hprod hfin x) x ∧
+      (shortestProgBy M φ hφ_enc hprod hfin x).length = M.complexity x := by
+  obtain ⟨n, hn⟩ := (mem_firstProgBySearch_iff hφ_enc).mp
+    (Part.get_mem (dom_firstProgBySearch_complexity M hφ_enc hprod hfin x))
+  have ⟨h1, h2⟩ := firstProgByCand_spec hn
+  exact ⟨(hprod _ x).mpr h1, h2⟩
 
-theorem universalPrefix_produces_shortestPrefixProgram (x : ℕ) :
-    universalPrefix.Produces (shortestPrefixProgram x) x := by
-  obtain ⟨n, hn⟩ := mem_firstProgSearch_iff.mp (mem_firstProgSearch_shortestPrefixProgram x)
-  exact (firstProgCand_spec hn).1
-
-@[simp]
-theorem length_shortestPrefixProgram (x : ℕ) :
-    (shortestPrefixProgram x).length = universalPrefix.complexity x := by
-  obtain ⟨n, hn⟩ := mem_firstProgSearch_iff.mp (mem_firstProgSearch_shortestPrefixProgram x)
-  exact (firstProgCand_spec hn).2
-
-/-- Inter-convertibility of conditioning on `(x, K(x))` versus conditioning on `x*`:
-`|K(z | x, K(x)) - K(z | x*)| ≤ c`. -/
-theorem exists_abs_complexity_condUniversalPrefix_pair_sub_shortestPrefixProgram_le :
-    ∃ c : ℕ, ∀ x z : ℕ,
-      |((condUniversalPrefix (Nat.pair x (universalPrefix.complexity x))).complexity z : ℤ) -
-        (condUniversalPrefix (encode (shortestPrefixProgram x))).complexity z| ≤ c := by
+private theorem exists_abs_complexity_condUniversalPrefix_pair_sub_shortestProgBy_le
+    {α : Type*} [Primcodable α] [DecidableEq α]
+    (M : DescriptionMethod α) {φ : ℕ → α} (hφ : Primrec φ) (hφ_enc : ∀ x, φ (encode x) = x)
+    (hprod : ∀ p x, M.Produces p x ↔ ∃ y, universalPrefix.Produces p y ∧ φ y = x)
+    (hfin : ∀ x, M.ecomplexity x ≠ ⊤) :
+    ∃ c : ℕ, ∀ (x : α) (z : ℕ),
+      |((condUniversalPrefix (Nat.pair (encode x) (M.complexity x))).complexity z : ℤ) -
+        (condUniversalPrefix (encode (shortestProgBy M φ hφ_enc hprod hfin x))).complexity z| ≤
+          c := by
   obtain ⟨evalU, hevalU, hU⟩ := isPartrec_universalPrefix
-  let g_pair_to_prog : ℕ →. ℕ := fun y => (firstProgSearch y).map encode
+  let g_pair_to_prog : ℕ →. ℕ := fun y => (firstProgBySearch φ y).map encode
   have hg₁ : Partrec g_pair_to_prog :=
-    partrec_firstProgSearch.map (Primrec.encode.to_comp.comp Computable.snd).to₂
+    (partrec_firstProgBySearch hφ).map (Primrec.encode.to_comp.comp Computable.snd).to₂
   obtain ⟨c₁, hc₁⟩ := exists_complexity_condUniversalPrefix_le_of_partrec_map hg₁
   let g_prog_to_pair : ℕ →. ℕ := fun m =>
     ((decode₂ (List Bool) m : Option (List Bool)) : Part (List Bool)).bind fun p =>
-      (evalU p).map fun x => Nat.pair x p.length
+      (evalU p).map fun n => Nat.pair (encode (φ n)) p.length
   have hdec2 : Partrec fun m : ℕ =>
       ((decode₂ (List Bool) m : Option (List Bool)) : Part (List Bool)) :=
     Computable.ofOption Primrec.decode₂.to_comp
   have hg₂ : Partrec g_prog_to_pair :=
     Partrec.bind hdec2
       ((hevalU.comp Computable.snd).map
-        (Primrec₂.natPair.to_comp.comp Computable.snd
+        (Primrec₂.natPair.to_comp.comp
+          (Primrec.encode.to_comp.comp (hφ.to_comp.comp Computable.snd))
           (Primrec.list_length.to_comp.comp (Computable.snd.comp Computable.fst))).to₂)
   obtain ⟨c₂, hc₂⟩ := exists_complexity_condUniversalPrefix_le_of_partrec_map hg₂
   refine ⟨max c₁ c₂, fun x z => ?_⟩
-  have hm₁ : encode (shortestPrefixProgram x) ∈
-      g_pair_to_prog (Nat.pair x (universalPrefix.complexity x)) :=
-    Part.mem_map encode (mem_firstProgSearch_shortestPrefixProgram x)
-  have hm₂ : Nat.pair x (universalPrefix.complexity x) ∈
-      g_prog_to_pair (encode (shortestPrefixProgram x)) := by
+  have hspec := shortestProgBy_spec M φ hφ_enc hprod hfin x
+  have hm₁ : encode (shortestProgBy M φ hφ_enc hprod hfin x) ∈
+      g_pair_to_prog (Nat.pair (encode x) (M.complexity x)) :=
+    Part.mem_map encode (Part.get_mem (dom_firstProgBySearch_complexity M hφ_enc hprod hfin x))
+  have hm₂ : Nat.pair (encode x) (M.complexity x) ∈
+      g_prog_to_pair (encode (shortestProgBy M φ hφ_enc hprod hfin x)) := by
+    obtain ⟨n, hpn, hnx⟩ := (hprod _ x).mp hspec.1
     rw [Part.mem_bind_iff]
-    refine ⟨shortestPrefixProgram x, ?_, ?_⟩
-    · simp
-    · refine (Part.mem_map_iff _).mpr
-        ⟨x, (hU _ x).mp (universalPrefix_produces_shortestPrefixProgram x), ?_⟩
-      rw [length_shortestPrefixProgram]
-  have e₁ :=
-    hc₁ (Nat.pair x (universalPrefix.complexity x)) (encode (shortestPrefixProgram x)) z hm₁
-  have e₂ :=
-    hc₂ (encode (shortestPrefixProgram x)) (Nat.pair x (universalPrefix.complexity x)) z hm₂
+    refine ⟨shortestProgBy M φ hφ_enc hprod hfin x, by simp, ?_⟩
+    refine (Part.mem_map_iff _).mpr ⟨n, (hU _ n).mp hpn, ?_⟩
+    rw [hnx, hspec.2]
+  have e₁ := hc₁ (Nat.pair (encode x) (M.complexity x))
+    (encode (shortestProgBy M φ hφ_enc hprod hfin x)) z hm₁
+  have e₂ := hc₂ (encode (shortestProgBy M φ hφ_enc hprod hfin x))
+    (Nat.pair (encode x) (M.complexity x)) z hm₂
   rw [abs_le]
   constructor <;> omega
 
-/-- Canonical prefix-free program `shortestPrefixProgram (encode x)` for `x : List Bool`.
-It produces `x` under `universalPrefixBits` with length `universalPrefix.complexity (encode x)`
-(minimizing `universalPrefix` program length on `encode x`; at `x = []` this need not achieve the
-minimum `universalPrefixBits` length because `decode (α := List Bool) n = none` defaults to `[]`
-in `universalPrefixBits`). -/
+/-- Canonical shortest prefix-free program `x*` for `x : ℕ` (the earliest halting program of
+length `K(x)` producing `x` in `universalPrefixTable`). -/
+noncomputable def shortestPrefixProgram (x : ℕ) : List Bool :=
+  shortestProgBy universalPrefix id (fun _ => rfl)
+    (fun _ _ => ⟨fun h => ⟨_, h, rfl⟩, fun ⟨_, h, hy⟩ => hy ▸ h⟩)
+    ecomplexity_universalPrefix_ne_top x
+
+theorem universalPrefix_produces_shortestPrefixProgram (x : ℕ) :
+    universalPrefix.Produces (shortestPrefixProgram x) x :=
+  (shortestProgBy_spec _ _ _ _ _ x).1
+
+@[simp]
+theorem length_shortestPrefixProgram (x : ℕ) :
+    (shortestPrefixProgram x).length = universalPrefix.complexity x :=
+  (shortestProgBy_spec _ _ _ _ _ x).2
+
+/-- Inter-convertibility of conditioning on `(x, K(x))` versus conditioning on `x*`:
+`|K(z | x, K(x)) - K(z | x*)| ≤ c`. -/
+theorem exists_abs_complexity_condUniversalPrefix_pair_sub_shortestPrefixProgram_le :
+    ∃ c : ℕ, ∀ x z : ℕ,
+      |((condUniversalPrefix (Nat.pair x (universalPrefix.complexity x))).complexity z : ℤ) -
+        (condUniversalPrefix (encode (shortestPrefixProgram x))).complexity z| ≤ c :=
+  exists_abs_complexity_condUniversalPrefix_pair_sub_shortestProgBy_le universalPrefix Primrec.id
+    (fun _ => rfl) (fun _ _ => ⟨fun h => ⟨_, h, rfl⟩, fun ⟨_, h, hy⟩ => hy ▸ h⟩)
+    ecomplexity_universalPrefix_ne_top
+
+private theorem primrec_decode_listBool_getD :
+    Primrec fun m : ℕ => (decode (α := List Bool) m).getD [] :=
+  (Primrec.option_casesOn Primrec.decode (Primrec.const ([] : List Bool))
+    Primrec.snd.to₂).of_eq fun m => by cases decode (α := List Bool) m <;> rfl
+
+/-- Canonical shortest prefix-free program `x*` for `x : List Bool` under `universalPrefixBits`
+(the earliest halting program of length `universalPrefixBits.complexity x` producing `x` in
+`universalPrefixTable`). -/
 noncomputable def shortestPrefixProgramBits (x : List Bool) : List Bool :=
-  shortestPrefixProgram (encode x)
+  shortestProgBy universalPrefixBits (fun m => (decode (α := List Bool) m).getD [])
+    (fun x => by simp [encodek]) (fun _ _ => map_produces_iff)
+    ecomplexity_universalPrefixBits_ne_top x
 
 theorem universalPrefixBits_produces_shortestPrefixProgramBits (x : List Bool) :
-    universalPrefixBits.Produces (shortestPrefixProgramBits x) x := by
-  rw [universalPrefixBits, map_produces_iff]
-  exact ⟨encode x, universalPrefix_produces_shortestPrefixProgram (encode x), by simp [encodek]⟩
+    universalPrefixBits.Produces (shortestPrefixProgramBits x) x :=
+  (shortestProgBy_spec _ _ _ _ _ x).1
 
 @[simp]
 theorem length_shortestPrefixProgramBits (x : List Bool) :
-    (shortestPrefixProgramBits x).length = universalPrefix.complexity (encode x) :=
-  length_shortestPrefixProgram (encode x)
+    (shortestPrefixProgramBits x).length = universalPrefixBits.complexity x :=
+  (shortestProgBy_spec _ _ _ _ _ x).2
+
+private theorem exists_abs_complexity_condUniversalPrefix_pair_sub_shortestPrefixProgramBits_le :
+    ∃ c : ℕ, ∀ (x : List Bool) (z : ℕ),
+      |((condUniversalPrefix
+          (Nat.pair (encode x) (universalPrefixBits.complexity x))).complexity z : ℤ) -
+        (condUniversalPrefix (encode (shortestPrefixProgramBits x))).complexity z| ≤ c :=
+  exists_abs_complexity_condUniversalPrefix_pair_sub_shortestProgBy_le universalPrefixBits
+    primrec_decode_listBool_getD (fun x => by simp [encodek]) (fun _ _ => map_produces_iff)
+    ecomplexity_universalPrefixBits_ne_top
 
 /-! ### Exact symmetry of information -/
 
@@ -1176,15 +1231,10 @@ private theorem primrec₂_bitsStep : Primrec₂ bitsStep := by
   exact Primrec₂.mk <| (Primrec.ite (Primrec.eq.comp Primrec.fst (Primrec.const 0))
     (Primrec.const (some ([] : List Bool))) hbind).of_eq fun _ => rfl
 
-/-- **Exact symmetry of information** for binary strings (`universalPrefixBits`,
-`condUniversalPrefixBits`) with self-delimiting pair encoding `selfDelimitingCode x ++ y`,
-conditioned on `shortestPrefixProgramBits x`:
-`|K(x̂ y) - K(x) - K(y | x*)| ≤ c`. -/
-theorem exists_abs_complexity_universalPrefixBits_pair_sub_shortestProgram_le :
+private theorem exists_abs_complexity_universalPrefixBits_pair_sub_natPair_le :
     ∃ c : ℕ, ∀ x y : List Bool,
       |(universalPrefixBits.complexity (selfDelimitingCode x ++ y) : ℤ) -
-        universalPrefixBits.complexity x -
-        (condUniversalPrefixBits (shortestPrefixProgramBits x)).complexity y| ≤ c := by
+        universalPrefix.complexity (Nat.pair (encode x) (encode y))| ≤ c := by
   let natBitsPart : ℕ →. List Bool := fun n => Nat.rfindOpt (bitsStep n)
   have hbitsPart : Partrec natBitsPart := Partrec.rfindOpt primrec₂_bitsStep.to_comp
   have hbits_mem (n : ℕ) : n.bits ∈ natBitsPart n := by
@@ -1240,25 +1290,82 @@ theorem exists_abs_complexity_universalPrefixBits_pair_sub_shortestProgram_le :
         (Primrec.snd.comp Primrec.fst)
     exact Partrec.bind hx (Partrec.bind hy (hbits_sub.map hmap.to_comp.to₂))
   obtain ⟨c_pair, hc_pair⟩ := exists_complexity_universalPrefix_bind_le hpairPart
-  obtain ⟨c₁, h₁⟩ := exists_abs_complexity_universalPrefix_pair_sub_shortestProgram_le
-  obtain ⟨c₂, h₂⟩ := exists_complexity_bits_encode_le_universalPrefixBits
-  obtain ⟨c₃, h₃⟩ := exists_complexity_condBits_encode_le_condUniversalPrefixBits
-  refine ⟨c₁ + c_unpair + c_pair + 2 * c₂ + c₃, fun x y => ?_⟩
-  have hsym := abs_le.mp (h₁ (encode x) (encode y))
+  refine ⟨max c_unpair c_pair, fun x y => ?_⟩
   have hpair_lo : universalPrefix.complexity (Nat.pair (encode x) (encode y)) ≤
       universalPrefixBits.complexity (selfDelimitingCode x ++ y) + c_unpair := by
     simpa [unpairFun] using hc_unpair (selfDelimitingCode x ++ y)
   have hpair_hi : universalPrefixBits.complexity (selfDelimitingCode x ++ y) ≤
-      universalPrefix.complexity (Nat.pair (encode x) (encode y)) + c_pair := by
-    exact (complexity_universalPrefixBits_le_encode _).trans (hc_pair _ _ <|
+      universalPrefix.complexity (Nat.pair (encode x) (encode y)) + c_pair :=
+    (complexity_universalPrefixBits_le_encode _).trans (hc_pair _ _ <|
       Part.mem_bind_iff.mpr ⟨x, by simp, Part.mem_bind_iff.mpr ⟨y, by simp,
         (Part.mem_map_iff _).mpr ⟨x.length.bits, hbits_mem x.length,
           by rw [Nat.size_eq_bits_len]; rfl⟩⟩⟩)
+  rw [abs_le]
+  constructor <;> omega
+
+private theorem exists_complexity_condUniversalPrefix_map_snd_le {f : ℕ → ℕ} (hf : Primrec f) :
+    ∃ C : ℕ, ∀ x k z : ℕ,
+      (condUniversalPrefix (Nat.pair x k)).complexity z ≤
+        (condUniversalPrefix (Nat.pair x (f k))).complexity z + C := by
+  obtain ⟨C, hC⟩ := exists_complexity_condUniversalPrefix_le_of_partrec_map <|
+    Partrec.some.comp
+      (Primrec₂.natPair.comp (Primrec.fst.comp Primrec.unpair)
+        (hf.comp (Primrec.snd.comp Primrec.unpair))).to_comp
+  exact ⟨C, fun x k z => by
+    simpa only [Nat.unpair_pair] using hC (Nat.pair x k) _ z (Part.mem_some _)⟩
+
+private theorem exists_abs_complexity_condUniversalPrefix_second_shift_le (B : ℕ) :
+    ∃ M : ℕ, ∀ x k₁ k₂ z : ℕ, k₁ ≤ k₂ → k₂ ≤ k₁ + B →
+      |((condUniversalPrefix (Nat.pair x k₁)).complexity z : ℤ) -
+        (condUniversalPrefix (Nat.pair x k₂)).complexity z| ≤ M := by
+  have hadd (d : ℕ) :=
+    exists_complexity_condUniversalPrefix_map_snd_le
+      (Primrec.nat_add.comp Primrec.id (Primrec.const d))
+  have hsub (d : ℕ) :=
+    exists_complexity_condUniversalPrefix_map_snd_le
+      (Primrec.nat_sub.comp Primrec.id (Primrec.const d))
+  choose C_add hC_add using hadd
+  choose C_sub hC_sub using hsub
+  refine ⟨∑ d ∈ Finset.range (B + 1), (C_add d + C_sub d), fun x k₁ k₂ z hle hbd => ?_⟩
+  set d := k₂ - k₁
+  have hd_le : C_add d + C_sub d ≤ ∑ d ∈ Finset.range (B + 1), (C_add d + C_sub d) :=
+    Finset.single_le_sum (f := fun d => C_add d + C_sub d) (fun _ _ => Nat.zero_le _)
+      (Finset.mem_range.mpr (by omega))
+  have hlo : (condUniversalPrefix (Nat.pair x k₁)).complexity z ≤
+      (condUniversalPrefix (Nat.pair x k₂)).complexity z + C_add d := by
+    simpa only [id_eq, show k₁ + d = k₂ by omega] using hC_add d x k₁ z
+  have hhi : (condUniversalPrefix (Nat.pair x k₂)).complexity z ≤
+      (condUniversalPrefix (Nat.pair x k₁)).complexity z + C_sub d := by
+    simpa only [id_eq, show k₂ - d = k₁ by omega] using hC_sub d x k₂ z
+  rw [abs_le]
+  constructor <;> omega
+
+/-- **Exact symmetry of information** for binary strings (`universalPrefixBits`,
+`condUniversalPrefixBits`) with self-delimiting pair encoding `selfDelimitingCode x ++ y`,
+conditioned on `shortestPrefixProgramBits x`:
+`|K(x̂ y) - K(x) - K(y | x*)| ≤ c`. -/
+theorem exists_abs_complexity_universalPrefixBits_pair_sub_shortestProgram_le :
+    ∃ c : ℕ, ∀ x y : List Bool,
+      |(universalPrefixBits.complexity (selfDelimitingCode x ++ y) : ℤ) -
+        universalPrefixBits.complexity x -
+        (condUniversalPrefixBits (shortestPrefixProgramBits x)).complexity y| ≤ c := by
+  obtain ⟨c_pair, hpair⟩ := exists_abs_complexity_universalPrefixBits_pair_sub_natPair_le
+  obtain ⟨c₁, h₁⟩ := exists_abs_complexity_universalPrefix_pair_sub_le
+  obtain ⟨c₂, h₂⟩ := exists_complexity_bits_encode_le_universalPrefixBits
+  obtain ⟨c₃, h₃⟩ := exists_complexity_condBits_encode_le_condUniversalPrefixBits
+  obtain ⟨c₄, h₄⟩ :=
+    exists_abs_complexity_condUniversalPrefix_pair_sub_shortestPrefixProgramBits_le
+  obtain ⟨M, hM⟩ := exists_abs_complexity_condUniversalPrefix_second_shift_le c₂
+  refine ⟨c_pair + c₁ + c₂ + c₃ + c₄ + M, fun x y => ?_⟩
+  have hp := abs_le.mp (hpair x y)
+  have hsym := abs_le.mp (h₁ (encode x) (encode y))
   have hx_lo := h₂ x
   have hx_hi := complexity_universalPrefixBits_le_encode x
+  have hsh := abs_le.mp (hM (encode x) (universalPrefixBits.complexity x)
+    (universalPrefix.complexity (encode x)) (encode y) hx_hi hx_lo)
+  have hprog := abs_le.mp (h₄ x (encode y))
   have hcond_lo := h₃ (shortestPrefixProgramBits x) y
   have hcond_hi := complexity_condUniversalPrefixBits_le_encode (shortestPrefixProgramBits x) y
-  dsimp only [shortestPrefixProgramBits] at hcond_lo hcond_hi ⊢
   rw [abs_le]
   constructor <;> omega
 

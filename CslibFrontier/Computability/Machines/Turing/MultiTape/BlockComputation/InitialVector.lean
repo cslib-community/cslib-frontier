@@ -36,7 +36,7 @@ abbrev Args := ℕ × ℕ × ℕ
 
 /-- All runtime registers are charged by their actual binary storage. -/
 @[expose] noncomputable def encArgs : Args ↪ List Bool :=
-  encPair encNat (encPair encNat encNat)
+  encProd encNat (encProd encNat encNat)
 
 /-- Initial chunks indexed by an already paid source-word prefix. -/
 @[expose] def values (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) : Args → List ℕ :=
@@ -68,7 +68,7 @@ theorem length_chunk_le (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (m j : ℕ)
 
 private abbrev BuildState := ℕ × ℕ × List ℕ
 private noncomputable def encBuildState : BuildState ↪ List Bool :=
-  encPair encNat (encPair encNat (encList encNat))
+  encProd encNat (encProd encNat (encList encNat))
 
 private def buildStep (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) : BuildState → BuildState :=
   fun (m, j, out) => (m, j + 1, out ++ [InitialChunk.chunk M e (m, j)])
@@ -87,8 +87,8 @@ private theorem iterate_buildStep (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (
 private theorem buildStep_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
     ComputableInSpace (buildStep M e) encBuildState encBuildState
       (fun a => (encBuildState a).length) := by
-  have hm := fst encNat (encPair encNat (encList encNat))
-  have hr := snd encNat (encPair encNat (encList encNat))
+  have hm := fst encNat (encProd encNat (encList encNat))
+  have hr := snd encNat (encProd encNat (encList encNat))
   exact budget_prod hm (budget_prod (budget_natSucc hr.fst')
     (budget_snoc hr.snd' (budget_comp_linear (InitialChunk.chunk_inSpace M e)
       (budget_prod hm hr.fst'))))
@@ -99,8 +99,8 @@ theorem values_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
     ComputableInSpace (values M e) encArgs (encList encNat)
       (fun a => (encArgs a).length) := by
   let H := (InitialChunk.headerWord M e).length
-  have hlimit := fst encNat (encPair encNat encNat)
-  have hr := snd encNat (encPair encNat encNat)
+  have hlimit := fst encNat (encProd encNat encNat)
+  have hr := snd encNat (encProd encNat encNat)
   have hn := budget_natMin hr.snd' (budget_comp_linear natSize hlimit)
   have hinit := budget_prod hr.fst' (budget_prod (budget_const (encB := encNat) 0)
     (budget_const (encB := encList encNat) []))
@@ -115,7 +115,7 @@ theorem values_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
         exact length_chunk_le M e _ _)
     have hj := length_encNat_le_self i
     have hpaid : i ≤ (encNat a.1).length := by grind [length_encNat_eq_size]
-    simp only [encBuildState, encArgs, length_encPair, List.length_ofFn] at *
+    simp only [encBuildState, encArgs, length_encProd, List.length_ofFn] at *
     nlinarith
   have hrun := ComputableInSpace.iterate
     (n := fun a : Args => min a.2.2 a.1.size)
@@ -126,7 +126,7 @@ theorem values_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
       have hpaid : min a.2.2 a.1.size ≤ (encNat a.1).length := by
         simpa only [length_encNat_eq_size] using Nat.min_le_right a.2.2 a.1.size
       have hc := (length_encNat_le_self (min a.2.2 a.1.size)).trans hpaid
-      simp only [encArgs, length_encPair] at *
+      simp only [encArgs, length_encProd] at *
       nlinarith) |>.of_enc_eq ?_
   rintro ⟨limit, m, r⟩
   rw [iterate_buildStep, values_eq_ofFn]

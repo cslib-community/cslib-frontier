@@ -310,23 +310,23 @@ private theorem computableInPolyTime_entryCapped :
           q.mask)
       ColorCoding.encStepInput (encList encNat) := by
   have hmU : ComputableInPolyTime (fun q : ColorCoding.StepInput × ℕ => q.1.mask)
-      (encPair ColorCoding.encStepInput encNat) encUnary := by fun_prop
+      (encProd ColorCoding.encStepInput encNat) encUnary := by fun_prop
   have hmB := unary_to_binary.comp hmU
   have hcap := binary_min_unary' hmU
     (by fun_prop : ComputableInPolyTime
       (fun q : ColorCoding.StepInput × ℕ => colorOf q.1.input.graph q.1.input.colors q.2)
-      (encPair ColorCoding.encStepInput encNat) encNat)
+      (encProd ColorCoding.encStepInput encNat) encNat)
   have hpow := binary_two_pow.comp hcap
   have hrow := listGetD_binary (encA := encList encNat) []
     (by fun_prop : ComputableInPolyTime (fun q : ColorCoding.StepInput × ℕ => q.1.table)
-      (encPair ColorCoding.encStepInput encNat) ColorCoding.encTable)
+      (encProd ColorCoding.encStepInput encNat) ColorCoding.encTable)
     (binary_sub' hmB hpow)
   have hany := anyWithInput
     (test := fun (q : ColorCoding.StepInput × ℕ) u => q.1.input.graph.adjBool u q.2) hrow <|
     Graph.computableInPolyTime_adjBool_comp
       (by fun_prop : ComputableInPolyTime
         (fun p : (ColorCoding.StepInput × ℕ) × ℕ => p.1.1.input.graph)
-        (encPair (encPair ColorCoding.encStepInput encNat) encNat) encGraph)
+        (encProd (encProd ColorCoding.encStepInput encNat) encNat) encGraph)
       (snd _ _) ((snd _ _).comp (fst _ _))
   unfold ColorCoding.entryCapped
   exact filterWithInput (by fun_prop)
@@ -342,11 +342,11 @@ theorem ColorCoding.computableInPolyTime_table :
   have hstep : ComputableInPolyTime
       (fun q : (TableInput × List (List ℕ)) × ℕ =>
         q.1.2 ++ [entryCapped q.1.1.graph (colorOf q.1.1.graph q.1.1.colors) q.1.2 q.2])
-      (encPair (encPair encTableInput encTable) encUnary) encTable :=
+      (encProd (encProd encTableInput encTable) encUnary) encTable :=
     listAppend' (snd' (fst _ _)) (cons' (computableInPolyTime_entryCapped.comp
       (by fun_prop : ComputableInPolyTime
         (fun q : (TableInput × List (List ℕ)) × ℕ => (⟨q.1.1, q.1.2, q.2⟩ : StepInput))
-        (encPair (encPair encTableInput encTable) encUnary) encStepInput)) (const []))
+        (encProd (encProd encTableInput encTable) encUnary) encStepInput)) (const []))
   have hV : ComputableInPolyTime (fun x : TableInput => x.graph.distinctVertices)
       encTableInput (encList encNat) := by fun_prop
   refine foldlWithInput_of_bounded_growth (encA := encUnary) (encL := encList encUnary)
@@ -398,18 +398,18 @@ private theorem computableInPolyTime_colorfulPathPad :
       (fun y : ColorfulPathInstance × ℕ => y.1.length == 0 ||
         (decide (y.1.length ≤ y.1.graph.distinctVertices.length) &&
           ColorCoding.lastEntryNonempty ⟨y.1.graph, y.1.colors, y.2⟩))
-      (encPair encColorfulPathInstance encUnary) encBool := by
+      (encProd encColorfulPathInstance encUnary) encBool := by
   have hk : ComputableInPolyTime (fun y : ColorfulPathInstance × ℕ => y.1.length)
-      (encPair encColorfulPathInstance encUnary) encNat := by fun_prop
+      (encProd encColorfulPathInstance encUnary) encNat := by fun_prop
   have hn := (length_list_binary encNat).comp
     (Graph.computableInPolyTime_distinctVertices.comp
       (by fun_prop : ComputableInPolyTime (fun y : ColorfulPathInstance × ℕ => y.1.graph)
-        (encPair encColorfulPathInstance encUnary) encGraph))
+        (encProd encColorfulPathInstance encUnary) encGraph))
   have htab := ColorCoding.computableInPolyTime_table.comp
     (by fun_prop : ComputableInPolyTime
       (fun y : ColorfulPathInstance × ℕ =>
         (⟨y.1.graph, y.1.colors, y.2⟩ : ColorCoding.TableInput))
-      (encPair encColorfulPathInstance encUnary) ColorCoding.encTableInput)
+      (encProd encColorfulPathInstance encUnary) ColorCoding.encTableInput)
   have hget := (listGetD (encA := encList encNat) []).comp
     (htab.prod (unary_sub' (snd _ _) (const 1)))
   exact bool_or.comp ((beq hk (const 0)).prod

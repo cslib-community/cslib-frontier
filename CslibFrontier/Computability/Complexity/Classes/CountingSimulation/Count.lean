@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.
 public import CslibFrontier.Computability.Complexity.Classes.Time.AcceptCount
 public import CslibFrontier.Computability.Complexity.Classes.FunctionTime
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Time
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.ChoiceTable
 
 /-!
 # Exact counting before decision-class comparisons
@@ -69,7 +68,7 @@ theorem exists_computableInTimeAndSpace_countWith
     (hTn : ∀ n, max n 2 ≤ T n) {k : ℕ} {State : Type} [Finite State]
     (M : MultiTapePTM k Bool State) {c : ℕ} (hc : 1 ≤ c)
     {β : Type} {encOut : β ↪ List Bool} {rule : ℕ × ℕ → β}
-    (hrule : ComputableInPolyTime rule (encPair encUnary encNat) encOut) :
+    (hrule : ComputableInPolyTime rule (encProd encUnary encNat) encOut) :
     ∃ C d : ℕ, ComputableInTimeAndSpace
       (fun a => rule (paddedTime (c * T (enc a).length),
         M.acceptCount (enc a) (paddedTime (c * T (enc a).length)))) enc encOut
@@ -119,28 +118,17 @@ theorem exists_computableInTimeAndSpace_of_mem_SharpTIME
     ∃ C d : ℕ, ComputableInTimeAndSpace f enc encNat
       (fun a => 2 ^ (C * T (enc a).length / Nat.sqrt (Nat.log 2 (T (enc a).length))))
       (fun a => T (enc a).length ^ d) := by
-  obtain ⟨c₁, c₂, k, State, hfinite, machine, _, hm⟩ := hf
-  obtain ⟨width, hw, hcodes⟩ := machine.exists_branchWidth
-  let c := width * (c₁ + c₂ + 1) + 1
+  obtain ⟨c, _, _, hfinite, table, hcount⟩ := exists_choiceTable_of_mem_SharpTIME hf
   obtain ⟨C, d, h⟩ := exists_computableInTimeAndSpace_acceptCount hnet A hT hTn
-    (MultiTapeCTM.CountingChoice.table hw machine) (c := c) (by omega)
-  have heq : (fun a => (MultiTapeCTM.CountingChoice.table hw machine).acceptCount
-      (enc a) (paddedTime (c * T (enc a).length))) = f := by
+    table (c := 2 * c + 1) (by omega)
+  have heq : (fun a => table.acceptCount (enc a)
+      (paddedTime ((2 * c + 1) * T (enc a).length))) = f := by
     funext a
-    obtain ⟨hhalt, hcount⟩ := hm a
-    have hTpos : 1 ≤ T (enc a).length :=
-      (by omega : 1 ≤ max (enc a).length 2).trans (hTn _)
-    have hlin : c₁ * T (enc a).length + c₂ ≤ (c₁ + c₂ + 1) * T (enc a).length := by
-      nlinarith
-    have hle : (c₁ * T (enc a).length + c₂) * width ≤
-        paddedTime (c * T (enc a).length) := by
-      calc _ ≤ ((c₁ + c₂ + 1) * T (enc a).length) * width :=
-          Nat.mul_le_mul_right _ hlin
-        _ ≤ c * T (enc a).length := by dsimp [c]; nlinarith
-        _ ≤ _ := le_paddedTime _
-    rw [MultiTapeCTM.CountingChoice.acceptCount_table_of_halts hw machine (enc a)
-      (hcodes (enc a)) hhalt hle]
-    exact hcount
+    apply hcount
+    have hTpos : 1 ≤ T (enc a).length := (by omega : 1 ≤ max (enc a).length 2).trans (hTn _)
+    apply le_trans _ (le_paddedTime _)
+    have hc := Nat.mul_le_mul_left c hTpos
+    nlinarith
   rw [heq] at h
   exact ⟨C, d, h⟩
 

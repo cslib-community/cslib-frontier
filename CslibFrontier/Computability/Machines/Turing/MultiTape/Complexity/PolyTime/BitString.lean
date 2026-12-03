@@ -100,7 +100,7 @@ theorem bitsFrame {α : Type} (enc : α ↪ List Bool) :
 @[fun_prop]
 theorem bitsBoundedBinaryValue : ComputableInPolyTime
     (fun p : ℕ × List Bool => Cslib.BitString.boundedBinaryValue p.1 p.2)
-    (encPair encUnary encBits) encUnary := by
+    (encProd encUnary encBits) encUnary := by
   apply foldlWith (encA := encBool) (encL := encBits) (encP := encUnary)
     (par := Prod.fst) (list := Prod.snd)
     (step := fun cap value bit => min cap (2 * value + bit.toNat))
@@ -145,7 +145,7 @@ theorem bitsGetElem? {α : Type} {input : α ↪ List Bool}
     {list : α → List Bool} {index : α → ℕ}
     (hlist : ComputableInPolyTime list input encBits)
     (hindex : ComputableInPolyTime index input encUnary) :
-    ComputableInPolyTime (fun x => (list x)[index x]?) input (encOption encBool) :=
+    ComputableInPolyTime (fun x => (list x)[index x]?) input (encSilentOption encBool) :=
   getElem? hlist hindex
 
 /-- Repeat a fixed bit a unary number of times. -/
@@ -185,7 +185,7 @@ theorem mapToBitsWithInput {β : Type} {enc : β ↪ List Bool} {list : α → L
     {f : α → β → Bool}
     (hlist : ComputableInPolyTime list input (encList enc))
     (hf : ComputableInPolyTime (fun p : α × β => f p.1 p.2)
-      (encPair input enc) encBool) :
+      (encProd input enc) encBool) :
     ComputableInPolyTime (fun a => (list a).map (f a)) input encBits :=
   listToBits.comp (mapWithInput hlist hf)
 
@@ -196,7 +196,7 @@ theorem flatMapToBitsWithInput {β : Type} {enc : β ↪ List Bool} {list : α �
     {f : α → β → List Bool}
     (hlist : ComputableInPolyTime list input (encList enc))
     (hf : ComputableInPolyTime (fun p : α × β => f p.1 p.2)
-      (encPair input enc) encBits) :
+      (encProd input enc) encBits) :
     ComputableInPolyTime (fun a => (list a).flatMap (f a)) input encBits := by
   simpa only [List.flatten_eq_flatMap, List.flatMap_map, id_eq] using
     bitsFlatten (mapWithInput hlist hf)
@@ -217,7 +217,7 @@ theorem bitsLow {width value : α → ℕ}
 theorem bitsMapWithInput {list : α → List Bool} {f : α → Bool → Bool}
     (hlist : ComputableInPolyTime list input encBits)
     (hf : ComputableInPolyTime (fun p : α × Bool => f p.1 p.2)
-      (encPair input encBool) encBool) :
+      (encProd input encBool) encBool) :
     ComputableInPolyTime (fun a => (list a).map (f a)) input encBits :=
   mapToBitsWithInput (bitsToList.comp hlist) hf
 
@@ -226,7 +226,7 @@ theorem bitsMapWithInput {list : α → List Bool} {f : α → Bool → Bool}
 theorem bitsFilterWithInput {list : α → List Bool} {test : α → Bool → Bool}
     (hlist : ComputableInPolyTime list input encBits)
     (htest : ComputableInPolyTime (fun p : α × Bool => test p.1 p.2)
-      (encPair input encBool) encBool) :
+      (encProd input encBool) encBool) :
     ComputableInPolyTime (fun a => (list a).filter (test a)) input encBits :=
   listToBits.comp (filterWithInput (bitsToList.comp hlist) htest)
 
@@ -246,7 +246,7 @@ theorem bitsCountWithInput {list : α → List Bool} {value : α → Bool}
 theorem bitsAnyWithInput {list : α → List Bool} {test : α → Bool → Bool}
     (hlist : ComputableInPolyTime list input encBits)
     (htest : ComputableInPolyTime (fun p : α × Bool => test p.1 p.2)
-      (encPair input encBool) encBool) :
+      (encProd input encBool) encBool) :
     ComputableInPolyTime (fun a => (list a).any (test a)) input encBool :=
   anyWithEncoding htest id' hlist
 
@@ -263,13 +263,13 @@ theorem bitsFoldlWithInput (op : Bool → Bool → Bool) {list : α → List Boo
 @[fun_prop]
 theorem bitsZipWith (op : Bool → Bool → Bool) :
     ComputableInPolyTime (fun p : List Bool × List Bool => p.1.zipWith op p.2)
-      (encPair encBits encBits) encBits := by
+      (encProd encBits encBits) encBits := by
   have hop : ComputableInPolyTime (fun p : Bool × Bool => op p.1 p.2)
-      (encPair encBool encBool) encBool := of_finite _
+      (encProd encBool encBool) encBool := of_finite _
   have h : ComputableInPolyTime (fun p : List Bool × List Bool =>
       (List.range (min p.1.length p.2.length)).map
         (fun i => op (p.1.getD i false) (p.2.getD i false)))
-      (encPair encBits encBits) encBits := by fun_prop
+      (encProd encBits encBits) encBits := by fun_prop
   convert h using 1
   funext p
   apply List.ext_getElem (by simp)
@@ -304,7 +304,7 @@ theorem bitsStrictMajorityWithInput {votes : α → List Bool}
 @[fun_prop]
 theorem bitsSingle : ComputableInPolyTime
     (fun p : ℕ × ℕ => Cslib.BitString.listSingle p.1 p.2)
-    (encPair encUnary encUnary) encBits := by
+    (encProd encUnary encUnary) encBits := by
   unfold Cslib.BitString.listSingle
   fun_prop
 
@@ -320,19 +320,19 @@ theorem bitsSingles : ComputableInPolyTime Cslib.BitString.listSingles
 theorem bitsXorSelected : ComputableInPolyTime
     (fun p : ℕ × List Bool × List (List Bool) =>
       Cslib.BitString.listXorSelected p.1 p.2.1 p.2.2)
-    (encPair encUnary (encPair encBits (encList encBits))) encBits := by
+    (encProd encUnary (encProd encBits (encList encBits))) encBits := by
   let advance (state : List Bool × List Bool) (row : List Bool) :=
     (state.1.tail, if state.1.headD false then state.2.zipWith Bool.xor row else state.2)
   have hfold : ComputableInPolyTime
       (fun p : ℕ × List Bool × List (List Bool) =>
         p.2.2.foldl advance (p.2.1, List.replicate p.1 false))
-      (encPair encUnary (encPair encBits (encList encBits))) (encPair encBits encBits) := by
+      (encProd encUnary (encProd encBits (encList encBits))) (encProd encBits encBits) := by
     apply foldl_of_bounded_growth (encA := encBits) (encL := encList encBits) (growth := 0)
     · fun_prop
     · fun_prop
     · unfold advance; fun_prop
     · rintro ⟨selector, value⟩ row
-      simp only [advance, length_encPair, encBits_apply, List.length_tail]
+      simp only [advance, length_encProd, encBits_apply, List.length_tail]
       split
       · rw [List.length_zipWith]; lia
       · lia
@@ -417,7 +417,7 @@ theorem bitsBinaryValue :
 theorem bitsCountPWithInput {list : α → List Bool} {test : α → Bool → Bool}
     (hlist : ComputableInPolyTime list input encBits)
     (htest : ComputableInPolyTime (fun p : α × Bool => test p.1 p.2)
-      (encPair input encBool) encBool) :
+      (encProd input encBool) encBool) :
     ComputableInPolyTime (fun x => (list x).countP (test x)) input encUnary :=
   countPWith htest .id' hlist
 
@@ -426,7 +426,7 @@ theorem bitsCountPWithInput {list : α → List Bool} {test : α → Bool → Bo
 theorem bitsAllWithInput {list : α → List Bool} {test : α → Bool → Bool}
     (hlist : ComputableInPolyTime list input encBits)
     (htest : ComputableInPolyTime (fun p : α × Bool => test p.1 p.2)
-      (encPair input encBool) encBool) :
+      (encProd input encBool) encBool) :
     ComputableInPolyTime (fun a => (list a).all (test a)) input encBool :=
   allWithEncoding htest .id' hlist
 

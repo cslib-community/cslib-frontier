@@ -316,7 +316,7 @@ example (n : ℕ) (sk pk k msg : List Bool) :
     ProbComp.eval (kemCCAContinuation (fun _ _ => true) outOfSpaceAcceptingDecaps
       (queryExpectDistinguisher [true] []) n [] pk k [false, false]) = PMF.pure false := by
   refine ⟨?_, ?_, ?_⟩
-  · rw [hybridDecrypt_encPair]
+  · rw [hybridDecrypt_encProd]
     simp [properKemSpace]
   · simp only [kemCCAContinuation, queryExpectDistinguisher, ProbComp.eval_bind,
       ProbComp.eval_pure, OracleComp.interpret_bind, OracleComp.interpret_pure,
@@ -338,7 +338,7 @@ example (n : ℕ) (sk pk k : List Bool) :
     ProbComp.eval (kemCCAContinuation properKemSpace outOfSpaceAcceptingDecaps
       (queryExpectDistinguisher [false] [true]) n sk pk k [false, false]) = PMF.pure true := by
   refine ⟨?_, ?_⟩
-  · rw [hybridDecrypt_encPair]
+  · rw [hybridDecrypt_encProd]
     simp [properKemSpace, outOfSpaceAcceptingDecaps]
   · simp only [kemCCAContinuation, queryExpectDistinguisher, ProbComp.eval_bind,
       ProbComp.eval_pure, OracleComp.interpret_bind, OracleComp.interpret_pure,

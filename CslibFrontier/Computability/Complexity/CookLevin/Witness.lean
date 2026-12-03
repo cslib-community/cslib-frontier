@@ -76,7 +76,7 @@ private theorem read_eq_ite (tape : BiTape Bool) (d : ℤ) :
 
 private theorem computableInPolyTime_read :
     ComputableInPolyTime (fun p : BiTape Bool × ℤ => p.1.read p.2)
-      (encPair (encBiTape encBool) encIntUnary) (encOption encBool) := by
+      (encProd (encBiTape encBool) encIntUnary) (encOption encBool) := by
   simp only [read_eq_ite]
   have hf := fst (encBiTape encBool) encIntUnary
   have hd := snd (encBiTape encBool) encIntUnary
@@ -92,26 +92,26 @@ storage. -/
 theorem computableInPolyTime_trueFeatures :
     ComputableInPolyTime
       (fun p : ℕ × (FiniteCfg k Bool State × (Fin k → ℤ)) => trueFeatures p.1 p.2)
-      (encPair encUnary (encTrackedCfg (k := k) (State := State))) (encList encFeature) := by
+      (encProd encUnary (encTrackedCfg (k := k) (State := State))) (encList encFeature) := by
   unfold trueFeatures
   have hc := snd encUnary (encTrackedCfg (k := k) (State := State))
   have hcfg : ComputableInPolyTime (fun p : ℕ × (FiniteCfg k Bool State × (Fin k → ℤ)) => p.2.1)
-      (encPair encUnary encTrackedCfg) encFiniteCfg := (fst _ _).comp hc
+      (encProd encUnary encTrackedCfg) encFiniteCfg := (fst _ _).comp hc
   have hpos : ComputableInPolyTime (fun p : ℕ × (FiniteCfg k Bool State × (Fin k → ℤ)) => p.2.2)
-      (encPair encUnary encTrackedCfg) (encPi encIntUnary) := (snd _ _).comp hc
+      (encProd encUnary encTrackedCfg) (encPi encIntUnary) := (snd _ _).comp hc
   have hkey := (finiteCfg_state.comp hcfg).prod ((finiteCfg_inputSymbol.comp hcfg).prod
     ((finiteCfg_workTapeSymbols.comp hcfg).prod
       (computableInPolyTime_ofList.comp (finiteCfg_output.comp hcfg))))
-  have hfin := (of_finite (encIn := encPair (encFinite (Option State))
-    (encPair (encFinEnum (Option Bool)) (encPair (encFinEnum (Fin k → Option Bool))
+  have hfin := (of_finite (encIn := encProd (encFinite (Option State))
+    (encProd (encFinEnum (Option Bool)) (encProd (encFinEnum (Fin k → Option Bool))
       (encFinite OutView)))) (encOut := encList encFeature)
     (finiteFeatures (k := k) (State := State))).comp hkey
   refine listAppend' hfin (cons' (computableInPolyTime_inPos.comp
     (finiteCfg_inputPos.comp hcfg)) (flatMapConst _ fun i _ => cons'
       ((computableInPolyTime_head i).comp ((pi_apply encIntUnary i).comp hpos)) ?_))
   -- The cells of tape `i` in the window, each read relative to the head.
-  have hz := snd (encPair encUnary (encTrackedCfg (k := k) (State := State))) encIntUnary
-  have hx := fst (encPair encUnary (encTrackedCfg (k := k) (State := State))) encIntUnary
+  have hz := snd (encProd encUnary (encTrackedCfg (k := k) (State := State))) encIntUnary
+  have hx := fst (encProd encUnary (encTrackedCfg (k := k) (State := State))) encIntUnary
   have hsym := computableInPolyTime_read.comp
     (((pi_apply (encBiTape encBool) i).comp (finiteCfg_workTapes.comp (hcfg.comp hx))).prod
       (int_sub.comp (hz.prod ((pi_apply encIntUnary i).comp (hpos.comp hx)))))
@@ -124,14 +124,14 @@ private theorem computableInPolyTime_featuresAt (tm : MultiTapeTM k Bool State) 
     ComputableInPolyTime
       (fun p : ((List Bool × List Bool) × ℕ) × ℕ =>
         trueFeatures p.1.2 (trackedRun tm (p.1.1.1 ++ p.1.1.2, p.2)))
-      (encPair (encPair (encPair encBits encBits) encUnary) encUnary) (encList encFeature) := by
+      (encProd (encProd (encProd encBits encBits) encUnary) encUnary) (encList encFeature) := by
   have hrun : ComputableInPolyTime
       (fun p : ((List Bool × List Bool) × ℕ) × ℕ => trackedRun tm (p.1.1.1 ++ p.1.1.2, p.2))
-      (encPair (encPair (encPair encBits encBits) encUnary) encUnary) encTrackedCfg :=
+      (encProd (encProd (encProd encBits encBits) encUnary) encUnary) encTrackedCfg :=
     (computableInPolyTime_trackedRun tm).comp
       ((bitsAppend (((fst _ _).fst').fst') (((fst _ _).fst').snd')).prod (snd _ _))
   exact computableInPolyTime_trueFeatures.comp
-      (((snd (encPair encBits encBits) encUnary).comp (fst _ encUnary)).prod hrun)
+      (((snd (encProd encBits encBits) encUnary).comp (fst _ encUnary)).prod hrun)
 
 -- The certificate-only tail uses the same framed input as the run-feature traversal.
 private theorem computableInPolyTime_certificateVars :
@@ -139,9 +139,9 @@ private theorem computableInPolyTime_certificateVars :
       (fun x : (List Bool × List Bool) × ℕ =>
         (List.range x.1.2.length).flatMap fun j =>
           if x.1.2.getD j false then [Var.cert (k := k) (State := State) j] else [])
-      (encPair (encPair encBits encBits) encUnary) (encList encVar) := by
-  have hword := (fst (encPair encBits encBits) encUnary).snd'
-  have hp := id' (encIn := encPair (encPair (encPair encBits encBits) encUnary) encUnary)
+      (encProd (encProd encBits encBits) encUnary) (encList encVar) := by
+  have hword := (fst (encProd encBits encBits) encUnary).snd'
+  have hp := id' (encIn := encProd (encProd (encProd encBits encBits) encUnary) encUnary)
   have hbit := (hword.comp hp.fst').bitsGetDWithInput hp.snd' false
   have hcert := (computableInPolyTime_cert (k := k) (State := State)).comp hp.snd'
   exact flatMapWithInput (encA := encUnary) (encB := encVar)
@@ -152,15 +152,15 @@ private theorem computableInPolyTime_certificateVars :
 and the unary bound `T`, for a fixed machine. -/
 theorem computableInPolyTime_trueVars (tm : MultiTapeTM k Bool State) :
     ComputableInPolyTime (fun x : (List Bool × List Bool) × ℕ => trueVars tm x.1.1 x.1.2 x.2)
-      (encPair (encPair encBits encBits) encUnary) (encList encVar) := by
+      (encProd (encProd encBits encBits) encUnary) (encList encVar) := by
   unfold trueVars
   have hholds : ComputableInPolyTime
       (fun p : (((List Bool × List Bool) × ℕ) × ℕ) × Feature k State => Var.holds p.1.2 p.2)
-      (encPair (encPair (encPair (encPair encBits encBits) encUnary) encUnary) encFeature)
+      (encProd (encProd (encProd (encProd encBits encBits) encUnary) encUnary) encFeature)
       encVar :=
     computableInPolyTime_holds.comp (((snd _ _).comp (fst _ _)).prod (snd _ _))
   exact listAppend' (flatMapWithInput (encA := encUnary) (encB := encVar)
-    (range.comp (unary_add' (snd (encPair encBits encBits) encUnary) (const 1)))
+    (range.comp (unary_add' (snd (encProd encBits encBits) encUnary) (const 1)))
     (mapWithInput (encA := encFeature) (encB := encVar) (computableInPolyTime_featuresAt tm)
       hholds)) computableInPolyTime_certificateVars
 

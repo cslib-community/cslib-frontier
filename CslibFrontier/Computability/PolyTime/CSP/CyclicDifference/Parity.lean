@@ -82,7 +82,7 @@ theorem parityChainTail_eq_map (fresh first : ℕ) (rest : List ℕ) :
         (chainScope_step fresh first b c d rest i hb).symm
 
 /-- Framed unary fresh offset, framed binary first name and binary remaining scope. -/
-abbrev encParityTail := encPair encUnary (encPair encNat (encList encNat))
+abbrev encParityTail := encProd encUnary (encProd encNat (encList encNat))
 
 /-- Ordinary native polynomial-time construction of an arbitrary long parity chain tail. -/
 theorem computableInPolyTime_parityChainTail :
@@ -93,16 +93,16 @@ theorem computableInPolyTime_parityChainTail :
     fun_prop
   have hscope : ComputableInPolyTime
       (fun p : (ℕ × ℕ × List ℕ) × ℕ => chainScope p.1.1 p.1.2.1 p.1.2.2 p.2)
-      (encPair encParityTail encUnary) (encList encNat) := by
+      (encProd encParityTail encUnary) (encList encNat) := by
     unfold chainScope encParityTail
     have hconv := ComputableInPolyTime.unary_to_binary
     have hname : ComputableInPolyTime (fun p : (ℕ × ℕ × List ℕ) × ℕ =>
         if p.2 = 0 then p.1.2.1 else p.1.1 + (p.2 - 1))
-        (encPair (encPair encUnary (encPair encNat (encList encNat))) encUnary) encNat :=
+        (encProd (encProd encUnary (encProd encNat (encList encNat))) encUnary) encNat :=
       ComputableInPolyTime.ite_decide (by fun_prop) (by fun_prop) (hconv.comp (by fun_prop))
     have hlast : ComputableInPolyTime (fun p : (ℕ × ℕ × List ℕ) × ℕ =>
         if p.2 + 2 = p.1.2.2.length then p.1.2.2.getD (p.2 + 1) 0 else p.1.1 + p.2)
-        (encPair (encPair encUnary (encPair encNat (encList encNat))) encUnary) encNat :=
+        (encProd (encProd encUnary (encProd encNat (encList encNat))) encUnary) encNat :=
       ComputableInPolyTime.ite_decide
         (ComputableInPolyTime.decide_eq' (by fun_prop : ComputableInPolyTime _ _ encUnary)
           (by fun_prop : ComputableInPolyTime _ _ encUnary))

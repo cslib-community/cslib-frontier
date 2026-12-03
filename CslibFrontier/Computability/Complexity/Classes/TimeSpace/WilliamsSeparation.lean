@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Complexity.Classes.Constructible.Space
 import CslibFrontier.Foundations.Data.Nat.AffineBound
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.LogRpow
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Asymptotics.SpecificAsymptotics
 
 /-!
@@ -157,9 +158,8 @@ private theorem log2_le_two_mul_log2_add_one {m k : ℕ} (hk : 1 ≤ k) (hm : m 
 
 private theorem tendsto_of_eventually_log2_le {s : ℕ → ℕ} (hlog : ∀ᶠ n in atTop, Nat.log2 n ≤ s n) :
     Tendsto s atTop atTop :=
-  tendsto_atTop_atTop.mpr fun k => by
-    obtain ⟨M, hM⟩ := eventually_atTop.mp ((Nat.eventually_le_log k one_lt_two).and hlog)
-    exact ⟨M, fun n hn => (Nat.log2_eq_log_two.symm ▸ (hM n hn).1).trans (hM n hn).2⟩
+  tendsto_atTop_mono' atTop (hlog.mono fun _ h => by rwa [← Nat.log2_eq_log_two])
+    (Nat.tendsto_log_atTop one_lt_two)
 
 /-! ### General time–space separation theorems -/
 
@@ -234,47 +234,39 @@ private theorem eventually_rpow_lt_two_mul_log2_le_sq {s : ℕ → ℕ} (hn : �
       c * (max n ⌊(s n : ℝ) ^ α⌋₊ * (Nat.log2 (max n ⌊(s n : ℝ) ^ α⌋₊) + 1)) + c ≤
         s n ^ 2 := by
   let β : ℝ := max 1 α
-  have hβ1 : 1 ≤ β := le_max_left 1 α
   have hβ2 : β < 2 := max_lt one_lt_two hα
-  have hδ : 0 < 2 - β := sub_pos.mpr hβ2
-  have hten : Tendsto s atTop atTop :=
-    tendsto_atTop_mono' atTop hn tendsto_id
+  have hten : Tendsto s atTop atTop := tendsto_atTop_mono' atTop hn tendsto_id
   intro c
-  let K : ℝ := (4 * c + 2 : ℕ)
-  have hK : 0 < K := by positivity
-  have hlog_rpowK := hten.eventually
-    (Nat.eventually_mul_log_add_pow_le_rpow (b := 2) one_lt_two 0 2 1 hK hδ)
-  filter_upwards [eventually_ge_atTop 1, hn, hten.eventually_ge_atTop 2, hlog_rpowK]
-    with n hn1 hns hs2 hKbd
-  have hKbd' : K * ((Nat.log 2 (s n) : ℝ) + 2) ≤ (s n : ℝ) ^ (2 - β) := by
-    simpa only [add_zero, pow_one, Nat.cast_ofNat] using hKbd
-  have hsR1 : (1 : ℝ) ≤ s n := by exact_mod_cast (by omega : 1 ≤ s n)
+  filter_upwards [eventually_ge_atTop 1, hn, hten.eventually_ge_atTop 2,
+    hten.eventually (Nat.eventually_mul_log_add_pow_le_rpow (b := 2) one_lt_two 0 1 1
+      (show (0 : ℝ) < 4 * c + 2 by positivity) (sub_pos.mpr hβ2))] with n hn1 hns hs2 hKbd
+  simp only [add_zero, pow_one, Nat.cast_one] at hKbd
+  have hsR1 : (1 : ℝ) ≤ s n := by cast_linarith
   have hsR0 : (0 : ℝ) < s n := by positivity
-  set m := max n ⌊(s n : ℝ) ^ α⌋₊ with hm
+  set m := max n ⌊(s n : ℝ) ^ α⌋₊
   have hm_le_rpow : (m : ℝ) ≤ (s n : ℝ) ^ β := by
-    rw [hm, Nat.cast_max]
-    refine max_le ((Nat.cast_le.mpr hns).trans ?_)
-      ((Nat.floor_le (Real.rpow_nonneg hsR0.le _)).trans ?_)
-    · simpa only [Real.rpow_one] using Real.rpow_le_rpow_of_exponent_le hsR1 hβ1
-    · exact Real.rpow_le_rpow_of_exponent_le hsR1 (le_max_right 1 α)
+    rw [Nat.cast_max]
+    exact max_le ((Nat.cast_le.mpr hns).trans
+      (by simpa only [Real.rpow_one] using Real.rpow_le_rpow_of_exponent_le hsR1 (le_max_left 1 α)))
+      ((Nat.floor_le (Real.rpow_nonneg hsR0.le _)).trans
+        (Real.rpow_le_rpow_of_exponent_le hsR1 (le_max_right 1 α)))
   have hm_le_sq : m ≤ s n ^ 2 := by
     exact_mod_cast (hm_le_rpow.trans (Real.rpow_le_rpow_of_exponent_le hsR1 hβ2.le)).trans_eq
       (Real.rpow_two _)
-  have hlogR : ((Nat.log2 m : ℝ) + 1) ≤ 2 * ((Nat.log 2 (s n) : ℝ) + 2) := by
-    have hlog_sq := log2_le_two_mul_log2_add_one (by omega) hm_le_sq
-    simp only [Nat.log2_eq_log_two] at hlog_sq ⊢
-    exact_mod_cast (by omega : Nat.log 2 m + 1 ≤ 2 * (Nat.log 2 (s n) + 2))
+  have hlogR : ((Nat.log2 m : ℝ) + 1) ≤ 2 * ((Nat.log 2 (s n) : ℝ) + 1) := by
+    have := log2_le_two_mul_log2_add_one (by omega) hm_le_sq
+    simp only [Nat.log2_eq_log_two] at this ⊢
+    cast_linarith
   have hnat_bd : 2 * c * (m * (Nat.log2 m + 1)) ≤ s n ^ 2 := by
-    have hK_le : (2 : ℝ) * (2 * (c : ℝ)) ≤ K := by dsimp only [K]; push_cast; linarith
-    rw [← @Nat.cast_le ℝ]
-    push_cast
-    calc (2 : ℝ) * c * ((m : ℝ) * ((Nat.log2 m : ℝ) + 1))
-        ≤ 2 * c * ((s n : ℝ) ^ β * (2 * ((Nat.log 2 (s n) : ℝ) + 2))) := by gcongr
-      _ = (s n : ℝ) ^ β * ((2 * (2 * (c : ℝ))) * ((Nat.log 2 (s n) : ℝ) + 2)) := by ring
-      _ ≤ (s n : ℝ) ^ β * (K * ((Nat.log 2 (s n) : ℝ) + 2)) := by gcongr
+    exact_mod_cast calc
+      ((2 * c * (m * (Nat.log2 m + 1)) : ℕ) : ℝ)
+          = 2 * c * ((m : ℝ) * ((Nat.log2 m : ℝ) + 1)) := by push_cast; rfl
+      _ ≤ (2 * c + 1) * ((s n : ℝ) ^ β * (2 * ((Nat.log 2 (s n) : ℝ) + 1))) := by
+            gcongr; linarith
+      _ = (s n : ℝ) ^ β * ((4 * c + 2) * ((Nat.log 2 (s n) : ℝ) + 1)) := by ring
       _ ≤ (s n : ℝ) ^ β * (s n : ℝ) ^ (2 - β) := by gcongr
       _ = (s n : ℝ) ^ 2 := by rw [← Real.rpow_add hsR0, add_sub_cancel, Real.rpow_two]
-  have hone : 1 ≤ m * (Nat.log2 m + 1) :=
+  have : 1 ≤ m * (Nat.log2 m + 1) :=
     Nat.mul_pos (lt_of_lt_of_le hn1 (le_max_left _ _)) (Nat.succ_pos _)
   nlinarith
 
@@ -304,32 +296,24 @@ private theorem eventually_sq_div_log2_sq_mul_log2_le_sq {s : ℕ → ℕ}
       c * (max n (s n ^ 2 / (Nat.log2 (s n) + 1) ^ 2) *
           (Nat.log2 (max n (s n ^ 2 / (Nat.log2 (s n) + 1) ^ 2)) + 1)) + c ≤ s n ^ 2 := by
   have hten : Tendsto s atTop atTop := tendsto_atTop_mono' atTop hn tendsto_id
-  have hlog2 : ∀ k : ℕ, ∀ᶠ n in atTop, k ≤ Nat.log2 (s n) := fun k =>
-    (hten.eventually (Nat.eventually_le_log k one_lt_two)).mono fun _ => by
-      simp only [Nat.log2_eq_log_two, imp_self]
-  have hsq_vs_log : ∀ᶠ n in atTop, (Nat.log2 (s n) + 1) ^ 2 ≤ s n :=
-    (hten.eventually (Nat.eventually_mul_log_add_pow_le_rpow (b := 2) one_lt_two 0 1 2
-      one_pos one_pos)).mono fun n h' => by
-      simp only [add_zero, one_mul, Real.rpow_one, ← Nat.log2_eq_log_two] at h'
-      exact_mod_cast h'
   intro c
-  filter_upwards [hn, hlog2 (8 * c + 8), hsq_vs_log, hten.eventually_ge_atTop (4 * c + 4)]
-    with n hns hL hL2 hsmin
+  filter_upwards [hn, hten.eventually (Nat.eventually_le_log (8 * c + 8) one_lt_two),
+    hten.eventually (Nat.eventually_mul_log_add_pow_le_rpow (b := 2) one_lt_two 0 1 2
+      one_pos one_pos),
+    hten.eventually_ge_atTop (4 * c + 4)] with n hns hL hL2 hsmin
+  simp only [add_zero, one_mul, Real.rpow_one, Nat.cast_one, ← Nat.log2_eq_log_two] at hL hL2
+  replace hL2 : (Nat.log2 (s n) + 1) ^ 2 ≤ s n := by exact_mod_cast hL2
   set L := Nat.log2 (s n) + 1
   set t := s n ^ 2 / L ^ 2 with ht
   have hLpos : 0 < L := Nat.succ_pos _
-  have hL_ge : 8 * c + 9 ≤ L := by omega
   have hns_le_t : s n ≤ t := (Nat.le_div_iff_mul_le (pow_pos hLpos 2)).mpr
     ((Nat.mul_le_mul_left _ hL2).trans_eq (sq (s n)).symm)
-  have hmax : max n t = t := max_eq_right (hns.trans hns_le_t)
-  have ht_le_sq : t ≤ s n ^ 2 := Nat.div_le_self _ _
   have hlogt : Nat.log2 t + 1 ≤ 2 * L := by
-    have := log2_le_two_mul_log2_add_one (by omega) ht_le_sq
+    have := log2_le_two_mul_log2_add_one (by omega) (ht ▸ Nat.div_le_self (s n ^ 2) (L ^ 2))
     dsimp only [L]; omega
   have ht_log : t * (Nat.log2 t + 1) ≤ 2 * (s n ^ 2 / L) := by
     have ht_mul_L : t * L ≤ s n ^ 2 / L := by
-      rw [ht, sq L, ← Nat.div_div_eq_div_mul]
-      exact Nat.div_mul_le_self _ L
+      rw [ht, sq L, ← Nat.div_div_eq_div_mul]; exact Nat.div_mul_le_self _ L
     linarith [Nat.mul_le_mul_left t hlogt]
   have hc_mul : (c + 1) * (2 * (s n ^ 2 / L)) ≤ s n ^ 2 := by
     linarith [Nat.mul_le_mul_right (s n ^ 2 / L) (show 2 * (c + 1) ≤ L by omega),
@@ -337,7 +321,7 @@ private theorem eventually_sq_div_log2_sq_mul_log2_le_sq {s : ℕ → ℕ}
   have hsdiv : c ≤ s n ^ 2 / L := (Nat.le_div_iff_mul_le hLpos).mpr
     ((Nat.mul_le_mul_right _ (by omega)).trans
       ((sq L).symm.trans_le (hL2.trans (Nat.le_self_pow (by decide) _))))
-  rw [hmax]
+  rw [max_eq_right (hns.trans hns_le_t)]
   nlinarith [Nat.mul_le_mul_left c ht_log]
 
 /-- **Logarithmic-factor sharpening for constructible space**: for any space-constructible `s`

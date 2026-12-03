@@ -52,7 +52,7 @@ theorem justesenRoundCallback_parts_inSpace {k : ℕ} {State : Type} [Fintype St
     (ntm : MultiTapeNTM k Bool State) (c : ℕ) :
     let M := justesenRoundCallback ntm c
     let E := encJustesenRoundCallbackState
-    let encStep := encPair E encReadChoice
+    let encStep := encProd E encReadChoice
     ComputableInSpace M.query E encNat (fun s => (E s).length) ∧
       ComputableInSpace M.next encStep E (fun p => (encStep p).length) ∧
       ComputableInSpace M.halted E encBool (fun s => (E s).length) ∧
@@ -79,12 +79,12 @@ private theorem memberStart_budget {α : Type} {enc : α ↪ List Bool} {S : α 
 /-- Enter either requested callback using linear workspace in the retained adjacency and
 scalar round state. The request is read from the existing round state encoding. -/
 theorem justesenRoundCallbackStart_inSpace :
-    let E := encPair encJustesenSubdivisionContext SourceRound.encState
+    let E := encProd encJustesenSubdivisionContext SourceRound.encState
     ComputableInSpace (fun p : JustesenSubdivisionContext × SourceRound.State =>
       justesenRoundCallbackStart p.1 p.2.context (SourceRound.request p.2))
       E encJustesenRoundCallbackState (fun p => (E p).length) := by
   intro E
-  let P := encPair E Predecessor.encState
+  let P := encProd E Predecessor.encState
   have hadj := fst encJustesenSubdivisionContext SourceRound.encState
   have hstate := snd encJustesenSubdivisionContext SourceRound.encState
   have houter := memberStart_budget hadj (SourceRound.encState_context_budget hstate)

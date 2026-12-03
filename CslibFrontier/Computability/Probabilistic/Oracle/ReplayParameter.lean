@@ -71,11 +71,11 @@ length at most `keyC * (n + 1) ^ keyD`. -/
 `c * (|(1ⁿ, pk)| + 1) ^ d` is at most `savedCoinBudget c d keyC keyD n`. -/
 theorem clock_le_savedCoinBudget (c d keyC keyD n : ℕ) {pk : List Bool}
     (hpk : pk.length ≤ keyC * (n + 1) ^ keyD) :
-    c * ((encPair encUnary encBits (n, pk)).length + 1) ^ d ≤
+    c * ((encProd encUnary encBits (n, pk)).length + 1) ^ d ≤
       savedCoinBudget c d keyC keyD n := by
   apply Nat.mul_le_mul_left c
   apply Nat.pow_le_pow_left
-  simp only [length_encPair, encUnary_apply, List.length_replicate, encBits_apply]
+  simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply]
   omega
 
 /-- Bound the public input by `keyC * (n + 1) ^ keyD`, then use a coin law independent of that
@@ -87,11 +87,11 @@ theorem IsOraclePPT.exists_savedCoins_of_length_le {Operation β : Type}
     (h : IsOraclePPT output program) (keyC keyD : ℕ) :
     ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
       (machine : MultiTapePTM k Bool Control Operation) (c d : ℕ),
-      IsOraclePPTOn (encPair encBits encBits) encBits
+      IsOraclePPTOn (encProd encBits encBits) encBits
         (fun p : List Bool × List Bool =>
           machine.runCoins (fun op word => ProbOracleComp.query (op, word)) p.1 p.2) ∧
       (∀ n pk, pk.length ≤ keyC * (n + 1) ^ keyD →
-        c * ((encPair encUnary encBits (n, pk)).length + 1) ^ d ≤
+        c * ((encProd encUnary encBits (n, pk)).length + 1) ^ d ≤
           savedCoinBudget c d keyC keyD n) ∧
       ∀ n pk, pk.length ≤ keyC * (n + 1) ^ keyD →
         ∀ (Store : Type) (oracle : Operation × List Bool → StateT Store PMF (List Bool)) s,
@@ -99,8 +99,8 @@ theorem IsOraclePPT.exists_savedCoins_of_length_le {Operation β : Type}
           (BitString.uniformList (savedCoinBudget c d keyC keyD n)).bind
             (fun coins => ProbOracleComp.runWith oracle
                 (machine.runCoins (fun op word => ProbOracleComp.query (op, word))
-                  (coins.take (c * ((encPair encUnary encBits (n, pk)).length + 1) ^ d))
-                  (encPair encUnary encBits (n, pk))) s) := by
+                  (coins.take (c * ((encProd encUnary encBits (n, pk)).length + 1) ^ d))
+                  (encProd encUnary encBits (n, pk))) s) := by
   obtain ⟨k, Control, hfinite, machine, c, d, hefficient, hrun⟩ := h.on.exists_savedCoins
   refine ⟨k, Control, hfinite, machine, c, d, hefficient,
     fun n _ hpk => clock_le_savedCoinBudget c d keyC keyD n hpk, ?_⟩
@@ -115,18 +115,18 @@ for every key satisfying the derived size bound and every stateful handler. -/
 theorem IsOraclePPT.exists_savedCoins_of_keyGen {Operation Key β : Type}
     [DecidableEq Operation] {keyEncoding : Key ↪ List Bool} {output : β ↪ List Bool}
     {gen : ℕ → ProbComp (List Bool × Key)}
-    (hgen : IsPPTOn encUnary (encPair encBits keyEncoding) gen)
+    (hgen : IsPPTOn encUnary (encProd encBits keyEncoding) gen)
     {program : ℕ → List Bool → WordOracleComp Operation β}
     (h : IsOraclePPT output program) :
     ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
       (machine : MultiTapePTM k Bool Control Operation) (c d keyC keyD : ℕ),
       (∀ n keys, keys ∈ (ProbComp.eval (gen n)).support →
         keys.1.length ≤ keyC * (n + 1) ^ keyD) ∧
-      IsOraclePPTOn (encPair encBits encBits) encBits
+      IsOraclePPTOn (encProd encBits encBits) encBits
         (fun p : List Bool × List Bool =>
           machine.runCoins (fun op word => ProbOracleComp.query (op, word)) p.1 p.2) ∧
       (∀ n pk, pk.length ≤ keyC * (n + 1) ^ keyD →
-        c * ((encPair encUnary encBits (n, pk)).length + 1) ^ d ≤
+        c * ((encProd encUnary encBits (n, pk)).length + 1) ^ d ≤
           savedCoinBudget c d keyC keyD n) ∧
       ∀ n pk, pk.length ≤ keyC * (n + 1) ^ keyD →
         ∀ (Store : Type) (oracle : Operation × List Bool → StateT Store PMF (List Bool)) s,
@@ -134,8 +134,8 @@ theorem IsOraclePPT.exists_savedCoins_of_keyGen {Operation Key β : Type}
           (BitString.uniformList (savedCoinBudget c d keyC keyD n)).bind
             (fun coins => ProbOracleComp.runWith oracle
                 (machine.runCoins (fun op word => ProbOracleComp.query (op, word))
-                  (coins.take (c * ((encPair encUnary encBits (n, pk)).length + 1) ^ d))
-                  (encPair encUnary encBits (n, pk))) s) := by
+                  (coins.take (c * ((encProd encUnary encBits (n, pk)).length + 1) ^ d))
+                  (encProd encUnary encBits (n, pk))) s) := by
   obtain ⟨keyC, keyD, hkeys⟩ := hgen.length_le
   obtain ⟨k, Control, hfinite, machine, c, d, hefficient, hbound, hrun⟩ :=
     h.exists_savedCoins_of_length_le keyC keyD
@@ -143,6 +143,6 @@ theorem IsOraclePPT.exists_savedCoins_of_keyGen {Operation Key β : Type}
     hbound, hrun⟩
   have hk := hkeys n keys hkeys'
   simp only [encUnary_apply, List.length_replicate] at hk
-  exact (length_le_encPair_left encBits keyEncoding keys).trans hk
+  exact (length_le_encProd_left encBits keyEncoding keys).trans hk
 
 end Cslib.Probability

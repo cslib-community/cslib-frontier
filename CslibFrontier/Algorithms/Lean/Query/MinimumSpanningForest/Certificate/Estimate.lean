@@ -14,7 +14,7 @@ import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.His
 import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.PathMaxima
 import CslibFrontier.Foundations.Combinatorics.SeparatingCoordinates
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
-import Mathlib.Tactic.FieldSimp
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Estimating preferred actions
@@ -168,46 +168,33 @@ private theorem eval_queryPref (hw : Function.Injective w) {st : State V E}
     (queryPref st ((pathMaxima st.ends st.forest qs).eval (LEQuery.keyOracle w)) e).eval
       (LEQuery.keyOracle w) = pref w st e := by
   classical
-  have horacle : ∀ a b, LEQuery.keyOracle w (.le a b) = decide (w a ≤ w b) :=
-    fun a b => LEQuery.keyOracle_le w a b
-  set u := (endsPair st e).1
-  set v := (endsPair st e).2
-  have huv : st.ends e = s(u, v) := ends_eq_endsPair st e
-  have hq' : (u, v) ∈ qs := hq
+  have huv := ends_eq_endsPair st e
+  have hq' : ((endsPair st e).1, (endsPair st e).2) ∈ qs := hq
   unfold queryPref
   by_cases hp : Projectable st e
   · simp only [hp, ↓reduceIte]
     obtain ⟨su, sv, hsu, hsv, hne⟩ := hp.exists_spokes huv
-    have hspokes : ∀ s, s ∈ spokes st e ↔ s = su ∨ s = sv := fun s => by
-      rw [spokes_eq huv, hsu, hsv]
-      simp [eq_comm]
     have hpf := prefersFind_iff (w := w) huv hsu hsv
-    rcases hpm : (pathMaxima st.ends st.forest qs).eval (LEQuery.keyOracle w) u v with _ | f
-    · rw [pathMaxima_eq_none_iff hw horacle hF hq'] at hpm
+    rcases hpm : (pathMaxima st.ends st.forest qs).eval (LEQuery.keyOracle w)
+        (endsPair st e).1 (endsPair st e).2 with _ | f
+    · rw [pathMaxima_eq_none_iff hw (LEQuery.keyOracle_le w) hF hq'] at hpm
       have hnj := hpm.resolve_left fun h => hne (h ▸ rfl)
       simp only [FreeM.eval_pure]
-      refine (pref_eq_project_iff.2 fun h => ?_).symm
-      rcases hpf.1 h with h | h
-      · exact hne h
-      · exact hnj (h.mono (by rintro _ ⟨hg, -⟩; exact hg))
-    · rw [pathMaxima_eq_some_iff hw horacle hF hq'] at hpm
+      exact (pref_eq_project_iff.2 fun h => (hpf.1 h).elim hne fun h =>
+        hnj (h.mono (by rintro _ ⟨hg, -⟩; exact hg))).symm
+    · rw [pathMaxima_eq_some_iff hw (LEQuery.keyOracle_le w) hF hq'] at hpm
       obtain ⟨-, hle, hlt⟩ := hpm
       have key : PrefersFind w st e ↔ w f ≤ w su ∨ w f ≤ w sv := by
         rw [hpf, or_iff_right hne, ← le_max_iff]
-        constructor
-        · intro h
-          by_contra hfm
-          exact hlt (h.mono (by rintro _ ⟨hg, hgm⟩; exact ⟨hg, hgm.trans_lt (not_le.1 hfm)⟩))
-        · intro h
-          exact hle.mono (by rintro _ ⟨hg, hgf⟩; exact ⟨hg, hgf.trans h⟩)
+        exact ⟨fun h => by_contra fun hfm =>
+          hlt (h.mono (by rintro _ ⟨hg, hgm⟩; exact ⟨hg, hgm.trans_lt (not_le.1 hfm)⟩)),
+          fun h => hle.mono (by rintro _ ⟨hg, hgf⟩; exact ⟨hg, hgf.trans h⟩)⟩
       have hex : (∃ s ∈ spokes st e, w f ≤ w s) ↔ w f ≤ w su ∨ w f ≤ w sv := by
-        simp [hspokes]
+        simp [spokes_eq huv, hsu, hsv, eq_comm]
       simp only [FreeM.eval_bind, eval_anyGe, mem_toList, hex]
-      by_cases hf : w f ≤ w su ∨ w f ≤ w sv
-      · simp only [hf, decide_true, ↓reduceIte, FreeM.eval_pure]
-        exact (pref_eq_find_iff.2 (key.2 hf)).symm
-      · simp only [hf, decide_false, Bool.false_eq_true, ↓reduceIte, FreeM.eval_pure]
-        exact (pref_eq_project_iff.2 (mt key.1 hf)).symm
+      symm
+      by_cases hf : w f ≤ w su ∨ w f ≤ w sv <;>
+        simp [hf, pref_eq_find_iff, pref_eq_project_iff, key]
   · simp only [hp, ↓reduceIte, FreeM.eval_pure]
     exact (pref_eq_find_iff.2 (prefersFind_of_not_projectable hp)).symm
 
@@ -221,10 +208,10 @@ private theorem countQueries_queryPref_le (o : {ι : Type} → LEQuery E ι → 
   · split
     · simp
     · rename_i f _
+      have := (countQueries_anyGe_le o f (spokes st e).toList).trans_eq (length_toList _)
+      have := card_spokes_le st e
       simp only [FreeM.countQueries_bind]
-      have h := (countQueries_anyGe_le o f (spokes st e).toList).trans_eq (length_toList _)
-      have h2 := card_spokes_le st e
-      split <;> simp <;> omega
+      split <;> simp only [FreeM.countQueries_pure] <;> omega
   · simp
 
 omit [DecidableEq V] [DecidableEq E] in
@@ -234,20 +221,8 @@ private theorem separatingSet_spec {t : ℕ} (ht : 0 < t) (I : Finset E) (A : Fi
       ∀ a ∈ A, ∀ b ∈ A, (∀ e ∈ separatingSet t I A, a e = b e) →
         (#{e ∈ I | a e ≠ b e} : ℝ) ≤ #I / t := by
   classical
-  unfold separatingSet
-  simp only [ht, ↓reduceDIte]
+  simp only [separatingSet, ht, ↓reduceDIte]
   exact (exists_separating_coordinates I A (t := (t : ℝ)) (by exact_mod_cast ht)).choose_spec
-
-private theorem eval_estimator (o : {ι : Type} → LEQuery E ι → ι) (γ : ℕ) (inst : Instance V E)
-    (st : State V E) (I : Finset E) :
-    (estimator γ inst st I).eval o =
-      consistentWith (prefFamily st I) (separatingSet (levelT γ inst.level) I (prefFamily st I))
-        fun x => if x ∈ separatingSet (levelT γ inst.level) I (prefFamily st I) then
-          some ((queryPref st ((pathMaxima st.ends st.forest
-            ((separatingSet (levelT γ inst.level) I (prefFamily st I)).toList.map
-              (endsPair st))).eval o) x).eval o)
-          else none := by
-  simp [estimator, FreeM.eval_tabulateList]
 
 /-- A step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026] (#8325): the estimation errors
 of a round (§3.5, Claim 3.12 and its use, p. 22). For injective weights, an acyclic forest and
@@ -258,31 +233,22 @@ theorem card_estimator_ne_pref_le (hw : Function.Injective w) {γ : ℕ} {inst :
     (#{e ∈ I | (estimator γ inst st I).eval (LEQuery.keyOracle w) e ≠ pref w st e} : ℝ) ≤
       #I / levelT γ inst.level := by
   classical
+  simp only [estimator, FreeM.eval_bind, FreeM.eval_tabulateList, FreeM.eval_pure, mem_toList]
   set A := prefFamily st I
   set S := separatingSet (levelT γ inst.level) I A
   obtain ⟨hSI, -, hsep⟩ := separatingSet_spec ht I A
   have hmem := prefVector_mem_prefFamily hw hF I
-  rw [eval_estimator]
   set ans : E → Option Action := fun x => if x ∈ S then
     some ((queryPref st ((pathMaxima st.ends st.forest (S.toList.map (endsPair st))).eval
       (LEQuery.keyOracle w)) x).eval (LEQuery.keyOracle w)) else none
   have hans : ∀ e ∈ S, ans e = some (prefVector w st I e) := fun e he => by
-    simp only [ans, he, ↓reduceIte, prefVector_of_mem (hSI he)]
-    rw [eval_queryPref hw hF (List.mem_map_of_mem (mem_toList.2 he))]
+    simp only [ans, he, ↓reduceIte, prefVector_of_mem (hSI he),
+      eval_queryPref hw hF (List.mem_map_of_mem (mem_toList.2 he))]
   have hex : ∃ b ∈ A, ∀ e ∈ S, ans e = some (b e) := ⟨_, hmem, hans⟩
-  have hc : consistentWith A S ans = hex.choose := by
-    unfold consistentWith
-    simp only [hex, ↓reduceDIte]
-  rw [hc]
+  simp only [consistentWith, hex, ↓reduceDIte]
   obtain ⟨hbA, hbS⟩ := hex.choose_spec
-  have hagree : ∀ e ∈ S, hex.choose e = prefVector w st I e := fun e he => by
-    have := (hbS e he).symm.trans (hans e he)
-    exact Option.some.inj this
-  have := hsep _ hbA _ hmem hagree
-  refine le_of_eq_of_le ?_ this
-  congr 2
-  refine filter_congr fun e he => ?_
-  rw [prefVector_of_mem he]
+  convert hsep _ hbA _ hmem fun e he => Option.some.inj ((hbS e he).symm.trans (hans e he)) using 3
+  exact filter_congr fun e he => by rw [prefVector_of_mem he]
 
 end Correctness
 
@@ -301,22 +267,14 @@ private theorem countQueries_estimator_le (w : E → W) (γ : ℕ) (inst : Insta
       16 * #st.forest + 7 * #(separatingSet (levelT γ inst.level) I (prefFamily st I)) := by
   simp only [estimator, FreeM.countQueries_bind, FreeM.countQueries_pure, add_zero]
   rw [FreeM.countQueries_eq_cost_one _ (FreeM.tabulateList _ _), FreeM.cost_tabulateList]
+  simp only [← FreeM.countQueries_eq_cost_one, Finset.sum_map_toList]
   set S := separatingSet (levelT γ inst.level) I (prefFamily st I)
   have hpm := countQueries_pathMaxima_le (w := w) (oracle := LEQuery.keyOracle w)
-    (fun a b => LEQuery.keyOracle_le w a b) hF (S.toList.map (endsPair st))
+    (LEQuery.keyOracle_le w) hF (S.toList.map (endsPair st))
   rw [List.length_map, length_toList] at hpm
-  have htab : (S.toList.map fun a => (queryPref st ((pathMaxima st.ends st.forest
-      (S.toList.map (endsPair st))).eval (LEQuery.keyOracle w)) a).cost
-        (LEQuery.keyOracle w) (fun _ => 1)).sum ≤ 2 * #S := by
-    have := List.sum_le_length_nsmul (S.toList.map fun a => (queryPref st ((pathMaxima st.ends
-      st.forest (S.toList.map (endsPair st))).eval (LEQuery.keyOracle w)) a).cost
-        (LEQuery.keyOracle w) (fun _ => 1)) 2 (by
-      intro x hx
-      obtain ⟨a, -, rfl⟩ := List.mem_map.1 hx
-      rw [← FreeM.countQueries_eq_cost_one]
-      exact countQueries_queryPref_le _ st _ a)
-    simpa [mul_comm] using this
-  omega
+  refine (Nat.add_le_add hpm (d := 2 * #S) ?_).trans (by omega)
+  simpa [mul_comm] using Finset.sum_le_card_nsmul S _ 2 fun a _ =>
+    countQueries_queryPref_le _ st _ a
 
 /-- A step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026] (#8325): the comparison count
 of one round of the preference estimator (§3.5, p. 22). With `n` vertices carrying the spokes, a
@@ -331,59 +289,36 @@ theorem countQueries_estimator_le_real (w : E → W) (γ : ℕ) (inst : Instance
   set t := levelT γ inst.level
   set n := #st.vertices
   set S := separatingSet t I (prefFamily st I)
-  have hc := countQueries_estimator_le w γ inst hF I
   have hS : (#S : ℝ) ≤ 7 * t * √(#I * n) := by
     rcases S.eq_empty_or_nonempty with hS0 | ⟨e, he⟩
-    · rw [hS0, card_empty, Nat.cast_zero]
-      positivity
-    have ht : 0 < t := by
-      rcases Nat.eq_zero_or_pos t with h | h
-      · simp [S, separatingSet, h] at he
-      · exact h
+    · simp only [hS0, card_empty, Nat.cast_zero]; positivity
+    have ht : 0 < t := Nat.pos_of_ne_zero fun h => by simp [S, separatingSet, h] at he
     obtain ⟨hSI, hScard, -⟩ := separatingSet_spec ht I (prefFamily st I)
     have hcardA := card_prefFamily_le_choose hσ hFX I
-    have hn : 1 ≤ n := by
-      rcases Nat.eq_zero_or_pos n with hn0 | hn0
-      · have hA1 : #(prefFamily st I) ≤ 1 := by
-          simpa [show #st.vertices = 0 from hn0] using hcardA
-        have hlog0 : Real.log #(prefFamily st I) = 0 := by
-          rcases Nat.le_one_iff_eq_zero_or_eq_one.1 hA1 with h0 | h1
-          · simp [h0]
-          · simp [h1]
-        have hS0 : #S = 0 := Nat.eq_zero_of_le_zero (by simpa [hlog0] using hScard)
-        exact absurd (card_pos.2 ⟨e, he⟩) (by omega)
-      · exact hn0
+    have hn : 1 ≤ n := Nat.pos_of_ne_zero fun hn0 => by
+      have hA1 : #(prefFamily st I) ≤ 1 := by simpa [n, hn0] using hcardA
+      have hlog0 : Real.log #(prefFamily st I) = 0 := by
+        rcases Nat.le_one_iff_eq_zero_or_eq_one.1 hA1 with h | h <;> simp [h]
+      have hS0 : #S = 0 := Nat.eq_zero_of_le_zero (by simpa [hlog0] using hScard)
+      exact absurd (card_pos.2 ⟨e, he⟩) (by omega)
     have hm : 1 ≤ #I := card_pos.2 ⟨e, hSI he⟩
-    have hlogA : Real.log #(prefFamily st I) ≤ 2 * √(#I * (2 * n : ℕ)) := by
-      refine le_trans ?_ (Cslib.log_add_choose_le_two_mul_sqrt #I (2 * n))
-      rcases Nat.eq_zero_or_pos #(prefFamily st I) with h0 | h0
-      · rw [h0, Nat.cast_zero, Real.log_zero]
-        exact Real.log_natCast_nonneg _
-      · exact Real.log_le_log (by exact_mod_cast h0) (by exact_mod_cast hcardA)
-    have hlog0 : 0 ≤ Real.log #(prefFamily st I) := Real.log_natCast_nonneg _
-    have hceil := Nat.ceil_lt_add_one (show 0 ≤ 2 * (t : ℝ) * Real.log #(prefFamily st I) by
-      positivity)
-    have hS' : (#S : ℝ) ≤ ⌈2 * (t : ℝ) * Real.log #(prefFamily st I)⌉₊ := by exact_mod_cast hScard
-    have hsq : √((#I : ℝ) * (2 * n : ℕ)) = √2 * √(#I * n) := by
-      push_cast
-      rw [show (#I : ℝ) * (2 * n) = 2 * (#I * n) by ring, Real.sqrt_mul (by norm_num)]
-    have hs2 : √2 ≤ 3 / 2 := Real.sqrt_le_iff.2 ⟨by norm_num, by norm_num⟩
-    have ht1 : (1 : ℝ) ≤ t := by exact_mod_cast ht
-    have hmn : (1 : ℝ) ≤ √(#I * n) := by
-      rw [Real.one_le_sqrt]
-      have : (1 : ℝ) ≤ #I := by exact_mod_cast hm
-      have : (1 : ℝ) ≤ n := by exact_mod_cast hn
-      nlinarith
-    rw [hsq] at hlogA
-    have h0 : 0 ≤ √((#I : ℝ) * n) := Real.sqrt_nonneg _
-    have : (t : ℝ) * Real.log #(prefFamily st I) ≤ t * (3 * √(#I * n)) := by
-      gcongr
-      nlinarith
-    nlinarith
-  have hFn : (#st.forest : ℝ) ≤ n := by exact_mod_cast hFX
-  have hc' : ((estimator γ inst st I).countQueries (LEQuery.keyOracle w) : ℝ) ≤
-      16 * #st.forest + 7 * #S := by exact_mod_cast hc
-  linarith
+    have hlogA : Real.log #(prefFamily st I) ≤ 3 * √(#I * n) := calc
+      Real.log #(prefFamily st I) ≤ Real.log ((#I + 2 * n).choose (2 * n) : ℕ) := by
+        rcases Nat.eq_zero_or_pos #(prefFamily st I) with h0 | h0
+        · simp [h0, Real.log_natCast_nonneg]
+        · exact Real.log_le_log (by positivity) (by exact_mod_cast hcardA)
+      _ ≤ 2 * √((#I : ℝ) * (2 * n : ℕ)) := Cslib.log_add_choose_le_two_mul_sqrt #I (2 * n)
+      _ ≤ 3 * √(#I * n) := by
+        refine le_of_sq_le_sq ?_ (by positivity)
+        rw [mul_pow, mul_pow, Real.sq_sqrt (by positivity), Real.sq_sqrt (by positivity)]
+        push_cast
+        have : (0 : ℝ) ≤ (#I : ℝ) * n := by positivity
+        linarith
+    have hceil := Nat.ceil_lt_add_one
+      (show 0 ≤ 2 * (t : ℝ) * Real.log #(prefFamily st I) by positivity)
+    have hmn : (1 : ℝ) ≤ √(#I * n) := Real.one_le_sqrt.2 (by cast_nlinarith [hm, hn])
+    cast_nlinarith [ht, hScard, hceil, hlogA, hmn]
+  cast_linarith [countQueries_estimator_le w γ inst hF I, hFX, hS]
 
 end Cost
 
@@ -406,34 +341,26 @@ theorem sum_countQueries_estimator_le (hw : Function.Injective w) (hmsf : cfg.Ex
         49 * (levelT cfg.γ inst.level : ℝ) ^ 2 * √(#inst.edges * #inst.vertices) := by
   set t := levelT cfg.γ inst.level
   set n := #inst.vertices
-  have hround : ∀ i ∈ range (t ^ 2),
-      ((estimator cfg.γ inst (snapshot cfg (LEQuery.keyOracle w) inst i).state
-        (acting cfg inst i)).countQueries (LEQuery.keyOracle w) : ℝ) ≤
-        16 * n + 49 * t * (√(#(acting cfg inst i)) * √n) := fun i _ => by
-    have hinv := invariant_snapshot hw hmsf hwf i
-    have hvx := vertices_snapshot cfg (LEQuery.keyOracle w) inst i
-    have h := countQueries_estimator_le_real w cfg.γ inst hinv.state.forest_acyclic
-      (hinv.state.card_forest_le.trans (Nat.sub_le _ _)) hinv.state.mem_vertices_of_spoke
-      (acting cfg inst i)
-    rw [hvx, Real.sqrt_mul (Nat.cast_nonneg _)] at h
-    exact h
-  refine (sum_le_sum hround).trans ?_
-  rw [sum_add_distrib, sum_const, card_range, nsmul_eq_mul, ← mul_sum, ← sum_mul]
-  have hcs := Real.sum_sqrt_mul_sqrt_le (range (t ^ 2))
-    (f := fun i => (#(acting cfg inst i) : ℝ)) (g := fun _ => 1) (fun _ => Nat.cast_nonneg _)
-    (fun _ => zero_le_one)
-  simp only [Real.sqrt_one, mul_one, sum_const, card_range, nsmul_eq_mul] at hcs
-  have hm : ∑ i ∈ range (t ^ 2), (#(acting cfg inst i) : ℝ) = #inst.edges := by
-    exact_mod_cast sum_card_acting cfg inst
-  rw [hm, Nat.cast_pow, Real.sqrt_sq (Nat.cast_nonneg _)] at hcs
-  have hsq : √((#inst.edges : ℝ) * n) = √(#inst.edges : ℝ) * √(n : ℝ) :=
-    Real.sqrt_mul (Nat.cast_nonneg _) _
-  rw [hsq]
-  push_cast
-  have h0 : 0 ≤ √(n : ℝ) := Real.sqrt_nonneg _
-  have ht0 : (0 : ℝ) ≤ t := Nat.cast_nonneg _
-  have := mul_le_mul_of_nonneg_right hcs h0
-  nlinarith
+  calc _ ≤ ∑ i ∈ range (t ^ 2), (16 * (n : ℝ) + 49 * t * (√(#(acting cfg inst i)) * √n)) := by
+        refine sum_le_sum fun i _ => ?_
+        have hinv := invariant_snapshot hw hmsf hwf i
+        have h := countQueries_estimator_le_real w cfg.γ inst hinv.state.forest_acyclic
+          (hinv.state.card_forest_le.trans (Nat.sub_le _ _)) hinv.state.mem_vertices_of_spoke
+          (acting cfg inst i)
+        rwa [vertices_snapshot, Real.sqrt_mul (Nat.cast_nonneg _)] at h
+    _ ≤ _ := by
+        rw [sum_add_distrib, sum_const, card_range, nsmul_eq_mul, ← mul_sum, ← sum_mul,
+          Real.sqrt_mul (Nat.cast_nonneg _)]
+        have hcs := Real.sum_sqrt_mul_sqrt_le (range (t ^ 2))
+          (f := fun i => (#(acting cfg inst i) : ℝ)) (g := fun _ => 1)
+          (fun _ => Nat.cast_nonneg _) (fun _ => zero_le_one)
+        have hm : ∑ i ∈ range (t ^ 2), (#(acting cfg inst i) : ℝ) = #inst.edges := by
+          exact_mod_cast sum_card_acting cfg inst
+        simp only [Real.sqrt_one, mul_one, sum_const, card_range, nsmul_eq_mul, hm, Nat.cast_pow,
+          Real.sqrt_sq (Nat.cast_nonneg _)] at hcs
+        push_cast
+        nlinarith [mul_le_mul_of_nonneg_right hcs (Real.sqrt_nonneg (n : ℝ)),
+          Nat.cast_nonneg (α := ℝ) t]
 
 open scoped Classical in
 /-- A step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026] (#8325): the total estimation
@@ -448,31 +375,22 @@ theorem card_estimate_ne_prefSeq_le (hw : Function.Injective w) (hmsf : cfg.Exac
       #inst.edges / levelT cfg.γ inst.level := by
   set t := levelT cfg.γ inst.level
   have ht : 0 < t := Nat.mul_pos hγ (pow_pos inst.level.pos 3)
-  set B := {e ∈ inst.edges | estimate cfg (LEQuery.keyOracle w) inst (cfg.sched inst e) e ≠
-    prefSeq cfg w inst e (cfg.sched inst e)}
   rw [card_eq_sum_card_fiberwise (f := fun e => (cfg.sched inst e : ℕ)) (t := range (t ^ 2))
     (fun e _ => mem_range.2 (cfg.sched inst e).isLt)]
-  have hfiber : ∀ i ∈ range (t ^ 2), (#{e ∈ B | (cfg.sched inst e : ℕ) = i} : ℝ) ≤
-      #(acting cfg inst i) / t := fun i _ => by
-    set st := (snapshot cfg (LEQuery.keyOracle w) inst i).state
-    have hinv := invariant_snapshot hw hmsf hwf i
-    have h := card_estimator_ne_pref_le hw (γ := cfg.γ) (inst := inst) ht
-      hinv.state.forest_acyclic (acting cfg inst i) (w := w) (st := st)
-    refine le_trans ?_ h
-    gcongr
-    intro e hx
-    obtain ⟨heB, hsi⟩ := mem_filter.1 hx
-    obtain ⟨heE, hne⟩ := mem_filter.1 heB
-    refine mem_filter.2 ⟨mem_filter.2 ⟨heE, hsi⟩, ?_⟩
-    rw [hsi, prefSeq_eq] at hne
-    have := ne_of_maskAction_ne hne
-    rwa [he] at this
   push_cast
-  refine (sum_le_sum hfiber).trans ?_
-  simp only [div_eq_mul_inv]
-  rw [← sum_mul]
-  gcongr
-  exact_mod_cast (sum_card_acting cfg inst).le
+  calc _ ≤ ∑ i ∈ range (t ^ 2), (#(acting cfg inst i) : ℝ) / t := by
+        refine sum_le_sum fun i _ => le_trans ?_ (card_estimator_ne_pref_le hw ht
+          (invariant_snapshot hw hmsf hwf i).state.forest_acyclic (acting cfg inst i))
+        gcongr
+        intro e hx
+        simp only [mem_filter] at hx
+        obtain ⟨⟨heE, hne⟩, hsi⟩ := hx
+        rw [hsi, prefSeq_eq] at hne
+        exact mem_filter.2 ⟨mem_filter.2 ⟨heE, hsi⟩, he ▸ ne_of_maskAction_ne hne⟩
+    _ ≤ _ := by
+        simp only [div_eq_mul_inv, ← sum_mul]
+        gcongr
+        exact_mod_cast (sum_card_acting cfg inst).le
 
 end Call
 

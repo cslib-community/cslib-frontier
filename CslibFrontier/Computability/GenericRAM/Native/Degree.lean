@@ -149,18 +149,18 @@ theorem prod_hasDegree (c : NativeCertificate f ei em) (c' : NativeCertificate g
     (hc : c.HasDegree d) (hc' : c'.HasDegree d) : (prod c c').HasDegree d :=
   ⟨hc.time.add hc'.time, hc.space.add hc'.space,
     ((hc.length.smul 2).add_const 1 |>.add hc'.length).mono fun a => by
-      simp only [length_encPair, le_refl]⟩
+      simp only [length_encProd, le_refl]⟩
 
 theorem post_hasDegree {h : β → γ} (c : NativeCertificate f ei em)
     (hh : ComputableInO h em eo (fun b => (em b).length) (fun b => (em b).length))
     (hc : c.HasDegree d) : (post c hh).HasDegree d :=
   ⟨hc.time, hc.space, degreeBounded_comp (f := f) (length_of_linear hh) hc.length⟩
 
-theorem fst_hasDegree {f : α → β × γ} (c : NativeCertificate f ei (encPair em eo))
+theorem fst_hasDegree {f : α → β × γ} (c : NativeCertificate f ei (encProd em eo))
     (hc : c.HasDegree d) : (fst c).HasDegree d :=
   post_hasDegree c _ hc
 
-theorem snd_hasDegree {f : α → β × γ} (c : NativeCertificate f ei (encPair em eo))
+theorem snd_hasDegree {f : α → β × γ} (c : NativeCertificate f ei (encProd em eo))
     (hc : c.HasDegree d) : (snd c).HasDegree d :=
   post_hasDegree c _ hc
 
@@ -203,7 +203,7 @@ theorem branch_hasDegree {condition : α → Bool} {f₁ f₂ : α → β}
 theorem option_hasDegree {value : α → Option β} {fallback : α → γ} {body : α × β → γ}
     (c : NativeCertificate value ei (encOption em))
     (no : NativeCertificate fallback ei eo)
-    (yes : NativeCertificate body (encPair ei em) eo)
+    (yes : NativeCertificate body (encProd ei em) eo)
     (hc : c.HasDegree d) (hno : no.HasDegree d) (hyes : yes.HasDegree d) (hd : 1 ≤ d) :
     (option c no yes).HasDegree d := by
   -- The continuation's input `(a, b)` is linearly long when `value a = some b`.
@@ -211,7 +211,7 @@ theorem option_hasDegree {value : α → Option β} {fallback : α → γ} {body
       (fun a => 2 * (ei a).length + (encOption em (value a)).length) 1 :=
     (DegreeBounded.self.smul 2).add hc.length
   have hpair (a : α) (b : β) (hv : value a = Option.some b) :
-      (encPair ei em (a, b)).length = 2 * (ei a).length + (encOption em (value a)).length := by
+      (encProd ei em (a, b)).length = 2 * (ei a).length + (encOption em (value a)).length := by
     rw [hv]; simp; omega
   -- A bound `C (|(a, b)| + 1) ^ k` on the continuation is of degree `k` in `|ei a|`.
   have hsub {k C : ℕ} : DegreeBounded (fun a => (ei a).length)
@@ -222,7 +222,7 @@ theorem option_hasDegree {value : α → Option β} {fallback : α → γ} {body
   obtain ⟨cs, hys⟩ := hyes.space
   obtain ⟨cl, hyl⟩ := hyes.length
   have hbranch {u : α × β → ℕ} {k C : ℕ}
-      (hu : ∀ p, u p ≤ C * ((encPair ei em p).length + 1) ^ k) (f₀ : ℕ) (a : α) :
+      (hu : ∀ p, u p ≤ C * ((encProd ei em p).length + 1) ^ k) (f₀ : ℕ) (a : α) :
       (value a).elim f₀ (fun b => u (a, b)) ≤
         f₀ + C * (2 * (ei a).length + (encOption em (value a)).length + 1) ^ k := by
     cases hv : value a with

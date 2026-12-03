@@ -34,11 +34,13 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 from urllib.parse import urlencode
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "cache"))
 from bounded import UnsafeShutdown, interruptible, run as bounded_run  # noqa: E402
+import ranged_artifact  # noqa: E402
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,6 +57,10 @@ MAX_ARCHIVE_BYTES = 8 * 1024 ** 3
 MAX_METADATA_BYTES = 64 * 1024
 # Download budget for an archive of up to MAX_ARCHIVE_BYTES, inside the step's 10 minutes.
 DOWNLOAD_SECONDS = 480
+# The part of that budget that parallel range requests may use before `gh run download` gets the
+# rest. They took 7 to 11 seconds for a 4.6 GB archive on Namespace runners and 66 seconds on
+# `ubuntu-24.04` on 2026-12-02 (#10473).
+RANGED_SECONDS = 120
 # First-parent ancestors that `restore --ancestor` considers, nearest first. Every commit that
 # lands through the queue has a handoff for two days, so the nearest one is normally one or two
 # commits back: the tip of `main` when the group was formed, behind any queue entries ahead of it
@@ -1021,8 +1027,47 @@ def install_build(root: Path, staged: Path, backup: Path, *, retain_ltars: bool 
     return retained
 
 
-def download_handoff(repository: str, run_id: int, name: str, destination: Path) -> None:
-    gh_download_artifact(repository, run_id, name, destination, timeout=DOWNLOAD_SECONDS)
+def ranged_download(repository: str, run_id: int, name: str, destination: Path, env: dict, *,
+                    api=gh_get, fetch=ranged_artifact.fetch) -> str | None:
+    """Download the artifact's two files with parallel range requests (scripts/cache/README.md).
+
+    Returns None on success, else why `gh run download` has to do it; `destination` is then
+    empty. The files are validated by `unpack` exactly as after `gh run download`.
+    """
+    if env.get("HANDOFF_DOWNLOAD", "").strip().lower() == "gh":
+        return "HANDOFF_DOWNLOAD is `gh`"
+    token = env.get("GH_TOKEN") or env.get("GITHUB_TOKEN")
+    if not token:
+        return "no GH_TOKEN or GITHUB_TOKEN"
+    try:
+        listing = api(f"repos/{repository}/actions/runs/{run_id}/artifacts?"
+                      + urlencode({"name": name, "per_page": 100}))
+        matches = [item for item in listing["artifacts"]
+                   if isinstance(item, dict) and item.get("name") == name]
+        require(len(matches) == 1 and positive(matches[0].get("id")),
+                "the run does not list exactly one artifact of that name")
+        size = fetch(repository, matches[0]["id"], destination,
+                     {"build.tar.gz": MAX_ARCHIVE_BYTES, "metadata.json": MAX_METADATA_BYTES},
+                     token=token, seconds=RANGED_SECONDS)
+    except (ranged_artifact.Unavailable, Rejected, subprocess.SubprocessError, OSError,
+            ValueError, KeyError, TypeError) as error:
+        for leftover in destination.iterdir():
+            leftover.unlink()
+        return str(error) or type(error).__name__
+    print(f"Build handoff download: {size} bytes over parallel range requests")
+    return None
+
+
+def download_handoff(repository: str, run_id: int, name: str, destination: Path,
+                     env: dict | None = None) -> None:
+    deadline = time.monotonic() + DOWNLOAD_SECONDS
+    reason = ranged_download(repository, run_id, name, destination,
+                             os.environ if env is None else env)
+    if reason is None:
+        return
+    print(f"Build handoff download: using `gh run download` ({reason})")
+    gh_download_artifact(repository, run_id, name, destination,
+                         timeout=max(1, int(deadline - time.monotonic())))
 
 
 def authoritative_workflow(api, repository: str) -> int:
@@ -1043,8 +1088,12 @@ def install_handoff(root: Path, context: dict, workflow_id: int, run: dict, arti
     try:
         download = stage / "download"
         download.mkdir()
+        started = time.monotonic()
         downloader(context["repository"], run["id"], artifact["name"], download)
+        downloaded = time.monotonic()
         staged = unpack(download, stage / "unpacked", context, run)
+        print(f"Build handoff timing: download {downloaded - started:.1f} s, "
+              f"unpack {time.monotonic() - downloaded:.1f} s", flush=True)
         # Reclaim the ~2.6 GB compressed archive before swapping `.lake/build`.
         (download / "build.tar.gz").unlink(missing_ok=True)
         current = latest_success(api, context, workflow_id)

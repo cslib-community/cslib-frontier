@@ -54,7 +54,7 @@ private abbrev MatrixParams := ((ℕ × ℕ) × ℕ) × ℕ
 private abbrev MatrixCoefficients := List (List (List ℕ))
 
 private def matrixParamEncoding : MatrixParams ↪ List Bool :=
-  encPair (encPair (encPair encUnary encUnary) encUnary) encNat
+  encProd (encProd (encProd encUnary encUnary) encUnary) encNat
 
 private def matrixCoefficientEncoding : MatrixCoefficients ↪ List Bool :=
   encList (encList (encList encNat))
@@ -67,8 +67,8 @@ private theorem rotationResidue_polyTime :
     ComputableInPolyTime
       (fun a : (ℕ × ℕ) × List ℕ × ℕ × ℕ =>
         rotationResidue a.1.1 a.1.2 a.2.1 a.2.2.1 a.2.2.2)
-      (encPair (encPair encUnary encNat)
-        (encPair (encList encNat) (encPair encUnary encUnary))) encNat := by
+      (encProd (encProd encUnary encNat)
+        (encProd (encList encNat) (encProd encUnary encUnary))) encNat := by
   fun_prop [rotationResidue]
 
 private def expandedRows (d k n q : ℕ) (a : MatrixCoefficients) : List (List ℕ) :=
@@ -79,15 +79,15 @@ private theorem expandedRows_polyTime :
     ComputableInPolyTime
       (fun a : MatrixParams × MatrixCoefficients =>
         expandedRows a.1.1.1.1 a.1.1.1.2 a.1.1.2 a.1.2 a.2)
-      (encPair matrixParamEncoding matrixCoefficientEncoding) (encList (encList encNat)) := by
+      (encProd matrixParamEncoding matrixCoefficientEncoding) (encList (encList encNat)) := by
   have hpre : ComputableInPolyTime
       (fun p : ((MatrixParams × MatrixCoefficients) × ℕ) × ℕ =>
         ((p.1.1.1.1.2, p.1.1.1.2),
           ((p.1.1.2.getD (p.1.2 / p.1.1.1.1.2) []).getD (p.2 / p.1.1.1.1.2) [],
             p.1.2 % p.1.1.1.1.2, p.2 % p.1.1.1.1.2)))
-      (encPair (encPair (encPair matrixParamEncoding matrixCoefficientEncoding) encUnary) encUnary)
-      (encPair (encPair encUnary encNat)
-        (encPair (encList encNat) (encPair encUnary encUnary))) := by
+      (encProd (encProd (encProd matrixParamEncoding matrixCoefficientEncoding) encUnary) encUnary)
+      (encProd (encProd encUnary encNat)
+        (encProd (encList encNat) (encProd encUnary encUnary))) := by
     unfold matrixParamEncoding matrixCoefficientEncoding
     fun_prop
   unfold expandedRows
@@ -105,7 +105,7 @@ private def expandedWord (a : MatrixParams × MatrixCoefficients) : List Bool :=
 
 private theorem expandedWord_polyTime :
     ComputableInPolyTime expandedWord
-      (encPair matrixParamEncoding matrixCoefficientEncoding) encBits :=
+      (encProd matrixParamEncoding matrixCoefficientEncoding) encBits :=
   expandedRows_polyTime.of_enc_eq fun _ => rfl
 
 private theorem rotationResidue_ofFn {n q : ℕ} (hq : 0 < q)
@@ -149,7 +149,7 @@ charges the complete nested input. Positivity is only a canonical-interpretation
 theorem exists_computableInPolyTime_encodeModuleMatrix :
     ∃ expand : ((((ℕ × ℕ) × ℕ) × ℕ) × List (List (List ℕ))) → List Bool,
       ComputableInPolyTime expand
-        (encPair (encPair (encPair (encPair encUnary encUnary) encUnary) encNat)
+        (encProd (encProd (encProd (encProd encUnary encUnary) encUnary) encNat)
           (encList (encList (encList encNat)))) encBits ∧
       ∀ (d k n q : ℕ) (_hq : 0 < q)
         (A : Matrix (Fin d) (Fin k) (Fin n → ZMod q)),
@@ -159,7 +159,7 @@ theorem exists_computableInPolyTime_encodeModuleMatrix :
   ⟨expandedWord, expandedWord_polyTime, fun _ _ _ _ hq A => expandedWord_ofFn hq A⟩
 
 private def matrixSamplerEncoding : MatrixParams ↪ List Bool :=
-  encPair (encPair (encPair encUnary encUnary) encUnary) encUnary
+  encProd (encProd (encProd encUnary encUnary) encUnary) encUnary
 
 private noncomputable def sampledMatrixWord (a : MatrixParams) : ProbComp (List Bool) :=
   (fun coefficients => expandedWord ((a.1, 2 ^ a.2), coefficients)) <$>
@@ -179,8 +179,8 @@ private theorem sampledMatrixWord_ppt :
         matrixSamplerEncoding encUnary by unfold matrixSamplerEncoding; fun_prop)
   have hpre : ComputableInPolyTime
       (fun p : MatrixParams × MatrixCoefficients => ((p.1.1, 2 ^ p.1.2), p.2))
-      (encPair matrixSamplerEncoding matrixCoefficientEncoding)
-      (encPair matrixParamEncoding matrixCoefficientEncoding) := by
+      (encProd matrixSamplerEncoding matrixCoefficientEncoding)
+      (encProd matrixParamEncoding matrixCoefficientEncoding) := by
     unfold matrixSamplerEncoding matrixParamEncoding matrixCoefficientEncoding
     fun_prop
   exact h.map_with (expandedWord_polyTime.comp hpre)
@@ -207,7 +207,7 @@ bit width `w` are unary runtime inputs. The `d*k*n` independent coefficients are
 rotation blocks; the expanded scalar entries are not independent. -/
 theorem exists_isPPTOn_sampleEncodedModuleMatrix :
     ∃ sample : (((ℕ × ℕ) × ℕ) × ℕ) → ProbComp (List Bool),
-      IsPPTOn (encPair (encPair (encPair encUnary encUnary) encUnary) encUnary) encBits sample ∧
+      IsPPTOn (encProd (encProd (encProd encUnary encUnary) encUnary) encUnary) encBits sample ∧
       ∀ (d k n w : ℕ),
         ProbComp.eval (sample (((d, k), n), w)) =
           (PMF.uniformOfFintype (Matrix (Fin d) (Fin k) (Fin n → ZMod (2 ^ w)))).map

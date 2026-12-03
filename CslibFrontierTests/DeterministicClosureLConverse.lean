@@ -52,9 +52,9 @@ example (tm : MultiTapeTM k Bool State)
     (hfit : ∀ v, Relation.ReflTransGen tm.toMultiTapeNTM.ViewStep
       (tm.toMultiTapeNTM.initView w) v → Fits N (registers v)) :
     (acceptanceSentence L inputFormula lengthFormula tm.toMultiTapeNTM).Realize (M := Fin N)
-        DTC.interpretation Operator.RelEnv.empty Empty.elim ↔
+        DTC.interpretation ScopedEnv.empty Empty.elim ↔
       (acceptanceSentence L inputFormula lengthFormula tm.toMultiTapeNTM).Realize (M := Fin N)
-        TC.interpretation Operator.RelEnv.empty Empty.elim :=
+        TC.interpretation ScopedEnv.empty Empty.elim :=
   (realize_acceptanceSentence_dtc hinput hlen hn tm hfit).trans
     (realize_acceptanceSentence hinput hlen hn _ hfit).symm
 

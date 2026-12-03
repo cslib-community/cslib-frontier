@@ -134,11 +134,7 @@ private theorem realizes_insAfterRKeyGen :
     set hasFpCollision :=
       (btreeLookup (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
         (fs.slices (fs.liveSliceIdx b)) fp).isSome
-    have hfp_lt : fp < 2 ^ fpBitsWhp n_max := by
-      dsimp only [fp, fpOfSalt]
-      split_ifs with hs
-      · exact fpHash_lt c U n_max θ.2 ⟨fs.bktSalt b, hs⟩ ⟨u_val, hu⟩
-      · exact Nat.two_pow_pos _
+    have hfp_lt : fp < 2 ^ fpBitsWhp n_max := fpOfSalt_lt θ.2 _ u
     obtain ⟨hck_st, _, _, _⟩ :=
       insCheckFpCapOptGenProg_spec hasFpCollision henv hv.curEp_or hv_cur hrep (rKey := rKey)
         (s := s)
@@ -441,11 +437,7 @@ private theorem fastInsertMissGenProg_spec {c U V w n_max base b q_val v_val : �
       · rw [ite_eq_left hbad3, ite_eq_left hbad3]
         simpa only [zero_ne_one, ↓reduceIte, Option.elim_none] using pure_zero_opt (by omega)
       · simp only [ite_eq_right hbad3, ↓reduceIte, Option.elim_some]
-        have hfp_lt : fp < 2 ^ fpBitsWhp n_max := by
-          dsimp only [fp, fpOfSalt]
-          split_ifs with hs
-          · exact fpHash_lt c U n_max θ.2 ⟨fs.bktSalt b, hs⟩ u
-          · exact Nat.two_pow_pos _
+        have hfp_lt : fp < 2 ^ fpBitsWhp n_max := fpOfSalt_lt θ.2 _ u
         obtain ⟨hcm_res, hcm_mc, hcm_vp, hcm_step⟩ :=
           insCommitFreshGenProg_spec hasFpCollision henv hseed hrep hv hb hX_tl hpos_fn
             hq_lt hv_v hfp_lt (rKey := rKey) (s := s)

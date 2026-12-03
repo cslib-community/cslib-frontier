@@ -69,30 +69,13 @@ namespace ExpIterateInternal
 
 /-! ### Closed bridges and opaque two-phase composition -/
 
-private noncomputable def emptyOracle : Empty × List Bool → StateT Unit PMF (List Bool) :=
-  fun q => q.1.elim
-
-private theorem halted_of_computesTidily {k : ℕ} {State : Type} {x : List Bool} {t : ℕ}
-    {prog : ProbOracleComp (fun _ : Empty × List Bool => List Bool) (List Bool)}
-    {M : MultiTapePTM k Bool State} (h : M.ComputesTidily x t prog) :
-    ∀ final ∈ (ProbComp.eval (M.runClosedConfigFrom t (M.initialConfig x))).support,
-      final.tapes.state = none := by
-  intro final hfinal
-  have hh := (h []).halted emptyOracle () (M.initialConfig x) (Cfg.init_eq_wordsCfg M.initial x)
-    (fun op => op.elim) (final, ())
-  rw [MultiTapePTM.runOracleConfigFrom_empty, ProbOracleComp.runWith_sample,
-    PMF.mem_support_map_iff] at hh
-  exact hh ⟨final, hfinal, rfl⟩
-
-private theorem eval_runClosed_of_computesTidily {k : ℕ} {State : Type} {x : List Bool} {t : ℕ}
-    {prog : ProbComp (List Bool)} {M : MultiTapePTM k Bool State}
-    (h : M.ComputesTidily x t (ProbOracleComp.sample prog)) :
-    ProbComp.eval (M.runClosed t x) = ProbComp.eval prog := by
-  have hlaw := congrArg (PMF.map Prod.fst) (h.runOracle emptyOracle ())
-  rw [runOracle_eq_sample_runClosed, ProbOracleComp.runWith_sample, ProbOracleComp.runWith_sample,
-    PMF.map_comp, PMF.map_comp] at hlaw
-  have hid : (Prod.fst ∘ fun a : List Bool => (a, ())) = id := rfl
-  rwa [hid, PMF.map_id, PMF.map_id] at hlaw
+/-- A closed run with a fixed clock, output law and workspace bound on every branch. -/
+private structure ClosedRunSpec {k : ℕ} {State : Type} (M : MultiTapePTM k Bool State)
+    (x : List Bool) (time space : ℕ) (law : PMF (List Bool)) : Prop where
+  halted : ∀ final ∈ (ProbComp.eval (M.runClosedConfigFrom time (M.initialConfig x))).support,
+    final.tapes.state = none
+  eval_eq : ProbComp.eval (M.runClosed time x) = law
+  runsInSpace : M.toNTM.RunsInSpace x space
 
 private theorem runsInSpace_toNTM_of_computesTidily {k : ℕ} {State : Type} {x : List Bool}
     {t : ℕ} {prog : ProbOracleComp (fun _ : Empty × List Bool => List Bool) (List Bool)}
@@ -107,44 +90,42 @@ private theorem runsInSpace_toNTM_of_computesTidily {k : ℕ} {State : Type} {x 
   exact workTapePos_runsWords_mem_window M (h []) (M.initialConfig x)
     (Cfg.init_eq_wordsCfg M.initial x) coins j
 
+/-- Read the closed output and halting laws from a tidy run. The caller supplies the workspace
+bound so a repeated loop can retain a stronger bound independent of its iteration count. -/
+private theorem ClosedRunSpec.of_computesTidily {k : ℕ} {State : Type} {x : List Bool}
+    {time space : ℕ} {prog : ProbComp (List Bool)} {M : MultiTapePTM k Bool State}
+    (h : M.ComputesTidily x time (ProbOracleComp.sample prog))
+    (hs : M.toNTM.RunsInSpace x space) : ClosedRunSpec M x time space (ProbComp.eval prog) := by
+  refine ⟨M.runsWords_closed_halted (h []) (M.initialConfig x) (Cfg.init_eq_wordsCfg M.initial x),
+    ?_, hs⟩
+  have hlaw := congrArg (PMF.map Prod.fst) (h.runOracle (fun q => q.1.elim) ())
+  rw [runOracle_eq_sample_runClosed, ProbOracleComp.runWith_sample,
+    ProbOracleComp.runWith_sample, PMF.map_comp, PMF.map_comp] at hlaw
+  have hid : (Prod.fst ∘ fun a : List Bool => (a, ())) = id := rfl
+  rwa [hid, PMF.map_id, PMF.map_id] at hlaw
+
 /-- Existential closed composition keeping machine terms opaque to the kernel. -/
 private theorem exists_comp_closed {α : Type} {k₀ k₁ : ℕ} {S₀ S₁ : Type} [Finite S₀] [Finite S₁]
     (M₀ : MultiTapePTM k₀ Bool S₀) (M₁ : MultiTapePTM k₁ Bool S₁)
     (inp : α → List Bool) (t₀ t₁ s₀ s₁ bnd : α → ℕ)
     (μ₀ : α → PMF (List Bool)) (μ₁ : α → List Bool → PMF (List Bool))
-    (hhalt₀ : ∀ a, ∀ final ∈ (ProbComp.eval
-      (M₀.runClosedConfigFrom (t₀ a) (M₀.initialConfig (inp a)))).support,
-      final.tapes.state = none)
-    (heval₀ : ∀ a, ProbComp.eval (M₀.runClosed (t₀ a) (inp a)) = μ₀ a)
-    (hspace₀ : ∀ a, M₀.toNTM.RunsInSpace (inp a) (s₀ a))
-    (hbnd : ∀ a w, w ∈ (μ₀ a).support → w.length ≤ bnd a)
-    (hhalt₁ : ∀ a w, w ∈ (μ₀ a).support → ∀ final ∈ (ProbComp.eval
-      (M₁.runClosedConfigFrom (t₁ a) (M₁.initialConfig w))).support,
-      final.tapes.state = none)
-    (heval₁ : ∀ a w, w ∈ (μ₀ a).support → ProbComp.eval (M₁.runClosed (t₁ a) w) = μ₁ a w)
-    (hspace₁ : ∀ a w, w ∈ (μ₀ a).support → M₁.toNTM.RunsInSpace w (s₁ a)) :
+    (h₀ : ∀ a, ClosedRunSpec M₀ (inp a) (t₀ a) (s₀ a) (μ₀ a))
+    (h₁ : ∀ a w, w ∈ (μ₀ a).support →
+      w.length ≤ bnd a ∧ ClosedRunSpec M₁ w (t₁ a) (s₁ a) (μ₁ a w)) :
     ∃ (K : ℕ) (Control : Type) (_ : Finite Control) (M : MultiTapePTM K Bool Control),
-      ∀ a,
-        let T := t₀ a + (t₀ a + 4 + t₁ a)
-        let S := (k₁ + k₀ + 2) * (2 * max (max (s₀ a) (s₁ a)) (bnd a + 2) + 1)
-        (∀ final ∈ (ProbComp.eval (M.runClosedConfigFrom T (M.initialConfig (inp a)))).support,
-          final.tapes.state = none) ∧
-        ProbComp.eval (M.runClosed T (inp a)) = (μ₀ a).bind (μ₁ a) ∧
-        M.toNTM.RunsInSpace (inp a) S := by
+      ∀ a, ClosedRunSpec M (inp a) (t₀ a + (t₀ a + 4 + t₁ a))
+        ((k₁ + k₀ + 2) * (2 * max (max (s₀ a) (s₁ a)) (bnd a + 2) + 1))
+        ((μ₀ a).bind (μ₁ a)) := by
   refine ⟨k₁ + k₀ + 2, _, inferInstance, M₁.comp M₀ true, fun a => ?_⟩
-  have hsupp (w : List Bool) :
-      w ∈ (ProbComp.eval (M₀.runClosed (t₀ a) (inp a))).support ↔ w ∈ (μ₀ a).support := by
-    rw [heval₀ a]
-  refine ⟨?_, ?_, ?_⟩
-  · exact comp_halted M₀ M₁ true (inp a) (t₀ a) (t₁ a) (hhalt₀ a)
-      (fun w hw => hhalt₁ a w ((hsupp w).mp hw))
-  · rw [eval_comp M₀ M₁ true (inp a) (t₀ a) (t₁ a) (hhalt₀ a)
-      (fun w hw => hhalt₁ a w ((hsupp w).mp hw)), Probability.PMF.monad_bind_eq_bind, heval₀ a]
-    apply Probability.PMF.bind_congr_on_support
-    exact fun w hw => heval₁ a w hw
-  · exact runsInSpace_toNTM_comp M₀ M₁ true (hhalt₀ a) (hspace₀ a)
-      (fun w hw => hbnd a w ((hsupp w).mp hw))
-      (fun w hw => hspace₁ a w ((hsupp w).mp hw))
+  have hnext (w) (hw : w ∈ (ProbComp.eval (M₀.runClosed (t₀ a) (inp a))).support) :=
+    h₁ a w ((h₀ a).eval_eq ▸ hw)
+  have hhalt := comp_halted M₀ M₁ true (inp a) (t₀ a) (t₁ a) (h₀ a).halted
+    (fun w hw => (hnext w hw).2.halted)
+  refine ⟨hhalt, ?_, runsInSpace_toNTM_comp M₀ M₁ true (h₀ a).halted (h₀ a).runsInSpace
+    (fun w hw => (hnext w hw).1) (fun w hw => (hnext w hw).2.runsInSpace)⟩
+  rw [eval_comp M₀ M₁ true (inp a) (t₀ a) (t₁ a) (h₀ a).halted
+    (fun w hw => (hnext w hw).2.halted), Probability.PMF.monad_bind_eq_bind, (h₀ a).eval_eq]
+  exact Probability.PMF.bind_congr_on_support _ _ _ fun w hw => (h₁ a w hw).2.eval_eq
 
 /-- Package a closed machine `fullM` running within `(count a + 1) * polyFactor a` steps and
 `fullSpace a` cells into uniform `(C, E)` polynomial envelopes. -/
@@ -155,12 +136,7 @@ private theorem exists_envelope_closed {α : Type} {kFull : ℕ} {FullControl : 
     (hpolyFactor : PolyBounded (fun a => (inp a).length) polyFactor)
     (hfullSpacePoly : PolyBounded (fun a => (inp a).length) fullSpace)
     (hraw_le : ∀ a, fullTime a ≤ (count a + 1) * polyFactor a)
-    (hfullM : ∀ a,
-      (∀ final ∈ (ProbComp.eval
-          (fullM.runClosedConfigFrom (fullTime a) (fullM.initialConfig (inp a)))).support,
-          final.tapes.state = none) ∧
-      ProbComp.eval (fullM.runClosed (fullTime a) (inp a)) = target a ∧
-      fullM.toNTM.RunsInSpace (inp a) (fullSpace a)) :
+    (hfullM : ∀ a, ClosedRunSpec fullM (inp a) (fullTime a) (fullSpace a) (target a)) :
     ∃ (K : ℕ) (Control : Type) (_ : Finite Control)
       (machine : MultiTapePTM K Bool Control) (C E : ℕ),
       ∀ a,
@@ -221,7 +197,7 @@ theorem IsPPTOn.exists_multiTapePTM_iterateWith_binary {initial : α → σ} {co
     {step : α → σ → ProbComp σ}
     (hcount : ComputableInPolyTime count input encNat)
     (hinitial : ComputableInPolyTime initial input stateEncoding)
-    (hstep : IsPPTOn (encPair input stateEncoding) stateEncoding (fun pair => step pair.1 pair.2))
+    (hstep : IsPPTOn (encProd input stateEncoding) stateEncoding (fun pair => step pair.1 pair.2))
     (invariant : α → ℕ → σ → Prop) (hbase : ∀ a, invariant a 0 (initial a))
     (hpreserve : ∀ a i state, i < count a → invariant a i state →
       ∀ next ∈ (ProbComp.eval (step a state)).support, invariant a (i + 1) next)
@@ -249,12 +225,12 @@ theorem IsPPTOn.exists_multiTapePTM_iterateWith_binary {initial : α → σ} {co
     fun a => ProbComp.iterate_invariant (count a) (step a) (initial a) (invariant a) (hbase a)
       (fun i hi state hs => hpreserve a i state hi hs)
   refine ⟨?_, hinv_final⟩
-  let packedEnc : α × σ ↪ List Bool := encPair input stateEncoding
+  let packedEnc : α × σ ↪ List Bool := encProd input stateEncoding
   let ostep : α × σ → WordOracleComp Empty σ :=
     fun pair => ProbOracleComp.sample (step pair.1 pair.2)
   have hostep : IsTidyOraclePPTOn packedEnc stateEncoding ostep :=
     (hstep.isOraclePPTOn (Operation := Empty)).oraclePhase
-  let encode : ℕ × (α × σ) ↪ List Bool := encPair encNat packedEnc
+  let encode : ℕ × (α × σ) ↪ List Bool := encProd encNat packedEnc
   let body (pair : ℕ × (α × σ)) : WordOracleComp Empty (List Bool) :=
     if pair.1 = 0 then pure []
     else (fun next => encode (pair.1 - 1, (pair.2.1, next))) <$> ostep pair.2
@@ -271,12 +247,6 @@ theorem IsPPTOn.exists_multiTapePTM_iterateWith_binary {initial : α → σ} {co
     Function.extend encode body (fun _ => pure [])
   have hwordStep (pair : ℕ × (α × σ)) : wordStep (encode pair) = body pair :=
     encode.injective.extend_apply _ _ pair
-  have hencode_le (c m : ℕ) (a : α) (s : σ) (hcm : c ≤ m) :
-      (encode (c, (a, s))).length ≤
-        2 * (encNat m).length + 1 + (2 * (input a).length + 1 + (stateEncoding s).length) := by
-    have hbits : (encNat c).length ≤ (encNat m).length := by
-      simpa only [encNat_apply, Nat.size_eq_bits_len] using Nat.size_le_size hcm
-    enc_len [encode, packedEnc]
   have hloop_eq (a : α) (c r : ℕ) (s : σ) :
       OracleComp.iterate r wordStep (encode (c + r, (a, s))) =
         (fun final => encode (c, (a, final))) <$> OracleComp.iterate r (fun s => ostep (a, s)) s :=
@@ -308,23 +278,19 @@ theorem IsPPTOn.exists_multiTapePTM_iterateWith_binary {initial : α → σ} {co
       prepM.ComputesTidily (input a) (tp a) (ProbOracleComp.sample (pure (start a))) := by
     simpa only [encBits, Function.Embedding.coe_refl, id_eq, map_pure, Function.comp_apply,
       ProbOracleComp.sample_pure] using hprepM a
-  have hstart_len (a : α) : (start a).length ≤ bound a :=
-    (hencode_le (count a) (count a) a (initial a) le_rfl).trans
-      (Nat.add_le_add_left
-        (Nat.add_le_add_left (hbound a 0 (initial a) (Nat.zero_le _) (hbase a)) _) _)
-  have hloop_spec (a : α) :
-      (Turing.MultiTapePTM.iterateWhile bodyM true).ComputesTidily (start a) (loopTime a)
-        (ProbOracleComp.sample
-          ((fun final => encode (0, (a, final))) <$>
-            OracleComp.iterate (count a) (step a) (initial a))) ∧
-      (Turing.MultiTapePTM.iterateWhile bodyM true).toNTM.RunsInSpace (start a) (loopSpace a) := by
+  have hword_len {a : α} {c n : ℕ} {state : σ} (hc : c ≤ count a) (hn : n ≤ count a)
+      (hs : invariant a n state) : (encode (c, (a, state))).length ≤ bound a := by
+    have hbits : (encNat c).length ≤ (encNat (count a)).length := by
+      simpa only [encNat_apply, Nat.size_eq_bits_len] using Nat.size_le_size hc
+    have hstate := hbound a n state hn hs
+    enc_len [encode, packedEnc, bound]
+  have hloop_spec (a : α) : ExpIterateInternal.ClosedRunSpec (bodyM.iterateWhile true)
+      (start a) (loopTime a) (loopSpace a) (μLoop a) := by
     let inv := fun n word => ∃ state, word = encode (count a - n, (a, state)) ∧ invariant a n state
     have hbase' : inv 0 (start a) := ⟨initial a, by simp only [start, Nat.sub_zero], hbase a⟩
     have hlength : ∀ n ≤ count a, ∀ w, inv n w → w.length ≤ bound a := by
       rintro n hn _ ⟨state, rfl, hstate⟩
-      have := hencode_le (count a - n) (count a) a state (Nat.sub_le _ _)
-      have := hbound a n state hn hstate
-      dsimp only [bound]; omega
+      exact hword_len (Nat.sub_le _ _) hn hstate
     have hround : ∀ n < count a, ∀ w, inv n w →
         bodyM.ComputesTidily w (roundTime a) (wordStep w) := by
       rintro n hn _ ⟨state, rfl, hstate⟩
@@ -345,7 +311,7 @@ theorem IsPPTOn.exists_multiTapePTM_iterateWith_binary {initial : α → σ} {co
         OracleComp.mem_supportWith_map_iff.mp (ProbOracleComp.mem_support_of_mem oracle hnext)
       have hsupp := (ProbOracleComp.support_sample (step a state)).subset hfinal
       refine ⟨⟨final, by rw [Nat.sub_sub], hpreserve a n state hn hstate final hsupp⟩, ?_⟩
-      simp only [encode, encPair_apply, delimit, ne_eq]
+      simp only [encode, encProd_apply, delimit, ne_eq]
       cases encNat (count a - (n + 1)) <;> simp
     have hlast : ∀ w, inv (count a) w → bodyM.ComputesTidily w (roundTime a) (pure []) := by
       rintro _ ⟨state, rfl, hstate⟩
@@ -362,42 +328,26 @@ theorem IsPPTOn.exists_multiTapePTM_iterateWith_binary {initial : α → σ} {co
       rw [hstart0, hloop_eq, ProbOracleComp.sample_map, ProbOracleComp.sample,
         OracleComp.substitute_eq_interpret, OracleComp.interpret_iterate]
       simp only [ostep, ProbOracleComp.sample, ← OracleComp.substitute_eq_interpret]
-    exact ⟨hword_sample ▸ Turing.MultiTapePTM.ComputesTidily.iterateWhile true inv hbase'
-        hround hpreserve' hlast hlength,
-      Turing.MultiTapePTM.RunsInSpace.iterateWhile true inv hbase'
-        hround hpreserve' hlast hlength⟩
+    dsimp only [μLoop]
+    rw [← ProbComp.eval_map]
+    exact ExpIterateInternal.ClosedRunSpec.of_computesTidily
+      (hword_sample ▸ Turing.MultiTapePTM.ComputesTidily.iterateWhile true inv hbase'
+        hround hpreserve' hlast hlength)
+      (Turing.MultiTapePTM.RunsInSpace.iterateWhile true inv hbase' hround hpreserve' hlast hlength)
   obtain ⟨kMid, MidControl, hfinMid, midM, hmidM⟩ :=
     ExpIterateInternal.exists_comp_closed prepM (Turing.MultiTapePTM.iterateWhile bodyM true)
       input tp loopTime prepSpace loopSpace bound
       (fun a => PMF.pure (start a)) (fun a _ => μLoop a)
-      (fun a => ExpIterateInternal.halted_of_computesTidily (hprep_tidy a))
       (fun a => by
-        rw [ExpIterateInternal.eval_runClosed_of_computesTidily (hprep_tidy a), ProbComp.eval_pure])
-      (fun a => ExpIterateInternal.runsInSpace_toNTM_of_computesTidily (hprep_tidy a))
+        have h := hprep_tidy a
+        simpa only [ProbComp.eval_pure] using ExpIterateInternal.ClosedRunSpec.of_computesTidily h
+          (ExpIterateInternal.runsInSpace_toNTM_of_computesTidily h))
       (fun a w hw => by
-        rw [PMF.support_pure, Set.mem_singleton_iff] at hw; subst hw; exact hstart_len a)
-      (fun a w hw => by
-        rw [PMF.support_pure, Set.mem_singleton_iff] at hw; subst hw
-        exact ExpIterateInternal.halted_of_computesTidily (hloop_spec a).1)
-      (fun a w hw => by
-        rw [PMF.support_pure, Set.mem_singleton_iff] at hw; subst hw
-        rw [ExpIterateInternal.eval_runClosed_of_computesTidily (hloop_spec a).1,
-          ProbComp.eval_map])
-      (fun a w hw => by
-        rw [PMF.support_pure, Set.mem_singleton_iff] at hw; subst hw; exact (hloop_spec a).2)
+        obtain rfl := (PMF.mem_support_pure_iff _ _).mp hw
+        exact ⟨hword_len le_rfl (Nat.zero_le _) (hbase a), hloop_spec a⟩)
   let midTime (a : α) : ℕ := tp a + (tp a + 4 + loopTime a)
   let midSpace (a : α) : ℕ :=
     ((kB + 1 + 2) + kp + 2) * (2 * max (max (prepSpace a) (loopSpace a)) (bound a + 2) + 1)
-  have hμLoop_mem (a : α) (w : List Bool) (hw : w ∈ (μLoop a).support) :
-      ∃ final ∈ (ProbComp.eval (OracleComp.iterate (count a) (step a) (initial a))).support,
-        w = encode (0, (a, final)) ∧ w.length ≤ bound a := by
-    rw [PMF.mem_support_map_iff] at hw
-    obtain ⟨final, hfinal, rfl⟩ := hw
-    refine ⟨final, hfinal, rfl, ?_⟩
-    have h1 := hencode_le 0 (count a) a final (Nat.zero_le _)
-    have h2 := hbound a (count a) final le_rfl (hinv_final a final hfinal)
-    dsimp only [bound]
-    omega
   have hext_on (a : α) (final : σ) (hlen : (encode (0, (a, final))).length ≤ bound a) :
       extM.ComputesTidily (encode (0, (a, final))) (te a)
         (ProbOracleComp.sample (pure (stateEncoding final))) := by
@@ -416,20 +366,16 @@ theorem IsPPTOn.exists_multiTapePTM_iterateWith_binary {initial : α → σ} {co
     ExpIterateInternal.exists_comp_closed midM extM
       input midTime te midSpace extSpace bound
       μLoop (fun _ w => PMF.pure (decodeOut w))
-      (fun a => (hmidM a).1)
-      (fun a => by rw [(hmidM a).2.1, PMF.pure_bind])
-      (fun a => (hmidM a).2.2)
-      (fun a w hw => (hμLoop_mem a w hw).choose_spec.2.2)
+      (fun a => by simpa only [PMF.pure_bind] using hmidM a)
       (fun a w hw => by
-        obtain ⟨final, _, rfl, hlen⟩ := hμLoop_mem a w hw
-        exact ExpIterateInternal.halted_of_computesTidily (hext_on a final hlen))
-      (fun a w hw => by
-        obtain ⟨final, _, rfl, hlen⟩ := hμLoop_mem a w hw
-        rw [ExpIterateInternal.eval_runClosed_of_computesTidily (hext_on a final hlen),
-          ProbComp.eval_pure, hdecodeOut])
-      (fun a w hw => by
-        obtain ⟨final, _, rfl, hlen⟩ := hμLoop_mem a w hw
-        exact ExpIterateInternal.runsInSpace_toNTM_of_computesTidily (hext_on a final hlen))
+        rw [PMF.mem_support_map_iff] at hw
+        obtain ⟨final, hfinal, rfl⟩ := hw
+        have hlen := hword_len (Nat.zero_le _) le_rfl (hinv_final a final hfinal)
+        have h := hext_on a final hlen
+        refine ⟨hlen, ?_⟩
+        simpa only [ProbComp.eval_pure, hdecodeOut] using
+          ExpIterateInternal.ClosedRunSpec.of_computesTidily h
+            (ExpIterateInternal.runsInSpace_toNTM_of_computesTidily h))
   let fullTime (a : α) : ℕ := midTime a + (midTime a + 4 + te a)
   let fullSpace (a : α) : ℕ :=
     (ke + kMid + 2) * (2 * max (max (midSpace a) (extSpace a)) (bound a + 2) + 1)

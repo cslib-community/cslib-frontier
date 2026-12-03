@@ -211,8 +211,8 @@ theorem sub_hierarchyReward_le_affine {c : ℕ}
         (stageChannel (c + 1) M ident) S) (hierarchyCorrection P e (stageChannel (c + 1) M ident)
           (stageChannel (c + 1) M ident) S) l *ᵥ e₀) (primaryCopy P e x l) ≤
         Fintype.card (V 0) * ((2 : ℝ) ^ c)⁻¹ ^ l :=
-  sub_hierarchyReward_le he rfl (retentionChannels_stageChannel hident hM) (by positivity) hS
-    hS0 hS1 hp hp0 hp1 x l
+  sub_hierarchyReward_le he (fun l' _ => retentionChannels_stageChannel hident hM l')
+    (by positivity) hS hS0 hS1 hp hp0 hp1 rfl x
 
 /-- **The stage bound on radix identifiers**: a fully concrete hierarchy. Stage `l` is
 `Fin (n (m + 1) ^ l)` with radix identifiers, the channels are the affine stage channels on the

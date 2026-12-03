@@ -526,7 +526,7 @@ cryptographic development:
    ([Encryption/Hybrid.lean](../../CslibFrontier/Crypto/Computational/Encryption/Hybrid.lean),
    [Hybrid/CompositionCCA.lean](../../CslibFrontier/Crypto/Computational/Encryption/Hybrid/CompositionCCA.lean),
    [KEMFromPKE/CCA.lean](../../CslibFrontier/Crypto/Computational/Encryption/KEMFromPKE/CCA.lean)),
-   verify canonical `encPair` framing and the KEM ciphertext-space predicate `ctSpace` on
+   verify canonical `encProd` framing and the KEM ciphertext-space predicate `ctSpace` on
    decryption, enforce challenge freshness on raw ciphertext words, distinguish failed decapsulation
    `none` from an empty key `some []`, and state public-key CPA assumptions with two-stage
    `cpaAdvantage`

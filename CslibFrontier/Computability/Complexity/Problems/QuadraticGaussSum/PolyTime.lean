@@ -58,7 +58,7 @@ private theorem computableInPolyTime_rotZ4 {α : Type} {enc : α ↪ List Bool}
     {ph : α → Bool × Bool} {a b : α → ℤ}
     (hph : ComputableInPolyTime ph enc encZ4)
     (ha : ComputableInPolyTime a enc encIntBin) (hb : ComputableInPolyTime b enc encIntBin) :
-    ComputableInPolyTime (fun x ↦ rotZ4 (ph x) (a x) (b x)) enc (encPair encIntBin encIntBin) := by
+    ComputableInPolyTime (fun x ↦ rotZ4 (ph x) (a x) (b x)) enc (encProd encIntBin encIntBin) := by
   have heq (p : Bool × Bool) (u v : ℤ) :
       rotZ4 p u v = if p.2 then if p.1 then (v, -u) else (-u, -v)
         else if p.1 then (-v, u) else (u, v) := by
@@ -71,7 +71,7 @@ private theorem computableInPolyTime_zipWith {δ α β γ : Type}
     {f : α → β → γ} {g : δ → List α} {h : δ → List β}
     (hg : ComputableInPolyTime g encD (encList encA))
     (hh : ComputableInPolyTime h encD (encList encB))
-    (hf : ComputableInPolyTime (fun p : α × β ↦ f p.1 p.2) (encPair encA encB) encC) :
+    (hf : ComputableInPolyTime (fun p : α × β ↦ f p.1 p.2) (encProd encA encB) encC) :
     ComputableInPolyTime (fun x ↦ List.zipWith f (g x) (h x)) encD (encList encC) :=
   (((ComputableInPolyTime.map hf).comp (ComputableInPolyTime.zip encA encB)).comp
     (hg.prod hh)).of_enc_eq fun _ ↦ by
@@ -81,7 +81,7 @@ private theorem computableInPolyTime_mapBits {α β : Type}
     {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {l : α → List Bool} {f : α → Bool → β}
     (hl : ComputableInPolyTime l encA encBits)
-    (hf : ComputableInPolyTime (fun p : α × Bool ↦ f p.1 p.2) (encPair encA encBool) encB) :
+    (hf : ComputableInPolyTime (fun p : α × Bool ↦ f p.1 p.2) (encProd encA encBool) encB) :
     ComputableInPolyTime (fun x ↦ (l x).map (f x)) encA (encList encB) :=
   ComputableInPolyTime.mapWithInput (ComputableInPolyTime.bitsToList.comp hl) hf
 

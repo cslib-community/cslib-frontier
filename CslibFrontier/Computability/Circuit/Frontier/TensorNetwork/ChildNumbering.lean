@@ -281,7 +281,7 @@ abbrev ChildInput : Type := (List ℕ × ℕ) × (List (ℕ × ℕ) × List ℕ)
 
 /-- The encoding of `ChildInput`. -/
 @[expose] def encChildInput : ChildInput ↪ List Bool :=
-  encPair (encPair (encList encNat) encNat) (encPair (encList (encPair encNat encNat))
+  encProd (encProd (encList encNat) encNat) (encProd (encList (encProd encNat encNat))
     (encList encNat))
 
 /-- Counting `g` among the first `v` groups, with `v` in binary. -/
@@ -296,7 +296,7 @@ private theorem computableInPolyTime_countTake {γ : Type} {encIn : γ ↪ List 
       (encList encNat) :=
     ComputableInPolyTime.listTakeWithInput hgroups hcap
   have htest : ComputableInPolyTime (fun p : γ × ℕ => decide (p.2 = g p.1))
-      (encPair encIn encNat) encBool :=
+      (encProd encIn encNat) encBool :=
     ComputableInPolyTime.decide_eq' (ComputableInPolyTime.snd _ _)
       (hg.comp (ComputableInPolyTime.fst _ _))
   have h := ComputableInPolyTime.countPWithInput (test := fun x a => decide (a = g x)) htake htest
@@ -307,18 +307,18 @@ private theorem computableInPolyTime_countTake {γ : Type} {encIn : γ ↪ List 
 
 /-- One half of the child edges: the ports at the end `sel` of group `g`. -/
 private theorem computableInPolyTime_childHalf (sel : (ℕ × ℕ) → ℕ)
-    (hsel : ComputableInPolyTime sel (encPair encNat encNat) encNat) :
+    (hsel : ComputableInPolyTime sel (encProd encNat encNat) encNat) :
     ComputableInPolyTime (fun x : ChildInput =>
       ((x.2.1.zip x.2.2).filter fun q => x.1.1.getD (sel q.1) 0 = x.1.2).map
         fun q => ((x.1.1.take (sel q.1)).count x.1.2, x.1.1.count x.1.2 + q.2))
-      encChildInput (encList (encPair encNat encNat)) := by
-  let encQ := encPair encChildInput (encPair (encPair encNat encNat) encNat)
+      encChildInput (encList (encProd encNat encNat)) := by
+  let encQ := encProd encChildInput (encProd (encProd encNat encNat) encNat)
   have hgroups : ComputableInPolyTime (fun x : ChildInput => x.1.1) encChildInput
       (encList encNat) := by unfold encChildInput; fun_prop
   have hg : ComputableInPolyTime (fun x : ChildInput => x.1.2) encChildInput encNat := by
     unfold encChildInput; fun_prop
   have hzip : ComputableInPolyTime (fun x : ChildInput => x.2.1.zip x.2.2) encChildInput
-      (encList (encPair (encPair encNat encNat) encNat)) :=
+      (encList (encProd (encProd encNat encNat) encNat)) :=
     (ComputableInPolyTime.zip _ _).comp (by unfold encChildInput; fun_prop)
   have hgroupsQ : ComputableInPolyTime (fun p : ChildInput × ((ℕ × ℕ) × ℕ) => p.1.1.1) encQ
       (encList encNat) := hgroups.comp (ComputableInPolyTime.fst _ _)
@@ -341,7 +341,7 @@ private theorem computableInPolyTime_childHalf (sel : (ℕ × ℕ) → ℕ)
         hgroupsQ)))
   have hpair : ComputableInPolyTime (fun p : ChildInput × ((ℕ × ℕ) × ℕ) =>
       ((p.1.1.1.take (sel p.2.1)).count p.1.1.2,
-        (p.1.1.1.take p.1.1.1.length).count p.1.1.2 + p.2.2)) encQ (encPair encNat encNat) :=
+        (p.1.1.1.take p.1.1.1.length).count p.1.1.2 + p.2.2)) encQ (encProd encNat encNat) :=
     hrank.prod (ComputableInPolyTime.binary_add.comp (hcount.prod hpQ))
   have h := ComputableInPolyTime.mapWithInput
     (f := fun x q => ((x.1.1.take (sel q.1)).count x.1.2,
@@ -352,7 +352,7 @@ private theorem computableInPolyTime_childHalf (sel : (ℕ × ℕ) → ℕ)
 /-- **The native child edges are polynomial-time.** -/
 theorem computableInPolyTime_childEdgeList :
     ComputableInPolyTime (fun x : ChildInput => childEdgeList x.1.1 x.1.2 x.2.1 x.2.2)
-      encChildInput (encList (encPair encNat encNat)) := by
+      encChildInput (encList (encProd encNat encNat)) := by
   have h := ComputableInPolyTime.listAppend'
     (computableInPolyTime_childHalf Prod.fst (by fun_prop))
     (computableInPolyTime_childHalf Prod.snd (by fun_prop))
@@ -361,7 +361,7 @@ theorem computableInPolyTime_childEdgeList :
 /-- **The native ports are polynomial-time.** -/
 theorem computableInPolyTime_childPorts :
     ComputableInPolyTime (fun x : List (ℕ × ℕ) × ℕ => childPorts x.1 x.2)
-      (encPair (encList (encPair encNat encNat)) encNat) (encList encUnary) := by
+      (encProd (encList (encProd encNat encNat)) encNat) (encList encUnary) := by
   fun_prop [childPorts]
 
 end PolyTime

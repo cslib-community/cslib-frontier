@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Protocols.UC.PPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 
 /-!
@@ -275,151 +274,287 @@ theorem support_lowerWith_liftParty {n : ℕ} {SubIn SubOut NQ NR α : Type}
     (WordInterface.PortMap.inl (WordInterface.net subParty)
       (WordInterface.net nq)).support_lowerWith_adapt (fun _ _ => rfl) limit program
 
-private theorem isOraclePPTOn_tagReply {Op α : Type} [DecidableEq Op]
-    {EIn : α ↪ List Bool}
-    {prog : α → WordOracleComp Op (List Bool × List Bool)} (b : Bool)
-    (h : IsOraclePPTOn (Operation := Op) EIn (encProd encBits encBits) prog) :
-    IsOraclePPTOn (Operation := Op) EIn (encProd encBits encBits)
-      (fun x => (fun out : List Bool × List Bool => (b :: out.1, out.2)) <$> prog x) :=
-  h.map ((ComputableInPolyTime.bitsCons (ComputableInPolyTime.const b)
+/-! ### Certified word-level handler steps -/
+
+private abbrev HandlerCall (n : ℕ) (chOut : Type) : Type :=
+  PPTParam n × (chOut × List Bool) × List Bool
+
+private theorem computable_call_param {n : ℕ} {chOut : Type} [Finite chOut] :
+    ComputableInPolyTime (fun x : HandlerCall n chOut => x.1)
+      (encHandlerCall (encPPTParam n) (encFinite chOut) encBits) (encPPTParam n) :=
+  ComputableInPolyTime.fst _ _
+
+private theorem computable_call_req {n : ℕ} {chOut : Type} [Finite chOut] :
+    ComputableInPolyTime (fun x : HandlerCall n chOut => x.2.1.2)
+      (encHandlerCall (encPPTParam n) (encFinite chOut) encBits) encBits :=
+  (ComputableInPolyTime.snd _ _).comp
+    ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _))
+
+private theorem computable_call_state {n : ℕ} {chOut : Type} [Finite chOut] :
+    ComputableInPolyTime (fun x : HandlerCall n chOut => x.2.2)
+      (encHandlerCall (encPPTParam n) (encFinite chOut) encBits) encBits :=
+  (ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _)
+
+private theorem computable_call_replyBound {n : ℕ} {chOut : Type} [Finite chOut] :
+    ComputableInPolyTime (fun x : HandlerCall n chOut => x.1.replyBound)
+      (encHandlerCall (encPPTParam n) (encFinite chOut) encBits) encUnary :=
+  (by fun_prop : ComputableInPolyTime (fun p : PPTParam n => p.replyBound)
+    (encPPTParam n) encUnary).comp computable_call_param
+
+private theorem polyBounded_add_tail {n : ℕ} {g : PPTParam n → List Bool → ℕ}
+    (hg : PolyBounded (fun pair : PPTParam n × List Bool =>
+        (encProd (encPPTParam n) encBits pair).length) (fun pair => g pair.1 pair.2)) :
+    PolyBounded (fun pair : PPTParam n × List Bool =>
+        (encProd (encPPTParam n) encBits pair).length)
+      (fun pair => g pair.1 pair.2 + g pair.1 pair.2.tail) :=
+  hg.add (hg.comp (g := fun pair : PPTParam n × List Bool => (pair.1, pair.2.tail))
+    (PolyBounded.self.mono fun pair => by
+      simp only [length_encProd, encBits_apply, List.length_tail]; omega))
+
+section CertifiedStep
+
+variable {n : ℕ} {ιJ ιK ιE : Type} {J : ιJ → Type} {K : ιK → Type} {E : ιE → Type}
+  {M : ℕ → Finset (Fin n) → Machine J E}
+  {iJ : WordInterface J} {iK : WordInterface K} {iE : WordInterface E}
+  {chOut : Type} [Finite chOut]
+
+/-- A word-level handler branch that is both strict oracle PPT and obeys the additive
+encoded-state growth bound `g` relative to `cert.codec`. -/
+private structure CertifiedStep (cert : PPTCertificate M iJ iE) (iK : WordInterface K)
+    {chOut : Type} [Finite chOut] (g : PPTParam n → List Bool → ℕ)
+    (step : PPTParam n → chOut → List Bool → List Bool →
+      WordOracleComp iK.Channel (List Bool × List Bool)) : Prop where
+  ppt : IsOraclePPTOn (Operation := iK.Channel)
+    (encHandlerCall (encPPTParam n) (encFinite chOut) encBits) (encProd encBits encBits)
+    (fun x : HandlerCall n chOut => step x.1 x.2.1.1 x.2.1.2 x.2.2)
+  preserve : ∀ (p : PPTParam n) (ch : chOut) (w : List Bool)
+    (s : (M p.secParam p.corrupted).State),
+    ∀ result ∈ OracleComp.support (step p ch w ((cert.codec p.secParam p.corrupted).enc s)),
+      result.2.length ≤ ((cert.codec p.secParam p.corrupted).enc s).length + g p w
+
+variable {cert : PPTCertificate M iJ iE} {g : PPTParam n → List Bool → ℕ}
+
+private theorem CertifiedStep.congr
+    {step step' : PPTParam n → chOut → List Bool → List Bool →
+      WordOracleComp iK.Channel (List Bool × List Bool)}
+    (h : CertifiedStep cert iK g step)
+    (heq : ∀ p ch w state, step' p ch w state = step p ch w state) :
+    CertifiedStep cert iK g step' where
+  ppt := h.ppt.congr fun x _ _ _ => by rw [heq]
+  preserve p ch w s result hresult :=
+    h.preserve p ch w s result (heq p ch w _ ▸ hresult)
+
+private theorem CertifiedStep.byChannel
+    {step : PPTParam n → chOut → List Bool → List Bool →
+      WordOracleComp iK.Channel (List Bool × List Bool)}
+    (h : ∀ ch : chOut, CertifiedStep cert iK (chOut := chOut) g
+      (fun p _ w state => step p ch w state)) :
+    CertifiedStep cert iK g step where
+  ppt := IsOraclePPTOn.finite_cases (Operation := iK.Channel) (Tag := chOut)
+    (tagEncoding := encFinite chOut) (tag := fun x : HandlerCall n chOut => x.2.1.1)
+    (branch := fun ch (x : HandlerCall n chOut) => step x.1 ch x.2.1.2 x.2.2)
+    ((ComputableInPolyTime.fst _ _).comp
+      ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _)))
+    fun ch => (h ch).ppt
+  preserve p ch := (h ch).preserve p ch
+
+private theorem CertifiedStep.cond
+    (b : PPTParam n → List Bool → Bool)
+    (hb : ComputableInPolyTime (fun x : PPTParam n × List Bool => b x.1 x.2)
+      (encProd (encPPTParam n) encBits) encBool)
+    {stepT stepF : PPTParam n → chOut → List Bool → List Bool →
+      WordOracleComp iK.Channel (List Bool × List Bool)}
+    (hT : CertifiedStep cert iK g stepT) (hF : CertifiedStep cert iK g stepF) :
+    CertifiedStep cert iK g
+      (fun p ch w state => if b p w then stepT p ch w state else stepF p ch w state) where
+  ppt := IsOraclePPTOn.cond (hb.comp (computable_call_param.prod computable_call_req)) hT.ppt hF.ppt
+  preserve p ch w s result hresult := by
+    by_cases hbw : b p w = true
+    · simp only [hbw, ↓reduceIte] at hresult; exact hT.preserve p ch w s result hresult
+    · simp only [hbw] at hresult; exact hF.preserve p ch w s result hresult
+
+private theorem CertifiedStep.condHead
+    {stepT stepF : PPTParam n → chOut → List Bool → List Bool →
+      WordOracleComp iK.Channel (List Bool × List Bool)}
+    (hT : CertifiedStep cert iK g stepT) (hF : CertifiedStep cert iK g stepF) :
+    CertifiedStep cert iK g
+      (fun p ch w state => if w.headD false then stepT p ch w state else stepF p ch w state) :=
+  CertifiedStep.cond (fun _ w => w.headD false)
+    ((ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp
+      (ComputableInPolyTime.snd _ _)) hT hF
+
+private theorem CertifiedStep.tagReply
+    {step : PPTParam n → chOut → List Bool → List Bool →
+      WordOracleComp iK.Channel (List Bool × List Bool)}
+    (b : Bool) (h : CertifiedStep cert iK g step) :
+    CertifiedStep cert iK g
+      (fun p ch w state => (fun out : List Bool × List Bool => (b :: out.1, out.2)) <$>
+        step p ch w state) where
+  ppt := h.ppt.map ((ComputableInPolyTime.bitsCons (ComputableInPolyTime.const b)
     (ComputableInPolyTime.fst encBits encBits)).prod (ComputableInPolyTime.snd encBits encBits))
+  preserve p ch w s result hresult := by
+    obtain ⟨out, hout, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
+    exact h.preserve p ch w s out hout
 
-private theorem PPTCertificate.isOraclePPTOn_adapt_wordHandle
-    {n : ℕ} {ιJ ιK ιE : Type} {J : ιJ → Type} {K : ιK → Type} {E : ιE → Type}
-    {M : ℕ → Finset (Fin n) → Machine J E}
-    {iJ : WordInterface J} {iK : WordInterface K} {iE : WordInterface E}
-    {chOut : Type} [Finite chOut]
-    (cert : PPTCertificate M iJ iE) (m : WordInterface.PortMap iJ iK)
-    (hreply : ∀ c w, m.replyMap c w = w)
+private theorem CertifiedStep.pureReply (cert : PPTCertificate M iJ iE) (iK : WordInterface K)
+    (replyWord : List Bool) :
+    CertifiedStep cert iK (chOut := chOut) g
+      (fun p _ _ state => pure (replyWord,
+        (cert.codec p.secParam p.corrupted).enc
+          ((cert.codec p.secParam p.corrupted).decode state))) where
+  ppt := ((ComputableInPolyTime.const replyWord).prod
+    (cert.normalize.comp
+      (computable_call_param.prod computable_call_state))).isPPTOn.isOraclePPTOn
+  preserve p _ _ s result hresult := by
+    rw [(cert.codec p.secParam p.corrupted).decode_enc] at hresult
+    rw [OracleComp.eq_of_mem_supportWith_pure hresult]
+    exact Nat.le_add_right _ _
+
+private theorem CertifiedStep.pass (cert : PPTCertificate M iJ iE)
     (cE : iE.Channel) (reqMap : List Bool → List Bool)
-    (hreqMap : ComputableInPolyTime reqMap encBits encBits) :
-    IsOraclePPTOn (Operation := iK.Channel)
-      (encHandlerCall (encPPTParam n) (encFinite chOut) encBits) (encProd encBits encBits)
-      (fun x : PPTParam n × (chOut × List Bool) × List Bool =>
-        (fun result => (iE.reply (iE.decodeQuery cE (reqMap x.2.1.2)) result.1,
-          (cert.codec x.1.secParam x.1.corrupted).enc result.2)) <$>
-          ProbOracleComp.lowerWith iK x.1.replyBound
-            (m.adapt (((M x.1.secParam x.1.corrupted).handle
-              (iE.decodeQuery cE (reqMap x.2.1.2))).run
-              ((cert.codec x.1.secParam x.1.corrupted).decode x.2.2)))) := by
-  let EIn := encHandlerCall (encPPTParam n) (encFinite chOut) encBits
-  let prog (x : PPTParam n × (chOut × List Bool) × List Bool) :
-      ProbOracleComp J (List Bool × List Bool) :=
-    let q := iE.decodeQuery cE (reqMap x.2.1.2)
-    (fun result => (iE.reply q result.1,
-      (cert.codec x.1.secParam x.1.corrupted).enc result.2)) <$>
-      (((M x.1.secParam x.1.corrupted).handle q).run
-        ((cert.codec x.1.secParam x.1.corrupted).decode x.2.2))
-  have hprog : IsOraclePPTOn (Operation := iJ.Channel) EIn (encProd encBits encBits)
-      (fun x => ProbOracleComp.lowerWith iJ x.1.replyBound (prog x)) := by
-    refine (cert.handle.preprocess
-      (prepare := fun x : PPTParam n × (chOut × List Bool) × List Bool =>
-        (x.1, (cE, reqMap x.2.1.2), x.2.2)) ?_).congr fun x _ _ _ => ?_
-    · dsimp only [EIn]
-      unfold encHandlerCall
-      fun_prop
-    · simp only [wordHandle, prog, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map]
-  have hlim : ComputableInPolyTime
-      (fun x : PPTParam n × (chOut × List Bool) × List Bool => x.1.replyBound)
-      EIn encUnary := by dsimp only [EIn]; unfold encHandlerCall; fun_prop
-  refine (WordInterface.isOraclePPTOn_lowerWith_adapt m hprog hlim
-    fun x c w => hreply c _ ▸ List.length_take_le x.1.replyBound w).congr fun x _ _ _ => ?_
-  simp only [prog, WordInterface.PortMap.adapt, ProbOracleComp.lowerWith,
-    ProbOracleComp.simulate_map]
+    (hreq : ComputableInPolyTime reqMap encBits encBits)
+    (hgrow : ∀ p w, cert.growth p (reqMap w) ≤ g p w) :
+    CertifiedStep cert iJ (chOut := chOut) g
+      (fun p _ w state => wordHandle M iJ iE cert.codec p (cE, reqMap w) state) where
+  ppt := cert.handle.preprocess
+    (prepare := fun x : HandlerCall n chOut => (x.1, (cE, reqMap x.2.1.2), x.2.2))
+    (computable_call_param.prod
+      (((ComputableInPolyTime.const cE).prod (hreq.comp computable_call_req)).prod
+        computable_call_state))
+  preserve p _ w s result hresult :=
+    (cert.preserve p (cE, reqMap w) s result hresult).trans (Nat.add_le_add_left (hgrow p w) _)
 
-private theorem PPTCertificate.isOraclePPTOn_forward_decodeQuery
-    {n : ℕ} {ιJ ιK ιE : Type} {J : ιJ → Type} {K : ιK → Type} {E : ιE → Type}
-    {M : ℕ → Finset (Fin n) → Machine J E}
-    {iJ : WordInterface J} {iE : WordInterface E}
-    {chOut : Type} [Finite chOut]
-    (cert : PPTCertificate M iJ iE) (iK : WordInterface K)
+private theorem CertifiedStep.adapt (cert : PPTCertificate M iJ iE)
+    (m : WordInterface.PortMap iJ iK) (hreply : ∀ c w, m.replyMap c w = w)
+    (cE : iE.Channel) (reqMap : List Bool → List Bool)
+    (hreq : ComputableInPolyTime reqMap encBits encBits)
+    (hgrow : ∀ p w, cert.growth p (reqMap w) ≤ g p w) :
+    CertifiedStep cert iK (chOut := chOut) g
+      (fun p _ w state =>
+        (fun result => (iE.reply (iE.decodeQuery cE (reqMap w)) result.1,
+          (cert.codec p.secParam p.corrupted).enc result.2)) <$>
+          ProbOracleComp.lowerWith iK p.replyBound
+            (m.adapt (((M p.secParam p.corrupted).handle (iE.decodeQuery cE (reqMap w))).run
+              ((cert.codec p.secParam p.corrupted).decode state)))) where
+  ppt := by
+    let prog (x : HandlerCall n chOut) : ProbOracleComp J (List Bool × List Bool) :=
+      let q := iE.decodeQuery cE (reqMap x.2.1.2)
+      (fun result => (iE.reply q result.1,
+        (cert.codec x.1.secParam x.1.corrupted).enc result.2)) <$>
+        (((M x.1.secParam x.1.corrupted).handle q).run
+          ((cert.codec x.1.secParam x.1.corrupted).decode x.2.2))
+    have hprog : IsOraclePPTOn (Operation := iJ.Channel)
+        (encHandlerCall (encPPTParam n) (encFinite chOut) encBits)
+        (encProd encBits encBits)
+        (fun x => ProbOracleComp.lowerWith iJ x.1.replyBound (prog x)) :=
+      (CertifiedStep.pass cert cE reqMap hreq hgrow).ppt.congr fun x _ _ _ => by
+        simp only [wordHandle, prog, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map]
+    refine (WordInterface.isOraclePPTOn_lowerWith_adapt m hprog computable_call_replyBound
+      fun x c w => hreply c _ ▸ List.length_take_le x.1.replyBound w).congr fun x _ _ _ => ?_
+    simp only [prog, WordInterface.PortMap.adapt, ProbOracleComp.lowerWith,
+      ProbOracleComp.simulate_map]
+  preserve p _ w s result hresult := by
+    obtain ⟨x, hx, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
+    change x ∈ OracleComp.support _ at hx
+    rw [m.support_lowerWith_adapt hreply] at hx
+    have hmem : (iE.reply (iE.decodeQuery cE (reqMap w)) x.1,
+        (cert.codec p.secParam p.corrupted).enc x.2) ∈
+      OracleComp.support (wordHandle M iJ iE cert.codec p (cE, reqMap w)
+        ((cert.codec p.secParam p.corrupted).enc s)) := by
+      rw [wordHandle, OracleComp.mem_supportWith_map_iff]; exact ⟨x, hx, rfl⟩
+    exact (cert.preserve p (cE, reqMap w) s _ hmem).trans
+      (Nat.add_le_add_left (hgrow p w) _)
+
+private theorem CertifiedStep.forward (cert : PPTCertificate M iJ iE) (iK : WordInterface K)
     (cK : iK.Channel) (reqMap : List Bool → List Bool)
-    (hreqMap : ComputableInPolyTime reqMap encBits encBits) :
-    IsOraclePPTOn (Operation := iK.Channel)
-      (encHandlerCall (encPPTParam n) (encFinite chOut) encBits) (encProd encBits encBits)
-      (fun x : PPTParam n × (chOut × List Bool) × List Bool =>
+    (hreq : ComputableInPolyTime reqMap encBits encBits) :
+    CertifiedStep cert iK (chOut := chOut) g
+      (fun p _ w state =>
         (fun r => (r,
-          (cert.codec x.1.secParam x.1.corrupted).enc
-            ((cert.codec x.1.secParam x.1.corrupted).decode x.2.2))) <$>
-          (iK.reply (iK.decodeQuery cK (reqMap x.2.1.2)) <$>
-            ProbOracleComp.lowerWith iK x.1.replyBound
-              (ProbOracleComp.query (spec := K) (iK.decodeQuery cK (reqMap x.2.1.2))))) := by
-  let EIn := encHandlerCall (encPPTParam n) (encFinite chOut) encBits
-  have hw : ComputableInPolyTime
-      (fun x : PPTParam n × (chOut × List Bool) × List Bool => reqMap x.2.1.2)
-      EIn encBits :=
-    hreqMap.comp (by dsimp only [EIn]; unfold encHandlerCall; fun_prop)
-  have hlim : ComputableInPolyTime
-      (fun x : PPTParam n × (chOut × List Bool) × List Bool => x.1.replyBound)
-      EIn encUnary := by dsimp only [EIn]; unfold encHandlerCall; fun_prop
-  have hquery := iK.isOraclePPTOn_lowerWith_decodeQuery
-    (ComputableInPolyTime.const cK) hw hlim
-  have hpairNorm : ComputableInPolyTime
-      (fun pair : (PPTParam n × (chOut × List Bool) × List Bool) × List Bool =>
-        (pair.1.1, pair.1.2.2))
-      (encProd EIn encBits) (encProd (encPPTParam n) encBits) := by
-    dsimp only [EIn]; unfold encHandlerCall; fun_prop
-  exact hquery.map_with
-    (f := fun (x : PPTParam n × (chOut × List Bool) × List Bool) r =>
-      (r,
-        (cert.codec x.1.secParam x.1.corrupted).enc
+          (cert.codec p.secParam p.corrupted).enc
+            ((cert.codec p.secParam p.corrupted).decode state))) <$>
+          (iK.reply (iK.decodeQuery cK (reqMap w)) <$>
+            ProbOracleComp.lowerWith iK p.replyBound
+              (ProbOracleComp.query (spec := K) (iK.decodeQuery cK (reqMap w))))) where
+  ppt :=
+    (iK.isOraclePPTOn_lowerWith_decodeQuery (ComputableInPolyTime.const cK)
+      (hreq.comp computable_call_req) computable_call_replyBound).map_with
+      (f := fun (x : HandlerCall n chOut) r =>
+        (r, (cert.codec x.1.secParam x.1.corrupted).enc
           ((cert.codec x.1.secParam x.1.corrupted).decode x.2.2)))
-    ((ComputableInPolyTime.snd EIn encBits).prod (cert.normalize.comp hpairNorm))
+      ((ComputableInPolyTime.snd _ encBits).prod
+        (cert.normalize.comp
+          ((computable_call_param.prod computable_call_state).comp
+            (ComputableInPolyTime.fst _ encBits))))
+  preserve p _ w s result hresult := by
+    rw [(cert.codec p.secParam p.corrupted).decode_enc] at hresult
+    obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
+    exact Nat.le_add_right _ _
+
+end CertifiedStep
 
 /-! ### Static-corruption routing (`routeCorrupt` and `corruptRouter`) -/
 
-private def routeCorruptWordStep {n : ℕ} {ιI : Type} {I : ιI → Type}
-    {In Out NetQ NetR : Type}
-    (M : ℕ → Finset (Fin n) → Machine I (protocolSpec n In Out NetQ NetR))
-    (iI : WordInterface I)
-    (party : WordPort (Fin n × In) (Option Out)) (netPort : WordPort NetQ NetR)
-    (codec : StateCodec M) (p : PPTParam n)
-    (ch : (WordInterface.protocol party (WordPort.sum party netPort)).Channel)
-    (w state : List Bool) : WordOracleComp iI.Channel (List Bool × List Bool) :=
-  match ch with
-  | .inl () =>
-    if (party.queryDecoder.decode w).1 ∈ p.corrupted then
-      pure (party.reply none,
-        (codec p.secParam p.corrupted).enc ((codec p.secParam p.corrupted).decode state))
-    else
-      wordHandle M iI (WordInterface.protocol party netPort) codec p (.inl (), w) state
-  | .inr () =>
-    if w.headD false then
-      (fun out : List Bool × List Bool => (true :: out.1, out.2)) <$>
-        wordHandle M iI (WordInterface.protocol party netPort) codec p (.inr (), w.tail) state
-    else if (party.queryDecoder.decode w.tail).1 ∈ p.corrupted then
-      (fun out : List Bool × List Bool => (false :: out.1, out.2)) <$>
-        wordHandle M iI (WordInterface.protocol party netPort) codec p (.inl (), w.tail) state
-    else
-      pure ((WordPort.sum party netPort).reply (.inl none),
-        (codec p.secParam p.corrupted).enc ((codec p.secParam p.corrupted).decode state))
-
-private theorem wordHandle_routeCorrupt {n : ℕ} {ιI : Type} {I : ιI → Type}
-    {In Out NetQ NetR : Type}
-    (M : ℕ → Finset (Fin n) → Machine I (protocolSpec n In Out NetQ NetR))
-    (iI : WordInterface I)
-    (party : WordPort (Fin n × In) (Option Out)) (netPort : WordPort NetQ NetR)
-    (codec : StateCodec M) (p : PPTParam n)
-    (ch : (WordInterface.protocol party (WordPort.sum party netPort)).Channel)
-    (w state : List Bool) :
-    wordHandle (fun κ C => UC.routeCorrupt C (M κ C)) iI
-      (WordInterface.protocol party (WordPort.sum party netPort)) codec p (ch, w) state =
-      routeCorruptWordStep M iI party netPort codec p ch w state := by
-  dsimp only [routeCorruptWordStep]
+private theorem certifiedStep_routeCorrupt
+    {n : ℕ} {ιI : Type} {I : ιI → Type} {In Out NetQ NetR : Type}
+    {M : ℕ → Finset (Fin n) → Machine I (protocolSpec n In Out NetQ NetR)}
+    {iI : WordInterface I}
+    {party : WordPort (Fin n × In) (Option Out)} {netPort : WordPort NetQ NetR}
+    (hparty : ComputableInPolyTime (fun w => (party.queryDecoder.decode w).1)
+      encBits (encFinite (Fin n)))
+    (cert : PPTCertificate M iI (WordInterface.protocol party netPort)) :
+    CertifiedStep cert iI
+      (chOut := (WordInterface.protocol party (WordPort.sum party netPort)).Channel)
+      (fun p w => cert.growth p w + cert.growth p w.tail)
+      (fun p ch w state =>
+        wordHandle (fun κ C => UC.routeCorrupt C (M κ C)) iI
+          (WordInterface.protocol party (WordPort.sum party netPort)) cert.codec
+          p (ch, w) state) := by
+  have hcorrupt (reqMap : List Bool → List Bool)
+      (hreq : ComputableInPolyTime reqMap encBits encBits) :
+      ComputableInPolyTime
+        (fun x : PPTParam n × List Bool =>
+          decide ((party.queryDecoder.decode (reqMap x.2)).1 ∈ x.1.corrupted))
+        (encProd (encPPTParam n) encBits) encBool :=
+    (ComputableInPolyTime.of_finite
+      (fun p : Finset (Fin n) × Fin n => decide (p.2 ∈ p.1))).comp
+      (((by fun_prop : ComputableInPolyTime (fun p : PPTParam n => p.corrupted)
+          (encPPTParam n) (encFinite (Finset (Fin n)))).comp
+          (ComputableInPolyTime.fst _ _)).prod
+        (hparty.comp (hreq.comp (ComputableInPolyTime.snd _ _))))
+  refine CertifiedStep.byChannel fun ch => ?_
   rcases ch with ⟨⟨⟩⟩ | ⟨⟨⟩⟩
-  · dsimp only [wordHandle, WordInterface.protocol, WordInterface.sum, WordInterface.net,
+  · refine (CertifiedStep.cond
+        (fun p w => decide ((party.queryDecoder.decode w).1 ∈ p.corrupted))
+        (hcorrupt id ComputableInPolyTime.id')
+        (CertifiedStep.pureReply cert iI (party.reply none))
+        (CertifiedStep.pass cert (.inl ()) id ComputableInPolyTime.id'
+          (fun _ _ => Nat.le_add_right _ _))).congr fun p _ w state => ?_
+    dsimp only [wordHandle, WordInterface.protocol, WordInterface.sum, WordInterface.net,
       UC.routeCorrupt]
     by_cases hmem : (party.queryDecoder.decode w).1 ∈ p.corrupted <;>
-      simp [hmem, StateT.run_pure, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
-  · dsimp only [wordHandle, WordInterface.protocol, WordInterface.sum, WordInterface.net,
+      simp only [hmem, decide_true, decide_false, Bool.false_eq_true, ↓reduceIte, StateT.run_pure,
+        ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure, map_pure]
+    rfl
+  · refine (CertifiedStep.condHead
+        ((CertifiedStep.pass cert (.inr ()) List.tail ComputableInPolyTime.bitsTail
+          (fun _ _ => Nat.le_add_left _ _)).tagReply true)
+        (CertifiedStep.cond
+          (fun p w => decide ((party.queryDecoder.decode w.tail).1 ∈ p.corrupted))
+          (hcorrupt List.tail ComputableInPolyTime.bitsTail)
+          ((CertifiedStep.pass cert (.inl ()) List.tail ComputableInPolyTime.bitsTail
+            (fun _ _ => Nat.le_add_left _ _)).tagReply false)
+          (CertifiedStep.pureReply cert iI
+            ((WordPort.sum party netPort).reply (.inl none))))).congr fun p _ w state => ?_
+    dsimp only [wordHandle, WordInterface.protocol, WordInterface.sum, WordInterface.net,
       WordPort.sum, Decoder.sum]
     cases w.headD false
     · rw [ite_eq_right Bool.false_ne_true]
       dsimp only [UC.routeCorrupt, UC.routeNet]
       by_cases hmem : (party.queryDecoder.decode w.tail).1 ∈ p.corrupted <;>
-        simp only [hmem, Bool.false_eq_true, ↓reduceIte, StateT.run_map, StateT.run_pure,
-          ProbOracleComp.lowerWith, ProbOracleComp.simulate_map, ProbOracleComp.simulate_pure,
-          map_pure, Functor.map_map, encSum_inl] <;> rfl
+        simp only [hmem, decide_true, decide_false, Bool.false_eq_true, ↓reduceIte, StateT.run_map,
+          StateT.run_pure, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
+          ProbOracleComp.simulate_pure, map_pure, Functor.map_map, encSum_inl] <;> rfl
     · rw [ite_eq_left rfl]
       simp only [UC.routeCorrupt, UC.routeNet, StateT.run_map, ProbOracleComp.lowerWith,
         ProbOracleComp.simulate_map, Functor.map_map, encSum_inr]
@@ -442,136 +577,9 @@ requests. -/
   init := cert.init
   normalize := cert.normalize
   growth p w := cert.growth p w + cert.growth p w.tail
-  growth_poly := by growth_poly [cert.growth_poly]
-  handle := by
-    let iE := WordInterface.protocol party netPort
-    let iE' := WordInterface.protocol party (WordPort.sum party netPort)
-    let EIn := encHandlerCall (encPPTParam n) (encFinite iE'.Channel) encBits
-    have htag : ComputableInPolyTime
-        (fun x : PPTParam n × (iE'.Channel × List Bool) × List Bool => x.2.1.1)
-        EIn (encFinite iE'.Channel) := by
-      dsimp only [EIn]; unfold encHandlerCall; fun_prop
-    have hmemFin : ComputableInPolyTime
-        (fun pair : Finset (Fin n) × Fin n => decide (pair.2 ∈ pair.1))
-        (encProd (encFinite (Finset (Fin n))) (encFinite (Fin n))) encBool :=
-      ComputableInPolyTime.of_finite _
-    have hC : ComputableInPolyTime
-        (fun x : PPTParam n × (iE'.Channel × List Bool) × List Bool => x.1.corrupted)
-        EIn (encFinite (Finset (Fin n))) := by
-      dsimp only [EIn]; unfold encHandlerCall; fun_prop
-    have hw : ComputableInPolyTime
-        (fun x : PPTParam n × (iE'.Channel × List Bool) × List Bool => x.2.1.2)
-        EIn encBits := by
-      dsimp only [EIn]; unfold encHandlerCall; fun_prop
-    have hwt : ComputableInPolyTime
-        (fun x : PPTParam n × (iE'.Channel × List Bool) × List Bool => x.2.1.2.tail)
-        EIn encBits :=
-      ComputableInPolyTime.bitsTail.comp hw
-    have hcorrupt : ComputableInPolyTime
-        (fun x : PPTParam n × (iE'.Channel × List Bool) × List Bool =>
-          decide ((party.queryDecoder.decode x.2.1.2).1 ∈ x.1.corrupted))
-        EIn encBool :=
-      hmemFin.comp (hC.prod (hparty.comp hw))
-    have hcorruptTail : ComputableInPolyTime
-        (fun x : PPTParam n × (iE'.Channel × List Bool) × List Bool =>
-          decide ((party.queryDecoder.decode x.2.1.2.tail).1 ∈ x.1.corrupted))
-        EIn encBool :=
-      hmemFin.comp (hC.prod (hparty.comp hwt))
-    have hhead : ComputableInPolyTime
-        (fun x : PPTParam n × (iE'.Channel × List Bool) × List Bool => x.2.1.2.headD false)
-        EIn encBool :=
-      (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp hw
-    have hpairNorm : ComputableInPolyTime
-        (fun x : PPTParam n × (iE'.Channel × List Bool) × List Bool => (x.1, x.2.2))
-        EIn (encProd (encPPTParam n) encBits) := by
-      dsimp only [EIn]; unfold encHandlerCall; fun_prop
-    have hnorm : ComputableInPolyTime
-        (fun x : PPTParam n × (iE'.Channel × List Bool) × List Bool =>
-          (cert.codec x.1.secParam x.1.corrupted).enc
-            ((cert.codec x.1.secParam x.1.corrupted).decode x.2.2))
-        EIn encBits :=
-      cert.normalize.comp hpairNorm
-    let mkBlocked (replyWord : List Bool) :
-        IsOraclePPTOn (Operation := iI.Channel) EIn (encProd encBits encBits)
-          (fun x => pure (replyWord,
-            (cert.codec x.1.secParam x.1.corrupted).enc
-              ((cert.codec x.1.secParam x.1.corrupted).decode x.2.2))) :=
-      ((ComputableInPolyTime.const replyWord).prod hnorm).isPPTOn.isOraclePPTOn
-    let mkPass (ch : iE.Channel) (reqMap : List Bool → List Bool)
-        (hreqMap : ComputableInPolyTime
-          (fun x : PPTParam n × (iE'.Channel × List Bool) × List Bool => reqMap x.2.1.2)
-          EIn encBits) :
-        IsOraclePPTOn (Operation := iI.Channel) EIn (encProd encBits encBits)
-          (fun x => wordHandle M iI iE cert.codec x.1 (ch, reqMap x.2.1.2) x.2.2) := by
-      refine cert.handle.preprocess
-        (prepare := fun x : PPTParam n × (iE'.Channel × List Bool) × List Bool =>
-          (x.1, (ch, reqMap x.2.1.2), x.2.2)) ?_
-      exact hpairNorm.fst'.prod (((ComputableInPolyTime.const ch).prod hreqMap).prod hpairNorm.snd')
-    let mkTagged (b : Bool) (ch : iE.Channel) :
-        IsOraclePPTOn (Operation := iI.Channel) EIn (encProd encBits encBits)
-          (fun x => (fun out : List Bool × List Bool => (b :: out.1, out.2)) <$>
-            wordHandle M iI iE cert.codec x.1 (ch, x.2.1.2.tail) x.2.2) :=
-      isOraclePPTOn_tagReply b (mkPass ch List.tail hwt)
-    have hcases : IsOraclePPTOn (Operation := iI.Channel) EIn (encProd encBits encBits)
-        (fun x =>
-          routeCorruptWordStep M iI party netPort cert.codec x.1 x.2.1.1 x.2.1.2 x.2.2) := by
-      refine IsOraclePPTOn.finite_cases (Operation := iI.Channel) (Tag := iE'.Channel)
-        (tagEncoding := encFinite iE'.Channel)
-        (tag := fun x : PPTParam n × (iE'.Channel × List Bool) × List Bool => x.2.1.1)
-        (branch := fun ch (x : PPTParam n × (iE'.Channel × List Bool) × List Bool) =>
-          routeCorruptWordStep M iI party netPort cert.codec x.1 ch x.2.1.2 x.2.2)
-        htag ?_
-      rintro (⟨⟨⟩⟩ | ⟨⟨⟩⟩)
-      · exact IsOraclePPTOn.ite hcorrupt (mkBlocked (party.reply none)) (mkPass (.inl ()) id hw)
-      · exact IsOraclePPTOn.cond hhead (mkTagged true (.inr ()))
-          (IsOraclePPTOn.ite hcorruptTail (mkTagged false (.inl ()))
-            (mkBlocked ((WordPort.sum party netPort).reply (.inl none))))
-    have heq :
-        (fun x : PPTParam n × (iE'.Channel × List Bool) × List Bool =>
-          routeCorruptWordStep M iI party netPort cert.codec x.1 x.2.1.1 x.2.1.2 x.2.2) =
-        (fun x : PPTParam n × (iE'.Channel × List Bool) × List Bool =>
-          wordHandle (fun κ C => UC.routeCorrupt C (M κ C)) iI iE' cert.codec
-            x.1 x.2.1 x.2.2) := by
-      funext ⟨p, ⟨ch, w⟩, state⟩
-      exact (wordHandle_routeCorrupt M iI party netPort cert.codec p ch w state).symm
-    rwa [heq] at hcases
-  preserve p request s result hresult := by
-    let s' : (M p.secParam p.corrupted).State := s
-    have hres' : result ∈ OracleComp.support
-        (wordHandle (fun κ C => UC.routeCorrupt C (M κ C)) iI
-          (WordInterface.protocol party (WordPort.sum party netPort)) cert.codec p request
-          ((cert.codec p.secParam p.corrupted).enc s')) := hresult
-    suffices hgoal : result.2.length ≤
-        ((cert.codec p.secParam p.corrupted).enc s').length +
-          (cert.growth p request.2 + cert.growth p request.2.tail) from hgoal
-    rcases request with ⟨ch, w⟩
-    rw [wordHandle_routeCorrupt] at hres'
-    dsimp only [routeCorruptWordStep] at hres'
-    rcases ch with ⟨⟨⟩⟩ | ⟨⟨⟩⟩
-    · dsimp only at hres' ⊢
-      by_cases hmem : (party.queryDecoder.decode w).1 ∈ p.corrupted
-      · simp only [hmem, ↓reduceIte, (cert.codec p.secParam p.corrupted).decode_enc] at hres'
-        rw [OracleComp.eq_of_mem_supportWith_pure hres']; exact Nat.le_add_right _ _
-      · simp only [hmem, ↓reduceIte] at hres'
-        have hle := cert.preserve p (.inl (), w) s' result hres'
-        dsimp only at hle
-        omega
-    · dsimp only at hres' ⊢
-      cases hhd : w.headD false
-      · simp only [hhd, Bool.false_eq_true, ↓reduceIte] at hres'
-        by_cases hmem : (party.queryDecoder.decode w.tail).1 ∈ p.corrupted
-        · simp only [hmem, ↓reduceIte, OracleComp.mem_supportWith_map_iff] at hres'
-          rcases hres' with ⟨out, hout, rfl⟩
-          have hle := cert.preserve p (.inl (), w.tail) s' out hout
-          dsimp only at hle ⊢
-          omega
-        · simp only [hmem, ↓reduceIte, (cert.codec p.secParam p.corrupted).decode_enc] at hres'
-          rw [OracleComp.eq_of_mem_supportWith_pure hres']; exact Nat.le_add_right _ _
-      · simp only [hhd, ↓reduceIte, OracleComp.mem_supportWith_map_iff] at hres'
-        rcases hres' with ⟨out, hout, rfl⟩
-        have hle := cert.preserve p (.inr (), w.tail) s' out hout
-        dsimp only at hle ⊢
-        omega
+  growth_poly := by exact polyBounded_add_tail cert.growth_poly
+  handle := by exact (certifiedStep_routeCorrupt hparty cert).ppt
+  preserve p req := by exact (certifiedStep_routeCorrupt hparty cert).preserve p req.1 req.2
 
 /-- Library infrastructure (no cited result): static-corruption routing (`routeCorrupt`) preserves
 `Machine.IsPPTFamily` whenever the party port exposes the decoded party index in polynomial time
@@ -614,79 +622,48 @@ of its subroutine. No implication to or from `HybridProtocol.PolyBounded` is cla
     (subParty : WordPort (Fin n × SubIn) (Option SubOut)) : Prop :=
   Machine.IsPPTFamily ρ (WordInterface.net subParty) (WordInterface.protocol party net)
 
-private def hybridWrapWordStep {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
-    (ρ : HybridProtocol n In Out NetQ NetR SubIn SubOut)
-    (party : WordPort (Fin n × In) (Option Out)) (net : WordPort NetQ NetR)
-    (subParty : WordPort (Fin n × SubIn) (Option SubOut)) (nq : WordPort NQ NR)
-    (codec : StateCodec ρ) (p : PPTParam n)
-    (ch : (WordInterface.protocol party (WordPort.sum net nq)).Channel)
-    (w state : List Bool) :
-    WordOracleComp (WordInterface.protocol subParty nq).Channel (List Bool × List Bool) :=
-  let iI' := WordInterface.protocol subParty nq
-  let iE := WordInterface.protocol party net
-  match ch with
-  | .inl () =>
-    (fun result => (iE.reply (iE.decodeQuery (.inl ()) w) result.1,
-      (codec p.secParam p.corrupted).enc result.2)) <$>
-      ProbOracleComp.lowerWith iI' p.replyBound
-        (liftParty (NetQ := NQ) (NetR := NR)
-          (((ρ p.secParam p.corrupted).handle (iE.decodeQuery (.inl ()) w)).run
-            ((codec p.secParam p.corrupted).decode state)))
-  | .inr () =>
-    if w.headD false then
-      (fun out : List Bool × List Bool => (true :: out.1, out.2)) <$>
-        ((fun r => (r,
-          (codec p.secParam p.corrupted).enc ((codec p.secParam p.corrupted).decode state))) <$>
-          (iI'.reply (iI'.decodeQuery (.inr ()) w.tail) <$>
-            ProbOracleComp.lowerWith iI' p.replyBound
-              (ProbOracleComp.query (spec := protocolSpec n SubIn SubOut NQ NR)
-                (iI'.decodeQuery (.inr ()) w.tail))))
-    else
-      (fun out : List Bool × List Bool => (false :: out.1, out.2)) <$>
-        ((fun result => (iE.reply (iE.decodeQuery (.inr ()) w.tail) result.1,
-          (codec p.secParam p.corrupted).enc result.2)) <$>
-          ProbOracleComp.lowerWith iI' p.replyBound
-            (liftParty (NetQ := NQ) (NetR := NR)
-              (((ρ p.secParam p.corrupted).handle (iE.decodeQuery (.inr ()) w.tail)).run
-                ((codec p.secParam p.corrupted).decode state))))
-
-private theorem wordHandle_hybridWrap {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
-    (ρ : HybridProtocol n In Out NetQ NetR SubIn SubOut)
-    (party : WordPort (Fin n × In) (Option Out)) (net : WordPort NetQ NetR)
-    (subParty : WordPort (Fin n × SubIn) (Option SubOut)) (nq : WordPort NQ NR)
-    (codec : StateCodec ρ) (p : PPTParam n)
-    (ch : (WordInterface.protocol party (WordPort.sum net nq)).Channel)
-    (w state : List Bool) :
-    wordHandle (fun κ C => UC.hybridWrap (NQ := NQ) (NR := NR) (ρ κ C))
-        (WordInterface.protocol subParty nq) (WordInterface.protocol party (WordPort.sum net nq))
-        codec p (ch, w) state =
-      hybridWrapWordStep ρ party net subParty nq codec p ch w state := by
+private theorem certifiedStep_hybridWrap
+    {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
+    {ρ : HybridProtocol n In Out NetQ NetR SubIn SubOut}
+    {party : WordPort (Fin n × In) (Option Out)} {net : WordPort NetQ NetR}
+    {subParty : WordPort (Fin n × SubIn) (Option SubOut)} {nq : WordPort NQ NR}
+    (cert : PPTCertificate ρ (WordInterface.net subParty) (WordInterface.protocol party net)) :
+    CertifiedStep cert (WordInterface.protocol subParty nq)
+      (chOut := (WordInterface.protocol party (WordPort.sum net nq)).Channel)
+      (fun p w => cert.growth p w + cert.growth p w.tail)
+      (fun p ch w state =>
+        wordHandle (fun κ C => UC.hybridWrap (NQ := NQ) (NR := NR) (ρ κ C))
+          (WordInterface.protocol subParty nq)
+          (WordInterface.protocol party (WordPort.sum net nq))
+          cert.codec p (ch, w) state) := by
+  let mInl := WordInterface.PortMap.inl (WordInterface.net subParty) (WordInterface.net nq)
+  refine CertifiedStep.byChannel fun ch => ?_
   rcases ch with ⟨⟨⟩⟩ | ⟨⟨⟩⟩
-  · rfl
-  · dsimp only [wordHandle, hybridWrapWordStep, UC.hybridWrap]
-    cases hhd : w.headD false
-    · have hq : (WordInterface.protocol party (WordPort.sum net nq)).decodeQuery (.inr ()) w =
-          Sum.inr (Sum.inl (net.queryDecoder.decode w.tail)) := by
-        simp only [WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum,
-          Decoder.sum, hhd, Bool.false_eq_true, ↓reduceIte]
-      have hrep : (WordInterface.protocol party (WordPort.sum net nq)).reply
-          (Sum.inr (Sum.inl (net.queryDecoder.decode w.tail))) = encSum net.reply nq.reply := rfl
-      rw [hq]
-      dsimp only
-      simp only [hrep, Bool.false_eq_true, ↓reduceIte, StateT.run_map, liftParty_map]
+  · refine (CertifiedStep.adapt cert mInl (fun _ _ => rfl) (.inl ()) id ComputableInPolyTime.id'
+        (fun _ _ => Nat.le_add_right _ _)).congr fun p _ w state => ?_
+    dsimp only [mInl]
+    rw [adapt_portMap_inl subParty nq]
+    rfl
+  · refine (CertifiedStep.condHead
+        ((CertifiedStep.forward cert (WordInterface.protocol subParty nq) (.inr ()) List.tail
+          ComputableInPolyTime.bitsTail).tagReply true)
+        ((CertifiedStep.adapt cert mInl (fun _ _ => rfl) (.inr ()) List.tail
+          ComputableInPolyTime.bitsTail (fun _ _ => Nat.le_add_left _ _)).tagReply false)).congr
+      fun p _ w state => ?_
+    dsimp only [mInl]
+    rw [adapt_portMap_inl subParty nq]
+    simp only [Functor.map_map]
+    dsimp only [wordHandle, WordInterface.protocol, WordInterface.sum, WordInterface.net,
+      WordPort.sum, Decoder.sum, UC.hybridWrap]
+    cases w.headD false
+    · rw [ite_eq_right Bool.false_ne_true]
+      simp only [Bool.false_eq_true, ↓reduceIte, StateT.run_map, liftParty_map]
       simp only [StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
         Functor.map_map, encSum_inl]
       rfl
-    · have hq : (WordInterface.protocol party (WordPort.sum net nq)).decodeQuery (.inr ()) w =
-          Sum.inr (Sum.inr (nq.queryDecoder.decode w.tail)) := by
-        simp only [WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum,
-          Decoder.sum, hhd, ↓reduceIte]
-      have hrep : (WordInterface.protocol party (WordPort.sum net nq)).reply
-          (Sum.inr (Sum.inr (nq.queryDecoder.decode w.tail))) = encSum net.reply nq.reply := rfl
-      rw [hq]
-      dsimp only
-      simp only [hrep, ↓reduceIte, StateT.run_lift, bind_pure_comp,
-        ProbOracleComp.lowerWith, ProbOracleComp.simulate_map, Functor.map_map, encSum_inr]
+    · rw [ite_eq_left rfl]
+      simp only [↓reduceIte, StateT.run_lift, bind_pure_comp, ProbOracleComp.lowerWith,
+        ProbOracleComp.simulate_map, Functor.map_map, encSum_inr]
       rfl
 
 /-- Library construction (no cited definition): lift a hybrid protocol's `PPTCertificate` through
@@ -705,90 +682,9 @@ state word normalized. -/
   init := cert.init
   normalize := cert.normalize
   growth p w := cert.growth p w + cert.growth p w.tail
-  growth_poly := by growth_poly [cert.growth_poly]
-  handle := by
-    let iI' := WordInterface.protocol subParty nq
-    let iE' := WordInterface.protocol party (WordPort.sum net nq)
-    let EIn := encHandlerCall (encPPTParam n) (encFinite iE'.Channel) encBits
-    let mInl := WordInterface.PortMap.inl (WordInterface.net subParty) (WordInterface.net nq)
-    have htag : ComputableInPolyTime
-        (fun x : PPTParam n × (iE'.Channel × List Bool) × List Bool => x.2.1.1)
-        EIn (encFinite iE'.Channel) := by
-      dsimp only [EIn]; unfold encHandlerCall; fun_prop
-    have hhead : ComputableInPolyTime
-        (fun x : PPTParam n × (iE'.Channel × List Bool) × List Bool => x.2.1.2.headD false)
-        EIn encBool := by
-      refine (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp ?_
-      dsimp only [EIn]; unfold encHandlerCall; fun_prop
-    have hcases : IsOraclePPTOn (Operation := iI'.Channel) EIn (encProd encBits encBits)
-        (fun x =>
-          hybridWrapWordStep ρ party net subParty nq cert.codec x.1 x.2.1.1 x.2.1.2 x.2.2) := by
-      refine IsOraclePPTOn.finite_cases (Operation := iI'.Channel) (Tag := iE'.Channel)
-        (tagEncoding := encFinite iE'.Channel)
-        (tag := fun x : PPTParam n × (iE'.Channel × List Bool) × List Bool => x.2.1.1)
-        (branch := fun ch (x : PPTParam n × (iE'.Channel × List Bool) × List Bool) =>
-          hybridWrapWordStep ρ party net subParty nq cert.codec x.1 ch x.2.1.2 x.2.2)
-        htag ?_
-      rintro (⟨⟨⟩⟩ | ⟨⟨⟩⟩)
-      · have hp := cert.isOraclePPTOn_adapt_wordHandle (chOut := iE'.Channel)
-          mInl (fun _ _ => rfl) (.inl ()) (fun w => w) ComputableInPolyTime.id'
-        exact hp.congr fun x State oracle s => by
-          dsimp only [hybridWrapWordStep, iI', mInl]
-          rw [adapt_portMap_inl subParty nq]
-      · have hsub := isOraclePPTOn_tagReply true
-          (cert.isOraclePPTOn_forward_decodeQuery (chOut := iE'.Channel)
-            iI' (.inr ()) List.tail ComputableInPolyTime.bitsTail)
-        have hnet := isOraclePPTOn_tagReply false
-          (cert.isOraclePPTOn_adapt_wordHandle (chOut := iE'.Channel)
-            mInl (fun _ _ => rfl) (.inr ()) List.tail ComputableInPolyTime.bitsTail)
-        refine IsOraclePPTOn.cond hhead hsub (hnet.congr fun x State oracle s => by
-          dsimp only [mInl]
-          rw [adapt_portMap_inl subParty nq])
-    exact hcases.congr fun ⟨p, ⟨ch, w⟩, state⟩ State oracle s => by
-      rw [wordHandle_hybridWrap ρ party net subParty nq cert.codec p ch w state]
-  preserve p request s result hresult := by
-    let s' : (ρ p.secParam p.corrupted).State := s
-    have hres' : result ∈ OracleComp.support
-        (wordHandle (fun κ C => UC.hybridWrap (NQ := NQ) (NR := NR) (ρ κ C))
-          (WordInterface.protocol subParty nq) (WordInterface.protocol party (WordPort.sum net nq))
-          cert.codec p request ((cert.codec p.secParam p.corrupted).enc s')) := hresult
-    suffices hgoal : result.2.length ≤
-        ((cert.codec p.secParam p.corrupted).enc s').length +
-          (cert.growth p request.2 + cert.growth p request.2.tail) from hgoal
-    rcases request with ⟨ch, w⟩
-    rw [wordHandle_hybridWrap ρ party net subParty nq cert.codec] at hres'
-    dsimp only [hybridWrapWordStep] at hres'
-    rcases ch with ⟨⟨⟩⟩ | ⟨⟨⟩⟩
-    · rw [OracleComp.mem_supportWith_map_iff] at hres'
-      rcases hres' with ⟨x, hx, rfl⟩
-      change x ∈ OracleComp.support _ at hx
-      rw [support_lowerWith_liftParty subParty nq] at hx
-      have hmem : (party.reply x.1, (cert.codec p.secParam p.corrupted).enc x.2) ∈
-          OracleComp.support (wordHandle ρ (WordInterface.net subParty)
-            (WordInterface.protocol party net) cert.codec p (.inl (), w)
-            ((cert.codec p.secParam p.corrupted).enc s')) := by
-        rw [wordHandle, OracleComp.mem_supportWith_map_iff]; exact ⟨x, hx, rfl⟩
-      have hle := cert.preserve p (.inl (), w) s' _ hmem
-      dsimp only at hle ⊢
-      omega
-    · dsimp only at hres' ⊢
-      cases hhd : w.headD false
-      · simp only [hhd, Bool.false_eq_true, ↓reduceIte, OracleComp.mem_supportWith_map_iff] at hres'
-        rcases hres' with ⟨_, ⟨x, hx, rfl⟩, rfl⟩
-        change x ∈ OracleComp.support _ at hx
-        rw [support_lowerWith_liftParty subParty nq] at hx
-        have hmem : (net.reply x.1, (cert.codec p.secParam p.corrupted).enc x.2) ∈
-            OracleComp.support (wordHandle ρ (WordInterface.net subParty)
-              (WordInterface.protocol party net) cert.codec p (.inr (), w.tail)
-              ((cert.codec p.secParam p.corrupted).enc s')) := by
-          rw [wordHandle, OracleComp.mem_supportWith_map_iff]; exact ⟨x, hx, rfl⟩
-        have hle := cert.preserve p (.inr (), w.tail) s' _ hmem
-        dsimp only at hle ⊢
-        omega
-      · simp only [hhd, ↓reduceIte, (cert.codec p.secParam p.corrupted).decode_enc,
-          OracleComp.mem_supportWith_map_iff] at hres'
-        rcases hres' with ⟨_, ⟨_, _, rfl⟩, rfl⟩
-        exact Nat.le_add_right _ _
+  growth_poly := by exact polyBounded_add_tail cert.growth_poly
+  handle := by exact (certifiedStep_hybridWrap cert).ppt
+  preserve p req := by exact (certifiedStep_hybridWrap cert).preserve p req.1 req.2
 
 /-- Library infrastructure (no cited result), toward #6043: `hybridWrap` preserves strict PPT. -/
 theorem HybridProtocol.IsPPT.hybridWrap
@@ -815,35 +711,26 @@ theorem support_lowerWith_liftRightProgram {ιL ιR α : Type}
   adapt_portMap_inr iL iR program ▸
     (WordInterface.PortMap.inr iL iR).support_lowerWith_adapt (fun _ _ => rfl) limit program
 
-private theorem wordHandle_liftRight_inl {n : ℕ} {ιL ιR ιE : Type}
+private theorem certifiedStep_liftRight {n : ℕ} {ιL ιR ιE : Type}
     {L : ιL → Type} {R : ιR → Type} {E : ιE → Type}
-    (M : ℕ → Finset (Fin n) → Machine R E)
-    (iL : WordInterface L) (iR : WordInterface R) (iE : WordInterface E)
-    (codec : StateCodec M) (p : PPTParam n) (cL : iL.Channel) (w state : List Bool) :
-    wordHandle (fun κ C => Machine.liftRight L (M κ C)) (iL.sum iR) (iL.sum iE) codec
-        p (.inl cL, w) state =
-      (fun r => (r,
-        (codec p.secParam p.corrupted).enc ((codec p.secParam p.corrupted).decode state))) <$>
-        ((iL.sum iR).reply (.inl (iL.decodeQuery cL w)) <$>
-          ProbOracleComp.lowerWith (iL.sum iR) p.replyBound
-            (ProbOracleComp.query (spec := L ⊕ₒ R) (.inl (iL.decodeQuery cL w)))) := by
-  simp only [wordHandle, WordInterface.sum, Machine.liftRight, StateT.run, StateT.lift,
-    ProbOracleComp.lowerWith, ProbOracleComp.simulate_query, bind_pure_comp]
-  rfl
-
-private theorem wordHandle_liftRight_inr {n : ℕ} {ιL ιR ιE : Type}
-    {L : ιL → Type} {R : ιR → Type} {E : ιE → Type}
-    (M : ℕ → Finset (Fin n) → Machine R E)
-    (iL : WordInterface L) (iR : WordInterface R) (iE : WordInterface E)
-    (codec : StateCodec M) (p : PPTParam n) (cE : iE.Channel) (w state : List Bool) :
-    wordHandle (fun κ C => Machine.liftRight L (M κ C)) (iL.sum iR) (iL.sum iE) codec
-        p (.inr cE, w) state =
-      (fun result => (iE.reply (iE.decodeQuery cE w) result.1,
-        (codec p.secParam p.corrupted).enc result.2)) <$>
-        ProbOracleComp.lowerWith (iL.sum iR) p.replyBound
-          (Machine.liftRightProgram L
-            (((M p.secParam p.corrupted).handle (iE.decodeQuery cE w)).run
-              ((codec p.secParam p.corrupted).decode state))) := rfl
+    {M : ℕ → Finset (Fin n) → Machine R E}
+    {iR : WordInterface R} {iE : WordInterface E}
+    (iL : WordInterface L) (cert : PPTCertificate M iR iE) :
+    CertifiedStep cert (iL.sum iR) (chOut := (iL.sum iE).Channel) cert.growth
+      (fun p ch w state =>
+        wordHandle (fun κ C => Machine.liftRight L (M κ C)) (iL.sum iR) (iL.sum iE) cert.codec
+          p (ch, w) state) := by
+  refine CertifiedStep.byChannel fun ch => ?_
+  rcases ch with cL | cE
+  · refine (CertifiedStep.forward cert (iL.sum iR) (.inl cL) id
+        ComputableInPolyTime.id').congr fun p _ w state => ?_
+    simp only [wordHandle, WordInterface.sum, Machine.liftRight, StateT.run, StateT.lift,
+      ProbOracleComp.lowerWith, ProbOracleComp.simulate_query, bind_pure_comp]
+    rfl
+  · refine (CertifiedStep.adapt cert (WordInterface.PortMap.inr iL iR) (fun _ _ => rfl) cE id
+        ComputableInPolyTime.id' (fun _ _ => le_rfl)).congr fun p _ w state => ?_
+    rw [adapt_portMap_inr iL iR]
+    rfl
 
 /-- Library construction (no cited definition): lift a `PPTCertificate` through
 `Machine.liftRight`, preserving the state codec and additive growth bound. -/
@@ -858,77 +745,8 @@ private theorem wordHandle_liftRight_inr {n : ℕ} {ιL ιR ιE : Type}
   normalize := cert.normalize
   growth := cert.growth
   growth_poly := cert.growth_poly
-  handle := by
-    let EIn := encHandlerCall (encPPTParam n) (encFinite (iL.sum iE).Channel) encBits
-    have htag : ComputableInPolyTime
-        (fun x : PPTParam n × ((iL.sum iE).Channel × List Bool) × List Bool => x.2.1.1)
-        EIn (encFinite (iL.sum iE).Channel) := by
-      dsimp only [EIn]; unfold encHandlerCall; fun_prop
-    refine IsOraclePPTOn.finite_cases (Operation := (iL.sum iR).Channel)
-      (Tag := (iL.sum iE).Channel)
-      (tagEncoding := encFinite (iL.sum iE).Channel)
-      (tag := fun x : PPTParam n × ((iL.sum iE).Channel × List Bool) × List Bool => x.2.1.1)
-      (branch := fun ch (x : PPTParam n × ((iL.sum iE).Channel × List Bool) × List Bool) =>
-        wordHandle (fun κ C => Machine.liftRight L (M κ C)) (iL.sum iR) (iL.sum iE) cert.codec
-          x.1 (ch, x.2.1.2) x.2.2)
-      htag ?_
-    rintro (cL | cE)
-    · have hbranch := cert.isOraclePPTOn_forward_decodeQuery (chOut := (iL.sum iE).Channel)
-        (iL.sum iR) (.inl cL) (fun w => w) ComputableInPolyTime.id'
-      have heq :
-          (fun x : PPTParam n × ((iL.sum iE).Channel × List Bool) × List Bool =>
-            (fun r => (r,
-              (cert.codec x.1.secParam x.1.corrupted).enc
-                ((cert.codec x.1.secParam x.1.corrupted).decode x.2.2))) <$>
-              ((iL.sum iR).reply ((iL.sum iR).decodeQuery (.inl cL) x.2.1.2) <$>
-                ProbOracleComp.lowerWith (iL.sum iR) x.1.replyBound
-                  (ProbOracleComp.query (spec := L ⊕ₒ R)
-                    ((iL.sum iR).decodeQuery (.inl cL) x.2.1.2)))) =
-          (fun x : PPTParam n × ((iL.sum iE).Channel × List Bool) × List Bool =>
-            wordHandle (fun κ C => Machine.liftRight L (M κ C)) (iL.sum iR) (iL.sum iE) cert.codec
-              x.1 (.inl cL, x.2.1.2) x.2.2) := by
-        funext ⟨p, ⟨_, w⟩, state⟩
-        exact (wordHandle_liftRight_inl M iL iR iE cert.codec p cL w state).symm
-      rwa [heq] at hbranch
-    · have hadapt := cert.isOraclePPTOn_adapt_wordHandle (chOut := (iL.sum iE).Channel)
-        (WordInterface.PortMap.inr iL iR) (fun _ _ => rfl) cE (fun w => w) ComputableInPolyTime.id'
-      have heq :
-          (fun x : PPTParam n × ((iL.sum iE).Channel × List Bool) × List Bool =>
-            (fun result => (iE.reply (iE.decodeQuery cE x.2.1.2) result.1,
-              (cert.codec x.1.secParam x.1.corrupted).enc result.2)) <$>
-              ProbOracleComp.lowerWith (iL.sum iR) x.1.replyBound
-                ((WordInterface.PortMap.inr iL iR).adapt
-                  (((M x.1.secParam x.1.corrupted).handle (iE.decodeQuery cE x.2.1.2)).run
-                    ((cert.codec x.1.secParam x.1.corrupted).decode x.2.2)))) =
-          (fun x : PPTParam n × ((iL.sum iE).Channel × List Bool) × List Bool =>
-            wordHandle (fun κ C => Machine.liftRight L (M κ C)) (iL.sum iR) (iL.sum iE) cert.codec
-              x.1 (.inr cE, x.2.1.2) x.2.2) := by
-        funext ⟨p, ⟨_, w⟩, state⟩
-        rw [adapt_portMap_inr iL iR]
-        exact (wordHandle_liftRight_inr M iL iR iE cert.codec p cE w state).symm
-      rwa [heq] at hadapt
-  preserve p request s result hresult := by
-    let s' : (M p.secParam p.corrupted).State := s
-    have hres' : result ∈ OracleComp.support
-        (wordHandle (fun κ C => Machine.liftRight L (M κ C)) (iL.sum iR) (iL.sum iE) cert.codec
-          p request ((cert.codec p.secParam p.corrupted).enc s')) := hresult
-    suffices hgoal : result.2.length ≤
-        ((cert.codec p.secParam p.corrupted).enc s').length + cert.growth p request.2 from hgoal
-    rcases request with ⟨cL | cE, w⟩
-    · rw [wordHandle_liftRight_inl, (cert.codec p.secParam p.corrupted).decode_enc,
-        OracleComp.mem_supportWith_map_iff] at hres'
-      rcases hres' with ⟨_, _, rfl⟩
-      exact Nat.le_add_right _ _
-    · rw [wordHandle_liftRight_inr, OracleComp.mem_supportWith_map_iff] at hres'
-      rcases hres' with ⟨x, hx, rfl⟩
-      change x ∈ OracleComp.support _ at hx
-      rw [support_lowerWith_liftRightProgram iL iR] at hx
-      have hmem' : (iE.reply (iE.decodeQuery cE w) x.1,
-            (cert.codec p.secParam p.corrupted).enc x.2) ∈
-          OracleComp.support (wordHandle M iR iE cert.codec p (cE, w)
-            ((cert.codec p.secParam p.corrupted).enc s')) := by
-        rw [wordHandle, OracleComp.mem_supportWith_map_iff]; exact ⟨x, hx, rfl⟩
-      exact cert.preserve p (cE, w) s' _ hmem'
+  handle := by exact (certifiedStep_liftRight iL cert).ppt
+  preserve p req := by exact (certifiedStep_liftRight iL cert).preserve p req.1 req.2
 
 /-- Library infrastructure (no cited result): lifting a strict-PPT machine family past an
 arbitrary left word interface preserves `Machine.IsPPTFamily`. -/

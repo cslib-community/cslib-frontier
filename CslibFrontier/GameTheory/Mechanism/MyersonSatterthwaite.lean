@@ -34,8 +34,8 @@ incentive-compatible (`IsBIC`), interim individually rational (`IsInterimIR`), e
 (`IsExPostEfficient`) bilateral trade mechanism can be ex-ante weakly budget-balanced
 (`IsExAnteBudgetBalanced`, i.e., `E[p_b − p_s] ≥ 0`).
 
-The proof uses Myerson's interim revenue-equivalence identity on arbitrary intervals `[a, b]`
-(derived from `SingleParameter.IsTruthfulOn.payment_eq` by translation) together with Fubini's
+The proof uses Myerson's one-dimensional utility identity on arbitrary intervals `[a, b]`
+(`SingleParameter.IsTruthfulOn.utility_sub_utility_eq_integral`) together with Fubini's
 theorem on the upper/lower tails and the layer-cake identity for expected gains from trade:
 for any atomless distributions supported on `[a_b, b_b]` and `[a_s, b_s]` with
 `max a_b a_s ≤ min b_b b_s`, every BIC, ex-post efficient mechanism satisfies the exact identity
@@ -218,22 +218,6 @@ probability `0` whenever `v_b < v_s`. Tie-breaking on the diagonal `v_b = v_s` i
 
 /-! ### Shifted interval payment identities and Fubini tail formulas -/
 
-/-- Payment identity on an arbitrary closed interval `[a, b]`: derived from
-`SingleParameter.IsTruthfulOn.payment_eq` by translating `v ↦ v − a`. -/
-private theorem isTruthfulOn_utility_eq {X P : ℝ → ℝ} {a b v : ℝ}
-    (hT : SingleParameter.IsTruthfulOn X P (Icc a b)) (hv : v ∈ Icc a b) :
-    v * X v - P v = (a * X a - P a) + ∫ t in a..v, X t := by
-  let X' : ℝ → ℝ := fun u => X (a + u)
-  let P' : ℝ → ℝ := fun u => P (a + u) - a * X (a + u)
-  have hT' : SingleParameter.IsTruthfulOn X' P' (Icc 0 (b - a)) := fun u hu w hw => by
-    have h := hT (a + u) ⟨le_add_of_nonneg_right hu.1, le_sub_iff_add_le'.1 hu.2⟩
-      (a + w) ⟨le_add_of_nonneg_right hw.1, le_sub_iff_add_le'.1 hw.2⟩
-    dsimp only [X', P']
-    linarith
-  have hpay := hT'.payment_eq (v := v - a) ⟨sub_nonneg.2 hv.1, sub_le_sub_right hv.2 a⟩
-  simp only [X', P', add_zero, add_sub_cancel, intervalIntegral.integral_comp_add_left] at hpay
-  linarith
-
 /-- Seller interim utility identity on `[a_s, b_s]`:
 `U_s(v) = U_s(b_s) + ∫ t in v..b_s, Q_s(t)`. -/
 private theorem IsBIC.interimSellerUtility_eq {M : Mechanism} {μ_b μ_s : Measure ℝ}
@@ -243,26 +227,19 @@ private theorem IsBIC.interimSellerUtility_eq {M : Mechanism} {μ_b μ_s : Measu
   have hT : SingleParameter.IsTruthfulOn (fun t => -M.interimSellerTrade μ_b t)
       (fun t => -M.interimSellerPayment μ_b t) (Icc a_s b_s) := fun x hx y hy => by
     linarith [hBIC.2 x hx y hy]
-  have hU_v := isTruthfulOn_utility_eq hT hv
-  have hU_b := isTruthfulOn_utility_eq hT ⟨hv.1.trans hv.2, le_rfl⟩
-  have hmono : MonotoneOn (fun t => -M.interimSellerTrade μ_b t) (Icc a_s b_s) := hT.monotoneOn
-  have hi1 : IntervalIntegrable (fun t => -M.interimSellerTrade μ_b t) volume a_s v :=
-    (hmono.mono fun t ht => by
-      rw [uIcc_of_le hv.1] at ht; exact ⟨ht.1, ht.2.trans hv.2⟩).intervalIntegrable
-  have hi2 : IntervalIntegrable (fun t => -M.interimSellerTrade μ_b t) volume v b_s :=
-    (hmono.mono fun t ht => by
-      rw [uIcc_of_le hv.2] at ht; exact ⟨hv.1.trans ht.1, ht.2⟩).intervalIntegrable
-  have hsplit := intervalIntegral.integral_add_adjacent_intervals hi1 hi2
-  simp only [intervalIntegral.integral_neg] at hsplit hU_v hU_b
-  simp only [interimSellerUtility]; linarith
+  have hU := hT.utility_sub_utility_eq_integral hv.2 (Icc_subset_Icc_left hv.1)
+  simp only [intervalIntegral.integral_neg, interimSellerUtility] at hU ⊢
+  linarith
 
 /-- Buyer interim utility identity on `[a_b, b_b]`:
 `U_b(v) = U_b(a_b) + ∫ t in a_b..v, Q_b(t)`. -/
 private theorem IsBIC.interimBuyerUtility_eq {M : Mechanism} {μ_b μ_s : Measure ℝ}
     {a_b b_b a_s b_s v : ℝ} (hBIC : M.IsBIC μ_b μ_s a_b b_b a_s b_s) (hv : v ∈ Icc a_b b_b) :
     M.interimBuyerUtility μ_s v =
-      M.interimBuyerUtility μ_s a_b + ∫ t in a_b..v, M.interimBuyerTrade μ_s t :=
-  isTruthfulOn_utility_eq hBIC.1 hv
+      M.interimBuyerUtility μ_s a_b + ∫ t in a_b..v, M.interimBuyerTrade μ_s t := by
+  have hU := hBIC.1.utility_sub_utility_eq_integral hv.1 (Icc_subset_Icc_right hv.2)
+  simp only [interimBuyerUtility]
+  linarith
 
 /-- Upper-tail Fubini formula on `[a, b]`:
 `∫ v, (∫ t in a..v, g t) ∂μ = ∫ t in Ioc a b, μ.real (Ici t) * g t`. -/

@@ -135,7 +135,7 @@ structure LocalClaim where
 
 /-- The encoding of local claims: the framed length, the framed step count and the framed wire, all
 three in binary (`encNat`), then the claimed bit. These are the encoded words of
-`encPair encNat (encPair encNat (encPair encNat encBool))`. -/
+`encProd encNat (encProd encNat (encProd encNat encBool))`. -/
 enc_structure encLocalClaim : LocalClaim where
   length : encNat, steps : encNat, wire : encNat, value : encBool
 
@@ -341,8 +341,8 @@ theorem LocalClaim.next_inSpace (b : Bool) :
 /-- The local position of a local claim, given the read input bit, is computed within linear
 space in the encoded local claim and read. -/
 theorem localPosition_inSpace :
-    ComputableInSpace (localPosition tm) (encPair encLocalClaim (encOption encBool)) encBits
-      fun p => (encPair encLocalClaim (encOption encBool) p).length := by
+    ComputableInSpace (localPosition tm) (encProd encLocalClaim (encOption encBool)) encBits
+      fun p => (encProd encLocalClaim (encOption encBool) p).length := by
   have hlc := fst encLocalClaim (encOption encBool)
   have hop := fst' (gate_budget (tm := tm) hlc)
   have hw := encLocalClaim_wire_budget hlc
@@ -373,7 +373,7 @@ open ComputableInSpace
 
 /-- The encoding of the states of the local machine: the framed local claim (`encLocalClaim`),
 then its decided value, if any, as a framed option bit. -/
-abbrev encLocalState := encPair encLocalClaim (encOption encBool)
+abbrev encLocalState := encProd encLocalClaim (encOption encBool)
 
 variable (tm) in
 /-- The outcome of a local claim given the read `r` of the input at its wire
@@ -614,10 +614,10 @@ encoded state, read and move. The read and move are encoded as in
 `Turing.NondeterministicQueryMachine.encReadChoice`. -/
 theorem localNext_inSpace {lc₀ : LocalClaim} :
     ComputableInSpace (localMachine tm lc₀).next
-      (encPair encLocalState (encPair (encOption encBool) encBool)) encLocalState
-      fun p => (encPair encLocalState (encPair (encOption encBool) encBool) p).length := by
-  have hs := fst encLocalState (encPair (encOption encBool) encBool)
-  have hrc := snd encLocalState (encPair (encOption encBool) encBool)
+      (encProd encLocalState (encProd (encOption encBool) encBool)) encLocalState
+      fun p => (encProd encLocalState (encProd (encOption encBool) encBool) p).length := by
+  have hs := fst encLocalState (encProd (encOption encBool) encBool)
+  have hrc := snd encLocalState (encProd (encOption encBool) encBool)
   have hlc := fst' hs
   have hr := fst' hrc
   have hb := snd' hrc

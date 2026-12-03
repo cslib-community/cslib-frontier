@@ -35,20 +35,20 @@ theorem criticalEvaluationAccess_mem {α : Type} {enc : α ↪ List Bool} {a : �
     (E : Decoder enc) {p n ell u : α → ℕ} {value : α × List ℕ → ℕ}
     (hp : ComputableInPolyTime p enc encNat) (hn : ComputableInPolyTime n enc encUnary)
     (hell : ComputableInPolyTime ell enc encNat) (hu : ComputableInPolyTime u enc encNat)
-    (hv : value ∈ CountingFunction a (encPair enc (encList encNat)) encNat) :
+    (hv : value ∈ CountingFunction a (encProd enc (encList encNat)) encNat) :
     ((fun q : α × List ℕ => criticalObjectiveValue (p q.1) (n q.1) (ell q.1) (u q.1)
-      q.2 (fun y => value (q.1, y))) ∈ CountingFunction a (encPair enc (encList encNat)) encNat) ∧
+      q.2 (fun y => value (q.1, y))) ∈ CountingFunction a (encProd enc (encList encNat)) encNat) ∧
     ((fun q : α × List ℕ => criticalJacobianValue (p q.1) (n q.1) (ell q.1) (u q.1)
       q.2 (fun y => value (q.1, y))) ∈
-      CountingFunction (a + 1) (encPair enc (encList encNat)) encNat) ∧
+      CountingFunction (a + 1) (encProd enc (encList encNat)) encNat) ∧
     ((fun q : α × (ℕ × List ℕ) =>
       let (w, i, z) := q
       criticalLowerValue (p w) (n w) (ell w) (u w) i z (fun y => value (w, y))) ∈
-        CountingFunction (a + 1) (encPair enc (encPair encNat (encList encNat))) encNat) := by
+        CountingFunction (a + 1) (encProd enc (encProd encNat (encList encNat))) encNat) := by
   have hf := ComputableInPolyTime.fst enc (encList encNat)
   have hz := ComputableInPolyTime.snd enc (encList encNat)
   have hv' := CountingFunction.preprocess
-    (input := encPair (encPair enc (encList encNat)) (encList encNat)) hv
+    (input := encProd (encProd enc (encList encNat)) (encList encNat)) hv
     (g := fun q : (α × List ℕ) × List ℕ => (q.1.1, q.2)) (by fun_prop)
   have hobj := criticalObjectiveValue_mem (hp.comp hf) (hn.comp hf)
     (hell.comp hf) (hu.comp hf) hz hv'
@@ -57,13 +57,13 @@ theorem criticalEvaluationAccess_mem {α : Type} {enc : α ↪ List Bool} {a : �
   refine ⟨?_, ?_, ?_⟩
   · simpa only [Function.comp_apply] using hobj
   · simpa only [Function.comp_apply] using hJ
-  · have hf₂ := ComputableInPolyTime.fst enc (encPair encNat (encList encNat))
+  · have hf₂ := ComputableInPolyTime.fst enc (encProd encNat (encList encNat))
     have hi : ComputableInPolyTime (fun q : α × (ℕ × List ℕ) => q.2.1)
-        (encPair enc (encPair encNat (encList encNat))) encNat := by fun_prop
+        (encProd enc (encProd encNat (encList encNat))) encNat := by fun_prop
     have hz₂ : ComputableInPolyTime (fun q : α × (ℕ × List ℕ) => q.2.2)
-        (encPair enc (encPair encNat (encList encNat))) (encList encNat) := by fun_prop
+        (encProd enc (encProd encNat (encList encNat))) (encList encNat) := by fun_prop
     have hv₂ := CountingFunction.preprocess
-      (input := encPair (encPair enc (encPair encNat (encList encNat))) (encList encNat)) hv
+      (input := encProd (encProd enc (encProd encNat (encList encNat))) (encList encNat)) hv
       (g := fun q : (α × (ℕ × List ℕ)) × List ℕ => (q.1.1, q.2)) (by fun_prop)
     simpa only [Function.comp_apply] using criticalLowerValue_mem
       (Decoder.pair E (Decoder.pair Decoder.nat (Decoder.list Decoder.nat)))
@@ -85,7 +85,7 @@ theorem criticalCoefficientValue_mem {α : Type} {enc : α ↪ List Bool} {a : �
     (hp : ComputableInPolyTime p enc encNat) (hn : ComputableInPolyTime n enc encUnary)
     (hd : ComputableInPolyTime d enc encNat) (hu : ComputableInPolyTime u enc encNat)
     (hm : ComputableInPolyTime m enc encNat)
-    (hv : value ∈ CountingFunction a (encPair enc (encList encNat)) encNat) :
+    (hv : value ∈ CountingFunction a (encProd enc (encList encNat)) encNat) :
     (fun w => criticalCoefficientValue (p w) (n w) (d w) (u w) (m w)
       (fun y => value (w, y))) ∈
       CountingFunction (a + 9) enc encNat := by

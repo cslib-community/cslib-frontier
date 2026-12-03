@@ -11,9 +11,9 @@ public import CslibFrontier.Logics.Propositional.PseudoBoolean.CuttingPlanes
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
 -- `import all`: the acceptance lemmas unfold `stepTop` and the private helpers of `redCheckOn`.
 import all CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
+import CslibFrontier.Logics.Propositional.PseudoBoolean.Fast
 import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Tactic.Abel
-import Mathlib.Tactic.Linarith
 
 /-!
 # Reification by redundance
@@ -190,202 +190,19 @@ theorem weakImplies_of_le {D C : PBConstr} (hcf : ∀ v, cf D.terms v ≤ cf C.t
       omega)
   simp [h0, hb]
 
-
-/-- The linear form with every coefficient negated. -/
-private def negE (L : List (ℕ × ℤ)) : List (ℕ × ℤ) := L.map fun e => (e.1, -e.2)
-
-private theorem insertCoeff_negE (v : ℕ) (a : ℤ) (L : List (ℕ × ℤ)) :
-    insertCoeff v (-a) (negE L) = negE (insertCoeff v a L) := by
-  induction L with
-  | nil => simp [insertCoeff, negE]
-  | cons e L ih =>
-    obtain ⟨u, b⟩ := e
-    by_cases h : u = v
-    · subst h; simp [insertCoeff, negE]; abel
-    · simp only [negE, List.map_cons, insertCoeff, h, ↓reduceIte] at ih ⊢
-      rw [ih]
-
-private theorem toLinear_map_negate (ts : List (ℕ × Literal ℕ)) :
-    toLinear (ts.map fun t => (t.1, Std.Sat.Literal.negate t.2)) = negE (toLinear ts) := by
-  induction ts with
-  | nil => rfl
-  | cons t ts ih =>
-    obtain ⟨a, v, b⟩ := t
-    rw [List.map_cons,
-      show toLinear ((a, Std.Sat.Literal.negate (v, b)) :: _) =
-        insertCoeff v (termCoeff (a, Std.Sat.Literal.negate (v, b))) (toLinear _) from rfl, ih,
-      termCoeff_negate, insertCoeff_negE]
-    rfl
-
-private theorem negMass_negE (L : List (ℕ × ℤ)) : negMass (negE L) = VeriPB.posMass L := by
-  simp only [negMass, negE, VeriPB.posMass, List.map_map]
-  congr 1; exact List.map_congr_left fun e _ => by simp
-
-private theorem posMass_negE (L : List (ℕ × ℤ)) : VeriPB.posMass (negE L) = negMass L := by
-  simp only [negMass, negE, VeriPB.posMass, List.map_map]
-  congr 1
-
-private theorem sum_filter_reverse (g : ℤ → ℕ) (hg : g 0 = 0) (L : List (ℕ × ℤ)) :
-    (((L.filter fun e => e.2 != 0).reverse).map fun e => g e.2).sum =
-      (L.map fun e => g e.2).sum := by
-  rw [List.map_reverse, List.sum_reverse]
-  induction L with
-  | nil => rfl
-  | cons e L ih =>
-    by_cases h : e.2 = 0
-    · simp [h, hg, ih]
-    · simp [h, ih]
-
-private theorem toLinear_fromLinear {L : List (ℕ × ℤ)} (h : (keys L).Nodup) (D : ℤ) :
-    toLinear (fromLinear L D).terms = (L.filter fun e => e.2 != 0).reverse := by
-  simp only [fromLinear]
-  induction L with
-  | nil => rfl
-  | cons e L ih =>
-    obtain ⟨v, c⟩ := e
-    simp only [List.map_cons, List.nodup_cons] at h
-    have hv : v ∉ keys (L.filter fun e => e.2 != 0).reverse := by
-      intro hm
-      simp only [List.mem_map, List.mem_reverse, List.mem_filter] at hm
-      obtain ⟨e, ⟨he, -⟩, rfl⟩ := hm
-      exact h.1 (List.mem_map_of_mem he)
-    rw [List.filterMap_cons]
-    rcases entryTerm_cases v c with ⟨hc, he⟩ | ⟨hc, he⟩ | ⟨rfl, he⟩
-    · rw [he, show toLinear ((c.toNat, v, true) :: L.filterMap entryTerm) =
-        insertCoeff v (termCoeff (c.toNat, v, true)) (toLinear (L.filterMap entryTerm)) from rfl,
-        ih h.2, insertCoeff_of_not_mem hv]
-      simp [hc.ne', termCoeff, hc.le]
-    · rw [he, show toLinear (((-c).toNat, v, false) :: L.filterMap entryTerm) =
-        insertCoeff v (termCoeff ((-c).toNat, v, false)) (toLinear (L.filterMap entryTerm))
-          from rfl,
-        ih h.2, insertCoeff_of_not_mem hv]
-      simp [hc.ne, termCoeff]; omega
-    · rw [he]; simp [ih h.2]
-
-private theorem coeffSum_fromLinear (L : List (ℕ × ℤ)) (D : ℤ) :
-    coeffSum (fromLinear L D).terms = VeriPB.posMass L + negMass L := by
-  simp only [fromLinear]
-  induction L with
-  | nil => rfl
-  | cons e L ih =>
-    obtain ⟨v, c⟩ := e
-    simp only [VeriPB.posMass, negMass, List.map_cons, List.sum_cons] at ih ⊢
-    rw [List.filterMap_cons]
-    rcases entryTerm_cases v c with ⟨hc, he⟩ | ⟨hc, he⟩ | ⟨rfl, he⟩
-    · rw [he, coeffSum_cons, ih]; simp only; omega
-    · rw [he, coeffSum_cons, ih]; simp only; omega
-    · rw [he]; simp [ih]
-
-/-- A term of `fromLinear L D` has a positive coefficient, and its signed coefficient is that of
-its variable in `L`. -/
-private theorem termCoeff_of_mem_fromLinear {L : List (ℕ × ℤ)} (h : (keys L).Nodup) {D : ℤ}
-    {t : ℕ × Literal ℕ} (ht : t ∈ (fromLinear L D).terms) :
-    0 < t.1 ∧ termCoeff t = sing L (termVar t) := by
-  obtain ⟨e, he, het⟩ := List.mem_filterMap.1 ht
-  have hs := sing_apply_of_mem h he
-  obtain ⟨v, c⟩ := e
-  rcases entryTerm_cases v c with ⟨hc, h'⟩ | ⟨hc, h'⟩ | ⟨-, h'⟩ <;> rw [h'] at het <;> cases het
-  · simp only at hs; simp [termCoeff, hs]; omega
-  · simp only at hs; simp [termCoeff, hs]; omega
-
-/-! ### Normalization -/
-
-private theorem negMass_toLinear_normalize (c : PBConstr) :
-    negMass (toLinear c.normalize.terms) = negMass (toLinear c.terms) := by
-  rw [normalize, toLinear_fromLinear (nodup_map_fst_toLinear _)]
-  exact sum_filter_reverse (fun a => (-a).toNat) rfl _
-
-private theorem posMass_toLinear_normalize (c : PBConstr) :
-    VeriPB.posMass (toLinear c.normalize.terms) = VeriPB.posMass (toLinear c.terms) := by
-  rw [normalize, toLinear_fromLinear (nodup_map_fst_toLinear _)]
-  exact sum_filter_reverse (fun a => a.toNat) rfl _
-
-private theorem negSum_normalize (c : PBConstr) :
-    negSum c.normalize.terms = negMass (toLinear c.terms) := negSum_fromLinear _ _
-
-private theorem coeffSum_normalize (c : PBConstr) :
-    coeffSum c.normalize.terms = VeriPB.posMass (toLinear c.terms) + negMass (toLinear c.terms) :=
-  coeffSum_fromLinear _ _
-
-private theorem degree_normalize (c : PBConstr) :
-    (c.normalize.degree : ℤ) =
-      max ((c.degree : ℤ) - negSum c.terms + negMass (toLinear c.terms)) 0 := by
-  simp only [normalize, fromLinear]; omega
-
-private theorem negMass_toLinear_le (ts : List (ℕ × Literal ℕ)) :
-    negMass (toLinear ts) ≤ negSum ts := by
-  induction ts with
-  | nil => rfl
-  | cons t ts ih =>
-    rw [show toLinear (t :: ts) = insertCoeff (termVar t) (termCoeff t) (toLinear ts) from rfl,
-      negSum_cons]
-    suffices ∀ (v : ℕ) (a : ℤ) (L : List (ℕ × ℤ)),
-        negMass (insertCoeff v a L) ≤ negMass L + (-a).toNat by
-      refine (this _ _ _).trans ?_
-      obtain ⟨a, v, b⟩ := t
-      cases b <;> simp [termCoeff] <;> omega
-    intro v a L
-    induction L with
-    | nil => simp [insertCoeff, negMass]
-    | cons e L ihL =>
-      obtain ⟨u, b⟩ := e
-      by_cases h : u = v
-      · subst h; simp [insertCoeff, negMass]; omega
-      · simp only [insertCoeff, h, ↓reduceIte, negMass, List.map_cons, List.sum_cons] at ihL ⊢
-        omega
-
 /-- A constraint of degree `0` normalizes to degree `0`. -/
 theorem normalize_degree_of_degree_zero (ts : List (ℕ × Literal ℕ)) :
-    (⟨ts, 0⟩ : PBConstr).normalize.degree = 0 := by
-  have := negMass_toLinear_le ts
-  simp only [normalize, fromLinear]; omega
+    (⟨ts, 0⟩ : PBConstr).normalize.degree = 0 :=
+  normalize_degree_eq_zero fun _ => Nat.zero_le _
 
-/-! ### Linear forms of implications and substitutions -/
-
-private theorem negMass_append_single (L : List (ℕ × ℤ)) (v : ℕ) (a : ℤ) :
-    negMass (L ++ [(v, a)]) = negMass L + (-a).toNat := by
-  simp [negMass]
-
-private theorem posMass_append_single (L : List (ℕ × ℤ)) (v : ℕ) (a : ℤ) :
-    VeriPB.posMass (L ++ [(v, a)]) = VeriPB.posMass L + a.toNat := by
-  simp [VeriPB.posMass]
-
-private theorem toLinear_impl_single {l : Literal ℕ} {c : PBConstr} (h : l.1 ∉ c.vars) :
-    toLinear (impl [l] c).terms =
-      toLinear c.terms ++ [(l.1, termCoeff (c.degree, Std.Sat.Literal.negate l))] := by
-  rw [show (impl [l] c).terms = (c.degree, Std.Sat.Literal.negate l) :: c.terms from rfl,
-    show toLinear ((c.degree, Std.Sat.Literal.negate l) :: c.terms) =
-      insertCoeff (termVar (c.degree, Std.Sat.Literal.negate l))
-        (termCoeff (c.degree, Std.Sat.Literal.negate l)) (toLinear c.terms) from rfl]
-  obtain ⟨v, b⟩ := l
-  refine insertCoeff_of_not_mem fun hm => h ?_
-  obtain ⟨e, he, rfl⟩ := List.mem_map.1 hm
-  exact fst_mem_of_mem_toLinear he
-
-private theorem vars_negate (c : PBConstr) : c.negate.vars = c.normalize.vars := by
-  simp only [vars, negate, List.map_map]
-  exact List.map_congr_left fun t _ => rfl
-
-/-- The part of a constraint on the variable `z`, all of whose literals are negative. -/
-private theorem zpart {z : ℕ} :
-    ∀ ts : List (ℕ × Literal ℕ), (∀ t ∈ ts, termVar t = z → termPos t = false) →
-      (negSum (ts.filter (termVar · == z)) : ℤ) = -(cf ts z) ∧
-        cf (ts.filter (termVar · == z)) = Finsupp.single z (cf ts z)
-  | [], _ => by simp
-  | t :: ts, h => by
-    obtain ⟨ih₁, ih₂⟩ := zpart ts fun u hu => h u (List.mem_cons_of_mem _ hu)
-    by_cases ht : termVar t = z
-    · have hp := h t List.mem_cons_self ht
-      simp only [List.filter_cons, ht, beq_self_eq_true, ↓reduceIte, negSum_cons, hp,
-        Bool.false_eq_true, cf_cons, Finsupp.add_apply, Finsupp.single_eq_same, ih₂]
-      refine ⟨?_, by rw [Finsupp.single_add]⟩
-      push_cast [ih₁]
-      simp [termCoeff, hp]; ring
-    · have hz : (Finsupp.single (termVar t) (termCoeff t)) z = 0 :=
-        Finsupp.single_eq_of_ne (Ne.symm ht)
-      simp only [List.filter_cons, beq_iff_eq, ht, ↓reduceIte, cf_cons, Finsupp.add_apply, hz,
-        zero_add]
-      exact ⟨ih₁, ih₂⟩
+theorem not_mem_vars_negate {z : ℕ} {c : PBConstr} (h : z ∉ c.vars) : z ∉ c.negate.vars := by
+  intro hm
+  apply h
+  apply mem_vars_of_mem_vars_normalize
+  have hv : c.negate.vars = c.normalize.vars := by
+    simp only [vars, negate, List.map_map]
+    exact List.map_congr_left fun _ _ => rfl
+  rwa [hv] at hm
 
 private theorem find_single (z : ℕ) (w : VeriPB.WVal) (v : ℕ) :
     VeriPB.Witness.find [(z, w)] v = if v = z then some w else none := by
@@ -394,201 +211,31 @@ private theorem find_single (z : ℕ) (w : VeriPB.WVal) (v : ℕ) :
   · have hb : (z == v) = false := by simp [Ne.symm h]
     simp [VeriPB.Witness.find, List.find?, hb, h]
 
-/-- A witness on one variable leaves the terms on other variables alone. -/
-private theorem substTerms_of_not_mem {z : ℕ} {w : VeriPB.WVal} :
-    ∀ ts : List (ℕ × Literal ℕ), z ∉ ts.map termVar →
-      ts.flatMap (fun t => (VeriPB.Witness.substTerm [(z, w)] t).1) = ts ∧
-        (ts.map fun t => (VeriPB.Witness.substTerm [(z, w)] t).2).sum = 0
-  | [], _ => by simp
-  | t :: ts, h => by
-    simp only [List.map_cons, List.mem_cons, not_or] at h
-    obtain ⟨ih₁, ih₂⟩ := substTerms_of_not_mem (w := w) ts h.2
-    have : VeriPB.Witness.substTerm [(z, w)] t = ([t], 0) := by
-      simp [VeriPB.Witness.substTerm, find_single, Ne.symm h.1]
-    simp [this, ih₁, ih₂]
-
-private theorem substC_of_not_mem {z : ℕ} {w : VeriPB.WVal} {c : PBConstr} (h : z ∉ c.vars) :
-    VeriPB.Witness.substC [(z, w)] c = c := by
-  obtain ⟨h₁, h₂⟩ := substTerms_of_not_mem (w := w) c.terms h
-  simp [VeriPB.Witness.substC, h₁, h₂]
-
-/-- `z ↦ 1` on a constraint whose terms on `z` are negative drops those terms. -/
-private theorem substC_one {z : ℕ} {c : PBConstr}
-    (h : ∀ t ∈ c.terms, termVar t = z → termPos t = false) :
-    VeriPB.Witness.substC [(z, .one)] c = ⟨c.terms.filter (termVar · != z), c.degree⟩ := by
-  suffices ∀ ts : List (ℕ × Literal ℕ), (∀ t ∈ ts, termVar t = z → termPos t = false) →
-      ts.flatMap (fun t => (VeriPB.Witness.substTerm [(z, .one)] t).1) =
-        ts.filter (termVar · != z) ∧
-        (ts.map fun t => (VeriPB.Witness.substTerm [(z, .one)] t).2).sum = 0 by
-    obtain ⟨h₁, h₂⟩ := this c.terms h
-    simp [VeriPB.Witness.substC, h₁, h₂]
-  intro ts hts
-  induction ts with
-  | nil => simp
-  | cons t ts ih =>
-    obtain ⟨ih₁, ih₂⟩ := ih fun u hu => hts u (List.mem_cons_of_mem _ hu)
-    by_cases ht : termVar t = z
-    · have hp := hts t List.mem_cons_self ht
-      have : VeriPB.Witness.substTerm [(z, .one)] t = ([], 0) := by
-        simp [VeriPB.Witness.substTerm, find_single, ht, hp]
-      simp [this, ih₁, ih₂, ht]
-    · have : VeriPB.Witness.substTerm [(z, .one)] t = ([t], 0) := by
-        simp [VeriPB.Witness.substTerm, find_single, ht]
-      simp [this, ih₁, ih₂, ht]
-
-/-- **The reverse reification is autoproven against the forward one**: `¬(c ⇒ z)` weakly
-syntactically implies `(z ⇒ c)|_{z ↦ 1}`, for `z` not in `c` and `c` not a contradiction after
-normalization. Both have the linear form of `c`, and the first adds `-K z`. -/
-private theorem weakImplies_reify {z : ℕ} {c : PBConstr} (hz : z ∉ c.vars)
-    (hnc : ¬ c.normalize.IsContradiction) :
-    VeriPB.weakImplies (impl [(z, false)] c.negate).negate
-      (VeriPB.Witness.substC [(z, .one)] (impl [(z, true)] c).normalize) = true := by
-  set γ := cf c.terms with hγ
-  set nm := negMass (toLinear c.terms) with hnm
-  set pm := VeriPB.posMass (toLinear c.terms) with hpm
-  have hγz : γ z = 0 := cf_apply_of_notMem hz
-  -- `N`, the normal form of `c`.
-  have hNd := degree_normalize c
-  have hNc := coeffSum_normalize c
-  have hNs := negSum_normalize c
-  unfold IsContradiction at hnc
-  -- `Q = ¬c`.
-  set Q := c.negate with hQ
-  have hQt : Q.terms = c.normalize.terms.map fun t => (t.1, Std.Sat.Literal.negate t.2) := rfl
-  have hQd : Q.degree = coeffSum c.normalize.terms + 1 - c.normalize.degree := rfl
-  have hQs : negSum Q.terms = pm := by
-    have := negSum_add_negSum_negate c.normalize.terms
-    rw [← hQt] at this; omega
-  have hQl : toLinear Q.terms = negE (toLinear c.normalize.terms) := by
-    rw [hQt, toLinear_map_negate]
-  have hQcf : cf Q.terms = -γ := by rw [hQt, cf_map_negate, cf_normalize]
-  have hzQ : z ∉ Q.vars := fun hm =>
-    hz (mem_vars_of_mem_vars_normalize (by rwa [hQ, vars_negate] at hm))
-  -- `Y = (c ⇒ z)`, and its normal form.
-  set Y := impl [(z, false)] Q with hY
-  have hYl : toLinear Y.terms = toLinear Q.terms ++ [(z, (Q.degree : ℤ))] := by
-    rw [hY, toLinear_impl_single hzQ]; rfl
-  have hYnm : negMass (toLinear Y.terms) = pm := by
-    rw [hYl, negMass_append_single, hQl, negMass_negE, posMass_toLinear_normalize]; simp [hpm]
-  have hYpm : VeriPB.posMass (toLinear Y.terms) = nm + Q.degree := by
-    rw [hYl, posMass_append_single, hQl, posMass_negE, negMass_toLinear_normalize]; simp [hnm]
-  have hYs : negSum Y.terms = pm := by
-    rw [show Y.terms = (Q.degree, (z, true)) :: Q.terms from rfl, negSum_cons]; simp [hQs]
-  have hYcf : cf Y.terms = Finsupp.single z (Q.degree : ℤ) - γ := by
-    rw [show Y.terms = (Q.degree, (z, true)) :: Q.terms from rfl, cf_cons, hQcf]
-    simp [termCoeff, sub_eq_add_neg]
-  have hYd : Y.degree = Q.degree := rfl
-  have hNYd := degree_normalize Y
-  have hNYc := coeffSum_normalize Y
-  have hNYs := negSum_normalize Y
-  -- `¬(c ⇒ z)`.
-  set M := Y.negate with hM
-  have hMd : M.degree = coeffSum Y.normalize.terms + 1 - Y.normalize.degree := rfl
-  have hMs : negSum M.terms = coeffSum Y.normalize.terms - negSum Y.normalize.terms := by
-    have := negSum_add_negSum_negate Y.normalize.terms
-    rw [show M.terms = Y.normalize.terms.map fun t => (t.1, Std.Sat.Literal.negate t.2) from rfl]
-    omega
-  have hMcf : cf M.terms = γ - Finsupp.single z (Q.degree : ℤ) := by
-    rw [show M.terms = Y.normalize.terms.map fun t => (t.1, Std.Sat.Literal.negate t.2) from rfl,
-      cf_map_negate, cf_normalize, hYcf]
-    abel
-  -- `D`, the normal form of `z ⇒ c`, and `G = D|_{z ↦ 1}`.
-  set X := impl [(z, true)] c with hX
-  have hXl : toLinear X.terms = toLinear c.terms ++ [(z, -(c.degree : ℤ))] := by
-    rw [hX, toLinear_impl_single hz]; rfl
-  have hXnm : negMass (toLinear X.terms) = nm + c.degree := by
-    rw [hXl, negMass_append_single]; simp [nm]
-  have hXs : negSum X.terms = c.degree + negSum c.terms := by
-    rw [show X.terms = (c.degree, (z, false)) :: c.terms from rfl, negSum_cons]; simp
-  have hXcf : cf X.terms = Finsupp.single z (-(c.degree : ℤ)) + γ := by
-    rw [show X.terms = (c.degree, (z, false)) :: c.terms from rfl, cf_cons]; simp [termCoeff, hγ]
-  have hDd := degree_normalize X
-  have hDs := negSum_normalize X
-  have hneg : ∀ t ∈ X.normalize.terms, termVar t = z → termPos t = false := by
-    intro t ht htz
-    obtain ⟨hpos, hcoef⟩ := termCoeff_of_mem_fromLinear (nodup_map_fst_toLinear X.terms) ht
-    rw [htz, sing, ← cf_eq_lin, hXcf] at hcoef
-    simp only [Finsupp.add_apply, Finsupp.single_eq_same, hγz, add_zero] at hcoef
-    by_contra hp
-    rw [Bool.not_eq_false] at hp
-    simp only [termCoeff, hp, ↓reduceIte] at hcoef; omega
-  obtain ⟨hzs, hzc⟩ := zpart X.normalize.terms hneg
-  have hfc := cf_filter_add (fun t => termVar t != z) X.normalize.terms
-  have hfs := negSum_filter_add (fun t => termVar t != z) X.normalize.terms
-  rw [VeriPB.filter_not_bne] at hfc hfs
-  rw [cf_normalize, hXcf] at hzc hfc hzs
-  simp only [Finsupp.add_apply, Finsupp.single_eq_same, hγz, add_zero] at hzc hzs
-  rw [substC_one hneg]
-  have hG : cf (X.normalize.terms.filter (termVar · != z)) = γ := by
-    rw [hzc, add_comm] at hfc; exact add_left_cancel hfc
-  have hXd : X.degree = c.degree := rfl
-  refine weakImplies_of_le (fun v => ?_) ?_
-  · rw [hMcf, hG, Finsupp.sub_apply, Finsupp.single_apply]
-    split_ifs <;> omega
-  · simp only at hfs ⊢
-    rw [hMd, hMs]
-    have : (negSum X.normalize.terms : ℤ) = negSum (X.normalize.terms.filter (termVar · != z)) +
-      negSum (X.normalize.terms.filter (termVar · == z)) := by exact_mod_cast hfs.symm
-    rw [hYnm, hYs, hYd] at hNYd
-    rw [hXnm] at hDd hDs
-    rw [hXs, hXd] at hDd
-    rw [hNc] at hnc hQd
-    rw [hNYc, hNYs, hYnm, hYpm]; omega
-
-private theorem negMass_toLinear_eq_zero {ts : List (ℕ × Literal ℕ)} (h : ∀ v, 0 ≤ cf ts v) :
-    negMass (toLinear ts) = 0 := by
-  refine List.sum_eq_zero fun x hx => ?_
-  obtain ⟨e, he, rfl⟩ := List.mem_map.1 hx
-  have := sing_apply_of_mem (nodup_map_fst_toLinear ts) he
-  rw [sing, ← cf_eq_lin] at this
-  have := h e.1
-  omega
-
-private theorem substLin_of_not_mem {z : ℕ} {w : VeriPB.WVal} :
-    ∀ L : List (ℕ × ℤ), z ∉ keys L → VeriPB.Witness.substLin [(z, w)] L = (L, 0)
-  | [], _ => rfl
-  | e :: L, h => by
-    simp only [List.map_cons, List.mem_cons, not_or] at h
-    have ih := substLin_of_not_mem (w := w) L h.2
-    simp only [VeriPB.Witness.substLin, Prod.mk.injEq] at ih ⊢
-    have : VeriPB.Witness.substEntry [(z, w)] e = ([e], 0) := by
-      simp [VeriPB.Witness.substEntry, find_single, Ne.symm h.1]
-    simp [this, ih.1, ih.2]
-
 /-- The objective goal of a witness on a variable outside the objective is trivially true. -/
 theorem objGoal_normalize_degree {z : ℕ} {w : VeriPB.WVal} {f : VeriPB.Objective}
-    (h : z ∉ f.lin.map (·.1)) : (VeriPB.objGoal f [(z, w)]).normalize.degree = 0 := by
-  simp only [VeriPB.objGoal, substLin_of_not_mem _ h]
-  have h0 : negMass (toLinear (fromLinear (VeriPB.subLinear f.lin f.lin) 0).terms) = 0 :=
-    negMass_toLinear_eq_zero fun v => by
-      have hsub := sing_subLinear f.lin f.lin
-      simp [cf_fromLinear, sing, hsub]
-  have hd := degree_normalize (fromLinear (VeriPB.subLinear f.lin f.lin) 0)
-  rw [h0, negSum_fromLinear] at hd
-  simp only [fromLinear] at hd ⊢; omega
-
-/-- The witness `z ↦ w` on `l ⇒ c`, for `l` on `z` false under `w` and `z` not in `c`, leaves the
-trivially true `c` of degree `0`. -/
-private theorem substC_impl_single {z : ℕ} {w : VeriPB.WVal} {b : Bool} {c : PBConstr}
-    (h : z ∉ c.vars)
-    (hd : VeriPB.Witness.substTerm [(z, w)] (c.degree, Std.Sat.Literal.negate (z, b)) =
-      ([], c.degree)) :
-    (VeriPB.Witness.substC [(z, w)] (impl [(z, b)] c)).normalize.degree = 0 := by
-  obtain ⟨h₁, h₂⟩ := substTerms_of_not_mem (w := w) c.terms h
-  have : VeriPB.Witness.substC [(z, w)] (impl [(z, b)] c) = ⟨c.terms, 0⟩ := by
-    simp only [VeriPB.Witness.substC, impl, List.map_cons, List.map_nil, List.singleton_append,
-      List.flatMap_cons, List.sum_cons, hd, h₁, h₂, List.nil_append, add_zero, Nat.sub_self]
-  rw [this]; exact normalize_degree_of_degree_zero _
+    (h : z ∉ f.lin.map (·.1)) : (VeriPB.objGoal f [(z, w)]).normalize.degree = 0 :=
+  normalize_degree_eq_zero fun σ => (VeriPB.holds_objGoal σ f [(z, w)]).2 <| le_of_eq <| by
+    rw [VeriPB.Objective.eval, VeriPB.Objective.eval]
+    congr 1
+    refine linVal_congr fun e he => ?_
+    have hne : e.1 ≠ z := fun h' => h (h' ▸ List.mem_map_of_mem he)
+    simp [VeriPB.Witness.apply, find_single, hne]
 
 /-- `(z ⇒ c)|_{z ↦ 0}` is trivially true. -/
-private theorem substC_zero_impl_pos {z : ℕ} {c : PBConstr} (h : z ∉ c.vars) :
+private theorem substC_zero_impl_pos (z : ℕ) (c : PBConstr) :
     (VeriPB.Witness.substC [(z, .zero)] (impl [(z, true)] c)).normalize.degree = 0 :=
-  substC_impl_single h (by simp [VeriPB.Witness.substTerm, find_single, Std.Sat.Literal.negate])
+  normalize_degree_eq_zero fun σ => (VeriPB.Witness.holds_substC σ [(z, .zero)] _).2
+    ((holds_impl ..).2 fun h => by
+      have := h (z, true) List.mem_cons_self
+      simp [VeriPB.Witness.apply, find_single] at this)
 
 /-- `(c ⇒ z)|_{z ↦ 1}` is trivially true. -/
-private theorem substC_one_impl_neg {z : ℕ} {c : PBConstr} (h : z ∉ c.vars) :
+private theorem substC_one_impl_neg (z : ℕ) (c : PBConstr) :
     (VeriPB.Witness.substC [(z, .one)] (impl [(z, false)] c)).normalize.degree = 0 :=
-  substC_impl_single h (by simp [VeriPB.Witness.substTerm, find_single, Std.Sat.Literal.negate])
+  normalize_degree_eq_zero fun σ => (VeriPB.Witness.holds_substC σ [(z, .one)] _).2
+    ((holds_impl ..).2 fun h => by
+      have := h (z, false) List.mem_cons_self
+      simp [VeriPB.Witness.apply, find_single] at this)
 
 theorem touchedTrue_of_not_mem {z : ℕ} {w : VeriPB.WVal} {c : PBConstr} (h : z ∉ c.vars) :
     VeriPB.Witness.touchedTrue [(z, w)] c = true := by
@@ -596,9 +243,6 @@ theorem touchedTrue_of_not_mem {z : ℕ} {w : VeriPB.WVal} {c : PBConstr} (h : z
   intro t ht
   have : termVar t ≠ z := fun he => h (he ▸ List.mem_map_of_mem ht)
   simp [find_single, this]
-
-theorem not_mem_vars_negate {z : ℕ} {c : PBConstr} (h : z ∉ c.vars) : z ∉ c.negate.vars :=
-  fun hm => h (mem_vars_of_mem_vars_normalize (by rwa [vars_negate] at hm))
 
 /-! ### The linear-form calculus
 
@@ -613,10 +257,9 @@ private noncomputable def nP (f : ℕ →₀ ℤ) : ℕ := f.sum fun _ a => (-a)
 /-- The bound of the linear form of a constraint. -/
 private def bnd (c : PBConstr) : ℤ := c.degree - negSum c.terms
 
-private theorem sum_add_single {f : ℕ →₀ ℤ} {v : ℕ} (a : ℤ) (h : f v = 0) (g : ℤ → ℕ)
-    (hg : g 0 = 0) :
-    (f + Finsupp.single v a).sum (fun _ x => g x) = f.sum (fun _ x => g x) + g a := by
-  rw [Finsupp.sum_add_index_of_disjoint, Finsupp.sum_single_index hg]
+private theorem nP_add_single {f : ℕ →₀ ℤ} {v : ℕ} (a : ℤ) (h : f v = 0) :
+    nP (f + Finsupp.single v a) = nP f + (-a).toNat := by
+  rw [nP, nP, Finsupp.sum_add_index_of_disjoint, Finsupp.sum_single_index rfl]
   rw [Finset.disjoint_iff_ne]
   intro x hx y hy hxy
   subst hxy
@@ -625,29 +268,56 @@ private theorem sum_add_single {f : ℕ →₀ ℤ} {v : ℕ} (a : ℤ) (h : f v
   subst this
   exact (Finsupp.mem_support_iff.1 hx) h
 
-private theorem nP_add_single {f : ℕ →₀ ℤ} {v : ℕ} (a : ℤ) (h : f v = 0) :
-    nP (f + Finsupp.single v a) = nP f + (-a).toNat :=
-  sum_add_single a h (fun x => (-x).toNat) rfl
-
-private theorem sum_map_eq {L : List (ℕ × ℤ)} (h : (keys L).Nodup) (g : ℤ → ℕ) (hg : g 0 = 0) :
-    (L.map fun e => g e.2).sum = (sing L).sum fun _ x => g x := by
-  induction L with
-  | nil => simp [sing]
-  | cons e L ih =>
-    simp only [List.map_cons, List.nodup_cons] at h
-    have h0 := sing_apply_of_not_mem h.1
-    rw [show sing (e :: L) = sing L + Finsupp.single e.1 e.2 by simp [sing, add_comm],
-      sum_add_single _ h0 g hg, List.map_cons, List.sum_cons, ih h.2, add_comm]
+private theorem nP_cf_of_nodup {ts : List (ℕ × Literal ℕ)} (h : (ts.map termVar).Nodup) :
+    nP (cf ts) = negSum ts := by
+  induction ts with
+  | nil => simp [nP]
+  | cons t ts ih =>
+    rw [List.map_cons, List.nodup_cons] at h
+    rw [cf_cons, add_comm, nP_add_single _ (cf_apply_of_notMem h.1), ih h.2, negSum_cons]
+    obtain ⟨a, v, b⟩ := t
+    cases b <;> simp [termCoeff, Nat.add_comm]
 
 private theorem negMass_toLinear_eq (ts : List (ℕ × Literal ℕ)) :
     negMass (toLinear ts) = nP (cf ts) := by
-  rw [cf_eq_lin]; exact sum_map_eq (nodup_map_fst_toLinear ts) (fun a => (-a).toNat) rfl
+  have h1 : negSum (⟨ts, 0⟩ : PBConstr).normalize.terms = negMass (toLinear ts) :=
+    negSum_fromLinear _ _
+  rw [← h1, ← nP_cf_of_nodup (nodup_termVar_normalize ⟨ts, 0⟩), cf_normalize]
+
+private theorem nP_cf_le_negSum (ts : List (ℕ × Literal ℕ)) : nP (cf ts) ≤ negSum ts := by
+  have h0 := normalize_degree_of_degree_zero ts
+  have h1 := bound_toIneq_le_normalize ⟨ts, 0⟩
+  rw [toIneq_eq, toIneq_eq, h0, ← nP_cf_of_nodup (nodup_termVar_normalize ⟨ts, 0⟩),
+    cf_normalize] at h1
+  simp only [Nat.cast_zero, zero_sub] at h1
+  omega
 
 private theorem bnd_normalize (c : PBConstr) :
     bnd c.normalize = max (bnd c) (-(nP (cf c.terms) : ℤ)) := by
-  have := degree_normalize c
-  rw [negMass_toLinear_eq] at this
-  simp only [bnd, negSum_normalize, negMass_toLinear_eq]
+  rw [bnd, normalize, negSum_fromLinear]
+  simp only [bnd, fromLinear, negMass_toLinear_eq]
+  omega
+
+private theorem bnd_negate {c : PBConstr} (hnc : ¬ c.normalize.IsContradiction) :
+    bnd c.negate = 1 - bnd c.normalize := by
+  unfold IsContradiction at hnc
+  have := negSum_add_negSum_negate c.normalize.terms
+  simp only [bnd, negate]
+  omega
+
+private theorem bnd_le_nP_neg {c : PBConstr} (hnc : ¬ c.normalize.IsContradiction) :
+    bnd c.normalize ≤ nP (-cf c.terms) := by
+  have hnd : (c.negate.terms.map termVar).Nodup := by
+    have := nodup_termVar_normalize c
+    simp only [negate, List.map_map]
+    convert this using 2
+    ext ⟨_, _, _⟩
+    rfl
+  have h1 := nP_cf_of_nodup hnd
+  rw [show cf c.negate.terms = -cf c.terms by rw [negate, cf_map_negate, cf_normalize]] at h1
+  have h2 := negSum_add_negSum_negate c.normalize.terms
+  unfold IsContradiction at hnc
+  simp only [bnd, negate] at h1 h2 ⊢
   omega
 
 private theorem cf_add' (c d : PBConstr) : cf (c.add d).terms = cf c.terms + cf d.terms := by
@@ -687,6 +357,124 @@ private theorem nP_impl_single {l : Literal ℕ} {c : PBConstr} (h : l.1 ∉ c.v
     nP (cf (impl [l] c).terms) = nP (cf c.terms) + (if l.2 then c.degree else 0) := by
   rw [cf_impl_single, nP_add_single _ (cf_apply_of_notMem h)]
   cases l.2 <;> simp
+
+/-! ### Autoproof of reverse reification -/
+
+/-- The part of a constraint on the variable `z`, all of whose literals are negative. -/
+private theorem zpart {z : ℕ} :
+    ∀ ts : List (ℕ × Literal ℕ), (∀ t ∈ ts, termVar t = z → termPos t = false) →
+      (negSum (ts.filter (termVar · == z)) : ℤ) = -(cf ts z) ∧
+        cf (ts.filter (termVar · == z)) = Finsupp.single z (cf ts z)
+  | [], _ => by simp
+  | t :: ts, h => by
+    obtain ⟨ih₁, ih₂⟩ := zpart ts fun u hu => h u (List.mem_cons_of_mem _ hu)
+    by_cases ht : termVar t = z
+    · have hp := h t List.mem_cons_self ht
+      simp only [List.filter_cons, ht, beq_self_eq_true, ↓reduceIte, negSum_cons, hp,
+        Bool.false_eq_true, cf_cons, Finsupp.add_apply, Finsupp.single_eq_same, ih₂]
+      refine ⟨?_, by rw [Finsupp.single_add]⟩
+      push_cast [ih₁]
+      simp [termCoeff, hp]; ring
+    · have hz : (Finsupp.single (termVar t) (termCoeff t)) z = 0 :=
+        Finsupp.single_eq_of_ne (Ne.symm ht)
+      simp only [List.filter_cons, beq_iff_eq, ht, ↓reduceIte, cf_cons, Finsupp.add_apply, hz,
+        zero_add]
+      exact ⟨ih₁, ih₂⟩
+
+/-- `z ↦ 1` on a constraint whose terms on `z` are negative drops those terms. -/
+private theorem substC_one {z : ℕ} {c : PBConstr}
+    (h : ∀ t ∈ c.terms, termVar t = z → termPos t = false) :
+    VeriPB.Witness.substC [(z, .one)] c = ⟨c.terms.filter (termVar · != z), c.degree⟩ := by
+  suffices ∀ ts : List (ℕ × Literal ℕ), (∀ t ∈ ts, termVar t = z → termPos t = false) →
+      ts.flatMap (fun t => (VeriPB.Witness.substTerm [(z, .one)] t).1) =
+        ts.filter (termVar · != z) ∧
+        (ts.map fun t => (VeriPB.Witness.substTerm [(z, .one)] t).2).sum = 0 by
+    obtain ⟨h₁, h₂⟩ := this c.terms h
+    simp [VeriPB.Witness.substC, h₁, h₂]
+  intro ts hts
+  induction ts with
+  | nil => simp
+  | cons t ts ih =>
+    obtain ⟨ih₁, ih₂⟩ := ih fun u hu => hts u (List.mem_cons_of_mem _ hu)
+    by_cases ht : termVar t = z
+    · have hp := hts t List.mem_cons_self ht
+      have : VeriPB.Witness.substTerm [(z, .one)] t = ([], 0) := by
+        simp [VeriPB.Witness.substTerm, find_single, ht, hp]
+      simp [this, ih₁, ih₂, ht]
+    · have : VeriPB.Witness.substTerm [(z, .one)] t = ([t], 0) := by
+        simp [VeriPB.Witness.substTerm, find_single, ht]
+      simp [this, ih₁, ih₂, ht]
+
+/-- **The reverse reification is autoproven against the forward one**: `¬(c ⇒ z)` weakly
+syntactically implies `(z ⇒ c)|_{z ↦ 1}`, for `z` not in `c` and `c` not a contradiction after
+normalization. Both have the linear form of `c`, and the first adds `-K z`. -/
+private theorem weakImplies_reify {z : ℕ} {c : PBConstr} (hz : z ∉ c.vars)
+    (hnc : ¬ c.normalize.IsContradiction) :
+    VeriPB.weakImplies (impl [(z, false)] c.negate).negate
+      (VeriPB.Witness.substC [(z, .one)] (impl [(z, true)] c).normalize) = true := by
+  set γ := cf c.terms
+  set Q := c.negate
+  set Y := impl [(z, false)] Q
+  set X := impl [(z, true)] c
+  have hγz : γ z = 0 := cf_apply_of_notMem hz
+  have hQcf : cf Q.terms = -γ := by
+    rw [show Q.terms = c.normalize.terms.map fun t => (t.1, Std.Sat.Literal.negate t.2) from rfl,
+      cf_map_negate, cf_normalize]
+  have hYcf : cf Y.terms = -γ + Finsupp.single z (Q.degree : ℤ) := by
+    simpa [Y, hQcf] using cf_impl_single (z, false) Q
+  have hMcf : cf Y.negate.terms = γ - Finsupp.single z (Q.degree : ℤ) := by
+    rw [show Y.negate.terms = Y.normalize.terms.map fun t => (t.1, Std.Sat.Literal.negate t.2)
+      from rfl, cf_map_negate, cf_normalize, hYcf]
+    abel
+  have hYnc : ¬ Y.normalize.IsContradiction := fun hc =>
+    hc.not_holds (fun _ => true) ((holds_normalize ..).2
+      ((holds_impl ..).2 fun h => by simp at h))
+  have hMbnd : bnd Y.negate = bnd c.normalize := by
+    have h1 := bnd_negate hYnc
+    have h2 := bnd_normalize Y
+    have h3 : bnd Y = bnd Q := by simpa [Y] using bnd_impl_single (z, false) Q
+    have h4 : bnd Q = 1 - bnd c.normalize := bnd_negate hnc
+    have h5 : nP (cf Y.terms) = nP (-γ) := by
+      simpa [Y, hQcf] using nP_impl_single (l := (z, false)) (c := Q) (not_mem_vars_negate hz)
+    have h6 : bnd c.normalize ≤ nP (-γ) := bnd_le_nP_neg hnc
+    omega
+  have hXcf : cf X.terms = γ + Finsupp.single z (-(c.degree : ℤ)) := by
+    simpa [X] using cf_impl_single (z, true) c
+  have hneg : ∀ t ∈ X.normalize.terms, termVar t = z → termPos t = false := by
+    intro t ht htz
+    have hpos := pos_of_mem_normalize ht
+    have hcoef := cf_apply_of_nodup (nodup_termVar_normalize X) ht
+    rw [cf_normalize, hXcf, htz] at hcoef
+    simp only [Finsupp.add_apply, Finsupp.single_eq_same, hγz, zero_add] at hcoef
+    cases hp : termPos t
+    · rfl
+    · simp only [termCoeff, hp, ↓reduceIte] at hcoef; omega
+  obtain ⟨hzs, hzc⟩ := zpart X.normalize.terms hneg
+  have hfc := cf_filter_add (fun t => termVar t != z) X.normalize.terms
+  have hfs := negSum_filter_add (fun t => termVar t != z) X.normalize.terms
+  rw [VeriPB.filter_not_bne] at hfc hfs
+  rw [cf_normalize, hXcf] at hzc hfc hzs
+  simp only [Finsupp.add_apply, Finsupp.single_eq_same, hγz, zero_add] at hzc hzs
+  rw [substC_one hneg]
+  have hGcf : cf (X.normalize.terms.filter (termVar · != z)) = γ := by
+    rw [hzc] at hfc; exact add_right_cancel hfc
+  have hGbnd : bnd ⟨X.normalize.terms.filter (termVar · != z), X.normalize.degree⟩ =
+      bnd c.normalize := by
+    have h1 := bnd_normalize X
+    have h2 : bnd X = bnd c - c.degree := by simpa [X] using bnd_impl_single (z, true) c
+    have h3 : nP (cf X.terms) = nP (cf c.terms) + c.degree := by
+      simpa [X] using nP_impl_single (l := (z, true)) hz
+    have h4 := bnd_normalize c
+    have h5 : bnd ⟨X.normalize.terms.filter (termVar · != z), X.normalize.degree⟩ =
+        bnd X.normalize + c.degree := by
+      simp only [bnd] at hzs ⊢
+      omega
+    omega
+  refine weakImplies_of_le (fun v => ?_) ?_
+  · rw [hMcf, hGcf, Finsupp.sub_apply, Finsupp.single_apply]
+    split_ifs <;> omega
+  · change bnd _ ≤ bnd Y.negate
+    omega
 
 /-- The linear form of the normal form of `C`, from its coefficients and the bound `β`. -/
 private theorem toIneq_eq' (c : PBConstr) : c.toIneq = ⟨cf c.terms, bnd c⟩ := toIneq_eq c
@@ -736,8 +524,7 @@ private theorem toIneq_add_mul_of {z u : ℕ} {a : ℤ} {c d : PBConstr} (hz : z
   rw [hsum, hnsum] at h4
   have hb1 := bnd_impl_single (z, true) c
   have hn1 := nP_impl_single (l := (z, true)) hz
-  have hnc := negMass_toLinear_le c.terms
-  rw [negMass_toLinear_eq] at hnc
+  have hnc := nP_cf_le_negSum c.terms
   rw [toIneq_eq', cf_add', cf_mul', cf_normalize, cf_normalize, hsum]
   congr 1
   rw [h4, h3, h2, h1, hb1, hn1, hdb, hdn, hmn]
@@ -763,8 +550,7 @@ theorem toIneq_resolveGuard_clause {z : ℕ} {s : Literal ℕ} {c : PBConstr} (h
     (by cases b <;> simp [bnd, negSum, Std.Sat.Literal.negate])]
   rw [toIneq_eq' (impl [(v, b)] c).normalize, cf_normalize, cf_impl_single, bnd_normalize,
     bnd_impl_single, nP_impl_single hs]
-  have hnc := negMass_toLinear_le c.terms
-  rw [negMass_toLinear_eq] at hnc
+  have hnc := nP_cf_le_negSum c.terms
   congr 1
   · cases b <;> simp
   · simp only [bnd] at *
@@ -872,11 +658,12 @@ theorem stepTop_reifyFwd {F : List PBConstr} {obj : Option Objective} {s : State
     {c : PBConstr} (hs : s.fresh z = true) (hc : z ∉ c.vars) :
     stepTop F obj s (reifyFwd z c) =
       some (s.addStrengthened (s.next + 1) (impl [(z, true)] c)) := by
+  let _ := hc
   simp only [State.fresh, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true',
     Bool.eq_false_iff, ne_eq, List.contains_iff_mem] at hs
   obtain ⟨hdb, hv⟩ := hs
   obtain ⟨hp, hord, hobj⟩ := avoidsVar_parts (w := .zero) hv
-  refine stepTop_red_of_covered rfl hp hord (substC_zero_impl_pos hc) hobj fun e he => ?_
+  refine stepTop_red_of_covered rfl hp hord (substC_zero_impl_pos z c) hobj fun e he => ?_
   refine Or.inl (touchedTrue_of_not_mem (hdb e ?_))
   split at he <;> simp [he]
 
@@ -889,7 +676,7 @@ theorem stepTop_reifyBwd {F : List PBConstr} {obj : Option Objective} {s : State
     stepTop F obj s (reifyBwd z c) =
       some (s.addStrengthened (s.next + 1) (impl [(z, false)] c.negate)) := by
   obtain ⟨hp, hord, hobj⟩ := avoidsVar_parts (w := .one) hs
-  refine stepTop_red_of_covered rfl hp hord (substC_one_impl_neg (not_mem_vars_negate hc)) hobj
+  refine stepTop_red_of_covered rfl hp hord (substC_one_impl_neg z c.negate) hobj
     fun e he => ?_
   have he' : e ∈ s.db ++ s.core := by split at he <;> simp [he]
   by_cases hz : z ∈ e.2.vars

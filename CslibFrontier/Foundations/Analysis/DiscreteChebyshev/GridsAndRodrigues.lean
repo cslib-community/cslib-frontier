@@ -264,98 +264,46 @@ private theorem shiftDiff_natDegree_and_leadingCoeff (p : ℝ[X]) {c : ℝ} (hc 
     refine Finset.sum_congr rfl fun j _ ↦ ?_
     rw [map_mul, map_pow, map_natCast]
     ring
-  have hdeg_le (i : ℕ) (hi : i ≤ m) :
-      ((C (p.coeff i) * ((X + C c) ^ i - X ^ i))).natDegree < m ∨
-        C (p.coeff i) * ((X + C c) ^ i - X ^ i) = 0 := by
-    by_cases hci : p.coeff i = 0
-    · right; simp [hci]
-    · rcases i with _ | i
-      · right; simp
-      · have hd : ((X + C c) ^ (i + 1) - X ^ (i + 1)).natDegree ≤ i := by
-          rw [hbin_sub i]
-          refine natDegree_sum_le_of_forall_le _ _ fun j hj ↦ ?_
-          have hj_le : j ≤ i := Nat.lt_succ_iff.1 (Finset.mem_range.1 hj)
-          exact (natDegree_C_mul_le _ _).trans ((natDegree_X_pow_le j).trans hj_le)
-        left
-        refine (natDegree_C_mul_le _ _).trans_lt (hd.trans_lt (by omega))
-  have hterm_top :
-      let q := C p.leadingCoeff * ((X + C c) ^ (m + 1) - X ^ (m + 1))
-      q.natDegree = m ∧ q.leadingCoeff = ((m + 1 : ℕ) : ℝ) * c * p.leadingCoeff := by
-    intro q
-    have hlead : p.leadingCoeff ≠ 0 := leadingCoeff_ne_zero.2 (by
-      intro h0; simp [h0] at hm)
-    have hq_eq : q = ∑ j ∈ range (m + 1),
-        C (p.leadingCoeff * ((m + 1).choose j : ℝ) * c ^ (m + 1 - j)) * X ^ j := by
-      dsimp [q]
-      rw [hbin_sub m, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun j _ ↦ ?_
-      rw [← mul_assoc, ← C_mul, mul_assoc]
-    have hcoeff_m : q.coeff m = ((m + 1 : ℕ) : ℝ) * c * p.leadingCoeff := by
-      rw [hq_eq, finsetSum_coeff, Finset.sum_eq_single m]
-      · rw [coeff_C_mul_X_pow]
-        simp [Nat.choose_succ_self_right, show m + 1 - m = 1 by omega]
-        ring
-      · intro j _ hne
-        rw [coeff_C_mul_X_pow]
-        simp [hne.symm]
-      · intro hm_nmem
-        simp at hm_nmem
-    have hdeg_le' : q.natDegree ≤ m := by
-      rw [hq_eq]
-      refine natDegree_sum_le_of_forall_le _ _ fun j hj ↦ ?_
-      exact (natDegree_C_mul_le _ _).trans
-        ((natDegree_X_pow_le j).trans (Nat.lt_succ_iff.1 (Finset.mem_range.1 hj)))
-    have hcoeff_ne : q.coeff m ≠ 0 := by
-      rw [hcoeff_m]
-      refine mul_ne_zero (mul_ne_zero (Nat.cast_ne_zero.2 (Nat.succ_ne_zero m)) hc) hlead
-    have hdeg_ge : m ≤ q.natDegree := le_natDegree_of_ne_zero hcoeff_ne
-    have hdeg : q.natDegree = m := le_antisymm hdeg_le' hdeg_ge
-    refine ⟨hdeg, ?_⟩
-    rw [leadingCoeff, hdeg, hcoeff_m]
+  have hsub_deg (k : ℕ) : ((X + C c) ^ (k + 1) - X ^ (k + 1)).natDegree ≤ k := by
+    rw [hbin_sub k]
+    refine natDegree_sum_le_of_forall_le _ _ fun j hj ↦ ?_
+    exact (natDegree_C_mul_le _ _).trans
+      ((natDegree_X_pow_le j).trans (Nat.lt_succ_iff.1 (Finset.mem_range.1 hj)))
   have hdecomp : p.comp (X + C c) - p =
-      (∑ i ∈ range (m + 1), C (p.coeff i) * ((X + C c) ^ i - X ^ i)) +
-        C p.leadingCoeff * ((X + C c) ^ (m + 1) - X ^ (m + 1)) := by
-    have hp_sum : p = ∑ i ∈ range (m + 2), C (p.coeff i) * X ^ i := by
-      rw [show m + 2 = p.natDegree + 1 by omega]
-      exact p.as_sum_range_C_mul_X_pow
-    conv_lhs => rw [hp_sum]
-    rw [Polynomial.sum_comp, Finset.sum_range_succ, Finset.sum_range_succ (n := m + 1)]
-    simp only [C_comp, mul_comp, X_pow_comp, hm, leadingCoeff]
-    rw [add_sub_add_comm, ← Finset.sum_sub_distrib, ← mul_sub]
-    refine congrArg₂ (· + ·) (Finset.sum_congr rfl fun i _ ↦ ?_) rfl
-    ring
-  set rest := ∑ i ∈ range (m + 1), C (p.coeff i) * ((X + C c) ^ i - X ^ i)
-  set top := C p.leadingCoeff * ((X + C c) ^ (m + 1) - X ^ (m + 1))
-  have hrest_deg : rest.natDegree < m ∨ rest = 0 := by
-    by_cases hm0 : m = 0
-    · right
-      simp [rest, hm0]
-    · have hmpos : 0 < m := Nat.pos_of_ne_zero hm0
-      by_cases hzero : rest = 0
-      · exact Or.inr hzero
-      · left
-        have hle : rest.natDegree ≤ m - 1 := by
-          refine natDegree_sum_le_of_forall_le _ _ fun i hi ↦ ?_
-          rcases hdeg_le i (Nat.lt_succ_iff.1 (Finset.mem_range.1 hi)) with hlt | hz
-          · omega
-          · simp [hz]
-        omega
-  rw [hdecomp, hm, Nat.add_sub_cancel]
-  rcases hrest_deg with hlt | hzero
-  · have htop_ne : top ≠ 0 := by
-      intro h0
-      have hlc : top.leadingCoeff = 0 := by rw [h0, leadingCoeff_zero]
-      rw [hterm_top.2] at hlc
-      exact mul_ne_zero (mul_ne_zero (Nat.cast_ne_zero.2 (Nat.succ_ne_zero m)) hc)
-        (leadingCoeff_ne_zero.2 (by intro hp0; simp [hp0] at hm)) hlc
-    have hdeg_lt : rest.degree < top.degree :=
-      degree_le_natDegree.trans_lt (by
-        rw [degree_eq_natDegree htop_ne, hterm_top.1]
-        exact WithBot.coe_lt_coe.2 hlt)
-    exact ⟨(natDegree_add_eq_right_of_degree_lt hdeg_lt).trans hterm_top.1,
-      (leadingCoeff_add_of_degree_lt hdeg_lt).trans hterm_top.2⟩
-  · rw [hzero, zero_add]
-    exact hterm_top
+      ∑ i ∈ range (m + 2), C (p.coeff i) * ((X + C c) ^ i - X ^ i) := by
+    conv_lhs => rw [p.as_sum_range_C_mul_X_pow, hm]
+    rw [Polynomial.sum_comp, ← Finset.sum_sub_distrib]
+    refine Finset.sum_congr rfl fun i _ ↦ ?_
+    simp only [mul_comp, C_comp, X_pow_comp, mul_sub]
+  have hdeg_le : (p.comp (X + C c) - p).natDegree ≤ m := by
+    rw [hdecomp]
+    refine natDegree_sum_le_of_forall_le _ _ fun i hi ↦ ?_
+    rcases i with _ | i
+    · simp
+    · exact (natDegree_C_mul_le _ _).trans
+        ((hsub_deg i).trans (by have := Finset.mem_range.1 hi; omega))
+  have hcoeff_m : (p.comp (X + C c) - p).coeff m = ((m + 1 : ℕ) : ℝ) * c * p.leadingCoeff := by
+    rw [hdecomp, finsetSum_coeff, Finset.sum_eq_single (m + 1)]
+    · rw [coeff_C_mul, hbin_sub m, finsetSum_coeff, Finset.sum_eq_single m]
+      · rw [coeff_C_mul_X_pow, ite_eq_left rfl, Nat.choose_succ_self_right,
+          show m + 1 - m = 1 by omega, pow_one, ← hm, coeff_natDegree]
+        ring
+      · intro j _ hne; rw [coeff_C_mul_X_pow, ite_eq_right hne.symm]
+      · simp
+    · intro i hi hne
+      rcases i with _ | i
+      · simp
+      · rw [coeff_C_mul, coeff_eq_zero_of_natDegree_lt
+          ((hsub_deg i).trans_lt (by have := Finset.mem_range.1 hi; omega)), mul_zero]
+    · simp
+  have hlead : p.leadingCoeff ≠ 0 := leadingCoeff_ne_zero.2 fun h0 ↦ by simp [h0] at hm
+  have hcoeff_ne : (p.comp (X + C c) - p).coeff m ≠ 0 := by
+    rw [hcoeff_m]
+    exact mul_ne_zero (mul_ne_zero (Nat.cast_ne_zero.2 (Nat.succ_ne_zero m)) hc) hlead
+  have hdeg : (p.comp (X + C c) - p).natDegree = m :=
+    natDegree_eq_of_le_of_coeff_ne_zero hdeg_le hcoeff_ne
+  rw [hm, Nat.add_sub_cancel]
+  exact ⟨hdeg, by rw [leadingCoeff, hdeg, hcoeff_m]⟩
 
 theorem natDegree_fwdDiff_le (p : ℝ[X]) : (fwdDiff p).natDegree ≤ p.natDegree - 1 := by
   by_cases hp : p.natDegree = 0
@@ -525,61 +473,32 @@ theorem sum_choose_mul_choose (m a b : ℕ) :
 noncomputable def rodBase (n d : ℕ) : ℝ[X] :=
   descPochhammer ℝ d * (descPochhammer ℝ d).comp (X - C (n : ℝ))
 
-theorem rodBase_natDegree (n d : ℕ) : (rodBase n d).natDegree = 2 * d := by
-  have h1 : (descPochhammer ℝ d).Monic := monic_descPochhammer ℝ d
-  have hdeg_xsub : (X - C (n : ℝ)).natDegree ≠ 0 := by rw [natDegree_X_sub_C]; exact one_ne_zero
-  have h2 : ((descPochhammer ℝ d).comp (X - C (n : ℝ))).Monic :=
-    h1.comp (monic_X_sub_C _) hdeg_xsub
-  rw [rodBase, natDegree_mul' (by
-    rw [h1.leadingCoeff, h2.leadingCoeff, mul_one]
-    exact one_ne_zero), descPochhammer_natDegree, natDegree_comp,
-    descPochhammer_natDegree, natDegree_X_sub_C, mul_one]
-  ring
-
 theorem rodBase_monic (n d : ℕ) : (rodBase n d).Monic :=
   (monic_descPochhammer ℝ d).mul
     ((monic_descPochhammer ℝ d).comp (monic_X_sub_C _)
       (by rw [natDegree_X_sub_C]; exact one_ne_zero))
 
-private theorem fwdDiff_iterate_vanish_zero {P : ℝ[X]} {d : ℕ}
-    (h : ∀ s < d, P.eval (s : ℝ) = 0) :
-    ∀ m < d, (fwdDiff^[m] P).eval 0 = 0 := by
-  have hgen : ∀ m, ∀ P : ℝ[X], m ≤ d → (∀ s < d, P.eval (s : ℝ) = 0) →
-      ∀ s, s + m < d → (fwdDiff^[m] P).eval (s : ℝ) = 0 := by
-    intro m
-    induction m with
-    | zero =>
-      intro P _ hP s hs
-      simpa using hP s hs
-    | succ m ih =>
-      intro P hm hP s hs
-      rw [Function.iterate_succ_apply', eval_fwdDiff]
-      have h1 := ih P (Nat.le_of_succ_le hm) hP (s + 1) (by omega)
-      have h2 := ih P (Nat.le_of_succ_le hm) hP s (by omega)
-      push_cast at h1 ⊢
-      rw [h1, h2, sub_zero]
-  intro m hm
-  simpa using hgen m P hm.le h 0 (by omega)
+theorem rodBase_natDegree (n d : ℕ) : (rodBase n d).natDegree = 2 * d := by
+  have h1 := monic_descPochhammer ℝ d
+  have h2 := h1.comp (monic_X_sub_C (n : ℝ)) (by rw [natDegree_X_sub_C]; exact one_ne_zero)
+  rw [rodBase, h1.natDegree_mul h2, descPochhammer_natDegree, natDegree_comp,
+    descPochhammer_natDegree, natDegree_X_sub_C, mul_one, two_mul]
 
-private theorem fwdDiff_iterate_vanish_shift {P : ℝ[X]} {n d : ℕ}
-    (h : ∀ s < d, P.eval ((n : ℝ) + s) = 0) :
-    ∀ m < d, (fwdDiff^[m] P).eval (n : ℝ) = 0 := by
-  have hgen : ∀ m, ∀ P : ℝ[X], m ≤ d → (∀ s < d, P.eval ((n : ℝ) + s) = 0) →
-      ∀ s, s + m < d → (fwdDiff^[m] P).eval ((n : ℝ) + s) = 0 := by
+private theorem fwdDiff_iterate_vanish_of_shift (a : ℝ) {P : ℝ[X]} {d : ℕ}
+    (h : ∀ s < d, P.eval (a + s) = 0) :
+    ∀ m < d, (fwdDiff^[m] P).eval a = 0 := by
+  have hgen : ∀ m ≤ d, ∀ s, s + m < d → (fwdDiff^[m] P).eval (a + s) = 0 := by
     intro m
     induction m with
-    | zero =>
-      intro P _ hP s hs
-      simpa using hP s hs
+    | zero => intro _ s hs; simpa using h s hs
     | succ m ih =>
-      intro P hm hP s hs
+      intro hm s hs
       rw [Function.iterate_succ_apply', eval_fwdDiff]
-      have h1 := ih P (Nat.le_of_succ_le hm) hP (s + 1) (by omega)
-      have h2 := ih P (Nat.le_of_succ_le hm) hP s (by omega)
-      have hadd : (n : ℝ) + (s : ℝ) + 1 = (n : ℝ) + ((s + 1 : ℕ) : ℝ) := by push_cast; ring
-      rw [hadd, h1, h2, sub_zero]
+      have h1 := ih (Nat.le_of_succ_le hm) (s + 1) (by omega)
+      have h2 := ih (Nat.le_of_succ_le hm) s (by omega)
+      rw [show a + (s : ℝ) + 1 = a + ((s + 1 : ℕ) : ℝ) by push_cast; ring, h1, h2, sub_zero]
   intro m hm
-  simpa using hgen m P hm.le h 0 (by omega)
+  simpa using hgen m hm.le 0 (by omega)
 
 theorem rodBase_vanish_left (n d : ℕ) : ∀ s < d, (rodBase n d).eval (s : ℝ) = 0 := by
   intro s hs
@@ -631,11 +550,8 @@ theorem sum_eval_mul_rodriguesJ_eq_zero {n d : ℕ} (hn : 1 ≤ n) {Q : ℝ[X]} 
   obtain ⟨m, hm_succ⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.pos_iff_ne_zero.1 hn)
   have hm : n = m + 1 := by simpa [Nat.succ_eq_add_one] using hm_succ
   have hsum := sum_range_mul_fwdDiff_iterate m d Q (rodBase n d)
-    (fwdDiff_iterate_vanish_zero (rodBase_vanish_left n d))
-    (by
-      have hv := fwdDiff_iterate_vanish_shift (P := rodBase n d) (n := m + 1) (d := d)
-        (by simpa [hm] using rodBase_vanish_right n d)
-      simpa [hm] using hv)
+    (fwdDiff_iterate_vanish_of_shift 0 (by simpa using rodBase_vanish_left n d))
+    (fwdDiff_iterate_vanish_of_shift (m + 1 : ℝ) (by simpa [hm] using rodBase_vanish_right n d))
   simp only [rodriguesJ, eval_mul, eval_C]
   calc ∑ j ∈ range n,
         Q.eval (j : ℝ) * (((d.factorial : ℝ) ^ 2)⁻¹ * (fwdDiff^[d] (rodBase n d)).eval (j : ℝ))
@@ -659,11 +575,8 @@ theorem sum_rodriguesJ_sq {n d : ℕ} (hn : 1 ≤ n) (hd : d < n) :
   obtain ⟨m, hm_succ⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.pos_iff_ne_zero.1 hn)
   have hm : n = m + 1 := by simpa [Nat.succ_eq_add_one] using hm_succ
   have hsum := sum_range_mul_fwdDiff_iterate m d (rodriguesJ n d) (rodBase n d)
-    (fwdDiff_iterate_vanish_zero (rodBase_vanish_left n d))
-    (by
-      have hv := fwdDiff_iterate_vanish_shift (P := rodBase n d) (n := m + 1) (d := d)
-        (by simpa [hm] using rodBase_vanish_right n d)
-      simpa [hm] using hv)
+    (fwdDiff_iterate_vanish_of_shift 0 (by simpa using rodBase_vanish_left n d))
+    (fwdDiff_iterate_vanish_of_shift (m + 1 : ℝ) (by simpa [hm] using rodBase_vanish_right n d))
   obtain ⟨hdegR, hleadR⟩ := rodriguesJ_natDegree_and_leadingCoeff n d
   have hbwd : bwdDiff^[d] (rodriguesJ n d) =
       C (((2 * d).factorial : ℝ) / (d.factorial : ℝ) ^ 2) := by

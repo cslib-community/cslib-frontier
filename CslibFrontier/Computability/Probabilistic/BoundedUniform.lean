@@ -54,7 +54,7 @@ theorem isPPTOn_sampleUniformInterval {α : Type} {input : α ↪ List Bool}
     (hattempts : ComputableInPolyTime attempts input encUnary) :
     IsPPTOn input (encOption encUnary)
       (fun a => sampleUniformInterval (bound a) (attempts a)) :=
-  let e1 := encPair input (encList encUnary)
+  let e1 := encProd input (encList encUnary)
   ((isPPTOn_sampleBoundedIndex hbound).replicate hattempts).map_with
     (ComputableInPolyTime.findWithInput (.snd input (encList encUnary))
       (ComputableInPolyTime.unary_lt' (.snd e1 encUnary)
@@ -76,13 +76,13 @@ theorem isPPTOn_sampleUniformInterval_binary {α : Type} {input : α ↪ List Bo
   have hleft := (ComputableInPolyTime.fst input encNat).trans hbound
   have hright := ComputableInPolyTime.snd input encNat
   have hmin : ComputableInPolyTime (fun p : α × ℕ => min (bound p.1) p.2)
-      (encPair input encNat) encNat :=
+      (encProd input encNat) encNat :=
     ((ComputableInPolyTime.binary_le' hleft hright).ite hleft hright).of_enc_eq fun _ => by
       simp only [min_def, decide_eq_true_eq]
   have hs : IsPPTOn input encNat (fun a => sampleBoundedIndex (bound a)) :=
     ((isPPTOn_sampleBinaryNat.preprocess hwidth).map_with hmin).congr fun a => by
       rw [sampleBoundedIndex_eq_binary]
-  let e1 := encPair input (encList encNat)
+  let e1 := encProd input (encList encNat)
   exact (hs.replicate hattempts).map_with
     (ComputableInPolyTime.findWithInput (.snd input (encList encNat))
       (ComputableInPolyTime.binary_lt' (.snd e1 encNat)
@@ -103,10 +103,10 @@ theorem isPPTOn_sampleUniformIntervalRetry {α : Type} {input : α ↪ List Bool
     have hdraw := ComputableInPolyTime.sampleBinaryNat (binary_size.comp hbound)
     have hcheck : ComputableInPolyTime
         (fun p : α × ℕ => if p.2 < bound p.1 then some p.2 else none)
-        (encPair input encNat) (encOption encNat) := by
+        (encProd input encNat) (encOption encNat) := by
       have hcond := binary_lt' (snd input encNat) (hbound.comp (fst input encNat))
       have hyes : ComputableInPolyTime (fun p : α × ℕ => (some p.2 : Option ℕ))
-          (encPair input encNat) (encOption encNat) := by fun_prop
+          (encProd input encNat) (encOption encNat) := by fun_prop
       exact (ComputableInPolyTime.ite' hcond hyes (const none)).of_enc_eq fun p => by
         by_cases h : p.2 < bound p.1 <;> simp [h]
     exact hdraw.map_with hcheck
@@ -129,7 +129,7 @@ theorem isPPTOn_sampleIntegerBox {α : Type} {input : α ↪ List Bool}
     (hattempts : ComputableInPolyTime attempts input encUnary) :
     IsPPTOn input (encOption (encList encIntUnary))
       (fun a => sampleIntegerBox (radius a) (dimension a) (attempts a)) :=
-  let e1 := encPair input (encOption encUnary)
+  let e1 := encProd input (encOption encUnary)
   let e2 := encOption encIntUnary
   let hb := ((ComputableInPolyTime.const 2).unary_mul' hradius).unary_add' (.const 1)
   let hcoord := ComputableInPolyTime.optionElimWithInput

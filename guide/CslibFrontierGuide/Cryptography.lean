@@ -271,7 +271,7 @@ example {F : PrimeOrderGroupFamily} {keyLen : ℕ → ℕ}
     {H : F.Desc × List Bool → List Bool} {d : ℕ → F.Desc}
     (hDDH : F.DDH (fun n => PMF.pure (d n)))
     (hKDF : F.SecureKDF (fun n => PMF.pure (d n)) H keyLen)
-    (hH : ComputableInPolyTime H (encPair F.encDesc encBits) encBits) :
+    (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits) :
     Encryption.KEMINDCPA keyLen (F.elGamalKeyGenProb d)
       (F.hashedElGamalEncapsProb H d) := by
   intro distinguisher hD

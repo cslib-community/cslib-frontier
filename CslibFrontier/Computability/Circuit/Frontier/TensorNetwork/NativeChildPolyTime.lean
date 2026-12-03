@@ -113,7 +113,7 @@ theorem portRank_eq_countP (groups : List ℕ) (g : ℕ) (ends : List (ℕ × �
 /-- The end vertices of a list of edges, such as the edges `ends` of a parent network or the child
 edges: each edge is the pair `(u, v)` of its two end vertices in binary. The pairs are framed and
 concatenated in edge order, each with its first end framed. -/
-abbrev encEdgeEnds : List (ℕ × ℕ) ↪ List Bool := encList (encPair encNat encNat)
+abbrev encEdgeEnds : List (ℕ × ℕ) ↪ List Bool := encList (encProd encNat encNat)
 
 section PolyTime
 
@@ -122,15 +122,15 @@ variable {δ : Type} {encIn : δ ↪ List Bool} {groups : δ → List ℕ} {g : 
 
 /-- Whether the end `sel` of the edge `e`, in unary, is in group `g`. -/
 private theorem test_polyTime (sel : ℕ × ℕ → ℕ)
-    (hsel : ComputableInPolyTime sel (encPair encNat encNat) encNat)
+    (hsel : ComputableInPolyTime sel (encProd encNat encNat) encNat)
     (hgroups : ComputableInPolyTime groups encIn (encList encNat))
     (hg : ComputableInPolyTime g encIn encNat)
     (hends : ComputableInPolyTime ends encIn encEdgeEnds) :
     ComputableInPolyTime (fun p : δ × ℕ =>
       decide ((groups p.1).getD (sel ((ends p.1).getD p.2 (0, 0))) 0 = g p.1))
-      (encPair encIn encUnary) encBool := by
+      (encProd encIn encUnary) encBool := by
   have hentry : ComputableInPolyTime (fun p : δ × ℕ => (ends p.1).getD p.2 (0, 0))
-      (encPair encIn encUnary) (encPair encNat encNat) := by fun_prop
+      (encProd encIn encUnary) (encProd encNat encNat) := by fun_prop
   exact ComputableInPolyTime.decide_eq'
     (ComputableInPolyTime.listGetD_binary 0 (hgroups.comp (ComputableInPolyTime.fst _ _))
       (hsel.comp hentry))
@@ -138,7 +138,7 @@ private theorem test_polyTime (sel : ℕ × ℕ → ℕ)
 
 /-- **The ports of a group are polynomial-time.** -/
 theorem computableInPolyTime_portEdges (sel : ℕ × ℕ → ℕ)
-    (hsel : ComputableInPolyTime sel (encPair encNat encNat) encNat)
+    (hsel : ComputableInPolyTime sel (encProd encNat encNat) encNat)
     (hgroups : ComputableInPolyTime groups encIn (encList encNat))
     (hg : ComputableInPolyTime g encIn encNat)
     (hends : ComputableInPolyTime ends encIn encEdgeEnds) :
@@ -151,7 +151,7 @@ theorem computableInPolyTime_portEdges (sel : ℕ × ℕ → ℕ)
 
 /-- **The rank of a port is polynomial-time**, with the port in binary. -/
 theorem computableInPolyTime_portRank (sel : ℕ × ℕ → ℕ)
-    (hsel : ComputableInPolyTime sel (encPair encNat encNat) encNat)
+    (hsel : ComputableInPolyTime sel (encProd encNat encNat) encNat)
     (hgroups : ComputableInPolyTime groups encIn (encList encNat))
     (hg : ComputableInPolyTime g encIn encNat)
     (hends : ComputableInPolyTime ends encIn encEdgeEnds)
@@ -219,10 +219,10 @@ theorem computableInPolyTime_groupsOf {r i k : δ → ℕ}
     (hr : ComputableInPolyTime r encIn encNat) (hi : ComputableInPolyTime i encIn encUnary)
     (hk : ComputableInPolyTime k encIn encUnary)
     (hwords : ComputableInPolyTime words encIn
-      (encPair (encList (encList encNat)) (encList (encList encNat)))) :
+      (encProd (encList (encList encNat)) (encList (encList encNat)))) :
     ComputableInPolyTime (fun x => groupsOf (r x) (i x) (k x) (words x)) encIn
       (encList encNat) := by
-  let e := encPair encIn encUnary
+  let e := encProd encIn encUnary
   have hx : ComputableInPolyTime (fun p : δ × ℕ => p.1) e encIn := ComputableInPolyTime.fst _ _
   have hv : ComputableInPolyTime (fun p : δ × ℕ => p.2) e encNat := by fun_prop
   have hw₂ := (hwords.comp hx).snd'
@@ -262,7 +262,7 @@ private theorem count_polyTime (hgroups : ComputableInPolyTime groups encIn (enc
 /-- **The retained vertices**: the vertices of group `g` with their renumbered ports. -/
 private theorem retained_polyTime {r : δ → ℕ} {V : δ → List (List ℕ × VertexDesc T)}
     (hr : ComputableInPolyTime r encIn encNat)
-    (hV : ComputableInPolyTime V encIn (encList (encPair (encList encNat) (VertexDesc.enc encT))))
+    (hV : ComputableInPolyTime V encIn (encList (encProd (encList encNat) (VertexDesc.enc encT))))
     (hgroups : ComputableInPolyTime groups encIn (encList encNat))
     (hg : ComputableInPolyTime g encIn encNat)
     (hends : ComputableInPolyTime ends encIn encEdgeEnds) :
@@ -270,17 +270,17 @@ private theorem retained_polyTime {r : δ → ℕ} {V : δ → List (List ℕ ×
       ((List.range (V x).length).filter fun v => decide ((groups x).getD v 0 = g x)).map fun v =>
         (((V x).getD v defaultVertex).1.map (childEdgeOf (r x) (groups x) (g x) (ends x) v),
           ((V x).getD v defaultVertex).2))
-      encIn (encList (encPair (encList encNat) (VertexDesc.enc encT))) := by
-  let e₁ := encPair encIn encUnary
+      encIn (encList (encProd (encList encNat) (VertexDesc.enc encT))) := by
+  let e₁ := encProd encIn encUnary
   have hx : ComputableInPolyTime (fun p : δ × ℕ => p.1) e₁ encIn := ComputableInPolyTime.fst _ _
   have hy : ComputableInPolyTime (fun p : δ × ℕ => p.2) e₁ encUnary := by fun_prop
   have hfilter : ComputableInPolyTime (fun x => (List.range (V x).length).filter
       fun v => decide ((groups x).getD v 0 = g x)) encIn (encList encUnary) := by fun_prop
   have hvtx : ComputableInPolyTime (fun p : δ × ℕ => (V p.1).getD p.2 defaultVertex) e₁
-      (encPair (encList encNat) (VertexDesc.enc encT)) := by fun_prop
+      (encProd (encList encNat) (VertexDesc.enc encT)) := by fun_prop
   have hce : ComputableInPolyTime (fun q : (δ × ℕ) × ℕ =>
       childEdgeOf (r q.1.1) (groups q.1.1) (g q.1.1) (ends q.1.1) q.1.2 q.2)
-      (encPair e₁ encNat) encNat :=
+      (encProd e₁ encNat) encNat :=
     computableInPolyTime_childEdgeOf
       (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
   have hports : ComputableInPolyTime (fun p : δ × ℕ =>
@@ -306,11 +306,11 @@ private theorem packetCtx_polyTime (hfl : ComputableInPolyTime fl encIn (encList
     (hg : ComputableInPolyTime g encIn encNat) :
     ComputableInPolyTime (fun p : δ × ℕ =>
       packetCtx (fl p.1) (a p.1) (i p.1) (pt p.1) (t p.1) (ζ p.1) (g p.1) p.2)
-      (encPair encIn encUnary) PacketCtx.enc := by
-  let e₁ := encPair encIn encUnary
+      (encProd encIn encUnary) PacketCtx.enc := by
+  let e₁ := encProd encIn encUnary
   have hx : ComputableInPolyTime (fun p : δ × ℕ => p.1) e₁ encIn := ComputableInPolyTime.fst _ _
   have hsym : ComputableInPolyTime (fun p : δ × ℕ =>
-      PacketPacking.packetSymbols (a p.1) 64 p.2 (i p.1)) e₁ (encPair encNat encNat) :=
+      PacketPacking.packetSymbols (a p.1) 64 p.2 (i p.1)) e₁ (encProd encNat encNat) :=
     PacketPacking.computableInPolyTime_packetSymbols (ha.comp hx) (ComputableInPolyTime.const 64)
       (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd _ _)) (hi.comp hx)
   have hs₁ := hsym.fst'
@@ -339,7 +339,7 @@ private theorem packetVertices_polyTime {P : δ → ℕ} {cedges : δ → List (
     (hends : ComputableInPolyTime ends encIn encEdgeEnds)
     (hP : ComputableInPolyTime P encIn encUnary)
     (hcedges : ComputableInPolyTime cedges encIn encEdgeEnds)
-    (hplace : ComputableInPolyTime place encIn (encList (encPair encNat encNat))) :
+    (hplace : ComputableInPolyTime place encIn (encList (encProd encNat encNat))) :
     ComputableInPolyTime (fun x => (List.range (P x)).map fun q =>
       (childPorts (cedges x) ((groups x).count (g x) + q),
         (Sum.inr (packetCtx (fl x) (a x) (i x) (pt x) (t x) (ζ x) (g x) q,
@@ -347,8 +347,8 @@ private theorem packetVertices_polyTime {P : δ → ℕ} {cedges : δ → List (
             (decide (j < (portEdges (groups x) (g x) (ends x) Prod.fst).length),
               ((place x).getD (parentEdge (groups x) (g x) (ends x) j) (0, 0)).2),
           betaSlice (i x) (pt x) (β x) q) : VertexDesc T)))
-      encIn (encList (encPair (encList encNat) (VertexDesc.enc encT))) := by
-  let e₁ := encPair encIn encUnary
+      encIn (encList (encProd (encList encNat) (VertexDesc.enc encT))) := by
+  let e₁ := encProd encIn encUnary
   have hx : ComputableInPolyTime (fun p : δ × ℕ => p.1) e₁ encIn := ComputableInPolyTime.fst _ _
   have hy : ComputableInPolyTime (fun p : δ × ℕ => p.2) e₁ encUnary := by fun_prop
   -- The ports.
@@ -365,19 +365,19 @@ private theorem packetVertices_polyTime {P : δ → ℕ} {cedges : δ → List (
       encIn encUnary :=
     (ComputableInPolyTime.length_list _).comp (computableInPolyTime_portEdges Prod.fst
       (ComputableInPolyTime.fst _ _) hgroups hg hends)
-  have hxu : ComputableInPolyTime (fun q : (δ × ℕ) × ℕ => q.1.1) (encPair e₁ encUnary) encIn :=
+  have hxu : ComputableInPolyTime (fun q : (δ × ℕ) × ℕ => q.1.1) (encProd e₁ encUnary) encIn :=
     hx.comp (ComputableInPolyTime.fst _ _)
   have hpe : ComputableInPolyTime (fun q : (δ × ℕ) × ℕ =>
-      parentEdge (groups q.1.1) (g q.1.1) (ends q.1.1) q.2) (encPair e₁ encUnary) encUnary :=
+      parentEdge (groups q.1.1) (g q.1.1) (ends q.1.1) q.2) (encProd e₁ encUnary) encUnary :=
     computableInPolyTime_parentEdge (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
   have htag : ComputableInPolyTime (fun q : (δ × ℕ) × ℕ =>
       (decide (q.2 < (portEdges (groups q.1.1) (g q.1.1) (ends q.1.1) Prod.fst).length),
         ((place q.1.1).getD (parentEdge (groups q.1.1) (g q.1.1) (ends q.1.1) q.2) (0, 0)).2))
-      (encPair e₁ encUnary) (encPair encBool encNat) :=
+      (encProd e₁ encUnary) (encProd encBool encNat) :=
     (ComputableInPolyTime.unary_lt' (ComputableInPolyTime.snd _ _) (hR.comp hxu)).prod
       ((ComputableInPolyTime.snd _ _).comp
-        ((ComputableInPolyTime.listGetD (encA := encPair encNat encNat)
-          (encL := encList (encPair encNat encNat)) (0, 0)).comp ((hplace.comp hxu).prod hpe)))
+        ((ComputableInPolyTime.listGetD (encA := encProd encNat encNat)
+          (encL := encList (encProd encNat encNat)) (0, 0)).comp ((hplace.comp hxu).prod hpe)))
   have htags := ComputableInPolyTime.mapWithInput
     (f := fun p j => (decide (j < (portEdges (groups p.1) (g p.1) (ends p.1) Prod.fst).length),
         ((place p.1).getD (parentEdge (groups p.1) (g p.1) (ends p.1) j) (0, 0)).2)) hpq htag
@@ -397,11 +397,11 @@ private theorem packetVertices_polyTime {P : δ → ℕ} {cedges : δ → List (
 /-- The parts of a native packing. -/
 private theorem packing_parts (hpk : ComputableInPolyTime pk encIn PacketPacking.encNativePacking) :
     ComputableInPolyTime (fun x => (pk x).1) encIn
-        (encPair (encList (encList encNat)) (encList (encList encNat))) ∧
-      ComputableInPolyTime (fun x => (pk x).2.2) encIn (encList (encPair encNat encNat)) := by
+        (encProd (encList (encList encNat)) (encList (encList encNat))) ∧
+      ComputableInPolyTime (fun x => (pk x).2.2) encIn (encList (encProd encNat encNat)) := by
   have hpk' : ComputableInPolyTime pk encIn
-      (encPair (encPair (encList (encList encNat)) (encList (encList encNat)))
-        (encPair encNat (encList (encPair encNat encNat)))) := hpk
+      (encProd (encProd (encList (encList encNat)) (encList (encList encNat)))
+        (encProd encNat (encList (encProd encNat encNat)))) := hpk
   exact ⟨hpk'.fst', hpk'.snd'.snd'⟩
 
 /-- **The number of rows of the native child is polynomial-time.** -/
@@ -444,13 +444,13 @@ theorem computableInPolyTime_nativeChild (hfl : ComputableInPolyTime fl encIn (e
       (encList encNat) := by fun_prop
   have hcedges : ComputableInPolyTime (fun x =>
       childEdgeList (groupsOf (r x) (i x) (D x).vertices.length (pk x).1) (g x) (D x).edgeEnds
-        ((pk x).2.2.map Prod.fst)) encIn (encList (encPair encNat encNat)) :=
+        ((pk x).2.2.map Prod.fst)) encIn (encList (encProd encNat encNat)) :=
     computableInPolyTime_childEdgeList.comp ((hgroups.prod hg).prod (hends.prod hpackets))
   have hpair := ((ComputableInPolyTime.length_list _).comp hcedges).prod
     (ComputableInPolyTime.listAppend' (retained_polyTime hr hV hgroups hg hends)
       (packetVertices_polyTime hfl ha hL hi hT hpt ht hζ hβ hg hgroups hends hP hcedges hplace))
   have hsymm : ComputableInPolyTime (DescribedNetwork.equivProd (T := VertexDesc T)).symm
-      (encPair encUnary (encList (encPair (encList encNat) (VertexDesc.enc encT))))
+      (encProd encUnary (encList (encProd (encList encNat) (VertexDesc.enc encT))))
       (DescribedNetwork.encDescribed (VertexDesc.enc encT)) :=
     ComputableInPolyTime.of_eq fun y => by
       rw [DescribedNetwork.encDescribed, encOfEquiv_apply, Equiv.apply_symm_apply]
@@ -533,8 +533,8 @@ theorem computableInPolyTime_numPackets_nativeParentPacking
     ComputableInPolyTime (fun x => (nativeParentPacking (r x) (a x) (D x)).2.1) encIn
       encUnary := by
   have hpk : ComputableInPolyTime (fun x => nativeParentPacking (r x) (a x) (D x)) encIn
-      (encPair (encPair (encList (encList encNat)) (encList (encList encNat)))
-        (encPair encNat (encList (encPair encNat encNat)))) :=
+      (encProd (encProd (encList (encList encNat)) (encList (encList encNat)))
+        (encProd encNat (encList (encProd encNat encNat)))) :=
     computableInPolyTime_nativeParentPacking hr ha hD
   exact ComputableInPolyTime.binary_to_unary_bounded hpk.snd'.fst'
     (ComputableInPolyTime.unary_mul' (DescribedNetwork.numEdges_polyTime.comp hD)

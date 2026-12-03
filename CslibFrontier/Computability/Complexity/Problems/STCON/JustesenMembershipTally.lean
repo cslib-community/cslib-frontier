@@ -85,7 +85,7 @@ theorem justesenSourceMembershipMachine_parts_inSpace
     let M := justesenSourceMembershipMachine ntm c
     let E := MembershipTally.encRetainedState encJustesenSubdivisionContext
       encJustesenSubdivisionState
-    let encStep := encPair E encReadChoice
+    let encStep := encProd E encReadChoice
     ComputableInSpace M.query E encNat (fun s => (E s).length) ∧
       ComputableInSpace M.next encStep E (fun p => (encStep p).length) ∧
       ComputableInSpace M.halted E encBool (fun s => (E s).length) ∧
@@ -279,7 +279,7 @@ theorem configurationJustesenMembershipTally_stateBound_le_log_of_loop_caps
   obtain ⟨hcount, hsum⟩ := length_encTally_fields_le_of_caps le_rfl hc hs
   have hparams : (MembershipTally.encContext params).length ≤ 15 * (encNat n).length + 9 := by
     simp only [params, MembershipTally.encContext_apply, MembershipTally.encContextFields,
-      encTally_apply, encTallyFields, length_encPair]
+      encTally_apply, encTallyFields, length_encProd]
     dsimp only [n] at hcount hsum ⊢
     omega
   have hlogN : Nat.log2 n ≤ (encNat n).length :=

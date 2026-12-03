@@ -216,7 +216,7 @@ theorem length_enc_prescribe_le (I : FixedRotationInput) (v : ℕ) (word : List 
   have hsum := List.sum_le_sum hs
   simp only [List.sum_map_add, hbase, List.map_const', List.sum_const_nat,
     List.length_zipIdx] at hsum
-  simp only [encFixedRotationInput_apply, encFixedRotationInputFields, length_encPair,
+  simp only [encFixedRotationInput_apply, encFixedRotationInputFields, length_encProd,
     prescribe, length_encList, List.map_map]
   simpa only [Nat.add_assoc, Function.comp_def, size, length_encList] using
     Nat.add_le_add_left hsum (2 * (encGraph I.graph).length + 1)

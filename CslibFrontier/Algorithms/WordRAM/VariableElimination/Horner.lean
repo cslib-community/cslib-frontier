@@ -110,16 +110,12 @@ structure EvalScopeArgs where
   /-- Field `scopeLen` of `EvalScopeArgs`. -/
   scopeLen : ℕ
 
-/-- Product equivalence encoding `EvalScopeArgs` as words. -/
-@[expose] def EvalScopeArgs.equiv :
-    EvalScopeArgs ≃ ((((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun s := (((((((s.dom, s.x), s.a), s.outPtr), s.outLen), s.idx), s.scopePtr), s.scopeLen)
-  invFun := fun (((((((dom, x), a), outPtr), outLen), idx), scopePtr), scopeLen) =>
-    ⟨dom, x, a, outPtr, outLen, idx, scopePtr, scopeLen⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful eight-word encoding of `EvalScopeArgs`. -/
+word_enc_structure encEvalScopeArgs : EvalScopeArgs where
+  dom : wordWords, x : wordWords, a : wordWords, outPtr : wordWords, outLen : wordWords,
+  idx : wordWords, scopePtr : wordWords, scopeLen : wordWords
 
-instance : WordEncoding EvalScopeArgs := .ofEquiv EvalScopeArgs.equiv
+instance : WordEncoding EvalScopeArgs := ⟨8, encEvalScopeArgs⟩
 
 /-- Read-only environment record forwarded into Horner scope-index iteration. -/
 structure EvalScopeEnv where
@@ -136,27 +132,22 @@ structure EvalScopeEnv where
   /-- Field `idx` of `EvalScopeEnv`. -/
   idx : ℕ
 
-/-- Product equivalence encoding `EvalScopeEnv` as words. -/
-@[expose] def EvalScopeEnv.equiv : EvalScopeEnv ≃ ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun e := (((((e.dom, e.x), e.a), e.outPtr), e.outLen), e.idx)
-  invFun := fun (((((dom, x), a), outPtr), outLen), idx) => ⟨dom, x, a, outPtr, outLen, idx⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful six-word encoding of `EvalScopeEnv`. -/
+word_enc_structure encEvalScopeEnv : EvalScopeEnv where
+  dom : wordWords, x : wordWords, a : wordWords, outPtr : wordWords, outLen : wordWords,
+  idx : wordWords
 
-instance : WordEncoding EvalScopeEnv := .ofEquiv EvalScopeEnv.equiv
+instance : WordEncoding EvalScopeEnv := ⟨6, encEvalScopeEnv⟩
 
 private structure EvalScopeState where
   cur : ℕ
   acc : ℕ
   pow : ℕ
 
-private def EvalScopeState.equiv : EvalScopeState ≃ (ℕ × ℕ) × ℕ where
-  toFun s := ((s.cur, s.acc), s.pow)
-  invFun := fun ((cur, acc), pow) => ⟨cur, acc, pow⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encEvalScopeState : EvalScopeState where
+  cur : wordWords, acc : wordWords, pow : wordWords
 
-private instance : WordEncoding EvalScopeState := .ofEquiv EvalScopeState.equiv
+private instance : WordEncoding EvalScopeState := ⟨3, encEvalScopeState⟩
 
 private def evalScopeStep (p : EvalScopeEnv × EvalScopeState) : Memory.Prog EvalScopeState :=
   Memory.read p.2.cur >>= fun v =>

@@ -51,9 +51,9 @@ variable {α : Type} {enc : α ↪ List Bool}
 
 /-- **Definition 7.20 of [Arora and Barak][AroraBarak07] is the bounded-error operator on `NP`**:
 the languages that reduce to `ThreeSAT` under randomized polynomial-time reductions are exactly
-`BPOp enc (NP (encPair enc encBits))`. -/
+`BPOp enc (NP (encProd enc encBits))`. -/
 theorem setOf_bpReducible_ThreeSAT :
-    {L : Set α | BPReducible enc encCNF L ThreeSAT} = BPOp enc (NP (encPair enc encBits)) := by
+    {L : Set α | BPReducible enc encCNF L ThreeSAT} = BPOp enc (NP (encProd enc encBits)) := by
   classical
   ext L
   simp only [Set.mem_ofPred_eq, bpReducible_iff, mem_BPOp]

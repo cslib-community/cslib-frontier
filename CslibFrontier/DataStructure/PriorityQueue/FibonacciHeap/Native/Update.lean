@@ -41,22 +41,18 @@ namespace Cslib.DataStructure.PriorityQueue.FibonacciHeap.Native
 
 open Cslib.WordRAM Cslib.WordRAM.Realization
 
-/-- Execute the original root-list insertion with paid arithmetic and priority comparisons.
-The emitter is fixed before capacity, base, handle, width or memory. -/
-private theorem realizes_addRoot_history : Realizes .exact
+/-- The original root-list insertion, retaining the certificate's intrinsic admissible-history
+contract. Capacity, base and handle are runtime words, and the local work is absorbed. -/
+theorem realizes_addRoot : Realizes .exact
     (fun d : Fin 3 → ℕ => DataStructure.link (E := Memory.spec 0)
       ((layout (d 0) (d 1)).methods 0) (addRoot (d 2)))
     (.refl _) (WordEncoding.encode (α := Unit))
-    (fun w d s => Fits w (d 1 + (9 * d 0 + 5)) ∧ d 2 < d 0 ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s
-        (DataStructure.link (E := Memory.spec 0) ((layout (d 0) (d 1)).methods 0)
-          (addRoot (d 2))))) (fun _ _ => 0) := by
-  realize
+    (fun w d _ => Fits w (d 1 + (9 * d 0 + 5)) ∧ d 2 < d 0) (fun _ _ => 0) := by
+  realize with hv
   all_goals try first
-    | exact h.1.of_le (by have := h.2.1; omega)
+    | exact h.1.of_le (by have := h.2; omega)
     | omega
   all_goals
-    have hv := h.2.2
     simp only [DataStructure.link, addRoot, spliceAfter, rd, wr,
       PFunctor.FreeM.liftM_bind, Record.Layout.lift_read, Record.Layout.lift_write,
       Record.lift_ite, IndexedMinPQ.RawPrioLT, layout] at hv
@@ -65,7 +61,7 @@ private theorem realizes_addRoot_history : Realizes .exact
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.step_read,
       Memory.valid] at hv
     have hfit := h.1
-    have hlt := h.2.1
+    have hlt := h.2
     clear h
     simp_all only [true_or, false_or, true_and, false_and, ite_true, ite_false,
       PFunctor.FreeM.liftM_bind, Record.Layout.lift_read, Record.Layout.lift_write,
@@ -76,36 +72,19 @@ private theorem realizes_addRoot_history : Realizes .exact
     have hfront := hmem.frontier_fits
     fits
 
-/-- The original root-list insertion, retaining the certificate's intrinsic admissible-history
-contract. Capacity, base and handle are runtime words, and the local work is absorbed. -/
-theorem realizes_addRoot : Realizes .exact
-    (fun d : Fin 3 → ℕ => DataStructure.link (E := Memory.spec 0)
-      ((layout (d 0) (d 1)).methods 0) (addRoot (d 2)))
-    (.refl _) (WordEncoding.encode (α := Unit))
-    (fun w d _ => Fits w (d 1 + (9 * d 0 + 5)) ∧ d 2 < d 0) (fun _ _ => 0) :=
-  realizes_addRoot_history.consequence_valid (fun _ _ _ _ _ hv h => ⟨h.1, h.2, hv⟩)
-
 private def incrementSize (d : ℕ × ℕ) : Memory.Prog Unit :=
   DataStructure.link (E := Memory.spec 0) ((layout d.1 d.2).methods 0) do
     let c ← rd .sz
     wr .sz (c + 1)
 
-private theorem realizes_incrementSize_history : Realizes .exact incrementSize
-    (WordEncoding.encode (α := ℕ × ℕ)) (WordEncoding.encode (α := Unit))
-    (fun w d s => (Fits w (d.2 + (9 * d.1 + 5)) ∧ 0 < d.1) ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (incrementSize d)))
-    (fun _ _ => 0) := by
-  unfold incrementSize
-  realize
-  all_goals try exact h.1.1.of_le (by have := h.1.2; omega)
-  have hv := h.2
-  change _ ∧ (_ ∧ Fits w (s.mem (d.2 + 9 * d.1 + 4) + 1)) ∧ True at hv
-  exact hv.2.1.2
-
 private theorem realizes_incrementSize : Realizes .exact incrementSize
     (WordEncoding.encode (α := ℕ × ℕ)) (WordEncoding.encode (α := Unit))
-    (fun w d _ => Fits w (d.2 + (9 * d.1 + 5)) ∧ 0 < d.1) (fun _ _ => 0) :=
-  realizes_incrementSize_history.consequence_valid (fun _ _ _ _ _ hv h => ⟨h, hv⟩)
+    (fun w d _ => Fits w (d.2 + (9 * d.1 + 5)) ∧ 0 < d.1) (fun _ _ => 0) := by
+  unfold incrementSize
+  realize with hv
+  all_goals try exact h.1.of_le (by have := h.2; omega)
+  change _ ∧ (_ ∧ Fits w (s.mem (d.2 + 9 * d.1 + 4) + 1)) ∧ True at hv
+  exact hv.2.1.2
 
 /-- Compose the existing node writes, root-list insertion and size increment. Runtime words
 select data and addresses, while one emitter precedes all capacities, widths and memories. -/
@@ -133,24 +112,22 @@ theorem realizes_insert : Realizes .exact
     | exact h.1.of_le (by have := h.2; omega)
     | (have := h.2; omega)
 
-private theorem realizes_unlink_history : Realizes .exact
+/-- Unlink a child using runtime `[capacity, base, child, parent]`. Exact subtraction uses
+the existing positive-parent-degree premise; this certificate does not assert a valid cut
+from arbitrary memory. The original source history remains an intrinsic execution premise. -/
+theorem realizes_unlink : Realizes .exact
     (fun d : Fin 4 → ℕ => DataStructure.link (E := Memory.spec 0)
       ((layout (d 0) (d 1)).methods 0) (unlink (d 2) (d 3)))
     (.refl _) (WordEncoding.encode (α := Unit))
-    (fun w d s =>
-      (Fits w (d 1 + (9 * d 0 + 5)) ∧ d 2 < d 0 ∧ d 3 < d 0 ∧
-        1 ≤ s.mem (d 1 + 5 * d 0 + d 3)) ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s
-        (DataStructure.link (E := Memory.spec 0) ((layout (d 0) (d 1)).methods 0)
-          (unlink (d 2) (d 3))))) (fun _ _ => 0) := by
-  realize
+    (fun w d s => Fits w (d 1 + (9 * d 0 + 5)) ∧ d 2 < d 0 ∧ d 3 < d 0 ∧
+      1 ≤ s.mem (d 1 + 5 * d 0 + d 3)) (fun _ _ => 0) := by
+  realize with hv
   all_goals try first
-    | exact h.1.1.of_le (by have := h.1.2.1; have := h.1.2.2.1; omega)
-    | exact h.1.2.2.2
+    | exact h.1.of_le (by have := h.2.1; have := h.2.2.1; omega)
+    | exact h.2.2.2
     | omega
   all_goals
-    have hv := h.2
-    have hdeg := h.1.2.2.2
+    have hdeg := h.2.2.2
     clear h
     simp only [DataStructure.link, unlink, rd, wr, PFunctor.FreeM.liftM_bind,
       Record.Layout.lift_read, Record.Layout.lift_write, Record.lift_ite, layout] at hv
@@ -162,36 +139,23 @@ private theorem realizes_unlink_history : Realizes .exact
     have hfront := hmem.frontier_fits
     fits
 
-/-- Unlink a child using runtime `[capacity, base, child, parent]`. Exact subtraction uses
-the existing positive-parent-degree premise; this certificate does not assert a valid cut
-from arbitrary memory. The original source history remains an intrinsic execution premise. -/
-theorem realizes_unlink : Realizes .exact
-    (fun d : Fin 4 → ℕ => DataStructure.link (E := Memory.spec 0)
-      ((layout (d 0) (d 1)).methods 0) (unlink (d 2) (d 3)))
-    (.refl _) (WordEncoding.encode (α := Unit))
-    (fun w d s => Fits w (d 1 + (9 * d 0 + 5)) ∧ d 2 < d 0 ∧ d 3 < d 0 ∧
-      1 ≤ s.mem (d 1 + 5 * d 0 + d 3)) (fun _ _ => 0) :=
-  realizes_unlink_history.consequence_valid (fun _ _ _ _ _ hv h => ⟨h, hv⟩)
-
-private theorem realizes_setKey_history : Realizes .exact
+/-- Store the runtime key and perform the original minimum-root priority comparison. The
+positive minimum pointer makes exact subtraction defined; heap correctness supplies this
+domain when decreasing a present key. This is a source block, not a complete decrease-key. -/
+theorem realizes_setKey : Realizes .exact
     (fun d : Fin 4 → ℕ => DataStructure.link (E := Memory.spec 0)
       ((layout (d 0) (d 1)).methods 0) (setKey (d 2) (d 3)))
     (.refl _) (WordEncoding.encode (α := Unit))
-    (fun w d s =>
-      (Fits w (d 1 + (9 * d 0 + 5)) ∧ d 2 < d 0 ∧
-        1 ≤ s.mem (d 1 + 9 * d 0 + 1)) ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s
-        (DataStructure.link (E := Memory.spec 0) ((layout (d 0) (d 1)).methods 0)
-          (setKey (d 2) (d 3))))) (fun _ _ => 0) := by
-  realize
+    (fun w d s => Fits w (d 1 + (9 * d 0 + 5)) ∧ d 2 < d 0 ∧
+      1 ≤ s.mem (d 1 + 9 * d 0 + 1)) (fun _ _ => 0) := by
+  realize with hv
   all_goals
-    have haddr : d 1 + 9 * d 0 + 1 ≠ d 1 + d 2 := by have := h.1.2.1; omega
+    have haddr : d 1 + 9 * d 0 + 1 ≠ d 1 + d 2 := by have := h.2.1; omega
     try simp only [Function.update_of_ne haddr] at *
   all_goals try first
-    | exact h.1.1.of_le (by have := h.1.2.1; omega)
-    | exact h.1.2.2
+    | exact h.1.of_le (by have := h.2.1; omega)
+    | exact h.2.2
     | omega
-  have hv := h.2
   clear h
   simp only [DataStructure.link, setKey, rd, wr, IndexedMinPQ.RawPrioLT,
     PFunctor.FreeM.liftM_bind, Record.Layout.lift_read, Record.Layout.lift_write, layout] at hv
@@ -202,32 +166,20 @@ private theorem realizes_setKey_history : Realizes .exact
   have hfront := hmem.frontier_fits
   fits
 
-/-- Store the runtime key and perform the original minimum-root priority comparison. The
-positive minimum pointer makes exact subtraction defined; heap correctness supplies this
-domain when decreasing a present key. This is a source block, not a complete decrease-key. -/
-theorem realizes_setKey : Realizes .exact
-    (fun d : Fin 4 → ℕ => DataStructure.link (E := Memory.spec 0)
-      ((layout (d 0) (d 1)).methods 0) (setKey (d 2) (d 3)))
-    (.refl _) (WordEncoding.encode (α := Unit))
-    (fun w d s => Fits w (d 1 + (9 * d 0 + 5)) ∧ d 2 < d 0 ∧
-      1 ≤ s.mem (d 1 + 9 * d 0 + 1)) (fun _ _ => 0) :=
-  realizes_setKey_history.consequence_valid (fun _ _ _ _ _ hv h => ⟨h, hv⟩)
-
-private theorem realizes_toRoot_history : Realizes .exact
+/-- Move the detached handle into the root list using its original memory source. The minimum
+and its right neighbour are actual handle words; the mark/count inequality makes exact
+subtraction defined. These are reached-state obligations for a cut, not a new heap model. -/
+theorem realizes_toRoot : Realizes .exact
     (fun d : Fin 3 → ℕ => DataStructure.link (E := Memory.spec 0)
       ((layout (d 0) (d 1)).methods 0) (toRoot (d 2)))
     (.refl _) (WordEncoding.encode (α := Unit))
-    (fun w d s =>
-      (Fits w (d 1 + (9 * d 0 + 5)) ∧ d 2 < d 0 ∧
-        1 ≤ s.mem (d 1 + 9 * d 0 + 1) ∧ s.mem (d 1 + 9 * d 0 + 1) ≤ d 0 ∧
-        s.mem (d 1 + 4 * d 0 + (s.mem (d 1 + 9 * d 0 + 1) - 1)) < d 0 ∧
-        s.mem (d 1 + 6 * d 0 + d 2) ≤ s.mem (d 1 + 9 * d 0 + 3)) ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s
-        (DataStructure.link (E := Memory.spec 0) ((layout (d 0) (d 1)).methods 0)
-          (toRoot (d 2))))) (fun _ _ => 0) := by
-  realize
+    (fun w d s => Fits w (d 1 + (9 * d 0 + 5)) ∧ d 2 < d 0 ∧
+      1 ≤ s.mem (d 1 + 9 * d 0 + 1) ∧ s.mem (d 1 + 9 * d 0 + 1) ≤ d 0 ∧
+      s.mem (d 1 + 4 * d 0 + (s.mem (d 1 + 9 * d 0 + 1) - 1)) < d 0 ∧
+      s.mem (d 1 + 6 * d 0 + d 2) ≤ s.mem (d 1 + 9 * d 0 + 3)) (fun _ _ => 0) := by
+  realize with hv
   all_goals
-    rcases h with ⟨⟨hfit, hz, hmpos, hmn, hr, hmark⟩, hv⟩
+    rcases h with ⟨hfit, hz, hmpos, hmn, hr, hmark⟩
     try simp (disch := omega) only [Function.update_of_ne] at *
   all_goals try first
     | exact hfit.of_le (by omega)
@@ -242,19 +194,6 @@ private theorem realizes_toRoot_history : Realizes .exact
     StateTransitionSpec.stepFn, Memory.read, Memory.write, Memory.step_read,
     Memory.step_write, Memory.valid, Function.update_of_ne] at hv
   simp_all only []
-
-/-- Move the detached handle into the root list using its original memory source. The minimum
-and its right neighbour are actual handle words; the mark/count inequality makes exact
-subtraction defined. These are reached-state obligations for a cut, not a new heap model. -/
-theorem realizes_toRoot : Realizes .exact
-    (fun d : Fin 3 → ℕ => DataStructure.link (E := Memory.spec 0)
-      ((layout (d 0) (d 1)).methods 0) (toRoot (d 2)))
-    (.refl _) (WordEncoding.encode (α := Unit))
-    (fun w d s => Fits w (d 1 + (9 * d 0 + 5)) ∧ d 2 < d 0 ∧
-      1 ≤ s.mem (d 1 + 9 * d 0 + 1) ∧ s.mem (d 1 + 9 * d 0 + 1) ≤ d 0 ∧
-      s.mem (d 1 + 4 * d 0 + (s.mem (d 1 + 9 * d 0 + 1) - 1)) < d 0 ∧
-      s.mem (d 1 + 6 * d 0 + d 2) ≤ s.mem (d 1 + 9 * d 0 + 3)) (fun _ _ => 0) :=
-  realizes_toRoot_history.consequence_valid (fun _ _ _ _ _ hv h => ⟨h, hv⟩)
 
 /-- Arithmetic and root-list domains of the native cut. The intermediate state is the actual
 original unlink run. This records compilation side conditions, not a replacement for the

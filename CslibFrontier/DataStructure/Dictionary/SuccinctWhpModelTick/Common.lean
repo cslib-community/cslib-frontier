@@ -38,13 +38,6 @@ open Cslib.DataStructure.Dictionary.FeistelQuotient
 open Finset
 open scoped BigOperators
 
-private theorem fpOfSalt_lt {c U n_max : ℕ} (θ₂ : FpSeed c U n_max) (salt : ℕ) (u : Fin U) :
-    fpOfSalt c U n_max θ₂ salt u < 2 ^ fpBitsWhp n_max := by
-  dsimp only [fpOfSalt]
-  split_ifs with hs
-  · exact fpHash_lt c U n_max θ₂ ⟨salt, hs⟩ u
-  · exact Nat.two_pow_pos _
-
 private theorem curEp_ne_oldEp {fs : FastState} (h : fs.curEp = 0 ∨ fs.curEp = 1) :
     fs.curEp ≠ fs.oldEp := by
   rcases h with hc | hc <;> simp [FastState.oldEp, hc]
@@ -89,6 +82,25 @@ theorem liveInsCount_le_eight {c U V n_max b : ℕ} {θ : SeedWhp c U n_max}
     (hc.bktCount_le b hb).trans totalLocalCoordsWhp_le_three_mul
   rcases hom with ⟨_, hlt⟩ | ⟨_, _, hcur, hlin, _, _⟩ <;> omega
 
+/-- State fields shared by metadata transitions that preserve the core and Overmars invariants. -/
+private structure EpochStepFieldsEq (fs fs' : FastState) : Prop where
+  curEp : fs'.curEp = fs.curEp
+  quotArr : fs'.quotArr = fs.quotArr
+  valArr : fs'.valArr = fs.valArr
+  bktCount : fs'.bktCount = fs.bktCount
+  locState : fs'.locState = fs.locState
+  backPtr : fs'.backPtr = fs.backPtr
+  poolFreeTop : fs'.poolFreeTop = fs.poolFreeTop
+  poolFreeStack : fs'.poolFreeStack = fs.poolFreeStack
+  poolOwner : fs'.poolOwner = fs.poolOwner
+  liveRole : fs'.liveRole = fs.liveRole
+  overmarsRole : fs'.overmarsRole = fs.overmarsRole
+  bktSalt : fs'.bktSalt = fs.bktSalt
+  liveInsCount : fs'.liveInsCount = fs.liveInsCount
+  overmarsActive : fs'.overmarsActive = fs.overmarsActive
+  overmarsCursor : fs'.overmarsCursor = fs.overmarsCursor
+  overmarsInsCount : fs'.overmarsInsCount = fs.overmarsInsCount
+
 /-- Transfer `CoreFastInv` and `OvermarsBucketInv` across any metadata/stage transition that leaves
 buckets, backyard pool, roles, salts, `curEp`, `bufCur`, `liveSlice`, and `overmarsSlice` untouched
 and preserves `inLiveTree` on all active coordinates. -/
@@ -96,18 +108,9 @@ private theorem core_and_om_of_inLiveTree_eq {c U V n_max : ℕ} {θ : SeedWhp c
     {fs : FastState} (fs' : FastState) {dict : State U}
     (hc : CoreFastInv c U V n_max θ fs dict)
     (hom : ∀ b < numBucketsWhp n_max, OvermarsBucketInv c U n_max θ fs b)
-    (hep : fs'.curEp = fs.curEp)
     (hclk : fs'.epochClock < qEpochWhp n_max)
     (hstg_le : fs'.rebStage ≤ 5)
     (hcoll0 : fs'.rebCollision = 0)
-    (hq : fs'.quotArr = fs.quotArr) (hv_arr : fs'.valArr = fs.valArr)
-    (hbkt : fs'.bktCount = fs.bktCount) (hls : fs'.locState = fs.locState)
-    (hbp : fs'.backPtr = fs.backPtr) (htop : fs'.poolFreeTop = fs.poolFreeTop)
-    (hstk : fs'.poolFreeStack = fs.poolFreeStack) (hown : fs'.poolOwner = fs.poolOwner)
-    (hlr : fs'.liveRole = fs.liveRole) (hor : fs'.overmarsRole = fs.overmarsRole)
-    (hbs : fs'.bktSalt = fs.bktSalt) (hlic : fs'.liveInsCount = fs.liveInsCount)
-    (hoa : fs'.overmarsActive = fs.overmarsActive) (hoc : fs'.overmarsCursor = fs.overmarsCursor)
-    (hoi : fs'.overmarsInsCount = fs.overmarsInsCount)
     (hbuf_cur : fs'.buf fs'.curEp = fs.buf fs.curEp)
     (hsl_live : ∀ b < numBucketsWhp n_max,
       fs'.slices (fs'.liveSliceIdx b) = fs.slices (fs.liveSliceIdx b))
@@ -132,9 +135,12 @@ private theorem core_and_om_of_inLiveTree_eq {c U V n_max : ℕ} {θ : SeedWhp c
         (∀ b < numBucketsWhp n_max, ∀ loc < fs'.bktCount b, fs'.locState b loc ≠ 2 + fs'.oldEp) ∧
         ValidBufTrie (cTabWhp c) (bCharWhp n_max) (fs'.buf fs'.oldEp) (fun _ => none) ∧
         (fs'.buf fs'.oldEp).nodeAlloc = 1 ∧
-        (fs'.buf fs'.oldEp).itemAlloc = 0) :
+        (fs'.buf fs'.oldEp).itemAlloc = 0)
+    (hfields : EpochStepFieldsEq fs fs' := by constructor <;> rfl) :
     CoreFastInv c U V n_max θ fs' dict ∧
     (∀ b < numBucketsWhp n_max, OvermarsBucketInv c U n_max θ fs' b) := by
+  obtain ⟨hep, hq, hv_arr, hbkt, hls, hbp, htop, hstk, hown, hlr, hor, hbs, hlic, hoa, hoc, hoi⟩ :=
+    hfields
   have hphys : fs'.physSlot n_max = fs.physSlot n_max := by
     funext b loc; dsimp only [FastState.physSlot]; rw [hbp]
   have hkv : fs'.keyValAt c U n_max θ.1 = fs.keyValAt c U n_max θ.1 :=
@@ -200,18 +206,9 @@ private theorem step_of_inLiveTree_eq {c U V n_max clk₀ : ℕ} {θ : SeedWhp c
     {fs fs' : FastState} {dict : State U}
     (hc : CoreFastInv c U V n_max θ fs dict)
     (hom : ∀ b < numBucketsWhp n_max, OvermarsBucketInv c U n_max θ fs b)
-    (hep : fs'.curEp = fs.curEp)
     (hclk : fs'.epochClock < qEpochWhp n_max)
     (hstg_le : fs'.rebStage ≤ 5)
     (hcoll0 : fs'.rebCollision = 0)
-    (hq : fs'.quotArr = fs.quotArr) (hv_arr : fs'.valArr = fs.valArr)
-    (hbkt : fs'.bktCount = fs.bktCount) (hls : fs'.locState = fs.locState)
-    (hbp : fs'.backPtr = fs.backPtr) (htop : fs'.poolFreeTop = fs.poolFreeTop)
-    (hstk : fs'.poolFreeStack = fs.poolFreeStack) (hown : fs'.poolOwner = fs.poolOwner)
-    (hlr : fs'.liveRole = fs.liveRole) (hor : fs'.overmarsRole = fs.overmarsRole)
-    (hbs : fs'.bktSalt = fs.bktSalt) (hlic : fs'.liveInsCount = fs.liveInsCount)
-    (hoa : fs'.overmarsActive = fs.overmarsActive) (hoc : fs'.overmarsCursor = fs.overmarsCursor)
-    (hoi : fs'.overmarsInsCount = fs.overmarsInsCount)
     (hbuf_cur : fs'.buf fs'.curEp = fs.buf fs.curEp)
     (hsl_live : ∀ b < numBucketsWhp n_max,
       fs'.slices (fs'.liveSliceIdx b) = fs.slices (fs.liveSliceIdx b))
@@ -238,13 +235,14 @@ private theorem step_of_inLiveTree_eq {c U V n_max clk₀ : ℕ} {θ : SeedWhp c
         (fs'.buf fs'.oldEp).nodeAlloc = 1 ∧
         (fs'.buf fs'.oldEp).itemAlloc = 0)
     (hstg_valid : ValidEpochStage c U n_max θ fs')
-    (hclk_eq : fs'.epochClock = clk₀) :
+    (hclk_eq : fs'.epochClock = clk₀)
+    (hfields : EpochStepFieldsEq fs fs' := by constructor <;> rfl) :
     CoreFastInv c U V n_max θ fs' dict ∧
     (∀ b < numBucketsWhp n_max, OvermarsBucketInv c U n_max θ fs' b) ∧
     ValidEpochStage c U n_max θ fs' ∧
     fs'.epochClock = clk₀ := by
-  obtain ⟨hc', hom'⟩ := core_and_om_of_inLiveTree_eq fs' hc hom hep hclk hstg_le hcoll0 hq hv_arr
-    hbkt hls hbp htop hstk hown hlr hor hbs hlic hoa hoc hoi hbuf_cur hsl_live hsl_om hinL hbo'
+  obtain ⟨hc', hom'⟩ := core_and_om_of_inLiveTree_eq fs' hc hom hclk hstg_le hcoll0
+    hbuf_cur hsl_live hsl_om hinL hbo' hfields
   exact ⟨hc', hom', hstg_valid, hclk_eq⟩
 
 /-- `fastInsertFresh` writes the new coordinate `(b, fs.bktCount b)` with state `2 + curEp` in the

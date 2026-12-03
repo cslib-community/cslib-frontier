@@ -60,6 +60,10 @@ beyond unforgeability.
 
 ## Scope
 
+As documented in `CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature.lean`, a corrupted
+signer (`0 ∈ C`) is controlled only through its inputs (with the key pair sealed inside
+`sigResource S`): it neither learns the secret key nor chooses the public key.
+
 The library's converse for the same `sigSource` and `sigTarget` profiles (from emulation to
 unforgeability) has already landed in #9445
 (`CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Converse`).

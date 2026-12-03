@@ -76,7 +76,7 @@ unary index are. -/
 theorem computableInPolyTime_queryBit {J : List Bool → ℕ}
     {F : List Bool × List Bool → List Bool}
     (hJ : ComputableInPolyTime J encBits encUnary)
-    (hF : ComputableInPolyTime F (encPair encBits encBits) encBits) :
+    (hF : ComputableInPolyTime F (encProd encBits encBits) encBits) :
     ComputableInPolyTime (queryBit J F) encBits encBool := by
   have hx : ComputableInPolyTime _root_.Cslib.Encoding.undelimit encBits encBits :=
     ComputableInPolyTime.undelimit
@@ -192,11 +192,11 @@ theorem computableInPolyTime_checkPrefixes (cT dT cI : ℕ)
   unfold checkPrefixes
   refine mapWithInput (f := fun x p => unaryWord (J x) (p / width cT dT cI a J x) ++
     unaryWord (width cT dT cI a J x) (p % width cT dT cI a J x)) hr ?_
-  have hJ' : ComputableInPolyTime (fun p : List Bool × ℕ => J p.1) (encPair encBits encUnary)
+  have hJ' : ComputableInPolyTime (fun p : List Bool × ℕ => J p.1) (encProd encBits encUnary)
       encUnary := by fun_prop
   have hW' : ComputableInPolyTime (fun p : List Bool × ℕ => width cT dT cI a J p.1)
-      (encPair encBits encUnary) encUnary := by fun_prop
-  have hp : ComputableInPolyTime (fun p : List Bool × ℕ => p.2) (encPair encBits encUnary)
+      (encProd encBits encUnary) encUnary := by fun_prop
+  have hp : ComputableInPolyTime (fun p : List Bool × ℕ => p.2) (encProd encBits encUnary)
       encUnary := by fun_prop
   exact ComputableInPolyTime.bitsAppend
     (computableInPolyTime_unaryWord hJ' (unary_div' hp hW'))
@@ -215,14 +215,14 @@ theorem computableInPolyTime_decoderPrefixes (k : ℕ) (State : Type) [Fintype S
   refine mapWithInput (f := fun x j => unaryWord (J x) j ++
     unaryWord (width cT dT cI a J x) (outVar (k := k) (State := State) cT dT a J x))
     (ComputableInPolyTime.range.comp hJ) ?_
-  have hJ' : ComputableInPolyTime (fun p : List Bool × ℕ => J p.1) (encPair encBits encUnary)
+  have hJ' : ComputableInPolyTime (fun p : List Bool × ℕ => J p.1) (encProd encBits encUnary)
       encUnary := by fun_prop
   have hW' : ComputableInPolyTime (fun p : List Bool × ℕ => width cT dT cI a J p.1)
-      (encPair encBits encUnary) encUnary := by fun_prop
+      (encProd encBits encUnary) encUnary := by fun_prop
   have hv' : ComputableInPolyTime (fun p : List Bool × ℕ =>
-      outVar (k := k) (State := State) cT dT a J p.1) (encPair encBits encUnary) encUnary := by
+      outVar (k := k) (State := State) cT dT a J p.1) (encProd encBits encUnary) encUnary := by
     fun_prop
-  have hp : ComputableInPolyTime (fun p : List Bool × ℕ => p.2) (encPair encBits encUnary)
+  have hp : ComputableInPolyTime (fun p : List Bool × ℕ => p.2) (encProd encBits encUnary)
       encUnary := by fun_prop
   exact ComputableInPolyTime.bitsAppend (computableInPolyTime_unaryWord hJ' hp)
     (computableInPolyTime_unaryWord hW' hv')
@@ -252,49 +252,49 @@ theorem computableInPolyTime_certClauses
       (width cT dT cI a J) encBits encUnary) :
     ComputableInPolyTime
       (fun q : (List Bool × ℕ) × ℕ => certClauses cT dT cI a J q.1.1 q.1.2 q.2)
-      (encPair (encPair encBits encUnary) encUnary) encCNF := by
+      (encProd (encProd encBits encUnary) encUnary) encCNF := by
   have hx : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ => q.1.1)
-      (encPair (encPair encBits encUnary) encUnary) encBits := by fun_prop
+      (encProd (encProd encBits encUnary) encUnary) encBits := by fun_prop
   have hj : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ => q.1.2)
-      (encPair (encPair encBits encUnary) encUnary) encUnary := by fun_prop
+      (encProd (encProd encBits encUnary) encUnary) encUnary := by fun_prop
   have hp : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ => q.2)
-      (encPair (encPair encBits encUnary) encUnary) encUnary := by fun_prop
+      (encProd (encProd encBits encUnary) encUnary) encUnary := by fun_prop
   have hJ' : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ => J q.1.1)
-      (encPair (encPair encBits encUnary) encUnary) encUnary := hJ.comp hx
+      (encProd (encProd encBits encUnary) encUnary) encUnary := hJ.comp hx
   have hW' : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ => width cT dT cI a J q.1.1)
-      (encPair (encPair encBits encUnary) encUnary) encUnary := hW.comp hx
+      (encProd (encProd encBits encUnary) encUnary) encUnary := hW.comp hx
   have hlen := ComputableInPolyTime.length_bits_comp hx
   have hbound : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ =>
-      2 * q.1.1.length + 1 + J q.1.1) (encPair (encPair encBits encUnary) encUnary)
+      2 * q.1.1.length + 1 + J q.1.1) (encProd (encProd encBits encUnary) encUnary)
       encUnary := by fun_prop
   have hvar : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ =>
       q.1.2 * width cT dT cI a J q.1.1 + Nat.pair 1 q.2)
-      (encPair (encPair encBits encUnary) encUnary) encNat :=
+      (encProd (encProd encBits encUnary) encUnary) encNat :=
     ComputableInPolyTime.unary_to_binary.comp
       (unary_add' (unary_mul' hj hW') (ComputableInPolyTime.unary_pair.comp
         ((ComputableInPolyTime.const 1).prod hp)))
   have hlive : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ =>
       J q.1.1 * width cT dT cI a J q.1.1 + (q.2 - (2 * q.1.1.length + 1 + J q.1.1)))
-      (encPair (encPair encBits encUnary) encUnary) encNat :=
+      (encProd (encProd encBits encUnary) encUnary) encNat :=
     ComputableInPolyTime.unary_to_binary.comp
       (unary_add' (unary_mul' hJ' hW') (unary_sub' hp hbound))
   have hbit : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ =>
       (delimit q.1.1 ++ unaryWord (J q.1.1) q.1.2).getD q.2 false)
-      (encPair (encPair encBits encUnary) encUnary) encBool :=
+      (encProd (encProd encBits encUnary) encUnary) encBool :=
     bitsGetDWithInput (ComputableInPolyTime.bitsAppend (ComputableInPolyTime.delimit.comp hx)
       (computableInPolyTime_unaryWord hJ' hj)) hp false
   have hc := unary_lt' hp hbound
   have hthen : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ =>
       [[(q.1.2 * width cT dT cI a J q.1.1 + Nat.pair 1 q.2,
         (delimit q.1.1 ++ unaryWord (J q.1.1) q.1.2).getD q.2 false)]])
-      (encPair (encPair encBits encUnary) encUnary) encCNF :=
+      (encProd (encProd encBits encUnary) encUnary) encCNF :=
     cons' (cons' (hvar.prod hbit) (const [])) (const [])
   have helse : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ =>
       [[(q.1.2 * width cT dT cI a J q.1.1 + Nat.pair 1 q.2, true),
           (J q.1.1 * width cT dT cI a J q.1.1 + (q.2 - (2 * q.1.1.length + 1 + J q.1.1)), false)],
         [(q.1.2 * width cT dT cI a J q.1.1 + Nat.pair 1 q.2, false),
           (J q.1.1 * width cT dT cI a J q.1.1 + (q.2 - (2 * q.1.1.length + 1 + J q.1.1)), true)]])
-      (encPair (encPair encBits encUnary) encUnary) encCNF :=
+      (encProd (encProd encBits encUnary) encUnary) encCNF :=
     cons' (cons' (hvar.prod (const true)) (cons' (hlive.prod (const false)) (const [])))
       (cons' (cons' (hvar.prod (const false)) (cons' (hlive.prod (const true)) (const [])))
         (const []))
@@ -317,22 +317,22 @@ theorem computableInPolyTime_checkFormula (tm : MultiTapeTM k Bool State) (cT dT
   have hL := computableInPolyTime_wordLength ha hJ
   have hS := computableInPolyTime_steps cT dT ha hJ
   have hL' : ComputableInPolyTime (fun p : List Bool × ℕ => wordLength a J p.1)
-      (encPair encBits encUnary) encUnary := by fun_prop
+      (encProd encBits encUnary) encUnary := by fun_prop
   have hS' : ComputableInPolyTime (fun p : List Bool × ℕ => steps cT dT a J p.1)
-      (encPair encBits encUnary) encUnary := by fun_prop
+      (encProd encBits encUnary) encUnary := by fun_prop
   have hW' : ComputableInPolyTime (fun p : List Bool × ℕ => width cT dT cI a J p.1)
-      (encPair encBits encUnary) encUnary := by fun_prop
+      (encProd encBits encUnary) encUnary := by fun_prop
   have hblock : ComputableInPolyTime
       (fun p : List Bool × ℕ => blockClauses tm cT dT cI a J p.1 p.2)
-      (encPair encBits encUnary) encCNF := by
+      (encProd encBits encUnary) encCNF := by
     simp only [blockClauses_eq]
     have hq : ComputableInPolyTime (fun p : List Bool × ℕ =>
         (([] : List Bool), (wordLength a J p.1, steps cT dT a J p.1)))
-        (encPair encBits encUnary) (encPair encBits (encPair encUnary encUnary)) :=
+        (encProd encBits encUnary) (encProd encBits (encProd encUnary encUnary)) :=
       (ComputableInPolyTime.const ([] : List Bool)).prod (hL'.prod hS')
     have hrt : ComputableInPolyTime (fun p : List Bool × ℕ =>
         runTableau tm [] (wordLength a J p.1) (steps cT dT a J p.1))
-        (encPair encBits encUnary) (encCNFOver encVar) :=
+        (encProd encBits encUnary) (encCNFOver encVar) :=
       ComputableInPolyTime.comp (g := fun p : List Bool × ℕ =>
         (([] : List Bool), (wordLength a J p.1, steps cT dT a J p.1)))
         (f := fun q : List Bool × ℕ × ℕ => runTableau tm q.1 q.2.1 q.2.2)
@@ -341,14 +341,14 @@ theorem computableInPolyTime_checkFormula (tm : MultiTapeTM k Bool State) (cT dT
       ComputableInPolyTime.of_eq fun _ => rfl
     have hj : ComputableInPolyTime
         (fun q : (List Bool × ℕ) × Var k State => q.1.2)
-        (encPair (encPair encBits encUnary) encVar) encUnary := by fun_prop
+        (encProd (encProd encBits encUnary) encVar) encUnary := by fun_prop
     have hW'' : ComputableInPolyTime
         (fun q : (List Bool × ℕ) × Var k State => width cT dT cI a J q.1.1)
-        (encPair (encPair encBits encUnary) encVar) encUnary := by fun_prop
+        (encProd (encProd encBits encUnary) encVar) encUnary := by fun_prop
     have hf : ComputableInPolyTime
         (fun q : (List Bool × ℕ) × Var k State =>
           q.1.2 * width cT dT cI a J q.1.1 + Var.index q.2)
-        (encPair (encPair encBits encUnary) encVar) encNat :=
+        (encProd (encProd encBits encUnary) encVar) encNat :=
       ComputableInPolyTime.unary_to_binary.comp
         (unary_add' (unary_mul' hj hW'') (hidx.comp (ComputableInPolyTime.snd _ _)))
     refine ComputableInPolyTime.listAppend'
@@ -367,24 +367,24 @@ theorem computableInPolyTime_guessed_code (cT dT cI : ℕ)
     (hJ : ComputableInPolyTime J encBits encUnary) (dG : ℕ) :
     ComputableInPolyTime (fun p : List Bool × List Bool =>
       (guessed cT dT cI a J dG p.1 p.2).code)
-      (encPair encBits encBits) (Circuit.encCode Unbounded.encExtOp) := by
+      (encProd encBits encBits) (Circuit.encCode Unbounded.encExtOp) := by
   have hW := computableInPolyTime_width cT dT cI ha hJ
   have hr : ComputableInPolyTime (fun p : List Bool × List Bool =>
-      J p.1 + width cT dT cI a J p.1 + a p.1) (encPair encBits encBits) encUnary := by
+      J p.1 + width cT dT cI a J p.1 + a p.1) (encProd encBits encBits) encUnary := by
     fun_prop
   have he : ComputableInPolyTime (fun p : List Bool × List Bool => p.2)
-      (encPair encBits encBits) encBits := by fun_prop
+      (encProd encBits encBits) encBits := by fun_prop
   have hopt := computableInPolyTime_decodeExtWitness hr he dG
   have hfallback : ComputableInPolyTime (fun p : List Bool × List Bool =>
       ([(Unbounded.ExtOp.ac (.or 0), ([] : List ℕ))],
         [J p.1 + width cT dT cI a J p.1 + a p.1]))
-      (encPair encBits encBits) (Circuit.encCode Unbounded.encExtOp) :=
+      (encProd encBits encBits) (Circuit.encCode Unbounded.encExtOp) :=
     (ComputableInPolyTime.const [(Unbounded.ExtOp.ac (.or 0), ([] : List ℕ))]).prod
       ((ComputableInPolyTime.unary_to_binary.comp hr).cons' (ComputableInPolyTime.const []))
   have hbody : ComputableInPolyTime
       (fun s : (List Bool × List Bool) × (Σ n, Circuit Unbounded.extSignature n 1) =>
         s.2.2.code)
-      (encPair (encPair encBits encBits) (Unbounded.encExtCircuit 1))
+      (encProd (encProd encBits encBits) (Unbounded.encExtCircuit 1))
       (Circuit.encCode Unbounded.encExtOp) :=
     (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature)
       Unbounded.encExtOp 1).snd'.comp (ComputableInPolyTime.snd _ _)
@@ -415,24 +415,24 @@ theorem computableInPolyTime_checkCircuit_code (tm : MultiTapeTM k Bool State) (
     (hJ : ComputableInPolyTime J encBits encUnary) (dG : ℕ) :
     ComputableInPolyTime (fun p : List Bool × List Bool =>
       (checkCircuit tm cT dT cI a J dG p.1 p.2).code)
-      (encPair encBits encBits) (Circuit.encCode Unbounded.encExtOp) := by
+      (encProd encBits encBits) (Circuit.encCode Unbounded.encExtOp) := by
   simp only [code_checkCircuit]
   have hW := computableInPolyTime_width cT dT cI ha hJ
   have hx : ComputableInPolyTime (fun p : List Bool × List Bool => p.1)
-      (encPair encBits encBits) encBits := by fun_prop
+      (encProd encBits encBits) encBits := by fun_prop
   have ha' : ComputableInPolyTime (fun p : List Bool × List Bool => a p.1)
-      (encPair encBits encBits) encUnary := by fun_prop
+      (encProd encBits encBits) encUnary := by fun_prop
   have hn : ComputableInPolyTime (fun p : List Bool × List Bool =>
-      J p.1 * width cT dT cI a J p.1 + a p.1) (encPair encBits encBits) encNat := by
+      J p.1 * width cT dT cI a J p.1 + a p.1) (encProd encBits encBits) encNat := by
     have : ComputableInPolyTime (fun p : List Bool × List Bool =>
-        J p.1 * width cT dT cI a J p.1 + a p.1) (encPair encBits encBits) encUnary := by
+        J p.1 * width cT dT cI a J p.1 + a p.1) (encProd encBits encBits) encUnary := by
       fun_prop
     exact ComputableInPolyTime.unary_to_binary.comp this
   have hΦ : ComputableInPolyTime (fun p : List Bool × List Bool =>
-      checkFormula tm cT dT cI a J p.1) (encPair encBits encBits) encCNF :=
+      checkFormula tm cT dT cI a J p.1) (encProd encBits encBits) encCNF :=
     (computableInPolyTime_checkFormula tm cT dT cI ha hJ).comp hx
   have hprefix : ComputableInPolyTime (fun p : List Bool × List Bool =>
-      checkPrefixes cT dT cI a J p.1) (encPair encBits encBits) (encList encBits) :=
+      checkPrefixes cT dT cI a J p.1) (encProd encBits encBits) (encList encBits) :=
     (computableInPolyTime_checkPrefixes cT dT cI ha hJ).comp hx
   exact Circuit.computableInPolyTime_compCode
     (ComputableInPolyTime.unary_to_binary.comp ha')
@@ -450,16 +450,16 @@ theorem computableInPolyTime_decoderCircuit_code (k : ℕ) (State : Type) [Finty
     (hv : ∀ x, outVar (k := k) (State := State) cT dT a J x ≤ width cT dT cI a J x) :
     ComputableInPolyTime (fun p : List Bool × List Bool =>
       (decoderCircuit (k := k) (State := State) cT dT cI a J dG p.1 p.2).code)
-      (encPair encBits encBits) (Circuit.encCode Unbounded.encExtOp) := by
+      (encProd encBits encBits) (Circuit.encCode Unbounded.encExtOp) := by
   simp only [fun p : List Bool × List Bool => code_decoderCircuit (k := k) (State := State)
     (cT := cT) (dT := dT) (cI := cI) (a := a) (J := J) dG p.1 p.2 (hv p.1)]
   have hx : ComputableInPolyTime (fun p : List Bool × List Bool => p.1)
-      (encPair encBits encBits) encBits := by fun_prop
+      (encProd encBits encBits) encBits := by fun_prop
   have ha' : ComputableInPolyTime (fun p : List Bool × List Bool => a p.1)
-      (encPair encBits encBits) encUnary := by fun_prop
+      (encProd encBits encBits) encUnary := by fun_prop
   have hprefix : ComputableInPolyTime (fun p : List Bool × List Bool =>
       decoderPrefixes (k := k) (State := State) cT dT cI a J p.1)
-      (encPair encBits encBits) (encList encBits) :=
+      (encProd encBits encBits) (encList encBits) :=
     (computableInPolyTime_decoderPrefixes k State cT dT cI ha hJ).comp hx
   exact Unbounded.computableInPolyTime_evalTableCode ha'
     (computableInPolyTime_guessed_code cT dT cI ha hJ dG) hprefix

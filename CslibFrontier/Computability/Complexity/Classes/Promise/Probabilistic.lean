@@ -83,7 +83,7 @@ variable {α : Type} {enc : α ↪ List Bool} {Q : PromiseProblem α} {A : Set �
 string on every yes-instance and rejects at least half on every no-instance. -/
 theorem mem_PromiseCoRP_iff : Q ∈ PromiseCoRP enc ↔
     ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-      ComputableInPolyTime V (encPair enc encBits) encBool ∧
+      ComputableInPolyTime V (encProd enc encBits) encBool ∧
       (∀ a ∈ Q.yes, ∀ r : Fin (p.eval (enc a).length) → Bool, V (a, List.ofFn r) = true) ∧
       ∀ a ∈ Q.no, 2 ^ p.eval (enc a).length ≤
         2 * (Finset.univ.filter fun r : Fin (p.eval (enc a).length) → Bool =>

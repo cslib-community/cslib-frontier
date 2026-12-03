@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Time
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreePrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
@@ -69,5 +70,17 @@ example : partition ([true, false, true], 1, 1) = ([true], [false], [true]) := r
 example : partition ([true, false], 0, 0) = ([], [], [true, false]) := rfl
 example : partition ([true, false], 100, 100) = ([true, false], [], []) := by decide
 example : partition ([], 100, 100) = ([], [], []) := by decide
+
+-- The first row encrypts two different messages under the same destination key.
+-- The second row leaves its last allocated seed unused.
+example : Cslib.Crypto.Homomorphic.Leveled.keyLinkEncryptionCalls 7 1 2 false
+    [([true], [true, false]), ([false], [false]), ([true, true], [])] [true, false, false, true] =
+      [((7, [false], true), [true]), ((7, [false], false), [false]),
+        ((7, [true, true], false), [false])] := by decide
+
+-- The splice inserts the challenge between these calls without encrypting it.
+example : Cslib.Crypto.Homomorphic.Leveled.spliceEncryptionCalls 7 1 3 []
+    ([false], [true, false, true]) ([true], []) [] 1 [true, false] =
+      [((7, [true], false), [true]), ((7, [true], true), [false])] := by decide
 
 end CslibFrontierTests.Crypto.LeveledTapePartition

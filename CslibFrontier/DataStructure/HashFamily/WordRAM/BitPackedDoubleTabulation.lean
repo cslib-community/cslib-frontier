@@ -892,12 +892,6 @@ theorem memoryCost_innerStepGenProg (p : (HashParams × (ℕ × ℕ)) × ((ℕ �
   rcases p with ⟨⟨hp, base, j⟩, ⟨i, y_acc⟩, r_cur⟩
   rfl
 
-private theorem memoryCost_innerStepGenProg_pos (p : (HashParams × (ℕ × ℕ)) × ((ℕ × ℕ) × ℕ))
-    (s : Memory.State) :
-    1 ≤ memoryCost (innerStepGenProg p) s := by
-  rcases p with ⟨⟨hp, base, j⟩, ⟨i, y_acc⟩, r_cur⟩
-  simp
-
 /-- Precondition for `innerStepGenProg`. -/
 @[expose] def InnerStepGenPre (w : ℕ) :
     (HashParams × (ℕ × ℕ)) × ((ℕ × ℕ) × ℕ) → Memory.State → Prop
@@ -968,18 +962,6 @@ private theorem realizes_innerStepGen :
     ((HashParams × (ℕ × ℕ)) × ((ℕ × ℕ) × ℕ)) × ℕ → Memory.Prog ((ℕ × ℕ) × ℕ)
   | ((ctx, st), n) => iterate innerStepGenProg ctx n st
 
-private theorem realizes_innerLoopGen :
-    Realizes .exact innerLoopGenProg
-      (WordEncoding.encode (α := ((HashParams × (ℕ × ℕ)) × ((ℕ × ℕ) × ℕ)) × ℕ))
-      (WordEncoding.encode (α := (ℕ × ℕ) × ℕ))
-      (fun w ((ctx, st), n) s => iterationSafe innerStepGenProg InnerStepGenPre w ctx n st s)
-      (fun _ _ => 0) :=
-  Realizes.iterate₀
-    (WordEncoding.encode (α := HashParams × (ℕ × ℕ)))
-    (WordEncoding.encode (α := (ℕ × ℕ) × ℕ))
-    realizes_innerStepGen
-    memoryCost_innerStepGenProg_pos
-
 /-- Outer-loop body (`p = ((hp, (base, (s_val, rKey))), (j, out_acc))`): computes `y_j` across all
 `c_tab + 1` characters, reads `T₂[j, y_j]`, and XORs into `out_acc`. -/
 @[expose] def outerStepGenProg :
@@ -1043,12 +1025,6 @@ private theorem memoryCost_outerStepGenProg
     memoryCost_readPackedProg]
   ring
 
-private theorem memoryCost_outerStepGenProg_pos
-    (p : (HashParams × (ℕ × (ℕ × ℕ))) × (ℕ × ℕ)) (s : Memory.State) :
-    1 ≤ memoryCost (outerStepGenProg p) s := by
-  rcases p with ⟨⟨hp, base, s_val, rKey⟩, j, out_acc⟩
-  rw [memoryCost_outerStepGenProg]; omega
-
 /-- Loop-safety, state-preservation, and accumulator-range invariant for `innerStepGenProg`. -/
 theorem innerLoop_invariant {w : ℕ} {hp : HashParams} {base j : ℕ} {s : Memory.State}
     (henv : HashEnv w hp base) (hj : j < hpD hp) :
@@ -1097,7 +1073,7 @@ private theorem realizes_outerStepGen :
       (WordEncoding.encode (α := ℕ × ℕ))
       OuterStepGenPre
       (fun _ _ => 0) := by
-  realize [realizes_innerLoopGen, realizes_readPackedGen]
+  realize [realizes_innerStepGen, realizes_readPackedGen]
   all_goals (
     rcases d with ⟨⟨hp, base, s_val, rKey⟩, j, out⟩
     obtain ⟨henv, hs_lt, hj_lt, hout_lt⟩ := h
@@ -1110,7 +1086,7 @@ private theorem realizes_outerStepGen :
       hpD_mk, innerLoopGenProg, readPackedGenProg, clientResult_readPackedProg] at *
     have htop := topRead_realizeObligs (i := c_tab) hw hb.le htop_lt hfit_sp (by omega) hj_lt hs_lt
   )
-  · exact hinv.1
+  · exact iterationSafe_imp hinv.1 (fun _ => rfl) (fun _ _ hs => hs)
   · exact htop.1
   · exact htop.2.1
   · exact htop.2.2.1
@@ -1128,18 +1104,6 @@ private theorem realizes_outerStepGen :
 @[expose] def outerLoopGenProg :
     ((HashParams × (ℕ × (ℕ × ℕ))) × (ℕ × ℕ)) × ℕ → Memory.Prog (ℕ × ℕ)
   | ((ctx, st), n) => iterate outerStepGenProg ctx n st
-
-private theorem realizes_outerLoopGen :
-    Realizes .exact outerLoopGenProg
-      (WordEncoding.encode (α := ((HashParams × (ℕ × (ℕ × ℕ))) × (ℕ × ℕ)) × ℕ))
-      (WordEncoding.encode (α := ℕ × ℕ))
-      (fun w ((ctx, st), n) s => iterationSafe outerStepGenProg OuterStepGenPre w ctx n st s)
-      (fun _ _ => 0) :=
-  Realizes.iterate₀
-    (WordEncoding.encode (α := HashParams × (ℕ × (ℕ × ℕ))))
-    (WordEncoding.encode (α := ℕ × ℕ))
-    realizes_outerStepGen
-    memoryCost_outerStepGenProg_pos
 
 private theorem outerLoop_invariant {w : ℕ} {hp : HashParams} {base s_val rKey : ℕ}
     {s : Memory.State}
@@ -1207,7 +1171,9 @@ theorem realizes_evalGen :
       (WordEncoding.encode (α := ℕ))
       EvalGenPre
       (fun _ _ => 0) := by
-  realize [realizes_outerLoopGen]
+  have hcost : ∀ p s, 1 ≤ memoryCost (outerStepGenProg p) s := fun ⟨⟨_, _, _, _⟩, _, _⟩ s => by
+    rw [memoryCost_outerStepGenProg]; omega
+  realize [realizes_outerStepGen, hcost]
   all_goals (
     rcases d with ⟨hp, ⟨base, s_val⟩, u_val⟩
     obtain ⟨henv, hα_le, hs_lt, hu_le⟩ := h
@@ -1236,8 +1202,10 @@ theorem realizes_evalGen :
   · exact Nat.one_lt_two_pow hw.ne'
   · exact h13.trans_le hpow
   · exact h11.trans_le hpow
-  · exact (outerLoop_invariant henv' (by simpa only [hpPowB_mk] using hs_lt) d_par 0 0
-      (by simp only [hpD_mk]; omega) (by simp only [hpMOut_mk]; exact Nat.two_pow_pos M_out)).1
+  · exact iterationSafe_imp (outerLoop_invariant henv' (by simpa only [hpPowB_mk] using hs_lt)
+      d_par 0 0 (by simp only [hpD_mk]; omega)
+      (by simp only [hpMOut_mk]; exact Nat.two_pow_pos M_out)).1
+      (fun _ => rfl) (fun _ _ hs => hs)
 
 /-! ### Functional correctness, `ValidHistory`, and `memoryCost` of `evalProg` -/
 

@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.Submodular.Basic
 public import CslibFrontier.Algorithms.Lean.Submodular.Greedy
 public import CslibFrontier.GameTheory.Network.InfluenceModels
+import CslibFrontier.Foundations.Probability.SecondMoment
+import Mathlib.Probability.Distributions.Bernoulli
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.MeasureTheory.Measure.Haar.Unique
@@ -157,57 +159,6 @@ private theorem liveGraphWeight_eq_zero_of_not_le {V : Type*} [Fintype V] {G : D
     exact hne (Finset.prod_eq_zero (Finset.mem_univ (u, v))
       (by simp [huv, IC.edgeProb_eq_zero_of_not_adj u v hno]))
 
-/-- Sum of independent Bernoulli product weights over subsets `E ⊆ U` containing `inSet` and
-disjoint from `outSet`. -/
-private theorem sum_powerset_bernWeight {α : Type*} [DecidableEq α] (p : α → ℝ)
-    (U inSet outSet : Finset α) (hin : inSet ⊆ U) (hout : outSet ⊆ U)
-    (hdisj : Disjoint inSet outSet) :
-    (∑ E ∈ U.powerset with inSet ⊆ E ∧ Disjoint E outSet,
-        ∏ a ∈ U, (if a ∈ E then p a else 1 - p a)) =
-      (∏ a ∈ inSet, p a) * (∏ a ∈ outSet, (1 - p a)) := by
-  let f (a : α) : ℝ := if a ∈ outSet then 0 else p a
-  let g (a : α) : ℝ := if a ∈ inSet then 0 else 1 - p a
-  have hlhs : ∏ a ∈ U, (f a + g a) = (∏ a ∈ inSet, p a) * (∏ a ∈ outSet, (1 - p a)) := by
-    have hfree : ∏ a ∈ U \ (inSet ∪ outSet), (f a + g a) = 1 := Finset.prod_eq_one fun a ha => by
-      rcases Finset.notMem_union.mp (Finset.mem_sdiff.mp ha).2 with ⟨h1, h2⟩
-      simp only [f, g, h1, h2, ↓reduceIte]; ring
-    rw [← Finset.prod_sdiff (Finset.union_subset hin hout), hfree, one_mul, Finset.prod_union hdisj]
-    congr 1
-    · exact Finset.prod_congr rfl fun a ha => by
-        simp [f, g, ha, Finset.disjoint_left.mp hdisj ha]
-    · exact Finset.prod_congr rfl fun a ha => by
-        simp [f, g, ha, Finset.disjoint_right.mp hdisj ha]
-  rw [← hlhs, Finset.prod_add,
-    ← Finset.sum_subset (Finset.filter_subset (fun E => inSet ⊆ E ∧ Disjoint E outSet) U.powerset)]
-  · refine Finset.sum_congr rfl fun E hE => ?_
-    rcases Finset.mem_filter.mp hE with ⟨hEU, hinE, hEout⟩
-    rw [← Finset.prod_sdiff (Finset.mem_powerset.mp hEU), mul_comm]
-    congr 1
-    · exact Finset.prod_congr rfl fun a ha => by simp [f, ha, Finset.disjoint_left.mp hEout ha]
-    · exact Finset.prod_congr rfl fun a ha => by
-        rcases Finset.mem_sdiff.mp ha with ⟨_, haE⟩
-        simp [g, haE, mt (@hinE a) haE]
-  · intro E hEU hnot
-    rw [Finset.mem_filter] at hnot
-    by_cases h1 : inSet ⊆ E
-    · obtain ⟨a, haE, haout⟩ := Finset.not_disjoint_iff.mp fun h => hnot ⟨hEU, h1, h⟩
-      exact mul_eq_zero_of_left (Finset.prod_eq_zero haE (by simp [f, haout])) _
-    · obtain ⟨a, hain, haE⟩ := Finset.not_subset.mp h1
-      exact mul_eq_zero_of_right _
-        (Finset.prod_eq_zero (Finset.mem_sdiff.mpr ⟨hin hain, haE⟩) (by simp [g, hain]))
-
-/-- Equivalence between `Digraph V` and edge sets `Finset (V × V)`. -/
-private noncomputable def digraphEquivEdgeFinset (V : Type*) [DecidableEq V] [Fintype V] :
-    Digraph V ≃ Finset (V × V) where
-  toFun H := open scoped Classical in Finset.univ.filter fun e : V × V => H.Adj e.1 e.2
-  invFun E := ⟨fun u v => (u, v) ∈ E⟩
-  left_inv H := by
-    ext u v
-    simp
-  right_inv E := by
-    ext ⟨u, v⟩
-    simp
-
 /-- Modifying incoming edges into a vertex `v ∈ B` already in the seed set `B` leaves
 `liveReachable · B` unchanged. -/
 private theorem liveReachable_congr_inEdges {V : Type*} [DecidableEq V] [Fintype V]
@@ -248,6 +199,83 @@ private theorem survivalProb_toCascadeModel (w : V) (X : Finset V) :
     rw [IC.toCascadeModel.survivalProb_insert w hu, ih, Finset.prod_insert hu, mul_comm,
       IC.toCascadeModel_prob]
 
+section EdgeLaw
+
+omit [DecidableRel G.Adj]
+open ProbabilityTheory
+
+-- The product coordinates are the ordered edge propositions, including loops.
+private noncomputable abbrev edgeLaw (e : V × V) : Measure Prop :=
+  bernoulliMeasure True False
+    ⟨IC.edgeProb e.1 e.2, IC.edgeProb_nonneg _ _, IC.edgeProb_le_one _ _⟩
+
+private def graphOfEdges (x : V × V → Prop) : Digraph V := ⟨fun u v => x (u, v)⟩
+
+private theorem sum_liveGraphWeight_eq_measure (P : Digraph V → Prop) [DecidablePred P] :
+    (∑ H : Digraph V with P H, liveGraphWeight IC H) =
+      (Measure.pi (edgeLaw IC)).real {x | P (graphOfEdges x)} := by
+  classical
+  have hmass (H : Digraph V) :
+      (Measure.pi (edgeLaw IC)).real (graphOfEdges ⁻¹' {H}) = liveGraphWeight IC H := by
+    have hfiber : graphOfEdges ⁻¹' {H} = {fun e : V × V => H.Adj e.1 e.2} := by
+      ext x
+      change (graphOfEdges x = H) ↔ x = _
+      exact ⟨fun h => funext fun ⟨u, v⟩ => congrArg (fun K : Digraph V => K.Adj u v) h,
+        fun h => by subst x; rfl⟩
+    rw [hfiber, measureReal_def, Measure.pi_singleton, ENNReal.toReal_prod, liveGraphWeight]
+    refine Finset.prod_congr rfl fun e _ => ?_
+    change (edgeLaw IC e).real {_} = _
+    by_cases h : H.Adj e.1 e.2 <;> simp [edgeLaw, h]
+  simp_rw [← hmass]
+  simpa only [Finset.coe_filter, Finset.coe_univ, Set.sep_univ, Set.preimage_ofPred_eq,
+    Finset.mem_univ, true_and] using
+    sum_measureReal_preimage_singleton (μ := Measure.pi (edgeLaw IC))
+      (Finset.univ.filter P) (f := graphOfEdges) (fun _ _ => (Set.toFinite _).measurableSet)
+
+open scoped Classical in
+private theorem liveGraphWeight_factor (F inE outE : Finset (V × V)) (P : Digraph V → Prop)
+    [DecidablePred P] (hin : inE ⊆ F) (hout : outE ⊆ F) (hdisj : Disjoint inE outE)
+    (hP : ∀ H₁ H₂ : Digraph V, (∀ e ∉ F, H₁.Adj e.1 e.2 ↔ H₂.Adj e.1 e.2) → (P H₁ ↔ P H₂)) :
+    (∑ H : Digraph V with P H ∧ (∀ e ∈ inE, H.Adj e.1 e.2) ∧ (∀ e ∈ outE, ¬ H.Adj e.1 e.2),
+      liveGraphWeight IC H) =
+      ((∏ e ∈ inE, IC.edgeProb e.1 e.2) * (∏ e ∈ outE, (1 - IC.edgeProb e.1 e.2))) *
+        ∑ H : Digraph V with P H, liveGraphWeight IC H := by
+  classical
+  let A := {x : V × V → Prop | P (graphOfEdges x)}
+  let B := {x : V × V → Prop | (∀ e ∈ inE, x e) ∧ ∀ e ∈ outE, ¬ x e}
+  have hind : IndepSet A B (Measure.pi (edgeLaw IC)) := by
+    apply indepSet_pi_of_dependsOn (S := (F : Set (V × V))ᶜ) (T := F)
+      (Set.toFinite _).measurableSet (Set.toFinite _).measurableSet _ _ disjoint_compl_left
+    · intro x y hxy
+      exact propext (hP _ _ fun e he => Iff.of_eq (hxy e he))
+    · intro x y hxy
+      simp only [B, Set.mem_ofPred_eq]
+      exact propext (and_congr
+        (forall₂_congr fun e he => Iff.of_eq (hxy e (hin he)))
+        (forall₂_congr fun e he => not_congr (Iff.of_eq (hxy e (hout he)))))
+  let bit (e : V × V) : Set Prop := if e ∈ inE then {True} else {False}
+  have hcyl : B = ((inE ∪ outE : Finset _) : Set (V × V)).pi bit := by
+    ext x
+    rw [Finset.coe_union, Set.union_pi]
+    exact and_congr (forall₂_congr fun e he => by simp [bit, he])
+      (forall₂_congr fun e he => by simp [bit, Finset.disjoint_right.mp hdisj he])
+  have hmass : (Measure.pi (edgeLaw IC)).real B =
+      (∏ e ∈ inE, IC.edgeProb e.1 e.2) * ∏ e ∈ outE, (1 - IC.edgeProb e.1 e.2) := by
+    rw [hcyl, measureReal_def, Measure.pi_pi_finset, ENNReal.toReal_prod, Finset.prod_union hdisj]
+    congr 1
+    · exact Finset.prod_congr rfl fun e he => by
+        change (edgeLaw IC e).real (bit e) = _
+        simp [bit, he, edgeLaw]
+    · exact Finset.prod_congr rfl fun e he => by
+        change (edgeLaw IC e).real (bit e) = _
+        simp [bit, Finset.disjoint_right.mp hdisj he, edgeLaw]
+  rw [sum_liveGraphWeight_eq_measure, sum_liveGraphWeight_eq_measure, ← hmass, mul_comm]
+  have hinter := (indepSet_iff_measure_inter_eq_mul (Set.toFinite _).measurableSet
+    (Set.toFinite _).measurableSet _).1 hind
+  exact (congrArg ENNReal.toReal hinter).trans ENNReal.toReal_mul
+
+end EdgeLaw
+
 /-- **Live-Edge Distribution Equivalence** ([KempeKleinbergTardos2003]; [Kleinberg2007],
 Section 24.4, pp. 625–626): under any valid attempt schedule `nextEdge`, the Independent Cascade
 probability of terminating at active set `A` equals the total weight of realized live-edge graphs
@@ -259,78 +287,6 @@ theorem activeSetProb_eq_sum_liveGraphWeight
     IC.toCascadeModel.activeSetProb nextEdge S A =
       ∑ H : Digraph V with liveReachable H S = A, liveGraphWeight IC H := by
   classical
-  let toE := digraphEquivEdgeFinset V
-  -- Independence on a subset `F` of potential edges: when `P` depends only on `Fᶜ` and
-  -- `inE, outE ⊆ F` are disjoint, the Bernoulli weight factors into `inE`/`outE` times `Fᶜ`.
-  have hfactor : ∀ (F inE outE : Finset (V × V)) (P : Digraph V → Prop) [DecidablePred P],
-      inE ⊆ F → outE ⊆ F → Disjoint inE outE →
-      (∀ H₁ H₂ : Digraph V, (∀ e ∉ F, H₁.Adj e.1 e.2 ↔ H₂.Adj e.1 e.2) → (P H₁ ↔ P H₂)) →
-      (∑ H : Digraph V with P H ∧ (∀ e ∈ inE, H.Adj e.1 e.2) ∧ (∀ e ∈ outE, ¬ H.Adj e.1 e.2),
-        liveGraphWeight IC H) =
-      ((∏ e ∈ inE, IC.edgeProb e.1 e.2) * (∏ e ∈ outE, (1 - IC.edgeProb e.1 e.2))) *
-        ∑ E₀ ∈ (Finset.univ \ F).powerset with P (toE.symm E₀),
-          ∏ e ∈ Finset.univ \ F,
-            if e ∈ E₀ then IC.edgeProb e.1 e.2 else 1 - IC.edgeProb e.1 e.2 := by
-    intro F inE outE P _ hin hout hdisj hP
-    let R := (Finset.univ \ F).powerset.filter fun E₀ => P (toE.symm E₀)
-    let FV := F.powerset.filter fun E₁ => inE ⊆ E₁ ∧ Disjoint E₁ outE
-    have hbij : (∑ H : Digraph V with P H ∧ (∀ e ∈ inE, H.Adj e.1 e.2) ∧
-          (∀ e ∈ outE, ¬ H.Adj e.1 e.2), liveGraphWeight IC H) =
-        ∑ q ∈ R ×ˢ FV,
-          (∏ e ∈ Finset.univ \ F,
-            if e ∈ q.1 then IC.edgeProb e.1 e.2 else 1 - IC.edgeProb e.1 e.2) *
-          (∏ e ∈ F, if e ∈ q.2 then IC.edgeProb e.1 e.2 else 1 - IC.edgeProb e.1 e.2) := by
-      refine Finset.sum_bij' (fun H _ => (toE H \ F, toE H ∩ F))
-        (fun q _ => toE.symm (q.1 ∪ q.2)) ?_ ?_ ?_ ?_ ?_
-      · intro H hH
-        rcases (Finset.mem_filter.mp hH).2 with ⟨hPH, hHin, hHout⟩
-        refine Finset.mem_product.mpr ⟨Finset.mem_filter.mpr
-          ⟨Finset.mem_powerset.mpr (Finset.sdiff_subset_sdiff (Finset.subset_univ _) le_rfl),
-            (hP H _ fun e he => by simp [toE, digraphEquivEdgeFinset, he]).mp hPH⟩,
-          Finset.mem_filter.mpr ⟨Finset.mem_powerset.mpr Finset.inter_subset_right,
-            Finset.subset_inter
-              (fun e he => by simpa [toE, digraphEquivEdgeFinset] using hHin e he) hin,
-            Finset.disjoint_left.mpr fun e he heo => hHout e heo
-              (by simpa [toE, digraphEquivEdgeFinset] using (Finset.mem_inter.mp he).1)⟩⟩
-      · rintro ⟨E₀, E₁⟩ hq
-        rcases Finset.mem_product.mp hq with ⟨hR, hFV⟩
-        rcases Finset.mem_filter.mp hR with ⟨hE₀_sub, hPE₀⟩
-        rcases Finset.mem_filter.mp hFV with ⟨hE₁_sub, hinE₁, hdisjE₁⟩
-        have hE₀F := Finset.mem_powerset.mp hE₀_sub
-        have hE₁F := Finset.mem_powerset.mp hE₁_sub
-        refine Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-          (hP _ _ fun e he => by simp [toE, digraphEquivEdgeFinset, mt (@hE₁F e) he]).mpr hPE₀,
-          fun e he => Finset.mem_union.mpr (Or.inr (hinE₁ he)),
-          fun e he => by
-            have he₀ : e ∉ E₀ := fun h => (Finset.mem_sdiff.mp (hE₀F h)).2 (hout he)
-            have he₁ : e ∉ E₁ := fun h => Finset.disjoint_left.mp hdisjE₁ h he
-            simp [toE, digraphEquivEdgeFinset, he₀, he₁]⟩
-      · intro H _
-        rw [Finset.sdiff_union_inter, toE.symm_apply_apply]
-      · rintro ⟨E₀, E₁⟩ hq
-        rcases Finset.mem_product.mp hq with ⟨hR, hFV⟩
-        have hE₀F := Finset.mem_powerset.mp (Finset.mem_filter.mp hR).1
-        have hE₁F := Finset.mem_powerset.mp (Finset.mem_filter.mp hFV).1
-        rw [toE.apply_symm_apply]
-        refine Prod.ext (Finset.ext fun e => ?_) (Finset.ext fun e => ?_) <;>
-          simp only [Finset.mem_sdiff, Finset.mem_inter, Finset.mem_union]
-        · exact ⟨fun ⟨h, heF⟩ => h.resolve_right fun h1 => heF (hE₁F h1),
-            fun h => ⟨Or.inl h, (Finset.mem_sdiff.mp (hE₀F h)).2⟩⟩
-        · exact ⟨fun ⟨h, heF⟩ => h.resolve_left fun h0 => (Finset.mem_sdiff.mp (hE₀F h0)).2 heF,
-            fun h => ⟨Or.inr h, hE₁F h⟩⟩
-      · intro H _
-        unfold liveGraphWeight
-        rw [← Finset.prod_sdiff (Finset.subset_univ F)]
-        congr 1
-        · exact Finset.prod_congr rfl fun e he => by
-            simp [toE, digraphEquivEdgeFinset, (Finset.mem_sdiff.mp he).2]
-        · exact Finset.prod_congr rfl fun e he => by simp [toE, digraphEquivEdgeFinset, he]
-    rw [hbij, Finset.sum_product, mul_comm,
-      ← sum_powerset_bernWeight (fun e => IC.edgeProb e.1 e.2) F inE outE hin hout hdisj,
-      Finset.sum_mul]
-    refine Finset.sum_congr rfl fun _ _ => ?_
-    dsimp only
-    rw [Finset.mul_sum]
   have h0 := IC.toCascadeModel.activeSetProb_eq_of_step hvalid S A
     (fun active tried =>
       ∑ H : Digraph V with
@@ -373,11 +329,10 @@ theorem activeSetProb_eq_sum_liveGraphWeight
               implies_true, true_and, hmem_out] at hH hnot
             exact if hHG : H ≤ G then absurd ⟨hH, hreach_closed H hHG hH⟩ hnot
               else liveGraphWeight_eq_zero_of_not_le IC hHG
-        rw [hdrop, hfactor Finset.univ ∅ outEdges (fun _ => True) (Finset.empty_subset _)
-          (Finset.subset_univ _) (Finset.disjoint_empty_left _) (fun _ _ _ => Iff.rfl),
-          Finset.sdiff_self, Finset.powerset_empty,
-          Finset.filter_true_of_mem (fun _ _ => trivial)]
-        simp only [Finset.sum_singleton, Finset.prod_empty, one_mul, mul_one]
+        rw [hdrop, liveGraphWeight_factor IC Finset.univ ∅ outEdges (fun _ => True)
+          (Finset.empty_subset _) (Finset.subset_univ _) (Finset.disjoint_empty_left _)
+          (fun _ _ _ => Iff.rfl), sum_liveGraphWeight_eq_measure]
+        simp only [Finset.prod_empty, one_mul, Set.ofPred_true, probReal_univ, mul_one]
         rw [Finset.prod_biUnion]
         · exact Finset.prod_congr rfl fun w _ =>
             (Finset.prod_map _ _ _).trans (IC.survivalProb_toCascadeModel w (tried w)).symm
@@ -452,20 +407,13 @@ theorem activeSetProb_eq_sum_liveGraphWeight
             · exact hout (x, w) ⟨x, hx, rfl⟩
             · exact hno w (fun h => (Finset.mem_insert.mp h).elim hwv hw) x
                 (by simpa only [tried', Function.update_of_ne hwv] using hx)
-        have hrhs_eq : (∑ H : Digraph V with P H, liveGraphWeight IC H) =
-            ∑ E₀ ∈ (Finset.univ \ F).powerset with P (toE.symm E₀),
-              ∏ e ∈ Finset.univ \ F,
-                if e ∈ E₀ then IC.edgeProb e.1 e.2 else 1 - IC.edgeProb e.1 e.2 := by
-          simpa only [Finset.notMem_empty, IsEmpty.forall_iff, implies_true, and_true,
-            Finset.prod_empty, one_mul] using hfactor F ∅ ∅ P (Finset.empty_subset _)
-              (Finset.empty_subset _) (Finset.disjoint_empty_left _) hP
-        rw [hlhs_eq, hfactor F {(u, v)} outV P
+        rw [hlhs_eq, liveGraphWeight_factor IC F {(u, v)} outV P
           (Finset.singleton_subset_iff.mpr (by simp [F]))
           (Finset.forall_mem_map.mpr fun _ _ => Finset.mem_filter.mpr ⟨Finset.mem_univ _, rfl⟩)
           (Finset.disjoint_singleton_left.mpr fun h => by
             rcases Finset.mem_map.mp h with ⟨_, hx, ⟨⟩⟩
             exact hu_untried hx)
-          hP, ← hrhs_eq, Finset.prod_singleton, IC.survivalProb_toCascadeModel v (tried v),
+          hP, Finset.prod_singleton, IC.survivalProb_toCascadeModel v (tried v),
           Finset.prod_map]
         rfl
       · -- `¬ H.Adj u v` branch: identical filter to `tried'`.

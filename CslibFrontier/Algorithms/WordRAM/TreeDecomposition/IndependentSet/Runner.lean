@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.Model
-public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.Scan
+public import CslibFrontier.Computability.WordRAM.Realization.Absorb
 import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.InstDP
 -- `import all` only to unfold unexposed `MWISInstance.result` into `tablesInst` / `rootPassInst`.
 import all CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.Model

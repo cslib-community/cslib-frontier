@@ -10,13 +10,12 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.CSP.Declared
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.CSP.ToBoolean
+public import CslibFrontier.Computability.PolyTime.CSP.ToBoolean
 public import CslibFrontier.Computability.Complexity.FineGrained.CountingCSP
 import CslibFrontier.Computability.Complexity.FineGrained.CountingScaleBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Fine-grained complexity of finite-domain `#CSP` and `k-CSP`
@@ -50,11 +49,11 @@ decision over any fixed finite domain size `q` and arity bound `k`:
 
 ## Main results
 
-* `Cslib.Complexity.CSP.computableInPolyTime_bitScope`,
-  `Cslib.Complexity.CSP.computableInPolyTime_toBoolean`,
-  `Cslib.Complexity.CSP.computableInPolyTime_toBooleanDeclared`,
-  `Cslib.Complexity.CSP.polyBounded_length_toBooleanDeclared`: polynomial-time compilation and
-  output-length bound for `CSP.toBoolean`.
+* `Cslib.Complexity.CSP.computableInPolyTime_toBooleanDeclared`,
+  `Cslib.Complexity.CSP.polyBounded_length_toBooleanDeclared`: declared-CSP polynomial-time
+  compilation and output-length bound for `CSP.toBoolean` (building on
+  `CSP.computableInPolyTime_bitScope` and `CSP.computableInPolyTime_toBoolean`, publicly
+  re-exported from `Computability.PolyTime.CSP.ToBoolean`).
 * `Cslib.Complexity.CSP.exists_declaredCounter_toBoolean`: transfer lemma on the compiled Boolean
   encoding.
 * `Cslib.Complexity.CSP.exists_counter_of_polyTime_toFiniteDeclaredCSP`,
@@ -87,40 +86,6 @@ open SubexponentialSAT
 
 /-! ### Polynomial-time compilation to Boolean CSP -/
 
-/-- Expanding a variable index `v` into its `b`-bit variable block `CSP.bitScope b v` is
-computable in polynomial time. -/
-@[fun_prop]
-theorem computableInPolyTime_bitScope (b : ℕ) :
-    ComputableInPolyTime (CSP.bitScope b) encNat (encList encNat) := by
-  unfold CSP.bitScope
-  exact ComputableInPolyTime.mapWithInput (ComputableInPolyTime.const (List.range b))
-    (ComputableInPolyTime.binary_add.comp
-      ((ComputableInPolyTime.binary_mul' (ComputableInPolyTime.fst encNat encNat)
-          (ComputableInPolyTime.const b)).prod
-        (ComputableInPolyTime.snd encNat encNat)))
-
-/-- Compiling a finite-domain CSP on declared variables `0, …, N - 1` into its equivalent Boolean
-CSP `x.formula.toBoolean q x.numVars` is computable in polynomial time from the native encoding
-`encDeclaredCSP encRel`. -/
-@[fun_prop]
-theorem computableInPolyTime_toBoolean (encRel : Rel ↪ List Bool) (q : ℕ) :
-    ComputableInPolyTime (fun x : DeclaredCSP Rel => x.formula.toBoolean q x.numVars)
-      (encDeclaredCSP encRel)
-      (encCSP (encOption encRel) encNat) := by
-  let b := CSP.bitWidth q
-  let encIn := encDeclaredCSP encRel
-  let encOutElem := encConstraint (encOption encRel) encNat
-  have hnone : ComputableInPolyTime
-      (fun x : DeclaredCSP Rel =>
-        (List.range x.numVars).map fun v =>
-          (⟨none, CSP.bitScope b v⟩ : Constraint (Option Rel) ℕ))
-      encIn (encList encOutElem) := by fun_prop
-  have hsome : ComputableInPolyTime
-      (fun x : DeclaredCSP Rel => x.formula.map fun c =>
-        (⟨some c.rel, c.scope.flatMap (CSP.bitScope b)⟩ : Constraint (Option Rel) ℕ))
-      encIn (encList encOutElem) := by fun_prop
-  exact ComputableInPolyTime.listAppend' hnone hsome
-
 /-- Compiling a declared finite-domain CSP `(N, F)` into the declared Boolean CSP
 `(N * CSP.bitWidth q, F.toBoolean q N)` is computable in polynomial time. -/
 @[fun_prop]
@@ -131,8 +96,7 @@ theorem computableInPolyTime_toBooleanDeclared (encRel : Rel ↪ List Bool) (q :
           formula := x.formula.toBoolean q x.numVars : DeclaredCSP (Option Rel) })
       (encDeclaredCSP encRel)
       (encDeclaredCSP (encOption encRel)) := by
-  have hform := computableInPolyTime_toBoolean encRel q
-  fun_prop
+  polytime
 
 /-- The compiled Boolean CSP encoding length is polynomially bounded in the native finite-domain
 input encoding length. -/
@@ -181,9 +145,7 @@ theorem computableInPolyTime_semBoolean_of_forall (encRel : Rel ↪ List Bool) (
       · simp only [hq, ↓reduceDIte]
   refine (ComputableInPolyTime.optionElimWithInput
     (body := fun _ R => CSP.semBoolean q sem (some R) bw)
-    (ComputableInPolyTime.id' (encIn := encOption encRel))
-    (ComputableInPolyTime.const (CSP.semBoolean q sem none bw))
-    (hsome.comp (ComputableInPolyTime.snd (encOption encRel) encRel))).of_enc_eq fun oR => ?_
+    .id' (.const (CSP.semBoolean q sem none bw)) (hsome.comp (.snd _ _))).of_enc_eq fun oR => ?_
   cases oR <;> rfl
 
 /-! ### Exact counting and decision endpoints -/
@@ -255,11 +217,6 @@ theorem exists_counter_of_polyTime_toFiniteDeclaredCSP {α : Type} {encA : α �
   let b := CSP.bitWidth q
   let k' := max 1 k * b
   let sem' := CSP.semBoolean q sem
-  have hg : ComputableInPolyTime
-      (fun x : α =>
-        { numVars := (f x).numVars * b, formula := (f x).formula.toBoolean q (f x).numVars })
-      encA (encDeclaredCSP (encOption encRel)) :=
-    (computableInPolyTime_toBooleanDeclared encRel q).comp hf
   have hvalid_bool (x : α) (hx : valid x = true) :
       validDeclaredCSP k' ((f x).numVars * b) ((f x).formula.toBoolean q (f x).numVars) = true := by
     obtain ⟨hw, hsub⟩ := validDeclaredCSP_eq_true_iff.mp (hvalid_imp x hx)
@@ -267,7 +224,10 @@ theorem exists_counter_of_polyTime_toFiniteDeclaredCSP {α : Type} {encA : α �
       Finset.mem_range.mp (hsub (List.mem_toFinset.mpr hv))
   obtain ⟨count, T, S, A₀, c, e, a, b_space, hcount, hspec, hT₀, hS⟩ :=
     exists_counter_of_polyTime_toDeclaredCSP (encOption encRel) k' sem'
-      (computableInPolyTime_semBoolean_of_forall encRel q k sem hsem) hg hvalid hvalid_bool
+      (computableInPolyTime_semBoolean_of_forall encRel q k sem hsem)
+      (f := fun x : α =>
+        { numVars := (f x).numVars * b, formula := (f x).formula.toBoolean q (f x).numVars })
+      ((computableInPolyTime_toBooleanDeclared encRel q).comp hf) hvalid hvalid_bool
   refine ⟨count, T, S, A₀ * 8 ^ b, c, e, a, b_space, hcount, fun x => ?_, fun x => ?_, hS⟩
   · rw [hspec x]
     split_ifs with hx
@@ -337,16 +297,13 @@ theorem exists_modelCounter_finiteDomain_of_forall [DecidableEq V] (encRel : Rel
       (∀ F : CSP Rel V, (T F : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * interpolationScale F.numVars) *
         (((encCSP encRel encV F).length : ℝ) + 1) ^ e) + c) ∧
       (∀ F : CSP Rel V, S F ≤ a * ((encCSP encRel encV F).length + 1) ^ b_space) := by
-  have hf : ComputableInPolyTime
-      (fun F : CSP Rel V => { numVars := F.numVars, formula := F.denseRelabel : DeclaredCSP Rel })
-      (encCSP encRel encV) (encDeclaredCSP encRel) :=
-    encDeclaredCSP_mk_polyTime encRel (by fun_prop) (by fun_prop)
-  have hvalid : ComputableInPolyTime
-      (fun F : CSP Rel V => F.all fun c => decide (c.scope.length ≤ k))
-      (encCSP encRel encV) encBool := by fun_prop
   obtain ⟨count, T, S, A, c, e, a, b_space, hcount, hspec, hT, hS⟩ :=
-    exists_counter_of_polyTime_toFiniteDeclaredCSP encRel q k sem hsem hf hvalid fun F hF =>
-      validDeclaredCSP_denseRelabel (by simpa only [List.all_eq_true, decide_eq_true_eq] using hF)
+    exists_counter_of_polyTime_toFiniteDeclaredCSP (encA := encCSP encRel encV) encRel q k sem hsem
+      (encDeclaredCSP_mk_polyTime encRel
+        (computableInPolyTime_numVars encRel encV) (computableInPolyTime_denseRelabel encRel encV))
+      (valid := fun F : CSP Rel V => F.all fun c => decide (c.scope.length ≤ k))
+      (by fun_prop) fun F hF =>
+        validDeclaredCSP_denseRelabel (by simpa only [List.all_eq_true, decide_eq_true_eq] using hF)
   refine ⟨count, T, S, A, c, e, a, b_space, hcount, fun F hF => ?_, hT, hS⟩
   rw [hspec F, ite_eq_left (List.all_eq_true.mpr fun c hc => decide_eq_true (hF c hc)),
     modelCountOn_denseRelabel]
@@ -382,12 +339,10 @@ theorem decidableInSubexpTime_finiteDomainKCSP_of_forall [DecidableEq V] (encRel
   let k' := max 1 k * b
   let sem' := CSP.semBoolean q sem
   let f (F : CSP Rel V) : CSP (Option Rel) ℕ := F.denseRelabel.toBoolean q F.numVars
-  have hdecl : ComputableInPolyTime
-      (fun F : CSP Rel V => { numVars := F.numVars, formula := F.denseRelabel : DeclaredCSP Rel })
-      (encCSP encRel encV) (encDeclaredCSP encRel) :=
-    encDeclaredCSP_mk_polyTime encRel (by fun_prop) (by fun_prop)
   have hf : ComputableInPolyTime f (encCSP encRel encV) (encCSP (encOption encRel) encNat) :=
-    (computableInPolyTime_toBoolean encRel q).comp hdecl
+    (computableInPolyTime_toBoolean encRel q).comp
+      (encDeclaredCSP_mk_polyTime encRel
+        (computableInPolyTime_numVars encRel encV) (computableInPolyTime_denseRelabel encRel encV))
   refine decidableInSubexpTime_KCSP_of_reduction encRel encV k sem hf
     (decidableInSubexpTime_KCSP_of_forall (encOption encRel) encNat k' sem'
       (computableInPolyTime_semBoolean_of_forall encRel q k sem hsem))

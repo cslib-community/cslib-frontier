@@ -66,7 +66,7 @@ determines the source encoding before automation searches for the conversion cer
 @[fun_prop]
 theorem fstWithEncoding {α β γ : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {encC : γ ↪ List Bool} {output : α ↪ List Bool} {f : γ → α × β}
-    (hf : ComputableInPolyTime f encC (encPair encA encB))
+    (hf : ComputableInPolyTime f encC (encProd encA encB))
     (h : ComputableInPolyTime (fun a => a) encA output) :
     ComputableInPolyTime (fun p => (f p).1) encC output :=
   h.comp hf.fst'
@@ -76,7 +76,7 @@ encoding; the conversion certificate supplies the efficient change of representa
 @[fun_prop]
 theorem sndWithEncoding {α β γ : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {encC : γ ↪ List Bool} {output : β ↪ List Bool} {f : γ → α × β}
-    (hf : ComputableInPolyTime f encC (encPair encA encB))
+    (hf : ComputableInPolyTime f encC (encProd encA encB))
     (h : ComputableInPolyTime (fun a => a) encB output) :
     ComputableInPolyTime (fun p => (f p).2) encC output :=
   h.comp hf.snd'

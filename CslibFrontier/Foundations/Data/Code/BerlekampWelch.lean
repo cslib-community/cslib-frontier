@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 public import Mathlib.Algebra.Polynomial.FieldDivision
+import CslibFrontier.Foundations.Algebra.Polynomial.Degree
 import CslibFrontier.Foundations.Data.Hamming
 import Mathlib.LinearAlgebra.Lagrange
 
@@ -104,20 +105,6 @@ structure IsSolution (α w : ι → F) (e k : ℕ) (E Q : F[X]) : Prop where
 
 variable {α w : ι → F} {e k : ℕ} {p : F[X]}
 
-/-- The product of a polynomial of degree less than `k` with a polynomial of degree at most `e` has
-degree less than `e + k`. -/
-private theorem degree_mul_lt {E : F[X]} (hp : p.degree < k) (hE : E.natDegree ≤ e) :
-    (p * E).degree < (e + k : ℕ) := by
-  rcases eq_or_ne p 0 with rfl | hp0
-  · rw [zero_mul, degree_zero]
-    exact WithBot.bot_lt_coe _
-  rcases eq_or_ne E 0 with rfl | hE0
-  · rw [mul_zero, degree_zero]
-    exact WithBot.bot_lt_coe _
-  have := (natDegree_lt_iff_degree_lt hp0).2 hp
-  rw [degree_mul, degree_eq_natDegree hp0, degree_eq_natDegree hE0, ← Nat.cast_add, Nat.cast_lt]
-  omega
-
 /-- The quotient `Q /ₘ E` of a solution of the key equations has degree less than `k`. -/
 theorem IsSolution.degree_divByMonic_lt {E Q : F[X]} (h : IsSolution α w e k E Q) :
     (Q /ₘ E).degree < k := by
@@ -147,7 +134,9 @@ theorem exists_isSolution (hp : p.degree < k) (he : hammingDist (fun i => p.eval
     rw [Lagrange.nodal_monic.natDegree_mul (monic_X_pow _), Lagrange.natDegree_nodal,
       natDegree_X_pow]
     omega
-  refine ⟨_, _, ⟨hmonic, hdeg, degree_mul_lt hp hdeg.le, fun i => ?_⟩⟩
+  have hmul := degree_mul_lt_add_of_lt_of_le hp
+    (degree_le_natDegree.trans (Nat.cast_le.mpr hdeg.le))
+  refine ⟨_, _, ⟨hmonic, hdeg, Nat.add_comm k e ▸ hmul, fun i => ?_⟩⟩
   rw [eval_mul]
   by_cases hi : i ∈ errors
   · rw [eval_mul, Lagrange.eval_nodal_at_node hi, zero_mul, mul_zero, mul_zero]
@@ -167,10 +156,11 @@ theorem eq_mul_of_eval_eq (hα : Function.Injective α) (hn : 2 * e + k ≤ Fint
   let correct : Finset ι := {i | p.eval (α i) = w i}
   have hcorrect : #correct + hammingDist (fun i => p.eval (α i)) w = Fintype.card ι :=
     card_filter_eq_add_hammingDist _ _
+  have hmul := degree_mul_lt_add_of_lt_of_le hp (degree_le_natDegree.trans (Nat.cast_le.mpr hE))
   refine sub_eq_zero.1 (eq_zero_of_degree_lt_of_eval_finset_eq_zero (correct.image α) ?_ ?_)
   · rw [card_image_of_injective _ hα]
     calc (Q - p * E).degree ≤ max Q.degree (p * E).degree := degree_sub_le _ _
-      _ < (e + k : ℕ) := max_lt hQ (degree_mul_lt hp hE)
+      _ < (e + k : ℕ) := max_lt hQ (Nat.add_comm k e ▸ hmul)
       _ ≤ #correct := by exact_mod_cast (by omega)
   · intro x hx
     obtain ⟨i, hi, rfl⟩ := mem_image.1 hx

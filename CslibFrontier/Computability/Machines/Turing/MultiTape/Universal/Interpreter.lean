@@ -91,7 +91,7 @@ theorem encodedUniversalInterpreterFactor_pos : 0 < encodedUniversalInterpreterF
   let i : Desc × List ℕ × ℕ := (⟨0, 0, []⟩, [], 0)
   have hlen := (nativeInterpreter.computes i).length_output_le
   have hout : 0 < (eOut (universal i)).length := by
-    simp only [eOut, length_encPair, encBool_apply, List.length_singleton]; omega
+    simp only [eOut, length_encProd, encBool_apply, List.length_singleton]; omega
   change 0 < nativeInterpreter.factor
   by_contra hfactor
   simp only [Nat.eq_zero_of_not_pos hfactor, Nat.zero_mul] at hlen; omega

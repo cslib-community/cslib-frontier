@@ -40,8 +40,7 @@ Coordinate native graph-algorithm work with [CSLib's graph-algorithm directions]
   Also the Jacobi, reverse and asymmetric auctions, sparse and rectangular instances, a bridge to the Hungarian method's potentials, and `ε`-relaxation for minimum-cost flow.
 - **Graph search and shortest paths** ([#3053](https://github.com/cslib-community/cslib-frontier/issues/3053)): the Bellman–Ford predecessor tree, bridges and biconnectivity, linear-time acyclicity, and bridges to Dijkstra and matrix shortest paths.
 - **Minimum-cost arborescences** ([#3526](https://github.com/cslib-community/cslib-frontier/issues/3526)): sparse `O(n m)` implementations of the Chu–Liu/Edmonds algorithm, Tarjan's `O(m log n)` and the Gabow–Galil–Spencer–Tarjan `O(m + n log n)` implementations, and Edmonds' branching polytope (Theorem 2).
-- **Matroids** ([#2018](https://github.com/cslib-community/cslib-frontier/issues/2018)): a Word-RAM running time for the host computation of the exchange-graph matroid intersection solver, kept separate from its independence-oracle query counts.
-  Extend to weighted matroid intersection.
+- **Matroids:** weighted matroid intersection.
 - **Submodular optimization:** knapsack constraints and non-monotone objectives.
   Value-oracle and independence-oracle calls are charged separately from each other and from their concrete realizations.
 - **Stable matching** ([#2990](https://github.com/cslib-community/cslib-frontier/issues/2990)): ties, rotations and the stable-matching poset, and stable roommates.

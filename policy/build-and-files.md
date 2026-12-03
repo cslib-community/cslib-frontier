@@ -54,6 +54,12 @@ result-entry Lean modules (excluding `CslibFrontierResults/Registry.lean`), `ref
 `prose_path` and `manual/` Markdown (`main` pushes and manual runs always run them, and
 `source-checks` always runs the non-Lean Python unit tests). Set the repository
 variable `FORCE_FULL_CI=1` to schedule full selection on every event. On `pull_request` runs,
+`source-checks` (and local `scripts/check.sh` / `--quick`) runs
+`scripts/check_dead_code.py --base REF` to catch newly introduced or refactor-orphaned unattributed
+`private` declarations under `CslibFrontier/` (exempting `import all` targets and `## Main ...`
+module-docstring entries) and unused private single-tactic `import Mathlib.Tactic.*` lines
+(honoring `-- shake: keep` and `-- shake: keep-all`; pre-existing findings in modified files are
+noted without blocking; `--report` and `--list PREFIX` audit the tree). Also on `pull_request` runs,
 `lean-checks` runs declaration linting scoped to affected library modules (`scripts/quick_check.py
 --lint-only`, falling back to whole-library `lake lint` when changes are unsupported or exceed
 thresholds; `#5163`) and uploads `lean-advisory-notices` right after linting, `pr-notices` posts
@@ -65,8 +71,9 @@ in `CslibFrontierGuide`'s transitive import closure. Merge groups and pushes to 
 declaration linting; the `Daily lint` workflow (`.github/workflows/daily-lint.yml`) runs
 whole-library `lake lint` on `main` once a day, so non-local linters check the combined library
 environment, and opens an issue when it fails. Manual runs of `Lean Action CI` still run
-whole-library `lake lint`. The whole-library advisory security-premise and reduction-witness
-reports run on `main` pushes (PRs check changed modules). Merge groups build the same targets with Lake's
+whole-library `lake lint`. The whole-library advisory security-premise, reduction-witness and
+named-assumption reports run once a day in `Daily lint`, after its lint and without affecting its
+result (PRs check changed modules). Merge groups build the same targets with Lake's
 `--fail-fast`, so the first failed module ends the build and a breaking entry is ejected sooner;
 pull requests, pushes and manual runs build every target and report every error.
 
@@ -105,6 +112,14 @@ modules so that `lake test` checks them, and the dedicated library does not impo
    `## Main results` and `## References` sections; omit empty sections. Use `public section`
    with `private` helpers, or per-declaration `public`. Add `@[expose]` only to definitions
    whose bodies downstream clients need to unfold; do not default to blanket exposure.
+   Because `scripts/build.sh` (`lake build`) does not run Batteries' post-build declaration
+   linters, add a `/-- ... -/` docstring when removing `private` to promote a public definition
+   (Batteries' `docBlame` checks non-private non-theorem declarations, exempting registered
+   instances and their auxiliaries, auto-generated declarations and proof-valued projections,
+   among others) and run lint via `scripts/check.sh --quick --no-full-fallback` or
+   `python3 -B scripts/quick_check.py --lint-only --no-full-fallback`. If `--no-full-fallback`
+   exits `3` without running lint because quick mode cannot plan the change, run `lake lint` or
+   rely on hosted Lean CI.
    ```lean
    /-
    Copyright (c) <year> <authors>. All rights reserved.

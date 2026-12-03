@@ -258,7 +258,7 @@ theorem computableInO_timeDiagonal {J : ℕ → ℕ} (hJ : TimeConstructible J) 
     dsimp only [Function.comp_apply, encBits_apply] at hD hE
     exact hK (D := descLen (decodeDesc (undelimit x)))
       ((hcA _).trans (Nat.mul_le_mul_left _ ((of_decide_eq_true hs).trans (Nat.le_succ _))))
-      hD (length_encList_map_eBit_le x) (hC₂ _) (by rw [length_encPair, length_encPair]) hE
+      hD (length_encList_map_eBit_le x) (hC₂ _) (by rw [length_encProd, length_encProd]) hE
   have hW (x : List Bool) : x.length + 1 ≤ (x.length + 1) ^ 5 * (J x.length + 1) ^ 3 :=
     (Nat.le_self_pow (by norm_num) _).trans (Nat.le_mul_of_pos_right _ (Nat.pow_pos (by omega)))
   have hW2 (x : List Bool) : (x.length + 1) ^ 2 ≤ (x.length + 1) ^ 5 * (J x.length + 1) ^ 3 :=

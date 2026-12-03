@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Probability.Conditioning.Observation
 public import CslibFrontier.Probability.Entropy
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.PMF.Map
@@ -56,16 +57,10 @@ the form `mutualInfo (ν.map fun ω => (A ω, B ω))`. In this form:
   `Cslib.Probability.PMF.condMutualInfo_map_eq_zero_of_determined`,
   `Cslib.Probability.PMF.mutualInfo_bind_map_prodMk`: vanishing criteria;
   `Cslib.Probability.PMF.mutualInfo_eq_zero_iff`: `I(A; B) = 0` exactly for independent pairs.
-* `Cslib.Probability.PMF.conditionalSnd_map_prodMk_apply`,
-  `Cslib.Probability.PMF.eq_of_mem_support_conditionalSnd_map`: conditioning on an observation.
 
 ## Implementation notes
 
-The entropy chain rule `entropy_map_prodMk_eq_add_sum` and the conditioning lemmas
-`map_fst_map_prodMk`, `conditionalSnd_map_prodMk_apply` and
-`eq_of_mem_support_conditionalSnd_map` do not mention mutual information. They live here because
-the chain rules are their only clients so far; they could move to `Probability.Entropy` and
-`Probability.Conditioning` when other modules need them.
+The entropy chain rule `entropy_map_prodMk_eq_add_sum` supplies the chain rules below.
 
 ## References
 
@@ -170,8 +165,7 @@ theorem entropy_map_prodMk_eq_add_sum [Fintype γ] [Finite α] (ν : PMF Ω) (B 
       ∑ c, ((ν.map B) c).toReal *
         entropy ((conditionalSnd (ν.map fun ω => (B ω, ω)) c).map F) := by
   have hrec := bind_conditionalSnd (ν.map fun ω => (B ω, ω))
-  have hfst : (ν.map fun ω => (B ω, ω)).map Prod.fst = ν.map B := by rw [PMF.map_comp]; rfl
-  rw [hfst] at hrec
+  rw [map_fst_map_prodMk] at hrec
   have hlaw : (ν.map fun ω => (B ω, F ω)) = (ν.map B).bind
       (fun c => ((conditionalSnd (ν.map fun ω => (B ω, ω)) c).map F).map (c, ·)) := by
     calc (ν.map fun ω => (B ω, F ω)) = (ν.map fun ω => (B ω, ω)).map (Prod.map id F) := by
@@ -348,32 +342,5 @@ theorem mutualInfo_bind_map_prodMk [Finite α] [Finite β] (p : PMF α) (q : PMF
     exact (congrArg p.bind (funext fun _ => PMF.map_id q)).trans (PMF.bind_const p q)
   rw [mutualInfo, map_fst_bind_pair, hsnd, entropy_prod]
   ring
-
-/-! ### Conditioning on an observation -/
-
-theorem map_fst_map_prodMk (ν : PMF Ω) (f : Ω → β) :
-    (ν.map fun ω => (f ω, ω)).map Prod.fst = ν.map f := by
-  rw [PMF.map_comp]
-  rfl
-
-/-- Conditioning on `f = c` keeps only outcomes with `f ω = c`. -/
-theorem eq_of_mem_support_conditionalSnd_map (ν : PMF Ω) (f : Ω → β) {c : β}
-    (hc : ν.map f c ≠ 0) {ω : Ω}
-    (hω : ω ∈ (conditionalSnd (ν.map fun ω => (f ω, ω)) c).support) : f ω = c := by
-  rw [mem_support_conditionalSnd_iff _ _ (by rwa [map_fst_map_prodMk]),
-    PMF.mem_support_map_iff] at hω
-  obtain ⟨_, -, rfl, rfl⟩ := hω
-  rfl
-
-/-- Conditioning on `f = c` restricts to `f ω = c` and renormalizes. -/
-theorem conditionalSnd_map_prodMk_apply [DecidableEq β] (ν : PMF Ω) (f : Ω → β) {c : β}
-    (hc : ν.map f c ≠ 0) (ω : Ω) :
-    conditionalSnd (ν.map fun ω => (f ω, ω)) c ω =
-      (if f ω = c then ν ω else 0) / ν.map f c := by
-  have hc' : c ∈ ((ν.map fun ω => (f ω, ω)).map Prod.fst).support := by rwa [map_fst_map_prodMk]
-  rw [conditionalSnd_apply _ _ hc', map_fst_map_prodMk, PMF.map_apply]
-  congr 1
-  rw [tsum_eq_single ω fun ω' hω' => by simp [Ne.symm hω']]
-  simp only [Prod.mk.injEq, eq_self, and_true, eq_comm (a := c) (b := f ω)]
 
 end Cslib.Probability.PMF

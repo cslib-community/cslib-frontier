@@ -1188,6 +1188,10 @@ def restrictCode : Code .standard 32 :=
   .seq substStateCode (.seq swPhi (.seq substPass
     (.seq (.op (.copy Reg.argB Reg.passVar)) (.seq (clearMaskAt 0) pairFilterCode))))
 
+/-- Register exceptions in the frame for `exec_restrictCode`. -/
+abbrev restrictChanged : List (Fin 32) :=
+  [Reg.passBase, Reg.passLen, Reg.passWord, Reg.argA, Reg.argB, Reg.argD]
+
 /-- **`restrictAvoid` on the memory image.** Let the caller's state hold the base address
 `L.base`, the name bound `L.N`, the numbers `L.E` and `L.n` of equation words and parameter rows,
 a parameter `x < L.N`, an argument code `la < L.N + 2` and a negation bit `ln ≤ 1` in `Reg.base`,
@@ -1213,8 +1217,7 @@ theorem exec_restrictCode {w x la ln : ℕ} {L : Layout} {P : PackedState} (y₀
     ∃ y, ExecWithin w restrictCode y₀ y
         (37 * L.N + 14 * L.E + 14 * L.n + 20 * P.pairs.length + 93) ∧
       Stored L (P.restrictAvoid L.N x la ln) y.mem ∧
-      (∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.passBase → i ≠ Reg.passLen → i ≠ Reg.passWord →
-        i ≠ Reg.argA → i ≠ Reg.argB → i ≠ Reg.argD → y.regs i = y₀.regs i) ∧
+      Set.EqOn y.regs y₀.regs (keptRegs restrictChanged) ∧
       ∀ c, (c < L.base ∨ L.pairAddr P.pairs.length 0 ≤ c) → y.mem c = y₀.mem c := by
   obtain ⟨b, N, E, n⟩ := L
   dsimp only [Layout.pairAddr, Nat.add_zero] at *
@@ -1288,10 +1291,13 @@ theorem exec_restrictCode {w x la ln : ℕ} {L : Layout} {P : PackedState} (y₀
       (by decide)).trans hx) rfl
     haddr hpf I₆ hgl₁ hel₁ (by simp [hpl])
   dsimp only [Layout.pairAddr, Nat.mul_zero, Nat.add_zero] at f₇
-  refine ⟨y₇, ?_, I₇, fun i hi h₁ h₂ h₃ h₄' h₅ h₆ => ?_, fun c hc => ?_⟩
+  refine ⟨y₇, ?_, I₇, fun {i} hm => ?_, fun c hc => ?_⟩
   · refine (e₁.seq (e₃.seq (e₄.seq (e₅.seq (e₆.seq e₇))))).mono ?_
     rw [hpl]; omega
-  · rw [r₇ i hi, k₆ i hi h₁ h₂ h₃ h₄' h₆ h₅]
+  · rcases (show 14 ≤ i.val ∧ i ∉ restrictChanged from hm) with ⟨hi, hmem⟩
+    simp only [restrictChanged, List.mem_cons, List.not_mem_nil, or_false, not_or] at hmem
+    rcases hmem with ⟨h₁, h₂, h₃, h₄', h₅, h₆⟩
+    rw [r₇ i hi, k₆ i hi h₁ h₂ h₃ h₄' h₆ h₅]
   · rw [f₇ c (by omega) (by omega), m₆, Function.update_of_ne (by omega), m₅,
       f₄ c (by rw [hpl]; omega), m₃, f₁ c (by omega) (by omega)]
 

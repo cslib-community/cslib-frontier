@@ -723,13 +723,13 @@ theorem fyBatch_retry_le_half (n i : ℕ) (perm : List ℕ) :
 
 private theorem computableInPolyTime_listSwap :
     ComputableInPolyTime (fun p : List ℕ × ℕ × ℕ => listSwap p.1 p.2.1 p.2.2)
-      (encPair encPermList (encPair encUnary encUnary)) encPermList := by
-  let eIn := encPair encPermList (encPair encUnary encUnary)
-  let eK := encPair eIn encUnary
+      (encProd encPermList (encProd encUnary encUnary)) encPermList := by
+  let eIn := encProd encPermList (encProd encUnary encUnary)
+  let eK := encProd eIn encUnary
   have hl : ComputableInPolyTime (fun p : List ℕ × ℕ × ℕ => p.1) eIn encPermList :=
-    ComputableInPolyTime.fst encPermList (encPair encUnary encUnary)
-  have hij : ComputableInPolyTime (fun p : List ℕ × ℕ × ℕ => p.2) eIn (encPair encUnary encUnary) :=
-    ComputableInPolyTime.snd encPermList (encPair encUnary encUnary)
+    ComputableInPolyTime.fst encPermList (encProd encUnary encUnary)
+  have hij : ComputableInPolyTime (fun p : List ℕ × ℕ × ℕ => p.2) eIn (encProd encUnary encUnary) :=
+    ComputableInPolyTime.snd encPermList (encProd encUnary encUnary)
   have hi : ComputableInPolyTime (fun p : List ℕ × ℕ × ℕ => p.2.1) eIn encUnary :=
     (ComputableInPolyTime.fst encUnary encUnary).comp hij
   have hj : ComputableInPolyTime (fun p : List ℕ × ℕ × ℕ => p.2.2) eIn encUnary :=
@@ -767,9 +767,9 @@ private theorem computableInPolyTime_listSwap :
 private theorem computableInPolyTime_fyBatchStep :
     ComputableInPolyTime
       (fun p : (ℕ × ℕ) × FYBatchState => fyBatchStep p.1.1 p.1.2 p.2)
-      (encPair (encPair encUnary encUnary) encFYBatchState) encFYBatchState := by
-  let ePar := encPair encUnary encUnary
-  let eIn := encPair ePar encFYBatchState
+      (encProd (encProd encUnary encUnary) encFYBatchState) encFYBatchState := by
+  let ePar := encProd encUnary encUnary
+  let eIn := encProd ePar encFYBatchState
   have hpar : ComputableInPolyTime (fun p : (ℕ × ℕ) × FYBatchState => p.1) eIn ePar :=
     ComputableInPolyTime.fst ePar encFYBatchState
   have hst : ComputableInPolyTime (fun p : (ℕ × ℕ) × FYBatchState => p.2) eIn encFYBatchState :=
@@ -807,7 +807,7 @@ private theorem computableInPolyTime_fyBatchStep :
       (hperm.prod (hstep.prod (ComputableInPolyTime.unary_add' hstep hj)))
   have hmk : ComputableInPolyTime
       (fun q : ℕ × List ℕ × List Bool => FYBatchState.mk q.1 q.2.1 q.2.2)
-      (encPair encUnary (encPair encPermList encBits)) encFYBatchState := by
+      (encProd encUnary (encProd encPermList encBits)) encFYBatchState := by
     fun_prop
   have hbranchAcc := hmk.comp
     ((ComputableInPolyTime.unary_succ.comp hstep).prod (hswapped.prod hrest))
@@ -824,12 +824,12 @@ private theorem computableInPolyTime_fyBatchRun :
     ComputableInPolyTime
       (fun x : ((ℕ × ℕ) × (ℕ × List ℕ)) × List Bool =>
         fyBatchRun x.1.1.1 x.1.1.2 x.1.2.1 x.1.2.2 x.2)
-      (encPair (encPair (encPair encUnary encUnary) (encPair encUnary encPermList)) encBits)
-      (encPair encUnary encPermList) := by
-  let eNK := encPair encUnary encUnary
-  let eIP := encPair encUnary encPermList
-  let ePar := encPair eNK eIP
-  let eAll := encPair ePar encBits
+      (encProd (encProd (encProd encUnary encUnary) (encProd encUnary encPermList)) encBits)
+      (encProd encUnary encPermList) := by
+  let eNK := encProd encUnary encUnary
+  let eIP := encProd encUnary encPermList
+  let ePar := encProd eNK eIP
+  let eAll := encProd ePar encBits
   have hpar : ComputableInPolyTime (fun x : ((ℕ × ℕ) × (ℕ × List ℕ)) × List Bool => x.1)
       eAll ePar := ComputableInPolyTime.fst ePar encBits
   have hnk : ComputableInPolyTime (fun x : ((ℕ × ℕ) × (ℕ × List ℕ)) × List Bool => x.1.1)
@@ -855,7 +855,7 @@ private theorem computableInPolyTime_fyBatchRun :
       eAll encFYBatchState := by
     have hmk : ComputableInPolyTime
         (fun q : ℕ × List ℕ × List Bool => FYBatchState.mk q.1 q.2.1 q.2.2)
-        (encPair encUnary (encPair encPermList encBits)) encFYBatchState := by fun_prop
+        (encProd encUnary (encProd encPermList encBits)) encFYBatchState := by fun_prop
     exact hmk.comp (hi.prod (hp.prod hc))
   have hmax_inv : ∀ (l : List ℕ) (i j : ℕ) (M : ℕ),
       (∀ z ∈ l, z ≤ M) → ∀ z ∈ listSwap l i j, z ≤ M := by
@@ -922,7 +922,7 @@ private theorem computableInPolyTime_fyBatchRun :
     · have hlen_all : (eAll x).length =
           2 * (2 * (2 * x.1.1.1 + 1 + x.1.1.2) + 1 +
             (2 * x.1.2.1 + 1 + (encPermList x.1.2.2).length)) + 1 + x.2.length := by
-        simp only [eAll, ePar, eNK, eIP, length_encPair, encUnary_apply, List.length_replicate,
+        simp only [eAll, ePar, eNK, eIP, length_encProd, encUnary_apply, List.length_replicate,
           encBits_apply]
       have hx_k : x.1.1.2 ≤ (eAll x).length := by omega
       have hx_i : x.1.2.1 ≤ (eAll x).length := by omega
@@ -942,13 +942,13 @@ private theorem computableInPolyTime_fyBatchRun :
       have hst_coins : st.coins.length ≤ (eAll x).length := hc_len.trans hx_c
       have hst_len : (encFYBatchState st).length =
           2 * st.step + 1 + (2 * (encPermList st.perm).length + 1 + st.coins.length) := by
-        simp only [encFYBatchState_apply, length_encPair, encUnary_apply, List.length_replicate,
+        simp only [encFYBatchState_apply, length_encProd, encUnary_apply, List.length_replicate,
           encBits_apply]
       rw [hst_len]
       dsimp only [sizeBound]
       omega
   have hproj : ComputableInPolyTime (fun st : FYBatchState => (st.step, st.perm))
-      encFYBatchState (encPair encUnary encPermList) :=
+      encFYBatchState (encProd encUnary encPermList) :=
     (by fun_prop : ComputableInPolyTime FYBatchState.step encFYBatchState encUnary).prod
       (by fun_prop : ComputableInPolyTime FYBatchState.perm encFYBatchState encPermList)
   exact hproj.comp hiter
@@ -956,12 +956,12 @@ private theorem computableInPolyTime_fyBatchRun :
 /-- **Strict PPT certificate for `fyBatch`**: sampling the `4 * n + 4`-step Fisher–Yates batch on
 inputs `(n, i, perm)` is `IsPPTOn`. -/
 theorem isPPTOn_fyBatch :
-    IsPPTOn (encPair encUnary (encPair encUnary encPermList)) (encPair encUnary encPermList)
+    IsPPTOn (encProd encUnary (encProd encUnary encPermList)) (encProd encUnary encPermList)
       (fun q : ℕ × ℕ × List ℕ => fyBatch q.1 q.2.1 q.2.2) := by
-  let eIn := encPair encUnary (encPair encUnary encPermList)
-  let eSeed := encPair eIn encBits
+  let eIn := encProd encUnary (encProd encUnary encPermList)
+  let eSeed := encProd eIn encBits
   have hn : ComputableInPolyTime (fun q : ℕ × ℕ × List ℕ => q.1) eIn encUnary :=
-    ComputableInPolyTime.fst encUnary (encPair encUnary encPermList)
+    ComputableInPolyTime.fst encUnary (encProd encUnary encPermList)
   have hcount : ComputableInPolyTime
       (fun q : ℕ × ℕ × List ℕ => (4 * q.1 + 4) * (Nat.log 2 q.1 + 1)) eIn encUnary :=
     ComputableInPolyTime.unary_mul'
@@ -974,8 +974,8 @@ theorem isPPTOn_fyBatch :
       (fun x : (ℕ × ℕ × List ℕ) × List Bool => 4 * x.1.1 + 4) eSeed encUnary :=
     ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_mul' (.const 4) hnS) (.const 4)
   have hipS : ComputableInPolyTime (fun x : (ℕ × ℕ × List ℕ) × List Bool => x.1.2)
-      eSeed (encPair encUnary encPermList) :=
-    (ComputableInPolyTime.snd encUnary (encPair encUnary encPermList)).comp
+      eSeed (encProd encUnary encPermList) :=
+    (ComputableInPolyTime.snd encUnary (encProd encUnary encPermList)).comp
       (ComputableInPolyTime.fst eIn encBits)
   have hcS : ComputableInPolyTime (fun x : (ℕ × ℕ × List ℕ) × List Bool => x.2) eSeed encBits :=
     ComputableInPolyTime.snd eIn encBits
@@ -996,7 +996,7 @@ theorem isPPTOn_fyBatch :
   have hdet : ComputableInPolyTime
       (fun x : (ℕ × ℕ × List ℕ) × List Bool =>
         fyBatchRun x.1.1 (4 * x.1.1 + 4) x.1.2.1 x.1.2.2 x.2)
-      eSeed (encPair encUnary encPermList) := hdet_eq ▸ hdet_raw
+      eSeed (encProd encUnary encPermList) := hdet_eq ▸ hdet_raw
   have hseed := IsPPTOn.of_seeded hcount hdet
   have hfy_eq :
       (fun q : ℕ × ℕ × List ℕ =>

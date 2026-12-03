@@ -89,22 +89,22 @@ theorem taggedUnion_mem_PPWithOracle {L₀ L₁ : Set (List Bool)}
     V₁ (x.1.tail, x.2.take (p₁.eval x.1.tail.length))
   let W : List Bool × List Bool → Bool := fun x =>
     if x.1.headD false then W₁ x else W₀ x
-  have hW₀ : ComputableInPolyTimeWithOracle A W₀ (encPair encBits encBits) encBool :=
+  have hW₀ : ComputableInPolyTimeWithOracle A W₀ (encProd encBits encBits) encBool :=
     hV₀.preprocess (g := fun x : List Bool × List Bool =>
       (x.1.tail, x.2.take (p₀.eval x.1.tail.length))) (by fun_prop)
-  have hW₁ : ComputableInPolyTimeWithOracle A W₁ (encPair encBits encBits) encBool :=
+  have hW₁ : ComputableInPolyTimeWithOracle A W₁ (encProd encBits encBits) encBool :=
     hV₁.preprocess (g := fun x : List Bool × List Bool =>
       (x.1.tail, x.2.take (p₁.eval x.1.tail.length))) (by fun_prop)
   have hselect : ComputableInPolyTime
       (fun pair : (List Bool × List Bool) × (Bool × Bool) =>
         if pair.1.1.headD false then pair.2.2 else pair.2.1)
-      (encPair (encPair encBits encBits) (encPair encBool encBool)) encBool :=
+      (encProd (encProd encBits encBits) (encProd encBool encBool)) encBool :=
     ComputableInPolyTime.ite'
       (show ComputableInPolyTime (fun pair : (List Bool × List Bool) × (Bool × Bool) =>
         pair.1.1.headD false)
-        (encPair (encPair encBits encBits) (encPair encBool encBool)) encBool by fun_prop)
+        (encProd (encProd encBits encBits) (encProd encBool encBool)) encBool by fun_prop)
       (by fun_prop) (by fun_prop)
-  have hW : ComputableInPolyTimeWithOracle A W (encPair encBits encBits) encBool :=
+  have hW : ComputableInPolyTimeWithOracle A W (encProd encBits encBits) encBool :=
     (hW₀.prod hW₁).map_with (output := encBool)
       (g := fun x b => if x.1.headD false then b.2 else b.1) hselect
   refine ⟨p₀ + p₁, W, hW, fun w => ?_⟩

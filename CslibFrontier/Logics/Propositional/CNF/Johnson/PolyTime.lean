@@ -22,7 +22,7 @@ import CslibFrontier.Tactic.EncLen
 # Johnson's algorithm runs in polynomial time
 
 Johnson's algorithm (`Cslib.Logic.PL.johnson`) is polynomial-time for any encoding of the
-variables, with literals encoded by `encPair` and clauses and formulas by `encList`
+variables, with literals encoded by `encProd` and clauses and formulas by `encList`
 (`Cslib.Logic.PL.computableInPolyTime_johnson`). Removing repeated literals, setting a variable
 and computing the weight are polynomial-time, the weight in binary from the bound `L` in unary.
 The algorithm is a fold over the distinct variables whose step reads the input formula; setting a
@@ -69,7 +69,7 @@ theorem CNF.computableInPolyTime_eraseDupLits :
 /-- Setting a variable is polynomial-time. -/
 theorem CNF.computableInPolyTime_restrict :
     ComputableInPolyTime (fun p : (V × Bool) × CNF V => p.2.restrict p.1.1 p.1.2)
-      (encPair (encPair enc encBool) (encCNFOver enc)) (encCNFOver enc) := by
+      (encProd (encProd enc encBool) (encCNFOver enc)) (encCNFOver enc) := by
   unfold CNF.restrict
   fun_prop
 
@@ -77,7 +77,7 @@ omit [DecidableEq V] in
 /-- Johnson's weight, in binary, is polynomial-time in a unary bound `L` and the formula. -/
 theorem CNF.computableInPolyTime_johnsonWeight :
     ComputableInPolyTime (fun p : ℕ × CNF V => p.2.johnsonWeight p.1)
-      (encPair encUnary (encCNFOver enc)) encNat := by
+      (encProd encUnary (encCNFOver enc)) encNat := by
   unfold CNF.johnsonWeight
   fun_prop
 
@@ -113,10 +113,10 @@ private theorem computableInPolyTime_johnsonRound :
         if (p.1.2.1.restrict p.2 true).johnsonWeight p.1.1.vars.length ≤
             (p.1.2.1.restrict p.2 false).johnsonWeight p.1.1.vars.length then
           (p.1.2.1.restrict p.2 true, p.2 :: p.1.2.2) else (p.1.2.1.restrict p.2 false, p.1.2.2))
-      (encPair (encPair (encList (encList (encPair enc encBool)))
-        (encPair (encList (encList (encPair enc encBool))) (encList enc))) enc)
-      (encPair (encList (encList (encPair enc encBool))) (encList enc)) := by
-  have hp := fst (encPair (encCNFOver enc) (encPair (encCNFOver enc) (encList enc))) enc
+      (encProd (encProd (encList (encList (encProd enc encBool)))
+        (encProd (encList (encList (encProd enc encBool))) (encList enc))) enc)
+      (encProd (encList (encList (encProd enc encBool))) (encList enc)) := by
+  have hp := fst (encProd (encCNFOver enc) (encProd (encCNFOver enc) (encList enc))) enc
   have hrestrict (b : Bool) := CNF.computableInPolyTime_restrict' enc (snd _ _) (const b)
     hp.snd'.fst'
   have hweight (b : Bool) := CNF.computableInPolyTime_johnsonWeight' enc
@@ -140,7 +140,7 @@ theorem computableInPolyTime_johnson :
       (encCNFOver enc) (encList enc) := by
   have hlist := CNF.computableInPolyTime_distinctVars enc
   exact (snd _ _).comp <| foldlWithInput_of_bounded_growth
-    (encA := enc) (encB := encPair (encCNFOver enc) (encList enc))
+    (encA := enc) (encB := encProd (encCNFOver enc) (encList enc))
     (list := fun φ : CNF V => φ.distinctVars)
     (step := fun (φ : CNF V) (s : CNF V × List V) (v : V) =>
       if (s.1.restrict v true).johnsonWeight φ.vars.length ≤

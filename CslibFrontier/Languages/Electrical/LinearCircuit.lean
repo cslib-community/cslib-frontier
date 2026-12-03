@@ -108,6 +108,8 @@ decoupling.
 
 * `Cslib.Electrical.Netlist.isTrajectoryOn_iff`: circuit trajectories are exactly the solutions
   of the modified nodal equations.
+* `Cslib.Electrical.Netlist.E_apply`, `F_apply`, `G_apply`, `b_apply`: the entries of `mna` are
+  the rational stamps `eEntry`, `fEntry`, `gEntry` and `bEntry`.
 * `Cslib.Electrical.Netlist.probeRows_mulVec`: the probe rows compute the probed quantities.
 * `Cslib.Electrical.Netlist.isExponentiallyStable_of_decoupling`: exponential stability of every
   trajectory about an operating point, with existence, from any index-one decoupling of the
@@ -426,17 +428,21 @@ variable {c : Netlist}
 private theorem branch_eq (b : Fin c.branches.length) : c.branch b = c.branches.get b := by
   simp [branch, List.getD_eq_getElem?_getD]
 
-private theorem E_apply (r j : Fin c.size) : c.mna.E r j = (c.eEntry r j : ℝ) :=
+/-- Entry `(r, j)` of `E` in the modified nodal equations is `eEntry r j`. -/
+theorem E_apply (r j : Fin c.size) : c.mna.E r j = (c.eEntry r j : ℝ) :=
   realOfRows_rowsOf_apply _ r j
 
-private theorem F_apply (r j : Fin c.size) : c.mna.F r j = (c.fEntry r j : ℝ) :=
+/-- Entry `(r, j)` of `F` in the modified nodal equations is `fEntry r j`. -/
+theorem F_apply (r j : Fin c.size) : c.mna.F r j = (c.fEntry r j : ℝ) :=
   realOfRows_rowsOf_apply _ r j
 
-private theorem G_apply (r : Fin c.size) (q : Fin c.inputs) :
+/-- Entry `(r, q)` of `G` in the modified nodal equations is `gEntry r q`. -/
+theorem G_apply (r : Fin c.size) (q : Fin c.inputs) :
     c.mna.G r q = (c.gEntry r q : ℝ) :=
   realOfRows_rowsOf_apply _ r q
 
-private theorem b_apply (r : Fin c.size) : c.mna.b r = (c.bEntry r : ℝ) := by
+/-- Entry `r` of `b` in the modified nodal equations is `bEntry r`. -/
+theorem b_apply (r : Fin c.size) : c.mna.b r = (c.bEntry r : ℝ) := by
   simp [mna, descriptorOfRows, bList, ofList_apply, List.getD_eq_getElem?_getD]
 
 private theorem E_mulVec_castAdd (z : Fin c.size → ℝ) (k : Fin c.nodes) :

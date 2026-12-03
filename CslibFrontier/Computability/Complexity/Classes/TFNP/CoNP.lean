@@ -111,7 +111,7 @@ satisfy `∀ a, a ∈ A ↔ ∀ w, R (f a) w → P (a, w) = true`, then `A ∈ c
 theorem mem_coNP_of_forall_rel_iff {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {A : Set α} {R : β → List Bool → Prop} (hR : R ∈ FNP encB)
     {f : α → β} (hf : ComputableInPolyTime f encA encB)
-    {P : α × List Bool → Bool} (hP : ComputableInPolyTime P (encPair encA encBits) encBool)
+    {P : α × List Bool → Bool} (hP : ComputableInPolyTime P (encProd encA encBits) encBool)
     (hiff : ∀ a, a ∈ A ↔ ∀ w, R (f a) w → P (a, w) = true) :
     A ∈ coNP encA := by
   obtain ⟨⟨p, hp⟩, V, hV, hRV⟩ := mem_FNP.mp hR
@@ -135,7 +135,7 @@ search problem, then `NP = coNP`** ([Papadimitriou2007], Section 2.2, p. 32). -/
 theorem NP_eq_coNP_of_NPHard_forall_rel_iff {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {A : Set α} {R : β → List Bool → Prop} (hHard : NPHard encA A) (hR : R ∈ FNP encB)
     {f : α → β} (hf : ComputableInPolyTime f encA encB)
-    {P : α × List Bool → Bool} (hP : ComputableInPolyTime P (encPair encA encBits) encBool)
+    {P : α × List Bool → Bool} (hP : ComputableInPolyTime P (encProd encA encBits) encBool)
     (hiff : ∀ a, a ∈ A ↔ ∀ w, R (f a) w → P (a, w) = true) :
     ∀ {γ : Type} (encC : γ ↪ List Bool), NP encC = coNP encC :=
   NP_eq_coNP_of_NPHard_mem_coNP hHard (mem_coNP_of_forall_rel_iff hR hf hP hiff)
@@ -146,7 +146,7 @@ then `A ∈ NP encA` and `A ∈ coNP encA`. -/
 theorem mem_NP_inter_coNP_of_total_search_decides {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {A : Set α} {R : β → List Bool → Prop} (hR : R ∈ TFNP encB)
     {f : α → β} (hf : ComputableInPolyTime f encA encB)
-    {P : α × List Bool → Bool} (hP : ComputableInPolyTime P (encPair encA encBits) encBool)
+    {P : α × List Bool → Bool} (hP : ComputableInPolyTime P (encProd encA encBits) encBool)
     (hdec : ∀ a w, R (f a) w → (P (a, w) = true ↔ a ∈ A)) :
     A ∈ NP encA ∧ A ∈ coNP encA := by
   have hco : A ∈ coNP encA :=
@@ -174,7 +174,7 @@ problem, then `NP = coNP`**. -/
 theorem NP_eq_coNP_of_NPHard_total_search_decides {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {A : Set α} {R : β → List Bool → Prop} (hHard : NPHard encA A) (hR : R ∈ TFNP encB)
     {f : α → β} (hf : ComputableInPolyTime f encA encB)
-    {P : α × List Bool → Bool} (hP : ComputableInPolyTime P (encPair encA encBits) encBool)
+    {P : α × List Bool → Bool} (hP : ComputableInPolyTime P (encProd encA encBits) encBool)
     (hdec : ∀ a w, R (f a) w → (P (a, w) = true ↔ a ∈ A)) :
     ∀ {γ : Type} (encC : γ ↪ List Bool), NP encC = coNP encC :=
   NP_eq_coNP_of_NPHard_mem_coNP hHard
@@ -220,12 +220,12 @@ structure AdaptiveSearchReduction (encA : α ↪ List Bool) (encB : β ↪ List 
   /-- `init` is computable in polynomial time. -/
   init_polyTime : ComputableInPolyTime init encA encBits
   /-- `query` is computable in polynomial time. -/
-  query_polyTime : ComputableInPolyTime query (encPair encA encBits) encB
+  query_polyTime : ComputableInPolyTime query (encProd encA encBits) encB
   /-- `update` is computable in polynomial time. -/
   update_polyTime :
-    ComputableInPolyTime update (encPair (encPair encA encBits) encBits) encBits
+    ComputableInPolyTime update (encProd (encProd encA encBits) encBits) encBits
   /-- `finish` is computable in polynomial time. -/
-  finish_polyTime : ComputableInPolyTime finish (encPair encA encBits) encBool
+  finish_polyTime : ComputableInPolyTime finish (encProd encA encBits) encBool
   /-- The initial state obeys `stateBound`. -/
   init_length_le : ∀ a, (init a).length ≤ stateBound.eval (encA a).length
   /-- Valid transitions preserve `stateBound`. -/
@@ -373,31 +373,31 @@ theorem mem_NP_inter_coNP (red : AdaptiveSearchReduction encA encB A R) (hR : R 
       decide (x.2.length = red.steps.eval (encA x.1).length) &&
         res.2 && decide (red.finish (x.1, res.1) = target)
     -- Polynomial-time computability of `check` via bounded-growth foldl.
-    have hcheck_pt : ComputableInPolyTime check (encPair encA (encList encBits)) encBool := by
-      let encState : (List Bool × Bool) ↪ List Bool := encPair encBits encBool
+    have hcheck_pt : ComputableInPolyTime check (encProd encA (encList encBits)) encBool := by
+      let encState : (List Bool × Bool) ↪ List Bool := encProd encBits encBool
       have hinit_pt : ComputableInPolyTime (fun x : α × List (List Bool) => (red.init x.1, true))
-          (encPair encA (encList encBits)) encState :=
+          (encProd encA (encList encBits)) encState :=
         (red.init_polyTime.comp (fst encA (encList encBits))).prod (const true)
       have hstep_pt : ComputableInPolyTime
           (fun p : ((α × List (List Bool)) × (List Bool × Bool)) × List Bool =>
             checkStep encA red.stateBound red.query red.update V p.1.1.1 p.1.2 p.2)
-          (encPair (encPair (encPair encA (encList encBits)) encState) encBits) encState := by
+          (encProd (encProd (encProd encA (encList encBits)) encState) encBits) encState := by
         unfold checkStep
-        let encP := encPair (encPair encA (encList encBits)) encState
+        let encP := encProd (encProd encA (encList encBits)) encState
         have hfstP := fst encP encBits
         have ha : ComputableInPolyTime
             (fun p : ((α × List (List Bool)) × (List Bool × Bool)) × List Bool => p.1.1.1)
-            (encPair encP encBits) encA :=
+            (encProd encP encBits) encA :=
           (fst encA (encList encBits)).comp
-            ((fst (encPair encA (encList encBits)) encState).comp hfstP)
+            ((fst (encProd encA (encList encBits)) encState).comp hfstP)
         have hs : ComputableInPolyTime
             (fun p : ((α × List (List Bool)) × (List Bool × Bool)) × List Bool => p.1.2.1)
-            (encPair encP encBits) encBits :=
-          (fst encBits encBool).comp ((snd (encPair encA (encList encBits)) encState).comp hfstP)
+            (encProd encP encBits) encBits :=
+          (fst encBits encBool).comp ((snd (encProd encA (encList encBits)) encState).comp hfstP)
         have hok : ComputableInPolyTime
             (fun p : ((α × List (List Bool)) × (List Bool × Bool)) × List Bool => p.1.2.2)
-            (encPair encP encBits) encBool :=
-          (snd encBits encBool).comp ((snd (encPair encA (encList encBits)) encState).comp hfstP)
+            (encProd encP encBits) encBool :=
+          (snd encBits encBool).comp ((snd (encProd encA (encList encBits)) encState).comp hfstP)
         have hw := snd encP encBits
         have hq := red.query_polyTime.comp (ha.prod hs)
         have hVw := hV.comp (hq.prod hw)
@@ -413,12 +413,12 @@ theorem mem_NP_inter_coNP (red : AdaptiveSearchReduction encA encB A R) (hR : R 
           (fun x : α × List (List Bool) =>
             x.2.foldl (checkStep encA red.stateBound red.query red.update V x.1)
               (red.init x.1, true))
-          (encPair encA (encList encBits)) encState := by
+          (encProd encA (encList encBits)) encState := by
         refine foldlWithInput_of_bounded_growth (encA := encBits) (encL := encList encBits)
           hinit_pt ⟨snd encA (encList encBits), hstep_pt, inferInstance, inferInstance⟩
           (growth := fun x => 2 * red.stateBound.eval (encA x.1).length + 4) ⟨?_, ?_⟩
         · have h1 : PolyBounded
-              (fun x : α × List (List Bool) => (encPair encA (encList encBits) x).length)
+              (fun x : α × List (List Bool) => (encProd encA (encList encBits) x).length)
               (fun x => red.stateBound.eval (encA x.1).length) := by
             have hpb := ((unary_eval red.stateBound).comp ((encoding_length encA).comp
               (fst encA (encList encBits)))).polyBounded_length
@@ -429,19 +429,19 @@ theorem mem_NP_inter_coNP (red : AdaptiveSearchReduction encA encB A R) (hR : R 
           have hlen_b : ∀ b, (encBool b).length = 1 := fun _ => rfl
           dsimp only [encState, checkStep]
           split_ifs with h1 h2
-          · simp only [length_encPair, encBits, Function.Embedding.refl_apply, hlen_b]
+          · simp only [length_encProd, encBits, Function.Embedding.refl_apply, hlen_b]
             have hle : (red.update ((x.1, state.1), w)).length ≤
                 red.stateBound.eval (encA x.1).length := of_decide_eq_true h2
             omega
-          · simp only [length_encPair, encBits, Function.Embedding.refl_apply, hlen_b,
+          · simp only [length_encProd, encBits, Function.Embedding.refl_apply, hlen_b,
               List.length_nil]
             omega
-          · simp only [length_encPair, encBits, Function.Embedding.refl_apply, hlen_b,
+          · simp only [length_encProd, encBits, Function.Embedding.refl_apply, hlen_b,
               List.length_nil]
             omega
       have hlen_ws : ComputableInPolyTime
           (fun x : α × List (List Bool) => decide (x.2.length = red.steps.eval (encA x.1).length))
-          (encPair encA (encList encBits)) encBool :=
+          (encProd encA (encList encBits)) encBool :=
         decide_eq' ((length_list encBits).comp (snd encA (encList encBits)))
           ((unary_eval red.steps).comp ((encoding_length encA).comp (fst encA (encList encBits))))
       have hfin : ComputableInPolyTime
@@ -449,7 +449,7 @@ theorem mem_NP_inter_coNP (red : AdaptiveSearchReduction encA encB A R) (hR : R 
             decide (red.finish (x.1, (x.2.foldl
               (checkStep encA red.stateBound red.query red.update V x.1)
               (red.init x.1, true)).1) = target))
-          (encPair encA (encList encBits)) encBool :=
+          (encProd encA (encList encBits)) encBool :=
         decide_eq'
           (red.finish_polyTime.comp
             ((fst encA (encList encBits)).prod ((fst encBits encBool).comp hfold_pt)))
@@ -466,7 +466,7 @@ theorem mem_NP_inter_coNP (red : AdaptiveSearchReduction encA encB A R) (hR : R 
       refine (hQ (a, s)).trans ?_
       rw [Polynomial.eval_comp]
       refine Polynomial.eval_mono Q ?_
-      simp only [Ppair, length_encPair, encBits, Function.Embedding.refl_apply,
+      simp only [Ppair, length_encProd, encBits, Function.Embedding.refl_apply,
         Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_X]
       omega
     obtain ⟨M, hM⟩ := hq_bound

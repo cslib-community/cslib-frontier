@@ -4,8 +4,6 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
 
 - **Williams's NEXP ⊄ ACC⁰ and Murray–Williams's NQP ⊄ ACC⁰** ([#889](https://github.com/cslib-community/cslib-frontier/issues/889)): some language in NEXP, then NQP, has no polynomial-size `ACC⁰` circuits (AND, OR, NOT and `MOD_m` gates).
   This needs the quasilinear succinct 3-CNF reduction for `NTIME(2 ^ n)` (Williams, Fact 3.1), nondeterministic `ACC⁰` compression of De Morgan circuits (Williams, Lemma 3.1), and the `E^NP` and NEXP lower bounds.
-- **Circuit lower bounds from refuting ETH** ([#1539](https://github.com/cslib-community/cslib-frontier/issues/1539)): a language in `E^NP` whose fan-in-two circuits need more than `c n √log n` gates infinitely often (Corollary 1.4), by Williams's witness-circuit argument with #CircuitSAT counters. `E^NP ⊄ SIZE(O(n))` (Corollary C.1) is proved.
-  Corollary 1.4 needs the fixed-density bound of [#1538](https://github.com/cslib-community/cslib-frontier/issues/1538) and a succinct reduction whose clause index has `n + O(log n)` bits, instead of the linear-length one used for Corollary C.1.
 - **Circuit classes, bridges and barriers**: uniform NC, AC and TC, circuit-to-machine bridges, algorithm-to-lower-bound arguments, and the algebrization barrier.
 - **Formula and monotone depth lower bounds**: formula lower bounds beyond Andreev's, following Jukna, and Raz–Wigderson's monotone depth bound for matching on general graphs.
 - **Monotone circuits versus P**: a monotone language in P whose monotone circuit complexity is exponential, the gap of É. Tardos (1988).
@@ -18,7 +16,7 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
 - **Identity testing and hitting sets** ([#891](https://github.com/cslib-community/cslib-frontier/issues/891)): polynomial identity testing and hitting sets for arithmetic circuits, beyond the hitting sets for small partial-derivative spaces, sums of powers of linear forms, ROABPs and non-commutative ABPs.
   Also the Kabanets–Impagliazzo theorem: a deterministic PIT algorithm implies NEXP ⊄ P/poly or the permanent has no polynomial-size arithmetic circuits.
 - **VNP-completeness of the permanent** ([#321](https://github.com/cslib-community/cslib-frontier/issues/321)): Valiant's theorem that the permanent is VNP-complete over fields of characteristic other than two.
-  Hardness still needs formulas for VP witnesses, the two-entry selector gadget, and elimination of Boolean sums with repeated selectors.
+  Hardness still needs formulas for VP witnesses and elimination of Boolean sums with repeated selectors.
 - **Non-commutative formulas and branching programs**: the reduction from general to homogeneous layered non-commutative ABPs, so that Nisan's lower bounds apply to general ABPs, and non-commutative formula lower bounds for the determinant and permanent.
 - **Tensor, rank and partial-derivative methods**: arithmetic lower bounds by tensor and rank methods and partial-derivative measures: Nisan–Wigderson's all-orders measure with their elementary symmetric polynomial and iterated matrix multiplication bounds, and shifted partial derivatives.
 - **Depth-reduction chasms**: depth four (Agrawal–Vinay) and depth three (Gupta–Kamath–Kayal–Saptharishi), with uniform construction costs certified separately from gate counts.
@@ -27,7 +25,7 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
 - **Matrix inversion from the determinant**: inversion through the adjugate circuits of [`Arithmetic/Adjugate`](../CslibFrontier/Computability/Circuit/Arithmetic/Adjugate.lean), in a circuit model with division.
 - **Determinantal complexity**: Cai–Chen–Li's extension of the Mignon–Ressayre bound `n² ≤ 2 · dc(perm_n)` to every characteristic other than two, and Yabe's real bound `dc(perm_n) ≥ (n - 1)² + 1` through Sylvester's law of inertia.
   Also border determinantal complexity in geometric complexity theory (Landsberg–Manivel–Ressayre).
-- **The matrix multiplication exponent**: the bound `ω ≤ 9/4` over fields of positive characteristic, extending Pass's constructive proof (arXiv:2610.28627v2) of OpenAI's bound beyond characteristic zero.
+- **The matrix multiplication exponent**: the matching lower bound `9/4 ≤ ω` and the finite-size rank bound over every field ([#9127](https://github.com/cslib-community/cslib-frontier/issues/9127)).
   Also the rectangular and dual exponents, and explicit sizes and constants.
 - **Fast integer and polynomial multiplication** ([#2923](https://github.com/cslib-community/cslib-frontier/issues/2923)): Karatsuba multiplication with smaller constants, logarithmic or polylogarithmic depth, uniform generation, and a native or word-RAM realization.
   Also Toom–Cook (`O(n ^ log₃ 5)` for Toom-3) and lower bounds such as rank `3` for the two-term product tensor.

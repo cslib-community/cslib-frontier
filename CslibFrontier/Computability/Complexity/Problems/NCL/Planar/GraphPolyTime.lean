@@ -37,10 +37,10 @@ private theorem computableInPolyTime_portVertex {α : Type} {input : α ↪ List
     (hd : ComputableInPolyTime d input encBool) :
     ComputableInPolyTime (fun a => (g a).portVertex (e a) (d a)) input encNat := by
   have hz : ComputableInPolyTime (fun a => (g a).vertices.zipIdx)
-      input (encList (encPair (encVertex encNat) encUnary)) := by fun_prop
+      input (encList (encProd (encVertex encNat) encUnary)) := by fun_prop
   have ht : ComputableInPolyTime (fun p : α × (Vertex ℕ × ℕ) =>
       p.2.1.ports.any fun q => decide (q.port = ⟨e p.1, d p.1⟩))
-      (encPair input (encPair (encVertex encNat) encUnary)) encBool := by fun_prop
+      (encProd input (encProd (encVertex encNat) encUnary)) encBool := by fun_prop
   have hf := ComputableInPolyTime.findWithInput
     (test := fun a v => v.1.ports.any fun p => decide (p.port = ⟨e a, d a⟩)) hz ht
   have hu : ComputableInPolyTime (fun a =>
@@ -77,7 +77,7 @@ theorem computableInPolyTime_incidenceGraph :
     simpa only [Function.comp_def, List.map_id'] using
       (ComputableInPolyTime.map ComputableInPolyTime.unary_to_binary).comp hvU
   have hi : ComputableInPolyTime (fun p : AndOrGraph × ℕ => p.2)
-      (encPair encAndOrGraph encUnary) encNat :=
+      (encProd encAndOrGraph encUnary) encNat :=
     ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
   have hedges := ComputableInPolyTime.mapWithInput
     (f := fun g e => (g.portVertex e false, g.portVertex e true)) hr

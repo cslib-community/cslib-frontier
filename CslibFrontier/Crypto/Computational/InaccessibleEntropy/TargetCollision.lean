@@ -384,12 +384,12 @@ theorem listRow_rompelCompressionEval (G : ShrinkingCollisionGrid) (n : ℕ) (K 
 theorem computableInPolyTime_rompelCompressionEval (G : ShrinkingCollisionGrid) :
     ComputableInPolyTime
       (fun ⟨n, K, x⟩ => rompelCompressionEval G n K x)
-      (encPair encUnary (encPair encBits encBits)) encBits := by
+      (encProd encUnary (encProd encBits encBits)) encBits := by
   unfold rompelCompressionEval
   apply ComputableInPolyTime.flatMapToBitsWithInput
     (ComputableInPolyTime.unary_range' (by fun_prop))
   have hp := ComputableInPolyTime.id'
-    (encIn := encPair (encPair encUnary (encPair encBits encBits)) encUnary)
+    (encIn := encProd (encProd encUnary (encProd encBits encBits)) encUnary)
   exact computableInPolyTime_rompelCandidateEval G hp.fst'.fst' hp.snd'
     hp.fst'.snd'.fst' hp.fst'.snd'.snd'
 
@@ -456,13 +456,13 @@ theorem isPPT_rompelCompressionInverter (G : ShrinkingCollisionGrid)
   refine IsPPTOn.isPPT ((isPPTOn_sampleDyadicIndex (by fun_prop)).bind_with ?_)
   refine ((isPPTOn_shoupComposeChoose G.polyTime_outLen G.polyTime_shrinkLen
     (computableInPolyTime_rompelCascadeSteps G) ha.choose).preprocess (by fun_prop)).bind_with ?_
-  let enc2 := encPair (encPair (encPair encUnary encBits) encUnary) (encPair encBits encBits)
+  let enc2 := encProd (encProd (encProd encUnary encBits) encUnary) (encProd encBits encBits)
   have h2 := ComputableInPolyTime.id' (encIn := enc2)
   have h2_n := h2.fst'.fst'.fst'
   have h2_in := G.polyTime_inLen.comp h2_n
   have h2_yStar := ComputableInPolyTime.bitsXorWithInput h2_in
     (.cons' h2.fst'.fst'.snd' (.cons' h2.snd'.fst' (.const [])))
-  have sid := ComputableInPolyTime.id' (encIn := encPair enc2 (encPair encBits encBits))
+  have sid := ComputableInPolyTime.id' (encIn := encProd enc2 (encProd encBits encBits))
   have hstep_key := computableInPolyTime_rompelShiftedStep G (h2_n.comp sid.fst')
     (computableInPolyTime_clampIdx (G.polyTime_gridCount.comp (h2_n.comp sid.fst'))
       (h2.fst'.snd'.comp sid.fst'))
@@ -474,7 +474,7 @@ theorem isPPT_rompelCompressionInverter (G : ShrinkingCollisionGrid)
     ((computableInPolyTime_rompelCascadeSteps G).comp h2_n)
     h2_n hstep_key (fun _ _ w _ _ => length_rompelShiftedStep G _ _ _ w)
     h2.snd'.snd' h2_yStar ha.find).bind_with ?_
-  have h3 := ComputableInPolyTime.id' (encIn := encPair enc2 encBits)
+  have h3 := ComputableInPolyTime.id' (encIn := encProd enc2 encBits)
   exact (ComputableInPolyTime.bitsXorWithInput (h2_in.comp h3.fst')
     (.cons' h3.snd' (.cons' (h2_yStar.comp h3.fst') (.const [])))).isPPTOn
 

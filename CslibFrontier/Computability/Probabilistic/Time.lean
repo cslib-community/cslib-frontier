@@ -81,7 +81,7 @@ and has halted on every supported configuration at step `t a`. -/
 indexed by `(n, aux.length)`. -/
 @[expose] def ComputesInTime {β : Type} (output : β ↪ List Bool) (t : ℕ → ℕ → ℕ)
     (program : ℕ → List Bool → ProbComp β) : Prop :=
-  ComputesInTimeOn (encPair encUnary encBits) output
+  ComputesInTimeOn (encProd encUnary encBits) output
     (fun input => t input.1 input.2.length) (fun input => program input.1 input.2)
 
 namespace ComputesInTimeOn
@@ -293,9 +293,9 @@ namespace ComputesInTime
 variable {β : Type} {output : β ↪ List Bool} {t t₁ t₂ : ℕ → ℕ → ℕ}
   {program program' : ℕ → List Bool → ProbComp β}
 
-/-- Expose the underlying `ComputesInTimeOn` certificate on `encPair encUnary encBits`. -/
+/-- Expose the underlying `ComputesInTimeOn` certificate on `encProd encUnary encBits`. -/
 theorem on (h : ComputesInTime output t program) :
-    ComputesInTimeOn (encPair encUnary encBits) output
+    ComputesInTimeOn (encProd encUnary encBits) output
       (fun input => t input.1 input.2.length) (fun input => program input.1 input.2) := h
 
 /-- Enlarging a parameterized step schedule preserves halting realization unconditionally. -/
@@ -338,10 +338,10 @@ theorem isPPT_iff_exists_polyBounded_computesInTime {β : Type}
     refine ⟨fun n m => c * 2 ^ d * (n + m + 1) ^ d,
       PolyBounded.of_forall_le (c * 2 ^ d) d (fun p => le_rfl), ?_⟩
     refine hcomp.mono fun input => (hle input).trans ?_
-    have hsize : (encPair encUnary encBits input).length + 1 ≤
+    have hsize : (encProd encUnary encBits input).length + 1 ≤
         2 * (input.1 + input.2.length + 1) := by
       enc_len
-    calc c * ((encPair encUnary encBits input).length + 1) ^ d
+    calc c * ((encProd encUnary encBits input).length + 1) ^ d
         ≤ c * (2 * (input.1 + input.2.length + 1)) ^ d :=
           Nat.mul_le_mul_left c (Nat.pow_le_pow_left hsize d)
       _ = c * 2 ^ d * (input.1 + input.2.length + 1) ^ d := by

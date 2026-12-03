@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InPlace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
@@ -101,7 +100,7 @@ first two symbols of its output and whether it has halted. -/
 /-- The encoding of inputs of `budgetedUniversal`: the number of steps in binary, the budget in
 unary. -/
 public abbrev eInS : Desc × List ℕ × ℕ × ℕ ↪ List Bool :=
-  encPair eDesc (encPair (encList encUnary) (encPair encNat encUnary))
+  encProd eDesc (encProd (encList encUnary) (encProd encNat encUnary))
 
 variable (d : Desc) (x : List ℕ) (b : ℕ)
 
@@ -195,7 +194,7 @@ public theorem budgetedUniversal_desc {k : ℕ} {Symbol S : Type} [Fintype S] [F
 public abbrev SSt := St × ℕ × List ℕ
 
 /-- The encoding of the states of the fold within a budget, with the budget in unary. -/
-private abbrev eSSt : SSt ↪ List Bool := encPair eSt (encPair encUnary (encList encUnary))
+private abbrev eSSt : SSt ↪ List Bool := encProd eSt (encProd encUnary (encList encUnary))
 
 /-- The initial state: the initial state of the in-place fold, the budget and no output. -/
 private def foldInitS (i : Desc × List ℕ × ℕ × ℕ) : SSt :=
@@ -279,7 +278,7 @@ private lemma length_eSSt_le (t i j : ℕ) :
     (b := descLen d) fun o ho => by
       simpa only [encUnary_apply, List.length_replicate] using hinv₂ o (List.mem_of_mem_take ho)
   have ho' := Nat.mul_le_mul_right (2 * descLen d + 1) hout
-  simp only [length_encPair, encUnary_apply, List.length_replicate, budgetSpace, descLen] at *
+  simp only [length_encProd, encUnary_apply, List.length_replicate, budgetSpace, descLen] at *
   omega
 
 /-! ### The parts of the fold, within bounds in the length of the state -/
@@ -300,58 +299,58 @@ lemma take_two_deg : ComputableInDegree (fun l : List ℕ => l.take 2) (encList 
 /-- The first two symbols of a list followed by an optional symbol, in linear time and space. -/
 lemma keepTwo_deg : ComputableInDegree
     (fun p : List ℕ × Option ℕ => (p.1 ++ p.2.toList).take 2)
-    (encPair (encList encUnary) eSym) (encList encUnary) 1 1 := by
+    (encProd (encList encUnary) eSym) (encList encUnary) 1 1 := by
   degree
 
 /-- The first two symbols of a list followed by an optional symbol, in time and space linear in the
 encoded input. -/
 public lemma keepTwo_inO : ComputableInO (fun p : List ℕ × Option ℕ => (p.1 ++ p.2.toList).take 2)
-    (encPair (encList encUnary) eSym) (encList encUnary)
-    (fun p => (encPair (encList encUnary) eSym p).length)
-    fun p => (encPair (encList encUnary) eSym p).length :=
+    (encProd (encList encUnary) eSym) (encList encUnary)
+    (fun p => (encProd (encList encUnary) eSym p).length)
+    fun p => (encProd (encList encUnary) eSym p).length :=
   keepTwo_deg.inO_one
 
 /-- The initial state, in the space of the description, the number of steps and the budget. -/
 private lemma foldInitS_inO : ComputableInO foldInitS eInS eSSt
     (fun i => (eInS i).length +
-      ((encPair eDesc (encPair encNat encUnary) (i.1, i.2.2)).length + 1) ^ 2)
-    fun i => (encPair eDesc (encPair encNat encUnary) (i.1, i.2.2)).length + 1 := by
+      ((encProd eDesc (encProd encNat encUnary) (i.1, i.2.2)).length + 1) ^ 2)
+    fun i => (encProd eDesc (encProd encNat encUnary) (i.1, i.2.2)).length + 1 := by
   have hext := ComputableInO.of_transducer extractT (f := fun i : Desc × List ℕ × ℕ × ℕ =>
-    (i.1, i.2.2)) (encIn := eInS) (encOut := encPair eDesc (encPair encNat encUnary)) fun i =>
-    (extractT_run_delimit (eDesc i.1) (encList encUnary i.2.1) (encPair encNat encUnary i.2.2)).symm
-  have hd := fst eDesc (encPair encNat encUnary)
-  have hr := snd eDesc (encPair encNat encUnary)
+    (i.1, i.2.2)) (encIn := eInS) (encOut := encProd eDesc (encProd encNat encUnary)) fun i =>
+    (extractT_run_delimit (eDesc i.1) (encList encUnary i.2.1) (encProd encNat encUnary i.2.2)).symm
+  have hd := fst eDesc (encProd encNat encUnary)
+  have hr := snd eDesc (encProd encNat encUnary)
   have hg := ((hd.prod (init_inO.comp hd)).prod
     (hr.fst'.prod ((const (encMid := encNat) 1).prod (const (encMid := encUnary) 0)))).prod
     (hr.snd'.prod (const (encMid := encList encUnary) []))
   refine ((hg.comp hext).of_enc_eq (g := foldInitS) fun i => rfl).mono 20 (fun i => ?_)
     fun i => ?_
   all_goals
-    have : (eDesc i.1).length ≤ (encPair eDesc (encPair encNat encUnary) (i.1, i.2.2)).length := by
-      simp only [length_encPair]; omega
+    have : (eDesc i.1).length ≤ (encProd eDesc (encProd encNat encUnary) (i.1, i.2.2)).length := by
+      simp only [length_encProd]; omega
     dsimp only [Function.comp_apply]
     nlinarith
 
 /-- A round of the countdown. -/
-private lemma foldNextS_inO : ComputableInO foldNextS (encPair eSSt encBool) eSSt
-    (fun p => ((encPair eSSt encBool p).length + 1) ^ 2)
-    fun p => (encPair eSSt encBool p).length + 1 := by
+private lemma foldNextS_inO : ComputableInO foldNextS (encProd eSSt encBool) eSSt
+    (fun p => ((encProd eSSt encBool p).length + 1) ^ 2)
+    fun p => (encProd eSSt encBool p).length + 1 := by
   have h₁ := fst eSSt encBool
   refine (((foldNext_inO.comp (h₁.fst'.prod (snd eSSt encBool))).prod h₁.snd').of_enc_eq
     (g := foldNextS) fun _ => rfl).mono 20 (fun p => ?_) fun p => ?_
   all_goals
-    have : (encPair eSt encBool (p.1.1, p.2)).length ≤ (encPair eSSt encBool p).length := by
-      simp only [length_encPair]; omega
+    have : (encProd eSt encBool (p.1.1, p.2)).length ≤ (encProd eSSt encBool p).length := by
+      simp only [length_encProd]; omega
     nlinarith
 
 /-- Whether another pass follows. -/
 private lemma foldContS_inO : ComputableInO foldContS eSSt encBool
     (fun s => ((eSSt s).length + 1) ^ 3) fun s => (eSSt s).length + 1 := by
-  have h := foldCont_inO.comp (fst eSt (encPair encUnary (encList encUnary)))
+  have h := foldCont_inO.comp (fst eSt (encProd encUnary (encList encUnary)))
   refine (h.of_enc_eq (g := foldContS) fun s => rfl).mono 2 (fun s => ?_) fun s => ?_
   all_goals
     have hle : (eSt s.1).length + 1 ≤ (eSSt s).length + 1 := by
-      simp only [eSSt, length_encPair]; omega
+      simp only [eSSt, length_encProd]; omega
     have := Nat.pow_le_pow_left hle 3
     have := Nat.le_self_pow (by decide : 3 ≠ 0) ((eSSt s).length + 1)
     dsimp only [eSSt] at *
@@ -360,8 +359,8 @@ private lemma foldContS_inO : ComputableInO foldContS eSSt encBool
 /-- The result: the first two symbols of the output, and whether the machine has halted. -/
 private lemma foldFinishS_inO : ComputableInO foldFinishS eSSt eOut
     (fun s => ((eSSt s).length + 1) ^ 3) fun s => (eSSt s).length + 1 := by
-  have h₁ := fst eSt (encPair encUnary (encList encUnary))
-  have h₂ := snd eSt (encPair encUnary (encList encUnary))
+  have h₁ := fst eSt (encProd encUnary (encList encUnary))
+  have h₂ := snd eSt (encProd encUnary (encList encUnary))
   -- bridge for #862: tidy client of the plain `state_inO`
   have hst := state_inO.comp_linear h₁.fst'.snd'
   have hnone := (by degree : ComputableInDegree (fun o : Option ℕ => !o.isSome)
@@ -377,16 +376,16 @@ private lemma foldFinishS_inO : ComputableInO foldFinishS eSSt eOut
 
 lemma length_eSSt (s : SSt) : (eSSt s).length =
     2 * (eSt s.1).length + 1 + (2 * s.2.1 + 1 + (encList encUnary s.2.2).length) := by
-  rw [length_encPair (enc₁ := eSt) (enc₂ := encPair encUnary (encList encUnary)),
-    length_encPair (enc₁ := encUnary) (enc₂ := encList encUnary), encUnary_apply,
+  rw [length_encProd (enc₁ := eSt) (enc₂ := encProd encUnary (encList encUnary)),
+    length_encProd (enc₁ := encUnary) (enc₂ := encList encUnary), encUnary_apply,
     List.length_replicate]
 
 /-- The budget test: whether the configuration the step reaches is encoded within the budget. -/
 lemma budgetTest_inO : ComputableInO
     (fun s : SSt => decide ((eCfg (stepAt s.1).1).length ≤ s.2.1))
     eSSt encBool (fun s => ((eSSt s).length + 1) ^ 3) fun s => (eSSt s).length + 1 := by
-  have h₁ := fst eSt (encPair encUnary (encList encUnary))
-  have hbud := (snd eSt (encPair encUnary (encList encUnary))).fst'
+  have h₁ := fst eSt (encProd encUnary (encList encUnary))
+  have hbud := (snd eSt (encProd encUnary (encList encUnary))).fst'
   have hword := (stepAt_inO.comp h₁).fst'.of_enc_eq (encOut := encBits)
     (g := fun s : SSt => eCfg (stepAt s.1).1) fun _ => rfl
   obtain ⟨cS, hcS⟩ := stepAt_inO.length_le
@@ -396,14 +395,14 @@ lemma budgetTest_inO : ComputableInO
   all_goals
     dsimp only [Function.comp_apply, encBits_apply]
     have e₁ := length_eSSt s
-    have e₃ := length_encPair (enc₁ := encUnary) (enc₂ := encUnary)
+    have e₃ := length_encProd (enc₁ := encUnary) (enc₂ := encUnary)
       ((eCfg (stepAt s.1).1).length, s.2.1)
     have h₄ := hcS s.1
-    rw [length_encPair (enc₁ := eCfg) (enc₂ := eSym)] at h₄
+    rw [length_encProd (enc₁ := eCfg) (enc₂ := eSym)] at h₄
     simp only [encUnary_apply, List.length_replicate] at e₃
     rw [e₃]
     dsimp only [eSSt] at e₁ ⊢
-    generalize ((encPair eSt (encPair encUnary (encList encUnary))) s).length = L at *
+    generalize ((encProd eSt (encProd encUnary (encList encUnary))) s).length = L at *
     generalize (eCfg (stepAt s.1).1).length = w at *
     generalize (eSt s.1).length = A at *
     have h₅ : cS * (A + 1 + 1) ≤ cS * (2 * (L + 1)) := Nat.mul_le_mul_left _ (by omega)
@@ -432,8 +431,8 @@ lemma budgetTest_inO : ComputableInO
 length of the configuration it reaches, and either branch. -/
 private lemma foldEndS_inO : ComputableInO foldEndS eSSt eSSt
     (fun s => ((eSSt s).length + 1) ^ 3) fun s => (eSSt s).length + 1 := by
-  have h₁ := fst eSt (encPair encUnary (encList encUnary))
-  have h₂ := snd eSt (encPair encUnary (encList encUnary))
+  have h₁ := fst eSt (encProd encUnary (encList encUnary))
+  have h₂ := snd eSt (encProd encUnary (encList encUnary))
   -- the step taken
   have hkeep := keepTwo_deg.inO_one.comp_linear (h₂.snd'.prod (stepAt_inO.comp h₁).snd')
   have htaken : ComputableInO (fun s : SSt =>
@@ -443,7 +442,7 @@ private lemma foldEndS_inO : ComputableInO foldEndS eSSt eSSt
     all_goals
       have e₁ := length_eSSt s
       dsimp only [eSSt] at e₁ ⊢
-      generalize ((encPair eSt (encPair encUnary (encList encUnary))) s).length = L at *
+      generalize ((encProd eSt (encProd encUnary (encList encUnary))) s).length = L at *
       generalize (eSt s.1).length = A at *
       have hX : L + 1 ≤ (L + 1) ^ 3 := Nat.le_self_pow (by norm_num) _
       have hA : (A + 1) ^ 3 ≤ (L + 1) ^ 3 := Nat.pow_le_pow_left (by omega) 3
@@ -459,11 +458,11 @@ private lemma foldEndS_inO : ComputableInO foldEndS eSSt eSSt
       (hpos.prod (const (encMid := encUnary) 0)))).prod h₂).mono 8 (fun s => ?_) fun s => ?_
     all_goals
       have e₁ := length_eSSt s
-      have e₃ := length_encPair (enc₁ := encPair eDesc eCfg)
-        (enc₂ := encPair encNat (encPair encNat encUnary)) s.1
-      have e₄ := length_encPair (enc₁ := encNat) (enc₂ := encPair encNat encUnary) s.1.2
+      have e₃ := length_encProd (enc₁ := encProd eDesc eCfg)
+        (enc₂ := encProd encNat (encProd encNat encUnary)) s.1
+      have e₄ := length_encProd (enc₁ := encNat) (enc₂ := encProd encNat encUnary) s.1.2
       dsimp only [eSSt] at e₁ ⊢
-      generalize ((encPair eSt (encPair encUnary (encList encUnary))) s).length = L at *
+      generalize ((encProd eSt (encProd encUnary (encList encUnary))) s).length = L at *
       have hr : (encNat s.1.2.1).length + 1 ≤ L + 1 := by
         change (eSt s.1).length = _ at e₃
         omega
@@ -498,7 +497,7 @@ public theorem computableInTimeAndSpace_budgetedUniversal : ∃ c,
     ComputableInTimeAndSpace budgetedUniversal eInS eOut
       (fun i => c * ((i.2.2.1 + 1) * ((eInS i).length + 1) ^ 2 * (budgetSpace i + 1) ^ 3))
       (fun i => c * (budgetSpace i + 1)) := by
-  refine Exists.elim (ComputableTidilyInTimeAndSpace.multiPassFold_translate inTr
+  refine Exists.elim (ComputableInTimeAndSpace.multiPassFold_translate inTr
     (encQ := encFinEnum InState) foldInitS_inO foldNextS_inO
     (const (encIn := eSSt) (encMid := encBits) ([] : List Bool)) foldEndS_inO foldContS_inO
     foldFinishS_inO (passes := fun i => i.2.2.1 - 1) (g := budgetedUniversal) (encOut := eOut) ?_ ?_
@@ -519,7 +518,7 @@ public theorem computableInTimeAndSpace_budgetedUniversal : ∃ c,
   case refine_3 =>
     rintro ⟨d, x, t, b⟩ i - j -
     have := length_eSSt_le' d x b t i j
-    rw [length_encPair, encBool_apply, List.length_singleton]
+    rw [length_encProd, encBool_apply, List.length_singleton]
     generalize (eSSt _).length = a at this ⊢
     have hlin : 2 * a + 1 + 1 + 1 ≤ 3 * (budgetSpace (d, x, t, b) + 1) := by omega
     have h₁ := Nat.pow_le_pow_left hlin 2
@@ -529,7 +528,7 @@ public theorem computableInTimeAndSpace_budgetedUniversal : ∃ c,
   case refine_4 =>
     rintro ⟨d, x, t, b⟩ i - j -
     have := length_eSSt_le' d x b t i j
-    rw [length_encPair, encBool_apply, List.length_singleton]
+    rw [length_encProd, encBool_apply, List.length_singleton]
     dsimp only; omega
   case refine_5 =>
     rintro ⟨d, x, t, b⟩ i -
@@ -550,14 +549,14 @@ public theorem computableInTimeAndSpace_budgetedUniversal : ∃ c,
   case refine_8 =>
     rintro ⟨d, x, t, b⟩
     simpa only [streamState_zero] using length_eSSt_le' d x b t (t - 1 + 1) 0
-  refine ⟨20 * c, (ComputableTidilyInTimeAndSpace.computableInTimeAndSpace h).mono
+  refine ⟨20 * c, h.mono
     (fun i => ?_) fun i => ?_⟩
   all_goals
     obtain ⟨d, x, t, b⟩ := i
     dsimp only
-    have hP : (encPair eDesc (encPair encNat encUnary) (d, t, b)).length ≤
+    have hP : (encProd eDesc (encProd encNat encUnary) (d, t, b)).length ≤
         budgetSpace (d, x, t, b) := by
-      simp only [length_encPair, encUnary_apply, List.length_replicate, budgetSpace, descLen]
+      simp only [length_encProd, encUnary_apply, List.length_replicate, budgetSpace, descLen]
       omega
     have hE := length_eSSt_le' d x b t (t - 1 + 1) 0
     rw [streamState_zero] at hE
@@ -568,11 +567,11 @@ public theorem computableInTimeAndSpace_budgetedUniversal : ∃ c,
 input head at `1` and blank work tapes. -/
 public lemma length_eCfg_init_le : (eCfg (init d)).length ≤ 11 * descLen d + 6 := by
   have hqk : d.q₀ ≤ descLen d ∧ d.tapes ≤ descLen d := by
-    simp only [descLen, eDesc_apply, length_encPair, encUnary_apply, List.length_replicate]; omega
+    simp only [descLen, eDesc_apply, length_encProd, encUnary_apply, List.length_replicate]; omega
   have ht := List.length_replicate (n := d.tapes) ▸
     length_encList_le eTape (List.replicate d.tapes ⟨0, [], []⟩) (b := 4)
       fun t ht => List.eq_of_mem_replicate ht ▸ le_rfl
-  simp only [init, eCfg_apply, length_encPair, eSym, encOption_some, List.length_cons,
+  simp only [init, eCfg_apply, length_encProd, eSym, encSilentOption_some, List.length_cons,
     encUnary_apply, List.length_replicate]
   have : (encNat 1).length = 1 := rfl
   omega
@@ -593,7 +592,7 @@ public lemma length_eOut_budgetedUniversal_le (t : ℕ) :
   have ho := length_encList_le encUnary ((budgetStep d x b)^[t] (init d, [])).2 (b := descLen d)
     fun o ho => by simpa [encUnary_apply] using le_of_mem_budgetStep_iterate d x b t ho
   have := Nat.mul_le_mul_right (2 * descLen d + 1) (length_budgetStep_iterate_le d x b t)
-  simp only [budgetedUniversal, length_encPair, encBool_apply, List.length_singleton, budgetSpace]
+  simp only [budgetedUniversal, length_encProd, encBool_apply, List.length_singleton, budgetSpace]
   omega
 
 /-- **The universal machine within a space budget**, up to constants: within time

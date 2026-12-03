@@ -118,7 +118,7 @@ theorem isVerifier : IsVerifier (encCircuit 1) Polynomial.X verifier CircuitSAT 
 /-- The `CircuitSAT` verifier is polynomial-time, on certificates of arbitrary length. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair (encCircuit 1) encBits) encBool := by
+    ComputableInPolyTime verifier (encProd (encCircuit 1) encBits) encBool := by
   fun_prop [verifier]
 
 /-- **Circuit satisfiability is in `NP`**, with certificates as long as the encoded circuit. -/
@@ -330,7 +330,7 @@ open ComputableInPolyTime
 @[local fun_prop]
 private theorem computableInPolyTime_circuitSteps
     : ComputableInPolyTime circuitSteps encCNF
-    (encList (encPair (encPair encNat encBool) encBool)) := by
+    (encList (encProd (encProd encNat encBool) encBool)) := by
   unfold circuitSteps encCNF
   fun_prop
 
@@ -339,18 +339,18 @@ private theorem computableInPolyTime_circuitSteps
 private theorem computableInPolyTime_circuitBlock :
     ComputableInPolyTime
       (fun q : ((ℕ × ℕ) × Bool) × Bool => circuitBlock q.1.1.1 q.1.1.2 q.1.2 q.2)
-      (encPair (encPair (encPair encUnary encUnary) encBool) encBool) (encList encGate) := by
+      (encProd (encProd (encProd encUnary encUnary) encBool) encBool) (encList encGate) := by
   have hp (c : ℕ) : ComputableInPolyTime (fun q : ((ℕ × ℕ) × Bool) × Bool => q.1.1.1 + c)
-      (encPair (encPair (encPair encUnary encUnary) encBool) encBool) encNat :=
+      (encProd (encProd (encProd encUnary encUnary) encBool) encBool) encNat :=
     unary_to_binary.comp (unary_add.comp ((fst _ _).fst'.fst'.prod (const c)))
   have hi : ComputableInPolyTime (fun q : ((ℕ × ℕ) × Bool) × Bool => q.1.1.2)
-      (encPair (encPair (encPair encUnary encUnary) encBool) encBool) encNat :=
+      (encProd (encProd (encProd encUnary encUnary) encBool) encBool) encNat :=
     unary_to_binary.comp (fst _ _).fst'.snd'
   have hgate (op : Op) {args : ((ℕ × ℕ) × Bool) × Bool → List ℕ}
       (h : ComputableInPolyTime args
-        (encPair (encPair (encPair encUnary encUnary) encBool) encBool) (encList encNat)) :
+        (encProd (encProd (encProd encUnary encUnary) encBool) encBool) (encList encNat)) :
       ComputableInPolyTime (fun q => (op, args q))
-        (encPair (encPair (encPair encUnary encUnary) encBool) encBool) encGate :=
+        (encProd (encProd (encProd encUnary encUnary) encBool) encBool) encGate :=
     (const op).prod h
   unfold circuitBlock
   refine ite' (snd _ _) ?_ ?_
@@ -367,12 +367,12 @@ private theorem computableInPolyTime_circuitGates :
     ComputableInPolyTime circuitGates encCNF (encList encGate) := by
   have hvars := SAT.computableInPolyTime_vars
   have hzip : ComputableInPolyTime (fun φ => (circuitSteps φ).zipIdx) encCNF
-      (encList (encPair (encPair (encPair encNat encBool) encBool) encUnary)) := by
+      (encList (encProd (encProd (encProd encNat encBool) encBool) encUnary)) := by
     fun_prop
   have hargs : ComputableInPolyTime (fun p : CNF ℕ × ((Literal ℕ × Bool) × ℕ) =>
       (((p.1.vars.length + 3 * p.2.2, p.1.vars.idxOf p.2.1.1.1), p.2.1.1.2), p.2.1.2))
-      (encPair encCNF (encPair (encPair (encPair encNat encBool) encBool) encUnary))
-      (encPair (encPair (encPair encUnary encUnary) encBool) encBool) := by
+      (encProd encCNF (encProd (encProd (encProd encNat encBool) encBool) encUnary))
+      (encProd (encProd (encProd encUnary encUnary) encBool) encBool) := by
     fun_prop
   unfold circuitGates
   exact listAppend' (const _) (flatMapWithInput hzip

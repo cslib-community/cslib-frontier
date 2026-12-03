@@ -52,12 +52,6 @@ open Cslib.Algorithms.WordRAM.EdmondsKarp.Internal
 open Cslib.Algorithms.WordRAM.ResidualBfs
 open StateTransitionSpec (clientResult_bind clientState_bind clientResult_pure clientState_pure)
 
-/-- `omega` after unfolding the layout abbreviations and reducing projections. -/
-local macro "ek_omega" : tactic => `(tactic| (
-  dsimp -failIfUnchanged only [CtxFits, ekScratch, ekBound, capAddr, flowAddr, distAddr,
-    predAddr] at *
-  omega))
-
 /-! ### Semantics: the augmenting path, its bottleneck, and the augmentation -/
 
 section Walks
@@ -260,21 +254,7 @@ private theorem roundStep_spec (hst : src ≠ snk) (hB : ∀ u v, W u v ≤ B)
     rw [ite_eq_left hreach] at hred_r hred_s
     refine ⟨?_, ?_⟩
     · rw [hred_r, clientResult_bind, clientResult_bind, clientResult_pure]
-    let parOf : Fin n → Fin n := fun x =>
-      if h : tb.mem (predAddr c x.val) < n then ⟨tb.mem (predAddr c x.val), h⟩ else x
-    have hpar_spec : ∀ x : Fin n, 0 < f.resDist x → f.resDist x < n →
-        tb.mem (predAddr c x.val) = (parOf x).val ∧
-          f.resDist (parOf x) + 1 = f.resDist x ∧ 0 < f.resCap (parOf x) x := by
-      intro x hx1 hx2
-      obtain ⟨u, hu1, hu2, hu3⟩ := hb_par x hx1 hx2
-      have hlt : tb.mem (predAddr c x.val) < n := by rw [hu1]; exact u.isLt
-      obtain rfl : parOf x = u := by simp only [parOf, dite_eq_left hlt]; exact Fin.ext hu1
-      exact ⟨hu1, hu2, hu3⟩
-    have hpar : ∀ x : Fin n, 0 < f.resDist x → f.resDist x < n →
-        f.resDist (parOf x) + 1 = f.resDist x ∧ 0 < f.resCap (parOf x) x :=
-      fun x h1 h2 => (hpar_spec x h1 h2).2
-    have hp_mem : ∀ x : Fin n, 0 < f.resDist x → f.resDist x < n →
-        tb.mem (predAddr c x.val) = (parOf x).val := fun x h1 h2 => (hpar_spec x h1 h2).1
+    choose! parOf hp_mem hpar using hb_par
     set k := f.resDist snk
     let p := buildPath parOf k snk
     obtain ⟨hhead, -, hnd, harcs⟩ := buildPath_props f parOf hpar k snk hreach.2 rfl
@@ -508,22 +488,14 @@ theorem ekProg_realizes :
   realize [realizes_fillConstProg_of_fits, roundStep_realizes, cutOuterStep_realizes]
   all_goals
     obtain ⟨⟨hlay, hws, hwb⟩, hs, ht⟩ := h
-    try
-      dsimp -failIfUnchanged only [CtxFits, ekScratch, ekBound, capAddr, flowAddr, distAddr,
-        predAddr] at *
-      first
-      | omega
-      | (apply Fits.of_le hws; omega)
-      | (apply Fits.of_le hwb; omega)
-  · refine iterationSafe_of_stepInv _ _ w _ (fun _ _ _ => True) ?_ trivial
-    intro _ _ _ _
-    exact ⟨⟨⟨hlay, hws, hwb⟩, hs, ht⟩, trivial⟩
-  · refine iterationSafe_of_stepInv _ _ w _
-      (fun rem (ua : ℕ × ℕ) _ => ua.1 + rem = d.1.n) ?_ (Nat.zero_add _)
-    intro rem ua t hsum
-    dsimp only at *
-    refine ⟨⟨⟨hlay, hws, hwb⟩, by omega⟩, ?_⟩
-    rw [clientResult_cutOuterStep_fst]; omega
+    try ek_omega
+    try (apply Fits.of_le hws; ek_omega)
+    try (apply Fits.of_le hwb; ek_omega)
+  · exact iterationSafe_of_stepInv _ _ w _ (fun _ _ _ => True)
+      (fun _ _ _ _ => ⟨⟨⟨hlay, hws, hwb⟩, hs, ht⟩, trivial⟩) trivial
+  · exact iterationSafe_of_stepInv _ _ w _ (fun rem (ua : ℕ × ℕ) _ => ua.1 + rem = d.1.n)
+      (fun _ _ _ hsum => ⟨⟨⟨hlay, hws, hwb⟩, by dsimp only; omega⟩,
+        by rw [clientResult_cutOuterStep_fst]; dsimp only; omega⟩) (Nat.zero_add _)
 
 /-- Memory-operation budget of `ekProg` on `n` vertices, `O(n ^ 5)`. -/
 abbrev ekCost (n : ℕ) : ℕ := 20 * (n + 1) ^ 5

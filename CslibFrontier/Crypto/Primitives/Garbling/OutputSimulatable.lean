@@ -12,11 +12,10 @@ public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Efficient
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
 import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.OptionMatch
+import CslibFrontier.Tactic.PPT
 
 /-!
 # Output-simulatable garbling and token-checked output decoding
@@ -113,7 +112,7 @@ encoded input recovers `reverse d (G.ev f x)`. -/
 
 /-- **Output-simulatable garbling** ([BonehShoup2023], version 0.6, §23.3.5, Definition 23.4,
 p. 1028): there exists a uniform polynomial-time deterministic algorithm `reverse` on `(d, y)`
-(encoded by `encPair encBits encBits`) satisfying `G.IsOutputReverser reverse`.
+(encoded by `encProd encBits encBits`) satisfying `G.IsOutputReverser reverse`.
 
 Deviations from [BonehShoup2023] match `Scheme.IsEfficient`: efficiency is uniform deterministic
 polynomial time (`ComputableInPolyTime`), function descriptions are abstract `Fn`, and the
@@ -121,7 +120,7 @@ universal quantifier over the security parameter restricts to `0 < k` (matching 
 and `Scheme.WellTyped`). -/
 @[expose] def Scheme.OutputSimulatable {Fn : Type} (G : Scheme Fn) : Prop :=
   ∃ reverse : List Bool → List Bool → List Bool,
-    ComputableInPolyTime (fun (d, y) => reverse d y) (encPair encBits encBits) encBits ∧
+    ComputableInPolyTime (fun (d, y) => reverse d y) (encProd encBits encBits) encBits ∧
     G.IsOutputReverser reverse
 
 /-! ## Token-checked output decoding (`withTokenDecoding`) -/
@@ -130,7 +129,7 @@ and `Scheme.WellTyped`). -/
 `k` in unary (framed), `w` in unary (framed), then the list of `(t₀, t₁)` bit-string pairs
 (each `t₀` framed, then `t₁`). -/
 abbrev encTokenDecInfo : (ℕ × ℕ × List (List Bool × List Bool)) ↪ List Bool :=
-  encPair encUnary (encPair encUnary (encList (encPair encBits encBits)))
+  encProd encUnary (encProd encUnary (encList (encProd encBits encBits)))
 
 /-- Specification of the two valid output-wire tokens `(tok₀, tok₁)` per output wire of a garbling
 scheme `G`, together with a deterministic tag/hash function `tag` stored and verified in
@@ -173,127 +172,31 @@ def tokenDecode (tag : ℕ → List Bool → List Bool) (d Y : List Bool) :
   | none => none
   | some (k, w, taggedPairs) => tokenDecodeCheck tag k w taggedPairs Y
 
-private theorem tokenDecodeCheck_polyTime {tag : ℕ → List Bool → List Bool}
-    (htag : ComputableInPolyTime (fun (k, tok) => tag k tok) (encPair encUnary encBits) encBits) :
-    ComputableInPolyTime
-      (fun (a : (ℕ × ℕ × List (List Bool × List Bool)) × List Bool) =>
-        tokenDecodeCheck tag a.1.1 a.1.2.1 a.1.2.2 a.2)
-      (encPair encTokenDecInfo encBits) (encOption encBits) := by
-  let E := encPair encTokenDecInfo encBits
-  have hk : ComputableInPolyTime
-      (fun a : (ℕ × ℕ × List (List Bool × List Bool)) × List Bool => a.1.1) E encUnary := by
-    fun_prop
-  have hw : ComputableInPolyTime
-      (fun a : (ℕ × ℕ × List (List Bool × List Bool)) × List Bool => a.1.2.1) E encUnary := by
-    fun_prop
-  have hpairs : ComputableInPolyTime
-      (fun a : (ℕ × ℕ × List (List Bool × List Bool)) × List Bool => a.1.2.2) E
-      (encList (encPair encBits encBits)) := by
-    fun_prop
-  have hY : ComputableInPolyTime
-      (fun a : (ℕ × ℕ × List (List Bool × List Bool)) × List Bool => a.2) E encBits := by
-    fun_prop
-  have hrows : ComputableInPolyTime
-      (fun a : (ℕ × ℕ × List (List Bool × List Bool)) × List Bool =>
-        BitString.listRows a.1.2.2.length a.1.2.1 a.2) E (encList encBits) := by
-    unfold BitString.listRows
-    polytime
-  have hpaired : ComputableInPolyTime
-      (fun a : (ℕ × ℕ × List (List Bool × List Bool)) × List Bool =>
-        a.1.2.2.zip (BitString.listRows a.1.2.2.length a.1.2.1 a.2))
-      E (encList (encPair (encPair encBits encBits) encBits)) :=
-    (ComputableInPolyTime.zip (encPair encBits encBits) encBits).comp (hpairs.prod hrows)
-  have hcheck : ComputableInPolyTime
-      (fun a : (ℕ × ℕ × List (List Bool × List Bool)) × List Bool =>
-        (a.1.2.2.zip (BitString.listRows a.1.2.2.length a.1.2.1 a.2)).all
-          (fun p => p.1.1 != p.1.2 && (tag a.1.1 p.2 == p.1.1 || tag a.1.1 p.2 == p.1.2)))
-      E encBool := by
-    refine ComputableInPolyTime.allWith
-      (par := fun a : (ℕ × ℕ × List (List Bool × List Bool)) × List Bool => a.1.1)
-      (list := fun a : (ℕ × ℕ × List (List Bool × List Bool)) × List Bool =>
-        a.1.2.2.zip (BitString.listRows a.1.2.2.length a.1.2.1 a.2))
-      (test := fun x : ℕ × (List Bool × List Bool) × List Bool =>
-        x.2.1.1 != x.2.1.2 && (tag x.1 x.2.2 == x.2.1.1 || tag x.1 x.2.2 == x.2.1.2))
-      ?_ hk hpaired
-    let ET := encPair encUnary (encPair (encPair encBits encBits) encBits)
-    have htg : ComputableInPolyTime
-        (fun x : ℕ × (List Bool × List Bool) × List Bool => tag x.1 x.2.2) ET encBits :=
-      htag.comp ((by fun_prop : ComputableInPolyTime (fun x => x.1) ET encUnary).prod
-        (by fun_prop : ComputableInPolyTime (fun x => x.2.2) ET encBits))
-    have hp1 : ComputableInPolyTime
-        (fun x : ℕ × (List Bool × List Bool) × List Bool => x.2.1.1) ET encBits := by fun_prop
-    have hp2 : ComputableInPolyTime
-        (fun x : ℕ × (List Bool × List Bool) × List Bool => x.2.1.2) ET encBits := by fun_prop
-    exact ComputableInPolyTime.bool_and' (hp1.bne hp2)
-      ((htg.beq hp1).bool_or' (htg.beq hp2))
-  have hbits : ComputableInPolyTime
-      (fun a : (ℕ × ℕ × List (List Bool × List Bool)) × List Bool =>
-        (a.1.2.2.zip (BitString.listRows a.1.2.2.length a.1.2.1 a.2)).map
-          (fun p => tag a.1.1 p.2 == p.1.2))
-      E encBits := by
-    refine (bits_encList_polyTime encBool).2.comp
-      (ComputableInPolyTime.mapWithInput (encB := encBool) hpaired ?_)
-    let EM := encPair E (encPair (encPair encBits encBits) encBits)
-    exact (htag.comp ((by fun_prop : ComputableInPolyTime (fun q => q.1.1.1) EM encUnary).prod
-      (by fun_prop : ComputableInPolyTime (fun q => q.2.2) EM encBits))).beq
-      (by fun_prop : ComputableInPolyTime (fun q => q.2.1.2) EM encBits)
-  have hcond : ComputableInPolyTime
-      (fun a : (ℕ × ℕ × List (List Bool × List Bool)) × List Bool =>
-        decide (0 < a.1.2.1 ∧ a.2.length = a.1.2.2.length * a.1.2.1 ∧
-          (a.1.2.2.zip (BitString.listRows a.1.2.2.length a.1.2.1 a.2)).all
-            (fun (p, row) => p.1 != p.2 && (tag a.1.1 row == p.1 || tag a.1.1 row == p.2))))
-      E encBool :=
-    ComputableInPolyTime.decide_and (ComputableInPolyTime.unary_lt' (.const 0) hw)
-      (ComputableInPolyTime.decide_and
-        (ComputableInPolyTime.decide_eq' (ComputableInPolyTime.length_bits_comp hY)
-          (ComputableInPolyTime.unary_mul'
-            ((ComputableInPolyTime.length_list (encPair encBits encBits)).comp hpairs) hw))
-        hcheck)
-  have hbranch1 : ComputableInPolyTime
-      (fun a : (ℕ × ℕ × List (List Bool × List Bool)) × List Bool =>
-        if a.2.isEmpty then some ([] : List Bool) else none) E (encOption encBits) :=
-    (ComputableInPolyTime.bitsIsEmpty.comp hY).ite (.const (some [])) (.const none)
-  have hbranch2 : ComputableInPolyTime
-      (fun a : (ℕ × ℕ × List (List Bool × List Bool)) × List Bool =>
-        if 0 < a.1.2.1 ∧ a.2.length = a.1.2.2.length * a.1.2.1 ∧
-            (a.1.2.2.zip (BitString.listRows a.1.2.2.length a.1.2.1 a.2)).all
-              (fun (p, row) => p.1 != p.2 && (tag a.1.1 row == p.1 || tag a.1.1 row == p.2)) then
-          some ((a.1.2.2.zip (BitString.listRows a.1.2.2.length a.1.2.1 a.2)).map
-            (fun (p, row) => tag a.1.1 row == p.2))
-        else none) E (encOption encBits) := by
-    convert hcond.ite ((ComputableInPolyTime.optionSome encBits).comp hbits) (.const none) using 1
-    funext a
-    simp only [Bool.decide_and, decide_eq_true_eq, Bool.and_eq_true, Function.comp_def]
-  convert ((ComputableInPolyTime.listIsEmpty' (encPair encBits encBits)).comp hpairs).ite
-    hbranch1 hbranch2 using 1
-  funext a
-  simp only [tokenDecodeCheck, Function.comp_def]
-
-private theorem tokenDecInfoDecoder_fst_polyTime :
-    ComputableInPolyTime (fun p : List Bool × List Bool => tokenDecInfoDecoder.decode p.1)
-      (encPair encBits encBits) (encOption encTokenDecInfo) :=
-  tokenDecInfoDecoder.computable.comp (ComputableInPolyTime.fst encBits encBits)
-
 /-- `tokenDecode` is computable in polynomial time whenever `tag` is. -/
 theorem tokenDecode_polyTime {tag : ℕ → List Bool → List Bool}
-    (htag : ComputableInPolyTime (fun (k, tok) => tag k tok) (encPair encUnary encBits) encBits) :
-    ComputableInPolyTime (fun (d, Y) => tokenDecode tag d Y) (encPair encBits encBits)
-      (encOption encBits) := by
-  have hmatch : ComputableInPolyTime
-      (fun p : (List Bool × List Bool) × (ℕ × ℕ × List (List Bool × List Bool)) =>
-        tokenDecodeCheck tag p.2.1 p.2.2.1 p.2.2.2 p.1.2)
-      (encPair (encPair encBits encBits) encTokenDecInfo) (encOption encBits) :=
-    (tokenDecodeCheck_polyTime htag).comp
-      ((ComputableInPolyTime.snd (encPair encBits encBits) encTokenDecInfo).prod
-        ((ComputableInPolyTime.snd encBits encBits).comp
-          (ComputableInPolyTime.fst (encPair encBits encBits) encTokenDecInfo)))
-  convert ComputableInPolyTime.optionElimWithInput
-    (body := fun (p : List Bool × List Bool) (dec : ℕ × ℕ × List (List Bool × List Bool)) =>
-      tokenDecodeCheck tag dec.1 dec.2.1 dec.2.2 p.2)
-    tokenDecInfoDecoder_fst_polyTime (.const none) hmatch using 1
-  funext p
-  simp only [tokenDecode]
-  cases tokenDecInfoDecoder.decode p.1 <;> rfl
+    (htag : ComputableInPolyTime (fun (k, tok) => tag k tok) (encProd encUnary encBits) encBits) :
+    ComputableInPolyTime (fun (d, Y) => tokenDecode tag d Y) (encProd encBits encBits)
+      (encSilentOption encBits) := by
+  have := tokenDecInfoDecoder.computable
+  unfold tokenDecode tokenDecodeCheck
+  option_match_to_elim
+  refine ComputableInPolyTime.optionElimWithInput (by polytime) (by polytime) ?_
+  refine ComputableInPolyTime.ite (by polytime)
+    (ComputableInPolyTime.ite (by polytime) (by polytime) (by polytime)) ?_
+  have hpaired : ComputableInPolyTime
+      (fun a : (List Bool × List Bool) × ℕ × ℕ × List (List Bool × List Bool) =>
+        a.2.2.2.zip (BitString.listRows a.2.2.2.length a.2.2.1 a.1.2))
+      (encProd (encProd encBits encBits) encTokenDecInfo)
+      (encList (encProd (encProd encBits encBits) encBits)) :=
+    (ComputableInPolyTime.zip (encProd encBits encBits) encBits).comp
+      (by polytime : ComputableInPolyTime
+        (fun a : (List Bool × List Bool) × ℕ × ℕ × List (List Bool × List Bool) =>
+          (a.2.2.2, BitString.listRows a.2.2.2.length a.2.2.1 a.1.2)) _ _)
+  refine ComputableInPolyTime.ite_decide
+    (ComputableInPolyTime.decide_and (by polytime) (ComputableInPolyTime.decide_and
+      (ComputableInPolyTime.decide_eq' (encB := encUnary) (by polytime) (by polytime))
+      (ComputableInPolyTime.allWithInput hpaired (by polytime))))
+    (by polytime) (by polytime)
 
 /-- Deterministic output reverser for raw-token decoding (`spec.tag = fun _ => id`): decodes the
 wire-token pairs `(tok₀, tok₁)` from `d` and concatenates the `y`-selected tokens. -/
@@ -303,38 +206,18 @@ private def tokenReverse (d y : List Bool) : List Bool :=
   | some (_, _, pairs) => (pairs.zip y).flatMap fun (p, b) => if b then p.2 else p.1
 
 private theorem tokenReverse_polyTime :
-    ComputableInPolyTime (fun (d, y) => tokenReverse d y) (encPair encBits encBits) encBits := by
-  let E := encPair (encPair encBits encBits) encTokenDecInfo
-  have hpairs : ComputableInPolyTime
-      (fun p : (List Bool × List Bool) × (ℕ × ℕ × List (List Bool × List Bool)) => p.2.2.2)
-      E (encList (encPair encBits encBits)) := by fun_prop
+    ComputableInPolyTime (fun (d, y) => tokenReverse d y) (encProd encBits encBits) encBits := by
+  have := tokenDecInfoDecoder.computable
+  unfold tokenReverse
+  option_match_to_elim
+  refine ComputableInPolyTime.optionElimWithInput (by polytime) (by polytime) ?_
+  refine ComputableInPolyTime.flatMapToBitsWithInput
+    (enc := encProd (encProd encBits encBits) encBool) ?_ (by polytime)
   have hy : ComputableInPolyTime
-      (fun p : (List Bool × List Bool) × (ℕ × ℕ × List (List Bool × List Bool)) => p.1.2)
-      E (encList encBool) :=
+      (fun p : (List Bool × List Bool) × ℕ × ℕ × List (List Bool × List Bool) => p.1.2)
+      (encProd (encProd encBits encBits) encTokenDecInfo) (encList encBool) :=
     (bits_encList_polyTime encBool).1.comp (by fun_prop)
-  have hzip : ComputableInPolyTime
-      (fun p : (List Bool × List Bool) × (ℕ × ℕ × List (List Bool × List Bool)) =>
-        p.2.2.2.zip p.1.2)
-      E (encList (encPair (encPair encBits encBits) encBool)) :=
-    (ComputableInPolyTime.zip (encPair encBits encBits) encBool).comp (hpairs.prod hy)
-  have hsel : ComputableInPolyTime
-      (fun x : (List Bool × List Bool) × Bool => if x.2 then x.1.2 else x.1.1)
-      (encPair (encPair encBits encBits) encBool) encBits :=
-    (ComputableInPolyTime.snd (encPair encBits encBits) encBool).ite (by fun_prop) (by fun_prop)
-  have hmatch : ComputableInPolyTime
-      (fun p : (List Bool × List Bool) × (ℕ × ℕ × List (List Bool × List Bool)) =>
-        (p.2.2.2.zip p.1.2).flatMap fun (q, b) => if b then q.2 else q.1)
-      E encBits := by
-    convert ComputableInPolyTime.bitsFlatten ((ComputableInPolyTime.map hsel).comp hzip) using 1
-    funext p
-    exact List.flatMap_def.symm
-  convert ComputableInPolyTime.optionElimWithInput
-    (body := fun (p : List Bool × List Bool) (dec : ℕ × ℕ × List (List Bool × List Bool)) =>
-      (dec.2.2.zip p.2).flatMap fun (q, b) => if b then q.2 else q.1)
-    tokenDecInfoDecoder_fst_polyTime (.const []) hmatch using 1
-  funext p
-  simp only [tokenReverse]
-  cases tokenDecInfoDecoder.decode p.1 <;> rfl
+  polytime
 
 /-- Replace a garbling scheme's decoding algorithm with token-checked output decoding: `fn`,
 `encInfo`, `encode`, and `evalGarbled` are unchanged, while `decInfo` stores the tagged per-wire
@@ -408,7 +291,10 @@ private theorem zip_tokens_flatMap_eq_flatten {m w : ℕ}
       (List.ofFn fun o : Fin m =>
         let p := toks.getD o ([], [])
         if bits.getD o false then p.2 else p.1).flatten ∧
-    ((toks.zip bits).flatMap (fun (p, b) => if b then p.2 else p.1)).length = m * w := by
+    ((toks.zip bits).flatMap (fun (p, b) => if b then p.2 else p.1)).length = m * w ∧
+    ∀ o : Fin m,
+      (let p := toks.getD o ([], [])
+       if bits.getD o false then p.2 else p.1).length = w := by
   let exp := List.ofFn fun o : Fin m =>
     let p := toks.getD o ([], [])
     if bits.getD o false then p.2 else p.1
@@ -416,32 +302,33 @@ private theorem zip_tokens_flatMap_eq_flatten {m w : ℕ}
       exp.flatten := by
     rw [List.flatMap_def]
     congr 1
-    apply List.ext_getElem
-    · simp [exp, htoks, hbits]
-    · intro i hi1 hi2
-      have hi_m : i < m := by simpa [exp] using hi2
-      simp only [List.getElem_map, List.getElem_zip, exp, List.getElem_ofFn,
-        List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega : i < toks.length),
-        List.getElem?_eq_getElem (by omega : i < bits.length), Option.getD_some]
-  have hexp_len : ∀ v ∈ exp, v.length = w := by
-    intro v hv
-    obtain ⟨o, rfl⟩ := List.mem_ofFn.mp hv
+    apply List.ext_getElem (by simp [exp, htoks, hbits])
+    intro i hi1 hi2
+    have hi_m : i < m := by simpa [exp] using hi2
+    simp only [List.getElem_map, List.getElem_zip, exp, List.getElem_ofFn,
+      List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega : i < toks.length),
+      List.getElem?_eq_getElem (by omega : i < bits.length), Option.getD_some]
+  have hexp_len : ∀ o : Fin m,
+      (let p := toks.getD o ([], [])
+       if bits.getD o false then p.2 else p.1).length = w := by
+    intro o
     have ho : (o : ℕ) < toks.length := by omega
     have hmem : toks.getD o ([], []) ∈ toks := by
       rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem ho]
       exact List.getElem_mem ho
     have hp := hlen _ hmem
     simp only [List.getD_eq_getElem?_getD] at hp
-    cases hbit : bits.getD o false
+    cases bits.getD o false
     · exact hp.1
     · exact hp.2
-  refine ⟨hexp_flat, ?_⟩
+  refine ⟨hexp_flat, ?_, hexp_len⟩
   rw [hexp_flat, List.length_flatten]
   have hmap : exp.map List.length = List.replicate m w := by
     apply List.ext_getElem (by simp [exp])
     intro i hi1 hi2
-    simp only [List.getElem_map, List.getElem_replicate]
-    exact hexp_len _ (List.getElem_mem (by simpa using hi1))
+    have hi_m : i < m := by simpa [exp] using hi1
+    simp only [List.getElem_map, List.getElem_replicate, exp, List.getElem_ofFn]
+    exact hexp_len ⟨i, hi_m⟩
   rw [hmap, List.sum_replicate, smul_eq_mul]
 
 private theorem tokenDecodeCheck_eq_some_iff (tag : ℕ → List Bool → List Bool)
@@ -570,50 +457,37 @@ theorem decode_withTokenDecoding_eq_some_iff {Fn : Type} {G : Scheme Fn}
   let tagged := (spec.tokens k f coins).map fun p => (spec.tag k p.1, spec.tag k p.2)
   have hlen_tok : (spec.tokens k f coins).length = G.outLen f := hs.length_tokens k hk f coins hc
   have hlen : tagged.length = G.outLen f := by simp [tagged, hlen_tok]
+  have hget : ∀ (o : ℕ) (ho : o < (spec.tokens k f coins).length),
+      (spec.tokens k f coins).getD o ([], []) = (spec.tokens k f coins)[o]'ho := fun o ho => by
+    simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem ho]
   change tokenDecode spec.tag (encTokenDecInfo (k, spec.tokenLen k f, tagged)) Y = some y ↔ _
-  rw [tokenDecode_eq_some_iff]
+  rw [tokenDecode, PartialDecoder.decode_enc, tokenDecodeCheck_eq_some_iff]
   constructor
-  · rintro ⟨k', w', tp', hd, hylen, h0, hpos⟩
-    have heq := encTokenDecInfo.injective hd
-    cases Prod.mk.inj heq |>.1
-    cases Prod.mk.inj (Prod.mk.inj heq).2 |>.1
-    cases Prod.mk.inj (Prod.mk.inj heq).2 |>.2
+  · rintro ⟨hylen, h0, hpos⟩
     refine ⟨hylen.trans hlen,
-      fun hm => h0 (List.eq_nil_iff_length_eq_zero.mpr (hlen.trans hm)),
-      fun hmpos => ?_⟩
+      fun hm => h0 (List.eq_nil_iff_length_eq_zero.mpr (hlen.trans hm)), fun hmpos => ?_⟩
     obtain ⟨_, hYlen, hrow⟩ := hpos (fun hnil => by simp [hnil] at hlen; omega)
     refine ⟨by simpa [hlen] using hYlen, fun o => ?_⟩
-    have ho_t : o.val < tagged.length := by omega
     have ho_tok : o.val < (spec.tokens k f coins).length := by omega
-    have hmatch := (hrow ⟨o.val, ho_t⟩).2
-    have htok_get : (spec.tokens k f coins).getD o.val ([], []) =
-        (spec.tokens k f coins)[o.val]'ho_tok := by
-      simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem ho_tok]
+    have hmatch := (hrow ⟨o.val, by omega⟩).2
     simp only [tagged, List.getElem_map] at hmatch
     dsimp only
-    rw [htok_get]
+    rw [hget o.val ho_tok]
     cases hyo : y.getD o.val false <;>
       simp only [hyo, Bool.false_eq_true, ↓reduceIte] at hmatch ⊢ <;> exact hmatch
   · rintro ⟨hylen, h0, hpos⟩
-    refine ⟨k, spec.tokenLen k f, tagged, rfl, hylen.trans hlen.symm,
-      fun hnil => h0 (hlen.symm.trans (by simp [hnil])),
-      fun hne => ?_⟩
+    refine ⟨hylen.trans hlen.symm, fun hnil => h0 (hlen.symm.trans (by simp [hnil])), fun hne => ?_⟩
     have hmpos : 0 < G.outLen f := by
       have : 0 < tagged.length := List.length_pos_of_ne_nil hne
       omega
     obtain ⟨hYlen, hrow⟩ := hpos hmpos
     refine ⟨hs.tokenLen_pos k hk f hmpos, by simpa [hlen] using hYlen, fun o => ?_⟩
-    have ho_m : o.val < G.outLen f := by omega
     have ho_tok : o.val < (spec.tokens k f coins).length := by omega
-    have hmatch := hrow ⟨o.val, ho_m⟩
-    have hne_tag := hs.tag_distinct k hk f coins hc _ (List.getElem_mem ho_tok)
-    have htok_get : (spec.tokens k f coins).getD o.val ([], []) =
-        (spec.tokens k f coins)[o.val]'ho_tok := by
-      simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem ho_tok]
+    have hmatch := hrow ⟨o.val, by omega⟩
     dsimp only at hmatch ⊢
-    rw [htok_get] at hmatch
+    rw [hget o.val ho_tok] at hmatch
     simp only [tagged, List.getElem_map]
-    refine ⟨hne_tag, ?_⟩
+    refine ⟨hs.tag_distinct k hk f coins hc _ (List.getElem_mem ho_tok), ?_⟩
     cases hyo : y.getD o.val false <;>
       simp only [hyo, Bool.false_eq_true, ↓reduceIte] at hmatch ⊢ <;> exact hmatch
 
@@ -633,24 +507,10 @@ private theorem decode_withTokenDecoding_activeTokens {Fn : Type} {G : Scheme Fn
       List.eq_nil_iff_length_eq_zero.mpr ((hs.length_tokens k hk f coins hc).trans hm)
     simp [hnil]
   · intro _
-    obtain ⟨hflat, hlen⟩ := zip_tokens_flatMap_eq_flatten (spec.tokens k f coins) y
+    obtain ⟨hflat, hlen, hexp_len⟩ := zip_tokens_flatMap_eq_flatten (spec.tokens k f coins) y
       (hs.length_tokens k hk f coins hc) hylen (hs.token_lengths k hk f coins hc)
     refine ⟨hlen, fun o => ?_⟩
     rw [hflat]
-    have hexp_len : ∀ o' : Fin (G.outLen f),
-        (let p := (spec.tokens k f coins).getD o' ([], [])
-         if y.getD o' false then p.2 else p.1).length = spec.tokenLen k f := by
-      intro o'
-      have ho : (o' : ℕ) < (spec.tokens k f coins).length := by
-        rw [hs.length_tokens k hk f coins hc]; exact o'.isLt
-      have hmem : (spec.tokens k f coins).getD o' ([], []) ∈ spec.tokens k f coins := by
-        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem ho]
-        exact List.getElem_mem ho
-      have hp := hs.token_lengths k hk f coins hc _ hmem
-      simp only [List.getD_eq_getElem?_getD] at hp
-      cases hbit : y.getD o' false
-      · exact hp.1
-      · exact hp.2
     exact congrArg (spec.tag k) (BitString.listRow_flatten_ofFn _ hexp_len o)
 
 /-- Exact raw-token acceptance characterization when `spec.tag := fun _ => id`: `decode` returns
@@ -677,7 +537,7 @@ theorem decode_withTokenDecoding_id_eq_some_iff {Fn : Type} {G : Scheme Fn}
       simp [hnil]
     · have hmpos : 0 < G.outLen f := Nat.pos_of_ne_zero hm
       obtain ⟨hYlen, hrow⟩ := hpos hmpos
-      obtain ⟨hflat, _⟩ := zip_tokens_flatMap_eq_flatten (spec.tokens k f coins) y
+      obtain ⟨hflat, _, _⟩ := zip_tokens_flatMap_eq_flatten (spec.tokens k f coins) y
         (hs.length_tokens k hk f coins hc) hylen (hs.token_lengths k hk f coins hc)
       rw [hflat, ← BitString.flatten_listRows_of_length hYlen]
       congr 1
@@ -696,28 +556,19 @@ theorem Scheme.IsValid.withTokenDecoding {Fn : Type} {G : Scheme Fn}
   length k hk f f' hshape g hg g' hg' := by
     obtain ⟨coins, hc, rfl⟩ := (G.withTokenDecoding spec).mem_support_eval_garble_iff.mp hg
     obtain ⟨coins', hc', rfl⟩ := (G.withTokenDecoding spec).mem_support_eval_garble_iff.mp hg'
-    have hgb := hv.length k hk f f' hshape (G.gb k f coins)
+    obtain ⟨hfn, henc, -⟩ := hv.length k hk f f' hshape (G.gb k f coins)
       (G.mem_support_eval_garble_iff.mpr ⟨coins, hc, rfl⟩)
       (G.gb k f' coins')
       (G.mem_support_eval_garble_iff.mpr ⟨coins', hc', rfl⟩)
-    obtain ⟨hfn, henc, -⟩ := hgb
     have hw : spec.tokenLen k f = spec.tokenLen k f' :=
       (hs.nonDegenerate k hk f f' coins hshape hc).1
     have htl := hs.tag_lengths_eq k hk f f' coins coins' hshape hc hc'
     refine ⟨hfn, henc, ?_⟩
-    simp only [Scheme.withTokenDecoding, encTokenDecInfo, length_encPair,
-      Turing.MultiTapeTM.length_encList, List.map_map, hw]
-    have hmap : ∀ (g₀ : Fn) (c₀ : List Bool),
-        ((spec.tokens k g₀ c₀).map
-          ((fun a => 2 * (2 * (encBits a.1).length + 1 + (encBits a.2).length) + 1) ∘
-            fun p => (spec.tag k p.1, spec.tag k p.2))) =
-        ((spec.tokens k g₀ c₀).map fun p =>
-            ((spec.tag k p.1).length, (spec.tag k p.2).length)).map
-          fun (l1, l2) => 2 * (2 * l1 + 1 + l2) + 1 := by
-      intro g₀ c₀
-      rw [List.map_map]
-      rfl
-    rw [hmap, hmap, htl]
+    simp only [Scheme.withTokenDecoding, encTokenDecInfo, length_encProd,
+      Turing.MultiTapeTM.length_encList, List.map_map, encBits_apply, hw]
+    have hsum := congrArg (fun ls => (ls.map fun p : ℕ × ℕ => 2 * (2 * p.1 + 1 + p.2) + 1).sum) htl
+    congr 2
+    simpa only [List.map_map, Function.comp_def] using hsum
   nonDegenerate k hk f f' hshape coins hc := by
     have hnd := hv.nonDegenerate k hk f f' hshape coins hc
     obtain ⟨hw, htoks⟩ := hs.nonDegenerate k hk f f' coins hshape hc
@@ -744,58 +595,26 @@ theorem Scheme.WellTyped.withTokenDecoding {Fn : Type} {G : Scheme Fn}
 theorem Scheme.IsEfficient.withTokenDecoding {Fn : Type} {G : Scheme Fn}
     {encFn : Fn ↪ List Bool} {spec : OutputTokenSpec Fn G}
     (heff : G.IsEfficient encFn)
-    (htlen : ComputableInPolyTime (fun (k, f) => spec.tokenLen k f) (encPair encUnary encFn)
+    (htlen : ComputableInPolyTime (fun (k, f) => spec.tokenLen k f) (encProd encUnary encFn)
       encUnary)
     (htoks : ComputableInPolyTime (fun (k, f, coins) => spec.tokens k f coins)
-      (encPair encUnary (encPair encFn encBits)) (encList (encPair encBits encBits)))
-    (htag : ComputableInPolyTime (fun (k, tok) => spec.tag k tok) (encPair encUnary encBits)
+      (encProd encUnary (encProd encFn encBits)) (encList (encProd encBits encBits)))
+    (htag : ComputableInPolyTime (fun (k, tok) => spec.tag k tok) (encProd encUnary encBits)
       encBits) :
     (G.withTokenDecoding spec).IsEfficient encFn where
   inLen := heff.inLen
   outLen := heff.outLen
   coins := heff.coins
   gb := by
-    let E := encPair encUnary (encPair encFn encBits)
-    have hk : ComputableInPolyTime (fun p : ℕ × Fn × List Bool => p.1) E encUnary := by fun_prop
-    have hf : ComputableInPolyTime (fun p : ℕ × Fn × List Bool => p.2.1) E encFn := by fun_prop
-    have hgb0 : ComputableInPolyTime (fun (k, f, coins) => G.gb k f coins) E Scheme.encGarbled :=
-      heff.gb
-    have hfn : ComputableInPolyTime (fun p : ℕ × Fn × List Bool => (G.gb p.1 p.2.1 p.2.2).fn)
-        E encBits :=
-      Scheme.encGarbled_fn_polyTime hgb0
-    have henc : ComputableInPolyTime
-        (fun p : ℕ × Fn × List Bool => (G.gb p.1 p.2.1 p.2.2).encInfo) E encBits :=
-      Scheme.encGarbled_encInfo_polyTime hgb0
-    have hmapped : ComputableInPolyTime
-        (fun a : ℕ × Fn × List Bool =>
-          (spec.tokens a.1 a.2.1 a.2.2).map fun p => (spec.tag a.1 p.1, spec.tag a.1 p.2))
-        E (encList (encPair encBits encBits)) := by
-      refine ComputableInPolyTime.mapWithInput htoks ?_
-      let EM := encPair E (encPair encBits encBits)
-      have hka : ComputableInPolyTime (fun q : (ℕ × Fn × List Bool) × List Bool × List Bool =>
-          q.1.1) EM encUnary := by fun_prop
-      have hp1 : ComputableInPolyTime (fun q : (ℕ × Fn × List Bool) × List Bool × List Bool =>
-          q.2.1) EM encBits := by fun_prop
-      have hp2 : ComputableInPolyTime (fun q : (ℕ × Fn × List Bool) × List Bool × List Bool =>
-          q.2.2) EM encBits := by fun_prop
-      exact (htag.comp (hka.prod hp1)).prod (htag.comp (hka.prod hp2))
-    have hdecInfo : ComputableInPolyTime
-        (fun a : ℕ × Fn × List Bool =>
-          encTokenDecInfo (a.1, spec.tokenLen a.1 a.2.1,
-            (spec.tokens a.1 a.2.1 a.2.2).map fun p => (spec.tag a.1 p.1, spec.tag a.1 p.2)))
-        E encBits := by
-      have htri := hk.prod ((htlen.comp (hk.prod hf)).prod hmapped)
-      exact htri.of_enc_eq fun _ => rfl
-    have hpack := Scheme.encGarbled_mk_polyTime hfn henc hdecInfo
-    have heq : (fun a : ℕ × Fn × List Bool => (⟨(G.gb a.1 a.2.1 a.2.2).fn,
-        (G.gb a.1 a.2.1 a.2.2).encInfo,
-        encTokenDecInfo (a.1, spec.tokenLen a.1 a.2.1,
-          (spec.tokens a.1 a.2.1 a.2.2).map fun p => (spec.tag a.1 p.1, spec.tag a.1 p.2))⟩ :
-          Scheme.Garbled)) =
-        fun (k, f, coins) => (G.withTokenDecoding spec).gb k f coins := by
-      funext ⟨k, f, coins⟩
-      rfl
-    exact heq ▸ hpack
+    have hdec : ComputableInPolyTime
+        (fun a : ℕ × Fn × List Bool => encTokenDecInfo (a.1, spec.tokenLen a.1 a.2.1,
+          (spec.tokens a.1 a.2.1 a.2.2).map fun p => (spec.tag a.1 p.1, spec.tag a.1 p.2)))
+        (encProd encUnary (encProd encFn encBits)) encBits :=
+      (by polytime : ComputableInPolyTime (fun a : ℕ × Fn × List Bool =>
+        (a.1, spec.tokenLen a.1 a.2.1,
+          (spec.tokens a.1 a.2.1 a.2.2).map fun p => (spec.tag a.1 p.1, spec.tag a.1 p.2)))
+        (encProd encUnary (encProd encFn encBits)) encTokenDecInfo).of_enc_eq fun _ => rfl
+    polytime [Scheme.withTokenDecoding]
   encode := heff.encode
   evalGarbled := heff.evalGarbled
   decode := tokenDecode_polyTime htag
@@ -829,7 +648,7 @@ theorem decode_withTokenDecoding_forgery_witness {Fn : Type} {G : Scheme Fn}
   · have hmpos : 0 < G.outLen f := Nat.pos_of_ne_zero hm
     obtain ⟨hY'len, hrow⟩ := hpos hmpos
     have hlen_ev : (G.ev f x).length = G.outLen f := hwt.1 f x hx
-    obtain ⟨hflat, _⟩ := zip_tokens_flatMap_eq_flatten (spec.tokens k f coins) (G.ev f x)
+    obtain ⟨hflat, _, _⟩ := zip_tokens_flatMap_eq_flatten (spec.tokens k f coins) (G.ev f x)
       (hs.length_tokens k hk f coins hc) hlen_ev (hs.token_lengths k hk f coins hc)
     have hY_eq := (hs.eval_eq_activeTokens k hk f coins hc x hx).trans hflat
     have hdiff : ∃ o : Fin (G.outLen f),
@@ -888,15 +707,8 @@ namespace PointPermute
 private theorem labelOf_perm_ne_not (k wires : ℕ) (coins : List Bool) (v : ℕ) (p : Bool) :
     labelOf k wires coins v p ≠ labelOf k wires coins v (!p) := by
   intro heq
-  have hbit := congrArg (fun l => l.getD (k + 1) false) heq
-  simp only [labelOf] at hbit
-  have hlen1 : (keyOf k wires coins v p).length = k + 1 := by simp [keyOf]
-  have hlen2 : (keyOf k wires coins v (!p)).length = k + 1 := by simp [keyOf]
-  rw [List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega), hlen1, Nat.sub_self]
-    at hbit
-  rw [List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega), hlen2, Nat.sub_self]
-    at hbit
-  cases p <;> simp at hbit
+  have h := congrArg List.getLast? heq
+  cases p <;> simp [labelOf] at h
 
 open ConventionalCircuit Circuits in
 private theorem eval_eq_activeTokens_pointPermute (family : List Bool → List Bool → List Bool)
@@ -925,7 +737,7 @@ private theorem eval_eq_activeTokens_pointPermute (family : List Bool → List B
   have hlen_ev : (f.val.evalCirc x).length = f.val.m :=
     ConventionalCircuit.length_evalCirc f.val x f.property.m_le_q
   have hq : f.val.n + (toCircuit f).size = f.val.n + f.val.q := by rw [size_toCircuit]
-  obtain ⟨hflat, _⟩ := zip_tokens_flatMap_eq_flatten (w := k + 2)
+  obtain ⟨hflat, _, _⟩ := zip_tokens_flatMap_eq_flatten (w := k + 2)
     ((outputTokenSpec family tag).tokens k f coins) (f.val.evalCirc x)
     (by simp [outputTokenSpec]) hlen_ev (fun p hp => by
       simp only [outputTokenSpec, List.mem_ofFn] at hp
@@ -1020,56 +832,45 @@ attribute [local fun_prop] permOf_polyTime labelOf_polyTime in
 private theorem outputTokenSpec_tokens_polyTime (family : List Bool → List Bool → List Bool) :
     ComputableInPolyTime
       (fun (k, f, coins) => (outputTokenSpec family).tokens k f coins)
-      (encPair encUnary (encPair encValidCircuit encBits)) (encList (encPair encBits encBits)) := by
-  let E := encPair encUnary (encPair encValidCircuit encBits)
-  have hd : ComputableInPolyTime
-      (fun p : ℕ × ValidCircuit × List Bool => (p.2.1.val.n, p.2.1.val.m, p.2.1.val.gateList))
-      E encCircuitData :=
-    circuitData_polyTime.comp (ComputableInPolyTime.fst _ _ |>.comp (ComputableInPolyTime.snd _ _))
-  have hrange : ComputableInPolyTime
-      (fun p : ℕ × ℕ × ℕ × ℕ × List Bool =>
-        (List.range p.2.2.1).map fun o =>
-          let v := p.2.1 + p.2.2.2.1 - p.2.2.1 + o
-          let pm := permOf p.2.2.2.2 v
-          (labelOf p.1 (p.2.1 + p.2.2.2.1) p.2.2.2.2 v pm,
-           labelOf p.1 (p.2.1 + p.2.2.2.1) p.2.2.2.2 v (!pm)))
-      (encPair encUnary (encPair encUnary (encPair encUnary (encPair encUnary encBits))))
-      (encList (encPair encBits encBits)) := by
-    polytime
-  have heq :
-      (fun (k, f, coins) => (outputTokenSpec family).tokens k f coins) =
-        fun p : ℕ × ValidCircuit × List Bool =>
-          (List.range p.2.1.val.m).map fun o =>
-            let v := p.2.1.val.n + p.2.1.val.gateList.length - p.2.1.val.m + o
-            let pm := permOf p.2.2 v
-            (labelOf p.1 (p.2.1.val.n + p.2.1.val.gateList.length) p.2.2 v pm,
-             labelOf p.1 (p.2.1.val.n + p.2.1.val.gateList.length) p.2.2 v (!pm)) := by
+      (encProd encUnary (encProd encValidCircuit encBits)) (encList (encProd encBits encBits)) := by
+  have heq : (fun (k, f, coins) => (outputTokenSpec family).tokens k f coins) =
+      fun p : ℕ × ValidCircuit × List Bool =>
+        (List.range p.2.1.val.m).map fun o =>
+          let v := p.2.1.val.n + p.2.1.val.gateList.length - p.2.1.val.m + o
+          let pm := permOf p.2.2 v
+          (labelOf p.1 (p.2.1.val.n + p.2.1.val.gateList.length) p.2.2 v pm,
+           labelOf p.1 (p.2.1.val.n + p.2.1.val.gateList.length) p.2.2 v (!pm)) := by
     funext ⟨k, f, coins⟩
-    apply List.ext_getElem
-    · simp [outputTokenSpec]
-    · intro i hi1 hi2
-      simp [outputTokenSpec, ConventionalCircuit.length_gateList]
+    apply List.ext_getElem (by simp [outputTokenSpec])
+    intro i hi1 hi2
+    simp [outputTokenSpec, ConventionalCircuit.length_gateList]
+  have hbody : ComputableInPolyTime
+      (fun p : ℕ × (ℕ × ℕ × List (ℕ × ℕ × List Bool)) × List Bool =>
+        (List.range p.2.1.2.1).map fun o =>
+          let v := p.2.1.1 + p.2.1.2.2.length - p.2.1.2.1 + o
+          let pm := permOf p.2.2 v
+          (labelOf p.1 (p.2.1.1 + p.2.1.2.2.length) p.2.2 v pm,
+           labelOf p.1 (p.2.1.1 + p.2.1.2.2.length) p.2.2 v (!pm)))
+      (encProd encUnary (encProd encCircuitData encBits)) (encList (encProd encBits encBits)) := by
+    polytime
+  have hdata : ComputableInPolyTime
+      (fun p : ℕ × ValidCircuit × List Bool =>
+        (p.1, (p.2.1.val.n, p.2.1.val.m, p.2.1.val.gateList), p.2.2))
+      (encProd encUnary (encProd encValidCircuit encBits))
+      (encProd encUnary (encProd encCircuitData encBits)) := by
+    refine ComputableInPolyTime.prod (by fun_prop)
+      ((circuitData_polyTime.comp (by fun_prop)).prod (by fun_prop))
   rw [heq]
-  have hk : ComputableInPolyTime (fun p : ℕ × ValidCircuit × List Bool => p.1) E encUnary := by
-    fun_prop
-  have hcoins : ComputableInPolyTime (fun p : ℕ × ValidCircuit × List Bool => p.2.2) E encBits := by
-    fun_prop
-  have hn := hd.fst'
-  have hm := hd.snd'.fst'
-  have hq := (ComputableInPolyTime.length_list (encPair encNat (encPair encNat encBits))).comp
-    hd.snd'.snd'
-  exact hrange.comp (hk.prod (hn.prod (hm.prod (hq.prod hcoins))))
+  exact hbody.comp hdata
 
 /-- `(PointPermute.scheme family).withTokenDecoding (PointPermute.outputTokenSpec family)` is
 efficient whenever `family` is computable in polynomial time. -/
 theorem withTokenDecoding_isEfficient {family : List Bool → List Bool → List Bool}
     (hf : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits) :
+      (encProd encBits encBits) encBits) :
     ((scheme family).withTokenDecoding (outputTokenSpec family)).IsEfficient encValidCircuit :=
-  (scheme_isEfficient hf).withTokenDecoding
-    (ComputableInPolyTime.unary_add' (ComputableInPolyTime.fst _ _) (.const 2))
-    (outputTokenSpec_tokens_polyTime family)
-    (ComputableInPolyTime.snd _ _)
+  (scheme_isEfficient hf).withTokenDecoding (by polytime [outputTokenSpec])
+    (outputTokenSpec_tokens_polyTime family) (by polytime [outputTokenSpec])
 
 /-- A minimal valid two-input, one-output, one-gate circuit used to witness output-simulatability
 failure and bit-flipping forgeries against `PointPermute.decodeWord`. -/
@@ -1159,28 +960,14 @@ def flipForger (family : List Bool → List Bool → List Bool) :
 /-- `PointPermute.flipForger` runs in uniform strict PPT whenever `family` is polynomial time. -/
 theorem isPPT_flipForger {family : List Bool → List Bool → List Bool}
     (hf : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits) :
+      (encProd encBits encBits) encBits) :
     TwoStage.IsPPT encUnit (encQuery ValidCircuit encValidCircuit) encObvView encBits
       encUnit (fun _ => flipForger family) where
-  choose := (ComputableInPolyTime.const (encIn := encPair encUnary encUnit)
-    (encOut := encPair (encQuery ValidCircuit encValidCircuit) encUnit)
-    (⟨oneGateCircuit, [false, false]⟩, ())).isPPTOn
+  choose := by ppt [flipForger]
   guess := by
-    let EG := encPair encUnary (encPair encUnit encObvView)
-    have hev : ComputableInPolyTime (fun (k, st, view) => evalWord family view.fn view.input)
-        EG encBits := by
-      have heval := (scheme_isEfficient hf).evalGarbled
-      have hview : ComputableInPolyTime (fun p : ℕ × Unit × ObvView => p.2.2) EG
-          encObvView := by fun_prop
-      have hvfn := encObvView_fn_polyTime hview
-      have hvin := encObvView_input_polyTime hview
-      exact heval.comp (hvfn.prod hvin)
-    have hmap : ComputableInPolyTime
-        (fun (k, st, view) => (evalWord family view.fn view.input).map (!·)) EG encBits :=
-      (bits_encList_polyTime encBool).2.comp
-        ((ComputableInPolyTime.map ComputableInPolyTime.bool_not).comp
-          ((bits_encList_polyTime encBool).1.comp hev))
-    exact hmap.isPPTOn
+    have : ComputableInPolyTime (fun p : List Bool × List Bool => evalWord family p.1 p.2)
+        (encProd encBits encBits) encBits := (scheme_isEfficient hf).evalGarbled
+    ppt [flipForger]
 
 private theorem length_evalWord_oneGateCircuit (family : List Bool → List Bool → List Bool)
     (k : ℕ) (coins : List Bool) :
@@ -1197,7 +984,7 @@ private theorem length_evalWord_oneGateCircuit (family : List Bool → List Bool
   have hlen_ev : ((scheme family).ev oneGateCircuit [false, false]).length = 1 := by
     simp [scheme, ConventionalCircuit.length_evalCirc oneGateCircuit.val [false, false]
       oneGateCircuit.property.m_le_q, hm]
-  obtain ⟨_, hlen⟩ := zip_tokens_flatMap_eq_flatten (w := k + 2)
+  obtain ⟨_, hlen, _⟩ := zip_tokens_flatMap_eq_flatten (w := k + 2)
     ((outputTokenSpec family).tokens k oneGateCircuit coins)
     ((scheme family).ev oneGateCircuit [false, false])
     (by simp [outputTokenSpec, hm]) hlen_ev (fun p hp => by
@@ -1220,39 +1007,26 @@ theorem autAdvantage_flipForger (family : List Bool → List Bool → List Bool)
     rw [← PMF.bind_const (ProbComp.eval ((scheme family).garble k oneGateCircuit)) (PMF.pure true)]
     refine PMF.bind_congr_on_support _ _ _ fun g hg => ?_
     obtain ⟨coins, _, rfl⟩ := (scheme family).mem_support_eval_garble_iff.mp hg
-    have hlen : (evalWord family (fnWord family k oneGateCircuit.val coins)
-        (projectiveEncode (encInfoWord k oneGateCircuit.val coins) [false, false])).length =
-        k + 2 :=
-      length_evalWord_oneGateCircuit family k coins
-    have hne : ((evalWord family (fnWord family k oneGateCircuit.val coins)
-        (projectiveEncode (encInfoWord k oneGateCircuit.val coins) [false, false])).map (!·)) ≠
-        evalWord family (fnWord family k oneGateCircuit.val coins)
-          (projectiveEncode (encInfoWord k oneGateCircuit.val coins) [false, false]) := by
+    let Y := evalWord family (fnWord family k oneGateCircuit.val coins)
+      (projectiveEncode (encInfoWord k oneGateCircuit.val coins) [false, false])
+    have hlen : Y.length = k + 2 := length_evalWord_oneGateCircuit family k coins
+    have hne : Y.map (!·) ≠ Y := by
       intro heq
       have hhd := congrArg (fun l => l.getD 0 false) heq
-      have hpos : 0 < (evalWord family (fnWord family k oneGateCircuit.val coins)
-          (projectiveEncode (encInfoWord k oneGateCircuit.val coins) [false, false])).length := by
-        omega
+      have hpos : 0 < Y.length := by omega
       rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_map,
         List.getElem?_eq_getElem hpos] at hhd
-      cases (evalWord family (fnWord family k oneGateCircuit.val coins)
-        (projectiveEncode (encInfoWord k oneGateCircuit.val coins) [false, false]))[0] <;>
-        simp at hhd
-    have hdlen : (decInfoWord oneGateCircuit.val coins).length = 1 := by
-      simp [decInfoWord, hm]
-    have hdec : (decodeWord (decInfoWord oneGateCircuit.val coins)
-        ((evalWord family (fnWord family k oneGateCircuit.val coins)
-          (projectiveEncode (encInfoWord k oneGateCircuit.val coins) [false, false])).map
-          (!·))).isSome = true := by
-      simp [decodeWord, hdlen, Nat.mod_one]
-    simp [scheme, hdec, bne_iff_ne.mpr hne]
+      cases Y[0] <;> simp at hhd
+    have hdec : (decodeWord (decInfoWord oneGateCircuit.val coins) (Y.map (!·))).isSome = true := by
+      simp [decodeWord, decInfoWord, hm, Nat.mod_one]
+    simp [scheme, Y, hdec, bne_iff_ne.mpr hne]
   simp [autAdvantage, Experiment.succProbability, Game.succProbability, hexp]
 
 /-- `PointPermute.scheme family` fails asymptotic authenticity (`Scheme.AutSecure`) whenever
 `family` is computable in polynomial time, witnessed by `PointPermute.flipForger family`. -/
 theorem not_autSecure {family : List Bool → List Bool → List Bool}
     (hf : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits) :
+      (encProd encBits encBits) encBits) :
     ¬ (scheme family).AutSecure encValidCircuit := by
   intro haut
   have hneg := haut Unit encUnit (fun _ => flipForger family) (isPPT_flipForger hf)

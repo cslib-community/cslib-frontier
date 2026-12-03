@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Bolton Bailey. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Bolton Bailey
+Authors: Bolton Bailey, Samuel Schlesinger
 -/
 
 module
@@ -41,6 +41,14 @@ levels gives the bound.
 
 namespace Turing.MultiTapeTM.HennieStearns
 
+/-- Signed head position reached from the origin after the given moves. -/
+def Side.displacement (moves : List Side) : ℤ :=
+  (moves.map fun s => if s = .R then (1 : ℤ) else -1).sum
+
+@[simp] lemma Side.displacement_concat (ss : List Side) (s : Side) :
+    Side.displacement (ss ++ [s]) = Side.displacement ss + (if s = .R then 1 else -1) := by
+  simp [Side.displacement]
+
 namespace ZTrack
 
 variable {Symbol : Type*}
@@ -54,6 +62,33 @@ def run : ZTrack Symbol → ℕ → List Side → ZTrack Symbol
 def cost : ZTrack Symbol → ℕ → List Side → ℕ
   | _, _, [] => 0
   | Z, J, s :: ss => 2 ^ Z.trig J s + cost (Z.move J s) (J + 1) ss
+
+lemma run_append (Z : ZTrack Symbol) (J : ℕ) (ss : List Side) (s : Side) :
+    Z.run J (ss ++ [s]) = (Z.run J ss).move (J + ss.length) s := by
+  induction ss generalizing Z J with
+  | nil => rfl
+  | cons s' ss ih =>
+    simp only [List.cons_append, run, ih, List.length_cons]
+    congr 1
+    omega
+
+lemma cost_append (Z : ZTrack Symbol) (J : ℕ) (ss : List Side) (s : Side) :
+    Z.cost J (ss ++ [s]) = Z.cost J ss + 2 ^ (Z.run J ss).trig (J + ss.length) s := by
+  induction ss generalizing Z J with
+  | nil => simp [cost, run]
+  | cons s' ss ih =>
+    simp only [List.cons_append, cost, ih, run, List.length_cons]
+    rw [show J + 1 + ss.length = J + (ss.length + 1) by omega]
+    omega
+
+lemma Valid.run {Z : ZTrack Symbol} {J : ℕ} (hV : Z.Valid J) (ss : List Side) :
+    (Z.run J ss).Valid (J + ss.length) := by
+  induction ss generalizing Z J with
+  | nil => exact hV
+  | cons s ss ih =>
+    simp only [ZTrack.run, List.length_cons]
+    rw [show J + (ss.length + 1) = J + 1 + ss.length by omega]
+    exact ih (hV.move s)
 
 /-- Every zone is half full. -/
 def Balanced (Z : ZTrack Symbol) : Prop := ∀ s j, (Z.zone s j).length = 2 ^ j
@@ -174,6 +209,45 @@ private lemma count_move_of_trig_lt (hV : Z.Valid J) {s : Side} {ℓ : ℕ} (h�
         simp only [reduceCtorEq, ↓reduceIte]
         rw [pow_succ]
         omega
+
+/-- At level `ℓ`, the head position plus the number of symbols to its right below that level,
+less its balanced count, is a head position previously visited. A move reaching the level
+resets this position to the new head. Every smaller move leaves it unchanged. -/
+private lemma count_anchor (hV : Z.Valid J) (hB : Z.Balanced) (ss : List Side) (ℓ : ℕ) :
+    ∃ p : List Side, p <+: ss ∧
+      Side.displacement ss + ((Z.run J ss).count ℓ : ℤ) =
+        Side.displacement p + ((2 ^ ℓ - 1 : ℕ) : ℤ) := by
+  induction ss using List.reverseRecOn with
+  | nil => exact ⟨[], ⟨[], by simp⟩, by simp [Side.displacement, run, count_of_balanced hB]⟩
+  | append_singleton ss s ih =>
+    rw [run_append]
+    by_cases hit : ℓ ≤ (Z.run J ss).trig (J + ss.length) s
+    · exact ⟨ss ++ [s], ⟨[], by simp⟩, by rw [count_move_of_le_trig (hV.run _) s _ hit]⟩
+    · obtain ⟨p, hp, he⟩ := ih
+      refine ⟨p, hp.trans ⟨[s], rfl⟩, ?_⟩
+      have hc := count_move_of_trig_lt (hV.run ss) (s := s) (Nat.lt_of_not_ge hit)
+      rw [Side.displacement_concat]
+      cases s <;> simp only [reduceCtorEq, ↓reduceIte, add_zero] at hc ⊢ <;> omega
+
+/-- The size of the next rearrangement level is bounded by the span of positions already
+visited, counting both endpoints. This remains true when a bounded head oscillates indefinitely. -/
+theorem two_pow_trig_le_span (hV : Z.Valid J) (hB : Z.Balanced) (ss : List Side) (s : Side)
+    {L H : ℤ} (hspan : ∀ p : List Side, p <+: ss → L ≤ Side.displacement p ∧
+      Side.displacement p ≤ H) :
+    2 ^ ((Z.run J ss).trig (J + ss.length) s) ≤ (H - L).toNat + 1 := by
+  let ℓ := (Z.run J ss).trig (J + ss.length) s
+  change 2 ^ ℓ ≤ _
+  obtain ⟨p, hp, he⟩ := count_anchor hV hB ss ℓ
+  obtain ⟨hlo, hhi⟩ := hspan p hp
+  obtain ⟨hlo', hhi'⟩ := hspan ss (⟨[], by simp⟩)
+  have hpos := Nat.one_le_two_pow (n := ℓ)
+  cases s with
+  | R =>
+    rw [count_of_le_trig_R (hV.run ss) (le_refl ℓ)] at he
+    omega
+  | L =>
+    rw [count_of_le_trig_L (hV.run ss) ℓ (le_refl ℓ), pow_succ] at he
+    omega
 
 /-- Any move lowers `dist ℓ` by at most one. -/
 private lemma dist_le_dist_move_add_one (hV : Z.Valid J) (s : Side) (ℓ : ℕ) :

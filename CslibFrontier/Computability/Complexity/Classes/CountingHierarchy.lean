@@ -219,7 +219,7 @@ theorem comp {f : β → γ} {g : α → β}
 /-- A fixed pair of same-level functions can be evaluated together at that level. -/
 theorem prod {f : α → β} {g : α → γ}
     (hf : f ∈ CountingFunction a input middle) (hg : g ∈ CountingFunction a input output) :
-    (fun x => (f x, g x)) ∈ CountingFunction a input (encPair middle output) := by
+    (fun x => (f x, g x)) ∈ CountingFunction a input (encProd middle output) := by
   obtain ⟨A, hA, hf⟩ := hf
   obtain ⟨B, hB, hg⟩ := hg
   exact ⟨taggedUnion A B, taggedUnion_mem_CountingLevel hA hB,
@@ -228,7 +228,7 @@ theorem prod {f : α → β} {g : α → γ}
 
 /-- Retain the input for a later same-level computation. -/
 theorem comp_with {f : α × β → γ} {g : α → β}
-    (hf : f ∈ CountingFunction a (encPair input middle) output)
+    (hf : f ∈ CountingFunction a (encProd input middle) output)
     (hg : g ∈ CountingFunction a input middle) :
     (fun x => f (x, g x)) ∈ CountingFunction a input output :=
   comp hf (prod (of_polyTime ComputableInPolyTime.id') hg)
@@ -239,7 +239,7 @@ theorem ite {c : α → Bool} {f g : α → β}
     (hf : f ∈ CountingFunction a input middle) (hg : g ∈ CountingFunction a input middle) :
     (fun x => if c x then f x else g x) ∈ CountingFunction a input middle := by
   obtain ⟨A, hA, hpair⟩ := prod hc (prod hf hg)
-  have hbranches := ComputableInPolyTime.snd encBool (encPair middle middle)
+  have hbranches := ComputableInPolyTime.snd encBool (encProd middle middle)
   exact ⟨A, hA, hpair.map <| ComputableInPolyTime.ite' (.fst _ _) hbranches.fst' hbranches.snd'⟩
 
 /-- Polynomial-time postprocessing preserves the function level. -/

@@ -406,7 +406,7 @@ variable {α : Type} {enc : α ↪ List Bool} {γ : Type} {input : γ ↪ List B
 
 @[fun_prop]
 theorem computableInPolyTime_countingTest {V : (α × List Bool) × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encPair (encPair enc encBits) encBits) encBool)
+    (hV : ComputableInPolyTime V (encProd (encProd enc encBits) encBits) encBool)
     {a : γ → α} {K R Z : γ → ℕ} {w : γ → List Bool}
     (ha : ComputableInPolyTime a input enc)
     (hK : ComputableInPolyTime K input encUnary)
@@ -422,7 +422,7 @@ theorem computableInPolyTime_countingTest {V : (α × List Bool) × List Bool �
 input, two unary width parameters and word encoding as its machine-construction certificate. -/
 @[fun_prop]
 theorem computableInPolyTime_sharpTest {V : (α × List Bool) × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encPair (encPair enc encBits) encBits) encBool)
+    (hV : ComputableInPolyTime V (encProd (encProd enc encBits) encBits) encBool)
     {a : γ → α} {R Z : γ → ℕ} {w : γ → List Bool}
     (ha : ComputableInPolyTime a input enc)
     (hR : ComputableInPolyTime R input encUnary)

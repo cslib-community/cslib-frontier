@@ -220,7 +220,7 @@ example (E : SymmetricCipher) (n : ℕ) (k ctK sk msg ct : List Bool)
     (hc : ct ∈ (ProbComp.eval (E.encrypt n k msg)).support) :
     hybridDecrypt (fun _ _ => true) (fun _ _ q => if q == ctK then some k else none)
       E.decrypt n sk (encProd encBits encBits (ctK, ct)) = some msg := by
-  rw [hybridDecrypt_encPair]
+  rw [hybridDecrypt_encProd]
   simpa using E.decrypt_encrypt n k hk msg hm ct hc
 
 end CslibFrontierTests.Crypto.HybridDEMCCA

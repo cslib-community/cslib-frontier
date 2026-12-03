@@ -63,6 +63,11 @@ Acceptance gives `‖H (ω * I) i j‖ ≤ γ` (`RatLTI.norm_le_of_gainLe`) or `
 band, or at an endpoint where `γ² Q - N` has a multiple root, is rejected (see `nonnegOn`), so a
 tight bound may need a slightly larger `γ`.
 
+A list of band records with lower edges `lo₀ = 0, lo₁, …, lo_k` stands for `[lo₀, lo₁], [lo₁, lo₂],
+…, [lo_k, ∞)` in `|ω|` (`Cslib.LinearAlgebra.coverBands`); every real `ω` lies in one of them
+(`Cslib.LinearAlgebra.exists_mem_coverBands`). The edges need not be increasing: a band whose
+upper edge lies below its lower edge is empty, and the covering argument does not need it.
+
 ## Decibels
 
 A rational level `L = p / q` dB bounds the gain by `10 ^ (L / 20)`, which is irrational in general.
@@ -87,7 +92,11 @@ the rational `RatLTI.sqGainAt i j ω` (`RatLTI.sq_norm_eq_sqGainAt`), which is c
 or with the decibel level through `dbLe` and `dbGe`, exactly. At a root of `Q` the matrix
 inverse in `H` is a junk value, so no witness is reported there. `GainVerdict.Holds` states what
 each outcome means. A bound attained exactly, like the `0 dB` bound of a low-pass at `ω = 0`, has
-no witness and is reported `inconclusive`.
+no witness and is reported `inconclusive`. The multichannel witnesses
+`Cslib.LinearAlgebra.GainWitness` (in
+`CslibFrontier.Algorithms.LinearAlgebra.BoundedRealCertificate`) generalize these to the
+operator norm of `H (ω * I)`; a SISO `violated ω` lifts to one
+(`Cslib.LinearAlgebra.GainWitness.check_single_of_gainLeVerdict`).
 
 ## DC gain
 
@@ -102,11 +111,13 @@ no witness and is reported `inconclusive`.
   data and its check.
 * `Cslib.LinearAlgebra.mulConjParts`, `Cslib.LinearAlgebra.sqAbsImag`,
   `Cslib.LinearAlgebra.RatLTI.numCoeffs`, `RatLTI.gainNum`, `RatLTI.gainDen`.
-* `Cslib.LinearAlgebra.FreqBand`, `RatLTI.gainLe`, `RatLTI.gainGe`, `Cslib.LinearAlgebra.dbLe`,
-  `Cslib.LinearAlgebra.dbGe`, `RatLTI.dcGain`, `RatLTI.dcCheck`.
-* `Cslib.LinearAlgebra.GainVerdict`, `GainVerdict.Holds`, `RatLTI.sqGainAt`, `RatLTI.pointOk`,
-  `RatLTI.gainLeVerdict`, `RatLTI.gainGeVerdict`, `RatLTI.dbLeVerdict`, `RatLTI.dbGeVerdict`, and
-  the untrusted search `Cslib.LinearAlgebra.witnessCandidates`.
+* `Cslib.LinearAlgebra.FreqBand`, `Cslib.LinearAlgebra.coverBands`, `RatLTI.gainLe`,
+  `RatLTI.gainGe`, `Cslib.LinearAlgebra.dbLe`, `Cslib.LinearAlgebra.dbGe`, `RatLTI.dcGain`,
+  `RatLTI.dcCheck`.
+* `Cslib.LinearAlgebra.GainVerdict`, `GainVerdict.HoldsWhere`, `GainVerdict.Holds`,
+  `RatLTI.sqGainAt`, `RatLTI.pointOk`, `RatLTI.gainLeVerdict`, `RatLTI.gainGeVerdict`,
+  `RatLTI.dbLeVerdict`, `RatLTI.dbGeVerdict`, and the untrusted search
+  `Cslib.LinearAlgebra.witnessCandidates`.
 
 ## Main results
 
@@ -115,6 +126,7 @@ no witness and is reported `inconclusive`.
 * `RatLTI.gainDen_eq_normSq_det`, `RatLTI.gainDen_ne_zero_iff`,
   `RatLTI.sq_norm_transferFunction`: `Q (ω²) = |det (iωI - A)|²`, and
   `‖H (ω * I) i j‖² = N (ω²) / Q (ω²)` wherever `iωI - A` is invertible.
+* `Cslib.LinearAlgebra.exists_mem_coverBands`: the bands of a list cover the frequency axis.
 * `RatLTI.sq_norm_le_of_gainLe`, `RatLTI.norm_le_of_gainLe`, `RatLTI.le_sq_norm_of_gainGe`,
   `RatLTI.le_norm_of_gainGe`: gain bounds on a band.
 * `RatLTI.isUnit_of_gainGe`: no pole on the band of an accepted lower gain check.
@@ -124,7 +136,8 @@ no witness and is reported `inconclusive`.
   checks decide `x ≤ 10 ^ (L / 10)` and `10 ^ (L / 10) ≤ x`.
 * `RatLTI.sq_norm_eq_sqGainAt`: the exact squared gain at an accepted rational frequency.
 * `RatLTI.gainLeVerdict_holds`, `RatLTI.gainGeVerdict_holds`, `RatLTI.dbLeVerdict_holds`,
-  `RatLTI.dbGeVerdict_holds`: each verdict is correct; `RatLTI.dbGeVerdict_violated`: a lower
+  `RatLTI.dbGeVerdict_holds`: each verdict is correct; `RatLTI.gainLeVerdict_violated`: an
+  upper gain violation names an accepted point; `RatLTI.dbGeVerdict_violated`: a lower
   decibel violation has a positive gain below `10 ^ (L / 20)`.
 * `RatLTI.dcGain_eq`, `RatLTI.transferFunction_zero_eq`: the DC gain.
 -/
@@ -581,7 +594,49 @@ theorem sq_mem_bandSet {B : FreqBand} (hlo : 0 ≤ B.lo) {ω : ℝ} (hω : B.Mem
     have := h2 b hb'
     rw [← sq_abs ω]; push_cast; nlinarith [abs_nonneg ω]
 
+/-- A frequency `ω ≥ 0` of the band lies in the set `[B.lo, B.hi]` that `nonnegOn` sees. -/
+theorem mem_bandSet {B : FreqBand} {ω : ℝ} (h0 : 0 ≤ ω) (hω : B.Mem ω) :
+    ω ∈ Cslib.RealRoot.bandSet B.lo B.hi := by
+  obtain ⟨h1, h2⟩ := hω
+  rw [abs_of_nonneg h0] at h1 h2
+  exact ⟨h1, h2⟩
+
 end FreqBand
+
+/-! ### Covering the frequency axis -/
+
+section Cover
+
+variable {α : Type*} (lo : α → ℚ)
+
+/-- The bands of a list of band records with lower edges `lo a₀, …, lo a_k`:
+`[lo a₀, lo a₁], …, [lo a_{k-1}, lo a_k], [lo a_k, ∞)` in `|ω|`, each paired with its record. -/
+@[expose] def coverBands : List α → List (FreqBand × α)
+  | [] => []
+  | [a] => [(⟨lo a, none⟩, a)]
+  | a :: b :: rest => (⟨lo a, some (lo b)⟩, a) :: coverBands (b :: rest)
+
+variable {lo}
+
+private theorem exists_mem_coverBands_aux (ω : ℝ) :
+    ∀ (a : α) (l : List α), (lo a : ℝ) ≤ |ω| → ∃ x ∈ coverBands lo (a :: l), x.1.Mem ω
+  | a, [], h => ⟨(⟨lo a, none⟩, a), by simp [coverBands], h, by simp⟩
+  | a, b :: rest, h => by
+    by_cases hb : |ω| ≤ (lo b : ℝ)
+    · exact ⟨(⟨lo a, some (lo b)⟩, a), by simp [coverBands], h, by simpa using hb⟩
+    · obtain ⟨x, hx, hxω⟩ := exists_mem_coverBands_aux ω b rest (le_of_lt (not_le.1 hb))
+      exact ⟨x, by simp only [coverBands]; exact List.mem_cons_of_mem _ hx, hxω⟩
+
+/-- **The bands cover the frequency axis.** If the first lower edge is `0`, every real `ω` lies
+in one of the bands. -/
+theorem exists_mem_coverBands {l : List α} (h : (l.head?.map lo) = some 0) (ω : ℝ) :
+    ∃ x ∈ coverBands lo l, x.1.Mem ω := by
+  obtain _ | ⟨a, l⟩ := l
+  · simp at h
+  · simp only [List.head?_cons, Option.map_some, Option.some.injEq] at h
+    exact exists_mem_coverBands_aux ω a l (by rw [h]; simp)
+
+end Cover
 
 namespace RatLTI
 
@@ -766,15 +821,16 @@ theorem dbGe_eq_true_iff {x L : ℚ} :
     rw [decide_eq_true_iff, inv_le_iff_one_le_mul₀ hpos]
     constructor <;> intro h <;> exact_mod_cast h
 
-namespace RatLTI
-
-variable {n m p : ℕ} (G : RatLTI n m p)
-
-private theorem sq_ten_rpow (L : ℝ) : ((10 : ℝ) ^ (L / 20)) ^ 2 = (10 : ℝ) ^ (L / 10) := by
+/-- The amplitude level `10 ^ (L / 20)` squared is the power level `10 ^ (L / 10)`. -/
+theorem sq_ten_rpow (L : ℝ) : ((10 : ℝ) ^ (L / 20)) ^ 2 = (10 : ℝ) ^ (L / 10) := by
   rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
   congr 1
   push_cast
   ring
+
+namespace RatLTI
+
+variable {n m p : ℕ} (G : RatLTI n m p)
 
 /-- **Upper gain bound in decibels**: `‖H (ω * I) i j‖ ≤ 10 ^ (L / 20)`, that is
 `20 log₁₀ ‖H (ω * I) i j‖ ≤ L` where the gain is nonzero, on the band, from `gainLe` with a
@@ -897,7 +953,8 @@ namespace FreqBand
 @[expose] def memRat (B : FreqBand) (ω : ℚ) : Bool :=
   decide (B.lo ≤ |ω|) && B.hi.all fun b => decide (|ω| ≤ b)
 
-private theorem mem_of_memRat {B : FreqBand} {ω : ℚ} (h : B.memRat ω = true) :
+/-- **Soundness of `memRat`**: an accepted rational frequency lies in the band. -/
+theorem mem_of_memRat {B : FreqBand} {ω : ℚ} (h : B.memRat ω = true) :
     B.Mem (ω : ℝ) := by
   simp only [memRat, Bool.and_eq_true, decide_eq_true_eq, Option.all_eq_true] at h
   obtain ⟨h1, h2⟩ := h
@@ -923,18 +980,25 @@ namespace GainVerdict
 
 variable {n m p : ℕ}
 
-/-- What a verdict asserts about a specification `spec ω` of the frequency response of `G` on the
-band `B`. `proved`: `spec` holds on the whole band. `violated ω`: `ω` is in the band,
-`i ω I - A` is invertible (so `H (ω * I)` is the value of the transfer function, not a junk value
-of the matrix inverse), and `spec` fails at `ω`. `inconclusive`: nothing. -/
-@[expose] def Holds (v : GainVerdict) (G : RatLTI n m p) (B : FreqBand) (spec : ℝ → Prop) :
-    Prop :=
+/-- What a verdict asserts about a specification `spec ω` of a frequency response on the band
+`B`, where `defined ω` says that the response at `ω` is a value of the function and not a junk
+value (of a matrix inverse or a division by zero). `proved`: `spec` holds on the whole band.
+`violated ω`: `ω` is in the band, the response is defined there, and `spec` fails at `ω`.
+`inconclusive`: nothing. -/
+@[expose] def HoldsWhere (v : GainVerdict) (B : FreqBand) (defined spec : ℝ → Prop) : Prop :=
   match v with
   | proved => ∀ ω, B.Mem ω → spec ω
-  | violated ω => B.Mem ω ∧
-      IsUnit ((((ω : ℝ) : ℂ) * I) • (1 : Matrix (Fin n) (Fin n) ℂ) -
-        G.toSystem.A.map (algebraMap ℝ ℂ)) ∧ ¬ spec ω
+  | violated ω => B.Mem ω ∧ defined ω ∧ ¬ spec ω
   | inconclusive => True
+
+/-- What a verdict asserts about a specification `spec ω` of the frequency response of `G` on the
+band `B` (`HoldsWhere`): for `violated ω`, the response is defined because `i ω I - A` is
+invertible, so `H (ω * I)` is the value of the transfer function, not a junk value of the matrix
+inverse. -/
+@[expose] def Holds (v : GainVerdict) (G : RatLTI n m p) (B : FreqBand) (spec : ℝ → Prop) :
+    Prop :=
+  v.HoldsWhere B (fun ω => IsUnit (((ω : ℂ) * I) • (1 : Matrix (Fin n) (Fin n) ℂ) -
+    G.toSystem.A.map (algebraMap ℝ ℂ))) spec
 
 /-- `proved` if the check `ok` accepts, otherwise `violated ω` for a witness `ω` returned by the
 search `w`, otherwise `inconclusive`. The search is a thunk, run only when `ok` is `false`. -/
@@ -949,6 +1013,16 @@ end GainVerdict
 @[expose] def spreadSq : List ℚ → List ℚ
   | [] => []
   | a :: l => a :: 0 :: spreadSq l
+
+/-- The value at `ω` of `P (ω²)`, from the coefficient list `spreadSq P`. -/
+theorem aeval_spreadSq (P : List ℚ) (ω : ℝ) :
+    aeval ω (ofCoeffList (spreadSq P)) = aeval (ω ^ 2) (ofCoeffList P) := by
+  induction P with
+  | nil => simp [spreadSq]
+  | cons a l ih =>
+    simp only [spreadSq, ofCoeffList_cons, map_add, map_mul, aeval_C, aeval_X, ih, map_zero,
+      zero_add]
+    ring
 
 /-- Sign bisection of `[a, b]` for the polynomial with coefficient list `P`: while the values at the
 ends have strictly opposite signs, keep the half on which they still do, for at most `fuel`
@@ -996,9 +1070,39 @@ variable {n m p : ℕ} (G : RatLTI n m p)
 @[expose] def pointOk (B : FreqBand) (ω : ℚ) : Bool :=
   G.resolventOk && B.memRat ω && evalAt G.gainDen (ω * ω) != 0
 
-private theorem aeval_sq_ratCast (cs : List ℚ) (ω : ℚ) :
+/-- At a rational `ω`, a polynomial in `u = ω²` takes the rational value `evalAt cs (ω * ω)`. -/
+theorem aeval_sq_ratCast (cs : List ℚ) (ω : ℚ) :
     aeval ((ω : ℝ) ^ 2) (ofCoeffList cs) = ((evalAt cs (ω * ω) : ℚ) : ℝ) := by
   rw [show ((ω : ℝ)) ^ 2 = ((ω * ω : ℚ) : ℝ) by push_cast; ring, aeval_ratCast]
+
+/-- `|χ(i ω)|² = Q(ω²)` at a rational `ω`, with `Q(ω²)` computed in `ℚ`. -/
+theorem normSq_aeval_charCoeffs (ω : ℚ) :
+    normSq (aeval (((ω : ℝ) : ℂ) * I) (ofCoeffList G.charCoeffs)) =
+      ((evalAt G.gainDen (ω * ω) : ℚ) : ℝ) := by
+  rw [normSq_aeval, ← aeval_sq_ratCast]
+  rfl
+
+/-- **Soundness of the witness-point check, independent of the entry.** At a rational `ω`
+accepted by `pointOk B`: the resolvent check accepts, `ω` is in the band, `χ(i ω) ≠ 0`, the
+denominator `Q(ω²) = |χ(i ω)|²` is positive, and `i ω I - A` is invertible. These are the facts
+every exact evaluation of `H(i ω)` at an accepted point needs: the entry gains
+(`RatLTI.sq_norm_eq_sqGainAt`) and the multichannel witnesses
+(`Cslib.LinearAlgebra.GainWitness.sq_norm_transferFunction_mulVec`). -/
+theorem pointOk_sound {B : FreqBand} {ω : ℚ} (h : G.pointOk B ω = true) :
+    G.resolventOk = true ∧ B.Mem ω ∧ aeval (((ω : ℝ) : ℂ) * I) (ofCoeffList G.charCoeffs) ≠ 0 ∧
+      0 < evalAt G.gainDen (ω * ω) ∧
+      IsUnit ((((ω : ℝ) : ℂ) * I) • (1 : Matrix (Fin n) (Fin n) ℂ) -
+        G.toSystem.A.map (algebraMap ℝ ℂ)) := by
+  simp only [pointOk, Bool.and_eq_true, bne_iff_ne, ne_eq] at h
+  obtain ⟨⟨hc, hB⟩, hQ⟩ := h
+  have hχQ := G.normSq_aeval_charCoeffs ω
+  have hQ0 : (0 : ℝ) ≤ ((evalAt G.gainDen (ω * ω) : ℚ) : ℝ) := hχQ ▸ normSq_nonneg _
+  have hQ' : aeval ((ω : ℝ) ^ 2) (ofCoeffList G.gainDen) ≠ 0 := by
+    rw [aeval_sq_ratCast]; exact_mod_cast hQ
+  refine ⟨hc, FreqBand.mem_of_memRat hB, fun h0 => hQ ?_,
+    lt_of_le_of_ne (by exact_mod_cast hQ0) (Ne.symm hQ), (G.gainDen_ne_zero_iff hc ω).1 hQ'⟩
+  rw [h0, map_zero] at hχQ
+  exact_mod_cast hχQ.symm
 
 /-- **Soundness of the witness-point check.** At an accepted rational `ω`: `ω` is in the band,
 `i ω I - A` is invertible, and `‖H (ω * I) i j‖² = sqGainAt i j ω` exactly. -/
@@ -1007,12 +1111,8 @@ theorem sq_norm_eq_sqGainAt {B : FreqBand} {ω : ℚ} (h : G.pointOk B ω = true
     B.Mem ω ∧ IsUnit ((((ω : ℝ) : ℂ) * I) • (1 : Matrix (Fin n) (Fin n) ℂ) -
         G.toSystem.A.map (algebraMap ℝ ℂ)) ∧
       ‖G.toSystem.transferFunction (((ω : ℝ) : ℂ) * I) i j‖ ^ 2 = G.sqGainAt i j ω := by
-  simp only [pointOk, Bool.and_eq_true, bne_iff_ne, ne_eq] at h
-  obtain ⟨⟨hc, hB⟩, hQ⟩ := h
-  have hQ' : aeval ((ω : ℝ) ^ 2) (ofCoeffList G.gainDen) ≠ 0 := by
-    rw [aeval_sq_ratCast]; exact_mod_cast hQ
-  have hU := (G.gainDen_ne_zero_iff hc ω).1 hQ'
-  refine ⟨FreqBand.mem_of_memRat hB, hU, ?_⟩
+  obtain ⟨hc, hB, -, -, hU⟩ := G.pointOk_sound h
+  refine ⟨hB, hU, ?_⟩
   rw [G.sq_norm_transferFunction hc i j hU, aeval_sq_ratCast, aeval_sq_ratCast, sqGainAt,
     Rat.cast_div]
 
@@ -1087,6 +1187,15 @@ theorem gainLeVerdict_holds (i : Fin p) (j : Fin m) (B : FreqBand) (γsq : ℚ) 
   G.holds_ofCheck (fun h _ hω => G.sq_norm_le_of_gainLe h hω) fun ω hω hg => by
     rw [(G.sq_norm_eq_sqGainAt hω i j).2.2, not_le]
     exact_mod_cast of_decide_eq_true hg
+
+/-- **An upper gain violation names an accepted point**: if `gainLeVerdict` returns `violated ω`,
+then `ω` passes `pointOk` on the band and `γ² < sqGainAt i j ω`, which is `‖H (ω * I) i j‖²`
+there (`RatLTI.sq_norm_eq_sqGainAt`). -/
+theorem gainLeVerdict_violated {i : Fin p} {j : Fin m} {B : FreqBand} {γsq ω : ℚ}
+    (h : G.gainLeVerdict i j B γsq = .violated ω) :
+    G.pointOk B ω = true ∧ γsq < G.sqGainAt i j ω := by
+  obtain ⟨hp, hb⟩ := G.pointOk_of_ofCheck h
+  exact ⟨hp, of_decide_eq_true hb⟩
 
 /-- **The lower gain verdict is correct**: proved means `γ² ≤ ‖H (ω * I) i j‖²` on the band;
 `violated ω` means `‖H (ω * I) i j‖² < γ²` at `ω` in the band, where `i ω I - A` is invertible. -/

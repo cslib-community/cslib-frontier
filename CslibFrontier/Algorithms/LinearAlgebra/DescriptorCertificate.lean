@@ -139,13 +139,15 @@ private theorem realOfRows_add (a b : ℕ) (X Y : List (List ℚ)) :
   ext i j
   simp
 
-private theorem realOfRows_sub (a b : ℕ) (X Y : List (List ℚ)) :
+/-- `rowsMap₂ (· - ·)` computes the difference of the real matrices. -/
+theorem realOfRows_sub (a b : ℕ) (X Y : List (List ℚ)) :
     realOfRows a b X - realOfRows a b Y = realOfRows a b (rowsMap₂ (· - ·) a b X Y) := by
   rw [realOfRows, realOfRows, realOfRows, ofLists_rowsMap₂]
   ext i j
   simp
 
-private theorem realOfRows_eq_one {n : ℕ} {rows : List (List ℚ)}
+/-- An accepted `isOneRows` gives the identity real matrix. -/
+theorem realOfRows_eq_one {n : ℕ} {rows : List (List ℚ)}
     (h : isOneRows n rows = true) : realOfRows n n rows = 1 := by
   rw [realOfRows, ofLists_eq_one_of_isOneRows h, Matrix.map_one _ Rat.cast_zero Rat.cast_one]
 

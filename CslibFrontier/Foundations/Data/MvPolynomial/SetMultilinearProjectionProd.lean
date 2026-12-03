@@ -74,10 +74,7 @@ variable {P : Finpartition S} {e : P.parts ↪ ι}
 
 /-- The split puts each part of `P` at its image under `e`. -/
 private theorem partSplit_apply (r : P.parts) : partSplit P e (e r) = r := by
-  have h : (univ.filter fun r' => e r' = e r) = {r} := by
-    ext r'
-    simp only [mem_filter, mem_univ, true_and, mem_singleton, e.injective.eq_iff]
-  rw [partSplit, h, singleton_biUnion]
+  simp [partSplit, Finset.filter_eq', e.injective.eq_iff]
 
 /-- The split is empty outside the image of `e`. -/
 private theorem partSplit_of_notMem {j : ι} (hj : j ∉ univ.map e) : partSplit P e j = ∅ := by
@@ -97,11 +94,11 @@ private theorem eq_of_partSplit_eq {j : ι} {r : P.parts} (h : partSplit P e j =
 /-- The split is an ordered split of `S`. -/
 private theorem partSplit_mem_blockSplits [Fintype ι] : partSplit P e ∈ blockSplits ι S := by
   refine mem_blockSplits.2 ⟨fun j k hjk => ?_, Eq.trans (Finset.ext fun x => ?_) P.biUnion_parts⟩
-  · refine (disjoint_biUnion_left _ _ _).2 fun r hr =>
-      (disjoint_biUnion_right _ _ _).2 fun r' hr' =>
-        P.disjoint r.property r'.property <| Subtype.coe_ne_coe.2 ?_
-    rintro rfl
-    exact hjk ((mem_filter.1 hr).2.symm.trans (mem_filter.1 hr').2)
+  · simp only [Function.onFun, partSplit, disjoint_biUnion_left, disjoint_biUnion_right, mem_filter,
+      mem_univ, true_and]
+    intro r hr r' hr'
+    exact P.disjoint r'.property r.property
+      (Subtype.coe_ne_coe.2 fun h => hjk ((h ▸ hr').symm.trans hr))
   · simp only [mem_biUnion, partSplit, mem_filter, mem_univ, true_and, id]
     exact ⟨fun ⟨_, r, _, hx⟩ => ⟨r, r.property, hx⟩,
       fun ⟨t, ht, hx⟩ => ⟨e ⟨t, ht⟩, ⟨t, ht⟩, rfl, hx⟩⟩
@@ -113,10 +110,8 @@ private theorem mem_parts_iff_exists_partSplit_eq {t : Finset (Fin d)} :
   rintro ⟨ht, j, rfl⟩
   by_cases hj : j ∈ univ.map e
   · obtain ⟨r, -, rfl⟩ := mem_map.1 hj
-    rw [partSplit_apply]
-    exact r.property
-  · rw [partSplit_of_notMem hj] at ht
-    exact absurd ht Finset.not_nonempty_empty
+    simp [partSplit_apply]
+  · simp [partSplit_of_notMem hj] at ht
 
 /-- The split determines the set partition and the injection. -/
 private theorem partSplit_injective {x y : Σ P : Finpartition S, P.parts ↪ ι}
@@ -135,18 +130,14 @@ private theorem exists_partSplit_eq [Fintype ι] {T : ι → Finset (Fin d)}
     (hT : T ∈ blockSplits ι S) :
     ∃ x : Σ P : Finpartition S, P.parts ↪ ι, partSplit x.1 x.2 = T := by
   obtain ⟨hdisj, hU⟩ := mem_blockSplits.1 hT
-  have hind : (univ.image T).SupIndep id := by
-    rw [supIndep_iff_pairwiseDisjoint]
-    rintro _ hs _ ht hst
+  have hind : (univ.image T).SupIndep id := supIndep_iff_pairwiseDisjoint.2 fun _ hs _ ht hst => by
     obtain ⟨j, -, rfl⟩ := mem_image.1 hs
     obtain ⟨k, -, rfl⟩ := mem_image.1 ht
-    exact hdisj fun hjk => hst (hjk ▸ rfl)
-  have hsup : (univ.image T).sup id = S := by
-    rw [sup_image, Function.id_comp, sup_eq_biUnion, hU]
-  let P := Finpartition.ofErase (univ.image T) hind hsup
+    exact hdisj (mt (congrArg T) hst)
+  let P := Finpartition.ofErase (univ.image T) hind
+    (by rw [sup_image, Function.id_comp, sup_eq_biUnion, hU])
   have hP (r : P.parts) : ∃ j, T j = r := by
-    obtain ⟨j, -, hj⟩ := mem_image.1 (mem_of_mem_erase r.property)
-    exact ⟨j, hj⟩
+    simpa using mem_image.1 (mem_of_mem_erase r.property)
   choose g hg using hP
   refine ⟨⟨P, ⟨g, fun r r' h => Subtype.ext ((hg r).symm.trans (h ▸ hg r'))⟩⟩,
     funext fun j => Finset.ext fun x => ?_⟩
@@ -224,25 +215,20 @@ private theorem sum_embedding_eq_C_mul_rectPermSurj (blk : σ → Fin d) {S : Fi
   refine sum_congr rfl fun e _ => ?_
   split_ifs with hZe
   · -- The constant terms outside the image of `e` are the normalization times the scales.
-    set a := fun j => constantCoeff (f j)
-    set M := univ.map e
-    let a' := fun j => if j ∈ Z then 1 else a j
-    have ha' : ∏ j ∈ Zᶜ, a j = ∏ j, a' j := by
-      rw [← prod_mul_prod_compl Z a', prod_eq_one (s := Z) (f := a') fun j hj => ite_eq_left hj,
-        one_mul]
+    let a' j := if j ∈ Z then 1 else constantCoeff (f j)
+    have ha' : ∏ j ∈ Zᶜ, constantCoeff (f j) = ∏ j, a' j := by
+      rw [← prod_mul_prod_compl Z a', prod_eq_one fun j hj => ite_eq_left hj, one_mul]
       exact prod_congr rfl fun j hj => (ite_eq_right (mem_compl.1 hj)).symm
-    have hau : (∏ j ∈ M, a' j) * ∏ j ∈ M, u j = 1 := by
+    have hau : (∏ j ∈ univ.map e, a' j) * ∏ j ∈ univ.map e, u j = 1 := by
       rw [← prod_mul_distrib]
-      refine prod_eq_one fun j _ => ?_
-      by_cases hj : j ∈ Z
-      · simp [a', hj, hu₀ j hj]
-      · simpa [a', hj, mul_comm] using hu j hj
-    have key : ∏ j ∈ Mᶜ, a j = (∏ j ∈ Zᶜ, a j) * ∏ r, u (e r) := by
-      rw [ha', ← prod_mul_prod_compl M a', ← prod_map univ e u, mul_right_comm, hau, one_mul]
+      exact prod_eq_one fun j _ => by by_cases hj : j ∈ Z <;> simp [a', hj, hu₀, mul_comm, hu]
+    have key : ∏ j ∈ (univ.map e)ᶜ, constantCoeff (f j) =
+        (∏ j ∈ Zᶜ, constantCoeff (f j)) * ∏ r, u (e r) := by
+      rw [ha', ← prod_mul_prod_compl (univ.map e) a', ← prod_map univ e u, mul_right_comm, hau,
+        one_mul]
       exact prod_congr rfl fun j hj => (ite_eq_right fun hjZ => mem_compl.1 hj (hZe hjZ)).symm
-    simp only [Matrix.of_apply, prod_mul_distrib, ← map_prod C]
-    change _ * C (∏ j ∈ Mᶜ, a j) = _
-    rw [key, map_mul]; ring
+    simp only [Matrix.of_apply, prod_mul_distrib, ← map_prod C, key, map_mul]
+    ring
   · obtain ⟨j, hjZ, hje⟩ := not_subset.1 hZe
     rw [prod_eq_zero (mem_compl.2 hje) (by rw [(hZ j).1 hjZ, map_zero]), mul_zero, mul_zero]
 
@@ -267,15 +253,8 @@ theorem smProj_prod_eq_sum_sign (blk : σ → Fin d) (S : Finset (Fin d))
   refine sum_congr rfl fun P _ => ?_
   rw [sum_embedding_eq_C_mul_rectPermSurj blk P f hZ hu₀ hu,
     Matrix.rectPermSurj_eq_sum_sign_prod_sameCycle]
-  congr 1
-  refine sum_congr rfl fun π _ => ?_
-  rw [Units.smul_def, zsmul_eq_mul, ← map_intCast (C : K →+* MvPolynomial σ K)]
-  congr 1
-  refine sum_congr rfl fun Y _ => ?_
-  rw [map_pow, map_neg, map_one]
-  congr 1
-  refine prod_congr rfl fun q _ => sum_congr rfl fun j _ => ?_
-  simp only [Matrix.of_apply, prod_mul_distrib, prod_const, map_pow]
+  simp only [Units.smul_def, zsmul_eq_mul, ← map_intCast (C : K →+* MvPolynomial σ K),
+    map_pow, map_neg, map_one, Matrix.of_apply, prod_mul_distrib, prod_const]
 
 end Field
 

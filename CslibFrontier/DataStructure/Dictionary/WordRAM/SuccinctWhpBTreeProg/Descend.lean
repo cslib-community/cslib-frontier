@@ -61,13 +61,6 @@ private def descendStepGenProg
     let r ← swarRankGenProg (d.1.1.1.1, ((cnt, d.1.2), nd.2.1))
     laneGetGenProg ((wpWVal d.1.1.1.1, nd.2.2), r)
 
-private theorem memoryCost_descendStepGenProg_pos
-    (d : (((WhpCoreParams × ℕ) × ℕ) × ℕ) × ℕ) (s : Memory.State) :
-    1 ≤ memoryCost (descendStepGenProg d) s := by
-  unfold descendStepGenProg
-  rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_readBTreeNodeGenProg]
-  omega
-
 private theorem realizes_descendStepGen :
     Realizes .exact descendStepGenProg
       (WordEncoding.encode (α := (((WhpCoreParams × ℕ) × ℕ) × ℕ) × ℕ))
@@ -129,11 +122,9 @@ theorem realizes_descendLoopGen :
       (WordEncoding.encode (α := ((((WhpCoreParams × ℕ) × ℕ) × ℕ) × ℕ) × ℕ))
       (WordEncoding.encode (α := ℕ))
       DescendLoopGenPre
-      (fun _ _ => 0) :=
-  Realizes.iterate₀
-    (WordEncoding.encode (α := ((WhpCoreParams × ℕ) × ℕ) × ℕ))
-    (WordEncoding.encode (α := ℕ))
-    realizes_descendStepGen memoryCost_descendStepGenProg_pos
+      (fun _ _ => 0) := by
+  realize [realizes_descendStepGen]
+  exact iterationSafe_imp h (fun _ => rfl) (fun _ _ hs => hs)
 
 theorem descendLoopGenProg_spec {isRoot : Bool}
     {c U V w n_max base sIdx q cur fuel lo hi : ℕ}
@@ -170,31 +161,14 @@ theorem descendLoopGenProg_spec {isRoot : Bool}
     obtain ⟨hcs_n, hres_n, hmc_n, hvp_n⟩ := readBTreeNodeGenProg_spec hth hw hsIdx hcur_lt hrep
       (s := s)
     dsimp only at hcs_n hres_n hmc_n hvp_n
-    have hstep_st : (Memory.spec 0).clientState s (descendStepGenProg (d0, cur)) = s := by
-      unfold descendStepGenProg
-      simp only [pure_bind]
-      rw [clientState_bind, hcs_n, hres_n]
-      split_ifs
-      · rfl
-      · rw [clientState_bind, clientState_swarRankGenProg, clientState_laneGetGenProg]
-    have hstep_mc : memoryCost (descendStepGenProg (d0, cur)) s = 6 := by
-      unfold descendStepGenProg
-      simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind]
-      rw [memoryCost_bind, hcs_n, hmc_n, hres_n]
-      split_ifs
-      · rfl
-      · rw [memoryCost_bind, clientState_swarRankGenProg, memoryCost_swarRankGenProg,
-          memoryCost_laneGetGenProg]
-    have hstep_vp : ValidProg w (base + largeSpaceWhp c U V w n_max) s
-        (descendStepGenProg (d0, cur)) := by
-      unfold descendStepGenProg
-      simp only [pure_bind]
-      refine validProg_bind hvp_n ?_
-      rw [hcs_n, hres_n]
-      split_ifs
-      · exact validProg_pure cur
-      · exact validProg_bind (validWhpProg_swarRankGenProg _)
-          (clientState_swarRankGenProg _ _ ▸ validWhpProg_laneGetGenProg _)
+    obtain ⟨hstep_st, hstep_mc, hstep_vp⟩ :
+        (Memory.spec 0).clientState s (descendStepGenProg (d0, cur)) = s ∧
+        memoryCost (descendStepGenProg (d0, cur)) s = 6 ∧
+        ValidProg w (base + largeSpaceWhp c U V w n_max) s (descendStepGenProg (d0, cur)) := by
+      have hread := bind_of_readOnly hcs_n hres_n hvp_n ℕ
+      simp only [descendStepGenProg, d0, pure_bind, (hread _).1, (hread _).2.2.1,
+        (hread _).2.2.2, hmc_n, swarRankGenProg_eq_pure hth, laneGetGenProg_eq_pure]
+      split_ifs <;> exact ⟨rfl, rfl, validProg_pure _⟩
     have hnext : ∃ (isRoot' : Bool) (cur' lo' hi' : ℕ) (T' : BTreeTree),
         (Memory.spec 0).clientResult s (descendStepGenProg (d0, cur)) = cur' ∧
         descendToLeaf (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)

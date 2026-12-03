@@ -135,26 +135,26 @@ theorem computableInDegree_runClosedCoins [Finite State]
     (machine : MultiTapePTM k Bool State) :
     ComputableInDegree
       (fun p : List Bool × List Bool => machine.runClosedCoins p.1 p.2)
-      (encPair encBits encBits) encBits 1 1 := by
+      (encProd encBits encBits) encBits 1 1 := by
   obtain ⟨r, PrepareState, _, prepare, c, hp⟩ :=
-    PairEncoding.exists_prepare encBits encBits (encPair encBits encBits)
-  let size (p : List Bool × List Bool) := (encPair encBits encBits p).length + 1
+    PairEncoding.exists_prepare encBits encBits (encProd encBits encBits)
+  let size (p : List Bool × List Bool) := (encProd encBits encBits p).length + 1
   let time (p : List Bool × List Bool) := c * size p + (2 + (p.1.length + 1))
   let n := k + r + 3
   let b := (n + 1) * (c + 5)
   have hraw : ComputableInTimeAndSpace
       (fun p : List Bool × List Bool => machine.runClosedCoins p.1 p.2)
-      (encPair encBits encBits) encBits (fun p => b * size p) (fun p => b * size p) := by
+      (encProd encBits encBits) encBits (fun p => b * size p) (fun p => b * size p) := by
     refine ⟨n, PrepareState ⊕ MarkWorkState ⊕ Option State, inferInstance,
       Replay.compile machine prepare, fun p => ?_⟩
-    have hr := Replay.runFrom_compile machine prepare p.1 p.2 (encPair encBits encBits p)
+    have hr := Replay.runFrom_compile machine prepare p.1 p.2 (encProd encBits encBits p)
       (c * size p) (c * size p) (hp p)
     have hh : ((Replay.compile machine prepare).runFrom
-        ((Replay.compile machine prepare).initCfg (encPair encBits encBits p))
+        ((Replay.compile machine prepare).initCfg (encProd encBits encBits p))
         (time p)).Halted := by
       rw [show time p = c * size p + (2 + (p.1.length + 1)) from rfl, hr]
       rfl
-    have hlen := length_le_encPair_left encBits encBits p
+    have hlen := length_le_encProd_left encBits encBits p
     have ht₀ : time p + 1 ≤ (c + 5) * size p := by
       dsimp only [time, size]
       simp only [encBits_apply] at hlen
@@ -174,7 +174,7 @@ theorem computableInDegree_runClosedCoins [Finite State]
       rw [hr]
       rfl
     · exact (MultiTapeNTM.RunPath.ofDeterministic (Replay.compile machine prepare)
-        ((Replay.compile machine prepare).initCfg (encPair encBits encBits p))
+        ((Replay.compile machine prepare).initCfg (encProd encBits encBits p))
         (time p)).space_le_mul_time_add_one.trans hs
   exact ComputableInDegree.one_one_iff.mpr ⟨b, hraw⟩
 
@@ -184,7 +184,7 @@ time. -/
     (machine : MultiTapePTM k Bool State) :
     ComputableInPolyTime
       (fun p : List Bool × List Bool => machine.runClosedCoins p.1 p.2)
-      (encPair encBits encBits) encBits :=
+      (encProd encBits encBits) encBits :=
   (computableInDegree_runClosedCoins machine).computableInPolyTime
 
 end Turing.MultiTapePTM

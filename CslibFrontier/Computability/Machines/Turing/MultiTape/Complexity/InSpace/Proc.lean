@@ -61,8 +61,9 @@ structure Proc {Par Q β R : Type} (encP : Par ↪ List Bool) (encQ : Q ↪ List
   /-- The results that are possible, for any answers. -/
   Res : Par → R → Prop
   start_space : ComputableInSpace start encP enc fun p => (encP p).length
-  view_space : ComputableInSpace view (encPair encP (encPair enc (encOption encB)))
-    (encSum (encPair enc encQ) encR) fun p => (encPair encP (encPair enc (encOption encB)) p).length
+  view_space : ComputableInSpace view (encProd encP (encProd enc (encSilentOption encB)))
+    (encSum (encProd enc encQ) encR)
+    fun p => (encProd encP (encProd enc (encSilentOption encB)) p).length
   follows : ∀ p, Script.Follows (fun c => view (p, c)) (Saves p) (script p) (start p, none)
   all : ∀ p, (script p).All (Res p)
 
@@ -70,7 +71,7 @@ structure Proc {Par Q β R : Type} (encP : Par ↪ List Bool) (encQ : Q ↪ List
 an item. -/
 abbrev encRound {Par R ι : Type} (encP : Par ↪ List Bool) (encR : R ↪ List Bool)
     (encI : ι ↪ List Bool) : Par × R × ι ↪ List Bool :=
-  encPair encP (encPair encR encI)
+  encProd encP (encProd encR encI)
 
 namespace Proc
 
@@ -80,7 +81,7 @@ variable {Par Q β R R' ι : Type} {encP : Par ↪ List Bool} {encQ : Q ↪ List
 /-- A request, and a function of the answer. -/
 @[expose] def ask (q : Par → Q) (f : Par × β → R)
     (hq : ComputableInSpace q encP encQ fun p => (encP p).length)
-    (hf : ComputableInSpace f (encPair encP encB) encR fun p => (encPair encP encB p).length) :
+    (hf : ComputableInSpace f (encProd encP encB) encR fun p => (encProd encP encB p).length) :
     Proc encP encQ encB encR where
   Z := Unit
   enc := encUnit
@@ -91,11 +92,11 @@ variable {Par Q β R R' ι : Type} {encP : Par ↪ List Bool} {encQ : Q ↪ List
   Res p r := ∃ b, r = f (p, b)
   start_space := budget_const ()
   view_space := by
-    have h := optionElimSnd (encE := encSum (encPair encUnit encQ) encR)
+    have h := optionElimSnd (encE := encSum (encProd encUnit encQ) encR)
       (f := fun p => Sum.inl ((), q p)) (g := fun p : Par × β => Sum.inr (f p))
       (budget_sumInl (budget_prod (budget_const ()) hq)) (budget_sumInr hf)
-    exact budget_comp_linear h (budget_prod (fst encP (encPair encUnit (encOption encB)))
-      (snd encP (encPair encUnit (encOption encB))).snd')
+    exact budget_comp_linear h (budget_prod (fst encP (encProd encUnit (encSilentOption encB)))
+      (snd encP (encProd encUnit (encSilentOption encB))).snd')
   follows p := ⟨(), rfl, rfl, fun _ => rfl⟩
   all _ b := ⟨b, rfl⟩
 
@@ -110,14 +111,16 @@ theorem again_eq (k : Proc encP encQ encB encR) (x : Par) (z : Option k.Z) (o : 
 
 theorem again_space (k : Proc encP encQ encB encR) :
     ComputableInSpace (fun p : (Par × Option β) × Option k.Z => again k p.1.1 p.2 p.1.2)
-      (encPair (encPair encP (encOption encB)) (encOption k.enc)) (encSum (encPair k.enc encQ) encR)
-      fun p => (encPair (encPair encP (encOption encB)) (encOption k.enc) p).length := by
-  have hx := fst encP (encOption encB)
+      (encProd (encProd encP (encSilentOption encB)) (encSilentOption k.enc))
+        (encSum (encProd k.enc encQ) encR)
+      fun p =>
+        (encProd (encProd encP (encSilentOption encB)) (encSilentOption k.enc) p).length := by
+  have hx := fst encP (encSilentOption encB)
   have h₁ := budget_comp_linear k.view_space (budget_prod hx
     (budget_prod (budget_comp_linear k.start_space hx) (budget_const none)))
-  have hp := fst (encPair encP (encOption encB)) k.enc
+  have hp := fst (encProd encP (encSilentOption encB)) k.enc
   have h₂ := budget_comp_linear k.view_space (budget_prod hp.fst'
-    (budget_prod (snd (encPair encP (encOption encB)) k.enc) hp.snd'))
+    (budget_prod (snd (encProd encP (encSilentOption encB)) k.enc) hp.snd'))
   exact optionElimSnd h₁ h₂
 
 /-- The script of two procedures in sequence. -/
@@ -126,14 +129,14 @@ theorem again_space (k : Proc encP encQ encB encR) :
 
 section Seq
 
-variable (p : Proc encP encQ encB encR) (k : Proc (encPair encP encR) encQ encB encR') (noop : Q)
+variable (p : Proc encP encQ encB encR) (k : Proc (encProd encP encR) encQ encB encR') (noop : Q)
 
 /-- The answer of a sequence in its first part. -/
 @[expose] def seqFst : ((p.Z × Q) ⊕ R) → ((p.Z ⊕ R × Option k.Z) × Q) ⊕ R' :=
   Sum.elim (fun q => .inl (.inl q.1, q.2)) fun r => .inl (.inr (r, none), noop)
 
 /-- The answer of a sequence in its second part. -/
-@[expose] def seqSnd (p : Proc encP encQ encB encR) (k : Proc (encPair encP encR) encQ encB encR')
+@[expose] def seqSnd (p : Proc encP encQ encB encR) (k : Proc (encProd encP encR) encQ encB encR')
     (q : R × ((k.Z × Q) ⊕ R')) : ((p.Z ⊕ R × Option k.Z) × Q) ⊕ R' :=
   q.2.elim (fun q' => .inl (.inr (q.1, some q'.1), q'.2)) .inr
 
@@ -144,7 +147,7 @@ variable (p : Proc encP encQ encB encR) (k : Proc (encPair encP encR) encQ encB 
     seqSnd p k (y.1, again k (x, y.1) y.2 o)
 
 /-- The frames that a sequence saves. -/
-@[expose] def SeqSaves (p : Proc encP encQ encB encR) (k : Proc (encPair encP encR) encQ encB encR')
+@[expose] def SeqSaves (p : Proc encP encQ encB encR) (k : Proc (encProd encP encR) encQ encB encR')
     (noop : Q) (x : Par) (z : p.Z ⊕ R × Option k.Z) (q : Q) : Prop :=
   z.elim (fun z => p.Saves x z q) fun y => p.Res x y.1 ∧
     ((y.2 = none ∧ q = noop) ∨ ∃ z, y.2 = some z ∧ k.Saves (x, y.1) z q)
@@ -152,7 +155,7 @@ variable (p : Proc encP encQ encB encR) (k : Proc (encPair encP encR) encQ encB 
 /-- Two procedures in sequence. -/
 @[expose] def seq : Proc encP encQ encB encR' where
   Z := p.Z ⊕ R × Option k.Z
-  enc := encSum p.enc (encPair encR (encOption k.enc))
+  enc := encSum p.enc (encProd encR (encSilentOption k.enc))
   start x := .inl (p.start x)
   view := seqView p k noop
   script x := seqScript noop (p.script x) fun r => k.script (x, r)
@@ -160,28 +163,30 @@ variable (p : Proc encP encQ encB encR) (k : Proc (encPair encP encR) encQ encB 
   Res x r' := ∃ r, p.Res x r ∧ k.Res (x, r) r'
   start_space := budget_sumInl p.start_space
   view_space := by
-    have h₁ : ComputableInSpace (seqFst p k noop) (encSum (encPair p.enc encQ) encR)
-        (encSum (encPair (encSum p.enc (encPair encR (encOption k.enc))) encQ) encR')
-        fun q => (encSum (encPair p.enc encQ) encR q).length :=
+    have h₁ : ComputableInSpace (seqFst p k noop) (encSum (encProd p.enc encQ) encR)
+        (encSum (encProd (encSum p.enc (encProd encR (encSilentOption k.enc))) encQ) encR')
+        fun q => (encSum (encProd p.enc encQ) encR q).length :=
       sumElim (budget_sumInl (budget_prod (budget_sumInl (fst p.enc encQ)) (snd p.enc encQ)))
         (budget_sumInl (budget_prod (budget_sumInr (budget_prod (budget_id (.refl _))
           (budget_const none))) (budget_const noop)))
-    have h₂ : ComputableInSpace (seqSnd p k) (encPair encR (encSum (encPair k.enc encQ) encR'))
-        (encSum (encPair (encSum p.enc (encPair encR (encOption k.enc))) encQ) encR')
-        fun q => (encPair encR (encSum (encPair k.enc encQ) encR') q).length := by
-      have hr := fst encR (encPair k.enc encQ)
-      have hq := snd encR (encPair k.enc encQ)
+    have h₂ : ComputableInSpace (seqSnd p k) (encProd encR (encSum (encProd k.enc encQ) encR'))
+        (encSum (encProd (encSum p.enc (encProd encR (encSilentOption k.enc))) encQ) encR')
+        fun q => (encProd encR (encSum (encProd k.enc encQ) encR') q).length := by
+      have hr := fst encR (encProd k.enc encQ)
+      have hq := snd encR (encProd k.enc encQ)
       exact sumElimSnd (budget_sumInl (budget_prod (budget_sumInr (budget_prod hr
         (budget_optionSome hq.fst'))) hq.snd')) (budget_sumInr (snd encR encR'))
-    have hc := fst (encPair encP (encOption encB)) p.enc
+    have hc := fst (encProd encP (encSilentOption encB)) p.enc
     have hb₁ := budget_comp_linear h₁ (budget_comp_linear p.view_space (budget_prod hc.fst'
-      (budget_prod (snd (encPair encP (encOption encB)) p.enc) hc.snd')))
-    have hd := fst (encPair encP (encOption encB)) (encPair encR (encOption k.enc))
-    have hy := snd (encPair encP (encOption encB)) (encPair encR (encOption k.enc))
+      (budget_prod (snd (encProd encP (encSilentOption encB)) p.enc) hc.snd')))
+    have hd := fst (encProd encP (encSilentOption encB)) (encProd encR (encSilentOption k.enc))
+    have hy := snd (encProd encP (encSilentOption encB)) (encProd encR (encSilentOption k.enc))
     have hb₂ := budget_comp_linear h₂ (budget_prod hy.fst' (budget_comp_linear k.again_space
       (budget_prod (budget_prod (budget_prod hd.fst' hy.fst') hd.snd') hy.snd')))
-    have hx := fst encP (encPair (encSum p.enc (encPair encR (encOption k.enc))) (encOption encB))
-    have hz := snd encP (encPair (encSum p.enc (encPair encR (encOption k.enc))) (encOption encB))
+    have hx := fst encP (encProd (encSum p.enc (encProd encR (encSilentOption k.enc)))
+      (encSilentOption encB))
+    have hz := snd encP (encProd (encSum p.enc (encProd encR (encSilentOption k.enc)))
+      (encSilentOption encB))
     have h := budget_comp_linear (sumElimSnd hb₁ hb₂)
       (budget_prod (budget_prod hx hz.snd') hz.fst')
     exact h
@@ -215,7 +220,7 @@ section Map
 
 /-- A function of the result. -/
 @[expose] def map (p : Proc encP encQ encB encR) (f : Par × R → R')
-    (hf : ComputableInSpace f (encPair encP encR) encR' fun q => (encPair encP encR q).length) :
+    (hf : ComputableInSpace f (encProd encP encR) encR' fun q => (encProd encP encR q).length) :
     Proc encP encQ encB encR' where
   Z := p.Z
   enc := p.enc
@@ -226,10 +231,10 @@ section Map
   Res x r' := ∃ r, p.Res x r ∧ r' = f (x, r)
   start_space := p.start_space
   view_space := by
-    have h := sumElimSnd (encE := encSum (encPair p.enc encQ) encR')
+    have h := sumElimSnd (encE := encSum (encProd p.enc encQ) encR')
       (f := fun q : Par × (p.Z × Q) => Sum.inl q.2) (g := fun q : Par × R => Sum.inr (f q))
-      (budget_sumInl (snd encP (encPair p.enc encQ))) (budget_sumInr hf)
-    exact budget_comp_linear h (budget_prod (fst encP (encPair p.enc (encOption encB)))
+      (budget_sumInl (snd encP (encProd p.enc encQ))) (budget_sumInr hf)
+    exact budget_comp_linear h (budget_prod (fst encP (encProd p.enc (encSilentOption encB)))
         p.view_space)
   follows x := by
     refine Script.Follows.bind Eq ?_ ?_ (p.all x) rfl (p.follows x)
@@ -253,15 +258,15 @@ section Map
   Res x := p.Res (f x)
   start_space := budget_comp_linear p.start_space hf
   view_space := budget_comp_linear p.view_space (budget_prod
-    (budget_comp_linear hf (fst encP' (encPair p.enc (encOption encB))))
-    (snd encP' (encPair p.enc (encOption encB))))
+    (budget_comp_linear hf (fst encP' (encProd p.enc (encSilentOption encB))))
+    (snd encP' (encProd p.enc (encSilentOption encB))))
   follows x := p.follows (f x)
   all x := p.all (f x)
 
 /-- A function of the requests. -/
 @[expose] def mapAsk {Q' : Type} {encQ' : Q' ↪ List Bool} (p : Proc encP encQ encB encR)
     (f : Par × Q → Q')
-    (hf : ComputableInSpace f (encPair encP encQ) encQ' fun q => (encPair encP encQ q).length) :
+    (hf : ComputableInSpace f (encProd encP encQ) encQ' fun q => (encProd encP encQ q).length) :
     Proc encP encQ' encB encR where
   Z := p.Z
   enc := p.enc
@@ -272,14 +277,14 @@ section Map
   Res := p.Res
   start_space := p.start_space
   view_space := by
-    have hx := fst encP (encPair p.enc encQ)
-    have hq := snd encP (encPair p.enc encQ)
-    have h := sumElimSnd (encE := encSum (encPair p.enc encQ') encR)
+    have hx := fst encP (encProd p.enc encQ)
+    have hq := snd encP (encProd p.enc encQ)
+    have h := sumElimSnd (encE := encSum (encProd p.enc encQ') encR)
       (f := fun q : Par × (p.Z × Q) => Sum.inl (q.2.1, f (q.1, q.2.2)))
       (g := fun q : Par × R => Sum.inr q.2)
       (budget_sumInl (budget_prod hq.fst' (budget_comp_linear hf (budget_prod hx hq.snd'))))
       (budget_sumInr (snd encP encR))
-    exact budget_comp_linear h (budget_prod (fst encP (encPair p.enc (encOption encB)))
+    exact budget_comp_linear h (budget_prod (fst encP (encProd p.enc (encSilentOption encB)))
         p.view_space)
   follows x := (p.follows x).mapAsk (f := fun q => f (x, q))
   all x := (p.all x).mapAsk
@@ -307,21 +312,23 @@ variable (p : Proc (encRound encP encR encI) encQ encB encR) (noop : Q)
     (next (x, ri.2)).elim (.inr r) fun j => .inl (some ((r, j), none), noop)
 
 private theorem loopAns_space
-    (hnext : ComputableInSpace next (encPair encP encI) (encOption encI)
-      fun x => (encPair encP encI x).length) :
+    (hnext : ComputableInSpace next (encProd encP encI) (encSilentOption encI)
+      fun x => (encProd encP encI x).length) :
     ComputableInSpace (loopAns p noop next)
-      (encPair (encRound encP encR encI) (encSum (encPair p.enc encQ) encR))
-      (encSum (encPair (encOption (encPair (encPair encR encI) (encOption p.enc))) encQ) encR)
-      fun q => (encPair (encRound encP encR encI) (encSum (encPair p.enc encQ) encR)
+      (encProd (encRound encP encR encI) (encSum (encProd p.enc encQ) encR))
+      (encSum
+        (encProd (encSilentOption (encProd (encProd encR encI) (encSilentOption p.enc))) encQ) encR)
+      fun q => (encProd (encRound encP encR encI) (encSum (encProd p.enc encQ) encR)
         q).length := by
-  have hc := fst (encRound encP encR encI) (encPair p.enc encQ)
-  have hq := snd (encRound encP encR encI) (encPair p.enc encQ)
+  have hc := fst (encRound encP encR encI) (encProd p.enc encQ)
+  have hq := snd (encRound encP encR encI) (encProd p.enc encQ)
   have h₁ := budget_sumInl (encC := encR) (budget_prod (budget_optionSome (budget_prod hc.snd'
     (budget_optionSome hq.fst'))) hq.snd')
   have hd := fst (encRound encP encR encI) encR
   have hr := snd (encRound encP encR encI) encR
   have h := optionElimSnd (encP := encR) (encA := encI)
-    (encE := encSum (encPair (encOption (encPair (encPair encR encI) (encOption p.enc))) encQ) encR)
+    (encE := encSum
+      (encProd (encSilentOption (encProd (encProd encR encI) (encSilentOption p.enc))) encQ) encR)
     (f := fun r => Sum.inr r) (g := fun q : R × ι => Sum.inl (some (q, none), noop))
     (budget_sumInr (budget_id (.refl _)))
     (budget_sumInl (budget_prod (budget_optionSome (budget_prod (budget_id (.refl _))
@@ -346,9 +353,9 @@ private theorem loopAns_space
 /-- **A loop.** The rounds are those of the list `items x`, which `first` and `next` enumerate. -/
 @[expose] def loop (init : Par → R) (first : Par → Option ι) (items : Par → List ι)
     (hinit : ComputableInSpace init encP encR fun x => (encP x).length)
-    (hfirst : ComputableInSpace first encP (encOption encI) fun x => (encP x).length)
-    (hnext : ComputableInSpace next (encPair encP encI) (encOption encI)
-      fun x => (encPair encP encI x).length)
+    (hfirst : ComputableInSpace first encP (encSilentOption encI) fun x => (encP x).length)
+    (hnext : ComputableInSpace next (encProd encP encI) (encSilentOption encI)
+      fun x => (encProd encP encI x).length)
     (hf : ∀ x, first x = (items x).head?)
     (hn : ∀ x L i L', items x = L ++ i :: L' → next (x, i) = L'.head?) (Inv : Par → Option ι → R →
       Prop)
@@ -357,7 +364,7 @@ private theorem loopAns_space
       Inv x L'.head? r') :
     Proc encP encQ encB encR where
   Z := Option ((R × ι) × Option p.Z)
-  enc := encOption (encPair (encPair encR encI) (encOption p.enc))
+  enc := encSilentOption (encProd (encProd encR encI) (encSilentOption p.enc))
   start x := (first x).map fun i => ((init x, i), none)
   view := loopView p noop next init
   script x := loopScript noop (fun r i => p.script (x, r, i)) (init x) (items x)
@@ -365,7 +372,7 @@ private theorem loopAns_space
   Saves := LoopSaves p noop items Inv
   start_space := by
     have h := optionElimSnd (encP := encP) (encA := encI)
-      (encE := encOption (encPair (encPair encR encI) (encOption p.enc)))
+      (encE := encSilentOption (encProd (encProd encR encI) (encSilentOption p.enc)))
       (f := fun _ => none) (g := fun q : Par × ι => some ((init q.1, q.2), none))
       (budget_const none) (budget_optionSome (budget_prod (budget_prod
         (budget_comp_linear hinit (fst encP encI)) (snd encP encI)) (budget_const none)))
@@ -374,18 +381,22 @@ private theorem loopAns_space
     cases first x <;> rfl
   view_space := by
     have hl := p.loopAns_space noop next hnext
-    have hx := fst encP (encOption encB)
-    have h₀ := budget_sumInr (encB := encPair (encOption (encPair (encPair encR encI)
-      (encOption p.enc))) encQ) (budget_comp_linear hinit hx)
-    have hc := fst (encPair encP (encOption encB)) (encPair (encPair encR encI) (encOption p.enc))
-    have hy := snd (encPair encP (encOption encB)) (encPair (encPair encR encI) (encOption p.enc))
+    have hx := fst encP (encSilentOption encB)
+    have h₀ := budget_sumInr (encB := encProd (encSilentOption (encProd (encProd encR encI)
+      (encSilentOption p.enc))) encQ) (budget_comp_linear hinit hx)
+    have hc := fst (encProd encP (encSilentOption encB)) (encProd (encProd encR encI)
+      (encSilentOption p.enc))
+    have hy := snd (encProd encP (encSilentOption encB)) (encProd (encProd encR encI)
+      (encSilentOption p.enc))
     have hxi := budget_prod hc.fst' hy.fst'
     have h₁ := budget_comp_linear hl (budget_prod hxi (budget_comp_linear p.again_space
       (budget_prod (budget_prod hxi hc.snd') hy.snd')))
-    have hx' := fst encP (encPair (encOption (encPair (encPair encR encI) (encOption p.enc)))
-      (encOption encB))
-    have hz := snd encP (encPair (encOption (encPair (encPair encR encI) (encOption p.enc)))
-      (encOption encB))
+    have hx' := fst encP (encProd (encSilentOption (encProd (encProd encR encI)
+      (encSilentOption p.enc)))
+      (encSilentOption encB))
+    have hz := snd encP (encProd (encSilentOption (encProd (encProd encR encI)
+      (encSilentOption p.enc)))
+      (encSilentOption encB))
     have h := budget_comp_linear (optionElimSnd h₀ h₁)
       (budget_prod (budget_prod hx' hz.snd') hz.fst')
     exact h
@@ -567,21 +578,22 @@ theorem saves_loop {p : Proc (encRound encP encR encI) encQ encB encR} {noop q :
     {items : Par → List ι} {Inv : Par → Option ι → R → Prop} {x : Par}
     {z : Option ((R × ι) × Option p.Z)} (h : LoopSaves p noop items Inv x z q) :
     ∃ r i, i ∈ items x ∧ Inv x (some i) r ∧
-      ((q = noop ∧ (encOption (encPair (encPair encR encI) (encOption p.enc)) z).length =
-        4 * (encR r).length + 2 * (encI i).length + 4) ∨
+      ((q = noop ∧
+        (encSilentOption (encProd (encProd encR encI) (encSilentOption p.enc)) z).length =
+          4 * (encR r).length + 2 * (encI i).length + 4) ∨
       ∃ z', p.Saves (x, r, i) z' q ∧
-        (encOption (encPair (encPair encR encI) (encOption p.enc)) z).length =
+        (encSilentOption (encProd (encProd encR encI) (encSilentOption p.enc)) z).length =
           4 * (encR r).length + 2 * (encI i).length + (p.enc z').length + 5) := by
   obtain ⟨r, i, o, rfl, hy, hr, h⟩ := h
-  have hlen : (encOption (encPair (encPair encR encI) (encOption p.enc))
+  have hlen : (encSilentOption (encProd (encProd encR encI) (encSilentOption p.enc))
       (some ((r, i), o))).length = 4 * (encR r).length + 2 * (encI i).length +
-        (encOption p.enc o).length + 4 := by
-    simp only [encOption_some, List.length_cons, length_encPair]
+        (encSilentOption p.enc o).length + 4 := by
+    simp only [encSilentOption_some, List.length_cons, length_encProd]
     omega
   refine ⟨r, i, hy, hr, ?_⟩
   rcases h with ⟨rfl, rfl⟩ | ⟨z', rfl, h⟩
   · exact .inl ⟨rfl, hlen⟩
-  · exact .inr ⟨z', h, hlen.trans (by rw [encOption_some, List.length_cons]; omega)⟩
+  · exact .inr ⟨z', h, hlen.trans (by rw [encSilentOption_some, List.length_cons]; omega)⟩
 
 /-- A frame that a loop over a range saves: between two rounds, or at a request of a round. -/
 theorem saves_forRange_cases {hI : ∀ x, Inv x (lo x) (init x)}
@@ -641,7 +653,7 @@ theorem saves_forDown {hI : ∀ x, Inv x (hi x) (init x)}
 
 /-- A frame that a sequence saves: one of the first part, or at the boundary, or one of the second
 part with the result of the first. -/
-theorem saves_seq {p : Proc encP encQ encB encR} {k : Proc (encPair encP encR) encQ encB encR'}
+theorem saves_seq {p : Proc encP encQ encB encR} {k : Proc (encProd encP encR) encQ encB encR'}
     {noop q : Q} {x : Par} {z : (p.seq k noop).Z} (h : (p.seq k noop).Saves x z q) :
     (∃ z', p.Saves x z' q ∧ ((p.seq k noop).enc z).length = (p.enc z').length + 1) ∨
     ∃ r, p.Res x r ∧
@@ -650,12 +662,12 @@ theorem saves_seq {p : Proc encP encQ encB encR} {k : Proc (encPair encP encR) e
         ((p.seq k noop).enc z).length = 2 * (encR r).length + (k.enc z').length + 3) := by
   rcases z with z | ⟨r, o⟩
   · exact .inl ⟨z, h, by
-      change (encSum p.enc (encPair encR (encOption k.enc)) (.inl z)).length = _
+      change (encSum p.enc (encProd encR (encSilentOption k.enc)) (.inl z)).length = _
       rw [encSum_inl, List.length_cons]⟩
   · obtain ⟨hr, h⟩ := h
-    have hlen : (encSum p.enc (encPair encR (encOption k.enc)) (.inr (r, o))).length =
-        2 * (encR r).length + (encOption k.enc o).length + 2 := by
-      rw [encSum_inr, List.length_cons, length_encPair]
+    have hlen : (encSum p.enc (encProd encR (encSilentOption k.enc)) (.inr (r, o))).length =
+        2 * (encR r).length + (encSilentOption k.enc o).length + 2 := by
+      rw [encSum_inr, List.length_cons, length_encProd]
       dsimp only
       omega
     refine .inr ⟨r, hr, ?_⟩
@@ -663,17 +675,17 @@ theorem saves_seq {p : Proc encP encQ encB encR} {k : Proc (encPair encP encR) e
     · obtain rfl : o = none := h₁
       exact .inl ⟨rfl, hlen⟩
     · obtain rfl : o = some z' := h₁
-      exact .inr ⟨z', h, hlen.trans (by rw [encOption_some, List.length_cons]; omega)⟩
+      exact .inr ⟨z', h, hlen.trans (by rw [encSilentOption_some, List.length_cons]; omega)⟩
 
 end Saves
 
 /-! ### The scripts of composed procedures -/
 
 theorem script_map (p : Proc encP encQ encB encR) (f : Par × R → R')
-    (hf : ComputableInSpace f (encPair encP encR) encR' fun q => (encPair encP encR q).length)
+    (hf : ComputableInSpace f (encProd encP encR) encR' fun q => (encProd encP encR q).length)
     (x : Par) : (p.map f hf).script x = (p.script x).bind fun r => Script.ret (f (x, r)) := rfl
 
-theorem script_seq (p : Proc encP encQ encB encR) (k : Proc (encPair encP encR) encQ encB encR')
+theorem script_seq (p : Proc encP encQ encB encR) (k : Proc (encProd encP encR) encQ encB encR')
     (noop : Q) (x : Par) :
     (p.seq k noop).script x = seqScript noop (p.script x) fun r => k.script (x, r) := rfl
 
@@ -689,7 +701,7 @@ variable {σ : Type} {oracle : Q → σ → β × σ} {noop : Q}
 
 theorem run_ask (q : Par → Q) (f : Par × β → R)
     (hq : ComputableInSpace q encP encQ fun p => (encP p).length)
-    (hf : ComputableInSpace f (encPair encP encB) encR fun p => (encPair encP encB p).length)
+    (hf : ComputableInSpace f (encProd encP encB) encR fun p => (encProd encP encB p).length)
     (x : Par) (s : σ) : ((ask q f hq hf).script x).run oracle s =
       (f (x, (oracle (q x) s).1), (oracle (q x) s).2) := rfl
 

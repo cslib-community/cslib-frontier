@@ -32,8 +32,8 @@ theorem plurality {α : Type} [DecidableEq α] (enc : α ↪ List Bool) (fallbac
     ComputableInPolyTime (Cslib.ProbComp.plurality fallback) (encList enc) enc := by
   let step (xs : List α) : Option α → α → Option α :=
     List.argAux (fun next best => xs.count best < xs.count next)
-  let encStep := encPair (encPair (encList enc) (encOption enc)) enc
-  let encCompare := encPair encStep enc
+  let encStep := encProd (encProd (encList enc) (encOption enc)) enc
+  let encCompare := encProd encStep enc
   have htake : ComputableInPolyTime (fun p : (List α × Option α) × α => some p.2)
       encStep (encOption enc) :=
     (optionSome enc).comp (snd _ _)

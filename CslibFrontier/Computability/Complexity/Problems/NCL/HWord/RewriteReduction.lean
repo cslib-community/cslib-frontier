@@ -124,7 +124,7 @@ theorem computableInPolyTime_wordList :
   have hp : ComputableInPolyTime
       (fun p : Option (Fin q) × Option (Fin q) => (code (.pair p.1 p.2) :
         Fin (Fintype.card (Symbol q r))))
-      (encPair (encOption (encFinEnum (Fin q))) (encOption (encFinEnum (Fin q))))
+      (encProd (encOption (encFinEnum (Fin q))) (encOption (encFinEnum (Fin q))))
       (encFinEnum (Fin (Fintype.card (Symbol q r)))) := .of_finite _
   have hz := (ComputableInPolyTime.zip _ _).comp
     (((ComputableInPolyTime.const none).cons' hs).prod

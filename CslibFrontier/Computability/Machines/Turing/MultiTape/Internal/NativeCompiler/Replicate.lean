@@ -122,12 +122,12 @@ variable {Value : Type u}
 
 /-- Stream next-state callback for replication: retain the value unchanged. -/
 @[expose] def replicateNextCompiler (encValue : Value ↪ List Bool) :
-    NativeCompiler Prod.fst (encPair encValue encBool) encValue :=
+    NativeCompiler Prod.fst (encProd encValue encBool) encValue :=
   first encValue encBool
 
 /-- Stream emission callback for replication: emit one framed value. -/
 @[expose] def replicateEmitCompiler (encValue : Value ↪ List Bool) :
-    NativeCompiler Prod.fst (encPair encValue encBool) (encDelimited encValue) :=
+    NativeCompiler Prod.fst (encProd encValue encBool) (encDelimited encValue) :=
   (framedValue encValue).comp (first encValue encBool)
 
 /-- Replication finalization emits no additional bits. -/
@@ -162,7 +162,7 @@ variable {Value : Type u}
 /-- The retained replication stream before unary-token marshalling. -/
 @[expose] def replicateStreamCompiler (encValue : Value ↪ List Bool) :
     NativeCompiler (fun input : Value × List Bool => List.replicate input.2.length input.1)
-      (encPair encValue (encList encBool)) (encList encValue) := by
+      (encProd encValue (encList encBool)) (encList encValue) := by
   let nextCompiler := replicateNextCompiler encValue
   let emitCompiler := replicateEmitCompiler encValue
   let finishCompiler := replicateFinishCompiler encValue
@@ -217,13 +217,13 @@ variable {Value : Type u}
 /-- Retained marshalling from a unary count to the stream's standard framed-token list. -/
 @[expose] def replicateMarshalCompiler (encValue : Value ↪ List Bool) :
     NativeCompiler (fun input : Value × ℕ => (input.1, List.replicate input.2 true))
-      (encPair encValue encUnary) (encPair encValue (encList encBool)) :=
+      (encProd encValue encUnary) (encProd encValue (encList encBool)) :=
   (first encValue encUnary).pair (unaryTrueListCompiler.comp (second encValue encUnary))
 
 /-- Retained unary-driven replication, including the charged unary-to-framed-list conversion. -/
 @[expose] def replicateUnaryCompiler (encValue : Value ↪ List Bool) :
     NativeCompiler (fun input : Value × ℕ => List.replicate input.2 input.1)
-      (encPair encValue encUnary) (encList encValue) :=
+      (encProd encValue encUnary) (encList encValue) :=
   ((replicateStreamCompiler encValue).comp (replicateMarshalCompiler encValue)).ofOutputEq
     fun input => by simp
 

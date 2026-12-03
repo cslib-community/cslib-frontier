@@ -32,7 +32,7 @@ register_result "rice-many-one" where
     langOfDesc w = {x | (decodeDesc w).Halts (x.map eBit)}, shown to coincide with \
     {L : Set (List Bool) | IsRE L encBits} by isRE_iff_exists_langOfDesc. For every nonempty \
     proper subset 𝔸 of {L | IsRE L encBits}, rice_manyOne establishes a computable mapping \
-    reduction (MappingReducible (encPair encBits encBits) encBits) from either haltingProblem \
+    reduction (MappingReducible (encProd encBits encBits) encBits) from either haltingProblem \
     (the pair halting set K₀, Odifreddi Theorem II.2.7, p. 150) or haltingProblemᶜ to the index \
     set langPropertySet 𝔸 = {w | langOfDesc w ∈ 𝔸}, matching the two-case reduction proof of \
     Odifreddi Theorem II.2.9 (p. 151, where the source reduces from self-halting K and states \

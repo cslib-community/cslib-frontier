@@ -160,12 +160,12 @@ theorem isVerifier_witnessVerifier (D : Decoder encW) {check : α × β → Bool
 /-- The verifier of a witness relation is polynomial-time when its check is. -/
 @[fun_prop]
 theorem computableInPolyTime_witnessVerifier (D : Decoder encW) {check : α × β → Bool}
-    (hcheck : ComputableInPolyTime check (encPair enc encW) encBool) :
-    ComputableInPolyTime (witnessVerifier D check) (encPair enc encBits) encBool := by
+    (hcheck : ComputableInPolyTime check (encProd enc encW) encBool) :
+    ComputableInPolyTime (witnessVerifier D check) (encProd enc encBits) encBool := by
   obtain ⟨_, _, hD⟩ := D.computable
   have hdecoder : ComputableInPolyTime D.decode encBits encW := hD.computableInPolyTime
   have hdecode : ComputableInPolyTime (fun x : α × List Bool => D.decode (undelimit x.2))
-      (encPair enc encBits) encW :=
+      (encProd enc encBits) encW :=
     hdecoder.comp (undelimit.comp (snd enc encBits))
   exact bool_and' (decide_eq' (bitsAppend ((bitsFrame encW).comp hdecode)
     (dropDelimited.comp (snd enc encBits))) (snd enc encBits))
@@ -176,7 +176,7 @@ If `check` decides the relation `R` in polynomial time, the witness encoding has
 every member has a witness whose encoding has length at most `p (enc a).length`, then
 `{a | ∃ b, R a b}` is in `NP`. -/
 theorem mem_NP_of_witness (D : Decoder encW) {check : α × β → Bool} {R : α → β → Prop}
-    (hcheck : ComputableInPolyTime check (encPair enc encW) encBool)
+    (hcheck : ComputableInPolyTime check (encProd enc encW) encBool)
     (hR : ∀ a b, check (a, b) = true ↔ R a b)
     (hp : ∀ a b, R a b → ∃ b', R a b' ∧ (encW b').length ≤ p.eval (enc a).length) :
     {a | ∃ b, R a b} ∈ NP enc := by
@@ -189,7 +189,7 @@ members of `A`, and every member has a witness accepted by `check` whose encodin
 most `p (enc a).length`, then `A` is in `NP`. This is `mem_NP_of_witness` for the relation
 `check (a, b) = true`, stated for the problem `A` itself. -/
 theorem mem_NP_of_check (D : Decoder encW) {check : α × β → Bool}
-    (hcheck : ComputableInPolyTime check (encPair enc encW) encBool)
+    (hcheck : ComputableInPolyTime check (encProd enc encW) encBool)
     (sound : ∀ a b, check (a, b) = true → a ∈ A)
     (complete : ∀ a ∈ A, ∃ b, check (a, b) = true ∧ (encW b).length ≤ p.eval (enc a).length) :
     A ∈ NP enc := by
@@ -202,7 +202,7 @@ end Witness
 /-- An instance paired with a list of selected entries, the input of the check of a subset or mask
 verifier: the encoded instance, framed, followed by the entries, each framed. -/
 abbrev encWithEntries (enc : α ↪ List Bool) (encγ : γ ↪ List Bool) : α × List γ ↪ List Bool :=
-  encPair enc (encList encγ)
+  encProd enc (encList encγ)
 
 /-! ### Subset witnesses -/
 
@@ -227,7 +227,7 @@ private theorem toFinset_selectDistinct_map_append {l : List γ} {S : Finset γ}
 @[fun_prop]
 theorem computableInPolyTime_selectDistinct (encγ : γ ↪ List Bool) :
     ComputableInPolyTime (fun x : List γ × List Bool => selectDistinct x.1 x.2)
-      (encPair (encList encγ) encBits) (encList encγ) := by
+      (encProd (encList encγ) encBits) (encList encγ) := by
   unfold selectDistinct
   fun_prop
 
@@ -260,7 +260,7 @@ theorem isVerifier_subsetVerifier {vs : α → List γ}
 theorem computableInPolyTime_subsetVerifier {encγ : γ ↪ List Bool} {vs : α → List γ}
     (hvs : ComputableInPolyTime vs enc (encList encγ)) {check : α × List γ → Bool}
     (hcheck : ComputableInPolyTime check (encWithEntries enc encγ) encBool) :
-    ComputableInPolyTime (subsetVerifier vs check) (encPair enc encBits) encBool :=
+    ComputableInPolyTime (subsetVerifier vs check) (encProd enc encBits) encBool :=
   hcheck.comp
     ((ComputableInPolyTime.fst enc encBits).prod ((computableInPolyTime_selectDistinct encγ).comp
     ((hvs.comp (ComputableInPolyTime.fst enc encBits)).prod
@@ -291,7 +291,7 @@ section Mask
 @[fun_prop]
 theorem computableInPolyTime_maskSelect (encγ : γ ↪ List Bool) :
     ComputableInPolyTime (fun x : List γ × List Bool => maskSelect x.1 x.2)
-      (encPair (encList encγ) encBits) (encList encγ) := by
+      (encProd (encList encγ) encBits) (encList encγ) := by
   unfold maskSelect
   fun_prop
 
@@ -321,7 +321,7 @@ are. -/
 theorem computableInPolyTime_maskVerifier {encγ : γ ↪ List Bool} {items : α → List γ}
     (hitems : ComputableInPolyTime items enc (encList encγ)) {check : α × List γ → Bool}
     (hcheck : ComputableInPolyTime check (encWithEntries enc encγ) encBool) :
-    ComputableInPolyTime (maskVerifier items check) (encPair enc encBits) encBool :=
+    ComputableInPolyTime (maskVerifier items check) (encProd enc encBits) encBool :=
   hcheck.comp
     ((ComputableInPolyTime.fst enc encBits).prod ((computableInPolyTime_maskSelect encγ).comp
     ((hitems.comp (ComputableInPolyTime.fst enc encBits)).prod
@@ -369,15 +369,15 @@ theorem PolyTimeReducible.mem_coNP {encB : β ↪ List Bool} {B : Set β}
 `(a, u)` for which `V` accepts `(a, u ++ v)` for some `v` of length `q (enc a).length` form a
 problem in `NP`, for the encoding of pairs. -/
 theorem mem_NP_setOf_exists_append {V : α × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool) (q : Polynomial ℕ) :
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) (q : Polynomial ℕ) :
     {y : α × List Bool | ∃ v : List Bool, v.length = q.eval (enc y.1).length ∧
-      V (y.1, y.2 ++ v) = true} ∈ NP (encPair enc encBits) := by
+      V (y.1, y.2 ++ v) = true} ∈ NP (encProd enc encBits) := by
   refine mem_NP.mpr
     ⟨q, fun z => V (z.1.1, z.1.2 ++ z.2.take (q.eval (enc z.1.1).length)), ?_, fun y => ?_⟩
   · exact hV.comp ((fst _ _).fst'.prod (bitsAppend (fst _ _).snd'
       (bitsTakeWithInput (snd _ _) ((unary_eval q).comp ((encoding_length enc).comp
         (fst _ _).fst')))))
   · exact (List.exists_length_eq_take_iff (P := fun v => V (y.1, y.2 ++ v) = true)
-      (q.eval_mono (length_le_encPair_left _ _ _))).symm
+      (q.eval_mono (length_le_encProd_left _ _ _))).symm
 
 end Cslib.Complexity

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.UC.Linking
+public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import Cslib.Foundations.Data.Polynomial.Monotone
 
 /-!
@@ -76,6 +77,11 @@ evaluated at `κ` plus the adversary's budget.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.closeEval_corruptRouter_inr_inl_mem`,
+  `Cslib.Crypto.Protocols.UC.closeEval_corruptRouter_inr_inl_notMem`,
+  `Cslib.Crypto.Protocols.UC.closeEval_corruptRouter_inr_inr`: closed evaluation of an
+  adversary-routed query through `corruptRouter` (to a corrupted party, to an honest party,
+  to the network port).
 * `Cslib.Crypto.Protocols.UC.handle_corruptRouter_map_state`: state representations of protocol
   machines lift through `corruptRouter`.
 * `Cslib.Crypto.Protocols.UC.corruptRouter_invariant_of_mem_support_runFrom`: reflexive, transitive
@@ -84,6 +90,8 @@ evaluated at `κ` plus the adversary's budget.
   `liftNet` runs through a network-interface machine.
 * `Cslib.Crypto.Protocols.UC.runFrom_liftNet_bind_of_pure`: deterministic prefix simplification for
   `liftNet (m >>= g)` against a protocol-interface machine.
+* `Cslib.Crypto.Protocols.UC.closeEval_runFrom_liftNet`: closed evaluation of a `liftNet` run
+  is `ProbOracleComp.runWith` on the closed evaluation of the machine's network port.
 * `Cslib.Crypto.Protocols.UC.closeEval_ideal_queryNet_inl`: evaluating an adversary-routed party
   input against a corruption-routed ideal functionality.
 * `Cslib.Crypto.Protocols.UC.closeEval_ideal_queryNet_inr`: evaluating an adversary-routed
@@ -291,6 +299,37 @@ to `P`'s network port and wraps the reply in `Sum.inr`. -/
     (q : NetQ) :
     (corruptRouter C P).handle (.inr (.inr q)) = Sum.inr <$> P.handle (.inr q) := rfl
 
+/-- Library infrastructure (no cited result): closed evaluation of an adversary-routed query to a
+corrupted party (`i ∈ C`): `corruptRouter` runs `P`'s party port and wraps the reply in
+`Sum.inl`. -/
+theorem closeEval_corruptRouter_inr_inl_mem (C : Finset (Fin n))
+    (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
+    {i : Fin n} (hi : i ∈ C) (x : In) (s : P.State) :
+    Machine.closeEval (((corruptRouter C P).handle (.inr (.inl (i, x)))).run s) =
+      (Machine.closeEval ((P.handle (.inl (i, x))).run s)).map
+        (fun p => (Sum.inl (β := NetR) p.1, p.2)) := by
+  simp only [corruptRouter, routeNet_inl, hi, ↓reduceIte, StateT.run_map, Machine.closeEval_map]
+
+/-- Library infrastructure (no cited result): closed evaluation of an adversary-routed query to an
+honest party (`i ∉ C`): `corruptRouter` returns `.inl none` and leaves the state `s` unchanged. -/
+theorem closeEval_corruptRouter_inr_inl_notMem (C : Finset (Fin n))
+    (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
+    {i : Fin n} (hi : i ∉ C) (x : In) (s : P.State) :
+    Machine.closeEval (((corruptRouter C P).handle (.inr (.inl (i, x)))).run s) =
+      PMF.pure (.inl none, s) := by
+  simp only [corruptRouter, routeNet_inl, hi, ↓reduceIte]
+  exact Machine.closeEval_pure _
+
+/-- Library infrastructure (no cited result): closed evaluation of a network query `.inr q`:
+`corruptRouter` runs `P`'s network port and wraps the reply in `Sum.inr`. -/
+theorem closeEval_corruptRouter_inr_inr (C : Finset (Fin n))
+    (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
+    (q : NetQ) (s : P.State) :
+    Machine.closeEval (((corruptRouter C P).handle (.inr (.inr q))).run s) =
+      (Machine.closeEval ((P.handle (.inr q)).run s)).map
+        (fun p => (Sum.inr (α := Option Out) p.1, p.2)) := by
+  simp only [corruptRouter, routeNet_inr, StateT.run_map, Machine.closeEval_map]
+
 /-- Intertwining two protocol machines intertwines their `corruptRouter` wrappers for any static
 corruption set `C`. -/
 theorem handle_corruptRouter_map_state (C : Finset (Fin n))
@@ -393,6 +432,42 @@ theorem runFrom_liftNet_bind_of_pure {α β : Type}
     R.runFrom (liftNet (m >>= g)) f = R.runFrom (liftNet (g x)) f' := by
   dsimp only [liftNet] at h ⊢
   rw [Machine.liftRightProgram_bind, Machine.runFrom_bind, h, pure_bind]
+
+/-- Library infrastructure (no cited result): closed evaluation of a network-port program
+`liftNet prog` run against a machine `M` with party and network ports is `ProbOracleComp.runWith`
+of `prog` on the closed evaluation of `M`'s network port. -/
+theorem closeEval_runFrom_liftNet {Q R α : Type}
+    (M : Machine OracleSpec.empty (execSpec n In Out Q R))
+    (prog : ProbOracleComp (netSpec Q R) α) (s : M.State) :
+    Machine.closeEval (M.runFrom (liftNet prog) s) =
+      ProbOracleComp.runWith
+        (fun q t => Machine.closeEval ((M.handle (.inr q)).run t)) prog s := by
+  induction prog using OracleComp.induction generalizing s with
+  | pure a =>
+    change Machine.closeEval (M.runFrom (Machine.liftRightProgram _ (pure a)) s) = PMF.pure (a, s)
+    rw [Machine.liftRightProgram_pure, Machine.runFrom_pure, Machine.closeEval_pure]
+  | query_bind q cont ih =>
+    rcases q with k | q
+    · have h1 : Machine.liftRightProgram (partySpec n In Out)
+          (OracleComp.query (spec := probOracleSpec (netSpec Q R)) (Sum.inl k)) =
+          ProbOracleComp.sample (ProbComp.unifFin k) :=
+        Machine.liftRightProgram_sample _ (ProbComp.unifFin k)
+      change Machine.closeEval (M.runFrom (Machine.liftRightProgram _
+          (OracleComp.query (Sum.inl k) >>= cont)) s) =
+        ProbOracleComp.runWith _ (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont) s
+      rw [Machine.liftRightProgram_bind, h1, Machine.runFrom_bind, Machine.runFrom_sample,
+        Machine.closeEval_bind, Machine.closeEval_map, Machine.closeEval_sample, PMF.bind_map,
+        ProbOracleComp.runWith_sample_bind]
+      exact bind_congr fun a => ih a s
+    · change Machine.closeEval (M.runFrom (Machine.liftRightProgram _
+          (ProbOracleComp.query (spec := netSpec Q R) q >>= cont)) s) =
+        ProbOracleComp.runWith _ (ProbOracleComp.query (spec := netSpec Q R) q >>= cont) s
+      rw [Machine.liftRightProgram_bind, Machine.liftRightProgram_query, Machine.runFrom_bind,
+        Machine.runFrom_query, Machine.closeEval_bind, ProbOracleComp.runWith_bind,
+        ProbOracleComp.runWith_query]
+      congr 1
+      funext ⟨r, t⟩
+      exact ih r t
 
 /-- Library infrastructure (no cited result): evaluating an adversary-routed party input
 `queryNet (.inl (i, x))` against `corruptRouter C (F.toProtocol κ C)` runs `F.onInput i x` when

@@ -33,7 +33,7 @@ open EdgeAugmenting (Record encRecord)
 abbrev WorkExpansion := Record × List Record
 
 /-- A unary-position input record is framed; its framed output list follows. Names stay binary. -/
-abbrev encWorkExpansion := encPair encRecord (encList encRecord)
+abbrev encWorkExpansion := encProd encRecord (encList encRecord)
 
 /-- Completed work expansions, newest first. -/
 abbrev WorkLog := List WorkExpansion
@@ -45,21 +45,21 @@ abbrev encWorkLog := encList encWorkExpansion
 abbrev ScanState := List Record × Option Record
 
 /-- The child list is framed, followed by an option tag and a positional meeting record. -/
-abbrev encScanState := encPair (encList encRecord) (encOption encRecord)
+abbrev encScanState := encProd (encList encRecord) (encOption encRecord)
 
 /-- Small terminal data: current input, current children, and meeting output. -/
 abbrev Event := Record × List Record × Record
 
 /-- Input and children are framed in order, followed by the meeting record. -/
-abbrev encEvent := encPair encRecord (encPair (encList encRecord) encRecord)
+abbrev encEvent := encProd encRecord (encProd (encList encRecord) encRecord)
 
 /-- Log and remaining ports, followed by running / exhausted / meeting status. -/
 abbrev State := WorkLog × List Record × Option (Option Event)
 
 /-- Log and remaining list stay in fixed framed fields. The two option tags distinguish running,
 exhausted and meeting; event data never duplicate or reframe the completed log. -/
-abbrev encState := encPair encWorkLog
-  (encPair (encList encRecord) (encOption (encOption encEvent)))
+abbrev encState := encProd encWorkLog
+  (encProd (encList encRecord) (encOption (encOption encEvent)))
 
 /-- Original roots, retaining first positional occurrence order. -/
 @[expose] def roots (input : Input) : List ℕ :=

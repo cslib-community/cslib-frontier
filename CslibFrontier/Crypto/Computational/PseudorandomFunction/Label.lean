@@ -161,7 +161,7 @@ def labelReduction (W : OracleDistinguisher) : OracleDistinguisher :=
 /-- The handler is uniformly strict oracle PPT in the parameter, the auxiliary word and the
 request. -/
 private theorem isOraclePPTOn_labelHandler :
-    IsOraclePPTOn (encPair (encPair encUnary encBits) (encPair (encFinEnum Unit) encBits)) encBits
+    IsOraclePPTOn (encProd (encProd encUnary encBits) (encProd (encFinEnum Unit) encBits)) encBits
       (fun pair : (ℕ × List Bool) × (Unit × List Bool) => labelHandler pair.1.1 pair.2) := by
   unfold labelHandler
   fun_prop
@@ -184,7 +184,7 @@ private theorem length_le_of_mem_support_labelHandler {m : ℕ} {request : Unit 
 `labelReduction W` is uniform strict oracle PPT. -/
 theorem isOraclePPT_labelReduction {W : OracleDistinguisher} (hW : IsOraclePPT encBool W) :
     IsOraclePPT encBool (labelReduction W) := by
-  change IsOraclePPTOn (encPair encUnary encBits) encBool
+  change IsOraclePPTOn (encProd encUnary encBits) encBool
     (fun caller : ℕ × List Bool =>
       ProbOracleComp.simulate (labelHandler caller.1) (W (caller.1 - 1) []))
   simp only [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]

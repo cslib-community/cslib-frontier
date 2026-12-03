@@ -11,12 +11,13 @@ public import CslibFrontier.Crypto.Protocols.VOLE.ROExtractor
 public import CslibFrontier.Languages.Probabilistic.IdealCipher
 public import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
 public import CslibFrontier.Languages.Probabilistic.Oracle.Vector
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
+import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.PMF.EventBind
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Two-block VOLE leaf commitments in an ideal cipher
@@ -106,27 +107,21 @@ The imported permutation kernel samples uniformly without replacement on reachab
 theorem icmMemoizeProg_preserves {q : IdealCipher.Query Key Block} {t t' : ICMState Key Block}
     {a : Block}
     (h : icmStateInv t) (ha : (a, t') ∈ (icmMemoizeProg q t).support) : icmStateInv t' := by
-  rw [icmMemoizeProg, PMF.mem_support_map_iff] at ha
-  obtain ⟨⟨b, c⟩, hb, he⟩ := ha
+  supp_cases ha [icmMemoizeProg] with ⟨⟨b, c⟩, hb, rfl, rfl⟩
   cases hh : cachedAnswer (icmTable t q.1) q.2 with
-  | some v =>
-    have ht : t = t' := by simpa [hh] using congrArg Prod.snd he
-    exact ht ▸ h
+  | some v => simpa [hh] using h
   | none =>
-    rw [answer_of_cachedAnswer_eq_none hh ((h q.1).freshAnswers_nonempty hh),
-      PMF.mem_support_map_iff] at hb
-    obtain ⟨z, hz, hez⟩ := hb
-    cases hez
-    simp only [hh, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, Prod.mk.injEq] at he
-    obtain ⟨rfl, rfl⟩ := he
+    simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
+    supp_cases hb [answer_of_cachedAnswer_eq_none hh ((h q.1).freshAnswers_nonempty hh)] with
+      ⟨z, hz, rfl, rfl⟩
     intro j
     rw [table_cons]
     split_ifs with hj
     · subst j
-      refine answer_preserve_isPartialBijection q.2 _ (h q.1) b _ ?_
+      refine answer_preserve_isPartialBijection q.2 _ (h q.1) z _ ?_
       rw [answer_of_cachedAnswer_eq_none hh ((h q.1).freshAnswers_nonempty hh),
         PMF.mem_support_map_iff]
-      exact ⟨_, hz, rfl⟩
+      exact ⟨z, hz, rfl⟩
     · exact h j
 
 omit [Nonempty Block] in
@@ -183,14 +178,10 @@ theorem icmMemoizeProg_perKey (q : IdealCipher.Query Key Block) (t : ICMState Ke
   rintro ⟨b, c⟩ hb
   cases h : cachedAnswer (icmTable t q.1) q.2 with
   | some v =>
-    rw [answer_of_cachedAnswer_eq_some h, PMF.mem_support_pure_iff] at hb
-    cases hb
+    supp_cases hb [answer_of_cachedAnswer_eq_some h]
     simp [Function.update_eq_self]
   | none =>
-    rw [answer_of_cachedAnswer_eq_none h ((ht _).freshAnswers_nonempty h),
-      PMF.mem_support_map_iff] at hb
-    obtain ⟨_, _, he⟩ := hb
-    cases he
+    supp_cases hb [answer_of_cachedAnswer_eq_none h ((ht _).freshAnswers_nonempty h)]
     simp only [Function.comp_apply, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
       Prod.mk.injEq, true_and]
     funext k
@@ -214,8 +205,7 @@ theorem icmCommitLeaf_guess_le [DecidableEq Key] [DecidableEq Block] [Fintype Bl
     (hmiss : (icmTable t k).lookup x₀ = none ∨ (icmTable t k).lookup x₁ = none) :
     (OracleComp.runWith icmMemoizeProg (icmCommitLeaf x₀ x₁ k) t).toOuterMeasure
       {r | r.1 = c} ≤ ((Fintype.card Block - Q : ℕ) : ℝ≥0∞)⁻¹ := by
-  simp only [icmCommitLeaf, OracleComp.runWith_bind, OracleComp.runWith_query,
-    OracleComp.runWith_pure]
+  simp only [icmCommitLeaf, runWith_norm]
   let μ := icmMemoizeProg (k, .forward x₀) t
   let next (r : Block × ICMState Key Block) :=
     (icmMemoizeProg (k, .forward x₁) r.2).map fun (v, t') => ((r.1, v), t')
@@ -645,54 +635,12 @@ private theorem shared_growth (s : World)
     p.2.2.length ≤ s.2.length + Sum.elim (fun _ => 0) (fun _ => 1) q := by
   cases q with
   | inl q =>
-    simp only [icmHandler, icmMemoizeProg, PMF.mem_support_map_iff] at hp
-    obtain ⟨_, ⟨⟨b, c⟩, _, rfl⟩, rfl⟩ := hp
+    supp_cases hp [icmHandler, icmMemoizeProg]
     split_ifs <;> simp
   | inr r =>
     cases h : s.2.lookup r with
-    | some v => simp [icmHandler, h] at hp; subst p; simp
-    | none =>
-      simp only [icmHandler, h, PMF.mem_support_map_iff] at hp
-      obtain ⟨_, _, rfl⟩ := hp
-      simp
-
-/-- Residual-budget variant of the two-cost until-bad induction: unlike a global step bound,
-the reciprocal `1/(N-Q)` only holds for states reachable within the original `Q` probes. -/
-private theorem transfer {ι σ α : Type} {S : OracleSpec ι}
-    (A B : (q : ι) → σ → PMF (S q × σ)) (G : σ → Prop) (a b : Set (α × σ))
-    (c f : ι → ℕ) (used hashes : σ → ℕ) (Q F : ℕ) (δ ε : ℝ≥0∞)
-    (term : ∀ x, G x.2 → x ∈ a → x ∈ b)
-    (agree : ∀ q s, G s → A q s = B q s)
-    (step : ∀ q s, G s → used s ≤ Q → hashes s ≤ F →
-      (A q s).toOuterMeasure {r | ¬G r.2} ≤ c q * δ + f q * ε)
-    (grow : ∀ q s r, r ∈ (A q s).support →
-      used r.2 ≤ used s + c q ∧ hashes r.2 ≤ hashes s + f q)
-    {prog : OracleComp S α} {k l : ℕ} (hc : IsCostBounded c prog k) (hf : IsCostBounded f prog l)
-    (s : σ) (hg : G s) (hk : used s + k ≤ Q) (hl : hashes s + l ≤ F) :
-    (OracleComp.runWith A prog s).toOuterMeasure a ≤
-      (OracleComp.runWith B prog s).toOuterMeasure b + k * δ + l * ε := by
-  classical
-  induction hc generalizing s l with
-  | pure v k =>
-    simp only [OracleComp.runWith_pure, PMF.toOuterMeasure_pure_apply]
-    split_ifs <;> first | positivity | exact le_self_add.trans le_self_add
-                         | exact False.elim (by solve_by_elim)
-  | liftBind q cont k _ ih =>
-    obtain ⟨hle, hc'⟩ := IsCostBounded.liftBind_iff.mp hf
-    simp only [OracleComp.runWith_bind, OracleComp.runWith_query]
-    rw [← agree q s hg]
-    refine (Probability.PMF.toOuterMeasure_bind_le_add_of_le _ _
-      (fun x => OracleComp.runWith B (cont x.1) x.2) a b
-      {r | ¬G r.2} (k * δ + (l - f q : ℕ) * ε) ?_).trans ?_
-    · rintro ⟨x, t⟩ hx ht
-      obtain ⟨h₁, h₂⟩ := grow q s (x, t) hx
-      have hgood : G t := Classical.not_not.mp ht
-      simpa [add_assoc] using ih x (hc' x) t hgood (by dsimp at h₁; omega) (by dsimp at h₂; omega)
-    · refine (add_le_add_right (step q s hg (by omega) (by omega)) _).trans_eq ?_
-      have he : ((l - f q : ℕ) : ℝ≥0∞) + f q = l := by
-        exact_mod_cast Nat.sub_add_cancel hle
-      conv_rhs => rw [← he, Nat.cast_add]
-      ring
+    | some v => supp_cases hp [icmHandler, h]; simp
+    | none => supp_cases hp [icmHandler, h]; simp
 
 /-- Direct cipher/FS access together with an application gate. -/
 abbrev ICMGateSpec (d n : ℕ) (Stmt Key Block Msg Chal Req Resp : Type) :=
@@ -758,40 +706,35 @@ theorem toOuterMeasure_runWith_icmVerifyGatedHandler_le (ε : ℝ≥0)
         (([], []), log)).toOuterMeasure
         event + icmKSBound d (Fintype.card Block) Q F ε := by
   classical
-  unfold ProbOracleComp.runWith
   rw [icmKSBound, ← add_assoc]
-  refine transfer _ _ (fun s => good P s.1) _ _ _ _ (fun s => s.1.1.length)
-    (fun s => s.1.2.length) Q F _ _ (fun _ _ => id) ?_ ?_ ?_ hc hf _ ?_ (by simp) (by simp)
-  · rintro (coin | (req | q)) ⟨s, l⟩ hg
-    · rfl
-    · simp only [sumHandler, icmVerifyGatedHandler]
+  refine ProbOracleComp.toOuterMeasure_runWith_le_of_good
+    (icmVerifyGatedHandler P parse reject a) (icmVerifyGatedHandler P parse reject b)
+    (fun s => good P s.1) event event
+    (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 1) (fun _ => 0)))
+    (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) (fun _ => 1)))
+    (fun s => s.1.1.length) (fun s => s.1.2.length) Q F _ _
+    (fun _ _ => id) ?_ ?_ ?_ hc hf (by simp [good, ICMUnique]) (by simp) (by simp)
+  · rintro (req | q) ⟨s, l⟩ hg x _
+    · simp only [icmVerifyGatedHandler]
       cases h : s.2.lookup (parse req).request with
       | none => rfl
       | some v =>
         rcases v with ⟨z, t⟩
         split_ifs with ha
-        · simp only [hab _ _ l (gate_snapshot P s _ h hg ha)]
+        · simp only [hab _ _ l (gate_snapshot P s _ h hg ha), le_rfl]
         · rfl
     · rfl
-  · rintro (coin | (req | q)) ⟨s, l⟩ hg ht hfs
-    · simp [sumHandler, icmCipherCost, icmHashCost, PMF.toOuterMeasure_map_apply, hg]
-    · simp [sumHandler, icmVerifyGatedHandler, icmCipherCost, icmHashCost,
-        PMF.toOuterMeasure_pure_apply, hg]
-    · simp only [sumHandler, icmVerifyGatedHandler, PMF.toOuterMeasure_map_apply]
-      have hb := good_step P ε hs s hg q hQ ht hfs
-      cases q <;> simpa [icmCipherCost, icmHashCost, Set.preimage] using hb
-  · rintro (coin | (req | q)) ⟨s, l⟩ r hr
-    · simp only [sumHandler, PMF.mem_support_map_iff] at hr
-      obtain ⟨_, _, rfl⟩ := hr
-      simp [icmCipherCost, icmHashCost]
-    · simp only [sumHandler, icmVerifyGatedHandler, PMF.mem_support_pure_iff] at hr
-      subst r
-      simp [icmCipherCost, icmHashCost]
-    · simp only [sumHandler, icmVerifyGatedHandler, PMF.mem_support_map_iff] at hr
-      obtain ⟨⟨v, t⟩, hv, rfl⟩ := hr
+  · rintro (req | q) ⟨s, l⟩ hg ht hfs
+    · simp [icmVerifyGatedHandler, PMF.toOuterMeasure_pure_apply, hg]
+    · simp only [icmVerifyGatedHandler, PMF.toOuterMeasure_map_apply]
+      have hb := good_step P ε hs s hg q hQ (Nat.le_of_add_right_le ht) (Nat.le_of_add_right_le hfs)
+      cases q <;> simpa [Set.preimage] using hb
+  · rintro (req | q) ⟨s, l⟩ _ r hr _
+    · supp_cases hr [icmVerifyGatedHandler]
+      simp
+    · supp_cases hr [icmVerifyGatedHandler] with ⟨⟨v, t⟩, hv, rfl⟩
       have hh := shared_growth s q (v, t) hv
-      cases q <;> simpa [icmCipherCost, icmHashCost] using hh
-  · simp [good, ICMUnique]
+      cases q <;> simpa using hh
 
 /-- Warm the real FS and cipher tables for this proof, then ask the application gate. All
 randomness-consuming verifier actions remain visible in the client's two budgets. -/
@@ -826,24 +769,19 @@ theorem icmMultiVerify_sound_bound (ε : ℝ≥0)
   let accept := fun (_ : Wit) (_ : ICMProof d n Stmt Key Block Msg) (l : Bool) => (true, l)
   let ideal := icmVerifyGatedHandler P id reject accept
   have clean : (ProbOracleComp.runWith ideal prog (([], []), false)).toOuterMeasure
-      {r | match r with | (_, _, bad) => bad = true} = 0 := by
-    apply (PMF.toOuterMeasure_apply_eq_zero_iff _ _).mpr
-    apply Set.disjoint_left.mpr
-    rintro ⟨v, s, l⟩ hv hl
-    have hinv : l = false := ProbOracleComp.runWith_invariant ideal (fun st => st.2 = false)
-      (fun q st h a st' hmem => by
-        rcases st with ⟨t, l⟩
+      {r | match r with | (_, _, bad) => bad = true} = 0 :=
+    ProbOracleComp.toOuterMeasure_runWith_eq_zero_of_invariant ideal (fun st => st.2 = false)
+      (fun q ⟨t, l⟩ h a st' hmem => by
         cases q with
         | inl req =>
-          simp only [ideal, icmVerifyGatedHandler, PMF.mem_support_pure_iff] at hmem
-          have he := congrArg (fun x => x.2.2) hmem
-          split at he <;> (try split_ifs at he) <;> exact he.trans h
+          supp_cases hmem [ideal, icmVerifyGatedHandler]
+          cases hlook : t.2.lookup req.request with
+          | none => simp [hlook, h, reject]
+          | some v => split_ifs <;> simp [hlook, h, reject, accept]
         | inr q =>
-          simp only [ideal, icmVerifyGatedHandler, PMF.mem_support_map_iff] at hmem
-          obtain ⟨⟨_, _⟩, _, he⟩ := hmem
-          exact (congrArg (fun x => x.2.2) he) ▸ h)
-      prog _ rfl v (s, l) hv
-    exact Bool.noConfusion (hinv.symm.trans hl)
+          supp_cases hmem [ideal, icmVerifyGatedHandler]
+          exact h)
+      prog rfl fun ⟨_, _, b⟩ hb hinv => Bool.noConfusion (hinv.symm.trans hb)
   have hb := toOuterMeasure_runWith_icmVerifyGatedHandler_le P ε hs id reject
     (fun w p l => (true, l || !P.rel p.request.stmt w)) accept
     (fun w p l h => by change P.rel p.request.stmt w = true at h; simp [accept, h])
@@ -895,23 +833,18 @@ private theorem edge_recorded (q : IdealCipher.Query Key Block) (s u : World) (b
     (hinv : icmStateInv s.1) (hb : (b, u) ∈ (cipherOnly q s).support) :
     icmStateInv u.1 ∧ s.1 ⊆ u.1 ∧ u.2 = s.2 ∧
       (q.1, PermQuery.toCacheEntry ⟨q.2, b⟩) ∈ u.1 := by
-  simp only [cipherOnly, icmHandler, PMF.mem_support_map_iff] at hb
-  obtain ⟨⟨b', t⟩, ht, he⟩ := hb
-  cases he
+  supp_cases hb [cipherOnly, icmHandler] with ⟨⟨b', t⟩, ht, rfl, rfl⟩
   refine ⟨icmMemoizeProg_preserves hinv ht, ?_⟩
-  simp only [icmMemoizeProg, PMF.mem_support_map_iff] at ht
-  obtain ⟨⟨a, c⟩, ha, he⟩ := ht
+  supp_cases ht [icmMemoizeProg] with ⟨⟨a, c⟩, ha, rfl, rfl⟩
   cases hh : cachedAnswer (icmTable s.1 q.1) q.2 with
   | none =>
-    simp only [hh, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, Prod.mk.injEq] at he
-    obtain ⟨rfl, rfl⟩ := he
-    exact ⟨List.subset_cons_self _ _, rfl, List.mem_cons_self⟩
+    simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
+    exact ⟨List.subset_cons_self _ _, trivial, List.mem_cons_self⟩
   | some v =>
-    rw [answer_of_cachedAnswer_eq_some hh, PMF.mem_support_pure_iff] at ha
-    cases ha
-    simp only [hh, Option.isSome_some, ↓reduceIte, Prod.mk.injEq] at he
-    obtain ⟨rfl, rfl⟩ := he
-    exact ⟨fun _ h => h, rfl, (table_mem _ _ _).mp (toCacheEntry_mem_of_cachedAnswer_eq_some hh)⟩
+    supp_cases ha [answer_of_cachedAnswer_eq_some hh]
+    simp only [Option.isSome_some, ↓reduceIte]
+    exact ⟨fun _ h => h, trivial,
+      (table_mem _ _ _).mp (toCacheEntry_mem_of_cachedAnswer_eq_some hh)⟩
 
 /-- Reachable shared-oracle worlds have per-key partial bijections, regardless of query direction
 or adversarial scheduling. The FS query never modifies the cipher trace. -/
@@ -923,25 +856,13 @@ theorem icmHandler_reachable_inv
     ?_ A ([], []) icmStateInv_nil v s h
   rintro (q | r) t ht b u hu
   · exact (edge_recorded q t u b ht hu).1
-  · cases hh : t.2.lookup r with
-    | none =>
-      simp only [icmHandler, hh, PMF.mem_support_map_iff] at hu
-      obtain ⟨_, _, he⟩ := hu
-      cases he
-      exact ht
-    | some z =>
-      simp only [icmHandler, hh, PMF.mem_support_pure_iff] at hu
-      cases hu
-      exact ht
+  · cases hh : t.2.lookup r <;> (supp_cases hu [icmHandler, hh]; exact ht)
 
 private theorem pair_recorded (k : Key) (s u : World) (v : Block × Block) (hinv : icmStateInv s.1)
     (hv : (v, u) ∈ (OracleComp.runWith cipherOnly (icmCommitLeaf P.x₀ P.x₁ k) s).support) :
     icmStateInv u.1 ∧ s.1 ⊆ u.1 ∧ u.2 = s.2 ∧
       (k, P.x₀, v.1) ∈ u.1 ∧ (k, P.x₁, v.2) ∈ u.1 := by
-  simp only [icmCommitLeaf, OracleComp.runWith_bind, OracleComp.runWith_query,
-    OracleComp.runWith_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hv
-  obtain ⟨⟨a, t⟩, ha, ⟨b, w⟩, hb, he⟩ := hv
-  cases he
+  supp_cases hv [icmCommitLeaf, runWith_norm] with ⟨⟨a, t⟩, ha, ⟨b, w⟩, hb, rfl, rfl⟩
   obtain ⟨ht, hst, hft, h₀⟩ := edge_recorded _ _ _ _ hinv ha
   obtain ⟨hw, htw, hfw, h₁⟩ := edge_recorded _ _ _ _ ht hb
   exact ⟨hw, fun _ h => htw (hst h), hfw.trans hft, htw h₀, h₁⟩
@@ -958,15 +879,10 @@ private theorem vector_recorded {m : ℕ}
     icmStateInv u.1 ∧ s.1 ⊆ u.1 ∧ u.2 = s.2 ∧ ∀ i, post i (v i) u.1 := by
   induction m generalizing s u with
   | zero =>
-    simp only [pi_zero, OracleComp.runWith_pure, PMF.mem_support_pure_iff,
-      Prod.mk.injEq] at hv
-    obtain ⟨_, rfl⟩ := hv
+    supp_cases hv [pi_zero, runWith_norm]
     exact ⟨hs, fun _ h => h, rfl, fun i => i.elim0⟩
   | succ m ih =>
-    simp only [pi_succ, OracleComp.runWith_bind, OracleComp.runWith_map,
-      PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hv
-    obtain ⟨⟨a, t⟩, ha, ⟨as, u'⟩, has, he⟩ := hv
-    cases he
+    supp_cases hv [pi_succ, runWith_norm] with ⟨⟨a, t⟩, ha, ⟨as, u'⟩, has, rfl, rfl⟩
     obtain ⟨ht, hst, hft, h₀⟩ := step 0 _ _ _ hs ha
     obtain ⟨hu, htu, hfu, hrest⟩ := ih _ (fun j => post j.succ) (fun i => mono i.succ)
       (fun i => step i.succ) t u' as ht has
@@ -985,37 +901,32 @@ theorem icmVerify_agrees_with_gate (s u : World) (p : ICMProof d n Stmt Key Bloc
     (hr : (result, u) ∈ (OracleComp.runWith icmHandler (icmVerify P p) s).support) :
     result = icmTranscriptVerify P u p ∧
       ∃ z, u.2.lookup p.request = some (z, icmEntrySnapshot s p.request) := by
-  simp only [icmVerify, OracleComp.runWith_bind, OracleComp.liftRight_query,
-    OracleComp.runWith_query, OracleComp.runWith_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff] at hr
-  obtain ⟨⟨z, t⟩, hz, ⟨v, w⟩, hv, he⟩ := hr
-  cases he
+  supp_cases hr [icmVerify, runWith_norm, OracleComp.liftRight_query] with
+    ⟨⟨z, t⟩, hz, ⟨v, w⟩, hv, rfl, rfl⟩
   have hfs : t.1 = s.1 ∧ t.2.lookup p.request = some (z, icmEntrySnapshot s p.request) := by
     cases h : s.2.lookup p.request with
     | some pair =>
       rcases pair with ⟨z', atHash⟩
-      simp only [icmHandler, h, PMF.mem_support_pure_iff] at hz
-      cases hz
+      supp_cases hz [icmHandler, h]
       exact ⟨rfl, by simp [icmEntrySnapshot, h]⟩
     | none =>
-      simp only [icmHandler, h, PMF.mem_support_map_iff] at hz
-      obtain ⟨_, _, he⟩ := hz
-      cases he
+      supp_cases hz [icmHandler, h]
       exact ⟨rfl, by simp [icmEntrySnapshot, h]⟩
-  simp only [liftLeft, OracleComp.runWith_substitute, OracleComp.runWith_query] at hv
+  simp only [liftLeft, OracleComp.runWith_substitute, runWith_norm] at hv
   let post (i : Fin (2 ^ d)) (b : Block × Block) (tr : ICMState Key Block) :=
     (i = P.hide z → b = p.request.coms i) ∧ (i ≠ P.hide z →
       (p.openKeys i, P.x₀, b.1) ∈ tr ∧ (p.openKeys i, P.x₁, b.2) ∈ tr)
-  obtain ⟨hw, _, hlog, hv'⟩ := vector_recorded _ post
+  obtain ⟨hw, _, hlog, hv'⟩ := vector_recorded (act := fun i =>
+      if i = P.hide z then pure (p.request.coms i) else icmCommitLeaf P.x₀ P.x₁ (p.openKeys i))
+    post
     (fun _ _ _ _ ht h => ⟨h.1, fun hi => ⟨ht (h.2 hi).1, ht (h.2 hi).2⟩⟩)
     (fun i s u b hinv hi => by
       split_ifs at hi with h
-      · simp only [OracleComp.runWith_pure, PMF.mem_support_pure_iff] at hi
-        cases hi
+      · supp_cases hi [runWith_norm]
         exact ⟨hinv, fun _ hj => hj, rfl, fun _ => rfl, fun g => (g h).elim⟩
       · obtain ⟨hu, hsu, hfsu, hh⟩ := pair_recorded P _ _ _ _ hinv hi
         exact ⟨hu, hsu, hfsu, fun g => (h g).elim, fun _ => hh⟩)
-    t w v (hfs.1 ▸ hs) hv
+    t u v (hfs.1 ▸ hs) hv
   refine ⟨?_, z, hlog ▸ hfs.2⟩
   simp only [icmTranscriptVerify, hlog, hfs.2]
   congr 1
@@ -1028,8 +939,8 @@ theorem icmVerify_agrees_with_gate (s u : World) (p : ICMProof d n Stmt Key Bloc
     by_cases hi : i = P.hide z
     · exact (hv' i).1 hi
     obtain ⟨E, hE⟩ := hw (p.openKeys i)
-    have unique {x y y'} (h₁ : (p.openKeys i, x, y) ∈ w.1)
-        (h₂ : (p.openKeys i, x, y') ∈ w.1) : y = y' :=
+    have unique {x y y'} (h₁ : (p.openKeys i, x, y) ∈ u.1)
+        (h₂ : (p.openKeys i, x, y') ∈ u.1) : y = y' :=
       (hE _ ((table_mem _ _ _).mpr h₁)).symm.trans (hE _ ((table_mem _ _ _).mpr h₂))
     exact Prod.ext (unique ((hv' i).2 hi).1 (hall i hi).1)
       (unique ((hv' i).2 hi).2 (hall i hi).2)

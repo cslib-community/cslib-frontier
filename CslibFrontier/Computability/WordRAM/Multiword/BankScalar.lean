@@ -116,7 +116,7 @@ def shift (w : ℕ) (a b d : Fin n) : Code .standard (capacity n + 4) :=
 
 /-- The compiled size is independent of physical word width. -/
 theorem size_shift (w : ℕ) (a b d : Fin n) : (shift w a b d).size = 1014 := by
-  simp only [shift, Code.size, Transfer.size_assemble, length_regs,
+  simp only [shift, Program.Code.size, Transfer.size_assemble, length_regs,
     Shift.size_program_eighteen w (regs a) (regs d) scalarLeft (length_regs a) (length_regs d)]
 
 /-- Multiword right shifts require only the shift amount to fit a physical word. -/

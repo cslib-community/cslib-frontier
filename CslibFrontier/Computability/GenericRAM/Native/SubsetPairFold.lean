@@ -616,7 +616,7 @@ theorem existsUnique_unrankSubsetPair (n q : ℕ) {E U : Finset (Fin n)}
 /-! ## Section 3: Plain `ComputableInPolyTime` and `NativeCertificate` witnesses -/
 
 /-- Encoding for unary `(n, q)` dimension/degree parameters. -/
-abbrev encParams : (ℕ × ℕ) ↪ List Bool := encPair encUnary encUnary
+abbrev encParams : (ℕ × ℕ) ↪ List Bool := encProd encUnary encUnary
 
 /-- Input tuple `((n, q), j)` for `unrankSubsetPair`. -/
 abbrev SubsetPairQuery : Type := (ℕ × ℕ) × ℕ
@@ -634,7 +634,7 @@ abbrev SubsetPairQuery.deg (p : SubsetPairQuery) : ℕ := p.params.2
 abbrev SubsetPairQuery.index (p : SubsetPairQuery) : ℕ := p.2
 
 /-- Encoding for decoded `(indE, indU, negSign)` triples. -/
-abbrev encDecodedPair : DecodedPair ↪ List Bool := encPair encBits (encPair encBits encBool)
+abbrev encDecodedPair : DecodedPair ↪ List Bool := encProd encBits (encProd encBits encBool)
 
 /-- Pascal tables of binomial coefficients, such as `pascalTable n`, as lists of rows with entries
 in binary: the concatenation of the framed rows, each row the concatenation of its framed entries,
@@ -657,8 +657,8 @@ open ComputableInPolyTime
       encUnary encTab :=
     ((const (encOut := encNat) 1).cons' hrep0).cons' (const [])
   have hstep : ComputableInPolyTime (fun p : ℕ × List (List ℕ) => Internal.pascalStep p.1 p.2)
-      (encPair encUnary encTab) encTab := by
-    let encP := encPair encUnary encTab
+      (encProd encUnary encTab) encTab := by
+    let encP := encProd encUnary encTab
     have hprev := (headD (encA := encRow) []).comp (listReverseWithInput (snd encUnary encTab))
     have hmap : ComputableInPolyTime (fun p : ℕ × List (List ℕ) => (List.range p.1).map
         fun s => if s == 0 then 1
@@ -698,7 +698,7 @@ open ComputableInPolyTime
   have hrow := (listGetD (encA := encList encNat) []).comp
     ((pascalTable_polyTime.comp hfst).prod hfst)
   have humin : ComputableInPolyTime (fun p : ℕ × ℕ => min p.1 p.2)
-      (encPair encUnary encUnary) encUnary := by fun_prop
+      (encProd encUnary encUnary) encUnary := by fun_prop
   have hcnt := unary_add.comp ((humin.comp (hsnd.prod hfst)).prod (const 1))
   have hbsum : ComputableInPolyTime List.sum (encList encNat) encNat := by fun_prop
   refine hbsum.comp (mapWithInput (range.comp hcnt) ?_); have hq_s := snd encParams encUnary
@@ -708,7 +708,7 @@ open ComputableInPolyTime
 
 private theorem length_bucketState_le (rowN : List ℕ) (n j i L : ℕ)
     (hi : i ≤ n + 1) (hj_le : (encNat j).length ≤ L) (hn_le : n ≤ L) :
-    (encPair encNat (encOption (encPair encUnary encNat))
+    (encProd encNat (encOption (encProd encUnary encNat))
       ((List.range i).foldl (Internal.bucketStep rowN) (j, none))).length ≤ 6 * L + 6 := by
   have hspec := foldl_bucketStep_spec rowN i j; dsimp only at hspec
   split_ifs at hspec with hlt
@@ -717,29 +717,29 @@ private theorem length_bucketState_le (rowN : List ℕ) (n j i L : ℕ)
       simpa [Nat.size_eq_bits_len] using Nat.size_le_size (by omega : off ≤ j)
     have hoff_len := hoff_le.trans hj_le
     rw [hres]
-    simp only [length_encPair, encOption_some, List.length_cons, encUnary_apply,
+    simp only [length_encProd, encOption_some, List.length_cons, encUnary_apply,
       List.length_replicate]; omega
   · have hsub_le :
         (encNat (j - ∑ s ∈ Finset.range i, 2 ^ s * rowN.getD s 0)).length ≤ (encNat j).length := by
       simpa [Nat.size_eq_bits_len] using
         Nat.size_le_size (Nat.sub_le j (∑ s ∈ Finset.range i, 2 ^ s * rowN.getD s 0))
     have hsub_len := hsub_le.trans hj_le
-    rw [hspec]; simp only [length_encPair, encOption_none, List.length_nil]; omega
+    rw [hspec]; simp only [length_encProd, encOption_none, List.length_nil]; omega
 
 private theorem computableInPolyTime_bucketStep :
     ComputableInPolyTime
       (fun q : (List ℕ × (ℕ × Option (ℕ × ℕ))) × ℕ => Internal.bucketStep q.1.1 q.1.2 q.2)
-      (encPair (encPair (encList encNat) (encPair encNat (encOption (encPair encUnary encNat))))
+      (encProd (encProd (encList encNat) (encProd encNat (encOption (encProd encUnary encNat))))
         encUnary)
-      (encPair encNat (encOption (encPair encUnary encNat))) := by
-  let encOpt := encOption (encPair encUnary encNat); let encSt := encPair encNat encOpt
-  let encQ := encPair (encPair (encList encNat) encSt) encUnary
-  have hrow := (fst (encPair (encList encNat) encSt) encUnary).fst'
-  have hst := (fst (encPair (encList encNat) encSt) encUnary).snd'
-  have hs := snd (encPair (encList encNat) encSt) encUnary; have hrem := hst.fst'
+      (encProd encNat (encOption (encProd encUnary encNat))) := by
+  let encOpt := encOption (encProd encUnary encNat); let encSt := encProd encNat encOpt
+  let encQ := encProd (encProd (encList encNat) encSt) encUnary
+  have hrow := (fst (encProd (encList encNat) encSt) encUnary).fst'
+  have hst := (fst (encProd (encList encNat) encSt) encUnary).snd'
+  have hs := snd (encProd (encList encNat) encSt) encUnary; have hrem := hst.fst'
   have hcap := binary_mul' (binary_two_pow.comp hs)
     ((listGetD (encA := encNat) 0).comp (hrow.prod hs))
-  have hsome := hrem.prod ((optionSome (encPair encUnary encNat)).comp (hs.prod hrem))
+  have hsome := hrem.prod ((optionSome (encProd encUnary encNat)).comp (hs.prod hrem))
   have hnone := (binary_sub' hrem hcap).prod
     (const (encIn := encQ) (encOut := encOpt) (none : Option (ℕ × ℕ)))
   have hinner : ComputableInPolyTime
@@ -754,16 +754,16 @@ private theorem computableInPolyTime_bucketStep :
 private theorem computableInPolyTime_findBucket :
     ComputableInPolyTime
       (fun p : ((ℕ × ℕ) × ℕ) × List (List ℕ) => Internal.findBucket p.1.1.1 p.1.1.2 p.1.2 p.2)
-      (encPair (encPair encParams encNat) encPascalTable)
-      (encOption (encPair encUnary encNat)) := by
-  let encTab := encList (encList encNat); let encIn := encPair (encPair encParams encNat) encTab
-  let encSt := encPair encNat (encOption (encPair encUnary encNat))
-  have hp1 := fst (encPair encParams encNat) encTab
+      (encProd (encProd encParams encNat) encPascalTable)
+      (encOption (encProd encUnary encNat)) := by
+  let encTab := encList (encList encNat); let encIn := encProd (encProd encParams encNat) encTab
+  let encSt := encProd encNat (encOption (encProd encUnary encNat))
+  have hp1 := fst (encProd encParams encNat) encTab
   have hn := hp1.fst'.fst'; have hq := hp1.fst'.snd'
   have hpar := (listGetD (encA := encList encNat) []).comp
-    ((snd (encPair encParams encNat) encTab).prod hn)
+    ((snd (encProd encParams encNat) encTab).prod hn)
   have humin : ComputableInPolyTime (fun p : ℕ × ℕ => min p.1 p.2)
-      (encPair encUnary encUnary) encUnary := by fun_prop
+      (encProd encUnary encUnary) encUnary := by fun_prop
   have hlist := range.comp (unary_add.comp ((humin.comp (hq.prod hn)).prod (const 1)))
   have hinit : ComputableInPolyTime
       (fun p : ((ℕ × ℕ) × ℕ) × List (List ℕ) => (p.1.2, (none : Option (ℕ × ℕ)))) encIn encSt :=
@@ -775,12 +775,12 @@ private theorem computableInPolyTime_findBucket :
       dsimp only [Function.comp_apply] at hi ⊢
       rw [List.length_range] at hi; rw [List.take_range, Nat.min_eq_left hi]
       have hj_le : (encNat p.1.2).length ≤ (encIn p).length :=
-        (length_le_encPair_right encParams encNat p.1).trans (length_le_encPair_left _ _ p)
+        (length_le_encProd_right encParams encNat p.1).trans (length_le_encProd_left _ _ p)
       have hn_le : p.1.1.1 ≤ (encIn p).length := by
-        have h12 := (length_le_encPair_left encParams encNat p.1).trans
-          (length_le_encPair_left (encPair encParams encNat) encTab p)
+        have h12 := (length_le_encProd_left encParams encNat p.1).trans
+          (length_le_encProd_left (encProd encParams encNat) encTab p)
         simpa only [encUnary_apply, List.length_replicate] using
-          (length_le_encPair_left encUnary encUnary p.1.1).trans h12
+          (length_le_encProd_left encUnary encUnary p.1.1).trans h12
       exact length_bucketState_le (p.2.getD p.1.1.1 []) p.1.1.1 p.1.2 i (encIn p).length
         (by omega) hj_le hn_le)
   exact hfold.snd'
@@ -791,17 +791,17 @@ the table. -/
     ComputableInPolyTime
       (fun ((((n, k), rank), table) : ((ℕ × ℕ) × ℕ) × List (List ℕ)) =>
         Internal.unrankComb n k rank table)
-      (encPair (encPair encParams encNat) encPascalTable) encBits := by
-  let encTab := encList (encList encNat); let encIn := encPair (encPair encParams encNat) encTab
-  let encSt := encPair (encPair encUnary encNat) encBits
-  have hp1 := fst (encPair encParams encNat) encTab
+      (encProd (encProd encParams encNat) encPascalTable) encBits := by
+  let encTab := encList (encList encNat); let encIn := encProd (encProd encParams encNat) encTab
+  let encSt := encProd (encProd encUnary encNat) encBits
+  have hp1 := fst (encProd encParams encNat) encTab
   have hstep : ComputableInPolyTime
       (fun q : (List (List ℕ) × ((ℕ × ℕ) × List Bool)) × ℕ =>
         Internal.unrankCombStep q.1.1 q.1.2 q.2)
-      (encPair (encPair encTab encSt) encUnary) encSt := by
-    have htab := (fst (encPair encTab encSt) encUnary).fst'
-    have hst := (fst (encPair encTab encSt) encUnary).snd'
-    have hm := snd (encPair encTab encSt) encUnary
+      (encProd (encProd encTab encSt) encUnary) encSt := by
+    have htab := (fst (encProd encTab encSt) encUnary).fst'
+    have hst := (fst (encProd encTab encSt) encUnary).snd'
+    have hm := snd (encProd encTab encSt) encUnary
     have hk := hst.fst'.fst'; have hr := hst.fst'.snd'; have hbits := hst.snd'
     have hc := (listGetD (encA := encNat) 0).comp
       (((listGetD (encA := encList encNat) []).comp (htab.prod hm)).prod hk)
@@ -816,57 +816,57 @@ the table. -/
   refine (foldlWith_of_bounded_growth (encIn := encIn) (encP := encTab) (encA := encUnary)
     (encL := encList encUnary) (encB := encSt) (par := Prod.snd)
     (list := fun p => (List.range p.1.1.1).reverse) (init := fun p => ((p.1.1.2, p.1.2), []))
-    (step := Internal.unrankCombStep) (snd (encPair encParams encNat) encTab)
+    (step := Internal.unrankCombStep) (snd (encProd encParams encNat) encTab)
     (listReverseWithInput (range.comp hp1.fst'.fst')) hinit hstep
     (growth := fun _ => 1) (.const 1) fun p state m _ => ?_).snd'
   simp only [encSt, Internal.unrankCombStep, Internal.UnrankCombState.k,
     Internal.UnrankCombState.r, Internal.UnrankCombState.kr,
     Internal.UnrankCombState.bits]; split_ifs
-  · simp only [length_encPair, encBits_apply, List.length_append, List.length_singleton]; omega
+  · simp only [length_encProd, encBits_apply, List.length_append, List.length_singleton]; omega
   · have : (encNat (state.1.2 - (p.2.getD m []).getD state.1.1 0)).length ≤
         (encNat state.1.2).length := by
       simpa [Nat.size_eq_bits_len] using
         Nat.size_le_size (Nat.sub_le state.1.2 ((p.2.getD m []).getD state.1.1 0))
-    simp only [length_encPair, encUnary_apply, List.length_replicate, encBits_apply,
+    simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply,
       List.length_append, List.length_singleton]; omega
 
 private theorem computableInPolyTime_scatterMask :
     ComputableInPolyTime (fun p : List Bool × ℕ => Internal.scatterMask p.1 p.2)
-      (encPair encBits encNat) encBits := by
-  let encSt := encPair encNat encBits
+      (encProd encBits encNat) encBits := by
+  let encSt := encProd encNat encBits
   have hstep : ComputableInPolyTime
       (fun q : (ℕ × List Bool) × Bool => Internal.scatterStep q.1 q.2)
-      (encPair encSt encBool) encSt := by
+      (encProd encSt encBool) encSt := by
     have hmask := (fst encSt encBool).fst'; have hbits := (fst encSt encBool).snd'
     have hyes := (binary_div.comp (hmask.prod (const 2))).prod
       (bitsAppend hbits (bitsCons (binary_testBit hmask (const 0)) (const [])))
     exact (snd encSt encBool).ite hyes (hmask.prod (bitsAppend hbits (const [false])))
-  refine (foldl_of_bounded_growth (encIn := encPair encBits encNat) (encA := encBool)
+  refine (foldl_of_bounded_growth (encIn := encProd encBits encNat) (encA := encBool)
     (encL := encBits) (encB := encSt) (list := Prod.fst) (init := fun p => (p.2, []))
     (step := Internal.scatterStep) (fst encBits encNat) ((snd encBits encNat).prod (const []))
     hstep (growth := 1) fun state bitE => ?_).snd'
   simp only [encSt, Internal.scatterStep]; cases bitE
-  · simp only [Bool.false_eq_true, ↓reduceIte, length_encPair, encBits_apply,
+  · simp only [Bool.false_eq_true, ↓reduceIte, length_encProd, encBits_apply,
       List.length_append, List.length_singleton]; omega
   · have : (encNat (state.1 / 2)).length ≤ (encNat state.1).length := by
       simpa [Nat.size_eq_bits_len] using Nat.size_le_size (Nat.div_le_self state.1 2)
-    simp only [↓reduceIte, length_encPair, encBits_apply, List.length_append,
+    simp only [↓reduceIte, length_encProd, encBits_apply, List.length_append,
       List.length_singleton]; omega
 
 /-- `unrankSubsetPair` is computable in polynomial time from `(n, q)` in unary and `j` in binary. -/
 @[fun_prop, program_certificate] theorem unrankSubsetPair_polyTime :
     ComputableInPolyTime
       (fun p : SubsetPairQuery => unrankSubsetPair p.dim p.deg p.index)
-      (encPair encParams encNat) encDecodedPair := by
-  let encIn := encPair encParams encNat
+      (encProd encParams encNat) encDecodedPair := by
+  let encIn := encProd encParams encNat
   have hn_in := (fst encParams encNat).fst'; have htab := pascalTable_polyTime.comp hn_in
   have hfb := computableInPolyTime_findBucket.comp (id'.prod htab)
   have hrepF : ComputableInPolyTime (fun n : ℕ => List.replicate n false) encUnary encBits := by
     fun_prop
   have hzeros := hrepF.comp hn_in
   have hfall := hzeros.prod (hzeros.prod (const (encOut := encBool) false))
-  have hq_fst := fst encIn (encPair encUnary encNat)
-  have hq_snd := snd encIn (encPair encUnary encNat)
+  have hq_fst := fst encIn (encProd encUnary encNat)
+  have hq_snd := snd encIn (encProd encUnary encNat)
   have hq_pow := binary_two_pow.comp hq_snd.fst'
   have hq_indE := unrankComb_polyTime.comp
     ((((hn_in.comp hq_fst).prod hq_snd.fst').prod (binary_div.comp (hq_snd.snd'.prod hq_pow))).prod
@@ -882,7 +882,7 @@ private theorem computableInPolyTime_scatterMask :
 binary. -/
 @[fun_prop, program_certificate] theorem unrankCombination_polyTime :
     ComputableInPolyTime (fun (((m, k), rank) : (ℕ × ℕ) × ℕ) => unrankCombination m k rank)
-      (encPair encParams encNat) encBits :=
+      (encProd encParams encNat) encBits :=
   (unrankComb_polyTime.comp
     (id'.prod (pascalTable_polyTime.comp (fst encParams encNat).fst'))).of_enc_eq
       fun ((m, k), rank) => congrArg encBits (unrankComb_eq_unrankCombination m k rank).symm
@@ -911,7 +911,7 @@ theorem subsetPairCountCertificate_isPolynomial : subsetPairCountCertificate.IsP
 noncomputable def unrankSubsetPairCertificate :
     NativeCertificate (fun p : SubsetPairQuery =>
       unrankSubsetPair p.dim p.deg p.index)
-      (encPair encParams encNat) encDecodedPair :=
+      (encProd encParams encNat) encDecodedPair :=
   NativeCertificate.ofPolyTime unrankSubsetPair_polyTime
 
 /-- `unrankSubsetPairCertificate` has polynomial time and workspace bounds. -/
@@ -931,7 +931,7 @@ abbrev LoopState (β : Type) : Type := ℕ × ((ℕ × ℕ) × β)
 abbrev LoopState.payload (s : LoopState β) : (ℕ × ℕ) × β := s.2
 
 /-- Retained accumulator encoding pairing unary `(n, q)` parameters with the caller's `encB`. -/
-abbrev encLoopAcc (encB : β ↪ List Bool) : ((ℕ × ℕ) × β) ↪ List Bool := encPair encParams encB
+abbrev encLoopAcc (encB : β ↪ List Bool) : ((ℕ × ℕ) × β) ↪ List Bool := encProd encParams encB
 
 /-- Per-index round body for `IndexFold.run`, retaining `(n, q)` and decoding `j` on the fly. -/
 def indexBody (body : DecodedPair × β → β) (p : ℕ × ((ℕ × ℕ) × β)) : (ℕ × ℕ) × β :=
@@ -1040,8 +1040,8 @@ variable {encB : β ↪ List Bool}
 
 /-- Native certificate for one `indexBody` round, retaining `(n, q)` in unary. -/
 noncomputable def indexBodyCertificate {body : DecodedPair × β → β}
-    (cb : NativeCertificate body (encPair encDecodedPair encB) encB) :
-    NativeCertificate (indexBody body) (encPair encNat (encLoopAcc encB)) (encLoopAcc encB) :=
+    (cb : NativeCertificate body (encProd encDecodedPair encB) encB) :
+    NativeCertificate (indexBody body) (encProd encNat (encLoopAcc encB)) (encLoopAcc encB) :=
   let cIdx := NativeCertificate.linear (ComputableInO.fst encNat (encLoopAcc encB))
   let cLoop := NativeCertificate.linear (ComputableInO.snd encNat (encLoopAcc encB))
   let cParams := NativeCertificate.fst cLoop
@@ -1052,7 +1052,7 @@ noncomputable def certificate {encIn : α ↪ List Bool} {dim deg : α → ℕ}
     {initial : α → β} {body : DecodedPair × β → β}
     (cn : NativeCertificate dim encIn encUnary) (cq : NativeCertificate deg encIn encUnary)
     (ci : NativeCertificate initial encIn encB)
-    (cb : NativeCertificate body (encPair encDecodedPair encB) encB) :
+    (cb : NativeCertificate body (encProd encDecodedPair encB) encB) :
     NativeCertificate (fun a => run body (dim a) (deg a) (initial a)) encIn encB :=
   let cCount := subsetPairCountCertificate.comp (cn.prod cq)
   let cInit := (cn.prod cq).prod ci
@@ -1091,15 +1091,15 @@ private theorem exists_decodeOverhead :
     by fun_prop, fun _ => by dsimp only; omega, fun n q => ?_, fun n q j hj => ?_⟩
   · dsimp only
     have hlen : (encParams (n, q)).length + 1 ≤ 2 * (n + q) + 2 := by
-      simp only [encParams, length_encPair, encUnary_apply, List.length_replicate]; omega
+      simp only [encParams, length_encProd, encUnary_apply, List.length_replicate]; omega
     have := (h₁ (n, q)).trans (Nat.mul_le_mul_left c₁ (Nat.pow_le_pow_left hlen d₁))
     have := (h₂ (n, q)).trans (Nat.mul_le_mul_left c₂ (Nat.pow_le_pow_left hlen d₂)); omega
   · dsimp only
     have hj_len : (encNat j).length ≤ (encNat (subsetPairCount n q)).length := by
       simpa [Nat.size_eq_bits_len] using Nat.size_le_size hj
     have := hj_len.trans (length_encNat_subsetPairCount_le n q)
-    have hlen : (encPair encParams encNat ((n, q), j)).length + 1 ≤ 6 * (n + q) + 5 := by
-      simp only [encParams, length_encPair, encUnary_apply, List.length_replicate]; omega
+    have hlen : (encProd encParams encNat ((n, q), j)).length + 1 ≤ 6 * (n + q) + 5 := by
+      simp only [encParams, length_encProd, encUnary_apply, List.length_replicate]; omega
     have := (h₃ ((n, q), j)).trans (Nat.mul_le_mul_left c₃ (Nat.pow_le_pow_left hlen d₃))
     have := (h₄ ((n, q), j)).trans (Nat.mul_le_mul_left c₄ (Nat.pow_le_pow_left hlen d₄)); omega
 
@@ -1116,7 +1116,7 @@ theorem computableInO {encIn : α ↪ List Bool} {dim deg : α → ℕ}
     {initial : α → β} {body : DecodedPair × β → β}
     (cn : NativeCertificate dim encIn encUnary) (cq : NativeCertificate deg encIn encUnary)
     (ci : NativeCertificate initial encIn encB)
-    (cb : NativeCertificate body (encPair encDecodedPair encB) encB) (R Q B : α → ℕ)
+    (cb : NativeCertificate body (encProd encDecodedPair encB) encB) (R Q B : α → ℕ)
     (hR : ∀ a j, j ≤ subsetPairCount (dim a) (deg a) →
       cb.time (unrankSubsetPair (dim a) (deg a) j,
         (LoopState.payload (runPrefix body (dim a) (deg a) j (initial a))).2) ≤ R a)
@@ -1133,7 +1133,7 @@ theorem computableInO {encIn : α ↪ List Bool} {dim deg : α → ℕ}
         decodeOverhead (dim a + deg a) + B a + Q a) := by
   let cCount := subsetPairCountCertificate.comp (cn.prod cq)
   let cInit := (cn.prod cq).prod ci
-  let cStep : NativeCertificate (indexBody body) (encPair encNat (encLoopAcc encB))
+  let cStep : NativeCertificate (indexBody body) (encProd encNat (encLoopAcc encB))
     (encLoopAcc encB) := indexBodyCertificate cb
   let BLoop (a : α) := 4 * (dim a + deg a) + 3 + B a
   let RLoop (a : α) := 4 * (8 * (dim a + deg a) + 6 + B a) + decodeOverhead (dim a + deg a) + R a
@@ -1148,10 +1148,10 @@ theorem computableInO {encIn : α ↪ List Bool} {dim deg : α → ℕ}
       (encLoopAcc encB (runPrefix body (dim a) (deg a) j (initial a)).2).length ≤ BLoop a := by
     intro a j hj
     have : (encB (runPrefix body (dim a) (deg a) j (initial a)).2.2).length ≤ B a := hB a j hj
-    simp only [encLoopAcc, encParams, length_encPair, hparams, encUnary_apply,
+    simp only [encLoopAcc, encParams, length_encProd, hparams, encUnary_apply,
       List.length_replicate, BLoop]; omega
   have hlenP : ∀ a j, j ≤ subsetPairCount (dim a) (deg a) →
-      (encPair encNat (encLoopAcc encB) (runPrefix body (dim a) (deg a) j (initial a))).length ≤
+      (encProd encNat (encLoopAcc encB) (runPrefix body (dim a) (deg a) j (initial a))).length ≤
         8 * (dim a + deg a) + 6 + B a := by
     intro a j hj
     have h1 := IndexFold.length_run_le (encB := encLoopAcc encB) (indexBody body)

@@ -65,7 +65,7 @@ theorem exists_decrypt_parameter_bound :
       PolynomiallyBounded bound ∧
         (∀ budget : ℕ → ℕ, ComputableInTimeAndSpace
           (fun ((n, sk, c) : ℕ × List Bool × List Bool) => (scheme D budget).decrypt n sk c)
-          (encPair encUnary (encPair encBits encBits)) encBool time space) ∧
+          (encProd encUnary (encProd encBits encBits)) encBool time space) ∧
         ∀ n (sk ciphertext : List Bool),
           sk.length = 3 * secretWidth n + 1 →
           ciphertext.length = ciphertextWidth n + 1 →
@@ -79,11 +79,11 @@ theorem exists_decrypt_parameter_bound :
     (ciphertextWidth n + 1))
   have hN : PolynomiallyBounded N := by dsimp [N]; fun_prop
   let bound := fun n => ct * (N n + 1) ^ dt + cs * (N n + 1) ^ ds
-  refine ⟨fun p => time ((encPair encUnary (encPair encBits encBits)) p).length,
-    fun p => space ((encPair encUnary (encPair encBits encBits)) p).length,
+  refine ⟨fun p => time ((encProd encUnary (encProd encBits encBits)) p).length,
+    fun p => space ((encProd encUnary (encProd encBits encBits)) p).length,
     bound, by dsimp [bound]; fun_prop, fun _ => hdecrypt, ?_⟩
   intro n sk ciphertext hsk hc
-  have hlength : (encPair encUnary (encPair encBits encBits) (n, sk, ciphertext)).length =
+  have hlength : (encProd encUnary (encProd encBits encBits) (n, sk, ciphertext)).length =
       N n := by simp [N, hsk, hc]
   exact ⟨(ht _).trans (hlength ▸ Nat.le_add_right _ _),
     (hs _).trans (hlength ▸ Nat.le_add_left _ _)⟩
@@ -107,7 +107,7 @@ theorem exists_decrypt_circuits :
             (scheme D budget).decrypt n sk ciphertext := by
   have hdecrypt : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => decrypt D p.1 p.2.1 p.2.2)
-      (encPair encUnary (encPair encBits encBits)) encBool := by
+      (encProd encUnary (encProd encBits encBits)) encBool := by
     apply computableInPolyTime_decrypt D hD <;> fun_prop
   obtain ⟨L, hL, hdecryptL⟩ := Boolean.PPoly.exists_of_polyTime hdecrypt
   obtain ⟨c, p, hp, hc⟩ := Boolean.mem_PPoly_iff_exists_circuits.mp hL
@@ -176,7 +176,7 @@ theorem exists_uniform_decrypt_circuits
   have hW : ComputableInPolyTime W encUnary encUnary := by dsimp [W]; fun_prop
   let decryptConcat (p : ℕ × List Bool) : Bool :=
     decrypt D p.1 (p.2.take (K p.1)) (p.2.drop (K p.1))
-  have hdecryptConcat : ComputableInPolyTime decryptConcat (encPair encUnary encBits) encBool := by
+  have hdecryptConcat : ComputableInPolyTime decryptConcat (encProd encUnary encBits) encBool := by
     have hklen := hK.comp (ComputableInPolyTime.fst encUnary encBits)
     have hw := ComputableInPolyTime.snd encUnary encBits
     exact computableInPolyTime_decrypt D hD
@@ -184,7 +184,7 @@ theorem exists_uniform_decrypt_circuits
       (ComputableInPolyTime.bitsTakeWithInput hw hklen)
       (ComputableInPolyTime.bitsDropWithInput hw hklen)
   let F (p : ℕ × List Bool) : List Bool := [decryptConcat p]
-  have hF : ComputableInPolyTime F (encPair encUnary encBits) encBits :=
+  have hF : ComputableInPolyTime F (encProd encUnary encBits) encBits :=
     hdecryptConcat.of_enc_eq fun _ => rfl
   obtain ⟨circuits, hcode, hcorrect⟩ :=
     Complexity.CircuitValue.exists_uniformCircuitFamily

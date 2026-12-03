@@ -38,7 +38,7 @@ private structure SearchState (C : Type) where
 variable {C : Type}
 
 private enc_structure encSearchState (encC : C ↪ List Bool) : SearchState C where
-  context : encC, cursor : encNat, remaining : encNat, answer : (encOption encNat)
+  context : encC, cursor : encNat, remaining : encNat, answer : (encSilentOption encNat)
 
 private def searchDone (s : SearchState C) : Bool := s.answer.isSome || decide (s.remaining = 0)
 
@@ -61,8 +61,8 @@ private theorem searchStep_of_done (test : C × ℕ → Bool) {s : SearchState C
   simp only [searchStep, h, ↓reduceIte]
 
 private theorem searchStep_inSpace {encC : C ↪ List Bool} {test : C × ℕ → Bool}
-    (ht : ComputableInSpace test (encPair encC encNat) encBool
-      (fun p => (encPair encC encNat p).length)) :
+    (ht : ComputableInSpace test (encProd encC encNat) encBool
+      (fun p => (encProd encC encNat p).length)) :
     ComputableInSpace (searchStep test) (encSearchState encC) (encSearchState encC)
       (fun s => (encSearchState encC s).length) := by
   have hid := budget_id (BigOLe.refl fun s => (encSearchState encC s).length)
@@ -122,17 +122,17 @@ private theorem iterate_searchStep_bounds (test : C × ℕ → Bool)
 The cursor and answer are bounded by the end of the range, and the remaining count only
 decreases. -/
 theorem findCode {encC : C ↪ List Bool} {test : C × ℕ → Bool}
-    (ht : ComputableInSpace test (encPair encC encNat) encBool
-      (fun p => (encPair encC encNat p).length)) :
+    (ht : ComputableInSpace test (encProd encC encNat) encBool
+      (fun p => (encProd encC encNat p).length)) :
     ComputableInSpace
       (fun p : C × (ℕ × ℕ) => Cslib.findCode (fun m => test (p.1, m)) p.2.1 p.2.2)
-      (encPair encC (encPair encNat encNat)) (encOption encNat)
-      (fun p => (encPair encC (encPair encNat encNat) p).length) := by
-  let encIn := encPair encC (encPair encNat encNat)
-  have hctx := fst encC (encPair encNat encNat)
-  have hpair := snd encC (encPair encNat encNat)
+      (encProd encC (encProd encNat encNat)) (encSilentOption encNat)
+      (fun p => (encProd encC (encProd encNat encNat) p).length) := by
+  let encIn := encProd encC (encProd encNat encNat)
+  have hctx := fst encC (encProd encNat encNat)
+  have hpair := snd encC (encProd encNat encNat)
   have hinit := encSearchState_mk_budget encC hctx hpair.fst' hpair.snd'
-    (budget_const (encB := encOption encNat) none)
+    (budget_const (encB := encSilentOption encNat) none)
   let step := searchStep test
   let initial (p : C × (ℕ × ℕ)) : SearchState C := ⟨p.1, p.2.1, p.2.2, none⟩
   have hfinish (p : C × (ℕ × ℕ)) :
@@ -156,17 +156,17 @@ theorem findCode {encC : C ↪ List Bool} {test : C × ℕ → Bool}
         (length_encNat_add_le_add _ _)
     have hcursor := hmono s.cursor hi
     have hremaining := length_encNat_mono hr
-    have hanswer : (encOption encNat s.answer).length ≤
+    have hanswer : (encSilentOption encNat s.answer).length ≤
         (encNat p.2.1).length + (encNat p.2.2).length + 2 := by
       cases h : s.answer with
       | none => simp
       | some v =>
         have hv := hmono v (by simpa only [h, Option.getD_some] using ha)
-        simp only [encOption_some, List.length_cons]
+        simp only [encSilentOption_some, List.length_cons]
         omega
-    change (encPair encC (encPair encNat (encPair encNat (encOption encNat)))
+    change (encProd encC (encProd encNat (encProd encNat (encSilentOption encNat)))
       (s.context, s.cursor, s.remaining, s.answer)).length ≤ _
-    simp only [B, encIn, length_encPair, hc]
+    simp only [B, encIn, length_encProd, hc]
     omega
   have hrun := iterateUntil hinit (searchStep_inSpace ht) (searchDone_inSpace encC)
     (n := stop) (Q := fun p => 2 * B p) (B := B)

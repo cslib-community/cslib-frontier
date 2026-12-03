@@ -119,7 +119,7 @@ public structure NUState where
 
 /-- States of the universal recognizer, as their fields, the budget in unary. -/
 enc_structure eNU : NUState where
-  table : (encList (encPair eKey eAct)), rest : (encList (encPair eKey eAct)), budget : encUnary,
+  table : (encList (encProd eKey eAct)), rest : (encList (encProd eKey eAct)), budget : encUnary,
   cfg : eCfg, out : (encList encUnary)
 
 /-- The rejecting state: halted, with an empty output. -/
@@ -320,7 +320,7 @@ variable {γ : Type} {encIn : γ ↪ List Bool} {Bs : γ → ℕ}
 
 public lemma nuSym_budget {p : γ → ℕ} {a : γ → Option Bool}
     (hp : ComputableInSpace p encIn encNat Bs)
-    (ha : ComputableInSpace a encIn (encOption encBool) Bs) :
+    (ha : ComputableInSpace a encIn (encSilentOption encBool) Bs) :
     ComputableInSpace (fun x => nuSym (p x) (a x)) encIn eSym Bs :=
   (budget_finite (encC := eSym) (fun q : Bool × Option Bool => if q.1 then none else q.2.map eBit)
     (budget_prod (budget_natIsZero hp) ha)).of_enc_eq fun x => by
@@ -347,8 +347,8 @@ private lemma fits_budget {c : γ → SCfg} {b : γ → ℕ}
     ComputableInSpace (fun x => decide ((eCfg (c x)).length ≤ b x)) encIn encBool Bs := by
   have hlen : ComputableInSpace (fun c : SCfg => (eCfg c).length) eCfg encUnary
       fun c => (eCfg c).length := of_inO (ComputableInO.lengthUnary.comp_enc eCfg)
-  have hle : ComputableInSpace (fun q : ℕ × ℕ => decide (q.1 ≤ q.2)) (encPair encUnary encUnary)
-      encBool fun q => (encPair encUnary encUnary q).length :=
+  have hle : ComputableInSpace (fun q : ℕ × ℕ => decide (q.1 ≤ q.2)) (encProd encUnary encUnary)
+      encBool fun q => (encProd encUnary encUnary q).length :=
     (of_inO ComputableInO.unaryLe).weaken linear_succ
   exact budget_comp_linear hle (budget_prod (budget_comp_linear hlen hc) hb)
 
@@ -357,13 +357,13 @@ private lemma keepTwo_budget {o : γ → List ℕ} {a : γ → Option ℕ}
     (ha : ComputableInSpace a encIn eSym Bs) :
     ComputableInSpace (fun x => (o x ++ (a x).toList).take 2) encIn (encList encUnary) Bs := by
   have hk : ComputableInSpace (fun q : List ℕ × Option ℕ => (q.1 ++ q.2.toList).take 2)
-      (encPair (encList encUnary) eSym) (encList encUnary)
-      fun q => (encPair (encList encUnary) eSym q).length :=
+      (encProd (encList encUnary) eSym) (encList encUnary)
+      fun q => (encProd (encList encUnary) eSym q).length :=
     of_inO keepTwo_inO
   exact budget_comp_linear (f := fun x => (o x, a x)) hk (budget_prod ho ha)
 
 private lemma nuNext_budget {p : γ → NUState × Option Bool × Bool}
-    (hp : ComputableInSpace p encIn (encPair eNU (encPair (encOption encBool) encBool)) Bs) :
+    (hp : ComputableInSpace p encIn (encProd eNU (encProd (encSilentOption encBool) encBool)) Bs) :
     ComputableInSpace (fun x => nuNext (p x)) encIn eNU Bs := by
   have hs := hp.fst'
   have hans := hp.snd'.fst'
@@ -386,8 +386,8 @@ private lemma nuNext_budget {p : γ → NUState × Option Bool × Bool}
   have hskip : ComputableInSpace (fun x => ({ (p x).1 with rest := (p x).1.rest.tail } : NUState))
       encIn eNU Bs :=
     eNU_mk_budget hT (budget_tail hR) hB hC hO
-  have heq : ComputableInSpace (fun q : Key × Key => decide (q.1 = q.2)) (encPair eKey eKey)
-      encBool fun q => (encPair eKey eKey q).length := of_inO (ComputableInO.eq eKey)
+  have heq : ComputableInSpace (fun q : Key × Key => decide (q.1 = q.2)) (encProd eKey eKey)
+      encBool fun q => (encProd eKey eKey q).length := of_inO (ComputableInO.eq eKey)
   have hmatch := budget_comp_linear heq (budget_prod hE.fst' (nuKey_budget hC hsym))
   have hfits := fits_budget (nuApply_budget hE.snd' hC hsym) hB
   have hrej := budget_const (encIn := encIn) (Bs := Bs) (encB := eNU) nuReject
@@ -403,8 +403,9 @@ public theorem budgetedNUniversal_query_inSpace :
   budget_natPred (eCfg_inputPos_budget (eNU_cfg_budget nu_id))
 
 public theorem budgetedNUniversal_next_inSpace :
-    ComputableInSpace budgetedNUniversal.next (encPair eNU (encPair (encOption encBool) encBool))
-      eNU fun p => (encPair eNU (encPair (encOption encBool) encBool) p).length :=
+    ComputableInSpace budgetedNUniversal.next
+      (encProd eNU (encProd (encSilentOption encBool) encBool))
+      eNU fun p => (encProd eNU (encProd (encSilentOption encBool) encBool) p).length :=
   nuNext_budget (of_inO (ComputableInO.of_eq fun _ => rfl))
 
 public theorem budgetedNUniversal_halted_inSpace :
@@ -415,8 +416,8 @@ public theorem budgetedNUniversal_halted_inSpace :
 public theorem budgetedNUniversal_accept_inSpace :
     ComputableInSpace budgetedNUniversal.accept eNU encBool fun s => (eNU s).length := by
   have heq : ComputableInSpace (fun q : List ℕ × List ℕ => decide (q.1 = q.2))
-      (encPair (encList encUnary) (encList encUnary)) encBool
-      fun q => (encPair (encList encUnary) (encList encUnary) q).length :=
+      (encProd (encList encUnary) (encList encUnary)) encBool
+      fun q => (encProd (encList encUnary) (encList encUnary) q).length :=
     of_inO (ComputableInO.eq (encList encUnary))
   exact (budget_comp_linear (f := fun s : NUState => (s.out, [eBit true])) heq
     (budget_prod (eNU_out_budget nu_id) (budget_const [eBit true]))).of_enc_eq
@@ -467,16 +468,13 @@ lemma length_take_two_le {o : List ℕ} {D : ℕ} (h : ∀ a ∈ o, a ≤ D) :
   · simp at h ⊢; omega
 
 lemma length_rest_le {r : List (Key × Act)} (h : r <:+ d.table) :
-    (encList (encPair eKey eAct) r).length ≤ descLen d := by
+    (encList (encProd eKey eAct) r).length ≤ descLen d := by
   obtain ⟨l, hl⟩ := h
-  have h₁ := SizedListEncoding.length_drop_le (encA := encPair eKey eAct)
-    (encL := encList (encPair eKey eAct)) d.table l.length
-  have h₂ : (encList (encPair eKey eAct) d.table).length ≤ descLen d := by
-    simp only [descLen, eDesc_apply, length_encPair]
-    omega
+  have h₁ := SizedListEncoding.length_drop_le (encA := encProd eKey eAct)
+    (encL := encList (encProd eKey eAct)) d.table l.length
   rw [← hl, List.drop_left] at h₁
   rw [hl] at h₁
-  omega
+  exact h₁.trans (eDesc_table_length_le d)
 
 /-- **The states of the recognizer are encoded within linear space** in the description and the
 budget. -/
@@ -491,7 +489,7 @@ lemma length_eNU_le {s : NUState} (h : NUInv d x b s) :
     have h₂ := length_rest_le (d := d) (List.suffix_refl d.table)
     have h₃ := length_eCfg_of_reach hreach
     have h₄ := length_take_two_le (output_le_of_reach hreach)
-    simp only [eNU_apply, length_encPair, encUnary_apply, List.length_replicate] at *
+    simp only [eNU_apply, length_encProd, encUnary_apply, List.length_replicate] at *
     omega
 
 end Size

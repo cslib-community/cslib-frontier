@@ -90,11 +90,13 @@ abbrev Candidate : Type := Σ k m : ℕ, MultiTapePTM k Bool (Fin m) Unit × ℕ
 
 /-- The clock `c * (n + 1) ^ d` of a candidate on inputs of length `n`. -/
 def Candidate.clock (candidate : Candidate) (n : ℕ) : ℕ :=
-  candidate.2.2.2.1 * (n + 1) ^ candidate.2.2.2.2
+  let ⟨_, _, _, c, d⟩ := candidate
+  c * (n + 1) ^ d
 
 /-- The output of a candidate on `1ⁿ` after its clocked run with all coins fixed to false. -/
 def Candidate.output (candidate : Candidate) (n : ℕ) : WordQueryComp Unit (List Bool) :=
-  candidate.2.2.1.run (pure false)
+  let ⟨_, _, machine, _, _⟩ := candidate
+  machine.run (pure false)
     (fun op word => OracleComp.query (op, word)) (candidate.clock n) (List.replicate n true)
 
 /-- A candidate makes at most one request per instruction. -/
@@ -117,7 +119,7 @@ time. -/
 private theorem computableInPolyTime_all_and :
     ComputableInPolyTime
       (fun pair : (List Bool × List Bool) × Bool => pair.1.1.all id && pair.2)
-      (encPair (encPair encBits encBits) encBool) encBool :=
+      (encProd (encProd encBits encBits) encBool) encBool :=
   ComputableInPolyTime.bool_and.comp
     ((ComputableInPolyTime.bitsAllWithInput (test := fun _ => id)
       ((ComputableInPolyTime.fst _ _).comp (.fst _ _)) (.snd _ _)).prod (.snd _ _))

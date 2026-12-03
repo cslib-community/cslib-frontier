@@ -72,9 +72,9 @@ theorem epochTickStage0_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
       (∀ b < numBucketsWhp n_max, OvermarsBucketInv c U n_max θ fs1 b) ∧
       ValidEpochStage c U n_max θ fs1 ∧ fs1.epochClock = fs.epochClock := by
     intro rq df hz
-    refine step_of_inLiveTree_eq hc hom rfl hc.epochClock_lt (Nat.le_add_left 1 4)
+    refine step_of_inLiveTree_eq hc hom hc.epochClock_lt (Nat.le_add_left 1 4)
       hc.rebCollision_zero
-      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl (fun _ _ => rfl)
+      rfl (fun _ _ => rfl)
       (fun _ _ => rfl) (fun b _ loc _ => congrFun (hinL_eq 1 (Or.inr rfl) _ b) _)
       (by dsimp only; exact hbo) ?_ rfl
     simp only [ValidEpochStage, Nat.reduceEqDiff, ↓reduceIte]
@@ -91,8 +91,8 @@ theorem epochTickStage0_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
       (∀ b < numBucketsWhp n_max, OvermarsBucketInv c U n_max θ fs1 b) ∧
       ValidEpochStage c U n_max θ fs1 ∧ fs1.epochClock = fs.epochClock := by
     intro rq df sc hsc hz
-    refine step_of_inLiveTree_eq hc hom rfl hc.epochClock_lt hc.rebStage_le hc.rebCollision_zero
-      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl (fun _ _ => rfl)
+    refine step_of_inLiveTree_eq hc hom hc.epochClock_lt hc.rebStage_le hc.rebCollision_zero
+      rfl (fun _ _ => rfl)
       (fun _ _ => rfl) (fun b _ loc _ => congrFun (hinL_eq fs.rebStage (Or.inl hs0) _ b) _)
       hc.bufOld_valid ?_ rfl
     dsimp only [ValidEpochStage]; rw [ite_eq_left hs0]
@@ -167,9 +167,8 @@ private theorem epochTickStage1Finish_spec {c U V n_max : ℕ} {θ : SeedWhp c U
         s.locState b loc ≠ 2 + s.oldEp := fun b hb loc hloc hst =>
       let ⟨j, hj, _⟩ := hold_dirty b hb loc hloc hst
       Nat.not_lt_zero j (hdc0 ▸ hj)
-    refine step_of_inLiveTree_eq hc hom rfl hc.epochClock_lt
-      (Nat.le_add_left 3 2) hc.rebCollision_zero rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      rfl rfl rfl rfl (fun _ _ => rfl) (fun _ _ => rfl)
+    refine step_of_inLiveTree_eq hc hom hc.epochClock_lt
+      (Nat.le_add_left 3 2) hc.rebCollision_zero rfl (fun _ _ => rfl) (fun _ _ => rfl)
       (fun b hb loc hloc => by
         change inLiveTree 3 s.oldEp (s.rebDoneFlag b) (s.locState b loc) =
           inLiveTree s.rebStage s.oldEp (s.rebDoneFlag b) (s.locState b loc)
@@ -197,9 +196,8 @@ private theorem epochTickStage1Finish_spec {c U V n_max : ℕ} {θ : SeedWhp c U
       · subst hbb; omega
       · exact ⟨fun heq => hbb (sliceIdx_inj (hc.roles_valid b hb).1 hrr0.1 heq).1,
           fun heq => hbb (sliceIdx_inj (hc.roles_valid b hb).2.1 hrr0.1 heq).1⟩
-    refine step_of_inLiveTree_eq hc hom rfl hc.epochClock_lt
-      (Nat.le_add_left 2 3) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      rfl rfl rfl rfl
+    refine step_of_inLiveTree_eq hc hom hc.epochClock_lt
+      (Nat.le_add_left 2 3) rfl rfl
       (fun b hb => Function.update_of_ne (hne b hb).1 _ _)
       (fun b hb => Function.update_of_ne (hne b hb).2 _ _)
       (fun b hb loc hloc => by
@@ -260,8 +258,8 @@ theorem epochTickStage1_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
           { fs with rebQueued := rq, dirtyBuckets := db, dirtyCount := dc, stageCursor := nextCur }
         CoreFastInv c U V n_max θ s dict ∧
         (∀ b < numBucketsWhp n_max, OvermarsBucketInv c U n_max θ s b) :=
-      core_and_om_of_inLiveTree_eq _ hc hom rfl hc.epochClock_lt hc.rebStage_le
-        hc.rebCollision_zero rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      core_and_om_of_inLiveTree_eq _ hc hom hc.epochClock_lt hc.rebStage_le
+        hc.rebCollision_zero rfl
         (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ _ _ => rfl) hc.bufOld_valid
     have hstep :
         CoreFastInv c U V n_max θ fs' dict ∧

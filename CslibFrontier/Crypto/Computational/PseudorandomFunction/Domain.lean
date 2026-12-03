@@ -163,7 +163,7 @@ structure PseudorandomFunctionOn (valid : ℕ → List Bool → Bool) (outLen : 
     (family : List Bool → List Bool → List Bool) : Prop where
   /-- Deterministic polynomial-time evaluation from `(key, query)`. -/
   polyTime : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-    (encPair encBits encBits) encBits
+    (encProd encBits encBits) encBits
   /-- Valid queries under a key receive `outLen key.length`-bit answers. -/
   length_eq : ∀ key query, valid key.length query = true →
     (family key query).length = outLen key.length
