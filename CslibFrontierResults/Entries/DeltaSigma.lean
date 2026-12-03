@@ -106,13 +106,13 @@ register_result "mash-odd-seed-other-orders" where
     Cslib.Electrical.DeltaSigma.MASH.two_pow_succ_dvd_of_odd,
     Cslib.Electrical.DeltaSigma.MASH.map_acc_runState_eq_iff_of_odd_five
   ]
-  review := .agentReviewed
+  review := .recorded
   reviewNote := "The non-author review reviewer-neon-6a8b-pr10576-d checked the statements and \
     hypotheses at 165273ec97 against the machine but could not open the PDF. Table I and \
     pp. 2629–2631 were checked in the PDF (from the rendered pages) by the author and by a \
     separate-context agent that did not write this code, which also brute-forced the rows for \
     small n, as reported in the author's reply on #10576. \
-    https://github.com/cslib-community/cslib-frontier/pull/10576"
+    https://github.com/cslib-community/cslib-frontier/pull/10576#issuecomment-7367060611"
   scope := "The MASH 1-1-…-1 with modulus 2^n, a constant input, any registers and accumulator \
     seeds below 2^n with the first one odd; as for the order-3 entry, the table's sequence \
     lengths are read as the return period of the accumulators. Order 2: every return is at a \
