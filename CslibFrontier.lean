@@ -7549,6 +7549,7 @@ public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.OptimalMSF.
 public import CslibFrontier.Foundations.Data.Code.Plotkin.Asymptotic
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Node.Neighbors
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Hyperplane
+public import CslibFrontier.Computability.Circuit.Arithmetic.MultilinearSpecialization
 public import CslibFrontier.Computability.QueryComplexity.Relations
 public import CslibFrontier.Computability.PCP.Approximation.MaxThreeSAT
 public import CslibFrontier.Foundations.Computability.KleenePost
