@@ -44,7 +44,7 @@ example : ¬ unitConflict.Satisfiable :=
 `SearchDAG.toCNFRefutableInSize`. -/
 theorem unitConflict_bridge_roundtrip :
     (∃ B : SearchDAG 1 unitConflict, B.size = 3 ∧
-      ∀ u, ∀ c ∈ B.stripTautologies.recs u, ¬ Clause.IsTautology c) ∧
+      ∀ u, ∀ c ∈ B.stripTautologies.recs u, CNF.isTautClause c = false) ∧
     unitConflict.RefutableInSize 3 := by
   have hp₁ : unitConflict.IsProof [[(0, true)]] :=
     CNF.IsProof.nil.mem List.mem_cons_self
@@ -64,7 +64,7 @@ theorem unitConflict_bridge_roundtrip :
     exact hsz' ▸ B'.toCNFRefutableInSize
   have hrestr : (unitConflict.restrictBy fun _ => none) = unitConflict := by decide
   rw [hrestr] at hB'_ref
-  exact ⟨⟨B, hsz, B.not_isTautology_mem_stripTautologies⟩, hB'_ref⟩
+  exact ⟨⟨B, hsz, B.isTautClause_eq_false_of_mem_stripTautologies⟩, hB'_ref⟩
 
 /-- Direct 3-vertex branching `1`-program for `unitConflict` (querying `x₀` at root `0`, ending
 in sinks at vertices `1` and `2`), yielding `unitConflict.RefutableInSize 3` directly through
@@ -81,7 +81,7 @@ def unitConflictDAG : SearchDAG 1 unitConflict where
   clause_length_le u c hc := by
     match u with
     | ⟨0, _⟩ => simp at hc
-    | ⟨1, _⟩ | ⟨2, _⟩ => simp at hc; simp [hc]
+    | ⟨1, _⟩ | ⟨2, _⟩ => simp_all
   step
     | ⟨0, _⟩ => .newQuery [(0, true)] le_rfl ⟨1, by decide⟩ ⟨2, by decide⟩
         (Fin.lt_def.mpr Nat.zero_lt_one) (Fin.lt_def.mpr (Nat.zero_lt_succ 1))

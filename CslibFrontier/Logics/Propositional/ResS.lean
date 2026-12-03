@@ -7,9 +7,9 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 
+public import CslibFrontier.Logics.Propositional.CNF.Tautology
 public import CslibFrontier.Logics.Propositional.DNF
 public import CslibFrontier.Logics.Propositional.Resolution.Proof
-public import Mathlib.Data.Finset.Card
 
 /-!
 # `Res(s)` Proofs and Branching `s`-Programs
@@ -26,11 +26,7 @@ This module formalizes Krajíček's `s`-DNF resolution system `Res(s)` and the d
   (`SearchDAG.restrictBy`), fixed-size syntactic tautology removal
   (`SearchDAG.stripTautologies`), and the exact size-preserving equivalence between `SearchDAG 1 φ`
   and ordinary `CNF.RefutableInSize` (`SearchDAG.exists_ofCNFIsProof`,
-  `CNF.RefutableInSize.exists_searchDAG`, `SearchDAG.toCNFRefutableInSize`,
-  `CNF.refutableInSize_iff_exists_searchDAG`);
-* `DNF.IsCoveringSet`, `DNF.HasCoveringBound`, `CNF.IsCoveringSet`, and `CNF.HasCoveringBound`,
-  the bounded literal-covering predicates on DNF and CNF formulas (paired by De Morgan negation in
-  `DNF.isCoveringSet_negate_iff`).
+  `SearchDAG.toCNFRefutableInSize`, `CNF.refutableInSize_iff_exists_searchDAG`).
 
 ## Representation and size conventions
 
@@ -53,18 +49,14 @@ Compared with [DantchevGalesiMartin2019, §2 and §2.1]:
   eq. (2)), forgetting (`forget`, eq. (3)), and terminating at a falsified axiom `c ∈ φ` (`sink`)
   or at a `dead` node containing `[]`. Each edge condition uses `UnitWeakens Φ Ψ`, allowing both
   clause deletion and clause widening (eq. (3)) as well as dropping literals whose negation is
-  recorded as a unit clause `[l.negate] ∈ Φ`; `eval_of_unitWeakens` verifies that satisfied records
-  are preserved.
+  recorded as a unit clause `[l.negate] ∈ Φ`, which preserves satisfaction of records.
 * **Equivalence and restriction.** The proved size-preserving bridge is between `SearchDAG 1 φ`
   and ordinary `CNF.RefutableInSize` (`CNF.refutableInSize_iff_exists_searchDAG`), not directly
   with `ResSRefutableInSize`. Partial-assignment restriction is implemented on `SearchDAG s φ`
   (`SearchDAG.restrictBy`) at fixed allocated `size`, converting vertices whose record is killed
-  (`CNF.KilledBy`, `[] ∈ (B.recs u).restrictBy ρ`) into `dead` vertices while restricting surviving
-  records in place; `SearchDAG.stripTautologies` likewise preserves `size`.
-* **Covering predicates.** `DNF.HasCoveringBound d D` and `CNF.HasCoveringBound d Φ` define the
-  bounded-cover predicates (existence of a literal set of cardinality `< d` hitting every term or
-  clause); they do not by themselves establish a covering bound or the width-reduction step of
-  [DantchevGalesiMartin2019, §2.1, Lemma 1].
+  (`[] ∈ (B.recs u).restrictBy ρ`) into `dead` vertices while restricting surviving records in
+  place; `SearchDAG.stripTautologies` likewise preserves `size` while filtering out syntactically
+  tautological clauses (`CNF.isTautClause`).
 
 ## References
 
@@ -256,44 +248,6 @@ theorem not_satisfiable_of_refutable {N : ℕ} (h : ResSRefutableInSize s φ N) 
 
 end ResSIsProof
 
-/-! ### Bounded literal-covering predicates -/
-
-/-- A finite set of literals `L` **covers** a DNF `D` if every term of `D` contains some literal
-from `L` [DantchevGalesiMartin2019, §1.4 and §2.1]. -/
-@[expose] def DNF.IsCoveringSet (L : Finset (Literal V)) (D : DNF V) : Prop :=
-  ∀ t ∈ D, ∃ l ∈ L, l ∈ t
-
-/-- Bounded-cover predicate on DNFs: `D` admits a literal covering set of size `< d`. -/
-@[expose] def DNF.HasCoveringBound (d : ℕ) (D : DNF V) : Prop :=
-  ∃ L : Finset (Literal V), L.card < d ∧ DNF.IsCoveringSet L D
-
-/-- A finite set of literals `L` **covers** a CNF `Φ` if every clause of `Φ` contains some literal
-from `L` [DantchevGalesiMartin2019, §2.1, Lemma 1]. -/
-@[expose] def CNF.IsCoveringSet (L : Finset (Literal V)) (Φ : CNF V) : Prop :=
-  ∀ c ∈ Φ, ∃ l ∈ L, l ∈ c
-
-/-- Bounded-cover predicate on CNFs: `Φ` admits a literal covering set of size `< d`. -/
-@[expose] def CNF.HasCoveringBound (d : ℕ) (Φ : CNF V) : Prop :=
-  ∃ L : Finset (Literal V), L.card < d ∧ CNF.IsCoveringSet L Φ
-
-/-- Negating a CNF literal-covering set corresponds to covering the negated DNF. -/
-theorem DNF.isCoveringSet_negate_iff [DecidableEq V] {L : Finset (Literal V)} {Φ : CNF V} :
-    DNF.IsCoveringSet (L.image Std.Sat.Literal.negate) Φ.negate ↔ CNF.IsCoveringSet L Φ := by
-  constructor
-  · intro h c hc
-    obtain ⟨l', hl', hm⟩ := h c.negate (List.mem_map.mpr ⟨c, hc, rfl⟩)
-    obtain ⟨l, hl, rfl⟩ := Finset.mem_image.mp hl'
-    obtain ⟨m, hm', heq⟩ := List.mem_map.mp hm
-    have hml : m = l := by
-      change m.negate = l.negate at heq
-      rw [← Cslib.Logic.PL.negate_negate m, heq, Cslib.Logic.PL.negate_negate]
-    exact ⟨l, hl, hml ▸ hm'⟩
-  · intro h t ht
-    obtain ⟨c, hc, rfl⟩ := List.mem_map.mp ht
-    obtain ⟨l, hl, hlc⟩ := h c hc
-    exact ⟨Std.Sat.Literal.negate l, Finset.mem_image_of_mem _ hl,
-      List.mem_map.mpr ⟨l, hlc, rfl⟩⟩
-
 /-! ### Branching `s`-programs (search DAGs with `s`-CNF records) -/
 
 /-- Unit-aware clause weakening from source record `Φ` to target record `Ψ`: every clause `c ∈ Ψ`
@@ -427,13 +381,6 @@ theorem not_satisfiable {s : ℕ} {φ : CNF V} (B : SearchDAG s φ) : ¬ φ.Sati
   exact hwalk B.size ⟨0, B.size_pos⟩ le_rfl (by simp [B.root_eq])
 
 /-! ### Restricting a `SearchDAG` by a partial assignment -/
-
-/-- A CNF record `Φ` is **killed** by a partial assignment `ρ` when `[] ∈ Φ.restrictBy ρ`. -/
-@[expose] def _root_.Cslib.Logic.PL.CNF.KilledBy (Φ : CNF V) (ρ : V → Option Bool) : Prop :=
-  [] ∈ Φ.restrictBy ρ
-
-instance [DecidableEq V] {Φ : CNF V} {ρ : V → Option Bool} : Decidable (CNF.KilledBy Φ ρ) :=
-  inferInstanceAs (Decidable ([] ∈ Φ.restrictBy ρ))
 
 /-- If `l` is satisfied by `ρ` and `[l.negate] ∈ Φ`, then `[] ∈ Φ.restrictBy ρ`. -/
 private theorem nil_mem_restrictBy_of_negate_unit {Φ : CNF V}
@@ -616,13 +563,12 @@ def restrictBy [DecidableEq V] {s : ℕ} {φ : CNF V} (B : SearchDAG s φ)
   step u := restrictStep ρ u (B.step u)
 
 @[simp] theorem restrictBy_size [DecidableEq V] {s : ℕ} {φ : CNF V} (B : SearchDAG s φ)
-    (ρ : V → Option Bool) : (B.restrictBy ρ).size = B.size := by
-  rfl
+    (ρ : V → Option Bool) : (B.restrictBy ρ).size = B.size := by rfl
 
 @[simp] theorem restrictBy_recs [DecidableEq V] {s : ℕ} {φ : CNF V} (B : SearchDAG s φ)
     (ρ : V → Option Bool) (u : Fin (B.restrictBy ρ).size) :
-    (B.restrictBy ρ).recs u = (B.recs ⟨u.val, B.restrictBy_size ρ ▸ u.isLt⟩).restrictBy ρ := by
-  rfl
+    (B.restrictBy ρ).recs u =
+      (B.recs ⟨u.val, B.restrictBy_size ρ ▸ u.isLt⟩).restrictBy ρ := by rfl
 
 /-! ### Size-preserving equivalence between `SearchDAG 1` and `CNF.RefutableInSize` -/
 
@@ -715,14 +661,6 @@ theorem exists_ofCNFIsProof [DecidableEq V] {φ : CNF V} {ls : List (Clause V)} 
     · exact hbuild u (by simp [recAt, h0])
   exact ⟨⟨ls.length, hpos, recAt, by simp [recAt], hclause,
     fun u => Classical.choice (hstep u)⟩, rfl⟩
-
-/-- Any ordinary resolution refutation of `φ` of size at most `N` yields a `SearchDAG 1 φ` of
-vertex count at most `N` [DantchevGalesiMartin2019, §2.1]. -/
-theorem _root_.Cslib.Logic.PL.CNF.RefutableInSize.exists_searchDAG [DecidableEq V] {φ : CNF V}
-    {N : ℕ} (h : φ.RefutableInSize N) : ∃ B : SearchDAG 1 φ, B.size ≤ N := by
-  obtain ⟨ls, hproof, hnil, hlen⟩ := h
-  obtain ⟨B, hsz⟩ := exists_ofCNFIsProof hproof hnil
-  exact ⟨B, hsz ▸ hlen⟩
 
 private def Consistent1CNF (Φ : CNF V) : Prop :=
   [] ∉ Φ ∧ ∀ l : Literal V, [l] ∈ Φ → [Std.Sat.Literal.negate l] ∉ Φ
@@ -891,7 +829,7 @@ theorem toCNFRefutableInSize [DecidableEq V] {φ : CNF V} (B : SearchDAG 1 φ) :
 and branching `1`-programs (`SearchDAG 1 φ`) [DantchevGalesiMartin2019, §2.1]. -/
 theorem _root_.Cslib.Logic.PL.CNF.refutableInSize_iff_exists_searchDAG [DecidableEq V]
     {φ : CNF V} {N : ℕ} : φ.RefutableInSize N ↔ ∃ B : SearchDAG 1 φ, B.size ≤ N :=
-  ⟨CNF.RefutableInSize.exists_searchDAG,
+  ⟨fun ⟨_, hp, hnil, hlen⟩ => let ⟨B, hsz⟩ := exists_ofCNFIsProof hp hnil; ⟨B, hsz ▸ hlen⟩,
     fun ⟨B, hB⟩ => let ⟨ls, hp, hnil, hlen⟩ := B.toCNFRefutableInSize;
       ⟨ls, hp, hnil, hlen.trans hB⟩⟩
 
@@ -899,85 +837,82 @@ end SearchDAG
 
 /-! ### Fixed-size syntactic tautology removal on `SearchDAG` -/
 
-/-- A clause is a syntactic tautology if it contains both a literal and its negation. -/
-@[expose] def Clause.IsTautology (c : Clause V) : Prop :=
-  ∃ l ∈ c, Std.Sat.Literal.negate l ∈ c
+private theorem isTautClause_iff [DecidableEq V] {c : Clause V} :
+    CNF.isTautClause c = true ↔ ∃ l ∈ c, Std.Sat.Literal.negate l ∈ c := by
+  simp [CNF.isTautClause]
 
-instance [DecidableEq V] (c : Clause V) : Decidable (Clause.IsTautology c) :=
-  inferInstanceAs (Decidable (∃ l ∈ c, Std.Sat.Literal.negate l ∈ c))
+private theorem isTautClause_singleton [DecidableEq V] (l : Literal V) :
+    CNF.isTautClause [l] = false :=
+  Bool.eq_false_iff.mpr fun h => by
+    obtain ⟨m, hm, hneg⟩ := isTautClause_iff.mp h
+    rw [List.mem_singleton] at hm hneg
+    exact negate_ne_self l (hm ▸ hneg)
 
-/-- No singleton clause `[l]` is a syntactic tautology. -/
-theorem Clause.not_isTautology_singleton (l : Literal V) : ¬ Clause.IsTautology [l] := by
-  rintro ⟨m, hm, hneg⟩
-  rw [List.mem_singleton] at hm hneg
-  exact negate_ne_self l (hm ▸ hneg)
+private theorem isTautClause_nil [DecidableEq V] : CNF.isTautClause ([] : Clause V) = false := rfl
 
-/-- The empty clause `[]` is not a syntactic tautology. -/
-theorem Clause.not_isTautology_nil : ¬ Clause.IsTautology ([] : Clause V) := by
-  rintro ⟨_, ⟨⟩, -⟩
+private theorem isTautClause_eq_false_of_append [DecidableEq V] {J₁ J₂ : Clause V}
+    (h : CNF.isTautClause (J₁ ++ J₂) = false) :
+    CNF.isTautClause J₁ = false ∧ CNF.isTautClause J₂ = false :=
+  ⟨Bool.eq_false_iff.mpr fun h1 => by
+      obtain ⟨l, hl, hn⟩ := isTautClause_iff.mp (by simpa using h1)
+      exact Bool.false_ne_true (h.symm.trans (isTautClause_iff.mpr
+        ⟨l, List.mem_append_left _ hl, List.mem_append_left _ hn⟩)),
+    Bool.eq_false_iff.mpr fun h2 => by
+      obtain ⟨l, hl, hn⟩ := isTautClause_iff.mp (by simpa using h2)
+      exact Bool.false_ne_true (h.symm.trans (isTautClause_iff.mpr
+        ⟨l, List.mem_append_right _ hl, List.mem_append_right _ hn⟩))⟩
 
-/-- If `J₁ ++ J₂` is not a tautology, then neither `J₁` nor `J₂` is a tautology. -/
-theorem Clause.not_isTautology_append {J₁ J₂ : Clause V}
-    (h : ¬ Clause.IsTautology (J₁ ++ J₂)) :
-    ¬ Clause.IsTautology J₁ ∧ ¬ Clause.IsTautology J₂ :=
-  ⟨fun ⟨l, h1, h2⟩ => h ⟨l, List.mem_append_left _ h1, List.mem_append_left _ h2⟩,
-    fun ⟨l, h1, h2⟩ => h ⟨l, List.mem_append_right _ h1, List.mem_append_right _ h2⟩⟩
-
-/-- Drop all syntactically tautological clauses from a CNF record. -/
-@[expose] def stripTautRec [DecidableEq V] (Φ : CNF V) : CNF V :=
-  Φ.filter fun c => decide (¬ Clause.IsTautology c)
+private def stripTautRec [DecidableEq V] (Φ : CNF V) : CNF V :=
+  Φ.filter (!CNF.isTautClause ·)
 
 @[simp] private theorem mem_stripTautRec [DecidableEq V] {Φ : CNF V} {c : Clause V} :
-    c ∈ stripTautRec Φ ↔ c ∈ Φ ∧ ¬ Clause.IsTautology c := by
+    c ∈ stripTautRec Φ ↔ c ∈ Φ ∧ CNF.isTautClause c = false := by
   simp [stripTautRec]
 
 private theorem nil_mem_stripTautRec [DecidableEq V] {Φ : CNF V} :
     ([] : Clause V) ∈ stripTautRec Φ ↔ ([] : Clause V) ∈ Φ := by
-  simp [Clause.not_isTautology_nil]
+  simp [isTautClause_nil]
 
 private theorem singleton_mem_stripTautRec [DecidableEq V] {Φ : CNF V} {l : Literal V} :
     [l] ∈ stripTautRec Φ ↔ [l] ∈ Φ := by
-  simp [Clause.not_isTautology_singleton]
+  simp [isTautClause_singleton]
 
 /-- Unit-aware weakening from a tautological clause `c'` to a non-tautological clause `c` factors
 through a unit clause `[u] ∈ Φ`. -/
-private theorem exists_unit_of_isTautology {Φ : CNF V} {c c' : Clause V}
-    (htaut : Clause.IsTautology c') (hc : ¬ Clause.IsTautology c)
+private theorem exists_unit_of_isTautClause [DecidableEq V] {Φ : CNF V} {c c' : Clause V}
+    (htaut : CNF.isTautClause c' = true) (hc : CNF.isTautClause c = false)
     (hsub : ∀ l ∈ c', l ∈ c ∨ [Std.Sat.Literal.negate l] ∈ Φ) :
     ∃ u : Literal V, [u] ∈ Φ ∧ (u ∈ c ∨ [Std.Sat.Literal.negate u] ∈ Φ) := by
-  classical
-  obtain ⟨w, hw, hwneg⟩ := htaut
+  obtain ⟨w, hw, hwneg⟩ := isTautClause_iff.mp htaut
   by_cases hwc : w ∈ c
-  · have hwnot : Std.Sat.Literal.negate w ∉ c := fun h => hc ⟨w, hwc, h⟩
+  · have hwnot : Std.Sat.Literal.negate w ∉ c := fun h =>
+      Bool.false_ne_true (hc.symm.trans (isTautClause_iff.mpr ⟨w, hwc, h⟩))
     refine ⟨w, (hsub _ hwneg).elim (fun h => (hwnot h).elim) fun h => by simpa using h, Or.inl hwc⟩
   · have hwneg_mem : [Std.Sat.Literal.negate w] ∈ Φ :=
       (hsub w hw).elim (fun h => (hwc h).elim) id
-    refine ⟨Std.Sat.Literal.negate w, hwneg_mem, ?_⟩
-    exact (hsub _ hwneg).imp_right fun h => by simpa using h
+    exact ⟨Std.Sat.Literal.negate w, hwneg_mem,
+      (hsub _ hwneg).imp_right fun h => by simpa using h⟩
 
 /-- `CNF.UnitWeakens` is preserved by `stripTautRec`. -/
 private theorem unitWeakens_stripTautRec [DecidableEq V] {Φ Ψ : CNF V}
     (hw : CNF.UnitWeakens Φ Ψ) : CNF.UnitWeakens (stripTautRec Φ) (stripTautRec Ψ) := fun c hc => by
   obtain ⟨hcΨ, hc_nt⟩ := mem_stripTautRec.mp hc
   obtain ⟨c', hc'Φ, hsub⟩ := hw c hcΨ
-  by_cases hc't : Clause.IsTautology c'
-  · obtain ⟨u, hu_mem, hu_sub⟩ := exists_unit_of_isTautology hc't hc_nt hsub
-    exact ⟨[u], singleton_mem_stripTautRec.mpr hu_mem, fun l hl =>
-      List.mem_singleton.mp hl ▸ hu_sub.imp_right singleton_mem_stripTautRec.mpr⟩
+  cases hc't : CNF.isTautClause c'
   · exact ⟨c', mem_stripTautRec.mpr ⟨hc'Φ, hc't⟩, fun l hl =>
       (hsub l hl).imp_right singleton_mem_stripTautRec.mpr⟩
+  · obtain ⟨u, hu_mem, hu_sub⟩ := exists_unit_of_isTautClause hc't hc_nt hsub
+    exact ⟨[u], singleton_mem_stripTautRec.mpr hu_mem, fun l hl =>
+      List.mem_singleton.mp hl ▸ hu_sub.imp_right singleton_mem_stripTautRec.mpr⟩
 
-/-- When `J` is tautological, `stripTautRec (J :: Φ) = stripTautRec Φ`, so any branch edge from
-`J :: Φ` collapses to a `forget` edge from `stripTautRec Φ`. -/
 private theorem unitWeakens_stripTautRec_of_taut [DecidableEq V] {Φ Ψ : CNF V} {J : Clause V}
-    (hJt : Clause.IsTautology J) (hw : CNF.UnitWeakens (J :: Φ) Ψ) :
+    (hJt : CNF.isTautClause J = true) (hw : CNF.UnitWeakens (J :: Φ) Ψ) :
     CNF.UnitWeakens (stripTautRec Φ) (stripTautRec Ψ) := by
   have hdrop : stripTautRec (J :: Φ) = stripTautRec Φ := by simp [stripTautRec, hJt]
   exact hdrop ▸ unitWeakens_stripTautRec hw
 
-/-- When `J` is non-tautological, `stripTautRec (J :: Φ) = J :: stripTautRec Φ`. -/
 private theorem unitWeakens_stripTautRec_cons [DecidableEq V] {Φ Ψ : CNF V} {J : Clause V}
-    (hJt : ¬ Clause.IsTautology J) (hw : CNF.UnitWeakens (J :: Φ) Ψ) :
+    (hJt : CNF.isTautClause J = false) (hw : CNF.UnitWeakens (J :: Φ) Ψ) :
     CNF.UnitWeakens (J :: stripTautRec Φ) (stripTautRec Ψ) := by
   have heq : stripTautRec (J :: Φ) = J :: stripTautRec Φ := by simp [stripTautRec, hJt]
   exact heq ▸ unitWeakens_stripTautRec hw
@@ -998,9 +933,7 @@ private theorem unitWeakens_stripTautRec_cross [DecidableEq V] {Φ Ψ : CNF V} {
         have hwl : Std.Sat.Literal.negate w = l := List.mem_singleton.mp (hJ ▸ hw2)
         exact List.mem_append_left _ (List.mem_map.mpr ⟨w, hw1, by rw [hwl]⟩))
       (fun hu => List.mem_append_right _ (singleton_mem_stripTautRec.mpr hu))
-  by_cases hc't : Clause.IsTautology c'
-  · obtain ⟨x, hx_mem, hx_sub⟩ := exists_unit_of_isTautology hc't hc_nt hsub
-    exact ⟨[x], hto hx_mem, fun l hl => List.mem_singleton.mp hl ▸ hx_sub.imp_right hto⟩
+  cases hc't : CNF.isTautClause c'
   · rcases List.mem_cons.mp hc' with rfl | hc'u
     · refine ⟨[Std.Sat.Literal.negate w], List.mem_append_left _ (List.mem_map_of_mem hw1),
         fun l hl => ?_⟩
@@ -1008,71 +941,78 @@ private theorem unitWeakens_stripTautRec_cross [DecidableEq V] {Φ Ψ : CNF V} {
       exact (hsub _ hw2).imp_right fun hu => hto (by simpa using hu)
     · exact ⟨c', List.mem_append_right _ (mem_stripTautRec.mpr ⟨hc'u, hc't⟩),
         fun l hl => (hsub l hl).imp_right hto⟩
+  · obtain ⟨x, hx_mem, hx_sub⟩ := exists_unit_of_isTautClause hc't hc_nt hsub
+    exact ⟨[x], hto hx_mem, fun l hl => List.mem_singleton.mp hl ▸ hx_sub.imp_right hto⟩
 
-/-- Removing tautological clauses from every vertex record of a `SearchDAG s φ` yields a valid
-`SearchDAG s φ` of the exact same `size` with tautology-free records. -/
-noncomputable def SearchDAG.stripTautologies [DecidableEq V] {s : ℕ} {φ : CNF V}
+/-- Removing syntactically tautological clauses (`CNF.isTautClause`) from every vertex record of a
+`SearchDAG s φ` yields a valid `SearchDAG s φ` of the exact same `size` with tautology-free
+records. -/
+def SearchDAG.stripTautologies [DecidableEq V] {s : ℕ} {φ : CNF V}
     (B : SearchDAG s φ) : SearchDAG s φ where
   size := B.size
   size_pos := B.size_pos
-  recs u := stripTautRec (B.recs u)
-  root_eq := by simp [B.root_eq, stripTautRec]
-  clause_length_le u c hc := B.clause_length_le u c (mem_stripTautRec.mp hc).left
+  recs u := (B.recs u).filter (!CNF.isTautClause ·)
+  root_eq := by simp [B.root_eq]
+  clause_length_le u c hc := B.clause_length_le u c (List.mem_of_mem_filter hc)
   step u := match B.step u with
     | .dead hdead => .dead (nil_mem_stripTautRec.mpr hdead)
     | .sink c hc hkill => .sink c hc fun l hl => singleton_mem_stripTautRec.mpr (hkill l hl)
     | .forget next hnext hw => .forget next hnext (unitWeakens_stripTautRec hw)
     | .newQuery J hJ yes no hy hn hyw hnw =>
-      if hJt : Clause.IsTautology J then
+      if hJt : CNF.isTautClause J = true then
         .forget yes hy (unitWeakens_stripTautRec_of_taut hJt hyw)
       else
-        .newQuery J hJ yes no hy hn (unitWeakens_stripTautRec_cons hJt hyw) (by
-          have hno : stripTautRec (J.map (fun l => [Std.Sat.Literal.negate l]) ++ B.recs u) =
-              J.map (fun l => [Std.Sat.Literal.negate l]) ++ stripTautRec (B.recs u) := by
-            simp only [stripTautRec, List.filter_append]
-            refine congrArg (· ++ stripTautRec (B.recs u)) (List.filter_eq_self.mpr fun d hd => ?_)
-            obtain ⟨_, -, rfl⟩ := List.mem_map.mp hd
-            exact decide_eq_true (Clause.not_isTautology_singleton _)
-          exact hno ▸ unitWeakens_stripTautRec hnw)
+        .newQuery J hJ yes no hy hn
+          (unitWeakens_stripTautRec_cons (Bool.eq_false_iff.mpr hJt) hyw) (by
+            have hno : stripTautRec (J.map (fun l => [Std.Sat.Literal.negate l]) ++ B.recs u) =
+                J.map (fun l => [Std.Sat.Literal.negate l]) ++ stripTautRec (B.recs u) := by
+              simp only [stripTautRec, List.filter_append]
+              refine congrArg (· ++ stripTautRec (B.recs u))
+                (List.filter_eq_self.mpr fun d hd => ?_)
+              obtain ⟨_, -, rfl⟩ := List.mem_map.mp hd
+              simp [isTautClause_singleton]
+            exact hno ▸ unitWeakens_stripTautRec hnw)
     | .splitQuery J₁ J₂ hJ₁ hJ₂ hmem yes no hy hn hyw hnw =>
-      if hmem_t : Clause.IsTautology (J₁ ++ J₂) then
-        if h1 : Clause.IsTautology J₁ then
+      if hmem_t : CNF.isTautClause (J₁ ++ J₂) = true then
+        if h1 : CNF.isTautClause J₁ = true then
           .forget yes hy (unitWeakens_stripTautRec_of_taut h1 hyw)
-        else if h2 : Clause.IsTautology J₂ then
+        else if h2 : CNF.isTautClause J₂ = true then
           .forget no hn (unitWeakens_stripTautRec_of_taut h2 hnw)
         else
+          have h1f : CNF.isTautClause J₁ = false := Bool.eq_false_iff.mpr h1
+          have h2f : CNF.isTautClause J₂ = false := Bool.eq_false_iff.mpr h2
           have hex : ∃ w ∈ J₁, Std.Sat.Literal.negate w ∈ J₂ := by
-            obtain ⟨w, hw, hwn⟩ := hmem_t
+            obtain ⟨w, hw, hwn⟩ := isTautClause_iff.mp hmem_t
             rcases List.mem_append.mp hw with hw1 | hw2 <;>
               rcases List.mem_append.mp hwn with hn1 | hn2
-            · exact (h1 ⟨w, hw1, hn1⟩).elim
+            · exact (h1 (isTautClause_iff.mpr ⟨w, hw1, hn1⟩)).elim
             · exact ⟨w, hw1, hn2⟩
             · exact ⟨Std.Sat.Literal.negate w, hn1, by simpa using hw2⟩
-            · exact (h2 ⟨w, hw2, hn2⟩).elim
+            · exact (h2 (isTautClause_iff.mpr ⟨w, hw2, hn2⟩)).elim
           have hlen1 : J₁.length ≤ s :=
             (Nat.le_add_right _ J₂.length).trans
               (List.length_append ▸ B.clause_length_le u _ hmem)
-          .newQuery J₁ hlen1 yes no hy hn (unitWeakens_stripTautRec_cons h1 hyw)
-            (unitWeakens_stripTautRec_cross hex.choose_spec.left hex.choose_spec.right hnw)
+          .newQuery J₁ hlen1 yes no hy hn (unitWeakens_stripTautRec_cons h1f hyw)
+            (by obtain ⟨_, hw1, hw2⟩ := hex; exact unitWeakens_stripTautRec_cross hw1 hw2 hnw)
       else
-        let ⟨h1, h2⟩ := Clause.not_isTautology_append hmem_t
-        .splitQuery J₁ J₂ hJ₁ hJ₂ (mem_stripTautRec.mpr ⟨hmem, hmem_t⟩) yes no hy hn
-          (unitWeakens_stripTautRec_cons h1 hyw) (unitWeakens_stripTautRec_cons h2 hnw)
+        have hmf : CNF.isTautClause (J₁ ++ J₂) = false := Bool.eq_false_iff.mpr hmem_t
+        have h12 := isTautClause_eq_false_of_append hmf
+        .splitQuery J₁ J₂ hJ₁ hJ₂ (mem_stripTautRec.mpr ⟨hmem, hmf⟩) yes no hy hn
+          (unitWeakens_stripTautRec_cons h12.left hyw)
+          (unitWeakens_stripTautRec_cons h12.right hnw)
 
 @[simp] theorem SearchDAG.stripTautologies_size [DecidableEq V] {s : ℕ} {φ : CNF V}
-    (B : SearchDAG s φ) : B.stripTautologies.size = B.size := by
-  rfl
+    (B : SearchDAG s φ) : B.stripTautologies.size = B.size := by rfl
 
 @[simp] theorem SearchDAG.stripTautologies_recs [DecidableEq V] {s : ℕ} {φ : CNF V}
     (B : SearchDAG s φ) (u : Fin B.stripTautologies.size) :
     B.stripTautologies.recs u =
-      stripTautRec (B.recs ⟨u.val, B.stripTautologies_size ▸ u.isLt⟩) := by
-  rfl
+      (B.recs ⟨u.val, B.stripTautologies_size ▸ u.isLt⟩).filter (!CNF.isTautClause ·) := by rfl
 
-/-- No record clause in `B.stripTautologies` is a syntactic tautology. -/
-theorem SearchDAG.not_isTautology_mem_stripTautologies [DecidableEq V] {s : ℕ} {φ : CNF V}
-    (B : SearchDAG s φ) (u : Fin B.stripTautologies.size) {c : Clause V}
-    (hc : c ∈ B.stripTautologies.recs u) : ¬ Clause.IsTautology c :=
+/-- No record clause in `B.stripTautologies` is a syntactic tautology (`CNF.isTautClause`). -/
+theorem SearchDAG.isTautClause_eq_false_of_mem_stripTautologies [DecidableEq V] {s : ℕ}
+    {φ : CNF V} (B : SearchDAG s φ) (u : Fin B.stripTautologies.size) {c : Clause V}
+    (hc : c ∈ B.stripTautologies.recs u) : CNF.isTautClause c = false :=
   (mem_stripTautRec.mp hc).right
 
 end Cslib.Logic.PL
