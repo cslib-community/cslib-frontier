@@ -9,25 +9,24 @@ module
 
 public import CslibFrontier.Crypto.Computational.KurosawaDesmedt
 public import CslibFrontierTests.Crypto.PrimeFieldGroups
-public import CslibFrontier.Probability.PMF
 
 /-!
-# Kurosawa–Desmedt KEM: checked instances
+# Kurosawa–Desmedt KEM: boundary checks on `ZMod 7`
 
-Concrete runs in the group `ZMod 7` of the shared fixture `PrimeFieldGroups.primeFields`
-(generator `1`), with second generator `u = 3` (`α = 3`) and the tag function `t(a, b) = a + b`:
+Concrete `decide` boundary tests in `ZMod 7` (`PrimeFieldGroups.primeFields`, generator `1`,
+second generator `u = 3`, tag function `t(a, b) = a + b`):
 
-1. **Correctness**: for the secret key `(1, 2, 3, 4)`, decapsulation recovers the encapsulated key
-   for every randomness `r`.
-2. **Valid versus invalid ciphertexts**: the secret keys `(1, 2, 3, 4)` and `(4, 1, 3, 4)` have the
-   same public key; they agree on the Diffie–Hellman ciphertext `(2, 6)` but not on the
-   non-Diffie–Hellman ciphertext `(2, 4)`.
-3. **Smoothness and the $\text{universal}_2$ property**: in fiber coordinates, the key of the
-   non-Diffie–Hellman challenge `(2, 4)` runs through all of `ZMod 7` as `ξ` varies, and the key of
-   the non-Diffie–Hellman query `(1, 4)` (tag `5 ≠ 6`) runs through all of `ZMod 7` as `τ₂` varies
-   with the challenge key fixed, so it hits any target with probability `1 / 7`.
-4. **Tag collision**: `(2, 5) = 2 • (1, 6)` has the same tag `0` as `(1, 6)`, and its key is twice
-   the key of `(1, 6)`.
+1. **KEM encapsulation/decapsulation boundary**: `(kdKEM primeFields d₇ tag₇).decaps` recovers
+   the encapsulated key for every `r : ZMod 7`; distinct secret keys `sk₁ = (1, 2, 3, 4)` and
+   `sk₂ = (4, 1, 3, 4)` sharing the same public key agree on the Diffie–Hellman ciphertext `(2, 6)`
+   but disagree on the non-Diffie–Hellman ciphertext `(2, 4)`.
+2. **Fiber bijection and `τ₂`-independence vs `τ₂`-dependence boundary**: `fiberKeyEquiv`
+   round-trips on `sk₁`; on the challenge ciphertext `(2, 4)` with tag `6`, `decaps` is constant
+   across all `τ₂ : ZMod 7`, whereas on the non-Diffie–Hellman query `(1, 4)` with distinct tag
+   `5 ≠ 6`, `decaps` varies bijectively with `τ₂`.
+3. **Tag-collision malleability boundary**: `(2, 5) = 2 • (1, 6)` collides on tag `0` with
+   `(1, 6)` and doubles its decapsulated key, whereas `(2, 4) = 2 • (1, 2)` does not collide
+   (`tag₇ 2 4 = 6 ≠ 3 = tag₇ 1 2`) and does not double the decapsulated key.
 -/
 
 public section
@@ -35,7 +34,6 @@ public section
 namespace CslibFrontierTests.Crypto.KurosawaDesmedt
 
 open Cslib.Crypto Cslib.Crypto.KurosawaDesmedt CslibFrontierTests.Crypto.PrimeFieldGroups
-open Cslib.Probability
 
 /-- The prime `7` as group parameters. -/
 abbrev d₇ : PrimeDesc := ⟨7, by decide⟩
@@ -49,52 +47,42 @@ abbrev d₇ : PrimeDesc := ⟨7, by decide⟩
 /-- The secret key `(4, 1, 3, 4)`, with the same public key as `sk₁` for `u = 3`. -/
 @[expose] def sk₂ : SecretKey primeFields d₇ := ⟨4, 1, 3, 4⟩
 
-/-- A ciphertext of `ZMod 7`. -/
+/-- A ciphertext in `ZMod 7`. -/
 @[expose] def ct (a b : ZMod 7) : Ciphertext primeFields d₇ := ⟨a, b⟩
 
-/-! ### Correctness and valid versus invalid ciphertexts -/
-
-example : ∀ r : ZMod 7,
-    decaps tag₇ sk₁ (encapsCt (publicKey sk₁ (3 : ZMod 7)) r) =
-      encapsKey tag₇ (publicKey sk₁ (3 : ZMod 7)) r := by
-  decide
+/-! ### `kdKEM` round-trip and valid vs invalid ciphertexts -/
 
 example :
-    (publicKey sk₁ (3 : ZMod 7)).c = (publicKey sk₂ (3 : ZMod 7)).c ∧
-      (publicKey sk₁ (3 : ZMod 7)).e = (publicKey sk₂ (3 : ZMod 7)).e ∧
-      decaps tag₇ sk₁ (ct 2 6) = decaps tag₇ sk₂ (ct 2 6) ∧
-      decaps tag₇ sk₁ (ct 2 4) ≠ decaps tag₇ sk₂ (ct 2 4) := by
+    (∀ r : ZMod 7,
+      (kdKEM primeFields d₇ tag₇).decaps sk₁ (encapsCt (publicKey sk₁ (3 : ZMod 7)) r) =
+        some (encapsKey tag₇ (publicKey sk₁ (3 : ZMod 7)) r)) ∧
+    publicKey sk₁ (3 : ZMod 7) = publicKey sk₂ (3 : ZMod 7) ∧
+    (kdKEM primeFields d₇ tag₇).decaps sk₁ (ct 2 6) =
+      (kdKEM primeFields d₇ tag₇).decaps sk₂ (ct 2 6) ∧
+    (kdKEM primeFields d₇ tag₇).decaps sk₁ (ct 2 4) ≠
+      (kdKEM primeFields d₇ tag₇).decaps sk₂ (ct 2 4) := by
+  simp only [kdKEM]
   decide
 
-/-! ### Smoothness and the universal₂ property -/
+/-! ### `fiberKeyEquiv` round-trip and `τ₂`-independence vs `τ₂`-dependence -/
 
--- In fiber coordinates `(δ₁, δ₂, τ₂) = (1, 2, 3)`, the challenge key runs through `ZMod 7` as `ξ`
--- varies; with `ξ = 5` also fixed, the key of the query `(1, 4)` runs through `ZMod 7` as `τ₂`
--- varies.
 example :
-    Function.Bijective (fun ξ : ZMod 7 =>
-        decaps tag₇ (fiberKey (F := primeFields) (d := d₇) 3 6 1 2 ξ 3) (ct 2 4)) ∧
-      Function.Bijective (fun τ₂ : ZMod 7 =>
-        decaps tag₇ (fiberKey (F := primeFields) (d := d₇) 3 6 1 2 5 τ₂) (ct 1 4)) := by
+    (fiberKeyEquiv primeFields d₇ 3 6).symm sk₁ = ((0, 1), (5, 4)) ∧
+    fiberKeyEquiv primeFields d₇ 3 6 ((0, 1), (5, 4)) = sk₁ ∧
+    (∀ τ₂ : ZMod 7,
+      decaps tag₇ (fiberKey (F := primeFields) (d := d₇) 3 6 0 1 5 τ₂) (ct 2 4) =
+        decaps tag₇ sk₁ (ct 2 4)) ∧
+    Function.Bijective (fun τ₂ : ZMod 7 =>
+      decaps tag₇ (fiberKey (F := primeFields) (d := d₇) 3 6 0 1 5 τ₂) (ct 1 4)) := by
   decide
 
-/-- The key of the query `(1, 4)` hits any target with probability `1 / 7`, given the public key
-and the key of the challenge `(2, 4)` (fiber coordinates `δ₁, δ₂, ξ`): the side conditions of
-`decaps_fiberKey_query_apply_of_ne` (non-Diffie–Hellman query, distinct tags) hold. -/
-theorem query_apply_eq (δ₁ δ₂ ξ z : ZMod 7) :
-    ((PMF.uniformOfFintype (ZMod 7)).map fun τ₂ =>
-      decaps tag₇ (fiberKey (F := primeFields) (d := d₇) 3 6 δ₁ δ₂ ξ τ₂)
-        ⟨(1 : ZMod 7) • (1 : ZMod 7), (4 : ZMod 7) • (1 : ZMod 7)⟩) z = (7 : ENNReal)⁻¹ := by
-  have hγ : (4 : ZMod 7) ≠ 3 * 1 := by decide
-  have hρ : tag₇ ((1 : ZMod 7) • (1 : ZMod 7)) ((4 : ZMod 7) • (1 : ZMod 7)) ≠ 6 := by decide
-  exact decaps_fiberKey_query_apply_of_ne (F := primeFields) (d := d₇) tag₇ hγ hρ δ₁ δ₂ ξ z
-
-/-! ### Tag collision -/
+/-! ### Tag-collision vs non-collision boundary -/
 
 example :
     tag₇ 2 5 = tag₇ 1 6 ∧
-      decaps tag₇ sk₁ (ct 2 5) = 2 • decaps tag₇ sk₁ (ct 1 6) ∧
-      decaps tag₇ sk₂ (ct 2 5) = 2 • decaps tag₇ sk₂ (ct 1 6) := by
+    decaps tag₇ sk₁ (ct 2 5) = 2 • decaps tag₇ sk₁ (ct 1 6) ∧
+    tag₇ 2 4 ≠ tag₇ 1 2 ∧
+    decaps tag₇ sk₁ (ct 2 4) ≠ 2 • decaps tag₇ sk₁ (ct 1 2) := by
   decide
 
 end CslibFrontierTests.Crypto.KurosawaDesmedt
