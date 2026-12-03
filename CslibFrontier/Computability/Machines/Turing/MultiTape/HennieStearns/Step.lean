@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Encode
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Run
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ConfinedRun
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Op
 import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Track
@@ -74,11 +75,13 @@ def opsTime (mv : Fin k → SignType) (i₀ : ℕ) (Z : Fin k → ZTrack Symbol)
 /-- **The moves of the moving tracks.** -/
 theorem runFrom_ops (q : State) (mv : Fin k → SignType) (p : Fin (input.length + 2))
     (out : List (HSym k Symbol)) (i₀ : ℕ) (Z : Fin k → ZTrack Symbol) (J : ℕ)
-    (hV : ∀ i, (Z i).Valid J) :
+    (hV : ∀ i, (Z i).Valid J) {B : ℕ}
+    (hB : ∀ i : Fin k, i₀ ≤ i.val → mv i ≠ 0 → 2 ^ (Z i).trig J (srcSide mv i) ≤ B) :
     ∃ T J', T ≤ opsTime mv i₀ Z J ∧ J ≤ J' ∧ (∀ i, (movedFrom mv i₀ Z J i).Valid J') ∧
-      (hennieStearns tm).runFrom (hcfg (some (startOp q mv i₀)) p (encA Z J none) (encB [] [])
-        0 1 out) T =
-      hcfg (some (.apply q)) p (encA (movedFrom mv i₀ Z J) J' none) (encB [] []) 0 1 out := by
+      ConfinedRun (hennieStearns tm)
+        (hcfg (some (startOp q mv i₀)) p (encA Z J none) (encB [] []) 0 1 out)
+        (hcfg (some (.apply q)) p (encA (movedFrom mv i₀ Z J) J' none) (encB [] []) 0 1 out)
+        T (80 * B + 2) := by
   rcases hn : nextMoving mv i₀ with _ | i
   · have h0 := nextMoving_none hn
     have hZ : movedFrom mv i₀ Z J = Z := funext fun i => by
@@ -87,9 +90,9 @@ theorem runFrom_ops (q : State) (mv : Fin k → SignType) (p : Fin (input.length
       · exact absurd (h0 i h.1) h.2
       · rfl
     refine ⟨0, J, Nat.zero_le _, le_rfl, fun i => by rw [hZ]; exact hV i, ?_⟩
-    rw [hZ]
-    simp only [startOp, hn]
-    rfl
+    apply ConfinedRun.of_time
+    · simp [hZ, startOp, hn, runFrom]
+    · intro i; fin_cases i <;> simp [hcfg, show |(1 : ℤ)| = 1 by decide] <;> omega
   · obtain ⟨hi₀, hmi, hbelow⟩ := nextMoving_some hn
     set s := srcSide mv i
     set Z₁ := Function.update Z i ((Z i).move J s)
@@ -104,7 +107,12 @@ theorem runFrom_ops (q : State) (mv : Fin k → SignType) (p : Fin (input.length
         · exact (hV i').move_of_lt (lt_of_le_of_ne (ZTrack.trig_le (hV i') s) hj)
       · simp only [Z₁, Function.update_of_ne h]
         exact (hV i').mono hJ₁
-    obtain ⟨T, J', hT, hJ', hV', hrun⟩ := runFrom_ops q mv p out (i.val + 1) Z₁ J₁ hV₁
+    have hB₁ (i' : Fin k) (hi' : i.val + 1 ≤ i'.val) (hm : mv i' ≠ 0) :
+        2 ^ (Z₁ i').trig J₁ (srcSide mv i') ≤ B := by
+      have hne : i' ≠ i := fun e => by subst i'; omega
+      simpa only [Z₁, Function.update_of_ne hne, ZTrack.trig_mono (hV i') hJ₁] using
+        hB i' (by omega) hm
+    obtain ⟨T, J', hT, hJ', hV', hrun⟩ := runFrom_ops q mv p out (i.val + 1) Z₁ J₁ hV₁ hB₁
     have hZ : movedFrom mv (i.val + 1) Z₁ J₁ = movedFrom mv i₀ Z J := funext fun i' => by
       simp only [movedFrom, Z₁]
       by_cases h : i' = i
@@ -133,12 +141,14 @@ theorem runFrom_ops (q : State) (mv : Fin k → SignType) (p : Fin (input.length
       rw [hsum]
       have := opTime_le (hV i) s
       omega
-    · rw [runFrom_add]
-      have hop := runFrom_op tm q mv i p out Z hV
-      simp only [startOp, hn]
-      rw [show hcfg (some (HState.op q mv i Phase.scan)) p (encA Z J none) (encB [] []) 0 1 out =
-        C q mv i p out .scan (encA Z J none) (encB [] []) 0 1 from rfl, hop, ← hZ]
-      exact hrun
+    · rw [← hZ]
+      apply ConfinedRun.trans _ hrun
+      apply ConfinedRun.of_time
+      · simp only [startOp, hn]
+        exact runFrom_op tm q mv i p out Z hV
+      · have htime := (opTime_le (hV i) s).trans (Nat.mul_le_mul_left 80 (hB i hi₀ hmi))
+        intro l
+        fin_cases l <;> simp [hcfg, show |(1 : ℤ)| = 1 by decide] <;> omega
 termination_by k - i₀
 decreasing_by omega
 
