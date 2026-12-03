@@ -80,9 +80,8 @@ Session j ∈ Fin m  (committer P_0, receiver P_1; independent local slot (stC_j
   #5293). The commitment itself is **malleable**: from `c = (c₁, c₂)` for `b` with randomness `r`,
   the pair `(u - c₁, v - c₂)` is a commitment to `!b` with randomness `-r`, and an opening of `c`
   yields an opening of it. Nothing in this development excludes malleability or establishes that
-  CRS reuse is safe under uniform corruption; bidirectional or multi-committer sessions are outside
-  `fcom.multiSession (Fin m)` and require non-malleable commitments or independent reference
-  strings (cf. [CanettiFischlin2001], [CanettiRabin2003]).
+  CRS reuse is safe under uniform corruption, and bidirectional or multi-committer session
+  configurations are outside this development and outside `fcom.multiSession (Fin m)`.
 * **Relationship to single-session `CRSCommitment`:** `JucCRSSlot` factors one session's committer
   and receiver state as a named structure (leaving `CRSCommitment`'s pair-typed state and word
   codecs untouched); `jucCRSHybridAt_handle_inl_eq_crsCommitHybridAt` and
