@@ -54,10 +54,12 @@ by an untrusted generator; the kernel checks that its transfer function is `W`:
   Sturm checks that the denominators have no root on `[0, ∞)`.
 * `droop_transferFunction_pdn`: the same for the flattened 49-state netlist `pdnText`, one
   branch per capacitor, through the parallel sum of `AM62PxPDN.pdn_transferFunction_eq`.
-* `stepResponse_eq_of_transferFunction_eq`, `droop_unique`: any linear system, of any state
-  dimension, with transfer function `(1 + τ s)⁻¹ Z (s)` at real `s > ω` has the same step
-  response as `droopLTI` (Lerch's theorem, `LTISystem.responseKernel_eq_of_transferFunction_eq`).
-  So the droop below is a property of the impedance of the netlist, not of the realization.
+* `droop_unique`: any linear system, of any state dimension, with transfer function
+  `(1 + τ s)⁻¹ Z (s)` at real `s > ω` has the same step response as `droopLTI`. The step
+  response is the output of the solution started at rest
+  (`LTISystem.IsSolutionOn.output_eq_stepResponse`), and the transfer function determines that
+  output (`LTISystem.IsSolutionOn.output_eq_of_transferFunction_eq`, by Lerch's theorem). So the
+  droop below is a property of the impedance of the netlist, not of the realization.
 
 ## Frequency and time domain, kept apart
 
@@ -330,21 +332,6 @@ theorem droop_transferFunction_pdn {s : ℝ} (hs : 0 < s) :
 
 /-! ### The droop is determined by the impedance -/
 
-/-- **The transfer function determines the step response.** Two systems with the same input and
-output spaces, possibly different state spaces, and equal transfer functions at every real
-`s > ω` have the same step response at every `t ≥ 0`. -/
-theorem stepResponse_eq_of_transferFunction_eq {n n' m p : Type*} [Fintype n] [DecidableEq n]
-    [Fintype n'] [DecidableEq n'] [Fintype m] [Fintype p] {S : LTISystem n m p}
-    {S' : LTISystem n' m p}
-    {ω : ℝ} (h : ∀ s : ℝ, ω < s → S.transferFunction (s : ℂ) = S'.transferFunction (s : ℂ))
-    (v : m → ℝ) {t : ℝ} (ht : 0 ≤ t) : S.stepResponse v t = S'.stepResponse v t := by
-  rw [LTISystem.stepResponse_def, LTISystem.stepResponse_def,
-    LTISystem.D_eq_of_transferFunction_eq h]
-  congr 1
-  refine intervalIntegral.integral_congr fun τ hτ => ?_
-  rw [uIcc_of_le ht] at hτ
-  rw [LTISystem.responseKernel_eq_of_transferFunction_eq h (sub_nonneg.2 hτ.2)]
-
 /-- **The droop is a property of the netlist's impedance.** Every single-input single-output
 system whose transfer function is `(1 + τ s)⁻¹ Z (s)` at every real `s > ω`, with `Z` the
 driving-point impedance of `lumpText`, has the step response of `droopLTI`. -/
@@ -354,12 +341,17 @@ theorem droop_unique {n : Type*} [Fintype n] [DecidableEq n] {S : LTISystem n (F
         (lumpParsed.netlist.sparseRealization lumpCert.dec lumpCert.real lumpParsed.probes) s)
     (v : Fin 1 → ℝ) {t : ℝ} (ht : 0 ≤ t) :
     S.stepResponse v t = droopLTI.toSystem.stepResponse v t := by
-  refine stepResponse_eq_of_transferFunction_eq (ω := max ω 0) (fun s hs => ?_) v ht
-  ext i j
-  fin_cases i
-  fin_cases j
-  exact (h s (lt_of_le_of_lt (le_max_left _ _) hs)).trans
-    (droop_transferFunction (lt_of_le_of_lt (le_max_right _ _) hs)).symm
+  have hH : ∀ s : ℝ, max ω 0 < s →
+      S.transferFunction s = droopLTI.toSystem.transferFunction s := fun s hs => by
+    ext i j
+    fin_cases i
+    fin_cases j
+    exact (h s (lt_of_le_of_lt (le_max_left _ _) hs)).trans
+      (droop_transferFunction (lt_of_le_of_lt (le_max_right _ _) hs)).symm
+  have hx := S.isSolutionOn_Ici (u := fun _ => v) 0 continuousOn_const
+  have hx' := droopLTI.toSystem.isSolutionOn_Ici (u := fun _ => v) 0 continuousOn_const
+  rw [← hx.output_eq_stepResponse (by simp) ht, ← hx'.output_eq_stepResponse (by simp) ht]
+  exact hx.output_eq_of_transferFunction_eq hH (by simp) hx' (by simp) continuousOn_const ht
 
 /-! ### The step band -/
 
