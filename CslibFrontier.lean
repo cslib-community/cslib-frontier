@@ -5016,6 +5016,7 @@ public import CslibFrontier.MachineLearning.PACLearning.AgnosticVCSharp
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.RawInput
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FramePrefix
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Readback
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.StateCodec
 public import CslibFrontier.Computability.PCP.Approximation.Johnson
 public import CslibFrontier.Algorithms.MatrixMultiplication.Strassen.Coefficients
 public import CslibFrontier.Computability.Complexity.Classes.IP
@@ -9315,6 +9316,7 @@ public import CslibFrontier.Algorithms.WordRAM.Deduplicate.Program
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.FaceColors
 public import CslibFrontier.GameTheory.LoadBalancing.RelatedMixedLower
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Selection
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.KeyRegistration
 public import CslibFrontier.Computability.Circuit.Simps
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.ScatterStep
 public import CslibFrontier.Computability.Complexity.Problems.CSP.Hardness
