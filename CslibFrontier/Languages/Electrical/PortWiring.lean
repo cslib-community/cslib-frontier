@@ -88,7 +88,8 @@ zero input, and DC only.
 * `Cslib.Electrical.Port.incidence`, `Port.rename`, `Port.injection`.
 * `Cslib.Electrical.Netlist.IsPortOperatingPoint`, `Netlist.innerCurrents`,
   `Netlist.portCurrents`.
-* `Cslib.Electrical.Text.Decomposition.Paired`, `Cslib.Electrical.Text.GroundReferenced`.
+* `Cslib.Electrical.Text.Decomposition.Paired`,
+  `Cslib.Electrical.Text.Decomposition.GroundReferenced`.
 * `Decomposition.residualRow`, `Decomposition.checkPaired`, `Decomposition.pairedCert`.
 
 ## Main results
