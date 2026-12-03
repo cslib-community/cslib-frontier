@@ -195,7 +195,8 @@ open ComputableInPolyTime in
 private theorem computableInPolyTime_coinOutcome {g₀ g₁ r : β → ℕ}
     (hg₀ : ComputableInPolyTime g₀ input encNat) (hg₁ : ComputableInPolyTime g₁ input encNat)
     (hr : ComputableInPolyTime r input encNat) :
-    ComputableInPolyTime (fun b => coinOutcome (g₀ b) (g₁ b) (r b)) input (encOption encBool) := by
+    ComputableInPolyTime (fun b => coinOutcome (g₀ b) (g₁ b) (r b)) input
+      (encSilentOption encBool) := by
   unfold coinOutcome
   have h₁ := binary_lt' hr hg₁
   have h₂ := binary_lt' hr (binary_add.comp (hg₁.prod hg₀))
@@ -209,7 +210,8 @@ private theorem isPPTOn_choose {m extra : β → ℕ} {e e₀ e₁ : β → ℕ 
     (he : ComputableInPolyTime e input (encProd encNat encNat))
     (he₀ : ComputableInPolyTime e₀ input (encProd encNat encNat))
     (he₁ : ComputableInPolyTime e₁ input (encProd encNat encNat)) :
-    IsPPTOn input (encOption encBool) (fun b => choose (m b) (extra b) (e b) (e₀ b) (e₁ b)) := by
+    IsPPTOn input (encSilentOption encBool)
+      (fun b => choose (m b) (extra b) (e b) (e₀ b) (e₁ b)) := by
   have htotal := computableInPolyTime_total hm he he₀ he₁
   have hwidth : ComputableInPolyTime (fun b => coinWidth (m b) (extra b) (e b) (e₀ b) (e₁ b))
       input encUnary :=
@@ -256,7 +258,7 @@ private theorem computableInPolyTime_advance {s : β → WalkState α} {e₀ e�
     {o : β → Option Bool} (hs : ComputableInPolyTime s input (encState enc))
     (he₀ : ComputableInPolyTime e₀ input (encProd encNat encNat))
     (he₁ : ComputableInPolyTime e₁ input (encProd encNat encNat))
-    (ho : ComputableInPolyTime o input (encOption encBool)) :
+    (ho : ComputableInPolyTime o input (encSilentOption encBool)) :
     ComputableInPolyTime (fun b => R.advance (s b) (e₀ b) (e₁ b) (o b)) input (encState enc) := by
   have hc : ComputableInPolyTime (fun b => (o b).getD false) input encBool :=
     optionGetDWithInput ho (const false)
@@ -306,7 +308,7 @@ private theorem isPPTOn_walkStep
     (encProd (encProd input (encState enc)) (encProd encNat encNat)) (encProd encNat encNat)
   have hcoin : IsPPTOn
       (encProd (encProd (encProd input (encState enc)) (encProd encNat encNat))
-        (encProd encNat encNat)) (encOption encBool)
+        (encProd encNat encNat)) (encSilentOption encBool)
       (fun u : ((β × WalkState α) × (ℕ × ℕ)) × (ℕ × ℕ) =>
         choose (m u.1.1.1) (extra u.1.1.1) u.1.1.2.2.1 u.1.2 u.2) :=
     isPPTOn_choose ((hm.comp hfst).comp (hfst₁.comp hfst₂))
@@ -314,15 +316,15 @@ private theorem isPPTOn_walkStep
       (hsnd₁.comp hfst₂) hsnd₂
   have hfst₃ := ComputableInPolyTime.fst
     (encProd (encProd (encProd input (encState enc)) (encProd encNat encNat))
-      (encProd encNat encNat)) (encOption encBool)
+      (encProd encNat encNat)) (encSilentOption encBool)
   have hsnd₃ := ComputableInPolyTime.snd
     (encProd (encProd (encProd input (encState enc)) (encProd encNat encNat))
-      (encProd encNat encNat)) (encOption encBool)
+      (encProd encNat encNat)) (encSilentOption encBool)
   have hadv : ComputableInPolyTime
       (fun w : (((β × WalkState α) × (ℕ × ℕ)) × (ℕ × ℕ)) × Option Bool =>
         R.advance w.1.1.1.2 w.1.1.2 w.1.2 w.2)
       (encProd (encProd (encProd (encProd input (encState enc)) (encProd encNat encNat))
-        (encProd encNat encNat)) (encOption encBool)) (encState enc) :=
+        (encProd encNat encNat)) (encSilentOption encBool)) (encState enc) :=
     R.computableInPolyTime_advance (hsnd.comp (hfst₁.comp (hfst₂.comp hfst₃)))
       (hsnd₁.comp (hfst₂.comp hfst₃)) (hsnd₂.comp hfst₃) hsnd₃
   have h₂ : IsPPTOn
@@ -425,7 +427,7 @@ longer than `x`. -/
 private theorem isPPTOn_trial
     (hA : IsPPTOn (encProd enc (encProd encUnary encUnary)) (encProd encNat encNat)
       (Function.uncurry fun x => Function.uncurry (A x))) :
-    IsPPTOn (encLoop enc) (encOption encBits)
+    IsPPTOn (encLoop enc) (encSilentOption encBits)
       (fun a : (α × ℕ) × (ℕ × ℕ) => R.trial A a.1.1 a.1.2 a.2) := by
   obtain ⟨c, d, hcd⟩ := hA.length_le
   have hx : ComputableInPolyTime (fun a : (α × ℕ) × (ℕ × ℕ) => a.1.1) (encLoop enc) enc :=
@@ -502,7 +504,7 @@ private theorem isPPTOn_trial
         · omega
       unfold estBound at hE
       enc_len [encState, List.length_singleton] at hE ⊢)
-  have hfinish : ComputableInPolyTime (walkFinish W) (encState enc) (encOption encBits) := by
+  have hfinish : ComputableInPolyTime (walkFinish W) (encState enc) (encSilentOption encBits) := by
     unfold walkFinish
     have hnil : ComputableInPolyTime (fun s : WalkState α => decide ([] ∈ W s.1)) (encState enc)
         encBool := R.nil_mem_polytime.comp (ComputableInPolyTime.fst _ _)
@@ -520,7 +522,7 @@ private theorem isPPTOn_trial
 theorem isPPTOn_sampler
     (hA : IsPPTOn (encProd enc (encProd encUnary encUnary)) (encProd encNat encNat)
       (Function.uncurry fun x => Function.uncurry (A x))) :
-    IsPPTOn (encProd enc encUnary) (encOption encBits) (Function.uncurry (R.sampler A)) := by
+    IsPPTOn (encProd enc encUnary) (encSilentOption encBits) (Function.uncurry (R.sampler A)) := by
   have hx := ComputableInPolyTime.fst enc encUnary
   have hq := ComputableInPolyTime.snd enc encUnary
   have hlen : ComputableInPolyTime (fun a : α × ℕ => R.len a.1) (encProd enc encUnary) encUnary :=
@@ -534,24 +536,25 @@ theorem isPPTOn_sampler
       encUnary :=
     computableInPolyTime_trials
       (ComputableInPolyTime.fst (encProd enc encUnary) (encProd encNat encNat)).snd'
-  have hgood : ComputableInPolyTime (fun o : Option (List Bool) => o.isSome) (encOption encBits)
+  have hgood : ComputableInPolyTime (fun o : Option (List Bool) => o.isSome)
+    (encSilentOption encBits)
       encBool :=
-    ComputableInPolyTime.optionIsSome (ComputableInPolyTime.id' (encIn := encOption encBits))
+    ComputableInPolyTime.optionIsSome (ComputableInPolyTime.id' (encIn := encSilentOption encBits))
   have hretry := (R.isPPTOn_trial A hA).retry hgood hfuel
   have hjoin : ComputableInPolyTime (fun o : Option (Option (List Bool)) => o.join)
-      (encOption (encOption encBits)) (encOption encBits) := by
+      (encSilentOption (encSilentOption encBits)) (encSilentOption encBits) := by
     have h : (fun o : Option (Option (List Bool)) => o.join) = fun o => o.getD none := by
       funext o
       cases o <;> rfl
     rw [h]
     exact ComputableInPolyTime.optionGetDWithInput
-      (ComputableInPolyTime.id' (encIn := encOption (encOption encBits)))
+      (ComputableInPolyTime.id' (encIn := encSilentOption (encSilentOption encBits)))
       (ComputableInPolyTime.const none)
-  have hsecond : IsPPTOn (encLoop enc) (encOption encBits)
+  have hsecond : IsPPTOn (encLoop enc) (encSilentOption encBits)
       (fun a : (α × ℕ) × (ℕ × ℕ) => Option.join <$> OracleComp.retry
         (fun o : Option (List Bool) => o.isSome) (R.trial A a.1.1 a.1.2 a.2) (trials a.1.2)) :=
     hretry.map hjoin
-  have h : IsPPTOn (encProd enc encUnary) (encOption encBits) (fun a : α × ℕ => do
+  have h : IsPPTOn (encProd enc encUnary) (encSilentOption encBits) (fun a : α × ℕ => do
       let e ← R.nodeEstimate A (counterAccuracy (R.len a.1)) (precision (R.len a.1) a.2) a.1
       Option.join <$> OracleComp.retry (fun o : Option (List Bool) => o.isSome)
         (R.trial A a.1 a.2 e) (trials a.2)) :=

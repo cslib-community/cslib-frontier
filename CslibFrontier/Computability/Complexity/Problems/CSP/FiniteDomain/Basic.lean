@@ -84,12 +84,12 @@ theorem exactCSPSAT_mem_NP {D : Type*} [Finite D]
       dsimp only [toDecl]
       fun_prop
     have hcompile : ComputableInPolyTime compile
-        (encCSP encRel encNat) (encCSP (encOption encRel) encNat) :=
+        (encCSP encRel encNat) (encCSP (encSilentOption encRel) encNat) :=
       (CSP.computableInPolyTime_toBoolean encRel q).comp htoDecl
     let reject : CSP (Option Rel) ℕ := CSP.malformedReject arityB none
     have hreject : reject ∉ CSPSAT arityB (CSP.semBoolean q semFin) :=
       fun h ↦ CSP.not_wellFormed_malformedReject arityB none h.1
-    have hred : PolyTimeReducible (encCSP encRel encNat) (encCSP (encOption encRel) encNat)
+    have hred : PolyTimeReducible (encCSP encRel encNat) (encCSP (encSilentOption encRel) encNat)
         (ExactCSPSAT D arity sem) (CSPSAT arityB (CSP.semBoolean q semFin)) := by
       refine ExactCSPSAT.polyTimeReducible_of_guard encRel arity sem reject hcompile
         (fun F hwf ↦ ?_) hreject
@@ -119,7 +119,7 @@ theorem exactCSPSAT_mem_NP {D : Type*} [Finite D]
       · rintro ⟨σ, hσ⟩
         refine ⟨eD.symm ∘ σ, ?_⟩
         simpa [CSP.eval, Constraint.eval, semFin, List.map_map, Function.comp_def] using hσ
-    exact hred.mem_NP (CSPSAT.mem_NP (encOption encRel) arityB (CSP.semBoolean q semFin))
+    exact hred.mem_NP (CSPSAT.mem_NP (encSilentOption encRel) arityB (CSP.semBoolean q semFin))
   · have hemp : ExactCSPSAT D arity sem = ∅ := by
       ext F
       simp only [ExactCSPSAT.mem_iff, Set.mem_empty_iff_false, iff_false]

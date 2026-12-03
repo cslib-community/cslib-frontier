@@ -73,7 +73,7 @@ def Frame.fields (f : Frame) : (QBF.Kind × ℕ) × Option Bool × List (QBF.Kin
 
 /-- The encoding of the fields of a frame. -/
 abbrev encFrameFields : (QBF.Kind × ℕ) × Option Bool × List (QBF.Kind × ℕ) ↪ List Bool :=
-  encProd encToken (encProd (encOption encBool) (encList encToken))
+  encProd encToken (encProd (encSilentOption encBool) (encList encToken))
 
 /-- Frames encoded by their fields. -/
 def encFrame : Frame ↪ List Bool :=
@@ -88,7 +88,8 @@ def State.fields (s : State) : List (QBF.Kind × ℕ) × List Frame × Option Bo
 
 /-- The encoding of the fields of a state. -/
 abbrev encStateFields : List (QBF.Kind × ℕ) × List Frame × Option Bool × Bool ↪ List Bool :=
-  encProd (encList encToken) (encProd (encList encFrame) (encProd (encOption encBool) encBool))
+  encProd (encList encToken)
+    (encProd (encList encFrame) (encProd (encSilentOption encBool) encBool))
 
 /-- States encoded by their fields. -/
 def encState : State ↪ List Bool :=
@@ -132,7 +133,7 @@ open ComputableInPolyTime
     {f₃ : α → Option Bool} {f₄ : α → Bool}
     (h₁ : ComputableInPolyTime f₁ encIn (encList encToken))
     (h₂ : ComputableInPolyTime f₂ encIn (encList encFrame))
-    (h₃ : ComputableInPolyTime f₃ encIn (encOption encBool))
+    (h₃ : ComputableInPolyTime f₃ encIn (encSilentOption encBool))
     (h₄ : ComputableInPolyTime f₄ encIn encBool) :
     ComputableInPolyTime (fun a => State.mk (f₁ a) (f₂ a) (f₃ a) (f₄ a)) encIn encState :=
   stateMk_pt.comp (h₁.prod (h₂.prod (h₃.prod h₄)))
@@ -146,7 +147,7 @@ open ComputableInPolyTime
   ((fst _ _).comp (snd _ _)).comp fields_pt
 
 @[local fun_prop] private lemma value_pt :
-    ComputableInPolyTime State.value encState (encOption encBool) :=
+    ComputableInPolyTime State.value encState (encSilentOption encBool) :=
   ((fst _ _).comp ((snd _ _).comp (snd _ _))).comp fields_pt
 
 @[local fun_prop] private lemma ok_pt : ComputableInPolyTime State.ok encState encBool :=
@@ -157,7 +158,7 @@ open ComputableInPolyTime
   (fst _ _).comp frameFields_pt
 
 @[local fun_prop] private lemma first_pt :
-    ComputableInPolyTime Frame.first encFrame (encOption encBool) :=
+    ComputableInPolyTime Frame.first encFrame (encSilentOption encBool) :=
   ((fst _ _).comp (snd _ _)).comp frameFields_pt
 
 @[local fun_prop] private lemma rest_pt :
@@ -308,7 +309,8 @@ encoding of `φ`, up to its value. -/
 private theorem length_encFrame_le {φ : QBF ℕ} {f : Frame} (h : f.token :: f.rest <:+ φ.tokens) :
     (encFrame f).length ≤ (encQBF φ).length + 5 := by
   have hs := length_encList_sublist encToken h.sublist
-  have hfirst : (encOption encBool f.first).length ≤ 2 := by cases f.first <;> simp [encOption]
+  have hfirst : (encSilentOption encBool f.first).length ≤ 2 := by cases f.first <;> simp
+    [encSilentOption]
   change (encFrameFields f.fields).length ≤ _
   rw [encQBF_apply]
   enc_len [Frame.fields] at hs ⊢
@@ -324,7 +326,8 @@ theorem length_encState_le {φ : QBF ℕ} {s : State} (h : Good φ s) :
     length_encList_le encFrame s.stack fun f hf => length_encFrame_le (h.frames f hf)
   have hdepth : s.stack.length ≤ (encQBF φ).length :=
     h.length_stack_le.trans (by have := three_mul_length_tokens_le φ; omega)
-  have hval : (encOption encBool s.value).length ≤ 2 := by cases s.value <;> simp [encOption]
+  have hval : (encSilentOption encBool s.value).length ≤ 2 := by cases s.value <;> simp
+    [encSilentOption]
   have hmul := Nat.mul_le_mul_right (2 * ((encQBF φ).length + 5) + 1) hdepth
   change (encStateFields s.fields).length ≤ _
   simp only [State.fields, length_encProd, encBool_apply, List.length_singleton]

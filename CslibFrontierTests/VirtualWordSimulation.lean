@@ -41,17 +41,17 @@ example {σ : Type} (enc : σ ↪ List Bool) (rt : Runtime.State) (s : σ) :
 theorem outer_components :
     ComputableInSpace copier.query (encProd encNat encBool) encNat
       (fun s => (encProd encNat encBool s).length) ∧
-    ComputableInSpace copier.next (encProd (encProd encNat encBool) (encOption encBool))
+    ComputableInSpace copier.next (encProd (encProd encNat encBool) (encSilentOption encBool))
       (encProd encNat encBool)
-      (fun p => (encProd (encProd encNat encBool) (encOption encBool) p).length) ∧
-    ComputableInSpace copier.emit (encProd (encProd encNat encBool) (encOption encBool))
-      encBits (fun p => (encProd (encProd encNat encBool) (encOption encBool) p).length) ∧
+      (fun p => (encProd (encProd encNat encBool) (encSilentOption encBool) p).length) ∧
+    ComputableInSpace copier.emit (encProd (encProd encNat encBool) (encSilentOption encBool))
+      encBits (fun p => (encProd (encProd encNat encBool) (encSilentOption encBool) p).length) ∧
     ComputableInSpace copier.halted (encProd encNat encBool) encBool
       (fun s => (encProd encNat encBool s).length) ∧
     ComputableInSpace copier.finish (encProd encNat encBool) encBits
       (fun s => (encProd encNat encBool s).length) := by
-  have hp := fst (encProd encNat encBool) (encOption encBool)
-  have hb := snd (encProd encNat encBool) (encOption encBool)
+  have hp := fst (encProd encNat encBool) (encSilentOption encBool)
+  have hb := snd (encProd encNat encBool) (encSilentOption encBool)
   have hf : ComputableInSpace copier.finish (encProd encNat encBool) encBits
       (fun s => (encProd encNat encBool s).length) :=
     (fst encNat encBool).of_enc_eq (fun _ => rfl)

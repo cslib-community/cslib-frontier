@@ -48,7 +48,7 @@ example {α β Input : Type} (left : α ↪ List Bool) (right : β ↪ List Bool
 example : ComputableInPolyTime
     (fun s : ℕ ⊕ (ℕ × Bool) => (s.getLeft?, s.getRight?))
     (encSum encNat (encProd encUnary encBool))
-    (encProd (encOption encNat) (encOption (encProd encUnary encBool))) := by
+    (encProd (encSilentOption encNat) (encSilentOption (encProd encUnary encBool))) := by
   fun_prop
 
 example : ComputableInPolyTime

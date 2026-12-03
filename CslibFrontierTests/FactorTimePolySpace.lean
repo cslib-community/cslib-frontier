@@ -56,7 +56,7 @@ example : ∃ e : ℕ, ComputableInO
       simp only [IndexFold.run_succ, IndexFold.step, Function.comp_apply, List.length_reverse, ih]
   have hpos {n : ℕ} : 1 ≤ 2 ^ n := Nat.two_pow_pos n
   exact (option (fun _ => hpos)
-    ((ofPolyTime (const (encOut := encOption encBool) (Option.some true))).mono fun _ => hpos)
+    ((ofPolyTime (const (encOut := encSilentOption encBool) (Option.some true))).mono fun _ => hpos)
     ((branch (ofPolyTime (const false))
       (weightedRev_factor (fun w => 2 ^ (2 ^ w.length)) fun _ => hpos)
       (fun _ h => Bool.noConfusion h) (ofPolyTime bitsReverse)).mono fun _ => hpos)

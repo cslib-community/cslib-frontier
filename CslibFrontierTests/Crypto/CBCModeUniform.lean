@@ -108,7 +108,7 @@ example :
 example :
     ComputableInPolyTime
       (fun ((n, k, ct) : ℕ × List Bool × List Bool) => revXorCipher.cbcDecrypt n k ct)
-      (encKeyedInput encBits) (encOption encBits) :=
+      (encKeyedInput encBits) (encSilentOption encBits) :=
   revXorCipher.computableInPolyTime_cbcDecrypt
 
 /-- The block-cipher reduction built from `oneBlockAdversary` is uniform strict oracle PPT. -/

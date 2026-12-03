@@ -95,7 +95,7 @@ example (G : Graph) : G.decidePerfectMatching = true ↔
 example : ComputableInPolyTime maximumMatching encGraph encMatching :=
   computableInPolyTime_maximumMatching
 
-example : ComputableInPolyTime perfectMatching encGraph (encOption encMatching) :=
+example : ComputableInPolyTime perfectMatching encGraph (encSilentOption encMatching) :=
   computableInPolyTime_perfectMatching
 
 example : ComputableInPolyTime decidePerfectMatching encGraph encBool :=

@@ -13,7 +13,7 @@ open Turing.MultiTapeTM Cslib.GenericRAM.BoundedNat
 open Turing.MultiTapeTM.ComputableInPolyTime
 
 example (c : ℕ) : ComputableInPolyTime (model.checkedConstant c)
-    encNat (encOption encNat) := by
+    encNat (encSilentOption encNat) := by
   change ComputableInPolyTime
     (fun k => if decide (c < k) then some c else none) _ _
   simpa only [decide_eq_true_eq, Function.comp_def] using
@@ -21,14 +21,14 @@ example (c : ℕ) : ComputableInPolyTime (model.checkedConstant c)
       (const (some c)) (const none)
 
 example (op : model.operations.Op) : ComputableInPolyTime (model.checkedOp op)
-    (encProd encNat (encPi encNat)) (encOption encNat) := by
+    (encProd encNat (encPi encNat)) (encSilentOption encNat) := by
   have hx := (pi_apply encNat (0 : Fin 2)).comp (snd encNat (encPi encNat))
   have hy := (pi_apply encNat (1 : Fin 2)).comp (snd encNat (encPi encNat))
   have hadd := binary_add.comp (hx.prod hy)
   change ComputableInPolyTime
     (fun p : ℕ × (Fin 2 → ℕ) => if decide (p.2 0 + p.2 1 < p.1)
       then some (p.2 0 + p.2 1) else none)
-    (encProd encNat (encPi encNat (Index := Fin 2))) (encOption encNat)
+    (encProd encNat (encPi encNat (Index := Fin 2))) (encSilentOption encNat)
   simp only [decide_eq_true_eq]
   exact (binary_lt.comp (hadd.prod (fst encNat (encPi encNat)))).ite_decide
     ((optionSome encNat).comp hadd) (const none)

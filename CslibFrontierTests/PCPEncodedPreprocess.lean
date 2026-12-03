@@ -76,7 +76,7 @@ example : reduced.WellFormed :=
   exampleGraph.wellFormed_degreeReduce false reflection rotateReflection rotateReflection_eq [()]
 
 example : ComputableInPolyTime (Graph.degreeReduce false rotateReflection [()])
-    (Graph.encoding encBool) (Graph.encoding (encOption (encProd encBool encBool))) :=
+    (Graph.encoding encBool) (Graph.encoding (encSilentOption (encProd encBool encBool))) :=
   Graph.isPolyTime_degreeReduce false [()] rotateReflection isPolyTime_rotateReflection
 
 example : (reduced.toGraph (Graph.degreeReduceEval constraintEval)).unsatVal =
@@ -118,7 +118,7 @@ example : preprocessed.WellFormed :=
   exampleGraph.wellFormed_preprocess false true reflection rotateReflection rotateReflection_eq [()]
 
 example : ComputableInPolyTime (Graph.preprocess false true rotateReflection [()])
-    (Graph.encoding encBool) (Graph.encoding (encOption (encProd encBool encBool))) :=
+    (Graph.encoding encBool) (Graph.encoding (encSilentOption (encProd encBool encBool))) :=
   Graph.isPolyTime_preprocess false true rotateReflection [()] isPolyTime_rotateReflection
 
 -- The same ordinary functional spelling uses the shared compositional API.
@@ -127,7 +127,7 @@ example : ComputableInPolyTime (fun g : Graph Bool =>
       (reduced.addTrivial (some (false, true))
         (Graph.rotationEdges rotateReflection [()] reduced.vertices)).addLoops
           (some (false, true)))
-    (Graph.encoding encBool) (Graph.encoding (encOption (encProd encBool encBool))) := by
+    (Graph.encoding encBool) (Graph.encoding (encSilentOption (encProd encBool encBool))) := by
   have hrotate := isPolyTime_rotateReflection
   have hdegree := Graph.isPolyTime_degreeReduce (enc := encBool) false [()]
     rotateReflection hrotate
@@ -222,7 +222,7 @@ local instance : FinEnum (ZMod 257) :=
 
 example : ComputableInPolyTime
     (Graph.preprocess false true arithmeticExpanderRotate arithmeticLabels)
-    (Graph.encoding encBool) (Graph.encoding (encOption (encProd encBool encBool))) :=
+    (Graph.encoding encBool) (Graph.encoding (encSilentOption (encProd encBool encBool))) :=
   Graph.isPolyTime_preprocess false true arithmeticExpanderRotate arithmeticLabels
     (polytime_arithmeticExpanderRotate (encFinEnum _))
 

@@ -188,7 +188,7 @@ private theorem poly_repairPair :
     ComputableInPolyTime (fun p : CSP Table ℕ × List Bool × List Bool =>
       repairPair p.1 p.2.1 p.2.2)
       (encProd (encCSP encTable encNat) (encProd (encList encBool) (encList encBool)))
-      (encOption (encProd encRecord encRecord)) := by
+      (encSilentOption (encProd encRecord encRecord)) := by
   fun_prop [repairPair]
 
 private abbrev encRepairState := encProd (encList encBool) encUnary
@@ -212,7 +212,7 @@ private theorem poly_repair :
 @[local fun_prop]
 private theorem poly_findStart :
     ComputableInPolyTime (fun p : Input × List Bool => findStart p.1 p.2)
-      (encProd encInput (encList encBool)) (encOption encRecord) := by
+      (encProd encInput (encList encBool)) (encSilentOption encRecord) := by
   fun_prop [findStart]
 
 @[local fun_prop]
@@ -241,7 +241,7 @@ private theorem poly_walkPair :
     ComputableInPolyTime (fun p : Input × List Bool × WalkCode =>
       walkPair p.1 p.2.1 p.2.2)
       (encProd encInput (encProd (encList encBool) encWalkCodeWork))
-      (encOption (encProd encRecord encRecord)) := by
+      (encSilentOption (encProd encRecord encRecord)) := by
   fun_prop [walkPair]
 
 private abbrev encWalkState := encProd encWalkCodeWork encBool
@@ -258,7 +258,7 @@ private theorem poly_walkStep :
 @[local fun_prop]
 private theorem poly_buildWalk :
     ComputableInPolyTime (fun p : Input × List Bool × ℕ => buildWalk p.1 p.2.1 p.2.2)
-      (encProd encInput (encProd (encList encBool) encNat)) (encOption encWalkCodeWork) := by
+      (encProd encInput (encProd (encList encBool) encNat)) (encSilentOption encWalkCodeWork) := by
   have hloop : ComputableInPolyTime
       (fun p : Input × List Bool × ℕ =>
         (walkStep p.1 p.2.1)^[distance p.1.labels p.2.1] (⟨p.2.2, []⟩, false))
@@ -297,8 +297,8 @@ private theorem poly_output : ComputableInPolyTime (fun w : WalkCode => w)
 even-delta-matroid or improvement assumptions. Width errors reject; all other data are processed
 by list scans and occurrence clocks. -/
 @[fun_prop] theorem computableInPolyTime_run :
-    ComputableInPolyTime run encInput (encOption encWalkCode) := by
-  have hwork : ComputableInPolyTime run encInput (encOption encWalkCodeWork) := by
+    ComputableInPolyTime run encInput (encSilentOption encWalkCode) := by
+  have hwork : ComputableInPolyTime run encInput (encSilentOption encWalkCodeWork) := by
     unfold run
     exact ComputableInPolyTime.ite_decide (by fun_prop)
       (ComputableInPolyTime.optionElimWithInput (encB := encRecord)

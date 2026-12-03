@@ -179,7 +179,7 @@ private def flipNonceCCAAdversary : CCAAdversary :=
     let ct ← List.take (2 * n) <$> ProbOracleComp.query
       (false, encProd encBits encBits (List.replicate n false, List.replicate n true))
     let dec ← List.take (n + 1) <$> ProbOracleComp.query (true, (!ct.headD false) :: ct.tail)
-    return dec == encOption encBits (some (List.replicate n true))
+    return dec == encSilentOption encBits (some (List.replicate n true))
 
 theorem isQueryBounded_flipNonceCCAAdversary (n : ℕ) :
     (flipNonceCCAAdversary n []).IsQueryBounded 2 := by
@@ -260,7 +260,7 @@ theorem eval_ccaGame_idHalfBlock_flipNonceCCAAdversary (bit : Bool) (n : ℕ) :
     exact List.drop_left' (by simp [hrLen])
   simp only [List.cons_append, htake, List.headD_cons, List.tail_cons, List.contains_cons,
     List.contains_nil, Bool.or_false, beq_eq_false_iff_ne.mpr hne, Bool.false_eq_true, ↓reduceIte,
-    hlen', beq_self_eq_true, ProbComp.eval_pure, hdrop, encOption_some, encBits_apply]
+    hlen', beq_self_eq_true, ProbComp.eval_pure, hdrop, encSilentOption_some, encBits_apply]
   have htakeDec :
       List.take (n + 1 + 1)
         (true :: if bit then List.replicate (n + 1) true else List.replicate (n + 1) false) =

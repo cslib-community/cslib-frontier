@@ -593,13 +593,13 @@ private theorem computableInPolyTime_clearedPartialCollision {α γ : Type} [Dec
     {encA : α ↪ List Bool} {encIn : γ ↪ List Bool}
     {cardL i j : γ → ℕ} {assigned : γ → List (Option α)}
     (hc : ComputableInPolyTime cardL encIn encNat)
-    (ha : ComputableInPolyTime assigned encIn (encList (encOption encA)))
+    (ha : ComputableInPolyTime assigned encIn (encList (encSilentOption encA)))
     (hi : ComputableInPolyTime i encIn encNat)
     (hj : ComputableInPolyTime j encIn encNat) :
     ComputableInPolyTime
       (fun g => clearedPartialCollision (cardL g) (assigned g) (i g) (j g)) encIn encNat := by
-  have hgi := ComputableInPolyTime.listGetD_binary (encA := encOption encA) none ha hi
-  have hgj := ComputableInPolyTime.listGetD_binary (encA := encOption encA) none ha hj
+  have hgi := ComputableInPolyTime.listGetD_binary (encA := encSilentOption encA) none ha hi
+  have hgj := ComputableInPolyTime.listGetD_binary (encA := encSilentOption encA) none ha hj
   have hboth := ComputableInPolyTime.bool_and'
     (ComputableInPolyTime.optionIsSome hgi)
     (ComputableInPolyTime.optionIsSome hgj)
@@ -626,7 +626,7 @@ private theorem computableInPolyTime_binary_max1 {γ : Type} {encIn : γ ↪ Lis
 
 /-- Encoding of a pair `(varSched, facSched)` of partial schedule tables. -/
 def encPartialSchedules : (List (Option (List ℕ)) × List (Option (List ℕ))) ↪ List Bool :=
-  encProd (encList (encOption (encList encNat))) (encList (encOption (encList encNat)))
+  encProd (encList (encSilentOption (encList encNat))) (encList (encSilentOption (encList encNat)))
 
 /-- Encoding of score parameters `((n, Q), (r, C), edges)`. -/
 def encScoreParams : ((ℕ × ℕ) × (ℕ × ℕ) × List (ℕ × ℕ)) ↪ List Bool :=
@@ -636,13 +636,13 @@ def encScoreParams : ((ℕ × ℕ) × (ℕ × ℕ) × List (ℕ × ℕ)) ↪ Lis
 private theorem computableInPolyTime_coordProject :
     ComputableInPolyTime
       (fun q : List (Option (List ℕ)) × ℕ => q.1.map (Option.map fun w => w.getD q.2 0))
-      (encProd (encList (encOption (encList encNat))) encUnary)
-      (encList (encOption encNat)) := by
+      (encProd (encList (encSilentOption (encList encNat))) encUnary)
+      (encList (encSilentOption encNat)) := by
   have h : ComputableInPolyTime
       (fun q : List (Option (List ℕ)) × ℕ =>
         q.1.map fun o => o.elim none fun w => some (w.getD q.2 0))
-      (encProd (encList (encOption (encList encNat))) encUnary)
-      (encList (encOption encNat)) := by fun_prop
+      (encProd (encList (encSilentOption (encList encNat))) encUnary)
+      (encList (encSilentOption encNat)) := by fun_prop
   exact h.of_enc_eq fun q => by
     congr 1; apply List.map_congr_left; intro o _; cases o <;> rfl
 
@@ -657,7 +657,7 @@ private theorem computableInPolyTime_coordProject :
   unfold encScoreParams encPartialSchedules
   let ePar := encProd (encProd encUnary encUnary)
     (encProd (encProd encNat encNat) (encList (encProd encNat encNat)))
-  let eSched := encList (encOption (encList encNat))
+  let eSched := encList (encSilentOption (encList encNat))
   let eIn := encProd ePar (encProd eSched eSched)
   have hp1 := ComputableInPolyTime.fst ePar (encProd eSched eSched)
   have hp2 := ComputableInPolyTime.snd ePar (encProd eSched eSched)
@@ -931,7 +931,7 @@ theorem streamBestSlotLabel_true_eq_bestFactorLabel {E m n Q r : ℕ} (hr : 1 �
 def encSlotSelectAcc : SlotSelectAcc ↪ List Bool :=
   encProd encScoreParams
     (encProd (encProd encBool encUnary)
-      (encProd encPartialSchedules (encOption (encProd (encList encNat) encNat))))
+      (encProd encPartialSchedules (encSilentOption (encProd (encList encNat) encNat))))
 
 /-- Runtime input tuple for `streamBestSlotLabel`. -/
 abbrev StreamSlotIn : Type :=
@@ -964,15 +964,15 @@ theorem length_encSlotSelectState_run_le (n Q r C : ℕ) (edges : List (ℕ × �
   have hp := run_selectSlotStep_params ((n, Q), (r, C), edges) slot scheds j
   have hj_len : (encNat j).length ≤ Q * (encNat r).length + 1 :=
     (length_encNat_mono hj).trans (length_encNat_pow_le r Q)
-  have hbest : (encOption (encProd (encList encNat) encNat)
+  have hbest : (encSilentOption (encProd (encList encNat) encNat)
       (IndexFold.run selectSlotStep j init).2.2.2.2).length ≤
       6 * Q * (encNat r).length + 4 * Q + 2 * (encNat r).length + (encNat C).length +
         2 * (encNat edges.length).length + 2 * (encNat n).length + 2 * (encNat Q).length + 20 := by
     rcases Nat.eq_zero_or_pos j with rfl | hjpos
-    · simp only [IndexFold.run_zero, init, encOption_none, List.length_nil]; omega
+    · simp only [IndexFold.run_zero, init, encSilentOption_none, List.length_nil]; omega
     · obtain ⟨jStar, hjStar_lt, hopt, _, _, _⟩ :=
         run_selectSlotStep_spec n Q r C edges scheds slot hjpos
-      rw [hopt, encOption_some, List.length_cons, length_encProd]
+      rw [hopt, encSilentOption_some, List.length_cons, length_encProd]
       dsimp only [candidateSlotScore]
       have hw := length_encList_word_le (length_decodeLabelWord r Q jStar)
         (fun _ hx => mem_decodeLabelWord_lt_max (lt_of_lt_of_le hjStar_lt hj) hx)
@@ -1008,10 +1008,10 @@ private theorem computableInPolyTime_listSet {α : Type} (d : α) (encA : α ↪
           ((Bool × ℕ) × Option (List ℕ)) ×
             (List (Option (List ℕ)) × List (Option (List ℕ)))) =>
         updateSlotSchedules slot val scheds)
-      (encProd (encProd (encProd encBool encUnary) (encOption (encList encNat)))
+      (encProd (encProd (encProd encBool encUnary) (encSilentOption (encList encNat)))
         encPartialSchedules) encPartialSchedules := by
   unfold encPartialSchedules updateSlotSchedules
-  let eOpt := encOption (encList encNat)
+  let eOpt := encSilentOption (encList encNat)
   have hset := computableInPolyTime_listSet (none : Option (List ℕ)) eOpt
   have hp1 := ComputableInPolyTime.fst (encProd (encProd encBool encUnary) eOpt)
     (encProd (encList eOpt) (encList eOpt))
@@ -1025,18 +1025,20 @@ private theorem computableInPolyTime_listSet {α : Type} (d : α) (encA : α ↪
 @[fun_prop] theorem computableInPolyTime_readSlotSchedule :
     ComputableInPolyTime (fun p : (Bool × ℕ) × (List (Option (List ℕ)) × List (Option (List ℕ))) =>
         readSlotSchedule p.1 p.2)
-      (encProd (encProd encBool encUnary) encPartialSchedules) (encOption (encList encNat)) := by
+      (encProd (encProd encBool encUnary) encPartialSchedules)
+        (encSilentOption (encList encNat)) := by
   unfold readSlotSchedule encPartialSchedules; fun_prop
 
 private theorem computableInPolyTime_updateBest {α : Type} {encIn : α ↪ List Bool}
     {bestOpt : α → Option (List ℕ × ℕ)} {candW : α → List ℕ} {candSc : α → ℕ}
-    (hbestOpt : ComputableInPolyTime bestOpt encIn (encOption (encProd (encList encNat) encNat)))
+    (hbestOpt : ComputableInPolyTime bestOpt encIn
+      (encSilentOption (encProd (encList encNat) encNat)))
     (hw : ComputableInPolyTime candW encIn (encList encNat))
     (hsc : ComputableInPolyTime candSc encIn encNat) :
     ComputableInPolyTime
       (fun s => (bestOpt s).elim (some (candW s, candSc s)) fun best =>
         if decide (candSc s < best.2) then some (candW s, candSc s) else some best)
-      encIn (encOption (encProd (encList encNat) encNat)) := by fun_prop
+      encIn (encSilentOption (encProd (encList encNat) encNat)) := by fun_prop
 
 private theorem computableInPolyTime_selectSlotStep :
     ComputableInPolyTime selectSlotStep (encProd encNat encSlotSelectAcc) encSlotSelectAcc := by

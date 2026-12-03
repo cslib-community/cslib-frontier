@@ -238,7 +238,7 @@ theorem computableInPolyTime_know {kk s : γ → ℕ} {P : γ → List (ℕ × �
     (hkk : ComputableInPolyTime kk encIn encUnary)
     (hP : ComputableInPolyTime P encIn (encList (encProd encUnary encUnary)))
     (hs : ComputableInPolyTime s encIn encUnary) :
-    ComputableInPolyTime (fun a => know (kk a) (P a) (s a)) encIn (encOption encBool) := by
+    ComputableInPolyTime (fun a => know (kk a) (P a) (s a)) encIn (encSilentOption encBool) := by
   simp only [know_eq]
   fun_prop
 

@@ -107,20 +107,22 @@ theorem computableInO_midpointLeaf (ntm : MultiTapeNTM k Bool State) :
     ComputableInO
       (fun ((w, input, u, v) : ℕ × List Bool × Option (List Bool) × Option (List Bool)) =>
         ntm.midpointLeaf w input u v)
-      (encProd encUnary (encProd encBits (encProd (encOption encBits) (encOption encBits))))
+      (encProd encUnary
+        (encProd encBits (encProd (encSilentOption encBits) (encSilentOption encBits))))
       encBool
-      (fun p => (encProd encUnary (encProd encBits (encProd (encOption encBits)
-        (encOption encBits))) p).length ^ 2)
-      fun p => (encProd encUnary (encProd encBits (encProd (encOption encBits)
-        (encOption encBits))) p).length ^ 2 := by
+      (fun p => (encProd encUnary (encProd encBits (encProd (encSilentOption encBits)
+        (encSilentOption encBits))) p).length ^ 2)
+      fun p => (encProd encUnary (encProd encBits (encProd (encSilentOption encBits)
+        (encSilentOption encBits))) p).length ^ 2 := by
   have hedge := ntm.computableInO_codeEdge
   let P := ℕ × List Bool × Option (List Bool) × Option (List Bool)
-  set E := encProd encUnary (encProd encBits (encProd (encOption encBits) (encOption encBits)))
+  set E := encProd encUnary
+    (encProd encBits (encProd (encSilentOption encBits) (encSilentOption encBits)))
     with hE
   set N := fun p : P => (E p).length with hN
   -- the components of the input
   have h₂ : ComputableInO Prod.snd E
-      (encProd encBits (encProd (encOption encBits) (encOption encBits))) N N :=
+      (encProd encBits (encProd (encSilentOption encBits) (encSilentOption encBits))) N N :=
     ComputableInO.snd _ _
   have hinput := ComputableInO.fst' h₂
   have hu := ComputableInO.fst' (ComputableInO.snd' h₂)
@@ -154,15 +156,16 @@ theorem computableInO_midpointLeaf (ntm : MultiTapeNTM k Bool State) :
     (fun p => by simp only [hN]; omega)
     fun p => by simp only [hN]; omega
   -- the endpoints, each a given word or its default
-  have hbound (p : P) (o : Option (List Bool)) (ho : (encOption encBits o).length ≤ N p) :
-      N p + N p + ((encProd E (encOption encBits) (p, o)).length +
+  have hbound (p : P) (o : Option (List Bool)) (ho : (encSilentOption encBits o).length ≤ N p) :
+      N p + N p + ((encProd E (encSilentOption encBits) (p, o)).length +
         o.elim (N p) fun x => (encProd E encBits (p, x)).length) ≤ 8 * (N p + 1) := by
     rcases o with _ | x <;>
-      simp only [length_encProd, Option.elim, encBits_apply, encOption_some, List.length_cons, hN]
+      simp only
+        [length_encProd, Option.elim, encBits_apply, encSilentOption_some, List.length_cons, hN]
         at ho ⊢ <;> omega
-  have hlenu : ∀ p : P, (encOption encBits p.2.2.1).length ≤ N p := fun ⟨_, _, _, _⟩ => by
+  have hlenu : ∀ p : P, (encSilentOption encBits p.2.2.1).length ≤ N p := fun ⟨_, _, _, _⟩ => by
     simp only [hN, hE, length_encProd]; omega
-  have hlenv : ∀ p : P, (encOption encBits p.2.2.2).length ≤ N p := fun ⟨_, _, _, _⟩ => by
+  have hlenv : ∀ p : P, (encSilentOption encBits p.2.2.2).length ≤ N p := fun ⟨_, _, _, _⟩ => by
     simp only [hN, hE, length_encProd]; omega
   have ha := (((ComputableInO.optionElimSnd hcode (ComputableInO.snd E encBits)).comp
     ((ComputableInO.id' (encMid := E)).prod hu)).of_enc_eq (encC := encBits)
@@ -207,7 +210,7 @@ variable {α : Type} {enc : α ↪ List Bool}
 /-- A midpoint chosen in the midpoint game on words of width `w`, as an encoded option, has at most
 `w + 1` bits. -/
 private theorem length_encOption_lastMidpoint_le (w i : ℕ) (z : List Bool) (d : Bool) :
-    (encOption encBits (lastMidpoint w i z d)).length ≤ w + 1 := by
+    (encSilentOption encBits (lastMidpoint w i z d)).length ≤ w + 1 := by
   induction i generalizing z with
   | zero => simp [lastMidpoint]
   | succ i ih =>
@@ -244,12 +247,13 @@ private theorem NSPACE_subset_ATIME_sq_of_midpointLeaf {s : ℕ → ℕ} (hs : T
       ComputableInO
         (fun ((w, input, u, v) : ℕ × List Bool × Option (List Bool) × Option (List Bool)) =>
           ntm.midpointLeaf w input u v)
-        (encProd encUnary (encProd encBits (encProd (encOption encBits) (encOption encBits))))
+        (encProd encUnary
+          (encProd encBits (encProd (encSilentOption encBits) (encSilentOption encBits))))
         encBool
-        (fun p => (encProd encUnary (encProd encBits (encProd (encOption encBits)
-          (encOption encBits))) p).length ^ 2)
-        fun p => (encProd encUnary (encProd encBits (encProd (encOption encBits)
-          (encOption encBits))) p).length ^ 2) :
+        (fun p => (encProd encUnary (encProd encBits (encProd (encSilentOption encBits)
+          (encSilentOption encBits))) p).length ^ 2)
+        fun p => (encProd encUnary (encProd encBits (encProd (encSilentOption encBits)
+          (encSilentOption encBits))) p).length ^ 2) :
     NSPACE enc s ⊆ ATIME enc fun n => (n + s n) ^ 2 := by
   intro A h
   obtain ⟨k, State, hfin, ntm, K, hA⟩ := exists_midpointGame_of_mem_NSPACE h
@@ -274,8 +278,8 @@ private theorem NSPACE_subset_ATIME_sq_of_midpointLeaf {s : ℕ → ℕ} (hs : T
     have h₂ := length_encOption_lastMidpoint_le (2 * (K * m) + 2) (2 * (K * m) + 2) z false
     simp only [Function.comp_apply, length_encProd, encUnary_apply, List.length_replicate,
       encBits_apply]
-    generalize (encOption encBits (lastMidpoint _ _ z true)).length = e₁ at h₁ ⊢
-    generalize (encOption encBits (lastMidpoint _ _ z false)).length = e₂ at h₂ ⊢
+    generalize (encSilentOption encBits (lastMidpoint _ _ z true)).length = e₁ at h₁ ⊢
+    generalize (encSilentOption encBits (lastMidpoint _ _ z false)).length = e₂ at h₂ ⊢
     generalize hW : K * m = W at h₁ h₂ ⊢
     have e₀ : (2 * (2 * W + 2) + 2) * (2 * W + 2) = 8 * (W * W) + 20 * W + 12 := by ring
     have hWW : W * W = K ^ 2 * m ^ 2 := by rw [← hW]; ring

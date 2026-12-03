@@ -24,7 +24,7 @@ open Cslib Complexity Turing.MultiTapeTM
 `SAT ∈ P`. -/
 example {O : Set (List Bool)} {c : ℕ} {f : Logic.PL.CNF ℕ → Option (List Bool)}
     (hf : ComputableInPolyTimeWithOracleQueries O (fun n => c * Nat.log 2 n + c) f encCNF
-      (encOption encBits))
+      (encSilentOption encBits))
     (hsolve : SolvesSearch SAT.searchRel f) : SAT ∈ P encCNF :=
   SAT.searchRel_mem_FPSearch_iff.mp
     (mem_FPSearch_of_computableInPolyTimeWithOracleQueries_log SAT.searchRel_mem_FNP hf hsolve)
@@ -32,7 +32,7 @@ example {O : Set (List Bool)} {c : ℕ} {f : Logic.PL.CNF ℕ → Option (List B
 /-- A constant number of requests is the case `2 ^ c ≤ 2 ^ c` of the general form. -/
 example {α : Type} {enc : α ↪ List Bool} {R : α → List Bool → Prop} (hR : R ∈ FNP enc)
     {O : Set (List Bool)} {c : ℕ} {f : α → Option (List Bool)}
-    (hf : ComputableInPolyTimeWithOracleQueries O (fun _ => c) f enc (encOption encBits))
+    (hf : ComputableInPolyTimeWithOracleQueries O (fun _ => c) f enc (encSilentOption encBits))
     (hsolve : SolvesSearch R f) : R ∈ FPSearch enc :=
   mem_FPSearch_of_computableInPolyTimeWithOracleQueries_of_two_pow_le hR
     (Polynomial.C (2 ^ c)) (fun _ => by simp) hf hsolve

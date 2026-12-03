@@ -123,7 +123,7 @@ private theorem checked_iterate_eq (F : CSP Table ℕ) (state : OptimizeState)
 /-- The complete optimizer is ordinary native polynomial-time in the full framed original
 input, including every raw malformed explicit table and every binary label bit. -/
 theorem computableInPolyTime_optimize : ComputableInPolyTime optimize
-    (encCSP encTable encNat) (encOption (encList encBool)) := by
+    (encCSP encTable encNat) (encSilentOption (encList encBool)) := by
   have hv := computableInPolyTime_vars encTable encNat
   have huniq : ComputableInPolyTime (fun F : CSP Table ℕ => F.vars.eraseDups)
       (encCSP encTable encNat) (encList encNat) := by

@@ -21,7 +21,7 @@ example (action : Action 2 Bool (Fin 2)) : ComputableInPolyTime
       let next := pair.1.receive 0 1 pair.2
       ((next.step action (fun _ => none) (fun _ => .pos)).tapes.output,
         (next.channels 0).2.head))
-    (encProd encFiniteConfig encBits) (encProd encBits (encOption encBool)) := by fun_prop
+    (encProd encFiniteConfig encBits) (encProd encBits (encSilentOption encBool)) := by fun_prop
 
 -- Structure update syntax exposes the same certified constructor.
 example : ComputableInPolyTime

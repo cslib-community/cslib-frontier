@@ -140,7 +140,7 @@ registers of a visit are the phase, the visited value, the memory and the local 
 structure Program.InSpace (encA : α ↪ List Bool) (encK : κ ↪ List Bool) (encC : χ ↪ List Bool)
     (encB : β ↪ List Bool) (S : α → ℕ) : Prop where
   /-- The values at the leaves. -/
-  leaf : ComputableInSpace R.leaf (encProd encK encA) (encOption encB)
+  leaf : ComputableInSpace R.leaf (encProd encK encA) (encSilentOption encB)
     fun q => (encK q.1).length + S q.2
   /-- The moves to an endpoint. -/
   enter : ComputableInSpace R.enter (encProd (encEndpoint encK) encA) encK
@@ -161,7 +161,7 @@ structure Program.InSpace (encA : α ↪ List Bool) (encK : κ ↪ List Bool) (e
 variable (encK encC encB) in
 /-- A frame in control. -/
 private noncomputable abbrev encControl : (Frame L m × Option β) × κ × χ ↪ List Bool :=
-  encProd (encProd (encFinite (Frame L m)) (encOption encB)) (encProd encK encC)
+  encProd (encProd (encFinite (Frame L m)) (encSilentOption encB)) (encProd encK encC)
 
 private theorem body_inSpace (h : R.InSpace encA encK encC encB S) :
     ComputableInSpace (R.body v₀) (encProd (encControl encK encC encB) encA)
@@ -409,7 +409,7 @@ theorem Program.Computes.inSpace {value : α → κ → β} {height : α → κ 
     have h₁ := length_encFinite_lt f
     have h₂ := hlenK a k hk
     have h₃ := hlenC a cat hcat
-    have h₄ : (encOption encB o).length ≤ G a + 1 := by
+    have h₄ : (encSilentOption encB o).length ≤ G a + 1 := by
       rcases f with _ | ⟨p, l⟩
       · obtain rfl : o = none := hc
         simp

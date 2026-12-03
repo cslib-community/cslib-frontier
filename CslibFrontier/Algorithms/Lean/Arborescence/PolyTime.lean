@@ -89,7 +89,7 @@ abbrev encIntTable : List (List ℤ) ↪ List Bool :=
 
 /-- Encoding of an optional list of unary vertex indices (`Option (List ℕ)`). -/
 abbrev encParentOption : Option (List ℕ) ↪ List Bool :=
-  encOption (encList encUnary)
+  encSilentOption (encList encUnary)
 
 /-- Instance of the minimum-cost spanning arborescence problem on vertices `0, …, n - 1` (`n =
 adj.length`), given by a Boolean adjacency table, a binary integer cost table, and a binary root
@@ -157,7 +157,7 @@ structure ContractLevel where
 /-- Encoding of `ContractLevel` with unary vertex indices bounded by `n`. -/
 enc_structure encContractLevel : ContractLevel where
   parent : (encList encUnary), inCycle : (encList encBool),
-  bestEntry : (encList (encOption encUnary)), bestExit : (encList (encOption encUnary)),
+  bestEntry : (encList (encSilentOption encUnary)), bestExit : (encList (encSilentOption encUnary)),
   rep : encUnary
 
 /-- Forward contraction state of the list-based Chu–Liu/Edmonds solver. -/
@@ -218,7 +218,7 @@ structure ContractWork where
 enc_structure encContractWork : ContractWork where
   state : encContractState, parent : (encList encUnary), rep : encUnary,
   inCycle : (encList encBool), other : (encList encIntBin),
-  bestEntry : (encList (encOption encUnary)), bestExit : (encList (encOption encUnary))
+  bestEntry : (encList (encSilentOption encUnary)), bestExit : (encList (encSilentOption encUnary))
 
 /-! ### Table semantics and decision problems -/
 
@@ -511,26 +511,26 @@ private theorem computableInPolyTime_argMinRange {γ π : Type}
     (hkey : ComputableInPolyTime (fun p : π × ℕ => key p.1 p.2)
       (encProd encPar encUnary) encIntBin) :
     ComputableInPolyTime (fun x => argMinRange (bound x) (pred (par x)) (key (par x)))
-      encIn (encOption encUnary) := by
-  let Q := encProd (encProd encPar (encOption encUnary)) encUnary
+      encIn (encSilentOption encUnary) := by
+  let Q := encProd (encProd encPar (encSilentOption encUnary)) encUnary
   have hstep : ComputableInPolyTime
       (fun q : (π × Option ℕ) × ℕ => argMinStep (pred q.1.1) (key q.1.1) q.1.2 q.2)
-      Q (encOption encUnary) := by
+      Q (encSilentOption encUnary) := by
     have hparq : ComputableInPolyTime (fun q : (π × Option ℕ) × ℕ => q.1.1) Q encPar := by polytime
     have hacc : ComputableInPolyTime (fun q : (π × Option ℕ) × ℕ => q.1.2) Q
-        (encOption encUnary) := by polytime
+        (encSilentOption encUnary) := by polytime
     have hj : ComputableInPolyTime (fun q : (π × Option ℕ) × ℕ => q.2) Q encUnary := by polytime
     have hbody : ComputableInPolyTime
         (fun r : ((π × Option ℕ) × ℕ) × ℕ =>
           if decide (key r.1.1.1 r.1.2 < key r.1.1.1 r.2) then some r.1.2 else some r.2)
-        (encProd Q encUnary) (encOption encUnary) :=
+        (encProd Q encUnary) (encSilentOption encUnary) :=
       ite (intBin_lt.comp
           ((hkey.comp ((hparq.comp (fst _ _)).prod (hj.comp (fst _ _)))).prod
            (hkey.comp ((hparq.comp (fst _ _)).prod (snd _ _)))))
         ((optionSome encUnary).comp (hj.comp (fst _ _))) ((optionSome encUnary).comp (snd _ _))
     exact ite (hpred.comp (hparq.prod hj))
       (optionElimWithInput hacc ((optionSome encUnary).comp hj) hbody) hacc
-  exact foldlWith_inv (encA := encUnary) (encB := encOption encUnary)
+  exact foldlWith_inv (encA := encUnary) (encB := encSilentOption encUnary)
     (encL := encList encUnary) (encP := encPar)
     (par := par) (list := fun x => List.range (bound x)) (init := fun _ => none)
     (step := fun p acc j => argMinStep (pred p) (key p) acc j)
@@ -565,13 +565,13 @@ attribute [local fun_prop] computableInPolyTime_adjAt' computableInPolyTime_cost
 private theorem computableInPolyTime_selectParentsState :
     ComputableInPolyTime
       (fun s : ContractState => selectParentsList s.adj s.cost s.root)
-      encContractState (encOption (encList encUnary)) := by
+      encContractState (encSilentOption (encList encUnary)) := by
   have hopts : ComputableInPolyTime
       (fun s : ContractState => (List.range s.adj.length).map fun v =>
         if v == s.root then some s.root
         else argMinRange s.adj.length (fun w => adjAt s.adj v w && (w != v))
           (fun w => costAt s.cost v w))
-      encContractState (encList (encOption encUnary)) :=
+      encContractState (encList (encSilentOption encUnary)) :=
     mapWithInput (range.comp (show ComputableInPolyTime
       (fun s : ContractState => s.adj.length) encContractState encUnary by fun_prop)) <|
       ite (by fun_prop) (by fun_prop)
@@ -622,7 +622,7 @@ private theorem computableInPolyTime_hasCycleFromList :
 private theorem computableInPolyTime_findCycleList :
     ComputableInPolyTime
       (fun p : (ℕ × ℕ) × List ℕ => findCycleList p.1.1 p.1.2 p.2)
-      (encProd (encProd encUnary encUnary) (encList encUnary)) (encOption encUnary) := by
+      (encProd (encProd encUnary encUnary) (encList encUnary)) (encSilentOption encUnary) := by
   unfold findCycleList
   exact findWithInput (range.comp (by fun_prop)) <|
     bool_and' (by fun_prop) (computableInPolyTime_hasCycleFromList.comp (show ComputableInPolyTime
@@ -669,7 +669,7 @@ private theorem computableInPolyTime_bestEntryWork :
     ComputableInPolyTime
       (fun w : ContractWork =>
         bestEntryList w.state.adj.length w.state.adj w.state.cost w.inCycle)
-      encContractWork (encList (encOption encUnary)) := by
+      encContractWork (encList (encSilentOption encUnary)) := by
   unfold bestEntryList
   refine mapWithInput (range.comp workVertexCount_polyTime) ?_
   refine computableInPolyTime_argMinRange (encPar := encProd encContractWork encUnary)
@@ -683,7 +683,7 @@ private theorem computableInPolyTime_bestExitWork :
     ComputableInPolyTime
       (fun w : ContractWork =>
         bestExitList w.state.adj.length w.state.adj w.state.cost w.inCycle w.other)
-      encContractWork (encList (encOption encUnary)) := by
+      encContractWork (encList (encSilentOption encUnary)) := by
   unfold bestExitList
   refine mapWithInput (range.comp workVertexCount_polyTime) ?_
   refine computableInPolyTime_argMinRange (encPar := encProd encContractWork encUnary)
@@ -1065,7 +1065,7 @@ private theorem length_encContractState_le (x : TableAuxInput) {i : ℕ} (hi : i
             Nat.mul_le_mul (hi.trans hfuel) hs4
           omega).trans (Nat.le_add_left _ _)
   have hroot_code : s.root ≤ L := hinv.root_eq ▸ hroot
-  have hres_code : (encOption (encList encUnary) s.result).length ≤ 1 + L * (2 * L + 1) := by
+  have hres_code : (encSilentOption (encList encUnary) s.result).length ≤ 1 + L * (2 * L + 1) := by
     have := length_encOption_le (encList encUnary) (o := s.result) (b := L * (2 * L + 1))
       fun f hf =>
         let h := hinv.result_bound f hf
@@ -1083,10 +1083,10 @@ private theorem length_encContractState_le (x : TableAuxInput) {i : ℕ} (hi : i
     have c2 : (encList encBool lvl.inCycle).length ≤ 3 * L :=
       (length_encList_le_mul encBool (hic.trans hn) (b := 1) fun _ _ => by
         simp [encBool_apply]).trans (by omega)
-    have c3 := length_encList_le_mul (encOption encUnary) (hbe1.trans hn) fun o ho =>
+    have c3 := length_encList_le_mul (encSilentOption encUnary) (hbe1.trans hn) fun o ho =>
       length_encOption_le encUnary fun v hv => by
         simpa only [encUnary_apply, List.length_replicate] using (hbe2 o ho v hv).trans hn
-    have c4 := length_encList_le_mul (encOption encUnary) (hbx1.trans hn) fun o ho =>
+    have c4 := length_encList_le_mul (encSilentOption encUnary) (hbx1.trans hn) fun o ho =>
       length_encOption_le encUnary fun v hv => by
         simpa only [encUnary_apply, List.length_replicate] using (hbx2 o ho v hv).trans hn
     have c5 : lvl.rep ≤ L := hrep.trans hn

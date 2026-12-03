@@ -38,7 +38,7 @@ and that `MINKT` reduces to it. NP-hardness under randomized reductions
 ## Encoding
 
 `MINKTStar.enc` writes the partial string as the framed list of its entries, `*` (`none`) as the
-empty word and a bit `b` as `[true, b]` (`encList (encOption encBool)`, the scheme of
+empty word and a bit `b` as `[true, b]` (`encList (encSilentOption encBool)`, the scheme of
 `Cslib.PartialMCSP.encTable`), followed by `1^time` and `1^size` in unary as for `MINKT.enc`.
 
 ## Main definitions
@@ -125,9 +125,9 @@ def MINKTStar : Set MINKTStar.Instance :=
 namespace MINKTStar
 
 /-- Encoding of `MINKTStar.Instance`: the framed list of entries of the partial string
-(`encList (encOption encBool)`), followed by `1^time` and `1^size` in unary. -/
+(`encList (encSilentOption encBool)`), followed by `1^time` and `1^size` in unary. -/
 enc_structure enc : Instance where
-  pattern : (encList (encOption encBool)), time : encUnary, size : encUnary
+  pattern : (encList (encSilentOption encBool)), time : encUnary, size : encUnary
 
 /-- The unary size threshold is at most the encoded instance length. -/
 theorem size_le_length_enc (i : Instance) : i.size ≤ (enc i).length := by
@@ -139,8 +139,8 @@ theorem time_le_length_enc (i : Instance) : i.time ≤ (enc i).length := by
 
 /-- The length of the partial string is at most the encoded instance length. -/
 theorem length_pattern_le_length_enc (i : Instance) : i.pattern.length ≤ (enc i).length := by
-  have h := SizedListEncoding.length_le (encA := encOption encBool)
-    (encL := encList (encOption encBool)) i.pattern
+  have h := SizedListEncoding.length_le (encA := encSilentOption encBool)
+    (encL := encList (encSilentOption encBool)) i.pattern
   enc_len [enc_apply]
 
 /-- An instance belongs to `MINKT*` iff some consistent string has `K^t` at most the threshold. -/
@@ -197,21 +197,22 @@ theorem consistentCheck_eq_true_iff {x : List (Option Bool)} {y : List Bool} :
 /-- The consistency test is computable in polynomial time. -/
 theorem computableInPolyTime_consistentCheck :
     ComputableInPolyTime (fun p : List (Option Bool) × List Bool => consistentCheck p.1 p.2)
-      (encProd (encList (encOption encBool)) encBits) encBool := by
+      (encProd (encList (encSilentOption encBool)) encBits) encBool := by
   open ComputableInPolyTime in
-  have hx := fst (encList (encOption encBool)) encBits
-  have hy := snd (encList (encOption encBool)) encBits
+  have hx := fst (encList (encSilentOption encBool)) encBits
+  have hy := snd (encList (encSilentOption encBool)) encBits
   have hyl : ComputableInPolyTime (fun p : List (Option Bool) × List Bool => p.2)
-      (encProd (encList (encOption encBool)) encBits) (encList encBool) :=
+      (encProd (encList (encSilentOption encBool)) encBits) (encList encBool) :=
     (bits_encList_polyTime encBool).1.comp hy
-  have hzip := (zip (encOption encBool) encBool).comp (hx.prod hyl)
+  have hzip := (zip (encSilentOption encBool) encBool).comp (hx.prod hyl)
   have hall : ComputableInPolyTime
       (fun p : List (Option Bool) × List Bool =>
         (p.1.zip p.2).all fun q => q.1.getD q.2 == q.2)
-      (encProd (encList (encOption encBool)) encBits) encBool :=
+      (encProd (encList (encSilentOption encBool)) encBits) encBool :=
     allWithInput hzip ((of_finite (fun q : Option Bool × Bool => q.1.getD q.2 == q.2)
-      (encIn := encProd (encOption encBool) encBool) (encOut := encBool)).comp (snd _ _))
-  have hlen := unary_decide_eq ((length_list (encOption encBool)).comp hx) (length_bits.comp hy)
+      (encIn := encProd (encSilentOption encBool) encBool) (encOut := encBool)).comp (snd _ _))
+  have hlen := unary_decide_eq ((length_list (encSilentOption encBool)).comp hx)
+    (length_bits.comp hy)
   exact bool_and.comp (hlen.prod hall)
 
 /-- The witness check for `MINKT*`: given an instance `i` and a pair `(y, p)` of a candidate
@@ -279,7 +280,7 @@ theorem computableInPolyTime_ofTotal : ComputableInPolyTime ofTotal MINKT.enc en
   have hstr := MINKT.Instance.computableInPolyTime_string
   have hlist := (bits_encList_polyTime encBool).1.comp hstr
   have hmap : ComputableInPolyTime (fun i : MINKT.Instance => i.string.map some) MINKT.enc
-      (encList (encOption encBool)) :=
+      (encList (encSilentOption encBool)) :=
     (map (optionSome encBool)).comp hlist
   exact enc_mk_polyTime hmap MINKT.Instance.computableInPolyTime_time
     MINKT.Instance.computableInPolyTime_size

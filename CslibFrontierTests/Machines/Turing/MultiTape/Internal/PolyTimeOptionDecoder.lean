@@ -12,11 +12,11 @@ import Lean.Elab.Command
 open Turing.MultiTapeTM
 
 example {α : Type} {a : α ↪ List Bool} (D : Decoder a) (w : List Bool) :
-    ComputableInPolyTime (Decoder.option D).decode encBits (encOption a) ∧
+    ComputableInPolyTime (Decoder.option D).decode encBits (encSilentOption a) ∧
     (Decoder.option Decoder.bool).decode (true :: w) = some (Decoder.bool.decode w) ∧
     (Decoder.option Decoder.bool).decode [] = none ∧
     (Decoder.option Decoder.bool).decode [false] = some false ∧
-    ComputableInPolyTime (Decoder.option Decoder.nat).decode encBits (encOption encNat) :=
+    ComputableInPolyTime (Decoder.option Decoder.nat).decode encBits (encSilentOption encNat) :=
   ⟨by fun_prop, rfl, rfl, rfl, by fun_prop⟩
 
 open Lean Elab Command in

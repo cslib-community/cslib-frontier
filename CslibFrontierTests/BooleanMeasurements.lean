@@ -77,13 +77,13 @@ private theorem targetProjection :
 
 -- Compose real runtime projections with evaluation, equality testing, and both codecs.
 private noncomputable def nativeRepresentative :
-    NativeCertificate representative (encProd contextEncoding encUnary) (encOption encBits) :=
+    NativeCertificate representative (encProd contextEncoding encUnary) (encSilentOption encBits) :=
   searchCertificate matrixProjection targetProjection
 
 -- Native certificate computability, polynomial space/time bounds, `ComputableInO`, and raw-bit
 -- result encoding length.
 example :
-    IsComputable representative (encProd contextEncoding encUnary) (encOption encBits) ∧
+    IsComputable representative (encProd contextEncoding encUnary) (encSilentOption encBits) ∧
     PolyBounded (fun p => (encProd contextEncoding encUnary p).length)
       nativeRepresentative.space ∧
     (∃ overhead : Context × ℕ → ℕ,
@@ -92,10 +92,10 @@ example :
     (∃ overhead workspace : Context × ℕ → ℕ,
       PolyBounded (fun p => (encProd contextEncoding encUnary p).length) overhead ∧
       PolyBounded (fun p => (encProd contextEncoding encUnary p).length) workspace ∧
-      ComputableInO representative (encProd contextEncoding encUnary) (encOption encBits)
+      ComputableInO representative (encProd contextEncoding encUnary) (encSilentOption encBits)
         (fun p => (2 ^ p.2 + 1) * overhead p) workspace) ∧
-    ((encOption encBits (representative (([[1, 1]], [1]), 2))).length = 3 ∧
-      (encOption (encList encBool) (representative (([[1, 1]], [1]), 2))).length = 7) :=
+    ((encSilentOption encBits (representative (([[1, 1]], [1]), 2))).length = 3 ∧
+      (encSilentOption (encList encBool) (representative (([[1, 1]], [1]), 2))).length = 7) :=
   ⟨nativeRepresentative.isComputable,
    polyBounded_searchCertificate_space matrixProjection targetProjection,
    exists_polyBounded_searchCertificate_time matrixProjection targetProjection,

@@ -193,17 +193,18 @@ def leakyPrvIndAdversary : ℕ → PrvIndAdversary ℕ Unit := fun _ =>
     guess := fun _ V => pure ((V.getD ⟨[], [], []⟩).input.getD 0 false) }
 
 theorem isPPT_leakyPrvIndAdversary :
-    TwoStage.IsPPT encUnit (encMessagePair (encQuery ℕ encUnary)) (encOption encPrvView) encBool
+    TwoStage.IsPPT encUnit (encMessagePair (encQuery ℕ encUnary)) (encSilentOption encPrvView)
+      encBool
       encUnit leakyPrvIndAdversary where
   choose := (ComputableInPolyTime.const
     ((⟨⟨1, [false]⟩, ⟨1, [true]⟩⟩ : MessagePair (Query ℕ)), ())).isPPTOn.congr
       fun ⟨_, _⟩ => rfl
   guess := by
-    let E := encProd encUnary (encProd encUnit (encOption encPrvView))
+    let E := encProd encUnary (encProd encUnit (encSilentOption encPrvView))
     have hV : ComputableInPolyTime
         (fun p : ℕ × Unit × Option PrvView => p.2.2.getD ⟨[], [], []⟩) E encPrvView :=
       ComputableInPolyTime.optionGetDWithInput
-        (ComputableInPolyTime.snd encUnary (encProd encUnit (encOption encPrvView))).snd'
+        (ComputableInPolyTime.snd encUnary (encProd encUnit (encSilentOption encPrvView))).snd'
         (ComputableInPolyTime.const (⟨[], [], []⟩ : PrvView))
     have hbit : ComputableInPolyTime
         (fun p : ℕ × Unit × Option PrvView => (p.2.2.getD ⟨[], [], []⟩).input.getD 0 false)
@@ -242,17 +243,18 @@ def leakyObvIndAdversary : ℕ → ObvIndAdversary ℕ Unit := fun _ =>
     guess := fun _ V => pure ((V.getD ⟨[], []⟩).input.getD 0 false) }
 
 theorem isPPT_leakyObvIndAdversary :
-    TwoStage.IsPPT encUnit (encMessagePair (encQuery ℕ encUnary)) (encOption encObvView) encBool
+    TwoStage.IsPPT encUnit (encMessagePair (encQuery ℕ encUnary)) (encSilentOption encObvView)
+      encBool
       encUnit leakyObvIndAdversary where
   choose := (ComputableInPolyTime.const
     ((⟨⟨1, [false]⟩, ⟨1, [true]⟩⟩ : MessagePair (Query ℕ)), ())).isPPTOn.congr
       fun ⟨_, _⟩ => rfl
   guess := by
-    let E := encProd encUnary (encProd encUnit (encOption encObvView))
+    let E := encProd encUnary (encProd encUnit (encSilentOption encObvView))
     have hV : ComputableInPolyTime
         (fun p : ℕ × Unit × Option ObvView => p.2.2.getD ⟨[], []⟩) E encObvView :=
       ComputableInPolyTime.optionGetDWithInput
-        (ComputableInPolyTime.snd encUnary (encProd encUnit (encOption encObvView))).snd'
+        (ComputableInPolyTime.snd encUnary (encProd encUnit (encSilentOption encObvView))).snd'
         (ComputableInPolyTime.const (⟨[], []⟩ : ObvView))
     have hbit : ComputableInPolyTime
         (fun p : ℕ × Unit × Option ObvView => (p.2.2.getD ⟨[], []⟩).input.getD 0 false)

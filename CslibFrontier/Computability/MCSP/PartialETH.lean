@@ -1508,7 +1508,7 @@ open ComputableInPolyTime in
 open ComputableInPolyTime in
 @[local fun_prop] private theorem computableInPolyTime_ilangoEntry :
     ComputableInPolyTime (fun p : BipartitePermutationGraph × ℕ => ilangoEntry p.1 p.2)
-      (encProd encBipartitePermutationGraph encUnary) (encOption encBool) := by
+      (encProd encBipartitePermutationGraph encUnary) (encSilentOption encBool) := by
   unfold ilangoEntry BipartitePermutationGraph encBipartitePermutationGraph
   simp only [List.all_eq_not_any_not]
   repeat' refine ite' (encC := encBool) (by fun_prop) (by fun_prop) ?_
@@ -1518,7 +1518,7 @@ open ComputableInPolyTime in
 private theorem computableInPolyTime_ilangoRawFromFuel :
     ComputableInPolyTime ilangoRawFromFuel
       (encProd encBipartitePermutationGraph encUnary)
-      (encProd (encList (encOption encBool)) encUnary) := by
+      (encProd (encList (encSilentOption encBool)) encUnary) := by
   have h1 := computableInPolyTime_decideSmallBPIS
   have h2 := computableInPolyTime_ilangoEntry
   unfold ilangoRawFromFuel BipartitePermutationGraph encBipartitePermutationGraph at *

@@ -71,7 +71,7 @@ example (mode : Bool) : ComputableInSpace
 
 /-- A round of the search over the radices, within the budget of a round. -/
 example : ComputableInSpace (search acceptMachine encBits) (encProd encSearch encBits)
-    (encOption encSearch) (roundBudget (k := 0) encBits) :=
+    (encSilentOption encSearch) (roundBudget (k := 0) encBits) :=
   search_inSpace acceptMachine encBits
 
 /-- A machine within space `0` has no reachable overflow from round `1` on, so the overflow
@@ -146,6 +146,6 @@ example : ∃ c₁ c₂ t, DecidableInTimeAndSpace startsTrue encBits t
 /-! ### Named registers keep the encoded words -/
 
 example (s : SearchState) :
-    encSearch s = encProd encNat (encOption encBool) (s.radix, s.answer) := rfl
+    encSearch s = encProd encNat (encSilentOption encBool) (s.radix, s.answer) := rfl
 
 end CslibFrontierTests.LogSpaceSavitch

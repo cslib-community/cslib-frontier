@@ -24,7 +24,7 @@ private structure ReadState where
   finished : Bool
 
 private enc_structure encRead : ReadState where
-  index : encNat, reply : (encOption encBool), finished : encBool
+  index : encNat, reply : (encSilentOption encBool), finished : encBool
 
 private def reader : QueryMachine ReadState where
   init := ⟨0, none, false⟩
@@ -71,8 +71,8 @@ private theorem start_space : ComputableInSpace start encState encRead
 private theorem reader_next_space : ComputableInSpace reader.next
     (QueryMachine.encStateRead encRead) encRead
     (fun p => (QueryMachine.encStateRead encRead p).length) := by
-  exact (encRead_mk_budget (encRead_index_budget (fst encRead (encOption encBool)))
-    (snd encRead (encOption encBool)) (budget_const true)).of_enc_eq fun _ => rfl
+  exact (encRead_mk_budget (encRead_index_budget (fst encRead (encSilentOption encBool)))
+    (snd encRead (encSilentOption encBool)) (budget_const true)).of_enc_eq fun _ => rfl
 
 -- A native scalar certificate is instantiated for a real bit-reading callee and its routing,
 -- not by assuming the whole predecessor loop efficient.
@@ -186,16 +186,16 @@ private theorem reader_state_bound (w : List Bool) (p : State) (hp : p.context.s
   have casesI : i = 0 ∨ i = 1 := by omega
   rcases casesI with rfl | rfl
   · simp only [QueryMachine.runFrom_zero, start, encRead_apply, encReadFields, length_encProd,
-      encOption_none, encBool_apply, List.length_singleton, List.length_nil]
+      encSilentOption_none, encBool_apply, List.length_singleton, List.length_nil]
     omega
   · change (encRead ⟨(start p).index, w[(start p).index]?, true⟩).length ≤ 13
     cases hw : w[(start p).index]? with
     | none =>
-      simp only [start, encRead_apply, encReadFields, length_encProd, encOption_none,
+      simp only [start, encRead_apply, encReadFields, length_encProd, encSilentOption_none,
         encBool_apply, List.length_singleton, List.length_nil]
       omega
     | some b =>
-      simp only [start, encRead_apply, encReadFields, length_encProd, encOption_some,
+      simp only [start, encRead_apply, encReadFields, length_encProd, encSilentOption_some,
         encBool_apply, List.length_cons, List.length_nil]
       omega
 

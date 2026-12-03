@@ -251,14 +251,14 @@ theorem exists_levinStage_eq_some_iff {enc : α ↪ List Bool} {V : α × List B
 theorem computableInPolyTime_levinStage {enc : α ↪ List Bool} {V : α × List Bool → Bool}
     (hV : ComputableInPolyTime V (encProd enc encBits) encBool) :
     ComputableInPolyTime (fun p : α × ℕ => levinStage enc V p.1 p.2)
-      (encProd enc encUnary) (encOption encBits) := by
+      (encProd enc encUnary) (encSilentOption encBits) := by
   have htry : ComputableInPolyTime
       (fun (p : (α × ℕ) × ℕ) => levinTry enc V p.1.1 p.2 p.1.2)
-      (encProd (encProd enc encUnary) encUnary) (encOption encBits) := by
+      (encProd (encProd enc encUnary) encUnary) (encSilentOption encBits) := by
     have hrun : ComputableInPolyTime
         (fun p : (α × ℕ) × ℕ =>
           runWord (decodeDesc (undelimit (Ladner.word p.2))) (enc p.1.1) p.1.2)
-        (encProd (encProd enc encUnary) encUnary) (encOption encBits) :=
+        (encProd (encProd enc encUnary) encUnary) (encSilentOption encBits) :=
       computableInPolyTime_runWord (by fun_prop)
         (encoding_comp ((fst enc encUnary).comp (fst _ _)))
         ((snd enc encUnary).comp (fst _ _))

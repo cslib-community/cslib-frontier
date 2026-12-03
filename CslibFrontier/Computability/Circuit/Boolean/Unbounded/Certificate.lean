@@ -651,7 +651,7 @@ private theorem computableInPolyTime_claimInputs
     (hn : ComputableInPolyTime nf encIn encUnary)
     (hc : ComputableInPolyTime cf encIn (encList (encProd encUnary encBool))) :
     ComputableInPolyTime (fun a => claimInputs (nf a) (cf a)) encIn
-      (encList (encOption encBool)) := by
+      (encList (encSilentOption encBool)) := by
   refine ComputableInPolyTime.mapWithInput (by fun_prop) ?_
   simp only [claimInput_eq]
   polytime
@@ -749,8 +749,8 @@ theorem computableInPolyTime_claimsValid (d : ℕ)
     (ho : ComputableInPolyTime of encIn encNat)
     (hc : ComputableInPolyTime cf encIn (encList (encProd encUnary encBool))) :
     ComputableInPolyTime (fun a => claimsValid d (nf a) (gf a) (of a) (cf a)) encIn encBool := by
-  have hval := ComputableInPolyTime.listGetD_binary (encA := encOption encBool)
-    (encL := encList (encOption encBool)) none
+  have hval := ComputableInPolyTime.listGetD_binary (encA := encSilentOption encBool)
+    (encL := encList (encSilentOption encBool)) none
     (computableInPolyTime_kleeneEval (computableInPolyTime_claimInputs hn hc)
       (computableInPolyTime_overrideGates hn hg hc)) ho
   refine ComputableInPolyTime.bool_and' (by polytime)

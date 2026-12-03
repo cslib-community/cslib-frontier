@@ -135,7 +135,7 @@ namespace LinearSolveResult
 
 /-- Binary encoding of a `LinearSolveResult`. -/
 enc_structure enc : LinearSolveResult where
-  solution : (encOption (encList encRat)),
+  solution : (encSilentOption (encList encRat)),
   pivotRows : (encList encUnary),
   pivotCols : (encList encUnary)
 
@@ -420,7 +420,7 @@ private theorem clearDenoms_poly {α : Type} {encIn : α ↪ List Bool} {M : α 
 
 private theorem findPivotRow_base :
     ComputableInPolyTime (fun p : BareissState × ℕ => findPivotRow p.1 p.2)
-      (encProd BareissState.enc encUnary) (encOption encUnary) := by
+      (encProd BareissState.enc encUnary) (encSilentOption encUnary) := by
   unfold findPivotRow
   exact findWithInput (unary_range' (by fun_prop)) (by fun_prop)
 
@@ -428,9 +428,9 @@ private theorem findPivotRow_poly {α : Type} {encIn : α ↪ List Bool}
     {st : α → BareissState} {c : α → ℕ}
     (hst : ComputableInPolyTime st encIn BareissState.enc)
     (hc : ComputableInPolyTime c encIn encUnary) :
-    ComputableInPolyTime (fun a => findPivotRow (st a) (c a)) encIn (encOption encUnary) :=
+    ComputableInPolyTime (fun a => findPivotRow (st a) (c a)) encIn (encSilentOption encUnary) :=
   @ComputableInPolyTime.comp α (BareissState × ℕ) (Option ℕ) encIn
-    (encProd BareissState.enc encUnary) (encOption encUnary)
+    (encProd BareissState.enc encUnary) (encSilentOption encUnary)
     (fun p => findPivotRow p.1 p.2) (fun a => (st a, c a))
     findPivotRow_base (hst.prod hc)
 

@@ -131,7 +131,7 @@ structure CRSTranscriptSimulator (enc : α ↪ List Bool) where
   sample : α × List Bool → Option CRSTranscript
   /-- The sampler is a native polynomial-time function of the instance and the private bits. -/
   computableInPolyTime_sample :
-    ComputableInPolyTime sample (encProd enc encBits) (encOption encCRSTranscript)
+    ComputableInPolyTime sample (encProd enc encBits) (encSilentOption encCRSTranscript)
 
 /-- The simulator's raw output law (including failure `none`), with only the instance as input. -/
 @[expose] noncomputable def CRSTranscriptSimulator.runRaw {enc : α ↪ List Bool}
@@ -218,7 +218,7 @@ theorem PromiseBPP_subset_PromiseNIPZK (enc : α ↪ List Bool) :
     { coinLength := p, sample := fun x => some ⟨x.2, [], V x⟩
       computableInPolyTime_sample :=
         ((OptionEncoding.some (enc₁ := encCRSTranscript)
-          (enc := encOption encCRSTranscript)).computableInPolyTime).comp hmk }
+          (enc := encSilentOption encCRSTranscript)).computableInPolyTime).comp hmk }
   have hreal (a : α) : proof.transcript a =
       (PMF.uniformOfFintype (Fin (p.eval (enc a).length) → Bool)).map
         fun r => ⟨List.ofFn r, [], V (a, List.ofFn r)⟩ := by

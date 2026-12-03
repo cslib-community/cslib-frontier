@@ -85,7 +85,7 @@ theorem computableInPolyTime_numOcc : ComputableInPolyTime numOcc encCNF encUnar
 
 theorem computableInPolyTime_firstOcc :
     ComputableInPolyTime (fun p : CNF ℕ × Literal ℕ => firstOcc p.1 p.2)
-      (encProd encCNF (encProd encNat encBool)) (encOption encUnary) := by
+      (encProd encCNF (encProd encNat encBool)) (encSilentOption encUnary) := by
   have := computableInPolyTime_litAt
   have := computableInPolyTime_numOcc
   unfold firstOcc
@@ -93,7 +93,7 @@ theorem computableInPolyTime_firstOcc :
 
 theorem computableInPolyTime_nextOcc :
     ComputableInPolyTime (fun p : CNF ℕ × ℕ => nextOcc p.1 p.2)
-      (encProd encCNF encUnary) (encOption encUnary) := by
+      (encProd encCNF encUnary) (encSilentOption encUnary) := by
   have := computableInPolyTime_litAt
   have := computableInPolyTime_numOcc
   unfold nextOcc

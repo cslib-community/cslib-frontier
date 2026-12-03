@@ -38,8 +38,8 @@ example {α γ : Type} [DecidableEq α] {encA : α ↪ List Bool} {encL : List �
     ([] : List ℕ).getD 100 7 = 7 ∧
     ([3, 4] : List ℕ).getD 100 7 = 7 ∧
     ([3, 4] : List ℕ).getD 1 7 = 4 ∧
-    ComputableInPolyTime (fun x => (list x)[index x]?) input (encOption encA) ∧
-    ComputableInPolyTime (fun n : ℕ => ([] : List Empty)[n]?) encUnary (encOption encEmpty) ∧
+    ComputableInPolyTime (fun x => (list x)[index x]?) input (encSilentOption encA) ∧
+    ComputableInPolyTime (fun n : ℕ => ([] : List Empty)[n]?) encUnary (encSilentOption encEmpty) ∧
     ([] : List Bool)[100]? = none ∧
     ([true, false] : List Bool)[100]? = none ∧
     ([true, false] : List Bool)[1]? = some false := by

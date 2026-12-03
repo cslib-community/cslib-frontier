@@ -23,7 +23,7 @@ example : ComputableInTimeAndSpace (List.map Bool.not) encBits encBits
 example : ComputableInTimeAndSpace List.reverse encBits encBits
     (fun l => 2 * l.length + 2) (fun _ => 0) := by fun_prop
 
-example : ComputableInTimeAndSpace (List.getLast? (α := Bool)) encBits (encOption encBool)
+example : ComputableInTimeAndSpace (List.getLast? (α := Bool)) encBits (encSilentOption encBool)
     (fun l => 4 * l.length + 8) (fun _ => 0) := by fun_prop
 
 example : ComputableInTimeAndSpace List.length encBits encUnary

@@ -632,24 +632,24 @@ theorem length_encPartialSchedules_le {n m Q r : ℕ}
       2 * (n + m) * (2 * Q * (2 * (encNat r).length + 1) + 3) + 1 := by
   have hlist {L : List (Option (List ℕ))} {N : ℕ} (hN : L.length = N)
       (hw : ∀ o ∈ L, ∀ w, o = some w → w.length = Q ∧ ∀ x ∈ w, x < max r 1) :
-      (encList (encOption (encList encNat)) L).length ≤
+      (encList (encSilentOption (encList encNat)) L).length ≤
         N * (2 * Q * (2 * (encNat r).length + 1) + 3) := by
     rw [length_encList, ← hN]
-    have hle : ∀ x ∈ L.map (fun o => 2 * (encOption (encList encNat) o).length + 1),
+    have hle : ∀ x ∈ L.map (fun o => 2 * (encSilentOption (encList encNat) o).length + 1),
         x ≤ 2 * Q * (2 * (encNat r).length + 1) + 3 := by
       intro x hx; obtain ⟨o, ho, rfl⟩ := List.mem_map.mp hx; cases o with
-      | none => simp only [encOption_none, List.length_nil]; omega
+      | none => simp only [encSilentOption_none, List.length_nil]; omega
       | some w =>
         obtain ⟨hlw, hmw⟩ := hw (some w) ho w rfl
         have hwl := length_encList_word_le hlw hmw
-        simp only [encOption_some, List.length_cons]
+        simp only [encSilentOption_some, List.length_cons]
         rw [Nat.mul_assoc 2 Q]; omega
     simpa only [List.length_map, smul_eq_mul] using
       List.sum_le_length_nsmul _ (2 * Q * (2 * (encNat r).length + 1) + 3) hle
   rw [encPartialSchedules, length_encProd]
   have hb1 := hlist h1 hw1; have hb2 := hlist h2 hw2
-  calc 2 * (encList (encOption (encList encNat)) scheds.1).length + 1 +
-        (encList (encOption (encList encNat)) scheds.2).length
+  calc 2 * (encList (encSilentOption (encList encNat)) scheds.1).length + 1 +
+        (encList (encSilentOption (encList encNat)) scheds.2).length
       ≤ 2 * (n * (2 * Q * (2 * (encNat r).length + 1) + 3)) + 1 +
           m * (2 * Q * (2 * (encNat r).length + 1) + 3) := by omega
     _ = (2 * n + m) * (2 * Q * (2 * (encNat r).length + 1) + 3) + 1 := by ring
@@ -778,7 +778,8 @@ theorem length_encOuterState_run_le (p : ScheduleParams) {s : ℕ}
 /-- `slotOfIndex` is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_slotOfIndex :
     ComputableInPolyTime (fun ((n, m), s) => slotOfIndex n m s)
-      (encProd (encProd encUnary encUnary) encNat) (encOption (encProd encBool encUnary)) := by
+      (encProd (encProd encUnary encUnary) encNat)
+        (encSilentOption (encProd encBool encUnary)) := by
   have h1 := ComputableInPolyTime.fst (encProd encUnary encUnary) encNat
   have hsBin := ComputableInPolyTime.snd (encProd encUnary encUnary) encNat
   have hn := h1.fst'; have hnm := ComputableInPolyTime.unary_add' hn h1.snd'
@@ -802,7 +803,8 @@ private abbrev OuterAcc : Type :=
   ScheduleParams × (List (Option (List ℕ)) × List (Option (List ℕ)))
 private abbrev OuterSt : Type := ℕ × OuterAcc
 private abbrev encOuterSt : OuterSt ↪ List Bool := encProd encNat encOuterAcc
-private abbrev encSlotOpt : Option (Bool × ℕ) ↪ List Bool := encOption (encProd encBool encUnary)
+private abbrev encSlotOpt : Option (Bool × ℕ) ↪ List Bool := encSilentOption
+    (encProd encBool encUnary)
 private abbrev encOuterSlot : (OuterSt × (Bool × ℕ)) ↪ List Bool :=
   encProd encOuterSt (encProd encBool encUnary)
 private abbrev encFinIn : ((OuterSt × (Bool × ℕ)) × List ℕ) ↪ List Bool :=
@@ -884,7 +886,7 @@ private theorem computableInPolyTime_finalizeBalancedSchedules :
   let eEdges := encList (encProd encNat encNat)
   let ePar := encProd (encProd encUnary (encProd encUnary encUnary))
     (encProd (encProd encNat encNat) eEdges)
-  let eOpt := encOption (encList encNat)
+  let eOpt := encSilentOption (encList encNat)
   let eIn := encProd ePar (encProd (encList eOpt) (encList eOpt))
   have h1 := ComputableInPolyTime.fst ePar (encProd (encList eOpt) (encList eOpt))
   have h2 := ComputableInPolyTime.snd ePar (encProd (encList eOpt) (encList eOpt))

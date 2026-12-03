@@ -309,14 +309,14 @@ example : ComputableInPolyTime
 
 -- Optional lookup works at computed unary indices with both raw and framed bit encodings.
 example : ComputableInPolyTime (fun p : List Bool × ℕ => p.1[p.2]?)
-    (encProd encBits encUnary) (encOption encBool) := by fun_prop
+    (encProd encBits encUnary) (encSilentOption encBool) := by fun_prop
 
 example : ComputableInPolyTime (fun p : List Bool × ℕ => p.1[p.2]?)
-    (encProd (encList encBool) encUnary) (encOption encBool) := by fun_prop
+    (encProd (encList encBool) encUnary) (encSilentOption encBool) := by fun_prop
 
 -- The same functional operation applies to non-bit element encodings.
 example : ComputableInPolyTime (fun p : List ℕ × ℕ => p.1[p.2]?)
-    (encProd (encList encUnary) encUnary) (encOption encUnary) := by fun_prop
+    (encProd (encList encUnary) encUnary) (encSilentOption encUnary) := by fun_prop
 
 -- Equivalent lookup spellings compose with a default without exposing the option encoding.
 example : ComputableInPolyTime (fun p : List Bool × ℕ => (p.1[p.2]?).getD false)
@@ -338,15 +338,15 @@ example {α : Type} (encA : α ↪ List Bool) (encL : List α ↪ List Bool)
 example {α : Type} (encA : α ↪ List Bool) (encL : List α ↪ List Bool)
     [ListEncoding encA encL] [SizedListEncoding encA encL] :
     ComputableInPolyTime (fun p : List α × ℕ => p.1[p.2]?)
-      (encProd encL encUnary) (encOption encA) := by fun_prop
+      (encProd encL encUnary) (encSilentOption encA) := by fun_prop
 
 example {α : Type} (encA : α ↪ List Bool) (encL : List α ↪ List Bool)
     [ListEncoding encA encL] :
-    ComputableInPolyTime (List.head? (α := α)) encL (encOption encA) := by fun_prop
+    ComputableInPolyTime (List.head? (α := α)) encL (encSilentOption encA) := by fun_prop
 
 -- Empty element types still have the empty list as a computational input.
 example : ComputableInPolyTime (List.head? (α := Fin 0))
-    (encList (encFinEnum (Fin 0))) (encOption (encFinEnum (Fin 0))) := by fun_prop
+    (encList (encFinEnum (Fin 0))) (encSilentOption (encFinEnum (Fin 0))) := by fun_prop
 
 -- Nested range/map, Boolean folds and majority share the computation calculus.
 example (call : List Bool → ℕ → ℕ → Bool)

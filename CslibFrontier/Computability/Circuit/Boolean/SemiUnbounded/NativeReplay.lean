@@ -466,7 +466,7 @@ private theorem prepareOrAnswer_runBranch (tapes : GateVisitTapes k)
     (hstate : cfg.tapes.state = some ()) (hdisjoint : tapes.left ≠ tapes.status)
     (hword : ∀ j : ℕ,
       cfg.tapes.workTapes tapes.left (cfg.tapes.workTapePos tapes.left + (j : ℤ)) =
-        (MultiTapeTM.encOption MultiTapeTM.encBits answer)[j]?) :
+        (MultiTapeTM.encSilentOption MultiTapeTM.encBits answer)[j]?) :
     ∃ out, (prepareOrAnswer tapes).runBranch cfg [0] = some out ∧
       out.Halted ∧ out.stack = cfg.stack ∧
         out.tapes.workTapeSymbols tapes.status = some answer.isSome ∧
@@ -496,7 +496,7 @@ private theorem prepareOrAnswer_runBranch (tapes : GateVisitTapes k)
     have hn : ((j + 1 : ℕ) : ℤ) = 1 + j := by push_cast; omega
     simpa only [out, act, Turing.Action.apply, hdisjoint, ite_false, hv, Option.isSome_some,
       beq_self_eq_true, Bool.and_self, ite_true, hn, SignType.coe_one, Int.add_assoc,
-      MultiTapeTM.encOption_some, MultiTapeTM.encBits_apply, List.getElem?_cons_succ] using
+      MultiTapeTM.encSilentOption_some, MultiTapeTM.encBits_apply, List.getElem?_cons_succ] using
       hword (j + 1)
   · funext i
     cases answer <;> by_cases hi : i = tapes.left <;>
@@ -537,7 +537,7 @@ private theorem transferOrAnswer_runBranch (tapes : GateVisitTapes k)
     (hstack : cfg.stack = pendingGateBits pending)
     (hword : ∀ j : ℕ,
       cfg.tapes.workTapes tapes.left (cfg.tapes.workTapePos tapes.left + (j : ℤ)) =
-        (MultiTapeTM.encOption MultiTapeTM.encBits
+        (MultiTapeTM.encSilentOption MultiTapeTM.encBits
           (child.map fun g => (finWord g).reverse))[j]?) :
     ∃ out, (transferOrAnswer tapes).runBranch (Sequential.left (orTransfer tapes) cfg)
         (0 :: if child.isSome then 0 :: List.replicate (N.size + 1) 0 else [0, 0]) = some out ∧
@@ -592,7 +592,7 @@ private theorem transferOrAnswer_after_runBranch {State : Type}
     (hstack : done.stack = pendingGateBits pending)
     (hword : ∀ j : ℕ,
       done.tapes.workTapes tapes.left (done.tapes.workTapePos tapes.left + (j : ℤ)) =
-        (encOption encBits
+        (encSilentOption encBits
           (child.map fun g => (finWord g).reverse))[j]?) :
     let machine := check.seq (transferOrAnswer tapes)
     let entry := Sequential.left (transferOrAnswer tapes) start
@@ -727,7 +727,7 @@ private theorem gateVisitCase_or_packed_runBranch {Q : Type} (tm : MultiTapeTM k
       query.runBranch queryStart queryTrace = some result →
       result.Halted → result.stack = pendingGateBits pending →
       (∀ j : ℕ, result.tapes.workTapes tapes.left (result.tapes.workTapePos tapes.left + (j : ℤ)) =
-        (encOption encBits
+        (encSilentOption encBits
           (child.map fun g => (finWord g).reverse))[j]?) →
       (∃ tail out, machine.runBranch (Sequential.left continuation start) (trace guess ++ tail) =
         some out ∧ out.Halted ∧ out.stack = pendingGateBits (child.toList ++ pending) ∧
@@ -941,7 +941,7 @@ private theorem gateVisitCase_or_of_prefixQuery {Q : Type} (tm : MultiTapeTM (k 
       let pre := delimit (encProd encBits encBits (parentWord, guess))
       let ready := packedPrefixQueryReady (input := input) e parentWord guess otherTapes otherHeads
       let init := InputPrefix.config pre (tm.initCfg (pre ++ input))
-      let answer := encOption encBits (C.replayOrFrame parent guess)
+      let answer := encSilentOption encBits (C.replayOrFrame parent guess)
       let done := InputPrefix.config pre (wordsCfg (pre ++ input) (none : Option Q)
         (Function.update (fun _ => []) (Fin.last k) answer) [])
       ∃ indices, indices.length ≤ queryClock ∧
@@ -959,7 +959,7 @@ private theorem gateVisitCase_or_of_prefixQuery {Q : Type} (tm : MultiTapeTM (k 
       let pre := delimit (encProd encBits encBits (parentWord, guess))
       let ready := packedPrefixQueryReady (input := input) e parentWord guess otherTapes otherHeads
       let words := Function.update (fun _ => []) (Fin.last k)
-        (encOption encBits (C.replayOrFrame parent guess))
+        (encSilentOption encBits (C.replayOrFrame parent guess))
       embed layout (InputPrefix.config pre (wordsCfg (pre ++ input) (none : Option Q) words []))
         ready.workTapes ready.workTapePos
     let data := FreezeInput.atPos (input := input) 0
@@ -1017,7 +1017,7 @@ private theorem gateVisitCase_or_of_prefixQuery {Q : Type} (tm : MultiTapeTM (k 
             |out.tapes.workTapePos i| ≤
               (max (r + (28 * count.size + 41)) q + (count.size + 3) : ℕ) := by
     let child := C.replayOrChild parent guess
-    let answer := encOption encBits (C.replayOrFrame parent guess)
+    let answer := encSilentOption encBits (C.replayOrFrame parent guess)
     let pre := delimit (encProd encBits encBits (parentWord, guess))
     let ready := packedPrefixQueryReady (input := input) e parentWord guess otherTapes otherHeads
     let answerCfg := wordsCfg (pre ++ input) (none : Option Q)
@@ -1030,7 +1030,7 @@ private theorem gateVisitCase_or_of_prefixQuery {Q : Type} (tm : MultiTapeTM (k 
         otherTapes otherHeads hblank hhead (pendingGateBits pending) hrun hhalt
     have hword (j : ℕ) : checked.tapes.workTapes tapes.left
         (checked.tapes.workTapePos tapes.left + (j : ℤ)) =
-        (encOption encBits (child.map fun g => (finWord g).reverse))[j]? := by
+        (encSilentOption encBits (child.map fun g => (finWord g).reverse))[j]? := by
       rw [← C.replayOrFrame_eq_map_child, htapes, hp, hleft,
         replayQuery_outputWord (Q := Q) layout pre answer (delimit_ne_nil _) _ _,
         replayQuery_outputHead (Q := Q) layout pre (delimit_ne_nil _) _ _ _, zero_add,
@@ -3419,7 +3419,7 @@ private theorem compiledReplayVisit_or_reset {kw ki ko count : ℕ} {Q S T : Typ
     let packed := packedPrefixQueryReady (input := input) registers (finWord g) guess
       inspected.tapes.workTapes inspected.tapes.workTapePos
     let pre := delimit (encProd encBits encBits (finWord g, guess))
-    let answer := encOption encBits (C.replayOrFrame g guess)
+    let answer := encSilentOption encBits (C.replayOrFrame g guess)
     let work := Function.update (fun _ => []) (Fin.last ko) answer
     let reply := embed query (InputPrefix.config pre
       (wordsCfg (pre ++ input) (none : Option Q) work [])) packed.workTapes packed.workTapePos
@@ -3545,7 +3545,7 @@ private theorem compiledReplayVisit_or_case {kw ki ko count : ℕ} {Q S : Type}
     (clock space radius : ℕ)
     (hquery : ∀ guess : List Bool, guess.length = count.size →
       ReplayBufferedQuery tm input (encProd encBits encBits (finWord g, guess))
-        (encOption encBits (C.replayOrFrame g guess)) clock space)
+        (encSilentOption encBits (C.replayOrFrame g guess)) clock space)
     (cfg : AuxPDA.Cfg (replayWorkTapes kw ki ko) Bool Bool Unit input)
     (inspected : AuxPDA.Cfg (replayWorkTapes kw ki ko) Bool Bool S input)
     (ready : ReplayVisitReady (compiledReplayLayout kw ki ko) cfg (g :: pending) old)
@@ -4210,7 +4210,7 @@ private theorem compiledReplayVisit_or_runBranches {kw ki ko count : ℕ} {Qw Qi
       (encGateKind encBits .or) clockI spaceI)
     (hor : ∀ guess : List Bool, guess.length = count.size →
       ReplayBufferedQuery orTM input (encProd encBits encBits (finWord g, guess))
-        (encOption encBits (C.replayOrFrame g guess)) clockO spaceO)
+        (encSilentOption encBits (C.replayOrFrame g guess)) clockO spaceO)
     (cfg : AuxPDA.Cfg (replayWorkTapes kw ki ko) Bool Bool Unit input)
     (ready : ReplayVisitReady (compiledReplayLayout kw ki ko) cfg (g :: pending) old)
     (hstate : cfg.tapes.state = some ()) :
@@ -4446,7 +4446,7 @@ private theorem compiledReplayVisit_correct {kw ki ko count : ℕ} {Qw Qi Qo : T
       (encGateKind encBits ((C.kind g).map fun child => (finWord child).reverse)) clockI spaceI)
     (hor : ∀ guess : List Bool, guess.length = count.size →
       ReplayBufferedQuery orTM input (encProd encBits encBits (finWord g, guess))
-        (encOption encBits (C.replayOrFrame g guess)) clockO spaceO)
+        (encSilentOption encBits (C.replayOrFrame g guess)) clockO spaceO)
     (cfg : AuxPDA.Cfg (replayWorkTapes kw ki ko) Bool Bool Unit input)
     (ready : ReplayVisitReady (compiledReplayLayout kw ki ko) cfg (g :: pending) old)
     (hstate : cfg.tapes.state = some ()) :
@@ -4922,7 +4922,7 @@ private theorem compiledReplayLoop_correct {kw ki ko count : ℕ} {Qw Qi Qo : Ty
       (encGateKind encBits ((C.kind g).map fun child => (finWord child).reverse)) clockI spaceI)
     (hor : ∀ g (guess : List Bool), guess.length = count.size →
       ReplayBufferedQuery orTM input (encProd encBits encBits (finWord g, guess))
-        (encOption encBits (C.replayOrFrame g guess)) clockO spaceO)
+        (encSilentOption encBits (C.replayOrFrame g guess)) clockO spaceO)
     (cfg : AuxPDA.Cfg (replayWorkTapes kw ki ko) Bool Bool Unit input)
     (pending : List (Fin count)) (initialWeight : ℕ)
     (hcfg : ReplayVisitReady (compiledReplayLayout kw ki ko) cfg pending ⟨seed, initialWeight⟩)
@@ -5246,7 +5246,7 @@ theorem exists_compiledReplayRoot {A : Type} {encA : A ↪ List Bool}
       fun hctx hs' hr' ht' => compileAuxPDA_replayGateKind_inSpace M eStack eState
         hctx hs' hr' ht'
   obtain ⟨ko, Qo, fQo, orTM, Bo, dO, Wo, runO⟩ :=
-    exists_replayBufferedQuery_of_budget (encProd encBits encBits) encA (encOption encBits)
+    exists_replayBufferedQuery_of_budget (encProd encBits encBits) encA (encSilentOption encBits)
       (fun a => s (n a)) (fun a => t (n a)) hs ht hradius (3 * gateFactor + 1)
       fun hctx hs' hr' ht' => compileAuxPDA_replayOrWords_inSpace M eStack eState
         hctx hs' hr' ht'

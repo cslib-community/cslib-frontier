@@ -80,7 +80,7 @@ theorem identityPKE_isEfficient : identityPKE.IsEfficient where
 
 /-- With keys of length `n`, native `FO-notbot` decapsulation of the identity scheme is uniform
 strict oracle PPT. -/
-example : IsOraclePPTOn encDecapsNotBotInput (encOption encBits)
+example : IsOraclePPTOn encDecapsNotBotInput (encSilentOption encBits)
     (fun (n, dk, c) => identityPKE.decapsNotBot (fun n => n) n dk c) :=
   identityPKE_isEfficient.isOraclePPTOn_decapsNotBot
     (by fun_prop : ComputableInPolyTime (fun n : ℕ => n) encUnary encUnary)
@@ -153,7 +153,7 @@ example : ProbComp.eval (identityPKE.simFilterWordHandler (fun _ => 0) (fun _ _ 
     Scheme.simFilterDispatch, stateT_pure_apply, pmf_norm]
 
 /-- Any other ciphertext within the bound is answered from the ciphertext table `H_q`: with empty
-keys the reply is `encOption encBits (some []) = [true]`, and `([true], [])` is recorded. -/
+keys the reply is `encSilentOption encBits (some []) = [true]`, and `([true], [])` is recorded. -/
 example : ProbComp.eval (identityPKE.simFilterWordHandler (fun _ => 0) (fun _ _ _ _ => true) 1 []
       [false] (.decaps, [true]) {}) =
     PMF.pure ([true], { hqCache := [([true], [])] }) := by
@@ -205,7 +205,7 @@ example (k : Bool) :
       { hCache := [((false, [true, true], [false]), [k])] }
     ProbComp.eval (identityPKE.ccaWordOracle (fun _ => 1) 2
       (identityPKE.decapsNotBot (fun _ => 1) 2 ⟨[], [], [true, true]⟩)
-      [] (.decaps, [false]) cache) = PMF.pure (encOption encBits (some [k]), cache) := by
+      [] (.decaps, [false]) cache) = PMF.pure (encSilentOption encBits (some [k]), cache) := by
   cases k <;> rfl
 
 /-- The game's decapsulation oracle refuses the challenge ciphertext with the empty word. -/
@@ -293,9 +293,9 @@ theorem padPKE_isEfficient : padPKE.IsEfficient where
   dec := by
     change ComputableInPolyTime (fun x : ℕ × List Bool × List Bool =>
       some ((Decoder.bits.pair Decoder.bits).decode x.2.2).1)
-      (encProd encUnary (encProd encBits encBits)) (encOption encBits)
+      (encProd encUnary (encProd encBits encBits)) (encSilentOption encBits)
     exact (by fun_prop : ComputableInPolyTime (some (α := List Bool)) encBits
-      (encOption encBits)).comp (((Decoder.bits.pair Decoder.bits).computableInPolyTime.comp
+      (encSilentOption encBits)).comp (((Decoder.bits.pair Decoder.bits).computableInPolyTime.comp
         (by fun_prop : ComputableInPolyTime (fun x : ℕ × List Bool × List Bool => x.2.2)
           (encProd encUnary (encProd encBits encBits)) encBits)).fst')
 

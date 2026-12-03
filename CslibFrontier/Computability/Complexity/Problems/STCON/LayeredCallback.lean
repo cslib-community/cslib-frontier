@@ -111,8 +111,8 @@ theorem layeredCallback_parts_inSpace (ntm : MultiTapeNTM k Bool State) :
   have hhalt := sumElim
     (budget_const (encIn := encLayeredQuery) (encB := encBool) false)
     (budget_const (encIn := encBool) true)
-  have hq := fst encLayeredQuery (encOption encBool)
-  have hs := snd encLayeredQuery (encOption encBool)
+  have hq := fst encLayeredQuery (encSilentOption encBool)
+  have hs := snd encLayeredQuery (encSilentOption encBool)
   have hupdate := encLayeredQuery_mk_budget
     (encLayeredQuery_radix_budget hq) (encLayeredQuery_inputLength_budget hq)
     (encLayeredQuery_fromLayer_budget hq) (encLayeredQuery_fromLabel_budget hq)
@@ -120,7 +120,7 @@ theorem layeredCallback_parts_inSpace (ntm : MultiTapeNTM k Bool State) :
   have hinr := of_inO (ComputableInO.inr encLayeredQuery encBool)
   have hleft := budget_comp_linear hinr
     (budget_comp_linear (layeredEdgeQuery_inSpace ntm) hupdate)
-  have hright := budget_comp_linear hinr (fst encBool (encOption encBool))
+  have hright := budget_comp_linear hinr (fst encBool (encSilentOption encBool))
   have hnext := sumElimFst hleft hright
   exact ⟨hquery, hnext, hhalt, budget_const [], budget_const []⟩
 

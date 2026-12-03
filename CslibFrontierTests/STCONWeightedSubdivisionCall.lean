@@ -37,11 +37,11 @@ example {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool Stat
 -- After a read and selector, a caller can inspect the next query, completion, and reply.
 example {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool State) :
     let M := (justesenWeightedSubdivisionCallback ntm).withRejectingChoice
-    let enc := encOption encJustesenSubdivisionState
+    let enc := encSilentOption encJustesenSubdivisionState
     let encNext := encProd enc NondeterministicQueryMachine.encReadChoice
     ComputableInSpace (M.query ∘ M.next) encNext encNat (fun p => (encNext p).length) ∧
     ComputableInSpace (M.halted ∘ M.next) encNext encBool (fun p => (encNext p).length) ∧
-    ComputableInSpace (fun p => (M.next p).map callbackVerdict) encNext (encOption encBool)
+    ComputableInSpace (fun p => (M.next p).map callbackVerdict) encNext (encSilentOption encBool)
       (fun p => (encNext p).length) := by
   obtain ⟨hq, hn, hh, hv⟩ := justesenWeightedSubdivisionChoice_parts_inSpace ntm
   have hquery := budget_comp_linear hq hn
@@ -112,7 +112,7 @@ example {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool Stat
     let enc := Runtime.encStep encJustesenSubdivisionContext encJustesenSubdivisionState
     ComputableInSpace (M.query ∘ M.next) enc encNat (fun p => (enc p).length) ∧
     ComputableInSpace (M.halted ∘ M.next) enc encBool (fun p => (enc p).length) ∧
-    ComputableInSpace (Runtime.remainingFuel ∘ M.next) enc (encOption encNat)
+    ComputableInSpace (Runtime.remainingFuel ∘ M.next) enc (encSilentOption encNat)
       (fun p => (enc p).length) := by
   obtain ⟨hq, hn, hh, hf⟩ := configurationJustesenBoundedWalk_parts_inSpace ntm c w rank r
   have hquery := budget_comp_linear hq hn
@@ -197,7 +197,7 @@ example {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool Stat
         let start := some (justesenSubdivisionEdgeStart (ctx, u.val, v.val))
         let M := (justesenWeightedSubdivisionCallback ntm).withRejectingChoice
         M.halted (M.replay w [a, b, d] start) = true ∧
-          (encOption encJustesenSubdivisionState (M.replay w (true :: extra) start)).length ≤
+          (encSilentOption encJustesenSubdivisionState (M.replay w (true :: extra) start)).length ≤
             C * (Nat.log2 w.length + 1) := by
   obtain ⟨C, hC⟩ := configurationJustesenSubdivisionEdge_choice_bounds ntm c
   refine ⟨C, fun w seed u v a b d extra => ?_⟩

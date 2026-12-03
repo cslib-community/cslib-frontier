@@ -158,7 +158,7 @@ private def adversary : ℕ → PrvSimAdversary ValidCircuit Bool := fun _ =>
 open Turing.MultiTapeTM in
 /-- The adversary is uniform strict PPT. -/
 private theorem adversary_isPPT : TwoStage.IsPPT encUnit (encQuery ValidCircuit encValidCircuit)
-    (encOption encPrvView) encBool encBool adversary where
+    (encSilentOption encPrvView) encBool encBool adversary where
   choose := ComputableInPolyTime.isPPTOn (ComputableInPolyTime.const _)
   guess := ComputableInPolyTime.isPPTOn
     (f := fun ((_, state, view) : ℕ × Bool × Option PrvView) => advGuess state view)

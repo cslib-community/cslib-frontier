@@ -48,7 +48,7 @@ example : step (⟨2, 4⟩, [true, false, true]) = none := rfl
 /-- The body within its budget: the leaves are the registers and the counting routine on the
 input, and `space` composes the rest. -/
 theorem step_inSpace :
-    ComputableInSpace step (encProd encPow encBits) (encOption encPow) budget := by
+    ComputableInSpace step (encProd encPow encBits) (encSilentOption encPow) budget := by
   have hreg := ComputableInSpace.budget_registers (encR := encPow) (encA := encBits)
     (Bs := budget) (.refl _)
   have hcount := ComputableInSpace.budget_ofInput (encR := encPow) (Bs := budget)

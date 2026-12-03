@@ -49,8 +49,8 @@ example :
 example (input : LyubashevskyExtractInput) :
     encLyubashevskyExtractInput input =
       encProd (encProd encUnary encUnary)
-        (encProd (encProd encBits (encOption (encList encIntBin)))
-          (encProd encBits (encOption (encList encIntBin))))
+        (encProd (encProd encBits (encSilentOption (encList encIntBin)))
+          (encProd encBits (encSilentOption (encList encIntBin))))
         ((input.dims.m, input.dims.k), ((input.first.challenge, input.first.response),
           (input.second.challenge, input.second.response))) := rfl
 

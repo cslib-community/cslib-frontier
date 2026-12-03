@@ -473,7 +473,7 @@ theorem rowTermList_polyTime {p : α → ℕ} {fl : α → List ℕ} {a L i nb :
     (hcols : ComputableInPolyTime cols encIn encPortBits)
     (hζ : ComputableInPolyTime ζ encIn (encList encNat))
     (hr : ComputableInPolyTime r encIn (encProd encNat encBool))
-    (ho : ComputableInPolyTime o encIn (encOption encNat)) :
+    (ho : ComputableInPolyTime o encIn (encSilentOption encNat)) :
     ComputableInPolyTime (fun z => rowTermList (p z) (fl z) (a z) (L z) (i z) (t z) (nb z)
       (differ z) (cols z) (ζ z) (r z) (o z)) encIn (encList encNat) := by
   have hsome : ComputableInPolyTime (fun q : α × ℕ =>

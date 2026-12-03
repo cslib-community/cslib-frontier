@@ -161,7 +161,8 @@ abbrev parent (checkWord : Bool) := Caller.probeParent (observe checkWord)
 private theorem observe_ppt (checkWord : Bool) :
     ComputableInPolyTime (observe checkWord) Child.party.reply encBool := by
   let pair := encProd encBits encBits
-  have val : ComputableInPolyTime (fun r : Option Result => r.getD ([],[])) (encOption pair) pair :=
+  have val : ComputableInPolyTime (fun r : Option Result => r.getD ([],[])) (encSilentOption pair)
+    pair :=
     ComputableInPolyTime.id'.optionGetDWithInput (.const ([],[]))
   have head := ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false
   have tag := head.comp ((ComputableInPolyTime.fst encBits encBits).comp val)

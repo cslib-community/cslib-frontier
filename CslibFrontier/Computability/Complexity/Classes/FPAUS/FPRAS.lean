@@ -93,7 +93,7 @@ private theorem computableInPolyTime_sampleCount :
   fun_prop
 
 private theorem computableInPolyTime_startsWith (b : Bool) :
-    ComputableInPolyTime (startsWith b) (encOption encBits) encBool := by
+    ComputableInPolyTime (startsWith b) (encSilentOption encBits) encBool := by
   cases b <;> unfold startsWith <;> fun_prop
 
 private theorem sampleCount_pos (ℓ p t : ℕ) : 0 < sampleCount ℓ p t := by
@@ -106,7 +106,8 @@ variable {S : α → ℕ → ProbComp (Option (List Bool))}
 
 /-- The sampler call of one level, on the captured input and the current state. -/
 private theorem isPPTOn_sample
-    (hS : IsPPTOn (encProd enc encUnary) (encOption encBits) (Function.uncurry S)) (b : Bool) :
+    (hS : IsPPTOn (encProd enc encUnary) (encSilentOption encBits) (Function.uncurry S)) (b : Bool)
+      :
     IsPPTOn (encProd (encInput enc) (encState enc)) encBool
       (fun r : (α × ℕ × ℕ) × State α =>
         startsWith b <$> S r.2.1 (tolerance (R.len r.1.1) r.1.2.1)) := by
@@ -121,7 +122,7 @@ private theorem isPPTOn_sample
 
 /-- One level of the estimator is strict PPT on the captured input and the current state. -/
 private theorem isPPTOn_step
-    (hS : IsPPTOn (encProd enc encUnary) (encOption encBits) (Function.uncurry S)) :
+    (hS : IsPPTOn (encProd enc encUnary) (encSilentOption encBits) (Function.uncurry S)) :
     IsPPTOn (encProd (encInput enc) (encState enc)) (encState enc)
       (fun r : (α × ℕ × ℕ) × State α =>
         R.step S (R.len r.1.1) r.1.2.1 r.1.2.2 r.2) := by
@@ -152,7 +153,7 @@ private theorem isPPTOn_step
 `p` and `t`, with the estimate written in binary. The state invariant: after `i` levels the
 current instance is no longer than `x`, and the numerator and denominator are at most `N ^ i`. -/
 theorem isPPTOn_estimate
-    (hS : IsPPTOn (encProd enc encUnary) (encOption encBits) (Function.uncurry S)) :
+    (hS : IsPPTOn (encProd enc encUnary) (encSilentOption encBits) (Function.uncurry S)) :
     IsPPTOn (encProd enc (encProd encUnary encUnary)) (encProd encNat encNat)
       (Function.uncurry fun x => Function.uncurry (R.estimate S x)) := by
   set N : α × ℕ × ℕ → ℕ := fun a => sampleCount (R.len a.1) a.2.1 a.2.2 with hN_def

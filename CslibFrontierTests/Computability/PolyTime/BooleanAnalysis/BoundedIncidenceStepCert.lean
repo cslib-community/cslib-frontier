@@ -67,7 +67,7 @@ example : ComputableInPolyTime validBranchEvalParams encBranchEvalInput encBool 
 example : ∃ P : List ℤ × MeasStepCtx → ℕ,
     PolyBounded (fun wc => (encProd (encList encIntBin) encMeasStepCtx wc).length) P ∧
     ComputableInO evalMeasPayload (encProd (encList encIntBin) encMeasStepCtx)
-      (encOption (encList (encList encIntBin)))
+      (encSilentOption (encList (encList encIntBin)))
       (fun wc =>
         (wc.2.1.2.1 * (2 ^ maxGroupDim wc.2.1.1 wc.2.1.2.1 wc.2.2.2.2.1.1 + 1) + 1) * P wc) P :=
   exists_computableInO_measPayload

@@ -76,10 +76,11 @@ every state. -/
 example (slots : SigSlots) (pk : List Bool) (forge : ForgeState) :
     sigForgeCodec.enc (slots, (pk, forge)) =
       encProd
-        (encProd encBool (encProd (encOption encBits) (encProd (encOption encBits)
-          (encProd (encOption (encProd encBits (encProd encBits encBits))) (encOption encBool)))))
+        (encProd encBool (encProd (encSilentOption encBits) (encProd (encSilentOption encBits)
+          (encProd (encSilentOption (encProd encBits (encProd encBits encBits)))
+            (encSilentOption encBool)))))
         (encProd encBits (encProd encBool (encProd (encList encBits)
-          (encOption (encProd encBits encBits)))))
+          (encSilentOption (encProd encBits encBits)))))
         ((slots.keyGenPending, slots.pendingSign, slots.sigOut, slots.pendingVerify,
           slots.verifyOut), (pk, forge.reg, forge.signed, forge.latch)) :=
   sigForgeCodec_enc slots pk forge

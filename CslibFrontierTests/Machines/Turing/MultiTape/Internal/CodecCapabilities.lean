@@ -74,15 +74,15 @@ example (w xs d : List Bool) (enc : Empty ↪ List Bool) :
     (∃ c, ComputableInTimeAndSpace (fun w : List Bool => (w, w)) encBits
       (encProd encBits encBits) (fun w => c * (w.length + 2))
       (fun w => c * ((encProd encBits encBits (w, w)).length + 1))) ∧
-    encOption encBits (some w) = true :: w ∧
-    encOption encBits none = [] ∧
+    encSilentOption encBits (some w) = true :: w ∧
+    encSilentOption encBits none = [] ∧
     encProd encBits encBits (xs, []) = delimit xs ++ [] ∧
     encList encBits [] = [] ∧
     undelimit [true] = [] ∧
     dropDelimited [true] = [] ∧
     undelimit [true, false, true] = [false] ∧
     dropDelimited [true, false, true] = [] ∧
-    ComputableInDegree (some (α := Empty)) enc (encOption enc) 1 1 ∧
+    ComputableInDegree (some (α := Empty)) enc (encSilentOption enc) 1 1 ∧
     (encList encBits ([] : List (List Bool))) = [] ∧
     ([] : List (List Bool)).headD d = d ∧
     (none : Option (List Bool)).getD d = d := by

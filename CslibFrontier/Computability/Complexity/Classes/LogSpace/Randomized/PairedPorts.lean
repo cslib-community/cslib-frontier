@@ -489,11 +489,11 @@ structure PairedTimeLayerFamily {α : Type} (enc : α ↪ List Bool) where
   /-- Deterministic logarithmic-space computability of `outPortNat`. -/
   computableInLogSpace_outPortNat :
     ComputableInLogSpace (fun (a, u, p) => outPortNat a u p)
-      (encPortQuery enc) (encOption (encProd encNat encNat))
+      (encPortQuery enc) (encSilentOption (encProd encNat encNat))
   /-- Deterministic logarithmic-space computability of `inPortNat`. -/
   computableInLogSpace_inPortNat :
     ComputableInLogSpace (fun (a, v, q) => inPortNat a v q)
-      (encPortQuery enc) (encOption (encProd encNat encNat))
+      (encPortQuery enc) (encSilentOption (encProd encNat encNat))
 
 namespace PairedTimeLayerFamily
 

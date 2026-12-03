@@ -183,7 +183,7 @@ given in unary. -/
 theorem computableInPolyTime_condUniversalTMRunFor :
     ComputableInPolyTime
       (fun pyt : List Bool × (List Bool × ℕ) => condUniversalTMRunFor pyt.1 pyt.2.1 pyt.2.2)
-      (encProd encBits (encProd encBits encUnary)) (encOption encBits) := by
+      (encProd encBits (encProd encBits encUnary)) (encSilentOption encBits) := by
   unfold condUniversalTMRunFor
   fun_prop
 

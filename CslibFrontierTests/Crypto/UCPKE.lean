@@ -225,7 +225,7 @@ theorem toyPKE_isPPT : toyPKE.IsPPT where
         EIn encBits :=
       ComputableInPolyTime.bitsDropWithInput hC (ComputableInPolyTime.const 1)
     exact ComputableInPolyTime.ite hEmpty
-      (ComputableInPolyTime.const (encIn := EIn) (encOut := encOption encBits) none)
+      (ComputableInPolyTime.const (encIn := EIn) (encOut := encSilentOption encBits) none)
       ((ComputableInPolyTime.optionSome encBits).comp hDrop)
 
 /-! ### 4. Concrete multi-step real and ideal executions -/

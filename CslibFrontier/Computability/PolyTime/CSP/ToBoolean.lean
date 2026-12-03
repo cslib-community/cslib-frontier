@@ -56,10 +56,10 @@ CSP `x.formula.toBoolean q x.numVars` is computable in polynomial time from the 
 theorem computableInPolyTime_toBoolean (encRel : Rel ↪ List Bool) (q : ℕ) :
     ComputableInPolyTime (fun x : DeclaredCSP Rel => x.formula.toBoolean q x.numVars)
       (encDeclaredCSP encRel)
-      (encCSP (encOption encRel) encNat) := by
+      (encCSP (encSilentOption encRel) encNat) := by
   let b := CSP.bitWidth q
   let encIn := encDeclaredCSP encRel
-  let encOutElem := encConstraint (encOption encRel) encNat
+  let encOutElem := encConstraint (encSilentOption encRel) encNat
   have hnone : ComputableInPolyTime
       (fun x : DeclaredCSP Rel =>
         (List.range x.numVars).map fun v =>

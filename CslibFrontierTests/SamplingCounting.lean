@@ -213,23 +213,24 @@ private theorem eval_S (x : ℕ × ℕ × Bool) (q : ℕ) :
     rfl
 
 private theorem isPPTOn_S :
-    IsPPTOn (encProd (encProd encUnary (encProd encUnary encBool)) encUnary) (encOption encBits)
+    IsPPTOn (encProd (encProd encUnary (encProd encUnary encBool)) encUnary)
+      (encSilentOption encBits)
       (Function.uncurry S) := by
   have hcond : ComputableInPolyTime (fun a : (ℕ × ℕ × Bool) × ℕ => a.1.2.2)
       (encProd (encProd encUnary (encProd encUnary encBool)) encUnary) encBool := by fun_prop
   have hout : ComputableInPolyTime
       (fun u : ((ℕ × ℕ × Bool) × ℕ) × List Bool => some (List.replicate u.1.1.1 false ++ u.2))
       (encProd (encProd (encProd encUnary (encProd encUnary encBool)) encUnary) encBits)
-      (encOption encBits) := by
+      (encSilentOption encBits) := by
     fun_prop
   have hyes : IsPPTOn (encProd (encProd encUnary (encProd encUnary encBool)) encUnary)
-      (encOption encBits) (fun a : (ℕ × ℕ × Bool) × ℕ =>
+      (encSilentOption encBits) (fun a : (ℕ × ℕ × Bool) × ℕ =>
         (fun v => some (List.replicate a.1.1 false ++ v)) <$> BitString.sampleList a.1.2.1) :=
     IsPPTOn.of_seeded (count := fun a : (ℕ × ℕ × Bool) × ℕ => a.1.2.1)
       (f := fun u : ((ℕ × ℕ × Bool) × ℕ) × List Bool =>
         some (List.replicate u.1.1.1 false ++ u.2)) (by fun_prop) hout
   have hno : IsPPTOn (encProd (encProd encUnary (encProd encUnary encBool)) encUnary)
-      (encOption encBits)
+      (encSilentOption encBits)
       (fun _ : (ℕ × ℕ × Bool) × ℕ => (pure none : ProbComp (Option (List Bool)))) :=
     (ComputableInPolyTime.const none).isPPTOn
   exact IsPPTOn.cond hcond hyes hno
@@ -335,7 +336,7 @@ example : IsFPAUS encBool (fun _ => {[]}) (fun _ q =>
   have hsome0 : (ProbComp.eval s0 (some [])).toReal = 1 / 2 := by
     norm_num [s0, ProbComp.eval_map, PMF.map_apply, tsum_fintype, Fintype.sum_bool,
       PMF.uniformOfFintype_apply, ENNReal.toReal_inv]
-  have hppt : IsPPTOn (encProd encBool encUnary) (encOption encBits)
+  have hppt : IsPPTOn (encProd encBool encUnary) (encSilentOption encBits)
       (fun p : Bool × ℕ => if p.2 == 0 then s0 else pure (some [])) := by
     have hcond : ComputableInPolyTime (fun p : Bool × ℕ => p.2 == 0)
         (encProd encBool encUnary) encBool := by fun_prop

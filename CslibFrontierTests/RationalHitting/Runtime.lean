@@ -59,7 +59,7 @@ example : hittingGenerator (inputWord 1 2) = hittingListWord 1 2 :=
 
 example :
     ComputableInPolyTime (fun w : List Bool => parseInput (true :: w))
-      encBits (encOption (encProd encUnary encUnary)) := by
+      encBits (encSilentOption (encProd encUnary encUnary)) := by
   fun_prop
 
 example :

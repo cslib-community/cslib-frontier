@@ -121,15 +121,15 @@ example (s : Caller ⊕ (Caller × Callee)) (b : Bool) :
     (QueryMachine.encStateRead encState (s, some b)).length = 2 * (encState s).length + 3 := by
   enc_len
 
-example : ComputableInSpace machine.next (encProd encState (encOption encBool)) encState
-    (fun p => (encProd encState (encOption encBool) p).length) :=
+example : ComputableInSpace machine.next (encProd encState (encSilentOption encBool)) encState
+    (fun p => (encProd encState (encSilentOption encBool) p).length) :=
   QueryMachine.withCalls_next_inSpace caller reader request resume encCaller encCallee
     (ComputableInSpace.of_finite _) (ComputableInSpace.of_finite _)
     (ComputableInSpace.of_finite _) (ComputableInSpace.of_finite _)
     (ComputableInSpace.of_finite _)
 
-example : ComputableInSpace machine.emit (encProd encState (encOption encBool)) encBits
-    (fun p => (encProd encState (encOption encBool) p).length) :=
+example : ComputableInSpace machine.emit (encProd encState (encSilentOption encBool)) encBits
+    (fun p => (encProd encState (encSilentOption encBool) p).length) :=
   QueryMachine.withCalls_emit_inSpace caller reader request resume encCaller encCallee
     (ComputableInSpace.of_finite _) (ComputableInSpace.of_finite _)
 

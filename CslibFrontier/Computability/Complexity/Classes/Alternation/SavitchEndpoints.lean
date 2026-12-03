@@ -439,7 +439,7 @@ midpoint game, `endpointWord d` encodes the midpoint of the last level whose hal
 option. -/
 private theorem endpointWord_eq (d : Bool) {i : ℕ} {z : List Bool}
     (hz : z.length = (2 * w + 2) * i) :
-    endpointWord d (w, i, z) = encOption encBits (lastMidpoint w i z d) := by
+    endpointWord d (w, i, z) = encSilentOption encBits (lastMidpoint w i z d) := by
   rcases run_seek_levelMarks d i z hz with ⟨hn, hseek⟩ | ⟨m, _, hs, rfl | rfl, hseek⟩
   · simpa [endpointWord, hn, ZipTransducer.run_nil_nil, endpointZip] using
       congrArg List.reverse (hseek [] [])
@@ -526,7 +526,7 @@ multi-tape machine within time and space `O((2 * w + 2) * i + w + |z|)`: the mov
 cut to the length of the game by the pad scan, and then the endpoint machine runs. -/
 theorem computableInO_lastMidpoint (d : Bool) :
     ComputableInO (fun ((w, i, z) : ℕ × ℕ × List Bool) => lastMidpoint w i z d)
-      (encProd encUnary (encProd encUnary encBits)) (encOption encBits)
+      (encProd encUnary (encProd encUnary encBits)) (encSilentOption encBits)
       (fun ((w, i, z) : ℕ × ℕ × List Bool) => (2 * w + 2) * i + w + z.length)
       (fun ((w, i, z) : ℕ × ℕ × List Bool) => (2 * w + 2) * i + w + z.length) := by
   have hzip : ComputableInO (fun q : List Bool × List Bool => padZip.run () q.1 q.2)
@@ -543,7 +543,7 @@ theorem computableInO_lastMidpoint (d : Bool) :
   have hpad := hfst.prod (hsnd.fst'.prod (hzip.comp_linear (hmarks.prod hsnd.snd')))
   have h := computableInO_of_encOut_eq ((computableInO_endpointWord d).comp hpad)
     (g := fun ((w, i, z) : ℕ × ℕ × List Bool) => lastMidpoint w i z d)
-    (encOut' := encOption encBits) fun ⟨w, i, z⟩ => by
+    (encOut' := encSilentOption encBits) fun ⟨w, i, z⟩ => by
       simp only [Function.comp_apply, encBits_apply]
       rw [endpointWord_eq d (by simp [padZip_run, length_levelMarks])]
       exact congrArg _ (lastMidpoint_congr fun p hp => by

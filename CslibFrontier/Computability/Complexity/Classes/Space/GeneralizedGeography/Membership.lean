@@ -418,7 +418,7 @@ open ComputableInPolyTime
 /-- Plays encoded as framed tuples: the outcome as an option, the player to move, the visited
 vertices in binary, and the vertex of the token in binary. -/
 abbrev encPlay : Play ↪ List Bool :=
-  encProd (encOption encBool) (encProd encBool (encProd (encList encNat) encNat))
+  encProd (encSilentOption encBool) (encProd encBool (encProd (encList encNat) encNat))
 
 variable {γ : Type} {encIn : γ ↪ List Bool}
 

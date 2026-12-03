@@ -152,7 +152,7 @@ theorem computableInPolyTime_ordTwoMod :
     binary_mod' (binary_two_pow.comp (by fun_prop)) (by fun_prop)
   have hf : ComputableInPolyTime
       (fun q : ℕ => (List.range (q - 1)).find? fun i => 2 ^ (i + 1) % q == 1)
-      encUnary (encOption encUnary) :=
+      encUnary (encSilentOption encUnary) :=
     findWithInput (range.comp (by fun_prop)) (hmod.beq (.const 1))
   convert optionElimWithInput (body := fun _ x : ℕ => x + 1) hf (.const 0) (by fun_prop) using 1
   funext q

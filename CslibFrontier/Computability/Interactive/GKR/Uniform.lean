@@ -130,7 +130,7 @@ abbrev encNatList : List ℕ ↪ List Bool := encList encNat
 
 /-- Subcube mask encoding: framed list of optional Booleans (`[]` for unconstrained coordinates,
 `true :: [b]` for coordinates fixed to `b`). -/
-abbrev encMask : List (Option Bool) ↪ List Bool := encList (encOption encBool)
+abbrev encMask : List (Option Bool) ↪ List Bool := encList (encSilentOption encBool)
 
 /-- Read a list of natural numbers as a `Fin k`-indexed vector in `ZMod p`, padding missing entries
 with `0`. -/
@@ -859,7 +859,7 @@ private lemma varWeightNat_pt {γ : Type} {encIn : γ ↪ List Bool}
 
 private lemma maskWeightNat_pt {γ : Type} {encIn : γ ↪ List Bool}
     {m : γ → Option Bool} {b : γ → Bool}
-    (hm : ComputableInPolyTime m encIn (encOption encBool))
+    (hm : ComputableInPolyTime m encIn (encSilentOption encBool))
     (hb : ComputableInPolyTime b encIn encBool) :
     ComputableInPolyTime (fun x => maskWeightNat (m x) (b x)) encIn encNat :=
   (of_finite (fun q : Option Bool × Bool => maskWeightNat q.1 q.2)).comp (hm.prod hb)
@@ -876,7 +876,7 @@ private lemma getOpt_mask_pt {γ : Type} {encIn : γ ↪ List Bool}
     {ms : γ → List (Option Bool)} {i : γ → ℕ}
     (hms : ComputableInPolyTime ms encIn encMask)
     (hi : ComputableInPolyTime i encIn encUnary) :
-    ComputableInPolyTime (fun x => ((ms x)[i x]?).getD none) encIn (encOption encBool) :=
+    ComputableInPolyTime (fun x => ((ms x)[i x]?).getD none) encIn (encSilentOption encBool) :=
   (ComputableInPolyTime.getElem? hms hi).optionGetDWithInput (const none)
 
 private lemma bitTermNat_pt {γ : Type} {encIn : γ ↪ List Bool}

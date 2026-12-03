@@ -64,7 +64,7 @@ example : ComputableInPolyTime threeVertices.rot
       (encFinEnum (Fin 5)) (encProd (encFinEnum (Fin 3)) (encFinEnum (Fin 2))) := .of_finite _
   have hd : ComputableInPolyTime (RotationMap.finSlotDecode (m := 5))
       (encProd (encFinEnum (Fin 3)) (encFinEnum (Fin 2)))
-      (encOption (encFinEnum (Fin 5))) := .of_finite _
+      (encSilentOption (encFinEnum (Fin 5))) := .of_finite _
   have hg : ComputableInPolyTime completeFive.rot
       (encProd (encFinEnum (Fin 5)) (encFinEnum (Fin 5)))
       (encProd (encFinEnum (Fin 5)) (encFinEnum (Fin 5))) := .of_finite _
@@ -74,7 +74,7 @@ example {V W I D : Type} (G : RotationMap V D) (encode : V → W × I)
     (decode : W × I → Option V) (hinv : Function.IsPartialInv encode decode)
     (ev : V ↪ List Bool) (ew : W ↪ List Bool) (ei : I ↪ List Bool) (ed : D ↪ List Bool)
     (he : ComputableInPolyTime encode ev (encProd ew ei))
-    (hd : ComputableInPolyTime decode (encProd ew ei) (encOption ev))
+    (hd : ComputableInPolyTime decode (encProd ew ei) (encSilentOption ev))
     (hg : ComputableInPolyTime G.rot (encProd ev ed) (encProd ev ed)) :
     ComputableInPolyTime
       (fun p : (W × (I × D)) × Bool => ((RotationMap.contract encode decode hinv G).rot p.1, !p.2))
@@ -88,34 +88,34 @@ example {V W I D : Type} (G : RotationMap V D) (encode : V → W × I)
 -- Captured optional values may contain unbounded words, with raw or framed word encodings.
 example : ComputableInPolyTime
     (fun p : Option (List Bool) × List Bool => p.1.elim p.2 (fun word => word ++ p.2))
-    (encProd (encOption encBits) encBits) encBits := by fun_prop
+    (encProd (encSilentOption encBits) encBits) encBits := by fun_prop
 
 example : ComputableInPolyTime
     (fun p : Option (List Bool) × List Bool =>
       let fallback := p.2
       p.1.elim fallback (fun word => word ++ fallback))
-    (encProd (encOption encBits) encBits) encBits := by fun_prop
+    (encProd (encSilentOption encBits) encBits) encBits := by fun_prop
 
 example : ComputableInPolyTime
     (fun p : Option (List Bool) × List Bool =>
       match p.1 with
       | none => p.2
       | some word => word ++ p.2)
-    (encProd (encOption encBits) encBits) encBits := by
+    (encProd (encSilentOption encBits) encBits) encBits := by
   have h : ComputableInPolyTime
       (fun p : Option (List Bool) × List Bool => p.1.elim p.2 (fun word => word ++ p.2))
-      (encProd (encOption encBits) encBits) encBits := by fun_prop
+      (encProd (encSilentOption encBits) encBits) encBits := by fun_prop
   convert h using 1
   funext p
   cases p.1 <;> rfl
 
 example : ComputableInPolyTime
     (fun p : Option (List Bool) × List Bool => p.1.elim p.2 (fun word => word ++ p.2))
-    (encProd (encOption (encList encBool)) (encList encBool)) (encList encBool) := by fun_prop
+    (encProd (encSilentOption (encList encBool)) (encList encBool)) (encList encBool) := by fun_prop
 
 example : ComputableInPolyTime
     (fun p : Option (Fin 0) × List Bool => p.1.elim p.2 (fun v => Fin.elim0 v))
-    (encProd (encOption (encFinEnum (Fin 0))) encBits) encBits := by
+    (encProd (encSilentOption (encFinEnum (Fin 0))) encBits) encBits := by
   apply ComputableInPolyTime.optionElimWithInput
   · fun_prop
   · fun_prop

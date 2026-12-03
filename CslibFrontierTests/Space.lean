@@ -189,7 +189,7 @@ example (finite next : FiniteCfg 0 Bool Bool) (h : finite.state = none) :
 example : (decodeFiniteCfg (k := 0) (State := Bool) []).input = [] := rfl
 
 /-- A malformed stack tape ending in blank cells decodes to the canonical tape without them. -/
-example : (decodeStackTape (encList (encOption encBool) [some true, none, none])).toList =
+example : (decodeStackTape (encList (encSilentOption encBool) [some true, none, none])).toList =
     [some true] := by
   rw [decodeStackTape_encList]
   rfl

@@ -141,7 +141,7 @@ example (B n u : ℕ) (symbol : Option Bool) :
 
 /-- The runtime query stores only its radix, input length, two IDs, and one supplied symbol. -/
 private abbrev encQuery : ℕ × ℕ × ℕ × ℕ × Option Bool ↪ List Bool :=
-  encProd encNat (encProd encNat (encProd encNat (encProd encNat (encOption encBool))))
+  encProd encNat (encProd encNat (encProd encNat (encProd encNat (encSilentOption encBool))))
 
 open ComputableInSpace in
 -- A concrete query on its exact binary argument encoding has a native linear-space certificate.
@@ -149,7 +149,8 @@ example : ComputableInSpace
     (fun a : ℕ × ℕ × ℕ × ℕ × Option Bool =>
       liveCoinCountWithSymbol (machine true) a.1 a.2.1 a.2.2.1 a.2.2.2.1 a.2.2.2.2)
     encQuery encNat (fun a => (encQuery a).length) := by
-  have hr₁ := snd encNat (encProd encNat (encProd encNat (encProd encNat (encOption encBool))))
+  have hr₁ := snd encNat
+    (encProd encNat (encProd encNat (encProd encNat (encSilentOption encBool))))
   have hr₂ := budget_comp_linear (snd _ _) hr₁
   have hr₃ := budget_comp_linear (snd _ _) hr₂
   exact liveCoinCountWithSymbol_budget (machine true) (fst _ _)

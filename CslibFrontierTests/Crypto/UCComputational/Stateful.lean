@@ -92,7 +92,7 @@ abbrev Ports := execSpec 1 Unit Bool (Option Bool) Bool
 abbrev parent := Test.parent true
 
 @[expose] def port : WordPort (Option Bool) Bool :=
-  ⟨encOption encBool, Decoder.option Decoder.bool, encBool, Decoder.bool⟩
+  ⟨encSilentOption encBool, Decoder.option Decoder.bool, encBool, Decoder.bool⟩
 
 private def memoryCodec : WordCodec Bool := ⟨encBool, Decoder.bool.decode, Decoder.bool.decode_enc⟩
 

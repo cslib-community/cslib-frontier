@@ -99,14 +99,14 @@ def degreeReduceEval [DecidableEq α] (eval : C → α → α → Bool)
 equality, is the empty word, and `some (reverse, c)`, for an original constraint `c`, is `true`
 followed by the framed orientation bit `reverse` and then `c` encoded by `enc`, unframed. -/
 abbrev encDegreeReduceConstraint (enc : C ↪ List Bool) : Option (Bool × C) ↪ List Bool :=
-  encOption (encProd encBool enc)
+  encSilentOption (encProd encBool enc)
 
 /-- Enumerating all darts of degree reduction charges the full output list. -/
 @[fun_prop]
 theorem isPolyTime_degreeReduceDarts {graph : Input → Graph C}
     (hgraph : ComputableInPolyTime graph input (encoding enc)) (labels : List D) :
     ComputableInPolyTime (fun x => (graph x).degreeReduceDarts labels)
-      input (encList (encProd (encProd encUnary encBool) (encOption labelEncoding))) := by
+      input (encList (encProd (encProd encUnary encBool) (encSilentOption labelEncoding))) := by
   polytime [degreeReduceDarts, List.product]
 
 /-- Every output edge is computed uniformly in the input graph and dart. -/
@@ -115,7 +115,7 @@ theorem isPolyTime_degreeReduceEdge {graph : Input → Graph C}
     {dart : Input → (ℕ × Bool) × Option D} {rotate : ℕ × (ℕ × D) → ℕ × D}
     (hgraph : ComputableInPolyTime graph input (encoding enc))
     (hdart : ComputableInPolyTime dart input
-      (encProd (encProd encUnary encBool) (encOption labelEncoding)))
+      (encProd (encProd encUnary encBool) (encSilentOption labelEncoding)))
     (hrotate : ComputableInPolyTime rotate
       (encProd encUnary (encProd encUnary labelEncoding)) (encProd encUnary labelEncoding))
     (fallback : C) :

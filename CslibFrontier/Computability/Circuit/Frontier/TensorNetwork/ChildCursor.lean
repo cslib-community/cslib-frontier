@@ -347,7 +347,7 @@ abbrev StepInput : Type := ((ℕ × ℕ × ℕ) × (List ℕ × ℕ × ℕ)) × 
 theorem computableInPolyTime_cursorStep :
     ComputableInPolyTime (fun x : StepInput =>
       cursorStep x.1.1.1 x.1.1.2.1 x.1.1.2.2 x.1.2.1 x.1.2.2.1 x.1.2.2.2 x.2) encStepInput
-      (encOption encState) := by
+      (encSilentOption encState) := by
   let e := encStepInput
   have hT : ComputableInPolyTime (fun x : StepInput => x.1.1.1) e encUnary := by fun_prop
   have hn : ComputableInPolyTime (fun x : StepInput => x.1.1.2.1) e encUnary := by fun_prop
@@ -360,7 +360,7 @@ theorem computableInPolyTime_cursorStep :
   have hβ : ComputableInPolyTime (fun x : StepInput => x.2.2.2.1) e (encList encNat) := by fun_prop
   have hg : ComputableInPolyTime (fun x : StepInput => x.2.2.2.2) e encUnary := by fun_prop
   have hsome {f : StepInput → State} (hf : ComputableInPolyTime f e encState) :
-      ComputableInPolyTime (fun x => some (f x)) e (encOption encState) :=
+      ComputableInPolyTime (fun x => some (f x)) e (encSilentOption encState) :=
     (ComputableInPolyTime.optionSome encState).comp hf
   have hmk {t k g : StepInput → ℕ} {β : StepInput → List ℕ}
       (h1 : ComputableInPolyTime t e encUnary) (h2 : ComputableInPolyTime k e encUnary)
@@ -381,10 +381,10 @@ theorem computableInPolyTime_cursorStep :
         some ((x.2.1, x.2.2.1 + 1, List.replicate x.1.2.1.length 0, 0) : State)
       else if x.2.1 + 1 < x.1.1.1 then
         some ((x.2.1 + 1, 0, List.replicate x.1.2.2.2 0, 0) : State)
-      else none) e (encOption encState) := by fun_prop
+      else none) e (encSilentOption encState) := by fun_prop
   have hbody : ComputableInPolyTime (fun p : StepInput × List ℕ =>
       some ((p.1.2.1, p.1.2.2.1, p.2, 0) : State)) (encProd e (encList encNat))
-      (encOption encState) := by fun_prop
+      (encSilentOption encState) := by fun_prop
   have helim := ComputableInPolyTime.optionElimWithInput
     (body := fun x β => some ((x.2.1, x.2.2.1, β, 0) : State)) hbudget hfallback hbody
   have h := ComputableInPolyTime.ite' (ComputableInPolyTime.unary_lt' (hsucc hg) hr)

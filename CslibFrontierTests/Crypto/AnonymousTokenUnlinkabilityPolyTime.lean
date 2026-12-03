@@ -374,8 +374,8 @@ private def leakReq : List Bool :=
   encProofQuery ⟨leakStmt, leakWit⟩
 
 private def leakTakeLen : ℕ :=
-  max (encOption encBits (some [])).length
-    (encOption encBits (some (true :: encProofWitness leakWit))).length
+  max (encSilentOption encBits (some [])).length
+    (encSilentOption encBits (some (true :: encProofWitness leakWit))).length
 
 private def leakWitnessDist : ℕ → List Bool → WordOracleComp Unit Bool := fun _ _ => do
   let resp ← List.take leakTakeLen <$>
@@ -412,7 +412,7 @@ private theorem not_wordMultiProofZK_leakWitness :
           true :: true :: (encSum encIssueWit encSpendWit)
             (proofWitnessEquivSum (ProofWitness.issue ⟨[], []⟩)) := by
       refine List.take_of_length_le ?_
-      simp [leakTakeLen, encOption, encBits, encProofWitness, leakWit]
+      simp [leakTakeLen, encSilentOption, encBits, encProofWitness, leakWit]
     have hmid :
         multiProofZKWordGame echoCom constTag trivialSig constBound leakWitnessSys
             leakWitnessDist true n =
@@ -430,7 +430,7 @@ private theorem not_wordMultiProofZK_leakWitness :
     simp [multiProofZKWordGame, echoCom, leakWitnessDist, leakWitnessSys, proofWordOracle,
       hdec, validStatement, leakStmt, leakWit, constBound,
       WordOpeningCommitment.openingCommitment, WordProverSystem.prover,
-      leakTakeLen, encOption, encBits]
+      leakTakeLen, encSilentOption, encBits]
   have hadv (n : ℕ) :
       Game.advantage
           (multiProofZKWordGame echoCom constTag trivialSig constBound leakWitnessSys

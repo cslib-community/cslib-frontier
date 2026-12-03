@@ -24,7 +24,7 @@ example : ComputableInPolyTime (fun n : ℕ => n != 3) encUnary encBool := by
 
 /-- The first entry of a list of unary numbers above the list's length. -/
 example : ComputableInPolyTime (fun l : List ℕ => l.find? fun n => decide (l.length < n))
-    (encList encUnary) (encOption encUnary) := by
+    (encList encUnary) (encSilentOption encUnary) := by
   fun_prop
 
 /-- The least power of two that is at least `n`, in unary. -/

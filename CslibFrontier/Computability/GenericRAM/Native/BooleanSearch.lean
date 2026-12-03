@@ -56,7 +56,7 @@ variable {C : Type}
 
 /-- An optional Boolean word: `none` is empty; `some` has a leading `true` followed by the
 list encoding, which frames each bit. -/
-abbrev encResult : Option (List Bool) ↪ List Bool := encOption (encList encBool)
+abbrev encResult : Option (List Bool) ↪ List Bool := encSilentOption (encList encBool)
 
 /-- A context paired with a Boolean word: the context is framed, followed by the list encoding,
 which frames each bit. -/
@@ -161,7 +161,7 @@ theorem length_prefix_result_le (test : C × List Bool → Bool) (p : C × ℕ) 
   | none => simp
   | some word =>
     have hw := (prefix_some test p j h).1
-    simp only [encOption_some, List.length_cons, length_encList_encBool, hw]
+    simp only [encSilentOption_some, List.length_cons, length_encList_encBool, hw]
     omega
 
 /-- The complete captured accumulator has polynomial size at every prefix, independently of

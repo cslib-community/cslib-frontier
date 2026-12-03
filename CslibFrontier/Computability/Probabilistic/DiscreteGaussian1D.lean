@@ -500,7 +500,7 @@ private theorem computableInPolyTime_sampleZBitWidth :
 private theorem computableInPolyTime_sampleZAttempt :
     ComputableInPolyTime
       (fun p : SampleZInput × List Bool => (sampleZIntSpec p.1).attempt p.2)
-      (encProd SampleZInput.enc encBits) (encOption encIntBin) := by
+      (encProd SampleZInput.enc encBits) (encSilentOption encIntBin) := by
   have hfst := fst SampleZInput.enc encBits
   have hsnd := snd SampleZInput.enc encBits
   have hk := computableInPolyTime_sampleZBitWidth.comp hfst

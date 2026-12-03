@@ -138,7 +138,7 @@ private theorem verdict_polyTime {α : Type} {enc : α ↪ List Bool} {p n : α 
     (hn : ComputableInPolyTime n enc encUnary) (hw : ComputableInPolyTime word enc encBits)
     (hr : ComputableInPolyTime reads enc (encList encNat)) :
     ComputableInPolyTime (fun a => verdict (p a) (n a) (word a) (reads a))
-      enc (encOption encUnary) := by
+      enc (encSilentOption encUnary) := by
   have hnorm : ComputableInPolyTime (fun a => (reads a).map fun r => min (p a) (r % p a))
       enc (encList encUnary) := by
     apply ComputableInPolyTime.mapWithInput hr
@@ -158,7 +158,7 @@ theorem isOraclePPTOn_correctAt {α : Type} {enc : α ↪ List Bool} {p n : α �
     (hn : ComputableInPolyTime n enc encUnary)
     (hx : ComputableInPolyTime point enc (encList encUnary))
     (hv : ComputableInPolyTime direction enc (encList encUnary)) :
-    IsOraclePPTOn enc (encOption encUnary)
+    IsOraclePPTOn enc (encSilentOption encUnary)
       (fun a => correctAt (p a) (n a) (point a) (direction a)) := by
   have hkey : ComputableInPolyTime (fun a => correctionKey (point a) (direction a)) enc encBits :=
     .bitsCons (.const _) (.bitsCons (.const _) (.bitsCons (.const _) (.encoding_comp (hx.prod hv))))
@@ -179,7 +179,8 @@ theorem isOraclePPTOn_correctAt {α : Type} {enc : α ↪ List Bool} {p n : α �
   have hpar := ComputableInPolyTime.fst enc encBits
   have hctx := ComputableInPolyTime.fst e (encList encNat)
   have hpost : ComputableInPolyTime (fun z : (α × List Bool) × List ℕ =>
-      verdict (p z.1.1) (n z.1.1) z.1.2 z.2) (encProd e (encList encNat)) (encOption encUnary) :=
+      verdict (p z.1.1) (n z.1.1) z.1.2 z.2) (encProd e (encList encNat))
+        (encSilentOption encUnary) :=
     verdict_polyTime (hp.comp (hpar.comp hctx)) (hn.comp (hpar.comp hctx))
       ((ComputableInPolyTime.snd enc encBits).comp hctx) (.snd _ _)
   simpa only [bind_pure_comp, Function.comp_apply] using
@@ -193,7 +194,7 @@ theorem isOraclePPTOn_correctPoint {α : Type} {enc : α ↪ List Bool} {p n pre
     {point : α → List ℕ} (hp : ComputableInPolyTime p enc encUnary)
     (hn : ComputableInPolyTime n enc encUnary) (hq : ComputableInPolyTime precision enc encUnary)
     (hx : ComputableInPolyTime point enc (encList encUnary)) :
-    IsOraclePPTOn enc (encOption encUnary)
+    IsOraclePPTOn enc (encSilentOption encUnary)
       (fun a => correctPoint (p a) (n a) (precision a) (point a)) := by
   have hnsize := ComputableInPolyTime.binary_size.comp
     (ComputableInPolyTime.unary_to_binary.comp hn)

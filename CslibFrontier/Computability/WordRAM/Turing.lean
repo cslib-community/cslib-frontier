@@ -300,12 +300,12 @@ theorem length_resultEncoding_run_le {p : GenericRAM.Program B.genericModel r}
       stateBound r (labelBound p) w ((SparseMemory.entries s.memory).length + n) := by
   obtain ⟨hinl, hinr⟩ := h.run hpc n
   cases hrun : FiniteState.run w p n s with
-  | none => simp [resultEncoding, encOption_none]
+  | none => simp [resultEncoding, encSilentOption_none]
   | some u =>
     cases u with
     | inr v =>
       have hv := length_encNat_le_of_lt_two_pow (hinr v hrun)
-      simp only [resultEncoding, encOption_some, encSum_inr, List.length_cons, Basis.encoding,
+      simp only [resultEncoding, encSilentOption_some, encSum_inr, List.length_cons, Basis.encoding,
         stateBound]
       omega
     | inl t =>
@@ -327,7 +327,7 @@ theorem length_resultEncoding_run_le {p : GenericRAM.Program B.genericModel r}
               2 * SparseMemory.maxValueLength B.encoding.value t.memory + 3) ≤
           ((SparseMemory.entries s.memory).length + n) * (6 * w + 3) :=
         Nat.mul_le_mul hE (by omega)
-      simp only [resultEncoding, encOption_some, encSum_inl, List.length_cons, stateBound]
+      simp only [resultEncoding, encSilentOption_some, encSum_inl, List.length_cons, stateBound]
       omega
 
 end WordBounded
@@ -542,7 +542,7 @@ output. The simulating machine computes the width, the input words and a step bu
 initial memory and runs the finite-state simulator; all of this is charged. -/
 theorem Program.ComputesInTime.turingComputableInPolyTime_of_width
     (hop : ∀ op : B.Op, Turing.MultiTapeTM.ComputableInPolyTime (B.genericModel.checkedOp op)
-      encWidthOperands (encOption encNat))
+      encWidthOperands (encSilentOption encNat))
     {p : Program B r} {encode : ℕ → α → List ℕ} {time : α → ℕ → ℕ}
     {allowed : α → ℕ → Prop} {f : α → ℕ}
     (h : p.ComputesInTime encode time allowed f) {width : α → ℕ}
@@ -585,7 +585,7 @@ The simulating machine chooses a word size polynomial in `|encIn a|`, at least
 `logWidth k (size a)` and the encoded length of the input words, so the input fits. -/
 theorem Program.ComputesInTime.turingComputableInPolyTime
     (hop : ∀ op : B.Op, Turing.MultiTapeTM.ComputableInPolyTime (B.genericModel.checkedOp op)
-      encWidthOperands (encOption encNat))
+      encWidthOperands (encSilentOption encNat))
     {p : Program B r} {encode : α → List ℕ} {size f : α → ℕ} {T : ℕ → ℕ} {k : ℕ}
     (hT : PolynomiallyBounded T) (hsize : PolyBounded (fun a => (encIn a).length) size)
     (hencode : Turing.MultiTapeTM.ComputableInPolyTime encode encIn (encList encNat))
@@ -602,7 +602,7 @@ width-independent word encoding computable in polynomial time and a size measure
 bounded in the encoded input length. -/
 theorem UniformComputableInPolyTime.turingComputableInPolyTime
     (hop : ∀ op : B.Op, Turing.MultiTapeTM.ComputableInPolyTime (B.genericModel.checkedOp op)
-      encWidthOperands (encOption encNat))
+      encWidthOperands (encSilentOption encNat))
     {encode : α → List ℕ} {size f : α → ℕ}
     (h : UniformComputableInPolyTime B f (fun _ => encode) size)
     (hsize : PolyBounded (fun a => (encIn a).length) size)

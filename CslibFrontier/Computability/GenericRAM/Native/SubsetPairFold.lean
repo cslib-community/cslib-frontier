@@ -708,7 +708,7 @@ open ComputableInPolyTime
 
 private theorem length_bucketState_le (rowN : List ℕ) (n j i L : ℕ)
     (hi : i ≤ n + 1) (hj_le : (encNat j).length ≤ L) (hn_le : n ≤ L) :
-    (encProd encNat (encOption (encProd encUnary encNat))
+    (encProd encNat (encSilentOption (encProd encUnary encNat))
       ((List.range i).foldl (Internal.bucketStep rowN) (j, none))).length ≤ 6 * L + 6 := by
   have hspec := foldl_bucketStep_spec rowN i j; dsimp only at hspec
   split_ifs at hspec with hlt
@@ -717,22 +717,23 @@ private theorem length_bucketState_le (rowN : List ℕ) (n j i L : ℕ)
       simpa [Nat.size_eq_bits_len] using Nat.size_le_size (by omega : off ≤ j)
     have hoff_len := hoff_le.trans hj_le
     rw [hres]
-    simp only [length_encProd, encOption_some, List.length_cons, encUnary_apply,
+    simp only [length_encProd, encSilentOption_some, List.length_cons, encUnary_apply,
       List.length_replicate]; omega
   · have hsub_le :
         (encNat (j - ∑ s ∈ Finset.range i, 2 ^ s * rowN.getD s 0)).length ≤ (encNat j).length := by
       simpa [Nat.size_eq_bits_len] using
         Nat.size_le_size (Nat.sub_le j (∑ s ∈ Finset.range i, 2 ^ s * rowN.getD s 0))
     have hsub_len := hsub_le.trans hj_le
-    rw [hspec]; simp only [length_encProd, encOption_none, List.length_nil]; omega
+    rw [hspec]; simp only [length_encProd, encSilentOption_none, List.length_nil]; omega
 
 private theorem computableInPolyTime_bucketStep :
     ComputableInPolyTime
       (fun q : (List ℕ × (ℕ × Option (ℕ × ℕ))) × ℕ => Internal.bucketStep q.1.1 q.1.2 q.2)
-      (encProd (encProd (encList encNat) (encProd encNat (encOption (encProd encUnary encNat))))
+      (encProd
+        (encProd (encList encNat) (encProd encNat (encSilentOption (encProd encUnary encNat))))
         encUnary)
-      (encProd encNat (encOption (encProd encUnary encNat))) := by
-  let encOpt := encOption (encProd encUnary encNat); let encSt := encProd encNat encOpt
+      (encProd encNat (encSilentOption (encProd encUnary encNat))) := by
+  let encOpt := encSilentOption (encProd encUnary encNat); let encSt := encProd encNat encOpt
   let encQ := encProd (encProd (encList encNat) encSt) encUnary
   have hrow := (fst (encProd (encList encNat) encSt) encUnary).fst'
   have hst := (fst (encProd (encList encNat) encSt) encUnary).snd'
@@ -755,9 +756,9 @@ private theorem computableInPolyTime_findBucket :
     ComputableInPolyTime
       (fun p : ((ℕ × ℕ) × ℕ) × List (List ℕ) => Internal.findBucket p.1.1.1 p.1.1.2 p.1.2 p.2)
       (encProd (encProd encParams encNat) encPascalTable)
-      (encOption (encProd encUnary encNat)) := by
+      (encSilentOption (encProd encUnary encNat)) := by
   let encTab := encList (encList encNat); let encIn := encProd (encProd encParams encNat) encTab
-  let encSt := encProd encNat (encOption (encProd encUnary encNat))
+  let encSt := encProd encNat (encSilentOption (encProd encUnary encNat))
   have hp1 := fst (encProd encParams encNat) encTab
   have hn := hp1.fst'.fst'; have hq := hp1.fst'.snd'
   have hpar := (listGetD (encA := encList encNat) []).comp

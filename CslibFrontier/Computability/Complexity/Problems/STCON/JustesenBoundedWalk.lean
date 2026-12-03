@@ -121,7 +121,8 @@ theorem configurationJustesenBoundedWalk_parts_inSpace (ntm : MultiTapeNTM k Boo
     ComputableInSpace M.query enc encNat (fun s => (enc s).length) ∧
     ComputableInSpace M.next encNext enc (fun p => (encNext p).length) ∧
     ComputableInSpace M.halted enc encBool (fun s => (enc s).length) ∧
-    ComputableInSpace Runtime.remainingFuel enc (encOption encNat) (fun s => (enc s).length) := by
+    ComputableInSpace Runtime.remainingFuel enc (encSilentOption encNat)
+      (fun s => (enc s).length) := by
   obtain ⟨hq, hn, hh, _, _⟩ := justesenWeightedSubdivisionCallback_parts_inSpace ntm
   exact ⟨Runtime.query_inSpace _ _ _ _ _ _ _ hq,
     Runtime.next_inSpace _ _ _ _ _ _ _ justesenSubdivisionEdgeStart_inSpace hn hh

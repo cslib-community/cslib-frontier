@@ -22,7 +22,7 @@ def bumpOr (o : Option ℕ) (l : List ℕ) : List ℕ :=
 
 -- `degree [bumpOr]` unfolds `bumpOr`, rewrites the `match` to `Option.elim`, and composes.
 example : ComputableInDegree (fun p : Option ℕ × List ℕ => bumpOr p.1 p.2)
-    (encProd (encOption encUnary) (encList encUnary)) (encList encUnary) 1 1 := by
+    (encProd (encSilentOption encUnary) (encList encUnary)) (encList encUnary) 1 1 := by
   degree [bumpOr]
 
 -- General-degree `Option.elim` when a branch has higher cost degree (`d = 2, e = 1`).
@@ -32,7 +32,7 @@ def addOr (o : Option ℕ) (n : ℕ) : ℕ :=
   | some m => m + n
 
 example : ComputableInDegree (fun p : Option ℕ × ℕ => addOr p.1 p.2)
-    (encProd (encOption encNat) encNat) encNat 2 1 := by
+    (encProd (encSilentOption encNat) encNat) encNat 2 1 := by
   have hadd := computableInDegree_add
   degree [addOr]
 
@@ -44,7 +44,7 @@ example : ComputableInDegree (fun l : List ℕ => (l.head?).getD 0)
 -- `Option.toList` without an inhabitant of the element type.
 example {α : Type} (enc : α ↪ List Bool) :
     ComputableInDegree (fun p : List α × Option α => p.1 ++ p.2.toList)
-      (encProd (encList enc) (encOption enc)) (encList enc) 1 1 := by
+      (encProd (encList enc) (encSilentOption enc)) (encList enc) 1 1 := by
   degree
 
 -- Unapplied tuple-matching definition, local `let`, binary `+ 1`, and framed list append.

@@ -92,9 +92,10 @@ every state. -/
 example (s : SigState) :
     jucSigSimCodec.enc s =
       encProd
-        (encProd encBool (encProd (encOption encBits) (encProd (encOption encBits)
-          (encProd (encOption (encProd encBits (encProd encBits encBits))) (encOption encBool)))))
-        (encProd encBool (encProd (encOption encBits)
+        (encProd encBool (encProd (encSilentOption encBits) (encProd (encSilentOption encBits)
+          (encProd (encSilentOption (encProd encBits (encProd encBits encBits)))
+            (encSilentOption encBool)))))
+        (encProd encBool (encProd (encSilentOption encBits)
           (encProd (encList (encProd encBits encBits))
             (encList (encProd encBool (encProd encBits (encProd encBits encBits)))))))
         ((s.keyGenPending, s.pendingSign, s.sigOut, s.pendingVerify, s.verifyOut),

@@ -32,7 +32,7 @@ open Turing.MultiTapeTM
 theorem IsPPTOn.optionElim {Caller α β : Type}
     {encIn : Caller ↪ List Bool} {encA : α ↪ List Bool} {encOut : β ↪ List Bool}
     {opt : Caller → Option α}
-    (hopt : ComputableInPolyTime opt encIn (encOption encA))
+    (hopt : ComputableInPolyTime opt encIn (encSilentOption encA))
     {onNone : Caller → ProbComp β} {onSome : Caller → α → ProbComp β}
     (hNone : IsPPTOn encIn encOut onNone)
     (hSome : IsPPTOn (encProd encIn encA) encOut (fun p => onSome p.1 p.2)) :

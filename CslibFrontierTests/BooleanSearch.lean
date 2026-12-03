@@ -40,7 +40,7 @@ example :
       secondCoordinate (false, [true, false]) = true ∧
       ([false, false] : List Bool).headD false = false) ∧
     runPrefix measurementTest (true, 2) 4 = (4, (2, (true, some [true, false]))) ∧
-    (encProd encNat (encProd encUnary (encProd encBool (encOption (encList encBool))))
+    (encProd encNat (encProd encUnary (encProd encBool (encSilentOption (encList encBool))))
       (runPrefix measurementTest (true, 2) 4)).length ≤ 22 :=
   ⟨by decide, by decide, by decide, by decide, by decide,
    length_prefix_le measurementTest (true, 2) 4 (by decide)⟩
@@ -63,8 +63,9 @@ example :
       PolyBounded (fun p => (encProd encBool encUnary p).length) overhead ∧
       PolyBounded (fun p => (encProd encBool encUnary p).length) workspace ∧
       ComputableInO (run measurementTest) (encProd encBool encUnary)
-        (encOption (encList encBool)) (fun p => (2 ^ p.2 + 1) * overhead p) workspace) ∧
-    IsComputable (run measurementTest) (encProd encBool encUnary) (encOption (encList encBool)) ∧
+        (encSilentOption (encList encBool)) (fun p => (2 ^ p.2 + 1) * overhead p) workspace) ∧
+    IsComputable (run measurementTest) (encProd encBool encUnary)
+      (encSilentOption (encList encBool)) ∧
     (∃ word, run measurementTest (true, 2) = some word ∧
       word.length = 2 ∧ measurementTest (true, word) = true) :=
   ⟨stepCertificate_isPolynomial _ (NativeCertificate.ofPolyTime_isPolynomial _),

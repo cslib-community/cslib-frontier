@@ -696,7 +696,7 @@ theorem exists_computableInO_measPayload :
     ∃ P : List ℤ × MeasStepCtx → ℕ,
       PolyBounded (fun wc => (encProd (encList encIntBin) encMeasStepCtx wc).length) P ∧
       ComputableInO evalMeasPayload (encProd (encList encIntBin) encMeasStepCtx)
-        (encOption (encList (encList encIntBin)))
+        (encSilentOption (encList (encList encIntBin)))
         (fun wc =>
           let ctx := wc.2
           (ctx.numGroups * (2 ^ maxGroupDim ctx.numVars ctx.numGroups ctx.varGroups + 1) + 1) *
@@ -724,7 +724,7 @@ theorem exists_computableInO_measPayload :
     (hSBase.comp_polyPre hprepS fun _ => Nat.succ_pos _) fun wc g hg => Nat.succ_le_succ
       (Nat.pow_le_pow_right Nat.zero_lt_two
         (min_length_le_maxGroupDim (n' := wc.2.numVars) (vGroups_t := wc.2.varGroups) hg))
-  let eWR := encProd eWC (encList (encOption encBits))
+  let eWR := encProd eWC (encList (encSilentOption encBits))
   let eWX := encProd eWC encBits
   have hcond : ComputableInPolyTime
       (fun wr : (List ℤ × MeasStepCtx) × List (Option (List Bool)) => wr.2.all Option.isSome)
@@ -733,11 +733,12 @@ theorem exists_computableInO_measPayload :
       (fun wr : (List ℤ × MeasStepCtx) × List (Option (List Bool)) =>
         (wr.1, buildBaseAssignment wr.1.2.numVars wr.1.2.numGroups wr.1.2.varGroups
           (wr.2.map fun o => o.getD []))) eWR eWX := by
-    have hwc := fst eWC (encList (encOption encBits))
-    have hro := snd eWC (encList (encOption encBits))
+    have hwc := fst eWC (encList (encSilentOption encBits))
+    have hro := snd eWC (encList (encSilentOption encBits))
     have hctx := hwc.snd'
     unfold encMeasStepCtx at hctx
-    have hreps := bi_mapWithId (optionGetDWithInput (snd eWR (encOption encBits)) (const [])) hro
+    have hreps := bi_mapWithId (optionGetDWithInput (snd eWR (encSilentOption encBits)) (const []))
+      hro
     have hb := computableInPolyTime_buildBaseAssignment hctx.fst'.fst'
       hctx.fst'.snd'.fst' hctx.snd'.snd'.snd'.fst'.fst' hreps
     exact hwc.prod hb
@@ -773,7 +774,7 @@ theorem exists_computableInO_measPayload :
   have hprodSome : ComputableInPolyTime
       (fun wj : ((List ℤ × MeasStepCtx) × List Bool) × List JetRows =>
         some (CommonCountingAccum.prodJet wj.1.1.2.jetOrder wj.1.1.2.precision wj.2))
-      (encProd eWX (encList encJet)) (encOption encJet) := by fun_prop
+      (encProd eWX (encList encJet)) (encSilentOption encJet) := by fun_prop
   let K (wc : List ℤ × MeasStepCtx) : ℕ :=
     wc.2.numGroups * (2 ^ maxGroupDim wc.2.numVars wc.2.numGroups wc.2.varGroups + 1) + 1
   have hIdWX : (NativeCertificate.linear (ei := eWX)
@@ -787,7 +788,7 @@ theorem exists_computableInO_measPayload :
     ((NativeCertificate.FactorTimePolySpace.ofPolyTime hcond).mono fun _ => Nat.succ_pos _)
     hYesWR (fun _ _ => le_rfl)
     ((NativeCertificate.FactorTimePolySpace.ofPolyTime
-      (const (encIn := eWR) (encOut := encOption encJet) none)).mono fun _ => Nat.succ_pos _)
+      (const (encIn := eWR) (encOut := encSilentOption encJet) none)).mono fun _ => Nat.succ_pos _)
   have hIdWC : (NativeCertificate.linear (ei := eWC)
       (ComputableInO.of_eq fun _ => rfl)).FactorTimePolySpace K :=
     (NativeCertificate.FactorTimePolySpace.ofIsPolynomial

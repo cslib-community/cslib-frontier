@@ -35,7 +35,7 @@ example :
         | none => none
         | some (b, ws) =>
           if (x.1.zip ws).all (fun (c, d) => (c ^^ d) == b) then some b else none)
-      (encProd encBits (encOption (encProd encBool encBits))) (encOption encBool) := by
+      (encProd encBits (encSilentOption (encProd encBool encBits))) (encSilentOption encBool) := by
   realize_ppt
 
 /-- `encoding_comp` coercion into `encBits`, `Decoder.decode`, binary `<`, and

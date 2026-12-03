@@ -538,13 +538,13 @@ theorem sumScheme_polyTime (hops : ops.PolyTime encQ encY) :
     have h1 : ComputableInPolyTime
         (fun p : Node Q T × (ℕ × Y) =>
           some ((1, (p.1.input, (lowBits p.1.network.numEdges p.2.1, 0))) : Node Q T))
-        (encProd (encNode encQ encT) (encAcc encY)) (encOption (encNode encQ encT)) := by
+        (encProd (encNode encQ encT) (encAcc encY)) (encSilentOption (encNode encQ encT)) := by
       refine (ComputableInPolyTime.optionSome (encNode encQ encT)).comp ?_
       fun_prop
     have h2 : ComputableInPolyTime
         (fun p : Node Q T × (ℕ × Y) =>
           some ((2, (p.1.input, (p.1.word, min p.1.network.vertices.length p.2.1))) : Node Q T))
-        (encProd (encNode encQ encT) (encAcc encY)) (encOption (encNode encQ encT)) := by
+        (encProd (encNode encQ encT) (encAcc encY)) (encSilentOption (encNode encQ encT)) := by
       refine (ComputableInPolyTime.optionSome (encNode encQ encT)).comp ?_
       fun_prop
     dsimp only [sumScheme]
@@ -581,7 +581,7 @@ theorem query_polyTime :
 /-- The vertex of a node, if its index is in range. -/
 noncomputable def vertexCertificate :
     NativeCertificate (fun x : Node Q T => x.network.vertices[x.index]?) (encNode encQ encT)
-      (encOption (encVertex encT)) :=
+      (encSilentOption (encVertex encT)) :=
   NativeCertificate.ofPolyTime (ComputableInPolyTime.getElem?
     (vertices_polyTime.comp network_polyTime) index_polyTime)
 
@@ -652,7 +652,7 @@ operations and a native certificate of the evaluator. It returns `some (sumValue
 noncomputable def sumCertificate (hops : ops.PolyTime encQ encY)
     (ev : NativeCertificate (fun q : T × List Bool => eval q.1 q.2) (encProd encT encBits) encY) :
     NativeCertificate ((sumScheme ops eval).run fuel sumRoot) (encInput encQ encT)
-      (encOption encY) :=
+      (encSilentOption encY) :=
   Scheme.certificate (sumScheme_polyTime hops) (leafCertificate eval hops ev)
     (NativeCertificate.ofPolyTime fuel_polyTime) (NativeCertificate.ofPolyTime sumRoot_polyTime)
 
@@ -671,7 +671,7 @@ noncomputable def contractionCertificate [Inhabited Y] (hops : ops.PolyTime encQ
     NativeCertificate (fun q : Q × DescribedNetwork T => sumValue ops eval q.1 q.2)
       (encInput encQ encT) encY :=
   (NativeCertificate.post (sumCertificate eval hops ev)
-    (ComputableInDegree.getD (enc₁ := encY) (enc := encOption encY) default).inO_one).congr
+    (ComputableInDegree.getD (enc₁ := encY) (enc := encSilentOption encY) default).inO_one).congr
     fun q => by simp [run_sumScheme]
 
 /-- The time is that of the stack machine. -/

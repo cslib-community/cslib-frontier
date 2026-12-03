@@ -102,13 +102,13 @@ private theorem halt_native :
   ComputableInSpace.fst' (ComputableInSpace.snd encNat (encProd encBool encNat))
 
 private theorem next_native :
-    ComputableInSpace supplier.next (encProd encEntry (encOption encBool)) encEntry
-      (fun t => (encProd encEntry (encOption encBool) t).length) := by
+    ComputableInSpace supplier.next (encProd encEntry (encSilentOption encBool)) encEntry
+      (fun t => (encProd encEntry (encSilentOption encBool) t).length) := by
   open ComputableInSpace in
-    exact budget_prod (fst' (fst encEntry (encOption encBool)))
+    exact budget_prod (fst' (fst encEntry (encSilentOption encBool)))
       (budget_prod (budget_const true)
         (budget_finite (encC := encNat) (fun b : Option Bool => if b.getD false then 1 else 0)
-          (snd encEntry (encOption encBool))))
+          (snd encEntry (encSilentOption encBool))))
 
 private theorem start_native :
     ComputableInSpace start (encState encUnit) encEntry
@@ -122,9 +122,9 @@ private theorem answer_native :
   ComputableInSpace.snd' (ComputableInSpace.snd encNat (encProd encBool encNat))
 
 example : ComputableInSpace loop.next
-    (encProd (encMachineState encUnit encEntry) (encOption encBool))
+    (encProd (encMachineState encUnit encEntry) (encSilentOption encBool))
     (encMachineState encUnit encEntry)
-    (fun t => (encProd (encMachineState encUnit encEntry) (encOption encBool) t).length) :=
+    (fun t => (encProd (encMachineState encUnit encEntry) (encSilentOption encBool) t).length) :=
   machine_next_inSpace encUnit encEntry params supplier start answer
     next_native halt_native start_native answer_native
 

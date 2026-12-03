@@ -41,7 +41,7 @@ example (Δ k : ℕ) :
       (fun p : ((CMMSAInstance × ℕ) × List (List Bool)) × ℕ =>
         entryN p.1.1.1 Δ k p.1.1.2 p.1.2 p.2)
       (encProd (encProd (encProd CMMSAInstance.encoding encUnary) (encList encBits)) encNat)
-      (encOption encBool) := by
+      (encSilentOption encBool) := by
   fun_prop
 
 /-- The shape a client mapping over the entries meets: an abstract context with the instance,

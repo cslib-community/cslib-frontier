@@ -18,10 +18,10 @@ example : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 &&& p.2)
     (encProd encNat encNat) encNat := by polytime
 
 example (B : Cslib.WordRAM.Basis) (c : ℕ) : ComputableInPolyTime
-    (B.genericModel.checkedConstant c) encUnary (encOption encNat) := by fun_prop
+    (B.genericModel.checkedConstant c) encUnary (encSilentOption encNat) := by fun_prop
 
 example (B : Cslib.WordRAM.Basis) (c : ℕ) : ComputableInPolyTime
-    (B.genericModel.checkedConstant c) encUnary (encOption encNat) := by polytime
+    (B.genericModel.checkedConstant c) encUnary (encSilentOption encNat) := by polytime
 
 example (routine : ℕ × ℕ → ℕ)
     (hroutine : ComputableInPolyTime routine (encProd encNat encNat) encNat) :
@@ -37,14 +37,14 @@ namespace PlainDriverTests
 @[program_certificate hbound]
 theorem checkedNamedConstant_polyTime (B : Cslib.WordRAM.Basis) (limit c : ℕ)
     (hbound : c ≤ limit) : ComputableInPolyTime (checkedNamedConstant B limit c)
-      encUnary (encOption encNat) := by
+      encUnary (encSilentOption encNat) := by
   unfold checkedNamedConstant
   simp only [ite_eq_left hbound]
   exact Cslib.WordRAM.checkedConstant_polyTime B c
 
 -- `fun_prop` cannot discharge the contract; named lookup must expose and solve it through Aesop.
 example (B : Cslib.WordRAM.Basis) (c : ℕ) :
-    ComputableInPolyTime (checkedNamedConstant B c c) encUnary (encOption encNat) := by
+    ComputableInPolyTime (checkedNamedConstant B c c) encUnary (encSilentOption encNat) := by
   fail_if_success fun_prop
   polytime
 

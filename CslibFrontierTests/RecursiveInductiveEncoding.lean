@@ -134,7 +134,7 @@ example (f : Formula 0) : formulaCodecZero.decode (encFormula 0 f) = some f :=
 example (word : List Bool) : formulaCodecZero.decode word = none ↔
     ¬ ∃ f, encFormula 0 f = word := formulaCodecZero.decode_eq_none_iff word
 
-example : ComputableInPolyTime formulaCodecZero.decode encBits (encOption (encFormula 0)) :=
+example : ComputableInPolyTime formulaCodecZero.decode encBits (encSilentOption (encFormula 0)) :=
   formulaCodecZero.computable
 
 -- This is a value-parameter family with an inhabited variable type as well.

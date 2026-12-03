@@ -35,7 +35,7 @@ theorem flip_logSpace :
 
 /-- The body on the complemented word, within the same budget. -/
 theorem step_flip_inSpace : ComputableInSpace (fun p => step (flip p))
-    (encProd encPow encBits) (encOption encPow) budget :=
+    (encProd encPow encBits) (encSilentOption encPow) budget :=
   step_inSpace.comp_logSpace_context flip_logSpace
     (.of_le fun p => by simp [budget, flip]) fun _ => le_rfl
 

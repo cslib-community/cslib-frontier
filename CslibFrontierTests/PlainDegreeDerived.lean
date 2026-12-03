@@ -55,7 +55,7 @@ example : ([true, false] : List Bool).reverse.foldl (fun _ b => b) true = true :
 
 -- Ordinary list clients use the first match and preserve the surviving elements' order.
 example : ComputableInDegree
-    (fun l : List Bool => l.find? fun b => b) (encList encBool) (encOption encBool) 2 1 := by
+    (fun l : List Bool => l.find? fun b => b) (encList encBool) (encSilentOption encBool) 2 1 := by
   simpa using ComputableInDegree.findWith
     (ComputableInDegree.snd encBool encBool) (ComputableInDegree.const false)
     (ComputableInDegree.of_eq (encIn := encList encBool) fun _ => rfl)

@@ -228,7 +228,7 @@ private theorem isOraclePPT_simpleNoteAdversary : IsOraclePPT encBits simpleNote
   simpa only [simpleNoteAdversary, bind_pure_comp] using (hq.map hret).isOraclePPT
 
 private def sampleIssueReplyLen : ℕ :=
-  (encOption encBits (some (wordTag [] 0))).length
+  (encSilentOption encBits (some (wordTag [] 0))).length
 
 private def collidingSpendReq (sig : List Bool) :
     SpendRequest (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) :=
@@ -257,7 +257,7 @@ private theorem isOraclePPT_collidingSpendAdversary :
     IsOraclePPTOn.query_take () (ComputableInPolyTime.const _) (ComputableInPolyTime.const _)
   have hdec : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool => (Decoder.option Decoder.bits).decode p.2)
-      (encProd (encProd encUnary encBits) encBits) (encOption encBits) :=
+      (encProd (encProd encUnary encBits) encBits) (encSilentOption encBits) :=
     (Decoder.option Decoder.bits).computableInPolyTime.comp (ComputableInPolyTime.snd _ _)
   have hsig : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool => ((Decoder.option Decoder.bits).decode p.2).getD [])
@@ -490,7 +490,7 @@ example (n : ℕ) :
       (Decoder.option Decoder.bits).decode (List.take sampleIssueReplyLen
         (true :: wordTag [] 0)) = some (wordTag [] 0) := by
     unfold sampleIssueReplyLen
-    rw [show true :: wordTag [] 0 = encOption encBits (some (wordTag [] 0)) from rfl,
+    rw [show true :: wordTag [] 0 = encSilentOption encBits (some (wordTag [] 0)) from rfl,
       List.take_of_length_le le_rfl, (Decoder.option Decoder.bits).decode_enc]
   simp [extractedConservationExperiment, runExtractedConservation, WordExtractedAdversary.toTyped,
     collidingSpendAdversary, identitySigScheme, pairScheme, wordNoteCom, constHash,
