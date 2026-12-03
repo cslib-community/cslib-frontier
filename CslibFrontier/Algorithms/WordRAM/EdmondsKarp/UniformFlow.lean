@@ -16,6 +16,7 @@ import all CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Spec
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -66,6 +67,8 @@ left by `exists_edmondsKarp_program`. -/
 
 /-- Memory frontier required by `exists_edmondsKarp_program`: `4 + 2 * n^2 + 2 * n`. -/
 @[expose] def ekWorkspace (n : ℕ) : ℕ := 4 + 2 * (n * n) + 2 * n
+
+attribute [local wram_arith] ekWorkspace ekScratch ekBound CtxFits
 
 private def ekMaxStep (d : ℕ × (ℕ × ℕ)) : Memory.Prog (ℕ × ℕ) := do
   let x ← Memory.read (d.1 + d.2.1)
@@ -155,23 +158,17 @@ private theorem ekFullMain_realizes :
   realize [ekMaxStep_realizes, ekProg_realizes]
   all_goals
     obtain ⟨hfr, hw, B, hB, hwB⟩ := h
-    dsimp -failIfUnchanged only [CtxFits, ekScratch, ekWorkspace] at *
     try assumption
-    try (apply hw.of_le; omega)
-  · refine iterationSafe_of_stepInv _ _ w _
-      (fun rem (p : ℕ × ℕ) _ => p.1 + rem = d.1 * d.1) ?_ (Nat.zero_add _)
-    intro rem p t hsum
-    dsimp only at hsum ⊢
-    refine ⟨⟨hw.of_le (by omega), hw.of_le (by omega), hw.of_le (by omega)⟩, ?_⟩
-    rw [clientResult_ekMaxStep_fst]
-    dsimp only
-    omega
+    try wram_omega
+  · exact iterationSafe_of_stepInv _ _ w _ (fun rem (p : ℕ × ℕ) _ => p.1 + rem = d.1 * d.1)
+      (fun _ _ _ hsum => ⟨⟨by wram_omega, by wram_omega, by wram_omega⟩,
+        by rw [clientResult_ekMaxStep_fst]; dsimp only; omega⟩) (Nat.zero_add _)
   · have hal : ∀ i < d.1 * d.1,
         ((Memory.spec 0).clientState s (Memory.alloc (ekScratch d.1))).mem (4 + i) ≤ B :=
       fun i hi => (Memory.mem_step_of_lt_frontier s (.alloc (ekScratch d.1))
         (by rw [hfr]; omega) (by simp)).trans_le (hB i hi)
     have hM := (ekMaxScan_spec hal).1
-    refine ⟨by omega, hw.of_le (by omega), hwB.of_le (by unfold ekBound; gcongr <;> exact hM)⟩
+    refine ⟨le_rfl, by wram_omega, hwB.of_le (by unfold ekBound; gcongr <;> exact hM)⟩
 
 private theorem ekFullProg_realizes :
     Realizes .exact ekFullProg (WordEncoding.encode (α := Unit)) (WordEncoding.encode (α := ℕ))
@@ -182,10 +179,7 @@ private theorem ekFullProg_realizes :
   realize [ekFullMain_realizes]
   all_goals
     obtain ⟨hfr, hw, B, hB, hwB⟩ := h
-    first
-    | exact hw.of_le (by dsimp only [ekWorkspace]; omega)
-    | exact hfr
-    | exact ⟨B, hB, hwB⟩
+    first | exact hfr | exact ⟨B, hB, hwB⟩ | wram_omega
 
 private theorem memoryCost_ekFullProg_le (s : Memory.State) :
     memoryCost (ekFullProg ()) s ≤ 25 * (s.mem 1 + 1) ^ 5 := by
@@ -243,19 +237,18 @@ private theorem flowInit_le {n B : ℕ} {N : Network (Fin n)} (hB : ∀ u v, N.c
 private theorem inputFits_encodeFlowInput {n B w : ℕ} (N : Network (Fin n))
     (hB : ∀ u v, N.cap u v ≤ B) (hw : Fits w (ekWorkspace n)) (hwB : Fits w (ekBound n B)) :
     InputFits w (encodeFlowInput N) := by
-  have hBw : Fits w B := hwB.of_le (by dsimp only [ekBound]; omega)
-  refine ⟨hw.of_le ?_, fun x hx => ?_⟩
-  · simp only [encodeFlowInput, List.length_cons, length_flattenMatrix, ekWorkspace]
-    omega
-  · simp only [encodeFlowInput, List.mem_cons] at hx
-    rcases hx with rfl | rfl | rfl | hx
-    · exact hw.of_le (by dsimp only [ekWorkspace]; omega)
-    · exact hw.of_le (by have := N.s.isLt; dsimp only [ekWorkspace]; omega)
-    · exact hw.of_le (by have := N.t.isLt; dsimp only [ekWorkspace]; omega)
-    · obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
-      rw [length_flattenMatrix] at hi
-      rw [← flowInit_mem_matrix N hi]
-      exact hBw.of_le (flowInit_le hB hi)
+  have hBw : Fits w B := by wram_omega
+  refine ⟨by simp only [encodeFlowInput, List.length_cons, length_flattenMatrix]; wram_omega,
+    fun x hx => ?_⟩
+  simp only [encodeFlowInput, List.mem_cons] at hx
+  rcases hx with rfl | rfl | rfl | hx
+  · wram_omega
+  · wram_omega [N.s.isLt]
+  · wram_omega [N.t.isLt]
+  · obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
+    rw [length_flattenMatrix] at hi
+    rw [← flowInit_mem_matrix N hi]
+    exact hBw.of_le (flowInit_le hB hi)
 
 private theorem validHistory_ekFullProg {n B w : ℕ} (N : Network (Fin n))
     (hB : ∀ u v, N.cap u v ≤ B) (hw : Fits w (ekWorkspace n)) (hwB : Fits w (ekBound n B)) :
@@ -267,8 +260,7 @@ private theorem validHistory_ekFullProg {n B w : ℕ} (N : Network (Fin n))
     omega
   have hwf : Memory.WellFormed w st :=
     Memory.wellFormed_init (inputFits_encodeFlowInput N hB hw hwB)
-      (hw.of_le (by simp only [encodeFlowInput, List.length_cons, length_flattenMatrix,
-        ekWorkspace]; omega))
+      (by simp only [encodeFlowInput, List.length_cons, length_flattenMatrix]; wram_omega)
   have h1 : st.mem 1 = n := by simp [st, Memory.State.init, encodeFlowInput]
   have h2 : st.mem 2 = N.s.val := by simp [st, Memory.State.init, encodeFlowInput]
   have h3 : st.mem 3 = N.t.val := by simp [st, Memory.State.init, encodeFlowInput]
@@ -279,20 +271,20 @@ private theorem validHistory_ekFullProg {n B w : ℕ} (N : Network (Fin n))
   dsimp only
   have halloc : (Memory.spec w).ValidHistory st
       ((Memory.spec w).clientHistory st (Memory.alloc (ekScratch n))) :=
-    validHistory_alloc (by rw [hfr]; exact hw.of_le (by dsimp only [ekScratch, ekWorkspace]; omega))
+    validHistory_alloc (by wram_omega)
   refine validHistory_bind_step halloc ?_
   set st1 := (Memory.spec 0).clientState st (Memory.alloc (ekScratch n))
   have hwf1 : Memory.WellFormed w st1 := wellFormed_clientState hwf halloc
   have hfr1 : ekWorkspace n ≤ st1.frontier := by
     change ekWorkspace n ≤ st.frontier + ekScratch n
-    rw [hfr]; dsimp only [ekScratch, ekWorkspace]; omega
+    wram_omega
   refine validHistory_ite (fun _ => ?_) (fun _ => validHistory_pure _ _ _)
   have hmx : (Memory.spec w).ValidHistory st1
       ((Memory.spec w).clientHistory st1 (iterate ekMaxStep 4 (n * n) (0, 0))) := by
     refine validHistory_iterate_fst (Inv := fun t => Memory.WellFormed w t ∧
         ekWorkspace n ≤ t.frontier) (n * n) 0 0 (fun i hi b t ht => ⟨?_, ?_⟩) ⟨hwf1, hfr1⟩
     · unfold ekMaxStep
-      refine validHistory_read_bind (by have := ht.2; dsimp only [ekWorkspace] at this ⊢; omega) ?_
+      refine validHistory_read_bind (by wram_omega [ht.2]) ?_
       exact validHistory_ite (fun _ => validHistory_pure _ _ _) (fun _ => validHistory_pure _ _ _)
     · exact clientResult_ekMaxStep_fst _ t
   refine validHistory_bind_step hmx ?_
@@ -304,11 +296,8 @@ private theorem validHistory_ekFullProg {n B w : ℕ} (N : Network (Fin n))
   exact validHistory_ekProg
     (c := ⟨n, 4, 4 + n * n,
       ((Memory.spec 0).clientResult st1 (iterate ekMaxStep 4 (n * n) (0, 0))).2⟩)
-    ⟨by dsimp only; omega,
-      hw.of_le (by dsimp only [ekScratch, ekWorkspace]; omega),
-      hwB.of_le (by dsimp only [ekBound]; gcongr)⟩
-    N.s.isLt N.t.isLt hwf1
-    (by dsimp only [ekScratch, ekWorkspace] at hfr1 ⊢; omega)
+    ⟨by dsimp only; omega, by wram_omega, hwB.of_le (by dsimp only [ekBound]; gcongr)⟩
+    N.s.isLt N.t.isLt hwf1 (by wram_omega)
 
 /-- **Dense Edmonds–Karp on the Word-RAM** ([EdmondsKarp1972], Theorem 1; [CLRS2009],
 Theorem 26.8): one uniform flat program over `Basis.exact` that, on `encodeFlowInput N` for any
@@ -341,8 +330,8 @@ theorem exists_edmondsKarp_program :
   have h1 : st.mem 1 = n := by simp [st, Memory.State.init, encodeFlowInput]
   have h2 : st.mem 2 = N.s.val := by simp [st, Memory.State.init, encodeFlowInput]
   have h3 : st.mem 3 = N.t.val := by simp [st, Memory.State.init, encodeFlowInput]
-  have hlen : Fits w ((encodeFlowInput N).length + 1) := hw.of_le (by
-    simp only [encodeFlowInput, List.length_cons, length_flattenMatrix, ekWorkspace]; omega)
+  have hlen : Fits w ((encodeFlowInput N).length + 1) := by
+    simp only [encodeFlowInput, List.length_cons, length_flattenMatrix]; wram_omega
   obtain ⟨y, steps, hruns, hhalt, hmem, _, hbound⟩ :=
     hprog w () (encodeFlowInput N) (fun j => Fin.elim0 j) (Nat.zero_le _) hlen
       (inputFits_encodeFlowInput N hB hw hwB)

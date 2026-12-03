@@ -222,54 +222,34 @@ theorem exists_computationPieces {A₀ : Type*} [CommSemiring A₀] {h : ℕ} [N
     simp only [q, SLTower.ee]
     have : 3 * 2 ≤ h * (h - 1) := Nat.mul_le_mul h3 (by omega)
     omega
-  obtain ⟨e, he⟩ : ∃ e, e = 300 * q + 64 := ⟨_, rfl⟩
-  obtain ⟨a', ha'⟩ : ∃ a', a' = (e + 2) * (C₀ + 2) + 300 := ⟨_, rfl⟩
-  obtain ⟨bY, hbY⟩ : ∃ bY, bY = (e + a' + 2) * (C₀ + 2) := ⟨_, rfl⟩
-  have he2 : 2 * (e + 1) ≤ a' := by
-    have := Nat.mul_le_mul_left (e + 2) (show 2 ≤ C₀ + 2 by omega)
-    omega
-  have he3 : (e + 1) * C₀ + 300 ≤ a' := by
-    have := Nat.mul_le_mul (show e + 1 ≤ e + 2 by omega) (show C₀ ≤ C₀ + 2 by omega)
-    omega
-  have hbY' : (e + a' + 2) * C₀ + 2 * (e + 1) + (a' + 1) + 64 ≤ bY := by
-    have := Nat.mul_add (e + a' + 2) C₀ 2
-    omega
+  generalize he : 300 * q + 64 = e
+  generalize ha' : 2 * (e + 1) + (e + 1) * C₀ + 300 = a'
+  generalize hbY : (e + a' + 2) * C₀ + 2 * (e + 1) + (a' + 1) + 64 = bY
   refine ⟨a' + e + 3, e, by omega, fun R _ _ Γ S Q _ _ _ _ _ _ mu c cb hcb hc => ?_⟩
-  obtain ⟨σ, hσ⟩ : ∃ σ, σ = Fintype.card S + 1 := ⟨_, rfl⟩
-  obtain ⟨Ee, hEe'⟩ : ∃ Ee, Ee = (e + 1) ^ C₀ := ⟨_, rfl⟩
-  obtain ⟨P, hP⟩ : ∃ P, P = (C₀ + 1) * ((4 * c + 5) * Ee) := ⟨_, rfl⟩
-  obtain ⟨W, hW⟩ : ∃ W, W = 10 * (2 ^ q + 1) * P := ⟨_, rfl⟩
-  have hEe : 1 ≤ Ee := hEe' ▸ Nat.one_le_pow _ _ (by omega)
+  generalize hσ : Fintype.card S + 1 = σ
+  generalize hEe' : (e + 1) ^ C₀ = Ee
   have h2q : 1 ≤ 2 ^ q := Nat.one_le_two_pow
-  have hPC : C₀ + 1 ≤ P := hP ▸ Nat.le_mul_of_pos_right _ (Nat.mul_pos (by omega) hEe)
-  have hPE : Ee ≤ P := hP ▸ (Nat.le_mul_of_pos_left Ee (by omega)).trans
-    (Nat.le_mul_of_pos_left _ (by omega))
-  have hPc : 4 * c + 5 ≤ P := hP ▸ (Nat.le_mul_of_pos_right _ hEe).trans
-    (Nat.le_mul_of_pos_left _ (by omega))
-  have hP2 : P = C₀ * ((4 * c + 5) * Ee) + (4 * c + 5) * Ee := by rw [hP, add_one_mul]
-  have hP3 := Nat.mul_le_mul_right Ee (show 4 * c + 4 ≤ 4 * c + 5 by omega)
-  have hW8 : 8 * P + 2 * C₀ ≤ W ∧ 1 + C₀ + 2 ^ q * Ee ≤ W := by
-    rw [hW]
-    constructor <;> nlinarith [Nat.mul_le_mul_right P h2q, Nat.mul_le_mul_left (2 ^ q) hPE]
+  -- Each summand bounds a coefficient in the load, piece, boundary or evaluator estimates.
+  generalize hW : (4 * c + 4) + (1 + C₀ + 2 ^ q * Ee) + (2 * ((4 * c + 5) * Ee) + 1) +
+    (8 * (C₀ * ((4 * c + 5) * Ee)) + 8 * ((4 * c + 4) * Ee) + 2 * C₀) = W
   refine ⟨W + C₀ + 15 * bY, 8 * c + σ + C₀ + 2 ^ q + 16, fun v hv => ⟨v ^ e, le_rfl,
     Nat.le_mul_of_pos_left _ (by omega), fun T k hT hk hkv => ?_⟩⟩
-  obtain ⟨K, hKe⟩ : ∃ K, K = v ^ e := ⟨_, rfl⟩
-  rw [← hKe]
+  generalize hKe : v ^ e = K
   have vp {x y : ℕ} (hxy : x ≤ y) : v ^ x ≤ v ^ y := Nat.pow_le_pow_right (by omega) hxy
   have hK : 0 < K := hKe ▸ Nat.pow_pos (by omega)
   have hMv : K + K ≤ v ^ (e + 1) := by
-    rw [pow_succ, ← hKe, ← Nat.mul_two]
+    rw [pow_succ, hKe, ← Nat.mul_two]
     exact Nat.mul_le_mul_left K (by omega)
   have hkv' : k ≤ v ^ 300 := hkv.trans (vp (by omega))
   have hkK : k ≤ K := hkv'.trans (hKe ▸ vp (by omega))
   -- the units: `ub` bits, at most `load` at a base party
-  obtain ⟨ub, hubd⟩ : ∃ ub, ub = T / v ^ a' := ⟨_, rfl⟩
-  obtain ⟨load, hloadd⟩ : ∃ l, l = 2 * ((T + (K + K) * σ) * c / ub + (K + K)) := ⟨_, rfl⟩
+  generalize hubd : T / v ^ a' = ub
+  generalize hloadd : 2 * ((T + (K + K) * σ) * c / ub + (K + K)) = load
   have hva : 0 < v ^ a' := Nat.pow_pos (by omega)
   have hub : 0 < ub := hubd ▸ Nat.div_pos ((vp (by omega)).trans hT) hva
   have hubT : ub * v ^ a' ≤ T := hubd ▸ Nat.div_mul_le_self _ _
   have hTub : T < (ub + 1) * v ^ a' := by
-    rw [hubd, add_mul, one_mul]
+    rw [← hubd, add_mul, one_mul]
     exact Nat.lt_div_mul_add hva
   have hmul {d : ℕ} (hd : d ≤ a') : v ^ d * ub ≤ T :=
     (Nat.mul_comm _ _).le.trans ((Nat.mul_le_mul_left ub (vp hd)).trans hubT)
@@ -280,16 +260,14 @@ theorem exists_computationPieces {A₀ : Type*} [CommSemiring A₀] {h : ℕ} [N
   have hdead : (K + K) ^ C₀ * v ^ 300 * ub ≤ T := by
     refine (Nat.mul_le_mul_right ub (Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hMv C₀))).trans ?_
     rw [← pow_mul, ← pow_add]
-    exact hmul he3
+    exact hmul (by omega)
   have hσT : (K + K) * σ ≤ T := (Nat.mul_le_mul hMv (show σ ≤ v by omega)).trans
     ((pow_succ v (e + 1)).symm.le.trans ((vp (by omega)).trans hT))
   have hload : load * ub ≤ (4 * c + 4) * T := by
     have h1 := Nat.div_mul_le_self ((T + (K + K) * σ) * c) ub
     have h2 : (T + (K + K) * σ) * c ≤ 2 * T * c := Nat.mul_le_mul_right c (by omega)
-    have e1 : load * ub = 2 * ((T + (K + K) * σ) * c / ub * ub) + 2 * ((K + K) * ub) := by
-      rw [hloadd]; ring
-    have e2 : (4 * c + 4) * T = 2 * (2 * T * c) + 4 * T := by ring
-    omega
+    rw [← hloadd]
+    linarith only [h1.trans h2, hMub]
   have hloadv : load ≤ v ^ (a' + 1) := by
     have h1 : (T + (K + K) * σ) * c / ub ≤ 4 * c * v ^ a' := by
       refine Nat.div_le_of_le_mul ((Nat.mul_le_mul_right c (show T + (K + K) * σ ≤ 2 * T by
@@ -298,7 +276,7 @@ theorem exists_computationPieces {A₀ : Type*} [CommSemiring A₀] {h : ℕ} [N
             (Nat.mul_le_mul_left 2 (hTub.le.trans (Nat.mul_le_mul_right _ (by omega))))
         _ = ub * (4 * c * v ^ a') := by ring
     have h2 := hMv.trans (vp (show e + 1 ≤ a' by omega))
-    calc load ≤ 2 * (4 * c * v ^ a' + v ^ a') := by rw [hloadd]; omega
+    calc load ≤ 2 * (4 * c * v ^ a' + v ^ a') := by rw [← hloadd]; omega
       _ = (8 * c + 2) * v ^ a' := by ring
       _ ≤ v * v ^ a' := Nat.mul_le_mul_right _ (by omega)
       _ = v ^ (a' + 1) := (pow_succ' v a').symm
@@ -334,7 +312,7 @@ theorem exists_computationPieces {A₀ : Type*} [CommSemiring A₀] {h : ℕ} [N
   -- the bounds of the pieces, with `Λ = lg v ^ (W + C₀ + 15 * bY)`
   have hL2 : 2 ≤ lg v := lg_ge_two (by omega)
   have hlgK : lg (K + K) ^ C₀ ≤ Ee * lg v ^ C₀ := by
-    rw [hEe', ← mul_pow]
+    rw [← hEe', ← mul_pow]
     exact Nat.pow_le_pow_left ((lg_mono hMv).trans (lg_pow_le (by omega))) C₀
   have hLC {x : ℕ} (hx : x ≤ W) : x * lg v ^ C₀ ≤ lg v ^ (W + C₀ + 15 * bY) :=
     Nat.mul_pow_le_pow_of_add_le hL2 (by omega)
@@ -348,12 +326,14 @@ theorem exists_computationPieces {A₀ : Type*} [CommSemiring A₀] {h : ℕ} [N
       (1 - 1 / Real.logb 2 ((2 ^ q : ℕ) : ℝ)) * (load + ((K + K : ℕ) : ℝ) ^ 2)) :
       X * v ^ 300 ≤ lg (K + K) ^ C₀ * (K + K) * (load + (K + K) ^ 2) :=
     have : (v ^ 300) ^ q ≤ K + K := by
-      rw [← pow_mul, hKe]
+      rw [← pow_mul, ← hKe]
       exact (vp (by omega)).trans (Nat.le_add_right _ _)
     mul_le_of_le_rpow hq (by omega) this hX
   have hvY : v ≤ v ^ bY := Nat.le_self_pow (by omega) v
   have hY4 : v ^ bY < (v ^ bY) ^ 4 :=
     lt_of_eq_of_lt (pow_one _).symm (Nat.pow_lt_pow_right (by omega) (by norm_num))
+  have hT1 : T ≤ lg v ^ C₀ * (K * T) :=
+    (Nat.le_mul_of_pos_left T hK).trans (Nat.le_mul_of_pos_left _ hL1)
   have hC (x : ℕ) (hx : x ≤ 15 * bY) : v ^ x ≤ v ^ (W + C₀ + 15 * bY) := vp (by omega)
   refine ⟨{
     ub := ub, ub_pos := hub, ub_le := (Nat.le_mul_of_pos_right ub hva).trans hubT, load := load,
@@ -374,7 +354,7 @@ theorem exists_computationPieces {A₀ : Type*} [CommSemiring A₀] {h : ℕ} [N
     have hU : (T + (Fintype.card S + 1)) * c / ub + 1 ≤ load := by
       have := Nat.div_le_div_right (c := ub) (Nat.mul_le_mul_right c (Nat.add_le_add_left
         (Nat.le_mul_of_pos_left σ (by omega : 0 < K + K)) T))
-      rw [hloadd, ← hσ]
+      rw [← hloadd, hσ]
       omega
     rw [runVal_eq_sum_value_initial (U1 := TT.U1) hcb hc hub hU TT.moves.channelParty i e u hℓ hu]
     refine sum_congr rfl fun q _ => ite_congr rfl (fun _ => sum_congr rfl fun ρ _ =>
@@ -398,19 +378,17 @@ theorem exists_computationPieces {A₀ : Type*} [CommSemiring A₀] {h : ℕ} [N
       rw [Play.value_eq_sum_filter]
       refine sum_eq_zero fun y _ => prod_eq_zero (mem_univ p) (of_not_not fun h0 => hp.not_ge ?_)
       exact (sum_count_le_of_initialTable_ne_zero (fun κ => (length_parts_le _ _ _).trans hℓ)
-        h0).trans (by rw [hloadd, hσ])
+        h0).trans (by rw [← hloadd, ← hσ])
   · calc TT.pieceCount k = 1 + C₀ + 2 ^ q * (TT.depth * k) := rfl
       _ ≤ (1 + C₀) * (k * lg v ^ C₀) + 2 ^ q * (Ee * lg v ^ C₀ * k) :=
           Nat.add_le_add (Nat.le_mul_of_pos_right _ (Nat.mul_pos hk0 hL1))
             (Nat.mul_le_mul_left _ (Nat.mul_le_mul_right k (TT.depth_le.trans hlgK)))
       _ = k * ((1 + C₀ + 2 ^ q * Ee) * lg v ^ C₀) := by ring
-      _ ≤ _ := Nat.mul_le_mul_left k (hLC hW8.2)
+      _ ≤ _ := Nat.mul_le_mul_left k (hLC (by omega))
   · refine fun n o hn hg g => (TT.card_base_piece_le hk0 (by omega) (by omega) g).trans ?_
     rw [show 4 * (K + K) = 8 * K by ring]
     exact Nat.mul_le_mul_right K (by omega)
   · intro n o hn hg g
-    have hT1 : T ≤ lg v ^ C₀ * (K * T) :=
-      (Nat.le_mul_of_pos_left T hK).trans (Nat.le_mul_of_pos_left _ hL1)
     rw [Nat.mul_right_comm]
     refine (Nat.mul_le_mul_right ub (TT.card_oneIn_piece_le hk0 ((hvalid n).1 hn) hg hw g)).trans ?_
     rw [add_mul]
@@ -420,8 +398,6 @@ theorem exists_computationPieces {A₀ : Type*} [CommSemiring A₀] {h : ℕ} [N
       _ ≤ lg v ^ (W + C₀ + 15 * bY) * (K * T) := Nat.mul_le_mul_right _ (hLC hc')
       _ = _ := by ring
   · intro n o hn hg g
-    have hT1 : T ≤ lg v ^ C₀ * (K * T) :=
-      (Nat.le_mul_of_pos_left T hK).trans (Nat.le_mul_of_pos_left _ hL1)
     have h2 : (K + K) ^ C₀ * k * ub ≤ T :=
       (Nat.mul_le_mul_right ub (Nat.mul_le_mul_left _ hkv')).trans hdead
     rw [Nat.mul_right_comm]

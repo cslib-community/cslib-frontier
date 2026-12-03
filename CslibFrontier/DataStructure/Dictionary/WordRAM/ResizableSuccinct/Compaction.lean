@@ -594,4 +594,27 @@ structure WindowCoupled (metaBase itemBase U V w N b_win n_win m_items : ℕ)
   WindowCoupled metaBase itemBase U V w N (gm 0 * slabSize N)
     (if bucketBits N = 0 then 0 else gm 1) (epochTotalSlots N gm) s_fix s
 
+/-- Moving a compacted epoch preserves its coupling when the four metadata views and both
+dense item views agree at the two locations. -/
+theorem FixedCoupled.of_views_eq {srcMeta srcItem dstMeta dstItem U V w N n : ℕ}
+    {s_fix s s' : Memory.State} (hcpl : FixedCoupled srcMeta srcItem U V w N s_fix s)
+    (hn : epochTotalSlots N (compGmAt srcMeta U w N s.mem) = n)
+    (hlm : compLmAt dstMeta U w N s'.mem = compLmAt srcMeta U w N s.mem)
+    (hgm : compGmAt dstMeta U w N s'.mem = compGmAt srcMeta U w N s.mem)
+    (htd : compTDAt dstMeta U w N s'.mem = compTDAt srcMeta U w N s.mem)
+    (hdt : compDTAt dstMeta U w N s'.mem = compDTAt srcMeta U w N s.mem)
+    (hq : compQuotAt dstItem U V w N n s'.mem = compQuotAt srcItem U V w N n s.mem)
+    (hv : compValAt dstItem U V w N n s'.mem = compValAt srcItem U V w N n s.mem) :
+    FixedCoupled dstMeta dstItem U V w N s_fix s' := by
+  subst n
+  unfold FixedCoupled at hcpl ⊢
+  dsimp only at hcpl ⊢
+  rw [hgm]
+  exact ⟨hgm.trans hcpl.gm_eq, hlm.trans hcpl.lm_eq,
+    by rw [htd, hdt]; exact hcpl.win_inv,
+    fun i => by rw [htd]; exact hcpl.td_lt i,
+    fun i => by rw [hdt]; exact hcpl.dt_lt i,
+    fun d hd => by rw [hq, hdt]; exact hcpl.quot_eq d hd,
+    fun d hd => by rw [hv, hdt]; exact hcpl.val_eq d hd⟩
+
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct

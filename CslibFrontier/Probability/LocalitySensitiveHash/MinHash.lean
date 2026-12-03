@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Probability.LocalitySensitiveHash
 public import Mathlib.Data.Fintype.Perm
 public import Mathlib.Order.WithBot
+import CslibFrontier.Probability.PMF.Symmetry
 import CslibFrontier.Probability.PMF.Uniform
 
 /-!
@@ -154,100 +155,60 @@ private theorem mem_of_minHash_eq_coe {σ : Equiv.Perm α} {B : Finset α} {s : 
 
 variable [Fintype α]
 
-/-- The permutations under which `s` has the least rank in `S`. -/
-private def argminSet (S : Finset α) (s : α) : Finset (Equiv.Perm α) :=
-  Finset.univ.filter fun σ => ∀ a ∈ S, σ s ≤ σ a
-
-private theorem exists_mem_argminSet (S : Finset α) (hS : S.Nonempty) (σ : Equiv.Perm α) :
-    ∃ s ∈ S, σ ∈ argminSet S s :=
-  let ⟨s, hs, hmin⟩ := S.exists_min_image σ hS
-  ⟨s, hs, Finset.mem_filter.2 ⟨Finset.mem_univ _, hmin⟩⟩
-
-private theorem argminSet_disjoint {S : Finset α} {s t : α} (hs : s ∈ S) (ht : t ∈ S)
-    (hst : s ≠ t) : Disjoint (argminSet S s) (argminSet S t) :=
-  Finset.disjoint_left.2 fun σ h₁ h₂ =>
-    hst <| σ.injective <| le_antisymm ((Finset.mem_filter.1 h₁).2 t ht)
-      ((Finset.mem_filter.1 h₂).2 s hs)
-
-/-- Composing with the transposition of `s` and `t` exchanges the permutations ranking `s` first
-with those ranking `t` first. -/
-private theorem card_argminSet_eq {S : Finset α} {s t : α} (hs : s ∈ S) (ht : t ∈ S) :
-    (argminSet S s).card = (argminSet S t).card := by
-  classical
-  have step {u v : α} (hu : u ∈ S) (hv : v ∈ S) {σ : Equiv.Perm α} (hσ : σ ∈ argminSet S u) :
-      σ * Equiv.swap u v ∈ argminSet S v := by
-    simp only [argminSet, Finset.mem_filter, Finset.mem_univ, true_and, Equiv.Perm.coe_mul,
-      Function.comp_apply, Equiv.swap_apply_right] at hσ ⊢
-    intro a ha
-    rcases eq_or_ne a u with rfl | hau
-    · rw [Equiv.swap_apply_left]
-      exact hσ v hv
-    rcases eq_or_ne a v with rfl | hav
-    · rw [Equiv.swap_apply_right]
-    · rw [Equiv.swap_apply_of_ne_of_ne hau hav]
-      exact hσ a ha
-  refine Finset.card_equiv (Equiv.mulRight (Equiv.swap s t)) fun σ => ?_
-  change σ ∈ argminSet S s ↔ σ * Equiv.swap s t ∈ argminSet S t
-  refine ⟨step hs ht, fun h => ?_⟩
-  simpa only [Equiv.swap_comm t s, mul_assoc, Equiv.swap_mul_self, mul_one] using step ht hs h
-
-/-- Each element of `S` has the least rank under the same number `|α|! / |S|` of permutations. -/
-private theorem card_mul_card_argminSet {S : Finset α} {s : α} (hs : s ∈ S) :
-    S.card * (argminSet S s).card = Fintype.card (Equiv.Perm α) := by
-  have hcover : (Finset.univ : Finset (Equiv.Perm α)) = S.biUnion (argminSet S) := by
-    ext σ
-    simpa using exists_mem_argminSet S ⟨s, hs⟩ σ
-  rw [← Finset.card_univ, hcover,
-    Finset.card_biUnion fun _ ht _ hu htu => argminSet_disjoint ht hu htu,
-    Finset.sum_congr rfl fun _ ht => card_argminSet_eq ht hs, Finset.sum_const, smul_eq_mul]
-
-/-- If `s` has the least rank in `A ∪ B`, the MinHash values of `A` and `B` agree exactly when
-`s ∈ A ∩ B`. -/
-private theorem minHash_eq_minHash_iff {σ : Equiv.Perm α} {A B : Finset α} {s : α}
-    (hs : s ∈ A ∪ B) (hσ : σ ∈ argminSet (A ∪ B) s) :
-    minHash σ A = minHash σ B ↔ s ∈ A ∩ B := by
-  simp only [argminSet, Finset.mem_filter, Finset.mem_univ, true_and] at hσ
-  have hA (h : s ∈ A) := minHash_eq_of_isMin h fun a ha => hσ a (Finset.mem_union_left _ ha)
-  have hB (h : s ∈ B) := minHash_eq_of_isMin h fun a ha => hσ a (Finset.mem_union_right _ ha)
-  refine ⟨fun heq => Finset.mem_inter.2 ?_, fun h => ?_⟩
-  · exact (Finset.mem_union.1 hs).elim
-      (fun hsA => ⟨hsA, mem_of_minHash_eq_coe (heq.symm.trans (hA hsA))⟩)
-      fun hsB => ⟨mem_of_minHash_eq_coe (heq.trans (hB hsB)), hsB⟩
-  · rw [hA (Finset.mem_inter.1 h).1, hB (Finset.mem_inter.1 h).2]
-
 /-- **Broder's theorem** ([Broder1997]; [LeskovecRajaramanUllman2020], Section 3.3.3): under a
 uniformly random permutation of `α`, two finite sets have equal MinHash values with probability
 exactly their Jaccard similarity. -/
 theorem collisionProb_minHash (A B : Finset α) :
     collisionProb (PMF.uniformOfFintype (Equiv.Perm α)) minHash A B = jaccard A B := by
   classical
-  rw [collisionProb, PMF.toOuterMeasure_uniformOfFintype_toReal, jaccard]
+  rw [collisionProb, jaccard]
   split_ifs with hS
   · obtain ⟨rfl, rfl⟩ := Finset.union_eq_empty.1 hS
+    rw [PMF.toOuterMeasure_uniformOfFintype_toReal]
     simp only [Set.mem_ofPred_eq, Finset.filter_true, Finset.card_univ, Rat.cast_one]
     exact div_self (by exact_mod_cast Fintype.card_ne_zero)
-  · obtain ⟨s, hs⟩ := Finset.ne_empty_iff_nonempty.1 hS
-    have hcoll : Finset.univ.filter (· ∈ {σ : Equiv.Perm α | minHash σ A = minHash σ B}) =
-        (A ∩ B).biUnion (argminSet (A ∪ B)) := by
+  · have hne : (A ∪ B).Nonempty := Finset.ne_empty_iff_nonempty.1 hS
+    let argmin (σ : Equiv.Perm α) : α := Classical.choose ((A ∪ B).exists_min_image σ hne)
+    have hspec (σ : Equiv.Perm α) := Classical.choose_spec ((A ∪ B).exists_min_image σ hne)
+    have hargmin_eq (σ : Equiv.Perm α) (s : α) :
+        argmin σ = s ↔ s ∈ A ∪ B ∧ ∀ a ∈ A ∪ B, σ s ≤ σ a :=
+      ⟨fun h => h ▸ hspec σ, fun ⟨hs, hmin⟩ =>
+        σ.injective (le_antisymm ((hspec σ).2 s hs) (hmin _ (hspec σ).1))⟩
+    have hmap : (PMF.uniformOfFintype (Equiv.Perm α)).map argmin =
+        PMF.uniformOfFinset (A ∪ B) hne :=
+      PMF.uniformOfFintype_map_eq_uniformOfFinset_of_equiv argmin (A ∪ B) hne
+        (fun σ => (hspec σ).1) fun s hs t ht => by
+          have step {u v : α} (hu : u ∈ A ∪ B) (hv : v ∈ A ∪ B) {τ : Equiv.Perm α}
+              (hτ : ∀ a ∈ A ∪ B, τ u ≤ τ a) (a : α) (ha : a ∈ A ∪ B) :
+              (τ * Equiv.swap u v) v ≤ (τ * Equiv.swap u v) a := by
+            simp only [Equiv.Perm.coe_mul, Function.comp_apply, Equiv.swap_apply_right]
+            rcases eq_or_ne a u with rfl | hau
+            · rw [Equiv.swap_apply_left]; exact hτ v hv
+            rcases eq_or_ne a v with rfl | hav
+            · rw [Equiv.swap_apply_right]
+            · rw [Equiv.swap_apply_of_ne_of_ne hau hav]; exact hτ a ha
+          refine ⟨Equiv.mulRight (Equiv.swap s t), fun σ => ?_⟩
+          simp only [Equiv.coe_mulRight, hargmin_eq, hs, ht, true_and]
+          exact ⟨fun h a ha => by
+            simpa only [Equiv.swap_comm t s, mul_assoc, Equiv.swap_mul_self, mul_one] using
+              step ht hs h a ha, step hs ht⟩
+    have hset : {σ : Equiv.Perm α | minHash σ A = minHash σ B} =
+        argmin ⁻¹' ((A ∩ B : Finset α) : Set α) := by
       ext σ
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Set.mem_ofPred_eq,
-        Finset.mem_biUnion]
-      obtain ⟨t, ht, hσ⟩ := exists_mem_argminSet (A ∪ B) ⟨s, hs⟩ σ
-      rw [minHash_eq_minHash_iff ht hσ]
-      exact ⟨fun h => ⟨t, h, hσ⟩, fun ⟨u, hu, hσu⟩ => by_contra fun htu =>
-        Finset.disjoint_left.1 (argminSet_disjoint (Finset.inter_subset_union hu) ht
-          fun h => htu (h ▸ hu)) hσu hσ⟩
-    have htot := card_mul_card_argminSet hs
-    have hpos : ((argminSet (A ∪ B) s).card : ℝ) ≠ 0 := by
-      rintro h0
-      rw [Nat.cast_eq_zero.1 h0, mul_zero] at htot
-      exact Fintype.card_ne_zero htot.symm
-    rw [hcoll, Finset.card_biUnion fun _ ht _ hu htu => argminSet_disjoint
-        (Finset.inter_subset_union ht) (Finset.inter_subset_union hu) htu,
-      Finset.sum_congr rfl fun _ ht => card_argminSet_eq (Finset.inter_subset_union ht) hs,
-      Finset.sum_const, smul_eq_mul, ← htot]
-    push_cast
-    exact mul_div_mul_right _ _ hpos
+      have ⟨hs, hmin⟩ := hspec σ
+      have hA (h : argmin σ ∈ A) :=
+        minHash_eq_of_isMin h fun a ha => hmin a (Finset.mem_union_left _ ha)
+      have hB (h : argmin σ ∈ B) :=
+        minHash_eq_of_isMin h fun a ha => hmin a (Finset.mem_union_right _ ha)
+      simp only [Set.mem_ofPred_eq, Set.mem_preimage, Finset.mem_coe]
+      refine ⟨fun heq => Finset.mem_inter.2 <| (Finset.mem_union.1 hs).elim
+          (fun hsA => ⟨hsA, mem_of_minHash_eq_coe (heq.symm.trans (hA hsA))⟩)
+          (fun hsB => ⟨mem_of_minHash_eq_coe (heq.trans (hB hsB)), hsB⟩),
+        fun h => by rw [hA (Finset.mem_inter.1 h).1, hB (Finset.mem_inter.1 h).2]⟩
+    rw [hset, ← PMF.toOuterMeasure_map_apply, hmap, PMF.toOuterMeasure_uniformOfFinset_toReal]
+    simp only [Finset.mem_coe, Finset.filter_mem_eq_inter,
+      Finset.inter_eq_right.mpr Finset.inter_subset_union]
+    push_cast; rfl
 
 /-- MinHash is `(d₁, d₂, 1 - d₁, 1 - d₂)`-sensitive for the Jaccard distance `1 - J`
 ([LeskovecRajaramanUllman2020], Section 3.6.2). -/

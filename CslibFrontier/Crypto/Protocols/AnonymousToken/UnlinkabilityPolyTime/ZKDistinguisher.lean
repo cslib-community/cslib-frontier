@@ -9,9 +9,9 @@ module
 
 
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTime.Encoding
--- `import all`: reads private `Encoding` query/branch/length helpers (`isOraclePPTOn_optionBranch`,
--- `isOraclePPTOn_queryProofWord`, `run_queryProofWord_proofWordOracle`,
--- `mem_support_queryProofWord_length_le`, `length_encCommitMsg_le`, `length_encProofQuery_le`).
+-- `import all`: reads private `Encoding` query/length helpers (`isOraclePPTOn_queryProofWord`,
+-- `run_queryProofWord_proofWordOracle`, `mem_support_queryProofWord_length_le`,
+-- `spendStepMax`, `length_encCommitMsg_le`, `length_encProofQuery_le`).
 import all CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTime.Encoding
 -- `import all`: reads private `Unlinkability` simulator hybrids (`runPause`, `resumeAfterCom`,
 -- `preLoopSim`, `challengeLoopSim`) for exact law equalities.
@@ -22,6 +22,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Probabilistic.Adaptive
+import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
@@ -207,7 +208,7 @@ private theorem isOraclePPTOn_chalStepAfterOpen
   refine IsOraclePPTOn.bind_with
     (isOraclePPTOn_queryProofWord hproofBound (by fun_prop) (by fun_prop) (by fun_prop)
       (by fun_prop)) ?_
-  refine (isOraclePPTOn_optionBranch ([] : List Bool)
+  refine (IsOraclePPTOn.optionElim
     (opt := fun p : WordChalCtx × Option (List Bool) => p.2)
     (onNone := fun _ => return none)
     (onSome := fun p pi => do
@@ -223,8 +224,8 @@ private theorem isOraclePPTOn_chalStepAfterOpen
           ⟨p.1.nfPrime, p.1.tPrime, p.1.rPrime, p.1.cPrime, resp.refund, resp.sig⟩
         return some ⟨p.1.cs.pk, p.1.cs.ctx, noteNext,
           p.1.cs.balOther + p.1.cs.refOther - p.1.debit, resp.refund, resp.st, p.1.cs.j + 1⟩)
-    (by fun_prop) (by fun_prop) (by have := hadv.finalizeChallenge; dsimp only; fun_prop)).congr
-      fun p _ _ _ => by cases p.2 <;> rfl
+    (by fun_prop) (by fun_prop) (by have := hadv.finalizeChallenge; dsimp only; fun_prop)).of_eq
+      fun p => by cases p.2 <;> rfl
 
 /-- Body of one active challenge-spend iteration in `zkDistinguisherWord`. -/
 noncomputable def chalLoopStepBody
@@ -281,9 +282,6 @@ private theorem isOraclePPTOn_chalLoopStepBody
   dsimp only
   fun_prop
 
-private def defaultZKChalState : WordZKChalState :=
-  ⟨[], [], ⟨[], 0, [], [], 0, []⟩, 0, 0, [], 0⟩
-
 private theorem isOraclePPTOn_chalLoopStepWord
     (Com : WordOpeningCommitment) (nfGen : ℕ → ProbComp (List Bool))
     (hnfGen : IsPPTOn encUnary encBits nfGen)
@@ -301,7 +299,7 @@ private theorem isOraclePPTOn_chalLoopStepWord
       (fun p => chalLoopStepWord Com nfGen tag S bound proofBound adv p.1.n p.1.ck p.2) := by
   have hbody := isOraclePPTOn_chalLoopStepBody Com nfGen hnfGen tag htag S bound hbound
     proofBound hproofBound adv hadv
-  exact (isOraclePPTOn_optionBranch defaultZKChalState
+  exact (IsOraclePPTOn.optionElim
     (opt := fun p : WordZKChalArgs × Option WordZKChalState => p.2)
     (onNone := fun _ => pure none)
     (onSome := fun p cs => chalLoopStepBody Com nfGen tag S bound proofBound adv p.1.n p.1.ck cs)
@@ -309,8 +307,7 @@ private theorem isOraclePPTOn_chalLoopStepWord
     (hbody.preprocess
       (prepare := fun p : (WordZKChalArgs × Option WordZKChalState) × WordZKChalState =>
         ((p.1.1.n, p.1.1.ck), p.2))
-      (by fun_prop))).congr
-      fun p _ _ _ => by cases p.2 <;> rfl
+      (by fun_prop))).of_eq fun p => by cases p.2 <;> rfl
 
 /-- Standalone PPT challenge-spend loop of `zkDistinguisherWord`. -/
 noncomputable def runChalLoopWord
@@ -340,10 +337,6 @@ private def zkQMax (pkLen ctxLen nfCap bndBitsL comCap balCap openCap refCap sig
 
 private def zkPiMax (cp dp n ckLen qMax : ℕ) : ℕ :=
   1 + cp * (2 * n + ckLen + qMax + 2) ^ dp
-
-private def zkStepMax (cg dg n roundMax nfCap bndBitsL comCap piMax : ℕ) : ℕ :=
-  cg * (n + roundMax + 1) ^ dg +
-    cg * (n + roundMax + nfCap + bndBitsL + comCap + piMax + 1) ^ dg
 
 private def zkNoteMax (nfCap balCap openCap comCap refCap sigCap : ℕ) : ℕ :=
   2 * nfCap + 2 * balCap + 2 * openCap + 2 * comCap + 2 * refCap + sigCap + 5
@@ -424,7 +417,7 @@ private def zkLoopCaps (k : ZKLoopConsts)
   let qMax := zkQMax pkLen ctxLen nfCap (k.bndBitsL n) comCap balCap openCap refCap sigCap
     (k.nfL n) (k.openL n)
   let piMax := zkPiMax k.cp k.dp n ckLen qMax
-  let stepMax := zkStepMax k.cg k.dg n roundMax nfCap (k.bndBitsL n) comCap piMax
+  let stepMax := spendStepMax k.cg k.dg n roundMax nfCap (k.bndBitsL n) comCap piMax
   let stMax := initStLen + k.cr * (n + 1) ^ k.dr * stepMax
   let noteMax := zkNoteMax nfCap balCap openCap comCap refCap sigCap
   ⟨nfCap, openCap, comCap, sigCap, balCap, refCap, roundMax, qMax, piMax, stepMax, stMax, noteMax⟩
@@ -460,7 +453,7 @@ private theorem zkLoopCaps_poly {γ : Type} {eg : γ ↪ List Bool} (k : ZKLoopC
   let qMax x := zkQMax (pkLen x) (ctxLen x) (nfCap x) (k.bndBitsL (n x)) (comCap x) (balCap x)
     (openCap x) (refCap x) (sigCap x) (k.nfL (n x)) (k.openL (n x))
   let piMax x := zkPiMax k.cp k.dp (n x) (ckLen x) (qMax x)
-  let stepMax x := zkStepMax k.cg k.dg (n x) (roundMax x) (nfCap x) (k.bndBitsL (n x))
+  let stepMax x := spendStepMax k.cg k.dg (n x) (roundMax x) (nfCap x) (k.bndBitsL (n x))
     (comCap x) (piMax x)
   have hnfL : ComputableInPolyTime (fun x => k.nfL (n x)) eg encUnary := by
     dsimp only [ZKLoopConsts.nfL]; fun_prop
@@ -480,7 +473,7 @@ private theorem zkLoopCaps_poly {γ : Type} {eg : γ ↪ List Bool} (k : ZKLoopC
   have hq : ComputableInPolyTime qMax eg encUnary := by dsimp only [qMax, zkQMax]; fun_prop
   have hpi : ComputableInPolyTime piMax eg encUnary := by dsimp only [piMax, zkPiMax]; fun_prop
   have hstep : ComputableInPolyTime stepMax eg encUnary := by
-    dsimp only [stepMax, zkStepMax]; fun_prop
+    dsimp only [stepMax, spendStepMax]; fun_prop
   have hstMax : ComputableInPolyTime (fun x => initStLen x + k.cr * (n x + 1) ^ k.dr * stepMax x)
       eg encUnary := by fun_prop
   have hnoteMax : ComputableInPolyTime
@@ -712,12 +705,12 @@ private theorem zkSpend_step_noteOk_and_st_bounds
   refine ⟨⟨hnfP_raw.trans (le_max_right _ _), htP.trans (le_max_right _ _),
     hrP_raw.trans (le_max_right _ _), hcomCap, hrefB.trans (le_max_right _ _),
     hsigCap⟩, ?_⟩
-  have hstep_def : caps.stepMax = zkStepMax W.cg W.dg n caps.roundMax caps.nfCap
+  have hstep_def : caps.stepMax = spendStepMax W.cg W.dg n caps.roundMax caps.nfCap
       (W.cb * (n + 1) ^ W.db) caps.comCap caps.piMax := rfl
   calc respSt.length
       ≤ st.length + caps.stepMax := by
         rw [hstep_def]
-        dsimp only [zkStepMax]
+        dsimp only [spendStepMax]
         omega
     _ ≤ (initStLen + idx * caps.stepMax) + caps.stepMax := Nat.add_le_add_right hst_c _
     _ = initStLen + (idx + 1) * caps.stepMax := by ring
@@ -927,12 +920,12 @@ private theorem isOraclePPTOn_runChalLoopWord
       fun p => match p.2 with
         | none => return false
         | some cs => ProbOracleComp.sample (adv.guess p.1.n cs.st) :=
-    (isOraclePPTOn_optionBranch defaultZKChalState
+    (IsOraclePPTOn.optionElim (Op := Unit)
       (opt := fun p : WordZKChalArgs × Option WordZKChalState => p.2)
       (onNone := fun _ => pure false)
       (onSome := fun p cs => ProbOracleComp.sample (adv.guess p.1.n cs.st))
-      (by fun_prop) (by fun_prop) (by have := hadv.guess; fun_prop)).congr
-        fun p _ _ _ => by cases p.2 <;> rfl
+      (by fun_prop) (by fun_prop) (by have := hadv.guess; fun_prop)).of_eq
+        fun p => by cases p.2 <;> rfl
   exact IsOraclePPTOn.bind_pair hloop hbranch
 
 private theorem run_chalLoopIterate_none
@@ -1249,7 +1242,7 @@ private theorem isOraclePPTOn_preStepAfterOpen
   refine IsOraclePPTOn.bind_with
     (isOraclePPTOn_queryProofWord hproofBound (by fun_prop) (by fun_prop) (by fun_prop)
       (by fun_prop)) ?_
-  refine (isOraclePPTOn_optionBranch ([] : List Bool)
+  refine (IsOraclePPTOn.optionElim
     (opt := fun p : WordPreCtx × Option (List Bool) => p.2)
     (onNone := fun _ => return none)
     (onSome := fun p pi => do
@@ -1266,8 +1259,8 @@ private theorem isOraclePPTOn_preStepAfterOpen
         let note0' := if p.1.cClient then p.1.ps.note0 else noteUpdated
         let note1' := if p.1.cClient then noteUpdated else p.1.ps.note1
         return some ⟨p.1.ps.pk, p.1.ps.ctx, note0', note1', resp.st, p.1.ps.i + 1⟩)
-    (by fun_prop) (by fun_prop) (by have := hadv.finalizePre; dsimp only; fun_prop)).congr
-      fun p _ _ _ => by cases p.2 <;> rfl
+    (by fun_prop) (by fun_prop) (by have := hadv.finalizePre; dsimp only; fun_prop)).of_eq
+      fun p => by cases p.2 <;> rfl
 
 /-- Pre-challenge spend loop body for `zkDistinguisherWord`. -/
 noncomputable def preLoopStepBody
@@ -1325,9 +1318,6 @@ private theorem isOraclePPTOn_preLoopStepBody
   dsimp only
   fun_prop
 
-private def defaultZKPreState : WordZKPreState :=
-  ⟨[], [], ⟨[], 0, [], [], 0, []⟩, ⟨[], 0, [], [], 0, []⟩, [], 0⟩
-
 private theorem isOraclePPTOn_preLoopStepWord
     (Com : WordOpeningCommitment) (nfGen : ℕ → ProbComp (List Bool))
     (hnfGen : IsPPTOn encUnary encBits nfGen)
@@ -1345,7 +1335,7 @@ private theorem isOraclePPTOn_preLoopStepWord
       (fun p => preLoopStepWord Com nfGen tag S bound proofBound adv p.1.n p.1.ck p.2) := by
   have hbody := isOraclePPTOn_preLoopStepBody Com nfGen hnfGen tag htag S bound hbound
     proofBound hproofBound adv hadv
-  exact (isOraclePPTOn_optionBranch defaultZKPreState
+  exact (IsOraclePPTOn.optionElim
     (opt := fun p : WordZKPreArgs × Option WordZKPreState => p.2)
     (onNone := fun _ => pure none)
     (onSome := fun p ps => preLoopStepBody Com nfGen tag S bound proofBound adv p.1.n p.1.ck ps)
@@ -1353,8 +1343,7 @@ private theorem isOraclePPTOn_preLoopStepWord
     (hbody.preprocess
       (prepare := fun p : (WordZKPreArgs × Option WordZKPreState) × WordZKPreState =>
         ((p.1.1.n, p.1.1.ck), p.2))
-      (by fun_prop))).congr
-      fun p _ _ _ => by cases p.2 <;> rfl
+      (by fun_prop))).of_eq fun p => by cases p.2 <;> rfl
 
 /-- Standalone PPT pre-challenge and challenge-spend loop of `zkDistinguisherWord`. -/
 noncomputable def runPreAndChalLoopWord
@@ -1566,7 +1555,7 @@ private theorem isOraclePPTOn_runPreAndChalLoopWord
               ⟨ps.pk, ps.ctx, ps.note0, ps.note1.bal, ps.note1.ref, ps.st, 0⟩
           runChalLoopWord Com nfGen tag S bound proofBound challengeSpends adv
             ⟨p.1.n, p.1.ck, chalInit⟩ :=
-    (isOraclePPTOn_optionBranch defaultZKPreState
+    (IsOraclePPTOn.optionElim
       (opt := fun p : WordZKPreArgs × Option WordZKPreState => p.2)
       (onNone := fun _ => pure false)
       (onSome := fun p ps =>
@@ -1577,8 +1566,8 @@ private theorem isOraclePPTOn_runPreAndChalLoopWord
             ⟨ps.pk, ps.ctx, ps.note0, ps.note1.bal, ps.note1.ref, ps.st, 0⟩
         runChalLoopWord Com nfGen tag S bound proofBound challengeSpends adv
           ⟨p.1.n, p.1.ck, chalInit⟩)
-      (by fun_prop) (by fun_prop) (hchal.preprocess (by fun_prop))).congr
-        fun p _ _ _ => by cases p.2 <;> rfl
+      (by fun_prop) (by fun_prop) (hchal.preprocess (by fun_prop))).of_eq
+        fun p => by cases p.2 <;> rfl
   exact IsOraclePPTOn.bind_pair hloop hbranch
 
 private theorem run_preLoopIterate_none
@@ -1934,7 +1923,7 @@ private theorem isOraclePPTOn_zkAfterPi0Word
   refine IsOraclePPTOn.bind_with
     (isOraclePPTOn_queryProofWord hproofBound (by fun_prop) (by fun_prop) (by fun_prop)
       (by fun_prop)) ?_
-  refine (isOraclePPTOn_optionBranch ([] : List Bool)
+  refine (IsOraclePPTOn.optionElim
     (opt := fun t : ((WordZKPi0Ctx × List Bool) × List Bool) × Option (List Bool) => t.2)
     (onNone := fun _ => pure false)
     (onSome := fun t pi1 =>
@@ -1943,8 +1932,8 @@ private theorem isOraclePPTOn_zkAfterPi0Word
       zkAfterPi1Word Com nfGen tag S bound proofBound preRounds challengeSpends adv
         ⟨q.1.1.n, q.1.1.ck, q.1.1.b, q.1.1.pk, q.1.1.ctx, q.1.1.t0, q.1.1.t1, q.1.1.st,
           q.1.1.nf0, q.1.1.r0, q.1.1.c0, q.1.1.pi0, q.1.2, q.2, c1, pi1⟩)
-    (by fun_prop) (by fun_prop) (hpi1.preprocess (by fun_prop))).congr
-      fun t _ _ _ => by cases t.2 <;> rfl
+    (by fun_prop) (by fun_prop) (hpi1.preprocess (by fun_prop))).of_eq
+      fun t => by cases t.2 <;> rfl
 
 /-- Unblinded inner body of `zkDistinguisherWord` returning the raw adversary guess `g` for `b`. -/
 noncomputable def zkInnerWord
@@ -2006,7 +1995,7 @@ private theorem isOraclePPTOn_zkInnerWord
   refine IsOraclePPTOn.bind_with
     (isOraclePPTOn_queryProofWord hproofBound (by fun_prop) (by fun_prop) (by fun_prop)
       (by fun_prop)) ?_
-  refine (isOraclePPTOn_optionBranch ([] : List Bool)
+  refine (IsOraclePPTOn.optionElim
     (opt := fun t : (((((ℕ × List Bool) × Bool) × List Bool) × List Bool) × List Bool) ×
         Option (List Bool) => t.2)
     (onNone := fun _ => pure false)
@@ -2018,8 +2007,8 @@ private theorem isOraclePPTOn_zkInnerWord
       zkAfterPi0Word Com nfGen tag S bound proofBound preRounds challengeSpends adv
         ⟨s.1.1.1.1.1, s.1.1.1.1.2, s.1.1.1.2, initOut.pk, initOut.ctx, initOut.t0, initOut.t1,
           initOut.st, s.1.2, s.2, c0, pi0⟩)
-    (by fun_prop) (by fun_prop) (hpi0.preprocess (by fun_prop))).congr
-      fun t _ _ _ => by cases t.2 <;> rfl
+    (by fun_prop) (by fun_prop) (hpi0.preprocess (by fun_prop))).of_eq
+      fun t => by cases t.2 <;> rfl
 
 /-- Uniform strict oracle-PPT multi-instance ZK distinguisher realizing
 `Unlinkability.zkDistinguisher`. -/

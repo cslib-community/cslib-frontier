@@ -95,6 +95,53 @@ private theorem exists_rectangle_eq {Y X : Set (Fin n)} (h : Y = X) (A : Set (Y 
   subst h
   exact ⟨A, B, rfl⟩
 
+/-- **Pair of unambiguous branching programs.** If unambiguous read-once branching programs `P₁`
+and `P₀` accept `T` and `Tᶜ` with the same revealed set `X` at layer `t`, then pairing the
+membership bit with the layer-`t` state partitions the inputs into rectangles for `X`, so
+`correlation² · 2^{ρ(X)} ≤ |path₁(T)| + |path₀(Tᶜ)|`. -/
+theorem sq_correlation_quadForm_mul_le_of_branchingPrograms {M : Type*}
+    (Q : Matrix (Fin n) (Fin n) (ZMod 2)) (T : Set (Fin n → Bool))
+    (P₁ P₀ : ReadOnceNBP (Fin n) Bool M) (hP₁ : P₁.Unambiguous) (hP₀ : P₀.Unambiguous)
+    (hT₁ : P₁.accepted = T) (hT₀ : P₀.accepted = Tᶜ) {t : ℕ}
+    (ht₁ : t ≤ P₁.length) (ht₀ : t ≤ P₀.length) {X : Set (Fin n)}
+    (hX₁ : P₁.revealed t = X) (hX₀ : P₀.revealed t = X) :
+    correlation {x | BitString.quadForm Q x} T ^ 2 * 2 ^ (Q + Qᵀ).cutRank X ≤
+      (((fun x => P₁.path x t) '' P₁.accepted).ncard +
+        ((fun x => P₀.path x t) '' P₀.accepted).ncard : ℕ) := by
+  classical
+  let msg : (Fin n → Bool) → Bool × M := fun x =>
+    if x ∈ T then (true, P₁.path x t) else (false, P₀.path x t)
+  have hclass₁ {x : Fin n → Bool} (hx : x ∈ T) : {y | msg y = msg x} = P₁.sweep.peers t x := by
+    ext y
+    rw [mem_ofPred_eq, ReadOnceNBP.mem_peers_sweep, hT₁]
+    by_cases hy : y ∈ T <;> simp [msg, hx, hy]
+  have hclass₀ {x : Fin n → Bool} (hx : x ∉ T) : {y | msg y = msg x} = P₀.sweep.peers t x := by
+    ext y
+    rw [mem_ofPred_eq, ReadOnceNBP.mem_peers_sweep, hT₀]
+    by_cases hy : y ∈ T <;> simp [msg, hx, hy]
+  refine (sq_correlation_quadForm_mul_le Q T msg X
+    (fun x y h => by by_cases hx : x ∈ T <;> by_cases hy : y ∈ T <;> simp_all [msg])
+    fun x => ?_).trans ?_
+  · by_cases hx : x ∈ T
+    · rw [hclass₁ hx, hP₁.peers_eq_rectangle ht₁ x]
+      exact exists_rectangle_eq hX₁ _ _
+    · rw [hclass₀ hx, hP₀.peers_eq_rectangle ht₀ x]
+      exact exists_rectangle_eq hX₀ _ _
+  · have hrange : range msg ⊆ Prod.mk true '' ((fun x => P₁.path x t) '' P₁.accepted) ∪
+        Prod.mk false '' ((fun x => P₀.path x t) '' P₀.accepted) := by
+      rintro _ ⟨x, rfl⟩
+      by_cases hx : x ∈ T
+      · exact Or.inl ⟨_, ⟨x, hT₁.symm ▸ hx, rfl⟩, by simp [msg, hx]⟩
+      · exact Or.inr ⟨_, ⟨x, hT₀.symm ▸ hx, rfl⟩, by simp [msg, hx]⟩
+    have hfin₁ : ((fun x => P₁.path x t) '' P₁.accepted).Finite := toFinite _
+    have hfin₀ : ((fun x => P₀.path x t) '' P₀.accepted).Finite := toFinite _
+    have hcount : (range msg).ncard ≤ ((fun x => P₁.path x t) '' P₁.accepted).ncard +
+        ((fun x => P₀.path x t) '' P₀.accepted).ncard :=
+      ((ncard_le_ncard hrange ((hfin₁.image _).union (hfin₀.image _))).trans
+        (ncard_union_le _ _)).trans
+        (Nat.add_le_add (ncard_image_le hfin₁) (ncard_image_le hfin₀))
+    exact_mod_cast hcount
+
 /-- **Frontier classes.** Along a layout of the graph of a circuit, the inputs with a given output
 and a given state at layer `t ≤ |V|` of the branching program form a rectangle for the cut `X` of
 the inputs read by the first `t` vertices. So the correlation of the circuit with the quadratic
@@ -105,66 +152,24 @@ theorem sq_correlation_quadForm_mul_le_of_layout (Q : Matrix (Fin n) (Fin n) (ZM
     correlation {x | BitString.quadForm Q x} {x | c.eval I x 0 ∈ Acc} ^ 2 *
         2 ^ (Q + Qᵀ).cutRank ((Compiler.network c I fun _ => Acc).readIn (π.initial t)) ≤
       2 * 2 ^ ((Compiler.graph c).frontier π t).ncard := by
-  classical
-  set T := {x : Fin n → Bool | c.eval I x 0 ∈ Acc}
   set N₁ := Compiler.network c I fun _ => Acc
   set N₀ := Compiler.network c I fun _ => Accᶜ
   set P₁ := N₁.branchingProgram π
   set P₀ := N₀.branchingProgram π
-  set X := N₁.readIn (π.initial t)
-  have hT₁ : P₁.accepted = T := by rw [Network.accepted_branchingProgram, accepted_network_eq_eval]
-  have hT₀ : P₀.accepted = Tᶜ := by
-    rw [Network.accepted_branchingProgram, accepted_network_eq_eval]
-    rfl
-  have hX₁ : P₁.revealed t = X := ite_eq_left ht
-  have hX₀ : P₀.revealed t = X := ite_eq_left ht
-  have htP₁ : t ≤ P₁.length := Nat.le_succ_of_le ht
-  have htP₀ : t ≤ P₀.length := Nat.le_succ_of_le ht
-  -- The message of an input: its output, and the state of its accepting path at layer `t`.
-  let msg : (Fin n → Bool) → Bool × (Compiler.Edge c → Option Bool) := fun x =>
-    if x ∈ T then (true, P₁.path x t) else (false, P₀.path x t)
-  have hclass₁ {x : Fin n → Bool} (hx : x ∈ T) : {y | msg y = msg x} = P₁.sweep.peers t x := by
-    ext y
-    rw [mem_ofPred_eq, ReadOnceNBP.mem_peers_sweep, hT₁]
-    by_cases hy : y ∈ T <;> simp [msg, hx, hy]
-  have hclass₀ {x : Fin n → Bool} (hx : x ∉ T) : {y | msg y = msg x} = P₀.sweep.peers t x := by
-    ext y
-    rw [mem_ofPred_eq, ReadOnceNBP.mem_peers_sweep, hT₀]
-    by_cases hy : y ∈ T <;> simp [msg, hx, hy]
-  have H := sq_correlation_quadForm_mul_le Q T msg X
-    (fun x y h => by
-      by_cases hx : x ∈ T <;> by_cases hy : y ∈ T <;> simp_all [msg]) fun x => ?_
-  · refine H.trans ?_
-    -- The messages are the states of the two programs at layer `t`.
-    have hrange : range msg ⊆ Prod.mk true '' ((fun x => P₁.path x t) '' N₁.accepted) ∪
-        Prod.mk false '' ((fun x => P₀.path x t) '' N₀.accepted) := by
-      rintro _ ⟨x, rfl⟩
-      by_cases hx : x ∈ T
-      · exact Or.inl ⟨_, ⟨x, (accepted_network_eq_eval ..).symm ▸ hx, rfl⟩, by simp [msg, hx]⟩
-      · exact Or.inr ⟨_, ⟨x, (accepted_network_eq_eval ..).symm ▸ hx, rfl⟩, by simp [msg, hx]⟩
-    have h₁ : ((fun x => P₁.path x t) '' N₁.accepted).ncard ≤
+  have h1 := sq_correlation_quadForm_mul_le_of_branchingPrograms Q {x | c.eval I x 0 ∈ Acc} P₁ P₀
+    (Compiler.unambiguous_branchingProgram π) (Compiler.unambiguous_branchingProgram π)
+    (by rw [Network.accepted_branchingProgram, accepted_network_eq_eval])
+    (by rw [Network.accepted_branchingProgram, accepted_network_eq_eval]; rfl)
+    (Nat.le_succ_of_le ht) (Nat.le_succ_of_le ht) (ite_eq_left ht) (ite_eq_left ht)
+  have hc (A : Set Bool) :
+      ((fun x => ((Compiler.network c I fun _ => A).branchingProgram π).path x t) ''
+          ((Compiler.network c I fun _ => A).branchingProgram π).accepted).ncard ≤
         2 ^ ((Compiler.graph c).frontier π t).ncard := by
-      have := N₁.ncard_image_path_le π ht
-      rwa [Nat.card_eq_fintype_card, Fintype.card_bool] at this
-    have h₀ : ((fun x => P₀.path x t) '' N₀.accepted).ncard ≤
-        2 ^ ((Compiler.graph c).frontier π t).ncard := by
-      have := N₀.ncard_image_path_le π ht
-      rwa [Nat.card_eq_fintype_card, Fintype.card_bool] at this
-    have hcount : (range msg).ncard ≤ 2 * 2 ^ ((Compiler.graph c).frontier π t).ncard :=
-      calc (range msg).ncard
-          ≤ (Prod.mk true '' ((fun x => P₁.path x t) '' N₁.accepted)).ncard +
-              (Prod.mk false '' ((fun x => P₀.path x t) '' N₀.accepted)).ncard :=
-            (ncard_le_ncard hrange (toFinite _)).trans (ncard_union_le _ _)
-        _ ≤ ((fun x => P₁.path x t) '' N₁.accepted).ncard +
-              ((fun x => P₀.path x t) '' N₀.accepted).ncard :=
-            Nat.add_le_add (ncard_image_le (toFinite _)) (ncard_image_le (toFinite _))
-        _ ≤ 2 * 2 ^ ((Compiler.graph c).frontier π t).ncard := by omega
-    exact_mod_cast hcount
-  · by_cases hx : x ∈ T
-    · rw [hclass₁ hx, (Compiler.unambiguous_branchingProgram π).peers_eq_rectangle htP₁ x]
-      exact exists_rectangle_eq hX₁ _ _
-    · rw [hclass₀ hx, (Compiler.unambiguous_branchingProgram π).peers_eq_rectangle htP₀ x]
-      exact exists_rectangle_eq hX₀ _ _
+    rw [Network.accepted_branchingProgram]
+    have := (Compiler.network c I fun _ => A).ncard_image_path_le π ht
+    rwa [Nat.card_eq_fintype_card, Fintype.card_bool] at this
+  refine h1.trans ?_
+  exact_mod_cast (Nat.add_le_add (hc Acc) (hc Accᶜ)).trans_eq (two_mul _).symm
 
 /-! ### Finite bounds under a bisection hypothesis -/
 
