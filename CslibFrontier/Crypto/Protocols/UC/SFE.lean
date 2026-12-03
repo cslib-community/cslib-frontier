@@ -76,9 +76,10 @@ printed p. 1056, as its two-party special case) to `UC.IdealFunctionality`.
 
 See `manual/workflows/uc-tcb-audit.md` for the full UC TCB checklist. The security meaning of any
 theorem mentioning `fsfe` depends on `SFEInput`, `SFEOutput`, `SFEStatus`, `SFEBackdoor`,
-`SFEBackdoorReply`, `SFEState`, `SFEState.eval?`, `SFEState.partyOutput`, and `fsfe` below (and
-`otEvalFn`, `otSFE`, `otInSFEHybrid` for the 2-party OT instantiation), together with any realizing
-theorem's `Profile` and companion completeness guarantee.
+`SFEBackdoorReply`, `SFEState`, `SFEState.eval?`, `SFEState.partyOutput`, `SFEState.input`,
+`SFEState.backdoor`, and `fsfe` below (and `otEvalFn`, `otSFE`, `otInSFEHybrid` for the 2-party OT
+instantiation), together with any realizing theorem's `Profile` and companion completeness
+guarantee.
 
 ## Main definitions
 

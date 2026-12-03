@@ -99,11 +99,12 @@ delivery:
 |     (openSpendViews exposes only sid, ctx, debit, decision).                   |
 |   deliverIssue reqId: if issueReqs[reqId]? is .decided, call settleIssue       |
 |     (if accept && 1 <= amt < maxCredit k: mint id := 2 * reqId,                |
-|      credit := amt, refund := 0; else finalize to none).                       |
+|      credit := amt, refund := 0, totalGranted += amt; else finalize to none).  |
 |   deliverSpend sid:   if spendReqs[sid]? is .decided, call settleSpend         |
 |     (if some r, old live at (owner, ctx), canSpend, r < maxCredit k: replace   |
-|      note with id := 2 * sid + 1, credit := old.balance - debit, refund := r;  |
-|      else finalize to none).  Both deliver commands return .ack.               |
+|      note with id := 2 * sid + 1, credit := old.balance - debit, refund := r,  |
+|      totalGranted += r, totalSpent += debit; else finalize to none).           |
+|     Both deliver commands return .ack.                                         |
 +--------------------------------------------------------------------------------+
 ```
 
@@ -112,11 +113,13 @@ delivery:
 ## Model-specific mechanics (pull vs. textbook push)
 
 * *Pull handles, two-stage settlement, and non-consuming polling.* Clients synchronously receive
-  handles (`issueId reqId`, `spendId sid`) and poll `pollIssue` / `pollSpend` (owner-gated,
-  non-consuming). Issuer `0` pulls one undecided request at a time (`pollPendingIssue`,
-  `pollPendingSpend`) and decides (`issueDecide`, `spendRefund`), separating issuer approval from
-  adversary-scheduled settlement (`deliverIssue`, `deliverSpend`) so the adversary can reorder or
-  trigger concurrent-spend races (with the second spend settled to `none`).
+  handles (`issueId reqId`, `spendId sid`) and poll `pollIssue` / `pollSpend` (client-gated and
+  non-consuming, comparing the requesting client `i` against the entry's `client` even when
+  corrupted clients share `owner := none`). Issuer `0` pulls one undecided request at a time
+  (`pollPendingIssue`, `pollPendingSpend`) and decides (`issueDecide`, `spendRefund`), separating
+  issuer approval from adversary-scheduled settlement (`deliverIssue`, `deliverSpend`) so the
+  adversary can reorder or trigger concurrent-spend races (with a second spend of the same consumed
+  note settled to `none`).
 * *Immediate spend anonymity vs. named issuance.* `ACTIssueView` and `.pendingIssue` reveal
   `(reqId, client, ctx, amt)`, whereas `ACTSpendView` and `.pendingSpend` strip `client`, `noteId`,
   and `(credit, refund)` (`factOnBackdoor_poll_mapSpendPrivate`,
