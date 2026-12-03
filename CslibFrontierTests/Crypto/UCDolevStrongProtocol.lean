@@ -27,8 +27,10 @@ Six kernel-checked concrete traces exercising `fbc`, `fsyncSig`, and `dsHybrid`/
 5. **No pre-emption of an honest sender**: stepping honest sender `0` before `recordSenderInput`
    leaves `ready 0 = false` and blocks `advanceRound` (and `fbc.finalize` before `broadcast` is a
    no-op); once `0` submits `42`, the protocol completes with `some (some 42)`.
-6. **Direct forgery rejection**: `decide` check that `fsyncSig.onBackdoor (.inject …)` rejects a
-   chain carrying honest party `0`'s unsigned signature.
+6. **Direct forgery rejection (differential witness)**: `decide` check at `currentRound = 1` on a
+   length-matching (`signers.length = 2`), `Nodup`, sender-rooted chain `[0, 1]` that
+   `fsyncSig.onBackdoor (.inject …)` rejects the chain when honest party `0` has not signed `99`
+   and accepts the exact same chain once `0` has signed `99`.
 -/
 
 namespace CslibFrontierTests.Crypto.UCDolevStrongProtocol
@@ -111,8 +113,10 @@ private def lateChainEnd : DSHybridState 4 ℕ × SyncSigState 4 ℕ :=
       .inl 2, .inl 3 ]
 
 theorem lateChain_pigeonhole_witness :
-    (lateChainMid.2.onBackdoor (0 : Fin 4) 3
-        (.inject 2 { msg := 88, signers := [0, 1, 3] })).1 = .injected false ∧
+    let forgeRes :=
+      lateChainMid.2.onBackdoor (0 : Fin 4) 3 (.inject 2 { msg := 88, signers := [0, 1, 3] })
+    forgeRes.1 = .injected false ∧
+      forgeRes.2.injected 2 = [] ∧
       lateChainEnd.2.currentRound = 3 ∧
       lateChainEnd.1.decided 2 2 = some (some 77) ∧
       lateChainEnd.1.decided 2 3 = some (some 77) := by
@@ -156,12 +160,21 @@ theorem honestSender_noPreemption_witness :
         none := by
   decide
 
-/-! ### 6. Direct kernel forgery rejection -/
+/-! ### 6. Direct kernel forgery rejection (length-matching differential witness) -/
 
 theorem forgery_rejected_witness :
-    let stS : SyncSigState 3 ℕ := { corrupt := ({1, 2} : Finset (Fin 3)) }
-    let res := stS.onBackdoor (0 : Fin 3) 3 (.inject 0 { msg := 99, signers := [0, 1] })
-    res.1 = .injected false ∧ res.2.injected 0 = [] := by
+    let ch : SyncSigChain 3 ℕ := { msg := 99, signers := [0, 1] }
+    let stUnsigned : SyncSigState 3 ℕ :=
+      { currentRound := 1, corrupt := ({1, 2} : Finset (Fin 3)) }
+    let stSigned : SyncSigState 3 ℕ :=
+      { currentRound := 1, corrupt := ({1, 2} : Finset (Fin 3)),
+        signed := fun p => if p = 0 then [99] else [] }
+    let resReject := stUnsigned.onBackdoor (0 : Fin 3) 3 (.inject 0 ch)
+    let resAccept := stSigned.onBackdoor (0 : Fin 3) 3 (.inject 0 ch)
+    ch.signers.head? = some 0 ∧ ch.signers.Nodup ∧
+      ch.signers.length = stUnsigned.currentRound + 1 ∧
+      resReject.1 = .injected false ∧ resReject.2.injected 0 = [] ∧
+      resAccept.1 = .injected true ∧ resAccept.2.injected 0 = [ch] := by
   decide
 
 end CslibFrontierTests.Crypto.UCDolevStrongProtocol

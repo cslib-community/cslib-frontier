@@ -16,13 +16,15 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.SyncSig
 
 This module defines the `n`-party Dolev–Strong authenticated broadcast protocol (`dsHybrid`,
 `dsProtocol := compose dsHybrid (fsyncSig n sender (t + 1) M).toProtocol`) in the call-bounded
-static-corruption pull-based UC model (`CslibFrontier/Crypto/Protocols/UC/Execution.lean`),
+static-corruption pull-based UC model (`#6043`; `CslibFrontier/Crypto/Protocols/UC/Execution.lean`),
 proves its reachable-state agreement and validity theorems (`dsProtocol_agreement`,
 `dsProtocol_validity_of_init`, `dsProtocol_validity`), and proves honest completeness
 (`eval_exec_dolevStrong_honest_complete`).
 
-The UC simulator and exact 0-error UC realization of `fbc` are kept separate so this module has no
-dependency on simulation or `KernelIntertwine`.
+The UC simulator and exact 0-error UC realization of `fbc` (`#8377`) are kept separate so this
+module has no dependency on simulation or `KernelIntertwine`. The per-activation invariants
+`DSPartyInv`/`DSInv` (with their preservation and consequence lemmas) and the one-step evaluation
+lemmas `closeEval_real_*` form the public `#8377` simulator interface consumed by that realization.
 
 ## Relation to `Cslib.Distributed.Byzantine.dolevStrong`
 
@@ -41,8 +43,13 @@ clashes with `Cslib.Distributed.Byzantine`.
 
 Relative to the `(t + 1)`-phase algorithm of `[DolevStrong1983]` (§4, Theorem 3, pp. 662–663):
 
-* **No two-value relay cap:** honest parties relay every newly extracted message rather than
-  capping `extracted` at `2` values (no communication-complexity bound is claimed here).
+* **No two-value relay cap or per-round message deduplication:** honest parties relay every
+  incoming chain carrying a newly extracted message (`relayNew`) rather than capping `extracted` at
+  `2` values or deduplicating relayed chains per message within a round. Chain counts can therefore
+  multiply across rounds, and neither Theorem 3's `O(n²)` communication bound nor polynomial
+  message-count/bit-length growth for computational/PPT UC (`#6043`) holds here, even though the
+  call-bounded oracle-call budget stays constant (`2` per activation for `dsHybrid`, `3` for
+  `dsProtocol`).
 * **Value-level signatures and tail-appended signer order:** chains in `fsyncSig` (`SyncSigChain`)
   check value-level signature provenance (strictly more adversarial freedom than nested syntactic
   labels) with `sender` at `signers.head?` and each honest relayer appended at the tail.
@@ -251,10 +258,21 @@ def dsProtocol (n : ℕ) (sender : Fin n) (t : ℕ) (M : Type) [DecidableEq M] :
     Protocol n (BroadcastInput M) (BroadcastOutput M) (DSFullNetQ n M) (DSFullNetR n M) :=
   compose (dsHybrid n sender t M) (fsyncSig n sender (t + 1) M).toProtocol
 
+end Cslib.Crypto.Protocols.UC.DolevStrong
+
+end
+
+public section
+
+namespace Cslib.Crypto.Protocols.UC.DolevStrong
+
+open Cslib.Crypto.Protocols.UC
+open Polynomial
+
 /-! ### Honest-execution environment -/
 
 /-- Environment program activating `stepParty i` for every `i` in `ps`. -/
-def stepPartiesProg {n : ℕ} {M : Type} : List (Fin n) → ProbOracleComp (DSExecSpec n M) Unit
+private def stepPartiesProg {n : ℕ} {M : Type} : List (Fin n) → ProbOracleComp (DSExecSpec n M) Unit
   | [] => pure ()
   | i :: rest => do
     let _ ← queryAdv (.inr (.inl (.stepParty i)))
@@ -262,7 +280,7 @@ def stepPartiesProg {n : ℕ} {M : Type} : List (Fin n) → ProbOracleComp (DSEx
 
 /-- Environment program executing `k` synchronous rounds (activate all `n` parties, then call
 `advanceRound`). -/
-def runRoundsProg {n : ℕ} {M : Type} : ℕ → ProbOracleComp (DSExecSpec n M) Unit
+private def runRoundsProg {n : ℕ} {M : Type} : ℕ → ProbOracleComp (DSExecSpec n M) Unit
   | 0 => pure ()
   | k + 1 => do
     stepPartiesProg (List.finRange n)
@@ -271,7 +289,7 @@ def runRoundsProg {n : ℕ} {M : Type} : ℕ → ProbOracleComp (DSExecSpec n M)
 
 /-- Environment program polling every party in `ps` and checking each returns
 `some (.delivered (some m))`. -/
-def checkAllDeliveredProg {n : ℕ} {M : Type} [DecidableEq M] (m : M) :
+private def checkAllDeliveredProg {n : ℕ} {M : Type} [DecidableEq M] (m : M) :
     List (Fin n) → ProbOracleComp (DSExecSpec n M) Bool
   | [] => pure true
   | i :: rest => do
@@ -290,17 +308,6 @@ def honestBroadcastEnv (n : ℕ) (sender : Fin n) (t : ℕ) (M : Type) [Decidabl
   runRoundsProg (t + 1)
   stepPartiesProg (List.finRange n)
   checkAllDeliveredProg m (List.finRange n)
-
-end Cslib.Crypto.Protocols.UC.DolevStrong
-
-end
-
-public section
-
-namespace Cslib.Crypto.Protocols.UC.DolevStrong
-
-open Cslib.Crypto.Protocols.UC
-open Polynomial
 
 section DecisionHelpers
 
@@ -1031,17 +1038,54 @@ private structure DSRunRel (sender : Fin n) (t : ℕ) (C : Finset (Fin n))
   input_mono : ∀ m, a.1.senderInput = some m → b.1.senderInput = some m
   decided_mono : ∀ i, i ∉ C → ∀ out, a.1.decided t i = some out → b.1.decided t i = some out
 
+private theorem syncSig_onInput_currentRound (sender : Fin n) (rounds : ℕ) (i : Fin n)
+    (x : SyncSigIn n M) (stS : SyncSigState n M) :
+    (stS.onInput sender rounds i x).2.currentRound = stS.currentRound := by
+  cases x with
+  | readInbox => rfl
+  | sendRound r chains => dsimp only [SyncSigState.onInput]; split_ifs <;> rfl
+
+private theorem stepHonestParty_senderInput (sender i : Fin n) (t : ℕ)
+    (stH : DSHybridState n M) (stS : SyncSigState n M) :
+    (stepHonestParty sender t i stH stS).1.senderInput = stH.senderInput := by
+  dsimp only [stepHonestParty, dsRoundCompute]
+  split_ifs
+  · rfl
+  · cases hsub : stH.senderInput <;> simp only [hsub]
+  · rfl
+  · rfl
+  · rfl
+
+private theorem stepHonestParty_currentRound (sender i : Fin n) (t : ℕ)
+    (stH : DSHybridState n M) (stS : SyncSigState n M) :
+    (stepHonestParty sender t i stH stS).2.currentRound = stS.currentRound := by
+  dsimp only [stepHonestParty, dsRoundCompute]
+  split_ifs
+  · rfl
+  · cases stH.senderInput
+    · rfl
+    · exact syncSig_onInput_currentRound ..
+  · exact syncSig_onInput_currentRound ..
+  · exact syncSig_onInput_currentRound ..
+  · rfl
+
+private theorem stepHonestParty_frame_ne (sender i p : Fin n) (t : ℕ) (hpi : p ≠ i)
+    (stH : DSHybridState n M) (stS : SyncSigState n M) :
+    (stepHonestParty sender t i stH stS).1.nextRound p = stH.nextRound p ∧
+      (stepHonestParty sender t i stH stS).1.extracted p = stH.extracted p := by
+  dsimp only [stepHonestParty, dsRoundCompute]
+  split_ifs
+  · exact ⟨rfl, rfl⟩
+  · cases stH.senderInput <;> simp [hpi]
+  · exact ⟨Function.update_of_ne hpi .., rfl⟩
+  · exact ⟨Function.update_of_ne hpi .., Function.update_of_ne hpi ..⟩
+  · exact ⟨Function.update_of_ne hpi .., Function.update_of_ne hpi ..⟩
+
 private theorem dsRunRel_stepHonest {sender i : Fin n} {t : ℕ} {C : Finset (Fin n)}
     (hi : i ∉ C) (stH : DSHybridState n M) (stS : SyncSigState n M) :
     DSRunRel sender t C (stH, stS) (stepHonestParty sender t i stH stS) := by
   refine ⟨fun h => h.stepHonestParty hi, fun m hm => ?_, fun p hp out hdec => ?_⟩
-  · dsimp only [stepHonestParty, dsRoundCompute]
-    split_ifs
-    · exact hm
-    · cases hsub : stH.senderInput <;> simp only [hsub] at hm ⊢ <;> exact hm
-    · exact hm
-    · exact hm
-    · exact hm
+  · rw [stepHonestParty_senderInput]; exact hm
   · dsimp only [DSHybridState.decided] at hdec ⊢
     split_ifs at hdec with hnr
     rcases eq_or_ne p i with rfl | hpi
@@ -1050,15 +1094,7 @@ private theorem dsRunRel_stepHonest {sender i : Fin n} {t : ℕ} {C : Finset (Fi
         unfold DolevStrong.stepHonestParty dsRoundCompute
         simp only [hcond, ↓reduceIte]
       rw [hno]; simpa [hnr] using hdec
-    · have hne : (stepHonestParty sender t i stH stS).1.nextRound p = stH.nextRound p ∧
-          (stepHonestParty sender t i stH stS).1.extracted p = stH.extracted p := by
-        dsimp only [stepHonestParty, dsRoundCompute]
-        split_ifs
-        · exact ⟨rfl, rfl⟩
-        · cases stH.senderInput <;> simp [hpi]
-        · exact ⟨Function.update_of_ne hpi .., rfl⟩
-        · exact ⟨Function.update_of_ne hpi .., Function.update_of_ne hpi ..⟩
-        · exact ⟨Function.update_of_ne hpi .., Function.update_of_ne hpi ..⟩
+    · have hne := stepHonestParty_frame_ne sender i p t hpi stH stS
       rw [hne.1, hne.2]; simpa [hnr] using hdec
 
 private theorem dsRunRel_of_mem_support_runFrom {α : Type} (sender : Fin n) (t κ : ℕ)
@@ -1115,11 +1151,14 @@ theorem dsInv_of_mem_support_runFrom {α : Type} (sender : Fin n) (t κ : ℕ) (
     DSInv sender t C stH' stS' :=
   (dsRunRel_of_mem_support_runFrom sender t κ C prog (stH, stS) hx).inv h
 
-/-- **Reachable-state Agreement of `dsProtocol` (`[DolevStrong1983]`, §4, Theorem 3, pp. 662–663):**
-for every static corruption set `C` with `C.card ≤ t` (including `sender ∈ C` and dishonest
-majorities up to `t = n - 1`), along any execution starting from the initial state of
-`dsProtocol n sender t M`, any two honest parties `i ∉ C` and `j ∉ C` that output `some out₁`
-and `some out₂` on `poll` (at the same or different times) receive `out₁ = out₂`. -/
+/-- Reachable-state agreement for the uncapped `fsyncSig`-hybrid UC adaptation of
+`[DolevStrong1983]` (§4, Theorem 3, pp. 662–663), an intermediate step toward UC realization of
+`fbc` (`#8377`) in this library's call-bounded UC model (`#6043`, omitting Theorem 3's two-value
+relay cap and `O(n²)` communication bound): for every static corruption set `C` with `C.card ≤ t`
+(including `sender ∈ C` and dishonest majorities up to `t = n - 1`), along any execution starting
+from the initial state of `dsProtocol n sender t M`, any two honest parties `i ∉ C` and `j ∉ C`
+that output `some out₁` and `some out₂` on `poll` (at the same or different times) receive
+`out₁ = out₂`. -/
 theorem dsProtocol_agreement {α β : Type} (sender : Fin n) (t κ : ℕ) (C : Finset (Fin n))
     (hC : C.card ≤ t) (prog₁ : ProbOracleComp (DSExecSpec n M) α)
     (prog₂ : ProbOracleComp (DSExecSpec n M) β)
@@ -1140,10 +1179,12 @@ theorem dsProtocol_agreement {α β : Type} (sender : Fin n) (t κ : ℕ) (C : F
   obtain ⟨v₂, hv₂, rfl⟩ := Option.map_eq_some_iff.mp h₂
   rw [(hrel₂.inv hinv₁).agreement hC hi hj (hrel₂.decided_mono i hi v₁ hv₁) hv₂]
 
-/-- **Reachable-state Validity of `dsProtocol` from initialization (`[DolevStrong1983]`, §4,
-Theorem 3, pp. 662–663):** when `sender ∉ C`, starting from the initial state of `dsProtocol`,
-any honest party `i ∉ C` that outputs `some out` on `poll` outputs `.delivered (some m)` for the
-sender's recorded input `stH'.senderInput = some m`. -/
+/-- Reachable-state validity from initialization for the uncapped `fsyncSig`-hybrid UC adaptation
+of `[DolevStrong1983]` (§4, Theorem 3, pp. 662–663; intermediate step toward `#8377` in the
+call-bounded UC model `#6043`, omitting Theorem 3's two-value relay cap and `O(n²)` communication
+bound): when `sender ∉ C`, starting from the initial state of `dsProtocol`, any honest party
+`i ∉ C` that outputs `some out` on `poll` outputs `.delivered (some m)` for the sender's recorded
+input `stH'.senderInput = some m`. -/
 theorem dsProtocol_validity_of_init {α : Type} (sender : Fin n) (t κ : ℕ) (C : Finset (Fin n))
     (hs : sender ∉ C) (prog : ProbOracleComp (DSExecSpec n M) α)
     {a : α} {stH' : DSHybridState n M} {stS' : SyncSigState n M}
@@ -1158,9 +1199,11 @@ theorem dsProtocol_validity_of_init {α : Type} (sender : Fin n) (t κ : ℕ) (C
   obtain ⟨m, hm, rfl⟩ := hinv.validity_exists hs hi hv
   exact ⟨m, hm, rfl⟩
 
-/-- **Reachable-state Validity of `dsProtocol` after sender submission:** when `sender ∉ C`, if
-`sender` submits `m` from the initial state and then any program `prog` runs to `(stH', stS')`,
-every honest party `i ∉ C` that outputs `some out` on `poll` receives `.delivered (some m)`. -/
+/-- Reachable-state validity after sender submission for the uncapped `fsyncSig`-hybrid UC
+adaptation of `[DolevStrong1983]` (§4, Theorem 3, pp. 662–663; intermediate step toward `#8377` in
+`#6043`): when `sender ∉ C`, if `sender` submits `m` from the initial state and then any program
+`prog` runs to `(stH', stS')`, every honest party `i ∉ C` that outputs `some out` on `poll`
+receives `.delivered (some m)`. -/
 theorem dsProtocol_validity {α : Type} (sender : Fin n) (t κ : ℕ) (C : Finset (Fin n))
     (hs : sender ∉ C) (m : M) (prog : ProbOracleComp (DSExecSpec n M) α)
     {a : α} {stH' : DSHybridState n M} {stS' : SyncSigState n M}
@@ -1178,13 +1221,6 @@ theorem dsProtocol_validity {α : Type} (sender : Fin n) (t κ : ℕ) (C : Finse
   rw [hinv.validity hs hi hinp hv]
 
 /-! ### Honest-execution completeness witness -/
-
-private theorem syncSig_onInput_currentRound (sender : Fin n) (rounds : ℕ) (i : Fin n)
-    (x : SyncSigIn n M) (stS : SyncSigState n M) :
-    (stS.onInput sender rounds i x).2.currentRound = stS.currentRound := by
-  cases x with
-  | readInbox => rfl
-  | sendRound r chains => dsimp only [SyncSigState.onInput]; split_ifs <;> rfl
 
 private theorem closeEval_stepPartiesProg (sender : Fin n) (t κ : ℕ) (ps : List (Fin n))
     (hnodup : ps.Nodup) (stH : DSHybridState n M) (stS : SyncSigState n M)
@@ -1208,30 +1244,27 @@ private theorem closeEval_stepPartiesProg (sender : Fin n) (t κ : ℕ) (ps : Li
     set res := stepHonestParty sender t i stH stS
     have hhi : i ∉ (∅ : Finset (Fin n)) := Finset.notMem_empty i
     have hnr_i := hnr i (List.mem_cons_self ..)
-    have hstep1 : res.2.currentRound = stS.currentRound ∧ res.1.senderInput = stH.senderInput ∧
-        res.1.nextRound i = stS.currentRound + 1 ∧
-        ∀ p, p ≠ i → res.1.nextRound p = stH.nextRound p := by
+    have hcr1 : res.2.currentRound = stS.currentRound := stepHonestParty_currentRound ..
+    have hsub1 : res.1.senderInput = stH.senderInput := stepHonestParty_senderInput ..
+    have hne1 : ∀ p, p ≠ i → res.1.nextRound p = stH.nextRound p :=
+      fun p hp => (stepHonestParty_frame_ne sender i p t hp stH stS).1
+    have hnr1 : res.1.nextRound i = stS.currentRound + 1 := by
       have hle := hinv.round_le
       dsimp only [res, stepHonestParty, dsRoundCompute]
       split_ifs with h1 h2 h3 h4
       · omega
       · cases hsub : stH.senderInput with
         | none => rw [hsub] at hinp; cases hinp
-        | some m =>
-          exact ⟨syncSig_onInput_currentRound .., rfl, by simp [h2],
-            fun p hp => Function.update_of_ne hp ..⟩
-      · exact ⟨syncSig_onInput_currentRound .., rfl, by simp [h2],
-          fun p hp => Function.update_of_ne hp ..⟩
-      · exact ⟨syncSig_onInput_currentRound .., rfl, Function.update_self ..,
-          fun p hp => Function.update_of_ne hp ..⟩
+        | some m => simp [h2]
+      · simp [h2]
+      · exact Function.update_self ..
       · have hreq : stS.currentRound = t + 1 := by omega
-        exact ⟨rfl, rfl, by dsimp only; rw [Function.update_self, hreq],
-          fun p hp => Function.update_of_ne hp ..⟩
+        dsimp only; rw [Function.update_self, hreq]
     obtain ⟨stH', stS', heval, hinv', hcr', hsub', hin', hout'⟩ :=
-      ih hnrRest res.1 res.2 (hinv.stepHonestParty hhi) (hstep1.2.1 ▸ hinp) fun p hp => by
-        rw [hstep1.2.2.2 p (fun he => hni (he ▸ hp)), hstep1.1]
+      ih hnrRest res.1 res.2 (hinv.stepHonestParty hhi) (hsub1 ▸ hinp) fun p hp => by
+        rw [hne1 p (fun he => hni (he ▸ hp)), hcr1]
         exact hnr p (List.mem_cons_of_mem i hp)
-    refine ⟨stH', stS', ?_, hinv', hcr'.trans hstep1.1, hsub'.trans hstep1.2.1, ?_, ?_⟩
+    refine ⟨stH', stS', ?_, hinv', hcr'.trans hcr1, hsub'.trans hsub1, ?_, ?_⟩
     · dsimp only [stepPartiesProg]
       have hstep : Machine.closeEval
           (((corruptRouter ∅ (dsProtocol n sender t M κ ∅)).handle
@@ -1243,11 +1276,11 @@ private theorem closeEval_stepPartiesProg (sender : Fin n) (t κ : ℕ) (ps : Li
       exact heval
     · intro p hp
       rcases List.mem_cons.mp hp with rfl | hpr
-      · rw [hout' p hni, hstep1.2.2.1]
-      · rw [hin' p hpr, hstep1.1]
+      · rw [hout' p hni, hnr1]
+      · rw [hin' p hpr, hcr1]
     · intro p hp
       rw [hout' p (fun h => hp (List.mem_cons_of_mem i h)),
-        hstep1.2.2.2 p (fun h => hp (h ▸ List.mem_cons_self ..))]
+        hne1 p (fun h => hp (h ▸ List.mem_cons_self ..))]
 
 private theorem closeEval_runRoundsProg (sender : Fin n) (t κ : ℕ) :
     ∀ (k : ℕ) (stH : DSHybridState n M) (stS : SyncSigState n M),
