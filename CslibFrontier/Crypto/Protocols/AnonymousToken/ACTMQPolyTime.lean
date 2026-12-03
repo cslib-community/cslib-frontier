@@ -256,7 +256,7 @@ def toActTyped {Message Tail : Type}
   fun spk =>
     ProbOracleComp.simulate
       (fun req : Unit × List Bool =>
-        encOption encBits <$> ProbOracleComp.query
+        encSilentOption encBits <$> ProbOracleComp.query
           (requestMapCommitment (Decoder.pair decM decT).decode
             (Conservation.wordRequestDecoder.decode req.2)))
       (A n (encWordPair (spk, paramWord)))
@@ -265,8 +265,8 @@ def toActTyped {Message Tail : Type}
 
 /-- Uniform word-level realization of `ACTMQ.rangeBoundedAdversary`: decodes each `Request` word
 via `Conservation.wordRequestDecoder`, checks `requestInRange (bound n)` against binary `bound n`,
-returns `encOption encBits none` immediately when out of range, and otherwise forwards the query
-with reply truncation `replyBound n (keys.length + req.2.length) + 1`. -/
+returns `encSilentOption encBits none` immediately when out of range, and otherwise forwards the
+query with reply truncation `replyBound n (keys.length + req.2.length) + 1`. -/
 def rangeBoundedAdversaryWord (replyBound : ℕ → ℕ → ℕ) (bound : ℕ → ℕ)
     (A : Conservation.WordExtractedAdversary) : Conservation.WordExtractedAdversary :=
   fun n keys =>
@@ -275,7 +275,7 @@ def rangeBoundedAdversaryWord (replyBound : ℕ → ℕ → ℕ) (bound : ℕ �
         if requestInRange (bound n) (Conservation.wordRequestDecoder.decode req.2) then
           List.take (replyBound n (keys.length + req.2.length) + 1) <$> ProbOracleComp.query req
         else
-          pure (encOption encBits none))
+          pure (encSilentOption encBits none))
       (A n keys)
 
 private theorem computableInPolyTime_requestInRange :
@@ -305,14 +305,14 @@ theorem isOraclePPT_rangeBoundedAdversaryWord
       if requestInRange (bound p.1) (Conservation.wordRequestDecoder.decode req.2) then
         List.take (replyBound p.1 (p.2.length + req.2.length) + 1) <$> ProbOracleComp.query req
       else
-        pure (encOption encBits none))
+        pure (encSilentOption encBits none))
     (prepare := id) (resources := fun p w => replyBound p.1 (p.2.length + w.length) + 1)
     ComputableInPolyTime.id' (by realize_ppt) (by realize_ppt) fun p req reply hreply => by
       split_ifs at hreply
       · obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
         exact List.length_take_le _ _
       · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hreply
-        have hlen0 : (encOption encBits none).length ≤ 1 := by simp [encOption]
+        have hlen0 : (encSilentOption encBits none).length ≤ 1 := by simp [encSilentOption]
         exact hlen0.trans (Nat.le_add_left _ _)).congr
     fun _ _ _ _ => by
       simp only [rangeBoundedAdversaryWord, ProbOracleComp.simulate,
@@ -736,7 +736,7 @@ theorem isPPTOn_gCollisionReductionWord {Message : Type} {encM : Message ↪ Lis
       (fun p : ℕ × List Bool × Message × List Bool => targetWord p.1 p.2.1 p.2.2.1 p.2.2.2)
       (encTargetArgsOf encM) encBits)
     (D : Decoder encM) {B : WordExtractedForgerOf Message} (hB : IsOraclePPT (encTokenOf encM) B) :
-    IsPPTOn encParamInput (encOption encWordPair)
+    IsPPTOn encParamInput (encSilentOption encWordPair)
       (fun p => gCollisionReductionWord S targetWord D B p.1 p.2) := by
   have := isPPTOn_bindingReductionWord S htarget D hB
   realize_ppt [gCollisionReductionWord]
@@ -1243,7 +1243,7 @@ private theorem runWith_actNoteForgerWord_eq {State : Type}
     (ops.actNoteForgerHandlerWord sigBound S n (encWordPair (pk, encParam d)))
     (Conservation.noteForgerHandler (actCom (F d) (G d) (encodeState d))
       (actTag (refundEmbed d)) (targetScheme S (encProd (encMsg d) (encTail d)) n) pk)
-    (fun req : Unit × List Bool => encOption encBits <$> ProbOracleComp.query
+    (fun req : Unit × List Bool => encSilentOption encBits <$> ProbOracleComp.query
       (requestMapCommitment (Decoder.pair (decMsg d) (decTail d)).decode
         (Conservation.wordRequestDecoder.decode req.2))) rep
     (fun req acc ext => by
@@ -1308,15 +1308,15 @@ private theorem runWith_noteForger_rangeBoundedAdversaryWord_eq {State : Type}
     split_ifs
     · simp only [runWith_norm, pmf_norm]
       refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun r hr => ?_
-      have hlen : (encOption encBits (some r.1)).length ≤
+      have hlen : (encSilentOption encBits (some r.1)).length ≤
           replyBound n ((encWordPair (pk, encParam d)).length + req.2.length) + 1 := by
-        simp only [encOption, encBits_apply]
+        simp only [encSilentOption, encBits_apply]
         exact Nat.add_le_add_right (hreply req ext r hr) 1
       simp only [List.take_of_length_le hlen]
     · simp only [runWith_norm, pmf_norm]
-      have hlen0 : (encOption encBits (none : Option (List Bool))).length ≤
+      have hlen0 : (encSilentOption encBits (none : Option (List Bool))).length ≤
           replyBound n ((encWordPair (pk, encParam d)).length + req.2.length) + 1 := by
-        simp [encOption]
+        simp [encSilentOption]
       simp only [List.take_of_length_le hlen0]
   · simp only [runWith_norm, pmf_norm]
 

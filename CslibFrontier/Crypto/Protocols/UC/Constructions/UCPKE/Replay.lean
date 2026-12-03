@@ -312,7 +312,7 @@ structure CorePKEState : Type where
 
 /-- Tagged-sum binary encoding for `PKEReady0` (`List Bool ⊕ List Bool ⊕ Option (List Bool)`). -/
 @[expose] def encPKEReady0 : PKEReady0 ↪ List Bool :=
-  pkeReady0Equiv.toEmbedding.trans (encSum encBits (encSum encBits (encOption encBits)))
+  pkeReady0Equiv.toEmbedding.trans (encSum encBits (encSum encBits (encSilentOption encBits)))
 
 /-- Named binary encoding for the ciphertext-plaintext lookup table (list of framed bit-word pairs).
 -/
@@ -323,10 +323,10 @@ abbrev encPKETable : List (List Bool × List Bool) ↪ List Bool :=
 `pending1`/`ready1`, unary `encCount` (`encUnary`), and delimited ciphertext-plaintext `table`. -/
 enc_structure encCorePKEState : CorePKEState where
   keyInstalled : encBool,
-  pending0 : (encOption encPKEPending0),
-  ready0 : (encOption encPKEReady0),
-  pending1 : (encOption (encProd encBits encBits)),
-  ready1 : (encOption pkeInputPort.reply),
+  pending0 : (encSilentOption encPKEPending0),
+  ready0 : (encSilentOption encPKEReady0),
+  pending1 : (encSilentOption (encProd encBits encBits)),
+  ready1 : (encSilentOption pkeInputPort.reply),
   encCount : encUnary,
   table : encPKETable
 
@@ -357,10 +357,10 @@ theorem length_snd_le_encPKETable {tbl : List (List Bool × List Bool)}
 theorem length_encCorePKEState (s : CorePKEState) :
     (encCorePKEState s).length =
       2 * (encBool s.keyInstalled).length + 1 +
-      (2 * (encOption encPKEPending0 s.pending0).length + 1 +
-      (2 * (encOption encPKEReady0 s.ready0).length + 1 +
-      (2 * (encOption (encProd encBits encBits) s.pending1).length + 1 +
-      (2 * (encOption pkeInputPort.reply s.ready1).length + 1 +
+      (2 * (encSilentOption encPKEPending0 s.pending0).length + 1 +
+      (2 * (encSilentOption encPKEReady0 s.ready0).length + 1 +
+      (2 * (encSilentOption (encProd encBits encBits) s.pending1).length + 1 +
+      (2 * (encSilentOption pkeInputPort.reply s.ready1).length + 1 +
       (2 * s.encCount + 1 + (encPKETable s.table).length))))) := by
   simp only [encCorePKEState_apply, length_encProd, encUnary_apply, List.length_replicate]
 
