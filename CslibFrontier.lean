@@ -3192,6 +3192,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Resources
 public import CslibFrontier.Computability.BranchingProgram.ReadOnceParityArithmetic
 public import CslibFrontier.Foundations.Geometry.Polygonal.RouteParity
 public import CslibFrontier.Crypto.Computational.RabinFactoring
+public import CslibFrontier.Probability.MarkovChain.RotationOrbit
 public import CslibFrontier.Foundations.BooleanAnalysis.Tribes
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Compression
