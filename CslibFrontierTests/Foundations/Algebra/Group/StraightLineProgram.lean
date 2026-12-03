@@ -16,7 +16,8 @@ import Mathlib.Data.Fintype.Perm
 Checks for `CslibFrontier/Foundations/Algebra/Group/StraightLineProgram.lean`:
 
 * Concrete evaluation of a 5-gate group circuit over `Equiv.Perm (Fin 3)` exercising `.gen`,
-  `.inv`, `.mul`, non-commutativity, and argument order.
+  `.inv`, `.mul`, non-commutativity, and argument order (changing under `inv ↦ id`, under reversed
+  `.mul`, and under both together).
 * Empty-generator and trivial-group boundary witness exercising `.one` over
   `∅ : Set (Equiv.Perm (Fin 1))`.
 -/
@@ -30,29 +31,38 @@ open Cslib.Circuits Cslib.Group.StraightLineProgram
 
 private abbrev S3 := Equiv.Perm (Fin 3)
 
+/-- Standard generators of `S₃`: the transposition `(0 1)` of order `2` and the 3-cycle
+`(0 1 2) = (0 1) * (1 2)` of order `3` (under left-action composition `(f * g) x = f (g x)`). -/
 private def genS3 : Fin 2 → S3
   | 0 => Equiv.swap 0 1
-  | 1 => Equiv.swap 1 2
+  | 1 => Equiv.swap 0 1 * Equiv.swap 1 2
 
-/-- 5-gate group circuit computing `(gen 0 * gen 1) * (gen 0)⁻¹` in `S₃`. -/
+/-- 5-gate group circuit computing `(gen 1)⁻¹ * (gen 0 * gen 1)` in `S₃`. -/
 private def sampleCircuit : Circuit (groupSignature (Fin 2)) 0 1 :=
   let p0 : Program (groupSignature (Fin 2)) 0 0 := .empty
   let p1 := p0.gate ⟨.gen 0, Fin.elim0⟩
   let p2 := p1.gate ⟨.gen 1, Fin.elim0⟩
   let p3 := p2.gate ⟨.mul, fun i ↦ if i = 0 then .gate 0 else .gate 1⟩
-  let p4 := p3.gate ⟨.inv, fun _ ↦ .gate 0⟩
-  let p5 := p4.gate ⟨.mul, fun i ↦ if i = 0 then .gate 2 else .gate 3⟩
+  let p4 := p3.gate ⟨.inv, fun _ ↦ .gate 1⟩
+  let p5 := p4.gate ⟨.mul, fun i ↦ if i = 0 then .gate 3 else .gate 2⟩
   ⟨p5, fun _ ↦ .gate 4⟩
 
-/-- Concrete evaluation in the non-abelian group `S₃`:
-`((0 1) * (1 2)) * (0 1)⁻¹ = (1 2) * (0 1) ≠ (0 1) * (1 2)` witnesses non-commutativity and
-argument order of `.mul`. -/
+/-- Concrete evaluation in `S₃` with `genS3 0 = (0 1)` and `genS3 1 = (0 1 2)`:
+`(0 1 2)⁻¹ * ((0 1) * (0 1 2)) = (0 2)`. This value differs from the `inv ↦ id` evaluation
+`(0 1 2) * ((0 1) * (0 1 2)) = (0 1)`, the reversed-`.mul` evaluation
+`((0 1 2) * (0 1)) * (0 1 2)⁻¹ = (1 2)`, and their combination
+`((0 1 2) * (0 1)) * (0 1 2) = (0 1)`. -/
 example :
     sampleCircuit.size = 5 ∧
+    sampleCircuit.eval (groupInterpretation genS3) Fin.elim0 0 = Equiv.swap 0 2 ∧
     sampleCircuit.eval (groupInterpretation genS3) Fin.elim0 0 =
-      (Equiv.swap (0 : Fin 3) 1 * Equiv.swap 1 2) * (Equiv.swap 0 1)⁻¹ ∧
+      (genS3 1)⁻¹ * (genS3 0 * genS3 1) ∧
     sampleCircuit.eval (groupInterpretation genS3) Fin.elim0 0 ≠
-      Equiv.swap (0 : Fin 3) 1 * Equiv.swap 1 2 := by
+      genS3 1 * (genS3 0 * genS3 1) ∧
+    sampleCircuit.eval (groupInterpretation genS3) Fin.elim0 0 ≠
+      (genS3 1 * genS3 0) * (genS3 1)⁻¹ ∧
+    sampleCircuit.eval (groupInterpretation genS3) Fin.elim0 0 ≠
+      (genS3 1 * genS3 0) * genS3 1 := by
   decide
 
 /-- Empty-generator / trivial-group boundary witness: a 1-gate `.one` circuit over
