@@ -825,6 +825,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.IntegerKernel
 public import CslibFrontier.Crypto.Protocols.ProxySignature
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.WitnessScan.Cell
 public import CslibFrontier.Foundations.Quantum.Algebra.CharacterFamily
+public import CslibFrontier.Logics.Propositional.ResS
 public import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 public import CslibFrontier.Computability.Distributed.Paxos.Liveness.SynodProtocolCohort
 public import CslibFrontier.Crypto.Computational.SchnorrGuessing
