@@ -19,7 +19,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
-import Mathlib.Data.List.GetD
 
 /-!
 # The formula of a succinct reduction as a verifier
@@ -92,25 +91,6 @@ private theorem computableInPolyTime_tableBits :
     ComputableInPolyTime R.tableBits encBits encUnary :=
   ComputableInPolyTime.unary_max' R.variableBits_polyTime R.addressBits_polyTime
 
-/-- Looking up the bit of a word at an index given in binary, `false` past its end, is
-polynomial-time. -/
-private theorem computableInPolyTime_getD :
-    ComputableInPolyTime (fun b : List Bool × ℕ => b.1.getD b.2 false) (encProd encBits encNat)
-      encBool := by
-  have hT : ComputableInPolyTime (fun b : List Bool × ℕ => b.1) (encProd encBits encNat)
-      encBits := ComputableInPolyTime.fst _ _
-  have hi : ComputableInPolyTime (fun b : List Bool × ℕ => b.2) (encProd encBits encNat)
-      encNat := ComputableInPolyTime.snd _ _
-  have heq : (fun b : List Bool × ℕ => b.1.getD b.2 false) =
-      fun b => b.1.getD (min b.1.length b.2) false := by
-    funext b
-    rcases lt_or_ge b.2 b.1.length with h | h
-    · rw [Nat.min_eq_right h.le]
-    · rw [Nat.min_eq_left h, List.getD_eq_default _ _ le_rfl, List.getD_eq_default _ _ h]
-  rw [heq]
-  exact ComputableInPolyTime.bitsGetDWithInput hT
-    (ComputableInPolyTime.binary_min_unary' (ComputableInPolyTime.length_bits.comp hT) hi) false
-
 /-- **The table check is polynomial-time.** -/
 private theorem computableInPolyTime_satCheck :
     ComputableInPolyTime (fun a : List Bool × List Bool => R.satCheck a.1 a.2)
@@ -145,8 +125,8 @@ private theorem computableInPolyTime_satCheck :
       (R.clause (u.1.1, u.2)).eval fun v => u.1.2.getD v false)
       (encProd (encProd encBits encBits) encUnary) encBool :=
     Clause.computableInPolyTime_eval (encV := encNat) hclause
-      (computableInPolyTime_getD.comp
-        ((hTu.comp (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _)))
+      (ComputableInPolyTime.listGetD_binary (encA := encBool) (encL := encBits) false
+        (hTu.comp (ComputableInPolyTime.fst _ _)) (ComputableInPolyTime.snd _ _))
   have htest := ComputableInPolyTime.bool_or' (ComputableInPolyTime.bool_not.comp hlt) hcl
   exact ComputableInPolyTime.allWith (test := fun u : (List Bool × List Bool) × ℕ =>
     !decide (u.2 < 2 ^ R.addressBits u.1.1) ||

@@ -71,7 +71,9 @@ public section
 
 namespace Cslib.Complexity.EasyWitness
 
-/-- The encoding of a word and a certificate. -/
+/-- The encoding of a word and a certificate: first the word, framed by
+`Cslib.Encoding.delimit` (each bit `b` as `true, b`, closed by `false`), then the bits of the
+certificate, unframed. -/
 abbrev encWordCert : (List Bool × List Bool) ↪ List Bool := encProd encBits encBits
 
 /-- The length of the encoding of a word and a certificate. -/

@@ -33,7 +33,7 @@ pseudorandom generator of the derandomization step of the easy-witness lemma
   vs. probabilistic polynomial time*][ImpagliazzoKabanetsWigderson2002]
 -/
 
-open Turing.MultiTapeTM Cslib.Circuits Cslib.Circuits.Boolean Finset
+open Turing.MultiTapeTM Cslib.Circuits Cslib.Circuits.Boolean
 
 public section
 
