@@ -249,31 +249,15 @@ private theorem exec_initMinvCode {w n bC M W : ℕ} {C : Fin n × Fin n → ℕ
   have hby : BaseRegs n bC M y := hb.of_eq fun i hi => hr i (by omega)
   have hrr_y : y.regs rr = r.val := (hr rr (by decide)).trans hr_reg
   have hmul : r.val * n + y.regs idx < n * n := Cslib.Matrix.pairIndex_lt (r, j)
-  obtain ⟨hle_sub, hsum_le, hred_eq⟩ := hgRed_nat_eq (hCW r j) (hOB.y_bounds r)
+  have hi := r.isLt
+  obtain ⟨hle_sub, hsum, hred⟩ := hOM.hgRed_nat_eq hC (m := y.mem)
+    (fun a _ ha => hf a (by dsimp only [d]; omega)) r j (hCW r j) (hOB.y_bounds r)
     (hOB.z_bounds j) (hOB.feas r j)
-  have hC_rj : y.mem (bC + (r.val * n + y.regs idx)) = C (r, j) := by
-    rw [hf _ (by omega)]
-    exact hC r j
-  have hnz_j : y.mem (bC + n * n + n + y.regs idx) = (-vget z₀ j).toNat := by
-    rw [hf _ (by omega)]
-    exact hOM.hnz j
-  have hy_r : y.mem (bC + n * n + r.val) = (vget y₀ r).toNat := by
-    rw [hf _ (by omega)]
-    exact hOM.hy r
-  have hf1 : Fits w (r.val * n) := hfit.of_le (by omega)
-  have hf2 : Fits w (r.val * n + y.regs idx) := hfit.of_le (by omega)
-  have hf3 : Fits w (bC + (r.val * n + y.regs idx)) := hfit.of_le (by omega)
-  have hf4 : Fits w (bC + n * n + n + y.regs idx) := hfit.of_le (by omega)
-  have hf5 : Fits w (C (r, j) + (-vget z₀ j).toNat) := hfit.of_le (by omega)
-  have hf6 : Fits w (bC + n * n + r.val) := hfit.of_le (by have := r.isLt; omega)
-  have hf7 : Fits w (C (r, j) + (-vget z₀ j).toNat - (vget y₀ r).toNat) := hfit.of_le (by omega)
-  have hf8 : Fits w (d + y.regs idx) := hfit.of_le (by omega)
-  have hf9 : Fits w (y.regs idx + 1) := hfit.of_le (by omega)
+  dsimp only [j] at hle_sub hsum hred
   refine WP.exists_execWithin ?_
-  wram_exec [initMinvBody,
-    hrr_y, hby.hrn, hby.hbaseC, hby.hbaseNZ, hby.hbaseY, hby.hbaseMinv, hby.hone,
-    hC_rj, hnz_j, hy_r, hle_sub, hf1, hf2, hf3, hf4, hf5, hf6, hf7, hf8, hf9]
-  exact ⟨by wram_simp [d, hred_eq], fun i hi => by wram_simp [hr i hi], by wram_simp⟩
+  wram_exec [initMinvBody, hrr_y, hby.hrn, hby.hbaseC, hby.hbaseNZ, hby.hbaseY,
+    hby.hbaseMinv, hby.hone, hle_sub]
+  exact ⟨by wram_simp [d, hred, j], fun i hi => by wram_simp [hr i hi], by wram_simp⟩
 
 /-- Initialize all phase arrays (`used`, `tree`, `bestRow`, `minv`, and `augmented = 0`). -/
 def initPhaseCode : Code .standard 28 :=
