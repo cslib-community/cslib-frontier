@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Tactic.PPT
@@ -327,8 +328,7 @@ private theorem isOraclePPTOn_forgeParty (S : WordSignatureScheme) :
         (decForgeFull.decode x.2.2)) := by
   have hq := sigPartyPort.queryDecoder.computableInPolyTime.comp computable_forgeCall_word
   have hstep := computable_sigForgeOnInput.comp (hq.prod computable_forgeCall_state)
-  exact (hstep.fst'.encoding_comp.prod hstep.snd'.encoding_comp).isOraclePPTOn.congr
-    fun _ _ o t => congrArg (fun prog => ProbOracleComp.runWith o prog t) rfl
+  exact (hstep.fst'.encoding_comp.prod hstep.snd'.encoding_comp).isOraclePPTOn
 
 /-- The word-level scheduling of a signature is strict oracle polynomial time. -/
 private theorem isOraclePPTOn_forgeTickSign (S : WordSignatureScheme) :
@@ -349,16 +349,16 @@ private theorem isOraclePPTOn_forgeTickSign (S : WordSignatureScheme) :
       encForgeCall (encProd encBits encBits) :=
     (ComputableInPolyTime.const (encOut := encBits) ([] : List Bool)).prod
       computable_forgeCall_state.encoding_comp
-  refine (IsOraclePPTOn.cond (computable_sigForgeNeedsSign.comp computable_forgeCall_state)
-    (IsOraclePPTOn.bind_with
-      (second := fun (x : ForgeCall) (sig : List Bool) =>
-        (pure ([], encForgeFull (sigForgeAfterSign (decForgeFull.decode x.2.2) sig)) :
-          WordOracleComp Unit (List Bool × List Bool)))
-      (IsOraclePPTOn.query_take () (computable_pendingMessage.comp computable_forgeCall_state)
-        computable_forgeCall_limit)
-      hafter.isOraclePPTOn)
-    hsame.isOraclePPTOn).congr fun _ _ o t => ?_
-  exact congrArg (fun prog => ProbOracleComp.runWith o prog t) rfl
+  exact (IsOraclePPTOn.cond (computable_sigForgeNeedsSign.comp computable_forgeCall_state)
+    ((IsOraclePPTOn.query_take () (computable_pendingMessage.comp computable_forgeCall_state)
+      computable_forgeCall_limit).map_with
+      (f := fun (x : ForgeCall) (sig : List Bool) =>
+        (([] : List Bool), encForgeFull (sigForgeAfterSign (decForgeFull.decode x.2.2) sig)))
+      hafter)
+    hsame.isOraclePPTOn).of_eq fun _ => by
+      dsimp only [tickWord, Function.comp_apply]; split_ifs
+      · exact (bind_pure_comp _ _).symm
+      · rfl
 
 /-- The word-level activation `sigForgeWord S` is strict oracle polynomial time in the parameter,
 the request and the state word. -/
@@ -389,19 +389,14 @@ private theorem isOraclePPTOn_sigForgeWord (S : WordSignatureScheme) :
         tickWord S x.1.replyBound (decForgeFull.decode x.2.2) (sigNetQEquiv.symm tag))
       hticktag (by
         rintro (_ | _ | _)
-        · exact (hpure computable_sigForgeTickKeyGen).congr fun _ _ o t =>
-            congrArg (fun prog => ProbOracleComp.runWith o prog t) rfl
-        · exact (isOraclePPTOn_forgeTickSign S).congr fun _ _ o t =>
-            congrArg (fun prog => ProbOracleComp.runWith o prog t) rfl
-        · exact (hpure (computable_sigForgeTickVerify S)).congr fun _ _ o t =>
-            congrArg (fun prog => ProbOracleComp.runWith o prog t) rfl)
+        · exact hpure computable_sigForgeTickKeyGen
+        · exact isOraclePPTOn_forgeTickSign S
+        · exact hpure (computable_sigForgeTickVerify S))
   exact IsOraclePPTOn.finite_cases (branch := fun chan (x : ForgeCall) =>
       sigForgeWord S x.1.replyBound chan x.2.1.2 (decForgeFull.decode x.2.2)) htag (by
     rintro (_ | _)
-    · exact (isOraclePPTOn_forgeParty S).congr fun _ _ o t =>
-        congrArg (fun prog => ProbOracleComp.runWith o prog t) rfl
-    · exact htick.congr fun x _ o t => congrArg (fun prog => ProbOracleComp.runWith o prog t) (by
-        simp only [sigForgeWord, Equiv.symm_apply_apply]))
+    · exact isOraclePPTOn_forgeParty S
+    · exact htick.of_eq fun x => by simp only [sigForgeWord, Equiv.symm_apply_apply])
 
 /-! ### The activation of the family is the word-level activation -/
 
@@ -609,9 +604,8 @@ private def sigForgeCertificate (S : WordSignatureScheme) :
   codec _ _ := sigForgeCodec
   init := (ComputableInPolyTime.const (encIn := encPPTParam 2) (encOut := encBits)
     (sigForgeCodec.enc (({}, ([], {})) : ForgeFull))).isPPTOn.congr fun _ => rfl
-  handle := (isOraclePPTOn_sigForgeWord S).congr fun ⟨p, request, state⟩ _ o t =>
-    congrArg (fun prog => ProbOracleComp.runWith o prog t)
-      (wordHandle_sigForge S p request state).symm
+  handle := (isOraclePPTOn_sigForgeWord S).of_eq fun ⟨p, request, state⟩ =>
+    (wordHandle_sigForge S p request state).symm
   normalize := WordCodec.computable_normalize_ofDecoder decForgeFull
   growth p w :=
     4 * (sigPartyPort.query (sigPartyPort.queryDecoder.decode w)).length + 4 * p.replyBound + 6

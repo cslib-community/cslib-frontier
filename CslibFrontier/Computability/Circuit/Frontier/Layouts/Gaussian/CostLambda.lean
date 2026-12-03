@@ -667,13 +667,13 @@ theorem u2CubicPairBound_gaussian :
     have h1 := measureReal_deviation_unmatchedStraddleEvent_le hdeg M q R (grid i) hcpos
     have h2 := measureReal_deviation_closedBall_src_le hloop h3 R
       (measurableSet_pairAnyEvent M q R (grid i))
-      (dependsOn_pairAnyEvent hloop M q R (grid i)) hcpos
+      (dependsOn_pairAnyEvent M q R (grid i)) hcpos
     have h3' := measureReal_deviation_closedBall_src_le hloop h3 R
       (measurableSet_pairBothEvent (M \ M_clean) q R (grid i))
-      (dependsOn_pairBothEvent hloop (M \ M_clean) q R (grid i)) hcpos
+      (dependsOn_pairBothEvent (M \ M_clean) q R (grid i)) hcpos
     have h4 := measureReal_deviation_closedBall_src_le hloop h3 R
       (measurableSet_pairBothEvent M_clean q R (grid i))
-      (dependsOn_pairBothEvent hloop M_clean q R (grid i)) hcpos
+      (dependsOn_pairBothEvent M_clean q R (grid i)) hcpos
     refine ((measureReal_union_le _ _).trans (add_le_add ((measureReal_union_le _ _).trans
       (add_le_add ((measureReal_union_le _ _).trans (add_le_add h1 h2)) h3')) h4)).trans_eq ?_
     ring

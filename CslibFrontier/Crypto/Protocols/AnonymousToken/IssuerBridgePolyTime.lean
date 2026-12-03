@@ -22,6 +22,7 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Redundant
@@ -403,28 +404,6 @@ private theorem computableInPolyTime_requestSpend :
 attribute [local fun_prop] computableInPolyTime_toSpendRequest computableInPolyTime_requestIssue
   computableInPolyTime_requestSpend
 
-/-- Branching on a computed option runs only the selected certified continuation. -/
-private theorem isOraclePPTOn_optionElim {Caller α β Operation : Type} [DecidableEq Operation]
-    {encIn : Caller ↪ List Bool} {encA : α ↪ List Bool} {encOut : β ↪ List Bool}
-    {opt : Caller → Option α} {onNone : Caller → WordOracleComp Operation β}
-    {onSome : Caller → α → WordOracleComp Operation β}
-    (hopt : ComputableInPolyTime opt encIn (encOption encA))
-    (hNone : IsOraclePPTOn encIn encOut onNone)
-    (hSome : IsOraclePPTOn (encProd encIn encA) encOut (fun p => onSome p.1 p.2)) :
-    IsOraclePPTOn encIn encOut fun a => (opt a).elim (onNone a) (onSome a) := by
-  rcases isEmpty_or_nonempty α with hα | hα
-  · exact hNone.congr fun a _ _ _ => by
-      cases opt a with | none => rfl | some x => exact isEmptyElim x
-  obtain ⟨dflt⟩ := hα
-  have hgetD : ComputableInPolyTime (fun a => (opt a).getD dflt) encIn encA :=
-    (ComputableInPolyTime.optionElimWithInput hopt (.const dflt) (.snd encIn encA)).of_enc_eq
-      fun a => by cases opt a <;> rfl
-  exact (IsOraclePPTOn.cond (condition := fun a => (opt a).isSome) (by fun_prop)
-    (hSome.preprocess (ComputableInPolyTime.id'.prod hgetD)) hNone).congr fun a _ _ _ => by
-      cases opt a <;> rfl
-
-attribute [local fun_prop] isOraclePPTOn_optionElim
-
 private theorem isOraclePPTOn_draftQueryCases {Caller β : Type}
     {encIn : Caller ↪ List Bool} {encOut : β ↪ List Bool}
     {q : Caller →
@@ -450,16 +429,8 @@ private theorem isOraclePPTOn_draftQueryCases {Caller β : Type}
     (ComputableInPolyTime.of_eq (f := draftQueryEquiv)
       (encOut := encSum (encProd encBits encBits)
         (encSum encDraftIssueRequest encDraftSpendRequest)) fun _ => rfl).comp hq
-  exact (isOraclePPTOn_optionElim (opt := fun a => (draftQueryEquiv (q a)).getLeft?)
-    (onSome := fun a x => onAgree a x.1 x.2) (by fun_prop)
-    (isOraclePPTOn_optionElim
-      (opt := fun a => ((draftQueryEquiv (q a)).getRight?.getD (.inl ⟨0, [], [], []⟩)).getLeft?)
-      (onSome := onIssue) (by fun_prop)
-      (hSpend.preprocess (prepare := fun a => (a, (((draftQueryEquiv (q a)).getRight?.getD
-        (.inl ⟨0, [], [], []⟩)).getRight?).getD ⟨[], [], 0, [], 0, [], 0, [], [], 0, []⟩))
-        (by fun_prop))
-      hIssue)
-    hAgree).congr fun a _ _ _ => by cases q a <;> rfl
+  exact (IsOraclePPTOn.sumElim hsum hAgree (IsOraclePPTOn.sumElimSnd hIssue hSpend)).of_eq
+    fun a => by cases q a <;> rfl
 
 section HandlerPPT
 
@@ -566,7 +537,7 @@ private theorem isOraclePPTOn_spendBranchHandler
   dsimp only [spendBranchHandler, certifyWordQuery]
   option_match_to_elim
   refine IsOraclePPTOn.cond hpre (IsOraclePPTOn.bind_with hchoose ?_) (by fun_prop)
-  refine isOraclePPTOn_optionElim (by fun_prop) (by fun_prop) ?_
+  refine IsOraclePPTOn.optionElim (by fun_prop) (by fun_prop) ?_
   exact IsOraclePPTOn.ite (.binary_lt' (.snd _ _) (by fun_prop)) (by fun_prop) (by fun_prop)
 
 private theorem isOraclePPTOn_bridgeHandlerWord

@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Computability.Kolmogorov.MultiTape
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Complexity
+import CslibFrontier.Computability.Kolmogorov.TimeBounded
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.UnboundedSearch
 
 /-!
 # Kolmogorov complexity relative to a universal machine
@@ -31,10 +33,8 @@ on which `M` halts with output `s` (`Cslib.Kolmogorov.DescriptionMethod.ecomplex
 `K_U(s) ≤ K_M(s) + 2 |⟨M⟩| + 1` for every `s`
 (`Turing.MultiTapeTM.IsUniversal.exists_ecomplexity_le`, Goldreich's Theorem 1.10).
 
-`IsUniversal` is a hypothesis on a given machine; this module does not construct one. The
-library's universal function `Turing.MultiTapeTM.Universal.universal` is clocked: it takes the
-number of steps as part of its input. An unclocked native universal machine, Goldreich's
-Theorem 1.9, is not yet formalized.
+One fixed native machine satisfies this specification (`Turing.MultiTapeTM.exists_isUniversal`,
+Goldreich's Theorem 1.9). It searches successive step bounds until the simulated machine halts.
 
 ## Main definitions
 
@@ -42,13 +42,14 @@ Theorem 1.9, is not yet formalized.
 
 ## Main results
 
+* `Turing.MultiTapeTM.exists_isUniversal`: **existence of a universal Turing machine**.
 * `Turing.MultiTapeTM.IsUniversal.exists_ecomplexity_le`: **complexity with respect to a universal
   machine**: `K_U(s) ≤ K_M(s) + c` for every machine `M` and a constant `c` depending only on `M`.
 
 ## References
 
 * [O. Goldreich, *Computational Complexity: A Conceptual Perspective*, draft of December 2006,
-  Definition 1.8 and Theorem 1.10][Goldreich2006DraftR1]
+  Definition 1.8 and Theorems 1.9–1.10][Goldreich2006DraftR1]
 -/
 
 @[expose] public section
@@ -74,6 +75,35 @@ structure IsUniversal {k : ℕ} {S : Type*} (U : MultiTapeTM k Bool S) : Prop wh
     ∀ ⦃k' : ℕ⦄ ⦃State : Type⦄ [Fintype State] (eS : State ↪ ℕ) (M : MultiTapeTM k' Bool State)
       (x o : List Bool),
       U.Computes (encProd encBits encBits (eDesc (desc eS eBit M), x)) o ↔ M.Computes x o
+
+/-- **Existence of a universal Turing machine**
+[Goldreich, Theorem 1.9, p. 33][Goldreich2006DraftR1].
+One finite-state binary multi-tape machine interprets every finite-state binary multi-tape
+machine on its description paired with the input. It halts with exactly the source output
+when the source halts, and diverges otherwise. -/
+theorem exists_isUniversal : ∃ (k : ℕ) (S : Type) (U : MultiTapeTM k Bool S), U.IsUniversal := by
+  classical
+  obtain ⟨k, S, hS, U, _, _, first, domain⟩ :=
+    exists_unboundedSearch computableInPolyTime_universalTMRunFor
+  refine ⟨k, S, U, hS, fun {k' State} _ eS M x o => ?_⟩
+  let p := encProd encBits encBits (eDesc (desc eS eBit M), x)
+  have stage (t : ℕ) : universalTMRunFor p t = M.runFor x t :=
+    universalTMRunFor_delimit_eDesc_append eS M x t
+  have common (ex : ∃ t, (universalTMRunFor p t).isSome) :
+      ∃ y, U.Computes p y ∧ M.Computes x y := by
+    obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp (Nat.find_spec ex)
+    refine ⟨y, (first p _ y (fun s hs => Option.not_isSome_iff_eq_none.mp (Nat.find_min ex hs))
+      hy).1, Nat.find ex, (M.mem_runFor_iff).mp ?_⟩
+    rwa [← stage]
+  constructor
+  · intro hu
+    obtain ⟨y, hu', hm⟩ := common ((domain p).mp hu.halts)
+    exact (hu'.unique hu) ▸ hm
+  · intro hm
+    obtain ⟨t, ht⟩ := hm
+    have ho := (M.mem_runFor_iff).mpr ht
+    obtain ⟨y, hu, hm'⟩ := common ⟨t, by rw [stage]; exact Option.isSome_iff_exists.mpr ⟨o, ho⟩⟩
+    exact (hm'.unique ⟨t, ht⟩) ▸ hu
 
 namespace IsUniversal
 

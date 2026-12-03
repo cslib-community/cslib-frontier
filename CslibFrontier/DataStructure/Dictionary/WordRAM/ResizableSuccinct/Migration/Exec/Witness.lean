@@ -514,51 +514,10 @@ theorem fixedCoupled_of_shift {metaBase srcItemBase dstItemBase U V w N n : ℕ}
       s₁.mem (dstItemBase + j) = s₀.mem (srcItemBase + j)) :
     FixedCoupled metaBase dstItemBase U V w N s_fix s₁ ∧
     compGmAt metaBase U w N s₁.mem = compGmAt metaBase U w N s₀.mem := by
-  have h0_off : offCompLM U w N ≤ offCompGM U w N := Nat.le_add_right _ _
-  have h1_off : offCompGM U w N ≤ offTailToDense U w N := Nat.le_add_right _ _
-  have h2_off : offTailToDense U w N ≤ offDenseToTail U w N := Nat.le_add_right _ _
-  have h3_off : offDenseToTail U w N ≤ offCompItems U w N := Nat.le_add_right _ _
-  have hlm_eq := compLmAt_congr (metaBase := metaBase) (U := U) (N := N) hw
-    fun a ha => hmeta a ⟨ha.1, by omega⟩
-  have hgm_eq := compGmAt_congr (metaBase := metaBase) (U := U) (N := N) hw
-    fun a ha => hmeta a ⟨by omega, by omega⟩
-  have htd_eq := compTDAt_congr (metaBase := metaBase) (U := U) (N := N) hw
-    fun a ha => hmeta a ⟨by omega, by omega⟩
-  have hdt_eq := compDTAt_congr (metaBase := metaBase) (U := U) (N := N) hw
-    fun a ha => hmeta a ⟨by omega, ha.2⟩
-  let mem_sh (a : ℕ) : ℕ := s₁.mem (dstItemBase + (a - srcItemBase))
-  have hitem_congr : ∀ a, srcItemBase ≤ a ∧ a < srcItemBase + compactedItemWords U V w N n →
-      mem_sh a = s₀.mem a := fun a ha => by
-    dsimp only [mem_sh]
-    rw [hitem (a - srcItemBase) (by omega), Nat.add_sub_of_le ha.1]
-  have hmem_sh_add : ∀ off, mem_sh (srcItemBase + off) = s₁.mem (dstItemBase + off) := fun off => by
-    dsimp only [mem_sh]; rw [Nat.add_sub_cancel_left]
-  have hq_eq :
-      compQuotAt dstItemBase U V w N n s₁.mem = compQuotAt srcItemBase U V w N n s₀.mem := by
-    rw [← compQuotAt_congr (itemBase := srcItemBase) (U := U) (V := V) (N := N) (n := n) hw
-      hitem_congr]
-    exact funext fun _ => by simp only [compQuotAt, readBitSlice, Nat.add_assoc, hmem_sh_add]
-  have hv_eq :
-      compValAt dstItemBase U V w N n s₁.mem = compValAt srcItemBase U V w N n s₀.mem := by
-    rw [← compValAt_congr (itemBase := srcItemBase) (U := U) (V := V) (N := N) (n := n) hw
-      hitem_congr]
-    exact funext fun _ => by simp only [compValAt, readBitSlice, Nat.add_assoc, hmem_sh_add]
-  have hd_bd (d : ℕ) (hd : d < epochTotalSlots N (compGmAt metaBase U w N s₁.mem)) :
-      d < n ∧ d < epochTotalSlots N (compGmAt metaBase U w N s₀.mem) :=
-    ⟨lt_of_lt_of_eq (hgm_eq ▸ hd) htot, hgm_eq ▸ hd⟩
-  refine ⟨⟨hgm_eq.trans hcpl.gm_eq, hlm_eq.trans hcpl.lm_eq,
-      by rw [hgm_eq, htd_eq, hdt_eq]; exact hcpl.win_inv,
-      fun i => by rw [htd_eq]; exact hcpl.td_lt i,
-      fun i => by rw [hdt_eq]; exact hcpl.dt_lt i,
-      fun d hd => by
-        rw [compQuotAt_of_lt s₁.mem hd (hd_bd d hd).1, hq_eq,
-          compQuotAt_of_lt s₀.mem (hd_bd d hd).1 (hd_bd d hd).2, hgm_eq, hdt_eq]
-        exact hcpl.quot_eq d (hd_bd d hd).2,
-      fun d hd => by
-        rw [compValAt_of_lt s₁.mem hd (hd_bd d hd).1, hv_eq,
-          compValAt_of_lt s₀.mem (hd_bd d hd).1 (hd_bd d hd).2, hgm_eq, hdt_eq]
-        exact hcpl.val_eq d (hd_bd d hd).2⟩,
-    hgm_eq⟩
+  obtain ⟨hlm_eq, hgm_eq, htd_eq, hdt_eq⟩ := compMeta_congr (metaBase := metaBase)
+    (U := U) (N := N) hw (fun a hlo hhi => hmeta a ⟨hlo, hhi⟩)
+  obtain ⟨hq_eq, hv_eq⟩ := compItemViews_eq_of_copy hw hitem
+  exact ⟨hcpl.of_views_eq htot hlm_eq hgm_eq htd_eq hdt_eq hq_eq hv_eq, hgm_eq⟩
 
 /-- Agreement on the caller-supplied ABI input registers `(mBase, mTag, mArgU, mArgV)`. -/
 @[expose] def abiPreserved (x y : RData rResize) : Prop :=

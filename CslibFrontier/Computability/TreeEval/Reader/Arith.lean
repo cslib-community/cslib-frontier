@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.TreeEval.Reader.Defs
 public import Mathlib.FieldTheory.Finite.Basic
 public import Mathlib.Algebra.BigOperators.Fin
+import CslibFrontier.Foundations.Data.Nat.ResidueSum
 import CslibFrontier.Foundations.FieldTheory.Finite.Basic
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 
@@ -191,10 +192,9 @@ theorem toState_subtractSums (R : Regs) (c : ℕ) (t : Fin 3) (acc : List ℕ)
 private theorem cast_foldl_mulMod (F : ℕ → ℕ) (n : ℕ) :
     (((List.range n).foldl (fun a j => mulMod p a (F j)) (1 % p) : ℕ) : ZMod p) =
       ∏ j ∈ Finset.range n, (F j : ZMod p) := by
-  induction n with
-  | zero => simp
-  | succ n ih => rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
-      cast_mulMod, ih, Finset.prod_range_succ]
+  simp only [mulMod, Nat.foldl_mul_mod, Nat.one_mul, ZMod.natCast_mod, Nat.cast_list_prod,
+    List.map_map]
+  rfl
 
 /-- The weight casts to the product of `x` or `1 - x` over the low bits of `k`, times the same
 over its high bits for `y`. -/

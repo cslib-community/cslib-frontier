@@ -182,10 +182,7 @@ theorem fastDelete_clean_props {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
             bufEverPresent (cTabWhp c) (bCharWhp n_max) (fs.buf fs.curEp) k) := by
       dsimp only [fs2]
       split_ifs with hlt_dl
-      · have hrk_last_lt : fs.rKeyAt c U n_max θ b loc_last < 2 ^ (cTabWhp c * bCharWhp n_max) := by
-          dsimp only [FastState.rKeyAt]
-          split_ifs with hu
-          exacts [fpReducedKey_lt c U n_max θ.2 ⟨_, hu⟩, Nat.two_pow_pos _]
+      · have hrk_last_lt := rKeyAt_lt θ fs b loc_last
         have hbuf2_eq :
             (fastDeleteMoveLast c U n_max θ b loc_del loc_last rebActiveB fs1).buf fs.curEp =
               if fs.locState b loc_last = 2 + fs.curEp then
@@ -252,23 +249,15 @@ theorem fastDelete_clean_props {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
           (fs.fpAt c U n_max θ fs.rebCandSalt b loc_last) = some prev_loc at hlk
         have hins_le8 : fs.rebInsCount ≤ 8 * (slabScale n_max) ^ 12 := by
           have hcnt3 := (hc.bktCount_le b hb).trans totalLocalCoordsWhp_le_three_mul
-          have hL2 := two_le_slabScale n_max
-          have : 4096 ≤ (slabScale n_max) ^ 12 := by
-            calc 4096 = 2 ^ 12 := by norm_num
-              _ ≤ (slabScale n_max) ^ 12 := Nat.pow_le_pow_left hL2 12
+          have : 4096 ≤ (slabScale n_max) ^ 12 := Nat.pow_le_pow_left (two_le_slabScale n_max) 12
           rcases hcur_r with ⟨_, hi0⟩ | ⟨_, _, hins_le⟩ <;> omega
-        have hfp_cl_lt : fs.fpAt c U n_max θ fs.rebCandSalt b loc_last <
-            2 ^ fpBitsWhp n_max := by
-          simp only [FastState.fpAt, hcs_lt, ↓reduceDIte]
-          split_ifs with hu
-          exacts [fpHash_lt c U n_max θ.2 ⟨_, hcs_lt⟩ ⟨_, hu⟩, Nat.two_pow_pos _]
+        have hfp_cl_lt := fpAt_lt θ fs fs.rebCandSalt b loc_last
         have hrm_prev : rm0 (fs.fpAt c U n_max θ fs.rebCandSalt b loc_last) =
             some prev_loc := by
           dsimp only [fs1] at hlk
           rw [fastDeleteRemove_rebSliceIdx _ _ _ _ _ _ _ _ (hc.roles_valid b hb)] at hlk
           split_ifs at hlk
-          · have hfp_d_lt : fpOfSalt c U n_max θ.2 fs.rebCandSalt u < 2 ^ fpBitsWhp n_max := by
-              simpa only [fpOfSalt, hcs_lt, ↓reduceDIte] using fpHash_lt c U n_max θ.2 ⟨_, hcs_lt⟩ u
+          · have hfp_d_lt := fpOfSalt_lt θ.2 fs.rebCandSalt u
             rw [(hvr0.delete_spec hc.hth hins_le8 hfp_d_lt).lookup_eq hc.hth hins_le8 hfp_cl_lt]
               at hlk
             change Function.update rm0 (fpOfSalt c U n_max θ.2 fs.rebCandSalt u) none
@@ -280,20 +269,9 @@ theorem fastDelete_clean_props {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
         obtain ⟨hprev_min, _, hfp_prev⟩ := (hrr0.2 _ prev_loc).mp hrm_prev
         have := hprev_min.trans_le (Nat.min_le_right _ _)
         have hprev_lt_cnt : prev_loc < fs.bktCount b := hprev_min.trans_le (Nat.min_le_left _ _)
-        obtain ⟨hm₁, hfb₁⟩ := hc.mem_dom_of_loc hb hprev_lt_cnt
-        obtain ⟨hm₂, hfb₂⟩ := hc.mem_dom_of_loc hb hloc_last
-        let u₁ : Fin U := ⟨_, (hc.active_item b hb prev_loc hprev_lt_cnt).1⟩
-        let u₂ : Fin U := ⟨_, (hc.active_item b hb loc_last hloc_last).1⟩
-        have hu_eq : u₁ = u₂ := hs_opt_inj
-          (mem_filter.mpr ⟨hdom_sub hm₁, hfb₁.trans hdb_eq.symm⟩)
-          (mem_filter.mpr ⟨hdom_sub hm₂, hfb₂.trans hdb_eq.symm⟩) <| by
-            simpa [FastState.fpAt, heq_s, s_opt.isLt, u₁.isLt, u₂.isLt, u₁, u₂] using hfp_prev
-        have hkv_eq : fs.keyValAt c U n_max θ.1 b prev_loc =
-            fs.keyValAt c U n_max θ.1 b loc_last := congrArg Fin.val hu_eq
-        have hq₁ := (hc.active_item b hb prev_loc hprev_lt_cnt).2.2.1
-        have hq₂ := (hc.active_item b hb loc_last hloc_last).2.2.1
-        have hl_eq := hc.quot_inj b hb prev_loc hprev_lt_cnt loc_last hloc_last
-          (hq₁.symm.trans (hkv_eq ▸ hq₂))
+        rw [hdb_eq] at hs_opt_inj
+        have hl_eq := hc.injOn_fpAt_of_injOn_fpHash hdom_sub hb hs_opt_inj
+          hprev_lt_cnt hloc_last (heq_s ▸ hfp_prev)
         change loc_del < fs.rebScanCursor at hld_sc
         change ¬(loc_last < fs.rebScanCursor) at hll_sc
         omega

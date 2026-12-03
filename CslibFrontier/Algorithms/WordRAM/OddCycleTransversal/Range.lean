@@ -187,34 +187,33 @@ theorem copyRange_spec {srcB dstB len : ℕ} (hdisj : srcB + len ≤ dstB) (s : 
     let s' := (Memory.spec 0).clientState s (copyRange ((srcB, dstB), len))
     (∀ i < len, s'.mem (dstB + i) = s.mem (srcB + i)) ∧
       (∀ a, (a < dstB ∨ dstB + len ≤ a) → s'.mem a = s.mem a) := by
-  intro s'
   refine ⟨?_, fun a ha => preservesAt_copyRange ha s⟩
-  unfold s' copyRange
+  unfold copyRange
   rw [StateTransitionSpec.clientState_bind]
-  change ∀ i < len, ((Memory.spec 0).clientState s (iterate copyStep (srcB, dstB) len 0)).mem
-    (dstB + i) = s.mem (srcB + i)
-  exact (iterate_nat_inv copyStep (srcB, dstB) len
+  refine (iterate_nat_inv copyStep (srcB, dstB) len
     (fun idx t => (∀ i < len, t.mem (srcB + i) = s.mem (srcB + i)) ∧
       (∀ i < idx, t.mem (dstB + i) = s.mem (srcB + i)))
     (fun idx hidx t ⟨hsrc, hdst⟩ => by
       unfold copyStep
       rw [clientResult_bind_read, clientState_bind_read, clientResult_bind_write,
         clientState_bind_write, clientResult_pure, clientState_pure]
-      dsimp only
-      refine ⟨rfl, fun i hi => ?_, fun i hi => ?_⟩
-      · rw [Function.update_of_ne (by omega)]
-        exact hsrc i hi
-      · by_cases h : i = idx
-        · subst h
-          simpa using hsrc i hidx
-        · rw [Function.update_of_ne (by omega)]
-          exact hdst i (by omega))
+      refine ⟨rfl, fun i hi => (Function.update_of_ne (by omega) _ _).trans (hsrc i hi),
+        fun i hi => ?_⟩
+      by_cases h : i = idx
+      · subst h; simpa using hsrc i hidx
+      · exact (Function.update_of_ne (by omega) _ _).trans (hdst i (by omega)))
     s ⟨fun _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩).2.2
 
 /-- Invariant asserting that row-major adjacency matrix of `G` resides at memory offset `3`. -/
 @[expose] def MatrixLoaded {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
     (s : Memory.State) : Prop :=
   ∀ u v : Fin n, s.mem (3 + u.val * n + v.val) = if G.Adj u v then 1 else 0
+
+/-- `MatrixLoaded` depends only on addresses below `sepBase n`. -/
+theorem MatrixLoaded.congr {n : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
+    {s₁ s₂ : Memory.State} (hG : MatrixLoaded G s₁)
+    (heq : ∀ a < sepBase n, s₂.mem a = s₁.mem a) : MatrixLoaded G s₂ :=
+  fun u v => (heq _ (by dsimp only [sepBase]; nlinarith [u.isLt, v.isLt])).trans (hG u v)
 
 theorem matrixLoaded_init {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] (k : ℕ) :
     MatrixLoaded G (Memory.State.init (encodeInput G k)) := by

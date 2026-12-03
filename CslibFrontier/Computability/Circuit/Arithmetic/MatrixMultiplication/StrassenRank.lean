@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Flattening
 import CslibFrontier.Computability.Circuit.Simulation
 import Mathlib.Algebra.Polynomial.AlgebraMap
+import Mathlib.Analysis.SpecialFunctions.Log.Base
 import Mathlib.Data.Fintype.Prod
 
 /-!
@@ -51,6 +52,8 @@ for every `D ≥ 1`. Together with block recursion this identifies `omega K` wit
 * `Cslib.Circuits.Arithmetic.MatrixMultiplication.rankExponent`,
   `Cslib.Circuits.Arithmetic.MatrixMultiplication.omega_eq_rankExponent`: `omega K` is the rank
   exponent over every nontrivial commutative ring.
+* `Cslib.Circuits.Arithmetic.MatrixMultiplication.div_le_omega_iff_rank_pow` expresses a rational
+  lower bound on the exponent as an integer inequality for every square rank decomposition.
 * `Cslib.Circuits.Arithmetic.MatrixMultiplication.rankExponent_le_of_rank`: comparison of rank
   exponents.
 
@@ -489,6 +492,42 @@ theorem omega_eq_rankExponent (K : Type*) [CommRing K] [Nontrivial K] :
     calc c * (v : ℝ) ^ (omega K + ε / 2) ≤ (v : ℝ) ^ (ε / 2) * (v : ℝ) ^ (omega K + ε / 2) :=
           mul_le_mul_of_nonneg_right hcv (by positivity)
       _ = (v : ℝ) ^ (omega K + ε) := by rw [← Real.rpow_add hv0]; ring_nf
+
+/-- A strict saving in the exponent is witnessed by a single square format of side at least two
+with a strict saving in the number of bilinear terms. -/
+theorem omega_lt_iff_exists_rank (K : Type*) [CommRing K] [Nontrivial K] {τ : ℝ} :
+    omega K < τ ↔ ∃ n r : ℕ, 2 ≤ n ∧ Rank r (mm n n n : Tensor K _ _ _) ∧
+      (r : ℝ) < (n : ℝ) ^ τ := by
+  rw [omega_eq_rankExponent, rankExponent]
+  constructor
+  · intro h
+    obtain ⟨t, ⟨n, r, hn, hr, ht⟩, htτ⟩ := exists_lt_of_csInf_lt (rankExponent_set_nonempty K) h
+    have hn₁ : (1 : ℝ) < n := by exact_mod_cast hn
+    exact ⟨n, r, hn, hr, ht.trans_lt (Real.rpow_lt_rpow_of_exponent_lt hn₁ htτ)⟩
+  · rintro ⟨n, r, hn, hr, hτ⟩
+    have hn₁ : (1 : ℝ) < n := by exact_mod_cast hn
+    have hn₀ : 0 < n := Nat.zero_lt_of_lt hn
+    have hr₀ : (0 : ℝ) < r := by
+      exact_mod_cast (Nat.mul_pos hn₀ hn₀).trans_le (mul_self_le_of_rank_mm hr)
+    refine (csInf_le ⟨2, fun _ ht => two_le_of_mem_rankExponent_set ht⟩
+      ⟨n, r, hn, hr, (Real.rpow_logb (zero_lt_one.trans hn₁) hn₁.ne' hr₀).ge⟩).trans_lt ?_
+    exact (Real.logb_lt_iff_lt_rpow hn₁ hr₀).mpr hτ
+
+/-- A rational lower bound on the exponent is equivalent to an integer inequality for every
+square rank decomposition. At `a = 9`, `b = 4` the inequality is the per-size rank bound
+in [OpenAI][OpenAI2026MatrixExponentNineFourths], §2.4, Corollary 1.2. -/
+theorem div_le_omega_iff_rank_pow (K : Type*) [CommRing K] [Nontrivial K] (a b : ℕ) (hb : 0 < b) :
+    (a : ℝ) / b ≤ omega K ↔
+      ∀ n r : ℕ, 2 ≤ n → Rank r (mm n n n : Tensor K _ _ _) → n ^ a ≤ r ^ b := by
+  have threshold (n r : ℕ) : (r : ℝ) < (n : ℝ) ^ ((a : ℝ) / b) ↔ r ^ b < n ^ a := by
+    have heq : ((n : ℝ) ^ ((a : ℝ) / b)) ^ b = (n : ℝ) ^ a := by
+      rw [← Real.rpow_mul_natCast (Nat.cast_nonneg n),
+        div_mul_cancel₀ _ (Nat.cast_ne_zero.mpr hb.ne'), Real.rpow_natCast]
+    rw [← pow_lt_pow_iff_left₀ (Nat.cast_nonneg (α := ℝ) r)
+      (Real.rpow_nonneg (Nat.cast_nonneg n) _) hb.ne', heq]
+    norm_cast
+  rw [← not_lt, omega_lt_iff_exists_rank]
+  simp only [threshold, not_exists, not_and, not_lt]
 
 /-- If every rank decomposition of `⟨v, v, v⟩` over `L` gives one with as many terms over `K`,
 then the rank exponent of `K` is at most that of `L`. -/

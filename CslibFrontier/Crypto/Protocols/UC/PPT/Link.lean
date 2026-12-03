@@ -56,6 +56,8 @@ the specified caller reaches only replies covered by an efficiently computable c
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.RepliesFitOn.query_of_run_eq_pure`: deterministic closed-machine
+  step lemma for `RepliesFitOn`.
 * `Cslib.Crypto.Protocols.UC.Environment.IsPPT.isOraclePPTOn_lowerWith_link_of_reachable`:
   a caller-specific cap on supported replies suffices for strict oracle-PPT linking.
 * `Cslib.Crypto.Protocols.UC.Environment.IsPPT.link_of_reachable`: the linked UC environment is
@@ -329,6 +331,32 @@ theorem runWith_lowerWith_empty {α State : Type} (b : ℕ)
         Function.comp_def]
       exact congrArg (PMF.bind _) (funext ih)
     | inr e => exact e.elim
+
+/-- Deterministic step for `RepliesFitOn` on a closed machine (`OracleSpec.empty`): when
+`(m.handle q).run s0 = pure (r, s')` and `iE.reply q r` fits in `L`, stepping past `query q >>= k`
+reduces directly to `RepliesFitOn` on `k r` at `s'`. -/
+theorem RepliesFitOn.query_of_run_eq_pure
+    {ιE α : Type} {E : ιE → Type}
+    {m : Machine OracleSpec.empty E} {iE : WordInterface E}
+    {State : Type} {b L : ℕ}
+    {oracle : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool)}
+    {sO : State} (q : ιE) (s0 : m.State) {r : E q} (s' : m.State)
+    {k : E q → ProbOracleComp E α}
+    (hEq : (m.handle q).run s0 = Pure.pure (r, s'))
+    (hLen : (iE.reply q r).length ≤ L)
+    (hk : RepliesFitOn m WordInterface.empty iE b L oracle (k r) s' sO) :
+    RepliesFitOn m WordInterface.empty iE b L oracle
+      (ProbOracleComp.query q >>= k) s0 sO :=
+  .query
+    (fun x hx => by
+      rw [runWith_lowerWith_empty, hEq, Machine.closeEval_pure, PMF.pure_map] at hx
+      obtain ⟨rfl, _⟩ := Prod.mk.inj (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hx)).1
+      exact hLen)
+    (fun x hx => by
+      rw [runWith_lowerWith_empty, hEq, Machine.closeEval_pure, PMF.pure_map] at hx
+      obtain ⟨h1, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hx)
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj h1
+      exact hk)
 
 /-- Truncating exported replies preserves the full joint distribution of result,
 encoded machine state and imported-oracle state on a supported execution. -/

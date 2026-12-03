@@ -50,7 +50,9 @@ uniform.
 * `Cslib.Circuits.Boolean.eval_tseitinCNF_eq_true_iff`,
   `Cslib.Circuits.Boolean.eval_tseitinCNF_eq_true_iff_evalCode`: the assignments satisfying the
   Tseitin formula are those consistent with every gate, which are the evaluations of the list.
-* `Cslib.Circuits.Boolean.satisfiable_tseitinSatCNF_iff`: satisfiability with a fixed input prefix.
+* `Cslib.Circuits.Boolean.eval_tseitinSatCNF_evalCode`,
+  `Cslib.Circuits.Boolean.satisfiable_tseitinSatCNF_iff`: satisfiability with a fixed input prefix,
+  by the wire values of an accepting input.
 * `Cslib.Circuits.Boolean.satisfiable_tseitinSatCNF_circuit_iff`: the same for circuits.
 * `Cslib.Circuits.Boolean.length_of_mem_tseitinSatCNF`,
   `Cslib.Circuits.Boolean.length_tseitinSatCNF`: every clause has three literals, and there are
@@ -230,6 +232,26 @@ theorem eval_tseitinSatCNF_eq_true_iff (x : List Bool) (n : ℕ) (gates : List (
   simp only [tseitinSatCNF, List.cons_append, CNF.eval_cons, CNF.eval_append, Bool.and_eq_true,
     eval_unitClause, Literal.eval_eq_true_iff, eval_mapIdx_unitClause_eq_true_iff]
 
+/-- **The wire values of an accepting input satisfy the formula**: for a well-formed gate list and
+an input `y` extending `x` that makes wire `o` true, giving every wire its value on `y` satisfies
+`tseitinSatCNF x y.length gates o`. -/
+theorem eval_tseitinSatCNF_evalCode {x y : List Bool} {gates : List (Op × List ℕ)} {o : ℕ}
+    (h : Program.IsCodeFrom signature y.length 0 gates) (hxy : x <+: y)
+    (hout : evalOutput y gates o = true) :
+    (tseitinSatCNF x y.length gates o).eval
+      (fun w => (evalCode interpretation false y gates).getD w false) = true := by
+  let σ : ℕ → Bool := fun w => (evalCode interpretation false y gates).getD w false
+  have hσy (i : ℕ) (hi : i < y.length) : σ i = y[i] := by
+    obtain ⟨r, hr⟩ := prefix_evalCode interpretation false y gates
+    dsimp only [σ]
+    rw [← hr, List.getD_append _ _ _ _ hi, List.getD_eq_getElem]
+  refine (eval_tseitinSatCNF_eq_true_iff x y.length gates o σ).2
+    ⟨hout, fun i hi => (hσy i (hi.trans_le hxy.length_le)).trans (hxy.getElem hi).symm, ?_⟩
+  have hofFn : (List.ofFn fun i : Fin y.length => σ i) = y :=
+    List.ext_getElem (by simp) fun i _ h₂ => by simp [hσy i h₂]
+  rw [eval_tseitinCNF_eq_true_iff_evalCode h, hofFn]
+  exact fun _ _ => rfl
+
 /-- **Satisfiability with a fixed input prefix**: for a well-formed gate list on `n` inputs and a
 wire `o` of it, `tseitinSatCNF x n gates o` is satisfiable exactly when some input of length `n`
 extending `x` makes wire `o` true. -/
@@ -245,18 +267,8 @@ theorem satisfiable_tseitinSatCNF_iff {x : List Bool} {n : ℕ} {gates : List (O
       (List.ext_getElem (by simp; omega)
         fun i h₁ _ => by simpa using (hσx i h₁).symm), ?_⟩
     rw [evalOutput, ← (eval_tseitinCNF_eq_true_iff_evalCode h σ).1 hσφ o ho, hσo]
-  · rintro ⟨y, hy, hxy, hout⟩
-    let σ : ℕ → Bool := fun w => (evalCode interpretation false y gates).getD w false
-    have hσy (i : ℕ) (hi : i < n) : σ i = y[i]'(by omega) := by
-      obtain ⟨r, hr⟩ := prefix_evalCode interpretation false y gates
-      dsimp only [σ]
-      rw [← hr, List.getD_append _ _ _ _ (by omega), List.getD_eq_getElem]
-    refine ⟨σ, (eval_tseitinSatCNF_eq_true_iff x n gates o σ).2
-      ⟨hout, fun i hi => (hσy i (by omega)).trans (hxy.getElem hi).symm, ?_⟩⟩
-    have hofFn : (List.ofFn fun i : Fin n => σ i) = y :=
-      List.ext_getElem (by simp [hy]) fun i h₁ _ => by simp [hσy i (by simpa using h₁)]
-    rw [eval_tseitinCNF_eq_true_iff_evalCode h, hofFn]
-    exact fun _ _ => rfl
+  · rintro ⟨y, rfl, hxy, hout⟩
+    exact ⟨_, eval_tseitinSatCNF_evalCode h hxy hout⟩
 
 /-- **Circuit satisfiability as a formula**: the Tseitin formula of a single-output De Morgan
 circuit, with the output fixed to `true` and the inputs fixed to the bits of `x`, is satisfiable
