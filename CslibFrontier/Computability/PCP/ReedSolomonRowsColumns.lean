@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.PCP.ReedSolomonRowDomains
 public import Mathlib.Algebra.Polynomial.Bivariate
 import CslibFrontier.Foundations.RingTheory.Polynomial.BivariateDegreeSplitting
 import Mathlib.FieldTheory.Finiteness
+import Mathlib.LinearAlgebra.Lagrange
 
 /-!
 # Reed–Solomon rows and columns extending a word
@@ -25,6 +26,8 @@ recursion, the table gives codewords at the cutoffs derived from the domain size
 
 This is the construction of the honest evaluation table in the proof of
 [BenSassonSudan2008], Proposition 6.10, using the degree bounds in (6.7).
+When every row and column on a product domain is a codeword, interpolation recovers
+a single polynomial with both degree bounds.
 -/
 
 public section
@@ -143,5 +146,50 @@ theorem evalEval_additiveGraph_mem_reedSolomon [Algebra (ZMod 2) F] {k : ℕ}
   rw [two_pow_div_eight_eq hk, ← hq]
   apply (degree_eval_lt_mul_iff hpos Q ?_ _).2 hdegree
   simpa only [degree_eq_natDegree hqne, hq] using hcoeff
+
+/-- A table on a product set whose rows and columns are Reed–Solomon codewords is the
+evaluation of one polynomial with both degree cutoffs. Interpolate from a set of `a`
+columns, each represented by a polynomial of degree below `b`. -/
+theorem exists_bivariate_of_reedSolomon_rows_columns (A B : Finset F) (a b : ℕ)
+    (ha : a ≤ A.card) (table : F → F → F)
+    (hrow : ∀ y : B, (fun x : A => table x y) ∈ reedSolomon Subtype.val a)
+    (hcol : ∀ x : A, (fun y : B => table x y) ∈ reedSolomon Subtype.val b) :
+    ∃ Q : F[X][Y], (∀ i, (Q.coeff i).degree < ↑a) ∧ Q.degree < ↑b ∧
+      ∀ x ∈ A, ∀ y ∈ B, Q.evalEval x y = table x y := by
+  classical
+  obtain ⟨S, hSA, hcard⟩ := Finset.exists_subset_card_eq ha
+  have hid : Set.InjOn (id : F → F) S := fun _ _ _ _ h => h
+  choose col hcolDegree hcolEval using fun x => mem_reedSolomon.mp (hcol x)
+  let P (x : F) : F[X] := if hx : x ∈ A then col ⟨x, hx⟩ else 0
+  let Q : F[X][Y] := ∑ x ∈ S, C (Lagrange.basis S id x) * (P x).map C
+  refine ⟨Q, ?_, ?_, ?_⟩
+  · intro i
+    simp only [Q, finsetSum_coeff, coeff_C_mul, coeff_map, Nat.cast_withBot]
+    refine (degree_sum_le _ _).trans_lt ((Finset.sup_lt_iff (WithBot.bot_lt_coe a)).2 ?_)
+    intro x hx
+    rw [← hcard]
+    exact ((degree_mul_le _ _).trans (add_le_of_nonpos_right degree_C_le)).trans_lt
+      (by
+        rw [Lagrange.degree_basis hid hx, Nat.cast_withBot, WithBot.coe_lt_coe]
+        exact Nat.sub_lt (Finset.card_pos.mpr ⟨x, hx⟩) Nat.zero_lt_one)
+  · unfold Q
+    rw [Nat.cast_withBot]
+    refine (degree_sum_le _ _).trans_lt ((Finset.sup_lt_iff (WithBot.bot_lt_coe b)).2 ?_)
+    intro x hx
+    apply ((degree_mul_le _ _).trans (add_le_of_nonpos_left degree_C_le)).trans_lt
+    apply degree_map_le.trans_lt
+    simpa only [P, dite_eq_left (hSA hx), Nat.cast_withBot] using hcolDegree ⟨x, hSA hx⟩
+  · intro x hx y hy
+    obtain ⟨row, hdegree, heval⟩ := mem_reedSolomon.mp (hrow ⟨y, hy⟩)
+    have hrowEq : row = Lagrange.interpolate S id (fun i => (P i).eval y) := by
+      apply Lagrange.eq_interpolate_of_eval_eq _ hid (hcard.symm ▸ hdegree)
+      intro i hi
+      rw [show P i = col ⟨i, hSA hi⟩ from dite_eq_left (hSA hi)]
+      exact (congrFun heval ⟨i, hSA hi⟩).trans (congrFun (hcolEval ⟨i, hSA hi⟩) ⟨y, hy⟩).symm
+    have hQrow : Q.eval (C y) = row := by
+      rw [hrowEq, Lagrange.interpolate_apply]
+      simp only [Q, eval_finsetSum, eval_mul, eval_C, eval_map_apply, mul_comm]
+    rw [evalEval, hQrow]
+    exact congrFun heval ⟨x, hx⟩
 
 end Cslib.PCP
