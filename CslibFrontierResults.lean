@@ -29,6 +29,7 @@ import CslibFrontierResults.Entries.HennieStearns
 import CslibFrontierResults.Entries.UniversalTuringMachine
 import CslibFrontierResults.Entries.Frugality
 import CslibFrontierResults.Entries.FDivergence
+import CslibFrontierResults.Entries.AdlerPLL
 import CslibFrontierResults.Entries.LinearMinimumSpanningForest
 import CslibFrontierResults.Entries.BoundedSimultaneousMessages
 import CslibFrontierResults.Entries.HadamardRigidity
@@ -197,4 +198,3 @@ import CslibFrontierResults.Entries.ODonnellBiasedFourier
 import CslibFrontierResults.Entries.MajorityMultiplicativeComplexity
 import CslibFrontierResults.Entries.BimatrixNashHardness
 import CslibFrontierResults.Entries.SatisfiabilityHypothesis
-import CslibFrontierResults.Entries.AdlerPLL
