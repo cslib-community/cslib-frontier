@@ -33,7 +33,6 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
@@ -1676,126 +1675,6 @@ theorem eval_prfRealGameOn_macToPrfOnDistinguisher {valid : ℕ → List Bool �
   · simp only [Bool.eq_false_iff.mpr hcond, Bool.false_eq_true, ↓reduceIte, Bool.false_and,
       OracleComp.interpret_pure, ProbComp.eval_pure]
 
-private noncomputable def prfIdealLogOracleOn (valid : ℕ → List Bool → Bool) (n : ℕ)
-    (q : Unit × List Bool) :
-    StateT (List (List Bool) × List (List Bool × List Bool)) PMF (List Bool) :=
-  fun state =>
-    ((OracleComp.interpret
-      (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
-        (fun request s => (cachedRandomFunctionOracle (valid n) n request.2 s).eval))
-      ((macLogHandlerOn valid id n q).run state.1)).run state.2).map
-        (fun result => (result.1.1, result.1.2, result.2))
-
-private theorem prfIdealLogOracleOn_inv (valid : ℕ → List Bool → Bool) (adversary : Forger)
-    (n : ℕ) {result : List Bool × List Bool}
-    {state : List (List Bool) × List (List Bool × List Bool)}
-    (hmem : (result, state) ∈ ((OracleComp.interpret
-      (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
-        (prfIdealLogOracleOn valid n))
-      (adversary n [])).run ([], [])).support) :
-    ∀ entry ∈ state.2, entry.1 ∈ state.1 := by
-  rw [← ProbOracleComp.runWith_eq_run_interpret] at hmem
-  refine ProbOracleComp.runWith_invariant (prfIdealLogOracleOn valid n)
-    (fun s => ∀ entry ∈ s.2, entry.1 ∈ s.1)
-    ?_ (adversary n []) ([], []) (by simp) result state hmem
-  intro ⟨⟨⟩, msg⟩ ⟨queried, cache⟩ hstate _ ⟨queried', cache'⟩ hstep
-  dsimp only [prfIdealLogOracleOn, macLogHandlerOn, StateT.run] at hstep
-  by_cases hv : valid n msg = true
-  · simp only [hv, ↓reduceIte, Functor.map_map, OracleComp.interpret_map,
-      ProbOracleComp.interpret_query] at hstep
-    dsimp only [Functor.map, StateT.map, StateT.run] at hstep
-    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.mem_support_map_iff,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hstep
-    obtain ⟨_, ⟨⟨v, nextCache⟩, hans, rfl⟩, hpair⟩ := hstep
-    rcases Prod.mk.inj hpair with ⟨-, rfl, rfl⟩
-    have htail : ∀ e ∈ cache, e.1 ∈ msg :: queried :=
-      fun e he => List.mem_cons_of_mem _ (hstate e he)
-    rcases cachedSamplerOracle_cache_of_mem_support hans with hnext | ⟨-, -, hnext⟩ <;>
-      dsimp only at hnext ⊢ <;> rw [hnext]
-    · exact htail
-    · exact List.forall_mem_cons.mpr ⟨List.mem_cons_self, htail⟩
-  · simp only [Bool.eq_false_iff.mpr hv, Bool.false_eq_true, ↓reduceIte,
-      OracleComp.interpret_pure] at hstep
-    dsimp only [Pure.pure, StateT.pure] at hstep
-    simp only [PMF.pure_map, PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
-    rcases hstep with ⟨-, rfl, rfl⟩
-    exact hstate
-
-private theorem lookup_eq_none_of_forall_fst_not_mem {K V : Type} [BEq K] [LawfulBEq K]
-    {k : K} :
-    ∀ {cache : List (K × V)}, (∀ e ∈ cache, e.1 ≠ k) → cache.lookup k = none
-  | [], _ => rfl
-  | (k', v) :: rest, h => by
-    have hne : (k == k') = false := beq_eq_false_iff_ne.mpr (h (k', v) List.mem_cons_self).symm
-    simp only [List.lookup_cons, hne]
-    exact lookup_eq_none_of_forall_fst_not_mem fun e he => h e (List.mem_cons_of_mem _ he)
-
-/-- Helper step after [BonehShoup2023], Section 6.3, proof of Theorem 6.2 (printed p. 224), not the
-standalone Theorem 6.2 endpoint (see `Cslib.Crypto.PseudorandomFunction.sufCma_prfMAC`): in
-`prfIdealGameOn valid id`, `macToPrfOnDistinguisher valid id adversary` succeeds with probability at
-most `1 / 2 ^ n`. -/
-theorem succProbability_prfIdealGameOn_macToPrfOnDistinguisher_le
-    (valid : ℕ → List Bool → Bool) (adversary : Forger) (n : ℕ) :
-    Game.succProbability
-        (ProbComp.eval (prfIdealGameOn valid id (macToPrfOnDistinguisher valid id adversary) n)) ≤
-      (1 : ℝ≥0) / 2 ^ n := by
-  let post : (List Bool × List Bool) × List (List Bool) × List (List Bool × List Bool) →
-      PMF Bool := fun ⟨(msg, tag), queried, cache⟩ =>
-    if valid n msg && !queried.contains msg then
-      ((OracleComp.interpret
-        (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
-          (fun request s => (cachedRandomFunctionOracle (valid n) n request.2 s).eval))
-        ((· == tag) <$> (List.take n <$> ProbOracleComp.query ((), msg)))).run cache).map Prod.fst
-    else
-      PMF.pure false
-  have heval : ProbComp.eval
-        (prfIdealGameOn valid id (macToPrfOnDistinguisher valid id adversary) n) =
-      ((OracleComp.interpret
-        (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
-          (prfIdealLogOracleOn valid n))
-        (adversary n [])).run ([], [])).bind post := by
-    rw [prfIdealGameOn, id_eq, ProbComp.eval_map, ProbOracleComp.eval_run_interpret]
-    dsimp only [macToPrfOnDistinguisher, prfIdealLogOracleOn, id]
-    simp only [OracleComp.interpret_bind, StateT.run_bind,
-      ProbOracleComp.run_interpret_run_interpret, pmf_norm]
-    refine PMF.bind_congr_on_support _ _ _ fun ⟨(msg, tag), queried, cache⟩ _ => ?_
-    dsimp only [post]
-    by_cases hcond : (valid n msg && !queried.contains msg) = true
-    · simp only [hcond, ↓reduceIte]
-    · simp only [Bool.eq_false_iff.mpr hcond, Bool.false_eq_true, ↓reduceIte,
-        OracleComp.interpret_pure, StateT.run_pure, PMF.monad_pure_eq_pure, PMF.pure_map]
-  have hpostLe : ∀ {out : List Bool × List Bool} {queried : List (List Bool)}
-      {cache : List (List Bool × List Bool)},
-      (∀ entry ∈ cache, entry.1 ∈ queried) →
-      post (out, queried, cache) true ≤ (1 : ℝ≥0∞) / 2 ^ n := by
-    rintro ⟨msg, tag⟩ queried cache hinv
-    dsimp only [post]
-    by_cases hcond : (valid n msg && !queried.contains msg) = true
-    · simp only [hcond, ↓reduceIte]
-      simp only [Bool.and_eq_true, Bool.not_eq_true'] at hcond
-      have hmiss : cache.lookup msg = none := by
-        refine lookup_eq_none_of_forall_fst_not_mem fun e he hEq => ?_
-        have hmemQ : msg ∈ queried := hEq ▸ hinv e he
-        exact Bool.false_ne_true (hcond.2.symm.trans (List.contains_iff_mem.mpr hmemQ))
-      simp only [Functor.map_map, OracleComp.interpret_map, StateT.run_map,
-        ProbOracleComp.interpret_query, PMF.monad_map_eq_map, PMF.map_comp, Function.comp_def]
-      unfold cachedRandomFunctionOracle cachedSamplerOracle
-      simp only [hcond.1, ↓reduceIte, ProbComp.eval_memoize, BitString.eval_sampleList]
-      dsimp only [StateT.run]
-      rw [memoize, hmiss, BitString.uniformList]
-      simp only [← PMF.bind_pure_comp, pmf_norm, List.length_ofFn, le_refl, List.take_of_length_le]
-      refine (PMF.uniformOfFintype_bind_pure_apply_true_le (E := fun x => List.ofFn x == tag)
-        fun a ha b hb => List.ofFn_injective
-          ((beq_iff_eq.mp ha).trans (beq_iff_eq.mp hb).symm)).trans_eq ?_
-      simp
-    · simp only [Bool.eq_false_iff.mpr hcond, Bool.false_eq_true, ↓reduceIte, PMF.pure_apply,
-        reduceCtorEq, zero_le]
-  rw [heval, Game.succProbability]
-  refine (ENNReal.toNNReal_mono (ENNReal.div_ne_top ENNReal.one_ne_top (by positivity))
-    (PMF.bind_apply_le_on_support _ fun ⟨out, queried, cache⟩ hmem =>
-      hpostLe (prfIdealLogOracleOn_inv valid adversary n hmem))).trans_eq ?_
-  simp [ENNReal.toNNReal_ofNat]
-
 /-- Helper step after [BonehShoup2023], Section 6.3, proof of Theorem 6.2 (printed p. 224), not the
 standalone Theorem 6.2 endpoint (see `Cslib.Crypto.PseudorandomFunction.sufCma_prfMAC`): for every
 adaptive MAC forger `adversary` on `valid`, the strong `SUFCMA` forgery probability against
@@ -1815,8 +1694,8 @@ theorem succProbability_macSufCmaGameOn_le {valid : ℕ → List Bool → Bool}
   rw [eval_macSufCmaGameOn_eq_macEufCmaGameOn,
     ← eval_prfRealGameOn_macToPrfOnDistinguisher hlen adversary n, ← Game.advantage_pure_false]
   refine (Game.advantage_triangle _ _ _).trans (add_le_add le_rfl ?_)
-  simpa only [Game.advantage_pure_false] using
-    succProbability_prfIdealGameOn_macToPrfOnDistinguisher_le valid adversary n
+  simpa only [Game.advantage_pure_false, id_eq] using
+    succProbability_prfIdealGameOn_macToPrfOnDistinguisher_le valid id adversary n
 
 /-- Helper step after [BonehShoup2023], Section 6.3, Theorem 6.2 (printed p. 224), not the
 standalone Theorem 6.2 endpoint (see `Cslib.Crypto.PseudorandomFunction.sufCma_prfMAC`): any
