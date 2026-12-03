@@ -35,24 +35,8 @@ open Cslib.DataStructure.Dictionary.Dynamic (logLogFactor one_le_logLogFactor)
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 
-theorem validWhpProg_laneGetGenProg {w F : ℕ} {s : Memory.State}
-    (d : (ℕ × ℕ) × ℕ) : ValidProg w F s (laneGetGenProg d) :=
-  validProg_pure _
-
-theorem validWhpProg_wordInsertAtGenProg {w F : ℕ} {s : Memory.State}
-    (d : ((ℕ × ℕ) × ℕ) × ℕ) : ValidProg w F s (wordInsertAtGenProg d) :=
-  validProg_pure _
-
 theorem validWhpProg_wordDeleteAtGenProg {w F : ℕ} {s : Memory.State}
     (d : (ℕ × ℕ) × ℕ) : ValidProg w F s (wordDeleteAtGenProg d) :=
-  validProg_pure _
-
-theorem validWhpProg_wordUpdateAtGenProg {w F : ℕ} {s : Memory.State}
-    (d : ((ℕ × ℕ) × ℕ) × ℕ) : ValidProg w F s (wordUpdateAtGenProg d) :=
-  validProg_pure _
-
-theorem validWhpProg_swarRankGenProg {w F : ℕ} {s : Memory.State}
-    (d : WhpCoreParams × ((ℕ × ℕ) × ℕ)) : ValidProg w F s (swarRankGenProg d) :=
   validProg_pure _
 
 theorem btree_slice_param_bounds {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
