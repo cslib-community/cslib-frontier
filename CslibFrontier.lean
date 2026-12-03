@@ -1210,6 +1210,7 @@ public import CslibFrontier.Computability.PolyTime.CSP.ToBoolean
 public import CslibFrontier.GameTheory.Mechanism.Online.PostedPrice
 public import CslibFrontier.DataStructure.Stack.Native
 public import CslibFrontier.Computability.Circuit.Arithmetic.BalancedCuts
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.LocalLookup
 public import CslibFrontier.DataStructure.StateTransition.Module
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.PartialDerivativeEvaluation
 public import CslibFrontier.Tactic.CertificatePreparation

@@ -59,18 +59,18 @@ private theorem table_input_le {d : Desc} {e : Key × Act} (he : e ∈ d.table) 
     (length_le_encProd_left eKey eAct e).trans <|
     (length_le_encList_of_mem (encProd eKey eAct) he).trans (eDesc_table_length_le d)
 
-/-- Truncating an observed symbol strictly above the description length preserves every
-transition: both the oversized symbol and its cutoff miss every table key. -/
-theorem stepWith_clip (d : Desc) (c : SCfg) (a : Option ℕ) (n : ℕ)
-    (hn : descLen d < n) : stepWith d c (a.map (min n)) = stepWith d c a := by
+/-- Capping an input symbol above the description length preserves the first matching table
+row. Oversized symbols miss every row, including after capping. -/
+theorem find?_clip (d : Desc) (q : ℕ) (work : List (Option ℕ)) (a : Option ℕ) (n : ℕ)
+    (hn : descLen d < n) :
+    d.table.find? (·.1 = ⟨q, a.map (min n), work⟩) = d.table.find? (·.1 = ⟨q, a, work⟩) := by
   cases a with
   | none => rfl
   | some v =>
     by_cases hv : v ≤ n
     · simp [min_eq_right hv]
-    · have miss (q w : ℕ) (hw : descLen d < w) :
-          d.table.find? (fun e => decide (e.1 = ⟨q, some w, c.workTapes.map Tape.read⟩)) =
-            none := by
+    · have miss (w : ℕ) (hw : descLen d < w) :
+          d.table.find? (·.1 = ⟨q, some w, work⟩) = none := by
         apply List.find?_eq_none.mpr
         intro e he
         simp only [decide_eq_true_eq]
@@ -78,10 +78,20 @@ theorem stepWith_clip (d : Desc) (c : SCfg) (a : Option ℕ) (n : ℕ)
         have hinput := table_input_le he
         rw [show e.1.input = some w from congrArg Key.input heq] at hinput
         exact (Nat.not_lt_of_le hinput) hw
-      cases h : c.state with
-      | none => simp [stepWith, h]
-      | some q => simp [stepWith, h, min_eq_left (by omega : n ≤ v), miss q n hn,
-          miss q v (by omega)]
+      simp only [Option.map_some, min_eq_left (by omega : n ≤ v), miss n hn, miss v (by omega)]
+
+/-- Truncating an observed symbol strictly above the description length preserves every
+transition: both the oversized symbol and its cutoff miss every table key. -/
+theorem stepWith_clip (d : Desc) (c : SCfg) (a : Option ℕ) (n : ℕ)
+    (hn : descLen d < n) : stepWith d c (a.map (min n)) = stepWith d c a := by
+  cases h : c.state with
+  | none => simp only [stepWith, h]
+  | some q =>
+    simp only [stepWith, h, find?_clip d q (c.workTapes.map Tape.read) a n hn]
+    cases hrow : d.table.find? (·.1 = ⟨q, a, c.workTapes.map Tape.read⟩) with
+    | none => rfl
+    | some row =>
+      cases row.2.inputTape <;> cases a <;> rfl
 
 /-- Every input symbol strictly before a reachable head position fits in the description.
 To cross a new symbol the machine must take a transition whose key matches it. -/
