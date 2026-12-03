@@ -4236,6 +4236,7 @@ public import CslibFrontier.Computability.Complexity.Classes.BooleanHierarchy.PH
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChildBounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Configuration
 public import CslibFrontier.Computability.LogSpaceDerandomization.StageContext
+public import CslibFrontier.Foundations.Geometry.CAT0.LampCertificate
 public import CslibFrontier.Crypto.Protocols.MPC.Yao
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.PolyTime.Compile
 public import CslibFrontier.Computability.Complexity.Problems.CSP.OneHot3.OrderAcceptance
@@ -10021,6 +10022,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Verifier
 public import CslibFrontier.Foundations.Data.MvPolynomial.ParameterDegree
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Time
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Trusted
+public import CslibFrontier.Foundations.Geometry.CAT0.BarycentricScore
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
 public import CslibFrontier.Foundations.Geometry.Polygonal.NoncrossingOrder
 public import CslibFrontier.Algorithms.Lean.MaxCut.GoemansWilliamsonCutWeight
