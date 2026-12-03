@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Protocols.UC.PortCodec
 
@@ -37,16 +38,6 @@ public section
 namespace Cslib.Crypto.Protocols.UC.SigmaZKInternal
 
 open Cslib.Probability Turing.MultiTapeTM
-
-private theorem pureOracle {α β : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool} {f : α → β}
-    (hf : ComputableInPolyTime f ea eb) :
-    IsOraclePPTOn (Operation := Unit) ea eb (fun a => pure (f a)) :=
-  hf.isPPTOn.isOraclePPTOn.congr fun _ _ _ _ => by simp [ProbOracleComp.runWith]
-
-private theorem congr_prog {α β : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
-    {p₁ p₂ : α → WordOracleComp Unit β} (hp : IsOraclePPTOn (Operation := Unit) ea eb p₁)
-    (heq : ∀ a, p₁ a = p₂ a) : IsOraclePPTOn (Operation := Unit) ea eb p₂ :=
-  hp.congr fun a _ o t => congrArg (fun prog => ProbOracleComp.runWith o prog t) (heq a)
 
 /-! ### Oracle-PPT branch certificates for `sigmaZKSim` -/
 
@@ -103,7 +94,7 @@ private theorem isOraclePPTOn_pollFzk {α : Type} {e : α ↪ List Bool} {lim : 
         (pollFzkMembership (W := W) (X := X))) := by
   have hq := (zkIdealNetPort decX decW).isOraclePPTOn_netCall
     (.const (encOut := (zkIdealNetPort decX decW).query) (.inr .query)) hlim
-  refine congr_prog (hq.map (ComputableInPolyTime.sumElim (.const none) .id')) fun _ => ?_
+  refine (hq.map (ComputableInPolyTime.sumElim (.const none) .id')).of_eq fun _ => ?_
   simp only [pollFzkMembership, queryNet, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind]
   exact (bind_pure_comp _ _).symm.trans (congrArg (Bind.bind _) (funext fun r => by
     cases r <;> simp only [Sum.elim_inl, Sum.elim_inr, ProbOracleComp.simulate_pure] <;> rfl))
@@ -188,14 +179,15 @@ private theorem isOraclePPTOn_simEnsureTranscript {simComp : ℕ → X → E →
     IsOraclePPTOn.cond (by fun_prop)
       (hsamp.map_with (f := fun q tz => (some (q.2.getD x₀, tz.1),
         { q.1.2.2 with simTranscript := some (q.2.getD x₀, tz.1, tz.2) })) hpost)
-      (pureOracle (by fun_prop))
-  refine congr_prog (IsOraclePPTOn.cond hraw.snd'.snd'.snd'.optionIsSome
-    (pureOracle ((computable_getXT hs).prod hs))
+      (ComputableInPolyTime.isOraclePPTOn (by fun_prop))
+  refine (IsOraclePPTOn.cond hraw.snd'.snd'.snd'.optionIsSome
+    (((computable_getXT hs).prod hs).isOraclePPTOn)
     (IsOraclePPTOn.cond (computable_fcomRecDelivered hs)
       ((isOraclePPTOn_pollFzk decX decW (by fun_prop : ComputableInPolyTime
         (fun p : ℕ × ℕ × SigmaZKSimState X T E Z => p.2.1) eA encUnary)).bind_with
         (second := onPoll) honPoll)
-      (pureOracle (f := fun p => (none, p.2.2)) (by fun_prop)))) fun p => ?_
+      (ComputableInPolyTime.isOraclePPTOn (f := fun p => (none, p.2.2)) (by fun_prop)))).of_eq
+    fun p => ?_
   rcases p with ⟨κ, rb, ⟨_ | ⟨e, ⟨op, _ | _, od⟩⟩, v, _ | ⟨x, t, z⟩, rs⟩⟩ <;>
     try (simp [simEnsureTranscript, ProbOracleComp.lowerWith]; rfl)
   simp only [simEnsureTranscript, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
@@ -243,9 +235,9 @@ private theorem computable_memCorrupted (i : Fin 2) :
 private theorem isOraclePPTOn_ack :
     IsOraclePPTOn (Operation := Unit) (encSimCall decX decW decT decE decZ)
       (encSimOut decX decW decT decE decZ) (fun x => pure (.inr (.inl .ack), x.2.2)) :=
-  pureOracle ((ComputableInPolyTime.const (encIn := encSimCall decX decW decT decE decZ)
+  ((ComputableInPolyTime.const (encIn := encSimCall decX decW decT decE decZ)
       (encOut := (sigmaZKRealNetPort decX decW decT decE decZ).reply) (.inr (.inl .ack))).prod
-    (simCall_s decX decW decT decE decZ))
+    (simCall_s decX decW decT decE decZ)).isOraclePPTOn
 
 private def deliverCommitPayload (q : SigmaZKRealQ W X T E Z) : X × T :=
   match q with
@@ -316,12 +308,12 @@ private theorem branch_initChallenge (cfg : SigmaZKParams W X T E Z)
     (ComputableInPolyTime.const (encIn := encProd eC encE)
       (encOut := (sigmaZKRealNetPort decX decW decT decE decZ).reply) (.inr (.inl .ack))).prod
       (computable_mkState hfc' hv' (hraw.snd'.snd'.snd'.comp hr1) (hraw.fst'.comp hr1))
-  refine congr_prog (IsOraclePPTOn.cond (computable_memCorrupted decX decW decT decE decZ 1) hackP
+  refine (IsOraclePPTOn.cond (computable_memCorrupted decX decW decT decE decZ 1) hackP
     (IsOraclePPTOn.cond hisSome hackP
       ((hch.isOraclePPTOn.preprocess (simCall_κ decX decW decT decE decZ)).map_with
         (f := fun x e => (.inr (.inl .ack),
           ⟨(ValComState.stepInput 1 1 (.commit e) x.2.2.fcom).2, .committed e,
-            x.2.2.simTranscript, x.2.2.respSent⟩)) hpost))) fun x => ?_
+            x.2.2.simTranscript, x.2.2.respSent⟩)) hpost))).of_eq fun x => ?_
   rcases x with ⟨p, _, ⟨_, v, _, _⟩⟩
   by_cases h1 : (1 : Fin 2) ∈ p.corrupted
   · simp only [simBranches, reconstructRealQ, sigmaZKSim, StateT.run, ProbOracleComp.lowerWith,
@@ -400,9 +392,9 @@ private theorem branch_deliverCommit (cfg : SigmaZKParams W X T E Z)
   have hcomm := computable_verCommitted decX decW decT decE decZ
   have hgetE := (ComputableInPolyTime.optionGetD encE).comp (hcomm.prod (.const (decE.decode [])))
   have hcor0 : IsOraclePPTOn (Operation := Unit) eC (encSimOut decX decW decT decE decZ) _ :=
-    pureOracle ((ComputableInPolyTime.const (encIn := eC) (encOut := eRep) (.inr (.inl .ack))).prod
+    ((ComputableInPolyTime.const (encIn := eC) (encOut := eRep) (.inr (.inl .ack))).prod
       (computable_mkState (computable_applyOpen.comp hraw.snd'.fst')
-        (computable_mkOpened hgetE hxt) hraw.snd'.snd'.snd' hraw.fst'))
+        (computable_mkOpened hgetE hxt) hraw.snd'.snd'.snd' hraw.fst')).isOraclePPTOn
   have hens := (isOraclePPTOn_simEnsureTranscript decX decW decE hsim).preprocess
     ((simCall_κ decX decW decT decE decZ).prod
       ((simCall_rb decX decW decT decE decZ).prod (simCall_s decX decW decT decE decZ)))
@@ -427,10 +419,10 @@ private theorem branch_deliverCommit (cfg : SigmaZKParams W X T E Z)
       hupd ((ComputableInPolyTime.const (encIn := encProd eC eMS) (encOut := eRep)
         (.inr (.inl .ack))).prod hr2.snd')).of_enc_eq fun _ => rfl)
   have hackP := isOraclePPTOn_ack decX decW decT decE decZ
-  refine congr_prog (IsOraclePPTOn.cond (computable_memCorrupted decX decW decT decE decZ 1) hackP
+  refine (IsOraclePPTOn.cond (computable_memCorrupted decX decW decT decE decZ 1) hackP
     (IsOraclePPTOn.cond hcomm.optionIsSome
       (IsOraclePPTOn.cond (computable_memCorrupted decX decW decT decE decZ 0) hcor0 hhon0)
-      hackP)) fun x => ?_
+      hackP)).of_eq fun x => ?_
   rcases x with ⟨p, q, ⟨_, v, _, _⟩⟩
   by_cases h1 : (1 : Fin 2) ∈ p.corrupted
   · simp only [simBranches, reconstructRealQ, sigmaZKSim, StateT.run, ProbOracleComp.lowerWith,
@@ -527,31 +519,22 @@ private theorem branch_deliverResp (cfg : SigmaZKParams W X T E Z)
   have hdel := isOraclePPTOn_queryBack decX decW hrb (.const ZKBackdoor.deliver)
   have hresp := (computable_simEnsureResp encX encT encE encZ).comp hs
   have hackP := isOraclePPTOn_ack decX decW decT decE decZ
-  have hcorOk := (hcp.bind_with (second := fun x _ => (fun _ => ()) <$>
-      ProbOracleComp.lowerWith (WordInterface.net (zkIdealNetPort decX decW)) x.1.replyBound
-        (ProbOracleComp.query (spec := FzkMembershipNetSpec X W) (.inr ZKBackdoor.deliver)))
-      (hdel.preprocess (ComputableInPolyTime.fst eC encUnit))).map_with
-    (f := fun x _ => ((.inr (.inl .ack) : SigmaZKRealR X T E Z),
-      { x.2.2 with verifier := .done (some (openX x)) }))
-    (((computable_setVerDone decX decW decT decE decZ hs hsomeX).comp
-      (ComputableInPolyTime.fst eC encUnit)).of_enc_eq fun _ => rfl)
-  have hhonOk := hdel.map_with
-    (f := fun x _ => ((.inr (.inl .ack) : SigmaZKRealR X T E Z),
-      { (simEnsureResp x.2.2).2 with verifier := .done (some (openX x)) }))
-    (((computable_setVerDone decX decW decT decE decZ hresp.snd' hsomeX).comp
-      (ComputableInPolyTime.fst eC encUnit)).of_enc_eq fun _ => rfl)
-  refine congr_prog (IsOraclePPTOn.cond (computable_memCorrupted decX decW decT decE decZ 1) hackP
+  have hcorOk := (hcp.seq hdel).map_discard
+    (computable_setVerDone decX decW decT decE decZ hs hsomeX)
+  have hhonOk := hdel.map_discard
+    (computable_setVerDone decX decW decT decE decZ hresp.snd' hsomeX)
+  refine (IsOraclePPTOn.cond (computable_memCorrupted decX decW decT decE decZ 1) hackP
     (IsOraclePPTOn.cond hop.optionIsSome
       (IsOraclePPTOn.cond (computable_memCorrupted decX decW decT decE decZ 0)
         (IsOraclePPTOn.cond hvf hcorOk
-          (pureOracle (computable_setVerDone decX decW decT decE decZ hs (.const none))))
+          (computable_setVerDone decX decW decT decE decZ hs (.const none)).isOraclePPTOn)
         (IsOraclePPTOn.cond (hresp.fst'.decide_eq' ((ComputableInPolyTime.optionSome encZ).comp hz))
           (IsOraclePPTOn.cond hvf hhonOk
-            (pureOracle (computable_setVerDone decX decW decT decE decZ hresp.snd' (.const none))))
-          (pureOracle ((ComputableInPolyTime.const (encIn := eC)
+            (computable_setVerDone decX decW decT decE decZ hresp.snd' (.const none)).isOraclePPTOn)
+          ((ComputableInPolyTime.const (encIn := eC)
             (encOut := (sigmaZKRealNetPort decX decW decT decE decZ).reply)
-            (.inr (.inl .ack))).prod hresp.snd'))))
-      hackP)) fun x => ?_
+            (.inr (.inl .ack))).prod hresp.snd').isOraclePPTOn))
+      hackP)).of_eq fun x => ?_
   rcases x with ⟨p, _, ⟨_, v, _, _⟩⟩
   by_cases h1 : (1 : Fin 2) ∈ p.corrupted
   · simp only [simBranches, reconstructRealQ, sigmaZKSim, StateT.run, ProbOracleComp.lowerWith,
@@ -563,7 +546,7 @@ private theorem branch_deliverResp (cfg : SigmaZKParams W X T E Z)
           openX, h1, h0, Option.isSome_some, Option.getD_some, decide_eq_true_eq, ↓reduceIte,
           Function.comp_apply] <;>
         split_ifs <;>
-        simp only [*, ↓reduceIte, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure,
+        simp only [*, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure,
           map_eq_bind_pure_comp] <;> rfl
     | _ =>
       simp only [simBranches, reconstructRealQ, sigmaZKSim, StateT.run, ProbOracleComp.lowerWith,
@@ -629,21 +612,20 @@ theorem isOraclePPTOn_sigmaZKSim_step (cfg : SigmaZKParams W X T E Z)
   have hs := simCall_s decX decW decT decE decZ
   have h0C := computable_memCorrupted decX decW decT decE decZ 0
   have hraw := computable_rawView hs
-  refine congr_prog (IsOraclePPTOn.finite_cases
+  refine (IsOraclePPTOn.finite_cases
     (branch := simBranches decX decW decT decZ cfg simComp)
-    ((computable_realQTag decX decW decT decE decZ).comp hq) fun tag => ?_)
+    ((computable_realQTag decX decW decT decE decZ).comp hq) fun tag => ?_).of_eq
     (simBranches_eq decX decW decT decZ cfg simComp)
   fin_cases tag
-  · exact congr_prog
-      (pureOracle ((ComputableInPolyTime.const (encIn := eC) (encOut := eRep) (.inl none)).prod hs))
-      fun _ => rfl
+  · exact (((ComputableInPolyTime.const (encIn := eC) (encOut := eRep)
+      (.inl none)).prod hs).isOraclePPTOn).of_eq fun _ => rfl
   · exact branch_initChallenge decX decW decT decE decZ cfg simComp hch
   · have hens := (isOraclePPTOn_simEnsureTranscript decX decW decE hsim).preprocess
       ((simCall_κ decX decW decT decE decZ).prod ((simCall_rb decX decW decT decE decZ).prod hs))
-    refine congr_prog (IsOraclePPTOn.cond h0C
-      (pureOracle ((ComputableInPolyTime.const (encIn := eC) (encOut := eRep)
-        (.inr (.inl (.commitMsg none)))).prod hs))
-      (hens.map (computable_wrapCommitMsg decX decW decT decE decZ))) fun x => ?_
+    refine (IsOraclePPTOn.cond h0C
+      (((ComputableInPolyTime.const (encIn := eC) (encOut := eRep)
+        (.inr (.inl (.commitMsg none)))).prod hs).isOraclePPTOn)
+      (hens.map (computable_wrapCommitMsg decX decW decT decE decZ))).of_eq fun x => ?_
     by_cases h0 : (0 : Fin 2) ∈ x.1.corrupted
     · simp only [simBranches, reconstructRealQ, sigmaZKSim, StateT.run, ProbOracleComp.lowerWith,
         h0, ↓reduceIte, decide_true]; rfl
@@ -652,10 +634,10 @@ theorem isOraclePPTOn_sigmaZKSim_step (cfg : SigmaZKParams W X T E Z)
         ProbOracleComp.simulate_pure]
       exact (bind_pure_comp _ _).symm
   · exact branch_deliverCommit decX decW decT decE decZ cfg hsim
-  · refine congr_prog (IsOraclePPTOn.cond h0C
-      (pureOracle ((ComputableInPolyTime.const (encIn := eC) (encOut := eRep)
-        (.inr (.inl (.respMsg none)))).prod hs))
-      (pureOracle (computable_wrapRespMsg decX decW decT decE decZ))) fun x => ?_
+  · refine (IsOraclePPTOn.cond h0C
+      (((ComputableInPolyTime.const (encIn := eC) (encOut := eRep)
+        (.inr (.inl (.respMsg none)))).prod hs).isOraclePPTOn)
+      (computable_wrapRespMsg decX decW decT decE decZ).isOraclePPTOn).of_eq fun x => ?_
     by_cases h0 : (0 : Fin 2) ∈ x.1.corrupted
     · simp only [simBranches, reconstructRealQ, sigmaZKSim, StateT.run, ProbOracleComp.lowerWith,
         h0, ↓reduceIte, decide_true]; rfl
@@ -669,9 +651,10 @@ theorem isOraclePPTOn_sigmaZKSim_step (cfg : SigmaZKParams W X T E Z)
         fun ⟨_, q, _⟩ => by rcases q with _ | _ | _ <;> rfl
     have hsr := (computable_valComStepRouted decE).comp
       ((simCall_C decX decW decT decE decZ).prod (hrq.prod hraw.snd'.fst'))
-    exact congr_prog (pureOracle (((ComputableInPolyTime.sumInr _ _).comp
+    exact (((ComputableInPolyTime.sumInr _ _).comp
       ((ComputableInPolyTime.sumInr _ _).comp hsr.fst')).prod
-      (computable_mkState hsr.snd' hraw.snd'.snd'.fst' hraw.snd'.snd'.snd' hraw.fst')))
+      (computable_mkState hsr.snd' hraw.snd'.snd'.fst' hraw.snd'.snd'.snd' hraw.fst')
+      ).isOraclePPTOn.of_eq
       fun _ => rfl
 
 end SimBranches

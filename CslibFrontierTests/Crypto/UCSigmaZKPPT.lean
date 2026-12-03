@@ -167,8 +167,7 @@ example :
           (ComputableInPolyTime.const (encOut := encBits) ([] : List Bool)))
     have hdrop : IsOraclePPTOn (Operation := Unit) eH (encProd encBits encBits)
         (fun _ => pure (realP.reply (.inl none), [])) :=
-      (ComputableInPolyTime.const (realP.reply (.inl none), [])).isPPTOn.isOraclePPTOn.congr
-        fun _ _ _ _ => by simp [ProbOracleComp.runWith]
+      (ComputableInPolyTime.const (realP.reply (.inl none), [])).isOraclePPTOn
     refine {
       codec := fun _ _ => ⟨encUnit, fun _ => .unit, fun _ => rfl⟩
       init := (ComputableInPolyTime.const ([] : List Bool)).isPPTOn.congr fun _ => by
