@@ -23,7 +23,7 @@ coordinate of the original word or proof. The route is independent of the
 answers. The resulting finite query set has size at most 64, as in the query
 part of Proposition 6.9. The oracle program reads those addresses and tests
 the reconstructed leaf word. The encoded verifier and other resource bounds
-are tracked in #8457.
+are tracked in #10719.
 -/
 
 public section
@@ -225,6 +225,15 @@ theorem isQueryBounded_oracleCheck (plan : ReedSolomonQueryPlan G Addr) :
     (fun a _ => (IsCostBounded.query a).bind fun _ => .pure _ 0)
   exact (h.bind fun _ => .pure _ 0).mono (by
     simpa only [Nat.mul_one, Nat.add_zero, Finset.length_toList] using plan.card_addresses_le)
+
+/-- Every query belongs to the plan's address set, regardless of the preceding replies. -/
+theorem queriesSatisfy_oracleCheck (plan : ReedSolomonQueryPlan G Addr) :
+    QueriesSatisfy (· ∈ plan.addresses) plan.oracleCheck := by
+  classical
+  unfold oracleCheck
+  refine (QueriesSatisfy.mapM fun a ha => ?_).bind fun _ => QueriesSatisfy.pure _
+  exact (QueriesSatisfy.query (Finset.mem_toList.mp ha)).bind fun value =>
+    QueriesSatisfy.pure (a, value)
 
 /-- With deterministic oracle replies, the program checks precisely the reconstructed
 leaf word. -/
