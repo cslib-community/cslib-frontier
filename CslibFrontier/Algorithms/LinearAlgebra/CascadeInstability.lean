@@ -286,7 +286,7 @@ theorem check_padUpstream {c : InstabilityCert} {P : List (List ℚ)} {G₁ : Ra
 /-! ### Growth of the cascade -/
 
 /-- **Stage 1's growth bound holds for the cascade.** If `c` is accepted for stage 1, the
-trajectory of the cascade `G₁ ▹ G₂` from `(x₀, x₂)`, for every `x₂`, satisfies stage 1's bound
+trajectory of the cascade `G₁.series G₂` from `(x₀, x₂)`, for every `x₂`, satisfies stage 1's bound
 `‖x t‖ ≥ √(-(x₀ᵀ P x₀) / ‖P‖) exp (ε t)`. -/
 theorem sqrt_mul_exp_le_norm_series_left {c : InstabilityCert} {P : List (List ℚ)}
     {G₁ : RatLTI n₁ m p} (G₂ : RatLTI n₂ p q) (h : c.check n₁ G₁.A P = true)
@@ -301,7 +301,7 @@ theorem sqrt_mul_exp_le_norm_series_left {c : InstabilityCert} {P : List (List �
     (norm_exp_smul_mulVec_le_fromBlocks_zero₁₂ _ _ _ t _ x₂)
 
 /-- **Stage 2's growth bound holds for the cascade.** If `c` is accepted for stage 2, the
-trajectory of the cascade `G₁ ▹ G₂` from `(0, x₀)` is stage 2's trajectory from `x₀`, and
+trajectory of the cascade `G₁.series G₂` from `(0, x₀)` is stage 2's trajectory from `x₀`, and
 satisfies its bound `‖x t‖ ≥ √(-(x₀ᵀ P x₀) / ‖P‖) exp (ε t)`. No certificate for the cascade is
 involved: padding `P` to `diag(0, P)` fails in general. -/
 theorem sqrt_mul_exp_le_norm_series_right {c : InstabilityCert} {P : List (List ℚ)}
