@@ -578,7 +578,7 @@ private theorem exists_proposer_two_fifths_lt_twoBlock (K : ℝ≥0) (d : ℕ)
   -- The lie `k / N` of the first block, and the bound above `2 / 5`.
   obtain ⟨k, hkN, hk0, hk, hlie⟩ := exists_lie_two_fifths_lt_figure1 P hd150 hgrid htol hm
   -- The last claims `2 ⌊N / 4⌋ / N` and `⌊N / 4⌋ / N` are near `1 / 2` and `1 / 4`.
-  obtain ⟨hlower, hupper⟩ := natDiv_div_mem_figure1 P hd150 hgrid (q := 4) (by norm_num)
+  obtain ⟨hlower, hupper⟩ := natDiv_div_mem_figure1 P (by omega) hgrid (q := 4) (by norm_num)
   simp only [Nat.cast_ofNat] at hlower hupper
   -- After an abort in the last round the verifier rejects with probability at most `1 / 200`.
   have hver : ∀ bits : List Bool, bits.length = 2 * m + 2 → bits.headD false = false →

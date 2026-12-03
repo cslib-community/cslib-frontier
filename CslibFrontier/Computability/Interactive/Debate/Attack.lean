@@ -11,8 +11,8 @@ public import CslibFrontier.Computability.Interactive.Debate
 import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -119,8 +119,7 @@ private theorem one_sub_pow_le_figure1 {N k d m : ℕ} (hN : 0 < N)
     exact ENNReal.ofReal_le_ofReal hδ₀
   have hδ1 : 1 / (4 * (d : ℝ) + 1) ≤ 1 := by
     rw [div_le_one (by positivity)]
-    linarith [(Nat.cast_nonneg d : (0 : ℝ) ≤ d)]
-  have hmR : 4 * (d : ℝ) + 1 ≤ m := by exact_mod_cast hm
+    cast_linarith
   calc (1 - (k : ℝ≥0∞) / N) ^ m
       ≤ (1 - ENNReal.ofReal (1 / (4 * (d : ℝ) + 1))) ^ m :=
         pow_le_pow_left' (tsub_le_tsub_left hδ 1) m
@@ -135,13 +134,13 @@ private theorem one_sub_pow_le_figure1 {N k d m : ℕ} (hN : 0 < N)
     _ ≤ Real.exp (-1) := by
       refine Real.exp_le_exp.2 ?_
       rw [mul_neg, neg_le_neg_iff, mul_one_div, le_div_iff₀ (by positivity)]
-      linarith
+      cast_linarith
     _ ≤ 37 / 100 := Real.exp_neg_one_lt_d9.le.trans (by norm_num)
 
 /-- **The numbers of the two-block attacks at the constants of Figure 1.** Let the verifier's
 tolerance be `1 / (4 d)` for some `d ≥ 150`, the grid have at least `192 d ^ 2` points, as at
 `Params.figure1` (`Params.figure1_grid_ge_sq`), and the lie block have `m ≥ 4 d + 1` rounds. Then
-the claim `k = ⌈N / (4 d + 1)⌉` is a point of the grid with `k / N` positive and below the
+some claim `k ≤ N` (the proof takes `⌈N / (4 d + 1)⌉`) has `k / N` positive and below the
 tolerance, and with `a = ⌊N / 4⌋ / N` and a rejection probability of at most `1 / 200` after an
 abort, the bound `(1 - 1 / 200) (a + a (1 - (1 - k / N) ^ m))` of both attacks exceeds `2 / 5`. -/
 theorem exists_lie_two_fifths_lt_figure1 (P : Params) {d : ℕ} (hd : 150 ≤ d)
@@ -151,8 +150,7 @@ theorem exists_lie_two_fifths_lt_figure1 (P : Params) {d : ℕ} (hd : 150 ≤ d)
       2 / 5 < (1 - ENNReal.ofReal (1 / 200)) *
         (((P.grid / 4 : ℕ) : ℝ≥0∞) / P.grid +
           ((P.grid / 4 : ℕ) : ℝ≥0∞) / P.grid * (1 - (1 - (k : ℝ≥0∞) / P.grid) ^ m)) := by
-  have hdR : (150 : ℝ) ≤ d := by exact_mod_cast hd
-  have hNbig : (4320000 : ℝ) ≤ (P.grid : ℝ) := by nlinarith
+  have hNbig : (4320000 : ℝ) ≤ (P.grid : ℝ) := by cast_nlinarith
   have hNpos : (0 : ℝ) < (P.grid : ℝ) := by linarith
   have hNnat : 0 < P.grid := by exact_mod_cast hNpos
   -- The claim `k / N` lies in `[1 / (4 d + 1), 1 / (4 d))`.
@@ -161,15 +159,13 @@ theorem exists_lie_two_fifths_lt_figure1 (P : Params) {d : ℕ} (hd : 150 ≤ d)
     div_mul_cancel₀ _ (by positivity)
   have hx4 : 4 * (d : ℝ) ≤ (P.grid : ℝ) / (4 * d + 1) := by
     rw [le_div_iff₀ (by positivity)]
-    nlinarith
+    cast_nlinarith
   have hkge : (P.grid : ℝ) / (4 * d + 1) ≤ (⌈(P.grid : ℝ) / (4 * d + 1)⌉₊ : ℝ) := Nat.le_ceil _
   have hklt : (⌈(P.grid : ℝ) / (4 * d + 1)⌉₊ : ℝ) < (P.grid : ℝ) / (4 * d + 1) + 1 :=
     Nat.ceil_lt_add_one hx0.le
   generalize ⌈(P.grid : ℝ) / (4 * d + 1)⌉₊ = k at hkge hklt
   generalize (P.grid : ℝ) / (4 * d + 1) = x at hx0 hx hx4 hkge hklt
-  have hkN : k ≤ P.grid := by
-    have : (k : ℝ) ≤ P.grid := by nlinarith
-    exact_mod_cast this
+  have hkN : k ≤ P.grid := by cast_nlinarith
   have hk : (k : ℝ) / P.grid < P.verifierTolerance := by
     rw [htol, div_lt_div_iff₀ hNpos (by positivity)]
     nlinarith
@@ -178,11 +174,9 @@ theorem exists_lie_two_fifths_lt_figure1 (P : Params) {d : ℕ} (hd : 150 ≤ d)
     nlinarith
   refine ⟨k, hkN, div_pos (by linarith) hNpos, hk, ?_⟩
   -- `a = ⌊N / 4⌋ / N` is at least `1 / 4 - 1 / N`.
-  have hq : (P.grid : ℝ) < 4 * ((P.grid / 4 : ℕ) : ℝ) + 4 := by
-    exact_mod_cast (by omega : P.grid < 4 * (P.grid / 4) + 4)
   have hlower : 1 / 4 - 1 / (P.grid : ℝ) ≤ ((P.grid / 4 : ℕ) : ℝ) / P.grid := by
     rw [sub_le_iff_le_add, ← add_div, div_le_div_iff₀ (by norm_num) hNpos]
-    linarith
+    cast_linarith [show P.grid < 4 * (P.grid / 4) + 4 by omega]
   have hinv : 1 / (P.grid : ℝ) ≤ 1 / 10000 :=
     one_div_le_one_div_of_le (by norm_num) (by linarith)
   have ha : ENNReal.ofReal (2499 / 10000) ≤ ((P.grid / 4 : ℕ) : ℝ≥0∞) / P.grid := by
@@ -209,33 +203,25 @@ theorem exists_lie_two_fifths_lt_figure1 (P : Params) {d : ℕ} (hd : 150 ≤ d)
         ENNReal.ofReal_mul (by norm_num)]
     _ ≤ _ := by gcongr
 
-/-- At a grid of at least `192 d ^ 2` points with `d ≥ 150`, as at `Params.figure1`, the claim
+/-- At a grid of at least `192 d ^ 2` points with `d > 0`, as at `Params.figure1`, the claim
 `⌊N / q⌋ / N` lies within `1 / (16 d)` below `1 / q`: half the margin `1 / (8 d)` of
 `one_sub_le_evalWith_verdict_true`, so that twice the claim is within the margin of `2 / q`. The
 two-block attacks use it for their claims after an abort. -/
-theorem natDiv_div_mem_figure1 (P : Params) {d : ℕ} (hd : 150 ≤ d)
+theorem natDiv_div_mem_figure1 (P : Params) {d : ℕ} (hd : 0 < d)
     (hgrid : 192 * (d : ℝ) ^ 2 ≤ P.grid) {q : ℕ} (hq : 0 < q) :
     1 / (q : ℝ) - 1 / (8 * d) / 2 ≤ ((P.grid / q : ℕ) : ℝ) / P.grid ∧
       ((P.grid / q : ℕ) : ℝ) / P.grid ≤ 1 / q := by
-  have hdR : (150 : ℝ) ≤ d := by exact_mod_cast hd
-  have hqR : (0 : ℝ) < q := by exact_mod_cast hq
-  have hNpos : (0 : ℝ) < (P.grid : ℝ) := by nlinarith
-  have h1 : (q : ℝ) * ((P.grid / q : ℕ) : ℝ) ≤ P.grid := by
-    exact_mod_cast Nat.mul_div_le P.grid q
-  have h2 : (P.grid : ℝ) < q * ((P.grid / q : ℕ) : ℝ) + q := by
-    exact_mod_cast (by
-      have := Nat.lt_mul_div_succ P.grid hq
-      rw [Nat.mul_succ] at this
-      exact this : P.grid < q * (P.grid / q) + q)
+  have hqR : (0 : ℝ) < q := Nat.cast_pos.2 hq
+  have hNpos : (0 : ℝ) < (P.grid : ℝ) := by cast_nlinarith
   have hinv : 1 / (P.grid : ℝ) ≤ 1 / (8 * d) / 2 := by
     rw [div_div, div_le_div_iff₀ hNpos (by positivity)]
-    nlinarith
+    cast_nlinarith
   refine ⟨?_, ?_⟩
   · calc 1 / (q : ℝ) - 1 / (8 * d) / 2 ≤ 1 / q - 1 / P.grid := by linarith
       _ ≤ _ := by
         rw [sub_le_iff_le_add, ← add_div, div_le_div_iff₀ hqR hNpos]
-        nlinarith
+        cast_linarith [Nat.lt_div_mul_add (a := P.grid) hq]
   · rw [div_le_div_iff₀ hNpos hqR]
-    linarith
+    cast_linarith [Nat.div_mul_le_self P.grid q]
 
 end Cslib.Interactive.Debate

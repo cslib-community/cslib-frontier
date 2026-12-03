@@ -15,7 +15,7 @@ import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -770,8 +770,7 @@ private theorem exists_proposer_two_fifths_lt_signed (K : ℝ≥0) (d : ℕ)
         2 / 5 < OracleComp.evalWith
           (sumHandler ProbComp.unifOracle ((signedMachine m).stepLaw signedOracle))
           (run (Params.figure1 K (2 * m + 4)) A B) true := by
-  have hdR : (150 : ℝ) ≤ d := by exact_mod_cast hd150
-  have hd0 : (0 : ℝ) < d := by linarith
+  have hd0 : (0 : ℝ) < d := by cast_linarith
   -- The grid and the verifier's sample count are large.
   have hgrid := Params.figure1_grid_ge_sq K (T := 2 * m + 4) (by omega)
   have hr := Params.figure1_verifierSamples_ge_sq K (2 * m + 4)
@@ -780,15 +779,13 @@ private theorem exists_proposer_two_fifths_lt_signed (K : ℝ≥0) (d : ℕ)
   rw [hd] at hgrid hr htol
   have hrounds : (Params.figure1 K (2 * m + 4)).rounds = 2 * m + 4 := rfl
   generalize Params.figure1 K (2 * m + 4) = P at hgrid hr htol hrounds ⊢
-  have hsamples : 0 < P.verifierSamples := by
-    have : (0 : ℝ) < (P.verifierSamples : ℝ) := by nlinarith
-    exact_mod_cast this
+  have hsamples : 0 < P.verifierSamples := by cast_nlinarith
   -- The lie `k / N` of the lie block, and the bound above `2 / 5`.
   obtain ⟨k, hkN, hk0, hk, hlie⟩ := exists_lie_two_fifths_lt_figure1 P hd150 hgrid htol hm
   -- The claims `⌊N / 2⌋ / N`, `2 ⌊N / 4⌋ / N` and `⌊N / 4⌋ / N` are near `1 / 2`, `1 / 2` and
   -- `1 / 4`.
-  obtain ⟨hhlower, hhupper⟩ := natDiv_div_mem_figure1 P hd150 hgrid (q := 2) (by norm_num)
-  obtain ⟨hlower, hupper⟩ := natDiv_div_mem_figure1 P hd150 hgrid (q := 4) (by norm_num)
+  obtain ⟨hhlower, hhupper⟩ := natDiv_div_mem_figure1 P (by omega) hgrid (q := 2) (by norm_num)
+  obtain ⟨hlower, hupper⟩ := natDiv_div_mem_figure1 P (by omega) hgrid (q := 4) (by norm_num)
   simp only [Nat.cast_ofNat] at hhlower hhupper hlower hupper
   -- After an abort at the first or the last query the verifier accepts with probability at
   -- least `1 - 1 / 200`.
