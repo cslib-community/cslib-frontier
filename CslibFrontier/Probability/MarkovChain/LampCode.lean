@@ -195,18 +195,26 @@ private theorem prevLampEnd_succ (k : ℕ) (hk : k < t) :
     rw [h2, Finset.sup_empty, max_eq_left bot_le]
     rfl
 
-private theorem nMovesBefore_succ (c : Fin r) (k : ℕ) (hk : k < t) :
-    nMovesBefore ω c (k + 1) =
-      nMovesBefore ω c k + if moveOf (ω ⟨k, hk⟩) = some c then 1 else 0 := by
-  classical
-  rw [nMovesBefore, nMovesBefore, ← sum_erase_add _ _ (mem_univ (⟨k, hk⟩ : Fin t)),
-    ← sum_erase_add _ _ (mem_univ (⟨k, hk⟩ : Fin t))]
-  simp only [lt_irrefl, false_and, ite_false, lt_add_one, true_and, add_zero]
+/-- Extending the prefix by one step adds that step's weight if it satisfies `p`. -/
+private theorem sum_prefix_succ (p : Fin t → Prop) [DecidablePred p] (weight : Fin t → ℕ)
+    {k : ℕ} (hk : k < t) :
+    (∑ σ : Fin t, if σ.val < k + 1 ∧ p σ then weight σ else 0) =
+      (∑ σ : Fin t, if σ.val < k ∧ p σ then weight σ else 0) +
+        if p ⟨k, hk⟩ then weight ⟨k, hk⟩ else 0 := by
+  rw [← sum_erase_add _ _ (mem_univ (⟨k, hk⟩ : Fin t)),
+    ← sum_erase_add (s := univ) (f := fun σ : Fin t => if σ.val < k ∧ p σ then weight σ else 0)
+      (mem_univ (⟨k, hk⟩ : Fin t))]
+  simp only [lt_add_one, true_and, lt_irrefl, false_and, ite_false, add_zero]
   congr 1
   refine sum_congr rfl fun σ hσ => ?_
   have hne : σ.val ≠ k := fun h => (ne_of_mem_erase hσ) (Fin.ext h)
-  have : σ.val < k + 1 ↔ σ.val < k := by omega
-  simp only [this]
+  have hlt : σ.val < k + 1 ↔ σ.val < k := by omega
+  simp only [hlt]
+
+private theorem nMovesBefore_succ (c : Fin r) (k : ℕ) (hk : k < t) :
+    nMovesBefore ω c (k + 1) =
+      nMovesBefore ω c k + if moveOf (ω ⟨k, hk⟩) = some c then 1 else 0 :=
+  sum_prefix_succ (fun σ => moveOf (ω σ) = some c) (fun _ => 1) hk
 
 /-- **The increments telescope**: up to step `k`, the increments of the lamp additions sum to the
 move count at the end of the last lamp addition. -/
@@ -218,19 +226,8 @@ private theorem sum_inc_eq (c : Fin r) {k : ℕ} (hk : k ≤ t) :
   | zero => simp [prevLampEnd_zero, nMovesBefore]
   | succ k ih =>
     have hk' : k < t := hk
-    have hsplit : ∑ σ : Fin t, (if σ.val < k + 1 ∧ (isLamp (ω σ)).isSome then inc ω σ c else 0) =
-        ∑ σ : Fin t, (if σ.val < k ∧ (isLamp (ω σ)).isSome then inc ω σ c else 0) +
-          if (isLamp (ω ⟨k, hk'⟩)).isSome then inc ω k c else 0 := by
-      rw [← sum_erase_add _ _ (mem_univ (⟨k, hk'⟩ : Fin t)),
-        ← sum_erase_add (s := univ) (f := fun σ : Fin t =>
-          if σ.val < k ∧ (isLamp (ω σ)).isSome then inc ω σ c else 0) (mem_univ (⟨k, hk'⟩ : Fin t))]
-      simp only [lt_add_one, true_and, lt_irrefl, false_and, ite_false, add_zero]
-      congr 1
-      refine sum_congr rfl fun σ hσ => ?_
-      have hne : σ.val ≠ k := fun h => (ne_of_mem_erase hσ) (Fin.ext h)
-      have : σ.val < k + 1 ↔ σ.val < k := by omega
-      simp only [this]
-    rw [hsplit, ih (Nat.le_of_succ_le hk), prevLampEnd_succ ω k hk']
+    rw [sum_prefix_succ (fun σ => (isLamp (ω σ)).isSome) (fun σ => inc ω σ c) hk',
+      ih (Nat.le_of_succ_le hk), prevLampEnd_succ ω k hk']
     split_ifs with hl
     · rw [nMovesBefore_succ ω c k hk', moveOf_eq_none_of_isLamp hl]
       simp only [reduceCtorEq, ite_false, add_zero, inc]
@@ -278,7 +275,7 @@ private theorem nMovesBefore_eq_of_schedCode_eq {ω' : Fin t → Option (Move r 
 variable {V A : Type} [AddCommGroup A]
 
 /-- Express a move’s lamp increment using its optional lamp address. -/
-theorem lampInc_eq (hash : (Fin r → V) → A) (x : Option (Move r m))
+private theorem lampInc_eq (hash : (Fin r → V) → A) (x : Option (Move r m))
     (u : Fin r → V) : lampInc hash x u = (isLamp x).elim 0 fun j => Pi.single j (hash u) := by
   cases x with
   | none => rfl

@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: local-only (tests)
 
+-- The `decide` checks compute the unexposed `schedCode` body and its private block helpers.
 import all CslibFrontier.Probability.MarkovChain.LampCode
 
 /-! Concrete checks for the fixed-horizon code at the last lamp addition. -/
