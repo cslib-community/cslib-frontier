@@ -473,23 +473,21 @@ private theorem eqvGen_collapse_of_degree_eq_one {T : List (α × α)} {e : α �
       (List.sum_eq_zero_iff.mp hdeg_rest) (ends v g) (List.mem_map_of_mem hg)
     simp only [ends] at hg0
     constructor <;> intro hgv <;> simp [hgv] at hg0
-  induction h with
-  | rel x y hmem =>
-    by_cases hxye : (x, y) = e
-    · have hsym : s(x, y) = s(v, other v e) := by
-        rw [← undirected_mk, hxye]
-        exact undirected_eq_of_touches ht
-      rw [Sym2.eq_iff] at hsym
-      rcases hsym with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-      · rw [ite_eq_left rfl, ite_eq_right hne_other.symm]; exact .refl _
-      · rw [ite_eq_right hne_other.symm, ite_eq_left rfl]; exact .refl _
-    · have hmem' : (x, y) ∈ T.erase e := (List.mem_erase_of_ne hxye).mpr hmem
-      have ⟨hx, hy⟩ := hnot_touch (x, y) hmem'
-      rw [ite_eq_right hx, ite_eq_right hy]
-      exact .rel _ _ hmem'
-  | refl => exact .refl _
-  | symm _ _ _ ih => exact .symm _ _ ih
-  | trans _ _ _ _ _ ih1 ih2 => exact .trans _ _ _ ih1 ih2
+  refine ((Relation.EqvGen.equivalence _).comap
+    (fun x => if x = v then other v e else x)).eqvGen_iff.mp <| h.mono ?_
+  intro x y hmem
+  dsimp only [Function.onFun]
+  by_cases hxye : (x, y) = e
+  · have hsym : s(x, y) = s(v, other v e) := by
+      rw [← undirected_mk, hxye]
+      exact undirected_eq_of_touches ht
+    rw [Sym2.eq_iff] at hsym
+    rcases hsym with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
+      simp [hne_other.symm, Relation.EqvGen.refl]
+  · have hmem' : (x, y) ∈ T.erase e := (List.mem_erase_of_ne hxye).mpr hmem
+    have ⟨hx, hy⟩ := hnot_touch (x, y) hmem'
+    rw [ite_eq_right hx, ite_eq_right hy]
+    exact .rel _ _ hmem'
 
 /-- Removing the unique edge incident to a degree-1 vertex `v` preserves connectivity among all
 other vertices. -/
@@ -948,11 +946,10 @@ theorem leafCount_mul_edgeCost_steinerMST_le_of_diag {δ : α → α → ℕ} (h
     · let K := kruskalEdges (completeEdges (terminalCost δ R.dedup))
       let firstIdx (x : α) (hx : x ∈ R) : Fin R.length :=
         ⟨R.idxOf x, List.idxOf_lt_length_iff.mpr hx⟩
+      let liftIdx (i : Fin R.dedup.length) :=
+        firstIdx R.dedup[i] (List.mem_dedup.mp (List.getElem_mem _))
       let liftedK : List (WeightedEdge R.length ℕ) :=
-        K.map fun e =>
-          let u := firstIdx R.dedup[e.u] (List.mem_dedup.mp (List.getElem_mem _))
-          let v := firstIdx R.dedup[e.v] (List.mem_dedup.mp (List.getElem_mem _))
-          ⟨u, v, δ R[u] R[v]⟩
+        K.map fun e => ⟨liftIdx e.u, liftIdx e.v, δ R[liftIdx e.u] R[liftIdx e.v]⟩
       let dupEdges : List (WeightedEdge R.length ℕ) :=
         (List.finRange R.length).map fun (i : Fin R.length) =>
           let j := firstIdx R[i] (List.getElem_mem _)
@@ -971,34 +968,19 @@ theorem leafCount_mul_edgeCost_steinerMST_le_of_diag {δ : α → α → ℕ} (h
           .rel _ _ ⟨_, List.mem_dedup.mpr (List.mem_append_right _
             (List.mem_map_of_mem (List.mem_finRange i))), rfl, rfl⟩
         intro a b
-        have haD : R[a] ∈ R.dedup := List.mem_dedup.mpr (List.getElem_mem _)
-        have hbD : R[b] ∈ R.dedup := List.mem_dedup.mpr (List.getElem_mem _)
-        let ia : Fin R.dedup.length := ⟨R.dedup.idxOf R[a], List.idxOf_lt_length_iff.mpr haD⟩
-        let ib : Fin R.dedup.length := ⟨R.dedup.idxOf R[b], List.idxOf_lt_length_iff.mpr hbD⟩
-        have hK := eqvGen_kruskalEdges_completeEdges (terminalCost δ R.dedup) ia ib
-        have hlift : ∀ x y : Fin R.dedup.length,
-            Relation.EqvGen (fun u v => ∃ e ∈ K, u = e.u ∧ v = e.v) x y →
-            Relation.EqvGen (fun u v => ∃ e ∈ H, u = e.u ∧ v = e.v)
-              (firstIdx R.dedup[x] (List.mem_dedup.mp (List.getElem_mem _)))
-              (firstIdx R.dedup[y] (List.mem_dedup.mp (List.getElem_mem _))) := by
-          intro x y hxy
-          induction hxy with
-          | rel u v huv =>
-            obtain ⟨e, heK, rfl, rfl⟩ := huv
-            exact .rel _ _ ⟨_, List.mem_dedup.mpr (List.mem_append_left _
-              (List.mem_map_of_mem heK)), rfl, rfl⟩
-          | refl => exact .refl _
-          | symm _ _ _ ih => exact .symm _ _ ih
-          | trans _ _ _ _ _ ih1 ih2 => exact .trans _ _ _ ih1 ih2
-        have h1 := hlift ia ib hK
-        have hfa : firstIdx R.dedup[ia] (List.mem_dedup.mp (List.getElem_mem _)) =
-            firstIdx R[a] (List.getElem_mem _) := by
-          simp [firstIdx, ia, List.getElem_idxOf]
-        have hfb : firstIdx R.dedup[ib] (List.mem_dedup.mp (List.getElem_mem _)) =
-            firstIdx R[b] (List.getElem_mem _) := by
-          simp [firstIdx, ib, List.getElem_idxOf]
-        rw [hfa, hfb] at h1
-        exact .trans _ _ _ (hdup_rel a) (.trans _ _ _ h1 (.symm _ _ (hdup_rel b)))
+        let dedupIdx (i : Fin R.length) : Fin R.dedup.length :=
+          ⟨R.dedup.idxOf R[i], List.idxOf_lt_length_iff.mpr
+            (List.mem_dedup.mpr (List.getElem_mem _))⟩
+        have hK := eqvGen_kruskalEdges_completeEdges (terminalCost δ R.dedup)
+          (dedupIdx a) (dedupIdx b)
+        have hlift : Relation.EqvGen (fun u v => ∃ e ∈ H, u = e.u ∧ v = e.v)
+            (liftIdx (dedupIdx a)) (liftIdx (dedupIdx b)) := by
+          refine ((Relation.EqvGen.equivalence _).comap liftIdx).eqvGen_iff.mp <| hK.mono ?_
+          rintro _ _ ⟨e, he, rfl, rfl⟩
+          exact .rel _ _ ⟨_, List.mem_dedup.mpr (List.mem_append_left _
+            (List.mem_map_of_mem he)), rfl, rfl⟩
+        refine .trans _ _ _ (hdup_rel a) (.trans _ _ _ ?_ (.symm _ _ (hdup_rel b)))
+        simpa [liftIdx, dedupIdx, firstIdx, List.getElem_idxOf] using hlift
       have hdup_w : totalWeight dupEdges = 0 := by
         refine List.sum_eq_zero fun n hn => ?_
         obtain ⟨e, he, rfl⟩ := List.mem_map.mp hn
@@ -1011,7 +993,7 @@ theorem leafCount_mul_edgeCost_steinerMST_le_of_diag {δ : α → α → ℕ} (h
         unfold totalWeight liftedK
         rw [List.map_map]
         refine congrArg List.sum (List.map_congr_left fun e he => ?_)
-        dsimp [firstIdx]
+        dsimp [liftIdx, firstIdx]
         rw [List.getElem_idxOf, List.getElem_idxOf]
         exact (mem_completeEdges.mp ((kruskalEdges_subperm _).subset he)).symm
       calc totalWeight (kruskalEdges (completeEdges (terminalCost δ R)))
@@ -1024,8 +1006,8 @@ theorem leafCount_mul_edgeCost_steinerMST_le_of_diag {δ : α → α → ℕ} (h
         _ = edgeCost δ (steinerMST δ R.dedup) := by rw [hlifted_w, hdup_w, Nat.add_zero]
   exact (Nat.mul_le_mul_left (leafCount T) hmst_le).trans hdedup
 
-/-- Any connecting edge list `T` contains a pruned tree `T'` connecting `R` with all leaves in `R`
-and cost at most `edgeCost δ T`. -/
+/-- If `T` connects the terminals `R`, there exists a tree connecting `R` of cost at most
+`edgeCost δ T` with every leaf in `R`. -/
 theorem exists_pruned_tree_of_connects {δ : α → α → ℕ} {R : List α} {T : List (α × α)}
     (hT : Connects T R) :
     ∃ T' : List (α × α), IsTreeEdges T' ∧ Connects T' R ∧
@@ -1063,17 +1045,13 @@ theorem exists_pruned_tree_of_connects {δ : α → α → ℕ} {R : List α} {T
       have hR_in_V {x : α} (hx : x ∈ r₀ :: R') : x ∈ V := by
         obtain ⟨y, hy, hxy⟩ := hother x
         exact (mem_vertices_of_eqvGen_ne (hT₀_conn x hx y hy) hxy).1
-      let vertex := (nodup_vertices T₀).getEquiv V
-      -- Kruskal works on finite indices. Extend the inverse away from `V`; only endpoints
-      -- of actual edges are used, and those belong to `V`.
-      let index (x : α) : Fin V.length :=
-        if hx : x ∈ V then vertex.symm ⟨x, hx⟩ else vertex.symm ⟨r₀, hR_in_V List.mem_cons_self⟩
-      have hindex (i : Fin V.length) : index V[i] = i := by
-        apply vertex.injective
-        apply Subtype.ext
-        simp [index, vertex, List.getElem_mem]
-      have hget {x : α} (hx : x ∈ V) : V[index x] = x := by
-        simp [index, vertex, hx, List.getElem_idxOf]
+      -- Every edge endpoint lies in V, where the representative index recovers the vertex.
+      have : Nonempty (Fin V.length) := ⟨(List.mem_iff_get.mp (hR_in_V List.mem_cons_self)).choose⟩
+      let index := Function.invFun V.get
+      have hindex (i : Fin V.length) : index V[i] = i :=
+        Function.leftInverse_invFun (nodup_vertices T₀).injective_get i
+      have hget {x : α} (hx : x ∈ V) : V[index x] = x :=
+        Function.invFun_eq (List.mem_iff_get.mp hx)
       let es := T₀.map fun e => (⟨index e.1, index e.2, δ e.1 e.2⟩ : WeightedEdge V.length ℕ)
       let F := kruskalEdges es
       let T₁ : List (α × α) := F.map fun f => (V[f.u], V[f.v])
@@ -1134,7 +1112,6 @@ theorem exists_pruned_tree_of_connects {δ : α → α → ℕ} {R : List α} {T
             exact (mem_vertices_of_eqvGen_ne (hT₁_connV x hx y (hR_in_V hy)) hxy).1
         have hcomp : (edgePartition F).numComponents = 1 := by
           rw [numComponents_edgePartition_eq_one_iff_connected]
-          have : Nonempty (Fin V.length) := ⟨index r₀⟩
           exact ⟨fun a b => (rel_edgePartition_iff_reachable F a b).mp
             ((rel_edgePartition_iff_eqvGen F a b).mpr (hF_conn a b))⟩
         have hacyc := (isAcyclic_iff F).mp (kruskalEdges_isAcyclic es)
