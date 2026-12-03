@@ -52,6 +52,13 @@ theorem stepWith_withInputMarker (d : Desc) (c : SCfg) (a : Option ℕ) :
     · next h => rw [h, hp]
     · next e h => rw [h, ← hm]
 
+/-- The input symbol matched by a table entry is within the description length. -/
+private theorem table_input_le {d : Desc} {e : Key × Act} (he : e ∈ d.table) :
+    e.1.input.getD 0 ≤ descLen d :=
+  (getD_le_length_eSym e.1.input).trans <| (eKey_input_length_le e.1).trans <|
+    (length_le_encProd_left eKey eAct e).trans <|
+    (length_le_encList_of_mem (encProd eKey eAct) he).trans (eDesc_table_length_le d)
+
 /-- Truncating an observed symbol strictly above the description length preserves every
 transition: both the oversized symbol and its cutoff miss every table key. -/
 theorem stepWith_clip (d : Desc) (c : SCfg) (a : Option ℕ) (n : ℕ)
@@ -68,7 +75,7 @@ theorem stepWith_clip (d : Desc) (c : SCfg) (a : Option ℕ) (n : ℕ)
         intro e he
         simp only [decide_eq_true_eq]
         intro heq
-        have hinput := input_le he
+        have hinput := table_input_le he
         rw [show e.1.input = some w from congrArg Key.input heq] at hinput
         exact (Nat.not_lt_of_le hinput) hw
       cases h : c.state with
@@ -96,7 +103,7 @@ theorem inputSymbol_le_of_lt_run_inputPos (d : Desc) (x : List ℕ) (j : ℕ) {p
       next e he =>
         have hk := List.find?_some he
         simp only [decide_eq_true_eq] at hk
-        have hs := input_le (List.mem_of_find?_eq_some he)
+        have hs := table_input_le (List.mem_of_find?_eq_some he)
         rw [hk] at hs
         suffices p = (run d x j).inputPos by simpa only [this, SCfg.key] using hs
         change p < moveInput _ _ e.2.inputTape at hp
