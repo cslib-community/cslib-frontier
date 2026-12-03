@@ -1780,28 +1780,12 @@ theorem card_altNeed1_compl_le_of_sparse {f : BooleanFunction n} {B : ℕ}
   let root := c.outputs 0
   have h0 : cornerValue p false root = true := (congrFun (hc (fun _ => false)) 0).trans hf0
   have h1 : cornerValue p true root = true := (congrFun (hc (fun _ => true)) 0).trans hf1
-  let fixed := altNeed1Inputs p root S
-  let free := Finset.univ \ fixed
-  let embed (u : free → Bool) (i : Fin n) : Bool :=
-    if hi : i ∈ free then u ⟨i, hi⟩ else true
-  have hAcc (u : free → Bool) : embed u ∈ acceptingTables f := by
-    rw [mem_acceptingTables]
-    have hTrace := altNeed1_sound p root h0 h1 S hS (embed u) fun i hi => by
-      have hNot : i ∉ free := fun h => (Finset.mem_sdiff.mp h).2 hi
-      simp [embed, hNot]
-    change c.eval interpretation (embed u) 0 = true at hTrace
-    rw [hc] at hTrace
-    exact hTrace
-  let into (u : free → Bool) : acceptingTables f := ⟨embed u, hAcc u⟩
-  have hInj : Function.Injective into := by
-    intro u v huv
-    funext i
-    simpa [into, embed, i.property] using congrFun (congrArg Subtype.val huv) i.val
-  have hCard : Fintype.card (free → Bool) ≤ (acceptingTables f).card := by
-    simpa only [Fintype.card_coe] using Fintype.card_le_of_injective into hInj
-  have hCard' : Fintype.card (free → Bool) ≤ 2 ^ B := hCard.trans hSparse
-  simp only [Fintype.card_fun, Fintype.card_coe, Fintype.card_bool] at hCard'
-  exact (Nat.pow_le_pow_iff_right (by decide : 1 < (2 : ℕ))).mp hCard'
+  refine card_univ_sdiff_le_of_accepts_agreeing hSparse (fun _ => true)
+    (altNeed1Inputs p root S) (fun x hx => ?_)
+  have hTrace := altNeed1_sound p root h0 h1 S hS x hx
+  change c.eval interpretation x 0 = true at hTrace
+  rwa [hc] at hTrace
+
 open scoped Classical in
 /-- Sparsity bounds the number of inputs omitted by the false-corner bypass. -/
 theorem card_altNeed0_compl_le_of_sparse {f : BooleanFunction n} {B : ℕ}
@@ -1816,28 +1800,12 @@ theorem card_altNeed0_compl_le_of_sparse {f : BooleanFunction n} {B : ℕ}
   let root := c.outputs 0
   have h0 : cornerValue p false root = true := (congrFun (hc (fun _ => false)) 0).trans hf0
   have h1 : cornerValue p true root = true := (congrFun (hc (fun _ => true)) 0).trans hf1
-  let fixed := altNeed0Inputs p root S
-  let free := Finset.univ \ fixed
-  let embed (u : free → Bool) (i : Fin n) : Bool :=
-    if hi : i ∈ free then u ⟨i, hi⟩ else false
-  have hAcc (u : free → Bool) : embed u ∈ acceptingTables f := by
-    rw [mem_acceptingTables]
-    have hTrace := altNeed0_sound p root h0 h1 S hS (embed u) fun i hi => by
-      have hNot : i ∉ free := fun h => (Finset.mem_sdiff.mp h).2 hi
-      simp [embed, hNot]
-    change c.eval interpretation (embed u) 0 = true at hTrace
-    rw [hc] at hTrace
-    exact hTrace
-  let into (u : free → Bool) : acceptingTables f := ⟨embed u, hAcc u⟩
-  have hInj : Function.Injective into := by
-    intro u v huv
-    funext i
-    simpa [into, embed, i.property] using congrFun (congrArg Subtype.val huv) i.val
-  have hCard : Fintype.card (free → Bool) ≤ (acceptingTables f).card := by
-    simpa only [Fintype.card_coe] using Fintype.card_le_of_injective into hInj
-  have hCard' : Fintype.card (free → Bool) ≤ 2 ^ B := hCard.trans hSparse
-  simp only [Fintype.card_fun, Fintype.card_coe, Fintype.card_bool] at hCard'
-  exact (Nat.pow_le_pow_iff_right (by decide : 1 < (2 : ℕ))).mp hCard'
+  refine card_univ_sdiff_le_of_accepts_agreeing hSparse (fun _ => false)
+    (altNeed0Inputs p root S) (fun x hx => ?_)
+  have hTrace := altNeed0_sound p root h0 h1 S hS x hx
+  change c.eval interpretation x 0 = true at hTrace
+  rwa [hc] at hTrace
+
 private theorem dualSteps_endpoint_values {p : Program signature n g} {root : Wire n g}
     (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true)
     {d : ℕ} {k : Fin g} {w : Wire n g} (h : DualSteps p root d k w) :
