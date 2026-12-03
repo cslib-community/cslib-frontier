@@ -106,33 +106,6 @@ def compPopBackSlotGenProg : (CompParams × (ℕ × ℕ)) × ℕ → Memory.Prog
       1 ≤ bCount N (compGmAt metaBase U w N s.mem) b ∧
       totalSlots N (compGmAt metaBase U w N s.mem) ≤ m_cap
 
--- Removing the last tail item exposes the same metadata in both layouts. The
--- effect proof and the realization precondition demote using that metadata.
-private theorem demoteSlabInv_and_cap_of_removeTail {metaBase itemBase U V w N m_cap b : ℕ}
-    {gm : ℕ → ℕ} {s_fix s : Memory.State}
-    (hb_pos : 0 < bucketBits N) (hslot : SlotStoreInv N gm) (hb : b < numBuckets N)
-    (hr_pos : 1 ≤ gm (gmRIdx b)) (hm_cap : totalSlots N gm ≤ m_cap)
-    (hcpl : FixedCoupled metaBase itemBase U V w N s_fix s)
-    (hgm : compGmAt metaBase U w N s.mem = gmRemoveTail N gm b)
-    (hr0 : compGmAt metaBase U w N s.mem (gmRIdx b) = 0)
-    (hq_pos : 0 < compGmAt metaBase U w N s.mem (gmQIdx b)) :
-    DemoteSlabInv U V (ghostW w) N (epochHashSpace U (ghostW w) N) 0 b s_fix ∧
-      totalSlots N (compGmAt metaBase U w N s.mem) ≤ m_cap := by
-  have htail := hslot.multi_tail hb_pos
-  obtain ⟨hslabs, htails, _, hotherR, hotherQ, _⟩ := gmRemoveTail_preserves_nonTail hb hr_pos htail
-  have hsize := hslot.multi_total_le hb_pos
-  unfold DemoteSlabInv
-  rw [← hcpl.gm_eq]
-  refine ⟨⟨hb, ?_, ?_, hr0, hq_pos, ?_, ?_⟩, ?_⟩
-  · rw [hgm]; exact tailBijection_gmRemoveTail hb hr_pos htail
-  · rw [hgm]; exact (slabBijection_gmRemoveTail hb hr_pos htail (hslot.multi_slab hb_pos)).2
-  · intro b' hb' hne
-    rw [hgm, hotherR b' hb' hne, hotherQ b' hb']
-    exact hslot.multi_r_bounds hb_pos b' hb'
-  · rw [hgm, hslabs, htails]; omega
-  · rw [totalSlots_multi_eq hb_pos] at hm_cap ⊢
-    rw [hgm, hslabs, htails]; omega
-
 /-- `compPopBackSlotGenProg` maintains `FixedCoupled` with `popBackSlotProg`, preserves outside
 memory via `CompOpFrame`, and satisfies the `O(1)` amortized `memoryCost` bound against
 `98 * slotPotential N gm`. -/
@@ -269,8 +242,10 @@ theorem compPopBackSlotGenProg_effect {metaBase itemBase U V w N m_cap b : ℕ}
       have hs_fix'_eq : s_fix' = (Memory.spec 0).clientState s_fix₁
           (demoteSlabProg U V (ghostW w) N (epochHashSpace U (ghostW w) N) (0, b)) :=
         hstateFix.trans (ite_eq_left ⟨hr0, hq_pos⟩)
-      obtain ⟨hpre_dem, hm_cap1⟩ := demoteSlabInv_and_cap_of_removeTail hb_pos hslot hb
-        hr_pos hm_cap hcpl1 hgm1_eq (hrb1_s.trans hr0) (hqb1_s ▸ hq_pos)
+      obtain ⟨_, _, hcount, hdemote⟩ := removeTail_slab_spec hb_pos hslot hb hr_pos hgm1_eq
+        hcpl1.gm_eq
+      have hpre_dem := hdemote (hrb1_s.trans hr0) (hqb1_s ▸ hq_pos)
+      have hm_cap1 := Nat.le_of_succ_le (hcount.le.trans hm_cap)
       obtain ⟨hfr2, hcpl2, hcost2⟩ :=
         compDemoteSlab_effect (henv.of_mem_eq (s' := s₁) (by rw [hfr1.frontier_eq]))
           hb_pos hpre_dem hcpl1 hm_cap1
@@ -343,8 +318,9 @@ private theorem realizesBounded_compPopBackMultiGen :
     rw [clientResult_readCompGMGenProg hr_lt, clientState_readCompGMGenProg,
       clientResult_readCompGMGenProg hq_lt, clientState_readCompGMGenProg]
     refine ⟨henv1.compMetaEnv, fun hr0 hq => ?_⟩
-    obtain ⟨hpre, hcap⟩ := demoteSlabInv_and_cap_of_removeTail hb_pos hslot hb hr_pos hm_cap
-      hcpl1 hgm1 hr0 hq
+    obtain ⟨_, _, hcount, hdemote⟩ := removeTail_slab_spec hb_pos hslot hb hr_pos hgm1 hcpl1.gm_eq
+    have hcap := Nat.le_of_succ_le (hcount.le.trans hm_cap)
+    have hpre := hdemote hr0 hq
     exact ⟨U, V, N, m_cap, _, rfl, henv1, hb_pos, hpre, hcpl1, hcap⟩
 
 private def CompPopBackSinglePre (w : ℕ) : CompParams × ℕ → Memory.State → Prop
@@ -425,8 +401,9 @@ theorem validProg_compPopBackSlotGen {w : ℕ} {d : (CompParams × (ℕ × ℕ))
     rw [clientState_readCompGMGenProg, clientResult_readCompGMGenProg hq_lt]
     refine validProg_ite (fun hr0_eq => ?_) (fun _ => validProg_pure ())
     refine validProg_ite (fun hq_pos_eq => ?_) (fun _ => validProg_pure ())
-    obtain ⟨hpre, hcap⟩ := demoteSlabInv_and_cap_of_removeTail hb_pos hslot hb hr_pos hm_cap
-      hcpl1 hgm1 hr0_eq hq_pos_eq
+    obtain ⟨_, _, hcount, hdemote⟩ := removeTail_slab_spec hb_pos hslot hb hr_pos hgm1 hcpl1.gm_eq
+    have hcap := Nat.le_of_succ_le (hcount.le.trans hm_cap)
+    have hpre := hdemote hr0_eq hq_pos_eq
     exact validProg_compDemoteSlabGen ⟨U, V, N, m_cap, _, rfl, henv1, hb_pos, hpre, hcpl1, hcap⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct

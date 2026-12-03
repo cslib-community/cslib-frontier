@@ -665,8 +665,7 @@ theorem validProg_popBackSlot {U V w n_max h_space : ℕ}
     valid_prog
   · have hb_pos : 0 < bucketBits n_max := Nat.pos_of_ne_zero hb0
     have hr0_pos := pos_gmRIdx_of_pos_bCount hb_pos hinv hb hbc
-    have htot₀ := hinv.multi_total_le hb_pos
-    obtain ⟨_, _, _, htail1, hslab1, htot1, _, _, hother1, -⟩ :=
+    obtain ⟨hdemote, _⟩ :=
       popBackTailRemove_effect (U := U) (V := V) (h_space := h_space) hw hb_pos s hinv hb hbc
     have hr_idx_lt : 4 + 3 * b' + 1 < globalMetaLen n_max := gmRIdx_lt hb_pos hb
     have hq_idx_lt : 4 + 3 * b' < globalMetaLen n_max := gmQIdx_lt hb_pos hb
@@ -675,15 +674,10 @@ theorem validProg_popBackSlot {U V w n_max h_space : ℕ}
         (hinv.multi_tail hb_pos) hb hr0_pos) ?_
     generalize
       (Memory.spec 0).clientState s (removeLastTailItemProg U V w n_max h_space (base', b')) = s₁
-      at htail1 hslab1 htot1 hother1 ⊢
+      at hdemote ⊢
     valid_prog with [clientState_readGMProg,
       clientResult_readGMProg s₁ hr_idx_lt, clientResult_readGMProg s₁ hq_idx_lt]
-    have htot1_le : gmAt base' U V w n_max h_space s₁.mem 0 * slabSize n_max +
-        gmAt base' U V w n_max h_space s₁.mem 1 ≤ n_max := by dsimp only at htot₀ htot1 ⊢; omega
-    refine validProg_demoteSlab (d := (base', b')) hw hnU hU hV hb_pos hdenv
-      ⟨hb, htail1, hslab1, ‹_›, ‹_›, fun b'' hb'' hne => ?_, htot1_le⟩
-    rw [(hother1 b'' hb'' hne).1, (hother1 b'' hb'' hne).2]
-    exact hinv.multi_r_bounds hb_pos b'' hb''
+    exact validProg_demoteSlab (d := (base', b')) hw hnU hU hV hb_pos hdenv (hdemote ‹_› ‹_›)
 
 /-! ## Section 4: Micro-Chain Accessors, Prepend/Unlink, and Search Loops -/
 
