@@ -53,6 +53,7 @@ register_result "semantic-polynomial-calculus-simulation" where
   theorems := [
     Cslib.Logic.PL.SemanticPC.exists_eq_mul_add_mul,
     Cslib.Logic.PL.SemanticPC.mem_cubeDerivable_of_semantic,
+    Cslib.Logic.PL.SemanticPC.mem_cubeDerivable_of_isSemanticDerivation,
     Cslib.Logic.PL.SemanticPC.RefutableInDegree.one_mem_cubeDerivable
   ]
   review := .recorded
@@ -63,8 +64,9 @@ register_result "semantic-polynomial-calculus-simulation" where
     degree that of BitString.lowDegree. If g vanishes wherever f₁ and f₂ do and f₂, g have degree \
     at most d, then g = h₁f₁ + h₂f₂ with h₁, h₂ of degree at most 2d (the degree of f₁ is not \
     used). If moreover f₁ has degree at most d and f₁, f₂ are derivable in degree 3d, so is g, in \
-    PC.cubeDerivable, polynomial calculus in the Boolean quotient. A semantic refutation of degree \
-    at most d gives a refutation of degree at most 3d there."
+    PC.cubeDerivable, polynomial calculus in the Boolean quotient. Every line of a semantic \
+    derivation with lines of degree at most d is derivable there in degree 3d, so a semantic \
+    refutation of degree at most d gives a refutation of degree at most 3d."
 
 register_result "pseudo-reduction-lemma" where
   title := "Pseudo-reduction operators: the degree lower bound lemma and its completeness"

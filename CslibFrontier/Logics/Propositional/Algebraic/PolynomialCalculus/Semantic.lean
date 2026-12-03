@@ -28,9 +28,11 @@ This is Lemma 2.1 of the report: if `g` vanishes wherever `f₁` and `f₂` do, 
 `g = g (1 + f₂) f₁ + g f₂` (`Cslib.Logic.PL.SemanticPC.exists_eq_mul_add_mul`), so `g` is
 derivable from `f₁` and `f₂` in degree `3 d`
 (`Cslib.Logic.PL.SemanticPC.mem_cubeDerivable_of_semantic`). Applying this to every inference
-turns a semantic refutation into a polynomial calculus refutation of degree `3 d` on the cube
-(`Cslib.Logic.PL.SemanticPC.RefutableInDegree.one_mem_cubeDerivable`), and into a formal one with
-the Boolean axioms of degree one more
+shows that every line of a semantic derivation with lines of degree at most `d` is derivable in
+degree `3 d` (`Cslib.Logic.PL.SemanticPC.mem_cubeDerivable_of_isSemanticDerivation`). So a semantic
+refutation gives a polynomial calculus refutation of degree `3 d` on the cube
+(`Cslib.Logic.PL.SemanticPC.RefutableInDegree.one_mem_cubeDerivable`), and a formal one with the
+Boolean axioms of degree one more
 (`Cslib.Logic.PL.SemanticPC.RefutableInDegree.pc_refutableInDegree`).
 
 ## Main definitions
@@ -42,6 +44,8 @@ the Boolean axioms of degree one more
 * `Cslib.Logic.PL.SemanticPC.exists_eq_mul_add_mul`,
   `Cslib.Logic.PL.SemanticPC.mem_cubeDerivable_of_semantic`: one semantic inference in polynomial
   calculus.
+* `Cslib.Logic.PL.SemanticPC.mem_cubeDerivable_of_isSemanticDerivation`: the simulation of
+  derivations.
 * `Cslib.Logic.PL.SemanticPC.RefutableInDegree.one_mem_cubeDerivable`,
   `Cslib.Logic.PL.SemanticPC.RefutableInDegree.pc_refutableInDegree`: the simulation of
   refutations.
@@ -98,26 +102,32 @@ theorem mem_cubeDerivable_of_semantic (h₁ : f₁ ∈ cubeDerivable F (3 * d))
   exact add_mem (mul_mem_cubeDerivable h₁ hf₁ ha (by omega))
     (mul_mem_cubeDerivable h₂ hf₂ hb (by omega))
 
-/-- **Polynomial calculus simulates semantic polynomial calculus**: a semantic refutation of degree
-at most `d` gives a polynomial calculus refutation, on the cube, of degree at most `3 d`. -/
+/-- **Polynomial calculus simulates semantic derivations**: every line of a semantic derivation
+with lines of degree at most `d` is derivable, on the cube, in degree `3 d`. -/
+theorem mem_cubeDerivable_of_isSemanticDerivation {k : ℕ} {L : Fin k → (V → Bool) → ZMod 2}
+    (hL : ∀ j, L j ∈ lowDegree (ZMod 2) V d)
+    (hder : IsSemanticDerivation ((fun f => {x | f x = 0}) '' F) fun j => {x | L j x = 0})
+    (j : Fin k) : L j ∈ cubeDerivable F (3 * d) := by
+  induction j using WellFoundedLT.induction with | _ j ih => ?_
+  rcases hder j with ⟨f, hf, hfL⟩ | huniv | ⟨i₁, i₂, h₁, h₂, hsub⟩
+  · obtain rfl := injective_setOf_eq_zero hfL
+    exact mem_cubeDerivable_of_mem hf (lowDegree_mono (by omega) (hL j))
+  · have : L j = 0 := injective_setOf_eq_zero (huniv.trans (by simp))
+    rw [this]
+    exact zero_mem _
+  · exact mem_cubeDerivable_of_semantic (ih i₁ h₁) (hL i₁) (ih i₂ h₂) (hL i₂) (hL j)
+      fun x hx₁ hx₂ => hsub ⟨hx₁, hx₂⟩
+
+/-- **Polynomial calculus simulates semantic refutations**: a semantic refutation of degree at most
+`d` gives a polynomial calculus refutation, on the cube, of degree at most `3 d`. -/
 theorem RefutableInDegree.one_mem_cubeDerivable (h : RefutableInDegree F d) :
     (1 : (V → Bool) → ZMod 2) ∈ cubeDerivable F (3 * d) := by
   obtain ⟨k, L, hL, hder, j₀, hj₀⟩ := h
-  have key : ∀ j, L j ∈ cubeDerivable F (3 * d) := fun j => by
-    induction j using WellFoundedLT.induction with | _ j ih => ?_
-    rcases hder j with ⟨f, hf, hfL⟩ | huniv | ⟨i₁, i₂, h₁, h₂, hsub⟩
-    · obtain rfl := injective_setOf_eq_zero hfL
-      exact mem_cubeDerivable_of_mem hf (lowDegree_mono (by omega) (hL j))
-    · have : L j = 0 := injective_setOf_eq_zero (huniv.trans (by simp))
-      rw [this]
-      exact zero_mem _
-    · exact mem_cubeDerivable_of_semantic (ih i₁ h₁) (hL i₁) (ih i₂ h₂) (hL i₂) (hL j)
-        fun x hx₁ hx₂ => hsub ⟨hx₁, hx₂⟩
   -- the line without zeros is the constant `1`
   have : L j₀ = 1 := funext fun x => by
     have h01 : ∀ a : ZMod 2, a ≠ 0 → a = 1 := by decide
     exact h01 _ (Set.eq_empty_iff_forall_notMem.1 hj₀ x)
-  exact this ▸ key j₀
+  exact this ▸ mem_cubeDerivable_of_isSemanticDerivation hL hder j₀
 
 /-- A semantic refutation of degree at most `d` of the functions of inputs `G` gives a formal
 polynomial calculus refutation of `G` with the Boolean axioms of degree at most `e + 1`, for every
