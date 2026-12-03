@@ -27,7 +27,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ReplayVerdict
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Foundations.Data.List.RowMajor
-import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Foundations.Data.Nat.Doubling
 import Mathlib.Algebra.MvPolynomial.Degrees
 import Mathlib.Algebra.MvPolynomial.Rename
@@ -338,11 +337,11 @@ private theorem computableInPolyTime_fieldGates (s : ℕ) :
     have harg0 := ite_decide (binary_lt' hiB (hwidth.comp ha))
       (ite' hgt' hoffi (binary_add' (binary_add' haN (const 2)) hoffi))
       (ite' hgt' haN (binary_add' haN (const 1)))
-    have hcbB := binary_add' (binary_mul' (const 2) haN) (const 2)
+    have hcbB := (computableInPolyTime_chainBase s).comp ha
     have harg1 := ite_decide (decide_eq' hiB (const 0))
       (ite' (hinit.comp ha) (binary_add' haN (const 1)) haN)
       (binary_add' (binary_add' hcbB (binary_mul' (const j) haP)) (binary_sub' hiB (const 1)))
-    unfold Decoder.chainGate Decoder.chainBase
+    unfold Decoder.chainGate
     exact hop.prod (harg0.cons' (harg1.cons' (const [])))
   -- Region 4: decoder tree on `m = Nat.size a.1.length`, with `2 ^ ℓ ≤ 2 * a.1.length + 1`.
   have htree : ComputableInPolyTime (fun a : DecoderArg =>
