@@ -9,11 +9,11 @@ module
 
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.DirectSum
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.WireExponent
+public import Mathlib.Data.Fin.Tuple.Basic
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerRank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Basic
-import Mathlib.Data.Fin.Tuple.Basic
 
 /-!
 # Matrix rank as a spectral point on two parties
@@ -32,7 +32,7 @@ open scoped Kronecker Matrix
 variable {K : Type}
 
 /-- The coefficient matrix of a two-party tensor, with party zero indexing rows. -/
-def toMatrix (t : PartyTensor K (Fin 2)) : Matrix (t.Index 0) (t.Index 1) K :=
+@[expose] def toMatrix (t : PartyTensor K (Fin 2)) : Matrix (t.Index 0) (t.Index 1) K :=
   Matrix.of fun i j => t.entry ((piFinTwoEquiv t.Index).symm (i, j))
 
 variable [Field K]

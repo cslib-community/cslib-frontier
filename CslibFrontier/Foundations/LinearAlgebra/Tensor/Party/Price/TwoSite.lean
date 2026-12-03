@@ -15,7 +15,8 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Exact
 
 Place the legs at two sites, group the legs at each site, and take the rank of the resulting
 matrix. The price of a nonzero tensor is the distance between the sites times the base-two
-logarithm of this rank. This realizes the cut example of [OpenAI2026EuclideanSpectrum, §§2.1–2.2].
+logarithm of this rank. This is the two-site specialization of the cut example in
+[OpenAI2026EuclideanSpectrum, §§2.1–2.2]. The direct-sum law applies to tensors on the two sites.
 -/
 
 public section
