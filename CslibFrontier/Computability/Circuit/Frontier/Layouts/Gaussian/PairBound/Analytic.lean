@@ -928,35 +928,29 @@ private theorem twoVertexCost_le_tree12 :
     ∀ b0 b1 b2 b3 : Bool,
       4 * twoVertexCost b0 b1 b2 b3 ≤ 4 * (bDiff b0 b1 + bDiff b2 b3 + bDiff b1 b2) := by decide
 
+omit [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] in
+private theorem bDiff_zero_eq_indicator (a b : E) :
+    (fun x : E => (bDiff (decide (⟪a, x⟫ < 0)) (decide (⟪b, x⟫ < 0)) : ℝ)) =
+      {x | (0 : ℝ) ∈ Ι ⟪a, x⟫ ⟪b, x⟫}.indicator (1 : E → ℝ) := by
+  funext x
+  rw [bDiff_eq_indicator_uIoc]
+  by_cases hm : (0 : ℝ) ∈ Ι ⟪a, x⟫ ⟪b, x⟫ <;>
+    simp only [mem_ofPred_eq, hm, not_false_eq_true, indicator_of_mem, indicator_of_notMem,
+      Pi.one_apply]
+
 private theorem integral_bDiff_zero {a b : E} (ha : ‖a‖ = 1) (hb : ‖b‖ = 1) :
     ∫ x, (bDiff (decide (⟪a, x⟫ < 0)) (decide (⟪b, x⟫ < 0)) : ℝ) ∂stdGaussian E =
       arccos ⟪a, b⟫ / π := by
-  set S : Set E := {x | (0 : ℝ) ∈ Ι ⟪a, x⟫ ⟪b, x⟫}
-  have hSm : MeasurableSet S := measurableSet_setOf_mem_uIoc (by fun_prop) (by fun_prop) 0
-  have hcongr : (fun x : E => (bDiff (decide (⟪a, x⟫ < 0)) (decide (⟪b, x⟫ < 0)) : ℝ)) =
-      S.indicator (1 : E → ℝ) := by
-    funext x
-    rw [bDiff_eq_indicator_uIoc]
-    by_cases hm : (0 : ℝ) ∈ Ι ⟪a, x⟫ ⟪b, x⟫ <;>
-      simp only [S, mem_ofPred_eq, hm, not_false_eq_true, indicator_of_mem, indicator_of_notMem,
-        Pi.one_apply]
-  rw [hcongr, integral_indicator_one hSm]
+  rw [bDiff_zero_eq_indicator,
+    integral_indicator_one (measurableSet_setOf_mem_uIoc (by fun_prop) (by fun_prop) 0)]
   exact measureReal_stdGaussian_zero_mem_uIoc_eq_arccos ha hb
 
 private theorem integrable_bDiff_zero (a b : E) :
     Integrable (fun x : E => (bDiff (decide (⟪a, x⟫ < 0)) (decide (⟪b, x⟫ < 0)) : ℝ))
       (stdGaussian E) := by
-  set S : Set E := {x | (0 : ℝ) ∈ Ι ⟪a, x⟫ ⟪b, x⟫}
-  have hSm : MeasurableSet S := measurableSet_setOf_mem_uIoc (by fun_prop) (by fun_prop) 0
-  have hcongr : (fun x : E => (bDiff (decide (⟪a, x⟫ < 0)) (decide (⟪b, x⟫ < 0)) : ℝ)) =
-      S.indicator (1 : E → ℝ) := by
-    funext x
-    rw [bDiff_eq_indicator_uIoc]
-    by_cases hm : (0 : ℝ) ∈ Ι ⟪a, x⟫ ⟪b, x⟫ <;>
-      simp only [S, mem_ofPred_eq, hm, not_false_eq_true, indicator_of_mem, indicator_of_notMem,
-        Pi.one_apply]
-  rw [hcongr]
-  exact (integrable_const 1).indicator hSm
+  rw [bDiff_zero_eq_indicator]
+  exact (integrable_const 1).indicator
+    (measurableSet_setOf_mem_uIoc (by fun_prop) (by fun_prop) 0)
 
 private theorem integral_bDiff_prod_eq_rect {u : Fin 4 → E} (hu : ∀ i, ‖u i‖ = 1) :
     ∫ x, ((bDiff (decide (⟪u 0, x⟫ < 0)) (decide (⟪u 1, x⟫ < 0)) *
@@ -1526,15 +1520,16 @@ private theorem orth_decomp {w₁ w₂ : E}
   simp only [w_perp, α, inner_sub_left, real_inner_smul_left]
   ring
 
+private theorem integrable_sq_inner_stdGaussian (w : E) :
+    Integrable (fun x : E => ⟪w, x⟫ ^ 2) (stdGaussian E) :=
+  ((stdGaussian_map_inner (E := E) w) ▸
+    integrable_sq_gaussianReal (‖w‖₊ ^ 2)).comp_measurable (by fun_prop)
+
 private theorem integrable_abs_mul_abs_inner (w₁ w₂ : E) :
     Integrable (fun x : E => |⟪w₁, x⟫| * |⟪w₂, x⟫|) (stdGaussian E) := by
-  have hm1 : Integrable (fun x : E => ⟪w₁, x⟫ ^ 2) (stdGaussian E) :=
-    ((stdGaussian_map_inner (E := E) w₁) ▸
-      integrable_sq_gaussianReal (‖w₁‖₊ ^ 2)).comp_measurable (by fun_prop)
-  have hm2 : Integrable (fun x : E => ⟪w₂, x⟫ ^ 2) (stdGaussian E) :=
-    ((stdGaussian_map_inner (E := E) w₂) ▸
-      integrable_sq_gaussianReal (‖w₂‖₊ ^ 2)).comp_measurable (by fun_prop)
-  refine Integrable.mono' ((hm1.add hm2).div_const 2) (by fun_prop) (ae_of_all _ fun x => ?_)
+  refine Integrable.mono'
+    (((integrable_sq_inner_stdGaussian w₁).add (integrable_sq_inner_stdGaussian w₂)).div_const 2)
+    (by fun_prop) (ae_of_all _ fun x => ?_)
   rw [Real.norm_eq_abs, abs_of_nonneg (by positivity)]
   change |⟪w₁, x⟫| * |⟪w₂, x⟫| ≤ (⟪w₁, x⟫ ^ 2 + ⟪w₂, x⟫ ^ 2) / 2
   nlinarith [sq_nonneg (|⟪w₁, x⟫| - |⟪w₂, x⟫|), sq_abs ⟪w₁, x⟫, sq_abs ⟪w₂, x⟫]
@@ -1548,12 +1543,8 @@ private theorem integral_sq_inner_stdGaussian (w : E) :
 
 private theorem integral_abs_mul_abs_le_half_sum (w₁ w₂ : E) :
     ∫ x, |⟪w₁, x⟫| * |⟪w₂, x⟫| ∂stdGaussian E ≤ (‖w₁‖ ^ 2 + ‖w₂‖ ^ 2) / 2 := by
-  have hm1 : Integrable (fun x : E => ⟪w₁, x⟫ ^ 2) (stdGaussian E) :=
-    ((stdGaussian_map_inner (E := E) w₁) ▸
-      integrable_sq_gaussianReal (‖w₁‖₊ ^ 2)).comp_measurable (by fun_prop)
-  have hm2 : Integrable (fun x : E => ⟪w₂, x⟫ ^ 2) (stdGaussian E) :=
-    ((stdGaussian_map_inner (E := E) w₂) ▸
-      integrable_sq_gaussianReal (‖w₂‖₊ ^ 2)).comp_measurable (by fun_prop)
+  have hm1 := integrable_sq_inner_stdGaussian w₁
+  have hm2 := integrable_sq_inner_stdGaussian w₂
   have hmono : ∫ x, |⟪w₁, x⟫| * |⟪w₂, x⟫| ∂stdGaussian E ≤
       ∫ x, (⟪w₁, x⟫ ^ 2 + ⟪w₂, x⟫ ^ 2) / 2 ∂stdGaussian E :=
     integral_mono (integrable_abs_mul_abs_inner w₁ w₂) ((hm1.add hm2).div_const 2) fun x => by
@@ -2321,6 +2312,68 @@ private theorem measureReal_planarRect_cond_le {p_x p_y w_u w_v : E} {b1 b2 rb v
   have hmono := integral_mono hint_lhs (hg_int.div_const (2 * π * √D)) hpt
   rwa [integral_div] at hmono
 
+private theorem pairCxMax_nonneg {u v x y d : ℝ} (hu : 0 ≤ u) (hv : 0 ≤ v)
+    (hx0 : 0 ≤ x) (hx1 : x < 1) (hy0 : 0 ≤ y) (hy1 : y < 1) :
+    0 ≤ pairCxMax u v x y d := by
+  unfold pairCxMax pairCxp
+  have : 0 < 1 - x := by linarith
+  have : 0 < 1 - y := by linarith
+  have : 0 < 1 + x := by linarith
+  have : 0 < 1 + y := by linarith
+  exact le_trans (by positivity) (le_max_left _ _)
+
+private theorem pairCost_zero_le_of_planarRect_bound {u : Fin 4 → E} (hu : ∀ i, ‖u i‖ = 1)
+    (hD : 0 < (1 + pairSab u) / 2 * ((1 + pairScd u) / 2) - pairRb u ^ 2)
+    (g : ℝ × ℝ → ℝ) {B : ℝ}
+    (hg_nn : ∀ q, 0 ≤ g q)
+    (hg_vol : 0 ≤ (1 + pairSab u) / 2 → 0 ≤ (1 + pairScd u) / 2 → ∀ ξ η,
+      volume (planarRectSet
+        (pairO1 u / ((1 + pairSab u) / 2 * ((1 + pairScd u) / 2) - pairRb u ^ 2))
+        (pairO2 u / ((1 + pairSab u) / 2 * ((1 + pairScd u) / 2) - pairRb u ^ 2))
+        (pairRb u) ((1 + pairSab u) / 2) ((1 + pairScd u) / 2) ξ η) ≤ ENNReal.ofReal (g (ξ, η)))
+    (hg_int : ∀ w_u w_v : E,
+      ‖w_u‖ ^ 2 = (1 - pairSab u) / 2 - pairO1 u ^ 2 * ((1 + pairSab u) / 2) /
+        ((1 + pairSab u) / 2 * ((1 + pairScd u) / 2) - pairRb u ^ 2) →
+      ‖w_v‖ ^ 2 = (1 - pairScd u) / 2 - pairO2 u ^ 2 * ((1 + pairScd u) / 2) /
+        ((1 + pairSab u) / 2 * ((1 + pairScd u) / 2) - pairRb u ^ 2) →
+      ⟪w_u, w_v⟫ = pairTau u + pairO1 u * pairO2 u * pairRb u /
+        ((1 + pairSab u) / 2 * ((1 + pairScd u) / 2) - pairRb u ^ 2) →
+      Integrable (fun x => g (⟪w_u, x⟫, ⟪w_v, x⟫)) (stdGaussian E) ∧
+        ∫ x, g (⟪w_u, x⟫, ⟪w_v, x⟫) ∂stdGaussian E ≤ B) :
+    let D := (1 + pairSab u) / 2 * ((1 + pairScd u) / 2) - pairRb u ^ 2
+    pairCost u 0 ≤
+      (arccos ⟪u 0, u 1⟫ + arccos ⟪u 2, u 3⟫) / (2 * π) +
+      (arccos ⟪u 0, u 2⟫ + arccos ⟪u 1, u 3⟫ + arccos ⟪u 0, u 3⟫ + arccos ⟪u 1, u 2⟫) / (4 * π) +
+      B / (4 * π * √D) := by
+  intro D
+  set vx := (1 + pairSab u) / 2
+  set vy := (1 + pairScd u) / 2
+  set rb := pairRb u
+  set u1 := pairO1 u / D
+  set u2 := pairO2 u / D
+  obtain ⟨hpx, hpy, hpxy, ho_1, ho_2, ho_3, ho_4, hwu_sq, hwv_sq, hwuv, hiff⟩ :=
+    pair_orth_residuals hu hD
+  set p_x := (1 / 2 : ℝ) • (u 0 + u 1)
+  set p_y := (1 / 2 : ℝ) • (u 2 + u 3)
+  set d_x := (1 / 2 : ℝ) • (u 0 - u 1)
+  set d_y := (1 / 2 : ℝ) • (u 2 - u 3)
+  set w_u := d_x + (u1 * rb) • p_x - (u1 * vx) • p_y
+  set w_v := d_y - (u2 * vy) • p_x + (u2 * rb) • p_y
+  obtain ⟨hg_i, hg_eval⟩ := hg_int w_u w_v hwu_sq hwv_sq hwuv
+  have hD_p : 0 < ‖p_x‖ ^ 2 * ‖p_y‖ ^ 2 - ⟪p_x, p_y⟫ ^ 2 := by rwa [hpx, hpy, hpxy]
+  have hcond := measureReal_planarRect_cond_le (b1 := u1) (b2 := u2) (rb := rb) (vx := vx)
+    (vy := vy) ho_1 ho_2 ho_3 ho_4 hD_p hg_i hg_nn
+    (hg_vol ((sq_nonneg ‖p_x‖).trans_eq hpx) ((sq_nonneg ‖p_y‖).trans_eq hpy))
+  have hset_eq : {x : E | |⟪p_x, x⟫| < |⟪d_x, x⟫| ∧ |⟪p_y, x⟫| < |⟪d_y, x⟫|} =
+      {x : E | (⟪p_x, x⟫, ⟪p_y, x⟫) ∈ planarRectSet u1 u2 rb vx vy ⟪w_u, x⟫ ⟪w_v, x⟫} := by
+    ext x; exact hiff x
+  rw [pairCost_zero_eq_ch_add_half_rect hu, hset_eq]
+  rw [hpx, hpy, hpxy] at hcond
+  have hpiD : 0 < 2 * π * √D := by have := pi_pos; have := sqrt_pos.mpr hD; positivity
+  have hstep := hcond.trans (div_le_div_of_nonneg_right hg_eval hpiD.le)
+  have hhalf : 1 / 2 * (B / (2 * π * √D)) = B / (4 * π * √D) := by ring
+  linarith
+
 theorem pairCost_zero_le_planar_out {u : Fin 4 → E} (hu : ∀ i, ‖u i‖ = 1)
     (ho1 : 0 ≤ pairO1 u) (ho2 : 0 ≤ pairO2 u) (hrb : 0 < pairRb u)
     {C_ex : ℝ} (_hC_ex : 0 ≤ C_ex)
@@ -2362,91 +2415,51 @@ theorem pairCost_zero_le_planar_out {u : Fin 4 → E} (hu : ∀ i, ‖u i‖ = 1
       (pairCxMax u2 vy x1 x2 detM * K00 + pairCxMax u1 vx x2 x1 detM * K11 +
         pairCAB x1 x2 P detM * (C_ex * √(K00 * K11))) / (4 * π * √D) := by
   intro vx vy rb D u1 u2 x1 x2 P detM K00 K11
-  obtain ⟨hpx, hpy, hpxy, ho_1, ho_2, ho_3, ho_4, hwu_sq, hwv_sq, hwuv, hiff⟩ :=
-    pair_orth_residuals hu hD
-  set p_x := (1 / 2 : ℝ) • (u 0 + u 1)
-  set p_y := (1 / 2 : ℝ) • (u 2 + u 3)
-  set d_x := (1 / 2 : ℝ) • (u 0 - u 1)
-  set d_y := (1 / 2 : ℝ) • (u 2 - u 3)
-  set w_u := d_x + (u1 * rb) • p_x - (u1 * vx) • p_y
-  set w_v := d_y - (u2 * vy) • p_x + (u2 * rb) • p_y
-  have hvx_nn : 0 ≤ vx := (sq_nonneg ‖p_x‖).trans_eq hpx
-  have hvy_nn : 0 ≤ vy := (sq_nonneg ‖p_y‖).trans_eq hpy
   have hu1_nn : 0 ≤ u1 := div_nonneg ho1 hD.le
   have hu2_nn : 0 ≤ u2 := div_nonneg ho2 hD.le
+  have hx1_nn : 0 ≤ x1 := mul_nonneg hu1_nn hrb.le
+  have hx2_nn : 0 ≤ x2 := mul_nonneg hu2_nn hrb.le
   have habs_u1 : |u1| = u1 := abs_of_nonneg hu1_nn
   have habs_u2 : |u2| = u2 := abs_of_nonneg hu2_nn
-  have hcx_nn : 0 ≤ pairCxMax u2 vy x1 x2 detM := by
-    unfold pairCxMax pairCxp
-    refine le_trans ?_ (le_max_left _ _)
-    have h1mx1 : 0 < 1 - x1 := by linarith
-    have h1mx2 : 0 < 1 - x2 := by linarith
-    have h1px1 : 0 < 1 + x1 := by linarith [mul_nonneg hu1_nn hrb.le]
-    have h1px2 : 0 < 1 + x2 := by linarith [mul_nonneg hu2_nn hrb.le]
-    positivity
-  have hce_nn : 0 ≤ pairCxMax u1 vx x2 x1 detM := by
-    unfold pairCxMax pairCxp
-    refine le_trans ?_ (le_max_left _ _)
-    have h1mx1 : 0 < 1 - x1 := by linarith
-    have h1mx2 : 0 < 1 - x2 := by linarith
-    have h1px1 : 0 < 1 + x1 := by linarith [mul_nonneg hu1_nn hrb.le]
-    have h1px2 : 0 < 1 + x2 := by linarith [mul_nonneg hu2_nn hrb.le]
-    positivity
+  obtain ⟨hpx, hpy, -⟩ := pair_orth_residuals hu hD
+  have hvx_nn : 0 ≤ vx := (sq_nonneg _).trans_eq hpx
+  have hvy_nn : 0 ≤ vy := (sq_nonneg _).trans_eq hpy
+  have hcx_nn : 0 ≤ pairCxMax u2 vy x1 x2 detM :=
+    pairCxMax_nonneg hu2_nn hvy_nn hx1_nn hx1 hx2_nn hx2
+  have hce_nn : 0 ≤ pairCxMax u1 vx x2 x1 detM :=
+    pairCxMax_nonneg hu1_nn hvx_nn hx2_nn hx2 hx1_nn hx1
   have hcAB_nn : 0 ≤ pairCAB x1 x2 P detM := by
     unfold pairCAB
-    have hx1_nn : 0 ≤ x1 := mul_nonneg hu1_nn hrb.le
-    have hx2_nn : 0 ≤ x2 := mul_nonneg hu2_nn hrb.le
-    have h1x1 : 0 < 1 - x1 ^ 2 := by nlinarith
-    have h1x2 : 0 < 1 - x2 ^ 2 := by nlinarith
-    have h1mx1 : 0 < 1 - x1 := by linarith
-    have h1mx2 : 0 < 1 - x2 := by linarith
-    have hP_nn : 0 ≤ P := by dsimp only [P]; positivity
+    have : 0 < 1 - x1 ^ 2 := by nlinarith
+    have : 0 < 1 - x2 ^ 2 := by nlinarith
+    have : 0 < 1 - x1 := by linarith
+    have : 0 < 1 - x2 := by linarith
+    have : 0 ≤ P := by dsimp only [P]; positivity
     positivity
   let g : ℝ × ℝ → ℝ := fun q =>
     pairCxMax u2 vy x1 x2 detM * q.1 ^ 2 + pairCxMax u1 vx x2 x1 detM * q.2 ^ 2 +
       pairCAB x1 x2 P detM * (|q.1| * |q.2|)
-  have hm1 : Integrable (fun x : E => ⟪w_u, x⟫ ^ 2) (stdGaussian E) :=
-    ((stdGaussian_map_inner (E := E) w_u) ▸
-      integrable_sq_gaussianReal (‖w_u‖₊ ^ 2)).comp_measurable (by fun_prop)
-  have hm2 : Integrable (fun x : E => ⟪w_v, x⟫ ^ 2) (stdGaussian E) :=
-    ((stdGaussian_map_inner (E := E) w_v) ▸
-      integrable_sq_gaussianReal (‖w_v‖₊ ^ 2)).comp_measurable (by fun_prop)
+  refine pairCost_zero_le_of_planarRect_bound hu hD g (fun q => by dsimp only [g]; positivity)
+    (fun hvx hvy ξ η => by
+      have hv := volume_planarRectSet_le_out hrb hvx hvy
+        (by rwa [habs_u1]) (by rwa [habs_u2]) hvxy (by rwa [habs_u1, habs_u2]) ξ η
+      simpa only [habs_u1, habs_u2, g] using hv)
+    fun w_u w_v hwu_sq hwv_sq hwuv => ?_
+  have hm1 := integrable_sq_inner_stdGaussian w_u
+  have hm2 := integrable_sq_inner_stdGaussian w_v
   have hm12 : Integrable (fun x : E =>
       pairCxMax u2 vy x1 x2 detM * ⟪w_u, x⟫ ^ 2 +
         pairCxMax u1 vx x2 x1 detM * ⟪w_v, x⟫ ^ 2) (stdGaussian E) :=
     (hm1.const_mul _).add (hm2.const_mul _)
-  have hg_int : Integrable (fun x => g (⟪w_u, x⟫, ⟪w_v, x⟫)) (stdGaussian E) :=
-    hm12.add ((integrable_abs_mul_abs_inner w_u w_v).const_mul _)
-  have hD_p : 0 < ‖p_x‖ ^ 2 * ‖p_y‖ ^ 2 - ⟪p_x, p_y⟫ ^ 2 := by rwa [hpx, hpy, hpxy]
-  have hcond := measureReal_planarRect_cond_le (b1 := u1) (b2 := u2) (rb := rb) (vx := vx)
-    (vy := vy) ho_1 ho_2 ho_3 ho_4 hD_p hg_int
-    (fun q => by dsimp only [g]; positivity) fun ξ η => by
-      have hv := volume_planarRectSet_le_out hrb hvx_nn hvy_nn
-        (by rwa [habs_u1]) (by rwa [habs_u2]) hvxy (by rwa [habs_u1, habs_u2]) ξ η
-      simpa only [habs_u1, habs_u2, g] using hv
-  have hset_eq : {x : E | |⟪p_x, x⟫| < |⟪d_x, x⟫| ∧ |⟪p_y, x⟫| < |⟪d_y, x⟫|} =
-      {x : E | (⟪p_x, x⟫, ⟪p_y, x⟫) ∈ planarRectSet u1 u2 rb vx vy ⟪w_u, x⟫ ⟪w_v, x⟫} := by
-    ext x; exact hiff x
-  rw [pairCost_zero_eq_ch_add_half_rect hu, hset_eq]
-  have hg_eval : ∫ x, g (⟪w_u, x⟫, ⟪w_v, x⟫) ∂stdGaussian E ≤
-      pairCxMax u2 vy x1 x2 detM * K00 + pairCxMax u1 vx x2 x1 detM * K11 +
-        pairCAB x1 x2 P detM * (C_ex * √(K00 * K11)) := by
-    dsimp only [g]
-    rw [integral_add hm12 ((integrable_abs_mul_abs_inner w_u w_v).const_mul _),
-      integral_add (hm1.const_mul _) (hm2.const_mul _),
-      integral_const_mul, integral_const_mul, integral_const_mul,
-      integral_sq_inner_stdGaussian, integral_sq_inner_stdGaussian]
-    have hc_le := hcorr w_u w_v hwu_sq hwv_sq hwuv
-    rw [hwu_sq, hwv_sq] at hc_le ⊢
-    exact add_le_add le_rfl (mul_le_mul_of_nonneg_left hc_le hcAB_nn)
-  rw [hpx, hpy, hpxy] at hcond
-  have hpiD : 0 < 2 * π * √D := by have := pi_pos; have := sqrt_pos.mpr hD; positivity
-  have hstep := hcond.trans (div_le_div_of_nonneg_right hg_eval hpiD.le)
-  have hhalf : 1 / 2 * ((pairCxMax u2 vy x1 x2 detM * K00 + pairCxMax u1 vx x2 x1 detM * K11 +
-        pairCAB x1 x2 P detM * (C_ex * √(K00 * K11))) / (2 * π * √D)) =
-      (pairCxMax u2 vy x1 x2 detM * K00 + pairCxMax u1 vx x2 x1 detM * K11 +
-        pairCAB x1 x2 P detM * (C_ex * √(K00 * K11))) / (4 * π * √D) := by ring
-  linarith
+  refine ⟨hm12.add ((integrable_abs_mul_abs_inner w_u w_v).const_mul _), ?_⟩
+  dsimp only [g]
+  rw [integral_add hm12 ((integrable_abs_mul_abs_inner w_u w_v).const_mul _),
+    integral_add (hm1.const_mul _) (hm2.const_mul _),
+    integral_const_mul, integral_const_mul, integral_const_mul,
+    integral_sq_inner_stdGaussian, integral_sq_inner_stdGaussian]
+  have hc_le := hcorr w_u w_v hwu_sq hwv_sq hwuv
+  rw [hwu_sq, hwv_sq] at hc_le ⊢
+  exact add_le_add le_rfl (mul_le_mul_of_nonneg_left hc_le hcAB_nn)
 
 private theorem pairCost_zero_le_planar_in_aux {u : Fin 4 → E} (hu : ∀ i, ‖u i‖ = 1)
     {vx vy rb D u1 u2 x1 x2 P detM detM2 k2 k1 cxe cxm cem cAB tail_cx tail_ce
@@ -2481,23 +2494,9 @@ private theorem pairCost_zero_le_planar_in_aux {u : Fin 4 → E} (hu : ∀ i, �
         cxe * (C_ex * √(K00 * K11))) / (4 * π * √D) := by
   have hD' : 0 < (1 + pairSab u) / 2 * ((1 + pairScd u) / 2) - pairRb u ^ 2 := by
     rwa [← hvx_def, ← hvy_def, ← hrb_def, ← hD_def]
-  obtain ⟨hpx, hpy, hpxy, ho_1, ho_2, ho_3, ho_4, hwu_sq, hwv_sq, hwuv, hiff⟩ :=
-    pair_orth_residuals hu hD'
-  simp only [← hvx_def, ← hvy_def, ← hrb_def] at hpx hpy hpxy ho_1 ho_2 ho_3 ho_4
-  simp only [← hvx_def, ← hvy_def, ← hrb_def] at hwu_sq hwv_sq hwuv hiff
-  simp only [← hD_def] at ho_1 ho_2 ho_3 ho_4 hwu_sq hwv_sq hwuv hiff
-  simp only [← hu1_def, ← hu2_def] at ho_1 ho_2 ho_3 ho_4 hwu_sq hwv_sq hwuv hiff
-  rw [← hK00_def] at hwu_sq
-  rw [← hK11_def] at hwv_sq
-  rw [← hK01_def] at hwuv
-  set p_x := (1 / 2 : ℝ) • (u 0 + u 1)
-  set p_y := (1 / 2 : ℝ) • (u 2 + u 3)
-  set d_x := (1 / 2 : ℝ) • (u 0 - u 1)
-  set d_y := (1 / 2 : ℝ) • (u 2 - u 3)
-  set w_u := d_x + (u1 * rb) • p_x - (u1 * vx) • p_y
-  set w_v := d_y - (u2 * vy) • p_x + (u2 * rb) • p_y
-  have hvx_nn : 0 ≤ vx := (sq_nonneg ‖p_x‖).trans_eq hpx
-  have hvy_nn : 0 ≤ vy := (sq_nonneg ‖p_y‖).trans_eq hpy
+  obtain ⟨hpx, hpy, -⟩ := pair_orth_residuals hu hD'
+  have hvx_nn : 0 ≤ vx := hvx_def ▸ (sq_nonneg _).trans_eq hpx
+  have hvy_nn : 0 ≤ vy := hvy_def ▸ (sq_nonneg _).trans_eq hpy
   have hu1_nn : 0 ≤ u1 := hu1_def ▸ div_nonneg ho1 hD.le
   have hu2_nn : 0 ≤ u2 := hu2_def ▸ div_nonneg ho2 hD.le
   have habs_u1 : |u1| = u1 := abs_of_nonneg hu1_nn
@@ -2512,12 +2511,8 @@ private theorem pairCost_zero_le_planar_in_aux {u : Fin 4 → E} (hu : ∀ i, �
   have hdetM : 0 < detM := by linarith [hdetM_def, hdetM2_def]
   have hk2_nn : 0 ≤ k2 := by rw [hk2_def]; positivity
   have hk1_nn : 0 ≤ k1 := by rw [hk1_def]; positivity
-  have hcxm_nn : 0 ≤ cxm := by
-    rw [hcxm_def]; unfold pairCxMax pairCxp
-    exact le_trans (by positivity) (le_max_left _ _)
-  have hcem_nn : 0 ≤ cem := by
-    rw [hcem_def]; unfold pairCxMax pairCxp
-    exact le_trans (by positivity) (le_max_left _ _)
+  have hcxm_nn : 0 ≤ cxm := hcxm_def ▸ pairCxMax_nonneg hu2_nn hvy_nn hx1_nn hx1 hx2_nn hx2
+  have hcem_nn : 0 ≤ cem := hcem_def ▸ pairCxMax_nonneg hu1_nn hvx_nn hx2_nn hx2 hx1_nn hx1
   have htcx_nn : 0 ≤ tail_cx := by rw [htcx_def]; positivity
   have htce_nn : 0 ≤ tail_ce := by rw [htce_def]; positivity
   have hQp_pos : 0 < pairQp u1 u2 rb D := by
@@ -2557,85 +2552,71 @@ private theorem pairCost_zero_le_planar_in_aux {u : Fin 4 → E} (hu : ∀ i, �
     acx * q.1 ^ 2 + ace * q.2 ^ 2 + cxe * (|q.1| * |q.2|) +
       (if |q.2| < k2 * |q.1| then tail_cx * q.1 ^ 2 else 0) +
       (if |q.1| < k1 * |q.2| then tail_ce * q.2 ^ 2 else 0)
-  have hm1 : Integrable (fun x : E => ⟪w_u, x⟫ ^ 2) (stdGaussian E) :=
-    ((stdGaussian_map_inner (E := E) w_u) ▸
-      integrable_sq_gaussianReal (‖w_u‖₊ ^ 2)).comp_measurable (by fun_prop)
-  have hm2 : Integrable (fun x : E => ⟪w_v, x⟫ ^ 2) (stdGaussian E) :=
-    ((stdGaussian_map_inner (E := E) w_v) ▸
-      integrable_sq_gaussianReal (‖w_v‖₊ ^ 2)).comp_measurable (by fun_prop)
-  have hind1_eq : (fun x : E => if |⟪w_v, x⟫| < k2 * |⟪w_u, x⟫| then tail_cx * ⟪w_u, x⟫ ^ 2
-      else 0) = fun x => tail_cx * ({x : E | |⟪w_v, x⟫| < k2 * |⟪w_u, x⟫|}).indicator
-        (fun x => ⟪w_u, x⟫ ^ 2) x := by
-    funext x
-    by_cases hx : |⟪w_v, x⟫| < k2 * |⟪w_u, x⟫| <;>
-      simp only [mem_ofPred_eq, hx, ↓reduceIte, not_false_eq_true, indicator_of_mem,
-        indicator_of_notMem, mul_zero]
-  have hind2_eq : (fun x : E => if |⟪w_u, x⟫| < k1 * |⟪w_v, x⟫| then tail_ce * ⟪w_v, x⟫ ^ 2
-      else 0) = fun x => tail_ce * ({x : E | |⟪w_u, x⟫| < k1 * |⟪w_v, x⟫|}).indicator
-        (fun x => ⟪w_v, x⟫ ^ 2) x := by
-    funext x
-    by_cases hx : |⟪w_u, x⟫| < k1 * |⟪w_v, x⟫| <;>
-      simp only [mem_ofPred_eq, hx, ↓reduceIte, not_false_eq_true, indicator_of_mem,
-        indicator_of_notMem, mul_zero]
-  have hi_ind1 : Integrable (fun x : E => ({x : E | |⟪w_v, x⟫| < k2 * |⟪w_u, x⟫|}).indicator
-      (fun x => ⟪w_u, x⟫ ^ 2) x) (stdGaussian E) :=
-    hm1.indicator (measurableSet_lt (by fun_prop) (by fun_prop))
-  have hi_ind2 : Integrable (fun x : E => ({x : E | |⟪w_u, x⟫| < k1 * |⟪w_v, x⟫|}).indicator
-      (fun x => ⟪w_v, x⟫ ^ 2) x) (stdGaussian E) :=
-    hm2.indicator (measurableSet_lt (by fun_prop) (by fun_prop))
-  have h12 : Integrable (fun x : E => acx * ⟪w_u, x⟫ ^ 2 + ace * ⟪w_v, x⟫ ^ 2) (stdGaussian E) :=
-    (hm1.const_mul acx).add (hm2.const_mul ace)
-  have hbase : Integrable (fun x : E => acx * ⟪w_u, x⟫ ^ 2 + ace * ⟪w_v, x⟫ ^ 2 +
-      cxe * (|⟪w_u, x⟫| * |⟪w_v, x⟫|)) (stdGaussian E) :=
-    h12.add ((integrable_abs_mul_abs_inner w_u w_v).const_mul cxe)
-  have hb_i1 : Integrable (fun x : E => acx * ⟪w_u, x⟫ ^ 2 + ace * ⟪w_v, x⟫ ^ 2 +
-      cxe * (|⟪w_u, x⟫| * |⟪w_v, x⟫|) +
-      tail_cx * ({x : E | |⟪w_v, x⟫| < k2 * |⟪w_u, x⟫|}).indicator (fun x => ⟪w_u, x⟫ ^ 2) x)
-      (stdGaussian E) :=
-    hbase.add (hi_ind1.const_mul tail_cx)
-  have hg_int : Integrable (fun x => g (⟪w_u, x⟫, ⟪w_v, x⟫)) (stdGaussian E) := by
-    refine (hb_i1.add (hi_ind2.const_mul tail_ce)).congr (ae_of_all _ fun x => ?_)
-    dsimp only [g, Pi.add_apply]
-    rw [← congr_fun hind1_eq x, ← congr_fun hind2_eq x]
-  have hD_p : 0 < ‖p_x‖ ^ 2 * ‖p_y‖ ^ 2 - ⟪p_x, p_y⟫ ^ 2 := by rwa [hpx, hpy, hpxy, ← hD_def]
-  have hcond := measureReal_planarRect_cond_le (b1 := u1) (b2 := u2) (rb := rb) (vx := vx)
-    (vy := vy) ho_1 ho_2 ho_3 ho_4 hD_p hg_int
+  have hres := pairCost_zero_le_of_planarRect_bound hu hD' g
+    (B := (acx + tail_cx * (4 * k2 * K00 / (π * √detK))) * K00 +
+      (ace + tail_ce * (4 * k1 * K11 / (π * √detK))) * K11 + cxe * (C_ex * √(K00 * K11)))
     (fun q => by
       dsimp only [g, acx, ace]
       have t1 : 0 ≤ (if |q.2| < k2 * |q.1| then tail_cx * q.1 ^ 2 else 0) := by
         split_ifs <;> positivity
       have t2 : 0 ≤ (if |q.1| < k1 * |q.2| then tail_ce * q.2 ^ 2 else 0) := by
         split_ifs <;> positivity
-      positivity) fun ξ η => by
+      positivity)
+    (fun _ _ ξ η => by
+      simp only [← hvx_def, ← hvy_def, ← hrb_def, ← hD_def, ← hu1_def, ← hu2_def]
       have hv := volume_planarRectSet_le_in hrb hvx_nn hvy_nn
         (by rwa [habs_u1, ← hx1_def]) (by rwa [habs_u2, ← hx2_def]) hvxy
         (by rwa [habs_u1, habs_u2, ← hx1_def, ← hx2_def, ← hP_def, ← hdetM2_def]) ξ η
       simpa only [habs_u1, habs_u2, ← hD_def, ← hx1_def, ← hx2_def, ← hP_def, ← hdetM_def,
         ← hdetM2_def, ← hk2_def, ← hk1_def, ← hcxe_def, ← hcxm_def, ← hcem_def, ← hcAB_def,
-        ← htcx_def, ← htce_def, g, acx, ace] using hv
-  have hset_eq : {x : E | |⟪p_x, x⟫| < |⟪d_x, x⟫| ∧ |⟪p_y, x⟫| < |⟪d_y, x⟫|} =
-      {x : E | (⟪p_x, x⟫, ⟪p_y, x⟫) ∈ planarRectSet u1 u2 rb vx vy ⟪w_u, x⟫ ⟪w_v, x⟫} := by
-    ext x; exact hiff x
-  rw [pairCost_zero_eq_ch_add_half_rect hu, hset_eq]
-  have hdetK_uv : 0 < ‖w_u‖ ^ 2 * ‖w_v‖ ^ 2 - ⟪w_u, w_v⟫ ^ 2 := by
-    rwa [hwu_sq, hwv_sq, hwuv, ← hdetK_def]
-  have hdetK_vu : 0 < ‖w_v‖ ^ 2 * ‖w_u‖ ^ 2 - ⟪w_v, w_u⟫ ^ 2 := by
-    have c : ⟪w_v, w_u⟫ = ⟪w_u, w_v⟫ := real_inner_comm _ _
-    rw [mul_comm (‖w_v‖ ^ 2), c]; exact hdetK_uv
-  have htail1 := integral_sq_indicator_abs_lt_le hk2_nn hdetK_uv
-  have htail2 := integral_sq_indicator_abs_lt_le hk1_nn hdetK_vu
-  have c_vu : ⟪w_v, w_u⟫ = ⟪w_u, w_v⟫ := real_inner_comm _ _
-  rw [mul_comm (‖w_v‖ ^ 2), c_vu] at htail2
-  have hg_eval : ∫ x, g (⟪w_u, x⟫, ⟪w_v, x⟫) ∂stdGaussian E ≤
-      (acx + tail_cx * (4 * k2 * K00 / (π * √detK))) * K00 +
-        (ace + tail_ce * (4 * k1 * K11 / (π * √detK))) * K11 +
-        cxe * (C_ex * √(K00 * K11)) := by
+        ← htcx_def, ← htce_def, g, acx, ace] using hv)
+    fun w_u w_v hwu_sq hwv_sq hwuv => ?_
+  · simpa only [← hvx_def, ← hvy_def, ← hrb_def, ← hD_def, acx, ace] using hres
+  · simp only [← hvx_def, ← hvy_def, ← hrb_def, ← hD_def] at hwu_sq hwv_sq hwuv
+    rw [← hK00_def] at hwu_sq
+    rw [← hK11_def] at hwv_sq
+    rw [← hK01_def] at hwuv
+    have hm1 := integrable_sq_inner_stdGaussian w_u
+    have hm2 := integrable_sq_inner_stdGaussian w_v
+    have hind_eq (c k : ℝ) (w1 w2 : E) :
+        (fun x : E => if |⟪w2, x⟫| < k * |⟪w1, x⟫| then c * ⟪w1, x⟫ ^ 2 else 0) =
+          fun x => c * ({x : E | |⟪w2, x⟫| < k * |⟪w1, x⟫|}).indicator (fun x => ⟪w1, x⟫ ^ 2) x :=
+      funext fun x => by
+        by_cases hx : |⟪w2, x⟫| < k * |⟪w1, x⟫| <;>
+          simp only [mem_ofPred_eq, hx, ↓reduceIte, not_false_eq_true, indicator_of_mem,
+            indicator_of_notMem, mul_zero]
+    have hind1_eq := hind_eq tail_cx k2 w_u w_v
+    have hind2_eq := hind_eq tail_ce k1 w_v w_u
+    have hi_ind1 : Integrable (fun x : E => ({x : E | |⟪w_v, x⟫| < k2 * |⟪w_u, x⟫|}).indicator
+        (fun x => ⟪w_u, x⟫ ^ 2) x) (stdGaussian E) :=
+      hm1.indicator (measurableSet_lt (by fun_prop) (by fun_prop))
+    have hi_ind2 : Integrable (fun x : E => ({x : E | |⟪w_u, x⟫| < k1 * |⟪w_v, x⟫|}).indicator
+        (fun x => ⟪w_v, x⟫ ^ 2) x) (stdGaussian E) :=
+      hm2.indicator (measurableSet_lt (by fun_prop) (by fun_prop))
+    have h12 : Integrable (fun x : E => acx * ⟪w_u, x⟫ ^ 2 + ace * ⟪w_v, x⟫ ^ 2) (stdGaussian E) :=
+      (hm1.const_mul acx).add (hm2.const_mul ace)
+    have hbase : Integrable (fun x : E => acx * ⟪w_u, x⟫ ^ 2 + ace * ⟪w_v, x⟫ ^ 2 +
+        cxe * (|⟪w_u, x⟫| * |⟪w_v, x⟫|)) (stdGaussian E) :=
+      h12.add ((integrable_abs_mul_abs_inner w_u w_v).const_mul cxe)
+    have hb_i1 : Integrable (fun x : E => acx * ⟪w_u, x⟫ ^ 2 + ace * ⟪w_v, x⟫ ^ 2 +
+        cxe * (|⟪w_u, x⟫| * |⟪w_v, x⟫|) +
+        tail_cx * ({x : E | |⟪w_v, x⟫| < k2 * |⟪w_u, x⟫|}).indicator (fun x => ⟪w_u, x⟫ ^ 2) x)
+        (stdGaussian E) :=
+      hbase.add (hi_ind1.const_mul tail_cx)
     have hfun : (fun x => g (⟪w_u, x⟫, ⟪w_v, x⟫)) = fun x =>
         acx * ⟪w_u, x⟫ ^ 2 + ace * ⟪w_v, x⟫ ^ 2 + cxe * (|⟪w_u, x⟫| * |⟪w_v, x⟫|) +
           tail_cx * ({x : E | |⟪w_v, x⟫| < k2 * |⟪w_u, x⟫|}).indicator (fun x => ⟪w_u, x⟫ ^ 2) x +
           tail_ce * ({x : E | |⟪w_u, x⟫| < k1 * |⟪w_v, x⟫|}).indicator
             (fun x => ⟪w_v, x⟫ ^ 2) x := by
       funext x; dsimp only [g]; rw [congr_fun hind1_eq x, congr_fun hind2_eq x]
+    refine ⟨hfun ▸ hb_i1.add (hi_ind2.const_mul tail_ce), ?_⟩
+    have hdetK_uv : 0 < ‖w_u‖ ^ 2 * ‖w_v‖ ^ 2 - ⟪w_u, w_v⟫ ^ 2 := by
+      rwa [hwu_sq, hwv_sq, hwuv, ← hdetK_def]
+    have hdetK_vu : 0 < ‖w_v‖ ^ 2 * ‖w_u‖ ^ 2 - ⟪w_v, w_u⟫ ^ 2 := by
+      rw [mul_comm (‖w_v‖ ^ 2), real_inner_comm]; exact hdetK_uv
+    have htail1 := integral_sq_indicator_abs_lt_le hk2_nn hdetK_uv
+    have htail2 := integral_sq_indicator_abs_lt_le hk1_nn hdetK_vu
+    rw [mul_comm (‖w_v‖ ^ 2), real_inner_comm] at htail2
     rw [hfun, integral_add hb_i1 (hi_ind2.const_mul tail_ce),
       integral_add hbase (hi_ind1.const_mul tail_cx),
       integral_add h12 ((integrable_abs_mul_abs_inner w_u w_v).const_mul cxe),
@@ -2654,17 +2635,6 @@ private theorem pairCost_zero_le_planar_in_aux {u : Fin 4 → E} (hu : ∀ i, �
     have hr2 : tail_ce * (4 * k1 * K11 ^ 2 / (π * √detK)) =
         tail_ce * (4 * k1 * K11 / (π * √detK)) * K11 := by ring
     linarith
-  rw [hpx, hpy, hpxy, ← hD_def] at hcond
-  have hpiD : 0 < 2 * π * √D := by have := pi_pos; have := sqrt_pos.mpr hD; positivity
-  have hstep := hcond.trans (div_le_div_of_nonneg_right hg_eval hpiD.le)
-  dsimp only [acx, ace] at hstep
-  have hhalf : 1 / 2 * (((pairAbsCx2 u1 u2 rb vy D + tail_cx * (4 * k2 * K00 / (π * √detK))) * K00 +
-        (pairAbsCe2 u1 u2 rb vx D + tail_ce * (4 * k1 * K11 / (π * √detK))) * K11 +
-        cxe * (C_ex * √(K00 * K11))) / (2 * π * √D)) =
-      ((pairAbsCx2 u1 u2 rb vy D + tail_cx * (4 * k2 * K00 / (π * √detK))) * K00 +
-        (pairAbsCe2 u1 u2 rb vx D + tail_ce * (4 * k1 * K11 / (π * √detK))) * K11 +
-        cxe * (C_ex * √(K00 * K11))) / (4 * π * √D) := by ring
-  linarith
 
 theorem pairCost_zero_le_planar_in {u : Fin 4 → E} (hu : ∀ i, ‖u i‖ = 1)
     (ho1 : 0 ≤ pairO1 u) (ho2 : 0 ≤ pairO2 u) (hrb : 0 < pairRb u)

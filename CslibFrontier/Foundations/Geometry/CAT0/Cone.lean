@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.Normed.PiLpDist
+public import CslibFrontier.Foundations.Geometry.CAT0.Basic
 
 /-!
 # Euclidean cones and the symmetrization of suppliers
@@ -41,6 +42,11 @@ the pairing adding over the coordinates (`EuclideanCone.pi`, `EuclideanCone.pair
 * `Cslib.CAT0.EuclideanCone`: tip, dilations and the cone law.
 * `Cslib.CAT0.EuclideanCone.Centered`, `Cslib.CAT0.EuclideanCone.pi`.
 * `Cslib.CAT0.EuclideanCone.symmetrize`: `d^{-1/2}` times a point of the product.
+* `Cslib.CAT0.TangentCone`: a Euclidean cone with a logarithm at a basepoint.
+
+## Main results
+
+* `Cslib.CAT0.TangentCone.pairing_le_pairing_log`: logarithms do not decrease pairings.
 
 ## References
 
@@ -253,5 +259,33 @@ theorem le_pairing_symmetrize {D : Type*} (S : D → Finset (Fin d)) (U : Fin d 
 end Symmetrize
 
 end EuclideanCone
+
+/-- A *tangent cone* at a point `o` [OpenAI2026HamiltonianPermanent, Section 7.4]: a Euclidean cone
+and a logarithm map that sends distances to `o` to norms, does not increase distances, and sends
+points with barycenter `o` to centered points. -/
+structure TangentCone (Y : Type) [MetricSpace Y] (o : Y) where
+  /-- The carrier of the cone. -/
+  C : Type
+  /-- The metric on the cone. -/
+  [metric : MetricSpace C]
+  /-- The cone structure. -/
+  cone : EuclideanCone C
+  /-- The logarithm map. -/
+  log : Y → C
+  /-- The logarithm preserves the distance to the basepoint as a norm. -/
+  dist_tip_log : ∀ y, dist cone.tip (log y) = dist o y
+  /-- The logarithm is nonexpanding. -/
+  dist_log_le : ∀ y y', dist (log y) (log y') ≤ dist y y'
+  /-- The logarithms of points with barycenter `o` are centered. -/
+  centered : ∀ {n : ℕ} (v : Fin n → Y), IsBarycenter (fun _ => 1) v o → cone.Centered (log ∘ v)
+
+attribute [instance] TangentCone.metric
+
+/-- The logarithm map does not decrease pairings: `⟨x, y⟩_o ≤ ⟨log x, log y⟩`. -/
+theorem TangentCone.pairing_le_pairing_log {Y : Type} [MetricSpace Y] {o : Y} (T : TangentCone Y o)
+    (x y : Y) : pairing o x y ≤ pairing T.cone.tip (T.log x) (T.log y) := by
+  have h := pow_le_pow_left₀ dist_nonneg (T.dist_log_le x y) 2
+  rw [pairing, pairing, T.dist_tip_log, T.dist_tip_log]
+  linarith
 
 end Cslib.CAT0

@@ -453,29 +453,6 @@ private theorem memoryCost_bmMain_le (m r : ℕ) (s : Memory.State) :
 private abbrev BmReady (w m r : ℕ) (s : Memory.State) : Prop :=
   Memory.WellFormed w s ∧ bmWorkspace m r ≤ s.frontier
 
-private theorem validHistory_bmBind {α β : Type} {w m r : ℕ} {s : Memory.State}
-    {p : Memory.Prog α} {q : α → Memory.Prog β}
-    (hs : BmReady w m r s)
-    (hp : (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s p))
-    (hq : ∀ s', BmReady w m r s' →
-      (Memory.spec w).ValidHistory s'
-        ((Memory.spec w).clientHistory s' (q ((Memory.spec 0).clientResult s p)))) :
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (p >>= q)) :=
-  validHistory_bind_step hp (hq _ (MonotoneMemInv.pres hs hp))
-
-private theorem validHistory_bmIter {α β : Type} {w m r n : ℕ} {s : Memory.State}
-    {body : α × ℕ → Memory.Prog ℕ} {d : α} {q : Memory.Prog β}
-    (hs : BmReady w m r s)
-    (hstep : ∀ i < n, ∀ t, BmReady w m r t →
-      (Memory.spec w).ValidHistory t ((Memory.spec w).clientHistory t (body (d, i))) ∧
-        (Memory.spec 0).clientResult t (body (d, i)) = i + 1)
-    (hq : ∀ s', BmReady w m r s' →
-      (Memory.spec w).ValidHistory s' ((Memory.spec w).clientHistory s' q)) :
-    (Memory.spec w).ValidHistory s
-      ((Memory.spec w).clientHistory s (iterate body d n 0 >>= fun _ => q)) :=
-  validHistory_bmBind hs
-    (validHistory_iterate_nat (Inv := BmReady w m r) n 0 (fun i hi => hstep i (by omega)) hs) hq
-
 private theorem validHistory_bmMain {w m r : ℕ} {st : Memory.State}
     (hwf : Memory.WellFormed w st) (hfr : st.frontier = 3 + m * r)
     (hw : Fits w (bmWorkspace m r)) (hwB : Fits w (ekBound (bmNodes m r) 1)) :
@@ -489,25 +466,25 @@ private theorem validHistory_bmMain {w m r : ℕ} {st : Memory.State}
   have hs1 : BmReady w m r ((Memory.spec 0).clientState st (Memory.alloc (bmScratch m r))) :=
     ⟨wellFormed_clientState hwf halloc,
       by change bmWorkspace m r ≤ st.frontier + bmScratch m r; rw [hfr]; bm_omega⟩
-  refine validHistory_bmBind hs1 (validHistory_fillConstProg (base := bmMatBase m r) (val := 0)
+  refine validHistory_bind_inv hs1 (validHistory_fillConstProg (base := bmMatBase m r) (val := 0)
     (count := bmNodes m r * bmNodes m r) hs1.1 (by have := hs1.2; bm_omega) (fits_zero w))
-    fun s2 hs2 => ?_
-  refine validHistory_bmIter hs2 (fun u hu t ht => ⟨?_, rfl⟩) fun s3 hs3 => ?_
+    fun _ s2 hs2 => ?_
+  refine validHistory_iterate_nat_bind hs2 (fun u hu t ht => ⟨?_, rfl⟩) fun _ s3 hs3 => ?_
   · unfold bmSrcStep
     exact validHistory_write_bind (by have := ht.2; bm_omega)
       (hw.of_le (by bm_omega)) (validHistory_pure _ _ _)
-  refine validHistory_bmIter hs3 (fun v hv t ht => ⟨?_, rfl⟩) fun s4 hs4 => ?_
+  refine validHistory_iterate_nat_bind hs3 (fun v hv t ht => ⟨?_, rfl⟩) fun _ s4 hs4 => ?_
   · unfold bmSnkStep
     have h1 : (2 + m + v) * bmNodes m r + 1 < bmNodes m r * bmNodes m r :=
       List.mul_add_lt_sq (by dsimp only [bmNodes]; omega) (by dsimp only [bmNodes]; omega)
     exact validHistory_write_bind (by have := ht.2; bm_omega)
       (hw.of_le (by bm_omega)) (validHistory_pure _ _ _)
-  refine validHistory_bmIter hs4 (fun u hu t ht => ⟨?_, clientResult_bmEdgeOuter _ t⟩)
-    fun s5 hs5 => ?_
+  refine validHistory_iterate_nat_bind hs4 (fun u hu t ht => ⟨?_, clientResult_bmEdgeOuter _ t⟩)
+    fun _ s5 hs5 => ?_
   · unfold bmEdgeOuter
     refine validHistory_read_bind (by have := ht.2; bm_omega) ?_
-    refine validHistory_bmIter ht (fun v hv t' ht' => ⟨?_, clientResult_bmEdgeInner _ t'⟩)
-      (fun _ _ => validHistory_pure _ _ _)
+    refine validHistory_iterate_nat_bind ht (fun v hv t' ht' => ⟨?_, clientResult_bmEdgeInner _ t'⟩)
+      fun _ _ _ => validHistory_pure _ _ _
     unfold bmEdgeInner
     dsimp only at hv
     have h1 : u * r + v < m * r :=
@@ -517,23 +494,23 @@ private theorem validHistory_bmMain {w m r : ℕ} {st : Memory.State}
     refine validHistory_read_bind (by have := ht'.2; bm_omega) ?_
     exact validHistory_write_bind (by have := ht'.2; bm_omega)
       (hw.of_le (by split_ifs <;> bm_omega)) (validHistory_pure _ _ _)
-  refine validHistory_bmBind hs5 (validHistory_ekProg
+  refine validHistory_bind_inv hs5 (validHistory_ekProg
     (c := ⟨bmNodes m r, bmMatBase m r, bmScrBase m r, 1⟩) (src := 0) (snk := 1)
     ⟨by bm_omega, hw.of_le (by bm_omega), hwB⟩ (by bm_omega) (by bm_omega) hs5.1
-    (by have := hs5.2; bm_omega)) fun s6 hs6 => ?_
-  refine validHistory_bmIter hs6 (fun v hv t ht => ⟨?_, rfl⟩) fun s7 hs7 => ?_
+    (by have := hs5.2; bm_omega)) fun _ s6 hs6 => ?_
+  refine validHistory_iterate_nat_bind hs6 (fun v hv t ht => ⟨?_, rfl⟩) fun _ s7 hs7 => ?_
   · unfold bmCovRStep
     refine validHistory_read_bind (by have := ht.2; bm_omega) ?_
     exact validHistory_write_bind (by have := ht.2; bm_omega)
       (hw.of_le (by split_ifs <;> bm_omega)) (validHistory_pure _ _ _)
-  refine validHistory_bmIter hs7 (fun u hu t ht => ⟨?_, clientResult_bmCovLOuter _ t⟩)
-    (fun _ _ => validHistory_pure _ _ _)
+  refine validHistory_iterate_nat_bind hs7 (fun u hu t ht => ⟨?_, clientResult_bmCovLOuter _ t⟩)
+    fun _ _ _ => validHistory_pure _ _ _
   unfold bmCovLOuter
   refine validHistory_read_bind (by have := ht.2; bm_omega) ?_
-  refine validHistory_bmBind ht (validHistory_write (by have := ht.2; bm_omega)
-    (hw.of_le (by split_ifs <;> bm_omega))) fun t1 ht1 => ?_
-  refine validHistory_bmIter ht1 (fun v hv t' ht' => ⟨?_, clientResult_bmCovLInner _ t'⟩)
-    (fun _ _ => validHistory_pure _ _ _)
+  refine validHistory_bind_inv ht (validHistory_write (by have := ht.2; bm_omega)
+    (hw.of_le (by split_ifs <;> bm_omega))) fun _ t1 ht1 => ?_
+  refine validHistory_iterate_nat_bind ht1 (fun v hv t' ht' => ⟨?_, clientResult_bmCovLInner _ t'⟩)
+    fun _ _ _ => validHistory_pure _ _ _
   unfold bmCovLInner
   have h1 : u * r + v < m * r :=
     Nat.mul_comm r u ▸ Nat.mul_add_lt_mul_of_lt_of_lt (by omega) (by omega)
@@ -607,54 +584,46 @@ private theorem bmBuild_spec {m r : ℕ} (G : Fin m × Fin r → Bool) {st : Mem
           (List.fin_mul_add_inj (x₁ := x) (y₁ := y) (x₂ := ⟨a, ha⟩) (y₂ := ⟨b, hb⟩))
       simp only [Function.update_apply, hc, hmat]
       exact hF x.val y.val x.isLt y.isLt
-  have h2 := iterate_invariant_of bmSrcStep (m, r)
-    (fun rem (k : ℕ) t => k + rem = m ∧ Inv k 0 0 0 t)
-    (fun rem k t ⟨hsum, hI⟩ => by
+  have h2 := iterate_nat_inv bmSrcStep (m, r) m (fun k t => Inv k 0 0 0 t)
+    (fun k hk t hI => by
       unfold bmSrcStep
       rw [clientResult_bind_write, clientState_bind_write, clientResult_pure, clientState_pure]
-      refine ⟨by omega, hwrite (a := 0) (b := 2 + k) (by rw [Nat.zero_mul, Nat.add_zero])
+      refine ⟨rfl, hwrite (a := 0) (b := 2 + k) (by rw [Nat.zero_mul, Nat.add_zero])
         (by bm_omega) (by bm_omega) hI fun x y _ _ => ?_⟩
       dsimp only [F]; split_ifs <;> omega)
-    (n := m) (a := 0) (s := st1) ⟨Nat.zero_add _, fun _ _ => rfl, fun x y => by
+    st1 ⟨fun _ _ => rfl, fun x y => by
       rw [Nat.add_assoc, h1.1 _ (List.mul_add_lt_sq x.isLt y.isLt)]
       dsimp only [F]; split_ifs <;> omega⟩
-  have h3 := iterate_invariant_of bmSnkStep (m, r)
-    (fun rem (k : ℕ) t => k + rem = r ∧ Inv m k 0 0 t)
-    (fun rem k t ⟨hsum, hI⟩ => by
+  have h3 := iterate_nat_inv bmSnkStep (m, r) r (fun k t => Inv m k 0 0 t)
+    (fun k hk t hI => by
       unfold bmSnkStep
       rw [clientResult_bind_write, clientState_bind_write, clientResult_pure, clientState_pure]
-      refine ⟨by omega, hwrite (a := 2 + m + k) (b := 1) rfl (by bm_omega) (by bm_omega) hI
+      refine ⟨rfl, hwrite (a := 2 + m + k) (b := 1) rfl (by bm_omega) (by bm_omega) hI
         fun x y _ _ => ?_⟩
       dsimp only [F]; split_ifs <;> omega)
-    (n := r) (a := 0) (s := st2) ⟨Nat.zero_add _, hcongr h2.2 fun x y _ _ => by
-      have := h2.1; dsimp only [F]; split_ifs <;> omega⟩
-  have h4 := iterate_invariant_of bmEdgeOuter (m, r)
-    (fun rem (ku : ℕ) t => ku + rem = m ∧ Inv m r ku 0 t)
-    (fun rem ku t ⟨hsum, hI⟩ => by
-      have hku : ku < m := by omega
-      have hinner := iterate_invariant_of bmEdgeInner ((m, r), ku)
-        (fun remv (kv : ℕ) t' => kv + remv = r ∧ Inv m r ku kv t')
-        (fun remv kv t' ⟨hsumv, hI'⟩ => by
+    st2 h2.2
+  have h4 := iterate_nat_inv bmEdgeOuter (m, r) m (fun ku t => Inv m r ku 0 t)
+    (fun ku hku t hI => by
+      have hinner := iterate_nat_inv bmEdgeInner ((m, r), ku) r (fun kv t' => Inv m r ku kv t')
+        (fun kv hkv t' hI' => by
           have hlt : ku * r + kv < m * r :=
-            Nat.mul_comm r ku ▸ Nat.mul_add_lt_mul_of_lt_of_lt hku (by omega)
+            Nat.mul_comm r ku ▸ Nat.mul_add_lt_mul_of_lt_of_lt hku hkv
           unfold bmEdgeInner
           rw [clientResult_bind_read, clientState_bind_read, clientResult_bind_write,
             clientState_bind_write, clientResult_pure, clientState_pure]
           dsimp only
           rw [hI'.1 _ (by dsimp only [bmMatBase]; omega), ← hE]
-          refine ⟨by omega, hwrite (a := 2 + ku) (b := 2 + m + kv) rfl (by bm_omega) (by bm_omega)
+          refine ⟨rfl, hwrite (a := 2 + ku) (b := 2 + m + kv) rfl (by bm_omega) (by bm_omega)
             hI' fun x y _ _ => ?_⟩
           dsimp only [F]; split_ifs <;> first | rfl | omega | (congr 1 <;> omega))
-        (n := r) (a := 0) (s := t) ⟨Nat.zero_add _, hI⟩
+        t hI
       unfold bmEdgeOuter
       rw [clientResult_bind_read, clientResult_bind, clientResult_pure,
         clientState_bind_read, clientState_bind, clientState_pure]
-      refine ⟨by omega, hcongr hinner.2 fun x y _ _ => ?_⟩
-      have := hinner.1; dsimp only [F]; split_ifs <;> first | rfl | omega)
-    (n := m) (a := 0) (s := st3) ⟨Nat.zero_add _, hcongr h3.2 fun x y _ _ => by
-      have := h3.1; dsimp only [F]; split_ifs <;> first | rfl | omega⟩
-  obtain ⟨hlo4, hmat4⟩ := hcongr h4.2 (k₁' := m) (k₂' := r) (ku' := m) (kv' := 0)
-    fun x y _ _ => by have := h4.1; dsimp only [F]; split_ifs <;> first | rfl | omega
+      refine ⟨rfl, hcongr hinner.2 fun x y _ _ => ?_⟩
+      dsimp only [F]; split_ifs <;> first | rfl | omega)
+    st3 h3.2
+  obtain ⟨hlo4, hmat4⟩ := h4.2
   refine ⟨fun u v => ?_, fun x y => ?_⟩
   · have hlt : u.val * r + v.val < m * r :=
       Nat.mul_comm r u.val ▸ Nat.mul_add_lt_mul_of_lt_of_lt u.isLt v.isLt
@@ -689,13 +658,12 @@ private theorem bmCovR_spec {m r : ℕ} (st : Memory.State) :
       (∀ v : Fin r, st'.mem (bmCovRBase m r + v.val) =
         if st.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + m + v.val)) < bmNodes m r
         then 1 else 0) := by
-  have h := iterate_invariant_of bmCovRStep (m, r)
-    (fun rem (k : ℕ) t => k + rem = r ∧
-      (∀ a < bmCovRBase m r, t.mem a = st.mem a) ∧
+  have h := iterate_nat_inv bmCovRStep (m, r) r
+    (fun k t => (∀ a < bmCovRBase m r, t.mem a = st.mem a) ∧
       (∀ v : Fin r, v.val < k → t.mem (bmCovRBase m r + v.val) =
         if st.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + m + v.val)) < bmNodes m r
         then 1 else 0))
-    (fun rem k t ⟨hsum, hlo, hcov⟩ => by
+    (fun k hk t ⟨hlo, hcov⟩ => by
       unfold bmCovRStep
       rw [clientResult_bind_read, clientState_bind_read, clientResult_bind_write,
         clientState_bind_write, clientResult_pure, clientState_pure]
@@ -703,14 +671,13 @@ private theorem bmCovR_spec {m r : ℕ} (st : Memory.State) :
       have hread : t.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + m + k)) =
           st.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + m + k)) :=
         hlo _ (by bm_omega)
-      refine ⟨by omega, fun a ha => ?_, fun v hv => ?_⟩
+      refine ⟨rfl, fun a ha => ?_, fun v hv => ?_⟩
       · rw [Function.update_of_ne (by omega)]; exact hlo a ha
       · by_cases hvk : v.val = k
         · rw [hvk, Function.update_self, hread]
         · rw [Function.update_of_ne (by omega)]; exact hcov v (by omega))
-    (n := r) (a := 0) (s := st)
-      ⟨Nat.zero_add _, fun _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
-  exact ⟨h.2.1, fun v => h.2.2 v (by omega)⟩
+    st ⟨fun _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
+  exact ⟨h.2.1, fun v => h.2.2 v v.isLt⟩
 
 private theorem bmCovL_spec {m r : ℕ} (G : Fin m × Fin r → Bool) {st : Memory.State}
     (hG : ∀ u : Fin m, ∀ v : Fin r, st.mem (3 + u.val * r + v.val) = if G (u, v) then 1 else 0) :
@@ -721,32 +688,28 @@ private theorem bmCovL_spec {m r : ℕ} (G : Fin m × Fin r → Bool) {st : Memo
            ∃ v : Fin r, G (u, v) = true ∧
              st.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + m + v.val)) = bmNodes m r
         then 1 else 0) := by
-  have h := iterate_invariant_of bmCovLOuter (m, r)
-    (fun rem (ku : ℕ) t => ku + rem = m ∧
-      (∀ a, (a < bmCovLBase m r ∨ bmCovRBase m r ≤ a) → t.mem a = st.mem a) ∧
+  have h := iterate_nat_inv bmCovLOuter (m, r) m
+    (fun ku t => (∀ a, (a < bmCovLBase m r ∨ bmCovRBase m r ≤ a) → t.mem a = st.mem a) ∧
       (∀ u : Fin m, u.val < ku → t.mem (bmCovLBase m r + u.val) =
         if st.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + u.val)) = bmNodes m r ∨
            ∃ v : Fin r, G (u, v) = true ∧
              st.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + m + v.val)) = bmNodes m r
         then 1 else 0))
-    (fun rem ku t ⟨hsum, hfr, hcov⟩ => by
-      have hku : ku < m := by omega
+    (fun ku hku t ⟨hfr, hcov⟩ => by
       have hdu : t.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + ku)) =
           st.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + ku)) :=
         hfr _ (Or.inl (by bm_omega))
       set t1 : Memory.State := ⟨Function.update t.mem (bmCovLBase m r + ku)
         (if t.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + ku)) = bmNodes m r
          then 1 else 0), t.frontier⟩
-      have hinner := iterate_invariant_of bmCovLInner ((m, r), ku)
-        (fun remv (kv : ℕ) t' => kv + remv = r ∧
-          (∀ a, a ≠ bmCovLBase m r + ku → t'.mem a = t.mem a) ∧
+      have hinner := iterate_nat_inv bmCovLInner ((m, r), ku) r
+        (fun kv t' => (∀ a, a ≠ bmCovLBase m r + ku → t'.mem a = t.mem a) ∧
           t'.mem (bmCovLBase m r + ku) =
             if st.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + ku)) = bmNodes m r ∨
                ∃ v : Fin r, v.val < kv ∧ G (⟨ku, hku⟩, v) = true ∧
                  st.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + m + v.val)) = bmNodes m r
             then 1 else 0)
-        (fun remv kv t' ⟨hsumv, hne, hcur⟩ => by
-          have hkv : kv < r := by omega
+        (fun kv hkv t' ⟨hne, hcur⟩ => by
           have hlt : ku * r + kv < m * r :=
             Nat.mul_comm r ku ▸ Nat.mul_add_lt_mul_of_lt_of_lt hku hkv
           have hg : t'.mem (3 + ku * r + kv) = if G (⟨ku, hku⟩, ⟨kv, hkv⟩) then 1 else 0 := by
@@ -763,37 +726,34 @@ private theorem bmCovL_spec {m r : ℕ} (G : Fin m × Fin r → Bool) {st : Memo
           · rw [ite_eq_left hcond, clientResult_bind_write, clientResult_pure,
               clientState_bind_write, clientState_pure]
             have hGkv : G (⟨ku, hku⟩, ⟨kv, hkv⟩) = true := by simpa using hcond.1
-            refine ⟨by omega, fun a ha => ?_, ?_⟩
+            refine ⟨rfl, fun a ha => ?_, ?_⟩
             · dsimp only; rw [Function.update_of_ne ha]; exact hne a ha
             · dsimp only; rw [Function.update_self, ite_eq_left]
               exact Or.inr ⟨⟨kv, hkv⟩, by dsimp only; omega, hGkv, hcond.2⟩
           · rw [ite_eq_right hcond, clientResult_pure, clientState_pure, hcur]
-            refine ⟨by omega, hne, if_congr (or_congr_right ⟨fun ⟨v, hv, h⟩ => ⟨v, by omega, h⟩,
+            refine ⟨rfl, hne, if_congr (or_congr_right ⟨fun ⟨v, hv, h⟩ => ⟨v, by omega, h⟩,
               fun ⟨v, hv, h1, h2⟩ => ⟨v, Nat.lt_of_le_of_ne (by omega) fun hvk => hcond ?_, h1,
                 h2⟩⟩) rfl rfl⟩
             obtain rfl : v = ⟨kv, hkv⟩ := Fin.ext hvk
             exact ⟨by simp [h1], h2⟩)
-        (n := r) (a := 0) (s := t1) ⟨Nat.zero_add _, fun a ha => by
-          dsimp only [t1]; rw [Function.update_of_ne ha], by
+        t1 ⟨fun a ha => by dsimp only [t1]; rw [Function.update_of_ne ha], by
           dsimp only [t1]; rw [Function.update_self, hdu]
           exact if_congr (or_iff_left fun ⟨_, hv, _⟩ => Nat.not_lt_zero _ hv).symm rfl rfl⟩
       unfold bmCovLOuter
       rw [clientResult_bind_read, clientResult_bind_write, clientResult_bind, clientResult_pure,
         clientState_bind_read, clientState_bind_write, clientState_bind, clientState_pure]
-      refine ⟨by omega, fun a ha => ?_, fun u hu => ?_⟩
+      refine ⟨rfl, fun a ha => ?_, fun u hu => ?_⟩
       · rw [hinner.2.1 a (by rcases ha with ha | ha <;> bm_omega)]
         exact hfr a ha
       · by_cases huk : u.val = ku
         · obtain rfl : u = ⟨ku, hku⟩ := Fin.ext huk
-          have := hinner.1
           rw [hinner.2.2]
           exact if_congr (or_congr_right ⟨fun ⟨v, _, h⟩ => ⟨v, h⟩,
-            fun ⟨v, h⟩ => ⟨v, by have := v.isLt; omega, h⟩⟩) rfl rfl
+            fun ⟨v, h⟩ => ⟨v, v.isLt, h⟩⟩) rfl rfl
         · rw [hinner.2.1 _ (by omega)]
           exact hcov u (by omega))
-    (n := m) (a := 0) (s := st)
-    ⟨Nat.zero_add _, fun _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
-  exact ⟨h.2.1, fun u => h.2.2 u (by omega)⟩
+    st ⟨fun _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
+  exact ⟨h.2.1, fun u => h.2.2 u u.isLt⟩
 
 private theorem bmMain_spec {m r : ℕ} (G : Fin m × Fin r → Bool) {st : Memory.State}
     (hG : ∀ u : Fin m, ∀ v : Fin r, st.mem (3 + u.val * r + v.val) = if G (u, v) then 1 else 0)

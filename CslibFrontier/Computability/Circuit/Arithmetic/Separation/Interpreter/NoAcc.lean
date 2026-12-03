@@ -123,13 +123,8 @@ private theorem thm_noacc_diagonal {h : ℕ} (hh : 17 ≤ h)
   have pu : ∀ a, v ^ (a + 1) = v * v ^ a := pow_succ' v
   obtain ⟨pbig, ppos⟩ := scale_bounds hv4
   set nB := (K.expand B').nds with hnB
-  have hnB1 : nB ≤ K.nds * (2 * X) := (KT.nds_expand B' K).trans (Nat.mul_le_mul_left _ (by omega))
-  have hnBX : ∀ c, c * X ^ 2 ≤ 1000 * X ^ 3 → nB * (c * X) ≤ 2 * v ^ 2 := by
-    intro c hc
-    calc nB * (c * X) ≤ K.nds * (2 * X) * (c * X) := Nat.mul_le_mul_right _ hnB1
-      _ = K.nds * (2 * (c * X ^ 2)) := by ring
-      _ ≤ v * (2 * v) := Nat.mul_le_mul hK (by omega)
-      _ = 2 * v ^ 2 := by ring
+  have hnBX : ∀ c, c * X ^ 2 ≤ 1000 * X ^ 3 → nB * (c * X) ≤ 2 * v ^ 2 := fun c hc =>
+    nds_expand_mul_le (m := 1) (hK.trans_eq (pow_one v).symm) (by omega) hXv hc
   have hJX : J + 1 ≤ X := by omega
   -- the program
   set g : Fm := gt red J B' K [] with hg
@@ -166,16 +161,13 @@ private theorem thm_noacc_diagonal {h : ℕ} (hh : 17 ≤ h)
     · exact hq.inB (lt_of_lt_of_le (hM i) (le_max_right _ _))
   have hqs : ∀ q ∈ (K.expand B').budg J, q.1.ht ≤ K.ht + B' + J + 1 ∧ q.1.nds ≤ nB * (J + 1) :=
     fun _ hq => budg_expand_bounds hq
-  have hn4 : 4 * (nB * (J + 1)) ≤ 2 * v ^ 2 := by
-    have := hnBX 4 (by omega)
-    calc 4 * (nB * (J + 1)) ≤ 4 * (nB * X) := Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ hJX)
-      _ = nB * (4 * X) := by ring
-      _ ≤ _ := this
+  have hn4 : 4 * (nB * (J + 1)) ≤ v ^ 3 :=
+    mul_nds_expand_mul_le (m := 1) (hK.trans_eq (pow_one v).symm) (by omega) hJX hXv (by omega)
   have hsz : ∀ q ∈ (K.expand B').budg J, (zq p p q.1).size ≤ v ^ (16 * h - 32) := by
     intro q hq
     have h1 := size_zq_le p p q.1
     have h2 := (hqs q hq).2
-    have s1 : v ^ 2 ≤ v ^ (4 * h + 1) := Nat.pow_le_pow_right hv1 (by omega)
+    have s1 : v ^ 3 ≤ v ^ (4 * h + 1) := Nat.pow_le_pow_right hv1 (by omega)
     have s2 : sW + 10 ≤ v ^ (4 * h + 1) := by
       calc sW + 10 ≤ v ^ 1 := by rw [pow_one]; omega
         _ ≤ _ := Nat.pow_le_pow_right hv1 (by omega)
@@ -219,8 +211,8 @@ private theorem thm_noacc_diagonal {h : ℕ} (hh : 17 ≤ h)
     refine Plain.of_le pl ?_
     have hht := KT.ht_expand B' K
     have m1 : 1000 + 100 * ((K.expand B').ht + J + 1) + 2 ≤ v := by omega
-    have m2 : 40 * (nB * (J + 1)) ≤ 20 * v ^ 2 := by omega
-    have m3 : v ^ 2 ≤ v ^ (16 * h - 16) := Nat.pow_le_pow_right hv1 (by omega)
+    have m2 : 40 * (nB * (J + 1)) ≤ 10 * v ^ 3 := by omega
+    have m3 : v ^ 3 ≤ v ^ (16 * h - 16) := Nat.pow_le_pow_right hv1 (by omega)
     have m4 := pbig (16 * h - 16)
     have m5 : 16 * h - 15 = 16 * h - 16 + 1 := by omega
     have m6 : 1 ≤ v ^ (16 * h - 16) := ppos _

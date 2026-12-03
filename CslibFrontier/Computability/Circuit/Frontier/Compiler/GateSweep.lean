@@ -111,19 +111,13 @@ theorem exists_log_sub_log_log_le_mul_gateSweepCoefficient {r : ℕ} (hr : 2 ≤
         (r - 1 : ℝ) * gateSweepCoefficient r k₀ := by
   rcases lt_or_ge r 4 with hsmall | hr4
   · refine ⟨1, ?_⟩
-    obtain rfl | rfl : r = 2 ∨ r = 3 := by omega
-    · rw [Nat.cast_ofNat, Real.logb_self_eq_one one_lt_two, Real.logb_one]
-      norm_num [gateSweepCoefficient]
-    · have hlog3_ge : 1 ≤ Real.logb 2 (3 : ℝ) := by
-        rw [← Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2)]
-        exact Real.logb_le_logb_of_le (by norm_num) (by norm_num) (by norm_num)
-      have hlog3_le : Real.logb 2 (3 : ℝ) ≤ 2 := by
-        calc Real.logb 2 (3 : ℝ)
-            ≤ Real.logb 2 ((2 : ℝ) ^ (2 : ℕ)) :=
-              Real.logb_le_logb_of_le (by norm_num) (by norm_num) (by norm_num)
-          _ = 2 := by rw [Real.logb_two_pow]; norm_num
-      norm_num [gateSweepCoefficient]
-      linarith [Real.logb_nonneg (by norm_num : (1 : ℝ) < 2) hlog3_ge]
+    have hlog := logb_sub_logb_logb_le_two hr hsmall.le
+    have hr2 : (2 : ℝ) ≤ r := by exact_mod_cast hr
+    have h1 : (1 : ℝ) ≤ (r - 1 : ℝ) * gateSweepCoefficient r 1 := by
+      rw [gateSweepCoefficient, mul_div_assoc', one_le_div (gateSweep_denom_pos (by omega) 1)]
+      norm_num
+      linarith
+    linarith
   · obtain ⟨k₀, _, hk₀_pow, hlog⟩ := exists_mul_two_pow_le_and_logb_sub_logb_le hr4
     refine ⟨k₀, ?_⟩
     have hk₀_alg : (k₀ : ℝ) ≤ (r - 1 : ℝ) * gateSweepCoefficient r k₀ := by

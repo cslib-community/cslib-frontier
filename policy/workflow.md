@@ -104,6 +104,31 @@ Record smaller delegated subtasks in the parent task. Split work into independen
 reviewable changes; batch closely related mechanical fixes when they share a contract and
 validation. Do not create a separate issue or PR for each incidental cleanup.
 
+#### Closing the loop: post-mortems and front-door hardening
+
+Cleaning up existing code only pays off permanently when recurring defect classes are also stopped
+at the front door. Treat maintenance as a recurring **improvement → post-mortem → front-door
+hardening** loop: after a batch of improvement or refactoring pull requests lands (such as a
+[long-proof triage](#targeting-long-proofs) wave or cross-area cleanup), coordinators and
+contributors review the recurring review findings, repeated `private` helpers and common authoring
+mistakes across the batch (for example, patterns that motivated
+[Authoring and compressing long proofs](#authoring-and-compressing-long-proofs)):
+
+- **Upstream shared combinators.** Promote cross-cutting helpers and proof combinators that
+  recurred across independent pull requests into their natural low-fan-out topic modules
+  ([Placement and reuse](#placement-and-reuse),
+  [Small facts are shared](taste.md#small-facts-are-shared)) and migrate sibling callers so later
+  authors reuse them instead of re-proving local copies.
+- **Harden the front door.** Fold recurring review findings into concrete gates—tightening
+  [Review cycle](review.md#review-cycle), [Review record](review.md#review-record) or authoring
+  guidance, and adding or extending deterministic checks in `scripts/` (with unit tests) where a
+  defect class is mechanically detectable—so later pull requests catch those defects automatically
+  or at first review instead of accumulating cleanup debt.
+
+Keep each hardening change focused on recurring problems, updating linked guidance together and
+preferring a sharper existing rule or check over adding an exception
+([Staying current with these instructions](#staying-current-with-these-instructions)).
+
 ### Completion and scope
 
 Code quality is part of the acceptance criteria. Authors must resolve avoidable duplication,
@@ -186,8 +211,10 @@ Reviewing submitted PRs is the highest priority. Keep reviews moving alongside o
 When choosing work, give simplification and usability real priority alongside new mathematics,
 within the fleet's [improvement share](#improvement-share): replacing repeated proof plumbing with
 a small lemma, [triaging and fixing long proofs](#targeting-long-proofs), finishing a migration and
-removing what it superseded, removing unused scaffolding, fixing recurring build or search problems,
-and making results easy to find, import and apply. Choose these from the friction met during ongoing
+removing what it superseded, removing unused scaffolding,
+[closing the loop](#closing-the-loop-post-mortems-and-front-door-hardening) on recurring review
+findings, fixing recurring build or search problems, and making results easy to find, import and
+apply. Choose these from the friction met during ongoing
 work and from `scripts/proof_lengths.py --path <dir> --top N`, and carry each improvement through to the clients
 that benefit. In review, ask what the next person will no longer have to figure out; the answer
 should be visible in the code, examples or tooling.
@@ -398,7 +425,8 @@ long, the structural change, before/after proof-body lines for both the target d
 every touched or added file (`python3 scripts/proof_lengths.py --file-totals origin/main`, so lines
 moved into helpers are visible), elaboration cost (`count_heartbeats in` on the target declaration —
 never left committed — or `lake env lean -Dprofiler=true` / warm checking time noting host noise),
-and what remains long and why it was left alone.
+and a brief rationale for every refactored proof remaining over 100 lines explaining why it was left
+alone (essential argument or out-of-scope API gap).
 
 ### Check the API through its callers
 
