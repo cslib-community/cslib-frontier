@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Combinatorics.SimpleGraph.Finite
 public import Mathlib.Combinatorics.SimpleGraph.Metric
+public import Mathlib.Data.Set.Card
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Ring
 
@@ -36,6 +37,8 @@ radius `r` at most `(D + 1) ^ r` (`SimpleGraph.card_edist_le_le`). The closed ba
   through a vertex at distance at most `a` from its start and `b` from its end.
 * `SimpleGraph.card_edist_eq_add_one_le`: the sphere bound `D (D - 1) ^ d`.
 * `SimpleGraph.card_edist_le_le`: the ball bound `(D + 1) ^ r`.
+* `SimpleGraph.card_not_disjoint_closedBall_le_of_fiber`: intersecting balls with a bounded number
+  of indices per center.
 -/
 
 public section
@@ -45,6 +48,15 @@ open Finset
 namespace SimpleGraph
 
 variable {V : Type*} {G : SimpleGraph V} {u v w : V}
+
+/-- The closed ball of radius `r` around `v` in a simple graph, for the extended distance. -/
+@[expose] def closedBall {V : Type*} (H : SimpleGraph V) (v : V) (r : ℕ) : Set V :=
+  {z | H.edist v z ≤ r}
+
+/-- Enlarging the radius preserves every vertex of the closed ball. -/
+theorem closedBall_mono {V : Type*} {H : SimpleGraph V} {v : V} {r s : ℕ} (h : r ≤ s) :
+    closedBall H v r ⊆ closedBall H v s :=
+  fun _ (hz : H.edist v _ ≤ r) => hz.trans (show (r : ℕ∞) ≤ s by exact_mod_cast h)
 
 /-- Adjacent vertices have extended distances to any vertex differing by at most one. -/
 theorem Adj.edist_le_edist_add_one (h : G.Adj u v) (w : V) : G.edist u w ≤ G.edist v w + 1 :=
@@ -172,5 +184,24 @@ theorem card_edist_le_le (hD : ∀ v, G.degree v ≤ D) (u : V) (r : ℕ) :
           card_union_le _ _
       _ ≤ (D + 1) ^ r + D * (D + 1) ^ r := by omega
       _ = (D + 1) ^ (r + 1) := by ring
+
+open Classical in
+/-- In a graph of maximum degree `D`, suppose each vertex is the center of at most `k` indexed
+balls. At most `k * (D + 1) ^ (2 * r)` balls of radius `r` meet the ball around `v`. -/
+theorem card_not_disjoint_closedBall_le_of_fiber {ι : Type*} [Fintype ι] {k : ℕ}
+    (hD : ∀ w, G.degree w ≤ D) (center : ι → V) (hmult : ∀ w, (center ⁻¹' {w}).ncard ≤ k)
+    (r : ℕ) (v : V) :
+    #{i | ¬Disjoint (G.closedBall v r) (G.closedBall (center i) r)} ≤ k * (D + 1) ^ (2 * r) := by
+  refine (card_le_mul_card_image_of_maps_to (f := center)
+    (t := {w | G.edist v w ≤ ((2 * r : ℕ) : ℕ∞)}) (fun i hi => ?_) k fun w _ => ?_).trans
+    (Nat.mul_le_mul_left k (card_edist_le_le hD v (2 * r)))
+  · obtain ⟨z, hvz, hwz⟩ := Set.not_disjoint_iff.mp (mem_filter.mp hi).2
+    refine mem_filter.mpr ⟨mem_univ _, ?_⟩
+    calc G.edist v (center i) ≤ G.edist v z + G.edist z (center i) := G.edist_triangle
+      _ ≤ r + r := add_le_add hvz ((G.edist_comm (u := z) (v := center i)).trans_le hwz)
+      _ = ((2 * r : ℕ) : ℕ∞) := by push_cast; ring
+  · rw [← Set.ncard_coe_finset]
+    refine (Set.ncard_le_ncard (t := center ⁻¹' {w}) ?_).trans (hmult w)
+    exact fun i hi => (mem_filter.mp hi).2
 
 end SimpleGraph

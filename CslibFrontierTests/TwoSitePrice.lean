@@ -38,6 +38,24 @@ example : rectangular.toMatrix (1 : Fin 2) (2 : Fin 3) = 12 := by
   change 10 * (1 : ℚ) + 2 = 12
   norm_num
 
+-- Two scalar blocks have rank two across the cut 01|2. Placing all three legs on the
+-- same side gives a matrix with only one column.
+example :
+    let F := SpectralPoint.matrixRank ℚ
+    let t := (1 : PartyTensor ℚ (Fin 3)).directSum 1
+    F.pull (![0, 0, 1] : Fin 3 → Fin 2) t = 2 ∧ F.pull (fun _ : Fin 3 => 0) t = 1 := by
+  let F := SpectralPoint.matrixRank ℚ
+  let cut : Fin 3 → Fin 2 := ![0, 0, 1]
+  have hadd := (SpectralPoint.matrixRank_pull_isAdditive_iff (K := ℚ) cut).mpr (by decide)
+  constructor
+  · calc (F.pull cut) ((1 : PartyTensor ℚ (Fin 3)).directSum 1) = F.pull cut 1 + F.pull cut 1 :=
+           hadd 1 1
+         _ = 2 := by rw [(F.pull cut).map_one]; norm_num
+  · refine le_antisymm (F.toUpperFunctional.push_const_le 0 _)
+      ((F.pull (fun _ : Fin 3 => 0)).toUpperFunctional.one_le (y := fun _ => Sum.inl ()) ?_)
+    rw [directSum_entry_inl]
+    exact one_ne_zero
+
 -- A four-valued label carries two bits across distance three.
 example : prices.priceBits id (wire ℚ 4 false true) = (6 : ℝ) := by
   rw [(PricedSpace.twoSite_hasExactWirePrices (K := ℚ) finTwoEquiv.symm).priceBits_wire

@@ -59,6 +59,7 @@ import CslibFrontierResults.Entries.KhinchinFlatness
 import CslibFrontierResults.Entries.PermanentBooleanSum
 import CslibFrontierResults.Entries.SinglePeaked
 import CslibFrontierResults.Entries.ODonnellSpectralConcentration
+import CslibFrontierResults.Entries.TensorFlattening
 import CslibFrontierResults.Entries.EvolutionaryCliqueHardness
 import CslibFrontierResults.Entries.SequentialShattering
 import CslibFrontierResults.Entries.HalfBlockPRPCCA

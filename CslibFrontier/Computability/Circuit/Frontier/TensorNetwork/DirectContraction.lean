@@ -23,6 +23,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListToBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
 import CslibFrontier.Foundations.Data.List.OfFnGetD
+import CslibFrontier.Foundations.Data.Nat.ResidueSum
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.List
@@ -157,32 +158,20 @@ def encContractionInput : ℕ × ℕ × ExplicitTensorNetwork ℕ ↪ List Bool 
 
 /-! ### Correctness -/
 
-private theorem foldl_mul_mod {α : Type*} (f : α → ℕ) (m : ℕ) (l : List α) (a : ℕ) :
-    l.foldl (fun acc v => acc * f v % m) (a % m) = a * (l.map f).prod % m := by
-  induction l generalizing a with
-  | nil => simp
-  | cons v l ih =>
-    rw [List.foldl_cons, Nat.mod_mul_mod, ih, List.map_cons, List.prod_cons, Nat.mul_assoc]
-
 /-- **The weight of an assignment.** On the word of an assignment `x` to the edges, `weightMod` is
 the product of the table entries at the bits on the ports, modulo `2 ^ P`. -/
 theorem weightMod_ofFn (P : ℕ) (d : ExplicitTensorNetwork ℕ) (x : Fin d.numEdges → Bool) :
     weightMod P d (List.ofFn x) =
       (d.vertices.map fun v => entry v.2 (d.portBits x v.1)).prod % 2 ^ P := by
-  rw [weightMod, foldl_mul_mod, Nat.one_mul]
+  rw [weightMod, Nat.foldl_mul_mod, Nat.one_mul]
   simp only [portBits, List.getD_ofFn_eq_dite]
 
 private theorem foldl_sumStep (P n : ℕ) (d : ExplicitTensorNetwork ℕ) (words : List (List Bool))
     (a : ℕ) :
     words.foldl (fun acc word => sumStep ((n, word), acc)) ((P, d), a % 2 ^ P) =
       ((P, d), (a + (words.map (weightMod P d)).sum) % 2 ^ P) := by
-  induction words generalizing a with
-  | nil => simp
-  | cons w ws ih =>
-    rw [List.foldl_cons]
-    change ws.foldl (fun acc word => sumStep ((n, word), acc))
-      ((P, d), (a % 2 ^ P + weightMod P d w) % 2 ^ P) = _
-    rw [Nat.mod_add_mod, ih, List.map_cons, List.sum_cons, Nat.add_assoc]
+  rw [← Nat.foldl_add_mod]
+  exact List.foldl_hom (fun acc => ((P, d), acc)) (fun _ _ => rfl)
 
 private theorem sum_enumList (n : ℕ) (g : List Bool → ℕ) :
     ((enumList n).map g).sum = ∑ σ : BitString n, g (List.ofFn σ) := by

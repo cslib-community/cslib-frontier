@@ -52,6 +52,8 @@ for every `D ≥ 1`. Together with block recursion this identifies `omega K` wit
 * `Cslib.Circuits.Arithmetic.MatrixMultiplication.rankExponent`,
   `Cslib.Circuits.Arithmetic.MatrixMultiplication.omega_eq_rankExponent`: `omega K` is the rank
   exponent over every nontrivial commutative ring.
+* `Cslib.Circuits.Arithmetic.MatrixMultiplication.div_le_omega_iff_rank_pow` expresses a rational
+  lower bound on the exponent as an integer inequality for every square rank decomposition.
 * `Cslib.Circuits.Arithmetic.MatrixMultiplication.rankExponent_le_of_rank`: comparison of rank
   exponents.
 
@@ -510,6 +512,22 @@ theorem omega_lt_iff_exists_rank (K : Type*) [CommRing K] [Nontrivial K] {τ : �
     refine (csInf_le ⟨2, fun _ ht => two_le_of_mem_rankExponent_set ht⟩
       ⟨n, r, hn, hr, (Real.rpow_logb (zero_lt_one.trans hn₁) hn₁.ne' hr₀).ge⟩).trans_lt ?_
     exact (Real.logb_lt_iff_lt_rpow hn₁ hr₀).mpr hτ
+
+/-- A rational lower bound on the exponent is equivalent to an integer inequality for every
+square rank decomposition. At `a = 9`, `b = 4` the inequality is the per-size rank bound
+in [OpenAI][OpenAI2026MatrixExponentNineFourths], §2.4, Corollary 1.2. -/
+theorem div_le_omega_iff_rank_pow (K : Type*) [CommRing K] [Nontrivial K] (a b : ℕ) (hb : 0 < b) :
+    (a : ℝ) / b ≤ omega K ↔
+      ∀ n r : ℕ, 2 ≤ n → Rank r (mm n n n : Tensor K _ _ _) → n ^ a ≤ r ^ b := by
+  have threshold (n r : ℕ) : (r : ℝ) < (n : ℝ) ^ ((a : ℝ) / b) ↔ r ^ b < n ^ a := by
+    have heq : ((n : ℝ) ^ ((a : ℝ) / b)) ^ b = (n : ℝ) ^ a := by
+      rw [← Real.rpow_mul_natCast (Nat.cast_nonneg n),
+        div_mul_cancel₀ _ (Nat.cast_ne_zero.mpr hb.ne'), Real.rpow_natCast]
+    rw [← pow_lt_pow_iff_left₀ (Nat.cast_nonneg (α := ℝ) r)
+      (Real.rpow_nonneg (Nat.cast_nonneg n) _) hb.ne', heq]
+    norm_cast
+  rw [← not_lt, omega_lt_iff_exists_rank]
+  simp only [threshold, not_exists, not_and, not_lt]
 
 /-- If every rank decomposition of `⟨v, v, v⟩` over `L` gives one with as many terms over `K`,
 then the rank exponent of `K` is at most that of `L`. -/

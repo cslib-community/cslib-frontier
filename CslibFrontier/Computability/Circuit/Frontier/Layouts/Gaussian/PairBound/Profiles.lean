@@ -64,6 +64,8 @@ public section
 open Filter Finset Real Set
 open scoped RealInnerProductSpace Topology
 
+open SimpleGraph (closedBall)
+
 namespace Cslib.Circuits.Frontier.Gaussian.PairBound
 
 /-! ### Raw-sum edge vectors -/

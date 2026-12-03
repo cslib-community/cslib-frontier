@@ -8,20 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.StrassenRank
-public import Mathlib.FieldTheory.IsAlgClosed.Basic
+public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Flattening
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.RestrictScalars
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Specialization
+import Mathlib.Algebra.Algebra.ZMod
 import Mathlib.Analysis.SpecificLimits.Basic
 
 /-!
 # The matrix multiplication exponent under change of field
-
-For every field `F` of characteristic `p` and every algebraically closed field `KK` of
-characteristic `p`, `omega KK ≤ omega F` (`omega_le_of_isAlgClosed`). A rank decomposition of
-`⟨v, v, v⟩` over `F` transfers to `KK` (`Tensor.Rank.transfer`), and `omega` is the rank exponent
-(`omega_eq_rankExponent`). So a lower bound on `omega` over the algebraic closure of `𝔽_p`, or of
-`ℚ`, holds over every field of that characteristic.
 
 A strict saving in the exponent over any field specializes to a strict saving over some finite
 field. This gives [OpenAI][OpenAI2026MatrixExponentNineFourths], §2.3, Lemma 2.5, for the native
@@ -37,12 +32,16 @@ Here additions, multiplications and constant gates each cost one, and the output
 with matrix multiplication as a polynomial identity. Both exponent proofs use the strict
 rank criterion. The two-input expansion is `descendWeighted` in the release's `Descent` module.
 
+Consequently fields of the same characteristic have the same exponent, and a strict saving over
+any nontrivial commutative ring occurs over some prime field of positive characteristic.
+
 ## Main results
 
-* `Cslib.Circuits.Arithmetic.MatrixMultiplication.omega_le_of_isAlgClosed`
 * `Cslib.Circuits.Arithmetic.MatrixMultiplication.exists_finite_field_of_omega_lt`
 * `Cslib.Circuits.Arithmetic.MatrixMultiplication.le_omega_of_forall_finite_field`
 * `Cslib.Circuits.Arithmetic.MatrixMultiplication.omega_eq_of_algebra`
+* `Cslib.Circuits.Arithmetic.MatrixMultiplication.omega_eq_of_charP`
+* `Cslib.Circuits.Arithmetic.MatrixMultiplication.exists_prime_field_of_omega_lt`
 -/
 
 public section
@@ -50,15 +49,6 @@ public section
 namespace Cslib.Circuits.Arithmetic.MatrixMultiplication
 
 open Cslib.Tensor
-
-/-- **The exponent over an algebraically closed field is the smallest in its characteristic.** -/
-theorem omega_le_of_isAlgClosed {F KK : Type} [Field F] [Field KK] [IsAlgClosed KK] (p : ℕ)
-    [CharP F p] [CharP KK p] : omega KK ≤ omega F := by
-  rw [omega_eq_rankExponent, omega_eq_rankExponent]
-  refine rankExponent_le_of_rank fun v r hr => ?_
-  have := Rank.transfer (F := F) (KK := KK) p (mm v v v : Tensor ℤ _ _ _) (r := r)
-    (by rwa [map_mm])
-  rwa [map_mm] at this
 
 /-- **Finite specialization** ([OpenAI][OpenAI2026MatrixExponentNineFourths], §2.3,
 Lemma 2.5, at `τ = 9 / 4`). A single strict rank saving for square matrix multiplication
@@ -110,5 +100,28 @@ theorem omega_eq_of_algebra (K L : Type*) [Field K] [Field L] [Algebra K L] :
       rw [← Real.rpow_natCast_mul (Nat.cast_nonneg n), mul_comm (m : ℝ),
         Real.rpow_mul_natCast (Nat.cast_nonneg n), mul_comm]
       exact hbig
+
+/-- The square matrix multiplication exponent depends only on the characteristic of a field. -/
+theorem omega_eq_of_charP (K L : Type*) [Field K] [Field L] (p : ℕ) [CharP K p] [CharP L p] :
+    omega K = omega L := by
+  rcases CharP.char_is_prime_or_zero K p with hp | rfl
+  · have : Fact p.Prime := ⟨hp⟩
+    let _ := ZMod.algebra K p
+    let _ := ZMod.algebra L p
+    exact (omega_eq_of_algebra (ZMod p) K).trans (omega_eq_of_algebra (ZMod p) L).symm
+  · have := CharP.charP_to_charZero K
+    have := CharP.charP_to_charZero L
+    exact (omega_eq_of_algebra ℚ K).trans (omega_eq_of_algebra ℚ L).symm
+
+/-- A strict saving in the formal circuit exponent over any nontrivial commutative ring is
+achieved over some prime field of positive characteristic. The side length of a rank witness
+may change. This is `prime_specialization` in `OAI.LinearAlgebra.MatrixExponent.PrimeFields` in
+[OpenAI][OpenAI2026MatrixExponentNineFourths], generalized to rings. -/
+theorem exists_prime_field_of_omega_lt {R : Type*} [CommRing R] [Nontrivial R] {τ : ℝ}
+    (h : omega R < τ) : ∃ (p : ℕ) (_ : Fact p.Prime), omega (ZMod p) < τ := by
+  obtain ⟨k, _, _, hk⟩ := exists_finite_field_of_omega_lt h
+  let p := ringChar k
+  have : Fact p.Prime := ⟨CharP.char_is_prime k p⟩
+  exact ⟨p, inferInstance, (omega_eq_of_charP k (ZMod p) p) ▸ hk⟩
 
 end Cslib.Circuits.Arithmetic.MatrixMultiplication

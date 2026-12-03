@@ -21,6 +21,7 @@ import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Basic
 With two parties, local maps act by left and right matrix multiplication and tensor products
 are Kronecker products. Ordinary matrix rank therefore gives a spectral point over any field.
 Pulling it back along a cut gives the flattening rank in [OpenAI2026EuclideanSpectrum, §§2.1–2.2].
+The resulting point is additive precisely when both sides of the cut are occupied.
 -/
 
 public section
@@ -104,6 +105,26 @@ theorem SpectralPoint.matrixRank_isAdditive : (matrixRank K).IsAdditive := by
          congrArg (fun A : Matrix (s.Index 0 ⊕ t.Index 0) (s.Index 1 ⊕ t.Index 1) K =>
            (A.rank : ℝ)) (toMatrix_directSum s t)
        _ = _ := by rw [Matrix.rank_fromBlocks_zero_zero, Nat.cast_add]; rfl
+
+/-- Flattening rank is additive on direct sums exactly when both sides of the cut are occupied.
+The genuine-cut direction is the example of [OpenAI2026EuclideanSpectrum, §2.1, p. 7].
+For the converse, if a side is empty the direct sum of two unit tensors has rank at most one. -/
+theorem SpectralPoint.matrixRank_pull_isAdditive_iff {J : Type} [Fintype J] [DecidableEq J]
+    (π : J → Fin 2) : ((matrixRank K).pull π).IsAdditive ↔ Function.Surjective π := by
+  refine ⟨fun h => ?_, fun hπ => matrixRank_isAdditive.pull hπ⟩
+  by_contra hn
+  obtain ⟨i, hi⟩ := not_forall.mp hn
+  have hp : π = fun _ => i.rev := by
+    funext j
+    exact (by decide : ∀ a b : Fin 2, a ≠ b → a = b.rev) _ _ (fun hj => hi ⟨j, hj⟩)
+  subst π
+  let F := (matrixRank K).pull (fun _ : J => i.rev)
+  have hh := h (1 : PartyTensor K J) 1
+  change F ((1 : PartyTensor K J).directSum 1) = F 1 + F 1 at hh
+  rw [F.map_one] at hh
+  have hu : F ((1 : PartyTensor K J).directSum 1) ≤ 1 :=
+    (matrixRank K).toUpperFunctional.push_const_le i.rev _
+  linarith
 
 /-- On a two-party diagonal, matrix rank counts its labels, including dimension zero. -/
 theorem SpectralPoint.matrixRank_unit (n : ℕ) :

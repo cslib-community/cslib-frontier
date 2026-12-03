@@ -16,7 +16,8 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Exact
 Place the legs at two sites, group the legs at each site, and take the rank of the resulting
 matrix. The price of a nonzero tensor is the distance between the sites times the base-two
 logarithm of this rank. This is the two-site specialization of the cut example in
-[OpenAI2026EuclideanSpectrum, §§2.1–2.2]. The direct-sum law applies to tensors on the two sites.
+[OpenAI2026EuclideanSpectrum, §§2.1–2.2]. The placed point adds on direct sums exactly when
+the placement uses both sites.
 -/
 
 public section
@@ -46,6 +47,13 @@ noncomputable def twoSite (K : Type) [Field K] (e : X ≃ Fin 2) : PricedSpace K
   wire_le z a b := by
     rw [SpectralPoint.pull_wireExponent]
     exact (dist_mul_wireExponent (K := K) e (z a) (z b)).le
+
+/-- The point attached to a placement in the two-site price model adds on block direct sums
+exactly when the placement uses both sites. -/
+theorem twoSite_point_isAdditive_iff (e : X ≃ Fin 2) {I : Type} [Fintype I] [DecidableEq I]
+    (z : I → X) : ((twoSite K e).point z).IsAdditive ↔ Function.Surjective z :=
+  (SpectralPoint.matrixRank_pull_isAdditive_iff (e ∘ z)).trans
+    (Function.Surjective.of_comp_iff' e.bijective z)
 
 /-- The metric of the two sites is realized exactly on every finite placement. -/
 theorem twoSite_hasExactWirePrices (e : X ≃ Fin 2) : (twoSite K e).HasExactWirePrices := by

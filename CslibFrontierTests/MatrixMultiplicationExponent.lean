@@ -171,9 +171,15 @@ example {τ : ℝ} (hτ : omega (ZMod 2) < τ) : ∃ c : ℝ, 0 < c ∧ ∀ D : 
     ∃ r : ℕ, (r : ℝ) ≤ c * (D : ℝ) ^ τ ∧ Rank r (mm D D D : Tensor (ZMod 2) _ _ _) :=
   exists_rank_mm_le_rpow (ZMod 2) hτ
 
-/-- A lower bound on `omega` over the algebraic closure of `𝔽₂` holds over `𝔽₂`. -/
-example : omega (AlgebraicClosure (ZMod 2)) ≤ omega (ZMod 2) :=
-  omega_le_of_isAlgClosed 2
+/-- Neither of the fields of orders four and eight contains the other. Their exponents agree. -/
+example : omega (GaloisField 2 2) = omega (GaloisField 2 3) :=
+  omega_eq_of_charP _ _ 2
+
+/-- The integer criterion recovers the quadratic lower bound from flattening rank. -/
+example : 2 ≤ omega (ZMod 2) := by
+  have h := (div_le_omega_iff_rank_pow (ZMod 2) 2 1 (by decide)).mpr fun n r _ hr => by
+    simpa [pow_two] using mul_self_le_of_rank_mm hr
+  simpa using h
 
 /-- Over the rational function field, even transcendental coefficients preserve the exponent. -/
 example : omega (RatFunc (ZMod 2)) = omega (ZMod 2) :=
@@ -186,10 +192,19 @@ example : Rank 120 (mm 2 3 5 : Tensor (ZMod 2) _ _ _) := by
     (T := mm 2 3 5) (r := 30) (by rw [map_mm]; exact rank_mm 2 3 5)
   simpa [GaloisField.finrank 2 (by decide : 2 ≠ 0)] using h
 
-/-- The strict saving below `5/2` supplied by the characteristic-zero upper bound survives
-in some finite field. -/
-example : ∃ (k : Type) (_ : Field k) (_ : Finite k), omega k < 5 / 2 :=
-  exists_finite_field_of_omega_lt ((omega_le_nine_quarters ℚ).trans_lt (by norm_num))
+/-- The strict saving below `5/2` over the rationals also occurs over some prime field. -/
+example : ∃ (p : ℕ) (_ : Fact p.Prime), omega (ZMod p) < 5 / 2 :=
+  exists_prime_field_of_omega_lt ((omega_le_nine_quarters ℚ).trans_lt (by norm_num))
+
+/-- The integer per-size lower bound over prime fields would give the exponent lower bound over
+every nontrivial commutative ring. -/
+example (R : Type*) [CommRing R] [Nontrivial R]
+    (h : ∀ (p : ℕ) [Fact p.Prime], ∀ n r : ℕ, 2 ≤ n →
+      Rank r (mm n n n : Tensor (ZMod p) _ _ _) → n ^ 9 ≤ r ^ 4) :
+    9 / 4 ≤ omega R := by
+  by_contra! hs
+  obtain ⟨p, _, hp⟩ := exists_prime_field_of_omega_lt hs
+  exact hp.not_ge ((div_le_omega_iff_rank_pow (ZMod p) 9 4 (by decide)).mpr (h p))
 
 end RankExponent
 

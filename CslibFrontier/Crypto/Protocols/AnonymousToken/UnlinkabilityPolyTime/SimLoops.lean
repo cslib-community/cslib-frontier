@@ -361,7 +361,7 @@ private theorem isPPTOn_simChalLoopStepWord (preRounds : ℕ → ℕ)
       (fun p => simChalLoopStepWord preRounds Com tag S bound sys nfGen adv p.1 p.2) := by
   have hbody := isPPTOn_simChalLoopStepBody preRounds hpreRounds Com tag htag S bound hbound
     sys nfGen hnfGen adv hadv
-  exact (IsPPTOn.optionElimWithInput
+  exact (IsPPTOn.optionElim
     (opt := fun p : WordSimChalArgs × Option WordSimChalState => p.2)
     (onNone := fun _ => return none)
     (onSome := fun p cs => simChalLoopStepBody preRounds Com tag S bound sys nfGen adv p.1 cs)
@@ -609,7 +609,7 @@ private theorem isPPTOn_runSimChalLoopWord (preRounds : ℕ → ℕ)
       fun p => match p.2 with
         | none => return false
         | some cs => adv.guess p.1.n cs.st :=
-    (IsPPTOn.optionElimWithInput
+    (IsPPTOn.optionElim
       (opt := fun p : WordSimChalArgs × Option WordSimChalState => p.2)
       (onNone := fun _ => pure false)
       (onSome := fun p cs => adv.guess p.1.n cs.st)
@@ -894,7 +894,7 @@ private theorem isPPTOn_simPreLoopStepWord
       (encOption encWordSimPreState)
       (fun p => simPreLoopStepWord Com tag S bound sys nfGen adv p.1 p.2) := by
   have hbody := isPPTOn_simPreLoopStepBody Com tag htag S bound hbound sys nfGen hnfGen adv hadv
-  exact (IsPPTOn.optionElimWithInput
+  exact (IsPPTOn.optionElim
     (opt := fun p : WordSimPreArgs × Option WordSimPreState => p.2)
     (onNone := fun _ => return none)
     (onSome := fun p ps => simPreLoopStepBody Com tag S bound sys nfGen adv p.1 ps)
@@ -1132,7 +1132,7 @@ private theorem isPPTOn_runSimPreLoopWord
         | some ps =>
           runSimChalLoopWord preRounds Com tag S bound sys nfGen adv
             (p.1.challengeArgs (challengeSpends p.1.n) ps) :=
-    (IsPPTOn.optionElimWithInput
+    (IsPPTOn.optionElim
       (opt := fun p : WordSimPreArgs × Option WordSimPreState => p.2)
       (onNone := fun _ => pure false)
       (onSome := fun p ps =>
