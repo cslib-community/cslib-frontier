@@ -80,6 +80,7 @@ import CslibFrontierResults.Entries.CountingContainments
 import CslibFrontierResults.Entries.FGLSS
 import CslibFrontierResults.Registry
 import CslibFrontierResults.Entries.PolynomialHashing
+import CslibFrontierResults.Entries.EXPCollapse
 import CslibFrontierResults.Entries.ODonnellPTFSparsity
 import CslibFrontierResults.Entries.ODonnellPeres
 import CslibFrontierResults.Entries.TwoProverNEXP
