@@ -16,15 +16,18 @@ verify assumptions locally.
 The UC stack builds two security layers over one shared pull-based machine core
 ([Machine.lean](../../CslibFrontier/Crypto/Protocols/UC/Machine.lean),
 [Linking.lean](../../CslibFrontier/Crypto/Protocols/UC/Linking.lean),
-[Execution.lean](../../CslibFrontier/Crypto/Protocols/UC/Execution.lean),
-[Composition.lean](../../CslibFrontier/Crypto/Protocols/UC/Composition.lean)):
+[Execution.lean](../../CslibFrontier/Crypto/Protocols/UC/Execution.lean)), with
+[Composition.lean](../../CslibFrontier/Crypto/Protocols/UC/Composition.lean),
+[JointState.lean](../../CslibFrontier/Crypto/Protocols/UC/JointState.lean), and
+[HybridFunctionality.lean](../../CslibFrontier/Crypto/Protocols/UC/HybridFunctionality.lean)
+shared across both layers:
 
 - **Call-bounded statistical port layer** (`EmulatesWithin`, `Emulates`, `RealizesWithin`,
-  `Realizes`, plus multi-session, dynamic-SID, joint-state, adaptive, global-setup, and push
-  extensions): bounds oracle and coin calls (`Protocol.PolyBounded` and `Adversary.PolyBounded`
-  bound `init` and each activation via `Machine.IsBounded`; `Environment.PolyBounded` bounds total
-  calls across `Z κ z`), leaving local computation, state size, and message lengths unbounded for
-  adversaries, environments, and simulators alike.
+  `Realizes`, plus multi-session, dynamic-SID, adaptive, global-setup, and push extensions): bounds
+  oracle and coin calls (`Protocol.PolyBounded` and `Adversary.PolyBounded` bound `init` and each
+  activation via `Machine.IsBounded`; `Environment.PolyBounded` bounds total calls across `Z κ z`),
+  leaving local computation, state size, and message lengths unbounded for adversaries,
+  environments, and simulators alike.
 - **Computational word-port strict-PPT layer** (`Computational.EmulatesOn`, `Computational.Witness`):
   quantifies over uniform strict-PPT adversaries (`Adversary.IsPPT`), environments
   (`Environment.IsPPT`), and auxiliary-input samplers (enforced by `Computational.Close`), subject
@@ -38,24 +41,32 @@ and [Generic vocabulary](../programs-crypto-and-probability/assumptions.md#gener
 
 ```mermaid
 flowchart TB
-core["Core machine and routing<br/>Machine, Linking, Execution, Composition"]
-call["Call-bounded layer<br/>Emulation, DummyAdversary"]
-ext["Call-bounded extensions<br/>MultiSession, DynamicMultiSession, JointState,<br/>Adaptive, AdaptiveStorage, GlobalSetup, Push"]
+core["Core pull machine and budgets<br/>Machine, Linking, Execution"]
+call["Call-bounded emulation and composition<br/>Emulation, DummyAdversary, Composition"]
+ext["Optional extensions<br/>MultiSession, DynamicMultiSession, JointState, HybridFunctionality,<br/>Adaptive, AdaptiveStorage, GlobalSetup, DistributedProtocol, Push"]
 word["Word-port PPT boundary<br/>WordInterface, PPT, PPT.Link, PPT.Wrappers, PPT.Composition"]
 comp["Computational layer<br/>Computational.Profile, Witness, EmulatesOn"]
-core -->|"adds call budgets"| call
-call -->|"extends routers, sessions, setups"| ext
-core -->|"lowers ports with total decoders"| word
-core -->|"supplies compose and hybridSim"| comp
-word -->|"supplies IsPPT and ReplyCap"| comp
+core -->|"defines Emulates, dummyAdversary, compose"| call
+core -->|"builds PushSystem on Execution"| ext
+call -->|"extends sessions, joint state, adaptive, global setup"| ext
+core -->|"lowers typed ports with total decoders"| word
+call -->|"supplies HybridProtocol, routeCorrupt, hybridWrap"| word
+core -->|"supplies Protocol, exec, liftAdversary"| comp
+call -->|"supplies HybridProtocol, absorbHybrid, absorbAdversary"| comp
+word -->|"supplies WordPort, IsPPT, ReplyCap"| comp
 ```
 
-Each arrow above denotes a definitional dependency ("builds its definitions on"), not an implication
-between security notions or a runtime theorem. `Composition.lean` serves both layers: `compose`
-enters the statement of `Emulates.compose` on the call-bounded side (with `absorbHybrid` and
-`hybridSim` used in its proof), while `Computational.oneChild_of_emulates` states its conclusion
-using `compose`, `hybridSim`, and `innerTester` (which unfolds `absorbHybrid` and
-`absorbAdversary`).
+Each arrow above denotes a direct definitional dependency ("builds its definitions on"), not an
+implication between security notions or a runtime theorem. In theorem statements (beyond
+definitions), `Composition.lean` supplies `compose` for `Emulates.compose` on the call-bounded side
+(with `absorbHybrid` and `hybridSim` used in its proof), while in
+`Computational.oneChild_of_emulates`, `compose` enters the conclusion
+(`EmulatesOn ... (compose P X) (compose P F)`) and `hybridSim` and `innerTester` (unfolding
+`absorbHybrid` and `absorbAdversary`) enter the hypotheses (`sim`, `absorb`, `carry`); in
+`Computational.oneChildWitness`, both `compose` and `hybridSim` enter the conclusion while
+`innerTester` enters the hypotheses. Two modules in `Optional extensions`—`JointState.lean` and
+`HybridFunctionality.lean`—also enter the statement TCB of merged computational `EmulatesOn`
+headlines (`JointStateSignature` and `UCSignature`).
 
 ## Follow the audit checklist
 
@@ -112,7 +123,7 @@ chain, plus the external foundations below.
 | [WordInterface.lean](../../CslibFrontier/Crypto/Protocols/UC/WordInterface.lean) | `WordPort`, `WordPort.party`, `WordInterface`, `WordInterface.protocol`, `WordInterface.exec`, `WordInterface.lowerQuery`, `ProbOracleComp.lowerWith` | Total polynomial-time bit-string codecs for typed ports; `lowerQuery` and `lowerWith` truncate incoming word replies to a prefix bound before decoding. |
 | [PPT.lean](../../CslibFrontier/Crypto/Protocols/UC/PPT.lean) | `PPTParam`, `encPPTParam`, `EnvParam`, `encEnvParam`, `WordCodec`, `StateCodec`, `wordHandle`, `PPTCertificate`, `Machine.IsPPTFamily`, `Protocol.IsPPT`, `Adversary.IsPPT`, `Environment.IsPPT`, `IdealFunctionality.PPTCertificate`, `IdealFunctionality.IsPPT` | Uniform strict-PPT certificates on encoded states and requests (`encPPTParam`, `encEnvParam` fix clock inputs), requiring polynomial-time state renormalization and additive per-activation state growth (`PPTCertificate.growth`). |
 | [PPT/Link.lean](../../CslibFrontier/Crypto/Protocols/UC/PPT/Link.lean), [PPT/Wrappers.lean](../../CslibFrontier/Crypto/Protocols/UC/PPT/Wrappers.lean), [PPT/Composition.lean](../../CslibFrontier/Crypto/Protocols/UC/PPT/Composition.lean) | `Machine.IsReplyBounded`, `RepliesFitOn`, `Computational.ReplyCap`, `HybridProtocol.IsPPT`, `WordInterface.requestCost`, `SteadyAdversaryAdmissible` | Reply caps preventing truncation under linking (`IsReplyBounded` over all states vs. reachable `ReplyCap`), hybrid PPT, and steady-growth adversary admission. |
-| [Computational.lean](../../CslibFrontier/Crypto/Protocols/UC/Computational.lean) | `Sampler`, `Run`, `sampled`, `Close`, `Profile`, `Profile.Eligible`, `Profile.Tests`, `Witness`, `EmulatesOn`, `innerTester`, `outerNetPort`, `AdversaryCap`, `ParentCap` | `Sampler` abbreviates `ℕ → ProbComp (List Bool)`; `Close` enforces uniform strict-PPT samplers via `sampled`; `Profile` adds `adversary`/`tester` gates; `EmulatesOn` gives `∀ A, ∃ S, Witness ... A S`. |
+| [Computational.lean](../../CslibFrontier/Crypto/Protocols/UC/Computational.lean) | `Sampler`, `Run`, `sampled`, `Close`, `Profile`, `Profile.Eligible`, `Profile.Tests`, `Witness`, `EmulatesOn`, `innerTester`, `outerNetPort`, `AdversaryCap`, `ParentCap` | `Sampler` abbreviates `ℕ → ProbComp (List Bool)`; `Close` enforces uniform strict-PPT samplers via `sampled`; `Profile` adds `adversary`/`tester` gates; `EmulatesOn` gives `∀ A, p.Eligible control A → ∃ S, Witness ... A S`. |
 | Target construction files | Functionality, [FirstWriteTable.lean](../../CslibFrontier/Crypto/Protocols/UC/Functionality/FirstWriteTable.lean) (`insertTableIfAbsent`), protocol, `Profile`, `Ports.lean`, [PortCodec.lean](../../CslibFrontier/Crypto/Protocols/UC/PortCodec.lean) (`WordPort.ofDecoder`, `WordPort.ofEquiv`, `WordCodec.ofDecoder`, codec elaborators) | Specific ideal box, real protocol, profiles, and port encodings (inspect generated `Ports.lean` decoders via `#print` or `PortCodec.lean`). For concrete reductions, the named DDH distinguishers (`fixedCRSRun` in [Security.lean](../../CslibFrontier/Crypto/Protocols/UC/Constructions/CRSCommitment/Security.lean), `pvwDDHDistinguisher` in [HonestSender.lean](../../CslibFrontier/Crypto/Protocols/UC/Constructions/UCObliviousTransfer/HonestSender.lean)) and named simulators (`crsCommitSim`, `pvwOTSimIdeal`) are also in the TCB. |
 
 - **External TCB foundations (outside `UC/`):** [Game.lean](../../CslibFrontier/Crypto/Game.lean)
@@ -122,15 +133,26 @@ chain, plus the external foundations below.
   `OracleComp.evalWith`), [Oracle.lean](../../CslibFrontier/Languages/Probabilistic/Oracle.lean)
   (`ProbOracleComp`), [Semantics.lean](../../CslibFrontier/Languages/Probabilistic/Semantics.lean)
   (`OracleComp.supportWith`, `OracleComp.support`, `OracleComp.runWith`),
+  [QueryCount.lean](../../CslibFrontier/Languages/Probabilistic/QueryCount.lean)
+  (`OracleComp.IsQueryBounded`, `OracleComp.IsCostBounded`),
   [PPT.lean](../../CslibFrontier/Computability/Probabilistic/PPT.lean) (`IsPPTOn`),
   [Oracle.lean](../../CslibFrontier/Computability/Probabilistic/Oracle.lean) (`IsOraclePPTOn`),
   [PolyTime.lean](../../CslibFrontier/Computability/Machines/Turing/MultiTape/PolyTime.lean)
-  (`Turing.MultiTapeTM.ComputableInPolyTime`), and the hardness definitions in
+  (`Turing.MultiTapeTM.ComputableInPolyTime`),
+  [Decoder/Basic.lean](../../CslibFrontier/Computability/Machines/Turing/MultiTape/Encodings/Decoder/Basic.lean)
+  (`Turing.MultiTapeTM.Decoder`), and the hardness definitions in
   [assumptions.md](../programs-crypto-and-probability/assumptions.md).
-- **Optional call-bounded extension TCBs (read only when a theorem uses them):**
+- **Shared extension TCBs (also entering merged computational `EmulatesOn` headlines):**
+  [JointState.lean](../../CslibFrontier/Crypto/Protocols/UC/JointState.lean) (`SubSessionInput`,
+  `SubSessionBackdoor`, `IdealFunctionality.multiSession`,
+  `IdealFunctionality.multiSessionProtocol`, `MultiHybridProtocol.toJoint` — enters `jucSigSource`,
+  `jucSigTarget`, `jucSig_dummy_witness`, and `jucSig_emulatesOn_admissible`) and
+  [HybridFunctionality.lean](../../CslibFrontier/Crypto/Protocols/UC/HybridFunctionality.lean)
+  (`HybridFunctionality`, `HybridFunctionality.close` — unfolds inside `sigProtocol`, entering
+  `sig_emulatesOn`, `sig_dummy_witness`, and `eufCma_of_emulatesOn`).
+- **Optional call-bounded-only extension TCBs (read only when a theorem uses them):**
   [MultiSession.lean](../../CslibFrontier/Crypto/Protocols/UC/MultiSession.lean),
   [DynamicMultiSession.lean](../../CslibFrontier/Crypto/Protocols/UC/DynamicMultiSession.lean),
-  [JointState.lean](../../CslibFrontier/Crypto/Protocols/UC/JointState.lean),
   [Adaptive.lean](../../CslibFrontier/Crypto/Protocols/UC/Adaptive.lean),
   [AdaptiveStorage.lean](../../CslibFrontier/Crypto/Protocols/UC/AdaptiveStorage.lean),
   [AdaptiveDummyAdversary.lean](../../CslibFrontier/Crypto/Protocols/UC/AdaptiveDummyAdversary.lean),
@@ -139,9 +161,8 @@ chain, plus the external foundations below.
   [Reactive.lean](../../CslibFrontier/Crypto/Protocols/UC/Reactive.lean),
   [PushExecution.lean](../../CslibFrontier/Crypto/Protocols/UC/PushExecution.lean),
   [PushProperties.lean](../../CslibFrontier/Crypto/Protocols/UC/PushProperties.lean) (`Push.UCMsg`,
-  `Push.ucPushControl`, `Push.ucPushSystem`),
-  [DistributedProtocol.lean](../../CslibFrontier/Crypto/Protocols/UC/DistributedProtocol.lean), and
-  [HybridFunctionality.lean](../../CslibFrontier/Crypto/Protocols/UC/HybridFunctionality.lean).
+  `Push.ucPushControl`, `Push.ucPushSystem`), and
+  [DistributedProtocol.lean](../../CslibFrontier/Crypto/Protocols/UC/DistributedProtocol.lean).
 - **Proof-only UC modules (outside the statement TCB):**
   [KernelIntertwine.lean](../../CslibFrontier/Crypto/Protocols/UC/KernelIntertwine.lean),
   [PPT/Execution.lean](../../CslibFrontier/Crypto/Protocols/UC/PPT/Execution.lean) (theorems only,
@@ -155,13 +176,13 @@ chain, plus the external foundations below.
 
 | Axis | Classical UC | `cslib-frontier` formalization | Open / not claimed |
 |---|---|---|---|
-| Scheduling | Single-token push ITMs transfer activation on external writes ([Canetti][canetti20]). | `Execution.lean` is **pull-based** (`Z` drives every activation). Separately, `Push.PushSystem` (`Reactive.lean`, `PushExecution.lean`) gives a fixed-`m`, fuel-bounded push runner with forced sender-revealing writes (`r = 1`), matching `exec` for the 3-node embedding (`Z`, `A`, monolithic `corruptRouter C (π κ C)`) under query bounds on `Z`, `A` and sufficient fuel (`Push.eval_pushExec_ucPushSystem`). | Parties do not push to each other in `ucPushSystem`; arbitrary push systems, push-to-pull converse, and PPT push stay open. |
-| Resources and simulator power | Cumulative import-bounded PPT ITMs; simulators are PPT ([Canetti][canetti20], Definition 9 and Section 4.4). | (1) Call-bounded `Emulates`/`Realizes` bounds call counts only: **adversaries, environments, and simulators are computationally unbounded** (the weaker simulator variant of [Canetti][canetti20], Section 4.4). (2) `PPTCertificate` uses **uniform strict PPT** on word ports with caller truncation (`PPTParam.replyBound`, `EnvParam.replyBound`), additive state growth, `IsReplyBounded`/`ReplyCap`, and `Profile` predicates. | No implication to or from ITM PPT; honest `Protocol.IsPPT` is separate from `EmulatesOn`; removing `Profile` restrictions stays open. |
+| Scheduling | Single-token push ITMs transfer activation on external writes ([Canetti][canetti20]). | `Execution.lean` is **pull-based** (`Z` drives every activation). Separately, `Push.PushSystem` (`Reactive.lean`, `PushExecution.lean`, `PushProperties.lean`) gives a fixed-`m`, fuel-bounded push runner with forced sender-revealing writes (`r = 1`), matching `exec` for the 3-node embedding (`Z`, `A`, monolithic `corruptRouter C (π κ C)`) under query bounds on `Z`, `A` and sufficient fuel (`Push.eval_pushExec_ucPushSystem`). | Parties do not push to each other in `ucPushSystem`; arbitrary push systems, push-to-pull converse, and PPT push stay open. |
+| Resources and simulator power | Cumulative import-bounded PPT ITMs; simulators are PPT ([Canetti][canetti20], Definition 9 and Section 4.4). | (1) Call-bounded `Emulates`/`Realizes` bounds call counts only: **adversaries, environments, and simulators are computationally unbounded**, giving a weaker security guarantee because the simulator is unbounded ([Canetti][canetti20], Section 4.4). (2) The computational word-port layer combines `PPTCertificate` (`PPTParam.replyBound`, additive `growth`), `Environment.IsPPT` (`EnvParam.replyBound`), `PPT/Link.lean` (`IsReplyBounded`/`ReplyCap`), and `Computational.lean` (`Profile`). | No implication to or from ITM PPT; honest `Protocol.IsPPT` is separate from `EmulatesOn`; removing `Profile` restrictions stays open. |
 | Auxiliary input | Non-uniform / arbitrary polynomial-length `z` ([Canetti][canetti20]). | Call-bounded `Emulates` quantifies over all `z : List Bool` with a `κ`-only call budget. Computational `Close` draws `z` from a **uniform strict-PPT sampler** (`IsPPTOn encUnary encBits`); `Environment.IsPPT` is uniform in `secParam + replyBound + aux.length`. | Non-uniform advice (`NonuniformlyIndistinguishable`) is not part of `EmulatesOn`. |
 | Parties and isolation | Dynamic `(PID, SID)` ITIs with isolated tapes ([Canetti][canetti20], Section 3.1). | Fixed `Fin n` parties (`n ≥ 1`, i.e., `[NeZero n]`, is required by any total party `WordPort`) in one monolithic `Machine` per `(κ, C)`. Subroutine isolation holds by types, but **inter-party state isolation inside `Protocol` is not type-enforced** (`DistributedProtocol` shares `NetState` and has no merged construction client). | Dynamic party spawning, recursive ITI trees, and type-enforced inter-party channel isolation stay open. |
 | Composition | Recursive dynamic-`SID` Theorem 22 for PPT ITMs ([Canetti][canetti20], Section 6.1, Corollaries 23–24, Section 6.3). | Call-bounded composition covers single-session (`Emulates.compose`), fixed `Fin m` homogeneous/heterogeneous (`composeMulti`, `composeFamily`), and depth-1 lazy dynamic `SID` (`composeDyn`). Computational `Computational.oneChild_of_emulates` is a conditional single-child rule (currently exercised only in `CslibFrontierTests/Crypto/UCComputational/`). | Multi-session or dynamic-`SID` computational PPT composition and nested dynamic sub-sessions stay open. |
 | Joint state (JUC) | Push-model `F` extension tagging `(sid, ssid, v)` and notifying `A` of `ssid` ([Canetti and Rabin][canettirabin03], Theorem 1). | Pull-model lazy `IdealFunctionality.multiSession` / `multiSessionProtocol` returning untagged `Option SubOut` with `SubSessionBackdoor` (`JointState.lean`), fixed-`m` `MultiHybridProtocol.toJoint` (`Realizes.compose_toJoint`), and computational `jucSig_emulatesOn_admissible`. | Dynamic-`SID` JUC, push-model tagged outputs and `ssid` notifications, and adaptive JUC stay open. |
-| Corruptions and erasures | Adaptive corruptions, write-once tapes, coin exposure, per-party granularity ([Canetti][canetti20], Sections 7.1, 7.1.1, 7.2). | Default `Execution.lean` and all computational constructions use **static** `C` via `corruptRouter`. Call-bounded `Adaptive.lean` adds `.static` (distinct from `Execution.lean`: `.status`/`.corrupt` stay active) and `.adaptive` modes with global `recordSnapshot` traces; `AdaptiveComposition.lean` needs `ViewStableOnCorrupt`; `AdaptiveStorage.lean` (`withWriteOnce`) logs per-party inputs, outputs, `unifFin` draws, and post-views. | Adaptive computational PPT UC, per-party attribution of shared `init` coins, removing global `recordSnapshot` counts from `CorruptionReport.history`, and proactive/passive modes stay open. |
+| Corruptions and erasures | Adaptive corruptions, write-once tapes, coin exposure, per-party granularity ([Canetti][canetti20], Sections 7.1, 7.1.1, 7.2). | Default `Execution.lean` and all computational constructions use **static** `C` via `corruptRouter`. Call-bounded `Adaptive.lean` adds `.static` (distinct from `Execution.lean`: `.status` stays active, and `.corrupt i` returns `none` for `i ∉ s.corrupted` and `some (P.corruptionReport κ i s)` for `i ∈ s.corrupted`) and `.adaptive` modes with global `recordSnapshot` traces; `AdaptiveComposition.lean` needs `ViewStableOnCorrupt`; `AdaptiveStorage.lean` (`withWriteOnce`) logs per-party inputs, outputs, `unifFin` draws, and post-views. | Adaptive computational PPT UC, per-party attribution of shared `init` coins, removing global `recordSnapshot` counts from `CorruptionReport.history`, and proactive/passive modes stay open. |
 | Global setup | Shared global `G` directly accessible to `Z`, protocols, and adversaries ([Canetti, Dodis, Pass and Walfish][cdpw07]). | `fcrs` and `fro`/`froDyadic` are **local programmable** setups (`fcrs` samples eagerly at `init`). `GlobalSetup.lean` adds call-bounded static shared `GlobalSetup` (`GEmulates`, `GRealizes`, `gCompose`) with **non-interposition**: `Z` calls `G` directly without `A`/`S` intercepting, while mutability of `G`'s state through `S`'s own queries depends on `G`'s API. | Computational PPT global setup and dynamic-`SID` GUC stay open. |
 | Functionality deltas | Push delivery, witness-extracting $\mathcal{F}_{\mathrm{zk}}$, silent withheld delivery in [Boneh and Shoup][bs23], Section 23.5.3. | `fzkMembership` checks classical `∃ w, R w x`; `fot`/`fsfe` add explicit `abort`/`.aborted`; `fpke`/`fae` use first-write-wins `insertTableIfAbsent` and poll-time lookup; `fsig` adds pull guards `SigState.acceptsSig`/`acceptsKey`; `fsmt` uses `arm`/`live` gating; `fauth`/`fauthDuplex`/`fsmt` are single-message. | Witness-extracting $\mathcal{F}_{\mathrm{zk}}$ and multi-message streaming channels stay open. |
 
