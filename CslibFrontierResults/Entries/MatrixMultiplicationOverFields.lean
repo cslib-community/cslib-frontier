@@ -37,6 +37,10 @@ register_result "matrix-multiplication-prime-field-specialization" where
         PrimeFields.lean, lines 14–20" }
   ]
   theorems := [Cslib.Circuits.Arithmetic.MatrixMultiplication.exists_prime_field_of_omega_lt]
+  review := .agentReviewed
+  reviewNote := "Independent agent codex-prime-fields-review checked prime specialization, the \
+    circuit models and the strict rank criterion at 84178bf7. \
+    https://github.com/cslib-community/cslib-frontier/pull/10636#issuecomment-7367099301"
   scope := "For every real threshold, a strict saving over any nontrivial commutative ring in \
     Frontier's division-free formal circuit model survives over a finite prime field. The release \
     starts with a field and permits division by nonzero rational functions. Both exponent \

@@ -52,6 +52,8 @@ for every `D ≥ 1`. Together with block recursion this identifies `omega K` wit
 * `Cslib.Circuits.Arithmetic.MatrixMultiplication.rankExponent`,
   `Cslib.Circuits.Arithmetic.MatrixMultiplication.omega_eq_rankExponent`: `omega K` is the rank
   exponent over every nontrivial commutative ring.
+* `Cslib.Circuits.Arithmetic.MatrixMultiplication.div_le_omega_iff_rank_pow` expresses a rational
+  lower bound on the exponent as an integer inequality for every square rank decomposition.
 * `Cslib.Circuits.Arithmetic.MatrixMultiplication.rankExponent_le_of_rank`: comparison of rank
   exponents.
 
@@ -524,14 +526,8 @@ theorem div_le_omega_iff_rank_pow (K : Type*) [CommRing K] [Nontrivial K] (a b :
     rw [← pow_lt_pow_iff_left₀ (Nat.cast_nonneg (α := ℝ) r)
       (Real.rpow_nonneg (Nat.cast_nonneg n) _) hb.ne', heq]
     norm_cast
-  constructor
-  · intro h n r hn hr
-    by_contra! hs
-    exact ((omega_lt_iff_exists_rank K).mpr ⟨n, r, hn, hr, (threshold n r).mpr hs⟩).not_ge h
-  · intro h
-    by_contra! hs
-    obtain ⟨n, r, hn, hr, hsave⟩ := (omega_lt_iff_exists_rank K).mp hs
-    exact ((threshold n r).mp hsave).not_ge (h n r hn hr)
+  rw [← not_lt, omega_lt_iff_exists_rank]
+  simp only [threshold, not_exists, not_and, not_lt]
 
 /-- If every rank decomposition of `⟨v, v, v⟩` over `L` gives one with as many terms over `K`,
 then the rank exponent of `K` is at most that of `L`. -/

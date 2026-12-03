@@ -10,7 +10,6 @@ import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Stras
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.RestrictScalars
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Specialization
 import Mathlib.FieldTheory.Finite.GaloisField
-import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
 import Mathlib.FieldTheory.RatFunc.Basic
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
