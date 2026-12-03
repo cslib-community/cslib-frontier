@@ -145,6 +145,20 @@ private theorem finrank_span_basis_indices {k : ℕ} {v : Fin k → F}
     (Set.range (v ∘ (Subtype.val : s → Fin k)))) = _
   rw [finrank_span_eq_card (hv.comp _ Subtype.val_injective), Fintype.card_coe]
 
+/-- The row and column label spaces give the sizes of the two uniform draws. -/
+theorem finrank_reedSolomonSplitOfBasis_labels {k : ℕ}
+    (v : Fin k → F) (hv : LinearIndependent (ZMod 2) v) (hk : 5 ≤ k) :
+    let split := reedSolomonSplitOfBasis v hk
+    finrank (ZMod 2) split.rowLabels = k - k / 2 ∧
+      finrank (ZMod 2) split.columnLabels = k / 2 + 2 := by
+  constructor
+  · change finrank (ZMod 2) (Submodule.span (ZMod 2)
+      (v '' (Finset.Ici (⟨k / 2, by omega⟩ : Fin k) : Set (Fin k)))) = _
+    rw [finrank_span_basis_indices hv, Fin.card_Ici]
+  · change finrank (ZMod 2) (Submodule.span (ZMod 2)
+      (v '' (Finset.Iio (⟨k / 2 + 2, by omega⟩ : Fin k) : Set (Fin k)))) = _
+    rw [finrank_span_basis_indices hv, Fin.card_Iio]
+
 /-- Instantiate the additive Reed–Solomon domains from an ordered basis of the input
 evaluation space. Each row has dimension `k / 2 + 3` and the common columns have dimension
 `k - k / 2`. This is the basis-split step of [BenSassonSudan2008], §6.2, equations
@@ -200,9 +214,7 @@ theorem reedSolomon_row_column_domains_of_basis [FiniteDimensional (ZMod 2) F] {
   refine ⟨hinj, hspan ▸ hgraph, hrows, hcols, fun label => ?_, ?_⟩
   · change finrank (ZMod 2) (reedSolomonRowSpace W (v extra) label) = _
     rw [finrank_reedSolomonRowSpace W (v extra) label hfallback]
-    change finrank (ZMod 2) (Submodule.span (ZMod 2) (v '' (Finset.Iio extra : Set (Fin k)))) +
-      1 = _
-    rw [finrank_span_basis_indices hv, Fin.card_Iio]
+    rw [(finrank_reedSolomonSplitOfBasis_labels v hv hk).2]
   · let φ := (isLinearized_subspacePoly b).toLinearMap
     have hrestr : Function.Injective (φ.domRestrict V) := fun x y h =>
       Subtype.ext (hinj x.property y.property h)
@@ -211,8 +223,6 @@ theorem reedSolomon_row_column_domains_of_basis [FiniteDimensional (ZMod 2) F] {
         congrArg (fun S : Submodule (ZMod 2) F => finrank (ZMod 2) S)
           (LinearMap.range_domRestrict V φ).symm
       _ = finrank (ZMod 2) V := LinearMap.finrank_range_of_inj hrestr
-      _ = k - k / 2 := by
-        change finrank (ZMod 2) (Submodule.span (ZMod 2) (v '' (Finset.Ici cut : Set (Fin k)))) = _
-        rw [finrank_span_basis_indices hv, Fin.card_Ici]
+      _ = k - k / 2 := (finrank_reedSolomonSplitOfBasis_labels v hv hk).1
 
 end Cslib.PCP

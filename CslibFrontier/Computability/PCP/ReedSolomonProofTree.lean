@@ -51,15 +51,21 @@ graph addresses. -/
 
 namespace ReedSolomonSplit
 
+/-- Route a table coordinate to the input word or to the off-graph proof. A coordinate
+outside both domains has no source. -/
+@[expose] noncomputable def tableSource (split : ReedSolomonSplit F) (L : Submodule (ZMod 2) F)
+    (x y : F) : Option (L ⊕ split.proofAddresses L) :=
+  open Classical in
+  if h : x ∈ L ∧ y = split.vertical.eval x then some (.inl ⟨x, h.1⟩)
+  else if h' : (x, y) ∈ split.tableAddresses then
+    some (.inr ⟨(x, y), And.intro h' h⟩)
+  else none
+
 /-- Read the input word on its graph and the proof values on the other table addresses.
 Outside these domains, use zero. -/
 @[expose] noncomputable def combinedTable (split : ReedSolomonSplit F) {L : Submodule (ZMod 2) F}
     (word : L → F) (proofValues : split.proofAddresses L → F) (x y : F) : F :=
-  open Classical in
-  if h : x ∈ L ∧ y = split.vertical.eval x then word ⟨x, h.1⟩
-  else if h' : (x, y) ∈ split.tableAddresses then
-    proofValues ⟨(x, y), And.intro h' h⟩
-  else 0
+  ((split.tableSource L x y).map (Sum.elim word proofValues)).getD 0
 
 private theorem combinedTable_eq_of_agree (split : ReedSolomonSplit F) {L : Submodule (ZMod 2) F}
     {word : L → F} {table : F → F → F}
@@ -67,7 +73,7 @@ private theorem combinedTable_eq_of_agree (split : ReedSolomonSplit F) {L : Subm
     {x y : F} (hxy : (x, y) ∈ split.tableAddresses) :
     split.combinedTable word (fun a => table a.val.1 a.val.2) x y = table x y := by
   classical
-  unfold combinedTable
+  unfold combinedTable tableSource
   split_ifs with h
   · exact (agree ⟨x, h.1⟩).symm.trans (congrArg (table x) h.2.symm)
   · rfl
@@ -89,20 +95,44 @@ inductive AdditiveReedSolomonProofTree (bases : ReedSolomonBases F) : Submodule 
           (reedSolomonSplitOfSubmodule bases L hlarge).columnSpace) :
       AdditiveReedSolomonProofTree bases L
 
+/-- A sequence of valid row or column choices ending when the subspace dimension is at most six. -/
+inductive AdditiveReedSolomonPath (bases : ReedSolomonBases F) : Submodule (ZMod 2) F → Type _
+  | leaf {L : Submodule (ZMod 2) F} (hsmall : finrank (ZMod 2) L ≤ 6) :
+      AdditiveReedSolomonPath bases L
+  | row {L : Submodule (ZMod 2) F} (hlarge : 7 ≤ finrank (ZMod 2) L)
+      (label : (reedSolomonSplitOfSubmodule bases L hlarge).rowLabels)
+      (path : AdditiveReedSolomonPath bases
+        ((reedSolomonSplitOfSubmodule bases L hlarge).rowSpace label)) :
+      AdditiveReedSolomonPath bases L
+  | column {L : Submodule (ZMod 2) F} (hlarge : 7 ≤ finrank (ZMod 2) L)
+      (x : (reedSolomonSplitOfSubmodule bases L hlarge).columnLabels)
+      (path : AdditiveReedSolomonPath bases
+        (reedSolomonSplitOfSubmodule bases L hlarge).columnSpace) :
+      AdditiveReedSolomonPath bases L
+
 namespace AdditiveReedSolomonProofTree
 
 variable {bases : ReedSolomonBases F}
 
-/-- Every path through the recursive row and column checks accepts the supplied word at its
-leaf. At each internal node the subproblems read the combined input and proof table. -/
-@[expose] noncomputable def AllLeavesAccept :
-    {L : Submodule (ZMod 2) F} → AdditiveReedSolomonProofTree bases L → (L → F) → Prop
-  | L, .leaf _, word => word ∈ reedSolomon Subtype.val (Nat.card L / 8)
-  | L, .node hlarge values rows columns, word =>
+/-- Acceptance after following the specified row and column choices. Each recursive word is
+read from the combined table on just the selected row or column. -/
+@[expose] noncomputable def AcceptsPath :
+    {L : Submodule (ZMod 2) F} → AdditiveReedSolomonProofTree bases L →
+      AdditiveReedSolomonPath bases L → (L → F) → Prop
+  | L, .leaf _, _, word => word ∈ reedSolomon Subtype.val (Nat.card L / 8)
+  | L, .node hlarge values rows _, .row _ label path, word =>
       let split := reedSolomonSplitOfSubmodule bases L hlarge
-      let table := split.combinedTable word values
-      (∀ label, (rows label).AllLeavesAccept (fun x => table x (split.vertical.eval label))) ∧
-      (∀ x, (columns x).AllLeavesAccept (fun y => table x y))
+      (rows label).AcceptsPath path
+        (fun x => split.combinedTable word values x (split.vertical.eval label))
+  | L, .node hlarge values _ columns, .column _ x path, word =>
+      let split := reedSolomonSplitOfSubmodule bases L hlarge
+      (columns x).AcceptsPath path (fun y => split.combinedTable word values x y)
+  | _, .node hlarge _ _ _, .leaf hsmall, _ => False.elim (by omega)
+
+/-- Every valid row and column path accepts at its selected leaf. -/
+@[expose] noncomputable def AllLeavesAccept {L : Submodule (ZMod 2) F}
+    (tree : AdditiveReedSolomonProofTree bases L) (word : L → F) : Prop :=
+  ∀ path, tree.AcceptsPath path word
 
 variable [FiniteDimensional (ZMod 2) F]
 
@@ -113,7 +143,7 @@ theorem exists_allLeavesAccept_of_mem_reedSolomon (bases : ReedSolomonBases F)
     (hword : word ∈ reedSolomon Subtype.val (Nat.card L / 8)) :
     ∃ tree : AdditiveReedSolomonProofTree bases L, tree.AllLeavesAccept word := by
   by_cases hsmall : finrank (ZMod 2) L ≤ 6
-  · exact ⟨.leaf hsmall, hword⟩
+  · exact ⟨.leaf hsmall, fun _ => hword⟩
   have hlarge : 7 ≤ finrank (ZMod 2) L := by omega
   let split := reedSolomonSplitOfSubmodule bases L hlarge
   let v : Fin (finrank (ZMod 2) L) → F := Subtype.val ∘ bases L
@@ -151,12 +181,17 @@ theorem exists_allLeavesAccept_of_mem_reedSolomon (bases : ReedSolomonBases F)
   choose rowTree hrowTree using rows
   choose columnTree hcolumnTree using columns
   refine ⟨.node hlarge (fun a => table a.val.1 a.val.2) rowTree columnTree, ?_⟩
-  rw [AllLeavesAccept]
-  refine ⟨fun label => ?_, fun x => ?_⟩
-  · convert hrowTree label using 1
+  intro path
+  cases path with
+  | leaf hsmall => omega
+  | row _ label path =>
+    change (rowTree label).AcceptsPath path _
+    convert hrowTree label path using 1
     funext z
     exact htable ⟨label, label.property, z.property, rfl⟩
-  · convert hcolumnTree x using 1
+  | column _ x path =>
+    change (columnTree x).AcceptsPath path _
+    convert hcolumnTree x path using 1
     funext y
     exact htable ((Set.ext_iff.mp (hcolumnAddresses x x.property) y).mpr y.property)
 termination_by finrank (ZMod 2) L

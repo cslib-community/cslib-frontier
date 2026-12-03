@@ -407,7 +407,7 @@ def valComInputPort {E : Type} {encE : E ↪ List Bool} (decE : Decoder encE) :
     WordPort (ValComInput E) (ValComOutput E) where
   query := ValComInput.equivSum.toEmbedding.trans (encSum encE encBool)
   queryDecoder := (Decoder.sum decE Decoder.bool).mapEquiv ValComInput.equivSum
-  reply := ValComOutput.equivOption.toEmbedding.trans (encOption encE)
+  reply := ValComOutput.equivOption.toEmbedding.trans (encSilentOption encE)
   replyDecoder := (Decoder.option decE).mapEquiv ValComOutput.equivOption
 
 /-- Certified two-party `WordPort` for `fcomVal sender E`
@@ -424,9 +424,9 @@ Wire layout:
 * *Reply*: `none ↦ []`, `some .receipt ↦ [true]`, `some (.opened v) ↦ true :: true :: encE v`. -/
 def valComBackPort {E : Type} {encE : E ↪ List Bool} (decE : Decoder encE) :
     WordPort CommitmentBackdoor (Option (ValComOutput E)) where
-  query := CommitmentBackdoor.equivOptionBool.toEmbedding.trans (encOption encBool)
+  query := CommitmentBackdoor.equivOptionBool.toEmbedding.trans (encSilentOption encBool)
   queryDecoder := (Decoder.option Decoder.bool).mapEquiv CommitmentBackdoor.equivOptionBool
-  reply := encOption (valComInputPort decE).reply
+  reply := encSilentOption (valComInputPort decE).reply
   replyDecoder := Decoder.option (valComInputPort decE).replyDecoder
 
 /-- Certified corruption-routed network `WordPort` for `fcomVal sender E`:

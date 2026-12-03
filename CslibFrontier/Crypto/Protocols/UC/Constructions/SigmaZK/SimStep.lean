@@ -89,7 +89,7 @@ private theorem simCall_s :
 
 private theorem isOraclePPTOn_pollFzk {α : Type} {e : α ↪ List Bool} {lim : α → ℕ}
     (hlim : ComputableInPolyTime lim e encUnary) :
-    IsOraclePPTOn (Operation := Unit) e (encOption encX)
+    IsOraclePPTOn (Operation := Unit) e (encSilentOption encX)
       (fun a => ProbOracleComp.lowerWith (WordInterface.net (zkIdealNetPort decX decW)) (lim a)
         (pollFzkMembership (W := W) (X := X))) := by
   have hq := (zkIdealNetPort decX decW).isOraclePPTOn_netCall
@@ -103,7 +103,7 @@ private theorem computable_getXT {α : Type} {e : α ↪ List Bool}
     {fs : α → SigmaZKSimState X T E Z}
     (hfs : ComputableInPolyTime fs e (encRawState encX encT encE encZ)) :
     ComputableInPolyTime (fun a => (fs a).simTranscript.map fun (x, t, _) => (x, t))
-      e (encOption (encProd encX encT)) :=
+      e (encSilentOption (encProd encX encT)) :=
   ((computable_rawView hfs).snd'.snd'.snd'.optionElimWithInput
     (body := fun _ xtz => some (xtz.1, xtz.2.1)) (.const none)
     (by fun_prop)).of_enc_eq fun a => by
@@ -137,32 +137,32 @@ private theorem isOraclePPTOn_simEnsureTranscript {simComp : ℕ → X → E →
       (fun p => simComp p.1 p.2.1 p.2.2)) :
     IsOraclePPTOn (Operation := Unit)
       (encProd encUnary (encProd encUnary (encRawState encX encT encE encZ)))
-      (encProd (encOption (encProd encX encT)) (encRawState encX encT encE encZ))
+      (encProd (encSilentOption (encProd encX encT)) (encRawState encX encT encE encZ))
       (fun p => ProbOracleComp.lowerWith (WordInterface.net (zkIdealNetPort decX decW)) p.2.1
         (simEnsureTranscript (W := W) simComp p.1 p.2.2)) := by
   let eS := encRawState encX encT encE encZ; let eA := encProd encUnary (encProd encUnary eS)
-  let eOut := encProd (encOption (encProd encX encT)) eS
+  let eOut := encProd (encSilentOption (encProd encX encT)) eS
   let e₀ := decE.decode []; let x₀ := decX.decode []
   have hs : ComputableInPolyTime (fun p : ℕ × ℕ × SigmaZKSimState X T E Z => p.2.2) eA eS := by
     fun_prop
   have hraw := computable_rawView hs
-  have hfcomE := computable_fcomValOr (e := encProd eA (encOption encX)) (by fun_prop :
+  have hfcomE := computable_fcomValOr (e := encProd eA (encSilentOption encX)) (by fun_prop :
     ComputableInPolyTime (fun q : (ℕ × ℕ × SigmaZKSimState X T E Z) × Option X => q.1.2.2) _ eS) e₀
-  have hsamp : IsOraclePPTOn (Operation := Unit) (encProd eA (encOption encX)) (encProd encT encZ)
-      (fun q => ProbOracleComp.sample (simComp q.1.1 (q.2.getD x₀)
+  have hsamp : IsOraclePPTOn (Operation := Unit) (encProd eA (encSilentOption encX))
+      (encProd encT encZ) (fun q => ProbOracleComp.sample (simComp q.1.1 (q.2.getD x₀)
         (match q.1.2.2.fcom with | .idle => e₀ | .active e _ => e))) :=
-    hsim.isOraclePPTOn.preprocess (input := encProd eA (encOption encX))
+    hsim.isOraclePPTOn.preprocess (input := encProd eA (encSilentOption encX))
       (prepare := fun q => (q.1.1, q.2.getD x₀,
         match q.1.2.2.fcom with | .idle => e₀ | .active e _ => e))
       (by unfold encSigmaZKSimIn; fun_prop)
   have hraw' := computable_rawView (by fun_prop :
     ComputableInPolyTime (fun r : ((ℕ × ℕ × SigmaZKSimState X T E Z) × Option X) × (T × Z) =>
-      r.1.1.2.2) (encProd (encProd eA (encOption encX)) (encProd encT encZ)) eS)
+      r.1.1.2.2) (encProd (encProd eA (encSilentOption encX)) (encProd encT encZ)) eS)
   have hpost : ComputableInPolyTime
       (fun r : ((ℕ × ℕ × SigmaZKSimState X T E Z) × Option X) × (T × Z) =>
         (some (r.1.2.getD x₀, r.2.1),
           { r.1.1.2.2 with simTranscript := some (r.1.2.getD x₀, r.2.1, r.2.2) }))
-      (encProd (encProd eA (encOption encX)) (encProd encT encZ)) eOut :=
+      (encProd (encProd eA (encSilentOption encX)) (encProd encT encZ)) eOut :=
     (by fun_prop : ComputableInPolyTime
       (fun r : ((ℕ × ℕ × SigmaZKSimState X T E Z) × Option X) × (T × Z) =>
         some (r.1.2.getD x₀, r.2.1)) _ _).prod
@@ -174,7 +174,7 @@ private theorem isOraclePPTOn_simEnsureTranscript {simComp : ℕ → X → E →
         ProbOracleComp.sample (simComp a.1 (ox.getD x₀)
           (match a.2.2.fcom with | .idle => e₀ | .active e _ => e))
     else pure (none, a.2.2)
-  have honPoll : IsOraclePPTOn (Operation := Unit) (encProd eA (encOption encX)) eOut
+  have honPoll : IsOraclePPTOn (Operation := Unit) (encProd eA (encSilentOption encX)) eOut
       (fun q => onPoll q.1 q.2) :=
     IsOraclePPTOn.cond (by fun_prop)
       (hsamp.map_with (f := fun q tz => (some (q.2.getD x₀, tz.1),
@@ -345,27 +345,28 @@ private theorem computable_verActive :
         | .opened e a t => some (e, some (a, t))
         | _ => none)
       (encSimCall decX decW decT decE decZ)
-      (encOption (encProd encE (encOption (encProd encX encT)))) := by
+      (encSilentOption (encProd encE (encSilentOption (encProd encX encT)))) := by
   have hv : ComputableInPolyTime (fun x : SimCall W X T E Z => verEquiv x.2.2.verifier)
       (encSimCall decX decW decT decE decZ)
-      (encOption (encSum (encOption encX) (encProd encE (encOption (encProd encX encT))))) :=
+      (encSilentOption (encSum (encSilentOption encX)
+        (encProd encE (encSilentOption (encProd encX encT))))) :=
     (computable_rawView (simCall_s decX decW decT decE decZ)).snd'.snd'.fst'.of_enc_eq fun _ => rfl
   exact (by fun_prop : ComputableInPolyTime
       (fun x : SimCall W X T E Z => (verEquiv x.2.2.verifier).elim none Sum.getRight?)
       (encSimCall decX decW decT decE decZ)
-      (encOption (encProd encE (encOption (encProd encX encT))))).of_enc_eq
+      (encSilentOption (encProd encE (encSilentOption (encProd encX encT))))).of_enc_eq
     fun ⟨_, _, ⟨_, v, _, _⟩⟩ => by cases v <;> rfl
 
 private theorem computable_verCommitted :
     ComputableInPolyTime
       (fun x : SimCall W X T E Z => match x.2.2.verifier with | .committed e => some e | _ => none)
-      (encSimCall decX decW decT decE decZ) (encOption encE) := by
+      (encSimCall decX decW decT decE decZ) (encSilentOption encE) := by
   have ha := computable_verActive decX decW decT decE decZ
   exact (by fun_prop : ComputableInPolyTime
       (fun x : SimCall W X T E Z => (match x.2.2.verifier with
         | .committed e => some (e, none) | .opened e a t => some (e, some (a, t)) | _ => none).elim
         none fun eo => eo.2.elim (some eo.1) fun _ => none)
-      (encSimCall decX decW decT decE decZ) (encOption encE)).of_enc_eq
+      (encSimCall decX decW decT decE decZ) (encSilentOption encE)).of_enc_eq
     fun ⟨_, _, ⟨_, v, _, _⟩⟩ => by cases v <;> rfl
 
 private theorem computable_mkOpened {α : Type} {e : α ↪ List Bool} {fe : α → E} {fxt : α → X × T}
@@ -386,7 +387,7 @@ private theorem branch_deliverCommit (cfg : SigmaZKParams W X T E Z)
       (simBranches decX decW decT decZ cfg simComp 3) := by
   let eC := encSimCall decX decW decT decE decZ
   let eRep := (sigmaZKRealNetPort decX decW decT decE decZ).reply
-  let eMS := encProd (encOption (encProd encX encT)) (encRawState encX encT encE encZ)
+  let eMS := encProd (encSilentOption (encProd encX encT)) (encRawState encX encT encE encZ)
   have hraw := computable_rawView (simCall_s decX decW decT decE decZ)
   have hxt := computable_deliverCommitPayload decX decW decT decE decZ
   have hcomm := computable_verCommitted decX decW decT decE decZ
@@ -468,21 +469,22 @@ private theorem computable_verOpened :
     ComputableInPolyTime
       (fun x : SimCall W X T E Z => match x.2.2.verifier with
         | .opened e a t => some (e, a, t) | _ => none)
-      (encSimCall decX decW decT decE decZ) (encOption (encProd encE (encProd encX encT))) := by
+      (encSimCall decX decW decT decE decZ)
+      (encSilentOption (encProd encE (encProd encX encT))) := by
   have ha := computable_verActive decX decW decT decE decZ
   exact (by fun_prop : ComputableInPolyTime
       (fun x : SimCall W X T E Z => (match x.2.2.verifier with
         | .committed e => some (e, none) | .opened e a t => some (e, some (a, t)) | _ => none).elim
         none fun eo => eo.2.map fun xt => (eo.1, xt))
       (encSimCall decX decW decT decE decZ)
-      (encOption (encProd encE (encProd encX encT)))).of_enc_eq
+      (encSilentOption (encProd encE (encProd encX encT)))).of_enc_eq
     fun ⟨_, _, ⟨_, v, _, _⟩⟩ => by cases v <;> rfl
 
 private theorem computable_setVerDone {fs : SimCall W X T E Z → SigmaZKSimState X T E Z}
     (hfs : ComputableInPolyTime fs (encSimCall decX decW decT decE decZ)
       (encRawState encX encT encE encZ))
     {fox : SimCall W X T E Z → Option X}
-    (hfox : ComputableInPolyTime fox (encSimCall decX decW decT decE decZ) (encOption encX)) :
+    (hfox : ComputableInPolyTime fox (encSimCall decX decW decT decE decZ) (encSilentOption encX)) :
     ComputableInPolyTime (fun x => (.inr (.inl .ack), { fs x with verifier := .done (fox x) }))
       (encSimCall decX decW decT decE decZ) (encSimOut decX decW decT decE decZ) :=
   let hr := computable_rawView hfs
@@ -564,7 +566,7 @@ private theorem computable_wrapCommitMsg :
     ComputableInPolyTime
       (fun ms : Option (X × T) × SigmaZKSimState X T E Z =>
         ((.inr (.inl (.commitMsg ms.1)) : SigmaZKRealR X T E Z), ms.2))
-      (encProd (encOption (encProd encX encT)) (encRawState encX encT encE encZ))
+      (encProd (encSilentOption (encProd encX encT)) (encRawState encX encT encE encZ))
       (encSimOut decX decW decT decE decZ) :=
   (((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInl _ _).comp
     (((ComputableInPolyTime.optionSome _).comp ((ComputableInPolyTime.sumInl _ _).comp
@@ -585,7 +587,8 @@ private theorem computable_wrapRespMsg :
         (simEnsureResp x.2.2).1)
       (encSimCall decX decW decT decE decZ) (sigmaZKNetPort decX decT decZ).reply :=
     ((ComputableInPolyTime.optionSome _).comp
-      ((ComputableInPolyTime.sumInr (encOption (encProd encX encT)) (encOption encZ)).comp
+      ((ComputableInPolyTime.sumInr
+        (encSilentOption (encProd encX encT)) (encSilentOption encZ)).comp
         hresp.fst')).of_enc_eq fun _ => rfl
   ((ComputableInPolyTime.sumInr _ _).comp
     ((ComputableInPolyTime.sumInl _ (valComNetPort decE).reply).comp hrm0)).prod hresp.snd'

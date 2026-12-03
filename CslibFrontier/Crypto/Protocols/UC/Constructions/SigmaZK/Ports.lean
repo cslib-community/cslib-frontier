@@ -114,7 +114,7 @@ variable {W X T E Z : Type}
      by rintro (_ | ⟨_, _⟩) <;> rfl⟩
   let eqR : ZKOutput X ≃ X :=
     ⟨fun | .verified x => x, .verified, by rintro ⟨_⟩; rfl, fun _ => rfl⟩
-  { query := eqQ.toEmbedding.trans (encOption (encProd encX encW))
+  { query := eqQ.toEmbedding.trans (encSilentOption (encProd encX encW))
     queryDecoder := (Decoder.option (Decoder.pair decX decW)).mapEquiv eqQ
     reply := eqR.toEmbedding.trans encX
     replyDecoder := decX.mapEquiv eqR }
@@ -144,7 +144,7 @@ Wire layout:
      by rintro ((_ | _) | _) <;> rfl⟩
   { query := eqQ.toEmbedding.trans (encSum encBool encX)
     queryDecoder := (Decoder.sum Decoder.bool decX).mapEquiv eqQ
-    reply := encOption encX
+    reply := encSilentOption encX
     replyDecoder := Decoder.option decX }
 
 /-- Certified routed ideal network `WordPort` for `fzkMembership` behind static two-party
@@ -162,8 +162,8 @@ Wire layout:
 * *Query*: `initChallenge ↦ [false]`, `readCommit ↦ [false, true, false]`,
   `readResp ↦ [false, true, true]`, `deliverCommit x t ↦ true :: false :: encProd encX encT (x, t)`,
   `deliverResp z ↦ true :: true :: encZ z`.
-* *Reply*: `ack ↦ []`, `commitMsg m ↦ true :: false :: encOption (encProd encX encT) m`,
-  `respMsg m ↦ true :: true :: encOption encZ m`. -/
+* *Reply*: `ack ↦ []`, `commitMsg m ↦ true :: false :: encSilentOption (encProd encX encT) m`,
+  `respMsg m ↦ true :: true :: encSilentOption encZ m`. -/
 @[expose] def sigmaZKNetPort (decX : Decoder encX) (decT : Decoder encT) (decZ : Decoder encZ) :
     WordPort (SigmaZKNetQ X T Z) (SigmaZKNetR X T Z) :=
   let eqR : SigmaZKNetR X T Z ≃ Option (Option (X × T) ⊕ Option Z) :=
@@ -172,12 +172,12 @@ Wire layout:
      by rintro (_ | _ | _) <;> rfl,
      by rintro (_ | (_ | _)) <;> rfl⟩
   { query := SigmaZKNetQ.equivSum.toEmbedding.trans
-      (encSum (encOption encBool) (encSum (encProd encX encT) encZ))
+      (encSum (encSilentOption encBool) (encSum (encProd encX encT) encZ))
     queryDecoder :=
       (Decoder.sum (Decoder.option Decoder.bool)
         (Decoder.sum (Decoder.pair decX decT) decZ)).mapEquiv SigmaZKNetQ.equivSum
     reply := eqR.toEmbedding.trans
-      (encOption (encSum (encOption (encProd encX encT)) (encOption encZ)))
+      (encSilentOption (encSum (encSilentOption (encProd encX encT)) (encSilentOption encZ)))
     replyDecoder :=
       (Decoder.option (Decoder.sum (Decoder.option (Decoder.pair decX decT))
         (Decoder.option decZ))).mapEquiv eqR }

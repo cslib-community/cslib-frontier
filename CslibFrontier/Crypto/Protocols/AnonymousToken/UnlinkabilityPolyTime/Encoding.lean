@@ -33,6 +33,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Computability.Probabilistic.PPT.Cases
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Probability.PMF.Bind
@@ -861,9 +862,9 @@ def proofWordOracle (Com : WordOpeningCommitment)
   then
     let comp := if isReal then (sys.prover n).prove ck q.stmt q.wit
       else (sys.prover n).simulate ck q.stmt
-    (fun pi => encOption encBits (some pi)) <$> comp
+    (fun pi => encSilentOption encBits (some pi)) <$> comp
   else
-    pure (encOption encBits none)
+    pure (encSilentOption encBits none)
 
 /-- Word-level multi-instance ZK distinguishing game for VOLE-ACT issuance and spend proofs. -/
 noncomputable def multiProofZKWordGame (Com : WordOpeningCommitment)
@@ -1016,9 +1017,6 @@ private theorem length_decode_option_bits_le {raw pi : List Bool}
     subst h
     simp [Decoder.bits]
 
-private theorem length_encOption_some {α : Type} (e : α ↪ List Bool) (x : α) :
-    (encOption e (some x)).length = (e x).length + 1 := rfl
-
 private theorem length_encCommitMsg_le (nf ctx : List Bool) (bal : ℕ) :
     (encCommitMsg ⟨nf, ctx, bal⟩).length ≤
       2 * nf.length + 2 * ctx.length + (encNat bal).length + 3 := by
@@ -1055,26 +1053,6 @@ theorem computableInPolyTime_spendAdmissible {γ : Type} {encG : γ ↪ List Boo
   exact h1.of_enc_eq fun g => by
     simp only [spendAdmissible, Bool.decide_and]
 
-private theorem isPPTOn_optionBranch {Caller α β : Type}
-    {encIn : Caller ↪ List Bool} {encA : α ↪ List Bool} {encOut : β ↪ List Bool}
-    (dflt : α) {opt : Caller → Option α}
-    (hopt : ComputableInPolyTime opt encIn (encOption encA))
-    {onNone : Caller → ProbComp β} {onSome : Caller → α → ProbComp β}
-    (hNone : IsPPTOn encIn encOut onNone)
-    (hSome : IsPPTOn (encProd encIn encA) encOut (fun p => onSome p.1 p.2)) :
-    IsPPTOn encIn encOut fun a => match opt a with
-      | none => onNone a
-      | some x => onSome a x := by
-  have hcond : IsPPTOn encIn encOut fun a =>
-      if (opt a).isSome then onSome a ((opt a).getD dflt) else onNone a :=
-    IsPPTOn.cond (ComputableInPolyTime.optionIsSome hopt)
-      (hSome.preprocess
-        (ComputableInPolyTime.id'.prod
-          (ComputableInPolyTime.optionGetDWithInput hopt (ComputableInPolyTime.const dflt))))
-      hNone
-  refine hcond.congr fun a => ?_
-  cases h : opt a <;> simp
-
 /-- Prefix-truncated `ProofQuery` word oracle query returning decoded `Option Proof`. -/
 noncomputable def queryProofWord (proofBound : ℕ → ℕ → ℕ) (n : ℕ) (ck : List Bool)
     (stmt : ProofStatement (List Bool) (List Bool) (List Bool) (List Bool))
@@ -1108,7 +1086,7 @@ private theorem isOraclePPTOn_queryProofWord {Caller : Type} {encIn : Caller ↪
     (hck : ComputableInPolyTime ckFn encIn encBits)
     (hstmt : ComputableInPolyTime stmtFn encIn encProofStatement)
     (hwit : ComputableInPolyTime witFn encIn encProofWitness) :
-    IsOraclePPTOn encIn (encOption encBits)
+    IsOraclePPTOn encIn (encSilentOption encBits)
       (fun a => queryProofWord proofBound (nFn a) (ckFn a) (stmtFn a) (witFn a)) := by
   have hq : ComputableInPolyTime
       (fun a => encProofQuery ⟨stmtFn a, witFn a⟩) encIn encBits :=
@@ -1134,11 +1112,11 @@ private theorem isOraclePPTOn_queryProofWord {Caller : Type} {encIn : Caller ↪
 
 private theorem take_encOption_bits_decode {bound : ℕ} (pi : List Bool)
     (hlen : pi.length + 1 ≤ bound) :
-    (Decoder.option Decoder.bits).decode ((encOption encBits (some pi)).take bound) = some pi := by
-  have htake : (encOption encBits (some pi)).take bound = encOption encBits (some pi) := by
-    refine List.take_of_length_le ?_
-    rw [length_encOption_some, encBits_apply]
-    exact hlen
+    (Decoder.option Decoder.bits).decode ((encSilentOption encBits (some pi)).take bound) =
+      some pi := by
+  have htake : (encSilentOption encBits (some pi)).take bound =
+    encSilentOption encBits (some pi) := by
+    exact List.take_of_length_le hlen
   rw [htake]
   exact (Decoder.option Decoder.bits).decode_enc (some pi)
 
@@ -1201,6 +1179,21 @@ private theorem run_queryProofWord_proofWordOracle
   · cases isReal <;>
       simp [hval, realProofOracle, simProofOracle, ProbComp.eval_pure, Decoder.option]
 
+private theorem length_encCommitMsg_le_of_lengths {nfPrime ctx : List Bool}
+    {ctxLen tPrime nfCap bndBitsL : ℕ}
+    (hctx : ctx.length = ctxLen) (hnfP : nfPrime.length ≤ nfCap)
+    (htP : (encNat tPrime).length ≤ bndBitsL) :
+    (encCommitMsg ⟨nfPrime, ctx, tPrime⟩).length ≤
+      2 * nfCap + 2 * ctxLen + bndBitsL + 3 := by
+  have h1 := length_encCommitMsg_le nfPrime ctx tPrime
+  omega
+
+private theorem length_encCommitMsg_dummy_le {dummyNf ctx : List Bool} {ctxLen nfCap : ℕ}
+    (hctx : ctx.length = ctxLen) (hdn : dummyNf.length ≤ nfCap) :
+    (encCommitMsg ⟨dummyNf, ctx, 0⟩).length ≤ 2 * nfCap + 2 * ctxLen + 4 := by
+  apply length_encCommitMsg_le_of_lengths (bndBitsL := 1) hctx hdn
+  simp [encNat_apply]
+
 private theorem length_encCommitMsg_ite_le {dummyNf nfPrime ctx : List Bool}
     {ctxLen nfCap bndBitsL tPrime : ℕ} (p : Prop) [Decidable p]
     (hctx : ctx.length = ctxLen) (hdn : dummyNf.length ≤ nfCap)
@@ -1208,10 +1201,9 @@ private theorem length_encCommitMsg_ite_le {dummyNf nfPrime ctx : List Bool}
     (encCommitMsg (if p then ⟨dummyNf, ctx, 0⟩ else ⟨nfPrime, ctx, tPrime⟩)).length ≤
       2 * nfCap + 2 * ctxLen + bndBitsL + 4 := by
   split_ifs
-  · have h1 := length_encCommitMsg_le dummyNf ctx 0
-    have h0 : (encNat 0).length = 0 := by simp [encNat_apply]
+  · have h1 := length_encCommitMsg_dummy_le hctx hdn
     omega
-  · have h1 := length_encCommitMsg_le nfPrime ctx tPrime
+  · have h1 := length_encCommitMsg_le_of_lengths hctx hnfP htP
     omega
 
 private def simComMax (ceval deval n ckLen nfCap ctxLen bndBitsL openL : ℕ) : ℕ :=
@@ -1223,18 +1215,60 @@ private def simQMax (pkLen ctxLen nfCap bndBitsL comMax : ℕ) : ℕ :=
 private def simPiMax (cpi dpi n ckLen qMax : ℕ) : ℕ :=
   cpi * (2 * n + 2 * ckLen + 2 * qMax + 4) ^ dpi
 
-private def simStepMax (cg dg n roundMax nfCap bndBitsL comMax piMax : ℕ) : ℕ :=
+private def spendStepMax (cg dg n roundMax nfCap bndBitsL comMax piMax : ℕ) : ℕ :=
   cg * (n + roundMax + 1) ^ dg +
     cg * (n + roundMax + nfCap + bndBitsL + comMax + piMax + 1) ^ dg
+
+/-- Per-round adversary state growth after bounding the commitment, proof statement and proof. -/
+private def simSpendGrowth (ceval deval cpi dpi cg dg n ckLen pkLen ctxLen roundMax nfCap
+    bndBitsL openL : ℕ) : ℕ :=
+  let comMax := simComMax ceval deval n ckLen nfCap ctxLen bndBitsL openL
+  let qMax := simQMax pkLen ctxLen nfCap bndBitsL comMax
+  let piMax := simPiMax cpi dpi n ckLen qMax
+  spendStepMax cg dg n roundMax nfCap bndBitsL comMax piMax
 
 private def simNoteMax (nfCap balCap refCap : ℕ) : ℕ :=
   2 * nfCap + 2 * balCap + refCap + 2
 
+private def simNoteWithin (nfCap balCap refCap : ℕ) (note : SimNote (List Bool)) : Prop :=
+  note.nf.length ≤ nfCap ∧ (encNat note.bal).length ≤ balCap ∧ (encNat note.ref).length ≤ refCap
+
 private theorem length_encSimNote_le {nfCap balCap refCap : ℕ} {note : SimNote (List Bool)}
-    (hnf : note.nf.length ≤ nfCap) (hbal : (encNat note.bal).length ≤ balCap)
-    (href : (encNat note.ref).length ≤ refCap) :
+    (hnote : simNoteWithin nfCap balCap refCap note) :
     (encSimNote note).length ≤ simNoteMax nfCap balCap refCap := by
+  obtain ⟨hnf, hbal, href⟩ := hnote
   enc_len [encSimNote_apply, simNoteMax]
+
+private theorem simSpend_choice_bounds
+    {cnf dnf cb db cg dg n nfCap bal ref debit roundIdx roundMax idx rem initStLen
+      stepMax : ℕ}
+    {nfPrime st choiceSt : List Bool} {bound : ℕ → ℕ}
+    (hnfPLen_raw : nfPrime.length ≤ cnf * ((encUnary n).length + 1) ^ dnf)
+    (hnfL_le : cnf * (n + 1) ^ dnf ≤ nfCap)
+    (hbnd_raw : (encNat (bound n)).length ≤ cb * ((encUnary n).length + 1) ^ db)
+    (hok : spendAdmissible (bound n) bal ref debit = true)
+    (hchg_raw : choiceSt.length ≤ st.length + cg * (n + roundIdx + 1) ^ dg)
+    (hround : roundIdx ≤ roundMax) (hidx : idx < rem)
+    (hst : st.length ≤ initStLen + idx * stepMax)
+    (hstep : cg * (n + roundMax + 1) ^ dg ≤ stepMax) :
+    nfPrime.length ≤ nfCap ∧
+    (encNat (bal + ref - debit)).length ≤ cb * (n + 1) ^ db ∧
+    (encNat debit).length ≤ cb * (n + 1) ^ db ∧
+    choiceSt.length ≤ initStLen + rem * stepMax := by
+  simp only [encUnary_apply, List.length_replicate] at hnfPLen_raw hbnd_raw
+  simp only [spendAdmissible, decide_eq_true_eq] at hok
+  have hchg' : choiceSt.length ≤ st.length + stepMax :=
+    (hchg_raw.trans (Nat.add_le_add_left
+      (Nat.mul_le_mul_left cg (Nat.pow_le_pow_left (by omega) dg)) _)).trans
+      (Nat.add_le_add_left hstep _)
+  have hrem : (idx + 1) * stepMax ≤ rem * stepMax := Nat.mul_le_mul_right _ hidx
+  have hst' : choiceSt.length ≤ initStLen + rem * stepMax := by
+    calc choiceSt.length
+        ≤ initStLen + idx * stepMax + stepMax := by omega
+      _ = initStLen + (idx + 1) * stepMax := by rw [Nat.succ_mul]; omega
+      _ ≤ initStLen + rem * stepMax := Nat.add_le_add_left hrem _
+  exact ⟨hnfPLen_raw.trans hnfL_le, (length_encNat_mono hok.2.2.le).trans hbnd_raw,
+    (length_encNat_mono hok.1.le).trans hbnd_raw, hst'⟩
 
 private theorem simStep_cPrime_stmt_pi_st_bounds
     {ceval deval cpi dpi cg dg n ckLen pkLen ctxLen nfCap bndBitsL openL roundMax
@@ -1255,25 +1289,19 @@ private theorem simStep_cPrime_stmt_pi_st_bounds
         (n, ck, encProofStatement (.spend ⟨pk, ctx, nf, debit, cPrime⟩))).length + 1) ^ dpi)
     (hround : roundIdx ≤ roundMax)
     (hst : st.length ≤ initStLen + idx *
-      simStepMax cg dg n roundMax nfCap bndBitsL
-        (simComMax ceval deval n ckLen nfCap ctxLen bndBitsL openL)
-        (simPiMax cpi dpi n ckLen
-          (simQMax pkLen ctxLen nfCap bndBitsL
-            (simComMax ceval deval n ckLen nfCap ctxLen bndBitsL openL))))
+      simSpendGrowth ceval deval cpi dpi cg dg n ckLen pkLen ctxLen roundMax nfCap
+        bndBitsL openL)
     (hchg : choiceSt.length ≤ st.length + cg * (n + roundIdx + 1) ^ dg)
     (hfin : respSt.length ≤ choiceSt.length +
       cg * (n + roundIdx + nf.length + (encNat debit).length +
         cPrime.length + pi.length + 1) ^ dg) :
     respSt.length ≤ initStLen + (idx + 1) *
-      simStepMax cg dg n roundMax nfCap bndBitsL
-        (simComMax ceval deval n ckLen nfCap ctxLen bndBitsL openL)
-        (simPiMax cpi dpi n ckLen
-          (simQMax pkLen ctxLen nfCap bndBitsL
-            (simComMax ceval deval n ckLen nfCap ctxLen bndBitsL openL))) := by
+      simSpendGrowth ceval deval cpi dpi cg dg n ckLen pkLen ctxLen roundMax nfCap
+        bndBitsL openL := by
   let comMax := simComMax ceval deval n ckLen nfCap ctxLen bndBitsL openL
   let qMax := simQMax pkLen ctxLen nfCap bndBitsL comMax
   let piMax := simPiMax cpi dpi n ckLen qMax
-  let stepMax := simStepMax cg dg n roundMax nfCap bndBitsL comMax piMax
+  let stepMax := spendStepMax cg dg n roundMax nfCap bndBitsL comMax piMax
   have hcPrime : cPrime.length ≤ comMax := by
     have harg : (encProd encUnary (encProd encBits (encProd encBits encBits))
         (n, ck, mPrime, rPrime)).length + 1 ≤
@@ -1301,7 +1329,7 @@ private theorem simStep_cPrime_stmt_pi_st_bounds
       cg * (n + roundMax + nfCap + bndBitsL + comMax + piMax + 1) ^ dg :=
     hfin.trans (Nat.add_le_add_left
       (Nat.mul_le_mul_left cg (Nat.pow_le_pow_left (by omega) dg)) _)
-  calc respSt.length ≤ st.length + stepMax := by dsimp only [stepMax, simStepMax]; omega
+  calc respSt.length ≤ st.length + stepMax := by dsimp only [stepMax, spendStepMax]; omega
     _ ≤ (initStLen + idx * stepMax) + stepMax := Nat.add_le_add_right hst _
     _ = initStLen + (idx + 1) * stepMax := by ring
 
@@ -1321,11 +1349,8 @@ private theorem simStep_iteCommit_bounds
     (hck : ck.length = ckLen) (hpk : pk.length = pkLen) (hctx : ctx.length = ctxLen)
     (hnf : nf.length ≤ nfCap) (hround : roundIdx ≤ roundMax)
     (hst : st.length ≤ initStLen + idx *
-      simStepMax cg dg n roundMax nfCap (cb * (n + 1) ^ db)
-        (simComMax ceval deval n ckLen nfCap ctxLen (cb * (n + 1) ^ db) openL)
-        (simPiMax cpi dpi n ckLen
-          (simQMax pkLen ctxLen nfCap (cb * (n + 1) ^ db)
-            (simComMax ceval deval n ckLen nfCap ctxLen (cb * (n + 1) ^ db) openL))))
+      simSpendGrowth ceval deval cpi dpi cg dg n ckLen pkLen ctxLen roundMax nfCap
+        (cb * (n + 1) ^ db) openL)
     (hevalBound :
       (Com.eval n ck (encCommitMsg (if p then ⟨dummyNf, ctx, 0⟩
         else ⟨nfPrime, ctx, tPrime⟩)) rPrime).length ≤
@@ -1344,11 +1369,8 @@ private theorem simStep_iteCommit_bounds
           else ⟨nfPrime, ctx, tPrime⟩)) rPrime).length + pi.length + 1) ^ dg) :
     (encNat refund).length ≤ cb * (n + 1) ^ db ∧
     respSt.length ≤ initStLen + (idx + 1) *
-      simStepMax cg dg n roundMax nfCap (cb * (n + 1) ^ db)
-        (simComMax ceval deval n ckLen nfCap ctxLen (cb * (n + 1) ^ db) openL)
-        (simPiMax cpi dpi n ckLen
-          (simQMax pkLen ctxLen nfCap (cb * (n + 1) ^ db)
-            (simComMax ceval deval n ckLen nfCap ctxLen (cb * (n + 1) ^ db) openL))) := by
+      simSpendGrowth ceval deval cpi dpi cg dg n ckLen pkLen ctxLen roundMax nfCap
+        (cb * (n + 1) ^ db) openL := by
   simp only [encUnary_apply, List.length_replicate] at hrP_raw hbnd_raw
   have hrP_len : rPrime.length ≤ openL := hrP_raw.trans hopen_le
   have href_len : (encNat refund).length ≤ cb * (n + 1) ^ db :=
@@ -1411,63 +1433,6 @@ end Helpers
 
 section PauseTypes
 
-private theorem isPPTOn_sumPairBranch {Caller α β γ : Type}
-    {encIn : Caller ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
-    {encOut : γ ↪ List Bool}
-    (dfltA : α) (dfltB : β)
-    {inlFn : Caller × α → ProbComp γ}
-    {inrFn : Caller × β → ProbComp γ}
-    (hInl : IsPPTOn (encProd encIn encA) encOut inlFn)
-    (hInr : IsPPTOn (encProd encIn encB) encOut inrFn)
-    (branch : Caller → α ⊕ β → ProbComp γ)
-    (hinl : ∀ c x, branch c (.inl x) = inlFn (c, x))
-    (hinr : ∀ c y, branch c (.inr y) = inrFn (c, y)) :
-    IsPPTOn (encProd encIn (encSum encA encB)) encOut (fun p => branch p.1 p.2) := by
-  have hisL : ComputableInPolyTime (fun p : Caller × (α ⊕ β) => p.2.isLeft)
-      (encProd encIn (encSum encA encB)) encBool :=
-    (ComputableInPolyTime.sumElimSnd
-      (left := fun (_ : Caller) (_ : α) => true)
-      (right := fun (_ : Caller) (_ : β) => false)
-      (ComputableInPolyTime.const true)
-      (ComputableInPolyTime.const false)).of_enc_eq fun p => by
-      cases p.2 <;> rfl
-  have hgetL : ComputableInPolyTime
-      (fun p : Caller × (α ⊕ β) => Sum.elim (fun x => x) (fun _ => dfltA) p.2)
-      (encProd encIn (encSum encA encB)) encA :=
-    (ComputableInPolyTime.sumElimSnd
-      (left := fun (_ : Caller) (x : α) => x)
-      (right := fun (_ : Caller) (_ : β) => dfltA)
-      (ComputableInPolyTime.snd encIn encA)
-      (ComputableInPolyTime.const dfltA)).of_enc_eq fun p => by
-      cases p.2 <;> rfl
-  have hgetR : ComputableInPolyTime
-      (fun p : Caller × (α ⊕ β) => Sum.elim (fun _ => dfltB) (fun y => y) p.2)
-      (encProd encIn (encSum encA encB)) encB :=
-    (ComputableInPolyTime.sumElimSnd
-      (left := fun (_ : Caller) (_ : α) => dfltB)
-      (right := fun (_ : Caller) (y : β) => y)
-      (ComputableInPolyTime.const dfltB)
-      (ComputableInPolyTime.snd encIn encB)).of_enc_eq fun p => by
-      cases p.2 <;> rfl
-  have hcond : IsPPTOn (encProd encIn (encSum encA encB)) encOut fun p =>
-      if p.2.isLeft then inlFn (p.1, Sum.elim (fun x => x) (fun _ => dfltA) p.2)
-      else inrFn (p.1, Sum.elim (fun _ => dfltB) (fun y => y) p.2) :=
-    IsPPTOn.cond hisL
-      (hInl.preprocess ((ComputableInPolyTime.fst encIn (encSum encA encB)).prod hgetL))
-      (hInr.preprocess ((ComputableInPolyTime.fst encIn (encSum encA encB)).prod hgetR))
-  exact hcond.congr fun p => by
-    rcases p with ⟨c, (x | y)⟩ <;> simp [hinl, hinr]
-
-private def dfltIssue0 : WordContIssue0 := ⟨false, [], [], 0, 0, [], []⟩
-
-private def dfltIssue1 : WordContIssue1 := ⟨false, [], [], 0, 0, [], [], [], [], []⟩
-
-private def dfltPre : WordContPre :=
-  ⟨false, [], [], ⟨[], 0, 0⟩, ⟨[], 0, 0⟩, false, 0, [], [], 0, 0⟩
-
-private def dfltChal : WordContChal :=
-  ⟨[], [], ⟨[], 0, 0⟩, 0, 0, [], 0, [], 0, 0⟩
-
 private theorem isPPTOn_wordSimContElimSnd {Caller γ : Type}
     {encC : Caller ↪ List Bool} {encG : γ ↪ List Bool}
     {onIssue0 : Caller × WordContIssue0 → ProbComp γ}
@@ -1487,35 +1452,16 @@ private theorem isPPTOn_wordSimContElimSnd {Caller γ : Type}
       | .pre v => onPre (p.1, v)
       | .chal v => onChal (p.1, v)
       | .done res => onDone (p.1, res) := by
-  let b3 : Caller → WordContChal ⊕ Bool → ProbComp γ :=
-    fun c x => Sum.elim (fun v => onChal (c, v)) (fun v => onDone (c, v)) x
-  have hb3 : IsPPTOn (encProd encC (encSum encWordContChal encBool)) encG fun p => b3 p.1 p.2 :=
-    isPPTOn_sumPairBranch dfltChal false hchal hdone b3 (fun _ _ => rfl) (fun _ _ => rfl)
-  let b2 : Caller → WordContPre ⊕ (WordContChal ⊕ Bool) → ProbComp γ :=
-    fun c x => Sum.elim (fun v => onPre (c, v)) (b3 c) x
-  have hb2 : IsPPTOn (encProd encC (encSum encWordContPre (encSum encWordContChal encBool))) encG
-      fun p => b2 p.1 p.2 :=
-    isPPTOn_sumPairBranch dfltPre (.inr false) hpre hb3 b2 (fun _ _ => rfl) (fun _ _ => rfl)
-  let b1 : Caller → WordContIssue1 ⊕ (WordContPre ⊕ (WordContChal ⊕ Bool)) → ProbComp γ :=
-    fun c x => Sum.elim (fun v => onIssue1 (c, v)) (b2 c) x
-  have hb1 : IsPPTOn (encProd encC (encSum encWordContIssue1
-      (encSum encWordContPre (encSum encWordContChal encBool)))) encG fun p => b1 p.1 p.2 :=
-    isPPTOn_sumPairBranch dfltIssue1 (.inr (.inr false)) h1 hb2 b1
-      (fun _ _ => rfl) (fun _ _ => rfl)
-  let b0 : Caller → WordSimContSum → ProbComp γ :=
-    fun c x => Sum.elim (fun v => onIssue0 (c, v)) (b1 c) x
-  have hb0 : IsPPTOn (encProd encC (encSum encWordContIssue0 (encSum encWordContIssue1
-      (encSum encWordContPre (encSum encWordContChal encBool))))) encG fun p => b0 p.1 p.2 :=
-    isPPTOn_sumPairBranch dfltIssue0 (.inr (.inr (.inr false))) h0 hb1 b0
-      (fun _ _ => rfl) (fun _ _ => rfl)
+  have hcases := h0.sumElimSnd (h1.sumElimSnd (hpre.sumElimSnd (hchal.sumElimSnd hdone)))
   have hprep : ComputableInPolyTime
       (fun p : Caller × WordSimContinuation => (p.1, wordSimContEquiv p.2))
       (encProd encC encWordSimContinuation)
       (encProd encC (encSum encWordContIssue0 (encSum encWordContIssue1
         (encSum encWordContPre (encSum encWordContChal encBool))))) :=
     ComputableInPolyTime.of_eq fun _ => rfl
-  exact (hb0.preprocess hprep).congr fun p => by
-    cases p.2 <;> simp [wordSimContEquiv, b0, b1, b2, b3]
+  exact (hcases.preprocess hprep).congr fun p => by
+    rcases p with ⟨c, s⟩
+    cases s <;> rfl
 
 /-- Word-level pause result returned by `runPauseWord`. -/
 structure WordPauseResult where

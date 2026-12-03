@@ -50,7 +50,7 @@ variable {X T E Z : Type}
 /-- Viewing `ValComState E` via `fcomEquiv` is polynomial time under `encFcom`. -/
 theorem computable_fcomEquiv :
     ComputableInPolyTime (fcomEquiv (E := E)) (encFcom encE)
-      (encOption (encProd encE encPhase)) :=
+      (encSilentOption (encProd encE encPhase)) :=
   ComputableInPolyTime.id'.of_enc_eq fun _ => rfl
 
 /-- Constructing `ValComState.active` from `(e, phase)` is polynomial time under `encFcom`. -/
@@ -65,7 +65,7 @@ theorem computable_mkState {α : Type} {e : α ↪ List Bool}
     {tr : α → Option (X × T × Z)} {rs : α → Bool}
     (hfc : ComputableInPolyTime fc e (encFcom encE))
     (hv : ComputableInPolyTime v e (encVer encX encT encE))
-    (htr : ComputableInPolyTime tr e (encOption (encProd encX (encProd encT encZ))))
+    (htr : ComputableInPolyTime tr e (encSilentOption (encProd encX (encProd encT encZ))))
     (hrs : ComputableInPolyTime rs e encBool) :
     ComputableInPolyTime (fun a => (⟨fc a, v a, tr a, rs a⟩ : SigmaZKSimState X T E Z))
       e (encRawState encX encT encE encZ) :=
@@ -77,7 +77,7 @@ theorem computable_rawView {α : Type} {e : α ↪ List Bool}
     (hf : ComputableInPolyTime f e (encRawState encX encT encE encZ)) :
     ComputableInPolyTime (fun a => rawEquiv (f a)) e
       (encProd encBool (encProd (encFcom encE)
-        (encProd (encVer encX encT encE) (encOption (encProd encX (encProd encT encZ)))))) :=
+        (encProd (encVer encX encT encE) (encSilentOption (encProd encX (encProd encT encZ)))))) :=
   hf.of_enc_eq fun _ => rfl
 
 /-- `ValComState.applyOpen` is polynomial time under `encFcom`. -/
@@ -107,7 +107,8 @@ theorem computable_decodeToRaw (padK ds : ℕ)
         (p.1, p.2.1, p.2.2.1, p.2.2.2.getRight?))
       (encPaddedRep encX encT encE encZ)
       (encProd encBool (encProd (encFcom encE)
-        (encProd (encVer encX encT encE) (encOption (encProd encX (encProd encT encZ)))))) := by
+        (encProd (encVer encX encT encE)
+          (encSilentOption (encProd encX (encProd encT encZ)))))) := by
     unfold encPaddedRep; fun_prop
   exact (hr.comp hd).of_enc_eq fun _ => rfl
 
@@ -155,13 +156,13 @@ private theorem computable_valComView (f : CommitmentPhase → Option Bool) :
         | .idle => none
         | .active e ph => match f ph with
           | none => none | some false => some .receipt | some true => some (.opened e))
-      (encFcom encE) (encOption (valComInputPort decE).reply) := by
+      (encFcom encE) (encSilentOption (valComInputPort decE).reply) := by
   let mkOut (tag : Option Bool) (e : E) : Option (ValComOutput E) := match tag with
     | none => none | some false => some .receipt | some true => some (.opened e)
   have hbody : ComputableInPolyTime
       (fun q : ValComState E × (E × CommitmentPhase) => mkOut (f q.2.2) q.2.1)
       (encProd (encFcom encE) (encProd encE encPhase))
-      (encOption (valComInputPort decE).reply) := by
+      (encSilentOption (valComInputPort decE).reply) := by
     refine ComputableInPolyTime.finite_cases (tagEncoding := encFinite (Option Bool))
       (tag := fun q : ValComState E × (E × CommitmentPhase) => f q.2.2)
       (branch := fun tag q => mkOut tag q.2.1)
@@ -333,7 +334,7 @@ theorem computable_simEnsureResp {X T E Z : Type}
     (encX : X ↪ List Bool) (encT : T ↪ List Bool) (encE : E ↪ List Bool) (encZ : Z ↪ List Bool) :
     ComputableInPolyTime (simEnsureResp (X := X) (T := T) (E := E) (Z := Z))
       (encRawState encX encT encE encZ)
-      (encProd (encOption encZ) (encRawState encX encT encE encZ)) := by
+      (encProd (encSilentOption encZ) (encRawState encX encT encE encZ)) := by
   let eS := encRawState encX encT encE encZ
   have hraw := computable_rawView (encX := encX) (encT := encT) (encE := encE) (encZ := encZ)
     ComputableInPolyTime.id'
@@ -348,7 +349,7 @@ theorem computable_simEnsureResp {X T E Z : Type}
       fun ⟨fc, _, _, _⟩ => by cases fc <;> rfl
   have hgetZ : ComputableInPolyTime
       (fun s : SigmaZKSimState X T E Z => s.simTranscript.map fun (_, _, z) => z) eS
-      (encOption encZ) :=
+      (encSilentOption encZ) :=
     (hraw.snd'.snd'.snd'.optionElimWithInput (body := fun _ xtz => some xtz.2.2) (.const none)
       (by fun_prop)).of_enc_eq fun ⟨_, _, tr, _⟩ => by
       rcases tr with _ | ⟨_, _, _⟩ <;> rfl
@@ -361,7 +362,7 @@ theorem computable_simEnsureResp {X T E Z : Type}
     (ComputableInPolyTime.of_finite fun p : Bool × Bool => p.1 && p.2).comp
       (hraw.snd'.snd'.snd'.optionIsSome.prod hopen)
   have hnoneZ : ComputableInPolyTime (fun _ : SigmaZKSimState X T E Z => (none : Option Z))
-      eS (encOption encZ) := .const none
+      eS (encSilentOption encZ) := .const none
   exact (hraw.fst'.ite' (hgetZ.prod .id')
     (hcan.ite' (hgetZ.prod hsetT) (hnoneZ.prod .id'))).of_enc_eq fun s => by
     rcases s with ⟨_ | ⟨_, ph⟩, _, _ | ⟨_, _, _⟩, _ | _⟩ <;>

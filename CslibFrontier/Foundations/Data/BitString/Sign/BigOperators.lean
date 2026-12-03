@@ -69,9 +69,9 @@ theorem signVal_sum {α : Type*} (s : Finset α) (f : α → Bool) :
   | empty => rw [sum_empty, prod_empty]; rfl
   | insert a s ha ih => rw [sum_insert ha, prod_insert ha, Bool.add_eq_xor, signVal_xor, ih]
 
-/-- Reading a product of bits as a real number gives the product of the readings. -/
-theorem bitVal_prod {α : Type*} (s : Finset α) (f : α → Bool) :
-    bitVal ℝ (∏ a ∈ s, f a) = ∏ a ∈ s, bitVal ℝ (f a) := by
+/-- Reading a product of bits in a commutative monoid with zero preserves the product. -/
+theorem bitVal_prod {α R : Type*} [CommMonoidWithZero R] (s : Finset α) (f : α → Bool) :
+    bitVal R (∏ a ∈ s, f a) = ∏ a ∈ s, bitVal R (f a) := by
   classical
   induction s using Finset.induction_on with
   | empty => rw [prod_empty, prod_empty]; rfl

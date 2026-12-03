@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Logics.Propositional.Algebraic.Boolean
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.SubstituteOne
-import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Composition
 import Mathlib.Algebra.MonoidAlgebra.Module
 import Mathlib.Algebra.Ring.GeomSum
@@ -29,12 +28,15 @@ Pudlák and Sgall [ImpagliazzoPudlakSgall1999].
   of the system (`Cslib.Logic.PL.PC.RefutableInDegree.of_aeval_update`): if the inputs have degree
   at most `d`, the restriction `x := 0` is refutable in degree `d` and the restriction `x := 1` in
   degree `d + 1`, then the system is refutable in degree `d + 1`. This is Lemma 5.1 of the source,
-  which credits it to [CleggEdmondsImpagliazzo1996].
+  which credits it to [CleggEdmondsImpagliazzo1996]. The same holds with the roles of the two
+  restrictions exchanged (`Cslib.Logic.PL.PC.RefutableInDegree.of_aeval_update_one`).
 * A derivation whose monomials involve few distinct variables can be replaced by one of low degree
   (`Cslib.Logic.PL.PC.IsProof.exists_degree_le_of_card_support_lt`): if every monomial of every line
   has fewer than `b` distinct variables, and the inputs and the target have degree at most `d`,
   then the target is derivable in degree `max b d`. This is Lemma 3.1 of the source, with `b + 1`
-  for its `b`.
+  for its `b`. Monomials divisible by an input that is a product of distinct variables need no bound
+  (`Cslib.Logic.PL.PC.IsProof.exists_degree_le_of_card_support_lt_or_prod_mem`): the source removes
+  such monomials before applying its Lemma 3.1, in the proof of its Theorem 5.6.
 
 Theorem numbers are those of the ECCC preprint TR97-042 of the source. Its coefficients form a
 field; here they form a commutative ring (a commutative semiring for the substitution lemma).
@@ -42,9 +44,11 @@ field; here they form a commutative ring (a commutative semiring for the substit
 ## Main results
 
 * `Cslib.Logic.PL.PC.IsProof.map_aeval`: substitution of variables or constants.
-* `Cslib.Logic.PL.PC.RefutableInDegree.of_aeval_update`: combining the refutations of the two
+* `Cslib.Logic.PL.PC.RefutableInDegree.of_aeval_update`,
+  `Cslib.Logic.PL.PC.RefutableInDegree.of_aeval_update_one`: combining the refutations of the two
   restrictions of a Boolean variable.
-* `Cslib.Logic.PL.PC.IsProof.exists_degree_le_of_card_support_lt`: degree reduction by
+* `Cslib.Logic.PL.PC.IsProof.exists_degree_le_of_card_support_lt`,
+  `Cslib.Logic.PL.PC.IsProof.exists_degree_le_of_card_support_lt_or_prod_mem`: degree reduction by
   multilinearization.
 
 ## References
@@ -167,10 +171,11 @@ private theorem exists_aeval_update_zero_add (x : σ) (p : MvPolynomial σ R) :
   · rw [not_not] at hm
     rw [hm, pow_zero, mul_one, Finsupp.erase_of_notMem_support (by simpa using hm), add_zero]
 
-/-- A polynomial and its restriction to `x := 1` differ by a multiple of `1 - X x` of no larger
-degree. -/
+/-- A polynomial and its restriction to `x := 1` differ by a multiple of `1 - X x` with a cofactor
+of smaller degree. -/
 private theorem exists_aeval_update_one_eq (x : σ) (p : MvPolynomial σ R) :
-    ∃ r, aeval (Function.update X x 1) p = p + r * (1 - X x) ∧ r.totalDegree ≤ p.totalDegree := by
+    ∃ r, aeval (Function.update X x 1) p = p + r * (1 - X x) ∧
+      r.totalDegree ≤ p.totalDegree - 1 := by
   refine ⟨∑ m ∈ p.support, monomial (m.erase x) (p.coeff m) * ∑ i ∈ range (m x), X x ^ i, ?_, ?_⟩
   · conv_lhs => rw [p.as_sum, map_sum]
     conv_rhs => arg 1; rw [p.as_sum]
@@ -181,16 +186,21 @@ private theorem exists_aeval_update_one_eq (x : σ) (p : MvPolynomial σ R) :
     rw [aeval_update_X_one_monomial, hm]
     linear_combination monomial (m.erase x) (p.coeff m) *
       geom_sum_mul (X x : MvPolynomial σ R) (m x)
-  · refine totalDegree_finsetSum_le fun m hm => (totalDegree_mul _ _).trans ?_
+  · refine totalDegree_finsetSum_le fun m hm => ?_
+    rcases eq_or_ne (m x) 0 with h0 | h0
+    · simp [h0]
     have hdeg : (m.erase x).degree + m x = m.degree := by
       conv_rhs => rw [← Finsupp.erase_add_single x m]
       rw [map_add, Finsupp.degree_single]
-    refine (Nat.add_le_add (totalDegree_monomial_le _ _)
-      (totalDegree_finsetSum_le (d := m x) fun i hi => ?_)).trans
-        (hdeg.trans_le (le_totalDegree hm))
-    rw [X_pow_eq_monomial]
-    refine (totalDegree_monomial_le _ _).trans ?_
-    simpa using (mem_range.1 hi).le
+    have h1 : (monomial (m.erase x) (p.coeff m)).totalDegree ≤ (m.erase x).degree :=
+      totalDegree_monomial_le _ _
+    have h2 : (∑ i ∈ range (m x), (X x : MvPolynomial σ R) ^ i).totalDegree ≤ m x - 1 :=
+      totalDegree_finsetSum_le fun i hi => by
+        rw [X_pow_eq_monomial]
+        refine (totalDegree_monomial_le _ _).trans ?_
+        simpa using Nat.le_sub_one_of_lt (mem_range.1 hi)
+    have h3 : m.degree ≤ p.totalDegree := le_totalDegree hm
+    exact (totalDegree_mul _ _).trans (by omega)
 
 private theorem one_sub_X_mul_aeval_update_zero_mem {x : σ} (hx : boolAxiom x ∈ F)
     {g : MvPolynomial σ R} (hg : g ∈ F) (hgd : g.totalDegree ≤ d) :
@@ -216,6 +226,57 @@ private theorem one_sub_X_mul_aeval_update_zero_mem {x : σ} (hx : boolAxiom x �
       (m - Finsupp.single x 1).degree := totalDegree_monomial_le _ _
   exact mul_mem_derivable (mem_derivable_of_mem hx (by omega)) (by omega)
 
+private theorem X_mul_aeval_update_one_mem {x : σ} (hx : boolAxiom x ∈ F)
+    (hxd : (boolAxiom x : MvPolynomial σ R).totalDegree ≤ d) {g : MvPolynomial σ R} (hg : g ∈ F)
+    (hgd : g.totalDegree ≤ d) : X x * aeval (Function.update X x 1) g ∈ derivable F (d + 1) := by
+  obtain ⟨r, hr, hrd⟩ := exists_aeval_update_one_eq x g
+  have eq : X x * aeval (Function.update X x 1) g = X x * g + -r * boolAxiom x := by
+    rw [hr, boolAxiom]
+    ring
+  have h1 := totalDegree_X_le (R := R) x
+  have h2 := totalDegree_boolAxiom_le (R := R) x
+  rw [eq]
+  refine add_mem (mul_mem_derivable (mem_derivable_of_mem hg (by omega)) (by omega))
+    (mul_mem_derivable (mem_derivable_of_mem hx (by omega)) ?_)
+  rw [totalDegree_neg]
+  omega
+
+/-- The common argument of the two forms of case analysis: the refutation at `x := a` derives the
+literal `L`, with which every input of the restriction `x := a'` is derivable. -/
+private theorem refutableInDegree_of_cases {x : σ} (hx : boolAxiom x ∈ F)
+    (hF : ∀ f ∈ F, f.totalDegree ≤ d) {a a' L : MvPolynomial σ R} (hL : L.totalDegree ≤ 1)
+    (hlow : ∀ g ∈ F, L * aeval (Function.update X x a) g ∈ derivable F (d + 1))
+    (hhigh : ∀ g ∈ F, ∃ r, aeval (Function.update X x a') g = g + r * L ∧ r.totalDegree ≤ d)
+    (h₀ : RefutableInDegree (F.map (aeval (Function.update (X : σ → MvPolynomial σ R) x a))) d)
+    (h₁ : RefutableInDegree (F.map (aeval (Function.update (X : σ → MvPolynomial σ R) x a')))
+      (d + 1)) :
+    RefutableInDegree F (d + 1) := by
+  -- multiplying the refutation at `x := a` by `L` derives `L`
+  have hlin : L ∈ derivable F (d + 1) := by
+    obtain ⟨ls, hls, h1, hd⟩ := h₀
+    have := hls.mem_of_degree_le hd ((derivable F (d + 1)).comap (LinearMap.mulLeft R L))
+      (fun f hf _ => by
+        obtain ⟨g, hg, rfl⟩ := List.mem_map.1 hf
+        exact hlow g hg)
+      (fun v q hq hv => by
+        have eq : L * (X v * q) = X v * (L * q) := mul_left_comm _ _ _
+        simp only [Submodule.mem_comap, LinearMap.mulLeft_apply] at hq ⊢
+        rw [eq]
+        refine X_mul_mem_derivable hq (eq ▸ (totalDegree_mul _ _).trans ?_)
+        omega) 1 h1
+    simpa using this
+  -- with `L`, every input of the restriction to `x := a'` is derivable
+  obtain ⟨ls, hls, h1, hd⟩ := h₁
+  have hder := hls.mem_of_degree_le hd (derivable F (d + 1))
+    (fun f hf _ => by
+      obtain ⟨g, hg, rfl⟩ := List.mem_map.1 hf
+      obtain ⟨r, hr, hrd⟩ := hhigh g hg
+      have := hF g hg
+      rw [hr]
+      exact add_mem (mem_derivable_of_mem hg (by omega)) (mul_mem_derivable hlin (by omega)))
+    (fun _ _ => X_mul_mem_derivable) 1 h1
+  exact exists_isProof_of_mem_derivable hx ((hF _ hx).trans d.le_succ) hder
+
 /-- **Case analysis on a Boolean variable** (Lemma 5.1 of the ECCC preprint TR97-042 of
 [ImpagliazzoPudlakSgall1999]). Suppose `F` contains the Boolean axiom of `x` and its inputs have
 degree at most `d`. If the restriction of `F` to `x := 0` is refutable in degree `d` and the
@@ -225,46 +286,65 @@ theorem RefutableInDegree.of_aeval_update {x : σ} (hx : boolAxiom x ∈ F)
     (h₀ : RefutableInDegree (F.map (aeval (Function.update (X : σ → MvPolynomial σ R) x 0))) d)
     (h₁ : RefutableInDegree (F.map (aeval (Function.update (X : σ → MvPolynomial σ R) x 1)))
       (d + 1)) :
-    RefutableInDegree F (d + 1) := by
-  -- multiplying the refutation at `x := 0` by `1 - X x` derives `1 - X x`
-  have hlin : 1 - X x ∈ derivable F (d + 1) := by
-    obtain ⟨ls, hls, h1, hd⟩ := h₀
-    have := hls.mem_of_degree_le hd ((derivable F (d + 1)).comap (LinearMap.mulLeft R (1 - X x)))
-      (fun f hf _ => by
-        obtain ⟨g, hg, rfl⟩ := List.mem_map.1 hf
-        exact one_sub_X_mul_aeval_update_zero_mem hx hg (hF g hg))
-      (fun v q hq hv => by
-        have eq : (1 - X x) * (X v * q) = X v * ((1 - X x) * q) := mul_left_comm _ _ _
-        simp only [Submodule.mem_comap, LinearMap.mulLeft_apply] at hq ⊢
-        rw [eq]
-        refine X_mul_mem_derivable hq (eq ▸ (totalDegree_mul _ _).trans ?_)
-        have := totalDegree_one_sub_X_le (R := R) x
-        omega) 1 h1
-    simpa using this
-  -- with `1 - X x`, every input of the restriction to `x := 1` is derivable
-  obtain ⟨ls, hls, h1, hd⟩ := h₁
-  have hder := hls.mem_of_degree_le hd (derivable F (d + 1))
-    (fun f hf _ => by
-      obtain ⟨g, hg, rfl⟩ := List.mem_map.1 hf
+    RefutableInDegree F (d + 1) :=
+  refutableInDegree_of_cases hx hF (totalDegree_one_sub_X_le x)
+    (fun g hg => one_sub_X_mul_aeval_update_zero_mem hx hg (hF g hg))
+    (fun g hg => by
       obtain ⟨r, hr, hrd⟩ := exists_aeval_update_one_eq x g
-      have := hF g hg
-      have := totalDegree_one_sub_X_le (R := R) x
-      rw [hr]
-      exact add_mem (mem_derivable_of_mem hg (by omega)) (mul_mem_derivable hlin (by omega)))
-    (fun _ _ => X_mul_mem_derivable) 1 h1
-  exact exists_isProof_of_mem_derivable hx ((hF _ hx).trans d.le_succ) hder
+      exact ⟨r, hr, hrd.trans ((Nat.sub_le _ _).trans (hF g hg))⟩)
+    h₀ h₁
+
+/-- **Case analysis on a Boolean variable, roles exchanged**: the variant of Lemma 5.1 of the ECCC
+preprint TR97-042 of [ImpagliazzoPudlakSgall1999] that the proof of its Theorem 5.6 also uses.
+Suppose `F` contains the Boolean axiom of `x` and its inputs have degree at most `d`. If the
+restriction of `F` to `x := 1` is refutable in degree `d` and the restriction to `x := 0` in degree
+`d + 1`, then `F` is refutable in degree `d + 1`. -/
+theorem RefutableInDegree.of_aeval_update_one {x : σ} (hx : boolAxiom x ∈ F)
+    (hF : ∀ f ∈ F, f.totalDegree ≤ d)
+    (h₁ : RefutableInDegree (F.map (aeval (Function.update (X : σ → MvPolynomial σ R) x 1))) d)
+    (h₀ : RefutableInDegree (F.map (aeval (Function.update (X : σ → MvPolynomial σ R) x 0)))
+      (d + 1)) :
+    RefutableInDegree F (d + 1) := by
+  refine refutableInDegree_of_cases hx hF (totalDegree_X_le x)
+    (fun g hg => X_mul_aeval_update_one_mem hx (hF _ hx) hg (hF g hg)) (fun g hg => ?_) h₁ h₀
+  refine ⟨-∑ m ∈ g.support with m x ≠ 0, monomial (m - Finsupp.single x 1) (g.coeff m), ?_, ?_⟩
+  · linear_combination -exists_aeval_update_zero_add x g
+  rw [totalDegree_neg]
+  refine totalDegree_finsetSum_le fun m hm => (totalDegree_monomial_le _ _).trans ?_
+  refine le_trans ?_ ((le_totalDegree (mem_filter.1 hm).1).trans (hF g hg))
+  exact Finsupp.degree_mono tsub_le_self
 
 end Restriction
 
 /-! ### Multilinearization -/
 
-/-- Replace every positive exponent by `1`, as a linear map. -/
-private noncomputable def multilinearize : MvPolynomial σ R →ₗ[R] MvPolynomial σ R :=
-  AddMonoidAlgebra.mapDomainLinearMap R R (Finsupp.mapRange (min · 1) (Nat.zero_min 1))
+/-- Some squarefree monomial that is an input divides the monomial. -/
+private def DivisibleByInput (F : List (MvPolynomial σ R)) (m : σ →₀ ℕ) : Prop :=
+  ∃ t ⊆ m.support, ∏ x ∈ t, X x ∈ F
 
-private theorem multilinearize_monomial (m : σ →₀ ℕ) (a : R) :
-    multilinearize (monomial m a) = monomial (m.mapRange (min · 1) (Nat.zero_min 1)) a :=
-  AddMonoidAlgebra.mapDomainLinearMap_single _ _ _
+open Classical in
+/-- Remove the monomials divisible by a squarefree monomial input and replace every positive
+exponent in the others by `1`, as a linear map. -/
+private noncomputable def reduce (F : List (MvPolynomial σ R)) :
+    MvPolynomial σ R →ₗ[R] MvPolynomial σ R :=
+  (basisMonomials σ R).constr R fun m =>
+    if DivisibleByInput F m then 0 else monomial (m.mapRange (min · 1) (Nat.zero_min 1)) 1
+
+open Classical in
+private theorem reduce_monomial (m : σ →₀ ℕ) (a : R) :
+    reduce F (monomial m a) =
+      if DivisibleByInput F m then 0 else monomial (m.mapRange (min · 1) (Nat.zero_min 1)) a := by
+  have h1 : reduce F (monomial m 1) =
+      if DivisibleByInput F m then 0 else monomial (m.mapRange (min · 1) (Nat.zero_min 1)) 1 := by
+    have := (basisMonomials σ R).constr_basis R (fun m : σ →₀ ℕ =>
+      if DivisibleByInput F m then (0 : MvPolynomial σ R)
+      else monomial (m.mapRange (min · 1) (Nat.zero_min 1)) 1) m
+    rwa [coe_basisMonomials] at this
+  have : monomial m a = a • monomial m 1 := by rw [smul_monomial, smul_eq_mul, mul_one]
+  rw [this, map_smul, h1]
+  split_ifs
+  · exact smul_zero a
+  · rw [smul_monomial, smul_eq_mul, mul_one]
 
 private theorem support_mapRange_min_one (m : σ →₀ ℕ) :
     (m.mapRange (min · 1) (Nat.zero_min 1)).support = m.support := by
@@ -364,37 +444,90 @@ private theorem monomial_sub_mapRange_mem {m : σ →₀ ℕ} (hbool : ∀ x ∈
       exact add_mem hstep (X_mul_monomial_sub_mem hcapx
         (hbool x (Finsupp.mem_support_iff.2 (by simp))) (by omega))
 
-private theorem sub_multilinearize_mem {p : MvPolynomial σ R}
+/-- A monomial divisible by a squarefree monomial input is derivable in its degree. -/
+private theorem monomial_mem_of_divisibleByInput {m : σ →₀ ℕ} (h : DivisibleByInput F m)
+    (hm : m.degree ≤ d) : monomial m (1 : R) ∈ derivable F d := by
+  classical
+  obtain ⟨t, ht, hF⟩ := h
+  set u : σ →₀ ℕ := ∑ x ∈ t, Finsupp.single x 1 with hu
+  have hprod : (∏ x ∈ t, X x : MvPolynomial σ R) = monomial u 1 := by
+    rw [hu, monomial_sum_one]
+    rfl
+  have hle : u ≤ m := fun y => by
+    simp only [hu, Finsupp.finsetSum_apply, Finsupp.single_apply, sum_ite_eq']
+    split_ifs with hy
+    · exact Nat.one_le_iff_ne_zero.2 (Finsupp.mem_support_iff.1 (ht hy))
+    · exact Nat.zero_le _
+  have hdeg : (m - u).degree + u.degree = m.degree := by
+    rw [← map_add, tsub_add_cancel_of_le hle]
+  have h1 : (∏ x ∈ t, X x : MvPolynomial σ R).totalDegree ≤ u.degree :=
+    hprod ▸ totalDegree_monomial_le _ _
+  have h2 : (monomial (m - u) (1 : R)).totalDegree ≤ (m - u).degree := totalDegree_monomial_le _ _
+  have eq : monomial m (1 : R) = monomial (m - u) 1 * ∏ x ∈ t, X x := by
+    rw [hprod, monomial_mul_monomial, one_mul, tsub_add_cancel_of_le hle]
+  rw [eq]
+  exact mul_mem_derivable (mem_derivable_of_mem hF (by omega)) (by omega)
+
+private theorem sub_reduce_mem {p : MvPolynomial σ R}
     (hbool : ∀ m ∈ p.support, ∀ x ∈ m.support, boolAxiom x ∈ F) (hp : p.totalDegree ≤ d) :
-    p - multilinearize p ∈ derivable F d := by
-  have : p - multilinearize p = ∑ m ∈ p.support,
-      p.coeff m • (monomial m 1 - monomial (m.mapRange (min · 1) (Nat.zero_min 1)) 1) := by
+    p - reduce F p ∈ derivable F d := by
+  classical
+  have : p - reduce F p =
+      ∑ m ∈ p.support, p.coeff m • (monomial m 1 - reduce F (monomial m 1)) := by
     conv_lhs => rw [p.as_sum, map_sum, ← sum_sub_distrib]
     refine sum_congr rfl fun m _ => ?_
-    rw [multilinearize_monomial, smul_sub, smul_monomial, smul_monomial, smul_eq_mul, mul_one]
+    simp only [smul_sub, ← map_smul, smul_eq_mul, mul_one]
   rw [this]
-  exact Submodule.sum_mem _ fun m hm =>
-    Submodule.smul_mem _ _ (monomial_sub_mapRange_mem (hbool m hm) ((le_totalDegree hm).trans hp))
+  refine Submodule.sum_mem _ fun m hm => Submodule.smul_mem _ _ ?_
+  have hmd : m.degree ≤ d := (le_totalDegree hm).trans hp
+  rw [reduce_monomial]
+  split_ifs with h
+  · rw [sub_zero]
+    exact monomial_mem_of_divisibleByInput h hmd
+  · exact monomial_sub_mapRange_mem (hbool m hm) hmd
 
-private theorem multilinearize_X_mul (v : σ) (p : MvPolynomial σ R) :
-    multilinearize (X v * multilinearize p) = multilinearize (X v * p) := by
+private theorem reduce_X_mul (v : σ) (p : MvPolynomial σ R) :
+    reduce F (X v * reduce F p) = reduce F (X v * p) := by
+  classical
   induction p using MvPolynomial.induction_on' with
   | monomial m a =>
-    simp only [multilinearize_monomial, X, monomial_mul_monomial, one_mul]
-    congr 2
-    ext i
-    simp only [Finsupp.mapRange_apply, Finsupp.add_apply]
-    omega
+    have hsupp : (Finsupp.single v 1 + m.mapRange (min · 1) (Nat.zero_min 1)).support =
+        (Finsupp.single v 1 + m).support := by
+      ext i
+      simp only [Finsupp.mem_support_iff, Finsupp.add_apply, Finsupp.mapRange_apply]
+      omega
+    have hcap : (Finsupp.single v 1 + m.mapRange (min · 1) (Nat.zero_min 1)).mapRange (min · 1)
+        (Nat.zero_min 1) = (Finsupp.single v 1 + m).mapRange (min · 1) (Nat.zero_min 1) := by
+      ext i
+      simp only [Finsupp.mapRange_apply, Finsupp.add_apply]
+      omega
+    have hX : ∀ n : σ →₀ ℕ, X v * monomial n a = monomial (Finsupp.single v 1 + n) a := fun n => by
+      rw [X, monomial_mul_monomial, one_mul]
+    rw [reduce_monomial m, hX]
+    split_ifs with h
+    · have h' : DivisibleByInput F (Finsupp.single v 1 + m) :=
+        h.imp fun t ht => ⟨ht.1.trans (Finsupp.support_mono le_add_self), ht.2⟩
+      rw [mul_zero, map_zero, reduce_monomial, ite_eq_left h']
+    · have hiff : DivisibleByInput F (Finsupp.single v 1 + m.mapRange (min · 1) (Nat.zero_min 1)) ↔
+          DivisibleByInput F (Finsupp.single v 1 + m) := by
+        simp only [DivisibleByInput, hsupp]
+      rw [hX, reduce_monomial, reduce_monomial, hcap]
+      exact if_congr hiff rfl rfl
   | add p q hp hq => simp only [map_add, mul_add, hp, hq]
 
-private theorem exists_of_mem_support_X_mul_multilinearize {v : σ} {p : MvPolynomial σ R}
-    {m : σ →₀ ℕ} (hm : m ∈ (X v * multilinearize p).support) :
-    ∃ n ∈ p.support, m = Finsupp.single v 1 + n.mapRange (min · 1) (Nat.zero_min 1) := by
+private theorem exists_of_mem_support_X_mul_reduce {v : σ} {p : MvPolynomial σ R} {m : σ →₀ ℕ}
+    (hm : m ∈ (X v * reduce F p).support) :
+    ∃ n ∈ p.support, ¬ DivisibleByInput F n ∧
+      m = Finsupp.single v 1 + n.mapRange (min · 1) (Nat.zero_min 1) := by
   classical
   rw [support_X_mul, mem_map] at hm
   obtain ⟨n', hn', rfl⟩ := hm
-  obtain ⟨n, hn, rfl⟩ := mem_image.1 (Finsupp.mapDomain_support hn')
-  exact ⟨n, hn, rfl⟩
+  rw [p.as_sum, map_sum] at hn'
+  obtain ⟨n, hn, h⟩ := mem_biUnion.1 (support_sum hn')
+  rw [reduce_monomial] at h
+  split_ifs at h with hd
+  · simp at h
+  · exact ⟨n, hn, hd, by rw [mem_singleton.1 (support_monomial_subset h)]; rfl⟩
 
 private theorem exists_mem_of_isProof {ls : List (MvPolynomial σ R)} (h : IsProof F ls)
     {p : MvPolynomial σ R} (hp : p ∈ ls) : ∃ f, f ∈ F := by
@@ -404,23 +537,25 @@ private theorem exists_mem_of_isProof {ls : List (MvPolynomial σ R)} (h : IsPro
   | linear _ _ _ hq _ ih => exact ih hq
   | mulVar _ _ hq ih => exact ih hq
 
-/-- **Degree reduction** (Lemma 3.1 of the ECCC preprint TR97-042 of
-[ImpagliazzoPudlakSgall1999], with `b + 1` for its `b`). Suppose every monomial of every line of a
-proof from `F` has fewer than `b` distinct variables, `F` contains the Boolean axiom of every
-variable occurring in a line, and the inputs and a line `g` have degree at most `d`. Then `g` has a
-derivation from `F` of degree at most `max b d`. -/
-theorem IsProof.exists_degree_le_of_card_support_lt {ls : List (MvPolynomial σ R)}
+/-- **Degree reduction modulo monomial inputs.** Suppose every monomial of every line of a proof
+from `F` has fewer than `b` distinct variables or is divisible by a product `∏ x ∈ t, X x` of
+distinct variables that is an input, `F` contains the Boolean axiom of every variable occurring in
+a line, and the inputs and a line `g` have degree at most `d`. Then `g` has a derivation from `F`
+of degree at most `max b d`. The proof of Theorem 5.6 of the ECCC preprint TR97-042 of
+[ImpagliazzoPudlakSgall1999] removes the monomials divisible by a monomial input and applies
+Lemma 3.1 to the rest. -/
+theorem IsProof.exists_degree_le_of_card_support_lt_or_prod_mem {ls : List (MvPolynomial σ R)}
     {g : MvPolynomial σ R} {b : ℕ} (h : IsProof F ls) (hg : g ∈ ls)
-    (hb : ∀ p ∈ ls, ∀ m ∈ p.support, #m.support < b)
+    (hb : ∀ p ∈ ls, ∀ m ∈ p.support, #m.support < b ∨ ∃ t ⊆ m.support, ∏ x ∈ t, X x ∈ F)
     (hbool : ∀ p ∈ ls, ∀ x ∈ p.vars, boolAxiom x ∈ F)
     (hF : ∀ f ∈ F, f.totalDegree ≤ d) (hgd : g.totalDegree ≤ d) :
     ∃ ms, IsProof F ms ∧ g ∈ ms ∧ degree ms ≤ max b d := by
   classical
-  have hred : ∀ p ∈ ls, p.totalDegree ≤ max b d → p - multilinearize p ∈ derivable F (max b d) :=
-    fun p hp => sub_multilinearize_mem fun m hm x hx =>
+  have hred : ∀ p ∈ ls, p.totalDegree ≤ max b d → p - reduce F p ∈ derivable F (max b d) :=
+    fun p hp => sub_reduce_mem fun m hm x hx =>
       hbool p hp x ((mem_vars_iff_mem_support x).2 ⟨m, hm, hx⟩)
-  -- the multilinearization of every line is derivable in low degree
-  have key : ∀ ms, IsProof F ms → ms ⊆ ls → ∀ p ∈ ms, multilinearize p ∈ derivable F (max b d) := by
+  -- the reduction of every line is derivable in low degree
+  have key : ∀ ms, IsProof F ms → ms ⊆ ls → ∀ p ∈ ms, reduce F p ∈ derivable F (max b d) := by
     intro ms hms
     induction hms with
     | nil => simp
@@ -441,27 +576,41 @@ theorem IsProof.exists_degree_le_of_card_support_lt {ls : List (MvPolynomial σ 
       obtain ⟨hline, hsub⟩ := List.cons_subset.1 hsub
       have ih := ih hsub
       refine List.forall_mem_cons.2 ⟨?_, ih⟩
-      have hdeg : (X v * multilinearize p).totalDegree ≤ b := Finset.sup_le fun m hm => by
-        obtain ⟨n, hn, rfl⟩ := exists_of_mem_support_X_mul_multilinearize hm
+      have hdeg : (X v * reduce F p).totalDegree ≤ b := Finset.sup_le fun m hm => by
+        obtain ⟨n, hn, hnd, rfl⟩ := exists_of_mem_support_X_mul_reduce hm
         change (Finsupp.single v 1 + _ : σ →₀ ℕ).degree ≤ b
         rw [map_add, Finsupp.degree_single, degree_mapRange_min_one, Nat.add_comm]
-        exact hb p (hsub hp) n hn
+        exact (hb p (hsub hp) n hn).resolve_right hnd
       have hmem := X_mul_mem_derivable (ih p hp) (hdeg.trans (le_max_left b d))
-      have hbl : ∀ m ∈ (X v * multilinearize p).support, ∀ x ∈ m.support, boolAxiom x ∈ F := by
+      have hbl : ∀ m ∈ (X v * reduce F p).support, ∀ x ∈ m.support, boolAxiom x ∈ F := by
         intro m hm x hx
-        obtain ⟨n, hn, rfl⟩ := exists_of_mem_support_X_mul_multilinearize hm
+        obtain ⟨n, hn, -, rfl⟩ := exists_of_mem_support_X_mul_reduce hm
         refine hbool _ hline x
           ((mem_vars_iff_mem_support x).2 ⟨Finsupp.single v 1 + n, ?_, ?_⟩)
         · rw [support_X_mul]
           exact mem_map_of_mem _ hn
         · simp only [Finsupp.mem_support_iff, Finsupp.add_apply, Finsupp.mapRange_apply] at hx ⊢
           omega
-      rw [← multilinearize_X_mul]
-      simpa using sub_mem hmem (sub_multilinearize_mem hbl (hdeg.trans (le_max_left b d)))
+      rw [← reduce_X_mul]
+      simpa using sub_mem hmem (sub_reduce_mem hbl (hdeg.trans (le_max_left b d)))
   have hgd' := hgd.trans (le_max_right b d)
   have hmem : g ∈ derivable F (max b d) := by
     simpa using add_mem (key ls h (List.Subset.refl _) g hg) (hred g hg hgd')
   obtain ⟨f, hf⟩ := exists_mem_of_isProof h hg
   exact exists_isProof_of_mem_derivable hf ((hF f hf).trans (le_max_right b d)) hmem
+
+/-- **Degree reduction** (Lemma 3.1 of the ECCC preprint TR97-042 of
+[ImpagliazzoPudlakSgall1999], with `b + 1` for its `b`). Suppose every monomial of every line of a
+proof from `F` has fewer than `b` distinct variables, `F` contains the Boolean axiom of every
+variable occurring in a line, and the inputs and a line `g` have degree at most `d`. Then `g` has a
+derivation from `F` of degree at most `max b d`. -/
+theorem IsProof.exists_degree_le_of_card_support_lt {ls : List (MvPolynomial σ R)}
+    {g : MvPolynomial σ R} {b : ℕ} (h : IsProof F ls) (hg : g ∈ ls)
+    (hb : ∀ p ∈ ls, ∀ m ∈ p.support, #m.support < b)
+    (hbool : ∀ p ∈ ls, ∀ x ∈ p.vars, boolAxiom x ∈ F)
+    (hF : ∀ f ∈ F, f.totalDegree ≤ d) (hgd : g.totalDegree ≤ d) :
+    ∃ ms, IsProof F ms ∧ g ∈ ms ∧ degree ms ≤ max b d :=
+  h.exists_degree_le_of_card_support_lt_or_prod_mem hg
+    (fun p hp m hm => .inl (hb p hp m hm)) hbool hF hgd
 
 end Cslib.Logic.PL.PC

@@ -85,7 +85,7 @@ private def decPhase : Decoder encPhase :=
 
 /-- Binary encoding of `ValComState E` with constant phase overhead. -/
 @[expose] def encFcom {E : Type} (encE : E ↪ List Bool) : ValComState E ↪ List Bool :=
-  fcomEquiv.toEmbedding.trans (encOption (encProd encE encPhase))
+  fcomEquiv.toEmbedding.trans (encSilentOption (encProd encE encPhase))
 
 private def decFcom {E : Type} {encE : E ↪ List Bool} (decE : Decoder encE) :
     Decoder (encFcom encE) :=
@@ -120,7 +120,8 @@ private theorem length_encFcom {E : Type} (encE : E ↪ List Bool) (fc : ValComS
 @[expose] def encVer {X T E : Type} (encX : X ↪ List Bool) (encT : T ↪ List Bool)
     (encE : E ↪ List Bool) : ZKVerifierState X T E ↪ List Bool :=
   verEquiv.toEmbedding.trans
-    (encOption (encSum (encOption encX) (encProd encE (encOption (encProd encX encT)))))
+    (encSilentOption (encSum (encSilentOption encX)
+      (encProd encE (encSilentOption (encProd encX encT)))))
 
 private def decVer {X T E : Type} {encX : X ↪ List Bool} {encT : T ↪ List Bool}
     {encE : E ↪ List Bool} (decX : Decoder encX) (decT : Decoder encT) (decE : Decoder encE) :
@@ -157,7 +158,7 @@ padding and the cached transcript to swap without doubling the length of earlier
     (encE : E ↪ List Bool) (encZ : Z ↪ List Bool) : SigmaZKSimState X T E Z ↪ List Bool :=
   rawEquiv.toEmbedding.trans
     (encProd encBool (encProd (encFcom encE)
-      (encProd (encVer encX encT encE) (encOption (encProd encX (encProd encT encZ))))))
+      (encProd (encVer encX encT encE) (encSilentOption (encProd encX (encProd encT encZ))))))
 
 /-- Unary reserve padding length attached to an active commitment before `simTranscript` is set. -/
 @[expose] def padLen {E : Type} (padK ds : ℕ) (encE : E ↪ List Bool) (e : E) : ℕ :=
