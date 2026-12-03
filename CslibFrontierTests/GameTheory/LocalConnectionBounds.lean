@@ -10,9 +10,7 @@ module
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.BallPath
 import CslibFrontier.GameTheory.NetworkFormation.LocalConnection.Exercises
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Combinatorics.SimpleGraph.Paths
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
 /-!
