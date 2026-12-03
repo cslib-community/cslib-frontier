@@ -1575,12 +1575,8 @@ theorem succProbability_macSufCmaGameOn_le {valid : ℕ → List Bool → Bool}
           (prfRealGameOn valid tagFamily (macToPrfOnDistinguisher valid id adversary) n))
         (ProbComp.eval (prfIdealGameOn valid id (macToPrfOnDistinguisher valid id adversary) n)) +
       (1 : ℝ≥0) / 2 ^ n := by
-  rw [eval_macSufCmaGameOn_eq_macEufCmaGameOn,
-    ← eval_prfRealGameOn_macToPrfOnDistinguisher (outLen := id) hlen adversary n,
-    ← Game.advantage_pure_false]
-  refine (Game.advantage_triangle _ _ _).trans (add_le_add le_rfl ?_)
-  simpa only [Game.advantage_pure_false, id_eq] using
-    succProbability_prfIdealGameOn_macToPrfOnDistinguisher_le valid id adversary n
+  rw [eval_macSufCmaGameOn_eq_macEufCmaGameOn]
+  exact succProbability_macEufCmaGameOn_le (outLen := id) hlen adversary n
 
 /-- Helper step after [BonehShoup2023], Section 6.3, Theorem 6.2 (printed p. 224), not the
 standalone Theorem 6.2 endpoint (see `Cslib.Crypto.PseudorandomFunction.sufCma_prfMAC`): any

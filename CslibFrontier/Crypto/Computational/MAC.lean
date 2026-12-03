@@ -171,6 +171,7 @@ $$\Pr[\text{Forge}] \le \mathrm{Adv}_{\mathrm{PRF}}(B(\mathcal{A}), n) + 2^{-n}.
   `Cslib.Crypto.succProbability_prfIdealGameOn_macToPrfOnDistinguisher_le`,
   `Cslib.Crypto.succProbability_prfIdealGame_macToPrfOnDistinguisher_over_le`,
   `Cslib.Crypto.succProbability_prfIdealGame_macToPrfDistinguisher_le`,
+  `Cslib.Crypto.succProbability_macEufCmaGameOn_le`,
   `Cslib.Crypto.succProbability_sufCmaGame_prfMACOver_le`,
   `Cslib.Crypto.succProbability_eufCmaGame_prfMAC_le`,
   `Cslib.Crypto.succProbability_sufCmaGame_prfMAC_le`: quantitative PRF-to-MAC forgery reduction
@@ -1558,6 +1559,28 @@ theorem eval_prfRealGameOn_macToPrfOnDistinguisher
   · simp only [Bool.eq_false_iff.mpr hcond, Bool.false_eq_true, ↓reduceIte, Bool.false_and,
       OracleComp.interpret_pure, ProbComp.eval_pure]
 
+private theorem eval_macEufCmaGameOn_length_eq
+    {inLen : ℕ → ℕ} {family : List Bool → List Bool → List Bool}
+    (hinLen : ComputableInPolyTime inLen encUnary encUnary)
+    (hpoly : ComputableInPolyTime (fun pair : List Bool × List Bool => family pair.1 pair.2)
+      (encProd encBits encBits) encBits)
+    (adversary : Forger) (n : ℕ) :
+    ProbComp.eval (macEufCmaGameOn (fun m msg => msg.length == inLen m) family adversary n) =
+      ProbComp.eval ((prfMACOver inLen hinLen family hpoly).eufCmaGame adversary n) := by
+  simp only [macEufCmaGameOn, MACScheme.eufCmaGame, ProbComp.eval_bind, prfMACOver]
+  refine PMF.bind_congr_on_support _ _ _ fun sk hsk => ?_
+  have hskLen : sk.length = n := BitString.length_of_mem_support_uniformList
+    (by rwa [BitString.eval_sampleList] at hsk)
+  have horacle : macSigningOracleOn (fun m msg => msg.length == inLen m) family n sk =
+      (prfMACOver inLen hinLen family hpoly).signingOracle n sk := by
+    funext request queried
+    simp only [macSigningOracleOn, MACScheme.signingOracle, SignatureScheme.signingOracleOn,
+      prfMACOver, prfOracle, hskLen, pure_bind, beq_iff_eq]
+    split <;> rfl
+  rw [horacle]
+  refine PMF.bind_congr_on_support _ _ _ fun out _ => ?_
+  by_cases hmsg : out.1.1.length == inLen n <;> simp [hskLen, hmsg]
+
 /-- The PRF reduction and the EUF-CMA game for the scheduled MAC have the same real-game law
 when the external PRF replies have width `outLen n`. -/
 theorem eval_prfRealGame_macToPrfOnDistinguisher_over
@@ -1573,20 +1596,8 @@ theorem eval_prfRealGame_macToPrfOnDistinguisher_over
       ProbComp.eval ((prfMACOver inLen hinLen family hpoly).eufCmaGame adversary n) := by
   rw [← eval_prfRealGameOn_length_eq,
     eval_prfRealGameOn_macToPrfOnDistinguisher
-      (fun key query h => hlen key query (beq_iff_eq.mp h))]
-  simp only [macEufCmaGameOn, MACScheme.eufCmaGame, ProbComp.eval_bind, prfMACOver]
-  refine PMF.bind_congr_on_support _ _ _ fun sk hsk => ?_
-  have hskLen : sk.length = n := BitString.length_of_mem_support_uniformList
-    (by rwa [BitString.eval_sampleList] at hsk)
-  have horacle : macSigningOracleOn (fun m msg => msg.length == inLen m) family n sk =
-      (prfMACOver inLen hinLen family hpoly).signingOracle n sk := by
-    funext request queried
-    simp only [macSigningOracleOn, MACScheme.signingOracle, SignatureScheme.signingOracleOn,
-      prfMACOver, prfOracle, hskLen, pure_bind, beq_iff_eq]
-    split <;> rfl
-  rw [horacle]
-  refine PMF.bind_congr_on_support _ _ _ fun out _ => ?_
-  by_cases hmsg : out.1.1.length == inLen n <;> simp [hskLen, hmsg]
+      (fun key query h => hlen key query (beq_iff_eq.mp h)),
+    eval_macEufCmaGameOn_length_eq hinLen hpoly]
 
 /-- Running `macToPrfDistinguisher adversary` in `prfRealGame id family` has the EUF-CMA law
 for the length-preserving `prfMAC family`. -/
@@ -1804,6 +1815,24 @@ theorem eval_prfRealGame_macToPrfDistinguisher_eq_sufCmaGame
   rw [eval_sufCmaGame_prfMAC hpoly adversary n]
   exact eval_prfRealGame_macToPrfDistinguisher hpoly hlen adversary n
 
+/-- For a deterministic tag family on `valid n`, fresh-message forgery success is at most
+the reduction's PRF advantage plus the reciprocal of the tag-space size. -/
+theorem succProbability_macEufCmaGameOn_le
+    {valid : ℕ → List Bool → Bool} {outLen : ℕ → ℕ}
+    {tagFamily : List Bool → List Bool → List Bool}
+    (hlen : ∀ key query : List Bool, valid key.length query = true →
+      (tagFamily key query).length = outLen key.length)
+    (adversary : Forger) (n : ℕ) :
+    let reduction := macToPrfOnDistinguisher valid outLen adversary
+    Game.succProbability (ProbComp.eval (macEufCmaGameOn valid tagFamily adversary n)) ≤
+      Game.advantage (ProbComp.eval (prfRealGameOn valid tagFamily reduction n))
+        (ProbComp.eval (prfIdealGameOn valid outLen reduction n)) + (1 : ℝ≥0) / 2 ^ outLen n := by
+  intro reduction
+  rw [← eval_prfRealGameOn_macToPrfOnDistinguisher hlen adversary n, ← Game.advantage_pure_false]
+  refine (Game.advantage_triangle _ _ _).trans (add_le_add le_rfl ?_)
+  simpa only [Game.advantage_pure_false] using
+    succProbability_prfIdealGameOn_macToPrfOnDistinguisher_le valid outLen adversary n
+
 /-- Scheduled word-model step of [BonehShoup2023], v0.6, Theorem 6.2, printed p. 224.
 The fresh-pair forgery probability is bounded by the PRF advantage plus the reciprocal
 of the tag-space size. The reduction's query count is certified by
@@ -1824,14 +1853,10 @@ theorem succProbability_sufCmaGame_prfMACOver_le
   intro reduction
   rw [(prfMACOver inLen hinLen family hpoly).eval_sufCmaGame_eq_eufCmaGame_of_unique_tag
       (unique_tag_prfMACOver hinLen hpoly) adversary n,
-    ← eval_prfRealGame_macToPrfOnDistinguisher_over (outLen := outLen)
-      hinLen hpoly hlen adversary n]
-  exact le_trans (by
-      simpa only [Game.advantage_pure_false] using Game.advantage_triangle
-        (ProbComp.eval (prfRealGame inLen family reduction n))
-        (ProbComp.eval (prfIdealGame inLen outLen reduction n)) (PMF.pure false))
-    (add_le_add_right
-      (succProbability_prfIdealGame_macToPrfOnDistinguisher_over_le inLen outLen adversary n) _)
+    ← eval_macEufCmaGameOn_length_eq hinLen hpoly,
+    ← eval_prfRealGameOn_length_eq, ← eval_prfIdealGameOn_length_eq]
+  exact succProbability_macEufCmaGameOn_le
+    (fun key query h => hlen key query (beq_iff_eq.mp h)) adversary n
 
 /-- Step of `succProbability_sufCmaGame_prfMAC_le`, the bound of
 [Boneh and Shoup, Theorem 6.2][BonehShoup2023], not the cited result: its fresh-message form. For
