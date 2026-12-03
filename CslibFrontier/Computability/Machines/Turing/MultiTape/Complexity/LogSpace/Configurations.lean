@@ -81,7 +81,7 @@ theorem spaceUsed_workTapes_le (hs : ntm.RunsInSpace input s) {finite : FiniteCf
 /-- The encoding of a view without its input: the input head position in binary, the control,
 the work tapes and the output. -/
 noncomputable def encCore : ℕ × Option State × (Fin k → BiTape Bool) × List Bool ↪ List Bool :=
-  encPair encNat (encPair (encFinite (Option State)) (encPair (encPi (encBiTape encBool)) encBits))
+  encProd encNat (encProd (encFinite (Option State)) (encProd (encPi (encBiTape encBool)) encBits))
 
 /-- **The code of a view without its input**: its input head position in binary, its control, its
 work tapes relative to their heads and its output. -/
@@ -124,7 +124,7 @@ theorem length_coreCode_le (hs : ntm.RunsInSpace input s) {finite : FiniteCfg k 
       have hlen : finite.input.length = input.length := congrArg List.length hrep.input
       omega)
   have hout : finite.output.length ≤ 1 := hrep.output ▸ length_outputClass_le _
-  simp only [coreCode, encCore, coreLengthBound, length_encPair, encBits_apply]
+  simp only [coreCode, encCore, coreLengthBound, length_encProd, encBits_apply]
   nlinarith
 
 /-- **Few distinct views are reachable**: under a space bound `s`, a list of distinct views

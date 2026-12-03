@@ -98,7 +98,7 @@ theorem collisionStepCode_eq_code (bits offset : ℕ) :
         (fun i => if i < bits a then bits a + i else i - bits a))) enc encCode := by
     have hi : ComputableInPolyTime
         (fun p : α × ℕ => if p.2 < bits p.1 then bits p.1 + p.2 else p.2 - bits p.1)
-        (encPair enc encUnary) encNat := by
+        (encProd enc encUnary) encNat := by
       have hb' := unary_to_binary.comp (hb.comp (fst enc encUnary))
       have hi' := unary_to_binary.comp (snd enc encUnary)
       fun_prop

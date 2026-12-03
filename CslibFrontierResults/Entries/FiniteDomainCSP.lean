@@ -41,7 +41,7 @@ register_result "finite-domain-csp-polymorphism-reduction" where
       locator := "arXiv v1, pp. 8 and 11" },
     { paper := Bodirsky2026,
       theorem := "Corollary 22.6 and Lemma 17.2",
-      locator := "arXiv v3 HTML, Section 21.2 (Corollary 22.6) and Section 17 (Lemma 17.2)" }
+      locator := "arXiv v3 HTML, Section 21.2 (Corollary 22.6) and Section 15.3 (Lemma 17.2)" }
   ]
   theorems := [
     Cslib.Complexity.FinCSP.polyTimeReducible_of_polymorphisms,
@@ -55,7 +55,7 @@ register_result "finite-domain-csp-polymorphism-reduction" where
     polyTimeReducible_of_polymorphisms_all_arities drops nonemptiness by assuming inclusion for \
     all arities k ≥ 0 (including nullary operations). Proves native multi-tape Turing machine \
     PolyTimeReducible under encCSP encSrc encNat → encCSP encRel encNat (framed lists/pairs, \
-    binary variable labels), rather than linear RAM or logspace."
+    binary variable labels), rather than linear time or logspace."
 
 register_result "finite-domain-csp-core-constants" where
   title := "Constant expansion of a finite core CSP reduces in polynomial time to the core CSP"

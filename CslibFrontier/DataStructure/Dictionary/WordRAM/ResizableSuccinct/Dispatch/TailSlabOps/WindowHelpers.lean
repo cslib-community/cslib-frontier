@@ -98,6 +98,55 @@ private theorem compOpFrame_tailWindow {metaBase itemBase U V w N m_cap : ℕ} {
   have h1 : offCompGM U w N ≤ offTailToDense U w N := Nat.le_add_right _ _
   exact ⟨hfr, fun a hm _ => hout a (by omega)⟩
 
+private theorem copyCompItem_meta_frame {metaBase itemBase U V w N m_cap src dst : ℕ}
+    (hw : 0 < w) (h_order : metaBase + offCompItems U w N ≤ itemBase)
+    (hsrc : src < m_cap) (hdst : dst < m_cap) (s : Memory.State) :
+    let s' := (Memory.spec 0).clientState s
+      (copyCompItemGenProg ((mkCompParams U V w N, itemBase), (src, dst)))
+    s'.frontier = s.frontier ∧
+    compLmAt metaBase U w N s'.mem = compLmAt metaBase U w N s.mem ∧
+    compGmAt metaBase U w N s'.mem = compGmAt metaBase U w N s.mem ∧
+    compTDAt metaBase U w N s'.mem = compTDAt metaBase U w N s.mem ∧
+    compDTAt metaBase U w N s'.mem = compDTAt metaBase U w N s.mem := by
+  intro s'
+  have hs' := clientState_copyCompItemGenProg (U := U) (V := V) (w := w) (N := N)
+    (m_items := m_cap) (itemBase := itemBase) (dst := dst) hsrc s
+  obtain ⟨hlm1, hgm1, htd1, hdt1⟩ := writeCompQuot_meta_frame (metaBase := metaBase)
+    (U := U) (V := V) (N := N) (q := compQuotAt itemBase U V w N m_cap s.mem src)
+    hw h_order hdst s.mem
+  obtain ⟨hlm2, hgm2, htd2, hdt2⟩ := writeCompVal_meta_frame (metaBase := metaBase)
+    (U := U) (V := V) (N := N) (v := compValAt itemBase U V w N m_cap s.mem src)
+    hw h_order hdst
+    (writeCompQuot itemBase U V w N s.mem dst (compQuotAt itemBase U V w N m_cap s.mem src))
+  dsimp only [s']
+  rw [hs']
+  exact ⟨rfl, hlm2.trans hlm1, hgm2.trans hgm1, htd2.trans htd1, hdt2.trans hdt1⟩
+
+private theorem writeQuotValProg_effect {U V w N g q v : ℕ}
+    (hw : 0 < ghostW w) (hg : g < N)
+    (hq : q < 2 ^ quotientBits U N) (hv : v < 2 ^ valBits V) (s_fix : Memory.State) :
+    let s_fix' := (Memory.spec 0).clientState
+      ((Memory.spec 0).clientState s_fix
+        (writeQuotProg U (ghostW w) N (epochHashSpace U (ghostW w) N) ((0, g), q)))
+      (writeValProg U V (ghostW w) N (epochHashSpace U (ghostW w) N) ((0, g), v))
+    gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix'.mem =
+      gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem ∧
+    lmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix'.mem =
+      lmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem ∧
+    quotAt 0 U (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix'.mem =
+      Function.update (quotAt 0 U (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) g q ∧
+    valAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix'.mem =
+      Function.update (valAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) g v := by
+  intro s_fix'
+  obtain ⟨_, _, hq_a, hv_a, hl_a, hg_a⟩ :=
+    writeQuotProg_effect (base := 0) (U := U) (V := V) (w := ghostW w) (n_max := N)
+      (h_space := epochHashSpace U (ghostW w) N) hw hg hq s_fix
+  obtain ⟨_, _, hq_b, hv_b, hl_b, hg_b⟩ :=
+    writeValProg_effect (base := 0) (U := U) (V := V) (w := ghostW w) (n_max := N)
+      (h_space := epochHashSpace U (ghostW w) N) hw hg hv _
+  exact ⟨hg_b.trans hg_a, hl_b.trans hl_a, hq_b.trans hq_a,
+    hv_b.trans (congrArg (fun f => Function.update f _ _) hv_a)⟩
+
 private theorem maxTailItems_pos_of_bucketBits_pos {N : ℕ} (hb_pos : 0 < bucketBits N) :
     0 < maxTailItems N := by
   have hK : 0 < slabSize N := slabSize_pos N
@@ -118,7 +167,7 @@ private theorem physByBase_tail_denseOfCirc {N b_win n_win : ℕ} {td dt : ℕ �
   refine ⟨denseOfCirc_ge (maxTailItems N) b_win (td t), hw.dense_lt t ht, ?_⟩
   unfold physByBase
   rw [ite_eq_right hb_pos.ne', ite_eq_right (Nat.not_lt.mpr (denseOfCirc_ge _ _ _)),
-    denseOfCirc_mod (maxTailItems_pos_of_bucketBits_pos hb_pos) (hw.td_lt t ht), hw.dt_td t ht]
+    denseOfCirc_mod (hw.td_lt t ht), hw.dt_td t ht]
 
 private theorem physByBase_range_and_inj {N b_win n_win : ℕ} {td dt : ℕ → ℕ}
     (hb_pos : 0 < bucketBits N) (hbn : b_win + n_win ≤ N) (hM : n_win ≤ maxTailItems N)
@@ -129,7 +178,6 @@ private theorem physByBase_range_and_inj {N b_win n_win : ℕ} {td dt : ℕ → 
     (∀ d₁ < b_win + n_win, ∀ d₂ < b_win + n_win,
       physByBase N b_win dt d₁ = physByBase N b_win dt d₂ → d₁ = d₂) := by
   have hb0 : bucketBits N ≠ 0 := hb_pos.ne'
-  have hM_pos : 0 < maxTailItems N := maxTailItems_pos_of_bucketBits_pos hb_pos
   have hrng : ∀ d < b_win + n_win,
       (d < b_win ∧ physByBase N b_win dt d = d) ∨
       (b_win ≤ d ∧ N - n_win ≤ physByBase N b_win dt d ∧ physByBase N b_win dt d < N) := by
@@ -151,8 +199,8 @@ private theorem physByBase_range_and_inj {N b_win n_win : ℕ} {td dt : ℕ → 
   have hdt_eq : dt (d₁ % maxTailItems N) = dt (d₂ % maxTailItems N) := by omega
   have hmod_eq : d₁ % maxTailItems N = d₂ % maxTailItems N :=
     htd1.symm.trans ((congrArg td hdt_eq).trans htd2)
-  rw [← denseOfCirc_mod_self hM_pos h1 (hd₁.trans_le (Nat.add_le_add_left hM b_win)),
-    ← denseOfCirc_mod_self hM_pos h2 (hd₂.trans_le (Nat.add_le_add_left hM b_win)), hmod_eq]
+  rw [← denseOfCirc_mod_self h1 (hd₁.trans_le (Nat.add_le_add_left hM b_win)),
+    ← denseOfCirc_mod_self h2 (hd₂.trans_le (Nat.add_le_add_left hM b_win)), hmod_eq]
 
 /-- Writing `(q, v)` to dense slot `d < b_win + n_win` in `s` preserves `WindowCoupled` against
 updating `(quotAt, valAt)` at `g = physByBase N b_win dt d` in `s_fix`. -/

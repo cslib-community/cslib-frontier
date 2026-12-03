@@ -210,24 +210,24 @@ widths are bounded by a computed unary bound. -/
 theorem isOraclePPTOn_queryNoise {P : α → Params} {count : α → ℕ} {width : α → ℕ → ℕ}
     {bound : α → ℕ} (hP : ComputableInPolyTime P input encParams)
     (hcount : ComputableInPolyTime count input encUnary)
-    (hwidth : ComputableInPolyTime (fun p : α × ℕ => width p.1 p.2) (encPair input encUnary)
+    (hwidth : ComputableInPolyTime (fun p : α × ℕ => width p.1 p.2) (encProd input encUnary)
       encUnary)
     (hbound : ComputableInPolyTime bound input encUnary) (hle : ∀ a N, width a N ≤ bound a) :
     IsOraclePPTOn input encBits (fun a => queryNoise (P a) (count a) (width a)) := by
   unfold queryNoise
-  let S := encPair encUnary encBits
-  have hstep : IsOraclePPTOn (encPair input S) S
+  let S := encProd encUnary encBits
+  have hstep : IsOraclePPTOn (encProd input S) S
       (fun pair : α × (ℕ × List Bool) => queryNoiseStep (P pair.1) (width pair.1) pair.2) := by
     unfold queryNoiseStep
     exact (IsOraclePPTOn.query_take ()
       (ComputableInPolyTime.nonceWord (hP.comp (ComputableInPolyTime.fst input S))
         (by fun_prop : ComputableInPolyTime (fun pair : α × (ℕ × List Bool) => pair.2.1)
-          (encPair input S) encUnary))
+          (encProd input S) encUnary))
       (hwidth.comp (g := fun pair : α × (ℕ × List Bool) => (pair.1, pair.2.1))
         (by fun_prop))).map_with
       (by fun_prop : ComputableInPolyTime
         (fun p : (α × (ℕ × List Bool)) × List Bool => (p.1.2.1 + 1, p.1.2.2 ++ p.2))
-        (encPair (encPair input S) encBits) S)
+        (encProd (encProd input S) encBits) S)
   refine (IsOraclePPTOn.iterateWith_of_bounded_growth hcount (.const (0, [])) hstep
     (((PolyBounded.const 2).mul hbound.polyBounded).add (.const 4)) fun a ⟨N, acc⟩ next hnext =>
       ?_).map (ComputableInPolyTime.snd encUnary encBits)
@@ -235,7 +235,7 @@ theorem isOraclePPTOn_queryNoise {P : α → Params} {count : α → ℕ} {width
   obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
   have htake : (List.take (width a N) raw).length ≤ bound a :=
     (List.length_take ..).trans_le ((min_le_left _ _).trans (hle a N))
-  simp only [length_encPair, encUnary_apply, List.length_replicate, encBits_apply,
+  simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply,
     List.length_append]
   omega
 
@@ -292,13 +292,13 @@ variable {P F}
 /-- The continuation `afterKeyPRF` is uniform strict PPT on `(κ, pk)`. -/
 private theorem isPPTOn_afterKeyPRF (hP : ComputableInPolyTime P encUnary encParams)
     (hF : ComputableInPolyTime (fun pair : List Bool × List Bool => F pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     {A : Encryption.WordAdversary} (hA : A.IsPPT) (b : Bool) :
-    IsPPTOn (encPair encUnary encBits) encBool (fun x => afterKeyPRF P F A b x.1 x.2) := by
+    IsPPTOn (encProd encUnary encBits) encBool (fun x => afterKeyPRF P F A b x.1 x.2) := by
   unfold afterKeyPRF
-  let E := encPair encUnary encBits
+  let E := encProd encUnary encBits
   refine hA.choose.on.bind_with ?_
-  let G := encPair E (Encryption.encChoiceOut encBits)
+  let G := encProd E (Encryption.encChoiceOut encBits)
   have hκ : ComputableInPolyTime (fun y : (ℕ × List Bool) × ChoiceOut (List Bool) => y.1.1) G
       encUnary := by fun_prop
   have hPG := hP.comp hκ
@@ -308,7 +308,7 @@ private theorem isPPTOn_afterKeyPRF (hP : ComputableInPolyTime P encUnary encPar
     fun_prop
   refine IsPPTOn.cond hvalid ((isPPTOn_sampleList.preprocess hκ).bind_with ?_)
     (ComputableInPolyTime.const false).isPPTOn
-  let H := encPair G encBits
+  let H := encProd G encBits
   have hκH : ComputableInPolyTime (fun z : ((ℕ × List Bool) × ChoiceOut (List Bool)) × List Bool =>
       z.1.1.1) H encUnary := by fun_prop
   have hPH := hP.comp hκH
@@ -325,16 +325,16 @@ private theorem isPPTOn_afterKeyPRF (hP : ComputableInPolyTime P encUnary encPar
 polynomial time, `F` is evaluated in polynomial time and `A` is uniform strict PPT. -/
 theorem isOraclePPT_keyPRFReduction (hP : ComputableInPolyTime P encUnary encParams)
     (hF : ComputableInPolyTime (fun pair : List Bool × List Bool => F pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     {A : Encryption.WordAdversary} (hA : A.IsPPT) (b : Bool) :
     IsOraclePPT encBool (keyPRFReduction P F A b) := by
   apply IsOraclePPTOn.isOraclePPT
   unfold keyPRFReduction
-  let E := encPair encUnary encBits
+  let E := encProd encUnary encBits
   have hκ : ComputableInPolyTime (fun x : ℕ × List Bool => x.1) E encUnary := by fun_prop
   refine ((isPPTOn_sampleMatrixResidues.preprocess ((hP.comp hκ).prod hκ)).isOraclePPTOn
     (Operation := Unit)).bind_with ?_
-  let E₁ := encPair E encMatrixResidues
+  let E₁ := encProd E encMatrixResidues
   have hκ₁ : ComputableInPolyTime (fun y : (ℕ × List Bool) × List (List (List ℕ)) => y.1.1) E₁
       encUnary := by fun_prop
   have hw₁ : ComputableInPolyTime (fun y : (ℕ × List Bool) × List (List (List ℕ)) =>
@@ -344,7 +344,7 @@ theorem isOraclePPT_keyPRFReduction (hP : ComputableInPolyTime P encUnary encPar
     (hP.comp (g := fun y : (ℕ × List Bool) × List (List (List ℕ)) => y.1.1) hκ₁) (by fun_prop)
     (hw₁.comp (g := Prod.fst) (ComputableInPolyTime.fst E₁ encUnary))
     hw₁ fun _ _ => le_rfl).bind_with ?_
-  let E₂ := encPair E₁ encBits
+  let E₂ := encProd E₁ encBits
   have hκ₂ : ComputableInPolyTime
       (fun z : ((ℕ × List Bool) × List (List (List ℕ))) × List Bool => z.1.1.1) E₂ encUnary := by
     fun_prop
@@ -365,15 +365,15 @@ theorem isOraclePPT_encPRFReduction (hP : ComputableInPolyTime P encUnary encPar
     IsOraclePPT encBool (encPRFReduction P A b) := by
   apply IsOraclePPTOn.isOraclePPT
   unfold encPRFReduction
-  let E := encPair encUnary encBits
+  let E := encProd encUnary encBits
   have hκ : ComputableInPolyTime (fun x : ℕ × List Bool => x.1) E encUnary := by fun_prop
   refine ((isPPTOn_keyGenWord.preprocess ((hP.comp hκ).prod hκ)).isOraclePPTOn
     (Operation := Unit)).bind_with ?_
-  let E₁ := encPair E (encPair encBits encBits)
+  let E₁ := encProd E (encProd encBits encBits)
   refine ((hA.choose.on.preprocess
     (prepare := fun y : (ℕ × List Bool) × (List Bool × List Bool) => (y.1.1, y.2.1))
     (by fun_prop)).isOraclePPTOn (Operation := Unit)).bind_with ?_
-  let E₂ := encPair E₁ (Encryption.encChoiceOut encBits)
+  let E₂ := encProd E₁ (Encryption.encChoiceOut encBits)
   have hκ₂ : ComputableInPolyTime
       (fun z : ((ℕ × List Bool) × (List Bool × List Bool)) × ChoiceOut (List Bool) => z.1.1.1) E₂
       encUnary := by fun_prop
@@ -394,7 +394,7 @@ theorem isOraclePPT_encPRFReduction (hP : ComputableInPolyTime P encUnary encPar
     fun _ _ => by
       unfold encWidth
       split_ifs <;> omega).bind_with ?_
-  let E₃ := encPair E₂ encBits
+  let E₃ := encProd E₂ encBits
   have hκ₃ : ComputableInPolyTime
       (fun z : (((ℕ × List Bool) × (List Bool × List Bool)) × ChoiceOut (List Bool)) × List Bool =>
         z.1.1.1.1) E₃ encUnary := by fun_prop

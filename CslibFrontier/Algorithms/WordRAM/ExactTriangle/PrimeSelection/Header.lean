@@ -46,8 +46,9 @@ open Cslib.WordRAM
 theorem program_fixed : (entryProgram.program Reg.best).length ≤ 32824 ∧
     ¬(entryProgram.program Reg.best).ReadsWidth := by
   have hs : entryProgram.size = CountPrime.entryProgram.size + 56 := by
-    simp only [entryProgram, header, Code.size, Code.size_rename, program_size,
+    simp only [entryProgram, header, Program.Code.size, Code.size_rename, program_size,
       CountPrime.entryProgram, CountPrime.input]
+    simp only [Code.size]
     omega
   constructor
   · have hbound := CountPrime.program_fixed.1

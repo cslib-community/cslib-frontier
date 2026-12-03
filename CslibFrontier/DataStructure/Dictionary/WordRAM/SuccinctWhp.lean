@@ -111,6 +111,9 @@ addressable universe/value/footprint bounds `Fits w U`, `Fits w V`, and
 
 ## Main results
 
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.subroutineCode_size_pos`:
+  the operation body and fresh initializer of `subroutineCode` are nonempty, so neither compiles
+  to a bare `halt` stub.
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.not_readsWidth_subroutineCode`:
   width independence (`¬ReadsWidth`) of `initFresh`, `initClear`, and `code`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.initTime_impl_le`:
@@ -258,6 +261,12 @@ private noncomputable def loadVecUpTo {m : ℕ} (reg : Fin m → Fin rWhp) (vals
     .seq (loadVecUpTo reg vals k (by omega))
          (.op (.const (reg ⟨k + 1, hk⟩) (vals ⟨k + 1, hk⟩)))
 
+private theorem size_loadVecUpTo {m : ℕ} (reg : Fin m → Fin rWhp) (vals : Fin m → ℕ)
+    (k : ℕ) (hk : k < m) : (loadVecUpTo reg vals k hk).size = k + 1 := by
+  induction k with
+  | zero => rfl
+  | succ k ih => exact congrArg (· + 1) (ih (Nat.lt_of_succ_lt hk))
+
 /-- Load all 68 words of `mkWhpCoreParams c U V w n_max` into `coreParamReg` in 68 instructions. -/
 private noncomputable def loadCoreParamsCode (c U V w n_max : ℕ) : Code .exact rWhp :=
   loadVecUpTo coreParamReg (mkWhpCoreParams c U V w n_max) 67 (by decide)
@@ -363,6 +372,16 @@ noncomputable def subroutineCode (c U V w n_max : ℕ) :
   incCur := .exactBin .add curReg curReg oneReg
   input r := decide (r = tagReg ∨ r = argUReg ∨ r = argVReg)
   output := outReg
+
+/-- The operation and fresh initialization both emit instructions before the final halt. -/
+theorem subroutineCode_size_pos (c U V w n_max : ℕ) :
+    0 < (subroutineCode c U V w n_max).code.size ∧
+      0 < (subroutineCode c U V w n_max).initFresh.size := by
+  constructor
+  · change 0 < (loadWhpParamsCode c U V w n_max).size + stepCode.size
+    rw [loadWhpParamsCode, size_loadVecUpTo]
+    exact Nat.add_pos_left (by decide : 0 < 100) _
+  · exact Nat.add_pos_left (by decide : 0 < 3) _
 
 /-! ## Section 2: Register Disjointness, Width Independence (`¬ReadsWidth`), and Cost Budgets -/
 

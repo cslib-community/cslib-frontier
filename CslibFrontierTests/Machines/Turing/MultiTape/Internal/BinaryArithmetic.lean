@@ -29,7 +29,7 @@ example {α : Type} {input : α ↪ List Bool} {left right : α → ℕ}
     (hl : ComputableInPolyTime left input encNat)
     (hr : ComputableInPolyTime right input encNat) :
     ComputableInPolyTime (fun a => left a + right a) input encNat ∧
-    ComputableInPolyTime (fun p : ℕ × ℕ => p.1 + p.2) (encPair encNat encNat) encNat := by
+    ComputableInPolyTime (fun p : ℕ × ℕ => p.1 + p.2) (encProd encNat encNat) encNat := by
   refine ⟨?_, by fun_prop⟩
   fail_if_success (clear hr; fun_prop)
   fail_if_success (clear hl; fun_prop)
@@ -43,9 +43,9 @@ example {α : Type} {input : α ↪ List Bool} {left right : α → ℕ}
     (hr : ComputableInPolyTime right input encNat)
     (s : ℕ × ℕ) (a : Bool) (m acc sh n : ℕ) :
     ComputableInPolyTime (fun a => decide (left a < right a)) input encBool ∧
-    ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.1 < p.2)) (encPair encNat encNat) encBool ∧
+    ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.1 < p.2)) (encProd encNat encNat) encBool ∧
     ComputableInPolyTime (fun a => left a * right a) input encNat ∧
-    ComputableInPolyTime (fun p : ℕ × ℕ => p.1 * p.2) (encPair encNat encNat) encNat ∧
+    ComputableInPolyTime (fun p : ℕ × ℕ => p.1 * p.2) (encProd encNat encNat) encNat ∧
     NatMul.mulStep s a = (if a then s.1 + s.2 else s.1, s.2 + s.2) ∧
     (m.bits.foldl NatMul.mulStep (acc, sh)).1 = acc + m * sh ∧
     ((0 : ℕ).bits.foldl NatMul.mulStep (0, 7)).1 = 0 ∧
@@ -84,16 +84,16 @@ example {α : Type} {input : α ↪ List Bool} {left right : α → ℕ}
 -- The single multiplication certificate, evaluated at `(2, 3)`: the framed input has length 7,
 -- so one machine computes `encNat 6 = [false, true, true]` within time `513 c` and charged
 -- workspace `9 c`, and its output length is charged to that workspace.
-example : ∃ c, ComputableInTimeAndSpace (fun p : ℕ × ℕ => p.1 * p.2) (encPair encNat encNat)
-      encNat (fun p => c * (((encPair encNat encNat p).length + 1) ^ 3 + 1))
-      (fun p => c * ((encPair encNat encNat p).length + 1 + 1)) ∧
-    c * (((encPair encNat encNat (2, 3)).length + 1) ^ 3 + 1) = 513 * c ∧
-    c * ((encPair encNat encNat (2, 3)).length + 1 + 1) = 9 * c ∧
-    encPair encNat encNat (2, 3) = [true, false, true, true, false, true, true] ∧
+example : ∃ c, ComputableInTimeAndSpace (fun p : ℕ × ℕ => p.1 * p.2) (encProd encNat encNat)
+      encNat (fun p => c * (((encProd encNat encNat p).length + 1) ^ 3 + 1))
+      (fun p => c * ((encProd encNat encNat p).length + 1 + 1)) ∧
+    c * (((encProd encNat encNat (2, 3)).length + 1) ^ 3 + 1) = 513 * c ∧
+    c * ((encProd encNat encNat (2, 3)).length + 1 + 1) = 9 * c ∧
+    encProd encNat encNat (2, 3) = [true, false, true, true, false, true, true] ∧
     encNat (2 * 3) = [false, true, true] ∧
-    (encNat (2 * 3)).length ≤ c * ((encPair encNat encNat (2, 3)).length + 1 + 1) := by
+    (encNat (2 * 3)).length ≤ c * ((encProd encNat encNat (2, 3)).length + 1 + 1) := by
   obtain ⟨c, h, hl⟩ := ComputableInO.natMul
-  have h7 : (encPair encNat encNat (2, 3)).length = 7 := rfl
+  have h7 : (encProd encNat encNat (2, 3)).length = 7 := rfl
   exact ⟨c, h, by rw [h7]; ring, by rw [h7]; ring, rfl, rfl, hl (2, 3)⟩
 
 open Lean Elab Command in

@@ -423,7 +423,7 @@ private theorem computable_revealKeys {α K : Type} {encIn : α ↪ List Bool} {
 
 private theorem isPPTOn_nestedEncrypt {α K M : Type} {encIn : α ↪ List Bool}
     {encK : K ↪ List Bool} {encM : M ↪ List Bool} {E : α → Cipher K M M}
-    (hencrypt : IsPPTOn (encPair encIn (encPair encK encM)) encM
+    (hencrypt : IsPPTOn (encProd encIn (encProd encK encM)) encM
       fun ⟨a, k, m⟩ => (E a).encrypt k m) :
     ∀ (n : ℕ) {β : Type} {encB : β ↪ List Bool}
       {toA : β → α} {ks : β → Fin n → K} {msg : β → M},
@@ -435,7 +435,7 @@ private theorem isPPTOn_nestedEncrypt {α K M : Type} {encIn : α ↪ List Bool}
   | n + 1, _, encB, toA, ks, msg, hA, hks, hmsg => by
     have hhead : IsPPTOn encB encM fun b => (E (toA b)).encrypt (ks b 0) (msg b) :=
       hencrypt.preprocess (hA.prod (((ComputableInPolyTime.finFn_apply encK 0).comp hks).prod hmsg))
-    have htail : IsPPTOn (encPair encB encM) encM fun p =>
+    have htail : IsPPTOn (encProd encB encM) encM fun p =>
         (E (toA p.1)).nestedEncrypt n (Fin.tail (ks p.1)) p.2 :=
       isPPTOn_nestedEncrypt hencrypt n (hA.comp (ComputableInPolyTime.fst _ _))
         (computable_finTail (hks.comp (ComputableInPolyTime.fst _ _)))
@@ -444,7 +444,7 @@ private theorem isPPTOn_nestedEncrypt {α K M : Type} {encIn : α ↪ List Bool}
 
 private theorem isPPTOn_nestedPrefix_const {α K M : Type} {encIn : α ↪ List Bool}
     {encK : K ↪ List Bool} {encM : M ↪ List Bool} {E : α → Cipher K M M}
-    (hencrypt : IsPPTOn (encPair encIn (encPair encK encM)) encM
+    (hencrypt : IsPPTOn (encProd encIn (encProd encK encM)) encM
       fun ⟨a, k, m⟩ => (E a).encrypt k m) :
     ∀ {n : ℕ} (d : Fin n) {β : Type} {encB : β ↪ List Bool}
       {toA : β → α} {ks : β → Fin n → K} {msg : β → M},
@@ -460,7 +460,7 @@ private theorem isPPTOn_nestedPrefix_const {α K M : Type} {encIn : α ↪ List 
       have hhead : IsPPTOn encB encM fun b => (E (toA b)).encrypt (ks b 0) (msg b) :=
         hencrypt.preprocess
           (hA.prod (((ComputableInPolyTime.finFn_apply encK 0).comp hks).prod hmsg))
-      have htail : IsPPTOn (encPair encB encM) encM fun p =>
+      have htail : IsPPTOn (encProd encB encM) encM fun p =>
           (E (toA p.1)).nestedPrefix i (Fin.tail (ks p.1)) p.2 :=
         isPPTOn_nestedPrefix_const hencrypt i (hA.comp (ComputableInPolyTime.fst _ _))
           (computable_finTail (hks.comp (ComputableInPolyTime.fst _ _)))
@@ -471,7 +471,7 @@ private theorem isPPTOn_nestedPrefix_const {α K M : Type} {encIn : α ↪ List 
 private theorem isPPTOn_nestedPrefix {ι α K M : Type} {n : ℕ} {encIdx : ι ↪ List Bool}
     {encIn : α ↪ List Bool} {encK : K ↪ List Bool} {encM : M ↪ List Bool}
     {E : ι → Cipher K M M} {idx : α → ι} {d : α → Fin n} {ks : α → Fin n → K} {msg : α → M}
-    (hencrypt : IsPPTOn (encPair encIdx (encPair encK encM)) encM
+    (hencrypt : IsPPTOn (encProd encIdx (encProd encK encM)) encM
       fun ⟨i, k, m⟩ => (E i).encrypt k m)
     (hidx : ComputableInPolyTime idx encIn encIdx)
     (hd : ComputableInPolyTime d encIn (encFinEnum (Fin n)))
@@ -483,7 +483,7 @@ private theorem isPPTOn_nestedPrefix {ι α K M : Type} {n : ℕ} {encIdx : ι �
 
 private theorem isPPTOn_nestedSuffix_const {α K M : Type} {encIn : α ↪ List Bool}
     {encK : K ↪ List Bool} {encM : M ↪ List Bool} {E : α → Cipher K M M}
-    (hencrypt : IsPPTOn (encPair encIn (encPair encK encM)) encM
+    (hencrypt : IsPPTOn (encProd encIn (encProd encK encM)) encM
       fun ⟨a, k, m⟩ => (E a).encrypt k m) :
     ∀ {n : ℕ} (d : Fin n) {β : Type} {encB : β ↪ List Bool}
       {toA : β → α} {ks : β → Fin n → K} {c : β → M},
@@ -505,7 +505,7 @@ private theorem isPPTOn_nestedSuffix_const {α K M : Type} {encIn : α ↪ List 
 private theorem isPPTOn_nestedSuffix {ι α K M : Type} {n : ℕ} {encIdx : ι ↪ List Bool}
     {encIn : α ↪ List Bool} {encK : K ↪ List Bool} {encM : M ↪ List Bool}
     {E : ι → Cipher K M M} {idx : α → ι} {d : α → Fin n} {ks : α → Fin n → K} {c : α → M}
-    (hencrypt : IsPPTOn (encPair encIdx (encPair encK encM)) encM
+    (hencrypt : IsPPTOn (encProd encIdx (encProd encK encM)) encM
       fun ⟨i, k, m⟩ => (E i).encrypt k m)
     (hidx : ComputableInPolyTime idx encIn encIdx)
     (hd : ComputableInPolyTime d encIn (encFinEnum (Fin n)))
@@ -523,10 +523,10 @@ theorem isPPT_nestedToSingleAdversary {K M σ : Type} {encK : K ↪ List Bool}
     {encM : M ↪ List Bool} {encσ : σ ↪ List Bool}
     {E : ℕ → Cipher K M M} {sampleKey : ℕ → ProbComp K} {valid : ℕ → M → M → Bool}
     (hsampleKey : IsPPTOn encUnary encK sampleKey)
-    (hencrypt : IsPPTOn (encPair encUnary (encPair encK encM)) encM
+    (hencrypt : IsPPTOn (encProd encUnary (encProd encK encM)) encM
       fun ⟨sec, k, m⟩ => (E sec).encrypt k m)
     (hvalid : ComputableInPolyTime (fun ⟨sec, m₀, m₁⟩ => valid sec m₀ m₁)
-      (encPair encUnary (encPair encM encM)) encBool)
+      (encProd encUnary (encProd encM encM)) encBool)
     (n : ℕ)
     {A : ℕ → TwoStage Unit (NestedRequest M n) (NestedChallenge K M n) Bool σ}
     (hA : TwoStage.IsPPT encUnit (encNestedRequest encM n) (encNestedChallenge encK encM n)
@@ -553,10 +553,10 @@ theorem indistinguishable_nestedExperiment_of_oneTimeExperiment
     {K M : Type} {encK : K ↪ List Bool} {encM : M ↪ List Bool}
     (E : ℕ → Cipher K M M) (sampleKey : ℕ → ProbComp K) (valid : ℕ → M → M → Bool)
     (hsampleKey : IsPPTOn encUnary encK sampleKey)
-    (hencrypt : IsPPTOn (encPair encUnary (encPair encK encM)) encM
+    (hencrypt : IsPPTOn (encProd encUnary (encProd encK encM)) encM
       fun ⟨sec, k, m⟩ => (E sec).encrypt k m)
     (hvalid : ComputableInPolyTime (fun ⟨sec, m₀, m₁⟩ => valid sec m₀ m₁)
-      (encPair encUnary (encPair encM encM)) encBool)
+      (encProd encUnary (encProd encM encM)) encBool)
     (hpres : ∀ sec, (E sec).PreservesValid (sampleKey sec) (valid sec))
     (n : ℕ)
     (hsec : ∀ {σ' : Type} (encσ' : σ' ↪ List Bool),

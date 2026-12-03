@@ -273,11 +273,11 @@ theorem sampleBits_law {w base n : ℕ}
 /-- Syntactic check that every `rand` instruction in `c` reads register `s`. -/
 @[expose]
 def Code.usesRandSrc (s : Fin r) : Code B r → Bool
-  | .op _ => true
+  | .skip | .op _ => true
   | .rand _ src => src == s
   | .seq c₁ c₂ => c₁.usesRandSrc s && c₂.usesRandSrc s
   | .branch _ pos neg => pos.usesRandSrc s && neg.usesRandSrc s
-  | .loop _ body => body.usesRandSrc s
+  | .loop _ body | .loopUntil _ body => body.usesRandSrc s
 
 @[simp]
 theorem usesRandSrc_sampleBits {zero one baseReg nReg cnt val addr s : Fin r} :
@@ -291,7 +291,7 @@ theorem ExecRand.queriesSatisfy_eq_of_usesRandSrc {w u : ℕ} {s : Fin r} {c : C
     (hs : x.regs s = u) (hp : c.Preserves s) (hu : c.usesRandSrc s = true) :
     Cslib.OracleComp.QueriesSatisfy (· = u) m := by
   induction h with
-  | @op _ x' y' _ => exact Cslib.OracleComp.QueriesSatisfy.pure _
+  | skip | op _ => exact Cslib.OracleComp.QueriesSatisfy.pure _
   | @rand dst src x' _ =>
     obtain rfl := beq_iff_eq.mp hu
     simpa only [Cslib.OracleComp.QueriesSatisfy, ProbComp.unifFin, Nat.add_zero] using
@@ -309,8 +309,8 @@ theorem ExecRand.queriesSatisfy_eq_of_usesRandSrc {w u : ℕ} {s : Fin r} {c : C
     exact (Cslib.OracleComp.isCostBounded_map_iff _ _ 0).mpr (ih hs hp.1 (Bool.and_elim_left hu))
   | branch_neg _ _ ih =>
     exact (Cslib.OracleComp.isCostBounded_map_iff _ _ 0).mpr (ih hs hp.2 (Bool.and_elim_right hu))
-  | loop_exit _ => exact Cslib.OracleComp.QueriesSatisfy.pure _
-  | @loop_iter _ _ _ _ _ _ hb _ ihb ihl =>
+  | loop_exit _ | loopUntil_exit _ => exact Cslib.OracleComp.QueriesSatisfy.pure _
+  | @loop_iter _ _ _ _ _ _ hb _ ihb ihl | @loopUntil_iter _ _ _ _ _ _ hb _ ihb ihl =>
     simpa only [Cslib.OracleComp.QueriesSatisfy, Nat.add_zero] using
       Cslib.OracleComp.IsCostBounded.bind_on_support (ihb hs hp hu) fun z hz =>
         Cslib.OracleComp.IsCostBounded.bind_on_support

@@ -64,9 +64,7 @@ theorem exists_orderedCrossGadget (h : ¬HasSchaeferPolymorphism ar s)
     (hbad : ¬IsEvenDeltaMatroid (cyclicDifferenceRelation (booleanRelation ar s r))) :
     ∃ g : PPGadget ar s cross, Nonempty (GadgetWitness g) := by
   classical
-  have hself : IsSelfComplementary (booleanRelation ar s r) := fun x =>
-    ⟨fun hx => hnot r (fun _ => x) (fun _ => hx),
-      fun hx => by simpa only [Bool.not_not] using hnot r (fun _ i => !(x i)) (fun _ => hx)⟩
+  have hself := isSelfComplementary_of_hasComplement hnot r
   obtain ⟨d, ⟨wd⟩⟩ := exists_disequality_of_common_not hnot (fun hf => h (.inl hf))
   obtain ⟨_, ⟨c⟩⟩ := Normalization.exists_construction (booleanRelation ar s r) hne hself hbad
   let gs := normalizationReplacements r d

@@ -12,10 +12,8 @@ public import CslibFrontier.GameTheory.Market.BalancedFlow
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Rat.Lemmas
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Simple uniform-price Fisher markets and iterative tight-set market clearing
@@ -654,28 +652,12 @@ theorem cutGoods_maxMinCut_eq_maxTightSet {M : UniformFisherMarket I G}
     exact hSStar_max T hT_tight
   · -- `mkCut S* (Γ_B(S*))` is a min-cut, hence `⊆ X`, giving `S* ⊆ cutGoods A X`.
     set Y := LinearFisherMarket.mkCut SStar (M.nbr B SStar)
-    have hcutG_Y : LinearFisherMarket.cutGoods A Y = SStar := by
-      ext g
-      simp only [LinearFisherMarket.cutGoods, Finset.mem_filter, Y,
-        LinearFisherMarket.good_mem_mkCut_iff, and_iff_right_iff_imp]
-      exact fun hg => hSStar_sub hg
-    have hcutB_Y : LinearFisherMarket.cutBuyers B Y = M.nbr B SStar := by
-      ext i
-      simp only [LinearFisherMarket.cutBuyers, Finset.mem_filter, Y,
-        LinearFisherMarket.buyer_mem_mkCut_iff, and_iff_right_iff_imp]
-      exact fun hi => M.nbr_subset B SStar hi
-    have hnc_Y : ∀ g ∈ LinearFisherMarket.cutGoods A Y,
-        ∀ i ∈ B \ LinearFisherMarket.cutBuyers B Y, ¬ M.desires i g := by
-      intro g hg i hi hdes
-      rw [hcutG_Y] at hg
-      rw [Finset.mem_sdiff, hcutB_Y, mem_nbr] at hi
-      exact hi.2 ⟨hi.1, g, hg, hdes⟩
     have hcw_Y : cutWeight W Y = minRealCutBetween W .source .sink := by
       have hW_bip : W = LinearFisherMarket.bipCap A B (fun g => xStar * M.supply g) M.budget
           (fun g i => M.desires i g) := rfl
-      rw [hmin_eq, hW_bip, LinearFisherMarket.cutWeight_bipCap_of_no_cross
-        (LinearFisherMarket.source_mem_mkCut _ _) (LinearFisherMarket.sink_notMem_mkCut _ _) hnc_Y,
-        hcutG_Y, hcutB_Y]
+      rw [hmin_eq, hW_bip, LinearFisherMarket.cutWeight_bipCap_mkCut hSStar_sub
+        (M.nbr_subset B SStar) fun g hg i hi hdes => (Finset.mem_sdiff.1 hi).2
+          (mem_nbr.2 ⟨(Finset.mem_sdiff.1 hi).1, g, hg, hdes⟩)]
       have hsplit : xStar * M.supplySum A =
           (∑ g ∈ A \ SStar, xStar * M.supply g) + xStar * M.supplySum SStar := by
         rw [supplySum, supplySum, Finset.mul_sum, Finset.mul_sum,
@@ -717,16 +699,13 @@ theorem maxFlow_tightSet_spec {M : UniformFisherMarket I G}
   have hTStar_sub : TStar ⊆ B := M.nbr_subset B SStar
   have hsatG : ∀ g ∈ A, ∑ i ∈ B, f g i = xStar * M.supply g :=
     maxFlow_sat_goods hx0 hfeas hF hFmax
-  have hzero_S_out : ∀ g ∈ SStar, ∀ i ∈ B, i ∉ TStar → f g i = 0 := by
-    intro g hgS i hiB hiNot
-    refine le_antisymm (not_lt.1 fun hpos => hiNot ?_) (hf_bip.1 g i)
-    exact mem_nbr.2 ⟨hiB, g, hgS, (hf_bip.2.1 g i hpos).2.2⟩
   have hsum_ST : ∑ i ∈ TStar, ∑ g ∈ SStar, f g i = M.budgetSum TStar := by
     calc
       ∑ i ∈ TStar, ∑ g ∈ SStar, f g i = ∑ g ∈ SStar, ∑ i ∈ TStar, f g i := Finset.sum_comm
       _ = ∑ g ∈ SStar, ∑ i ∈ B, f g i :=
         Finset.sum_congr rfl fun g hgS =>
-          Finset.sum_subset hTStar_sub fun i hiB hiNot => hzero_S_out g hgS i hiB hiNot
+          Finset.sum_subset hTStar_sub fun i hiB hiNot =>
+            hf_bip.eq_zero_of_not_support fun h => hiNot (mem_nbr.2 ⟨hiB, g, hgS, h.2.2⟩)
       _ = xStar * M.supplySum SStar := by
         rw [supplySum, Finset.mul_sum]
         exact Finset.sum_congr rfl fun g hgS => hsatG g (hSStar_sub hgS)
@@ -1109,14 +1088,12 @@ theorem findCriticalPriceProgram_spec {M : UniformFisherMarket I G}
       (M.probeFeasible A B D2 k).eval oracle =
         decide ((k : ℝ) / (D2 : ℝ) ≤ M.minPrice A B hA) := by
     have hx0 : 0 ≤ (k : ℝ) / (D2 : ℝ) := div_nonneg (Nat.cast_nonneg k) hD2_real.le
-    have hF_spec := horacle (M.flowNetwork A B ((k : ℝ) / (D2 : ℝ))) (M.flowNetwork_nonneg hx0)
     change (FreeM.lift (.maxFlow _) >>= fun _ => pure _).eval oracle = _
-    rw [FreeM.eval_liftBind, FreeM.eval_pure]
-    rw [decide_eq_decide, ← isUniformFeasibleOn_iff_maxFlow_eq hx0 hF_spec.2,
+    rw [FreeM.eval_liftBind, FreeM.eval_pure, decide_eq_decide,
+      ← isUniformFeasibleOn_iff_maxFlow_eq hx0 (horacle _ (M.flowNetwork_nonneg hx0)).2,
       isUniformFeasibleOn_iff_le_minPrice hA hsup]
   have hprobe_count (k : ℕ) : (M.probeFeasible A B D2 k).countQueries oracle ≤ 1 := by
-    change (FreeM.lift (.maxFlow _) >>= fun _ => pure _).countQueries oracle ≤ 1
-    rw [FreeM.countQueries_liftBind, FreeM.countQueries_pure]
+    simp [probeFeasible, FreeM.countQueries_lift]
   set hi := D2 * mTot + 1
   set t : ℕ → Bool := fun k => (M.probeFeasible A B D2 k).eval oracle
   have hmono : ∀ k₁ k₂, 0 ≤ k₁ → k₁ ≤ k₂ → k₂ < hi → t k₂ = true → t k₁ = true := by
@@ -1128,46 +1105,34 @@ theorem findCriticalPriceProgram_spec {M : UniformFisherMarket I G}
   have ht0 : t 0 = true := by
     simp only [t, hprobe_eval, Nat.cast_zero, zero_div, decide_eq_true_eq]
     exact minPrice_nonneg hA hsup
-  have hkHi_pos : 1 ≤ kHi := by
-    by_contra h0
-    have hk0 : kHi = 0 := by omega
-    have hf0 := hk_false 0 (by omega) (by omega)
-    rw [ht0] at hf0
-    exact Bool.noConfusion hf0
+  have hkHi_pos : 1 ≤ kHi := Nat.one_le_iff_ne_zero.2 fun h0 => by
+    simpa [ht0] using hk_false 0 h0.le (by omega)
   have hlo_bracket : ((kHi - 1 : ℕ) : ℝ) / (D2 : ℝ) ≤ (p₀ : ℝ) / (q₀ : ℝ) := by
     have htr := hk_true (kHi - 1) (Nat.zero_le _) (by omega)
     simp only [t, hprobe_eval, decide_eq_true_eq] at htr
     rwa [← hmin_eq]
   have hhi_bracket : (p₀ : ℝ) / (q₀ : ℝ) < (((kHi - 1) + 1 : ℕ) : ℝ) / (D2 : ℝ) := by
-    have hq₀_real : (0 : ℝ) < (q₀ : ℝ) := by exact_mod_cast hq₀_pos
     rcases lt_or_eq_of_le (show kHi ≤ hi by simpa [Nat.max_eq_right (Nat.zero_le hi)] using hkHi_le)
       with hlt | heq
     · have hfl := hk_false kHi le_rfl hlt
       simp only [t, hprobe_eval, decide_eq_false_iff_not, not_le] at hfl
-      rw [Nat.sub_add_cancel hkHi_pos, ← hmin_eq]
-      exact hfl
+      rwa [Nat.sub_add_cancel hkHi_pos, ← hmin_eq]
     · rw [Nat.sub_add_cancel hkHi_pos, heq]
-      have hle_m : (p₀ : ℝ) / (q₀ : ℝ) ≤ (mTot : ℝ) := by
-        rw [div_le_iff₀ hq₀_real]
-        have hp_le : (p₀ : ℝ) ≤ (mTot : ℝ) := by exact_mod_cast hp₀_le
-        have hq_ge : (1 : ℝ) ≤ (q₀ : ℝ) := by exact_mod_cast hq₀_pos
-        nlinarith
-      have hm_lt : (mTot : ℝ) < (hi : ℝ) / (D2 : ℝ) := by
-        rw [lt_div_iff₀ hD2_real]
-        have : (hi : ℝ) = (D2 : ℝ) * (mTot : ℝ) + 1 := by simp [hi]
-        linarith
-      exact hle_m.trans_lt hm_lt
+      calc (p₀ : ℝ) / q₀ ≤ p₀ := div_le_self (Nat.cast_nonneg _) (by exact_mod_cast hq₀_pos)
+        _ ≤ mTot := by exact_mod_cast hp₀_le
+        _ < hi / D2 := by
+          rw [lt_div_iff₀ hD2_real, show hi = D2 * mTot + 1 from rfl]
+          push_cast
+          linarith
   obtain ⟨hrec_val, hrec_den⟩ := recoverRat_spec hq₀_pos hq₀_le hlo_bracket hhi_bracket
   have heval_eq : xQ = recoverRat aTot (kHi - 1) := by
-    change (lowerBoundBy _ 0 hi >>= fun _ => pure _).eval oracle = _
-    rw [FreeM.eval_bind, eval_lowerBoundBy, FreeM.eval_pure]
+    simp only [xQ, findCriticalPriceProgram, FreeM.eval_bind, eval_lowerBoundBy, FreeM.eval_pure]
+    rfl
   have hcount_le : (M.findCriticalPriceProgram A B aTot mTot).countQueries oracle ≤
       Nat.log 2 (aTot ^ 2 * mTot + 1) + 1 := by
-    change (lowerBoundBy _ 0 hi >>= fun _ => pure _).countQueries oracle ≤ _
-    rw [FreeM.countQueries_bind, FreeM.countQueries_pure, add_zero]
-    have hlb := countQueries_lowerBoundBy_le oracle (M.probeFeasible A B D2) (c := 1)
+    simp only [findCriticalPriceProgram, FreeM.countQueries_bind, FreeM.countQueries_pure, add_zero]
+    simpa using countQueries_lowerBoundBy_le oracle (M.probeFeasible A B D2) (c := 1)
       (lo := 0) (hi := hi) fun k _ _ => hprobe_count k
-    simpa [hi, D2, one_mul] using hlb
   exact ⟨by rw [heval_eq, hrec_val, hmin_eq], by rw [heval_eq]; exact hrec_den, hcount_le⟩
 
 /-- Iterative tight-set peeling loop in `FreeM (LinearFisherMarket.MaxFlowQuery I G)`
@@ -1217,21 +1182,17 @@ private structure LoopInv (M : UniformFisherMarket I G) (aTot : ℕ)
     M.desires i g ∧ ∀ g' ∉ A, M.desires i g' → (priceQ g : ℝ) ≤ (priceQ g' : ℝ)
 
 omit [DecidableEq I] [DecidableEq G] in
-/-- When `A = ∅`, `LoopInv` forces `B = ∅` and certifies that `(alloc, priceQ)` is a rational
-market equilibrium. -/
-private theorem loopInv_empty_spec {M : UniformFisherMarket I G} {aTot : ℕ}
-    {A : Finset G} {B : Finset I} {alloc : I → G → ℝ} {priceQ : G → ℚ} {prevPrice : ℝ}
+/-- With no active goods, `LoopInv` forces `B = ∅` and certifies that `(alloc, priceQ)` is a
+rational market equilibrium. -/
+private theorem loopInv_empty_spec {M : UniformFisherMarket I G} {aTot : ℕ} {B : Finset I}
+    {alloc : I → G → ℝ} {priceQ : G → ℚ} {prevPrice : ℝ}
     (hnd_buyer : ∀ i : I, ∃ g : G, M.desires i g)
     (hnd_good : ∀ g : G, ∃ i : I, M.desires i g)
-    (hA_empty : A = ∅) (hinv : LoopInv M aTot A B alloc priceQ prevPrice) :
+    (hinv : LoopInv M aTot ∅ B alloc priceQ prevPrice) :
     M.IsEquilibrium alloc (fun g => (priceQ g : ℝ)) ∧
       ∀ g : G, 0 < priceQ g ∧ (priceQ g).den ≤ aTot := by
-  have hB_empty : B = ∅ := Finset.eq_empty_iff_forall_notMem.2 fun i hi => by
-    obtain ⟨g, hgA, -⟩ := hinv.buyer_deg i hi
-    rw [hA_empty] at hgA
-    exact Finset.notMem_empty g hgA
-  have hnotA : ∀ g : G, g ∉ A := fun g => by rw [hA_empty]; exact Finset.notMem_empty g
-  have hnotB : ∀ i : I, i ∉ B := fun i => by rw [hB_empty]; exact Finset.notMem_empty i
+  have hnotA : ∀ g : G, g ∉ (∅ : Finset G) := Finset.notMem_empty
+  have hnotB : ∀ i : I, i ∉ B := fun i hi => by simpa using hinv.buyer_deg i hi
   exact ⟨(isEquilibrium_iff_cheapest hnd_buyer hnd_good).2
     ⟨fun g => (hinv.settled_price g (hnotA g)).1, hinv.alloc_nn,
       fun g => hinv.settled_good g (hnotA g),
@@ -1241,6 +1202,12 @@ private theorem loopInv_empty_spec {M : UniformFisherMarket I G} {aTot : ℕ}
         ⟨hd, fun g' hg' => hc g' (hnotA g') hg'⟩⟩,
     fun g => ⟨by exact_mod_cast (hinv.settled_price g (hnotA g)).1,
       (hinv.settled_price g (hnotA g)).2.2⟩⟩
+
+/-- With no active goods the loop returns its state without querying the oracle. -/
+private theorem uniformFisherLoop_empty (M : UniformFisherMarket I G) (aTot mTot fuel : ℕ)
+    (B : Finset I) (alloc : I → G → ℝ) (priceQ : G → ℚ) (iters : ℕ) :
+    M.uniformFisherLoop aTot mTot fuel ∅ B alloc priceQ iters = pure ⟨alloc, priceQ, iters⟩ := by
+  cases fuel <;> simp [uniformFisherLoop]
 
 private theorem uniformFisherLoop_spec {M : UniformFisherMarket I G}
     {m : I → ℕ} {a : G → ℕ}
@@ -1263,224 +1230,142 @@ private theorem uniformFisherLoop_spec {M : UniformFisherMarket I G}
         res.iterations ≤ iters + A.card ∧
         prog.countQueries oracle ≤ A.card * (Nat.log 2 (aTot ^ 2 * mTot + 1) + 2) := by
   intro aTot mTot fuel
-  have hsup_all : ∀ g : G, 0 < M.supply g := fun g => by rw [ha g]; exact_mod_cast ha_pos g
-  have hbud_all : ∀ i : I, 0 < M.budget i := fun i => by rw [hm i]; exact_mod_cast hm_pos i
+  have hsup {A : Finset G} : ∀ g ∈ A, 0 < M.supply g := fun g _ => by
+    rw [ha g]; exact_mod_cast ha_pos g
+  have hbud {B : Finset I} : ∀ i ∈ B, 0 < M.budget i := fun i _ => by
+    rw [hm i]; exact_mod_cast hm_pos i
   induction fuel with
   | zero =>
     intro A B alloc priceQ iters prevPrice hcard hinv
-    have hA_empty : A = ∅ := Finset.card_eq_zero.1 (Nat.eq_zero_of_le_zero hcard)
-    obtain ⟨heq, hrat⟩ := loopInv_empty_spec hnd_buyer hnd_good hA_empty hinv
-    exact ⟨heq, hrat, by simp only [uniformFisherLoop, FreeM.eval_pure]; omega, Nat.zero_le _⟩
+    obtain rfl := Finset.card_eq_zero.1 (Nat.le_zero.1 hcard)
+    obtain ⟨heq, hrat⟩ := loopInv_empty_spec hnd_buyer hnd_good hinv
+    simp only [uniformFisherLoop_empty, FreeM.eval_pure, FreeM.countQueries_pure]
+    exact ⟨heq, hrat, by omega, Nat.zero_le _⟩
   | succ k ih =>
     intro A B alloc priceQ iters prevPrice hcard hinv
-    by_cases hA_empty : A = ∅
-    · obtain ⟨heq, hrat⟩ := loopInv_empty_spec hnd_buyer hnd_good hA_empty hinv
-      have hres_eq : (M.uniformFisherLoop aTot mTot (k + 1) A B alloc priceQ iters).eval oracle =
-          ⟨alloc, priceQ, iters⟩ := by
-        simp [uniformFisherLoop, hA_empty]
-      have hq_eq : (M.uniformFisherLoop aTot mTot (k + 1) A B alloc priceQ iters).countQueries
-          oracle = 0 := by
-        simp [uniformFisherLoop, hA_empty]
-      dsimp only
-      rw [hres_eq, hq_eq]
-      exact ⟨heq, hrat, by dsimp only; omega, Nat.zero_le _⟩
-    · have hA_ne : A.Nonempty := Finset.ne_empty_iff_nonempty.1 hA_empty
-      obtain ⟨hxQ_eq, hxQ_den, hq_bs⟩ :=
-        findCriticalPriceProgram_spec hA_ne hm ha ha_pos horacle
-      set xQ := (M.findCriticalPriceProgram A B aTot mTot).eval oracle
-      set xStar : ℝ := M.minPrice A B hA_ne
-      have hxStar_pos : 0 < xStar :=
-        minPrice_pos hA_ne (fun g _ => hsup_all g) (fun i _ => hbud_all i) hinv.good_deg
-      have hprev_lt_x : prevPrice < xStar := hinv.prev_lt hA_ne
-      set W := M.flowNetwork A B (xQ : ℝ)
-      have hW_eq : W = M.flowNetwork A B xStar := by rw [← hxQ_eq]
-      have hW_nn : ∀ u v, 0 ≤ W u v := by
-        rw [hW_eq]; exact M.flowNetwork_nonneg hxStar_pos.le
-      set F := oracle (.maxFlow W)
-      have hF_spec := horacle W hW_nn
-      have hF : IsFeasibleRealFlow (M.flowNetwork A B xStar) .source .sink F := by
-        rw [← hW_eq]; exact hF_spec.1
-      have hFmax :
-          IsMaxRealFlow (M.flowNetwork A B xStar) .source .sink (realNetOut F .source) := by
-        rw [← hW_eq]; exact hF_spec.2
-      have hSStar_eq : LinearFisherMarket.cutGoods A (maxMinCut W F .sink) =
-          M.maxTightSet A B hA_ne := by
-        rw [hW_eq]
-        exact cutGoods_maxMinCut_eq_maxTightSet hA_ne (fun g _ => hsup_all g) hF hFmax
-      set SStar := M.maxTightSet A B hA_ne
-      set TStar := M.nbr B SStar
-      obtain ⟨hSStar_sub, hSStar_ne, -, -⟩ := maxTightSet_spec hA_ne (fun g _ => hsup_all g)
-      have hTStar_sub : TStar ⊆ B := M.nbr_subset B SStar
-      obtain ⟨hf_bip, -, -, -⟩ := LinearFisherMarket.isBipFlow_ofRealFlow hF
-      obtain ⟨hsatG, hsatT, -, -⟩ := maxFlow_tightSet_spec hA_ne (fun g _ => hsup_all g) hF hFmax
-      set A' := A \ SStar
-      set B' := B \ TStar
-      let alloc' : I → G → ℝ := fun i g =>
-        if g ∈ SStar ∧ i ∈ TStar then LinearFisherMarket.ofRealFlow F g i / (xQ : ℝ) else alloc i g
-      let priceQ' : G → ℚ := fun g => if g ∈ SStar then xQ else priceQ g
-      have hA'_card_add : A'.card + SStar.card = A.card :=
-        Finset.card_sdiff_add_card_eq_card hSStar_sub
-      have hSStar_card_pos : 1 ≤ SStar.card := Finset.card_pos.2 hSStar_ne
-      have hA'_card_le : A'.card ≤ k := by omega
-      have hdeg' := nonzero_degree_sdiff_maxTightSet hA_ne (fun g _ => hsup_all g)
-        (fun i _ => hbud_all i) hinv.good_deg hinv.buyer_deg
-      have hinv' : LoopInv M aTot A' B' alloc' priceQ' xStar := by
-        refine ⟨hdeg'.1, hdeg'.2, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-        · intro i hiB' g hgNotA' hdes
-          obtain ⟨hiB, hiNotT⟩ := Finset.mem_sdiff.1 hiB'
-          by_cases hgA : g ∈ A
-          · have hgS : g ∈ SStar := by
-              by_contra hnot
-              exact hgNotA' (Finset.mem_sdiff.2 ⟨hgA, hnot⟩)
-            exact hiNotT (mem_nbr.2 ⟨hiB, g, hgS, hdes⟩)
-          · exact hinv.buyer_no_old i hiB g hgA hdes
-        · intro hA'_ne
-          exact minPrice_lt_minPrice_sdiff hA_ne (fun g _ => hsup_all g) hA'_ne
-        · intro i g
-          dsimp only [alloc']
-          split_ifs
-          · rw [hxQ_eq]; exact div_nonneg (hf_bip.1 g i) hxStar_pos.le
-          · exact hinv.alloc_nn i g
-        · intro i g hgA'
-          obtain ⟨hgA, hgNotS⟩ := Finset.mem_sdiff.1 hgA'
-          simp only [alloc', hgNotS, false_and, ↓reduceIte]
-          exact hinv.alloc_zero_A i g hgA
-        · intro i hiB' g
-          obtain ⟨hiB, hiNotT⟩ := Finset.mem_sdiff.1 hiB'
-          simp only [alloc', hiNotT, and_false, ↓reduceIte]
-          exact hinv.alloc_zero_B i hiB g
-        · intro g hgNotA'
-          by_cases hgS : g ∈ SStar
-          · simp only [priceQ', hgS, ↓reduceIte, hxQ_eq]
-            exact ⟨hxStar_pos, le_rfl, hxQ_den⟩
-          · have hgNotA : g ∉ A := fun hgA => hgNotA' (Finset.mem_sdiff.2 ⟨hgA, hgS⟩)
-            simp only [priceQ', hgS, ↓reduceIte]
-            obtain ⟨hpos, hle, hden⟩ := hinv.settled_price g hgNotA
-            exact ⟨hpos, hle.trans hprev_lt_x.le, hden⟩
-        · intro g hgNotA'
-          by_cases hgS : g ∈ SStar
-          · have hgA : g ∈ A := hSStar_sub hgS
-            have hterm (i : I) : alloc' i g =
-                if i ∈ TStar then LinearFisherMarket.ofRealFlow F g i / xStar else 0 := by
-              dsimp only [alloc']
-              by_cases hiT : i ∈ TStar
-              · simp [hgS, hiT, hxQ_eq]
-              · simp [hgS, hiT, hinv.alloc_zero_A i g hgA]
-            simp_rw [hterm]
-            rw [Finset.sum_ite_mem, Finset.univ_inter, ← Finset.sum_div]
-            have hT_eq_B : ∑ i ∈ TStar, LinearFisherMarket.ofRealFlow F g i =
-                ∑ i ∈ B, LinearFisherMarket.ofRealFlow F g i := by
-              refine Finset.sum_subset hTStar_sub fun i hiB hiNotT => ?_
-              refine le_antisymm (not_lt.1 fun hpos => hiNotT ?_) (hf_bip.1 g i)
-              exact mem_nbr.2 ⟨hiB, g, hgS, (hf_bip.2.1 g i hpos).2.2⟩
-            rw [hT_eq_B, hsatG g hgA, mul_div_cancel_left₀ _ hxStar_pos.ne']
-          · have hgNotA : g ∉ A := fun hgA => hgNotA' (Finset.mem_sdiff.2 ⟨hgA, hgS⟩)
-            have hterm (i : I) : alloc' i g = alloc i g := by simp [alloc', hgS]
-            simp_rw [hterm]
-            exact hinv.settled_good g hgNotA
-        · intro i hiNotB'
-          by_cases hiT : i ∈ TStar
-          · have hiB : i ∈ B := hTStar_sub hiT
-            have hterm (g : G) : (priceQ' g : ℝ) * alloc' i g =
-                if g ∈ SStar then LinearFisherMarket.ofRealFlow F g i else 0 := by
-              dsimp only [priceQ', alloc']
-              by_cases hgS : g ∈ SStar
-              · simp only [hgS, hiT, and_self, ↓reduceIte, hxQ_eq]
-                exact mul_div_cancel₀ _ hxStar_pos.ne'
-              · simp only [hgS, false_and, ↓reduceIte, hinv.alloc_zero_B i hiB g, mul_zero]
-            simp_rw [hterm]
-            rw [Finset.sum_ite_mem, Finset.univ_inter]
-            exact hsatT i hiT
-          · have hiNotB : i ∉ B := fun hiB => hiNotB' (Finset.mem_sdiff.2 ⟨hiB, hiT⟩)
-            have hterm (g : G) : (priceQ' g : ℝ) * alloc' i g = (priceQ g : ℝ) * alloc i g := by
-              dsimp only [priceQ', alloc']
-              simp only [hiT, and_false, ↓reduceIte]
-              split_ifs with hgS
-              · simp [hinv.alloc_zero_A i g (hSStar_sub hgS)]
-              · rfl
-            simp_rw [hterm]
-            exact hinv.settled_buyer_exp i hiNotB
-        · intro i hiNotB' g hpos
-          by_cases hiT : i ∈ TStar
-          · have hiB : i ∈ B := hTStar_sub hiT
-            have hgS : g ∈ SStar := by
-              by_contra hgNotS
-              simp only [alloc', hgNotS, false_and, ↓reduceIte, hinv.alloc_zero_B i hiB g] at hpos
-              exact lt_irrefl (0 : ℝ) hpos
-            have hfg_pos : 0 < LinearFisherMarket.ofRealFlow F g i := by
-              simp only [alloc', hgS, hiT, and_self, ↓reduceIte, hxQ_eq] at hpos
-              exact (div_pos_iff_of_pos_right hxStar_pos).1 hpos
-            refine ⟨(hf_bip.2.1 g i hfg_pos).2.2, fun g' hg'NotA' hg'des => ?_⟩
-            have hg'S : g' ∈ SStar := by
-              by_contra hg'NotS
-              have hg'NotA : g' ∉ A := fun hg'A => hg'NotA' (Finset.mem_sdiff.2 ⟨hg'A, hg'NotS⟩)
-              exact hinv.buyer_no_old i hiB g' hg'NotA hg'des
-            simp only [priceQ', hgS, hg'S, ↓reduceIte, le_rfl]
-          · have hiNotB : i ∉ B := fun hiB => hiNotB' (Finset.mem_sdiff.2 ⟨hiB, hiT⟩)
-            have halloc_eq : alloc' i g = alloc i g := by simp [alloc', hiT]
-            rw [halloc_eq] at hpos
-            have hgNotA : g ∉ A := fun hgA => by linarith [hinv.alloc_zero_A i g hgA]
-            have hgNotS : g ∉ SStar := fun hgS => hgNotA (hSStar_sub hgS)
-            obtain ⟨hdes, hcheap⟩ := hinv.settled_buyer_opt i hiNotB g hpos
-            refine ⟨hdes, fun g' hg'NotA' hg'des => ?_⟩
-            simp only [priceQ', hgNotS, ↓reduceIte]
-            by_cases hg'S : g' ∈ SStar
-            · simp only [hg'S, ↓reduceIte, hxQ_eq]
-              exact (hinv.settled_price g hgNotA).2.1.trans hprev_lt_x.le
-            · simp only [hg'S, ↓reduceIte]
-              have hg'NotA : g' ∉ A := fun hg'A => hg'NotA' (Finset.mem_sdiff.2 ⟨hg'A, hg'S⟩)
-              exact hcheap g' hg'NotA hg'des
-      obtain ⟨hih_eq, hih_rat, hih_iter, hih_q⟩ :=
-        ih A' B' alloc' priceQ' (iters + 1) xStar hA'_card_le hinv'
-      have heval_step :
-          (M.uniformFisherLoop aTot mTot (k + 1) A B alloc priceQ iters).eval oracle =
-            (M.uniformFisherLoop aTot mTot k A' B' alloc' priceQ' (iters + 1)).eval oracle := by
-        rw [uniformFisherLoop, ite_eq_right hA_empty, FreeM.eval_bind]
-        change (FreeM.lift (.maxFlow W) >>= fun F' => _).eval oracle = _
-        rw [FreeM.eval_liftBind]
-        change (M.uniformFisherLoop aTot mTot k
-          (A \ LinearFisherMarket.cutGoods A (maxMinCut W F .sink))
-          (B \ M.nbr B (LinearFisherMarket.cutGoods A (maxMinCut W F .sink)))
-          (fun i g => if g ∈ LinearFisherMarket.cutGoods A (maxMinCut W F .sink) ∧
-              i ∈ M.nbr B (LinearFisherMarket.cutGoods A (maxMinCut W F .sink)) then
-            LinearFisherMarket.ofRealFlow F g i / (xQ : ℝ) else alloc i g)
-          (fun g => if g ∈ LinearFisherMarket.cutGoods A (maxMinCut W F .sink) then
-            xQ else priceQ g)
-          (iters + 1)).eval oracle = _
-        rw [hSStar_eq]
-      have hcount_step :
-          (M.uniformFisherLoop aTot mTot (k + 1) A B alloc priceQ iters).countQueries oracle =
-            (M.findCriticalPriceProgram A B aTot mTot).countQueries oracle + 1 +
-              (M.uniformFisherLoop aTot mTot k A' B' alloc' priceQ' (iters + 1)).countQueries
-                oracle := by
-        rw [uniformFisherLoop, ite_eq_right hA_empty, FreeM.countQueries_bind]
-        change (M.findCriticalPriceProgram A B aTot mTot).countQueries oracle +
-          (FreeM.lift (.maxFlow W) >>= fun F' => _).countQueries oracle = _
-        rw [FreeM.countQueries_liftBind]
-        change (M.findCriticalPriceProgram A B aTot mTot).countQueries oracle +
-          (1 + (M.uniformFisherLoop aTot mTot k
-            (A \ LinearFisherMarket.cutGoods A (maxMinCut W F .sink))
-            (B \ M.nbr B (LinearFisherMarket.cutGoods A (maxMinCut W F .sink)))
-            (fun i g => if g ∈ LinearFisherMarket.cutGoods A (maxMinCut W F .sink) ∧
-                i ∈ M.nbr B (LinearFisherMarket.cutGoods A (maxMinCut W F .sink)) then
-              LinearFisherMarket.ofRealFlow F g i / (xQ : ℝ) else alloc i g)
-            (fun g => if g ∈ LinearFisherMarket.cutGoods A (maxMinCut W F .sink) then
-              xQ else priceQ g)
-            (iters + 1)).countQueries oracle) = _
-        rw [hSStar_eq]
-        exact (Nat.add_assoc _ _ _).symm
-      dsimp only
-      rw [heval_step, hcount_step]
-      refine ⟨hih_eq, hih_rat, by omega, ?_⟩
-      set Q := Nat.log 2 (aTot ^ 2 * mTot + 1) + 2
-      have hq_bs' : (M.findCriticalPriceProgram A B aTot mTot).countQueries oracle ≤
-          Nat.log 2 (aTot ^ 2 * mTot + 1) + 1 := hq_bs
-      have hmul_step : Q + A'.card * Q ≤ A.card * Q := by
-        have hle : A'.card + 1 ≤ A.card := by omega
-        calc
-          Q + A'.card * Q = (A'.card + 1) * Q := by ring
-          _ ≤ A.card * Q := Nat.mul_le_mul_right Q hle
-      omega
+    rcases A.eq_empty_or_nonempty with rfl | hA_ne
+    · obtain ⟨heq, hrat⟩ := loopInv_empty_spec hnd_buyer hnd_good hinv
+      simp only [uniformFisherLoop_empty, FreeM.eval_pure, FreeM.countQueries_pure]
+      exact ⟨heq, hrat, by omega, Nat.zero_le _⟩
+    obtain ⟨hxQ_eq, hxQ_den, hq_bs⟩ := findCriticalPriceProgram_spec hA_ne hm ha ha_pos horacle
+    have hxStar_pos : 0 < M.minPrice A B hA_ne := minPrice_pos hA_ne hsup hbud hinv.good_deg
+    obtain ⟨hF, hFmax⟩ := horacle _ (M.flowNetwork_nonneg hxStar_pos.le)
+    beta_reduce at hF hFmax
+    obtain ⟨hSStar_sub, hSStar_ne, -, -⟩ := maxTightSet_spec hA_ne hsup
+    obtain ⟨hf_bip, -, -, -⟩ := LinearFisherMarket.isBipFlow_ofRealFlow hF
+    obtain ⟨hsatG, hsatT, hcross, -⟩ := maxFlow_tightSet_spec hA_ne hsup hF hFmax
+    have hdeg' := nonzero_degree_sdiff_maxTightSet hA_ne hsup hbud hinv.good_deg hinv.buyer_deg
+    simp only [uniformFisherLoop, ite_eq_right hA_ne.ne_empty, FreeM.eval_bind,
+      FreeM.countQueries_bind, FreeM.eval_lift, FreeM.countQueries_lift]
+    set xQ := (M.findCriticalPriceProgram A B aTot mTot).eval oracle
+    simp only [hxQ_eq, cutGoods_maxMinCut_eq_maxTightSet hA_ne hsup hF hFmax]
+    set xStar := M.minPrice A B hA_ne
+    set f := LinearFisherMarket.ofRealFlow (oracle (.maxFlow (M.flowNetwork A B xStar)))
+    set SStar := M.maxTightSet A B hA_ne
+    set TStar := M.nbr B SStar
+    set alloc' : I → G → ℝ := fun i g => if g ∈ SStar ∧ i ∈ TStar then f g i / xStar else alloc i g
+    set priceQ' : G → ℚ := fun g => if g ∈ SStar then xQ else priceQ g
+    have hTStar_sub : TStar ⊆ B := M.nbr_subset B SStar
+    have hnotA' : ∀ g ∉ A \ SStar, g ∉ SStar → g ∉ A := fun g h hS hA =>
+      h (Finset.mem_sdiff.2 ⟨hA, hS⟩)
+    have hnotB' : ∀ i ∉ B \ TStar, i ∉ TStar → i ∉ B := fun i h hT hB =>
+      h (Finset.mem_sdiff.2 ⟨hB, hT⟩)
+    -- the flow vanishes off its support, so it stays inside `S* × T*` on `S*` and on `T*`
+    have hfS : ∀ g ∈ SStar, ∀ i ∉ TStar, f g i = 0 := fun g hg i hi =>
+      hf_bip.eq_zero_of_not_support fun ⟨_, hiB, hd⟩ => hi (mem_nbr.2 ⟨hiB, g, hg, hd⟩)
+    have hfT : ∀ i ∈ TStar, ∀ g ∉ SStar, f g i = 0 := fun i hi g hg => by
+      by_cases hgA : g ∈ A
+      · exact hcross g (Finset.mem_sdiff.2 ⟨hgA, hg⟩) i hi
+      · exact hf_bip.eq_zero_of_not_support fun h => hgA h.1
+    have hold : ∀ i g, ¬(g ∈ SStar ∧ i ∈ TStar) → alloc' i g = alloc i g :=
+      fun _ _ h => ite_eq_right h
+    have hnew : ∀ i g, g ∈ SStar ∨ i ∈ TStar → alloc' i g = f g i / xStar := by
+      intro i g h
+      by_cases h' : g ∈ SStar ∧ i ∈ TStar
+      · exact ite_eq_left h'
+      rw [hold i g h']
+      rcases h with hg | hi
+      · rw [hfS g hg i (h' ⟨hg, ·⟩), hinv.alloc_zero_A i g (hSStar_sub hg), zero_div]
+      · rw [hfT i hi g (h' ⟨·, hi⟩), hinv.alloc_zero_B i (hTStar_sub hi) g, zero_div]
+    have hpS : ∀ g ∈ SStar, priceQ' g = xQ := fun _ h => ite_eq_left h
+    have hpO : ∀ g ∉ SStar, priceQ' g = priceQ g := fun _ h => ite_eq_right h
+    have hinv' : LoopInv M aTot (A \ SStar) (B \ TStar) alloc' priceQ' xStar := by
+      refine ⟨hdeg'.1, hdeg'.2, ?_, minPrice_lt_minPrice_sdiff hA_ne hsup, ?_, ?_, ?_, ?_, ?_, ?_,
+        ?_⟩
+      · intro i hiB' g hg hdes
+        obtain ⟨hiB, hiT⟩ := Finset.mem_sdiff.1 hiB'
+        by_cases hgS : g ∈ SStar
+        · exact hiT (mem_nbr.2 ⟨hiB, g, hgS, hdes⟩)
+        · exact hinv.buyer_no_old i hiB g (hnotA' g hg hgS) hdes
+      · intro i g
+        by_cases h : g ∈ SStar ∧ i ∈ TStar
+        · rw [hnew i g (.inl h.1)]
+          exact div_nonneg (hf_bip.1 g i) hxStar_pos.le
+        · rw [hold i g h]
+          exact hinv.alloc_nn i g
+      · intro i g hg
+        rw [hold i g fun h => (Finset.mem_sdiff.1 hg).2 h.1]
+        exact hinv.alloc_zero_A i g (Finset.mem_sdiff.1 hg).1
+      · intro i hi g
+        rw [hold i g fun h => (Finset.mem_sdiff.1 hi).2 h.2]
+        exact hinv.alloc_zero_B i (Finset.mem_sdiff.1 hi).1 g
+      · intro g hg
+        by_cases hgS : g ∈ SStar
+        · rw [hpS g hgS, hxQ_eq]
+          exact ⟨hxStar_pos, le_rfl, hxQ_den⟩
+        · rw [hpO g hgS]
+          obtain ⟨hpos, hle, hden⟩ := hinv.settled_price g (hnotA' g hg hgS)
+          exact ⟨hpos, hle.trans (hinv.prev_lt hA_ne).le, hden⟩
+      · intro g hg
+        by_cases hgS : g ∈ SStar
+        · simp_rw [hnew _ g (.inl hgS)]
+          rw [← Finset.sum_div, ← Finset.sum_subset (Finset.subset_univ B)
+            fun i _ hi => hf_bip.eq_zero_of_not_support fun h => hi h.2.1,
+            hsatG g (hSStar_sub hgS), mul_div_cancel_left₀ _ hxStar_pos.ne']
+        · simp_rw [hold _ g fun h => hgS h.1]
+          exact hinv.settled_good g (hnotA' g hg hgS)
+      · intro i hi
+        by_cases hiT : i ∈ TStar
+        · have hterm (g : G) : (priceQ' g : ℝ) * alloc' i g = if g ∈ SStar then f g i else 0 := by
+            rw [hnew i g (.inr hiT)]
+            split_ifs with hgS
+            · rw [hpS g hgS, hxQ_eq, mul_div_cancel₀ _ hxStar_pos.ne']
+            · rw [hfT i hiT g hgS, zero_div, mul_zero]
+          simp_rw [hterm, Finset.sum_ite_mem, Finset.univ_inter]
+          exact hsatT i hiT
+        · have hterm (g : G) : (priceQ' g : ℝ) * alloc' i g = (priceQ g : ℝ) * alloc i g := by
+            rw [hold i g fun h => hiT h.2]
+            by_cases hgS : g ∈ SStar
+            · rw [hinv.alloc_zero_A i g (hSStar_sub hgS), mul_zero, mul_zero]
+            · rw [hpO g hgS]
+          simp_rw [hterm]
+          exact hinv.settled_buyer_exp i (hnotB' i hi hiT)
+      · intro i hi g hpos
+        by_cases hiT : i ∈ TStar
+        · rw [hnew i g (.inr hiT)] at hpos
+          have hfpos := (div_pos_iff_of_pos_right hxStar_pos).1 hpos
+          have hgS : g ∈ SStar := by_contra fun hgS => hfpos.ne' (hfT i hiT g hgS)
+          refine ⟨(hf_bip.2.1 g i hfpos).2.2, fun g' hg' hdes => ?_⟩
+          have hg'S : g' ∈ SStar := by_contra fun hg'S =>
+            hinv.buyer_no_old i (hTStar_sub hiT) g' (hnotA' g' hg' hg'S) hdes
+          rw [hpS g hgS, hpS g' hg'S]
+        · rw [hold i g fun h => hiT h.2] at hpos
+          have hgA : g ∉ A := fun hgA => hpos.ne' (hinv.alloc_zero_A i g hgA)
+          obtain ⟨hdes, hcheap⟩ := hinv.settled_buyer_opt i (hnotB' i hi hiT) g hpos
+          refine ⟨hdes, fun g' hg' hdes' => ?_⟩
+          rw [hpO g fun hgS => hgA (hSStar_sub hgS)]
+          by_cases hg'S : g' ∈ SStar
+          · rw [hpS g' hg'S, hxQ_eq]
+            exact (hinv.settled_price g hgA).2.1.trans (hinv.prev_lt hA_ne).le
+          · rw [hpO g' hg'S]
+            exact hcheap g' (hnotA' g' hg' hg'S) hdes'
+    have hcard' := Finset.card_sdiff_add_card_eq_card hSStar_sub
+    have hS_pos := Finset.card_pos.2 hSStar_ne
+    obtain ⟨hih_eq, hih_rat, hih_iter, hih_q⟩ :=
+      ih (A \ SStar) (B \ TStar) alloc' priceQ' (iters + 1) xStar (by omega) hinv'
+    refine ⟨hih_eq, hih_rat, by omega, ?_⟩
+    have hle : (A \ SStar).card + 1 ≤ A.card := by omega
+    nlinarith [Nat.mul_le_mul_right (Nat.log 2 (aTot ^ 2 * mTot + 1) + 2) hle]
 
 /-- **Theorem 1.17 (equilibrium correctness, rationality, and max-flow query complexity)**
 ([TardosVazirani2007], Section 1.8.1, pp. 25–26): for every non-degenerate simple bipartite Fisher
@@ -1510,14 +1395,8 @@ theorem uniformFisherProgram_spec {M : UniformFisherMarket I G}
       res.iterations ≤ Fintype.card G ∧
       prog.countQueries oracle ≤ Fintype.card G * (Nat.log 2 (aTot ^ 2 * mTot + 1) + 2) := by
   intro aTot mTot prog res
-  have hm_pos : ∀ i, 0 < m i := fun i => by
-    have h := hnd.budget_pos i
-    rw [hm i] at h
-    exact_mod_cast h
-  have ha_pos : ∀ g, 0 < a g := fun g => by
-    have h := hnd.supply_pos g
-    rw [ha g] at h
-    exact_mod_cast h
+  have hm_pos : ∀ i, 0 < m i := fun i => by exact_mod_cast hm i ▸ hnd.budget_pos i
+  have ha_pos : ∀ g, 0 < a g := fun g => by exact_mod_cast ha g ▸ hnd.supply_pos g
   have hinv0 : LoopInv M aTot Finset.univ Finset.univ 0 0 0 := by
     refine ⟨fun g _ => let ⟨i, hi⟩ := hnd.good_has_buyer g; ⟨i, Finset.mem_univ i, hi⟩,
       fun i _ => let ⟨g, hg⟩ := hnd.buyer_has_good i; ⟨g, Finset.mem_univ g, hg⟩,

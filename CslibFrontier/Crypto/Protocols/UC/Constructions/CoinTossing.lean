@@ -574,11 +574,6 @@ theorem coinTossIdealStep_inr_inr (C : Finset (Fin 2)) (q : CoinTossFullNetQ)
       (runFcoin C (((coinTossSim 0 C).handle (.inr q)).run ss) sf).map
         fun ⟨⟨r, ss'⟩, sf'⟩ => (r, ss', sf') := Machine.closeEval_map _ _
 
-private theorem eval_run_pure {ιE α : Type} {E : ιE → Type} (M : Machine OracleSpec.empty E)
-    (s₀ : M.State) (hi : M.init.eval = PMF.pure s₀) (prog : ProbOracleComp E α) :
-    (M.run prog).eval = (ProbOracleComp.runWith
-      (fun q st => Machine.closeEval ((M.handle q).run st)) prog s₀).map Prod.fst := by
-  rw [SSP.eval_run_eq_runWith, hi, PMF.pure_bind]
 private theorem fst_eq_sim {Q α S₁ S₂ : Type} {spec : Q → Type}
     {o₁ : (q : Q) → S₁ → PMF (spec q × S₁)} {o₂ : (q : Q) → S₂ → PMF (spec q × S₂)}
     (rel : S₁ → PMF S₂) {s₁ : S₁} {s₂ : S₂} (hi : rel s₁ = PMF.pure s₂)
@@ -1213,7 +1208,7 @@ theorem eval_exec_fcoin_coinTossSim (C : Finset (Fin 2))
         ({}, { corrupt0 := decide ((0 : Fin 2) ∈ C),
                corrupt1 := decide ((1 : Fin 2) ∈ C) })).map Prod.fst := by
   rw [exec]
-  exact eval_run_pure (execMachine fcoin.toProtocol coinTossSim 0 C)
+  exact SSP.eval_run_eq_runWith_of_pure_init (execMachine fcoin.toProtocol coinTossSim 0 C)
     ({}, { corrupt0 := decide ((0 : Fin 2) ∈ C), corrupt1 := decide ((1 : Fin 2) ∈ C) })
     (by simp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
       coinTossSim, fcoin, IdealFunctionality.toProtocol, ProbComp.eval_bind, ProbComp.eval_pure,
@@ -1228,7 +1223,8 @@ theorem eval_exec_coinToss_eq (C : Finset (Fin 2)) (Z : Environment 2 CoinTossIn
       (exec fcoin.toProtocol coinTossSim C Z κ z).eval := by
   rw [eval_exec_fcoin_coinTossSim, exec_dummyAdversary]
   change ((corruptRouter C (coinTossProtocol 0 C)).run (Z κ z)).eval = _
-  rw [eval_run_pure (corruptRouter C (coinTossProtocol 0 C)) ((.idle, {}), .idle)
+  rw [SSP.eval_run_eq_runWith_of_pure_init (corruptRouter C (coinTossProtocol 0 C))
+    ((.idle, {}), .idle)
     (by simp [corruptRouter, coinTossProtocol, compose, Machine.comp, hybridWrap, coinTossHybrid,
       fcom, fcomVal, IdealFunctionality.toProtocol])]
   rcases finset_fin2_cases C with rfl | rfl | rfl | rfl

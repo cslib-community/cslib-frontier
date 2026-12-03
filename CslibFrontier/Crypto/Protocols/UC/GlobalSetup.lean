@@ -26,10 +26,11 @@ port model; theorem and page locators in the TCC 2007 proceedings were not inspe
   `κ : ℕ` to a closed interactive machine `G κ : Machine OracleSpec.empty GSpec`. The environment
   `Z`, the adversary/simulator `A`/`S`, and the protocol `π` (as well as any outer hybrid protocol
   `ρ` and its subroutine `σ`) share oracle access to the **same** live stateful instance `G κ`.
-* **Non-programmability by the simulator:** In `GlobalExec G π A C Z κ z`, `Z` calls `GSpec`
-  directly alongside the party port and `A`; neither `A` nor `S` sits between `Z` and `G`, so `S`
-  may query `G κ` but cannot intercept, reset, or equivocate `G`'s answers to `Z` or honest
-  parties.
+* **Non-programmability by the simulator (wiring / no-interposition):** In
+  `GlobalExec G π A C Z κ z`, `Z` calls `GSpec` directly alongside the party port and `A`; neither
+  `A` nor `S` sits between `Z` and `G`, so `S` cannot intercept or alter `Z`'s direct calls to `G`
+  (or honest parties' direct calls to `G`). Whether `G κ`'s state is immutable or writable through
+  `S`'s own `GSpec` queries depends on `G`'s own API.
 * **Call-bounded budgets:** As throughout `CslibFrontier/Crypto/Protocols/UC`, budgets
   (`Machine.IsBounded`, `PolyBounded`) count oracle calls and private samples per activation only,
   leaving local computation unbounded (`#6043`). Single-session shared-setup EUC composition
@@ -672,52 +673,41 @@ private theorem isQueryBounded_liftNetWithG
     | inl q => exact OracleComp.IsCostBounded.query _
     | inr g => exact OracleComp.IsCostBounded.query _
 
+private theorem isQueryBounded_stateT_lift_query {ιI : Type} {I : ιI → Type} {State : Type}
+    (q : ιI) (s : State) {t : ℕ} (ht : 1 ≤ t) :
+    ((StateT.lift (ProbOracleComp.query (spec := I) q) :
+      StateT State (ProbOracleComp I) (I q)).run s).IsQueryBounded t := by
+  rw [StateT.run_lift, bind_pure_comp]
+  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr ((OracleComp.IsCostBounded.query _).mono ht)
+
 private theorem isBounded_gLiftAdversary
     {A : Machine (netSpec NetQ NetR ⊕ₒ GSpec) (netSpec AdvQ AdvR)} {t : ℕ} (h : A.IsBounded t) :
     (gLiftAdversary (n := n) (In := In) (Out := Out) A).IsBounded (t + 1) := by
   refine ⟨h.1.mono (by omega), fun q s => ?_⟩
   rcases q with ⟨p | q⟩ | g
-  · dsimp only [gLiftAdversary] at s ⊢
-    rw [StateT.run_lift, bind_pure_comp]
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((OracleComp.IsCostBounded.query _).mono (by omega))
+  · exact isQueryBounded_stateT_lift_query _ s (by omega)
   · exact (isQueryBounded_liftNetWithG (h.2 q s)).mono (by omega)
-  · dsimp only [gLiftAdversary] at s ⊢
-    rw [StateT.run_lift, bind_pure_comp]
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((OracleComp.IsCostBounded.query _).mono (by omega))
+  · exact isQueryBounded_stateT_lift_query _ s (by omega)
 
 private theorem isBounded_passRight {ιL ιE ιI : Type} {L : ιL → Type} {E : ιE → Type}
     {I : ιI → Type} {M : Machine (L ⊕ₒ I) E} {t : ℕ} (h : M.IsBounded (t + 1)) :
-    (passRight M).IsBounded (t + 1) := by
-  refine ⟨h.1, fun q s => ?_⟩
-  cases q with
-  | inl e => exact h.2 e s
-  | inr i =>
-    dsimp only [passRight] at s ⊢
-    rw [StateT.run_lift, bind_pure_comp]
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((OracleComp.IsCostBounded.query _).mono (by omega))
+    (passRight M).IsBounded (t + 1) :=
+  ⟨h.1, fun q s => match q with
+    | .inl e => h.2 e s
+    | .inr i => isQueryBounded_stateT_lift_query (Sum.inr i) s (Nat.le_add_left 1 t)⟩
 
 private theorem isBounded_shareRight {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
-    {M : Machine I E} {t : ℕ} (h : M.IsBounded (t + 1)) : (shareRight M).IsBounded (t + 1) := by
-  refine ⟨h.1, fun q s => ?_⟩
-  cases q with
-  | inl e => exact h.2 e s
-  | inr i =>
-    dsimp only [shareRight] at s ⊢
-    rw [StateT.run_lift, bind_pure_comp]
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((OracleComp.IsCostBounded.query _).mono (by omega))
+    {M : Machine I E} {t : ℕ} (h : M.IsBounded (t + 1)) : (shareRight M).IsBounded (t + 1) :=
+  ⟨h.1, fun q s => match q with
+    | .inl e => h.2 e s
+    | .inr i => isQueryBounded_stateT_lift_query i s (Nat.le_add_left 1 t)⟩
 
 /-- The global-setup dummy adversary makes one oracle call per activation. -/
 theorem gDummyAdversary_polyBounded (n : ℕ) (NetQ NetR : Type) {ιG : Type} (GSpec : ιG → Type) :
     (gDummyAdversary n NetQ NetR GSpec).PolyBounded 1 := fun _ _ => by
   rw [Polynomial.eval_one]
-  refine ⟨OracleComp.IsCostBounded.pure _ 1, fun q s => ?_⟩
-  dsimp only [gDummyAdversary] at s ⊢
-  rw [StateT.run_lift, bind_pure_comp]
-  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
+  exact ⟨OracleComp.IsCostBounded.pure _ 1, fun q s =>
+    isQueryBounded_stateT_lift_query (Sum.inl q) s le_rfl⟩
 
 /-- The black-box simulator `gCompSim S_D A` has budget `pA * (pD + 2) + (pD + 1)` when `S_D` and
 `A` have budgets `pD` and `pA`. -/

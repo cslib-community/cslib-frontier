@@ -35,7 +35,7 @@ These are original geometric certificates for the cited exact-one clause constru
 
 @[expose] public section
 
-namespace Cslib.Complexity.SAT.ExactOne
+namespace Cslib.Complexity.SAT
 
 open Orthogonal
 
@@ -172,4 +172,4 @@ theorem prefix_boundary_contact {g : LocalGeometry} (h : PrefixCheck g)
 
 end LocalGeometry
 
-end Cslib.Complexity.SAT.ExactOne
+end Cslib.Complexity.SAT

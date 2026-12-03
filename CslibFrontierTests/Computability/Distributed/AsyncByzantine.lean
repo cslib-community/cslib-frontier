@@ -24,7 +24,7 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.Distributed.AsyncByzantine
 
-open Cslib Cslib.Distributed.AsyncByzantine
+open Cslib Cslib.Distributed Cslib.Distributed.AsyncByzantine
 
 /-! ### Direct broadcast: valid for `t = 0` and `n ≤ 2`, broken on `Fin 3` for `t = 1` -/
 

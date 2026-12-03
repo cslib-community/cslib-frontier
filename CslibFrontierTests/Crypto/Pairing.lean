@@ -148,7 +148,7 @@ private theorem computableInPolyTime_pairedLinearCombination (P : PairingGroupFa
           (P.pair x.1 ((x.2.1 : ZMod (P.G₀.order x.1)) • P.G₀.generator x.1)
             ((x.2.2 : ZMod (P.G₀.order x.1)) • P.G₁.generator x.1 + 0) +
             P.GT.generator x.1))
-      (encPair P.G₀.encDesc (encPair encNat encNat)) encBits := by
+      (encProd P.G₀.encDesc (encProd encNat encNat)) encBits := by
   fun_prop
 
 -- Applying `computableInPolyTime_pairedLinearCombination` to the concrete `primePairing` fixture.
@@ -158,7 +158,7 @@ example :
         primePairing.GT.encode x.1
           (primePairing.pair x.1 ((x.2.1 : ZMod x.1.val) • (1 : ZMod x.1.val))
             ((x.2.2 : ZMod x.1.val) • (1 : ZMod x.1.val) + 0) + (1 : ZMod x.1.val)))
-      (encPair encPrime (encPair encNat encNat)) encBits :=
+      (encProd encPrime (encProd encNat encNat)) encBits :=
   computableInPolyTime_pairedLinearCombination primePairing
 
 end CslibFrontierTests.Crypto.Pairing

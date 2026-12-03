@@ -58,19 +58,19 @@ abbrev ScanState : Type := ℕ × ℕ × List ℕ × Option (List ℕ)
 
 /-- The encoding of `ScanState`. -/
 @[expose] def encScanState : ScanState ↪ List Bool :=
-  encPair encNat (encPair encUnary (encPair (encList encNat) (encOption (encList encNat))))
+  encProd encNat (encProd encUnary (encProd (encList encNat) (encOption (encList encNat))))
 
 /-- The inputs `(ws, p, β)` of `budgetNext`, in binary. -/
 @[expose] def encBudgetInput : List ℕ × ℕ × List ℕ ↪ List Bool :=
-  encPair (encList encNat) (encPair encNat (encList encNat))
+  encProd (encList encNat) (encProd encNat (encList encNat))
 
 /-- **One step of the scan is polynomial-time.** -/
 theorem computableInPolyTime_scanStep :
     ComputableInPolyTime (fun q : ScanState × (ℕ × ℕ) => scanStep q.1 q.2)
-      (encPair encScanState (encPair encNat encNat)) encScanState := by
+      (encProd encScanState (encProd encNat encNat)) encScanState := by
   unfold encScanState
-  let enc := encPair (encPair encNat (encPair encUnary
-    (encPair (encList encNat) (encOption (encList encNat))))) (encPair encNat encNat)
+  let enc := encProd (encProd encNat (encProd encUnary
+    (encProd (encList encNat) (encOption (encList encNat))))) (encProd encNat encNat)
   have hr : ComputableInPolyTime (fun q : ScanState × (ℕ × ℕ) => q.1.1) enc encNat := by fun_prop
   have hrest : ComputableInPolyTime (fun q : ScanState × (ℕ × ℕ) => q.1.2.1) enc encUnary := by
     fun_prop

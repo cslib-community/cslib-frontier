@@ -26,7 +26,7 @@ each vertex `u < m` the minimum vertex in its connected component.
 
 This provides the equality-elimination step used by finite-domain primitive-positive gadget
 replacement and core-with-constants reductions ([Chen2006CSP], Proposition 3.9, arXiv v1, p. 8;
-[Bodirsky2026], Lemma 17.2 in Section 17 and Lemma 17.3 in Section 17.1, arXiv v3 HTML).
+[Bodirsky2026], Lemma 17.2 in Section 15.3 and Lemma 17.3 in Section 17.1, arXiv v3 HTML).
 
 ## Main definitions
 
@@ -318,32 +318,32 @@ theorem eqRepTable_getD_eq_iff (m : ℕ) (edges : List (ℕ × ℕ)) {u w : ℕ}
 theorem computableInPolyTime_eqRepTable {α : Type} {encIn : α ↪ List Bool}
     {m : α → ℕ} {edges : α → List (ℕ × ℕ)}
     (hm : ComputableInPolyTime m encIn encUnary)
-    (hedges : ComputableInPolyTime edges encIn (encList (encPair encUnary encUnary))) :
+    (hedges : ComputableInPolyTime edges encIn (encList (encProd encUnary encUnary))) :
     ComputableInPolyTime (fun x ↦ eqRepTable (m x) (edges x)) encIn (encList encUnary) := by
   have hstep : ComputableInPolyTime
       (fun p : List (ℕ × ℕ) × List ℕ ↦ eqStep p.1 p.2)
-      (encPair (encList (encPair encUnary encUnary)) (encList encUnary))
+      (encProd (encList (encProd encUnary encUnary)) (encList encUnary))
       (encList encUnary) := by
     unfold eqStep
     refine ComputableInPolyTime.mapWithInput (by fun_prop) ?_
     let Par := (List (ℕ × ℕ) × List ℕ) × ℕ
     let encPar : Par ↪ List Bool :=
-      encPair (encPair (encList (encPair encUnary encUnary)) (encList encUnary)) encUnary
+      encProd (encProd (encList (encProd encUnary encUnary)) (encList encUnary)) encUnary
     have hinner : ComputableInPolyTime
         (fun z : (((List (ℕ × ℕ) × List ℕ) × ℕ) × ℕ) × (ℕ × ℕ) ↦
           relaxEdge z.1.1.1.2 z.1.1.2 z.1.2 z.2)
-        (encPair (encPair encPar encUnary) (encPair encUnary encUnary)) encUnary := by
+        (encProd (encProd encPar encUnary) (encProd encUnary encUnary)) encUnary := by
       unfold relaxEdge
       fun_prop
     exact ComputableInPolyTime.foldlWith_of_bounded_growth
-      (encA := encPair encUnary encUnary) (encL := encList (encPair encUnary encUnary))
+      (encA := encProd encUnary encUnary) (encL := encList (encProd encUnary encUnary))
       (encB := encUnary) (encP := encPar)
       (step := fun (q : Par) (best : ℕ) (e : ℕ × ℕ) ↦ relaxEdge q.1.2 q.2 best e)
       ComputableInPolyTime.id' (by fun_prop) (by fun_prop) hinner
       (growth := fun _ ↦ 0) (.const 0) (fun q state e _ ↦ by
         simpa [encUnary_apply, List.length_replicate] using relaxEdge_le q.1.2 q.2 state e)
   refine (ComputableInPolyTime.iterateWith_spec
-    (encPar := encList (encPair encUnary encUnary)) (encState := encList encUnary)
+    (encPar := encList (encProd encUnary encUnary)) (encState := encList encUnary)
     hedges hm (ComputableInPolyTime.range.comp hm) hstep
     (fun x _ state ↦ state.length = m x ∧ ∀ k < m x, state.getD k 0 < m x)
     (fun x ↦ ⟨by simp, fun k hk ↦ by

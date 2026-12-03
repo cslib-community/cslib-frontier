@@ -298,6 +298,23 @@ example :
         (2 + 1) / Fintype.card (ZMod 7) :=
   randomNonceStrongGame_xpolyHash_le 2 isQueryBounded_sampleRandomNonceForger
 
+-- A repeated nonce selects the first reply and subtracts its tag from the candidate tag.
+example :
+    let tr : List ((Bool × Bool) × ZMod 7) := [((false, false), 1), ((true, false), 2)]
+    nonceDifferenceGuess tr ((true, false), 4) = some ⟨⟨false, true⟩, 3⟩ ∧
+      nonceDifferenceGuess tr ((true, true), 4) = none := by
+  dsimp only
+  constructor
+  · simp [nonceDifferenceGuess, show (4 : ZMod 7) - 1 = 3 by decide]
+  · simp [nonceDifferenceGuess]
+
+-- The word predictor takes the first response at the candidate nonce and abstains at a fresh one.
+example :
+    let log : List ((List Bool × List Bool) × List Bool) :=
+      [(([true], [false]), [false]), (([false], [false]), [true])]
+    noncePredictWord 1 1 (([true], [false]), [true]) log = ⟨⟨[false], [true]⟩, [false]⟩ ∧
+      noncePredictWord 1 1 (([], [true]), [true]) log = ⟨⟨[false], [false]⟩, []⟩ := ⟨rfl, rfl⟩
+
 /-! ### Computational `NonceMACScheme` and `MACScheme` Carter–Wegman tests -/
 
 /-- Identity schedule `id : ℕ → ℕ` is computable in plain polynomial time in unary. -/
@@ -311,10 +328,10 @@ def twoQueryNonceMACForger : NonceMACForger :=
   fun n _ => do
     let t₀ ← List.take n <$>
       ProbOracleComp.query
-        ((), encPair encBits encBits (List.replicate n false, List.replicate n false))
+        ((), encProd encBits encBits (List.replicate n false, List.replicate n false))
     let t₁ ← List.take n <$>
       ProbOracleComp.query
-        ((), encPair encBits encBits
+        ((), encProd encBits encBits
           (List.replicate n true, true :: List.replicate (n - 1) false))
     return ((List.replicate n false, true :: List.replicate (n - 1) false),
       BitString.listXor n [t₀, t₁])
@@ -322,21 +339,21 @@ def twoQueryNonceMACForger : NonceMACForger :=
 /-- `twoQueryNonceMACForger` is uniformly strict oracle-PPT. -/
 theorem isOraclePPT_twoQueryNonceMACForger :
     IsOraclePPT encNonceTaggedMessage twoQueryNonceMACForger := by
-  have hq0 : IsOraclePPTOn (encPair encUnary encBits) encBits
+  have hq0 : IsOraclePPTOn (encProd encUnary encBits) encBits
       (fun p : ℕ × List Bool =>
         List.take p.1 <$>
           ProbOracleComp.query
-            ((), encPair encBits encBits (List.replicate p.1 false, List.replicate p.1 false))) :=
+            ((), encProd encBits encBits (List.replicate p.1 false, List.replicate p.1 false))) :=
     IsOraclePPTOn.query_take () (by polytime) (by polytime)
-  have hq1 : IsOraclePPTOn (encPair (encPair encUnary encBits) encBits) encBits
+  have hq1 : IsOraclePPTOn (encProd (encProd encUnary encBits) encBits) encBits
       (fun q : (ℕ × List Bool) × List Bool =>
         List.take q.1.1 <$>
           ProbOracleComp.query
-            ((), encPair encBits encBits
+            ((), encProd encBits encBits
               (List.replicate q.1.1 true, true :: List.replicate (q.1.1 - 1) false))) :=
     IsOraclePPTOn.query_take () (by polytime) (by polytime)
   have hstep1 := hq1.map_with
-    (output := encPair (encPair encBits encBits) encBits)
+    (output := encProd (encProd encBits encBits) encBits)
     (f := fun (q : (ℕ × List Bool) × List Bool) t₁ =>
       ((List.replicate q.1.1 false, true :: List.replicate (q.1.1 - 1) false),
         BitString.listXor q.1.1 [q.2, t₁]))
@@ -368,7 +385,7 @@ example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFun
 
 example {family : List Bool → List Bool → List Bool}
     (hfamily : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits) (n : ℕ) :
+      (encProd encBits encBits) encBits) (n : ℕ) :
     (ProbComp.eval
       ((linearHashNonceMAC id family computableInPolyTime_id hfamily).sufCmaGame
         twoQueryNonceMACForger n) true).toReal ≤
@@ -425,7 +442,7 @@ example (M : NonceMACScheme) (h : M.CounterSUFCMA) :
 -- truncation bound.
 example {family : List Bool → List Bool → List Bool}
     (hfamily : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits) :
+      (encProd encBits encBits) encBits) :
     IsOraclePPT encNonceTaggedMessage
       ((linearHashNonceMAC id family computableInPolyTime_id hfamily).counterForger
         (fun n ℓ => n + ℓ) twoQueryNonceMACForger) :=
@@ -453,19 +470,19 @@ def twoQueryRandomMACForger : Forger :=
 
 /-- `twoQueryRandomMACForger` is uniformly strict oracle-PPT. -/
 theorem isOraclePPT_twoQueryRandomMACForger :
-    IsOraclePPT (encPair encBits encBits) twoQueryRandomMACForger := by
-  have hq0 : IsOraclePPTOn (encPair encUnary encBits) encBits
+    IsOraclePPT (encProd encBits encBits) twoQueryRandomMACForger := by
+  have hq0 : IsOraclePPTOn (encProd encUnary encBits) encBits
       (fun p : ℕ × List Bool =>
         List.take (2 * p.1 + 2) <$>
           ProbOracleComp.query ((), List.replicate p.1 false)) :=
     IsOraclePPTOn.query_take () (by polytime) (by polytime)
-  have hq1 : IsOraclePPTOn (encPair (encPair encUnary encBits) encBits) encBits
+  have hq1 : IsOraclePPTOn (encProd (encProd encUnary encBits) encBits) encBits
       (fun q : (ℕ × List Bool) × List Bool =>
         List.take (2 * q.1.1 + 2) <$>
           ProbOracleComp.query ((), List.replicate q.1.1 true)) :=
     IsOraclePPTOn.query_take () (by polytime) (by polytime)
   have hstep1 := hq1.map_with
-    (output := encPair encBits encBits)
+    (output := encProd encBits encBits)
     (f := fun (q : (ℕ × List Bool) × List Bool) raw₁ =>
       (List.replicate q.1.1 false, raw₁))
     (by polytime)
@@ -511,7 +528,7 @@ example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFun
 
 example {family : List Bool → List Bool → List Bool}
     (hfamily : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits) (n : ℕ) :
+      (encProd encBits encBits) encBits) (n : ℕ) :
     (ProbComp.eval
       ((linearHashRandomMAC id family computableInPolyTime_id hfamily).sufCmaGame
         twoQueryRandomMACForger n) true).toReal ≤

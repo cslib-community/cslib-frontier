@@ -31,15 +31,15 @@ second (message) coordinate. -/
 /-- Testing the two coordinates of every pair of entries is polynomial-time. -/
 theorem polyTime_hasDistinctCollision {Y M : Type} [BEq Y] [LawfulBEq Y] [BEq M] [LawfulBEq M]
     (encY : Y ↪ List Bool) (encM : M ↪ List Bool) :
-    ComputableInPolyTime hasDistinctCollision (encList (encPair encY encM)) encBool := by
-  let item := encPair encY encM
+    ComputableInPolyTime hasDistinctCollision (encList (encProd encY encM)) encBool := by
+  let item := encProd encY encM
   let items := encList item
   unfold hasDistinctCollision
   apply ComputableInPolyTime.anyWithInput (encA := item) ComputableInPolyTime.id'
   apply ComputableInPolyTime.anyWithInput (encA := item) (ComputableInPolyTime.fst items item)
   have hp := (ComputableInPolyTime.snd items item).comp
-    (ComputableInPolyTime.fst (encPair items item) item)
-  have hq := ComputableInPolyTime.snd (encPair items item) item
+    (ComputableInPolyTime.fst (encProd items item) item)
+  have hq := ComputableInPolyTime.snd (encProd items item) item
   have heq := ((ComputableInPolyTime.fst encY encM).comp hp).beq
     ((ComputableInPolyTime.fst encY encM).comp hq)
   have hne := ComputableInPolyTime.bne ((ComputableInPolyTime.snd encY encM).comp hp)

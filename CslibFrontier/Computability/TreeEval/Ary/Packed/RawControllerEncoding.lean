@@ -30,18 +30,18 @@ namespace Cslib.TreeEval.Ary.Packed.RawController
 open Turing.MultiTapeTM
 
 /-- Binary runtime modulus, fan-in and register width. -/
-abbrev encParams : Params ↪ List Bool := encPair encNat (encPair encNat encNat)
+abbrev encParams : Params ↪ List Bool := encProd encNat (encProd encNat encNat)
 
 /-- Binary round, child, phase, coefficient and target. -/
 abbrev encFrame : Frame ↪ List Bool :=
-  encPair encNat (encPair encNat (encPair encBool (encPair encNat encNat)))
+  encProd encNat (encProd encNat (encProd encBool (encProd encNat encNat)))
 
 /-- One framed bank, one framed continuation stack and the optional call mode. -/
 abbrev encState : State ↪ List Bool :=
-  encPair (encList encNat) (encPair (encList encFrame) (encOption (encPair encNat encNat)))
+  encProd (encList encNat) (encProd (encList encFrame) (encOption (encProd encNat encNat)))
 
 /-- Runtime parameters stored beside their state, with all framing charged. -/
-abbrev encFullState : Params × State ↪ List Bool := encPair encParams encState
+abbrev encFullState : Params × State ↪ List Bool := encProd encParams encState
 
 variable {p d r b H : ℕ}
 
@@ -81,7 +81,7 @@ theorem length_encFrame_ofFrame_le [NeZero p] (fr : Ary.Iter.Frame (ZMod p) d)
   omega
 
 private theorem encMode_ofMode [NeZero p] (mode : Ary.Iter.Mode (ZMod p) d) :
-    encOption (encPair encNat encNat) (ofMode mode) =
+    encOption (encProd encNat encNat) (ofMode mode) =
       Ary.Iter.encMode (Ary.Iter.encField p) mode := by
   cases mode <;> rfl
 
@@ -104,7 +104,7 @@ theorem length_encFullState_ofCfg_le [NeZero p] (q : Ary.Iter.Cfg (ZMod p) d r)
   have hmode := Ary.Iter.length_encMode_le (Ary.Iter.encField p) q.mode
     (Ary.Iter.length_encField_le p)
   rw [← encMode_ofMode] at hmode
-  simp only [encFullState, encState, ofCfg, length_encPair, List.length_map] at *
+  simp only [encFullState, encState, ofCfg, length_encProd, List.length_map] at *
   unfold fullSpaceBound
   enc_len [encParams, length_encNat_eq_size]
 

@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.CSP.VariableElimination
 public import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 public import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
-public import CslibFrontier.Computability.WordRAM.Realization.WordEncoding.Equiv
+public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.Computability.WordRAM.Realization.PrefixFrame
 public import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
@@ -53,6 +53,16 @@ theorem preservesBelow_of_modifies {F : ℕ} {s s₁ t : Memory.State}
     (h : Memory.Modifies (Set.Ici F) s₁ t) (h₁ : PreservesBelow F s s₁) : PreservesBelow F s t :=
   ⟨h₁.1, h₁.2.1.trans h.1, fun a ha =>
     (h.2 a (by have := h₁.1; have := h₁.2.1; omega) (by simpa using ha)).trans (h₁.2.2 a ha)⟩
+
+/-- A run that keeps every cell below `F` meets a framed triple that changes only cells at or above
+`F`, so that `FramedTriple.seq` can call a sub-program specified in the realization form. -/
+theorem framedTriple_of_preservesBelow {α : Type} {w c F : ℕ} {s : Memory.State}
+    {p : Memory.Prog α}
+    (hv : (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s p))
+    (hp : PreservesBelow F s ((Memory.spec 0).clientState s p)) (hc : memoryCost p s ≤ c) :
+    Memory.FramedTriple w s p c (Set.Ici F) fun _ _ => True :=
+  framedTriple_iff_realization.mpr
+    ⟨hv, hc, ⟨hp.2.1, fun a _ ha => hp.2.2 a (by simpa using ha)⟩, trivial⟩
 
 /-! ### Factor descriptors -/
 
@@ -109,13 +119,10 @@ private structure ScanState where
   cur : ℕ
   found : ℕ
 
-private def ScanState.equiv : ScanState ≃ ℕ × ℕ where
-  toFun s := (s.cur, s.found)
-  invFun := fun (cur, found) => ⟨cur, found⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encScanState : ScanState where
+  cur : wordWords, found : wordWords
 
-private instance : WordEncoding ScanState := .ofEquiv ScanState.equiv
+private instance : WordEncoding ScanState := ⟨2, encScanState⟩
 
 /-- Arguments `(ptr, len, key)` for `memScan` and `filterNe`. -/
 structure MemScanArgs where
@@ -126,14 +133,11 @@ structure MemScanArgs where
   /-- Field `len` of `MemScanArgs`. -/
   len : ℕ
 
-/-- Product equivalence encoding `MemScanArgs` as words. -/
-@[expose] def MemScanArgs.equiv : MemScanArgs ≃ (ℕ × ℕ) × ℕ where
-  toFun a := ((a.target, a.base), a.len)
-  invFun := fun ((target, base), len) => ⟨target, base, len⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful three-word encoding of `MemScanArgs`. -/
+word_enc_structure encMemScanArgs : MemScanArgs where
+  target : wordWords, base : wordWords, len : wordWords
 
-instance : WordEncoding MemScanArgs := .ofEquiv MemScanArgs.equiv
+instance : WordEncoding MemScanArgs := ⟨3, encMemScanArgs⟩
 
 private def memScanStep (env : ℕ × ScanState) : Memory.Prog ScanState := do
   let v ← Memory.read env.2.cur
@@ -338,14 +342,11 @@ structure WriteDescArgs where
   /-- Field `enLen` of `WriteDescArgs`. -/
   enLen : ℕ
 
-/-- Product equivalence encoding `WriteDescArgs` as words. -/
-@[expose] def WriteDescArgs.equiv : WriteDescArgs ≃ (((ℕ × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun s := ((((s.dst, s.scPtr), s.scLen), s.enPtr), s.enLen)
-  invFun := fun ((((dst, scPtr), scLen), enPtr), enLen) => ⟨dst, scPtr, scLen, enPtr, enLen⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful five-word encoding of `WriteDescArgs`. -/
+word_enc_structure encWriteDescArgs : WriteDescArgs where
+  dst : wordWords, scPtr : wordWords, scLen : wordWords, enPtr : wordWords, enLen : wordWords
 
-instance : WordEncoding WriteDescArgs := .ofEquiv WriteDescArgs.equiv
+instance : WordEncoding WriteDescArgs := ⟨5, encWriteDescArgs⟩
 
 /-- Write a 4-word factor descriptor `(scPtr, scLen, enPtr, enLen)` at `dst`. -/
 @[expose] def writeDesc (args : WriteDescArgs) : Memory.Prog Unit :=
@@ -392,11 +393,14 @@ theorem writeDesc_framed {w : ℕ} (args : WriteDescArgs) {F : ℕ} {s : Memory.
     ha ((writeDesc_frame args s).2 a (Or.inl (by simp at h; omega)))).mono
     (writeDesc_cost args s).le fun _ _ => id
 
+/-- Writing the descriptor of a factor `f` whose scope and entries lie clear of the four
+descriptor cells: the run is admissible, keeps every cell outside those four (in particular every
+cell below any `F ≤ args.dst`), and leaves a descriptor holding `f`. -/
 theorem writeDesc_spec {w : ℕ} (args : WriteDescArgs) {f : FactorTable ℕ ℕ} {F : ℕ}
     {s : Memory.State} (hwf : Memory.WellFormed w s)
     (hFdst : F ≤ args.dst) (hdst : args.dst + 4 ≤ s.frontier)
-    (hscF : args.scPtr + f.scope.length ≤ F)
-    (henF : args.enPtr + f.entries.size ≤ F)
+    (hscD : args.scPtr + f.scope.length ≤ args.dst ∨ args.dst + 4 ≤ args.scPtr)
+    (henD : args.enPtr + f.entries.size ≤ args.dst ∨ args.dst + 4 ≤ args.enPtr)
     (hsc_len : args.scLen = f.scope.length) (hen_len : args.enLen = f.entries.size)
     (hsc : HoldsIn args.scPtr f.scope s) (hen : HoldsIn args.enPtr f.entries.toList s) :
     let s' := (Memory.spec 0).clientState s (writeDesc args)
@@ -409,6 +413,9 @@ theorem writeDesc_spec {w : ℕ} (args : WriteDescArgs) {f : FactorTable ℕ ℕ
       s'.mem args.dst = args.scPtr ∧
       s'.mem (args.dst + 2) = args.enPtr := by
   intro s'
+  have hscB := hsc.1
+  have henB := hen.1
+  rw [Array.length_toList] at henB
   have hv := writeDesc_valid args hdst (hwf.frontier_fits.of_le (by omega))
     (hwf.frontier_fits.of_le (by omega)) (hwf.frontier_fits.of_le (by omega))
     (hwf.frontier_fits.of_le (by omega))
@@ -425,8 +432,8 @@ theorem writeDesc_spec {w : ℕ} (args : WriteDescArgs) {f : FactorTable ℕ ℕ
   refine ⟨hv, hfr, wellFormed_clientState hwf hv, hpres, hout, ?_, hm0, hm2⟩
   unfold HoldsFactor
   rw [hm0, hm1, hm2, hm3]
-  exact ⟨hfr ▸ hdst, hsc_len, hen_len, hsc.mono hscF hpres,
-    hen.mono (by simpa [Array.length_toList] using henF) hpres⟩
+  exact ⟨hfr ▸ hdst, hsc_len, hen_len, ⟨hfr ▸ hscB, hsc.2.frame fun a _ _ => hout a (by omega)⟩,
+    ⟨hfr ▸ hen.1, hen.2.frame fun a _ ha => hout a (by rw [Array.length_toList] at ha; omega)⟩⟩
 
 theorem writeDesc_realizes :
     Realizes .exact writeDesc WordEncoding.encode WordEncoding.encode

@@ -71,7 +71,7 @@ example (n : ℕ) :
 -- coin `5` and mauling the ciphertext gives a ciphertext that decrypts to `g + g = 2 * 2 = 4`.
 example :
     schnorrGroups.elGamalDecryptDet (fun _ => d23) 0 (encNat 3)
-      (schnorrGroups.elGamalMaulCiphertext d23 (encPair encBits encBits
+      (schnorrGroups.elGamalMaulCiphertext d23 (encProd encBits encBits
         (schnorrGroups.encodeElGamalEncrypt
           (d23, schnorrGroups.encodeElGamalPublicKey (d23, 3), Nat.bits 2, 5)))) =
       Nat.bits 4 := by

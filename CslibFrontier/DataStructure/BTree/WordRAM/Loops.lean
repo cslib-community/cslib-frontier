@@ -9,10 +9,11 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Heap
 public import CslibFrontier.DataStructure.BTree.WordRAM.Rep
-import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.Notation
+import CslibFrontier.Computability.WordRAM.Record
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
 /-!
 # Shared Word-RAM B-Tree Scratch Registers, Inner Loops, and Node-Header Scanner
@@ -21,11 +22,13 @@ Internal infrastructure shared privately across the B-tree lookup, split, and in
 (never re-exported publicly by `CslibFrontier.DataStructure.BTree.WordRAM`):
 
 * Scratch register indices `rZero..rTmp2` (`Fin 20` slots `5..19`).
-* Arena address bounds (`stride_le_arena`, `nodeAddr_add_le_arena`) and slot-count order helpers
-  (`slotCount_le`, `keyAt_gt_of_slotCount_not_hit`).
-* Bounded array-copy wrapper `copyArrayCode` (`copyArrayCode_spec`), backward-shift loop
-  `shiftLoop` (`shiftLoop_spec`), within-node key scan `slotScanLoop` (`slotScanLoop_spec`), and
-  combined node-header + key-scan routine `loadAndScan` (`loadAndScan_spec`).
+* Arena address and frame helpers (`stride_le_arena`, `nodeAddr_add_le_arena`, `nodeAddr_eq_add`,
+  `nodeAddr_add_le_of_lt`, `outside_node_of_not_mem_arena`, `mem_and_modifies`) and slot-count
+  order helpers (`slotCount_le`, `keyAt_gt_of_slotCount_not_hit`).
+* Bounded array-copy wrapper `copyArrayCode` (`copyArrayCode_preserves`, `copyArrayCode_spec`),
+  backward-shift loop `shiftLoop` (`shiftLoop_spec`), `advanceSrc` for moving between node arrays,
+  within-node key scan `slotScanLoop` (`slotScanLoop_spec`), and combined node-header + key-scan
+  routine `loadAndScan` (`loadAndScan_spec`).
 -/
 
 public section
@@ -83,6 +86,35 @@ theorem nodeAddr_add_le_arena {base capNodes t u o : ℕ}
   simp only [nodeAddr, arenaWords, nodeStride, Nat.add_mul, Nat.one_mul] at hmul ⊢
   omega
 
+/-- Expanding `base + u * (6 * t) + 1 + 1` to `nodeAddr base t u` for Word-RAM arithmetic. -/
+theorem nodeAddr_eq_add (base t u : ℕ) :
+    base + u * (6 * t) + 1 + 1 = nodeAddr base t u := by
+  simp only [nodeAddr, nodeStride]
+  omega
+
+/-- Strictly smaller node indices occupy disjoint prefixes (`nodeAddr u + 6 * t ≤ nodeAddr v`). -/
+theorem nodeAddr_add_le_of_lt {base t u v : ℕ} (huv : u < v) :
+    nodeAddr base t u + 6 * t ≤ nodeAddr base t v := by
+  have hmul : (u + 1) * nodeStride t ≤ v * nodeStride t := Nat.mul_le_mul_right _ huv
+  simp only [nodeAddr, nodeStride, Nat.add_mul, Nat.one_mul] at hmul ⊢
+  omega
+
+/-- Any address outside the arena footprint lies outside node `u < capNodes`. -/
+theorem outside_node_of_not_mem_arena {base capNodes t u a : ℕ} (hu : u < capNodes)
+    (ha : a ∉ (Block.mk base (arenaWords t capNodes)).footprint) :
+    a < nodeAddr base t u ∨ nodeAddr base t u + nodeStride t ≤ a := by
+  have hlo := base_lt_nodeAddr base t u 0
+  have hhi := nodeAddr_add_le_arena (base := base) hu (o := 6 * t) le_rfl
+  simp only [Block.mem_footprint, Block.Owns, not_and_or, not_le, not_lt] at ha
+  simp only [nodeStride]
+  omega
+
+/-- Transport a `Modifies` proof across a memory equality `m₁ = f` inside a postcondition. -/
+theorem mem_and_modifies {s : Finset ℕ} {m₀ m₁ f : ℕ → ℕ} {P : Prop}
+    (heq : m₁ = f) (hmod : Modifies s m₀ f) (hP : P) :
+    m₁ = f ∧ Modifies s m₀ m₁ ∧ P :=
+  ⟨heq, heq ▸ hmod, hP⟩
+
 /-- `slotCount base t mem u k j` never exceeds the scan length `j`. -/
 theorem slotCount_le (base t : ℕ) (mem : ℕ → ℕ) (u k j : ℕ) :
     slotCount base t mem u k j ≤ j := by
@@ -118,6 +150,12 @@ def copyArrayCode : Code .standard 20 := ram[
   ⟪ArrayCopy.program.rename copyRegMap⟫;
   rOne ← #1 ]
 
+/-- `copyArrayCode` preserves every register outside `rIdx`, `rTmp1`, `rTmp2`, `rOne`. -/
+theorem copyArrayCode_preserves :
+    ∀ reg : Fin 20, reg ∉ ([rIdx, rTmp1, rTmp2, rOne] : List (Fin 20)) →
+      copyArrayCode.Preserves reg := by
+  decide
+
 /-- Specification of `copyArrayCode` on separated or identical ranges of length `N`. -/
 theorem copyArrayCode_spec {w srcBase dstBase N : ℕ} {x : Data 20}
     (hbdd : x.Bounded w)
@@ -129,39 +167,27 @@ theorem copyArrayCode_spec {w srcBase dstBase N : ℕ} {x : Data 20}
       y.Bounded w ∧
       y.mem = ArrayCopy.copyPrefix x.mem srcBase dstBase N ∧
       ∀ reg : Fin 20, reg ∉ ([rIdx, rTmp1, rTmp2] : List (Fin 20)) → y.regs reg = x.regs reg := by
-  have h1 : Fits w 1 := by rw [← ho]; exact hbdd.1 rOne
+  have h1 : Fits w 1 := ho ▸ hbdd.1 rOne
   have hcs : (x.comap copyRegMap).regs ArrayCopy.src = srcBase := hsrc
   have hcd : (x.comap copyRegMap).regs ArrayCopy.dst = dstBase := hdst
   have hcl : (x.comap copyRegMap).regs ArrayCopy.len = N := hlim
-  obtain ⟨z, hz_exec, ⟨hzm, hzs, hzd, hzl⟩, hframe⟩ :=
-    ExecWithin.rename_post copyRegMap_injective
-      (ArrayCopy.exec_of_separated_or_eq (x.comap copyRegMap) h1
-        (by rw [hcs, hcl]; exact hf_src)
-        (by rw [hcd, hcl]; exact hf_dst)
-        (by rw [hcs, hcd, hcl]; exact hdisj))
-  rw [hcl] at hz_exec hzm hzl
-  rw [hcs] at hzm hzs
-  rw [hcd] at hzm hzd
-  let y := z.set rOne 1
-  have hy_exec : ExecWithin w copyArrayCode x y (7 * N + 5) :=
-    hz_exec.seq (ExecWithin.const h1)
-  refine ⟨y, hy_exec, hy_exec.bounded hbdd, hzm, fun reg hnot => ?_⟩
-  simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hnot
-  obtain ⟨hi, ht1, ht2⟩ := hnot
+  apply WP.exists_execWithin_preserves copyArrayCode_preserves
+  refine WP.bounded hbdd ?_
+  unfold copyArrayCode
+  wram_call (ArrayCopy.exec_of_separated_or_eq (x.comap copyRegMap) h1
+      (by rw [hcs, hcl]; exact hf_src) (by rw [hcd, hcl]; exact hf_dst)
+      (by rw [hcs, hcd, hcl]; exact hdisj))
+    renamed copyRegMap_injective with z ⟨⟨hzm, -⟩, -⟩
+  have hlen : x.regs (copyRegMap ArrayCopy.len) = N := hlim
+  change z.mem = ArrayCopy.copyPrefix x.mem (x.regs rSrc) (x.regs rDst) (x.regs rLim) at hzm
+  rw [hsrc, hdst, hlim] at hzm
+  wram_exec [h1]
+  refine fun hb => ⟨by omega, fun hkeep => ⟨hb, hzm, fun reg hnot => ?_⟩⟩
   by_cases hor : reg = rOne
-  · subst hor; exact ho.symm
-  dsimp only [y]
-  rw [Data.set_regs_of_ne hor]
-  by_cases hs : reg = rSrc
-  · subst hs; exact hzs.trans hsrc.symm
-  by_cases hd : reg = rDst
-  · subst hd; exact hzd.trans hdst.symm
-  by_cases hl : reg = rLim
-  · subst hl; exact hzl.trans hlim.symm
-  refine hframe reg (fun j => ?_)
-  rcases j with ⟨_ | _ | _ | _ | _ | _ | _ | j, hj⟩
-  exacts [Ne.symm hs, Ne.symm hd, Ne.symm hl, Ne.symm hi, Ne.symm ht1, Ne.symm ht2, Ne.symm hor,
-    by omega]
+  · subst hor; wram_simp [ho]
+  · refine hkeep reg ?_
+    simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hnot ⊢
+    exact ⟨hnot.1, hnot.2.1, hnot.2.2, hor⟩
 
 private def shiftBody : Code .standard 20 := ram[
   rTmp1 ← rDst - rIdx;
@@ -171,6 +197,12 @@ private def shiftBody : Code .standard 20 := ram[
   rTmp1 ← rSrc + rTmp1;
   *rTmp1 ← rTmp2;
   rIdx ← rIdx + rOne ]
+
+/-- Advance `rSrc` by `2 * rDeg - 1` words to the next array in a node. -/
+@[expose] def advanceSrc : Code .standard 20 := ram[
+  rSrc ← rSrc + rDeg;
+  rSrc ← rSrc + rDeg;
+  rSrc ← rSrc - rOne ]
 
 /-- Backward-shift `rLim` elements inside the array at `rSrc` from upper index `rDst`. -/
 def shiftLoop : Code .standard 20 := ram[
@@ -188,59 +220,25 @@ theorem shiftLoop_spec {w arrBase upper count : ℕ} {x : Data 20}
       y.Bounded w ∧
       y.mem = shiftArrRight arrBase upper count x.mem ∧
       ∀ reg : Fin 20, reg ∉ ([rIdx, rTmp1, rTmp2] : List (Fin 20)) → y.regs reg = x.regs reg := by
-  let x₀ := x.set rIdx 0
-  have h0 : ExecWithin w (ram[ rIdx ← #0 ] : Code .standard 20) x x₀ 1 :=
-    ExecWithin.const (hf_arr.of_le (Nat.zero_le _))
+  apply WP.exists_execWithin_preserves
+    (P := fun reg => reg ∉ ([rIdx, rTmp1, rTmp2] : List (Fin 20))) (by decide)
+  refine WP.bounded hbdd ?_
+  wram_exec [shiftLoop]
   let P (j : ℕ) (z : Data 20) : Prop :=
-    z.Bounded w ∧
-      z.mem = shiftArrRight arrBase upper j x.mem ∧
-      ∀ reg : Fin 20, reg ∉ ([rIdx, rTmp1, rTmp2] : List (Fin 20)) → z.regs reg = x.regs reg
-  have hP0 : P (x₀.regs rIdx) x₀ := by
-    have hidx0 : x₀.regs rIdx = 0 := rfl
-    rw [hidx0]
-    refine ⟨hbdd.set (hf_arr.of_le (Nat.zero_le _)), rfl, fun reg hnot => ?_⟩
-    simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hnot
-    dsimp only [x₀]
-    exact Data.set_regs_of_ne hnot.1 _
-  obtain ⟨y, hy_loop, ⟨hby, hymem, hyreg⟩, _⟩ := ExecWithin.loop_count (w := w) (N := count)
-    (T := 7) (index := rIdx) (limit := rLim) (body := shiftBody) P
-    (fun z ⟨_, _, hz⟩ => (hz rLim (by decide)).trans hlim)
-    (fun z ⟨hb_z, hmem_z, hreg_z⟩ hj_lt => by
-      set j := z.regs rIdx
-      have ho_z : z.regs rOne = 1 := (hreg_z rOne (by decide)).trans ho
-      have hsrc_z : z.regs rSrc = arrBase := (hreg_z rSrc (by decide)).trans hsrc
-      have hdst_z : z.regs rDst = upper := (hreg_z rDst (by decide)).trans hdst
-      have hf_d1 : Fits w (upper - j) := hf_arr.of_le (by omega)
-      have hf_d2 : Fits w (upper - j - 1) := hf_arr.of_le (by omega)
-      have hf_a2 : Fits w (arrBase + (upper - j - 1)) := hf_arr.of_le (by omega)
-      have hf_a1 : Fits w (arrBase + (upper - j)) := hf_arr.of_le (by omega)
-      have hf_j1 : Fits w (j + 1) := hf_arr.of_le (by omega)
-      let z' : Data 20 :=
-        ((((((z.set rTmp1 (upper - j)).set rTmp2 (upper - j - 1)).set rTmp2
-          (arrBase + (upper - j - 1))).set rTmp2 (z.mem (arrBase + (upper - j - 1)))).set rTmp1
-          (arrBase + (upper - j))).write (arrBase + (upper - j))
-          (z.mem (arrBase + (upper - j - 1)))).set rIdx (j + 1)
-      have he_b : ExecWithin w shiftBody z z' 7 := by
-        unfold shiftBody
-        dsimp only [z']
-        wram_exec [ho_z, hsrc_z, hdst_z, hf_d1, hf_d2, hf_a2, hf_a1, hf_j1]
-      have hz'_mem : z'.mem = shiftArrRight arrBase upper (j + 1) x.mem := by
-        have hsub : upper - j - 1 = upper - 1 - j := by omega
-        dsimp only [z', shiftArrRight]
-        rw [hsub, ← hmem_z]
-        wram_simp
-      refine ⟨z', he_b, ⟨he_b.bounded hb_z, hz'_mem, fun reg hnot => ?_⟩, rfl⟩
-      have hnot' := hnot
-      simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hnot'
-      obtain ⟨h1, h2, h3⟩ := hnot'
-      dsimp only [z']
-      simp only [Data.set_regs_of_ne h1 _, Data.write_regs, Data.set_regs_of_ne h2 _,
-        Data.set_regs_of_ne h3 _]
-      exact hreg_z reg hnot)
-    (Nat.zero_le count) hP0
-  have hfull : ExecWithin w shiftLoop x y (9 * count + 3) :=
-    (h0.seq hy_loop).mono (by have : x₀.regs rIdx = 0 := rfl; rw [this]; omega)
-  exact ⟨y, hfull, hby, hymem, hyreg⟩
+    z.mem = shiftArrRight arrBase upper j x.mem ∧
+      z.regs rOne = 1 ∧ z.regs rSrc = arrBase ∧ z.regs rDst = upper ∧ z.regs rLim = count
+  wram_call (ExecWithin.loop_count (w := w) (N := count) (T := 7) (index := rIdx) (limit := rLim)
+    (body := shiftBody) P (fun _ h => h.2.2.2.2)
+    (fun z ⟨hmem_z, ho_z, hsrc_z, hdst_z, hlim_z⟩ hj => by
+      apply WP.exists_execWithin
+      wram_exec [shiftBody, ho_z, hsrc_z, hdst_z]
+      dsimp only [P]
+      wram_simp [ho_z, hsrc_z, hdst_z, hlim_z, Data.set_mem, Data.write_mem]
+      have hsub : upper - z.regs rIdx - 1 = upper - 1 - z.regs rIdx := by omega
+      simp only [shiftArrRight, hmem_z, hsub])
+    (Nat.zero_le count) ⟨rfl, by wram_simp [ho, hsrc, hdst, hlim]⟩)
+    with y ⟨⟨hymem, -⟩, -⟩
+  exact fun hb => ⟨by wram_simp; omega, fun hkeep => ⟨hb, hymem, hkeep⟩⟩
 
 private def slotScanBody : Code .standard 20 := ram[
   rTmp1 ← rSrc + rIdx;
@@ -273,81 +271,28 @@ theorem slotScanLoop_spec {w base t u k m : ℕ} {x : Data 20}
       y.regs rZero = 0 ∧
       ∀ reg : Fin 20, reg ∉ ([rSlot, rIdx, rTmp1, rTmp2, rZero] : List (Fin 20)) →
         y.regs reg = x.regs reg := by
-  have hf0 : Fits w 0 := hf_keys.of_le (Nat.zero_le _)
-  let x₀ := (x.set rSlot 0).set rIdx 0
+  apply WP.exists_execWithin_preserves
+    (P := fun reg => reg ∉ ([rSlot, rIdx, rTmp1, rTmp2, rZero] : List (Fin 20))) (by decide)
+  refine WP.bounded hbdd ?_
+  wram_exec [slotScanLoop]
   let P (j : ℕ) (z : Data 20) : Prop :=
-    z.Bounded w ∧
-      z.mem = x.mem ∧
-      z.regs rSlot = slotCount base t x.mem u k j ∧
-      z.regs rZero = 0 ∧
-      ∀ reg : Fin 20, reg ∉ ([rSlot, rIdx, rTmp1, rTmp2, rZero] : List (Fin 20)) →
-        z.regs reg = x.regs reg
-  have hP0 : P (x₀.regs rIdx) x₀ := by
-    have hidx0 : x₀.regs rIdx = 0 := rfl
-    rw [hidx0]
-    refine ⟨(hbdd.set hf0).set hf0, rfl, rfl, hz, fun reg hnot => ?_⟩
-    simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hnot
-    dsimp only [x₀]
-    simp only [Data.set_regs_of_ne hnot.2.1 _, Data.set_regs_of_ne hnot.1 _]
-  obtain ⟨y, hy_loop, ⟨hby, hymem, hyslot, hyz, hyreg⟩, _⟩ :=
-    ExecWithin.loop_count (w := w) (N := m) (T := 6)
-      (index := rIdx) (limit := rLim) (body := slotScanBody) P
-      (fun z ⟨_, _, _, _, hreg⟩ => (hreg rLim (by decide)).trans hlim)
-      (fun z ⟨hb_z, hmem_z, hslot_z, hz_z, hreg_z⟩ hj_lt => by
-        set j := z.regs rIdx
-        have hj_eq : z.regs rIdx = j := rfl
-        have ho_z : z.regs rOne = 1 := (hreg_z rOne (by decide)).trans ho
-        have hk_z : z.regs rKey = k := (hreg_z rKey (by decide)).trans hkey
-        have hsrc_z : z.regs rSrc = nodeAddr base t u + 2 := (hreg_z rSrc (by decide)).trans hsrc
-        have hslot_le := slotCount_le base t x.mem u k j
-        have hf_aj : Fits w (nodeAddr base t u + 2 + j) := hf_keys.of_le (by omega)
-        have hf_j1 : Fits w (j + 1) := hf_keys.of_le (by omega)
-        have hf_s1 : Fits w (slotCount base t x.mem u k j + 1) := hf_keys.of_le (by omega)
-        have hkj_eq : z.mem (nodeAddr base t u + 2 + j) = keyAt base t x.mem u j := by
-          rw [hmem_z]; rfl
-        by_cases hlt : keyAt base t x.mem u j < k
-        · let z' : Data 20 :=
-            ((((z.set rTmp1 (nodeAddr base t u + 2 + j)).set rTmp2
-              (keyAt base t x.mem u j)).set rSlot (slotCount base t x.mem u k j + 1)).set rIdx
-              (j + 1))
-          have he_b : ExecWithin w slotScanBody z z' 6 := by
-            unfold slotScanBody
-            dsimp only [z']
-            wram_exec [hj_eq, ho_z, hk_z, hsrc_z, hslot_z, hkj_eq, hlt, hf_aj, hf_j1, hf_s1]
-          refine ⟨z', he_b, ⟨he_b.bounded hb_z, hmem_z, ?_, hz_z, fun reg hnot => ?_⟩, rfl⟩
-          · simp only [z', slotCount, hlt, ↓reduceIte]
-            wram_simp
-          · have hnot' := hnot
-            simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hnot'
-            obtain ⟨h1, h2, h3, h4, _⟩ := hnot'
-            dsimp only [z']
-            simp only [Data.set_regs_of_ne h2 _, Data.set_regs_of_ne h1 _,
-              Data.set_regs_of_ne h4 _, Data.set_regs_of_ne h3 _]
-            exact hreg_z reg hnot
-        · let z' : Data 20 :=
-            ((((z.set rTmp1 (nodeAddr base t u + 2 + j)).set rTmp2
-              (keyAt base t x.mem u j)).set rZero 0).set rIdx (j + 1))
-          have he_b : ExecWithin w slotScanBody z z' 6 := by
-            unfold slotScanBody
-            dsimp only [z']
-            wram_exec [hj_eq, ho_z, hk_z, hsrc_z, hslot_z, hkj_eq, hlt, hf_aj, hf_j1, hf0]
-          refine ⟨z', he_b, ⟨he_b.bounded hb_z, hmem_z, ?_, ?_, fun reg hnot => ?_⟩, rfl⟩
-          · simp only [z', slotCount, hlt, ↓reduceIte, Nat.add_zero]
-            wram_simp
-            exact hslot_z
-          · dsimp only [z']; wram_simp
-          · have hnot' := hnot
-            simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hnot'
-            obtain ⟨_, h2, h3, h4, h5⟩ := hnot'
-            dsimp only [z']
-            simp only [Data.set_regs_of_ne h2 _, Data.set_regs_of_ne h5 _,
-              Data.set_regs_of_ne h4 _, Data.set_regs_of_ne h3 _]
-            exact hreg_z reg hnot)
-      (Nat.zero_le m) hP0
-  have hfull : ExecWithin w slotScanLoop x y (8 * m + 4) :=
-    ((ExecWithin.const hf0).seq ((ExecWithin.const hf0).seq hy_loop)).mono
-      (by have : x₀.regs rIdx = 0 := rfl; rw [this]; omega)
-  exact ⟨y, hfull, hby, hymem, hyslot, hyz, hyreg⟩
+    z.mem = x.mem ∧ z.regs rSlot = slotCount base t x.mem u k j ∧ z.regs rZero = 0 ∧
+      z.regs rOne = 1 ∧ z.regs rKey = k ∧ z.regs rSrc = nodeAddr base t u + 2 ∧ z.regs rLim = m
+  wram_call (ExecWithin.loop_count (w := w) (N := m) (T := 6) (index := rIdx) (limit := rLim)
+    (body := slotScanBody) P (fun _ h => h.2.2.2.2.2.2)
+    (fun z ⟨hmem_z, hslot_z, hz_z, ho_z, hk_z, hsrc_z, hlim_z⟩ hj => by
+      have := slotCount_le base t x.mem u k (z.regs rIdx)
+      have hkj : z.mem (nodeAddr base t u + 2 + z.regs rIdx) =
+          keyAt base t x.mem u (z.regs rIdx) := by
+        rw [hmem_z]; rfl
+      apply WP.exists_execWithin
+      wram_exec [slotScanBody, ho_z, hk_z, hsrc_z, hslot_z, hkj]
+      all_goals
+        dsimp only [P]
+        wram_simp [hmem_z, hslot_z, hz_z, ho_z, hk_z, hsrc_z, hlim_z, slotCount, hc])
+    (Nat.zero_le m) ⟨rfl, rfl, by wram_simp [hz, ho, hkey, hsrc, hlim]⟩)
+    with y ⟨⟨hymem, hyslot, hyz, -⟩, -⟩
+  exact fun hb => ⟨by wram_simp; omega, fun hkeep => ⟨hb, hymem, hyslot, hyz, hkeep⟩⟩
 
 private def loadNodeHeader : Code .standard 20 := ram[
   rSrc ← rCur * rStride;
@@ -358,47 +303,6 @@ private def loadNodeHeader : Code .standard 20 := ram[
   rNumK ← *rTmp1;
   rSrc ← rTmp1 + rOne;
   rLim ← rNumK ]
-
-private theorem loadNodeHeader_spec {w base capNodes t u : ℕ} {x : Data 20}
-    (ht : 2 ≤ t) (hu_cap : u < capNodes)
-    (hbdd : x.Bounded w)
-    (hfit : Fits w (base + arenaWords t capNodes))
-    (ho : x.regs rOne = 1) (hbase : x.regs rBase = base)
-    (hstride : x.regs rStride = 6 * t) (hcur : x.regs rCur = u) :
-    ∃ y, ExecWithin w loadNodeHeader x y 8 ∧
-      y.Bounded w ∧
-      y.mem = x.mem ∧
-      y.regs rSrc = nodeAddr base t u + 2 ∧
-      y.regs rNumK = numKeys base t x.mem u ∧
-      y.regs rLim = numKeys base t x.mem u ∧
-      ∀ reg : Fin 20, reg ∉ ([rSrc, rTmp1, rNumK, rLim] : List (Fin 20)) →
-        y.regs reg = x.regs reg := by
-  have ha_le : nodeAddr base t u + 6 * t ≤ base + arenaWords t capNodes :=
-    nodeAddr_add_le_arena hu_cap le_rfl
-  have hna_eq : base + u * (6 * t) + 1 + 1 = nodeAddr base t u := by
-    simp only [nodeAddr, nodeStride]; omega
-  have hf_mul : Fits w (u * (6 * t)) := hfit.of_le (by omega)
-  have hf_b0 : Fits w (base + u * (6 * t)) := hfit.of_le (by omega)
-  have hf_b1 : Fits w (base + u * (6 * t) + 1) := hfit.of_le (by omega)
-  have hf_au : Fits w (nodeAddr base t u) := hfit.of_le (by omega)
-  have hf_au1 : Fits w (nodeAddr base t u + 1) := hfit.of_le (by omega)
-  have hf_au2 : Fits w (nodeAddr base t u + 2) := hfit.of_le (by omega)
-  let m := numKeys base t x.mem u
-  let y : Data 20 :=
-    (((((((x.set rSrc (u * (6 * t))).set rSrc (base + u * (6 * t))).set rSrc
-      (base + u * (6 * t) + 1)).set rSrc (nodeAddr base t u)).set rTmp1
-      (nodeAddr base t u + 1)).set rNumK m).set rSrc (nodeAddr base t u + 2)).set rLim m
-  have he : ExecWithin w loadNodeHeader x y 8 := by
-    unfold loadNodeHeader
-    dsimp only [y, m, numKeys]
-    wram_exec [ho, hbase, hstride, hcur, hna_eq, hf_mul, hf_b0, hf_b1, hf_au, hf_au1, hf_au2]
-  refine ⟨y, he, he.bounded hbdd, rfl, rfl, ?_, rfl, fun reg hnot => ?_⟩
-  · dsimp only [y, m]; wram_simp
-  · simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hnot
-    obtain ⟨h1, h2, h3, h4⟩ := hnot
-    dsimp only [y]
-    simp only [Data.set_regs_of_ne h4 _, Data.set_regs_of_ne h1 _, Data.set_regs_of_ne h3 _,
-      Data.set_regs_of_ne h2 _]
 
 /-- Load `rNumK = numKeys u` and `rSrc = nodeAddr u + 2` for `rCur = u`, then scan `rSlot`. -/
 def loadAndScan : Code .standard 20 := ram[
@@ -425,37 +329,23 @@ theorem loadAndScan_spec {w base capNodes t u k : ℕ} {x : Data 20}
       ∀ reg : Fin 20,
         reg ∉ ([rSrc, rNumK, rLim, rSlot, rIdx, rTmp1, rTmp2, rZero] : List (Fin 20)) →
           y.regs reg = x.regs reg := by
-  set m := numKeys base t x.mem u
-  have ha_le : nodeAddr base t u + 6 * t ≤ base + arenaWords t capNodes :=
-    nodeAddr_add_le_arena hu_cap le_rfl
-  have hf_keys : Fits w (nodeAddr base t u + 2 + m) := hfit.of_le (by omega)
-  obtain ⟨x₁, h1, hb₁, hmem₁, hsrc₁, hnk₁, hlim₁, hreg₁⟩ :=
-    loadNodeHeader_spec ht hu_cap hbdd hfit ho hbase hstride hcur
-  have hz₁ : x₁.regs rZero = 0 := (hreg₁ rZero (by decide)).trans hz
-  have ho₁ : x₁.regs rOne = 1 := (hreg₁ rOne (by decide)).trans ho
-  have hk₁ : x₁.regs rKey = k := (hreg₁ rKey (by decide)).trans hkey
-  obtain ⟨x₂, h2, hb₂, hmem₂, hslot₂, hz₂, hreg₂⟩ :=
-    slotScanLoop_spec hb₁ hz₁ ho₁ hk₁ hsrc₁ hlim₁ hf_keys
-  rw [hmem₁] at hslot₂ hmem₂
-  have hkeep : ∀ reg : Fin 20,
-      reg ∉ ([rSrc, rNumK, rLim, rSlot, rIdx, rTmp1, rTmp2, rZero] : List (Fin 20)) →
-        x₂.regs reg = x.regs reg := by
-    intro reg hnot
-    simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hnot
-    obtain ⟨hs, hn, hl, hsl, hi, ht1, ht2, hzr⟩ := hnot
-    refine (hreg₂ reg ?_).trans (hreg₁ reg ?_)
-    · simp [hsl, hi, ht1, ht2, hzr]
-    · simp [hs, ht1, hn, hl]
-  refine ⟨x₂, (h1.seq h2).mono (by omega), hb₂, hmem₂, hz₂,
-    (hkeep rOne (by decide)).trans ho,
-    (hkeep rBase (by decide)).trans hbase,
-    (hkeep rDeg (by decide)).trans hdeg,
-    (hkeep rStride (by decide)).trans hstride,
-    (hkeep rKey (by decide)).trans hkey,
-    (hkeep rCur (by decide)).trans hcur,
-    (hreg₂ rSrc (by decide)).trans hsrc₁,
-    (hreg₂ rNumK (by decide)).trans hnk₁,
-    hslot₂, hkeep⟩
+  have ha_le := nodeAddr_add_le_arena (base := base) hu_cap (o := 6 * t) le_rfl
+  have hna := nodeAddr_eq_add base t u
+  have hnk : x.mem (nodeAddr base t u + 1) = numKeys base t x.mem u := rfl
+  apply WP.exists_execWithin_preserves
+    (P := fun reg => reg ∉ ([rSrc, rNumK, rLim, rSlot, rIdx, rTmp1, rTmp2, rZero] : List (Fin 20)))
+    (by decide)
+  refine WP.bounded hbdd ?_
+  wram_exec [loadAndScan, loadNodeHeader, ho, hbase, hstride, hcur, hna, hnk]
+  wram_call (slotScanLoop_spec (base := base) (t := t) (u := u) (k := k))
+    with y ⟨-, hymem, hyslot, hyz, hreg⟩
+  case hbdd =>
+    have := hnk ▸ hbdd.2 _
+    wram_bounded <;> fits
+  simp only [Data.set_mem] at hymem hyslot
+  refine fun hb => ⟨by omega, fun hkeep =>
+    ⟨hb, hymem, hyz, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hyslot, hkeep⟩⟩
+  all_goals regs_frame
 
 theorem not_readsWidth_copyArrayCode : ¬copyArrayCode.ReadsWidth := by decide
 theorem isRandFree_copyArrayCode : copyArrayCode.IsRandFree := by decide

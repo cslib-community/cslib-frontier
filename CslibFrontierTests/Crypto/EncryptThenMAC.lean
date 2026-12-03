@@ -28,7 +28,7 @@ def echoFamily (_ x : List Bool) : List Bool := x
 
 theorem echoFamily_polyTime :
     ComputableInPolyTime (fun p : List Bool × List Bool => echoFamily p.1 p.2)
-      (encPair encBits encBits) encBits := by
+      (encProd encBits encBits) encBits := by
   dsimp [echoFamily]
   polytime
 
@@ -72,8 +72,8 @@ example :
 -- Valid `encryptThenMAC` ciphertext decrypts back to the original `n`-bit plaintext.
 example :
     echoPrfEtM.decrypt 2
-      (encPair encBits encBits ([true, false], [false, true, true, false]))
-      (encPair encBits encBits
+      (encProd encBits encBits ([true, false], [false, true, true, false]))
+      (encProd encBits encBits
         ([true, false, false, true], [true, false, false, true])) =
     some [true, true] := by
   rfl
@@ -81,8 +81,8 @@ example :
 -- Tampering with the MAC tag causes `encryptThenMAC.decrypt` to reject with `none`.
 example :
     echoPrfEtM.decrypt 2
-      (encPair encBits encBits ([true, false], [false, true, true, false]))
-      (encPair encBits encBits
+      (encProd encBits encBits ([true, false], [false, true, true, false]))
+      (encProd encBits encBits
         ([true, false, false, true], [true, false, false, false])) =
     none := by
   rfl
@@ -90,7 +90,7 @@ example :
 -- Non-canonical framing is rejected by `encryptThenMAC.decrypt`.
 example :
     echoPrfEtM.decrypt 2
-      (encPair encBits encBits ([true, false], [false, true, true, false]))
+      (encProd encBits encBits ([true, false], [false, true, true, false]))
       [false, true] =
     none := by
   rfl
@@ -107,7 +107,7 @@ def zeroCPAAdversary : OracleDistinguisher :=
   fun _ _ => ProbOracleComp.sample (pure false)
 
 theorem isOraclePPT_zeroCPAAdversary : IsOraclePPT encBool zeroCPAAdversary := by
-  have hbody : IsPPTOn (encPair encUnary encBits) encBool
+  have hbody : IsPPTOn (encProd encUnary encBits) encBool
       (fun _ : ℕ × List Bool => (pure false : ProbComp Bool)) :=
     (ComputableInPolyTime.const false).isPPTOn
   exact hbody.isOraclePPTOn.isOraclePPT
@@ -123,7 +123,7 @@ def zeroCIAdversary : CIAdversary :=
 theorem isOraclePPT_zeroCIAdversary : IsOraclePPT encBits zeroCIAdversary := by
   have hrep : ComputableInPolyTime
       (fun p : ℕ × List Bool => List.replicate p.1 false)
-      (encPair encUnary encBits) encBits := by polytime
+      (encProd encUnary encBits) encBits := by polytime
   exact hrep.isPPTOn.isOraclePPTOn.isOraclePPT
 
 -- Composed closed-game `IsPPT` and Theorem 9.2 / Theorem 5.2 reduction `IsOraclePPT` certificates

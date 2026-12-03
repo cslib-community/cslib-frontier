@@ -21,7 +21,7 @@ The levels `Σₖ` and `Πₖ` of the polynomial hierarchy are defined like `NP`
 over certificates [Arora and Barak, Definition 5.3][AroraBarak09], [Wrathall][Wrathall1976]:
 `A ∈ SigmaP k enc` when there are polynomials `p₁, …, pₖ` and a function
 `V : α × List Bool → Bool`, computable in polynomial time on inputs
-`encPair enc encBits (a, w) = frame (enc a) ++ w`, such that
+`encProd enc encBits (a, w) = delimit (enc a) ++ w`, such that
 `a ∈ A ↔ ∃ w₁, ∀ w₂, ∃ w₃, …, V (a, w₁ ++ w₂ ++ ⋯ ++ wₖ) = true`, where `wᵢ` ranges over the
 strings of length `pᵢ (enc a).length`. `PiP k enc` is the same with a universal quantifier
 first, and `PH enc` is the union of the levels `SigmaP k enc` [Stockmeyer][Stockmeyer1976].
@@ -196,7 +196,7 @@ certificates, the first existential [Arora and Barak, Definition 5.3][AroraBarak
 [Wrathall][Wrathall1976]. -/
 def SigmaP (k : ℕ) (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ (ps : List (Polynomial ℕ)) (V : α × List Bool → Bool), ps.length = k ∧
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧
       IsAlternatingVerifier enc true ps V A}
 
 /-- The level `Πₖ` of the polynomial hierarchy, with respect to the encoding `enc` of instances:
@@ -205,7 +205,7 @@ certificates, the first universal [Arora and Barak, Definition 5.3][AroraBarak09
 [Wrathall][Wrathall1976]. -/
 def PiP (k : ℕ) (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ (ps : List (Polynomial ℕ)) (V : α × List Bool → Bool), ps.length = k ∧
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧
       IsAlternatingVerifier enc false ps V A}
 
 /-- The polynomial hierarchy: the union of the levels `Σₖ` [Stockmeyer][Stockmeyer1976],
@@ -216,13 +216,13 @@ variable {k : ℕ}
 
 theorem mem_SigmaP : A ∈ SigmaP k enc ↔
     ∃ (ps : List (Polynomial ℕ)) (V : α × List Bool → Bool), ps.length = k ∧
-      ComputableInPolyTime V (encPair enc encBits) encBool ∧
+      ComputableInPolyTime V (encProd enc encBits) encBool ∧
         IsAlternatingVerifier enc true ps V A :=
   Iff.rfl
 
 theorem mem_PiP : A ∈ PiP k enc ↔
     ∃ (ps : List (Polynomial ℕ)) (V : α × List Bool → Bool), ps.length = k ∧
-      ComputableInPolyTime V (encPair enc encBits) encBool ∧
+      ComputableInPolyTime V (encProd enc encBits) encBool ∧
         IsAlternatingVerifier enc false ps V A :=
   Iff.rfl
 

@@ -43,7 +43,7 @@ example : (ProbComp.eval (sampleDyadicCoin 3 7) true).toReal = 1 := by
   norm_num [eval_sampleDyadicCoin_true_toReal, show dyadicSize 3 = 4 by decide]
 
 -- Named samplers compose with captured inputs and arithmetic on the sampled unary index.
-example : IsPPTOn (encPair encUnary encUnary) encBool (fun p : ℕ × ℕ => do
+example : IsPPTOn (encProd encUnary encUnary) encBool (fun p : ℕ × ℕ => do
     let index ← sampleBoundedIndex (p.1 * p.1 + 1)
     let bit ← sampleDyadicCoin (p.1 + p.2) (index + p.2)
     return bit && decide (index < p.2)) := by
@@ -51,7 +51,7 @@ example : IsPPTOn (encPair encUnary encUnary) encBool (fun p : ℕ × ℕ => do
 
 example : ComputableInPolyTime
     (fun p : ℕ × List Bool => BitString.boundedBinaryValue (dyadicSize (p.1 + 1)) p.2)
-    (encPair encUnary encBits) encUnary := by fun_prop
+    (encProd encUnary encBits) encUnary := by fun_prop
 
 -- A raw word's unbounded numeric value has no polynomial unary-output certificate.
 example : True := by

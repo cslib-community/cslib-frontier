@@ -30,13 +30,13 @@ theorem length_truncHash (k x : List Bool) : (truncHash k x).length = k.length :
 
 theorem computableInPolyTime_truncHash :
     ComputableInPolyTime (fun p : List Bool × List Bool => truncHash p.1 p.2)
-      (encPair encBits encBits) encBits := by
+      (encProd encBits encBits) encBits := by
   unfold truncHash
   polytime
 
 /-- The certificates apply to the toy hash. -/
 example : ComputableInPolyTime (fun p : List Bool × List (List Bool) × ℕ =>
-    merklePath truncHash p.1 p.2.1 p.2.2) (encPair encBits (encPair (encList encBits) encUnary))
+    merklePath truncHash p.1 p.2.1 p.2.2) (encProd encBits (encProd (encList encBits) encUnary))
     (encList encBits) :=
   computableInPolyTime_merklePath computableInPolyTime_truncHash length_truncHash
 
@@ -61,7 +61,7 @@ example : ∀ i < 4,
 -- Without a fixed path length, the hash input of an internal node opens as a leaf: here the
 -- root's own input at position `0` with the empty path.
 example : merkleRootOfPath truncHash key
-    (encPair encBits encBits ((merkleLevel truncHash key leaves 1).getD 0 [],
+    (encProd encBits encBits ((merkleLevel truncHash key leaves 1).getD 0 [],
       (merkleLevel truncHash key leaves 1).getD 1 [])) 0 [] = merkleRoot truncHash key leaves := by
   decide
 

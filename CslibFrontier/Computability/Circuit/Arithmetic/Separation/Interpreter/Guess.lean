@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Postpone
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.CircuitBound
 import Mathlib.Tactic.Ring
 
 /-!
@@ -475,12 +475,11 @@ theorem size_gw (ν : ℕ → ℕ) (pre : List Bool) (b N : ℕ) (n j : ℕ) (h 
   induction n generalizing j with
   | zero => simp [gw, Fm.code, Tree.size, size_num]
   | succ n ih =>
-    have h1 := ih (j + 1) (fun i hi => h i (by omega))
-    have h2 := size_ofBits (pre ++ KT.pw (ν (b + j)))
-    have h3 := h j (by omega)
-    simp only [KT.pw, List.length_append, List.length_replicate, List.length_singleton] at h2
-    simp only [gw, gbit, Fm.code, Tree.size, size_num, KT.pw]
-    nlinarith
+    have := ih (j + 1) (fun i hi => h i (by omega))
+    have := size_ofBits
+    have := h j (by omega)
+    circuit_bound [gw, gbit, Fm.code, Tree.size, size_num, List.length_append, KT.pw,
+      List.length_replicate, List.length_singleton]
 
 theorem size_gcomb (ν : ℕ → ℕ) (J : ℕ) (pre : List Bool) (N : ℕ) (n b : ℕ)
     (h : ∀ i < b + n + J, ν i ≤ N) :
@@ -488,40 +487,31 @@ theorem size_gcomb (ν : ℕ → ℕ) (J : ℕ) (pre : List Bool) (N : ℕ) (n b
   induction n generalizing b with
   | zero => simp [gcomb, Fm.code, Tree.size, size_num]
   | succ n ih =>
-    have h1 := ih (b + 1) (fun i hi => h i (by omega))
-    have h2 := size_gw ν pre b N J 0 (fun i hi => h _ (by omega))
-    simp only [gcomb, Fm.code, Tree.size, size_num]
-    nlinarith
+    have := ih (b + 1) (fun i hi => h i (by omega))
+    have := size_gw ν pre b N J 0 (fun i hi => h _ (by omega))
+    circuit_bound [gcomb, Fm.code, Tree.size, size_num]
 
 theorem size_gt (ν : ℕ → ℕ) (J B : ℕ) (K : KT R) (pre : List Bool) (N : ℕ)
     (h : ∀ i < B + J, ν i ≤ N) :
     (gt ν J B K pre).code.size ≤ (K.expand B).nds *
         ((J + 1) * (4 * (pre.length + K.ht + N) + 100)) := by
   induction K generalizing pre with
-  | none =>
-    simp only [gt, Fm.code, Tree.size, size_num, KT.expand, KT.nds, KT.ht]
-    nlinarith
+  | none => circuit_bound [gt, Fm.code, Tree.size, size_num, KT.expand, KT.nds, KT.ht]
   | leaf c =>
-    have h1 := size_gcomb ν J pre N B 0 (fun i hi => h i (by omega))
-    simp only [gt, KT.expand, KT.nds_comb, KT.ht, add_zero] at h1 ⊢
-    refine h1.trans ?_
+    have := size_gcomb ν J pre N B 0 (fun i hi => h i (by omega))
     have : 100 ≤ (J + 1) * (4 * (pre.length + N) + 100) := by nlinarith
-    nlinarith
+    circuit_bound [gt, KT.expand, KT.nds_comb, KT.ht]
   | node l r ihl ihr =>
-    have h1 := ihl (pre ++ [false])
-    have h2 := ihr (pre ++ [true])
-    simp only [List.length_append, List.length_singleton] at h1 h2
-    simp only [gt, Fm.code, Tree.size, size_num, KT.expand, KT.nds, KT.ht]
-    have mono : ∀ k ≤ max l.ht r.ht, (J + 1) * (4 * (pre.length + 1 + k + N) + 100) ≤
-        (J + 1) * (4 * (pre.length + (max l.ht r.ht + 1) + N) + 100) := fun k hk => by
-      apply Nat.mul_le_mul_left
-      omega
-    have e1 := mono l.ht (le_max_left _ _)
-    have e2 := mono r.ht (le_max_right _ _)
-    have e3 : 100 ≤ (J + 1) * (4 * (pre.length + (max l.ht r.ht + 1) + N) + 100) := by nlinarith
-    have e4 := h1.trans (Nat.mul_le_mul_left _ e1)
-    have e5 := h2.trans (Nat.mul_le_mul_left _ e2)
-    nlinarith
+    have hm {k} (hk : k ≤ max l.ht r.ht) : (J + 1) * (4 * (pre.length + 1 + k + N) + 100) ≤
+        (J + 1) * (4 * (pre.length + (max l.ht r.ht + 1) + N) + 100) :=
+      Nat.mul_le_mul_left _ (by omega)
+    have := (ihl (pre ++ [false])).trans (by
+      simpa using Nat.mul_le_mul_left _ (hm (le_max_left ..)))
+    have := (ihr (pre ++ [true])).trans (by
+      simpa using Nat.mul_le_mul_left _ (hm (le_max_right ..)))
+    have : 100 ≤ (J + 1) * (4 * (pre.length + (max l.ht r.ht + 1) + N) + 100) :=
+      le_trans (by omega) (Nat.le_mul_of_pos_left _ (Nat.succ_pos J))
+    circuit_bound [gt, Fm.code, Tree.size, size_num, KT.expand, KT.nds, KT.ht]
 
 end Sizes
 

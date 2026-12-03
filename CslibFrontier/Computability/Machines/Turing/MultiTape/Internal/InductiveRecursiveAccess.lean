@@ -87,7 +87,7 @@ def elabRecursiveAccess (eT : Ident) (ps : Array Ident)
       let wanted ← if j < i then pure bit else
         `((ComputableInDegree.of_finite
           (encIn := encBool) (encMid := encBool) Bool.not).comp $bit)
-      test ← `((ComputableInDegree.of_finite (encIn := encPair encBool encBool)
+      test ← `((ComputableInDegree.of_finite (encIn := encProd encBool encBool)
         (encMid := encBool) (fun pair : Bool × Bool => pair.1 && pair.2)).comp
           (($test).prod $wanted))
       raw ← `((ComputableInDegree.tail (enc₁ := encBool) (enc := encBits)).comp $raw)

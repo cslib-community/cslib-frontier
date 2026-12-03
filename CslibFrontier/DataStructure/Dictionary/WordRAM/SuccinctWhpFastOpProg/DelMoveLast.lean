@@ -172,7 +172,8 @@ private theorem fs1_moveLast_invs {c U V n_max b loc_del loc_last : ℕ}
     · exact ⟨hna1, hia1, m1, hv1⟩
   · -- `liveSlice` in `fs1`
     change ∃ lm1, ValidWhpSlice n_max (fs.liveInsCount b) (fs1.slices (fs.liveSliceIdx b)) lm1
-    dsimp only [fs1, fastDeleteRemove]
+    dsimp only [fs1, fastDeleteRemove, fastDeleteLiveSlice, fastDeleteOvermarsSlice,
+      fastDeleteRebuildSlice]
     rw [ite_update_apply_of_ne hne_lr, ite_update_apply_of_ne hne_lo, ite_update_apply_self]
     split_ifs
     exacts [⟨_, hv_l.delete_spec hv.hth hlic_le (hfp_lt _)⟩, ⟨lm, hv_l⟩]
@@ -181,7 +182,8 @@ private theorem fs1_moveLast_invs {c U V n_max b loc_del loc_last : ℕ}
     refine ⟨hins_om, ?_⟩
     change ∃ om1, ValidWhpSlice n_max (fs.overmarsInsCount b)
       (fs1.slices (fs.overmarsSliceIdx b)) om1
-    dsimp only [fs1, fastDeleteRemove]
+    dsimp only [fs1, fastDeleteRemove, fastDeleteLiveSlice, fastDeleteOvermarsSlice,
+      fastDeleteRebuildSlice]
     rw [ite_update_apply_of_ne hne_or, ite_update_apply_self, ite_update_apply_of_ne hne_lo.symm]
     split_ifs
     exacts [⟨_, hv_om.delete_spec hv.hth hins_om.le (hfp_lt _)⟩, ⟨om, hv_om⟩]
@@ -189,7 +191,8 @@ private theorem fs1_moveLast_invs {c U V n_max b loc_del loc_last : ℕ}
     obtain ⟨hins_r, rm, hv_r⟩ := hreb_fn hrbt
     refine ⟨(of_decide_eq_true hrbt).2.2.2.1, hins_r, ?_⟩
     change ∃ rm1, ValidWhpSlice n_max fs.rebInsCount (fs1.slices (fs.rebSliceIdx b)) rm1
-    dsimp only [fs1, fastDeleteRemove]
+    dsimp only [fs1, fastDeleteRemove, fastDeleteLiveSlice, fastDeleteOvermarsSlice,
+      fastDeleteRebuildSlice]
     rw [ite_update_apply_self, ite_update_apply_of_ne hne_or.symm,
       ite_update_apply_of_ne hne_lr.symm]
     split_ifs
@@ -217,7 +220,7 @@ private theorem reb_valid_after_moveSlices {c n_max b loc_del loc_last fp : ℕ}
   have hne_lr1 : fs1b.liveSliceIdx b ≠ fs1.rebSliceIdx b := hne_lr
   have hne_or1 : fs1b.overmarsSliceIdx b ≠ fs1.rebSliceIdx b := hne_or
   have hsl_r_eq : omPair.1 (fs1.rebSliceIdx b) = fs1.slices (fs1.rebSliceIdx b) := by
-    dsimp only [omPair, fastDeleteMoveSlices]
+    dsimp only [omPair, fastDeleteMoveSlices, fastDeleteMoveLiveSlice]
     split_ifs <;>
       simp only [Function.update_of_ne hne_or1.symm, Function.update_of_ne hne_lr1.symm] <;>
       rfl

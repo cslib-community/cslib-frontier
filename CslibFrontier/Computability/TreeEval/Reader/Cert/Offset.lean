@@ -147,25 +147,25 @@ private theorem iterate_bodyStep (ℓ k : ℕ) :
 
 /-- **The length of the body of a subtree**, `bodyLength ℓ e` from `(ℓ, e)`. -/
 private theorem bodyLength_inSpace :
-    ComputableInSpace (fun q : ℕ × ℕ => bodyLength q.1 q.2) (encPair encNat encNat) encNat
+    ComputableInSpace (fun q : ℕ × ℕ => bodyLength q.1 q.2) (encProd encNat encNat) encNat
       fun q => 65536 * (q.1 + q.2 + 1) := by
-  have hl : (fun q => (encPair encNat encNat q).length) ≼ fun q => 4096 * (q.1 + q.2 + 1) :=
+  have hl : (fun q => (encProd encNat encNat q).length) ≼ fun q => 4096 * (q.1 + q.2 + 1) :=
     .of_le fun q => by
       have := length_encNat_le_self q.1
       have := length_encNat_le_self q.2
       enc_len
-  have hstep : ComputableInSpace bodyStep (encPair encNat encNat) (encPair encNat encNat)
-      fun q => 64 * ((encPair encNat encNat q).length + 1) := by
-    have hl₀ : (fun q => (encPair encNat encNat q).length) ≼
-        fun q => 64 * ((encPair encNat encNat q).length + 1) := .of_le fun _ => by omega
+  have hstep : ComputableInSpace bodyStep (encProd encNat encNat) (encProd encNat encNat)
+      fun q => 64 * ((encProd encNat encNat q).length + 1) := by
+    have hl₀ : (fun q => (encProd encNat encNat q).length) ≼
+        fun q => 64 * ((encProd encNat encNat q).length + 1) := .of_le fun _ => by omega
     space [bodyStep]
   have hG := budget_comp tableLength_inSpace ((fst encNat encNat).weaken hl)
     (.of_le_linear 1 0 fun q => by omega)
   have hinit := budget_prod hG ((fst encNat encNat).weaken hl)
   have hlen (q : ℕ × ℕ) (k : ℕ) (hk : k ≤ q.2) :
-      (encPair encNat encNat (bodyStep^[k] (tableLength q.1, q.1))).length ≤
+      (encProd encNat encNat (bodyStep^[k] (tableLength q.1, q.1))).length ≤
         16 * (q.1 + q.2 + 1) := by
-    rw [iterate_bodyStep, length_encPair]
+    rw [iterate_bodyStep, length_encProd]
     have := length_tableLength_le q.1
     have := length_bodyLength_le q.1 k
     dsimp only
@@ -181,7 +181,7 @@ private theorem bodyLength_inSpace :
 
 /-- The encoding of tuples of frames. -/
 abbrev encFrameTuple : ℕ × Fin 4 × Bool × Fin 3 ↪ List Bool :=
-  encPair encNat (encFinEnum (Fin 4 × Bool × Fin 3))
+  encProd encNat (encFinEnum (Fin 4 × Bool × Fin 3))
 
 theorem encFrame_apply (fr : Frame) : encFrame fr = encFrameTuple (Frame.equiv fr) := rfl
 
@@ -214,10 +214,10 @@ theorem dirs_inSpace :
     ComputableInSpace (fun st : List Frame => st.foldl (fun acc fr => fr.dir :: acc) [])
       (encList encFrame) (encList encBool) fun st => 64 * ((encList encFrame st).length + 1) := by
   have hstep : ComputableInSpace (fun q : List Bool × Frame => q.2.dir :: q.1)
-      (encPair (encList encBool) encFrame) (encList encBool)
-      fun q => 2 * ((encPair (encList encBool) encFrame q).length + 1) := by
-    have hl₀ : (fun q => (encPair (encList encBool) encFrame q).length) ≼
-        fun q => 2 * ((encPair (encList encBool) encFrame q).length + 1) :=
+      (encProd (encList encBool) encFrame) (encList encBool)
+      fun q => 2 * ((encProd (encList encBool) encFrame q).length + 1) := by
+    have hl₀ : (fun q => (encProd (encList encBool) encFrame q).length) ≼
+        fun q => 2 * ((encProd (encList encBool) encFrame q).length + 1) :=
       .of_le fun _ => by omega
     have hd := budget_comp (frameFinite_inSpace (encB := encBool)
       fun y : Fin 4 × Bool × Fin 3 => y.1.val % 2 == 1)
@@ -253,11 +253,11 @@ private theorem foldl_pathStep' (ℓ : ℕ) (P : List Bool) (s : ℕ × ℕ) :
 
 private theorem pathStep'_inSpace :
     ComputableInSpace (fun q : (ℕ × ℕ × ℕ) × Bool => pathStep' q.1 q.2)
-      (encPair encNat3 encBool) encNat3
-      fun q => 2 ^ 20 * (q.1.1 + q.1.2.1 + (encPair encNat3 encBool q).length + 1) := by
+      (encProd encNat3 encBool) encNat3
+      fun q => 2 ^ 20 * (q.1.1 + q.1.2.1 + (encProd encNat3 encBool q).length + 1) := by
   let Bs (q : (ℕ × ℕ × ℕ) × Bool) :=
-    2 ^ 20 * (q.1.1 + q.1.2.1 + (encPair encNat3 encBool q).length + 1)
-  have hl : (fun q => (encPair encNat3 encBool q).length) ≼ Bs := .of_le fun _ => by
+    2 ^ 20 * (q.1.1 + q.1.2.1 + (encProd encNat3 encBool q).length + 1)
+  have hl : (fun q => (encProd encNat3 encBool q).length) ≼ Bs := .of_le fun _ => by
     dsimp only [Bs]; omega
   have hG := budget_comp tableLength_inSpace (f := fun q : (ℕ × ℕ × ℕ) × Bool => q.1.1)
     (Bs := Bs) (by space) (.of_le_linear 1 0 fun q => by dsimp only [Bs]; omega)
@@ -274,15 +274,15 @@ private theorem length_pathOffset_le (ℓ d : ℕ) (P : List Bool) :
 /-- **The offset of the node at a path**, `pathOffset ℓ d P` from `((ℓ, d), P)`. -/
 theorem pathOffset_inSpace :
     ComputableInSpace (fun q : (ℕ × ℕ) × List Bool => pathOffset q.1.1 q.1.2 q.2)
-      (encPair (encPair encNat encNat) (encList encBool)) encNat
+      (encProd (encProd encNat encNat) (encList encBool)) encNat
       fun q => 2 ^ 30 * (q.1.1 + q.1.2 +
-        (encPair (encPair encNat encNat) (encList encBool) q).length + 1) := by
+        (encProd (encProd encNat encNat) (encList encBool) q).length + 1) := by
   let Bs (q : (ℕ × ℕ) × List Bool) := 2 ^ 22 * (q.1.1 + q.1.2 +
-    (encPair (encPair encNat encNat) (encList encBool) q).length + 1)
-  have hl : (fun q => (encPair (encPair encNat encNat) (encList encBool) q).length) ≼ Bs :=
+    (encProd (encProd encNat encNat) (encList encBool) q).length + 1)
+  have hl : (fun q => (encProd (encProd encNat encNat) (encList encBool) q).length) ≼ Bs :=
     .of_le fun _ => by dsimp only [Bs]; omega
   have hinit : ComputableInSpace (fun q : (ℕ × ℕ) × List Bool => (q.1.1, q.1.2, 0))
-      (encPair (encPair encNat encNat) (encList encBool)) encNat3 Bs := by space
+      (encProd (encProd encNat encNat) (encList encBool)) encNat3 Bs := by space
   have hstate (q : (ℕ × ℕ) × List Bool) (j : ℕ) :
       (encNat3 ((q.2.take j).foldl pathStep' (q.1.1, q.1.2, 0))).length ≤
         8 * (q.1.1 + q.1.2 + 1) := by

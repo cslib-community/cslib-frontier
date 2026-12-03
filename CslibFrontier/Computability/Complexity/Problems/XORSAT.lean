@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.PolyTime.CSP.AffineEquation
 public import CslibFrontier.Computability.Complexity.Problems.XORSAT.Dense
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.BigOperators.Group.List.Basic
 
 /-!
@@ -99,12 +100,6 @@ theorem width_compile (F : System) : Dense.Width (compile F).width (compile F).r
   obtain ⟨e, _, rfl⟩ := List.mem_map.mp hr
   exact List.length_map _
 
-private theorem dot_map (l : List ℕ) (f g : ℕ → Bool) :
-    Dense.dot (l.map f) (l.map g) = (l.map fun v => f v * g v).sum := by
-  induction l with
-  | nil => rfl
-  | cons v l ih => simp only [List.map_cons, Dense.dot, List.sum_cons, ih]
-
 private theorem sum_single (l : List ℕ) (hl : l.Nodup) (v : ℕ) (a : ℕ → Bool) :
     (l.map fun w => Decidable.decide (v = w) * a w).sum =
       if v ∈ l then a v else 0 := by
@@ -128,9 +123,9 @@ private theorem sum_coefficients (l vs : List ℕ) (hl : l.Nodup)
 
 /-- Compiled rows evaluate exactly as their sparse input equations, including repetitions. -/
 theorem dot_compile_row (F : System) (e : AffineEquation ℕ) (he : e ∈ F) (a : ℕ → Bool) :
-    Dense.dot ((labels F).map (coefficient e.vars)) ((labels F).map a) =
+    Cslib.BitString.listDot ((labels F).map (coefficient e.vars)) ((labels F).map a) =
       (e.vars.map a).sum := by
-  rw [dot_map]
+  rw [Cslib.BitString.listDot_map]
   exact sum_coefficients _ _ (nodup_labels F)
     (fun v hv => mem_labels.mpr ⟨e, he, hv⟩) a
 
@@ -169,23 +164,11 @@ theorem satisfiable_compile_iff (F : System) :
 theorem solve_eq_true_iff (F : System) : solve F = true ↔ Satisfiable F := by
   rw [solve, Dense.decide_eq_true_iff, and_iff_right (width_compile F), satisfiable_compile_iff]
 
-private theorem labels_polyTime :
-    ComputableInPolyTime labels encoding (encList encNat) := by
-  unfold labels encoding
-  fun_prop
-
 /-- The sum of a list of bits in the Boolean ring, their parity, is polynomial-time. -/
 theorem computableInPolyTime_sum :
     ComputableInPolyTime (fun l : List Bool => l.sum) encBits encBool := by
-  simpa only [List.sum_eq_foldl, Bool.add_eq_xor, Bool.zero_eq_false] using
-    ComputableInPolyTime.bitsFoldlWithInput Bool.xor
-      (ComputableInPolyTime.id' (encIn := encBits))
-      (ComputableInPolyTime.const false)
-
-@[fun_prop] private theorem coefficient_polyTime : ComputableInPolyTime
-    (fun q : List ℕ × ℕ => coefficient q.1 q.2)
-      (encPair (encList encNat) encNat) encBool :=
-  computableInPolyTime_sum.comp (by fun_prop)
+  simp only [List.sum_eq_foldl, Bool.add_eq_xor, Bool.zero_eq_false]
+  polytime
 
 section
 open scoped _root_.Cslib.Complexity.XORSAT.Dense
@@ -193,11 +176,8 @@ open scoped _root_.Cslib.Complexity.XORSAT.Dense
 /-- Label compression is itself a native polynomial-time computation. Binary labels are only
 compared, never expanded into a table indexed by their numerical value. -/
 theorem computableInPolyTime_compile : ComputableInPolyTime compile encoding Dense.encInput := by
-  have hvars := labels_polyTime
-  have hcoeff := coefficient_polyTime
-  unfold compile
-  unfold encoding at hvars ⊢
-  fun_prop
+  have := computableInPolyTime_sum
+  polytime [compile, labels, coefficient, encoding]
 
 end
 

@@ -19,6 +19,7 @@ public import Mathlib.Order.Monotone.Basic
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.MeasureTheory.Integral.IntervalPrimitive
+import CslibFrontier.Foundations.Topology.NonnegSumCompact
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Calculus.Deriv.Add
@@ -162,19 +163,6 @@ structure IsAdmissibleUtility (u : ℝ → ℝ) : Prop where
   strictMonoOn : StrictMonoOn u (Ici 0)
   /-- Differentiability within `[0, ∞)` (including a finite right derivative at `0`). -/
   differentiableOn : DifferentiableOn ℝ u (Ici 0)
-
-/-! ### First-order local-maximum helper -/
-
-private theorem hasDerivWithinAt_nonpos_of_isMaxOn_Icc {φ : ℝ → ℝ} {d δ : ℝ} (hδ : 0 < δ)
-    (hd : HasDerivWithinAt φ d (Ici 0) 0) (hmax : ∀ t ∈ Icc 0 δ, φ t ≤ φ 0) : d ≤ 0 := by
-  have hlim : Tendsto (slope φ 0) (𝓝[>] 0) (𝓝 d) := by
-    have h1 := hasDerivWithinAt_iff_tendsto_slope.mp (hd.mono Ioi_subset_Ici_self)
-    simpa only [Set.sdiff_singleton_eq_self (notMem_Ioi.mpr le_rfl)] using h1
-  have hle : ∀ᶠ t in 𝓝[>] 0, slope φ 0 t ≤ 0 := by
-    filter_upwards [Ioc_mem_nhdsGT hδ] with t ht
-    rw [slope_def_field, sub_zero]
-    exact div_nonpos_of_nonpos_of_nonneg (sub_nonpos.mpr (hmax t ⟨ht.1.le, ht.2⟩)) ht.1.le
-  exact le_of_tendsto hlim hle
 
 namespace IsAdmissibleUtility
 
@@ -400,13 +388,8 @@ variable [Fintype ι]
 
 /-- The feasible allocation simplex `{d | G.IsFeasibleAllocation d}` is compact. -/
 theorem isCompact_isFeasibleAllocation {G : KellyGame ι} :
-    IsCompact {d : ι → ℝ | G.IsFeasibleAllocation d} := by
-  refine (isCompact_univ_pi fun _ : ι => isCompact_Icc).of_isClosed_subset
-    (?_) (fun d hd i _ => ⟨hd.1 i, G.isFeasibleAllocation_le_capacity hd i⟩)
-  refine (?_ : IsClosed {d : ι → ℝ | ∀ i, 0 ≤ d i}).inter
-    (isClosed_le (continuous_finsetSum _ fun i _ => continuous_apply i) continuous_const)
-  simpa only [Set.ofPred_forall] using
-    isClosed_iInter fun i => isClosed_le continuous_const (continuous_apply i)
+    IsCompact {d : ι → ℝ | G.IsFeasibleAllocation d} :=
+  isCompact_nonneg_sum_le G.capacity
 
 private theorem nonempty_feasibleAllocation {G : KellyGame ι} (hC : 0 ≤ G.capacity) :
     ({d : ι → ℝ | G.IsFeasibleAllocation d}).Nonempty :=
@@ -507,7 +490,8 @@ theorem IsSocialOptimum.swap_deriv_le {G : KellyGame ι} {d : ι → ℝ} (hd : 
     rw [hd₁j, sum_comp_update_eq G.utility d i (d i - t)] at h1
     simp only [welfare, φ, sub_zero, add_zero] at hle ⊢
     linarith
-  linarith [hasDerivWithinAt_nonpos_of_isMaxOn_Icc hdi hφ_deriv hφ_max]
+  linarith [hasDerivWithinAt_nonpos_of_eventually_le hφ_deriv
+    (Filter.mem_of_superset (Icc_mem_nhdsGE hdi) hφ_max)]
 
 private theorem simplex_kkt_of_maximizer {G : KellyGame ι} (hC : 0 < G.capacity)
     {f f' : ι → ℝ → ℝ}
@@ -1019,71 +1003,35 @@ theorem isNashEquilibrium_iff_kkt {G : KellyGame ι} (hC : 0 < G.capacity)
     simp only [allocation, price]
     rw [hW, hs_eq]
     field_simp
+  -- For each user `i` facing positive competing bids, the payoff of bidding `t` is concave in `t`
+  -- with slope `U_i'(d_i) (1 - d_i / C) / μ - 1` at `w i`.
+  have hbr_iff : ∀ i, (∀ j, 0 ≤ w j) → 0 < ∑ j ∈ Finset.univ.erase i, w j →
+      ((∀ t, 0 ≤ t → G.payoff (Function.update w i t) i ≤ G.payoff w i) ↔
+        derivWithin (G.utility i) (Ici 0) (G.allocation w i) *
+            (1 - G.allocation w i / G.capacity) ≤ G.price w ∧
+          (0 < G.allocation w i → derivWithin (G.utility i) (Ici 0) (G.allocation w i) *
+            (1 - G.allocation w i / G.capacity) = G.price w)) := by
+    intro i hw hs
+    obtain ⟨hμpos, halloc_eq, hfac⟩ := hfactor i (hw i) hs
+    have hd := hasDerivWithinAt_userPayoff hC hs (hw i) (hU i)
+    rw [halloc_eq, hfac] at hd
+    have hiff := (strictConcaveOn_userPayoff hC hs (hU i)).concaveOn.isMaxOn_Ici_iff (hw i) hd
+    have hpos : 0 < w i ↔ 0 < G.allocation w i := by
+      have hWpos : 0 < ∑ j, w j := by
+        rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i)]; linarith [hw i]
+      rw [allocation, div_pos_iff_of_pos_right hWpos, mul_pos_iff_of_pos_left hC]
+    rw [← mul_div_assoc, sub_nonpos, div_le_one hμpos, sub_eq_zero,
+      div_eq_one_iff_eq hμpos.ne', hpos] at hiff
+    rw [← hiff, isMaxOn_iff]
+    exact forall₂_congr fun t _ => by rw [hpayoff_eq, hpayoff_self]
   constructor
   · intro hne
     have herase : ∀ i, 0 < ∑ j ∈ Finset.univ.erase i, w j :=
       fun i => hne.sum_erase_pos hC (fun j => (hU j).strictMonoOn) i
-    refine ⟨hne.1, herase, ?_, ?_⟩
-    · intro i
-      set s := ∑ j ∈ Finset.univ.erase i, w j
-      obtain ⟨hμpos, halloc_eq, hfac⟩ := hfactor i (hne.1 i) (herase i)
-      have hd := hasDerivWithinAt_userPayoff hC (herase i) (hne.1 i) (hU i)
-      rw [halloc_eq, hfac] at hd
-      have hφ_deriv : HasDerivWithinAt
-          (fun δ => G.utility i (G.capacity * (w i + δ) / ((w i + δ) + s)) - (w i + δ))
-          (derivWithin (G.utility i) (Ici 0) (G.allocation w i) *
-            ((1 - G.allocation w i / G.capacity) / G.price w) - 1) (Ici 0) 0 := by
-        have hd' : HasDerivWithinAt (fun x => G.utility i (G.capacity * x / (x + s)) - x)
-            (derivWithin (G.utility i) (Ici 0) (G.allocation w i) *
-              ((1 - G.allocation w i / G.capacity) / G.price w) - 1) (Ici 0) (w i + 0) := by
-          simpa only [add_zero] using hd
-        simpa only [Function.comp_def, mul_one] using
-          hd'.comp 0 ((hasDerivAt_id' (0 : ℝ)).const_add (w i)).hasDerivWithinAt fun δ hδ =>
-            add_nonneg (hne.1 i) hδ
-      have hφ_max : ∀ δ ∈ Icc (0 : ℝ) 1,
-          G.utility i (G.capacity * (w i + δ) / ((w i + δ) + s)) - (w i + δ) ≤
-          G.utility i (G.capacity * (w i + 0) / ((w i + 0) + s)) - (w i + 0) := fun δ hδ => by
-        simpa only [add_zero, hpayoff_eq, hpayoff_self] using
-          hne.2 i (w i + δ) (by linarith [hne.1 i, hδ.1])
-      have hle0 := hasDerivWithinAt_nonpos_of_isMaxOn_Icc zero_lt_one hφ_deriv hφ_max
-      exact (div_le_one hμpos).mp (by simpa only [mul_div_assoc] using sub_nonpos.mp hle0)
-    · intro i hdi
-      set s := ∑ j ∈ Finset.univ.erase i, w j
-      obtain ⟨hμpos, halloc_eq, hfac⟩ := hfactor i (hne.1 i) (herase i)
-      have hWpos : 0 < ∑ j, w j := by
-        rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i)]; linarith [hne.1 i, herase i]
-      have hwi_pos : 0 < w i :=
-        (mul_pos_iff_of_pos_left hC).mp ((div_pos_iff_of_pos_right hWpos).mp hdi)
-      have hd := (hasDerivWithinAt_userPayoff hC (herase i) (hne.1 i) (hU i)).hasDerivAt
-        (Ici_mem_nhds hwi_pos)
-      rw [halloc_eq, hfac] at hd
-      have hmax : IsLocalMax (fun x => G.utility i (G.capacity * x / (x + s)) - x) (w i) := by
-        filter_upwards [Ioi_mem_nhds hwi_pos] with t ht
-        simpa only [hpayoff_eq, hpayoff_self] using hne.2 i t ht.le
-      have hzero := hmax.hasDerivAt_eq_zero hd
-      rwa [← mul_div_assoc, sub_eq_zero, div_eq_one_iff_eq hμpos.ne'] at hzero
+    have h := fun i => (hbr_iff i hne.1 (herase i)).1 (hne.2 i)
+    exact ⟨hne.1, herase, fun i => (h i).1, fun i => (h i).2⟩
   · rintro ⟨hw, herase, hle, heq⟩
-    refine ⟨hw, fun i t ht => ?_⟩
-    set s := ∑ j ∈ Finset.univ.erase i, w j
-    obtain ⟨hμpos, halloc_eq, hfac⟩ := hfactor i (hw i) (herase i)
-    have hd := hasDerivWithinAt_userPayoff hC (herase i) (hw i) (hU i)
-    rw [halloc_eq, hfac] at hd
-    have htan :=
-      (strictConcaveOn_userPayoff hC (herase i) (hU i)).concaveOn.le_add_mul_of_hasDerivWithinAt
-        (hw i) ht hd
-    have hterm :
-        (derivWithin (G.utility i) (Ici 0) (G.allocation w i) *
-          ((1 - G.allocation w i / G.capacity) / G.price w) - 1) * (t - w i) ≤ 0 := by
-      rcases eq_or_lt_of_le (hw i) with hwi0 | hwi_pos
-      · rw [← hwi0, sub_zero]
-        refine mul_nonpos_of_nonpos_of_nonneg ?_ ht
-        simpa only [sub_nonpos, ← mul_div_assoc, div_le_one hμpos] using hle i
-      · have hWpos : 0 < ∑ j, w j := by
-          rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i)]; linarith [herase i]
-        have hdi : 0 < G.allocation w i := div_pos (mul_pos hC hwi_pos) hWpos
-        rw [← mul_div_assoc, heq i hdi, div_self hμpos.ne', sub_self, zero_mul]
-    rw [hpayoff_eq, hpayoff_self]
-    linarith
+    exact ⟨hw, fun i => (hbr_iff i hw (herase i)).2 ⟨hle i, heq i⟩⟩
 
 /-- **Existence and uniqueness of the price-anticipating Nash equilibrium and equivalence with
 `GAME`** ([Johari2007], §21.2, Theorem 21.2; [JohariTsitsiklis2004]): for `2 ≤ Fintype.card ι`,

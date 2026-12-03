@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.Range
+public import CslibFrontier.Algorithms.WordRAM.ResidualBfs
+public import CslibFrontier.Computability.WordRAM.Realization.ArrayFill
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -165,21 +167,9 @@ private theorem preservesAt_readResCap (a : ℕ) (d : ((ℕ × ℕ) × ℕ) × �
   exact preservesAt_ite _ (preservesAt_pure _ _) (preservesAt_pure _ _)
 
 /-- Inner BFS neighbor-relaxation step scanning target node `v`. -/
-@[expose] def bfsInnerStep (d : (((ℕ × ℕ) × ℕ) × ℕ) × ℕ) : Memory.Prog ℕ := do
-  let n := BfsInnerArgs.n d
-  let m := BfsInnerArgs.m d
-  let layer := BfsInnerArgs.layer d
-  let u := BfsInnerArgs.u d
-  let v := d.2
-  let M := splitCount n
-  let dv ← Memory.read (distBase n + v)
-  let rc ← readResCap (((n, m), u), v)
-  if dv = M ∧ 0 < rc then
-    Memory.write (distBase n + v) (layer + 1)
-    Memory.write (parBase n + v) u
-    pure (v + 1)
-  else
-    pure (v + 1)
+@[expose] def bfsInnerStep (d : (((ℕ × ℕ) × ℕ) × ℕ) × ℕ) : Memory.Prog ℕ :=
+  ResidualBfs.visitNeighbor (fun c => splitCount c.1)
+    (fun c i => distBase c.1 + i) (fun c i => parBase c.1 + i) readResCap d
 
 private theorem bfsInnerStep_realizes :
     Realizes .exact bfsInnerStep (WordEncoding.encode (α := (((ℕ × ℕ) × ℕ) × ℕ) × ℕ))
@@ -187,33 +177,25 @@ private theorem bfsInnerStep_realizes :
       (fun w d _ => Fits w (octWorkspace d.1.1.1.1) ∧ d.1.1.2 < splitCount d.1.1.1.1 ∧
         d.1.2 < splitCount d.1.1.1.1 ∧ d.2 < splitCount d.1.1.1.1)
       (fun _ _ => 0) := by
-  unfold bfsInnerStep
+  unfold bfsInnerStep ResidualBfs.visitNeighbor
   realize [readResCap_realizes]
   all_goals
     obtain ⟨hw, hl, hu, hv⟩ := h
+    rcases d with ⟨⟨⟨⟨n, m⟩, layer⟩, u⟩, v⟩
     dsimp -failIfUnchanged only [octWorkspace, distBase, parBase, flowBase, splitCount,
       BfsInnerArgs.n, BfsInnerArgs.m, BfsInnerArgs.layer, BfsInnerArgs.u] at *
-    have hsq := splitCount_sq d.1.1.1.1
+    have hsq := splitCount_sq n
     first | omega | (apply hw.of_le; omega)
 
 theorem clientResult_bfsInnerStep (d : (((ℕ × ℕ) × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (bfsInnerStep d) = d.2 + 1 := by
-  unfold bfsInnerStep
+  unfold bfsInnerStep ResidualBfs.visitNeighbor
   rw [clientResult_bind_read, clientResult_bind]
   split_ifs <;> simp only [clientResult_bind_write, clientResult_pure]
 
 /-- Middle BFS frontier scan checking node `u` at distance `layer`. -/
-@[expose] def bfsMidStep (d : ((ℕ × ℕ) × ℕ) × ℕ) : Memory.Prog ℕ := do
-  let n := SplitNetArgs.n d
-  let m := SplitNetArgs.m d
-  let layer := SplitNetArgs.arg1 d
-  let u := d.2
-  let du ← Memory.read (distBase n + u)
-  if du = layer then
-    let _ ← iterate bfsInnerStep (((n, m), layer), u) (splitCount n) 0
-    pure (u + 1)
-  else
-    pure (u + 1)
+@[expose] def bfsMidStep (d : ((ℕ × ℕ) × ℕ) × ℕ) : Memory.Prog ℕ :=
+  ResidualBfs.visitVertex (fun c => splitCount c.1) (fun c i => distBase c.1 + i) bfsInnerStep d
 
 private theorem bfsMidStep_realizes :
     Realizes .exact bfsMidStep (WordEncoding.encode (α := ((ℕ × ℕ) × ℕ) × ℕ))
@@ -221,15 +203,18 @@ private theorem bfsMidStep_realizes :
       (fun w d _ => Fits w (octWorkspace d.1.1.1) ∧ d.1.2 < splitCount d.1.1.1 ∧
         d.2 < splitCount d.1.1.1)
       (fun _ _ => 0) := by
-  unfold bfsMidStep
+  unfold bfsMidStep ResidualBfs.visitVertex
   realize [bfsInnerStep_realizes]
   all_goals
     obtain ⟨hw, hl, hu⟩ := h
     dsimp -failIfUnchanged only [octWorkspace, distBase, flowBase, splitCount,
       SplitNetArgs.n, SplitNetArgs.m, SplitNetArgs.arg1] at *
-    have hsq := splitCount_sq d.1.1.1
-    try omega
-    try (apply hw.of_le; omega)
+    try
+      solve
+      | rcases d with ⟨⟨⟨n, m⟩, layer⟩, u⟩
+        dsimp only at *
+        have hsq := splitCount_sq n
+        first | omega | (apply hw.of_le; omega)
   refine iterationSafe_of_stepInv _ _ w _
     (fun rem (v : ℕ) _ => v + rem = splitCount d.1.1.1) ?_ (Nat.zero_add _)
   intro rem v t hsum
@@ -240,25 +225,20 @@ private theorem bfsMidStep_realizes :
 
 theorem clientResult_bfsMidStep (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (bfsMidStep d) = d.2 + 1 := by
-  unfold bfsMidStep
+  unfold bfsMidStep ResidualBfs.visitVertex
   rw [clientResult_bind_read]
   split_ifs <;> simp only [clientResult_bind, clientResult_pure]
 
 /-- Outer BFS layer step advancing from `layer` to `layer + 1`. -/
-@[expose] def bfsLayerStep (d : (ℕ × ℕ) × ℕ) : Memory.Prog ℕ := do
-  let n := GraphStepArgs.n d
-  let m := GraphStepArgs.m d
-  let layer := d.2
-  let _ ← Memory.read 0
-  let _ ← iterate bfsMidStep ((n, m), layer) (splitCount n) 0
-  pure (layer + 1)
+@[expose] def bfsLayerStep (d : (ℕ × ℕ) × ℕ) : Memory.Prog ℕ :=
+  ResidualBfs.visitLayer (fun c => splitCount c.1) bfsMidStep d
 
 private theorem bfsLayerStep_realizes :
     Realizes .exact bfsLayerStep (WordEncoding.encode (α := (ℕ × ℕ) × ℕ))
       (WordEncoding.encode (α := ℕ))
       (fun w d _ => Fits w (octWorkspace d.1.1) ∧ d.2 < splitCount d.1.1)
       (fun _ _ => 0) := by
-  unfold bfsLayerStep
+  unfold bfsLayerStep ResidualBfs.visitLayer
   realize [bfsMidStep_realizes]
   all_goals
     obtain ⟨hw, hl⟩ := h
@@ -274,21 +254,16 @@ private theorem bfsLayerStep_realizes :
   omega
 
 /-- Layered residual-graph BFS computing shortest distances and parents from source `0`. -/
-@[expose] def bfsProg (d : ℕ × ℕ) : Memory.Prog Unit := do
-  let n := d.1
-  let M := splitCount n
-  fillRange ((distBase n, M), M)
-  Memory.write (distBase n) 0
-  Memory.write (parBase n) 0
-  let _ ← iterate bfsLayerStep d (M - 1) 0
-  pure ()
+@[expose] def bfsProg (d : ℕ × ℕ) : Memory.Prog Unit :=
+  ResidualBfs.search (fun c => splitCount c.1)
+    (fun c i => distBase c.1 + i) (fun c i => parBase c.1 + i) bfsLayerStep (d, 0)
 
 private theorem bfsProg_realizes :
     Realizes .exact bfsProg (WordEncoding.encode (α := ℕ × ℕ))
       (WordEncoding.encode (α := Unit))
       (fun w d _ => Fits w (octWorkspace d.1)) (fun _ _ => 0) := by
-  unfold bfsProg
-  realize [fillRange_realizes, bfsLayerStep_realizes]
+  unfold bfsProg ResidualBfs.search
+  realize [realizes_fillConstProg_of_fits, bfsLayerStep_realizes]
   all_goals
     dsimp -failIfUnchanged only [octWorkspace, parBase, distBase, flowBase, splitCount] at *
     have hsq := splitCount_sq d.1
@@ -297,7 +272,7 @@ private theorem bfsProg_realizes :
   refine iterationSafe_of_stepInv _ _ w _
     (fun rem (layer : ℕ) _ => layer + rem = splitCount d.1 - 1) ?_ (Nat.zero_add _)
   intro rem layer t hsum
-  dsimp -failIfUnchanged only [bfsLayerStep, octWorkspace, splitCount] at *
+  dsimp -failIfUnchanged only [bfsLayerStep, ResidualBfs.visitLayer, octWorkspace, splitCount] at *
   refine ⟨⟨h, by omega⟩, ?_⟩
   simp only [client_simps]
   omega
@@ -307,24 +282,24 @@ theorem preservesAt_bfsProg {a : ℕ} {d : ℕ × ℕ}
     PreservesAt a (bfsProg d) := by
   have h1 : a < distBase d.1 ∨ distBase d.1 + splitCount d.1 ≤ a := by
     dsimp only [parBase] at ha; omega
-  unfold bfsProg
-  refine preservesAt_bind (preservesAt_fillRange h1) fun _ => ?_
+  unfold bfsProg ResidualBfs.search
+  refine preservesAt_bind (preservesAt_fillConstProg h1) fun _ => ?_
   refine preservesAt_bind (preservesAt_write _ (by dsimp only [parBase, splitCount] at ha ⊢; omega))
     fun _ => ?_
   refine preservesAt_bind (preservesAt_write _ (by dsimp only [parBase, splitCount] at ha ⊢; omega))
     fun _ => ?_
   refine preservesAt_bind (preservesAt_iterate_nat fun layer _ => ⟨?_, fun s => ?_⟩)
     fun _ => preservesAt_pure _ _
-  · unfold bfsLayerStep
+  · unfold bfsLayerStep ResidualBfs.visitLayer
     refine preservesAt_bind (preservesAt_read _ _) fun _ => ?_
     refine preservesAt_bind (preservesAt_iterate_nat fun u _ => ⟨?_, fun s => ?_⟩)
       fun _ => preservesAt_pure _ _
-    · unfold bfsMidStep
+    · unfold bfsMidStep ResidualBfs.visitVertex
       refine preservesAt_bind (preservesAt_read _ _) fun _ => ?_
       refine preservesAt_ite _ ?_ (preservesAt_pure _ _)
       refine preservesAt_bind (preservesAt_iterate_nat fun v hv => ⟨?_, fun s => ?_⟩)
         fun _ => preservesAt_pure _ _
-      · unfold bfsInnerStep
+      · unfold bfsInnerStep ResidualBfs.visitNeighbor
         refine preservesAt_bind (preservesAt_read _ _) fun _ => ?_
         refine preservesAt_bind (preservesAt_readResCap a _) fun _ => ?_
         refine preservesAt_ite _ ?_ (preservesAt_pure _ _)
@@ -337,7 +312,7 @@ theorem preservesAt_bfsProg {a : ℕ} {d : ℕ × ℕ}
           fun _ => preservesAt_pure _ _
       · exact clientResult_bfsInnerStep _ s
     · exact clientResult_bfsMidStep _ s
-  · unfold bfsLayerStep
+  · unfold bfsLayerStep ResidualBfs.visitLayer
     simp only [client_simps]
 
 /-- Walk one parent edge back from `cur` and push one unit of flow. -/
@@ -476,7 +451,7 @@ theorem clientResult_extractSepStep (d : ℕ × (ℕ × ℕ)) (s : Memory.State)
 @[expose] def minSepProg (d : ℕ × ℕ) : Memory.Prog ℕ := do
   let n := d.1
   let M := splitCount n
-  fillRange ((flowBase n, 0), M * M)
+  fillConstProg (flowBase n) 0 (M * M)
   let _ ← iterate augRoundStep d n 0
   bfsProg d
   let res ← iterate extractSepStep n n (0, 0)
@@ -487,7 +462,8 @@ theorem minSepProg_realizes :
       (WordEncoding.encode (α := ℕ))
       (fun w d _ => Fits w (octWorkspace d.1)) (fun _ _ => 0) := by
   unfold minSepProg
-  realize [fillRange_realizes, augRoundStep_realizes, bfsProg_realizes, extractSepStep_realizes]
+  realize [realizes_fillConstProg_of_fits, augRoundStep_realizes, bfsProg_realizes,
+    extractSepStep_realizes]
   all_goals
     dsimp -failIfUnchanged only [octWorkspace, flowBase, splitCount] at *
     have hsq := splitCount_sq d.1
@@ -512,7 +488,7 @@ theorem minSepProg_realizes :
 theorem preservesAt_minSepProg {a : ℕ} {d : ℕ × ℕ} (ha : a < flowBase d.1) :
     PreservesAt a (minSepProg d) := by
   unfold minSepProg
-  refine preservesAt_bind (preservesAt_fillRange (Or.inl ha)) fun _ => ?_
+  refine preservesAt_bind (preservesAt_fillConstProg (Or.inl ha)) fun _ => ?_
   refine preservesAt_bind (preservesAt_iterate (fun r => ?_) _ _) fun _ => ?_
   · unfold augRoundStep
     refine preservesAt_bind (preservesAt_bfsProg (Or.inl (by

@@ -52,28 +52,21 @@ structure SumDomainArgs where
   /-- Field `bucketLen` of `SumDomainArgs`. -/
   bucketLen : ℕ
 
-/-- Product equivalence encoding `SumDomainArgs` as words. -/
-@[expose] def SumDomainArgs.equiv :
-    SumDomainArgs ≃ (((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun s := ((((((s.dom, s.x), s.outPtr), s.outLen), s.idx), s.bucketPtr), s.bucketLen)
-  invFun := fun ((((((dom, x), outPtr), outLen), idx), bucketPtr), bucketLen) =>
-    ⟨dom, x, outPtr, outLen, idx, bucketPtr, bucketLen⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful seven-word encoding of `SumDomainArgs`. -/
+word_enc_structure encSumDomainArgs : SumDomainArgs where
+  dom : wordWords, x : wordWords, outPtr : wordWords, outLen : wordWords, idx : wordWords,
+  bucketPtr : wordWords, bucketLen : wordWords
 
-instance : WordEncoding SumDomainArgs := .ofEquiv SumDomainArgs.equiv
+instance : WordEncoding SumDomainArgs := ⟨7, encSumDomainArgs⟩
 
 private structure SumDomainState where
   curA : ℕ
   sumAcc : ℕ
 
-private def SumDomainState.equiv : SumDomainState ≃ ℕ × ℕ where
-  toFun s := (s.curA, s.sumAcc)
-  invFun := fun (curA, sumAcc) => ⟨curA, sumAcc⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encSumDomainState : SumDomainState where
+  curA : wordWords, sumAcc : wordWords
 
-private instance : WordEncoding SumDomainState := .ofEquiv SumDomainState.equiv
+private instance : WordEncoding SumDomainState := ⟨2, encSumDomainState⟩
 
 private def sumDomainStep (p : SumDomainArgs × SumDomainState) : Memory.Prog SumDomainState :=
   Memory.read 0 >>= fun _ =>

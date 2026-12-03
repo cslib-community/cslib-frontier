@@ -62,10 +62,10 @@ theorem computableInPolyTime_lyubashevskySigningParams :
 sizes. No polynomial-length assumption on an arbitrary message sequence is implicit here. -/
 theorem isPPTOn_lyubashevskySigningParams
     {hash : List Bool × List Bool → List Bool}
-    (hhash : ComputableInPolyTime hash (encPair encBits encBits) encBits) :
+    (hhash : ComputableInPolyTime hash (encProd encBits encBits) encBits) :
     IsPPTOn
-      (encPair encUnary
-        (encPair (encList (encList encIntBin)) (encPair (encList (encList encIntBin)) encBits)))
+      (encProd encUnary
+        (encProd (encList (encList encIntBin)) (encProd (encList (encList encIntBin)) encBits)))
       encCommitResponseOrAbort
       (fun input : ℕ × List (List ℤ) × List (List ℤ) × List Bool =>
         let (security, secret, matrix, msg) := input

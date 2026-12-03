@@ -43,10 +43,11 @@ load-balancing game with `n` unit-weight jobs and `m` machines) under `uniformBa
 
 1. **Upper bound** (`expectedMaxOccupancy_le`): setting
    `T = 6 * log m / log (1 + (m / n) * log m)` and applying the weighted Chernoff tail
-   `LoadBalancingGame.prob_subset_load_ge_le_exp` to each bin at thresholds `(r + 1) * T` gives
-   `Pr[L_j ≥ (r + 1) * T] ≤ (1 / m ^ 2) ^ (r + 1)` via the universal inequality
+   `LoadBalancingGame.prob_subset_load_ge_le_one_div_pow` to each bin at thresholds `(r + 1) * T`
+   gives `Pr[L_j ≥ (r + 1) * T] ≤ 1 / m ^ (2 * (r + 1))` via the universal inequality
    `√(1 + x) * log (1 + x) ≤ 2 * x < (6 / e) * x` for all `x > 0`. Union-bounding over `m ≥ 2`
-   bins and summing the resulting `(1 / 2) ^ (r + 1)` geometric tail yields
+   bins and summing the resulting `(1 / 2) ^ (r + 1)` geometric tail
+   (`LoadBalancingGame.sum_mul_le_two_mul_of_coord_tail`) yields
    `expectedMaxOccupancy n m ≤ 2 * T = 12 * log m / log (1 + (m / n) * log m)` for every `n ≥ 1`
    and `m ≥ 2`.
 2. **Lower bound** (`expectedMaxOccupancy_ge`): writing `x = (m / n) * log m` and
@@ -283,12 +284,12 @@ theorem expectedMaxOccupancy_le {n m : ℕ} [NeZero m] (hn : 1 ≤ n) (hm : 2 �
       calc μ * Real.log (1 + x) ≤ μ * x := mul_le_mul_of_nonneg_left hlog_le_x hμ_pos.le
         _ = Real.log (m : ℝ) := by simp only [μ, x]; field_simp [hm_pos.ne', hn_pos.ne']
     linarith
-  -- Step 1: Single-bin Chernoff tail at `t_r = (r + 1) * T` is at most `(1 / m ^ 2) ^ (r + 1)`.
+  -- Step 1: Single-bin Chernoff tail at `t_r = (r + 1) * T` is at most `1 / m ^ (2 * (r + 1))`.
   have htail_j : ∀ (r : ℕ) (j : Fin m),
       (∑ A : Fin n → Fin m,
           if ((r + 1 : ℕ) : ℝ) * T ≤ (unitBallsGame n m).load A j then
             productWeight (uniformBallsProfile n m) A else 0) ≤
-        (1 / (m : ℝ) ^ 2) ^ (r + 1) := by
+        1 / (m : ℝ) ^ (2 * (r + 1)) := by
     intro r j
     set tr : ℝ := ((r + 1 : ℕ) : ℝ) * T
     have hr1_ge1 : (1 : ℝ) ≤ ((r + 1 : ℕ) : ℝ) := by exact_mod_cast Nat.succ_pos r
@@ -300,17 +301,7 @@ theorem expectedMaxOccupancy_le {n m : ℕ} [NeZero m] (hn : 1 ≤ n) (hm : 2 �
         sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, μ]
       field_simp [hm_pos.ne']
       rfl
-    have hch := (unitBallsGame n m).prob_subset_load_ge_le_exp
-      (isMixedStrategy_uniformBallsProfile n m) j univ (z := 1) (μ := μ) (t := tr)
-      zero_lt_one hμ_pos htr_ge_μ
-      (fun _ _ _ => by simp only [unitBallsGame_weight, unitBallsGame_speed, div_one, le_rfl])
-      hmean
-    have hload : ∀ A : Fin n → Fin m,
-        (∑ i ∈ (univ : Finset (Fin n)) with A i = j,
-          (unitBallsGame n m).weight i / (unitBallsGame n m).speed j) =
-        (unitBallsGame n m).load A j := fun _ => rfl
-    simp only [hload, div_one] at hch
-    -- Bound the Chernoff exponent by `-((r + 1) * (2 * log m))`.
+    -- Bound the Chernoff exponent from below by `(r + 1) * (2 * log m)`.
     have hT_div_eμ : T / (Real.exp 1 * μ) = (6 / Real.exp 1) * x / Real.log (1 + x) := by
       simp only [T, μ, x]
       field_simp [hm_pos.ne', hn_pos.ne', hlogx_pos.ne', (Real.exp_pos 1).ne']
@@ -324,117 +315,31 @@ theorem expectedMaxOccupancy_le {n m : ℕ} [NeZero m] (hn : 1 ≤ n) (hm : 2 �
       have h3 := half_log_one_add_le_log_ratio hx_pos
       rw [← hT_div_eμ, h1] at h3
       linarith
-    have hexp_le :
-        tr - μ - tr * Real.log (tr / μ) ≤ -(((r + 1 : ℕ) : ℝ) * (2 * Real.log (m : ℝ))) := by
-      have hprod : ((r + 1 : ℕ) : ℝ) * (3 * Real.log (m : ℝ)) ≤ tr * (Real.log (tr / μ) - 1) := by
-        calc ((r + 1 : ℕ) : ℝ) * (3 * Real.log (m : ℝ))
-            = tr * (Real.log (1 + x) / 2) := by
-              simp only [tr, T]
-              field_simp [hlogx_pos.ne']
-              ring
-          _ ≤ tr * (Real.log (tr / μ) - 1) :=
-              mul_le_mul_of_nonneg_left hlog_tr_ge (by positivity)
-      have h2le3 : ((r + 1 : ℕ) : ℝ) * (2 * Real.log (m : ℝ)) ≤
-          ((r + 1 : ℕ) : ℝ) * (3 * Real.log (m : ℝ)) := by nlinarith
-      linarith
-    calc (∑ A : Fin n → Fin m, if tr ≤ (unitBallsGame n m).load A j then
-            productWeight (uniformBallsProfile n m) A else 0)
-        ≤ Real.exp (tr - μ - tr * Real.log (tr / μ)) := hch
-      _ ≤ Real.exp (-(((r + 1 : ℕ) : ℝ) * (2 * Real.log (m : ℝ)))) := Real.exp_le_exp.mpr hexp_le
-      _ = (1 / (m : ℝ) ^ 2) ^ (r + 1) := by
-          rw [show -(((r + 1 : ℕ) : ℝ) * (2 * Real.log (m : ℝ))) =
-              ((r + 1 : ℕ) : ℝ) * (-(2 * Real.log (m : ℝ))) by ring, Real.exp_natCast_mul]
-          congr 1
-          rw [Real.exp_neg,
-            show (2 : ℝ) * Real.log (m : ℝ) = ((2 : ℕ) : ℝ) * Real.log (m : ℝ) by norm_num,
-            Real.exp_natCast_mul, Real.exp_log hm_pos, one_div]
-  -- Step 2: Union bound over `m ≥ 2` bins gives `Pr[makespan ≥ (r + 1) * T] ≤ (1 / 2) ^ (r + 1)`.
-  have htail_max : ∀ r : ℕ,
-      (∑ A : Fin n → Fin m,
-          if ((r + 1 : ℕ) : ℝ) * T ≤ (unitBallsGame n m).makespan A then
-            productWeight (uniformBallsProfile n m) A else 0) ≤
-        (1 / 2 : ℝ) ^ (r + 1) := by
-    intro r
-    set tr : ℝ := ((r + 1 : ℕ) : ℝ) * T
-    have hpt : ∀ A : Fin n → Fin m,
-        (if tr ≤ (unitBallsGame n m).makespan A then
-            productWeight (uniformBallsProfile n m) A else 0) ≤
-          ∑ j : Fin m, if tr ≤ (unitBallsGame n m).load A j then
-            productWeight (uniformBallsProfile n m) A else 0 := fun A => by
-      have hw_nn : 0 ≤ productWeight (uniformBallsProfile n m) A := by
-        rw [productWeight_uniformBallsProfile]; positivity
-      split_ifs with hms
-      · obtain ⟨jstar, hjstar⟩ := (unitBallsGame n m).exists_load_eq_makespan A
-        refine (single_le_sum (f := fun j =>
-            if tr ≤ (unitBallsGame n m).load A j then
-              productWeight (uniformBallsProfile n m) A else 0)
-          (fun j _ => by split_ifs <;> linarith) (mem_univ jstar)).trans' ?_
-        rw [ite_eq_left (hjstar.symm ▸ hms)]
-      · exact sum_nonneg fun j _ => by split_ifs <;> linarith
-    calc (∑ A : Fin n → Fin m, if tr ≤ (unitBallsGame n m).makespan A then
-            productWeight (uniformBallsProfile n m) A else 0)
-        ≤ ∑ A : Fin n → Fin m, ∑ j : Fin m, if tr ≤ (unitBallsGame n m).load A j then
-            productWeight (uniformBallsProfile n m) A else 0 := sum_le_sum fun A _ => hpt A
-      _ = ∑ j : Fin m, ∑ A : Fin n → Fin m, if tr ≤ (unitBallsGame n m).load A j then
-            productWeight (uniformBallsProfile n m) A else 0 := sum_comm
-      _ ≤ ∑ _j : Fin m, (1 / (m : ℝ) ^ 2) ^ (r + 1) := sum_le_sum fun j _ => htail_j r j
-      _ = (m : ℝ) * (1 / (m : ℝ) ^ 2) ^ (r + 1) := by
-          rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-      _ ≤ (1 / 2 : ℝ) ^ (r + 1) := by
-          rw [pow_succ' _ r, pow_succ' _ r, ← mul_assoc,
-            show (m : ℝ) * (1 / (m : ℝ) ^ 2) = 1 / (m : ℝ) by field_simp [hm_pos.ne']]
-          have h1 : 1 / (m : ℝ) ≤ 1 / 2 :=
-            one_div_le_one_div_of_le zero_lt_two hm_ge2
-          have h2 : 1 / (m : ℝ) ^ 2 ≤ 1 / 2 :=
-            one_div_le_one_div_of_le zero_lt_two (by nlinarith)
-          gcongr
-  -- Step 3: Sum the finite tail decomposition to get `expectedMaxOccupancy n m ≤ 2 * T`.
-  set S : ℕ := ⌊(n : ℝ) / T⌋₊ + 1
-  have hms_le_S : ∀ A : Fin n → Fin m, (unitBallsGame n m).makespan A ≤ ((S + 1 : ℕ) : ℝ) * T := by
-    intro A
-    have hms_le_n : (unitBallsGame n m).makespan A ≤ (n : ℝ) :=
-      ((unitBallsGame n m).makespan_le_iff A).mpr fun j => by
-        rw [load_unitBallsGame_eq_card]
-        exact_mod_cast (card_le_univ _).trans (by simp)
-    have hlt : (n : ℝ) < ((⌊(n : ℝ) / T⌋₊ : ℝ) + 1) * T :=
-      (div_lt_iff₀ hT_pos).mp (Nat.lt_floor_add_one _)
-    have hS : ((⌊(n : ℝ) / T⌋₊ : ℝ) + 1) ≤ ((S + 1 : ℕ) : ℝ) := by
-      simp only [S]; push_cast; linarith
-    nlinarith
-  have hpt_exp : ∀ A : Fin n → Fin m,
-      productWeight (uniformBallsProfile n m) A * (unitBallsGame n m).makespan A ≤
-        productWeight (uniformBallsProfile n m) A * T +
-          T * ∑ r ∈ range S,
-            if ((r + 1 : ℕ) : ℝ) * T ≤ (unitBallsGame n m).makespan A then
-              productWeight (uniformBallsProfile n m) A else 0 := fun A => by
-    have hw_nn : 0 ≤ productWeight (uniformBallsProfile n m) A := by
-      rw [productWeight_uniformBallsProfile]; positivity
-    have h := mul_le_mul_of_nonneg_left (le_layer_cake_sum hT_pos (hms_le_S A)) hw_nn
-    rw [mul_add, mul_left_comm (productWeight (uniformBallsProfile n m) A) T, mul_sum] at h
-    simpa only [mul_boole] using h
-  have hp1 : ∀ i : Fin n, ∑ j : Fin m, uniformBallsProfile n m i j = 1 :=
-    fun i => (isMixedStrategy_uniformBallsProfile n m i).sum_eq_one
+    refine (unitBallsGame n m).prob_subset_load_ge_le_one_div_pow
+      (isMixedStrategy_uniformBallsProfile n m) j univ (2 * (r + 1)) (z := 1) (μ := μ) (t := tr)
+      zero_lt_one hμ_pos htr_ge_μ
+      (fun _ _ _ => by simp only [unitBallsGame_weight, unitBallsGame_speed, div_one, le_rfl])
+      hmean hm_pos ?_
+    calc ((2 * (r + 1) : ℕ) : ℝ) * Real.log (m : ℝ)
+        ≤ ((r + 1 : ℕ) : ℝ) * (3 * Real.log (m : ℝ)) := by push_cast; nlinarith
+      _ = tr * (Real.log (1 + x) / 2) := by
+          simp only [tr, T]
+          field_simp [hlogx_pos.ne']
+          ring
+      _ ≤ tr * (Real.log (tr / μ) - 1) := mul_le_mul_of_nonneg_left hlog_tr_ge (by positivity)
+      _ ≤ (tr * Real.log (tr / μ) - tr + μ) / 1 := by rw [div_one]; linarith
+  -- Steps 2–3: union bound over bins and layer cake give `expectedMaxOccupancy n m ≤ 2 * T`.
   calc expectedMaxOccupancy n m
       = ∑ A : Fin n → Fin m,
           productWeight (uniformBallsProfile n m) A * (unitBallsGame n m).makespan A := rfl
-    _ ≤ ∑ A : Fin n → Fin m,
-          (productWeight (uniformBallsProfile n m) A * T +
-            T * ∑ r ∈ range S,
-              if ((r + 1 : ℕ) : ℝ) * T ≤ (unitBallsGame n m).makespan A then
-                productWeight (uniformBallsProfile n m) A else 0) :=
-        sum_le_sum fun A _ => hpt_exp A
-    _ = (∑ A : Fin n → Fin m, productWeight (uniformBallsProfile n m) A) * T +
-          T * ∑ r ∈ range S, ∑ A : Fin n → Fin m,
-            if ((r + 1 : ℕ) : ℝ) * T ≤ (unitBallsGame n m).makespan A then
-              productWeight (uniformBallsProfile n m) A else 0 := by
-        rw [sum_add_distrib, ← sum_mul, ← mul_sum, sum_comm]
-    _ ≤ 1 * T + T * ∑ r ∈ range S, (1 / 2 : ℝ) ^ (r + 1) := by
-        rw [sum_productWeight hp1]
-        gcongr with r _
-        exact htail_max r
-    _ ≤ 1 * T + T * 1 := by
-        gcongr
-        exact sum_half_pow_succ_le_one S
+    _ ≤ 2 * T := by
+        refine sum_mul_le_two_mul_of_coord_tail (f := (unitBallsGame n m).load)
+          (fun A => by rw [productWeight_uniformBallsProfile]; positivity)
+          (sum_productWeight fun i => (isMixedStrategy_uniformBallsProfile n m i).sum_eq_one)
+          (by simpa using hm) (fun A => ?_) hT_pos
+          (by simpa only [Fintype.card_fin] using htail_j)
+        obtain ⟨j, hj⟩ := (unitBallsGame n m).exists_load_eq_makespan A
+        exact ⟨j, hj.ge⟩
     _ = 12 * (Real.log (m : ℝ) / Real.log (1 + x)) := by simp only [T]; ring
 
 end UpperBound

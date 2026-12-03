@@ -71,9 +71,9 @@ def preprocess (fallback truth : C) (rotate : ℕ × (ℕ × D) → ℕ × D)
 @[fun_prop]
 theorem isPolyTime_rotationEdges (rotate : ℕ × (ℕ × D) → ℕ × D) (labels : List D)
     (hrotate : ComputableInPolyTime rotate
-      (encPair encUnary (encPair encUnary labelEncoding)) (encPair encUnary labelEncoding)) :
+      (encProd encUnary (encProd encUnary labelEncoding)) (encProd encUnary labelEncoding)) :
     ComputableInPolyTime (rotationEdges rotate labels) encUnary
-      (encList (encPair encUnary encUnary)) := by
+      (encList (encProd encUnary encUnary)) := by
   fun_prop [rotationEdges]
 
 /-- The full preprocessing program is polynomial-time, including enumeration, copying,
@@ -82,7 +82,7 @@ all edge checks used by cloud search, and materializing every intermediate graph
 theorem isPolyTime_preprocess (fallback truth : C) (rotate : ℕ × (ℕ × D) → ℕ × D)
     (labels : List D)
     (hrotate : ComputableInPolyTime rotate
-      (encPair encUnary (encPair encUnary labelEncoding)) (encPair encUnary labelEncoding)) :
+      (encProd encUnary (encProd encUnary labelEncoding)) (encProd encUnary labelEncoding)) :
     ComputableInPolyTime (preprocess fallback truth rotate labels)
       (encoding enc) (encoding (encDegreeReduceConstraint enc)) := by
   fun_prop [preprocess]

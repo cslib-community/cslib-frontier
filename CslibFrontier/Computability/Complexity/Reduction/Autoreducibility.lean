@@ -144,8 +144,8 @@ queries the input instance `a`. -/
 def PolyTimeKTruthTableAutoreducible (k : ℕ) (encA : α ↪ List Bool) (A : Set α) : Prop :=
   ∃ (r : α → ℕ) (q : α × ℕ → α) (d : α × List Bool → Bool),
     ((ComputableInPolyTime r encA encUnary ∧
-      ComputableInPolyTime q (encPair encA encUnary) encA ∧
-      ComputableInPolyTime d (encPair encA encBits) encBool ∧
+      ComputableInPolyTime q (encProd encA encUnary) encA ∧
+      ComputableInPolyTime d (encProd encA encBits) encBool ∧
       ∀ a, r a ≤ k) ∧
       ∀ a i, i < r a → q (a, i) ≠ a) ∧
     ∀ a, a ∈ A ↔ d (a, truthTableAnswers (q ⁻¹' A) r a) = true
@@ -171,7 +171,7 @@ without querying `a`. -/
 def PolyTimeDTTAutoreducible (encA : α ↪ List Bool) (A : Set α) : Prop :=
   ∃ (r : α → ℕ) (q : α × ℕ → α),
     ((ComputableInPolyTime r encA encUnary ∧
-      ComputableInPolyTime q (encPair encA encUnary) encA) ∧
+      ComputableInPolyTime q (encProd encA encUnary) encA) ∧
       ∀ a i, i < r a → q (a, i) ≠ a) ∧
     ∀ a, a ∈ A ↔ ∃ i < r a, q (a, i) ∈ A
 
@@ -185,7 +185,7 @@ without querying `a`. -/
 def PolyTimeCTTAutoreducible (encA : α ↪ List Bool) (A : Set α) : Prop :=
   ∃ (r : α → ℕ) (q : α × ℕ → α),
     ((ComputableInPolyTime r encA encUnary ∧
-      ComputableInPolyTime q (encPair encA encUnary) encA) ∧
+      ComputableInPolyTime q (encProd encA encUnary) encA) ∧
       ∀ a i, i < r a → q (a, i) ≠ a) ∧
     ∀ a, a ∈ A ↔ ∀ i < r a, q (a, i) ∈ A
 
@@ -199,8 +199,8 @@ whose query generator never queries the input instance `a`. -/
 def PolyTimePTTAutoreducible (encA : α ↪ List Bool) (A : Set α) : Prop :=
   ∃ (r : α → ℕ) (q : α × ℕ → α) (d : α × List Bool → Bool),
     (((ComputableInPolyTime r encA encUnary ∧
-      ComputableInPolyTime q (encPair encA encUnary) encA ∧
-      ComputableInPolyTime d (encPair encA encBits) encBool) ∧
+      ComputableInPolyTime q (encProd encA encUnary) encA ∧
+      ComputableInPolyTime d (encProd encA encBits) encBool) ∧
       ∀ a i, i < r a → q (a, i) ≠ a) ∧
       ∀ a u v, List.Forall₂ (· ≤ ·) u v → d (a, u) ≤ d (a, v)) ∧
     ∀ a, a ∈ A ↔ d (a, truthTableAnswers (q ⁻¹' A) r a) = true
@@ -216,8 +216,8 @@ never queries the input instance. -/
 def PolyTimeTruthTableAutoreducible (encA : α ↪ List Bool) (A : Set α) : Prop :=
   ∃ (r : α → ℕ) (q : α × ℕ → α) (d : α × List Bool → Bool),
     ((ComputableInPolyTime r encA encUnary ∧
-      ComputableInPolyTime q (encPair encA encUnary) encA ∧
-      ComputableInPolyTime d (encPair encA encBits) encBool) ∧
+      ComputableInPolyTime q (encProd encA encUnary) encA ∧
+      ComputableInPolyTime d (encProd encA encBits) encBool) ∧
       ∀ a i, i < r a → q (a, i) ≠ a) ∧
     ∀ a, a ∈ A ↔ d (a, truthTableAnswers (q ⁻¹' A) r a) = true
 
@@ -677,7 +677,7 @@ private def mitoticCombiner (s : α → Bool) (r₀ : α → ℕ) (q₀ : α × 
 private theorem computableInPolyTime_mitoticQueryCount {s : α → Bool} {r₀ : α → ℕ}
     {q₀ : α × ℕ → α} (hs : ComputableInPolyTime s encA encBool)
     (hr₀ : ComputableInPolyTime r₀ encA encUnary)
-    (hq₀ : ComputableInPolyTime q₀ (encPair encA encUnary) encA) :
+    (hq₀ : ComputableInPolyTime q₀ (encProd encA encUnary) encA) :
     ComputableInPolyTime (mitoticQueryCount s r₀ q₀) encA encUnary := by
   unfold mitoticQueryCount mitoticKeptIndices
   fun_prop
@@ -685,8 +685,8 @@ private theorem computableInPolyTime_mitoticQueryCount {s : α → Bool} {r₀ :
 private theorem computableInPolyTime_mitoticQuery {s : α → Bool} {r₀ : α → ℕ}
     {q₀ : α × ℕ → α} (hs : ComputableInPolyTime s encA encBool)
     (hr₀ : ComputableInPolyTime r₀ encA encUnary)
-    (hq₀ : ComputableInPolyTime q₀ (encPair encA encUnary) encA) :
-    ComputableInPolyTime (mitoticQuery s r₀ q₀) (encPair encA encUnary) encA := by
+    (hq₀ : ComputableInPolyTime q₀ (encProd encA encUnary) encA) :
+    ComputableInPolyTime (mitoticQuery s r₀ q₀) (encProd encA encUnary) encA := by
   unfold mitoticQuery mitoticKeptIndices
   fun_prop
 
@@ -694,9 +694,9 @@ private theorem computableInPolyTime_mitoticCombiner {s : α → Bool} {r₀ : �
     {q₀ : α × ℕ → α} {d₀ : α × List Bool → Bool}
     (hs : ComputableInPolyTime s encA encBool)
     (hr₀ : ComputableInPolyTime r₀ encA encUnary)
-    (hq₀ : ComputableInPolyTime q₀ (encPair encA encUnary) encA)
-    (hd₀ : ComputableInPolyTime d₀ (encPair encA encBits) encBool) :
-    ComputableInPolyTime (mitoticCombiner s r₀ q₀ d₀) (encPair encA encBits) encBool := by
+    (hq₀ : ComputableInPolyTime q₀ (encProd encA encUnary) encA)
+    (hd₀ : ComputableInPolyTime d₀ (encProd encA encBits) encBool) :
+    ComputableInPolyTime (mitoticCombiner s r₀ q₀ d₀) (encProd encA encBits) encBool := by
   unfold mitoticCombiner
   fun_prop
 
@@ -814,17 +814,17 @@ private theorem exists_mitotic_autoreduction {S : Set α} {s : α → Bool}
     (hs : ComputableInPolyTime s encA encBool) (hsS : ∀ a, a ∈ S ↔ s a = true)
     {r₁ r₂ : α → ℕ} {q₁ q₂ : α × ℕ → α} {d₁ d₂ : α × List Bool → Bool}
     (hr₁ : ComputableInPolyTime r₁ encA encUnary)
-    (hq₁ : ComputableInPolyTime q₁ (encPair encA encUnary) encA)
-    (hd₁ : ComputableInPolyTime d₁ (encPair encA encBits) encBool)
+    (hq₁ : ComputableInPolyTime q₁ (encProd encA encUnary) encA)
+    (hd₁ : ComputableInPolyTime d₁ (encProd encA encBits) encBool)
     (hA₁ : ∀ a, a ∈ A ↔ d₁ (a, truthTableAnswers (q₁ ⁻¹' (A ∩ S)) r₁ a) = true)
     (hr₂ : ComputableInPolyTime r₂ encA encUnary)
-    (hq₂ : ComputableInPolyTime q₂ (encPair encA encUnary) encA)
-    (hd₂ : ComputableInPolyTime d₂ (encPair encA encBits) encBool)
+    (hq₂ : ComputableInPolyTime q₂ (encProd encA encUnary) encA)
+    (hd₂ : ComputableInPolyTime d₂ (encProd encA encBits) encBool)
     (hA₂ : ∀ a, a ∈ A ↔ d₂ (a, truthTableAnswers (q₂ ⁻¹' (A \ S)) r₂ a) = true) :
     ∃ (r : α → ℕ) (q : α × ℕ → α) (d : α × List Bool → Bool),
       ComputableInPolyTime r encA encUnary ∧
-      ComputableInPolyTime q (encPair encA encUnary) encA ∧
-      ComputableInPolyTime d (encPair encA encBits) encBool ∧
+      ComputableInPolyTime q (encProd encA encUnary) encA ∧
+      ComputableInPolyTime d (encProd encA encBits) encBool ∧
       (∀ a, r a ≤ max (r₁ a) (r₂ a)) ∧ (∀ a i, i < r a → q (a, i) ≠ a) ∧
       ((∀ a u v, List.Forall₂ (· ≤ ·) u v → d₁ (a, u) ≤ d₁ (a, v)) →
         (∀ a u v, List.Forall₂ (· ≤ ·) u v → d₂ (a, u) ≤ d₂ (a, v)) →
@@ -833,10 +833,10 @@ private theorem exists_mitotic_autoreduction {S : Set α} {s : α → Bool}
   let r₀ : α → ℕ := fun a => if s a then r₂ a else r₁ a
   have hr₀ : ComputableInPolyTime r₀ encA encUnary := ComputableInPolyTime.ite hs hr₂ hr₁
   let q₀ : α × ℕ → α := fun x => if s x.1 then q₂ x else q₁ x
-  have hq₀ : ComputableInPolyTime q₀ (encPair encA encUnary) encA := by
+  have hq₀ : ComputableInPolyTime q₀ (encProd encA encUnary) encA := by
     dsimp only [q₀]; fun_prop
   let d₀ : α × List Bool → Bool := fun x => if s x.1 then d₂ x else d₁ x
-  have hd₀ : ComputableInPolyTime d₀ (encPair encA encBits) encBool := by
+  have hd₀ : ComputableInPolyTime d₀ (encProd encA encBits) encBool := by
     dsimp only [d₀]; fun_prop
   exact ⟨mitoticQueryCount s r₀ q₀, mitoticQuery s r₀ q₀, mitoticCombiner s r₀ q₀ d₀,
     computableInPolyTime_mitoticQueryCount hs hr₀ hq₀,
@@ -860,7 +860,7 @@ theorem PolyTimeDTTMitotic.polyTimeDTTAutoreducible (h : PolyTimeDTTMitotic encA
   let r₀ : α → ℕ := fun a => if s a then r₂ a else r₁ a
   have hr₀ : ComputableInPolyTime r₀ encA encUnary := ComputableInPolyTime.ite hs hr₂ hr₁
   let q₀ : α × ℕ → α := fun x => if s x.1 then q₂ x else q₁ x
-  have hq₀ : ComputableInPolyTime q₀ (encPair encA encUnary) encA := by
+  have hq₀ : ComputableInPolyTime q₀ (encProd encA encUnary) encA := by
     dsimp only [q₀]; fun_prop
   refine ⟨mitoticQueryCount s r₀ q₀, mitoticQuery s r₀ q₀,
     ⟨⟨computableInPolyTime_mitoticQueryCount hs hr₀ hq₀,

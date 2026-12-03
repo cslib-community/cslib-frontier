@@ -293,7 +293,8 @@ theorem DynamicDJPTree.rel_treeEdges_filter_of_border {n : ℕ} (D : DynamicDJPT
 
 /-! ## Dynamic Soft-Heap Contraction Lifting and Stopping Rule -/
 
-private theorem filter_contractEdgeList {n n' : ℕ} (c : Fin n → Fin n')
+/-- Weight-threshold filtering commutes with contraction (`contractEdge` keeps weights). -/
+theorem filter_contractEdgeList {n n' : ℕ} (c : Fin n → Fin n')
     (w : ℕ) (xs : List (WeightedEdge n ℕ)) :
     (contractEdgeList c xs).filter (fun e => decide (e.weight ≤ w)) =
       contractEdgeList c (xs.filter fun e => decide (e.weight ≤ w)) := by

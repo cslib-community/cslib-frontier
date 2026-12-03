@@ -179,7 +179,7 @@ theorem computableInPolyTime_lagrangeWeightNat {α : Type} {input : α ↪ List 
   -- residue below the order, so the accumulator grows by at most the length of the order.
   refine ComputableInPolyTime.foldlWith_of_bounded_growth
     (encA := encNat) (encL := encList encNat) (encB := encNat)
-    (encP := encPair F.encDesc (encPair encNat encNat))
+    (encP := encProd F.encDesc (encProd encNat encNat))
     (par := fun a => (d a, j a, x a)) (list := nodes) (init := fun _ => 1)
     (step := fun p acc j' =>
       if j' % F.order p.1 = p.2.1 % F.order p.1 then acc
@@ -187,7 +187,7 @@ theorem computableInPolyTime_lagrangeWeightNat {α : Type} {input : α ↪ List 
     (hd.prod (hj.prod hx)) hnodes (.const 1) ?_
     (growth := fun a => (encNat (F.order (d a))).length)
     hq.polyBounded_length ?_
-  · let E := encPair (encPair (encPair F.encDesc (encPair encNat encNat)) encNat) encNat
+  · let E := encProd (encProd (encProd F.encDesc (encProd encNat encNat)) encNat) encNat
     have hq' : ComputableInPolyTime (fun p : ((F.Desc × ℕ × ℕ) × ℕ) × ℕ => F.order p.1.1.1) E
         encNat := F.computableInPolyTime_order.comp (by fun_prop)
     exact ComputableInPolyTime.ite_decide
@@ -253,7 +253,7 @@ theorem computableInPolyTime_encode_lagrangeCombine {α : Type} {input : α ↪ 
     (hd : ComputableInPolyTime d input F.encDesc) (hx : ComputableInPolyTime x input encNat)
     (hshares : ComputableInPolyTime
       (fun a => (shares a).map fun s => (s.1, F.encode (d a) s.2)) input
-      (encList (encPair encNat encBits))) :
+      (encList (encProd encNat encBits))) :
     ComputableInPolyTime
       (fun a => F.encode (d a) (F.lagrangeCombine (d a) (x a) (shares a))) input encBits := by
   obtain ⟨c, k, hlen⟩ := F.exists_length_encode_le
@@ -266,8 +266,8 @@ theorem computableInPolyTime_encode_lagrangeCombine {α : Type} {input : α ↪ 
   have hsmul := F.computableInPolyTime_smul
   -- Invariant: the accumulator encodes a group element, so its length is bounded polynomially.
   have hfold := (ComputableInPolyTime.foldlWith_spec
-    (encP := encPair F.encDesc (encPair encNat (encList encNat)))
-    (encA := encPair encNat encBits) (encL := encList (encPair encNat encBits)) (encB := encBits)
+    (encP := encProd F.encDesc (encProd encNat (encList encNat)))
+    (encA := encProd encNat encBits) (encL := encList (encProd encNat encBits)) (encB := encBits)
     (par := fun a => (d a, x a, (words a).map Prod.fst)) (list := words)
     (init := fun a => F.encode (d a) 0)
     (step := fun p acc s =>

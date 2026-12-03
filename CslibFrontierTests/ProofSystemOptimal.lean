@@ -23,20 +23,20 @@ abbrev FirstTrue : Set (Bool × Bool) := {q | q.1 = true}
 
 theorem polyTime_firstTrue_decider :
     ComputableInPolyTime (fun q : Bool × Bool => q.1)
-      (encPair encBool encBool) encBool := by
+      (encProd encBool encBool) encBool := by
   fun_prop
 
-theorem firstTrue_mem_P : FirstTrue ∈ P (encPair encBool encBool) :=
+theorem firstTrue_mem_P : FirstTrue ∈ P (encProd encBool encBool) :=
   ⟨fun q => q.1, polyTime_firstTrue_decider, fun _ => Iff.rfl⟩
 
 /-- Concrete p-optimal proof system for `FirstTrue`, using `(true, true)` as fallback. -/
-noncomputable abbrev firstTrueSystem : ProofSystem (encPair encBool encBool) FirstTrue :=
+noncomputable abbrev firstTrueSystem : ProofSystem (encProd encBool encBool) FirstTrue :=
   ProofSystem.ofDecider (.pair .bool .bool) polyTime_firstTrue_decider (fun _ => Iff.rfl)
     (a₀ := (true, true)) rfl
 
 /-- Alternative concrete p-optimal proof system for `FirstTrue`, using `(true, false)` as
 fallback. -/
-noncomputable abbrev firstTrueSystemAlt : ProofSystem (encPair encBool encBool) FirstTrue :=
+noncomputable abbrev firstTrueSystemAlt : ProofSystem (encProd encBool encBool) FirstTrue :=
   ProofSystem.ofDecider (.pair .bool .bool) polyTime_firstTrue_decider (fun _ => Iff.rfl)
     (a₀ := (true, false)) rfl
 
@@ -56,13 +56,13 @@ example : firstTrueSystem.PSimulates firstTrueSystemAlt ∧
 /-- Concrete evaluation of `join` on tagged proofs and the empty proof. -/
 example :
     firstTrueSystem.join firstTrueSystemAlt
-      (false :: encPair encBool encBool (true, false)) = (true, false) := by
+      (false :: encProd encBool encBool (true, false)) = (true, false) := by
   rw [ProofSystem.join_false_cons]
   exact ProofSystem.ofDecider_enc _ _ _ _ rfl
 
 example :
     firstTrueSystem.join firstTrueSystemAlt
-      (true :: encPair encBool encBool (true, true)) = (true, true) := by
+      (true :: encProd encBool encBool (true, true)) = (true, true) := by
   rw [ProofSystem.join_true_cons]
   exact ProofSystem.ofDecider_enc _ _ _ _ rfl
 
@@ -82,7 +82,7 @@ example {α : Type} {enc : α ↪ List Bool} {L : Set α}
   ProofSystem.simulates_join_iff
 
 /-- Conditional existence for `P`, `NP`, and `UNSAT` under `NP = coNP`. -/
-example : ∃ Q : ProofSystem (encPair encBool encBool) FirstTrue, Q.IsPOptimal :=
+example : ∃ Q : ProofSystem (encProd encBool encBool) FirstTrue, Q.IsPOptimal :=
   ProofSystem.exists_isPOptimal_of_mem_P (.pair .bool .bool) ⟨(true, true), rfl⟩ firstTrue_mem_P
 
 example (h : ∀ {γ : Type} (encC : γ ↪ List Bool), NP encC = coNP encC) :

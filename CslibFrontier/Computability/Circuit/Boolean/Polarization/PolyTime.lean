@@ -181,10 +181,10 @@ theorem computableInPolyTime_xorMixStageCode {α : Type} {enc : α ↪ List Bool
       have := hn.comp (fst enc encUnary)
       fun_prop :
       ComputableInPolyTime (fun p : α × ℕ => n p.1 + 1) _ _)) ?_
-  have := hjb.comp ((fst enc encUnary).comp (fst (encPair enc encUnary) encUnary))
-  have := hnb.comp ((fst enc encUnary).comp (fst (encPair enc encUnary) encUnary))
+  have := hjb.comp ((fst enc encUnary).comp (fst (encProd enc encUnary) encUnary))
+  have := hnb.comp ((fst enc encUnary).comp (fst (encProd enc encUnary) encUnary))
   have := unary_to_binary.comp ((snd enc encUnary).comp (fst _ encUnary))
-  have := unary_to_binary.comp (snd (encPair enc encUnary) encUnary)
+  have := unary_to_binary.comp (snd (encProd enc encUnary) encUnary)
   unfold xorMixStageWireCode
   fun_prop
 
@@ -198,7 +198,7 @@ theorem computableInPolyTime_xorMixBlockCode {α : Type} {enc : α ↪ List Bool
   have hn1 : ComputableInPolyTime (fun a => n a + 1) enc encNat := by fun_prop
   have hsucc : ComputableInPolyTime
       (fun a => (([] : List (Op × List ℕ)), (List.range (n a)).map (· + 1))) enc encCode := by
-    have hi : ComputableInPolyTime (fun p : α × ℕ => p.2 + 1) (encPair enc encUnary) encNat := by
+    have hi : ComputableInPolyTime (fun p : α × ℕ => p.2 + 1) (encProd enc encUnary) encNat := by
       have := unary_to_binary.comp (snd enc encUnary)
       fun_prop
     exact (const []).prod (mapWithInput (range.comp hn) hi)

@@ -38,7 +38,7 @@ combining `FiniteDomain.InvPol`, `FiniteDomain.EqualityContraction`, and shared 
 1. **Polymorphism inclusion reductions (`polyTimeReducible_of_polymorphisms`,
    `polyTimeReducible_of_polymorphisms_all_arities`):**
    Formalize [Chen2006CSP], Theorem 3.15 and Proposition 3.9 (arXiv v1, pp. 8 and 11), and
-   [Bodirsky2026], Corollary 22.6 (Section 21.2) and Lemma 17.2 (Section 17), arXiv v3 HTML:
+   [Bodirsky2026], Corollary 22.6 (Section 21.2) and Lemma 17.2 (Section 15.3), arXiv v3 HTML:
    * **Domain and alphabets:** `[Finite D]`, `[Finite Src]`, and `[Nonempty Rel]`. When `D` is
      empty both decision problems are `∅` and the constant map `fun _ ↦ []` reduces them directly.
      `[Nonempty Rel]` supplies a fixed malformed target instance `CSP.malformedReject` for the
@@ -53,8 +53,8 @@ combining `FiniteDomain.InvPol`, `FiniteDomain.EqualityContraction`, and shared 
      unsatisfiable target instance.
    * **Resource model:** proves native multi-tape Turing machine `PolyTimeReducible` under
      `encCSP encSrc encNat` → `encCSP encRel encNat` (framed lists/pairs, binary variable names),
-     rather than the linear RAM bound of [Bodirsky2026], Corollary 22.6 or logspace remark of
-     [Chen2006CSP], p. 8.
+     rather than the linear-time bound of [Bodirsky2026], Corollary 22.6 and Lemma 17.2 or
+     logspace remark of [Chen2006CSP], p. 8.
 
 2. **Constant expansion of finite cores (`polyTimeReducible_core_with_constants`):**
    Formalizes the non-trivial reduction direction `CSP(Γ, ({d})_{d ∈ D}) ≤_p CSP(Γ)` of
@@ -166,7 +166,7 @@ finite domain `D`, if every positive-arity (`0 < k`) polymorphism of `Δ` preser
 `ExactCSPSAT D arity sem`.
 
 Formalizes [Chen2006CSP], Theorem 3.15 and Proposition 3.9 (arXiv v1, pp. 8 and 11), and
-[Bodirsky2026], Corollary 22.6 (Section 21.2) and Lemma 17.2 (Section 17), arXiv v3 HTML, in
+[Bodirsky2026], Corollary 22.6 (Section 21.2) and Lemma 17.2 (Section 15.3), arXiv v3 HTML, in
 native `PolyTimeReducible` with explicit exact-arity rejection (`[Nonempty Rel]`). -/
 theorem polyTimeReducible_of_polymorphisms {D : Type*} [Finite D]
     {Src Rel : Type} [Finite Src] [Nonempty Rel]
@@ -209,10 +209,10 @@ theorem polyTimeReducible_of_polymorphisms {D : Type*} [Finite D]
     let reject : CSP Rel ℕ := CSP.malformedReject arity r₀
     have hreject : reject ∉ ExactCSPSAT D arity sem :=
       fun h ↦ CSP.not_wellFormed_malformedReject arity r₀ h.1
-    have heqF : ComputableInPolyTime eqPairNats encSrc (encList (encPair encUnary encUnary)) :=
+    have heqF : ComputableInPolyTime eqPairNats encSrc (encList (encProd encUnary encUnary)) :=
       ComputableInPolyTime.of_finite eqPairNats
     have hedges_poly : ComputableInPolyTime extractEdges
-        (encCSP encSrc encNat) (encList (encPair encUnary encUnary)) := by
+        (encCSP encSrc encNat) (encList (encProd encUnary encUnary)) := by
       dsimp only [extractEdges]
       fun_prop
     have hrep_poly : ComputableInPolyTime
@@ -497,7 +497,7 @@ private theorem computableInPolyTime_coreConstEdges {Rel D : Type} [Finite Rel] 
     (encRel : Rel ↪ List Bool) (encD : D ↪ List Bool)
     (m : ℕ) (gadEqPairs : List (ℕ × ℕ)) (dIdx : D → ℕ) :
     ComputableInPolyTime (coreConstEdges (Rel := Rel) m gadEqPairs dIdx)
-      (encCSP (encSum encRel encD) encNat) (encList (encPair encUnary encUnary)) := by
+      (encCSP (encSum encRel encD) encNat) (encList (encProd encUnary encUnary)) := by
   have hIsRight : ComputableInPolyTime (Sum.isRight (α := Rel) (β := D))
       (encSum encRel encD) encBool := ComputableInPolyTime.of_finite _
   have hdIdx : ComputableInPolyTime (Sum.elim (fun _ : Rel ↦ 0) dIdx)
@@ -507,7 +507,7 @@ private theorem computableInPolyTime_coreConstEdges {Rel D : Type} [Finite Rel] 
         match c.rel with
         | Sum.inl _ => []
         | Sum.inr d => [(m + F.distinctVars.idxOf (c.scope.getD 0 0), dIdx d)])
-      (encCSP (encSum encRel encD) encNat) (encList (encPair encUnary encUnary)) := by
+      (encCSP (encSum encRel encD) encNat) (encList (encProd encUnary encUnary)) := by
     refine ComputableInPolyTime.flatMapWithInput ComputableInPolyTime.id' ?_
     have hfun : (fun q : CSP (Rel ⊕ D) ℕ × Constraint (Rel ⊕ D) ℕ ↦
         match q.2.rel with
@@ -583,11 +583,11 @@ private theorem computableInPolyTime_coreConstCompile {Rel D : Type} [Finite Rel
             2 * (eqRepTable (m + q.1.distinctVars.length)
               (coreConstEdges m gadEqPairs dIdx q.1)).getD
               (m + q.1.distinctVars.idxOf v) 0)
-        (encPair (encCSP (encSum encRel encD) encNat)
+        (encProd (encCSP (encSum encRel encD) encNat)
           (encConstraint (encSum encRel encD) encNat)) (encList encNat) := by
       refine ComputableInPolyTime.mapWithInput (by fun_prop) ?_
       have hrv := ComputableInPolyTime.listGetDWithInput
-        (encIn := encPair (encPair (encCSP (encSum encRel encD) encNat)
+        (encIn := encProd (encProd (encCSP (encSum encRel encD) encNat)
           (encConstraint (encSum encRel encD) encNat)) encNat)
         (hrep_poly.comp
           (g := fun z : (CSP (Rel ⊕ D) ℕ × Constraint (Rel ⊕ D) ℕ) × ℕ ↦ z.1.1) (by fun_prop))
@@ -603,7 +603,7 @@ private theorem computableInPolyTime_coreConstCompile {Rel D : Type} [Finite Rel
               2 * (eqRepTable (m + q.1.distinctVars.length)
                 (coreConstEdges m gadEqPairs dIdx q.1)).getD
                 (m + q.1.distinctVars.idxOf v) 0⟩])
-        (encPair (encCSP (encSum encRel encD) encNat)
+        (encProd (encCSP (encSum encRel encD) encNat)
           (encConstraint (encSum encRel encD) encNat)) (encCSP encRel encNat) :=
       (encConstraint_mk_polyTime (by fun_prop) hnewsc).cons' (.const [])
     exact (hIsLeft.comp (encConstraint_rel_polyTime (ComputableInPolyTime.snd _ _))).ite'

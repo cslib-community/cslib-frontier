@@ -16,7 +16,9 @@ import Mathlib.Data.List.GetD
 /-! # Direct plain list lookup and first occurrence
 
 Unary dropping uses the existing full-prefix fold and the codec's bare tail machine.
-Fixed-default lookup uses the bare head machine, without an inhabitedness assumption.
+Reading the head with a fixed fallback (`Turing.MultiTapeTM.ComputableInPolyTime.headD`) uses the
+bare head machine, without an inhabitedness assumption, and fixed-default lookup composes it with
+unary dropping.
 First occurrence uses the original credited Boolean/counter fold.
 -/
 
@@ -25,15 +27,17 @@ namespace Turing.MultiTapeTM.ComputableInPolyTime
 open Cslib Internal.ListIndex
 variable {α : Type} {encA : α ↪ List Bool}
 
-private theorem headPlain {encL : List α ↪ List Bool} [ListEncoding encA encL] (d : α) :
-    ComputableInPolyTime (fun l : List α => l.headD d) encL encA := by
-  exact (ListEncoding.headD (enc₁ := encA) (enc := encL) d).computableInPolyTime
+/-- Read the head of any list encoding with a fixed fallback. -/
+@[fun_prop]
+theorem headD {encL : List α ↪ List Bool} [ListEncoding encA encL] (fallback : α) :
+    ComputableInPolyTime (fun list => list.headD fallback) encL encA :=
+  (ListEncoding.headD (enc₁ := encA) (enc := encL) fallback).computableInPolyTime
 
 /-- Drop a unary number of elements, retaining arbitrary sized list encodings. -/
 theorem dropUnary {encL : List α ↪ List Bool} [ListEncoding encA encL]
     [SizedListEncoding encA encL] :
     ComputableInPolyTime (fun p : List α × ℕ => p.1.drop p.2)
-      (encPair encL encUnary) encL := by
+      (encProd encL encUnary) encL := by
   have heq (l : List α) (n : ℕ) :
       (List.replicate n true).foldl (fun acc _ => acc.tail) l = l.drop n := by
     simp [List.foldl_const, List.tail_iterate]
@@ -41,10 +45,10 @@ theorem dropUnary {encL : List α ↪ List Bool} [ListEncoding encA encL]
     (list := fun p : List α × ℕ => List.replicate p.2 true) (step := fun acc _ => acc.tail)
     ((of_eq (encIn := encUnary) (encOut := encBits) fun _ => rfl).comp (snd encL encUnary))
     (fst encL encUnary) ((tail (encA := encA) (encL := encL)).comp (fst encL encBool))
-    (B := fun p => (encPair encL encUnary p).length) .self (fun p i _ => by
+    (B := fun p => (encProd encL encUnary p).length) .self (fun p i _ => by
       rw [List.take_replicate, heq]
       have := SizedListEncoding.length_drop_le (encA := encA) (encL := encL) p.1 (min i p.2)
-      simp only [length_encPair]
+      simp only [length_encProd]
       omega)
   simpa only [heq] using h
 
@@ -58,7 +62,7 @@ theorem head? (enc : α ↪ List Bool) {encL : List α ↪ List Bool}
   · obtain ⟨fallback⟩ := h
     have hempty : ComputableInPolyTime List.isEmpty encL encBool := by
       exact (ListEncoding.isEmpty (enc₁ := enc) (enc := encL)).computableInPolyTime
-    have hread := hempty.ite (const none) ((optionSome enc).comp (headPlain fallback))
+    have hread := hempty.ite (const none) ((optionSome enc).comp (headD fallback))
     convert hread using 1
     funext values
     cases values <;> rfl
@@ -81,26 +85,26 @@ theorem getElem? {α γ : Type} {encA : α ↪ List Bool} {encIn : γ ↪ List B
 theorem listGetD {encL : List α ↪ List Bool} [ListEncoding encA encL]
     [SizedListEncoding encA encL] (d : α) :
     ComputableInPolyTime (fun p : List α × ℕ => p.1.getD p.2 d)
-      (encPair encL encUnary) encA := by
+      (encProd encL encUnary) encA := by
   simpa only [Function.comp_def, List.headD_eq_head?_getD, List.head?_drop,
-    List.getD_eq_getElem?_getD] using (headPlain d).comp (dropUnary (encA := encA))
+    List.getD_eq_getElem?_getD] using (headD d).comp (dropUnary (encA := encA))
 
 /-- The first occurrence, or the list length when absent; the returned index is unary. -/
 @[fun_prop]
 theorem idxOf [DecidableEq α] (enc : α ↪ List Bool) :
     ComputableInPolyTime (fun p : List α × α => p.1.idxOf p.2)
-      (encPair (encList enc) enc) encUnary := by
+      (encProd (encList enc) enc) encUnary := by
   have heq : ComputableInPolyTime (fun p : α × α => decide (p.1 = p.2))
-      (encPair enc enc) encBool := (ComputableInO.eq enc).computableInPolyTime
-    (.of_forall_le 1 2 fun p => by simp only [length_encPair]; nlinarith) .self
+      (encProd enc enc) encBool := (ComputableInO.eq enc).computableInPolyTime
+    (.of_forall_le 1 2 fun p => by simp only [length_encProd]; nlinarith) .self
   have hor : ComputableInPolyTime (fun p : Bool × Bool => p.1 || p.2)
-      (encPair encBool encBool) encBool := of_finite _
+      (encProd encBool encBool) encBool := of_finite _
   have hstep : ComputableInPolyTime
       (fun q : (α × (Bool × ℕ)) × α => idxStep q.1.1 q.1.2 q.2)
-      (encPair (encPair enc (encPair encBool encUnary)) enc) (encPair encBool encUnary) := by
-    have hq := fst (encPair enc (encPair encBool encUnary)) enc
+      (encProd (encProd enc (encProd encBool encUnary)) enc) (encProd encBool encUnary) := by
+    have hq := fst (encProd enc (encProd encBool encUnary)) enc
     have hn := hq.snd'.snd'
-    have ha := snd (encPair enc (encPair encBool encUnary)) enc
+    have ha := snd (encProd enc (encProd encBool encUnary)) enc
     exact (hor.comp (hq.snd'.fst'.prod (heq.comp (ha.prod hq.fst')))).ite
       ((const true).prod hn) ((const false).prod (unary_succ.comp hn))
   have h := foldlWith_of_bounded_growth (snd (encList enc) enc) (fst (encList enc) enc)

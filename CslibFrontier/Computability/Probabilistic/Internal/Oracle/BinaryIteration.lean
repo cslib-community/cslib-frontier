@@ -221,7 +221,7 @@ theorem IsPPTOn.exists_multiTapePTM_iterateWith_binary {initial : α → σ} {co
     {step : α → σ → ProbComp σ}
     (hcount : ComputableInPolyTime count input encNat)
     (hinitial : ComputableInPolyTime initial input stateEncoding)
-    (hstep : IsPPTOn (encPair input stateEncoding) stateEncoding (fun pair => step pair.1 pair.2))
+    (hstep : IsPPTOn (encProd input stateEncoding) stateEncoding (fun pair => step pair.1 pair.2))
     (invariant : α → ℕ → σ → Prop) (hbase : ∀ a, invariant a 0 (initial a))
     (hpreserve : ∀ a i state, i < count a → invariant a i state →
       ∀ next ∈ (ProbComp.eval (step a state)).support, invariant a (i + 1) next)
@@ -249,12 +249,12 @@ theorem IsPPTOn.exists_multiTapePTM_iterateWith_binary {initial : α → σ} {co
     fun a => ProbComp.iterate_invariant (count a) (step a) (initial a) (invariant a) (hbase a)
       (fun i hi state hs => hpreserve a i state hi hs)
   refine ⟨?_, hinv_final⟩
-  let packedEnc : α × σ ↪ List Bool := encPair input stateEncoding
+  let packedEnc : α × σ ↪ List Bool := encProd input stateEncoding
   let ostep : α × σ → WordOracleComp Empty σ :=
     fun pair => ProbOracleComp.sample (step pair.1 pair.2)
   have hostep : IsTidyOraclePPTOn packedEnc stateEncoding ostep :=
     (hstep.isOraclePPTOn (Operation := Empty)).oraclePhase
-  let encode : ℕ × (α × σ) ↪ List Bool := encPair encNat packedEnc
+  let encode : ℕ × (α × σ) ↪ List Bool := encProd encNat packedEnc
   let body (pair : ℕ × (α × σ)) : WordOracleComp Empty (List Bool) :=
     if pair.1 = 0 then pure []
     else (fun next => encode (pair.1 - 1, (pair.2.1, next))) <$> ostep pair.2
@@ -345,7 +345,7 @@ theorem IsPPTOn.exists_multiTapePTM_iterateWith_binary {initial : α → σ} {co
         OracleComp.mem_supportWith_map_iff.mp (ProbOracleComp.mem_support_of_mem oracle hnext)
       have hsupp := (ProbOracleComp.support_sample (step a state)).subset hfinal
       refine ⟨⟨final, by rw [Nat.sub_sub], hpreserve a n state hn hstate final hsupp⟩, ?_⟩
-      simp only [encode, encPair_apply, frame, ne_eq]
+      simp only [encode, encProd_apply, delimit, ne_eq]
       cases encNat (count a - (n + 1)) <;> simp
     have hlast : ∀ w, inv (count a) w → bodyM.ComputesTidily w (roundTime a) (pure []) := by
       rintro _ ⟨state, rfl, hstate⟩

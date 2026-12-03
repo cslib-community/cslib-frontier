@@ -26,7 +26,7 @@ of the PCP verifier's parameters, kept separate from them: `r = V.coins x` rando
   (`kilianDepth_le`).
 * **Communication.** `kilianCommunication` counts the payload bits of a transcript after the
   statement: the key, the root, the random strings, and for each opening its bit and its path
-  labels. Message framing (the `encPair`/`encList` separators) and the statement `x` are not
+  labels. Message framing (the `encProd`/`encList` separators) and the statement `x` are not
   counted. For a hash with `n`-bit digests, an honest transcript at security parameter `n` has at
   most `2 * n + n * r + n * (q * (1 + (r + ⌈log₂ q⌉) * n))` bits
   (`kilianCommunication_honest_le`). With logarithmically many random bits and a constant number
@@ -221,7 +221,7 @@ theorem length_kilianVerifierInput_honest_le {enc : α ↪ List Bool}
     have hdepth : (merklePath H k (kilianLeaves (kilianTable V x table))
         (kilianPosition V x a)).length ≤ d := by
       simpa [length_merklePath, kilianLeaves, kilianDepth] using kilianDepth_le hq
-    simp only [encKilianOpening_apply, length_encPair, encBool_apply, List.length_singleton]
+    simp only [encKilianOpening_apply, length_encProd, encBool_apply, List.length_singleton]
     nlinarith
   have hresponse : (encKilianResponse (kilianRespond H V k x table ρs)).length ≤
       n * (2 * (q * (2 * (3 + d * (2 * n + 1)) + 1)) + 1) := by
@@ -242,7 +242,7 @@ and space bounds on every honest transcript at security parameter `n` are bounde
 bounded functions of `n + |enc x|`. -/
 theorem computableInTimeAndSpace_kilianVerify_honest_le {enc : α ↪ List Bool} {c q : ℕ}
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ k x, (H k x).length = k.length)
     (hV : V.PolyTime enc)
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1))

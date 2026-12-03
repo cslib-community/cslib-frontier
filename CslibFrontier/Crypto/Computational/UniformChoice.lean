@@ -78,7 +78,7 @@ theorem isPPTOn_test {α : Type} {input : α ↪ List Bool}
     (hbound : ComputableInPolyTime bound input encUnary)
     (hreal : IsPPTOn input encBits real)
     (hideal : IsPPTOn input encBits ideal)
-    (hadversary : IsPPTOn (encPair (encPair input encUnary) encBits) encBool
+    (hadversary : IsPPTOn (encProd (encProd input encUnary) encBits) encBool
       (fun a => adversary a.1.1 a.1.2 a.2))
     (hchallenge : ComputableInPolyTime challenge input encBits) :
     IsPPTOn input encBool
@@ -145,7 +145,7 @@ theorem ComputationallyIndistinguishable.uniform_bound
     (hideal : IsPPTOn encUnary encBits ideal)
     (hbound : ComputableInPolyTime bound encUnary encUnary)
     (adversary : ℕ → ℕ → List Bool → ProbComp Bool)
-    (hadversary : IsPPTOn (encPair (encPair encUnary encUnary) encBits)
+    (hadversary : IsPPTOn (encProd (encProd encUnary encUnary) encBits)
       encBool (fun a => adversary a.1.1 a.1.2 a.2)) :
     ∃ ε : ℕ → ℝ≥0, Negligible ε ∧ ∀ n index, index ≤ bound n →
       Game.advantage (ProbComp.eval (real n >>= adversary n index))

@@ -51,13 +51,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 
 attribute [local simp] clientResult_pure_whp clientState_pure_whp
 
-private theorem CostBoundedStep.weaken {α : Type} {w F C C' : ℕ} {s s' : Memory.State}
-    {p : Memory.Prog α} {r r' : α} (h : CostBoundedStep w F s p s' r C) (hr : r = r')
-    (hC : C ≤ C') :
-    (Memory.spec 0).clientState s p = s' ∧ (Memory.spec 0).clientResult s p = r' ∧
-      memoryCost p s ≤ C' ∧ ValidProg w F s p :=
-  ⟨h.clientState_eq, h.clientResult_eq.trans hr, h.memoryCost_le.trans hC, h.validProg⟩
-
 /-- Guard 1 (`insCheckCapPoolGenProg`): check `totalLocalCoordsWhp ≤ X ∨ (cf ≤ X ∧ poolFreeTop = 0)`
 without mutating memory, returning `(0, 0)` if rejected or `(1, X)` if accepted. -/
 @[irreducible] def insCheckCapPoolGenProg :
@@ -122,8 +115,8 @@ theorem insCheckCapPoolGenProg_spec {c U V w n_max base b : ℕ}
   dsimp only
   unfold insCheckCapPoolGenProg; dsimp only
   simp only [wp_large_totalLoc hth, wp_large_capFront hth, pure_bind]
-  exact CostBoundedStep.weaken (.bind ⟨hc0_st, hc0_res, hc0_mc.le, hc0_vp⟩ <|
-    .bind ⟨ht_st, ht_res, ht_mc.le, ht_vp⟩ <| .ite (.pure _ _) (.pure _ _)) rfl (by omega)
+  exact CostBoundedStep.toSpec (.bind ⟨hc0_st, hc0_res, hc0_mc.le, hc0_vp⟩ <|
+    .bind ⟨ht_st, ht_res, ht_mc.le, ht_vp⟩ <| .ite (.pure _ _) (.pure _ _)) rfl
 
 /-- Return `1` iff `(bufLookup (fs.buf ep) rKey).isSome`, else `0` (`d = (((cp, base), ep), rKey)`).
 -/
@@ -158,9 +151,8 @@ private theorem insBufIsSomeGenProg_spec {c U V w n_max base ep rKey : ℕ}
     bufLookupGenProg_spec henv hep (hrep.buf_rep hep) hv (rKey := rKey) (s := s)
   dsimp only
   unfold insBufIsSomeGenProg
-  exact CostBoundedStep.weaken (.bind ⟨hl_st, hl_res, hl_mc, hl_vp⟩ (.pure _ _))
+  exact CostBoundedStep.toSpec (.bind ⟨hl_st, hl_res, hl_mc, hl_vp⟩ (.pure _ _))
     (by rcases bufLookup (cTabWhp c) (bCharWhp n_max) (fs.buf ep) rKey with _ | ⟨_, _⟩ <;> rfl)
-    (by omega)
 
 /-- Return `1` iff `fs.rebStage ≤ 3 ∧ (bufLookup (fs.buf fs.oldEp) rKey).isSome`
 (`d = ((cp, base), rKey)`). -/
@@ -242,9 +234,9 @@ private theorem insOldBufSomeGenProg_spec {c U V w n_max base rKey : ℕ}
     hrep.2.2.2.1 (s := s)
   unfold insOldBufSomeGenProg
   simp only [pure_bind]
-  refine CostBoundedStep.weaken (C := 1 + (1 + (2 * cTabWhp c + 8)))
+  refine CostBoundedStep.toSpec (C := 1 + (1 + (2 * cTabWhp c + 8)))
     (.bind ⟨hst_st, hst_res, hst_mc.le, hst_vp⟩ <|
-      .bind ⟨hro_st, hro_res, hro_mc.le, hro_vp⟩ ?_) rfl (by omega)
+      .bind ⟨hro_st, hro_res, hro_mc.le, hro_vp⟩ ?_) rfl
   by_cases hle3 : fs.rebStage ≤ 3
   · obtain ⟨oldMap, hv_old⟩ := hbo_fn hle3
     obtain ⟨hb1, hb2, hb3, hb4⟩ := insBufIsSomeGenProg_spec henv hold_or hrep hv_old (rKey := rKey)
@@ -332,9 +324,9 @@ theorem insCheckRKeyGuardsGenProg_spec {c U V w n_max base rKey : ℕ}
     insOldBufSomeGenProg_spec henv hce hbo_fn hrep (rKey := rKey) (s := s)
   dsimp only
   unfold insCheckRKeyGuardsGenProg; dsimp only; simp only [pure_bind]
-  refine CostBoundedStep.weaken (.bind ⟨hce_st, hce_res, hce_mc.le, hce_vp⟩ <|
+  refine CostBoundedStep.toSpec (.bind ⟨hce_st, hce_res, hce_mc.le, hce_vp⟩ <|
     .bind ⟨hc_st, hc_res, hc_mc, hc_vp⟩ <| .bind ⟨ho_st, ho_res, ho_mc, ho_vp⟩ <|
-    .ite (.pure _ _) (.pure _ _)) ?_ (by omega)
+    .ite (.pure _ _) (.pure _ _)) ?_
   split_ifs <;> simp_all
 
 /-- Read `(fpOfSaltOpt (bktSalt b) u_val, liveSliceIdx b)` without mutating memory. -/
@@ -406,7 +398,7 @@ private theorem insEvalLiveFpGenProg_step {c U V w n_max base b u_val : ℕ}
   rw [hwp1]
   exact .mono (.bind ⟨hrs_st, hrs_res, hrs_mc.le, hrs_vp⟩ <|
     .bind ⟨hmh_st, hmh_res, hmh_mc.le, hmh_vp⟩ <| .bind ⟨hfp_st, hfp_res, hfp_mc, hfp_vp⟩ <|
-    .pure _ _) (by omega)
+    .pure _ _)
 
 /-- Read `(hasFpCollision, (fp, liveSliceIdx b))` for key `u` without mutating memory. -/
 @[irreducible] def insReadFpLiveGenProg :
@@ -490,8 +482,8 @@ theorem insReadFpLiveGenProg_spec {c U V w n_max base b : ℕ}
   dsimp only
   unfold insReadFpLiveGenProg; dsimp only
   rw [hwp1]
-  refine CostBoundedStep.weaken
-    (.bind hev <| .bind ⟨hbt_st, hbt_res, hbt_mc, hbt_vp⟩ <| .pure _ _) ?_ (by omega)
+  refine CostBoundedStep.toSpec
+    (.bind hev <| .bind ⟨hbt_st, hbt_res, hbt_mc, hbt_vp⟩ <| .pure _ _) ?_
   cases btreeLookup (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
     (fs.slices (fs.liveSliceIdx b)) fp <;> rfl
 
@@ -538,8 +530,8 @@ private theorem insReadCurBufItemAllocProg_spec {c U V w n_max base : ℕ}
     (by split_ifs <;> dsimp [hdrBuf0ItemAlloc, hdrBuf1ItemAlloc] <;> omega) (s := s)
   unfold insReadCurBufItemAllocProg
   simp only [pure_bind]
-  refine CostBoundedStep.weaken (C := 1 + 1)
-    (.bind ⟨hce_st, hce_res, hce_mc.le, hce_vp⟩ ?_) rfl (by omega)
+  refine CostBoundedStep.toSpec (C := 1 + 1)
+    (.bind ⟨hce_st, hce_res, hce_mc.le, hce_vp⟩ ?_) rfl
   have hstep : CostBoundedStep w (base + largeSpaceWhp c U V w n_max) s
       (readHdrProg (base, if fs.curEp = 0 then hdrBuf0ItemAlloc else hdrBuf1ItemAlloc)) s
       (fs.buf fs.curEp).itemAlloc 1 := ⟨hi_st, hi_res.trans hmIa, hi_mc.le, hi_vp⟩
@@ -666,9 +658,9 @@ theorem insCheckFpCapOptGenProg_spec {c U V w n_max base rKey : ℕ}
       insReadCurBufItemAllocProg_spec henv hce hrep (s := s)
     unfold insCheckFpCapActiveGenProg; dsimp only
     simp only [wp_large_bufItemCap hth, pure_bind]
-    refine CostBoundedStep.weaken (.bind ⟨hce_st, hce_res, hce_mc.le, hce_vp⟩ <|
+    refine CostBoundedStep.toSpec (.bind ⟨hce_st, hce_res, hce_mc.le, hce_vp⟩ <|
       .bind ⟨hev_st, hev_res, hev_mc, hev_vp⟩ <| .bind ⟨hia_st, hia_res, hia_mc, hia_vp⟩ <|
-      .ite (.pure _ _) (.pure _ _)) ?_ (by omega)
+      .ite (.pure _ _) (.pure _ _)) ?_
     cases bufEverPresent (cTabWhp c) (bCharWhp n_max) (fs.buf fs.curEp) rKey <;> simp
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
