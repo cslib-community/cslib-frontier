@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.BitString.Parity
 public import Cslib.Foundations.Data.BitString
 public import Mathlib.Data.Set.Card
 import Cslib.Computability.Encoding.Basic
+import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Nat.Size
 
@@ -107,28 +108,27 @@ abbrev LocalXorFormulaClass (q ℓ a S : ℕ → ℕ) (Yes No : Language Bool) :
 
 /-! ### Random parities separate a word from a small set -/
 
-/-- Two distinct words have the same parity on exactly half of the sets of positions. -/
+/-- Two distinct words have the same parity on exactly half of the sets of positions: the sets are
+the strings orthogonal to the sum of the words (`Cslib.BitString.card_dotProduct_eq_false`). -/
 private theorem two_mul_card_parityOn_eq {N : ℕ} {x y : BitString N} (hxy : x ≠ y) :
     2 * #{S : Finset (Fin N) | parityOn S x = parityOn S y} = 2 ^ N := by
-  obtain ⟨j, hj⟩ := Function.ne_iff.1 hxy
-  have hflip (S : Finset (Fin N)) : parityOn (symmDiff S {j}) x = parityOn (symmDiff S {j}) y ↔
-      ¬parityOn S x = parityOn S y := by
-    rw [parityOn_symmDiff, parityOn_symmDiff, parityOn_singleton, parityOn_singleton]
-    revert hj
-    cases x j <;> cases y j <;> cases parityOn S x <;> cases parityOn S y <;> simp
-  have heq : #{S : Finset (Fin N) | parityOn S x = parityOn S y} =
-      #{S : Finset (Fin N) | ¬parityOn S x = parityOn S y} := by
-    refine card_nbij' (symmDiff · {j}) (symmDiff · {j}) (fun S hS => ?_) (fun S hS => ?_)
-      (fun S _ => symmDiff_symmDiff_cancel_right _ _)
-      (fun S _ => symmDiff_symmDiff_cancel_right _ _)
-    · simp only [coe_filter, mem_univ, true_and, Set.mem_ofPred_eq] at hS ⊢
-      exact fun h => (hflip S).1 h hS
-    · simp only [coe_filter, mem_univ, true_and, Set.mem_ofPred_eq] at hS ⊢
-      exact (hflip S).2 hS
-  have h := card_filter_add_card_filter_not (s := (univ : Finset (Finset (Fin N))))
-    fun S => parityOn S x = parityOn S y
-  rw [card_univ, Fintype.card_finset, Fintype.card_fin] at h
-  omega
+  have key (v : Fin N → Bool) : v ⬝ᵥ (x - y) = false ↔
+      parityOn {i | v i = true} x = parityOn {i | v i = true} y := by
+    rw [dotProduct_sub, ← BitString.dotProduct_eq_parityOn, ← BitString.dotProduct_eq_parityOn,
+      dotProduct_comm x, dotProduct_comm y]
+    exact sub_eq_zero
+  have hS (S : Finset (Fin N)) : ({i | decide (i ∈ S) = true} : Finset (Fin N)) = S := by
+    ext
+    simp
+  have h : #{S : Finset (Fin N) | parityOn S x = parityOn S y} =
+      #{v : Fin N → Bool | v ⬝ᵥ (x - y) = false} := by
+    refine card_bij' (fun S _ i => decide (i ∈ S)) (fun v _ => ({i | v i = true} : Finset (Fin N)))
+      (fun S h => ?_) (fun v h => ?_) (fun S _ => hS S) (fun v _ => by ext; simp)
+    · simpa only [mem_filter, mem_univ, true_and, key, hS] using h
+    · simpa only [mem_filter, mem_univ, true_and, key] using h
+  obtain ⟨j, -⟩ := Function.ne_iff.1 hxy
+  rw [h, BitString.card_dotProduct_eq_false (sub_ne_zero.2 hxy), ← pow_succ']
+  exact congrArg (2 ^ ·) (Nat.sub_add_cancel j.pos)
 
 /-- A word outside a set of at most `2 ^ k` words has the same `k + 2` parities as some word of
 the set for at most a quarter of the choices of supports. -/

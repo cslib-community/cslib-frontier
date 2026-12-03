@@ -44,7 +44,7 @@ This is not the sharpest construction: by [Håstad, Wegener, Wurm and Yi][Hastad
 ## References
 
 * [J. Håstad, I. Wegener, N. Wurm, S.-Z. Yi, *Optimal depth, very small size circuits for
-  symmetric functions in AC⁰*][HastadWegenerWurmYi1994]
+  symmetrical functions in AC⁰*][HastadWegenerWurmYi1994]
 * [I. C. Oliveira, R. Santhanam, *Hardness Magnification for Natural
   Problems*][OliveiraSanthanam2018]
 -/
