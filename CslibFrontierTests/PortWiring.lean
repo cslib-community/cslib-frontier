@@ -241,8 +241,8 @@ theorem hn_not_paired :
   have h3 := hJ ⟨2, by decide⟩
   simp only [Netlist.terminalCurrent] at h1 h3
   rw [sum_len (n := 3) rfl] at h1 h3
-  simp [hnN, hnPair, hnII, hnDec, hnI, hnPorts, Fin.sum_univ_three, Branch.incidence, Port.injection,
-    Port.incidence, Decomposition.restrictCur, Decomposition.part] at h1 h3
+  simp [hnN, hnPair, hnII, hnDec, hnI, hnPorts, Fin.sum_univ_three, Branch.incidence,
+    Port.injection, Port.incidence, Decomposition.restrictCur, Decomposition.part] at h1 h3
   linarith
 
 /-! ### Two T sections in series, Brune's condition failing -/
