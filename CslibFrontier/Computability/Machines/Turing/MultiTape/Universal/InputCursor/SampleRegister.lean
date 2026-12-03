@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputCursor.Read
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputCursor.Correct
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OnWords
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.StreamFold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer.Copy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendCursor
 
@@ -116,7 +115,7 @@ private theorem sampleSymbol_run (x : List ℕ) (p cap : ℕ) :
 private def sampleRegisters : Fin 2 ↪ Fin 4 := Fin.castLEEmb (by decide)
 
 private abbrev symbolRegisters : Fin 3 ↪ Fin 4 :=
-  threeTapes 2 1 3 (by decide) (by decide) (by decide)
+  ⟨![2, 1, 3], by decide⟩
 
 private noncomputable def readSampleSymbol :=
   sampleSymbol.projectWorkWord true (Function.Embedding.refl (Fin 3))
