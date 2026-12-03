@@ -5,6 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputCursor.Move
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputCursor.Read
 
 /-! The runtime direction register moves the physical cursor silently at both boundaries and
 across a multi-bit token, including a stationary request at the virtual left blank. -/
@@ -54,5 +55,22 @@ example :
         (fun _ => []) (fun _ => []) [] 1 1 := by
   refine ⟨rfl, rfl, rfl, rfl, ?_⟩
   exact InputCursor.transformsWordsAt_directedUnaryCursor bounce [3, 1000000] 2 (by decide) 0
+
+/-- After crossing the symbol 3, the sampler returns one unary bit from an arbitrarily long
+second token. Scanning back over the predecessor and appending to an occupied register both
+fit the same fixed clock for every `n`. -/
+example (n : ℕ) :
+    let x := [3, n + 1]
+    let pos := physicalInputPos bounce x 2
+    TransformsWordsAt sampleInput (eCursorInput (bounce, x)) pos pos
+      (Fin.snoc (fun _ : Fin 1 => [true]) [false])
+      (Fin.snoc (fun _ : Fin 1 => [true]) [false, false, true, true]) []
+      (4 * descLen bounce + 26) 60 := by
+  have h := transformsWordsAt_sampleInput_run bounce [3, n + 1] 1 1 [false]
+  have hpos : (run bounce [3, n + 1] 1).inputPos = 2 := rfl
+  dsimp only at h
+  rw [hpos] at h
+  have hsym : eSym (some 1) = [true, true] := rfl
+  simpa [Nat.min_eq_left (show 1 ≤ n + 1 by omega), hsym, Nat.add_assoc] using h
 
 end CslibFrontierTests.UniversalInputDirection
