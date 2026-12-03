@@ -107,17 +107,6 @@ private theorem wsum_scale (f : ℕ → ℝ) (c : ℚ) (l : List (ℕ × ℚ)) :
     push_cast
     ring
 
-private theorem wsum_nonneg {f : ℕ → ℝ} {l : List (ℕ × ℚ)} (hf : ∀ x ∈ l, 0 ≤ f x.1)
-    (hl : ∀ x ∈ l, 0 ≤ x.2) : 0 ≤ wsum f l := by
-  induction l with
-  | nil => simp
-  | cons x l ih =>
-    rw [wsum_cons]
-    have h1 := hf x (by simp)
-    have h2 : (0 : ℝ) ≤ x.2 := by exact_mod_cast hl x (by simp)
-    have := ih (fun y hy => hf y (by simp [hy])) (fun y hy => hl y (by simp [hy]))
-    positivity
-
 private theorem cast_prodA (a : ℕ → ℚ) (L : List ℕ) :
     ((prodA a L : ℚ) : ℝ) = (L.map fun j => (a j : ℝ)).prod := by
   simp [prodA, Rat.cast_list_prod, List.map_map, Function.comp_def]
