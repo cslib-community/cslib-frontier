@@ -78,6 +78,8 @@ rank of a closed set `W` is `|E(W)| + 1 - |W|`, where `E(W)` are the edges with 
   `W` has at least `|W| - 1` edges.
 * `Cslib.Circuits.Frontier.Multigraph.frontier_succ_subset`: consecutive frontiers differ only
   at the edges of the vertex processed in between.
+  `Cslib.Circuits.Frontier.Multigraph.ncard_frontier_union_succ_le` bounds their combined size
+  using the degree of that vertex.
 -/
 
 @[expose] public section
@@ -445,6 +447,14 @@ theorem frontier_succ_subset {t : ℕ} (ht : t < Nat.card V) :
     G.frontier π (t + 1) ⊆ G.frontier π t ∪ G.incidenceSet (π.symm ⟨t, ht⟩) := by
   rw [frontier, π.initial_succ ht]
   exact G.edgeCut_insert_subset _ _
+
+/-- The union of consecutive frontiers has size at most the size of the first frontier plus
+a degree bound for the vertex processed in that step. -/
+theorem ncard_frontier_union_succ_le [Finite E] {d t : ℕ} (ht : t < Nat.card V)
+    (hd : (G.incidenceSet (π.symm ⟨t, ht⟩)).ncard ≤ d) :
+    (G.frontier π t ∪ G.frontier π (t + 1)).ncard ≤ (G.frontier π t).ncard + d :=
+  (ncard_le_ncard (union_subset subset_union_left (G.frontier_succ_subset π ht)) (toFinite _)).trans
+    ((ncard_union_le _ _).trans (Nat.add_le_add_left hd _))
 
 theorem ncard_frontier_le_width [Finite E] (t : ℕ) : (G.frontier π t).ncard ≤ G.width π := by
   rcases lt_or_ge t (Nat.card V) with ht | ht
