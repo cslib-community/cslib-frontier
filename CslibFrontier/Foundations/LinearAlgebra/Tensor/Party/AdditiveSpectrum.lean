@@ -1,0 +1,241 @@
+/-
+Copyright (c) 2026 OpenAI, Aviv Bar Natan, Christian Reitwiessner. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: OpenAI, Aviv Bar Natan, Christian Reitwiessner
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.Extension
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.TwoSite
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Semiring
+import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.Asymptotic
+
+/-!
+# Additive spectral points of party tensors
+
+An *additive spectral point* on a nonempty finite set `I` of parties
+(`Cslib.PartyTensor.AdditiveSpectralPoint`) is a monotone semiring homomorphism from the
+restriction semiring of tensors over `I` (module
+`CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Semiring`) to `ℝ≥0`: a nonnegative
+function on tensors, monotone under restriction, multiplicative on tensor products and additive
+on block direct sums. These are the spectral points of [OpenAI2026EuclideanSpectrum, §2.1,
+p. 7], the points of Strassen's asymptotic spectrum, and the points of the spectrum of the
+restriction semiring in the sense of `Cslib.SemiringSpectrum.points`
+(`Cslib.PartyTensor.AdditiveSpectralPoint.range_eq_points`).
+
+Every additive point is a spectral point in the sense of
+`CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Spectrum`
+(`Cslib.PartyTensor.AdditiveSpectralPoint.toSpectralPoint`), and the additive points are exactly
+the spectral points that add on block direct sums
+(`Cslib.PartyTensor.AdditiveSpectralPoint.equivIsAdditive`). Matrix rank on two parties and the
+two-site prices on placements that use both sites are additive
+(`Cslib.PartyTensor.AdditiveSpectralPoint.matrixRank`,
+`Cslib.PartyTensor.AdditiveSpectralPoint.twoSite`).
+
+Over a field, the additive points decide asymptotic restriction, which is Strassen's spectral
+theorem: if `t` is nonzero, then `F s ≤ F t` at every additive point exactly when for every `k`
+some constant `C` makes `s ^ (k * r)` a restriction of `C * 2 ^ r` copies of `t ^ (k * r)` for
+every `r` (`Cslib.PartyTensor.AdditiveSpectralPoint.forall_le_iff_pow_le`).
+
+## Main definitions
+
+* `Cslib.PartyTensor.AdditiveSpectralPoint`: additive spectral points.
+* `Cslib.PartyTensor.AdditiveSpectralPoint.toSpectralPoint`,
+  `Cslib.PartyTensor.AdditiveSpectralPoint.ofIsAdditive`: the forgetful map and its inverse on
+  additive spectral points.
+* `Cslib.PartyTensor.AdditiveSpectralPoint.matrixRank`,
+  `Cslib.PartyTensor.AdditiveSpectralPoint.twoSite`: matrix rank and two-site prices.
+
+## Main results
+
+* `Cslib.PartyTensor.AdditiveSpectralPoint.range_eq_points`: the additive points are the
+  spectrum of the restriction semiring.
+* `Cslib.PartyTensor.AdditiveSpectralPoint.isAdditive`,
+  `Cslib.PartyTensor.AdditiveSpectralPoint.equivIsAdditive`: additive points are the additive
+  spectral points.
+* `Cslib.PartyTensor.AdditiveSpectralPoint.forall_le_iff_pow_le`: Strassen's spectral
+  characterization of asymptotic restriction.
+
+## References
+
+* [OpenAI2026EuclideanSpectrum], §2.1, p. 7 (spectral points, matrix rank across a cut) and
+  §2.4, Lemma 2.2 (strict comparison)
+* [OpenAI2026MatrixExponentNineFourths], §3.2
+* [Strassen1988]
+-/
+
+public section
+
+namespace Cslib.PartyTensor
+
+open scoped NNReal
+
+variable {K : Type} [CommSemiring K] {I : Type} [Fintype I] [DecidableEq I] [Nonempty I]
+
+/-- An *additive spectral point* on the tensors over the parties `I`: a monotone semiring
+homomorphism from the classes of tensors under mutual restriction, with the block direct sum as
+addition and the tensor product as multiplication, to `ℝ≥0` [OpenAI2026EuclideanSpectrum, §2.1,
+p. 7]. -/
+structure AdditiveSpectralPoint (K : Type) [CommSemiring K] (I : Type) [Fintype I]
+    [DecidableEq I] [Nonempty I] where
+  /-- The point as a semiring homomorphism on classes of tensors. -/
+  toRingHom : Antisymmetrization (PartyTensor K I) (· ≤ ·) →+* ℝ≥0
+  monotone' : Monotone toRingHom
+
+namespace AdditiveSpectralPoint
+
+instance : CoeFun (AdditiveSpectralPoint K I) fun _ => PartyTensor K I → ℝ≥0 :=
+  ⟨fun F t => F.toRingHom (toAntisymmetrization (· ≤ ·) t)⟩
+
+variable (F : AdditiveSpectralPoint K I)
+
+theorem apply_eq (t : PartyTensor K I) : F t = F.toRingHom (toAntisymmetrization (· ≤ ·) t) :=
+  rfl
+
+@[ext] theorem ext {F G : AdditiveSpectralPoint K I} (h : ∀ t, F t = G t) : F = G := by
+  obtain ⟨f, hf⟩ := F
+  obtain ⟨g, hg⟩ := G
+  congr 1
+  ext x
+  induction x using Antisymmetrization.ind
+  exact congrArg NNReal.toReal (h _)
+
+/-- The additive points are the points of the spectrum of the restriction semiring. -/
+theorem range_eq_points :
+    Set.range (fun F : AdditiveSpectralPoint K I => ⇑F.toRingHom) =
+      SemiringSpectrum.points (Antisymmetrization (PartyTensor K I) (· ≤ ·)) := by
+  ext v
+  exact ⟨fun ⟨F, hF⟩ => ⟨F.toRingHom, F.monotone', hF⟩, fun ⟨g, hg, hv⟩ => ⟨⟨g, hg⟩, hv⟩⟩
+
+/-- An additive point is monotone under restriction. -/
+theorem monotone : Monotone F := fun _ _ h =>
+  F.monotone' (toAntisymmetrization_le_toAntisymmetrization_iff.2 h)
+
+/-- An additive point adds values on block direct sums. -/
+theorem map_directSum (s t : PartyTensor K I) : F (s.directSum t) = F s + F t :=
+  map_add F.toRingHom (toAntisymmetrization (· ≤ ·) s) (toAntisymmetrization (· ≤ ·) t)
+
+@[simp] theorem apply_one : F 1 = 1 := map_one F.toRingHom
+
+/-- An additive point is `n` at the unit tensor of size `n` [OpenAI2026EuclideanSpectrum, §2.1,
+p. 7]. -/
+theorem map_unit (n : ℕ) : F (unit K I n) = n := by
+  rw [apply_eq, toAntisymmetrization_unit, map_natCast]
+
+/-- An additive point at a covered tensor is at most the sum of its values at the members of the
+cover. -/
+theorem le_sum {κ : Type} [Fintype κ] {s : PartyTensor K I} {b : κ → PartyTensor K I}
+    (h : s.CoveredBy b) : F s ≤ ∑ k, F (b k) :=
+  (F.monotone' (toAntisymmetrization_le_sum h)).trans_eq (map_sum F.toRingHom _ _)
+
+/-- An additive point as a spectral point. -/
+@[expose] def toSpectralPoint : SpectralPoint K I where
+  toFun t := F t
+  nonneg t := (F t).coe_nonneg
+  map_one := congrArg NNReal.toReal (map_one F.toRingHom)
+  map_mul s t := (congrArg NNReal.toReal (map_mul F.toRingHom (toAntisymmetrization (· ≤ ·) s)
+    (toAntisymmetrization (· ≤ ·) t))).trans (NNReal.coe_mul _ _)
+  le_sum _ _ h := by exact_mod_cast F.le_sum h
+
+@[simp] theorem toSpectralPoint_apply (t : PartyTensor K I) : F.toSpectralPoint t = F t := rfl
+
+/-- The spectral point of an additive point adds on block direct sums. -/
+theorem isAdditive : F.toSpectralPoint.IsAdditive := fun s t => by
+  simp [map_directSum]
+
+/-- A spectral point that adds on block direct sums as an additive point. -/
+@[expose] def ofIsAdditive (F : SpectralPoint K I) (hF : F.IsAdditive) :
+    AdditiveSpectralPoint K I where
+  toRingHom :=
+    { toFun := Quotient.lift (fun t => (⟨F t, F.nonneg t⟩ : ℝ≥0)) fun _ _ h => NNReal.eq (F.congr h)
+      map_one' := NNReal.eq F.map_one
+      map_mul' x y := by
+        induction x using Antisymmetrization.ind
+        induction y using Antisymmetrization.ind
+        exact NNReal.eq (F.map_mul _ _)
+      map_zero' := NNReal.eq (F.eq_zero fun _ => rfl)
+      map_add' x y := by
+        induction x using Antisymmetrization.ind
+        induction y using Antisymmetrization.ind
+        exact NNReal.eq (hF _ _) }
+  monotone' x y h := by
+    induction x using Antisymmetrization.ind
+    induction y using Antisymmetrization.ind
+    exact F.monotone (toAntisymmetrization_le_toAntisymmetrization_iff.1 h)
+
+@[simp] theorem coe_ofIsAdditive_apply (F : SpectralPoint K I) (hF : F.IsAdditive)
+    (t : PartyTensor K I) : (ofIsAdditive F hF t : ℝ) = F t := rfl
+
+omit [Nonempty I] in
+private theorem spectralPoint_ext {F G : SpectralPoint K I} (h : ∀ t, F t = G t) : F = G := by
+  obtain ⟨⟨f, _⟩, _⟩ := F
+  obtain ⟨⟨g, _⟩, _⟩ := G
+  obtain rfl : f = g := funext h
+  rfl
+
+theorem toSpectralPoint_ofIsAdditive (F : SpectralPoint K I) (hF : F.IsAdditive) :
+    (ofIsAdditive F hF).toSpectralPoint = F :=
+  spectralPoint_ext fun _ => rfl
+
+/-- The additive points are the spectral points that add on block direct sums. -/
+def equivIsAdditive :
+    AdditiveSpectralPoint K I ≃ {F : SpectralPoint K I // F.IsAdditive} where
+  toFun F := ⟨F.toSpectralPoint, F.isAdditive⟩
+  invFun F := ofIsAdditive F.1 F.2
+  left_inv _ := ext fun _ => NNReal.eq rfl
+  right_inv F := Subtype.ext (toSpectralPoint_ofIsAdditive F.1 F.2)
+
+/-! ### Matrix rank and two-site prices -/
+
+/-- Matrix rank on two-party tensors as an additive point. -/
+noncomputable def matrixRank (K : Type) [Field K] : AdditiveSpectralPoint K (Fin 2) :=
+  ofIsAdditive (SpectralPoint.matrixRank K) SpectralPoint.matrixRank_isAdditive
+
+@[simp] theorem matrixRank_apply {K : Type} [Field K] (t : PartyTensor K (Fin 2)) :
+    matrixRank K t = t.toMatrix.rank :=
+  NNReal.eq (by simp [matrixRank])
+
+theorem toSpectralPoint_matrixRank (K : Type) [Field K] :
+    (matrixRank K).toSpectralPoint = SpectralPoint.matrixRank K :=
+  toSpectralPoint_ofIsAdditive _ _
+
+/-- The point of a two-site price model at a placement that uses both sites, as an additive
+point: the rank of the matrix across the cut between the two sites. -/
+noncomputable def twoSite (K : Type) [Field K] {X : Type*} [MetricSpace X] (e : X ≃ Fin 2)
+    (z : I → X) (hz : Function.Surjective z) : AdditiveSpectralPoint K I :=
+  ofIsAdditive ((PricedSpace.twoSite K e).point z)
+    ((PricedSpace.twoSite_point_isAdditive_iff e z).2 hz)
+
+theorem toSpectralPoint_twoSite (K : Type) [Field K] {X : Type*} [MetricSpace X] (e : X ≃ Fin 2)
+    (z : I → X) (hz : Function.Surjective z) :
+    (twoSite K e z hz).toSpectralPoint = (PricedSpace.twoSite K e).point z :=
+  toSpectralPoint_ofIsAdditive _ _
+
+/-! ### Asymptotic restriction -/
+
+/-- **Strassen's spectral theorem for party tensors.** Let `t` be a nonzero tensor over a field.
+Every additive point has `F s ≤ F t` exactly when for every `k` there is a constant `C` such that
+`s ^ (k * r)` is a restriction of `C * 2 ^ r` copies of `t ^ (k * r)` for every `r`, so that
+`s ^ n` is a restriction of `2 ^ (n / k + O(1))` copies of `t ^ n` along multiples `n` of `k`. -/
+theorem forall_le_iff_pow_le {K : Type} [Field K] {s t : PartyTensor K I}
+    (ht : ∃ x, t.entry x ≠ 0) :
+    (∀ F : AdditiveSpectralPoint K I, F s ≤ F t) ↔
+      ∀ k : ℕ, ∃ C : ℕ, ∀ r : ℕ, s ^ (k * r) ≤ unit K I (C * 2 ^ r) * t ^ (k * r) := by
+  have hy : toAntisymmetrization (· ≤ ·) t ≠ 0 := fun h =>
+    ht.elim fun x hx => hx (toAntisymmetrization_eq_zero.1 h x)
+  have key (n C r : ℕ) : s ^ n ≤ unit K I (C * 2 ^ r) * t ^ n ↔
+      toAntisymmetrization (· ≤ ·) s ^ n ≤ C * 2 ^ r * toAntisymmetrization (· ≤ ·) t ^ n := by
+    rw [← toAntisymmetrization_le_toAntisymmetrization_iff, toAntisymmetrization_mul,
+      toAntisymmetrization_pow, toAntisymmetrization_pow, toAntisymmetrization_unit]
+    push_cast
+    rfl
+  simp_rw [key]
+  rw [← SemiringSpectrum.forall_le_iff_pow_le_mul_pow zero_le_antisymmetrization
+    (fun _ => one_le_antisymmetrization) exists_antisymmetrization_le_natCast hy]
+  exact ⟨fun h f hf => h ⟨f, hf⟩, fun h F => h F.toRingHom F.monotone'⟩
+
+end AdditiveSpectralPoint
+
+end Cslib.PartyTensor
