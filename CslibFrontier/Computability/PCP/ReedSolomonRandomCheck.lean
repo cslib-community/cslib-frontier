@@ -16,6 +16,8 @@ public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
 import CslibFrontier.Probability.BitString.List
+import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Foundations.Data.BitString.ZModSpace
 import CslibFrontier.Foundations.Data.List.Lookup
 import Mathlib.Data.Finset.Sort
@@ -229,6 +231,29 @@ theorem sample_of_large [FiniteDimensional (ZMod 2) F] (bases : ReedSolomonBases
     congr 1
     exact @eval_uniformBasisBits F _ _ split.rowLabels (Fintype.ofFinite _) _ _
 
+/-- Every valid path has positive probability under the recursive sampler. -/
+theorem mem_support_sample [FiniteDimensional (ZMod 2) F] {bases : ReedSolomonBases F}
+    {L : Submodule (ZMod 2) F} (path : AdditiveReedSolomonPath bases L) :
+    path ∈ (sample bases L).support := by
+  let : Finite F := Module.finite_of_finite (ZMod 2)
+  induction path with
+  | leaf hsmall =>
+    unfold sample
+    rw [sampler, dite_eq_left hsmall, ProbComp.eval_pure]
+    exact PMF.mem_support_pure_iff _ _ |>.mpr rfl
+  | row hlarge label path ih =>
+    rw [sample_of_large bases _ hlarge, PMF.mem_support_bind_iff]
+    refine ⟨true, Probability.PMF.mem_support_uniformOfFintype _, ?_⟩
+    simp only [ite_true, PMF.mem_support_bind_iff]
+    exact ⟨label, @Probability.PMF.mem_support_uniformOfFintype _ (Fintype.ofFinite _) _ label,
+      (PMF.mem_support_map_iff _ _ _).2 ⟨path, ih, rfl⟩⟩
+  | column hlarge x path ih =>
+    rw [sample_of_large bases _ hlarge, PMF.mem_support_bind_iff]
+    refine ⟨false, Probability.PMF.mem_support_uniformOfFintype _, ?_⟩
+    simp only [Bool.false_eq_true, ite_false, PMF.mem_support_bind_iff]
+    exact ⟨x, @Probability.PMF.mem_support_uniformOfFintype _ (Fintype.ofFinite _) _ x,
+      (PMF.mem_support_map_iff _ _ _).2 ⟨path, ih, rfl⟩⟩
+
 end AdditiveReedSolomonPath
 
 variable [FiniteDimensional (ZMod 2) F]
@@ -307,20 +332,23 @@ theorem randomCheck_node_false {bases : ReedSolomonBases F} {L : Submodule (ZMod
     Probability.PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat]
   rfl
 
+/-- The randomized check always accepts exactly when every valid path accepts. -/
+theorem randomCheck_eq_pure_true_iff {bases : ReedSolomonBases F} {L : Submodule (ZMod 2) F}
+    (tree : AdditiveReedSolomonProofTree bases L) (word : L → F) :
+    tree.randomCheck word = PMF.pure true ↔ tree.AllLeavesAccept word := by
+  classical
+  rw [randomCheck, Probability.PMF.map_eq_pure_iff]
+  exact ⟨fun h path => of_decide_eq_true (h path path.mem_support_sample),
+    fun h path _ => decide_eq_true (h path)⟩
+
 /-- Perfect completeness of the distribution-level check. Every Reed–Solomon codeword
 admits a tree for which the randomized check always returns true. -/
 theorem exists_randomCheck_eq_pure_true_of_mem_reedSolomon
     (bases : ReedSolomonBases F) (L : Submodule (ZMod 2) F) {word : L → F}
     (hword : word ∈ reedSolomon Subtype.val (Nat.card L / 8)) :
     ∃ tree : AdditiveReedSolomonProofTree bases L, tree.randomCheck word = PMF.pure true := by
-  classical
   obtain ⟨tree, hall⟩ := exists_allLeavesAccept_of_mem_reedSolomon bases L hword
-  refine ⟨tree, ?_⟩
-  unfold randomCheck
-  have haccept : (fun path => decide (tree.AcceptsPath path word)) = Function.const _ true := by
-    funext path
-    exact decide_eq_true (hall path)
-  rw [haccept, PMF.map_const]
+  exact ⟨tree, (tree.randomCheck_eq_pure_true_iff word).2 hall⟩
 
 end AdditiveReedSolomonProofTree
 
