@@ -5170,6 +5170,8 @@ Exercise 2.50's value `17/18` is checked in the module's test file.
 §2.6, p. 65, Exercise 2.51(a) (three unanimous rules that always give a Condorcet winner are equal, via `g(x) = −f(−x)`) is proved along the hint; part (b), more than three candidates, is not formalized.
 [Majority](../CslibFrontier/Foundations/BooleanAnalysis/Majority.lean) proves the exact bound `n W¹[f] ≤ E[|x₁ + ⋯ + xₙ|]²` for equal degree-one coefficients from Theorem 2.33, and [MajorityStability](../CslibFrontier/Foundations/BooleanAnalysis/MajorityStability.lean) deduces Proposition 2.58 (with the `o_n(1)` term stated as "for every `ε > 0`, eventually in `n`") from the monotonicity of `E[|x₁ + ⋯ + xₙ|]` in `n` and `W¹[Majₙ] → 2/π`; Exercise 2.24's rate `O(1/n)` is not formalized.
 [CondorcetLimits](../CslibFrontier/Foundations/BooleanAnalysis/CondorcetLimits.lean) proves Guilbaud's Formula from Theorem 2.56 and Theorem 2.45 along `n = 2m + 1`, and Theorem 2.57 from Proposition 2.58 and Corollary 2.59.
+Read in the arXiv edition on 2026-12-03: §6.1, p. 147, Corollary 6.14 and Definition 6.15 (`k`th-order correlation immune means `(0, k)`-regular, `k`-resilient means also unbiased); §6.2, p. 149, Propositions 6.18 and 6.21 and Corollary 6.22 (`deg_{𝔽₂}(f) = n` iff `f` is true at an odd number of inputs); p. 150, Propositions 6.23 and 6.24 (`k`-resilient with `k < n − 1` gives `deg_{𝔽₂}(f) ≤ n − k − 1`) and Siegenthaler's Theorem (`k`th-order correlation immune with `k < n` gives `deg_{𝔽₂}(f) ≤ n − k`), whose counting proof runs onto p. 151.
+[ZModTwoDegree](../CslibFrontier/Foundations/BooleanAnalysis/ZModTwoDegree.lean) proves Proposition 6.21 over `ZMod 2`, Corollary 6.22 for a nonempty coordinate type (with no coordinates the constant `false` has total degree `0`), and Proposition 6.23; [CorrelationImmunity](../CslibFrontier/Foundations/BooleanAnalysis/CorrelationImmunity.lean) proves direction (1) ⇒ (2) of Corollary 6.14 for Boolean functions in counting form, Siegenthaler's Theorem for every `k` (for `k ≥ n` the bound is `0`), and Proposition 6.24 with the source's `k < n − 1`.
 Full book coverage audit checked firsthand on 2026-11-29 UTC against the arXiv PDF https://arxiv.org/pdf/2105.10386v1.pdf (419 pages, SHA-256 `624b33577351086b7d8140d288af81ea9d60150ee1e56c5645060a45b4c9acb6`, where printed page numbers coincide with PDF page numbers across Chapters 1–11, pp. 19–388): [odonnell-2014.md](../results/odonnell-2014.md) accounts for all 523 numbered body items, 78 unnumbered named results, and 440 end-of-chapter exercises (1,041 items total; 827 formalizable, 214 non-reusable with per-item rationales; 281 covered including 4 source-corrected items, 175 partial, 371 not located, linking all 96 registered `ODonnell2014` entries).
 
 <a id="odonnellwimmer2013"></a>
@@ -6277,6 +6279,15 @@ Bibliographic metadata checked on 2026-11-14 UTC; the full primary 2000 text was
 Victor Shoup.
 "New Algorithms for Finding Irreducible Polynomials over Finite Fields."
 *Mathematics of Computation* 54(189), 435–447, 1990. https://doi.org/10.1090/s0025-5718-1990-0993933-0 . Bibliographic metadata checked on 2026-11-11 UTC; the full primary PDF was not read directly, so the library relies on the standard deterministic Frobenius/trace construction and deterministic Berlekamp splitting verified directly in Lean without claiming section/theorem locators from the paper.
+
+<a id="siegenthaler84"></a>
+## siegenthaler84
+
+T. Siegenthaler.
+"Correlation-Immunity of Nonlinear Combining Functions for Cryptographic Applications."
+*IEEE Transactions on Information Theory* 30(5), 776–780, 1984. https://doi.org/10.1109/TIT.1984.1056949 . Library bibliography key `Siegenthaler1984`.
+Bibliographic metadata checked against Crossref on 2026-12-03 UTC; the paper itself was not read.
+Its correlation-immunity definition and `𝔽₂`-degree bound are cited through [odonnell14](#odonnell14), §6.1, p. 147 (Definition 6.15) and §6.2, pp. 150–151 (Proposition 6.24 and Siegenthaler's Theorem with its proof), formalized in [CorrelationImmunity](../CslibFrontier/Foundations/BooleanAnalysis/CorrelationImmunity.lean).
 
 <a id="simpson05"></a>
 ## simpson05
