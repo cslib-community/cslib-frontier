@@ -9357,6 +9357,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.MultiPass
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.Slot
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MinimumSpanningTree
+public import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.SampledParameter
 public import CslibFrontier.Computability.Complexity.Classes.Sparse.Meyer
 public import CslibFrontier.GameTheory.Succinct.EllipsoidAgainstHope
 public import CslibFrontier.Crypto.Computational.Homomorphic.Layered.Correctness

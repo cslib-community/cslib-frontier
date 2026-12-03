@@ -20,7 +20,7 @@ import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.SampledParameter
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
@@ -370,42 +370,6 @@ end Schemes
 /-! ### Shared Bellare–Rogaway guessing helper -/
 
 section GuessingHelper
-
-private theorem uniform_fin_guess_mul {N : ℕ} [NeZero N] (μ : PMF (Bool × Fin N)) :
-    (μ.map Prod.fst) true =
-      (N : ℝ≥0∞) *
-        ((PMF.uniformOfFintype (Fin N)).bind fun jStar =>
-          μ.map fun p => p.1 && decide (p.2 = jStar)) true := by
-  have hne0 : (N : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne N)
-  have hnetop : (N : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top N
-  simp only [PMF.bind_apply, PMF.uniformOfFintype_apply, Fintype.card_fin, PMF.map_apply,
-    ENNReal.tsum_mul_left, ← mul_assoc, ENNReal.mul_inv_cancel hne0 hnetop, one_mul]
-  rw [tsum_comm]
-  refine tsum_congr fun ⟨b, j⟩ => ?_
-  rw [tsum_fintype]
-  cases b <;> simp
-
-/-- If each query has the same projected law for every guess, guessing the index recorded at
-success costs exactly the number of candidate indices. -/
-private theorem uniform_fin_guess_of_projected_run {N : ℕ} [NeZero N]
-    {Q State Visible α : Type} {spec : Q → Type}
-    (track : ℕ → (q : Q) → StateT State PMF (spec q))
-    (view : State → Visible) (restore : Visible → State) (prog : ProbOracleComp spec α)
-    (initial : State) (post : α × Visible → PMF (Bool × Fin N))
-    (step : ∀ j q st, (track j q st).map (fun (a, t) => (a, view t)) =
-      (track 0 q (restore (view st))).map (fun (a, t) => (a, view t))) :
-    let μ (j : Fin N) := ((ProbOracleComp.runWith (track j.val) prog initial).map
-      (fun (a, st) => (a, view st))).bind post
-    ((μ 0).map Prod.fst) true = (N : ℝ≥0∞) * ((PMF.uniformOfFintype (Fin N)).bind
-      (fun j => (μ j).map fun p => p.1 && decide (p.2 = j))) true := by
-  intro μ
-  let projected : (q : Q) → StateT Visible PMF (spec q) := fun q v =>
-    (track 0 q (restore v)).map fun (a, t) => (a, view t)
-  have hμ (j : Fin N) : μ j = (ProbOracleComp.runWith projected prog (view initial)).bind post :=
-    congrArg (·.bind post)
-      (ProbOracleComp.runWith_map_state _ projected view (step j.val) prog initial)
-  simp only [hμ]
-  exact uniform_fin_guess_mul _
 
 /-- Pair the final verification result with the hash-query index that supplied its digest, or the
 next index if none was recorded. A cache miss draws a fresh digest. -/
@@ -914,19 +878,23 @@ private theorem saltedSim_le_mul_targetExperiment {Salt : Type} [DecidableEq M] 
     fun ⟨⟨mStar, rStar, sigStar⟩, (cache, signed, hCount)⟩ =>
       checkWithHashIndex (fun y => sys.check pk y sigStar && !signed.contains mStar)
         q_H hCount (cache.lookup (mStar, rStar))
+  let view (st : SaltedTrackState M Salt Target) := (st.cache, st.signed, st.hCount)
   let trackProj (jStar : Fin (q_H + 1)) : PMF (Bool × Fin (q_H + 1)) :=
     ((ProbOracleComp.runWith (saltedTrackHandler sys pk jStar.val) (forger pk)
-      ⟨[], [], 0, none⟩).map fun ⟨out, st⟩ => (out, (st.cache, st.signed, st.hCount))).bind
+      ⟨[], [], 0, none⟩).map fun (out, st) => (out, view st)).bind
       postTrack
-  have hguess := uniform_fin_guess_of_projected_run (saltedTrackHandler sys pk)
-    (fun (st : SaltedTrackState M Salt Target) => (st.cache, st.signed, st.hCount))
-    (fun (cache, signed, count) => ⟨cache, signed, count, none⟩) (forger pk)
+  have hguess := ProbOracleComp.runWith_map_state_uniform_guess (0 : Fin (q_H + 1))
+    (fun j => saltedTrackHandler sys pk j.val)
+    view (fun q (cache, signed, count) =>
+      (saltedTrackHandler sys pk 0 q ⟨cache, signed, count, none⟩).map fun (out, st) =>
+        (out, view st)) (forger pk)
     ⟨[], [], 0, none⟩ postTrack (by
       intro j q st
       rcases q with m | hq
-      · simp [saltedTrackHandler, pmf_norm]
+      · simp [saltedTrackHandler, view, pmf_norm]
       · dsimp only [saltedTrackHandler]
-        cases st.cache.lookup hq <;> simp [pmf_norm])
+        cases st.cache.lookup hq <;> simp [view, pmf_norm])
+  simp only [Fintype.card_fin] at hguess
   have hps_eq :
       ProbComp.eval ((saltedPSDistinguisher sys Salt forger pk).run fun _ => sys.sampleSimPair pk) =
       (trackProj 0).map Prod.fst := by
@@ -957,7 +925,7 @@ private theorem saltedSim_le_mul_targetExperiment {Salt : Type} [DecidableEq M] 
             ProbComp.eval_uniform]
         rfl
     rw [← hproj]
-    simp only [trackProj, postTrack, checkWithHashIndex, pmf_norm]
+    simp only [trackProj, view, postTrack, checkWithHashIndex, pmf_norm]
     refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨mStar, rStar, sigStar⟩, st⟩ _ => ?_
     rw [List.lookup_map_snd (f := Prod.fst)]
     cases st.cache.lookup (mStar, rStar) <;>
@@ -974,8 +942,8 @@ private theorem saltedSim_le_mul_targetExperiment {Salt : Type} [DecidableEq M] 
       (PMF.uniformOfFintype (Fin (q_H + 1))).bind fun jStar =>
         (PMF.uniformOfFintype Target).bind fun yStar =>
           (ProbComp.eval (((forger pk).runState
-            (saltedInvHandler sys pk jStar.val yStar)).run ([], 0))).bind
-              fun ⟨⟨_, _, sigStar⟩, _⟩ => PMF.pure (sys.check pk yStar sigStar) := by
+            (saltedInvHandler sys pk jStar.val yStar)).run ([], 0))).map
+              fun ⟨⟨_, _, sigStar⟩, _⟩ => sys.check pk yStar sigStar := by
     simp only [saltedInverter, pmf_norm, ProbComp.eval_uniform]
     exact PMF.bind_comm _ _ _
   rw [hrhs_swap]
@@ -1029,44 +997,13 @@ private theorem saltedSim_le_mul_targetExperiment {Salt : Type} [DecidableEq M] 
       (forger pk) (⟨[], [], 0, none⟩, yStar) rfl
     simpa only [PMF.map_comp, Function.comp_def, List.map_nil] using
       congrArg (PMF.map fun ((_, _, sigStar), _) => sigStar) hproj
-  have hrhs_track :
-      ((PMF.uniformOfFintype Target).bind fun yStar =>
-        (ProbComp.eval (((forger pk).runState
-          (saltedInvHandler sys pk jStar.val yStar)).run ([], 0))).bind
-            fun ⟨⟨_, _, sigStar⟩, _⟩ => PMF.pure (sys.check pk yStar sigStar)) =
-      (ProbOracleComp.runWith (saltedTrackHandler sys pk jStar.val) (forger pk)
-        ⟨[], [], 0, none⟩).bind fun ⟨⟨_, _, sigStar⟩, st⟩ =>
-          (saltedRelate st).map fun ⟨_, yStar⟩ => sys.check pk yStar sigStar := by
-    have h1 :
-        ((PMF.uniformOfFintype Target).bind fun yStar =>
-          (ProbComp.eval (((forger pk).runState
-            (saltedInvHandler sys pk jStar.val yStar)).run ([], 0))).bind
-              fun ⟨⟨_, _, sigStar⟩, _⟩ => PMF.pure (sys.check pk yStar sigStar)) =
-        ((PMF.uniformOfFintype Target).bind fun yStar =>
-          ProbOracleComp.runWith (saltedEmbedHandler sys pk jStar.val) (forger pk)
-            (⟨[], [], 0, none⟩, yStar)).map
-              (fun ⟨⟨_, _, sigStar⟩, _, yS⟩ => sys.check pk yS sigStar) := by
-      rw [PMF.map_bind]
-      refine PMF.bind_congr_on_support _ _ _ fun yStar _ => ?_
-      have hsub :
-          ((ProbComp.eval (((forger pk).runState
-            (saltedInvHandler sys pk jStar.val yStar)).run ([], 0))).bind
-              fun ⟨⟨_, _, sigStar⟩, _⟩ => PMF.pure (sys.check pk yStar sigStar)) =
-          (ProbOracleComp.runWith (saltedEmbedHandler sys pk jStar.val) (forger pk)
-            (⟨[], [], 0, none⟩, yStar)).map
-            (fun ⟨⟨_, _, sigStar⟩, _⟩ => sys.check pk yStar sigStar) := by
-        simpa only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def] using
-          (congrArg (PMF.map (sys.check pk yStar)) (hembed_to_inv yStar)).symm
-      rw [hsub]
-      refine PMF.map_congr_on_support _ _ _ fun ⟨⟨_, _, sigStar⟩, st, yS⟩ hmem => ?_
-      have hyS := ProbOracleComp.runWith_invariant (saltedEmbedHandler sys pk jStar.val)
-        (fun s => s.2 = yStar) (hyStar_step yStar) (forger pk) (⟨[], [], 0, none⟩, yStar)
-        rfl _ (st, yS) hmem
-      dsimp only at hyS ⊢; rw [hyS]
-    rw [h1, ← saltedTrack_sim_saltedEmbed sys pk jStar.val (forger pk), PMF.map_bind]
-    refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨_, _, sigStar⟩, st⟩ _ => by simp [pmf_norm]
+  have hrhs_track := ProbOracleComp.runWith_map_of_sampled_parameter (forger pk)
+    (saltedEmbedHandler sys pk jStar.val) ⟨[], [], 0, none⟩ (fun (_, _, sig) => sig)
+    (sys.check pk) (saltedTrack_sim_saltedEmbed sys pk jStar.val (forger pk))
+    hembed_to_inv hyStar_step
+  simp only [PMF.map_comp, Function.comp_def] at hrhs_track
   rw [hrhs_track]
-  dsimp only [trackProj, postTrack]
+  dsimp only [trackProj, view, postTrack]
   rw [PMF.bind_map, PMF.map_bind]
   refine PMF.bind_apply_mono_on_support _ _ fun ⟨⟨mStar, rStar, sigStar⟩, st⟩ hmem => ?_
   obtain ⟨hcount_le, hnone, hsign, hlt, hyj⟩ := hbound_hCount (mStar, (rStar, sigStar)) st hmem
@@ -2345,17 +2282,21 @@ private theorem detSim_le_mul_detPSOneSim [DecidableEq M] [DecidableEq Target]
     fun ((mStar, sigStar), (cache, signed, hCount)) =>
       checkWithHashIndex (fun y => sys.check pk y sigStar && !signed.contains mStar)
         q_H hCount ((cache.lookup mStar).map fun (y, _, idxOpt) => (y, idxOpt))
+  let view (st : DetTrackState M Target Preimage) := (st.cache, st.signed, st.hCount)
   let trackProj (jStar : Fin (q_H + 1)) : PMF (Bool × Fin (q_H + 1)) :=
     ((ProbOracleComp.runWith (detTrackHandler sys pk jStar.val) (forger pk)
-      ⟨[], [], 0, false⟩).map fun (out, st) => (out, (st.cache, st.signed, st.hCount))).bind
+      ⟨[], [], 0, false⟩).map fun (out, st) => (out, view st)).bind
       postTrack
-  have hguess := uniform_fin_guess_of_projected_run (detTrackHandler sys pk)
-    (fun (st : DetTrackState M Target Preimage) => (st.cache, st.signed, st.hCount))
-    (fun (cache, signed, count) => ⟨cache, signed, count, false⟩) (forger pk)
+  have hguess := ProbOracleComp.runWith_map_state_uniform_guess (0 : Fin (q_H + 1))
+    (fun j => detTrackHandler sys pk j.val)
+    view (fun q (cache, signed, count) =>
+      (detTrackHandler sys pk 0 q ⟨cache, signed, count, false⟩).map fun (out, st) =>
+        (out, view st)) (forger pk)
     ⟨[], [], 0, false⟩ postTrack (by
       intro j q st
       rcases q with m | m <;> dsimp only [detTrackHandler] <;>
-        cases st.cache.lookup m <;> simp [pmf_norm])
+        cases st.cache.lookup m <;> simp [view, pmf_norm])
+  simp only [Fintype.card_fin] at hguess
   have hps_eq :
       ProbComp.eval ((detPSDistinguisher sys forger pk).run fun _ => sys.sampleSimPair pk) =
       (trackProj 0).map Prod.fst := by
@@ -2384,7 +2325,7 @@ private theorem detSim_le_mul_detPSOneSim [DecidableEq M] [DecidableEq Target]
           simp only [Option.map_none, runWith_norm, pmf_norm]
           exact (PMF.bind_pure_comp _ _).symm
     rw [← hproj]
-    simp only [trackProj, postTrack, checkWithHashIndex, pmf_norm]
+    simp only [trackProj, view, postTrack, checkWithHashIndex, pmf_norm]
     refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨mStar, sigStar⟩, st⟩ _ => ?_
     rw [List.lookup_map_snd
       (f := fun v : Target × Option Preimage × Option ℕ => (v.1, v.2.1))]
@@ -2412,7 +2353,7 @@ private theorem detSim_le_mul_detPSOneSim [DecidableEq M] [DecidableEq Target]
   let winCheck : (M × Option Preimage) × DetTrackState M Target Preimage → PMF Bool :=
     fun ((mStar, sigStar), st) =>
       detStateHitCheck (sys.check pk) q_H jStar mStar sigStar st.cache st.signed st.hCount
-  dsimp only [trackProj]
+  dsimp only [trackProj, view]
   rw [PMF.bind_map, PMF.map_bind]
   have habort_le :
       ((ProbOracleComp.runWith (detTrackHandler sys pk jStar.val) (forger pk)
@@ -2548,8 +2489,8 @@ private theorem detPSOneReal_le_targetExperiment [DecidableEq M] [DecidableEq Ta
   refine Game.succProbability_mono ?_
   unfold psExperimentReal Signature.targetExperiment
   dsimp only [TrapdoorPreimageSystem.toRawScheme]
-  rw [ProbComp.eval_bind, ProbComp.eval_bind, PMF.bind_apply, PMF.bind_apply]
-  refine tsum_le_tsum fun ⟨pk, sk⟩ => mul_le_mul_of_nonneg_left ?_ zero_le
+  rw [ProbComp.eval_bind, ProbComp.eval_bind]
+  refine PMF.bind_apply_mono_on_support _ _ fun ⟨pk, sk⟩ _ => ?_
   have hlhs_eq :
       ProbComp.eval ((detPSOneDistinguisher sys q_H forger pk).run fun _ => sys.sampleRealPair sk) =
       (PMF.uniformOfFintype (Fin (q_H + 1))).bind fun jStar =>
@@ -2573,8 +2514,8 @@ private theorem detPSOneReal_le_targetExperiment [DecidableEq M] [DecidableEq Ta
     rw [PMF.bind_comm]
     refine PMF.bind_congr_on_support _ _ _ fun _ _ =>
       PMF.bind_congr_on_support _ _ _ fun _ _ => (PMF.bind_pure_comp _ _).symm
-  rw [hlhs_eq, hrhs_eq, PMF.bind_apply, PMF.bind_apply]
-  refine tsum_le_tsum fun jStar => mul_le_mul_of_nonneg_left ?_ zero_le
+  rw [hlhs_eq, hrhs_eq]
+  refine PMF.bind_apply_mono_on_support _ _ fun jStar _ => ?_
   have hinv_from_embed (yStar : Target) :
       (ProbOracleComp.runWith (detOneEmbedHandler sys pk jStar.val) (forger pk)
         (⟨[], [], 0, none⟩, yStar)).map (fun ((_, sigStar), _) => sigStar) =
@@ -2627,44 +2568,10 @@ private theorem detPSOneReal_le_targetExperiment [DecidableEq M] [DecidableEq Ta
       (hproj.trans (PMF.bind_congr_on_support _ _ _ fun yStar _ =>
         detOneEmbed_map_eq_detPSOneSim sys pk jStar.val yStar forger)).symm, PMF.bind_map]
     rfl
-  have hrhs_track :
-      ((PMF.uniformOfFintype Target).bind fun yStar =>
-        (ProbComp.eval (((forger pk).runState
-          (detInvHandler sys pk jStar.val yStar)).run ([], 0))).map
-          fun ((_, sigStar), _) => sys.check pk yStar sigStar) =
-      (ProbOracleComp.runWith
-        (detOneTrackHandler sys pk jStar.val (PMF.uniformOfFintype Target)) (forger pk)
-        ⟨[], [], 0, none⟩).bind fun ((_, sigStar), st) =>
-          (detOneRelate (PMF.uniformOfFintype Target) st).map fun (_, yStar) =>
-            sys.check pk yStar sigStar := by
-    have h1 :
-        ((PMF.uniformOfFintype Target).bind fun yStar =>
-          (ProbComp.eval (((forger pk).runState
-            (detInvHandler sys pk jStar.val yStar)).run ([], 0))).map
-            fun ((_, sigStar), _) => sys.check pk yStar sigStar) =
-        ((PMF.uniformOfFintype Target).bind fun yStar =>
-          ProbOracleComp.runWith (detOneEmbedHandler sys pk jStar.val) (forger pk)
-            (⟨[], [], 0, none⟩, yStar)).map
-            fun ((_, sigStar), (_, yStar)) => sys.check pk yStar sigStar := by
-      rw [PMF.map_bind]
-      refine PMF.bind_congr_on_support _ _ _ fun yStar _ => ?_
-      have hsub :
-          (ProbComp.eval (((forger pk).runState
-            (detInvHandler sys pk jStar.val yStar)).run ([], 0))).map
-            (fun ((_, sigStar), _) => sys.check pk yStar sigStar) =
-          (ProbOracleComp.runWith (detOneEmbedHandler sys pk jStar.val) (forger pk)
-            (⟨[], [], 0, none⟩, yStar)).map
-            (fun ((_, sigStar), _) => sys.check pk yStar sigStar) := by
-        simpa only [PMF.map_comp, Function.comp_def] using
-          congrArg (PMF.map (sys.check pk yStar)) (hinv_from_embed yStar).symm
-      rw [hsub]
-      refine PMF.map_congr_on_support _ _ _ fun ⟨⟨_, sigStar⟩, ⟨st, yS⟩⟩ hmem => ?_
-      have hyS := ProbOracleComp.runWith_invariant (detOneEmbedHandler sys pk jStar.val)
-        (fun (_, y) => y = yStar) (detOneEmbedHandler_yStar_step sys pk jStar.val yStar)
-        (forger pk) (⟨[], [], 0, none⟩, yStar) rfl _ _ hmem
-      dsimp only at hyS ⊢; rw [hyS]
-    rw [h1, ← hsim, PMF.map_bind]
-    refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨_, sigStar⟩, st⟩ _ => by simp [pmf_norm]
+  have hrhs_track := ProbOracleComp.runWith_map_of_sampled_parameter (forger pk)
+    (detOneEmbedHandler sys pk jStar.val) ⟨[], [], 0, none⟩ Prod.snd (sys.check pk) hsim
+    hinv_from_embed (detOneEmbedHandler_yStar_step sys pk jStar.val)
+  simp only [PMF.map_comp, Function.comp_def] at hrhs_track
   rw [hlhs_track, hrhs_track]
   have hbound_one : ∀ out (st : DetOneState M Target Preimage),
       (out, st) ∈ (ProbOracleComp.runWith
@@ -2688,10 +2595,11 @@ private theorem detPSOneReal_le_targetExperiment [DecidableEq M] [DecidableEq Ta
       (forger pk) ⟨[], [], 0, none⟩ (detOneInv_init jStar.val) out st hmem⟩
   refine PMF.bind_apply_mono_on_support _ _ fun ⟨⟨mStar, sigStar⟩, st⟩ hmem => ?_
   obtain ⟨hcount_le, hnone, hsign, hlt, hyj⟩ := hbound_one (mStar, sigStar) st hmem
-  dsimp only [detStateHitCheck, checkWithHashIndex]
-  refine (targetHit_le_yAtJ_check sys pk sigStar (!st.signed.contains mStar) st.hCount jStar
+  dsimp only [detStateHitCheck]
+  have hhit := targetHit_le_yAtJ_check sys pk sigStar (!st.signed.contains mStar) st.hCount jStar
     st.yAtJ ((st.cache.lookup mStar).map fun ⟨y, _, idxOpt⟩ => (y, idxOpt))
-    hcount_le hnone ?_ ?_ ?_).trans (le_of_eq ?_)
+    hcount_le hnone
+  refine (hhit ?_ ?_ ?_).trans_eq ?_
   · intro y hlu
     rcases Option.map_eq_some_iff.mp hlu with ⟨⟨_, xOpt, _⟩, hlu', ⟨⟩⟩
     simp [hsign mStar y xOpt (List.mem_of_lookup_eq_some hlu')]
