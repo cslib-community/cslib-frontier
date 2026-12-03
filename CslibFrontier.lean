@@ -7816,6 +7816,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.MatrixCe
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Basic
 public import CslibFrontier.Logics.FirstOrder.Ordered.Multiplication.Columns
 public import CslibFrontier.Languages.Probabilistic.Oracle.Codec
+public import CslibFrontier.Computability.WordRAM.Trace.RectangularWireGather
 public import CslibFrontier.Crypto.Game.CloseTo.RandomOracle
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.Arguments
 public import CslibFrontier.MachineLearning.LossMinimization.Basic
