@@ -191,8 +191,8 @@ variable [Finite Control] [Fintype Operation]
 omit [DecidableEq Operation] in
 private theorem observe_pt : ComputableInPolyTime
     (observe (k := k) (Control := Control) (Operation := Operation)) encFiniteConfig
-    (encPair (encFinite (Option Control)) (encPair (encFinEnum (Option Bool))
-      (encPair (encFinEnum (Fin k → Option Bool)) (encFinite (Operation → Option Bool))))) := by
+    (encProd (encFinite (Option Control)) (encProd (encFinEnum (Option Bool))
+      (encProd (encFinEnum (Fin k → Option Bool)) (encFinite (Operation → Option Bool))))) := by
   unfold observe
   fun_prop
 
@@ -239,7 +239,7 @@ theorem pendingRequest_pt : ComputableInPolyTime machine.pendingRequest encFinit
   · fun_prop
 
 theorem receiveBit_pt : ComputableInPolyTime machine.receiveBit
-    (encPair encFiniteConfig encBool) encFiniteConfig := by
+    (encProd encFiniteConfig encBool) encFiniteConfig := by
   refine ComputableInPolyTime.finite_cases
     (tag := fun p : FiniteConfig k Bool Control Operation × Bool => machine.pendingQuery p.1)
     (branch := fun q (p : FiniteConfig k Bool Control Operation × Bool) => match q with
@@ -250,7 +250,7 @@ theorem receiveBit_pt : ComputableInPolyTime machine.receiveBit
   rintro (_ | ⟨op, next⟩)
   · exact ComputableInPolyTime.fst _ _
   · have hbit : ComputableInPolyTime (fun p : FiniteConfig k Bool Control Operation × Bool =>
-        [p.2]) (encPair encFiniteConfig encBool) encBits :=
+        [p.2]) (encProd encFiniteConfig encBool) encBits :=
       (ComputableInPolyTime.snd encFiniteConfig encBool).of_enc_eq fun p =>
         (encBool_apply p.2).symm
     exact ComputableInPolyTime.finiteConfig_receive
@@ -281,7 +281,7 @@ theorem answerStep_inO {g : List Bool → Bool} {Tg Sg : List Bool → ℕ}
     ((h.mono (4 ^ dv + 5) (fun cfg => ?_) fun cfg => ?_).of_enc_eq
       fun cfg => congrArg encFiniteConfig (machine.answerStep_bit g cfg))⟩
   all_goals
-    simp only [Function.comp_apply, length_encPair, encBool_apply, List.length_singleton]
+    simp only [Function.comp_apply, length_encProd, encBool_apply, List.length_singleton]
     generalize (encFiniteConfig cfg).length = L
     set M := (L + 1) ^ (dc + dr + dv + dl + di)
     have hpow (d : ℕ) (hd : d ≤ dc + dr + dv + dl + di) : (L + 1) ^ d ≤ M :=

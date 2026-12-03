@@ -71,7 +71,7 @@ theorem isOraclePPT_cpaToCCAAdversary {ctBound : ℕ → ℕ}
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (cpaToCCAAdversary ctBound adversary) := by
   have hhandler : IsOraclePPTOn
-      (encPair (encPair encUnary encBits) (encPair (encFinEnum Unit) encBits)) encBits
+      (encProd (encProd encUnary encBits) (encProd (encFinEnum Unit) encBits)) encBits
       (fun p : (ℕ × List Bool) × (Unit × List Bool) =>
         cpaToCCAHandler (ctBound p.1.1) p.2) := by
     ppt [cpaToCCAHandler]

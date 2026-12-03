@@ -41,27 +41,27 @@ open Turing.MultiTapeTM.Universal
 
 /-- Retained projection of the ordinary input-head movement. -/
 noncomputable def actInputMove : NativeCompiler Act.inputTape eAct encSign :=
-  (first encSign (encPair (encList eTA) (encPair eSym eSym))).ofInputEq
+  (first encSign (encProd (encList eTA) (encProd eSym eSym))).ofInputEq
     (fun action : Act => (action.inputTape, action.workTapes, action.output, action.state))
     fun _ => rfl
 
 /-- Retained projection of the ordinary-action tail after input movement. -/
 noncomputable def actTail₃ :
     NativeCompiler (fun action : Act => (action.workTapes, action.output, action.state))
-      eAct (encPair (encList eTA) (encPair eSym eSym)) :=
-  (second encSign (encPair (encList eTA) (encPair eSym eSym))).ofInputEq
+      eAct (encProd (encList eTA) (encProd eSym eSym)) :=
+  (second encSign (encProd (encList eTA) (encProd eSym eSym))).ofInputEq
     (fun action : Act => (action.inputTape, action.workTapes, action.output, action.state))
     fun _ => rfl
 
 /-- Retained projection of work-tape actions. -/
 noncomputable def actWorkActions :
     NativeCompiler Act.workTapes eAct (encList eTA) :=
-  (first (encList eTA) (encPair eSym eSym)).comp actTail₃
+  (first (encList eTA) (encProd eSym eSym)).comp actTail₃
 
 /-- Retained ordinary-action output and successor tail. -/
 noncomputable def actTail₂ :
-    NativeCompiler (fun action : Act => (action.output, action.state)) eAct (encPair eSym eSym) :=
-  (second (encList eTA) (encPair eSym eSym)).comp actTail₃
+    NativeCompiler (fun action : Act => (action.output, action.state)) eAct (encProd eSym eSym) :=
+  (second (encList eTA) (encProd eSym eSym)).comp actTail₃
 
 /-- Retained projection of the optional ordinary output symbol. -/
 noncomputable def actOutput : NativeCompiler Act.output eAct eSym :=
@@ -110,11 +110,11 @@ explicitly accept that constructor. -/
 /-- Retained sign-directed integer movement. -/
 @[expose] noncomputable def intMove :
     NativeCompiler (fun input : ℤ × SignType => input.1 + input.2)
-      (encPair encIntUnary encSign) encIntUnary := by
+      (encProd encIntUnary encSign) encIntUnary := by
   let value := first encIntUnary encSign
   let movement := second encIntUnary encSign
   let signIs (sign : SignType) := (wordEqTest encSign).comp
-    (movement.pair (const (encPair encIntUnary encSign) encSign sign))
+    (movement.pair (const (encProd encIntUnary encSign) encSign sign))
   let stay := value
   let positive := intSucc.comp value
   let negative := intPred.comp value
@@ -125,13 +125,13 @@ explicitly accept that constructor. -/
 /-- Retained projection of a zipper's two cell lists. -/
 noncomputable def tapeTail :
     NativeCompiler (fun tape : Tape => (tape.left, tape.right)) eTape
-      (encPair (encList eSym) (encList eSym)) :=
-  (second encIntUnary (encPair (encList eSym) (encList eSym))).ofInputEq
+      (encProd (encList eSym) (encList eSym)) :=
+  (second encIntUnary (encProd (encList eSym) (encList eSym))).ofInputEq
     (fun tape : Tape => (tape.head, tape.left, tape.right)) fun _ => rfl
 
 /-- Retained projection of a zipper's signed head position. -/
 noncomputable def tapeHead : NativeCompiler Tape.head eTape encIntUnary :=
-  (first encIntUnary (encPair (encList eSym) (encList eSym))).ofInputEq
+  (first encIntUnary (encProd (encList eSym) (encList eSym))).ofInputEq
     (fun tape : Tape => (tape.head, tape.left, tape.right)) fun _ => rfl
 
 /-- Retained projection of cells left of the work-tape head. -/
@@ -151,7 +151,7 @@ noncomputable def tapeRight :
 /-- Retained work-tape write, rebuilding the zipper from named field/list machines. -/
 @[expose] noncomputable def tapeWrite :
     NativeCompiler (fun input : Tape × Option ℕ => input.1.write input.2)
-      (encPair eTape eSym) eTape := by
+      (encProd eTape eSym) eTape := by
   let tape := first eTape eSym
   let symbol := second eTape eSym
   let head := tapeHead.comp tape
@@ -181,11 +181,11 @@ noncomputable def tapeRight :
 /-- Retained signed work-tape movement. -/
 @[expose] noncomputable def tapeMove :
     NativeCompiler (fun input : Tape × SignType => input.1.move input.2)
-      (encPair eTape encSign) eTape := by
+      (encProd eTape encSign) eTape := by
   let tape := first eTape encSign
   let movement := second eTape encSign
   let signIs (sign : SignType) := (wordEqTest encSign).comp
-    (movement.pair (const (encPair eTape encSign) encSign sign))
+    (movement.pair (const (encProd eTape encSign) encSign sign))
   let stay := tape
   let positive := tapeMovePos.comp tape
   let negative := tapeMoveNeg.comp tape
@@ -196,12 +196,12 @@ noncomputable def tapeRight :
 /-- Retained optional write followed by retained signed movement. -/
 @[expose] noncomputable def tapeApply :
     NativeCompiler (fun input : Tape × TapeAct => input.1.apply input.2)
-      (encPair eTape eTA) eTape := by
-  let encInput := encPair eTape eTA
+      (encProd eTape eTA) eTape := by
+  let encInput := encProd eTape eTA
   let tape := first eTape eTA
   let action := second eTape eTA
-  let write := (first (encOption eSym) encSign).comp action
-  let movement := (second (encOption eSym) encSign).comp action
+  let write := (first (encSilentOption eSym) encSign).comp action
+  let movement := (second (encSilentOption eSym) encSign).comp action
   let hasWrite := (optionIsSomeTest eSym).comp write
   let symbol := (optionGetD none eSym).comp write
   let written := ite hasWrite (tapeWrite.comp (tape.pair symbol)) tape
@@ -214,7 +214,7 @@ extra actions are ignored exactly as in the source interpreter. -/
 @[expose] noncomputable def applyTapes :
     NativeCompiler (fun input : List Tape × List TapeAct =>
       Turing.MultiTapeTM.Universal.applyTapes input.1 input.2)
-      (encPair (encList eTape) (encList eTA)) (encList eTape) := by
+      (encProd (encList eTape) (encList eTA)) (encList eTape) := by
   let zipped := listZipWithLeftCompiler (none, .zero) eTape eTA eTape tapeApply
   refine zipped.ofOutputEq ?_
   intro input
@@ -249,8 +249,8 @@ binary predecessor followed by the charged binary-indexed list scan. -/
 @[expose] noncomputable def inputSymbol :
     NativeCompiler (fun input : List ℕ × ℕ =>
       Turing.MultiTapeTM.Universal.inputSymbol input.1 input.2)
-      (encPair (encList encUnary) encNat) eSym := by
-  let encInput := encPair (encList encUnary) encNat
+      (encProd (encList encUnary) encNat) eSym := by
+  let encInput := encProd (encList encUnary) encNat
   let word := first (encList encUnary) encNat
   let position := second (encList encUnary) encNat
   let atLeftBoundary := natIsZeroTest.comp position
@@ -266,13 +266,13 @@ standard option tag explicitly before selecting the concrete successor or identi
 @[expose] noncomputable def moveInput :
     NativeCompiler (fun (position, symbol, movement) =>
       Turing.MultiTapeTM.Universal.moveInput position symbol movement)
-      (encPair encNat (encPair eSym encSign)) encNat := by
-  let position := first encNat (encPair eSym encSign)
-  let tail := second encNat (encPair eSym encSign)
+      (encProd encNat (encProd eSym encSign)) encNat := by
+  let position := first encNat (encProd eSym encSign)
+  let tail := second encNat (encProd eSym encSign)
   let symbol := (first eSym encSign).comp tail
   let movement := (second eSym encSign).comp tail
   let signIs (sign : SignType) := (wordEqTest encSign).comp
-    (movement.pair (const (encPair encNat (encPair eSym encSign)) encSign sign))
+    (movement.pair (const (encProd encNat (encProd eSym encSign)) encSign sign))
   let stay := position
   let predecessor := natPred.comp position
   let successor := natSucc.comp position

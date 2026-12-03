@@ -52,7 +52,7 @@ def colorOf (G : Graph) (cs : List ℕ) (v : ℕ) : ℕ := cs.getD (G.vertices.i
 
 /-- Graphs with vertex colors: the graph (`encGraph`), framed, then the list of colors parallel to
 its vertex list (`Cslib.Complexity.colorOf`), each color framed and in binary. -/
-abbrev encColoredGraph : Graph × List ℕ ↪ List Bool := encPair encGraph (encList encNat)
+abbrev encColoredGraph : Graph × List ℕ ↪ List Bool := encProd encGraph (encList encNat)
 
 /-- The list of the colors of the declared vertices under `c` gives every declared vertex its
 color. -/
@@ -65,7 +65,7 @@ theorem colorOf_map {G : Graph} {c : ℕ → ℕ} {v : ℕ} (hv : v ∈ G.vertic
 @[fun_prop]
 theorem computableInPolyTime_colorOf :
     ComputableInPolyTime (fun p : (Graph × List ℕ) × ℕ => colorOf p.1.1 p.1.2 p.2)
-      (encPair encColoredGraph encNat) encNat := by
+      (encProd encColoredGraph encNat) encNat := by
   unfold colorOf
   fun_prop
 
@@ -96,7 +96,7 @@ certifies membership in `S`, and every member `x ∈ S` has a labeling `g` of th
 `(graph x).vertices.map g` is accepted by `check`, then `S ∈ NP enc`. -/
 theorem mem_NP_of_colorOf {α : Type} {enc : α ↪ List Bool} (graph : α → Graph) {S : Set α}
     {check : α × List ℕ → Bool}
-    (hcheck : ComputableInPolyTime check (encPair enc (encList encNat)) encBool)
+    (hcheck : ComputableInPolyTime check (encProd enc (encList encNat)) encBool)
     (hlen : ∀ x, (graph x).vertices.length ≤ (enc x).length)
     (hsound : ∀ x cs, check (x, cs) = true → x ∈ S)
     (hcomplete : ∀ x, x ∈ S →

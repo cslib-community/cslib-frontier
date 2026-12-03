@@ -43,7 +43,7 @@ algorithm filters to `Graph.activeVertices` before applying the reduced-Laplacia
   `Nat.card {l // Multidigraph.IsEulerianCircuit G.arcSrc G.arcTgt ⟨eIdx, he⟩ l}`.
 * `Cslib.Complexity.Graph.computableInPolyTime_eulerianCircuitCount`,
   `Cslib.Complexity.Graph.computableInPolyTime_natCard_isEulerianCircuit`: polynomial-time
-  computability on `encPair encGraph encNat`.
+  computability on `encProd encGraph encNat`.
 -/
 
 public section
@@ -201,25 +201,25 @@ theorem computableInPolyTime_activeVertices :
     ComputableInPolyTime activeVertices encGraph (encList encNat) := by
   fun_prop [activeVertices]
 
-/-- `Graph.eulerianCircuitCount` is computable in polynomial time on `encPair encGraph encNat`. -/
+/-- `Graph.eulerianCircuitCount` is computable in polynomial time on `encProd encGraph encNat`. -/
 @[fun_prop]
 theorem computableInPolyTime_eulerianCircuitCount :
     ComputableInPolyTime (fun p : Graph × ℕ => p.1.eulerianCircuitCount p.2)
-      (encPair encGraph encNat) encNat := by
+      (encProd encGraph encNat) encNat := by
   dsimp only [eulerianCircuitCount]
   have hlt : ComputableInPolyTime (fun p : Graph × ℕ => decide (p.2 < p.1.validArcs.length))
-      (encPair encGraph encNat) encBool :=
+      (encProd encGraph encNat) encBool :=
     ComputableInPolyTime.binary_lt' (by fun_prop)
       (ComputableInPolyTime.unary_to_binary.comp (by fun_prop))
   have hr : ComputableInPolyTime (fun p : Graph × ℕ => (p.1.validArcs.getD p.2 (0, 0)).1)
-      (encPair encGraph encNat) encNat :=
+      (encProd encGraph encNat) encNat :=
     (ComputableInPolyTime.fst encNat encNat).comp
-      (ComputableInPolyTime.listGetD_binary (encA := encPair encNat encNat) (0, 0)
+      (ComputableInPolyTime.listGetD_binary (encA := encProd encNat encNat) (0, 0)
         (by fun_prop) (by fun_prop))
   fun_prop
 
 /-- The number of Eulerian circuits starting with arc `eIdx` in the multidigraph
-`(G.arcSrc, G.arcTgt)` is computable in polynomial time on `encPair encGraph encNat`. -/
+`(G.arcSrc, G.arcTgt)` is computable in polynomial time on `encProd encGraph encNat`. -/
 theorem computableInPolyTime_natCard_isEulerianCircuit :
     ComputableInPolyTime
       (fun p : Graph × ℕ =>
@@ -227,7 +227,7 @@ theorem computableInPolyTime_natCard_isEulerianCircuit :
           Nat.card {l : List (Fin p.1.validArcs.length) //
             Multidigraph.IsEulerianCircuit p.1.arcSrc p.1.arcTgt ⟨p.2, he⟩ l}
         else 0)
-      (encPair encGraph encNat) encNat := by
+      (encProd encGraph encNat) encNat := by
   refine computableInPolyTime_eulerianCircuitCount.of_enc_eq fun p => ?_
   rw [eulerianCircuitCount_eq_natCard]
 

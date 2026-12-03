@@ -290,13 +290,13 @@ private theorem computableInPolyTime_feistelInvRoundWord {α : Type} {enc : α �
 
 private theorem computableInPolyTime_keyRound
     (hpoly : ComputableInPolyTime (fun pair : List Bool × List Bool => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (i : ℕ) {q : ℕ × List Bool × List Bool → List Bool}
-    (hq : ComputableInPolyTime q (encPair encUnary (encPair encBits encBits)) encBits) :
+    (hq : ComputableInPolyTime q (encProd encUnary (encProd encBits encBits)) encBits) :
     ComputableInPolyTime (fun x => family (keyBlock x.1 i x.2.1) (q x))
-      (encPair encUnary (encPair encBits encBits)) encBits :=
-  let hn := ComputableInPolyTime.fst encUnary (encPair encBits encBits)
-  let hk := (ComputableInPolyTime.snd encUnary (encPair encBits encBits)).fst'
+      (encProd encUnary (encProd encBits encBits)) encBits :=
+  let hn := ComputableInPolyTime.fst encUnary (encProd encBits encBits)
+  let hk := (ComputableInPolyTime.snd encUnary (encProd encBits encBits)).fst'
   hpoly.comp (((hk.bitsDropWithInput
     (ComputableInPolyTime.unary_mul' (.const i) hn)).bitsTakeWithInput hn).prod hq)
 
@@ -306,7 +306,7 @@ from a length-preserving keyed family computable in polynomial time ([BonehShoup
 Section 4.5). -/
 @[expose] def lubyRackoffCipher
     (hpoly : ComputableInPolyTime (fun pair : List Bool × List Bool => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlength : ∀ key query, query.length = key.length → (family key query).length = key.length) :
     BlockCipher where
   keyLen n := 3 * n
@@ -316,14 +316,14 @@ Section 4.5). -/
   encrypt := lubyRackoffEncrypt family
   decrypt := lubyRackoffDecrypt family
   encrypt_polyTime := by
-    have hn := ComputableInPolyTime.fst encUnary (encPair encBits encBits)
-    have hb := (ComputableInPolyTime.snd encUnary (encPair encBits encBits)).snd'
+    have hn := ComputableInPolyTime.fst encUnary (encProd encBits encBits)
+    have hb := (ComputableInPolyTime.snd encUnary (encProd encBits encBits)).snd'
     exact computableInPolyTime_feistelRoundWord (computableInPolyTime_keyRound hpoly 2) hn
       (computableInPolyTime_feistelRoundWord (computableInPolyTime_keyRound hpoly 1) hn
         (computableInPolyTime_feistelRoundWord (computableInPolyTime_keyRound hpoly 0) hn hb))
   decrypt_polyTime := by
-    have hn := ComputableInPolyTime.fst encUnary (encPair encBits encBits)
-    have hb := (ComputableInPolyTime.snd encUnary (encPair encBits encBits)).snd'
+    have hn := ComputableInPolyTime.fst encUnary (encProd encBits encBits)
+    have hb := (ComputableInPolyTime.snd encUnary (encProd encBits encBits)).snd'
     exact computableInPolyTime_feistelInvRoundWord (computableInPolyTime_keyRound hpoly 0) hn
       (computableInPolyTime_feistelInvRoundWord (computableInPolyTime_keyRound hpoly 1) hn
         (computableInPolyTime_feistelInvRoundWord (computableInPolyTime_keyRound hpoly 2) hn hb))
@@ -516,12 +516,12 @@ private theorem isOraclePPT_interpret_handler {Operation External : Type} [Decid
     (hadversary : IsOraclePPT encBool adversary)
     {handler : ℕ → Operation × List Bool → WordOracleComp External (List Bool)}
     (hhandler : IsOraclePPTOn
-      (encPair (encPair encUnary encBits) (encPair (encFinEnum Operation) encBits)) encBits
+      (encProd (encProd encUnary encBits) (encProd (encFinEnum Operation) encBits)) encBits
       (fun x : (ℕ × List Bool) × (Operation × List Bool) => handler x.1.1 x.2))
     {resources : ℕ → List Bool → ℕ}
     (hresources : ComputableInPolyTime
       (fun pair : (ℕ × List Bool) × List Bool => resources pair.1.1 pair.2)
-      (encPair (encPair encUnary encBits) encBits) encUnary)
+      (encProd (encProd encUnary encBits) encBits) encUnary)
     (hreply : ∀ n request, ∀ reply ∈ OracleComp.support (handler n request),
       reply.length ≤ resources n request.2) :
     IsOraclePPT encBool (fun n aux => OracleComp.interpret
@@ -549,10 +549,10 @@ Malformed blocks are answered with `[]` without querying. -/
 theorem isOraclePPT_lubyRackoffAdversary {adversary : OracleDistinguisher}
     (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (lubyRackoffAdversary adversary) := by
-  have hn := (ComputableInPolyTime.fst (encPair encUnary encBits)
-    (encPair (encFinEnum Unit) encBits)).fst'
-  have hblock := (ComputableInPolyTime.snd (encPair encUnary encBits)
-    (encPair (encFinEnum Unit) encBits)).snd'
+  have hn := (ComputableInPolyTime.fst (encProd encUnary encBits)
+    (encProd (encFinEnum Unit) encBits)).fst'
+  have hblock := (ComputableInPolyTime.snd (encProd encUnary encBits)
+    (encProd (encFinEnum Unit) encBits)).snd'
   refine isOraclePPT_interpret_handler hadversary
     (IsOraclePPTOn.ite
       (ComputableInPolyTime.unary_decide_eq (hblock.trans ComputableInPolyTime.length_bits)
@@ -561,7 +561,7 @@ theorem isOraclePPT_lubyRackoffAdversary {adversary : OracleDistinguisher}
       ((ComputableInPolyTime.const ([] : List Bool)).isPPTOn.isOraclePPTOn (Operation := Fin 3)))
     (resources := fun n _ => 2 * n)
     (ComputableInPolyTime.unary_mul' (.const 2)
-      (ComputableInPolyTime.fst (encPair encUnary encBits) encBits).fst')
+      (ComputableInPolyTime.fst (encProd encUnary encBits) encBits).fst')
     fun n request reply hreply => ?_
   simp only [lubyRackoffQuery] at hreply
   split_ifs at hreply with hblock
@@ -869,7 +869,7 @@ variable (family) in
 from a length-preserving keyed family computable in polynomial time ([LubyRackoff1988]). -/
 @[expose] def lubyRackoff4Cipher
     (hpoly : ComputableInPolyTime (fun pair : List Bool × List Bool => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlength : ∀ key query, query.length = key.length → (family key query).length = key.length) :
     BlockCipher where
   keyLen n := 4 * n
@@ -879,15 +879,15 @@ from a length-preserving keyed family computable in polynomial time ([LubyRackof
   encrypt := lubyRackoff4Encrypt family
   decrypt := lubyRackoff4Decrypt family
   encrypt_polyTime := by
-    have hn := ComputableInPolyTime.fst encUnary (encPair encBits encBits)
-    have hb := (ComputableInPolyTime.snd encUnary (encPair encBits encBits)).snd'
+    have hn := ComputableInPolyTime.fst encUnary (encProd encBits encBits)
+    have hb := (ComputableInPolyTime.snd encUnary (encProd encBits encBits)).snd'
     exact computableInPolyTime_feistelRoundWord (computableInPolyTime_keyRound hpoly 3) hn
       (computableInPolyTime_feistelRoundWord (computableInPolyTime_keyRound hpoly 2) hn
         (computableInPolyTime_feistelRoundWord (computableInPolyTime_keyRound hpoly 1) hn
           (computableInPolyTime_feistelRoundWord (computableInPolyTime_keyRound hpoly 0) hn hb)))
   decrypt_polyTime := by
-    have hn := ComputableInPolyTime.fst encUnary (encPair encBits encBits)
-    have hb := (ComputableInPolyTime.snd encUnary (encPair encBits encBits)).snd'
+    have hn := ComputableInPolyTime.fst encUnary (encProd encBits encBits)
+    have hb := (ComputableInPolyTime.snd encUnary (encProd encBits encBits)).snd'
     exact computableInPolyTime_feistelInvRoundWord (computableInPolyTime_keyRound hpoly 0) hn
       (computableInPolyTime_feistelInvRoundWord (computableInPolyTime_keyRound hpoly 1) hn
         (computableInPolyTime_feistelInvRoundWord (computableInPolyTime_keyRound hpoly 2) hn
@@ -932,10 +932,10 @@ with `strongLubyRackoffQuery`. -/
 theorem isOraclePPT_strongLubyRackoffAdversary {adversary : StrongPRPDistinguisher}
     (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (strongLubyRackoffAdversary adversary) := by
-  have hn := (ComputableInPolyTime.fst (encPair encUnary encBits)
-    (encPair (encFinEnum Bool) encBits)).fst'
-  have hreq := ComputableInPolyTime.snd (encPair encUnary encBits)
-    (encPair (encFinEnum Bool) encBits)
+  have hn := (ComputableInPolyTime.fst (encProd encUnary encBits)
+    (encProd (encFinEnum Bool) encBits)).fst'
+  have hreq := ComputableInPolyTime.snd (encProd encUnary encBits)
+    (encProd (encFinEnum Bool) encBits)
   have hblock := hreq.snd'
   refine isOraclePPT_interpret_handler hadversary
     (IsOraclePPTOn.ite
@@ -947,7 +947,7 @@ theorem isOraclePPT_strongLubyRackoffAdversary {adversary : StrongPRPDistinguish
       ((ComputableInPolyTime.const ([] : List Bool)).isPPTOn.isOraclePPTOn (Operation := Fin 4)))
     (resources := fun n _ => 2 * n)
     (ComputableInPolyTime.unary_mul' (.const 2)
-      (ComputableInPolyTime.fst (encPair encUnary encBits) encBits).fst')
+      (ComputableInPolyTime.fst (encProd encUnary encBits) encBits).fst')
     fun n ⟨inverse, block⟩ reply hreply => ?_
   simp only [strongLubyRackoffQuery] at hreply
   split_ifs at hreply with hblock hinverse

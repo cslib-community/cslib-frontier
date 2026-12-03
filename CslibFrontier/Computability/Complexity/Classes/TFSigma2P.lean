@@ -23,7 +23,7 @@ Papadimitriou][KleinbergKortenMitropolskyPapadimitriou2021],
 Concretely, with respect to an instance encoding `enc : α ↪ List Bool`, a search relation `R`
 belongs to `TFSigma2P enc` if there exist a polynomial `p : Polynomial ℕ` and a polynomial-time
 verifier `V : (α × List Bool) × List Bool → Bool` (encoded via
-`encPair (encPair enc encBits) encBits`) such that:
+`encProd (encProd enc encBits) encBits`) such that:
 
 1. **Short-solution guarantee:** for every instance `a`, there exists a solution `w` with
    `w.length ≤ p.eval (enc a).length` and `R a w` (in particular, `IsTotalSearch R`).
@@ -84,7 +84,7 @@ def TFSigma2P (enc : α ↪ List Bool) : Set (α → List Bool → Prop) :=
   {R | ∃ p : Polynomial ℕ,
     (∀ a, ∃ w, w.length ≤ p.eval (enc a).length ∧ R a w) ∧
     ∃ V : (α × List Bool) × List Bool → Bool,
-      ComputableInPolyTime V (encPair (encPair enc encBits) encBits) encBool ∧
+      ComputableInPolyTime V (encProd (encProd enc encBits) encBits) encBool ∧
       ∀ a w, R a w ↔ ∀ z : List Bool, z.length = p.eval (enc a).length → V ((a, w), z) = true}
 
 variable {enc : α ↪ List Bool} {R : α → List Bool → Prop}
@@ -93,7 +93,7 @@ theorem mem_TFSigma2P : R ∈ TFSigma2P enc ↔
     ∃ p : Polynomial ℕ,
       (∀ a, ∃ w, w.length ≤ p.eval (enc a).length ∧ R a w) ∧
       ∃ V : (α × List Bool) × List Bool → Bool,
-        ComputableInPolyTime V (encPair (encPair enc encBits) encBits) encBool ∧
+        ComputableInPolyTime V (encProd (encProd enc encBits) encBits) encBool ∧
         ∀ a w, R a w ↔
           ∀ z : List Bool, z.length = p.eval (enc a).length → V ((a, w), z) = true :=
   Iff.rfl
@@ -120,7 +120,7 @@ theorem mem_TFSigma2P_of_exists_univWidth (p_w : Polynomial ℕ)
     (hshort : ∀ a, ∃ w, w.length ≤ p_w.eval (enc a).length ∧ R a w)
     {q : α → ℕ} (hq : ComputableInPolyTime q enc encUnary)
     (V : (α × List Bool) × List Bool → Bool)
-    (hV : ComputableInPolyTime V (encPair (encPair enc encBits) encBits) encBool)
+    (hV : ComputableInPolyTime V (encProd (encProd enc encBits) encBits) encBool)
     (hR : ∀ a w, R a w ↔ ∀ u : List Bool, u.length = q a → V ((a, w), u) = true) :
     R ∈ TFSigma2P enc := by
   obtain ⟨p_q, hp_q⟩ := (polyBounded hq).exists_polynomial

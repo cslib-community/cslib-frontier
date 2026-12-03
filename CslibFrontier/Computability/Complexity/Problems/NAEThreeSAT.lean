@@ -17,7 +17,6 @@ import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Complexity.Reduction.Guard
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 
 /-!
 # NAE 3SAT and NAE EU3SAT
@@ -83,16 +82,15 @@ theorem computableInPolyTime_complementClause :
     ComputableInPolyTime
       (fun p : (CNF ℕ × List Bool) × Clause ℕ =>
         p.2.eval (fun v => !SAT.assignment p.1.1 p.1.2 v))
-      (encPair (encPair encCNF encBits) (encList (encPair encNat encBool))) encBool :=
+      (encProd (encProd encCNF encBits) (encList (encProd encNat encBool))) encBool :=
   Clause.computableInPolyTime_eval (encV := encNat) (by fun_prop) <|
     ComputableInPolyTime.bool_not.comp <| SAT.computableInPolyTime_assignment.comp
-      (encIn := encPair (encPair (encPair encCNF encBits) (encClause encNat)) encNat)
-      (g := fun p => (p.1.1, p.2)) (by fun_prop)
+      (g := fun p : ((CNF ℕ × List Bool) × Clause ℕ) × ℕ => (p.1.1, p.2)) (by fun_prop)
 
 /-- NAE evaluation of an arbitrary certificate takes native polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encCNF encBits) encBool := by
+    ComputableInPolyTime verifier (encProd encCNF encBits) encBool := by
   fun_prop [verifier, CNF.evalNAE]
 
 /-- Unrestricted NAE satisfiability belongs to NP. -/
@@ -129,13 +127,8 @@ def clause (c : Clause ℕ) : CNF ℕ :=
 /-- The four-clause replacement is native polynomial-time on binary source labels. -/
 @[fun_prop]
 theorem computableInPolyTime_clause :
-    ComputableInPolyTime clause (encList (encPair encNat encBool)) encCNF := by
-  have h0 := EUThreeSAT.computableInPolyTime_literalAt 0
-  have h1 := EUThreeSAT.computableInPolyTime_literalAt 1
-  have h2 := EUThreeSAT.computableInPolyTime_literalAt 2
-  have hl : ComputableInPolyTime liftLiteral (encPair encNat encBool)
-      (encPair encNat encBool) := by fun_prop [liftLiteral]
-  fun_prop [clause, Clause.oneNAEEncoding, encCNF]
+    ComputableInPolyTime clause (encList (encProd encNat encBool)) encCNF := by
+  fun_prop [clause, Clause.oneNAEEncoding, liftLiteral, encCNF]
 
 /-- A true reference makes every triple's replacement express exactly-one semantics. -/
 theorem eval_clause (σ : ℕ → Bool) (hσ : σ 0 = true) (c : Clause ℕ) (hc : c.length = 3) :
@@ -211,7 +204,7 @@ theorem NAEEUThreeSAT_npComplete : NPComplete encCNF NAEEUThreeSAT :=
 /-- Forget exact-three syntax after rejecting formulas outside that source syntax. -/
 theorem polyTimeReducible_NAEEUThreeSAT_NAEThreeSAT :
     PolyTimeReducible encCNF encCNF NAEEUThreeSAT NAEThreeSAT := by
-  refine .of_guard [[]] EUThreeSAT.computableInPolyTime_syntaxCheck ComputableInPolyTime.id'
+  refine .of_guard (f := id) [[]] EUThreeSAT.computableInPolyTime_syntaxCheck (by fun_prop)
     (by simp [NAEThreeSAT, CNF.NAESatisfiable, CNF.evalNAE]) fun φ => ?_
   rw [EUThreeSAT.syntaxCheck_iff]
   exact ⟨fun h => ⟨h.1, fun c hc => (h.1 c hc).1.le, h.2⟩, fun h => ⟨h.1, h.2.2⟩⟩

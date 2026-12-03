@@ -36,7 +36,7 @@ class and every `k ≥ 1`, logspace `k`-dtt/`k`-ctt completeness implies logspac
 autoreducibility. The class corollaries below use `CompleteUnder`, including membership and
 hardness for every encoded problem. On bit words with `encBits` these are the paper's languages;
 other injective encodings follow the existing library convention. Count is unary, query input
-uses `encPair encA encUnary`, and the evaluator uses `encPair encA encBits` and `encBool`.
+uses `encProd encA encUnary`, and the evaluator uses `encProd encA encBits` and `encBool`.
 
 Our bounds mean **at most** `k`, and also cover `k = 0`. The OR of an empty answer word is
 false; its AND is true. We retain the inherited `L` evaluator convention. All queries are
@@ -74,7 +74,7 @@ variable {α : Type} {encA : α ↪ List Bool} {A : Set α} {k : ℕ}
 /-- A bounded family of queries can be checked for self-queries in logarithmic space. -/
 theorem activeSelfQuery_logspace {r : α → ℕ} {q : α × ℕ → α}
     (hr : ComputableInLogSpace r encA encUnary)
-    (hq : ComputableInLogSpace q (encPair encA encUnary) encA) (hk : ∀ a, r a ≤ k) :
+    (hq : ComputableInLogSpace q (encProd encA encUnary) encA) (hk : ∀ a, r a ≤ k) :
     ComputableInLogSpace (activeSelfQuery encA r q) encA encBool := by
   have henc : ComputableInLogSpace (fun a : α => encA a) encA encBits :=
     ComputableInLogSpace.of_eq fun _ => rfl
@@ -86,8 +86,8 @@ original generator and evaluator. Only active queries in the surviving branch mu
 theorem logSpaceKTruthTableAutoreducible_of_suppression
     {r : α → ℕ} {q : α × ℕ → α} {d : α × List Bool → Bool} {c : α → Bool} (b : Bool)
     (hr : ComputableInLogSpace r encA encUnary)
-    (hq : ComputableInLogSpace q (encPair encA encUnary) encA)
-    (hd : ComputableInLogSpace d (encPair encA encBits) encBool)
+    (hq : ComputableInLogSpace q (encProd encA encUnary) encA)
+    (hd : ComputableInLogSpace d (encProd encA encBits) encBool)
     (hc : ComputableInLogSpace c encA encBool) (hk : ∀ a, r a ≤ k)
     (hne : ∀ a i, c a = false → i < r a → q (a, i) ≠ a)
     (hA : ∀ a, a ∈ A ↔

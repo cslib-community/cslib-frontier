@@ -59,7 +59,7 @@ theorem integerAccess_mem (C : Controlled P enc a) :
     C.integerAccess.InCountingFunction a enc := by
   refine ⟨C.mass_computable, ?_⟩
   change (fun x : α × ℕ => C.evaluate (x.1, x.2, [])) ∈
-    CountingFunction a (encPair enc encNat) encNat
+    CountingFunction a (encProd enc encNat) encNat
   exact CountingFunction.preprocess C.evaluate_mem
     (g := fun x : α × ℕ => (x.1, x.2, [])) (by fun_prop)
 

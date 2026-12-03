@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Quantum.PathSum
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ExplicitTables
+import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Foundations.Data.List.Boole
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.SumIndicator
@@ -242,16 +243,6 @@ private theorem trajWeight_sum {R : Type*} [CommSemiring R] (neg : R) {ι : Type
 private theorem occurrences_cons (g : GateCode) (gs : List GateCode) :
     occurrences (g :: gs) = qubits g ++ occurrences gs := List.flatMap_cons
 
-/-- A sum over the bit strings of length `a + b` splits into the two parts. -/
-private theorem sum_ofFn_append {R : Type*} [AddCommMonoid R] {n a b : ℕ} (h : n = a + b)
-    (f : List Bool → R) :
-    ∑ ys : Fin n → Bool, f (List.ofFn ys) =
-      ∑ ys : Fin a → Bool, ∑ zs : Fin b → Bool, f (List.ofFn ys ++ List.ofFn zs) := by
-  subst h
-  rw [← (Fin.appendEquiv a b).sum_comp, Fintype.sum_prod_type]
-  refine Finset.sum_congr rfl fun ys _ => Finset.sum_congr rfl fun zs _ => ?_
-  simp [Fin.appendEquiv]
-
 /-- A sum over the bit strings of length `k` of an indicator of one string `v` of length `k`. -/
 private theorem sum_ofFn_ite_eq {R : Type*} [AddCommMonoid R] {k : ℕ} (v : List Bool)
     (hv : v.length = k) (F : List Bool → R) :
@@ -285,8 +276,8 @@ private theorem sgn_mul_sum_trajWeight {R : Type*} [CommRing R] (gs : List GateC
     simp
   | cons g gs ih =>
     obtain ⟨hwf, hgs'⟩ := List.forall_mem_cons.1 hgs
-    rw [sum_ofFn_append ((congrArg List.length (occurrences_cons g gs)).trans
-      (List.length_append ..)) fun ys => trajWeight (-1) (g :: gs) (fun j => s.getD j false) ys Φ]
+    rw [occurrences_cons, List.length_append, BitString.sum_ofFn_append _ _
+      (fun ys => trajWeight (-1) (g :: gs) (fun j => s.getD j false) ys Φ)]
     simp only [trajWeight, List.take_left' (List.length_ofFn), List.drop_left' (List.length_ofFn)]
     obtain ⟨_ | _, t, cs⟩ := g
     · obtain ⟨_, hnd, hlt⟩ := hwf
@@ -549,19 +540,6 @@ end Entries
 
 /-! ### The final registers -/
 
-/-- A run of the path simulation never changes a qubit that no gate touches. -/
-private theorem getD_foldl_pathStep_of_not_mem (gs : List GateCode) {j : ℕ}
-    (hj : j ∉ occurrences gs) (s π : List Bool) (σ : Bool) :
-    (gs.foldl pathStep (s, π, σ)).1.getD j false = s.getD j false := by
-  induction gs generalizing s π σ with
-  | nil => rfl
-  | cons g gs ih =>
-    rw [occurrences_cons, List.mem_append, not_or] at hj
-    have hjt : g.2.1 ≠ j := fun h => hj.1 (h ▸ List.mem_cons_self)
-    obtain ⟨_ | _, t, cs⟩ := g <;>
-      simp only [List.foldl_cons, pathStep] <;> rw [ih hj.2] <;>
-      simp [List.getD_eq_getElem?_getD, hjt]
-
 /-- The condition of the glue and scalar vertices on the final registers `r` and `r'` of the two
 copies. -/
 private def FinalOK (S : List ℕ) (X : List Bool) (gs : List GateCode) (r r' : ℕ → Bool) : Prop :=
@@ -752,9 +730,12 @@ theorem contraction_network {R : Type*} [CommRing R] (S : List ℕ) (X : List Bo
   refine Finset.sum_congr rfl fun π' _ => ?_
   set f := gs.foldl pathStep (X, List.ofFn π, false)
   set f' := gs.foldl pathStep (X, List.ofFn π', false)
+  have hu (π' : Fin (hadamardCount gs) → Bool) (j : ℕ) (hj : j ∉ occurrences gs) :=
+    getD_foldl_pathStep_of_forall_ne gs (j := j)
+      (fun ⟨_, _, _⟩ hg h => hj (List.mem_flatMap.mpr ⟨_, hg, h ▸ List.mem_cons_self⟩))
+      X (List.ofFn π') false
   have hok := finalOK_iff S X gs (s := f.1) (s' := f'.1) (length_foldl_pathStep _ _ _ _)
-    (length_foldl_pathStep _ _ _ _) (fun j hj => getD_foldl_pathStep_of_not_mem gs hj _ _ _)
-    (fun j hj => getD_foldl_pathStep_of_not_mem gs hj _ _ _)
+    (length_foldl_pathStep _ _ _ _) (hu π) (hu π')
   simp only [hok, onesTerm, pathRun, List.all_eq_true]
   by_cases hc : f.1 = f'.1 ∧ ∀ j ∈ S, f.1.getD j false = true
   · rw [ite_eq_left hc, ite_eq_left hc, mul_one, ← sgn_xor]

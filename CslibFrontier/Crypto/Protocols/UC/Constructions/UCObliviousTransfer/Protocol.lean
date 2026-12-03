@@ -1,0 +1,406 @@
+/-
+Copyright (c) 2026 Karn Seth. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Karn Seth
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
+public import CslibFrontier.Crypto.Protocols.UC.Composition
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.DualMode
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.CRS
+
+/-!
+# Shifted-Key Dual-Mode DDH 1-out-of-2 OT Protocol and Simulator
+
+Defines the network and state types, the ideal-sampling local $\mathcal{F}_{\mathrm{crs}}$-hybrid
+protocol `pvwOTHybridIdeal` / `pvwOTProtocolIdeal`, the unified straight-line dummy-adversary
+simulator `pvwOTSimIdeal`, and the fixed-CRS closed execution machine `pvwFixedCRSMachine` for a
+shifted-key variant of the dual-mode DDH cryptosystem of [PeikertVaikuntanathanWaters2008]
+(Sections 3–5) in the single-session local $\mathcal{F}_{\mathrm{crs}}$-hybrid UC port model
+(#8377 / #5293).
+
+## Modelling notes
+
+* **Exact uniform exponents (ideal sampling)**: Setup, parties, and simulator draw exponents via
+  `pvwUnifExp` (`Fin.val <$> ProbComp.unifFin (q - 1)`). Replacing `pvwUnifExp` with
+  `PrimeOrderGroupFamily.sampleExp` for strict-PPT `UC.Computational.EmulatesOn` certificates is
+  deferred to follow-up work tracked in #8377 / #5293; that change replaces `pvwOTProtocolIdeal`
+  and turns the exact `0` corrupted-sender simulation error into a statistical term.
+* **Authenticated channels and validation**: Honest `1 → 0` (`deliverPK`) and `0 → 1` (`deliverCT`)
+  messages are authenticated. Only a corrupted receiver's public key (`1 ∈ C`) is validated via
+  `DecodablePrimeOrderGroupFamily.isElem`; an honest receiver applies total word decryption
+  (`pvwDecrypt`) to any delivered ciphertext word pair without validating membership and never
+  aborts on malformed ciphertexts.
+* **Explicit abort**: `PVWNetQ.abort` mirrors `fot`'s explicit `OTBackdoor.abort` / `.aborted`.
+* **Unified static simulator**: `pvwOTSimIdeal` receives `C` at init: decryption mode with dual
+  trapdoor `(w, w - y)` when `0 ∈ C`, messy mode with trapdoor `α` when `C = {1}`, and decryption
+  mode with random key `(w₁ • g, w₂ • g)` (both branches messy when `w₂ ≠ α * w₁`) when `C = ∅`.
+
+## Main definitions
+
+* `Cslib.Crypto.Protocols.UC.PVWNetQ`, `Cslib.Crypto.Protocols.UC.PVWNetR`,
+  `Cslib.Crypto.Protocols.UC.PVWFullNetQ`, `Cslib.Crypto.Protocols.UC.PVWFullNetR`,
+  `Cslib.Crypto.Protocols.UC.PVWExecSpec`, `Cslib.Crypto.Protocols.UC.PVWEnvironment`,
+  `Cslib.Crypto.Protocols.UC.PVWAdversary`, `Cslib.Crypto.Protocols.UC.PVWRecvChoice`,
+  `Cslib.Crypto.Protocols.UC.PVWState`, `Cslib.Crypto.Protocols.UC.PVWSimPK`,
+  `Cslib.Crypto.Protocols.UC.PVWSimState`.
+* `Cslib.Crypto.Protocols.UC.pvwOTHybridAtIdeal`, `Cslib.Crypto.Protocols.UC.pvwOTHybridIdeal`,
+  `Cslib.Crypto.Protocols.UC.pvwOTProtocolIdeal`, `Cslib.Crypto.Protocols.UC.pvwOTSimAtIdeal`,
+  `Cslib.Crypto.Protocols.UC.pvwOTSimIdeal`, `Cslib.Crypto.Protocols.UC.pvwFixedCRSMachine`.
+
+## References
+
+* [C. Peikert, V. Vaikuntanathan, B. Waters, *A Framework for Efficient and Composable Oblivious
+  Transfer*][PeikertVaikuntanathanWaters2008]: Sections 3–5 (dual-mode cryptosystems, generic UC
+  OT protocol, and DDH instantiation).
+* [R. Canetti, M. Fischlin, *Universally Composable Commitments*][CanettiFischlin2001]: local CRS
+  functionality $\mathcal{F}_{\mathrm{crs}}$.
+* [R. Canetti, *Universally Composable Security*][Canetti2020]: UC execution and hybrid models.
+* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023]:
+  Section 23.5.7 ($\mathcal{F}_{\mathrm{ot}}$).
+-/
+
+public section
+
+namespace Cslib.Crypto.Protocols.UC
+
+open Cslib.Crypto Probability
+
+/-! ### Network, environment, and machine state types -/
+
+/-- Direct network queries for the `fcrs`-hybrid PVW08 OT protocol. -/
+inductive PVWNetQ : Type
+  | readPK
+  | deliverPK (pk : PVWRecvMsg)
+  | readCT
+  | deliverCT (ct : PVWSendMsg)
+  | abort
+  deriving DecidableEq, Repr
+
+/-- Direct network replies for the `fcrs`-hybrid PVW08 OT protocol. -/
+inductive PVWNetR : Type
+  | pk (msg : Option PVWRecvMsg)
+  | ct (msg : Option PVWSendMsg)
+  | ack
+  deriving DecidableEq, Repr
+
+/-- Full network query type of `pvwOTProtocolIdeal` (OT channel plus routed `fcrs` port). -/
+abbrev PVWFullNetQ : Type := PVWNetQ ⊕ RoutedNetQ 2 Unit Unit
+
+/-- Full network reply type of `pvwOTProtocolIdeal` (OT channel plus routed `fcrs` port). -/
+abbrev PVWFullNetR : Type := PVWNetR ⊕ RoutedNetR PVWCRS PVWCRS
+
+/-- Environment oracle specification for dummy-adversary `pvwOTProtocolIdeal` executions. -/
+abbrev PVWExecSpec :=
+  execSpec 2 (OTInput Bool) (OTOutput Bool)
+    (RoutedNetQ 2 (OTInput Bool) PVWFullNetQ) (RoutedNetR (OTOutput Bool) PVWFullNetR)
+
+/-- Environment type for dummy-adversary `pvwOTProtocolIdeal` executions. -/
+abbrev PVWEnvironment : Type :=
+  Environment 2 (OTInput Bool) (OTOutput Bool)
+    (RoutedNetQ 2 (OTInput Bool) PVWFullNetQ) (RoutedNetR (OTOutput Bool) PVWFullNetR)
+
+/-- Ideal-world adversary type against `fot Bool` exposing the dummy-adversary PVW08 interface. -/
+abbrev PVWAdversary : Type 1 :=
+  ExecAdversary 2 (OTInput Bool) (OTOutput Bool) OTBackdoor OTBackdoorReply
+    (RoutedNetQ 2 (OTInput Bool) PVWFullNetQ) (RoutedNetR (OTOutput Bool) PVWFullNetR)
+
+/-- Recorded choice, randomness exponent, and posted key of honest receiver `1`. -/
+structure PVWRecvChoice : Type where
+  /-- Receiver's choice bit `b`. -/
+  bit : Bool
+  /-- Receiver's discrete-log randomness `r < q`. -/
+  rand : ℕ
+  /-- Receiver's posted message `(A, B)`. -/
+  pk : PVWRecvMsg
+  deriving DecidableEq, Repr
+
+/-- Joint party state of `pvwOTHybridAtIdeal` and `pvwFixedCRSMachine`. -/
+structure PVWState : Type where
+  /-- Honest sender `0`'s message pair, write-once. -/
+  senderMsgs : Option (OTMessages Bool) := none
+  /-- Honest sender `0`'s generated ciphertext pair, write-once. -/
+  senderCT : Option PVWSendMsg := none
+  /-- Honest receiver `1`'s choice, randomness, and posted key, write-once. -/
+  recvChoice : Option PVWRecvChoice := none
+  /-- Honest receiver `1`'s delivered or aborted output, write-once. -/
+  recvOut : Option (OTOutput Bool) := none
+  deriving DecidableEq, Repr
+
+/-- Lazily sampled simulated receiver key stored by `pvwOTSimIdeal`. -/
+structure PVWSimPK : Type where
+  /-- Simulated key `(A, B)`. -/
+  pk : PVWRecvMsg
+  /-- Trapdoor exponent `w` when `C = {0}` (`0` when `C = ∅`). -/
+  trap : ℕ
+  deriving DecidableEq, Repr
+
+/-- Internal state of the unified straight-line simulator `pvwOTSimIdeal`. -/
+structure PVWSimState : Type where
+  /-- Simulated CRS triple `(h, u, v)`. -/
+  crs : PVWCRS
+  /-- First CRS exponent `α` (`h = α • g`). -/
+  alpha : ℕ := 0
+  /-- Second CRS exponent `y` (`u = y • g`). -/
+  y : ℕ := 0
+  /-- Lazily sampled simulated receiver key (`1 ∉ C`). -/
+  simPK : Option PVWSimPK := none
+  /-- Simulated sender ciphertext pair (`0 ∉ C`). -/
+  simCT : Option PVWSendMsg := none
+  /-- Whether honest receiver `1` has delivered or aborted (`1 ∉ C`). -/
+  recDone : Bool := false
+  deriving DecidableEq, Repr
+
+/-! ### `F_crs`-hybrid protocol, unified simulator, and fixed-CRS machine -/
+
+/-- Ideal-sampling dual-mode DDH 1-out-of-2 OT hybrid protocol at a fixed group description
+`desc`. -/
+@[expose] def pvwOTHybridAtIdeal (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
+    (C : Finset (Fin 2)) :
+    Machine (partySpec 2 Unit PVWCRS)
+      (protocolSpec 2 (OTInput Bool) (OTOutput Bool) PVWNetQ PVWNetR) where
+  State := PVWState
+  init := pure {}
+  handle
+    | .inl (i, x), st =>
+      if i ∈ C then pure (none, st)
+      else if i = 0 then
+        match x, st.senderMsgs with
+        | .send msgs, none => pure (none, { st with senderMsgs := some msgs })
+        | _, _ => pure (none, st)
+      else match x with
+        | .choose b => match st.recvChoice with
+          | none => do
+            match ← ProbOracleComp.query (spec := partySpec 2 Unit PVWCRS) (1, ()) with
+            | some crs =>
+              let r ← ProbOracleComp.sample (pvwUnifExp (F.order desc))
+              let pk := pvwChoosePK F.toPrimeOrderGroupFamily desc crs b r
+              pure (none, { st with recvChoice := some ⟨b, r, pk⟩ })
+            | none => pure (none, st)
+          | some _ => pure (none, st)
+        | .query => pure (st.recvOut, st)
+        | .send _ => pure (none, st)
+    | .inr .readPK, st =>
+      pure (.pk (if (1 : Fin 2) ∈ C then none else st.recvChoice.map (·.pk)), st)
+    | .inr (.deliverPK pk), st =>
+      if (0 : Fin 2) ∈ C then pure (.ack, st)
+      else match st.senderMsgs, st.senderCT with
+      | some msgs, none =>
+        let ok : Bool := if (1 : Fin 2) ∈ C then F.isElem (desc, pk.a) && F.isElem (desc, pk.b)
+          else st.recvChoice.map (·.pk) == some pk
+        if ok then do
+          match ← ProbOracleComp.query (spec := partySpec 2 Unit PVWCRS) (0, ()) with
+          | some crs =>
+            let ct ← ProbOracleComp.sample
+              (pvwSampleEncPair F.toPrimeOrderGroupFamily desc crs pk msgs)
+            pure (.ack, { st with senderCT := some ct })
+          | none => pure (.ack, st)
+        else pure (.ack, st)
+      | _, _ => pure (.ack, st)
+    | .inr .readCT, st => pure (.ct (if (0 : Fin 2) ∈ C then none else st.senderCT), st)
+    | .inr (.deliverCT ct), st =>
+      if (1 : Fin 2) ∈ C then pure (.ack, st)
+      else match st.recvOut, st.recvChoice with
+      | none, some rc =>
+        if decide ((0 : Fin 2) ∈ C) || (st.senderCT == some ct) then
+          let m := pvwDecrypt F.toPrimeOrderGroupFamily desc rc.bit rc.rand ct
+          pure (.ack, { st with recvOut := some (.delivered m) })
+        else pure (.ack, st)
+      | _, _ => pure (.ack, st)
+    | .inr .abort, st =>
+      if (1 : Fin 2) ∈ C then pure (.ack, st)
+      else match st.recvOut with
+      | none => pure (.ack, { st with recvOut := some .aborted })
+      | some _ => pure (.ack, st)
+
+/-- Ideal-sampling `fcrs`-hybrid PVW08 OT protocol over parameter family `d : ℕ → F.Desc`. -/
+@[expose] def pvwOTHybridIdeal (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) :
+    HybridProtocol 2 (OTInput Bool) (OTOutput Bool) PVWNetQ PVWNetR Unit PVWCRS :=
+  fun κ C => pvwOTHybridAtIdeal F (d κ) C
+
+/-- Full composed ideal-sampling `fcrs`-hybrid PVW08 1-out-of-2 OT protocol (draws exact uniform
+exponents via `pvwUnifExp`). -/
+@[expose] def pvwOTProtocolIdeal (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) :
+    Protocol 2 (OTInput Bool) (OTOutput Bool) PVWFullNetQ PVWFullNetR :=
+  compose (pvwOTHybridIdeal F d) (fcrs 2 (pvwRealCRS F.toPrimeOrderGroupFamily d)).toProtocol
+
+/-- Unified straight-line ideal-sampling dummy-adversary simulator at fixed group description
+`desc`. -/
+@[expose] def pvwOTSimAtIdeal (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
+    (C : Finset (Fin 2)) :
+    Machine
+      (netSpec (RoutedNetQ 2 (OTInput Bool) OTBackdoor)
+        (RoutedNetR (OTOutput Bool) OTBackdoorReply))
+      (netSpec (RoutedNetQ 2 (OTInput Bool) PVWFullNetQ)
+        (RoutedNetR (OTOutput Bool) PVWFullNetR)) where
+  State := PVWSimState
+  init :=
+    let wg := F.encode desc (F.generator desc)
+    if (0 : Fin 2) ∉ C && (1 : Fin 2) ∈ C then do
+      let α ← pvwUnifExp (F.order desc); let y ← pvwUnifExp (F.order desc)
+      let z ← pvwUnifExp (F.order desc)
+      return { crs := { h := F.smul (desc, α, wg), u := F.smul (desc, y, wg),
+                        v := F.smul (desc, z, wg) }, alpha := α, y := y }
+    else do
+      let α ← pvwUnifExp (F.order desc); let y ← pvwUnifExp (F.order desc)
+      let wh := F.smul (desc, α, wg)
+      return { crs := { h := wh, u := F.smul (desc, y, wg), v := F.smul (desc, y, wh) },
+               alpha := α, y := y }
+  handle qIn st :=
+    let q := F.order desc; let wg := F.encode desc (F.generator desc)
+    match qIn with
+    | .inl _ => pure (.inl none, st)
+    | .inr (.inr (.inl (i, ()))) =>
+      pure (.inr (.inr (.inl (if i ∈ C then some st.crs else none))), st)
+    | .inr (.inr (.inr ())) => pure (.inr (.inr (.inr st.crs)), st)
+    | .inr (.inl .readPK) =>
+      if (1 : Fin 2) ∈ C then pure (.inr (.inl (.pk none)), st)
+      else match st.simPK with
+      | some sp => pure (.inr (.inl (.pk (some sp.pk))), st)
+      | none => do
+        match ← queryNet (.inr .query) with
+        | .inr (.status s) =>
+          if s.receiverReady then
+            if (0 : Fin 2) ∈ C then do
+              let w ← ProbOracleComp.sample (pvwUnifExp q)
+              let pk : PVWRecvMsg := { a := F.smul (desc, w, wg), b := F.smul (desc, w, st.crs.h) }
+              pure (.inr (.inl (.pk (some pk))), { st with simPK := some ⟨pk, w⟩ })
+            else do
+              let w₁ ← ProbOracleComp.sample (pvwUnifExp q)
+              let w₂ ← ProbOracleComp.sample (pvwUnifExp q)
+              let pk : PVWRecvMsg := { a := F.smul (desc, w₁, wg), b := F.smul (desc, w₂, wg) }
+              pure (.inr (.inl (.pk (some pk))), { st with simPK := some ⟨pk, 0⟩ })
+          else pure (.inr (.inl (.pk none)), st)
+        | _ => pure (.inr (.inl (.pk none)), st)
+    | .inr (.inl (.deliverPK pk)) =>
+      if (0 : Fin 2) ∈ C then pure (.inr (.inl .ack), st)
+      else match st.simCT with
+      | some _ => pure (.inr (.inl .ack), st)
+      | none =>
+        if (1 : Fin 2) ∈ C then
+          if F.isElem (desc, pk.a) && F.isElem (desc, pk.b) then do
+            match ← queryNet (.inr .query) with
+            | .inr (.status s) =>
+              if s.senderReady then do
+                let b := pvwExtractChoice F.toPrimeOrderGroupFamily desc st.alpha pk
+                let _ ← queryNet (.inl (1, .choose b)); let _ ← queryNet (.inr .deliver)
+                let m := match ← queryNet (.inl (1, .query)) with
+                  | .inl (some (.delivered bit)) => bit | _ => false
+                let msgs : OTMessages Bool := if b then ⟨false, m⟩ else ⟨m, false⟩
+                let ct ← ProbOracleComp.sample
+                  (pvwSampleEncPair F.toPrimeOrderGroupFamily desc st.crs pk msgs)
+                pure (.inr (.inl .ack), { st with simCT := some ct })
+              else pure (.inr (.inl .ack), st)
+            | _ => pure (.inr (.inl .ack), st)
+          else pure (.inr (.inl .ack), st)
+        else do
+          match ← queryNet (.inr .query) with
+          | .inr (.status s) =>
+            if s.senderReady && s.receiverReady then do
+              let (pk₀, st1) ← match st.simPK with
+                | some sp => pure (sp.pk, st)
+                | none => do
+                  let w₁ ← ProbOracleComp.sample (pvwUnifExp q)
+                  let w₂ ← ProbOracleComp.sample (pvwUnifExp q)
+                  let p : PVWRecvMsg := { a := F.smul (desc, w₁, wg), b := F.smul (desc, w₂, wg) }
+                  pure (p, { st with simPK := some ⟨p, 0⟩ })
+              if pk = pk₀ then do
+                let ct ← ProbOracleComp.sample
+                  (pvwSampleEncPair F.toPrimeOrderGroupFamily desc st.crs pk₀ ⟨false, false⟩)
+                pure (.inr (.inl .ack), { st1 with simCT := some ct })
+              else pure (.inr (.inl .ack), st1)
+            else pure (.inr (.inl .ack), st)
+          | _ => pure (.inr (.inl .ack), st)
+    | .inr (.inl .readCT) =>
+      pure (.inr (.inl (.ct (if (0 : Fin 2) ∈ C then none else st.simCT))), st)
+    | .inr (.inl (.deliverCT ct)) =>
+      if (1 : Fin 2) ∈ C || st.recDone then pure (.inr (.inl .ack), st)
+      else if (0 : Fin 2) ∈ C then do
+        match ← queryNet (.inr .query) with
+        | .inr (.status s) =>
+          if s.receiverReady then do
+            let (w, st1) ← match st.simPK with
+              | some sp => pure (sp.trap, st)
+              | none => do
+                let w ← ProbOracleComp.sample (pvwUnifExp q)
+                let p : PVWRecvMsg := { a := F.smul (desc, w, wg), b := F.smul (desc, w, st.crs.h) }
+                pure (w, { st with simPK := some ⟨p, w⟩ })
+            let m₀ := pvwDecrypt F.toPrimeOrderGroupFamily desc false w ct
+            let m₁ := pvwDecrypt F.toPrimeOrderGroupFamily desc true ((w + q - st.y) % q) ct
+            let _ ← queryNet (.inl (0, .send ⟨m₀, m₁⟩)); let _ ← queryNet (.inr .deliver)
+            pure (.inr (.inl .ack), { st1 with recDone := true })
+          else pure (.inr (.inl .ack), st)
+        | _ => pure (.inr (.inl .ack), st)
+      else if st.simCT == some ct then do
+        let _ ← queryNet (.inr .deliver)
+        pure (.inr (.inl .ack), { st with recDone := true })
+      else pure (.inr (.inl .ack), st)
+    | .inr (.inl .abort) =>
+      if (1 : Fin 2) ∈ C || st.recDone then pure (.inr (.inl .ack), st)
+      else do let _ ← queryNet (.inr .abort); pure (.inr (.inl .ack), { st with recDone := true })
+
+/-- Unified straight-line ideal-sampling dummy-adversary simulator for `pvwOTProtocolIdeal` against
+`fot Bool`. -/
+@[expose] def pvwOTSimIdeal (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) : PVWAdversary :=
+  fun κ C => pvwOTSimAtIdeal F (d κ) C
+
+/-- Closed execution machine for `pvwOTProtocolIdeal` with a fixed `crs : PVWCRS`. -/
+@[expose] def pvwFixedCRSMachine (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
+    (crs : PVWCRS) (C : Finset (Fin 2)) : Machine OracleSpec.empty PVWExecSpec where
+  State := PVWState
+  init := pure {}
+  handle
+    | .inl (i, x), st =>
+      if i ∈ C then pure (none, st)
+      else if i = 0 then
+        match x, st.senderMsgs with
+        | .send msgs, none => pure (none, { st with senderMsgs := some msgs })
+        | _, _ => pure (none, st)
+      else match x with
+        | .choose b => match st.recvChoice with
+          | none => do
+            let r ← ProbOracleComp.sample (pvwUnifExp (F.order desc))
+            let pk := pvwChoosePK F.toPrimeOrderGroupFamily desc crs b r
+            pure (none, { st with recvChoice := some ⟨b, r, pk⟩ })
+          | some _ => pure (none, st)
+        | .query => pure (st.recvOut, st)
+        | .send _ => pure (none, st)
+    | .inr (.inl _), st => pure (.inl none, st)
+    | .inr (.inr (.inl .readPK)), st =>
+      pure (.inr (.inl (.pk (if (1 : Fin 2) ∈ C then none else st.recvChoice.map (·.pk)))), st)
+    | .inr (.inr (.inl (.deliverPK pk))), st =>
+      if (0 : Fin 2) ∈ C then pure (.inr (.inl .ack), st)
+      else match st.senderMsgs, st.senderCT with
+      | some msgs, none =>
+        let ok : Bool := if (1 : Fin 2) ∈ C then F.isElem (desc, pk.a) && F.isElem (desc, pk.b)
+          else st.recvChoice.map (·.pk) == some pk
+        if ok then do
+          let ct ← ProbOracleComp.sample
+            (pvwSampleEncPair F.toPrimeOrderGroupFamily desc crs pk msgs)
+          pure (.inr (.inl .ack), { st with senderCT := some ct })
+        else pure (.inr (.inl .ack), st)
+      | _, _ => pure (.inr (.inl .ack), st)
+    | .inr (.inr (.inl .readCT)), st =>
+      pure (.inr (.inl (.ct (if (0 : Fin 2) ∈ C then none else st.senderCT))), st)
+    | .inr (.inr (.inl (.deliverCT ct))), st =>
+      if (1 : Fin 2) ∈ C then pure (.inr (.inl .ack), st)
+      else match st.recvOut, st.recvChoice with
+      | none, some rc =>
+        if decide ((0 : Fin 2) ∈ C) || (st.senderCT == some ct) then
+          let m := pvwDecrypt F.toPrimeOrderGroupFamily desc rc.bit rc.rand ct
+          pure (.inr (.inl .ack), { st with recvOut := some (.delivered m) })
+        else pure (.inr (.inl .ack), st)
+      | _, _ => pure (.inr (.inl .ack), st)
+    | .inr (.inr (.inl .abort)), st =>
+      if (1 : Fin 2) ∈ C then pure (.inr (.inl .ack), st)
+      else match st.recvOut with
+      | none => pure (.inr (.inl .ack), { st with recvOut := some .aborted })
+      | some _ => pure (.inr (.inl .ack), st)
+    | .inr (.inr (.inr (.inl (i, ())))), st =>
+      pure (.inr (.inr (.inl (if i ∈ C then some crs else none))), st)
+    | .inr (.inr (.inr (.inr ()))), st => pure (.inr (.inr (.inr crs)), st)
+
+end Cslib.Crypto.Protocols.UC

@@ -103,7 +103,7 @@ theorem exists_polyTimeTruthTableReducible_adviceTally (hA : A ∈ PPolyOn enc) 
   obtain ⟨L, hL, hAL⟩ := hA
   obtain ⟨S, W, P, adv, hlen, hadv, heval⟩ := PPoly.exists_evalAdvice hL Polynomial.X
   have hn : ComputableInPolyTime (fun p : α × List Bool => (enc p.1).length)
-      (encPair enc encBits) encUnary := (encoding_length enc).comp (fst _ _)
+      (encProd enc encBits) encUnary := (encoding_length enc).comp (fst _ _)
   refine ⟨adv, hadv, fun a => P.eval (enc a).length,
     fun p => encUnary (Nat.pair (enc p.1).length p.2),
     fun p => evalAdvice (S.eval (enc p.1).length) (W.eval (enc p.1).length) p.2 (enc p.1),

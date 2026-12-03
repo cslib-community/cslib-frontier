@@ -480,6 +480,29 @@ theorem detAdd_agrees :
   exact ⟨hex_d,
     (exists_data_runRand_eq_pure_halted_iff_executes_of_isRandFree detAdd_isRandFree).mp hex_d⟩
 
+/-- An until loop whose guard initially holds skips its draw and charges one branch instruction. -/
+example (w : ℕ) (x : Data 4) :
+    ExecRand (B := .standard) w (.loopUntil (.eq r0 r0) (.rand r0 r1)) x (pure (x, 1)) :=
+  Cslib.Program.ExecRand.loopUntil_exit (show x.regs r0 = x.regs r0 from rfl)
+
+/-- A draw with upper bound zero makes the next until test succeed. The body still charges a
+random call, and the two tests and back-jump bring the instruction count to four. -/
+example (w : ℕ) (x : Data 4) (hx : x.regs r0 ≠ 0) (hz : x.regs r1 = 0) :
+    ExecRand (B := .standard) w (.loopUntil (.eq r0 r1) (.rand r0 r1)) x (do
+      let k ← ProbComp.unifFin (x.regs r1)
+      pure (x.set r0 k.val, 4)) := by
+  have hb := ExecRand.rand (B := .standard) (x := x) (dst := r0) (src := r1)
+    (w := w) (hz ▸ fits_zero w)
+  have hc : ¬(Cond.eq r0 r1).Holds x := by simpa [Cond.Holds, hz] using hx
+  have he := Cslib.Program.ExecRand.loopUntil_iter (I := instructionSet w .standard 4)
+    (c := .eq r0 r1) (ml := fun d => pure (d, 1)) hc hb fun z hmem => by
+      obtain ⟨k, _, hk⟩ := OracleComp.mem_supportWith_bind_iff.mp hmem
+      cases OracleComp.eq_of_mem_supportWith_pure hk
+      apply Cslib.Program.ExecRand.loopUntil_exit
+      have hk0 : k.val = 0 := by have := k.isLt; omega
+      simp [Cond.Holds, Data.set_regs, hk0, hz]
+  simpa only [bind_assoc, pure_bind] using he
+
 end CslibFrontierTests.WordRAMRandomized
 
 end

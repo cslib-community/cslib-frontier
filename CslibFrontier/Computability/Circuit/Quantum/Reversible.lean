@@ -262,7 +262,7 @@ theorem computableInPolyTime_codes {n z : γ → ℕ} {gates : γ → List (Op �
     (hgates : ComputableInPolyTime gates enc (encList encGate)) :
     ComputableInPolyTime (fun c => codes (n c) (z c) (gates c)) enc (encList encGateCode) := by
   have hg : ComputableInPolyTime (fun q : γ × ((Op × List ℕ) × ℕ) =>
-      gateCodes (z q.1) (n q.1 + q.2.2) q.2.1) (encPair enc (encPair encGate encUnary))
+      gateCodes (z q.1) (n q.1 + q.2.2) q.2.1) (encProd enc (encProd encGate encUnary))
       (encList encGateCode) :=
     computableInPolyTime_gateCodes (by fun_prop) (by fun_prop) (by fun_prop)
   unfold codes

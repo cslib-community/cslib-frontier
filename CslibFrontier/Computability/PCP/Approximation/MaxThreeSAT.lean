@@ -11,11 +11,9 @@ public import CslibFrontier.Computability.PCP.Approximation.MaxCSP
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSAT
 public import CslibFrontier.Logics.Propositional.CNF.UnsatVal
 import CslibFrontier.Computability.PCP.Encoded.Count
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
 import CslibFrontier.Foundations.Data.List.Filter
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # MAX-3SAT is NP-hard to approximate
@@ -221,18 +219,10 @@ fixed list `pairs` is tested against its constraint table. -/
 @[fun_prop]
 theorem isPolyTime_toCNF :
     ComputableInPolyTime (toCNF e pairs) (encoding encConstraintTable) encCNF := by
-  have hpair : ComputableInPolyTime (fun p : ℕ × ℕ => Nat.pair p.1 p.2)
-      (encProd encUnary encUnary) encUnary := by
-    simpa [Nat.pair] using unary_lt.ite (by fun_prop) (by fun_prop)
   have hclause (p : α × α) : ComputableInPolyTime
       (fun d : Edge (α → α → Bool) => excludeClause e d.src d.dst p)
       (Edge.encoding (encPi (encPi encBool))) (encList (encProd encNat encBool)) := by
-    unfold excludeClause
-    fun_prop
-  have htest (p : α × α) : ComputableInPolyTime
-      (fun d : Edge (α → α → Bool) => !d.constraint p.1 p.2)
-      (Edge.encoding (encPi (encPi encBool))) encBool := by
-    fun_prop
+    polytime [excludeClause]
   have hmapFilter (l : List (α × α)) : ComputableInPolyTime
       (fun d : Edge (α → α → Bool) =>
         (l.filter fun p => !d.constraint p.1 p.2).map (excludeClause e d.src d.dst))
@@ -241,8 +231,9 @@ theorem isPolyTime_toCNF :
     | nil => exact const []
     | cons p l ih =>
       simp only [List.filter_cons, List.map_cons, apply_ite]
-      exact (htest p).ite ((hclause p).cons' ih) ih
-  exact flatMapWithInput (isPolyTime_edges id') ((hmapFilter pairs).comp (snd _ _))
+      polytime
+  unfold toCNF
+  exact flatMapWithInput (by polytime) ((hmapFilter pairs).comp (snd _ _))
 
 end Cslib.PCP.Encoded.Graph
 
@@ -339,7 +330,7 @@ theorem exists_polynomial_clause_reduction_SAT_GapThreeSAT :
   obtain ⟨f, hf, hyes, hno, hlen⟩ := exists_arithmetic_clause_reduction
   obtain ⟨C, d, hsize⟩ := exists_edge_bound_gapGraph
   let K := 3 * 2 ^ 16
-  refine ⟨f ∘ gapGraph, K * C, d, hf.comp (isPolyTime_gapGraph .id'),
+  refine ⟨f ∘ gapGraph, K * C, d, by polytime,
     hyes.comp gapGraph_mapsTo_GapTwoCSP.1, hno.comp gapGraph_mapsTo_GapTwoCSP.2, fun φ => ?_⟩
   calc (f (gapGraph φ)).length ≤ (gapGraph φ).edges.length * K := hlen _
     _ ≤ K * (C * (φ.to3CNF.length + 1) ^ d) :=
@@ -367,13 +358,8 @@ theorem exists_nearLinear_clause_reduction_GapThreeSAT_of_initial_graph
       Set.MapsTo f Q.no (GapThreeSAT (1 - 1 / (3 * 2 ^ 77))).no ∧
       ∀ x, (f x).length ≤ C * (size x + 1) * ((size x).size + 1) ^ d := by
   let budget x := B * ((size x).size + 1) ^ b
-  have hbits : ComputableInPolyTime (fun x => (size x).size) input encUnary :=
-    ComputableInPolyTime.binary_size.comp hsize
-  have hpow : ComputableInPolyTime (fun x => ((size x).size + 1) ^ b) input encUnary :=
-    (ComputableInPolyTime.unary_pow b).comp
-      (ComputableInPolyTime.unary_add.comp (hbits.prod (.const 1)))
-  have hbudget : ComputableInPolyTime budget input encUnary :=
-    ComputableInPolyTime.unary_mul.comp ((ComputableInPolyTime.const B).prod hpow)
+  have hbudget : ComputableInPolyTime budget input encUnary := by
+    polytime [budget]
   obtain ⟨amplify, C, d, hamp, hsat, hgap, hlen⟩ :=
     Graph.exists_nearLinear_arithmeticAmplification_of_gap_budget hgraph hwellFormed hbudget
       (fun _ => le_rfl) hedges

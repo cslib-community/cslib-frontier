@@ -11,6 +11,8 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.Commuting
 public import CslibFrontier.Foundations.Quantum.Algebra.MaxEntangled
 public import CslibFrontier.Foundations.Quantum.Bell
 public import CslibFrontier.Foundations.Quantum.Pauli
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Kronecker
+import CslibFrontier.Foundations.Quantum.Algebra.JointMeasurement
 import CslibFrontier.Probability.PMF.Event
 
 /-!
@@ -96,28 +98,34 @@ instance (r c : Fin 3) (a b : Bool × Bool × Bool) : Decidable (magicSquare.acc
 
 theorem magicSquare_questions_apply (r c : Fin 3) :
     (magicSquare.questions (r, c)).toReal = 1 / 9 := by
-  simp [magicSquare, Cslib.Probability.PMF.uniformOfFintype_apply]
-
-/-- Nine bits cannot have rows of even parity and columns of odd parity. -/
-private theorem not_magic_grid : ∀ a₀₀ a₀₁ a₀₂ a₁₀ a₁₁ a₁₂ a₂₀ a₂₁ a₂₂ : Bool,
-    ((a₀₀ ^^ a₀₁) ^^ a₀₂) = false → ((a₁₀ ^^ a₁₁) ^^ a₁₂) = false →
-    ((a₂₀ ^^ a₂₁) ^^ a₂₂) = false → ((a₀₀ ^^ a₁₀) ^^ a₂₀) = true →
-    ((a₀₁ ^^ a₁₁) ^^ a₂₁) = true → ((a₀₂ ^^ a₁₂) ^^ a₂₂) = true → False := by
-  decide
+  simp only [magicSquare, Cslib.Probability.PMF.uniformOfFintype_apply, Fintype.card_prod,
+    Fintype.card_fin, Nat.reduceMul, ENNReal.toReal_inv, Nat.cast_ofNat, ENNReal.toReal_ofNat,
+    one_div]
 
 /-- Every deterministic strategy loses on some question: rows of even parity and columns of odd
 parity cannot agree on all nine cells. -/
 theorem exists_not_accepts_magicSquare (ha hb : Fin 3 → Bool × Bool × Bool) :
     ∃ r c, ¬ magicSquare.accepts r c (ha r) (hb c) := by
   by_contra! h
-  have hxor (x : Bool × Bool × Bool) : ((entry₃ x 0 ^^ entry₃ x 1) ^^ entry₃ x 2) = xor₃ x := by
-    rcases x with ⟨_, _, _⟩; rfl
-  have hrow (r : Fin 3) : ((entry₃ (ha r) 0 ^^ entry₃ (ha r) 1) ^^ entry₃ (ha r) 2) = false :=
-    (hxor _).trans (h r 0).1
-  have hcol (c : Fin 3) : ((entry₃ (ha 0) c ^^ entry₃ (ha 1) c) ^^ entry₃ (ha 2) c) = true := by
-    rw [(h 0 c).2.2, (h 1 c).2.2, (h 2 c).2.2]
-    exact (hxor _).trans (h 0 c).2.1
-  exact not_magic_grid _ _ _ _ _ _ _ _ _ (hrow 0) (hrow 1) (hrow 2) (hcol 0) (hcol 1) (hcol 2)
+  have hxor : ∀ x : Bool × Bool × Bool, ((entry₃ x 0 ^^ entry₃ x 1) ^^ entry₃ x 2) = xor₃ x
+    | (_, _, _) => rfl
+  let g (r c : Fin 3) : Bool := entry₃ (ha r) c
+  have hrow (r : Fin 3) : ((g r 0 ^^ g r 1) ^^ g r 2) = false :=
+    let ⟨heven, _, _⟩ := h r 0; (hxor _).trans heven
+  have hcol (c : Fin 3) : ((g 0 c ^^ g 1 c) ^^ g 2 c) = true := by
+    obtain ⟨_, hodd, h0⟩ := h 0 c
+    obtain ⟨_, _, h1⟩ := h 1 c
+    obtain ⟨_, _, h2⟩ := h 2 c
+    simp only [g, h0, h1, h2]
+    exact (hxor _).trans hodd
+  have htot :
+      ((((g 0 0 ^^ g 0 1) ^^ g 0 2) ^^ ((g 1 0 ^^ g 1 1) ^^ g 1 2)) ^^
+        ((g 2 0 ^^ g 2 1) ^^ g 2 2)) =
+      ((((g 0 0 ^^ g 1 0) ^^ g 2 0) ^^ ((g 0 1 ^^ g 1 1) ^^ g 2 1)) ^^
+        ((g 0 2 ^^ g 1 2) ^^ g 2 2)) := by
+    have : Std.Commutative xor := ⟨Bool.xor_comm⟩; ac_rfl
+  simp only [hrow, hcol, Bool.xor_false, Bool.xor_true, Bool.not_true, Bool.not_false,
+    Bool.false_eq_true] at htot
 
 /-- Every deterministic strategy wins the magic square with probability at most `8/9`. -/
 theorem winProb_magicSquare_le (ha hb : Fin 3 → Bool × Bool × Bool) :
@@ -126,9 +134,9 @@ theorem winProb_magicSquare_le (ha hb : Fin 3 → Bool × Bool × Bool) :
   rw [TwoProverGame.winProb, Cslib.Probability.PMF.toOuterMeasure_apply_toReal]
   rw [← Finset.add_sum_erase _ _ (Finset.mem_univ (r, c)), ite_eq_right (by simpa using hrc),
     zero_add]
-  calc _ ≤ ∑ _q ∈ Finset.univ.erase (r, c), (1 / 9 : ℝ) := Finset.sum_le_sum fun q _ => by
+  calc _ ≤ ∑ _q ∈ Finset.univ.erase (r, c), (1 / 9 : ℝ) := Finset.sum_le_sum fun (r', c') _ => by
           split_ifs
-          · rw [show q = (q.1, q.2) from rfl, magicSquare_questions_apply]
+          · rw [magicSquare_questions_apply]
           · norm_num
     _ = 8 / 9 := by
       rw [Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ]
@@ -139,8 +147,11 @@ theorem winProb_magicSquare_eq :
     magicSquare.winProb (fun r => if r = 2 then (true, true, false) else (false, false, false))
       (fun _ => (false, false, true)) = 8 / 9 := by
   rw [TwoProverGame.winProb, Cslib.Probability.PMF.toOuterMeasure_apply_toReal]
-  simp [magicSquare, Cslib.Probability.PMF.uniformOfFintype_apply, Fintype.sum_prod_type,
-    Fin.sum_univ_three, xor₃, entry₃]
+  simp only [Set.mem_ofPred_eq, magicSquare, Cslib.Probability.PMF.uniformOfFintype_apply,
+    Fintype.card_prod, Fintype.card_fin, Nat.reduceMul, ENNReal.toReal_inv, Nat.cast_ofNat,
+    ENNReal.toReal_ofNat, Fintype.sum_prod_type, Fin.sum_univ_three, xor₃, entry₃, Fin.reduceEq,
+    ↓reduceIte, Bool.xor_false, Bool.xor_true, Bool.not_true, Bool.not_false, Matrix.cons_val_zero,
+    Matrix.cons_val_one, Matrix.cons_val, Bool.false_eq_true, and_self, and_false]
   norm_num
 
 /-- The classical value of the magic square is at most `8/9`. -/
@@ -160,54 +171,25 @@ section Operator
 open Quantum TwoProverGame
 open BitString (signVal)
 
-private theorem signVal_xor₃ (a : Bool × Bool × Bool) :
-    (signVal (xor₃ a) : ℂ) =
-      signVal (entry₃ a 0) * signVal (entry₃ a 1) * signVal (entry₃ a 2) := by
-  obtain ⟨a₀, a₁, a₂⟩ := a
-  simp only [xor₃, entry₃, BitString.signVal_xor]
-  push_cast
-  simp [mul_assoc]
-
-private theorem signVal_ne {t x : Bool} (h : t ≠ x) : (signVal t : ℂ) ≠ signVal x := by
-  intro he
-  apply h
-  cases t <;> cases x <;> first | rfl | norm_num at he
-
 variable {𝒜 : Type*} [Ring 𝒜] [Algebra ℂ 𝒜]
 
-private theorem signProj₃_eq (O₀ O₁ O₂ : 𝒜) (a : Bool × Bool × Bool) :
-    signProj₃ O₀ O₁ O₂ a = signProj O₀ (entry₃ a 0) * signProj O₁ (entry₃ a 1) *
-      signProj O₂ (entry₃ a 2) := by
+omit [Algebra ℂ 𝒜] in
+private theorem mul₃_comm_rev {a b c : 𝒜} (hab : Commute a b) (hac : Commute a c)
+    (hbc : Commute b c) : a * b * c = c * b * a := by
+  rw [hab.eq, mul_assoc, hac.eq, ← mul_assoc, hbc.eq]
+
+private theorem jointProj_fin3 (O : Fin 3 → 𝒜) (hO : ∀ i j, Commute (O i) (O j))
+    (a : Bool × Bool × Bool) :
+    jointProj O hO (entry₃ a) = signProj₃ (O 0) (O 1) (O 2) a := by
+  have := isMulCommutative_jointAlg O hO
   obtain ⟨a₀, a₁, a₂⟩ := a
-  rfl
+  simp only [jointProj, Fin.prod_univ_three, map_mul, val_jointSignProj, signProj₃, entry₃,
+    Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
 
-omit [Algebra ℂ 𝒜] in
-/-- A product of three pairwise commuting factors ends with any of them. -/
-private theorem exists_mul₃_eq_mul_right (P : Fin 3 → 𝒜) (h : ∀ i j, Commute (P i) (P j))
-    (i : Fin 3) :
-    ∃ M, P 0 * P 1 * P 2 = M * P i := by
-  fin_cases i
-  · exact ⟨P 1 * P 2, by
-      simp only [Fin.zero_eta, Fin.isValue]
-      rw [(h 0 1).eq, mul_assoc, (h 0 2).eq, ← mul_assoc]⟩
-  · exact ⟨P 0 * P 2, by
-      simp only [Fin.mk_one, Fin.isValue]
-      rw [mul_assoc, (h 1 2).eq, ← mul_assoc]⟩
-  · exact ⟨P 0 * P 1, rfl⟩
-
-omit [Algebra ℂ 𝒜] in
-/-- A product of three pairwise commuting factors starts with any of them. -/
-private theorem exists_mul₃_eq_mul_left (P : Fin 3 → 𝒜) (h : ∀ i j, Commute (P i) (P j))
-    (i : Fin 3) :
-    ∃ M, P 0 * P 1 * P 2 = P i * M := by
-  fin_cases i
-  · exact ⟨P 1 * P 2, mul_assoc _ _ _⟩
-  · exact ⟨P 0 * P 2, by
-      simp only [Fin.mk_one, Fin.isValue]
-      rw [(h 0 1).eq, mul_assoc]⟩
-  · exact ⟨P 0 * P 1, by
-      simp only [Fin.reduceFinMk, Fin.isValue]
-      rw [mul_assoc, (h 1 2).eq, ← mul_assoc, (h 0 2).eq, mul_assoc]⟩
+private theorem jointProd_fin3 (O : Fin 3 → 𝒜) (hO : ∀ i j, Commute (O i) (O j)) :
+    jointProd O hO = O 0 * O 1 * O 2 := by
+  have := isMulCommutative_jointAlg O hO
+  simp only [jointProd, Fin.prod_univ_three, map_mul, Subalgebra.coe_val]
 
 /-- The joint projection onto outcomes whose sign differs from the product of three commuting
 involutions vanishes: if `O₀O₁O₂ = σ_t`, then `P_{a₀}P_{a₁}P_{a₂} = 0` unless `a₀ ⊕ a₁ ⊕ a₂ = t`. -/
@@ -215,26 +197,18 @@ theorem signProj₃_eq_zero {O₀ O₁ O₂ : 𝒜} (h₀ : O₀ * O₀ = 1) (h�
     (h₂ : O₂ * O₂ = 1) (c₀₁ : Commute O₀ O₁) (c₀₂ : Commute O₀ O₂) (c₁₂ : Commute O₁ O₂)
     {t : Bool} (hprod : O₀ * O₁ * O₂ = (signVal t : ℂ) • 1) {a : Bool × Bool × Bool}
     (ha : xor₃ a ≠ t) : signProj₃ O₀ O₁ O₂ a = 0 := by
-  rw [signProj₃_eq]
-  set P₀ := signProj O₀ (entry₃ a 0)
-  set P₁ := signProj O₁ (entry₃ a 1)
-  set P₂ := signProj O₂ (entry₃ a 2)
-  have key : O₀ * O₁ * O₂ * (P₀ * P₁ * P₂) = (signVal (xor₃ a) : ℂ) • (P₀ * P₁ * P₂) := by
-    have d₂₀ : O₂ * P₀ = P₀ * O₂ := (c₀₂.signProj_left _).eq.symm
-    have d₂₁ : O₂ * P₁ = P₁ * O₂ := (c₁₂.signProj_left _).eq.symm
-    have d₁₀ : O₁ * P₀ = P₀ * O₁ := (c₀₁.signProj_left _).eq.symm
-    calc O₀ * O₁ * O₂ * (P₀ * P₁ * P₂) = O₀ * O₁ * (O₂ * P₀) * P₁ * P₂ := by noncomm_ring
-      _ = O₀ * (O₁ * P₀) * (O₂ * P₁) * P₂ := by rw [d₂₀]; noncomm_ring
-      _ = (O₀ * P₀) * (O₁ * P₁) * (O₂ * P₂) := by rw [d₁₀, d₂₁]; noncomm_ring
-      _ = (signVal (xor₃ a) : ℂ) • (P₀ * P₁ * P₂) := by
-        rw [mul_signProj h₀, mul_signProj h₁, mul_signProj h₂, signVal_xor₃, smul_mul_smul_comm,
-          smul_mul_smul_comm]
-  rw [hprod, smul_mul_assoc, one_mul] at key
-  have hne : (signVal t : ℂ) - (signVal (xor₃ a) : ℂ) ≠ 0 :=
-    sub_ne_zero.mpr (signVal_ne (Ne.symm ha))
-  have hz : ((signVal t : ℂ) - (signVal (xor₃ a) : ℂ)) • (P₀ * P₁ * P₂) = 0 := by
-    rw [sub_smul, key, sub_self]
-  rw [← one_smul ℂ (P₀ * P₁ * P₂), ← inv_mul_cancel₀ hne, mul_smul, hz, smul_zero]
+  let O : Fin 3 → 𝒜 := ![O₀, O₁, O₂]
+  have hO : ∀ i j, Commute (O i) (O j) := fun i j => by
+    fin_cases i <;> fin_cases j <;>
+      first | exact Commute.refl _ | exact c₀₁ | exact c₀₂ | exact c₁₂ |
+        exact c₀₁.symm | exact c₀₂.symm | exact c₁₂.symm
+  change signProj₃ (O 0) (O 1) (O 2) a = 0
+  rw [← jointProj_fin3 O hO a]
+  refine jointProj_eq_zero O hO (fun i => by fin_cases i <;> assumption)
+    (by rw [jointProd_fin3]; exact hprod) ?_
+  obtain ⟨a₀, a₁, a₂⟩ := a
+  cases t <;> cases a₀ <;> cases a₁ <;> cases a₂ <;>
+    simp_all [xor₃, entry₃, Fin.prod_univ_three] <;> norm_num
 
 end Operator
 
@@ -294,13 +268,6 @@ theorem colMeasurement_effect_eq_zero {c : Fin 3} {b : Bool × Bool × Bool}
     (by rw [X.col_mul, BitString.signVal_true, Complex.ofReal_neg, Complex.ofReal_one,
       neg_one_smul]) hb
 
-omit [StarRing 𝒜] [PartialOrder 𝒜] [StarOrderedRing 𝒜] [Algebra ℂ 𝒜] [StarModule ℂ 𝒜] in
-private theorem commute_mul₃ {P Q : Fin 3 → 𝒜} (h : ∀ i j, Commute (P i) (Q j)) :
-    Commute (P 0 * P 1 * P 2) (Q 0 * Q 1 * Q 2) := by
-  have hl : ∀ j, Commute (P 0 * P 1 * P 2) (Q j) := fun j =>
-    ((h 0 j).mul_left (h 1 j)).mul_left (h 2 j)
-  exact ((hl 0).mul_right (hl 1)).mul_right (hl 2)
-
 /-- The commuting-operator strategy of two operator solutions: Alice measures the rows of `X`,
 Bob the columns of `Y`, in the state `φ`; Alice's observables commute with Bob's. -/
 noncomputable def strategy (Y : MagicSquareSolution 𝒜) (φ : AlgState 𝒜)
@@ -309,10 +276,12 @@ noncomputable def strategy (Y : MagicSquareSolution 𝒜) (φ : AlgState 𝒜)
   state := φ
   alice := X.rowMeasurement
   bob := Y.colMeasurement
-  commute r c a b := by
-    rw [rowMeasurement_effect, colMeasurement_effect, signProj₃_eq, signProj₃_eq]
-    exact commute_mul₃ (P := fun i => signProj (X.op r i) (entry₃ a i))
-      (Q := fun j => signProj (Y.op j c) (entry₃ b j)) fun i j => (hXY r i j c).signProj _ _
+  commute r c := fun (a₀, a₁, a₂) (b₀, b₁, b₂) => by
+    have hl : ∀ j b, Commute (signProj₃ (X.op r 0) (X.op r 1) (X.op r 2) (a₀, a₁, a₂))
+        (signProj (Y.op j c) b) := fun j b =>
+      (((hXY r 0 j c).signProj a₀ b).mul_left ((hXY r 1 j c).signProj a₁ b)).mul_left
+        ((hXY r 2 j c).signProj a₂ b)
+    exact ((hl 0 b₀).mul_right (hl 1 b₁)).mul_right (hl 2 b₂)
 
 variable [SelfAdjointDecompose 𝒜]
 
@@ -323,21 +292,16 @@ theorem apply_mul_signProj₃_eq (φ : AlgState 𝒜) {Xc Yc : Fin 3 → 𝒜}
     (b : Bool × Bool × Bool) :
     φ (E * signProj₃ (Yc 0) (Yc 1) (Yc 2) b) = φ (E * (signProj (Xc 2) (entry₃ b 2) *
       signProj (Xc 1) (entry₃ b 1) * signProj (Xc 0) (entry₃ b 0))) := by
-  rw [signProj₃_eq]
-  set Q : Fin 3 → 𝒜 := fun i => signProj (Yc i) (entry₃ b i) with hQ
-  set R : Fin 3 → 𝒜 := fun i => signProj (Xc i) (entry₃ b i) with hR
-  have t : ∀ C i, φ (C * Q i) = φ (C * R i) := fun C i =>
-    AlgState.apply_mul_signProj_eq_of_approx_zero (h i).symm C _
-  have d : ∀ i j, Commute (Q i) (R j) := fun i j => (hc i j).signProj _ _
-  change φ (E * (Q 0 * Q 1 * Q 2)) = φ (E * (R 2 * R 1 * R 0))
-  calc φ (E * (Q 0 * Q 1 * Q 2)) = φ ((E * Q 0 * Q 1) * Q 2) := by simp only [mul_assoc]
-    _ = φ ((E * Q 0 * Q 1) * R 2) := t _ 2
-    _ = φ ((E * Q 0 * R 2) * Q 1) := by rw [mul_assoc (E * Q 0), (d 1 2).eq, ← mul_assoc]
-    _ = φ ((E * Q 0 * R 2) * R 1) := t _ 1
-    _ = φ ((E * R 2 * R 1) * Q 0) := by
-      rw [mul_assoc E, (d 0 2).eq, ← mul_assoc, mul_assoc (E * R 2), (d 0 1).eq, ← mul_assoc]
-    _ = φ ((E * R 2 * R 1) * R 0) := t _ 0
-    _ = φ (E * (R 2 * R 1 * R 0)) := by simp only [mul_assoc]
+  obtain ⟨b₀, b₁, b₂⟩ := b
+  have t : ∀ C i x, φ (C * signProj (Yc i) x) = φ (C * signProj (Xc i) x) := fun C i x =>
+    AlgState.apply_mul_signProj_eq_of_approx_zero (h i).symm C x
+  have d : ∀ i j x y, Commute (signProj (Yc i) x) (signProj (Xc j) y) := fun i j x y =>
+    (hc i j).signProj x y
+  simp only [signProj₃, entry₃, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
+  rw [← mul_assoc, ← mul_assoc, t _ 2, mul_assoc (E * _), (d 1 2 _ _).eq, ← mul_assoc, t _ 1,
+    mul_assoc E, (d 0 2 _ _).eq, ← mul_assoc, mul_assoc (E * _), (d 0 1 _ _).eq, ← mul_assoc,
+    t _ 0]
+  simp only [mul_assoc]
 
 /-- In the strategy of two perfectly agreeing operator solutions, the answers are rejected with
 probability `0`. -/
@@ -348,29 +312,23 @@ theorem apply_effect_mul_effect_eq_zero (Y : MagicSquareSolution 𝒜) (φ : Alg
     φ ((X.rowMeasurement r).effect a * (Y.colMeasurement c).effect b) = 0 := by
   simp only [magicSquare, not_and] at hrej
   by_cases ha : xor₃ a = false
-  swap
+  · by_cases hb : xor₃ b = true
+    · rw [colMeasurement_effect, apply_mul_signProj₃_eq φ (Xc := (X.op · c))
+        (Yc := (Y.op · c)) (hagree · c) (fun i j => (hXY j c i c).symm)]
+      have hRc : ∀ i j, Commute (signProj (X.op i c) (entry₃ b i))
+          (signProj (X.op j c) (entry₃ b j)) := fun i j => (X.commute_col i j c).signProj _ _
+      have hrev : signProj (X.op 2 c) (entry₃ b 2) * signProj (X.op 1 c) (entry₃ b 1) *
+          signProj (X.op 0 c) (entry₃ b 0) =
+          jointProj (X.op · c) (X.commute_col · · c) (entry₃ b) := by
+        rw [jointProj_fin3, mul₃_comm_rev (hRc 2 1) (hRc 2 0) (hRc 1 0)]
+        obtain ⟨b₀, b₁, b₂⟩ := b; rfl
+      obtain ⟨M, -, hM⟩ :=
+        exists_jointProj_eq_mul (X.op · c) (X.commute_col · · c) (entry₃ b) r
+      rw [hrev, rowMeasurement_effect, ← jointProj_fin3 (X.op r) (X.commute_row r), hM,
+        ← mul_assoc, jointProj_mul_signProj_of_ne _ _ (X.mul_self r) (hrej ha hb),
+        zero_mul, map_zero]
+    · rw [Y.colMeasurement_effect_eq_zero hb, mul_zero, map_zero]
   · rw [X.rowMeasurement_effect_eq_zero ha, zero_mul, map_zero]
-  by_cases hb : xor₃ b = true
-  swap
-  · rw [Y.colMeasurement_effect_eq_zero hb, mul_zero, map_zero]
-  have he := hrej ha hb
-  rw [colMeasurement_effect, apply_mul_signProj₃_eq φ (Xc := fun i => X.op i c)
-    (Yc := fun i => Y.op i c) (fun i => hagree i c) (fun i j => (hXY j c i c).symm)]
-  set R : Fin 3 → 𝒜 := fun i => signProj (X.op i c) (entry₃ b i)
-  set P : Fin 3 → 𝒜 := fun i => signProj (X.op r i) (entry₃ a i)
-  have hRc : ∀ i j, Commute (R i) (R j) := fun i j => (X.commute_col i j c).signProj _ _
-  have hPc : ∀ i j, Commute (P i) (P j) := fun i j => (X.commute_row r i j).signProj _ _
-  have hrev : R 2 * R 1 * R 0 = R 0 * R 1 * R 2 := by
-    rw [(hRc 2 1).eq, mul_assoc, (hRc 2 0).eq, ← mul_assoc, (hRc 1 0).eq]
-  obtain ⟨M, hM⟩ := exists_mul₃_eq_mul_right P hPc c
-  obtain ⟨M', hM'⟩ := exists_mul₃_eq_mul_left R hRc r
-  have hE : (X.rowMeasurement r).effect a = M * P c := by
-    rw [rowMeasurement_effect, signProj₃_eq]; exact hM
-  have hzero : P c * R r = 0 :=
-    signProj_mul_signProj_of_ne (X.mul_self r c) he
-  change φ ((X.rowMeasurement r).effect a * (R 2 * R 1 * R 0)) = 0
-  rw [hrev, hE, hM', show M * P c * (R r * M') = M * (P c * R r) * M' by noncomm_ring, hzero,
-    mul_zero, zero_mul, map_zero]
 
 variable [TopologicalSpace 𝒜] [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint]
   [NonnegSpectrumClass ℝ 𝒜]
@@ -410,10 +368,6 @@ namespace TwoProverGame
 namespace MagicSquareSolution
 
 open Quantum Matrix
-
-private theorem mul₃_comm_rev {𝒜 : Type*} [Ring 𝒜] {a b c : 𝒜} (hab : Commute a b)
-    (hac : Commute a c) (hbc : Commute b c) : a * b * c = c * b * a := by
-  rw [hab.eq, mul_assoc, hac.eq, ← mul_assoc, hbc.eq]
 
 /-- The image of an operator solution under a star-algebra homomorphism. -/
 noncomputable def map {A B : Type*} [Ring A] [StarRing A] [Algebra ℂ A] [Ring B] [StarRing B]
@@ -455,16 +409,6 @@ end MagicSquareSolution
 open Matrix Quantum
 open scoped Kronecker MatrixOrder ComplexOrder
 
-private theorem neg_kronecker' {l m n p : Type*} (A : Matrix l m ℂ) (B : Matrix n p ℂ) :
-    (-A) ⊗ₖ B = -(A ⊗ₖ B) := by
-  ext ⟨i, k⟩ ⟨j, l⟩
-  simp [kroneckerMap_apply]
-
-private theorem kronecker_neg' {l m n p : Type*} (A : Matrix l m ℂ) (B : Matrix n p ℂ) :
-    A ⊗ₖ (-B) = -(A ⊗ₖ B) := by
-  ext ⟨i, k⟩ ⟨j, l⟩
-  simp [kroneckerMap_apply]
-
 private theorem pauliX_mul_pauliX_mul (M : Matrix Bool Bool ℂ) : pauliX * (pauliX * M) = M := by
   rw [← Matrix.mul_assoc, pauliX_mul_self, Matrix.one_mul]
 
@@ -484,7 +428,7 @@ noncomputable def pauliSquare : Fin 3 → Fin 3 → Matrix (Bool × Bool) (Bool 
 
 attribute [local simp] pauliX_mul_self pauliZ_mul_self pauliZ_mul_pauliX pauliX_mul_pauliX_mul
   pauliZ_mul_pauliZ_mul pauliZ_mul_pauliX_mul Matrix.mul_assoc Matrix.neg_mul Matrix.mul_neg
-  neg_neg Matrix.one_mul Matrix.mul_one one_kronecker_one neg_kronecker' kronecker_neg' pauliSquare
+  neg_neg Matrix.one_mul Matrix.mul_one one_kronecker_one neg_kronecker kronecker_neg pauliSquare
   conjTranspose_kronecker conjTranspose_one conjTranspose_neg conjTranspose_mul
 
 /-- The Mermin–Peres square is an operator solution of the magic square. -/
@@ -515,18 +459,6 @@ noncomputable def magicSquareStrategy :
   alice r := (pauliSolution.rowMeasurement r).toPOVM
   bob c := (pauliSolution.transpose.colMeasurement c).toPOVM
 
-private theorem commutingStrategy_ext {X Y A B 𝒜 : Type*} [Fintype A] [Fintype B] [Ring 𝒜]
-    [PartialOrder 𝒜] [Algebra ℂ 𝒜] {S T : CommutingStrategy X Y A B 𝒜}
-    (hs : S.state = T.state) (ha : ∀ x, S.alice x = T.alice x) (hb : ∀ y, S.bob y = T.bob y) :
-    S = T := by
-  obtain ⟨φ, P, Q, h⟩ := S
-  obtain ⟨φ', P', Q', h'⟩ := T
-  simp only at hs ha hb
-  subst hs
-  obtain rfl : P = P' := funext ha
-  obtain rfl : Q = Q' := funext hb
-  rfl
-
 /-- The perfect strategy is the strategy of the Mermin–Peres square, embedded in Alice's and Bob's
 halves, and its transpose. -/
 theorem toCommuting_magicSquareStrategy :
@@ -534,16 +466,13 @@ theorem toCommuting_magicSquareStrategy :
       (pauliSolution.transpose.map oneKronecker)
       (AlgState.vector (maxEntangled (Bool × Bool)) norm_maxEntangled)
       (fun _ _ _ _ => commute_kroneckerOne_oneKronecker _ _) := by
-  refine commutingStrategy_ext rfl (fun r => Measurement.ext fun a => ?_)
-    (fun c => Measurement.ext fun b => ?_)
-  · change (signProj₃ _ _ _ a) ⊗ₖ 1 = signProj₃ _ _ _ a
-    rw [← kroneckerOne_apply, signProj₃_eq, signProj₃_eq, map_mul, map_mul, map_signProj,
-      map_signProj, map_signProj]
-    rfl
-  · change 1 ⊗ₖ (signProj₃ _ _ _ b) = signProj₃ _ _ _ b
-    rw [← oneKronecker_apply, signProj₃_eq, signProj₃_eq, map_mul, map_mul, map_signProj,
-      map_signProj, map_signProj]
-    rfl
+  refine CommutingStrategy.ext rfl
+    (funext fun r => Measurement.ext fun (a₀, a₁, a₂) => ?_)
+    (funext fun c => Measurement.ext fun (b₀, b₁, b₂) => ?_)
+  · change (signProj₃ _ _ _ (a₀, a₁, a₂)) ⊗ₖ 1 = signProj₃ _ _ _ (a₀, a₁, a₂)
+    simp only [← kroneckerOne_apply, signProj₃, map_mul, map_signProj]; rfl
+  · change 1 ⊗ₖ (signProj₃ _ _ _ (b₀, b₁, b₂)) = signProj₃ _ _ _ (b₀, b₁, b₂)
+    simp only [← oneKronecker_apply, signProj₃, map_mul, map_signProj]; rfl
 
 /-- The perfect strategy wins the magic square with certainty. -/
 theorem quantumWinProb_magicSquareStrategy :

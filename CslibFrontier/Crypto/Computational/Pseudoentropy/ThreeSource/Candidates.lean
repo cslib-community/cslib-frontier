@@ -38,7 +38,7 @@ them into one generator.
   entry.
 * `exists_secure_choice_withAdvice`: a single proof-only choice is indistinguishable from uniform
   for tests that read the advice and the index (`IndistinguishableWithAdvice` with advice word
-  `encPair encBits encUnary (advice n, choose n)`).
+  `encProd encBits encUnary (advice n, choose n)`).
 
 ## References
 
@@ -114,7 +114,7 @@ theorem isPolyTime_outputLength : ComputableInPolyTime
 /-- Candidate evaluation is uniformly polynomial time, with an ordinary captured callback. -/
 theorem isPolyTime_generate
     (hevaluate : ComputableInPolyTime (fun a => evaluate a.1 a.2)
-      (encPair input encBits) (encPair encBits encBool))
+      (encProd input encBits) (encProd encBits encBool))
     (hseed : ComputableInPolyTime seed input encBits) :
     ComputableInPolyTime (fun a => generate (n a) (sourceBits a) (observationBound a)
       (densityBound a) (index a) (evaluate a) (seed a)) input encBits :=
@@ -135,14 +135,14 @@ theorem isPolyTime_generate_of_realization {pair : SamplablePair} (saved : pair.
     ComputableInPolyTime (fun input => generate input.1.1 (saved.length input.1.1)
       (observationBound input.1.1) (densityBound input.1.1) input.1.2
       (saved.evaluate input.1.1) input.2)
-      (encPair (encPair encUnary encUnary) encBits) encBits := by
-  let inputEnc := encPair (encPair encUnary encUnary) encBits
-  have hn := (ComputableInPolyTime.fst (encPair encUnary encUnary) encBits).fst'
+      (encProd (encProd encUnary encUnary) encBits) encBits := by
+  let inputEnc := encProd (encProd encUnary encUnary) encBits
+  have hn := (ComputableInPolyTime.fst (encProd encUnary encUnary) encBits).fst'
   exact isPolyTime_generate hn (saved.length_isPolyTime.comp hn)
     (hobservation.comp hn) (hdensity.comp hn)
-    (ComputableInPolyTime.fst (encPair encUnary encUnary) encBits).snd'
+    (ComputableInPolyTime.fst (encProd encUnary encUnary) encBits).snd'
     (saved.efficient.comp ((hn.comp (.fst inputEnc encBits)).prod (.snd inputEnc encBits)))
-    (.snd (encPair encUnary encUnary) encBits)
+    (.snd (encProd encUnary encUnary) encBits)
 
 /-- The advertised lengths give strict expansion for every entry, even an inaccurate guess. -/
 theorem seedLength_lt_outputLength (n sourceBits observationBound densityBound index : ℕ) :
@@ -196,7 +196,7 @@ theorem exists_secure_choice_withAdvice {pair : SamplablePair} {gap : ℕ → �
     (hgap : ∀ᶠ n in atTop, 4 / (dyadicSize (densityBound n) : ℝ) ≤ gap n) :
     ∃ choose : ℕ → ℕ,
       (∀ᶠ n in atTop, choose n < size (saved.length n) (densityBound n)) ∧
-      IndistinguishableWithAdvice (fun n => encPair encBits encUnary (advice n, choose n))
+      IndistinguishableWithAdvice (fun n => encProd encBits encUnary (advice n, choose n))
         (fun n => (uniformList (seedLength n (saved.length n) (observationBound n)
           (densityBound n) (choose n))).map (generate n (saved.length n) (observationBound n)
             (densityBound n) (choose n) (saved.evaluate n)))

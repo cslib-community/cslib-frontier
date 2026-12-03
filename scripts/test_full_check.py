@@ -48,6 +48,7 @@ SOURCE_CHECK_NAMES = frozenset({
     "Encoding readability report",
     "Projection chain ratchet (changed modules)",
     "Projection chain report",
+    "Dead code (changed files)",
     "Documentation pins",
     "Playground Lean declaration links",
 })
@@ -283,8 +284,22 @@ class WorkflowParityTests(unittest.TestCase):
         report = steps["Open or update the failure issue"]
         self.assertEqual(report["if"], "failure() && github.event_name == 'schedule'")
         self.assertGreater(names.index(report["name"]), names.index("lake lint"))
+        self.assertEqual(steps["lake build"]["id"], "build")
+        reports = {
+            "Security premise report": "python3 -B scripts/check_security_premises.py --report",
+            "Reduction witness report": "python3 -B scripts/check_reduction_witnesses.py --report",
+            "Named assumptions report": "python3 -B scripts/check_hardness_assumptions.py --report",
+        }
+        for name, command in reports.items():
+            with self.subTest(report=name):
+                self.assertEqual(steps[name]["run"], command)
+                self.assertEqual(steps[name]["continue-on-error"], "true")
+                self.assertEqual(steps[name]["if"],
+                                 "${{ !cancelled() && steps.build.outcome == 'success' }}")
+                self.assertGreater(names.index(name), names.index("lake lint"))
+                self.assertLess(names.index(name), names.index(report["name"]))
 
-    def test_fused_build_tooling_gates_and_push_only_advisory_reports(self):
+    def test_fused_build_and_tooling_gates(self):
         select_header = "\n".join(job_lines(self.text, "select-checks"))
         self.assertIn("tooling: ${{ steps.select.outputs.tooling }}", select_header)
         source_header = "\n".join(
@@ -304,9 +319,38 @@ class WorkflowParityTests(unittest.TestCase):
             with self.subTest(step=name):
                 self.assertEqual(lean[name]["if"],
                                  "needs.select-checks.outputs.tooling == 'true'")
-        for name in ("Security premise report", "Reduction witness report"):
+
+    def test_whole_library_reports_run_only_in_the_daily_workflow(self):
+        # The three reports never gate a merge; daily-lint.yml prints them once a day
+        # (test_daily_workflow_lints_main_and_reports_failures), and no event repeats them here.
+        names = {step["name"] for step in self.named}
+        for name in ("Security premise report", "Reduction witness report",
+                     "Named assumptions report"):
             with self.subTest(report=name):
-                self.assertEqual(lean[name]["if"], "github.event_name == 'push'")
+                self.assertNotIn(name, names)
+                self.assertNotIn(name, full.CI_ONLY)
+        for script in ("check_security_premises", "check_reduction_witnesses",
+                       "check_hardness_assumptions"):
+            self.assertEqual(self.text.count(f"scripts/{script}.py --report"), 0)
+        self.assertEqual(self.text.count("queue-verified"), 0)
+
+    def test_publishers_run_after_a_skipped_ancestor(self):
+        # `lean-checks` needs `cold-cache-gate`, which a push to `main` skips. GitHub skips a job
+        # whose `if:` has no status function when any job in its dependency chain was skipped, so
+        # each publisher must name one and then require the aggregator's success itself (#10416).
+        for job in ("publish-gcs-cache", "publish-mit-cache"):
+            with self.subTest(job=job):
+                lines = job_lines(self.text, job)
+                header = " ".join(line.strip() for line in lines[:lines.index("    steps:")])
+                condition = header[header.index(" if: "):header.index(" runs-on: ")]
+                self.assertIn("!cancelled()", condition)
+                self.assertNotRegex(condition, r"always\(\)|failure\(\)")
+                for required in ("github.event_name == 'push'",
+                                 "github.ref == 'refs/heads/main'",
+                                 "needs.ci-checks.result == 'success'",
+                                 "needs.ci-checks.outputs.publication != ''"):
+                    self.assertIn(required, condition)
+                self.assertNotIn("||", condition)
 
     def test_merge_groups_build_the_same_targets_with_fail_fast(self):
         # The merge-group build must check exactly what the mirrored build checks; it may only
@@ -420,6 +464,15 @@ class AncestorHandoffFailurePolicyTests(unittest.TestCase):
         self.assertIn("RESTORED_LAKE_KEY: ${{ steps.lake-cache.outputs.cache-matched-key }}", step["env"])
         for name in ("Stage merge-group build outputs", "Upload merge-group build outputs"):
             self.assertIn("github.event_name == 'merge_group' &&", self.steps[names.index(name)]["if"])
+
+    def test_every_handoff_reader_can_be_told_to_download_with_gh_only(self):
+        readers = [step for step in self.steps
+                   if step.get("run", "").find("scripts/cache_handoff.py restore") >= 0]
+        self.assertEqual([step.get("id") for step in readers],
+                         ["ancestor-handoff", "pr-handoff", "main-handoff"])
+        for step in readers:
+            self.assertIn("HANDOFF_DOWNLOAD: ${{ vars.HANDOFF_DOWNLOAD }}", step["env"])
+            self.assertIn("GH_TOKEN: ${{ github.token }}", step["env"])
 
     def test_no_later_step_runs_after_the_guard_fails(self):
         # A failed step skips every later step whose condition has no status function. Those that

@@ -69,7 +69,7 @@ def zeroAdversary (E : Scheme) (adversary : Encryption.Adversary) : Encryption.A
   guess := adversary.guess
 
 variable {E : Scheme}
-  (hencrypt : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+  (hencrypt : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
     (fun p => E.encrypt p.1 p.2.1 p.2.2))
   {adversary : Encryption.Adversary} (hadversary : adversary.IsPPT)
 
@@ -77,13 +77,13 @@ include hencrypt hadversary
 
 /-- Both adversary stages and the complete public encoding have native certificates. -/
 theorem isPPTOn_publicKeyGame (bit : Bool) :
-    IsPPTOn (encPair encUnary encPublicKey) encBool
+    IsPPTOn (encProd encUnary encPublicKey) encBool
       (fun p => publicKeyGame E adversary bit p.1 p.2) := by
   have hchoose := hadversary.choose
   have hguess := hadversary.guess
   have hpublic : ComputableInPolyTime
       (fun p : ℕ × (List Bool × List (List Bool)) => encPublicKey p.2)
-      (encPair encUnary encPublicKey) encBits :=
+      (encProd encUnary encPublicKey) encBits :=
     (ComputableInPolyTime.snd encUnary encPublicKey).of_enc_eq fun _ => rfl
   unfold publicKeyGame
   dsimp only [encPublicKey, Encryption.encCircularPublicKey] at hpublic ⊢
@@ -91,10 +91,10 @@ theorem isPPTOn_publicKeyGame (bit : Bool) :
 
 /-- The reduction is uniform strict PPT without any width-computability premise. -/
 theorem isPPT_zeroAdversary
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) E.keyGen) :
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen) :
     (zeroAdversary E adversary).IsPPT := by
   refine ⟨?_, hadversary.guess⟩
-  change IsPPTOn (encPair encUnary encBits) (encPair (encPair encBool encBool) encBits)
+  change IsPPTOn (encProd encUnary encBits) (encProd (encProd encBool encBool) encBits)
     (fun p => (zeroAdversary E adversary).choose p.1 p.2)
   dsimp only [zeroAdversary]
   apply (hkeyGen.preprocess (ComputableInPolyTime.fst encUnary encBits)).bind_with
@@ -103,7 +103,7 @@ theorem isPPT_zeroAdversary
   have hpublic : ComputableInPolyTime
       (fun p : ((ℕ × List Bool) × (List Bool × List Bool)) × List (List Bool) =>
         (p.1.1.2, p.2))
-      (encPair (encPair (encPair encUnary encBits) (encPair encBits encBits))
+      (encProd (encProd (encProd encUnary encBits) (encProd encBits encBits))
         (encList encBits)) encPublicKey := by
     dsimp only [encPublicKey, Encryption.encCircularPublicKey]
     fun_prop

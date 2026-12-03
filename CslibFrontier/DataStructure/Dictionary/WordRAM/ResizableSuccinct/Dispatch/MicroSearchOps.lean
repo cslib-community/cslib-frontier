@@ -1285,34 +1285,9 @@ theorem clientResult_denseOfPhys_slotOf {metaBase itemBase U V w N m_items b j :
           slotOf N (compGmAt metaBase U w N s.mem) b j)) =
       denseOfPhys N (compGmAt metaBase U w N s.mem) (compTDAt metaBase U w N s.mem)
         (slotOf N (compGmAt metaBase U w N s.mem) b j) := by
-  set gm := compGmAt metaBase U w N s.mem
-  set g := slotOf N gm b j
   refine clientResult_denseOfPhysGenProg fun hb_pos hg_ge => ?_
-  have hb_ne : bucketBits N ≠ 0 := hb_pos.ne'
-  have htd := hcpl.tailDenseInv hb_pos
-  have htail := hslot.multi_tail hb_pos
-  have hSN := hslot.multi_total_le hb_pos
-  have hM_le : gm 1 ≤ maxTailItems N := htail.ntails_eq.trans_le htail.ntails_le
-  unfold bCount at hj; simp only [hb_ne, ↓reduceIte, hb] at hj
-  have hj_ge : ¬(j < gm (gmQIdx b) * slabSize N) := fun hj_slab => hg_ge <| by
-    have hs_lt : j / slabSize N < gm (gmQIdx b) :=
-      Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])
-    have hp_lt : slabPtrOf N gm b (j / slabSize N) < gm 0 := by
-      rw [(hslot.multi_slab hb_pos).nslabs_eq]
-      exact (hslot.multi_slab hb_pos).ptr_lt b hb _ hs_lt
-    have hmod_lt : j % slabSize N < slabSize N := Nat.mod_lt j (slabSize_pos N)
-    change g < gm 0 * slabSize N
-    unfold g slotOf; rw [ite_eq_right hb_ne, ite_eq_left hj_slab]
-    have h1 := Nat.mul_le_mul_right (slabSize N) hp_lt
-    rw [Nat.add_one_mul] at h1; omega
-  have hr_lt : j - gm (gmQIdx b) * slabSize N < gm (gmRIdx b) := by omega
-  have ht_lt : gm (gmTailPtrIdx N b (j - gm (gmQIdx b) * slabSize N)) < gm 1 := by
-    rw [htail.ntails_eq]; exact htail.ptr_lt b hb _ hr_lt
-  have hg_eq : g = N - 1 - gm (gmTailPtrIdx N b (j - gm (gmQIdx b) * slabSize N)) := by
-    unfold g slotOf; rw [ite_eq_right hb_ne, ite_eq_right hj_ge]
-  have ht_eq : N - 1 - g = gm (gmTailPtrIdx N b (j - gm (gmQIdx b) * slabSize N)) := by omega
-  rw [ht_eq]
-  exact ⟨lt_of_lt_of_le ht_lt hM_le, htd.td_lt _ ht_lt⟩
+  obtain ⟨h1, h2, _⟩ := hcpl.slotOf_tail_bounds hslot hb hj hb_pos hg_ge
+  exact ⟨h1, h2⟩
 
 /-- Resolve physical slot `phys` through `denseOfPhysGenProg` and read its dense quotient. -/
 def compReadPhysQuotGenProg : (CompParams × (ℕ × ℕ)) × ℕ → Memory.Prog ℕ
@@ -2826,6 +2801,44 @@ theorem compQueryBodyGenProg_spec
   · simp only [memoryCost_pure]
     exact ⟨rfl, rfl, by omega⟩
 
+/-- Under `CompSearchBucketPre w d s`, `1` fits in a `w`-bit word. -/
+theorem CompSearchBucketPre.fits_one {w : ℕ}
+    {d : ((CompParams × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ} {s : Memory.State}
+    (h : CompSearchBucketPre w d s) : Fits w 1 := by
+  rcases d with ⟨⟨⟨cp, ⟨metaBase, itemBase⟩⟩, ⟨b, q_target⟩⟩, m⟩
+  obtain ⟨U, V, N, _, _, _, rfl, henv, _⟩ := h
+  exact Cslib.WordRAM.fits_one henv.pos_w.ne'
+
+/-- Under `CompSearchBucketPre w (((cp, (metaBase, itemBase)), (b, q_target)), m) s`,
+`compSearchBucketGenProg` preserves `s`, and when the found flag is `1` its result yields a valid
+physical slot `slotOf N gm b j_found`. -/
+theorem CompSearchBucketPre.found_slotOf {w : ℕ}
+    {cp : CompParams} {metaBase itemBase b q_target m : ℕ} {s : Memory.State}
+    (h : CompSearchBucketPre w (((cp, (metaBase, itemBase)), (b, q_target)), m) s) :
+    let prog := compSearchBucketGenProg (((cp, (metaBase, itemBase)), (b, q_target)), m)
+    (Memory.spec 0).clientState s prog = s ∧
+    ∀ {found j_found phys_found : ℕ},
+      (Memory.spec 0).clientResult s prog = ((found, j_found), phys_found) →
+      found = 1 →
+        ∃ U V N m_items s_fix,
+          cp = mkCompParams U V w N ∧
+          CompEpochEnv U V w N metaBase itemBase m_items s ∧
+          FixedCoupled metaBase itemBase U V w N s_fix s ∧
+          SlotStoreInv N (compGmAt metaBase U w N s.mem) ∧
+          totalSlots N (compGmAt metaBase U w N s.mem) ≤ m_items ∧
+          b < numBuckets N ∧
+          j_found < bCount N (compGmAt metaBase U w N s.mem) b ∧
+          phys_found = slotOf N (compGmAt metaBase U w N s.mem) b j_found := by
+  obtain ⟨U, V, N, m_items, s_fix, L, rfl, henv, hcpl, hslot, hm_items,
+    hb, hm_lt, hchain, hc_lt⟩ := h
+  refine ⟨(compSearchBucketGenProg_spec (q_target := q_target)
+      henv hcpl hslot hm_items hb hm_lt hchain hc_lt).1, fun hres hfound => ?_⟩
+  have hfnd := searchBucket_found_slotOf (q_target := q_target)
+    henv hcpl hslot hm_items hb hm_lt hchain hc_lt
+  rw [hres] at hfnd
+  obtain ⟨hj_bc, hphys⟩ := hfnd hfound
+  exact ⟨U, V, N, m_items, s_fix, rfl, henv, hcpl, hslot, hm_items, hb, hj_bc, hphys⟩
+
 theorem realizesBounded_compQueryBodyGen :
     RealizesBounded .exact compQueryBodyGenProg
       (WordEncoding.encode (α := ((CompParams × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ))
@@ -2834,58 +2847,28 @@ theorem realizesBounded_compQueryBodyGen :
   have hsb := realizesBounded_compSearchBucketGen
   have hfv := realizesBounded_compQueryFoundVal
   realize
-  all_goals (
-    rcases d with ⟨⟨⟨cp, ⟨metaBase, itemBase⟩⟩, ⟨b, q_target⟩⟩, m⟩
-    obtain ⟨U, V, N, m_items, s_fix, L, rfl, henv, hcpl, hslot, hm_items,
-      hb, hm_lt, hchain, hc_lt⟩ := h
-    have hfit_meta : Fits w (metaBase + offCompItems U w N) :=
-      lt_of_le_of_lt henv.meta_le_frontier hmem.frontier_fits)
-  · exact ⟨U, V, N, m_items, s_fix, L, rfl, henv, hcpl, hslot, hm_items, hb, hm_lt, hchain, hc_lt⟩
-  · exact fits_const_of_offCompItems hfit_meta (by decide)
-  · have hst_b := (compSearchBucketGenProg_spec (q_target := q_target)
-      henv hcpl hslot hm_items hb hm_lt hchain hc_lt).1
-    have hfnd := searchBucket_found_slotOf (q_target := q_target)
-      henv hcpl hslot hm_items hb hm_lt hchain hc_lt
-    change CompReadPhysItemPre w _
-      ((Memory.spec 0).clientState s
-        (compSearchBucketGenProg
-          ((((mkCompParams U V w N, (metaBase, itemBase)), (b, q_target)), m))))
+  · exact h
+  · exact h.fits_one
+  · obtain ⟨hst_b, hfnd⟩ := h.found_slotOf
+    change CompReadPhysItemPre w _ ((Memory.spec 0).clientState s (compSearchBucketGenProg d))
     rw [hst_b]
-    dsimp only at hc
-    rcases hres : (Memory.spec 0).clientResult s
-        (compSearchBucketGenProg
-          ((((mkCompParams U V w N, (metaBase, itemBase)), (b, q_target)), m))) with
-      ⟨⟨found, j_found⟩, phys_found⟩
-    rw [hres] at hfnd hc
-    dsimp only at hc
-    obtain ⟨hj_bc, rfl⟩ := hfnd hc
-    exact ⟨U, V, N, m_items, s_fix, b, j_found, rfl, henv, hcpl, hslot, hm_items, hb, hj_bc, rfl⟩
+    obtain ⟨U, V, N, m_items, s_fix, hcp, henv, hcpl, hslot, hm_items, hb, hj_bc, hphys⟩ :=
+      hfnd rfl hc
+    exact ⟨U, V, N, m_items, s_fix, d.1.2.1, _, hcp, henv, hcpl, hslot, hm_items, hb, hj_bc, hphys⟩
 
 theorem validProg_compQueryBodyGen {w : ℕ}
     {d : ((CompParams × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ} {s : Memory.State}
     (h : CompSearchBucketPre w d s) : ValidProg w 0 s (compQueryBodyGenProg d) := by
-  rcases d with ⟨⟨⟨cp, ⟨metaBase, itemBase⟩⟩, ⟨b, q_target⟩⟩, m⟩
-  obtain ⟨U, V, N, m_items, s_fix, L, rfl, henv, hcpl, hslot, hm_items,
-    hb, hm_lt, hchain, hc_lt⟩ := h
-  have hst_sb := (compSearchBucketGenProg_spec (q_target := q_target)
-    henv hcpl hslot hm_items hb hm_lt hchain hc_lt).1
-  have hfnd := searchBucket_found_slotOf (q_target := q_target)
-    henv hcpl hslot hm_items hb hm_lt hchain hc_lt
+  obtain ⟨hst_sb, hfnd⟩ := h.found_slotOf
   dsimp only [compQueryBodyGenProg, compQueryFoundValProg]; simp only [pure_bind]
-  refine validProg_bind (validProg_compSearchBucketGen
-    ⟨U, V, N, m_items, s_fix, L, rfl, henv, hcpl, hslot, hm_items, hb, hm_lt, hchain, hc_lt⟩) ?_
+  refine validProg_bind (validProg_compSearchBucketGen h) ?_
   rw [hst_sb]
-  rcases hres : (Memory.spec 0).clientResult s
-      (compSearchBucketGenProg
-        ((((mkCompParams U V w N, (metaBase, itemBase)), (b, q_target)), m))) with
-    ⟨⟨found, j_found⟩, phys_found⟩
-  rw [hres] at hfnd
-  dsimp only
   refine validProg_ite (fun hc => ?_) (fun _ => validProg_pure _)
-  obtain ⟨hj_bc, rfl⟩ := hfnd hc
+  obtain ⟨U, V, N, m_items, s_fix, hcp, henv, hcpl, hslot, hm_items, hb, hj_bc, hphys⟩ :=
+    hfnd rfl hc
   refine validProg_bind
     (validProg_compReadPhysValGen
-      ⟨U, V, N, m_items, s_fix, b, j_found, rfl, henv, hcpl, hslot, hm_items, hb, hj_bc, rfl⟩) ?_
+      ⟨U, V, N, m_items, s_fix, d.1.2.1, _, hcp, henv, hcpl, hslot, hm_items, hb, hj_bc, hphys⟩) ?_
   exact validProg_pure _
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct

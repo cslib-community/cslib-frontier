@@ -44,18 +44,17 @@ thresholds by the sign of `σ(B)`,
 
 biases `∑_{B ∈ P_d} σ(B)` positively, reducing `inCut P_d = (|edgeCut P_d| - ∑_{B ∈ P_d} σ(B)) / 2`:
 
-* **Atom-free shift theorem** (`exists_pos_shifted_inCut_ratio_lt`): when adjacent scores have no
-  diagonal tie atom (`P(M_u = M_v) = 0`) and smooth symmetric crossing rate `c'(0) = 0` with
-  `c(0) < 1 / 2`, the normalized backward-cut ratio `g(d) = (E[|inCut P_d|] / h) / F(-d)` falls
-  strictly below `c(0)` for small `d > 0` (its smooth upper envelope has derivative
-  `-f(0) (1 - 2 c(0)) < 0` at `d = 0`). Conversely, any positive tie atom splits along cross-sign
-  edges for `M_u = M_v ∈ (-d, d]` (`tie_mem_edgeCut_shiftedCut`), producing a linear cusp that can
-  cancel the shift gain.
-* **Unconditional shifted `VertexGaussian` bound (`4.2170 N`)**: Gaussian vertex scores `Z_B` have
-  zero tie mass, adjacent correlation approaching `2√2 / 3`, and satisfy bivariate quadrant
-  correlation antitonicity (`measureReal_correlatedGaussian_gt_and_le_anti`). Maximizing over the
-  4-type cubic degree-balance polytope (`x₃⁺, x₁⁺, x₁⁻, x₃⁻`) attains its exact global maximum
-  `p_{+-} + p_{-+} / 2` on balanced `(1, 2)` / `(2, 1)` bipartite graphs. Evaluating at `d = 1 / 20`
+* **Smooth shift theorem** (`exists_pos_shifted_inCut_ratio_lt`). Assume the symmetric marginal
+  cdf has positive derivative at zero and the normalized crossing rate satisfies `c'(0) = 0`
+  and `c(0) < 1 / 2`. For some `d > 0`, the normalized backward-cut ratio
+  `g(d) = (E[|inCut P_d|] / h) / F(-d)` is strictly below `c(0)`. Its upper envelope has derivative
+  `-f(0) (1 - 2 c(0)) < 0` at zero. On a cross-sign edge with equal scores in `(-d, d]`,
+  the shifted cut separates the endpoints (`tie_mem_edgeCut_shiftedCut`).
+* **Unconditional shifted `VertexGaussian` bound (`4.2170 N`)**. The kernel parameters give a
+  uniform lower bound on adjacent score correlations that can approach `2√2 / 3`. Bivariate
+  quadrant antitonicity (`measureReal_correlatedGaussian_gt_and_le_anti`) and the four cubic
+  degree types bound the expected number of entering edges per vertex by
+  `shiftedSupply ρ d = p_{+-} + p_{-+} / 2`. Evaluating the bound at `d = 1 / 20`
   lifts the pure `VertexGaussian` linear-map bound from `≈ 4.0815 N` to
   **`(4217 / 1000 - ε) N = (4.217 - ε) N`**
   (`eventually_4217_div_1000_sub_mul_lt_innerSize_of_isTotallyRegular`), uniformly over fields and
@@ -64,8 +63,7 @@ biases `∑_{B ∈ P_d} σ(B)` positively, reducing `inCut P_d = (|edgeCut P_d| 
 These results are original to this library. They improve the *vertex-Gaussian* linear-map bound
 (`≈ 4.0815 N` to `4.217 N`) via one-way `inCut` demands and odd-parity threshold shifts, whereas
 `CslibFrontier.Computability.Circuit.Frontier.Linear.Unconditional` already reaches `≈ 4.57597 N`
-via undirected median-switched layouts (whose discrete tie atoms incur the linear cusp of
-`tie_mem_edgeCut_shiftedCut`).
+via undirected median-switched layouts.
 
 ## Main results
 
@@ -377,7 +375,7 @@ private theorem three_mul_log_card_vertex_lt (hfan : c.FanInAtMost 2) (hs : c.in
 
 end Cslib.Circuits.Frontier.Compiler
 
-/-! ### Part 3: Atom-free divergence shift theorem and tie-cusp obstruction -/
+/-! ### Part 3: Smooth divergence shift and edges with tied scores -/
 
 namespace Cslib.Circuits.Frontier.DirectedShift
 
@@ -388,10 +386,8 @@ open _root_.Cslib.Circuits.Frontier.Multigraph
 @[expose] def shiftedCut {V E : Type*} (G : Multigraph V E) (M : V → ℝ) (d : ℝ) : Set V :=
   {v | M v ≤ if 0 < G.divergence v then d else -d}
 
-/-- **Diagonal tie-atom cusp obstruction.** On any edge `e` from `V_+` (`0 < σ(src e)`) to `V_-`
-(`¬ 0 < σ(tgt e)`), a shared tie `M (src e) = M (tgt e) ∈ (-d, d]` always lands in `edgeCut` of
-`shiftedCut G M d`: `src e ∈ shiftedCut` while `tgt e ∉ shiftedCut`. Thus a positive tie atom
-`P(M_u = M_v) > 0` creates a linear `+2 f_tie(0) |d|` cusp in `E[|edgeCut|]`. -/
+/-- When the source has positive divergence and the target has nonpositive divergence, a common
+score in `(-d, d]` puts the source inside the shifted cut and the target outside it. -/
 theorem tie_mem_edgeCut_shiftedCut {V E : Type*} (G : Multigraph V E) (M : V → ℝ) {d : ℝ}
     {e : E} (hsrc : 0 < G.divergence (G.src e)) (htgt : ¬ 0 < G.divergence (G.tgt e))
     (htie : M (G.src e) = M (G.tgt e)) (hlo : -d < M (G.src e)) (hhi : M (G.src e) ≤ d) :
@@ -492,11 +488,9 @@ theorem sum_measureReal_inCut_shiftedCut_le {Ω V E : Type*} [MeasurableSpace Ω
 
 /-- **Smooth divergence shift theorem.** On a nonempty finite loopless cubic
 multigraph `G`, let `M : Ω → V → ℝ` have symmetric marginal cdf `F` (`F 0 = 1 / 2`,
-`F t + F (-t) = 1`, `HasDerivAt F f₀ 0` with `0 < f₀`) and smooth symmetric crossing rate `c(d)` at
-`d = 0` (`HasDerivAt c 0 0` with `c 0 < 1 / 2` — which holds for atom-free adjacent scores
-`P(M_{src e} = M_{tgt e}) = 0`, whereas positive tie mass produces the linear cusp of
-`tie_mem_edgeCut_shiftedCut`). Then there exists `d > 0` with `0 < F (-d)` such that
-`((E[|inCut(P_d)|] / |V|) / F (-d)) < c 0`. -/
+`F t + F (-t) = 1`, `HasDerivAt F f₀ 0` with `0 < f₀`). Assume the normalized crossing
+rate `c(d)` satisfies `HasDerivAt c 0 0` and `c 0 < 1 / 2`. Then there exists `d > 0` with
+`0 < F (-d)` such that `((E[|inCut(P_d)|] / |V|) / F (-d)) < c 0`. -/
 theorem exists_pos_shifted_inCut_ratio_lt {Ω V E : Type*} [MeasurableSpace Ω]
     {P : Measure Ω} [IsProbabilityMeasure P] [Fintype V] [Nonempty V] [Fintype E]
     (G : Multigraph V E) (hloop : G.Loopless) (h3 : ∀ v, (G.incidenceSet v).ncard = 3)
@@ -548,14 +542,9 @@ theorem exists_pos_shifted_inCut_ratio_lt {Ω V E : Type*} [MeasurableSpace Ω]
     have hsl := hd (Set.mem_compl_singleton_iff.mpr hdpos.ne')
     rw [slope_def_field, sub_zero, hq0, div_lt_iff₀ hdpos, zero_mul] at hsl
     linarith
-  obtain ⟨δ, hδpos, hball⟩ := Metric.eventually_nhds_iff.mp
-    (hlim.and (hq_pos_ev.and hq_lt_ev))
-  set d := δ / 2 with hd_def
-  have hdpos : 0 < d := half_pos hδpos
-  have hdist : dist d 0 < δ := by
-    rw [Real.dist_eq, sub_zero, abs_of_pos hdpos]
-    linarith [hd_def, hδpos]
-  obtain ⟨hu_sl, hqd_pos, hqd_le⟩ := hball hdist
+  obtain ⟨d, ⟨hu_sl, hqd_pos, hqd_le⟩, hdpos⟩ :=
+    (((hlim.and (hq_pos_ev.and hq_lt_ev)).filter_mono
+      (nhdsWithin_le_nhds (s := Ioi 0))).and self_mem_nhdsWithin).exists
   have hu_lt : u d < c 0 := by
     have hsl := hu_sl (Set.mem_compl_singleton_iff.mpr hdpos.ne')
     rw [slope_def_field, sub_zero, hu0, div_lt_iff₀ hdpos, zero_mul] at hsl
@@ -587,8 +576,8 @@ open _root_.Cslib.Circuits.Frontier.Multigraph ProbabilityTheory Gaussian
 local notation "Φ" => cdf (gaussianReal 0 1)
 local notation "φ" => gaussianPDFReal 0 1
 
-/-- Worst-case expected entering edges per vertex `p_{+-} + p_{-+} / 2` for shifted `VertexGaussian`
-at correlation `ρ` and shift `d`. -/
+/-- Upper bound `p_{+-} + p_{-+} / 2` on expected entering edges per vertex for shifted
+`VertexGaussian` at correlation floor `ρ` and shift `d`. -/
 noncomputable def shiftedSupply (ρ d : ℝ) : ℝ :=
   (correlatedGaussian ρ).real {p | d < p.1 ∧ p.2 ≤ -d} +
     1 / 2 * (correlatedGaussian ρ).real {p | -d < p.1 ∧ p.2 ≤ d}
@@ -607,9 +596,10 @@ private theorem card_edges_eq_of_cubic {V E : Type*} [Fintype V] [Fintype E]
   push_cast at this
   linarith
 
-/-- **Exact 4-type cubic degree-balance LP.** On any finite loopless 3-regular multigraph `Q`, if
-every adjacent pair has inner product at least `ρ ∈ [0, 1]` and `0 ≤ d`, then the expected size of
-`Q.inCut (shiftedCut Q (vertexScore Q q R ω) d)` is at most `shiftedSupply ρ d * |V(Q)|`. -/
+/-- On a finite loopless cubic multigraph, take `q, d ≥ 0` and `ρ ∈ [0, 1]` with
+`ρ ≤ 2q / (1 + q²) - 3 (2q²)^R`, the lower bound on adjacent kernel correlations at radius `R`.
+The four degree types give the upper bound `shiftedSupply ρ d * |V(Q)|` on the expected size
+of `Q.inCut (shiftedCut Q (vertexScore Q q R ω) d)`. -/
 theorem sum_measureReal_inCut_vertexScore_le {V E : Type*} [Fintype V] [Fintype E]
     (Q : Multigraph V E) (hloop : Q.Loopless) (h3 : ∀ v, (Q.incidenceSet v).ncard = 3)
     {q ρ d : ℝ} (hq : 0 ≤ q) (R : ℕ) (hρ0 : 0 ≤ ρ) (hρ1 : ρ ≤ 1)
@@ -1114,55 +1104,36 @@ theorem eventually_4217_div_1000_sub_mul_lt_innerSize_of_isTotallyRegular {ε : 
   set d₀ : ℝ := 1 / 20
   set ρStar : ℝ := 2 * √2 / 3
   set q₀ : ℝ := cdf (gaussianReal 0 1) (-d₀)
-  have hq₀_pos : 0 < q₀ :=
-    cdf_pos (gaussianReal_absolutelyContinuous' 0 one_ne_zero) (-d₀)
   have hρStar_lt : |ρStar| < 1 := by
     have hs2 : √2 < 3 / 2 := (sqrt_lt' (by norm_num)).mpr (by norm_num)
     rw [abs_of_pos (by dsimp [ρStar]; positivity)]
     dsimp [ρStar]; linarith
-  have hstrict := DirectedShift.four_two_one_seven_lt_shifted_coeff
-  -- Choose `ρ ∈ (0, ρStar)` and `δ > 0` by continuity of `(q₀ - 2 * δ) / (2 * shiftedSupply ρ d₀)`:
-  set fStar := DirectedShift.shiftedSupply ρStar d₀
-  have hfStar_pos : 0 < fStar := (DirectedShift.shiftedSupply_nonneg _ _).lt_of_ne fun h0 => by
-    rw [show fStar = 0 from h0.symm, mul_zero, div_zero, add_zero] at hstrict
-    norm_num at hstrict
-  -- Continuous function `(ρ, δ) ↦ 1 + (q₀ - 2 * δ) / (2 * DirectedShift.shiftedSupply ρ d₀)`:
-  have hcont_L : ContinuousAt
-      (fun p : ℝ × ℝ => 1 + (q₀ - 2 * p.2) / (2 * DirectedShift.shiftedSupply p.1 d₀))
-      (ρStar, 0) := by
-    refine continuousAt_const.add (ContinuousAt.div ?_ ?_ (by positivity))
-    · exact continuousAt_const.sub (continuousAt_const.mul continuousAt_snd)
-    · exact continuousAt_const.mul (ContinuousAt.comp
-        (g := fun ρ => DirectedShift.shiftedSupply ρ d₀) (f := Prod.fst)
-        (DirectedShift.continuousAt_shiftedSupply hρStar_lt d₀) continuousAt_fst)
-  have hval_0 : 1 + (q₀ - 2 * (0 : ℝ)) / (2 * fStar) = 1 + q₀ / (2 * fStar) := by ring
-  obtain ⟨η, hη, hball⟩ := Metric.continuousAt_iff.mp hcont_L
-    (min (ε / 2) ((1 + q₀ / (2 * fStar) - 4217 / 1000) / 2))
-    (lt_min (half_pos hε) (by linarith [hstrict]))
-  have hρStar_pos : 0 < ρStar := by dsimp [ρStar]; positivity
-  set ρ := ρStar - min η ρStar / 2
-  set δ := min (η / 2) (q₀ / 4)
-  have hδ_pos : 0 < δ := lt_min (half_pos hη) (by positivity)
-  have hρ0 : 0 < ρ := by dsimp [ρ]; linarith [min_le_right η ρStar]
-  have hρ_lt_star : ρ < ρStar := by dsimp [ρ]; linarith [lt_min hη hρStar_pos]
-  have hρ1 : ρ ≤ 1 := hρ_lt_star.le.trans (abs_lt.mp hρStar_lt).2.le
-  have hdist : dist (ρ, δ) (ρStar, (0 : ℝ)) < η := by
-    rw [Prod.dist_eq, max_lt_iff]
-    constructor
-    · rw [Real.dist_eq, show ρ - ρStar = -(min η ρStar / 2) by dsimp [ρ]; ring, abs_neg,
-        abs_of_pos (half_pos (lt_min hη hρStar_pos))]
-      linarith [min_le_left η ρStar]
-    · rw [Real.dist_eq, sub_zero, abs_of_pos hδ_pos]
-      linarith [min_le_left (η / 2) (q₀ / 4)]
-  have hL_close := hball hdist
-  rw [Real.dist_eq, hval_0] at hL_close
-  have hL_gt : 4217 / 1000 < 1 + (q₀ - 2 * δ) / (2 * DirectedShift.shiftedSupply ρ d₀) := by
-    linarith [(abs_sub_lt_iff.mp hL_close).2,
-      min_le_right (ε / 2) ((1 + q₀ / (2 * fStar) - 4217 / 1000) / 2)]
-  have hfρ_pos : 0 < DirectedShift.shiftedSupply ρ d₀ :=
+  have hstrict : 4217 / 1000 < 1 + q₀ / (2 * DirectedShift.shiftedSupply ρStar d₀) := by
+    simpa only [q₀, d₀, ρStar, neg_div] using DirectedShift.four_two_one_seven_lt_shifted_coeff
+  -- Move in from the limiting correlation while spending the same slack on concentration.
+  have hfStar_pos : 0 < DirectedShift.shiftedSupply ρStar d₀ :=
     (DirectedShift.shiftedSupply_nonneg _ _).lt_of_ne fun h0 => by
-      rw [← h0, mul_zero, div_zero, add_zero] at hL_gt
-      norm_num at hL_gt
+      rw [← h0, mul_zero, div_zero, add_zero] at hstrict
+      norm_num at hstrict
+  have hsupply : ContinuousAt (fun t : ℝ => DirectedShift.shiftedSupply (ρStar - t) d₀) 0 :=
+    (show ContinuousAt (fun ρ => DirectedShift.shiftedSupply ρ d₀) (ρStar - 0) by
+      simpa using DirectedShift.continuousAt_shiftedSupply hρStar_lt d₀).comp
+        (continuousAt_const.sub continuousAt_id)
+  have hcont : ContinuousAt (fun t : ℝ =>
+      1 + (q₀ - 2 * t) / (2 * DirectedShift.shiftedSupply (ρStar - t) d₀)) 0 := by
+    refine continuousAt_const.add ((continuousAt_const.sub (continuousAt_const.mul
+      continuousAt_id)).div (continuousAt_const.mul hsupply) ?_)
+    simpa using (mul_pos (by norm_num : (0 : ℝ) < 2) hfStar_pos).ne'
+  have hρStar_pos : 0 < ρStar := by dsimp [ρStar]; positivity
+  have hnear := (hcont.eventually_const_lt (u := 4217 / 1000) (by simpa using hstrict)).and
+    ((hsupply.eventually_const_lt (u := 0) (by simpa using hfStar_pos)).and
+      (Iio_mem_nhds hρStar_pos))
+  obtain ⟨δ, ⟨hL_gt, hfρ_pos, hδ_lt⟩, hδ_pos⟩ :=
+    ((hnear.filter_mono (nhdsWithin_le_nhds (s := Ioi 0))).and self_mem_nhdsWithin).exists
+  set ρ := ρStar - δ
+  have hρ0 : 0 < ρ := sub_pos.mpr hδ_lt
+  have hρ_lt_star : ρ < ρStar := sub_lt_self _ hδ_pos
+  have hρ1 : ρ ≤ 1 := hρ_lt_star.le.trans (abs_lt.mp hρStar_lt).2.le
   -- Obtain kernel decay `q_k ≥ 0` and radius `R` for `ρ < vertexCorrelation 3 = 2√2 / 3`:
   have hvcorr : Gaussian.vertexCorrelation 3 = ρStar := by
     unfold Gaussian.vertexCorrelation ρStar
@@ -1228,67 +1199,52 @@ theorem eventually_4217_div_1000_sub_mul_lt_innerSize_of_isTotallyRegular {ε : 
     (Gaussian.measurableSet_vertexEvent qk R measurableSet_Iic (Q.src e)).compl.inter
       (Gaussian.measurableSet_vertexEvent qk R measurableSet_Iic (Q.tgt e))
   have hdep_Ain (e : cmp.external) :
-      DependsOn (· ∈ A_in e) (Gaussian.closedBall Q.toSimpleGraph (Q.src e) (R + 1)) := by
+      DependsOn (· ∈ A_in e) (SimpleGraph.closedBall Q.toSimpleGraph (Q.src e) (R + 1)) := by
     intro ω ω' hω
-    have hsub : Gaussian.closedBall Q.toSimpleGraph (Q.src e) R ⊆
-        Gaussian.closedBall Q.toSimpleGraph (Q.src e) (R + 1) :=
-      fun _ (hz : Q.toSimpleGraph.edist _ _ ≤ R) =>
-        (show Q.toSimpleGraph.edist _ _ ≤ ((R + 1 : ℕ) : ℕ∞) from
-          hz.trans (by exact_mod_cast Nat.le_succ R))
     simp only [A_in, DirectedShift.shiftedCut, Multigraph.mem_inCut, mem_ofPred_eq,
-      Gaussian.vertexScore_congr fun z hz => hω z (hsub hz),
+      Gaussian.vertexScore_congr fun z hz => hω z (SimpleGraph.closedBall_mono (Nat.le_succ R) hz),
       Gaussian.vertexScore_congr fun z hz => hω z (Gaussian.closedBall_tgt_subset e R hz)]
   have hdev_A : P.real (Gaussian.deviation A_in c_dev) ≤
       (3 / 2 * h) * D_ov / c_dev ^ 2 := by
     have hd := Gaussian.measureReal_deviation_le hm_Ain
-      (fun e => Gaussian.closedBall Q.toSimpleGraph (Q.src e) (R + 1)) hdep_Ain
+      (fun e => SimpleGraph.closedBall Q.toSimpleGraph (Q.src e) (R + 1)) hdep_Ain
       (fun e => Gaussian.card_not_disjoint_closedBall_src_le hQdeg R e) hc_dev_pos
     rwa [hE_card] at hd
   -- Multiplicity `≤ 3` of `bin` and `bout` in every block `B`:
-  have hmult (B : cmp.blocks) (S : Finset (Fin N)) (T : Set (Fin N))
-      (hT : T.ncard ≤ (Q.edgeCut {B}).ncard) (hST : ↑S ⊆ T) : S.card ≤ 3 := by
-    rw [← ncard_coe_finset]
-    exact (ncard_le_ncard hST (toFinite _)).trans
+  have hmult (B : cmp.blocks) (S T : Set (Fin N))
+      (hT : T.ncard ≤ (Q.edgeCut {B}).ncard) (hST : S ⊆ T) : S.ncard ≤ 3 :=
+    (ncard_le_ncard hST).trans
       (hT.trans ((Q.edgeCut_singleton hQloop B).symm ▸ (hQ3 B).le))
-  have hbin_mult (B : cmp.blocks) : (Finset.univ.filter fun i : Fin N => bin i = B).card ≤ 3 :=
+  have hbin_mult (B : cmp.blocks) : (bin ⁻¹' {B}).ncard ≤ 3 :=
     hmult B _ _ ((Compiler.ncard_readIn_block_le_outCut hM hc hcap cmp hsmall B).trans
         (ncard_le_ncard fun e he => (Q.edgeCut_eq_inCut_union_outCut {B}) ▸ Or.inr he))
-      fun i hi => ⟨_, cmp.mem_iff_blockOf_eq.mpr (Finset.mem_filter.mp (Finset.mem_coe.mp hi)).2,
+      fun i hi => ⟨_, cmp.mem_iff_blockOf_eq.mpr hi,
         Compiler.site_of_reach _⟩
-  have hbout_mult (B : cmp.blocks) : (Finset.univ.filter fun o : Fin N => bout o = B).card ≤ 3 :=
+  have hbout_mult (B : cmp.blocks) : (bout ⁻¹' {B}).ncard ≤ 3 :=
     hmult B _ _ ((Compiler.ncard_outputs_block_le_inCut hM hc hcap cmp hsmall B).trans
         (ncard_le_ncard fun e he => (Q.edgeCut_eq_inCut_union_outCut {B}) ▸ Or.inl he))
-      fun o ho => cmp.mem_iff_blockOf_eq.mpr (Finset.mem_filter.mp (Finset.mem_coe.mp ho)).2
+      fun o ho => cmp.mem_iff_blockOf_eq.mpr ho
   have hdev_term (blk : Fin N → cmp.blocks)
-      (hmult : ∀ B : cmp.blocks, (Finset.univ.filter fun i : Fin N => blk i = B).card ≤ 3)
+      (hmult : ∀ B : cmp.blocks, (blk ⁻¹' {B}).ncard ≤ 3)
       (pred : cmp.blocks → ℝ → Prop) (hmp : ∀ B, MeasurableSet {x | pred B x}) :
       P.real (Gaussian.deviation (fun i => Gaussian.vertexEvent Q qk R (pred (blk i)) (blk i))
           c_dev) ≤
-        (N : ℝ) * ((3 * D_ov : ℕ) : ℝ) / c_dev ^ 2 := by
-    have hov (i : Fin N) :
-        (Finset.univ.filter fun j : Fin N =>
-          ¬Disjoint (Gaussian.closedBall Q.toSimpleGraph (blk i) (R + 1))
-            (Gaussian.closedBall Q.toSimpleGraph (blk j) (R + 1))).card ≤ 3 * D_ov := by
-      refine (Finset.card_le_mul_card_image_of_maps_to (f := blk)
-        (t := Finset.univ.filter fun w : cmp.blocks =>
-          ¬Disjoint (Gaussian.closedBall Q.toSimpleGraph (blk i) (R + 1))
-            (Gaussian.closedBall Q.toSimpleGraph w (R + 1)))
-        (fun j hj => Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hj).2⟩)
-        3 fun B _ => ?_).trans
-        (Nat.mul_le_mul_left 3 (Gaussian.card_not_disjoint_closedBall_le hQdeg (by norm_num) R _))
-      exact (Finset.card_le_card fun j hj =>
-        Finset.mem_filter.mpr ⟨Finset.mem_univ j, (Finset.mem_filter.mp hj).2⟩).trans (hmult B)
+        (N : ℝ) * D_ov / c_dev ^ 2 := by
     have hd := Gaussian.measureReal_deviation_le
       (fun i => Gaussian.measurableSet_vertexEvent qk R (hmp (blk i)) (blk i))
-      (fun i => Gaussian.closedBall Q.toSimpleGraph (blk i) (R + 1))
+      (fun i => SimpleGraph.closedBall Q.toSimpleGraph (blk i) (R + 1))
       (fun i => Gaussian.dependsOn_vertexEvent qk R (pred (blk i)) (blk i))
-      hov hc_dev_pos
+      (fun i => by
+        simpa only [Gaussian.vertexOverlap, Nat.mul_add, Nat.mul_one] using
+          SimpleGraph.card_not_disjoint_closedBall_le_of_fiber hQdeg.degree_toSimpleGraph_le blk
+            hmult (R + 1) (blk i))
+      hc_dev_pos
     rwa [Fintype.card_fin] at hd
   have hdev_B : P.real (Gaussian.deviation B_unread c_dev) ≤
-      (N : ℝ) * ((3 * D_ov : ℕ) : ℝ) / c_dev ^ 2 :=
+      (N : ℝ) * D_ov / c_dev ^ 2 :=
     hdev_term bin hbin_mult (fun B x => thr B < x) fun _ => measurableSet_Ioi
   have hdev_C : P.real (Gaussian.deviation C_out c_dev) ≤
-      (N : ℝ) * ((3 * D_ov : ℕ) : ℝ) / c_dev ^ 2 :=
+      (N : ℝ) * D_ov / c_dev ^ 2 :=
     hdev_term bout hbout_mult (fun B x => x ≤ thr B) fun _ => measurableSet_Iic
   -- Union bound `< 1` gives a good sample `ω₀`:
   obtain ⟨ω₀, hω⟩ := exists_notMem_of_measureReal_lt_one (((measureReal_union_le _ _).trans
@@ -1297,7 +1253,6 @@ theorem eventually_4217_div_1000_sub_mul_lt_innerSize_of_isTotallyRegular {ε : 
       calc _ ≤ 20 * (D_ov : ℝ) * N / c_dev ^ 2 := by
             rw [← add_div, ← add_div]
             gcongr
-            push_cast
             nlinarith only [hh_le_N, (Nat.cast_nonneg D_ov : (0 : ℝ) ≤ D_ov)]
         _ < 1 := Gaussian.mul_div_mul_sq_lt_one hδ_pos.ne' (Nat.cast_pos.mpr hNpos) hN_ov))
   simp only [mem_union, not_or] at hω
@@ -1315,20 +1270,12 @@ theorem eventually_4217_div_1000_sub_mul_lt_innerSize_of_isTotallyRegular {ε : 
   -- Lower bounds on `N - |X(T₀)|` and `|Y(T₀)|` from `hωB` and `hωC`:
   have hmarginal_cdf (B : cmp.blocks) (t : ℝ) :
       P.real (Gaussian.vertexEvent Q qk R (· ≤ t) B) = cdf (gaussianReal 0 1) t := by
-    have hu : ‖Gaussian.unitKernelRow Q.toSimpleGraph qk R B‖ = 1 :=
-      Gaussian.norm_unitKernelRow qk R B
-    have hu0 : (fun z => Gaussian.unitKernelRow Q.toSimpleGraph qk R B z) ≠ 0 := fun h0 => by
-      have : Gaussian.unitKernelRow Q.toSimpleGraph qk R B = 0 := by ext z; exact congrFun h0 z
-      simp [this] at hu
-    have hdot : Gaussian.vertexEvent Q qk R (· ≤ t) B =
-        {ω | (fun z => Gaussian.unitKernelRow Q.toSimpleGraph qk R B z) ⬝ᵥ ω ≤ t} := by
-      ext ω
-      simp only [Gaussian.vertexEvent, Gaussian.vertexScore, mem_ofPred_eq, PiLp.inner_apply,
-        RCLike.inner_apply, conj_trivial, dotProduct, mul_comm]
-    have hnorm1 : √((fun z => Gaussian.unitKernelRow Q.toSimpleGraph qk R B z) ⬝ᵥ
-        (fun z => Gaussian.unitKernelRow Q.toSimpleGraph qk R B z)) = 1 := by
-      rw [sqrt_dotProduct_self_eq_norm]; exact hu
-    rw [hdot, measureReal_pi_gaussianReal_setOf_dotProduct_le hu0, hnorm1, div_one]
+    change P.real ((fun ω => ⟪Gaussian.unitKernelRow Q.toSimpleGraph qk R B, WithLp.toLp 2 ω⟫) ⁻¹'
+      Iic t) = _
+    rw [(measurePreserving_inner_toLp_pi_gaussianReal_of_norm_eq_one
+      (Gaussian.norm_unitKernelRow qk R B)).measureReal_preimage
+        measurableSet_Iic.nullMeasurableSet,
+      cdf_eq_real]
   have hmono : cdf (gaussianReal 0 1) (-d₀) ≤ cdf (gaussianReal 0 1) d₀ :=
     monotone_cdf _ (by norm_num [d₀])
   have hB_mean : (N : ℝ) * q₀ ≤ ∑ i : Fin N, P.real (B_unread i) := by
@@ -1346,9 +1293,6 @@ theorem eventually_4217_div_1000_sub_mul_lt_innerSize_of_isTotallyRegular {ε : 
     split_ifs <;> linarith
   have hB_lower : (N : ℝ) * q₀ - c_dev <
       ((N - ((Compiler.network c I fun _ => univ).readIn (cmp.blockOf ⁻¹' T₀)).ncard : ℕ) : ℝ) := by
-    have hnot : ¬c_dev ≤ |∑ i, (B_unread i).indicator 1 ω₀ - ∑ i, P.real (B_unread i)| := hωB
-    have hlt := neg_lt_of_abs_lt (not_le.mp hnot)
-    rw [← ncard_eq_sum_indicator] at hlt
     -- Every `i` with `ω₀ ∈ B_unread i` lies outside `readIn (cmp.blockOf ⁻¹' T₀)`:
     have hsub : {i : Fin N | ω₀ ∈ B_unread i} ⊆
         ((Compiler.network c I fun _ => univ).readIn (cmp.blockOf ⁻¹' T₀))ᶜ := by
@@ -1356,20 +1300,13 @@ theorem eventually_4217_div_1000_sub_mul_lt_innerSize_of_isTotallyRegular {ε : 
       obtain ⟨hi', rfl⟩ := Compiler.site_eq_some hsite
       have hgt : thr (bin i) < Gaussian.vertexScore Q qk R ω₀ (bin i) := hi
       exact not_le.mpr hgt (hvT : bin i ∈ T₀)
-    have hc2 := ncard_add_ncard_compl
-      ((Compiler.network c I fun _ => univ).readIn (cmp.blockOf ⁻¹' T₀))
-    rw [Nat.card_eq_fintype_card, Fintype.card_fin] at hc2
-    have hleR : ({i : Fin N | ω₀ ∈ B_unread i}.ncard : ℝ) ≤
-        ((N - ((Compiler.network c I fun _ => univ).readIn (cmp.blockOf ⁻¹' T₀)).ncard : ℕ) : ℝ) :=
-      Nat.cast_le.mpr (by have := ncard_le_ncard hsub (toFinite _); omega)
-    linarith [hlt, hB_mean, hleR]
+    refine ((sub_le_sub_right hB_mean _).trans_lt
+      (Gaussian.lt_ncard_of_notMem_deviation hωB)).trans_le (Nat.cast_le.mpr ?_)
+    have hcount := ncard_le_ncard hsub
+    rwa [Set.ncard_compl _ (toFinite _), Nat.card_fin] at hcount
   have hC_lower : (N : ℝ) * q₀ - c_dev <
-      ({o : Fin N | Compiler.Vertex.output o ∈ cmp.blockOf ⁻¹' T₀}.ncard : ℝ) := by
-    have hnot : ¬c_dev ≤ |∑ o, (C_out o).indicator 1 ω₀ - ∑ o, P.real (C_out o)| := hωC
-    have hlt := neg_lt_of_abs_lt (not_le.mp hnot)
-    rw [← ncard_eq_sum_indicator] at hlt
-    change _ < ({o : Fin N | ω₀ ∈ C_out o}.ncard : ℝ)
-    linarith [hlt, hC_mean]
+      ({o : Fin N | Compiler.Vertex.output o ∈ cmp.blockOf ⁻¹' T₀}.ncard : ℝ) :=
+    (sub_le_sub_right hC_mean _).trans_lt (Gaussian.lt_ncard_of_notMem_deviation hωC)
   -- Combine demand and supply on `T₀`:
   have hdem_nat := Compiler.min_le_ncard_inCut_quotient hM hc hcap cmp T₀
   have hdem_real : (N : ℝ) * q₀ - c_dev < ((Q.inCut T₀).ncard : ℝ) :=

@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep
 -- `import all`: reads private invariant-transfer helper `step_of_inLiveTree_eq` from `Common`.
 import all CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.Common
-import Mathlib.Tactic.Linarith
 
 /-!
 # Epoch Rebuild Stage 2 (Candidate-Salt Scanning and Live-Slice Swap)
@@ -39,18 +38,13 @@ open Cslib.DataStructure.Dictionary.FeistelQuotient
 open Finset
 open scoped BigOperators
 
-/-- Specification of `rebScanSteps c U n_max θ b rem fs` starting from `fs.rebCollision = 0`. -/
-private theorem rebScanSteps_spec {c U n_max b : ℕ} (hth : whpThreshold c ≤ n_max)
+/-- A rebuild scan either finds two scanned coordinates with the same fingerprint, or extends
+the partial inverse to the scanned prefix and charges at most one insertion per step. -/
+theorem rebScanSteps_spec {c U n_max b : ℕ} (hth : whpThreshold c ≤ n_max)
     (θ : SeedWhp c U n_max) (rem : ℕ) (fs : FastState)
     (hcoll0 : fs.rebCollision = 0)
     (hcnt_le : fs.bktCount b ≤ 3 * (slabScale n_max) ^ 12)
     (hins_ub : fs.rebInsCount + rem ≤ 8 * (slabScale n_max) ^ 12)
-    (hinj0 : ∀ l₁ < min (fs.bktCount b) fs.rebScanCursor,
-      ∀ l₂ < min (fs.bktCount b) fs.rebScanCursor,
-        (fs.locState b l₁ = 1 ∨ fs.locState b l₁ = 2 + fs.oldEp) →
-        (fs.locState b l₂ = 1 ∨ fs.locState b l₂ = 2 + fs.oldEp) →
-        fs.fpAt c U n_max θ fs.rebCandSalt b l₁ = fs.fpAt c U n_max θ fs.rebCandSalt b l₂ →
-        l₁ = l₂)
     (hreb0 : ∃ rebMap,
       ValidWhpSlice n_max fs.rebInsCount (fs.slices (fs.rebSliceIdx b)) rebMap ∧
       SliceMapRel (fs.fpAt c U n_max θ fs.rebCandSalt b)
@@ -62,7 +56,10 @@ private theorem rebScanSteps_spec {c U n_max b : ℕ} (hth : whpThreshold c ≤ 
           slices := Function.update fs.slices (fs.rebSliceIdx b) sl'
           rebScanCursor := cur'
           rebInsCount := ins'
-          rebCollision := 1 }) ∨
+          rebCollision := 1 } ∧
+      cur' < fs.bktCount b ∧ (fs.locState b cur' = 1 ∨ fs.locState b cur' = 2 + fs.oldEp) ∧
+      ∃ prev < cur', (fs.locState b prev = 1 ∨ fs.locState b prev = 2 + fs.oldEp) ∧
+        fs.fpAt c U n_max θ fs.rebCandSalt b prev = fs.fpAt c U n_max θ fs.rebCandSalt b cur') ∨
     (∃ sl' ins' rebMap',
       rebScanSteps c U n_max θ b rem fs =
         { fs with
@@ -70,12 +67,6 @@ private theorem rebScanSteps_spec {c U n_max b : ℕ} (hth : whpThreshold c ≤ 
           rebScanCursor := fs.rebScanCursor + rem
           rebInsCount := ins' } ∧
       ins' ≤ fs.rebInsCount + rem ∧
-      (∀ l₁ < min (fs.bktCount b) (fs.rebScanCursor + rem),
-       ∀ l₂ < min (fs.bktCount b) (fs.rebScanCursor + rem),
-        (fs.locState b l₁ = 1 ∨ fs.locState b l₁ = 2 + fs.oldEp) →
-        (fs.locState b l₂ = 1 ∨ fs.locState b l₂ = 2 + fs.oldEp) →
-        fs.fpAt c U n_max θ fs.rebCandSalt b l₁ = fs.fpAt c U n_max θ fs.rebCandSalt b l₂ →
-        l₁ = l₂) ∧
       ValidWhpSlice n_max ins' sl' rebMap' ∧
       SliceMapRel (fs.fpAt c U n_max θ fs.rebCandSalt b)
         (fun loc => fs.locState b loc = 1 ∨ fs.locState b loc = 2 + fs.oldEp)
@@ -84,7 +75,7 @@ private theorem rebScanSteps_spec {c U n_max b : ℕ} (hth : whpThreshold c ≤ 
   | zero =>
     obtain ⟨rm, hvr, hrr⟩ := hreb0
     exact Or.inr ⟨fs.slices (fs.rebSliceIdx b), fs.rebInsCount, rm,
-      by simp [rebScanSteps], le_rfl, by simpa using hinj0, hvr, by simpa using hrr⟩
+      by simp [rebScanSteps], le_rfl, hvr, by simpa using hrr⟩
   | succ rem ih =>
     obtain ⟨rm0, hvr0, hrr0⟩ := hreb0
     dsimp only [rebScanSteps]
@@ -99,9 +90,12 @@ private theorem rebScanSteps_spec {c U n_max b : ℕ} (hth : whpThreshold c ≤ 
         rw [two_pow_valLaneBitsWhp n_max]; omega
       cases hlk : btreeLookup (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
           (fs.slices rIdx) fp with
-      | some _ =>
-        cases rem <;> exact Or.inl ⟨fs.slices rIdx, cur, fs.rebInsCount,
-          by simp [rebScanSteps, cur, rIdx]⟩
+      | some prev =>
+        obtain ⟨hlt, htag, hfp⟩ := (hrr0.2 fp prev).mp
+          ((hvr0.lookup_eq hth (by omega) hfp_lt).symm.trans hlk)
+        refine Or.inl ⟨fs.slices rIdx, cur, fs.rebInsCount, ?_, hact.1, hact.2, prev,
+          hlt.trans_le (Nat.min_le_right _ _), htag, hfp⟩
+        cases rem <;> simp [rebScanSteps, cur, rIdx]
       | none =>
         dsimp only
         have hrm0_none : rm0 fp = none :=
@@ -109,7 +103,7 @@ private theorem rebScanSteps_spec {c U n_max b : ℕ} (hth : whpThreshold c ≤ 
         have hmin0 : min (fs.bktCount b) cur = cur := Nat.min_eq_right hact.1.le
         have hmin1 : min (fs.bktCount b) (cur + 1) = cur + 1 :=
           Nat.min_eq_right (Nat.succ_le_of_lt hact.1)
-        rw [hmin0] at hrr0 hinj0
+        rw [hmin0] at hrr0
         have hno_coll : ∀ loc < cur,
             (fs.locState b loc = 1 ∨ fs.locState b loc = 2 + fs.oldEp) →
             fs.fpAt c U n_max θ fs.rebCandSalt b loc ≠ fp :=
@@ -118,18 +112,6 @@ private theorem rebScanSteps_spec {c U n_max b : ℕ} (hth : whpThreshold c ≤ 
           (fs.slices rIdx) fp cur
         have hv1 := (hvr0.insert_spec hth (by omega) hfp_lt hcur_val).2
         have hr1 := hrr0.step_true hact.2 hno_coll
-        have hinj1 : ∀ l₁ < cur + 1, ∀ l₂ < cur + 1,
-            (fs.locState b l₁ = 1 ∨ fs.locState b l₁ = 2 + fs.oldEp) →
-            (fs.locState b l₂ = 1 ∨ fs.locState b l₂ = 2 + fs.oldEp) →
-            fs.fpAt c U n_max θ fs.rebCandSalt b l₁ = fs.fpAt c U n_max θ fs.rebCandSalt b l₂ →
-            l₁ = l₂ := by
-          intro l₁ hl₁ l₂ hl₂ hp₁ hp₂ hfeq
-          rcases Nat.lt_succ_iff_lt_or_eq.mp hl₁ with hl1' | rfl <;>
-            rcases Nat.lt_succ_iff_lt_or_eq.mp hl₂ with hl2' | rfl
-          · exact hinj0 l₁ hl1' l₂ hl2' hp₁ hp₂ hfeq
-          · exact absurd hfeq (hno_coll l₁ hl1' hp₁)
-          · exact absurd hfeq.symm (hno_coll l₂ hl2' hp₂)
-          · rfl
         set fs1 : FastState :=
           { fs with
             slices := Function.update fs.slices rIdx sl1
@@ -139,66 +121,42 @@ private theorem rebScanSteps_spec {c U n_max b : ℕ} (hth : whpThreshold c ≤ 
             fs.fpAt c U n_max θ fs.rebCandSalt b := fpAt_eq_of_fields rfl rfl _ _
         have hr1_idx : fs1.rebSliceIdx b = rIdx := rfl
         rcases ih fs1 hcoll0 hcnt_le (by dsimp only [fs1]; omega)
-          (by dsimp only [fs1]; rw [hfp1, hmin1]; exact hinj1)
           ⟨Function.update rm0 fp (some cur),
             by rw [hr1_idx]; dsimp only [fs1]; rw [Function.update_self]; exact hv1,
             by dsimp only [fs1]; rw [hfp1, hmin1]; exact hr1⟩ with
-          ⟨sl', cur', ins', heq⟩ | ⟨sl', ins', rm', heq, hins', hinj', hv', hr'⟩
+          ⟨sl', cur', ins', heq, hcol⟩ | ⟨sl', ins', rm', heq, hins', hv', hr'⟩
         · exact Or.inl ⟨sl', cur', ins',
-            by simpa only [hr1_idx, fs1, Function.update_idem] using heq⟩
-        · dsimp only [fs1] at hins' hinj' hr'
+            by simpa only [hr1_idx, fs1, Function.update_idem] using heq, hcol⟩
+        · dsimp only [fs1] at hins' hr'
           have hadd : cur + 1 + rem = cur + (rem + 1) := by omega
-          rw [hfp1, hadd] at hinj' hr'
+          rw [hfp1, hadd] at hr'
           exact Or.inr ⟨sl', ins', rm',
             by simpa only [hr1_idx, fs1, Function.update_idem, hadd] using heq,
-            by omega, hinj', hv', hr'⟩
+            by omega, hv', hr'⟩
     · rw [ite_eq_right hact]
       set fs1 : FastState := { fs with rebScanCursor := cur + 1 }
       have hfp1 : fs1.fpAt c U n_max θ fs1.rebCandSalt b =
           fs.fpAt c U n_max θ fs.rebCandSalt b := fpAt_eq_of_fields rfl rfl _ _
       have hr1_idx : fs1.rebSliceIdx b = rIdx := rfl
-      have hstep_min :
-          (∀ l₁ < min (fs.bktCount b) (cur + 1), ∀ l₂ < min (fs.bktCount b) (cur + 1),
-            (fs.locState b l₁ = 1 ∨ fs.locState b l₁ = 2 + fs.oldEp) →
-            (fs.locState b l₂ = 1 ∨ fs.locState b l₂ = 2 + fs.oldEp) →
-            fs.fpAt c U n_max θ fs.rebCandSalt b l₁ = fs.fpAt c U n_max θ fs.rebCandSalt b l₂ →
-            l₁ = l₂) ∧
-          SliceMapRel (fs.fpAt c U n_max θ fs.rebCandSalt b)
-            (fun loc => fs.locState b loc = 1 ∨ fs.locState b loc = 2 + fs.oldEp)
-            (min (fs.bktCount b) (cur + 1)) rm0 := by
-        by_cases hlt_b : cur < fs.bktCount b
-        · have hnp : ¬(fs.locState b cur = 1 ∨ fs.locState b cur = 2 + fs.oldEp) :=
-            fun hp => hact ⟨hlt_b, hp⟩
-          have hm0 : min (fs.bktCount b) cur = cur := Nat.min_eq_right hlt_b.le
-          have hm1 : min (fs.bktCount b) (cur + 1) = cur + 1 :=
-            Nat.min_eq_right (Nat.succ_le_of_lt hlt_b)
-          rw [hm0] at hinj0 hrr0; rw [hm1]
-          have hlt {l} (hl : l < cur + 1) hp : l < cur :=
-            Nat.lt_of_le_of_ne (Nat.le_of_lt_succ hl) fun h => hnp (h ▸ hp)
-          exact ⟨fun l₁ hl₁ l₂ hl₂ hp₁ hp₂ => hinj0 l₁ (hlt hl₁ hp₁) l₂ (hlt hl₂ hp₂) hp₁ hp₂,
-            hrr0.step_false hnp⟩
-        · have hm0 : min (fs.bktCount b) cur = fs.bktCount b := Nat.min_eq_left (by omega)
-          have hm1 : min (fs.bktCount b) (cur + 1) = fs.bktCount b := Nat.min_eq_left (by omega)
-          rw [hm0] at hinj0 hrr0; rw [hm1]
-          exact ⟨hinj0, hrr0⟩
+      have hstep_min : SliceMapRel (fs.fpAt c U n_max θ fs.rebCandSalt b)
+          (fun loc => fs.locState b loc = 1 ∨ fs.locState b loc = 2 + fs.oldEp)
+          (min (fs.bktCount b) (cur + 1)) rm0 := by
+        by_cases hlt : cur < fs.bktCount b
+        · rw [Nat.min_eq_right hlt.le] at hrr0
+          rw [Nat.min_eq_right (Nat.succ_le_of_lt hlt)]
+          exact hrr0.step_false fun hp => hact ⟨hlt, hp⟩
+        · have hmin : min (fs.bktCount b) (cur + 1) = min (fs.bktCount b) cur := by omega
+          rwa [hmin]
       rcases ih fs1 hcoll0 hcnt_le (by dsimp only [fs1]; omega)
-        (by dsimp only [fs1]; rw [hfp1]; exact hstep_min.1)
-        ⟨rm0, hvr0, by dsimp only [fs1]; rw [hfp1]; exact hstep_min.2⟩ with
-        ⟨sl', cur', ins', heq⟩ | ⟨sl', ins', rm', heq, hins', hinj', hv', hr'⟩
-      · exact Or.inl ⟨sl', cur', ins', by simpa only [hr1_idx] using heq⟩
-      · dsimp only [fs1] at hins' hinj' hr'
+        ⟨rm0, hvr0, by dsimp only [fs1]; rw [hfp1]; exact hstep_min⟩ with
+        ⟨sl', cur', ins', heq, hcol⟩ | ⟨sl', ins', rm', heq, hins', hv', hr'⟩
+      · exact Or.inl ⟨sl', cur', ins', by simpa only [hr1_idx] using heq, hcol⟩
+      · dsimp only [fs1] at hins' hr'
         have hadd : cur + 1 + rem = cur + (rem + 1) := by omega
-        rw [hfp1, hadd] at hinj' hr'
+        rw [hfp1, hadd] at hr'
         exact Or.inr ⟨sl', ins', rm',
           by simpa only [hr1_idx, fs1, cur, rIdx, hadd] using heq,
-          by omega, hinj', hv', hr'⟩
-
-
-/-- Slice indices `3 * b' + r'` and `3 * b + r` with roles `< 3` differ unless the buckets and the
-roles both agree. -/
-private theorem sliceIdx_ne {b b' r r' : ℕ} (hr' : r' < 3) (hr : r < 3)
-    (hne : b' = b → r' ≠ r) : 3 * b' + r' ≠ 3 * b + r := fun heq =>
-  hne (sliceIdx_inj hr' hr heq).1 (sliceIdx_inj hr' hr heq).2
+          by omega, hv', hr'⟩
 
 private theorem rebSlice_disjoint {c U V n_max b : ℕ} {θ : SeedWhp c U n_max}
     {fs : FastState} {dict : State U} (hc : CoreFastInv c U V n_max θ fs dict)
@@ -226,10 +184,7 @@ theorem epochTickStage2_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
     (∀ b < numBucketsWhp n_max, OvermarsBucketInv c U n_max θ fs1 b) ∧
     ValidEpochStage c U n_max θ fs1 ∧
     fs1.epochClock = fs.epochClock := by
-  have hL2 : 2 ≤ slabScale n_max := two_le_slabScale n_max
-  have hL12 : 4096 ≤ (slabScale n_max) ^ 12 := by
-    calc 4096 = 2 ^ 12 := by norm_num
-      _ ≤ (slabScale n_max) ^ 12 := Nat.pow_le_pow_left hL2 12
+  have hL12 : 4096 ≤ (slabScale n_max) ^ 12 := Nat.pow_le_pow_left (two_le_slabScale n_max) 12
   simp only [ValidEpochStagePreTick, hs2, Nat.reduceEqDiff, ↓reduceIte] at hpre
   rcases hpre with ⟨hd1, hd2, hd3, hd4, hd5, hd6, hreb⟩
   have reset_step {s0 : FastState} (dIdx1 salt1 : ℕ) (sl0 : BTreeSlice)
@@ -253,8 +208,7 @@ theorem epochTickStage2_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
       ValidEpochStage c U n_max θ s1 ∧ s1.epochClock = fs.epochClock := by
     intro s1
     obtain ⟨_, hne_live, hne_om⟩ := rebSlice_disjoint hc0 (hdb0 ▸ hd3 dIdx1 hd2')
-    refine step_of_inLiveTree_eq hc0 hom0 rfl hc0.epochClock_lt hc0.rebStage_le rfl
-      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    refine step_of_inLiveTree_eq hc0 hom0 hc0.epochClock_lt hc0.rebStage_le rfl rfl
       (fun b' hb' => Function.update_of_ne (hne_live b' hb') _ _)
       (fun b' hb' => Function.update_of_ne (hne_om b' hb') _ _)
       (fun _ _ _ _ => rfl) hc0.bufOld_valid ?_ hclk0
@@ -275,14 +229,14 @@ theorem epochTickStage2_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
   set rIdx := fs.rebSliceIdx b
   by_cases hcs_lt : fs.rebCandSalt < sMaxWhp c n_max
   · rw [ite_eq_left hcs_lt]
-    obtain ⟨hcur_r, hinj_r, rm0, hvr0, hrr0⟩ := hreb hcs_lt
+    obtain ⟨hcur_r, _, rm0, hvr0, hrr0⟩ := hreb hcs_lt
     have hcnt_3L : fs.bktCount b ≤ 3 * (slabScale n_max) ^ 12 :=
       (hc.bktCount_le b hb).trans totalLocalCoordsWhp_le_three_mul
     have hins_ub : fs.rebInsCount + 16 ≤ 8 * (slabScale n_max) ^ 12 := by
       rcases hcur_r with ⟨_, hi0⟩ | ⟨_, hc_le, hins_le⟩ <;> omega
-    rcases rebScanSteps_spec hc.hth θ 16 fs hc.rebCollision_zero hcnt_3L hins_ub hinj_r
+    rcases rebScanSteps_spec hc.hth θ 16 fs hc.rebCollision_zero hcnt_3L hins_ub
       ⟨rm0, hvr0, hrr0⟩ with
-      ⟨sl_c, cur_c, ins_c, hscan_c⟩ | ⟨sl', ins', rm', hscan_ok, hins_le', hinj', hv', hrr'⟩
+      ⟨sl_c, _, _, hscan_c, _⟩ | ⟨sl', ins', rm', hscan_ok, hins_le', hv', hrr'⟩
     · -- Fingerprint collision detected during the 16-step scan: reset `rIdx` and bump `rebCandSalt`
       rw [hscan_c]
       dsimp only [FastState.rebSliceIdx, FastState.rebRole, rIdx, b]
@@ -300,7 +254,7 @@ theorem epochTickStage2_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
         rw [ite_eq_left hdone_b]
         have hmin_full : min (fs.bktCount b) (fs.rebScanCursor + 16) = fs.bktCount b :=
           Nat.min_eq_left hdone_b
-        rw [hmin_full] at hinj' hrr'
+        rw [hmin_full] at hrr'
         have hins'_lt5 : ins' < 5 * (slabScale n_max) ^ 12 := by
           rcases hcur_r with ⟨_, hi0⟩ | ⟨_, hc_le, hins_le⟩ <;> omega
         set fsScan : FastState :=
@@ -319,27 +273,37 @@ theorem epochTickStage2_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
         have hsw_o (b') (hbb : b' ≠ b) : fsSw.rebDoneFlag b' = fs.rebDoneFlag b' ∧
             fsSw.bktSalt b' = fs.bktSalt b' ∧ fsSw.liveInsCount b' = fs.liveInsCount b' := by
           simp [fsSw, epochTickStage2Swap, fsScan, hbb]
+        have hlive (b' : ℕ) (hb' : b' < numBucketsWhp n_max) :
+            ∃ lm,
+              ValidWhpSlice n_max (fsSw.liveInsCount b') (fsSw.slices (fsSw.liveSliceIdx b')) lm ∧
+              SliceMapRel (fsSw.fpAt c U n_max θ (fsSw.bktSalt b') b')
+                (fun loc => inLiveTree fsSw.rebStage fsSw.oldEp (fsSw.rebDoneFlag b')
+                  (fsSw.locState b' loc) = true) (fsSw.bktCount b') lm := by
+          rw [hst_sw, hfp_sw]
+          rcases eq_or_ne b' b with rfl | hbb
+          · have hl_idx : fsSw.liveSliceIdx b = rIdx := by
+              simp [fsSw, epochTickStage2Swap, fsScan, FastState.liveSliceIdx,
+                FastState.rebRole, rIdx, FastState.rebSliceIdx]
+            have hsl_b : fsSw.slices (fsSw.liveSliceIdx b) = sl' :=
+              hl_idx ▸ (Function.update_of_ne (hne_om_r b hb).symm _ _).trans
+                (Function.update_self ..)
+            rw [hsw_b.1, hsw_b.2.1, hsw_b.2.2, hsl_b]
+            exact ⟨rm', hv', hrr'.congr (fun _ _ => rfl)
+              (fun loc _ => hinL_sw_b (fs.locState b loc))⟩
+          · have hl_idx : fsSw.liveSliceIdx b' = fs.liveSliceIdx b' := by
+              simp [fsSw, epochTickStage2Swap, fsScan, FastState.liveSliceIdx, hbb]
+            have hsl_o :
+                fsSw.slices (fsSw.liveSliceIdx b') = fs.slices (fs.liveSliceIdx b') := by
+              rw [hl_idx]
+              exact (Function.update_of_ne
+                (sliceIdx_ne (hc.roles_valid b' hb').1 hor_b fun h => absurd h hbb) _ _).trans
+                  (Function.update_of_ne (hne_live_r b' hb') _ _)
+            obtain ⟨hdf_o, hbs_o, hlic_o⟩ := hsw_o b' hbb
+            rw [hdf_o, hbs_o, hlic_o, hsl_o, ← hs2]
+            exact hc.live_valid b' hb'
         have hSw_core : CoreFastInv c U V n_max θ fsSw dict :=
-          { hth := hc.hth
-            curEp_or := hc.curEp_or
-            epochClock_lt := hc.epochClock_lt
-            rebStage_le := hc.rebStage_le
+          { hc with
             rebCollision_zero := rfl
-            qv_global := hc.qv_global
-            bktCount_le := hc.bktCount_le
-            bktCount_ge_zero := hc.bktCount_ge_zero
-            locState_active := hc.locState_active
-            locState_inactive := hc.locState_inactive
-            active_item := hc.active_item
-            quot_inj := hc.quot_inj
-            dict_map := hc.dict_map
-            poolFreeTop_le := hc.poolFreeTop_le
-            backPtr_valid := hc.backPtr_valid
-            freeStack_lt := hc.freeStack_lt
-            backPtr_inj := hc.backPtr_inj
-            freeStack_inj := hc.freeStack_inj
-            back_free_disj := hc.back_free_disj
-            pool_conservation := hc.pool_conservation
             roles_valid := fun b' hb' => by
               rcases eq_or_ne b' b with rfl | hbb
               · simpa only [fsSw, epochTickStage2Swap, Function.update_self] using
@@ -349,40 +313,10 @@ theorem epochTickStage2_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
             bktSalt_lt := fun b' hb' => by
               by_cases hbb : b' = b <;>
                 simp [fsSw, epochTickStage2Swap, fsScan, hbb, hcs_lt, hc.bktSalt_lt b' hb']
-            live_fp_inj := fun b' hb' l₁ hl₁ l₂ hl₂ hin₁ hin₂ hfeq => by
-              rw [hst_sw] at hin₁ hin₂
-              rw [hfp_sw] at hfeq
-              rcases eq_or_ne b' b with rfl | hbb
-              · exact hinj' l₁ hl₁ l₂ hl₂ ((hinL_sw_b _).mp (hsw_b.1 ▸ hin₁))
-                  ((hinL_sw_b _).mp (hsw_b.1 ▸ hin₂)) (hsw_b.2.1 ▸ hfeq)
-              · rw [(hsw_o b' hbb).1, ← hs2] at hin₁ hin₂; rw [(hsw_o b' hbb).2.1] at hfeq
-                exact hc.live_fp_inj b' hb' l₁ hl₁ l₂ hl₂ hin₁ hin₂ hfeq
-            live_valid := fun b' hb' => by
-              rw [hst_sw, hfp_sw]
-              rcases eq_or_ne b' b with rfl | hbb
-              · have hl_idx : fsSw.liveSliceIdx b = rIdx := by
-                  simp [fsSw, epochTickStage2Swap, fsScan, FastState.liveSliceIdx,
-                    FastState.rebRole, rIdx, FastState.rebSliceIdx]
-                have hsl_b : fsSw.slices (fsSw.liveSliceIdx b) = sl' :=
-                  hl_idx ▸ (Function.update_of_ne (hne_om_r b hb).symm _ _).trans
-                    (Function.update_self ..)
-                rw [hsw_b.1, hsw_b.2.1, hsw_b.2.2, hsl_b]
-                exact ⟨rm', hv', hrr'.congr (fun _ _ => rfl)
-                  (fun loc _ => hinL_sw_b (fs.locState b loc))⟩
-              · have hl_idx : fsSw.liveSliceIdx b' = fs.liveSliceIdx b' := by
-                  simp [fsSw, epochTickStage2Swap, fsScan, FastState.liveSliceIdx, hbb]
-                have hsl_o :
-                    fsSw.slices (fsSw.liveSliceIdx b') = fs.slices (fs.liveSliceIdx b') := by
-                  rw [hl_idx]
-                  exact (Function.update_of_ne
-                    (sliceIdx_ne (hc.roles_valid b' hb').1 hor_b fun h => absurd h hbb) _ _).trans
-                      (Function.update_of_ne (hne_live_r b' hb') _ _)
-                obtain ⟨hdf_o, hbs_o, hlic_o⟩ := hsw_o b' hbb
-                rw [hdf_o, hbs_o, hlic_o, hsl_o, ← hs2]
-                exact hc.live_valid b' hb'
-            rKey_buf_inj := hc.rKey_buf_inj
-            bufCur_valid := hc.bufCur_valid
-            bufOld_valid := hc.bufOld_valid }
+            live_fp_inj := fun b' hb' _ hl₁ _ hl₂ hin₁ hin₂ hfeq =>
+              let ⟨_, _, hrel⟩ := hlive b' hb'
+              hrel.inj hl₁ hl₂ hin₁ hin₂ hfeq
+            live_valid := hlive }
         have hSw_om : ∀ b' < numBucketsWhp n_max, OvermarsBucketInv c U n_max θ fsSw b' := by
           intro b' hb'
           rcases eq_or_ne b' b with rfl | hbb
@@ -415,9 +349,8 @@ theorem epochTickStage2_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
         · rw [ite_eq_left hall_done]
           have hbo := hc.bufOld_valid
           simp only [hs2, Nat.reduceLeDiff, ↓reduceIte] at hbo
-          refine step_of_inLiveTree_eq hSw_core hSw_om rfl hc.epochClock_lt
-            (Nat.le_add_left 3 2) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-            rfl rfl rfl (fun _ _ => rfl) (fun _ _ => rfl)
+          refine step_of_inLiveTree_eq hSw_core hSw_om hc.epochClock_lt
+            (Nat.le_add_left 3 2) rfl rfl (fun _ _ => rfl) (fun _ _ => rfl)
             (fun b' hb' loc hloc => by
               change inLiveTree 3 fs.oldEp (fsSw.rebDoneFlag b') (fs.locState b' loc) =
                 inLiveTree fsSw.rebStage fs.oldEp (fsSw.rebDoneFlag b') (fs.locState b' loc)
@@ -441,9 +374,8 @@ theorem epochTickStage2_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
       · -- Bucket `b` still scanning (`fs.rebScanCursor + 16 < fs.bktCount b`)
         rw [ite_eq_right hdone_b]
         have hcur_lt_b : fs.rebScanCursor + 16 < fs.bktCount b := Nat.lt_of_not_le hdone_b
-        refine step_of_inLiveTree_eq hc hom rfl hc.epochClock_lt
-          hc.rebStage_le hc.rebCollision_zero rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-          rfl rfl rfl rfl
+        refine step_of_inLiveTree_eq hc hom hc.epochClock_lt
+          hc.rebStage_le hc.rebCollision_zero rfl
           (fun b' hb' => Function.update_of_ne (hne_live_r b' hb') _ _)
           (fun b' hb' => Function.update_of_ne (hne_om_r b' hb') _ _)
           (fun _ _ _ _ => rfl) hc.bufOld_valid ?_ rfl
@@ -456,7 +388,7 @@ theorem epochTickStage2_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
         refine ⟨hd1, hd2, hd3, hd4, hd5, hd6, fun _ =>
           ⟨Or.inr ⟨by omega, hcur_lt_b,
             by rcases hcur_r with ⟨_, _⟩ | ⟨_, _, _⟩ <;> omega⟩,
-           hfp_eq ▸ hinj', rm', ?_, hfp_eq ▸ hrr'⟩⟩
+           hfp_eq ▸ (fun _ h₁ _ h₂ => hrr'.inj h₁ h₂), rm', ?_, hfp_eq ▸ hrr'⟩⟩
         change ValidWhpSlice n_max ins' (Function.update fs.slices rIdx sl' rIdx) rm'
         rwa [Function.update_self]
   · -- Exhausted `sMaxWhp`: `epochTickStage2` is a no-op (`fs1 = fs`), vacuous in `ValidEpochStage`

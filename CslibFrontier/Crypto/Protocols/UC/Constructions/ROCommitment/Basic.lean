@@ -43,8 +43,10 @@ exact-equivalence proof for `C = {0, 1}` (`eval_exec_roCommit_corruptBoth`).
 * `Cslib.Crypto.Protocols.UC.closeEval_real_inl_pure`,
   `Cslib.Crypto.Protocols.UC.closeEval_real_inl_commit`,
   `Cslib.Crypto.Protocols.UC.closeEval_real_deliverOpen_query`,
-  `Cslib.Crypto.Protocols.UC.closeEval_ideal_inl`: single-step evaluation laws of the real and of
-  the ideal execution, shared by the proofs for the corruption sets.
+  `Cslib.Crypto.Protocols.UC.closeEval_ideal_inl`: single-step evaluation laws of the
+  real and of the ideal execution, shared by the proofs for the corruption sets.
+* `Cslib.Crypto.Protocols.UC.roCommitProtocol_preserves_secParam`: every step of the real
+  execution keeps the security parameter stored in the state of the random oracle.
 * `Cslib.Crypto.Protocols.UC.eval_exec_roCommit_corruptBoth`: exact equivalence for `C = {0, 1}`.
 -/
 
@@ -589,7 +591,7 @@ private theorem froDyadic_corruptRouter_preserves_secParam (outBits : ℕ → �
     cases heq; rfl
 
 /-- Every step of `corruptRouter C (roCommitProtocol ...)` preserves `secParam`. -/
-private theorem roCommitProtocol_preserves_secParam (saltBits outBits : ℕ → ℕ) (κ : ℕ)
+theorem roCommitProtocol_preserves_secParam (saltBits outBits : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (q) (comm : CommitterState ℕ ROCommitQuery)
     (rState : ROReceiverState) (ro : RandomOracleState ROCommitQuery ℕ)
     (a) (s' : (CommitterState ℕ ROCommitQuery × ROReceiverState) ×
@@ -1006,6 +1008,21 @@ theorem eval_exec_roCommit_corruptBoth (saltBits outBits : ℕ → ℕ)
       (roCommitSim saltBits outBits) κ {0, 1}).handle q).run st))
     rep inv hpres hstep (Z κ z)
     ((.idle, .waiting), { secParam := κ, cache := [] }) ⟨rfl, rfl⟩
+
+/-- Convert a `CloseTo` bound of the form `m * (2 ^ k)⁻¹` in `ℝ≥0∞` to a `Game.advantage` bound
+`m / 2 ^ k` in `ℝ≥0`. -/
+theorem advantage_le_of_closeTo_div_two_pow {σ : Type} {μ ν : PMF (Bool × σ)}
+    {m k : ℕ} (h : CloseTo μ ν ((m : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ k)⁻¹)) :
+    Game.advantage (μ.map Prod.fst) (ν.map Prod.fst) ≤ (m : ℝ≥0) / (2 : ℝ≥0) ^ k := by
+  have h1 : (Game.advantage (μ.map Prod.fst) (ν.map Prod.fst) : ℝ≥0∞) ≤
+      (m : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ k)⁻¹ :=
+    Game.coe_advantage_map_le_of_closeTo h Prod.fst
+  have hpow : ((2 : ℝ≥0) ^ k : ℝ≥0) ≠ 0 := by positivity
+  have hcoe : (((m : ℝ≥0) / (2 : ℝ≥0) ^ k : ℝ≥0) : ℝ≥0∞) =
+      (m : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ k)⁻¹ := by
+    rw [div_eq_mul_inv, ENNReal.coe_mul, ENNReal.coe_inv hpow, ENNReal.coe_pow]
+    simp
+  exact ENNReal.coe_le_coe.mp (hcoe ▸ h1)
 
 end Cslib.Crypto.Protocols.UC
 

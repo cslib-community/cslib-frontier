@@ -86,3 +86,75 @@ example (_S : ℕ → ℕ) : True := by
   trivial
 
 end SpaceTacticRecord
+
+namespace SpaceTacticSynthCache
+
+private class DecideEq (b₁ b₂ : Bool) : Prop where
+  ok : True
+
+local instance (b : Bool) : DecideEq b b := ⟨trivial⟩
+
+-- Regression: `withEncodingGuard` / `withoutEncodingGuard` isolate `Environment.synthCache` across
+-- local reducibility edits so blocking `@[implicit_reducible]` `Decidable.decide` neither poisons
+-- subsequent tactics or commands (on normal or exceptional exit) nor serves stale pre-guard hits
+-- under `debug.synthInstance.checkCacheHits`.
+set_option debug.synthInstance.checkCacheHits true in
+private def synthCacheGuardOnly : Unit := by
+  run_tac do
+    let ty ← Lean.Elab.Term.elabTerm (← `(DecideEq (decide True) true)) none
+    Cslib.Tactic.withEncodingGuard (extraBlocked := #[``Decidable.decide]) do
+      if (← Lean.Meta.synthInstance? ty).isSome then
+        throwError "expected guarded synthesis to fail (1)"
+      if (← Lean.Meta.synthInstance? ty).isSome then
+        throwError "expected guarded synthesis to fail (2)"
+    Lean.Elab.Tactic.evalTactic (← `(tactic| exact ()))
+
+-- Command boundary right after synchronous `synthCacheGuardOnly`: the guarded failure must not
+-- persist in `Environment.synthCache`, and `space` itself stays clean under cache-hit checking.
+set_option debug.synthInstance.checkCacheHits true in
+private def synthCacheAfterCommand : Unit :=
+  let _ : DecideEq (decide True) true := inferInstance
+  let _ : ComputableInSpace (fun n : ℕ => n + 1) encNat encNat
+      (fun n => (encNat n).length) := by space
+  let _ : DecideEq (decide True) true := inferInstance
+  ()
+
+set_option debug.synthInstance.checkCacheHits true in
+private def synthCacheBoundaryCheck : Unit := by
+  run_tac do
+    let ty ← Lean.Elab.Term.elabTerm (← `(DecideEq (decide True) true)) none
+    -- 1. Entry stale-hit (`Environment.synthCache` is warm from `synthCacheAfterCommand`) and
+    -- normal exit across a tactic boundary.
+    Cslib.Tactic.withEncodingGuard (extraBlocked := #[``Decidable.decide]) do
+      if (← Lean.Meta.synthInstance? ty).isSome then
+        throwError "expected guarded synthesis to ignore pre-guard cache"
+      Cslib.Tactic.withoutEncodingGuard do
+        if (← Lean.Meta.synthInstance? ty).isNone then
+          throwError "expected synthesis to succeed inside withoutEncodingGuard (1)"
+        if (← Lean.Meta.synthInstance? ty).isNone then
+          throwError "expected synthesis to succeed inside withoutEncodingGuard (2)"
+      if (← Lean.Meta.synthInstance? ty).isSome then
+        throwError "expected guarded synthesis to fail after withoutEncodingGuard"
+    if (← Lean.Meta.synthInstance? ty).isNone then
+      throwError "expected unguarded synthesis to succeed after normal exit"
+    -- 2. Exceptional exit must not leak guarded failures into `Environment.synthCache`.
+    try
+      Cslib.Tactic.withEncodingGuard (extraBlocked := #[``Decidable.decide]) do
+        if (← Lean.Meta.synthInstance? ty).isSome then
+          throwError "expected guarded synthesis to fail before exception"
+        throwError "intentional guard failure"
+    catch _ => pure ()
+    if (← Lean.Meta.synthInstance? ty).isNone then
+      throwError "expected unguarded synthesis to succeed after exceptional exit"
+    -- 3. Nested `withEncodingGuard` adding `extraBlocked` isolates both entry and exit.
+    Cslib.Tactic.withEncodingGuard do
+      if (← Lean.Meta.synthInstance? ty).isNone then
+        throwError "expected synthesis to succeed under outer guard without decide"
+      Cslib.Tactic.withEncodingGuard (extraBlocked := #[``Decidable.decide]) do
+        if (← Lean.Meta.synthInstance? ty).isSome then
+          throwError "expected synthesis to fail under nested decide guard"
+      if (← Lean.Meta.synthInstance? ty).isNone then
+        throwError "expected synthesis to succeed after nested decide guard"
+    Lean.Elab.Tactic.evalTactic (← `(tactic| exact ()))
+
+end SpaceTacticSynthCache

@@ -149,7 +149,7 @@ theorem fastGuard_polyTime : ComputableInPolyTime fastGuard encExplicitRowNetwor
   have hm : ComputableInPolyTime (fun G : ℕ × ExplicitTensorNetwork ℕ => G.2.numEdges)
       encExplicitRowNetwork encUnary := DescribedNetwork.numEdges_polyTime.comp hd
   have hvs : ComputableInPolyTime (fun G : ℕ × ExplicitTensorNetwork ℕ => G.2.vertices)
-      encExplicitRowNetwork (encList (encPair (encList encNat) (encList encNat))) :=
+      encExplicitRowNetwork (encList (encProd (encList encNat) (encList encNat))) :=
     DescribedNetwork.vertices_polyTime.comp hd
   -- Full tables.
   have htab : ComputableInPolyTime (fun G : ℕ × ExplicitTensorNetwork ℕ =>
@@ -225,7 +225,7 @@ whose leaves take time at most `TL` and space at most `SL`, with `H` open calls,
         ((scheme tableEntry mk).isLeaf x = true →
           (leafCertificate tableEntryCertificate mk).time x ≤ TL ∧
             (leafCertificate tableEntryCertificate mk).space x ≤ SL)) ∧
-      (∀ x a, I.frame x a → (encPair (encCall (encList encNat)) encFrame (x, a)).length ≤ F) ∧
+      (∀ x a, I.frame x a → (encProd (encCall (encList encNat)) encFrame (x, a)).length ≤ F) ∧
       (∀ v, I.value v → (encValue v).length ≤ F) ∧
       H + F + SL ≤ K * ((FastContraction.encInput (P, G)).length + 1) ^ K ∧
       TL ≤ K * ((FastContraction.encInput (P, G)).length + 1) ^ K *
@@ -349,9 +349,9 @@ theorem outputStep_le {β : Type*} {o : Option (ℕ × β)} {valid : ℕ × β �
 /-- **The cost of decoding a value**, for the output step of a clocked run (`outputStep_le`): a
 cost polynomial in the length of the pair `(q, v)` is at most `c (Ka + 2) ^ d B ^ ((Ka + 1) d)` when
 `B` is one more than the length of `q` and `v` is at most `Ka B ^ Ka` long. -/
-theorem le_of_le_encPair {γ β : Type} {encIn : γ ↪ List Bool} {encV : β ↪ List Bool}
+theorem le_of_le_encProd {γ β : Type} {encIn : γ ↪ List Bool} {encV : β ↪ List Bool}
     {q : γ} {v : β} {t c d Ka F B : ℕ}
-    (ht : t ≤ c * ((encPair encIn encV (q, v)).length + 1) ^ d) (hB : B = (encIn q).length + 1)
+    (ht : t ≤ c * ((encProd encIn encV (q, v)).length + 1) ^ d) (hB : B = (encIn q).length + 1)
     (hv : (encV v).length ≤ F) (hF : F ≤ Ka * B ^ Ka) :
     t ≤ c * (Ka + 2) ^ d * B ^ ((Ka + 1) * d) := by
   refine ht.trans ?_
@@ -420,7 +420,7 @@ theorem fastCertificate_le
     hdS.trans (le_of_le_of_eq (Nat.le_mul_of_pos_right _ (Nat.one_le_two_pow (n := C * s₀)))
       (by ring))
   have hrest := outputStep_le (fun _ => Scheme.value_of_run_eq_some he)
-    (fun v hv => le_of_le_encPair (Ka := Ka) (h₂ (q, v)) hB (hvalue v hv) (by omega))
+    (fun v hv => le_of_le_encProd (Ka := Ka) (h₂ (q, v)) hB (hvalue v hv) (by omega))
     (fun h => Scheme.run_eq_some he (hN h)) hdir hdirS
   rw [← Nat.mul_assoc 2 (c₂ * _), ← Nat.mul_assoc 2 (K₂ * _)] at hrest
   simp only [fastCertificate_time, fastCertificate_space, runCertificate]
@@ -446,7 +446,7 @@ noncomputable def contractionAlgorithmOfFast
     ContractionAlgorithm encExplicitRowNetwork (fun G => G.2.contraction) ExplicitAdmissible :=
   ContractionAlgorithm.ofGuarded fastGuard_polyTime (fastCertificate hpoly)
     (fun P G hg => fastValue_eq mk hstep hwf (P, G) (hroot P G hg))
-    (fun C D => fastCertificate_le hpoly hana C D) (fun _ _ _ hA => hA.2.1)
+    (fun C D => fastCertificate_le hpoly hana C D) (fun _ _ _ ⟨_, hedges, _⟩ => hedges)
     exists_le_of_fastGuard_eq_false
 
 /-- **Guarded inputs have well-formed roots**: the modulus is irreducible modulo `2`, and the

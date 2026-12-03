@@ -44,7 +44,7 @@ parameter `n` in unary paired with the encoded advice, then the challenge word `
 `(n, advice)` is framed, and within it the parameter; `x` is not. -/
 abbrev encAdvisedInputWith {γ : Type} (encAdvice : γ ↪ List Bool) :
     (ℕ × γ) × List Bool ↪ List Bool :=
-  encPair (encPair encUnary encAdvice) encBits
+  encProd (encProd encUnary encAdvice) encBits
 
 /-- Input `((1ⁿ, advice), x)` of an adversary with advice: the parameter `n` in unary paired
 with the advice word, then the challenge word `x`. The pair `(n, advice)` is framed, and within it
@@ -72,7 +72,7 @@ theorem IsPPT.dropAdvice {adversary : ℕ → List Bool → ProbComp β}
 theorem IsPPTOn.nilAdvice {adversary : (ℕ × List Bool) × List Bool → ProbComp β}
     (h : IsPPTOn encAdvisedInput output adversary) :
     IsPPT output (fun n word => adversary ((n, []), word)) :=
-  h.preprocess (input := encPair encUnary encBits)
+  h.preprocess (input := encProd encUnary encBits)
     (prepare := fun input : ℕ × List Bool => ((input.1, []), input.2)) (by fun_prop)
 
 end Cslib.Probability

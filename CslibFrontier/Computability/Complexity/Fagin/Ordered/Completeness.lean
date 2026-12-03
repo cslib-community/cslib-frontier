@@ -560,9 +560,9 @@ private theorem computableInPolyTime_cnfToOrderedEntry (b : Bool) :
         let (fv, c) := p
         let (φ, v) := fv
         cnfToOrderedEntry φ b c v)
-      (encPair (encPair encCNF encUnary) encUnary) encBool := by
-  let encP := encPair (encPair encCNF encUnary) encUnary
-  have hfv : ComputableInPolyTime Prod.fst encP (encPair encCNF encUnary) :=
+      (encProd (encProd encCNF encUnary) encUnary) encBool := by
+  let encP := encProd (encProd encCNF encUnary) encUnary
+  have hfv : ComputableInPolyTime Prod.fst encP (encProd encCNF encUnary) :=
     ComputableInPolyTime.fst _ _
   have hφ := hfv.fst'
   have hc : ComputableInPolyTime Prod.snd encP encUnary :=
@@ -582,7 +582,7 @@ private theorem computableInPolyTime_cnfToOrderedEntry (b : Bool) :
     ComputableInPolyTime.listGetDWithInput hvs hfv.snd' 0
   have hlit : ComputableInPolyTime
       (fun p : (PL.CNF ℕ × ℕ) × ℕ => ((Prod.fst p).fst.distinctVars.getD (Prod.fst p).snd 0, b))
-      encP (encPair encNat encBool) :=
+      encP (encProd encNat encBool) :=
     hvar.prod (ComputableInPolyTime.const b)
   have hidx : ComputableInPolyTime
       (fun p : (PL.CNF ℕ × ℕ) × ℕ => Prod.snd p - (Prod.fst p).fst.distinctVars.length)
@@ -629,7 +629,7 @@ private theorem computableInPolyTime_cnfToOrderedTable (b : Bool) :
       (fun fv : PL.CNF ℕ × ℕ =>
         (List.range (cnfToOrderedSize fv.fst)).map fun c =>
           cnfToOrderedEntry fv.fst b c fv.snd)
-      (encPair encCNF encUnary) (encList encBool) :=
+      (encProd encCNF encUnary) (encList encBool) :=
     ComputableInPolyTime.mapWithInput
       (ComputableInPolyTime.range.comp
         (computableInPolyTime_cnfToOrderedSize.comp (ComputableInPolyTime.fst _ _)))

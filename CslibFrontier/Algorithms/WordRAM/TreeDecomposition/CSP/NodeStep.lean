@@ -68,17 +68,12 @@ structure NodeEnv where
   /-- Base address of the allocated 4-word-per-node descriptor table. -/
   descBase : ℕ
 
-/-- Tuple equivalence encoding `NodeEnv` into Word-RAM registers. -/
-@[expose] def NodeEnv.equiv :
-    NodeEnv ≃ (((((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) where
-  toFun e := (((((((e.mode, e.q), e.varsPtr), e.varsLen), e.treePtr), e.consRawPtr),
-    e.numCons), e.descBase)
-  invFun := fun (((((((md, q), vp), vl), tp), cp), nc), db) =>
-    ⟨md, q, vp, vl, tp, cp, nc, db⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful eight-word encoding of `NodeEnv`. -/
+word_enc_structure encNodeEnv : NodeEnv where
+  mode : wordWords, q : wordWords, varsPtr : wordWords, varsLen : wordWords,
+  treePtr : wordWords, consRawPtr : wordWords, numCons : wordWords, descBase : wordWords
 
-instance : WordEncoding NodeEnv := .ofEquiv NodeEnv.equiv
+instance : WordEncoding NodeEnv := ⟨8, encNodeEnv⟩
 
 /-- Dispatch one post-order nice-tree node `p.2` to `leafNodeProg`, `introNodeProg`,
 `forgetNodeProg`, or `joinNodeProg`. -/

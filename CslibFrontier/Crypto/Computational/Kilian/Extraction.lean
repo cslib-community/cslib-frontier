@@ -475,10 +475,9 @@ private theorem cpt_kilianStage2_n {enc : α ↪ List Bool} :
       (ComputableInPolyTime.fst (encKilianStage1 enc) encUnary))
 
 attribute [local irreducible] IsPPTOn in
-private theorem isPPTOn_kilianPlantedRun {V : PCPVerifier α} {enc : α ↪ List Bool} {c : ℕ}
+private theorem isPPTOn_kilianPlantedRun {V : PCPVerifier α} {enc : α ↪ List Bool}
     {P : KilianProver α}
     (hV : V.PolyTime enc)
-    (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1))
     (hP : P.IsPPT enc) :
     IsPPTOn (encKilianStage2 enc) encKilianChallengeRun
       (fun q => kilianPlantedRun V P q.1.1.1.1 q.1.1.2 q.1.2 q.2) := by
@@ -488,7 +487,7 @@ private theorem isPPTOn_kilianPlantedRun {V : PCPVerifier α} {enc : α ↪ List
   have hcm₂ := cpt_kilianStage0_cm.comp (hs₁_s0.comp hs₂_s₁)
   have hchal : IsPPTOn (encKilianStage2 enc) (encList encBits)
       (fun q => kilianChallenges V q.1.1.1.1 q.1.1.2.stmt) :=
-    (isPPTOn_kilianChallenges hV hcoins).preprocess
+    (isPPTOn_kilianChallenges hV).preprocess
       (prepare := fun q : KilianStage2 α => (q.1.1.1.1, q.1.1.2.stmt))
       (cpt_kilianStage2_n.prod hstmt₂)
   refine IsPPTOn.bind_with hchal ?_
@@ -527,7 +526,7 @@ private theorem isPPTOn_kilianCollectRuns {V : PCPVerifier α} {enc : α ↪ Lis
   have hrep : IsPPTOn (encKilianStage2 enc) (encList encKilianChallengeRun)
       (fun q => OracleComp.replicate (T q.1.1.1.1)
         (kilianPlantedRun V P q.1.1.1.1 q.1.1.2 q.1.2 q.2)) :=
-    IsPPTOn.replicate (isPPTOn_kilianPlantedRun hV hcoins hP) (hT.comp cpt_kilianStage2_n)
+    IsPPTOn.replicate (isPPTOn_kilianPlantedRun hV hP) (hT.comp cpt_kilianStage2_n)
   have hinner : IsPPTOn (encKilianStage1 enc) (encList (encList encKilianChallengeRun))
       (fun p => (List.range p.1.1.1).mapM fun i =>
         OracleComp.replicate (T p.1.1.1) (kilianPlantedRun V P p.1.1.1 p.1.2 p.2 i)) :=

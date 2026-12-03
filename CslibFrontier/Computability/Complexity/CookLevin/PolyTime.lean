@@ -47,7 +47,7 @@ certificate/time bounds. -/
 @[fun_prop]
 theorem computableInPolyTime_runTableau (tm : MultiTapeTM k Bool State) :
     ComputableInPolyTime (fun q : List Bool × ℕ × ℕ => runTableau tm q.1 q.2.1 q.2.2)
-      (encPair encBits (encPair encUnary encUnary)) (Cslib.Logic.PL.encCNFOver encVar) := by
+      (encProd encBits (encProd encUnary encUnary)) (Cslib.Logic.PL.encCNFOver encVar) := by
   unfold runTableau
   refine ((by fun_prop : ComputableInPolyTime _ _ _).listAppend' ?_).listAppend' ?_
   · exact .flatMapWithInput (by fun_prop) (by fun_prop)
@@ -59,7 +59,7 @@ theorem computableInPolyTime_runTableau (tm : MultiTapeTM k Bool State) :
 @[fun_prop]
 theorem computableInPolyTime_tableau (tm : MultiTapeTM k Bool State) :
     ComputableInPolyTime (fun q : List Bool × ℕ × ℕ => tableau tm q.1 q.2.1 q.2.2)
-      (encPair encBits (encPair encUnary encUnary)) (Cslib.Logic.PL.encCNFOver encVar) := by
+      (encProd encBits (encProd encUnary encUnary)) (Cslib.Logic.PL.encCNFOver encVar) := by
   unfold tableau
   exact (computableInPolyTime_runTableau tm).listAppend' (by fun_prop)
 

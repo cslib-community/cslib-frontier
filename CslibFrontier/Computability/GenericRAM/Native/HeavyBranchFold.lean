@@ -80,6 +80,57 @@ def rootCount (n : ℕ) (sys : List (List (List ℕ))) : ℕ :=
 /-- Lift a sparse `𝔽₂` equation `eq : List (List ℕ)` to `Finset (Finset (Fin n))`. -/
 def toFinsetEquation (n : ℕ) (eq : List (List ℕ)) : Finset (Finset (Fin n)) :=
   (eq.map fun m => Finset.univ.filter fun i : Fin n => (i : ℕ) ∈ m).toFinset
+/-- Forgetting the variable bounds in a sparse equation recovers its original set of monomials
+when every listed variable lies below the bound. -/
+theorem image_toFinsetEquation_val {n : ℕ} {eq : List (List ℕ)}
+    (hvars : ∀ m ∈ eq, ∀ v ∈ m, v < n) :
+    (toFinsetEquation n eq).image (Finset.image Fin.val) = (eq.map List.toFinset).toFinset := by
+  have himg (m) (hm : m ∈ eq) :
+      Finset.image Fin.val ({i : Fin n | i.val ∈ m} : Finset (Fin n)) = m.toFinset := by
+    ext v
+    simp only [Finset.mem_image, Finset.mem_filter, Finset.mem_univ, true_and, List.mem_toFinset]
+    exact ⟨fun ⟨_, hi, he⟩ => he ▸ hi, fun hv => ⟨⟨v, hvars m hm v hv⟩, hv, rfl⟩⟩
+  ext S
+  simp only [toFinsetEquation, Finset.mem_image, List.mem_toFinset, List.mem_map]
+  exact ⟨fun ⟨_, ⟨m, hm, rfl⟩, h⟩ => ⟨m, hm, (himg m hm).symm.trans h⟩,
+    fun ⟨m, hm, h⟩ => ⟨_, ⟨m, hm, rfl⟩, (himg m hm).trans h⟩⟩
+
+/-- A list-length degree bound on every monomial bounds the cardinality of every finite
+monomial in the lifted equation. -/
+theorem card_le_of_mem_toFinsetEquation {n k : ℕ} {eq : List (List ℕ)}
+    (hk : ∀ m ∈ eq, m.length ≤ k) {M : Finset (Fin n)} (hM : M ∈ toFinsetEquation n eq) :
+    M.card ≤ k := by
+  obtain ⟨m, hm, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp hM)
+  have hcard := Finset.card_le_card_of_injOn (s := {i : Fin n | i.val ∈ m}) (t := m.toFinset)
+    Fin.val (fun _ hi => List.mem_toFinset.mpr (Finset.mem_filter.mp hi).2)
+    Fin.val_injective.injOn
+  exact (hcard.trans (List.toFinset_card_le m)).trans (hk m hm)
+
+open Finset in
+/-- A finite variable belongs to the semantic scope exactly when a sparse monomial lists it. -/
+theorem mem_equationScope_toFinsetEquation {n : ℕ} {eq : List (List ℕ)} {v : Fin n} :
+    v ∈ equationScope (toFinsetEquation n eq) ↔
+      (eq.any fun m => decide ((v : ℕ) ∈ m)) = true := by
+  simp only [equationScope, toFinsetEquation, mem_biUnion, List.mem_toFinset,
+    List.mem_map, List.any_eq_true, decide_eq_true_eq]
+  exact ⟨fun ⟨_, ⟨m, hm, rfl⟩, hvm⟩ => ⟨m, hm, (mem_filter.mp hvm).2⟩,
+    fun ⟨m, hm, hvm⟩ => ⟨univ.filter fun i : Fin n => (i : ℕ) ∈ m, ⟨m, hm, rfl⟩,
+      mem_filter.mpr ⟨mem_univ _, hvm⟩⟩⟩
+
+/-- The variable names occurring in a well-scoped sparse equation are exactly the image of its
+finite-coordinate scope. -/
+theorem image_equationScope_toFinsetEquation {n : ℕ} {eq : List (List ℕ)}
+    (hvars : ∀ m ∈ eq, ∀ v ∈ m, v < n) :
+    (equationScope (toFinsetEquation n eq)).image Fin.val = (equationVars eq).toFinset := by
+  ext v
+  simp only [Finset.mem_image, mem_equationScope_toFinsetEquation, List.any_eq_true,
+    decide_eq_true_eq, List.mem_toFinset, mem_equationVars]
+  constructor
+  · rintro ⟨i, ⟨m, hm, hv⟩, he⟩
+    exact ⟨m, hm, he ▸ hv⟩
+  · rintro ⟨m, hm, hv⟩
+    exact ⟨(⟨v, hvars m hm v hv⟩ : Fin n), ⟨m, hm, hv⟩, rfl⟩
+
 /-- Sorted list of heavy variables `v < n` with `b₀ < varDegree v sys` (§5.5 of [OpenAI2026ETH]). -/
 def heavyVarList (n b₀ : ℕ) (sys : List (List (List ℕ))) : List ℕ :=
   (List.range n).filter fun v => decide (b₀ < varDegree v sys)
@@ -96,32 +147,12 @@ private theorem monomialSum_toFinsetEquation {n : ℕ} {eq : List (List ℕ)}
     (heq : IsCanonicalEquation eq) (hvars : ∀ m ∈ eq, ∀ v ∈ m, v < n) (σ : BitString n) :
     monomialSum (ZMod 2) (toFinsetEquation n eq) σ =
       bitVal (ZMod 2) (evalMonomialList eq (extendAssignment σ)) := by
-  let f (m : List ℕ) : Finset (Fin n) := Finset.univ.filter fun i : Fin n => (i : ℕ) ∈ m
-  have hmem_of {m₁ m₂ : List ℕ} (hm₁ : m₁ ∈ eq) (hf : f m₁ = f m₂) {v : ℕ} (hv : v ∈ m₁) :
-      v ∈ m₂ := by
-    have h : (⟨v, hvars m₁ hm₁ v hv⟩ : Fin n) ∈ f m₂ :=
-      hf ▸ Finset.mem_filter.mpr ⟨Finset.mem_univ _, hv⟩
-    exact (Finset.mem_filter.mp h).2
-  have hnd_f : (eq.map f).Nodup := heq.1.map_on fun m₁ hm₁ m₂ hm₂ hf =>
-    (heq.2 m₁ hm₁).eq_of_toFinset_eq (heq.2 m₂ hm₂) (by
-      ext v; simp only [List.mem_toFinset]; exact ⟨hmem_of hm₁ hf, hmem_of hm₂ hf.symm⟩)
-  have hnd_s : (eq.map List.toFinset).Nodup :=
-    heq.1.map_on fun m₁ hm₁ m₂ hm₂ h => (heq.2 m₁ hm₁).eq_of_toFinset_eq (heq.2 m₂ hm₂) h
-  rw [monomialSum, toFinsetEquation, List.sum_toFinset _ hnd_f,
-    bitVal_evalMonomialList_eq_sum_monomial heq, List.sum_toFinset _ hnd_s,
-    List.map_map, List.map_map]
-  refine congrArg List.sum (List.map_congr_left fun m hm => ?_)
-  simp only [Function.comp_apply, monomial_apply]
-  have hiff : (∀ i ∈ f m, σ i = true) ↔ (∀ v ∈ m.toFinset, extendAssignment σ v = true) :=
-    ⟨fun h v hv => by
-      have hvm := List.mem_toFinset.mp hv
-      have hvn := hvars m hm v hvm
-      simpa only [extendAssignment, hvn, ↓reduceDIte] using
-        h ⟨v, hvn⟩ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hvm⟩),
-    fun h i hi => by
-      simpa only [extendAssignment_coe] using
-        h i (List.mem_toFinset.mpr (Finset.mem_filter.mp hi).2)⟩
-  simp only [hiff]
+  rw [monomialSum, bitVal_evalMonomialList_eq_sum_monomial heq, ← image_toFinsetEquation_val hvars,
+    Finset.sum_image (Finset.image_injective Fin.val_injective).injOn]
+  apply Finset.sum_congr rfl
+  intro S _
+  simp only [monomial_apply, Finset.forall_mem_image, extendAssignment_coe]
+  split_ifs <;> rfl
 
 /-- **Specification bridge to `SparseEquations.commonZeroCount`**: for any canonical sparse `𝔽₂`
 system `sys` on `< n` variables, `rootCount n sys` agrees with `Cslib.BitString.commonZeroCount`. -/
@@ -272,10 +303,10 @@ theorem BranchOutcome.toOption_injective : Function.Injective BranchOutcome.toOp
 /-- Native binary encoding of `BranchOutcome` (`n'` in unary, `sys'` as framed nested lists). -/
 @[irreducible] def encBranchOutcome : BranchOutcome ↪ List Bool :=
   (⟨BranchOutcome.toOption, BranchOutcome.toOption_injective⟩ : BranchOutcome ↪ _).trans
-    (encOption (encPair encUnary (encOption (encList (encList (encList encNat))))))
+    (encOption (encProd encUnary (encOption (encList (encList (encList encNat))))))
 
 private theorem encBranchOutcome_eq (o : BranchOutcome) : encBranchOutcome o =
-    encOption (encPair encUnary (encOption (encList (encList (encList encNat))))) o.toOption := by
+    encOption (encProd encUnary (encOption (encList (encList (encList encNat))))) o.toOption := by
   unfold encBranchOutcome; rfl
 
 /-- Restrict `sys` to `S ↦ vals`, drop `0 = 0` (`[]`), short-circuit `1 = 0` (`[[]]`) and empty
@@ -673,17 +704,17 @@ private theorem length_enc_substituteEquation_le (S : List ℕ) (vals : List Boo
 theorem computableInPolyTime_heavyVarList :
     ComputableInPolyTime
       (fun (((n, b₀), sys) : (ℕ × ℕ) × List (List (List ℕ))) => heavyVarList n b₀ sys)
-      (encPair (encPair encUnary encNat) encSparseSystem)
+      (encProd (encProd encUnary encNat) encSparseSystem)
       (encList encNat) := by
   let encSys := encList (encList (encList encNat))
   have hrange : ComputableInPolyTime
       (fun p : (ℕ × ℕ) × List (List (List ℕ)) => List.range p.1.1)
-      (encPair (encPair encUnary encNat) encSys) (encList encNat) :=
+      (encProd (encProd encUnary encNat) encSys) (encList encNat) :=
     (ComputableInPolyTime.range.comp ((ComputableInPolyTime.fst _ _).fst'))
       |>.reencodeList .unary_to_binary
   have hpred : ComputableInPolyTime
       (fun q : ((ℕ × ℕ) × List (List (List ℕ))) × ℕ => decide (q.1.1.2 < varDegree q.2 q.1.2))
-      (encPair (encPair (encPair encUnary encNat) encSys) encNat) encBool :=
+      (encProd (encProd (encProd encUnary encNat) encSys) encNat) encBool :=
     ComputableInPolyTime.binary_lt' ((ComputableInPolyTime.fst _ _).fst'.snd')
       (ComputableInPolyTime.unary_to_binary.comp (computableInPolyTime_varDegree.comp
         ((ComputableInPolyTime.snd _ _).prod ((ComputableInPolyTime.fst _ _).snd'))))
@@ -700,9 +731,9 @@ theorem computableInPolyTime_heavyVarList :
 /-- `relabelFreeVar` is computable in polynomial time. -/
 theorem computableInPolyTime_relabelFreeVar :
     ComputableInPolyTime (fun p : List ℕ × ℕ => relabelFreeVar p.1 p.2)
-      (encPair (encList encNat) encNat) encNat := by
+      (encProd (encList encNat) encNat) encNat := by
   have hfil : ComputableInPolyTime (fun p : List ℕ × ℕ => (p.1.filter (· < p.2)).length)
-      (encPair (encList encNat) encNat) encUnary := by fun_prop
+      (encProd (encList encNat) encNat) encUnary := by fun_prop
   exact ComputableInPolyTime.binary_sub'
     (ComputableInPolyTime.snd _ _) (ComputableInPolyTime.unary_to_binary.comp hfil)
 
@@ -715,7 +746,7 @@ theorem computableInPolyTime_relabelFreeVar :
 /-- `relabelEquation` is computable in polynomial time. -/
 theorem computableInPolyTime_relabelEquation :
     ComputableInPolyTime (fun p : List ℕ × List (List ℕ) => relabelEquation p.1 p.2)
-      (encPair (encList encNat) encSparseEquation) encSparseEquation := by
+      (encProd (encList encNat) encSparseEquation) encSparseEquation := by
   unfold relabelEquation
   apply ComputableInPolyTime.mapWithInput (by fun_prop)
   apply ComputableInPolyTime.mapWithInput (by fun_prop)
@@ -733,14 +764,14 @@ theorem computableInPolyTime_substituteEquation :
     ComputableInPolyTime
       (fun ((S, vals, eq) : List ℕ × (List Bool × List (List ℕ))) =>
         substituteEquation S vals eq)
-      (encPair (encList encNat) (encPair encBits encSparseEquation))
+      (encProd (encList encNat) (encProd encBits encSparseEquation))
       encSparseEquation := by
   let encEq := encList (encList encNat)
   have hraw : ComputableInPolyTime
       (fun p : List ℕ × (List Bool × List (List ℕ)) =>
         ((p.2.2.filter fun m => !m.any fun v => decide (v ∈ p.1) && !p.2.1.getD (p.1.idxOf v) false)
           |>.map fun m => m.filter fun v => decide (v ∉ p.1)))
-      (encPair (encList encNat) (encPair encBits encEq)) encEq := by fun_prop
+      (encProd (encList encNat) (encProd encBits encEq)) encEq := by fun_prop
   simpa only [Function.comp_def, substituteEquation] using
     computableInPolyTime_reduceEquation.comp hraw
 
@@ -758,13 +789,13 @@ theorem computableInPolyTime_prepareBranch :
     ComputableInPolyTime
       (fun ((n, S, vals, sys) : ℕ × List ℕ × List Bool × List (List (List ℕ))) =>
         prepareBranch n S vals sys)
-      (encPair encUnary (encPair (encList encNat)
-        (encPair encBits encSparseSystem))) encBranchOutcome := by
+      (encProd encUnary (encProd (encList encNat)
+        (encProd encBits encSparseSystem))) encBranchOutcome := by
   let P := ℕ × List ℕ × List Bool × List (List (List ℕ))
   let encEq := encList (encList encNat); let encSys := encList encEq
-  let encOptSys := encOption encSys; let encInner := encPair encUnary encOptSys
+  let encOptSys := encOption encSys; let encInner := encProd encUnary encOptSys
   let encOut := encOption encInner
-  let encIn := encPair encUnary (encPair (encList encNat) (encPair encBits encSys))
+  let encIn := encProd encUnary (encProd (encList encNat) (encProd encBits encSys))
   let nz (p : P) := (p.2.2.2.map (substituteEquation p.2.1 p.2.2.1)).filter fun eq => !eq.isEmpty
   have hnonZero : ComputableInPolyTime nz encIn encSys :=
     ComputableInPolyTime.filterWithInput
@@ -841,14 +872,14 @@ abbrev BranchStreamState.totalCount (st : BranchStreamState) : ℕ := st.finalAc
 
 /-- Native encoding of `BranchInput` (`n` in unary, `S` and `sys` as framed lists). -/
 def encBranchInput : BranchInput ↪ List Bool :=
-  encPair encUnary (encPair (encList encNat) encSparseSystem)
+  encProd encUnary (encProd (encList encNat) encSparseSystem)
 
 /-- Encoded-size non-expansion against the parent system: every `.reduced n' sys'` branch produced
 by `prepareBranch` has encoded solver input `(n', sys')` no longer than the parent `(n, sys)`. -/
 theorem length_enc_reduced_le_parent {n n' : ℕ} {S : List ℕ} {vals : List Bool}
     {sys sys' : List (List (List ℕ))} (hred : prepareBranch n S vals sys = .reduced n' sys') :
-    (encPair encUnary encSparseSystem (n', sys')).length ≤
-      (encPair encUnary encSparseSystem (n, sys)).length := by
+    (encProd encUnary encSparseSystem (n', sys')).length ≤
+      (encProd encUnary encSparseSystem (n, sys)).length := by
   obtain ⟨_, _, rfl, rfl⟩ := prepareBranch_eq_reduced_iff.mp hred
   have hrel : ∀ eq₁ : List (List ℕ), (encList (encList encNat) (relabelEquation S eq₁)).length ≤
       (encList (encList encNat) eq₁).length := fun eq₁ =>
@@ -867,7 +898,7 @@ theorem length_enc_reduced_le_parent {n n' : ℕ} {S : List ℕ} {vals : List Bo
 encoded solver input `(n', sys')` no longer than the parent `encBranchInput (n, S, sys)`. -/
 theorem length_enc_reduced_le {n n' : ℕ} {S : List ℕ} {vals : List Bool}
     {sys sys' : List (List (List ℕ))} (hred : prepareBranch n S vals sys = .reduced n' sys') :
-    (encPair encUnary encSparseSystem (n', sys')).length ≤
+    (encProd encUnary encSparseSystem (n', sys')).length ≤
       (encBranchInput (n, S, sys)).length := by
   refine (length_enc_reduced_le_parent hred).trans ?_
   enc_len [encBranchInput]
@@ -1008,14 +1039,14 @@ on `.reduced n' sys'` outcomes, while `.contradiction` emits `0` and `.tautology
 via `BooleanFold.clock` in linear time and space. -/
 noncomputable def branchCountCertificate {solver : ℕ → List (List (List ℕ)) → ℕ}
     (csolver : NativeCertificate (fun p : ℕ × List (List (List ℕ)) => solver p.1 p.2)
-      (encPair encUnary encSparseSystem) encNat) :
+      (encProd encUnary encSparseSystem) encNat) :
     NativeCertificate (branchCountOracle solver) encBranchOutcome encNat :=
   let encSys := encList (encList (encList encNat))
-  let encInner := encPair encUnary (encOption encSys)
+  let encInner := encProd encUnary (encOption encSys)
   let cpair : NativeCertificate
       (fun (((n, _), sys) :
           (ℕ × Option (List (List (List ℕ)))) × List (List (List ℕ))) => (n, sys))
-      (encPair encInner encSys) (encPair encUnary encSys) :=
+      (encProd encInner encSys) (encProd encUnary encSys) :=
     ((NativeCertificate.linear (ComputableInO.fst encInner encSys)).fst).prod
       (NativeCertificate.payload encInner encSys)
   let innerCert : NativeCertificate
@@ -1033,7 +1064,7 @@ noncomputable def branchCountCertificate {solver : ℕ → List (List (List ℕ)
 
 private theorem branchCountCertificate_bounds {solver : ℕ → List (List (List ℕ)) → ℕ}
     (csolver : NativeCertificate (fun p : ℕ × List (List (List ℕ)) => solver p.1 p.2)
-      (encPair encUnary (encList (encList (encList encNat)))) encNat) (o : BranchOutcome) :
+      (encProd encUnary (encList (encList (encList encNat)))) encNat) (o : BranchOutcome) :
     (branchCountCertificate csolver).time o ≤
         20 * (encBranchOutcome o).length + 5 + reducedCost csolver.time o ∧
       (branchCountCertificate csolver).space o ≤
@@ -1055,7 +1086,7 @@ private theorem branchCountCertificate_bounds {solver : ℕ → List (List (List
 theorem computableInPolyTime_prepareStep :
     ComputableInPolyTime (fun p : PrepareStepInput =>
       prepareBranch p.inp.numVars p.inp.vars p.vals p.inp.system)
-      (BooleanFold.encCallbackInput (encPair encBranchInput encNat)) encBranchOutcome := by
+      (BooleanFold.encCallbackInput (encProd encBranchInput encNat)) encBranchOutcome := by
   unfold encBranchInput; fun_prop
 private theorem computableInPolyTime_dim :
     ComputableInPolyTime (fun inp : BranchInput => inp.2.1.length) encBranchInput encUnary := by
@@ -1066,32 +1097,32 @@ private noncomputable def binaryAddCert :=
   NativeCertificate.ofPolyTime ComputableInPolyTime.binary_add
 private noncomputable def dimCert := NativeCertificate.ofPolyTime computableInPolyTime_dim
 private noncomputable def initAccCert : NativeCertificate (fun inp : BranchInput => (inp, 0))
-    encBranchInput (encPair encBranchInput encNat) :=
+    encBranchInput (encProd encBranchInput encNat) :=
   (NativeCertificate.linear (.of_eq fun _ => rfl)).prod (NativeCertificate.const 0)
 private noncomputable def prepVisitCert := NativeCertificate.ofPolyTime
-  (BooleanFold.prepare_polyTime (encB := encPair encBranchInput encNat))
+  (BooleanFold.prepare_polyTime (encB := encProd encBranchInput encNat))
 
 /-- Per-branch native callback certificate for `branchBody solver` (for a fixed `solver`). -/
 noncomputable def branchBodyCertificate {solver : ℕ → List (List (List ℕ)) → ℕ}
     (csolver : NativeCertificate (fun p : ℕ × List (List (List ℕ)) => solver p.1 p.2)
-      (encPair encUnary encSparseSystem) encNat) :
+      (encProd encUnary encSparseSystem) encNat) :
     NativeCertificate (branchBody solver)
-      (BooleanFold.encCallbackInput (encPair encBranchInput encNat))
-      (encPair encBranchInput encNat) :=
-  let cpay := NativeCertificate.payload (encPair encUnary encBits) (encPair encBranchInput encNat)
+      (BooleanFold.encCallbackInput (encProd encBranchInput encNat))
+      (encProd encBranchInput encNat) :=
+  let cpay := NativeCertificate.payload (encProd encUnary encBits) (encProd encBranchInput encNat)
   (cpay.fst).prod
     (binaryAddCert.comp ((cpay.snd).prod ((branchCountCertificate csolver).comp prepareStepCert)))
 /-- Full streaming native certificate for `streamBranches solver` (for a fixed `solver`). -/
 noncomputable def certificate {solver : ℕ → List (List (List ℕ)) → ℕ}
     (csolver : NativeCertificate (fun p : ℕ × List (List (List ℕ)) => solver p.1 p.2)
-      (encPair encUnary encSparseSystem) encNat) :
+      (encProd encUnary encSparseSystem) encNat) :
     NativeCertificate (streamBranches solver)
-      encBranchInput (BooleanFold.encStreamState (encPair encBranchInput encNat)) :=
+      encBranchInput (BooleanFold.encStreamState (encProd encBranchInput encNat)) :=
   BooleanFold.certificate dimCert initAccCert (branchBodyCertificate csolver)
 /-- Full streaming native certificate for `countByBranching solver` (for a fixed `solver`). -/
 noncomputable def countCertificate {solver : ℕ → List (List (List ℕ)) → ℕ}
     (csolver : NativeCertificate (fun p : ℕ × List (List (List ℕ)) => solver p.1 p.2)
-      (encPair encUnary encSparseSystem) encNat) :
+      (encProd encUnary encSparseSystem) encNat) :
     NativeCertificate (countByBranching solver) encBranchInput encNat :=
   (((certificate csolver).snd).snd).snd
 private theorem length_le_encBranchInput (inp : BranchInput) :
@@ -1161,7 +1192,7 @@ private theorem le_monoPolyBound {α : Type*} {size u : α → ℕ}
 
 private noncomputable def visitOverhead (L : ℕ) : ℕ :=
   let hpv := NativeCertificate.ofPolyTime_isPolynomial
-    (BooleanFold.prepare_polyTime (encB := encPair encBranchInput encNat))
+    (BooleanFold.prepare_polyTime (encB := encProd encBranchInput encNat))
   let hps := NativeCertificate.ofPolyTime_isPolynomial computableInPolyTime_prepareStep
   let hadd := NativeCertificate.ofPolyTime_isPolynomial ComputableInPolyTime.binary_add
   17 * L + 18 + monoPolyBound hpv.1 (5 * L + 5) + monoPolyBound hpv.2 (5 * L + 5) +
@@ -1181,10 +1212,10 @@ noncomputable def stepOverhead (L : ℕ) : ℕ :=
 
 private theorem branchBodyCertificate_eq {solver : ℕ → List (List (List ℕ)) → ℕ}
     (csolver : NativeCertificate (fun p : ℕ × List (List (List ℕ)) => solver p.1 p.2)
-      (encPair encUnary (encList (encList (encList encNat)))) encNat)
+      (encProd encUnary (encList (encList (encList encNat)))) encNat)
     (q : (ℕ × List Bool) × (BranchInput × ℕ)) :
     let o := prepareBranch q.2.1.1 q.2.1.2.1 q.1.2 q.2.1.2.2
-    let lq := (encPair (encPair encUnary encBits) (encPair encBranchInput encNat) q).length
+    let lq := (encProd (encProd encUnary encBits) (encProd encBranchInput encNat) q).length
     (branchBodyCertificate csolver).time q =
         2 * lq + prepareStepCert.time q + (branchCountCertificate csolver).time o +
           binaryAddCert.time (q.2.2, branchCountOracle solver o) ∧
@@ -1200,7 +1231,7 @@ private theorem branchBodyCertificate_eq {solver : ℕ → List (List (List ℕ)
 
 private theorem branch_step_bounds {solver : ℕ → List (List (List ℕ)) → ℕ}
     (csolver : NativeCertificate (fun p : ℕ × List (List (List ℕ)) => solver p.1 p.2)
-      (encPair encUnary (encList (encList (encList encNat)))) encNat)
+      (encProd encUnary (encList (encList (encList encNat)))) encNat)
     {R_solver Q_solver : BranchInput → ℕ}
     (hbound : ∀ (inp : BranchInput) idx, idx < 2 ^ inp.2.1.length → ∀ n' sys',
       prepareBranch inp.1 inp.2.1 (lowBits inp.2.1.length idx) inp.2.2 = .reduced n' sys' →
@@ -1215,7 +1246,7 @@ private theorem branch_step_bounds {solver : ℕ → List (List (List ℕ)) → 
     let L := (encBranchInput inp).length
     let st := BooleanFold.runPrefix (branchBody solver) inp.2.1.length j (inp, 0)
     let vcert := BooleanFold.visitCertificate (branchBodyCertificate csolver)
-    (encPair encUnary (encPair encBranchInput encNat) st.2).length ≤ 4 * L + 1 ∧
+    (encProd encUnary (encProd encBranchInput encNat) st.2).length ≤ 4 * L + 1 ∧
       vcert.time st ≤ visitOverhead L + R_solver inp ∧
       vcert.space st ≤ visitOverhead L + Q_solver inp := by
   intro L st vcert
@@ -1231,25 +1262,25 @@ private theorem branch_step_bounds {solver : ℕ → List (List (List ℕ)) → 
   have hlen_accSum : (encNat st.2.2.2).length ≤ L := by
     have h := length_encNat_le_of_le_two_pow hsum_le
     omega
-  have hlen_acc : (encPair encBranchInput encNat st.2.2).length ≤ 3 * L + 1 := by
-    grind [length_encPair]
+  have hlen_acc : (encProd encBranchInput encNat st.2.2).length ≤ 3 * L + 1 := by
+    grind [length_encProd]
   have hst1 : st.1 = j := IndexFold.run_index _ _ _
   have hst21 : st.2.1 = inp.2.1.length := BooleanFold.prefix_width _ _ _ _
-  have hlen_inner : (encPair encUnary (encPair encBranchInput encNat) st.2).length ≤ 4 * L + 1 := by
-    rw [show st.2 = (inp.2.1.length, st.2.2) from Prod.ext hst21 rfl, length_encPair,
+  have hlen_inner : (encProd encUnary (encProd encBranchInput encNat) st.2).length ≤ 4 * L + 1 := by
+    rw [show st.2 = (inp.2.1.length, st.2.2) from Prod.ext hst21 rfl, length_encProd,
       encUnary_apply, List.length_replicate]; dsimp only; omega
-  have hlen_state : (encPair encNat (encPair encUnary (encPair encBranchInput encNat)) st).length ≤
+  have hlen_state : (encProd encNat (encProd encUnary (encProd encBranchInput encNat)) st).length ≤
       5 * L + 5 := by
-    have h := BooleanFold.length_prefix_le (encB := encPair encBranchInput encNat)
+    have h := BooleanFold.length_prefix_le (encB := encProd encBranchInput encNat)
       (branchBody solver) inp.2.1.length j (3 * L + 1) (inp, 0) hj hlen_acc
-    change (encPair encNat (encPair encUnary (encPair encBranchInput encNat)) st).length ≤ _ at h
+    change (encProd encNat (encProd encUnary (encProd encBranchInput encNat)) st).length ≤ _ at h
     omega
   let q : (ℕ × List Bool) × (BranchInput × ℕ) := ((st.2.1, lowBits st.2.1 st.1), st.2.2)
-  have hlen_q : (encPair (encPair encUnary encBits) (encPair encBranchInput encNat) q).length ≤
+  have hlen_q : (encProd (encProd encUnary encBits) (encProd encBranchInput encNat) q).length ≤
       6 * L + 4 := by
-    have h := BooleanFold.length_callback_input (encB := encPair encBranchInput encNat)
+    have h := BooleanFold.length_callback_input (encB := encProd encBranchInput encNat)
       st.2.1 st.1 st.2.2
-    change (encPair (encPair encUnary encBits) (encPair encBranchInput encNat) q).length = _ at h
+    change (encProd (encProd encUnary encBits) (encProd encBranchInput encNat) q).length = _ at h
     rw [hst21] at h; omega
   let idx' := if j < 2 ^ inp.2.1.length then j else 0
   have hidx'_lt : idx' < 2 ^ inp.2.1.length := by
@@ -1276,10 +1307,10 @@ private theorem branch_step_bounds {solver : ℕ → List (List (List ℕ)) → 
   have hlen_bc : (encNat (branchCountOracle solver o)).length ≤ L := by
     have h := length_encNat_le_of_le_two_pow hbc_le
     omega
-  have hlen_add : (encPair encNat encNat (q.2.2, branchCountOracle solver o)).length ≤ 3 * L + 1 :=
-    by rw [show q.2.2 = st.2.2.2 from rfl, length_encPair]; dsimp only; omega
+  have hlen_add : (encProd encNat encNat (q.2.2, branchCountOracle solver o)).length ≤ 3 * L + 1 :=
+    by rw [show q.2.2 = st.2.2.2 from rfl, length_encProd]; dsimp only; omega
   let hpv := NativeCertificate.ofPolyTime_isPolynomial
-    (BooleanFold.prepare_polyTime (encB := encPair encBranchInput encNat))
+    (BooleanFold.prepare_polyTime (encB := encProd encBranchInput encNat))
   let hps := NativeCertificate.ofPolyTime_isPolynomial computableInPolyTime_prepareStep
   let hadd := NativeCertificate.ofPolyTime_isPolynomial ComputableInPolyTime.binary_add
   have hpvT := le_monoPolyBound hpv.1 st hlen_state
@@ -1289,7 +1320,7 @@ private theorem branch_step_bounds {solver : ℕ → List (List (List ℕ)) → 
   have haddT := le_monoPolyBound hadd.1 _ hlen_add; have haddS := le_monoPolyBound hadd.2 _ hlen_add
   obtain ⟨hbcT, hbcS⟩ := branchCountCertificate_bounds csolver o
   obtain ⟨hbodyT, hbodyS⟩ := branchBodyCertificate_eq csolver q
-  let sL := (encPair encNat (encPair encUnary (encPair encBranchInput encNat)) st).length
+  let sL := (encProd encNat (encProd encUnary (encProd encBranchInput encNat)) st).length
   let bcert := branchBodyCertificate csolver
   have hvT : vcert.time st = sL + (prepVisitCert.time st + bcert.time q) := rfl
   have hvS : vcert.space st = sL + (prepVisitCert.space st + bcert.space q) := rfl
@@ -1313,7 +1344,7 @@ private theorem branch_step_bounds {solver : ℕ → List (List (List ℕ)) → 
 (stepOverhead |inp| + R_solver inp))` and workspace `O(stepOverhead |inp| + Q_solver inp)`. -/
 theorem streamBranches_computableInO {solver : ℕ → List (List (List ℕ)) → ℕ}
     (csolver : NativeCertificate (fun p : ℕ × List (List (List ℕ)) => solver p.1 p.2)
-      (encPair encUnary encSparseSystem) encNat)
+      (encProd encUnary encSparseSystem) encNat)
     (R_solver Q_solver : BranchInput → ℕ)
     (hbound : ∀ (inp : BranchInput) idx,
       idx < 2 ^ inp.vars.length → ∀ n' sys',
@@ -1331,7 +1362,7 @@ theorem streamBranches_computableInO {solver : ℕ → List (List (List ℕ)) �
         .reduced n' sys' →
       csolver.space (n', sys') ≤ Q_solver inp) :
     ComputableInO (streamBranches solver)
-      encBranchInput (BooleanFold.encStreamState (encPair encBranchInput encNat))
+      encBranchInput (BooleanFold.encStreamState (encProd encBranchInput encNat))
       (fun inp =>
         stepOverhead (encBranchInput inp).length +
           (2 ^ inp.vars.length + 1) * (stepOverhead (encBranchInput inp).length + R_solver inp))
@@ -1379,7 +1410,7 @@ theorem streamBranches_computableInO {solver : ℕ → List (List (List ℕ)) �
 Q_solver inp)` (with no `2 ^ |S|` factor in workspace). -/
 theorem countByBranching_computableInO {solver : ℕ → List (List (List ℕ)) → ℕ}
     (csolver : NativeCertificate (fun p : ℕ × List (List (List ℕ)) => solver p.1 p.2)
-      (encPair encUnary encSparseSystem) encNat)
+      (encProd encUnary encSparseSystem) encNat)
     (R_solver Q_solver : BranchInput → ℕ)
     (hbound : ∀ (inp : BranchInput) idx,
       idx < 2 ^ inp.vars.length → ∀ n' sys',
@@ -1402,8 +1433,8 @@ theorem countByBranching_computableInO {solver : ℕ → List (List (List ℕ)) 
           (2 ^ inp.vars.length + 1) * (stepOverhead (encBranchInput inp).length + R_solver inp))
       (fun inp => stepOverhead (encBranchInput inp).length + Q_solver inp) :=
   (ComputableInO.snd encBranchInput encNat).comp_linear <|
-    (ComputableInO.snd encUnary (encPair encBranchInput encNat)).comp_linear <|
-      (ComputableInO.snd encNat (encPair encUnary (encPair encBranchInput encNat))).comp_linear
+    (ComputableInO.snd encUnary (encProd encBranchInput encNat)).comp_linear <|
+      (ComputableInO.snd encNat (encProd encUnary (encProd encBranchInput encNat))).comp_linear
         (streamBranches_computableInO csolver R_solver Q_solver hbound hR hQ)
 
 /-- Polynomial-workspace preservation: whenever `Q_solver` is polynomially bounded in the encoded

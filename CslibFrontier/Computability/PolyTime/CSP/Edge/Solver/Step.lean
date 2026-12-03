@@ -64,13 +64,13 @@ attribute [local fun_prop] EdgeForest.encInput_body_polyTime EdgeForest.encInput
   Contraction.computableInPolyTime_contractWith Contraction.computableInPolyTime_referenceRowsWith
 
 /-- Complete original input is framed, followed by the native meeting code. -/
-abbrev encEventArgs := encPair EdgeForest.encInput encMeetingCode
+abbrev encEventArgs := encProd EdgeForest.encInput encMeetingCode
 
 /-- Native preparation, honest whole-instance contraction and reference construction, on every
 raw meeting and finite buffer. No hidden contraction or preparation provider is assumed. -/
 theorem computableInPolyTime_push : ComputableInPolyTime
     (fun p : EdgeForest.Input × MeetingCode => push p.1 p.2)
-    encEventArgs (encOption (encPair encFrame EdgeForest.encInput)) := by
+    encEventArgs (encOption (encProd encFrame EdgeForest.encInput)) := by
   unfold push
   have hb := NativeForest.computableInPolyTime_blossom.comp
     (show ComputableInPolyTime (fun p : EdgeForest.Input × MeetingCode => (p.1.body, p.2))
@@ -92,19 +92,19 @@ theorem computableInPolyTime_augment : ComputableInPolyTime
 /-- Native arbitrary-comparison lifting from a stored prepared parent frame. -/
 theorem computableInPolyTime_lift : ComputableInPolyTime
     (fun p : Frame × List Bool => lift p.1 p.2)
-    (encPair encFrame (encList encBool)) (encOption (encList encBool)) := by
+    (encProd encFrame (encList encBool)) (encOption (encList encBool)) := by
   unfold lift
   simpa only [Function.comp_def] using NativeLifting.computableInPolyTime_liftComparison.comp
     (show ComputableInPolyTime
       (fun p : Frame × List Bool => (p.1.parent, p.1.cycle, p.2))
-      (encPair encFrame (encList encBool)) NativeLifting.encComparisonArgs from by fun_prop)
+      (encProd encFrame (encList encBool)) NativeLifting.encComparisonArgs from by fun_prop)
 
 private theorem poly_pushWith {α : Type} {e : α ↪ List Bool}
     {input : α → EdgeForest.Input} {event : α → MeetingCode}
     (hi : ComputableInPolyTime input e EdgeForest.encInput)
     (he : ComputableInPolyTime event e encMeetingCode) :
     ComputableInPolyTime (fun a => push (input a) (event a)) e
-      (encOption (encPair encFrame EdgeForest.encInput)) := by
+      (encOption (encProd encFrame EdgeForest.encInput)) := by
   simpa only [Function.comp_def] using computableInPolyTime_push.comp (hi.prod he)
 private theorem poly_augmentWith {α : Type} {e : α ↪ List Bool}
     {input : α → EdgeForest.Input} {event : α → MeetingCode}
@@ -149,7 +149,7 @@ private def eventStep (state : State) (result : EdgeForest.ResultCode) : State :
 
 private theorem poly_eventStep : ComputableInPolyTime
     (fun p : State × EdgeForest.ResultCode => eventStep p.1 p.2)
-    (encPair encState EdgeForest.encResultCode) encState := by
+    (encProd encState EdgeForest.encResultCode) encState := by
   unfold eventStep stopped
   fun_prop
 
@@ -183,12 +183,12 @@ private theorem poly_next : ComputableInPolyTime next encState encState := by
     (ComputableInPolyTime.snd encState (encOption (encList encBool)))
     (show ComputableInPolyTime
       (fun p : State × Option (List Bool) => stopped p.1 p.1.budget)
-      (encPair encState (encOption (encList encBool))) encState from by
+      (encProd encState (encOption (encList encBool))) encState from by
         unfold stopped; fun_prop)
   apply ComputableInPolyTime.optionElimWithInput
     (show ComputableInPolyTime
       (fun p : (State × Option (List Bool)) × List Bool => p.1.1.frames.head?)
-      (encPair (encPair encState (encOption (encList encBool))) (encList encBool))
+      (encProd (encProd encState (encOption (encList encBool))) (encList encBool))
       (encOption encFrame) from by fun_prop)
     (by fun_prop)
   fun_prop

@@ -163,11 +163,11 @@ private theorem computableInPolyTime_flatCompleteEdges :
   refine flatMapWithInput hrng (mapWithInput (hrng.comp (fst _ _)) ?_)
   have hrow : ComputableInPolyTime
       (fun p : (List (List ℕ) × ℕ) × ℕ => p.1.1.getD p.1.2 [])
-      (encPair (encPair (encList (encList encNat)) encUnary) encUnary) (encList encNat) := by
+      (encProd (encProd (encList (encList encNat)) encUnary) encUnary) (encList encNat) := by
     fun_prop
   have hw : ComputableInPolyTime
       (fun p : (List (List ℕ) × ℕ) × ℕ => dist p.1.1 p.1.2 p.2)
-      (encPair (encPair (encList (encList encNat)) encUnary) encUnary) encNat :=
+      (encProd (encProd (encList (encList encNat)) encUnary) encUnary) encNat :=
     listGetDWithInput hrow (snd _ _) 0
   exact encFlatEdge_mk_polyTime (by fun_prop) (by fun_prop) hw
 
@@ -267,22 +267,22 @@ private theorem length_encList_unary_mergeComp_le (comp : List ℕ) (u v : ℕ) 
 
 private theorem computableInPolyTime_mergeComp :
     ComputableInPolyTime (fun p : (List ℕ × ℕ) × ℕ => mergeComp p.1.1 p.1.2 p.2)
-      (encPair (encPair (encList encUnary) encUnary) encUnary) (encList encUnary) := by
+      (encProd (encProd (encList encUnary) encUnary) encUnary) (encList encUnary) := by
   unfold mergeComp
   have hcu : ComputableInPolyTime (fun p : (List ℕ × ℕ) × ℕ => p.1.1.getD p.1.2 0)
-      (encPair (encPair (encList encUnary) encUnary) encUnary) encUnary := by fun_prop
+      (encProd (encProd (encList encUnary) encUnary) encUnary) encUnary := by fun_prop
   have hcv : ComputableInPolyTime (fun p : (List ℕ × ℕ) × ℕ => p.1.1.getD p.2 0)
-      (encPair (encPair (encList encUnary) encUnary) encUnary) encUnary := by fun_prop
+      (encProd (encProd (encList encUnary) encUnary) encUnary) encUnary := by fun_prop
   have hm : ComputableInPolyTime
       (fun p : (List ℕ × ℕ) × ℕ => min (p.1.1.getD p.1.2 0) (p.1.1.getD p.2 0))
-      (encPair (encPair (encList encUnary) encUnary) encUnary) encUnary :=
+      (encProd (encProd (encList encUnary) encUnary) encUnary) encUnary :=
     unary_min.comp (hcu.prod hcv)
   refine mapWithInput (by fun_prop) ?_
   exact ite (by fun_prop) (hm.comp (fst _ _)) (snd _ _)
 
 private theorem computableInPolyTime_scanStep :
     ComputableInPolyTime (fun p : ScanState × FlatEdge => scanStep p.1 p.2)
-      (encPair encScanState encFlatEdge) encScanState := by
+      (encProd encScanState encFlatEdge) encScanState := by
   unfold scanStep
   refine ite (by fun_prop) (fst _ _) (encScanState_mk_polyTime ?_ ?_)
   · exact computableInPolyTime_mergeComp.comp
@@ -297,7 +297,7 @@ private theorem computableInPolyTime_flatKruskalEdges :
     encScanState_mk_polyTime (by fun_prop) (const [])
   have hstep : ComputableInPolyTime
       (fun p : (Bool × ScanState) × FlatEdge => scanStep p.1.2 p.2)
-      (encPair (encPair encBool encScanState) encFlatEdge) encScanState :=
+      (encProd (encProd encBool encScanState) encFlatEdge) encScanState :=
     computableInPolyTime_scanStep.comp
       (g := fun p : (Bool × ScanState) × FlatEdge => (p.1.2, p.2)) (by fun_prop)
   have hfold : ComputableInPolyTime
@@ -316,7 +316,7 @@ private theorem computableInPolyTime_flatKruskalEdges :
     · have hcomp := length_encList_unary_mergeComp_le s.comp e.u e.v
       have helem := SizedListEncoding.length_elem_le (encA := encFlatEdge)
         (encL := encList encFlatEdge) (flatSortEdges D) e he
-      simp only [encScanState_apply, length_encPair, encList_append, encList_cons, encList_nil,
+      simp only [encScanState_apply, length_encProd, encList_append, encList_cons, encList_nil,
         List.append_nil, List.length_append, length_delimit]
       omega
   exact (by fun_prop :
@@ -416,7 +416,7 @@ private theorem length_encList_unary_insertAfter (u v : ℕ) (t : List ℕ) :
 
 private theorem computableInPolyTime_insertAfter_unary :
     ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => insertAfter p.1.1 p.1.2 p.2)
-      (encPair (encPair encUnary encUnary) (encList encUnary)) (encList encUnary) := by
+      (encProd (encProd encUnary encUnary) (encList encUnary)) (encList encUnary) := by
   have heq : (fun p : (ℕ × ℕ) × List ℕ => insertAfter p.1.1 p.1.2 p.2) = fun p =>
       p.2.takeWhile (· != p.1.1) ++ (p.2.dropWhile (· != p.1.1)).take 1 ++
         p.1.2 :: (p.2.dropWhile (· != p.1.1)).tail :=
@@ -424,17 +424,17 @@ private theorem computableInPolyTime_insertAfter_unary :
   rw [heq]
   have hdw : ComputableInPolyTime
       (fun p : (ℕ × ℕ) × List ℕ => p.2.dropWhile (· != p.1.1))
-      (encPair (encPair encUnary encUnary) (encList encUnary)) (encList encUnary) := by fun_prop
+      (encProd (encProd encUnary encUnary) (encList encUnary)) (encList encUnary) := by fun_prop
   exact listAppend' (listAppend' (by fun_prop) (listTakeWithInput hdw (const 1)))
     (cons' (by fun_prop) ((listTail encUnary).comp hdw))
 
 private theorem computableInPolyTime_flatGrowOnce :
     ComputableInPolyTime (fun p : List FlatEdge × List ℕ => flatGrowOnce p.1 p.2)
-      (encPair (encList encFlatEdge) (encList encUnary)) (encList encUnary) := by
+      (encProd (encList encFlatEdge) (encList encUnary)) (encList encUnary) := by
   unfold flatGrowOnce
   have hfind : ComputableInPolyTime
       (fun p : List FlatEdge × List ℕ => p.1.find? (flatCrosses p.2))
-      (encPair (encList encFlatEdge) (encList encUnary)) (encOption encFlatEdge) := by
+      (encProd (encList encFlatEdge) (encList encUnary)) (encOption encFlatEdge) := by
     refine findWithInput (by fun_prop) ?_
     unfold flatCrosses
     fun_prop
@@ -455,7 +455,7 @@ private theorem length_encList_unary_flatGrowOnce_le (F : List FlatEdge) (t : Li
   | some e =>
     have he := SizedListEncoding.length_elem_le (encA := encFlatEdge)
       (encL := encList encFlatEdge) F e (List.mem_of_find?_eq_some h)
-    simp only [encFlatEdge_apply, length_encPair, encUnary_apply, List.length_replicate] at he
+    simp only [encFlatEdge_apply, length_encProd, encUnary_apply, List.length_replicate] at he
     simp only [Option.elim_some, flatGrowStep]
     split_ifs
     · rw [length_encList_unary_insertAfter]; omega

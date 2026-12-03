@@ -91,17 +91,17 @@ private theorem exists_signInput_length_bound (S : IndexedSignatureScheme) :
       ComputableInPolyTime pkB encUnary encUnary ∧
       ∀ n, ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support, ∀ u ≤ 1, ∀ msg,
         TreeMsg S n msg →
-        (encPair encBits (encPair encUnary encBits) (keys.2, u, msg)).length + 1 ≤
+        (encProd encBits (encProd encUnary encBits) (keys.2, u, msg)).length + 1 ≤
           3 * pkB n + n + 5 := by
   obtain ⟨ck, dk, hkgLen⟩ := S.keyGen_ppt.length_le
   simp only [encUnary_apply, List.length_replicate] at hkgLen
   refine ⟨fun n => ck * (n + 1) ^ dk, by fun_prop, fun n keys hkeys u hu msg hmsg => ?_⟩
   have hskLen : keys.2.length ≤ ck * (n + 1) ^ dk :=
-    (length_le_encPair_right encBits encBits keys).trans (hkgLen n keys hkeys)
+    (length_le_encProd_right encBits encBits keys).trans (hkgLen n keys hkeys)
   have hmsgLen : msg.length ≤ ck * (n + 1) ^ dk + n := by
     rcases hmsg with rfl | ⟨keys', hkeys', rfl⟩
     · omega
-    · have hk' := (length_le_encPair_left encBits encBits keys').trans (hkgLen n keys' hkeys')
+    · have hk' := (length_le_encProd_left encBits encBits keys').trans (hkgLen n keys' hkeys')
       simp only [encBits_apply] at hk'
       omega
   enc_len
@@ -115,16 +115,16 @@ theorem length_signInput (path : List Bool) (u : ℕ) :
 
 theorem keyInput_injective : Function.Injective keyInput := by
   intro p q h
-  exact (Prod.mk.inj ((encPair encBool encBits).injective h)).2
+  exact (Prod.mk.inj ((encProd encBool encBits).injective h)).2
 
 theorem signInput_injective {p q : List Bool} {u v : ℕ} (h : signInput p u = signInput q v) :
     p = q ∧ u = v :=
-  Prod.mk.inj (Prod.mk.inj ((encPair encBool (encPair encBits encUnary)).injective h)).2
+  Prod.mk.inj (Prod.mk.inj ((encProd encBool (encProd encBits encUnary)).injective h)).2
 
 theorem keyInput_ne_signInput (p q : List Bool) (u : ℕ) : keyInput p ≠ signInput q u := by
   intro h
   have hu := congrArg undelimit h
-  simp only [keyInput, signInput, encPair_apply, undelimit_delimit_append] at hu
+  simp only [keyInput, signInput, encProd_apply, undelimit_delimit_append] at hu
   exact Bool.false_ne_true (encBool.injective hu)
 
 theorem padRequest_keyInput_injective {M d : ℕ} (hM : 2 * d + 4 ≤ M) {p q : List Bool}
@@ -291,7 +291,7 @@ once any leaf is sampled twice. -/
 @[expose] noncomputable def lazyTreeGame (S : IndexedSignatureScheme) (depth : ℕ → ℕ)
     (adversary : Forger) (n : ℕ) : ProbComp Bool := do
   let root ← S.keyGen n
-  let pk := encPair encUnary encBits (n, root.1)
+  let pk := encProd encUnary encBits (n, root.1)
   let init : LazyTreeState := ⟨⟨[([], root)], []⟩, ⟨[], [], false⟩⟩
   let (msig, state) ← (OracleComp.interpret
     (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
@@ -340,7 +340,7 @@ bits. -/
     (keys : List (List Bool × List Bool)) (target sigCap idx u : ℕ) (msg : List Bool) :
     WordOracleComp Unit (List Bool) :=
   if idx = target then
-    List.take sigCap <$> ProbOracleComp.query ((), encPair encUnary encBits (u, msg))
+    List.take sigCap <$> ProbOracleComp.query ((), encProd encUnary encBits (u, msg))
   else
     List.take sigCap <$> ProbOracleComp.sample (S.sign (keys.getD idx ([], [])).2 u msg)
 
@@ -436,7 +436,7 @@ final message signature `(u, msg, last)` (when at depth `d - 1`). -/
     (depth slotBound sigCap : ℕ → ℕ) (adversary : Forger) (target : ℕ) : IndexedForger :=
   fun n vk => do
     let keys ← ProbOracleComp.sample (plantNodeKeys S slotBound n target vk)
-    let pk := encPair encUnary encBits (n, (keys.getD 0 ([], [])).1)
+    let pk := encProd encUnary encBits (n, (keys.getD 0 ([], [])).1)
     let (msig, state) ← (OracleComp.interpret
       (OracleComp.sumHandler (fun j => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin j)))
         (plantedTreeHandler S depth keys target (sigCap n) n))

@@ -70,9 +70,9 @@ and running `V` on `f a` and the prefix of length `q(|f a|)` of a string is comp
 polynomial time. -/
 theorem exists_truncated_verifier {encC : γ ↪ List Bool} {f : α → β}
     (hf : ComputableInPolyTime f enc encB) (q : Polynomial ℕ) {V : β × List Bool → γ}
-    (hV : ComputableInPolyTime V (encPair encB encBits) encC) :
+    (hV : ComputableInPolyTime V (encProd encB encBits) encC) :
     ∃ (P : Polynomial ℕ) (V' : α × List Bool → γ),
-      ComputableInPolyTime V' (encPair enc encBits) encC ∧
+      ComputableInPolyTime V' (encProd enc encBits) encC ∧
       (∀ a, q.eval (encB (f a)).length ≤ P.eval (enc a).length) ∧
       ∀ a w, V' (a, w) = V (f a, w.take (q.eval (encB (f a)).length)) := by
   have hq : ComputableInPolyTime (fun a => q.eval (encB (f a)).length) enc encUnary :=

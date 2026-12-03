@@ -41,6 +41,7 @@ polynomial clocks these are the verifier-based classes:
 ## Main results
 
 * `Cslib.Complexity.ParityTIME_mono`, `Cslib.Complexity.ModTIME_mono`: monotonicity in the clock.
+* `Cslib.Complexity.compl_mem_ParityTIME`: complementation within the same clock.
 * `Cslib.Complexity.ModTIME_two`: modulo two, a nonzero residue is oddness.
 * `Cslib.Complexity.mem_ParityP_iff_exists_mem_ParityTIME`,
   `Cslib.Complexity.mem_ModP_iff_exists_mem_ModTIME`: the polynomial-time unions.
@@ -70,6 +71,13 @@ def ModTIME (k : ℕ) (enc : α ↪ List Bool) (t : ℕ → ℕ) : Set (Set α) 
 /-- `ParityTIME` is monotone in the clock. -/
 theorem ParityTIME_mono {t₁ t₂ : ℕ → ℕ} (h : ∀ n, t₁ n ≤ t₂ n) :
     ParityTIME enc t₁ ⊆ ParityTIME enc t₂ := fun _ ⟨f, hf, hA⟩ => ⟨f, SharpTIME_mono h hf, hA⟩
+
+/-- Parity time is closed under complement at the same clock. A single additional accepting
+terminal branch flips the parity. -/
+theorem compl_mem_ParityTIME (hA : A ∈ ParityTIME enc t) : Aᶜ ∈ ParityTIME enc t := by
+  obtain ⟨f, hf, he⟩ := hA
+  refine ⟨fun a => f a + 1, SharpTIME.add hf SharpTIME.one_mem, fun a => ?_⟩
+  rw [Set.mem_compl_iff, he a, Nat.odd_add_one]
 
 /-- `ModTIME k` is monotone in the clock. -/
 theorem ModTIME_mono {t₁ t₂ : ℕ → ℕ} (h : ∀ n, t₁ n ≤ t₂ n) :

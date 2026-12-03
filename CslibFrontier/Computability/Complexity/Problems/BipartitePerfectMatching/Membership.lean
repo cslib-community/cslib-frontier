@@ -155,21 +155,21 @@ vertex. -/
 /-! ### Polynomial time -/
 
 /-- An edge list, as a list of pairs of unary natural numbers. -/
-abbrev encUnaryEdges : List (ℕ × ℕ) ↪ List Bool := encList (encPair encUnary encUnary)
+abbrev encUnaryEdges : List (ℕ × ℕ) ↪ List Bool := encList (encProd encUnary encUnary)
 
 /-- An edge, as a pair of unary natural numbers. -/
-private abbrev encEdge : ℕ × ℕ ↪ List Bool := encPair encUnary encUnary
+private abbrev encEdge : ℕ × ℕ ↪ List Bool := encProd encUnary encUnary
 
 /-- A labelling: a list of optional edge lists. -/
 private abbrev encLabelling : Labelling ↪ List Bool := encList (encOption (encList encEdge))
 
 /-- The input of a round: the word, the unary side length and the matching. -/
 private abbrev encRound : List Bool × ℕ × List (ℕ × ℕ) ↪ List Bool :=
-  encPair encBits (encPair encUnary (encList encEdge))
+  encProd encBits (encProd encUnary (encList encEdge))
 
 private theorem computableInPolyTime_labelStep : ComputableInPolyTime
     (fun p : (List Bool × ℕ × List (ℕ × ℕ)) × Labelling => labelStep p.1.1 p.1.2.1 p.1.2.2 p.2)
-    (encPair encRound encLabelling) encLabelling := by
+    (encProd encRound encLabelling) encLabelling := by
   simp only [labelStep, labelCandidates, adj]
   fun_prop
 
@@ -181,7 +181,7 @@ private theorem computableInPolyTime_initialLabelling : ComputableInPolyTime
 private theorem computableInPolyTime_augmentingPaths : ComputableInPolyTime
     (fun p : (List Bool × ℕ × List (ℕ × ℕ)) × Labelling =>
       augmentingPaths p.1.1 p.1.2.1 p.1.2.2 p.2)
-    (encPair encRound encLabelling) (encList (encList encEdge)) := by
+    (encProd encRound encLabelling) (encList (encList encEdge)) := by
   simp only [augmentingPaths, adj]
   fun_prop
 
@@ -271,9 +271,9 @@ private theorem length_encLabelling_le {n i : ℕ} {lab : Labelling} (h : Labell
 
 private theorem le_length_encRound (x : List Bool × ℕ × List (ℕ × ℕ)) :
     x.2.1 ≤ (encRound x).length := by
-  have h1 : (encPair encUnary (encList encEdge) x.2).length ≤ (encRound x).length :=
-    length_le_encPair_right encBits (encPair encUnary (encList encEdge)) x
-  have h2 := length_le_encPair_left encUnary (encList encEdge) x.2
+  have h1 : (encProd encUnary (encList encEdge) x.2).length ≤ (encRound x).length :=
+    length_le_encProd_right encBits (encProd encUnary (encList encEdge)) x
+  have h2 := length_le_encProd_left encUnary (encList encEdge) x.2
   simpa only [encUnary_apply, List.length_replicate] using h2.trans h1
 
 private theorem labelling_size_le_cubic {n i N : ℕ} (hi : i ≤ n) (hn : n ≤ N) :
@@ -326,7 +326,7 @@ private theorem computableInPolyTime_augmentStep : ComputableInPolyTime
       (computableInPolyTime_augmentingPaths.comp'
         (ComputableInPolyTime.id'.prod computableInPolyTime_labelling))
   have h : ComputableInPolyTime (fun p : List (ℕ × ℕ) × List (ℕ × ℕ) => augmentAlong p.1 p.2)
-      (encPair (encList encEdge) (encList encEdge)) (encList encEdge) := by
+      (encProd (encList encEdge) (encList encEdge)) (encList encEdge) := by
     polytime [augmentAlong]
   exact h.comp' (ComputableInPolyTime.prod (by polytime) hp)
 
@@ -336,13 +336,13 @@ attribute [local fun_prop] computableInPolyTime_augmentStep
 side length, with the matching written as a list of unary pairs. -/
 theorem computableInPolyTime_maximumMatching :
     ComputableInPolyTime (fun x : List Bool × ℕ => maximumMatching x.1 x.2)
-      (encPair encBits encUnary) encUnaryEdges := by
+      (encProd encBits encUnary) encUnaryEdges := by
   refine ComputableInPolyTime.iterateWith_of_bounded_growth ComputableInPolyTime.id'
     (ComputableInPolyTime.snd encBits encUnary) (ComputableInPolyTime.const [])
     (by polytime) (growth := fun x => (x.2 + 1) * (6 * x.2 + 1)) ?_ fun x M => ?_
   · refine PolyBounded.of_forall_le 7 2 fun x => ?_
-    have : x.2 ≤ (encPair encBits encUnary x).length := by
-      have := length_le_encPair_right encBits encUnary x
+    have : x.2 ≤ (encProd encBits encUnary x).length := by
+      have := length_le_encProd_right encBits encUnary x
       simp only [encUnary_apply, List.length_replicate] at this
       exact this
     nlinarith
@@ -359,7 +359,7 @@ attribute [local fun_prop] computableInPolyTime_maximumMatching
 
 private theorem computableInPolyTime_deciderAt :
     ComputableInPolyTime (fun x : List Bool × ℕ => deciderAt x.1 x.2)
-      (encPair encBits encUnary) encBool := by
+      (encProd encBits encUnary) encBool := by
   polytime [deciderAt, acceptsAt]
 
 private theorem computableInPolyTime_sqrt_length :

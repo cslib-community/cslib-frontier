@@ -16,6 +16,7 @@ import all CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Spec
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -84,6 +85,9 @@ private abbrev sepScratch (n : ℕ) : ℕ :=
 
 private abbrev sepWorkspace (n : ℕ) : ℕ :=
   2 + 3 * n + n * n + 2 * ((n + n + 2) * (n + n + 2)) + 2 * (n + n + 2) + n + n
+
+attribute [local wram_arith] sepWorkspace sepScratch sepOutAddr sepSideAddr sepSideBase sepOutBase
+  sepScrBase sepMatBase sepNodes ekScratch ekBound CtxFits
 
 private theorem length_encodeBoolVec {n : ℕ} (v : Vector Bool n) :
     (encodeBoolVec v).length = n := by
@@ -174,7 +178,7 @@ private theorem sepInit_mem_edge {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableR
 private theorem inputFits_encodeSepInput {n w : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
     (Z A B : Vector Bool n) (hw : Fits w (sepWorkspace n)) :
     InputFits w (encodeSepInput G Z A B) := by
-  have h1 : Fits w 1 := hw.of_le (by dsimp only [sepWorkspace]; omega)
+  have h1 : Fits w 1 := by wram_omega
   have hbv : ∀ (v : Vector Bool n) x, x ∈ encodeBoolVec v → Fits w x := by
     intro v x hx
     simp only [encodeBoolVec, List.mem_map] at hx
@@ -182,11 +186,10 @@ private theorem inputFits_encodeSepInput {n w : ℕ} (G : SimpleGraph (Fin n)) [
     split_ifs
     · exact h1
     · exact fits_zero w
-  refine ⟨hw.of_le (by rw [length_encodeSepInput]; dsimp only [sepWorkspace]; omega),
-    fun x hx => ?_⟩
+  refine ⟨by rw [length_encodeSepInput]; wram_omega, fun x hx => ?_⟩
   simp only [encodeSepInput, List.mem_cons, List.mem_append] at hx
   rcases hx with rfl | (((hx | hx) | hx) | hx)
-  · exact hw.of_le (by dsimp only [sepWorkspace]; omega)
+  · wram_omega
   · exact hbv Z x hx
   · exact hbv A x hx
   · exact hbv B x hx
@@ -264,11 +267,6 @@ private def sepProg (_ : Unit) : Memory.Prog ℕ := do
   let n ← Memory.read 1
   sepMain n
 
-local macro "sep_omega" : tactic => `(tactic| (
-  dsimp -failIfUnchanged only [sepWorkspace, sepScratch, sepOutAddr, sepSideAddr,
-    sepSideBase, sepOutBase, sepScrBase, sepMatBase, sepNodes, ekScratch, ekBound, CtxFits] at *
-  first | omega | nlinarith))
-
 private theorem clientResult_sepEdgeOuter (d : ℕ × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (sepEdgeOuter d) = d.2 + 1 := by
   unfold sepEdgeOuter
@@ -282,12 +280,11 @@ private theorem sepVertStep_realizes :
   realize
   all_goals
     obtain ⟨hw, hv⟩ := h
-    apply hw.of_le
     have h1 : (d.2 + d.1 + 2) * (d.1 + d.1 + 2) + 1 <
         (d.1 + d.1 + 2) * (d.1 + d.1 + 2) := List.mul_add_lt_sq (by omega) (by omega)
     have h2 : (d.2 + 2) * (d.1 + d.1 + 2) + (d.2 + d.1 + 2) <
         (d.1 + d.1 + 2) * (d.1 + d.1 + 2) := List.mul_add_lt_sq (by omega) (by omega)
-    sep_omega
+    wram_omega
 
 private theorem sepEdgeInner_realizes :
     Realizes .exact sepEdgeInner (WordEncoding.encode (α := (ℕ × ℕ) × ℕ))
@@ -298,11 +295,10 @@ private theorem sepEdgeInner_realizes :
   realize
   all_goals
     obtain ⟨hw, hu, hv⟩ := h
-    apply hw.of_le
     have h1 : d.1.2 * d.1.1 + d.2 < d.1.1 * d.1.1 := List.mul_add_lt_sq hu hv
     have h2 : (d.1.2 + d.1.1 + 2) * (d.1.1 + d.1.1 + 2) + (d.2 + 2) <
         (d.1.1 + d.1.1 + 2) * (d.1.1 + d.1.1 + 2) := List.mul_add_lt_sq (by omega) (by omega)
-    sep_omega
+    wram_omega
 
 private theorem sepEdgeOuter_realizes :
     Realizes .exact sepEdgeOuter (WordEncoding.encode (α := ℕ × ℕ))
@@ -312,12 +308,9 @@ private theorem sepEdgeOuter_realizes :
   realize [sepEdgeInner_realizes]
   all_goals
     obtain ⟨hw, hu⟩ := h
-    try (apply hw.of_le; sep_omega)
-  refine iterationSafe_of_stepInv _ _ w _ (fun rem (v : ℕ) _ => v + rem = d.1) ?_ (Nat.zero_add _)
-  intro rem v t hsum
-  dsimp only at hsum ⊢
-  refine ⟨⟨hw, hu, by omega⟩, ?_⟩
-  change v + 1 + rem = d.1; omega
+    try wram_omega
+  exact iterationSafe_of_stateless_step _ _ (fun _ hv _ => ⟨hw, hu, hv⟩)
+    (fun _ _ _ => rfl) _ _ _ (Nat.zero_add _).le
 
 private theorem sepExtractStep_realizes :
     Realizes .exact sepExtractStep (WordEncoding.encode (α := ℕ × ℕ))
@@ -327,7 +320,7 @@ private theorem sepExtractStep_realizes :
   realize
   all_goals
     obtain ⟨hw, hv⟩ := h
-    apply hw.of_le; sep_omega
+    wram_omega
 
 private theorem sepMain_realizes :
     Realizes .exact sepMain (WordEncoding.encode (α := ℕ)) (WordEncoding.encode (α := ℕ))
@@ -338,24 +331,12 @@ private theorem sepMain_realizes :
     ekProg_realizes, sepExtractStep_realizes]
   all_goals
     obtain ⟨hw, hwB⟩ := h
-    try (apply hw.of_le; sep_omega)
-    try sep_omega
-  · refine iterationSafe_of_stepInv _ _ w _ (fun rem (v : ℕ) _ => v + rem = d) ?_ (Nat.zero_add _)
-    intro rem v t hsum
-    dsimp only at hsum ⊢
-    refine ⟨⟨hw, by omega⟩, ?_⟩
-    change v + 1 + rem = d; omega
-  · refine iterationSafe_of_stepInv _ _ w _ (fun rem (u : ℕ) _ => u + rem = d) ?_ (Nat.zero_add _)
-    intro rem u t hsum
-    dsimp only at hsum ⊢
-    refine ⟨⟨hw, by omega⟩, ?_⟩
-    rw [clientResult_sepEdgeOuter]; dsimp only; omega
-  · refine ⟨by sep_omega, hw.of_le (by sep_omega), hwB⟩
-  · refine iterationSafe_of_stepInv _ _ w _ (fun rem (v : ℕ) _ => v + rem = d) ?_ (Nat.zero_add _)
-    intro rem v t hsum
-    dsimp only at hsum ⊢
-    refine ⟨⟨hw, by omega⟩, ?_⟩
-    change v + 1 + rem = d; omega
+    try wram_omega
+    try
+      exact iterationSafe_of_stateless_step _ _ (fun _ hi _ => ⟨hw, hi⟩)
+        (fun _ _ _ => rfl) _ _ _ (Nat.zero_add _).le
+  exact iterationSafe_of_stateless_step _ _ (fun _ hi _ => ⟨hw, hi⟩)
+    (fun _ _ _ => by exact clientResult_sepEdgeOuter _ _) _ _ _ (Nat.zero_add _).le
 
 private theorem sepProg_realizes :
     Realizes .exact sepProg (WordEncoding.encode (α := Unit)) (WordEncoding.encode (α := ℕ))
@@ -365,9 +346,7 @@ private theorem sepProg_realizes :
   realize [sepMain_realizes]
   all_goals
     obtain ⟨hw, hwB⟩ := h
-    first
-    | exact hw.of_le (by sep_omega)
-    | exact hwB
+    wram_omega
 
 private theorem memoryCost_sepMain_le (n : ℕ) (s : Memory.State) :
     memoryCost (sepMain n) s ≤ 5200 * (n + 1) ^ 5 := by
@@ -430,34 +409,34 @@ private theorem validHistory_sepMain {w n : ℕ} {st : Memory.State}
   dsimp only
   have halloc : (Memory.spec w).ValidHistory st
       ((Memory.spec w).clientHistory st (Memory.alloc (sepScratch n))) :=
-    validHistory_alloc (by rw [hfr]; exact hw.of_le (by sep_omega))
+    validHistory_alloc (by wram_omega)
   refine validHistory_bind_step halloc ?_
   set s1 := (Memory.spec 0).clientState st (Memory.alloc (sepScratch n))
   have hs1 : SepReady w n s1 :=
     ⟨wellFormed_clientState hwf halloc,
-      by change sepWorkspace n ≤ st.frontier + sepScratch n; rw [hfr]; sep_omega⟩
+      by change sepWorkspace n ≤ st.frontier + sepScratch n; wram_omega⟩
   have hfill := validHistory_fillConstProg (base := sepMatBase n) (val := 0)
-    (count := sepNodes n * sepNodes n) hs1.1 (by have := hs1.2; sep_omega) (fits_zero w)
+    (count := sepNodes n * sepNodes n) hs1.1 (by wram_omega [hs1.2]) (fits_zero w)
   refine validHistory_bind_step hfill ?_
   set s2 := (Memory.spec 0).clientState s1
     (fillConstProg (sepMatBase n) 0 (sepNodes n * sepNodes n))
   have hs2 : SepReady w n s2 := MonotoneMemInv.pres hs1 hfill
-  have h1fit : Fits w 1 := hw.of_le (by sep_omega)
-  have hn1fit : Fits w (n + 1) := hw.of_le (by sep_omega)
+  have h1fit : Fits w 1 := by wram_omega
+  have hn1fit : Fits w (n + 1) := by wram_omega
   have hvert : (Memory.spec w).ValidHistory s2
       ((Memory.spec w).clientHistory s2 (iterate sepVertStep n n 0)) := by
     refine validHistory_iterate_nat (Inv := SepReady w n) n 0 (fun v hv t ht => ⟨?_, ?_⟩) hs2
     · unfold sepVertStep
       have h1 : (v + n + 2) * sepNodes n + 1 < sepNodes n * sepNodes n :=
-        List.mul_add_lt_sq (by dsimp only [sepNodes]; omega) (by dsimp only [sepNodes]; omega)
+        List.mul_add_lt_sq (by wram_omega) (by wram_omega)
       have h2 : (v + 2) * sepNodes n + (v + n + 2) < sepNodes n * sepNodes n :=
-        List.mul_add_lt_sq (by dsimp only [sepNodes]; omega) (by dsimp only [sepNodes]; omega)
-      iterate 3 refine validHistory_read_bind (by have := ht.2; sep_omega) ?_
-      refine validHistory_write_bind (by have := ht.2; sep_omega)
+        List.mul_add_lt_sq (by wram_omega) (by wram_omega)
+      iterate 3 refine validHistory_read_bind (by wram_omega [ht.2]) ?_
+      refine validHistory_write_bind (by wram_omega [ht.2])
         (by split_ifs <;> first | exact fits_zero w | exact hn1fit) ?_
-      refine validHistory_write_bind (by have := ht.2; sep_omega)
+      refine validHistory_write_bind (by wram_omega [ht.2])
         (by split_ifs <;> first | exact fits_zero w | exact hn1fit) ?_
-      exact validHistory_write_bind (by have := ht.2; sep_omega)
+      exact validHistory_write_bind (by wram_omega [ht.2])
         (by split_ifs <;> first | exact h1fit | exact fits_zero w) (validHistory_pure _ _ _)
     · rfl
   refine validHistory_bind_step hvert ?_
@@ -467,16 +446,16 @@ private theorem validHistory_sepMain {w n : ℕ} {st : Memory.State}
       ((Memory.spec w).clientHistory s3 (iterate sepEdgeOuter n n 0)) := by
     refine validHistory_iterate_nat (Inv := SepReady w n) n 0 (fun u hu t ht => ⟨?_, ?_⟩) hs3
     · unfold sepEdgeOuter
-      refine validHistory_read_bind (by have := ht.2; sep_omega) ?_
+      refine validHistory_read_bind (by wram_omega [ht.2]) ?_
       refine validHistory_bind_step
         (validHistory_iterate_nat (Inv := SepReady w n) n 0 (fun v hv t' ht' => ⟨?_, ?_⟩) ht)
         (validHistory_pure _ _ _)
       · unfold sepEdgeInner
         have h1 : u * n + v < n * n := List.mul_add_lt_sq (by omega) (by omega)
         have h2 : (u + n + 2) * sepNodes n + (v + 2) < sepNodes n * sepNodes n :=
-          List.mul_add_lt_sq (by dsimp only [sepNodes]; omega) (by dsimp only [sepNodes]; omega)
-        refine validHistory_read_bind (by have := ht'.2; sep_omega) ?_
-        exact validHistory_write_bind (by have := ht'.2; sep_omega)
+          List.mul_add_lt_sq (by wram_omega) (by wram_omega)
+        refine validHistory_read_bind (by wram_omega [ht'.2]) ?_
+        exact validHistory_write_bind (by wram_omega [ht'.2])
           (by split_ifs <;> first | exact fits_zero w | exact hn1fit) (validHistory_pure _ _ _)
       · rfl
     · exact clientResult_sepEdgeOuter _ t
@@ -484,8 +463,8 @@ private theorem validHistory_sepMain {w n : ℕ} {st : Memory.State}
   set s4 := (Memory.spec 0).clientState s3 (iterate sepEdgeOuter n n 0)
   have hs4 : SepReady w n s4 := MonotoneMemInv.pres hs3 hedge
   have hek := validHistory_ekProg (c := ⟨sepNodes n, sepMatBase n, sepScrBase n, n + 1⟩)
-    (src := 0) (snk := 1) ⟨by sep_omega, hw.of_le (by sep_omega), hwB⟩
-    (by sep_omega) (by sep_omega) hs4.1 (by have := hs4.2; sep_omega)
+    (src := 0) (snk := 1) ⟨by wram_omega, by wram_omega, hwB⟩
+    (by wram_omega) (by wram_omega) hs4.1 (by wram_omega [hs4.2])
   refine validHistory_bind_step hek ?_
   set s5 := (Memory.spec 0).clientState s4
     (ekProg (⟨sepNodes n, sepMatBase n, sepScrBase n, n + 1⟩, (0, 1)))
@@ -494,10 +473,10 @@ private theorem validHistory_sepMain {w n : ℕ} {st : Memory.State}
       ((Memory.spec w).clientHistory s5 (iterate sepExtractStep n n 0)) := by
     refine validHistory_iterate_nat (Inv := SepReady w n) n 0 (fun v hv t ht => ⟨?_, ?_⟩) hs5
     · unfold sepExtractStep
-      iterate 3 refine validHistory_read_bind (by have := ht.2; sep_omega) ?_
-      refine validHistory_write_bind (by have := ht.2; sep_omega)
+      iterate 3 refine validHistory_read_bind (by wram_omega [ht.2]) ?_
+      refine validHistory_write_bind (by wram_omega [ht.2])
         (by split_ifs <;> first | exact h1fit | exact fits_zero w) ?_
-      exact validHistory_write_bind (by have := ht.2; sep_omega)
+      exact validHistory_write_bind (by wram_omega [ht.2])
         (by split_ifs <;> first | exact h1fit | exact fits_zero w) (validHistory_pure _ _ _)
     · rfl
   exact validHistory_bind_step hex (validHistory_pure _ _ _)
@@ -580,18 +559,18 @@ private theorem sepBuild_spec {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel 
         clientState_pure]
       dsimp only
       have hlo := ((hInv _ _).1 hI).1
-      rw [hlo (2 + k) (by sep_omega), hlo (2 + n + k) (by sep_omega),
-        hlo (2 + 2 * n + k) (by sep_omega), ← hcA, ← hcB, ← hcZ]
+      rw [hlo (2 + k) (by wram_omega), hlo (2 + n + k) (by wram_omega),
+        hlo (2 + 2 * n + k) (by wram_omega), ← hcA, ← hcB, ← hcZ]
       have hA := hwrite (a := 0) (b := k + 2) (v := cA k) (f' := F (k + 1) k k 0 0)
-        (by rw [Nat.zero_mul, Nat.add_zero]) (by sep_omega) (by sep_omega) hI
+        (by rw [Nat.zero_mul, Nat.add_zero]) (by wram_omega) (by wram_omega) hI
         (by dsimp only [F]; split_ifs <;> first | omega | congr 1)
         fun x y h => if_congr (by omega) rfl rfl
       have hB := hwrite (a := k + n + 2) (b := 1) (v := cB k) (f' := F (k + 1) (k + 1) k 0 0)
-        rfl (by sep_omega) (by sep_omega) hA
+        rfl (by wram_omega) (by wram_omega) hA
         (by dsimp only [F]; split_ifs <;> first | omega | (congr 1; omega))
         fun x y h => if_congr Iff.rfl rfl (if_congr (by omega) rfl rfl)
       exact ⟨by omega, hwrite (a := k + 2) (b := k + n + 2) (v := cZ k)
-        (f' := F (k + 1) (k + 1) (k + 1) 0 0) rfl (by sep_omega) (by sep_omega) hB
+        (f' := F (k + 1) (k + 1) (k + 1) 0 0) rfl (by wram_omega) (by wram_omega) hB
         (by dsimp only [F]; split_ifs <;> first | omega | congr 1)
         fun x y h => if_congr Iff.rfl rfl (if_congr Iff.rfl rfl (if_congr (by omega) rfl rfl))⟩)
     (n := n) (a := 0) (s := st1) ⟨Nat.zero_add _, (hInv _ _).2 ⟨fun a ha => h1.2 a (Or.inl ha),
@@ -613,9 +592,9 @@ private theorem sepBuild_spec {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel 
           rw [clientResult_bind_read, clientState_bind_read, clientResult_bind_write,
             clientState_bind_write, clientResult_pure, clientState_pure]
           dsimp only
-          rw [((hInv _ _).1 hI').1 _ (by dsimp only [sepMatBase]; omega), ← hcE]
+          rw [((hInv _ _).1 hI').1 _ (by wram_omega), ← hcE]
           exact ⟨by omega, hwrite (a := ku + n + 2) (b := kv + 2) (v := cE ku kv)
-            (f' := F n n n ku (kv + 1)) rfl (by sep_omega) (by sep_omega) hI'
+            (f' := F n n n ku (kv + 1)) rfl (by wram_omega) (by wram_omega) hI'
             (by dsimp only [F]; split_ifs <;> first | omega | (congr 1; omega) | simp_all)
             fun x y h => if_congr Iff.rfl rfl <| if_congr Iff.rfl rfl <| if_congr Iff.rfl rfl <|
               if_congr (by omega) rfl rfl⟩)
@@ -695,11 +674,11 @@ private theorem sepExtract_spec {n : ℕ} (st : Memory.State) :
         if st.mem (sepScrBase n + sepNodes n * sepNodes n + (v.val + n + 2)) < sepNodes n
         then 1 else 0))
     (fun rem k t ⟨hsum, hlo, hout, hside⟩ => by
-      have hz : t.mem (2 + k) = st.mem (2 + k) := hlo _ (by sep_omega)
+      have hz : t.mem (2 + k) = st.mem (2 + k) := hlo _ (by wram_omega)
       have hdin : t.mem (sepScrBase n + sepNodes n * sepNodes n + (k + 2)) =
-          st.mem (sepScrBase n + sepNodes n * sepNodes n + (k + 2)) := hlo _ (by sep_omega)
+          st.mem (sepScrBase n + sepNodes n * sepNodes n + (k + 2)) := hlo _ (by wram_omega)
       have hdout : t.mem (sepScrBase n + sepNodes n * sepNodes n + (k + n + 2)) =
-          st.mem (sepScrBase n + sepNodes n * sepNodes n + (k + n + 2)) := hlo _ (by sep_omega)
+          st.mem (sepScrBase n + sepNodes n * sepNodes n + (k + n + 2)) := hlo _ (by wram_omega)
       unfold sepExtractStep
       rw [clientResult_bind_read, clientResult_bind_read, clientResult_bind_read,
         clientResult_bind_write, clientResult_bind_write, clientResult_pure,
@@ -707,17 +686,17 @@ private theorem sepExtract_spec {n : ℕ} (st : Memory.State) :
         clientState_bind_write, clientState_bind_write, clientState_pure]
       dsimp only
       refine ⟨by omega, fun a ha => ?_, fun v hv => ?_, fun v hv => ?_⟩
-      · rw [Function.update_of_ne (by dsimp only [sepSideBase]; omega),
+      · rw [Function.update_of_ne (by wram_omega),
           Function.update_of_ne (by omega)]
         exact hlo a ha
-      · rw [Function.update_of_ne (by have := v.isLt; dsimp only [sepSideBase]; omega)]
+      · rw [Function.update_of_ne (by wram_omega [v.isLt])]
         by_cases hvk : v.val = k
         · rw [hvk, Function.update_self, hz, hdin, hdout]
         · rw [Function.update_of_ne (by omega)]; exact hout v (by omega)
       · by_cases hvk : v.val = k
         · rw [hvk, Function.update_self, hdout]
         · rw [Function.update_of_ne (by omega),
-            Function.update_of_ne (by dsimp only [sepSideBase]; omega)]
+            Function.update_of_ne (by wram_omega)]
           exact hside v (by omega))
     (n := n) (a := 0) (s := st)
     ⟨Nat.zero_add _, fun _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _),
@@ -762,8 +741,8 @@ theorem exists_minSeparator_program :
   have hfr : st.frontier = 2 + 3 * n + n * n := by
     simp only [st, Memory.State.init, length_encodeSepInput]; omega
   have h1 : st.mem 1 = n := by simp [st, Memory.State.init, encodeSepInput]
-  have hlen : Fits w ((encodeSepInput G Z A B).length + 1) := hw.of_le (by
-    rw [length_encodeSepInput]; dsimp only [sepWorkspace]; omega)
+  have hlen : Fits w ((encodeSepInput G Z A B).length + 1) := by
+    rw [length_encodeSepInput]; wram_omega
   have hwf : Memory.WellFormed w st :=
     Memory.wellFormed_init (inputFits_encodeSepInput G Z A B hw) hlen
   have hvh : (Memory.spec w).ValidHistory st ((Memory.spec w).clientHistory st (sepProg ())) := by
@@ -778,19 +757,18 @@ theorem exists_minSeparator_program :
   rw [clientResult_width w (sepProg ())] at hhalt
   set st0 := (Memory.spec 0).clientState st (Memory.alloc (sepScratch n))
   have hlo0 : ∀ a < sepMatBase n, st0.mem a = st.mem a := fun a ha =>
-    Memory.mem_step_of_lt_frontier st (.alloc (sepScratch n))
-      (by rw [hfr]; dsimp only [sepMatBase] at ha; omega) (by simp)
+    Memory.mem_step_of_lt_frontier st (.alloc (sepScratch n)) (by wram_omega) (by simp)
   have hZ0 : ∀ v : Fin n, st0.mem (2 + v.val) = if vget Z v then 1 else 0 := fun v => by
-    rw [hlo0 _ (by have := v.isLt; dsimp only [sepMatBase]; omega)]; exact sepInit_mem_Z G Z A B v
+    rw [hlo0 _ (by wram_omega [v.isLt])]; exact sepInit_mem_Z G Z A B v
   have hA0 : ∀ v : Fin n, st0.mem (2 + n + v.val) = if vget A v then 1 else 0 := fun v => by
-    rw [hlo0 _ (by have := v.isLt; dsimp only [sepMatBase]; omega)]; exact sepInit_mem_A G Z A B v
+    rw [hlo0 _ (by wram_omega [v.isLt])]; exact sepInit_mem_A G Z A B v
   have hB0 : ∀ v : Fin n, st0.mem (2 + 2 * n + v.val) = if vget B v then 1 else 0 := fun v => by
-    rw [hlo0 _ (by have := v.isLt; dsimp only [sepMatBase]; omega)]; exact sepInit_mem_B G Z A B v
+    rw [hlo0 _ (by wram_omega [v.isLt])]; exact sepInit_mem_B G Z A B v
   have hG0 : ∀ u v : Fin n,
       st0.mem (2 + 3 * n + u.val * n + v.val) = if G.Adj u v then 1 else 0 := by
     intro u v
     have hlt := List.mul_add_lt_sq u.isLt v.isLt
-    rw [hlo0 _ (by dsimp only [sepMatBase]; omega)]; exact sepInit_mem_edge G Z A B u v
+    rw [hlo0 _ (by wram_omega)]; exact sepInit_mem_edge G Z A B u v
   obtain ⟨hlo3, hmat3⟩ := sepBuild_spec G Z A B hZ0 hA0 hB0 hG0
   set st1 := (Memory.spec 0).clientState st0
     (fillConstProg (sepMatBase n) 0 (sepNodes n * sepNodes n))
@@ -859,12 +837,10 @@ theorem exists_minSeparator_program :
       separatorOfCut_length_sep_eq_cutCapacity hS_min]
   · intro v
     rw [hymem]
-    have haddr : sepOutAddr n v.val = sepOutBase n + v.val := by
-      dsimp only [sepOutAddr, sepOutBase, sepScrBase, sepMatBase, sepNodes, ekScratch]; ring
+    have haddr : sepOutAddr n v.val = sepOutBase n + v.val := by wram_omega
     rw [haddr, hOut_mem v]
     have hZ4 : st4.mem (2 + v.val) = if vget Z v then 1 else 0 := by
-      rw [hEk_frame _ (Or.inl (by have := v.isLt; sep_omega)),
-        hlo3 _ (by have := v.isLt; dsimp only [sepMatBase]; omega)]
+      rw [hEk_frame _ (Or.inl (by wram_omega [v.isLt])), hlo3 _ (by wram_omega [v.isLt])]
       exact hZ0 v
     have hin_iff : st4.mem (sepScrBase n + sepNodes n * sepNodes n + (v.val + 2)) < sepNodes n ↔
         SplitNode.inV v ∈ S := by
@@ -882,8 +858,7 @@ theorem exists_minSeparator_program :
           sepNodes n ↔ SplitNode.outV v ∈ S := by
         rw [← this]; simp [S, Network.cutOfReindex, CFin, distAddr]
       rw [← hlt_iff]
-      dsimp only [sepNodes] at hle ⊢
-      omega
+      wram_omega
     have hZ_iff : st4.mem (2 + v.val) = 0 ↔ vget Z v = false := by
       rw [hZ4]; cases vget Z v <;> simp
     have hmem_sep : v ∈ out.sep ↔
@@ -893,10 +868,7 @@ theorem exists_minSeparator_program :
     exact if_congr ((and_congr hZ_iff (and_congr hin_iff hout_iff)).trans hmem_sep.symm) rfl rfl
   · intro v
     rw [hymem]
-    have haddr : sepSideAddr n v.val = sepSideBase n + v.val := by
-      dsimp only [sepSideAddr, sepSideBase, sepOutBase, sepScrBase, sepMatBase, sepNodes,
-        ekScratch]
-      ring
+    have haddr : sepSideAddr n v.val = sepSideBase n + v.val := by wram_omega
     rw [haddr, hSide_mem v]
     have hout_iff : st4.mem (sepScrBase n + sepNodes n * sepNodes n + (v.val + n + 2)) <
         sepNodes n ↔ vget out.side v = true := by

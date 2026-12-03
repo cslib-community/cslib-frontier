@@ -102,12 +102,12 @@ open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
 the encoded binary pair plus the numeric `andLevel`. -/
 theorem scaleByLevel_inSpace :
     ComputableInSpace (fun p : ℕ × ℕ => scaleByLevel p.1 p.2)
-      (encPair encNat encNat) encNat
-      (fun p => (encPair encNat encNat p).length + p.1) := by
-  let B (p : ℕ × ℕ) := (encPair encNat encNat p).length + p.1
-  have hin : (fun p : ℕ × ℕ => (encPair encNat encNat p).length) ≼ B :=
+      (encProd encNat encNat) encNat
+      (fun p => (encProd encNat encNat p).length + p.1) := by
+  let B (p : ℕ × ℕ) := (encProd encNat encNat p).length + p.1
+  have hin : (fun p : ℕ × ℕ => (encProd encNat encNat p).length) ≼ B :=
     .of_le fun _ => Nat.le_add_right _ _
-  have hpow : ComputableInSpace (fun p : ℕ × ℕ => 6 ^ p.1) (encPair encNat encNat) encNat B :=
+  have hpow : ComputableInSpace (fun p : ℕ × ℕ => 6 ^ p.1) (encProd encNat encNat) encNat B :=
     budget_natPow_constBase 6 ((fst encNat encNat).weaken hin)
       (.of_le fun _ => Nat.le_add_left _ _)
   exact (budget_natMul hpow ((snd encNat encNat).weaken hin)).of_enc_eq fun _ => rfl
@@ -167,8 +167,8 @@ theorem gateWeightRank_eq_generatedGateWeight {N : ℕ}
 Both the seed width and the gate's AND-level are charged numerically, while the context, rank,
 and flag are charged through the encoded request. -/
 theorem gateWeightRank_inSpace [Inhabited κ] (encContext : κ ↪ List Bool) (code : κ → ℕ → Bool)
-    (hc : ComputableInSpace (fun p : κ × ℕ => code p.1 p.2) (encPair encContext encNat)
-      encBool (fun p => (encPair encContext encNat p).length)) :
+    (hc : ComputableInSpace (fun p : κ × ℕ => code p.1 p.2) (encProd encContext encNat)
+      encBool (fun p => (encProd encContext encNat p).length)) :
     ComputableInSpace (gateWeightRank code) (encGateRequest encContext) encNat
       (fun q => (encGateRequest encContext q).length + q.seed.width + q.andLevel) := by
   let B (q : GateRequest κ) := (encGateRequest encContext q).length + q.seed.width + q.andLevel
@@ -176,7 +176,7 @@ theorem gateWeightRank_inSpace [Inhabited κ] (encContext : κ ↪ List Bool) (c
     .of_le fun _ => (Nat.le_add_right _ _).trans (Nat.le_add_right _ _))
   have hacc := budget_comp (SeedRank.accumulateRank_inSpace encContext code hc)
     (encGateRequest_seed_budget encContext hid) (.of_le fun q => by
-      simp only [B, encGateRequest_apply, encGateRequestFields, length_encPair]; omega)
+      simp only [B, encGateRequest_apply, encGateRequestFields, length_encProd]; omega)
   have hpair := budget_prod (encGateRequest_andLevel_budget encContext hid) hacc
   exact (budget_ite (encGateRequest_isAnd_budget encContext hid)
     (budget_comp scaleByLevel_inSpace hpair
@@ -202,11 +202,11 @@ theorem gateWeightRank_justesen_eq {N : ℕ} (C : LayeredSemiUnboundedCircuit (F
 evaluator. -/
 theorem gateWeightRank_justesen_inSpace :
     ComputableInSpace (gateWeightRank justesenCodeBit)
-      (encGateRequest (encPair encFieldContext encNat)) encNat
-      (fun q => (encGateRequest (encPair encFieldContext encNat) q).length +
+      (encGateRequest (encProd encFieldContext encNat)) encNat
+      (fun q => (encGateRequest (encProd encFieldContext encNat) q).length +
         q.seed.width + q.andLevel) := by
   let : Inhabited (FieldContext × ℕ) := ⟨(⟨0, 0, []⟩, 0)⟩
-  exact gateWeightRank_inSpace (encPair encFieldContext encNat) justesenCodeBit
+  exact gateWeightRank_inSpace (encProd encFieldContext encNat) justesenCodeBit
     fieldContext_indexedBit_inSpace
 
 /-- Composing `gateWeightRank` with any logspace request producer whose encoded request, seed
@@ -214,8 +214,8 @@ width, and AND-level are all logarithmic in the input length yields a `Computabl
 gate-weight evaluator. -/
 theorem gateWeightRank_inLogSpace [Inhabited κ] {α : Type} {encIn : α ↪ List Bool}
     (encContext : κ ↪ List Bool) (code : κ → ℕ → Bool)
-    (hc : ComputableInSpace (fun p : κ × ℕ => code p.1 p.2) (encPair encContext encNat)
-      encBool (fun p => (encPair encContext encNat p).length))
+    (hc : ComputableInSpace (fun p : κ × ℕ => code p.1 p.2) (encProd encContext encNat)
+      encBool (fun p => (encProd encContext encNat p).length))
     {req : α → GateRequest κ}
     (hreq : ComputableInLogSpace req encIn (encGateRequest encContext))
     (hbound : ∃ C, ∀ a,
@@ -235,10 +235,10 @@ uses workspace linear in the encoded binary pair `(gateCount, maxAndLevel)` plus
 `maxAndLevel`. -/
 theorem generatedGateWeightBound_inSpace :
     ComputableInSpace (fun p : ℕ × ℕ => generatedGateWeightBound p.1 p.2)
-      (encPair encNat encNat) encNat
-      (fun p => (encPair encNat encNat p).length + p.2) := by
-  have hin : (fun p : ℕ × ℕ => (encPair encNat encNat p).length) ≼
-      fun p => (encPair encNat encNat p).length + p.2 := .of_le fun _ => Nat.le_add_right _ _
+      (encProd encNat encNat) encNat
+      (fun p => (encProd encNat encNat p).length + p.2) := by
+  have hin : (fun p : ℕ × ℕ => (encProd encNat encNat p).length) ≼
+      fun p => (encProd encNat encNat p).length + p.2 := .of_le fun _ => Nat.le_add_right _ _
   have hexp := budget_natAdd ((snd encNat encNat).weaken hin) <| budget_comp_linear
     codeLength_inSpace (budget_prod ((fst encNat encNat).weaken hin) (budget_const 0))
   have hpair := budget_prod hexp (budget_const (encB := encNat) 1)
@@ -248,8 +248,8 @@ theorem generatedGateWeightBound_inSpace :
       congrArg encNat (by simp [generatedGateWeightBound, scaleByLevel])
   have hc := codeLength_le_encodedDimensions (p.1, 0)
   have h0 : (encNat 0).length = 0 := rfl
-  have : (encPair encNat encNat (p.1, 0)).length ≤ (encPair encNat encNat p).length := by
-    simp only [length_encPair, h0]; omega
+  have : (encProd encNat encNat (p.1, 0)).length ≤ (encProd encNat encNat p).length := by
+    simp only [length_encProd, h0]; omega
   dsimp only at hc; omega
 
 /-- Binary circuit size and gate metadata supplied by the circuit interface for a standalone
@@ -336,14 +336,14 @@ theorem evalInput_inSpace :
   have hseed := encInput_seed_budget hid
   have hfield := budget_comp_linear fieldContext_inSpace
     (budget_prod (encHeader_gateCount_budget hheader) (budget_const 0))
-  have hseedReq := SeedRank.encRequest_mk_budget (encPair encFieldContext encNat)
+  have hseedReq := SeedRank.encRequest_mk_budget (encProd encFieldContext encNat)
     (budget_prod hfield (encHeader_gate_budget hheader))
     (budget_comp_linear (of_inO ComputableInO.bitsToNat) hseed)
     (budget_comp_linear (of_inO ComputableInO.lengthNat) hseed)
-  have hreq := encGateRequest_mk_budget (encPair encFieldContext encNat) hseedReq
+  have hreq := encGateRequest_mk_budget (encProd encFieldContext encNat) hseedReq
     (encHeader_andLevel_budget hheader) (encHeader_isAnd_budget hheader)
   have hseedLe : (fun x : Input => x.seed.length) ≼ B := .of_le fun x => by
-    simp only [B, encInput_apply, encInputFields, length_encPair, encBits_apply]; omega
+    simp only [B, encInput_apply, encInputFields, length_encProd, encBits_apply]; omega
   exact (budget_comp gateWeightRank_justesen_inSpace hreq
     ((hreq.length_le.add hseedLe).add (.of_le fun _ => by dsimp only [B]; omega))).of_enc_eq
       fun x => congrArg encNat (evalInput_eq_gateWeightRank x)
@@ -360,7 +360,7 @@ private theorem length_canonicalInput_add_level_le {N : ℕ}
   have hseed : codeLength N 0 ≤ 268435456 * L := by
     simpa only [Nat.zero_add, Nat.mul_one, ← Nat.log2_eq_log_two] using (codeLength_bounds N 0).2
   simp only [canonicalInput, encInput_apply, encInputFields, encHeader_apply, encHeaderFields,
-    length_encPair, encBits_apply, encBool_apply, List.length_ofFn, List.length_singleton]
+    length_encProd, encBits_apply, encBool_apply, List.length_ofFn, List.length_singleton]
   dsimp only [L] at *; omega
 
 /-- One fixed deterministic multitape Turing machine evaluates `C.generatedGateWeight seed g` on

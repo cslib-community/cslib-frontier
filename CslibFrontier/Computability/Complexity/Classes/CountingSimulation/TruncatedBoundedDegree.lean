@@ -50,7 +50,7 @@ theorem truncSmallSize_polyTime (k : ℕ) :
 /-- A native truncated contraction for bounded-degree applications. Both branches compute the
 same contraction on every input; the degree hypothesis is used only for the resource bound. -/
 @[expose] noncomputable def truncBoundedDegreeCertificate
-    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encPair encT encBits)
+    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encProd encT encBits)
       (encList encNat)) (k : ℕ) :
     NativeCertificate
       (fun ((P, ℓ, _, G) : ℕ × ℕ × ℕ × DescribedNetwork T) => G.truncContraction entry P ℓ)
@@ -62,7 +62,7 @@ same contraction on every input; the degree hypothesis is used only for the reso
 /-- Fixed-degree networks with polynomial-time entries satisfy the enlarged truncation bound.
 The degree, density and polynomial parameters are fixed before the instance. -/
 theorem truncBoundedDegreeCertificate_bound
-    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encPair encT encBits)
+    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encProd encT encBits)
       (encList encNat)) (hce : ce.IsPolynomial) (k C D d : ℕ) :
     ∃ K : ℕ, ∀ (P ℓ r : ℕ) (G : DescribedNetwork T), 2 ≤ G.numEdges →
       G.IsRowsFirstBipartite r → G.vertices.length ≤ C * G.numEdges →

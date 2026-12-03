@@ -70,26 +70,26 @@ variable {M : Model.{0, 0, 0, 0}} {r : ℕ}
 
 /-- Encode all finite state components, including the default and distinct stored bindings. -/
 def encoding (enc : M.Encoding) : FiniteState M r ↪ List Bool :=
-  ⟨fun s => encPair encNat (encPair (encPi enc.value)
-      (encPair enc.value (SparseMemory.encoding enc.address enc.value)))
+  ⟨fun s => encProd encNat (encProd (encPi enc.value)
+      (encProd enc.value (SparseMemory.encoding enc.address enc.value)))
       (s.pc, s.regs, s.default, s.memory), by
     intro s t h
-    have hp := (encPair encNat (encPair (encPi enc.value)
-      (encPair enc.value (SparseMemory.encoding enc.address enc.value)))).injective h
+    have hp := (encProd encNat (encProd (encPi enc.value)
+      (encProd enc.value (SparseMemory.encoding enc.address enc.value)))).injective h
     cases s
     cases t
     cases hp
     rfl⟩
 
 @[simp] theorem encoding_apply (enc : M.Encoding) (s : FiniteState M r) :
-    encoding enc s = encPair encNat (encPair (encPi enc.value)
-      (encPair enc.value (SparseMemory.encoding enc.address enc.value)))
+    encoding enc s = encProd encNat (encProd (encPi enc.value)
+      (encProd enc.value (SparseMemory.encoding enc.address enc.value)))
       (s.pc, s.regs, s.default, s.memory) := rfl
 
 /-- Configuration is a runtime input, alongside the complete finite state. -/
 abbrev inputEncoding (enc : M.Encoding) :
     (M.Config × FiniteState M r) ↪ List Bool :=
-  encPair enc.config (encoding enc)
+  encProd enc.config (encoding enc)
 
 /-- Fault, continuing state and halted value have distinct tags. -/
 abbrev resultEncoding (enc : M.Encoding) : Result M r ↪ List Bool :=
@@ -122,8 +122,8 @@ namespace Native
 
 /-- The nested tuple representation underlying the finite-state encoding. -/
 abbrev tupleEncoding (enc : M.Encoding) :=
-  encPair encNat (encPair (encPi (Index := Fin r) enc.value)
-    (encPair enc.value (SparseMemory.encoding enc.address enc.value)))
+  encProd encNat (encProd (encPi (Index := Fin r) enc.value)
+    (encProd enc.value (SparseMemory.encoding enc.address enc.value)))
 
 /-- Expose the state fields with exactly the same encoded word. -/
 def unpack (enc : M.Encoding) : NativeCertificate
@@ -353,10 +353,10 @@ def pcEquals (enc : M.Encoding) (c : NativeCertificate s ei (encoding enc)) (pc 
     NativeCertificate (fun a => decide ((s a).pc = pc)) ei encBool :=
   (⟨fun p => ((encNat p.1).length + 1) *
       ((encNat p.1).length + (encNat p.2).length + 1),
-    fun p => (encPair encNat encNat p).length,
+    fun p => (encProd encNat encNat p).length,
     ComputableInO.eq encNat⟩ :
     NativeCertificate (fun p : ℕ × ℕ => decide (p.1 = p.2))
-      (encPair encNat encNat) encBool).comp
+      (encProd encNat encNat) encBool).comp
       (prod (fst (fields enc c)) (const pc))
 
 /-- Dispatch a fixed program by comparisons, charging each preceding rejected label. -/

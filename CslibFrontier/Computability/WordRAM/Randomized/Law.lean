@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Randomized.Structured
+import CslibFrontier.Computability.WordRAM.Sequence
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.SuppCases
@@ -204,10 +205,8 @@ theorem foldr_seq_det {y : Data r} (cs : List (Code B r)) {last : Code B r}
   induction cs generalizing x T₁ with
   | nil => exact seq_det h₁ h₂
   | cons hd tl ih =>
-    obtain ⟨_, hn, he⟩ := h₁
-    cases he with
-    | seq ha hb =>
-      exact (seq_det ha.within (ih hb.within)).mono (fun _ h => h) (by omega) le_rfl
+    obtain ⟨_, _, _, ha, hb, hT⟩ := ExecWithin.seq_iff.mp h₁
+    exact (seq_det ha (ih hb)).mono (fun _ h => h) (by omega) le_rfl
 
 /-- A deterministic suffix that keeps the observation does not change the law. -/
 theorem seq_det_right (h₁ : ExecRandLaw w c₁ x P T₁ R f μ)

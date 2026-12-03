@@ -81,10 +81,10 @@ noncomputable def midpointLeaf (ntm : MultiTapeNTM k Bool State) (w : ℕ) (inpu
 /-- The encoding of an initial view is the framed input, then a word fixed by the initial state. -/
 private theorem encFiniteCfg_init (q : State) (input : List Bool) :
     encFiniteCfg (FiniteCfg.init (k := k) q input) =
-      delimit input ++ encPair (encFinite (Option State))
-        (encPair encUnary (encPair (encPi (encBiTape encBool)) encBits))
+      delimit input ++ encProd (encFinite (Option State))
+        (encProd encUnary (encProd (encPi (encBiTape encBool)) encBits))
         (some q, 1, fun _ : Fin k => Cslib.Turing.BiTape.nil, []) := by
-  simp only [encFiniteCfg_apply, FiniteCfg.init, Fin.val_one, encPair_apply, encBits_apply]
+  simp only [encFiniteCfg_apply, FiniteCfg.init, Fin.val_one, encProd_apply, encBits_apply]
 
 /-- The padding of a code: twice `w - m` zeros, from two copies of `w` ones with `m` dropped. -/
 private theorem map_drop_append_drop (w m : ℕ) :
@@ -107,20 +107,20 @@ theorem computableInO_midpointLeaf (ntm : MultiTapeNTM k Bool State) :
     ComputableInO
       (fun ((w, input, u, v) : ℕ × List Bool × Option (List Bool) × Option (List Bool)) =>
         ntm.midpointLeaf w input u v)
-      (encPair encUnary (encPair encBits (encPair (encOption encBits) (encOption encBits))))
+      (encProd encUnary (encProd encBits (encProd (encOption encBits) (encOption encBits))))
       encBool
-      (fun p => (encPair encUnary (encPair encBits (encPair (encOption encBits)
+      (fun p => (encProd encUnary (encProd encBits (encProd (encOption encBits)
         (encOption encBits))) p).length ^ 2)
-      fun p => (encPair encUnary (encPair encBits (encPair (encOption encBits)
+      fun p => (encProd encUnary (encProd encBits (encProd (encOption encBits)
         (encOption encBits))) p).length ^ 2 := by
   have hedge := ntm.computableInO_codeEdge
   let P := ℕ × List Bool × Option (List Bool) × Option (List Bool)
-  set E := encPair encUnary (encPair encBits (encPair (encOption encBits) (encOption encBits)))
+  set E := encProd encUnary (encProd encBits (encProd (encOption encBits) (encOption encBits)))
     with hE
   set N := fun p : P => (E p).length with hN
   -- the components of the input
   have h₂ : ComputableInO Prod.snd E
-      (encPair encBits (encPair (encOption encBits) (encOption encBits))) N N :=
+      (encProd encBits (encProd (encOption encBits) (encOption encBits))) N N :=
     ComputableInO.snd _ _
   have hinput := ComputableInO.fst' h₂
   have hu := ComputableInO.fst' (ComputableInO.snd' h₂)
@@ -129,8 +129,8 @@ theorem computableInO_midpointLeaf (ntm : MultiTapeNTM k Bool State) :
     (ComputableInO.fst encUnary _).of_enc_eq fun _ => rfl
   -- the encoding of the initial view, and the code of the initial view
   have hview := (hinput.delimit'.bitsAppend' (ComputableInO.const (encIn := E) (encMid := encBits)
-    (encPair (encFinite (Option State))
-      (encPair encUnary (encPair (encPi (encBiTape encBool)) encBits))
+    (encProd (encFinite (Option State))
+      (encProd encUnary (encProd (encPi (encBiTape encBool)) encBits))
       (some ntm.q₀, 1, fun _ : Fin k => Cslib.Turing.BiTape.nil, [])))).of_enc_eq (encC := encBits)
     (g := fun p : P => encFiniteCfg (ntm.initView (k := k) p.2.1))
     fun p => encFiniteCfg_init ntm.q₀ p.2.1
@@ -155,15 +155,15 @@ theorem computableInO_midpointLeaf (ntm : MultiTapeNTM k Bool State) :
     fun p => by simp only [hN]; omega
   -- the endpoints, each a given word or its default
   have hbound (p : P) (o : Option (List Bool)) (ho : (encOption encBits o).length ≤ N p) :
-      N p + N p + ((encPair E (encOption encBits) (p, o)).length +
-        o.elim (N p) fun x => (encPair E encBits (p, x)).length) ≤ 8 * (N p + 1) := by
+      N p + N p + ((encProd E (encOption encBits) (p, o)).length +
+        o.elim (N p) fun x => (encProd E encBits (p, x)).length) ≤ 8 * (N p + 1) := by
     rcases o with _ | x <;>
-      simp only [length_encPair, Option.elim, encBits_apply, encOption_some, List.length_cons, hN]
+      simp only [length_encProd, Option.elim, encBits_apply, encOption_some, List.length_cons, hN]
         at ho ⊢ <;> omega
   have hlenu : ∀ p : P, (encOption encBits p.2.2.1).length ≤ N p := fun ⟨_, _, _, _⟩ => by
-    simp only [hN, hE, length_encPair]; omega
+    simp only [hN, hE, length_encProd]; omega
   have hlenv : ∀ p : P, (encOption encBits p.2.2.2).length ≤ N p := fun ⟨_, _, _, _⟩ => by
-    simp only [hN, hE, length_encPair]; omega
+    simp only [hN, hE, length_encProd]; omega
   have ha := (((ComputableInO.optionElimSnd hcode (ComputableInO.snd E encBits)).comp
     ((ComputableInO.id' (encMid := E)).prod hu)).of_enc_eq (encC := encBits)
     (g := fun p : P => p.2.2.1.getD (viewCode p.1 (ntm.initView p.2.1)))
@@ -191,9 +191,9 @@ theorem computableInO_midpointLeaf (ntm : MultiTapeNTM k Bool State) :
       _ = 96 * c ^ 2 * (M ^ 2 + 1) := by ring
   refine ((ComputableInO.or' (ComputableInO.eq' ha hb) (hedge.comp (ha.prod hb))).of_enc_eq
     (encC := encBool) fun _ => rfl).mono (96 * (ca + cb + 1) ^ 2) (fun p => ?_) fun p => ?_
-  · simpa only [length_encPair, encBits_apply, hN] using hbd _ _ _ (hca p) (hcb p)
+  · simpa only [length_encProd, encBits_apply, hN] using hbd _ _ _ (hca p) (hcb p)
   · have h := hbd _ _ _ (hca p) (hcb p)
-    simp only [length_encPair, encBits_apply, hN] at h ⊢
+    simp only [length_encProd, encBits_apply, hN] at h ⊢
     nlinarith
 
 end Turing.MultiTapeNTM
@@ -228,7 +228,7 @@ private theorem computableInO_midpointMoveCount {s : ℕ → ℕ} (hs : TimeCons
   have h := (hs.computableInO_unary_of_polyTime
     (by fun_prop : ComputableInPolyTime (fun p : ℕ × ℕ =>
       2 * ((2 * (K * (p.1 + p.2 + 1)) + 2 + 1) * (2 * (K * (p.1 + p.2 + 1)) + 2)))
-      (encPair encNat encNat) encNat)).comp
+      (encProd encNat encNat) encNat)).comp
     (ComputableInO.of_eq (f := fun a : α => enc a) (encMid := encBits) fun _ => rfl)
   exact (fun hb => h.mono (8 * K ^ 2 + 20 * K + 14) hb hb) fun a => by
     nlinarith [Nat.le_self_pow two_ne_zero ((enc a).length + s (enc a).length + 1)]
@@ -244,23 +244,23 @@ private theorem NSPACE_subset_ATIME_sq_of_midpointLeaf {s : ℕ → ℕ} (hs : T
       ComputableInO
         (fun ((w, input, u, v) : ℕ × List Bool × Option (List Bool) × Option (List Bool)) =>
           ntm.midpointLeaf w input u v)
-        (encPair encUnary (encPair encBits (encPair (encOption encBits) (encOption encBits))))
+        (encProd encUnary (encProd encBits (encProd (encOption encBits) (encOption encBits))))
         encBool
-        (fun p => (encPair encUnary (encPair encBits (encPair (encOption encBits)
+        (fun p => (encProd encUnary (encProd encBits (encProd (encOption encBits)
           (encOption encBits))) p).length ^ 2)
-        fun p => (encPair encUnary (encPair encBits (encPair (encOption encBits)
+        fun p => (encProd encUnary (encProd encBits (encProd (encOption encBits)
           (encOption encBits))) p).length ^ 2) :
     NSPACE enc s ⊆ ATIME enc fun n => (n + s n) ^ 2 := by
   intro A h
   obtain ⟨k, State, hfin, ntm, K, hA⟩ := exists_midpointGame_of_mem_NSPACE h
-  have henc : ComputableInO (fun x : α × List Bool => enc x.1) (encPair enc encBits) encBits
-      (fun x => (encPair enc encBits x).length) (fun x => (encPair enc encBits x).length) :=
+  have henc : ComputableInO (fun x : α × List Bool => enc x.1) (encProd enc encBits) encBits
+      (fun x => (encProd enc encBits x).length) (fun x => (encProd enc encBits x).length) :=
     (ComputableInO.of_eq (f := fun a : α => enc a) (encMid := encBits) fun _ => rfl).comp_linear
       (ComputableInO.fst enc encBits)
   have hW₁ := (hs.computableInO_unary_of_polyTime (by fun_prop : ComputableInPolyTime
-    (fun p : ℕ × ℕ => K * (p.1 + p.2 + 1)) (encPair encNat encNat) encNat)).comp henc
+    (fun p : ℕ × ℕ => K * (p.1 + p.2 + 1)) (encProd encNat encNat) encNat)).comp henc
   have hW₂ := (hs.computableInO_unary_of_polyTime (by fun_prop : ComputableInPolyTime
-    (fun p : ℕ × ℕ => 2 * (K * (p.1 + p.2 + 1)) + 2) (encPair encNat encNat) encNat)).comp henc
+    (fun p : ℕ × ℕ => 2 * (K * (p.1 + p.2 + 1)) + 2) (encProd encNat encNat) encNat)).comp henc
   have hmid (d : Bool) := (computableInO_lastMidpoint d).comp
     (hW₂.prod (hW₂.prod (ComputableInO.snd enc encBits)))
   have hV' := (fun hb =>
@@ -272,7 +272,7 @@ private theorem NSPACE_subset_ATIME_sq_of_midpointLeaf {s : ℕ → ℕ} (hs : T
     set m := (enc a).length + s (enc a).length + 1
     have h₁ := length_encOption_lastMidpoint_le (2 * (K * m) + 2) (2 * (K * m) + 2) z true
     have h₂ := length_encOption_lastMidpoint_le (2 * (K * m) + 2) (2 * (K * m) + 2) z false
-    simp only [Function.comp_apply, length_encPair, encUnary_apply, List.length_replicate,
+    simp only [Function.comp_apply, length_encProd, encUnary_apply, List.length_replicate,
       encBits_apply]
     generalize (encOption encBits (lastMidpoint _ _ z true)).length = e₁ at h₁ ⊢
     generalize (encOption encBits (lastMidpoint _ _ z false)).length = e₂ at h₂ ⊢

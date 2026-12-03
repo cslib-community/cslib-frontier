@@ -106,24 +106,24 @@ noncomputable def dcrDistinguisher (adversary : AdversaryOf ℕ) (bit : Bool) (n
 /-- The reduction distinguishers are uniform strict PPT. -/
 theorem isPPTOn_dcrDistinguisher {adversary : AdversaryOf ℕ} (hA : adversary.IsPPT encNat)
     (bit : Bool) :
-    IsPPTOn (encPair encUnary (encPair encNat encNat)) encBool
+    IsPPTOn (encProd encUnary (encProd encNat encNat)) encBool
       (fun input => dcrDistinguisher adversary bit input.1 input.2) := by
-  let EIn := encPair encUnary (encPair encNat encNat)
-  let EChoice := encPair (encPair encNat encNat) encBits
+  let EIn := encProd encUnary (encProd encNat encNat)
+  let EChoice := encProd (encProd encNat encNat) encBits
   have hN_in := (ComputableInPolyTime.fst encNat encNat).comp
-    (ComputableInPolyTime.snd encUnary (encPair encNat encNat))
+    (ComputableInPolyTime.snd encUnary (encProd encNat encNat))
   have hp1 := ComputableInPolyTime.fst EIn EChoice
   have hp2 := ComputableInPolyTime.snd EIn EChoice
-  have hn := (ComputableInPolyTime.fst encUnary (encPair encNat encNat)).comp hp1
+  have hn := (ComputableInPolyTime.fst encUnary (encProd encNat encNat)).comp hp1
   have hN := hN_in.comp hp1
   have hy := ((ComputableInPolyTime.snd encNat encNat).comp
-    (ComputableInPolyTime.snd encUnary (encPair encNat encNat))).comp hp1
-  have hmsgs := (ComputableInPolyTime.fst (encPair encNat encNat) encBits).comp hp2
+    (ComputableInPolyTime.snd encUnary (encProd encNat encNat))).comp hp1
+  have hmsgs := (ComputableInPolyTime.fst (encProd encNat encNat) encBits).comp hp2
   have hm0 := (ComputableInPolyTime.fst encNat encNat).comp hmsgs
   have hm1 := (ComputableInPolyTime.snd encNat encNat).comp hmsgs
   have hm : ComputableInPolyTime
       (fun p : (ℕ × ℕ × ℕ) × (ℕ × ℕ) × List Bool => if bit then p.2.1.2 else p.2.1.1)
-      (encPair EIn EChoice) encNat := by cases bit <;> assumption
+      (encProd EIn EChoice) encNat := by cases bit <;> assumption
   have hN2 := computableInPolyTime_sq hN
   have hct := ComputableInPolyTime.binary_mod'
     (ComputableInPolyTime.binary_mul'
@@ -131,20 +131,20 @@ theorem isPPTOn_dcrDistinguisher {adversary : AdversaryOf ℕ} (hA : adversary.I
         (ComputableInPolyTime.binary_add' (ComputableInPolyTime.const 1) hN) hm) hy) hN2
   have hvalidStep : ComputableInPolyTime
       (fun p : (ℕ × ℕ × ℕ) × (ℕ × ℕ) × List Bool =>
-        validMessages p.1.1 (encNat p.1.2.1) p.2.1.1 p.2.1.2) (encPair EIn EChoice) encBool := by
+        validMessages p.1.1 (encNat p.1.2.1) p.2.1.1 p.2.1.2) (encProd EIn EChoice) encBool := by
     simpa only [validMessages, ofBits_encNat, Function.comp_def] using
       ComputableInPolyTime.decide_and
         (ComputableInPolyTime.binary_lt' hm0 hN)
         (ComputableInPolyTime.binary_lt' hm1 hN)
   refine (hA.choose.on.preprocess
     (prepare := fun input : ℕ × ℕ × ℕ => (input.1, encNat input.2.1))
-    ((ComputableInPolyTime.fst encUnary (encPair encNat encNat)).prod
+    ((ComputableInPolyTime.fst encUnary (encProd encNat encNat)).prod
       hN_in.encoding_comp)).bind_with
     (IsPPTOn.cond hvalidStep (hA.guess.preprocess
       (prepare := fun p : (ℕ × ℕ × ℕ) × (ℕ × ℕ) × List Bool =>
         (p.1.1, p.2.2, encNat (powMod (p.1.2.1 ^ 2) (1 + p.1.2.1)
           (if bit then p.2.1.2 else p.2.1.1) * p.1.2.2 % p.1.2.1 ^ 2)))
-      (hn.prod (((ComputableInPolyTime.snd (encPair encNat encNat) encBits).comp hp2).prod
+      (hn.prod (((ComputableInPolyTime.snd (encProd encNat encNat) encBits).comp hp2).prod
         hct.encoding_comp)))
       (ComputableInPolyTime.const false).isPPTOn)
 

@@ -199,12 +199,12 @@ private theorem computableInPolyTime_residue {γ : Type} {encIn : γ ↪ List Bo
     ComputableInPolyTime (fun x => Tally.residue (m x) (u x)) encIn encUnary := by
   have hstep : ComputableInPolyTime
       (fun p : (ℕ × ℕ) × Bool => (2 * p.1.2 + p.2.toNat) % (p.1.1 + 1))
-      (encPair (encPair encUnary encUnary) encBool) encUnary := by
+      (encProd (encProd encUnary encUnary) encBool) encUnary := by
     have hbool : ComputableInPolyTime Bool.toNat encBool encUnary := of_finite _
     have hnum : ComputableInPolyTime (fun p : (ℕ × ℕ) × Bool => 2 * p.1.2 + p.2.toNat)
-        (encPair (encPair encUnary encUnary) encBool) encUnary := by fun_prop
+        (encProd (encProd encUnary encUnary) encBool) encUnary := by fun_prop
     have hden : ComputableInPolyTime (fun p : (ℕ × ℕ) × Bool => p.1.1 + 1)
-        (encPair (encPair encUnary encUnary) encBool) encUnary := by fun_prop
+        (encProd (encProd encUnary encUnary) encBool) encUnary := by fun_prop
     exact unary_mod.comp (hnum.prod hden)
   exact foldlWith_of_bounded_growth (encA := encBool) (encL := encBits) (encP := encUnary)
     (encB := encUnary) (step := fun m r b => (2 * r + b.toNat) % (m + 1)) hm hu (const 0) hstep

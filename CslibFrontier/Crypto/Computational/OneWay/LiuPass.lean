@@ -192,7 +192,7 @@ private def truncGen (G : List Bool → List Bool) (p : ℕ × List Bool) : List
 
 private theorem computableInPolyTime_truncGen {G : List Bool → List Bool}
     (hG : ComputableInPolyTime G encBits encBits) :
-    ComputableInPolyTime (truncGen G) (encPair encUnary encBits) encBits := by
+    ComputableInPolyTime (truncGen G) (encProd encUnary encBits) encBits := by
   have hGp := hG.comp (ComputableInPolyTime.snd encUnary encBits)
   exact ComputableInPolyTime.bitsTakeWithInput hGp
     (((ComputableInPolyTime.encoding_length encBits).comp hGp).unary_sub' (by fun_prop))
@@ -226,13 +226,13 @@ private theorem isPPT_thresholdDistinguisher (γ d c : ℕ) {H : List Bool → P
   have hp1 := ComputableInPolyTime.fst encUnary encBits
   have hprep : ComputableInPolyTime
       (fun p : ℕ × List Bool => p.2.take (p.1 + γ * Nat.log 2 p.1 - c))
-      (encPair encUnary encBits) encBits :=
+      (encProd encUnary encBits) encBits :=
     ComputableInPolyTime.bitsTakeWithInput (.snd encUnary encBits)
       (.unary_sub' (.unary_add' hp1 (.unary_mul' (.const γ) (ComputableInPolyTime.unary_log_two.comp
         hp1))) (.const c))
   have hthr : ComputableInPolyTime
       (fun pair : (ℕ × List Bool) × ℕ => thresholdValue γ d c pair.1.1)
-      (encPair (encPair encUnary encBits) encNat) encUnary :=
+      (encProd (encProd encUnary encBits) encNat) encUnary :=
     (computableInPolyTime_thresholdValue γ d c).comp (hp1.comp (.fst _ _))
   refine (hH.preprocess hprep).map_with ?_
   simpa using hthr.unary_le' (hthr.binary_min_unary' (.snd _ _))
@@ -277,8 +277,8 @@ private theorem condEPPRG_real_threshold_accept_le
     {p₀ : Polynomial ℕ} {c_sim : ℕ} (hp₀_mono : Monotone p₀.eval)
     {t : ℕ → ℕ}
     (hbound₀ : ∀ x : ℕ × List Bool,
-      p₀.eval (encPair encUnary encBits x).length ≤ t (truncGen G x).length →
-        timeBounded t (truncGen G x) ≤ (encPair encUnary encBits x).length + c_sim)
+      p₀.eval (encProd encUnary encBits x).length ≤ t (truncGen G x).length →
+        timeBounded t (truncGen G x) ≤ (encProd encUnary encBits x).length + c_sim)
     {n c m : ℕ} (ht_p₀ : p₀.eval (m + (2 * γ + 3)) ≤ t m) (ht_ge_m : m + 1 ≤ t m)
     (E_n : Finset (BitString n)) (hE_n : E_n.Nonempty)
     (hn_ent : (n : ℝ) - (α : ℝ) * (Nat.log 2 n : ℝ) ≤
@@ -336,8 +336,8 @@ private theorem condEPPRG_real_threshold_accept_le
     have htrunc_eq : truncGen G (c, List.ofFn x) = List.ofFn y := by
       dsimp [truncGen]
       rw [hG_len, List.length_ofFn, ← hm₀_def, ← hm_def, hwy]
-    have hlen_enc : (encPair encUnary encBits (c, List.ofFn x)).length ≤ n + (2 * γ + 3) := by
-      rw [length_encPair, encUnary_apply, List.length_replicate, encBits_apply, List.length_ofFn]
+    have hlen_enc : (encProd encUnary encBits (c, List.ofFn x)).length ≤ n + (2 * γ + 3) := by
+      rw [length_encProd, encUnary_apply, List.length_replicate, encBits_apply, List.length_ofFn]
       omega
     have hKt := hbound₀ (c, List.ofFn x) (by
       rw [htrunc_eq, List.length_ofFn]

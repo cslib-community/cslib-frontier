@@ -95,7 +95,7 @@ theorem computableInPolyTime_guard (k : ℕ) : ComputableInPolyTime (guard k) en
 
 theorem computableInPolyTime_contractionInput (k : ℕ) :
     ComputableInPolyTime (contractionInput k) encCNF
-      (encPair encNat (encPair encNat ExplicitTensorNetwork.encExplicitNetwork)) :=
+      (encProd encNat (encProd encNat ExplicitTensorNetwork.encExplicitNetwork)) :=
   (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.unary_mul'
     (ComputableInPolyTime.const 3)
     (SAT.computableInPolyTime_vars_length (ComputableInPolyTime.id' (encIn := encCNF))))).prod

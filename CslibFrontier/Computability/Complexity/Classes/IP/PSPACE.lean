@@ -326,7 +326,7 @@ theorem computableInPolyTime_decodeWord :
 
 /-- Decoding a history is polynomial-time. -/
 private theorem computableInPolyTime_decodeHistory :
-    ComputableInPolyTime decodeHistory (encList (encPair encBits encBits)) encHistory := by
+    ComputableInPolyTime decodeHistory (encList (encProd encBits encBits)) encHistory := by
   have hd := computableInPolyTime_decodeWord
   fun_prop [decodeHistory]
 
@@ -352,7 +352,8 @@ def evalTime (a : α) : ℕ := 2 ^ ((fuel a + 1) * (2 * fuel a + 1))
 
 /-- The value computed by the evaluation of the game tree with leaf values `leaf a`. -/
 def evaluateWith (a : α) : ℕ :=
-  ((evalStepWith fuel leaf)^[evalTime fuel a] (a, [], none)).2.2.getD 0
+  let ⟨_, _, ret⟩ := (evalStepWith fuel leaf)^[evalTime fuel a] (a, [], none)
+  ret.getD 0
 
 /-- The evaluation keeps its instance and runs the game-tree evaluator. -/
 private theorem iterate_evalStepWith (a : α)
@@ -372,19 +373,8 @@ theorem evaluateWith_eq (a : α) : evaluateWith fuel leaf a =
     refine (GameTree.time_le _).trans (le_of_eq ?_)
     rw [evalTime, codeCount, Nat.sub_add_cancel Nat.one_le_two_pow, ← pow_mul]
   rw [evaluateWith, iterate_evalStepWith, GameTree.iterate_step_eval (codeCount_pos _)
-    (fun i hi => lastCode_iterate_firstCode hi) htime, Option.getD_some]
-
-/-- The current reply of a frame of the evaluator. -/
-private abbrev _root_.Cslib.Complexity.GameTree.Frame.reply {X : Type} (f : GameTree.Frame X) : X :=
-  f.2.1
-
-/-- The capped sum over the earlier messages, in a frame of the evaluator. -/
-private abbrev _root_.Cslib.Complexity.GameTree.Frame.total {X : Type} (f : GameTree.Frame X) : ℕ :=
-  f.2.2.1
-
-/-- The maximum over the earlier replies to the current message, in a frame of the evaluator. -/
-private abbrev _root_.Cslib.Complexity.GameTree.Frame.best {X : Type} (f : GameTree.Frame X) : ℕ :=
-  f.2.2.2
+    (fun i hi => lastCode_iterate_firstCode hi) htime]
+  rfl
 
 /-- Returning a value into the stack, with its explicit cases. -/
 private def returnStep (L cap : ℕ) (st : List (GameTree.Frame (List Bool))) (v : ℕ) :
@@ -491,11 +481,11 @@ variable {α : Type} (enc : α ↪ List Bool) {k : ℕ} {Control : Type}
 
 /-- Frames, encoded by their fields. -/
 abbrev encFrame : GameTree.Frame (List Bool) ↪ List Bool :=
-  encPair encBits (encPair encBits (encPair encNat encNat))
+  encProd encBits (encProd encBits (encProd encNat encNat))
 
 /-- States of the evaluation, encoded by their fields. -/
 abbrev encEvalState : EvalState α ↪ List Bool :=
-  encPair enc (encPair (encList encFrame) (encOption encNat))
+  encProd enc (encProd (encList encFrame) (encOption encNat))
 
 variable {enc fuel} (hfuel : ComputableInPolyTime fuel enc encUnary)
 include hfuel
@@ -512,9 +502,9 @@ private theorem computableInPolyTime_returnStep :
 private theorem computableInPolyTime_pushStep :
     ComputableInPolyTime (fun p : EvalState α × ℕ =>
       (p.1.1, pushStep (fuel p.1.1) p.1.2.1 p.2))
-      (encPair (encEvalState enc) encNat) (encEvalState enc) := by
+      (encProd (encEvalState enc) encNat) (encEvalState enc) := by
   have hfuel' : ComputableInPolyTime (fun p : EvalState α × ℕ => fuel p.1.1)
-      (encPair (encEvalState enc) encNat) encUnary := hfuel.comp (by fun_prop)
+      (encProd (encEvalState enc) encNat) encUnary := hfuel.comp (by fun_prop)
   fun_prop [pushStep]
 
 variable {leaf : α → List (List Bool × List Bool) → ℕ}
@@ -550,13 +540,13 @@ private theorem length_encEvalState_iterate_with_le (a : α) (j : ℕ) :
     obtain ⟨hu, hw, hs, ha⟩ := hgood.frames f hf
     have hs' := length_encNat_le_of_le_two_pow hs
     have ha' := length_encNat_le_of_le_two_pow ha
-    enc_len [encFrame, hu, hw] at hs' ha' ⊢
+    enc_len [encFrame, hu, hw, GameTree.Frame.total, GameTree.Frame.best] at hs' ha' ⊢
   have hret : (encOption encNat st.2).length ≤ fuel a + 2 := by
     rcases hst : st.2 with _ | v
     · simp
     · have := length_encNat_le_of_le_two_pow (hgood.value v hst)
       enc_len
-  simp only [encEvalState, length_encPair]
+  simp only [encEvalState, length_encProd]
   have hlist2 : 2 * (encList encFrame st.1).length ≤ 2 * fuel a * (14 * fuel a + 21) := by
     calc 2 * (encList encFrame st.1).length
         ≤ 2 * (fuel a * (2 * (7 * fuel a + 10) + 1)) := Nat.mul_le_mul_left 2
@@ -586,20 +576,20 @@ theorem computableInPolySpace_evaluateWith [Inhabited α]
 
 /-- **The value of a history within polynomial space**: the evaluation from a history. -/
 theorem computableInPolySpace_evalFrom [Finite Control] [Inhabited α] :
-    ComputableInPolySpace (evalFrom enc M fuel) (encPair enc encHistory) encNat := by
+    ComputableInPolySpace (evalFrom enc M fuel) (encProd enc encHistory) encNat := by
   have hfuel' : ComputableInPolyTime (fun b : α × History => fuel b.1)
-      (encPair enc encHistory) encUnary := hfuel.comp (fst _ _)
+      (encProd enc encHistory) encUnary := hfuel.comp (fst _ _)
   have hcount := computableInPolySpace_countAccepts M enc fuel hfuel
   have hdec := computableInPolyTime_decodeHistory
   have harg : ComputableInPolyTime (fun s : EvalState (α × History) =>
       (s.1.1, s.1.2 ++ decodeHistory (GameTree.history s.2.1)))
-      (encEvalState (encPair enc encHistory)) (encPair enc encHistory) := by
+      (encEvalState (encProd enc encHistory)) (encProd enc encHistory) := by
     unfold GameTree.history
     fun_prop
   have hcap : ComputableInPolyTime (fun s : EvalState (α × History) => 2 ^ fuel s.1.1)
-      (encEvalState (encPair enc encHistory)) encNat :=
+      (encEvalState (encProd enc encHistory)) encNat :=
     binary_two_pow.comp (hfuel'.comp (fst _ _))
-  have hmin : ComputableInPolyTime (fun p : ℕ × ℕ => min p.1 p.2) (encPair encNat encNat)
+  have hmin : ComputableInPolyTime (fun p : ℕ × ℕ => min p.1 p.2) (encProd encNat encNat)
       encNat := by fun_prop
   have hleaf := ((ComputableInPolySpace.of_polyTime hmin).comp
     ((ComputableInPolySpace.of_polyTime hcap).prod (hcount.comp
@@ -680,7 +670,7 @@ theorem IP_subset_PSPACE (enc : α ↪ List Bool) : IP enc ⊆ PSPACE enc := by
     ((ComputableInPolyTime.unary_eval (Polynomial.C c * (Polynomial.X + 1) ^ d)).comp
       (ComputableInPolyTime.encoding_length enc)).of_enc_eq fun a => by simp [fuel]
   refine ⟨fun a => decide (2 ^ fuel a < 2 * evaluate enc M fuel a),
-    (ComputableInPolySpace.of_polyTime (encIn := encPair encNat encNat) (encOut := encBool)
+    (ComputableInPolySpace.of_polyTime (encIn := encProd encNat encNat) (encOut := encBool)
       (f := fun p : ℕ × ℕ => decide (p.1 < 2 * p.2)) (by fun_prop)).comp
       ((ComputableInPolySpace.of_polyTime (ComputableInPolyTime.binary_two_pow.comp hfuel)).prod
         (computableInPolySpace_evaluate M hfuel)), fun a => ?_⟩

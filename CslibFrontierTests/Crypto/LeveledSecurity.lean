@@ -5,7 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Bootstrapping
-import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameOverhead
+import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.Machine
 import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.FlatSecurity
 import CslibFrontier.Tactic.PPT
 
@@ -586,5 +586,23 @@ example (bit : Bool) (n : ℕ) :
   have hle : (1 / 4 : ℝ≥0) ≤ 1 := by
     exact_mod_cast (show (1 / 4 : ℝ) ≤ 1 by norm_num)
   cases bit <;> norm_num [Game.succProbability, ProbComp.intervalSuccess, hp, NNReal.coe_sub hle]
+
+-- A single native fair-coin machine per world runs the entire game for this adversary,
+-- whose saved word and guess tape grow with its input, at every depth including zero.
+example (world : Bool) :
+    ∃ (k : ℕ) (Q : Type) (_ : Finite Q) (machine : Turing.MultiTapePTM k Bool Q),
+      ∀ n, ∃ t s : ℕ,
+        ProbComp.eval (machine.runClosed t (encUnary n)) =
+          (ProbComp.eval (Encryption.game fixture.keyGen fixture.encrypt
+            (modLeveledAdversary fixture (fun n => n + 1) (fun n => 2 * n)
+              (fun _ => 2) inputSizedAdversary) world n)).map encBool ∧
+        machine.toNTM.RunsInSpace (encUnary n) s := by
+  obtain ⟨_, _, _, _, kp, P, _, preparer, _, _, _, _, _, hworld⟩ :=
+    exists_modLeveledGameMachine keyGen_ppt encrypt_ppt inputSizedAdversary_ppt
+      (width := fun _ => 2) (coins := fun n => n + 1) (budget := id) (capacity := fun _ => 2)
+      secret_width (fun _ => le_rfl) (by fun_prop) (by fun_prop) (by fun_prop)
+  obtain ⟨kr, R, _, replay, _, _, _, _, hspec⟩ := hworld world
+  exact ⟨_, _, inferInstance, Turing.MultiTapePTM.sampleAndReplay preparer replay,
+    fun n => ⟨_, _, (hspec n).2.2.1, (hspec n).2.2.2⟩⟩
 
 end CslibFrontierTests.Crypto.LeveledSecurity

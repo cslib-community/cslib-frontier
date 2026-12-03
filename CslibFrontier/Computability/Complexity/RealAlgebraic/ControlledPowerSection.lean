@@ -81,8 +81,8 @@ noncomputable def powerSection {P : (w : α) → MvPolynomial (Fin (m w + 2)) �
   cutoff_computable := C.cutoff_computable
   evaluate := fun (w, p, z) => C.evaluate (w, p, sectionPoint (e w) p z)
   evaluate_mem := by
-    have hw := fst enc (encPair encNat (encList encNat))
-    have hpoint := snd enc (encPair encNat (encList encNat))
+    have hw := fst enc (encProd encNat (encList encNat))
+    have hpoint := snd enc (encProd encNat (encList encNat))
     have hp := (fst encNat (encList encNat)).comp hpoint
     have hz := (snd encNat (encList encNat)).comp hpoint
     exact CountingFunction.preprocess C.evaluate_mem

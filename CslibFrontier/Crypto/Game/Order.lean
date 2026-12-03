@@ -30,6 +30,8 @@ the distinguishing advantage of two experiments bounds one success probability b
   by another game's success probability plus their distinguishing advantage.
 * `Cslib.Crypto.Game.apply_true_le_of_advantage_le`: an `ℝ≥0` advantage bound between two games
   implies mutual `ℝ≥0∞` upper bounds on their acceptance probabilities.
+* `Cslib.Crypto.Game.succProbability_sub_eq_of_add_eq`: signed success-probability difference
+  equality from a cross-added `ℝ≥0∞` probability identity on games.
 * `Cslib.Crypto.Game.sq_sub_mul_le_bind`: pointwise quadratic bounds
   `ε(a) ^ 2 - κ * ε(a) ≤ ε'(a)` survive averaging over `a ← ν` by Jensen's inequality.
 -/
@@ -85,6 +87,16 @@ theorem apply_true_le_of_advantage_le {g₁ g₂ : Game} {c : ℝ≥0}
     rwa [ENNReal.coe_add, ENNReal.coe_toNNReal (PMF.apply_ne_top a true),
       ENNReal.coe_toNNReal (PMF.apply_ne_top b true)] at hsucc
   exact ⟨hle h, hle (advantage_comm g₂ g₁ ▸ h)⟩
+
+/-- Signed difference equality from a cross-added `ENNReal` probability identity on games. -/
+theorem succProbability_sub_eq_of_add_eq {g₁ g₂ h₁ h₂ : Game}
+    (h : g₁ true + h₂ true = g₂ true + h₁ true) :
+    (succProbability g₁ : ℝ) - succProbability g₂ =
+      (succProbability h₁ : ℝ) - succProbability h₂ := by
+  rw [sub_eq_sub_iff_add_eq_add, coe_succProbability, coe_succProbability,
+    coe_succProbability, coe_succProbability,
+    ← ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
+    ← ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _), h, add_comm (g₂ true)]
 
 /-- Pointwise quadratic bounds `ε(a) ^ 2 - κ * ε(a) ≤ ε'(a)` on game success probabilities survive
 averaging over `a ← ν` by Jensen's inequality (`Probability.PMF.sq_tsum_le_tsum_sq`). -/

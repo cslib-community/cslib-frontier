@@ -48,17 +48,17 @@ theorem modularLogSum_mem_CountingFunction :
   have hpower : ComputableInPolyTime
       (fun x : (ℕ × ℕ × ℕ) × ℕ =>
         Turing.MultiTapeTM.powMod x.1.1 x.1.2.1 x.2)
-      (encPair encNat3 encNat) encNat :=
+      (encProd encNat3 encNat) encNat :=
     computableInPolyTime_powMod (by fun_prop) (by fun_prop) (by fun_prop)
   have htarget : ComputableInPolyTime
       (fun x : (ℕ × ℕ × ℕ) × ℕ => x.1.2.2 % x.1.1)
-      (encPair encNat3 encNat) encNat :=
+      (encProd encNat3 encNat) encNat :=
     ComputableInPolyTime.binary_mod.comp
       (show ComputableInPolyTime (fun x : (ℕ × ℕ × ℕ) × ℕ => (x.1.2.2, x.1.1)) _ _ by fun_prop)
   have hterm : ComputableInPolyTime
       (fun x : (ℕ × ℕ × ℕ) × ℕ =>
         if Turing.MultiTapeTM.powMod x.1.1 x.1.2.1 x.2 = x.1.2.2 % x.1.1 then x.2 else 0)
-      (encPair encNat3 encNat) encNat := by
+      (encProd encNat3 encNat) encNat := by
     simpa only [decide_eq_true_eq] using
       ComputableInPolyTime.ite' (.decide_eq' hpower htarget) (.snd _ _) (.const 0)
   exact CountingFunction.sum_range (Decoder.pair Decoder.nat (Decoder.pair Decoder.nat Decoder.nat))

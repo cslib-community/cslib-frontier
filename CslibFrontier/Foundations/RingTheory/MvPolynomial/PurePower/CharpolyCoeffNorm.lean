@@ -63,10 +63,8 @@ private theorem jacobian_weight_sum_le {S : Type*} [CommRing S] {w : S → ℕ}
     rw [sum_monomial_eq hzero]
     exact hone
   have hentry (i j : Fin n) : norm (pderiv j (X i ^ (d + 1) - r i)) ≤ (d + 1) * (1 + R) := by
-    have hdeg : (X i ^ (d + 1) - r i).totalDegree ≤ d + 1 := by
-      refine (totalDegree_sub _ _).trans (max_le ?_ ((hr i).trans (Nat.le_succ d)))
-      exact (totalDegree_pow _ _).trans
-        ((Nat.mul_le_mul_left _ (totalDegree_X_le i)).trans_eq (mul_one _))
+    have hdeg : (X i ^ (d + 1) - r i).totalDegree ≤ d + 1 :=
+      totalDegree_sub_le (totalDegree_X_pow_le i _) ((hr i).trans (Nat.le_succ d))
     have hx : norm (X i ^ (d + 1)) ≤ 1 := by
       simpa only [one_pow] using
         (sum_pow_le_of_submultiplicative hzero hone hadd hmul
@@ -118,8 +116,8 @@ theorem multiplicationMatrix_trace_pow_weight_le {S : Type*} [CommRing S] {w : S
   change _ ≤ (C * V) ^ k
   rw [multiplicationMatrix_trace_pow d hd r hr v k]
   have hB : (v ^ k * jacobian (d + 1) r).totalDegree ≤ B :=
-    (totalDegree_mul _ _).trans (Nat.add_le_add ((totalDegree_pow _ _).trans
-      (Nat.mul_le_mul hkD hdeg)) (totalDegree_jacobian_le d r hr))
+    totalDegree_mul_le ((totalDegree_pow_le hdeg).trans (Nat.mul_le_mul_right _ hkD))
+      (totalDegree_jacobian_le d r hr)
   have hnum : norm (v ^ k * jacobian (d + 1) r) ≤ V ^ k * J :=
     (sum_mul_le_of_submultiplicative hzero hadd hmul _ _).trans (Nat.mul_le_mul
       ((sum_pow_le_of_submultiplicative hzero hone hadd hmul v k).trans

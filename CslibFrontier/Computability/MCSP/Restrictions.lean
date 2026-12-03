@@ -85,6 +85,12 @@ noncomputable def essentialPositions (f : BitString n → Bool) (free : Finset (
     Finset (Fin n) :=
   open scoped Classical in free.filter (EssentialAt f)
 
+/-- Membership in the essential positions means being free and essential. -/
+theorem mem_essentialPositions {f : BitString n → Bool} {free : Finset (Fin n)}
+    {i : Fin n} : i ∈ essentialPositions f free ↔ i ∈ free ∧ EssentialAt f i := by
+  classical
+  simp [essentialPositions]
+
 /-- Finset of all truth tables accepted by `f`. -/
 noncomputable def acceptingTables (f : BitString n → Bool) : Finset (BitString n) :=
   Finset.univ.filter fun t => f t = true
@@ -172,15 +178,22 @@ noncomputable def mcspSquare (m : ℕ) : BitString (2 ^ m) → Bool :=
 abbrev descriptionBitBound (m : ℕ) : ℕ :=
   computableFunctionsLogBound m (m ^ 2)
 
-/-- Sparsity upper bound on the accepted tables of `mcspSquare m`. -/
-theorem card_accepting_mcspSquare_le (m : ℕ) :
-    (acceptingTables (mcspSquare m)).card ≤ 2 ^ descriptionBitBound m := by
-  have hAccepted : (↑(acceptingTables (mcspSquare m)) : Set (BitString (2 ^ m))) =
-      {T | (⟨m, T, m ^ 2⟩ : MCSP.Instance) ∈ Cslib.MCSP} := by
+/-- The circuit description bound at an arbitrary exact MCSP cutoff. -/
+private theorem card_accepting_mcsp_slice_le (s : ℕ → ℕ) (m : ℕ) :
+    (acceptingTables ((GapMCSP.yesSet s).slice (2 ^ m))).card ≤
+      2 ^ computableFunctionsLogBound m (s m) := by
+  have hAccepted :
+      (↑(acceptingTables ((GapMCSP.yesSet s).slice (2 ^ m))) : Set (BitString (2 ^ m))) =
+      {T | (⟨m, T, s m⟩ : MCSP.Instance) ∈ Cslib.MCSP} := by
     ext T
     simp [MCSP.mem_iff, MCSP.Instance.function]
   rw [← Set.ncard_coe_finset, hAccepted, MCSP.ncard_setOf_mem]
-  exact card_computableFunctions_le_two_pow m (m ^ 2)
+  exact card_computableFunctions_le_two_pow m (s m)
+
+/-- Sparsity upper bound on the accepted tables of `mcspSquare m`. -/
+theorem card_accepting_mcspSquare_le (m : ℕ) :
+    (acceptingTables (mcspSquare m)).card ≤ 2 ^ descriptionBitBound m :=
+  card_accepting_mcsp_slice_le (fun j => j ^ 2) m
 
 /-- Both constant truth tables are accepted by `mcspSquare m` for `1 ≤ m`. -/
 theorem mcspSquare_constant_table (m : ℕ) (hm : 1 ≤ m) (b : Bool) :
@@ -190,22 +203,32 @@ theorem mcspSquare_constant_table (m : ℕ) (hm : 1 ≤ m) (b : Bool) :
   rw [Boolean.complexity_const]
   exact Nat.one_le_pow _ _ hm
 
+/-- An accepting restriction loses at most the cutoff's circuit-description bit bound. -/
+theorem mcsp_slice_restriction_loss (s : ℕ → ℕ) (m : ℕ) (center : BitString (2 ^ m))
+    (free : Finset (Fin (2 ^ m))) (accepted : (GapMCSP.yesSet s).slice (2 ^ m) center = true) :
+    free.card ≤
+      (essentialPositions (fun x => (GapMCSP.yesSet s).slice (2 ^ m) (free.piecewise x center))
+        free).card +
+        computableFunctionsLogBound m (s m) := by
+  classical
+  let f := (GapMCSP.yesSet s).slice (2 ^ m)
+  let ess := essentialPositions (fun x => f (free.piecewise x center)) free
+  have hPow := (pow_card_inessential_le f center free accepted).trans
+    (card_accepting_mcsp_slice_le s m)
+  change 2 ^ (free \ ess).card ≤ 2 ^ computableFunctionsLogBound m (s m) at hPow
+  have hLost := (Nat.pow_le_pow_iff_right (by decide : 1 < (2 : ℕ))).mp hPow
+  have hSubset : ess ⊆ free := Finset.filter_subset _ _
+  have hParts := Finset.card_sdiff_add_card_eq_card hSubset
+  change free.card ≤ ess.card + computableFunctionsLogBound m (s m)
+  omega
+
 /-- Essential-coordinate lower bound for any accepting restriction of `mcspSquare m`. -/
 theorem mcspSquare_restriction_loss (m : ℕ) (center : BitString (2 ^ m))
     (free : Finset (Fin (2 ^ m))) (accepted : mcspSquare m center = true) :
     free.card ≤
       (essentialPositions (fun x => mcspSquare m (free.piecewise x center)) free).card +
-        descriptionBitBound m := by
-  classical
-  let ess := essentialPositions (fun x => mcspSquare m (free.piecewise x center)) free
-  have hPow := (pow_card_inessential_le (mcspSquare m) center free accepted).trans
-    (card_accepting_mcspSquare_le m)
-  change 2 ^ (free \ ess).card ≤ 2 ^ descriptionBitBound m at hPow
-  have hLost := (Nat.pow_le_pow_iff_right (by decide : 1 < (2 : ℕ))).mp hPow
-  have hSubset : ess ⊆ free := Finset.filter_subset _ _
-  have hParts := Finset.card_sdiff_add_card_eq_card hSubset
-  change free.card ≤ ess.card + descriptionBitBound m
-  omega
+        descriptionBitBound m :=
+  mcsp_slice_restriction_loss (fun j => j ^ 2) m center free accepted
 
 /-- A near-linear lower bound in `N = 2^m`, with an explicit `O(m^2 log m)` loss. -/
 theorem mcspSquare_near_linear (m : ℕ) (hm : 1 ≤ m) :
@@ -253,12 +276,14 @@ theorem agrees_of_selectedPins (op : Op) (x y : Fin (signature.Arity op) → Boo
     cases hx₀ : x 0 <;> cases hx₁ : x 1 <;>
       simp_all [selectedPins, interpretation, Fin.forall_fin_two]
 
-private def argumentStates {W : Type*} [DecidableEq W] (op : Op)
+/-- Source wire–value pairs queried by `selectedPins op x`. -/
+@[expose] def argumentStates {W : Type*} [DecidableEq W] (op : Op)
     (sources : Fin (signature.Arity op) → W) (x : Fin (signature.Arity op) → Bool) :
     Finset (W × Bool) :=
   (selectedPins op x).image fun a => (sources a, x a)
 
-private theorem card_argumentStates_le {W : Type*} [DecidableEq W] (op : Op)
+/-- At most two argument states are queried by a binary or unary gate. -/
+theorem card_argumentStates_le {W : Type*} [DecidableEq W] (op : Op)
     (sources : Fin (signature.Arity op) → W) (x : Fin (signature.Arity op) → Bool) :
     (argumentStates op sources x).card ≤ 2 :=
   Finset.card_image_le.trans ((Finset.card_le_univ _).trans (by cases op <;> simp))
@@ -283,6 +308,8 @@ private theorem union_bound_of_short {W : Type*} [DecidableEq W] (op : Op)
   · obtain rfl := hunique x y hx' hy'
     simpa using hx
 
+/-- Across two evaluations, at most two (when equal) or three distinct argument states are
+queried. -/
 private theorem union_bound {W : Type*} [DecidableEq W] (op : Op)
     (sources : Fin (signature.Arity op) → W) (x y : Fin (signature.Arity op) → Bool) :
     (argumentStates op sources x ∪ argumentStates op sources y).card ≤
@@ -317,12 +344,18 @@ variable {n g : ℕ}
 @[expose] def cornerValue (p : Program signature n g) (b : Bool) (w : Wire n g) : Bool :=
   p.trace interpretation (fun _ => b) w
 
-private def cornerArguments (p : Program signature n g) (k : Fin g) (b : Bool) :
+/-- Argument `(wire, cornerValue)` pairs queried at gate `k` on constant input `b`. -/
+@[expose] def cornerArguments (p : Program signature n g) (k : Fin g) (b : Bool) :
     Finset (Wire n g × Bool) :=
   argumentStates (p.lines k).op (p.lines k).wires
     (fun a => cornerValue p b ((p.lines k).wires a))
 
-private theorem cornerValue_gate (p : Program signature n g) (b : Bool) (k : Fin g) :
+/-- An input wire has the value of its constant-input corner. -/
+@[simp] theorem cornerValue_input (p : Program signature n g) (b : Bool) (i : Fin n) :
+    cornerValue p b (.input i) = b := rfl
+
+/-- Unfolding of `cornerValue` at a gate wire. -/
+theorem cornerValue_gate (p : Program signature n g) (b : Bool) (k : Fin g) :
     cornerValue p b (.gate k) = interpretation (p.lines k).op
       (fun a => cornerValue p b ((p.lines k).wires a)) :=
   p.trace_gate interpretation (fun _ => b) k
@@ -357,14 +390,17 @@ private noncomputable def requestedArguments (p : Program signature n g) (root :
     (if Needed p root (.gate k, cornerValue p true (.gate k)) then cornerArguments p k true
       else ∅)
 
-private theorem card_requestedArguments_le (p : Program signature n g) (root : Wire n g)
-    (k : Fin g) :
-    (requestedArguments p root k).card ≤ (neededValues p root (.gate k)).card + 1 := by
+open scoped Classical in
+/-- The selected corners of a gate request at most one more argument state than the number of
+gate values in the ledger. -/
+theorem card_cornerArguments_union_le (p : Program signature n g) (k : Fin g)
+    (active : Bool → Prop) (S : Finset Bool)
+    (hActive : ∀ b, active b → cornerValue p b (.gate k) ∈ S) :
+    ((if active false then cornerArguments p k false else ∅) ∪
+      (if active true then cornerArguments p k true else ∅)).card ≤ S.card + 1 := by
   classical
   let v₀ := cornerValue p false (.gate k)
   let v₁ := cornerValue p true (.gate k)
-  let S := neededValues p root (.gate k)
-  have hv (b : Bool) : b ∈ S ↔ Needed p root (.gate k, b) := by simp [S, neededValues]
   have hOne (b : Bool) : (cornerArguments p k b).card ≤ 2 := card_argumentStates_le ..
   have hUnion : (cornerArguments p k false ∪ cornerArguments p k true).card ≤
       if v₀ = v₁ then 2 else 3 := by
@@ -372,36 +408,44 @@ private theorem card_requestedArguments_le (p : Program signature n g) (root : W
       (fun a => cornerValue p false ((p.lines k).wires a))
       (fun a => cornerValue p true ((p.lines k).wires a))
     simpa only [v₀, v₁, cornerArguments, cornerValue_gate] using h
-  change ((if Needed p root (.gate k, v₀) then cornerArguments p k false else ∅) ∪
-    (if Needed p root (.gate k, v₁) then cornerArguments p k true else ∅)).card ≤ S.card + 1
-  by_cases h0 : Needed p root (.gate k, v₀) <;>
-    by_cases h1 : Needed p root (.gate k, v₁) <;>
+  change ((if active false then cornerArguments p k false else ∅) ∪
+    (if active true then cornerArguments p k true else ∅)).card ≤ S.card + 1
+  by_cases h0 : active false <;> by_cases h1 : active true <;>
     simp only [h0, h1, ↓reduceIte, Finset.union_empty, Finset.empty_union,
       Finset.card_empty, Nat.zero_le]
   · by_cases heq : v₀ = v₁
-    · have hcard := Finset.card_pos.mpr ⟨v₀, (hv _).mpr h0⟩
+    · have hcard := Finset.card_pos.mpr ⟨v₀, hActive false h0⟩
       simp only [heq, ↓reduceIte] at hUnion
       omega
     · have hset : ({v₀, v₁} : Finset Bool) ⊆ S := by
         intro b hb
         simp only [Finset.mem_insert, Finset.mem_singleton] at hb
         rcases hb with rfl | rfl
-        · exact (hv _).mpr h0
-        · exact (hv _).mpr h1
+        · exact hActive false h0
+        · exact hActive true h1
       have hcard := Finset.card_le_card hset
       simp only [heq, ↓reduceIte] at hUnion
       simp only [Finset.card_insert_of_notMem (by simp [heq] : v₀ ∉ ({v₁} : Finset Bool)),
         Finset.card_singleton] at hcard
       omega
-  · have hcard := Finset.card_pos.mpr ⟨v₀, (hv _).mpr h0⟩
+  · have hcard := Finset.card_pos.mpr ⟨v₀, hActive false h0⟩
     have hh := hOne false
     omega
-  · have hcard := Finset.card_pos.mpr ⟨v₁, (hv _).mpr h1⟩
+  · have hcard := Finset.card_pos.mpr ⟨v₁, hActive true h1⟩
     have hh := hOne true
     omega
 
+private theorem card_requestedArguments_le (p : Program signature n g) (root : Wire n g)
+    (k : Fin g) :
+    (requestedArguments p root k).card ≤ (neededValues p root (.gate k)).card + 1 := by
+  classical
+  simpa only [requestedArguments] using card_cornerArguments_union_le p k
+    (fun b => Needed p root (.gate k, cornerValue p b (.gate k))) (neededValues p root (.gate k))
+    (fun _ hb => Finset.mem_filter.mpr ⟨Finset.mem_univ _, hb⟩)
+
 open scoped Classical in
-private theorem card_stateSet (marked : Wire n g × Bool → Prop) :
+/-- Partition a wire–value predicate's cardinality into input demands and per-gate counts. -/
+theorem card_stateSet (marked : Wire n g × Bool → Prop) :
     (Finset.univ.filter marked).card =
       (Finset.univ.filter fun i => marked (.input i, false)).card +
         (Finset.univ.filter fun i => marked (.input i, true)).card +

@@ -100,7 +100,7 @@ theorem size_multiply (a b d : Fin n) : (multiply a b d).size = 2484 := by
     ((length_regs b).trans (length_productLow n).symm)
     ((length_productHigh n).trans (length_regs a).symm)
   simp only [length_regs, rowCost] at hm
-  simp only [multiply, Code.size, hm,
+  simp only [multiply, Program.Code.size, hm,
     Transfer.size_copy _ _ ((length_productLow n).trans (length_regs d).symm), length_regs]
 
 /-- Uniform static code-size bound for multiplication. -/
@@ -157,7 +157,7 @@ def subtract (w : ℕ) (a b d : Fin n) : Code .standard (capacity n + 4) :=
 /-- Bank subtraction compiles to `153` instructions. -/
 theorem size_subtract (w : ℕ) (a b d : Fin n) :
     (subtract w a b d).size = 153 := by
-  simp only [subtract, Code.size,
+  simp only [subtract, Program.Code.size,
     Transfer.size_copy _ _ ((length_regs a).trans (length_regs d).symm),
     Difference.size_truncatingProgram _ _ _ ((length_regs b).trans (length_regs d).symm),
     length_regs]

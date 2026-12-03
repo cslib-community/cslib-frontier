@@ -148,7 +148,7 @@ theorem criticalLabelDeterminantResidue_mem {α : Type} {enc : α ↪ List Bool}
     (hd : ComputableInPolyTime d enc encNat) (hb : ComputableInPolyTime b enc encNat)
     (he : ComputableInPolyTime e enc encNat)
     (hdata : ComputableInPolyTime data enc encRootLabelCode)
-    (hv : value ∈ CountingFunction a (encPair enc (encList encNat)) encNat) :
+    (hv : value ∈ CountingFunction a (encProd enc (encList encNat)) encNat) :
     (fun w => criticalLabelDeterminantResidue (p w) (n w) (d w) (b w) (e w) (data w)
       (fun y => value (w, y))) ∈ CountingFunction (a + 21) enc encNat := by
   let points := encList encNat
@@ -159,7 +159,7 @@ theorem criticalLabelDeterminantResidue_mem {α : Type} {enc : α ↪ List Bool}
   have hobjective := criticalShiftedObjectiveResidue_mem (Decoder.pair E (Decoder.list Decoder.nat))
     (hp.comp hf) (hn.comp hf) (hd.comp hf) (hb.comp hf) (he.comp hf) (snd enc points)
     (hdata.comp hf)
-    (CountingFunction.preprocess hv ((fst (encPair enc points) points).fst'.prod (snd _ _)))
+    (CountingFunction.preprocess hv ((fst (encProd enc points) points).fst'.prod (snd _ _)))
   have hlevel : a + 1 ≤ a + 13 := by omega
   simpa only [criticalLabelDeterminantResidue, Nat.add_assoc, Function.comp_apply] using
     quotientDeterminantValue_mem E hp hn hell (traceDegreeBound_polyTime hn hd hb)

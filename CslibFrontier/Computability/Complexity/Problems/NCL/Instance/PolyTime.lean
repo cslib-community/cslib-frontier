@@ -57,15 +57,15 @@ private theorem computableInPolyTime_portList :
 private theorem computableInPolyTime_index :
     ComputableInPolyTime (fun p : AndOrGraph × ℕ =>
       if p.2 < p.1.edgeCount then checkEdge (p.1.vertices.flatMap Vertex.ports) p.2 else true)
-      (encPair encAndOrGraph encUnary) encBool := by
+      (encProd encAndOrGraph encUnary) encBool := by
   have hi' : ComputableInPolyTime (fun p : AndOrGraph × ℕ => p.2)
-      (encPair encAndOrGraph encUnary) encNat :=
+      (encProd encAndOrGraph encUnary) encNat :=
     ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
   have hg : ComputableInPolyTime (fun p : AndOrGraph × ℕ => p.1)
-      (encPair encAndOrGraph encUnary) encAndOrGraph := by fun_prop
+      (encProd encAndOrGraph encUnary) encAndOrGraph := by fun_prop
   have he := computableInPolyTime_checkEdge (computableInPolyTime_portList.comp hg) hi'
   have hc : ComputableInPolyTime (fun p : AndOrGraph × ℕ => decide (p.2 < p.1.edgeCount))
-      (encPair encAndOrGraph encUnary) encBool := by fun_prop
+      (encProd encAndOrGraph encUnary) encBool := by fun_prop
   fun_prop
 
 /-- The complete incidence scan is polynomial-time in explicit graph data. -/

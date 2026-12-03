@@ -95,7 +95,7 @@ theorem encoding_length_le (encRel : Rel ↪ List Bool) (J : State Rel) (L : ℕ
     have hs := length_encList_le encNat c.scope fun z hz => by
       rw [encNat_apply, Nat.size_eq_bits_len]
       exact hw z (List.mem_append_left _ (List.mem_flatMap.mpr ⟨c, hc, hz⟩))
-    rw [encConstraint_apply, length_encPair]
+    rw [encConstraint_apply, length_encProd]
     nlinarith
   have hb := length_encList_le (encConstraint encRel encNat) J.body hrow
   have hports := length_encList_le encNat J.ports fun z hz => by
@@ -105,7 +105,7 @@ theorem encoding_length_le (encRel : Rel ↪ List Bool) (J : State Rel) (L : ℕ
     rw [encNat_apply, Nat.size_eq_bits_len]
     exact hv v hm
   simp only [encState_apply, encStateFields, Graph.encRotationCertificate_apply,
-    Graph.encRotationCertificateFields, length_encPair]
+    Graph.encRotationCertificateFields, length_encProd]
   nlinarith [Nat.mul_le_mul_right (2*(2*L+1+L*(2*L+1))+1) hq,
     Nat.mul_le_mul_right (2*L+1) hp, Nat.mul_le_mul_right (2*L+1) hd]
 

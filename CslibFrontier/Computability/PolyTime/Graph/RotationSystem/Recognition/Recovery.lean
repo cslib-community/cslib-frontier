@@ -38,17 +38,17 @@ open Turing.MultiTapeTM
 open scoped RotationCertificate
 
 /-- Framed fixed/free input followed by the binary current vertex. -/
-abbrev encWordInput := encPair encFixedRotationInput encNat
+abbrev encWordInput := encProd encFixedRotationInput encNat
 
 /-- Framed input/vertex pair followed by a framed binary dart block. -/
-abbrev encBlockInput := encPair encWordInput (encList encNat)
+abbrev encBlockInput := encProd encWordInput (encList encNat)
 
 /-- Framed input/vertex pair followed by an optional framed binary dart block. -/
-abbrev encAdvanceInput := encPair encWordInput (encOption (encList encNat))
+abbrev encAdvanceInput := encProd encWordInput (encOption (encList encNat))
 
 private theorem redirectEnd_polyTime : ComputableInPolyTime
     (fun p : (ℕ × List ℕ) × (ℕ × ℕ) => redirectEnd p.1.1 p.1.2 p.2.1 p.2.2)
-    (encPair (encPair encNat (encList encNat)) (encPair encNat encNat)) encNat := by
+    (encProd (encProd encNat (encList encNat)) (encProd encNat encNat)) encNat := by
   unfold redirectEnd
   fun_prop
 
@@ -71,8 +71,8 @@ theorem split_polyTime : ComputableInPolyTime
     · apply ComputableInPolyTime.mapWithInput (by fun_prop)
       have hi : ComputableInPolyTime
           (fun p : ((FixedRotationInput × ℕ) × List ℕ) × ((ℕ × ℕ) × ℕ) => 2 * p.2.2)
-          (encPair (encPair (encPair encFixedRotationInput encNat) (encList encNat))
-            (encPair (encPair encNat encNat) encUnary)) encNat :=
+          (encProd (encProd (encProd encFixedRotationInput encNat) (encList encNat))
+            (encProd (encProd encNat encNat) encUnary)) encNat :=
         ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
       exact (redirectEnd_polyTime' (by fun_prop) (by fun_prop) hi (by fun_prop)).prod
         (redirectEnd_polyTime' (by fun_prop) (by fun_prop)
@@ -80,7 +80,7 @@ theorem split_polyTime : ComputableInPolyTime
     · fun_prop
   · have hm : ComputableInPolyTime
         (fun p : (FixedRotationInput × ℕ) × List ℕ => 2 * p.1.1.graph.edges.length)
-        (encPair (encPair encFixedRotationInput encNat) (encList encNat)) encNat :=
+        (encProd (encProd encFixedRotationInput encNat) (encList encNat)) encNat :=
       ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
     fun_prop
 
@@ -110,7 +110,7 @@ theorem advance_polyTime : ComputableInPolyTime
     (ComputableInPolyTime.snd _ _) (ComputableInPolyTime.const none)
   have harg : ComputableInPolyTime
       (fun p : ((FixedRotationInput × ℕ) × Option (List ℕ)) × List ℕ => (p.1.1, p.2))
-      (encPair encAdvanceInput (encList encNat)) encBlockInput := by
+      (encProd encAdvanceInput (encList encNat)) encBlockInput := by
     unfold encAdvanceInput encBlockInput encWordInput; fun_prop
   apply ComputableInPolyTime.ite' (encC := encBool)
     ((ComputableInPolyTime.listIsEmpty (encA := encNat)).comp (remaining_polyTime.comp harg))
@@ -161,7 +161,7 @@ theorem prescribe_polyTime : ComputableInPolyTime
 /-- A complete-vertex step uses only the current optional state and a binary vertex. -/
 theorem completeVertex_polyTime : ComputableInPolyTime
     (fun p : Option FixedRotationInput × ℕ => completeVertex p.1 p.2)
-    (encPair (encOption encFixedRotationInput) encNat) (encOption encFixedRotationInput) := by
+    (encProd (encOption encFixedRotationInput) encNat) (encOption encFixedRotationInput) := by
   unfold completeVertex
   apply ComputableInPolyTime.optionElimWithInput
     (ComputableInPolyTime.fst _ _) (ComputableInPolyTime.const none)
@@ -201,7 +201,7 @@ theorem recoverOrders_polyTime : ComputableInPolyTime recoverOrders
 /-- Native cyclic successor lookup, with unary word position and binary word entries. -/
 theorem nextInWord_polyTime : ComputableInPolyTime
     (fun p : List ℕ × ℕ => nextInWord p.1 p.2)
-    (encPair (encList encNat) encUnary) encNat := by
+    (encProd (encList encNat) encUnary) encNat := by
   unfold nextInWord
   fun_prop
 
@@ -224,7 +224,7 @@ theorem certificate_polyTime : ComputableInPolyTime certificate
     (ComputableInPolyTime.idxOfWithInput (by fun_prop) (by fun_prop))
 
 /-- Framed fixed/free input followed by an existing binary successor certificate. -/
-abbrev encFixedCertificate := encPair encFixedRotationInput encRotationCertificate
+abbrev encFixedCertificate := encProd encFixedRotationInput encRotationCertificate
 
 /-- The supplied complete-word guard is native on all raw words and successor tables. -/
 theorem verifyFixed_polyTime : ComputableInPolyTime
@@ -247,7 +247,7 @@ theorem recover_polyTime : ComputableInPolyTime recover encFixedRotationInput
     (ComputableInPolyTime.const none)
   have hc : ComputableInPolyTime
       (fun p : FixedRotationInput × FixedRotationInput => certificate p.2)
-      (encPair encFixedRotationInput encFixedRotationInput) encRotationCertificate :=
+      (encProd encFixedRotationInput encFixedRotationInput) encRotationCertificate :=
     certificate_polyTime.comp (ComputableInPolyTime.snd _ _)
   exact ComputableInPolyTime.ite' (encC := encBool)
     ((by fun_prop : ComputableInPolyTime _ _ encBool).bool_and'
@@ -269,7 +269,7 @@ private theorem numVars_binary_polyTime {Rel V : Type} [DecidableEq V]
 binary cutoff is compared with labels, never converted into a unary scan bound. -/
 theorem freePrefix_polyTime : ComputableInPolyTime
     (fun p : Graph × ℕ => freePrefix p.1 p.2)
-    (encPair encGraph encNat) encFixedRotationInput := by
+    (encProd encGraph encNat) encFixedRotationInput := by
   unfold freePrefix
   apply encFixedRotationInput_mk_polyTime (by fun_prop)
   apply ComputableInPolyTime.mapWithInput (by fun_prop)

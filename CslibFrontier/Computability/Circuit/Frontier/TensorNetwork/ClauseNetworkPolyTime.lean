@@ -132,7 +132,7 @@ value, is polynomial-time in the input and the unary row number. -/
 theorem computableInPolyTime_rowVertex (B : ℕ) {os : α → List (Occurrence ℕ)}
     (hos : ComputableInPolyTime os inp encOccurrences) {row : α → ℕ → ℕ → ℕ}
     (hrow : ∀ idx, ComputableInPolyTime (fun p : α × ℕ => row p.1 p.2 idx)
-      (encPair inp encUnary) encNat)
+      (encProd inp encUnary) encNat)
     {i : α → ℕ} (hi : ComputableInPolyTime i inp encUnary) :
     ComputableInPolyTime (fun a => rowVertex (os a) B (row a) (i a)) inp encVertex := by
   have hps := computableInPolyTime_clausePorts hos hi
@@ -145,7 +145,7 @@ theorem computableInPolyTime_rowVertex (B : ℕ) {os : α → List (Occurrence �
 theorem computableInPolyTime_clauseRow {os : α → List (Occurrence ℕ)}
     (hos : ComputableInPolyTime os inp encOccurrences) (idx : ℕ) :
     ComputableInPolyTime (fun p : α × ℕ => clauseRow (os p.1) p.2 idx)
-      (encPair inp encUnary) encNat := by
+      (encProd inp encUnary) encNat := by
   have hz := computableInPolyTime_falsifier (hos.comp (fst _ _))
     (computableInPolyTime_clausePorts (hos.comp (fst _ _)) (snd _ _))
   unfold clauseRow clauseEntry
@@ -179,12 +179,12 @@ theorem computableInPolyTime_network (B : ℕ) {os : α → List (Occurrence ℕ
     (hos : ComputableInPolyTime os inp encOccurrences) {m : α → ℕ}
     (hm : ComputableInPolyTime m inp encUnary) {row : α → ℕ → ℕ → ℕ}
     (hrow : ∀ idx, ComputableInPolyTime (fun p : α × ℕ => row p.1 p.2 idx)
-      (encPair inp encUnary) encNat) :
+      (encProd inp encUnary) encNat) :
     ComputableInPolyTime (fun a => network (os a) B (m a) (row a)) inp
-      (encPair encNat ExplicitTensorNetwork.encExplicitNetwork) := by
+      (encProd encNat ExplicitTensorNetwork.encExplicitNetwork) := by
   have hN := computableInPolyTime_length hos
   have hout : ComputableInPolyTime (DescribedNetwork.equivProd (T := List ℕ)).symm
-      (encPair encUnary (encList encVertex)) ExplicitTensorNetwork.encExplicitNetwork :=
+      (encProd encUnary (encList encVertex)) ExplicitTensorNetwork.encExplicitNetwork :=
     ComputableInPolyTime.of_eq fun _ => rfl
   have hverts : ComputableInPolyTime (fun a =>
       (List.range (m a)).map (rowVertex (os a) B (row a)) ++
@@ -204,7 +204,7 @@ theorem computableInPolyTime_network (B : ℕ) {os : α → List (Occurrence ℕ
 binary. -/
 theorem computableInPolyTime_clauseNetwork (k : ℕ) :
     ComputableInPolyTime (clauseNetwork k) encCNF
-      (encPair encNat ExplicitTensorNetwork.encExplicitNetwork) :=
+      (encProd encNat ExplicitTensorNetwork.encExplicitNetwork) :=
   computableInPolyTime_network (max k 4) Complexity.SAT.computableInPolyTime_occurrences
     (Complexity.SAT.computableInPolyTime_length (ComputableInPolyTime.id' (encIn := encCNF)))
     (computableInPolyTime_clauseRow Complexity.SAT.computableInPolyTime_occurrences)

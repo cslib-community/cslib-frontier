@@ -96,7 +96,7 @@ structure SeedRealization (pair : SamplablePair) where
   evaluate : ℕ → List Bool → List Bool × Bool
   /-- Evaluation is one polynomial-time word program, also on malformed seeds. -/
   efficient : ComputableInPolyTime (fun input : ℕ × List Bool => evaluate input.1 input.2)
-    (encPair encUnary encBits) (encPair encBits encBool)
+    (encProd encUnary encBits) (encProd encBits encBool)
   /-- Uniform seeds realize exactly the original finite joint law. -/
   distribution : ∀ n, (BitString.uniformList (length n)).map (evaluate n) =
     (pair.joint n).map (fun output => (pair.encode n output.1, output.2))
@@ -205,7 +205,7 @@ noncomputable def sampleWithSeed (n : ℕ) : ProbComp ((List Bool × Bool) × Li
 /-- Retaining the seed preserves strict PPT; no conditional sampling is performed. -/
 @[program_certificate]
 theorem isPPTOn_sampleWithSeed : IsPPTOn encUnary
-    (encPair (encPair encBits encBool) encBits) seed.sampleWithSeed :=
+    (encProd (encProd encBits encBool) encBits) seed.sampleWithSeed :=
   seed.length_isPolyTime.sampleList.bind_with (seed.efficient.prod (.snd encUnary encBits)).isPPTOn
 
 /-- The efficient program exactly realizes the finite joint experiment with its retained seed. -/

@@ -452,11 +452,14 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
                            *(["--check-metadata"] if metadata else []), "--", *hygiene]))
     if hygiene:
         # CI's changed-file lints that read only sources: a section-level `@[expose]` with no
-        # definition, and new tests that only restate signatures. The module-doc name lint reads
+        # definition, new tests that only restate signatures, and newly orphaned private
+        # declarations or unused single-tactic imports. The module-doc name lint reads
         # whole-library build outputs, so it stays in the full check.
         checks.insert(1, ("changed-file source lints (doc-name lint skipped)",
                           [sys.executable, "-B", "scripts/check_changed_files.py", "--base", base,
                            "--source-only"]))
+        checks.insert(2, ("dead code (changed files)",
+                          [sys.executable, "-B", "scripts/check_dead_code.py", "--base", base]))
     if any(path.startswith(RATCHET_ROOT) for _, path in changes):
         for label, command in RATCHETS:
             ratchet = (label, [base if part == "{base}" else part for part in command])

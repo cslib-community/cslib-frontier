@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.ElGamal
 public import CslibFrontier.Crypto.Protocols.MPC.MaskedOT
 public import CslibFrontier.Languages.Probabilistic.BitString
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # The masked oblivious transfer with a key-derivation mask
@@ -185,17 +187,12 @@ private theorem bind_eval_maskedOTPadTest_uniformList (H : F.Desc × List Bool �
         let u ← Cslib.BitString.sampleList len
         let σ : Bool := x 1
         maskedOTPadTest (F.kdfMask H d) x D (if σ then r.2 else r.1) u) := by
-  have hpad (w : List Bool) (f : List Bool → PMF Bool) :
-      ((Cslib.BitString.uniformList len).bind fun key =>
-        f (Cslib.BitString.listXor key.length [key, w])) =
-        (Cslib.BitString.uniformList len).bind f := by
-    simpa only [PMF.bind_map, Function.comp_def] using
-      congrArg (·.bind f) (Cslib.BitString.uniformList_map_listXor_length len w)
-  simp only [kdfPads, bind_assoc, pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform,
-    Cslib.BitString.eval_sampleList]
+  simp only [kdfPads, pmf_norm, ProbComp.eval_uniform, Cslib.BitString.eval_sampleList]
   cases hσ : (x 1 : Bool) <;> simp only [Bool.false_eq_true, ↓reduceIte, PMF.bind_const] <;>
-    exact congrArg (PMF.bind _) (funext fun a => hpad _ fun u => ProbComp.eval
-      (maskedOTPadTest (F.kdfMask H d) x D (a • F.generator d) u))
+    · peel_binds a
+      simpa only [pmf_norm] using congrArg (·.bind fun u => ProbComp.eval
+        (maskedOTPadTest (F.kdfMask H d) x D (a • F.generator d) u))
+        (Cslib.BitString.uniformList_map_listXor_length len _)
 
 /-- At fixed group parameters, the pad test on a uniform pad and the xor of the key derived from
 an independent uniform pad with the sender's unchosen value is the real pad-hiding experiment. -/
@@ -217,11 +214,9 @@ private theorem bind_eval_maskedOTPadTest_key (H : F.Desc × List Bool → List 
         let σ : Bool := x 1
         maskedOTPadTest (F.kdfMask H d) x D (if σ then r.2 else r.1)
           (if σ then F.kdfMask H d r.1 (x 0).1 else F.kdfMask H d r.2 (x 0).2)) := by
-  simp only [kdfPads, bind_assoc, pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform]
-  cases hσ : (x 1 : Bool)
-  · simp only [Bool.false_eq_true, ↓reduceIte, PMF.bind_const, kdfMask]
-  · simp only [↓reduceIte, PMF.bind_const, kdfMask]
-    exact PMF.bind_comm _ _ _
+  simp only [kdfPads, pmf_norm, ProbComp.eval_uniform]
+  cases hσ : (x 1 : Bool) <;> simp only [Bool.false_eq_true, ↓reduceIte, PMF.bind_const, kdfMask]
+  pmf_swap
 
 /-- **The real key-derivation game of the reduction is the real pad-hiding experiment.** For
 every setup law, `F.kdfRealGame` run with `F.maskedOTReceiverToKDFDistinguisher H x D` draws
@@ -321,14 +316,6 @@ section RoundEnv
 
 open Cslib.Crypto.Protocols.MPC.Composition
 
-/-- A draw commutes past three earlier independent draws. -/
-private theorem bind_bind_bind_comm {α β γ δ ε : Type} (p₁ : PMF α) (p₂ : PMF β) (p₃ : PMF γ)
-    (q : PMF δ) (f : α → β → γ → δ → PMF ε) :
-    (p₁.bind fun a => p₂.bind fun b => p₃.bind fun c => q.bind fun e => f a b c e) =
-      q.bind fun e => p₁.bind fun a => p₂.bind fun b => p₃.bind fun c => f a b c e :=
-  (congrArg p₁.bind (funext fun _ => (congrArg p₂.bind (funext fun _ =>
-    PMF.bind_comm p₃ q _)).trans (PMF.bind_comm p₂ q _))).trans (PMF.bind_comm p₁ q _)
-
 /-- **The key-derivation distinguisher of a sampled environment of the masked transfer.** Step
 toward #6045; original bookkeeping, not a cited construction, and no efficiency certificate
 (`KDFDistinguisher.IsPPT`) is proved for it. Given the group parameters `d`, a group element `u`
@@ -380,17 +367,14 @@ theorem bind_roundGame_idealJoint_kdfMaskedOT_eq_kdfIdealGame (setup : ℕ → P
       (roundGame fun op J q =>
         ProbComp.eval (idealJoint (otWorld (List Bool) op) J (Sm d J) q))) =
       F.kdfIdealGame setup msgLen (F.roundEnvToKDFDistinguisher H E) n := by
-  simp only [kdfIdealGame, roundEnvToKDFDistinguisher, ProbComp.eval_bind,
-    PMF.monad_bind_eq_bind]
-  refine PMF.bind_congr_on_support _ _ _ fun d hd => ?_
-  rw [bind_bind_bind_comm]
-  refine PMF.bind_congr_on_support _ _ _ fun
-    | .inl _, _ => by simp only [roundGame, Sum.elim_inl, ProbComp.eval_pure, PMF.bind_const]
-    | .inr ⟨_, J, q, g⟩, he => by
-      obtain rfl : J = ({1} : Finset (Fin 2)) := hE d hd _ he
-      simp only [roundGame, Sum.elim_inr, hSm d, ↓reduceDIte]
-      exact (bind_eval_idealJoint_maskedOT_receiver _ _ _ q g).trans
-        (F.bind_eval_maskedOTPadTest_uniformList H (msgLen n) d q g).symm
+  simp only [kdfIdealGame, roundEnvToKDFDistinguisher, pmf_norm]
+  peel_binds d e
+  rcases e with _ | ⟨_, J, q, g⟩
+  · simp only [roundGame, Sum.elim_inl, pmf_norm, PMF.bind_const]
+  · obtain rfl : J = ({1} : Finset (Fin 2)) := hE d d_mem _ e_mem
+    simp only [roundGame, Sum.elim_inr, hSm d, ↓reduceDIte]
+    exact (bind_eval_idealJoint_maskedOT_receiver _ _ _ q g).trans
+      (F.bind_eval_maskedOTPadTest_uniformList H (msgLen n) d q g).symm
 
 /-- **The real round game of a sampled environment is its real key-derivation game.** Step toward
 #6045; original bookkeeping, not a cited result. Draw `d ← setup n` and a challenge from the
@@ -415,19 +399,15 @@ theorem bind_roundGame_realJoint_kdfMaskedOT_eq_kdfRealGame (setup : ℕ → PMF
         (maskedOT (F.kdfMask H d) (F.kdfMask H d) (F.kdfPads d)).realJoint
           (otWorld (F.Carrier d)) J q)) =
       F.kdfRealGame setup H (F.roundEnvToKDFDistinguisher H E) n := by
-  simp only [kdfRealGame, roundEnvToKDFDistinguisher, ProbComp.eval_bind,
-    PMF.monad_bind_eq_bind]
-  refine PMF.bind_congr_on_support _ _ _ fun d hd => ?_
-  rw [bind_bind_bind_comm]
-  refine PMF.bind_congr_on_support _ _ _ fun
-    | .inl _, _ => by simp only [roundGame, Sum.elim_inl, ProbComp.eval_pure, PMF.bind_const]
-    | .inr ⟨_, J, q, g⟩, he => by
-      obtain ⟨rfl, hout⟩ : J = ({1} : Finset (Fin 2)) ∧
-          (otOutputs (M := List Bool) q 1 : List Bool).length = msgLen n := hE d hd _ he
-      simp only [roundGame, Sum.elim_inr, ↓reduceDIte]
-      exact (bind_realJoint_maskedOT_receiver _ _ _ q
-        (fun r => F.kdfMask_kdfMask H d r (hout.trans (hH d hd r).symm)) g).trans
-        (F.bind_eval_maskedOTPadTest_key H d q g).symm
+  simp only [kdfRealGame, roundEnvToKDFDistinguisher, pmf_norm]
+  peel_binds d e
+  rcases e with _ | ⟨_, J, q, g⟩
+  · simp only [roundGame, Sum.elim_inl, pmf_norm, PMF.bind_const]
+  · obtain ⟨rfl, hout⟩ := hE d d_mem _ e_mem
+    simp only [roundGame, Sum.elim_inr, ↓reduceDIte]
+    exact (bind_realJoint_maskedOT_receiver _ _ _ q
+      (fun r => F.kdfMask_kdfMask H d r (hout.trans (hH d d_mem r).symm)) g).trans
+      (F.bind_eval_maskedOTPadTest_key H d q g).symm
 
 /-- **The round-game advantage of a sampled environment is its key-derivation advantage.** Step
 toward #6045; original bookkeeping, not a cited result and not a security theorem: the right-hand
@@ -541,34 +521,30 @@ theorem advantage_bind_roundGame_kdfMaskedOT_le_kdf (setup : ℕ → PMF F.Desc)
       (Cslib.BitString.sampleList (msgLen n)) := Function.update_self ..
   have hkdf := F.advantage_bind_roundGame_kdfMaskedOT_eq_kdf setup H msgLen n Sm₀ hSm₀ E
     (fun d _ => hH d) (fun d _ => hE d)
-  have hI := Game.advantage_bind_le_nnreal (setup n)
-    (fun d => (ProbComp.eval (E n d)).bind (roundGame fun op J q =>
-      ProbComp.eval (idealJoint (otWorld (List Bool) op) J (Sm d J) q)))
-    (fun d => (ProbComp.eval (E n d)).bind (roundGame fun op J q =>
-      ProbComp.eval (idealJoint (otWorld (List Bool) op) J (Sm₀ d J) q))) (ε := ε) fun d =>
-    advantage_bind_elim_le_of_exists_bind _ _ _ (hpads d) _ _ fun ⟨_, J, q, g⟩ hc => by
-      obtain rfl : J = ({1} : Finset (Fin 2)) := (hE d _ hc).1
-      dsimp only
-      rw [hSm d, hSm₀ d]
-      exact ⟨_, (bind_eval_idealJoint_maskedOT_receiver _ _ _ q g).trans (ProbComp.eval_bind _ _),
-        (bind_eval_idealJoint_maskedOT_receiver _ _ _ q g).trans (ProbComp.eval_bind _ _)⟩
-  have hR := Game.advantage_bind_le_nnreal (setup n)
-    (fun d => (ProbComp.eval (E n d)).bind (roundGame fun _ J q =>
-      (maskedOT (F.kdfMask H d) (F.kdfMask H d) (samplePads d)).realJoint
-        (otWorld (F.Carrier d)) J q))
-    (fun d => (ProbComp.eval (E n d)).bind (roundGame fun _ J q =>
-      (maskedOT (F.kdfMask H d) (F.kdfMask H d) (F.kdfPads d)).realJoint
-        (otWorld (F.Carrier d)) J q)) (ε := ε) fun d =>
-    advantage_bind_elim_le_of_exists_bind _ _ _ (hpads d) _ _ fun ⟨_, J, q, g⟩ hc => by
-      obtain ⟨rfl, hout⟩ := hE d _ hc
-      have hmask (r : F.Carrier d) := F.kdfMask_kdfMask H d r (hout.trans (hH d r).symm)
-      exact ⟨_, (bind_realJoint_maskedOT_receiver _ _ (samplePads d) q hmask g).trans
-          (ProbComp.eval_bind _ _),
-        (bind_realJoint_maskedOT_receiver _ _ (F.kdfPads d) q hmask g).trans
-          (ProbComp.eval_bind _ _)⟩
-  exact ((Game.advantage_triangle _ _ _).trans (add_le_add hI
-    ((Game.advantage_triangle _ _ _).trans (add_le_add hkdf.le
-      ((Game.advantage_comm _ _).trans_le hR))))).trans_eq (by ring)
+  game_trans
+    [(setup n).bind fun d => (ProbComp.eval (E n d)).bind (roundGame fun op J q =>
+       ProbComp.eval (idealJoint (otWorld (List Bool) op) J (Sm₀ d J) q)),
+     (setup n).bind fun d => (ProbComp.eval (E n d)).bind (roundGame fun _ J q =>
+       (maskedOT (F.kdfMask H d) (F.kdfMask H d) (F.kdfPads d)).realJoint
+         (otWorld (F.Carrier d)) J q)]
+    using [_, hkdf.le, _]
+  · peel_binds d
+    refine advantage_bind_elim_le_of_exists_bind _ _ _ (hpads d) _ _ fun ⟨_, J, q, g⟩ hc => ?_
+    obtain rfl : J = ({1} : Finset (Fin 2)) := (hE d _ hc).1
+    dsimp only
+    rw [hSm d, hSm₀ d]
+    exact ⟨_, (bind_eval_idealJoint_maskedOT_receiver _ _ _ q g).trans (ProbComp.eval_bind _ _),
+      (bind_eval_idealJoint_maskedOT_receiver _ _ _ q g).trans (ProbComp.eval_bind _ _)⟩
+  · peel_binds d
+    refine (Game.advantage_comm _ _).trans_le
+      (advantage_bind_elim_le_of_exists_bind _ _ _ (hpads d) _ _ fun ⟨_, J, q, g⟩ hc => ?_)
+    obtain ⟨rfl, hout⟩ := hE d _ hc
+    have hmask (r : F.Carrier d) := F.kdfMask_kdfMask H d r (hout.trans (hH d r).symm)
+    exact ⟨_, (bind_realJoint_maskedOT_receiver _ _ (samplePads d) q hmask g).trans
+        (ProbComp.eval_bind _ _),
+      (bind_realJoint_maskedOT_receiver _ _ (F.kdfPads d) q hmask g).trans
+        (ProbComp.eval_bind _ _)⟩
+  · exact le_of_eq (by ring)
 
 end RoundEnv
 

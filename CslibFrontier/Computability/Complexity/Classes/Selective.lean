@@ -73,12 +73,12 @@ either argument is. -/
 /-- The *P-selective* sets with respect to the encoding `enc`: `A ∈ PSel enc` when `A` has a
 selector computable in polynomial time on pairs of encoded instances [Selman1979]. -/
 @[expose] def PSel (enc : α ↪ List Bool) : Set (Set α) :=
-  {A | ∃ f : α → α → α, ComputableInPolyTime (fun p : α × α => f p.1 p.2) (encPair enc enc) enc ∧
+  {A | ∃ f : α → α → α, ComputableInPolyTime (fun p : α × α => f p.1 p.2) (encProd enc enc) enc ∧
     IsSelector A f}
 
 theorem mem_PSel {enc : α ↪ List Bool} {A : Set α} :
     A ∈ PSel enc ↔ ∃ f : α → α → α,
-      ComputableInPolyTime (fun p : α × α => f p.1 p.2) (encPair enc enc) enc ∧ IsSelector A f :=
+      ComputableInPolyTime (fun p : α × α => f p.1 p.2) (encProd enc enc) enc ∧ IsSelector A f :=
   Iff.rfl
 
 namespace IsSelector
@@ -101,7 +101,7 @@ end IsSelector
 /-- **Boolean selectors.** A set is P-selective exactly when a polynomial-time Boolean function `g`
 says which of two instances to pick: the first when `g` answers `true`, the second otherwise. -/
 theorem mem_PSel_iff_bool {α : Type} {enc : α ↪ List Bool} {A : Set α} :
-    A ∈ PSel enc ↔ ∃ g : α × α → Bool, ComputableInPolyTime g (encPair enc enc) encBool ∧
+    A ∈ PSel enc ↔ ∃ g : α × α → Bool, ComputableInPolyTime g (encProd enc enc) encBool ∧
       ∀ x y, x ∈ A ∨ y ∈ A → (if g (x, y) then x else y) ∈ A := by
   classical
   refine ⟨?_, ?_⟩
@@ -153,7 +153,7 @@ theorem PolyTimeReducible.mem_PSel {α β : Type} {encA : α ↪ List Bool} {enc
 time, every lower set of it is P-selective: the minimum of two instances is a selector. -/
 theorem mem_PSel_of_isLowerSet {α : Type} [LinearOrder α] {enc : α ↪ List Bool} {A : Set α}
     (hA : IsLowerSet A)
-    (hle : ComputableInPolyTime (fun p : α × α => decide (p.1 ≤ p.2)) (encPair enc enc) encBool) :
+    (hle : ComputableInPolyTime (fun p : α × α => decide (p.1 ≤ p.2)) (encProd enc enc) encBool) :
     A ∈ PSel enc := by
   refine mem_PSel_iff_bool.2 ⟨_, hle, fun x y hxy => ?_⟩
   by_cases h : x ≤ y <;> simp only [h, decide_true, decide_false, ↓reduceIte, Bool.false_eq_true]

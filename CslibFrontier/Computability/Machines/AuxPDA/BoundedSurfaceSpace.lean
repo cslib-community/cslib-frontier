@@ -104,10 +104,10 @@ theorem boundedSurfaceInputSymbol_eq {k mStack mState : ℕ} {StackSym State : T
 theorem boundedSurfaceInputSymbol_inSpace {α ρ : Type} {encA : α ↪ List Bool}
     {encR : ρ ↪ List Bool} {s index budget : ρ × α → ℕ} (mStack mState k : ℕ)
     (hContext : CoversContext encR encA budget)
-    (hi : ComputableInSpace index (encPair encR encA) encNat budget)
-    (hs : ComputableInSpace s (encPair encR encA) encNat budget) (hRadius : s ≼ budget) :
+    (hi : ComputableInSpace index (encProd encR encA) encNat budget)
+    (hs : ComputableInSpace s (encProd encR encA) encNat budget) (hRadius : s ≼ budget) :
     ComputableInSpace (fun p => boundedSurfaceInputSymbol mStack mState k (s p) (index p)
-      (encA p.2)) (encPair encR encA) (encOption encBool) budget := by
+      (encA p.2)) (encProd encR encA) (encSilentOption encBool) budget := by
   have hpos := encBoundedSurfaceDigits_inputPos_budget
     (boundedSurfaceDigits_inSpace mStack mState k hi hs hRadius)
   have hRead := budget_inputBit (budget_natPred hpos) hContext
@@ -181,7 +181,7 @@ private theorem boundedWorkHeadMove_inSpace {α : Type} {enc : α ↪ List Bool}
     (hh : ComputableInSpace head enc encNat budget)
     (hs : ComputableInSpace s enc encNat budget) :
     ComputableInSpace (fun x => boundedWorkHeadMove (s x) (head x) step)
-      enc (encOption encNat) budget := by
+      enc (encSilentOption encNat) budget := by
   cases step with
   | zero => exact budget_optionSome hh
   | neg =>
@@ -350,7 +350,7 @@ private theorem transitionWithSymbol_inSpace {α : Type} {enc : α ↪ List Bool
     (M : AuxPDA k Bool StackSym State) (op : StackOp StackSym) (oldTop newTop : Option StackSym)
     (hb : ComputableInSpace before enc encBoundedSurfaceDigits budget)
     (ha : ComputableInSpace after enc encBoundedSurfaceDigits budget)
-    (hSymbol : ComputableInSpace symbol enc (encOption encBool) budget)
+    (hSymbol : ComputableInSpace symbol enc (encSilentOption encBool) budget)
     (hn : ComputableInSpace n enc encNat budget)
     (hs : ComputableInSpace s enc encNat budget) (hRadius : s ≼ budget) :
     ComputableInSpace (fun x =>
@@ -428,7 +428,7 @@ theorem boundedStayWithSymbol_inSpace {α : Type} {enc : α ↪ List Bool}
     (hn : ComputableInSpace n enc encNat budget) (hs : ComputableInSpace s enc encNat budget)
     (hRadius : s ≼ budget)
     (hu : ComputableInSpace u enc encNat budget) (hv : ComputableInSpace v enc encNat budget)
-    (hSymbol : ComputableInSpace symbol enc (encOption encBool) budget) :
+    (hSymbol : ComputableInSpace symbol enc (encSilentOption encBool) budget) :
     ComputableInSpace (fun x =>
       boundedStayWithSymbol eStack eState M (n x) (s x) (u x) (v x) (symbol x))
       enc encBool budget := by
@@ -448,8 +448,8 @@ theorem boundedPushPopWithSymbols_inSpace {α : Type} {enc : α ↪ List Bool}
     (hRadius : s ≼ budget)
     (hu : ComputableInSpace u enc encNat budget) (hu' : ComputableInSpace u' enc encNat budget)
     (hv' : ComputableInSpace v' enc encNat budget) (hv : ComputableInSpace v enc encNat budget)
-    (hPush : ComputableInSpace pushSymbol enc (encOption encBool) budget)
-    (hPop : ComputableInSpace popSymbol enc (encOption encBool) budget) :
+    (hPush : ComputableInSpace pushSymbol enc (encSilentOption encBool) budget)
+    (hPop : ComputableInSpace popSymbol enc (encSilentOption encBool) budget) :
     ComputableInSpace (fun x =>
       boundedPushPopWithSymbols eStack eState M (n x) (s x) (u x) (u' x) (v' x) (v x)
         (pushSymbol x) (popSymbol x)) enc encBool budget := by

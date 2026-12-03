@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -32,6 +33,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Subtraction
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.PolyTime.BinaryField
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Choose
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.OrTest
@@ -39,6 +41,10 @@ import CslibFrontier.Foundations.Data.List.EraseDupsBy
 import CslibFrontier.Foundations.Data.Polynomial.ParityAmplifier
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
+import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Foundations.Data.Nat.ResidueSum
 import Mathlib.Algebra.BigOperators.ModEq
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.Sort
@@ -144,46 +150,20 @@ private theorem nestedMod_eq_foldl_reverse (mods : List ℕ) (z : ℕ) :
     SymOutParam.nestedMod mods z = mods.reverse.foldl (fun acc M => acc % M) z := by
   simp only [SymOutParam.nestedMod, List.foldl_reverse]
 
-private theorem foldl_mod_le (mods : List ℕ) (z : ℕ) :
-    mods.foldl (fun acc M => acc % M) z ≤ z :=
-  mods.foldlRecOn (motive := (· ≤ z)) _ le_rfl (fun acc hacc M _ => (Nat.mod_le acc M).trans hacc)
-
 /-- Evaluating `SymOutParam.eval` is polynomial-time in the binary encodings of `p` and `z`. -/
 theorem SymOutParam.computableInPolyTime_eval :
     ComputableInPolyTime (fun q : SymOutParam × ℕ => q.1.eval q.2)
-      (encPair encSymOutParam encNat) encBool := by
-  have hmods : ComputableInPolyTime (fun q : SymOutParam × ℕ => q.1.mods.reverse)
-      (encPair encSymOutParam encNat) (encList encNat) := by
-    have h1 : ComputableInPolyTime (fun q : SymOutParam × ℕ => q.1.mods)
-        (encPair encSymOutParam encNat) (encList encNat) := by
-      have := ComputableInPolyTime.fst encSymOutParam encNat
-      fun_prop
-    exact ComputableInPolyTime.listReverseWithInput h1
-  have hinit : ComputableInPolyTime (fun q : SymOutParam × ℕ => q.2)
-      (encPair encSymOutParam encNat) encNat := ComputableInPolyTime.snd encSymOutParam encNat
-  have hstep : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 % p.2)
-      (encPair encNat encNat) encNat := ComputableInPolyTime.binary_mod
-  have hred : ComputableInPolyTime
-      (fun q : SymOutParam × ℕ => q.1.mods.reverse.foldl (fun acc M => acc % M) q.2)
-      (encPair encSymOutParam encNat) encNat := by
-    refine ComputableInPolyTime.foldl' hmods hinit hstep
-      (B := fun q => (encPair encSymOutParam encNat q).length) .self fun q i _ => ?_
-    have hz : (encNat q.2).length ≤ (encPair encSymOutParam encNat q).length := by enc_len
-    refine le_trans ?_ hz
-    change (Nat.bits _).length ≤ q.2.bits.length
-    simpa only [← Nat.size_eq_bits_len] using Nat.size_le_size (foldl_mod_le _ q.2)
-  have hred' : ComputableInPolyTime (fun q : SymOutParam × ℕ => SymOutParam.nestedMod q.1.mods q.2)
-      (encPair encSymOutParam encNat) encNat :=
-    hred.of_enc_eq fun q => congrArg encNat (nestedMod_eq_foldl_reverse q.1.mods q.2)
-  have hth : ComputableInPolyTime (fun q : SymOutParam × ℕ => q.1.thresh)
-      (encPair encSymOutParam encNat) encNat := by
-    have := ComputableInPolyTime.fst encSymOutParam encNat
-    fun_prop
-  have htwo : ComputableInPolyTime
-      (fun q : SymOutParam × ℕ => 2 * SymOutParam.nestedMod q.1.mods q.2)
-      (encPair encSymOutParam encNat) encNat :=
-    ComputableInPolyTime.binary_mul.comp ((ComputableInPolyTime.const 2).prod hred')
-  exact ComputableInPolyTime.binary_lt' hth htwo
+      (encProd encSymOutParam encNat) encBool := by
+  have hred : ComputableInPolyTime (fun q : SymOutParam × ℕ => SymOutParam.nestedMod q.1.mods q.2)
+      (encProd encSymOutParam encNat) encNat :=
+    (ComputableInPolyTime.foldl_inv (by polytime) (.snd _ _) ComputableInPolyTime.binary_mod
+      (fun q acc => acc ≤ q.2) (fun _ => le_rfl)
+      (fun _ _ _ _ h => (Nat.mod_le _ _).trans h)
+      (ComputableInPolyTime.snd encSymOutParam encNat).polyBounded_length
+      (fun _ _ h => length_encNat_mono h)).of_enc_eq fun q =>
+        congrArg encNat (nestedMod_eq_foldl_reverse q.1.mods q.2)
+  exact ComputableInPolyTime.binary_lt' (by polytime)
+    (ComputableInPolyTime.binary_mul.comp ((ComputableInPolyTime.const 2).prod hred))
 
 /-! ### 2. Materializing `2 ^ k` in unary from binary `k` -/
 
@@ -267,20 +247,6 @@ private theorem posMod_pos (M : ℕ) : 0 < posMod M := by
 
 private theorem posMod_eq_of_pos {M : ℕ} (hM : 0 < M) : posMod M = M := by
   unfold posMod; simp [hM.ne']
-
-private theorem foldl_mod_posMod_le {α : Type*} (M : ℕ) (step : ℕ → α → ℕ)
-    (l : List α) {init : ℕ} (hi : init ≤ posMod M) :
-    l.foldl (fun acc x => step acc x % posMod M) init ≤ posMod M :=
-  l.foldlRecOn (motive := (· ≤ posMod M)) _ hi (fun _ _ _ _ => (Nat.mod_lt _ (posMod_pos M)).le)
-
-private theorem size_le_size_add_one_of_le_posMod {a M : ℕ} (h : a ≤ posMod M) :
-    a.size ≤ M.size + 1 := by
-  have h1 : a ≤ M + 1 := h.trans (by unfold posMod; split_ifs <;> omega)
-  refine (Nat.size_le_size h1).trans ?_
-  rw [Nat.size_le]
-  calc M + 1 ≤ 2 * M + 1 := by omega
-    _ < 2 * (2 ^ M.size) := by have := Nat.lt_size_self M; omega
-    _ = 2 ^ (M.size + 1) := by ring
 
 private theorem computableInPolyTime_posMod {α : Type} {input : α ↪ List Bool} {fM : α → ℕ}
     (hM : ComputableInPolyTime fM input encNat) :
@@ -370,30 +336,30 @@ theorem computableInPolyTime_extCircuit_depth :
       (Unbounded.encExtCircuit 1) (encList encNat) := hcode.snd'
   have hstep : ComputableInPolyTime
       (fun p : List ℕ × (Unbounded.ExtOp × List ℕ) => depthStep p.1 p.2)
-      (encPair (encList encUnary) (Circuit.encGate Unbounded.encExtOp)) (encList encUnary) := by
+      (encProd (encList encUnary) (Circuit.encGate Unbounded.encExtOp)) (encList encUnary) := by
     have hds : ComputableInPolyTime
         (fun p : List ℕ × (Unbounded.ExtOp × List ℕ) => p.1)
-        (encPair (encList encUnary) (Circuit.encGate Unbounded.encExtOp)) (encList encUnary) :=
+        (encProd (encList encUnary) (Circuit.encGate Unbounded.encExtOp)) (encList encUnary) :=
       ComputableInPolyTime.fst _ _
     have hws : ComputableInPolyTime
         (fun p : List ℕ × (Unbounded.ExtOp × List ℕ) => p.2.2)
-        (encPair (encList encUnary) (Circuit.encGate Unbounded.encExtOp)) (encList encNat) :=
+        (encProd (encList encUnary) (Circuit.encGate Unbounded.encExtOp)) (encList encNat) :=
       (ComputableInPolyTime.snd _ _).snd'
     have hlen : ComputableInPolyTime
         (fun p : List ℕ × (Unbounded.ExtOp × List ℕ) => p.1.length)
-        (encPair (encList encUnary) (Circuit.encGate Unbounded.encExtOp)) encUnary :=
+        (encProd (encList encUnary) (Circuit.encGate Unbounded.encExtOp)) encUnary :=
       (ComputableInPolyTime.length_list encUnary).comp hds
     have hlookup : ComputableInPolyTime
         (fun q : (List ℕ × (Unbounded.ExtOp × List ℕ)) × ℕ =>
           q.1.1.getD (min q.2 q.1.1.length) 0)
-        (encPair (encPair (encList encUnary) (Circuit.encGate Unbounded.encExtOp)) encNat)
+        (encProd (encProd (encList encUnary) (Circuit.encGate Unbounded.encExtOp)) encNat)
         encUnary :=
       ComputableInPolyTime.listGetDWithInput (hds.comp (ComputableInPolyTime.fst _ _))
         (binary_min_unary_left' (ComputableInPolyTime.snd _ _)
           (hlen.comp (ComputableInPolyTime.fst _ _))) 0
     have hlookup' : ComputableInPolyTime
         (fun q : (List ℕ × (Unbounded.ExtOp × List ℕ)) × ℕ => q.1.1.getD q.2 0)
-        (encPair (encPair (encList encUnary) (Circuit.encGate Unbounded.encExtOp)) encNat)
+        (encProd (encProd (encList encUnary) (Circuit.encGate Unbounded.encExtOp)) encNat)
         encUnary :=
       hlookup.of_enc_eq fun q => congrArg encUnary <| by
         by_cases h : q.2 < q.1.1.length
@@ -405,7 +371,7 @@ theorem computableInPolyTime_extCircuit_depth :
     have hadd : ComputableInPolyTime
         (fun p : List ℕ × (Unbounded.ExtOp × List ℕ) =>
           (p.2.2.map fun w => p.1.getD w 0).foldl max 0 + 1)
-        (encPair (encList encUnary) (Circuit.encGate Unbounded.encExtOp)) encUnary :=
+        (encProd (encList encUnary) (Circuit.encGate Unbounded.encExtOp)) encUnary :=
       ComputableInPolyTime.unary_add.comp (hmax.prod (ComputableInPolyTime.const 1))
     exact ComputableInPolyTime.listAppend' hds
       (ComputableInPolyTime.cons' hadd (ComputableInPolyTime.const []))
@@ -427,40 +393,25 @@ theorem computableInPolyTime_extCircuit_depth :
         rcases hd with hd | rfl
         · have := hle d hd
           simp only [List.length_append, List.length_singleton]; omega
-        · have hfold_le : ∀ (l : List ℕ) (acc : ℕ), acc ≤ consumed.length →
-              (∀ x ∈ l, x ≤ consumed.length) → l.foldl max acc ≤ consumed.length := by
-            intro l
-            induction l with
-            | nil => intro acc ha _; exact ha
-            | cons x xs ih =>
-              intro acc ha hx
-              exact ih (max acc x) (max_le ha (hx x List.mem_cons_self))
-                fun y hy => hx y (List.mem_cons_of_mem x hy)
-          have hmem : ∀ x ∈ gate.2.map fun w => st.getD w 0, x ≤ consumed.length := by
+        · have hmem : ∀ x ∈ gate.2.map fun w => st.getD w 0, x ≤ consumed.length := by
             intro x hx
             obtain ⟨w, _, rfl⟩ := List.mem_map.1 hx
             by_cases hw : w < st.length
             · rw [List.getD_eq_getElem _ _ hw]; exact hle _ (List.getElem_mem hw)
             · rw [List.getD_eq_default _ _ (Nat.le_of_not_lt hw)]; exact Nat.zero_le _
-          have hf := hfold_le _ 0 (Nat.zero_le _) hmem
+          have hf := (gate.2.map fun w => st.getD w 0).foldlRecOn (op := max)
+            (motive := (· ≤ consumed.length)) (Nat.zero_le _) fun _ ih x hx => max_le ih (hmem x hx)
           simp only [List.length_append, List.length_singleton]; omega)
       (size := fun c => (c.1 + c.2.size) * (2 * c.2.size + 1))
-      ((hn.polyBounded.add (hgates.polyBounded_length)).mul
-        (((PolyBounded.const 2).mul hgates.polyBounded_length).add (.const 1)) |>
-        fun h => PolyBounded.mono h fun c => by
-          have hg : c.2.size ≤
-              (encList (Circuit.encGate Unbounded.encExtOp) c.2.code.1).length := by
-            rw [← Circuit.length_code_fst c.2]
-            exact SizedListEncoding.length_le (encA := Circuit.encGate Unbounded.encExtOp)
-              (encL := encList (Circuit.encGate Unbounded.encExtOp)) c.2.code.1
-          exact Nat.mul_le_mul (Nat.add_le_add_left hg c.1) (by omega))
+      (by
+        have hg : ∀ c : Σ n, Circuit Unbounded.extSignature n 1, c.2.size = c.2.code.1.length :=
+          fun c => (Circuit.length_code_fst c.2).symm
+        growth_poly [hg])
       (fun c consumed st hpre ⟨hlen, hle⟩ => by
         have hc : consumed.length ≤ c.2.size := by
           rw [← Circuit.length_code_fst c.2]
           exact hpre.length_le
-        refine (length_encList_le encUnary st (b := c.2.size) fun d hd => ?_).trans ?_
-        · simpa only [encUnary_apply, List.length_replicate] using (hle d hd).trans hc
-        · rw [hlen]; exact Nat.mul_le_mul_right _ (by omega))).1
+        exact length_encList_unary_le (by omega) fun d hd => (hle d hd).trans hc)).1
   have hout0 : ComputableInPolyTime
       (fun c : Σ n, Circuit Unbounded.extSignature n 1 => c.2.code.2.getD 0 0)
       (Unbounded.encExtCircuit 1) encNat :=
@@ -530,7 +481,7 @@ private enc_structure encCompileCtx : CompileCtx where
   nSeed : encUnary,
   nSlot : encUnary,
   nTotal : encUnary,
-  gates : (encList (encPair encUnary (encList encUnary))),
+  gates : (encList (encProd encUnary (encList encUnary))),
   gatesDedup : (encList (encList encUnary)),
   seedPows : (encList (encList encBits))
 
@@ -540,7 +491,7 @@ attribute [local irreducible] encCompileCtx
 `S` (encoded in unary) and a binary multiplicity `mult`. -/
 private abbrev WGate := List ℕ × ℕ
 
-private abbrev encWGate : WGate ↪ List Bool := encPair (encList encUnary) encNat
+private abbrev encWGate : WGate ↪ List Bool := encProd (encList encUnary) encNat
 
 private abbrev encWList : List WGate ↪ List Bool := encList encWGate
 
@@ -692,9 +643,9 @@ private theorem computableInPolyTime_seedPowsForSeed :
     ComputableInPolyTime
       (fun q : List (List (List Bool)) × ℕ × ℕ × ℕ =>
         seedPowsForSeed q.1 q.2.1 q.2.2.1 q.2.2.2)
-      (encPair encTable (encPair encUnary (encPair encUnary encUnary)))
+      (encProd encTable (encProd encUnary (encProd encUnary encUnary)))
       (encList encBits) := by
-  let encQ := encPair encTable (encPair encUnary (encPair encUnary encUnary))
+  let encQ := encProd encTable (encProd encUnary (encProd encUnary encUnary))
   have htab : ComputableInPolyTime (fun q : List (List (List Bool)) × ℕ × ℕ × ℕ => q.1)
       encQ encTable := ComputableInPolyTime.fst _ _
   have hw : ComputableInPolyTime (fun q : List (List (List Bool)) × ℕ × ℕ × ℕ => q.2.1)
@@ -709,10 +660,10 @@ private theorem computableInPolyTime_seedPowsForSeed :
       encQ encBits := by
     have hbit : ComputableInPolyTime
         (fun p : (List (List (List Bool)) × ℕ × ℕ × ℕ) × ℕ => p.1.2.2.2.testBit p.2)
-        (encPair encQ encUnary) encBool := by
+        (encProd encQ encUnary) encBool := by
       have hrb : ComputableInPolyTime
           (fun p : (List (List (List Bool)) × ℕ × ℕ × ℕ) × ℕ => p.1.2.2.2.bits)
-          (encPair encQ encUnary) encBits :=
+          (encProd encQ encUnary) encBits :=
         ComputableInPolyTime.natBits.comp
           (ComputableInPolyTime.unary_to_binary.comp (hr.comp (ComputableInPolyTime.fst _ _)))
       exact (ComputableInPolyTime.bitsGetDWithInput hrb
@@ -736,11 +687,11 @@ private theorem computableInPolyTime_seedPowsForSeed :
   have hstep : ComputableInPolyTime
       (fun p : ((List (List (List Bool)) × List Bool) × (List Bool × List (List Bool))) × ℕ =>
         seedPowStep p.1.1 p.1.2 p.2)
-      (encPair (encPair (encPair encTable encBits) (encPair encBits (encList encBits))) encUnary)
-      (encPair encBits (encList encBits)) := by
+      (encProd (encProd (encProd encTable encBits) (encProd encBits (encList encBits))) encUnary)
+      (encProd encBits (encList encBits)) := by
     unfold seedPowStep
     have h1 := ComputableInPolyTime.fst
-      (encPair (encPair encTable encBits) (encPair encBits (encList encBits))) encUnary
+      (encProd (encProd encTable encBits) (encProd encBits (encList encBits))) encUnary
     have hmul := BinaryField.computableInPolyTime_fieldMul' h1.fst'.fst' h1.snd'.fst' h1.fst'.snd'
     exact hmul.prod (ComputableInPolyTime.cons' h1.snd'.fst' h1.snd'.snd')
   have hfold : ComputableInPolyTime
@@ -748,7 +699,7 @@ private theorem computableInPolyTime_seedPowsForSeed :
         (List.range q.2.2.1).foldl
           (seedPowStep (q.1, (List.range q.2.1).map fun j => q.2.2.2.testBit j))
           (true :: List.replicate (q.2.1 - 1) false, []))
-      encQ (encPair encBits (encList encBits)) := by
+      encQ (encProd encBits (encList encBits)) := by
     refine (ComputableInPolyTime.foldlWith_spec (htab.prod hrBits)
       (ComputableInPolyTime.range.comp hnW)
       (hone.prod (ComputableInPolyTime.const [])) hstep
@@ -766,22 +717,12 @@ private theorem computableInPolyTime_seedPowsForSeed :
           · exact h3 v hv)
       (size := fun q => 2 * (max q.1.length q.2.1 + 1) + 1 +
           q.2.2.1 * (2 * (max q.1.length q.2.1 + 1) + 1))
-      (by
-        have htl : PolyBounded (fun q => (encQ q).length) (fun q => q.1.length) :=
-          ((ComputableInPolyTime.length_list (encList encBits)).comp htab).polyBounded
-        have hwl := hw.polyBounded
-        have hmax : PolyBounded (fun q => (encQ q).length) (fun q => max q.1.length q.2.1 + 1) :=
-          (htl.add hwl).add (.const 1) |> fun h => PolyBounded.mono h fun _ => by omega
-        exact (((PolyBounded.const 2).mul hmax).add (.const 1)).add
-          (hnW.polyBounded.mul (((PolyBounded.const 2).mul hmax).add (.const 1))))
+      (by growth_poly)
       (fun q consumed st hpre ⟨h1, h2, h3⟩ => by
         have hc : consumed.length ≤ q.2.2.1 := by simpa using hpre.length_le
-        have hl2 : (encList encBits st.2).length ≤
-            q.2.2.1 * (2 * (max q.1.length q.2.1 + 1) + 1) :=
-          (length_encList_le encBits st.2 fun v hv => by simpa [encBits_apply] using h3 v hv).trans
-            (Nat.mul_le_mul_right _ (h2.le.trans hc))
-        rw [length_encPair, encBits_apply]
-        omega)).1
+        have hl2 := length_encList_le_mul encBits (h2.le.trans hc) fun v hv => by
+          simpa only [encBits_apply] using h3 v hv
+        enc_len)).1
   exact ComputableInPolyTime.listReverseWithInput hfold.snd'
 
 private def buildCtx (m : ℕ) (c : Σ n, Circuit Unbounded.extSignature n 1) : CompileCtx :=
@@ -825,54 +766,24 @@ private def buildCtxCore (nWire : ℕ) : (ℕ × ℕ) × List (List (List Bool))
   ((w, nSeed), powerMulTable modBits)
 
 private theorem computableInPolyTime_buildCtxCore :
-    ComputableInPolyTime buildCtxCore encUnary (encPair (encPair encUnary encUnary) encTable) := by
-  have hnWire : ComputableInPolyTime (fun nWire : ℕ => nWire) encUnary encUnary :=
-    ComputableInPolyTime.id'
-  have hℓ : ComputableInPolyTime (fun nWire : ℕ => Nat.log 2 nWire + 1) encUnary encUnary :=
-    ComputableInPolyTime.unary_add.comp
-      ((ComputableInPolyTime.unary_log_two.comp hnWire).prod (ComputableInPolyTime.const 1))
+    ComputableInPolyTime buildCtxCore encUnary (encProd (encProd encUnary encUnary) encTable) := by
   have hw : ComputableInPolyTime (fun nWire : ℕ => 2 * (Nat.log 2 nWire + 1) + 2)
-      encUnary encUnary :=
-    ComputableInPolyTime.unary_add.comp
-      ((ComputableInPolyTime.unary_mul.comp ((ComputableInPolyTime.const 2).prod hℓ)).prod
-        (ComputableInPolyTime.const 2))
-  have hnWireSq : ComputableInPolyTime (fun nWire : ℕ => (nWire + 1) ^ 2) encUnary encUnary := by
-    have hnW1 : ComputableInPolyTime (fun nWire : ℕ => nWire + 1) encUnary encUnary :=
-      ComputableInPolyTime.unary_add.comp (hnWire.prod (ComputableInPolyTime.const 1))
-    exact (ComputableInPolyTime.unary_mul.comp (hnW1.prod hnW1)).of_enc_eq fun nWire =>
-      congrArg encUnary (by dsimp only [Function.comp_apply]; ring)
+      encUnary encUnary := by polytime
   have hnSeed : ComputableInPolyTime
       (fun nWire : ℕ => min (2 ^ (2 * (Nat.log 2 nWire + 1) + 2)) (16 * (nWire + 1) ^ 2))
       encUnary encUnary :=
-    binary_min_unary_left'
-      (ComputableInPolyTime.binary_two_pow.comp hw)
-      (ComputableInPolyTime.unary_mul.comp ((ComputableInPolyTime.const 16).prod hnWireSq))
+    binary_min_unary_left' (ComputableInPolyTime.binary_two_pow.comp hw) (by polytime)
   have hmodBound : ComputableInPolyTime
       (fun nWire : ℕ => min (2 ^ (2 * (Nat.log 2 nWire + 1) + 2 + 1)) (32 * (nWire + 1) ^ 2))
       encUnary encUnary :=
     binary_min_unary_left'
-      (ComputableInPolyTime.binary_two_pow.comp
-        (ComputableInPolyTime.unary_add.comp (hw.prod (ComputableInPolyTime.const 1))))
-      (ComputableInPolyTime.unary_mul.comp ((ComputableInPolyTime.const 32).prod hnWireSq))
-  have hcode := BinaryField.computableInPolyTime_leastIrreducibleCode.comp (hmodBound.prod hw)
-  have hmodBits : ComputableInPolyTime
-      (fun nWire : ℕ =>
-        (leastIrreducibleCode
-          (min (2 ^ (2 * (Nat.log 2 nWire + 1) + 2 + 1)) (32 * (nWire + 1) ^ 2))
-          (2 * (Nat.log 2 nWire + 1) + 2)).bits)
-      encUnary encBits :=
-    (BinaryField.computableInPolyTime_bits_unary.comp hcode).of_enc_eq fun nWire =>
-      congrArg encBits (by simp only [Function.comp_apply])
-  have htab : ComputableInPolyTime
-      (fun nWire : ℕ =>
-        powerMulTable (leastIrreducibleCode
-          (min (2 ^ (2 * (Nat.log 2 nWire + 1) + 2 + 1)) (32 * (nWire + 1) ^ 2))
-          (2 * (Nat.log 2 nWire + 1) + 2)).bits)
-      encUnary encTable :=
-    (BinaryField.computableInPolyTime_powerMulTable.comp hmodBits).of_enc_eq fun nWire =>
-      congrArg encTable (by simp only [Function.comp_apply])
-  exact ((hw.prod hnSeed).prod htab).of_enc_eq fun nWire =>
-    congrArg (encPair (encPair encUnary encUnary) encTable) (by unfold buildCtxCore; rfl)
+      (ComputableInPolyTime.binary_two_pow.comp (by polytime)) (by polytime)
+  have htab := BinaryField.computableInPolyTime_powerMulTable.comp
+    (BinaryField.computableInPolyTime_bits_unary.comp
+      (BinaryField.computableInPolyTime_leastIrreducibleCode.comp (hmodBound.prod hw)))
+  exact ((hw.prod hnSeed).prod htab).of_enc_eq fun _ =>
+    congrArg (encProd (encProd encUnary encUnary) encTable)
+      (by unfold buildCtxCore; simp only [Function.comp_apply])
 
 private def buildCtxFrom (m : ℕ)
     (q : (ℕ × List (Unbounded.ExtOp × List ℕ)) × ((ℕ × ℕ) × List (List (List Bool)))) :
@@ -897,103 +808,51 @@ private theorem buildCtx_eq_from (m : ℕ) (c : Σ n, Circuit Unbounded.extSigna
 
 private theorem computableInPolyTime_buildCtxFrom (m : ℕ) :
     ComputableInPolyTime (buildCtxFrom m)
-      (encPair (encPair encUnary (encList (Circuit.encGate Unbounded.encExtOp)))
-        (encPair (encPair encUnary encUnary) encTable))
+      (encProd (encProd encUnary (encList (Circuit.encGate Unbounded.encExtOp)))
+        (encProd (encProd encUnary encUnary) encTable))
       encCompileCtx := by
-  let encRaw := encPair encUnary (encList (Circuit.encGate Unbounded.encExtOp))
-  let encCore := encPair (encPair encUnary encUnary) encTable
-  let encQ := encPair encRaw encCore
-  have hraw := ComputableInPolyTime.fst encRaw encCore
-  have hcore := ComputableInPolyTime.snd encRaw encCore
-  have hn := hraw.fst'
-  have hgatesRaw := hraw.snd'
-  have hg : ComputableInPolyTime
-      (fun q : (ℕ × List (Unbounded.ExtOp × List ℕ)) × ((ℕ × ℕ) × List (List (List Bool))) =>
-        q.1.2.length)
-      encQ encUnary :=
-    (ComputableInPolyTime.length_list _).comp hgatesRaw
-  have hnWire : ComputableInPolyTime
-      (fun q : (ℕ × List (Unbounded.ExtOp × List ℕ)) × ((ℕ × ℕ) × List (List (List Bool))) =>
-        q.1.1 + q.1.2.length)
-      encQ encUnary :=
-    ComputableInPolyTime.unary_add.comp (hn.prod hg)
-  have hw := hcore.fst'.fst'
-  have hnSeed := hcore.fst'.snd'
-  have htab := hcore.snd'
-  have hnSlot : ComputableInPolyTime
-      (fun q : (ℕ × List (Unbounded.ExtOp × List ℕ)) × ((ℕ × ℕ) × List (List (List Bool))) =>
-        q.1.1 + q.1.2.length + q.1.2.length * ((m + 1) * (m + 1)))
-      encQ encUnary :=
-    ComputableInPolyTime.unary_add.comp
-      (hnWire.prod
-        (ComputableInPolyTime.unary_mul.comp
-          (hg.prod (ComputableInPolyTime.const ((m + 1) * (m + 1))))))
-  have hnTotal : ComputableInPolyTime
-      (fun q : (ℕ × List (Unbounded.ExtOp × List ℕ)) × ((ℕ × ℕ) × List (List (List Bool))) =>
-        q.2.1.2 * (q.1.1 + q.1.2.length + q.1.2.length * ((m + 1) * (m + 1))))
-      encQ encUnary :=
-    ComputableInPolyTime.unary_mul.comp (hnSeed.prod hnSlot)
+  let encRaw := encProd encUnary (encList (Circuit.encGate Unbounded.encExtOp))
+  let encCore := encProd (encProd encUnary encUnary) encTable
+  let encQ := encProd encRaw encCore
+  let encG := Circuit.encGate Unbounded.encExtOp
   have hgatesU : ComputableInPolyTime
       (fun q : (ℕ × List (Unbounded.ExtOp × List ℕ)) × ((ℕ × ℕ) × List (List (List Bool))) =>
         q.1.2.map fun line =>
           (extOpTag line.1, line.2.map fun wire => min wire (q.1.1 + q.1.2.length)))
-      encQ (encList (encPair encUnary (encList encUnary))) := by
-    let encG := Circuit.encGate Unbounded.encExtOp
-    have hline : ComputableInPolyTime
-        (fun p : ((ℕ × List (Unbounded.ExtOp × List ℕ)) × ((ℕ × ℕ) × List (List (List Bool)))) ×
-            (Unbounded.ExtOp × List ℕ) =>
-          (extOpTag p.2.1, p.2.2.map fun wire => min wire (p.1.1.1 + p.1.1.2.length)))
-        (encPair encQ encG) (encPair encUnary (encList encUnary)) := by
-      have htag := computableInPolyTime_extOpTag.comp (ComputableInPolyTime.snd encQ encG).fst'
-      have hws := ComputableInPolyTime.mapWithInput
-        (f := fun (p : ((ℕ × List (Unbounded.ExtOp × List ℕ)) ×
-            ((ℕ × ℕ) × List (List (List Bool)))) × (Unbounded.ExtOp × List ℕ)) (wire : ℕ) =>
-          min wire (p.1.1.1 + p.1.1.2.length))
-        (ComputableInPolyTime.snd encQ encG).snd'
-        (binary_min_unary_left'
-          (ComputableInPolyTime.snd (encPair encQ encG) encNat)
-          (hnWire.comp (ComputableInPolyTime.fst (encPair encQ encG) encNat).fst'))
-      exact htag.prod hws
-    exact ComputableInPolyTime.mapWithInput hgatesRaw hline
+      encQ (encList (encProd encUnary (encList encUnary))) :=
+    ComputableInPolyTime.mapWithInput (by polytime) <|
+      (computableInPolyTime_extOpTag.comp (ComputableInPolyTime.snd encQ encG).fst').prod <|
+        ComputableInPolyTime.mapWithInput (ComputableInPolyTime.snd encQ encG).snd'
+          (binary_min_unary_left' (ComputableInPolyTime.snd (encProd encQ encG) encNat)
+            (by polytime))
   have hgatesDedup : ComputableInPolyTime
       (fun q : (ℕ × List (Unbounded.ExtOp × List ℕ)) × ((ℕ × ℕ) × List (List (List Bool))) =>
         (q.1.2.map fun line =>
           (extOpTag line.1, line.2.map fun wire => min wire (q.1.1 + q.1.2.length))).map
           fun line => line.2.eraseDupsBy fun a b => decide (a = b))
-      encQ (encList (encList encUnary)) := by
-    have hded : ComputableInPolyTime
-        (fun p : ((ℕ × List (Unbounded.ExtOp × List ℕ)) × ((ℕ × ℕ) × List (List (List Bool)))) ×
-            (ℕ × List ℕ) =>
-          p.2.2.eraseDupsBy fun a b => decide (a = b))
-        (encPair encQ (encPair encUnary (encList encUnary))) (encList encUnary) :=
+      encQ (encList (encList encUnary)) :=
+    ComputableInPolyTime.mapWithInput hgatesU <|
       ComputableInPolyTime.eraseDupsByWithInput (ComputableInPolyTime.snd _ _).snd'
         (ComputableInPolyTime.decide_eq' (ComputableInPolyTime.fst _ _).snd'
           (ComputableInPolyTime.snd _ _))
-    exact ComputableInPolyTime.mapWithInput hgatesU hded
   have hone : ComputableInPolyTime
       (fun p : ((ℕ × List (Unbounded.ExtOp × List ℕ)) × ((ℕ × ℕ) × List (List (List Bool)))) × ℕ =>
         seedPowsForSeed p.1.2.2 p.1.2.1.1 (p.1.1.1 + p.1.1.2.length) p.2)
-      (encPair encQ encUnary) (encList encBits) :=
+      (encProd encQ encUnary) (encList encBits) :=
     (computableInPolyTime_seedPowsForSeed.comp
-      ((htab.comp (ComputableInPolyTime.fst encQ encUnary)).prod
-        ((hw.comp (ComputableInPolyTime.fst encQ encUnary)).prod
-          ((hnWire.comp (ComputableInPolyTime.fst encQ encUnary)).prod
-            (ComputableInPolyTime.snd encQ encUnary))))).of_enc_eq fun p =>
+      (g := fun p : ((ℕ × List (Unbounded.ExtOp × List ℕ)) ×
+          ((ℕ × ℕ) × List (List (List Bool)))) × ℕ =>
+        (p.1.2.2, p.1.2.1.1, p.1.1.1 + p.1.1.2.length, p.2))
+      (by polytime)).of_enc_eq fun _ =>
       congrArg (encList encBits) (by simp only [Function.comp_apply])
   have hseedPows : ComputableInPolyTime
       (fun q : (ℕ × List (Unbounded.ExtOp × List ℕ)) × ((ℕ × ℕ) × List (List (List Bool))) =>
         (List.range q.2.1.2).map fun r => seedPowsForSeed q.2.2 q.2.1.1 (q.1.1 + q.1.2.length) r)
       encQ (encList (encList encBits)) :=
-    (ComputableInPolyTime.mapWithInput
-      (f := fun (q : (ℕ × List (Unbounded.ExtOp × List ℕ)) ×
-          ((ℕ × ℕ) × List (List (List Bool)))) (r : ℕ) =>
-        seedPowsForSeed q.2.2 q.2.1.1 (q.1.1 + q.1.2.length) r)
-      (ComputableInPolyTime.range.comp hnSeed) hone).of_enc_eq fun q =>
-        congrArg (encList (encList encBits)) (by simp only [Function.comp_apply])
-  have hm := ComputableInPolyTime.const (encIn := encQ) (encOut := encUnary) m
-  have hmk := encCompileCtx_mk_polyTime hn hg hm hw hnSeed hnSlot hnTotal hgatesU hgatesDedup
-    hseedPows
-  exact hmk.of_enc_eq fun q => congrArg encCompileCtx <| by unfold buildCtxFrom; rfl
+    ComputableInPolyTime.mapWithInput (by polytime) hone
+  unfold buildCtxFrom
+  exact encCompileCtx_mk_polyTime (by polytime) (by polytime) (by polytime) (by polytime)
+    (by polytime) (by polytime) (by polytime) hgatesU hgatesDedup hseedPows
 
 private theorem computableInPolyTime_buildCtx (m : ℕ) :
     ComputableInPolyTime (buildCtx m) (Unbounded.encExtCircuit 1) encCompileCtx := by
@@ -1019,9 +878,9 @@ private def subsetsUpToCapped (N D U : ℕ) : List (List ℕ) :=
 
 private theorem computableInPolyTime_subsetsUpToCapped :
     ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => subsetsUpToCapped p.1 p.2.1 p.2.2)
-      (encPair encUnary (encPair encUnary encUnary)) (encList (encList encUnary)) := by
-  let encP := encPair encUnary (encPair encUnary encUnary)
-  let encS := encPair (encList (encList encUnary)) (encList (encList encUnary))
+      (encProd encUnary (encProd encUnary encUnary)) (encList (encList encUnary)) := by
+  let encP := encProd encUnary (encProd encUnary encUnary)
+  let encS := encProd (encList (encList encUnary)) (encList (encList encUnary))
   have hN : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => p.1) encP encUnary :=
     ComputableInPolyTime.fst _ _
   have hD : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => p.2.1) encP encUnary :=
@@ -1031,35 +890,9 @@ private theorem computableInPolyTime_subsetsUpToCapped :
   have hstep : ComputableInPolyTime
       (fun q : ((ℕ × ℕ) × (List (List ℕ) × List (List ℕ))) × ℕ =>
         extendSubsetsStep q.1.1 q.1.2 q.2)
-      (encPair (encPair (encPair encUnary encUnary) encS) encUnary) encS := by
+      (encProd (encProd (encProd encUnary encUnary) encS) encUnary) encS := by
     unfold extendSubsetsStep
-    let encQ := encPair (encPair (encPair encUnary encUnary) encS) encUnary
-    have hq1 := ComputableInPolyTime.fst (encPair (encPair encUnary encUnary) encS) encUnary
-    have hqN := hq1.fst'.fst'
-    have hqU := hq1.fst'.snd'
-    have hqAcc := hq1.snd'.fst'
-    have hqCur := hq1.snd'.snd'
-    have hexpand : ComputableInPolyTime
-        (fun r : (((ℕ × ℕ) × (List (List ℕ) × List (List ℕ))) × ℕ) × List ℕ =>
-          (List.range (min (r.2.headD r.1.1.1.1) r.1.1.1.1)).map fun a => a :: r.2)
-        (encPair encQ (encList encUnary)) (encList (encList encUnary)) := by
-      have hhead : ComputableInPolyTime
-          (fun r : (((ℕ × ℕ) × (List (List ℕ) × List (List ℕ))) × ℕ) × List ℕ =>
-            min (r.2.headD r.1.1.1.1) r.1.1.1.1)
-          (encPair encQ (encList encUnary)) encUnary := by
-        have hhd := ComputableInPolyTime.listHeadDWithInput (ComputableInPolyTime.snd _ _)
-          (hqN.comp (ComputableInPolyTime.fst _ _))
-        exact ComputableInPolyTime.unary_min' hhd (hqN.comp (ComputableInPolyTime.fst _ _))
-      exact ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hhead)
-        (ComputableInPolyTime.cons' (ComputableInPolyTime.snd _ _)
-          (ComputableInPolyTime.fst _ _).snd')
-    have hnext := ComputableInPolyTime.listTakeWithInput
-      (ComputableInPolyTime.flatMapWithInput
-        (f := fun q s => (List.range (min (s.headD q.1.1.1) q.1.1.1)).map fun a => a :: s)
-        hqCur hexpand) hqU
-    have hacc' := ComputableInPolyTime.listTakeWithInput
-      (ComputableInPolyTime.listAppend' hqAcc hnext) hqU
-    exact hacc'.prod hnext
+    polytime
   have hfold := ComputableInPolyTime.foldlWith_spec (hN.prod hU)
     (ComputableInPolyTime.range.comp hD) (ComputableInPolyTime.const ([[]], [[]])) hstep
     (fun p consumed st =>
@@ -1094,32 +927,14 @@ private theorem computableInPolyTime_subsetsUpToCapped :
         exact ⟨by simp only [List.length_append, List.length_singleton]; omega, ha⟩)
     (size := fun p =>
       3 * ((p.2.2 + 1) * (2 * (p.2.1 * (2 * p.1 + 1)) + 1)) + 1)
-    (by
-      have h1 := hN.polyBounded
-      have h2 := hD.polyBounded
-      have h3 := hU.polyBounded
-      exact ((PolyBounded.const 3).mul
-        ((h3.add (.const 1)).mul
-          (((PolyBounded.const 2).mul
-            (h2.mul (((PolyBounded.const 2).mul h1).add (.const 1)))).add (.const 1)))).add
-        (.const 1))
+    (by growth_poly)
     (fun p consumed st hpre ⟨h1, h2, h3, h4⟩ => by
       have hc : consumed.length ≤ p.2.1 := by simpa using hpre.length_le
-      have hboundList : ∀ (L : List (List ℕ)), L.length ≤ p.2.2 + 1 →
-          (∀ s ∈ L, s.length ≤ consumed.length ∧ ∀ a ∈ s, a < p.1) →
-          (encList (encList encUnary) L).length ≤
-            (p.2.2 + 1) * (2 * (p.2.1 * (2 * p.1 + 1)) + 1) := by
-        intro L hL hmem
-        refine (length_encList_le (encList encUnary) L (b := p.2.1 * (2 * p.1 + 1))
-          fun s hs => ?_).trans (Nat.mul_le_mul_right _ hL)
-        obtain ⟨hsl, hsa⟩ := hmem s hs
-        exact (length_encList_le encUnary s (b := p.1) fun a ha => by
-          simpa only [encUnary_apply, List.length_replicate] using (hsa a ha).le).trans
-          (Nat.mul_le_mul_right _ (hsl.trans hc))
-      rw [length_encPair]
-      have hb1 := hboundList st.1 h1 h3
-      have hb2 := hboundList st.2 h2 h4
-      omega)
+      have hb1 := length_encList_le_mul (encList encUnary) h1 fun s hs =>
+        length_encList_unary_le ((h3 s hs).1.trans hc) fun a ha => ((h3 s hs).2 a ha).le
+      have hb2 := length_encList_le_mul (encList encUnary) h2 fun s hs =>
+        length_encList_unary_le ((h4 s hs).1.trans hc) fun a ha => ((h4 s hs).2 a ha).le
+      enc_len [encS])
   exact hfold.1.fst'
 
 private def allSubsetsStep (U : ℕ) (acc : List (List ℕ)) (a : ℕ) : List (List ℕ) :=
@@ -1130,28 +945,16 @@ private def allSubsetsCapped (S : List ℕ) (U : ℕ) : List (List ℕ) :=
 
 private theorem computableInPolyTime_allSubsetsCapped :
     ComputableInPolyTime (fun p : List ℕ × ℕ => allSubsetsCapped p.1 p.2)
-      (encPair (encList encUnary) encUnary) (encList (encList encUnary)) := by
-  let encP := encPair (encList encUnary) encUnary
+      (encProd (encList encUnary) encUnary) (encList (encList encUnary)) := by
+  let encP := encProd (encList encUnary) encUnary
   have hS := ComputableInPolyTime.fst (encList encUnary) encUnary
   have hU := ComputableInPolyTime.snd (encList encUnary) encUnary
   have hstep : ComputableInPolyTime
       (fun q : (ℕ × List (List ℕ)) × ℕ => allSubsetsStep q.1.1 q.1.2 q.2)
-      (encPair (encPair encUnary (encList (encList encUnary))) encUnary)
+      (encProd (encProd encUnary (encList (encList encUnary))) encUnary)
       (encList (encList encUnary)) := by
     unfold allSubsetsStep
-    let encQ := encPair (encPair encUnary (encList (encList encUnary))) encUnary
-    have hq1 := ComputableInPolyTime.fst (encPair encUnary (encList (encList encUnary))) encUnary
-    have hcons : ComputableInPolyTime
-        (fun p : ((ℕ × List (List ℕ)) × ℕ) × List ℕ => p.1.2 :: p.2)
-        (encPair encQ (encList encUnary)) (encList encUnary) :=
-      ComputableInPolyTime.cons'
-        ((ComputableInPolyTime.snd (encPair encUnary (encList (encList encUnary))) encUnary).comp
-          (ComputableInPolyTime.fst encQ (encList encUnary)))
-        (ComputableInPolyTime.snd encQ (encList encUnary))
-    have hmap := ComputableInPolyTime.mapWithInput
-      (f := fun (q : (ℕ × List (List ℕ)) × ℕ) (s : List ℕ) => q.2 :: s) hq1.snd' hcons
-    exact ComputableInPolyTime.listTakeWithInput
-      (ComputableInPolyTime.listAppend' hq1.snd' hmap) hq1.fst'
+    polytime
   exact (ComputableInPolyTime.foldlWith_spec hU hS (ComputableInPolyTime.const [[]]) hstep
     (fun p consumed acc =>
       acc.length ≤ p.2 + 1 ∧
@@ -1168,22 +971,12 @@ private theorem computableInPolyTime_allSubsetsCapped :
         exact ⟨by simp; omega, fun x hx => (List.mem_cons.1 hx).elim (· ▸ ha) (htx x)⟩)
     (size := fun p =>
       (p.2 + 1) * (2 * (p.1.length * (2 * (encList encUnary p.1).length + 1)) + 1))
-    (by
-      have h1 := hU.polyBounded
-      have h2 := ((ComputableInPolyTime.length_list encUnary).comp hS).polyBounded
-      have h3 := hS.polyBounded_length
-      exact (h1.add (.const 1)).mul
-        (((PolyBounded.const 2).mul (h2.mul (((PolyBounded.const 2).mul h3).add (.const 1)))).add
-          (.const 1)))
-    (fun p consumed acc hpre ⟨hl, hmem⟩ => by
-      have hc : consumed.length ≤ p.1.length := hpre.length_le
-      refine (length_encList_le (encList encUnary) acc
-        (b := p.1.length * (2 * (encList encUnary p.1).length + 1)) fun t ht => ?_).trans
-        (Nat.mul_le_mul_right _ hl)
-      obtain ⟨htl, htx⟩ := hmem t ht
-      exact (length_encList_le encUnary t (b := (encList encUnary p.1).length) fun x hx =>
-        SizedListEncoding.length_elem_le (encA := encUnary) (encL := encList encUnary) p.1 x
-          (htx x hx)).trans (Nat.mul_le_mul_right _ (htl.trans hc)))).1
+    (by growth_poly)
+    (fun p consumed acc hpre ⟨hl, hmem⟩ =>
+      length_encList_le_mul (encList encUnary) hl fun t ht =>
+        length_encList_le_mul encUnary ((hmem t ht).1.trans hpre.length_le) fun x hx =>
+          SizedListEncoding.length_elem_le (encA := encUnary) (encL := encList encUnary) p.1 x
+            ((hmem t ht).2 x hx))).1
 
 /-! #### Evaluating layer polynomials, parity amplifier, and amplified count modulo `M` -/
 
@@ -1196,20 +989,18 @@ private def evalOneSubParityAmpMod (k M y : ℕ) : ℕ :=
     ((k - 1 + j).choose j % M) * powMod M y j % M).sum % M
   (M + 1 - fac * kern % M) % M
 
-private theorem one_sub_modEq_of_pos {M : ℕ} (hM : 0 < M) (a : ℕ) :
-    (((M + 1 - a % M) % M : ℕ) : ℤ) ≡ 1 - (a : ℤ) [ZMOD (M : ℤ)] := by
-  have hlt : a % M < M := Nat.mod_lt a hM
-  rw [Int.natCast_mod, Int.natCast_sub (by omega : a % M ≤ M + 1)]
-  push_cast
-  have hmod : (a : ℤ) % (M : ℤ) ≡ (a : ℤ) [ZMOD (M : ℤ)] := Int.mod_modEq _ _
-  have h1 : (M : ℤ) + 1 - (a : ℤ) % (M : ℤ) ≡ 0 + 1 - (a : ℤ) [ZMOD (M : ℤ)] :=
-    (Int.ModEq.add_right 1 (Int.modEq_zero_iff_dvd.2 dvd_rfl)).sub hmod
-  simpa only [zero_add] using (Int.mod_modEq _ _).trans h1
+private theorem sub_modEq_of_pos {M : ℕ} (hM : 0 < M) (b a : ℕ) :
+    (((M + b - a % M) % M : ℕ) : ℤ) ≡ (b : ℤ) - (a : ℤ) [ZMOD (M : ℤ)] := by
+  have hlt := Nat.mod_lt a hM
+  rw [Int.natCast_mod, Int.natCast_sub (by omega : a % M ≤ M + b), Nat.cast_add, Int.natCast_mod]
+  have hzero : (M : ℤ) ≡ 0 [ZMOD (M : ℤ)] := Int.modEq_zero_iff_dvd.2 dvd_rfl
+  simpa only [zero_add] using
+    (Int.mod_modEq _ _).trans ((hzero.add_right (b : ℤ)).sub (Int.mod_modEq a M))
 
 private theorem evalOneSubParityAmpMod_modEq {k M y : ℕ} (hM : 0 < M) :
     ((evalOneSubParityAmpMod k M y : ℕ) : ℤ) ≡
       1 - (parityAmplifier k).eval (y : ℤ) [ZMOD (M : ℤ)] := by
-  have hsub := one_sub_modEq_of_pos hM
+  have hsub := sub_modEq_of_pos hM 1
   have hpow : ∀ (a e : ℕ), ((powMod M a e : ℕ) : ℤ) ≡ (a : ℤ) ^ e [ZMOD (M : ℤ)] := fun a e => by
     rw [powMod_of_ne_zero hM.ne', Int.natCast_mod, Int.natCast_pow]
     exact Int.mod_modEq _ _
@@ -1254,8 +1045,8 @@ private theorem evalOneSubParityAmpMod_modEq {k M y : ℕ} (hM : 0 < M) :
 
 private theorem computableInPolyTime_evalOneSubParityAmpMod :
     ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => evalOneSubParityAmpMod p.1 p.2.1 p.2.2)
-      (encPair encUnary (encPair encNat encNat)) encNat := by
-  let encP := encPair encUnary (encPair encNat encNat)
+      (encProd encUnary (encProd encNat encNat)) encNat := by
+  let encP := encProd encUnary (encProd encNat encNat)
   have hk : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => p.1) encP encUnary :=
     ComputableInPolyTime.fst _ _
   have hM : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => p.2.1) encP encNat :=
@@ -1277,7 +1068,7 @@ private theorem computableInPolyTime_evalOneSubParityAmpMod :
   have hterm : ComputableInPolyTime
       (fun q : (ℕ × ℕ × ℕ) × ℕ =>
         ((q.1.1 - 1 + q.2).choose q.2 % q.1.2.1) * powMod q.1.2.1 q.1.2.2 q.2 % q.1.2.1)
-      (encPair encP encUnary) encNat := by
+      (encProd encP encUnary) encNat := by
     have hq1 := ComputableInPolyTime.fst encP encUnary
     have hqj := ComputableInPolyTime.snd encP encUnary
     have hqk := hk.comp hq1
@@ -1316,12 +1107,12 @@ private theorem computableInPolyTime_orTestProdMod :
     ComputableInPolyTime
       (fun q : ((ℕ × ℕ) × (List (List Bool) × List ℕ)) × ((ℕ × List ℕ) × Bool) =>
         orTestProdMod q.1.1.1 q.1.1.2 q.1.2.1 q.1.2.2 q.2.1.1 q.2.1.2 q.2.2)
-      (encPair (encPair (encPair encUnary encNat) (encPair (encList encBits) (encList encUnary)))
-        (encPair (encPair encUnary (encList encUnary)) encBool))
+      (encProd (encProd (encProd encUnary encNat) (encProd (encList encBits) (encList encUnary)))
+        (encProd (encProd encUnary (encList encUnary)) encBool))
       encNat := by
-  let encQ := encPair (encPair (encPair encUnary encNat)
-    (encPair (encList encBits) (encList encUnary)))
-    (encPair (encPair encUnary (encList encUnary)) encBool)
+  let encQ := encProd (encProd (encProd encUnary encNat)
+    (encProd (encList encBits) (encList encUnary)))
+    (encProd (encProd encUnary (encList encUnary)) encBool)
   have hqW : ComputableInPolyTime
       (fun q : ((ℕ × ℕ) × (List (List Bool) × List ℕ)) × ((ℕ × List ℕ) × Bool) => q.1.1.1)
       encQ encUnary := (ComputableInPolyTime.fst _ _).fst'.fst'
@@ -1341,11 +1132,11 @@ private theorem computableInPolyTime_orTestProdMod :
           ((q.1.2.1.getD wire []).getD j false) &&
             xor q.2.2 (q.2.1.2.any fun x => decide (x = q.2.1.1 + wire))
         acc * ((M' + 1 - cnt % M') % M') % M')
-      (encPair (encPair encQ encNat) encUnary) encNat := by
-    let encP := encPair (encPair encQ encNat) encUnary
-    have hpq := (ComputableInPolyTime.fst (encPair encQ encNat) encUnary).fst'
-    have hacc := (ComputableInPolyTime.fst (encPair encQ encNat) encUnary).snd'
-    have hj := ComputableInPolyTime.snd (encPair encQ encNat) encUnary
+      (encProd (encProd encQ encNat) encUnary) encNat := by
+    let encP := encProd (encProd encQ encNat) encUnary
+    have hpq := (ComputableInPolyTime.fst (encProd encQ encNat) encUnary).fst'
+    have hacc := (ComputableInPolyTime.fst (encProd encQ encNat) encUnary).snd'
+    have hj := ComputableInPolyTime.snd (encProd encQ encNat) encUnary
     have hpM := hqM.comp hpq
     have hws : ComputableInPolyTime
         (fun p : ((((ℕ × ℕ) × (List (List Bool) × List ℕ)) × ((ℕ × List ℕ) × Bool)) × ℕ) × ℕ =>
@@ -1356,7 +1147,7 @@ private theorem computableInPolyTime_orTestProdMod :
             ((ℕ × List ℕ) × Bool)) × ℕ) × ℕ) × ℕ =>
           ((r.1.1.1.1.2.1.getD r.2 []).getD r.1.2 false) &&
             xor r.1.1.1.2.2 (r.1.1.1.2.1.2.any fun x => decide (x = r.1.1.1.2.1.1 + r.2)))
-        (encPair encP encUnary) encBool := by
+        (encProd encP encUnary) encBool := by
       have hrp := ComputableInPolyTime.fst encP encUnary
       have hrw := ComputableInPolyTime.snd encP encUnary
       have hrq := hpq.comp hrp
@@ -1377,8 +1168,8 @@ private theorem computableInPolyTime_orTestProdMod :
           (fun r : (((((ℕ × ℕ) × (List (List Bool) × List ℕ)) ×
               ((ℕ × List ℕ) × Bool)) × ℕ) × ℕ) × ℕ =>
             xor r.1.1.1.2.2 (r.1.1.1.2.1.2.any fun x => decide (x = r.1.1.1.2.1.1 + r.2)))
-          (encPair encP encUnary) encBool :=
-        (ComputableInPolyTime.of_finite (encIn := encPair encBool encBool) (encOut := encBool)
+          (encProd encP encUnary) encBool :=
+        (ComputableInPolyTime.of_finite (encIn := encProd encBool encBool) (encOut := encBool)
           fun b : Bool × Bool => xor b.1 b.2).comp
           ((((ComputableInPolyTime.snd _ _).snd').comp hrq).prod hany)
       exact ComputableInPolyTime.bool_and' hbit hxor
@@ -1395,23 +1186,10 @@ private theorem computableInPolyTime_orTestProdMod :
       hpM
     exact ComputableInPolyTime.binary_mod'
       (ComputableInPolyTime.binary_mul.comp (hacc.prod hfac)) hpM
-  refine ComputableInPolyTime.foldlWith ComputableInPolyTime.id'
-    (ComputableInPolyTime.range.comp hqW) hinit hstep
-    (B := fun q => (encQ q).length + 1)
-    (PolyBounded.self.add (.const 1)) fun q i _ => ?_
-  have hMle : (encNat q.1.1.2).length ≤ (encQ q).length := by
-    dsimp only [encQ]; enc_len
-  refine le_trans ?_ (Nat.add_le_add_right hMle 1)
-  have hle := foldl_mod_posMod_le q.1.1.2
-    (fun acc j =>
-      let cnt := q.1.2.2.countP fun wire =>
-        ((q.1.2.1.getD wire []).getD j false) &&
-          xor q.2.2 (q.2.1.2.any fun x => decide (x = q.2.1.1 + wire))
-      acc * ((posMod q.1.1.2 + 1 - cnt % posMod q.1.1.2) % posMod q.1.1.2))
-    ((List.range q.1.1.1).take i)
-    (Nat.mod_lt 1 (posMod_pos q.1.1.2)).le
-  change (Nat.bits _).length ≤ q.1.1.2.bits.length + 1
-  simpa only [← Nat.size_eq_bits_len] using size_le_size_add_one_of_le_posMod hle
+  exact ComputableInPolyTime.foldlWith_nat_le ComputableInPolyTime.id'
+    (ComputableInPolyTime.range.comp hqW) hinit hqM hstep
+    (fun q => (Nat.mod_lt 1 (posMod_pos q.1.1.2)).le)
+    (fun q _ _ _ _ => (Nat.mod_lt _ (posMod_pos q.1.1.2)).le)
 
 /-- Evaluate `L.lift.q t (1_{uSub}) mod M` in pure `ℕ` arithmetic, for a fixed layer
 (`none` = `combineQ`, `some p₀` = `digitQ p₀`) and modulus `m`. -/
@@ -1466,9 +1244,9 @@ private def evalLayerQMod (m : ℕ) (layer : Option ℕ) (ctx : CompileCtx)
 private theorem computableInPolyTime_evalLayerQMod (m : ℕ) (layer : Option ℕ) :
     ComputableInPolyTime
       (fun q : (CompileCtx × ℕ) × (List ℕ × ℕ) => evalLayerQMod m layer q.1.1 q.1.2 q.2.1 q.2.2)
-      (encPair (encPair encCompileCtx encNat) (encPair (encList encUnary) encUnary))
+      (encProd (encProd encCompileCtx encNat) (encProd (encList encUnary) encUnary))
       encNat := by
-  let encQ := encPair (encPair encCompileCtx encNat) (encPair (encList encUnary) encUnary)
+  let encQ := encProd (encProd encCompileCtx encNat) (encProd (encList encUnary) encUnary)
   have hctx : ComputableInPolyTime (fun q : (CompileCtx × ℕ) × (List ℕ × ℕ) => q.1.1)
       encQ encCompileCtx := (ComputableInPolyTime.fst _ _).fst'
   have hM : ComputableInPolyTime (fun q : (CompileCtx × ℕ) × (List ℕ × ℕ) => q.1.2)
@@ -1486,7 +1264,7 @@ private theorem computableInPolyTime_evalLayerQMod (m : ℕ) (layer : Option ℕ
   have hnSlot : ComputableInPolyTime (fun q : (CompileCtx × ℕ) × (List ℕ × ℕ) => q.1.1.nSlot)
       encQ encUnary := by fun_prop
   have hgates : ComputableInPolyTime (fun q : (CompileCtx × ℕ) × (List ℕ × ℕ) => q.1.1.gates)
-      encQ (encList (encPair encUnary (encList encUnary))) := by fun_prop
+      encQ (encList (encProd encUnary (encList encUnary))) := by fun_prop
   have hdedup : ComputableInPolyTime (fun q : (CompileCtx × ℕ) × (List ℕ × ℕ) => q.1.1.gatesDedup)
       encQ (encList (encList encUnary)) := by fun_prop
   have hpows : ComputableInPolyTime (fun q : (CompileCtx × ℕ) × (List ℕ × ℕ) => q.1.1.seedPows)
@@ -1555,7 +1333,7 @@ private theorem computableInPolyTime_evalLayerQMod (m : ℕ) (layer : Option ℕ
               ((q.2.2 % q.1.1.nSlot - q.1.1.n) * ((m + 1) * (m + 1)) +
                 pi.1 * (m + 1) + pi.2)))
         (ComputableInPolyTime.const (encIn := encQ)
-          (encOut := encList (encPair encUnary encUnary)) (relList m))
+          (encOut := encList (encProd encUnary encUnary)) (relList m))
         (ComputableInPolyTime.anyWithInput
           (test := fun (p : ((CompileCtx × ℕ) × (List ℕ × ℕ)) × (ℕ × ℕ)) (x : ℕ) =>
             decide (x = (p.1.2.2 / p.1.1.1.nSlot) * p.1.1.1.nSlot + (p.1.1.1.n + p.1.1.1.g) +
@@ -1563,10 +1341,10 @@ private theorem computableInPolyTime_evalLayerQMod (m : ℕ) (layer : Option ℕ
                 p.2.1 * (m + 1) + p.2.2)))
           (huSub.comp (ComputableInPolyTime.fst _ _))
           (ComputableInPolyTime.unary_decide_eq
-            (ComputableInPolyTime.snd (encPair encQ (encPair encUnary encUnary)) encUnary)
+            (ComputableInPolyTime.snd (encProd encQ (encProd encUnary encUnary)) encUnary)
             (by
               have hf1 := ComputableInPolyTime.fst
-                (encPair encQ (encPair encUnary encUnary)) encUnary
+                (encProd encQ (encProd encUnary encUnary)) encUnary
               have h1 := hrOff.comp hf1.fst'
               have h2 := hnWire.comp hf1.fst'
               have h3 := hk.comp hf1.fst'
@@ -1612,7 +1390,7 @@ private theorem computableInPolyTime_evalLayerQMod (m : ℕ) (layer : Option ℕ
           decide (pi.2 = (q.2.2 % q.1.1.nSlot - (q.1.1.n + q.1.1.g)) %
             ((m + 1) * (m + 1)) % (m + 1)))
         (ComputableInPolyTime.const (encIn := encQ)
-          (encOut := encList (encPair encUnary encUnary)) (relList m))
+          (encOut := encList (encProd encUnary encUnary)) (relList m))
         (ComputableInPolyTime.bool_and'
           (ComputableInPolyTime.unary_decide_eq
             (ComputableInPolyTime.snd _ _).fst' (hp.comp (ComputableInPolyTime.fst _ _)))
@@ -1664,11 +1442,11 @@ private theorem computableInPolyTime_ampGateProdMod (m : ℕ) (layer : Option �
     ComputableInPolyTime
       (fun q : ((CompileCtx × ℕ) × (ℕ × List ℕ)) × List ℕ =>
         ampGateProdMod m layer q.1.1.1 q.1.1.2 q.1.2.1 q.1.2.2 q.2)
-      (encPair (encPair (encPair encCompileCtx encUnary) (encPair encNat (encList encUnary)))
+      (encProd (encProd (encProd encCompileCtx encUnary) (encProd encNat (encList encUnary)))
         (encList encUnary))
       encNat := by
-  let encP := encPair (encPair encCompileCtx encUnary) (encPair encNat (encList encUnary))
-  let encQ := encPair encP (encList encUnary)
+  let encP := encProd (encProd encCompileCtx encUnary) (encProd encNat (encList encUnary))
+  let encQ := encProd encP (encList encUnary)
   let pVal := layer.getD 2
   have hq1 : ComputableInPolyTime
       (fun q : ((CompileCtx × ℕ) × (ℕ × List ℕ)) × List ℕ => q.1) encQ encP :=
@@ -1684,11 +1462,11 @@ private theorem computableInPolyTime_ampGateProdMod (m : ℕ) (layer : Option �
         let M' := posMod s.1.1.2.1
         s.1.2 * evalOneSubParityAmpMod s.1.1.1.2 M'
           (powMod M' (evalLayerQMod m layer s.1.1.1.1 M' s.1.1.2.2 s.2) (pVal - 1)) % M')
-      (encPair (encPair encP encNat) encUnary) encNat := by
-    have hs1 := ComputableInPolyTime.fst (encPair encP encNat) encUnary
+      (encProd (encProd encP encNat) encUnary) encNat := by
+    have hs1 := ComputableInPolyTime.fst (encProd encP encNat) encUnary
     have hsp := hs1.fst'
     have hsacc := hs1.snd'
-    have hst := ComputableInPolyTime.snd (encPair encP encNat) encUnary
+    have hst := ComputableInPolyTime.snd (encProd encP encNat) encUnary
     have hsctx := hsp.fst'.fst'
     have hsk := hsp.fst'.snd'
     have hsM' := computableInPolyTime_posMod hsp.snd'.fst'
@@ -1700,43 +1478,25 @@ private theorem computableInPolyTime_ampGateProdMod (m : ℕ) (layer : Option �
       (hsk.prod (hsM'.prod hqPow))
     exact (ComputableInPolyTime.binary_mod'
       (ComputableInPolyTime.binary_mul.comp (hsacc.prod hamp)) hsM').of_enc_eq fun _ => rfl
-  have hfold : ComputableInPolyTime
-      (fun q : ((CompileCtx × ℕ) × (ℕ × List ℕ)) × List ℕ =>
-        q.2.foldl (fun pacc t =>
-          let M' := posMod q.1.2.1
-          pacc * evalOneSubParityAmpMod q.1.1.2 M'
-            (powMod M' (evalLayerQMod m layer q.1.1.1 M' q.1.2.2 t) (pVal - 1)) % M')
-          (1 % posMod q.1.2.1))
-      encQ encNat := by
-    refine ComputableInPolyTime.foldlWith (par := fun q => q.1) (list := fun q => q.2)
-      (init := fun q => 1 % posMod q.1.2.1)
-      (step := fun p pacc t =>
-        let M' := posMod p.2.1
-        pacc * evalOneSubParityAmpMod p.1.2 M'
-          (powMod M' (evalLayerQMod m layer p.1.1 M' p.2.2 t) (pVal - 1)) % M')
-      hq1 hS (ComputableInPolyTime.binary_mod' (ComputableInPolyTime.const 1) hM') hstep
-      (B := fun q => (encQ q).length + 1) (PolyBounded.self.add (.const 1)) fun q i _ => ?_
-    have hMle : (encNat q.1.2.1).length ≤ (encQ q).length := by
-      dsimp only [encQ, encP]; enc_len
-    refine le_trans ?_ (Nat.add_le_add_right hMle 1)
-    have hle := foldl_mod_posMod_le q.1.2.1
-      (fun pacc t => pacc * evalOneSubParityAmpMod q.1.1.2 (posMod q.1.2.1)
-        (powMod (posMod q.1.2.1) (evalLayerQMod m layer q.1.1.1 (posMod q.1.2.1) q.1.2.2 t)
-          (pVal - 1)))
-      (q.2.take i) (Nat.mod_lt 1 (posMod_pos q.1.2.1)).le
-    change (Nat.bits _).length ≤ q.1.2.1.bits.length + 1
-    simpa only [← Nat.size_eq_bits_len] using size_le_size_add_one_of_le_posMod hle
-  exact hfold.of_enc_eq fun q => congrArg encNat <| by unfold ampGateProdMod; rfl
+  exact (ComputableInPolyTime.foldlWith_nat_le
+    (step := fun (p : (CompileCtx × ℕ) × (ℕ × List ℕ)) pacc t =>
+      let M' := posMod p.2.1
+      pacc * evalOneSubParityAmpMod p.1.2 M'
+        (powMod M' (evalLayerQMod m layer p.1.1 M' p.2.2 t) (pVal - 1)) % M')
+    hq1 hS (ComputableInPolyTime.binary_mod' (ComputableInPolyTime.const 1) hM') hM' hstep
+    (fun q => (Nat.mod_lt 1 (posMod_pos q.1.2.1)).le)
+    (fun q _ _ _ _ => (Nat.mod_lt _ (posMod_pos q.1.2.1)).le)).of_enc_eq fun q =>
+      congrArg encNat <| by unfold ampGateProdMod; rfl
 
 private theorem computableInPolyTime_amplifiedCountMod (m : ℕ) (layer : Option ℕ) :
     ComputableInPolyTime
       (fun q : ((CompileCtx × ℕ) × ℕ) × (List WGate × List ℕ) =>
         amplifiedCountMod m layer q.1.1.1 q.1.1.2 q.1.2 q.2.1 q.2.2)
-      (encPair (encPair (encPair encCompileCtx encUnary) encNat)
-        (encPair encWList (encList encUnary)))
+      (encProd (encProd (encProd encCompileCtx encUnary) encNat)
+        (encProd encWList (encList encUnary)))
       encNat := by
-  let encQ := encPair (encPair (encPair encCompileCtx encUnary) encNat)
-    (encPair encWList (encList encUnary))
+  let encQ := encProd (encProd (encProd encCompileCtx encUnary) encNat)
+    (encProd encWList (encList encUnary))
   have hW : ComputableInPolyTime
       (fun q : ((CompileCtx × ℕ) × ℕ) × (List WGate × List ℕ) => q.2.1)
       encQ encWList := (ComputableInPolyTime.snd _ _).fst'
@@ -1746,11 +1506,11 @@ private theorem computableInPolyTime_amplifiedCountMod (m : ℕ) (layer : Option
         let M' := posMod q.1.2
         let prod := ampGateProdMod m layer q.1.1.1 q.1.1.2 M' q.2.2 entry.1
         (acc + entry.2 % M' * prod % M') % M')
-      (encPair (encPair encQ encNat) encWGate) encNat := by
-    have hs1 := ComputableInPolyTime.fst (encPair encQ encNat) encWGate
+      (encProd (encProd encQ encNat) encWGate) encNat := by
+    have hs1 := ComputableInPolyTime.fst (encProd encQ encNat) encWGate
     have hsq := hs1.fst'
     have hsacc := hs1.snd'
-    have hse := ComputableInPolyTime.snd (encPair encQ encNat) encWGate
+    have hse := ComputableInPolyTime.snd (encProd encQ encNat) encWGate
     have hsctx := hsq.fst'.fst'.fst'
     have hsk := hsq.fst'.fst'.snd'
     have hsM' := computableInPolyTime_posMod hsq.fst'.snd'
@@ -1763,31 +1523,12 @@ private theorem computableInPolyTime_amplifiedCountMod (m : ℕ) (layer : Option
       hsM'
     exact (ComputableInPolyTime.binary_mod'
       (ComputableInPolyTime.binary_add' hsacc hterm) hsM').of_enc_eq fun _ => rfl
-  have hfold : ComputableInPolyTime
-      (fun q : ((CompileCtx × ℕ) × ℕ) × (List WGate × List ℕ) =>
-        q.2.1.foldl (fun acc entry =>
-          let M' := posMod q.1.2
-          (acc + entry.2 % M' *
-            ampGateProdMod m layer q.1.1.1 q.1.1.2 M' q.2.2 entry.1 % M') % M') 0)
-      encQ encNat := by
-    refine ComputableInPolyTime.foldlWith (par := fun q => q) (list := fun q => q.2.1)
-      (init := fun _ => 0)
-      (step := fun q acc entry =>
-        let M' := posMod q.1.2
-        (acc + entry.2 % M' *
-          ampGateProdMod m layer q.1.1.1 q.1.1.2 M' q.2.2 entry.1 % M') % M')
-      ComputableInPolyTime.id' hW (ComputableInPolyTime.const 0) hstepOut
-      (B := fun q => (encQ q).length + 1) (PolyBounded.self.add (.const 1)) fun q i _ => ?_
-    have hMle : (encNat q.1.2).length ≤ (encQ q).length := by
-      dsimp only [encQ]; enc_len
-    refine le_trans ?_ (Nat.add_le_add_right hMle 1)
-    have hle := foldl_mod_posMod_le q.1.2
-      (fun acc entry => acc + entry.2 % posMod q.1.2 *
-        ampGateProdMod m layer q.1.1.1 q.1.1.2 (posMod q.1.2) q.2.2 entry.1 % posMod q.1.2)
-      (q.2.1.take i) (Nat.zero_le _)
-    change (Nat.bits _).length ≤ q.1.2.bits.length + 1
-    simpa only [← Nat.size_eq_bits_len] using size_le_size_add_one_of_le_posMod hle
-  exact hfold.of_enc_eq fun q => congrArg encNat <| by unfold amplifiedCountMod; rfl
+  exact (ComputableInPolyTime.foldlWith_nat_le ComputableInPolyTime.id' hW
+    (ComputableInPolyTime.const 0)
+    (computableInPolyTime_posMod (ComputableInPolyTime.fst _ _).snd') hstepOut
+    (fun _ => Nat.zero_le _)
+    (fun q _ _ _ _ => (Nat.mod_lt _ (posMod_pos q.1.2)).le)).of_enc_eq fun q =>
+      congrArg encNat <| by unfold amplifiedCountMod; rfl
 
 /-! #### One executable collapse step and tower collapse -/
 
@@ -1803,11 +1544,11 @@ private theorem computableInPolyTime_mobiusCoeffMod (m : ℕ) (layer : Option �
     ComputableInPolyTime
       (fun q : (((CompileCtx × ℕ) × (ℕ × ℕ)) × List WGate) × List ℕ =>
         mobiusCoeffMod m layer q.1.1.1.1 q.1.1.1.2 q.1.1.2.1 q.1.1.2.2 q.1.2 q.2)
-      (encPair (encPair (encPair (encPair encCompileCtx encUnary) (encPair encNat encUnary))
+      (encProd (encProd (encProd (encProd encCompileCtx encUnary) (encProd encNat encUnary))
         encWList) (encList encUnary))
       encNat := by
-  let encL := encPair (encPair (encPair encCompileCtx encUnary) (encPair encNat encUnary)) encWList
-  let encQ := encPair encL (encList encUnary)
+  let encL := encProd (encProd (encProd encCompileCtx encUnary) (encProd encNat encUnary)) encWList
+  let encQ := encProd encL (encList encUnary)
   have hq1 := ComputableInPolyTime.fst encL (encList encUnary)
   have hctx := hq1.fst'.fst'.fst'
   have hk := hq1.fst'.fst'.snd'
@@ -1823,11 +1564,11 @@ private theorem computableInPolyTime_mobiusCoeffMod (m : ℕ) (layer : Option �
         let val := amplifiedCountMod m layer q.1.1.1.1 q.1.1.1.2 M' q.1.2 uSub
         let term := if (q.2.length - uSub.length) % 2 = 0 then val % M' else (M' - val % M') % M'
         (acc + term) % M')
-      (encPair (encPair encQ encNat) (encList encUnary)) encNat := by
-    have hp1 := ComputableInPolyTime.fst (encPair encQ encNat) (encList encUnary)
+      (encProd (encProd encQ encNat) (encList encUnary)) encNat := by
+    have hp1 := ComputableInPolyTime.fst (encProd encQ encNat) (encList encUnary)
     have hpq := hp1.fst'
     have hacc := hp1.snd'
-    have huSub := ComputableInPolyTime.snd (encPair encQ encNat) (encList encUnary)
+    have huSub := ComputableInPolyTime.snd (encProd encQ encNat) (encList encUnary)
     have hpM' := hM'.comp hpq
     have hval := (computableInPolyTime_amplifiedCountMod m layer).comp
       ((((hctx.comp hpq).prod (hk.comp hpq)).prod hpM').prod ((hW.comp hpq).prod huSub))
@@ -1837,7 +1578,7 @@ private theorem computableInPolyTime_mobiusCoeffMod (m : ℕ) (layer : Option �
     have hpar : ComputableInPolyTime
         (fun p : (((((CompileCtx × ℕ) × (ℕ × ℕ)) × List WGate) × List ℕ) × ℕ) × List ℕ =>
           decide ((p.1.1.2.length - p.2.length) % 2 = 0))
-        (encPair (encPair encQ encNat) (encList encUnary)) encBool := by
+        (encProd (encProd encQ encNat) (encList encUnary)) encBool := by
       have hlenS := (ComputableInPolyTime.length_list encUnary).comp (hS.comp hpq)
       have hlenU := (ComputableInPolyTime.length_list encUnary).comp huSub
       have hsub := ComputableInPolyTime.unary_sub.comp (hlenS.prod hlenU)
@@ -1847,36 +1588,11 @@ private theorem computableInPolyTime_mobiusCoeffMod (m : ℕ) (layer : Option �
     have hterm := ComputableInPolyTime.ite_decide hpar hvalM hnegM
     exact (ComputableInPolyTime.binary_mod'
       (ComputableInPolyTime.binary_add' hacc hterm) hpM').of_enc_eq fun _ => rfl
-  have hfold : ComputableInPolyTime
-      (fun q : (((CompileCtx × ℕ) × (ℕ × ℕ)) × List WGate) × List ℕ =>
-        (allSubsetsCapped q.2 q.1.1.2.2).foldl (fun acc uSub =>
-          let M' := posMod q.1.1.2.1
-          let val := amplifiedCountMod m layer q.1.1.1.1 q.1.1.1.2 M' q.1.2 uSub
-          let term := if (q.2.length - uSub.length) % 2 = 0 then val % M' else (M' - val % M') % M'
-          (acc + term) % M') 0)
-      encQ encNat := by
-    refine ComputableInPolyTime.foldlWith (par := fun q => q)
-      (list := fun q => allSubsetsCapped q.2 q.1.1.2.2) (init := fun _ => 0)
-      (step := fun q acc uSub =>
-        let M' := posMod q.1.1.2.1
-        let val := amplifiedCountMod m layer q.1.1.1.1 q.1.1.1.2 M' q.1.2 uSub
-        let term := if (q.2.length - uSub.length) % 2 = 0 then val % M' else (M' - val % M') % M'
-        (acc + term) % M')
-      ComputableInPolyTime.id' hsubs (ComputableInPolyTime.const 0) hstep
-      (B := fun q => (encQ q).length + 1) (PolyBounded.self.add (.const 1)) fun q i _ => ?_
-    have hMle : (encNat q.1.1.2.1).length ≤ (encQ q).length := by
-      dsimp only [encQ, encL]; enc_len
-    refine le_trans ?_ (Nat.add_le_add_right hMle 1)
-    have hres := foldl_mod_posMod_le q.1.1.2.1
-      (fun acc uSub =>
-        let M' := posMod q.1.1.2.1
-        let val := amplifiedCountMod m layer q.1.1.1.1 q.1.1.1.2 M' q.1.2 uSub
-        let term := if (q.2.length - uSub.length) % 2 = 0 then val % M' else (M' - val % M') % M'
-        acc + term)
-      ((allSubsetsCapped q.2 q.1.1.2.2).take i) (Nat.zero_le _)
-    change (Nat.bits _).length ≤ q.1.1.2.1.bits.length + 1
-    simpa only [← Nat.size_eq_bits_len] using size_le_size_add_one_of_le_posMod hres
-  exact hfold.of_enc_eq fun q => congrArg encNat <| by unfold mobiusCoeffMod; rfl
+  exact (ComputableInPolyTime.foldlWith_nat_le ComputableInPolyTime.id' hsubs
+    (ComputableInPolyTime.const 0) hM' hstep
+    (fun _ => Nat.zero_le _)
+    (fun q _ _ _ _ => (Nat.mod_lt _ (posMod_pos q.1.1.2.1)).le)).of_enc_eq fun q =>
+      congrArg encNat <| by unfold mobiusCoeffMod; rfl
 
 /-- One executable collapse step on a weighted gate list `W`, with unary budget `U` and current
 unary parameter `B`. Drops zero-multiplicity entries so `fanIn` matches `SymAnd.collapseStep`. -/
@@ -1904,73 +1620,41 @@ private def collapseStepCoeff (m : ℕ) (layer : Option ℕ)
 
 private theorem computableInPolyTime_collapseStepExec_cand (layer : Option ℕ) :
     ComputableInPolyTime (collapseStepCand layer)
-      (encPair (encPair encCompileCtx (encPair encUnary encUnary)) encWList)
+      (encProd (encProd encCompileCtx (encProd encUnary encUnary)) encWList)
       (encList (encList encUnary)) := by
-  let encQ := encPair (encPair encCompileCtx (encPair encUnary encUnary)) encWList
-  let p := layer.getD 2
-  have hctx : ComputableInPolyTime (fun q : (CompileCtx × (ℕ × ℕ)) × List WGate => q.1.1)
-      encQ encCompileCtx := (ComputableInPolyTime.fst _ _).fst'
-  have hU : ComputableInPolyTime (fun q : (CompileCtx × (ℕ × ℕ)) × List WGate => q.1.2.1)
-      encQ encUnary := (ComputableInPolyTime.fst _ _).snd'.fst'
-  have hB : ComputableInPolyTime (fun q : (CompileCtx × (ℕ × ℕ)) × List WGate => q.1.2.2)
-      encQ encUnary := (ComputableInPolyTime.fst _ _).snd'.snd'
-  have hW : ComputableInPolyTime (fun q : (CompileCtx × (ℕ × ℕ)) × List WGate => q.2)
-      encQ encWList := ComputableInPolyTime.snd _ _
-  have hk : ComputableInPolyTime (fun q : (CompileCtx × (ℕ × ℕ)) × List WGate => q.1.2.2 + 1)
-      encQ encUnary := ComputableInPolyTime.unary_add.comp (hB.prod (ComputableInPolyTime.const 1))
+  unfold collapseStepCand
+  let encQ := encProd (encProd encCompileCtx (encProd encUnary encUnary)) encWList
   have hfanIn : ComputableInPolyTime
       (fun q : (CompileCtx × (ℕ × ℕ)) × List WGate => (q.2.map fun e => e.1.length).foldl max 0)
       encQ encUnary :=
-    (ComputableInPolyTime.unary_foldl_max 0).comp
-      (ComputableInPolyTime.mapWithInput hW
-        ((ComputableInPolyTime.length_list encUnary).comp (ComputableInPolyTime.snd _ _).fst'))
-  have hD : ComputableInPolyTime
-      (fun q : (CompileCtx × (ℕ × ℕ)) × List WGate =>
+    (ComputableInPolyTime.unary_foldl_max 0).comp (by polytime)
+  exact (computableInPolyTime_subsetsUpToCapped.comp
+    (g := fun q : (CompileCtx × (ℕ × ℕ)) × List WGate =>
+      (q.1.1.nTotal,
         min ((q.2.map fun e => e.1.length).foldl max 0 *
-          ((2 * (q.1.2.2 + 1) - 1) * ((p - 1) * q.1.2.2))) q.1.2.1)
-      encQ encUnary :=
-    ComputableInPolyTime.unary_min'
-      (ComputableInPolyTime.unary_mul.comp
-        (hfanIn.prod
-          (ComputableInPolyTime.unary_mul.comp
-            ((ComputableInPolyTime.unary_sub.comp
-              ((ComputableInPolyTime.unary_mul.comp
-                ((ComputableInPolyTime.const 2).prod hk)).prod
-                (ComputableInPolyTime.const 1))).prod
-              (ComputableInPolyTime.unary_mul.comp
-                ((ComputableInPolyTime.const (p - 1)).prod hB))))))
-      hU
-  have hprojTotal : ComputableInPolyTime (fun x : CompileCtx => x.nTotal) encCompileCtx encUnary :=
-    by fun_prop
-  have hnTotal : ComputableInPolyTime (fun q : (CompileCtx × (ℕ × ℕ)) × List WGate => q.1.1.nTotal)
-      encQ encUnary := hprojTotal.comp hctx
-  exact (computableInPolyTime_subsetsUpToCapped.comp (hnTotal.prod (hD.prod hU))).of_enc_eq fun q =>
-    congrArg (encList (encList encUnary))
-      (by unfold collapseStepCand; simp only [Function.comp_apply, p])
+          ((2 * (q.1.2.2 + 1) - 1) * ((layer.getD 2 - 1) * q.1.2.2))) q.1.2.1,
+        q.1.2.1))
+    (by polytime)).of_enc_eq fun _ =>
+    congrArg (encList (encList encUnary)) (by simp only [Function.comp_apply])
 
 private theorem computableInPolyTime_collapseStepExec_coeff (m : ℕ) (layer : Option ℕ) :
     ComputableInPolyTime
       (fun r : ((CompileCtx × (ℕ × ℕ)) × List WGate) × List ℕ =>
         collapseStepCoeff m layer r.1 r.2)
-      (encPair (encPair (encPair encCompileCtx (encPair encUnary encUnary)) encWList)
+      (encProd (encProd (encProd encCompileCtx (encProd encUnary encUnary)) encWList)
         (encList encUnary))
       encNat := by
-  let encQ := encPair (encPair encCompileCtx (encPair encUnary encUnary)) encWList
-  let encR := encPair encQ (encList encUnary)
-  let p := layer.getD 2
-  have hq : ComputableInPolyTime (fun r : ((CompileCtx × (ℕ × ℕ)) × List WGate) × List ℕ => r.1)
-      encR encQ := ComputableInPolyTime.fst encQ (encList encUnary)
-  have hS : ComputableInPolyTime (fun r : ((CompileCtx × (ℕ × ℕ)) × List WGate) × List ℕ => r.2)
-      encR (encList encUnary) := ComputableInPolyTime.snd encQ (encList encUnary)
-  have hctx := hq.fst'.fst'
-  have hU := hq.fst'.snd'.fst'
-  have hB := hq.fst'.snd'.snd'
-  have hW := hq.snd'
-  have hk := ComputableInPolyTime.unary_add.comp (hB.prod (ComputableInPolyTime.const 1))
-  have hM := ComputableInPolyTime.binary_pow' (ComputableInPolyTime.const p) hk
+  unfold collapseStepCoeff
+  let encR := encProd (encProd (encProd encCompileCtx (encProd encUnary encUnary)) encWList)
+    (encList encUnary)
+  have hM := ComputableInPolyTime.binary_pow' (ComputableInPolyTime.const (layer.getD 2))
+    (by polytime : ComputableInPolyTime
+      (fun r : ((CompileCtx × (ℕ × ℕ)) × List WGate) × List ℕ => r.1.1.2.2 + 1) encR encUnary)
   exact ((computableInPolyTime_mobiusCoeffMod m layer).comp
-    ((((hctx.prod hk).prod (hM.prod hU)).prod hW).prod hS)).of_enc_eq fun r =>
-      congrArg encNat (by unfold collapseStepCoeff; simp only [Function.comp_apply, p])
+    (g := fun r : ((CompileCtx × (ℕ × ℕ)) × List WGate) × List ℕ =>
+      ((((r.1.1.1, r.1.1.2.2 + 1), ((layer.getD 2) ^ (r.1.1.2.2 + 1), r.1.1.2.1)), r.1.2), r.2))
+    (by polytime)).of_enc_eq fun _ =>
+    congrArg encNat (by simp only [Function.comp_apply])
 
 private theorem collapseStepExec_eq (m : ℕ) (layer : Option ℕ)
     (q : (CompileCtx × (ℕ × ℕ)) × List WGate) :
@@ -1982,24 +1666,15 @@ private theorem computableInPolyTime_collapseStepExec (m : ℕ) (layer : Option 
     ComputableInPolyTime
       (fun q : (CompileCtx × (ℕ × ℕ)) × List WGate =>
         collapseStepExec m layer q.1.1 q.1.2.1 q.1.2.2 q.2)
-      (encPair (encPair encCompileCtx (encPair encUnary encUnary)) encWList) encWList := by
-  let encQ := encPair (encPair encCompileCtx (encPair encUnary encUnary)) encWList
+      (encProd (encProd encCompileCtx (encProd encUnary encUnary)) encWList) encWList := by
   have hcand := computableInPolyTime_collapseStepExec_cand layer
   have hcoeff := computableInPolyTime_collapseStepExec_coeff m layer
-  have hmapped : ComputableInPolyTime
-      (fun q : (CompileCtx × (ℕ × ℕ)) × List WGate =>
-        (collapseStepCand layer q).map fun S => (S, collapseStepCoeff m layer q S))
-      encQ encWList :=
-    ComputableInPolyTime.mapWithInput
-      (f := fun (q : (CompileCtx × (ℕ × ℕ)) × List WGate) (S : List ℕ) =>
-        (S, collapseStepCoeff m layer q S))
-      hcand ((ComputableInPolyTime.snd encQ (encList encUnary)).prod hcoeff)
   have hpos : ComputableInPolyTime (fun e : WGate => decide (0 < e.2)) encWGate encBool :=
-    ComputableInPolyTime.binary_lt' (ComputableInPolyTime.const 0)
-      (ComputableInPolyTime.snd (encList encUnary) encNat)
-  exact ((ComputableInPolyTime.filter hpos).comp hmapped).of_enc_eq fun q =>
-    congrArg encWList <| by
-      rw [collapseStepExec_eq, Function.comp_apply]
+    ComputableInPolyTime.binary_lt' (.const 0) (.snd _ _)
+  exact ((ComputableInPolyTime.filter hpos).comp
+    (ComputableInPolyTime.mapWithInput hcand
+      ((ComputableInPolyTime.snd _ _).prod hcoeff))).of_enc_eq
+      fun q => congrArg encWList <| by rw [collapseStepExec_eq, Function.comp_apply]
 
 /-- Executable collapse of a fixed list of layers `Ls`, threading `B ↦ min (5 * B ^ 5) U` in unary
 and recording the list of collapse moduli `M_j = p_j ^ (B_j + 1)` in binary. -/
@@ -2018,36 +1693,31 @@ private theorem computableInPolyTime_collapseRunExec (m : ℕ) (Ls : List (Optio
     ComputableInPolyTime
       (fun q : (CompileCtx × (ℕ × ℕ)) × List WGate =>
         collapseRunExec m q.1.1 q.1.2.1 Ls q.1.2.2 q.2)
-      (encPair (encPair encCompileCtx (encPair encUnary encUnary)) encWList)
-      (encPair encWList (encList encNat)) := by
+      (encProd (encProd encCompileCtx (encProd encUnary encUnary)) encWList)
+      (encProd encWList (encList encNat)) := by
   induction Ls with
-  | nil =>
-    exact (ComputableInPolyTime.snd _ _).prod (ComputableInPolyTime.const [])
+  | nil => exact (ComputableInPolyTime.snd _ _).prod (.const [])
   | cons layer rest ih =>
-    let encQ := encPair (encPair encCompileCtx (encPair encUnary encUnary)) encWList
-    have hctx : ComputableInPolyTime (fun q : (CompileCtx × (ℕ × ℕ)) × List WGate => q.1.1)
-        encQ encCompileCtx := (ComputableInPolyTime.fst _ _).fst'
-    have hU : ComputableInPolyTime (fun q : (CompileCtx × (ℕ × ℕ)) × List WGate => q.1.2.1)
-        encQ encUnary := (ComputableInPolyTime.fst _ _).snd'.fst'
+    let encQ := encProd (encProd encCompileCtx (encProd encUnary encUnary)) encWList
     have hB : ComputableInPolyTime (fun q : (CompileCtx × (ℕ × ℕ)) × List WGate => q.1.2.2)
-        encQ encUnary := (ComputableInPolyTime.fst _ _).snd'.snd'
-    have hM : ComputableInPolyTime
-        (fun q : (CompileCtx × (ℕ × ℕ)) × List WGate => (layer.getD 2) ^ (q.1.2.2 + 1))
-        encQ encNat :=
-      ComputableInPolyTime.binary_pow' (ComputableInPolyTime.const (layer.getD 2))
-        (ComputableInPolyTime.unary_add.comp (hB.prod (ComputableInPolyTime.const 1)))
+        encQ encUnary := by polytime
+    have hM := ComputableInPolyTime.binary_pow' (.const (layer.getD 2))
+      (by polytime : ComputableInPolyTime
+        (fun q : (CompileCtx × (ℕ × ℕ)) × List WGate => q.1.2.2 + 1) encQ encUnary)
     have hW' := computableInPolyTime_collapseStepExec m layer
     have hB' : ComputableInPolyTime
         (fun q : (CompileCtx × (ℕ × ℕ)) × List WGate => min (5 * q.1.2.2 ^ 5) q.1.2.1)
-        encQ encUnary := by
-      have h5 : ComputableInPolyTime
-          (fun q : (CompileCtx × (ℕ × ℕ)) × List WGate => 5 * q.1.2.2 ^ 5) encQ encNat :=
-        ComputableInPolyTime.binary_mul.comp
-          ((ComputableInPolyTime.const 5).prod
-            (ComputableInPolyTime.binary_pow'
-              (ComputableInPolyTime.unary_to_binary.comp hB) (ComputableInPolyTime.const 5)))
-      exact binary_min_unary_left' h5 hU
-    have hrec := ih.comp ((hctx.prod (hU.prod hB')).prod hW')
+        encQ encUnary :=
+      binary_min_unary_left'
+        (ComputableInPolyTime.binary_mul.comp
+          ((ComputableInPolyTime.const 5).prod (ComputableInPolyTime.binary_pow'
+            (ComputableInPolyTime.unary_to_binary.comp hB) (ComputableInPolyTime.const 5))))
+        (by polytime)
+    have hrec := ih.comp
+      (g := fun q : (CompileCtx × (ℕ × ℕ)) × List WGate =>
+        ((q.1.1, (q.1.2.1, min (5 * q.1.2.2 ^ 5) q.1.2.1)),
+          collapseStepExec m layer q.1.1 q.1.2.1 q.1.2.2 q.2))
+      (by polytime)
     exact hrec.fst'.prod (ComputableInPolyTime.cons' hM hrec.snd')
 
 /-- Restrict a weighted gate list `W` on `T` to input slots (`t % nSlot < n`), convert each
@@ -2062,11 +1732,11 @@ private def restrictAndExpand (ctx : CompileCtx) (U : ℕ) (W : List WGate) : Sy
 private theorem computableInPolyTime_restrictAndExpand :
     ComputableInPolyTime
       (fun q : (CompileCtx × ℕ) × List WGate => restrictAndExpand q.1.1 q.1.2 q.2)
-      (encPair (encPair encCompileCtx encUnary) encWList) encSymAndInstance := by
-  let encQ := encPair (encPair encCompileCtx encUnary) encWList
-  have hctx := (ComputableInPolyTime.fst (encPair encCompileCtx encUnary) encWList).fst'
-  have hU := (ComputableInPolyTime.fst (encPair encCompileCtx encUnary) encWList).snd'
-  have hW := ComputableInPolyTime.snd (encPair encCompileCtx encUnary) encWList
+      (encProd (encProd encCompileCtx encUnary) encWList) encSymAndInstance := by
+  let encQ := encProd (encProd encCompileCtx encUnary) encWList
+  have hctx := (ComputableInPolyTime.fst (encProd encCompileCtx encUnary) encWList).fst'
+  have hU := (ComputableInPolyTime.fst (encProd encCompileCtx encUnary) encWList).snd'
+  have hW := ComputableInPolyTime.snd (encProd encCompileCtx encUnary) encWList
   have hn : ComputableInPolyTime (fun q : (CompileCtx × ℕ) × List WGate => q.1.1.n)
       encQ encUnary := by fun_prop
   have hnSlot : ComputableInPolyTime (fun q : (CompileCtx × ℕ) × List WGate => q.1.1.nSlot)
@@ -2074,7 +1744,7 @@ private theorem computableInPolyTime_restrictAndExpand :
   have hkeepPred : ComputableInPolyTime
       (fun p : ((CompileCtx × ℕ) × List WGate) × WGate =>
         p.2.1.all fun t => decide (t % p.1.1.1.nSlot < p.1.1.1.n))
-      (encPair encQ encWGate) encBool :=
+      (encProd encQ encWGate) encBool :=
     ComputableInPolyTime.allWith
       (ComputableInPolyTime.unary_lt'
         (ComputableInPolyTime.unary_mod'
@@ -2091,12 +1761,12 @@ private theorem computableInPolyTime_restrictAndExpand :
         let mask := (List.range p.1.1.1.n).map fun i =>
           p.2.1.any fun t => decide (t % p.1.1.1.nSlot = i)
         List.replicate (min p.2.2 p.1.1.2) mask)
-      (encPair encQ encWGate) (encList encBits) := by
+      (encProd encQ encWGate) (encList encBits) := by
     have hmaskList : ComputableInPolyTime
         (fun p : ((CompileCtx × ℕ) × List WGate) × WGate =>
           (List.range p.1.1.1.n).map fun i =>
             p.2.1.any fun t => decide (t % p.1.1.1.nSlot = i))
-        (encPair encQ encWGate) (encList encBool) :=
+        (encProd encQ encWGate) (encList encBool) :=
       ComputableInPolyTime.mapWithInput
         (f := fun (p : ((CompileCtx × ℕ) × List WGate) × WGate) (i : ℕ) =>
           p.2.1.any fun t => decide (t % p.1.1.1.nSlot = i))
@@ -2104,14 +1774,14 @@ private theorem computableInPolyTime_restrictAndExpand :
         (ComputableInPolyTime.anyWithInput
           (test := fun (p : (((CompileCtx × ℕ) × List WGate) × WGate) × ℕ) (t : ℕ) =>
             decide (t % p.1.1.1.1.nSlot = p.2))
-          ((ComputableInPolyTime.fst (encPair encQ encWGate) encUnary).snd'.fst')
+          ((ComputableInPolyTime.fst (encProd encQ encWGate) encUnary).snd'.fst')
           (ComputableInPolyTime.unary_decide_eq
             (ComputableInPolyTime.unary_mod'
-              (ComputableInPolyTime.snd (encPair (encPair encQ encWGate) encUnary) encUnary)
+              (ComputableInPolyTime.snd (encProd (encProd encQ encWGate) encUnary) encUnary)
               (hnSlot.comp
-                (ComputableInPolyTime.fst (encPair (encPair encQ encWGate) encUnary)
+                (ComputableInPolyTime.fst (encProd (encProd encQ encWGate) encUnary)
                   encUnary).fst'.fst'))
-            (ComputableInPolyTime.fst (encPair (encPair encQ encWGate) encUnary) encUnary).snd'))
+            (ComputableInPolyTime.fst (encProd (encProd encQ encWGate) encUnary) encUnary).snd'))
     have hmaskBits := ComputableInPolyTime.listToBits.comp hmaskList
     have hcnt := binary_min_unary_left'
       (ComputableInPolyTime.snd encQ encWGate).snd'
@@ -2140,74 +1810,50 @@ private def compileWithBudget (d m : ℕ)
 
 private theorem computableInPolyTime_compileWithBudget (d m : ℕ) :
     ComputableInPolyTime (compileWithBudget d m)
-      (encPair (Unbounded.encExtCircuit 1) encUnary)
-      (encPair encSymAndInstance encSymOutParam) := by
-  let encP := encPair (Unbounded.encExtCircuit 1) encUnary
+      (encProd (Unbounded.encExtCircuit 1) encUnary)
+      (encProd encSymAndInstance encSymOutParam) := by
+  let encP := encProd (Unbounded.encExtCircuit 1) encUnary
   have hc := ComputableInPolyTime.fst (Unbounded.encExtCircuit 1) encUnary
-  have hU := ComputableInPolyTime.snd (Unbounded.encExtCircuit 1) encUnary
   have hctx := (computableInPolyTime_buildCtx m).comp hc
-  have hprojN : ComputableInPolyTime (fun x : CompileCtx => x.n) encCompileCtx encUnary := by
-    fun_prop
-  have hprojG : ComputableInPolyTime (fun x : CompileCtx => x.g) encCompileCtx encUnary := by
-    fun_prop
-  have hprojW : ComputableInPolyTime (fun x : CompileCtx => x.w) encCompileCtx encUnary := by
-    fun_prop
-  have hprojSeed : ComputableInPolyTime (fun x : CompileCtx => x.nSeed) encCompileCtx encUnary := by
-    fun_prop
-  have hprojSlot : ComputableInPolyTime (fun x : CompileCtx => x.nSlot) encCompileCtx encUnary := by
-    fun_prop
-  have hn := hprojN.comp hctx
-  have hg := hprojG.comp hctx
-  have hw := hprojW.comp hctx
-  have hnSeed := hprojSeed.comp hctx
-  have hnSlot := hprojSlot.comp hctx
-  have hnWire := ComputableInPolyTime.unary_add.comp (hn.prod hg)
-  have hℓ := ComputableInPolyTime.unary_add.comp
-    ((ComputableInPolyTime.unary_log_two.comp hnWire).prod (ComputableInPolyTime.const 1))
-  have hB₀ : ComputableInPolyTime
-      (fun p : (Σ n, Circuit Unbounded.extSignature n 1) × ℕ =>
-        min (3 * ((m + 1) ^ 2 +
-          (Nat.log 2 ((buildCtx m p.1).n + (buildCtx m p.1).g) + 1) + 1)) p.2)
-      encP encUnary :=
-    ComputableInPolyTime.unary_min'
-      (ComputableInPolyTime.unary_mul.comp
-        ((ComputableInPolyTime.const 3).prod
-          (ComputableInPolyTime.unary_add.comp
-            ((ComputableInPolyTime.unary_add.comp
-              ((ComputableInPolyTime.const ((m + 1) ^ 2)).prod hℓ)).prod
-              (ComputableInPolyTime.const 1)))))
-      hU
   have houts :=
     ((Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature)
       Unbounded.encExtOp 1).comp hc).snd'.snd'
-  have houtWire := binary_min_unary_left'
-    (ComputableInPolyTime.listGetDWithInput houts (ComputableInPolyTime.const 0) 0) hnWire
+  have houtWire : ComputableInPolyTime
+      (fun p : (Σ n, Circuit Unbounded.extSignature n 1) × ℕ =>
+        min (p.1.2.code.2.getD 0 0) ((buildCtx m p.1).n + (buildCtx m p.1).g)) encP encUnary :=
+    binary_min_unary_left'
+      (ComputableInPolyTime.listGetDWithInput houts (.const 0) 0)
+      (by polytime : ComputableInPolyTime
+        (fun p : (Σ n, Circuit Unbounded.extSignature n 1) × ℕ =>
+          (buildCtx m p.1).n + (buildCtx m p.1).g) encP encUnary)
   have hW₀ : ComputableInPolyTime
       (fun p : (Σ n, Circuit Unbounded.extSignature n 1) × ℕ =>
         (List.range (buildCtx m p.1).nSeed).map fun r =>
           ([r * (buildCtx m p.1).nSlot +
             min (p.1.2.code.2.getD 0 0) ((buildCtx m p.1).n + (buildCtx m p.1).g)], 1))
       encP encWList :=
-    ComputableInPolyTime.mapWithInput
-      (f := fun p r =>
-        ([r * (buildCtx m p.1).nSlot +
-          min (p.1.2.code.2.getD 0 0) ((buildCtx m p.1).n + (buildCtx m p.1).g)], 1))
-      (ComputableInPolyTime.range.comp hnSeed)
+    ComputableInPolyTime.mapWithInput (by polytime)
       ((ComputableInPolyTime.cons'
-          (ComputableInPolyTime.unary_add.comp
-            ((ComputableInPolyTime.unary_mul.comp
-              ((ComputableInPolyTime.snd _ _).prod
-                (hnSlot.comp (ComputableInPolyTime.fst _ _)))).prod
-              (houtWire.comp (ComputableInPolyTime.fst _ _))))
-          (ComputableInPolyTime.const [])).prod
-        (ComputableInPolyTime.const 1))
+          (ComputableInPolyTime.unary_add'
+            (by have := hctx.comp (ComputableInPolyTime.fst encP encUnary); polytime)
+            (houtWire.comp (ComputableInPolyTime.fst encP encUnary)))
+          (.const [])).prod (.const 1))
+  have hB₀ : ComputableInPolyTime
+      (fun p : (Σ n, Circuit Unbounded.extSignature n 1) × ℕ =>
+        min (3 * ((m + 1) ^ 2 +
+          (Nat.log 2 ((buildCtx m p.1).n + (buildCtx m p.1).g) + 1) + 1)) p.2)
+      encP encUnary := by polytime
+  have hU := ComputableInPolyTime.snd (Unbounded.encExtCircuit 1) encUnary
   have hres := (computableInPolyTime_collapseRunExec m (layerSpec d m)).comp
     ((hctx.prod (hU.prod hB₀)).prod hW₀)
   have hinst := computableInPolyTime_restrictAndExpand.comp ((hctx.prod hU).prod hres.fst')
-  have hthresh := ComputableInPolyTime.binary_two_pow.comp hw
-  have hout := encSymOutParam_mk_polyTime hthresh hres.snd'
-  exact (hinst.prod hout).of_enc_eq fun p =>
-    congrArg (encPair encSymAndInstance encSymOutParam) <| by unfold compileWithBudget; rfl
+  have hout := encSymOutParam_mk_polyTime
+    (ComputableInPolyTime.binary_two_pow.comp (by polytime : ComputableInPolyTime
+      (fun p : (Σ n, Circuit Unbounded.extSignature n 1) × ℕ => (buildCtx m p.1).w) encP encUnary))
+    hres.snd'
+  exact (hinst.prod hout).of_enc_eq fun _ =>
+    congrArg (encProd encSymAndInstance encSymOutParam)
+      (by unfold compileWithBudget; simp only [Function.comp_apply])
 
 /-- The binary budget exponent `E_budget = (B₀ + 2) * (2 * B₀) ^ (5 ^ L)` whose unary power
 `2 ^ E_budget` makes every cap in `compileWithBudget d m` inactive. -/
@@ -2220,26 +1866,20 @@ private theorem computableInPolyTime_budgetExp (d m : ℕ) :
     ComputableInPolyTime (budgetExp d m) (Unbounded.encExtCircuit 1) encNat := by
   have har := Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature)
     Unbounded.encExtOp 1
-  have hn := har.fst'
   have hg : ComputableInPolyTime (fun c : Σ n, Circuit Unbounded.extSignature n 1 => c.2.size)
       (Unbounded.encExtCircuit 1) encUnary :=
     ((ComputableInPolyTime.length_list _).comp har.snd'.fst').of_enc_eq fun c =>
       congrArg encUnary (Circuit.length_code_fst c.2).symm
-  have hℓ := ComputableInPolyTime.unary_add.comp
-    ((ComputableInPolyTime.unary_log_two.comp
-      (ComputableInPolyTime.unary_add.comp (hn.prod hg))).prod
-      (ComputableInPolyTime.const 1))
-  have hB₀ : ComputableInPolyTime
+  have hB₀B : ComputableInPolyTime
       (fun c : Σ n, Circuit Unbounded.extSignature n 1 =>
         3 * ((m + 1) ^ 2 + (Nat.log 2 (c.1 + c.2.size) + 1) + 1))
-      (Unbounded.encExtCircuit 1) encUnary := by
-    have := hℓ; fun_prop
-  have hB₀B := ComputableInPolyTime.unary_to_binary.comp hB₀
-  have h2B₀ := ComputableInPolyTime.binary_mul.comp ((ComputableInPolyTime.const 2).prod hB₀B)
-  have hpow := ComputableInPolyTime.binary_pow' h2B₀
-    (ComputableInPolyTime.const (5 ^ (d * (m + 2))))
+      (Unbounded.encExtCircuit 1) encNat :=
+    ComputableInPolyTime.unary_to_binary.comp (by have := har.fst'; polytime)
   exact ComputableInPolyTime.binary_mul.comp
-    ((ComputableInPolyTime.binary_add' hB₀B (ComputableInPolyTime.const 2)).prod hpow)
+    ((ComputableInPolyTime.binary_add' hB₀B (ComputableInPolyTime.const 2)).prod
+      (ComputableInPolyTime.binary_pow'
+        (ComputableInPolyTime.binary_mul.comp ((ComputableInPolyTime.const 2).prod hB₀B))
+        (ComputableInPolyTime.const (5 ^ (d * (m + 2))))))
 
 /-! ### 5. Mathematical equivalence with `ACC0ToSymAnd.compile` -/
 
@@ -2380,27 +2020,31 @@ private theorem mem_decodeIdxSet {S : List ℕ} {t : Seed ℓ × Slot n g m} :
     t ∈ decodeIdxSet n g m ℓ S ↔ slotToNat t ∈ S := by
   simp [decodeIdxSet]
 
+private theorem image_slotToNat_decodeIdxSet {S : List ℕ}
+    (hlt : ∀ a ∈ S, a < 2 ^ (2 * ℓ + 2) * (n + g + g * ((m + 1) * (m + 1)))) :
+    (decodeIdxSet n g m ℓ S).image slotToNat = S.toFinset := by
+  ext a
+  rw [Finset.mem_image, List.mem_toFinset]
+  constructor
+  · rintro ⟨t, ht, rfl⟩
+    exact mem_decodeIdxSet.1 ht
+  · intro ha
+    have hval := slotToNat_slotEquiv_symm (hlt a ha)
+    exact ⟨(slotEquiv n g m ℓ).symm ⟨a, hlt a ha⟩, mem_decodeIdxSet.2 (hval.symm ▸ ha), hval⟩
+
 private theorem card_decodeIdxSet {S : List ℕ} (hnd : S.Nodup)
     (hlt : ∀ a ∈ S, a < 2 ^ (2 * ℓ + 2) * (n + g + g * ((m + 1) * (m + 1)))) :
     #(decodeIdxSet n g m ℓ S) = S.length := by
-  have hbij : Finset.card (decodeIdxSet n g m ℓ S) = S.toFinset.card := by
-    refine Finset.card_bij (fun t _ => slotToNat t)
-      (fun t ht => List.mem_toFinset.2 (mem_decodeIdxSet.1 ht))
-      (fun a _ b _ h => slotToNat_injective h) fun a ha => ?_
-    have haS := List.mem_toFinset.1 ha
-    have hval := slotToNat_slotEquiv_symm (hlt a haS)
-    exact ⟨(slotEquiv n g m ℓ).symm ⟨a, hlt a haS⟩, mem_decodeIdxSet.2 (hval.symm ▸ haS), hval⟩
-  rw [hbij, List.toFinset_card_of_nodup hnd]
+  rw [← List.toFinset_card_of_nodup hnd, ← image_slotToNat_decodeIdxSet hlt,
+    Finset.card_image_of_injective _ slotToNat_injective]
 
 /-- Index lists below the slot count that decode to the same set have the same elements. -/
 private theorem mem_iff_of_decodeIdxSet_eq {u₁ u₂ : List ℕ}
     (h₁ : ∀ a ∈ u₁, a < 2 ^ (2 * ℓ + 2) * (n + g + g * ((m + 1) * (m + 1))))
     (h₂ : ∀ a ∈ u₂, a < 2 ^ (2 * ℓ + 2) * (n + g + g * ((m + 1) * (m + 1))))
     (heq : decodeIdxSet n g m ℓ u₁ = decodeIdxSet n g m ℓ u₂) (a : ℕ) : a ∈ u₁ ↔ a ∈ u₂ := by
-  by_cases ha : a < 2 ^ (2 * ℓ + 2) * (n + g + g * ((m + 1) * (m + 1)))
-  · simpa only [mem_decodeIdxSet, slotToNat_slotEquiv_symm] using
-      Finset.ext_iff.1 heq ((slotEquiv n g m ℓ).symm ⟨a, ha⟩)
-  · exact iff_of_false (fun h => ha (h₁ a h)) (fun h => ha (h₂ a h))
+  rw [← List.mem_toFinset, ← image_slotToNat_decodeIdxSet h₁, heq,
+    image_slotToNat_decodeIdxSet h₂, List.mem_toFinset]
 
 /-- Decode a weighted gate list `W` into a `Multiset (Finset (Seed ℓ × Slot n g m))`. -/
 private noncomputable def decodeWList (n g m ℓ : ℕ) (W : List WGate) :
@@ -2709,7 +2353,7 @@ private theorem evalLayerQMod_modEq {n g m ℓ M : ℕ} (hm : 0 < m) (hM : 0 < M
     refine Prod.ext rfl (List.ext_getElem (by simp [P]) fun a ha1 ha2 => ?_)
     simp only [List.getElem_ofFn]
     exact Nat.min_eq_left (Wire.toNat_lt _).le
-  have hsub_mod := one_sub_modEq_of_pos hM
+  have hsub_mod := sub_modEq_of_pos hM 1
   cases layer with
   | none =>
     simp only [evalLayerQMod, hctx_n, hctx_g, hctx_nSlot, hctx_w, hdiv, hmod, SLayer.lift]
@@ -2784,42 +2428,11 @@ private theorem evalLayerQMod_modEq {n g m ℓ M : ℕ} (hm : 0 < m) (hM : 0 < M
           simp only [hrepr, mem_decodeIdxSet, hwire_idx wire, hmem_iff]
           cases (sp.getD wire.toNat []).getD j.val false <;>
             cases xor neg (decide (rIdx * nSlot + wire.toNat ∈ uSub)) <;> simp [bitVal]
-        -- Relate `foldl` over `List.range w` to `∏ j : Fin w`
-        have hfold_prod : ∀ q ≤ w,
-            (((List.range q).foldl (fun acc j =>
-              let cnt := wsD.countP fun wire =>
-                ((sp.getD wire []).getD j false) &&
-                  xor neg (uSub.any fun x => decide (x = rIdx * nSlot + wire))
-              acc * ((M + 1 - cnt % M) % M) % M) (1 % M) : ℕ) : ℤ) ≡
-            ∏ j ∈ (Finset.univ : Finset (Fin w)).filter (fun j => j.val < q),
-              (1 - ∑ wire ∈ Finset.univ.image ws,
-                (((seedBasis (Nat.log 2 (c.1 + c.2.size) + 1)).repr (r ^ widx wire) j).val : ℤ) *
-                  bitVal ℤ (xor neg (decide ((r, Sum.inl wire) ∈ decodeIdxSet c.1 c.2.size m
-                    (Nat.log 2 (c.1 + c.2.size) + 1) uSub)))) [ZMOD (M : ℤ)] := by
-          intro q hq
-          induction q with
-          | zero =>
-            simp only [List.range_zero, List.foldl_nil, Nat.not_lt_zero, Finset.filter_false,
-              Finset.prod_empty, Int.natCast_mod, Nat.cast_one]
-            exact Int.mod_modEq 1 M
-          | succ q ih =>
-            rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
-            have hset : (Finset.univ : Finset (Fin w)).filter (fun j => j.val < q + 1) =
-                insert ⟨q, hq⟩ ((Finset.univ : Finset (Fin w)).filter (fun j => j.val < q)) := by
-              ext j; simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
-                Fin.ext_iff]; omega
-            rw [hset, Finset.prod_insert (by simp), Int.natCast_mod, Nat.cast_mul]
-            refine (Int.mod_modEq _ _).trans ?_
-            rw [mul_comm (1 - _)]
-            refine (ih (Nat.le_of_succ_le hq)).mul ?_
-            have hc := hcnt_eq ⟨q, hq⟩
-            exact (hsub_mod _).trans (by rw [hc])
-        have hfull := hfold_prod w le_rfl
-        have hfilt : (Finset.univ : Finset (Fin w)).filter (fun j => j.val < w) = Finset.univ :=
-          Finset.filter_true_of_mem fun j _ => j.isLt
-        rw [hfilt] at hfull
         unfold orTestProdMod
-        simpa only [posMod_eq_of_pos hM] using hfull
+        simp only [posMod_eq_of_pos hM, Nat.foldl_mul_mod, Nat.one_mul, Int.natCast_mod,
+          List.prod_map_range, Nat.cast_prod]
+        refine (Int.mod_modEq _ _).trans (Int.ModEq.prod fun j _ => ?_)
+        exact (hsub_mod _).trans (by rw [hcnt_eq j, Nat.cast_one])
       -- Case split on gate op
       cases hop : P.lines k with
       | mk op ws =>
@@ -2864,29 +2477,8 @@ private theorem evalLayerQMod_modEq {n g m ℓ M : ℕ} (hm : 0 < m) (hM : 0 < M
             · rintro ⟨⟨p, i⟩, ⟨hprime, hdvd⟩, hmem⟩
               exact ⟨(p.val, i.val), mem_relList_iff.2 ⟨p.isLt, i.isLt, hprime, hdvd⟩, by
                 simpa only [slotToNat, slotOffset, rIdx, nSlot, Nat.add_assoc] using hmem⟩
-          have hprod : (1 - ∏ pi ∈ rel m,
-              (1 - bitVal ℤ (decide ((r, Sum.inr (k, pi)) ∈
-                decodeIdxSet c.1 c.2.size m (Nat.log 2 (c.1 + c.2.size) + 1) uSub)))) =
-              bitVal ℤ (decide (∃ pi ∈ rel m, (r, Sum.inr (k, pi)) ∈
-                decodeIdxSet c.1 c.2.size m (Nat.log 2 (c.1 + c.2.size) + 1) uSub)) := by
-            by_cases hex : ∃ pi ∈ rel m, (r, Sum.inr (k, pi)) ∈
-                decodeIdxSet c.1 c.2.size m (Nat.log 2 (c.1 + c.2.size) + 1) uSub
-            · obtain ⟨pi, hpi, hmem⟩ := hex
-              rw [Finset.prod_eq_zero hpi (by simp [hmem, bitVal]), decide_eq_true ⟨pi, hpi, hmem⟩]
-              simp [bitVal]
-            · push Not at hex
-              rw [Finset.prod_eq_one fun pi hpi => by simp [hex pi hpi, bitVal],
-                decide_eq_false fun ⟨pi, hpi, hmem⟩ => hex pi hpi hmem]
-              simp [bitVal]
-          rw [hprod]
-          have hbeq : ((relList m).any fun pi =>
-              uSub.any fun x =>
-                decide (x = rIdx * nSlot + (c.1 + c.2.size) +
-                  (k.val * ((m + 1) * (m + 1)) + pi.1 * (m + 1) + pi.2))) =
-              decide (∃ pi ∈ rel m, (r, Sum.inr (k, pi)) ∈
-                decodeIdxSet c.1 c.2.size m (Nat.log 2 (c.1 + c.2.size) + 1) uSub) :=
-            Bool.eq_iff_iff.2 (hany_iff.trans decide_eq_true_iff.symm)
-          rw [hbeq]
+          rw [← bitVal_decide_exists_mem,
+            Bool.eq_iff_iff.2 (hany_iff.trans decide_eq_true_iff.symm)]
           exact hbitMod _
     · have hnotlt1 :
           ¬ c.1 + c.2.size + (k.val * ((m + 1) * (m + 1)) + p.val * (m + 1) + i.val) < c.1 := by
@@ -3000,34 +2592,12 @@ private theorem amplifiedCountMod_modEq {m M k : ℕ} (hm : 0 < m) (hM : 0 < M)
         pacc * evalOneSubParityAmpMod k M qPow % M) (1 % M) : ℕ) : ℤ) ≡
       ∏ t ∈ decodeIdxSet c.1 c.2.size m ℓ S,
         (1 - (parityAmplifier k).eval (L.lift.q t v ^ (L.lift.p - 1))) [ZMOD (M : ℤ)] := by
-    intro S
-    induction S using List.reverseRecOn with
-    | nil =>
-      intro _ _
-      simp only [List.foldl_nil, Int.natCast_mod, Nat.cast_one]
-      have hmt : decodeIdxSet c.1 c.2.size m ℓ [] = ∅ := by ext t; simp [mem_decodeIdxSet]
-      rw [hmt, Finset.prod_empty]
-      exact Int.mod_modEq 1 M
-    | append_singleton S a ih =>
-      intro hnd hlt
-      rw [List.nodup_append] at hnd
-      have haS : a ∉ S := fun h => hnd.2.2 a h a List.mem_cons_self rfl
-      have haLt := hlt a (List.mem_append_right _ List.mem_cons_self)
-      set ta := (slotEquiv c.1 c.2.size m ℓ).symm ⟨a, haLt⟩
-      have hta_val : slotToNat ta = a := slotToNat_slotEquiv_symm haLt
-      have hset : decodeIdxSet c.1 c.2.size m ℓ (S ++ [a]) =
-          insert ta (decodeIdxSet c.1 c.2.size m ℓ S) := by
-        ext t
-        simp only [mem_decodeIdxSet, List.mem_append, List.mem_singleton, Finset.mem_insert]
-        rw [← hta_val, slotToNat_injective.eq_iff, or_comm]
-      have hta_not : ta ∉ decodeIdxSet c.1 c.2.size m ℓ S := by
-        rw [mem_decodeIdxSet, hta_val]; exact haS
-      rw [List.foldl_append, List.foldl_cons, List.foldl_nil, hset, Finset.prod_insert hta_not,
-        mul_comm, Int.natCast_mod, Nat.cast_mul]
-      refine (Int.mod_modEq _ _).trans
-        ((ih hnd.1 fun x hx => hlt x (List.mem_append_left _ hx)).mul ?_)
-      rw [← hta_val]
-      exact hslot_mod ta
+    intro S hnd hlt
+    simp only [Nat.foldl_mul_mod, Nat.one_mul, Int.natCast_mod, Nat.cast_list_prod, List.map_map]
+    refine (Int.mod_modEq _ _).trans ?_
+    rw [← List.prod_toFinset _ hnd, ← image_slotToNat_decodeIdxSet hlt,
+      Finset.prod_image slotToNat_injective.injOn]
+    exact Int.ModEq.prod fun t _ => hslot_mod t
   -- Express `SymAnd.amplifiedCount C` as a list sum over `W`
   have hsum_eq : SymAnd.amplifiedCount C L.lift k v =
       (W.map fun e => (e.2 : ℤ) * ∏ t ∈ decodeIdxSet c.1 c.2.size m ℓ e.1,
@@ -3037,31 +2607,17 @@ private theorem amplifiedCountMod_modEq {m M k : ℕ} (hm : 0 < m) (hM : 0 < M)
     rfl
   dsimp only
   rw [hsum_eq, amplifiedCountMod]
-  simp only [ampGateProdMod, posMod_eq_of_pos hM]
-  have hfold_sum : ∀ (Ws : List WGate),
-      (∀ e ∈ Ws, e.1.Nodup ∧
-        ∀ a ∈ e.1, a < 2 ^ (2 * ℓ + 2) * (c.1 + c.2.size + c.2.size * ((m + 1) * (m + 1)))) →
-      ((Ws.foldl (fun acc entry =>
-        let prod := entry.1.foldl (fun pacc t =>
-          let qMod := evalLayerQMod m layer (buildCtx m c) M uSub t
-          let qPow := powMod M qMod (layer.getD 2 - 1)
-          pacc * evalOneSubParityAmpMod k M qPow % M) (1 % M)
-        (acc + entry.2 % M * prod % M) % M) 0 : ℕ) : ℤ) ≡
-      (Ws.map fun e => (e.2 : ℤ) * ∏ t ∈ decodeIdxSet c.1 c.2.size m ℓ e.1,
-        (1 - (parityAmplifier k).eval (L.lift.q t v ^ (L.lift.p - 1)))).sum [ZMOD (M : ℤ)] := by
-    intro Ws
-    induction Ws using List.reverseRecOn with
-    | nil => intro _; simp
-    | append_singleton Ws e ih =>
-      intro hWs
-      have he := hWs e (List.mem_append_right _ List.mem_cons_self)
-      rw [List.foldl_append, List.foldl_cons, List.foldl_nil, List.map_append, List.map_singleton,
-        List.sum_append, List.sum_singleton, Int.natCast_mod, Nat.cast_add, Int.natCast_mod,
-        Nat.cast_mul, Int.natCast_mod]
-      refine (Int.mod_modEq _ _).trans
-        ((ih fun x hx => hWs x (List.mem_append_left _ hx)).add ?_)
-      exact (Int.mod_modEq _ _).trans ((Int.mod_modEq _ _).mul (hprod_mod e.1 he.1 he.2))
-  exact hfold_sum W fun e he => ⟨(hW.2 e he).1, (hW.2 e he).2.1⟩
+  simp only [posMod_eq_of_pos hM]
+  let weight (e : WGate) := e.2 % M * ampGateProdMod m layer (buildCtx m c) k M uSub e.1 % M
+  have hsum := Nat.foldl_add_mod weight M W 0
+  simp only [Nat.zero_mod, Nat.zero_add] at hsum
+  change ((W.foldl (fun acc e => (acc + weight e) % M) 0 : ℕ) : ℤ) ≡ _ [ZMOD (M : ℤ)]
+  rw [hsum, Int.natCast_mod, Nat.cast_list_sum, List.map_map]
+  refine (Int.mod_modEq _ _).trans (Int.ModEq.listSum_map fun e he => ?_)
+  dsimp only [weight, Function.comp_apply, ampGateProdMod]
+  rw [posMod_eq_of_pos hM, Int.natCast_mod, Nat.cast_mul, Int.natCast_mod]
+  exact (Int.mod_modEq _ _).trans
+    ((Int.mod_modEq _ _).mul (hprod_mod e.1 (hW.2 e he).1 (hW.2 e he).2.1))
 
 private theorem collapseStepExec_rep {m B U : ℕ} (hm : 0 < m)
     (c : Σ n', Circuit Unbounded.extSignature n' 1)
@@ -3106,72 +2662,37 @@ private theorem collapseStepExec_rep {m B U : ℕ} (hm : 0 < m)
     have hSnd : S.Nodup := hSp.nodup
     have h2S : 2 ^ S.length ≤ U := (Nat.pow_le_pow_right (by decide) hSl).trans hPow_U
     obtain ⟨hsubs_nd, hsubs_sub, hsubs_bij⟩ := allSubsetsCapped_uncapped hSnd h2S
-    -- Show the fold equals `subsetMobius` modulo `M`, and is `< M`
-    have hfold_lt : mobiusCoeffMod m layer (buildCtx m c) (B + 1) M U W S < M := by
-      have haux : ∀ (l : List (List ℕ)) (init : ℕ), init < M →
-          l.foldl (fun acc uSub =>
-            let val := amplifiedCountMod m layer (buildCtx m c) (B + 1) M W uSub
-            let term := if (S.length - uSub.length) % 2 = 0 then val % M else (M - val % M) % M
-            (acc + term) % M) init < M := by
-        intro l; induction l with
-        | nil => intro init hi; exact hi
-        | cons _ ls ih => intro init _; exact ih _ (Nat.mod_lt _ hM)
-      unfold mobiusCoeffMod
-      simpa only [posMod_eq_of_pos hM] using haux _ 0 hM
-    have hfold_mod : ((mobiusCoeffMod m layer (buildCtx m c) (B + 1) M U W S : ℕ) : ℤ) ≡
+    let term (uSub : List ℕ) :=
+      let val := amplifiedCountMod m layer (buildCtx m c) (B + 1) M W uSub
+      if (S.length - uSub.length) % 2 = 0 then val % M else (M - val % M) % M
+    have hresidue : mobiusCoeffMod m layer (buildCtx m c) (B + 1) M U W S =
+        ((allSubsetsCapped S U).map term).sum % M := by
+      simpa only [mobiusCoeffMod, posMod_eq_of_pos hM, Nat.zero_mod, Nat.zero_add] using
+        Nat.foldl_add_mod term M (allSubsetsCapped S U) 0
+    have hsum : (((allSubsetsCapped S U).map term).sum : ℤ) ≡
         subsetMobius (fun U' => SymAnd.amplifiedCount C L.lift (B + 1)
           fun t => decide (t ∈ U')) (decodeIdxSet c.1 c.2.size m ℓ S) [ZMOD (M : ℤ)] := by
-      unfold mobiusCoeffMod
-      simp only [posMod_eq_of_pos hM]
-      have hfold_sum : ∀ (l : List (List ℕ)),
-          ((l.foldl (fun acc uSub =>
-            let val := amplifiedCountMod m layer (buildCtx m c) (B + 1) M W uSub
-            let term := if (S.length - uSub.length) % 2 = 0 then val % M else (M - val % M) % M
-            (acc + term) % M) 0 : ℕ) : ℤ) ≡
-          (l.map fun uSub =>
-            (-1 : ℤ) ^ (S.length - uSub.length) *
-              (amplifiedCountMod m layer (buildCtx m c) (B + 1) M W uSub : ℤ)).sum
-            [ZMOD (M : ℤ)] := by
-        intro l
-        induction l using List.reverseRecOn with
-        | nil => simp
-        | append_singleton l uSub ih =>
-          rw [List.foldl_append, List.foldl_cons, List.foldl_nil, List.map_append,
-            List.map_singleton, List.sum_append, List.sum_singleton, Int.natCast_mod, Nat.cast_add]
-          refine (Int.mod_modEq _ _).trans (ih.add ?_)
-          set val := amplifiedCountMod m layer (buildCtx m c) (B + 1) M W uSub
-          by_cases hpar : (S.length - uSub.length) % 2 = 0
-          · rw [ite_eq_left hpar, Int.natCast_mod]
-            have hev : Even (S.length - uSub.length) := Nat.even_iff.2 hpar
-            rw [hev.neg_one_pow, one_mul]
-            exact Int.mod_modEq _ _
-          · rw [ite_eq_right hpar, Int.natCast_mod]
-            have hodd : Odd (S.length - uSub.length) := Nat.odd_iff.2 (by omega)
-            rw [hodd.neg_one_pow, neg_one_mul]
-            have hlt : val % M < M := Nat.mod_lt val hM
-            rw [Int.natCast_sub hlt.le, Int.natCast_mod]
-            have h1 : (M : ℤ) - (val : ℤ) % (M : ℤ) ≡ 0 - (val : ℤ) [ZMOD (M : ℤ)] :=
-              (Int.modEq_zero_iff_dvd.2 dvd_rfl).sub (Int.mod_modEq _ _)
-            simpa only [zero_sub] using (Int.mod_modEq _ _).trans h1
-      refine (hfold_sum _).trans ?_
-      -- Convert list sum over `allSubsetsCapped S U` to Finset sum over `(decodeIdxSet S).powerset`
+      rw [Nat.cast_list_sum, List.map_map]
+      have hterm (uSub : List ℕ) : (term uSub : ℤ) ≡
+          (-1 : ℤ) ^ (S.length - uSub.length) *
+            (amplifiedCountMod m layer (buildCtx m c) (B + 1) M W uSub : ℤ) [ZMOD (M : ℤ)] := by
+        dsimp only [term]
+        set val := amplifiedCountMod m layer (buildCtx m c) (B + 1) M W uSub
+        by_cases hpar : (S.length - uSub.length) % 2 = 0
+        · rw [ite_eq_left hpar, Int.natCast_mod, (Nat.even_iff.2 hpar).neg_one_pow, one_mul]
+          exact Int.mod_modEq _ _
+        · have hodd : Odd (S.length - uSub.length) := Nat.odd_iff.2 (by omega)
+          rw [ite_eq_right hpar, hodd.neg_one_pow, neg_one_mul]
+          simpa only [Nat.add_zero, Nat.cast_zero, zero_sub] using sub_modEq_of_pos hM 0 val
+      refine (Int.ModEq.listSum_map fun u _ => hterm u).trans ?_
       rw [subsetMobius, ← List.sum_toFinset _ hsubs_nd]
-      have hsum_bij :
-          (∑ uSub ∈ (allSubsetsCapped S U).toFinset,
-            (-1 : ℤ) ^ (S.length - uSub.length) *
-              (amplifiedCountMod m layer (buildCtx m c) (B + 1) M W uSub : ℤ)) ≡
-          ∑ U' ∈ (decodeIdxSet c.1 c.2.size m ℓ S).powerset,
-            (-1 : ℤ) ^ (#(decodeIdxSet c.1 c.2.size m ℓ S) - #U') *
-              SymAnd.amplifiedCount C L.lift (B + 1) (fun t => decide (t ∈ U')) [ZMOD (M : ℤ)] := by
-        have hbij_eq :
-            (∑ U' ∈ (decodeIdxSet c.1 c.2.size m ℓ S).powerset,
-              (-1 : ℤ) ^ (#(decodeIdxSet c.1 c.2.size m ℓ S) - #U') *
-                SymAnd.amplifiedCount C L.lift (B + 1) (fun t => decide (t ∈ U'))) =
-            ∑ uSub ∈ (allSubsetsCapped S U).toFinset,
-              (-1 : ℤ) ^ (S.length - uSub.length) *
-                SymAnd.amplifiedCount C L.lift (B + 1)
-                  (fun t => decide (t ∈ decodeIdxSet c.1 c.2.size m ℓ uSub)) := by
-          symm
+      simp only [zsmul_eq_mul, Int.cast_pow, Int.cast_neg, Int.cast_one]
+      calc _ ≡ ∑ uSub ∈ (allSubsetsCapped S U).toFinset,
+            (-1 : ℤ) ^ (S.length - uSub.length) * SymAnd.amplifiedCount C L.lift (B + 1)
+              (fun t => decide (t ∈ decodeIdxSet c.1 c.2.size m ℓ uSub)) [ZMOD (M : ℤ)] :=
+            Int.ModEq.sum fun uSub _ => Int.ModEq.mul_left _
+              (amplifiedCountMod_modEq hm hM c layer W C hW uSub)
+        _ = _ := by
           refine Finset.sum_bij (fun uSub _ => decodeIdxSet c.1 c.2.size m ℓ uSub) ?_ ?_ ?_ ?_
           · intro uSub hu
             rw [Finset.mem_powerset]
@@ -3190,9 +2711,8 @@ private theorem collapseStepExec_rep {m B U : ℕ} (hm : 0 < m)
               (huniq u₂ ⟨List.mem_toFinset.1 hu₂, hset.symm⟩).symm
           · intro U' hU'
             have hsubT : U'.image slotToNat ⊆ S.toFinset := by
-              intro a ha
-              obtain ⟨t, ht, rfl⟩ := Finset.mem_image.1 ha
-              exact List.mem_toFinset.2 (mem_decodeIdxSet.1 (Finset.mem_powerset.1 hU' ht))
+              rw [← image_slotToNat_decodeIdxSet hSlt]
+              exact Finset.image_mono slotToNat (Finset.mem_powerset.1 hU')
             obtain ⟨uSub, ⟨huMem, huEq⟩, _⟩ := hsubs_bij (U'.image slotToNat) hsubT
             refine ⟨uSub, List.mem_toFinset.2 huMem, ?_⟩
             ext t
@@ -3201,17 +2721,10 @@ private theorem collapseStepExec_rep {m B U : ℕ} (hm : 0 < m)
             have hsub := hsubs_sub uSub (List.mem_toFinset.1 hu)
             rw [card_decodeIdxSet hSnd hSlt,
               card_decodeIdxSet hsub.1 fun a ha => hSlt a (hsub.2 ha)]
-        rw [hbij_eq]
-        refine Int.ModEq.sum fun uSub _ => Int.ModEq.mul_left _ ?_
-        exact amplifiedCountMod_modEq (k := B + 1) hm hM c layer W C hW uSub
-      simpa only [zsmul_eq_mul, Int.cast_pow, Int.cast_neg, Int.cast_one] using hsum_bij
-    have hmod_eq : ((mobiusCoeffMod m layer (buildCtx m c) (B + 1) M U W S : ℕ) : ℤ) =
-        subsetMobius (fun U' => SymAnd.amplifiedCount C L.lift (B + 1)
-          fun t => decide (t ∈ U')) (decodeIdxSet c.1 c.2.size m ℓ S) % (M : ℤ) := by
-      have h1 : ((mobiusCoeffMod m layer (buildCtx m c) (B + 1) M U W S : ℕ) : ℤ) % (M : ℤ) = _ :=
-        hfold_mod
-      rwa [Int.emod_eq_of_lt (Nat.cast_nonneg _) (by exact_mod_cast hfold_lt)] at h1
-    rw [← hmod_eq, Int.toNat_natCast]
+    rw [hresidue]
+    refine (Int.toNat_natCast _).symm.trans (congrArg Int.toNat ?_)
+    rw [Int.natCast_mod]
+    exact hsum
   -- Now prove `WListRep`
   refine ⟨?_, ?_⟩
   · -- Multiset equality with `(SymAnd.collapseStep C L.lift (B + 1) B).gates`
@@ -3843,7 +3356,7 @@ circuit and its symmetric output gate parameters in time and space
 `O((|enc c| + 1) ^ C * 2 ^ (C * (⌊log₂ (c.1 + c.2.size)⌋ + 2) ^ (5 ^ (d * (m + 2)) + 1)))`. -/
 theorem computableInO_compileSymAndFixed (d m : ℕ) :
     ∃ C, ComputableInO (compileSymAndFixed d m) (Unbounded.encExtCircuit 1)
-      (encPair encSymAndInstance encSymOutParam)
+      (encProd encSymAndInstance encSymOutParam)
       (fun c => ((Unbounded.encExtCircuit 1 c).length + 1) ^ C *
         2 ^ (C * (Nat.log 2 (c.1 + c.2.size) + 2) ^ (5 ^ (d * (m + 2)) + 1)))
       (fun c => ((Unbounded.encExtCircuit 1 c).length + 1) ^ C *
@@ -3851,7 +3364,7 @@ theorem computableInO_compileSymAndFixed (d m : ℕ) :
   obtain ⟨db, _, hbudDeg⟩ := (computableInPolyTime_budgetExp d m).exists_degree
   obtain ⟨dc, _, hcompDeg⟩ := (computableInPolyTime_compileWithBudget d m).exists_degree
   have hpad : ComputableInO (fun c => (c, 2 ^ budgetExp d m c))
-      (Unbounded.encExtCircuit 1) (encPair (Unbounded.encExtCircuit 1) encUnary)
+      (Unbounded.encExtCircuit 1) (encProd (Unbounded.encExtCircuit 1) encUnary)
       (fun c => (Unbounded.encExtCircuit 1 c).length +
         (((Unbounded.encExtCircuit 1 c).length + 1) ^ db +
           (budgetExp d m c + 1) * (2 ^ budgetExp d m c + (budgetExp d m c + 1) ^ 2)))
@@ -3861,7 +3374,7 @@ theorem computableInO_compileSymAndFixed (d m : ℕ) :
     (ComputableInO.id' (encMid := Unbounded.encExtCircuit 1)).prod
       (computableInO_pow2_unary.comp hbudDeg.inO)
   have hfull : ComputableInO (compileSymAndFixed d m) (Unbounded.encExtCircuit 1)
-      (encPair encSymAndInstance encSymOutParam) _ _ :=
+      (encProd encSymAndInstance encSymOutParam) _ _ :=
     (hcompDeg.inO.comp hpad).of_enc_eq fun _ => rfl
   set K := 5 ^ (d * (m + 2))
   set A₀ := 6 * ((m + 1) ^ 2 + 2)
@@ -3889,7 +3402,7 @@ theorem computableInO_compileSymAndFixed (d m : ℕ) :
       pad ≤ (budgetExp d m c + 1) * (2 ^ budgetExp d m c + (budgetExp d m c + 1) ^ 2) →
       (Unbounded.encExtCircuit 1 c).length +
         (((Unbounded.encExtCircuit 1 c).length + 1) ^ db + pad) +
-        ((encPair (Unbounded.encExtCircuit 1) encUnary (c, 2 ^ budgetExp d m c)).length + 1) ^ dc ≤
+        ((encProd (Unbounded.encExtCircuit 1) encUnary (c, 2 ^ budgetExp d m c)).length + 1) ^ dc ≤
       (4 ^ (dc + 1) + 16) *
         (((Unbounded.encExtCircuit 1 c).length + 1) ^ C *
           2 ^ (C * (Nat.log 2 (c.1 + c.2.size) + 2) ^ (K + 1)) + 1) := by
@@ -3911,13 +3424,13 @@ theorem computableInO_compileSymAndFixed (d m : ℕ) :
       calc 4 * b ≤ 4 * (A₀ ^ (K + 1) * L ^ (K + 1)) := Nat.mul_le_mul_left 4 hb_le
         _ = (4 * A₀ ^ (K + 1)) * L ^ (K + 1) := by ring
         _ ≤ C * L ^ (K + 1) := Nat.mul_le_mul_right _ (by omega)
-    have hpair_len : (encPair (Unbounded.encExtCircuit 1) encUnary (c, 2 ^ b)).length + 1 ≤
+    have hpair_len : (encProd (Unbounded.encExtCircuit 1) encUnary (c, 2 ^ b)).length + 1 ≤
         4 * (E * 2 ^ b) := by
-      rw [length_encPair, encUnary_apply, List.length_replicate]
+      rw [length_encProd, encUnary_apply, List.length_replicate]
       dsimp only [E]
       have h2b1 : 1 ≤ 2 ^ b := Nat.one_le_pow _ _ (by decide)
       nlinarith
-    have hpair_pow : ((encPair (Unbounded.encExtCircuit 1) encUnary (c, 2 ^ b)).length + 1) ^ dc ≤
+    have hpair_pow : ((encProd (Unbounded.encExtCircuit 1) encUnary (c, 2 ^ b)).length + 1) ^ dc ≤
         4 ^ dc * target := by
       have hEdc : E ^ dc ≤ E ^ C := Nat.pow_le_pow_right hE1 hdcC
       have h2dc : (2 ^ b) ^ dc ≤ 2 ^ (C * L ^ (K + 1)) := by
@@ -3954,7 +3467,7 @@ theorem computableInO_compileSymAndFixed (d m : ℕ) :
     have h4pow_pos : 1 ≤ 4 ^ dc := Nat.one_le_pow dc 4 (by decide)
     have htarget_pos : 1 ≤ target := Nat.mul_pos (Nat.one_le_pow _ _ hE1) (Nat.two_pow_pos _)
     calc (Unbounded.encExtCircuit 1 c).length + (E ^ db + pad) +
-          ((encPair (Unbounded.encExtCircuit 1) encUnary (c, 2 ^ b)).length + 1) ^ dc
+          ((encProd (Unbounded.encExtCircuit 1) encUnary (c, 2 ^ b)).length + 1) ^ dc
         ≤ target + (target + 4 * target) + 4 ^ dc * target := by
           linarith only [hE_t, hEdb, hpad_t, hpair_pow]
       _ ≤ (4 ^ (dc + 1) + 16) * (target + 1) := by
@@ -3994,7 +3507,7 @@ encoding of `c.2.toSymAnd m` (for all `c` with `c.2.depth ≤ d`) in time and sp
 `O((|enc c| + 1) ^ C * 2 ^ (C * (⌊log₂ (c.1 + c.2.size)⌋ + 2) ^ (5 ^ (d * (m + 2)) + 1)))`. -/
 theorem computableInO_compileToSymAnd (d m : ℕ) :
     ∃ C, ComputableInO (compileToSymAnd d m) (Unbounded.encExtCircuit 1)
-      (encPair encSymAndInstance encSymOutParam)
+      (encProd encSymAndInstance encSymOutParam)
       (fun c => ((Unbounded.encExtCircuit 1 c).length + 1) ^ C *
         2 ^ (C * (Nat.log 2 (c.1 + c.2.size) + 2) ^ (5 ^ (d * (m + 2)) + 1)))
       (fun c => ((Unbounded.encExtCircuit 1 c).length + 1) ^ C *

@@ -84,7 +84,7 @@ private theorem scalarVertex_eq (S : List ℕ) (X : List Bool) (gs : List GateCo
 /-- The encoding of networks is the encoding of their number of edges and vertices. -/
 private theorem computableInPolyTime_equivProd_symm :
     ComputableInPolyTime (DescribedNetwork.equivProd (T := List ℕ)).symm
-      (encPair encUnary (encList encVertex))
+      (encProd encUnary (encList encVertex))
       ExplicitTensorNetwork.encExplicitNetwork :=
   ComputableInPolyTime.of_eq fun _ => rfl
 
@@ -143,7 +143,7 @@ theorem computableInPolyTime_gatePorts {c i : α → ℕ} (hc : ComputableInPoly
     (unary_mul' (const 2) (unary_add' (unary_add' (unary_mul' (hc.comp (fst _ _))
       (hN.comp (fst _ _))) (hb.comp (fst _ _))) (snd _ _)))) ?_
   have hl : ComputableInPolyTime (fun p : α × ℕ => lastOcc (occurrences (gs p.1)) p.2
-      (base (gs p.1) (i p.1))) (encPair inp encUnary) (encOption encUnary) :=
+      (base (gs p.1) (i p.1))) (encProd inp encUnary) (encOption encUnary) :=
     computableInPolyTime_lastOcc (computableInPolyTime_occurrences (hgs.comp (fst _ _)))
       (snd _ _) (hb.comp (fst _ _))
   exact mapWithInput (filterWithInput hq (optionIsSome hl))
@@ -226,7 +226,7 @@ theorem computableInPolyTime_network {neg : α → ℕ} {S : α → List ℕ} {X
     (hS : ComputableInPolyTime S inp (encList encUnary)) (hX : ComputableInPolyTime X inp encBits)
     (hgs : ComputableInPolyTime gs inp (encList encGateCode)) :
     ComputableInPolyTime (fun a => network (neg a) (S a) (X a) (gs a)) inp
-      (encPair encNat ExplicitTensorNetwork.encExplicitNetwork) := by
+      (encProd encNat ExplicitTensorNetwork.encExplicitNetwork) := by
   have hL := (length_list _).comp hgs
   have hN := (length_list _).comp (computableInPolyTime_occurrences hgs)
   have hgate (c : ℕ) : ComputableInPolyTime (fun a => (List.range (gs a).length).map

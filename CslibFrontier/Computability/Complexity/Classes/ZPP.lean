@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Foundations.Data.BitString.WordCount
+import Mathlib.Data.Fin.Tuple.Take
 
 /-!
 # The class ZPP
@@ -78,14 +79,14 @@ random strings, with respect to the encoding `enc` of instances [Gill][Gill1977]
 [Arora and Barak, Section 7.3][AroraBarak09]. -/
 def ZPP (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ (p : Polynomial ℕ) (V : α × List Bool → Option Bool),
-    ComputableInPolyTime V (encPair enc encBits) (encOption encBool) ∧
+    ComputableInPolyTime V (encProd enc encBits) (encOption encBool) ∧
       DecidesWithZeroError enc p V A}
 
 variable {enc : α ↪ List Bool}
 
 theorem mem_ZPP {A : Set α} : A ∈ ZPP enc ↔ ∃ (p : Polynomial ℕ)
     (V : α × List Bool → Option Bool),
-    ComputableInPolyTime V (encPair enc encBits) (encOption encBool) ∧
+    ComputableInPolyTime V (encProd enc encBits) (encOption encBool) ∧
       DecidesWithZeroError enc p V A :=
   Iff.rfl
 
@@ -166,11 +167,6 @@ private theorem card_filter_drop (m k : ℕ) (P : List Bool → Prop) [Decidable
   rw [Nat.add_sub_cancel_left] at h
   simpa using h
 
-/-- A prefix of the right length is a random string of that length. -/
-private theorem exists_ofFn_eq_take {m k : ℕ} (r : Fin (m + k) → Bool) :
-    ∃ u : Fin m → Bool, List.ofFn u = (List.ofFn r).take m :=
-  ⟨_, by rw [List.ofFn_add, List.take_left' List.length_ofFn]⟩
-
 /-- A suffix of the right length is a random string of that length. -/
 private theorem exists_ofFn_eq_drop {m k : ℕ} (r : Fin (m + k) → Bool) :
     ∃ v : Fin k → Bool, List.ofFn v = (List.ofFn r).drop m :=
@@ -200,7 +196,7 @@ first and the last part of the random string, and answer `some true` when `V₁`
 theorem exists_zeroError_errorExponent_of_mem_RP_inter_coRP {A : Set α}
     (hA : A ∈ RP enc ∩ coRP enc) (q : Polynomial ℕ) :
     ∃ (p : Polynomial ℕ) (V : α × List Bool → Option Bool),
-      ComputableInPolyTime V (encPair enc encBits) (encOption encBool) ∧
+      ComputableInPolyTime V (encProd enc encBits) (encOption encBool) ∧
       ∀ a, (∀ r : Fin (p.eval (enc a).length) → Bool, ∀ b, V (a, List.ofFn r) = some b →
           (b = true ↔ a ∈ A)) ∧
         ErrorExponentAt enc q p (fun x => (V x).isSome) a true := by
@@ -211,7 +207,7 @@ theorem exists_zeroError_errorExponent_of_mem_RP_inter_coRP {A : Set α}
   let V (x : α × List Bool) : Option Bool :=
     if V₁ (x.1, x.2.take (len x.1)) then some true
     else if V₂ (x.1, x.2.drop (len x.1)) then some false else none
-  have hpoly : ComputableInPolyTime V (encPair enc encBits) (encOption encBool) := by
+  have hpoly : ComputableInPolyTime V (encProd enc encBits) (encOption encBool) := by
     dsimp [V, len]
     fun_prop
   refine ⟨p₁ + p₂, V, hpoly, fun a => ?_⟩
@@ -220,8 +216,8 @@ theorem exists_zeroError_errorExponent_of_mem_RP_inter_coRP {A : Set α}
   -- `V₁` never accepts a non-member, and `V₂` never accepts a member
   have hV₁ (ha : a ∉ A) (r : Fin (len a + m₂) → Bool) :
       V₁ (a, (List.ofFn r).take (len a)) = false := by
-    obtain ⟨u, hu⟩ := exists_ofFn_eq_take r
-    exact hu ▸ (h₁ a).2 ha u
+    rw [← Fin.ofFn_take_eq_take_ofFn (Nat.le_add_right _ _) r]
+    exact (h₁ a).2 ha _
   have hV₂ (ha : a ∈ A) (r : Fin (len a + m₂) → Bool) :
       V₂ (a, (List.ofFn r).drop (len a)) = false := by
     obtain ⟨v, hv⟩ := exists_ofFn_eq_drop r

@@ -123,7 +123,7 @@ common power in the exponent. -/
 theorem ComputableInPowerExpTime.prod {f : α → β} {g : α → γ} {p : ℝ}
     (hf : ComputableInPowerExpTime f encA encB μA p)
     (hg : ComputableInPowerExpTime g encA encC μA p) :
-    ComputableInPowerExpTime (fun a => (f a, g a)) encA (encPair encB encC) μA p := by
+    ComputableInPowerExpTime (fun a => (f a, g a)) encA (encProd encB encC) μA p := by
   obtain ⟨C, e, hf⟩ := hf
   obtain ⟨D, d, hg⟩ := hg
   obtain ⟨t, c, hf, ht⟩ := hf.exists_computableInO

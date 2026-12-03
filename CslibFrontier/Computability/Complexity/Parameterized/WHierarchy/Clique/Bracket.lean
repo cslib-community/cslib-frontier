@@ -236,7 +236,7 @@ variable {γ : Type} {encIn : γ ↪ List Bool}
 /-- `know` is polynomial-time, with the count, the pairs and the position in unary. -/
 theorem computableInPolyTime_know {kk s : γ → ℕ} {P : γ → List (ℕ × ℕ)}
     (hkk : ComputableInPolyTime kk encIn encUnary)
-    (hP : ComputableInPolyTime P encIn (encList (encPair encUnary encUnary)))
+    (hP : ComputableInPolyTime P encIn (encList (encProd encUnary encUnary)))
     (hs : ComputableInPolyTime s encIn encUnary) :
     ComputableInPolyTime (fun a => know (kk a) (P a) (s a)) encIn (encOption encBool) := by
   simp only [know_eq]
@@ -244,8 +244,8 @@ theorem computableInPolyTime_know {kk s : γ → ℕ} {P : γ → List (ℕ × �
 
 /-- Consistency of brackets is polynomial-time, with the pairs in unary. -/
 theorem computableInPolyTime_consistent {P Q : γ → List (ℕ × ℕ)}
-    (hP : ComputableInPolyTime P encIn (encList (encPair encUnary encUnary)))
-    (hQ : ComputableInPolyTime Q encIn (encList (encPair encUnary encUnary))) :
+    (hP : ComputableInPolyTime P encIn (encList (encProd encUnary encUnary)))
+    (hQ : ComputableInPolyTime Q encIn (encList (encProd encUnary encUnary))) :
     ComputableInPolyTime (fun a => consistent (P a) (Q a)) encIn encBool := by
   unfold consistent pairOk
   fun_prop

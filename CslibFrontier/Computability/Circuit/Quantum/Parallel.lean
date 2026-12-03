@@ -19,8 +19,10 @@ circuit on pairwise disjoint sets of qubits act independently: an entry of the w
 of the entries of the copies (`Cslib.Quantum.Circuit.matrix_flatMap_mapWires`). This is the tensor
 product structure behind running independent copies of a quantum computation in parallel.
 
-For gate codes, shifting every qubit number by `o` (`Cslib.Quantum.GateCode.shift`) places the
-circuit on the block of qubits `o, …, o + m - 1` (`Cslib.Quantum.Circuit.ofCodes_map_shift`).
+For gate codes, relabelling every qubit number (`Cslib.Quantum.GateCode.relabel`, and its shift
+specialization `Cslib.Quantum.GateCode.shift`) places the circuit along an embedding or on the block
+of qubits `o, …, o + m - 1` (`Cslib.Quantum.GateCode.toPlacedGate?_relabel`,
+`Cslib.Quantum.Circuit.ofCodes_map_shift`).
 
 ## Main definitions
 
@@ -28,14 +30,16 @@ circuit on the block of qubits `o, …, o + m - 1` (`Cslib.Quantum.Circuit.ofCod
 * `Cslib.Quantum.glue`: a basis string with part of it replaced.
 * `Cslib.Quantum.PlacedGate.mapWires`, `Cslib.Quantum.Circuit.mapWires`: running on a part of a
   larger register.
-* `Cslib.Quantum.GateCode.shift`, `Cslib.Quantum.blockEmb`: shifted gate codes and blocks of qubits.
+* `Cslib.Quantum.GateCode.relabel`, `Cslib.Quantum.GateCode.shift`, `Cslib.Quantum.blockEmb`:
+  relabelled and shifted gate codes and blocks of qubits.
 
 ## Main results
 
 * `Cslib.Quantum.sum_agreeOff`: summing over the basis strings that agree with `x` off `e`.
 * `Cslib.Quantum.Circuit.matrix_mapWires`: the entries of a circuit on part of a register.
 * `Cslib.Quantum.Circuit.matrix_flatMap_mapWires`: copies on disjoint parts act independently.
-* `Cslib.Quantum.Circuit.ofCodes_map_shift`: shifted gate codes denote a circuit on a block.
+* `Cslib.Quantum.GateCode.toPlacedGate?_relabel`, `Cslib.Quantum.Circuit.ofCodes_map_shift`:
+  relabelled and shifted gate codes denote circuits mapped along an embedding or on a block.
 * `Cslib.Quantum.GateCode.WellFormed.shift`: shifted gate codes are well formed on a larger
   register.
 -/
@@ -234,7 +238,11 @@ theorem Circuit.matrix_flatMap_mapWires (C : Circuit m) (L : List (Fin m ↪ Fin
       · exact (h₁ j (forall_not_of_not_exists hj)).trans (ite_eq_right hj).symm
     · exact fun h => absurd (mem_univ _) h
 
-/-! ### Shifted gate codes -/
+/-! ### Relabelled and shifted gate codes -/
+
+/-- The gate code with every qubit number relabelled by `ρ`. -/
+def GateCode.relabel (ρ : ℕ → ℕ) : GateCode → GateCode
+  | (h, t, cs) => (h, ρ t, cs.map ρ)
 
 /-- The gate code `g` with every qubit number increased by `o`. -/
 def GateCode.shift (o : ℕ) (g : GateCode) : GateCode := (g.1, g.2.1 + o, g.2.2.map (· + o))
@@ -263,50 +271,61 @@ theorem glue_blockEmb_apply {o : ℕ} (h : o + m ≤ N) (r : Fin m → Bool) (X 
     rw [← hj, blockEmb_apply_val]
     omega
 
-/-- **A shifted well-formed gate code denotes the gate on the shifted block.** -/
-theorem GateCode.toPlacedGate?_shift {o : ℕ} (h : o + m ≤ N) {g : GateCode}
-    (hg : WellFormed m g) :
-    toPlacedGate? N (g.shift o) = (toPlacedGate? m g).map (PlacedGate.mapWires (blockEmb o h)) := by
+/-- **A relabelled well-formed gate code denotes the gate mapped along the embedding** with which
+`ρ` agrees on the source register. -/
+theorem GateCode.toPlacedGate?_relabel (e : Fin m ↪ Fin N) (ρ : ℕ → ℕ)
+    (hρ : ∀ i : Fin m, ρ i = (e i : ℕ)) {g : GateCode} (hg : WellFormed m g) :
+    toPlacedGate? N (g.relabel ρ) = (toPlacedGate? m g).map (PlacedGate.mapWires e) := by
+  have hlt {i : ℕ} (hi : i < m) : ρ i < N := by rw [hρ ⟨i, hi⟩]; exact (e ⟨i, hi⟩).isLt
+  have hinj {i j : ℕ} (hi : i < m) (hj : j < m) (hij : i ≠ j) : ρ i ≠ ρ j := by
+    rw [hρ ⟨i, hi⟩, hρ ⟨j, hj⟩, Ne, Fin.val_inj, e.injective.eq_iff, Fin.mk.injEq]; exact hij
   have key {k : ℕ} (U : Gate k) (A : Fin k ↪ Fin m) (A' : Fin k ↪ Fin N)
-      (hA : ∀ i, (A' i : ℕ) = A i + o) :
-      (⟨k, U, A'⟩ : PlacedGate N) = PlacedGate.mapWires (blockEmb o h) ⟨k, U, A⟩ := by
+      (hA : ∀ i, (A' i : ℕ) = ρ (A i)) :
+      (⟨k, U, A'⟩ : PlacedGate N) = PlacedGate.mapWires e ⟨k, U, A⟩ := by
     simp only [PlacedGate.mapWires, PlacedGate.mk.injEq, heq_eq_eq, true_and]
-    exact Function.Embedding.ext fun i => Fin.ext (hA i)
+    exact Function.Embedding.ext fun i => Fin.ext ((hA i).trans (hρ (A i)))
   match g, hg with
   | (true, t, []), hg =>
     have ht : t < m := hg.1
-    simp only [shift, toPlacedGate?, ht, ↓reduceDIte, show t + o < N by omega, Option.map_some,
-      List.map_nil, Option.some.injEq]
+    simp only [relabel, toPlacedGate?, ht, hlt ht, ↓reduceDIte, List.map_nil, Option.map_some,
+      Option.some.injEq]
     exact key _ _ _ fun i => by fin_cases i; rfl
-  | (true, t, _ :: _), hg => exact absurd hg.2 (List.cons_ne_nil _ _)
+  | (true, _, _ :: _), hg => exact absurd hg.2 (List.cons_ne_nil _ _)
   | (false, t, []), hg =>
     have ht : t < m := hg.2.2 t (List.mem_cons_self ..)
-    simp only [shift, toPlacedGate?, ht, ↓reduceDIte, show t + o < N by omega, Option.map_some,
-      List.map_nil, Option.some.injEq]
+    simp only [relabel, toPlacedGate?, ht, hlt ht, ↓reduceDIte, List.map_nil, Option.map_some,
+      Option.some.injEq]
     exact key _ _ _ fun i => by fin_cases i; rfl
   | (false, t, [c]), hg =>
-    obtain ⟨-, hnd, hlt⟩ := hg
-    have ht : t < m := hlt t (by simp)
-    have hc : c < m := hlt c (by simp)
+    obtain ⟨-, hnd, hw⟩ := hg
+    have ht : t < m := hw t (by simp)
+    have hc : c < m := hw c (by simp)
     have hct : c ≠ t := by simp at hnd; omega
-    simp only [shift, toPlacedGate?, List.map_cons, List.map_nil,
+    simp only [relabel, toPlacedGate?, List.map_cons, List.map_nil,
       dite_eq_left (show c < m ∧ t < m ∧ c ≠ t from ⟨hc, ht, hct⟩),
-      dite_eq_left (show c + o < N ∧ t + o < N ∧ c + o ≠ t + o by omega), Option.map_some,
-      Option.some.injEq]
+      dite_eq_left (show ρ c < N ∧ ρ t < N ∧ ρ c ≠ ρ t from ⟨hlt hc, hlt ht, hinj hc ht hct⟩),
+      Option.map_some, Option.some.injEq]
     exact key _ _ _ fun i => by fin_cases i <;> rfl
   | (false, t, [c₁, c₂]), hg =>
-    obtain ⟨-, hnd, hlt⟩ := hg
-    have ht : t < m := hlt t (by simp)
-    have hc₁ : c₁ < m := hlt c₁ (by simp)
-    have hc₂ : c₂ < m := hlt c₂ (by simp)
+    obtain ⟨-, hnd, hw⟩ := hg
+    have ht : t < m := hw t (by simp)
+    have hc₁ : c₁ < m := hw c₁ (by simp)
+    have hc₂ : c₂ < m := hw c₂ (by simp)
     simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, List.nodup_nil,
       not_false_eq_true, and_true] at hnd
-    simp only [shift, toPlacedGate?, List.map_cons, List.map_nil,
+    simp only [relabel, toPlacedGate?, List.map_cons, List.map_nil,
       dite_eq_left (show c₁ < m ∧ c₂ < m ∧ t < m ∧ c₁ ≠ c₂ ∧ c₁ ≠ t ∧ c₂ ≠ t by omega),
-      dite_eq_left (show c₁ + o < N ∧ c₂ + o < N ∧ t + o < N ∧ c₁ + o ≠ c₂ + o ∧ c₁ + o ≠ t + o ∧
-        c₂ + o ≠ t + o by omega), Option.map_some, Option.some.injEq]
+      dite_eq_left (show ρ c₁ < N ∧ ρ c₂ < N ∧ ρ t < N ∧ ρ c₁ ≠ ρ c₂ ∧ ρ c₁ ≠ ρ t ∧
+        ρ c₂ ≠ ρ t from ⟨hlt hc₁, hlt hc₂, hlt ht, hinj hc₁ hc₂ (by omega),
+          hinj hc₁ ht (by omega), hinj hc₂ ht (by omega)⟩), Option.map_some, Option.some.injEq]
     exact key _ _ _ fun i => by fin_cases i <;> rfl
-  | (false, t, _ :: _ :: _ :: _), hg => exact absurd hg.1 (by simp)
+  | (false, _, _ :: _ :: _ :: _), hg => exact absurd hg.1 (by simp)
+
+/-- **A shifted well-formed gate code denotes the gate on the shifted block.** -/
+theorem GateCode.toPlacedGate?_shift {o : ℕ} (h : o + m ≤ N) {g : GateCode}
+    (hg : WellFormed m g) :
+    toPlacedGate? N (g.shift o) = (toPlacedGate? m g).map (PlacedGate.mapWires (blockEmb o h)) :=
+  toPlacedGate?_relabel (blockEmb o h) (· + o) (fun _ => rfl) hg
 
 /-- A well-formed gate code, shifted by `o`, is well formed on a register of at least `o + m`
 qubits. -/

@@ -73,7 +73,7 @@ def Frame.fields (f : Frame) : (QBF.Kind × ℕ) × Option Bool × List (QBF.Kin
 
 /-- The encoding of the fields of a frame. -/
 abbrev encFrameFields : (QBF.Kind × ℕ) × Option Bool × List (QBF.Kind × ℕ) ↪ List Bool :=
-  encPair encToken (encPair (encOption encBool) (encList encToken))
+  encProd encToken (encProd (encOption encBool) (encList encToken))
 
 /-- Frames encoded by their fields. -/
 def encFrame : Frame ↪ List Bool :=
@@ -88,7 +88,7 @@ def State.fields (s : State) : List (QBF.Kind × ℕ) × List Frame × Option Bo
 
 /-- The encoding of the fields of a state. -/
 abbrev encStateFields : List (QBF.Kind × ℕ) × List Frame × Option Bool × Bool ↪ List Bool :=
-  encPair (encList encToken) (encPair (encList encFrame) (encPair (encOption encBool) encBool))
+  encProd (encList encToken) (encProd (encList encFrame) (encProd (encOption encBool) encBool))
 
 /-- States encoded by their fields. -/
 def encState : State ↪ List Bool :=
@@ -238,7 +238,7 @@ private theorem assignment_eq (stack : List Frame) (v : ℕ) :
 /-- Whether a frame quantifies over a variable is polynomial-time. -/
 @[local fun_prop] private lemma binds_pt :
     ComputableInPolyTime (fun p : ℕ × Frame => Frame.binds p.1 p.2)
-      (encPair encNat encFrame) encBool := by
+      (encProd encNat encFrame) encBool := by
   unfold Frame.binds
   have hk : ComputableInPolyTime (fun k : QBF.Kind => (k == .ex || k == .all)) encKind
       encBool := of_finite _
@@ -250,7 +250,7 @@ private theorem assignment_eq (stack : List Frame) (v : ℕ) :
       encBool := by
   simp only [isSome_lookup]
   have h : ComputableInPolyTime (fun p : State × Frame => Frame.binds p.1.head.2 p.2)
-      (encPair encState encFrame) encBool :=
+      (encProd encState encFrame) encBool :=
     binds_pt.comp (g := fun p : State × Frame => (p.1.head.2, p.2)) (by fun_prop)
   exact optionIsSome (findWithInput stack_pt h)
 
@@ -259,7 +259,7 @@ private theorem assignment_eq (stack : List Frame) (v : ℕ) :
     ComputableInPolyTime (fun s : State => assignment s.stack s.head.2) encState encBool := by
   simp only [assignment_eq]
   have h : ComputableInPolyTime (fun p : State × Frame => Frame.binds p.1.head.2 p.2)
-      (encPair encState encFrame) encBool :=
+      (encProd encState encFrame) encBool :=
     binds_pt.comp (g := fun p : State × Frame => (p.1.head.2, p.2)) (by fun_prop)
   exact optionElimWithInput (findWithInput stack_pt h) (const false) (by fun_prop)
 
@@ -278,7 +278,7 @@ theorem computableInPolyTime_step : ComputableInPolyTime step encState encState 
   rw [show step = _ from funext step_eq]
   refine ite (optionIsSome value_pt) (ite (by fun_prop) id' ?_)
     (ite (by fun_prop) (by fun_prop) ?_)
-  · refine finite_cases (tagEncoding := encPair encKind encBool)
+  · refine finite_cases (tagEncoding := encProd encKind encBool)
       (tag := fun s => (s.top.token.1, s.top.first.isSome))
       (branch := fun t => retStep t.1 t.2) ?_ ?_
     · fun_prop
@@ -327,7 +327,7 @@ theorem length_encState_le {φ : QBF ℕ} {s : State} (h : Good φ s) :
   have hval : (encOption encBool s.value).length ≤ 2 := by cases s.value <;> simp [encOption]
   have hmul := Nat.mul_le_mul_right (2 * ((encQBF φ).length + 5) + 1) hdepth
   change (encStateFields s.fields).length ≤ _
-  simp only [State.fields, length_encPair, encBool_apply, List.length_singleton]
+  simp only [State.fields, length_encProd, encBool_apply, List.length_singleton]
   nlinarith
 
 /-! ### The evaluator in polynomial space -/

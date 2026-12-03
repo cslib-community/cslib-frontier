@@ -118,7 +118,7 @@ abbrev Distinguisher (X Z : Type) : Type := ℕ → X → Z → ProbComp Bool
 /-- One uniform strict PPT machine reads `(1ⁿ, x, z)`. -/
 @[expose] def Distinguisher.IsPPT (encX : X ↪ List Bool) (encZ : Z ↪ List Bool)
     (D : Distinguisher X Z) : Prop :=
-  IsPPTOn (encPair encUnary (encPair encX encZ)) encBool fun p => D p.1 p.2.1 p.2.2
+  IsPPTOn (encProd encUnary (encProd encX encZ)) encBool fun p => D p.1 p.2.1 p.2.2
 
 /-- Experiment 0 at each security parameter. -/
 @[expose] noncomputable def realGame (sample : ℕ → PMF S) (info : S → X) (derive : S → Z)
@@ -149,27 +149,27 @@ of the notion; it is the source's notion only when `key n` is uniform on a finit
 @[expose] noncomputable def realEnsemble (encX : X ↪ List Bool) (encZ : Z ↪ List Bool)
     (sample : ℕ → PMF S) (info : S → X) (derive : S → Z) (n : ℕ) : PMF (List Bool) := do
   let s ← sample n
-  return encPair encX encZ (info s, derive s)
+  return encProd encX encZ (info s, derive s)
 
 /-- The word ensemble `(I(s), t)` of [BonehShoup2023], Section 8.10.1 (p. 326). -/
 @[expose] noncomputable def idealEnsemble (encX : X ↪ List Bool) (encZ : Z ↪ List Bool)
     (sample : ℕ → PMF S) (info : S → X) (key : ℕ → PMF Z) (n : ℕ) : PMF (List Bool) := do
   let s ← sample n
   let z ← key n
-  return encPair encX encZ (info s, z)
+  return encProd encX encZ (info s, z)
 
 /-- A word distinguisher run on the encoded pair plays the typed real game. -/
 theorem distinguishingGame_realEnsemble (encX : X ↪ List Bool) (encZ : Z ↪ List Bool)
     (sample : ℕ → PMF S) (info : S → X) (derive : S → Z) (W : Crypto.Distinguisher) (n : ℕ) :
     distinguishingGame (realEnsemble encX encZ sample info derive n) (W n) =
-      realGame sample info derive (fun n x z => W n (encPair encX encZ (x, z))) n := by
+      realGame sample info derive (fun n x z => W n (encProd encX encZ (x, z))) n := by
   simp only [distinguishingGame_eq_bind, realEnsemble, realGame, realOutput, pmf_norm]
 
 /-- A word distinguisher run on the encoded pair plays the typed ideal game. -/
 theorem distinguishingGame_idealEnsemble (encX : X ↪ List Bool) (encZ : Z ↪ List Bool)
     (sample : ℕ → PMF S) (info : S → X) (key : ℕ → PMF Z) (W : Crypto.Distinguisher) (n : ℕ) :
     distinguishingGame (idealEnsemble encX encZ sample info key n) (W n) =
-      idealGame sample info key (fun n x z => W n (encPair encX encZ (x, z))) n := by
+      idealGame sample info key (fun n x z => W n (encProd encX encZ (x, z))) n := by
   simp only [distinguishingGame_eq_bind, idealEnsemble, idealGame, idealOutput, pmf_norm]
 
 /-- **The two presentations agree** ([BonehShoup2023], Section 8.10.1, p. 326, and Section 11.5.2,
@@ -182,15 +182,15 @@ theorem secure_iff_computationallyIndistinguishable (encX : X ↪ List Bool) (en
         (idealEnsemble encX encZ sample info key) := by
   constructor
   · intro h W hW
-    have hD : Distinguisher.IsPPT encX encZ (fun n x z => W n (encPair encX encZ (x, z))) :=
-      hW.on.preprocess (prepare := fun p : ℕ × X × Z => (p.1, encPair encX encZ p.2))
+    have hD : Distinguisher.IsPPT encX encZ (fun n x z => W n (encProd encX encZ (x, z))) :=
+      hW.on.preprocess (prepare := fun p : ℕ × X × Z => (p.1, encProd encX encZ p.2))
         (ComputableInPolyTime.of_eq fun _ => rfl)
     simpa only [distinguishingGame_realEnsemble, distinguishingGame_idealEnsemble] using h _ hD
   · intro h D hD
-    obtain ⟨W, hW, hWD⟩ := hD.exists_bool_factor (words := encPair encUnary encBits)
-      (toWords := fun p : ℕ × X × Z => (p.1, encPair encX encZ p.2)) fun _ => rfl
+    obtain ⟨W, hW, hWD⟩ := hD.exists_bool_factor (words := encProd encUnary encBits)
+      (toWords := fun p : ℕ × X × Z => (p.1, encProd encX encZ p.2)) fun _ => rfl
     let W' : Crypto.Distinguisher := fun n word => W (n, word)
-    obtain rfl : D = fun n x z => W' n (encPair encX encZ (x, z)) :=
+    obtain rfl : D = fun n x z => W' n (encProd encX encZ (x, z)) :=
       funext₃ fun n x z => hWD (n, x, z)
     simpa only [distinguishingGame_realEnsemble, distinguishingGame_idealEnsemble] using h W' hW
 

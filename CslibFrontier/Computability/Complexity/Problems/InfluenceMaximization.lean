@@ -15,6 +15,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.GameTheory.Network.InfluenceMaximization
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Foundations.Data.Fin.CardFilter
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
@@ -128,13 +130,7 @@ private theorem card_filter_Ico_fin (n a b : ℕ) (h : a + b ≤ n) :
 
 private theorem card_filter_ge_fin (n a b : ℕ) (h : n = a + b) :
     (Finset.univ.filter fun v : Fin n => a ≤ v.val).card = b := by
-  have heq : (Finset.univ.filter fun v : Fin n => a ≤ v.val) =
-      Finset.univ.filter fun v : Fin n => a ≤ v.val ∧ v.val < a + b := by
-    ext v
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    exact ⟨fun hv => ⟨hv, h ▸ v.isLt⟩, fun hv => hv.1⟩
-  rw [heq]
-  exact card_filter_Ico_fin n a b h.ge
+  simpa only [h, Nat.add_sub_cancel_left] using (Fin.card_filter_le_val (n := n) a)
 
 private theorem mem_zipIdx_getElem {α : Type*} (l : List α) {j : ℕ} (hj : j < l.length) :
     (l[j], j) ∈ l.zipIdx := by
@@ -386,7 +382,7 @@ private theorem computableInPolyTime_distinctVerticesLength :
 private theorem computableInPolyTime_properEdgesLength :
     ComputableInPolyTime (fun G : Graph => (VertexCover.properEdges G).length)
       encGraph encUnary :=
-  (length_list (encPair encNat encNat)).comp VertexCover.computableInPolyTime_properEdges
+  (length_list (encProd encNat encNat)).comp VertexCover.computableInPolyTime_properEdges
 
 private theorem computableInPolyTime_vcDistinctVerticesLength :
     ComputableInPolyTime (fun x : VertexCoverInstance => x.graph.distinctVertices.length)
@@ -404,26 +400,26 @@ private theorem computableInPolyTime_bipartiteEdgesUW :
   have hvs : ComputableInPolyTime Graph.distinctVertices encGraph (encList encNat) :=
     Graph.computableInPolyTime_distinctVertices
   have hzip : ComputableInPolyTime (fun G : Graph => (VertexCover.properEdges G).zipIdx)
-      encGraph (encList (encPair (encPair encNat encNat) encUnary)) :=
-    (zipIdx (encPair encNat encNat)).comp VertexCover.computableInPolyTime_properEdges
+      encGraph (encList (encProd (encProd encNat encNat) encUnary)) :=
+    (zipIdx (encProd encNat encNat)).comp VertexCover.computableInPolyTime_properEdges
   refine flatMapWithInput hzip ?_
   have hidx (proj : (ℕ × ℕ) → ℕ)
-      (hproj : ComputableInPolyTime proj (encPair encNat encNat) encNat) :
+      (hproj : ComputableInPolyTime proj (encProd encNat encNat) encNat) :
       ComputableInPolyTime (fun q : Graph × ((ℕ × ℕ) × ℕ) =>
         q.1.distinctVertices.idxOf (proj q.2.1))
-      (encPair encGraph (encPair (encPair encNat encNat) encUnary)) encNat :=
+      (encProd encGraph (encProd (encProd encNat encNat) encUnary)) encNat :=
     unary_to_binary.comp (idxOfWithInput (hvs.comp (fst _ _))
       (hproj.comp ((fst _ _).comp (snd _ _))))
   have hidx1 := hidx Prod.fst (fst encNat encNat)
   have hidx2 := hidx Prod.snd (snd encNat encNat)
   have hdst : ComputableInPolyTime
       (fun q : Graph × ((ℕ × ℕ) × ℕ) => q.1.distinctVertices.length + q.2.2)
-      (encPair encGraph (encPair (encPair encNat encNat) encUnary)) encNat :=
+      (encProd encGraph (encProd (encProd encNat encNat) encUnary)) encNat :=
     unary_to_binary.comp (unary_add.comp
       ((computableInPolyTime_distinctVerticesLength.comp (fst _ _)).prod
         ((snd _ _).comp (snd _ _))))
-  exact (cons (encPair encNat encNat)).comp
-    ((hidx1.prod hdst).prod ((cons (encPair encNat encNat)).comp
+  exact (cons (encProd encNat encNat)).comp
+    ((hidx1.prod hdst).prod ((cons (encProd encNat encNat)).comp
       ((hidx2.prod hdst).prod (const []))))
 
 private theorem properEdge_fst_mem {G : Graph} {j : ℕ}
@@ -595,16 +591,12 @@ private theorem vertexCoverToIC_isValidIC (x : VertexCoverInstance) :
 
 private theorem vertexCoverToIC_adj_iff (x : VertexCoverInstance)
     (u v : Fin (vertexCoverToIC x).network.numVertices) :
-    (vertexCoverToIC x).network.toDigraph.Adj u v ↔
-      ∃ j : Fin (VertexCover.properEdges x.graph).length,
-        v.val = x.graph.distinctVertices.length + j.val ∧
-        (u.val = x.graph.distinctVertices.idxOf (VertexCover.properEdges x.graph)[j].1 ∨
-          u.val = x.graph.distinctVertices.idxOf (VertexCover.properEdges x.graph)[j].2) := by
-  rw [ICNetwork.toDigraph_adj_iff, vertexCoverToIC_edges_eq, ← mem_bipartiteEdgesUW_iff]
+    (vertexCoverToIC x).network.toDigraph.Adj u v ↔ (u.val, v.val) ∈ bipartiteEdgesUW x.graph := by
+  rw [ICNetwork.toDigraph_adj_iff, vertexCoverToIC_edges_eq]
   constructor
   · rintro ⟨_, he, hu, hv⟩
     obtain ⟨⟨a, b⟩, hab, rfl⟩ := List.mem_map.1 he
-    exact (by simpa [← hu, ← hv] using hab)
+    simpa [← hu, ← hv] using hab
   · intro huv
     exact ⟨⟨u.val, v.val, 1⟩, List.mem_map.2 ⟨(u.val, v.val), huv, rfl⟩, rfl, rfl⟩
 
@@ -620,45 +612,32 @@ theorem vertexCoverToIC_mem_iff (x : VertexCoverInstance) :
   set N := (vertexCoverToIC x).network
   have hvalid : N.IsValidIC := vertexCoverToIC_isValidIC x
   have hunit : ∀ u v, N.toDigraph.Adj u v → N.toIndependentCascadeModel.edgeProb u v = 1 := by
-    intro u v huv
-    obtain ⟨e, he, hu, hv⟩ := (N.toDigraph_adj_iff u v).1 huv
-    have hw : e.weight = 1 := by
-      have he' := he
-      rw [show N.edges = (vertexCoverToIC x).network.edges from rfl,
-        vertexCoverToIC_edges_eq] at he'
-      obtain ⟨_, _, rfl⟩ := List.mem_map.1 he'
-      rfl
-    have hprob := N.toIndependentCascadeModel_edgeProb_of_mem hvalid he
-      (hu ▸ u.isLt) (hv ▸ v.isLt)
-    have hu' : (⟨e.src, hu ▸ u.isLt⟩ : Fin N.numVertices) = u := Fin.ext hu
-    have hv' : (⟨e.dst, hv ▸ v.isLt⟩ : Fin N.numVertices) = v := Fin.ext hv
-    rw [hu', hv', hw, Rat.cast_one] at hprob
-    exact hprob
-  have hno_in_U : ∀ u v : Fin N.numVertices, N.toDigraph.Adj u v → mV ≤ v.val := by
-    intro u v huv
-    obtain ⟨j, hv, _⟩ := (vertexCoverToIC_adj_iff x u v).1 huv
-    dsimp [mV, vs, G] at *
-    omega
-  have hno_out_W : ∀ u v : Fin N.numVertices, N.toDigraph.Adj u v → u.val < mV := by
-    intro u v huv
-    obtain ⟨j, _, hu | hu⟩ := (vertexCoverToIC_adj_iff x u v).1 huv
-    · rw [hu]; exact idxOf_properEdge_fst_lt j.isLt
-    · rw [hu]; exact idxOf_properEdge_snd_lt j.isLt
-  have hreach_U : ∀ (S : Finset (Fin N.numVertices)) (v : Fin N.numVertices),
-      v.val < mV → (v ∈ liveReachable N.toDigraph S ↔ v ∈ S) := by
-    intro S v hv
-    refine ⟨fun hr => ?_, fun hvS => subset_liveReachable _ S hvS⟩
-    obtain ⟨s, hs, hp⟩ := mem_liveReachable.1 hr
+    intro ⟨u, hu⟩ ⟨v, hv⟩ huv
+    obtain ⟨e, he, rfl, rfl⟩ := (N.toDigraph_adj_iff _ _).1 huv
+    rw [N.toIndependentCascadeModel_edgeProb_of_mem hvalid he hu hv]
+    change e ∈ (vertexCoverToIC x).network.edges at he
+    rw [vertexCoverToIC_edges_eq] at he
+    obtain ⟨_, _, rfl⟩ := List.mem_map.1 he
+    exact Rat.cast_one
+  have hbounds {u v : Fin N.numVertices} (h : N.toDigraph.Adj u v) :=
+    bipartiteEdgesUW_bounds ((vertexCoverToIC_adj_iff x u v).1 h)
+  have hedge (u v : Fin N.numVertices) :=
+    (vertexCoverToIC_adj_iff x u v).trans (mem_bipartiteEdgesUW_iff G u v)
+  have hseed {S : Finset (Fin N.numVertices)} {v : Fin N.numVertices}
+      (hv : v ∈ liveReachable N.toDigraph S) (hlt : v.val < mV) : v ∈ S := by
+    obtain ⟨s, hs, hp⟩ := mem_liveReachable.1 hv
     cases hp with
     | refl => exact hs
-    | @tail b _ _ hab => exact absurd (hno_in_U b v hab) (by omega)
+    | tail _ h => exact absurd (hbounds h).2.1 (Nat.not_le_of_lt hlt)
   rw [mem_ICInfluence_iff, and_iff_right hvalid]
   change _ ↔ ∃ S : Finset (Fin N.numVertices),
     S.card ≤ (vertexCoverToIC x).budget ∧
       ((vertexCoverToIC x).target : ℝ) ≤ N.toIndependentCascadeModel.influence S
   simp_rw [influence_eq_card_liveReachable_of_unit N.toIndependentCascadeModel hunit]
   have hNnum : N.numVertices = mV + mE := rfl
-  have hW_card : (Finset.univ.filter fun v : Fin N.numVertices => mV ≤ v.val).card = mE :=
+  let W := Finset.univ.filter fun v : Fin N.numVertices => mV ≤ v.val
+  have hW (v : Fin N.numVertices) : v ∈ W ↔ mV ≤ v.val := by simp [W]
+  have hW_card : W.card = mE :=
     card_filter_ge_fin N.numVertices mV mE hNnum
   constructor
   · intro hx
@@ -668,122 +647,65 @@ theorem vertexCoverToIC_mem_iff (x : VertexCoverInstance) :
     have hScard : S.card = x.k :=
       (card_coverSeedFinset (by omega : mV ≤ N.numVertices) hCV).trans hcard
     refine ⟨S, hScard.le, ?_⟩
-    have hdisj : Disjoint S (Finset.univ.filter fun v : Fin N.numVertices => mV ≤ v.val) := by
-      refine Finset.disjoint_left.2 fun v hvS hvW => ?_
-      have h1 : v.val < mV := val_lt_of_mem_coverSeedFinset hvS
-      have h2 := (Finset.mem_filter.1 hvW).2
-      omega
-    have hW_sub : (Finset.univ.filter fun v : Fin N.numVertices => mV ≤ v.val) ⊆
-        liveReachable N.toDigraph S := by
+    have hdisj : Disjoint S W := Finset.disjoint_left.2 fun v hvS hvW =>
+      (Nat.not_le_of_lt (val_lt_of_mem_coverSeedFinset hvS)) ((hW v).1 hvW)
+    have hW_sub : W ⊆ liveReachable N.toDigraph S := by
       intro v hvW
-      have hvge : mV ≤ v.val := (Finset.mem_filter.1 hvW).2
+      have hvge := (hW v).1 hvW
       have hvlt : v.val < mV + mE := hNnum ▸ v.isLt
       let j : Fin mE := ⟨v.val - mV, by omega⟩
       obtain ⟨u, huS, hu_eq⟩ := exists_mem_coverSeedFinset_of_covers (n := N.numVertices)
         (Nat.le_add_right _ _) hcov' j
       have hadj : N.toDigraph.Adj u v :=
-        (vertexCoverToIC_adj_iff x u v).2 ⟨j, (Nat.add_sub_cancel' hvge).symm, hu_eq⟩
+        (hedge u v).2 ⟨j, (Nat.add_sub_cancel' hvge).symm, hu_eq⟩
       exact mem_liveReachable.2 ⟨u, huS, Relation.ReflTransGen.single hadj⟩
-    have hcard_ge : x.k + mE ≤ (liveReachable N.toDigraph S).card := by
-      calc x.k + mE
-          = S.card + (Finset.univ.filter fun v : Fin N.numVertices => mV ≤ v.val).card := by
-            rw [hScard, hW_card]
-        _ = (S ∪ Finset.univ.filter fun v : Fin N.numVertices => mV ≤ v.val).card :=
-            (Finset.card_union_of_disjoint hdisj).symm
-        _ ≤ (liveReachable N.toDigraph S).card :=
-            Finset.card_le_card (Finset.union_subset (subset_liveReachable _ S) hW_sub)
-    exact_mod_cast hcard_ge
+    have hcard := Finset.card_le_card (Finset.union_subset (subset_liveReachable _ S) hW_sub)
+    rw [Finset.card_union_of_disjoint hdisj, hScard, hW_card] at hcard
+    exact_mod_cast hcard
   · rintro ⟨S, hScard, hinf⟩
-    have hbud : (vertexCoverToIC x).budget = x.k := rfl
-    have htgt : (vertexCoverToIC x).target = x.k + mE := rfl
-    rw [hbud] at hScard
-    rw [htgt] at hinf
-    have hinf_nat : x.k + mE ≤ (liveReachable N.toDigraph S).card := by
-      exact_mod_cast hinf
+    change S.card ≤ x.k at hScard
     let R := liveReachable N.toDigraph S
-    let RU := R.filter fun v : Fin N.numVertices => v.val < mV
-    let RW := R.filter fun v : Fin N.numVertices => ¬ v.val < mV
-    have hRsplit : R.card = RU.card + RW.card := by
-      have hdisj : Disjoint RU RW := Finset.disjoint_filter.2 fun _ _ h1 h2 => h2 h1
-      have hunion : RU ∪ RW = R := by
-        ext v
-        simp only [RU, RW, Finset.mem_union, Finset.mem_filter]
-        tauto
-      rw [← Finset.card_union_of_disjoint hdisj, hunion]
-    have hRU_eq : RU = S.filter fun v : Fin N.numVertices => v.val < mV := by
-      ext v
-      simp only [RU, R, Finset.mem_filter]
-      exact ⟨fun ⟨h1, h2⟩ => ⟨(hreach_U S v h2).1 h1, h2⟩,
-        fun ⟨h1, h2⟩ => ⟨(hreach_U S v h2).2 h1, h2⟩⟩
-    have hRU_le_S : RU.card ≤ S.card := hRU_eq ▸ Finset.card_filter_le _ _
-    have hRW_le : RW.card ≤ mE := by
-      have hsub : RW ⊆ Finset.univ.filter fun v : Fin N.numVertices => mV ≤ v.val := by
-        intro v hv
-        exact Finset.mem_filter.2 ⟨Finset.mem_univ _, Nat.le_of_not_lt (Finset.mem_filter.1 hv).2⟩
-      exact (Finset.card_le_card hsub).trans_eq hW_card
-    have hinf_split : x.k + mE ≤ RU.card + RW.card := hRsplit ▸ hinf_nat
-    have hRU_card : RU.card = x.k := by
-      have h1 : RU.card ≤ x.k := hRU_le_S.trans hScard
-      omega
-    have hRW_card : RW.card = mE := by omega
-    have hS_sub_U : ∀ v ∈ S, v.val < mV := by
-      have heq : S.filter (fun v : Fin N.numVertices => v.val < mV) = S :=
-        Finset.eq_of_subset_of_card_le (Finset.filter_subset _ _)
-          (by rw [← hRU_eq, hRU_card]; omega)
+    have htgt : x.k + mE ≤ R.card := by exact_mod_cast hinf
+    -- A reachable original vertex must be a seed. Hitting the target saturates the union bound.
+    have hsub : R ⊆ S ∪ W := by
       intro v hv
-      have hv' : v ∈ S.filter (fun v : Fin N.numVertices => v.val < mV) := heq.symm ▸ hv
-      exact (Finset.mem_filter.1 hv').2
-    have hW_all : ∀ j : Fin mE,
-        (⟨mV + j.val, by omega⟩ : Fin N.numVertices) ∈ R := by
-      have hEq : RW = Finset.univ.filter fun v : Fin N.numVertices => mV ≤ v.val :=
-        Finset.eq_of_subset_of_card_le
-          (fun v hv => Finset.mem_filter.2
-            ⟨Finset.mem_univ _, Nat.le_of_not_lt (Finset.mem_filter.1 hv).2⟩)
-          (by rw [hRW_card, hW_card])
-      intro j
-      have hmem : (⟨mV + j.val, by omega⟩ : Fin N.numVertices) ∈ RW :=
-        hEq ▸ Finset.mem_filter.2 ⟨Finset.mem_univ _, by dsimp; omega⟩
-      exact (Finset.mem_filter.1 hmem).1
+      by_cases h : v.val < mV
+      · exact Finset.mem_union_left _ (hseed hv h)
+      · exact Finset.mem_union_right _ ((hW v).2 (Nat.le_of_not_lt h))
+    have hRle := Finset.card_le_card hsub
+    have hUle := Finset.card_union_le S W
+    have hReq := Finset.eq_of_subset_of_card_le hsub (by omega)
+    have hdisj : Disjoint S W := Finset.card_union_eq_card_add_card.1 (by omega)
+    have hS_sub_U {v : Fin N.numVertices} (hv : v ∈ S) : v.val < mV :=
+      Nat.lt_of_not_ge fun h => Finset.disjoint_left.1 hdisj hv ((hW v).2 h)
+    have hW_sub : W ⊆ R := hReq ▸ Finset.subset_union_right
     let C : Finset ℕ := S.image fun i => vs.getD i.val 0
-    have hC_card : C.card = x.k := by
-      have hS_eq_k : S.card = x.k := by omega
-      rw [← hS_eq_k]
-      refine Finset.card_image_of_injOn fun i₁ hi₁ i₂ hi₂ heq => ?_
-      have h1 : i₁.val < mV := hS_sub_U i₁ hi₁
-      have h2 : i₂.val < mV := hS_sub_U i₂ hi₂
-      rw [List.getD_eq_getElem _ _ h1, List.getD_eq_getElem _ _ h2] at heq
-      exact Fin.ext ((List.Nodup.getElem_inj_iff (Graph.nodup_distinctVertices G)).1 heq)
-    refine mem_VertexCover_iff.2 ⟨C, ?_, VertexCover.covers_properEdges_iff.1 ?_, hC_card⟩
+    have hkV : x.k ≤ mV := by
+      have hcard := Finset.card_le_univ R
+      simp only [Fintype.card_fin] at hcard
+      omega
+    refine mem_VertexCover_iff_exists_card_le.2 ⟨(Graph.length_distinctVertices G).symm ▸ hkV,
+      C, ?_, VertexCover.covers_properEdges_iff.1 ?_, Finset.card_image_le.trans hScard⟩
     · intro v hvC
       obtain ⟨i, hiS, rfl⟩ := Finset.mem_image.1 hvC
-      have hi : i.val < mV := hS_sub_U i hiS
-      rw [List.getD_eq_getElem _ _ hi]
-      exact Graph.mem_distinctVertices.1 (List.getElem_mem hi)
+      rw [List.getD_eq_getElem _ _ (hS_sub_U hiS)]
+      exact Graph.mem_distinctVertices.1 (List.getElem_mem (hS_sub_U hiS))
     · intro e he
       obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.1 he
-      have hr := hW_all ⟨j, hj⟩
+      have hjN : mV + j < N.numVertices := hNnum ▸ Nat.add_lt_add_left (show j < mE from hj) _
+      have hr : (⟨mV + j, hjN⟩ : Fin N.numVertices) ∈ R :=
+        hW_sub ((hW _).2 (Nat.le_add_right _ _))
       obtain ⟨s, hs, hp⟩ := mem_liveReachable.1 hr
       cases hp with
-      | refl => exact absurd (hS_sub_U _ hs) (by dsimp; omega)
+      | refl => exact absurd (hS_sub_U hs) (by dsimp; omega)
       | @tail b _ hpb hbv =>
-        have hbS : b ∈ S := (hreach_U S b (hno_out_W b _ hbv)).1
-          (mem_liveReachable.2 ⟨s, hs, hpb⟩)
-        obtain ⟨j', hj'eq, hb_eq⟩ := (vertexCoverToIC_adj_iff x b _).1 hbv
-        have hj'val : x.graph.distinctVertices.length + j =
-            x.graph.distinctVertices.length + j'.val := hj'eq
-        have hjj' : j' = ⟨j, hj⟩ := Fin.ext (Nat.add_left_cancel hj'val).symm
-        subst hjj'
-        rcases hb_eq with h1 | h2
-        · left
-          refine Finset.mem_image.2 ⟨b, hbS, ?_⟩
-          have hlt : vs.idxOf es[j].1 < mV := idxOf_properEdge_fst_lt hj
-          change b.val = vs.idxOf es[j].1 at h1
-          rw [h1, List.getD_eq_getElem _ _ hlt, List.getElem_idxOf hlt]
-        · right
-          refine Finset.mem_image.2 ⟨b, hbS, ?_⟩
-          have hlt : vs.idxOf es[j].2 < mV := idxOf_properEdge_snd_lt hj
-          change b.val = vs.idxOf es[j].2 at h2
-          rw [h2, List.getD_eq_getElem _ _ hlt, List.getElem_idxOf hlt]
+        have hbS : b ∈ S := hseed (mem_liveReachable.2 ⟨s, hs, hpb⟩) (hbounds hbv).1
+        obtain ⟨j', hj'eq, hb_eq⟩ := (hedge b _).1 hbv
+        obtain rfl : j' = ⟨j, hj⟩ :=
+          Fin.ext (Nat.add_left_cancel (show mV + j = mV + j'.val from hj'eq)).symm
+        have hmem {v : ℕ} (hv : v ∈ vs) (hb : b.val = vs.idxOf v) : v ∈ C :=
+          Finset.mem_image.2 ⟨b, hbS, hb ▸ List.getD_idxOf hv 0⟩
+        exact hb_eq.imp (hmem (properEdge_fst_mem hj)) (hmem (properEdge_snd_mem hj))
 
 /-- `vertexCoverToIC` is computable in polynomial time. -/
 @[fun_prop]
@@ -1238,36 +1160,36 @@ theorem countP_detFinalBits_seedMask (N : SharpThresholdNetwork) (l : List ℕ) 
 
 private theorem computableInPolyTime_fst_numVertices {β : Type} (encβ : β ↪ List Bool) :
     ComputableInPolyTime (fun p : SharpThresholdNetwork × β => p.1.numVertices)
-      (encPair encSharpThresholdNetwork encβ) encUnary :=
+      (encProd encSharpThresholdNetwork encβ) encUnary :=
   encSharpThresholdNetwork_numVertices_polyTime (fst _ _)
 
 @[local fun_prop]
 private theorem computableInPolyTime_detStepBits :
     ComputableInPolyTime (fun p : SharpThresholdNetwork × List Bool => p.1.detStepBits p.2)
-      (encPair encSharpThresholdNetwork (encList encBool)) (encList encBool) := by
+      (encProd encSharpThresholdNetwork (encList encBool)) (encList encBool) := by
   refine mapWithInput (range.comp (computableInPolyTime_fst_numVertices (encList encBool))) ?_
   -- Body takes `q = ((N, state), v)` with `v : encUnary`.
   have hqN : ComputableInPolyTime (fun q : (SharpThresholdNetwork × List Bool) × ℕ => q.1.1)
-      (encPair (encPair encSharpThresholdNetwork (encList encBool)) encUnary)
+      (encProd (encProd encSharpThresholdNetwork (encList encBool)) encUnary)
       encSharpThresholdNetwork := (fst _ _).comp (fst _ _)
   have hqS : ComputableInPolyTime (fun q : (SharpThresholdNetwork × List Bool) × ℕ => q.1.2)
-      (encPair (encPair encSharpThresholdNetwork (encList encBool)) encUnary)
+      (encProd (encProd encSharpThresholdNetwork (encList encBool)) encUnary)
       (encList encBool) := (snd _ _).comp (fst _ _)
   have hqvU : ComputableInPolyTime (fun q : (SharpThresholdNetwork × List Bool) × ℕ => q.2)
-      (encPair (encPair encSharpThresholdNetwork (encList encBool)) encUnary) encUnary := snd _ _
+      (encProd (encProd encSharpThresholdNetwork (encList encBool)) encUnary) encUnary := snd _ _
   have hqvB : ComputableInPolyTime (fun q : (SharpThresholdNetwork × List Bool) × ℕ => q.2)
-      (encPair (encPair encSharpThresholdNetwork (encList encBool)) encUnary) encNat :=
+      (encProd (encProd encSharpThresholdNetwork (encList encBool)) encUnary) encNat :=
     unary_to_binary.comp hqvU
   have hcur : ComputableInPolyTime
       (fun q : (SharpThresholdNetwork × List Bool) × ℕ => q.1.2.getD q.2 false)
-      (encPair (encPair encSharpThresholdNetwork (encList encBool)) encUnary) encBool :=
+      (encProd (encProd encSharpThresholdNetwork (encList encBool)) encUnary) encBool :=
     listGetDWithInput hqS hqvU false
   have hthr : ComputableInPolyTime
       (fun q : (SharpThresholdNetwork × List Bool) × ℕ => max 1 (q.1.1.thresholds.getD q.2 1))
-      (encPair (encPair encSharpThresholdNetwork (encList encBool)) encUnary) encNat := by
+      (encProd (encProd encSharpThresholdNetwork (encList encBool)) encUnary) encNat := by
     have hget : ComputableInPolyTime
         (fun q : (SharpThresholdNetwork × List Bool) × ℕ => q.1.1.thresholds.getD q.2 1)
-        (encPair (encPair encSharpThresholdNetwork (encList encBool)) encUnary) encNat :=
+        (encProd (encProd encSharpThresholdNetwork (encList encBool)) encUnary) encNat :=
       listGetDWithInput ((encSharpThresholdNetwork_thresholds_polyTime .id').comp hqN) hqvU 1
     exact (ite' (binary_le' (const 1) hget) hget (const 1)).of_enc_eq fun q =>
       congrArg encNat (by
@@ -1277,29 +1199,29 @@ private theorem computableInPolyTime_detStepBits :
       (fun q : (SharpThresholdNetwork × List Bool) × ℕ =>
         (List.range q.1.1.numVertices).countP fun u =>
           q.1.2.getD u false && q.1.1.edges.any fun e => e.1 == u && e.2 == q.2)
-      (encPair (encPair encSharpThresholdNetwork (encList encBool)) encUnary) encNat := by
+      (encProd (encProd encSharpThresholdNetwork (encList encBool)) encUnary) encNat := by
     refine unary_to_binary.comp (countPWithInput
       (range.comp ((encSharpThresholdNetwork_numVertices_polyTime .id').comp hqN)) ?_)
     have hrq : ComputableInPolyTime
         (fun r : ((SharpThresholdNetwork × List Bool) × ℕ) × ℕ => r.1)
-        (encPair (encPair (encPair encSharpThresholdNetwork (encList encBool)) encUnary) encUnary)
-        (encPair (encPair encSharpThresholdNetwork (encList encBool)) encUnary) := fst _ _
+        (encProd (encProd (encProd encSharpThresholdNetwork (encList encBool)) encUnary) encUnary)
+        (encProd (encProd encSharpThresholdNetwork (encList encBool)) encUnary) := fst _ _
     have hruU : ComputableInPolyTime
         (fun r : ((SharpThresholdNetwork × List Bool) × ℕ) × ℕ => r.2)
-        (encPair (encPair (encPair encSharpThresholdNetwork (encList encBool)) encUnary) encUnary)
+        (encProd (encProd (encProd encSharpThresholdNetwork (encList encBool)) encUnary) encUnary)
         encUnary := snd _ _
     have hruB : ComputableInPolyTime
         (fun r : ((SharpThresholdNetwork × List Bool) × ℕ) × ℕ => r.2)
-        (encPair (encPair (encPair encSharpThresholdNetwork (encList encBool)) encUnary) encUnary)
+        (encProd (encProd (encProd encSharpThresholdNetwork (encList encBool)) encUnary) encUnary)
         encNat := unary_to_binary.comp hruU
     have hsU : ComputableInPolyTime
         (fun r : ((SharpThresholdNetwork × List Bool) × ℕ) × ℕ => r.1.1.2.getD r.2 false)
-        (encPair (encPair (encPair encSharpThresholdNetwork (encList encBool)) encUnary) encUnary)
+        (encProd (encProd (encProd encSharpThresholdNetwork (encList encBool)) encUnary) encUnary)
         encBool := listGetDWithInput (hqS.comp hrq) hruU false
     have hedge : ComputableInPolyTime
         (fun r : ((SharpThresholdNetwork × List Bool) × ℕ) × ℕ =>
           r.1.1.1.edges.any fun e => e.1 == r.2 && e.2 == r.1.2)
-        (encPair (encPair (encPair encSharpThresholdNetwork (encList encBool)) encUnary) encUnary)
+        (encProd (encProd (encProd encSharpThresholdNetwork (encList encBool)) encUnary) encUnary)
         encBool := by
       refine anyWithInput (((encSharpThresholdNetwork_edges_polyTime .id').comp hqN).comp hrq) ?_
       exact bool_and'
@@ -1314,20 +1236,20 @@ theorem computableInPolyTime_detFinalCount :
     ComputableInPolyTime
       (fun p : SharpThresholdNetwork × List ℕ =>
         (p.1.detFinalBits (seedMask p.1.numVertices p.2)).countP id)
-      (encPair encSharpThresholdNetwork (encList encNat)) encUnary := by
+      (encProd encSharpThresholdNetwork (encList encNat)) encUnary := by
   have hn := computableInPolyTime_fst_numVertices (encList encNat)
   have hinit : ComputableInPolyTime
       (fun p : SharpThresholdNetwork × List ℕ => seedMask p.1.numVertices p.2)
-      (encPair encSharpThresholdNetwork (encList encNat)) (encList encBool) :=
+      (encProd encSharpThresholdNetwork (encList encNat)) (encList encBool) :=
     mapWithInput (range.comp hn)
       (decide_mem ((snd _ _).comp (fst _ _)) (unary_to_binary.comp (snd _ _)))
   have hB : PolyBounded (fun p : SharpThresholdNetwork × List ℕ =>
-      (encPair encSharpThresholdNetwork (encList encNat) p).length)
+      (encProd encSharpThresholdNetwork (encList encNat) p).length)
       (fun p => 3 * p.1.numVertices) :=
     (PolyBounded.const 3).mul hn.polyBounded
   have hfinal : ComputableInPolyTime
       (fun p : SharpThresholdNetwork × List ℕ => p.1.detFinalBits (seedMask p.1.numVertices p.2))
-      (encPair encSharpThresholdNetwork (encList encNat)) (encList encBool) :=
+      (encProd encSharpThresholdNetwork (encList encNat)) (encList encBool) :=
     iterateWith (fst _ _) hn hinit computableInPolyTime_detStepBits hB (fun p i _ => by
       rw [length_encList_encBool]
       cases i with
@@ -1362,7 +1284,7 @@ theorem SharpThresholdInfluence_mem_NP :
     range.comp ((encSharpThresholdNetwork_numVertices_polyTime .id').comp
       (encSharpThresholdInstance_network_polyTime .id'))
   have hcheck : ComputableInPolyTime check
-      (encPair encSharpThresholdInstance (encList encUnary)) encBool := by
+      (encProd encSharpThresholdInstance (encList encUnary)) encBool := by
     have hnet := (encSharpThresholdInstance_network_polyTime .id').comp
       (fst encSharpThresholdInstance (encList encUnary))
     have hbud := (encSharpThresholdInstance_budget_polyTime .id').comp
@@ -1371,7 +1293,7 @@ theorem SharpThresholdInfluence_mem_NP :
       (fst encSharpThresholdInstance (encList encUnary))
     have hlU := snd encSharpThresholdInstance (encList encUnary)
     have hlB : ComputableInPolyTime (fun q : SharpThresholdInstance × List ℕ => q.2)
-        (encPair encSharpThresholdInstance (encList encUnary)) (encList encNat) :=
+        (encProd encSharpThresholdInstance (encList encUnary)) (encList encNat) :=
       reencodeList hlU unary_to_binary
     have h1 := SharpThresholdNetwork.computableInPolyTime_isValidBool.comp hnet
     have h2 := binary_le' (unary_to_binary.comp ((length_list encUnary).comp hlU)) hbud
@@ -2010,14 +1932,14 @@ private theorem computableInPolyTime_sharpThresholdMain (d : ℕ) :
     have hsrc : ComputableInPolyTime
         (fun s : (VertexCoverInstance × ℕ) × ℕ =>
           s.1.1.graph.distinctVertices.length + s.2)
-        (encPair (encPair encVertexCoverInstance encUnary) encUnary) encNat :=
+        (encProd (encProd encVertexCoverInstance encUnary) encUnary) encNat :=
       unary_to_binary.comp
         (unary_add.comp ((hmV.comp (fst _ _)).comp (fst _ _) |>.prod (snd _ _)))
     have hdst : ComputableInPolyTime
         (fun s : (VertexCoverInstance × ℕ) × ℕ =>
           s.1.1.graph.distinctVertices.length + (VertexCover.properEdges s.1.1.graph).length +
             s.1.2)
-        (encPair (encPair encVertexCoverInstance encUnary) encUnary) encNat :=
+        (encProd (encProd encVertexCoverInstance encUnary) encUnary) encNat :=
       unary_to_binary.comp (unary_add.comp
         ((hmV_add_mE.comp (fst _ _)).comp (fst _ _) |>.prod ((snd _ _).comp (fst _ _))))
     exact hsrc.prod hdst
@@ -2026,7 +1948,7 @@ private theorem computableInPolyTime_sharpThresholdMain (d : ℕ) :
   exact encSharpThresholdInstance_mk_polyTime
     (encSharpThresholdNetwork_mk_polyTime
       (unary_add.comp (hmV_add_mE.prod hM))
-      ((listAppend (encPair encNat encNat)).comp (hedgesUW.prod hedgesWZ))
+      ((listAppend (encProd encNat encNat)).comp (hedgesUW.prod hedgesWZ))
       hthrs)
     (encVertexCoverInstance_k_polyTime .id') (unary_to_binary.comp hM)
 

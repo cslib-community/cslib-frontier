@@ -45,10 +45,10 @@ collisions. Instead, construction `(13.2)` of [BonehShoup2023], Section 13.2.1 (
   arbitrary-length `List Bool` messages without storing a hash key in `pk`:
   1. Key generation samples `(otvk, otsk) ← S.keyGen (otsParam H n)` at an injective parameter
      `otsParam H n > H.keyLen n + H.digestLen n` (`TreeSignature.coinParam`) and bundles `n` with
-     each key (`encPair encUnary encBits`).
+     each key (`encProd encUnary encBits`).
   2. Signing `msg` at index `0` samples `k ← {0, 1}^{H.keyLen n}`, pads `(k, H.eval n k msg)` to an
      `otsParam H n`-bit word `otsMsg H n k (H.eval n k msg)`, signs that word under `S.sign otsk` to
-     obtain `ots`, and returns `encPair encBits encBits (k, ots)`.
+     obtain `ots`, and returns `encProd encBits encBits (k, ots)`.
   3. Verification at index `0` checks `k.length == H.keyLen n` and verifies `ots` on
      `otsMsg H n k (H.eval n k msg)` under `otvk`, rejecting every index `u ≥ 1`.
 
@@ -237,14 +237,14 @@ attribute [local fun_prop] computableInPolyTime_otsMsg_eval_comp
 
 /-! ### The capacity-`1` fresh-key TCR hash-and-sign scheme -/
 
-/-- Total decoder for `(n, key)` words encoded with `encPair encUnary encBits`. -/
+/-- Total decoder for `(n, key)` words encoded with `encProd encUnary encBits`. -/
 @[expose]
-def keyDecoder : Decoder (encPair encUnary encBits) :=
+def keyDecoder : Decoder (encProd encUnary encBits) :=
   Decoder.unary.pair Decoder.bits
 
-/-- Total decoder for `(k, ots)` signature words encoded with `encPair encBits encBits`. -/
+/-- Total decoder for `(k, ots)` signature words encoded with `encProd encBits encBits`. -/
 @[expose]
-def sigDecoder : Decoder (encPair encBits encBits) :=
+def sigDecoder : Decoder (encProd encBits encBits) :=
   Decoder.bits.pair Decoder.bits
 
 /-- Translate a `(msg, sig)` word pair at parameter `n` into the underlying fixed-length
@@ -262,7 +262,7 @@ theorem computableInPolyTime_otsForgeryOf_comp (H : KeyedHashFamily) {α : Type}
     (hsig : ComputableInPolyTime sig input encBits) :
     ComputableInPolyTime
       (fun a => otsForgeryOf H (n a) (msg a) (sig a))
-      input (encPair encBits encBits) := by
+      input (encProd encBits encBits) := by
   have hparsed := hsig.trans sigDecoder.computableInPolyTime
   exact ((computableInPolyTime_otsMsg_eval_comp H hn hparsed.fst' hmsg).prod
     hparsed.snd').of_enc_eq fun _ => rfl
@@ -270,15 +270,15 @@ theorem computableInPolyTime_otsForgeryOf_comp (H : KeyedHashFamily) {α : Type}
 attribute [local fun_prop] computableInPolyTime_otsForgeryOf_comp
 
 /-- Sample a one-time key pair `(otvk, otsk) ← S.keyGen (otsParam H n)` and bundle `n` with each
-half via `encPair encUnary encBits`. -/
+half via `encProd encUnary encBits`. -/
 @[expose]
 def keyGen (S : SignatureScheme) (H : KeyedHashFamily) (n : ℕ) :
     ProbComp (List Bool × List Bool) := do
   let keys ← S.keyGen (otsParam H n)
-  return (encPair encUnary encBits (n, keys.1), encPair encUnary encBits (n, keys.2))
+  return (encProd encUnary encBits (n, keys.1), encProd encUnary encBits (n, keys.2))
 
 /-- Sign `msg` at index `0` by sampling a fresh `H.keyLen n`-bit key `k`, signing
-`otsMsg H n k (H.eval n k msg)` under `S.sign`, and returning `encPair encBits encBits (k, ots)`.
+`otsMsg H n k (H.eval n k msg)` under `S.sign`, and returning `encProd encBits encBits (k, ots)`.
 Returns `[]` for every index `u ≥ 1`. -/
 @[expose]
 noncomputable def sign (S : SignatureScheme) (H : KeyedHashFamily) (sk : List Bool) (u : ℕ)
@@ -287,7 +287,7 @@ noncomputable def sign (S : SignatureScheme) (H : KeyedHashFamily) (sk : List Bo
   if u = 0 then do
     let k ← BitString.sampleList (H.keyLen parsed.1)
     let ots ← S.sign parsed.2 (otsMsg H parsed.1 k (H.eval parsed.1 k msg))
-    return encPair encBits encBits (k, ots)
+    return encProd encBits encBits (k, ots)
   else
     pure []
 
@@ -304,7 +304,7 @@ def verify (S : SignatureScheme) (H : KeyedHashFamily) (pk : List Bool) (u : ℕ
       parsedSig.2
 
 theorem keyGen_ppt (S : SignatureScheme) (H : KeyedHashFamily) :
-    IsPPTOn encUnary (encPair encBits encBits) (keyGen S H) := by
+    IsPPTOn encUnary (encProd encBits encBits) (keyGen S H) := by
   ppt [keyGen]
 
 theorem sign_ppt (S : SignatureScheme) (H : KeyedHashFamily) :
@@ -315,7 +315,7 @@ theorem sign_ppt (S : SignatureScheme) (H : KeyedHashFamily) :
 theorem verify_polyTime (S : SignatureScheme) (H : KeyedHashFamily) :
     ComputableInPolyTime
       (fun p : List Bool × ℕ × List Bool × List Bool => verify S H p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encPair encBits encIndexedSignedMessage) encBool := by
+      (encProd encBits encIndexedSignedMessage) encBool := by
   polytime [verify]
 
 theorem verify_sign (S : SignatureScheme) (H : KeyedHashFamily)
@@ -373,7 +373,7 @@ theorem computableInPolyTime_finiteConfig_reqWord {k : ℕ} {Control α : Type} 
     {encIn : α ↪ List Bool} {cfg : α → FiniteConfig k Bool Control Unit}
     (hcfg : ComputableInPolyTime cfg encIn encFiniteConfig) :
     ComputableInPolyTime (fun a => ((cfg a).channels ()).1) encIn encBits :=
-  ((ComputableInPolyTime.pi_apply (encPair encBits (encBiTape encBool)) ()).comp
+  ((ComputableInPolyTime.pi_apply (encProd encBits (encBiTape encBool)) ()).comp
     (ComputableInPolyTime.finiteConfig_channels.comp hcfg)).fst'
 
 attribute [local fun_prop] computableInPolyTime_finiteConfig_reqWord
@@ -407,10 +407,10 @@ theorem computableInPolyTime_finiteConfig_cases {k : ℕ} {Control α β : Type}
           | .query () next => onQuery next a)
       encIn encOut := by
   refine (ComputableInPolyTime.finite_cases
-    (tagEncoding := encPair (encFinite (Option Control))
-      (encPair (encFinEnum (Option Bool))
-        (encPair (encFinEnum (Fin k → Option Bool))
-          (encPair (encFinite (Unit → Option Bool)) encBool))))
+    (tagEncoding := encProd (encFinite (Option Control))
+      (encProd (encFinEnum (Option Bool))
+        (encProd (encFinEnum (Fin k → Option Bool))
+          (encProd (encFinite (Unit → Option Bool)) encBool))))
     (tag := fun a => ((cfg a).tapes.state, (cfg a).tapes.inputSymbol,
       (cfg a).tapes.workTapeSymbols, (cfg a).answerSymbols, coin a))
     (branch := fun choice a =>
@@ -461,10 +461,10 @@ private theorem computableInPolyTime_simStep {k : ℕ} {Control : Type} [Finite 
     ComputableInPolyTime
       (fun q : (List Bool × (FiniteConfig k Bool Control Unit × Option (List Bool))) × Bool =>
         simStep machine q.1.1 q.1.2 q.2)
-      (encPair
-        (encPair encBits (encPair encFiniteConfig (encOption encBits)))
+      (encProd
+        (encProd encBits (encProd encFiniteConfig (encSilentOption encBits)))
         encBool)
-      (encPair encFiniteConfig (encOption encBits)) := by
+      (encProd encFiniteConfig (encSilentOption encBits)) := by
   unfold simStep
   refine (computableInPolyTime_finiteConfig_cases machine (by fun_prop) (by fun_prop)
     (by fun_prop) (fun _ _ _ => by fun_prop) (fun _ => ?_)).of_enc_eq fun _ => rfl
@@ -476,8 +476,8 @@ private theorem computableInPolyTime_simRun_raw {k : ℕ} {Control : Type} [Fini
     (machine : MultiTapePTM k Bool Control Unit) :
     ComputableInPolyTime
       (fun p : List Bool × List Bool × List Bool => simRun machine p.1 p.2.1 p.2.2)
-      (encPair encBits (encPair encBits encBits))
-      (encPair encBits (encOption encBits)) := by
+      (encProd encBits (encProd encBits encBits))
+      (encProd encBits (encSilentOption encBits)) := by
   obtain ⟨cCfg, hcCfg⟩ :=
     length_encFiniteConfig_le (k := k) (State := Control) (Oracle := Unit)
   let inv (p : List Bool × List Bool × List Bool) (consumed : List Bool)
@@ -485,9 +485,9 @@ private theorem computableInPolyTime_simRun_raw {k : ℕ} {Control : Type} [Fini
     FiniteConfig.SpaceBound p.1.length consumed.length p.2.1.length acc.1 ∧
       ∀ m₀, acc.2 = some m₀ → m₀.length ≤ consumed.length
   have hfold := (ComputableInPolyTime.foldlWith_spec
-    (encIn := encPair encBits (encPair encBits encBits))
+    (encIn := encProd encBits (encProd encBits encBits))
     (encP := encBits) (encA := encBool) (encL := encBits)
-    (encB := encPair encFiniteConfig (encOption encBits))
+    (encB := encProd encFiniteConfig (encSilentOption encBits))
     (par := fun p => p.2.1) (list := fun p => p.2.2)
     (init := fun p => (FiniteConfig.init machine.initial p.1, none))
     (step := simStep machine)
@@ -538,8 +538,8 @@ private theorem computableInPolyTime_simRun_raw {k : ℕ} {Control : Type} [Fini
   have hout : ComputableInPolyTime
       (fun acc : FiniteConfig k Bool Control Unit × Option (List Bool) =>
         (acc.1.tapes.output, acc.2))
-      (encPair encFiniteConfig (encOption encBits))
-      (encPair encBits (encOption encBits)) := by fun_prop
+      (encProd encFiniteConfig (encSilentOption encBits))
+      (encProd encBits (encSilentOption encBits)) := by fun_prop
   exact (hfold.trans hout).of_enc_eq fun _ => rfl
 
 /-- `simRun` is computable in plain polynomial time for every finite-control `MultiTapePTM`. -/
@@ -551,7 +551,7 @@ theorem computableInPolyTime_simRun_comp {k : ℕ} {Control α : Type} [Finite C
     (hreply : ComputableInPolyTime reply input encBits)
     (hcoins : ComputableInPolyTime coins input encBits) :
     ComputableInPolyTime (fun a => simRun machine (word a) (reply a) (coins a))
-      input (encPair encBits (encOption encBits)) :=
+      input (encProd encBits (encSilentOption encBits)) :=
   ((hword.prod (hreply.prod hcoins)).trans
     (computableInPolyTime_simRun_raw machine)).of_enc_eq fun _ => rfl
 
@@ -626,7 +626,7 @@ private theorem iterate_finiteStep_from_opt {k : ℕ} {Control : Type}
     (OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifOracle m))
         (fun req s => ProbComp.eval
-          ((scheme S H).indexedSigningOracle n (encPair encUnary encBits (n, otsk)) req s)))
+          ((scheme S H).indexedSigningOracle n (encProd encUnary encBits (n, otsk)) req s)))
       (OracleComp.iterate steps
         (machine.finiteStep
           (fun choices => choices <$> ProbOracleComp.sample (ProbComp.uniform Bool))
@@ -640,7 +640,7 @@ private theorem iterate_finiteStep_from_opt {k : ℕ} {Control : Type}
       | none, some m₀ =>
         (BitString.uniformList (H.keyLen n)).bind fun hashKey =>
           (ProbComp.eval (S.sign otsk (otsMsg H n hashKey (H.eval n hashKey m₀)))).map fun ots =>
-            ((coins.foldl (simStep machine ((encPair encBits encBits (hashKey, ots)).take limit))
+            ((coins.foldl (simStep machine ((encProd encBits encBits (hashKey, ots)).take limit))
               (cfg, none)).1, [(0, m₀)]) := by
   induction steps generalizing cfg qOpt with
   | zero => cases qOpt <;> simp [BitString.uniformList_zero, Probability.PMF.monad_pure_eq_pure]
@@ -662,7 +662,7 @@ private theorem iterate_finiteStep_from_opt {k : ℕ} {Control : Type}
       · let r := IndexedSignatureScheme.requestDecoder.decode (cfg.channels ()).1
         have hrefuse (s : List (ℕ × List Bool)) (hnot : ¬ (r.1 < 1 ∧ r.1 ∉ s.map Prod.fst)) :
             ProbComp.eval ((scheme S H).indexedSigningOracle n
-              (encPair encUnary encBits (n, otsk)) ((), (cfg.channels ()).1) s) =
+              (encProd encUnary encBits (n, otsk)) ((), (cfg.channels ()).1) s) =
             PMF.pure ([], s) := by
           simp only [IndexedSignatureScheme.indexedSigningOracle,
             show IndexedSignatureScheme.requestDecoder.decode (cfg.channels ()).1 = r from rfl,
@@ -671,10 +671,10 @@ private theorem iterate_finiteStep_from_opt {k : ℕ} {Control : Type}
         · simp only [Option.map_none, Option.toList_none]
           by_cases hr0 : r.1 = 0
           · have hq : ProbComp.eval ((scheme S H).indexedSigningOracle n
-                (encPair encUnary encBits (n, otsk)) ((), (cfg.channels ()).1) []) =
+                (encProd encUnary encBits (n, otsk)) ((), (cfg.channels ()).1) []) =
               (BitString.uniformList (H.keyLen n)).bind fun hashKey =>
                 (ProbComp.eval (S.sign otsk (otsMsg H n hashKey (H.eval n hashKey r.2)))).bind
-                  fun ots => PMF.pure (encPair encBits encBits (hashKey, ots), [(0, r.2)]) := by
+                  fun ots => PMF.pure (encProd encBits encBits (hashKey, ots), [(0, r.2)]) := by
               have hrPair : (0, r.2) = r := Prod.ext hr0.symm rfl
               simp only [IndexedSignatureScheme.indexedSigningOracle,
                 show IndexedSignatureScheme.requestDecoder.decode (cfg.channels ()).1 = r from rfl,
@@ -689,15 +689,15 @@ private theorem iterate_finiteStep_from_opt {k : ℕ} {Control : Type}
               exact (simFold_some machine [] cs (cfg.receive () next []) r.2).2
             have hlhs (hashKey ots cs : List Bool) :
                 (cs.foldl (simStep machine [])
-                  (cfg.receive () next ((encPair encBits encBits (hashKey, ots)).take limit),
+                  (cfg.receive () next ((encProd encBits encBits (hashKey, ots)).take limit),
                     some r.2)).1 =
                 ((bit :: cs).foldl
-                  (simStep machine ((encPair encBits encBits (hashKey, ots)).take limit))
+                  (simStep machine ((encProd encBits encBits (hashKey, ots)).take limit))
                   (cfg, none)).1 := by
               simp only [List.foldl_cons, simStep, hs, htr,
                 show IndexedSignatureScheme.requestDecoder.decode (cfg.channels ()).1 = r from rfl,
                 hr0, beq_self_eq_true, Option.isNone_none, Bool.and_self, ↓reduceIte,
-                (simFold_some machine ((encPair encBits encBits (hashKey, ots)).take limit) cs _
+                (simFold_some machine ((encProd encBits encBits (hashKey, ots)).take limit) cs _
                   r.2).1]
             have hih (cfg' : FiniteConfig k Bool Control Unit) := ih cfg' (some r.2)
             simp only [Option.map_some, Option.toList_some] at hih
@@ -733,18 +733,18 @@ def outDecoder : Decoder encIndexedSignedMessage :=
 
 /-- Total decoder for `tcrAdversary` saved state `(keys, coins)`. -/
 @[expose]
-def stateDecoder : Decoder (encPair (encPair encBits encBits) encBits) :=
+def stateDecoder : Decoder (encProd (encProd encBits encBits) encBits) :=
   (Decoder.bits.pair Decoder.bits).pair Decoder.bits
 
 /-- Bundled public key `(n, otvk)` passed to an adversary against `scheme` or `wordScheme`. -/
 @[expose]
 def simPkOf (n : ℕ) (otvk : List Bool) : List Bool :=
-  encPair encUnary encBits (n, otvk)
+  encProd encUnary encBits (n, otvk)
 
 /-- Encoded machine input `(n, simPkOf n otvk)` for a simulated adversary run. -/
 @[expose]
 def simWordOf (n : ℕ) (otvk : List Bool) : List Bool :=
-  encPair encUnary encBits (n, simPkOf n otvk)
+  encProd encUnary encBits (n, simPkOf n otvk)
 
 /-- Polynomial step/reply budget `c * ((simWordOf n otvk).length + 1) ^ d` on `(n, otvk)`. -/
 @[expose]
@@ -774,7 +774,7 @@ noncomputable def oneTimeForger {k : ℕ} {Control : Type}
       | some m₀ =>
         let ots ← List.take (sigBound n) <$>
           ProbOracleComp.query ((), otsMsg H n hashKey (H.eval n hashKey m₀))
-        let reply := (encPair encBits encBits (hashKey, ots)).take fuel
+        let reply := (encProd encBits encBits (hashKey, ots)).take fuel
         let r1 := simRun machine word reply coins
         let (_, msg, sig) := outDecoder.decode r1.1
         return otsForgeryOf H n msg sig
@@ -795,7 +795,7 @@ noncomputable def tcrAdversary {k : ℕ} {Control : Type}
     let fuel := simFuelOf c d n keys.1
     let coins ← BitString.sampleList fuel
     let r0 := simRun machine word [] coins
-    return (r0.2.getD [], encPair (encPair encBits encBits) encBits (keys, coins))
+    return (r0.2.getD [], encProd (encProd encBits encBits) encBits (keys, coins))
   find n stateWord hashKey := do
     let saved := stateDecoder.decode stateWord
     let keys := saved.1
@@ -809,7 +809,7 @@ noncomputable def tcrAdversary {k : ℕ} {Control : Type}
       return m₁
     | some m₀ =>
       let ots ← S.sign keys.2 (otsMsg H n hashKey (H.eval n hashKey m₀))
-      let reply := (encPair encBits encBits (hashKey, ots)).take fuel
+      let reply := (encProd encBits encBits (hashKey, ots)).take fuel
       let r1 := simRun machine word reply coins
       let (_, m₁, _) := outDecoder.decode r1.1
       return m₁
@@ -838,7 +838,7 @@ theorem isOraclePPT_oneTimeForger {k : ℕ} {Control : Type} [Finite Control]
     (H : KeyedHashFamily) {sigBound : ℕ → ℕ}
     (hsigBound : ComputableInPolyTime sigBound encUnary encUnary)
     (machine : MultiTapePTM k Bool Control Unit) (c d : ℕ) :
-    IsOraclePPT (encPair encBits encBits) (oneTimeForger H sigBound machine c d) := by
+    IsOraclePPT (encProd encBits encBits) (oneTimeForger H sigBound machine c d) := by
   apply IsOraclePPTOn.isOraclePPT
   unfold oneTimeForger
   option_match_to_elim
@@ -892,8 +892,8 @@ theorem succProbability_indexedEufCmaGame_le_of_machine {k : ℕ} {Control : Typ
       (OracleComp.interpret
         (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifOracle m)) oracle)
           (machine.runOracle
-            (c * ((encPair encUnary encBits input).length + 1) ^ d)
-            (encPair encUnary encBits input))).run s)
+            (c * ((encProd encUnary encBits input).length + 1) ^ d)
+            (encProd encUnary encBits input))).run s)
     (n : ℕ) :
     Game.succProbability (ProbComp.eval ((scheme S H).indexedEufCmaGame adversary n)) ≤
       Game.succProbability
@@ -922,7 +922,7 @@ theorem succProbability_indexedEufCmaGame_le_of_machine {k : ℕ} {Control : Typ
     | some _ =>
       outDecoder.decode
         (simRun machine (wordOf keys.1)
-          ((encPair encBits encBits (hashKey, ots)).take (fuelOf keys.1)) coins).1
+          ((encProd encBits encBits (hashKey, ots)).take (fuelOf keys.1)) coins).1
   let winIdx : (List Bool × List Bool) × List Bool × List Bool × List Bool → Bool :=
     fun (keys, coins, hashKey, ots) =>
       let out := finalOut keys coins hashKey ots
@@ -950,9 +950,9 @@ theorem succProbability_indexedEufCmaGame_le_of_machine {k : ℕ} {Control : Typ
     simp only [IndexedSignatureScheme.indexedEufCmaGame, scheme_keyGen, scheme_verify,
       capacity_guard_verify, keyGen, ProbOracleComp.eval_run_interpret, μ, pmf_norm]
     congr 1; funext keys
-    rw [hdecodeAdv (encPair encUnary encBits (n, keys.1)), OracleComp.interpret_map,
+    rw [hdecodeAdv (encProd encUnary encBits (n, keys.1)), OracleComp.interpret_map,
       StateT.run_map, _root_.PMF.monad_map_eq_map,
-      hmachine (n, encPair encUnary encBits (n, keys.1)) _ _ []]
+      hmachine (n, encProd encUnary encBits (n, keys.1)) _ _ []]
     erw [← machine.finiteRunFrom_take_runOracle (fuelOf keys.1) (wordOf keys.1)]
     have hiter := iterate_finiteStep_from_opt S H machine n keys.2 (fuelOf keys.1) (fuelOf keys.1)
       (FiniteConfig.init machine.initial (wordOf keys.1)) none
@@ -963,7 +963,7 @@ theorem succProbability_indexedEufCmaGame_le_of_machine {k : ℕ} {Control : Typ
       simWordOf, simPkOf, simFuelOf]
     cases ((coins.foldl (simStep machine [])
         (FiniteConfig.init machine.initial
-          (encPair encUnary encBits (n, encPair encUnary encBits (n, keys.1))), none)).2) <;>
+          (encProd encUnary encBits (n, encProd encUnary encBits (n, keys.1))), none)).2) <;>
       simp only [Option.map_none, Option.map_some, Option.toList_none, Option.toList_some,
         PMF.bind_const, _root_.PMF.map, pmf_norm]
   have hotsEq :
@@ -976,7 +976,7 @@ theorem succProbability_indexedEufCmaGame_le_of_machine {k : ℕ} {Control : Typ
     dsimp only [otsDist, winOts, finalOut, wordOf, pkOf, fuelOf, simWordOf, simPkOf, simFuelOf,
       otsForgeryOf]
     cases (simRun machine
-        (encPair encUnary encBits (n, encPair encUnary encBits (n, keys.1))) [] coins).2 with
+        (encProd encUnary encBits (n, encProd encUnary encBits (n, keys.1))) [] coins).2 with
     | none => simp only [Option.map_none, Option.toList_none, runWith_norm, pmf_norm]
     | some m₀ =>
       simp only [Option.map_some, Option.toList_some, SignatureScheme.oneTimeSigningOracle,
@@ -994,7 +994,7 @@ theorem succProbability_indexedEufCmaGame_le_of_machine {k : ℕ} {Control : Typ
     congr 1; funext keys; congr 1; funext coins; congr 1; funext hashKey
     dsimp only [otsDist, winTcr, finalOut, wordOf, pkOf, fuelOf, simWordOf, simPkOf, simFuelOf]
     cases (simRun machine
-        (encPair encUnary encBits (n, encPair encUnary encBits (n, keys.1))) [] coins).2 <;>
+        (encProd encUnary encBits (n, encProd encUnary encBits (n, keys.1))) [] coins).2 <;>
       simp only [_root_.PMF.map, pmf_norm]
   have hpointwise : ∀ sample ∈ μ.support,
       winIdx sample = true → winOts sample = true ∨ winTcr sample = true := by
@@ -1055,7 +1055,7 @@ theorem exists_reduction_indexedEufCmaGame_le (S : SignatureScheme) (H : KeyedHa
     {adversary : IndexedForger}
     (hadversary : IsOraclePPT encIndexedSignedMessage adversary) :
     ∃ (otForger : Forger) (tcrAdv : TargetCollisionFinder),
-      IsOraclePPT (encPair encBits encBits) otForger ∧
+      IsOraclePPT (encProd encBits encBits) otForger ∧
       tcrAdv.IsPPT ∧
       ∀ n, Game.succProbability (ProbComp.eval ((scheme S H).indexedEufCmaGame adversary n)) ≤
         Game.succProbability (ProbComp.eval (S.eufOneTimeGame otForger (otsParam H n))) +

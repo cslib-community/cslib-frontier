@@ -196,7 +196,7 @@ theorem computableInPolyTime_repEvalWord {α : Type} {encode : α ↪ List Bool}
     (hin₀ : ComputableInPolyTime inLen₀ encode encUnary)
     (hn : ComputableInPolyTime n encode encUnary)
     (heval₀ : ComputableInPolyTime (fun p : ℕ × List Bool => evalWord₀ p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     (hw : ComputableInPolyTime w encode encBits) :
     ComputableInPolyTime
       (fun a => repEvalWord (t a) (inLen₀ a) (evalWord₀ (n a)) (w a))
@@ -362,7 +362,7 @@ theorem isPPT_repEscapeInverter {t inLen₀ : ℕ → ℕ}
   refine IsPPTOn.isPPT <| (isPPTOn_sampleDyadicIndex (by fun_prop)).bind_with <|
     (ComputableInPolyTime.sampleList (by fun_prop)).bind_with ?_
   have hp := ComputableInPolyTime.id'
-    (encIn := encPair (encPair (encPair encUnary encBits) encUnary) encBits)
+    (encIn := encProd (encProd (encProd encUnary encBits) encUnary) encBits)
   have hidx := hp.fst'.snd'
   have hin := hin₀.comp hp.fst'.fst'.fst'
   have hzWord := ComputableInPolyTime.bitsReplaceRowWithInput hin (ht.comp hp.fst'.fst'.fst') hidx

@@ -160,7 +160,7 @@ variable [Finite State]
 
 /-- The encoding of tracked storage: the finite configuration and the unary head positions. -/
 noncomputable abbrev encTrackedCfg : FiniteCfg k Bool State × (Fin k → ℤ) ↪ List Bool :=
-  encPair encFiniteCfg (encPi encIntUnary)
+  encProd encFiniteCfg (encPi encIntUnary)
 
 /-- One tracked step of a fixed machine is polynomial-time: a finite case analysis on the
 control and the symbols read selects a fixed action. -/
@@ -180,7 +180,7 @@ theorem computableInPolyTime_trackedStep (tm : MultiTapeTM k Bool State) :
     rcases c with ⟨⟨_, _ | _, _, _, _⟩, _⟩ <;> rfl
   rw [heq]
   refine ComputableInPolyTime.finite_cases
-    (tagEncoding := encPair (encFinite _) (encPair (encFinEnum _) (encFinEnum _)))
+    (tagEncoding := encProd (encFinite _) (encProd (encFinEnum _) (encFinEnum _)))
     ((ComputableInPolyTime.finiteCfg_state.prod
       (ComputableInPolyTime.finiteCfg_inputSymbol.prod
         ComputableInPolyTime.finiteCfg_workTapeSymbols)).comp (.fst _ _))
@@ -232,20 +232,20 @@ private theorem length_encTracked_le : ∃ C : ℕ, ∀ (inputSize steps : ℕ)
   have hfin : (encFiniteCfg c.1).length ≤ C * (inputSize + steps + 0 + 1) := by
     refine le_trans ?_ (hC _ _ 0 (⟨c.1, Empty.elim⟩ : FiniteConfig k Bool State Empty)
       ⟨h.input, h.work, h.output, fun e => e.elim, fun e => e.elim⟩)
-    simp only [encFiniteConfig_apply, length_encPair]
+    simp only [encFiniteConfig_apply, length_encProd]
     lia
   have hpos : (encPi encIntUnary c.2).length ≤ k * (2 * (steps + 1) + 1) := by
     simpa using length_encPi_le encIntUnary c.2 (bound := steps + 1) fun i => by
       have := abs_le.mp (h.positions i)
       rw [length_encIntUnary]
       split <;> omega
-  simp only [length_encPair]
+  simp only [length_encProd]
   nlinarith
 
 /-- **The tracked run of a fixed machine is polynomial-time** in the input and the number of
 steps, written in unary. -/
 theorem computableInPolyTime_trackedRun (tm : MultiTapeTM k Bool State) :
-    ComputableInPolyTime (trackedRun tm) (encPair encBits encUnary)
+    ComputableInPolyTime (trackedRun tm) (encProd encBits encUnary)
       (encTrackedCfg) := by
   obtain ⟨C, hC⟩ := length_encTracked_le (k := k) (State := State)
   refine (ComputableInPolyTime.iterate_spec (ComputableInPolyTime.snd encBits encUnary)
@@ -255,14 +255,14 @@ theorem computableInPolyTime_trackedRun (tm : MultiTapeTM k Bool State) :
     (fun x => ⟨le_rfl, fun i => by simp [FiniteCfg.init, BiTape.spaceUsed, BiTape.nil,
       StackTape.length_nil], by simp [FiniteCfg.init], fun i => by simp⟩)
     (fun _ _ _ _ h => h.trackedStep)
-    (size := fun x => C * ((encPair encBits encUnary x).length +
-      (encPair encBits encUnary x).length + 1))
+    (size := fun x => C * ((encProd encBits encUnary x).length +
+      (encProd encBits encUnary x).length + 1))
     ((PolyBounded.const _).mul ((PolyBounded.self.add PolyBounded.self).add
       (PolyBounded.const 1))) ?_).1
   intro x i c hi hc
   refine (hC _ _ _ hc).trans (Nat.mul_le_mul_left C ?_)
-  have h1 := length_le_encPair_left encBits encUnary x
-  have h2 := length_le_encPair_right encBits encUnary x
+  have h1 := length_le_encProd_left encBits encUnary x
+  have h2 := length_le_encProd_right encBits encUnary x
   simp only [encBits_apply, encUnary_apply, List.length_replicate] at h1 h2
   lia
 

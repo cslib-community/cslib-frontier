@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.Entropy
+public import CslibFrontier.Probability.FDivergence
 public import CslibFrontier.Probability.StatisticalDistance
 public import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 public import Mathlib.InformationTheory.KullbackLeibler.Basic
@@ -45,7 +46,10 @@ Divergences are in nats and entropies in bits, so the bridges divide by `log 2`.
 
 * `Cslib.Probability.PMF.toReal_klDiv_toMeasure`: the finite-sum formula.
 * `Cslib.Probability.PMF.klDiv_toMeasure_ne_top_iff`: finiteness is support inclusion.
-* `Cslib.Probability.PMF.klDiv_toMeasure_map_le`: data processing for deterministic maps.
+* `Cslib.Probability.PMF.klDiv_toMeasure_eq_efDiv`: identification with `efDiv klFun ⊤`.
+* `Cslib.Probability.PMF.klDiv_toMeasure_bind_le`,
+  `Cslib.Probability.PMF.klDiv_toMeasure_map_le`: data processing under Markov kernels and
+  deterministic maps.
 * `Cslib.Probability.PMF.sum_mul_log_div_nonneg`, `.sum_mul_log_div_eq_zero_iff`: Gibbs.
 * `Cslib.Probability.PMF.entropy_le_sum_mul_surprisal`: entropy is at most cross-entropy.
 * `Cslib.Probability.PMF.entropy_le_logb_card_of_support_subset`: entropy is at most the
@@ -126,6 +130,64 @@ theorem klDiv_toMeasure_eq_ofReal [Fintype α] {p q : PMF α} (h : p.support ⊆
     klDiv p.toMeasure q.toMeasure =
       ENNReal.ofReal (∑ a, (p a).toReal * Real.log ((p a).toReal / (q a).toReal)) := by
   rw [← toReal_klDiv_toMeasure h, ENNReal.ofReal_toReal (klDiv_toMeasure_ne_top_iff.mpr h)]
+
+/-- Identification of Kullback–Leibler divergence on finite discrete distributions with the
+Csiszár `f`-divergence for `InformationTheory.klFun` and recession slope `⊤`. -/
+theorem klDiv_toMeasure_eq_efDiv [Finite α] (p q : PMF α) :
+    klDiv p.toMeasure q.toMeasure = efDiv InformationTheory.klFun ⊤ p q := by
+  let := Fintype.ofFinite α
+  by_cases h : p.support ⊆ q.support
+  · rw [klDiv_toMeasure_eq_ofReal h, efDiv_eq_tsum, tsum_fintype]
+    have hsum_eq :
+        ∑ a, (p a).toReal * Real.log ((p a).toReal / (q a).toReal) =
+          ∑ a, (q a).toReal * InformationTheory.klFun ((p a).toReal / (q a).toReal) := by
+      have hterm (a : α) :
+          (q a).toReal * InformationTheory.klFun ((p a).toReal / (q a).toReal) =
+            (p a).toReal * Real.log ((p a).toReal / (q a).toReal) +
+              (q a).toReal - (p a).toReal := by
+        by_cases hqa : q a = 0
+        · have hpa : p a = 0 :=
+            (PMF.apply_eq_zero_iff p a).mpr fun hap => (PMF.apply_eq_zero_iff q a).mp hqa (h hap)
+          simp [hqa, hpa]
+        · have hqpos : 0 < (q a).toReal := ENNReal.toReal_pos hqa (q.apply_ne_top a)
+          rw [InformationTheory.klFun_apply]
+          field_simp [hqpos.ne']
+      simp_rw [hterm, Finset.sum_sub_distrib, Finset.sum_add_distrib, sum_toReal,
+        add_sub_cancel_right]
+    rw [hsum_eq, ENNReal.ofReal_sum_of_nonneg fun a _ =>
+      mul_nonneg ENNReal.toReal_nonneg (InformationTheory.klFun_nonneg
+        (div_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg))]
+    refine Finset.sum_congr rfl fun a _ => ?_
+    rcases eq_or_ne (q a) 0 with hqa | hqa
+    · have hpa : p a = 0 :=
+        (PMF.apply_eq_zero_iff p a).mpr fun hap => (PMF.apply_eq_zero_iff q a).mp hqa (h hap)
+      simp [hqa, hpa]
+    · rw [efDivTerm_of_ne_zero _ _ hqa, ENNReal.ofReal_mul ENNReal.toReal_nonneg,
+        ENNReal.ofReal_toReal (q.apply_ne_top a)]
+  · have hkl : klDiv p.toMeasure q.toMeasure = ⊤ := by
+      by_contra hne
+      exact h (klDiv_toMeasure_ne_top_iff.mp hne)
+    rw [hkl, eq_comm, efDiv_eq_tsum, tsum_fintype, ENNReal.sum_eq_top]
+    obtain ⟨a, hap, haq⟩ := Set.not_subset.mp h
+    have hqa : q a = 0 := (PMF.apply_eq_zero_iff q a).mpr haq
+    have hpa : p a ≠ 0 := (PMF.mem_support_iff p a).mp hap
+    exact ⟨a, Finset.mem_univ _, by rw [hqa, efDivTerm_zero_right, ENNReal.top_mul hpa]⟩
+
+/-- **Data processing** for Kullback–Leibler divergence under a Markov kernel on a countable
+domain `α`, derived from Mathlib's `InformationTheory.klDiv_comp_right_le`. -/
+theorem klDiv_toMeasure_bind_le [Countable α] [MeasurableSpace β]
+    (p q : PMF α) (K : α → PMF β) :
+    klDiv (p.bind K).toMeasure (q.bind K).toMeasure ≤ klDiv p.toMeasure q.toMeasure := by
+  let κ : Kernel α β := ⟨fun a => (K a).toMeasure, measurable_of_countable _⟩
+  have : IsMarkovKernel κ := ⟨fun a => show IsProbabilityMeasure (K a).toMeasure from inferInstance⟩
+  have hbind (r : PMF α) : κ ∘ₘ r.toMeasure = (r.bind K).toMeasure := by
+    ext s hs
+    rw [Measure.comp_eq_sum_of_countable, Measure.sum_apply _ hs,
+      _root_.PMF.toMeasure_bind_apply r K s hs]
+    refine tsum_congr fun a => ?_
+    simp [κ, _root_.PMF.toMeasure_apply_singleton r a (measurableSet_singleton a)]
+  rw [← hbind p, ← hbind q]
+  exact klDiv_comp_right_le p.toMeasure q.toMeasure κ
 
 /-- **Data processing**: a deterministic map cannot increase the divergence of distributions on
 a countable type. -/

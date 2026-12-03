@@ -121,7 +121,7 @@ structure Companion (F : PrimeOrderGroupFamily) where
     ComputableInPolyTime add (encDescBitsPair F.encDesc) encBits
   /-- Multiplication by a binary natural number is computable in polynomial time. -/
   computableInPolyTime_smul :
-    ComputableInPolyTime smul (encPair F.encDesc (encPair encNat encBits)) encBits
+    ComputableInPolyTime smul (encProd F.encDesc (encProd encNat encBits)) encBits
 
 attribute [instance] Companion.addCommGroup Companion.module
 

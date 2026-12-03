@@ -56,17 +56,17 @@ variable {Symbol α : Type} {input : α ↪ List Bool} {enc : Symbol ↪ List Bo
   {T₁ S₁ T₂ S₂ T₃ S₃ : α → ℕ}
 
 private theorem stackTape_toList (enc : Symbol ↪ List Bool) :
-    ComputableInO StackTape.toList (encStackTape enc) (encList (encOption enc))
+    ComputableInO StackTape.toList (encStackTape enc) (encList (encSilentOption enc))
       (fun tape => (encStackTape enc tape).length)
       (fun tape => (encStackTape enc tape).length) :=
   of_eq fun _ => rfl
 
 /-- The head of a stack, with a blank default, in linear time and space. -/
 theorem stackTape_head (enc : Symbol ↪ List Bool) :
-    ComputableInO StackTape.head (encStackTape enc) (encOption enc)
+    ComputableInO StackTape.head (encStackTape enc) (encSilentOption enc)
       (fun tape => (encStackTape enc tape).length)
       (fun tape => (encStackTape enc tape).length) :=
-  ((headD' (enc := encOption enc) none).comp_linear (stackTape_toList enc)).of_enc_eq
+  ((headD' (enc := encSilentOption enc) none).comp_linear (stackTape_toList enc)).of_enc_eq
     fun tape => by cases tape with | mk values h => cases values <;> rfl
 
 /-- Removing the head of a stack, in linear time and space. -/
@@ -74,18 +74,18 @@ theorem stackTape_tail (enc : Symbol ↪ List Bool) :
     ComputableInO StackTape.tail (encStackTape enc) (encStackTape enc)
       (fun tape => (encStackTape enc tape).length)
       (fun tape => (encStackTape enc tape).length) :=
-  ((tail' (enc := encOption enc)).comp_linear (stackTape_toList enc)).of_enc_eq fun tape => by
+  ((tail' (enc := encSilentOption enc)).comp_linear (stackTape_toList enc)).of_enc_eq fun tape => by
     simp only [Function.comp_def, encStackTape_apply, StackTape.tail_toList]
 
 private theorem stackTape_cons_pair (enc : Symbol ↪ List Bool) :
     ComputableInO (fun p : Option Symbol × StackTape Symbol => StackTape.cons p.1 p.2)
-      (encPair (encOption enc) (encStackTape enc)) (encStackTape enc)
-      (fun p => (encPair (encOption enc) (encStackTape enc) p).length)
-      (fun p => (encPair (encOption enc) (encStackTape enc) p).length) := by
-  have hsymbol := fst (encOption enc) (encStackTape enc)
-  have hcells := (stackTape_toList enc).comp_linear (snd (encOption enc) (encStackTape enc))
+      (encProd (encSilentOption enc) (encStackTape enc)) (encStackTape enc)
+      (fun p => (encProd (encSilentOption enc) (encStackTape enc) p).length)
+      (fun p => (encProd (encSilentOption enc) (encStackTape enc) p).length) := by
+  have hsymbol := fst (encSilentOption enc) (encStackTape enc)
+  have hcells := (stackTape_toList enc).comp_linear (snd (encSilentOption enc) (encStackTape enc))
   have hcond := or' (optionIsSome hsymbol)
-    (not' ((ComputableInDegree.listIsEmpty (encOption enc)).inO_one.comp_linear hcells))
+    (not' ((ComputableInDegree.listIsEmpty (encSilentOption enc)).inO_one.comp_linear hcells))
   have hlist := hcond.ite (cons'.comp_linear (hsymbol.prod hcells)) (const [])
   refine (hlist.of_enc_eq fun p => ?_).mono 4 (fun p => ?_) fun p => ?_
   · rw [encStackTape_apply, StackTape.cons_toList]
@@ -94,7 +94,7 @@ private theorem stackTape_cons_pair (enc : Symbol ↪ List Bool) :
 
 /-- Prepend a computed cell to a computed stack, retaining its omission of trailing blanks. -/
 theorem stackTape_cons {symbol : α → Option Symbol} {tape : α → StackTape Symbol}
-    (hsymbol : ComputableInO symbol input (encOption enc) T₁ S₁)
+    (hsymbol : ComputableInO symbol input (encSilentOption enc) T₁ S₁)
     (htape : ComputableInO tape input (encStackTape enc) T₂ S₂) :
     ComputableInO (fun a => StackTape.cons (symbol a) (tape a)) input (encStackTape enc)
       (fun a => T₁ a + T₂ a) (fun a => S₁ a + S₂ a) :=
@@ -102,13 +102,14 @@ theorem stackTape_cons {symbol : α → Option Symbol} {tape : α → StackTape 
 
 private theorem biTape_parts (enc : Symbol ↪ List Bool) :
     ComputableInO (fun tape : BiTape Symbol => (tape.head, tape.left, tape.right))
-      (encBiTape enc) (encPair (encOption enc) (encPair (encStackTape enc) (encStackTape enc)))
+      (encBiTape enc) (encProd (encSilentOption enc) (encProd (encStackTape enc)
+        (encStackTape enc)))
       (fun tape => (encBiTape enc tape).length) (fun tape => (encBiTape enc tape).length) :=
   of_eq fun _ => rfl
 
 /-- Assemble a tape from its computed head and two sides. -/
 theorem biTape_mk {head : α → Option Symbol} {left right : α → StackTape Symbol}
-    (hhead : ComputableInO head input (encOption enc) T₁ S₁)
+    (hhead : ComputableInO head input (encSilentOption enc) T₁ S₁)
     (hleft : ComputableInO left input (encStackTape enc) T₂ S₂)
     (hright : ComputableInO right input (encStackTape enc) T₃ S₃) :
     ComputableInO (fun a => BiTape.mk (head a) (left a) (right a)) input (encBiTape enc)
@@ -117,7 +118,7 @@ theorem biTape_mk {head : α → Option Symbol} {left right : α → StackTape S
 
 /-- Read the current cell of a tape. -/
 theorem biTape_head (enc : Symbol ↪ List Bool) :
-    ComputableInO BiTape.head (encBiTape enc) (encOption enc)
+    ComputableInO BiTape.head (encBiTape enc) (encSilentOption enc)
       (fun tape => (encBiTape enc tape).length) (fun tape => (encBiTape enc tape).length) :=
   (biTape_parts enc).fst'
 
@@ -206,8 +207,8 @@ theorem finiteCfg_mk {word : α → List Bool} {state : α → Option State}
 private theorem finiteCfg_parts : ComputableInO
     (fun cfg : FiniteCfg k Bool State =>
       (cfg.input, cfg.state, cfg.inputPos.val, cfg.workTapes, cfg.output)) encFiniteCfg
-    (encPair encBits (encPair (encFinite (Option State))
-      (encPair encUnary (encPair (encPi (encBiTape encBool)) encBits))))
+    (encProd encBits (encProd (encFinite (Option State))
+      (encProd encUnary (encProd (encPi (encBiTape encBool)) encBits))))
     (fun cfg => (encFiniteCfg cfg).length) (fun cfg => (encFiniteCfg cfg).length) :=
   of_eq fun _ => rfl
 
@@ -243,7 +244,7 @@ theorem finiteCfg_output : ComputableInO (FiniteCfg.output (k := k) (State := St
 
 private theorem length_fields_le (cfg : FiniteCfg k Bool State) :
     cfg.input.length + cfg.inputPos.val + cfg.output.length ≤ (encFiniteCfg cfg).length := by
-  simp only [encFiniteCfg_apply, length_encPair, encBits_apply, encUnary_apply,
+  simp only [encFiniteCfg_apply, length_encProd, encBits_apply, encUnary_apply,
     List.length_replicate]
   omega
 
@@ -277,7 +278,7 @@ theorem finiteCfg_moveInputPos (move : SignType) : ComputableInO
       split_ifs with hc <;> simp only [decide_eq_true_eq] at hc <;> omega
     all_goals
       have hfields := length_fields_le cfg
-      simp only [Function.comp_def, length_encPair, encUnary_apply, List.length_replicate] at *
+      simp only [Function.comp_def, length_encProd, encUnary_apply, List.length_replicate] at *
       split_ifs <;> nlinarith
 
 /-- Execute fixed native actions on all work tapes, in linear time and space. -/
@@ -347,7 +348,7 @@ theorem finiteCfg_inputSymbol : ComputableInO (FiniteCfg.inputSymbol (k := k) (S
       (unaryPred'.comp_linear hpos))
   have hsymbol := (ComputableInDegree.unary_isZero.inO_one.comp_linear hpos).ite (const none)
     ((ComputableInDegree.head?_one (enc := encBool)).inO_one.comp_linear hcells)
-  refine (((ComputableInDegree.of_finite (encIn := encOption encBool)
+  refine (((ComputableInDegree.of_finite (encIn := encSilentOption encBool)
     (encMid := encFinEnum (Option Bool)) id).inO_one.comp_linear hsymbol).of_enc_eq
     fun cfg => congrArg _ (inputSymbol_eq cfg)).mono 3 (fun cfg => ?_) fun cfg => ?_
   all_goals split_ifs <;> omega
@@ -369,7 +370,7 @@ theorem finiteCfg_workTapeSymbols : ComputableInO
 transitions, in linear time and space. -/
 theorem finiteCfg_key : ComputableInO
     (fun cfg : FiniteCfg k Bool State => (cfg.state, cfg.inputSymbol, cfg.workTapeSymbols))
-    encFiniteCfg (encPair (encFinite _) (encPair (encFinEnum _) (encFinEnum _)))
+    encFiniteCfg (encProd (encFinite _) (encProd (encFinEnum _) (encFinEnum _)))
     (fun cfg => (encFiniteCfg cfg).length) (fun cfg => (encFiniteCfg cfg).length) :=
   (finiteCfg_state.prod (finiteCfg_inputSymbol.prod finiteCfg_workTapeSymbols)).mono 3
     (fun _ => by omega) fun _ => by omega

@@ -25,12 +25,9 @@ algorithm.
 
 * `Cslib.Quantum.patternAt`: measurement outcomes agreeing with a wire-bit pattern.
 * `Cslib.Quantum.patternProb`: the probability of an output pattern.
-* `Cslib.Quantum.GateCode.flipCodes`: terminal NOT gates on a list of wires.
 
 ## Main results
 
-* `Cslib.Quantum.GateCode.readBit_classicalRun_flipCodes`: distinct terminal NOTs flip exactly
-  the selected wires.
 * `Cslib.Quantum.onesProb_append_flipCodes_eq_patternProb`: convert a pattern to an all-one event.
 * `Cslib.Quantum.hadamardCount_append_flipCodes`: the conversion preserves the denominator.
 * `Cslib.Quantum.patternProb_partition`: the next bit partitions a prefix event.
@@ -86,48 +83,12 @@ theorem mem_patternAt_append {ps : List (ℕ × Bool)} {j : ℕ} {b : Bool}
 theorem patternProb_nonneg (m : ℕ) (gs : List GateCode) (ps : List (ℕ × Bool))
     (x : List Bool) : 0 ≤ patternProb m gs ps x := measureProb_nonneg _ _
 
-namespace GateCode
-
-/-- A NOT gate on each wire of `S`, in order. -/
-@[expose] def flipCodes (S : List ℕ) : List GateCode := S.map fun j => (false, j, [])
-
-@[simp] theorem length_flipCodes (S : List ℕ) : (flipCodes S).length = S.length := by
-  simp [flipCodes]
-
-/-- Flipping valid wires is a well-formed classical circuit. -/
-theorem isClassical_flipCodes {S : List ℕ} (hS : ∀ j ∈ S, j < m) :
-    IsClassical m (flipCodes S) := by
-  intro g hg
-  obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hg
-  exact ⟨rfl, by simpa [WellFormed] using hS j hj⟩
-
-/-- Appending NOT gates on valid wires keeps every gate well formed. -/
-theorem wellFormed_append_flipCodes {gs : List GateCode} (hgs : ∀ g ∈ gs, g.WellFormed m)
-    {S : List ℕ} (hS : ∀ j ∈ S, j < m) : ∀ g ∈ gs ++ flipCodes S, g.WellFormed m :=
-  List.forall_mem_append.mpr ⟨hgs, fun g hg => (isClassical_flipCodes hS g hg).2⟩
-
-/-- A list of distinct NOT gates flips exactly the selected bits. -/
-theorem readBit_classicalRun_flipCodes {S : List ℕ} (hS : S.Nodup)
-    (hvalid : ∀ j ∈ S, j < m) (x : Fin m → Bool) (c : ℕ) :
-    readBit (classicalRun (flipCodes S) x) c = (readBit x c ^^ decide (c ∈ S)) := by
-  induction S generalizing x with
-  | nil => simp [flipCodes]
-  | cons a S ih =>
-    obtain ⟨ha, hS⟩ := List.nodup_cons.mp hS
-    rw [show flipCodes (a :: S) = (false, a, []) :: flipCodes S from rfl, classicalRun_cons,
-      ih hS (fun j hj => hvalid j (List.mem_cons_of_mem a hj)), readBit_classicalStep]
-    by_cases hca : c = a
-    · subst hca
-      simp [ha, hvalid c List.mem_cons_self]
-    · simp [hca]
-
 /-- Terminal NOT gates use no Hadamards. -/
-@[simp] theorem hadamardCount_flipCodes (S : List ℕ) : hadamardCount (flipCodes S) = 0 := by
+@[simp] theorem GateCode.hadamardCount_flipCodes (S : List ℕ) :
+    hadamardCount (GateCode.flipCodes S) = 0 := by
   induction S with
   | nil => rfl
-  | cons a S ih => simpa [flipCodes] using ih
-
-end GateCode
+  | cons a S ih => simpa [GateCode.flipCodes] using ih
 
 /-- The zero wires form a sublist of the pattern's wires. -/
 theorem patternZeros_sublist (ps : List (ℕ × Bool)) :

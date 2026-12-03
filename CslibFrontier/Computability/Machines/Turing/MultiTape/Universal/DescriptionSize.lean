@@ -56,7 +56,7 @@ private lemma length_key_le {k Q : ℕ} {State : Type} (eS : State ↪ ℕ)
           obtain ⟨i, rfl⟩ := List.mem_ofFn.mp ho
           exact length_eSym_map_eBit_le (work i))
   have hq := hS q
-  simp only [eKey_apply, key, length_encPair, encUnary_apply, List.length_replicate]
+  simp only [eKey_apply, key, length_encProd, encUnary_apply, List.length_replicate]
   omega
 
 private lemma length_action_le {k Q : ℕ} {State : Type} (eS : State ↪ ℕ)
@@ -75,24 +75,24 @@ private lemma length_action_le {k Q : ℕ} {State : Type} (eS : State ↪ ℕ)
     rcases a.state with _ | q
     · simp [eSym]
     · have := hS q
-      simp only [Option.map_some, eSym, encOption_some, List.length_cons, encUnary_apply,
+      simp only [Option.map_some, eSym, encSilentOption_some, List.length_cons, encUnary_apply,
         List.length_replicate]
       omega
   have hmove : (encSign a.inputTape).length ≤ 1 := by
     rcases a.inputTape with _ | _ | _ <;> simp [encSign]
-  simp only [eAct_apply, Act.ofAction, Action.map, length_encPair]
+  simp only [eAct_apply, Act.ofAction, Action.map, length_encProd]
   omega
 
 private lemma length_transition_le {k Q : ℕ} {State : Type} (eS : State ↪ ℕ)
     (hS : ∀ q, eS q < Q) (tm : MultiTapeTM k Bool State)
     (e : State × Option Bool × (Fin k → Option Bool)) :
-    (encPair eKey eAct
+    (encProd eKey eAct
       (key (eS e.1) (e.2.1.map eBit) (Option.map eBit ∘ e.2.2),
         .ofAction ((tm.tr e.1 e.2.1 e.2.2).map eS eBit))).length ≤
       5 * Q + 44 * k + 22 := by
   have hk := length_key_le eS hS e.1 e.2.1 e.2.2
   have ha := length_action_le eS hS (tm.tr e.1 e.2.1 e.2.2)
-  simp only [length_encPair]
+  simp only [length_encProd]
   omega
 
 /-- A complete unary-description bound for a binary machine with `k` work tapes and fewer than
@@ -111,12 +111,12 @@ theorem descLen_desc_le {k Q : ℕ} {State : Type} [Fintype State]
     simpa only [Fintype.card_fin] using
       Fintype.card_le_of_injective (fun q => (⟨eS q, hS q⟩ : Fin Q)) fun a b hab =>
         eS.injective (Fin.ext_iff.mp hab)
-  have htable : (encList (encPair eKey eAct)
+  have htable : (encList (encProd eKey eAct)
       ((Finset.univ : Finset (State × Option Bool × (Fin k → Option Bool))).toList.map
         fun e => (key (eS e.1) (e.2.1.map eBit) (Option.map eBit ∘ e.2.2),
           .ofAction ((tm.tr e.1 e.2.1 e.2.2).map eS eBit)))).length ≤
         (Q * 3 * 3 ^ k) * (10 * Q + 88 * k + 45) := by
-    refine (length_encList_le (encPair eKey eAct) _ (b := 5 * Q + 44 * k + 22) ?_).trans ?_
+    refine (length_encList_le (encProd eKey eAct) _ (b := 5 * Q + 44 * k + 22) ?_).trans ?_
     · intro entry hentry
       obtain ⟨e, -, rfl⟩ := List.mem_map.mp hentry
       exact length_transition_le eS hS tm e
@@ -127,7 +127,7 @@ theorem descLen_desc_le {k Q : ℕ} {State : Type} [Fintype State]
         simpa only [Nat.mul_assoc] using Nat.mul_le_mul_right (3 * 3 ^ k) hstateCard
       exact Nat.mul_le_mul hcount (by omega)
   have hq := hS tm.q₀
-  simp only [descLen, desc, eDesc_apply, length_encPair, encUnary_apply,
+  simp only [descLen, desc, eDesc_apply, length_encProd, encUnary_apply,
     List.length_replicate, descSizeBound]
   omega
 

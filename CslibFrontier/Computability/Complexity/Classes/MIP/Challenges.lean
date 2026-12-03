@@ -56,7 +56,7 @@ theorem isPPTOn_sampleTableauChallenges {α : Type} {enc : α ↪ List Bool}
     {R p precision : α → ℕ} (hR : ComputableInPolyTime R enc encUnary)
     (hp : ComputableInPolyTime p enc encUnary)
     (hprec : ComputableInPolyTime precision enc encUnary) :
-    IsPPTOn enc (encPair (encList encUnary) (encList encUnary))
+    IsPPTOn enc (encProd (encList encUnary) (encList encUnary))
       (fun a => sampleTableauChallenges (R a) (p a) (precision a)) := by
   have hsize {f : α → ℕ} (h : ComputableInPolyTime f enc encUnary) :
       ComputableInPolyTime (fun a => (f a).size) enc encUnary :=

@@ -171,7 +171,7 @@ theorem exists_thresholdCounts_algorithm :
     (T := fun F => 2 ^ (A * (workSize F + 1) / Nat.sqrt (Nat.log 2 (workSize F + 2))))
     (e := e) (b := b) hc
     (ComputableInPolyTime.range.comp (ComputableInPolyTime.unary_add'
-      ((ComputableInPolyTime.length_list (encList (encPair encNat encBool))).comp
+      ((ComputableInPolyTime.length_list (encList (encProd encNat encBool))).comp
         (ComputableInPolyTime.snd encUnary encCNF)) (.const 2)))
     (fun _ => Nat.one_le_two_pow)
   exact ⟨A, d, hd⟩

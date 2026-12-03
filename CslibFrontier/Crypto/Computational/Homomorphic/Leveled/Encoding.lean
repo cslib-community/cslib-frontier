@@ -41,14 +41,14 @@ open Turing.MultiTapeTM
 /-- Encode every public key and adjacent encrypted link, with no unencrypted secret key. -/
 def encPublicKey :
     (List (List Bool) × List (List (List Bool))) ↪ List Bool :=
-  encPair (encList encBits) (encList (encList encBits))
+  encProd (encList encBits) (encList (encList encBits))
 
 /-- Decode every public string; framing errors retain the standard total-decoder behavior. -/
 def publicKeyDecoder : Decoder encPublicKey :=
   (Decoder.bits.list).pair (Decoder.bits.list.list)
 
 /-- Encode the initial and final secret, independently of the length of the public key chain. -/
-def encSecretKey : (List Bool × List Bool) ↪ List Bool := encPair encBits encBits
+def encSecretKey : (List Bool × List Bool) ↪ List Bool := encProd encBits encBits
 
 /-- Decode the two private endpoint secrets from any bit string. -/
 def secretKeyDecoder : Decoder encSecretKey := Decoder.bits.pair Decoder.bits
@@ -71,6 +71,6 @@ def secretKeyDecoder : Decoder encSecretKey := Decoder.bits.pair Decoder.bits
 `n` is framed before the public-key word `pk`, the pair `(1ⁿ, pk)` is framed again, and the raw
 coin tape `tape` follows unframed, with no tag bits. -/
 abbrev encChooseCoinsInput : (ℕ × List Bool) × List Bool ↪ List Bool :=
-  encPair (encPair encUnary encBits) encBits
+  encProd (encProd encUnary encBits) encBits
 
 end Cslib.Crypto.Homomorphic.Leveled

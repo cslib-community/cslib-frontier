@@ -275,7 +275,7 @@ end CommRing
 
 section Field
 
-variable [Field K] [CharZero K]
+variable [Field K] [Infinite K]
 
 /-- **Rank of `Q`** ([Pass][Pass2026], Lemma 4.1 and Lemma 2.3): each of the `6 d` factors has
 rank at most `a + b - 1`. -/

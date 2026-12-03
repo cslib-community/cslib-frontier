@@ -64,6 +64,8 @@ tends to `vertexCoefficient d = arccos (2 √(d - 1) / d) / π`.
 open MeasureTheory ProbabilityTheory Real Set
 open scoped RealInnerProductSpace Interval
 
+open SimpleGraph (closedBall closedBall_mono)
+
 namespace Cslib.Circuits.Frontier.Gaussian
 
 variable {V E : Type*} [Fintype V] (G : Multigraph V E)
@@ -105,21 +107,13 @@ theorem vertexScore_congr {v : V} {ω ω' : V → ℝ}
     vertexScore G q R ω v = vertexScore G q R ω' v :=
   inner_toLp_congr (fun _ hz => unitKernelRow_eq_zero_of_lt (lt_of_not_ge hz)) h
 
-omit [Fintype V] in
-/-- The closed ball of radius `R` lies in the closed ball of radius `R + 1`. -/
-private theorem closedBall_subset_succ (v : V) (R : ℕ) :
-    closedBall G.toSimpleGraph v R ⊆ closedBall G.toSimpleGraph v (R + 1) :=
-  fun _ (hz : G.toSimpleGraph.edist v _ ≤ R) =>
-    (show G.toSimpleGraph.edist v _ ≤ ((R + 1 : ℕ) : ℕ∞) from
-      hz.trans (by exact_mod_cast Nat.le_succ R))
-
 /-- **Locality.** An event about the score of `v` depends only on the coordinates of the sample
 in the closed ball of radius `R + 1` around `v`. -/
 theorem dependsOn_vertexEvent (q : ℝ) (R : ℕ) (p : ℝ → Prop) (v : V) :
     DependsOn (· ∈ vertexEvent G q R p v) (closedBall G.toSimpleGraph v (R + 1)) := by
   intro ω ω' hω
   simp only [vertexEvent, mem_ofPred_eq]
-  rw [vertexScore_congr fun z hz => hω z (closedBall_subset_succ v R hz)]
+  rw [vertexScore_congr fun z hz => hω z (closedBall_mono (Nat.le_succ R) hz)]
 
 /-- **Locality.** Whether a threshold crosses an edge depends only on the coordinates of the
 sample in the closed ball of radius `R + 1` around its source. -/
@@ -127,7 +121,7 @@ theorem dependsOn_crossingEvent (q : ℝ) (R : ℕ) (t : ℝ) (e : E) :
     DependsOn (· ∈ crossingEvent G q R t e) (closedBall G.toSimpleGraph (G.src e) (R + 1)) := by
   intro ω ω' hω
   simp only [crossingEvent, mem_ofPred_eq]
-  rw [vertexScore_congr fun z hz => hω z (closedBall_subset_succ _ R hz),
+  rw [vertexScore_congr fun z hz => hω z (closedBall_mono (Nat.le_succ R) hz),
     vertexScore_congr fun z hz => hω z (closedBall_tgt_subset e R hz)]
 
 /-- **One edge.** In a loopless multigraph of maximum degree `d ≥ 2`, let `ρ` be at most the

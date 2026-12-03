@@ -82,7 +82,7 @@ theorem numberCopy_injective : Function.Injective numberCopy :=
 /-- Numbering copies is polynomial-time without expanding the original binary label. -/
 @[fun_prop]
 theorem computableInPolyTime_numberCopy :
-    ComputableInPolyTime numberCopy (encPair encNat (encPair encUnary encUnary)) encNat := by
+    ComputableInPolyTime numberCopy (encProd encNat (encProd encUnary encUnary)) encNat := by
   unfold numberCopy copyCodec
   fun_prop
 
@@ -109,7 +109,7 @@ theorem isVerifier : IsVerifier encCNF Polynomial.X verifier ThreeSATThree := by
 /-- The width/occurrence tests and SAT evaluation run in native polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encCNF encBits) encBool := by
+    ComputableInPolyTime verifier (encProd encCNF encBits) encBool := by
   fun_prop [verifier]
 
 /-- 3SAT-3 belongs to NP under the ordinary binary CNF encoding. -/

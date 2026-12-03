@@ -17,6 +17,8 @@ import all CslibFrontier.Crypto.Computational.MLDSA.SigningHedges
 import all CslibFrontier.Crypto.Computational.MLDSA.QuantumSigning
 import all CslibFrontier.Crypto.Computational.MLDSA.FIPS204Signing
 import all CslibFrontier.Crypto.Computational.MLDSA.DigestSigningQueries
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Erasing rejected commitment writes in one ML-DSA signing request
@@ -256,28 +258,20 @@ private theorem score_freshMaskDraw (s : Level) (H : Xofs) (A : PublicMatrix s)
       | none => miss := by
   classical
   intro G bits μ
-  rw [← PMF.uniformOfFintype_map_equiv bits, PMF.bind_map]
-  simp only [freshMaskDraw, draw, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind]
-  apply congrArg (PMF.bind (PMF.uniformOfFintype (FixedBytes (digestBytes s))) ·)
-  funext d
+  simp only [freshMaskDraw, draw]
+  relabel_uniform bits with d
   have same : G.sampleInBall s d.toList = H.sampleInBall s d.toList := challenge_off H s D d
   split
   · rename_i hg
-    have hc := same.symm.trans hg
-    simp only [PMF.bind_bind, PMF.pure_bind, Function.comp_def, bits, Equiv.symm_apply_apply,
-      attemptResult, hc, finishSigningAttempt, Option.bind_eq_bind, Option.bind_none, terminalReply]
+    simp only [pmf_norm, bits, Equiv.symm_apply_apply, attemptResult, same.symm.trans hg,
+      finishSigningAttempt, Option.bind_eq_bind, Option.bind_none, terminalReply]
     rfl
   · rename_i c hg
-    have hc := same.symm.trans hg
-    simp only [PMF.bind_bind, PMF.pure_bind, Function.comp_def, bits, Equiv.symm_apply_apply,
-      attemptResult, hc]
-    apply congrArg (PMF.bind μ ·)
-    funext y
+    simp only [pmf_norm, bits, Equiv.symm_apply_apply, attemptResult, same.symm.trans hg]
+    peel_binds y
     rw [score_recordBytes]
     cases h : compressedResponse s.params (hintLimit s) sk.s₁ sk.s₂ sk.t₀ y (moduleSISMap A y)
-        (Vector.ofFn c).get with
-    | none => simp [finishSigningAttempt, h, terminalReply]
-    | some sig => simp [finishSigningAttempt, h, terminalReply]
+        (Vector.ofFn c).get <;> simp [finishSigningAttempt, h, terminalReply]
 
 private theorem erase_eq_freshMaskDraw (s : Level) (H : Xofs) (A : PublicMatrix s)
     (sk : PrivateKey s) (m : BitString 512)
@@ -297,13 +291,10 @@ private theorem erase_eq_freshMaskDraw (s : Level) (H : Xofs) (A : PublicMatrix 
   classical
   intro G bits μ
   induction xs with
-  | nil =>
-    simp only [List.length_nil, runRegisterRetries, List.findSomeM?_nil, PMF.monad_pure_eq_pure,
-      PMF.pure_bind]
+  | nil => simp only [List.length_nil, runRegisterRetries, List.findSomeM?_nil, pmf_norm]
   | cons x xs ih =>
     rw [List.length_cons, runRetries, runRegisterRetries, List.findSomeM?_cons]
-    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind,
-      Bool.false_eq_true, ↓reduceIte]
+    simp only [pmf_norm, Bool.false_eq_true, ↓reduceIte]
     let miss := runRetries μ (PMF.uniformOfFintype _) (maskCommitmentAddress s A m)
       (attemptResult s H A sk) done false xs.length D
     let ret w (d : FixedBytes (digestBytes s)) r := done (Function.update D
@@ -311,14 +302,10 @@ private theorem erase_eq_freshMaskDraw (s : Level) (H : Xofs) (A : PublicMatrix 
     trans (freshMaskDraw s A sk G).bind (fun
       | none => miss | some t => ret t.point t.digest t.reply)
     · rw [score_freshMaskDraw]
-      apply congrArg (PMF.bind _ ·)
-      funext v
-      apply congrArg (PMF.bind _ ·)
-      funext y
-      cases e : attemptResult s H A sk y v <;>
+      peel_binds v y
+      cases attemptResult s H A sk y v <;>
         simp only [ret, bits, Equiv.apply_symm_apply, maskCommitmentAddress, miss, μ]
-    · apply congrArg (PMF.bind _ ·)
-      funext t
+    · peel_binds t
       cases t with
       | none => exact ih
       | some t => simp only [PMF.pure_bind, ret]
@@ -343,15 +330,13 @@ private theorem registerRequest_eq_signingCall (s : Level) (H base : Xofs)
   have mEq : List.ofFn m = G.representativeFromTr sk.tr fmt := BitString.ofFn_ofList
     (by simp only [Xofs.representativeFromTr, Keccak.length_bytesToBitsLE, G.h256.length_read])
   by_cases ctx : 255 < q.context.length
-  · simp only [registerRequest, signingCall, ctx, ↓reduceIte, PMF.monad_pure_eq_pure, PMF.pure_bind]
+  · simp only [registerRequest, signingCall, ctx, ↓reduceIte, pmf_norm]
     exact agree D none _ rfl rfl
-  · simp only [registerRequest, signingCall, ctx, ↓reduceIte, installedAttempt_eq,
-      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind]
+  · simp only [registerRequest, signingCall, ctx, ↓reduceIte, installedAttempt_eq, pmf_norm]
     have runs := erase_eq_freshMaskDraw s H A sk m D done (List.range 814)
     rw [List.length_range] at runs
     refine runs.trans ?_
-    apply congrArg (PMF.bind ((List.range 814).findSomeM? fun _ => freshMaskDraw s A sk G) ·)
-    funext t
+    peel_binds t
     cases t with
     | none =>
       simp only [PMF.pure_bind]
@@ -439,19 +424,16 @@ private theorem scored_no_sign (C : QuantumSigningForger) (s : Level) (base : Xo
     simp only [PFunctor.FreeM.bind_eq_bind]
     rcases cmd with coin | cmd | ask
     · simp only [expansionContinuation, scored_eq_measured,
-        measured_coin (C := C) (coin := coin) (k := k),
-        ProbOracleComp.runWith, OracleComp.runWith_bind, OracleComp.runWith_query,
-        OracleComp.sumHandler, PMF.bind_map, PMF.bind_bind, Function.comp_def]
-      exact congrArg (PMF.bind _ ·)
-        (funext fun i => (scored_eq_measured ..).symm.trans (ih i (tail i) d st))
+        measured_coin (C := C) (coin := coin) (k := k), ProbOracleComp.runWith,
+        OracleComp.runWith_bind, OracleComp.runWith_query, OracleComp.sumHandler, pmf_norm]
+      peel_binds i
+      exact (scored_eq_measured ..).symm.trans (ih i (tail i) d st)
     · simp only [ProbOracleComp.runWith, OracleComp.runWith_bind, OracleComp.runWith_query,
         OracleComp.sumHandler, programmedCommands, statefulSigningCommands,
         expansionContinuation, scored_eq_measured,
-        measured_step (C := C) (q := .inr (.inl cmd)) (k := k), deviceCommand,
-        PMF.bind_map, PMF.bind_bind, Function.comp_def, pmf_norm]
-      apply congrArg (PMF.bind _ ·)
-      funext ⟨bits, next⟩
-      exact (scored_eq_measured ..).symm.trans (ih bits (tail bits) next st)
+        measured_step (C := C) (q := .inr (.inl cmd)) (k := k), deviceCommand, pmf_norm]
+      peel_binds r
+      exact (scored_eq_measured ..).symm.trans (ih r.1 (tail r.1) r.2 st)
     · simp [isSigningCall] at fits
 
 /-- For a forger whose first instruction requests the only signature, the terminal-write
@@ -479,11 +461,9 @@ theorem freshDigestSigningCall_eq_freshMaskSigning_of_single_call
     | some A =>
       simp only [ha, runProgrammed, runSigningProgram, first, ProbOracleComp.runWith,
         OracleComp.runWith_bind, OracleComp.runWith_query, OracleComp.sumHandler,
-        programmedCommands, statefulSigningCommands, PMF.map_bind, PMF.bind_map,
-        Function.comp_def, pmf_norm]
-      apply congrArg (PMF.bind _ ·)
-      funext ⟨r, state⟩
-      exact scored_no_sign C s G A keys sk (k r) (last r) C.initialDevice state
+        programmedCommands, statefulSigningCommands, pmf_norm]
+      peel_binds x
+      exact scored_no_sign C s G A keys sk (k x.1) (last x.1) C.initialDevice x.2
 
 end QuantumSigningForger
 end Cslib.Crypto.MLDSA.FIPS204

@@ -575,9 +575,8 @@ theorem size_program (κ : ℕ) : (program κ).size = κ + 71 := by
     induction κ with
     | zero => rfl
     | succ κ ih => simp [power, ih]
-  simp only [program, setup, calculate, NatLog.program, NatLog.body, NatSqrt.program,
-    NatSqrt.body, NatClog.program, NatClog.body, Code.size.eq_2, Code.size, Nat.reduceAdd, hp,
-    Code.size_rename]
+  change setup.size + ((power κ).size + calculate.size) = κ + 71
+  have : setup.size + calculate.size = 70 := by decide
   omega
 
 /-- The code is the same at every word width. -/

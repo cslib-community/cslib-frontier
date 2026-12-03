@@ -382,7 +382,7 @@ private theorem delMoveReadStRkGenProg_step {c U V w n_max base b loc_last : ℕ
     rKeyAtGenProg_spec henv hseed hrep hb hll hbp_ll (s := s)
   rw [delMoveReadStRkGenProg, hwp1]
   exact .mono (.bind ⟨hst_l, hres_l, hmc_l.le, hvp_l⟩ <|
-    .bind ⟨hrk_st, hrk_res, hrk_mc, hrk_vp⟩ <| .pure _ _) (by omega)
+    .bind ⟨hrk_st, hrk_res, hrk_mc, hrk_vp⟩ <| .pure _ _)
 
 private theorem readLiveFpAtGenProg_step {c U V w n_max base b loc_last : ℕ}
     {θ : SeedWhp c U n_max} {fs : FastState} {s : Memory.State}
@@ -406,7 +406,6 @@ private theorem readLiveFpAtGenProg_step {c U V w n_max base b loc_last : ℕ}
     fpAtGenProg_spec henv hseed hrep hb hll hbp_ll (salt := fs.bktSalt b) (s := s)
   rw [readLiveFpAtGenProg, hwp1]
   exact .mono (.bind ⟨hs1_st, hs1_res, hs1_mc.le, hs1_vp⟩ ⟨hfp1_st, hfp1_res, hfp1_mc, hfp1_vp⟩)
-    (by omega)
 
 /-- Read `(st_last, (rKey_last, (fp_live_last, fp_cand_last)))` for `fastDeleteMoveLastGenProg`
 without mutating memory. -/
@@ -454,7 +453,7 @@ theorem delMoveReadInfoGenProg_spec {c U V w n_max base b loc_last : ℕ}
     unfold delMoveReadInfoGenProg readCandFpAtGenProg
     exact .mono (.bind hsr <| .bind hfl <|
       .bind (.bind ⟨hcs_st, hcs_res, hcs_mc.le, hcs_vp⟩ ⟨hfp2_st, hfp2_res, hfp2_mc, hfp2_vp⟩) <|
-      .pure _ _) (by omega)
+      .pure _ _)
   exact ⟨htot.clientState_eq, htot.clientResult_eq, htot.memoryCost_le, htot.validProg⟩
 
 theorem realizes_delMoveReadInfoGen :

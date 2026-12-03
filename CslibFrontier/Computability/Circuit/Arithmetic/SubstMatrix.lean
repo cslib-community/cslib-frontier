@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.VP
+public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant
 public import Mathlib.Data.Matrix.Block
 
 /-!
@@ -27,6 +27,14 @@ permanents and generic determinants.
   `C c`.
 * `Cslib.Circuits.Arithmetic.IsSubstMatrix`: a matrix over `MvPolynomial σ K` whose entries satisfy
   `IsSubstEntry`.
+
+## Main results
+
+* `Cslib.Circuits.Arithmetic.IsSubstMatrix.map_projection_genericMatrix`: entrywise projection of
+  `genericMatrix K m` produces a specialization matrix.
+* `Cslib.Circuits.Arithmetic.IsSubstMatrix.exists_projection_map_genericMatrix`: every square
+  specialization matrix on a finite type `α` is, up to reindexing, an entrywise projection of
+  `genericMatrix K (Fintype.card α)`.
 
 ## References
 
@@ -111,6 +119,27 @@ theorem submatrix {α β α' β' : Type*} {M : Matrix α β (MvPolynomial σ K)}
     (hM : IsSubstMatrix M) (f : α' → α) (g : β' → β) :
     IsSubstMatrix (M.submatrix f g) :=
   fun i j => hM (f i) (g j)
+
+/-- Specializing `genericMatrix K m` entrywise by a projection `ρ` produces a specialization
+matrix. -/
+theorem map_projection_genericMatrix {m : ℕ} (ρ : Fin (m * m) → σ ⊕ K) :
+    IsSubstMatrix ((genericMatrix K m).map (projection ρ)) :=
+  fun i j => ⟨ρ (finProdFinEquiv (i, j)), by
+    simp only [Matrix.map_apply, genericMatrix, Matrix.of_apply, projection_X]⟩
+
+/-- Every square specialization matrix on a finite type `α` is, after reindexing to
+`Fin (Fintype.card α)`, the entrywise projection of `genericMatrix K (Fintype.card α)`. -/
+theorem exists_projection_map_genericMatrix {α : Type*} [Fintype α]
+    {M : Matrix α α (MvPolynomial σ K)} (hM : IsSubstMatrix M) :
+    ∃ ρ : Fin (Fintype.card α * Fintype.card α) → σ ⊕ K,
+      (genericMatrix K (Fintype.card α)).map (projection ρ) =
+        M.submatrix (Fintype.equivFin α).symm (Fintype.equivFin α).symm := by
+  choose ρ hρ using hM
+  let e := (Fintype.equivFin α).symm
+  refine ⟨fun idx => let pq := finProdFinEquiv.symm idx; ρ (e pq.1) (e pq.2),
+    Matrix.ext fun i j => ?_⟩
+  simpa only [Matrix.map_apply, genericMatrix, Matrix.of_apply, projection_X,
+    Matrix.submatrix_apply, Equiv.symm_apply_apply] using hρ (e i) (e j)
 
 end IsSubstMatrix
 

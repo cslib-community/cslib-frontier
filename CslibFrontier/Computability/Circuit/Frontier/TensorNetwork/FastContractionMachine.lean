@@ -98,21 +98,21 @@ variable {T : Type}
 precision in unary, the coefficients of the modulus in binary and the number of rows in
 binary. -/
 abbrev encParams : Params ↪ List Bool :=
-  encPair encUnary (encPair encUnary (encPair encUnary (encPair encUnary
-    (encPair (encList encNat) encNat))))
+  encProd encUnary (encProd encUnary (encProd encUnary (encProd encUnary
+    (encProd (encList encNat) encNat))))
 
 /-- The encoding of a call: its parameters and its network, with the root descriptors encoded by
 `encT`. -/
 abbrev encCall (encT : T ↪ List Bool) : Call T ↪ List Bool :=
-  encPair encParams (DescribedNetwork.encDescribed (VertexDesc.enc encT))
+  encProd encParams (DescribedNetwork.encDescribed (VertexDesc.enc encT))
 
 /-- The encoding of a frame: the cursor state and the accumulator, in binary. -/
 abbrev encFrame : Frame ↪ List Bool :=
-  encPair (encOption ChildCursor.encState)
-    (encPair (encList encNat) (encPair (encList encNat) (encList (encList encNat))))
+  encProd (encOption ChildCursor.encState)
+    (encProd (encList encNat) (encProd (encList encNat) (encList (encList encNat))))
 
 /-- The encoding of a tagged value: the depth in unary and the coefficient list in binary. -/
-abbrev encValue : ℕ × List ℕ ↪ List Bool := encPair encUnary (encList encNat)
+abbrev encValue : ℕ × List ℕ ↪ List Bool := encProd encUnary (encList encNat)
 
 /-! ### The leaves -/
 
@@ -125,13 +125,13 @@ theorem depth_polyTime : ComputableInPolyTime (Call.depth (T := T)) (encCall enc
 /-- The input of direct summation at a call, `((p, fl), D)`, is polynomial-time. -/
 theorem leafInput_polyTime :
     ComputableInPolyTime (fun x : Call T => ((x.prec, x.fl), x.net)) (encCall encT)
-      (DescribedNetwork.encInput (encPair encUnary (encList encNat)) (VertexDesc.enc encT)) := by
+      (DescribedNetwork.encInput (encProd encUnary (encList encNat)) (VertexDesc.enc encT)) := by
   unfold Call.prec Call.fl Call.net; fun_prop
 
 section Leaf
 
 variable {encT} {ev : T → List Bool → List ℕ}
-  (ce : NativeCertificate (fun q : T × List Bool => ev q.1 q.2) (encPair encT encBits)
+  (ce : NativeCertificate (fun q : T × List Bool => ev q.1 q.2) (encProd encT encBits)
     (encList encNat))
   (mk : Call T → State → ℕ × DescribedNetwork (VertexDesc T))
 
@@ -288,15 +288,15 @@ theorem modulus_polyTime : ComputableInPolyTime modulus encUnary (encList encNat
     (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 2) hE)
   have hi := ComputableInPolyTime.snd encUnary encUnary
   have htest : ComputableInPolyTime (fun q : ℕ × ℕ => decide (q.2 = 0 ∨ q.2 = 3 ^ modulusExp q.1))
-      (encPair encUnary encUnary) encBool :=
+      (encProd encUnary encUnary) encBool :=
     ComputableInPolyTime.decide_or
       (ComputableInPolyTime.decide_eq' hi (ComputableInPolyTime.const 0))
       (ComputableInPolyTime.decide_eq' hi (hE.comp (ComputableInPolyTime.fst _ _)))
   have hbody : ComputableInPolyTime (fun q : ℕ × ℕ =>
-      if q.2 = 0 ∨ q.2 = 3 ^ modulusExp q.1 then 1 else 0) (encPair encUnary encUnary) encNat :=
+      if q.2 = 0 ∨ q.2 = 3 ^ modulusExp q.1 then 1 else 0) (encProd encUnary encUnary) encNat :=
     (ComputableInPolyTime.ite htest
       (ComputableInPolyTime.const 1 : ComputableInPolyTime (fun _ : ℕ × ℕ => (1 : ℕ))
-        (encPair encUnary encUnary) encNat)
+        (encProd encUnary encUnary) encNat)
       (ComputableInPolyTime.const 0)).of_enc_eq fun q => by simp only [decide_eq_true_eq]
   unfold modulus
   exact ComputableInPolyTime.mapWithInput
@@ -307,7 +307,7 @@ private theorem network_polyTime :
     ComputableInPolyTime (fun q : ℕ × ℕ × ExplicitTensorNetwork ℕ => q.2.2)
       ExplicitTensorNetwork.encContractionInput ExplicitTensorNetwork.encExplicitNetwork :=
   (ComputableInPolyTime.snd encNat ExplicitTensorNetwork.encExplicitNetwork).comp
-    (ComputableInPolyTime.snd encUnary (encPair encNat ExplicitTensorNetwork.encExplicitNetwork))
+    (ComputableInPolyTime.snd encUnary (encProd encNat ExplicitTensorNetwork.encExplicitNetwork))
 
 /-- **The root descriptors as vertex descriptors are polynomial-time.** -/
 theorem rootNet_polyTime :
@@ -315,16 +315,16 @@ theorem rootNet_polyTime :
       (DescribedNetwork.encDescribed (VertexDesc.enc encT)) := by
   have hpair : ComputableInPolyTime (DescribedNetwork.equivProd (T := T))
       (DescribedNetwork.encDescribed encT)
-      (encPair encUnary (encList (encPair (encList encNat) encT))) :=
+      (encProd encUnary (encList (encProd (encList encNat) encT))) :=
     ComputableInPolyTime.of_eq fun _ => rfl
   have hv : ComputableInPolyTime (fun q : DescribedNetwork T × (List ℕ × T) =>
       (q.2.1, (Sum.inl q.2.2 : VertexDesc T)))
-      (encPair (DescribedNetwork.encDescribed encT) (encPair (encList encNat) encT))
-      (encPair (encList encNat) (VertexDesc.enc encT)) := by fun_prop
+      (encProd (DescribedNetwork.encDescribed encT) (encProd (encList encNat) encT))
+      (encProd (encList encNat) (VertexDesc.enc encT)) := by fun_prop
   have hmap := ComputableInPolyTime.mapWithInput
     (f := fun _ v => (v.1, (Sum.inl v.2 : VertexDesc T))) hpair.snd' hv
   have hout : ComputableInPolyTime (DescribedNetwork.equivProd (T := VertexDesc T)).symm
-      (encPair encUnary (encList (encPair (encList encNat) (VertexDesc.enc encT))))
+      (encProd encUnary (encList (encProd (encList encNat) (VertexDesc.enc encT))))
       (DescribedNetwork.encDescribed (VertexDesc.enc encT)) :=
     ComputableInPolyTime.of_eq fun _ => rfl
   exact (hout.comp (hpair.fst'.prod hmap)).of_enc_eq fun _ => rfl
@@ -332,7 +332,7 @@ theorem rootNet_polyTime :
 /-- **The root call is polynomial-time**, from a capped input. -/
 theorem root_polyTime : ComputableInPolyTime root ExplicitTensorNetwork.encContractionInput
     (encCall (encList encNat)) := by
-  let encRest := encPair encNat ExplicitTensorNetwork.encExplicitNetwork
+  let encRest := encProd encNat ExplicitTensorNetwork.encExplicitNetwork
   have hp := ComputableInPolyTime.fst encUnary encRest
   have hr := (ComputableInPolyTime.snd encUnary encRest).fst'
   exact (ExplicitTensorNetwork.numEdges_polyTime.prod ((ComputableInPolyTime.const 0).prod
@@ -346,7 +346,7 @@ theorem fuel_polyTime : ComputableInPolyTime fuel ExplicitTensorNetwork.encContr
     encNat :=
   (ComputableInPolyTime.unary_two_pow_div_sqrt_log_two fuelConst).comp
     (ComputableInPolyTime.unary_add' ExplicitTensorNetwork.numEdges_polyTime
-      (ComputableInPolyTime.fst encUnary (encPair encNat
+      (ComputableInPolyTime.fst encUnary (encProd encNat
         ExplicitTensorNetwork.encExplicitNetwork)))
 
 /-! ### The result -/
@@ -395,7 +395,7 @@ theorem fastValue_eq {WF : Call (List ℕ) → Prop} (hstep : StepCorrect tableE
 /-- The encoding of an input `(P, r, G)`: the precision and the number of rows in binary, and the
 network. -/
 abbrev encInput : ℕ × ℕ × ExplicitTensorNetwork ℕ ↪ List Bool :=
-  encPair encNat (encPair encNat ExplicitTensorNetwork.encExplicitNetwork)
+  encProd encNat (encProd encNat ExplicitTensorNetwork.encExplicitNetwork)
 
 variable {mk}
 
@@ -414,7 +414,7 @@ components of the scheme. -/
 theorem decode_polyTime :
     ComputableInPolyTime (fun q : (ℕ × ℕ × ExplicitTensorNetwork ℕ) × (ℕ × List ℕ) =>
       q.2.2.getD 0 0 % 2 ^ (ExplicitTensorNetwork.capPrecision q.1).1)
-      (encPair encInput encValue) encNat := by
+      (encProd encInput encValue) encNat := by
   have hcap := ExplicitTensorNetwork.capPrecision_polyTime.comp
     (ComputableInPolyTime.fst encInput encValue)
   exact GaloisRingArith.computableInPolyTime_mod_two_pow
@@ -424,7 +424,7 @@ theorem decode_polyTime :
 /-- Whether a value is tagged `0`. -/
 theorem tag_polyTime :
     ComputableInPolyTime (fun q : (ℕ × ℕ × ExplicitTensorNetwork ℕ) × (ℕ × List ℕ) =>
-      decide (q.2.1 = 0)) (encPair encInput encValue) encBool :=
+      decide (q.2.1 = 0)) (encProd encInput encValue) encBool :=
   ComputableInPolyTime.decide_eq' ((ComputableInPolyTime.fst encUnary (encList encNat)).comp
     (ComputableInPolyTime.snd encInput encValue)) (ComputableInPolyTime.const 0)
 

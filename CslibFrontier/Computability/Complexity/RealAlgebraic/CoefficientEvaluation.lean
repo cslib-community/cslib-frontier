@@ -57,7 +57,7 @@ theorem coefficientResidue_mem {α : Type} {enc : α ↪ List Bool} {a : ℕ}
     (D : Decoder enc) {p k : α → ℕ} {value : α × ℕ → ℕ}
     (hp : ComputableInPolyTime p enc encNat)
     (hk : ComputableInPolyTime k enc encNat)
-    (hv : value ∈ CountingFunction a (encPair enc encNat) encNat) :
+    (hv : value ∈ CountingFunction a (encProd enc encNat) encNat) :
     (fun w => coefficientResidue (p w) (k w) (fun z => value (w, z))) ∈
       CountingFunction (a + 1) enc encNat := by
   have hp' := hp.comp (ComputableInPolyTime.fst enc encNat)

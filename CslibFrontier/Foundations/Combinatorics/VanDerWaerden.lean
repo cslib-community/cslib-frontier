@@ -22,7 +22,6 @@ import Mathlib.Algebra.Polynomial.Splits
 import Mathlib.Analysis.Complex.AbsMax
 import Mathlib.Analysis.Complex.Polynomial.Basic
 import Mathlib.Analysis.MeanInequalities
-import Mathlib.Analysis.SpecialFunctions.Pow.NNReal
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Topology.Algebra.Monoid
 
@@ -760,59 +759,69 @@ private theorem slice_splits_nonpos_roots {n : ℕ} {p : MvPolynomial (Fin (n + 
       ⟨k₀, hk₀, mul_pos hcpos (pow_pos hpos k₀)⟩
   linarith
 
-/-- Monotonicity of `k ↦ (k / (k + 1)) ^ k`: it is antitone on `ℕ`. -/
-private theorem antitone_div_succ_pow :
-    Antitone fun k : ℕ => ((k : ℝ) / ((k + 1 : ℕ) : ℝ)) ^ k := by
-  refine antitone_nat_of_succ_le fun k => ?_
-  cases k with
-  | zero => norm_num
-  | succ m =>
-    have hstep : ∀ n : ℕ, 1 ≤ n →
-        (((n + 1 : ℕ) : ℝ) / ((n + 2 : ℕ) : ℝ)) ^ (n + 1) ≤
-          ((n : ℝ) / ((n + 1 : ℕ) : ℝ)) ^ n := by
-      intro n hn
-      have hn_pos : (0 : ℝ) < n := by exact_mod_cast hn
-      have hn1_pos : (0 : ℝ) < (n + 1 : ℕ) := by positivity
-      have hn2_pos : (0 : ℝ) < (n + 2 : ℕ) := by positivity
-      have hbern : 1 + (n : ℝ) * (-(1 : ℝ) / ((n + 1 : ℕ) : ℝ) ^ 2) ≤
-          (1 + (-(1 : ℝ) / ((n + 1 : ℕ) : ℝ) ^ 2)) ^ n := by
-        refine one_add_mul_le_pow ?_ n
-        have hsq : (1 : ℝ) ≤ ((n + 1 : ℕ) : ℝ) ^ 2 := by
-          have : (1 : ℝ) ≤ ((n + 1 : ℕ) : ℝ) := by exact_mod_cast Nat.succ_le_succ (Nat.zero_le n)
-          nlinarith
-        have hle1 : (1 : ℝ) / ((n + 1 : ℕ) : ℝ) ^ 2 ≤ 1 :=
-          (div_le_one (by positivity)).2 hsq
-        rw [neg_div]
-        linarith
-      have hbase : 1 + (-(1 : ℝ) / ((n + 1 : ℕ) : ℝ) ^ 2) =
-          ((n : ℝ) * ((n + 2 : ℕ) : ℝ)) / ((n + 1 : ℕ) : ℝ) ^ 2 := by
-        push_cast; field_simp; ring
-      rw [hbase] at hbern
-      have hmul : (1 : ℝ) ≤
-          (((n + 2 : ℕ) : ℝ) / ((n + 1 : ℕ) : ℝ)) *
-            (1 + (n : ℝ) * (-(1 : ℝ) / ((n + 1 : ℕ) : ℝ) ^ 2)) := by
-        apply sub_nonneg.1
-        have hid : (((n + 2 : ℕ) : ℝ) / ((n + 1 : ℕ) : ℝ)) *
-              (1 + (n : ℝ) * (-(1 : ℝ) / ((n + 1 : ℕ) : ℝ) ^ 2)) - 1 =
-            1 / ((n + 1 : ℕ) : ℝ) ^ 3 := by
-          push_cast; field_simp; ring
-        rw [hid]
-        positivity
-      have hcomb : (1 : ℝ) ≤
-          (((n + 2 : ℕ) : ℝ) / ((n + 1 : ℕ) : ℝ)) *
-            (((n : ℝ) * ((n + 2 : ℕ) : ℝ)) / ((n + 1 : ℕ) : ℝ) ^ 2) ^ n :=
-        hmul.trans (mul_le_mul_of_nonneg_left hbern (by positivity))
-      have hrew : (((n + 2 : ℕ) : ℝ) / ((n + 1 : ℕ) : ℝ)) *
-            (((n : ℝ) * ((n + 2 : ℕ) : ℝ)) / ((n + 1 : ℕ) : ℝ) ^ 2) ^ n =
-          (((n : ℝ) / ((n + 1 : ℕ) : ℝ)) ^ n) /
-            ((((n + 1 : ℕ) : ℝ) / ((n + 2 : ℕ) : ℝ)) ^ (n + 1)) := by
-        have hsq : (((n + 1 : ℕ) : ℝ) ^ 2) ^ n = (((n + 1 : ℕ) : ℝ) ^ n) ^ 2 := by ring
-        rw [div_pow, div_pow, div_pow, mul_pow, hsq,
-          pow_succ (((n + 1 : ℕ) : ℝ)) n, pow_succ (((n + 2 : ℕ) : ℝ)) n]
-        field_simp
-      rw [hrew] at hcomb
-      exact (one_le_div (by positivity)).1 hcomb
-    exact hstep (m + 1) (Nat.succ_pos m)
+/-- **AM-GM**, padded to `m` factors: for a multiset `s` of at most `m` nonnegative reals and
+`t ≥ 0`, `∏ x ∈ s, (1 + x * t) ≤ (1 + (∑ x ∈ s, x) * t / m) ^ m`. -/
+private theorem prod_one_add_mul_le_pow {s : Multiset ℝ} {m : ℕ} {t : ℝ} (hs : ∀ x ∈ s, 0 ≤ x)
+    (ht : 0 ≤ t) (hm : 0 < m) (hcard : Multiset.card s ≤ m) :
+    (s.map fun x => 1 + x * t).prod ≤ (1 + s.sum * t / m) ^ m := by
+  -- Pad `s` with zeros to exactly `m` factors; neither side changes.
+  set z := (s + Multiset.replicate (m - Multiset.card s) 0).map fun x => 1 + x * t
+  have hz : ∀ x ∈ z, 0 ≤ x := by
+    simp only [z, Multiset.mem_map, Multiset.mem_add, Multiset.mem_replicate]
+    rintro _ ⟨x, hx | ⟨-, rfl⟩, rfl⟩
+    · have := hs x hx; positivity
+    · norm_num
+  have hcardz : Multiset.card z = m := by simp [z]; omega
+  have h := Real.geom_mean_le_arith_mean z.toEnumFinset (fun _ => 1) Prod.fst
+    (fun _ _ => zero_le_one) (by simp [hcardz, hm]) fun x hx =>
+      hz _ (Multiset.mem_of_mem_toEnumFinset hx)
+  simp only [Real.rpow_one, one_mul, Finset.sum_const, Multiset.card_toEnumFinset, hcardz,
+    nsmul_one, ← Multiset.prod_eq_prod_toEnumFinset, ← Multiset.sum_eq_sum_toEnumFinset] at h
+  have hprod : z.prod = (s.map fun x => 1 + x * t).prod := by simp [z]
+  have hsum : z.sum / m = 1 + s.sum * t / m := by
+    simp only [z, Multiset.map_add, Multiset.map_replicate, zero_mul, add_zero, Multiset.sum_add,
+      Multiset.sum_map_add, Multiset.map_const', Multiset.sum_replicate, nsmul_eq_mul, mul_one,
+      Multiset.sum_map_mul_right, Multiset.map_id']
+    field_simp
+    rw [Nat.cast_sub hcard]
+    ring
+  rw [hprod, hsum] at h
+  have hP : 0 ≤ (s.map fun x => 1 + x * t).prod := hprod ▸ Multiset.prod_nonneg hz
+  calc (s.map fun x => 1 + x * t).prod
+      = ((s.map fun x => 1 + x * t).prod ^ ((m : ℝ)⁻¹)) ^ m :=
+        (Real.rpow_inv_natCast_pow hP hm.ne').symm
+    _ ≤ (1 + s.sum * t / m) ^ m := pow_le_pow_left₀ (by positivity) h m
+
+/-- The choice of `t` in the univariate Gurvits inequality: if `c * t ≤ a * (1 + b * t / m) ^ m`
+for all `t > 0`, then `((m - 1) / m) ^ (m - 1) * c ≤ a * b`. For `m = 1`, `t = a / ε` for all
+`ε > 0` gives `c ≤ a * b + ε`. For `m ≥ 2` and `c > 0`, setting
+`c' = ((m - 1) / m) ^ (m - 1) * c` and evaluating at `t = m * a / ((m - 1) * c')` gives
+`c * t = a * (m / (m - 1)) ^ m`, and taking `m`-th roots yields `c' ≤ a * b` without `0 < b`. -/
+private theorem pow_mul_le_of_forall_mul_le {a b c : ℝ} {m : ℕ} (hm : 1 ≤ m) (ha : 0 < a)
+    (hb : 0 ≤ b) (hc : 0 ≤ c) (h : ∀ t : ℝ, 0 < t → c * t ≤ a * (1 + b * t / m) ^ m) :
+    (((m - 1 : ℕ) : ℝ) / (m : ℝ)) ^ (m - 1) * c ≤ a * b := by
+  obtain ⟨k, rfl⟩ : ∃ k, m = k + 1 := ⟨m - 1, by omega⟩
+  simp only [Nat.add_sub_cancel] at h ⊢
+  push_cast at h ⊢
+  rcases Nat.eq_zero_or_pos k with rfl | hk
+  · simp only [CharP.cast_eq_zero, zero_div, pow_zero, one_mul]
+    refine le_of_forall_pos_le_add fun ε hε => ?_
+    have := h (a / ε) (by positivity)
+    simp only [CharP.cast_eq_zero, zero_add, div_one, pow_one] at this
+    field_simp at this
+    nlinarith
+  rcases hc.eq_or_lt with rfl | hc
+  · simp only [mul_zero]; positivity
+  set c' := ((k : ℝ) / (k + 1)) ^ k * c
+  have hc' : 0 < c' := by positivity
+  have h1 := h ((k + 1) * a / (k * c')) (by positivity)
+  have hlhs : c * ((k + 1) * a / (k * c')) = a * ((k + 1) / k) ^ (k + 1) := by
+    simp only [c', div_pow]; field_simp; ring
+  have h2 : ((k : ℝ) + 1) / k ≤ 1 + b * ((k + 1) * a / (k * c')) / (k + 1) :=
+    (pow_le_pow_iff_left₀ (by positivity) (by positivity) (by omega)).1
+      (le_of_mul_le_mul_left (hlhs ▸ h1) ha)
+  field_simp at h2
+  linarith
 
 /-- Univariate Gurvits inequality: if `g : Polynomial ℝ` splits with all roots `≤ 0`, has
 nonnegative coefficients, degree at most `m ≥ 1`, and satisfies `c * t ≤ g(t)` for all `t > 0`
@@ -822,223 +831,51 @@ private theorem univariate_gurvits {g : Polynomial ℝ} {m : ℕ} {c : ℝ}
     (hsplits : g.Splits) (hroots : ∀ r ∈ g.roots, r ≤ 0)
     (hc0 : 0 ≤ c) (hbound : ∀ t : ℝ, 0 < t → c * t ≤ g.eval t) :
     (((m - 1 : ℕ) : ℝ) / (m : ℝ)) ^ (m - 1) * c ≤ g.coeff 1 := by
-  have hfac_le_one : (((m - 1 : ℕ) : ℝ) / (m : ℝ)) ^ (m - 1) ≤ 1 := by
-    have hbase : ((m - 1 : ℕ) : ℝ) / (m : ℝ) ≤ 1 := by
-      refine (div_le_one (by exact_mod_cast hm)).2 ?_
-      exact_mod_cast Nat.sub_le m 1
-    exact pow_le_one₀ (by positivity) hbase
-  rcases eq_or_lt_of_le hc0 with rfl | hc_pos
-  · simp [hgnn 1]
   by_cases ha0 : g.coeff 0 = 0
-  · have hdivX : g = Polynomial.X * g.divX := by
-      have h := Polynomial.X_mul_divX_add g
-      rw [ha0, Polynomial.C_0, add_zero] at h
-      exact h.symm
-    have hle_pos : ∀ t : ℝ, 0 < t → c ≤ g.divX.eval t := by
-      intro t ht
+  · -- `g = X * g.divX`, so `c ≤ g.divX t` for `t > 0`, and `t → 0⁺` gives `c ≤ g.coeff 1`.
+    have hle : ∀ t : ℝ, 0 < t → c ≤ g.divX.eval t := fun t ht => by
       have hb := hbound t ht
-      rw [hdivX, Polynomial.eval_mul, Polynomial.eval_X, mul_comm c t] at hb
+      rw [← Polynomial.X_mul_divX_add g, ha0, Polynomial.C_0, add_zero, Polynomial.eval_mul,
+        Polynomial.eval_X, mul_comm c] at hb
       exact le_of_mul_le_mul_left hb ht
-    have hlim : Tendsto (fun t : ℝ => g.divX.eval t) (𝓝[>] 0) (𝓝 (g.divX.eval 0)) :=
-      (g.divX.continuous.tendsto 0).mono_left nhdsWithin_le_nhds
-    have hc_le : c ≤ g.divX.eval 0 :=
-      ge_of_tendsto hlim (eventually_nhdsWithin_of_forall fun t ht => hle_pos t ht)
-    have hcoeff1 : g.divX.eval 0 = g.coeff 1 := by
-      rw [← Polynomial.coeff_zero_eq_eval_zero, Polynomial.coeff_divX]
-    rw [hcoeff1] at hc_le
-    calc (((m - 1 : ℕ) : ℝ) / (m : ℝ)) ^ (m - 1) * c
-        ≤ 1 * c := mul_le_mul_of_nonneg_right hfac_le_one hc0
-      _ ≤ g.coeff 1 := by linarith
-  · have ha0_pos : 0 < g.coeff 0 := lt_of_le_of_ne (hgnn 0) (Ne.symm ha0)
-    set d : ℕ := g.natDegree
-    have hcard : g.roots.card = d := hsplits.natDegree_eq_card_roots.symm
-    by_cases hd0 : d = 0
-    · exfalso
-      have hconst : g = Polynomial.C (g.coeff 0) := Polynomial.eq_C_of_natDegree_eq_zero hd0
-      have hb := hbound (g.coeff 0 / c + 1) (by positivity)
-      rw [hconst, Polynomial.eval_C, Polynomial.coeff_C_zero] at hb
-      have : c * (g.coeff 0 / c + 1) = g.coeff 0 + c := by field_simp
-      linarith
-    by_cases hd1 : d = 1
-    · have hlin : ∀ t : ℝ, g.eval t = g.coeff 0 + g.coeff 1 * t := by
-        intro t
-        rw [Polynomial.eval_eq_sum_range' (show g.natDegree < 2 by omega)]
-        simp [Finset.sum_range_succ]
-      have hc_le : c ≤ g.coeff 1 := by
-        by_contra hlt
-        push Not at hlt
-        have hdiff : 0 < c - g.coeff 1 := sub_pos.2 hlt
-        have hb := hbound (g.coeff 0 / (c - g.coeff 1) + 1) (by positivity)
-        rw [hlin] at hb
-        have : (c - g.coeff 1) * (g.coeff 0 / (c - g.coeff 1) + 1) =
-            g.coeff 0 + (c - g.coeff 1) := by field_simp
-        nlinarith
-      calc (((m - 1 : ℕ) : ℝ) / (m : ℝ)) ^ (m - 1) * c
-          ≤ 1 * c := mul_le_mul_of_nonneg_right hfac_le_one hc0
-        _ ≤ g.coeff 1 := by linarith
-    have hd2 : 2 ≤ d := by omega
-    have hroots_neg : ∀ r ∈ g.roots, r < 0 := by
-      intro r hr
-      refine lt_of_le_of_ne (hroots r hr) ?_
-      intro hr0
-      rw [hr0] at hr
-      have h0 : g.eval 0 = 0 := (Polynomial.mem_roots hg0).1 hr
-      rw [← Polynomial.coeff_zero_eq_eval_zero] at h0
-      exact ha0 h0
-    have heval_zero : g.eval 0 = g.coeff 0 := (Polynomial.coeff_zero_eq_eval_zero g).symm
-    have hprod_factor : ∀ t : ℝ,
-        g.eval t = g.coeff 0 * (g.roots.map fun r => 1 + (-r)⁻¹ * t).prod := by
-      intro t
-      rw [← heval_zero, hsplits.eval_eq_prod_roots, hsplits.eval_eq_prod_roots, mul_assoc]
-      congr 1
-      rw [← Multiset.prod_map_mul]
-      congr 1
-      refine Multiset.map_congr rfl fun r hr => ?_
-      have hnr : -r ≠ 0 := neg_ne_zero.2 (hroots_neg r hr).ne
-      calc t - r = (-r) * (1 + (-r)⁻¹ * t) := by
-            rw [mul_add, mul_one, ← mul_assoc, mul_inv_cancel₀ hnr, one_mul]; ring
-        _ = (0 - r) * (1 + (-r)⁻¹ * t) := by ring
-    have hsum_inv : (g.roots.map fun r => (-r)⁻¹).sum = g.coeff 1 / g.coeff 0 := by
-      have hder := hsplits.eval_derivative_div_eval_of_ne_zero (x := 0) (by rwa [heval_zero])
-      have hd0_eq : g.derivative.eval 0 = g.coeff 1 := by
-        rw [← Polynomial.coeff_zero_eq_eval_zero, Polynomial.coeff_derivative]
-        simp
-      rw [hd0_eq, heval_zero] at hder
-      rw [hder]
-      congr 1
-      refine Multiset.map_congr rfl fun r _ => by simp [one_div]
-    have ha1_pos : 0 < g.coeff 1 := by
-      have hpos_sum : 0 < (g.roots.map fun r => (-r)⁻¹).sum := by
-        obtain ⟨r₀, hr₀⟩ : ∃ r₀, r₀ ∈ g.roots :=
-          Multiset.card_pos_iff_exists_mem.1 (by omega)
-        have hpos_all : ∀ s : Multiset ℝ, (∀ x ∈ s, 0 < x) → s ≠ 0 → 0 < s.sum := by
-          intro s
-          induction s using Multiset.induction_on with
-          | empty => intro _ h; exact absurd rfl h
-          | cons a s ih =>
-            intro hall _
-            rw [Multiset.sum_cons]
-            have ha := hall a (Multiset.mem_cons_self a s)
-            by_cases hs : s = 0
-            · simp [hs, ha]
-            · linarith [ih (fun x hx => hall x (Multiset.mem_cons_of_mem hx)) hs]
-        have hmap_ne : (g.roots.map fun r => (-r)⁻¹) ≠ 0 := by
-          intro h0
-          rw [Multiset.map_eq_zero] at h0
-          rw [h0] at hr₀
-          simp at hr₀
-        refine hpos_all _ (fun y hy => ?_) hmap_ne
-        obtain ⟨r, hr, rfl⟩ := Multiset.mem_map.1 hy
-        exact inv_pos.2 (neg_pos.2 (hroots_neg r hr))
-      rw [hsum_inv] at hpos_sum
-      exact (div_pos_iff_of_pos_right ha0_pos).1 hpos_sum
-    let rs : List ℝ := g.roots.toList
-    have hrs_len : rs.length = d := by rw [Multiset.length_toList, hcard]
-    let f : Fin d → ℝ := fun j => (-rs[j.val]'(by omega))⁻¹
-    have hf_pos : ∀ j : Fin d, 0 < f j := fun j => by
-      have hmem : rs[j.val]'(by omega) ∈ g.roots :=
-        Multiset.mem_toList.1 (List.getElem_mem _)
-      exact inv_pos.2 (neg_pos.2 (hroots_neg _ hmem))
-    have hprod_fin : ∀ t : ℝ,
-        (g.roots.map fun r => 1 + (-r)⁻¹ * t).prod = ∏ j : Fin d, (1 + f j * t) := by
-      intro t
-      rw [← Multiset.coe_toList g.roots, Multiset.map_coe, Multiset.prod_coe]
-      change (rs.map fun r => 1 + (-r)⁻¹ * t).prod = ∏ j : Fin d, (1 + f j * t)
-      rw [← Fin.prod_ofFn]
-      congr 1
-      apply List.ext_getElem (by simp [hrs_len])
-      intro i hi₁ hi₂
-      simp [f]
-    have hsum_fin : ∑ j : Fin d, f j = g.coeff 1 / g.coeff 0 := by
-      rw [← hsum_inv, ← Multiset.coe_toList g.roots, Multiset.map_coe, Multiset.sum_coe]
-      change ∑ j : Fin d, f j = (rs.map fun r => (-r)⁻¹).sum
-      rw [← Fin.sum_ofFn]
-      congr 1
-      apply List.ext_getElem (by simp [hrs_len])
-      intro i hi₁ hi₂
-      simp [f]
-    have hamgm : ∀ t : ℝ, 0 < t →
-        g.eval t ≤ g.coeff 0 * (1 + (g.coeff 1 / ((d : ℝ) * g.coeff 0)) * t) ^ d := by
-      intro t ht
-      rw [hprod_factor t, hprod_fin t]
-      refine mul_le_mul_of_nonneg_left ?_ ha0_pos.le
-      have hd_pos : (0 : ℝ) < d := by positivity
-      have hw_sum : ∑ _ : Fin d, (1 / (d : ℝ)) = 1 := by
-        simp [Finset.sum_const, hd_pos.ne']
-      have hgm := Real.geom_mean_le_arith_mean_weighted Finset.univ
-        (fun _ : Fin d => (1 : ℝ) / d) (fun j => 1 + f j * t)
-        (fun _ _ => by positivity) hw_sum (fun j _ => by linarith [mul_pos (hf_pos j) ht])
-      have hlhs : ∏ j : Fin d, (1 + f j * t) ^ ((1 : ℝ) / d) =
-          (∏ j : Fin d, (1 + f j * t)) ^ ((1 : ℝ) / d) :=
-        Real.finsetProd_rpow Finset.univ _ (fun j _ => by linarith [mul_pos (hf_pos j) ht]) _
-      have hrhs : ∑ j : Fin d, (1 / (d : ℝ)) * (1 + f j * t) =
-          1 + (g.coeff 1 / ((d : ℝ) * g.coeff 0)) * t := by
-        rw [← Finset.mul_sum, Finset.sum_add_distrib, Finset.sum_const, Finset.card_fin,
-          nsmul_eq_mul, mul_one, ← Finset.sum_mul, hsum_fin]
-        field_simp
-      rw [hlhs, hrhs] at hgm
-      have hpow := pow_le_pow_left₀ (Real.rpow_nonneg (Finset.prod_nonneg fun j _ =>
-        by linarith [mul_pos (hf_pos j) ht]) _) hgm d
-      rw [one_div, Real.rpow_inv_natCast_pow
-        (Finset.prod_nonneg fun j _ => by linarith [mul_pos (hf_pos j) ht]) (by omega)] at hpow
-      exact hpow
-    have hd1_pos : (0 : ℝ) < (d - 1 : ℕ) := by exact_mod_cast (show 0 < d - 1 by omega)
-    have hd_pos : (0 : ℝ) < d := by positivity
-    set t₀ : ℝ := (d : ℝ) * g.coeff 0 / (((d - 1 : ℕ) : ℝ) * g.coeff 1)
-    have ht₀_pos : 0 < t₀ := by positivity
-    have hstep : c * t₀ ≤ g.coeff 0 * ((d : ℝ) / ((d - 1 : ℕ) : ℝ)) ^ d := by
-      have h1 := (hbound t₀ ht₀_pos).trans (hamgm t₀ ht₀_pos)
-      have hbase : 1 + (g.coeff 1 / ((d : ℝ) * g.coeff 0)) * t₀ = (d : ℝ) / ((d - 1 : ℕ) : ℝ) := by
-        have hcast : ((d - 1 : ℕ) : ℝ) = (d : ℝ) - 1 := by
-          simpa using Nat.cast_sub (R := ℝ) (show 1 ≤ d by omega)
-        simp only [t₀, hcast]
-        have hd1' : (d : ℝ) - 1 ≠ 0 := by rw [← hcast]; exact hd1_pos.ne'
-        field_simp
-        ring
-      rwa [hbase] at h1
-    have hbound_d : (((d - 1 : ℕ) : ℝ) / (d : ℝ)) ^ (d - 1) * c ≤ g.coeff 1 := by
-      have h1 : c * ((d : ℝ) / ((d - 1 : ℕ) : ℝ)) ≤
-          g.coeff 1 * ((d : ℝ) / ((d - 1 : ℕ) : ℝ)) ^ d := by
-        have hmul : g.coeff 0 * (c * ((d : ℝ) / ((d - 1 : ℕ) : ℝ))) ≤
-            g.coeff 0 * (g.coeff 1 * ((d : ℝ) / ((d - 1 : ℕ) : ℝ)) ^ d) := by
-          have hrew : g.coeff 0 * (c * ((d : ℝ) / ((d - 1 : ℕ) : ℝ))) =
-              g.coeff 1 * (c * t₀) := by
-            simp only [t₀]; field_simp
-          rw [hrew]
-          calc g.coeff 1 * (c * t₀)
-              ≤ g.coeff 1 * (g.coeff 0 * ((d : ℝ) / ((d - 1 : ℕ) : ℝ)) ^ d) :=
-                mul_le_mul_of_nonneg_left hstep ha1_pos.le
-            _ = g.coeff 0 * (g.coeff 1 * ((d : ℝ) / ((d - 1 : ℕ) : ℝ)) ^ d) := by ring
-        exact le_of_mul_le_mul_left hmul ha0_pos
-      have hpow_split : ((d : ℝ) / ((d - 1 : ℕ) : ℝ)) ^ d =
-          ((d : ℝ) / ((d - 1 : ℕ) : ℝ)) * ((d : ℝ) / ((d - 1 : ℕ) : ℝ)) ^ (d - 1) := by
-        rw [← pow_succ', Nat.sub_add_cancel (by omega)]
-      rw [hpow_split] at h1
-      have h2 : c ≤ g.coeff 1 * ((d : ℝ) / ((d - 1 : ℕ) : ℝ)) ^ (d - 1) := by
-        have h1' : ((d : ℝ) / ((d - 1 : ℕ) : ℝ)) * c ≤
-            ((d : ℝ) / ((d - 1 : ℕ) : ℝ)) *
-              (g.coeff 1 * ((d : ℝ) / ((d - 1 : ℕ) : ℝ)) ^ (d - 1)) := by linarith
-        exact le_of_mul_le_mul_left h1' (div_pos hd_pos hd1_pos)
-      have hinv : (((d - 1 : ℕ) : ℝ) / (d : ℝ)) ^ (d - 1) *
-          ((d : ℝ) / ((d - 1 : ℕ) : ℝ)) ^ (d - 1) = 1 := by
-        rw [← mul_pow]
-        have : (((d - 1 : ℕ) : ℝ) / (d : ℝ)) * ((d : ℝ) / ((d - 1 : ℕ) : ℝ)) = 1 := by field_simp
-        rw [this, one_pow]
-      calc (((d - 1 : ℕ) : ℝ) / (d : ℝ)) ^ (d - 1) * c
-          ≤ (((d - 1 : ℕ) : ℝ) / (d : ℝ)) ^ (d - 1) *
-              (g.coeff 1 * ((d : ℝ) / ((d - 1 : ℕ) : ℝ)) ^ (d - 1)) :=
-            mul_le_mul_of_nonneg_left h2 (by positivity)
-        _ = g.coeff 1 * ((((d - 1 : ℕ) : ℝ) / (d : ℝ)) ^ (d - 1) *
-              ((d : ℝ) / ((d - 1 : ℕ) : ℝ)) ^ (d - 1)) := by ring
-        _ = g.coeff 1 := by rw [hinv, mul_one]
-    have hmono : (((m - 1 : ℕ) : ℝ) / (m : ℝ)) ^ (m - 1) ≤
-        (((d - 1 : ℕ) : ℝ) / (d : ℝ)) ^ (d - 1) := by
-      have h := antitone_div_succ_pow (show d - 1 ≤ m - 1 by omega)
-      dsimp only at h
-      have hd_eq : (d - 1) + 1 = d := by omega
-      have hm_eq : (m - 1) + 1 = m := by omega
-      rwa [hd_eq, hm_eq] at h
-    exact (mul_le_mul_of_nonneg_right hmono hc0).trans hbound_d
+    have hc_le : c ≤ g.coeff 1 := by
+      rw [← Polynomial.coeff_divX, Polynomial.coeff_zero_eq_eval_zero]
+      exact ge_of_tendsto (g.divX.continuous.continuousWithinAt (s := Set.Ioi 0)).tendsto
+        (eventually_nhdsWithin_of_forall hle)
+    have hfac : (((m - 1 : ℕ) : ℝ) / (m : ℝ)) ^ (m - 1) ≤ 1 :=
+      pow_le_one₀ (by positivity) (div_le_one_of_le₀ (by exact_mod_cast Nat.sub_le m 1)
+        (by positivity))
+    exact (mul_le_of_le_one_left hc0 hfac).trans hc_le
+  -- Otherwise `0` is not a root, and `g t = g 0 * ∏_r (1 + t / (-r))` over the roots `r < 0`.
+  have heval0 : g.eval 0 ≠ 0 := by rwa [← Polynomial.coeff_zero_eq_eval_zero]
+  have hr0 : ∀ r ∈ g.roots, r ≠ 0 := fun r hr h0 =>
+    heval0 (by simpa [h0] using (Polynomial.mem_roots hg0).1 hr)
+  set B := g.roots.map fun r => (-r)⁻¹ with hBdef
+  have hB : ∀ x ∈ B, 0 ≤ x := by
+    simp only [B, Multiset.mem_map]
+    rintro _ ⟨r, hr, rfl⟩
+    exact inv_nonneg.2 (neg_nonneg.2 (hroots r hr))
+  have hfac : ∀ t, g.eval t = g.coeff 0 * (B.map fun x => 1 + x * t).prod := fun t => by
+    rw [Polynomial.coeff_zero_eq_eval_zero, hsplits.eval_eq_prod_roots,
+      hsplits.eval_eq_prod_roots, mul_assoc, hBdef, Multiset.map_map, ← Multiset.prod_map_mul]
+    refine congrArg _ (congrArg _ (Multiset.map_congr rfl fun r hr => ?_))
+    have := hr0 r hr
+    simp only [Function.comp_apply]
+    field_simp
+    ring
+  -- The logarithmic derivative at `0` gives `∑_r 1 / (-r) = g.coeff 1 / g.coeff 0`.
+  have hsum : g.coeff 1 = g.coeff 0 * B.sum := by
+    have hder := hsplits.eval_derivative_div_eval_of_ne_zero heval0
+    rw [← Polynomial.coeff_zero_eq_eval_zero, Polynomial.coeff_derivative] at hder
+    simp only [zero_add, Nat.cast_zero, zero_sub, one_div] at hder
+    rw [← hder, Polynomial.coeff_zero_eq_eval_zero]
+    field_simp
+  rw [hsum]
+  refine pow_mul_le_of_forall_mul_le hm (lt_of_le_of_ne (hgnn 0) (Ne.symm ha0))
+    (Multiset.sum_nonneg hB) hc0 fun t ht => (hbound t ht).trans ?_
+  rw [hfac]
+  exact mul_le_mul_of_nonneg_left (prod_one_add_mul_le_pow hB ht.le (by omega)
+    ((Multiset.card_map _ _).trans_le ((Polynomial.card_roots' g).trans hdeg))) (hgnn 0)
 
 /-! ### Gurvits's theorem for homogeneous real-stable polynomials -/
 

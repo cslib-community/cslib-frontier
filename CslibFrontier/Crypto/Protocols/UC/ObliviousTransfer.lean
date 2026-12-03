@@ -74,7 +74,9 @@ $\mathcal{F}_{\mathrm{sfe}}$ in §23.5.3, printed pp. 1043–1044) to `UC.IdealF
   `C = {0}` (choice-bit invariance across all party-`0` and backdoor queries).
 * `Cslib.Crypto.Protocols.UC.not_realizesWithin_fot_of_plainSenderOT`,
   `Cslib.Crypto.Protocols.UC.not_realizes_fot_of_plainSenderOT`: no one-message sender-to-receiver
-  plain-model OT scheme with nontrivial completeness UC-realizes `fot Bool`.
+  plain-model OT scheme with polynomial-call-bounded `recv` realizes `fot Bool` within `(g, ε)`
+  once `scheme.acceptProb κ false + scheme.acceptProb κ true > ε 1 (2 * pR + 4) κ + 3 / 2` at some
+  `κ`, nor UC-realizes it if that sum is eventually `≥ 3 / 2 + c` for some `c > 0`.
 
 ## References
 

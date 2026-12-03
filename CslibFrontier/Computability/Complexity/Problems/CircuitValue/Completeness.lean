@@ -112,7 +112,7 @@ theorem encCircuitValue_tableauInstance (w : List Bool) :
         ((List.range (Tableau.numGates k State (timeBound C d w.length))).map
           (gateChunk tm C d w.length)).flatten ++ trailer k State C d w.length ++ w := by
   rw [encCircuitValue_apply]
-  simp only [tableauInstance, Tableau.code_circuit, encPair_apply, encUnary_apply, encList_cons,
+  simp only [tableauInstance, Tableau.code_circuit, encProd_apply, encUnary_apply, encList_cons,
     encList_nil, List.append_nil, encBits_apply, delimit_eq_doubled, doubled_append, Tableau.gates,
     trailer, doubled_doubled_replicate]
   have hw : List.ofFn (fun i : Fin w.length => w[i]) = w := List.ofFn_getElem
@@ -230,7 +230,7 @@ theorem computableInLogSpace_tableauInstance :
     ComputableInLogSpace (tableauInstance tm C d) (encDelimited encBits) encCircuitValue := by
   have hin : (fun p => (WriterSpec.encStepIn p).length) ≼ fun p => wBudget p.1 :=
     .of_le_linear 2 0 fun p => by
-      simp only [length_encPair, encBool_apply, wBudget]
+      simp only [length_encProd, encBool_apply, wBudget]
       enc_len [encNat_apply, zero_add, add_zero, Order.add_one_le_iff]
   have hs := (ComputableInSpace.fst encNat3 encBool).weaken hin
   have hn := fst' (snd' hs)
@@ -269,7 +269,7 @@ theorem computableInPolyTime_tableauCode :
     (computableInLogSpace_delimit encBits).computableInPolyTime
   refine (hcode.comp (hframe.comp (ComputableInPolyTime.bitsReplicate false))).of_enc_eq
     fun n => ?_
-  simp [tableauCode, tableauInstance, encCircuitValue_apply, encPair_apply,
+  simp [tableauCode, tableauInstance, encCircuitValue_apply, encProd_apply,
     undelimit_delimit_append, dropDelimited_delimit_append, Tableau.code_circuit,
     List.length_replicate]
 

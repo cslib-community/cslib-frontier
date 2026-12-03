@@ -39,10 +39,10 @@ local instance : SizedListEncoding encPoint encRoute :=
   inferInstanceAs (SizedListEncoding encPoint (encList encPoint))
 
 /-- Framed binary graph followed by its binary-coordinate drawing. -/
-abbrev encDrawingInput := encPair encGraph encOrthogonalDrawing
+abbrev encDrawingInput := encProd encGraph encOrthogonalDrawing
 
 /-- Framed graph/drawing input followed by a unary dart-list position. -/
-abbrev encDrawingDart := encPair encDrawingInput encUnary
+abbrev encDrawingDart := encProd encDrawingInput encUnary
 
 private theorem dartCount_polyTime :
     ComputableInPolyTime (fun p : Graph × OrthogonalDrawing => 2 * p.1.edges.length)
@@ -52,7 +52,7 @@ private theorem dartCount_polyTime :
 
 private theorem endpoint_polyTime :
     ComputableInPolyTime (fun p : Graph × ℕ => endpoint p.1 p.2)
-      (encPair encGraph encUnary) encNat := by
+      (encProd encGraph encUnary) encNat := by
   unfold endpoint
   fun_prop
 
@@ -85,7 +85,7 @@ private theorem exitNeighbor_polyTime :
 
 private theorem clockwiseRank_polyTime :
     ComputableInPolyTime (fun p : Point × Point => clockwiseRank p.1 p.2)
-      (encPair encPoint encPoint) encUnary := by
+      (encProd encPoint encPoint) encUnary := by
   have := computableInPolyTime_direction
   unfold clockwiseRank
   fun_prop
@@ -106,7 +106,7 @@ theorem computableInPolyTime_clockwiseCandidates :
   apply ComputableInPolyTime.filterWithInput (encA := encUnary)
     (ComputableInPolyTime.range.comp
       (dartCount_polyTime.comp (ComputableInPolyTime.fst encDrawingDart encUnary).fst'))
-  let encStep := encPair encDrawingDart encUnary
+  let encStep := encProd encDrawingDart encUnary
   have hstepInput := ComputableInPolyTime.fst encStep encUnary
   have hdart := hstepInput.fst'
   have hinput := hdart.fst'

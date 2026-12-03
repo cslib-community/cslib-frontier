@@ -51,6 +51,10 @@ the run:
 * `Cslib.Circuits.Boolean.AffineDisperser4n.nameSet_iterate`,
   `Cslib.Circuits.Boolean.AffineDisperser4n.sizes_iterate`: names, counts and `varBound` of every
   state along the run, bounded in `n` and `C.size`.
+* `Cslib.Circuits.Boolean.AffineDisperser4n.refuterLoop_eq_iterate_of_terminal`: the loop's result
+  is any iterate of `loopStep` at which no step is chosen.
+* `Cslib.Circuits.Boolean.AffineDisperser4n.freshEqn_iterate_lt`: the fresh equation name is below
+  `5 n + 7 C.size` in every state of the run from which a step is chosen.
 -/
 
 public section
@@ -442,6 +446,60 @@ theorem valid_iterate (C : Circuit (fullSignature 2 Bool) n 1) (k : ℕ) :
       obtain ⟨hlt, hv, -, -⟩ := applyStep_valid ih.1 c hc
       exact ⟨hv, hlt.le.trans ih.2⟩
     · exact ih
+
+/-! ### The run as iterates of `loopStep` -/
+
+private theorem loopStep_of_terminal {S : State n} (h : chooseStep? S = none) : loopStep S = S := by
+  rw [loopStep, h]
+
+/-- An iterate at which no step is chosen is every later iterate. -/
+private theorem iterate_eq_of_terminal {S : State n} {k m : ℕ}
+    (hk : chooseStep? (loopStep^[k] S) = none) (hkm : k ≤ m) : loopStep^[m] S = loopStep^[k] S := by
+  obtain ⟨j, rfl⟩ := Nat.exists_eq_add_of_le' hkm
+  rw [Function.iterate_add_apply]
+  exact Function.iterate_fixed (loopStep_of_terminal hk) j
+
+/-- The loop's result is any iterate of `loopStep` at which no step is chosen: with enough fuel,
+`refuterLoop` stops at the first such iterate, and every later one is the same state. -/
+theorem refuterLoop_eq_iterate_of_terminal {S : State n} {f : BooleanFunction n} (hS : S.Valid f)
+    {k fuel : ℕ} (hk : chooseStep? (loopStep^[k] S) = none) (hfuel : refuterMeasure S ≤ fuel) :
+    refuterLoop S fuel = loopStep^[k] S := by
+  have hterm := (refuterLoop_valid hS fuel hfuel).1
+  rw [refuterLoop_eq_iterate] at hterm ⊢
+  rcases Nat.le_total (refuterRun S fuel 0).2 k with h | h
+  · exact (iterate_eq_of_terminal hterm h).symm
+  · exact iterate_eq_of_terminal hk h
+
+/-- While a step is chosen at each of the first `k` states of the run, these `k` steps lower the
+measure by at least `k`. -/
+private theorem refuterMeasure_iterate_add_le (C : Circuit (fullSignature 2 Bool) n 1) {k : ℕ}
+    (hk : ∀ j < k, chooseStep? (loopStep^[j] (initialState C)) ≠ none) :
+    refuterMeasure (loopStep^[k] (initialState C)) + k ≤ refuterMeasure (initialState C) := by
+  induction k with
+  | zero => exact le_rfl
+  | succ k ih =>
+    obtain ⟨c, hc⟩ := Option.ne_none_iff_exists'.1 (hk k k.lt_succ_self)
+    have hlt := (applyStep_valid (valid_iterate C k).1 c hc).1
+    have ih := ih fun j hj => hk j (Nat.lt_succ_of_lt hj)
+    have hstep : loopStep (loopStep^[k] (initialState C)) =
+        applyStep (loopStep^[k] (initialState C)) c := by
+      simp only [loopStep, hc]
+    rw [Function.iterate_succ_apply', hstep]
+    omega
+
+/-- In every state of the run from which a step is chosen, the fresh equation name is below
+`5 n + 7 C.size`. -/
+theorem freshEqn_iterate_lt (C : Circuit (fullSignature 2 Bool) n 1) {k : ℕ} {c : StepChoice}
+    (hc : chooseStep? (loopStep^[k] (initialState C)) = some c) :
+    (loopStep^[k] (initialState C)).freshEqn < 5 * n + 7 * C.size := by
+  have hk : ∀ j < k, chooseStep? (loopStep^[j] (initialState C)) ≠ none := fun j hj hj' => by
+    rw [iterate_eq_of_terminal hj' hj.le, hj'] at hc
+    cases hc
+  have hlt := (applyStep_valid (valid_iterate C k).1 c hc).1
+  have hm := refuterMeasure_iterate_add_le C hk
+  have hfresh := freshEqn_le (eqns_iterate C k)
+  have hinit := refuterMeasure_initialState_le C
+  omega
 
 private theorem pairs_card_le {S : State n} {f : BooleanFunction n} (hS : S.Valid f) :
     S.pairs.card ≤ S.params.card :=

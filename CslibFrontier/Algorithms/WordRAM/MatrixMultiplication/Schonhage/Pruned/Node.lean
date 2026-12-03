@@ -12,7 +12,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pr
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.ScanMemory
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Weight
 public import CslibFrontier.Computability.WordRAM.Heap
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
 /-!
 # Memory and register invariants for actual controller nodes
@@ -84,6 +84,12 @@ theorem KernelRegs.of_step {w T L f a b : ℕ} {x y : Data registers}
     (h : KernelRegs L f a b x) (he : ExecWithin w step x y T) : KernelRegs L f a b y := by
   regs_frame
 
+/-- Basic `10 ^ L` monotonicity facts shared by the controller-step proofs. -/
+theorem depth_span_bounds {L d : ℕ} (hd : d ≤ L) :
+    1 ≤ 10 ^ L ∧ L + 1 ≤ (L + 1) * 10 ^ L ∧ (d + 1) * 10 ^ L ≤ (L + 1) * 10 ^ L :=
+  have hpow : 1 ≤ 10 ^ L := Nat.one_le_pow L _ (by decide)
+  ⟨hpow, Nat.le_mul_of_pos_right _ hpow, Nat.mul_le_mul_right _ (by omega)⟩
+
 /-- `exec_loadFrame` for a controller state at depth `d ≤ L`: the loaded frame words and the
 computed row pointers, written in the fixed workspace layout of `KernelRegs`. -/
 theorem KernelRegs.exec_loadFrame {w L f a b d : ℕ} {x : Data registers}
@@ -99,9 +105,7 @@ theorem KernelRegs.exec_loadFrame {w L f a b d : ℕ} {x : Data registers}
       u.regs childList = f + 4 * (L + 1) + (d + 1) * 10 ^ L ∧
       u.regs childValues = f + 4 * (L + 1) + (L + 1) * 10 ^ L + (d + 1) * 10 ^ L ∧
       (∀ i, ¬LoadFrameLocal i → u.regs i = x.regs i) := by
-  have hpow : 1 ≤ (10 : ℕ) ^ L := Nat.one_le_pow L _ (by decide)
-  have hL : L + 1 ≤ (L + 1) * 10 ^ L := by nlinarith only [hpow]
-  have hmul : (d + 1) * 10 ^ L ≤ (L + 1) * 10 ^ L := Nat.mul_le_mul_right _ (by omega)
+  obtain ⟨hpow, hL, hmul⟩ := depth_span_bounds hdL
   obtain ⟨u, hu, humem, huf, huc, hup, hus, hut, hul, huv, hun, huch, hucv, hureg⟩ :=
     PrunedQuery.exec_loadFrame x hregs.one_eq hregs.frameWidth_eq (hw.of_le (by
       rw [hregs.frames_eq, hregs.lists_eq, hregs.values_eq, hregs.span_eq, hd]
@@ -150,34 +154,22 @@ theorem exec_node_zero {w L f a0 b0 p E : ℕ} {a b : ℤ}
         (encode (a * b)) := by
     simpa only [hregs.frames_eq, hd, hcount, hregs.values_eq, hregs.span_eq] using hmem
   have hpow : 0 < (10 : ℕ) ^ L := by positivity
-  have haway (q : ℕ) : f + 4 * (L + 1) + 2 * (L + 1) * 10 ^ L + q ≠
-      f + 4 * (L + 1) + (L + 1) * 10 ^ L + L * 10 ^ L := by nlinarith
-  refine ⟨y, by regs_frame, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreg, ?_⟩
-  · simpa only [hd] using hyl
-  · simpa only [hd] using hym
-  · simpa only [hd] using hya
-  · regs_frame
-  · intro q hq
-    rw [hm']
-    split_ifs
+  refine ⟨y, by regs_frame, hd ▸ hyl, hd ▸ hym, hd ▸ hya, by regs_frame,
+    fun q hq => ?_, fun q hq => ?_, fun c hc => ?_, hreg,
+    fun z U hz => (hrun z U hz).mono (by rw [traceWeight_zero]; omega)⟩
+  · rw [hm']; split_ifs
     · exact hmarks q hq
-    · rw [Function.update_of_ne (haway q)]
-      exact hmarks q hq
-  · intro q hq
-    have hc : S.card ≠ 0 := Finset.card_ne_zero.mpr ⟨q, hq⟩
+    · rw [Function.update_of_ne (by nlinarith)]; exact hmarks q hq
+  · have hc : S.card ≠ 0 := Finset.card_ne_zero.mpr ⟨q, hq⟩
     have hq0 : (queryIndex q).val = 0 := by have := (queryIndex q).isLt; omega
     simp only [hm', hc, ↓reduceIte, hq0, Nat.add_zero, Function.update_self,
       Pruned.result, Pruned.run, Finset.piecewise, hq]
-  · intro c hc
-    rw [hm']
-    split_ifs
+  · rw [hm']; split_ifs
     · rfl
     · refine Function.update_of_ne (fun he => hc ?_) _ _
       simp only [nodeWrites, Finset.mem_union, Block.mem_footprint, Block.Owns,
         Nat.add_sub_cancel_left]
       omega
-  · intro z U hz
-    exact (hrun z U hz).mono (by rw [traceWeight_zero]; omega)
 
 /-- Enter an internal node by clearing only its listed accumulators and storing the actual
 zero term counter. This is a complete controller step, including frame loads and comparisons.
@@ -197,46 +189,33 @@ theorem exec_node_enter {w L f a0 b0 d N : ℕ} (x : Data registers)
           input N) (f + 4 * d + 3) 0 ∧
       (∀ i < N, y.mem (f + 4 * (L + 1) + d * 10 ^ L + i) = input i) ∧
       Modifies (nodeWrites L f d) x.mem y.mem := by
-  have hpow : 1 ≤ (10 : ℕ) ^ L := Nat.one_le_pow L _ (by decide)
-  have hmul : (d + 1) * 10 ^ L ≤ (L + 1) * 10 ^ L :=
-    Nat.mul_le_mul_right _ (by omega)
-  have hL : L + 1 ≤ (L + 1) * 10 ^ L := by nlinarith only [hpow]
-  obtain ⟨u, hu, humem, huf', huc, _, _, _, hul', huv', _, _, _, hureg⟩ :=
-    hregs.exec_loadFrame hd hdL.le hw
+  obtain ⟨hpow, hL, hmul⟩ := depth_span_bounds hdL.le
+  refine WP.exists_execWithin ?_
+  unfold step
+  wram_call (hregs.exec_loadFrame hd hdL.le hw)
+    with u ⟨humem, huf', huc, _, _, _, hul', huv', _, _, _, hureg⟩
+  refine WP.branch_eq (by regs_frame : u.regs mode = 0) (by regs_frame : u.regs nil = 0)
+    (fun _ => ?_) (fun h => by omega)
+  unfold enter
+  refine WP.branch_eq (by regs_frame : u.regs level = d) (by regs_frame : u.regs inputDepth = L)
+    (fun h => by omega) (fun _ => ?_)
   have hc : u.regs count = N := huc.trans hN
-  have hu0 : u.regs nil = 0 := by regs_frame
-  have hu1 : u.regs one = 1 := by regs_frame
-  have hu4 : u.regs frameWidth = 4 := by regs_frame
-  obtain ⟨y, hy, _, _, hym, hymem, hyread, _⟩ := exec_clearValues u input hc
-    (by simpa only [hul', humem] using hinput) hcodes
-    (Or.inl (by rw [hul', huv']; nlinarith only [hpow, hmul, hL, hdL, hcap]))
-    (Or.inl (by rw [huf', hul']; omega)) hu0 hu1 hu4
-    (hw.of_le (by rw [hul', huv']; nlinarith only [hpow, hmul, hL, hdL, hcap]))
-    (hw.of_le (by rw [huf']; nlinarith only [hpow, hmul, hL, hdL, hcap]))
-  have hnotLeaf : ¬(Cond.eq level inputDepth).Holds u := by
-    simp only [Cond.holds_eq, hureg level (by decide), hureg inputDepth (by decide),
-      hd, hregs.depth_eq]
-    omega
-  have hentry : ExecWithin w enter u y (7 * N + 10) := hy.branch_neg hnotLeaf
-  have hbranch : ExecWithin w
-      (ram[ if mode = nil then [ ⟪enter⟫ ] else [
-        if mode = one then [ ⟪dispatch⟫ ] else [ ⟪accumulate⟫ ] ] ]) u y (7 * N + 11) :=
-    hentry.branch_pos (by simp only [Cond.holds_eq, hureg mode (by decide),
-      hureg nil (by decide), hm, hregs.nil_eq])
-  have he : ExecWithin w step x y (7 * N + 28) := (hu.seq hbranch).mono (by omega)
+  wram_call (exec_clearValues u input hc (by simpa only [hul', humem] using hinput) hcodes
+      (Or.inl (by rw [hul', huv']; nlinarith only [hpow, hmul, hL, hdL, hcap]))
+      (Or.inl (by rw [huf', hul']; omega))
+      (by regs_frame) (by regs_frame) (by regs_frame)
+      (hw.of_le (by rw [hul', huv']; nlinarith only [hpow, hmul, hL, hdL, hcap]))
+      (hw.of_le (by rw [huf']; nlinarith only [hpow, hmul, hL, hdL, hcap])))
+    with y ⟨_, _, hym, hymem, hyread, _⟩
   have hmem : y.mem = Function.update
       (zeroQueryPrefix x.mem (f + 4 * (L + 1) + (L + 1) * 10 ^ L + d * 10 ^ L)
         input N) (f + 4 * d + 3) 0 := by
     simpa only [humem, huv', huf'] using hymem
-  refine ⟨y, he, hregs.of_step he, ?_, hym, ?_, ?_, hmem, ?_, ?_⟩
-  · regs_frame
-  · regs_frame
-  · regs_frame
-  · simpa only [hul'] using hyread
-  · intro c hc'
-    have hrem := Nat.mul_le_mul_right (10 ^ L) (by omega : 1 ≤ L + 1 - d)
-    simp only [nodeWrites, Finset.mem_union, Block.mem_footprint, Block.Owns] at hc'
-    rw [hmem, Function.update_of_ne (by omega)]
-    exact zeroQueryPrefix_outside hcodes (by simp only [Block.Owns]; omega)
+  refine ⟨by omega, by regs_frame, by regs_frame, hym, by regs_frame, by regs_frame, hmem,
+    by simpa only [hul'] using hyread, fun c hc' => ?_⟩
+  have hrem := Nat.mul_le_mul_right (10 ^ L) (by omega : 1 ≤ L + 1 - d)
+  simp only [nodeWrites, Finset.mem_union, Block.mem_footprint, Block.Owns] at hc'
+  rw [hmem, Function.update_of_ne (by omega)]
+  exact zeroQueryPrefix_outside hcodes (by simp only [Block.Owns]; omega)
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.PrunedQuery

@@ -63,7 +63,7 @@ structure NPRelation (enc : α ↪ List Bool) where
   /-- The verifier, on an instance and a certificate. -/
   verifier : α × List Bool → Bool
   /-- The verifier is computable in polynomial time. -/
-  computableInPolyTime_verifier : ComputableInPolyTime verifier (encPair enc encBits) encBool
+  computableInPolyTime_verifier : ComputableInPolyTime verifier (encProd enc encBits) encBool
 
 namespace NPRelation
 

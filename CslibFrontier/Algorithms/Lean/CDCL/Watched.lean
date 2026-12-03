@@ -14,6 +14,7 @@ public import CslibFrontier.Algorithms.Lean.CDCL.Phase
 public import CslibFrontier.Algorithms.Lean.CDCL.Luby
 public import CslibFrontier.Logics.Propositional.CNF.DenseRenaming
 public import CslibFrontier.Logics.Propositional.CNF.LRATRelabel
+public import CslibFrontier.Foundations.Data.List.SortBy
 import CslibFrontier.Foundations.Data.List.Fold
 import Mathlib.Tactic.Linarith
 
@@ -271,35 +272,6 @@ structure Stats where
 
 /-- One more decision. -/
 @[expose] def Stats.decision (s : Stats) : Stats := { s with decisions := s.decisions + 1 }
-
-/-- Merging two lists sorted by `le`, in at most `fuel` steps. A loop of `sortBy`, which supplies
-enough fuel. -/
-@[expose, specialize] def sortBy.merge {α : Type} (le : α → α → Bool) :
-    (fuel : ℕ) → List α → List α → List α
-  | 0, xs, ys => xs ++ ys
-  | _ + 1, [], ys => ys
-  | _ + 1, xs, [] => xs
-  | n + 1, x :: xs, y :: ys =>
-    if le x y then x :: sortBy.merge le n xs (y :: ys) else y :: sortBy.merge le n (x :: xs) ys
-
-/-- The elements of a list at even positions, and those at odd positions. -/
-@[expose] def splitAlternate {α : Type} : List α → List α × List α
-  | [] => ([], [])
-  | x :: xs => let p := splitAlternate xs; (x :: p.2, p.1)
-
-/-- Merge sort by `le`, to depth `fuel`. A loop of `sortBy`, which supplies enough fuel. -/
-@[expose, specialize] def sortBy.go {α : Type} (le : α → α → Bool) : (fuel : ℕ) → List α → List α
-  | 0, xs => xs
-  | _ + 1, [] => []
-  | _ + 1, [x] => [x]
-  | n + 1, xs =>
-    let p := splitAlternate xs
-    sortBy.merge le xs.length (sortBy.go le n p.1) (sortBy.go le n p.2)
-
-/-- **Merge sort by `le`**, to the depth of the length of the list, which is enough. Unlike
-`List.mergeSort`, it is structurally recursive, so the kernel can run it. -/
-@[expose, specialize] def sortBy {α : Type} (le : α → α → Bool) (xs : List α) : List α :=
-  sortBy.go le xs.length xs
 
 /-- Whether the clause numbered `id` is a learned clause of a formula of `n` clauses: the clauses of
 the formula are numbered `1` to `n`. Counting the learned clauses at insertion and in the store
@@ -2006,91 +1978,71 @@ theorem WExec.afterConflict_spec {S : WExec φ} (hS : S.Inv) {e : ℕ × Clause 
   rw [show (jumpMarksFrom S.exec.tr p L.marks L.clause).assigned =
         jumpMarked (S.exec.tr.splitAt p) L by rw [jumpMarksFrom_eq]; rfl,
     ← hqdef, ATrail.undoGo_assign, ATrail.undoGo_order, ← hUdef, hE', hid', Assign.markLits_eq]
-  split
+  -- Both branches backjump to the same trail and queue. Only clause storage depends on length.
+  split <;> refine ⟨{
+    exec := hEinv
+    store := ?_
+    short_mem := fun e' he' => ?_
+    short_covers := fun e' he' hl => ?_
+    queue_nodup := by rw [hQ _ rfl rfl]; exact List.nodup_singleton _
+    queue_trail := fun x hx => by
+      rw [hQ _ rfl rfl, List.mem_singleton] at hx
+      subst x
+      change _ ∈ Trail.lits (XTrail.trail E.trail)
+      rwa [hM']
+    queue_above := by
+      rw [hQ _ rfl rfl]
+      change ∀ x ∈ [L.lit], ∀ N d M₀, XTrail.trail E.trail = _ → _
+      rwa [hM']
+    order := fun hv => horder hv _ rfl rfl rfl rfl
+    assign := by
+      change ((S.assign.unassignEntries U).assign L.lit).Agrees (XTrail.trail E.trail)
+      rwa [hM']
+    occurs := hoccurs }, by
+      simp only [WExec.measure]
+      rw [hQ _ rfl rfl]
+      exact hmeasure⟩
   · rename_i hlen
-    obtain ⟨y, rest, hc⟩ : ∃ y rest, L.clause = L.lit :: y :: rest := by
-      have hh := L.head
-      revert hh hlen
-      generalize L.clause = C
-      rcases C with _ | ⟨a, _ | ⟨y, rest⟩⟩ <;> intro hlen hh
-      · simp at hlen
-      · simp at hlen
-      · cases Option.some.inj hh; exact ⟨y, rest, rfl⟩
-    -- the clause stored is the learned clause with a literal moved second
-    obtain ⟨y, rest, hc⟩ : ∃ y rest, secondOn (S.exec.tr.topMarked
-        (jumpMarked (S.exec.tr.splitAt p) L) p) L.clause = L.lit :: y :: rest := by
-      obtain ⟨rest', hr⟩ := secondOn_cons (S.exec.tr.topMarked
-        (jumpMarked (S.exec.tr.splitAt p) L) p) L.lit (y :: rest)
-      have hlen := (perm_secondOn (S.exec.tr.topMarked
-        (jumpMarked (S.exec.tr.splitAt p) L) p) (L.lit :: y :: rest)).length_eq
-      rw [hr] at hlen
-      rcases rest' with _ | ⟨y', rest'⟩
-      · simp at hlen
-      · exact ⟨y', rest', hc ▸ hr⟩
-    have hperm := perm_secondOn (S.exec.tr.topMarked (jumpMarked (S.exec.tr.splitAt p) L) p)
-      L.clause
-    rw [hc] at hperm
-    have hnd : (L.lit :: y :: rest).Nodup := hperm.nodup_iff.2 L.nodup
-    have hmem : ∀ l, l ∈ L.lit :: y :: rest ↔ l ∈ L.clause := fun l => hperm.mem_iff
-    refine ⟨⟨hEinv, ?_, fun e' he' => ?_, fun e' he' hl => ?_,
-      by rw [hQ _ rfl rfl]; exact List.nodup_singleton _,
-      fun x hx => by
-        rw [hQ _ rfl rfl, List.mem_singleton] at hx; subst hx
-        change _ ∈ Trail.lits (XTrail.trail E.trail)
-        rw [hM']; exact hlitM',
-      by
-        rw [hQ _ rfl rfl]
-        change ∀ x ∈ [L.lit], ∀ N d M₀, XTrail.trail E.trail = _ → _; rw [hM']; exact hqueue,
-      fun hv => horder hv _ rfl rfl rfl rfl,
-      by
-        change ((S.assign.unassignEntries U).assign L.lit).Agrees (XTrail.trail E.trail)
-        rw [hM']; exact hassign,
-      hoccurs⟩, ?_⟩
-    · have := hstore.addClause (id := L.id) (C := L.clause) hnd hmem hlitneg
-      rw [← hc] at this
-      rw [hQ _ rfl rfl]
-      change WatchStore.Inv E.db (XTrail.trail E.trail) [L.lit] _
-      rw [hM', hdb']
-      exact this
-    · exact hdb' ▸ List.mem_cons_of_mem _ (hS.short_mem e' he')
-    · rw [hdb'] at he'
-      rcases List.mem_cons.1 he' with rfl | he'
-      · simp only at hl; rw [List.dedup_eq_self.2 L.nodup] at hl; omega
-      · exact hS.short_covers e' he' hl
-    · simp only [WExec.measure]
-      rw [hQ _ rfl rfl]
-      exact hmeasure
+    let w := S.exec.tr.topMarked (jumpMarked (S.exec.tr.splitAt p) L) p
+    have hperm := perm_secondOn w L.clause
+    obtain ⟨tail, hhead⟩ := List.head?_eq_some_iff.mp L.head
+    obtain ⟨rest, hrest⟩ := secondOn_cons w L.lit tail
+    rw [← hhead] at hrest
+    have hlength := hperm.length_eq
+    rw [hrest] at hlength hperm
+    obtain ⟨y, rest, rfl⟩ := List.exists_cons_of_ne_nil (show rest ≠ [] by
+      rintro rfl
+      simp at hlength
+      omega)
+    have hadd := hstore.addClause (id := L.id) (C := L.clause)
+      (hperm.nodup_iff.2 L.nodup) (fun _ => hperm.mem_iff) hlitneg
+    rw [← hrest] at hadd
+    rw [hQ _ rfl rfl]
+    change WatchStore.Inv E.db (XTrail.trail E.trail) [L.lit] _
+    rw [hM', hdb']
+    exact hadd
+  · exact hdb' ▸ List.mem_cons_of_mem _ (hS.short_mem e' he')
   · rename_i hlen
-    have hlen : L.clause.dedup.length < 2 := by rw [List.dedup_eq_self.2 L.nodup]; omega
-    refine ⟨⟨hEinv, ?_, fun e' he' => ?_, fun e' he' hl => ?_,
-      by rw [hQ _ rfl rfl]; exact List.nodup_singleton _,
-      fun x hx => by
-        rw [hQ _ rfl rfl, List.mem_singleton] at hx; subst hx
-        change _ ∈ Trail.lits (XTrail.trail E.trail)
-        rw [hM']; exact hlitM',
-      by
-        rw [hQ _ rfl rfl]
-        change ∀ x ∈ [L.lit], ∀ N d M₀, XTrail.trail E.trail = _ → _; rw [hM']; exact hqueue,
-      fun hv => horder hv _ rfl rfl rfl rfl,
-      by
-        change ((S.assign.unassignEntries U).assign L.lit).Agrees (XTrail.trail E.trail)
-        rw [hM']; exact hassign,
-      hoccurs⟩, ?_⟩
-    · rw [hQ _ rfl rfl]
-      change WatchStore.Inv E.db (XTrail.trail E.trail) [L.lit] _
-      rw [hM', hdb']
-      exact hstore.consShort (L.id, L.clause) (by simp only; omega)
-    · rw [hdb']
-      rcases List.mem_cons.1 he' with rfl | he'
-      · exact List.mem_cons_self
-      · exact List.mem_cons_of_mem _ (hS.short_mem e' he')
-    · rw [hdb'] at he'
-      rcases List.mem_cons.1 he' with rfl | he'
-      · exact List.mem_cons_self
-      · exact List.mem_cons_of_mem _ (hS.short_covers e' he' hl)
-    · simp only [WExec.measure]
-      rw [hQ _ rfl rfl]
-      exact hmeasure
+    rw [hdb'] at he'
+    rcases List.mem_cons.1 he' with rfl | he'
+    · simp only at hl; rw [List.dedup_eq_self.2 L.nodup] at hl; omega
+    · exact hS.short_covers e' he' hl
+  · rename_i hlen
+    rw [hQ _ rfl rfl]
+    change WatchStore.Inv E.db (XTrail.trail E.trail) [L.lit] _
+    rw [hM', hdb']
+    apply hstore.consShort
+    change L.clause.dedup.length < 2
+    rw [List.dedup_eq_self.2 L.nodup]
+    omega
+  · rw [hdb']
+    rcases List.mem_cons.1 he' with rfl | he'
+    · exact List.mem_cons_self
+    · exact List.mem_cons_of_mem _ (hS.short_mem e' he')
+  · rw [hdb'] at he'
+    rcases List.mem_cons.1 he' with rfl | he'
+    · exact List.mem_cons_self
+    · exact List.mem_cons_of_mem _ (hS.short_covers e' he' hl)
 
 /-- Adding a literal over an unassigned variable to the trail and the empty queue. -/
 theorem WExec.Inv.push {S S' : WExec φ} (hS : S.Inv) (hq : S.queue = []) {l : Literal ℕ}
@@ -2368,7 +2320,7 @@ literals whose activity is below `inc / learnts.length`. -/
   let learnts := S.store.codes.foldr (fun a acc =>
     if isLearntId n (clauseId a) then (clauseId a, a.size - 1) :: acc else acc) []
   let tier (k : ℕ) : ℕ := if k ≤ 2 then 2 else if k == 3 then 1 else 0
-  let sorted := sortBy (fun a b =>
+  let sorted := List.sortBy (fun a b =>
     let ta := tier a.2
     let tb := tier b.2
     if ta == tb then (act.get a.1 >>> 10) * b.2 ≤ (act.get b.1 >>> 10) * a.2

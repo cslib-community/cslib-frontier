@@ -313,7 +313,7 @@ theorem succProbability_discreteLogGame_le_cdhGame (setup : ℕ → PMF F.Desc)
 adversary is. -/
 theorem isPPT_dlToCDHAdversary
     {adversary : ℕ → F.Desc × List Bool → ProbComp (List Bool)}
-    (hA : IsPPTOn (encPair encUnary (encPair F.encDesc encBits)) encBits
+    (hA : IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) encBits
       (fun input => adversary input.1 input.2)) :
     (F.dlToCDHAdversary adversary).IsPPT := by
   refine ((hA.preprocess (prepare := fun x : F.CDHInput =>
@@ -393,7 +393,7 @@ typed by encoding its elements, and a typed one is a word distinguisher on that 
 encoded elements (`IsPPTOn.exists_bool_factor`), since its output is a single bit. -/
 theorem ddh_iff_encoded (setup : ℕ → PMF F.Desc) :
     F.DDH setup ↔ ∀ W : ℕ → F.Desc × List Bool × List Bool × List Bool → ProbComp Bool,
-      IsPPTOn (encPair encUnary (encPair F.encDesc (encPair encBits (encPair encBits encBits))))
+      IsPPTOn (encProd encUnary (encProd F.encDesc (encProd encBits (encProd encBits encBits))))
         encBool (fun x => W x.1 x.2) →
       Negligible fun n => Game.advantage
         (F.ddhRealGame setup (fun n d u v w => W n (d, F.encode d u, F.encode d v, F.encode d w)) n)
@@ -670,7 +670,7 @@ theorem isPPT_ddhSelfReduceDistinguisher {distinguisher : F.DDHDistinguisher}
     F.isPPTOn_sampleExp (by fun_prop) (by fun_prop)
   refine IsPPTOn.bind_with (hs .id') <| IsPPTOn.bind_with (hs (by fun_prop)) <|
     IsPPTOn.bind_with (hs (by fun_prop)) ?_
-  let E := encPair (encPair (encPair F.encDDHInput encNat) encNat) encNat
+  let E := encProd (encProd (encProd F.encDDHInput encNat) encNat) encNat
   have hx : ComputableInPolyTime (fun p : ((F.DDHInput × ℕ) × ℕ) × ℕ => p.1.1.1) E
       F.encDDHInput := by fun_prop
   have hd := F.encDDHInput_groupParameters_polyTime hx

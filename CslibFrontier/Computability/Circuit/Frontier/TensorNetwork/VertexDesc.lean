@@ -169,20 +169,20 @@ variable {encT : T ↪ List Bool}
 /-- The left summand of a descriptor and its bits. -/
 theorem getLeft_polyTime :
     ComputableInPolyTime (fun q : VertexDesc T × List Bool => q.1.getLeft?)
-      (encPair (enc encT) encBits) (encOption encT) := by
+      (encProd (enc encT) encBits) (encOption encT) := by
   fun_prop
 
 /-- The input of the packet evaluator at a descriptor and its bits, the default packet standing for
 a root. -/
 theorem packetInput_polyTime :
     ComputableInPolyTime (fun q : VertexDesc T × List Bool => (q.1.getRight?.getD default, q.2))
-      (encPair (enc encT) encBits) (encPair encPacketDesc encBits) := by
+      (encProd (enc encT) encBits) (encProd encPacketDesc encBits) := by
   fun_prop
 
 /-- The input of the root's entry procedure from a descriptor's bits and its root descriptor. -/
 theorem rootInput_polyTime :
     ComputableInPolyTime (fun (((_, bs), t) : (VertexDesc T × List Bool) × T) => (t, bs))
-      (encPair (encPair (enc encT) encBits) encT) (encPair encT encBits) := by
+      (encProd (encProd (enc encT) encBits) encT) (encProd encT encBits) := by
   fun_prop
 
 variable {ev : T → List Bool → List ℕ}
@@ -191,10 +191,10 @@ variable {ev : T → List Bool → List ℕ}
 the entry procedure `ev` of the root descriptors: `ce` for a root, and the native packet evaluator
 (`NativePacket.vertexCertificate`) for a packet. -/
 noncomputable def entryCertificate
-    (ce : NativeCertificate (fun q : T × List Bool => ev q.1 q.2) (encPair encT encBits)
+    (ce : NativeCertificate (fun q : T × List Bool => ev q.1 q.2) (encProd encT encBits)
       (encList encNat)) :
     NativeCertificate (fun q : VertexDesc T × List Bool => entry ev q.1 q.2)
-      (encPair (enc encT) encBits) (encList encNat) :=
+      (encProd (enc encT) encBits) (encList encNat) :=
   (NativeCertificate.option (value := fun q : VertexDesc T × List Bool => q.1.getLeft?)
     (fallback := fun q => packetVertexEntry (q.1.getRight?.getD default) q.2)
     (body := fun ((_, bs), t) => ev t bs)
@@ -238,14 +238,14 @@ lists of a packet's precision are at most `Rv` bits long and `ce` takes time at 
 at most `ES` on a root and the bits, then with `Z = n + m + Rv + 2` the time is at most
 `K (m + 2) ^ L Z ^ K + E` and the space at most `K Z ^ K + ES`. -/
 theorem entryCertificate_le
-    (ce : NativeCertificate (fun q : T × List Bool => ev q.1 q.2) (encPair encT encBits)
+    (ce : NativeCertificate (fun q : T × List Bool => ev q.1 q.2) (encProd encT encBits)
       (encList encNat)) :
     ∃ K : ℕ, ∀ (q : VertexDesc T × List Bool) (Rv E ES : ℕ), q.1.ReducedLE Rv →
       (∀ t, q.1 = .inl t → ce.time (t, q.2) ≤ E ∧ ce.space (t, q.2) ≤ ES) →
       (entryCertificate ce).time q ≤ K * (q.1.modes + 2) ^ q.1.rowPorts q.2 *
-          ((encPair (enc encT) encBits q).length + q.1.modes + Rv + 2) ^ K + E ∧
+          ((encProd (enc encT) encBits q).length + q.1.modes + Rv + 2) ^ K + E ∧
         (entryCertificate ce).space q ≤
-          K * ((encPair (enc encT) encBits q).length + q.1.modes + Rv + 2) ^ K + ES := by
+          K * ((encProd (enc encT) encBits q).length + q.1.modes + Rv + 2) ^ K + ES := by
   obtain ⟨K₀, hK₀⟩ := vertexCertificate_le
   let left := NativeCertificate.ofPolyTime (getLeft_polyTime (encT := encT))
   let rootInput := NativeCertificate.ofPolyTime (rootInput_polyTime (encT := encT))
@@ -263,7 +263,7 @@ theorem entryCertificate_le
   obtain ⟨G, hG⟩ : ∃ G, G = K₀ + 2 * cr + 2 * cr' + cp + cp' + ci * 3 ^ di + ci' * 3 ^ di' + 1 :=
     ⟨_, rfl⟩
   refine ⟨G + D, fun q Rv E ES hRv hE => ?_⟩
-  obtain ⟨n, hn⟩ : ∃ n, n = (encPair (enc encT) encBits q).length := ⟨_, rfl⟩
+  obtain ⟨n, hn⟩ : ∃ n, n = (encProd (enc encT) encBits q).length := ⟨_, rfl⟩
   obtain ⟨Z, hZ⟩ : ∃ Z, Z = n + q.1.modes + Rv + 2 := ⟨_, rfl⟩
   obtain ⟨P, hP⟩ : ∃ P, P = (q.1.modes + 2) ^ q.1.rowPorts q.2 := ⟨_, rfl⟩
   rw [← hn, ← hZ, ← hP]
@@ -276,9 +276,9 @@ theorem entryCertificate_le
   rcases q with ⟨t | d, bs⟩
   · -- A root: the input of the entry procedure, then the entry procedure.
     obtain ⟨hEt, hEs⟩ : ce.time (t, bs) ≤ E ∧ ce.space (t, bs) ≤ ES := hE t rfl
-    have hlenI : (encPair (encPair (enc encT) encBits) encT ((.inl t, bs), t)).length + 1 ≤
+    have hlenI : (encProd (encProd (enc encT) encBits) encT ((.inl t, bs), t)).length + 1 ≤
         3 * Z := by
-      simp only [hZ, hn, length_encPair, encSum_inl, List.length_cons]; omega
+      simp only [hZ, hn, length_encProd, encSum_inl, List.length_cons]; omega
     have hpow3 {c e : ℕ} (he : e ≤ D) : c * (3 * Z) ^ e ≤ c * 3 ^ e * Z ^ D := by
       rw [Nat.mul_pow, ← Nat.mul_assoc]
       exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega) he)
@@ -301,12 +301,12 @@ theorem entryCertificate_le
       (hpt _).trans (hn ▸ mul_pow_le_mul_pow hnZ (by omega))
     have hps' : packetInput.space (.inr d, bs) ≤ cp' * Z ^ D :=
       (hps _).trans (hn ▸ mul_pow_le_mul_pow hnZ (by omega))
-    have hlen : (encPair encPacketDesc encBits (d, bs)).length ≤ n := by
-      simp only [hn, length_encPair, encSum_inr, List.length_cons]; omega
+    have hlen : (encProd encPacketDesc encBits (d, bs)).length ≤ n := by
+      simp only [hn, length_encProd, encSum_inr, List.length_cons]; omega
     obtain ⟨hvt, hvs⟩ := hK₀ (d, bs) Rv hRv
-    have hZ' : (encPair encPacketDesc encBits (d, bs)).length + (targetModes d.1).length + Rv + 2
+    have hZ' : (encProd encPacketDesc encBits (d, bs)).length + (targetModes d.1).length + Rv + 2
         ≤ Z := by rw [hZ]; simp only [modes]; omega
-    have hpowK : ((encPair encPacketDesc encBits (d, bs)).length + (targetModes d.1).length + Rv +
+    have hpowK : ((encProd encPacketDesc encBits (d, bs)).length + (targetModes d.1).length + Rv +
         2) ^ K₀ ≤ Z ^ D :=
       (Nat.pow_le_pow_left hZ' _).trans (Nat.pow_le_pow_right (by omega) (by omega))
     have hvt' : vertexCertificate.time (d, bs) ≤ K₀ * P * Z ^ D := by
@@ -331,7 +331,7 @@ end VertexDesc
 /-- The entry procedure of tables is polynomial-time. -/
 theorem tableEntry_polyTime :
     ComputableInPolyTime (fun q : List ℕ × List Bool => tableEntry q.1 q.2)
-      (encPair (encList encNat) encBits) (encList encNat) := by
+      (encProd (encList encNat) encBits) (encList encNat) := by
   have hindex := ComputableInPolyTime.bitsBinaryValue.comp
     (ComputableInPolyTime.bitsReverse.comp (ComputableInPolyTime.snd (encList encNat) encBits))
   have hentry := ComputableInPolyTime.listGetD_binary (encA := encNat) (encL := encList encNat) 0
@@ -343,7 +343,7 @@ theorem tableEntry_polyTime :
 /-- **The native certificate of the entry procedure of tables.** -/
 noncomputable def tableEntryCertificate :
     NativeCertificate (fun q : List ℕ × List Bool => tableEntry q.1 q.2)
-      (encPair (encList encNat) encBits) (encList encNat) :=
+      (encProd (encList encNat) encBits) (encList encNat) :=
   NativeCertificate.ofPolyTime tableEntry_polyTime
 
 /-- The certificate of the entry procedure of tables is polynomial. -/

@@ -48,31 +48,40 @@ example (n : ℕ) : 2 ^ Nat.sqrt n ≤ MCSP.sqrtThreshold n ∧
   ⟨MCSP.two_pow_sqrt_le_sqrtThreshold n, MCSP.sqrtThreshold_le n⟩
 
 open Classical in
--- Nonvacuity of the device notion: the exact decider solves `MCSP[s]` at every unknown fraction.
-example (s k : ℕ → ℕ) :
-    MCSP.SolvesOnAverage s k fun _ T => some (decide (List.ofFn T ∈ GapMCSP.yesSet s)) :=
-  MCSP.solvesOnAverage_iff.mpr (Eventually.of_forall fun _ => MCSP.isZeroErrorDecider_decide _)
+-- Nonvacuity of the device notion: the exact decider solves `MCSP[s]` at every nontrivial unknown
+-- fraction `2 ≤ k n`.
+example {s k : ℕ → ℕ} (hk : ∀ᶠ n in atTop, 2 ≤ k n) :
+    MCSP.SolvesOnAverage s k fun _ T => some (decide (List.ofFn T ∈ GapMCSP.yesSet s)) := by
+  rw [MCSP.solvesOnAverage_iff]
+  filter_upwards [hk] with n hkn
+  exact MCSP.isZeroErrorDecider_decide hkn
 
--- Nontriviality: the device that always answers "?" does not solve MCSP on average with unknown
--- fraction `1 / n`.
-example (s : ℕ → ℕ) : ¬ MCSP.SolvesOnAverage s (fun n => n) fun _ _ => none := by
+-- Nontriviality across *all* `k`: the `0`-leaf constant-`none` device `ofMask (.const true)` is
+-- rejected for every `k` (including `k = 0` and `k = 1`, where unguarded clearing of `1 / k`
+-- previously made `hhard` false).
+example (s k : ℕ → ℕ) :
+    ¬ MCSP.SolvesOnAverage s k fun n =>
+      (ZeroErrorFormula.ofMask (N := 2 ^ n) (.const true)).eval := by
   intro h
-  obtain ⟨n, hdec, hn⟩ := (MCSP.solvesOnAverage_iff.mp h).and (eventually_ge_atTop 2) |>.exists
+  obtain ⟨n, hdec⟩ := (MCSP.solvesOnAverage_iff.mp h).exists
+  have hk := hdec.two_le
   have hcard := hdec.card_unknown_le
-  simp only [Finset.filter_true, Finset.card_univ, Fintype.card_fun, Fintype.card_bool,
+  simp only [ZeroErrorFormula.eval_eq_none_iff, ZeroErrorFormula.unknown_ofMask, Formula.eval_const,
+    Finset.filter_true, Finset.card_univ, Fintype.card_fun, Fintype.card_bool,
     Fintype.card_fin] at hcard
   have hpos : 0 < 2 ^ 2 ^ n := by positivity
   nlinarith
 
 -- Every family of formula devices of unrestricted size can solve MCSP exactly: the size bound
 -- `o(N)` is what makes the hypothesis of Theorem 5 meaningful.
-example (s k : ℕ → ℕ) : ∃ D : ∀ n, ZeroErrorFormula (2 ^ n),
+example {s k : ℕ → ℕ} (hk : ∀ᶠ n in atTop, 2 ≤ k n) : ∃ D : ∀ n, ZeroErrorFormula (2 ^ n),
     MCSP.SolvesOnAverage s k fun n => (D n).eval := by
   classical
   choose F hF using fun n => Formula.exists_computes
     (fun T : BitString (2 ^ n) => decide (List.ofFn T ∈ GapMCSP.yesSet s))
-  refine ⟨fun n => ⟨Formula.const false, F n⟩, MCSP.solvesOnAverage_iff.mpr
-    (Eventually.of_forall fun n => ⟨fun T b h => ?_, ?_⟩)⟩
+  refine ⟨fun n => ⟨Formula.const false, F n⟩, MCSP.solvesOnAverage_iff.mpr ?_⟩
+  filter_upwards [hk] with n hkn
+  refine ⟨hkn, fun T b h => ?_, ?_⟩
   · simp only [ZeroErrorFormula.eval_eq_some_iff, Formula.eval_const, true_and] at h
     rw [← h, hF n T, decide_eq_true_iff]
   · simp
@@ -85,7 +94,8 @@ example : ∃ D : ZeroErrorFormula (2 ^ 8),
   obtain ⟨L, -, hag⟩ := SuccinctMCSP.exists_language_mem_NP
   obtain ⟨F, -, hyes, hcard⟩ := exists_formula_zero_error_average_case_of_agrees
     (s := fun _ => 1) (n := 8) (r := 8) hag (by decide)
-  exact ⟨ZeroErrorFormula.ofMask F, isZeroErrorDecider_ofMask hyes hcard (by decide) (by decide)⟩
+  exact ⟨ZeroErrorFormula.ofMask F,
+    isZeroErrorDecider_ofMask hyes hcard (by decide) (by decide) (by decide)⟩
 
 -- The forward form at the rounded threshold and the Definition 43 unknown fraction.
 example {L : Language Bool} (hag : ∀ x, x ∈ SuccinctMCSP ↔ SuccinctMCSP.enc x ∈ L)
@@ -93,7 +103,7 @@ example {L : Language Bool} (hag : ∀ x, x ∈ SuccinctMCSP ↔ SuccinctMCSP.en
     ∃ D : ∀ n, ZeroErrorFormula (2 ^ n), (∀ᶠ n in atTop, (D n).leafSize ≤ 2 ^ (n / 2)) ∧
       MCSP.SolvesOnAverage MCSP.sqrtThreshold (fun n => n) fun n => (D n).eval :=
   exists_zeroErrorFormula_solvesOnAverage_of_mem_FormulaPoly
-    MCSP.subexponentiallyBounded_sqrtThreshold
+    MCSP.subexponentiallyBounded_sqrtThreshold (eventually_ge_atTop 2)
     (Eventually.of_forall fun _ => Nat.lt_two_pow_self.le) hag hL
 
 -- Theorem 5 with Definition 43.
@@ -120,7 +130,7 @@ example (hhard : ¬ ∃ D : ∀ n, ZeroErrorFormula (2 ^ n),
       L ∉ FormulaPoly :=
   exists_NP_not_mem_FormulaPoly_of_zero_error_average_case_sublinear_hard
     (MCSP.subexponentiallyBounded_sqrtThreshold.mono_of_le
-      MCSP.two_pow_sqrt_le_sqrtThreshold)
+      MCSP.two_pow_sqrt_le_sqrtThreshold) (eventually_ge_atTop 2)
     (Eventually.of_forall fun _ => Nat.lt_two_pow_self.le) hhard
 
 end CslibFrontierTests.FormulaMagnificationSublinearAverageCase

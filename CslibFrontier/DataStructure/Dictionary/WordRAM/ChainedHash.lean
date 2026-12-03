@@ -194,17 +194,10 @@ theorem encodeKey_injective (U n_max : ℕ) :
     Function.Injective (encodeKey (U := U) (n_max := n_max)) :=
   fun _ _ h => Fin.ext (Fin.mk.inj_iff.mp h)
 
-/-- Every multiply-shift hash value lies strictly below `2 ^ M`. -/
-theorem multiplyShift_lt_two_pow {w₀ M : ℕ} (hM : M ≤ w₀)
-    (b : Fin (2 ^ (w₀ - 1))) (x : Fin (2 ^ w₀)) :
-    multiplyShift w₀ M b x < 2 ^ M :=
-  Nat.div_lt_of_lt_mul <| by
-    rw [← pow_add, Nat.sub_add_cancel hM]; exact Nat.mod_lt _ (by positivity)
-
 theorem multiplyShift_lt_numBuckets {U n_max : ℕ}
     (b : Fin (2 ^ (hashBits U n_max - 1))) (u : Fin U) :
     multiplyShift (hashBits U n_max) (bucketBits n_max) b (encodeKey u) < numBuckets n_max :=
-  multiplyShift_lt_two_pow (bucketBits_le_hashBits U n_max) b (encodeKey u)
+  multiplyShift_lt (bucketBits_le_hashBits U n_max) b (encodeKey u)
 
 /-! ## 2. Register layout, memory offsets, and structured Word-RAM code -/
 
