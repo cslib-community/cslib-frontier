@@ -10385,6 +10385,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Languages.Electrical.CapacitanceRange
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Sparse
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Copy
+public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.BatchVolume
 public import CslibFrontier.DataStructure.WordRAM.Resizable.Randomized.ObliviousSequence
 public import CslibFrontier.Computability.Complexity.ProofSystem.Optimal
 public import CslibFrontier.Crypto.Primitives.UHF.Cascade
@@ -11094,6 +11095,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pr
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.BoundaryFusion
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable.TileKernels
+public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.Sorting
 public import CslibFrontier.Foundations.Data.Code.ListDecoding.JohnsonBound
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedCases
 public import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.Encoding

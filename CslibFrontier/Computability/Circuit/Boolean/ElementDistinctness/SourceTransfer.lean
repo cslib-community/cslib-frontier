@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.BatchTransfer
+public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.BatchVolume
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.NoPortsVolume
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TrivalentVolume
-import CslibFrontier.Computability.Circuit.Frontier.Compiler.OpenBitNetwork
 import CslibFrontier.Computability.Circuit.InnerSize
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
@@ -31,30 +30,6 @@ public section
 namespace Cslib.Circuits.Boolean.ElementDistinctness
 
 open Filter Frontier Frontier.OpenBitNetwork
-
-/-- Minimum exact trivalent volume over all internal graphs realizing `t` lists of
-`2 ^ w` records of `2 * w` bits. The lists can share internal wires. -/
-@[expose] noncomputable def batchVolume (K : Type) [CommSemiring K] (w t : ℕ) : ℕ :=
-  minTrivalentVolume (fun z : Fin t × Fin (2 ^ w * (2 * w)) → Bool =>
-    ∏ i : Fin t, if elementDistinctness (2 ^ w) (2 * w) (fun q => z (i, q)) then (1 : K) else 0)
-
-/-- For every width and batch count, some trivalent network realizes the minimum joint volume. -/
-theorem exists_network_eq_batchVolume (K : Type) [CommSemiring K] (w t : ℕ) :
-    ∃ (V E : Type) (_ : Fintype V) (_ : Fintype E) (_ : DecidableEq E)
-      (M : OpenBitNetwork K (Fin t × Fin (2 ^ w * (2 * w))) V E), M.Trivalent ∧
-      (∀ z, M.contraction z = ∏ i : Fin t,
-        if elementDistinctness (2 ^ w) (2 * w) (fun q => z (i, q)) then 1 else 0) ∧
-      M.volume = batchVolume K w t := by
-  obtain ⟨B, hB, _⟩ := exists_computes_size_eq_complexity (I := fullInterpretation (k := 2))
-    (f := single (elementDistinctness (2 ^ w) (2 * w)))
-  obtain ⟨_, _, _, _, _, P, hP, _, hp⟩ := Compiler.exists_trivalent_openBitNetwork B
-    fullInterpretation K B.fanInAtMost_fullSignature
-  obtain ⟨_, _, _, _, _, M, ht, _, hM⟩ := P.exists_tensorPower hP t
-  apply exists_volume_eq_minTrivalentVolume _ M ht
-  intro z
-  have he (x) : B.eval fullInterpretation x 0 = elementDistinctness (2 ^ w) (2 * w) x :=
-    congrFun (hB x) 0
-  simpa only [hp, he] using hM z
 
 private theorem eventually_lt_mul_rpow {a v : ℝ} (ha : 0 < a) (hv : 0 < v) :
     ∀ᶠ w : ℕ in atTop, (w : ℝ) ^ (a / 2) < v * (w : ℝ) ^ a := by
