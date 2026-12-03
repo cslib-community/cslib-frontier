@@ -553,7 +553,6 @@ literal slots. Both endpoints of every connector retain their connector index an
 private inductive ClauseEndpoint where
   | base (g : Fin 34) (left : Bool)
   | slot (r : Fin 3) (truth : Bool) (q : Fin 5) (left : Bool)
-  deriving DecidableEq, Inhabited
 
 private def ClauseEndpoint.offset : ClauseEndpoint → Fin 128
   | .base g left => ⟨if left then baseL g else baseR g, by
@@ -564,7 +563,9 @@ private def ClauseEndpoint.offset : ClauseEndpoint → Fin 128
 
 private theorem ClauseEndpoint.offset_injective : Function.Injective ClauseEndpoint.offset := by
   intro a b
-  cases a <;> cases b <;> decide +revert
+  cases a <;> cases b <;>
+    simp only [ClauseEndpoint.base.injEq, ClauseEndpoint.slot.injEq, reduceCtorEq] <;>
+    decide +revert
 
 private def ClauseEndpoint.point : ℕ × ClauseEndpoint ↪ ℕ :=
   ((Function.Embedding.refl ℕ).prodMap ⟨_, ClauseEndpoint.offset_injective⟩).trans
@@ -614,6 +615,7 @@ private theorem reductionGraph_isCircleChordPlacement {φ : CNF ℕ} (hφ : φ.I
       let (source, sign) := if left = false ∧ q = 0 then (prev i, flip (prev i) i truth)
         else (i, truth)
       34 * φ.length + 5 * (2 * source + (if sign then 0 else 1)) + q
+  have : Nonempty ClauseEndpoint := ⟨.base 0 true⟩
   let decode := owner ∘ Function.invFun ClauseEndpoint.point
   have hdecode (p : ℕ × ClauseEndpoint) : decode (ClauseEndpoint.point p) = owner p :=
     congrArg owner (Function.leftInverse_invFun ClauseEndpoint.point.injective p)
