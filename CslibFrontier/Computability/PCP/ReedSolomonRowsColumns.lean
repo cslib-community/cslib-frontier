@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 public import CslibFrontier.Computability.PCP.ReedSolomonRowDomains
 public import Mathlib.Algebra.Polynomial.Bivariate
+import CslibFrontier.Foundations.Algebra.Polynomial.Degree
+import CslibFrontier.Foundations.Data.Code.SudanInterpolant
 import CslibFrontier.Foundations.RingTheory.Polynomial.BivariateDegreeSplitting
 import Mathlib.FieldTheory.Finiteness
 import Mathlib.LinearAlgebra.Lagrange
@@ -27,7 +29,10 @@ recursion, the table gives codewords at the cutoffs derived from the domain size
 This is the construction of the honest evaluation table in the proof of
 [BenSassonSudan2008], Proposition 6.10, using the degree bounds in (6.7).
 When every row and column on a product domain is a codeword, interpolation recovers
-a single polynomial with both degree bounds.
+a single polynomial with both degree bounds. For approximate agreement, the row
+distance bound transfers a bivariate fit on the common columns to an enlarged row.
+With few disagreements on a product domain, a vanishing polynomial makes the
+products with the row and column fits agree and admit one bivariate interpolant.
 -/
 
 public section
@@ -46,6 +51,45 @@ private theorem degree_eval_C_lt_of_coeff_degree_lt (Q : F[X][Y]) (y : F) {d : �
   intro i _
   rw [← map_pow]
   exact ((degree_mul_le _ _).trans (add_le_of_nonpos_right degree_C_le)).trans_lt (hcoeff i)
+
+open Classical in
+/-- Transfer a bivariate fit on the common columns `A` to the enlarged row `B`, using a
+low-degree fit `p` on `B`. Two distinct row polynomials disagree on at least three quarters of
+`A`, and `B` has at most twice as many points. This is a row estimate for the extension step
+in [BenSassonSudan2008], §6.4, Step 2. -/
+theorem hammingDist_evalEval_row_le_of_row_fit (A B : Finset F) {d : ℕ}
+    (hcore : 4 * d ≤ A.card) (hrow : B.card ≤ 2 * A.card)
+    (f : F → F) (p : F[X]) (Q : F[X][Y]) (y : F)
+    (hp : p.degree < d) (hQ : ∀ i, (Q.coeff i).degree < d) :
+    hammingDist (fun x : B => f x) (fun x : B => Q.evalEval x y) ≤
+      hammingDist (fun x : B => f x) (fun x : B => p.eval x) +
+        3 * (hammingDist (fun x : A => f x) (fun x : A => p.eval x) +
+          hammingDist (fun x : A => f x) (fun x : A => Q.evalEval x y)) := by
+  let q := Q.eval (C y)
+  have hq : q.degree < d := degree_eval_C_lt_of_coeff_degree_lt Q y hQ
+  change hammingDist _ (fun x : B => q.eval (x : F)) ≤
+    _ + 3 * (_ + hammingDist _ (fun x : A => q.eval (x : F)))
+  by_cases heq : p = q
+  · rw [heq]
+    exact Nat.le_add_right _ _
+  have hne : (fun x : A => p.eval (x : F)) ≠ (fun x : A => q.eval (x : F)) := by
+    intro hagree
+    have hd : (d : WithBot ℕ) ≤ A.card := Nat.cast_le.mpr (by omega)
+    exact heq (eq_of_degrees_lt_of_eval_finset_eq A (hp.trans_le hd) (hq.trans_le hd)
+      (fun x hx => congrFun hagree ⟨x, hx⟩))
+  have hsep : A.card - d + 1 ≤
+      hammingDist (fun x : A => p.eval (x : F)) (fun x : A => q.eval (x : F)) := by
+    rw [← Fintype.card_coe A, ← Nat.cast_le (α := ℕ∞)]
+    exact (le_minDist_reedSolomon Subtype.val_injective d).trans
+      (minDist_le_hammingDist (eval_mem_reedSolomon Subtype.val hp)
+        (eval_mem_reedSolomon Subtype.val hq) hne)
+  have htriangle := hammingDist_triangle (fun x : A => p.eval (x : F)) (fun x : A => f x)
+    (fun x : A => q.eval (x : F))
+  rw [hammingDist_comm (fun x : A => p.eval (x : F)) (fun x : A => f x)] at htriangle
+  have hmax : hammingDist (fun x : B => p.eval (x : F)) (fun x : B => q.eval (x : F)) ≤ B.card :=
+    Fintype.card_coe B ▸ hammingDist_le_card_fintype
+  exact (hammingDist_triangle _ (fun x : B => p.eval (x : F)) _).trans
+    (Nat.add_le_add_left (by omega) _)
 
 private theorem evalEval_on_graph (Q : F[X][Y]) (q : F[X]) (z : F) :
     Q.evalEval z (q.eval z) = (Q.eval q).eval z := by
@@ -199,6 +243,55 @@ theorem exists_bivariate_of_reedSolomon_rows_columns (A B : Finset F) (a b : ℕ
       simp only [Q, eval_finsetSum, eval_mul, eval_C, eval_map_apply, mul_comm]
     rw [evalEval, hQrow]
     exact congrFun heval ⟨x, hx⟩
+
+open Classical in
+/-- When the grid disagreements are fewer than `eX * eY`, a nonzero locator `E` with
+those degree cutoffs makes the multiplied row and column polynomials agree. If the
+grid has enough points for the resulting degree bounds, all those products are
+the restrictions of one bivariate polynomial `N`. This is the interpolation step
+toward the common-grid proximity bound of [BenSassonSudan2008], §6.6. -/
+theorem exists_bivariate_locator_mul_slices (A B : Finset F) (rows cols : F → F[X])
+    {a b eX eY : ℕ} (hrow : ∀ y ∈ B, (rows y).degree < a)
+    (hcol : ∀ x ∈ A, (cols x).degree < b)
+    (ha : eX + a ≤ A.card) (hb : eY + b ≤ B.card)
+    (hbad : ((A ×ˢ B).filter fun z => (rows z.2).eval z.1 ≠ (cols z.1).eval z.2).card < eX * eY) :
+    ∃ E N : F[X][Y], E ≠ 0 ∧ (∀ j, (E.coeff j).degree < eX) ∧ E.degree < eY ∧
+      (∀ j, (N.coeff j).degree < ↑(eX + a)) ∧ N.degree < ↑(eY + b) ∧
+      (∀ y ∈ B, N.eval (C y) = E.eval (C y) * rows y) ∧
+      (∀ x ∈ A, N.map (evalRingHom x) = E.map (evalRingHom x) * cols x) := by
+  obtain ⟨E, hE, hEX, hEY, hzero⟩ :=
+    Polynomial.Bivariate.exists_ne_zero_evalEval_eq_zero_of_card_lt _ hbad
+  let row (y : F) := E.eval (C y) * rows y
+  let col (x : F) := E.map (evalRingHom x) * cols x
+  have hrowDeg (y : F) (hy : y ∈ B) : (row y).degree < ↑(eX + a) :=
+    degree_mul_lt_add_of_lt_of_le (degree_eval_C_lt_of_coeff_degree_lt E y hEX) (hrow y hy).le
+  have hcolDeg (x : F) (hx : x ∈ A) : (col x).degree < ↑(eY + b) :=
+    degree_mul_lt_add_of_lt_of_le (degree_map_le.trans_lt hEY) (hcol x hx).le
+  have hagree (x : F) (hx : x ∈ A) (y : F) (hy : y ∈ B) : (row y).eval x = (col x).eval y := by
+    unfold row col
+    rw [eval_mul, eval_mul, map_evalRingHom_eval]
+    change E.evalEval x y * (rows y).eval x = E.evalEval x y * (cols x).eval y
+    by_cases heq : (rows y).eval x = (cols x).eval y
+    · rw [heq]
+    · have hz := hzero (x, y) (Finset.mem_filter.mpr ⟨Finset.mem_product.mpr ⟨hx, hy⟩, heq⟩)
+      rw [hz, zero_mul, zero_mul]
+  obtain ⟨N, hNX, hNY, hN⟩ := exists_bivariate_of_reedSolomon_rows_columns A B _ _ ha
+    (fun x y => (row y).eval x)
+    (fun y => eval_mem_reedSolomon Subtype.val (hrowDeg y y.property))
+    (fun x => mem_reedSolomon.mpr ⟨col x, hcolDeg x x.property,
+      funext fun y => (hagree x x.property y y.property).symm⟩)
+  refine ⟨E, N, hE, hEX, hEY, hNX, hNY, ?_, ?_⟩
+  · intro y hy
+    exact eq_of_degrees_lt_of_eval_finset_eq A
+      ((degree_eval_C_lt_of_coeff_degree_lt N y hNX).trans_le (Nat.cast_le.mpr ha))
+      ((hrowDeg y hy).trans_le (Nat.cast_le.mpr ha)) (fun x hx => hN x hx y hy)
+  · intro x hx
+    apply eq_of_degrees_lt_of_eval_finset_eq B
+      (degree_map_le.trans_lt (hNY.trans_le (Nat.cast_le.mpr hb)))
+      ((hcolDeg x hx).trans_le (Nat.cast_le.mpr hb))
+    intro y hy
+    rw [map_evalRingHom_eval, hN x hx y hy]
+    exact hagree x hx y hy
 
 /-- If all enlarged rows and common columns are codewords, the additive split's
 input graph is a codeword. This is the exact-agreement case of the table argument
