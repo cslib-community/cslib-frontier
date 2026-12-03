@@ -2354,6 +2354,7 @@ public import CslibFrontier.GameTheory.Strategic.Symmetric
 public import CslibFrontier.Foundations.BooleanAnalysis.CondorcetElection
 public import CslibFrontier.Algorithms.WordRAM.Hungarian.Argmin
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Oracle
+public import CslibFrontier.Languages.Digital.DualRailLeakage
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.GridDrawing.Composition
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.FiberCount
 public import CslibFrontier.Foundations.Quantum.Algebra.SequentialMeasurement
@@ -4411,6 +4412,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Laplacian
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.InterpolationSpace
 public import CslibFrontier.Algorithms.Lean.SteinerTree.KMB
 public import CslibFrontier.Logics.FirstOrder.Ordered.Projection.Reduction
+public import CslibFrontier.Languages.Digital.DualRail
 public import CslibFrontier.Computability.Communication.Nondeterministic.ExtensionComplexity
 public import CslibFrontier.Computability.Complexity.Classes.ApproximationSchemes
 public import CslibFrontier.Computability.Probabilistic.Sampling.BitString
