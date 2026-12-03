@@ -102,12 +102,6 @@ theorem op_selectedPins_card_le_one (op : Op) (v : Fin (signature.Arity op) → 
       have h1 : v 1 = true := by
         cases h1' : v 1 <;> simp_all [interpretation]
       simp [selectedPins, h0, h1]
-private theorem op_selectedPins_nonempty (op : Op) (hOp : op = .and ∨ op = .or)
-    (v : Fin (signature.Arity op) → Bool) :
-    (selectedPins op v).Nonempty := by
-  rcases hOp with rfl | rfl
-  · cases h0 : v 0 <;> cases h1 : v 1 <;> simp [selectedPins, h0, h1]
-  · cases h0 : v 0 <;> cases h1 : v 1 <;> simp [selectedPins, h0, h1]
 private theorem op_argStates_snd_eq (op : Op) (hOp : op = .and ∨ op = .or)
     (wires : Fin (signature.Arity op) → Wire n g) (v : Fin (signature.Arity op) → Bool)
     {key : Wire n g × Bool}
@@ -216,14 +210,6 @@ theorem needCorner_child_of_reqCorner {p : Program signature n g} {root : Wire n
   · simp only [reqCorner, hg, ite_true] at hMem
     exact NeedCorner.argument hg hMem
   · simp [reqCorner, hg] at hMem
-private theorem needCorner_parent_of_ne_root {p : Program signature n g} {root : Wire n g}
-    {b : Bool}
-    {key : Wire n g × Bool} (h : NeedCorner p root b key) (hNe : key ≠ (root, true)) :
-    ∃ p' : Fin g, key ∈ reqCorner p root b p' := by
-  cases h with
-  | output => exact (hNe rfl).elim
-  | @argument p' hp' _ ha' =>
-    exact ⟨p', by simp only [reqCorner, hp', ite_true]; exact ha'⟩
 /-- The false-corner requests are included in the combined requests. -/
 theorem reqCorner_subset_req_left {p : Program signature n g} {root : Wire n g}
     {k : Fin g} :
@@ -232,18 +218,6 @@ theorem reqCorner_subset_req_left {p : Program signature n g} {root : Wire n g}
 theorem reqCorner_subset_req_right {p : Program signature n g} {root : Wire n g}
     {k : Fin g} :
     reqCorner p root true k ⊆ req p root k := Finset.subset_union_right
-open scoped Classical in
-private theorem card_selectedPins_of_not_badFlip {p : Program signature n g} {root : Wire n g}
-    {k : Fin g} (hk : k ∉ badFlip p root) :
-    (NeedCorner p root true (.gate k, cornerValue p true (.gate k)) →
-      (selectedPins (p.lines k).op (fun s => cornerValue p true ((p.lines k).wires s))).Nonempty) ∧
-    (NeedCorner p root false (.gate k, cornerValue p false (.gate k)) →
-      (selectedPins (p.lines k).op
-        (fun s => cornerValue p false ((p.lines k).wires s))).Nonempty) := by
-  have hnb := (not_s0_s1_of_not_badFlip hk).1
-  have hOp := (not_bad_structure p root hnb).1
-  exact ⟨fun _ => op_selectedPins_nonempty (p.lines k).op hOp _,
-    fun _ => op_selectedPins_nonempty (p.lines k).op hOp _⟩
 /-! ### Cleanliness cut sets: `HasRepeat`, `EnteredByOtherBad`, `CutNode`, `cutInputs` -/
 /-- Wire–value states requested at two or more distinct gates. -/
 noncomputable def repeatStates (p : Program signature n g) (root : Wire n g) :
@@ -772,13 +746,6 @@ open scoped Classical in
     Finset (Fin g) :=
   (goodDual p root).filter fun k =>
     (p.lines k).op = .and ∧ ¬ CutNode p root k ∧ ¬ ∃ u, segEdge p root u k
-private theorem segEdge_lt {p : Program signature n g} {root : Wire n g} {k j : Fin g}
-    (h : segEdge p root k j) : j.val < k.val := by
-  have hnb := (not_s0_s1_of_not_badFlip (not_badFlip_of_not_otherBad (goodDual_iff.mp h.1).2)).1
-  have hOp : (p.lines k).op = .and ∨ (p.lines k).op = .or := (not_bad_structure p root hnb).1
-  have hPre := dualChild_precedes (p := p) (k := k) hOp
-  rw [h.2.2.2.2.2] at hPre
-  simpa only [Wire.toNat_gate, Nat.add_lt_add_iff_left] using hPre
 private theorem dualAND_reqCorner_sideChild {p : Program signature n g} {root : Wire n g}
     (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true)
     {k : Fin g} (hnb : k ∉ badGates p root) (hDA : IsDualAND p root k) :
@@ -832,32 +799,6 @@ private theorem segEdge_unique_parent {p : Program signature n g} {root : Wire n
     Finset.mem_union_right _ (h2E.2.2.2.2.2 ▸ (segEdge_req_dualChild h0 h1 h2E.1).2)
   exact req_unique_parent (stopGate_not_hasRepeat (not_stopGate_of_not_cutNode h1E.2.2.1))
     hMem1 hMem2
-open scoped Classical in
-private theorem exists_segTop_anc_aux (p : Program signature n g) (root : Wire n g) :
-    ∀ d : ℕ, ∀ k : Fin g, g - k.val ≤ d → k ∈ goodDual p root → ¬ CutNode p root k →
-      ∃ t : Fin g, (t ∈ segTopOR p root ∨ t ∈ segTopAND p root) ∧ SegAnc p root t k := by
-  intro d
-  induction d with
-  | zero =>
-    intro k hk _ _
-    have : k.val < g := k.isLt
-    omega
-  | succ d ih =>
-    intro k hk hkG hkC
-    classical
-    by_cases hParent : ∃ u, segEdge p root u k
-    · obtain ⟨u, hu⟩ := hParent
-      have hLt := segEdge_lt hu
-      have huDist : g - u.val ≤ d := by
-        have hltg : u.val < g := u.isLt
-        omega
-      obtain ⟨t, htMem, htAnc⟩ := ih u huDist hu.1 hu.2.2.1
-      exact ⟨t, htMem, Relation.ReflTransGen.tail htAnc hu⟩
-    · refine ⟨k, ?_, Relation.ReflTransGen.refl⟩
-      have hnb := (not_s0_s1_of_not_badFlip (not_badFlip_of_not_otherBad (goodDual_iff.mp hkG).2)).1
-      rcases (not_bad_structure p root hnb).1 with hOp | hOp
-      · exact Or.inr (Finset.mem_filter.mpr ⟨hkG, hOp, hkC, hParent⟩)
-      · exact Or.inl (Finset.mem_filter.mpr ⟨hkG, hOp, hkC, hParent⟩)
 /-- A gate reached by segment steps has at most one segment top. -/
 theorem segTop_anc_unique {p : Program signature n g} {root : Wire n g}
     (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true)
@@ -1789,17 +1730,6 @@ private theorem exists_dualSteps_leaf {p : Program signature n g} {root : Wire n
           simpa only [Wire.toNat_gate, Nat.add_lt_add_iff_left] using hPre
         obtain ⟨d, z, hds, hz⟩ := ih j.val (by omega) j le_rfl hjG hjC
         exact ⟨d + 1, z, DualSteps.succ hkG hkC hChild hds, hz⟩
-private theorem dualSteps_needCorner {p : Program signature n g} {root : Wire n g}
-    (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true) :
-    ∀ {d k z}, DualSteps p root d k z →
-      NeedCorner p root false (z, false) ∧ NeedCorner p root true (z, true) := by
-  intro d k z h
-  induction h with
-  | zero hkG _ hc =>
-    rw [← hc]
-    have hr := segEdge_req_dualChild h0 h1 hkG
-    exact ⟨needCorner_child_of_reqCorner hr.1, needCorner_child_of_reqCorner hr.2⟩
-  | succ _ _ _ _ ih => exact ih
 private theorem belowDualChain_mono {p : Program signature n g} {root : Wire n g}
     {S1 S2 : Finset (Fin g)} (hSub : S1 ⊆ S2) {w : Wire n g}
     (h : BelowDualChain p root S1 w) : BelowDualChain p root S2 w := by

@@ -1655,22 +1655,6 @@ private theorem andGate_mem_andMember {p : Program signature n g} {root : Wire n
       ∃ r ∈ ANDRoot p root, ANDMember p root r k :=
   forestGate_has_root (b := true) h0 h1
 
-open scoped Classical in
-/-- Every non-stop gate belongs to a clean monotone component. -/
-private theorem non_stop_mem_forest {p : Program signature n g} {root : Wire n g}
-    (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true)
-    {k : Fin g} (hk : k ∉ StopGate p root) :
-    (∃ r ∈ ORRoot p root, ORMember p root r k) ∨
-      (∃ r ∈ ANDRoot p root, ANDMember p root r k) := by
-  have hFlip := not_badFlip_of_not_cutGate (fun h => hk (cutGate_subset_stopGate _ _ h))
-  have hClass : ORGate p root k ∨ ANDGate p root k := by
-    rcases four_way_of_not_badFlip h0 h1 hFlip with hDA | hDO | hPA | hPO
-    · exact Or.inr ⟨hk, hDA.1, hDA.2.2⟩
-    · exact Or.inl ⟨hk, hDO.1, hDO.2.1⟩
-    · exact Or.inr ⟨hk, hPA.1, hPA.2.2⟩
-    · exact Or.inl ⟨hk, hPO.1, hPO.2.1⟩
-  exact hClass.imp (orGate_mem_orMember h0 h1 g k (by omega))
-    (andGate_mem_andMember h0 h1 g k (by omega))
 /-! #### Structured input coverage, perturbation invariance, and `clean_case2_structure` -/
 open scoped Classical in
 /-- Well-behaved input coordinates isolated inside both `ORRoot` and `ANDRoot`. -/
