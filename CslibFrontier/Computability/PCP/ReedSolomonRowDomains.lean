@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.FieldTheory.Finite.LinearizedPolynomial
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.LinearAlgebra.FiniteDimensional.Defs
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
+import Mathlib.Order.Interval.Finset.Fin
 
 /-!
 # Row and column domains for additive Reed–Solomon recursion
@@ -21,7 +22,8 @@ Use the subspace polynomial of `b` for the vertical coordinate. Every row contai
 common subspace `W` extending the span of `b`, with one extra direction chosen from
 the row label or a fixed fallback. This is a parameterized domain step of
 [BenSassonSudan2008], §6.2, equation (6.3) and Proposition 6.6. The basis-split
-instantiation and the recursive verifier are tracked in #8457.
+instantiation below uses the prefix, suffix and fallback of equation (6.2). The
+recursive verifier is tracked in #8457.
 -/
 
 public section
@@ -106,5 +108,82 @@ theorem reedSolomon_row_column_domains {m : ℕ}
       exact ⟨label, hl, rfl⟩
     · rintro ⟨label, hl, rfl⟩
       exact ⟨label, hl, hkeep _ hx, rfl⟩
+
+private theorem finrank_span_basis_indices {k : ℕ} {v : Fin k → F}
+    (hv : LinearIndependent (ZMod 2) v) (s : Finset (Fin k)) :
+    finrank (ZMod 2) (Submodule.span (ZMod 2) (v '' (s : Set (Fin k)))) = s.card := by
+  rw [Set.image_eq_range]
+  change finrank (ZMod 2) (Submodule.span (ZMod 2)
+    (Set.range (v ∘ (Subtype.val : s → Fin k)))) = _
+  rw [finrank_span_eq_card (hv.comp _ Subtype.val_injective), Fintype.card_coe]
+
+/-- Instantiate the additive Reed–Solomon domains from an ordered basis of the input
+evaluation space. Each row has dimension `k / 2 + 3` and the common columns have dimension
+`k - k / 2`. This is the basis-split step of [BenSassonSudan2008], §6.2, equations
+(6.2)–(6.3) and Proposition 6.6. -/
+theorem reedSolomon_row_column_domains_of_basis [FiniteDimensional (ZMod 2) F] {k : ℕ}
+    (v : Fin k → F) (hv : LinearIndependent (ZMod 2) v) (hk : 7 ≤ k) :
+    let cut : Fin k := ⟨k / 2, by omega⟩
+    let extra : Fin k := ⟨k / 2 + 2, by omega⟩
+    let b : Fin (k / 2) → F := fun j => v (Fin.castLE (by omega) j)
+    let V := Submodule.span (ZMod 2) (v '' (Finset.Ici cut : Set (Fin k)))
+    let W := Submodule.span (ZMod 2) (v '' (Finset.Iio extra : Set (Fin k)))
+    let q := subspacePoly b
+    let rows := reedSolomonRowSpace W (v extra)
+    let columns := V.map (isLinearized_subspacePoly b).toLinearMap
+    let domain : Set (F × F) :=
+      {p | ∃ label ∈ V, p.1 ∈ rows label ∧ p.2 = q.eval label}
+    Set.InjOn q.eval V ∧
+      (∀ z ∈ Submodule.span (ZMod 2) (Set.range v), (z, q.eval z) ∈ domain) ∧
+      (∀ label ∈ V, {x | (x, q.eval label) ∈ domain} = (rows label : Set F)) ∧
+      (∀ x ∈ W, {y | (x, y) ∈ domain} = (columns : Set F)) ∧
+      (∀ label, finrank (ZMod 2) (rows label) = k / 2 + 3) ∧
+      finrank (ZMod 2) columns = k - k / 2 := by
+  dsimp only
+  let cut : Fin k := ⟨k / 2, by omega⟩
+  let extra : Fin k := ⟨k / 2 + 2, by omega⟩
+  let b : Fin (k / 2) → F := fun j => v (Fin.castLE (by omega) j)
+  let V := Submodule.span (ZMod 2) (v '' (Finset.Ici cut : Set (Fin k)))
+  let W := Submodule.span (ZMod 2) (v '' (Finset.Iio extra : Set (Fin k)))
+  have hb : Set.range b = v '' (Finset.Iio cut : Set (Fin k)) := by
+    ext x
+    constructor
+    · rintro ⟨j, rfl⟩
+      exact ⟨Fin.castLE (by omega) j, Finset.mem_Iio.mpr j.isLt, rfl⟩
+    · rintro ⟨j, hj, rfl⟩
+      have hj' : j < cut := Finset.mem_Iio.mp hj
+      exact ⟨⟨j.val, hj'⟩, rfl⟩
+  have hW : Submodule.span (ZMod 2) (Set.range b) ≤ W := by
+    rw [hb]
+    exact Submodule.span_mono (Set.image_mono fun j hj =>
+      Finset.mem_Iio.mpr (lt_trans (Finset.mem_Iio.mp hj) (by change k / 2 < k / 2 + 2; omega)))
+  have hdisjoint : Disjoint (Submodule.span (ZMod 2) (Set.range b)) V := by
+    rw [hb]
+    exact hv.disjoint_span_image (Set.disjoint_left.mpr fun _ ha htail =>
+      (not_lt_of_ge (Finset.mem_Ici.mp htail)) (Finset.mem_Iio.mp ha))
+  have hfallback : v extra ∉ W :=
+    hv.notMem_span_image (fun h => (lt_irrefl extra) (Finset.mem_Iio.mp h))
+  have hspan : Submodule.span (ZMod 2) (Set.range b) ⊔ V =
+      Submodule.span (ZMod 2) (Set.range v) := by
+    change _ ⊔ Submodule.span _ (v '' (Finset.Ici cut : Set (Fin k))) = _
+    have hunion : (Finset.Iio cut : Set (Fin k)) ∪ (Finset.Ici cut : Set (Fin k)) =
+        Set.univ := by
+      ext j
+      simp only [Set.mem_union, Finset.mem_coe, Finset.mem_Iio, Finset.mem_Ici, Set.mem_univ,
+        iff_true]
+      exact lt_or_ge j cut
+    rw [hb, ← Submodule.span_union, ← Set.image_union, hunion, Set.image_univ]
+  obtain ⟨hinj, hgraph, hrows, hcols⟩ :=
+    reedSolomon_row_column_domains b V W (v extra) hW hdisjoint
+  refine ⟨hinj, hspan ▸ hgraph, hrows, hcols, fun label => ?_, ?_⟩
+  · rw [finrank_reedSolomonRowSpace W (v extra) label hfallback]
+    rw [finrank_span_basis_indices hv, Fin.card_Iio]
+  · let φ := (isLinearized_subspacePoly b).toLinearMap
+    have hrestr : Function.Injective (φ.domRestrict V) := fun x y h =>
+      Subtype.ext (hinj x.property y.property h)
+    change finrank (ZMod 2) (V.map φ) = _
+    rw [← LinearMap.range_domRestrict, LinearMap.finrank_range_of_inj hrestr]
+    change finrank (ZMod 2) V = _
+    rw [finrank_span_basis_indices hv, Fin.card_Ici]
 
 end Cslib.PCP
