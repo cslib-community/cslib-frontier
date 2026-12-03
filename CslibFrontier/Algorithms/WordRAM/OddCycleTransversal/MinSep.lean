@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.NetworkProg
 import CslibFrontier.Algorithms.WordRAM.ResidualBfs.Semantics
+import CslibFrontier.Foundations.Data.Fin.Prefix
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
@@ -531,10 +532,10 @@ theorem minSepProg_spec {n : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
           simp only [p, hpred, hp, ↓reduceIte, add_zero, client_simps, true_and] <;> rfl
       rw [hstep.1, hstep.2]
       refine ⟨rfl, fun a ha => (Function.update_of_ne (by omega) _ _).trans (hst_pre a ha),
-        (forall_fin_lt_succ hk).mpr ⟨fun u hu =>
+        (Fin.forall_val_lt_succ hk).mpr ⟨fun u hu =>
           (Function.update_of_ne (by omega) _ _).trans (hprev u hu),
           by simp [vFin]⟩,
-        by rw [card_filter_val_lt_succ hk, hcnt]⟩)
+        by rw [Fin.card_filter_val_lt_succ hk, hcnt]⟩)
     0 s3 ⟨fun _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _), by simp⟩
   set s4 := (Memory.spec 0).clientState s3 (iterate extractSepStep n n (0, 0))
   set vc_end := (Memory.spec 0).clientResult s3 (iterate extractSepStep n n (0, 0))

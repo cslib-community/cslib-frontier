@@ -63,30 +63,14 @@ private theorem iterate_fst_inv_cost {δ β : Type} (body : δ × (ℕ × β) �
     memoryCost (iterate body d n (0, b₀)) s ≤ c * n ∧
       ((Memory.spec 0).clientResult s (iterate body d n (0, b₀))).1 = n ∧
       Inv n ((Memory.spec 0).clientResult s (iterate body d n (0, b₀))).2
-        ((Memory.spec 0).clientState s (iterate body d n (0, b₀))) := by
-  suffices aux : ∀ rem i b st, i + rem = n → Inv i b st →
-      memoryCost (iterate body d rem (i, b)) st ≤ c * rem ∧
-      ((Memory.spec 0).clientResult st (iterate body d rem (i, b))).1 = n ∧
-      Inv n ((Memory.spec 0).clientResult st (iterate body d rem (i, b))).2
-        ((Memory.spec 0).clientState st (iterate body d rem (i, b))) from
-    aux n 0 b₀ s (Nat.zero_add n) h₀
-  intro rem
-  induction rem with
-  | zero =>
-    intro i b st hi hinv
-    have hin : i = n := by omega
-    subst hin; exact ⟨by simp [iterate], rfl, hinv⟩
-  | succ rem ih =>
-    intro i b st hi hinv
-    dsimp only [iterate]
-    rw [memoryCost_bind', clientResult_bind, clientState_bind, Nat.mul_succ]
-    obtain ⟨hc1, hfst, hinv1⟩ := hstep i (by omega) b st hinv
-    set r1 := (Memory.spec 0).clientResult st (body (d, (i, b)))
-    set s1 := (Memory.spec 0).clientState st (body (d, (i, b)))
-    have hr1 : r1 = (i + 1, r1.2) := Prod.ext hfst rfl
-    obtain ⟨hcm, hfst_end, hinv_end⟩ := ih (i + 1) r1.2 s1 (by omega) hinv1
-    rw [hr1]
-    exact ⟨by omega, hfst_end, hinv_end⟩
+        ((Memory.spec 0).clientState s (iterate body d n (0, b₀))) :=
+  ⟨by simpa using memoryCost_iterate_le_potential body d
+        (fun rem (ib : ℕ × β) t => ib.1 + rem = n ∧ Inv ib.1 ib.2 t) (fun _ _ => 0) c
+        (fun rem ib t ⟨hsum, hinv⟩ => by
+          obtain ⟨hc, h1, h2⟩ := hstep ib.1 (by omega) ib.2 t hinv
+          exact ⟨⟨by rw [h1]; omega, by rwa [h1]⟩, by omega⟩)
+        n (0, b₀) s ⟨Nat.zero_add _, h₀⟩,
+    iterate_fst_inv body d n Inv (fun i hi b t hinv => (hstep i hi b t hinv).2) b₀ s h₀⟩
 
 private theorem octProg_cost_arith (n k : ℕ) :
     1 + (1 + ((octScratch n + 1) + (n + (n + 655 * 3 ^ k * (n + 1) ^ 4 * n)))) ≤

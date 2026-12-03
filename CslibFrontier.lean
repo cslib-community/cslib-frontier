@@ -3255,6 +3255,7 @@ public import CslibFrontier.DataStructure.KServer.DoubleCoverage
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.ListedVariables
 public import CslibFrontier.Computability.PolyTime.CSP.Gadget.Size
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.Step
+public import CslibFrontier.Foundations.Data.Fin.Prefix
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Cubic
 public import CslibFrontier.Crypto.Computational.CamenischLysyanskayaSig
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.TournamentCounts

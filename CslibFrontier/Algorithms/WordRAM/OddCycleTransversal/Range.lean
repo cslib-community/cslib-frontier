@@ -69,33 +69,6 @@ theorem preservesAt_iterate_fst {a : ℕ} {δ β : Type}
       ⟨hr t, (hp t).trans hmem⟩)
     b₀ s rfl).2
 
-/-- Splitting a universal quantifier over `v : Fin n` with `v.val < k + 1`. -/
-theorem forall_fin_lt_succ {n k : ℕ} (hk : k < n) {P : Fin n → Prop} :
-    (∀ v : Fin n, v.val < k + 1 → P v) ↔ (∀ v : Fin n, v.val < k → P v) ∧ P ⟨k, hk⟩ :=
-  ⟨fun h => ⟨fun v hv => h v (by omega), h ⟨k, hk⟩ (Nat.lt_succ_self k)⟩,
-   fun ⟨hprev, hlast⟩ v hv => by
-     rcases Nat.lt_succ_iff_lt_or_eq.mp hv with hlt | heq
-     · exact hprev v hlt
-     · exact (Fin.ext heq : v = ⟨k, hk⟩) ▸ hlast⟩
-
-/-- Incrementing the prefix-cardinality of a `Finset (Fin n)` by one index. -/
-theorem card_filter_val_lt_succ {n i : ℕ} (hi : i < n) (S : Finset (Fin n)) :
-    (S.filter fun v => v.val < i + 1).card =
-      (S.filter fun v => v.val < i).card + if ⟨i, hi⟩ ∈ S then 1 else 0 := by
-  let x : Fin n := ⟨i, hi⟩
-  by_cases h : x ∈ S
-  · rw [ite_eq_left h, ← Finset.card_insert_of_notMem (a := x) (by simp [x])]
-    congr 1; ext v; simp only [Finset.mem_filter, Finset.mem_insert, Fin.ext_iff, x]
-    exact ⟨fun ⟨hv, hlt⟩ =>
-        (Nat.lt_succ_iff_lt_or_eq.mp hlt).elim (fun h' => Or.inr ⟨hv, h'⟩) Or.inl,
-      fun hc => hc.elim (fun heq => ⟨(Fin.ext heq : v = x) ▸ h, by omega⟩)
-        fun ⟨hv, hlt⟩ => ⟨hv, by omega⟩⟩
-  · rw [ite_eq_right h, add_zero]
-    congr 1; ext v; simp only [Finset.mem_filter]
-    exact ⟨fun ⟨hv, hlt⟩ => ⟨hv, (Nat.lt_succ_iff_lt_or_eq.mp hlt).resolve_right
-        fun heq => h ((Fin.ext heq : v = x) ▸ hv)⟩,
-      fun ⟨hv, hlt⟩ => ⟨hv, by omega⟩⟩
-
 /-! ### Array fill and copy helpers -/
 
 /-- Single step of `copyRange`: copy `src + i` to `dst + i` and increment `i`. -/

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.CompressProg
+import CslibFrontier.Foundations.Data.Fin.Prefix
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
 
@@ -97,13 +98,6 @@ private theorem WListSpec.entry_inj {n : ℕ} {Wset : Finset (Fin n)} {L : ℕ} 
   · exact Fin.ext heq
   · exact absurd h.symm (ne_of_lt (hW.entry_strictMono j.val i.val hgt i.isLt))
 
-private theorem exists_fin_lt_succ {n k : ℕ} (hk : k < n) {P : Fin n → Prop} :
-    (∃ v : Fin n, v.val < k + 1 ∧ P v) ↔ (∃ v : Fin n, v.val < k ∧ P v) ∨ P ⟨k, hk⟩ :=
-  ⟨fun ⟨v, hv, hp⟩ => (Nat.lt_succ_iff_lt_or_eq.mp hv).elim
-      (fun hlt => Or.inl ⟨v, hlt, hp⟩) (fun heq => Or.inr ((Fin.ext heq : v = ⟨k, hk⟩) ▸ hp)),
-   fun h => h.elim (fun ⟨v, hv, hp⟩ => ⟨v, by omega, hp⟩)
-      fun hp => ⟨⟨k, hk⟩, Nat.lt_succ_self k, hp⟩⟩
-
 private theorem preservesAt_buildWProg {a : ℕ} {d : ℕ × ℕ} (ha : a < wBase d.1) :
     PreservesAt a (buildWProg d) := by
   unfold buildWProg
@@ -161,9 +155,9 @@ theorem buildWProg_spec {n m : ℕ} (hm : m < n) {s : Memory.State}
             clientResult_pure, clientState_pure]
           dsimp only
           refine ⟨rfl, fun a ha => (Function.update_of_ne (by omega) _ _).trans (hlow a ha),
-            by rw [card_filter_val_lt_succ hk, ite_eq_left hvW, hcard],
+            by rw [Fin.card_filter_val_lt_succ hk, ite_eq_left hvW, hcard],
             fun j hj => ?_, fun i j hij hj => ?_,
-            (forall_fin_lt_succ hk).mpr ⟨fun w hw hwW => ?_,
+            (Fin.forall_val_lt_succ hk).mpr ⟨fun w hw hwW => ?_,
               fun _ => ⟨len, Nat.lt_succ_self len, by simp⟩⟩⟩
           · by_cases hjL : j = len
             · subst hjL; exact ⟨by simp, vFin, hvW, by simp [vFin]⟩
@@ -178,9 +172,10 @@ theorem buildWProg_spec {n m : ℕ} (hm : m < n) {s : Memory.State}
             exact ⟨j, by omega, (Function.update_of_ne (by omega) _ _).trans hjw⟩
         · rw [ite_eq_right hvW, ite_eq_right (by decide : ¬ (0 = 1)), clientResult_pure,
             clientState_pure]
-          exact ⟨rfl, hlow, by rw [card_filter_val_lt_succ hk, ite_eq_right hvW, add_zero, hcard],
+          exact ⟨rfl, hlow,
+            by rw [Fin.card_filter_val_lt_succ hk, ite_eq_right hvW, add_zero, hcard],
             fun j hj => ⟨(hlt_mem j hj).1.trans (Nat.lt_succ_self k), (hlt_mem j hj).2⟩, hmono,
-            (forall_fin_lt_succ hk).mpr ⟨hex, fun h => absurd h hvW⟩⟩)
+            (Fin.forall_val_lt_succ hk).mpr ⟨hex, fun h => absurd h hvW⟩⟩)
       0 s2 ⟨fun _ _ => rfl, by simp, fun _ h => absurd h (Nat.not_lt_zero _),
         fun _ _ _ h => absurd h (Nat.not_lt_zero _), fun _ h => absurd h (Nat.not_lt_zero _)⟩
   dsimp only [L, t, buildWProg]
@@ -255,7 +250,7 @@ theorem unpackGuessProg_spec {n L : ℕ} {Wset : Finset (Fin n)} {s : Memory.Sta
         clientResult_pure, clientState_pure]
       dsimp only
       refine ⟨rfl, fun a ha => (Function.update_of_ne (by omega) _ _).trans (hst_low a ha),
-        (forall_fin_lt_succ hj).mpr ⟨fun i hi => ?_, by simp⟩,
+        (Fin.forall_val_lt_succ hj).mpr ⟨fun i hi => ?_, by simp⟩,
         fun v hv => ?_, fun v => ?_⟩
       · have hne : s.mem (wListBase n + i.val) ≠ s.mem (wListBase n + j) :=
           fun h => hi.ne (congrArg Fin.val (hW.entry_inj (j := ⟨j, hj⟩) h))
@@ -347,17 +342,18 @@ theorem checkProperProg_spec {n m L : ℕ} {G : SimpleGraph (Fin n)} [DecidableR
                 simp [hcond, hnb, client_simps]
             rw [hstep.1, hstep.2]
             refine ⟨rfl, rfl, ?_⟩
-            simp only [forall_fin_lt_succ hl, hjok_eq]
+            simp only [Fin.forall_val_lt_succ hl, hjok_eq]
             by_cases hbad : BadPair iFin jFin <;> simp [jFin, hbad])
           ok s ⟨rfl, by simp [hok_eq]⟩
         refine ⟨rfl, hst_in, ?_⟩
         rw [hjok_end]
-        simp only [forall_fin_lt_succ hk, iFin, show (∀ j : Fin L, j.val < L → ¬ BadPair iFin j) ↔
-          ∀ j : Fin L, ¬ BadPair iFin j from ⟨fun h j => h j j.isLt, fun h j _ => h j⟩]
+        simp only [Fin.forall_val_lt_succ hk, iFin,
+          show (∀ j : Fin L, j.val < L → ¬ BadPair iFin j) ↔ ∀ j : Fin L, ¬ BadPair iFin j from
+            ⟨fun h j => h j j.isLt, fun h j _ => h j⟩]
       · rw [ite_eq_right fun h => hdu h.2, clientResult_pure, clientState_pure]
         refine ⟨rfl, rfl, ?_⟩
         have hnb : ∀ j : Fin L, ¬ BadPair iFin j := fun _ hb => hdu hb.1
-        simp only [hok_eq, forall_fin_lt_succ hk]; simp [iFin, hnb])
+        simp only [hok_eq, Fin.forall_val_lt_succ hk]; simp [iFin, hnb])
     1 s ⟨rfl, by simp⟩
   rw [hok_fin]
   congr 1
@@ -412,6 +408,13 @@ theorem buildTerminalsProg_spec {n m L : ℕ} {G : SimpleGraph (Fin n)} [Decidab
   set s2 := (Memory.spec 0).clientState s1 (fillConstProg (flipBase n) 0 n)
   have hs2 := fillConstProg_state (flipBase n) 0 n s1
   let termBase (b : Bool) : ℕ := if b then flipBase n else keepBase n
+  have htb_ge (b : Bool) : keepBase n ≤ termBase b := by
+    cases b <;> simp only [termBase, ↓reduceIte, Bool.false_eq_true] <;> wram_omega
+  have htb_inj {b₁ b₂ : Bool} {u₁ u₂ : Fin n}
+      (h : termBase b₁ + u₁.val = termBase b₂ + u₂.val) : b₁ = b₂ ∧ u₁ = u₂ := by
+    have := u₁.isLt; have := u₂.isLt
+    cases b₁ <;> cases b₂ <;> simp only [termBase, ↓reduceIte, Bool.false_eq_true] at h <;>
+      first | exact ⟨rfl, Fin.ext (by omega)⟩ | exfalso; wram_omega
   let TermPred (b : Bool) (v : Fin n) : Prop :=
     v ∉ Wset ∧ ∃ u ∈ Wset, u ∉ delSet Wset s ∧ (prefixGraph G m).Adj u v ∧
       (guessCol n s u == c₀ v) = b
@@ -467,7 +470,7 @@ theorem buildTerminalsProg_spec {n m L : ℕ} {G : SimpleGraph (Fin n)} [Decidab
                 ∀ b : Bool, st'.mem (termBase b + v) ≤ 1 ∧
                   (st'.mem (termBase b + v) = 1 ↔ HasNbr vFin b (j + 1)) := fun b => by
               have hiff : HasNbr vFin b (j + 1) ↔ HasNbr vFin b j := by
-                simp only [HasNbr, exists_fin_lt_succ hj]
+                simp only [HasNbr, Fin.exists_val_lt_succ hj]
                 exact or_iff_left fun h => hno ⟨h.1, h.2.1⟩
               exact ⟨(hi_term b).1, (hi_term b).2.trans hiff.symm⟩
             unfold termInnerStep
@@ -507,26 +510,19 @@ theorem buildTerminalsProg_spec {n m L : ℕ} {G : SimpleGraph (Fin n)} [Decidab
                 rw [hstep.1, hstep.2]
                 dsimp only
                 refine ⟨rfl, fun a ha => (Function.update_of_ne (by
-                      rcases Bool.eq_false_or_eq_true same with hs | hs <;>
-                        simp only [termBase, hs, ↓reduceIte, Bool.false_eq_true] <;> wram_omega)
-                      _ _).trans (hi_low a ha),
-                  fun x hx b => (Function.update_of_ne (by
-                      have : x.val ≠ v := fun h => hx (Fin.ext h)
-                      cases b <;> rcases Bool.eq_false_or_eq_true same with hs | hs <;>
-                        simp only [termBase, hs, ↓reduceIte, Bool.false_eq_true] <;> wram_omega)
-                      _ _).trans (hi_other x hx b),
+                      have := htb_ge same; omega) _ _).trans (hi_low a ha),
+                  fun x hx b => (Function.update_of_ne
+                      (fun h => hx (htb_inj (u₁ := x) (u₂ := vFin) h).2) _ _).trans
+                    (hi_other x hx b),
                   fun b => ?_⟩
                 by_cases hb : b = same
                 · subst hb
                   rw [Function.update_self]
                   exact ⟨le_rfl, ⟨fun _ => ⟨jFin, Nat.lt_succ_self j, hicond.2.2.2.2, hp_adj, rfl⟩,
                     fun _ => rfl⟩⟩
-                · rw [Function.update_of_ne (by
-                    cases b <;> rcases Bool.eq_false_or_eq_true same with hs | hs <;>
-                      first | exact absurd hs.symm hb |
-                        (simp only [termBase, hs, ↓reduceIte, Bool.false_eq_true]; wram_omega))]
+                · rw [Function.update_of_ne (fun h => hb (htb_inj (u₁ := vFin) (u₂ := vFin) h).1)]
                   have hiff : HasNbr vFin b (j + 1) ↔ HasNbr vFin b j := by
-                    simp only [HasNbr, exists_fin_lt_succ hj]
+                    simp only [HasNbr, Fin.exists_val_lt_succ hj]
                     exact or_iff_left fun h => hb h.2.2.symm
                   exact ⟨(hi_term b).1, (hi_term b).2.trans hiff.symm⟩
               · rw [ite_eq_right hadj, ite_eq_right (by decide : ¬ (0 = 1)),
@@ -538,7 +534,7 @@ theorem buildTerminalsProg_spec {n m L : ℕ} {G : SimpleGraph (Fin n)} [Decidab
           st ⟨hst_low, fun _ _ _ => rfl, fun b => by
             rw [hzero vFin le_rfl b]
             exact ⟨Nat.zero_le 1, by simp [HasNbr]⟩⟩
-        refine ⟨rfl, hi_low_end, (forall_fin_lt_succ hv).mpr ⟨fun x hx b => ?_, fun b => ?_⟩,
+        refine ⟨rfl, hi_low_end, (Fin.forall_val_lt_succ hv).mpr ⟨fun x hx b => ?_, fun b => ?_⟩,
           fun x hx b => (hi_other_end x (fun h => by subst h; dsimp only [vFin] at hx; omega)
             b).trans (hzero x (by omega) b)⟩
         · have hne : x ≠ vFin := fun h => by subst h; dsimp only [vFin] at hx; omega
@@ -546,7 +542,7 @@ theorem buildTerminalsProg_spec {n m L : ℕ} {G : SimpleGraph (Fin n)} [Decidab
         · exact ⟨(hi_term_end b).1,
             (hi_term_end b).2.trans (hasNbr_L_iff vFin (hzv_W.mp hcond.1) b)⟩
       · rw [ite_eq_right hcond, clientResult_pure, clientState_pure]
-        refine ⟨rfl, hst_low, (forall_fin_lt_succ hv).mpr ⟨hdone, fun b => ?_⟩,
+        refine ⟨rfl, hst_low, (Fin.forall_val_lt_succ hv).mpr ⟨hdone, fun b => ?_⟩,
           fun x hx => hzero x (by omega)⟩
         rw [hzero vFin le_rfl b]
         refine ⟨Nat.zero_le 1, ⟨fun h => absurd h (by decide),
@@ -582,10 +578,10 @@ theorem countDelProg_spec {n L : ℕ} {Wset : Finset (Fin n)} {s : Memory.State}
       by_cases h0 : s.mem (digitBase n + k) = 0
       · rw [ite_eq_left h0, clientResult_pure, clientState_pure]
         refine ⟨rfl, rfl, ?_⟩
-        rw [card_filter_val_lt_succ hk, ite_eq_left (by simp [D₀, h0]), hcnt]
+        rw [Fin.card_filter_val_lt_succ hk, ite_eq_left (by simp [D₀, h0]), hcnt]
       · rw [ite_eq_right h0, clientResult_pure, clientState_pure]
         refine ⟨rfl, rfl, ?_⟩
-        rw [card_filter_val_lt_succ hk, ite_eq_right (by simp [D₀, h0]), add_zero, hcnt])
+        rw [Fin.card_filter_val_lt_succ hk, ite_eq_right (by simp [D₀, h0]), add_zero, hcnt])
     0 s ⟨rfl, by simp⟩
   rw [hcnt_end, Finset.filter_eq_self.mpr fun j _ => j.isLt]
   let fEmb : Fin L → Fin n := fun j => ⟨s.mem (wListBase n + j.val), hW.entry_lt j.val j.isLt⟩
@@ -658,7 +654,7 @@ theorem commitLeafProg_spec {n L : ℕ} {Wset : Finset (Fin n)} {s : Memory.Stat
           ((Function.update_of_ne (by wram_omega) _ _).trans (hst_out a ha)),
         fun u hu => (Function.update_of_ne (by omega) _ _).trans
           ((Function.update_of_ne (by wram_omega) _ _).trans (hcol_ge u (by omega))),
-        (forall_fin_lt_succ hv).mpr ⟨fun u hu =>
+        (Fin.forall_val_lt_succ hv).mpr ⟨fun u hu =>
           ⟨(Function.update_of_ne (by have := u.isLt; wram_omega) _ _).trans
               ((Function.update_of_ne (by omega) _ _).trans (hdone u hu).1),
            (Function.update_of_ne (by omega) _ _).trans
