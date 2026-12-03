@@ -170,7 +170,7 @@ theorem antisymmRel_zero_directSum (t : PartyTensor K I) :
   · exact le_directSum_iff_exists_add.2 ⟨fun _ => 0, t.entry, fun _ => (zero_add _).symm,
       le_of_entry_eq_zero (fun _ => rfl) _, le_of_entry_eq (fun _ a => a) fun _ => rfl⟩
 
-omit [DecidableEq I] [Nonempty I] in
+omit [Fintype I] [DecidableEq I] [Nonempty I] in
 /-- An index tuple of a block direct sum lies in the all-left block, in the all-right block, or
 outside both. -/
 private theorem sum_trichotomy {α β : I → Type} (x : ∀ i, α i ⊕ β i) :

@@ -18,8 +18,8 @@ natural number, and every nonzero element is at least `1`. For `y ≠ 0`, the in
 those of `y` up to subexponential factors: for every `k` there is a constant `C` with
 `x ^ (k * r) ≤ C * 2 ^ r * y ^ (k * r)` for all `r`
 (`Cslib.SemiringSpectrum.forall_le_iff_pow_le_mul_pow`). Since `k` is arbitrary, the factor
-`C * 2 ^ r` is `2 ^ (n / k + O(1))` at the power `n = k * r`. This is Strassen's spectral
-characterization of the asymptotic preorder [Strassen1988], obtained from strict comparison
+`C * 2 ^ r` is `2 ^ (n / k + O(1))` at the power `n = k * r`. This is a form of Strassen's
+spectral characterization of the asymptotic preorder [Strassen1988], derived from strict comparison
 (`Cslib.SemiringSpectrum.exists_pow_le_mul_pow_of_lt`) applied to `x ^ k` and `2 * y ^ k`.
 
 ## Main results

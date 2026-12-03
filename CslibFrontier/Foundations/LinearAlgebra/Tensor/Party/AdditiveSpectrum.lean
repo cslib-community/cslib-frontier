@@ -34,10 +34,11 @@ two-site prices on placements that use both sites are additive
 (`Cslib.PartyTensor.AdditiveSpectralPoint.matrixRank`,
 `Cslib.PartyTensor.AdditiveSpectralPoint.twoSite`).
 
-Over a field, the additive points decide asymptotic restriction, which is Strassen's spectral
-theorem: if `t` is nonzero, then `F s ≤ F t` at every additive point exactly when for every `k`
-some constant `C` makes `s ^ (k * r)` a restriction of `C * 2 ^ r` copies of `t ^ (k * r)` for
-every `r` (`Cslib.PartyTensor.AdditiveSpectralPoint.forall_le_iff_pow_le`).
+Over a field, the additive points decide asymptotic restriction, a form of Strassen's spectral
+characterization [Strassen1988] derived here from strict comparison: if `t` is nonzero, then
+`F s ≤ F t` at every additive point exactly when for every `k` some constant `C` makes
+`s ^ (k * r)` a restriction of `C * 2 ^ r` copies of `t ^ (k * r)` for every `r`
+(`Cslib.PartyTensor.AdditiveSpectralPoint.forall_le_iff_pow_le`).
 
 ## Main definitions
 
@@ -55,8 +56,8 @@ every `r` (`Cslib.PartyTensor.AdditiveSpectralPoint.forall_le_iff_pow_le`).
 * `Cslib.PartyTensor.AdditiveSpectralPoint.isAdditive`,
   `Cslib.PartyTensor.AdditiveSpectralPoint.equivIsAdditive`: additive points are the additive
   spectral points.
-* `Cslib.PartyTensor.AdditiveSpectralPoint.forall_le_iff_pow_le`: Strassen's spectral
-  characterization of asymptotic restriction.
+* `Cslib.PartyTensor.AdditiveSpectralPoint.forall_le_iff_pow_le`: the additive points
+  characterize asymptotic restriction.
 
 ## References
 
@@ -183,9 +184,9 @@ theorem toSpectralPoint_ofIsAdditive (F : SpectralPoint K I) (hF : F.IsAdditive)
 def equivIsAdditive :
     AdditiveSpectralPoint K I ≃ {F : SpectralPoint K I // F.IsAdditive} where
   toFun F := ⟨F.toSpectralPoint, F.isAdditive⟩
-  invFun F := ofIsAdditive F.1 F.2
+  invFun F := ofIsAdditive F.val F.property
   left_inv _ := ext fun _ => NNReal.eq rfl
-  right_inv F := Subtype.ext (toSpectralPoint_ofIsAdditive F.1 F.2)
+  right_inv F := Subtype.ext (toSpectralPoint_ofIsAdditive F.val F.property)
 
 /-! ### Matrix rank and two-site prices -/
 
@@ -215,7 +216,8 @@ theorem toSpectralPoint_twoSite (K : Type) [Field K] {X : Type*} [MetricSpace X]
 
 /-! ### Asymptotic restriction -/
 
-/-- **Strassen's spectral theorem for party tensors.** Let `t` be a nonzero tensor over a field.
+/-- **Spectral characterization of asymptotic restriction.** Let `t` be a nonzero tensor over a
+field.
 Every additive point has `F s ≤ F t` exactly when for every `k` there is a constant `C` such that
 `s ^ (k * r)` is a restriction of `C * 2 ^ r` copies of `t ^ (k * r)` for every `r`, so that
 `s ^ n` is a restriction of `2 ^ (n / k + O(1))` copies of `t ^ n` along multiples `n` of `k`. -/

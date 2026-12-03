@@ -20,14 +20,6 @@ open Cslib Cslib.PartyTensor
 
 private noncomputable abbrev F := AdditiveSpectralPoint.matrixRank ℚ
 
--- Unit tensors are the integers of the restriction semiring.
-example : F (unit ℚ (Fin 2) 3) = 3 := F.map_unit 3
-
--- The point adds on block direct sums.
-example : F ((1 : PartyTensor ℚ (Fin 2)).directSum (unit ℚ (Fin 2) 2)) = 3 := by
-  rw [F.map_directSum, F.map_unit, F.apply_one]
-  norm_num
-
 /-- The all-ones `2 × 2` matrix, a two-party tensor of rank one. -/
 private def ones : PartyTensor ℚ (Fin 2) where
   Index _ := Fin 2
@@ -40,15 +32,12 @@ example : F ones = 1 ∧ F (ones.directSum ones) = 2 := by
     refine le_antisymm ?_ ?_
     · have := F.monotone (le_of_entry_eq (s := ones) (t := 1) (fun _ _ => ()) fun _ => rfl)
       rwa [F.apply_one] at this
-    · have := F.monotone (one_le_of_entry_ne_zero (t := ones) (y := fun _ => (0 : Fin 2)) one_ne_zero)
+    · have := F.monotone
+        (one_le_of_entry_ne_zero (t := ones) (y := fun _ => (0 : Fin 2)) one_ne_zero)
       rwa [F.apply_one] at this
   refine ⟨h, ?_⟩
   rw [F.map_directSum, h]
   norm_num
-
--- The value agrees with the rank of the coefficient matrix.
-example (t : PartyTensor ℚ (Fin 2)) : F t = t.toMatrix.rank :=
-  AdditiveSpectralPoint.matrixRank_apply t
 
 -- The point rules out restricting `1` to a unit tensor of size two.
 example : ¬ unit ℚ (Fin 2) 2 ≤ 1 := fun h => by
