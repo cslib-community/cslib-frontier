@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Ports
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Basic
-public import CslibFrontier.Crypto.Protocols.UC.WordInterface
+public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -74,19 +74,11 @@ natural number `encNat r`, i.e. `(b, r) ↦ true :: b :: false :: encNat r`. -/
 abbrev encROCommitQuery : ROCommitQuery ↪ List Bool := encProd encBool encNat
 
 /-- Bijective payload representation of `ROCommitNetQ` as `Bool ⊕ (ℕ ⊕ ROCommitQuery)`. -/
-@[expose] def ROCommitNetQ.equivSum : ROCommitNetQ ≃ Bool ⊕ (ℕ ⊕ ROCommitQuery) :=
-  ⟨fun
-    | .readCommit => .inl false
-    | .readOpen => .inl true
-    | .deliverCommit c => .inr (.inl c)
-    | .deliverOpen o => .inr (.inr o),
-   fun
-    | .inl false => .readCommit
-    | .inl true => .readOpen
-    | .inr (.inl c) => .deliverCommit c
-    | .inr (.inr o) => .deliverOpen o,
-   by rintro (_ | _ | _ | _) <;> rfl,
-   by rintro ((_ | _) | (_ | _)) <;> rfl⟩
+@[expose] port_equiv ROCommitNetQ.equivSum : ROCommitNetQ ≃ Bool ⊕ (ℕ ⊕ ROCommitQuery) where
+  | .readCommit <=> .inl false
+  | .readOpen <=> .inl true
+  | .deliverCommit c <=> .inr (.inl c)
+  | .deliverOpen o <=> .inr (.inr o)
 
 /-- Per-party `WordPort` for `fcom` and `roCommitProtocol`, reusing `CoinTossing.Ports`.
 
@@ -98,10 +90,8 @@ On `comPartyPort := WordPort.party comInputPort`, requests prepend the framed un
 (`0 ↦ [false]`, `1 ↦ [true, true, false]`) and replies wrap `Option` (`none ↦ []`,
 `some r ↦ true :: comInputPort.reply r`). -/
 @[expose] def comInputPort : WordPort CommitmentInput CommitmentOutput :=
-  ⟨CommitmentInput.equivSum.toEmbedding.trans (encSum encBool encBool),
-   (Decoder.sum Decoder.bool Decoder.bool).mapEquiv CommitmentInput.equivSum,
-   CommitmentOutput.equivOptionBool.toEmbedding.trans (encOption encBool),
-   (Decoder.option Decoder.bool).mapEquiv CommitmentOutput.equivOptionBool⟩
+  .ofEquiv CommitmentInput.equivSum (.sum .bool .bool)
+    CommitmentOutput.equivOptionBool (.option .bool)
 
 /-- Two-party word port for `fcom` and `roCommitProtocol`, matching `coinTossRealNetPort`. -/
 abbrev comPartyPort : WordPort (Fin 2 × CommitmentInput) (Option CommitmentOutput) :=
@@ -113,9 +103,8 @@ Wire layout:
 * queries: `.query ↦ []`, `.deliverCommit ↦ [true, false]`, `.deliverOpen ↦ [true, true]`;
 * replies: `none ↦ []`, `some .receipt ↦ [true]`, `some (.opened b) ↦ [true, true, b]`. -/
 @[expose] def comBackPort : WordPort CommitmentBackdoor (Option CommitmentOutput) :=
-  ⟨CommitmentBackdoor.equivOptionBool.toEmbedding.trans (encOption encBool),
-   (Decoder.option Decoder.bool).mapEquiv CommitmentBackdoor.equivOptionBool,
-   encOption comInputPort.reply, Decoder.option comInputPort.replyDecoder⟩
+  .ofDecoder ((Decoder.option .bool).mapEquiv CommitmentBackdoor.equivOptionBool)
+    (.option comInputPort.replyDecoder)
 
 /-- Statically routed ideal network word port for `fcom`. -/
 abbrev comIdealNetPort : WordPort ComIdealNetQ ComIdealNetR := WordPort.sum comPartyPort comBackPort
@@ -126,7 +115,7 @@ Wire layout:
 * queries: `(b, r) ↦ encROCommitQuery (b, r) = true :: b :: false :: encNat r`;
 * replies: `v ↦ encNat v`. -/
 @[expose] def roQueryPort : WordPort ROCommitQuery ℕ :=
-  ⟨encROCommitQuery, Decoder.pair Decoder.bool Decoder.nat, encNat, Decoder.nat⟩
+  .ofDecoder (.pair .bool .nat) .nat
 
 /-- Two-party word port for `froDyadic 2 ROCommitQuery outBits`. -/
 abbrev roPartyPort : WordPort (Fin 2 × ROCommitQuery) (Option ℕ) := WordPort.party roQueryPort
@@ -146,26 +135,12 @@ Wire layout:
   `.openMsg none ↦ [true, true]`,
   `.openMsg (some o) ↦ true :: true :: true :: encROCommitQuery o`. -/
 @[expose] def roCommitRawNetPort : WordPort ROCommitNetQ ROCommitNetR :=
-  let eqR : ROCommitNetR ≃ Option (Option ℕ ⊕ Option ROCommitQuery) :=
-    ⟨fun
-      | .ack => none
-      | .commitMsg c => some (.inl c)
-      | .openMsg o => some (.inr o),
-     fun
-      | none => .ack
-      | some (.inl c) => .commitMsg c
-      | some (.inr o) => .openMsg o,
-     by rintro (_ | _ | _) <;> rfl,
-     by rintro (_ | (_ | _)) <;> rfl⟩
-  { query := ROCommitNetQ.equivSum.toEmbedding.trans
-      (encSum encBool (encSum encNat encROCommitQuery))
-    queryDecoder := (Decoder.sum Decoder.bool
-      (Decoder.sum Decoder.nat (Decoder.pair Decoder.bool Decoder.nat))).mapEquiv
-      ROCommitNetQ.equivSum
-    reply := eqR.toEmbedding.trans
-      (encOption (encSum (encOption encNat) (encOption encROCommitQuery)))
-    replyDecoder := (Decoder.option (Decoder.sum (Decoder.option Decoder.nat)
-      (Decoder.option (Decoder.pair Decoder.bool Decoder.nat)))).mapEquiv eqR }
+  .ofEquiv ROCommitNetQ.equivSum (.sum .bool (.sum .nat (.pair .bool .nat)))
+    (port_equiv% (ROCommitNetR ≃ Option (Option ℕ ⊕ Option ROCommitQuery))
+      | .ack <=> none
+      | .commitMsg c <=> some (.inl c)
+      | .openMsg o <=> some (.inr o))
+    (.option (.sum (.option .nat) (.option (.pair .bool .nat))))
 
 /-- Unrouted full network word port for `roCommitProtocol`. -/
 abbrev roCommitFullNetPort : WordPort ROCommitFullNetQ ROCommitFullNetR :=

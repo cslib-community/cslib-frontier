@@ -64,16 +64,11 @@ read as the pair of its session and the input of `fsig`. The session index is wr
 `WordPort.party` writes a party index, in unary and framed, in front of the word of `sigIOPort`,
 and an arbitrary word decodes to an index modulo `m`. -/
 def jucIOPort (m : ℕ) [NeZero m] : WordPort (SubSessionInput (Fin m) SigInput) SigOutput :=
-  let pair : SubSessionInput (Fin m) SigInput ≃ Fin m × SigInput :=
-    { toFun := fun x => (x.ssid, x.input)
-      invFun := fun p => ⟨p.1, p.2⟩
-      left_inv := fun _ => rfl
-      right_inv := fun _ => rfl }
-  { query := pair.toEmbedding.trans (WordPort.party (n := m) sigIOPort).query
-    queryDecoder := (WordPort.party (n := m) sigIOPort).queryDecoder.map pair.symm pair
-      pair.symm_apply_apply (fun _ => by simp)
-    reply := sigIOPort.reply
-    replyDecoder := sigIOPort.replyDecoder }
+  .ofDecoder
+    ((WordPort.party (n := m) sigIOPort).queryDecoder.mapEquiv
+      (port_equiv% (SubSessionInput (Fin m) SigInput ≃ Fin m × SigInput)
+        | ⟨j, x⟩ <=> (j, x)))
+    sigIOPort.replyDecoder
 
 /-- The word port of the party interface for the signer `0` and the verifier `1`: an input to a
 session with the index of its party, and an optional output. -/
@@ -88,28 +83,13 @@ carries none, whose word is empty. The session index is written as `WordPort.par
 index, and the party of `submit i j` is written by `WordPort.party` in front of it. The reply is
 `()`. -/
 def jucTickPort (m : ℕ) [NeZero m] : WordPort (JucNetQ m) Unit :=
-  let session : WordPort (Fin m × Unit) (Option Unit) :=
-    WordPort.party (n := m)
-      { query := encUnit
-        queryDecoder := Decoder.unit
-        reply := encUnit
-        replyDecoder := Decoder.unit }
-  let sum : JucNetQ m ≃ (Fin m × Unit) ⊕ (Fin 2 × (Fin m × Unit)) :=
-    { toFun := fun
-        | .key j => .inl (j, ())
-        | .submit i j => .inr (i, j, ())
-      invFun := fun
-        | .inl (j, _) => .key j
-        | .inr (i, j, _) => .submit i j
-      left_inv := fun x => by cases x <;> rfl
-      right_inv := fun s => by rcases s with ⟨_, _⟩ | ⟨_, _, _⟩ <;> rfl }
-  { query := sum.toEmbedding.trans
-      (encSum session.query (WordPort.party (n := 2) session).query)
-    queryDecoder :=
-      (Decoder.sum session.queryDecoder (WordPort.party (n := 2) session).queryDecoder).map
-        sum.symm sum sum.symm_apply_apply (fun _ => by simp)
-    reply := encUnit
-    replyDecoder := Decoder.unit }
+  let session := WordPort.party (n := m) (WordPort.ofDecoder .unit .unit)
+  .ofDecoder
+    ((Decoder.sum session.queryDecoder (WordPort.party (n := 2) session).queryDecoder).mapEquiv
+      (port_equiv% (JucNetQ m ≃ (Fin m × Unit) ⊕ (Fin 2 × (Fin m × Unit)))
+        | .key j <=> .inl (j, ())
+        | .submit i j <=> .inr (i, j, ())))
+    .unit
 
 /-- The word port of the network port of `jucSigProtocol m` behind static-corruption routing: an
 input of a corrupted party to a session, a scheduling query, or a routed network query of the
@@ -122,16 +102,11 @@ tagged by the session of the copy that it addresses, and a backdoor reply of `fs
 read as the pair of its session and the query of `fsig`, and the session index is written as
 `WordPort.party` writes a party index, in front of the word of `sigBackPort`. -/
 def jucBackPort (m : ℕ) [NeZero m] : WordPort (SubSessionBackdoor (Fin m) SigBackQ) SigBackR :=
-  let pair : SubSessionBackdoor (Fin m) SigBackQ ≃ Fin m × SigBackQ :=
-    { toFun := fun x => (x.ssid, x.query)
-      invFun := fun p => ⟨p.1, p.2⟩
-      left_inv := fun _ => rfl
-      right_inv := fun _ => rfl }
-  { query := pair.toEmbedding.trans (WordPort.party (n := m) sigBackPort).query
-    queryDecoder := (WordPort.party (n := m) sigBackPort).queryDecoder.map pair.symm pair
-      pair.symm_apply_apply (fun _ => by simp)
-    reply := sigBackPort.reply
-    replyDecoder := sigBackPort.replyDecoder }
+  .ofDecoder
+    ((WordPort.party (n := m) sigBackPort).queryDecoder.mapEquiv
+      (port_equiv% (SubSessionBackdoor (Fin m) SigBackQ ≃ Fin m × SigBackQ)
+        | ⟨j, b⟩ <=> (j, b)))
+    sigBackPort.replyDecoder
 
 /-- The word port of the network port of `fsig.multiSession (Fin m)` behind static-corruption
 routing: an input of a corrupted party to a session, or a backdoor query to the copy of a

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ReceiverAnd
 public import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
+import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import Mathlib.Tactic.DeriveFintype
 
 /-!
@@ -40,12 +41,8 @@ private abbrev IdealQ := RoutedNetQ 2 (SFEInput Bool) OTBackdoor
 private abbrev IdealR := RoutedNetR (SFEOutput Bool) OTBackdoorReply
 
 /-- Framed optional OT first entry followed by the optional receiver choice. -/
-private enc_structure encState : SimState where
-  firstEntry : (encOption encBool), choice : (encOption encBool)
-
-private def decoder : Decoder encState :=
-  (Decoder.pair (Decoder.option Decoder.bool) (Decoder.option Decoder.bool)).map
-    (fun p => ⟨p.1, p.2⟩) (fun s => (s.firstEntry, s.choice)) (fun _ => rfl) (fun _ => rfl)
+private dec_structure encState decoder : SimState where
+  firstEntry : (Decoder.option Decoder.bool), choice : (Decoder.option Decoder.bool)
 
 private theorem fits (s : SimState) : (encState s).length ≤ 7 := by
   change (encProd (encOption encBool) (encOption encBool) (s.firstEntry, s.choice)).length ≤ 7
@@ -58,19 +55,18 @@ private theorem lowerStep (ideal : WordPort IdealQ IdealR) (real : WordPort NetQ
         (((simulator 0 C).handle q).run s)) := by
   let out := encProd real.reply encState
   have hpure (r : NetR × SimState) : IsOraclePPTOn (Operation := Unit) encUnary out
-      (fun limit => ProbOracleComp.lowerWith (WordInterface.net ideal) limit (pure r)) := by
-    have h := (ComputableInPolyTime.const (encIn := encUnary) (encOut := out) r).isPPTOn
-    exact (h.isOraclePPTOn (Operation := Unit)).congr fun _ _ _ _ => rfl
+      (fun limit => ProbOracleComp.lowerWith (WordInterface.net ideal) limit (pure r)) :=
+    (WordInterface.net ideal).isOraclePPTOn_lowerWith_pure
+      (ComputableInPolyTime.const (encIn := encUnary) (encOut := out) r)
   have hcall (cmd : IdealQ) (f : IdealR → NetR × SimState) :
       IsOraclePPTOn (Operation := Unit) encUnary out (fun limit =>
         ProbOracleComp.lowerWith (WordInterface.net ideal) limit
-          (do return f (← queryNet cmd))) := by
-    have h := (IsOraclePPTOn.query_take ()
-      (ComputableInPolyTime.const (encIn := encUnary) (encOut := encBits) (ideal.query cmd))
-      ComputableInPolyTime.id').map
+          (do return f (← queryNet cmd))) :=
+    (WordInterface.net ideal).isOraclePPTOn_lowerWith_bind_with
+      (ideal.isOraclePPTOn_netCall (ComputableInPolyTime.const cmd) ComputableInPolyTime.id')
+      ((WordInterface.net ideal).isOraclePPTOn_lowerWith_pure
         ((ComputableInPolyTime.of_finite (encIn := ideal.reply) (encOut := out) f).comp
-          ideal.replyDecoder.computableInPolyTime)
-    exact h.congr fun _ _ _ _ => rfl
+          (ComputableInPolyTime.snd encUnary ideal.reply)))
   rcases q with ⟨i, x⟩ | ⟨⟨⟩ | ⟨⟨i, x⟩ | cmd⟩⟩
   · exact hpure _
   · exact hpure _
