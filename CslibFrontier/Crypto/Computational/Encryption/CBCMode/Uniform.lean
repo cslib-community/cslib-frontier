@@ -634,18 +634,6 @@ private theorem eval_run_cbcToPrfDistinguisher_table (adversary : OracleDistingu
       cbcWordBody_randomFunction_ofFn]
   · simp [hvalid]
 
-/-- Against a uniform random permutation, `cbcToPrfDistinguisher` has the output law of the typed
-CBC CPA game against a uniform random permutation. -/
-private theorem eval_prpIdealGame_cbcToPrfDistinguisher (adversary : OracleDistinguisher)
-    (bit : Bool) {n L : ℕ}
-    (hL : (adversary n []).QueriesSatisfy fun request => request.2.length ≤ L) :
-    ProbComp.eval (prpIdealGame id (cbcToPrfDistinguisher adversary bit) n) =
-      cbcCpaGame (fun π : Equiv.Perm (BitString n) => ⇑π) L bit
-        (blockModeWordAdversary adversary n) := by
-  simp only [prpIdealGame, id_eq, randomPermOracle, cbcCpaGame, blockModeCpaExperiment,
-    ProbComp.eval_bind]
-  exact congrArg _ (funext fun π => eval_run_cbcToPrfDistinguisher_table adversary bit hL ⇑π)
-
 /-- The block-cipher distinguisher built from a left-or-right CPA adversary against `E.cbcEncrypt`
 ([BonehShoup2023], proof of Theorem 5.4, adversary `B`): run `ivModeToPrfDistinguisher
 cbcBodyQueries` at block width `E.blockLen n` on `adversary n []`. -/
@@ -702,6 +690,48 @@ theorem BlockCipher.eval_prpRealGame_cbcToPrpDistinguisher (E : BlockCipher)
     BitString.eval_sampleList, PMF.bind_const] at hreal
   exact hreal
 
+/-- Against the random-function oracle of any table `f` on `(E.blockLen n)`-bit blocks,
+`E.cbcToPrpDistinguisher adversary bit` has the law of `cbcReduction L bit` on
+`blockModeWordAdversary (fun _ _ => adversary n []) (E.blockLen n)` run against `f`, when requests
+have at most `L` bits. This single identity covers both the ideal PRP game (uniform permutation
+`⇑π`) and the real PRP game (`E.prpOracle n (List.ofFn k)` agrees with `randomFunctionOracle` of
+the `BitString (E.blockLen n)` permutation induced by `E.encrypt n (List.ofFn k)`). -/
+private theorem BlockCipher.eval_run_cbcToPrpDistinguisher (E : BlockCipher)
+    (adversary : OracleDistinguisher) (bit : Bool) {n L : ℕ}
+    (hL : (adversary n []).QueriesSatisfy fun request => request.2.length ≤ L)
+    (f : BitString (E.blockLen n) → BitString (E.blockLen n)) :
+    ProbComp.eval (((E.cbcToPrpDistinguisher adversary bit) n []).run
+        fun request => pure (randomFunctionOracle (E.blockLen n) f request.2)) =
+      ProbComp.eval ((cbcReduction L bit
+          (blockModeWordAdversary (fun _ _ => adversary n []) (E.blockLen n))).run
+        fun x => pure (f x)) := by
+  have hrun :
+      ProbComp.eval ((cbcReduction L bit
+            (blockModeWordAdversary (fun _ _ => adversary n []) (E.blockLen n))).run
+          fun x => pure (f x)) =
+        ProbComp.eval ((blockModeWordAdversary (fun _ _ => adversary n []) (E.blockLen n)).run
+          (blockModeOracle (cbcEncryptBlocks f) L bit)) := by
+    simp only [cbcReduction, ProbOracleComp.run_simulate]
+    exact congrArg (fun h =>
+        ProbComp.eval ((blockModeWordAdversary (fun _ _ => adversary n []) (E.blockLen n)).run h))
+      (funext fun q => by
+        simp only [cbcQueryProgram, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
+          run_cbcChainQueries, pure_bind, ProbOracleComp.run_pure, blockModeOracle])
+  exact (eval_run_cbcToPrfDistinguisher_table (fun _ _ => adversary n []) bit hL f).trans
+    hrun.symm
+
+/-- Against a uniform random permutation, `E.cbcToPrpDistinguisher adversary bit` has the output
+law of `cbcReduction L bit` against a uniform random permutation. -/
+private theorem BlockCipher.eval_prpIdealGame_cbcToPrpDistinguisher (E : BlockCipher)
+    (adversary : OracleDistinguisher) (bit : Bool) {n L : ℕ}
+    (hL : (adversary n []).QueriesSatisfy fun request => request.2.length ≤ L) :
+    ProbComp.eval (prpIdealGame E.blockLen (E.cbcToPrpDistinguisher adversary bit) n) =
+      cbcCpaGame (fun π : Equiv.Perm (BitString (E.blockLen n)) => ⇑π) L bit
+        (blockModeWordAdversary (fun _ _ => adversary n []) (E.blockLen n)) := by
+  rw [cbcCpaGame_eq_realExperiment]
+  simp only [prpIdealGame, randomPermOracle, PRF.realExperiment, ProbComp.eval_bind]
+  exact congrArg _ (funext fun π => E.eval_run_cbcToPrpDistinguisher adversary bit hL ⇑π)
+
 /-- **Concrete word-level CPA bound for random-IV CBC mode**, after [BonehShoup2023], Theorem 5.4,
 (5.22). For any `BlockCipher` `E`, an adversary at parameter `n` making at most `Q` requests of at
 most `L` bits has CPA advantage against `E.cbcEncrypt` at most the PRP advantages of
@@ -732,8 +762,8 @@ theorem BlockCipher.advantage_cbcEncrypt_le (E : BlockCipher) (adversary : Oracl
   let A' : OracleDistinguisher := fun _ _ => adversary n []
   have hperm := advantage_cbcCpaGame_randomPermutation_le L
     (isCostBounded_blockModeWordAdversary (adversary := A') (n := E.blockLen n) hQ L)
-  rw [← eval_prpIdealGame_cbcToPrfDistinguisher A' false hL,
-    ← eval_prpIdealGame_cbcToPrfDistinguisher A' true hL] at hperm
+  rw [← E.eval_prpIdealGame_cbcToPrpDistinguisher adversary false hL,
+    ← E.eval_prpIdealGame_cbcToPrpDistinguisher adversary true hL] at hperm
   have htri₁ := NNReal.coe_le_coe.mpr (Game.advantage_triangle
     (ProbComp.eval (E.prpRealGame (E.cbcToPrpDistinguisher adversary false) n))
     (ProbComp.eval (prpIdealGame E.blockLen (E.cbcToPrpDistinguisher adversary false) n))
