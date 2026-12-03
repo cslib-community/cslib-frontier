@@ -23,7 +23,7 @@ register_result "mash-noise-transfer" where
   theorems := [
     Cslib.Electrical.DeltaSigma.MASH.noise_transfer
   ]
-  review := .agentReviewed
+  review := .recorded
   reviewNote := "The non-author review reviewer-neon-6a8b-pr10568-d checked the statement and \
     hypotheses at b838ce0904 and checked Banerjee's Eq. 10.4 (p. 75) in the TI PDF. Miller and \
     Conley's Eq. 6 (p. 580; Figs. 8 and 10) was checked in the PDF by the author and by a \
@@ -51,9 +51,10 @@ register_result "mash-period" where
     Cslib.Electrical.DeltaSigma.MASH.minimalPeriod_reset,
     Cslib.Electrical.DeltaSigma.MASH.period_eq
   ]
-  review := .agentReviewed
-  reviewNote := "The non-author review reviewer-neon-6a8b-pr10568-d checked the statements and \
-    hypotheses at b838ce0904 against Table 21.7 and Eqs. 21.6–21.14 in the TI PDF. \
+  review := .recorded
+  reviewNote := "The author checked the locators against the TI PDF. The non-author review \
+    reviewer-neon-6a8b-pr10568-d checked the statements and hypotheses at b838ce0904 against \
+    Table 21.7 and Eqs. 21.6–21.14 in the TI PDF. \
     https://github.com/cslib-community/cslib-frontier/pull/10568#issuecomment-7366413124"
   scope := "For every order k ≥ 1, modulus M > 0 and constant input F, the reset state of the \
     MASH 1-1-…-1 modulator has minimal period M' · gcd(lcm(1, …, k), M'^k) under the \
@@ -73,7 +74,7 @@ register_result "mash-third-order-odd-seed" where
   theorems := [
     Cslib.Electrical.DeltaSigma.MASH.map_acc_runState_eq_iff_of_odd
   ]
-  review := .agentReviewed
+  review := .recorded
   reviewNote := "The non-author review reviewer-neon-6a8b-pr10568-d checked the statement and \
     hypotheses at b838ce0904 but could not open the PDF. Table I and pp. 2629–2631 and \
     Appendices I–II were checked in the PDF (from the rendered pages) by the author and by a \
