@@ -560,10 +560,8 @@ theorem realizes_sigmaZK_listRepetition {W X T E Z : Type} [Nonempty W] [Fintype
       simpa only [α, ENNReal.coe_pow] using hrep }
   have hCh : ∀ κ, ((listRepetitionParams R P sampleCommit).sampleChallenge κ).IsQueryBounded
       ((Polynomial.X + 1).eval κ) := fun κ => by
-    have hunif : (ProbComp.uniform E).IsQueryBounded 1 := by
-      simpa [ProbComp.uniform, OracleComp.isCostBounded_map_iff] using
-        ProbComp.isQueryBounded_unifFin _
-    simpa [listRepetitionParams, Polynomial.eval_add] using isCostBounded_replicate hunif (κ + 1)
+    simpa [listRepetitionParams, Polynomial.eval_add] using
+      isCostBounded_replicate (ProbComp.isQueryBounded_uniform E) (κ + 1)
   have hSim : ∀ κ x es, (listRepetitionSimComp e₀ simComp x (κ + 1) es).IsQueryBounded
       (((Polynomial.X + 1) * Polynomial.C bSim).eval κ) := fun κ x es => by
     simpa [Polynomial.eval_mul, Polynomial.eval_add] using
