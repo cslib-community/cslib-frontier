@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests of the gain-margin checks and of loops named in a netlist)
 
 import CslibFrontier.Languages.Electrical.ReturnRatio
+import CslibFrontierTests.PLLBanerjee
 import CslibFrontier.Foundations.Control.Except
 import Mathlib.Analysis.Real.Pi.Bounds
 
@@ -51,6 +52,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.GainMargin
 
 open Complex Cslib.LinearAlgebra Cslib.Electrical Cslib.Electrical.Text
+open CslibFrontierTests.PLLBanerjee
 
 /-! ### Infinite gain margins of hand-written loops -/
 
@@ -65,80 +67,10 @@ theorem lead_noCrossover :
     lead.noPhaseCrossover 0 0 [⟨0, .noCrossover⟩] = true := by
   decide +kernel
 
-/-! ### Banerjee's second-order loop, named in netlist text -/
+/-! ### Banerjee's second-order loop, named in netlist text
 
-/-- Banerjee's second-order design (#9894; SNAA106C, Chapter 38, Appendix A, pp. 342–343) in
-the error coordinates of #9894: the phase error `θe` (cycles) is the voltage of `CE`, the
-reference frequency is the input `IREF`, `GVCO` is the VCO and the divider (`KVCO = 60 MHz/V`,
-with the divider `N = 39200` as the value of `CE` in farads), `GCP` the charge pump
-(`KPD = 1 mA` per cycle), and `C1`, `R2`, `C2` the loop filter of Figure 38.1 (p. 339). The
-probe `fv` is the VCO frequency, `KVCO` times the tuning voltage. -/
-def pll2Text : String := ".title Banerjee second-order PLL in error coordinates
-IREF 0 te dc 0 ac 1
-CE te 0 39200
-GVCO te 0 cp 0 60meg
-GCP 0 cp te 0 1m
-C1 cp 0 0.145n
-R2 cp n2 47.776k
-C2 n2 0 0.906n
-EVCO fv 0 cp 0 60meg
-.probe v fv
-.end
-"
-
-/-- The netlist that `pll2Text` describes. -/
-abbrev pll2Parsed : ParsedNetlist where
-  netlist := { nodes := 4, inputs := 1
-               branches := [
-                 ⟨0, 1, .currentSource 0 (some 0)⟩,
-                 ⟨1, 0, .capacitor 39200⟩,
-                 ⟨1, 0, .vccs 60000000 2 0⟩,
-                 ⟨0, 2, .vccs (1/1000) 1 0⟩,
-                 ⟨2, 0, .capacitor (29/200000000000)⟩,
-                 ⟨2, 3, .resistor 47776⟩,
-                 ⟨3, 0, .capacitor (453/500000000000)⟩,
-                 ⟨4, 0, .vcvs 60000000 2 0⟩] }
-  probes := [.voltage 4 0]
-  nodeNames := ["te".toList, "cp".toList, "n2".toList, "fv".toList]
-  branchNames := ["IREF".toList, "CE".toList, "GVCO".toList, "GCP".toList, "C1".toList, "R2".toList,
-    "C2".toList, "EVCO".toList]
-
-/-- **The reading of the PLL text.** -/
-theorem pll2Text_parse : parse pll2Text = .ok pll2Parsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
-
-/-- The loop certificate of `GVCO` in `pll2Text`. -/
-def pll2Loop : LoopCert where
-  dec := {
-    k := 3
-    r := 9
-    T := [[(5, 1)], [(10, 1)], [(8, 1)], [(9, 1)], [(0, 1)], [(1, 1)], [(2, 1)], [(3, 1)], [(4,
-    1)], [(6, 1)], [(7, 1)], [(11, 1)]]
-    Tᵢ := [[(4, 1)], [(5, 1)], [(6, 1)], [(7, 1)], [(8, 1)], [(0, 1)], [(9, 1)], [(10, 1)], [(2,
-    1)], [(3, 1)], [(1, 1)], [(11, 1)]]
-    U := [[(0, 1)], [(2, 1)], [(1, 1)], [(11, 1)], [(8, 1)], [(4, 1)], [(9, 1)], [(10, 1)], [(5,
-    1)], [(3, 1)], [(6, 1)], [(7, 1)]]
-    Uᵢ := [[(0, 1)], [(2, 1)], [(1, 1)], [(9, 1)], [(5, 1)], [(8, 1)], [(10, 1)], [(11, 1)], [(4,
-    1)], [(6, 1)], [(7, 1)], [(3, 1)]]
-    LE := [[(0, 1)], [(1, 1)], [(2, 1)]]
-    UE := [[(0, 39200)], [(1, (453/500000000000 : ℚ))], [(2, (29/200000000000 : ℚ))]]
-    LF := [[(0, 1)], [(1, 1)], [(0, (1/47776 : ℚ)), (2, 1)], [(0, (-1/47776 : ℚ)), (3, 1)], [(4,
-    1)], [(5, 1)], [(6, 1)], [(7, 1)], [(8, 1)]]
-    UF := [[(0, (-47776))], [(1, (-1)), (5, 1), (6, (-1))], [(2, (-1)), (7, 1)], [(3, (-1))],
-    [(4, (-1))], [(5, (-1))], [(6, (-1))], [(7, (-1))], [(8, (-1))]]
-    K := [[(1, (1/47776 : ℚ)), (2, (-1/47776 : ℚ))], [], [(0, (-1/1000 : ℚ)), (1,
-    (-1/47776 : ℚ)), (2, (1/47776 : ℚ))], [(1, (1/47776 : ℚ)), (2, (-1/47776 : ℚ))], [], [], [],
-    [(0, (-1/1000 : ℚ))], [(2, (-60000000))]]
-    A := [[0, 0, 0], [0, (-15625000000/676329 : ℚ), (15625000000/676329 : ℚ)],
-    [(200000000/29 : ℚ), (6250000000/43297 : ℚ), (-6250000000/43297 : ℚ)]] }
-  real := { W := [[], [(0, (-1)), (1, 1)], [], [], [], [(0, (-1))], [(1, (-1))], [], []]
-            B := [[(0, (1/39200 : ℚ)), (1, (-1/39200 : ℚ))], [], []] }
-
-/-- **The loop named by `GVCO` is accepted.** -/
-theorem pll2_loop : loopText pll2Text "GVCO" pll2Loop = true := by decide +kernel
-
-/-- The loop gain of the margin checks: the return ratio of `GVCO` (branch `2`). -/
-abbrev pll2L : RatLTI 3 1 1 := pll2Loop.loopLTI pll2Parsed.netlist 2
+The text `pll2Text`, its reading, the loop certificate `pll2Loop` of `GVCO` and the loop gain
+`pll2L` are in `CslibFrontierTests.PLLBanerjee`, the pilot of #9894. -/
 
 /-- The return ratio of `GVCO` is Banerjee's open loop `L₀ (s) = g (1 + s T2) / (s³ + s² / T1)`:
 the characteristic polynomial and the numerator are exactly those of the hand-written model

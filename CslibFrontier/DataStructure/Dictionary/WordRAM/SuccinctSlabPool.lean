@@ -1025,29 +1025,37 @@ theorem memoryCost_gmPopSlabProg_le (U V w n_max h_space : ℕ) (d : ℕ × ℕ)
   rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_gmUnlinkTopSlabProg]
   exact (Nat.add_le_add_left (memoryCost_gmCompactSlabProg_le _ _ _ _ _ _ _) _).trans (by decide)
 
-theorem gmCompactSlabInv_of_slabBijection {U V w₀ n_max h_space base b : ℕ}
-    (hw : 0 < w₀) (hb_pos : 0 < bucketBits n_max) (hb : b < numBuckets n_max)
-    (s : Memory.State)
-    (hslab : SlabBijection n_max (gmAt base U V w₀ n_max h_space s.mem)
-      (fun b' => gmAt base U V w₀ n_max h_space s.mem (gmQIdx b'))
-      (gmAt base U V w₀ n_max h_space s.mem 0))
-    (hq_pos : 1 ≤ gmAt base U V w₀ n_max h_space s.mem (gmQIdx b)) :
-    GmCompactSlabInv U V w₀ n_max h_space base
-      ((Memory.spec 0).clientResult s (gmUnlinkTopSlabProg U V w₀ n_max h_space (base, b)))
-      ((Memory.spec 0).clientState s (gmUnlinkTopSlabProg U V w₀ n_max h_space (base, b))) := by
-  obtain ⟨hres, _, _, _, _, _, hgm⟩ :=
-    gmUnlinkTopSlabProg_effect (U := U) (V := V) (h_space := h_space) hw hb_pos hb s hslab hq_pos
-  set gm := gmAt base U V w₀ n_max h_space s.mem
+/-- Pure slab-compaction bounds after unlinking bucket `b`'s top slab from a `SlabBijection`. -/
+theorem gmUnlinkTopSlab_compactBounds {n_max b : ℕ} {gm : ℕ → ℕ}
+    (hb_pos : 0 < bucketBits n_max) (hb : b < numBuckets n_max)
+    (hslab : SlabBijection n_max gm (fun b' => gm (gmQIdx b')) (gm 0))
+    (hq_pos : 1 ≤ gm (gmQIdx b)) :
+    let p_del := gm (gmSlabTopIdx b)
+    let gm' := gmUnlinkTopSlab n_max gm b
+    let p_last := gm' 0 - 1
+    let b_last := gm' (gmSlabOwnerBIdx n_max p_last)
+    let s_last := gm' (gmSlabOwnerSIdx n_max p_last)
+    let bel_last := gm' (gmSlabBelowIdx n_max p_last)
+    let abv_last := gm' (gmSlabAboveIdx n_max p_last)
+    let q_last := gm' (gmQIdx b_last)
+    1 ≤ gm' 0 ∧ gm' 0 ≤ maxFullSlabs n_max ∧ p_del < gm' 0 ∧
+    (p_del < p_last →
+      p_del < maxFullSlabs n_max ∧
+      p_last < maxFullSlabs n_max ∧
+      b_last < numBuckets n_max ∧
+      s_last + 1 ≤ n_max ∧
+      (0 < s_last → bel_last < maxFullSlabs n_max) ∧
+      (s_last + 1 < q_last → abv_last < maxFullSlabs n_max) ∧
+      0 < bucketBits n_max) := by
+  intro p_del gm'
   rcases gmUnlinkTopSlab_fields gm hb with ⟨hu0, _, _, huQ, _, huGe, _⟩
   have hdir_le : gmSlabDirBase n_max ≤ gmSlabMetaBase n_max := by
     unfold gmSlabMetaBase gmTailOwnerBase gmTailPtrBase gmSlabDirBase; omega
   obtain ⟨hB, hS, hBel, hAbv⟩ := gmSlabMeta_ge n_max (gm 0 - 1)
-  have hp_del_lt : gm (gmSlabTopIdx b) < gm 0 := hslab.top_lt hb hq_pos
-  unfold GmCompactSlabInv GmMovedSlabInv
-  dsimp only
-  rw [hres, hgm, hu0]
-  refine ⟨by omega, hslab.nslabs_le, hp_del_lt, ?_⟩
-  intro hlt
+  have hp_del_lt : p_del < gm 0 := hslab.top_lt hb hq_pos
+  dsimp only [gm']
+  rw [hu0]
+  refine ⟨by omega, hslab.nslabs_le, hp_del_lt, fun _ => ?_⟩
   rw [huGe _ (hdir_le.trans hB), huGe _ (hdir_le.trans hS),
     huGe _ (hdir_le.trans hBel), huGe _ (hdir_le.trans hAbv)]
   obtain ⟨hb_last, hs_last, hptr_last⟩ := hslab.owner_valid (gm 0 - 1) (by omega)
@@ -1069,6 +1077,23 @@ theorem gmCompactSlabInv_of_slabBijection {U V w₀ n_max h_space base b : ℕ}
       · exact hs_lt_q
     rw [← hptr_last, hslab.above_eq _ hb_last _ hs_last hs1_lt]
     exact hslab.ptr_lt_maxFullSlabs hb_last hs1_lt
+
+theorem gmCompactSlabInv_of_slabBijection {U V w₀ n_max h_space base b : ℕ}
+    (hw : 0 < w₀) (hb_pos : 0 < bucketBits n_max) (hb : b < numBuckets n_max)
+    (s : Memory.State)
+    (hslab : SlabBijection n_max (gmAt base U V w₀ n_max h_space s.mem)
+      (fun b' => gmAt base U V w₀ n_max h_space s.mem (gmQIdx b'))
+      (gmAt base U V w₀ n_max h_space s.mem 0))
+    (hq_pos : 1 ≤ gmAt base U V w₀ n_max h_space s.mem (gmQIdx b)) :
+    GmCompactSlabInv U V w₀ n_max h_space base
+      ((Memory.spec 0).clientResult s (gmUnlinkTopSlabProg U V w₀ n_max h_space (base, b)))
+      ((Memory.spec 0).clientState s (gmUnlinkTopSlabProg U V w₀ n_max h_space (base, b))) := by
+  obtain ⟨hres, _, _, _, _, _, hgm⟩ :=
+    gmUnlinkTopSlabProg_effect (U := U) (V := V) (h_space := h_space) hw hb_pos hb s hslab hq_pos
+  unfold GmCompactSlabInv GmMovedSlabInv
+  dsimp only
+  rw [hres, hgm]
+  exact gmUnlinkTopSlab_compactBounds hb_pos hb hslab hq_pos
 
 theorem gmCompactSlabPre_of_gmPopSlabPre {U V w₀ n_max h_space w base b : ℕ} {s : Memory.State}
     (hw : 0 < w₀)
