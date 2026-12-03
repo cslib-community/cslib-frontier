@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Lists
+import CslibFrontier.Foundations.Data.BitString.Binary
 import Mathlib.Tactic.Ring
 
 /-!
@@ -36,7 +37,7 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.Separation.Interpreter
 
-open Cslib.BitString (lsbValue)
+open Cslib.BitString (length_lowBits lowBits lsbValue lsbValue_lowBits)
 
 open Cslib.Circuits.Arithmetic.Separation.Interpreter.Tree
 
@@ -103,19 +104,8 @@ theorem length_of_mem_allBits {m : ℕ} {w : List Bool} (h : w ∈ allBits m) : 
     simp only [allBits, List.mem_append, List.mem_map] at h
     rcases h with ⟨v, hv, rfl⟩ | ⟨v, hv, rfl⟩ <;> simp [ih hv]
 
-theorem exists_word {m k : ℕ} (h : k < 2 ^ m) : ∃ w : List Bool, w.length = m ∧ lsbValue w = k := by
-  induction m generalizing k with
-  | zero => exact ⟨[], rfl, by simp [lsbValue]; omega⟩
-  | succ m ih =>
-    rw [pow_succ] at h
-    obtain ⟨w, h1, h2⟩ := ih (k := k / 2) (by omega)
-    refine ⟨decide (k % 2 = 1) :: w, by simp [h1], ?_⟩
-    rw [lsbValue, h2]
-    by_cases h3 : k % 2 = 1
-    · simp [h3]
-      omega
-    · simp [h3]
-      omega
+theorem exists_word {m k : ℕ} (h : k < 2 ^ m) : ∃ w : List Bool, w.length = m ∧ lsbValue w = k :=
+  ⟨lowBits m k, length_lowBits m k, lsbValue_lowBits h⟩
 
 /-- Sums over words. -/
 theorem sum_allBits (m : ℕ) (f : ℕ → R) : ((allBits m).map fun w => f (lsbValue w)).sum =
