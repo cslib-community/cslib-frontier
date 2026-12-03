@@ -167,7 +167,7 @@ def ParsedNetlist.isPrintable (P : ParsedNetlist) : Bool :=
 section RoundTrip
 
 /-- A word of the printer: nonempty, without blanks or line breaks. -/
-private def IsWord (w : List Char) : Prop := w ≠ [] ∧ ∀ c ∈ w, isBlank c = false ∧ c ≠ '\n'
+def IsWord (w : List Char) : Prop := w ≠ [] ∧ ∀ c ∈ w, isBlank c = false ∧ c ≠ '\n'
 
 private theorem splitOnP_intercalate :
     ∀ {ws : List (List Char)}, ws ≠ [] → (∀ w ∈ ws, ∀ c ∈ w, isBlank c = false) →
@@ -179,7 +179,7 @@ private theorem splitOnP_intercalate :
       List.splitOnP_append_cons_of_forall_mem (hw w List.mem_cons_self) _ (by decide),
       splitOnP_intercalate (List.cons_ne_nil _ _) fun v hv => hw v (List.mem_cons_of_mem _ hv)]
 
-private theorem words_line {ws : List (List Char)} (hw : ∀ w ∈ ws, IsWord w) :
+theorem words_line {ws : List (List Char)} (hw : ∀ w ∈ ws, IsWord w) :
     words ([' '].intercalate ws) = ws := by
   rcases ws with _ | ⟨w, ws⟩
   · rfl
@@ -187,7 +187,7 @@ private theorem words_line {ws : List (List Char)} (hw : ∀ w ∈ ws, IsWord w)
       splitOnP_intercalate (List.cons_ne_nil _ _) fun v hv c hc => ((hw v hv).2 c hc).1]
     exact List.filter_eq_self.2 fun v hv => by simpa using (hw v hv).1
 
-private theorem newline_not_mem_line :
+theorem newline_not_mem_line :
     ∀ {ws : List (List Char)}, (∀ w ∈ ws, IsWord w) →
       ∀ c ∈ [' '].intercalate ws, (c == '\n') = false
   | [], _, c, hc => by simp at hc
@@ -388,14 +388,14 @@ theorem value?_printValue {q : ℚ} (hq : isDecimal q = true) : value? (printVal
 /-- Whether the printer writes a card in a form that the reader reads back: well-formed names
 and nodes, a supported element letter with its number of nodes, an input port only on a
 source, and a decimal value. -/
-private def Card.Printable : Card → Prop
+def Card.Printable : Card → Prop
   | .element name nodes v ac => ∃ c rest, name = c :: rest ∧ isName name = true ∧
       arity c.toLower = nodes.length ∧ nodes.length ≠ 0 ∧ (∀ n ∈ nodes, isNodeName n = true) ∧
       isDecimal v = true ∧ (ac = true → isSource c.toLower = true)
   | .probeV p q => isNodeName p = true ∧ isNodeName q = true
   | .probeI n => isName n = true
 
-private theorem isWord_lit {w : List Char} (hne : w ≠ [])
+theorem isWord_lit {w : List Char} (hne : w ≠ [])
     (h : w.all (fun c => !isBlank c && c != '\n') = true) : IsWord w :=
   ⟨hne, fun c hc => by simpa using List.all_eq_true.1 h c hc⟩
 
@@ -408,11 +408,11 @@ private theorem not_blank_of_isNameChar {c : Char} (h : isNameChar c = true) :
       rcases hb with (rfl | rfl) | rfl <;> exact absurd h (by decide)
   · rintro rfl; exact absurd h (by decide)
 
-private theorem isWord_of_name {w : List Char} (h : isName w = true) : IsWord w := by
+theorem isWord_of_name {w : List Char} (h : isName w = true) : IsWord w := by
   simp only [isName, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff] at h
   exact ⟨h.1.1, fun c hc => not_blank_of_isNameChar (List.all_eq_true.1 h.1.2 c hc)⟩
 
-private theorem isWord_of_isNodeName {w : List Char} (h : isNodeName w = true) : IsWord w :=
+theorem isWord_of_isNodeName {w : List Char} (h : isNodeName w = true) : IsWord w :=
   isWord_of_name (Bool.and_eq_true _ _ ▸ h).1
 
 private theorem printValue_chars {q : ℚ} :
@@ -447,7 +447,7 @@ private theorem printValue_ne_nil {q : ℚ} (hq : isDecimal q = true) : printVal
   rw [h] at this
   simp [value?, sign, digits] at this
 
-private theorem isWord_printValue {q : ℚ} (hq : isDecimal q = true) : IsWord (printValue q) := by
+theorem isWord_printValue {q : ℚ} (hq : isDecimal q = true) : IsWord (printValue q) := by
   refine ⟨printValue_ne_nil hq, fun c hc => ?_⟩
   rcases printValue_chars c hc with h | rfl | rfl
   · refine ⟨?_, ?_⟩
@@ -458,7 +458,7 @@ private theorem isWord_printValue {q : ℚ} (hq : isDecimal q = true) : IsWord (
   · decide
   · decide
 
-private theorem isWord_cardWords {c : Card} (hc : c.Printable) : ∀ w ∈ cardWords c, IsWord w := by
+theorem isWord_cardWords {c : Card} (hc : c.Printable) : ∀ w ∈ cardWords c, IsWord w := by
   cases c with
   | element name nodes v ac =>
     obtain ⟨c, rest, rfl, hn, -, -, hnodes, hv, -⟩ := hc
@@ -492,7 +492,7 @@ private theorem isWord_cardWords {c : Card} (hc : c.Printable) : ∀ w ∈ cardW
     · exact isWord_lit (by simp) (by decide)
     · exact isWord_of_name hc
 
-private theorem arity_ne_zero {c : Char} (h : arity c ≠ 0) :
+theorem arity_ne_zero {c : Char} (h : arity c ≠ 0) :
     c ≠ '*' ∧ c ≠ '.' := by
   refine ⟨?_, ?_⟩ <;> rintro rfl <;> exact h (by decide)
 
@@ -557,7 +557,7 @@ private theorem cards_cardWords :
         lower, List.map_cons, List.map_nil, end_toList, List.cons.injEq, ↓reduceIte, probeCard]
       simp +decide [hc']
 
-private theorem lines_flatMap (rest : List Char) :
+theorem lines_flatMap (rest : List Char) :
     ∀ {ls : List (List Char)}, (∀ l ∈ ls, ∀ c ∈ l, (c == '\n') = false) →
       lines (ls.flatMap (· ++ ['\n']) ++ rest) = ls ++ lines rest
   | [], _ => rfl
@@ -838,12 +838,12 @@ private theorem mapM_toProbe {P : ParsedNetlist} (hnd : P.nodeNames.Nodup)
         hbnd.idxOf_getElem b hp]
       rfl
 
-private theorem arity_elemLetter (br : Branch) :
+theorem arity_elemLetter (br : Branch) :
     arity (elemLetter br.elem) = (branchNodes br).length := by
   obtain ⟨pos, neg, elem⟩ := br
   cases elem <;> rfl
 
-private theorem nodeBound {P : ParsedNetlist}
+theorem nodeBound {P : ParsedNetlist}
     (horder : (nodeRefIdx P.netlist).eraseDups = List.range' 1 P.nodeNames.length)
     {br : Branch} (hbr : br ∈ P.netlist.branches) {j : ℕ} (hj : j ∈ branchNodes br) :
     j ≤ P.nodeNames.length := by
@@ -855,7 +855,7 @@ private theorem nodeBound {P : ParsedNetlist}
     rw [horder, List.mem_range'_1] at this
     omega
 
-private theorem isNodeName_nodeName {names : List (List Char)}
+theorem isNodeName_nodeName {names : List (List Char)}
     (hv : ∀ w ∈ names, isNodeName w = true) {k : ℕ} (hk : k ≤ names.length) :
     isNodeName (nodeName names k) = true := by
   rcases k with _ | k
@@ -866,10 +866,60 @@ private theorem isNodeName_nodeName {names : List (List Char)}
     rw [List.getElem?_eq_getElem hk', Option.getD_some]
     exact hv _ (List.getElem_mem _)
 
+/-- **The cards of a printable netlist are printable.** -/
+theorem toCards_printable {P : ParsedNetlist} (h : P.isPrintable = true) :
+    ∀ c ∈ toCards P, c.Printable := by
+  simp only [ParsedNetlist.isPrintable, Bool.and_eq_true, beq_iff_eq, List.all_eq_true,
+    decide_eq_true_eq] at h
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨hn, hv⟩, -⟩, horder⟩, hl⟩, hbn⟩, -⟩, -⟩, hval⟩, hpr⟩ := h
+  have hv' : ∀ w ∈ P.nodeNames, isNodeName w = true := fun w hw => (hv w hw).1
+  have hzip : ∀ nb ∈ List.zip P.branchNames P.netlist.branches,
+      ∃ c rest, nb.1 = c :: rest ∧ c.toLower = elemLetter nb.2.elem := by
+    intro nb hnb
+    obtain ⟨h1, h2⟩ := hbn nb hnb
+    rcases hnm : nb.1 with _ | ⟨c, rest⟩
+    · rw [hnm] at h2; simp at h2
+    · rw [hnm] at h2; exact ⟨c, rest, rfl, by simpa using h2⟩
+  intro c hc
+  rcases List.mem_append.1 hc with hc | hc
+  · rw [← List.map_uncurry_zip_eq_zipWith, List.mem_map] at hc
+    obtain ⟨⟨nm, br⟩, hnb, rfl⟩ := hc
+    obtain ⟨d, rest, hnm, hd⟩ := hzip _ hnb
+    have hbr : br ∈ P.netlist.branches := (List.of_mem_zip hnb).2
+    dsimp only at hnm hd
+    refine ⟨d, rest, hnm, (hbn _ hnb).1, ?_, ?_, ?_, hval br hbr, ?_⟩
+    · rw [hd, arity_elemLetter, List.length_map]
+    · rw [List.length_map]; obtain ⟨pos, neg, elem⟩ := br; cases elem <;> simp [branchNodes]
+    · intro w hw
+      obtain ⟨j, hj, rfl⟩ := List.mem_map.1 hw
+      exact isNodeName_nodeName hv' (nodeBound horder hbr hj)
+    · intro hac
+      rw [hd]
+      obtain ⟨pos, neg, elem⟩ := br
+      cases elem <;> simp_all [elemInput, elemLetter, isSource]
+  · obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hc
+    have hpc := hpr p hp
+    cases p with
+    | voltage a b =>
+      simp only [Probe.check, Bool.and_eq_true, decide_eq_true_eq, hn] at hpc
+      exact ⟨isNodeName_nodeName hv' hpc.1, isNodeName_nodeName hv' hpc.2⟩
+    | current b =>
+      simp only [Probe.check, decide_eq_true_eq, ← hl] at hpc
+      have hmem : (P.branchNames[b], P.netlist.branches[b]'(hl ▸ hpc)) ∈
+          List.zip P.branchNames P.netlist.branches := by
+        rw [List.mem_iff_getElem]
+        exact ⟨b, by simp [hpc, ← hl], by simp⟩
+      have he : P.branchNames.getD b [] = P.branchNames[b] := by
+        simp [List.getD_eq_getElem?_getD, hpc]
+      change isName (P.branchNames.getD b []) = true
+      rw [he]
+      exact (hbn _ hmem).1
+
 /-- **The round trip** for netlists in the printable normal form: the reader reads back the
 text that the printer writes for such a netlist. The converse, that every netlist `parse`
 returns is printable, is not stated. -/
 theorem parse_print {P : ParsedNetlist} (h : P.isPrintable = true) : parse (print P) = .ok P := by
+  have hprint := toCards_printable h
   simp only [ParsedNetlist.isPrintable, Bool.and_eq_true, beq_iff_eq, List.all_eq_true,
     decide_eq_true_eq] at h
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨hn, hv⟩, hlow⟩, horder⟩, hl⟩, hbn⟩, hblow⟩, hin⟩, hval⟩, hpr⟩ := h
@@ -884,42 +934,6 @@ theorem parse_print {P : ParsedNetlist} (h : P.isPrintable = true) : parse (prin
     rcases hnm : nb.1 with _ | ⟨c, rest⟩
     · rw [hnm] at h2; simp at h2
     · rw [hnm] at h2; exact ⟨c, rest, rfl, by simpa using h2⟩
-  -- the cards are printable
-  have hprint : ∀ c ∈ toCards P, c.Printable := by
-    intro c hc
-    rcases List.mem_append.1 hc with hc | hc
-    · rw [← List.map_uncurry_zip_eq_zipWith, List.mem_map] at hc
-      obtain ⟨⟨nm, br⟩, hnb, rfl⟩ := hc
-      obtain ⟨d, rest, hnm, hd⟩ := hzip _ hnb
-      have hbr : br ∈ P.netlist.branches := (List.of_mem_zip hnb).2
-      dsimp only at hnm hd
-      refine ⟨d, rest, hnm, (hbn _ hnb).1, ?_, ?_, ?_, hval br hbr, ?_⟩
-      · rw [hd, arity_elemLetter, List.length_map]
-      · rw [List.length_map]; obtain ⟨pos, neg, elem⟩ := br; cases elem <;> simp [branchNodes]
-      · intro w hw
-        obtain ⟨j, hj, rfl⟩ := List.mem_map.1 hw
-        exact isNodeName_nodeName hv' (nodeBound horder hbr hj)
-      · intro hac
-        rw [hd]
-        obtain ⟨pos, neg, elem⟩ := br
-        cases elem <;> simp_all [elemInput, elemLetter, isSource]
-    · obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hc
-      have hpc := hpr p hp
-      cases p with
-      | voltage a b =>
-        simp only [Probe.check, Bool.and_eq_true, decide_eq_true_eq, hn] at hpc
-        exact ⟨isNodeName_nodeName hv' hpc.1, isNodeName_nodeName hv' hpc.2⟩
-      | current b =>
-        simp only [Probe.check, decide_eq_true_eq, ← hl] at hpc
-        have hmem : (P.branchNames[b], P.netlist.branches[b]'(hl ▸ hpc)) ∈
-            List.zip P.branchNames P.netlist.branches := by
-          rw [List.mem_iff_getElem]
-          exact ⟨b, by simp [hpc, ← hl], by simp⟩
-        have he : P.branchNames.getD b [] = P.branchNames[b] := by
-          simp [List.getD_eq_getElem?_getD, hpc]
-        change isName (P.branchNames.getD b []) = true
-        rw [he]
-        exact (hbn _ hmem).1
   have hfo : ((nodeRefIdx P.netlist).map (nodeName P.nodeNames)).eraseDups =
       P.nodeNames := by
     rw [eraseDups_map (nodeName P.nodeNames) (nodeRefIdx P.netlist) (by
