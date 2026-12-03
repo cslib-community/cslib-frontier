@@ -67,11 +67,11 @@ example : ∃ M : OpenBitNetwork ℕ Unit (Unit ⊕ Unit)
   change (if true = x () then 1 else 0) + (if false = x () then 1 else 0) = (1 : ℕ)
   cases x () <;> decide
 
-/-- A three-vertex path with two free internal bits. -/
-private def path : OpenBitNetwork ℕ Empty (Fin 3) Bool where
+/-- A three-vertex path with two free internal bits and an exterior bit at the last vertex. -/
+private def path : OpenBitNetwork ℕ Unit (Fin 3) Bool where
   src e := if e then 1 else 0
   tgt e := if e then 2 else 1
-  site := Empty.elim
+  site _ := 2
   tensor _ _ _ := 1
   tensor_congr _ _ _ _ := rfl
   exterior_congr _ _ _ _ _ := rfl
@@ -79,12 +79,24 @@ private def path : OpenBitNetwork ℕ Empty (Fin 3) Bool where
 /-- Group the first two vertices. One bit is summed in their table and one wire still crosses
 the cut. The contracted network counts all four original labelings. -/
 example : let g (i : Fin 3) := decide (i = 2)
-    (path.coarsen g).volume = 3 ∧ (path.coarsen g).contraction Empty.elim = 4 := by
+    (path.coarsen g).volume = 4 ∧ (path.coarsen g).contraction (fun _ => false) = 4 ∧
+    (path.coarsen g).Loopless ∧ (path.coarsen g).site () = true ∧
+    ∀ e : {e // g (path.src e) ≠ g (path.tgt e)},
+      (path.coarsen g).src e = false ∧ (path.coarsen g).tgt e = true := by
   dsimp only
   constructor
   · simp only [OpenBitNetwork.volume, Nat.card_eq_fintype_card]
     decide
-  · rw [OpenBitNetwork.contraction_coarsen]
-    simp [TensorNetwork.contraction, path]
+  · refine ⟨?_, path.loopless_coarsen _, ?_, ?_⟩
+    · rw [OpenBitNetwork.contraction_coarsen]
+      simp [TensorNetwork.contraction, path]
+    · simp [OpenBitNetwork.coarsen, OpenBitNetwork.group, path]
+    · intro e
+      simp only [OpenBitNetwork.coarsen, OpenBitNetwork.src_eraseLoops,
+        OpenBitNetwork.tgt_eraseLoops, OpenBitNetwork.group]
+      rcases e with ⟨b, hb⟩
+      cases b
+      · exact (hb rfl).elim
+      · exact ⟨rfl, rfl⟩
 
 end CslibFrontierTests.Computability.Circuit.Frontier.OpenCircuitNetwork

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Coarsening
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Substitution
 public import Mathlib.Algebra.Order.Floor.Div
-import Mathlib.Algebra.BigOperators.Pi
 import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Tactic.Ring
 import Mathlib.Data.Fintype.BigOperators

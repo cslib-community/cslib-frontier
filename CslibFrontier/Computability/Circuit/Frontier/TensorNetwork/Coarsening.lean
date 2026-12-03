@@ -92,15 +92,25 @@ stay in place. -/
 noncomputable def eraseLoops : OpenBitNetwork R I V {e : E // N.src e ≠ N.tgt e} :=
   (exposeLoops N).cap (Equiv.refl _) (fun _ _ => 1)
 
+@[simp] theorem src_eraseLoops (e : {e : E // N.src e ≠ N.tgt e}) :
+    N.eraseLoops.src e = N.src e.val := by
+  simp only [eraseLoops, toMultigraph_cap, exposeLoops]
+
+@[simp] theorem tgt_eraseLoops (e : {e : E // N.src e ≠ N.tgt e}) :
+    N.eraseLoops.tgt e = N.tgt e.val := by
+  simp only [eraseLoops, toMultigraph_cap, exposeLoops]
+
+@[simp] theorem site_eraseLoops (i : I) : N.eraseLoops.site i = N.site i := by
+  simp only [eraseLoops, site_cap, exposeLoops, Equiv.refl_apply, Sum.elim_inl]
+
 theorem loopless_eraseLoops : N.eraseLoops.Loopless := by
   intro e
-  simpa only [eraseLoops, toMultigraph_cap, exposeLoops] using e.property
+  simpa only [src_eraseLoops, tgt_eraseLoops] using e.property
 
 theorem Trivalent.eraseLoops (hN : N.Trivalent) : N.eraseLoops.Trivalent := by
   intro v
   apply le_trans _ (hN v)
-  simp only [OpenBitNetwork.eraseLoops, toMultigraph_cap, site_cap, exposeLoops, Equiv.refl_apply,
-    Sum.elim_inl]
+  simp only [src_eraseLoops, tgt_eraseLoops, site_eraseLoops]
   apply Nat.add_le_add_right
   exact Nat.add_le_add
     (Set.ncard_le_ncard_of_injOn Subtype.val (fun _ h => h) Subtype.val_injective.injOn)
@@ -139,8 +149,11 @@ variable {R I V W E : Type*} [Finite I] [Fintype V] [Finite W] [Fintype E] [Comm
 
 /-- Contract the subnetwork on each fiber of `g` to one table. The surviving wires are exactly
 the old edges that cross between two groups. Empty groups contribute the scalar one. -/
-noncomputable def coarsen : OpenBitNetwork R I W {e : E // g (N.src e) ≠ g (N.tgt e)} :=
+@[expose] noncomputable def coarsen : OpenBitNetwork R I W {e : E // g (N.src e) ≠ g (N.tgt e)} :=
   (N.group g).eraseLoops
+
+theorem loopless_coarsen : (N.coarsen g).Loopless :=
+  (N.group g).loopless_eraseLoops
 
 open scoped Classical in
 /-- Contracting internal wires within each group leaves the exterior tensor unchanged. -/
