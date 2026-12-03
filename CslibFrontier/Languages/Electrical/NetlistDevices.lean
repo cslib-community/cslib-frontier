@@ -495,10 +495,6 @@ private theorem param?_lit (k : List Char) (h : isName k = true ∧ '=' ∉ k �
     {q : ℚ} (hq : isDecimal q = true) : param? (paramWord k q) = some (k, q) :=
   param?_paramWord h.1 h.2.1 h.2.2 hq
 
-private theorem paramWord_head (k : List Char) (hk : k ≠ []) (q : ℚ) :
-    (paramWord k q).head? = k.head? := by
-  rw [paramWord, List.head?_append_of_ne_nil _ hk]
-
 private theorem modelWords_plain {t : List Char} (ht : '(' ∉ t) {ps : List (List Char)}
     (hps : ∀ w ∈ ps.head?, w.head? ≠ some '(') : modelWords t ps = .ok (t, ps) := by
   have hs : t.span (· != '(') = (t, []) := by
@@ -605,9 +601,6 @@ theorem deviceCard_deviceCardWords {d : DeviceCard} (h : d.printable = true) :
     simp only [deviceCard, deviceCardWords, DeviceCard.name, List.tail_cons, hp]
     simp [checkKeys, lookupParam, DeviceCard.valid, h]
 
-private theorem isWord_key (k : List Char) (h : k ≠ [] ∧ k.all (fun c => !isBlank c && c != '\n')
-    = true) : IsWord k := isWord_lit h.1 h.2
-
 theorem isWord_modelCardWords {c : ModelCard} (h : c.printable = true) :
     ∀ w ∈ modelCardWords c, IsWord w := by
   obtain ⟨name, kind⟩ := c
@@ -621,9 +614,9 @@ theorem isWord_modelCardWords {c : ModelCard} (h : c.printable = true) :
     intro w hw
     simp only [modelCardWords, List.mem_cons, List.not_mem_nil, or_false] at hw
     rcases hw with rfl | rfl | rfl | rfl | rfl
-    · exact isWord_key _ (by decide)
+    · exact isWord_lit (by decide) (by decide)
     · exact isWord_of_name hn
-    · exact isWord_key _ (by decide)
+    · exact isWord_lit (by decide) (by decide)
     · exact hk _ (by decide) _ hd.1
     · exact hk _ (by decide) _ hd.2
   | mos1 pol vto kp lambda is =>
@@ -631,9 +624,9 @@ theorem isWord_modelCardWords {c : ModelCard} (h : c.printable = true) :
     intro w hw
     simp only [modelCardWords, List.mem_cons, List.not_mem_nil, or_false] at hw
     rcases hw with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-    · exact isWord_key _ (by decide)
+    · exact isWord_lit (by decide) (by decide)
     · exact isWord_of_name hn
-    · cases pol <;> exact isWord_key _ (by decide)
+    · cases pol <;> exact isWord_lit (by decide) (by decide)
     · exact hk _ (by decide) _ (by decide)
     · exact hk _ (by decide) _ hd.1.1.1
     · exact hk _ (by decide) _ hd.1.1.2
@@ -808,10 +801,6 @@ theorem plainLine_card {c : Card} (hc : c.Printable) :
 
 /-! #### The lines of the printed text -/
 
-private theorem newline_free {ws : List (List Char)} (hw : ∀ w ∈ ws, IsWord w) :
-    ∀ c ∈ [' '].intercalate ws, (c == '\n') = false :=
-  newline_not_mem_line hw
-
 private theorem lines_head_flatMap (T : List (List Char)) (hT : ∀ w ∈ T, IsWord w)
     (X : List (List (List Char))) (hX : ∀ ws ∈ X, ∀ w ∈ ws, IsWord w) (R : List Char) :
     lines (line T ++ X.flatMap line ++ R) =
@@ -824,8 +813,8 @@ private theorem lines_head_flatMap (T : List (List Char)) (hT : ∀ w ∈ T, IsW
   · intro l hl
     simp only [List.mem_cons, List.mem_map] at hl
     rcases hl with rfl | ⟨ws, hws, rfl⟩
-    · exact newline_free hT
-    · exact newline_free (hX ws hws)
+    · exact newline_not_mem_line hT
+    · exact newline_not_mem_line (hX ws hws)
 
 /-- The linear lines of the printed text, after the title. -/
 private def linText (L : ParsedNetlist) : List Char :=
@@ -851,7 +840,7 @@ private theorem lines_linText {L : ParsedNetlist} (hL : L.isPrintable = true) :
     [] (by simp) []
   simp only [List.flatMap_nil, List.append_nil, List.map_nil, List.nil_append] at h
   have hc : ∀ c ∈ toCards L, ∀ c' ∈ [' '].intercalate (cardWords c), (c' == '\n') = false :=
-    fun c hc => newline_free (isWord_cardWords (toCards_printable hL c hc))
+    fun c hc => newline_not_mem_line (isWord_cardWords (toCards_printable hL c hc))
   have he : (toCards L).flatMap (fun c => line (cardWords c)) =
       ((toCards L).map fun c => [' '].intercalate (cardWords c)).flatMap (· ++ ['\n']) := by
     simp [line, List.flatMap_map]

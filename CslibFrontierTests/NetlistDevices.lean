@@ -216,4 +216,233 @@ theorem diode_operatingPoint : ∀ u : Fin diodeParsed.circuit.linear.inputs →
   rw [diodeParsed_circuit]
   exact diodeCircuit_operatingPoint
 
+/-! ### The common-source stage -/
+
+/-- An NMOS common-source stage: `V_GS = 2 V`, `10 kΩ` from `5 V` to the drain. -/
+def csText : String := "common-source stage
+VDD vdd 0 dc 5
+VG g 0 dc 2
+RD vdd d 10k
+M1 d g 0 0 nmod w=10u l=1u
+.model nmod NMOS (level=1 vto=1 kp=2e-5 lambda=0.02)
+.end
+"
+
+/-- The netlist that `csText` describes. -/
+abbrev csParsed : ParsedDeviceNetlist where
+  linear := {
+    netlist := { nodes := 3, inputs := 0
+                 branches := [⟨1, 0, .voltageSource 5 none⟩, ⟨2, 0, .voltageSource 2 none⟩,
+                   ⟨1, 3, .resistor 10000⟩] }
+    probes := [], nodeNames := ["vdd".toList, "g".toList, "d".toList]
+    branchNames := ["VDD".toList, "VG".toList, "RD".toList] }
+  models := [⟨"nmod".toList, .mos1 .nmos 1 (2 / 10 ^ 5) (1 / 50) (1 / 10 ^ 14)⟩]
+  devices := [.mos1 "M1".toList "d".toList "g".toList "0".toList "0".toList "nmod".toList
+    (1 / 10 ^ 5) (1 / 10 ^ 6) 1]
+
+theorem csText_parse : parseDevices csText = .ok csParsed :=
+  Except.toOption_eq_some_iff.mp (by decide +kernel)
+
+theorem csParsed_printable : csParsed.isPrintable = true := by decide +kernel
+
+/-- The transistor of `csText`: `β = KP · W / L = 2·10⁻⁴ A/V²`. -/
+theorem csParsed_devices :
+    csParsed.devicesOf = [.mos1 3 2 0 0 .nmos (1 / 5000) (1 / 50) 1 (1 / 10 ^ 14)] := by
+  decide +kernel
+
+/-- The circuit of `csText`, written out. -/
+noncomputable def csCircuit : NonlinearNetlist where
+  linear := { nodes := 3, inputs := 0
+              branches := [⟨1, 0, .voltageSource 5 none⟩, ⟨2, 0, .voltageSource 2 none⟩,
+                ⟨1, 3, .resistor 10000⟩] }
+  nonlinear := (Device.mos1 3 2 0 0 .nmos (1 / 5000) (1 / 50) 1 (1 / 10 ^ 14)).branches
+
+theorem csParsed_circuit : csParsed.circuit = csCircuit := by
+  have h2 : csParsed.nodeNames.length = 3 := by decide +kernel
+  simp only [ParsedDeviceNetlist.circuit, csParsed_devices, h2, csCircuit, List.flatMap_cons,
+    List.flatMap_nil, List.append_nil]
+
+/-- The drain current of `csText`'s transistor into its drain, at `v_GS` and `v_DS` (source and
+bulk grounded): the channel minus the bulk–drain junction. -/
+noncomputable def csDrain (vgs vds : ℝ) : ℝ :=
+  mos1Channel (1 / 5000) (1 / 50) 1 vgs vds -
+    mos1Junction (10 ^ 14)⁻¹ (vtNominal : ℝ) (gminDefault : ℝ) (-vds)
+
+theorem csCircuit_iff (u : Fin 0 → ℝ) (φ i : Fin 3 → ℝ) :
+    csCircuit.IsOperatingPoint u φ i ↔
+      i 0 + i 2 = 0 ∧ i 1 = 0 ∧ csDrain (φ 1) (φ 2) = i 2 ∧ φ 0 = 5 ∧ φ 1 = 2 ∧
+        φ 0 - φ 2 = 10000 * i 2 := by
+  constructor
+  · intro h
+    have k0 := h.kcl ⟨0, by simp [csCircuit]⟩
+    have k1 := h.kcl ⟨1, by simp [csCircuit]⟩
+    have k2 := h.kcl ⟨2, by simp [csCircuit]⟩
+    have l0 := h.law ⟨0, by simp [csCircuit]⟩
+    have l1 := h.law ⟨1, by simp [csCircuit]⟩
+    have l2 := h.law ⟨2, by simp [csCircuit]⟩
+    erw [Fin.sum_univ_three] at k0 k1 k2
+    simp [csCircuit, Device.branches, NonlinearBranch.current, NonlinearBranch.voltages,
+      NonlinearBranch.incidence, Branch.incidence, potential, Element.DCLaw, Polarity.sign,
+      inputValue] at k0 k1 k2 l0 l1 l2
+    refine ⟨by linarith, by linarith, ?_, by linarith, by linarith, by linarith⟩
+    rw [csDrain]; linarith
+  · rintro ⟨h0, h1, h2, h3, h4, h5⟩
+    rw [csDrain] at h2
+    constructor
+    · intro k
+      erw [Fin.sum_univ_three]
+      fin_cases k <;> simp [csCircuit, Device.branches, NonlinearBranch.current,
+        NonlinearBranch.voltages, NonlinearBranch.incidence, Branch.incidence, potential,
+        Polarity.sign] <;> linarith
+    · intro b
+      fin_cases b <;> simp [csCircuit, Element.DCLaw, potential, inputValue] <;> linarith
+
+/-- The exact drain voltage, `(4·10⁻⁴ - IS) / (1.02·10⁻⁴ + GMIN) ≈ 3.9216 V`. -/
+def vdCS : ℚ := 39999999999 / 10200000100
+
+/-- For `v_DS ≥ 1 V` the transistor of `csText` is in saturation and its bulk–drain junction is
+reverse biased past `-3 V_T`: the drain current is affine in `v_DS`. -/
+theorem csDrain_eq {vd : ℝ} (h : 1 ≤ vd) :
+    csDrain 2 vd = 1 / 10000 * (1 + vd / 50) + gminDefault * vd + (10 ^ 14)⁻¹ := by
+  have hvt : (vtNominal : ℝ) ≤ 1 / 30 := by
+    have : vtNominal ≤ 1 / 30 := by decide +kernel
+    exact (Rat.cast_le.2 this).trans_eq (by norm_num)
+  rw [csDrain, mos1Channel_of_sat (by norm_num) (by linarith), mos1Junction,
+    ite_eq_left (by linarith)]
+  ring
+
+/-- `cs_operatingPoint` for the written-out circuit. -/
+theorem csCircuit_operatingPoint (u : Fin 0 → ℝ) :
+    (∃ φ i : Fin 3 → ℝ, csCircuit.IsOperatingPoint u φ i ∧ potential φ 3 = vdCS) ∧
+    ∀ φ i : Fin 3 → ℝ, csCircuit.IsOperatingPoint u φ i → 1 ≤ potential φ 3 →
+      potential φ 3 = vdCS := by
+  have hg : (gminDefault : ℝ) = 1 / 10 ^ 12 := by norm_num [gminDefault]
+  have hv : (vdCS : ℝ) = 39999999999 / 10200000100 := by norm_num [vdCS]
+  have hp : ∀ φ : Fin 3 → ℝ, potential φ 3 = φ 2 := fun φ => by simp [potential]
+  refine ⟨⟨![5, 2, vdCS], ![-((5 - vdCS) / 10000), 0, (5 - vdCS) / 10000], ?_, ?_⟩, ?_⟩
+  · refine (csCircuit_iff u _ _).2 ⟨by simp, by simp, ?_, by simp, by simp, ?_⟩
+    · simp only [Matrix.cons_val]
+      rw [csDrain_eq (by rw [hv]; norm_num), hg, hv]
+      norm_num
+    · simp; ring
+  · rw [hp]; simp
+  · intro φ i h h1
+    rw [hp] at h1 ⊢
+    obtain ⟨-, -, h2, h3, h4, h5⟩ := (csCircuit_iff u φ i).1 h
+    rw [h4, csDrain_eq h1, hg] at h2
+    rw [hv]
+    linarith
+
+/-- **The operating point of the common-source stage read from `csText`**: the drain at the
+exact voltage `vdCS ≈ 3.92 V` (with the gate at `2 V` and the supply at `5 V`) is a DC operating
+point, at which the transistor is in saturation (`v_GS - VTO = 1 V ≤ v_DS`); and every operating
+point whose drain voltage is at least `1 V` is this one. -/
+theorem cs_operatingPoint : ∀ u : Fin csParsed.circuit.linear.inputs → ℝ,
+    (∃ φ i, csParsed.circuit.IsOperatingPoint u φ i ∧ potential φ 3 = vdCS) ∧
+    ∀ φ i, csParsed.circuit.IsOperatingPoint u φ i → 1 ≤ potential φ 3 →
+      potential φ 3 = vdCS := by
+  rw [csParsed_circuit]
+  exact csCircuit_operatingPoint
+
+/-- At `vdCS` the transistor is in saturation: `0 < v_GS - VTO = 1 ≤ v_DS`. -/
+theorem vdCS_saturation : 1 ≤ vdCS := by decide +kernel
+
+/-! ### The reader -/
+
+/-- `diodeText` with its model card read from an included file, the parameters attached to the
+type, and the ground written `GND`. -/
+theorem diode_include :
+    parseHierDevices [("models.lib".toList, ".model dmod D(is=1e-14 n=1)\n")]
+      "diode bias network\nV1 in 0 dc 5\nR1 in a 1k\nD1 a GND dmod\n.include models.lib\n.end\n" =
+      .ok diodeParsed :=
+  Except.toOption_eq_some_iff.mp (by decide +kernel)
+
+/-- Defaults: `.model d1 D` is `IS = 10⁻¹⁴`, `N = 1`; a MOSFET without `W`, `L`, `M` has
+`100 µm`, `100 µm`, `1`. -/
+theorem defaults :
+    (parseDevices "t\nM1 d g 0 0 m1\nD1 d 0 d1\nR1 d 0 1\n.model d1 D\n.model m1 PMOS\n.end\n").map
+      (fun P => (P.models, P.devices)) =
+      .ok ([⟨"d1".toList, .diode (1 / 10 ^ 14) 1⟩,
+          ⟨"m1".toList, .mos1 .pmos 0 (2 / 10 ^ 5) 0 (1 / 10 ^ 14)⟩],
+        [.mos1 "M1".toList "d".toList "g".toList "0".toList "0".toList "m1".toList
+          (1 / 10 ^ 4) (1 / 10 ^ 4) 1, .diode "D1".toList "d".toList "0".toList "d1".toList 1 1]) :=
+  Except.toOption_eq_some_iff.mp (by decide +kernel)
+
+/-! The texts that the reader rejects, each with its message. -/
+
+/-- Rejected: a bipolar model. -/
+theorem reject_0 : errorOf
+    (parseDevices "t\nD1 a 0 q\n.model q NPN (bf=100)\n.end\n") =
+    some "unsupported model type: npn" := by decide +kernel
+
+/-- Rejected: a level-3 MOSFET. -/
+theorem reject_1 : errorOf
+    (parseDevices "t\nM1 d g 0 0 q\n.model q NMOS (level=3)\n.end\n") =
+    some "unsupported MOSFET level" := by decide +kernel
+
+/-- Rejected: a breakdown voltage. -/
+theorem reject_2 : errorOf
+    (parseDevices "t\nD1 a 0 q\n.model q D (is=1e-14 bv=50)\n.end\n") =
+    some "unsupported parameter: bv" := by decide +kernel
+
+/-- Rejected: a body effect. -/
+theorem reject_3 : errorOf
+    (parseDevices "t\nM1 d g 0 0 q\n.model q NMOS (level=1 gamma=0.4)\n.end\n") =
+    some "unsupported parameter: gamma" := by decide +kernel
+
+/-- Rejected: an unclosed parenthesis. -/
+theorem reject_4 : errorOf
+    (parseDevices "t\nD1 a 0 q\n.model q D (is=1e-14\n.end\n") =
+    some "malformed .model: missing `)`" := by decide +kernel
+
+/-- Rejected: an emission coefficient `0`. -/
+theorem reject_5 : errorOf
+    (parseDevices "t\nD1 a 0 q\n.model q D (n=0)\n.end\n") =
+    some "unsupported model parameter value" := by decide +kernel
+
+/-- Rejected: an instance flag. -/
+theorem reject_6 : errorOf
+    (parseDevices "t\nD1 a 0 q off\n.model q D\n.end\n") =
+    some "malformed parameter: off" := by decide +kernel
+
+/-- Rejected: an unknown model. -/
+theorem reject_7 : errorOf
+    (parseDevices "t\nD1 a 0 q\n.model r D\n.end\n") =
+    some "missing or mismatched model for D1" := by decide +kernel
+
+/-- Rejected: a model of the wrong kind. -/
+theorem reject_8 : errorOf
+    (parseDevices "t\nD1 a 0 q\n.model q NMOS\n.end\n") =
+    some "missing or mismatched model for D1" := by decide +kernel
+
+/-- Rejected: model names equal up to case. -/
+theorem reject_9 : errorOf
+    (parseDevices "t\nD1 a 0 q\n.model q D\n.model Q D\n.end\n") =
+    some "duplicate model names" := by decide +kernel
+
+/-- Rejected: device names equal up to case. -/
+theorem reject_10 : errorOf
+    (parseDevices "t\nD1 a 0 q\nd1 b 0 q\n.model q D\n.end\n") =
+    some "duplicate element names" := by decide +kernel
+
+/-- Rejected: node names equal up to case. -/
+theorem reject_11 : errorOf
+    (parseDevices "t\nR1 a 0 1\nD1 A 0 q\n.model q D\n.end\n") =
+    some "node names that differ only in case" := by decide +kernel
+
+/-- Rejected: a model card after `.end`. -/
+theorem reject_12 : errorOf
+    (parseDevices "t\nD1 a 0 q\n.end\n.model q D\n") =
+    some "text after .end" := by decide +kernel
+
+/-- Rejected: a device inside a `.subckt` definition. -/
+theorem reject_13 : errorOf
+    (parseHierDevices [] "t\n.subckt s a\nD1 a 0 q\n.ends\nX1 b s\n.model q D\n.end\n") =
+    some "unsupported element: D1" := by decide +kernel
+
+/-- **The round trip** on both netlists. -/
+theorem roundTrips : parseDevices (printDevices diodeParsed) = .ok diodeParsed ∧
+    parseDevices (printDevices csParsed) = .ok csParsed :=
+  ⟨parseDevices_printDevices diodeParsed_printable, parseDevices_printDevices csParsed_printable⟩
+
 end CslibFrontierTests.NetlistDevices
