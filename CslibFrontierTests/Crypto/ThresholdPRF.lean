@@ -138,7 +138,7 @@ theorem zmod7_simShareInExp_concrete (r : Shamir.Randomness params7) (target : Z
 
 /-- Sample adaptive finite-group ROM threshold-PRF adversary over `ZMod 7` querying both `.inl`
 and `.inr` oracles and checking algebraic consistency against `vk 0`. -/
-def queryAdv7 : ThresholdPRFAdversary (q := 7) ({0} : Finset (Fin 3)) (Fin 3) (Fin 2) (ZMod 7) :=
+def queryAdv7 : ThresholdPRFAdversary (q := 7) ({0} : Finset (Fin 3)) (Fin 2) (ZMod 7) :=
   fun σ vk => do
     let h0 ← Cslib.ProbOracleComp.query (.inl 0)
     let p0 ← Cslib.ProbOracleComp.query (.inr (0, 0))

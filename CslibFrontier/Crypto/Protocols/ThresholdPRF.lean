@@ -386,15 +386,14 @@ variable {q : ℕ} {Party X G : Type} [Fact q.Prime] [Fintype Party] [DecidableE
 /-- An adaptive finite-group ROM threshold-PRF adversary seeing corrupt shares `σ : L → ZMod q`
 and all party verification keys `vk : Party → G`, with oracle access to `Sum.inl x` (random
 oracle `H(x)`) and `Sum.inr (i, x)` (party `i`'s partial PRF evaluation at `x`). -/
-abbrev ThresholdPRFAdversary (L : Finset Party) (Party X G : Type)
-    [AddCommGroup G] [Module (ZMod q) G] :=
+abbrev ThresholdPRFAdversary (L : Finset Party) (X G : Type) :=
   (L → ZMod q) → (Party → G) → ProbOracleComp (fun _ : Sum X (Party × X) => G) Bool
 
 /-- Real threshold DDH-PRF game in the finite-group random-oracle model: samples uniform key `k`,
 Shamir randomness `r`, and random oracle `H : X → G`, exposes `L`-shares and all `vk_i`, and
 answers queries with `H x` and `Shamir.share params r k i • H x`. -/
 @[expose] noncomputable def thresholdPRFRealExperiment (params : Shamir.Params (ZMod q) Party)
-    (L : Finset Party) (g : G) (A : ThresholdPRFAdversary (q := q) L Party X G) :
+    (L : Finset Party) (g : G) (A : ThresholdPRFAdversary (q := q) L X G) :
     Experiment := do
   let k ← $ᵗ ZMod q
   let r ← $ᵗ Shamir.Randomness params
@@ -410,7 +409,7 @@ answers queries with `H x` and `Shamir.share params r k i • H x`. -/
 via `simShareInExp` matching an independent uniform random function `F : X → G` (`combine` over
 any authorized `S` yields `F x` by `combine_simShareInExp`). -/
 @[expose] noncomputable def thresholdPRFIdealExperiment (params : Shamir.Params (ZMod q) Party)
-    (L : Finset Party) (g : G) (A : ThresholdPRFAdversary (q := q) L Party X G) :
+    (L : Finset Party) (g : G) (A : ThresholdPRFAdversary (q := q) L X G) :
     Experiment := do
   let k ← $ᵗ ZMod q
   let r ← $ᵗ Shamir.Randomness params
@@ -424,7 +423,7 @@ any authorized `S` yields `F x` by `combine_simShareInExp`). -/
 
 /-- Threshold DDH-PRF distinguishing advantage of `A` in the finite-group random-oracle model. -/
 @[expose] noncomputable def thresholdPRFAdvantage (params : Shamir.Params (ZMod q) Party)
-    (L : Finset Party) (g : G) (A : ThresholdPRFAdversary (q := q) L Party X G) : ℝ≥0 :=
+    (L : Finset Party) (g : G) (A : ThresholdPRFAdversary (q := q) L X G) : ℝ≥0 :=
   Experiment.advantage (thresholdPRFRealExperiment params L g A)
     (thresholdPRFIdealExperiment params L g A)
 
@@ -433,7 +432,7 @@ shares `σ : L → ZMod q` and independent per-input rerandomizers `st : X → Z
 simulates all `vk_i` from `(u, σ)` via `simShareInExp`, programs `H x = s₁ • g + s₂ • v` and
 target outputs `y x = s₁ • u + s₂ • w`, and answers partial queries via `simShareInExp`. -/
 @[expose] noncomputable def thresholdToDDH (params : Shamir.Params (ZMod q) Party)
-    (L : Finset Party) (g : G) (A : ThresholdPRFAdversary (q := q) L Party X G)
+    (L : Finset Party) (g : G) (A : ThresholdPRFAdversary (q := q) L X G)
     (u v w : G) : ProbComp Bool := do
   let σ ← $ᵗ (L → ZMod q)
   let st ← $ᵗ (X → ZMod q × ZMod q)
@@ -445,7 +444,7 @@ target outputs `y x = s₁ • u + s₂ • w`, and answers partial queries via 
     | .inr (i, x) => pure (simShareInExp params L (y x) (fun l => σ l • H x) i)
 
 private noncomputable def simThresholdGame (params : Shamir.Params (ZMod q) Party)
-    (L : Finset Party) (g : G) (A : ThresholdPRFAdversary (q := q) L Party X G)
+    (L : Finset Party) (g : G) (A : ThresholdPRFAdversary (q := q) L X G)
     (a : ZMod q) (σ : L → ZMod q) (H F : X → G) : Game :=
   ProbComp.eval ((A σ (fun i => simShareInExp params L (a • g) (fun l => σ l • g) i)).run fun
     | .inl x => pure (H x)
@@ -453,7 +452,7 @@ private noncomputable def simThresholdGame (params : Shamir.Params (ZMod q) Part
 
 private theorem eval_thresholdPRFReal_eq_sim (params : Shamir.Params (ZMod q) Party)
     {L : Finset Party} (hL : L.card = params.threshold) (g : G)
-    (A : ThresholdPRFAdversary (q := q) L Party X G) :
+    (A : ThresholdPRFAdversary (q := q) L X G) :
     ProbComp.eval (thresholdPRFRealExperiment params L g A) =
       (PMF.uniformOfFintype (ZMod q)).bind fun a =>
         (PMF.uniformOfFintype (L → ZMod q)).bind fun σ =>
@@ -495,7 +494,7 @@ private theorem eval_thresholdPRFReal_eq_sim (params : Shamir.Params (ZMod q) Pa
 
 private theorem eval_thresholdPRFIdeal_eq_sim (params : Shamir.Params (ZMod q) Party)
     {L : Finset Party} (hL : L.card = params.threshold) (g : G)
-    (A : ThresholdPRFAdversary (q := q) L Party X G) :
+    (A : ThresholdPRFAdversary (q := q) L X G) :
     ProbComp.eval (thresholdPRFIdealExperiment params L g A) =
       (PMF.uniformOfFintype (ZMod q)).bind fun a =>
         (PMF.uniformOfFintype (L → ZMod q)).bind fun σ =>
@@ -529,7 +528,7 @@ private theorem eval_thresholdPRFIdeal_eq_sim (params : Shamir.Params (ZMod q) P
 private theorem eval_ddhReal_thresholdToDDH (params : Shamir.Params (ZMod q) Party)
     {L : Finset Party} (hL : L.card = params.threshold) {g : G}
     (hbij : Function.Bijective fun c : ZMod q => c • g)
-    (A : ThresholdPRFAdversary (q := q) L Party X G) :
+    (A : ThresholdPRFAdversary (q := q) L X G) :
     ProbComp.eval (ddhRealExperiment q g (thresholdToDDH params L g A)) =
       ProbComp.eval (thresholdPRFRealExperiment params L g A) := by
   have : Nonempty G := ⟨g⟩
@@ -582,7 +581,7 @@ private theorem eval_ddhReal_thresholdToDDH (params : Shamir.Params (ZMod q) Par
 
 private theorem eval_ddhRandom_inner_eq_ideal (params : Shamir.Params (ZMod q) Party)
     (L : Finset Party) {g : G} (hbij : Function.Bijective fun c : ZMod q => c • g)
-    (A : ThresholdPRFAdversary (q := q) L Party X G) (a b : ZMod q)
+    (A : ThresholdPRFAdversary (q := q) L X G) (a b : ZMod q)
     {c : ZMod q} (hc : c ≠ a * b) :
     (PMF.uniformOfFintype (L → ZMod q)).bind (fun σ =>
       (PMF.uniformOfFintype (X → ZMod q × ZMod q)).bind fun st =>
@@ -644,7 +643,7 @@ verification keys `vk`, random oracle `H : X → G`, and partial evaluation quer
 most `ddhAdvantage q g (thresholdToDDH params L g A) + 1 / q`. -/
 theorem thresholdPRFAdvantage_le_ddhAdvantage_add (params : Shamir.Params (ZMod q) Party)
     {L : Finset Party} (hL : L.card = params.threshold) {g : G} (hg : g ≠ 0)
-    (hcard : Fintype.card G = q) (A : ThresholdPRFAdversary (q := q) L Party X G) :
+    (hcard : Fintype.card G = q) (A : ThresholdPRFAdversary (q := q) L X G) :
     thresholdPRFAdvantage params L g A ≤
       ddhAdvantage q g (thresholdToDDH params L g A) + 1 / (q : ℝ≥0) := by
   have hbij : Function.Bijective fun c : ZMod q => c • g :=
