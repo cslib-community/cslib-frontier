@@ -21,8 +21,9 @@ Provides:
 
 * `Turing.MultiTapeTM.ComputableInPolyTime.listLookup` and `.listLookup_with`: `List.lookup` on a
   computed key and framed association list for any lawful `BEq` key type with a readable encoding.
-* `Turing.MultiTapeTM.ComputableInPolyTime.listGetElem?_binary` and `.listSet_binary`: clamped
-  binary-indexed optional lookup (`l[i]?`) and update (`l.set i x`) on framed lists.
+* `Turing.MultiTapeTM.ComputableInPolyTime.listGetElem?_binary`, `.listGetElem?_binary_with`,
+  `.listSet_binary`, and `.listSet_binary_with`: clamped binary-indexed optional lookup (`l[i]?`)
+  and update (`l.set i x`) on framed lists.
 * `Turing.MultiTapeTM.length_encList_set_eq`: exact encoded-length balance when replacing a valid
   entry of a framed list.
 -/
@@ -82,14 +83,23 @@ theorem listGetElem?_binary {α : Type} (encA : α ↪ List Bool) :
       (encProd (encList encA) encNat) (encOption encA) := by
   have hlist : ComputableInPolyTime (fun p : List α × ℕ => p.1)
       (encProd (encList encA) encNat) (encList encA) := fst _ _
-  have hlen : ComputableInPolyTime (fun p : List α × ℕ => p.1.length)
-      (encProd (encList encA) encNat) encUnary := (length_list encA).comp hlist
   have hcap : ComputableInPolyTime (fun p : List α × ℕ => min p.1.length p.2)
-      (encProd (encList encA) encNat) encUnary := binary_min_unary' hlen (snd _ _)
+      (encProd (encList encA) encNat) encUnary :=
+    binary_min_unary' ((length_list encA).comp hlist) (snd _ _)
   refine (getElem? (encA := encA) hlist hcap).of_enc_eq fun p => ?_
   by_cases h : p.2 < p.1.length
   · simp [Nat.min_eq_right h.le]
   · simp [Nat.min_eq_left (Nat.le_of_not_lt h), List.getElem?_eq_none (Nat.le_of_not_lt h)]
+
+/-- Polynomial-time binary-indexed optional list lookup for computed lists and indices, registered
+as a `@[program_certificate]` so `polytime` and `ppt` certify binary-handle reads directly. -/
+@[program_certificate hlist]
+theorem listGetElem?_binary_with {γ α : Type} {encIn : γ ↪ List Bool} {encA : α ↪ List Bool}
+    {list : γ → List α} {idx : γ → ℕ}
+    (hlist : ComputableInPolyTime list encIn (encList encA))
+    (hidx : ComputableInPolyTime idx encIn encNat) :
+    ComputableInPolyTime (fun x => (list x)[idx x]?) encIn (encOption encA) :=
+  (listGetElem?_binary encA).comp (hlist.prod hidx)
 
 /-- Replacing the element at a binary-encoded index in a framed list, clamping the index to the
 list length before invoking unary update so out-of-bounds indices leave the list unchanged in
@@ -100,19 +110,24 @@ theorem listSet_binary {α : Type} (encA : α ↪ List Bool) :
   let encP := encProd (encProd (encList encA) encNat) encA
   have hlist : ComputableInPolyTime (fun p : (List α × ℕ) × α => p.1.1) encP (encList encA) := by
     fun_prop
-  have hidx : ComputableInPolyTime (fun p : (List α × ℕ) × α => p.1.2) encP encNat := by fun_prop
-  have hval : ComputableInPolyTime (fun p : (List α × ℕ) × α => p.2) encP encA := by fun_prop
-  have hlen : ComputableInPolyTime (fun p : (List α × ℕ) × α => p.1.1.length) encP encUnary :=
-    (length_list encA).comp hlist
-  have hlt : ComputableInPolyTime (fun p : (List α × ℕ) × α => decide (p.1.2 < p.1.1.length))
-      encP encBool := binary_lt' hidx (unary_to_binary.comp hlen)
   have hcap : ComputableInPolyTime (fun p : (List α × ℕ) × α => min p.1.1.length p.1.2)
-      encP encUnary := binary_min_unary' hlen hidx
-  have hset := listSetWithInput encA hlist hcap hval
-  refine (ite_decide hlt hset hlist).of_enc_eq fun p => ?_
+      encP encUnary := binary_min_unary' ((length_list encA).comp hlist) (by fun_prop)
+  refine (listSetWithInput encA hlist hcap (snd _ _)).of_enc_eq fun p => ?_
   by_cases h : p.1.2 < p.1.1.length
-  · simp [h, Nat.min_eq_right h.le]
-  · simp [h, List.set_eq_of_length_le (Nat.le_of_not_lt h)]
+  · simp [Nat.min_eq_right h.le]
+  · simp [Nat.min_eq_left (Nat.le_of_not_lt h), List.set_eq_of_length_le (Nat.le_of_not_lt h),
+      List.set_eq_of_length_le le_rfl]
+
+/-- Polynomial-time binary-indexed list update for computed lists, indices, and values, registered
+as a `@[program_certificate]` so `polytime` and `ppt` certify binary-handle updates directly. -/
+@[program_certificate hlist]
+theorem listSet_binary_with {γ α : Type} {encIn : γ ↪ List Bool} {encA : α ↪ List Bool}
+    {list : γ → List α} {idx : γ → ℕ} {val : γ → α}
+    (hlist : ComputableInPolyTime list encIn (encList encA))
+    (hidx : ComputableInPolyTime idx encIn encNat)
+    (hval : ComputableInPolyTime val encIn encA) :
+    ComputableInPolyTime (fun x => (list x).set (idx x) (val x)) encIn (encList encA) :=
+  (listSet_binary encA).comp ((hlist.prod hidx).prod hval)
 
 end Turing.MultiTapeTM.ComputableInPolyTime
 

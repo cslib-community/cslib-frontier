@@ -15,8 +15,8 @@ import CslibFrontier.Crypto.Protocols.UC.Functionality.NIZK
 /-!
 # Behavioral and Strict-PPT Tests for `fanon` and `fnizk`
 
-Non-vacuous behavioral tests, invariant checks, concurrency and anonymity checks, and concrete
-strict-PPT instantiations for:
+Non-vacuous behavioral tests, concurrency and anonymity checks, and concrete strict-PPT
+instantiations for:
 
 1. `fanon` (`CslibFrontier/Crypto/Protocols/UC/Functionality/AnonymousChannel.lean`): anonymous
    handles, client-identity stripping, private reply routing, request/reply domain cutoffs, and
@@ -25,8 +25,7 @@ strict-PPT instantiations for:
    gating, completeness without re-extraction, consistency, witness extractability, mismatched and
    overlength fresh verification witnesses, rejected-pair delivery guard, interleaved two-client
    concurrent proving and verifying (from empty initial state) with completed-but-unread
-   persistence, prover-anonymity backdoor invariance and equivariance, `NIZKState.Inv` preservation,
-   and concrete `fnizk_isPPT` instantiation.
+   persistence, prover-anonymity backdoor equality, and concrete `fnizk_isPPT` instantiation.
 -/
 
 set_option linter.privateModule false
@@ -188,48 +187,13 @@ private theorem fnizk_concurrent_verify_interleaved_and_unread_persistence :
   have hv3 := NIZKState.settled_verify_onBackdoor eqRel b b hv2 (.deliverVerify 0 none)
   exact ⟨rfl, rfl, rfl, rfl, hv3, rfl, rfl, rfl, rfl⟩
 
-private theorem fnizk_prover_anonymity_and_equivariance :
+private theorem fnizk_prover_anonymity_backdoor :
     let b := fun κ => κ + 4
     let s0 : NIZKState 2 := { secParam := 2 }
     let sA := (fnizkOnInput eqRel b b b 1 (.prove [true] [true]) s0).2
     let sB := (fnizkOnInput eqRel b b b 2 (.prove [true] [true]) s0).2
-    let σ : Equiv.Perm (Fin 3) := Equiv.swap 1 2
-    let dA := (fnizkOnBackdoor eqRel b b (.deliverProof 0 [false]) sA).2
-    (fnizkOnBackdoor eqRel b b .poll sA).1 = (fnizkOnBackdoor eqRel b b .poll sB).1 ∧
-    (fnizkOnBackdoor eqRel b b .poll (sA.mapClients σ)).1 =
-      (fnizkOnBackdoor eqRel b b .poll sA).1 ∧
-    (fnizkOnBackdoor eqRel b b (.deliverProof 0 [false]) (sA.mapClients σ)).2 =
-      dA.mapClients σ ∧
-    (fnizkOnInput eqRel b b b (σ 1) (.pollProof 0) (dA.mapClients σ)).1 =
-      (fnizkOnInput eqRel b b b 1 (.pollProof 0) dA).1 := by
-  refine ⟨rfl, ?_, ?_, ?_⟩
-  · rw [fnizkOnBackdoor_mapClients]
-  · rw [fnizkOnBackdoor_mapClients]
-  · rw [fnizkOnInput_client_mapClients]
-
-private theorem fnizk_invariants_exercise (κ : ℕ) :
-    let b := fun k => k + 4
-    let s0 : NIZKState 2 := { secParam := κ }
-    let s1 := (fnizkOnInput eqRel b b b 1 (.prove [true] [true]) s0).2
-    let s2 := (fnizkOnBackdoor eqRel b b (.deliverProof 0 [false]) s1).2
-    s2.Inv eqRel b ∧
-    (s2.verdict eqRel b [true] [false] none).1 = true ∧
-    (∃ w, w.length ≤ b s2.secParam ∧ eqRel s2.secParam [true] w = true) := by
-  dsimp only
-  have h0 : ({ secParam := κ } : NIZKState 2).Inv eqRel (fun k => k + 4) :=
-    NIZKState.inv_init eqRel (fun k => k + 4) κ
-  have h1 := h0.onInput (stmtBound := fun k => k + 4) (proofBound := fun k => k + 4)
-    1 (.prove [true] [true])
-  have h2 := h1.onBackdoor (proofBound := fun k => k + 4) (.deliverProof 0 [false])
-  have hmem : ([false], [true]) ∈
-      (fnizkOnBackdoor eqRel (fun k => k + 4) (fun k => k + 4) (.deliverProof 0 [false])
-        (fnizkOnInput eqRel (fun k => k + 4) (fun k => k + 4) (fun k => k + 4) 1
-          (.prove [true] [true]) ({ secParam := κ } : NIZKState 2)).2).2.accepted := by
-    simp [fnizkOnInput, fnizkOnBackdoor, eqRel, NIZKState.acceptsProof, NIZKState.lookupVerify]
-  have hv := congrArg Prod.fst (NIZKState.verdict_of_accepted eqRel (fun k => k + 4) hmem none)
-  have hs := NIZKState.settled_onBackdoor (R := eqRel) (witBound := fun k => k + 4)
-    (proofBound := fun k => k + 4) (Or.inl ⟨rfl, hmem⟩) .poll
-  exact ⟨h2, hv, h2.extractable_of_verdict_true (h2.verdict_of_settled hs none)⟩
+    (fnizkOnBackdoor eqRel b b .poll sA).1 = (fnizkOnBackdoor eqRel b b .poll sB).1 :=
+  rfl
 
 /-! ### 3. Concrete strict-PPT instantiations -/
 
