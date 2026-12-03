@@ -22,6 +22,7 @@ import CslibFrontierResults.Entries.IncidenceCNFUpperBound
 import CslibFrontierResults.Entries.DictionaryLowerBound
 import CslibFrontierResults.Entries.MarkovInversion
 import CslibFrontierResults.Entries.VeriPBSubgraphIso
+import CslibFrontierResults.Entries.PolynomialCalculusSizeDegree
 import CslibFrontierResults.Entries.SergeevAdditiveMultiplicative
 import CslibFrontierResults.Entries.RangeAvoidance
 import CslibFrontierResults.Entries.HennieStearns

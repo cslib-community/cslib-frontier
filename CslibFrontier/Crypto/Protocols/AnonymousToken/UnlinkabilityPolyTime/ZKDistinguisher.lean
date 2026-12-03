@@ -11,7 +11,7 @@ module
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTime.Encoding
 -- `import all`: reads private `Encoding` query/length helpers (`isOraclePPTOn_queryProofWord`,
 -- `run_queryProofWord_proofWordOracle`, `mem_support_queryProofWord_length_le`,
--- `length_encCommitMsg_le`, `length_encProofQuery_le`).
+-- `spendStepMax`, `length_encCommitMsg_le`, `length_encProofQuery_le`).
 import all CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTime.Encoding
 -- `import all`: reads private `Unlinkability` simulator hybrids (`runPause`, `resumeAfterCom`,
 -- `preLoopSim`, `challengeLoopSim`) for exact law equalities.
@@ -338,10 +338,6 @@ private def zkQMax (pkLen ctxLen nfCap bndBitsL comCap balCap openCap refCap sig
 private def zkPiMax (cp dp n ckLen qMax : ℕ) : ℕ :=
   1 + cp * (2 * n + ckLen + qMax + 2) ^ dp
 
-private def zkStepMax (cg dg n roundMax nfCap bndBitsL comCap piMax : ℕ) : ℕ :=
-  cg * (n + roundMax + 1) ^ dg +
-    cg * (n + roundMax + nfCap + bndBitsL + comCap + piMax + 1) ^ dg
-
 private def zkNoteMax (nfCap balCap openCap comCap refCap sigCap : ℕ) : ℕ :=
   2 * nfCap + 2 * balCap + 2 * openCap + 2 * comCap + 2 * refCap + sigCap + 5
 
@@ -421,7 +417,7 @@ private def zkLoopCaps (k : ZKLoopConsts)
   let qMax := zkQMax pkLen ctxLen nfCap (k.bndBitsL n) comCap balCap openCap refCap sigCap
     (k.nfL n) (k.openL n)
   let piMax := zkPiMax k.cp k.dp n ckLen qMax
-  let stepMax := zkStepMax k.cg k.dg n roundMax nfCap (k.bndBitsL n) comCap piMax
+  let stepMax := spendStepMax k.cg k.dg n roundMax nfCap (k.bndBitsL n) comCap piMax
   let stMax := initStLen + k.cr * (n + 1) ^ k.dr * stepMax
   let noteMax := zkNoteMax nfCap balCap openCap comCap refCap sigCap
   ⟨nfCap, openCap, comCap, sigCap, balCap, refCap, roundMax, qMax, piMax, stepMax, stMax, noteMax⟩
@@ -457,7 +453,7 @@ private theorem zkLoopCaps_poly {γ : Type} {eg : γ ↪ List Bool} (k : ZKLoopC
   let qMax x := zkQMax (pkLen x) (ctxLen x) (nfCap x) (k.bndBitsL (n x)) (comCap x) (balCap x)
     (openCap x) (refCap x) (sigCap x) (k.nfL (n x)) (k.openL (n x))
   let piMax x := zkPiMax k.cp k.dp (n x) (ckLen x) (qMax x)
-  let stepMax x := zkStepMax k.cg k.dg (n x) (roundMax x) (nfCap x) (k.bndBitsL (n x))
+  let stepMax x := spendStepMax k.cg k.dg (n x) (roundMax x) (nfCap x) (k.bndBitsL (n x))
     (comCap x) (piMax x)
   have hnfL : ComputableInPolyTime (fun x => k.nfL (n x)) eg encUnary := by
     dsimp only [ZKLoopConsts.nfL]; fun_prop
@@ -477,7 +473,7 @@ private theorem zkLoopCaps_poly {γ : Type} {eg : γ ↪ List Bool} (k : ZKLoopC
   have hq : ComputableInPolyTime qMax eg encUnary := by dsimp only [qMax, zkQMax]; fun_prop
   have hpi : ComputableInPolyTime piMax eg encUnary := by dsimp only [piMax, zkPiMax]; fun_prop
   have hstep : ComputableInPolyTime stepMax eg encUnary := by
-    dsimp only [stepMax, zkStepMax]; fun_prop
+    dsimp only [stepMax, spendStepMax]; fun_prop
   have hstMax : ComputableInPolyTime (fun x => initStLen x + k.cr * (n x + 1) ^ k.dr * stepMax x)
       eg encUnary := by fun_prop
   have hnoteMax : ComputableInPolyTime
@@ -709,12 +705,12 @@ private theorem zkSpend_step_noteOk_and_st_bounds
   refine ⟨⟨hnfP_raw.trans (le_max_right _ _), htP.trans (le_max_right _ _),
     hrP_raw.trans (le_max_right _ _), hcomCap, hrefB.trans (le_max_right _ _),
     hsigCap⟩, ?_⟩
-  have hstep_def : caps.stepMax = zkStepMax W.cg W.dg n caps.roundMax caps.nfCap
+  have hstep_def : caps.stepMax = spendStepMax W.cg W.dg n caps.roundMax caps.nfCap
       (W.cb * (n + 1) ^ W.db) caps.comCap caps.piMax := rfl
   calc respSt.length
       ≤ st.length + caps.stepMax := by
         rw [hstep_def]
-        dsimp only [zkStepMax]
+        dsimp only [spendStepMax]
         omega
     _ ≤ (initStLen + idx * caps.stepMax) + caps.stepMax := Nat.add_le_add_right hst_c _
     _ = initStLen + (idx + 1) * caps.stepMax := by ring

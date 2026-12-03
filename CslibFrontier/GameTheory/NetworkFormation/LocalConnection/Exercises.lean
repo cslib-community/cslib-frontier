@@ -78,11 +78,7 @@ section PathInstability
 /-- Exact distance in `pathGraph n`: `dist i j = (j - i) + (i - j)`. -/
 private theorem dist_pathGraph {n : ℕ} (i j : Fin n) :
     (pathGraph n).dist i j = ((j : ℕ) - i + (i - j)) := by
-  have hconn : (pathGraph n).Reachable i j :=
-    (connected_pathGraph.mpr (by have := i.isLt; omega)) i j
-  have hed := edist_pathGraph i j
-  rw [← hconn.coe_dist_eq_edist] at hed
-  exact Nat.cast_injective hed
+  rw [SimpleGraph.dist, edist_pathGraph, ENat.toNat_natCast]
 
 /-- Walk along consecutive vertices of `pathGraph n` inside a graph `H` that retains every path edge
 between `a` and `b` (`a ≤ b`). -/
@@ -337,7 +333,7 @@ section NonStarEquilibrium
 
 /-- Internal-sponsored strategy profile on `Fin 4` forming the 4-vertex path `0 — 1 — 2 — 3`:
 player `1` buys `{0, 2}`, player `2` buys `{3}`, and the leaves `0, 3` buy nothing. -/
-def path4Profile : Profile (Fin 4)
+@[expose] def path4Profile : Profile (Fin 4)
   | 0 => ∅
   | 1 => LinkSet.ofFinset 1 {0, 2}
   | 2 => LinkSet.ofFinset 2 {3}
@@ -352,15 +348,9 @@ theorem formedGraph_path4Profile : formedGraph path4Profile = pathGraph 4 := by
 /-- `pathGraph 4` is not a star graph `starGraph r` for any center `r : Fin 4`. -/
 theorem pathGraph_four_ne_starGraph (r : Fin 4) : pathGraph 4 ≠ starGraph r := by
   intro h
-  fin_cases r
-  · have ha : (pathGraph 4).Adj 1 2 := by rw [pathGraph_adj]; left; rfl
-    rw [h, starGraph_adj] at ha; exact absurd ha (by decide)
-  · have ha : (pathGraph 4).Adj 2 3 := by rw [pathGraph_adj]; left; rfl
-    rw [h, starGraph_adj] at ha; exact absurd ha (by decide)
-  · have ha : (pathGraph 4).Adj 0 1 := by rw [pathGraph_adj]; left; rfl
-    rw [h, starGraph_adj] at ha; exact absurd ha (by decide)
-  · have ha : (pathGraph 4).Adj 0 1 := by rw [pathGraph_adj]; left; rfl
-    rw [h, starGraph_adj] at ha; exact absurd ha (by decide)
+  have hd := (isUniversal_starGraph_self (r := r)).dist_le_two (0 : Fin 4) 3
+  rw [← h, dist_pathGraph] at hd
+  exact (by decide : ¬ (3 : ℕ) ≤ 2) hd
 
 private theorem sum_dist_ge_three_fin4 {H : SimpleGraph (Fin 4)} {u : Fin 4}
     (hr : ∀ v : Fin 4, H.Reachable u v) :
@@ -407,15 +397,8 @@ private theorem path4_playerECost_le {α : ℝ} (hα₀ : 0 ≤ α) (u : Fin 4) 
   have hconn : (formedGraph path4Profile).Connected := by
     rw [formedGraph_path4Profile]
     exact connected_pathGraph.mpr (by decide)
-  let s' := Function.update path4Profile u a
-  by_cases htop : playerECost α s' u = ⊤
-  · rw [htop]; exact le_top
-  · have hr' : ∀ v : Fin 4, (formedGraph s').Reachable u v := playerECost_ne_top_iff.mp htop
-    rw [playerECost_eq_ofReal_of_connected hα₀ hconn u,
-      playerECost_eq_ofReal_of_forall_reachable hα₀ hr',
-      ENNReal.ofReal_le_ofReal_iff (playerCost_nonneg hα₀ s' u),
-      playerCost_def, playerCost_def, formedGraph_path4Profile]
-    simpa only [s', Function.update_self] using h hr'
+  apply (playerECost_le_iff_of_forall_reachable hα₀ (hconn u)).mpr
+  simpa only [playerCost_def, Function.update_self, formedGraph_path4Profile] using h
 
 private theorem path4_leaf_mem_of_reachable (u l : Fin 4) (hul : u ≠ l) (hl0 : path4Profile l = ∅)
     (hin : ∀ w : Fin 4, w ≠ u → l ∉ path4Profile w) (a : LinkSet (Fin 4) u)
