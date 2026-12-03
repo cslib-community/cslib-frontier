@@ -56,6 +56,14 @@ public lemma length_act_le {d : Desc} {e : Key × Act} (he : e ∈ d.table) :
   exact (length_le_encProd_right eKey eAct e).trans <|
     (length_le_encList_of_mem (encProd eKey eAct) he).trans (eDesc_table_length_le d)
 
+-- vendored: the physical interpreter uses the bound on matched input symbols.
+/-- The input symbol matched by a table entry is within the description length. -/
+public lemma input_le {d : Desc} {e : Key × Act} (he : e ∈ d.table) :
+    e.1.input.getD 0 ≤ descLen d :=
+  (getD_le_length_eSym e.1.input).trans <| (eKey_input_length_le e.1).trans <|
+    (length_le_encProd_left eKey eAct e).trans <|
+    (length_le_encList_of_mem (encProd eKey eAct) he).trans (eDesc_table_length_le d)
+
 /-- The next state of a transition of a description is within its length. -/
 public lemma state_le {d : Desc} {e : Key × Act} (he : e ∈ d.table) :
     e.2.state.getD 0 ≤ descLen d := by
