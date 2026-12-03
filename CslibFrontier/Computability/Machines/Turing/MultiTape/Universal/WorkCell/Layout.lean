@@ -60,13 +60,8 @@ theorem writeBlock {w : ℕ} (hw : 0 < w) (T : ℤ → Option ℕ) (p : ℤ) (v 
     conv_rhs => rw [show z = w * p + j by dsimp [j]; omega, tape_at hw _ p j hj.1 hj.2]
     simp [CopyBlock.writeBlock, hz, j]
   · have hpos : (0 : ℤ) < w := by exact_mod_cast hw
-    have hne : z / w ≠ p := by
-      intro heq
-      have hd := Int.emod_add_mul_ediv z w
-      rw [heq] at hd
-      have := Int.emod_nonneg z hpos.ne'
-      have := Int.emod_lt_of_pos z hpos
-      omega
+    have hne : z / w ≠ p := fun h =>
+      hz (by simpa only [mul_comm p] using (Int.ediv_eq_iff_of_pos hpos).mp h)
     simp [CopyBlock.writeBlock, hz, tape, Function.update_of_ne hne]
 
 end Turing.MultiTapeTM.Universal.WorkCell
