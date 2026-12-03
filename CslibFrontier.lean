@@ -10611,6 +10611,7 @@ public import CslibFrontier.Logics.Propositional.Semantics
 public import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole.Axioms
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.ZipTransducer
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.ConservationForger
+public import CslibFrontier.Probability.Conditioning.Observation
 public import CslibFrontier.Algorithms.WordRAM.LRAT.Scan
 public import CslibFrontier.Algorithms.Lean.HousingMarket.EndowmentManipulation
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime
