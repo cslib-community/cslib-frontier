@@ -4355,6 +4355,7 @@ public import CslibFrontier.Crypto.Computational.PedersenCommitment
 public import CslibFrontier.Computability.Circuit.Boolean.SemiCircuit.OfCircuit
 public import CslibFrontier.Computability.WordRAM.Realization.NatLog
 public import CslibFrontier.Computability.Program.Assemble
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Defs
 public import CslibFrontier.Computability.Kolmogorov.Partrec
 public import CslibFrontier.Computability.LogSpaceDerandomization.SamplerPrefix
 public import CslibFrontier.Logics.Propositional.CSP.PartitionFunction.Properties
@@ -5795,6 +5796,7 @@ public import CslibFrontier.Foundations.Data.List.Append
 public import CslibFrontier.Logics.FirstOrder.ZeroOneLaw.BinomialRandomGraph
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.WordTransducers
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.RealizationSimulation
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Protocol
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.CallSpace
 public import CslibFrontier.Algorithms.Reachability.MinIsolation.Generator
 public import CslibFrontier.Computability.Communication.Distributional

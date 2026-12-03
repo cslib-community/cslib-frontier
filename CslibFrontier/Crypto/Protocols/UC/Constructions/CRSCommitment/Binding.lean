@@ -165,15 +165,13 @@ theorem closeEval_execIdeal_inl_of_notMem (S : FcomAdversary
     Machine.closeEval_map]
   exact congrArg (PMF.map _) (Machine.closeEval_sample ((fcom.onInput i x).run fSt))
 
-end CRSCommitmentInternal
-
-open CRSCommitmentInternal
-
-private theorem mem_support_pure_snd {α State : Type} {inv : State → Prop} {a : α} {s' : State}
+/-- Point-mass support preserves a state invariant `inv`. -/
+theorem mem_support_pure_snd {α State : Type} {inv : State → Prop} {a : α} {s' : State}
     (hinv : inv s') : ∀ x s, (x, s) ∈ (PMF.pure (a, s')).support → inv s :=
   fun _ _ hp => by rw [PMF.mem_support_pure_iff] at hp; cases hp; exact hinv
 
-private theorem closeEval_pure_step {α State State' : Type} {represent : State → State'}
+/-- Pure step simulation under state projection `represent` and invariant `inv`. -/
+theorem closeEval_pure_step {α State State' : Type} {represent : State → State'}
     {inv : State → Prop} {a : α} {s' : State} {t' : State'}
     (hinv : inv s') (hrep : represent s' = t') :
     (∀ x s, (x, s) ∈ (PMF.pure (a, s')).support → inv s) ∧
@@ -181,6 +179,82 @@ private theorem closeEval_pure_step {α State State' : Type} {represent : State 
         Machine.closeEval (pure (a, t')) := by
   simp only [Machine.closeEval_pure, PMF.pure_map, hrep]
   exact ⟨mem_support_pure_snd hinv, trivial⟩
+
+/-- Every triple in the support of `crsSample F d κ` has the canonical exponent form
+`crsOfExponents F (d κ) x s t`. -/
+theorem mem_support_crsSample {F : PrimeOrderGroupFamily} {d : ℕ → F.Desc} {κ : ℕ}
+    {crs : CRSTriple} (hcrs : crs ∈ (crsSample F d κ).eval.support) :
+    ∃ x s t : ℕ, crs = crsOfExponents F (d κ) x s t := by
+  simp only [crsSample, ProbComp.eval_bind, ProbComp.eval_pure, F.smul_encode,
+    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hcrs
+  rcases hcrs with ⟨x, _, s, _, t, _, rfl⟩
+  exact ⟨x, s, t, rfl⟩
+
+/-- Closed PMF evaluator running a party-port program `p` against `corruptRouter C fcrs` from
+CRS triple `crs`. -/
+@[expose] noncomputable def evalFcrsProg {α : Type} (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
+    (κ : ℕ) (C : Finset (Fin 2)) (p : ProbOracleComp (partySpec 2 Unit CRSTriple) α)
+    (crs : CRSTriple) : PMF (α × CRSTriple) :=
+  Machine.closeEval
+    ((corruptRouter C ((fcrs 2 (crsSample F d)).toProtocol κ C)).runFrom (liftParty p) crs)
+
+/-- `evalFcrsProg` maps `pure a` to `PMF.pure (a, crs)`. -/
+theorem evalFcrsProg_pure {α : Type} (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
+    (κ : ℕ) (C : Finset (Fin 2)) (a : α) (crs : CRSTriple) :
+    evalFcrsProg F d κ C (pure a) crs = PMF.pure (a, crs) := by
+  unfold evalFcrsProg
+  rw [liftParty_pure]
+  erw [Machine.runFrom_pure, Machine.closeEval_pure]
+  rfl
+
+/-- Pure step simulation through `evalFcrsProg` for an arbitrary protocol state type `State`. -/
+theorem evalFcrsProg_pure_step {β γ State : Type} {F : PrimeOrderGroupFamily}
+    {d : ℕ → F.Desc} {κ : ℕ} {C : Finset (Fin 2)}
+    {inv : State × CRSTriple → Prop}
+    (wrap : β → γ) {r : β} {st' : State} {crs : CRSTriple}
+    (hinv : inv (st', crs)) :
+    (∀ a s', (a, s') ∈ ((evalFcrsProg F d κ C (pure (r, st')) crs).map
+      fun ((reply, st''), crs') => (wrap reply, (st'', crs'))).support → inv s') ∧
+    ((evalFcrsProg F d κ C (pure (r, st')) crs).map
+      fun ((reply, st''), crs') => (wrap reply, (st'', crs'))).map
+        (fun (a, s') => (a, s'.1)) =
+      Machine.closeEval (pure (wrap r, st')) := by
+  simp only [evalFcrsProg_pure, PMF.pure_map, Machine.closeEval_pure]
+  exact ⟨mem_support_pure_snd hinv, trivial⟩
+
+/-- Bind law for `evalFcrsProg`. -/
+theorem evalFcrsProg_bind {α β : Type} (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
+    (κ : ℕ) (C : Finset (Fin 2)) (p : ProbOracleComp (partySpec 2 Unit CRSTriple) α)
+    (k : α → ProbOracleComp (partySpec 2 Unit CRSTriple) β) (crs : CRSTriple) :
+    evalFcrsProg F d κ C (p >>= k) crs =
+      (evalFcrsProg F d κ C p crs).bind fun x => evalFcrsProg F d κ C (k x.1) x.2 := by
+  unfold evalFcrsProg
+  rw [liftParty_bind]
+  erw [Machine.runFrom_bind, Machine.closeEval_bind]
+  rfl
+
+/-- Sampling law for `evalFcrsProg`. -/
+theorem evalFcrsProg_sample {α : Type} (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
+    (κ : ℕ) (C : Finset (Fin 2)) (sp : ProbComp α) (crs : CRSTriple) :
+    evalFcrsProg F d κ C (ProbOracleComp.sample sp) crs = sp.eval.map (·, crs) := by
+  unfold evalFcrsProg
+  rw [liftParty_sample]
+  erw [Machine.runFrom_sample, Machine.closeEval_map, Machine.closeEval_sample]
+  rfl
+
+/-- Honest-party CRS query law for `evalFcrsProg`. -/
+theorem evalFcrsProg_query_of_notMem (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
+    (κ : ℕ) {C : Finset (Fin 2)} {i : Fin 2} (hi : i ∉ C) (crs : CRSTriple) :
+    evalFcrsProg F d κ C (ProbOracleComp.query (spec := partySpec 2 Unit CRSTriple) (i, ())) crs =
+      PMF.pure (some crs, crs) := by
+  unfold evalFcrsProg
+  rw [liftParty_query, queryParty]
+  erw [Machine.runFrom_query, corruptRouter_handle_inl_of_notMem _ _ hi]
+  exact (Machine.closeEval_sample (pure (some crs, crs))).trans (ProbComp.eval_pure _)
+
+end CRSCommitmentInternal
+
+open CRSCommitmentInternal
 
 private theorem evalFcomSimProg_ret_step {State : Type} {C : Finset (Fin 2)} {B q : ℕ}
     {represent : State → CRSSimState × CommitmentState} {inv : State → Prop}
@@ -212,14 +286,6 @@ private theorem crsSample_eval_eq (F : PrimeOrderGroupFamily) (d : ℕ → F.Des
   simp only [crsSample, crsOfExponents, ProbComp.eval_bind, ProbComp.eval_pure,
     F.smul_encode]
 
-private theorem mem_support_crsSample {F : PrimeOrderGroupFamily} {d : ℕ → F.Desc} {κ : ℕ}
-    {crs : CRSTriple} (hcrs : crs ∈ (crsSample F d κ).eval.support) :
-    ∃ x s t : ℕ, crs = crsOfExponents F (d κ) x s t := by
-  rw [crsSample_eval_eq] at hcrs
-  simp only [PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hcrs
-  rcases hcrs with ⟨x, _, s, _, t, _, rfl⟩
-  exact ⟨x, s, t, rfl⟩
-
 private theorem natCast_delta_eq (q : ℕ) [NeZero q] (x s t : ℕ) :
     (((t + q - (x * s) % q) % q : ℕ) : ZMod q) =
       (t : ZMod q) - (x : ZMod q) * (s : ZMod q) := by
@@ -229,20 +295,6 @@ private theorem natCast_delta_eq (q : ℕ) [NeZero q] (x s t : ℕ) :
 
 /-! ### Fixed-CRS reduction -/
 
-private noncomputable def evalFcrsProg {α : Type} (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (κ : ℕ) (C : Finset (Fin 2)) (p : ProbOracleComp (partySpec 2 Unit CRSTriple) α)
-    (crs : CRSTriple) : PMF (α × CRSTriple) :=
-  Machine.closeEval
-    ((corruptRouter C ((fcrs 2 (crsSample F d)).toProtocol κ C)).runFrom (liftParty p) crs)
-
-private theorem evalFcrsProg_pure {α : Type} (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (κ : ℕ) (C : Finset (Fin 2)) (a : α) (crs : CRSTriple) :
-    evalFcrsProg F d κ C (pure a) crs = PMF.pure (a, crs) := by
-  unfold evalFcrsProg
-  rw [liftParty_pure]
-  erw [Machine.runFrom_pure, Machine.closeEval_pure]
-  rfl
-
 private def fixedCRSInv (F : PrimeOrderGroupFamily) (desc : F.Desc) (crs₀ : CRSTriple)
     (st : (CommitterState CRSCommitMsg CRSOpenMsg × CRSReceiverState) × CRSTriple) : Prop :=
   st.2 = crs₀ ∧ match st.1.1 with
@@ -250,48 +302,6 @@ private def fixedCRSInv (F : PrimeOrderGroupFamily) (desc : F.Desc) (crs₀ : CR
     | .committed c o | .opened c o =>
       c.c₁.length ≤ elemLenBound F desc ∧ c.c₂.length ≤ elemLenBound F desc ∧
         o.rand < F.order desc
-
-private theorem evalFcrsProg_pure_step {β γ : Type} {F : PrimeOrderGroupFamily}
-    {d : ℕ → F.Desc} {κ : ℕ} {C : Finset (Fin 2)}
-    {inv : (CommitterState CRSCommitMsg CRSOpenMsg × CRSReceiverState) × CRSTriple → Prop}
-    (wrap : β → γ) {r : β}
-    {st' : CommitterState CRSCommitMsg CRSOpenMsg × CRSReceiverState} {crs : CRSTriple}
-    (hinv : inv (st', crs)) :
-    (∀ a s', (a, s') ∈ ((evalFcrsProg F d κ C (pure (r, st')) crs).map
-      fun ((reply, st''), crs') => (wrap reply, (st'', crs'))).support → inv s') ∧
-    ((evalFcrsProg F d κ C (pure (r, st')) crs).map
-      fun ((reply, st''), crs') => (wrap reply, (st'', crs'))).map
-        (fun (a, s') => (a, s'.1)) =
-      Machine.closeEval (pure (wrap r, st')) := by
-  simp only [evalFcrsProg_pure, PMF.pure_map, Machine.closeEval_pure]
-  exact ⟨mem_support_pure_snd hinv, trivial⟩
-
-private theorem evalFcrsProg_bind {α β : Type} (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (κ : ℕ) (C : Finset (Fin 2)) (p : ProbOracleComp (partySpec 2 Unit CRSTriple) α)
-    (k : α → ProbOracleComp (partySpec 2 Unit CRSTriple) β) (crs : CRSTriple) :
-    evalFcrsProg F d κ C (p >>= k) crs =
-      (evalFcrsProg F d κ C p crs).bind fun x => evalFcrsProg F d κ C (k x.1) x.2 := by
-  unfold evalFcrsProg
-  rw [liftParty_bind]
-  erw [Machine.runFrom_bind, Machine.closeEval_bind]
-  rfl
-
-private theorem evalFcrsProg_sample {α : Type} (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (κ : ℕ) (C : Finset (Fin 2)) (sp : ProbComp α) (crs : CRSTriple) :
-    evalFcrsProg F d κ C (ProbOracleComp.sample sp) crs = sp.eval.map (·, crs) := by
-  unfold evalFcrsProg
-  rw [liftParty_sample]
-  erw [Machine.runFrom_sample, Machine.closeEval_map, Machine.closeEval_sample]
-  rfl
-
-private theorem evalFcrsProg_query_of_notMem (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (κ : ℕ) {C : Finset (Fin 2)} {i : Fin 2} (hi : i ∉ C) (crs : CRSTriple) :
-    evalFcrsProg F d κ C (ProbOracleComp.query (spec := partySpec 2 Unit CRSTriple) (i, ())) crs =
-      PMF.pure (some crs, crs) := by
-  unfold evalFcrsProg
-  rw [liftParty_query, queryParty]
-  erw [Machine.runFrom_query, corruptRouter_handle_inl_of_notMem _ _ hi]
-  exact (Machine.closeEval_sample (pure (some crs, crs))).trans (ProbComp.eval_pure _)
 
 private theorem closeEval_crsCommitReal_inl_of_mem (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (κ : ℕ) {C : Finset (Fin 2)} {i : Fin 2} (hi : i ∈ C) (inp : CommitmentInput)
