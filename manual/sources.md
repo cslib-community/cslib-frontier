@@ -5224,6 +5224,16 @@ Every variable lies in a row there, where the paper first sets the other variabl
 The lemma's claim for degree-component border size (closures) is not formalized; it remains open in [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
 [Balanced cuts](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/comparison.tex#L63-L98).
 
+<a id="openai-local-cartier26"></a>
+## openai-local-cartier26
+
+OpenAI.
+*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*.
+AI-authored, unrefereed preprint dated 24 November 2026.
+Bibliography key `OpenAI2026HamiltonianPermanent`.
+[Cartier.lean](../CslibFrontier/Foundations/RingTheory/LaurentSeries/Cartier.lean) defines local Cartier on the Laurent coefficient of a differential and proves Frobenius semilinearity and its residue identity.
+[Cartier in the local coordinate](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/cartier.tex#L73-L81).
+
 <a id="openai-diagonal26"></a>
 ## openai-diagonal26
 
