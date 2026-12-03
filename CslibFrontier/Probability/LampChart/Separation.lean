@@ -165,7 +165,7 @@ private theorem Rw_update_eq (w : Batch n r a) (k : Fin (r a)) (i : Fin n) (ℓ 
   · rw [Function.update_self]
     simp only [Rw, Rb, lt_self_iff_false, ↓reduceIte, Function.update_self, hθ]
     funext k'
-    simp only [readRep, rk]
+    simp only [readRep, Report.read_apply, rk]
     by_cases hk : k' = k
     · subst hk; simp
     · simp [hk]

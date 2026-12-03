@@ -8654,6 +8654,7 @@ public import CslibFrontier.Computability.Probabilistic.LinearHash
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding
 public import CslibFrontier.Computability.Probabilistic.Oracle.Normalization
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.DraftROBridge
+public import CslibFrontier.Foundations.Geometry.CAT0.BalancedLayout
 public import CslibFrontier.Computability.WordRAM.GhostLoop
 public import CslibFrontier.DataStructure.StateTransition
 public import CslibFrontier.Algorithms.Lean.DFS.Dominance
@@ -9316,6 +9317,7 @@ public import CslibFrontier.Logics.Propositional.CuttingPlanes
 public import CslibFrontier.Computability.LogSpaceDerandomization.DetectedHierarchy
 public import CslibFrontier.Computability.Circuit.Boolean.NegationNormalForm
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Metric
+public import CslibFrontier.Probability.LampChart.Typical
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.VariableCycleColors
 public import CslibFrontier.Computability.Complexity.Reduction.Guard
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.BoundaryBlocks

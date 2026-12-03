@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Geometry.CAT0.BalancedLayout
 public import CslibFrontier.Foundations.Geometry.CAT0.BarycentricScore
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Probability.Minimax
@@ -19,7 +20,8 @@ This is the conditional step of [OpenAI2026HamiltonianPermanent, Theorem 7.1], u
 conclusion of Lemma 7.2 as a hypothesis. Barycentric separation for classes without ports
 remains open in [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
 
-A layout `b : Fin n → Bool` is *balanced* when each bit occurs on at least `n / 4` rows.
+A layout `b : Fin n → Bool` is *balanced* when each bit occurs on at least `n / 4` rows
+(`Cslib.CAT0.IsBalanced`).
 Write `m = log₂ n`. For a finite nonempty family of `L` balanced layouts,
 `Cslib.CAT0.BarycentricSeparation` assumes that each probability vector on the layouts admits
 suppliers in a class member. Each pair has distance at most one, the family has diameter
@@ -43,7 +45,6 @@ term in the radius.
 ## Main definitions
 
 * `Cslib.CAT0.ProductClass`: a Hadamard class closed under finite `ℓ²` products.
-* `Cslib.CAT0.IsBalanced`: a layout with both sides of size at least `n / 4`.
 * `Cslib.CAT0.BarycentricSeparation`: the separation hypothesis with explicit constants.
 
 ## Main results
@@ -70,19 +71,6 @@ structure ProductClass extends HadamardClass where
   /-- Closure under finite `ℓ²` products, with the factors allowed to differ. -/
   pi : ∀ (κ : Type) [Fintype κ] (Y : κ → Type) [∀ k, MetricSpace (Y k)], (∀ k, Mem (Y k)) →
     Mem (PiLp 2 Y)
-
-/-- A layout of `n` rows is *balanced* if it takes each value on at least `n / 4` rows. -/
-@[expose] def IsBalanced {n : ℕ} (b : Fin n → Bool) : Prop :=
-  ∀ v, (n : ℝ) / 4 ≤ #{i | b i = v}
-
-/-- A cyclic translate of a balanced layout is balanced. -/
-theorem IsBalanced.translate {n : ℕ} [NeZero n] {b : Fin n → Bool} (hb : IsBalanced b)
-    (t : Fin n) : IsBalanced fun i => b (i + t) := by
-  intro v
-  have h : #{i | b (i + t) = v} = #{i | b i = v} :=
-    Finset.card_equiv (Equiv.addRight t) fun i => by simp
-  rw [h]
-  exact hb v
 
 /-- **Barycentric separation** [OpenAI2026HamiltonianPermanent, Lemma 7.2], as a proposition
 about a class with constants `c` and `C`: for `n ≥ 2` rows, `m = log₂ n`, finitely many balanced
