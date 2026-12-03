@@ -227,7 +227,7 @@ private theorem runWith_saltedBad_wordQuery_false
         (ROMSignature.wordQuery (encBitString (sys.targetLen n)) false m)).run badCache)
       st).map (fun ((a, b), c) => (a, c, b)) =
     (midR (.inl m) st).map fun (rx, st') =>
-      (encProd encBits (encOption encBits)
+      (encProd encBits (encSilentOption encBits)
         (encBitString (saltLen n) rx.1, rx.2.map Subtype.val), (st', badCache)) := by
   simp only [ROMSignature.wordQuery, OracleComp.interpret_query, saltedBadHandler, StateT.run,
     runWith_norm, pmf_norm, ← PMF.bind_pure_comp]
@@ -460,7 +460,7 @@ private theorem eufCmaGame_wordSaltedScheme_eq_worldGame (sys : WordTrapdoorPrei
       refine PMF.bind_congr_on_support _ _ _ fun fT _ => ?_
       dsimp only [Function.comp_def]
       have hor := congrArg (PMF.map fun (y, sp) =>
-          let sigW := encProd encBits (encOption encBits)
+          let sigW := encProd encBits (encSilentOption encBits)
             (encBitString (saltLen n) r, (fT y).map Subtype.val)
           (sigW, (((m, (r, fT y)) :: (repState (pairsW, cW)).1.1, sp.1), sp.2)))
         (run_oracle_splitSaltedCache_good (saltLen n) (sys.targetLen n) cW m r)
@@ -551,7 +551,7 @@ private theorem eval_saltedPSDistinguisher_of_oracle
     (hO_bound : ∀ yxWord ∈ (ProbComp.eval O_w).support, yxWord.length ≤ psBound n)
     (hO_eq : ProbComp.eval O_w =
       (ProbComp.eval (O_t ())).map
-        (fun yx => encProd encBits (encOption encBits)
+        (fun yx => encProd encBits (encSilentOption encBits)
           (encBitString (sys.targetLen n) yx.1, yx.2.map Subtype.val))) :
     ProbComp.eval
         ((saltedPSDistinguisherWord sys saltLen psBound keyC keyD c d k Control machine n pk).run
@@ -630,7 +630,7 @@ private theorem eval_saltedPSDistinguisher_of_oracle
       rw [PMF.mem_support_bind_iff] at ha
       obtain ⟨rBits, _, ha⟩ := ha
       rw [eval_bind_take_decodeWordPSReplyList hO_bound hO_eq (k := fun yx =>
-        PMF.pure (encProd encBits (encOption encBits) (rBits, yx.2),
+        PMF.pure (encProd encBits (encSilentOption encBits) (rBits, yx.2),
           ((encProd encBits encBits (q.2, rBits), yx.1) :: cacheW, q.2 :: signedW)))] at ha
       supp_cases ha
       intro e he
@@ -652,7 +652,7 @@ private theorem eval_saltedPSDistinguisher_of_oracle
       refine bind_sampleList_congr _ _ fun r => ?_
       simp only [← encBitString_apply]
       rw [eval_bind_take_decodeWordPSReplyList hO_bound hO_eq (k := fun yx =>
-        PMF.pure (encProd encBits (encOption encBits) (encBitString (saltLen n) r, yx.2),
+        PMF.pure (encProd encBits (encSilentOption encBits) (encBitString (saltLen n) r, yx.2),
           repPS ((encProd encBits encBits (q.2, encBitString (saltLen n) r), yx.1) :: cacheW,
             q.2 :: signedW)))]
       refine PMF.bind_congr_on_support _ _ _ fun yx _ => ?_

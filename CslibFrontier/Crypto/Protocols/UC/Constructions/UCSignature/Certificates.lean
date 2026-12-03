@@ -203,7 +203,7 @@ private theorem isOraclePPTOn_simWord (S : WordSignatureScheme) :
         (encSigBackQ_deliverKeyGen_polyTime hkeys.fst')) hlim).map_discard
       (const (encOut := encUnit) ())).map_discard hout
   have hpoll (poll : SigIdealQ) {β : Type} {eb : β ↪ List Bool}
-      {ext : SigIdealR → Option β} (hext : ComputableInPolyTime ext rE (encOption eb))
+      {ext : SigIdealR → Option β} (hext : ComputableInPolyTime ext rE (encSilentOption eb))
       {yes : T → β → WordOracleComp Unit Unit}
       (hyes : IsOraclePPTOn (encProd E eb) encUnit (fun p => yes p.1 p.2)) :
       IsOraclePPTOn E (encProd encBits encBits)
