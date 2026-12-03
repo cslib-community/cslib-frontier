@@ -25,14 +25,14 @@ word constraints consequently characterize memory consistency with unique propag
   encoding a random access trace][OpenAI2026HamiltonianPermanent]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.WordRAM.Probe
 
 open BitonicSort
 
 /-- The high bits specify an address and the low `d` bits specify the original time row. -/
-def timeKey {d : ℕ} (rows : Fin (2 ^ d) → Probe) (i : Fin (2 ^ d)) : ℕ :=
+@[expose] def timeKey {d : ℕ} (rows : Fin (2 ^ d) → Probe) (i : Fin (2 ^ d)) : ℕ :=
   (rows i).address * 2 ^ d + i.val
 
 /-- The packed key fits in the sum of the address width and the row-index width. -/
@@ -45,11 +45,11 @@ theorem timeKey_lt {d w : ℕ} (rows : Fin (2 ^ d) → Probe) (i : Fin (2 ^ d))
     _ ≤ _ := Nat.mul_le_mul_right _ hi
 
 /-- The fixed `d × d` flat comparator layers route the chronological probe indices. -/
-def bitonicOrder (d : ℕ) (rows : Fin (2 ^ d) → Probe) : Fin (2 ^ d) → Fin (2 ^ d) :=
+@[expose] def bitonicOrder (d : ℕ) (rows : Fin (2 ^ d) → Probe) : Fin (2 ^ d) → Fin (2 ^ d) :=
   flatBitonicSort (timeKey rows) d d true id
 
 /-- Deterministic row contents after each fixed comparator layer. -/
-def layerStates (d : ℕ) (rows : Fin (2 ^ d) → Probe) : ℕ → Fin (2 ^ d) → Fin (2 ^ d)
+private def layerStates (d : ℕ) (rows : Fin (2 ^ d) → Probe) : ℕ → Fin (2 ^ d) → Fin (2 ^ d)
   | 0 => id
   | l + 1 => flatBitonicLayer (timeKey rows) d (l / d) (l % d) true (layerStates d rows l)
 
@@ -133,7 +133,7 @@ theorem replayMemory_iff_bitonic_fields (d : ℕ) (rows : Fin (2 ^ d) → Probe)
 
 /-- Pad a trace to the specified power of two using reads of the known initial word at
 address zero. These fixed rows precede all real accesses. -/
-def padded (d : ℕ) (ts : List Probe) (m : ℕ → ℕ) : List Probe :=
+@[expose] def padded (d : ℕ) (ts : List Probe) (m : ℕ → ℕ) : List Probe :=
   List.replicate (2 ^ d - ts.length) (read 0 (m 0)) ++ ts
 
 /-- Repeating the harmless initial read preserves both rejection and the final memory. -/

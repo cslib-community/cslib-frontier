@@ -10,12 +10,11 @@ module
 public import CslibFrontier.Computability.WordRAM.Trace
 
 /-!
-# The sorted memory check for a public RAM trace
+# Memory replay by address
 
-Sorting chronological probes stably by address preserves the order within each cell.
+Restricting a chronological trace to one address preserves the order of that cell's probes.
 The local read/write checks in those blocks certify exactly the chronological memory
-semantics. Their propagated values, including the values of requested final reads, are
-determined by the transcript and initial memory.
+semantics. The transcript and initial memory determine the value propagated through each block.
 
 ## References
 
@@ -23,50 +22,29 @@ determined by the transcript and initial memory.
   encoding a random access trace][OpenAI2026HamiltonianPermanent]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.WordRAM.Probe
 
 /-- The cell touched by the memory probe. -/
-def address : Probe → ℕ
+@[expose] def address : Probe → ℕ
   | read a _ | write a _ => a
 
 /-- Replay a chronological list of memory probes, rejecting incorrect read claims. -/
-def replayMemory : List Probe → (ℕ → ℕ) → Option (ℕ → ℕ)
+@[expose] def replayMemory : List Probe → (ℕ → ℕ) → Option (ℕ → ℕ)
   | [], m => some m
   | read a v :: ts, m => if m a = v then replayMemory ts m else none
   | write a v :: ts, m => replayMemory ts (Function.update m a v)
 
 /-- Propagate one cell's value through an address block, rejecting incorrect reads. -/
-def replayCell : List Probe → ℕ → Option ℕ
+@[expose] def replayCell : List Probe → ℕ → Option ℕ
   | [], v => some v
   | read _ r :: ts, v => if v = r then replayCell ts v else none
   | write _ r :: ts, _ => replayCell ts r
 
 /-- The block of chronological accesses to address `a`. -/
-def addressBlock (a : ℕ) (ts : List Probe) : List Probe := ts.filter (fun t => t.address == a)
-
-/-- Stable address sorting is equivalent to sorting by address and the original time index. -/
-def sortByAddress (ts : List Probe) : List Probe := ts.mergeSort (fun x y => x.address ≤ y.address)
-
-/-- Every addressed block has exactly its chronological probes, including duplicates. -/
-theorem addressBlock_sortByAddress (a : ℕ) (ts : List Probe) :
-    addressBlock a (sortByAddress ts) = addressBlock a ts := by
-  let leAddr (x y : Probe) : Bool := decide (x.address ≤ y.address)
-  have hmem (x : Probe) (hx : x ∈ addressBlock a ts) : x.address = a := by
-    exact of_decide_eq_true (by simpa [addressBlock] using (List.mem_filter.mp hx).2)
-  have hp : (addressBlock a ts).Pairwise (fun x y => leAddr x y = true) :=
-    List.pairwise_of_forall_mem_list fun x hx y hy => by simp [leAddr, hmem x hx, hmem y hy]
-  have hsub := List.sublist_mergeSort (le := leAddr)
-    (fun x y z h₁ h₂ => by exact decide_eq_true (le_trans (of_decide_eq_true h₁)
-      (of_decide_eq_true h₂)))
-    (fun x y => by simpa [leAddr] using le_total x.address y.address) hp
-      (List.filter_sublist (p := fun t : Probe => t.address == a) (l := ts))
-  have hb := hsub.filter (fun t => t.address == a)
-  have hself : (addressBlock a ts).filter (fun t => t.address == a) = addressBlock a ts :=
-    List.filter_eq_self.mpr fun x hx => by simp [hmem x hx]
-  rw [hself] at hb
-  exact (hb.eq_of_length ((List.mergeSort_perm ts leAddr).filter _).length_eq.symm).symm
+@[expose] def addressBlock (a : ℕ) (ts : List Probe) : List Probe :=
+  ts.filter (fun t => t.address == a)
 
 /-- A whole-memory replay succeeds exactly when all cell blocks succeed with the claimed
 final values. This includes cells absent from the trace. -/
@@ -97,12 +75,6 @@ theorem replayMemory_iff_blocks (ts : List Probe) (m m' : ℕ → ℕ) :
       · subst a
         simp [addressBlock, address, replayCell]
       · simp [addressBlock, address, ha, Function.update_of_ne (Ne.symm ha)]
-
-/-- The independent checks after sorting certify the actual chronological memory semantics. -/
-theorem replayMemory_iff_sorted_blocks (ts : List Probe) (m m' : ℕ → ℕ) :
-    replayMemory ts m = some m' ↔
-      ∀ a, replayCell (addressBlock a (sortByAddress ts)) (m a) = some (m' a) := by
-  simpa only [addressBlock_sortByAddress] using replayMemory_iff_blocks ts m m'
 
 /-- Each adjacent row carries the incoming word for its cell. A read must equal this
 word and a write replaces it before the next row. All supplied fields must be consumed. -/
@@ -175,20 +147,20 @@ theorem TraceExec.replayMemory {B : Basis} {r w n : ℕ} {c : Code B r} {x y : D
   | branch_pos _ _ h | branch_neg _ _ h => exact h
   | skip | loop_exit | loopUntil_exit => rfl
 
-/-- Certifying the native execution's sorted blocks forces every claimed final memory value. -/
-theorem TraceExec.sorted_memory_iff {B : Basis} {r w n : ℕ} {c : Code B r} {x y : Data r}
+/-- Checking the execution's address blocks forces every claimed final memory value. -/
+theorem TraceExec.memory_blocks_iff {B : Basis} {r w n : ℕ} {c : Code B r} {x y : Data r}
     {ts : List Probe} (h : TraceExec w c x y n ts) (m : ℕ → ℕ) :
-    (∀ a, Probe.replayCell (Probe.addressBlock a (Probe.sortByAddress ts)) (x.mem a) = some (m a)) ↔
+    (∀ a, Probe.replayCell (Probe.addressBlock a ts) (x.mem a) = some (m a)) ↔
       m = y.mem := by
-  rw [← Probe.replayMemory_iff_sorted_blocks, h.replayMemory]
+  rw [← Probe.replayMemory_iff_blocks, h.replayMemory]
   simp [eq_comm]
 
 /-- Each accepting native trace contributes one assignment of the propagated word fields in
-every sorted address block, even when it contains repeated identical reads or writes. -/
-theorem TraceExec.unique_sorted_fields {B : Basis} {r w n : ℕ} {c : Code B r} {x y : Data r}
+every chronological address block, even when it contains repeated identical reads or writes. -/
+theorem TraceExec.unique_block_fields {B : Basis} {r w n : ℕ} {c : Code B r} {x y : Data r}
     {ts : List Probe} (h : TraceExec w c x y n ts) (a : ℕ) :
-    ∃! fields, Probe.ValidFields (Probe.addressBlock a (Probe.sortByAddress ts))
+    ∃! fields, Probe.ValidFields (Probe.addressBlock a ts)
       (x.mem a) fields (y.mem a) := by
-  exact (Probe.replayCell_iff_unique_fields ..).mp ((h.sorted_memory_iff y.mem).mpr rfl a)
+  exact (Probe.replayCell_iff_unique_fields ..).mp ((h.memory_blocks_iff y.mem).mpr rfl a)
 
 end Cslib.WordRAM

@@ -5329,7 +5329,7 @@ OpenAI.
 *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Section 14, encoding a random access trace.
 AI-authored, unrefereed preprint dated 24 November 2026.
 Bibliography key `OpenAI2026HamiltonianPermanent`.
-[SortedMemory.lean](../CslibFrontier/Computability/WordRAM/Trace/SortedMemory.lean) proves that replaying chronological probes agrees with checking each address block in a stable sort.
+[SortedMemory.lean](../CslibFrontier/Computability/WordRAM/Trace/SortedMemory.lean) proves that replaying a chronological trace agrees with checking its address blocks independently.
 [BitonicMemory.lean](../CslibFrontier/Computability/WordRAM/Trace/BitonicMemory.lean) orders a power-of-two table by address and original row index, and proves that the propagated values in each block are uniquely determined.
 These results cover the memory-consistency step of [the trace encoding](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/gap.tex#L85-L108).
 
