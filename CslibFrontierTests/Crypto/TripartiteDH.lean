@@ -26,8 +26,8 @@ Tests for `CslibFrontier.Crypto.Protocols.TripartiteDH` over the shared `ZMod p`
   calculations).
 * Active man-in-the-middle vulnerability (`jouxMitmExecution_keys`, marginal honest views
   `map_{alice,bob,carol}View_jouxMitmExecution`, and a `ZMod 7` key-split witness).
-* Composite-modulus degeneracy vs prime-order pairing groups: why symmetric pairings still preserve
-  correctness while violating DDH (`PairingGroupFamily.not_ddh_of_symmetric`).
+* Symmetric prime-order pairings: why symmetric pairings still preserve correctness while violating
+  DDH (`PairingGroupFamily.not_ddh_of_symmetric`), alongside the concrete `6 / 2 ^ n` DBDH bound.
 -/
 
 public section
@@ -98,8 +98,8 @@ theorem joux_zmod7_agreement_and_ppt :
   exact ⟨hA, hB, hC, jouxKeyExchangeProb_correct testPairing setup7, hppt⟩
 
 /-- Active man-in-the-middle boundary: over `d7`, `β' = 4 ≠ 5` gives Alice/Carol and the attacker
-key `3` while honest Bob derives `2` (`3 ≠ 2`), all three marginal views match honest execution,
-and symmetric `testPairing` breaks DDH (`¬ testPairing.G₀.DDH setup7`). -/
+key `3` while honest Bob derives `2` (`3 ≠ 2`), Bob's marginal view matches honest execution, and
+symmetric `testPairing` breaks DDH (`¬ testPairing.G₀.DDH setup7`). -/
 theorem joux_mitm_and_symmetric_boundary
     (adversary : KeyExchange.Eavesdropper (JouxTranscript testPairing) (JouxKey testPairing))
     (n : ℕ) :

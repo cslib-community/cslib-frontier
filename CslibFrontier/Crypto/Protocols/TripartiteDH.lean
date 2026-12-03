@@ -41,8 +41,9 @@ asymmetric pairing:
 
 All three parties obtain the shared target-group element `(α * β * γ) • g_T`. Projecting the
 agreed pair `(aliceKey, bobKey)` connects directly to `Cslib.Crypto.KeyExchange`, while
-`jouxExecutionProb_three_way_correct` and `map_carolView_jouxExecutionProb` verify that Carol's
-derived key and view agree with Alice's and Bob's on every honest execution.
+`jouxExecutionProb_three_way_correct` (fair-coin three-party key agreement) and
+`map_carolView_jouxExecution` (Carol's ideal-exponent marginal view equality) verify that Carol
+matches Alice and Bob.
 
 ## Main definitions
 
