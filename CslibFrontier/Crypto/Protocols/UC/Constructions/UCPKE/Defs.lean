@@ -107,7 +107,7 @@ structure WordPKEScheme.IsPPT (E : WordPKEScheme) : Prop where
   encrypt : IsPPTOn (encKeyedInput encBits) encBits (fun p => E.encrypt p.1 p.2.1 p.2.2)
   /-- `E.decrypt` is computable in polynomial time on `(κ, sk, c)`. -/
   decrypt : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => E.decrypt p.1 p.2.1 p.2.2)
-    (encKeyedInput encBits) (encOption encBits)
+    (encKeyedInput encBits) (encSilentOption encBits)
 
 /-! ### Canonical UC public-key encryption protocol -/
 

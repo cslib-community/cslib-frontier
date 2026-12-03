@@ -17,24 +17,83 @@ This module defines two ideal functionalities for the execution model of
 message transmission functionality `fsmt`. Both carry one message from party `0 : Fin 2`, the
 sender, to party `1 : Fin 2`, the receiver.
 
+## Functionality boxes (textbook style)
+
+```text
++-----------------------------------------------------------------------------------------+
+| Ideal Functionality fauth (dom : N -> List Bool -> Bool)                                |
+| Parties: 0 (sender), 1 (receiver). Static C routed externally by corruptRouter C.       |
+| State:   secParam := kappa, slot : AuthSlot := { msg := none, released := false }.      |
++-----------------------------------------------------------------------------------------+
+| Party 0 -- AuthInput.send w:                                                            |
+|   If slot.msg = none and dom kappa w = true, set slot.msg := some w; else no-op.        |
+|   Return none.  (Party 1 sending is a no-op returning none.)                            |
+| Party 1 -- AuthInput.recv:                                                              |
+|   If slot.released = true, return slot.msg; else return none.  (Non-consuming poll.)    |
+|   (Party 0 polling returns none.)                                                       |
+| Backdoor -- AuthBackdoor.leak:                                                          |
+|   Return slot.msg without changing state.                                               |
+| Backdoor -- AuthBackdoor.release:                                                       |
+|   If slot.msg is some _, set slot.released := true; else no-op.  Return none.           |
++-----------------------------------------------------------------------------------------+
+```
+
+```text
++-----------------------------------------------------------------------------------------+
+| Ideal Functionality fsmt (dom : N -> List Bool -> Bool)                                 |
+| Parties: 0 (sender), 1 (receiver). Static C routed externally by corruptRouter C.       |
+| State:   secParam := kappa, msg := none, armed := false, live := false,                 |
+|          receiverActive := false, delivered := false.                                   |
++-----------------------------------------------------------------------------------------+
+| Party 0 -- SmtInput.send m:                                                             |
+|   If msg = none and dom kappa m = true, set msg := some m.                              |
+|   Then if armed = true and msg is some _, set live := true.  Return none.               |
+| Party 0 -- SmtInput.recv:                                                               |
+|   If armed = true and msg is some _, set live := true.  Return none.                    |
+| Party 1 -- any SmtInput (send _ or recv):                                               |
+|   Set receiverActive := true; return msg if delivered, else none. (Non-consuming poll.) |
+| Backdoor -- SmtBackdoor.status / arm / deliver:                                         |
+|   status:  no state change.                                                             |
+|   arm:     set armed := true.  (Does not set live; sender 0 must be activated next.)    |
+|   deliver: if live = true, set delivered := true; else no-op.                           |
+|   Every backdoor query returns post-step SmtStatus { submitted, live, receiverActive }  |
+|   (no message content or length beyond dom kappa admission).                            |
++-----------------------------------------------------------------------------------------+
+```
+
+*The Lean definitions below are authoritative; the boxes above are reading aids.*
+
+## Model-specific mechanics (pull vs. textbook push)
+
 Both are constructions of this library after definitions of Canetti's universal composability
 framework, not those definitions: `fauth` follows the functionality of the figure "The Message
 Authentication functionality" (section "Authenticated Communication"), and `fsmt` the one of the
 figure "The Secure Message Transmission functionality" (section "Secure Communication"). The
 differences are conventions of this library:
 
-* *Queried backdoor.* Messages are pulled in this execution model. A functionality does not notify
-  the adversary; the adversary queries the backdoor, and the receiver polls for its output.
+* *Queried backdoor and non-consuming polling.* Messages are pulled in this execution model. A
+  functionality does not notify the adversary; the adversary queries the backdoor (`leak`/`release`
+  in `fauth`; `status`/`arm`/`deliver` in `fsmt`), and receiver `1` polls non-consumingly for its
+  output (`AuthInput.recv`; any `SmtInput` in `fsmt`).
 * *Static corruption.* The corrupted parties are fixed before the execution, and neither
-  functionality depends on them: a corrupted sender is the adversary submitting the message.
-* *One message.* Each functionality transmits a single message. The first valid submission is
-  recorded and every later submission is ignored.
+  functionality branches on `C`: a corrupted sender is the adversary submitting the message via
+  `corruptRouter C`.
+* *One message, first-valid-wins.* Each functionality transmits a single message. The first valid
+  submission is recorded, and every later or out-of-domain submission is not recorded. In `fauth`
+  such a submission has no effect; in `fsmt` it still counts as an activation of sender `0` (so it
+  sets `live := true` once the transmission is armed and a message is recorded).
 * *Fixed message domain.* Messages are words of a domain `dom κ` fixed by the security parameter,
-  which the functionality stores when it starts. A word outside the domain is ignored, so `fsmt`
-  reveals no content or length of the message beyond the three status flags.
-* *Arming.* In `fsmt` the adversary sets a flag `armed`, and the message becomes `live` at the
-  first activation of the sender after that; only a live message can be delivered. This mirrors a
-  pulled protocol, where the sender can transmit only when it is activated after its key arrived.
+  stored in `secParam` at initialization. A word outside the domain is never recorded, so `fsmt`
+  reveals no content or length of an admitted message beyond the three `SmtStatus` flags.
+* *Arming gate in `fsmt`.* The adversary sets `armed := true`, and `msg` becomes `live` only at an
+  activation of sender `0` once armed; only a `live` message can be delivered. This mirrors a
+  pull-based protocol (such as `OTPSecureChannel`), where the sender encrypts and transmits only
+  when activated after its key arrives.
+* *No built-in liveness.* Delivery is adversary-scheduled; neither `fauth` nor `fsmt` guarantees
+  that a message is ever released. A realization theorem does not give liveness; look for a
+  companion honest-run completeness theorem (for `padProtocol`, the library currently provides a
+  concrete end-to-end test in `CslibFrontierTests.Crypto.UCOTPSecureChannel` rather than a
+  general completeness theorem).
 
 Multi-message, multi-session, and adaptive-corruption channel functionalities and push-based
 extensions are tracked in #8377; computational polynomial-time realizations are tracked in #6043.
@@ -43,6 +102,13 @@ Nothing is proved about the functionalities here. Each is given by its two step 
 the state, so that a construction can reason about one activation as a function. They are the
 ideal objects of the one-time-pad secure channel of
 `CslibFrontier/Crypto/Protocols/UC/Constructions/OTPSecureChannel.lean`.
+
+## How to audit this file
+
+See `manual/workflows/uc-tcb-audit.md` for the full UC TCB checklist. The security meaning of any
+theorem mentioning `fauth` or `fsmt` depends on `AuthSlot`, `AuthState.input`,
+`AuthState.backdoor`, `SmtState.input`, and `SmtState.backdoor` below, together with any
+realizing theorem's `Profile` and any companion honest-run completeness witness.
 
 ## Main definitions
 
