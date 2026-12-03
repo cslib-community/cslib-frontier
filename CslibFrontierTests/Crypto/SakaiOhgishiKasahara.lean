@@ -7,210 +7,178 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Computational.SakaiOhgishiKasahara
+public import CslibFrontier.Crypto.Computational.Pairing.SOK
+public import CslibFrontierTests.Crypto.PrimeFieldGroups
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.PPT
 
 /-!
-# Tests for Sakai–Ohgishi–Kasahara non-interactive identity-based key exchange (SOK-NIKE)
+# SOK-NIKE over `PairingGroupFamily`: boundary and nonvacuity checks
 
-Executable `decide` checks, exact `PMF` instantiations, and negative boundary witnesses for
-`Cslib.Crypto.SakaiOhgishiKasahara` over `ZMod 7`, `ZMod 11`, and `ZMod 7 × ZMod 7` (all fixtures
-hoisted to `@[expose] def` in lowerCamelCase with zero `let` bindings in theorem types):
+Concrete checks for `CslibFrontier.Crypto.Computational.Pairing.SOK` using the prime-order
+pairing family `primePairing` over `PrimeFieldGroups.primeFields`:
 
-1. Symmetric Type-1 key agreement, KGC escrow equality, and self-session (`idA = idB`) over
-   `ZMod 7` and `ZMod 11` using `LinearMap.mul`.
-2. Asymmetric Type-2/3 ordered-role agreement (`deriveKeyLeft = deriveKeyRight`) and unordered
-   swap-invariant agreement (`deriveKeySym`) over `ZMod 7`, `ZMod 11`, and a non-symmetric
-   bilinear form on `ZMod 7 × ZMod 7`.
-3. Exact `PMF` uniformity (`7⁻¹` and `11⁻¹` point masses) over both `msk` and peer identity
-   elements, plus master-secret injectivity (`eq_msk_of_deriveKey_eq`,
-   `eq_msk_of_deriveKeyLeft_eq`).
-4. Negative boundary witnesses: `msk = 0` collapses all keys to `0`; `pair (H idA) (H idB) = 0`
-   collapses the derived key to `0`; a skew-symmetric bilinear form on `ZMod 7 × ZMod 7` breaks
-   Type-1 symmetry `deriveKey_symm`; and mismatched `msk' ≠ msk` breaks agreement.
+1. **`decide` algebraic and collision/degeneracy boundaries (`d₇`):** ordered `sokDeriveLeft` vs
+   `sokDeriveRight`, unordered `sokDeriveSym`, mutual cancellation boundary (`sokDeriveSym` = `0`
+   when `hA₀ • hB₁ + hB₀ • hA₁ = 0` vs nonzero), `msk = 0` zero collapse, `hA = 0` collapse, and
+   mismatched `msk ≠ msk'` disagreement.
+2. **Nonvacuous `KeyExchange` and `DecisionBDH` failure on a fixed group:** exhibits a PPT
+   eavesdropper `sokZeroTest` that distinguishes `sokKeyExchange` from `sokIdealKey` on any
+   constant setup `fun _ => PMF.pure d` with advantage `1 / q - 1 / q²`, showing why passive SOK
+   security requires a growing-order `DecisionBDH` setup rather than a fixed prime group.
 -/
 
 public section
 
 namespace CslibFrontierTests.Crypto.SakaiOhgishiKasahara
 
-open Cslib.Crypto.SakaiOhgishiKasahara
-open Cslib.Probability
-open scoped ENNReal
+open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.PairingGroupFamily
+open Cslib.Crypto.KeyExchange CslibFrontierTests.Crypto.PrimeFieldGroups
+open Turing.MultiTapeTM
+open scoped ENNReal NNReal
 
-/-- Symmetric multiplication pairing parameters on `ZMod q`. -/
-@[expose] def symMulParams (q : ℕ) : Params (ZMod q) (ZMod q) q where
-  pair := LinearMap.mul (ZMod q) (ZMod q)
-  pair_symm x y := mul_comm x y
+/-- The prime `7` as group parameters. -/
+abbrev d₇ : PrimeDesc := ⟨7, by decide⟩
 
-/-- Asymmetric multiplication pairing parameters on `ZMod q`. -/
-@[expose] def asymMulParams (q : ℕ) : AsymParams (ZMod q) (ZMod q) (ZMod q) q where
-  pair := LinearMap.mul (ZMod q) (ZMod q)
+/-- Multiplication modulo `p` of binary-encoded residues. -/
+@[expose] def primePairEncoded : PrimeDesc × List Bool × List Bool → List Bool
+  | (p, x, y) => ((ofBits x * ofBits y) % p.val).bits
 
-/-- Identity map on `Fin 3 → ZMod q` sending `0 ↦ 2, 1 ↦ 5, 2 ↦ 0`. -/
-@[expose] def idHash (q : ℕ) : Fin 3 → ZMod q
-  | 0 => 2
-  | 1 => 5
-  | 2 => 0
+/-- Symmetric pairing group family over `primeFields` (`ZMod p`, `pair x y = x * y`). -/
+abbrev primePairing : PairingGroupFamily where
+  G₀ := primeFields
+  G₁ := primeFields.self
+  GT := primeFields.self
+  pair d := LinearMap.mul (ZMod d.val) (ZMod d.val)
+  pair_generator _ := by
+    simp only [primeFields, PrimeOrderGroupFamily.self, LinearMap.mul_apply', mul_one]
+  pairEncoded := primePairEncoded
+  pairEncoded_encode p u v := by
+    have : NeZero p.val := ⟨p.property.ne_zero⟩
+    simp only [primePairEncoded, primeFields, PrimeOrderGroupFamily.self, LinearMap.mul_apply',
+      ofBits_bits, ZMod.val_mul]
+  computableInPolyTime_pairEncoded := by
+    have hp := ComputableInPolyTime.id' (encIn := encDescBitsPair encPrime)
+    exact (ComputableInPolyTime.binary_mod'
+      (ComputableInPolyTime.binary_mul'
+        (Decoder.nat.computableInPolyTime.comp hp.snd'.fst')
+        (Decoder.nat.computableInPolyTime.comp hp.snd'.snd'))
+      (computableInPolyTime_val.comp hp.fst')).encoding_comp
 
-/-- Second identity map on `Fin 3 → ZMod q` sending `0 ↦ 3, 1 ↦ 4, 2 ↦ 0`. -/
-@[expose] def idHash2 (q : ℕ) : Fin 3 → ZMod q
-  | 0 => 3
-  | 1 => 4
-  | 2 => 0
+/-! ### Concrete `decide` boundary witnesses on `ZMod 7` -/
 
-/-- Skew-symmetric symplectic form `((a₁, a₂), (b₁, b₂)) ↦ a₁ * b₂ - a₂ * b₁` on
-`ZMod 7 × ZMod 7`. -/
-@[expose] def skewPair7 :
-    (ZMod 7 × ZMod 7) →ₗ[ZMod 7] (ZMod 7 × ZMod 7) →ₗ[ZMod 7] ZMod 7 where
-  toFun
-    | (a₁, a₂) =>
-      { toFun := fun | (b₁, b₂) => a₁ * b₂ - a₂ * b₁
-        map_add' := fun ⟨b₁, b₂⟩ ⟨c₁, c₂⟩ => by dsimp only; ring
-        map_smul' := fun s ⟨b₁, b₂⟩ => by
-          simp only [Prod.smul_mk, smul_eq_mul, RingHom.id_apply]
-          ring }
-  map_add' := fun
-    | (a₁, a₂), (c₁, c₂) => by
-      refine LinearMap.ext fun ⟨b₁, b₂⟩ => ?_
-      dsimp only [LinearMap.coe_mk, AddHom.coe_mk, LinearMap.add_apply, Prod.mk_add_mk]
-      ring
-  map_smul' := fun
-    | s, (a₁, a₂) => by
-      refine LinearMap.ext fun ⟨b₁, b₂⟩ => ?_
-      simp only [LinearMap.coe_mk, AddHom.coe_mk, LinearMap.smul_apply, Prod.smul_mk,
-        smul_eq_mul, RingHom.id_apply]
-      ring
-
-/-- Non-symmetric, non-skew-symmetric bilinear form `((a₁, a₂), (b₁, b₂)) ↦ a₁ * b₁ + 2 * a₁ * b₂`
-on `ZMod 7 × ZMod 7`. -/
-@[expose] def asymProdParams7 : AsymParams (ZMod 7 × ZMod 7) (ZMod 7 × ZMod 7) (ZMod 7) 7 where
-  pair :=
-    { toFun := fun
-        | (a₁, _) =>
-          { toFun := fun | (b₁, b₂) => a₁ * b₁ + 2 * a₁ * b₂
-            map_add' := fun ⟨b₁, b₂⟩ ⟨c₁, c₂⟩ => by dsimp only; ring
-            map_smul' := fun s ⟨b₁, b₂⟩ => by
-              simp only [Prod.smul_mk, smul_eq_mul, RingHom.id_apply]
-              ring }
-      map_add' := fun
-        | (a₁, _), (c₁, _) => by
-          refine LinearMap.ext fun ⟨b₁, b₂⟩ => ?_
-          dsimp only [LinearMap.coe_mk, AddHom.coe_mk, LinearMap.add_apply, Prod.mk_add_mk]
-          ring
-      map_smul' := fun
-        | s, (a₁, _) => by
-          refine LinearMap.ext fun ⟨b₁, b₂⟩ => ?_
-          simp only [LinearMap.coe_mk, AddHom.coe_mk, LinearMap.smul_apply, Prod.smul_mk,
-            smul_eq_mul, RingHom.id_apply]
-          ring }
-
-/-- Basis-vector identity map `0 ↦ (1, 0), 1 ↦ (0, 1)` on `ZMod 7 × ZMod 7`. -/
-@[expose] def prodHash7 : Fin 2 → ZMod 7 × ZMod 7
-  | 0 => (1, 0)
-  | 1 => (0, 1)
-
-/-- Second identity map `0 ↦ (1, 1), 1 ↦ (2, 1)` on `ZMod 7 × ZMod 7`. -/
-@[expose] def prodHash7B : Fin 2 → ZMod 7 × ZMod 7
-  | 0 => (1, 1)
-  | 1 => (2, 1)
-
-/-- Executable Type-1 and Type-2/3 key agreement, escrow, and self-session checks over `ZMod 7`,
-`ZMod 11`, and `ZMod 7 × ZMod 7`. -/
-theorem agreement_and_escrow_decide :
-    deriveKey (symMulParams 7) (extractSk (3 : ZMod 7) (idHash 7) 0) (idHash 7) 1 =
-      deriveKey (symMulParams 7) (extractSk (3 : ZMod 7) (idHash 7) 1) (idHash 7) 0 ∧
-    deriveKey (symMulParams 7) (extractSk (3 : ZMod 7) (idHash 7) 0) (idHash 7) 1 =
-      escrowKey (symMulParams 7) 3 (idHash 7) 0 1 ∧
-    deriveKey (symMulParams 7) (extractSk (3 : ZMod 7) (idHash 7) 0) (idHash 7) 0 =
-      escrowKey (symMulParams 7) 3 (idHash 7) 0 0 ∧
-    deriveKey (symMulParams 11) (extractSk (4 : ZMod 11) (idHash 11) 0) (idHash 11) 1 =
-      deriveKey (symMulParams 11) (extractSk (4 : ZMod 11) (idHash 11) 1) (idHash 11) 0 ∧
-    deriveKeyLeft (asymMulParams 11) (extractSk (4 : ZMod 11) (idHash 11) 0) (idHash2 11) 1 =
-      deriveKeyRight (asymMulParams 11) (idHash 11) 0 (extractSk (4 : ZMod 11) (idHash2 11) 1) ∧
-    deriveKeyLeft asymProdParams7 (extractSk (3 : ZMod 7) prodHash7 0) prodHash7B 1 =
-      deriveKeyRight asymProdParams7 prodHash7 0 (extractSk (3 : ZMod 7) prodHash7B 1) ∧
-    deriveKeySym asymProdParams7
-        (extractSk (3 : ZMod 7) prodHash7 0) (extractSk (3 : ZMod 7) prodHash7B 0)
-        prodHash7 prodHash7B 1 =
-      deriveKeySym asymProdParams7
-        (extractSk (3 : ZMod 7) prodHash7 1) (extractSk (3 : ZMod 7) prodHash7B 1)
-        prodHash7 prodHash7B 0 ∧
-    deriveKeySym asymProdParams7
-        (extractSk (3 : ZMod 7) prodHash7 0) (extractSk (3 : ZMod 7) prodHash7B 0)
-        prodHash7 prodHash7B 1 ≠ 0 := by
+example :
+    primePairing.sokDeriveLeft (primePairing.sokExtractLeft (d := d₇) 3 2) 5 =
+      primePairing.sokDeriveRight 2 (primePairing.sokExtractRight (d := d₇) 3 5) ∧
+    primePairing.sokDeriveSym
+        (primePairing.sokExtractLeft (d := d₇) 3 2)
+        (primePairing.sokExtractRight (d := d₇) 3 4) 5 6 =
+      primePairing.sokDeriveSym
+        (primePairing.sokExtractLeft (d := d₇) 3 5)
+        (primePairing.sokExtractRight (d := d₇) 3 6) 2 4 ∧
+    primePairing.sokDeriveSym
+        (primePairing.sokExtractLeft (d := d₇) 3 2)
+        (primePairing.sokExtractRight (d := d₇) 3 5) 2 2 = 0 ∧
+    primePairing.sokDeriveSym
+        (primePairing.sokExtractLeft (d := d₇) 3 2)
+        (primePairing.sokExtractRight (d := d₇) 3 4) 5 6 ≠ 0 := by
   decide
 
-/-- Negative boundary witnesses: `msk = 0` collapses keys to `0`; zero pairing value (`id = 2`)
-collapses key to `0`; skew-symmetric `skewPair7` breaks Type-1 symmetry; and mismatched `msk' = 4`
-vs `msk = 3` breaks agreement. -/
-theorem negative_boundaries_decide :
-    (∀ i j : Fin 3,
-      deriveKey (symMulParams 7) (extractSk (0 : ZMod 7) (idHash 7) i) (idHash 7) j = 0) ∧
-    deriveKey (symMulParams 7) (extractSk (3 : ZMod 7) (idHash 7) 0) (idHash 7) 2 = 0 ∧
-    skewPair7 (extractSk (3 : ZMod 7) prodHash7 0) (prodHash7 1) ≠
-      skewPair7 (extractSk (3 : ZMod 7) prodHash7 1) (prodHash7 0) ∧
-    deriveKey (symMulParams 7) (extractSk (3 : ZMod 7) (idHash 7) 0) (idHash 7) 1 ≠
-      deriveKey (symMulParams 7) (extractSk (4 : ZMod 7) (idHash 7) 1) (idHash 7) 0 := by
+example :
+    (∀ a b : ZMod 7,
+      primePairing.sokDeriveLeft (primePairing.sokExtractLeft (d := d₇) 0 a) b = 0) ∧
+    primePairing.sokDeriveLeft (primePairing.sokExtractLeft (d := d₇) 3 0) 5 = 0 ∧
+    primePairing.sokDeriveLeft (primePairing.sokExtractLeft (d := d₇) 3 2) 5 ≠
+      primePairing.sokDeriveRight 2 (primePairing.sokExtractRight (d := d₇) 4 5) := by
   decide
 
-/-- Local primality witness for `7`. -/
-local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
+/-! ### Fixed-group passive eavesdropper distinguisher witness -/
 
-/-- Local primality witness for `11`. -/
-local instance : Fact (Nat.Prime 11) := ⟨by decide⟩
+private noncomputable def sokZeroTest (P : PairingGroupFamily) :
+    Eavesdropper P.SOKTranscript P.SOKKey :=
+  fun _ v => pure (decide (v.transcript.masterPubZero = 0) && decide (v.key = 0))
 
-private theorem mul_left_nondeg (q : ℕ) (a : ZMod q)
-    (ha : LinearMap.mul (ZMod q) (ZMod q) a = 0) : a = 0 := by
-  have h1 := LinearMap.congr_fun ha 1
-  simpa only [LinearMap.mul_apply', mul_one, LinearMap.zero_apply] using h1
+private theorem isPPT_sokZeroTest (P : PairingGroupFamily) :
+    (sokZeroTest P).IsPPT P.encSOKTranscript P.encSOKKey := by
+  have h1 : ComputableInPolyTime
+      (fun x : ℕ × View P.SOKTranscript P.SOKKey =>
+        P.G₀.encode x.snd.transcript.groupParameters x.snd.transcript.masterPubZero)
+      (encEavInput P.encSOKTranscript P.encSOKKey) encBits := by
+    fun_prop
+  have h0 : ComputableInPolyTime
+      (fun x : ℕ × View P.SOKTranscript P.SOKKey =>
+        P.G₀.encode x.snd.transcript.groupParameters 0)
+      (encEavInput P.encSOKTranscript P.encSOKKey) encBits := by
+    fun_prop
+  have hk : ComputableInPolyTime
+      (fun x : ℕ × View P.SOKTranscript P.SOKKey =>
+        P.encSOKKey x.snd.transcript x.snd.key)
+      (encEavInput P.encSOKTranscript P.encSOKKey) encBits := by
+    fun_prop
+  have hk0 : ComputableInPolyTime
+      (fun x : ℕ × View P.SOKTranscript P.SOKKey =>
+        P.GT.encode x.snd.transcript.groupParameters 0)
+      (encEavInput P.encSOKTranscript P.encSOKKey) encBits := by
+    fun_prop
+  refine (h1.beq h0 |>.bool_and' (hk.beq hk0)).isPPTOn.congr fun x => ?_
+  simp only [sokZeroTest, ProbComp.eval_pure, Bool.beq_eq_decide_eq,
+    PairingGroupFamily.encSOKKey_apply, (P.G₀.encode_injective _).eq_iff,
+    (P.GT.encode_injective _).eq_iff]
 
-/-- Exact `PMF` uniformity (`7⁻¹` and `11⁻¹` point masses) over both `msk` and peer identity
-elements, plus master-secret injectivity instantiations. -/
-theorem pmf_uniformity_and_injectivity :
-    (PMF.uniformOfFintype (ZMod 7)).map
-        (fun msk => deriveKey (symMulParams 7) (extractSk msk (idHash 7) 0) (idHash 7) 1) 5 =
-      (7 : ℝ≥0∞)⁻¹ ∧
-    (PMF.uniformOfFintype (ZMod 11)).map
-        (fun msk => deriveKeyLeft (asymMulParams 11) (extractSk msk (idHash 11) 0)
-          (idHash2 11) 1) 6 =
-      (11 : ℝ≥0∞)⁻¹ ∧
-    (PMF.uniformOfFintype (ZMod 7)).map
-        (fun msk => deriveKeySym asymProdParams7 (extractSk msk prodHash7 0)
-          (extractSk msk prodHash7B 0) prodHash7 prodHash7B 1) 2 =
-      (7 : ℝ≥0∞)⁻¹ ∧
-    (PMF.uniformOfFintype (ZMod 7)).map
-        (fun hB => deriveKey (symMulParams 7) (extractSk (3 : ZMod 7) (idHash 7) 0) id hB) 4 =
-      (7 : ℝ≥0∞)⁻¹ ∧
-    (PMF.uniformOfFintype (ZMod 11)).map
-        (fun hB =>
-          deriveKeyLeft (asymMulParams 11) (extractSk (4 : ZMod 11) (idHash 11) 0) id hB) 9 =
-      (11 : ℝ≥0∞)⁻¹ ∧
-    (∀ m₁ m₂ : ZMod 7,
-      deriveKey (symMulParams 7) (extractSk m₁ (idHash 7) 0) (idHash 7) 1 =
-        deriveKey (symMulParams 7) (extractSk m₂ (idHash 7) 0) (idHash 7) 1 → m₁ = m₂) ∧
-    (∀ m₁ m₂ : ZMod 11,
-      deriveKeyLeft (asymMulParams 11) (extractSk m₁ (idHash 11) 0) (idHash2 11) 1 =
-        deriveKeyLeft (asymMulParams 11) (extractSk m₂ (idHash 11) 0) (idHash2 11) 1 →
-        m₁ = m₂) := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [map_deriveKey_msk_uniform (ZMod.card 7) (symMulParams 7) (idHash 7) 0 1 (by decide),
+/-- On a constant group `d`, `sokZeroTest` breaks passive security of `sokKeyExchange` with
+advantage `1 / q - 1 / q²`, witnessing nonvacuity of the `DecisionBDH` setup requirement. -/
+theorem not_sokKeyExchange_eavSecure_const (P : PairingGroupFamily) (d : P.G₀.Desc) :
+    ¬ (P.sokKeyExchange fun _ => PMF.pure d).EavSecure
+        P.encSOKTranscript P.encSOKKey fun _ => P.sokIdealKey := by
+  intro hsec
+  have : Fact (Nat.Prime (P.G₀.order d)) := ⟨P.G₀.prime_order d⟩
+  have hneg := hsec (sokZeroTest P) (isPPT_sokZeroTest P)
+  simp only [realGame_sokKeyExchange, idealGame_sokKeyExchange, dbdhRealGame, dbdhRandomGame,
+    Game.withSetup_pure, eval_dbdhRealExperiment, eval_dbdhRandomExperiment, sokEavToDBDH,
+    sokZeroTest, ProbComp.eval_pure] at hneg
+  have hz₀ : ∀ α : ZMod (P.G₀.order d), (α • P.G₀.generator d = 0) ↔ (α = 0) := fun α => by
+    simp only [smul_eq_zero, P.G₀.generator_ne_zero, or_false]
+  have hzT : ∀ δ : ZMod (P.G₀.order d), (δ • P.GT.generator d = 0) ↔ (δ = 0) := fun δ => by
+    simp only [smul_eq_zero, P.GT.toFamily.generator_ne_zero, or_false]
+  simp only [hz₀, hzT] at hneg
+  have hreal : ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun α =>
+      (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun β =>
+      (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun γ =>
+        PMF.pure (decide (α = 0) && decide (α * β * γ = 0))) true =
+      (P.G₀.order d : ℝ≥0∞)⁻¹ := by
+    have hcond : ∀ α β γ : ZMod (P.G₀.order d),
+        (decide (α = 0) && decide (α * β * γ = 0)) = decide (α = 0) := fun α β γ => by
+      cases h0 : decide (α = 0)
+      · simp only [Bool.false_and]
+      · simp only [decide_eq_true_eq] at h0
+        simp only [h0, zero_mul, decide_true, Bool.true_and]
+    simp only [hcond, PMF.bind_const, PMF.bind_pure_decide_eq_apply_true',
       PMF.uniformOfFintype_apply, ZMod.card]
-    rfl
-  · rw [map_deriveKeyLeft_msk_uniform (ZMod.card 11) (asymMulParams 11) (idHash 11) (idHash2 11)
-      0 1 (by decide), PMF.uniformOfFintype_apply, ZMod.card]
-    rfl
-  · rw [map_deriveKeySym_msk_uniform (ZMod.card 7) asymProdParams7 prodHash7 prodHash7B 0 1
-      (by decide), PMF.uniformOfFintype_apply, ZMod.card]
-    rfl
-  · rw [map_deriveKey_peer_uniform (ZMod.card 7) (symMulParams 7) (mul_left_nondeg 7)
-      (by decide) (idHash 7) 0 (by decide), PMF.uniformOfFintype_apply, ZMod.card]
-    rfl
-  · rw [map_deriveKeyLeft_peer_uniform (ZMod.card 11) (asymMulParams 11) (mul_left_nondeg 11)
-      (by decide) (idHash 11) 0 (by decide), PMF.uniformOfFintype_apply, ZMod.card]
-    rfl
-  · intro m₁ m₂ h
-    exact eq_msk_of_deriveKey_eq (symMulParams 7) (idHash 7) 0 1 (by decide) h
-  · intro m₁ m₂ h
-    exact eq_msk_of_deriveKeyLeft_eq (asymMulParams 11) (idHash 11) (idHash2 11) 0 1 (by decide) h
+  have hideal : ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun α =>
+      (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun β =>
+      (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun γ =>
+      (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun δ =>
+        PMF.pure (decide (α = 0) && decide (δ = 0))) true =
+      (P.G₀.order d : ℝ≥0∞)⁻¹ ^ 2 := by
+    simp only [PMF.bind_const]
+    simp [PMF.bind_apply, tsum_fintype, PMF.uniformOfFintype_apply, PMF.pure_apply, ite_and,
+      Finset.sum_ite_eq', sq]
+  simp only [Game.advantage, Game.succProbability, hreal, hideal, ENNReal.toNNReal_inv,
+    ENNReal.toNNReal_pow, ENNReal.toNNReal_natCast] at hneg
+  refine not_negligible_const ?_ hneg
+  rw [ne_eq, nndist_eq_zero]
+  intro heq
+  have hq : (2 : ℝ) ≤ P.G₀.order d := by
+    exact_mod_cast (P.G₀.prime_order d).two_le
+  have hr : ((P.G₀.order d : ℝ))⁻¹ = ((P.G₀.order d : ℝ))⁻¹ ^ 2 := by
+    simpa only [NNReal.coe_pow, NNReal.coe_inv, NNReal.coe_natCast] using
+      congrArg (fun x : ℝ≥0 => (x : ℝ)) heq
+  field_simp at hr
+  nlinarith
 
 end CslibFrontierTests.Crypto.SakaiOhgishiKasahara
