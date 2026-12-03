@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.BitString.Basic
-public import CslibFrontier.Probability.LampChart.Separation
+public import CslibFrontier.Probability.LampChart.Reports
+public import Mathlib.Algebra.BigOperators.Expect
+public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Data.BitString.Prefix
 import CslibFrontier.Probability.HashChainLaw
 
