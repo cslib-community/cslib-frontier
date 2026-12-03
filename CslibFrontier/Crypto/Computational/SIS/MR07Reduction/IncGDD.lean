@@ -1501,15 +1501,12 @@ private theorem closeTo_eval_sampleModNat_clog_add (extraBits M : ℕ) [NeZero M
 
 private theorem mem_support_mapM_range_getD {β : Type} {k : ℕ} {f : ℕ → ProbComp β}
     {xs : List β} (hxs : xs ∈ (ProbComp.eval ((List.range k).mapM f)).support) (d : β) :
-    xs.length = k ∧ ∀ i : Fin k, xs.getD i.val d ∈ (ProbComp.eval (f i.val)).support := by
+    ∀ i : Fin k, xs.getD i.val d ∈ (ProbComp.eval (f i.val)).support := by
   rw [ProbComp.eval_mapM_range, PMF.mem_support_map_iff] at hxs
   obtain ⟨g, hg, rfl⟩ := hxs
-  refine ⟨List.length_ofFn, fun i => ?_⟩
   rw [PMF.mem_support_piFin_iff] at hg
-  have hget : (List.ofFn g).getD i.val d = g i := by
-    simp [List.getD_eq_getElem?_getD, i.isLt]
-  rw [hget]
-  exact hg i
+  intro i
+  simpa [List.getD_eq_getElem?_getD, i.isLt] using hg i
 
 /-- Unconditional lattice membership on 100% of the support of `singleIncGDDCall` (even when the
 SIS solver `F` fails or returns arbitrary vectors). -/
@@ -1530,8 +1527,6 @@ theorem mem_support_singleIncGDDCall_mem_intLattice
       PMF.mem_support_pure_iff] at hv
     obtain ⟨j, _, sgn, _, idx, _, cys, hcys, vs, hvs, zL, hzL, rfl⟩ := hv
     have hq : 0 < P.q inp.secParam := NeZero.pos (P.q inp.secParam)
-    obtain ⟨hcys_len, hcys_get⟩ := mem_support_mapM_range_getD hcys ([], [])
-    obtain ⟨hvs_len, hvs_get⟩ := mem_support_mapM_range_getD hvs []
     have hcy_ex : ∀ c : Fin (P.m inp.secParam),
         ∃ cy : GridRep B (P.q inp.secParam) × intLattice B,
           (∀ r : Fin (P.n inp.secParam),
@@ -1540,7 +1535,7 @@ theorem mem_support_singleIncGDDCall_mem_intLattice
           (∀ r : Fin (P.n inp.secParam),
             ((cys.getD c.val ([], [])).2.getD r.val 0 : ℝ) =
               WithLp.ofLp (cy.2 : EuclideanSpace ℝ (Fin (P.n inp.secParam))) r) := fun c => by
-      have h := hcys_get c
+      have h := mem_support_mapM_range_getD hcys ([], []) c
       rw [hB_eq] at h
       obtain ⟨cy, hlist, _⟩ :=
         mem_support_sampleGridGaussian_exists_gridRep _ B rfl rfl
@@ -1551,7 +1546,7 @@ theorem mem_support_singleIncGDDCall_mem_intLattice
         ∃ vr : SublatticeQuot B S,
           ∀ r : Fin (P.n inp.secParam),
             ((vs.getD c.val []).getD r.val 0 : ℝ) = WithLp.ofLp vr.toVec r := fun c => by
-      have h := hvs_get c
+      have h := mem_support_mapM_range_getD hvs [] c
       rw [hB_eq, hS_eq] at h
       obtain ⟨vr, hlist, _⟩ :=
         mem_support_sampleQuotientModS_exists_sublatticeQuot _ B S
@@ -1563,34 +1558,16 @@ theorem mem_support_singleIncGDDCall_mem_intLattice
     unfold callSISSolver at hzL
     rw [ProbComp.eval_map, PMF.mem_support_map_iff] at hzL
     obtain ⟨z, _, rfl⟩ := hzL
-    have hus : ∀ c : Fin (P.m inp.secParam), ∀ r : Fin (P.n inp.secParam),
-        (((cys.map Prod.fst).getD c.val []).getD r.val 0 : ℝ) / (P.q inp.secParam : ℝ) =
-          WithLp.ofLp (CY c).1.toVec r := fun c r => by
-      have hfst : (cys.map Prod.fst).getD c.val [] = (cys.getD c.val ([], [])).1 := by
-        simp [List.getD_eq_getElem?_getD, hcys_len, c.isLt]
-      rw [hfst]; exact hCY_u c r
-    have hys : ∀ c : Fin (P.m inp.secParam), ∀ r : Fin (P.n inp.secParam),
-        (((cys.map Prod.snd).getD c.val []).getD r.val 0 : ℝ) =
-          WithLp.ofLp ((CY c).2 : EuclideanSpace ℝ (Fin (P.n inp.secParam))) r := fun c r => by
-      have hsnd : (cys.map Prod.snd).getD c.val [] = (cys.getD c.val ([], [])).2 := by
-        simp [List.getD_eq_getElem?_getD, hcys_len, c.isLt]
-      rw [hsnd]; exact hCY_y c r
-    have hcols_eq :
-        ((List.range (P.m inp.secParam)).map fun c =>
-          combineColInt (P.n inp.secParam) (P.q inp.secParam) inp.basisS (vs.getD c [])
-            (cys.getD c ([], [])).1) =
-        ((List.range (P.m inp.secParam)).map fun c =>
-          combineColInt (P.n inp.secParam) (P.q inp.secParam) (RowTable.ofMatrix S) (vs.getD c [])
-            ((cys.map Prod.fst).getD c [])) := by
-      refine List.map_congr_left fun c hc => ?_
-      have hcm : c < P.m inp.secParam := List.mem_range.mp hc
-      have hfst : (cys.map Prod.fst).getD c [] = (cys.getD c ([], [])).1 := by
-        simp [List.getD_eq_getElem?_getD, hcys_len, hcm]
-      rw [hS_eq, hfst]
+    have hfst (c : ℕ) : (cys.map Prod.fst).getD c [] = (cys.getD c ([], [])).1 :=
+      List.getD_map (l := cys) (n := c) (d := ([], [])) Prod.fst
+    have hsnd (c : ℕ) : (cys.map Prod.snd).getD c [] = (cys.getD c ([], [])).2 :=
+      List.getD_map (l := cys) (n := c) (d := ([], [])) Prod.snd
+    simp only [← hfst] at hCY_u
+    simp only [← hsnd] at hCY_y
     refine ⟨by simp [combineOutputInt], ?_⟩
-    rw [hcols_eq, hS_eq]
+    simp only [← hfst, hS_eq]
     rw [combineOutputInt_eq_combineOutput_sub hq B S hS V (fun c => (CY c).1) (fun c => (CY c).2)
-      vs (cys.map Prod.fst) (cys.map Prod.snd) hV hus hys z]
+      vs (cys.map Prod.fst) (cys.map Prod.snd) hV hCY_u hCY_y z]
     exact Submodule.sub_mem _
       (combineOutput_mem_intLattice B S hS hSB (P.q inp.secParam) hq V (fun c => (CY c).1) z)
       (Submodule.sum_mem _ fun c _ => Submodule.smul_mem _ (z c) (CY c).2.property)
