@@ -23,7 +23,7 @@ contrast/security witnesses:
    and unpermuted `twoNScheme 2` shares leak the pixel bit from row `1` alone.
 -/
 
-@[expose] public section
+public section
 
 namespace CslibFrontierTests.Crypto.VisualCrypto
 
