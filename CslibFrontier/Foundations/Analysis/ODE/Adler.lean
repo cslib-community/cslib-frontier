@@ -254,8 +254,10 @@ section Convergence
 variable (hK : 0 < K)
 include hK
 
-/-- **Basin of attraction** for `|Δω| ≤ K`: a solution starting strictly between the unstable
-equilibria `-π - a + 2πk` and `π - a + 2πk` converges to the stable `a + 2πk`. -/
+/-- **Basin of attraction** for `|Δω| ≤ K`: a solution starting strictly between the equilibria
+`-π - a + 2πk` and `π - a + 2πk` converges to `a + 2πk`. For `|Δω| < K`, `a + 2πk` is stable and
+the endpoints are unstable. At `|Δω| = K`, `a + 2πk` is itself an endpoint (`a = ±π/2`): it
+attracts from one side only and is not Lyapunov stable (`not_isLyapunovStableAt_of_abs_eq`). -/
 theorem tendsto_of_mem_Ioo (h : |Δω| ≤ K) (hφ : IsIntegralCurve φ (fun _ => field K Δω))
     (k : ℤ) (h0 : φ 0 ∈ Ioo (-π - arcsin (Δω / K) + k * (2 * π))
       (π - arcsin (Δω / K) + k * (2 * π))) :
