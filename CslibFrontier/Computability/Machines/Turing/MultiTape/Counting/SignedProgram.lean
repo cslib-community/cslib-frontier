@@ -23,11 +23,13 @@ holds the input and is never written. The other work tapes start blank.
 summing two Boolean outputs over binary certificates. A forced tick and padding after a halt
 require a zero bit. Two occurrences of the same move at a branch still admit both bits.
 At OpenAI revision `3344da59991ed94f9ba711217b29c1d760badfa6`, this is the tick-indexed
-convention of `SignedMachine/SignedTableauExecution.lean`, `tableauStep` and `sum_tableauOutput`
-(lines 69–89). The release's `MachinePadding.lean`, `paddedOutput` (lines 22–34), reads a bit
+convention of `tableauStep` and `sum_tableauOutput` in [the tableau execution][tableau].
+The release's `MachinePadding.lean`, `paddedOutput` (lines 22–34), reads a bit
 only at a branch and pads the suffix with zeros. On a step, a branch choosing its second move,
 and a halt, the release's branch string is `100` and the tick string here is `010`. Each gives
 one contribution from that path. The program syntax follows the release's `SignedMachine.Program`.
+
+[tableau]: https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/OAI/LinearAlgebra/SpectralBooks/SignedMachine/SignedTableauExecution.lean#L69-L89
 -/
 
 namespace Turing.MultiTapeCTM.SignedProgram
