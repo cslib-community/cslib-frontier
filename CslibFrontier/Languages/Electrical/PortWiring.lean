@@ -869,6 +869,28 @@ private theorem dcPortBehavior_iff_two (h : D.check N = true) (hpq : p ≠ q)
     · rw [sum_two hpq hall]
       simpa [Ne.symm hpq] using hkcl g
 
+/-- The endpoints of the joined ports `G` come from the renamed part ports `A` and `B`: each
+non-ground endpoint of `G j` is an endpoint of the port `sp j` (positive endpoint) or `sn j`
+(negative endpoint), a port of `A` (`Sum.inl`) or of `B` (`Sum.inr`). This discharges the
+covering premise of `dcPortBehavior_iff_two`. -/
+private theorem endpoints_of_sources {A B : Fin 2 → Port} {G : Fin n → Port}
+    (sp sn : Fin n → Fin 2 ⊕ Fin 2)
+    (hp : ∀ j, (G j).pos = 0 ∨ (Sum.elim A B (sp j)).pos = (G j).pos ∨
+      (Sum.elim A B (sp j)).neg = (G j).pos)
+    (hn : ∀ j, (G j).neg = 0 ∨ (Sum.elim A B (sn j)).pos = (G j).neg ∨
+      (Sum.elim A B (sn j)).neg = (G j).neg) :
+    ∀ j, ∀ x ∈ [(G j).pos, (G j).neg], x ≠ 0 →
+      (∃ j', (A j').pos = x ∨ (A j').neg = x) ∨ ∃ j', (B j').pos = x ∨ (B j').neg = x := by
+  have key : ∀ (s : Fin 2 ⊕ Fin 2) {x : ℕ}, x = 0 ∨ (Sum.elim A B s).pos = x ∨
+      (Sum.elim A B s).neg = x → x ≠ 0 →
+      (∃ j', (A j').pos = x ∨ (A j').neg = x) ∨ ∃ j', (B j').pos = x ∨ (B j').neg = x := by
+    rintro (k | k) x (h0 | h) hx
+    exacts [absurd h0 hx, .inl ⟨k, h⟩, absurd h0 hx, .inr ⟨k, h⟩]
+  intro j x hx
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+  rcases hx with rfl | rfl
+  exacts [key _ (hp j), key _ (hn j)]
+
 private theorem le_of_rename (h : D.check N = true) {r : Fin D.parts.length} {k : ℕ}
     {ports : Fin k → Port} {A : Fin k → Port}
     (hA : (fun j => (ports j).rename (D.part r).node) = A) (j : Fin k) :
@@ -925,12 +947,10 @@ theorem dcPortBehavior_eq_cascade (h : D.check N = true) (hpq : p ≠ q)
   have hx₂ : x₂ ≤ N.netlist.nodes := by simpa using (le_of_rename h hA 1).1
   have hx₃ : x₃ ≤ N.netlist.nodes := by simpa using (le_of_rename h hB 1).1
   funext V I
-  refine propext ?_
-  rw [dcPortBehavior_iff_two h hpq hall hgr hA hB ?_]
-  swap
-  · intro j x hx hx0
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
-    fin_cases j <;> rcases hx with rfl | rfl <;> simp_all
+  refine propext <| (dcPortBehavior_iff_two h hpq hall hgr hA hB (endpoints_of_sources
+    ![.inl 0, .inr 1] ![.inl 0, .inr 1]
+    (by exact Fin.forall_fin_two.2 ⟨.inr (.inl rfl), .inr (.inl rfl)⟩)
+    (by exact Fin.forall_fin_two.2 ⟨.inl rfl, .inl rfl⟩)) V I).trans ?_
   constructor
   · rintro ⟨Φ, JA, JB, hJA, hJB, hkcl, hV⟩
     have k₁ := hkcl ⟨x₁ - 1, by omega⟩
@@ -991,12 +1011,10 @@ theorem dcPortBehavior_eq_parallelConn (h : D.check N = true) (hpq : p ≠ q)
   have hx₁ : x₁ ≤ N.netlist.nodes := by simpa using (le_of_rename h hA 0).1
   have hx₂ : x₂ ≤ N.netlist.nodes := by simpa using (le_of_rename h hA 1).1
   funext V I
-  refine propext ?_
-  rw [dcPortBehavior_iff_two h hpq hall hgr hA hB ?_]
-  swap
-  · intro j x hx hx0
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
-    fin_cases j <;> rcases hx with rfl | rfl <;> simp_all
+  refine propext <| (dcPortBehavior_iff_two h hpq hall hgr hA hB (endpoints_of_sources
+    ![.inl 0, .inl 1] ![.inl 0, .inl 1]
+    (by exact Fin.forall_fin_two.2 ⟨.inr (.inl rfl), .inr (.inl rfl)⟩)
+    (by exact Fin.forall_fin_two.2 ⟨.inl rfl, .inl rfl⟩)) V I).trans ?_
   constructor
   · rintro ⟨Φ, JA, JB, hJA, hJB, hkcl, hV⟩
     have k₁ := hkcl ⟨x₁ - 1, by omega⟩
@@ -1049,12 +1067,10 @@ theorem dcPortBehavior_eq_seriesConn (h : D.check N = true) (hpq : p ≠ q)
   have by₁ : y₁ ≤ N.netlist.nodes := by simpa using (le_of_rename h hB 0).2
   have by₂ : y₂ ≤ N.netlist.nodes := by simpa using (le_of_rename h hB 1).2
   funext V I
-  refine propext ?_
-  rw [dcPortBehavior_iff_two h hpq hall hgr hA hB ?_]
-  swap
-  · intro j x hx hx0
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
-    fin_cases j <;> rcases hx with rfl | rfl <;> simp_all
+  refine propext <| (dcPortBehavior_iff_two h hpq hall hgr hA hB (endpoints_of_sources
+    ![.inl 0, .inl 1] ![.inr 0, .inr 1]
+    (by exact Fin.forall_fin_two.2 ⟨.inr (.inl rfl), .inr (.inl rfl)⟩)
+    (by exact Fin.forall_fin_two.2 ⟨.inr (.inr rfl), .inr (.inr rfl)⟩)) V I).trans ?_
   constructor
   · rintro ⟨Φ, JA, JB, hJA, hJB, hkcl, hV⟩
     have k₁ := hkcl ⟨x₁ - 1, by omega⟩
