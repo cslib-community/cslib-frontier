@@ -36,9 +36,9 @@ distance bound transfers a bivariate fit on the common columns to an enlarged ro
 With few disagreements on a product domain, a vanishing polynomial makes the
 products with the row and column fits agree and admit one bivariate interpolant.
 Dividing by the vanishing polynomial then recovers a bivariate fit that matches
-whole row and column polynomials outside the exceptional slices. When the degree
-budgets are below half the side lengths, the univariate distance bound controls
-the pointwise error by the number of disagreements between the supplied fits.
+whole row and column polynomials outside the exceptional slices. When the strict degree
+cutoffs are at most a quarter of their respective side lengths, the univariate distance
+bound controls the pointwise error by the number of disagreements between the supplied fits.
 Consequently, fitting an arbitrary table separately by rows and by columns bounds
 its distance to one bivariate polynomial with both cutoffs.
 -/
@@ -462,10 +462,12 @@ private theorem card_filter_ne_triangle {ι β : Type*} [DecidableEq β] (S : Fi
   simpa only [Finset.card_map, Finset.card_attach] using htriangle
 
 /-- A table on a product set has a common bivariate fit with distance at most seventeen
-times the sum of the supplied row and column fitting errors, counted on the same grid.
-The separate degree cutoffs are positive and are at most a quarter of the corresponding
-side lengths. This is the fitted-polynomial form of the product-set proximity estimate
-in [BenSassonSudan2008], Lemma 6.13. -/
+times the sum of the supplied row and column error counts on that grid. The positive
+strict degree cutoffs `a` and `b` satisfy `4 * a ≤ A.card` and `4 * b ≤ B.card`.
+This estimate is adapted from [BenSassonSudan2008], Lemma 6.13, which uses minimum
+fractional errors over all fits and inclusive degree bounds `d₁ ≤ |A| / 4` and
+`d₂ ≤ |B| / 8`. The strict first-axis cutoff here can exclude the lemma's endpoint
+when `A.card` is a multiple of four. -/
 theorem exists_bivariate_close_to_received_grid [DecidableEq F] (A B : Finset F)
     (table : F → F → F) (rows cols : F → F[X]) {a b : ℕ} (ha : 0 < a) (hb : 0 < b)
     (hA : 4 * a ≤ A.card) (hB : 4 * b ≤ B.card)
