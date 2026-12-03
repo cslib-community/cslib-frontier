@@ -111,8 +111,7 @@ length-preserving keyed block-function family (`PseudorandomFunction`), completi
   `LengthPrependedSpec`.
 * `cbcMacStep`, `cbcMacQueries`, `cbcMacQuery`, `cbcMacToPrfDistinguisher`, `lengthPrependedQuery`,
   `lengthPrependedToPrfDistinguisher`: certified word-oracle PRF reductions.
-* `macSigningPairOracleOn`, `macSigningOracleOn`, `macSufCmaGameOn`, `macEufCmaGameOn`,
-  `MACSUFCMAOn`, `MACEUFCMAOn`,
+* `macSigningPairOracleOn`, `macSufCmaGameOn`, `MACSUFCMAOn`, `MACEUFCMAOn`,
   `lengthPrependedMacToPrfDistinguisher`, `cbcExtensionForger`, `cbcFixedBlockMAC`,
   `cbcFixedBlockMacToPrfDistinguisher`, `lengthPrependedBlockMAC`: domain-restricted and
   `MACScheme` adaptive chosen-message security games, certified reductions, and extension forger.
@@ -1488,20 +1487,6 @@ def macSigningPairOracleOn (valid : ℕ → List Bool → Bool)
     else
       pure ([], issued)
 
-/-- Message-logging tagging oracle for a deterministic keyed family `tagFamily` on `valid n`: valid
-messages return `tagFamily sk msg` and record `msg`, while invalid requests receive `[]` without
-recording. -/
-@[expose]
-def macSigningOracleOn (valid : ℕ → List Bool → Bool)
-    (tagFamily : List Bool → List Bool → List Bool) (n : ℕ) (sk : List Bool)
-    (request : Unit × List Bool) :
-    StateT (List (List Bool)) ProbComp (List Bool) :=
-  fun queried =>
-    if valid n request.2 then
-      pure (tagFamily sk request.2, request.2 :: queried)
-    else
-      pure ([], queried)
-
 /-- Strong (fresh-pair) adaptive chosen-message experiment on message domain `valid`
 ([BonehShoup2023], Section 6.1, Attack Game 6.1 and Definition 6.2, printed pp. 218–219): sample
 `sk ← BitString.sampleList n`, run `adversary n []` with `macSigningPairOracleOn`, and accept a
@@ -1517,21 +1502,6 @@ noncomputable def macSufCmaGameOn (valid : ℕ → List Bool → Bool)
     (adversary n [])).run []
   let ((msg, tag), issued) := out
   return valid n msg && !issued.contains (msg, tag) && (tagFamily sk msg == tag)
-
-/-- Ordinary (fresh-message) adaptive chosen-message experiment on message domain `valid`: sample
-`sk ← BitString.sampleList n`, run `adversary n []` with `macSigningOracleOn`, and accept a valid
-message `msg` never queried to the tagging oracle together with `tag = tagFamily sk msg`. -/
-@[expose]
-noncomputable def macEufCmaGameOn (valid : ℕ → List Bool → Bool)
-    (tagFamily : List Bool → List Bool → List Bool) (adversary : Forger) (n : ℕ) :
-    ProbComp Bool := do
-  let sk ← BitString.sampleList n
-  let out ← (OracleComp.interpret
-    (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-      (macSigningOracleOn valid tagFamily n sk))
-    (adversary n [])).run []
-  let ((msg, tag), queried) := out
-  return valid n msg && !queried.contains msg && (tagFamily sk msg == tag)
 
 /-- Strong existential unforgeability under adaptive chosen-message attack on message domain `valid`
 ([BonehShoup2023], Attack Game 6.1 and Definition 6.2, printed pp. 218–219). -/
@@ -1589,92 +1559,6 @@ theorem macSufCmaOn_iff_macEufCmaOn (valid : ℕ → List Bool → Bool)
   · rw [eval_macSufCmaGameOn_eq_macEufCmaGameOn]
   · rw [← eval_macSufCmaGameOn_eq_macEufCmaGameOn]
 
-private noncomputable def prfRealLogHandlerOn (valid : ℕ → List Bool → Bool)
-    (tagFamily : List Bool → List Bool → List Bool) (n : ℕ) (sk : List Bool)
-    (q : Unit × List Bool) : StateT (List (List Bool) × Unit) PMF (List Bool) :=
-  fun s =>
-    (ProbOracleComp.runWith
-      (fun request (u : Unit) =>
-        (PMF.pure (prfOracleOn (valid n) tagFamily sk request.2)).map (·, u))
-      ((macLogHandlerOn valid id n q).run s.1) s.2).map (fun r => (r.1.1, r.1.2, r.2))
-
-private theorem run_macLogHandlerOn_eq_macSigningOracleOn
-    {valid : ℕ → List Bool → Bool} {tagFamily : List Bool → List Bool → List Bool}
-    (hlen : ∀ key query : List Bool, valid key.length query = true →
-      (tagFamily key query).length = key.length)
-    (n : ℕ) (sk : List Bool) (hsk : sk.length = n)
-    (prog : WordOracleComp Unit (List Bool × List Bool)) :
-    ProbComp.eval (OracleComp.interpret
-      (OracleComp.sumHandler ProbComp.unifFin (fun request =>
-        pure (prfOracleOn (valid n) tagFamily sk request.2)))
-      ((OracleComp.interpret
-        (OracleComp.sumHandler
-          (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-          (macLogHandlerOn valid id n))
-        prog).run [])) =
-    ProbComp.eval ((OracleComp.interpret
-      (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-        (macSigningOracleOn valid tagFamily n sk)) prog).run []) := by
-  have hfst := congrArg (PMF.map Prod.fst) (ProbOracleComp.runWith_readOnly
-    (fun request (_ : Unit) => PMF.pure (prfOracleOn (valid n) tagFamily sk request.2))
-    ((OracleComp.interpret
-      (OracleComp.sumHandler
-        (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-        (macLogHandlerOn valid id n))
-      prog).run []) ())
-  rw [PMF.map_comp] at hfst
-  erw [PMF.map_id] at hfst
-  simp only [ProbOracleComp.eval_interpret, ProbComp.eval_pure]
-  rw [← OracleComp.evalWith_eq_interpret, ← hfst, ProbOracleComp.runWith_run_interpret,
-    ProbOracleComp.eval_run_interpret_eq_runWith]
-  have hsim := ProbOracleComp.runWith_map_state
-    (oracle := prfRealLogHandlerOn valid tagFamily n sk)
-    (oracle' := fun q s => ProbComp.eval (macSigningOracleOn valid tagFamily n sk q s))
-    (represent := Prod.fst)
-    (step := fun ⟨⟨⟩, msg⟩ ⟨queried, ⟨⟩⟩ => by
-      dsimp only [prfRealLogHandlerOn]
-      rw [ProbOracleComp.runWith_eq_run_interpret]
-      unfold macLogHandlerOn macSigningOracleOn
-      dsimp only [prfOracleOn, StateT.run, id]
-      by_cases hv : valid n msg = true
-      · have hlenEq : (tagFamily sk msg).length = n := hsk ▸ hlen sk msg (hsk.symm ▸ hv)
-        simp only [hv, ↓reduceIte, Functor.map_map, OracleComp.interpret_map,
-          ProbOracleComp.interpret_query, ProbComp.eval_pure]
-        dsimp only [Functor.map, StateT.map]
-        simp only [List.take_of_length_le hlenEq.le, pmf_norm]
-      · simp only [Bool.eq_false_iff.mpr hv, Bool.false_eq_true, ↓reduceIte,
-          OracleComp.interpret_pure, ProbComp.eval_pure]
-        dsimp only [Pure.pure, StateT.pure]
-        simp only [PMF.pure_map])
-    prog ([], ())
-  unfold prfRealLogHandlerOn at hsim
-  simpa only [PMF.map_comp, Function.comp_def] using hsim
-
-/-- Against `prfRealGameOn valid tagFamily`, `macToPrfOnDistinguisher valid id adversary`
-has the exact output law of `macEufCmaGameOn valid tagFamily adversary` (and `macSufCmaGameOn`). -/
-theorem eval_prfRealGameOn_macToPrfOnDistinguisher {valid : ℕ → List Bool → Bool}
-    {tagFamily : List Bool → List Bool → List Bool}
-    (hlen : ∀ key query : List Bool, valid key.length query = true →
-      (tagFamily key query).length = key.length)
-    (adversary : Forger) (n : ℕ) :
-    ProbComp.eval (prfRealGameOn valid tagFamily (macToPrfOnDistinguisher valid id adversary) n) =
-      ProbComp.eval (macEufCmaGameOn valid tagFamily adversary n) := by
-  simp only [prfRealGameOn, ProbOracleComp.run, macEufCmaGameOn, macToPrfOnDistinguisher, id_eq,
-    OracleComp.interpret_bind, ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList]
-  refine PMF.bind_congr_on_support _ _ _ fun sk hsk => ?_
-  have hskLen : sk.length = n := BitString.length_of_mem_support_uniformList hsk
-  rw [run_macLogHandlerOn_eq_macSigningOracleOn hlen n sk hskLen (adversary n [])]
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨(msg, tag), queried⟩ _ => ?_
-  dsimp only
-  by_cases hcond : (valid n msg && !queried.contains msg) = true
-  · obtain ⟨hv, hfresh⟩ := (Bool.and_eq_true _ _).mp hcond
-    have htagLen : (tagFamily sk msg).length = n := hskLen ▸ hlen sk msg (hskLen.symm ▸ hv)
-    simp only [hv, hfresh, Bool.true_and, ↓reduceIte, Functor.map_map, OracleComp.interpret_map,
-      ProbOracleComp.interpret_query, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map,
-      prfOracleOn, List.take_of_length_le htagLen.le]
-  · simp only [Bool.eq_false_iff.mpr hcond, Bool.false_eq_true, ↓reduceIte, Bool.false_and,
-      OracleComp.interpret_pure, ProbComp.eval_pure]
-
 /-- Helper step after [BonehShoup2023], Section 6.3, proof of Theorem 6.2 (printed p. 224), not the
 standalone Theorem 6.2 endpoint (see `Cslib.Crypto.PseudorandomFunction.sufCma_prfMAC`): for every
 adaptive MAC forger `adversary` on `valid`, the strong `SUFCMA` forgery probability against
@@ -1692,7 +1576,8 @@ theorem succProbability_macSufCmaGameOn_le {valid : ℕ → List Bool → Bool}
         (ProbComp.eval (prfIdealGameOn valid id (macToPrfOnDistinguisher valid id adversary) n)) +
       (1 : ℝ≥0) / 2 ^ n := by
   rw [eval_macSufCmaGameOn_eq_macEufCmaGameOn,
-    ← eval_prfRealGameOn_macToPrfOnDistinguisher hlen adversary n, ← Game.advantage_pure_false]
+    ← eval_prfRealGameOn_macToPrfOnDistinguisher (outLen := id) hlen adversary n,
+    ← Game.advantage_pure_false]
   refine (Game.advantage_triangle _ _ _).trans (add_le_add le_rfl ?_)
   simpa only [Game.advantage_pure_false, id_eq] using
     succProbability_prfIdealGameOn_macToPrfOnDistinguisher_le valid id adversary n
