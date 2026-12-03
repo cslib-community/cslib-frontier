@@ -403,6 +403,28 @@ theorem liftMultiParty_map {m n : ℕ} {SubIn SubOut NQ NR α β : Type} (f : α
     liftMultiParty (NQ := NQ) (NR := NR) (f <$> program) = f <$> liftMultiParty program :=
   OracleComp.interpret_map _ _ _
 
+/-- Lifting a pure value through `liftMultiParty` yields the pure value. -/
+theorem liftMultiParty_pure {m n : ℕ} {SubIn SubOut NQ NR α : Type} (a : α) :
+    liftMultiParty (m := m) (n := n) (SubIn := SubIn) (SubOut := SubOut) (NQ := NQ) (NR := NR)
+      (pure a) = pure a :=
+  OracleComp.interpret_pure _ a
+
+/-- Lifting a bind through `liftMultiParty` distributes over the continuation. -/
+theorem liftMultiParty_bind {m n : ℕ} {SubIn SubOut NQ NR α β : Type}
+    (program : ProbOracleComp (multiPartySpec m n SubIn SubOut) α)
+    (k : α → ProbOracleComp (multiPartySpec m n SubIn SubOut) β) :
+    liftMultiParty (m := m) (n := n) (SubIn := SubIn) (SubOut := SubOut) (NQ := NQ) (NR := NR)
+      (program >>= k) = liftMultiParty program >>= fun a => liftMultiParty (k a) :=
+  OracleComp.interpret_bind _ program k
+
+/-- Lifting an embedded coin-sampling program through `liftMultiParty` leaves it unchanged. -/
+theorem liftMultiParty_sample {m n : ℕ} {SubIn SubOut NQ NR α : Type} (p : ProbComp α) :
+    liftMultiParty (m := m) (n := n) (SubIn := SubIn) (SubOut := SubOut) (NQ := NQ) (NR := NR)
+      (ProbOracleComp.sample p) = ProbOracleComp.sample p := by
+  rw [liftMultiParty]
+  erw [ProbOracleComp.interpret_sample]
+  exact (OracleComp.substitute_eq_interpret _ _).symm
+
 private theorem liftMultiSubNet_map {m n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR α β : Type}
     (j : Fin m) (f : α → β)
     (program : ProbOracleComp (netSpec (RoutedNetQ n SubIn NQ) (RoutedNetR SubOut NR)) α) :
@@ -416,13 +438,15 @@ private theorem liftSessionNet_map {m n : ℕ} {SubIn SubOut NQ NR α β : Type}
     liftSessionNet j (f <$> program) = f <$> liftSessionNet j program :=
   OracleComp.interpret_map _ _ _
 
-private theorem multiHybridWrap_handle_inl {m n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
+/-- Party-port activation of `multiHybridWrap M` lifts the underlying hybrid activation. -/
+theorem multiHybridWrap_handle_inl {m n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
     (M : Machine (multiPartySpec m n SubIn SubOut) (protocolSpec n In Out NetQ NetR))
     (p : Fin n × In) (s : M.State) :
     ((multiHybridWrap (NQ := NQ) (NR := NR) M).handle (.inl p)).run s =
       liftMultiParty ((M.handle (.inl p)).run s) := rfl
 
-private theorem multiHybridWrap_handle_inr_outer {m n : ℕ}
+/-- Outer network activation of `multiHybridWrap M` tags the reply with `Sum.inl`. -/
+theorem multiHybridWrap_handle_inr_outer {m n : ℕ}
     {In Out NetQ NetR SubIn SubOut NQ NR : Type}
     (M : Machine (multiPartySpec m n SubIn SubOut) (protocolSpec n In Out NetQ NetR))
     (q : NetQ) (s : M.State) :
@@ -431,7 +455,8 @@ private theorem multiHybridWrap_handle_inr_outer {m n : ℕ}
   change liftMultiParty ((Sum.inl <$> M.handle (.inr q)).run s) = _
   rw [StateT.run_map, liftMultiParty_map]
 
-private theorem multiHybridWrap_handle_inr_sub {m n : ℕ}
+/-- Subroutine network activation of `multiHybridWrap M` forwards directly to session `j`. -/
+theorem multiHybridWrap_handle_inr_sub {m n : ℕ}
     {In Out NetQ NetR SubIn SubOut NQ NR : Type}
     (M : Machine (multiPartySpec m n SubIn SubOut) (protocolSpec n In Out NetQ NetR))
     (j : Fin m) (q : NQ) (s : M.State) :
