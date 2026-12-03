@@ -14,7 +14,8 @@ import Mathlib.Data.Finset.Basic
 /-!
 # Variable-length alternating round protocols and bit-preserving normalization
 
-This file defines variable-length prefix-free binary message trees (`Cslib.Communication.BitTree`)
+This file defines variable-length prefix-free binary message trees (`Cslib.Communication.BitTree`,
+with prefix-free heavy-leaf averaging `Cslib.Communication.BitTree.exists_leaf_subset_card_ge`)
 and deterministic `k`-round strictly alternating two-party protocols
 (`Cslib.Communication.AlternatingProtocol`), together with a bit-preserving bridge
 `Cslib.Communication.AlternatingProtocol.exists_ofProtocol` from `Cslib.Communication.Protocol`.
@@ -147,57 +148,57 @@ theorem HasLeaf.add_le_maxDepthAdd {T : BitTree X α} {d : ℕ} {a : α}
     simp only [maxDepthAdd_branch]
     omega
 
-protected theorem maxWith_mono {f g : α → ℕ} (h : ∀ a, f a ≤ g a) (T : BitTree X α) :
+private theorem maxWith_mono {f g : α → ℕ} (h : ∀ a, f a ≤ g a) (T : BitTree X α) :
     T.maxWith f ≤ T.maxWith g := by
   induction T with
   | leaf a => exact h a
   | branch _ _ _ ih₀ ih₁ => exact max_le_max ih₀ ih₁
 
-protected theorem maxDepthAdd_mono {f g : α → ℕ} (h : ∀ a, f a ≤ g a) (T : BitTree X α) :
+private theorem maxDepthAdd_mono {f g : α → ℕ} (h : ∀ a, f a ≤ g a) (T : BitTree X α) :
     T.maxDepthAdd f ≤ T.maxDepthAdd g := by
   induction T with
   | leaf a => exact h a
   | branch _ _ _ ih₀ ih₁ => exact Nat.succ_le_succ (max_le_max ih₀ ih₁)
 
-protected theorem maxWith_le_of_all {P : α → Prop} {f g : α → ℕ}
+private theorem maxWith_le_of_all {P : α → Prop} {f g : α → ℕ}
     (h : ∀ a, P a → f a ≤ g a) {T : BitTree X α} (hT : T.All P) :
     T.maxWith f ≤ T.maxWith g := by
   induction T with
   | leaf a => exact h a hT
   | branch _ _ _ ih₀ ih₁ => exact max_le_max (ih₀ hT.left) (ih₁ hT.right)
 
-protected theorem maxDepthAdd_le_of_all {P : α → Prop} {f g : α → ℕ}
+private theorem maxDepthAdd_le_of_all {P : α → Prop} {f g : α → ℕ}
     (h : ∀ a, P a → f a ≤ g a) {T : BitTree X α} (hT : T.All P) :
     T.maxDepthAdd f ≤ T.maxDepthAdd g := by
   induction T with
   | leaf a => exact h a hT
   | branch _ _ _ ih₀ ih₁ => exact Nat.succ_le_succ (max_le_max (ih₀ hT.left) (ih₁ hT.right))
 
-protected theorem maxDepthAdd_add_const (f : α → ℕ) (c : ℕ) (T : BitTree X α) :
+private theorem maxDepthAdd_add_const (f : α → ℕ) (c : ℕ) (T : BitTree X α) :
     T.maxDepthAdd (fun a ↦ f a + c) = T.maxDepthAdd f + c := by
   induction T with
   | leaf _ => rfl
   | branch _ _ _ ih₀ ih₁ => simp only [maxDepthAdd_branch, ih₀, ih₁]; omega
 
-protected theorem maxWith_add_const (f : α → ℕ) (c : ℕ) (T : BitTree X α) :
+private theorem maxWith_add_const (f : α → ℕ) (c : ℕ) (T : BitTree X α) :
     T.maxWith (fun a ↦ f a + c) = T.maxWith f + c := by
   induction T with
   | leaf _ => rfl
   | branch _ _ _ ih₀ ih₁ => simp only [maxWith_branch, ih₀, ih₁]; omega
 
-protected theorem maxWith_le_maxDepthAdd (f : α → ℕ) (T : BitTree X α) :
+private theorem maxWith_le_maxDepthAdd (f : α → ℕ) (T : BitTree X α) :
     T.maxWith f ≤ T.maxDepthAdd f := by
   induction T with
   | leaf _ => exact le_rfl
   | branch _ _ _ ih₀ ih₁ => simp only [maxWith_branch, maxDepthAdd_branch]; omega
 
-protected theorem maxDepthAdd_two_mul_le (f : α → ℕ) (T : BitTree X α) :
+private theorem maxDepthAdd_two_mul_le (f : α → ℕ) (T : BitTree X α) :
     T.maxDepthAdd (fun a ↦ 2 * f a) ≤ 2 * T.maxDepthAdd f := by
   induction T with
   | leaf _ => exact le_rfl
   | branch _ _ _ ih₀ ih₁ => simp only [maxDepthAdd_branch]; omega
 
-protected theorem maxWith_two_add_two_mul_le (f : α → ℕ) {T : BitTree X α} (hb : T.IsBranch) :
+private theorem maxWith_two_add_two_mul_le (f : α → ℕ) {T : BitTree X α} (hb : T.IsBranch) :
     T.maxWith (fun a ↦ 2 + 2 * f a) ≤ 2 * T.maxDepthAdd f := by
   cases T with
   | leaf => exact hb.elim
@@ -250,26 +251,12 @@ namespace AlternatingProtocol
 
 variable {X Y : Type u} {Z : Type w}
 
-/-- Construct a `0`-round protocol where the first speaker outputs `out x` with no communication. -/
-def output (out : X → Z) : AlternatingProtocol X Y Z 0 := out
-
-/-- Construct a `(k + 1)`-round protocol whose first message tree is `msg`. -/
-def round {k : ℕ} (msg : BitTree X (AlternatingProtocol Y X Z k)) :
-    AlternatingProtocol X Y Z (k + 1) := msg
-
 /-- Run a `k`-round protocol when the first speaker holds `x : X` and the second holds `y : Y`. -/
 def run : {X Y : Type u} → {k : ℕ} → AlternatingProtocol X Y Z k → X → Y → Z
   | _, _, 0, out, x, _ => out x
   | _, _, _ + 1, msg, x, y => run (msg.eval x) y x
 
-@[simp]
-theorem run_output (out : X → Z) (x : X) (y : Y) : (output (Y := Y) out).run x y = out x := rfl
-
 theorem run_zero (P : AlternatingProtocol X Y Z 0) (x : X) (y : Y) : P.run x y = P x := rfl
-
-@[simp]
-theorem run_round {k : ℕ} (msg : BitTree X (AlternatingProtocol Y X Z k)) (x : X) (y : Y) :
-    (round msg).run x y = (msg.eval x).run y x := rfl
 
 theorem run_succ {k : ℕ} (P : AlternatingProtocol X Y Z (k + 1)) (x : X) (y : Y) :
     P.run x y = (BitTree.eval P x).run y x := rfl
@@ -278,13 +265,6 @@ theorem run_succ {k : ℕ} (P : AlternatingProtocol X Y Z (k + 1)) (x : X) (y : 
 def comm : {X Y : Type u} → {k : ℕ} → AlternatingProtocol X Y Z k → ℕ
   | _, _, 0, _ => 0
   | _, _, _ + 1, msg => msg.maxDepthAdd comm
-
-@[simp]
-theorem comm_output (out : X → Z) : (output (Y := Y) out).comm = 0 := rfl
-
-@[simp]
-theorem comm_round {k : ℕ} (msg : BitTree X (AlternatingProtocol Y X Z k)) :
-    (round msg).comm = msg.maxDepthAdd comm := rfl
 
 /-- Every round transmits at least one bit (no zero-bit `BitTree.leaf` rounds). -/
 def NonEmptyRounds : {X Y : Type u} → {k : ℕ} → AlternatingProtocol X Y Z k → Prop
@@ -430,21 +410,21 @@ private theorem maxDepthAdd_ofProtocolStep_le {X Y : Type u} {Z : Type w} (k : �
 private def ofProtocolAux {Z : Type w} :
     (k : ℕ) → {X Y : Type u} → (p : Protocol X Y Z) → notStartsWithBob p → p.depth ≤ k + 1 →
       AlternatingProtocol X Y Z k
-  | 0, _, _, .output z, _, _ => output fun _ ↦ z
+  | 0, _, _, .output z, _, _ => fun _ ↦ z
   | 0, _, _, .alice s p₀ p₁, _, hd =>
-      output fun x ↦ cond (s x)
+      fun x ↦ cond (s x)
         (extractOutput p₁ (by simp only [Protocol.depth_alice] at hd; omega))
         (extractOutput p₀ (by simp only [Protocol.depth_alice] at hd; omega))
   | 0, _, _, .bob _ _ _, hnb, _ => hnb.elim
   | k + 1, _, _, .bob _ _ _, hnb, _ => hnb.elim
   | k + 1, _, _, .output z, _, _ =>
-      round (.leaf (ofProtocolAux k (.output z) trivial (Nat.zero_le _)))
+      .leaf (ofProtocolAux k (.output z) trivial (Nat.zero_le _))
   | k + 1, _, _, .alice s p₀ p₁, _, hd =>
-      round (.branch s
+      .branch s
         (ofProtocolStep k (fun q hq hqd ↦ ofProtocolAux k q hq hqd) p₀
           (by simp only [Protocol.depth_alice] at hd; omega))
         (ofProtocolStep k (fun q hq hqd ↦ ofProtocolAux k q hq hqd) p₁
-          (by simp only [Protocol.depth_alice] at hd; omega)))
+          (by simp only [Protocol.depth_alice] at hd; omega))
 
 private theorem ofProtocolAux_spec {Z : Type w} :
     ∀ (k : ℕ) {X Y : Type u} (p : Protocol X Y Z) (hnb : notStartsWithBob p)
@@ -454,7 +434,7 @@ private theorem ofProtocolAux_spec {Z : Type w} :
   | 0, _, _, .output _, _, _ => ⟨le_rfl, fun _ _ ↦ rfl⟩
   | 0, _, _, .alice s p₀ p₁, _, _ =>
       ⟨Nat.zero_le _, fun x y ↦ by
-        simp only [ofProtocolAux, run_output, Protocol.run_alice]
+        simp only [ofProtocolAux, run, Protocol.run_alice]
         cases s x <;> exact extractOutput_eq_run _ _ x y⟩
   | 0, _, _, .bob _ _ _, hnb, _ => hnb.elim
   | k + 1, _, _, .bob _ _ _, hnb, _ => hnb.elim
@@ -468,9 +448,9 @@ private theorem ofProtocolAux_spec {Z : Type w} :
       have h₁ := maxDepthAdd_ofProtocolStep_le k (fun q hq hqd ↦ ofProtocolAux k q hq hqd)
         (fun q hq hqd ↦ (ofProtocolAux_spec k q hq hqd).left) p₁
         (by simp only [Protocol.depth_alice] at hd; omega)
-      refine ⟨by simp only [ofProtocolAux, comm_round, BitTree.maxDepthAdd_branch,
+      refine ⟨by simp only [ofProtocolAux, comm, BitTree.maxDepthAdd_branch,
         Protocol.depth_alice]; omega, fun x y ↦ ?_⟩
-      simp only [ofProtocolAux, run_round, BitTree.eval_branch, Protocol.run_alice]
+      simp only [ofProtocolAux, run, BitTree.eval_branch, Protocol.run_alice]
       cases s x <;> exact eval_ofProtocolStep_run k (fun q hq hqd ↦ ofProtocolAux k q hq hqd)
         (fun q hq hqd ↦ (ofProtocolAux_spec k q hq hqd).right) _ _ x y
 
@@ -499,10 +479,10 @@ theorem exists_ofProtocol {X Y : Type u} {Z : Type w} (k : ℕ)
       have hsw : (Protocol.bob s p₀ p₁ : Protocol X Y Z).swap.depth ≤ k' + 1 := by
         simpa only [Protocol.depth_swap] using hd
       obtain ⟨hc, hr⟩ := ofProtocolAux_spec k' (Protocol.bob s p₀ p₁).swap trivial hsw
-      refine ⟨round (.leaf (ofProtocolAux k' (Protocol.bob s p₀ p₁).swap trivial hsw)), ?_, ?_⟩
-      · simpa only [comm_round, BitTree.maxDepthAdd_leaf, Protocol.depth_swap] using hc
+      refine ⟨.leaf (ofProtocolAux k' (Protocol.bob s p₀ p₁).swap trivial hsw), ?_, ?_⟩
+      · simpa only [comm, BitTree.maxDepthAdd_leaf, Protocol.depth_swap] using hc
       · intro x y
-        simpa only [run_round, BitTree.eval_leaf, Protocol.run_swap] using hr y x
+        simpa only [run, BitTree.eval_leaf, Protocol.run_swap] using hr y x
 
 end AlternatingProtocol
 

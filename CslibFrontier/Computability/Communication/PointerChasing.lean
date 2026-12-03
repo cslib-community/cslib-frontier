@@ -340,15 +340,6 @@ theorem exists_fixedSet_all_alive {ι α : Type*} [Fintype ι] [Fintype α] [Non
             mul_le_mul_of_nonneg_left hB₁_dens (by positivity)
         _ ≤ unfixedDensity B' F' := hF'_dens
 
-private theorem card_filter_mem_eq_sum {n : ℕ} (A : Finset (Fin n → Fin n)) (p₀ : Fin n)
-    (S : Finset (Fin n)) :
-    (A.filter fun a ↦ a p₀ ∈ S).card = ∑ i ∈ S, (A.filter fun a ↦ a p₀ = i).card := by
-  rw [← Finset.card_biUnion fun i _ j _ hij ↦
-    Finset.disjoint_filter.mpr fun _ _ h1 h2 ↦ hij (h1.symm.trans h2)]
-  congr 1; ext a
-  simp only [Finset.mem_filter, Finset.mem_biUnion]
-  exact ⟨fun ⟨ha, hS⟩ ↦ ⟨a p₀, hS, ha, rfl⟩, fun ⟨_, hS, ha, h⟩ ↦ ⟨ha, h ▸ hS⟩⟩
-
 /-- If `A[p₀]` is alive and `|F'| ≤ n / 4`, then `Pr_{a ∈ A}[a[p₀] ∈ F'] ≤ 1 / 2`, so some unfixed
 pointer `i ∉ F'` satisfies `Pr_{a ∈ A}[a[p₀] = i] ≥ 1 / (2 n)` [Viola2025, p. 2]. -/
 private theorem exists_alive_fiber_card_ge {n : ℕ} (hn : 0 < n)
@@ -359,7 +350,7 @@ private theorem exists_alive_fiber_card_ge {n : ℕ} (hn : 0 < n)
   have hApos : (0 : ℝ) < A.card := Nat.cast_pos.mpr halive.left.card_pos
   have hnpos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
   have hin : ((A.filter fun a ↦ a p₀ ∈ F').card : ℝ) ≤ (A.card : ℝ) / 2 := by
-    rw [card_filter_mem_eq_sum, Nat.cast_sum]
+    rw [← Finset.sum_card_fiberwise_eq_card_filter, Nat.cast_sum]
     calc ∑ i ∈ F', ((A.filter fun a ↦ a p₀ = i).card : ℝ)
         ≤ ∑ _ ∈ F', (2 * (A.card : ℝ) / n) := Finset.sum_le_sum fun i _ ↦ by
           have hv := halive.right i
@@ -375,7 +366,7 @@ private theorem exists_alive_fiber_card_ge {n : ℕ} (hn : 0 < n)
         A.card := by
       simpa only [Finset.mem_compl] using
         Finset.card_filter_add_card_filter_not (s := A) fun a ↦ a p₀ ∈ F'
-    rw [← Nat.cast_sum, ← card_filter_mem_eq_sum]
+    rw [← Nat.cast_sum, Finset.sum_card_fiberwise_eq_card_filter]
     linarith [show ((A.filter fun a ↦ a p₀ ∈ F').card : ℝ) +
       (A.filter fun a ↦ a p₀ ∈ F'ᶜ).card = A.card by exact_mod_cast hsplit]
   by_contra! hno
@@ -409,7 +400,8 @@ private theorem exists_ne_of_isAlive_of_isBalancedBit {n : ℕ} (hn : 0 < n)
   have hA_card : (A.card : ℝ) = ∑ v ∈ Sc, ((A.filter fun a ↦ a p₀ = v).card : ℝ) := by
     have hfilt : (A.filter fun a ↦ a p₀ ∈ Sc) = A :=
       Finset.filter_true_of_mem fun a ha ↦ Finset.mem_filter.mpr ⟨Finset.mem_univ _, hall a ha⟩
-    exact_mod_cast hfilt ▸ card_filter_mem_eq_sum A p₀ Sc
+    exact_mod_cast hfilt ▸ (Finset.sum_card_fiberwise_eq_card_filter (s := A) (t := Sc)
+      (g := fun a ↦ a p₀)).symm
   have hlt : (A.card : ℝ) < A.card :=
     calc (A.card : ℝ) = ∑ v ∈ Sc, ((A.filter fun a ↦ a p₀ = v).card : ℝ) := hA_card
       _ < ∑ _ ∈ Sc, 2 * (A.card : ℝ) / n := Finset.sum_lt_sum_of_nonempty hSc_ne fun v _ ↦ by

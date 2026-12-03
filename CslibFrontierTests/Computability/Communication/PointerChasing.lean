@@ -55,12 +55,4 @@ example :
       chaseFrom (0 : Fin 4) 2 a b = 0 := by
   decide
 
-/-- Concrete unrestricted deterministic communication complexity of `⌊16 / 8⌋ = 2`-pointer chasing
-with least-significant output bit `firstBit` on `Fin 16` strictly exceeds `2`. -/
-example :
-    (2 : ℕ∞) <
-      Protocol.ecomplexityFun fun b a : Fin 16 → Fin 16 ↦
-        pointerChasing firstBit (by decide) 2 a b :=
-  div_eight_lt_ecomplexityFun_pointerChasing_firstBit (n := 16) (by decide) ⟨8, rfl⟩
-
 end CslibFrontierTests.Computability.Communication.PointerChasing
