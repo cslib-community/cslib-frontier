@@ -9909,6 +9909,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.TermSums
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.FirstWriteTable
 public import CslibFrontier.Computability.MCSP.AntiChecker.Generator
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.StateFlags
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Loop
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Query
 public import CslibFrontier.Computability.WordRAM.Footprint
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Reduction
@@ -10898,6 +10899,7 @@ public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Canonic
 public import CslibFrontier.GameTheory.Strategic.Potential
 public import CslibFrontier.Computability.PCP.LocalTest.Repetition
 public import CslibFrontier.Computability.Complexity.ProofSystem.Exhaustive
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Loop
 public import CslibFrontier.Foundations.Geometry.Polygonal.AngleOrder
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.AffineControllerLupanov
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Clear

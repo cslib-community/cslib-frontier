@@ -515,7 +515,8 @@ public theorem tsum_toOuterMeasure_compl_iterateWhile_le {tm : MultiTapePTM k Bo
     rw [hload, PMF.tsum_pure_mul, ite_eq_left hr₀]
     have hstart : Sequential.start (U.seq fin) r₀ = Sequential.left fin (startU [] w₀) :=
       Config.ext (by simp [r₀, Sequential.start, Sequential.left, startU, runConfig, U,
-        MultiTapePTM.repeatUntilBlank, withState_wordsCfg, mapState_wordsCfg, handOver])
+        MultiTapePTM.repeatUntilBlank, MultiTapeMachine.repeatUntilBlank, withState_wordsCfg,
+        mapState_wordsCfg, handOver])
         (Subsingleton.elim _ _)
     rw [hstart, Set.preimage_compl]
     refine (toOuterMeasure_compl_seq_le U fin (good := Sequential.right ⁻¹' good)

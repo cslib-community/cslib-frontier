@@ -43,6 +43,7 @@ public section
 namespace Turing.MultiTapePTM
 
 open Cslib Cslib.Probability MultiTapeMachine MultiTapeTM
+open MultiTapeMachine.RepeatUntilBlank (runConfig)
 open scoped ENNReal
 
 variable {k : ℕ} {State : Type} {x : List Bool}
