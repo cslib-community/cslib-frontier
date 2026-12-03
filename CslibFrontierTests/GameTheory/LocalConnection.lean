@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Acyclic
 import CslibFrontier.GameTheory.NetworkFormation.LocalConnection
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
@@ -124,10 +125,7 @@ theorem socialCost_eq_eleven_of_isPureNash_fin3 {s : Profile (Fin 3)}
     socialCost (3 / 2) s = 11 := by
   let G := formedGraph s
   have hc : G.Connected := hs.connected
-  have hm_ge : 2 ≤ G.edgeSet.ncard := by
-    have h1 := hc.card_vert_le_card_edgeSet_add_one
-    rw [Nat.card_eq_fintype_card, Fintype.card_fin, Nat.card_coe_set_eq] at h1
-    omega
+  have hm_ge : 2 ≤ G.edgeSet.ncard := hc.card_sub_one_le_ncard_edgeSet
   have hm_le : G.edgeSet.ncard ≤ 3 := by
     rw [ncard_edgeSet_eq_card_edgeFinset]
     exact G.card_edgeFinset_le_card_choose_two.trans (by decide)

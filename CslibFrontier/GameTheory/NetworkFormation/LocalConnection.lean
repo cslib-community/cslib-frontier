@@ -14,6 +14,7 @@ public import Mathlib.Basic.Real.ENatENNReal
 public import Mathlib.Combinatorics.SimpleGraph.Diam
 public import Mathlib.Combinatorics.SimpleGraph.Finite
 public import Mathlib.Combinatorics.SimpleGraph.Star
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Acyclic
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Metric
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 import Mathlib.Data.Fintype.EquivFin
@@ -656,12 +657,6 @@ theorem le_networkCost_of_preconnected {α : ℝ} {G : SimpleGraph V} (hc : G.Pr
   push_cast at hnat
   rw [networkCost_def]; linarith
 
-private theorem card_sub_one_le_ncard_edgeSet {G : SimpleGraph V} (hc : G.Connected) :
-    Fintype.card V - 1 ≤ G.edgeSet.ncard := by
-  have h1 := hc.card_vert_le_card_edgeSet_add_one
-  rw [Nat.card_eq_fintype_card, Nat.card_coe_set_eq] at h1
-  omega
-
 /-- **Optimal network for `α ≥ 2`** ([TardosWexler2007], Lemma 19.1, p. 490): for `α ≥ 2`, any star
 `starGraph r` minimizes `networkECost α` over all networks. -/
 theorem isOptimalNetwork_starGraph {α : ℝ} (hα : 2 ≤ α) (r : V) :
@@ -675,7 +670,7 @@ theorem isOptimalNetwork_starGraph {α : ℝ} (hα : 2 ≤ α) (r : V) :
       ENNReal.ofReal_le_ofReal_iff (networkCost_nonneg hα₀ G'), networkCost_starGraph]
     have hlow := le_networkCost_of_preconnected (α := α) hc.preconnected
     have hmul :=
-      mul_le_mul_of_nonneg_left (Nat.cast_le.mpr (card_sub_one_le_ncard_edgeSet hc))
+      mul_le_mul_of_nonneg_left (Nat.cast_le.mpr hc.card_sub_one_le_ncard_edgeSet)
         (by linarith : 0 ≤ α - 2)
     have hcast : (Fintype.card V : ℝ) = ((Fintype.card V - 1 : ℕ) : ℝ) + 1 := by
       exact_mod_cast (Nat.sub_add_cancel (Fintype.card_pos (α := V))).symm
@@ -741,7 +736,7 @@ theorem edge_add_dist_le_networkCost_of_connected {α : ℝ} (hα₀ : 0 ≤ α)
       _ ≤ ∑ u : V, ∑ v : V, G'.dist u v := sum_le_sum fun u _ => hu u
   have hdist_real : (Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ) ≤
       ∑ u : V, ∑ v : V, (G'.dist u v : ℝ) := by exact_mod_cast hdist
-  have hmul := mul_le_mul_of_nonneg_left (Nat.cast_le.mpr (card_sub_one_le_ncard_edgeSet hc)) hα₀
+  have hmul := mul_le_mul_of_nonneg_left (Nat.cast_le.mpr hc.card_sub_one_le_ncard_edgeSet) hα₀
   rw [networkCost_def]; linarith
 
 /-- Exact star-to-clique ratio `(4n² - 6n + 2) / (3n² - 3n)` at the threshold `α = 1`
@@ -1253,7 +1248,7 @@ theorem NoDoubleEdges.isPureNash_of_formedGraph_eq_starGraph {α : ℝ} (hα : 1
     rw [hnd.sum_card_neighbors_eq, hG,
       Nat.eq_sub_of_add_eq (isTree_starGraph r).ncard_edgeSet_add_one, Nat.card_eq_fintype_card]
     have hc := (formedGraph s').connected_iff_exists_forall_reachable.mpr ⟨u, hr⟩
-    exact (card_sub_one_le_ncard_edgeSet hc).trans (ncard_edgeSet_formedGraph_le s')
+    exact hc.card_sub_one_le_ncard_edgeSet.trans (ncard_edgeSet_formedGraph_le s')
   have hcard : ((s u).neighbors.card : ℝ) ≤ a.neighbors.card := Nat.cast_le.mpr (by
     simp_rw [s', Function.apply_update (fun v (l : LinkSet V v) => l.neighbors.card)] at hsum
     rwa [sum_update_of_mem (mem_univ u), sum_eq_add_sum_sdiff_singleton_of_mem (mem_univ u),

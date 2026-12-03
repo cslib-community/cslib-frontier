@@ -229,10 +229,8 @@ theorem isOptimalNetwork_iff_exists_starGraph_of_two_lt [Nonempty V] {α : ℝ} 
       networkECost_eq_ofReal_of_connected hα₀ (connected_starGraph r₀),
       ENNReal.ofReal_le_ofReal_iff (networkCost_nonneg hα₀ _)] at hleE
     have hlow := le_networkCost_of_preconnected (α := α) hconn.preconnected
-    have hconn_card := hconn.card_vert_le_card_edgeSet_add_one
-    rw [Nat.card_eq_fintype_card, Nat.card_coe_set_eq] at hconn_card
     have hm_ge : ((Fintype.card V - 1 : ℕ) : ℝ) ≤ (G.edgeSet.ncard : ℝ) :=
-      Nat.cast_le.mpr (by omega)
+      Nat.cast_le.mpr hconn.card_sub_one_le_ncard_edgeSet
     rw [networkCost_starGraph_eq_diam_form] at hleE
     have hm_eq : G.edgeSet.ncard = Fintype.card V - 1 :=
       Nat.cast_injective (by nlinarith : (G.edgeSet.ncard : ℝ) = _)
@@ -427,10 +425,8 @@ theorem IsPureNash.socialCost_le_four_thirds_mul_of_lt_two {α : ℝ} (hα₀ : 
       have hc := hs.connected
       have heq := (networkCost_eq_iff_diam_le_two (α := α) hc.preconnected).mpr
         (hs.dist_le_two_of_lt_two hα₀ hα)
-      have hconn_card := hc.card_vert_le_card_edgeSet_add_one
-      rw [Nat.card_eq_fintype_card, Nat.card_coe_set_eq] at hconn_card
       have hm_ge : ((Fintype.card V - 1 : ℕ) : ℝ) ≤ ((formedGraph s).edgeSet.ncard : ℝ) :=
-        Nat.cast_le.mpr (by omega)
+        Nat.cast_le.mpr hc.card_sub_one_le_ncard_edgeSet
       have hle_star : socialCost α s ≤ socialCost α (starCenterProfile r) := by
         rw [hs.socialCost_eq_networkCost hα₀, heq,
           (noDoubleEdges_starCenterProfile r).socialCost_eq_networkCost,

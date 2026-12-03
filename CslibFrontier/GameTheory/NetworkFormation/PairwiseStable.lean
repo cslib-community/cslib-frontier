@@ -329,18 +329,9 @@ theorem isPairwiseStable_starGraph {α : ℝ} (hα : 1 ≤ α) (r : V) :
     have hur : u ≠ r := fun h => hnadj (h ▸ starGraph_adj_center_iff.mpr huv)
     let G' := addEdge (starGraph r) u v
     have hc' : G'.Connected := hc.mono (le_addEdge _ _ _)
-    have hpos : 0 < playerCost α (starGraph r) u := by
-      rw [playerCost_def]
-      have h1 : (1 : ℝ) ≤ ∑ w : V, ((starGraph r).dist u w : ℝ) :=
-        calc (1 : ℝ) = ((starGraph r).dist u r : ℝ) := by
-              rw [dist_eq_one_iff_adj.mpr (starGraph_center_adj' hur.symm), Nat.cast_one]
-          _ ≤ ∑ w : V, ((starGraph r).dist u w : ℝ) :=
-              single_le_sum (fun _ _ => Nat.cast_nonneg _) (mem_univ r)
-      have : 0 ≤ α * (((starGraph r).neighborSet u).ncard : ℝ) := by positivity
-      linarith
     rw [playerECost_eq_ofReal_of_connected hα₀ hc' u,
       playerECost_eq_ofReal_of_connected hα₀ hc u,
-      ENNReal.ofReal_lt_ofReal_iff hpos] at hlt
+      ENNReal.ofReal_lt_ofReal_iff_of_nonneg (playerCost_nonneg hα₀ G' u)] at hlt
     exfalso
     have hdeg : (G'.neighborSet u).ncard = ((starGraph r).neighborSet u).ncard + 1 :=
       ncard_neighborSet_addEdge huv hnadj
