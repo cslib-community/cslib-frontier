@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.ZMod.CRTUnits
 public import CslibFrontier.Probability.Uniform
 public import Mathlib.Algebra.Group.Subgroup.Even
 public import Mathlib.Data.ZMod.Units
+import CslibFrontier.Foundations.Algebra.Group.PowerResidue
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Data.Nat.Prime.Basic
@@ -204,51 +205,14 @@ theorem rthResidueFinset_nonempty (n r : ℕ) [NeZero n] :
     (rthResidueFinset n r).Nonempty :=
   ⟨1, (mem_rthResidueFinset_iff n r 1).mpr (isRthResidue_one n r)⟩
 
-/-! ### Private finite-group helpers -/
-
-/-- In a finite cyclic group `G` with `r ∣ Fintype.card G`, an element `g` is an `r`-th power iff
-`g ^ (Fintype.card G / r) = 1`. -/
-private theorem exists_pow_eq_iff_of_isCyclic {G : Type*} [CommGroup G] [Fintype G] [IsCyclic G]
-    {r : ℕ} (hr : r ∣ Fintype.card G) (g : G) :
-    (∃ a : G, a ^ r = g) ↔ g ^ (Fintype.card G / r) = 1 := by
-  have heq : (powMonoidHom r : G →* G).range =
-      (powMonoidHom (Fintype.card G / r) : G →* G).ker := by
-    rw [IsCyclic.subgroup_eq_iff_card_eq, IsCyclic.card_powMonoidHom_range,
-      IsCyclic.card_powMonoidHom_ker, Nat.card_eq_fintype_card, Nat.gcd_eq_right hr,
-      Nat.gcd_eq_right (Nat.div_dvd_of_dvd hr)]
-  exact SetLike.ext_iff.mp heq g
-
-/-- In a finite commutative group `G`, if `r` is coprime to `Fintype.card G`, every element is an
-`r`-th power. -/
-private theorem exists_pow_eq_of_coprime_card {G : Type*} [CommGroup G] [Fintype G]
-    {r : ℕ} (hcop : r.Coprime (Fintype.card G)) (g : G) :
-    ∃ a : G, a ^ r = g := by
-  refine ⟨g ^ r.gcdA (Fintype.card G), ?_⟩
-  rw [← zpow_natCast, ← zpow_mul, mul_comm]
-  have hbez : (r : ℤ) * r.gcdA (Fintype.card G) =
-      1 - (Fintype.card G : ℤ) * r.gcdB (Fintype.card G) := by
-    have h := Nat.gcd_eq_gcd_ab r (Fintype.card G)
-    rw [hcop.gcd_eq_one] at h
-    omega
-  rw [hbez, zpow_sub, zpow_one, zpow_mul, zpow_natCast, pow_card_eq_one, one_zpow, inv_one,
-    mul_one]
-
 /-- If distinct primes `p ≠ q` both satisfy `r ∣ p - 1` and `r ∣ q - 1`, then every unit
 `z : (ZMod (p * q))ˣ` satisfies `z ^ ((p - 1) * (q - 1) / r) = 1`. -/
 theorem pow_totient_div_eq_one_of_dvd_q_sub_one {p q r : ℕ}
     (hp : p.Prime) (hq : q.Prime) (hpq : p ≠ q)
     (hrp : r ∣ p - 1) (hrq : r ∣ q - 1) (z : (ZMod (p * q))ˣ) :
-    z ^ ((p - 1) * (q - 1) / r) = 1 := by
-  have : Fact p.Prime := ⟨hp⟩
-  have : Fact q.Prime := ⟨hq⟩
-  have hcop : p.Coprime q := (Nat.coprime_primes hp hq).mpr hpq
-  apply (ZMod.unitsChineseRemainder hcop).injective
-  rw [map_pow, map_one]
-  refine Prod.ext ?_ ?_
-  · rw [Prod.fst_one, Prod.pow_fst, Nat.mul_div_assoc (p - 1) hrq, pow_mul,
-      ZMod.units_pow_card_sub_one_eq_one, one_pow]
-  · rw [Prod.snd_one, Prod.pow_snd, ← Nat.div_mul_right_comm hrp (q - 1),
-      mul_comm ((p - 1) / r) (q - 1), pow_mul, ZMod.units_pow_card_sub_one_eq_one, one_pow]
+    z ^ ((p - 1) * (q - 1) / r) = 1 :=
+  ZMod.units_pow_eq_one_of_sub_one_dvd hp hq hpq ⟨(q - 1) / r, Nat.mul_div_assoc _ hrq⟩
+    ⟨(p - 1) / r, by rw [← Nat.div_mul_right_comm hrp, mul_comm]⟩ z
 
 /-- If `r ∣ p - 1` and `r ∣ (p - 1) / r` (violating `Nat.Coprime r ((p - 1) / r)`), then
 `y ^ ((p - 1) * (q - 1) / r)` is itself an `r`-th residue modulo `p * q` for every unit `y`. -/
@@ -293,21 +257,13 @@ theorem decryptRaw_eq_some_zero_of_isRthResidue {p q r : ℕ}
     (hp : p.Prime) (hq : q.Prime) (hpq : p ≠ q) (hr0 : 0 < r) (hrp : r ∣ p - 1)
     {y : (ZMod (p * q))ˣ} (hy : IsRthResidue (p * q) r y) (m : ℕ) (u : (ZMod (p * q))ˣ) :
     decryptRaw y r ((p - 1) * (q - 1) / r) (encrypt y r m u) = some 0 := by
-  have : NeZero (p * q) := ⟨Nat.mul_ne_zero hp.ne_zero hq.ne_zero⟩
-  have hcop : p.Coprime q := (Nat.coprime_primes hp hq).mpr hpq
-  have hcard : Fintype.card (ZMod (p * q))ˣ = (p - 1) * (q - 1) := by
-    rw [ZMod.card_units_eq_totient, Nat.totient_mul hcop, Nat.totient_prime hp,
-      Nat.totient_prime hq]
-  have hdvd : r ∣ (p - 1) * (q - 1) := dvd_mul_of_dvd_left hrp (q - 1)
-  have hmul : r * ((p - 1) * (q - 1) / r) = (p - 1) * (q - 1) := Nat.mul_div_cancel' hdvd
+  have hpow : ∀ v : (ZMod (p * q))ˣ, (v ^ r) ^ ((p - 1) * (q - 1) / r) = 1 := fun v => by
+    rw [← pow_mul, Nat.mul_div_cancel' (dvd_mul_of_dvd_left hrp (q - 1))]
+    exact ZMod.units_pow_eq_one_of_sub_one_dvd hp hq hpq (dvd_mul_right _ _) (dvd_mul_left _ _) v
   rcases hy with ⟨w, rfl⟩
-  have hw : (w ^ r) ^ ((p - 1) * (q - 1) / r) = 1 := by
-    rw [← pow_mul, hmul, ← hcard, pow_card_eq_one]
-  have hu : (u ^ r) ^ ((p - 1) * (q - 1) / r) = 1 := by
-    rw [← pow_mul, hmul, ← hcard, pow_card_eq_one]
   have hc : (encrypt (w ^ r) r m u) ^ ((p - 1) * (q - 1) / r) = 1 := by
-    rw [encrypt, mul_pow, ← pow_mul, mul_comm m, pow_mul, hw, one_pow, hu, mul_one]
-  rw [decryptRaw, hw, hc]
+    rw [encrypt, mul_pow, ← pow_mul, mul_comm m, pow_mul, hpow w, one_pow, hpow u, mul_one]
+  rw [decryptRaw, hpow w, hc]
   cases r with
   | zero => exact absurd hr0 (Nat.lt_irrefl 0)
   | succ k =>
@@ -475,35 +431,9 @@ private theorem decBase_pow_inj (P : BenalohParams) {a b : ℕ} (ha : a < P.r) (
 iff `z ^ P.decExp = 1`. -/
 theorem isRthResidue_iff_pow_decExp_eq_one (P : BenalohParams) (z : (ZMod P.modulus)ˣ) :
     IsRthResidue P.modulus P.r z ↔ z ^ P.decExp = 1 := by
-  have : Fact P.p.Prime := ⟨P.prime_p⟩
-  have : Fact P.q.Prime := ⟨P.prime_q⟩
-  constructor
-  · rintro ⟨u, rfl⟩
-    rw [← pow_mul, P.r_mul_decExp]
-    exact P.pow_totient_eq_one u
-  · intro hz
-    rw [isRthResidue_iff_unitsChineseRemainder P.coprime_pq]
-    have hpcard : Fintype.card (ZMod P.p)ˣ = P.p - 1 := by
-      rw [ZMod.card_units_eq_totient, Nat.totient_prime P.prime_p]
-    have hqcard : Fintype.card (ZMod P.q)ˣ = P.q - 1 := by
-      rw [ZMod.card_units_eq_totient, Nat.totient_prime P.prime_q]
-    refine ⟨?_, ?_⟩
-    · rw [exists_pow_eq_iff_of_isCyclic (hpcard.symm ▸ P.r_dvd_p_sub_one), hpcard]
-      set a := (ZMod.unitsChineseRemainder P.coprime_pq z).fst
-      have ha1 : a ^ ((P.p - 1) / P.r * (P.q - 1)) = 1 := by
-        have h := congrArg Prod.fst (map_pow (ZMod.unitsChineseRemainder P.coprime_pq) z P.decExp)
-        rw [hz, map_one, Prod.fst_one, Prod.pow_fst, P.decExp_eq] at h
-        exact h.symm
-      have ha2 : a ^ ((P.p - 1) / P.r * P.r) = 1 := by
-        rw [Nat.div_mul_cancel P.r_dvd_p_sub_one]
-        exact ZMod.units_pow_card_sub_one_eq_one P.p a
-      have hdvd1 : orderOf a ∣ (P.p - 1) / P.r * (P.q - 1) := orderOf_dvd_of_pow_eq_one ha1
-      have hdvd2 : orderOf a ∣ (P.p - 1) / P.r * P.r := orderOf_dvd_of_pow_eq_one ha2
-      have hgcd : orderOf a ∣ (P.p - 1) / P.r := by
-        have h := Nat.dvd_gcd hdvd2 hdvd1
-        rwa [Nat.gcd_mul_left, P.coprime_r_q_sub_one.gcd_eq_one, mul_one] at h
-      exact orderOf_dvd_iff_pow_eq_one.mp hgcd
-    · exact exists_pow_eq_of_coprime_card (hqcard.symm ▸ P.coprime_r_q_sub_one) _
+  refine exists_pow_eq_iff_pow_eq_one_of_coprime (fun u => ?_) P.coprime_r_decExp z
+  rw [P.r_mul_decExp]
+  exact P.pow_totient_eq_one u
 
 /-- The public base `P.y` is never an `r`-th residue. -/
 theorem not_isRthResidue_y (P : BenalohParams) : ¬ IsRthResidue P.modulus P.r P.y := by
