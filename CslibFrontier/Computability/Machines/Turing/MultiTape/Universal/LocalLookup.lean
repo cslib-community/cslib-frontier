@@ -13,7 +13,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Co
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.RunsBetween
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputHead
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.WorkWord
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.CopyWord
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OnWords
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.AppendOutput
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendCursor
@@ -69,16 +70,6 @@ private structure Request where
 private enc_structure eRequest : Request where
   desc : eDesc, state : encUnary, input : eSym, left : eSym, right : (encDelimited eSym)
 
-private theorem optionMap_linear {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
-    (fallback : α) {f : α → β} (hf : ComputableInO f encA encB (fun a => (encA a).length)
-      fun a => (encA a).length) :
-    ComputableInO (Option.map f) (encOption encA) (encOption encB)
-      (fun o => (encOption encA o).length) fun o => (encOption encA o).length := by
-  have hval := some'.comp_linear (hf.comp_linear (optionGetD fallback id'))
-  refine ((id'.optionIsSome.ite hval (const none)).of_enc_eq (g := Option.map f)
-    (fun o => by cases o <;> rfl)).mono 2 (fun o => ?_) fun o => ?_
-  all_goals split_ifs <;> omega
-
 private def requestKey (r : Request) : Key := key r.state r.input ![r.left, r.right]
 
 private theorem key_linear : ComputableInO requestKey eRequest eKey
@@ -101,8 +92,7 @@ private theorem result_inO :
     ComputableInO (fun r : Request => action r.desc r.state r.input r.left r.right) eRequest
       (encOption eAct) (fun r => ((eRequest r).length + 1) ^ 3)
       fun r => (eRequest r).length := by
-  let defaultRow : Key × Act := (⟨0, none, []⟩, ⟨0, [], none, none⟩)
-  have hmap := optionMap_linear defaultRow (snd eKey eAct)
+  have hmap := optionMap_linear (ComputableInDegree.snd eKey eAct)
   refine (hmap.comp_linear (find_inO key_linear table_linear)).mono 16
     (fun r => ?_) fun r => ?_
   all_goals
@@ -129,14 +119,7 @@ private theorem result_inO :
 private theorem firstWork_linear :
     ComputableInO firstWork (encOption eAct) (encOption eTA)
       (fun out => (encOption eAct out).length) fun out => (encOption eAct out).length :=
-  optionMap_linear ⟨0, [], none, none⟩
-    ((headD' (none, 0)).comp_linear eAct_workTapes_inO)
-
-private def three {k : ℕ} (a b c : Fin k) (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c) :
-    Fin 3 ↪ Fin k :=
-  ⟨![a, b, c], by
-    intro i j hij
-    fin_cases i <;> fin_cases j <;> simp_all⟩
+  optionMap_linear ((ComputableInDegree.listHeadD eTA (none, 0)).comp eAct_workTapes_deg)
 
 private noncomputable def appendFrame {k : ℕ} (e : Fin 3 ↪ Fin k) :=
   ((((Encodings.frameT.toTM.seq (rewindInput Bool)).inputFromWord true).freezeInput).appendOutput)
@@ -228,7 +211,7 @@ private theorem update_packed (s : ℕ) (r : Request) (result instruction packed
   fin_cases j <;> simp
 
 private def frameTapes (s : ℕ) (i : Fin 5) : Fin 3 ↪ Fin (s + 9) :=
-  (three (Fin.castLE (by decide) i) 8 7
+  (threeTapes (Fin.castLE (by decide) i) 8 7
     (fun h => by have := congrArg Fin.val h; simp at this; omega)
     (fun h => by have := congrArg Fin.val h; simp at this; omega)
     (by decide)).trans (Fin.natAddEmb s)
@@ -298,12 +281,12 @@ private def callTapes {k s : ℕ} (scratch : Fin k ↪ Fin s)
     (out input : Fin 9) (h₀ : out ≠ input) (h₁ : out ≠ 8) (h₂ : input ≠ 8) :
     Fin (k + 3) ↪ Fin (s + 9) :=
   Fin.Embedding.append (x := scratch.trans (Fin.castAddEmb 9))
-    (y := (three out input 8 h₀ h₁ h₂).trans (Fin.natAddEmb s)) (by
+    (y := (threeTapes out input 8 h₀ h₁ h₂).trans (Fin.natAddEmb s)) (by
       rw [Set.disjoint_left]
       rintro _ ⟨j, rfl⟩ ⟨i, hi⟩
       have h := congrArg Fin.val hi
       have hj := (scratch j).isLt
-      change s + (three out input 8 h₀ h₁ h₂ i).val = (scratch j).val at h
+      change s + (threeTapes out input 8 h₀ h₁ h₂ i).val = (scratch j).val at h
       omega)
 
 private theorem callTapes_words {k s : ℕ} (e : Fin k ↪ Fin s)

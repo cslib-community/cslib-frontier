@@ -51,11 +51,6 @@ section Frozen
 variable {SE SN : Type*} {E : MultiTapeTM K Bool SE} {Nm : MultiTapeTM K Bool SN}
   {V N F : Fin K}
 
-/-- The three tapes `V`, `N`, `F` of `copyWord`: target, source and flag. -/
-@[expose] public def threeTapes (V N F : Fin K) (hVN : V ≠ N) (hVF : V ≠ F) (hNF : N ≠ F) :
-    Fin (0 + 1 + 2) ↪ Fin K :=
-  ⟨![V, N, F], by intro a b h; fin_cases a <;> fin_cases b <;> simp_all [eq_comm]⟩
-
 /-- Emit with `E` from the word on tape `V`, write the next state to tape `N` with `Nm`, and move
 it to tape `V`, using tape `F` to flag the left end of the word. -/
 public noncomputable def frozenRound (E : MultiTapeTM K Bool SE) (Nm : MultiTapeTM K Bool SN)
