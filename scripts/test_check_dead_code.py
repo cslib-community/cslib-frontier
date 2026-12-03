@@ -130,9 +130,21 @@ class OrphanedPrivateDeclTests(unittest.TestCase):
             "theorem foo_bar : True := trivial\n"
             "theorem my_foo : True := foo_bar\n"
             "theorem foo' : True := my_foo\n"
+            "def foo! : Nat := 1\n"
+            "def foo? : Option Nat := none\n"
         )
         found = self.check(body)
         self.assertEqual([(f.kind, f.name) for f in found], [("private", "foo")])
+
+    def test_prefix_bang_and_question_calls_count_as_references(self) -> None:
+        body = (
+            "private def isIdFn (n : Nat) : Bool := n == 0\n"
+            "private def hasPowTwo (n : Nat) : Bool := n == 2\n"
+            "private def metaTarget : Nat := 1\n"
+            "def check (n : Nat) : Bool := !isIdFn n && !hasPowTwo n\n"
+            "def pat : Nat := ?metaTarget\n"
+        )
+        self.assertEqual(self.check(body), [])
 
     def test_attribute_registered_private_decls_are_ignored(self) -> None:
         body = (
@@ -189,6 +201,31 @@ class OrphanedPrivateDeclTests(unittest.TestCase):
         )
         self.assertEqual(self.check(body), [])
 
+    def test_following_custom_commands_and_scoped_namespace_start_new_commands(self) -> None:
+        body = (
+            "private abbrev SimStateRep := Nat\n"
+            "private port_equiv simStateEquiv : CoinTossSimState ≃ SimStateRep where\n"
+            "  toFun := id\n"
+            "private def decHelper : Nat := 1\n"
+            "private dec_structure encSlot decSlot : Slot where\n"
+            "  field := decHelper\n"
+            "private def tacHelper : Nat := 2\n"
+            "tactic_extension myExt := tacHelper\n"
+            "private def linHelper : Nat := 3\n"
+            "linear_rule myRule : linHelper\n"
+            "private def ramHelper : Nat := 4\n"
+            "ram_eval_simp_set mySet [ramHelper]\n"
+            "private def ramForHelper : Nat := 5\n"
+            "ram_eval_simp_set_for mySetFor [ramForHelper]\n"
+            "private def unusedTacHelper : Nat := 6\n"
+            "allow_unused_tactic unusedTacHelper\n"
+            "private def batchHelper : Nat := 7\n"
+            "scoped[FRIBatchNotation] notation \"batch\" => batchHelper\n"
+            "private def spacedHelper : Nat := 8\n"
+            "scoped [SpacedNs] notation \"spaced\" => spacedHelper\n"
+        )
+        self.assertEqual(self.check(body), [])
+
     def test_module_docstring_main_section_exempts_private_main_results(self) -> None:
         text = (
             "module\n-- upstream: candidate\n\n"
@@ -239,35 +276,93 @@ class UnusedTacticImportTests(unittest.TestCase):
             ("Mathlib.Tactic.Ring", "by ring"),
             ("Mathlib.Tactic.Ring", "by ring_nf!"),
             ("Mathlib.Tactic.Ring", "by ring1"),
+            ("Mathlib.Tactic.Ring", "by ring1_nf!"),
             ("Mathlib.Tactic.Ring.RingNF", "by ring_nf"),
+            ("Mathlib.Tactic.Ring.RingNF", "by ring1_nf"),
             ("Mathlib.Tactic.Linarith", "by linarith!"),
             ("Mathlib.Tactic.Linarith", "by nlinarith only [h]"),
             ("Mathlib.Tactic.NormNum", "by norm_num"),
             ("Mathlib.Tactic.NormNum", "by norm_num1"),
             ("Mathlib.Tactic.NormNum", "by norm_cast"),
+            ("Mathlib.Tactic.NormNum", "by positivity"),
+            ("Mathlib.Tactic.NormNum", "by field_simp"),
+            ("Mathlib.Tactic.NormNum", "by field"),
+            ("Mathlib.Tactic.NormNum", "by bound"),
+            ("Mathlib.Tactic.NormNum", "by gcongr"),
+            ("Mathlib.Tactic.NormNum", "by gconvert h"),
+            ("Mathlib.Tactic.NormNum", "by finiteness"),
+            ("Mathlib.Tactic.NormNum", "by cancel_denoms"),
+            ("Mathlib.Tactic.NormNum", "by linear_combination h"),
+            ("Mathlib.Tactic.NormNum", "by try?"),
+            ("Mathlib.Tactic.NormNum", "Mathlib.Meta.NormNum.derive"),
             ("Mathlib.Tactic.Positivity", "by positivity"),
             ("Mathlib.Tactic.Positivity", "by gcongr"),
+            ("Mathlib.Tactic.Positivity", "by gconvert h"),
             ("Mathlib.Tactic.Positivity", "by field_simp"),
+            ("Mathlib.Tactic.Positivity", "by field"),
+            ("Mathlib.Tactic.Positivity", "by linear_combination h"),
             ("Mathlib.Tactic.Positivity", "by nlinarith"),
+            ("Mathlib.Tactic.Positivity", "by try?"),
+            ("Mathlib.Tactic.Positivity", "Mathlib.Meta.Positivity.solve"),
             ("Mathlib.Tactic.FieldSimp", "by field_simp"),
             ("Mathlib.Tactic.FieldSimp", "by simp only [field, h]"),
+            ("Mathlib.Tactic.FieldSimp", "by simp? [field]"),
+            ("Mathlib.Tactic.FieldSimp", "by simp_all [field]"),
+            ("Mathlib.Tactic.FieldSimp", "by simp_all only [field]"),
+            ("Mathlib.Tactic.FieldSimp", "by dsimp [field]"),
+            ("Mathlib.Tactic.FieldSimp", "by simpa [field] using h"),
+            ("Mathlib.Tactic.FieldSimp", "by simp +contextual [field]"),
+            ("Mathlib.Tactic.FieldSimp", "by simp (discharger := positivity) [field]"),
+            ("Mathlib.Tactic.FieldSimp", "attribute [field] mySimproc"),
+            ("Mathlib.Tactic.FieldSimp", "simproc [field] myProc (_) := id"),
+            ("Mathlib.Tactic.FieldSimp", "@[field] theorem t : True := trivial"),
+            ("Mathlib.Tactic.FieldSimp", "by try?"),
             ("Mathlib.Tactic.FinCases", "by fin_cases i"),
             ("Mathlib.Tactic.IntervalCases", "by interval_cases n"),
             ("Mathlib.Tactic.LinearCombination", "by linear_combination' h"),
             ("Mathlib.Tactic.Abel", "by abel_nf!"),
             ("Mathlib.Tactic.GCongr", "@[gcongr] theorem t : True := trivial"),
+            ("Mathlib.Tactic.GCongr", "@[gcongr_forward] theorem t : True := trivial"),
+            ("Mathlib.Tactic.GCongr", "by gconvert h"),
+            ("Mathlib.Tactic.GCongr", "by gcongr_discharger"),
+            ("Mathlib.Tactic.GCongr", "gcongrHole% x"),
             ("Mathlib.Tactic.GCongr", "by rel [h]"),
             ("Mathlib.Tactic.NoncommRing", "by noncomm_ring"),
+            ("Mathlib.Tactic.NoncommRing", "by try?"),
             ("Mathlib.Tactic.Tauto", "by tauto"),
             ("Mathlib.Tactic.SplitIfs", "by split_ifs"),
             ("Mathlib.Tactic.Group", "by group"),
             ("Mathlib.Tactic.Zify", "by zify"),
+            ("Mathlib.Tactic.Zify", "by qify"),
         ]
         for mod, snippet in cases:
             with self.subTest(mod=mod, snippet=snippet):
-                body = snippet if snippet.startswith("@[") else f"theorem t : True := {snippet}"
+                body = (
+                    snippet
+                    if snippet.startswith(("@[", "attribute ", "simproc "))
+                    else f"theorem t : True := {snippet}"
+                )
                 text = f"module\nimport {mod}\n\n{body}\n"
                 self.assertEqual(self.check(text), [])
+
+    def test_field_simp_does_not_match_unrelated_simp_before_list_literal(self) -> None:
+        text = (
+            "module\n"
+            "import Mathlib.Tactic.FieldSimp\n\n"
+            "theorem t (field : Nat) : List Nat := by simp; exact [field]\n"
+        )
+        found = self.check(text)
+        self.assertEqual([(f.line, f.name) for f in found], [(2, "Mathlib.Tactic.FieldSimp")])
+
+    def test_per_line_shake_keep_exempts_only_marked_import(self) -> None:
+        text = (
+            "module\n"
+            "import Mathlib.Tactic.Ring  -- shake: keep (extension needed)\n"
+            "import Mathlib.Tactic.Linarith\n\n"
+            "theorem t : True := trivial\n"
+        )
+        found = self.check(text)
+        self.assertEqual([(f.line, f.name) for f in found], [(3, "Mathlib.Tactic.Linarith")])
 
     def test_comments_strings_and_substrings_do_not_satisfy_tactic_import(self) -> None:
         text = (

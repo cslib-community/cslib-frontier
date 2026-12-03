@@ -58,8 +58,8 @@ variable `FORCE_FULL_CI=1` to schedule full selection on every event. On `pull_r
 `scripts/check_dead_code.py --base REF` to catch newly introduced or refactor-orphaned unattributed
 `private` declarations under `CslibFrontier/` (exempting `import all` targets and `## Main ...`
 module-docstring entries) and unused private single-tactic `import Mathlib.Tactic.*` lines
-(pre-existing findings in modified files are noted without blocking; `--report` and `--list PREFIX`
-audit the tree). Also on `pull_request` runs,
+(honoring `-- shake: keep` and `-- shake: keep-all`; pre-existing findings in modified files are
+noted without blocking; `--report` and `--list PREFIX` audit the tree). Also on `pull_request` runs,
 `lean-checks` runs declaration linting scoped to affected library modules (`scripts/quick_check.py
 --lint-only`, falling back to whole-library `lake lint` when changes are unsupported or exceed
 thresholds; `#5163`) and uploads `lean-advisory-notices` right after linting, `pr-notices` posts

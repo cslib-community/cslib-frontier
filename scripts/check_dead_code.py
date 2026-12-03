@@ -28,7 +28,8 @@ Two mechanical dead-code checks that read only Lean sources (no Lean installatio
    Flags plain private `import Mathlib.Tactic.<X>` lines for single-tactic modules when none of
    the tactics, attributes, simp sets, or implicit dischargers provided by `<X>` appears in
    uncommented, non-string code outside the import header. Skips `public import`, `meta import`,
-   `import all`, files carrying `-- shake: keep-all`, and import-only re-export hub files.
+   `import all`, import lines carrying `-- shake: keep`, files carrying `-- shake: keep-all`,
+   and import-only re-export hub files.
 
 In the default `--base REF` mode (default `origin/main`), the check compares the working tree
 against the merge base of `REF` and `HEAD` (or `REF` itself in shallow CI checkouts). It fails
@@ -79,14 +80,22 @@ IMPORT_ALL_SCAN_ROOTS = (
 # Lean identifier characters (shared with check_changed_files.py).
 _ID_FIRST = ccf._ID_FIRST
 _ID_REST = ccf._ID_REST
-_COMPONENT = ccf._COMPONENT
+# `!` (Boolean-not prefix, `!foo x`) and `?` (metavariable/pattern prefix, `?foo`) can precede an
+# identifier without whitespace, so exclude them from the negative lookbehind while keeping the
+# full `_ID_REST` in the negative lookahead (`foo` still does not match `foo!` or `foo?`).
+_ID_LOOKBEHIND = _ID_REST.replace("!", "").replace("?", "")
 _NAME_RE = ccf.NAME
 
-# Top-level command starts, extending `proof_lengths.COMMAND` with metaprogramming, encoding and
-# Lean 4 module-system commands so no subsequent command is absorbed into a private declaration.
+# Extend `proof_lengths.MODIFIERS` so `scoped[Namespace]` (and `scoped [Namespace]`) prefixes
+# command starts such as `scoped[FRIBatchNotation] notation ...`.
+_EXT_MODIFIERS = MODIFIERS.replace("scoped", r"scoped(?:\s*\[[^\]]*\])?", 1)
+
+# Top-level command starts, extending `proof_lengths.COMMAND` with metaprogramming, encoding,
+# repository custom commands and Lean 4 module-system commands so no subsequent command is absorbed
+# into a private declaration.
 EXT_COMMAND = re.compile(
     r"^(?:@\[|#|"
-    + MODIFIERS
+    + _EXT_MODIFIERS
     + r"(?:theorem|lemma|def|abbrev|opaque|axiom|constant|instance|structure|class|inductive|"
     r"coinductive|example|namespace|section|end|open|universe|variable|include|omit|attribute|"
     r"set_option|syntax|macro|macro_rules|elab|elab_rules|notation|local_notation|infixl|infixr|"
@@ -94,7 +103,9 @@ EXT_COMMAND = re.compile(
     r"export|alias|irreducible_def|add_decl_doc|run_cmd|run_elab|run_meta|simproc|dsimproc|"
     r"builtin_simproc|builtin_dsimproc|simproc_decl|dsimproc_decl|unif_hint|seal|unseal|recall|"
     r"deprecated_module|enc_structure|word_enc_structure|enc_inductive|derive_encoding|"
-    r"dec_inductive|mk_iff_of_inductive_prop|gen_injective_theorems|add_aesop_rules|"
+    r"dec_structure|dec_inductive|port_equiv|tactic_extension|linear_rule|"
+    r"ram_eval_simp_set|ram_eval_simp_set_for|allow_unused_tactic|"
+    r"mk_iff_of_inductive_prop|gen_injective_theorems|add_aesop_rules|"
     r"assert_not_exists|module|import|register_\w+|declare_\w+|to_additive|to_dual|"
     r"deriving\s+instance)\b)",
     re.M,
@@ -123,6 +134,7 @@ _IMPORT_ALL_RE = re.compile(
 )
 _MODULE_LINE_RE = re.compile(r"^[ \t]*module\b[^\n]*$", re.M)
 _SHAKE_KEEP_ALL_RE = re.compile(r"--\s*shake:\s*keep-all\b")
+_SHAKE_KEEP_LINE_RE = re.compile(r"--\s*shake:\s*keep(?![-\w])")
 
 
 def _tactic_pat(*tokens: str, extra: str | None = None) -> re.Pattern[str]:
@@ -136,44 +148,57 @@ def _tactic_pat(*tokens: str, extra: str | None = None) -> re.Pattern[str]:
 
 # Single-tactic Mathlib modules mapped to (display_hint, usage_regex).
 # Each regex covers the module's tactic names (including `!`/`?` variants via boundary), attributes,
-# simp sets, implicit discharger callers (e.g. `gcongr`/`field_simp` calling `positivity`),
-# `hint`/`try?` where registered, and the module's `Tactic.<Name>` namespace for meta code.
+# simp sets, implicit discharger callers (e.g. `positivity`/`field_simp`/`bound` calling `NormNum`
+# extensions, or `gcongr`/`field_simp`/`linear_combination` calling `Positivity`), `hint`/`try?`
+# where registered, and the module's meta/tactic namespace for metaprogramming code.
 TACTIC_IMPORTS: dict[str, tuple[str, re.Pattern[str]]] = {
     "Mathlib.Tactic.Ring": (
         "`ring` / `ring_nf`",
         _tactic_pat(
-            "ring", "ring1", "ring_nf", "ring2",
+            "ring", "ring1", "ring_nf", "ring1_nf", "ring2",
             "linear_combination", "linear_combination'", "polyrith",
-            "name_poly_vars", "name_power_vars", "hint", "Tactic.Ring",
+            "name_poly_vars", "name_power_vars", "hint", "Tactic.Ring", "Tactic.RingNF",
         ),
     ),
     "Mathlib.Tactic.Ring.RingNF": (
         "`ring_nf` / `ring`",
-        _tactic_pat("ring_nf", "ring", "ring1", "hint", "Tactic.Ring"),
+        _tactic_pat("ring_nf", "ring1_nf", "ring", "ring1", "hint", "Tactic.Ring", "Tactic.RingNF"),
     ),
     "Mathlib.Tactic.Linarith": (
         "`linarith` / `nlinarith`",
         _tactic_pat("linarith", "nlinarith", "polyrith", "hint", "Tactic.Linarith"),
     ),
     "Mathlib.Tactic.NormNum": (
-        "`norm_num`",
+        "`norm_num` (or an implicit caller such as `positivity`/`field_simp`/`bound`/`gcongr`)",
         _tactic_pat(
-            "norm_num", "norm_num1", "norm_cast", "push_cast", "hint", "Tactic.NormNum",
+            "norm_num", "norm_num1", "norm_cast", "push_cast",
+            "positivity", "field_simp", "field", "bound",
+            "gcongr", "gconvert", "gcongr_discharger", "grw",
+            "finiteness", "cancel_denoms", "linear_combination", "linear_combination'",
+            "hint", "try?", "Tactic.NormNum", "Meta.NormNum",
         ),
     ),
     "Mathlib.Tactic.Positivity": (
         "`positivity` (or a discharger caller such as `gcongr`/`field_simp`/`linarith`)",
         _tactic_pat(
-            "positivity", "gcongr", "field_simp", "finiteness", "bound",
-            "nlinarith", "linarith", "aesop", "hint", "Tactic.Positivity",
+            "positivity", "gcongr", "gconvert", "gcongr_discharger", "grw",
+            "field_simp", "field", "finiteness", "bound",
+            "linear_combination", "linear_combination'",
+            "nlinarith", "linarith", "aesop", "hint", "try?",
+            "Tactic.Positivity", "Meta.Positivity",
         ),
     ),
     "Mathlib.Tactic.FieldSimp": (
         "`field_simp`",
         _tactic_pat(
             "field_simp", "field_simp_discharge", "field_simps",
-            "fieldEq", "fieldLe", "fieldLt", "hint", "Tactic.FieldSimp",
-            extra=r"(?<![A-Za-z0-9_'])try\?|\bsimp(?:\s+only)?\s*\[[^\]]*\bfield\b",
+            "fieldEq", "fieldLe", "fieldLt", "hint", "try?", "Tactic.FieldSimp",
+            extra=(
+                r"(?<![A-Za-z0-9_'])(?:d?simp(?:_all)?|simpa)[!?]?"
+                r"(?:\s+(?:[+-][A-Za-z0-9_]+|only|\((?:[^()\n]|\([^()\n]*\))*\)))*"
+                r"\s*\[[^\]]*\bfield\b"
+                r"|(?:(?<![A-Za-z0-9_'])(?:attribute|(?:builtin_)?d?simproc)\s*|@)\[[^\]]*\bfield\b"
+            ),
         ),
     ),
     "Mathlib.Tactic.FinCases": (
@@ -193,12 +218,16 @@ TACTIC_IMPORTS: dict[str, tuple[str, re.Pattern[str]]] = {
         _tactic_pat("abel", "abel1", "abel_nf", "hint", "Tactic.Abel"),
     ),
     "Mathlib.Tactic.GCongr": (
-        "`gcongr` / `rel`",
-        _tactic_pat("gcongr", "rel", "hint", "Tactic.GCongr"),
+        "`gcongr` / `gconvert` / `rel`",
+        _tactic_pat(
+            "gcongr", "gconvert", "gcongr_discharger", "gcongr_forward",
+            "rel", "hint", "Tactic.GCongr",
+            extra=r"(?<![A-Za-z0-9_'])gcongrHole%",
+        ),
     ),
     "Mathlib.Tactic.NoncommRing": (
         "`noncomm_ring`",
-        _tactic_pat("noncomm_ring", "hint", "Tactic.NoncommRing"),
+        _tactic_pat("noncomm_ring", "hint", "try?", "Tactic.NoncommRing"),
     ),
     "Mathlib.Tactic.Tauto": (
         "`tauto`",
@@ -214,7 +243,7 @@ TACTIC_IMPORTS: dict[str, tuple[str, re.Pattern[str]]] = {
     ),
     "Mathlib.Tactic.Zify": (
         "`zify`",
-        _tactic_pat("zify", "zify_simps", "Tactic.Zify"),
+        _tactic_pat("zify", "zify_simps", "qify", "Tactic.Zify"),
     ),
 }
 
@@ -330,7 +359,7 @@ def _reference_pattern(name: str) -> re.Pattern[str]:
         inner = last[1:-1]
         if _PLAIN_IDENT.fullmatch(inner):
             alts.append(re.escape(inner))
-    return re.compile(rf"(?<![{_ID_REST}])(?:{'|'.join(alts)})(?![{_ID_REST}])")
+    return re.compile(rf"(?<![{_ID_LOOKBEHIND}])(?:{'|'.join(alts)})(?![{_ID_REST}])")
 
 
 def orphaned_private_decls(
@@ -424,6 +453,10 @@ def unused_tactic_imports(
             continue
         mod = match.group("mod")
         if mod in TACTIC_IMPORTS:
+            line_end = text.find("\n", match.start())
+            raw_line = text[match.start():] if line_end == -1 else text[match.start():line_end]
+            if _SHAKE_KEEP_LINE_RE.search(raw_line):
+                continue
             private_tactics.append((match.start(), mod))
     if not private_tactics:
         return []
