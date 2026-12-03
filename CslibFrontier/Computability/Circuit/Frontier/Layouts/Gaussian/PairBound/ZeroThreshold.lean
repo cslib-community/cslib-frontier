@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Matching
-public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.Disintegration
+public import Mathlib.Probability.Distributions.Gaussian.Multivariate
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import Mathlib.Analysis.InnerProductSpace.Projection.Reflection
 import Mathlib.MeasureTheory.Integral.Bochner.Set
@@ -478,13 +478,6 @@ private theorem maskCost_telescope {u : Fin 4 → E} {x : E} {t : ℝ} (ht : 0 �
 
 /-! ### Reflection and nonpositivity of each block jump -/
 
-omit [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] in
-private theorem inner_lt_one_of_ne {a b : E} (ha : ‖a‖ = 1) (hb : ‖b‖ = 1) (hne : b ≠ a) :
-    ⟪a, b⟫ < 1 := by
-  have hpos : 0 < ‖a - b‖ ^ 2 := sq_pos_of_pos (norm_sub_pos_iff.mpr hne.symm)
-  rw [norm_sub_sq_real, ha, hb] at hpos
-  linarith
-
 private theorem integrable_blockJump (u : Fin 4 → E) (i : Fin 4) (t : ℝ) :
     Integrable (blockJump u i t) (stdGaussian E) := by
   classical
@@ -524,7 +517,7 @@ private theorem jump_integral_nonpos {u : Fin 4 → E} (hu : ∀ k, ‖u k‖ = 
         simp only [Finset.mem_union, T, beforeBlock, B, eqBlock, Finset.mem_filter, Finset.mem_univ,
           true_and, hcoord, not_or] at hj'
         have hge : ⟪u i, x⟫ ≤ ⟪u j, R x⟫ := le_of_not_gt fun h => hj'.1 ⟨hj'.2, h⟩
-        have hinner := inner_lt_one_of_ne (hu j) (hu i) (Ne.symm hj'.2)
+        have hinner := (inner_lt_one_iff_real_of_norm_eq_one (hu j) (hu i)).2 hj'.2
         have hscore : ⟪u j, R x⟫ = 2 * ⟪u i, x⟫ * ⟪u j, u i⟫ - ⟪u j, x⟫ := by
           simp [R, Submodule.reflection_singleton_apply, hu, two_smul, inner_sub_right,
             inner_add_right, real_inner_smul_right]
