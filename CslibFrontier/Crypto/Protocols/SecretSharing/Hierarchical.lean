@@ -47,7 +47,7 @@ without duplicating linear secret-sharing machinery.
   multiplication to `birkhoffShare`; `inv_mulVec_birkhoffShare_eq_coeff` and
   `inv_mulVec_birkhoffShare_zero` recover all coefficients and `f.eval 0` via `M⁻¹ *ᵥ shares`
   whenever `IsUnit M.det`; `accepts_birkhoffMSP_of_isUnit_det` lifts `IsUnit M.det` to
-  `MonotoneSpanProgram.Accepts`. When `level = 0`, `birkhoffMatrix` reduces definitionally to
+  `MonotoneSpanProgram.Accepts`. When `level = 0`, `birkhoffMatrix` reduces to
   `Matrix.vandermonde pt` (`birkhoffMatrix_zero_level`, `isUnit_det_birkhoffMatrix_zero_level`).
 * **Pólya condition and privacy certificates:** `PolyaSatisfied k level S` requires
   `r + 1 ≤ #{i ∈ S | level i ≤ r}` for every `r < k`. Violating the Pólya condition yields a nonzero
@@ -66,7 +66,7 @@ without duplicating linear secret-sharing machinery.
 * **Out of scope:** General arbitrary-`k` Pólya–Schoenberg / Atkinson–Sharma sufficiency theorems
   over `ℝ` or large-characteristic prime fields, fixed-arity determinant formulas (small concrete
   examples are checked in the test suite), conjunctive hierarchical sharing, dynamic/proactive
-  resharing, verifiable sharing, and PPT efficiency certificates.
+  resharing, verifiable sharing (tracked in #10772), and PPT efficiency certificates (#5293).
 
 ## Main definitions
 
