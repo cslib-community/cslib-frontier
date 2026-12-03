@@ -239,9 +239,10 @@ private theorem bhMid_nonempty_le (F : DecodablePrimeOrderGroupFamily) (desc : F
     (fun s₁ s₂ => s₁ = s₂ ∧ s₁.inner.corrupted ≠ ∅) (fun _ => False) prog
     (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _)
     (bhMidInit C₀) (bhMidInit C₀) ⟨rfl, hC⟩ (fun x => pure x.1) (fun x => pure x.1) true
-    (fun _ _ _ _ => le_rfl) (fun _ _ h => h.elim) (fun _ _ _ h _ => h.elim) ?_
+    (fun _ _ _ _ => le_rfl) (fun _ _ h => h.elim) (by intros; contradiction) ?_
   intro q s₁ s₂ k₁ k₂ _ ⟨hseq, hne⟩ hcont _
   subst hseq
+  dsimp only [M₁, M₂, bhMidMachine] at s₁ k₁ k₂ hcont ⊢
   refine le_trans (congrArg (fun p => closeEval (p >>= k₁) true)
     (bhMidHandle_eq_of_nonempty F desc u₁ u₂ q s₁ hne)).le ?_
   change closeEval (bhMidHandle F desc u₂ q s₁ >>= k₁) true ≤
@@ -394,10 +395,14 @@ theorem bhMid_early_true_eq (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
         (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _) (bhMidInit ∅) hx
         fun q s y _ hy ⟨h1, h2⟩ => (bhMid_flags_keep F desc u q s y hy).2.2.2 h1 h2)
         ⟨(fun h => by cases h), (fun h => by simp [bhMidInit] at h)⟩
+    dsimp only [bhMidMachine] at hinv ⊢
     rw [closeEval_bind]
     refine (PMF.map_apply _ _ _).trans ((tsum_congr fun x => ?_).trans
       (PMF.bind_apply _ _ _).symm)
-    by_cases hmem : x ∈ (closeEval ((bhMidMachine F desc ∅ u).runFrom prog (bhMidInit ∅))).support
+    by_cases hmem : x ∈ (closeEval (Machine.runFrom
+        ({ State := BHMidState, init := pure (bhMidInit ∅),
+           handle := bhMidHandle F desc u } : Machine OracleSpec.empty BHDummySpec)
+        prog (bhMidInit ∅))).support
     · have hx := (hinv x hmem).1
       cases hb : x.2.bothHonestAtSend <;> cases x1 : x.1 <;> cases xe : x.2.earlyCorrupt <;>
         simp only [f, hb, x1, xe, closeEval_pure, PMF.pure_apply, Bool.false_eq_true, ↓reduceIte,

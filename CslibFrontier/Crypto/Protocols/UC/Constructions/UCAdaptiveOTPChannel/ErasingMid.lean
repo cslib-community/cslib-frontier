@@ -229,9 +229,9 @@ private theorem bhStep_bind_corrupted (F : DecodablePrimeOrderGroupFamily) (desc
     by_cases hpb : s.pubB.isNone = true
     · simp only [hpb, ↓reduceIte]
       cases hA : s.deliveredA.bind (F.decode desc) with
-      | none => simp only [hA, pure_bind]; exact hk _ rfl
+      | none => simp only [pure_bind]; exact hk _ rfl
       | some aElem =>
-        simp only [hA, bind_assoc]
+        simp only [bind_assoc]
         exact bhRecvDerive_bind_corrupted F desc aElem { s with recvActive := true } _ _
           fun s₂ hs₂ => by rw [pure_bind, pure_bind]; exact hk _ hs₂
     · simp only [hpb, Bool.false_eq_true, ↓reduceIte, pure_bind]; exact hk _ rfl
@@ -251,9 +251,9 @@ private theorem bhStep_bind_corrupted (F : DecodablePrimeOrderGroupFamily) (desc
           (s.pubA.isNone && decide ((0 : Fin 2) ∈ s.corrupted)))) = true
       · simp only [hc, ↓reduceIte]
         cases hA : F.decode desc w with
-        | none => simp only [hA, pure_bind]; exact hk _ rfl
+        | none => simp only [pure_bind]; exact hk _ rfl
         | some aElem =>
-          simp only [hA]
+          simp only []
           by_cases hact : (s.recvActive && decide ((1 : Fin 2) ∉ s.corrupted) &&
               s.pubB.isNone) = true
           · simp only [hact, ↓reduceIte, bind_assoc]
@@ -304,18 +304,21 @@ private theorem real_mid_step_party0 {β : Type} (F : DecodablePrimeOrderGroupFa
     ((R.handle (.inl (.party 0 x))).run rs >>= k₁) =
       ((M.handle (.inl (.party 0 x))).run st >>= k₂) := by
   intro R M
+  dsimp only [BHDummySpec, adaptiveProtocolSpec, adaptivePartySpec, OracleSpec.sum] at k₁ k₂ hkeq
   have hiR : (0 : Fin 2) ∉ rs.corrupted := hR.2.symm ▸ hi
   have h1 : (R.handle (.inl (.party 0 x))).run rs =
       bhSenderStep F (d κ) x st.inner >>= fun p =>
         pure (p.1, (bhOTPChannel F d).recordSnapshot κ p.2 rs.corrupted rs.trace) := by
-    dsimp only [R, adaptiveRouter, bhOTPChannel, StateT.run]
+    dsimp only [R, adaptiveRouter, StateT.run]
     simp only [hiR, ↓reduceIte, hR.1]
+    rfl
   refine (congrArg (· >>= k₁) h1).trans ?_
   have hfin (t : BHMidState) (ht : rs.corrupted = t.inner.corrupted) :
       ((pure (none, bhFinishSender F (d κ) t.inner) >>= fun p =>
           pure (p.1, (bhOTPChannel F d).recordSnapshot κ p.2 rs.corrupted rs.trace)) >>= k₁) =
         ((bhMidFinishSender F (d κ) false t >>= fun st₂ => pure (none, st₂)) >>= k₂) := by
     obtain ⟨b', hb'⟩ := bhMidFinishSender_false_eq F (d κ) t
+    dsimp only [bhOTPChannel, BHDummySpec, adaptiveProtocolSpec, adaptivePartySpec, OracleSpec.sum]
     rw [hb', pure_bind, pure_bind, pure_bind, pure_bind]
     exact hkeq none _ _ ⟨rfl, ht.trans (bhFinishSender_corrupted F (d κ) t.inner).symm⟩
   cases x with
@@ -335,13 +338,13 @@ private theorem real_mid_step_party0 {β : Type} (F : DecodablePrimeOrderGroupFa
               pure (none, st₂) := by
         dsimp only [M, bhMidMachine, bhMidHandle, StateT.run]; simp only [hi, ↓reduceIte, hc]; rfl
       refine Eq.trans ?_ (congrArg (· >>= k₂) h2).symm
-      dsimp only [bhSenderStep]
+      dsimp only [bhSenderStep, bhOTPChannel]
       simp only [hc, ↓reduceIte, hi, not_false_eq_true, decide_true, Bool.or_true, bind_assoc]
-      exact bind_congr fun a => by
+      exact bind_congr fun (a : ℕ) => by
         have h' := hfin { st with inner := { st.inner with
           pubA := some (F.encode (d κ) ((a : ZMod (F.order (d κ))) • F.generator (d κ))),
           senderExp := some a, pendingMsg := some w, honestSubmitted := true } } hR.2
-        simpa only [bind_assoc] using h'
+        simpa only [bhSenderStep, bhOTPChannel, bind_assoc] using h'
     · have h2 : (M.handle (.inl (.party 0 (.send w)))).run st =
           bhMidFinishSender F (d κ) false st >>= fun st₂ => pure (none, st₂) := by
         dsimp only [M, bhMidMachine, bhMidHandle, StateT.run]
@@ -367,24 +370,25 @@ private theorem real_mid_step_corrupt {β : Type} (F : DecodablePrimeOrderGroupF
     have h1 : (R.handle (.inr (.corrupt i))).run rs =
         pure (.corrupt (some { current := bhViewOf i st.inner, history := none }), rs) := by
       dsimp only [R, adaptiveRouter, AdaptiveProtocol.corruptionReport, bhOTPChannel, StateT.run]
-      simp only [hiR, ↓reduceIte, hR.1]
+      simp only [hiR, ↓reduceIte, hR.1, reduceCtorEq]
     have h2 : (M.handle (.inr (.corrupt i))).run st =
         pure (.corrupt (some { current := bhViewOf i st.inner, history := none }),
           { st with earlyCorrupt := st.earlyCorrupt || !st.bothHonestAtSend }) := by
       dsimp only [M, bhMidMachine, bhMidHandle, StateT.run]; simp only [hi, ↓reduceIte]
     exact (congrArg (· >>= k₁) h1).trans ((pure_bind _ _).trans
-      ((hkeq _ _ _ hR).trans ((pure_bind _ _).symm.trans (congrArg (· >>= k₂) h2).symm)))
+      ((hkeq _ rs { st with earlyCorrupt := st.earlyCorrupt || !st.bothHonestAtSend } hR).trans
+        ((pure_bind _ _).symm.trans (congrArg (· >>= k₂) h2).symm)))
   · have hiR : i ∉ rs.corrupted := hR.2.symm ▸ hi
     let inn' := { st.inner with corrupted := insert i st.inner.corrupted }
     have h1 : (R.handle (.inr (.corrupt i))).run rs =
         pure (.corrupt (some { current := bhViewOf i inn', history := none }),
           AdaptiveRouterState.mk inn' (insert i rs.corrupted) rs.trace) := by
       dsimp only [R, adaptiveRouter, AdaptiveProtocol.corruptionReport, bhOTPChannel, StateT.run]
-      simp only [hiR, ↓reduceIte, hR.1]
+      simp only [hiR, ↓reduceIte, hR.1, reduceCtorEq]; rfl
     have h2 : (M.handle (.inr (.corrupt i))).run st =
         pure (.corrupt (some { current := bhViewOf i inn', history := none }),
           { st with inner := inn', earlyCorrupt := st.earlyCorrupt || !st.bothHonestAtSend }) := by
-      dsimp only [M, bhMidMachine, bhMidHandle, StateT.run]; simp only [hi, ↓reduceIte]
+      dsimp only [M, bhMidMachine, bhMidHandle, StateT.run]; simp only [hi, ↓reduceIte]; rfl
     exact (congrArg (· >>= k₁) h1).trans ((pure_bind _ _).trans
       ((hkeq _ _ _ ⟨rfl, congrArg (insert i) hR.2⟩).trans
         ((pure_bind _ _).symm.trans (congrArg (· >>= k₂) h2).symm)))
@@ -400,11 +404,11 @@ private theorem real_mid_step_lift {α γ β : Type} (F : DecodablePrimeOrderGro
     ((prog >>= fun p =>
         pure (wrap p.1, (bhOTPChannel F d).recordSnapshot κ p.2 rs.corrupted rs.trace)) >>= k₁) =
       ((prog >>= fun p => pure (wrap p.1, { st with inner := p.2 })) >>= k₂) := by
+  dsimp only [bhOTPChannel]
   rw [bind_assoc, bind_assoc]
   exact hbind _ _ fun p hp => by
     rw [pure_bind, pure_bind]
-    exact hkeq (wrap p.1) ((bhOTPChannel F d).recordSnapshot κ p.2 rs.corrupted rs.trace)
-      { st with inner := p.2 } ⟨rfl, hR.2.trans hp.symm⟩
+    exact hkeq (wrap p.1) _ { st with inner := p.2 } ⟨rfl, hR.2.trans hp.symm⟩
 
 private theorem real_mid_step_inr_party {β : Type} (F : DecodablePrimeOrderGroupFamily)
     (d : ℕ → F.Desc) (κ : ℕ) (C₀ : Finset (Fin 2)) (i : Fin 2) (x : SmtInput)
@@ -429,7 +433,9 @@ private theorem real_mid_step_inr_party {β : Type} (F : DecodablePrimeOrderGrou
       simp only [hiR, ↓reduceIte, hR.1]
     have h2 : (M.handle (.inr (.party i x))).run st =
         sp >>= fun p => pure (.party p.1, { st with inner := p.2 }) := by
-      dsimp only [M, bhMidMachine, bhMidHandle, StateT.run, sp]; simp only [hi, ↓reduceIte]
+      dsimp only [M, bhMidMachine, bhMidHandle, StateT.run, sp]
+      simp only [hi, ↓reduceIte]
+      split_ifs <;> rfl
     have hpr : ∀ (f₁ f₂ : Option (List Bool) × BHState → ProbOracleComp OracleSpec.empty β),
         (∀ p, p.2.corrupted = st.inner.corrupted → f₁ p = f₂ p) → (sp >>= f₁) = (sp >>= f₂) := by
       intro f₁ f₂ hf; dsimp only [sp]; split_ifs
@@ -440,7 +446,7 @@ private theorem real_mid_step_inr_party {β : Type} (F : DecodablePrimeOrderGrou
         (congrArg (· >>= k₂) h2).symm)
   · have hiR : i ∉ rs.corrupted := hR.2.symm ▸ hi
     have h1 : (R.handle (.inr (.party i x))).run rs = pure (.party none, rs) := by
-      dsimp only [R, adaptiveRouter, StateT.run]; simp only [hiR, ↓reduceIte]
+      dsimp only [R, adaptiveRouter, StateT.run]; simp only [hiR, ↓reduceIte]; rfl
     have h2 : (M.handle (.inr (.party i x))).run st = pure (.party none, st) := by
       dsimp only [M, bhMidMachine, bhMidHandle, StateT.run]; simp only [hi, ↓reduceIte]
     exact (congrArg (· >>= k₁) h1).trans ((pure_bind _ _).trans
@@ -462,9 +468,9 @@ private theorem real_mid_step {β : Type} (F : DecodablePrimeOrderGroupFamily) (
   · by_cases hi : i ∈ st.inner.corrupted
     · have hiR : i ∈ rs.corrupted := hR.2.symm ▸ hi
       have h1 : (R.handle (.inl (.party i x))).run rs = pure (none, rs) := by
-        dsimp only [R, adaptiveRouter, StateT.run]; simp only [hiR, ↓reduceIte]
+        dsimp only [R, adaptiveRouter, StateT.run]; simp only [hiR, ↓reduceIte]; rfl
       have h2 : (M.handle (.inl (.party i x))).run st = pure (none, st) := by
-        dsimp only [M, bhMidMachine, bhMidHandle, StateT.run]; simp only [hi, ↓reduceIte]
+        dsimp only [M, bhMidMachine, bhMidHandle, StateT.run]; simp only [hi, ↓reduceIte]; rfl
       exact (congrArg (· >>= k₁) h1).trans ((pure_bind _ _).trans
         ((hkeq none rs st hR).trans ((pure_bind _ _).symm.trans (congrArg (· >>= k₂) h2).symm)))
     · by_cases hi0 : i = 0
@@ -474,15 +480,16 @@ private theorem real_mid_step {β : Type} (F : DecodablePrimeOrderGroupFamily) (
             bhRecvStep F (d κ) st.inner >>= fun p =>
               pure (p.1, (bhOTPChannel F d).recordSnapshot κ p.2 rs.corrupted rs.trace) := by
           dsimp only [R, adaptiveRouter, bhOTPChannel, StateT.run]
-          simp only [hiR, hi0, ↓reduceIte, hR.1]
+          simp only [hiR, hi0, ↓reduceIte, hR.1]; rfl
         have h2 : (M.handle (.inl (.party i x))).run st =
             bhRecvStep F (d κ) st.inner >>= fun p => pure (p.1, { st with inner := p.2 }) := by
           dsimp only [M, bhMidMachine, bhMidHandle, StateT.run]; simp only [hi, hi0, ↓reduceIte]
+          rfl
         exact (congrArg (· >>= k₁) h1).trans
           ((real_mid_step_lift F d κ rs st hR _ id (hbc.2.1 st.inner) k₁ k₂ hkeq).trans
             (congrArg (· >>= k₂) h2).symm)
   · have h1 : (R.handle (.inl .status)).run rs = pure (st.inner.corrupted, rs) := by
-      dsimp only [R, adaptiveRouter, StateT.run]; rw [hR.2]
+      dsimp only [R, adaptiveRouter, StateT.run]; rw [hR.2]; rfl
     have h2 : (M.handle (.inl .status)).run st = pure (st.inner.corrupted, st) := rfl
     exact (congrArg (· >>= k₁) h1).trans ((pure_bind _ _).trans
       ((hkeq _ rs st hR).trans ((pure_bind _ _).symm.trans (congrArg (· >>= k₂) h2).symm)))
@@ -531,9 +538,9 @@ theorem eval_bhReal_eq_bhMid_false (F : DecodablePrimeOrderGroupFamily) (d : ℕ
       rs₀ (bhMidInit (C₀ κ)) ⟨rfl, rfl⟩ (fun x => pure x.1) (fun x => pure x.1)
       (fun _ _ _ _ => rfl)
       fun q s₁ s₂ k₁ k₂ _ hR hcont => real_mid_step F d κ (C₀ κ) q s₁ s₂ hR k₁ k₂ hcont
-  exact (congrArg closeEval (map_eq_bind_pure_comp Prod.fst _)).trans
+  exact (congrArg closeEval (by rw [map_eq_bind_pure_comp]; rfl)).trans
     ((congrArg closeEval hprog).trans
-      (congrArg closeEval (map_eq_bind_pure_comp Prod.fst _)).symm)
+      (congrArg closeEval (by rw [map_eq_bind_pure_comp]; rfl)).symm)
 
 /-- For `q ≠ 0`, `Fin.val <$> ProbComp.unifFin (q - 1)` has the exact law of `ZMod.val` applied to
 a uniform element of `ZMod q`. -/
@@ -610,7 +617,9 @@ theorem bhMidHandle_inl_p0_bind {β : Type} (F : DecodablePrimeOrderGroupFamily)
   | recv => rfl
   | send w =>
     by_cases hc : (st.inner.pendingMsg.isNone && !st.inner.senderSent && F.isElem (desc, w)) = true
-    · simp only [hc, ↓reduceIte, bind_assoc]
-    · simp only [hc, Bool.false_eq_true, ↓reduceIte]
+    · simp only [hc, ↓reduceIte]
+      dsimp only [BHDummySpec, adaptiveProtocolSpec, adaptivePartySpec, OracleSpec.sum]
+      rw [bind_assoc]
+    · simp only [hc, Bool.false_eq_true, ↓reduceIte]; rfl
 
 end Cslib.Crypto.Protocols.UC
