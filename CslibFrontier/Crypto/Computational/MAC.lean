@@ -168,9 +168,13 @@ $$\Pr[\text{Forge}] \le \mathrm{Adv}_{\mathrm{PRF}}(B(\mathcal{A}), n) + 2^{-n}.
   `Cslib.Crypto.eval_prfRealGame_macToPrfDistinguisher_eq_sufCmaGame`,
   `Cslib.Crypto.succProbability_prfIdealGame_macToPrfOnDistinguisher_over_le`,
   `Cslib.Crypto.succProbability_prfIdealGame_macToPrfDistinguisher_le`,
+  `Cslib.Crypto.succProbability_eufCmaGame_prfMACOver_le`,
   `Cslib.Crypto.succProbability_eufCmaGame_prfMAC_le`,
   `Cslib.Crypto.succProbability_sufCmaGame_prfMAC_le`: quantitative PRF-to-MAC forgery reduction
   ([Boneh and Shoup, Theorem 6.2][BonehShoup2023]).
+* `Cslib.Crypto.PseudorandomFunctionOver.eufCma_prfMACOver` and
+  `Cslib.Crypto.PseudorandomFunctionOver.sufCma_prfMACOver`: security for scheduled message and
+  tag widths when the reciprocal tag-space size is negligible.
 * `Cslib.Crypto.PseudorandomFunction.sufCma_prfMAC`,
   `Cslib.Crypto.PseudorandomFunction.oneTimeSUFCMA_prfMAC`,
   `Cslib.Crypto.PseudorandomFunction.eufCma_prfMAC`,
@@ -1705,17 +1709,18 @@ theorem succProbability_prfIdealGame_macToPrfDistinguisher_le (adversary : Forge
       (1 : ℝ≥0) / 2 ^ n :=
   succProbability_prfIdealGame_macToPrfOnDistinguisher_over_le id id adversary n
 
-private theorem unique_tag_prfMAC
+private theorem unique_tag_prfMACOver
     {family : List Bool → List Bool → List Bool}
+    {inLen : ℕ → ℕ} (hinLen : ComputableInPolyTime inLen encUnary encUnary)
     (hpoly : ComputableInPolyTime (fun pair : List Bool × List Bool => family pair.1 pair.2)
       (encProd encBits encBits) encBits) :
-    ∀ n sk, sk ∈ (ProbComp.eval ((prfMAC family hpoly).keyGen n)).support →
-      ∀ msg, msg.length = n → ∀ tag tag',
-      (prfMAC family hpoly).verify sk msg tag = true →
-      tag' ∈ (ProbComp.eval ((prfMAC family hpoly).sign sk msg)).support →
+    ∀ n sk, sk ∈ (ProbComp.eval ((prfMACOver inLen hinLen family hpoly).keyGen n)).support →
+      ∀ msg, msg.length = inLen n → ∀ tag tag',
+      (prfMACOver inLen hinLen family hpoly).verify sk msg tag = true →
+      tag' ∈ (ProbComp.eval ((prfMACOver inLen hinLen family hpoly).sign sk msg)).support →
       tag' = tag := by
   intro n sk hsk msg hmsg tag tag' hver htag'
-  dsimp [prfMAC, prfMACOver] at hsk hver htag'
+  dsimp [prfMACOver] at hsk hver htag'
   rw [BitString.eval_sampleList] at hsk
   have hskLen : sk.length = n := BitString.length_of_mem_support_uniformList hsk
   simp only [Bool.and_eq_true, beq_iff_eq] at hver
@@ -1733,7 +1738,7 @@ theorem eval_sufCmaGame_prfMAC
     ProbComp.eval ((prfMAC family hpoly).sufCmaGame adversary n) =
       ProbComp.eval ((prfMAC family hpoly).eufCmaGame adversary n) :=
   (prfMAC family hpoly).eval_sufCmaGame_eq_eufCmaGame_of_unique_tag
-    (unique_tag_prfMAC hpoly) adversary n
+    (unique_tag_prfMACOver (inLen := id) ComputableInPolyTime.id' hpoly) adversary n
 
 /-- For `prfMAC`, strong unforgeability (`SUFCMA`) and fresh-message unforgeability (`EUFCMA`)
 coincide. -/
@@ -1742,7 +1747,8 @@ theorem sufCma_prfMAC_iff_eufCma
     (hpoly : ComputableInPolyTime (fun pair : List Bool × List Bool => family pair.1 pair.2)
       (encProd encBits encBits) encBits) :
     (prfMAC family hpoly).SUFCMA ↔ (prfMAC family hpoly).EUFCMA :=
-  (prfMAC family hpoly).sufCma_iff_eufCma_of_unique_tag (unique_tag_prfMAC hpoly)
+  (prfMAC family hpoly).sufCma_iff_eufCma_of_unique_tag
+    (unique_tag_prfMACOver (inLen := id) ComputableInPolyTime.id' hpoly)
 
 /-- Because `prfMAC` is deterministic with a unique valid tag per `(sk, msg)`, its strong
 one-time fresh-pair `sufOneTimeGame` distribution is identical to its one-time fresh-message
@@ -1755,7 +1761,7 @@ theorem eval_sufOneTimeGame_prfMAC
     ProbComp.eval ((prfMAC family hpoly).sufOneTimeGame adversary n) =
       ProbComp.eval ((prfMAC family hpoly).eufOneTimeGame adversary n) :=
   (prfMAC family hpoly).eval_sufOneTimeGame_eq_eufOneTimeGame_of_unique_tag
-    (unique_tag_prfMAC hpoly) adversary n
+    (unique_tag_prfMACOver (inLen := id) ComputableInPolyTime.id' hpoly) adversary n
 
 /-- For `prfMAC`, strong one-time unforgeability (`OneTimeSUFCMA`) and fresh-message one-time
 unforgeability (`OneTimeEUFCMA`) coincide. -/
@@ -1764,7 +1770,8 @@ theorem oneTimeSUFCMA_prfMAC_iff_oneTimeEUFCMA
     (hpoly : ComputableInPolyTime (fun pair : List Bool × List Bool => family pair.1 pair.2)
       (encProd encBits encBits) encBits) :
     (prfMAC family hpoly).OneTimeSUFCMA ↔ (prfMAC family hpoly).OneTimeEUFCMA :=
-  (prfMAC family hpoly).oneTimeSUFCMA_iff_oneTimeEUFCMA_of_unique_tag (unique_tag_prfMAC hpoly)
+  (prfMAC family hpoly).oneTimeSUFCMA_iff_oneTimeEUFCMA_of_unique_tag
+    (unique_tag_prfMACOver (inLen := id) ComputableInPolyTime.id' hpoly)
 
 /-- Running `macToPrfDistinguisher adversary` in `prfRealGame id family` produces the exact same
 Boolean distribution as the strong SUF-CMA experiment for `prfMAC family`. -/
@@ -1778,6 +1785,33 @@ theorem eval_prfRealGame_macToPrfDistinguisher_eq_sufCmaGame
       ProbComp.eval ((prfMAC family hpoly).sufCmaGame adversary n) := by
   rw [eval_sufCmaGame_prfMAC hpoly adversary n]
   exact eval_prfRealGame_macToPrfDistinguisher hpoly hlen adversary n
+
+/-- Scheduled word-model step of [BonehShoup2023], v0.6, Theorem 6.2, printed p. 224.
+The fresh-message forgery probability is bounded by the PRF advantage plus the reciprocal
+of the tag-space size. The reduction's query count is certified by
+`isQueryBounded_macToPrfOnDistinguisher`. -/
+theorem succProbability_eufCmaGame_prfMACOver_le
+    {inLen outLen : ℕ → ℕ} {family : List Bool → List Bool → List Bool}
+    (hinLen : ComputableInPolyTime inLen encUnary encUnary)
+    (hpoly : ComputableInPolyTime (fun pair : List Bool × List Bool => family pair.1 pair.2)
+      (encProd encBits encBits) encBits)
+    (hlen : ∀ key query, query.length = inLen key.length →
+      (family key query).length = outLen key.length)
+    (adversary : Forger) (n : ℕ) :
+    let reduction := macToPrfOnDistinguisher (fun m msg => msg.length == inLen m) outLen adversary
+    Game.succProbability
+        (ProbComp.eval ((prfMACOver inLen hinLen family hpoly).eufCmaGame adversary n)) ≤
+      Game.advantage (ProbComp.eval (prfRealGame inLen family reduction n))
+        (ProbComp.eval (prfIdealGame inLen outLen reduction n)) + (1 : ℝ≥0) / 2 ^ outLen n := by
+  intro reduction
+  rw [← eval_prfRealGame_macToPrfOnDistinguisher_over (outLen := outLen)
+    hinLen hpoly hlen adversary n]
+  exact le_trans (by
+      simpa only [Game.advantage_pure_false] using Game.advantage_triangle
+        (ProbComp.eval (prfRealGame inLen family reduction n))
+        (ProbComp.eval (prfIdealGame inLen outLen reduction n)) (PMF.pure false))
+    (add_le_add_right
+      (succProbability_prfIdealGame_macToPrfOnDistinguisher_over_le inLen outLen adversary n) _)
 
 /-- Step of `succProbability_sufCmaGame_prfMAC_le`, the bound of
 [Boneh and Shoup, Theorem 6.2][BonehShoup2023], not the cited result: its fresh-message form. For
@@ -1794,14 +1828,9 @@ theorem succProbability_eufCmaGame_prfMAC_le
       Game.advantage
         (ProbComp.eval (prfRealGame id family (macToPrfDistinguisher adversary) n))
         (ProbComp.eval (prfIdealGame id id (macToPrfDistinguisher adversary) n)) +
-      (1 : ℝ≥0) / 2 ^ n := by
-  rw [← eval_prfRealGame_macToPrfDistinguisher hpoly hlen adversary n]
-  exact le_trans (by
-      simpa only [Game.advantage_pure_false] using Game.advantage_triangle
-        (ProbComp.eval (prfRealGame id family (macToPrfDistinguisher adversary) n))
-        (ProbComp.eval (prfIdealGame id id (macToPrfDistinguisher adversary) n))
-        (PMF.pure false))
-    (add_le_add_right (succProbability_prfIdealGame_macToPrfDistinguisher_le adversary n) _)
+      (1 : ℝ≥0) / 2 ^ n :=
+  succProbability_eufCmaGame_prfMACOver_le (outLen := id)
+    ComputableInPolyTime.id' hpoly hlen adversary n
 
 /-- **Quantitative PRF-to-SUF-CMA forgery bound** [Boneh and Shoup, Theorem 6.2][BonehShoup2023]:
 for every adaptive MAC forger `adversary` and every security parameter `n`, the strong SUF-CMA
@@ -1821,18 +1850,46 @@ theorem succProbability_sufCmaGame_prfMAC_le
   rw [eval_sufCmaGame_prfMAC hpoly adversary n]
   exact succProbability_eufCmaGame_prfMAC_le hpoly hlen adversary n
 
+/-- A secure PRF on scheduled bit widths yields fresh-message MAC security when the reciprocal
+of the tag-space size is negligible. This is the fresh-message step toward [BonehShoup2023],
+v0.6, Theorem 6.2, printed p. 224, for uniform bit-word keys, messages and tags. -/
+theorem PseudorandomFunctionOver.eufCma_prfMACOver
+    {inLen outLen : ℕ → ℕ} {family : List Bool → List Bool → List Bool}
+    (hprf : PseudorandomFunctionOver inLen outLen family)
+    (hinLen : ComputableInPolyTime inLen encUnary encUnary)
+    (htag : Negligible (fun n => (1 : ℝ≥0) / 2 ^ outLen n)) :
+    (prfMACOver inLen hinLen family hprf.polyTime).EUFCMA := by
+  apply MACScheme.EUFCMA.of_negligible
+  intro adversary hadversary
+  let reduction := macToPrfOnDistinguisher (fun m msg => msg.length == inLen m) outLen adversary
+  have hvalid : ComputableInPolyTime (fun p : ℕ × List Bool => p.2.length == inLen p.1)
+      (encProd encUnary encBits) encBool := by polytime
+  have hdist := hprf.secure reduction
+    (isOraclePPT_macToPrfOnDistinguisher hvalid (hprf.outLen_polyTime hinLen) hadversary)
+  exact negligible_of_le (hdist.add htag) fun n =>
+    succProbability_eufCmaGame_prfMACOver_le hinLen hprf.polyTime hprf.length_eq adversary n
+
+/-- Scheduled word-model form of the PRF-to-MAC implication in [BonehShoup2023], v0.6,
+Theorem 6.2, printed p. 224. Uniform keys have width `n`, messages and tags have widths
+`inLen n` and `outLen n`, and the reciprocal of the tag-space size is negligible.
+The deterministic tag makes fresh-pair security follow from fresh-message security. -/
+theorem PseudorandomFunctionOver.sufCma_prfMACOver
+    {inLen outLen : ℕ → ℕ} {family : List Bool → List Bool → List Bool}
+    (hprf : PseudorandomFunctionOver inLen outLen family)
+    (hinLen : ComputableInPolyTime inLen encUnary encUnary)
+    (htag : Negligible (fun n => (1 : ℝ≥0) / 2 ^ outLen n)) :
+    (prfMACOver inLen hinLen family hprf.polyTime).SUFCMA :=
+  ((prfMACOver inLen hinLen family hprf.polyTime).sufCma_iff_eufCma_of_unique_tag
+    (unique_tag_prfMACOver hinLen hprf.polyTime)).mpr (hprf.eufCma_prfMACOver hinLen htag)
+
 /-- Step of `PseudorandomFunction.sufCma_prfMAC` ([Boneh and Shoup, Theorem 6.2][BonehShoup2023]),
 not the cited result: every uniform `PseudorandomFunction` yields an `EUFCMA`-secure `MACScheme`,
 the fresh-message form of the theorem's conclusion. -/
 theorem PseudorandomFunction.eufCma_prfMAC
     {family : List Bool → List Bool → List Bool}
     (hprf : PseudorandomFunction family) :
-    (prfMAC family hprf.polyTime).EUFCMA := by
-  apply MACScheme.EUFCMA.of_negligible
-  intro adversary hadversary
-  have hdist := hprf.secure (macToPrfDistinguisher adversary)
-    (isOraclePPT_macToPrfDistinguisher hadversary)
-  negligible using succProbability_eufCmaGame_prfMAC_le hprf.polyTime hprf.length_eq adversary
+    (prfMAC family hprf.polyTime).EUFCMA :=
+  hprf.eufCma_prfMACOver ComputableInPolyTime.id' (by negligible)
 
 /-- **PRF-to-SUF-CMA security theorem** [Boneh and Shoup, Theorem 6.2][BonehShoup2023]:
 every uniform `PseudorandomFunction` yields a strongly unforgeable (`SUFCMA`) `MACScheme`. -/
