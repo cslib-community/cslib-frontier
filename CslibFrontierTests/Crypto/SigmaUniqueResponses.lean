@@ -107,4 +107,40 @@ example : (schnorr (Function.Embedding.refl (ZMod 5)) (1 : ZMod 5)).SpecialSound
   haveI : Fact (Nat.Prime 5) := ⟨Nat.prime_five⟩
   (schnorr_strongSpecialSoundness one_ne_zero).specialSoundness
 
+/-- Checks `okamoto_not_uniqueResponses_of_smul` over composite `ZMod 6` (`Fact.Prime` not needed)
+and `okamoto_not_uniqueResponses_of_card_eq` over `ZMod 5`. -/
+example : ¬ (okamoto (Function.Embedding.refl (ZMod 6)) (2 : ZMod 6)
+    ((3 : ZMod 6) • (2 : ZMod 6))).UniqueResponses :=
+  haveI : Nontrivial (ZMod 6) := ⟨⟨0, 1, by decide⟩⟩
+  okamoto_not_uniqueResponses_of_smul 3
+
+example : ¬ (okamoto (Function.Embedding.refl (ZMod 5)) (1 : ZMod 5) 2).UniqueResponses :=
+  haveI : Nontrivial (ZMod 5) := ⟨⟨0, 1, by decide⟩⟩
+  okamoto_not_uniqueResponses_of_card_eq (ZMod.card 5)
+
+/-- Checks `okamoto_uniqueResponsesAt_iff` negatively on `ZMod 5` and positively on degenerate
+`ZMod 1` (boundary for `[Nontrivial (ZMod q)]`). -/
+example : ¬ (okamoto (Function.Embedding.refl (ZMod 5)) (1 : ZMod 5) 2).UniqueResponsesAt 0 :=
+  fun hu => absurd (okamoto_uniqueResponsesAt_iff.mp hu (a₁ := (2, 1)) (a₂ := (4, 0))
+    (by decide)) (by decide)
+
+example : (okamoto (Function.Embedding.refl (ZMod 1)) (0 : ZMod 1) 0).UniqueResponses :=
+  fun _ => okamoto_uniqueResponsesAt_iff.mpr fun _ _ _ => Subsingleton.elim _ _
+
+/-- Checks `linearSystem_not_uniqueResponses_of_card_lt` for a 2-generator representation over
+composite `ZMod 6` (`6 ^ 1 < 6 ^ 2`) and positive unique responses on `ZMod 5 × ZMod 5`. -/
+example : ¬ (linearSystem (G := ZMod 6) (Function.Embedding.refl (ZMod 6)) 1 2).UniqueResponses :=
+  linearSystem_not_uniqueResponses_of_card_lt (by rw [ZMod.card]; decide)
+
+example : (linearSystem (Function.Embedding.refl (ZMod 5)) 1 2).UniqueResponsesAt
+    ((fun _ => ![(1, 0), (0, 1)]), fun _ => (0 : ZMod 5 × ZMod 5)) := by
+  rw [linearSystem_uniqueResponsesAt_iff]
+  intro α hα
+  ext j
+  have h0 := hα 0
+  simp only [Fin.sum_univ_two, Fin.isValue, Matrix.cons_val_zero, Matrix.cons_val_one,
+    Prod.smul_mk, smul_eq_mul, mul_one, mul_zero, Prod.mk_add_mk, add_zero, zero_add,
+    Prod.mk_eq_zero] at h0
+  fin_cases j <;> simp [h0]
+
 end CslibFrontierTests.Crypto.SigmaUniqueResponses

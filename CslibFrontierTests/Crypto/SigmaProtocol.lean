@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.PMF.Uniform
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Composition
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Linear
 public import Mathlib.Algebra.Module.ZMod
+import CslibFrontier.Crypto.Protocols.SigmaProtocol.Abort.View
 import CslibFrontier.Probability.PMF
 import Mathlib.Tactic.NormNum.Prime
 
@@ -128,6 +129,27 @@ example : (chaumPedersen ι (2 : ZMod 11)).Accepts (3, 8, 1) (1, 7) 7 1 := by de
 example : linearExtract ι ((3, 8, 1) : ZMod 11 × ZMod 11 × ZMod 11) ((1, 7) : ZMod 11 × ZMod 11)
     2 (3 : ZMod 11) 7 1 = 4 := by
   decide +kernel
+
+/-- Fixed-challenge and adaptive interactive witness indistinguishability for Okamoto in
+`ZMod 11` (`(4, 1)` and `(1, 2)` both represent `7` under generators `1, 3`). -/
+example (c : ZMod 11) :
+    (okamoto ι (1 : ZMod 11) 3).transcript (4, 1) 7 c =
+      (okamoto ι (1 : ZMod 11) 3).transcript (1, 2) 7 c :=
+  okamoto_specialHVZK.transcript_eq_of_rel (by decide) (by decide) c
+
+example (kernel : ZMod 11 → PMF (ZMod 11 × Bool)) :
+    (((okamoto ι (1 : ZMod 11) 3).commit (4, 1) 7).bind fun ts => (kernel ts.fst).map fun cr =>
+      (ts.fst, cr.fst, (okamoto ι (1 : ZMod 11) 3).respond (4, 1) 7 ts.snd cr.fst, cr.snd)) =
+    ((okamoto ι (1 : ZMod 11) 3).commit (1, 2) 7).bind fun ts => (kernel ts.fst).map fun cr =>
+      (ts.fst, cr.fst, (okamoto ι (1 : ZMod 11) 3).respond (1, 2) 7 ts.snd cr.fst, cr.snd) :=
+  okamoto_specialHVZK.bind_respond_challenge_eq (by decide) (by decide) kernel
+
+example (challenge : ZMod 11 → ZMod 11) :
+    (((okamoto ι (1 : ZMod 11) 3).commit (4, 1) 7).map fun ts =>
+      (ts.fst, (okamoto ι (1 : ZMod 11) 3).respond (4, 1) 7 ts.snd (challenge ts.fst))) =
+    ((okamoto ι (1 : ZMod 11) 3).commit (1, 2) 7).map fun ts =>
+      (ts.fst, (okamoto ι (1 : ZMod 11) 3).respond (1, 2) 7 ts.snd (challenge ts.fst)) :=
+  okamoto_specialHVZK.map_respond_challenge_eq (by decide) (by decide) challenge
 
 /-- `(3, 8, 2)` is not a Diffie–Hellman triple, so no two of its accepting conversations share a
 commitment and have distinct challenges. -/
