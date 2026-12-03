@@ -306,7 +306,7 @@ example :
     1 ≤ (PMF.pure ()).toOuterMeasure {x | ∀ B : Estimator Unit (Option (Fin 2)) 2,
       andGame.ratio ^ (andGame.depth + 1) ≤ andGame.expectedPayoff
         (andGame.honestProver andTuples (fun _ _ => true) andAnswers) B x} := by
-  have h := andGame.toOuterMeasure_le_expectedPayoff_honestProver (by norm_num [andGame])
+  have h := andGame.le_toOuterMeasure_le_expectedPayoff_honestProver (by norm_num [andGame])
     (PMF.pure ()) 0 (T := andTuples) (u := fun _ _ => true) (g := andAnswers)
     (by simp [isProvableAt_andAnswers]) (by simp [isStableAlong_andAnswers])
   simpa using h

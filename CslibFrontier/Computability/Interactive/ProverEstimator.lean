@@ -27,7 +27,7 @@ prover's expected payoff is exactly `r ^ (d + 1)` if its announced bit is the ro
 otherwise (`Game.expectedPayoff_ofAnswers`). With `1 ≤ ρ`, on an input where a tree of the
 decomposition is correct and `ρ`-stable, the honest prover for that tree is paid at least
 `r ^ (d + 1)` against every estimator (`Game.le_expectedPayoff_honestProver`,
-`Game.toOuterMeasure_le_expectedPayoff_honestProver`).
+`Game.le_toOuterMeasure_le_expectedPayoff_honestProver`).
 
 ## Deviations from the source
 
@@ -51,14 +51,16 @@ decomposition is correct and `ρ`-stable, the honest prover for that tree is pai
 ## The reading of Figure 2
 
 The game follows the reading of [BrownCohenIrvingPiliourasChenLiXun2026, Figure 2] recorded on
-cslib-frontier issue #7579. The announced bit selects the decomposition: that of the membership
-verifier when it is `true`, that of the non-membership verifier when it is `false`. Here the
-answers are membership bits throughout, and `combine` receives the announced bit and the level; so
-the `false` branch's combining function at the root level is the negation of the non-membership
-verifier's, and its top round scores one minus the sampled root output against the initial
-estimate of membership (`Game.roundsFrom_succ`). The root query and the oracle's verdict are shared
-by the two branches. The hypothesis that whenever the decomposed computation for the announced bit
-accepts, the bit is correct, is `hroot` in `Game.expectedPayoff_ofAnswers_le`.
+cslib-frontier issue #7579: the announced bit selects the decomposition, that of the membership
+verifier when it is `true` and that of the non-membership verifier when it is `false`. A pair of
+decompositions of depth at least `1` is one `Game`: `combine true` is the membership verifier's
+combining function, and `combine false` is the non-membership verifier's, negated at the root
+level. The answer at the root is then membership in both branches, and in the `false` branch the
+top round scores one minus the sampled root output against the initial estimate of membership
+(`Game.roundsFrom_succ`). The root query and the oracle's verdict do not depend on the announced
+bit. At depth `0` the root is a leaf and no combining function is applied, so the two branches
+are the same game. The hypothesis that whenever the decomposed computation for the announced bit
+accepts, the bit is correct, enters as `hroot` in `Game.expectedPayoff_ofAnswers_le`.
 
 ## Main definitions
 
@@ -79,7 +81,7 @@ accepts, the bit is correct, is `hroot` in `Game.expectedPayoff_ofAnswers_le`.
 * `Cslib.Interactive.ProverEstimator.Game.consistent_treeValue`: a prover whose subqueries depend
   only on the level and the current query has consistent answers, the values of its own tree.
 * `Cslib.Interactive.ProverEstimator.Game.le_expectedPayoff_honestProver`,
-  `Cslib.Interactive.ProverEstimator.Game.toOuterMeasure_le_expectedPayoff_honestProver`:
+  `Cslib.Interactive.ProverEstimator.Game.le_toOuterMeasure_le_expectedPayoff_honestProver`:
   completeness at one input and over a distribution of inputs, as steps toward
   [BrownCohenIrvingPiliourasChenLiXun2026, Lemma A.5].
 
@@ -87,9 +89,9 @@ accepts, the bit is correct, is `hroot` in `Game.expectedPayoff_ofAnswers_le`.
 
 No soundness statement: [BrownCohenIrvingPiliourasChenLiXun2026, Lemma A.4] constructs, for any
 prover, an estimator of bounded circuit size that holds the prover's expected payoff down, and
-nothing here constructs one. The payoff is bounded here only against the estimator that announces
-consistent answers (`Game.expectedPayoff_ofAnswers_le`). Theorem 6.1 is not stated, neither
-player's cost is bounded, and no complexity class is defined. These remain milestone 4 of
+nothing here constructs one. The payoff is bounded above here only against the estimator that
+announces consistent answers (`Game.expectedPayoff_ofAnswers_le`). Theorem 6.1 is not stated,
+neither player's cost is bounded, and no complexity class is defined. These remain milestone 4 of
 cslib-frontier issue #7579.
 
 ## References
@@ -358,8 +360,9 @@ theorem consistent_treeValue {A : Prover Input Query ProofIx q}
 /-- Against the estimator that announces consistent answers `g`, the prover's expected payoff is
 at most `r ^ (d + 1)` when its announced bit is `L x`, and at most `0` otherwise. The hypothesis
 `hroot` says that if the answers `g` make the decomposed computation for the announced bit accept,
-that is, if the announced bit is the root answer, then the announced bit is `L x`: the hypothesis
-on both verifiers in the reading of Figure 2 in the module docstring. -/
+that is, if the announced bit is the root answer, then the announced bit is `L x`: the instance at
+`g` of the hypothesis that the reading of Figure 2 in the module docstring makes of both
+verifiers. -/
 theorem expectedPayoff_ofAnswers_le (L : Input → Bool) {g : ℕ → Input → Query → Bool}
     {A : Prover Input Query ProofIx q} {x : Input} (hg : G.Consistent g A x)
     (hroot : A.claim x = g G.depth x (G.root x) → A.claim x = L x) :
@@ -420,21 +423,6 @@ theorem roundsFrom_succ (A : Prover Input Query ProofIx q) (B : Estimator Input 
 /-- With `1 ≤ ρ` the reward ratio is in `[0, 1]`. -/
 theorem ratio_mem_Icc (hρ : 1 ≤ G.stability) : G.ratio ∈ Set.Icc (0 : ℝ) 1 :=
   ⟨G.ratio_nonneg, inv_le_one_of_one_le₀ (by exact_mod_cast hρ)⟩
-
-/-- With `1 ≤ ρ` each single round reward lies in `[-1, 1]`. -/
-theorem abs_roundReward_le_one (hρ : 1 ≤ G.stability) (k : ℕ) (s : SignType) {a p : ℝ}
-    (ha : a ∈ Set.Icc (0 : ℝ) 1) (hp : p ∈ Set.Icc (0 : ℝ) 1) :
-    |G.roundReward k s a p| ≤ 1 := by
-  obtain ⟨hr0, hr1⟩ := G.ratio_mem_Icc hρ
-  have hrk : |G.ratio ^ k| ≤ 1 := by
-    rw [abs_of_nonneg (pow_nonneg hr0 k)]
-    exact pow_le_one₀ hr0 hr1
-  have hs : |(s : ℝ)| ≤ 1 := by cases s <;> simp
-  have hap : |a - p| ≤ 1 := abs_sub_le_iff.2 ⟨by linarith [ha.2, hp.1], by linarith [ha.1, hp.2]⟩
-  rw [roundReward, abs_mul, abs_mul]
-  calc |G.ratio ^ k| * |(s : ℝ)| * |a - p| ≤ 1 * 1 * 1 := by
-        gcongr
-    _ = 1 := by norm_num
 
 /-! ### Completeness -/
 
@@ -525,30 +513,6 @@ theorem expectedPayoff_honestProver_ofAnswers [NeZero q] {T : ℕ → Input → 
 private theorem prob_mem_Icc (p : PMF Bool) : prob p ∈ Set.Icc (0 : ℝ) 1 :=
   ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one p true⟩
 
-/-- The mass of a bit, from the mass of `true`. -/
-private theorem toReal_apply_bool (p : PMF Bool) (b : Bool) :
-    (p b).toReal = if b then prob p else 1 - prob p := by
-  cases b
-  · simpa [prob] using Probability.PMF.toReal_false_eq_one_sub p
-  · simp [prob]
-
-/-- The probability that `f` disagrees with its value at `w` is the distance between the
-probability that `f` is `true` and the indicator of `f w`. -/
-private theorem toReal_toOuterMeasure_ne {α : Type} (P : PMF α) (f : α → Bool) (w : α) :
-    (P.toOuterMeasure {a | f a ≠ f w}).toReal =
-      |prob (P.map f) - (if f w then 1 else 0)| := by
-  have hset : {a | f a ≠ f w} = f ⁻¹' {!f w} := by
-    ext a
-    cases f w <;> simp
-  rw [hset, ← PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply_singleton,
-    toReal_apply_bool]
-  obtain ⟨h0, h1⟩ := prob_mem_Icc (P.map f)
-  cases f w
-  · simp [abs_of_nonneg h0]
-  · simp only [Bool.not_true, Bool.false_eq_true, ite_false, ite_true]
-    rw [abs_of_nonpos (by linarith)]
-    ring
-
 /-- With `1 ≤ ρ`, along the honest prover's run the rounds from a level `k` pay at least `r ^ k`
 times the error of the current estimate. -/
 private theorem le_roundsFrom_honestProver [NeZero q] (hρ : 1 ≤ G.stability)
@@ -613,14 +577,14 @@ private theorem le_roundsFrom_honestProver [NeZero q] (hρ : 1 ≤ G.stability)
         intro i
         rw [← ENNReal.ofReal_toReal (Probability.PMF.toOuterMeasure_ne_top P _)]
         refine ENNReal.ofReal_le_ofReal ?_
-        rw [toReal_toOuterMeasure_ne P (fun z => z i) zs]
+        rw [Probability.PMF.toReal_toOuterMeasure_setOf_ne P (fun z => z i) zs]
         exact hj i
       have hs := hstab k v hv (ENNReal.ofReal ε) P hclose
       have hs' := ENNReal.toReal_mono (ENNReal.mul_ne_top ENNReal.coe_ne_top
         ENNReal.ofReal_ne_top) hs
       rw [ENNReal.toReal_mul, ENNReal.coe_toReal, ENNReal.toReal_ofReal hε0] at hs'
       have hs'' : (P.toOuterMeasure {a | F a ≠ F zs}).toReal ≤ G.stability * ε := hs'
-      rwa [toReal_toOuterMeasure_ne P F zs] at hs''
+      rwa [Probability.PMF.toReal_toOuterMeasure_setOf_ne P F zs] at hs''
     have hC : F zs = g (k + 1) x v := hprov.node k v hv
     rw [hC] at hstep
     -- the rounds below the selected subquery pay at least `r ^ k ε`
@@ -669,17 +633,19 @@ theorem le_expectedPayoff_honestProver [NeZero q] (hρ : 1 ≤ G.stability)
   have hrounds := le_roundsFrom_honestProver G hρ hprov hstab B G.depth
     ⟨B.init x ((G.honestProver T u g).claim x), []⟩ (.init _)
   rw [Exchange.estimate_mk_nil, Exchange.parent_mk_nil, G.honestProver_claim] at hrounds
-  rw [expectedPayoff, initReward, G.honestProver_claim, toReal_apply_bool]
+  rw [expectedPayoff, initReward, G.honestProver_claim]
   have hd : G.ratio ^ (G.depth + 1) ≤ G.ratio ^ G.depth := by
     rw [pow_succ]
     exact mul_le_of_le_one_right (pow_nonneg hr0 _) hr1
   generalize g G.depth x (G.root x) = c at hrounds ⊢
   obtain ⟨hp0, hp1⟩ := prob_mem_Icc (B.init x c)
   cases c
-  · simp only [Bool.false_eq_true, ite_false, sub_zero] at hrounds ⊢
+  · rw [Probability.PMF.toReal_false_eq_one_sub, ← prob_eq]
+    simp only [Bool.false_eq_true, ite_false, sub_zero] at hrounds
     rw [abs_of_nonneg hp0] at hrounds
     nlinarith [mul_le_mul_of_nonneg_right hd hp0]
-  · simp only [ite_true] at hrounds ⊢
+  · rw [← prob_eq]
+    simp only [ite_true] at hrounds
     rw [abs_of_nonpos (by linarith)] at hrounds
     nlinarith [mul_le_mul_of_nonneg_right hd (by linarith : (0 : ℝ) ≤ 1 - prob (B.init x true))]
 
@@ -694,7 +660,7 @@ prover in a strategy class exists; the estimator ranges over all of `Estimator`;
 stability of the tree are two events over the input distribution, each of probability at least
 `1 - γ`, and the queries visited in the debate tree are read as every query of the tree
 (`Visits`); `γ` is unrestricted; `1 ≤ ρ` is assumed; and the width is at least `1` (`NeZero q`). -/
-theorem toOuterMeasure_le_expectedPayoff_honestProver [NeZero q] (hρ : 1 ≤ G.stability)
+theorem le_toOuterMeasure_le_expectedPayoff_honestProver [NeZero q] (hρ : 1 ≤ G.stability)
     (μ : PMF Input) (γ : ℝ≥0∞)
     {T : ℕ → Input → Query → Fin q → Query} {u : Input → ProofIx → Bool}
     {g : ℕ → Input → Query → Bool}
