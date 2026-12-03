@@ -43,8 +43,8 @@ and the vertex or the discriminant). This is `ImmittanceBounds.projInvOk`, whose
 `ImmittanceBounds.Holds.le_re_mul_inv` reads the branch's `ImmittanceBounds` and needs no Sturm
 check. A certificate (`SeriesBank.Piece`) splits the band into pieces and gives per piece a
 direction `c` and a bound for the series R–L branch and one per group; the piece is accepted if
-`γ (h_RL + Σ_g m_g h_g) ≥ 1`. Then `|Y| ≥ 1 / γ` and, by `ImmittanceBounds.inv`, `|Z| ≤ γ` on
-the piece, for every element value of every part (`SeriesBank.norm_inv_admittance_le`).
+`γ (h_RL + Σ_g m_g h_g) ≥ 1`. Then `|Y| ≥ 1 / γ` and so `|Z| ≤ γ` on the piece, for every
+element value of every part (`SeriesBank.norm_inv_admittance_le`).
 
 The bound holds for the parts' values independently: the per-part enclosures are the same for
 all parts of a group, and the sum of `m` equal lower bounds is `m` times one of them, so the
@@ -73,9 +73,6 @@ namespace Cslib.Electrical
 
 /-! ### Quadratics on an interval -/
 
-/-- The value `A x² + B x + C`. -/
-@[expose] def quadAt (A B C x : ℚ) : ℚ := A * x * x + B * x + C
-
 /-- **A quadratic is nonnegative on an interval** `[a, b]` (an absent end is unbounded): it is
 nonnegative at the given ends, and
 * if `A > 0`: it is increasing from `a` (`2 A a + B ≥ 0`), or decreasing up to `b`
@@ -84,17 +81,14 @@ nonnegative at the given ends, and
 * if `A = 0`: the linear function does not decrease towards an absent end, and is a nonnegative
   constant if both ends are absent. -/
 @[expose] def quadNonnegOn (A B C : ℚ) (a b : Option ℚ) : Bool :=
-  a.all (fun x => decide (0 ≤ quadAt A B C x)) && b.all (fun x => decide (0 ≤ quadAt A B C x)) &&
+  let q (x : ℚ) : ℚ := A * x ^ 2 + B * x + C
+  a.all (fun x => decide (0 ≤ q x)) && b.all (fun x => decide (0 ≤ q x)) &&
     if 0 < A then
       a.any (fun x => decide (0 ≤ 2 * A * x + B)) || b.any (fun x => decide (2 * A * x + B ≤ 0)) ||
         decide (B * B ≤ 4 * A * C)
     else if A < 0 then a.isSome && b.isSome
     else (a.isSome || decide (B ≤ 0)) && (b.isSome || decide (0 ≤ B)) &&
       (a.isSome || b.isSome || decide (0 ≤ C))
-
-private theorem quadAt_cast (A B C x : ℚ) :
-    ((quadAt A B C x : ℚ) : ℝ) = A * (x : ℝ) ^ 2 + B * x + C := by
-  simp only [quadAt]; push_cast; ring
 
 /-- **Soundness of `quadNonnegOn`**: `A x² + B x + C ≥ 0` for every real `x` of the interval. -/
 theorem quadNonnegOn_spec {A B C : ℚ} {a b : Option ℚ} (h : quadNonnegOn A B C a b = true)
@@ -103,21 +97,17 @@ theorem quadNonnegOn_spec {A B C : ℚ} {a b : Option ℚ} (h : quadNonnegOn A B
   simp only [quadNonnegOn, Bool.and_eq_true, Option.all_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨hqa, hqb⟩, h⟩ := h
   have hqa' : ∀ y ∈ a, 0 ≤ (A : ℝ) * (y : ℝ) ^ 2 + B * y + C := fun y hy => by
-    rw [← quadAt_cast]; exact_mod_cast hqa y hy
+    exact_mod_cast hqa y hy
   have hqb' : ∀ y ∈ b, 0 ≤ (A : ℝ) * (y : ℝ) ^ 2 + B * y + C := fun y hy => by
-    rw [← quadAt_cast]; exact_mod_cast hqb y hy
+    exact_mod_cast hqb y hy
   split_ifs at h with hA hA'
   · have hA0 : (0 : ℝ) < A := by exact_mod_cast hA
     simp only [Bool.or_eq_true, Option.any_eq_true, decide_eq_true_eq] at h
     rcases h with (⟨y, hy, hv⟩ | ⟨y, hy, hv⟩) | hd
     · have hv' : (0 : ℝ) ≤ 2 * A * y + B := by exact_mod_cast hv
-      have hyx := ha y hy
-      have := hqa' y hy
-      nlinarith [mul_nonneg (sub_nonneg.2 hyx) (sub_nonneg.2 hyx)]
+      nlinarith [ha y hy, hqa' y hy, sq_nonneg (x - y)]
     · have hv' : (2 * A * y + B : ℝ) ≤ 0 := by exact_mod_cast hv
-      have hyx := hb y hy
-      have := hqb' y hy
-      nlinarith [mul_nonneg (sub_nonneg.2 hyx) (sub_nonneg.2 hyx)]
+      nlinarith [hb y hy, hqb' y hy, sq_nonneg (x - y)]
     · have hd' : (B : ℝ) * B ≤ 4 * A * C := by exact_mod_cast hd
       nlinarith [sq_nonneg (2 * (A : ℝ) * x + B)]
   · have hA0 : (A : ℝ) < 0 := by exact_mod_cast hA'
@@ -125,59 +115,35 @@ theorem quadNonnegOn_spec {A B C : ℚ} {a b : Option ℚ} (h : quadNonnegOn A B
     obtain ⟨⟨y, rfl⟩, ⟨z, rfl⟩⟩ := h
     have h1 := ha y rfl
     have h2 := hb z rfl
-    have q1 := hqa' y rfl
-    have q2 := hqb' z rfl
     -- `(z - y) q(x) = (z - x) q(y) + (x - y) q(z) - A (x - y) (z - x) (z - y)`
     rcases (h1.trans h2).lt_or_eq with hyz | hyz
-    · have key : ((z : ℝ) - y) * ((A : ℝ) * x ^ 2 + B * x + C) =
-          ((z : ℝ) - x) * (A * (y : ℝ) ^ 2 + B * y + C) +
-            (x - y) * (A * (z : ℝ) ^ 2 + B * z + C) - A * (x - y) * (z - x) * (z - y) := by
-        ring
-      have hpos : 0 ≤ ((z : ℝ) - x) * (A * (y : ℝ) ^ 2 + B * y + C) +
-          (x - y) * (A * (z : ℝ) ^ 2 + B * z + C) - A * (x - y) * (z - x) * (z - y) := by
-        have e1 := mul_nonneg (sub_nonneg.2 h2) q1
-        have e2 := mul_nonneg (sub_nonneg.2 h1) q2
-        have e3 : 0 ≤ -(A : ℝ) * ((x - y) * (z - x) * (z - y)) :=
-          mul_nonneg (by linarith) (mul_nonneg (mul_nonneg (sub_nonneg.2 h1) (sub_nonneg.2 h2))
-            (by linarith))
-        nlinarith
-      rw [← key] at hpos
-      exact (mul_nonneg_iff_of_pos_left (sub_pos.2 hyz)).1 hpos
-    · have hx : x = y := le_antisymm (hyz ▸ h2) h1
-      rw [hx]; exact q1
-  · have hA0 : (A : ℝ) = 0 := by
-      have : A = 0 := le_antisymm (not_lt.1 hA) (not_lt.1 hA')
-      exact_mod_cast this
+    · have : 0 ≤ ((z : ℝ) - y) * ((A : ℝ) * x ^ 2 + B * x + C) := by
+        nlinarith [mul_nonneg (sub_nonneg.2 h2) (hqa' y rfl),
+          mul_nonneg (sub_nonneg.2 h1) (hqb' z rfl),
+          mul_nonneg (mul_nonneg (sub_nonneg.2 h1) (sub_nonneg.2 h2)) (sub_nonneg.2 (h1.trans h2))]
+      exact (mul_nonneg_iff_of_pos_left (sub_pos.2 hyz)).1 this
+    · rw [le_antisymm (hyz ▸ h2) h1]; exact hqa' y rfl
+  · have hA0 : (A : ℝ) = 0 := by exact_mod_cast le_antisymm (not_lt.1 hA) (not_lt.1 hA')
     simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
     obtain ⟨⟨hla, hlb⟩, hc⟩ := h
     rw [hA0] at hqa' hqb' ⊢
     simp only [zero_mul, zero_add] at hqa' hqb' ⊢
-    rcases ha' : a with _ | y <;> rcases hb' : b with _ | z
-    · simp only [ha', hb', Option.isSome_none, Bool.false_eq_true, false_or] at hla hlb hc
-      have : (B : ℝ) = 0 := by
-        have : B = 0 := le_antisymm hla hlb
-        exact_mod_cast this
-      rw [this, zero_mul, zero_add]; exact_mod_cast hc
-    · simp only [ha', Option.isSome_none, Bool.false_eq_true, false_or] at hla
-      have hB : (B : ℝ) ≤ 0 := by exact_mod_cast hla
-      have := hqb' z (by rw [hb']; rfl)
-      have hxz := hb z (by rw [hb']; rfl)
-      nlinarith
-    · simp only [hb', Option.isSome_none, Bool.false_eq_true, false_or] at hlb
-      have hB : (0 : ℝ) ≤ B := by exact_mod_cast hlb
-      have := hqa' y (by rw [ha']; rfl)
-      have hyx := ha y (by rw [ha']; rfl)
-      nlinarith
-    · have q1 := hqa' y (by rw [ha']; rfl)
-      have q2 := hqb' z (by rw [hb']; rfl)
-      have h1 := ha y (by rw [ha']; rfl)
-      have h2 := hb z (by rw [hb']; rfl)
-      rcases le_total 0 (B : ℝ) with hB | hB <;> nlinarith
+    rcases a with _ | y <;> rcases b with _ | z <;>
+      simp only [Option.isSome_none, Option.isSome_some, Bool.false_eq_true, false_or] at hla hlb hc
+    · have hB : (B : ℝ) = 0 := by exact_mod_cast le_antisymm hla hlb
+      have hC : (0 : ℝ) ≤ C := by exact_mod_cast hc
+      rw [hB, zero_mul, zero_add]; exact hC
+    · have hB : (B : ℝ) ≤ 0 := by exact_mod_cast hla
+      nlinarith [hqb' z rfl, hb z rfl]
+    · have hB : (0 : ℝ) ≤ B := by exact_mod_cast hlb
+      nlinarith [hqa' y rfl, ha y rfl]
+    · rcases le_total 0 (B : ℝ) with hB | hB <;>
+        nlinarith [hqa' y rfl, hqb' z rfl, ha y rfl, hb z rfl]
 
 /-! ### The projected reciprocal -/
 
 /-- The real part of `c / z`: `Re (c z⁻¹) = (c_r Re z + c_i Im z) / |z|²`. -/
-theorem re_mul_inv (cr ci : ℝ) (z : ℂ) :
+private theorem re_mul_inv (cr ci : ℝ) (z : ℂ) :
     ((⟨cr, ci⟩ : ℂ) * z⁻¹).re = (cr * z.re + ci * z.im) / (z.re ^ 2 + z.im ^ 2) := by
   simp only [mul_re, inv_re, inv_im, normSq_apply]
   rw [show z.re ^ 2 + z.im ^ 2 = z.re * z.re + z.im * z.im by ring]
@@ -280,7 +246,7 @@ the rest cover `[hi, b]`. -/
   | [], _, _ => false
   | p :: ps, a, b => decide (p.lo ≤ a) && (decide (b ≤ p.hi) || covers ps p.hi b)
 
-theorem exists_piece : ∀ {ps : List Piece} {a b : ℚ}, covers ps a b = true →
+private theorem exists_piece : ∀ {ps : List Piece} {a b : ℚ}, covers ps a b = true →
     ∀ {ω : ℝ}, (a : ℝ) ≤ ω → ω ≤ b → ∃ p ∈ ps, (p.lo : ℝ) ≤ ω ∧ ω ≤ p.hi
   | [], _, _, h, _, _, _ => by simp [covers] at h
   | p :: ps, a, b, h, ω, ha, hb => by
@@ -311,17 +277,18 @@ private theorem re_le_norm_of_mul {cr ci : ℚ} (hc : cr * cr + ci * ci ≤ 1) (
     _ ≤ 1 * ‖z‖ := mul_le_mul_of_nonneg_right hc' (norm_nonneg z)
     _ = ‖z‖ := one_mul _
 
-/-- **The projection of the bank on one accepted piece**: at every `ω > 0` of the piece and every
-element value of the boxes, `Re (c Y) ≥ hv + Σ_g m_g h_g`. -/
-theorem le_re_mul_admittance {M : SeriesBank} {γ : ℚ} {p : Piece} (hp : M.pieceOk γ p = true)
+/-- **The projection of the bank on one piece**: if `projInvOk` accepts the piece's bounds, then
+at every `ω > 0` of the piece and every element value of the boxes,
+`Re (c Y) ≥ hv + Σ_g m_g h_g`. -/
+private theorem le_re_mul_admittance {M : SeriesBank} {p : Piece} (hlo : 0 ≤ p.lo)
+    (hv : M.rl.valid = true) (hpv : (M.rl.impedanceBounds p.band).projInvOk p.cr p.ci p.hv = true)
+    (hgs : ∀ g < M.groups.length, (M.group g).2.valid = true ∧
+      ((M.group g).2.impedanceBounds p.band).projInvOk p.cr p.ci (p.hs.getD g 0) = true)
     {Rv Lv : ℝ} {R L C : ℕ → ℕ → ℝ} (hm : M.Mem Rv Lv R L C) {ω : ℝ} (h0 : 0 < ω)
     (hω : p.band.Mem ω) :
     ((p.hv + ((List.range M.groups.length).map fun g =>
         ((M.group g).1 : ℚ) * p.hs.getD g 0).sum : ℚ) : ℝ) ≤
       ((⟨p.cr, p.ci⟩ : ℂ) * M.admittance Rv Lv R L C ω).re := by
-  simp only [pieceOk, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.mem_range]
-    at hp
-  obtain ⟨⟨⟨⟨⟨hlo, -⟩, hv⟩, hpv⟩, hgs⟩, -⟩ := hp
   have hB : (0 : ℚ) ≤ p.band.lo := hlo
   rw [admittance, mul_add, add_re, Finset.mul_sum, re_sum]
   push_cast
@@ -341,8 +308,8 @@ theorem le_re_mul_admittance {M : SeriesBank} {γ : ℚ} {p : Piece} (hp : M.pie
 
 /-- **The composed impedance bound of the bank**: if the band check accepts the pieces for
 `|Z| ≤ γ` on `[lo, hi]`, then at every `ω > 0` in `[lo, hi]` and for every element value of every
-part in its box, the impedance `1 / Y` of the bank has modulus at most `γ`. The last step is the
-reciprocal bound `ImmittanceBounds.inv` of `|Y| ≥ 1 / γ`. -/
+part in its box, the impedance `1 / Y` of the bank has modulus at most `γ`, the reciprocal of
+`|Y| ≥ 1 / γ`. -/
 theorem norm_inv_admittance_le {M : SeriesBank} {γ lo hi : ℚ} {ps : List Piece}
     (h : M.bandCheck γ lo hi ps = true) {Rv Lv : ℝ} {R L C : ℕ → ℕ → ℝ}
     (hm : M.Mem Rv Lv R L C) {ω : ℝ} (h0 : 0 < ω) (hlo : (lo : ℝ) ≤ ω) (hhi : ω ≤ hi) :
@@ -354,24 +321,19 @@ theorem norm_inv_admittance_le {M : SeriesBank} {γ lo hi : ℚ} {ps : List Piec
   have hω : p.band.Mem ω := ⟨by rwa [abs_of_pos h0], fun b hb => by
     simp only [Piece.band, Option.mem_def, Option.some.injEq] at hb
     subst hb; rwa [abs_of_pos h0]⟩
-  have hsum := le_re_mul_admittance hpk hm h0 hω
-  have hpk' := hpk
-  simp only [pieceOk, Bool.and_eq_true, decide_eq_true_eq] at hpk'
-  obtain ⟨⟨⟨⟨⟨-, hc⟩, -⟩, -⟩, -⟩, hγs⟩ := hpk'
-  have hγ' : (0 : ℚ) < 1 / γ := by positivity
-  have hY : (((1 / γ : ℚ)) : ℝ) ≤ ‖M.admittance Rv Lv R L C ω‖ := by
+  simp only [pieceOk, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.mem_range]
+    at hpk
+  obtain ⟨⟨⟨⟨⟨hplo', hc⟩, hv⟩, hpv⟩, hgs⟩, hγs⟩ := hpk
+  have hsum := le_re_mul_admittance hplo' hv hpv hgs hm h0 hω
+  have hγr : (0 : ℝ) < γ := by exact_mod_cast hγ
+  have hY : 1 / (γ : ℝ) ≤ ‖M.admittance Rv Lv R L C ω‖ := by
     have h1 : (1 / γ : ℚ) ≤ p.hv + ((List.range M.groups.length).map fun g =>
         ((M.group g).1 : ℚ) * p.hs.getD g 0).sum := by
       rw [div_le_iff₀ hγ]; linarith
     exact (by exact_mod_cast h1 : _ ≤ _).trans (hsum.trans (re_le_norm_of_mul hc _))
-  -- the reciprocal bound of `ImmittanceBounds`
-  have hE : ({ absLo := some (1 / γ) } : ImmittanceBounds).Holds (M.admittance Rv Lv R L C ω) :=
-    ⟨by simp, by simp, by simp, by simp, fun a ha => by
-      simp only [Option.mem_def, Option.some.injEq] at ha; subst ha; exact hY, by simp⟩
-  have habs : ({ absLo := some (1 / γ) } : ImmittanceBounds).inv.absHi = some (1 / (1 / γ)) := by
-    simp [ImmittanceBounds.inv, ImmittanceBounds.tighten, hγ]
-  have h6 := hE.inv.2.2.2.2.2 _ habs
-  rwa [one_div_one_div] at h6
+  rw [norm_inv]
+  calc ‖M.admittance Rv Lv R L C ω‖⁻¹ ≤ (1 / (γ : ℝ))⁻¹ := inv_anti₀ (by positivity) hY
+    _ = γ := by rw [one_div, inv_inv]
 
 end SeriesBank
 

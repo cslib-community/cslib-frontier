@@ -446,19 +446,12 @@ theorem composed_target {ℓ : ℕ → ℕ → ℝ}
 
 /-- The admittance of a series R–L–C branch at `s = i ω`, `ω > 0`, in the polynomial form of
 `AM62PxPDNLoop.admittance`. -/
-private theorem inv_seriesRLCImpedance {R L C ω : ℝ} (hR : 0 < R) (hC : 0 < C) (hω : 0 < ω) :
+private theorem inv_seriesRLCImpedance {R L C ω : ℝ} (hC : 0 < C) (hω : 0 < ω) :
     (seriesRLCImpedance R L C (ω * I))⁻¹ =
       C * (ω * I) / (L * C * (ω * I) ^ 2 + R * C * (ω * I) + 1) := by
   have hs : (ω : ℂ) * I ≠ 0 := mul_ne_zero (by exact_mod_cast hω.ne') I_ne_zero
   have hC' : (C : ℂ) ≠ 0 := by exact_mod_cast hC.ne'
   have hω' : (ω : ℂ) ≠ 0 := by exact_mod_cast hω.ne'
-  have hD : (L : ℂ) * C * (ω * I) ^ 2 + R * C * (ω * I) + 1 ≠ 0 := by
-    intro h
-    have := congrArg Complex.im h
-    simp only [add_im, mul_im, ofReal_re, ofReal_im, I_re, I_im, one_im, zero_im, mul_zero,
-      zero_mul, add_zero, sub_zero, mul_one, zero_add, pow_two, mul_re] at this
-    have : 0 < R * C * ω := by positivity
-    linarith
   have hZ : seriesRLCImpedance R L C (ω * I) =
       (L * C * (ω * I) ^ 2 + R * C * (ω * I) + 1) / (C * (ω * I)) := by
     rw [seriesRLCImpedance]
@@ -479,10 +472,10 @@ theorem loopImpedance_eq {ℓ : ℕ → ℝ} {f : ℝ} (hf : 0 < f) :
     Finset.sum_range_succ, Finset.sum_range_zero, Finset.sum_const, Finset.card_range,
     nsmul_eq_mul, zero_add, add_zero, capR, capL, capC, SeriesBank.group]
   simp only [List.getD_cons_zero, List.getD_cons_succ, p100n, p1u, p2u2, p10u, partBox]
-  rw [inv_seriesRLCImpedance (by norm_num) (by norm_num) hω,
-    inv_seriesRLCImpedance (by norm_num) (by norm_num) hω,
-    inv_seriesRLCImpedance (by norm_num) (by norm_num) hω,
-    inv_seriesRLCImpedance (by norm_num) (by norm_num) hω, seriesRLImpedance]
+  rw [inv_seriesRLCImpedance (by norm_num) hω,
+    inv_seriesRLCImpedance (by norm_num) hω,
+    inv_seriesRLCImpedance (by norm_num) hω,
+    inv_seriesRLCImpedance (by norm_num) hω, seriesRLImpedance]
   push_cast
   ring
 
