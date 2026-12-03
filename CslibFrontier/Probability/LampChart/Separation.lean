@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Geometry.CAT0.Basic
 import CslibFrontier.Foundations.Data.Finset.ExpectResample
 import CslibFrontier.Foundations.Geometry.CAT0.NestedBarycenter
 import CslibFrontier.Foundations.Geometry.CAT0.Exchange
+import Mathlib.Tactic.Positivity.Finset
 
 /-!
 # Changing one lamp through the batches
@@ -685,8 +686,7 @@ theorem separation_le (hq1 : ∑ ℓ, q ℓ = 1) {cf cb cS cl J τ : ℝ} (tv : 
   set T := Tpt b cut q hq p
   have hcS := (sq_nonneg _).trans (hSame (ref θ₀ 0) (ref θ₀ 0) rfl)
   set Bd := 2 * ∑ a : Fin P, √(r a * (cf * J ^ 2) + 4 * cS * tv a) + √(cl + cS * τ)
-  have hBd : 0 ≤ Bd := add_nonneg (mul_nonneg (by norm_num)
-    (Finset.sum_nonneg fun _ _ => Real.sqrt_nonneg _)) (Real.sqrt_nonneg _)
+  have hBd : 0 ≤ Bd := by dsimp only [Bd]; positivity
   -- each lamp
   have hlamp (j : Fin M) : 𝔼 g : Fin M → Batch n r 0, 𝔼 x : Batch n r 0, 𝔼 y : Batches n r P,
       dist (T g y) (T (Function.update g j (g j + x)) y) ^ 2 ≤ Bd ^ 2 := by
