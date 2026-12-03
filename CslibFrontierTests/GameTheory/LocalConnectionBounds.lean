@@ -27,8 +27,9 @@ purchases of the concrete strategy profiles.
    star, socially optimal at `α = 2` with social cost `24` (Exercise 19.2).
 3. **Internal-sponsored 4-path `P_4` (`Fin 4`, `α = 3`):** a non-star tree pure Nash equilibrium
    with `socialCost 3 path4Profile = 29 > 27 = OPT`, exercising strict star uniqueness for
-   `α > 2` (Exercise 19.1), tree `PoA ≤ 5` (FLMPS Theorem 2), tightened Lemma 19.4 (`3d - 1`),
-   and the `O(√α)` corollaries (`3√(4α + 1) - 1` and `6√α + 2`).
+   `α > 2` (Exercise 19.1), the non-strict corollary of the tree bound `PoA < 5`
+   (FLMPS, §5, Theorem 3), tightened Lemma 19.4 (`3d - 1`), and the `O(√α)`
+   corollaries (`3√(4α + 1) - 1` and `6√α + 2`).
 -/
 
 set_option linter.privateModule false
