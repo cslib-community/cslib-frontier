@@ -93,6 +93,14 @@ private theorem bank_disjoint (i : Fin 9) (j : Fin 21) (hj : j.val < 12) : reade
 private def loaded (x : Data 21) (q n : ℕ) : Data 21 :=
   ((x.set selected q).set address (x.regs tableReg + q * x.regs stride)).set lengthReg n
 
+private theorem loaded_regs (x : Data 21) (q n : ℕ) (j : Fin 21) (hj : j.val < 9) :
+    (loaded x q n).regs j = x.regs j := by
+  have unchanged (i : Fin 21) (hi : 9 ≤ i.val) : j ≠ i :=
+    fun h => (Nat.not_le_of_lt hj) (h.symm ▸ hi)
+  simp only [loaded, Data.set, Function.update_of_ne (unchanged selected (by decide)),
+    Function.update_of_ne (unchanged address (by decide)),
+    Function.update_of_ne (unchanged lengthReg (by decide))]
+
 private theorem metadata_exec {w q n : ℕ} (x : Data 21)
     (hSel : x.mem (x.regs selectPtr) = q)
     (hTable : x.mem (x.regs tableReg + q * x.regs stride) = n)
@@ -158,8 +166,8 @@ private theorem step_exec {w q n : ℕ} (x : Data 21) (field : BitString n)
   let z := loaded x q n
   have hMeta : ExecWithin w metadata x z 4 := metadata_exec x hSel hTable hAddr
   have zLen : z.regs lengthReg = n := by wram_simp [z, loaded]
-  have zBit : z.regs bitPtr = x.regs bitPtr := by wram_simp [z, loaded]
-  have zOut : z.regs outPtr = x.regs outPtr := by wram_simp [z, loaded]
+  have zBit : z.regs bitPtr = x.regs bitPtr := loaded_regs x q n bitPtr (by decide)
+  have zOut : z.regs outPtr = x.regs outPtr := loaded_regs x q n outPtr (by decide)
   let callInput := PackedFieldScan.writeInitial (x.regs bitPtr) n (x.regs outPtr) x.mem
   let prep := callInput.extend reader z
   have zMem : z.mem = x.mem := rfl
@@ -175,33 +183,21 @@ private theorem step_exec {w q n : ℕ} (x : Data 21) (field : BitString n)
   let t := packed.extend reader prep
   have hPack : ExecWithin w (PackedFieldScan.writeCode.rename reader) prep t (11 * n + 3) :=
     ExecWithin.rename hinj (hView.symm ▸ hPacked)
-  have hold (j : Fin 21) (hj : j.val < 12) : t.regs j = z.regs j :=
+  have frame (j : Fin 21) (hj : j.val < 12) : t.regs j = z.regs j :=
     (Data.extend_regs_of_forall_ne packed prep j (fun i => bank_disjoint i j hj)).trans
       (Data.extend_regs_of_forall_ne callInput z j (fun i => bank_disjoint i j hj))
-  have hs' : t.regs selectPtr = x.regs selectPtr := by
-    rw [hold selectPtr (by decide)]
-    wram_simp [z, loaded]
-  have hb' := (hold bitPtr (by decide)).trans zBit
-  have ho' := (hold outPtr (by decide)).trans zOut
-  have hLen := (hold lengthReg (by decide)).trans zLen
-  have hRem : t.regs remaining = x.regs remaining := by
-    rw [hold remaining (by decide)]
-    wram_simp [z, loaded]
-  have hPitch : t.regs pitchReg = x.regs pitchReg := by
-    rw [hold pitchReg (by decide)]
-    wram_simp [z, loaded]
-  have hTable' : t.regs tableReg = x.regs tableReg := by
-    rw [hold tableReg (by decide)]
-    wram_simp [z, loaded]
-  have hStride : t.regs stride = x.regs stride := by
-    rw [hold stride (by decide)]
-    wram_simp [z, loaded]
-  have hZero : t.regs zero = x.regs zero := by
-    rw [hold zero (by decide)]
-    wram_simp [z, loaded]
-  have hOne' : t.regs one = 1 := by
-    rw [hold one (by decide)]
-    wram_simp [z, loaded, hOne]
+  have keep (j : Fin 21) (hj : j.val < 9) : t.regs j = x.regs j :=
+    (frame j (hj.trans (by decide))).trans (loaded_regs x q n j hj)
+  have hs' := keep selectPtr (by decide)
+  have hb' := keep bitPtr (by decide)
+  have ho' := keep outPtr (by decide)
+  have hLen := (frame lengthReg (by decide)).trans zLen
+  have hRem := keep remaining (by decide)
+  have hPitch := keep pitchReg (by decide)
+  have hTable' := keep tableReg (by decide)
+  have hStride := keep stride (by decide)
+  have hZero := keep zero (by decide)
+  have hOne' := (keep one (by decide)).trans hOne
   have hAdv := advance_exec t hOne' (by rwa [hs']) (by rwa [hb', hLen]) (by rwa [ho', hPitch])
     (by rwa [hRem]) (by rwa [hRem])
   have htMem : t.mem = _ := hMem
@@ -221,7 +217,9 @@ private theorem bitOffset_mono {count : ℕ} (sizes : Fin count → ℕ) :
   intro _ _ h
   exact Finset.sum_le_sum_of_subset_of_nonneg (Finset.range_mono h) (fun _ _ _ => Nat.zero_le _)
 
-/-- The prefix counter is exactly the position of the corresponding dependent field. -/
+/-- The prefix counter is exactly the position of the corresponding dependent field.
+The planned compressor local-entry and refresh-copy proofs for #8623 use this to identify
+the first bit of the selected field in the packed input. -/
 theorem offset_eq {count : ℕ} (sizes : Fin count → ℕ) (i : Fin count) :
     bitOffset sizes i.val = ∑ j : Fin i.val, sizes (Fin.castLE i.isLt.le j) := by
   rw [bitOffset, ← Fin.sum_univ_eq_sum_range]
@@ -229,13 +227,16 @@ theorem offset_eq {count : ℕ} (sizes : Fin count → ℕ) (i : Fin count) :
   rw [dite_eq_left (j.isLt.trans i.isLt)]
   rfl
 
-/-- The end of a selected slice lies within the complete sequence. -/
+/-- The end of a selected slice lies within the complete sequence. The planned compressor
+scalar scatter for #8623 uses this bound to separate its payload from its output columns. -/
 theorem offset_add_width_le {count : ℕ} (sizes : Fin count → ℕ) (i : Fin count) :
     bitOffset sizes i.val + sizes i ≤ bitOffset sizes count := by
   rw [← bitOffset_next]
   exact bitOffset_mono sizes i.isLt
 
-/-- The final cursor runs through precisely the concatenation of all selected fields. -/
+/-- The final cursor runs through precisely the concatenation of all selected fields.
+The planned compressor local-entry and refresh-copy proofs for #8623 use this to recover
+the complete payload span. -/
 theorem offset_end {count : ℕ} (sizes : Fin count → ℕ) :
     bitOffset sizes count = ∑ i, sizes i := by
   rw [bitOffset, ← Fin.sum_univ_eq_sum_range]
