@@ -9,12 +9,12 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Kernel
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Support
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Metric
 public import Mathlib.Geometry.Euclidean.Angle.Unoriented.Basic
 public import Mathlib.Logic.Function.DependsOn
 public import Mathlib.MeasureTheory.Constructions.Pi
 public import Mathlib.Probability.Distributions.Gaussian.Multivariate
 public import Mathlib.Probability.Distributions.Gaussian.Real
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Metric
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
 import CslibFrontier.Foundations.Probability.SecondMoment
@@ -52,7 +52,7 @@ edge scores.
 
 ## Main definitions
 
-* `Cslib.Circuits.Frontier.Gaussian.closedBall`: the closed ball of a simple graph.
+* `SimpleGraph.closedBall`: the closed ball of a simple graph.
 * `Cslib.Circuits.Frontier.Gaussian.vertexOverlap`: the overlap bound of the balls.
 * `Cslib.Circuits.Frontier.Gaussian.deviation`: the event that a count of events deviates from
   its mean.
@@ -90,16 +90,9 @@ edge scores.
 open MeasureTheory ProbabilityTheory Real Set
 open scoped RealInnerProductSpace Interval
 
+open SimpleGraph (closedBall)
+
 namespace Cslib.Circuits.Frontier.Gaussian
-
-/-- The closed ball of radius `r` around `v` in a simple graph, for the extended distance. -/
-def closedBall {V : Type*} (H : SimpleGraph V) (v : V) (r : ℕ) : Set V :=
-  {z | H.edist v z ≤ r}
-
-/-- Enlarging the radius preserves every vertex of the closed ball. -/
-theorem closedBall_mono {V : Type*} {H : SimpleGraph V} {v : V} {r s : ℕ} (h : r ≤ s) :
-    closedBall H v r ⊆ closedBall H v s :=
-  fun _ (hz : H.edist v _ ≤ r) => hz.trans (show (r : ℕ∞) ≤ s by exact_mod_cast h)
 
 /-- The number of closed balls of radius `R + 1` that may meet a given one, around the vertices
 or around the sources of the edges of a multigraph of maximum degree `d`. -/
@@ -111,17 +104,6 @@ def vertexOverlap (d R : ℕ) : ℕ :=
 section Locality
 
 variable {V E : Type*} [Fintype V] {G : Multigraph V E}
-
-omit [Fintype V] in
-/-- Closed balls of radius `r` around `v` and `w` meet only when `w` is within `2 r` of `v`. -/
-private theorem edist_le_of_not_disjoint {v w : V} {r : ℕ}
-    (h : ¬Disjoint (closedBall G.toSimpleGraph v r) (closedBall G.toSimpleGraph w r)) :
-    G.toSimpleGraph.edist v w ≤ ((2 * r : ℕ) : ℕ∞) := by
-  obtain ⟨z, hvz, hwz⟩ := not_disjoint_iff.mp h
-  calc G.toSimpleGraph.edist v w ≤ G.toSimpleGraph.edist v z + G.toSimpleGraph.edist z w :=
-        SimpleGraph.edist_triangle
-    _ ≤ r + r := add_le_add hvz ((SimpleGraph.edist_comm (u := z) (v := w)).trans_le hwz)
-    _ = ((2 * r : ℕ) : ℕ∞) := by push_cast; ring
 
 omit [Fintype V] in
 /-- The closed ball of radius `r` around one end of an edge lies in the closed ball of radius
@@ -150,33 +132,15 @@ theorem closedBall_tgt_subset (e : E) (r : ℕ) :
 variable [Finite E] {d : ℕ}
 
 open Classical in
-omit [Fintype V] in
-/-- When at most `d` indices have any given center, at most `vertexOverlap d R` indexed balls
-of radius `R + 1` meet the ball around `v` in a multigraph of maximum degree `d`. -/
-theorem card_not_disjoint_closedBall_le_of_fiber [Finite V] {ι : Type*} [Fintype ι]
-    (hdeg : G.MaxDegreeLE d) (center : ι → V)
-    (hmult : ∀ w, (center ⁻¹' {w}).ncard ≤ d) (R : ℕ) (v : V) :
-    (Finset.univ.filter fun i => ¬Disjoint (closedBall G.toSimpleGraph v (R + 1))
-      (closedBall G.toSimpleGraph (center i) (R + 1))).card ≤ vertexOverlap d R := by
-  have := Fintype.ofFinite V
-  refine (Finset.card_le_mul_card_image_of_maps_to (f := center)
-    (t := Finset.univ.filter fun w => G.toSimpleGraph.edist v w ≤ ((2 * (R + 1) : ℕ) : ℕ∞))
-    (fun i hi => Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-      edist_le_of_not_disjoint (Finset.mem_filter.mp hi).2⟩) d fun w _ => ?_).trans ?_
-  · rw [← ncard_coe_finset]
-    refine (ncard_le_ncard (t := center ⁻¹' {w}) ?_).trans (hmult w)
-    exact fun i hi => (Finset.mem_filter.mp hi).2
-  · rw [vertexOverlap, show 2 * R + 2 = 2 * (R + 1) by ring]
-    exact Nat.mul_le_mul_left d
-      (SimpleGraph.card_edist_le_le hdeg.degree_toSimpleGraph_le v (2 * (R + 1)))
-
-open Classical in
 /-- In a multigraph of maximum degree `d ≥ 1`, a closed ball of radius `R + 1` meets at most
 `vertexOverlap d R` of the closed balls of radius `R + 1` around the vertices. -/
 theorem card_not_disjoint_closedBall_le (hdeg : G.MaxDegreeLE d) (hd : 1 ≤ d) (R : ℕ) (v : V) :
     (Finset.univ.filter fun w => ¬Disjoint (closedBall G.toSimpleGraph v (R + 1))
-      (closedBall G.toSimpleGraph w (R + 1))).card ≤ vertexOverlap d R :=
-  card_not_disjoint_closedBall_le_of_fiber hdeg id (fun _ => by simpa using hd) R v
+      (closedBall G.toSimpleGraph w (R + 1))).card ≤ vertexOverlap d R := by
+  classical
+  simpa only [id_eq, vertexOverlap, Nat.mul_add, Nat.mul_one] using
+    SimpleGraph.card_not_disjoint_closedBall_le_of_fiber hdeg.degree_toSimpleGraph_le id
+      (fun _ => by simpa using hd) (R + 1) v
 
 open Classical in
 omit [Fintype V] in
@@ -187,8 +151,13 @@ theorem card_not_disjoint_closedBall_src_le [Finite V] [Fintype E] (hdeg : G.Max
     (R : ℕ) (e : E) :
     (Finset.univ.filter fun l => ¬Disjoint (closedBall G.toSimpleGraph (G.src e) (R + 1))
       (closedBall G.toSimpleGraph (G.src l) (R + 1))).card ≤ vertexOverlap d R := by
-  refine card_not_disjoint_closedBall_le_of_fiber hdeg G.src (fun w => ?_) R (G.src e)
-  exact (ncard_le_ncard fun l hl => Or.inl hl).trans (hdeg w)
+  classical
+  let := Fintype.ofFinite V
+  have hf (w : V) : (G.src ⁻¹' {w}).ncard ≤ d :=
+    (ncard_le_ncard fun l hl => Or.inl hl).trans (hdeg w)
+  simpa only [vertexOverlap, Nat.mul_add, Nat.mul_one] using
+    SimpleGraph.card_not_disjoint_closedBall_le_of_fiber hdeg.degree_toSimpleGraph_le G.src hf
+      (R + 1) (G.src e)
 
 end Locality
 

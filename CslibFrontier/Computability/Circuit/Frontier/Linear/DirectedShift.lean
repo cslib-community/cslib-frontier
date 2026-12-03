@@ -44,13 +44,12 @@ thresholds by the sign of `σ(B)`,
 
 biases `∑_{B ∈ P_d} σ(B)` positively, reducing `inCut P_d = (|edgeCut P_d| - ∑_{B ∈ P_d} σ(B)) / 2`:
 
-* **Atom-free shift theorem** (`exists_pos_shifted_inCut_ratio_lt`): when adjacent scores have no
-  diagonal tie atom (`P(M_u = M_v) = 0`) and smooth symmetric crossing rate `c'(0) = 0` with
-  `c(0) < 1 / 2`, the normalized backward-cut ratio `g(d) = (E[|inCut P_d|] / h) / F(-d)` falls
-  strictly below `c(0)` for small `d > 0` (its smooth upper envelope has derivative
-  `-f(0) (1 - 2 c(0)) < 0` at `d = 0`). Conversely, any positive tie atom splits along cross-sign
-  edges for `M_u = M_v ∈ (-d, d]` (`tie_mem_edgeCut_shiftedCut`), producing a linear cusp that can
-  cancel the shift gain.
+* **Smooth shift theorem** (`exists_pos_shifted_inCut_ratio_lt`). Assume the symmetric marginal
+  cdf has positive derivative at zero and the normalized crossing rate satisfies `c'(0) = 0`
+  and `c(0) < 1 / 2`. For some `d > 0`, the normalized backward-cut ratio
+  `g(d) = (E[|inCut P_d|] / h) / F(-d)` is strictly below `c(0)`. Its upper envelope has derivative
+  `-f(0) (1 - 2 c(0)) < 0` at zero. On a cross-sign edge with equal scores in `(-d, d]`,
+  the shifted cut separates the endpoints (`tie_mem_edgeCut_shiftedCut`).
 * **Unconditional shifted `VertexGaussian` bound (`4.2170 N`)**: Gaussian vertex scores `Z_B` have
   zero tie mass, adjacent correlation approaching `2√2 / 3`, and satisfy bivariate quadrant
   correlation antitonicity (`measureReal_correlatedGaussian_gt_and_le_anti`). Maximizing over the
@@ -64,8 +63,7 @@ biases `∑_{B ∈ P_d} σ(B)` positively, reducing `inCut P_d = (|edgeCut P_d| 
 These results are original to this library. They improve the *vertex-Gaussian* linear-map bound
 (`≈ 4.0815 N` to `4.217 N`) via one-way `inCut` demands and odd-parity threshold shifts, whereas
 `CslibFrontier.Computability.Circuit.Frontier.Linear.Unconditional` already reaches `≈ 4.57597 N`
-via undirected median-switched layouts (whose discrete tie atoms incur the linear cusp of
-`tie_mem_edgeCut_shiftedCut`).
+via undirected median-switched layouts.
 
 ## Main results
 
@@ -377,7 +375,7 @@ private theorem three_mul_log_card_vertex_lt (hfan : c.FanInAtMost 2) (hs : c.in
 
 end Cslib.Circuits.Frontier.Compiler
 
-/-! ### Part 3: Atom-free divergence shift theorem and tie-cusp obstruction -/
+/-! ### Part 3: Smooth divergence shift and edges with tied scores -/
 
 namespace Cslib.Circuits.Frontier.DirectedShift
 
@@ -388,10 +386,8 @@ open _root_.Cslib.Circuits.Frontier.Multigraph
 @[expose] def shiftedCut {V E : Type*} (G : Multigraph V E) (M : V → ℝ) (d : ℝ) : Set V :=
   {v | M v ≤ if 0 < G.divergence v then d else -d}
 
-/-- **Diagonal tie-atom cusp obstruction.** On any edge `e` from `V_+` (`0 < σ(src e)`) to `V_-`
-(`¬ 0 < σ(tgt e)`), a shared tie `M (src e) = M (tgt e) ∈ (-d, d]` always lands in `edgeCut` of
-`shiftedCut G M d`: `src e ∈ shiftedCut` while `tgt e ∉ shiftedCut`. Thus a positive tie atom
-`P(M_u = M_v) > 0` creates a linear `+2 f_tie(0) |d|` cusp in `E[|edgeCut|]`. -/
+/-- When the source has positive divergence and the target has nonpositive divergence, a common
+score in `(-d, d]` puts the source inside the shifted cut and the target outside it. -/
 theorem tie_mem_edgeCut_shiftedCut {V E : Type*} (G : Multigraph V E) (M : V → ℝ) {d : ℝ}
     {e : E} (hsrc : 0 < G.divergence (G.src e)) (htgt : ¬ 0 < G.divergence (G.tgt e))
     (htie : M (G.src e) = M (G.tgt e)) (hlo : -d < M (G.src e)) (hhi : M (G.src e) ≤ d) :
@@ -492,11 +488,9 @@ theorem sum_measureReal_inCut_shiftedCut_le {Ω V E : Type*} [MeasurableSpace Ω
 
 /-- **Smooth divergence shift theorem.** On a nonempty finite loopless cubic
 multigraph `G`, let `M : Ω → V → ℝ` have symmetric marginal cdf `F` (`F 0 = 1 / 2`,
-`F t + F (-t) = 1`, `HasDerivAt F f₀ 0` with `0 < f₀`) and smooth symmetric crossing rate `c(d)` at
-`d = 0` (`HasDerivAt c 0 0` with `c 0 < 1 / 2` — which holds for atom-free adjacent scores
-`P(M_{src e} = M_{tgt e}) = 0`, whereas positive tie mass produces the linear cusp of
-`tie_mem_edgeCut_shiftedCut`). Then there exists `d > 0` with `0 < F (-d)` such that
-`((E[|inCut(P_d)|] / |V|) / F (-d)) < c 0`. -/
+`F t + F (-t) = 1`, `HasDerivAt F f₀ 0` with `0 < f₀`). Assume the normalized crossing
+rate `c(d)` satisfies `HasDerivAt c 0 0` and `c 0 < 1 / 2`. Then there exists `d > 0` with
+`0 < F (-d)` such that `((E[|inCut(P_d)|] / |V|) / F (-d)) < c 0`. -/
 theorem exists_pos_shifted_inCut_ratio_lt {Ω V E : Type*} [MeasurableSpace Ω]
     {P : Measure Ω} [IsProbabilityMeasure P] [Fintype V] [Nonempty V] [Fintype E]
     (G : Multigraph V E) (hloop : G.Loopless) (h3 : ∀ v, (G.incidenceSet v).ncard = 3)
@@ -1204,15 +1198,15 @@ theorem eventually_4217_div_1000_sub_mul_lt_innerSize_of_isTotallyRegular {ε : 
     (Gaussian.measurableSet_vertexEvent qk R measurableSet_Iic (Q.src e)).compl.inter
       (Gaussian.measurableSet_vertexEvent qk R measurableSet_Iic (Q.tgt e))
   have hdep_Ain (e : cmp.external) :
-      DependsOn (· ∈ A_in e) (Gaussian.closedBall Q.toSimpleGraph (Q.src e) (R + 1)) := by
+      DependsOn (· ∈ A_in e) (SimpleGraph.closedBall Q.toSimpleGraph (Q.src e) (R + 1)) := by
     intro ω ω' hω
     simp only [A_in, DirectedShift.shiftedCut, Multigraph.mem_inCut, mem_ofPred_eq,
-      Gaussian.vertexScore_congr fun z hz => hω z (Gaussian.closedBall_mono (Nat.le_succ R) hz),
+      Gaussian.vertexScore_congr fun z hz => hω z (SimpleGraph.closedBall_mono (Nat.le_succ R) hz),
       Gaussian.vertexScore_congr fun z hz => hω z (Gaussian.closedBall_tgt_subset e R hz)]
   have hdev_A : P.real (Gaussian.deviation A_in c_dev) ≤
       (3 / 2 * h) * D_ov / c_dev ^ 2 := by
     have hd := Gaussian.measureReal_deviation_le hm_Ain
-      (fun e => Gaussian.closedBall Q.toSimpleGraph (Q.src e) (R + 1)) hdep_Ain
+      (fun e => SimpleGraph.closedBall Q.toSimpleGraph (Q.src e) (R + 1)) hdep_Ain
       (fun e => Gaussian.card_not_disjoint_closedBall_src_le hQdeg R e) hc_dev_pos
     rwa [hE_card] at hd
   -- Multiplicity `≤ 3` of `bin` and `bout` in every block `B`:
@@ -1237,9 +1231,12 @@ theorem eventually_4217_div_1000_sub_mul_lt_innerSize_of_isTotallyRegular {ε : 
         (N : ℝ) * D_ov / c_dev ^ 2 := by
     have hd := Gaussian.measureReal_deviation_le
       (fun i => Gaussian.measurableSet_vertexEvent qk R (hmp (blk i)) (blk i))
-      (fun i => Gaussian.closedBall Q.toSimpleGraph (blk i) (R + 1))
+      (fun i => SimpleGraph.closedBall Q.toSimpleGraph (blk i) (R + 1))
       (fun i => Gaussian.dependsOn_vertexEvent qk R (pred (blk i)) (blk i))
-      (fun i => Gaussian.card_not_disjoint_closedBall_le_of_fiber hQdeg blk hmult R (blk i))
+      (fun i => by
+        simpa only [Gaussian.vertexOverlap, Nat.mul_add, Nat.mul_one] using
+          SimpleGraph.card_not_disjoint_closedBall_le_of_fiber hQdeg.degree_toSimpleGraph_le blk
+            hmult (R + 1) (blk i))
       hc_dev_pos
     rwa [Fintype.card_fin] at hd
   have hdev_B : P.real (Gaussian.deviation B_unread c_dev) ≤

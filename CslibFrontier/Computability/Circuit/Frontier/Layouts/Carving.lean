@@ -70,6 +70,8 @@ public section
 open MeasureTheory ProbabilityTheory Real Set
 open scoped RealInnerProductSpace
 
+open SimpleGraph (closedBall)
+
 namespace Cslib.Circuits.Frontier.Carving
 
 open Cslib.Circuits.Frontier.Gaussian Cslib.Circuits.Frontier.Multigraph

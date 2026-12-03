@@ -68,6 +68,8 @@ public section
 open MeasureTheory ProbabilityTheory Real Set
 open scoped RealInnerProductSpace
 
+open SimpleGraph (closedBall closedBall_mono)
+
 namespace Cslib.Circuits.Frontier.Gaussian
 
 /-- Per-vertex width bound of the matched-edge pair-insertion layout at a concentrated Gaussian

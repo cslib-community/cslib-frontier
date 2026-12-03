@@ -78,6 +78,12 @@ theorem stdGaussian_map_inner (u : E) :
     Real.toNNReal_pow (norm_nonneg u), norm_toNNReal] at h
   exact h
 
+/-- Under `stdGaussian E`, a unit vector projects to `gaussianReal 0 1`. -/
+theorem stdGaussian_map_inner_unit {u : E} (hu : ‖u‖ = 1) :
+    (stdGaussian E).map (fun x => ⟪u, x⟫) = gaussianReal 0 1 := by
+  have hn : ‖u‖₊ = 1 := NNReal.eq hu
+  simp [stdGaussian_map_inner, hn]
+
 /-- **Orthogonal projections are independent.** Under the standard Gaussian measure, `⟪u, ·⟫`
 and `⟪v, ·⟫` are jointly Gaussian with covariance `⟪u, v⟫`, so they are independent when `u` and
 `v` are orthogonal. -/
@@ -131,9 +137,8 @@ standard Gaussian law. -/
 theorem measurePreserving_inner_toLp_pi_gaussianReal_of_norm_eq_one {ι : Type*} [Fintype ι]
     {u : EuclideanSpace ℝ ι} (hu : ‖u‖ = 1) :
     MeasurePreserving (fun ω : ι → ℝ => ⟪u, WithLp.toLp 2 ω⟫)
-      (Measure.pi fun _ : ι => gaussianReal 0 1) (gaussianReal 0 1) := by
-  have hnn : ‖u‖₊ ^ 2 = 1 := Subtype.ext (by simp [hu])
-  exact MeasurePreserving.comp ⟨by fun_prop, by rw [stdGaussian_map_inner, hnn]⟩
+      (Measure.pi fun _ : ι => gaussianReal 0 1) (gaussianReal 0 1) :=
+  MeasurePreserving.comp ⟨by fun_prop, stdGaussian_map_inner_unit hu⟩
     (measurePreserving_toLp_pi_gaussianReal ι)
 
 /-- Under independent standard Gaussian coordinates, the projection `a ⬝ᵥ ·` is a centered

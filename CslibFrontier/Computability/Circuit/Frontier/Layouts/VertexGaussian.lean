@@ -64,6 +64,8 @@ tends to `vertexCoefficient d = arccos (2 √(d - 1) / d) / π`.
 open MeasureTheory ProbabilityTheory Real Set
 open scoped RealInnerProductSpace Interval
 
+open SimpleGraph (closedBall closedBall_mono)
+
 namespace Cslib.Circuits.Frontier.Gaussian
 
 variable {V E : Type*} [Fintype V] (G : Multigraph V E)
