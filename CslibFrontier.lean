@@ -2504,6 +2504,7 @@ public import CslibFrontier.Probability.SaksZhou.Walk
 public import CslibFrontier.DataStructure.BTree.Comparisons.BinarySearch
 public import CslibFrontier.DataStructure.DisjointSet.WordRAM.Spec
 public import CslibFrontier.Computability.Circuit.Boolean.BalancedCode
+public import CslibFrontier.Computability.PCP.ReedSolomonProofTree
 public import CslibFrontier.Foundations.Combinatorics.Additive.BinarySidon
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryCollarGlue
 public import CslibFrontier.Foundations.Data.Finset.Tournament

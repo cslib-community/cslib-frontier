@@ -86,21 +86,18 @@ theorem exists_additive_reedSolomon_recursive_table [Algebra (ZMod 2) F]
     [FiniteDimensional (ZMod 2) F] {k : ℕ}
     (v : Fin k → F) (hv : LinearIndependent (ZMod 2) v) (hk : 5 ≤ k)
     (p : F[X]) (hp : p.natDegree < 2 ^ k / 8) :
-    let cut : Fin k := ⟨k / 2, by omega⟩
-    let extra : Fin k := ⟨k / 2 + 2, by omega⟩
-    let b : Fin (k / 2) → F := fun j => v (Fin.castLE (by omega) j)
-    let V := Submodule.span (ZMod 2) (v '' (Finset.Ici cut : Set (Fin k)))
-    let W := Submodule.span (ZMod 2) (v '' (Finset.Iio extra : Set (Fin k)))
-    let q := subspacePoly b
-    let rows := reedSolomonRowSpace W (v extra)
-    let columns := V.map (isLinearized_subspacePoly b).toLinearMap
+    let split := reedSolomonSplitOfBasis v hk
+    let q := split.vertical
+    let rows := split.rowSpace
+    let columns := split.columnSpace
     ∃ table : F → F → F,
       (∀ z ∈ Submodule.span (ZMod 2) (Set.range v), table z (q.eval z) = p.eval z) ∧
-      (∀ label ∈ V, (fun x : rows label => table x (q.eval label)) ∈
+      (∀ label ∈ split.rowLabels, (fun x : rows label => table x (q.eval label)) ∈
         reedSolomon Subtype.val (Nat.card (rows label) / 8)) ∧
-      (∀ x ∈ W, (fun y : columns => table x y) ∈
+      (∀ x ∈ split.columnLabels, (fun y : columns => table x y) ∈
         reedSolomon Subtype.val (Nat.card columns / 8)) := by
-  intro cut extra b V W q rows columns
+  intro split q rows columns
+  let b : Fin (k / 2) → F := fun j => v (Fin.castLE (by omega) j)
   obtain ⟨_, _, _, _, hrows, hcolumns⟩ := reedSolomon_row_column_domains_of_basis v hv hk
   have hq : q.natDegree = 2 ^ (k / 2) := natDegree_subspacePoly b
   have hdiv : 2 ^ k / 8 = q.natDegree * (2 ^ (k - k / 2) / 8) := by
