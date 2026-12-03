@@ -84,11 +84,12 @@ theorem program_fixed : (program.program FixedPrime.Reg.found).length ≤ 133152
   · simp only [Code.program, List.length_append, Code.length_assemble,
       List.length_singleton, program, prepare, traverse, setup, step, construct, select,
       reset, FixedPrime.record, FixedPrime.receive, BoxRecordWitness.program,
-      Code.size, Code.size_rename]
+      Program.Code.size, Code.size_rename]
     have hp := Instances.program_fixed.1
     have hr := RecordBoxProduct.program_fixed.1
     have hc := RecordWitness.consume_fixed.1
-    simp only [Instances.program, Code.size] at hp
+    simp only [Instances.program, Program.Code.size] at hp
+    simp only [Code.size] at hr hc ⊢
     omega
   · exact Code.not_readsWidth_program program_not_readsWidth _
 

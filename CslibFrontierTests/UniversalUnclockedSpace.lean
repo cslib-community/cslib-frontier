@@ -42,4 +42,32 @@ example : ∃ (K : ℕ) (S : Type) (_ : Finite S) (tm : MultiTapeTM K Bool S) (c
   · intro a
     exact (h.halts_iff stop [a]).2 ⟨1, rfl⟩
 
+private def printOnce (a : ℕ) : Desc := ⟨0, 0, [(⟨0, none, []⟩, ⟨0, [], some a, none⟩)]⟩
+
+/-- The same machine returns the symbol from a halting transition and diverges on the infinite
+printer, which emits a symbol at every step. -/
+example : ∃ (K : ℕ) (S : Type) (_ : Finite S) (tm : MultiTapeTM K Bool S),
+    (∀ a, tm.eval (eCursorInput (printOnce a, [])) = Part.some (encList encUnary [a])) ∧
+    tm.eval (eCursorInput (printer, [])) = Part.none := by
+  obtain ⟨K, S, hS, tm, C, h⟩ := exists_unclocked_space_interpreter
+  refine ⟨K, S, hS, tm, fun a => ?_, ?_⟩
+  · have hout : (printOnce a).eval [] = Part.some [a] :=
+      Part.eq_some_iff.mpr (Desc.mem_eval_iff_computes.mpr ⟨1, rfl⟩)
+    rw [h.eval_eq, hout, Part.map_some]
+  · rw [h.eval_eq, Part.eq_none_iff']
+    change ¬(printer.eval []).Dom
+    rw [Desc.dom_eval_iff_halts]
+    rintro ⟨j, hj⟩
+    rw [simulate, printing] at hj
+    exact Bool.noConfusion hj
+
+/-- Describing a source machine and renaming its alphabet preserves its output graph. -/
+example {K k C : ℕ} {U S Y : Type} [Fintype S] [Fintype Y] {u : MultiTapeTM K Bool U}
+    (h : RealizesSpacePrefixes u C) (eS : S ↪ ℕ) (eY : Y ↪ ℕ) (m : MultiTapeTM k Y S)
+    (x y : List Y) :
+    u.Computes (eCursorInput (desc eS eY m, x.map eY)) (encList encUnary (y.map eY)) ↔
+      m.Computes x y := by
+  rw [← mem_eval_iff_computes, h.eval_eq, Part.mem_map_iff]
+  simp [Desc.computes_desc]
+
 end CslibFrontierTests.UniversalUnclockedSpace

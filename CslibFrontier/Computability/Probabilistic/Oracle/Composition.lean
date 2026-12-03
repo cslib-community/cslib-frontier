@@ -7,16 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
 public import CslibFrontier.Computability.Probabilistic.Oracle.Normalization
 public import CslibFrontier.Languages.Probabilistic.Iteration
 public import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Oracle.Normalization
 public import CslibFrontier.Computability.Probabilistic.PPT
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 
 /-!
 # Composing strict oracle PPT programs
@@ -42,8 +38,7 @@ unbounded reply is not oracle PPT (`CslibFrontierTests.OraclePPT`).
   without external channels is closed PPT.
 * `Cslib.Probability.IsOraclePPTOn.bind`, `.bind_with`, `.pair'`, `.keep_input`, `.map`,
   `.map_with`, `.preprocess`: composition with charged intermediate data.
-* `Cslib.Probability.IsOraclePPTOn.cond`, `.ite`, `.optionElim`, `.sumElim`, `.finite_cases`:
-  dispatch to one branch.
+* `Cslib.Probability.IsOraclePPTOn.cond`, `.ite`, `.finite_cases`: dispatch to one branch.
 * `Cslib.Probability.IsOraclePPTOn.iterate_spec`, `.iterateWith_spec`,
   `.iterateWith_of_bounded_growth`, `.iterate_of_bounded_growth`: bounded adaptive loops with
   plain numerical certificates and bounds for every reachable prefix, including the final state.
@@ -175,54 +170,6 @@ theorem ite {condition : α → Prop} [∀ a, Decidable (condition a)]
     (hyes : IsOraclePPTOn input output yes) (hno : IsOraclePPTOn input output no) :
     IsOraclePPTOn input output (fun a => if condition a then yes a else no a) :=
   (hyes.oraclePhase.ite hcondition hno.oraclePhase).isOraclePPTOn
-
-/-- Strict oracle-PPT elimination on a polytime-computed `Option`, preserving oracle state
-without requiring `Inhabited` on the payload type. -/
-@[fun_prop]
-theorem optionElim {opt : α → Option β} {no : α → WordOracleComp Operation γ}
-    {yes : α → β → WordOracleComp Operation γ}
-    (hopt : ComputableInPolyTime opt input (encOption middle))
-    (hno : IsOraclePPTOn input output no)
-    (hyes : IsOraclePPTOn (encProd input middle) output (fun p => yes p.1 p.2)) :
-    IsOraclePPTOn input output (fun a => (opt a).elim (no a) (yes a)) := by
-  rcases isEmpty_or_nonempty β with hβ | ⟨⟨b₀⟩⟩
-  · exact hno.congr fun a _ _ _ => by
-      cases h : opt a with
-      | none => rfl
-      | some b => exact isEmptyElim b
-  · refine (cond (ComputableInPolyTime.optionIsSome hopt)
-      (hyes.preprocess (ComputableInPolyTime.id'.prod
-        (hopt.optionGetDWithInput (.const b₀)))) hno).congr fun a _ _ _ => ?_
-    cases opt a <;> rfl
-
-/-- Strict oracle-PPT elimination on a polytime-computed `Sum`, preserving oracle state
-without requiring `Inhabited` on either summand. -/
-@[fun_prop]
-theorem sumElim {δ : Type} {rightEnc : δ ↪ List Bool} {val : α → β ⊕ δ}
-    {left : α → β → WordOracleComp Operation γ} {right : α → δ → WordOracleComp Operation γ}
-    (hval : ComputableInPolyTime val input (encSum middle rightEnc))
-    (hleft : IsOraclePPTOn (encProd input middle) output (fun p => left p.1 p.2))
-    (hright : IsOraclePPTOn (encProd input rightEnc) output (fun p => right p.1 p.2)) :
-    IsOraclePPTOn input output (fun a => (val a).elim (left a) (right a)) := by
-  have hl := ComputableInPolyTime.sumGetLeft? hval
-  have hr := ComputableInPolyTime.sumGetRight? hval
-  rcases isEmpty_or_nonempty β with hβ | ⟨⟨b₀⟩⟩ <;>
-    rcases isEmpty_or_nonempty δ with hδ | ⟨⟨d₀⟩⟩
-  · rcases hleft with ⟨hOp, k, Control, hFin, machine, c, d, _⟩
-    exact ⟨hOp, k, Control, hFin, machine, c, d,
-      fun a => (val a).elim isEmptyElim isEmptyElim⟩
-  · exact (hright.preprocess (ComputableInPolyTime.id'.prod
-      (hr.optionGetDWithInput (.const d₀)))).congr fun a _ _ _ => by
-        cases val a with | inl b => exact isEmptyElim b | inr d => rfl
-  · exact (hleft.preprocess (ComputableInPolyTime.id'.prod
-      (hl.optionGetDWithInput (.const b₀)))).congr fun a _ _ _ => by
-        cases val a with | inl b => rfl | inr d => exact isEmptyElim d
-  · refine (cond (ComputableInPolyTime.optionIsSome hl)
-      (hleft.preprocess (ComputableInPolyTime.id'.prod
-        (hl.optionGetDWithInput (.const b₀))))
-      (hright.preprocess (ComputableInPolyTime.id'.prod
-        (hr.optionGetDWithInput (.const d₀))))).congr
-      fun a _ _ _ => by cases val a <;> rfl
 
 /-- A plain computed finite tag selects one certified branch, which alone is executed. -/
 theorem finite_cases {Tag : Type} [Finite Tag] {tagEncoding : Tag ↪ List Bool} {tag : α → Tag}

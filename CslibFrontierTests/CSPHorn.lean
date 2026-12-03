@@ -52,6 +52,7 @@ private theorem models (R : Rel) : CSP.booleanRelation arity hornSem R =
 private theorem has_and :
     CSP.HasPolymorphism arity hornSem (fun a : Fin 2 → Bool => a 0 && a 1) := by
   intro R
+  change IsPolymorphism _ (CSP.booleanRelation arity hornSem R)
   rw [models R]
   exact CNF.isPolymorphism_and (by cases R <;> simp [localFormula, CNF.IsHorn, Clause.IsHorn])
 
@@ -79,7 +80,7 @@ example : CSPSAT arity dualSem ∈ P (encCSP (encFinite Rel) encNat) :=
 example : ¬ CSP.HasPolymorphism arity hornSem (fun a : Fin 2 → Bool => a 0 || a 1) := by
   intro h
   have ht := h .gate (fun j => if j = 0 then ![true, false, false] else ![false, true, false])
-    (by intro j; fin_cases j <;> simp only [CSP.booleanRelation, Set.mem_ofPred_eq] <;> decide)
+    (by intro j; fin_cases j <;> simp only [CSP.mem_relation_iff] <;> decide)
   norm_num [CSP.booleanRelation, arity, hornSem, List.ofFn_succ] at ht
 
 -- OR-only: complemented witnesses violate closure under AND.
@@ -121,7 +122,7 @@ private def parityWitness (j : Fin 3) : Fin 3 → Bool :=
 example : ¬ CSP.HasPolymorphism arity hornSem (Cslib.majority 3) := by
   intro h
   have ht := h .gate majorityWitness
-    (by intro j; fin_cases j <;> simp only [CSP.booleanRelation, Set.mem_ofPred_eq] <;> decide)
+    (by intro j; fin_cases j <;> simp only [CSP.mem_relation_iff] <;> decide)
   have hf : hornSem .gate (List.ofFn fun i => Cslib.majority 3
       (fun j => majorityWitness j i)) = false := by decide
   exact Bool.false_ne_true (hf ▸ ht)
@@ -129,7 +130,7 @@ example : ¬ CSP.HasPolymorphism arity hornSem (Cslib.majority 3) := by
 example : ¬ CSP.HasPolymorphism arity hornSem (Cslib.parity 3) := by
   intro h
   have ht := h .gate parityWitness
-    (by intro j; fin_cases j <;> simp only [CSP.booleanRelation, Set.mem_ofPred_eq] <;> decide)
+    (by intro j; fin_cases j <;> simp only [CSP.mem_relation_iff] <;> decide)
   have hf : hornSem .gate (List.ofFn fun i => Cslib.parity 3
       (fun j => parityWitness j i)) = false := by decide
   exact Bool.false_ne_true (hf ▸ ht)
@@ -137,7 +138,7 @@ example : ¬ CSP.HasPolymorphism arity hornSem (Cslib.parity 3) := by
 example : ¬ CSP.HasPolymorphism arity dualSem (Cslib.majority 3) := by
   intro h
   have ht := h .gate (fun j i => !(majorityWitness j i))
-    (by intro j; fin_cases j <;> simp only [CSP.booleanRelation, Set.mem_ofPred_eq] <;> decide)
+    (by intro j; fin_cases j <;> simp only [CSP.mem_relation_iff] <;> decide)
   have hf : dualSem .gate (List.ofFn fun i => Cslib.majority 3
       (fun j => !(majorityWitness j i))) = false := by decide
   exact Bool.false_ne_true (hf ▸ ht)
@@ -145,7 +146,7 @@ example : ¬ CSP.HasPolymorphism arity dualSem (Cslib.majority 3) := by
 example : ¬ CSP.HasPolymorphism arity dualSem (Cslib.parity 3) := by
   intro h
   have ht := h .gate (fun j i => !(parityWitness j i))
-    (by intro j; fin_cases j <;> simp only [CSP.booleanRelation, Set.mem_ofPred_eq] <;> decide)
+    (by intro j; fin_cases j <;> simp only [CSP.mem_relation_iff] <;> decide)
   have hf : dualSem .gate (List.ofFn fun i => Cslib.parity 3
       (fun j => !(parityWitness j i))) = false := by decide
   exact Bool.false_ne_true (hf ▸ ht)
@@ -201,7 +202,7 @@ example (arity : Empty → ℕ) (sem : Empty → List Bool → Bool) :
     CSPSAT arity sem ∈ P (encCSP (encFinite Empty) encNat) ∧
     ([] : CSP Empty ℕ) ∈ CSPSAT arity sem := by
   exact ⟨CSPSAT.mem_P_of_and (encFinite Empty) arity sem (fun R => nomatch R),
-    by simp [CSPSAT, CSP.WellFormed, CSP.Satisfiable, CSP.eval]⟩
+    by simp [CSPSAT.mem_iff, CSP.WellFormed, CSP.Satisfiable, CSP.eval]⟩
 
 example (arity : Empty → ℕ) (sem : Empty → List Bool → Bool) :
     CSPSAT arity sem ∈ P (encCSP (encFinite Empty) encNat) :=

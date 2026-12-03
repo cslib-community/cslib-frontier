@@ -22,7 +22,7 @@ private def sem (r : Bool) (scope : List Bool) : Bool :=
   else decide (scope.count true ≠ 0 ∧ scope.count true ≠ 3)
 
 private theorem common_not : HasPolymorphism arity sem (fun a : Fin 1 → Bool => !(a 0)) := by
-  unfold HasPolymorphism Cslib.Logic.IsPolymorphism booleanRelation
+  unfold HasPolymorphism Cslib.Logic.IsPolymorphism relation
   decide +kernel
 
 private theorem missing_false : ¬HasPolymorphism arity sem (fun _ : Fin 1 → Bool => false) := by
@@ -54,7 +54,7 @@ example : sem true [false, true, false, true] = true ∧
 -- The failed-constant premise therefore does not follow merely from unsatisfiability.
 example : HasPolymorphism (fun _ : Bool => 0) (fun r _ => r)
     (fun _ : Fin 1 → Bool => false) := by
-  unfold HasPolymorphism Cslib.Logic.IsPolymorphism booleanRelation
+  unfold HasPolymorphism Cslib.Logic.IsPolymorphism relation
   decide +kernel
 example : HasPolymorphism (fun e : Empty => nomatch e)
     (fun (e : Empty) (_ : List Bool) => nomatch e) (fun _ : Fin 1 → Bool => false) := by

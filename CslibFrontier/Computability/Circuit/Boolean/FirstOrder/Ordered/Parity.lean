@@ -12,10 +12,7 @@ public import Mathlib.SetTheory.Cardinal.Finite
 import CslibFrontier.Computability.Circuit.Boolean.FirstOrder.Ordered
 import CslibFrontier.Computability.Circuit.Boolean.FirstOrder.Parity
 import CslibFrontier.Computability.Circuit.Boolean.AC0
-import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Languages.Slice
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Tactic.Linarith
 
 /-!
 # Parity is not definable in the canonical ordered vocabulary
@@ -52,65 +49,9 @@ public section
 namespace Cslib.Circuits.Boolean.ModelChecking.Ordered
 
 open FirstOrder FirstOrder.Language Finset
-open Cslib.Logic.FO (Atom atomsOf)
-open Cslib.Logic.FO.Ordered (language)
+open Cslib.Logic.FO (Atom)
 
-variable {L : Language} [L.IsRelational] [Finite (Σ l, L.Relations l)] {n : ℕ}
-
-/-- Compiling and restricting an ordered sentence defining even cardinality gives small,
-bounded-depth formulas for parity. -/
-private theorem exists_formula_computes_parity [Fact (2 ≤ n)] (P : L.Relations 1)
-    (N : L.Structure (Fin n)) (φ : (language L).Sentence)
-    (h : ∀ S : Finset (Fin n),
-      letI : L.Structure (Fin n) := inferInstanceAs (L.Structure (Expansion P N S));
-      Fin n ⊨ φ ↔ Even #S) :
-    ∃ F : Circuits.Formula Unbounded.signature n,
-      F.Computes Unbounded.interpretation (parity n) ∧ F.depth ≤ foDepth φ + 2 ∧
-        F.size ≤ (foSize φ + 2) * (n + 2) ^ foSize φ := by
-  classical
-  have := Fintype.ofFinite (Σ l, L.Relations l)
-  let e : Atom L n ≃ Fin (Fintype.card (Atom L n)) := Fintype.equivFin _
-  let G := toUnbounded e φ Fin.elim0
-  let sub : Fin (Fintype.card (Atom L n)) → Circuits.Formula Unbounded.signature n := fun j =>
-    if (e.symm j).1 = ⟨1, P⟩ then .gate (.and _) fun i => .input ((e.symm j).2 i)
-    else constUnbounded (decide (N.RelMap (e.symm j).1.2 (e.symm j).2))
-  have hsubd : ∀ j, (sub j).depth ≤ 1 := fun j => by circuit_bound [sub, constUnbounded]
-  have hsubs : ∀ j, (sub j).size ≤ 1 := fun j => by circuit_bound [sub, constUnbounded]
-  refine ⟨.gate .not ![G.bind sub], fun y => ?_, ?_, ?_⟩
-  · set S : Finset (Fin n) := {i | y i = true}
-    let : L.Structure (Fin n) := inferInstanceAs (L.Structure (Expansion P N S))
-    have hatoms : (fun j => (sub j).eval Unbounded.interpretation y) =
-        atomsOf (L := L) (M := Expansion P N S) (Equiv.refl _) ∘ e.symm := by
-      funext j
-      simp only [sub, Function.comp_apply, atomsOf]
-      obtain ⟨⟨l, R⟩, t⟩ := e.symm j
-      by_cases hR : (⟨l, R⟩ : Σ l, L.Relations l) = ⟨1, P⟩
-      · rw [ite_eq_left hR, Bool.eq_iff_iff]
-        simp only [Circuits.Formula.eval_gate, Circuits.Formula.eval_input,
-          Unbounded.interpretation_and, decide_eq_true_iff]
-        change _ ↔ (if _ then _ else _)
-        rw [ite_eq_left hR]
-        exact forall_congr' fun i => show _ ↔ t i ∈ S by simp [S]
-      · rw [ite_eq_right hR, Bool.eq_iff_iff]
-        simp only [eval_constUnbounded, decide_eq_true_iff]
-        exact (Expansion.relMap_of_ne hR _).symm
-    have hreal : (G.bind sub).eval Unbounded.interpretation y = true ↔ Even #S := by
-      rw [Circuits.Formula.eval_bind, hatoms]
-      refine (eval_toUnbounded_atomsOf e φ Fin.elim0).trans ?_
-      rw [Subsingleton.elim (Empty.elim : Empty → Fin n) default,
-        Subsingleton.elim (Fin.elim0 : Fin 0 → Fin n) default]
-      exact h S
-    simp only [Circuits.Formula.eval_gate, Unbounded.interpretation_not, Matrix.cons_val_zero]
-    change _ = decide (#S % 2 = 1)
-    refine Bool.eq_iff_iff.2 ?_
-    simp only [Bool.not_eq_true', ← Bool.not_eq_true, hreal, Nat.even_iff, decide_eq_true_iff]
-    omega
-  · have := depth_toUnbounded_le e φ Fin.elim0
-    circuit_bound
-  · have := size_toUnbounded_le e φ Fin.elim0
-    have := leafSize_toUnbounded_le e φ Fin.elim0
-    have : 1 ≤ (n + 2) ^ foSize φ := Nat.one_le_pow _ _ (by omega)
-    circuit_bound
+variable {L : Language} [L.IsRelational] [Finite (Σ l, L.Relations l)]
 
 /-- **Parity is not definable in canonical ordered first-order logic.** In any finite relational
 input vocabulary with a unary relation `P`, no sentence using canonical `≤`, `BIT`, `0`, `1`, and
@@ -132,13 +73,20 @@ theorem not_definable_even_card (P : L.Relations 1) :
   by_cases hn : 2 ≤ n
   · let : Fact (2 ≤ n) := ⟨hn⟩
     let N : L.Structure (Fin n) := ⟨fun f => isEmptyElim f, fun _ _ => False⟩
-    refine exists_formula_computes_parity P N φ fun S => ?_
-    let : L.Structure (Fin n) := inferInstanceAs (L.Structure (Expansion P N S))
-    let M : Cslib.Logic.FO.Ordered.Structure L := ⟨n, hn, ‹_›⟩
-    have hcard : Nat.card {x : M // Structure.RelMap P ![x]} = #S :=
-      (Nat.card_congr (Equiv.subtypeEquivRight fun x =>
-        Expansion.relMap_self (P := P) (N := N) (S := S) ![x])).trans (Nat.card_eq_finsetCard S)
-    exact hcard ▸ (hφ M).symm
+    have := Fintype.ofFinite (Σ l, L.Relations l)
+    let e : Atom L n ≃ Fin (Fintype.card (Atom L n)) := Fintype.equivFin _
+    exact exists_formula_computes_parity_of_atoms e P N (toUnbounded e φ Fin.elim0)
+      (depth_toUnbounded_le e φ Fin.elim0) (size_toUnbounded_le e φ Fin.elim0)
+      (leafSize_toUnbounded_le e φ Fin.elim0) fun S => by
+        let : L.Structure (Fin n) := inferInstanceAs (L.Structure (Expansion P N S))
+        let M : Cslib.Logic.FO.Ordered.Structure L := ⟨n, hn, ‹_›⟩
+        have hcard : Nat.card {x : M // Structure.RelMap P ![x]} = #S :=
+          (Nat.card_congr (Equiv.subtypeEquivRight fun x =>
+            Expansion.relMap_self (P := P) (N := N) (S := S) ![x])).trans (Nat.card_eq_finsetCard S)
+        refine (eval_toUnbounded_atomsOf e φ Fin.elim0).trans ?_
+        rw [Subsingleton.elim (Empty.elim : Empty → Fin n) default,
+          Subsingleton.elim (Fin.elim0 : Fin 0 → Fin n) default]
+        exact hcard ▸ (hφ M).symm
   · rcases (by omega : n = 0 ∨ n = 1) with rfl | rfl
     · refine ⟨constUnbounded false, fun _ => by simp [parity], by simp [constUnbounded], ?_⟩
       simpa [constUnbounded] using Nat.one_le_iff_ne_zero.mpr (by positivity)

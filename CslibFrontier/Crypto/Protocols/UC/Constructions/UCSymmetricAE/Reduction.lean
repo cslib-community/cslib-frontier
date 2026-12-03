@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.ProtocolPPT
@@ -307,12 +308,8 @@ private theorem red_party_isPPT (ctBound : ℕ → ℕ) :
   exact (IsOraclePPTOn.cond (by polytime : ComputableInPolyTime
       (fun x : RedCall => decide ((aePartyPort.queryDecoder.decode x.2.1.2).1 = 0))
       encRedCall encBool)
-    (IsOraclePPTOn.sumElim (left := fun x m => pure (redSendStep x m))
-      (right := fun x (_ : Unit) => pure (aePartyPort.reply none, x.2.2))
-      hInp hSend.isOraclePPTOn hNoopU.isOraclePPTOn)
-    (IsOraclePPTOn.sumElim (left := fun x (_ : List Bool) => pure (aePartyPort.reply none, x.2.2))
-      (right := fun x (_ : Unit) => redPollStep x)
-      hInp hNoopB.isOraclePPTOn hPollB)).congr fun x _ _ _ => by
+    (IsOraclePPTOn.sumElim hInp hSend.isOraclePPTOn hNoopU.isOraclePPTOn)
+    (IsOraclePPTOn.sumElim hInp hNoopB.isOraclePPTOn hPollB)).congr fun x _ _ _ => by
     dsimp only [aeReductionHandler, redSendStep, redPollStep]
     by_cases hi : (aePartyPort.queryDecoder.decode x.2.1.2).1 = 0
     · simp only [hi, decide_true, ↓reduceIte]
@@ -373,32 +370,18 @@ private theorem red_netQuery_isPPT (ctBound : ℕ → ℕ)
       | .getKey => Sum.inr (Sum.inr ()))
       (encProd encRedCall encAENetQ) (encSum encUnit (encSum encBits encUnit)) :=
     (ComputableInPolyTime.snd encRedCall encAENetQ).of_enc_eq fun p => by cases p.2 <;> rfl
-  have hDelRecv : ComputableInPolyTime
-      (fun p : ((RedCall × AENetQ) × (List Bool ⊕ Unit)) × List Bool =>
-        (aeRealNetPort.reply (.inr none), { p.1.1.1.2.2 with ready1 := some p.2 }))
-      (encProd (encProd (encProd encRedCall encAENetQ) (encSum encBits encUnit)) encBits) encRes :=
-    by polytime
-  have hGetKey : ComputableInPolyTime
-      (fun p : ((RedCall × AENetQ) × (List Bool ⊕ Unit)) × Unit =>
-        (aeRealNetPort.reply (.inr none), p.1.1.1.2.2))
-      (encProd (encProd (encProd encRedCall encAENetQ) (encSum encBits encUnit)) encUnit) encRes :=
-    by polytime
+  have hDelRecv : ComputableInPolyTime (fun p : (RedCall × AENetQ) × List Bool =>
+      (aeRealNetPort.reply (.inr none), { p.1.1.2.2 with ready1 := some p.2 }))
+      (encProd (encProd encRedCall encAENetQ) encBits) encRes := by polytime
+  have hGetKey : ComputableInPolyTime (fun p : (RedCall × AENetQ) × Unit =>
+      (aeRealNetPort.reply (.inr none), p.1.1.2.2))
+      (encProd (encProd encRedCall encAENetQ) encUnit) encRes := by polytime
   have hDelSendB := (red_deliverSend_isPPT ctBound hctPoly).preprocess
     ((ComputableInPolyTime.fst encRedCall encAENetQ).comp
       (ComputableInPolyTime.fst (encProd encRedCall encAENetQ) encUnit))
-  have hRestB := IsOraclePPTOn.sumElim (Operation := Bool)
-    (left := fun (p : (RedCall × AENetQ) × (List Bool ⊕ Unit)) c =>
-      pure (aeRealNetPort.reply (.inr none), { p.1.1.2.2 with ready1 := some c }))
-    (right := fun (p : (RedCall × AENetQ) × (List Bool ⊕ Unit)) (_ : Unit) =>
-      pure (aeRealNetPort.reply (.inr none), p.1.1.2.2))
-    (ComputableInPolyTime.snd (encProd encRedCall encAENetQ) (encSum encBits encUnit))
-    hDelRecv.isOraclePPTOn hGetKey.isOraclePPTOn
-  exact (IsOraclePPTOn.sumElim
-    (left := fun (p : RedCall × AENetQ) (_ : Unit) => redDeliverSendStep ctBound p.1)
-    (right := fun (p : RedCall × AENetQ) (v : List Bool ⊕ Unit) =>
-      v.elim (fun c => pure (aeRealNetPort.reply (.inr none), { p.1.2.2 with ready1 := some c }))
-        (fun _ => pure (aeRealNetPort.reply (.inr none), p.1.2.2)))
-    hNq hDelSendB hRestB).congr fun p _ _ _ => by cases p.2 <;> rfl
+  exact (IsOraclePPTOn.sumElim hNq hDelSendB
+    (IsOraclePPTOn.sumElimSnd hDelRecv.isOraclePPTOn hGetKey.isOraclePPTOn)).congr
+    fun p _ _ _ => by cases p.2 <;> rfl
 
 private theorem red_net_isPPT (ctBound : ℕ → ℕ)
     (hctPoly : ComputableInPolyTime ctBound encUnary encUnary) :
@@ -411,10 +394,8 @@ private theorem red_net_isPPT (ctBound : ℕ → ℕ)
   have hInl : ComputableInPolyTime (fun p : RedCall × (Fin 2 × AEInput) =>
       (aeRealNetPort.reply (.inl none), p.1.2.2))
       (encProd encRedCall aePartyPort.query) (encProd encBits encAERedState) := by polytime
-  exact (IsOraclePPTOn.sumElim
-    (left := fun x (_ : Fin 2 × AEInput) => pure (aeRealNetPort.reply (.inl none), x.2.2))
-    (right := fun x nq => redNetQueryStep ctBound x nq)
-    hRN hInl.isOraclePPTOn (red_netQuery_isPPT ctBound hctPoly)).congr fun x _ _ _ => by
+  exact (IsOraclePPTOn.sumElim hRN hInl.isOraclePPTOn (red_netQuery_isPPT ctBound hctPoly)).congr
+    fun x _ _ _ => by
       dsimp only [aeReductionHandler]
       cases aeRealNetPort.queryDecoder.decode x.2.1.2 with
       | inl _ => rfl

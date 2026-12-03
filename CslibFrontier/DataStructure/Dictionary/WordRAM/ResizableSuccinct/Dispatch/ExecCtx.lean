@@ -955,33 +955,6 @@ noncomputable def inEpochCharge : ℕ :=
 
 /-! ## Section 6: Low-Level Execution and Frame Helpers -/
 
-theorem execBoundedExact_mem_eq_of_ge {B : Basis} {r w L n : ℕ}
-    {c : Code B r} {x y : Data r}
-    (h : ExecBoundedExact w L c x y n) {a : ℕ} (ha : L ≤ a) :
-    y.mem a = x.mem a := by
-  induction h with
-  | @op o x₀ y₀ hb ho =>
-    cases o with
-    | const d v =>
-      dsimp only [Op.eval, Data.put] at ho; split_ifs at ho; injection ho with hy; subst hy; rfl
-    | copy d s => injection ho with hy; subst hy; rfl
-    | alu f d args =>
-      dsimp only [Op.eval] at ho
-      cases h_i : B.interp w f (x₀.regs ∘ args) with
-      | none => simp [h_i] at ho
-      | some v =>
-        simp only [h_i, bind, Option.bind, Data.put] at ho
-        split_ifs at ho; injection ho with hy; subst hy; rfl
-    | load d addr => injection ho with hy; subst hy; rfl
-    | store addr src =>
-      change x₀.regs addr < L at hb
-      injection ho with hy; subst hy
-      exact Function.update_of_ne (by omega : a ≠ x₀.regs addr) _ _
-  | seq _ _ ih₁ ih₂ => exact ih₂.trans ih₁
-  | branch_pos _ _ ih | branch_neg _ _ ih => exact ih
-  | loop_exit _ => rfl
-  | loop_iter _ _ _ ihb ihl => exact ihl.trans ihb
-
 theorem execWitness {r k l : ℕ} {δ α : Type}
     {p : δ → Memory.Prog α} {input : δ ↪ (Fin k → ℕ)} {output : α ↪ (Fin l → ℕ)}
     {safe : ℕ → δ → Memory.State → Prop}
@@ -1014,7 +987,7 @@ theorem execWitness {r k l : ℕ} {δ α : Type}
   have hy_fr : yd.regs rFr ≤ x.frontier := (congrArg Memory.State.frontier hm).le.trans hnoalloc
   have hy_bdd : (⟨yd.regs, yd.mem, x.frontier⟩ : RData r).Bounded w :=
     ⟨hy_ex.bounded hx.1, hx.2.1, fun a ha =>
-      (execBoundedExact_mem_eq_of_ge hy_ex (hy_fr.trans ha)).trans (hx.zero_above ha)⟩
+      (hy_ex.mem_eq_of_ge (hy_fr.trans ha)).trans (hx.zero_above ha)⟩
   have hT : W.factor * (memoryCost (p d) (memoryState rFr x.toData) + 0 + 1) ≤
       factor * (memoryCost (p d) (memoryState rFr x.toData) + 1) :=
     Nat.mul_le_mul_right _ hfac
@@ -1139,37 +1112,10 @@ private theorem params_hash_of_agree {U V w N base : ℕ} {θ : QuotHashSeed U N
   have heh : epochHdrWords = 225 := rfl
   refine ⟨⟨fun i => (hout _ ?_ ?_ ?_).trans (hpar.hp_eq i),
       fun i => (hout _ ?_ ?_ ?_).trans (hpar.cp_eq i)⟩,
-    ReducedKWise.tableRep_congr hhash.1 fun a h₁ h₂ => (hout a ?_ ?_ ?_).symm,
-    ReducedKWise.seedRep_congr (w := w) hhash.2 fun a h₁ h₂ => (hout a ?_ ?_ ?_).symm⟩
+    epochHashRep_congr hhash fun a hlo hhi => hout a (by omega) hhi (Or.inr hlo)⟩
   all_goals dsimp only [offHashParams, offCompParams, offScratch, offCompLM, epochHashSpace, qBits,
     hashB, epochQBits, epochHashB] at *
   all_goals omega
-
-/-- The fixed coupling and the global metadata survive writes below `base + offCompLM`. -/
-private theorem fixedCoupled_of_agree {U V w N base : ℕ} {s_fix s s' : Memory.State} (hw : 0 < w)
-    (hcpl : FixedCoupled base (base + offCompItems U w N) U V w N s_fix s)
-    (hout : ∀ a, base + offCompLM U w N ≤ a → s'.mem a = s.mem a) :
-    FixedCoupled base (base + offCompItems U w N) U V w N s_fix s' ∧
-      compGmAt base U w N s'.mem = compGmAt base U w N s.mem := by
-  have h₁ : offCompLM U w N ≤ offCompGM U w N := Nat.le_add_right _ _
-  have h₂ : offCompGM U w N ≤ offTailToDense U w N := Nat.le_add_right _ _
-  have h₃ : offTailToDense U w N ≤ offDenseToTail U w N := Nat.le_add_right _ _
-  have h₄ : offDenseToTail U w N ≤ offCompItems U w N := Nat.le_add_right _ _
-  have hlm := compLmAt_congr (metaBase := base) (U := U) (N := N) hw fun a ha => hout a ha.1
-  have hgm := compGmAt_congr (metaBase := base) (U := U) (N := N) hw fun a ha => hout a (by omega)
-  have htd := compTDAt_congr (metaBase := base) (U := U) (N := N) hw fun a ha => hout a (by omega)
-  have hdt := compDTAt_congr (metaBase := base) (U := U) (N := N) hw fun a ha => hout a (by omega)
-  have hq : ∀ m, compQuotAt (base + offCompItems U w N) U V w N m s'.mem =
-      compQuotAt (base + offCompItems U w N) U V w N m s.mem := fun _ =>
-    compQuotAt_congr hw fun a ha => hout a (by omega)
-  have hv : ∀ m, compValAt (base + offCompItems U w N) U V w N m s'.mem =
-      compValAt (base + offCompItems U w N) U V w N m s.mem := fun _ =>
-    compValAt_congr hw fun a ha => hout a (by omega)
-  refine ⟨⟨hgm.trans hcpl.gm_eq, hlm.trans hcpl.lm_eq, by rw [hgm, htd, hdt]; exact hcpl.win_inv,
-    fun i => by rw [htd]; exact hcpl.td_lt i, fun i => by rw [hdt]; exact hcpl.dt_lt i,
-    fun d hd => ?_, fun d hd => ?_⟩, hgm⟩
-  · rw [hgm, hq, hdt]; exact hcpl.quot_eq d (by simpa only [epochTotalSlots, hgm] using hd)
-  · rw [hgm, hv, hdt]; exact hcpl.val_eq d (by simpa only [epochTotalSlots, hgm] using hd)
 
 theorem compactedSplitRep_of_scratch_mod {U V w N n n_init base : ℕ}
     {θ : QuotHashSeed U N} {s_abs : Dictionary.State U} {s₀ s₁ : Memory.State}
@@ -1182,7 +1128,8 @@ theorem compactedSplitRep_of_scratch_mod {U V w N n n_init base : ℕ}
   obtain ⟨s_fix, hinv, htot, hcpl⟩ := hsplit.coupled
   obtain ⟨hpar, hhash⟩ := params_hash_of_agree hsplit.params_stored hsplit.hash_rep
     fun a _ _ h => hout a h
-  obtain ⟨hcpl₁, hgm⟩ := fixedCoupled_of_agree hw hcpl fun a ha => hout a (Or.inr (by omega))
+  obtain ⟨hgm, hcpl₁⟩ := fixedCoupled_of_above_lm hw le_rfl hcpl
+    fun a ha => hout a (Or.inr (by omega))
   exact ⟨rootHeaderValid_of_agree hsplit.root_hdr fun a ha => hout a (Or.inl (by
       unfold offScratch; omega)), hpar, hhash, hsplit.card_eq, hsplit.vals_lt, s_fix, hinv,
     hgm ▸ htot, hcpl₁⟩
@@ -1200,8 +1147,7 @@ theorem hdr_params_hash_of_opFrame {U V w N n n_init m_cap base : ℕ}
       (totalMicroBits N) 3 θ s'.mem ∧
     (∀ addr < base, s'.mem addr = s.mem addr) := by
   have h_lm_ge : epochHdrWords ≤ offCompLM U w N := Nat.le_add_right _ _
-  have h_lm_le : offCompLM U w N ≤ offCompItems U w N := by
-    unfold offCompItems offDenseToTail offTailToDense offCompGM; omega
+  have h_lm_le := offCompLM_le_offCompItems U w N
   have heh : epochHdrWords = 225 := rfl
   have hbelow : ∀ a < base + offCompLM U w N, s'.mem a = s.mem a := fun a ha =>
     hfr.outside_eq a (by omega) (by omega)
@@ -1229,7 +1175,7 @@ theorem update_hdr_n_preserves_split {U V w N n_old n_new n_init base : ℕ}
   have hout : ∀ a, a ≠ base + 6 → mem' a = mem a := fun a hne =>
     Function.update_of_ne hne n_new mem
   obtain ⟨hpar', hhash'⟩ := params_hash_of_agree hpar hhash fun a h _ _ => hout a (by omega)
-  obtain ⟨hcpl', hgm⟩ := fixedCoupled_of_agree (s' := ⟨mem', fr⟩) hw hcpl fun a ha =>
+  obtain ⟨hgm, hcpl'⟩ := fixedCoupled_of_above_lm (s₁ := ⟨mem', fr⟩) hw le_rfl hcpl fun a ha =>
     hout a (by unfold epochHdrWords at h₀; omega)
   refine ⟨⟨?_, hpar', hhash', hcard, hvals, s_fix, hinv, ?_, hcpl'⟩, hgm⟩
   · obtain ⟨h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈, h₉, -, h₁₁⟩ := hhdr
@@ -1424,8 +1370,7 @@ theorem runEvalHashAtQuot {U V w N n n_init base L_peak q : ℕ}
     omega
   have hfr_h : (base + epochHdrWords) +
       ReducedKWise.space w (qBits U N) (hashB N) (totalMicroBits N) 3 ≤ x.frontier := by
-    have : offCompLM U w N ≤ offCompItems U w N := by
-      unfold offCompItems offDenseToTail offTailToDense offCompGM; omega
+    have := offCompLM_le_offCompItems U w N
     dsimp only [offCompLM, epochHashSpace, qBits, hashB, epochQBits, epochHashB] at *
     omega
   have hfit_h : Fits w ((base + epochHdrWords) +

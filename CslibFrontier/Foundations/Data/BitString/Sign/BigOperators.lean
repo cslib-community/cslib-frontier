@@ -12,6 +12,7 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Algebra.Ring.BooleanRing
 public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.Data.Hamming
+import Mathlib.Algebra.BigOperators.GroupWithZero.Finset
 import Mathlib.Algebra.BigOperators.Ring.Finset
 
 /-!
@@ -32,6 +33,8 @@ of the positions exactly when their correlation is at least `2 ε |X|`.
 
 * `Cslib.BitString.signVal_sum`: the sign of a sum of bits is the product of their signs.
 * `Cslib.BitString.bitVal_prod`: the value of a product of bits is the product of their values.
+* `Cslib.BitString.bitVal_decide_exists_mem`: a finite OR is the complement of the product of
+  the complemented indicators.
 * `Cslib.BitString.sum_signVal_mul_signVal_eq_two_mul_card_sub`,
   `Cslib.BitString.sum_signVal_mul_signVal_eq_card_sub`: the sign correlation of two words by
   agreements and by Hamming distance.
@@ -46,6 +49,17 @@ public section
 namespace Cslib.BitString
 
 open Finset
+
+/-- The indicator that some `a ∈ s` satisfies `p` is one minus the product of the indicators
+of failure. -/
+theorem bitVal_decide_exists_mem {α R : Type*} [CommRing R] (s : Finset α) (p : α → Prop)
+    [DecidablePred p] :
+    bitVal R (decide (∃ a ∈ s, p a)) = 1 - ∏ a ∈ s, (1 - bitVal R (decide (p a))) := by
+  simp only [← bitVal_not]
+  simp only [bitVal, Bool.not_eq_true', decide_eq_false_iff_not, Finset.prod_boole,
+    decide_eq_true_eq]
+  simp only [← not_and, ← not_exists, ite_not]
+  split <;> simp
 
 /-- The sign of a sum in the two-element Boolean ring is the product of the signs. -/
 theorem signVal_sum {α : Type*} (s : Finset α) (f : α → Bool) :

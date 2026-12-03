@@ -162,6 +162,35 @@ theorem validProg_iterate_of_inv {δ σ : Type} {w F : ℕ}
     rw [iterate, StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_bind]
     exact hn
 
+/-- If a safe, valid step spends at most `B` plus the drop in potential and preserves
+the invariant for the remaining steps, the whole iteration costs at most `B * n` plus the
+total drop. Admissibility is conditional on initial `ValidMem`, as in `ValidProg`. -/
+theorem validProg_iterate_potential {δ σ : Type} {w F B : ℕ}
+    {body : δ × σ → Memory.Prog σ} {safe : ℕ → δ × σ → Memory.State → Prop} {d : δ}
+    (inv : ℕ → σ → Memory.State → Prop) (pot : σ → Memory.State → ℕ)
+    (hstep : ∀ r a s, inv (r + 1) a s →
+      let p := body (d, a)
+      let a' := (Memory.spec 0).clientResult s p
+      let s' := (Memory.spec 0).clientState s p
+      safe w (d, a) s ∧ ValidProg w F s p ∧
+        memoryCost p s + pot a' s' ≤ B + pot a s ∧ inv r a' s')
+    {n : ℕ} {a : σ} {s : Memory.State} (h₀ : inv n a s) :
+    let p := iterate body d n a
+    let a' := (Memory.spec 0).clientResult s p
+    let s' := (Memory.spec 0).clientState s p
+    iterationSafe body safe w d n a s ∧ ValidProg w F s p ∧
+      memoryCost p s + pot a' s' ≤ B * n + pot a s ∧ inv 0 a' s' := by
+  induction n generalizing a s with
+  | zero => exact ⟨trivial, validProg_pure a, by simp [iterate, client_simps], h₀⟩
+  | succ n ih =>
+    obtain ⟨hs, hv, hc, hi⟩ := hstep n a s h₀
+    obtain ⟨hs', hv', hc', hi'⟩ := ih hi
+    refine ⟨⟨hs, by rw [clientResult_width, clientState_width]; exact hs'⟩,
+      validProg_bind hv hv', ?_⟩
+    rw [iterate, memoryCost_bind', StateTransitionSpec.clientResult_bind,
+      StateTransitionSpec.clientState_bind, Nat.mul_succ]
+    exact ⟨by omega, hi'⟩
+
 /-- A read-only loop whose `k`-th step, from `f k` at the fixed state `s`, is safe and admissible,
 leaves `s` unchanged and returns `f (k + 1)`. -/
 theorem validProg_iterate_readOnly {δ σ : Type} {w F : ℕ}

@@ -42,7 +42,7 @@ so `coinTossRealNetPort` matches the sum layout of `Computational.outerNetPort` 
   `Cslib.Crypto.Protocols.UC.finite_coinTossOutput`,
   `Cslib.Crypto.Protocols.UC.finite_coinTossStatus`,
   `Cslib.Crypto.Protocols.UC.finite_coinTossNetQ`,
-  `Cslib.Crypto.Protocols.UC.finite_commitmentInput`: finiteness witnesses derived from the
+  `Cslib.Crypto.Protocols.UC.finite_coinTossNetR`: finiteness witnesses derived from the
   port equivalences.
 -/
 
@@ -76,22 +76,11 @@ open Turing.MultiTapeTM
   | .abort0 <=> some (.inr false)
   | .abort1 <=> some (.inr true)
 
-/-- Bijective payload representation of `CommitmentInput` as `Bool ⊕ Bool`. -/
-@[expose] port_equiv CommitmentInput.equivSum : CommitmentInput ≃ Bool ⊕ Bool where
-  | .commit b <=> .inl b
-  | .openCom <=> .inr false
-  | .query <=> .inr true
-
 /-- Bijective payload representation of `CoinTossNetR` as `Option (Option Bool)`. -/
 @[expose] port_equiv CoinTossNetR.equivOptionOptionBool :
     CoinTossNetR ≃ Option (Option Bool) where
   | .ack <=> none
   | .bitMsg o <=> some o
-
-/-- Bijective payload representation of `CommitmentOutput` as `Option Bool`. -/
-@[expose] port_equiv CommitmentOutput.equivOptionBool : CommitmentOutput ≃ Option Bool where
-  | .receipt <=> none
-  | .opened b <=> some b
 
 /-- `CoinTossInput` is finite, witnessed by `CoinTossInput.equivBool`. -/
 theorem finite_coinTossInput : Finite CoinTossInput :=
@@ -109,17 +98,9 @@ theorem finite_coinTossStatus : Finite CoinTossStatus :=
 theorem finite_coinTossNetQ : Finite CoinTossNetQ :=
   Finite.of_equiv _ CoinTossNetQ.equivOptionSum.symm
 
-/-- `CommitmentInput` is finite, witnessed by `CommitmentInput.equivSum`. -/
-theorem finite_commitmentInput : Finite CommitmentInput :=
-  Finite.of_equiv _ CommitmentInput.equivSum.symm
-
 /-- `CoinTossNetR` is finite, witnessed by `CoinTossNetR.equivOptionOptionBool`. -/
 theorem finite_coinTossNetR : Finite CoinTossNetR :=
   Finite.of_equiv _ CoinTossNetR.equivOptionOptionBool.symm
-
-/-- `CommitmentOutput` is finite, witnessed by `CommitmentOutput.equivOptionBool`. -/
-theorem finite_commitmentOutput : Finite CommitmentOutput :=
-  Finite.of_equiv _ CommitmentOutput.equivOptionBool.symm
 
 /-! ### Certified binary word ports -/
 
@@ -169,15 +150,8 @@ backdoor ports. Every encoded reply has length at most `6` bits. -/
   let rawPort : WordPort CoinTossNetQ CoinTossNetR :=
     .ofEquiv CoinTossNetQ.equivOptionSum (.option (.sum .bool .bool))
       CoinTossNetR.equivOptionOptionBool (.option (.option .bool))
-  let decComOut := (Decoder.option .bool).mapEquiv CommitmentOutput.equivOptionBool
-  let comPartyPort : WordPort (Fin 2 × CommitmentInput) (Option CommitmentOutput) :=
-    WordPort.party (.ofDecoder ((Decoder.sum .bool .bool).mapEquiv CommitmentInput.equivSum)
-      decComOut)
-  let comBackPort : WordPort CommitmentBackdoor (Option CommitmentOutput) :=
-    .ofDecoder ((Decoder.option .bool).mapEquiv CommitmentBackdoor.equivOptionBool)
-      (.option decComOut)
   WordPort.sum coinTossPartyPort
-    (WordPort.sum rawPort (WordPort.sum comPartyPort comBackPort))
+    (WordPort.sum rawPort (WordPort.sum fcomPartyPort fcomBackPort))
 
 end Cslib.Crypto.Protocols.UC
 

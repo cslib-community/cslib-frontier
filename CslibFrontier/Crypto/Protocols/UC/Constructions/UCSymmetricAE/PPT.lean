@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
@@ -379,7 +380,7 @@ private theorem aeSimOf_deliverSend_isPPT (E : SymmetricCipher) (keyBound : ℕ 
           (fun xmc : (SimCall × List Bool) × List Bool => (xmc.1.1, xmc.2))
           (encProd encZ encBits) encZ)))
       (by polytime : ComputableInPolyTime _ encZ encP).isPPTOn.isOraclePPTOn
-  have hOpt := IsOraclePPTOn.optionElim (yes := fun (z : SimCall × List Bool) m => encStep z.1 m)
+  have hOpt := IsOraclePPTOn.optionElim (onSome := fun (z : SimCall × List Bool) m => encStep z.1 m)
     (by polytime : ComputableInPolyTime (fun z : SimCall × List Bool =>
       simExtractPending z.1.1.secParam z.2) encZ (encOption encBits))
     (by polytime : ComputableInPolyTime (fun z : SimCall × List Bool =>

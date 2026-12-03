@@ -189,21 +189,10 @@ theorem migrateFinishCode_exec {U V w N_old n base : ℕ}
     · exact (hk3 (by simp only [val_mNewCp]; omega)).trans (hr_ncp i)
   have heh_val : epochHdrWords = 225 := rfl
   obtain ⟨s_fix_old, hinv_old, htot_old, hcpl_old_set⟩ := hcpl_old
-  have hsp_le_old : 225 + ReducedKWise.space w (qBits U N_old) (hashB N_old)
-      (totalMicroBits N_old) 3 ≤ offCompItems U w N_old := by
-    unfold offCompItems offDenseToTail offTailToDense offCompGM offCompLM
-    dsimp only [epochHdrWords, epochHashSpace, epochQBits, epochHashB, qBits, hashB]; omega
   have hz₂_below {a : ℕ} (ha : a < base + offCompItems U w N_old + 225) : z₂.mem a = y_set.mem a :=
     hz₂_not_im a (fun h => absurd ha (not_lt.mpr h.1))
-  have hsw_old : ReducedKWise.seedWords (qBits U N_old) (hashB N_old) (totalMicroBits N_old) 3 ≤
-      ReducedKWise.space w (qBits U N_old) (hashB N_old) (totalMicroBits N_old) 3 :=
-    Nat.le_add_right _ _
-  have hrep_old_z₂ : ReducedKWise.Rep (base + epochHdrWords) w (qBits U N_old) (hashB N_old)
-      (totalMicroBits N_old) 3 θ_old z₂.mem :=
-    ⟨ReducedKWise.tableRep_congr hrep_old.1 (fun _ _ h2 =>
-       (hz₂_below (by linarith only [h2, hsp_le_old, heh_val])).symm),
-     ReducedKWise.seedRep_congr (w := w) hrep_old.2 (fun _ _ h2 =>
-       (hz₂_below (by linarith only [h2, hsw_old, hsp_le_old, heh_val])).symm)⟩
+  have hrep_old_z₂ := epochHashRep_congr hrep_old (mem' := z₂.mem) fun a _ hhi =>
+    hz₂_below (by have := offCompLM_le_offCompItems U w N_old; omega)
   obtain ⟨hcpl_old_z₂, hgm_old_z₂⟩ := fixedCoupled_of_shift (s₀ := ⟨y_set.mem, y_set.frontier⟩)
     (s₁ := ⟨z₂.mem, peakF⟩) (dstItemBase := oldItemDst) hw hcpl_old_set htot_old
     (fun _ ha => hz₂_below (Nat.lt_of_lt_of_le ha.2 (Nat.le_add_right _ _)))

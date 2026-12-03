@@ -14,6 +14,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Computability.Probabilistic.Oracle.RunState
+import CslibFrontier.Computability.Probabilistic.PPT.Composition
+import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Probability.PMF.Bind
 
@@ -69,6 +72,9 @@ the specified caller reaches only replies covered by an efficiently computable c
   program over the machine's lowered imported interface.
 * `Cslib.Crypto.Protocols.UC.Environment.IsPPT.link`: linking a strict-PPT environment with a
   reply-bounded strict-PPT machine family preserves `Environment.IsPPT`.
+* `Cslib.Crypto.Protocols.UC.WordPort.isPPTOn_run_constReply`: running a uniform strict
+  oracle-PPT program family over a single lowered `WordPort` against a polynomial-time computable
+  constant reply is uniform strict PPT.
 -/
 
 public section
@@ -532,5 +538,69 @@ theorem Environment.IsPPT.link_of_reachable
         e.replyBound (cap e) oracle (Z e.secParam e.aux) s0 sO) :
     Environment.IsPPT (fun κ z => (M κ C).link (Z κ z)) party' adv' :=
   hZ.isOraclePPTOn_lowerWith_link_of_reachable hM C cap hcap hreach
+
+/-! ### Running a lowered single-port program against a constant reply -/
+
+/-- Lowering a program over a single `WordPort` and answering every query with the full encoded
+constant reply `port.reply r` agrees with answering the typed port with `pure r`. -/
+private theorem run_lowerWith_net_const {Q R α : Type} (port : WordPort Q R)
+    (K : ProbOracleComp (netSpec Q R) α) (r : R) :
+    (ProbOracleComp.lowerWith (WordInterface.net port) (port.reply r).length K).run
+        (fun _ => pure (port.reply r)) = K.run (fun _ => pure r) := by
+  rw [ProbOracleComp.lowerWith, ProbOracleComp.run_simulate]
+  refine congrArg K.run (funext fun _ => ?_)
+  unfold WordInterface.lowerQuery
+  rw [ProbOracleComp.run_map, ProbOracleComp.run_map, ProbOracleComp.run_query]
+  simp only [WordInterface.net, map_pure, List.take_length, port.replyDecoder.decode_enc]
+
+/-- Library infrastructure (no cited result): running a uniform strict oracle-PPT program family
+over a single lowered `WordPort` against a polynomial-time computable constant reply `reply a` is
+uniform strict PPT in `a`. -/
+theorem WordPort.isPPTOn_run_constReply {Q R α β : Type} (port : WordPort Q R)
+    {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
+    {K : ℕ → List Bool → ProbOracleComp (netSpec Q R) β}
+    {secParam : α → ℕ} {aux : α → List Bool} {reply : α → R}
+    (hK : IsOraclePPTOn (Operation := Unit) encEnvParam encOut fun e : EnvParam =>
+      ProbOracleComp.lowerWith (WordInterface.net port) e.replyBound (K e.secParam e.aux))
+    (hsec : ComputableInPolyTime secParam encIn encUnary)
+    (haux : ComputableInPolyTime aux encIn encBits)
+    (hreply : ComputableInPolyTime reply encIn port.reply) :
+    IsPPTOn encIn encOut (fun a => (K (secParam a) (aux a)).run (fun _ => pure (reply a))) := by
+  let word (a : α) : List Bool := port.reply (reply a)
+  have hword : ComputableInPolyTime word encIn encBits := hreply.encoding_comp
+  have hlen : ComputableInPolyTime (fun a => (word a).length) encIn encUnary :=
+    ComputableInPolyTime.length_bits.comp hword
+  let prepare (a : α) : EnvParam := ⟨secParam a, (word a).length, aux a⟩
+  have hprep : ComputableInPolyTime prepare encIn encEnvParam := by
+    unfold prepare
+    fun_prop
+  let O (a : α) (_ : Unit × List Bool) : StateT Unit ProbComp (List Bool) :=
+    StateT.lift (pure (word a))
+  let hEnc := encHandlerCall encIn (encFinite Unit) encUnit
+  have ho : IsPPTOn hEnc (encProd encBits encUnit)
+      (fun p : α × (Unit × List Bool) × Unit => O p.1 p.2.1 p.2.2) := by
+    have hproj : ComputableInPolyTime (fun p : α × (Unit × List Bool) × Unit => p.1)
+        hEnc encIn := by
+      unfold hEnc encHandlerCall; fun_prop
+    exact ((hword.comp hproj).prod (.const ())).isPPTOn
+  have hrun := hK.isPPTOn_runState (oracle := O) (initial := fun _ => ())
+    (resources := fun a _ => (word a).length) hprep ho (.const ()) (fun _ _ => True)
+    (fun _ => trivial) (hlen.comp (ComputableInPolyTime.fst encIn encBits))
+    (fun a _ s _ y hy => by
+      change y ∈ (pure (word a, s) : PMF (List Bool × Unit)).support at hy
+      obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
+      exact ⟨trivial, le_rfl, Nat.le_add_right _ _⟩)
+  refine (hrun.map (ComputableInPolyTime.fst encOut encUnit)).congr fun a => ?_
+  dsimp only [O, prepare]
+  let prog : ProbOracleComp (fun _ : Unit × List Bool => List Bool) β :=
+    ProbOracleComp.lowerWith (WordInterface.net port) (word a).length (K (secParam a) (aux a))
+  have hrl := ProbOracleComp.runState_lift prog (fun _ => pure (word a)) ()
+  have h1 : Prod.fst <$> (ProbOracleComp.runState prog
+      (fun _ => StateT.lift (pure (word a)))).run () =
+      (K (secParam a) (aux a)).run (fun _ => pure (reply a)) := by
+    rw [hrl, map_eq_bind_pure_comp, map_eq_bind_pure_comp, bind_assoc]
+    simp only [pure_bind, Function.comp_apply, bind_pure]
+    exact run_lowerWith_net_const port (K (secParam a) (aux a)) (reply a)
+  exact congrArg ProbComp.eval h1
 
 end Cslib.Crypto.Protocols.UC

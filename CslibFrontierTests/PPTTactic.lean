@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Crypto.Computational.GGM.Evaluation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 
 /-! Ordinary probabilistic programs use `ppt`; deterministic callbacks reuse `polytime`. -/
 
@@ -273,5 +274,59 @@ example (_sample : List Bool → ProbComp Bool) : True := by
   let encFin3 : Fin 3 ↪ List Bool := Fin.valEmbedding.trans encNat
   fail_if_success have : IsPPTOn encBits encFin3 (fun _ => ProbComp.uniform (Fin 3)) := by ppt
   trivial
+
+private def encTagPair : (List Bool × Bool) ↪ List Bool :=
+  ⟨fun p => encProd encBits encBool p, (encProd encBits encBool).injective⟩
+
+@[simp]
+private theorem encTagPair_apply (p : List Bool × Bool) :
+    encTagPair p = encProd encBits encBool p := rfl
+
+-- Closed PPT normalization preserves custom primitive-encoding `_apply` lemmas so
+-- `polytimeNormSimp` does not unfold encoded arguments before certificates or `fun_prop` match.
+example (f : List Bool → ProbComp Bool)
+    (hf : IsPPTOn (encProd encBits encBool) encBool (fun p => f (encTagPair p))) :
+    IsPPTOn encBits encBool (fun word => do
+      let bit ← ProbComp.uniform Bool
+      if bit then f (encTagPair (word, bit)) else pure false) := by
+  ppt
+
+private structure TagPair where
+  word : List Bool
+  bit : Bool
+
+private enc_structure encTagPairStruct : TagPair where
+  word : encBits, bit : encBool
+
+-- Closed PPT normalization likewise preserves `enc_structure`-generated `_apply` lemmas
+-- (`Function.Embedding.trans` bodies).
+example (f : List Bool → ProbComp Bool)
+    (hf : IsPPTOn encTagPairStruct encBool (fun p => f (encTagPairStruct p))) :
+    IsPPTOn encBits encBool (fun word => do
+      let bit ← ProbComp.uniform Bool
+      if bit then f (encTagPairStruct ⟨word, bit⟩) else pure false) := by
+  ppt
+
+-- Closed PPT normalization preserves core encoding-unfolding `@[simp]` lemmas (`encProd_apply`,
+-- `encBits_apply`), so a local `let` using `encProd` still unifies under `withEncodingGuard`.
+example (g : (List Bool × List Bool → List Bool) → List Bool → ProbComp Bool) :
+    let norm : List Bool × List Bool → List Bool := fun p => encProd encBits encBits p
+    IsPPTOn encBits encBool (fun w => g norm w) →
+    IsPPTOn encBits encBool (fun word => do
+      let bit ← ProbComp.uniform Bool
+      if bit then g (fun p => encProd encBits encBits p) word else pure false) := by
+  intro norm h
+  ppt
+
+-- Closed PPT normalization also preserves `Turing.MultiTapeTM.encUnit_apply`, so a local `let`
+-- using `encUnit` still unifies under `withEncodingGuard`.
+example (g : (Unit → List Bool) → List Bool → ProbComp Bool) :
+    let norm : Unit → List Bool := fun u => encUnit u
+    IsPPTOn encBits encBool (fun w => g norm w) →
+    IsPPTOn encBits encBool (fun word => do
+      let bit ← ProbComp.uniform Bool
+      if bit then g (fun u => encUnit u) word else pure false) := by
+  intro norm h
+  ppt
 
 end CslibFrontierTests.PPTTactic

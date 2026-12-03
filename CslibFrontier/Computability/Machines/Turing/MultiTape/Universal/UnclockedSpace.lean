@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Partrec
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputCursor.Loop
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputCursor.Initialize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.SpaceBudget
@@ -20,6 +21,8 @@ input consists of the source description followed by the source input. Every sou
 through the first halt appears with its exact cumulative output and halt status. The number of
 distinct physical work cells visited up to that point is bounded by a fixed constant times the
 description length times the simulated visited space, with a unit offset in both factors.
+At the level of partial functions, `RealizesSpacePrefixes.eval_eq` identifies the interpreter's
+output on each encoded input with the encoded partial output of its source description.
 -/
 
 @[expose] public section
@@ -107,23 +110,36 @@ theorem exists_unclocked_space_interpreter :
     change _ ≤ (a + 2 * K * b + 3 * K) * B
     nlinarith [Nat.mul_le_mul_left a hD, Nat.le_mul_of_pos_right K hB]
 
+/-- On a description followed by framed unary symbols, the interpreter's partial output is the
+framed unary encoding of the source's partial output. In particular it diverges on every input
+where the source diverges, even when the source keeps emitting symbols. -/
+theorem RealizesSpacePrefixes.eval_eq {K : ℕ} {S : Type} {tm : MultiTapeTM K Bool S}
+    {C : ℕ} (h : RealizesSpacePrefixes tm C) (d : Desc) (x : List ℕ) :
+    tm.eval (eCursorInput (d, x)) = (d.eval x).map (encList encUnary) := by
+  classical
+  by_cases he : d.Halts x
+  · have hs := Nat.find_spec he
+    obtain ⟨t, _, hout, hstate, _⟩ := h d x (Nat.find he)
+      (fun i hi => Bool.eq_false_of_not_eq_true (Nat.find_min he hi))
+    have hd : (simulate d x (Nat.find he)).1 ∈ d.eval x :=
+      Desc.mem_eval_iff_computes.mpr ⟨_, Prod.ext rfl hs⟩
+    rw [Part.eq_some_iff.mpr hd, Part.map_some, Part.eq_some_iff, mem_eval_iff_computes]
+    exact ⟨t, Option.isNone_iff_eq_none.mp (hstate.trans hs), hout⟩
+  · rw [Part.eq_none_iff'.mpr (Desc.dom_eval_iff_halts.not.mpr he), Part.map_none,
+      Part.eq_none_iff', dom_eval_iff_halts]
+    rintro ⟨n, hn⟩
+    have live (i : ℕ) : (simulate d x i).2 = false :=
+      Bool.eq_false_of_not_eq_true (fun hi => he ⟨i, hi⟩)
+    obtain ⟨t, ht, _, hstate, _⟩ := h d x n (fun i _ => live i)
+    rw [runFrom_eq_of_halt _ _ ht hn] at hstate
+    exact he ⟨n, hstate.symm.trans (congrArg Option.isNone hn)⟩
+
 /-- A faithful unclocked interpreter halts exactly on the source descriptions that halt. -/
 theorem RealizesSpacePrefixes.halts_iff {K : ℕ} {S : Type} {tm : MultiTapeTM K Bool S}
     {C : ℕ} (h : RealizesSpacePrefixes tm C) (d : Desc) (x : List ℕ) :
-    (∃ t, (tm.runFrom (tm.initCfg (eCursorInput (d, x))) t).Halted) ↔
-      ∃ j, (simulate d x j).2 = true := by
-  classical
-  constructor
-  · rintro ⟨n, hn⟩
-    by_contra! hall
-    obtain ⟨t, ht, _, hs, _⟩ := h d x n (fun i _ => Bool.eq_false_of_not_eq_true (hall i))
-    rw [runFrom_eq_of_halt _ _ ht hn] at hs
-    exact hall n (hs.symm.trans (congrArg Option.isNone hn))
-  · intro he
-    let n := Nat.find he
-    obtain ⟨t, _, _, hs, _⟩ := h d x n
-      (fun i hi => Bool.eq_false_of_not_eq_true (Nat.find_min he hi))
-    exact ⟨t, Option.isNone_iff_eq_none.mp (hs.trans (Nat.find_spec he))⟩
+    tm.Halts (eCursorInput (d, x)) ↔ d.Halts x := by
+  rw [← dom_eval_iff_halts, h.eval_eq, ← Desc.dom_eval_iff_halts]
+  rfl
 
 /-- When the description encodes a finite source machine, the space factor is its actual
 visited-tape-cell count, and the output is the renamed output of its ordinary run. -/
