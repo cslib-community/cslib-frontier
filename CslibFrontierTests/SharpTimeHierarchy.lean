@@ -7,6 +7,8 @@ Authors: Samuel Schlesinger
 module
 
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LogClock
+import CslibFrontier.Computability.Complexity.Classes.Hierarchy.ParityDiagonal
+import Mathlib.Analysis.Asymptotics.Basic
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Polynomial
 
 /-! Concrete hierarchy instances and an irregular lower bound for which frequent clock
@@ -22,6 +24,18 @@ open Cslib.Complexity Turing.MultiTapeTM Filter
 example : DTIME encBits (fun n => n) ⊂ DTIME encBits (fun n => n ^ 2) := by
   simpa only [pow_one] using DTIME_pow_ssubset_DTIME_pow (a := 1) (b := 2)
     (by omega) (by omega)
+
+/-- The parity diagonal for a quadratic upper clock escapes linear parity time. -/
+example : Diagonal.parityDiagonal (fun e n => n ^ 2 / (e + 1) / (e + 1))
+    (fun e n => n ^ 2 / (e + 1)) ∉ ParityTIME encBits (fun n => n) := by
+  apply Diagonal.parityDiagonal_div_notMem_ParityTIME_of_isLittleO (fun e => e)
+  rw [Asymptotics.isLittleO_iff_nat_mul_le]
+  intro C
+  filter_upwards [eventually_ge_atTop (2 * C)] with n hn
+  simp only [Real.norm_natCast, ← Nat.cast_mul, Nat.cast_le]
+  calc
+    C * (n + n) = 2 * C * n := by ring
+    _ ≤ n ^ 2 := by simpa only [pow_two] using Nat.mul_le_mul_right n hn
 
 private def irregular (n : ℕ) : ℕ := if n % 2 = 0 then n else (n + 1) ^ 2
 
