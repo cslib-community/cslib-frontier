@@ -28,8 +28,7 @@ strings.
   matrices is the sequence of adjacency matrices between consecutive layers of a layered graph, and
   vertex `s` of the first layer reaches vertex `t` of the last one exactly when entry `(s, t)` of
   the product `A₁ ⋯ Aₙ` over `(OR, AND)` is set. The source's functional version asks for the whole
-  product; `w5STConn s t` fixes `s` and `t`, one language for each entry, and `w5STConnBits` is the
-  language of the bits of the whole product.
+  product; here `s` and `t` are fixed, one language for each entry.
 
 The source reads both problems over an alphabet and allows any binary encoding of its letters.
 Here every letter is a `5 × 5` Boolean matrix written as `25` bits, row by row, and a permutation
@@ -44,14 +43,12 @@ member.
   and of permutations.
 * `Cslib.Complexity.wordProblemS5`: the word problem over `S₅`.
 * `Cslib.Complexity.w5STConn`: `s`–`t` connectivity in graphs of width five.
-* `Cslib.Complexity.w5STConnBits`: the bits of the product of a sequence of `5 × 5` matrices.
 
 ## Main results
 
 * `Cslib.Complexity.matrixWord_injective`: a word determines its sequence of letters.
 * `Cslib.Complexity.permWord_cons_mem_wordProblemS5_iff`,
-  `Cslib.Complexity.matrixWord_mem_w5STConn_iff`,
-  `Cslib.Complexity.ofFn_append_mem_w5STConnBits_iff`: membership of the word of an instance.
+  `Cslib.Complexity.matrixWord_mem_w5STConn_iff`: membership of the word of an instance.
 
 ## References
 
@@ -153,32 +150,5 @@ theorem matrixWord_mem_w5STConn_iff (s t : Fin 5) (As : List (Matrix (Fin 5) (Fi
       As.foldr boolMul (Matrix.of fun i j => decide (i = j)) s t = true := by
   refine ⟨fun ⟨Bs, h, hB⟩ => ?_, fun h => ⟨As, rfl, h⟩⟩
   rwa [matrixWord_injective h]
-
-/-- **The bits of the functional version of `s`–`t` connectivity in graphs of width five**
-[AllenderKoucky2010, Section 2.2, pp. 7–8]: `25` bits of which only the one at position `(s, t)`
-is set, followed by a word of `w5STConn s t`. So a query selects one entry of the product of a
-sequence of matrices, and the answer is that entry. -/
-def w5STConnBits : Language Bool :=
-  {q | ∃ (s t : Fin 5) (w : List Bool),
-    q = List.ofFn (fun i => decide (i = finProdFinEquiv (s, t))) ++ w ∧ w ∈ w5STConn s t}
-
-/-- Membership in the language of the bits of the product. -/
-theorem mem_w5STConnBits_iff {q : List Bool} :
-    q ∈ w5STConnBits ↔ ∃ (s t : Fin 5) (w : List Bool),
-      q = List.ofFn (fun i => decide (i = finProdFinEquiv (s, t))) ++ w ∧ w ∈ w5STConn s t :=
-  Iff.rfl
-
-/-- The query for entry `(s, t)` of a word is a member exactly when the word is in
-`w5STConn s t`. -/
-theorem ofFn_append_mem_w5STConnBits_iff (s t : Fin 5) (w : List Bool) :
-    List.ofFn (fun i => decide (i = finProdFinEquiv (s, t))) ++ w ∈ w5STConnBits ↔
-      w ∈ w5STConn s t := by
-  refine ⟨fun h => ?_, fun h => mem_w5STConnBits_iff.2 ⟨s, t, w, rfl, h⟩⟩
-  obtain ⟨s', t', w', hq, hw⟩ := mem_w5STConnBits_iff.1 h
-  obtain ⟨hsel, rfl⟩ := List.append_inj hq (by simp)
-  have hbit := congrFun (List.ofFn_injective hsel) (finProdFinEquiv (s, t))
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj
-    (finProdFinEquiv.injective (of_decide_eq_true (hbit.symm.trans (decide_eq_true rfl))))
-  exact hw
 
 end Cslib.Complexity

@@ -42,6 +42,8 @@ p. 52].
 
 * `Cslib.Circuits.Boolean.chunkProd`: the product of the letters of a word.
 * `Cslib.Circuits.Boolean.productBits`: the oracle answering the bits of such products.
+* `Cslib.Circuits.Boolean.w5STConnBits`: that oracle for products of `5 × 5` Boolean matrices over
+  `(OR, AND)`, the bits of the functional version of `W5-STCONN`.
 
 ## Main results
 
@@ -53,6 +55,8 @@ p. 52].
 * `Cslib.Circuits.Boolean.exists_pureReduction_w5STConnProduct`: Proposition 9 of Allender and
   Koucký, nonuniformly: the whole product of a sequence of `5 × 5` Boolean matrices, within the
   same bounds.
+* `Cslib.Circuits.Boolean.ofFn_append_mem_w5STConnBits_iff`: a query to `w5STConnBits` for entry
+  `(s, t)` asks for membership in `w5STConn s t`.
 
 ## References
 
@@ -547,23 +551,30 @@ theorem localPureClass_w5STConn (s t : Fin 5) :
       simp [layerLetter, matrixLetter]
   exact ⟨A, localPureClass_of_exists_circuit hA⟩
 
-/-- The product oracle for matrix letters is the language of the bits of the whole product. -/
-private theorem productBits_layerValue : productBits layerValue layerLetter = w5STConnBits := by
-  ext q
-  constructor
-  · rintro ⟨j, L, x, rfl, h⟩
-    obtain ⟨⟨s, t⟩, rfl⟩ := finProdFinEquiv.surjective j
-    refine mem_w5STConnBits_iff.2 ⟨s, t, List.ofFn x, rfl, (ofFn_mem_w5STConn_iff s t x).2 ?_⟩
-    simpa [layerLetter, matrixLetter] using h
-  · intro h
-    obtain ⟨s, t, w, rfl, hw⟩ := mem_w5STConnBits_iff.1 h
-    obtain ⟨As, rfl, -⟩ := mem_w5STConn_iff.1 hw
-    have hx : matrixWord As =
-        List.ofFn (BitString.blocksEquiv.symm fun i => matrixLetter (As.get i)) := by
-      rw [← matrixWord_ofFn, List.ofFn_get]
-    rw [hx] at hw ⊢
-    refine ⟨finProdFinEquiv (s, t), As.length, _, rfl, ?_⟩
-    simpa [layerLetter, matrixLetter] using (ofFn_mem_w5STConn_iff s t _).1 hw
+/-- **The bits of the functional version of `W5-STCONN`**
+[AllenderKoucky2010, Section 2.2, pp. 7–8], as the oracle of its reduction: the product oracle for
+matrix letters. A query is `25` bits of which only one is set, selecting an entry `(s, t)`, followed
+by the word of a sequence of matrices; the answer is that entry of their product. -/
+def w5STConnBits : Language Bool :=
+  productBits layerValue layerLetter
+
+/-- The query for entry `(s, t)` of a word is a member exactly when the word is in
+`w5STConn s t`. -/
+theorem ofFn_append_mem_w5STConnBits_iff (s t : Fin 5) (w : List Bool) :
+    List.ofFn (fun i => decide (i = finProdFinEquiv (s, t))) ++ w ∈ w5STConnBits ↔
+      w ∈ w5STConn s t := by
+  by_cases hw : ∃ (L : ℕ) (x : BitString (L * (5 * 5))), w = List.ofFn x
+  · obtain ⟨L, x, rfl⟩ := hw
+    rw [w5STConnBits, ← List.ofFn_fin_append, ← Language.slice_eq_true_iff, slice_productBits,
+      ofFn_mem_w5STConn_iff]
+    simp [layerLetter, matrixLetter]
+  · refine iff_of_false (fun h => hw ?_) (fun h => hw ?_)
+    · rw [w5STConnBits] at h
+      obtain ⟨j, L, x, hq, -⟩ := h
+      exact ⟨L, x, (List.append_inj hq (by simp)).2⟩
+    · obtain ⟨As, rfl, -⟩ := mem_w5STConn_iff.1 h
+      exact ⟨As.length, BitString.blocksEquiv.symm fun i => matrixLetter (As.get i),
+        by rw [← matrixWord_ofFn, List.ofFn_get]⟩
 
 /-- **The product of `5 × 5` Boolean matrices over `(OR, AND)` reduces to itself on `n ^ ε`
 bits** [AllenderKoucky2010, Proposition 9, ECCC TR08-038 Revision 2, p. 12], nonuniformly and with
@@ -589,16 +600,14 @@ theorem exists_pureReduction_w5STConnProduct :
               (BitString.blocksEquiv.symm fun i => matrixLetter (As i)) =
             matrixLetter ((List.ofFn As).foldr boolMul (Matrix.of fun i j => decide (i = j))) := by
   obtain ⟨A, hA⟩ := exists_pureReduction_chunkProd layerValue layerLetter layerValue_layerLetter
-  rw [productBits_layerValue] at hA
   refine ⟨A, fun ε hε hε1 => ?_⟩
   obtain ⟨C, hC⟩ := hA ε hε hε1
   refine ⟨C, fun k => ?_⟩
   obtain ⟨c, h₁, h₂, h₃, h₄, h₅⟩ := hC k
-  refine ⟨c, h₁, h₂, h₃, h₄, fun As => ?_⟩
+  refine ⟨c, h₁, h₂, h₃, h₄, fun As => (h₅ _).trans ?_⟩
   have hadj (M : Matrix (Fin 5) (Fin 5) Bool) : (layerValue (matrixLetter M)).adj = M :=
     congrArg Layer.adj (layerValue_layerLetter ⟨M⟩)
-  rw [h₅, layerLetter, chunkProd, adj_prod, List.map_ofFn,
-    BitString.block_blocksEquiv_symm]
+  rw [layerLetter, chunkProd, adj_prod, List.map_ofFn, BitString.block_blocksEquiv_symm]
   simp only [Function.comp_def, hadj]
 
 end Cslib.Circuits.Boolean
