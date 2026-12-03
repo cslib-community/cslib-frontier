@@ -250,6 +250,22 @@ theorem ValidEpochStage.toPreTick {c U n_max : ℕ} {θ : SeedWhp c U n_max} {fs
   · exact ⟨Or.inl ⟨hc0, hi0⟩, hinj, hmap⟩
   · exact ⟨Or.inr ⟨h16, hc_lt.le, by omega⟩, hinj, hmap⟩
 
+/-- The reduced key at a bucket coordinate fits the buffer trie. -/
+theorem rKeyAt_lt {c U n_max : ℕ} (θ : SeedWhp c U n_max) (fs : FastState)
+    (b loc : ℕ) : fs.rKeyAt c U n_max θ b loc < 2 ^ (cTabWhp c * bCharWhp n_max) := by
+  dsimp only [FastState.rKeyAt]
+  split_ifs with h
+  · exact fpReducedKey_lt c U n_max θ.2 ⟨_, h⟩
+  · exact Nat.two_pow_pos _
+
+/-- The fingerprint at any candidate salt fits the fingerprint lane. -/
+theorem fpOfSalt_lt {c U n_max : ℕ} (θ₂ : FpSeed c U n_max) (salt : ℕ) (u : Fin U) :
+    fpOfSalt c U n_max θ₂ salt u < 2 ^ fpBitsWhp n_max := by
+  dsimp only [fpOfSalt]
+  split_ifs with hs
+  · exact fpHash_lt c U n_max θ₂ ⟨salt, hs⟩ u
+  · exact Nat.two_pow_pos _
+
 theorem fpAt_lt {c U n_max : ℕ} (θ : SeedWhp c U n_max) (fs : FastState)
     (salt b loc : ℕ) : fs.fpAt c U n_max θ salt b loc < 2 ^ fpBitsWhp n_max := by
   dsimp only [FastState.fpAt]

@@ -105,9 +105,8 @@ private theorem epochTickStage3Finish_spec {c U V n_max : ℕ} {θ : SeedWhp c U
         (hrel_o.2 _ b loc).mpr ⟨hb, hloc, hst, rfl⟩
       obtain ⟨id, hid, hchk⟩ := hv_o.exists_checkSlot_of_map_some hms
       exact nomatch (hnone_lt id (hid.trans_le hdone)).symm.trans hchk
-    refine step_of_inLiveTree_eq hc hom rfl hc.epochClock_lt
-      (show 4 ≤ 5 by decide) hc.rebCollision_zero rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      rfl rfl rfl rfl rfl (fun _ _ => rfl) (fun _ _ => rfl)
+    refine step_of_inLiveTree_eq hc hom hc.epochClock_lt
+      (show 4 ≤ 5 by decide) hc.rebCollision_zero rfl (fun _ _ => rfl) (fun _ _ => rfl)
       (fun b hb loc hloc => by
         change inLiveTree 4 s.oldEp (s.rebDoneFlag b) (s.locState b loc) =
           inLiveTree s.rebStage s.oldEp (s.rebDoneFlag b) (s.locState b loc)
@@ -248,9 +247,9 @@ theorem epochTickStage3_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
     | none =>
       dsimp only
       set fs' : FastState := { fs with stageCursor := nextCur }
-      obtain ⟨hc', hom'⟩ := core_and_om_of_inLiveTree_eq fs' hc hom rfl hc.epochClock_lt
-        hc.rebStage_le hc.rebCollision_zero rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-        rfl rfl rfl (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ _ _ => rfl)
+      obtain ⟨hc', hom'⟩ := core_and_om_of_inLiveTree_eq fs' hc hom hc.epochClock_lt
+        hc.rebStage_le hc.rebCollision_zero rfl
+        (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ _ _ => rfl)
         (by simpa only [fs', FastState.oldEp, hs3, Nat.reduceLeDiff, ↓reduceIte] using
           ⟨hia_o, hna_o, oldMap, hv_o, hrel_o⟩)
       exact epochTickStage3Finish_spec hc' hom' hs3 (Nat.succ_le_of_lt hlt)
@@ -290,8 +289,8 @@ theorem epochTickStage4_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
   by_cases hle8 : oldTr.nodeAlloc ≤ 8
   · obtain ⟨hv_empty, hna1, hia0⟩ := hclr.clearSteps_spec (cTabWhp c) (bCharWhp n_max) 8 hle8
     rw [decide_eq_true hle8, ite_eq_left rfl]
-    refine step_of_inLiveTree_eq hc hom rfl hc.epochClock_lt
-      le_rfl hc.rebCollision_zero rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    refine step_of_inLiveTree_eq hc hom hc.epochClock_lt
+      le_rfl hc.rebCollision_zero
       (Function.update_of_ne (curEp_ne_oldEp hc.curEp_or) _ _)
       (fun _ _ => rfl) (fun _ _ => rfl)
       (fun _ _ _ _ => by simp [inLiveTree, hs4])
@@ -301,9 +300,8 @@ theorem epochTickStage4_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
   · obtain ⟨hclr', hna'⟩ := hclr.clearSteps_pres 8
     have h1_le : 1 ≤ oldTr.nodeAlloc := hclr.bounds.1
     rw [decide_eq_false hle8, ite_eq_right Bool.false_ne_true]
-    refine step_of_inLiveTree_eq hc hom rfl hc.epochClock_lt
-      (show 4 ≤ 5 by decide) hc.rebCollision_zero rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      rfl rfl rfl rfl
+    refine step_of_inLiveTree_eq hc hom hc.epochClock_lt
+      (show 4 ≤ 5 by decide) hc.rebCollision_zero
       (Function.update_of_ne (curEp_ne_oldEp hc.curEp_or) _ _)
       (fun _ _ => rfl) (fun _ _ => rfl)
       (fun _ _ _ _ => by simp [inLiveTree, hs4])

@@ -651,13 +651,6 @@ private theorem insert_same_bucket_checkSlot_some {cTab bChar rKey b loc_old loc
     ((congrFun buckets id).symm.trans (bucket_of_hit hchk))
   simpa only [heq] using hchk1
 
-private theorem rKeyAt_lt {c U n_max : ℕ} (θ : SeedWhp c U n_max) (fs : FastState)
-    (b loc : ℕ) : fs.rKeyAt c U n_max θ b loc < 2 ^ (cTabWhp c * bCharWhp n_max) := by
-  dsimp only [FastState.rKeyAt]
-  split_ifs with h
-  · exact fpReducedKey_lt c U n_max θ.2 ⟨_, h⟩
-  · exact Nat.two_pow_pos _
-
 /-- Parametric epoch-buffer preservation across `fastDelete` (applicable to both `curEp` and
 `oldEp` when `rebStage ≤ 3`). -/
 private theorem buf_valid_after_delete {c U V n_max b loc_del loc_last ep : ℕ}
