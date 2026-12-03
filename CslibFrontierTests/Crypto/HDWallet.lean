@@ -10,190 +10,107 @@ module
 public import CslibFrontier.Crypto.Protocols.HDWallet
 
 /-!
-# Tests for Hierarchical Deterministic Wallets
+# Tests for Additive Hierarchical Deterministic Key Derivation
 
-Executable `decide` checks, exact `PMF` child-key unlinkability over `ZMod 7` and `ZMod 11`,
-single-step and multi-level BIP-32 unhardened key-recovery attacks, hardened non-evaluability,
-and negative boundary witnesses for `CslibFrontier.Crypto.Protocols.HDWallet`.
+Executable `decide` checks, negative boundary witnesses (wrong chain code, wrong index, degenerate
+`g = 0`, composite `ZMod 6`, and mixed-path hardened containment), and non-vacuity checks for
+`CslibFrontier.Crypto.Protocols.HDWallet`.
 -/
 
 public section
 
 namespace CslibFrontierTests.Crypto.HDWallet
 
-open scoped ENNReal
-open Cslib.Crypto.Protocols.HDWallet
-open Cslib.Probability.PMF (uniformOfFintype)
+open Cslib Probability Cslib.Crypto.Protocols.HDWallet
 
-local instance instFactPrime7 : Fact (Nat.Prime 7) := ⟨by decide⟩
-local instance instFactPrime11 : Fact (Nat.Prime 11) := ⟨by decide⟩
+private def sampleTweak (pk : ZMod 7) (cc : ℕ) (i : ℕ) : TweakOut 7 ℕ :=
+  ⟨pk + (cc : ZMod 7) + (i : ZMod 7) + 1, cc + i + 1⟩
 
-/-! ### Hoisted Fixtures -/
+private def sampleHardTweak (sk : ZMod 7) (cc : ℕ) (i : ℕ) : TweakOut 7 ℕ :=
+  ⟨sk * 2 + (cc : ZMod 7) + (i : ZMod 7) + 3, cc * 3 + i + 7⟩
 
-/-- Generator in `ZMod 7`. -/
-@[expose] def genSeven : ZMod 7 := 3
+private def rootXprv : ExtPrivKey 7 ℕ := ⟨4, 10⟩
+private def gen7 : ZMod 7 := 3
 
-/-- Root extended private key over `ZMod 7` with `ℕ` chain code and `ℕ` indices. -/
-@[expose] def rootPrivSeven : ExtPrivKey 7 ℕ :=
-  ⟨2, 10⟩
+local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
 
-/-- Unhardened tweak oracle over `ZMod 7`. -/
-@[expose] def oracleSeven : ZMod 7 → ℕ → ℕ → TweakOut 7 ℕ :=
-  fun pk cc idx => ⟨(((pk.val + cc * 3 + idx + 1) : ℕ) : ZMod 7), cc + idx + 2⟩
-
-/-- Hardened tweak oracle over `ZMod 7`. -/
-@[expose] def hardOracleSeven : ZMod 7 → ℕ → ℕ → TweakOut 7 ℕ :=
-  fun sk cc idx => ⟨(((sk.val * 5 + cc + idx + 1) : ℕ) : ZMod 7), cc + idx + 3⟩
-
-/-- First two-hop path prefix over `ZMod 7`. -/
-@[expose] def pathPrefixSeven : List ℕ := [1, 4]
-
-/-- Third hop suffix over `ZMod 7`. -/
-@[expose] def pathSuffixSeven : List ℕ := [2]
-
-/-- Three-level derivation path `[1, 4, 2]`. -/
-@[expose] def pathFullSeven : List ℕ := [1, 4, 2]
-
-/-- Generator in `ZMod 11`. -/
-@[expose] def genEleven : ZMod 11 := 5
-
-/-- Root extended private key over `ZMod 11`. -/
-@[expose] def rootPrivEleven : ExtPrivKey 11 ℕ :=
-  ⟨4, 3⟩
-
-/-- Unhardened tweak oracle over `ZMod 11`. -/
-@[expose] def oracleEleven : ZMod 11 → ℕ → ℕ → TweakOut 11 ℕ :=
-  fun pk cc idx => ⟨(((pk.val * 2 + cc + idx + 1) : ℕ) : ZMod 11), cc + idx + 1⟩
-
-/-- Degenerate zero-generator private key A over `ZMod 7`. -/
-@[expose] def zeroGenPrivA : ExtPrivKey 7 ℕ := ⟨1, 5⟩
-
-/-- Degenerate zero-generator private key B over `ZMod 7` sharing `toExtPubKey 0`. -/
-@[expose] def zeroGenPrivB : ExtPrivKey 7 ℕ := ⟨4, 5⟩
-
-/-- Composite-modulus colliding private key A over `ZMod 6` for `g = 2`. -/
-@[expose] def modSixPrivA : ExtPrivKey 6 ℕ := ⟨0, 7⟩
-
-/-- Composite-modulus colliding private key B over `ZMod 6` for `g = 2` (`3 * 2 = 0`). -/
-@[expose] def modSixPrivB : ExtPrivKey 6 ℕ := ⟨3, 7⟩
-
-/-- Hardened tweak oracle over `ZMod 6` yielding distinct hardened public keys on `0` and `3`. -/
-@[expose] def hardOracleSix : ZMod 6 → ℕ → ℕ → TweakOut 6 ℕ :=
-  fun sk cc idx => ⟨if sk = 0 then 1 else 2, cc + idx + 1⟩
-
-/-! ### Path Commutation, Homomorphism, and Key Recovery -/
-
-/-- Three-level public-private commutation, `append` homomorphisms, and single-step/sibling/root
-recovery over `ZMod 7` and `ZMod 11`. -/
-theorem path_commutation_and_recovery_decide :
-    toExtPubKey genSeven (ckdPriv genSeven oracleSeven rootPrivSeven 1) =
-        ckdPub genSeven oracleSeven (toExtPubKey genSeven rootPrivSeven) 1 ∧
-      toExtPubKey genSeven (derivePrivPath genSeven oracleSeven rootPrivSeven pathFullSeven) =
-        derivePubPath genSeven oracleSeven (toExtPubKey genSeven rootPrivSeven) pathFullSeven ∧
-      derivePrivPath genSeven oracleSeven rootPrivSeven (pathPrefixSeven ++ pathSuffixSeven) =
-        derivePrivPath genSeven oracleSeven
-          (derivePrivPath genSeven oracleSeven rootPrivSeven pathPrefixSeven) pathSuffixSeven ∧
-      derivePubPath genSeven oracleSeven (toExtPubKey genSeven rootPrivSeven)
-          (pathPrefixSeven ++ pathSuffixSeven) =
-        derivePubPath genSeven oracleSeven
-          (derivePubPath genSeven oracleSeven (toExtPubKey genSeven rootPrivSeven)
-            pathPrefixSeven)
-          pathSuffixSeven ∧
-      recoverParentSk oracleSeven (toExtPubKey genSeven rootPrivSeven) 1
-          (ckdPriv genSeven oracleSeven rootPrivSeven 1).sk =
-        rootPrivSeven.sk ∧
-      recoverSiblingSk genSeven oracleSeven (toExtPubKey genSeven rootPrivSeven) 1
-          (ckdPriv genSeven oracleSeven rootPrivSeven 1).sk 4 =
-        (ckdPriv genSeven oracleSeven rootPrivSeven 4).sk ∧
-      recoverRootSk genSeven oracleSeven (toExtPubKey genSeven rootPrivSeven) pathFullSeven
-          (derivePrivPath genSeven oracleSeven rootPrivSeven pathFullSeven).sk =
-        rootPrivSeven.sk ∧
-      toExtPubKey genEleven
-          (derivePrivPath genEleven oracleEleven rootPrivEleven pathFullSeven) =
-        derivePubPath genEleven oracleEleven (toExtPubKey genEleven rootPrivEleven)
-          pathFullSeven ∧
-      recoverRootSk genEleven oracleEleven (toExtPubKey genEleven rootPrivEleven) pathFullSeven
-          (derivePrivPath genEleven oracleEleven rootPrivEleven pathFullSeven).sk =
-        rootPrivEleven.sk := by
-  refine ⟨toExtPubKey_ckdPriv genSeven oracleSeven rootPrivSeven 1,
-    toExtPubKey_derivePrivPath genSeven oracleSeven rootPrivSeven pathFullSeven,
-    derivePrivPath_append genSeven oracleSeven rootPrivSeven pathPrefixSeven pathSuffixSeven,
-    derivePubPath_append genSeven oracleSeven (toExtPubKey genSeven rootPrivSeven)
-      pathPrefixSeven pathSuffixSeven,
-    recoverParentSk_ckdPriv genSeven oracleSeven rootPrivSeven 1,
-    recoverSiblingSk_ckdPriv genSeven oracleSeven rootPrivSeven 1 4,
-    recoverRootSk_derivePrivPath genSeven oracleSeven rootPrivSeven pathFullSeven,
-    toExtPubKey_derivePrivPath genEleven oracleEleven rootPrivEleven pathFullSeven,
-    recoverRootSk_derivePrivPath genEleven oracleEleven rootPrivEleven pathFullSeven⟩
-
-/-- Concrete `decide` execution verifying `ExtPrivKey` and `ExtPubKey` equalities and derived
-scalars directly. -/
-theorem concrete_derivation_and_recovery_decide :
-    derivePrivPath genSeven oracleSeven rootPrivSeven pathFullSeven = ⟨1, 23⟩ ∧
-      derivePubPath genSeven oracleSeven (toExtPubKey genSeven rootPrivSeven) pathFullSeven =
-        ⟨3, 23⟩ ∧
-      recoverRootSk genSeven oracleSeven (toExtPubKey genSeven rootPrivSeven) pathFullSeven 1 =
-        2 ∧
-      recoverSiblingSk genSeven oracleSeven (toExtPubKey genSeven rootPrivSeven) 1
-          (ckdPriv genSeven oracleSeven rootPrivSeven 1).sk 4 =
-        1 := by
+/-- Executable `decide` checks covering unhardened commutation, `List.foldl` path derivation,
+parent/root extended-key recovery, and mixed-path derivation. -/
+example :
+    toExtPubKey gen7 (ckdPriv gen7 sampleTweak rootXprv 2) =
+        ckdPub gen7 sampleTweak (toExtPubKey gen7 rootXprv) 2 ∧
+      toExtPubKey gen7 (derivePrivPath gen7 sampleTweak rootXprv [0, 3, 5]) =
+        derivePubPath gen7 sampleTweak (toExtPubKey gen7 rootXprv) [0, 3, 5] ∧
+      recoverParentXprv sampleTweak (toExtPubKey gen7 rootXprv) 2
+          (ckdPriv gen7 sampleTweak rootXprv 2).sk = rootXprv ∧
+      recoverRootXprv gen7 sampleTweak (toExtPubKey gen7 rootXprv) [0, 3, 5]
+          (derivePrivPath gen7 sampleTweak rootXprv [0, 3, 5]).sk = rootXprv ∧
+      (deriveMixedPath gen7 sampleTweak sampleHardTweak rootXprv
+          [.normal 1, .hardened 2, .normal 4]).chainCode = 50 := by
   decide
 
-/-! ### Exact PMF Child-Key Unlinkability -/
+/-- Negative boundaries: wrong chain code, wrong index, degenerate `g = 0` collision, composite
+`ZMod 6` subgroup collapse, and mixed-path hardened recovery stopping at `midXprv`. -/
+example :
+    recoverParentXprv sampleTweak ⟨(toExtPubKey gen7 rootXprv).pk, 99⟩ 2
+          (ckdPriv gen7 sampleTweak rootXprv 2).sk ≠ rootXprv ∧
+      recoverParentXprv sampleTweak (toExtPubKey gen7 rootXprv) 3
+          (ckdPriv gen7 sampleTweak rootXprv 2).sk ≠ rootXprv ∧
+      (toExtPubKey (q := 7) (0 : ZMod 7) ⟨1, 10⟩ = toExtPubKey (q := 7) (0 : ZMod 7) ⟨5, 10⟩ ∧
+        (⟨1, 10⟩ : ExtPrivKey 7 ℕ) ≠ ⟨5, 10⟩) ∧
+      (toExtPubKey (q := 6) (3 : ZMod 6) ⟨1, 5⟩ = toExtPubKey (q := 6) (3 : ZMod 6) ⟨3, 5⟩ ∧
+        (⟨1, 5⟩ : ExtPrivKey 6 ℕ) ≠ ⟨3, 5⟩) ∧
+      (let midXprv := deriveMixedPath gen7 sampleTweak sampleHardTweak rootXprv
+          [.normal 1, .hardened 2]
+        let fullPath := [.normal 1, .hardened 2, .normal 4]
+        recoverRootXprv gen7 sampleTweak (toExtPubKey gen7 midXprv) [4]
+            (deriveMixedPath gen7 sampleTweak sampleHardTweak rootXprv fullPath).sk = midXprv ∧
+          midXprv ≠ rootXprv) := by
+  decide
 
-/-- Exact uniform distribution and `(7 : ℝ≥0∞)⁻¹` / `(11 : ℝ≥0∞)⁻¹` point masses under uniform
-child tweaks, plus unlinkability between distinct parent public keys. -/
-theorem pmf_child_unlinkability_zmod7_and_zmod11 :
-    (uniformOfFintype (ZMod 7)).map
-          (fun delta => (ckdPub genSeven (fun _ _ _ => ⟨delta, 99⟩)
-            (toExtPubKey genSeven rootPrivSeven) 0).pk) =
-        (uniformOfFintype (ZMod 7)).map
-          (fun delta => (ckdPub genSeven (fun _ _ _ => ⟨delta, 99⟩)
-            ⟨(0 : ZMod 7), 1⟩ 0).pk) ∧
-      ((uniformOfFintype (ZMod 7)).map
-          (fun delta => (ckdPub genSeven (fun _ _ _ => ⟨delta, 99⟩)
-            (toExtPubKey genSeven rootPrivSeven) 0).pk)) (4 : ZMod 7) =
-        (7 : ℝ≥0∞)⁻¹ ∧
-      ((uniformOfFintype (ZMod 11)).map
-          (fun delta => (ckdPub genEleven (fun _ _ _ => ⟨delta, 99⟩)
-            (toExtPubKey genEleven rootPrivEleven) 0).pk)) (8 : ZMod 11) =
-        (11 : ℝ≥0∞)⁻¹ := by
-  have h7a := map_ckdPub_pk_uniform (ZMod.card 7) (by decide : genSeven ≠ 0)
-    (toExtPubKey genSeven rootPrivSeven) 99 0
-  have h7b := map_ckdPub_pk_uniform (ZMod.card 7) (by decide : genSeven ≠ 0)
-    ⟨(0 : ZMod 7), 1⟩ 99 0
-  have h11 := map_ckdPub_pk_uniform (ZMod.card 11) (by decide : genEleven ≠ 0)
-    (toExtPubKey genEleven rootPrivEleven) 99 0
-  refine ⟨h7a.trans h7b.symm, ?_, ?_⟩
-  · rw [h7a]
-    simp [uniformOfFintype]
-  · rw [h11]
-    simp [uniformOfFintype]
+/-- Concrete non-vacuity check for `recoverSuffixXprv_deriveMixedPath`. -/
+example :
+    let midXprv := deriveMixedPath gen7 sampleTweak sampleHardTweak rootXprv
+      [.normal 0, .hardened 2]
+    let full := [.normal 0, .hardened 2, .normal 3]
+    recoverRootXprv gen7 sampleTweak (toExtPubKey gen7 midXprv) [3]
+        (deriveMixedPath gen7 sampleTweak sampleHardTweak rootXprv full).sk = midXprv ∧
+      midXprv ≠ rootXprv := by
+  refine ⟨recoverSuffixXprv_deriveMixedPath gen7 sampleTweak sampleHardTweak
+      rootXprv [.normal 0] 2 [3], by decide⟩
 
-/-! ### Negative Boundary Witnesses and Hardened Separation -/
+/-- Negative boundary for raw concatenation vs self-delimiting padding: raw concatenation collides
+(`[true] ++ [false, true] = [true, false] ++ [true]`), while `hdPRFInput` keeps them distinct. -/
+example :
+    [true] ++ [false, true] = [true, false] ++ [true] ∧
+      hdPRFInput 3 [true] [false, true] ≠ hdPRFInput 3 [true, false] [true] ∧
+      (hdPRFInput 3 [true, false] [true]).length = 8 := by
+  decide
 
-/-- Wrong chain code, wrong index, degenerate `g = 0` key collapse, non-surjective `ZMod 6`
-exponent `g = 2`, and impossibility of public-key evaluation for `ckdPrivHardened`. -/
-theorem negative_boundaries_and_hardened_separation :
-    recoverParentSk oracleSeven ⟨(toExtPubKey genSeven rootPrivSeven).pk, 11⟩ 1
-          (ckdPriv genSeven oracleSeven rootPrivSeven 1).sk ≠
-        rootPrivSeven.sk ∧
-      recoverParentSk oracleSeven (toExtPubKey genSeven rootPrivSeven) 2
-          (ckdPriv genSeven oracleSeven rootPrivSeven 1).sk ≠
-        rootPrivSeven.sk ∧
-      (ckdPub (0 : ZMod 7) oracleSeven (toExtPubKey 0 zeroGenPrivA) 1).pk =
-        (toExtPubKey (0 : ZMod 7) zeroGenPrivA).pk ∧
-      (∀ delta : ZMod 6,
-        (ckdPub (2 : ZMod 6) (fun _ _ _ => ⟨delta, 0⟩) ⟨(0 : ZMod 6), 0⟩ 0).pk ≠ 1) ∧
-      (¬ ∃ F : ExtPubKey (ZMod 7) ℕ → ℕ → ExtPrivKey 7 ℕ,
-        ∀ xprv, F (toExtPubKey (0 : ZMod 7) xprv) 1 = ckdPrivHardened hardOracleSeven xprv 1) ∧
-      (¬ ∃ F : ExtPubKey (ZMod 6) ℕ → ℕ → ExtPubKey (ZMod 6) ℕ,
-        ∀ xprv, F (toExtPubKey (2 : ZMod 6) xprv) 0 =
-          toExtPubKey (2 : ZMod 6) (ckdPrivHardened hardOracleSix xprv 0)) := by
-  refine ⟨by decide, by decide, by decide, by decide, ?_, ?_⟩
-  · exact no_pub_evaluator_ckdPrivHardened (0 : ZMod 7) hardOracleSeven zeroGenPrivA zeroGenPrivB
-      1 (by decide) (by decide)
-  · exact no_pubKey_evaluator_ckdPrivHardened (2 : ZMod 6) hardOracleSix modSixPrivA modSixPrivB
-      0 (by decide) (by decide)
+/-- Non-vacuity check for `succProbability_hardenedPredict_le_hit` and
+`succProbability_hardenedSiblingPredict_le_hit` over `ZMod 7`, covering both constant and
+oracle-querying adversaries. -/
+example :
+    let xprv7 : ExtPrivKey 7 Unit := ⟨4, ()⟩
+    let adv1 : ExtPubKey (ZMod 7) Unit → ZMod 7 →
+        ProbOracleComp (fun _ : HardQuery 7 Unit (ZMod 7) => TweakOut 7 Unit)
+          (ExtPubKey (ZMod 7) Unit) :=
+      fun xpub idx => do
+        let out ← ProbOracleComp.query (4, (), idx)
+        return ⟨xpub.pk + out.delta • gen7, out.chainCode⟩
+    let adv2 : ExtPubKey (ZMod 7) Unit → ZMod 7 → ZMod 7 → ExtPrivKey 7 Unit →
+        ProbOracleComp (fun _ : HardQuery 7 Unit (ZMod 7) => TweakOut 7 Unit)
+          (ExtPubKey (ZMod 7) Unit) :=
+      fun xpub _ _ _ => pure xpub
+    Crypto.Game.succProbability (ProbComp.eval (hardenedPredictGame gen7 xprv7 1 adv1)) ≤
+      Crypto.Game.succProbability (ProbComp.eval (hardenedPredictHitGame gen7 xprv7 1 adv1)) +
+        1 / 7 ∧
+    Crypto.Game.succProbability
+        (ProbComp.eval (hardenedSiblingPredictGame gen7 xprv7 0 1 adv2)) ≤
+      Crypto.Game.succProbability
+        (ProbComp.eval (hardenedSiblingPredictHitGame gen7 xprv7 0 1 adv2)) +
+        1 / 7 := by
+  refine ⟨succProbability_hardenedPredict_le_hit gen7 (by decide) ⟨4, ()⟩ 1 _,
+    succProbability_hardenedSiblingPredict_le_hit gen7 (by decide) ⟨4, ()⟩ (by decide) _⟩
 
 end CslibFrontierTests.Crypto.HDWallet
