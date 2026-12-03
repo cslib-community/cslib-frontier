@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.ReedSolomonProofTree
 public import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
 public import CslibFrontier.Languages.Probabilistic.QueryCount
+import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import Mathlib.FieldTheory.Finiteness
 
 /-!
@@ -181,7 +182,7 @@ theorem acceptsPath_iff_queryPlan {L : Submodule (ZMod 2) F}
     cases tree with
     | leaf _ => rfl
     | node h _ _ _ => omega
-  | row h label path ih =>
+  | row h choice path ih | column h choice path ih =>
     cases tree with
     | leaf hsmall => omega
     | node hlarge values rows columns =>
@@ -193,32 +194,6 @@ theorem acceptsPath_iff_queryPlan {L : Submodule (ZMod 2) F}
       cases a with
       | inl z => exact (read_routed_value word values rows columns _ _).symm
       | inr q => rfl
-  | column h x path ih =>
-    cases tree with
-    | leaf hsmall => omega
-    | node hlarge values rows columns =>
-      rw [AdditiveReedSolomonProofTree.AcceptsPath, ih, queryPlan,
-        ReedSolomonQueryPlan.word_pullback]
-      apply Iff.of_eq
-      congr 2
-      funext a
-      cases a with
-      | inl y => exact (read_routed_value word values rows columns _ _).symm
-      | inr q => rfl
-
-/-- A fixed path can be checked from at most 64 predetermined original word and proof
-addresses. Equal replies at those addresses give the same acceptance result. -/
-theorem exists_queryAddresses_card_le_and_acceptsPath_iff [FiniteDimensional (ZMod 2) F]
-    {L : Submodule (ZMod 2) F} (path : AdditiveReedSolomonPath bases L) :
-    ∃ addresses : Finset (L ⊕ AdditiveReedSolomonProofAddress bases L),
-      addresses.card ≤ 64 ∧
-      ∀ (word word' : L → F) (tree tree' : AdditiveReedSolomonProofTree bases L),
-        Set.EqOn (Sum.elim word tree.read) (Sum.elim word' tree'.read) addresses →
-        (tree.AcceptsPath path word ↔ tree'.AcceptsPath path word') := by
-  refine ⟨path.queryPlan.addresses, path.queryPlan.card_addresses_le, ?_⟩
-  intro word word' tree tree' h
-  rw [path.acceptsPath_iff_queryPlan, path.acceptsPath_iff_queryPlan,
-    path.queryPlan.word_eq_of_eqOn_addresses h]
 
 end AdditiveReedSolomonPath
 
@@ -238,28 +213,18 @@ variable {G Addr : Type} [Field G] [Algebra (ZMod 2) G] [FiniteDimensional (ZMod
   return decide (plan.word (fun a => (replies.lookup a).getD 0) ∈
     reedSolomon Subtype.val (Nat.card plan.domain / 8))
 
-private theorem queryBounded_mapM {ι α β : Type} {spec : OracleSpec ι}
-    (f : α → OracleComp spec β) (hf : ∀ a, (f a).IsQueryBounded 1) (xs : List α) :
-    (xs.mapM f).IsQueryBounded xs.length := by
-  induction xs with
-  | nil => exact .pure [] 0
-  | cons a xs ih =>
-    rw [List.length_cons, Nat.add_comm xs.length, List.mapM_cons]
-    exact (hf a).bind fun _ => ih.bind fun _ => .pure _ 0
-
 /-- The oracle program uses at most 64 field-value queries for any reply sequence. -/
 theorem isQueryBounded_oracleCheck (plan : ReedSolomonQueryPlan G Addr) :
     plan.oracleCheck.IsQueryBounded 64 := by
   classical
   unfold oracleCheck
-  have h := queryBounded_mapM
-    (fun a => do
+  have h := IsCostBounded.mapM (inputs := plan.addresses.toList)
+    (cost := fun _ => 1) (n := 1) (program := fun a => do
       let value ← query (spec := fun _ : Addr => G) a
       return (a, value))
-    (fun a => (IsCostBounded.query a).bind fun _ => .pure _ 0)
-    plan.addresses.toList
+    (fun a _ => (IsCostBounded.query a).bind fun _ => .pure _ 0)
   exact (h.bind fun _ => .pure _ 0).mono (by
-    simpa only [Nat.add_zero, Finset.length_toList] using plan.card_addresses_le)
+    simpa only [Nat.mul_one, Nat.add_zero, Finset.length_toList] using plan.card_addresses_le)
 
 /-- With deterministic oracle replies, the program checks precisely the reconstructed
 leaf word. -/
