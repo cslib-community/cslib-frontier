@@ -102,8 +102,8 @@ Both parties maintain XOR-additive wire shares `(a₀, a₁)` with `a₀ ⊕ a�
 
 * `Cslib.Crypto.Protocols.UC.GMW2PC.slot`: Boolean-indexed `fot` session addressing (`2` sessions
   per circuit gate).
-* `Cslib.Crypto.Protocols.UC.GMW2PC.mulShare0`, `mulShare1`: local GF(2) multiplication share
-  formulas for `.and` and `.or` gates.
+* `Cslib.Crypto.Protocols.UC.GMW2PC.BinaryGate`, `mulShare0`, `mulShare1`: nonlinear gate tag
+  (`.and` / `.or`) and local GF(2) multiplication share formulas.
 * `Cslib.Crypto.Protocols.UC.GMW2PC.GMWControl`, `GMWState`, `GMWPartyView`, `Party0View`,
   `Party1View`: protocol control state, full hybrid state, and per-party passive views.
 * `Cslib.Crypto.Protocols.UC.GMW2PC.stepLocalGate`, `stepPrepMulGate`, `stepFinishMulGate`,
@@ -150,23 +150,29 @@ structure OTPair : Type where
   second : OTMessages Bool
   deriving DecidableEq, Repr
 
-/-- Party `0`'s local output share for a binary gate (`and` or `or`) given its input wire shares
-`(a₀, b₀)` and mask bits `(r, sc)`. As a formula over GF(2), this is the `q = 2` case of
-`MPC.shareMulFromOTOut`, with party `0` acting as OT sender in both transfers. -/
-@[expose] def mulShare0 (op : Boolean.Op) (a₀ b₀ r sc : Bool) : Bool :=
+/-- Nonlinear (binary) gate kind handled by the 2-OT multiplication gadget: `.and` or `.or`.
+Constants and `.not` gates use the local share rules in `stepLocalGate` instead. -/
+inductive BinaryGate : Type
+  | and
+  | or
+  deriving DecidableEq, Repr
+
+/-- Party `0`'s local output share for a nonlinear gate (`BinaryGate.and` or `BinaryGate.or`) given
+its input wire shares `(a₀, b₀)` and mask bits `(r, sc)`. As a formula over GF(2), this is the
+`q = 2` case of `MPC.shareMulFromOTOut`, with party `0` acting as OT sender in both transfers. -/
+@[expose] def mulShare0 (op : BinaryGate) (a₀ b₀ r sc : Bool) : Bool :=
   match op with
   | .and => xor (xor (a₀ && b₀) r) sc
   | .or => xor (xor (xor (xor a₀ b₀) (a₀ && b₀)) r) sc
-  | .const _ | .not => false
 
-/-- Party `1`'s local output share for a binary gate (`and` or `or`) given its input wire shares
-`(a₁, b₁)` and received OT bits `(t₀, t₁)`. As a formula over GF(2), this is the `q = 2` case of
-`MPC.shareMulFromOTOut`, with party `1` acting as OT receiver in both transfers. -/
-@[expose] def mulShare1 (op : Boolean.Op) (a₁ b₁ t₀ t₁ : Bool) : Bool :=
+/-- Party `1`'s local output share for a nonlinear gate (`BinaryGate.and` or `BinaryGate.or`) given
+its input wire shares `(a₁, b₁)` and received OT bits `(t₀, t₁)`. As a formula over GF(2), this is
+the `q = 2` case of `MPC.shareMulFromOTOut`, with party `1` acting as OT receiver in both
+transfers. -/
+@[expose] def mulShare1 (op : BinaryGate) (a₁ b₁ t₀ t₁ : Bool) : Bool :=
   match op with
   | .and => xor (xor (a₁ && b₁) t₀) t₁
   | .or => xor (xor (xor (xor a₁ b₁) (a₁ && b₁)) t₀) t₁
-  | .const _ | .not => false
 
 /-- Algebraic correctness of the 2-OT GF(2) multiplication gadget for `.and` gates. -/
 theorem xor_mulShare_and (a₀ b₀ a₁ b₁ r sc : Bool) :
@@ -309,8 +315,8 @@ delivery takes precedence over later aborts. -/
     none
 
 /-- Complete passive view of party `0` (OT sender): own input, own mask, peer's input share,
-all per-gate mask coins, gate wire shares, prepared OT sender tables, and (once delivered)
-party `1`'s output-wire shares. -/
+all per-gate mask coins, gate wire shares, prepared OT sender tables, and (once output is delivered
+to party `0`) party `1`'s shares of party `0`'s designated output wires. -/
 structure Party0View (n k gCount : ℕ) : Type where
   /-- Party `0`'s submitted input (if any). -/
   input : Option (BitString n)
@@ -324,12 +330,14 @@ structure Party0View (n k gCount : ℕ) : Type where
   wireShares : Fin gCount → Option Bool
   /-- Party `0`'s OT sender tables prepared for each nonlinear gate. -/
   otSent : Fin gCount → Option OTPair
-  /-- Party `1`'s output-wire shares sent to party `0` upon output delivery. -/
+  /-- Party `1`'s shares of party `0`'s designated output wires
+  (`C_circ.outputs (finProdFinEquiv (0, j))`), revealed to party `0` when output is delivered to
+  party `0` (`ctrl.delivered 0 = true`). -/
   peerOutShare : Option (BitString k)
 
 /-- Complete passive view of party `1` (OT receiver): own input, own mask, peer's input share,
-gate wire shares, OT choice bits, received OT output bits, and (once delivered) party `0`'s
-output-wire shares. -/
+gate wire shares, OT choice bits, received OT output bits, and (once output is delivered to
+party `1`) party `0`'s shares of party `1`'s designated output wires. -/
 structure Party1View (n k gCount : ℕ) : Type where
   /-- Party `1`'s submitted input (if any). -/
   input : Option (BitString n)
@@ -343,7 +351,9 @@ structure Party1View (n k gCount : ℕ) : Type where
   otChoices : Fin gCount → Option BitPair
   /-- Party `1`'s received OT output bits `(t₀, t₁)` for each nonlinear gate. -/
   otReceived : Fin gCount → Option BitPair
-  /-- Party `0`'s output-wire shares sent to party `1` upon output delivery. -/
+  /-- Party `0`'s shares of party `1`'s designated output wires
+  (`C_circ.outputs (finProdFinEquiv (1, j))`), revealed to party `1` when output is delivered to
+  party `1` (`ctrl.delivered 1 = true`). -/
   peerOutShare : Option (BitString k)
 
 /-- Sum of party `0`'s and party `1`'s complete passive views (named `GMWPartyView` to avoid
@@ -352,7 +362,9 @@ inductive GMWPartyView (n k gCount : ℕ) : Type
   | party0 (v : Party0View n k gCount)
   | party1 (v : Party1View n k gCount)
 
-/-- Extract party `i`'s complete passive view from a GMW protocol state. -/
+/-- Extract party `i`'s complete passive view from a GMW protocol state. Once output is delivered
+to party `i` (`s.ctrl.delivered i = true`), `peerOutShare` exposes the peer's additive shares of
+party `i`'s designated output wires `C_circ.outputs (finProdFinEquiv (i, j))`. -/
 @[expose] def GMWState.extractView {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k))
     (s : GMWState n C_circ.size) (i : Fin 2) : GMWPartyView n k C_circ.size :=
@@ -423,13 +435,14 @@ inductive GMWNetR (n k gCount : ℕ) : Type
       gateShare1 := Function.update s.gateShare1 g (some (s.wireShare1 w)) }
   | ⟨.and, _⟩ | ⟨.or, _⟩ => s
 
-/-- Extract the two input wires `(w₀, w₁)` of a binary gate (`op = .and` or `op = .or`). -/
+/-- Extract the nonlinear gate kind and two input wires `(op, w₀, w₁)` of a binary gate
+(`BinaryGate.and` or `BinaryGate.or`), returning `none` on constants and `.not` gates. -/
 @[expose] def binaryWires {n gCount : ℕ}
     (line : Line Boolean.signature (2 * n) gCount) :
-    Option (Wire (2 * n) gCount × Wire (2 * n) gCount) :=
+    Option (BinaryGate × Wire (2 * n) gCount × Wire (2 * n) gCount) :=
   match line with
-  | ⟨.and, ws⟩ => some (ws 0, ws 1)
-  | ⟨.or, ws⟩ => some (ws 0, ws 1)
+  | ⟨.and, ws⟩ => some (.and, ws 0, ws 1)
+  | ⟨.or, ws⟩ => some (.or, ws 0, ws 1)
   | ⟨.const _, _⟩ | ⟨.not, _⟩ => none
 
 /-- Pure state transition for `GMWNetQ.prepMulGate` once party `0`'s two mask bits `(r, sc)` have
@@ -461,7 +474,7 @@ party `1` submits its choice bits `(b₁, a₁)`. -/
     if hlt : s.ctrl.gateDone < C_circ.size then
       let g : Fin C_circ.size := ⟨s.ctrl.gateDone, hlt⟩
       match binaryWires (C_circ.program.lines g) with
-      | some (w₀, w₁) => do
+      | some (_, w₀, w₁) => do
         let r ← ProbOracleComp.sample ($ᵗ Bool)
         let sc ← ProbOracleComp.sample ($ᵗ Bool)
         let msg0 : OTMessages Bool := ⟨r, xor r (s.wireShare0 w₀)⟩
@@ -476,19 +489,17 @@ party `1` submits its choice bits `(b₁, a₁)`. -/
   else pure (.ack, s)
 
 /-- Pure state transition for `GMWNetQ.finishMulGate` given the two `fot` query outputs `(o₀, o₁)`
-for binary gate `g` with input wires `(w₀, w₁)`. -/
-@[expose] def stepFinishMulGate {n k : ℕ}
-    (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (s : GMWState n C_circ.size)
-    (g : Fin C_circ.size) (w₀ w₁ : Wire (2 * n) C_circ.size)
-    (o₀ o₁ : Option (OTOutput Bool)) : GMWState n C_circ.size :=
+for nonlinear gate `g` of kind `op : BinaryGate` with input wires `(w₀, w₁)`. -/
+@[expose] def stepFinishMulGate {n gCount : ℕ}
+    (s : GMWState n gCount) (g : Fin gCount) (op : BinaryGate)
+    (w₀ w₁ : Wire (2 * n) gCount) (o₀ o₁ : Option (OTOutput Bool)) : GMWState n gCount :=
   match o₀, o₁ with
   | some .aborted, _ | _, some .aborted =>
     { s with ctrl := { s.ctrl with aborted := true } }
   | some (.delivered t₀), some (.delivered t₁) =>
     let masks := (s.gateMasks g).getD ⟨false, false⟩
-    let c₀ := mulShare0 (C_circ.program.lines g).op (s.wireShare0 w₀) (s.wireShare0 w₁)
-      masks.fstBit masks.sndBit
-    let c₁ := mulShare1 (C_circ.program.lines g).op (s.wireShare1 w₀) (s.wireShare1 w₁) t₀ t₁
+    let c₀ := mulShare0 op (s.wireShare0 w₀) (s.wireShare0 w₁) masks.fstBit masks.sndBit
+    let c₁ := mulShare1 op (s.wireShare1 w₀) (s.wireShare1 w₁) t₀ t₁
     { s with
       ctrl := { s.ctrl with gateDone := s.ctrl.gateDone + 1, curPrep := false }
       gateShare0 := Function.update s.gateShare0 g (some c₀)
@@ -508,10 +519,10 @@ the GMW execution. -/
     if hlt : s.ctrl.gateDone < C_circ.size then
       let g : Fin C_circ.size := ⟨s.ctrl.gateDone, hlt⟩
       match binaryWires (C_circ.program.lines g) with
-      | some (w₀, w₁) => do
+      | some (op, w₀, w₁) => do
         let o₀ ← queryOT (slot g false) 1 .query
         let o₁ ← queryOT (slot g true) 1 .query
-        return (.ack, stepFinishMulGate C_circ s g w₀ w₁ o₀ o₁)
+        return (.ack, stepFinishMulGate s g op w₀ w₁ o₀ o₁)
       | none => pure (.ack, s)
     else pure (.ack, s)
   else pure (.ack, s)

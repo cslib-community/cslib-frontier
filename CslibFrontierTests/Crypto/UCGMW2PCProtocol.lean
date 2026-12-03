@@ -80,14 +80,14 @@ example (a b m₀ m₁ : Bool) (i : Fin 2) :
       (st0.wireShare1 w1)
     let t01 := ((p0.gateOTSent g0).getD ⟨⟨false, false⟩, ⟨false, false⟩⟩).second.select
       (st0.wireShare1 w0)
-    let st1 := stepFinishMulGate xorCircuit p0 g0 w0 w1
+    let st1 := stepFinishMulGate p0 g0 .or w0 w1
       (some (.delivered t00)) (some (.delivered t01))
     let p1 := stepPrepMulGate st1 g1 w0 w1 false true
     let t10 := ((p1.gateOTSent g1).getD ⟨⟨false, false⟩, ⟨false, false⟩⟩).first.select
       (st1.wireShare1 w1)
     let t11 := ((p1.gateOTSent g1).getD ⟨⟨false, false⟩, ⟨false, false⟩⟩).second.select
       (st1.wireShare1 w0)
-    let st2 := stepFinishMulGate xorCircuit p1 g1 w0 w1
+    let st2 := stepFinishMulGate p1 g1 .and w0 w1
       (some (.delivered t10)) (some (.delivered t11))
     let st3 := stepLocalGate xorCircuit st2 (show (2 : ℕ) < 4 by decide)
     let p3 := stepPrepMulGate st3 g3 (.gate g0) (.gate g2) true true
@@ -95,7 +95,7 @@ example (a b m₀ m₁ : Bool) (i : Fin 2) :
       (st3.wireShare1 (.gate g2))
     let t31 := ((p3.gateOTSent g3).getD ⟨⟨false, false⟩, ⟨false, false⟩⟩).second.select
       (st3.wireShare1 (.gate g0))
-    let st4 := stepFinishMulGate xorCircuit p3 g3 (.gate g0) (.gate g2)
+    let st4 := stepFinishMulGate p3 g3 .and (.gate g0) (.gate g2)
       (some (.delivered t30)) (some (.delivered t31))
     st4.ctrl.gateDone = 4 ∧ st4.reconstructOutput xorCircuit i 0 = xor a b := by
   cases a <;> cases b <;> cases m₀ <;> cases m₁ <;> fin_cases i <;> exact ⟨rfl, rfl⟩
@@ -127,16 +127,32 @@ example (a b m₀ m₁ : Bool) :
       (st0.wireShare1 w1)
     let t1 := ((p0.gateOTSent g0).getD ⟨⟨false, false⟩, ⟨false, false⟩⟩).second.select
       (st0.wireShare1 w0)
-    let st1 := stepFinishMulGate asymAndNotCircuit p0 g0 w0 w1
+    let st1 := stepFinishMulGate p0 g0 .and w0 w1
       (some (.delivered t0)) (some (.delivered t1))
     let st2 := stepLocalGate asymAndNotCircuit st1 (show (1 : ℕ) < 2 by decide)
+    let stDel0 : GMWState 1 asymAndNotCircuit.size :=
+      { st2 with ctrl := { st2.ctrl with delivered := Function.update st2.ctrl.delivered 0 true } }
+    let stDel1 : GMWState 1 asymAndNotCircuit.size :=
+      { st2 with ctrl := { st2.ctrl with delivered := Function.update st2.ctrl.delivered 1 true } }
     st2.reconstructOutput asymAndNotCircuit 0 0 =
       circuitFunctionality 2 1 1 asymAndNotCircuit (pairBit a b) 0 0 ∧
     st2.reconstructOutput asymAndNotCircuit 1 0 =
       circuitFunctionality 2 1 1 asymAndNotCircuit (pairBit a b) 1 0 ∧
     st2.reconstructOutput asymAndNotCircuit 0 0 = (a && b) ∧
-    st2.reconstructOutput asymAndNotCircuit 1 0 = !(a && b) := by
-  cases a <;> cases b <;> cases m₀ <;> cases m₁ <;> exact ⟨rfl, rfl, rfl, rfl⟩
+    st2.reconstructOutput asymAndNotCircuit 1 0 = !(a && b) ∧
+    (match stDel0.extractView asymAndNotCircuit 0, stDel0.extractView asymAndNotCircuit 1 with
+      | .party0 v0, .party1 v1 =>
+        (v0.peerOutShare.map fun p => xor (st2.wireShare0 (.gate g0)) (p 0)) = some (a && b) ∧
+        v1.peerOutShare = none
+      | _, _ => False) ∧
+    (match stDel1.extractView asymAndNotCircuit 0, stDel1.extractView asymAndNotCircuit 1 with
+      | .party0 v0, .party1 v1 =>
+        v0.peerOutShare = none ∧
+        (v1.peerOutShare.map fun p => xor (p 0) (st2.wireShare1 (.gate ⟨1, by decide⟩))) =
+          some (!(a && b))
+      | _, _ => False) := by
+  cases a <;> cases b <;> cases m₀ <;> cases m₁ <;>
+    exact ⟨rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, ⟨rfl, rfl⟩⟩
 
 -- Repeated and out-of-order model boundaries: a second `.input` for the same party is ignored,
 -- `finishMulGate` before `prepMulGate` is a no-op, and `deliverOutput` before `gateDone = size`
@@ -163,8 +179,8 @@ example (o : Option (OTOutput Bool)) (s : GMWState 1 andCircuit.size)
     let g0 : Fin andCircuit.size := ⟨0, Nat.zero_lt_one⟩
     let w0 : Wire (2 * 1) andCircuit.size := .input (finProdFinEquiv (0, 0))
     let w1 : Wire (2 * 1) andCircuit.size := .input (finProdFinEquiv (1, 0))
-    let sAb0 := stepFinishMulGate andCircuit s g0 w0 w1 (some .aborted) o
-    let sAb1 := stepFinishMulGate andCircuit s g0 w0 w1 o (some .aborted)
+    let sAb0 := stepFinishMulGate s g0 .and w0 w1 (some .aborted) o
+    let sAb1 := stepFinishMulGate s g0 .and w0 w1 o (some .aborted)
     sAb0.ctrl.aborted = true ∧ sAb0.partyOutput andCircuit i = some .aborted ∧
     sAb1.ctrl.aborted = true ∧ sAb1.partyOutput andCircuit i = some .aborted := by
   refine ⟨rfl, ?_, ?_, ?_⟩

@@ -317,7 +317,7 @@ private theorem closeEval_active_outer (C : Finset (Fin 2)) (κ : ℕ) (gq : GMW
 
 private theorem andCircuit_binaryWires :
     binaryWires (andCircuit.program.lines andGate0) =
-      some (.input (finProdFinEquiv (0, 0)), .input (finProdFinEquiv (1, 0))) := rfl
+      some (.and, .input (finProdFinEquiv (0, 0)), .input (finProdFinEquiv (1, 0))) := rfl
 
 private theorem andStateIn_wireShares (m₀ m₁ : BitString 1) :
     (andStateIn m₀ m₁).wireShare0 (.input (finProdFinEquiv (0, 0))) = m₀ 0 ∧
@@ -420,7 +420,7 @@ private theorem closeEval_active_finishMulGate_and (κ : ℕ) (m₀ m₁ : BitSt
     (ho0 : (otD (slot andGate0 false)).receiverOutput = some (.delivered t₀))
     (ho1 : (otD (slot andGate0 true)).receiverOutput = some (.delivered false)) :
     let sP := andStatePrep m₀ m₁ r sc
-    let sDone := stepFinishMulGate andCircuit sP andGate0
+    let sDone := stepFinishMulGate sP andGate0 .and
       (.input (finProdFinEquiv (0, 0))) (.input (finProdFinEquiv (1, 0)))
       (some (.delivered t₀)) (some (.delivered false))
     Machine.closeEval (((activeAndMachine {0} κ).handle (.inr (.inr (.outer .finishMulGate)))).run
@@ -457,7 +457,7 @@ private theorem closeEval_active_deliverAndQuery_and (κ : ℕ) (m₀ m₁ : Bit
     (otD : activeAndOTState {0} κ) (t₀ : Bool)
     (ht0 : t₀ = (OTMessages.mk (!(mulShare0 .and (m₀ 0) (m₁ 0) r sc))
       (!(xor (mulShare0 .and (m₀ 0) (m₁ 0) r sc) (m₀ 0)))).select (m₁ 0)) :
-    let sDone := stepFinishMulGate andCircuit (andStatePrep m₀ m₁ r sc) andGate0
+    let sDone := stepFinishMulGate (andStatePrep m₀ m₁ r sc) andGate0 .and
       (.input (finProdFinEquiv (0, 0))) (.input (finProdFinEquiv (1, 0)))
       (some (.delivered t₀)) (some (.delivered false))
     (Machine.closeEval ((activeAndMachine {0} κ).runFrom (do
