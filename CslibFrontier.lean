@@ -6092,6 +6092,7 @@ public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawController
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.CoeffNormBound
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.SliceSelfImprovement
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
+public import CslibFrontier.Computability.WordRAM.Trace.PairSweep
 public import CslibFrontier.Crypto.Protocols.SSP.Hybrid
 public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.ExchangeRows
 public import CslibFrontier.Probability.EntropyConcentration
@@ -9765,6 +9766,7 @@ public import CslibFrontier.Algorithms.WordRAM.Refuter4n.RefuterCode
 public import CslibFrontier.Computability.DecisionTree.Fourier
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Representation
 public import CslibFrontier.Computability.Complexity.FineGrained.SparseBranchSchedule
+public import CslibFrontier.Computability.WordRAM.Trace.PairSweepInit
 public import CslibFrontier.Logics.Propositional.Algebraic.Pigeonhole
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature.View
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedScanCode
