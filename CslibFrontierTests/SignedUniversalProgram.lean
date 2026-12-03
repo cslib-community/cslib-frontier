@@ -7,9 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import all CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.SignedProgram
-import all CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.SignedProgram.Encoding
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.SignedProgram.Encoding
 import CslibFrontier.Computability.Circuit.Boolean.SignedVerifier
+import Mathlib.Data.Int.Cast.Lemmas
 
 /-! Multiplicity, padding, input tape boundaries and malformed program prefixes for the
 clocked signed workload. -/
@@ -25,16 +25,18 @@ private def moveTo (q : ℕ) (d : SignType) : Move 0 := ⟨q, d, Fin.elim0⟩
 
 private def duplicateBranch : Program where
   tapes := 0
-  rules := [row 0 (some true) (.branch (moveTo 1 0) (moveTo 1 0)),
-    row 1 (some true) (.halt (some true))]
+  rules := [row 0 (some true) (.step (moveTo 1 0)),
+    row 1 (some true) (.branch (moveTo 2 0) (moveTo 2 0)), row 2 (some true) (.halt (some true))]
   uniqueKeys := by decide
 
--- Both branch occurrences reach the same state. Each path has one valid halt bit, zero.
-example : duplicateBranch.pathCount [true] 1 = 0 ∧ duplicateBranch.pathCount [true] 2 = 2 ∧
-    duplicateBranch.verifies [true] ![false, false] true ∧
-    duplicateBranch.verifies [true] ![true, false] true ∧
-    !duplicateBranch.verifies [true] ![true, true] true ∧
-    !duplicateBranch.verifies [true] ![true, false, true] true := by decide
+-- Both branch occurrences reach the same state. The branch is at the second tick, so the
+-- canonical guess for the second occurrence is 010. Forced, halt and padding bits are zero.
+example : duplicateBranch.pathCount [true] 2 = 0 ∧ duplicateBranch.pathCount [true] 3 = 2 ∧
+    duplicateBranch.verifies [true] ![false, false, false] true ∧
+    duplicateBranch.verifies [true] ![false, true, false] true ∧
+    !duplicateBranch.verifies [true] ![true, false, false] true ∧
+    !duplicateBranch.verifies [true] ![false, true, true] true ∧
+    !duplicateBranch.verifies [true] ![false, true, false, true] true := by decide
 
 -- Moving two cells left of the first input bit and one cell right is still on blank.
 private def crossLeft : Program where
@@ -47,7 +49,7 @@ private def crossLeft : Program where
 example : crossLeft.pathCount [true] 5 = -1 ∧ crossLeft.pathCount [false] 5 = 0 := by decide
 
 -- This payload starts with false. The program sees the true first bit of its own encoded prefix.
-example : duplicateBranch.pathCount (duplicateBranch.encode ++ [false]) 2 = 2 := by decide
+example : duplicateBranch.pathCount (duplicateBranch.encode ++ [false]) 3 = 2 := by decide
 
 private def workTape : Program where
   tapes := 1
@@ -60,12 +62,22 @@ private def workTape : Program where
 -- Write before moving, return to the written cell and erase it to blank.
 example : workTape.pathCount [] 4 = 1 := by decide
 
-example (payload : List Bool) : decode (workTape.encode ++ payload) = some workTape :=
-  decode_encode_append _ _
-
 private def frame (fields : List ℕ) : List Bool :=
   let body := fields.flatMap List.unaryCode
   List.unaryCode body.length ++ body
+
+-- Ten body bits encode zero tapes, one row, state zero, input one, halt, positive.
+-- The last false bit is arbitrary data following the program.
+private def positiveInput : List Bool := List.replicate 10 true ++
+  [false, false, true, false, false, true, true, false, false, true, false, false]
+
+private def positiveHalt : Program := ⟨0, [row 0 (some true) (.halt (some true))], by decide⟩
+
+example : decode positiveInput = some positiveHalt := rfl
+
+example : (decode positiveInput).map (fun p =>
+    (p.pathCount positiveInput 1, p.verifies positiveInput ![false] true)) = some (1, true) :=
+  by decide
 
 -- Duplicate keys, an unknown opcode, an unused body field and a truncated frame.
 example : (decode (frame [0, 2, 0, 2, 0, 1, 0, 2, 0, 1])).isNone ∧

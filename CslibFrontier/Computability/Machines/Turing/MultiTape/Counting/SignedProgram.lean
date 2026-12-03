@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Binary
+public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.WordsCfg
 import Mathlib.Algebra.BigOperators.Ring.Finset
 
 /-!
@@ -21,8 +22,12 @@ holds the input and is never written. The other work tapes start blank.
 `Program.pathCount_eq_sum` computes the signed terminal count within an arbitrary clock by
 summing two Boolean outputs over binary certificates. A forced tick and padding after a halt
 require a zero bit. Two occurrences of the same move at a branch still admit both bits.
-The program syntax follows OpenAI's released `SignedMachine.Program` at revision
-`3344da59991ed94f9ba711217b29c1d760badfa6`; arities are enforced by the types here.
+At OpenAI revision `3344da59991ed94f9ba711217b29c1d760badfa6`, this is the tick-indexed
+convention of `SignedMachine/SignedTableauExecution.lean`, `tableauStep` and `sum_tableauOutput`
+(lines 69–89). The release's `MachinePadding.lean`, `paddedOutput` (lines 22–34), reads a bit
+only at a branch and pads the suffix with zeros. On a step, a branch choosing its second move,
+and a halt, the release's branch string is `100` and the tick string here is `010`. Each gives
+one contribution from that path. The program syntax follows the release's `SignedMachine.Program`.
 -/
 
 namespace Turing.MultiTapeCTM.SignedProgram
@@ -49,21 +54,19 @@ public inductive Instruction (k : ℕ) where
   /-- Guess one bit to select its move. -/
   | branch (zero one : Move k)
 
+@[expose] public section
+
 /-- A transition table key tests the current state, input symbol and all work symbols. -/
-@[ext] public structure Key (k : ℕ) where
+structure Key (k : ℕ) where
   /-- Current state. -/
   state : ℕ
   /-- Input symbol under its head. -/
   inputSymbol : Option Bool
   /-- Work symbols under their heads, in tape order. -/
   workSymbols : Fin k → Option Bool
+  deriving DecidableEq, BEq, ReflBEq, LawfulBEq
 
-public instance : DecidableEq (Key k) := fun a b =>
-  decidable_of_iff (a.state = b.state ∧ a.inputSymbol = b.inputSymbol ∧
-    ∀ i, a.workSymbols i = b.workSymbols i) <| by
-    refine ⟨fun ⟨hs, hi, hw⟩ => Key.ext hs hi (funext hw), ?_⟩
-    rintro rfl
-    simp
+end
 
 /-- A row executes its instruction on its unique key. -/
 public structure Rule (k : ℕ) where
@@ -81,13 +84,15 @@ public structure Program where
   /-- Each local view determines one instruction. -/
   uniqueKeys : (rules.map Rule.key).Nodup
 
-private def Move.action (m : Move k) : Action (k + 1) Bool ℕ where
+/-- The native tape action leaves the input word intact and writes every work symbol. -/
+@[expose] public def Move.action (m : Move k) : Action (k + 1) Bool ℕ where
   inputTape := 0
   workTapes := Fin.cons (none, m.inputMove) fun i => (some (m.work i).1, (m.work i).2)
   output := none
   state := some m.state
 
-private def Instruction.actions : Instruction k → List (Action (k + 1) Bool ℕ)
+/-- The native actions of an instruction in occurrence order, including repeated moves. -/
+@[expose] public def Instruction.actions : Instruction k → List (Action (k + 1) Bool ℕ)
   | .halt sign => [{ inputTape := 0, workTapes := fun _ => (none, 0), output := sign,
                       state := none }]
   | .step m => [m.action]
@@ -95,19 +100,18 @@ private def Instruction.actions : Instruction k → List (Action (k + 1) Bool �
 
 /-- The native list-choice machine executing a signed program. A missing row has no
 successors. Its first work tape supplies the program's unbounded read-only input head. -/
-public def Program.machine (p : Program) : MultiTapeCTM (p.tapes + 1) Bool ℕ where
+@[expose] public def Program.machine (p : Program) : MultiTapeCTM (p.tapes + 1) Bool ℕ where
   initial := 0
   tr q _ w _ :=
     let key : Key p.tapes := ⟨q, w 0, Fin.tail w⟩
-    let row := p.rules.find? (fun r => decide (r.key = key))
+    let row := p.rules.find? (fun r => r.key == key)
     ((row.map (fun r => r.instruction.actions)).getD []).map
       MultiTapeMachine.Action.emptyOracleEquiv.symm
 
 /-- The initial configuration places the complete given word at cells `0,1,…` of work
 tape zero, with blanks on both sides. Each other tape is blank. -/
-public def Program.start (p : Program) (x : List Bool) : Cfg (p.tapes + 1) Bool ℕ x :=
-  { Cfg.init 0 x with
-    workTapes := Fin.cons (fun | .ofNat j => x[j]? | .negSucc _ => none) (fun _ _ => none) }
+@[expose] public def Program.start (p : Program) (x : List Bool) : Cfg (p.tapes + 1) Bool ℕ x :=
+  { Cfg.init 0 x with workTapes := Fin.cons (tapeOfList x) (fun _ _ => none) }
 
 /-- The two terminal counts stop at the first halt within the clock. A halt without an
 output, a stuck computation and a timeout all have weight zero. -/

@@ -30,91 +30,80 @@ The polynomial-size circuit for variable program encodings remains open in #8448
 
 namespace Turing.MultiTapeCTM.SignedProgram
 
-private abbrev Parser := StateT (List Bool) Option
-
-private def natField : Parser ℕ := List.readUnaryCode
-
-private def fields {α : Type} (field : Parser α) : (k : ℕ) → Parser (Fin k → α)
-  | 0 => pure Fin.elim0
-  | k + 1 => do
-    let a ← field
-    let rest ← fields field k
-    pure (Fin.cons a rest)
-
-private def three {α : Type} (a b c : α) : Parser α := do
-  match ← natField with
-  | 0 => pure a
-  | 1 => pure b
-  | 2 => pure c
-  | _ => fun _ => none
-
-private def symbol := three none (some false) (some true)
-private def direction := three SignType.neg .zero .pos
-private def output := three none (some true) (some false)
-
-private def move (k : ℕ) : Parser (Move k) := do
-  return ⟨← natField, ← direction, ← fields (Prod.mk <$> symbol <*> direction) k⟩
-
-private def instruction (k : ℕ) : Parser (Instruction k) := do
-  match ← natField with
-  | 0 => return .halt (← output)
-  | 1 => return .step (← move k)
-  | 2 => return .branch (← move k) (← move k)
-  | _ => fun _ => none
-
-private def rule (k : ℕ) : Parser (Rule k) := do
-  return ⟨⟨← natField, ← symbol, ← fields symbol k⟩, ← instruction k⟩
-
-private def decodeBody (body : List Bool) : Option Program := do
-  let (k, bits) ← body.readUnaryCode
-  let (n, bits) ← bits.readUnaryCode
-  let (rows, rest) ← (fields (rule k) n).run bits
-  guard rest.isEmpty
-  let rules := List.ofFn rows
-  if h : (rules.map Rule.key).Nodup then some ⟨k, rules, h⟩ else none
+local notation "Parser" => StateT (List Bool) Option
 
 /-- Read a unary body length and exactly that many bits. Unknown field codes, truncated
 fields, extra body bits and repeated keys are rejected. Data after the body is unrestricted. -/
-public def decode (bits : List Bool) : Option Program := do
+@[expose] public def decode (bits : List Bool) : Option Program := do
   let (n, rest) ← bits.readUnaryCode
   guard (n ≤ rest.length)
   decodeBody (rest.take n)
-
-private def symbolBits : Option Bool → List Bool
-  | none => List.unaryCode 0
-  | some false => List.unaryCode 1
-  | some true => List.unaryCode 2
-
-private def directionBits : SignType → List Bool
-  | .neg => List.unaryCode 0
-  | .zero => List.unaryCode 1
-  | .pos => List.unaryCode 2
-
-private def outputBits : Option Bool → List Bool
-  | none => List.unaryCode 0
-  | some true => List.unaryCode 1
-  | some false => List.unaryCode 2
-
-private def workBits (m : Option Bool × SignType) := symbolBits m.1 ++ directionBits m.2
-
-private def moveBits {k : ℕ} (m : Move k) :=
-  List.unaryCode m.state ++ directionBits m.inputMove ++ (List.ofFn m.work).flatMap workBits
-
-private def instructionBits {k : ℕ} : Instruction k → List Bool
-  | .halt s => List.unaryCode 0 ++ outputBits s
-  | .step m => List.unaryCode 1 ++ moveBits m
-  | .branch a b => List.unaryCode 2 ++ moveBits a ++ moveBits b
-
-private def ruleBits {k : ℕ} (r : Rule k) :=
-  List.unaryCode r.key.state ++ symbolBits r.key.inputSymbol ++
-    (List.ofFn r.key.workSymbols).flatMap symbolBits ++ instructionBits r.instruction
-
-private def bodyBits (p : Program) :=
-  List.unaryCode p.tapes ++ List.unaryCode p.rules.length ++ p.rules.flatMap ruleBits
+where
+  natField : Parser ℕ := List.readUnaryCode
+  fields {α : Type} (field : Parser α) : (k : ℕ) → Parser (Fin k → α)
+    | 0 => pure Fin.elim0
+    | k + 1 => do
+      let a ← field
+      let rest ← fields field k
+      pure (Fin.cons a rest)
+  three {α : Type} (a b c : α) : Parser α := do
+    match ← natField with
+    | 0 => pure a
+    | 1 => pure b
+    | 2 => pure c
+    | _ => fun _ => none
+  symbol := three none (some false) (some true)
+  direction := three SignType.neg .zero .pos
+  output := three none (some true) (some false)
+  move (k : ℕ) : Parser (Move k) := do
+    return ⟨← natField, ← direction, ← fields (Prod.mk <$> symbol <*> direction) k⟩
+  instruction (k : ℕ) : Parser (Instruction k) := do
+    match ← natField with
+    | 0 => return .halt (← output)
+    | 1 => return .step (← move k)
+    | 2 => return .branch (← move k) (← move k)
+    | _ => fun _ => none
+  rule (k : ℕ) : Parser (Rule k) := do
+    return ⟨⟨← natField, ← symbol, ← fields symbol k⟩, ← instruction k⟩
+  decodeBody (body : List Bool) : Option Program := do
+    let (k, bits) ← body.readUnaryCode
+    let (n, bits) ← bits.readUnaryCode
+    let (rows, rest) ← (fields (rule k) n).run bits
+    guard rest.isEmpty
+    let rules := List.ofFn rows
+    if h : (rules.map Rule.key).Nodup then some ⟨k, rules, h⟩ else none
 
 /-- Encode a signed program as a self-delimiting prefix. The unary-framed body contains the
 work-tape count, row count and rows in table order. All scalar fields are unary. -/
-public def Program.encode (p : Program) := List.unaryCode (bodyBits p).length ++ bodyBits p
+@[expose] public def Program.encode (p : Program) :=
+  List.unaryCode (bodyBits p).length ++ bodyBits p
+where
+  symbolBits : Option Bool → List Bool
+    | none => List.unaryCode 0
+    | some false => List.unaryCode 1
+    | some true => List.unaryCode 2
+  directionBits : SignType → List Bool
+    | .neg => List.unaryCode 0
+    | .zero => List.unaryCode 1
+    | .pos => List.unaryCode 2
+  outputBits : Option Bool → List Bool
+    | none => List.unaryCode 0
+    | some true => List.unaryCode 1
+    | some false => List.unaryCode 2
+  workBits (m : Option Bool × SignType) := symbolBits m.1 ++ directionBits m.2
+  moveBits {k : ℕ} (m : Move k) :=
+    List.unaryCode m.state ++ directionBits m.inputMove ++ (List.ofFn m.work).flatMap workBits
+  instructionBits {k : ℕ} : Instruction k → List Bool
+    | .halt s => List.unaryCode 0 ++ outputBits s
+    | .step m => List.unaryCode 1 ++ moveBits m
+    | .branch a b => List.unaryCode 2 ++ moveBits a ++ moveBits b
+  ruleBits {k : ℕ} (r : Rule k) :=
+    List.unaryCode r.key.state ++ symbolBits r.key.inputSymbol ++
+      (List.ofFn r.key.workSymbols).flatMap symbolBits ++ instructionBits r.instruction
+  bodyBits (p : Program) :=
+    List.unaryCode p.tapes ++ List.unaryCode p.rules.length ++ p.rules.flatMap ruleBits
+
+open decode Program.encode
 
 private abbrev Reads {α : Type} (p : Parser α) (bits : List Bool) (a : α) : Prop :=
   ∀ rest, p.run (bits ++ rest) = some (a, rest)
