@@ -23,7 +23,8 @@ compilation build directly on this module in follow-up work tracked under #2205.
 ## Value layout (`ValRep`)
 
 Every value of type `t : Ty B` is represented by one `w`-bit word:
-* `.base b`: delegated to a caller-supplied `BaseRepr S w` (word-sized and frame-invariant).
+* `.base b`: delegated to a caller-supplied `BaseRepr S w` (word-sized, prefix-frame-invariant,
+  and functional on words via `BaseRepr.unique`).
 * `.unit`: `0`; `.bool`: `0` (`false`) or `1` (`true`); `.nat`: the natural `n` (`Fits w n`).
 * `.opt t`: `0` for `none`; 1-word cell `[aW]` at `1 ≤ ptr` (`ptr + 1 ≤ hp`) for `some a`.
 * `.prod t u`: 2-word cell `[aW, bW]` at `1 ≤ ptr` (`ptr + 2 ≤ hp`).
@@ -33,17 +34,18 @@ Every value of type `t : Ty B` is represented by one `w`-bit word:
 * `.map cap k v`: an order-preserving, duplicate-key-free layout consisting of `l.length ≤ cap`,
   `l.Pairwise (fun a b => a.1 ≠ b.1)`, and a `MapTreeRep` whose exact in-order traversal is `l`,
   stored as a null-terminated binary tree of 6-word cells `[key, val, left, right, height, size]`
-  (`0` for `mEmpty`). Because the pointer uniquely determines `l` in both entries and order
-  (`ValRep.unique`), every represented value has an unambiguous semantic denotation even under
-  unrestricted atomic-operation interpretations (`OpsRealization.exec`), and duplicate-key lists
-  such as `[(7, 10), (7, 20)]` are excluded. Follow-up work (#2205) layers `LawfulMapOrd`
-  BST-ordering and AVL-balance invariants on top of `MapTreeRep` (whose tree rotations preserve
-  the in-order traversal verbatim) and proves compiled `mGet`/`mSet` and expression evaluation up
-  to `MapEquiv` on well-formed inputs under `MapEquiv`-congruent interpretations (`Widths.lean`).
+  (`0` for `mEmpty`). Lifting `BaseRepr.unique` structurally across all types (`ValRep.unique`),
+  every `(hp, mem, ptr)` uniquely determines its represented value (including map entries and
+  order), while duplicate-key lists such as `[(7, 10), (7, 20)]` are excluded. Follow-up work
+  (#2205) layers `LawfulMapOrd` BST-ordering and AVL-balance invariants on top of `MapTreeRep`
+  (whose tree rotations preserve the in-order traversal verbatim) and proves compiled `mGet`/`mSet`
+  and expression evaluation up to `MapEquiv` on well-formed inputs under `MapEquiv`-congruent
+  interpretations (`Widths.lean`).
 
 ## Main definitions
 
-- `BaseRepr`: word-sized, prefix-frame-invariant representation of opaque base sorts `B`.
+- `BaseRepr`: word-sized, prefix-frame-invariant, word-functional representation of opaque base
+  sorts `B`.
 - `ListRep`: 3-word `[head, tail, length]` arena representation of finite lists.
 - `MapTreeRep`: 6-word `[key, val, left, right, height, size]` arena tree representation of map
   entry lists.
@@ -82,7 +84,8 @@ open Cslib Cslib.WordRAM
 /-! ## 1. Base-Sort Representations -/
 
 /-- Word-RAM single-word representation of opaque base sorts `B` at word width `w`. Every
-represented value occupies one `w`-bit word and survives append-only arena extensions. -/
+represented value occupies one `w`-bit word, survives append-only prefix frames, and is uniquely
+determined by its `(hp, mem, ptr)` encoding. -/
 structure BaseRepr {B : Type} (S : SortInterp B) (w : ℕ) where
   /-- Representation predicate relating `x : S.den b` to word `ptr` at frontier `hp` in `mem`. -/
   Rep : (b : B) → ℕ → (ℕ → ℕ) → S.den b → ℕ → Prop
@@ -91,6 +94,8 @@ structure BaseRepr {B : Type} (S : SortInterp B) (w : ℕ) where
   /-- Base representations survive append-only prefix frames. -/
   frame : ∀ {b hp hp' mem mem' x ptr},
     PrefixFrame hp hp hp' mem mem' → Rep b hp mem x ptr → Rep b hp' mem' x ptr
+  /-- Functionality on words: each `(hp, mem, ptr)` represents at most one base value. -/
+  unique : ∀ {b hp mem x₁ x₂ ptr}, Rep b hp mem x₁ ptr → Rep b hp mem x₂ ptr → x₁ = x₂
 
 /-! ## 2. Inductive Heap Layouts (`ListRep`, `MapTreeRep`) and `ValRep` -/
 
@@ -148,10 +153,10 @@ empty tree is `0`; every node lies at `1 ≤ ptr` with `ptr + 6 ≤ hp`, and its
 exact in-order traversal `l ++ (k, v) :: r`. In `ValRep`, a `.map` value `l` requires
 `l.length ≤ cap`, pairwise distinct keys `l.Pairwise (fun a b => a.1 ≠ b.1)`, and a `MapTreeRep`
 with exact in-order traversal `l`, giving an order-preserving, functional representation
-(`MapTreeRep.unique`, `ValRep.unique`). Follow-up work (#2205) layers `LawfulMapOrd` BST-ordering
-and AVL-balance invariants on top of `MapTreeRep` (whose rotations preserve the in-order traversal
-verbatim) and proves compiled `mGet`/`mSet` up to `MapEquiv` on well-formed inputs under
-`MapEquiv`-congruent interpretations. -/
+(`BaseRepr.unique`, `MapTreeRep.unique`, `ValRep.unique`). Follow-up work (#2205) layers
+`LawfulMapOrd` BST-ordering and AVL-balance invariants on top of `MapTreeRep` (whose rotations
+preserve the in-order traversal verbatim) and proves compiled `mGet`/`mSet` up to `MapEquiv` on
+well-formed inputs under `MapEquiv`-congruent interpretations. -/
 inductive MapTreeRep {α β : Type} (w hp : ℕ) (mem : ℕ → ℕ)
     (Rk : α → ℕ → Prop) (Rv : β → ℕ → Prop) :
     List (α × β) → ℕ → ℕ → Prop where
@@ -285,15 +290,14 @@ theorem ValRep.frame {B : Type} {S : SortInterp B} {w : ℕ} {BRep : BaseRepr S 
     ⟨hcap, hnd, h,
       hm.frame hext (fun _ _ => ValRep.frame hext) (fun _ _ => ValRep.frame hext)⟩
 
-/-- If `BRep.Rep` is functional on words, every `(hp, mem, ptr)` determines at most one
-represented `CostedIR` value of type `t` (in particular, `.map` values are uniquely determined in
-both entries and order). -/
+/-- Every `(hp, mem, ptr)` determines at most one represented `CostedIR` value of type `t` (in
+particular, `.map` values are uniquely determined in both entries and order), lifting
+`BaseRepr.unique` structurally across all types. -/
 theorem ValRep.unique {B : Type} {S : SortInterp B} {w : ℕ} {BRep : BaseRepr S w}
-    (hB : ∀ {b hp mem x₁ x₂ ptr}, BRep.Rep b hp mem x₁ ptr → BRep.Rep b hp mem x₂ ptr → x₁ = x₂)
     {hp : ℕ} {mem : ℕ → ℕ} :
     ∀ {t : Ty B} {x₁ x₂ : t.denote S} {ptr : ℕ},
       ValRep BRep hp mem t x₁ ptr → ValRep BRep hp mem t x₂ ptr → x₁ = x₂
-  | .base _, _, _, _, h₁, h₂ => hB h₁ h₂
+  | .base _, _, _, _, h₁, h₂ => BRep.unique h₁ h₂
   | .unit, (), (), _, _, _ => rfl
   | .bool, b₁, b₂, _, h₁, h₂ => by
     cases b₁ <;> cases b₂ <;> simp_all [ValRep]
@@ -303,29 +307,29 @@ theorem ValRep.unique {B : Type} {S : SortInterp B} {w : ℕ} {BRep : BaseRepr S
   | .opt _, some _, none, _, ⟨hpos, _⟩, rfl => by omega
   | .opt _, some _, some _, _, ⟨_, _, _, aW₁, hc₁, ha₁⟩, ⟨_, _, _, aW₂, hc₂, ha₂⟩ => by
     have haW : aW₁ = aW₂ := (hc₁ 0).symm.trans (hc₂ 0)
-    subst haW; exact congrArg some (ValRep.unique hB ha₁ ha₂)
+    subst haW; exact congrArg some (ValRep.unique ha₁ ha₂)
   | .prod _ _, (_, _), (_, _), _,
       ⟨_, _, _, aW₁, bW₁, hc₁, ha₁, hb₁⟩, ⟨_, _, _, aW₂, bW₂, hc₂, ha₂, hb₂⟩ => by
     have haW : aW₁ = aW₂ := (hc₁ 0).symm.trans (hc₂ 0)
     have hbW : bW₁ = bW₂ := (hc₁ 1).symm.trans (hc₂ 1)
-    subst haW; subst hbW; exact Prod.ext (ValRep.unique hB ha₁ ha₂) (ValRep.unique hB hb₁ hb₂)
+    subst haW; subst hbW; exact Prod.ext (ValRep.unique ha₁ ha₂) (ValRep.unique hb₁ hb₂)
   | .sum _ _, .inl _, .inl _, _, ⟨_, _, _, aW₁, hc₁, ha₁⟩, ⟨_, _, _, aW₂, hc₂, ha₂⟩ => by
     have haW : aW₁ = aW₂ := (hc₁ 1).symm.trans (hc₂ 1)
-    subst haW; exact congrArg Sum.inl (ValRep.unique hB ha₁ ha₂)
+    subst haW; exact congrArg Sum.inl (ValRep.unique ha₁ ha₂)
   | .sum _ _, .inl _, .inr _, _, ⟨_, _, _, _, hc₁, _⟩, ⟨_, _, _, _, hc₂, _⟩ => by
     have : (0 : ℕ) = 1 := (hc₁ 0).symm.trans (hc₂ 0); omega
   | .sum _ _, .inr _, .inl _, _, ⟨_, _, _, _, hc₁, _⟩, ⟨_, _, _, _, hc₂, _⟩ => by
     have : (1 : ℕ) = 0 := (hc₁ 0).symm.trans (hc₂ 0); omega
   | .sum _ _, .inr _, .inr _, _, ⟨_, _, _, bW₁, hc₁, hb₁⟩, ⟨_, _, _, bW₂, hc₂, hb₂⟩ => by
     have hbW : bW₁ = bW₂ := (hc₁ 1).symm.trans (hc₂ 1)
-    subst hbW; exact congrArg Sum.inr (ValRep.unique hB hb₁ hb₂)
+    subst hbW; exact congrArg Sum.inr (ValRep.unique hb₁ hb₂)
   | .list _, _, _, _, h₁, h₂ =>
-    ListRep.unique (fun _ _ p h₁ h₂ => ValRep.unique hB (hp := hp) (mem := mem) (ptr := p) h₁ h₂)
+    ListRep.unique (fun _ _ p h₁ h₂ => ValRep.unique (hp := hp) (mem := mem) (ptr := p) h₁ h₂)
       h₁ h₂
   | .map _ _ _, _, _, _, ⟨_, _, _, hm₁⟩, ⟨_, _, _, hm₂⟩ =>
     (MapTreeRep.unique
-      (fun _ _ p h₁ h₂ => ValRep.unique hB (hp := hp) (mem := mem) (ptr := p) h₁ h₂)
-      (fun _ _ p h₁ h₂ => ValRep.unique hB (hp := hp) (mem := mem) (ptr := p) h₁ h₂) hm₁ hm₂).1
+      (fun _ _ p h₁ h₂ => ValRep.unique (hp := hp) (mem := mem) (ptr := p) h₁ h₂)
+      (fun _ _ p h₁ h₂ => ValRep.unique (hp := hp) (mem := mem) (ptr := p) h₁ h₂) hm₁ hm₂).1
 
 /-! ## 3. Certified `O(1)` Constructors and Destructors -/
 
@@ -827,11 +831,11 @@ end Constructors
 /-! ## 5. Certified Atomic Operation Realization (`OpsRealization`) -/
 
 /-- Certified Word-RAM realization of an atomic operation signature `O : OpSig B` under
-`OI : OpsInterp S O` and base representation `BRep : BaseRepr S w`. Each operation `o : O.Op`
-compiles to a deterministic, width-independent routine `code o` executing within
-`timeFactor * (O.cost o + 1)` instructions and allocating at most `spaceFactor * (O.cost o + 1)`
-arena words whenever the input fits at `W` with `W + O.cost o ≤ w` and arena headroom fits in `w`
-bits.
+`OI : OpsInterp S O` and word-functional base representation `BRep : BaseRepr S w`. Each operation
+`o : O.Op` compiles to a deterministic, width-independent routine `code o` whose `exec` certificate
+is required for every admissible represented input `a` fitting at `W` with `W + O.cost o ≤ w` and
+sufficient arena headroom, executing within `timeFactor * (O.cost o + 1)` instructions and
+allocating at most `spaceFactor * (O.cost o + 1)` arena words.
 
 **Register framing convention:** `exec` omits an explicit caller-register frame clause because
 `code o` owns its private register bank `Fin r`; callers embed a realization into a larger machine
@@ -860,7 +864,8 @@ structure OpsRealization {B : Type} {S : SortInterp B} {O : OpSig B}
   not_readsWidth : ∀ o, ¬(code o).ReadsWidth
   /-- Every routine preserves the constant-1 register `oneReg`. -/
   preserves_one : ∀ o, (code o).Preserves oneReg
-  /-- Correctness, time bound, arena extension, and space bound for each operation `o`. -/
+  /-- Execution certificate required for every admissible represented input of `o`, establishing
+  correctness, instruction bound, prefix frame, and arena-word bound. -/
   exec : ∀ (o : O.Op) (x : Data r) (a : (O.dom o).denote S) (W : ℕ),
     1 ≤ x.regs hpReg →
     x.regs oneReg = 1 →

@@ -31,10 +31,14 @@ declarations). The examples verify:
    `[(7, 10), (7, 20)]`, null pointers on nonempty maps, and capacity violations, plus
    `MapTreeRep.fits`), and reading cached height (`2`) and size (`2`) in `≤ 5` instructions each
    (`MapTreeRep.height_execWithin`, `MapTreeRep.size_execWithin`, `ValRep.mapSize_execWithin`);
-5. A non-vacuous heap-boxed `BaseRepr` and `OpsRealization` for an atomic successor operation
-   allocating 1-word cells in the arena, embedded from `Fin 5` into `Fin 8` via
-   `OpsRealization.rename`, and executed on concrete `w = 8` data (`41 ↦ 42`) while preserving
-   caller register `7`.
+5. A non-vacuous heap-boxed `BaseRepr` (satisfying `BaseRepr.unique`) and `OpsRealization` for an
+   atomic successor operation allocating 1-word cells in the arena, embedded from `Fin 5` into
+   `Fin 8` via `OpsRealization.rename`, and executed on concrete `w = 8` data (`41 ↦ 42`) while
+   preserving caller register `7`;
+6. An opaque two-valued base sort (`Bool` under `.base ()`) with a word-functional `BaseRepr`
+   used as the key type of a 6-word `MapTreeRep` singleton `[(true, 42)]`, exercising
+   `ValRep.unique` to reject colliding key decoding `[(false, 42)]` and rejecting duplicate opaque
+   keys `[(true, 1), (true, 2)]`.
 -/
 
 open Cslib Cslib.Computability.CostedIR Cslib.WordRAM
@@ -47,7 +51,8 @@ components (`load_fst` in `1` instruction and `load_snd` via `readAt` in `2` ins
 example :
     let S₀ : SortInterp Empty := { den := Empty.elim, words := fun b => b.elim }
     let BRep : BaseRepr S₀ 8 :=
-      { Rep := fun b => b.elim, fits := fun {b} => b.elim, frame := fun {b} => b.elim }
+      { Rep := fun b => b.elim, fits := fun {b} => b.elim, frame := fun {b} => b.elim,
+        unique := fun {b} => b.elim }
     let hp : Fin 8 := 0; let dst : Fin 8 := 1; let cur : Fin 8 := 2; let one : Fin 8 := 3
     let src : Fin 8 := 4; let sndR : Fin 8 := 5; let out : Fin 8 := 6
     let x₀ : Data 8 := ⟨![1, 0, 0, 1, 42, 7, 0, 0], fun _ => 0⟩
@@ -113,7 +118,8 @@ example :
   intro hp dst tag cur one srcL srcR out x₀
   let S₀ : SortInterp Empty := { den := Empty.elim, words := fun b => b.elim }
   let BRep : BaseRepr S₀ 8 :=
-    { Rep := fun b => b.elim, fits := fun {b} => b.elim, frame := fun {b} => b.elim }
+    { Rep := fun b => b.elim, fits := fun {b} => b.elim, frame := fun {b} => b.elim,
+      unique := fun {b} => b.elim }
   have h11 : ValRep BRep (x₀.regs hp) x₀.mem .nat 11 (x₀.regs srcL) := ⟨rfl, by decide⟩
   obtain ⟨y₁, hy₁, hy₁hp, -, hy₁rep, hy₁regs⟩ :=
     ValRep.allocSum_inl (BRep := BRep) (u := .nat) hp dst tag cur one srcL x₀
@@ -153,7 +159,8 @@ read head `20` in `1` instruction (`load_head`), project tail `[10]` in `2` inst
 example :
     let S₀ : SortInterp Empty := { den := Empty.elim, words := fun b => b.elim }
     let BRep : BaseRepr S₀ 8 :=
-      { Rep := fun b => b.elim, fits := fun {b} => b.elim, frame := fun {b} => b.elim }
+      { Rep := fun b => b.elim, fits := fun {b} => b.elim, frame := fun {b} => b.elim,
+        unique := fun {b} => b.elim }
     let hp : Fin 8 := 0; let dst : Fin 8 := 1; let len : Fin 8 := 2; let cur : Fin 8 := 3
     let zero : Fin 8 := 4; let one : Fin 8 := 5; let hd : Fin 8 := 6; let tl : Fin 8 := 7
     let x₀ : Data 8 := ⟨![1, 0, 0, 0, 0, 1, 10, 0], fun _ => 0⟩
@@ -231,7 +238,8 @@ instructions via `mapTreeSize` through `ValRep.mapSize_execWithin`). -/
 example :
     let S₀ : SortInterp Empty := { den := Empty.elim, words := fun b => b.elim }
     let BRep : BaseRepr S₀ 8 :=
-      { Rep := fun b => b.elim, fits := fun {b} => b.elim, frame := fun {b} => b.elim }
+      { Rep := fun b => b.elim, fits := fun {b} => b.elim, frame := fun {b} => b.elim,
+        unique := fun {b} => b.elim }
     let hp : Fin 10 := 0; let dst : Fin 10 := 1; let cur : Fin 10 := 2; let zero : Fin 10 := 3
     let one : Fin 10 := 4; let kR : Fin 10 := 5; let vR : Fin 10 := 6; let lR : Fin 10 := 7
     let hR : Fin 10 := 8; let szR : Fin 10 := 9
@@ -288,12 +296,12 @@ example :
   have hval : ValRep BRep 13 y₂.mem (.map 4 .nat .nat) [(10, 100), (20, 200)] (y₂.regs dst) :=
     ⟨by decide, by decide, 2, hy₂hp' ▸ hm2⟩
   have hnegSwap : ¬ValRep BRep 13 y₂.mem (.map 4 .nat .nat) [(20, 200), (10, 100)] (y₂.regs dst) :=
-    fun h => by have := ValRep.unique (fun {b} => b.elim) hval h; simp at this
+    fun h => by have := ValRep.unique hval h; simp at this
   have hnegDup : ∀ ptr, ¬ValRep BRep 13 y₂.mem (.map 2 .nat .nat) [(7, 10), (7, 20)] ptr :=
     fun _ ⟨_, hnd, _⟩ => by simp at hnd
   have hnegNil : ¬ValRep BRep 13 y₂.mem (.map 4 .nat .nat) [(20, 200)] 0 := fun h => by
     have h0 : ValRep BRep 13 y₂.mem (.map 4 .nat .nat) [] 0 := ⟨by decide, by decide, 0, .nil⟩
-    have := ValRep.unique (fun {b} => b.elim) h0 h
+    have := ValRep.unique h0 h
     simp at this
   have hnegCap : ¬ValRep BRep 13 y₂.mem (.map 1 .nat .nat) [(10, 100), (20, 200)] (y₂.regs dst) :=
     fun ⟨hcap, _⟩ => by simp at hcap
@@ -322,7 +330,9 @@ example :
           1 ≤ ptr ∧ ptr + 1 ≤ hp ∧ Fits w ptr ∧ Fits w n ∧ (Block.mk ptr 1).Realizes mem ![n]
         fits := fun ⟨_, _, hfp, _, _⟩ => hfp
         frame := fun hext ⟨hpos, hb, hfp, hfn, hcell⟩ =>
-          ⟨hpos, hb.trans hext.le, hfp, hfn, hext.realizes_block hb hcell⟩ }
+          ⟨hpos, hb.trans hext.le, hfp, hfn, hext.realizes_block hb hcell⟩
+        unique := fun ⟨_, _, _, _, hc₁⟩ ⟨_, _, _, _, hc₂⟩ => by
+          simpa [Block.Realizes, Block.read] using (hc₁ 0).symm.trans (hc₂ 0) }
     ∃ R : OpsRealization OI₀ (BRep 8) 5,
       let R' := R.rename (Fin.castLE (by decide : 5 ≤ 8)) (Fin.castLE_injective _)
       let x₀ : Data 8 := ⟨![1, 0, 2, 0, 1, 0, 0, 99], Function.update (fun _ => 0) 1 41⟩
@@ -398,3 +408,45 @@ example :
   have hmem42 : y.mem (y.regs R'.resReg) = 42 := by
     simpa [Block.Realizes, Block.read] using hcellRes 0
   exact ⟨R, hPres7, y, hy, by rw [hy.regs_eq hPres7]; rfl, hmem42⟩
+
+/-! ## 6. Opaque two-valued base sort as a map key (`BaseRepr.unique`, `ValRep.unique`) -/
+
+/-- An opaque two-valued base sort (`S.den () = Bool`) with a word-functional `BaseRepr` encoding
+`false ↦ 0` and `true ↦ 1`: allocating a 6-word singleton map node `[(true, 42)]` at `hp = 1 → 7`
+satisfies `ValRep`, cannot decode as `[(false, 42)]` at the same pointer (by `ValRep.unique`),
+and rejects duplicate opaque keys `[(true, 1), (true, 2)]` at capacity `2`. -/
+example :
+    let S₀ : SortInterp Unit := { den := fun _ => Bool, words := fun _ _ => 1 }
+    let BRep : BaseRepr S₀ 8 :=
+      { Rep := fun _ _ _ b ptr => ptr = if b then 1 else 0
+        fits := fun {_ _ _ b _} h => by cases b <;> subst h <;> decide
+        frame := fun _ h => h
+        unique := fun {_ _ _ b₁ b₂ _} h₁ h₂ => by
+          cases b₁ <;> cases b₂ <;> simp_all }
+    let hp : Fin 10 := 0; let dst : Fin 10 := 1; let cur : Fin 10 := 2; let zero : Fin 10 := 3
+    let one : Fin 10 := 4; let kR : Fin 10 := 5; let vR : Fin 10 := 6; let hR : Fin 10 := 7
+    let szR : Fin 10 := 8
+    let x₀ : Data 10 := ⟨![1, 0, 0, 0, 1, 1, 42, 1, 1, 0], fun _ => 0⟩
+    ∃ y,
+      Exec 8 (allocWords hp dst cur one ![kR, vR, zero, zero, hR, szR]) x₀ y 15 ∧
+      y.regs hp = 7 ∧
+      ValRep BRep 7 y.mem (.map 2 (.base ()) .nat) [(true, 42)] (y.regs dst) ∧
+      ¬ValRep BRep 7 y.mem (.map 2 (.base ()) .nat) [(false, 42)] (y.regs dst) ∧
+      ∀ ptr, ¬ValRep BRep 7 y.mem (.map 2 (.base ()) .nat) [(true, 1), (true, 2)] ptr := by
+  intro S₀ BRep hp dst cur zero one kR vR hR szR x₀
+  have hk : ValRep BRep (x₀.regs hp) x₀.mem (.base ()) true (x₀.regs kR) := rfl
+  have hv : ValRep BRep (x₀.regs hp) x₀.mem .nat 42 (x₀.regs vR) := ⟨rfl, by decide⟩
+  obtain ⟨y, hy, hyhp, -, hm, -⟩ :=
+    MapTreeRep.allocWords_node (BRep := BRep) hp dst cur one kR vR zero zero hR szR x₀
+      (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+      (by decide) (by decide) (by decide) (by decide) (by decide)
+      rfl (by decide) (by decide) (by decide) rfl rfl hk hv .nil .nil
+  have hyhp' : y.regs hp = 7 := by simpa [x₀, hp] using hyhp
+  have hval : ValRep BRep 7 y.mem (.map 2 (.base ()) .nat) [(true, 42)] (y.regs dst) :=
+    ⟨by decide, by decide, 1, hyhp' ▸ hm⟩
+  have hnegOther : ¬ValRep BRep 7 y.mem (.map 2 (.base ()) .nat) [(false, 42)] (y.regs dst) :=
+    fun h => by have := ValRep.unique hval h; simp at this
+  have hnegDup :
+      ∀ ptr, ¬ValRep BRep 7 y.mem (.map 2 (.base ()) .nat) [(true, 1), (true, 2)] ptr :=
+    fun _ ⟨_, hnd, _⟩ => by simp at hnd
+  exact ⟨y, hy, hyhp', hval, hnegOther, hnegDup⟩
