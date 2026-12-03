@@ -32,8 +32,6 @@ induction on `Fin n`, splitting off the first coordinate with `MeasurableEquiv.p
 * `Cslib.Probability.klDiv_prod`: `klDiv (μ.prod ν) (μ'.prod ν') = klDiv μ μ' + klDiv ν ν'`.
 * `Cslib.Probability.klDiv_pi`: the divergence of finite products is the sum of the coordinate
   divergences.
-* `Cslib.Probability.klDiv_pi_const`: for `n` independent identically distributed observations,
-  the divergence is `n` times the divergence of one observation.
 -/
 
 public section
@@ -81,12 +79,5 @@ theorem klDiv_pi : ∀ {n : ℕ} {α : Fin n → Type*} [∀ i, MeasurableSpace 
       (measurePreserving_piFinSuccAbove μ 0).map_eq,
       (measurePreserving_piFinSuccAbove ν 0).map_eq, klDiv_prod, klDiv_pi, Fin.sum_univ_succ]
     rfl
-
-/-- **Tensorization** for `n` independent identically distributed observations:
-`klDiv (μ^⊗n) (ν^⊗n) = n · klDiv μ ν`. -/
-theorem klDiv_pi_const (n : ℕ) (μ ν : Measure α) [IsProbabilityMeasure μ]
-    [IsProbabilityMeasure ν] :
-    klDiv (Measure.pi fun _ : Fin n => μ) (Measure.pi fun _ : Fin n => ν) = n * klDiv μ ν := by
-  rw [klDiv_pi, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
 
 end Cslib.Probability
