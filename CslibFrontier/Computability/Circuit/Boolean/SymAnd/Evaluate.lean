@@ -24,6 +24,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.StreamFold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
+import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.KeyedFlatMap
 import CslibFrontier.Tactic.EncLen
 
@@ -331,10 +332,11 @@ private theorem evalBits_lt (b : ℕ) (bs : List Bool) : evalBits b bs < 2 ^ b :
     rw [evalBits, pow_succ]
     split_ifs <;> omega
 
-private theorem filter_range_of_eq_self (N k : ℕ) (f : ℕ → ℕ) (hf : ∀ j < N, f j = j) :
-    ((List.range N).filter fun j => f j == k) = if k < N then [k] else [] := by
-  calc ((List.range N).filter fun j => f j == k) = (List.range N).filter (· == k) :=
-        List.filter_congr fun j hj => by rw [hf j (List.mem_range.mp hj)]
+private theorem filter_range_evalBits {n : ℕ} (N k : ℕ) (bits : ℕ → List Bool)
+    (hbits : ∀ j < N, evalBits n (bits j) = j) :
+    ((List.range N).filter fun j => evalBits n (bits j) == k) = if k < N then [k] else [] := by
+  calc ((List.range N).filter fun j => evalBits n (bits j) == k) = (List.range N).filter (· == k) :=
+        List.filter_congr fun j hj => by rw [hbits j (List.mem_range.mp hj)]
     _ = _ := by
       rw [List.filter_beq, List.count_range]
       split <;> rfl
@@ -966,7 +968,7 @@ private theorem countMasks_eq (x : SymAndInstance) :
       change ((List.range (2 ^ x.n)).filter
           (fun j => evalBits x.n (maskBits x.n j) == k)).map (fun j => (maskBits x.n j, true)) =
         [(maskBits x.n k, true)]
-      rw [filter_range_of_eq_self _ _ _ (evalBits_maskBits x.n), ite_eq_left hk_lt,
+      rw [filter_range_evalBits _ _ _ (evalBits_maskBits x.n), ite_eq_left hk_lt,
         List.map_singleton]
 
 private theorem two_pow_mul_log2_pow_le (n s d : ℕ) :
@@ -2291,7 +2293,7 @@ private theorem truthTableList_eq_pipeline (x : SymAndInstance) (out : ℕ → B
         if v ≤ s then [(Nat.bits v, (false, (0, out v)))] else [] := by
       rw [tabulateOut_eq, List.filter_map, List.filter_reverse, List.map_reverse]
       simp only [Function.comp_def]
-      rw [filter_range_of_eq_self _ _ _ (fun _ hj => evalBits_bits_of_le (Nat.lt_succ_iff.mp hj))]
+      rw [filter_range_evalBits _ _ _ (fun _ hj => evalBits_bits_of_le (Nat.lt_succ_iff.mp hj))]
       by_cases hv : v ≤ s <;> simp [hv]
     rw [queryEntries, queryEntriesFrom_filter_eq 0 s g hg_le v, htab_filter]
     by_cases hvs : v ≤ s
@@ -2322,7 +2324,7 @@ private theorem truthTableList_eq_pipeline (x : SymAndInstance) (out : ℕ → B
     have hkg : k < g.length := by simpa only [hg_len] using List.mem_range.mp hkr
     have hv := hg_le g[k] (List.getElem_mem hkg)
     have hkey : (List.range g.length).filter (fun j => evalBits x.n (Nat.bits j) == k) = [k] := by
-      rw [filter_range_of_eq_self _ _ _ (fun j hj => evalBits_bits x.n j (by omega)),
+      rw [filter_range_evalBits _ _ _ (fun j hj => evalBits_bits x.n j (by omega)),
         ite_eq_left hkg]
     -- After filtering for index k, only the bucket for g[k] contributes its answer.
     have hfilter (v : ℕ) (hvs : v ≤ s) :
@@ -2344,9 +2346,8 @@ private theorem truthTableList_eq_pipeline (x : SymAndInstance) (out : ℕ → B
   rw [hrestored_eq, List.map_map, SymAndInstance.truthTableList_eq_map_countList,
     ← yatesZeta_eq_countList x]
   change (List.range (2 ^ x.n)).map (fun k => out g[k]!) = g.map out
-  refine List.ext_getElem (by simp [hg_len]) fun k hk₁ hk₂ => ?_
-  have hk : k < g.length := by simpa using hk₂
-  simp [List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem hk]
+  simpa only [hg_len, List.map_map, Function.comp_def, List.getD_eq_getElem?_getD,
+    List.getElem!_eq_getElem?_getD] using congrArg (List.map out) (List.map_getD_range g default)
 
 private theorem computableInO_gates_len :
     ∃ c, ComputableInO (fun x : SymAndInstance => x.gates.length) encSymAndInstance encNat
