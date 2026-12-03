@@ -11,6 +11,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Cost
 import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Simulate
 import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Track
 import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Zones
+import CslibFrontier.Computability.Machines.Turing.MultiTape.TapeLemmas
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!
@@ -18,8 +19,8 @@ import Mathlib.Algebra.BigOperators.Fin
 
 Zoned tracks at their boundaries (the first move of a blank track, which creates a level; a
 written symbol followed across a move and back), the cost of a short run of moves, finiteness of
-the simulator's states and alphabet, and the simulation theorem applied to a concrete machine
-whose work head moves.
+the simulator's states and alphabet, and time and space at the same observation of a halting
+machine, a zero-work-tape printer and a perpetually oscillating head.
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.
