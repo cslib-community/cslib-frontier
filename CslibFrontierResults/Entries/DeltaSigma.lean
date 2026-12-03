@@ -88,4 +88,40 @@ register_result "mash-third-order-odd-seed" where
     which require e[n] = e[n + N] of the accumulator residues (Eq. 45, p. 2636). From cycle 3 on \
     the minimal period of the whole state divides 2^(n+1) (minimalPeriod_runState_dvd); the \
     minimal period of the output is not proved separately. The source proves orders 1 to 3 in \
-    its reference [13]; the other rows of Table I are not covered."
+    its reference [13]; the rows for orders 2, 4 and 5 are the entry \
+    mash-odd-seed-other-orders."
+
+register_result "mash-odd-seed-other-orders" where
+  title := "Sequence lengths of the MASH 1-1-…-1 with an odd first-stage seed at orders 2, 4 and 5"
+  topic := "circuit theory"
+  sources := [
+    { paper := HosseiniKennedy2007, theorem := "Table I, order-2, order-4 and order-5 rows",
+      locator := "Table I and the text below it, p. 2629; p. 2631" }
+  ]
+  theorems := [
+    Cslib.Electrical.DeltaSigma.MASH.two_pow_dvd_of_map_acc_runState_order_two,
+    Cslib.Electrical.DeltaSigma.MASH.map_acc_runState_eq_iff_order_two_two,
+    Cslib.Electrical.DeltaSigma.MASH.map_acc_runState_eq_iff_order_two_odd,
+    Cslib.Electrical.DeltaSigma.MASH.two_pow_succ_dvd_of_odd,
+    Cslib.Electrical.DeltaSigma.MASH.map_acc_runState_eq_iff_of_odd_five
+  ]
+  review := .agentReviewed
+  reviewNote := "The non-author review reviewer-neon-6a8b-pr10576-d checked the statements and \
+    hypotheses at 165273ec97 against the machine but could not open the PDF. Table I and \
+    pp. 2629–2631 were checked in the PDF (from the rendered pages) by the author and by a \
+    separate-context agent that did not write this code, which also brute-forced the rows for \
+    small n, as reported in the author's reply on #10576. \
+    https://github.com/cslib-community/cslib-frontier/pull/10576"
+  scope := "The MASH 1-1-…-1 with modulus 2^n, a constant input, any registers and accumulator \
+    seeds below 2^n with the first one odd; as for the order-3 entry, the table's sequence \
+    lengths are read as the return period of the accumulators. Order 2: every return is at a \
+    multiple of 2^(n-1), and the returns are exactly the multiples of 2^(n+1) for an odd input \
+    (n ≥ 1) and exactly the multiples of 2^(n-1) for input 2 and seeds (1, 0) (n ≥ 2), so both \
+    ends of the row are attained; for n = 1 the table's minimum 2^0 = 1 is not attained. Orders \
+    3 and more: every return is at a multiple of 2^(n+1); at order 4 the accumulators also \
+    return after 2^(n+2) cycles (map_acc_runState_period), so the period lies between the two \
+    ends of the row, but that both ends are attained is only checked by the kernel at n = 3 \
+    (tests), not proved for every n. Order 5: the returns are exactly the multiples of \
+    2^(n+2), the row's value. The source reports rows 4 and 5 as empirical results of its \
+    reference [12] and proves only orders 1 to 3 (p. 2631); here they are proved from the \
+    machine."
