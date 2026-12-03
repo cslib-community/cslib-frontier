@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep.Invariants
 import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep.MapRel
-import Mathlib.Tactic.NormNum
 
 /-!
 # Per-Bucket Shadow-Rebuild Step Preservation (`overmarsStep_spec`)
