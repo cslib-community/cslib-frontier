@@ -22,7 +22,7 @@ A node stores values at the table addresses outside the input graph, and has a
 subtree for each row and column. A leaf stores no data. Acceptance of every leaf
 is a separate predicate on a word and an arbitrary tree. Every codeword admits
 such a tree, giving the honest proof-tree step of Proposition 6.10. The oracle
-verifier, resource bounds, and soundness are tracked in #8457.
+verifier, resource bounds, and soundness are tracked in #10719.
 -/
 
 public section
@@ -42,6 +42,12 @@ seven. -/
 @[expose] noncomputable def reedSolomonSplitOfSubmodule (bases : ReedSolomonBases F)
     (L : Submodule (ZMod 2) F) (hlarge : 7 ≤ finrank (ZMod 2) L) : ReedSolomonSplit F :=
   reedSolomonSplitOfBasis (Subtype.val ∘ bases L) (by omega)
+
+private theorem span_basis_val {L : Submodule (ZMod 2) F}
+    (b : Basis (Fin (finrank (ZMod 2) L)) (ZMod 2) L) :
+    Submodule.span (ZMod 2) (Set.range (Subtype.val ∘ b)) = L := by
+  rw [show Set.range (Subtype.val ∘ b) = L.subtype '' Set.range b from Set.range_comp _ _,
+    ← Submodule.map_span, b.span_eq, Submodule.map_top, Submodule.range_subtype]
 
 /-- Addresses from Definition 6.5 at which a proof supplies values. The input word supplies the
 graph addresses. -/
@@ -79,6 +85,35 @@ private theorem combinedTable_eq_of_agree (split : ReedSolomonSplit F) {L : Subm
   · rfl
 
 end ReedSolomonSplit
+
+/-- The fraction of disagreements on the input graph is at most eight times the
+fraction on the whole table. This is the graph-versus-table size factor used in
+[BenSassonSudan2008], §6.4, Step 2. -/
+theorem graph_disagreement_fraction_le [FiniteDimensional (ZMod 2) F]
+    (bases : ReedSolomonBases F) (L : Submodule (ZMod 2) F) (hlarge : 7 ≤ finrank (ZMod 2) L)
+    (f g : F → F → F) :
+    let split := reedSolomonSplitOfSubmodule bases L hlarge
+    (Nat.card {z : L | f z (split.vertical.eval z) ≠ g z (split.vertical.eval z)} : ℝ) /
+      Nat.card L ≤ 8 * ((Nat.card {a : split.tableAddresses |
+        f a.val.1 a.val.2 ≠ g a.val.1 a.val.2} : ℝ) / Nat.card split.tableAddresses) := by
+  intro split
+  let v : Fin (finrank (ZMod 2) L) → F := Subtype.val ∘ bases L
+  have hv := (bases L).linearIndependent.map' L.subtype (Submodule.ker_subtype L)
+  have hspan : Submodule.span (ZMod 2) (Set.range v) = L := span_basis_val (bases L)
+  obtain ⟨_, hgraph, _, _, _, _⟩ := reedSolomon_row_column_domains_of_basis v hv (by omega)
+  let toTable (a : {z : L | f z (split.vertical.eval z) ≠ g z (split.vertical.eval z)}) :
+      {a : split.tableAddresses | f a.val.1 a.val.2 ≠ g a.val.1 a.val.2} :=
+    ⟨⟨(a.val, split.vertical.eval a.val), hgraph a.val (hspan.symm ▸ a.val.property)⟩, a.property⟩
+  let : Finite F := Module.finite_of_finite (ZMod 2)
+  have hle := Nat.card_le_card_of_injective toTable (fun _ _ h =>
+    Subtype.ext (Subtype.ext (congrArg (fun a => a.val.val.1) h)))
+  have hcard : Nat.card L = 2 ^ finrank (ZMod 2) L := by
+    rw [Module.natCard_eq_pow_finrank (K := ZMod 2), Nat.card_zmod]
+  have htable : Nat.card split.tableAddresses = 8 * Nat.card L := by
+    rw [hcard]
+    exact natCard_reedSolomonSplitOfBasis_tableAddresses v hv (by omega)
+  rw [htable, Nat.cast_mul, Nat.cast_ofNat, ← mul_div_assoc, mul_div_mul_left _ _ (by norm_num)]
+  exact div_le_div_of_nonneg_right (Nat.cast_le.mpr hle) (Nat.cast_nonneg _)
 
 /-- The proof data for additive Reed–Solomon proximity. Internal nodes store off-graph values and
 the row and column subproofs. Neither a word nor any acceptance condition is part of the data. -/
@@ -149,9 +184,7 @@ theorem exists_allLeavesAccept_of_mem_reedSolomon (bases : ReedSolomonBases F)
   let v : Fin (finrank (ZMod 2) L) → F := Subtype.val ∘ bases L
   have hv : LinearIndependent (ZMod 2) v :=
     (bases L).linearIndependent.map' L.subtype (Submodule.ker_subtype L)
-  have hspan : Submodule.span (ZMod 2) (Set.range v) = L := by
-    rw [show Set.range v = L.subtype '' Set.range (bases L) from Set.range_comp _ _,
-      ← Submodule.map_span, (bases L).span_eq, Submodule.map_top, Submodule.range_subtype]
+  have hspan : Submodule.span (ZMod 2) (Set.range v) = L := span_basis_val (bases L)
   obtain ⟨p, hp, rfl⟩ := mem_reedSolomon.mp hword
   have hcard : Nat.card L = 2 ^ finrank (ZMod 2) L := by
     rw [Module.natCard_eq_pow_finrank (K := ZMod 2), Nat.card_zmod]
