@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Ports
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Basic
 public import CslibFrontier.Crypto.Protocols.UC.WordInterface
 import CslibFrontier.Tactic.EncLen
@@ -17,16 +16,16 @@ import CslibFrontier.Tactic.EncLen
 # Certified Binary Word Ports for UC Random-Oracle Commitment
 
 Definitions and word-length interface bounds for total, polynomial-time-decodable `WordPort`
-presentations of `fcom`, `froDyadic`, and `roCommitProtocol` (`roCommitHybrid` over `froDyadic`)
-in the static-corruption, two-party, single-session, pull-based word model (#8377, #5293; not ITM
-UC [Canetti2020]).
+presentations of `froDyadic` and `roCommitProtocol` (`roCommitHybrid` over `froDyadic`) in the
+static-corruption, two-party, single-session, pull-based word model (#8377, #5293; not ITM UC
+[Canetti2020]).
 
-The `fcom` party, backdoor, and routed ideal-network ports reuse `CommitmentInput.equivSum`,
-`CommitmentBackdoor.equivOptionBool`, and `CommitmentOutput.equivOptionBool` from
-`CoinTossing.Ports`, yielding the same wire layout embedded in `coinTossRealNetPort`. Digests and
-salts use binary `encNat` / `Decoder.nat`. The module also provides word-length interface lemmas
-for `encROCommitQuery`, `comPartyPort` replies, and incoming `roCommitRealNetPort` requests used
-to charge cache and state growth in `ROCommitment.SimStep`, `ROCommitment.Certificates`, and
+The `fcom` party, backdoor, and routed ideal-network ports (`fcomPartyPort`, `fcomBackPort`,
+`fcomIdealNetPort`, and `length_fcomPartyPort_reply_le`) come from
+`CslibFrontier/Crypto/Protocols/UC/Functionality/Commitment.lean`, matching `coinTossRealNetPort`.
+Digests and salts use binary `encNat` / `Decoder.nat`. The module also provides word-length
+interface lemmas for `encROCommitQuery` and incoming `roCommitRealNetPort` requests used to charge
+cache and state growth in `ROCommitment.SimStep`, `ROCommitment.Certificates`, and
 `ROCommitment.Realize`.
 
 ## Main definitions
@@ -35,9 +34,6 @@ to charge cache and state growth in `ROCommitment.SimStep`, `ROCommitment.Certif
   framed bit followed by `encNat r`.
 * `Cslib.Crypto.Protocols.UC.ROCommitNetQ.equivSum`: bijective payload representation for the
   unrouted commitment channel queries.
-* `Cslib.Crypto.Protocols.UC.comInputPort`, `Cslib.Crypto.Protocols.UC.comPartyPort`,
-  `Cslib.Crypto.Protocols.UC.comBackPort`, `Cslib.Crypto.Protocols.UC.comIdealNetPort`: certified
-  word ports for `fcom`.
 * `Cslib.Crypto.Protocols.UC.roQueryPort`, `Cslib.Crypto.Protocols.UC.roPartyPort`,
   `Cslib.Crypto.Protocols.UC.roIdealNetPort`: certified word ports for `froDyadic`.
 * `Cslib.Crypto.Protocols.UC.roCommitRawNetPort`, `Cslib.Crypto.Protocols.UC.roCommitFullNetPort`,
@@ -87,38 +83,6 @@ abbrev encROCommitQuery : ROCommitQuery ↪ List Bool := encProd encBool encNat
     | .inr (.inr o) => .deliverOpen o,
    by rintro (_ | _ | _ | _) <;> rfl,
    by rintro ((_ | _) | (_ | _)) <;> rfl⟩
-
-/-- Per-party `WordPort` for `fcom` and `roCommitProtocol`, reusing `CoinTossing.Ports`.
-
-Wire layout:
-* queries: `.commit b ↦ [false, b]`, `.openCom ↦ [true, false]`, `.query ↦ [true, true]`;
-* replies: `.receipt ↦ []`, `.opened b ↦ [true, b]`.
-
-On `comPartyPort := WordPort.party comInputPort`, requests prepend the framed unary party index
-(`0 ↦ [false]`, `1 ↦ [true, true, false]`) and replies wrap `Option` (`none ↦ []`,
-`some r ↦ true :: comInputPort.reply r`). -/
-@[expose] def comInputPort : WordPort CommitmentInput CommitmentOutput :=
-  ⟨CommitmentInput.equivSum.toEmbedding.trans (encSum encBool encBool),
-   (Decoder.sum Decoder.bool Decoder.bool).mapEquiv CommitmentInput.equivSum,
-   CommitmentOutput.equivOptionBool.toEmbedding.trans (encOption encBool),
-   (Decoder.option Decoder.bool).mapEquiv CommitmentOutput.equivOptionBool⟩
-
-/-- Two-party word port for `fcom` and `roCommitProtocol`, matching `coinTossRealNetPort`. -/
-abbrev comPartyPort : WordPort (Fin 2 × CommitmentInput) (Option CommitmentOutput) :=
-  WordPort.party comInputPort
-
-/-- Backdoor word port for `fcom`, matching `coinTossRealNetPort`.
-
-Wire layout:
-* queries: `.query ↦ []`, `.deliverCommit ↦ [true, false]`, `.deliverOpen ↦ [true, true]`;
-* replies: `none ↦ []`, `some .receipt ↦ [true]`, `some (.opened b) ↦ [true, true, b]`. -/
-@[expose] def comBackPort : WordPort CommitmentBackdoor (Option CommitmentOutput) :=
-  ⟨CommitmentBackdoor.equivOptionBool.toEmbedding.trans (encOption encBool),
-   (Decoder.option Decoder.bool).mapEquiv CommitmentBackdoor.equivOptionBool,
-   encOption comInputPort.reply, Decoder.option comInputPort.replyDecoder⟩
-
-/-- Statically routed ideal network word port for `fcom`. -/
-abbrev comIdealNetPort : WordPort ComIdealNetQ ComIdealNetR := WordPort.sum comPartyPort comBackPort
 
 /-- Primitive random-oracle word port for `ROCommitQuery → ℕ` using binary natural numbers.
 
@@ -173,17 +137,12 @@ abbrev roCommitFullNetPort : WordPort ROCommitFullNetQ ROCommitFullNetR :=
 
 /-- Statically routed real network word port for `roCommitProtocol`. -/
 abbrev roCommitRealNetPort : WordPort ROCommitRoutedQ ROCommitRoutedR :=
-  WordPort.sum comPartyPort roCommitFullNetPort
+  WordPort.sum fcomPartyPort roCommitFullNetPort
 
 /-- An encoded random-oracle query `(b, r)` has length `(encNat r).length + 3`. -/
 theorem length_encROCommitQuery (q : ROCommitQuery) :
     (encROCommitQuery q).length = (encNat q.2).length + 3 := by
   enc_len [encROCommitQuery]
-
-/-- Every encoded reply on `comPartyPort` has length at most `3` bits. -/
-theorem length_comPartyPort_reply_le (r : Option CommitmentOutput) :
-    (comPartyPort.reply r).length ≤ 3 := by
-  rcases r with _ | (_ | (_ | _)) <;> decide
 
 /-- A `deliverCommit c` payload fits inside its encoded `roCommitRealNetPort` request. -/
 theorem length_encNat_le_roCommitRealNetPort_deliverCommit (c : ℕ) :

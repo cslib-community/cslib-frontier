@@ -202,7 +202,7 @@ noncomputable def boundedAccepts (input : List Bool) (N : ℕ) : Bool :=
 views. -/
 theorem boundedAccepts_iff {input : List Bool} {s N : ℕ}
     (hs : atm.toPTM.toNTM.RunsInSpace input s)
-    (hN : 2 ^ (2 * MultiTapeNTM.coreLengthBound k State input.length s + 1) ≤ N) :
+    (hN : MultiTapeNTM.viewCountBound k State input.length s ≤ N) :
     atm.boundedAccepts input N = true ↔ atm.Accepts input :=
   markAccepts_iff_of_mem_iff fun _ => MultiTapeNTM.mem_boundedSearch_iff hs hN
 

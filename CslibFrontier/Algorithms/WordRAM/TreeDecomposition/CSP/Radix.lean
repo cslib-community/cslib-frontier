@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.Scan
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Word-RAM radix decoding and Horner projection routines
@@ -143,21 +144,11 @@ private theorem lookupRadixProg_realizes :
     (fun j st m ⟨hptr, hm_le, hfd_le, hans_le⟩ => ?_)
     ⟨rfl, le_rfl, Nat.zero_le _, Nat.zero_le _⟩
   dsimp only [lookupRadixStep]
-  have hq_ne : d.q ≠ 0 := by omega
-  have hfit_ptr : Fits w (st.curPtr + 1) := hfit_bag.of_le (by omega)
   have hm_div : st.curM / d.q ≤ d.m := (Nat.div_le_self _ _).trans hm_le
   have hmod_le : st.curM % d.q ≤ d.q := le_of_lt (Nat.mod_lt _ hq_pos)
-  have hfit_div : Fits w (st.curM / d.q) := hfit_m.of_le hm_div
-  have hfit_mod : Fits w (st.curM % d.q) := hfit_q.of_le hmod_le
-  have hfit_fd : Fits w st.found := h1.of_le hfd_le
-  have hfit_ans : Fits w st.ans := hfit_q.of_le hans_le
   refine ⟨?_, ?_, hm_div, ?_, ?_⟩
-  · repeat (
-      first
-      | split
-      | exact trivial
-      | assumption
-      | refine And.intro ?_ ?_)
+  · repeat (first | split | exact trivial | assumption | omega | wram_omega |
+      refine And.intro ?_ ?_)
   · change (st.curPtr + 1) + j = d.bagPtr + d.bagLen; omega
   · change (if _ then 1 else st.found) ≤ 1; split_ifs <;> omega
   · change (if _ then _ else st.ans) ≤ d.q; split_ifs <;> omega
@@ -338,24 +329,14 @@ theorem radixProjProg_realizes :
     horner_step_lt hq_pos hj_le hacc_lt
   have hpow_le : d.q ^ (d.dstLen - j) ≤ d.q ^ d.dstLen :=
     Nat.pow_le_pow_right hq_pos (Nat.sub_le _ _)
-  have h1_le : 1 ≤ j + 1 := by omega
-  have hfit_sub : Fits w (j + 1 - 1) := hfit_dst.of_le (by omega)
-  have hfit_addr : Fits w (d.dstPtr + (j + 1 - 1)) := hfit_dst.of_le (by omega)
-  have hq_ne : d.q ≠ 0 := by omega
   have hfit_next (v : ℕ) : Fits w (v % d.q + d.q * acc) :=
     hfit_pow.of_le (le_of_lt ((hnext_lt v).trans_le hpow_le))
   have hfit_mul : Fits w (d.q * acc) := by simpa using hfit_next 0
   obtain ⟨_, hres_ev⟩ := radixProjStep_eval d ⟨j + 1, acc⟩ m
-  refine ⟨?_, Nat.le_of_succ_le hj_le, ?_, ?_⟩
-  · dsimp only [radixProjStep]
-    repeat (
-      first
-      | split
-      | exact ⟨hq_pos, h1, hfit_q, hfit_srcM, hfit_src⟩
-      | exact hfit_next _
-      | assumption
-      | refine And.intro ?_ ?_)
-  · rw [hres_ev]; exact Nat.add_sub_cancel j 1
-  · rw [hres_ev]; exact hnext_lt _
+  refine ⟨?_, Nat.le_of_succ_le hj_le, by rw [hres_ev]; exact Nat.add_sub_cancel j 1,
+    by rw [hres_ev]; exact hnext_lt _⟩
+  dsimp only [radixProjStep]
+  repeat (first | split | exact hfit_next _ | assumption | omega | wram_omega |
+    refine And.intro ?_ ?_)
 
 end Cslib.Algorithms.WordRAM.TreeDecomposition

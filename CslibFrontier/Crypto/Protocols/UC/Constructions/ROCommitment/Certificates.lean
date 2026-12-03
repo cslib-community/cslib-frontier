@@ -85,7 +85,7 @@ private abbrev encB := encOption encBool
 
 private abbrev encC := encMemoCache encQ encNat
 
-private abbrev idealIf := WordInterface.net comIdealNetPort
+private abbrev idealIf := WordInterface.net fcomIdealNetPort
 
 private abbrev IdProg := ProbOracleComp (netSpec ComIdealNetQ ComIdealNetR)
 
@@ -154,13 +154,13 @@ private theorem oppt_bind {lim : α → ℕ} {p : α → IdProg β} {k : α → 
     rfl
 
 private theorem oppt_net {lim : α → ℕ} {q : α → ComIdealNetQ} {k : α → ComIdealNetR → IdProg γ}
-    (hlim : CPT lim ea encUnary) (hq : CPT q ea comIdealNetPort.query)
+    (hlim : CPT lim ea encUnary) (hq : CPT q ea fcomIdealNetPort.query)
     (hk : ∀ r, OPPT ea ec fun x => low (lim x) (k x r)) :
     OPPT ea ec fun x => low (lim x) (queryNet (q x) >>= k x) := by
   have : Finite CommitmentOutput := finite_commitmentOutput
   exact oppt_bind (((IsOraclePPTOn.query_take () hq.encoding_comp hlim).map
-      comIdealNetPort.replyDecoder.computableInPolyTime).congr fun _ _ _ _ => rfl) <|
-    IsOraclePPTOn.finite_cases (tagEncoding := comIdealNetPort.reply) (snd ea _)
+      fcomIdealNetPort.replyDecoder.computableInPolyTime).congr fun _ _ _ _ => rfl) <|
+    IsOraclePPTOn.finite_cases (tagEncoding := fcomIdealNetPort.reply) (snd ea _)
       fun r => (hk r).preprocess (fst ea _)
 
 private theorem oppt_onCom {lim : α → ℕ} {onD onC : α → IdProg γ} (hlim : CPT lim ea encUnary)
@@ -466,7 +466,7 @@ private theorem oppt_simDeliverCommit_wait {sb ob : ℕ → ℕ} (hp : ROCommitP
   by_cases h0 : (0 : Fin 2) ∈ C
   · have hq0 : CPT (fun z : SimCtx × ℕ => (Sum.inl ((0 : Fin 2),
         ValComInput.commit ((findPreimageBit z.1.2.cache z.2).getD false)) : ComIdealNetQ))
-        E comIdealNetPort.query := (sumInl comPartyPort.query comBackPort.query).comp
+        E fcomIdealNetPort.query := (sumInl fcomPartyPort.query fcomBackPort.query).comp
         ((const (encOut := encFinEnum (Fin 2)) (0 : Fin 2)).prod
           (((sumInl encBool encBool).comp ((optionGetD encBool).comp
             ((poly_findPreimageBit (poly_simCache hs) (snd _ _)).prod (const false)))).of_enc_eq
@@ -678,7 +678,7 @@ private theorem oppt_roCommitSim_step {sb ob : ℕ → ℕ} (hp : ROCommitParams
       hStep sb ob C z.1 (.inr z.2) :=
     oppt_eq (fun ⟨_, v⟩ => by cases v <;> rfl) <|
       oppt_sumSnd .readCommit (.inr (false, 0)) hraw (oppt_simROStep hp C)
-  have hinl : OPPT (encProd encCtx comPartyPort.query) encOut fun z =>
+  have hinl : OPPT (encProd encCtx fcomPartyPort.query) encOut fun z =>
       low z.1.1.replyBound (pure ((.inl none : ROCommitRoutedR), z.1.2)) :=
     oppt_pure ((const (.inl none : ROCommitRoutedR)).prod ((snd encP _).comp (fst _ _)))
   exact oppt_eq (fun ⟨_, v⟩ => by cases v <;> rfl) <|
@@ -952,12 +952,13 @@ private def roCommitSimCert {sb ob : ℕ → ℕ} (hp : ROCommitParamsEfficient 
       rw [← Nat.add_assoc]
       exact (simState_growth_raw sb ob p (roCommitRealNetPort.queryDecoder.decode req.2) s₀ hy).2⟩
 
-/-- `roCommitSim saltBits outBits` is uniform strict PPT over `comIdealNetPort` and
+/-- `roCommitSim saltBits outBits` is uniform strict PPT over `fcomIdealNetPort` and
 `roCommitRealNetPort` whenever `saltBits`, `outBits` are unary polytime (#8377 / #5293;
 not ITM UC [Canetti2020]). -/
 theorem isPPT_roCommitSim {saltBits outBits : ℕ → ℕ}
     (hp : ROCommitParamsEfficient saltBits outBits) :
-    (roCommitSim saltBits outBits).IsPPT comIdealNetPort roCommitRealNetPort := ⟨roCommitSimCert hp⟩
+    (roCommitSim saltBits outBits).IsPPT fcomIdealNetPort roCommitRealNetPort :=
+  ⟨roCommitSimCert hp⟩
 
 /-- Composing `roCommitSim saltBits outBits` with any `SteadyAdversaryAdmissible` adversary `A`
 yields a uniform strict-PPT ideal adversary (#8377 / #5293; not ITM UC [Canetti2020]). -/
@@ -967,7 +968,7 @@ theorem isPPT_compSim_roCommitSim {saltBits outBits : ℕ → ℕ}
     {A : ExecAdversary 2 CommitmentInput CommitmentOutput ROCommitFullNetQ ROCommitFullNetR
       AdvQ AdvR}
     (hA : SteadyAdversaryAdmissible roCommitRealNetPort control A) :
-    (compSim (roCommitSim saltBits outBits) A).IsPPT comIdealNetPort control := by
+    (compSim (roCommitSim saltBits outBits) A).IsPPT fcomIdealNetPort control := by
   obtain ⟨a, hsteady⟩ := hA.steady
   obtain ⟨budget, hbudget, hsends⟩ := hA.sends
   refine a.isPPT_comp_of_steady (roCommitSimCert hp) hsteady budget hbudget

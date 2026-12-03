@@ -167,7 +167,7 @@ theorem migrateSetupShiftCode_exec {U V w N_old n n_init base : ℕ}
   obtain ⟨s₁₁, hex_cr, hs₁₁b, hs₁₁f, hs₁₁_fr, hs₁₁_mem, -, -, hf₁₁⟩ :=
     execWitness_mig wCopyRight factor_wCopyRight_le srcCopyRight ![] (fun i => Fin.elim0 i)
       tmpCopyRight_inj srcCopyRight_ne_tmp tmpCopyRight_ne_mFr srcCopyRight_ne_mFr
-      ((newMeta, oldItemDst), iwOld) hs₁₀b le_rfl hs₉f (by simp [s₁₀, RData.set]; rfl)
+      ((newMeta, oldItemDst), iwOld) hs₁₀b le_rfl hs₉f (by simp [s₁₀, RData.set, peakF])
       hin_cr hpre_cr hv_cr hfr_cr
   have hf_8_11 := hf_8_10.trans hf₁₁
   -- 9. `mTmpA := mNewMeta; wWriteParams` #2 at `dstMetaBase = newMeta`
@@ -196,7 +196,7 @@ theorem migrateSetupShiftCode_exec {U V w N_old n n_init base : ℕ}
     hfit_dst2.of_le (by unfold epochHdrWords; omega)
   obtain ⟨hex_hb, hyb⟩ := RDemonicExec.add_bdd mHashBase mNewMeta mCur (newMeta + epochHdrWords)
     hs₁₄b hs₁₃f.le
-    (by simp [s₁₄, RData.set, (hf_8_13 _ rfl).trans hs₈_nm, epochHdrWords]; rfl) hfit_hb
+    (by simp [s₁₄, RData.set, (hf_8_13 _ rfl).trans hs₈_nm, epochHdrWords, newMeta]) hfit_hb
   set y := s₁₄.set mHashBase (newMeta + epochHdrWords)
   have hf_8_y : MigFrame _ s₈ y := hf_8_13.set_right.set_right
   have hs₁₂_mem : s₁₂.mem = ((Memory.spec 0).clientState ⟨s₈.mem, peakF⟩
@@ -211,7 +211,8 @@ theorem migrateSetupShiftCode_exec {U V w N_old n n_init base : ℕ}
         clear * - h h225_new; unfold offScratch at h; dsimp only [oldItemDst, arenaB] at h; omega),
       hs₁₂_mem]
     exact hcp_cr j hj
-  have hrep_old_y := hashRep_congr_below_offCompItems hsplit₈.hash_rep hold_lt_nm
+  have hrep_old_y := epochHashRep_congr hsplit₈.hash_rep (mem' := y.mem) fun a _ hhi =>
+    hold_lt_nm a <| hhi.trans_le (Nat.add_le_add_left (offCompLM_le_offCompItems U w N_old) base)
   obtain ⟨s_fix_old, hinv_old, htot_old, hcpl_old⟩ := hsplit₈.coupled
   obtain ⟨hcpl_old_y, hgm_old_y⟩ := fixedCoupled_of_shift (s₀ := ⟨s₈.mem, s₈.frontier⟩)
     (s₁ := ⟨y.mem, y.frontier⟩) (dstItemBase := oldItemDst) hw hcpl_old htot_old
@@ -242,8 +243,8 @@ theorem migrateSetupShiftCode_exec {U V w N_old n n_init base : ℕ}
     hhdr_wp2, hpar_wp2, hrep_old_y,
     ⟨s_fix_old, hinv_old, (congrArg (totalSlots N_old) hgm_old_y).trans htot_old, hcpl_old_y⟩,
     (hf_8_y _ rfl).trans hs₈_base, (hf_8_y _ rfl).trans hs₈_cnt,
-    by simp [y, s₁₄, RData.set, hs₁₃_fr]; rfl, (hf_8_y _ rfl).trans hs₈_nm,
-    by simp [y, s₁₄, RData.set, hs₁₃_off]; rfl, (hf_8_y _ rfl).trans hs₈_iwn,
+    by simp [y, s₁₄, RData.set, hs₁₃_fr, peakF], (hf_8_y _ rfl).trans hs₈_nm,
+    by simp [y, s₁₄, RData.set, hs₁₃_off, offNew], (hf_8_y _ rfl).trans hs₈_iwn,
     (hf_8_y _ rfl).trans hs₈_ar, (hf_8_y _ rfl).trans hs₈_pf, (hf_8_y _ rfl).trans hs₈_oid,
     by simp [y, RData.set],
     fun i => (hf_8_y.oldHp rfl i).trans (hs₈_ohp i),

@@ -173,8 +173,8 @@ theorem migrateFinishCode_exec {U V w N_old n base : ℕ}
   obtain ⟨s_fix_old, hinv_old, htot_old, hcpl_old_set⟩ := hcpl_old
   have hz₂_below {a : ℕ} (ha : a < base + offCompItems U w N_old + 225) : z₂.mem a = y_set.mem a :=
     hz₂_not_im a (fun h => absurd ha (not_lt.mpr h.1))
-  have hrep_old_z₂ :=
-    hashRep_congr_below_offCompItems hrep_old fun a ha => hz₂_below (Nat.lt_add_right _ ha)
+  have hrep_old_z₂ := epochHashRep_congr hrep_old (mem' := z₂.mem) fun a _ hhi =>
+    hz₂_below (by have := offCompLM_le_offCompItems U w N_old; omega)
   obtain ⟨hcpl_old_z₂, hgm_old_z₂⟩ := fixedCoupled_of_shift (s₀ := ⟨y_set.mem, y_set.frontier⟩)
     (s₁ := ⟨z₂.mem, peakF⟩) (dstItemBase := oldItemDst) hw hcpl_old_set htot_old
     (fun _ ha => hz₂_below (Nat.lt_of_lt_of_le ha.2 (Nat.le_add_right _ _)))

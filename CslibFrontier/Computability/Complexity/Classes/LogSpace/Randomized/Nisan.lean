@@ -203,7 +203,7 @@ theorem exists_acceptNisanSeeds_of_mem_BPL (h : A ∈ BPL enc) :
   obtain ⟨hs, t, ht, hmem, hnot⟩ := hM a
   obtain ⟨V, hreach, hV, hcard⟩ := M.exists_finset_reachable hs
   have hinit : M.toNTM.initView (enc a) ∈ V := (hreach _).mpr .refl
-  have hpoly := MultiTapeNTM.two_pow_coreLengthBound_log_le k State c (enc a).length
+  have hpoly := MultiTapeNTM.viewCountBound_log_le_polyClock k State c (enc a).length
   have hT : polyClock d (enc a).length ≤ 2 ^ r := hr ▸ polyClock_le_two_pow d _
   have hVr : V.card ≤ 2 ^ r := (hcard.trans hpoly).trans hT
   have hL : M.toNTM.RunsInTime (enc a) (2 ^ r * n) :=
