@@ -21,8 +21,8 @@ The abstract state is framed on a work tape. Initialization writes the input-dep
 and runs the same continuation evaluator used after each pass. The initial transformation time
 is the sum of these two phases; dispatch adds one deterministic check. An initially halted state
 therefore takes no binary choice. Each deterministic pass reads the input in place, performs one
-selected transition, and writes the continuation flag. Only the finalizer emits. State framing
-and the existing common space coefficient are unchanged.
+selected transition, and writes the continuation flag. Only the finalizer emits. On input `enc a`,
+initialization and every reachable pass and finalization use at most `c * S a` workspace.
 
 ## Main definitions
 
@@ -140,10 +140,6 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
   obtain ⟨SC, _, tmC, tC, cC, hC⟩ := makeC _ (by omega) V C hVC
   obtain ⟨SF, _, tmF, tF, cF, hF⟩ := makeF _ (by omega) V
   have hI₀ := fun a => (hI a).outputToWord_onTape heI
-  have hblank (w : List Bool) := (transformsTapes_nop (m + 4) Bool).imp
-    (P' := fun _ ws => ws = Function.update (fun _ => []) V w)
-    (Q' := fun _ ws ws' e => ws' = ws ∧ e = []) (fun _ _ _ => trivial)
-    (fun _ _ _ _ _ h => h) le_rfl le_rfl
   obtain ⟨D, hD⟩ : ∃ D, D = cI + cN + cC + cF + cPN true + cPN false + m + 100 := ⟨_, rfl⟩
   -- Reachability bounds the encoded state throughout a scan, including its input index.
   obtain ⟨L, hL_eq⟩ : ∃ L : α → ℕ, ∀ a, L a = (2 * cS + 7) * S a := ⟨_, fun _ => rfl⟩
@@ -239,7 +235,8 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
       (fun bit => [bit]) (fun _ => List.cons_ne_nil _ _)
       (fun bit rest => by simp [InputReader.read]) hVN hVW hNW
       ((s, 0, none) : PassState σ) (enc a) (passNext (M.withChoice false))
-      (fun _ => ([] : List Bool)) (fun p => hblank (encProd (encPass encS) encBool p)) hN
+      (fun _ => ([] : List Bool))
+      (fun _ inp ws out _ => transformsTapes_nop _ Bool inp ws out trivial) hN
       (roundCost := fun j => 1 + tN (q j, (enc a).getD j false) +
         12 * ((encPass encS (q j)).length + (encPass encS (q (j + 1))).length + 1) + 32)
       (sMax := m + 4 + 4 * U a) (lMax := L a)
@@ -255,7 +252,8 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
       (delimit (encPass encS ((s, 0, none) : PassState σ)))
       (delimit (encPass encS (q (enc a).length))) [] []
       (delimit (encPass encS q')) (flagWord flag) (flagWord (!M.halted s'))
-      (by simpa only [streamEmit_const_nil] using hloop') (hblank _) hNe (hC q')
+      (by simpa only [streamEmit_const_nil] using hloop')
+      (fun inp ws out _ => transformsTapes_nop _ Bool inp ws out trivial) hNe (hC q')
     refine ⟨_, h.imp (fun _ _ h => h) (fun _ _ _ _ _ h => by simpa only [List.nil_append] using h)
       le_rfl (le_trans ?_ (hG a le_rfl))⟩
     have := hflag flag
