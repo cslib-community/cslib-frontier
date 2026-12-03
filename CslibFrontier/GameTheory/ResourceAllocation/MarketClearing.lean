@@ -19,11 +19,12 @@ import Mathlib.Analysis.Calculus.Deriv.Inv
 import Mathlib.Analysis.Calculus.Deriv.Inverse
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.Calculus.Deriv.Mul
-import Mathlib.Analysis.Calculus.LocalExtr.Basic
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.Convex.Continuous
 import Mathlib.Analysis.Convex.Deriv
+import Mathlib.Analysis.Convex.Mul
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
+import Mathlib.Analysis.Convex.SpecificFunctions.Pow
 import Mathlib.Analysis.SpecialFunctions.Pow.Deriv
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.FieldSimp
@@ -420,48 +421,28 @@ theorem IsMarketCompetitiveEquilibrium.isSocialOptimum {ι : Type*} [Fintype ι]
 
 section FunctionalForm
 
+private theorem sum_pos_of_nonneg_exists_ne_zero {ι : Type*} [Fintype ι] {θ : ι → ℝ}
+    (hθ : ∀ i, 0 ≤ θ i) (hne : ∃ i, θ i ≠ 0) : 0 < ∑ i, θ i := by
+  obtain ⟨i₀, hi₀⟩ := hne
+  exact Finset.sum_pos' (fun i _ => hθ i) ⟨i₀, Finset.mem_univ _, (hθ i₀).lt_of_ne' hi₀⟩
+
+private theorem update_nonneg_and_sum {ι : Type*} [Fintype ι] [DecidableEq ι]
+    {θ : ι → ℝ} (hθ : ∀ j, 0 ≤ θ j) (i : ι) {t : ℝ} (ht : 0 ≤ t) :
+    (∀ j, 0 ≤ Function.update θ i t j) ∧
+      ∑ j, Function.update θ i t j = t + ∑ j ∈ Finset.univ.erase i, θ j := by
+  refine ⟨fun j => by by_cases hj : j = i <;> simp [hj, ht, hθ], ?_⟩
+  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i), Function.update_self]
+  exact congrArg (t + ·) (Finset.sum_congr rfl fun j hj =>
+    Function.update_of_ne (Finset.ne_of_mem_erase hj) _ _)
+
 private theorem concaveOn_of_tendsto {s : Set ℝ} (hs : Convex ℝ s) {F : ℕ → ℝ → ℝ} {f : ℝ → ℝ}
     (hconc : ∀ n, ConcaveOn ℝ s (F n)) (hlim : ∀ x ∈ s, Tendsto (fun n => F n x) atTop (𝓝 (f x))) :
-    ConcaveOn ℝ s f := by
-  refine ⟨hs, fun x hx y hy a b ha hb hab => ?_⟩
-  have hxy : a • x + b • y ∈ s := hs hx hy ha hb hab
-  have h1 : Tendsto (fun n => a • F n x + b • F n y) atTop (𝓝 (a • f x + b • f y)) :=
-    ((hlim x hx).const_smul a).add ((hlim y hy).const_smul b)
-  exact le_of_tendsto_of_tendsto h1 (hlim _ hxy) (Eventually.of_forall fun n =>
-    (hconc n).2 hx hy ha hb hab)
-
-/-- Continuous injective functions on `[μ - ε, μ + ε]` place `g μ` strictly between the endpoint
-values. -/
-private theorem strict_between_of_continuousOn_injOn {g : ℝ → ℝ} {μ ε : ℝ} (hε : 0 < ε)
-    (hcont : ContinuousOn g (Icc (μ - ε) (μ + ε))) (hinj : InjOn g (Icc (μ - ε) (μ + ε))) :
-    (g (μ - ε) < g μ ∧ g μ < g (μ + ε)) ∨ (g (μ + ε) < g μ ∧ g μ < g (μ - ε)) := by
-  -- An injective continuous `f` cannot have `f μ` strictly above both endpoint values: the
-  -- larger endpoint value is attained on both `[μ - ε, μ]` and `[μ, μ + ε]`, hence only at `μ`.
-  have hpeak : ∀ f : ℝ → ℝ, ContinuousOn f (Icc (μ - ε) (μ + ε)) →
-      InjOn f (Icc (μ - ε) (μ + ε)) → f (μ - ε) < f μ → f (μ + ε) < f μ → False := by
-    intro f hf hfi hL hR
-    set v := max (f (μ - ε)) (f (μ + ε))
-    obtain ⟨q₁, hq₁, hfq₁⟩ := intermediate_value_Icc (by linarith : μ - ε ≤ μ)
-      (hf.mono (Icc_subset_Icc_right (by linarith))) ⟨le_max_left _ _, (max_lt hL hR).le⟩
-    obtain ⟨q₂, hq₂, hfq₂⟩ := intermediate_value_Icc' (by linarith : μ ≤ μ + ε)
-      (hf.mono (Icc_subset_Icc_left (by linarith))) ⟨le_max_right _ _, (max_lt hL hR).le⟩
-    have hq : q₁ = q₂ := hfi
-      ⟨hq₁.1, by linarith [hq₁.2]⟩
-      ⟨by linarith [hq₂.1], hq₂.2⟩
-      (hfq₁.trans hfq₂.symm)
-    obtain rfl : q₁ = μ := le_antisymm hq₁.2 (hq ▸ hq₂.1)
-    exact (max_lt hL hR).ne hfq₁.symm
-  have hL_mem : μ - ε ∈ Icc (μ - ε) (μ + ε) := ⟨le_rfl, by linarith⟩
-  have hM_mem : μ ∈ Icc (μ - ε) (μ + ε) := ⟨by linarith, by linarith⟩
-  have hR_mem : μ + ε ∈ Icc (μ - ε) (μ + ε) := ⟨by linarith, le_rfl⟩
-  have hneL : g (μ - ε) ≠ g μ := fun heq => by linarith [hinj hL_mem hM_mem heq]
-  have hneR : g (μ + ε) ≠ g μ := fun heq => by linarith [hinj hR_mem hM_mem heq]
-  rcases lt_or_gt_of_ne hneL with hL | hL <;> rcases lt_or_gt_of_ne hneR with hR | hR
-  · exact (hpeak g hcont hinj hL hR).elim
-  · exact Or.inl ⟨hL, hR⟩
-  · exact Or.inr ⟨hR, hL⟩
-  · exact (hpeak (-g) hcont.neg (fun x hx y hy h => hinj hx hy (neg_inj.mp h))
-      (neg_lt_neg hL) (neg_lt_neg hR)).elim
+    ConcaveOn ℝ s f :=
+  ⟨hs, fun x hx y hy a b ha hb hab =>
+    le_of_tendsto_of_tendsto
+      (((hlim x hx).const_smul a).add ((hlim y hy).const_smul b))
+      (hlim _ (hs hx hy ha hb hab))
+      (Eventually.of_forall fun n => (hconc n).2 hx hy ha hb hab)⟩
 
 /-- Step 1 of Theorem 21.10 ([Johari2007], p. 555): every mechanism `D ∈ 𝒟` yields concave
 price-taking payoffs `t ↦ u (D μ t) - μ * D μ t` on `[0, ∞)`. -/
@@ -469,53 +450,45 @@ private theorem IsRegularMarketClearing.concaveOn_priceTaking {D : ℝ → ℝ �
     (hD : IsRegularMarketClearing D) {μ : ℝ} (hμ : 0 < μ) {u : ℝ → ℝ}
     (hu : IsAdmissibleUtility u) :
     ConcaveOn ℝ (Ici 0) (fun t => u (D μ t) - μ * D μ t) := by
-  have hd0_pos : 0 < D μ 0 + 1 := by linarith [hD.smooth.nonneg μ hμ 0 le_rfl]
-  obtain ⟨θStar, hθStar0, hDStar⟩ := hD.surjective_demand μ hμ (D μ 0 + 1) hd0_pos.le
-  have hθStar_pos : 0 < θStar := lt_of_le_of_ne hθStar0 fun h0 => by
-    rw [← h0] at hDStar; linarith
-  set a := D μ θStar
-  have ha_pos : 0 < a := by rw [show a = D μ 0 + 1 from hDStar]; exact hd0_pos
+  have ha_pos : 0 < D μ 0 + 1 := by linarith [hD.smooth.nonneg μ hμ 0 le_rfl]
+  obtain ⟨θStar, hθStar0, hDStar⟩ := hD.surjective_demand μ hμ (D μ 0 + 1) ha_pos.le
+  have hθStar_pos : 0 < θStar := hθStar0.lt_of_ne fun h0 => by rw [← h0] at hDStar; linarith
   set g : ℝ → ℝ := fun p => D p θStar
+  have hgμ_pos : 0 < g μ := by dsimp only [g]; rw [hDStar]; exact ha_pos
   have hg_cont : ContinuousOn g (Ioi 0) := hD.smooth.continuousOn_price hθStar0
-  have hg_nhds : {p : ℝ | a / 2 < g p} ∈ 𝓝 μ :=
-    (hg_cont.continuousAt (Ioi_mem_nhds hμ)).preimage_mem_nhds (Ioi_mem_nhds (half_lt_self ha_pos))
-  obtain ⟨r, hr_pos, hr_ball⟩ := Metric.mem_nhds_iff.mp hg_nhds
-  set δ := min (r / 2) (μ / 2)
-  have hδ_pos : 0 < δ := lt_min (half_pos hr_pos) (half_pos hμ)
-  have hg_pos_Icc : ∀ p ∈ Icc (μ - δ) (μ + δ), 0 < g p := fun p hp => by
-    have hdist : dist p μ < r := by
-      rw [Real.dist_eq, abs_lt]
-      have hδr : δ ≤ r / 2 := min_le_left _ _
-      exact ⟨by linarith [hp.1], by linarith [hp.2]⟩
-    exact lt_trans (half_pos ha_pos) (hr_ball hdist)
-  have hg_inj : InjOn g (Icc (μ - δ) (μ + δ)) := by
-    intro p₁ hp₁ p₂ hp₂ heq
-    have hp₁_pos : 0 < p₁ := by linarith [hp₁.1, min_le_right (r / 2) (μ / 2)]
-    have hp₂_pos : 0 < p₂ := by linarith [hp₂.1, min_le_right (r / 2) (μ / 2)]
-    have hgp₁ : 0 < g p₁ := hg_pos_Icc p₁ hp₁
-    have huniq := hD.smooth.existsUnique_clearingPrice 2 le_rfl (2 * g p₁) (by positivity)
-      (fun _ => θStar) (fun _ => hθStar0) ⟨0, hθStar_pos.ne'⟩
-    have hsol₁ : 0 < p₁ ∧ ∑ _ : Fin 2, D p₁ θStar = 2 * g p₁ :=
-      ⟨hp₁_pos, by simp only [Fin.sum_univ_two, g]; ring⟩
-    have hsol₂ : 0 < p₂ ∧ ∑ _ : Fin 2, D p₂ θStar = 2 * g p₁ :=
-      ⟨hp₂_pos, by simp only [Fin.sum_univ_two]; change g p₂ + g p₂ = 2 * g p₁; linarith⟩
-    exact huniq.unique hsol₁ hsol₂
+  have hnhds : {p : ℝ | 0 < p ∧ 0 < g p} ∈ 𝓝 μ :=
+    Filter.inter_mem (Ioi_mem_nhds hμ)
+      ((hg_cont.continuousAt (Ioi_mem_nhds hμ)).preimage_mem_nhds (Ioi_mem_nhds hgμ_pos))
+  obtain ⟨r, hr_pos, hr_ball⟩ := Metric.mem_nhds_iff.mp hnhds
+  set δ := r / 2
+  have hδ_pos : 0 < δ := half_pos hr_pos
+  have hIcc_pos : ∀ p ∈ Icc (μ - δ) (μ + δ), 0 < p ∧ 0 < g p := fun p hp =>
+    hr_ball (by
+      rw [Metric.mem_ball, Real.dist_eq, abs_lt]
+      dsimp only [δ] at hp; constructor <;> linarith [hp.1, hp.2])
+  have hg_inj : InjOn g (Icc (μ - δ) (μ + δ)) := fun p₁ hp₁ p₂ hp₂ heq =>
+    (hD.smooth.existsUnique_clearingPrice 2 le_rfl (2 * g p₁) (by linarith [(hIcc_pos p₁ hp₁).2])
+      (fun _ => θStar) (fun _ => hθStar0) ⟨0, hθStar_pos.ne'⟩).unique
+      ⟨(hIcc_pos p₁ hp₁).1, by simp only [Fin.sum_univ_two, g]; ring⟩
+      ⟨(hIcc_pos p₂ hp₂).1, by
+        simp only [Fin.sum_univ_two]; change g p₂ + g p₂ = 2 * g p₁; linarith⟩
+  have hg_mono : StrictMonoOn g (Icc (μ - δ) (μ + δ)) ∨ StrictAntiOn g (Icc (μ - δ) (μ + δ)) :=
+    (hg_cont.mono fun p hp => (hIcc_pos p hp).1).strictMonoOn_of_injOn_Icc' (by linarith) hg_inj
   set bg : ∀ n : ℕ, Fin (n + 2) → ℝ := fun _ _ => θStar
-  set Cseq : ℕ → ℝ := fun n => ((n + 1 : ℕ) : ℝ) * a
-  have hCseq_pos : ∀ n, 0 < Cseq n := fun n => mul_pos (by positivity) ha_pos
+  set Cseq : ℕ → ℝ := fun n => ((n + 1 : ℕ) : ℝ) * g μ
+  have hCseq_pos : ∀ n, 0 < Cseq n := fun n => mul_pos (by positivity) hgμ_pos
   have hconc_n : ∀ n : ℕ, ConcaveOn ℝ (Ici 0)
-      (fun t => marketPayoff D ⟨Cseq n, fun _ => u⟩ (Function.update (bg n) 0 t) 0) := by
-    intro n
-    have h10 : (1 : Fin (n + 2)) ≠ 0 := fun h => by simpa using congrArg Fin.val h
-    exact hD.concaveOn_payoff_nonneg (n + 2) (by omega) (Cseq n) (hCseq_pos n) u hu 0 (bg n)
-      (fun _ => hθStar0) ⟨1, h10, hθStar_pos.ne'⟩
-  refine concaveOn_of_tendsto (convex_Ici 0) hconc_n fun t ht => ?_
-  have ht0 : 0 ≤ t := mem_Ici.mp ht
+      (fun t => marketPayoff D ⟨Cseq n, fun _ => u⟩ (Function.update (bg n) 0 t) 0) := fun n =>
+    hD.concaveOn_payoff_nonneg (n + 2) (by omega) (Cseq n) (hCseq_pos n) u hu 0 (bg n)
+      (fun _ => hθStar0) ⟨Fin.succ 0, Fin.succ_ne_zero 0, hθStar_pos.ne'⟩
+  refine concaveOn_of_tendsto (convex_Ici 0) hconc_n fun t (ht0 : 0 ≤ t) => ?_
   set pseq : ℕ → ℝ := fun n => clearingPrice D (Cseq n) (Function.update (bg n) 0 t)
-  have hsum_upd : ∀ (n : ℕ) (p : ℝ),
-      ∑ r : Fin (n + 2), D p (Function.update (bg n) 0 t r) =
-        D p t + ((n + 1 : ℕ) : ℝ) * g p := by
-    intro n p
+  have hupd0 : ∀ n i, 0 ≤ Function.update (bg n) 0 t i := fun n =>
+    (update_nonneg_and_sum (fun _ => hθStar0) 0 ht0).1
+  have hupd_ne : ∀ n, ∃ i, Function.update (bg n) 0 t i ≠ 0 := fun n =>
+    ⟨Fin.succ 0, by simp [bg, hθStar_pos.ne']⟩
+  have hsum_upd : ∀ n p, ∑ r : Fin (n + 2), D p (Function.update (bg n) 0 t r) =
+      D p t + ((n + 1 : ℕ) : ℝ) * g p := fun n p => by
     rw [Fin.sum_univ_succ]
     simp only [Function.update_self, Function.update_of_ne (Fin.succ_ne_zero _), bg,
       Finset.sum_const, Finset.card_fin, nsmul_eq_mul, g]
@@ -524,70 +497,51 @@ private theorem IsRegularMarketClearing.concaveOn_priceTaking {D : ℝ → ℝ �
     intro ε₀ hε₀
     set ε := min (ε₀ / 2) δ
     have hε_pos : 0 < ε := lt_min (half_pos hε₀) hδ_pos
-    have hε_le_δ : ε ≤ δ := min_le_right _ _
     have hsub_δ : Icc (μ - ε) (μ + ε) ⊆ Icc (μ - δ) (μ + δ) :=
-      Icc_subset_Icc (by linarith) (by linarith)
-    have hsub_Ioi : Icc (μ - ε) (μ + ε) ⊆ Ioi 0 := fun p hp => by
-      have hδ_le : δ ≤ μ / 2 := min_le_right _ _
-      exact mem_Ioi.mpr (by linarith [hp.1])
-    have hH_cont : ∀ n : ℕ, ContinuousOn
-        (fun p => D p t + ((n + 1 : ℕ) : ℝ) * g p) (Icc (μ - ε) (μ + ε)) := fun n =>
-      ((hD.smooth.continuousOn_price ht0).mono hsub_Ioi).add
-        (continuousOn_const.mul (hg_cont.mono hsub_Ioi))
-    have hupd0_n : ∀ (n : ℕ) (i : Fin (n + 2)), 0 ≤ Function.update (bg n) 0 t i := fun n i => by
-      rcases eq_or_ne i 0 with rfl | hi
-      · simpa only [Function.update_self] using ht0
-      · simpa only [Function.update_of_ne hi, bg] using hθStar0
-    have hupd_ne_n : ∀ n : ℕ, ∃ i : Fin (n + 2), Function.update (bg n) 0 t i ≠ 0 := fun n => by
-      have h10 : (1 : Fin (n + 2)) ≠ 0 := fun h => by simpa using congrArg Fin.val h
-      exact ⟨1, by simpa only [Function.update_of_ne h10, bg] using hθStar_pos.ne'⟩
-    have hbet := strict_between_of_continuousOn_injOn hε_pos (hg_cont.mono hsub_Ioi)
-      (hg_inj.mono hsub_δ)
-    -- Name the endpoints `L`, `H` of `[μ - ε, μ + ε]` with `g L < a < g H`.
+      Icc_subset_Icc (by linarith [min_le_right (ε₀ / 2) δ]) (by linarith [min_le_right (ε₀ / 2) δ])
+    have hsub_Ioi : Icc (μ - ε) (μ + ε) ⊆ Ioi 0 := fun p hp => (hIcc_pos p (hsub_δ hp)).1
+    have hL_mem : μ - ε ∈ Icc (μ - δ) (μ + δ) := hsub_δ ⟨le_rfl, by linarith⟩
+    have hM_mem : μ ∈ Icc (μ - δ) (μ + δ) := hsub_δ ⟨by linarith, by linarith⟩
+    have hR_mem : μ + ε ∈ Icc (μ - δ) (μ + δ) := hsub_δ ⟨by linarith, le_rfl⟩
     obtain ⟨L, H, hLH, hL_lt, hH_gt⟩ :
-        ∃ L H, uIcc L H = Icc (μ - ε) (μ + ε) ∧ g L < a ∧ a < g H := by
-      rcases hbet with ⟨hL_lt, hR_gt⟩ | ⟨hR_lt, hL_gt⟩
-      · exact ⟨μ - ε, μ + ε, uIcc_of_le (by linarith), hL_lt, hR_gt⟩
-      · exact ⟨μ + ε, μ - ε, uIcc_of_ge (by linarith), hR_lt, hL_gt⟩
-    have hH_mem : H ∈ Icc (μ - ε) (μ + ε) := by
-      rw [← hLH]
-      exact right_mem_uIcc
-    obtain ⟨N, hN⟩ := exists_nat_gt (D L t / (a - g L))
+        ∃ L H, uIcc L H = Icc (μ - ε) (μ + ε) ∧ g L < g μ ∧ g μ < g H := by
+      rcases hg_mono with hm | ha
+      · exact ⟨μ - ε, μ + ε, uIcc_of_le (by linarith),
+          hm hL_mem hM_mem (by linarith), hm hM_mem hR_mem (by linarith)⟩
+      · exact ⟨μ + ε, μ - ε, uIcc_of_ge (by linarith),
+          ha hM_mem hR_mem (by linarith), ha hL_mem hM_mem (by linarith)⟩
+    obtain ⟨N, hN⟩ := exists_nat_gt (D L t / (g μ - g L))
     refine ⟨N, fun n hn => ?_⟩
-    have hn_gt : D L t / (a - g L) < ((n + 1 : ℕ) : ℝ) := by
-      have : (N : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
-      push_cast; linarith
     have hlow : D L t + ((n + 1 : ℕ) : ℝ) * g L ≤ Cseq n := by
-      have hmul := (div_lt_iff₀ (sub_pos.mpr hL_lt)).mp hn_gt
+      have hn_gt : D L t / (g μ - g L) < ((n + 1 : ℕ) : ℝ) := by
+        have : (N : ℝ) ≤ n := by exact_mod_cast hn
+        push_cast; linarith
+      have := (div_lt_iff₀ (sub_pos.2 hL_lt)).1 hn_gt
       dsimp only [Cseq]; nlinarith
     have hhigh : Cseq n ≤ D H t + ((n + 1 : ℕ) : ℝ) * g H := by
-      have hDt : 0 ≤ D H t := hD.smooth.nonneg _ (hsub_Ioi hH_mem) t ht0
+      have hDt : 0 ≤ D H t := hD.smooth.nonneg _ (hsub_Ioi (hLH ▸ right_mem_uIcc)) t ht0
       dsimp only [Cseq]; nlinarith
-    have hH_cont_uIcc : ContinuousOn (fun p => D p t + ((n + 1 : ℕ) : ℝ) * g p) (uIcc L H) := by
-      rw [hLH]
-      exact hH_cont n
-    obtain ⟨q, hq_mem, hq_eq⟩ := intermediate_value_uIcc hH_cont_uIcc (mem_uIcc_of_le hlow hhigh)
+    have hH_cont : ContinuousOn (fun p => D p t + ((n + 1 : ℕ) : ℝ) * g p) (uIcc L H) :=
+      hLH.symm ▸ (((hD.smooth.continuousOn_price ht0).mono hsub_Ioi).add
+        (continuousOn_const.mul (hg_cont.mono hsub_Ioi)))
+    obtain ⟨q, hq_mem, hq_eq⟩ := intermediate_value_uIcc hH_cont (mem_uIcc_of_le hlow hhigh)
     rw [hLH] at hq_mem
-    have hp_eq : pseq n = q := by
-      rw [hD.smooth.clearingPrice_eq_iff (by simp) (hCseq_pos n) (hupd0_n n) (hupd_ne_n n)]
-      exact ⟨hsub_Ioi hq_mem, (hsum_upd n q).trans hq_eq⟩
+    have hp_eq : pseq n = q :=
+      (hD.smooth.clearingPrice_eq_iff (by simp) (hCseq_pos n) (hupd0 n) (hupd_ne n)).2
+        ⟨hsub_Ioi hq_mem, (hsum_upd n q).trans hq_eq⟩
     rw [hp_eq, Real.dist_eq, abs_lt]
-    have : ε ≤ ε₀ / 2 := min_le_left _ _
-    exact ⟨by linarith [hq_mem.1], by linarith [hq_mem.2]⟩
+    exact ⟨by linarith [hq_mem.1, min_le_left (ε₀ / 2) δ],
+      by linarith [hq_mem.2, min_le_left (ε₀ / 2) δ]⟩
   have hD_tendsto : Tendsto (fun n => D (pseq n) t) atTop (𝓝 (D μ t)) :=
     ((hD.smooth.continuousOn_price ht0).continuousAt (Ioi_mem_nhds hμ)).tendsto.comp hp_tendsto
-  have hp_pos_ev : ∀ᶠ n in atTop, 0 < pseq n := hp_tendsto.eventually (Ioi_mem_nhds hμ)
-  have hD_mem_ev : ∀ᶠ n in atTop, D (pseq n) t ∈ Ici (0 : ℝ) :=
-    hp_pos_ev.mono fun n hn => hD.smooth.nonneg (pseq n) hn t ht0
-  have hu_tendsto : Tendsto (fun n => u (D (pseq n) t)) atTop (𝓝 (u (D μ t))) := by
-    have hnhds : Tendsto (fun n => D (pseq n) t) atTop (𝓝[Ici 0] (D μ t)) :=
-      tendsto_nhdsWithin_iff.mpr ⟨hD_tendsto, hD_mem_ev⟩
-    exact (hu.continuousOn (D μ t) (hD.smooth.nonneg μ hμ t ht0)).tendsto.comp hnhds
+  have hu_tendsto : Tendsto (fun n => u (D (pseq n) t)) atTop (𝓝 (u (D μ t))) :=
+    (hu.continuousOn (D μ t) (hD.smooth.nonneg μ hμ t ht0)).tendsto.comp <|
+      tendsto_nhdsWithin_iff.2 ⟨hD_tendsto,
+        (hp_tendsto.eventually (Ioi_mem_nhds hμ)).mono fun n hn =>
+          hD.smooth.nonneg (pseq n) hn t ht0⟩
   have hpay_eq : (fun n => marketPayoff D ⟨Cseq n, fun _ => u⟩
-      (Function.update (bg n) 0 t) 0) =
-      fun n => u (D (pseq n) t) - pseq n * D (pseq n) t := by
-    funext n
-    simp only [marketPayoff_apply, marketAllocation_apply, Function.update_self, pseq]
+      (Function.update (bg n) 0 t) 0) = fun n => u (D (pseq n) t) - pseq n * D (pseq n) t := by
+    funext n; simp only [marketPayoff_apply, marketAllocation_apply, Function.update_self, pseq]
   rw [hpay_eq]
   exact hu_tendsto.sub (hp_tendsto.mul hD_tendsto)
 
@@ -596,30 +550,20 @@ private theorem IsRegularMarketClearing.concaveOn_priceTaking {D : ℝ → ℝ �
 private theorem eq_affine_of_concaveOn_convexOn_Ici {f : ℝ → ℝ}
     (hconc : ConcaveOn ℝ (Ici 0) f) (hconv : ConvexOn ℝ (Ici 0) f) {θ : ℝ} (hθ : 0 ≤ θ) :
     f θ = (f 1 - f 0) * θ + f 0 := by
-  rcases le_or_gt θ 1 with hle1 | hgt1
-  · have hcomb : (1 - θ) • (0 : ℝ) + θ • (1 : ℝ) = θ := by simp only [smul_eq_mul]; ring
-    have h1 := hconc.2 (le_rfl : (0 : ℝ) ∈ Ici 0) (zero_le_one : (1 : ℝ) ∈ Ici 0)
-      (sub_nonneg.mpr hle1) hθ (by ring)
-    have h2 := hconv.2 (le_rfl : (0 : ℝ) ∈ Ici 0) (zero_le_one : (1 : ℝ) ∈ Ici 0)
-      (sub_nonneg.mpr hle1) hθ (by ring)
-    rw [hcomb] at h1 h2
-    simp only [smul_eq_mul] at h1 h2
+  have heq : ∀ {z a : ℝ}, 0 ≤ z → 0 ≤ a → a ≤ 1 →
+      f (a * z) = (1 - a) * f 0 + a * f z := fun {z a} hz ha ha1 => by
+    have h1 := hconc.2 (le_rfl : (0 : ℝ) ∈ Ici 0) hz (sub_nonneg.2 ha1) ha (by ring)
+    have h2 := hconv.2 (le_rfl : (0 : ℝ) ∈ Ici 0) hz (sub_nonneg.2 ha1) ha (by ring)
+    simp only [smul_eq_mul, mul_zero, zero_add] at h1 h2
     linarith
-  · have hθ_pos : 0 < θ := lt_trans zero_lt_one hgt1
-    have hinv_le : 1 / θ ≤ 1 := (div_le_one hθ_pos).mpr hgt1.le
-    have hcomb : (1 - 1 / θ) • (0 : ℝ) + (1 / θ) • θ = 1 := by
-      simp only [smul_eq_mul, mul_zero, zero_add, one_div, inv_mul_cancel₀ hθ_pos.ne']
-    have h1 := hconc.2 (le_rfl : (0 : ℝ) ∈ Ici 0) (hθ : θ ∈ Ici 0)
-      (sub_nonneg.mpr hinv_le) (div_nonneg zero_le_one hθ) (by ring)
-    have h2 := hconv.2 (le_rfl : (0 : ℝ) ∈ Ici 0) (hθ : θ ∈ Ici 0)
-      (sub_nonneg.mpr hinv_le) (div_nonneg zero_le_one hθ) (by ring)
-    rw [hcomb] at h1 h2
-    simp only [smul_eq_mul] at h1 h2
-    have hm1 := mul_le_mul_of_nonneg_left h1 hθ
-    have hm2 := mul_le_mul_of_nonneg_left h2 hθ
-    have hdist1 : θ * ((1 - 1 / θ) * f 0 + 1 / θ * f θ) = (θ - 1) * f 0 + f θ := by
-      field_simp [hθ_pos.ne']
-    rw [hdist1] at hm1 hm2
+  rcases le_or_gt θ 1 with hle1 | hgt1
+  · linarith [show f θ = (1 - θ) * f 0 + θ * f 1 by
+      simpa only [mul_one] using heq zero_le_one hθ hle1]
+  · have hθ_pos : 0 < θ := zero_lt_one.trans hgt1
+    have h1 := heq hθ (by positivity : 0 ≤ 1 / θ) ((div_le_one hθ_pos).2 hgt1.le)
+    rw [one_div, inv_mul_cancel₀ hθ_pos.ne'] at h1
+    have hmul := congrArg (θ * ·) h1
+    field_simp [hθ_pos.ne'] at hmul
     linarith
 
 /-- Step 2 of Theorem 21.10 ([Johari2007], p. 555): for every `p > 0` and `θ ≥ 0`,
@@ -627,17 +571,13 @@ private theorem eq_affine_of_concaveOn_convexOn_Ici {f : ℝ → ℝ}
 private theorem IsRegularMarketClearing.demand_eq_mul_unit {D : ℝ → ℝ → ℝ}
     (hD : IsRegularMarketClearing D) {p : ℝ} (hp : 0 < p) :
     0 < D p 1 ∧ ∀ θ, 0 ≤ θ → D p θ = θ * D p 1 := by
-  have hconc1 : ConcaveOn ℝ (Ici 0) (D p) := by
-    have h :=
-      hD.concaveOn_priceTaking hp (KellyGame.isAdmissibleUtility_linear (by linarith : 0 < p + 1))
-    simpa only [show ∀ t, (p + 1) * D p t - p * D p t = D p t from fun t => by ring] using h
-  have hconv1 : ConvexOn ℝ (Ici 0) (D p) := by
-    -- the payoff `(p / 2) D - p D = -(p / 2) D` is concave, so `D = (2 / p) • -(that)` is convex
-    have h := hD.concaveOn_priceTaking hp (KellyGame.isAdmissibleUtility_linear (half_pos hp))
-    refine (h.neg.smul (by positivity : 0 ≤ 2 / p)).congr fun t _ => ?_
-    simp only [smul_eq_mul, Pi.neg_apply]
-    rw [div_mul_eq_mul_div, div_eq_iff hp.ne']
-    ring
+  have hconc1 : ConcaveOn ℝ (Ici 0) (D p) :=
+    (hD.concaveOn_priceTaking hp
+      (KellyGame.isAdmissibleUtility_linear (by linarith : 0 < p + 1))).congr fun t _ => by ring
+  have hconv1 : ConvexOn ℝ (Ici 0) (D p) :=
+    ((hD.concaveOn_priceTaking hp (KellyGame.isAdmissibleUtility_linear (half_pos hp))).neg.smul
+      (by positivity : 0 ≤ 2 / p)).congr fun t _ => by
+        simp only [smul_eq_mul, Pi.neg_apply]; field_simp [hp.ne']; ring
   have haff : ∀ θ, 0 ≤ θ → D p θ = (D p 1 - D p 0) * θ + D p 0 :=
     fun θ hθ => eq_affine_of_concaveOn_convexOn_Ici hconc1 hconv1 hθ
   set a := D p 1 - D p 0
@@ -646,37 +586,28 @@ private theorem IsRegularMarketClearing.demand_eq_mul_unit {D : ℝ → ℝ → 
   have ha0 : 0 ≤ a := by
     by_contra hlt
     push Not at hlt
-    set t := (b + 1) / (-a)
-    have ht_pos : 0 < t := div_pos (by linarith) (by linarith)
-    have hnonneg := hD.smooth.nonneg p hp t ht_pos.le
-    rw [haff t ht_pos.le] at hnonneg
-    have hval : a * t + b = -1 := by
-      dsimp only [t]
-      field_simp [hlt.ne, neg_ne_zero.mpr hlt.ne]
-      ring
+    have ht : 0 ≤ (b + 1) / (-a) := div_nonneg (by linarith) (by linarith)
+    have hnn := hD.smooth.nonneg p hp _ ht
+    rw [haff _ ht] at hnn
+    have : a * ((b + 1) / (-a)) + b = -1 := by field_simp [hlt.ne]; ring
     linarith
   obtain ⟨θ₀, hθ₀, hd0⟩ := hD.surjective_demand p hp 0 le_rfl
   rw [haff θ₀ hθ₀] at hd0
   have hb_eq : b = 0 := by linarith [mul_nonneg ha0 hθ₀]
-  have ha_eq : a = D p 1 := by simp only [a, b, hb_eq, sub_zero]
+  have ha_eq : a = D p 1 := by dsimp only [a, b] at hb_eq ⊢; linarith
   obtain ⟨θ₁, hθ₁, hd1⟩ := hD.surjective_demand p hp 1 zero_le_one
   rw [haff θ₁ hθ₁, hb_eq, add_zero, ha_eq] at hd1
   have hDp1_pos : 0 < D p 1 := (hD.smooth.nonneg p hp 1 zero_le_one).lt_of_ne fun h0 => by
     simp [← h0] at hd1
-  refine ⟨hDp1_pos, fun θ hθ => ?_⟩
-  rw [haff θ hθ, hb_eq, add_zero, ha_eq, mul_comm]
+  exact ⟨hDp1_pos, fun θ hθ => by rw [haff θ hθ, hb_eq, ha_eq]; ring⟩
 
 private theorem convexOn_payment_of_payoff {s : Set ℝ} (hs : Convex ℝ s) {a w : ℝ → ℝ}
     (hconc : ∀ n : ℕ, ConcaveOn ℝ s (fun t => 1 / ((n : ℝ) + 1) * a t - w t)) :
-    ConvexOn ℝ s w := by
-  have hneg : ConcaveOn ℝ s (fun t => -w t) := by
-    refine concaveOn_of_tendsto hs hconc fun t _ => ?_
-    have hk : Tendsto (fun n : ℕ => (1 : ℝ) / ((n : ℝ) + 1)) atTop (𝓝 0) :=
-      tendsto_one_div_add_atTop_nhds_zero_nat
-    have hmul := hk.mul_const (a t)
-    rw [zero_mul] at hmul
-    simpa only [zero_sub] using hmul.sub_const (w t)
-  exact hneg.neg.congr fun t _ => neg_neg (w t)
+    ConvexOn ℝ s w :=
+  (concaveOn_of_tendsto hs hconc fun t _ => by
+    simpa only [zero_mul, zero_sub] using
+      (tendsto_one_div_add_atTop_nhds_zero_nat.mul_const (a t)).sub_const (w t)).neg.congr
+    fun t _ => neg_neg (w t)
 
 /-- Step 4 of Theorem 21.10 ([Johari2007], p. 556): user `r`'s equilibrium payment
 `p_D(θ) D(p_D(θ), θ_r)` is convex in `θ_r`. -/
@@ -712,213 +643,159 @@ private noncomputable def priceScale (D : ℝ → ℝ → ℝ) (p : ℝ) : ℝ :
 private noncomputable def invPriceScale (D : ℝ → ℝ → ℝ) (μ : ℝ) : ℝ :=
   clearingPrice D 1 ![μ, 0]
 
+private theorem IsRegularMarketClearing.priceScale_pos {D : ℝ → ℝ → ℝ}
+    (hD : IsRegularMarketClearing D) {p : ℝ} (hp : 0 < p) : 0 < priceScale D p :=
+  inv_pos.mpr (hD.demand_eq_mul_unit hp).1
+
+private theorem IsRegularMarketClearing.demand_eq_div_priceScale {D : ℝ → ℝ → ℝ}
+    (hD : IsRegularMarketClearing D) {p : ℝ} (hp : 0 < p) {θ : ℝ} (hθ : 0 ≤ θ) :
+    D p θ = θ / priceScale D p := by
+  rw [(hD.demand_eq_mul_unit hp).2 θ hθ, div_eq_mul_inv, priceScale, inv_inv]
+
 private theorem IsRegularMarketClearing.clearingPrice_eq_iff_priceScale {ι : Type*} [Fintype ι]
     {D : ℝ → ℝ → ℝ} (hD : IsRegularMarketClearing D) (hcard : 2 ≤ Fintype.card ι)
     {C : ℝ} (hC : 0 < C) {θ : ι → ℝ} (hθ : ∀ i, 0 ≤ θ i) (hne : ∃ i, θ i ≠ 0) {p : ℝ} :
     clearingPrice D C θ = p ↔ 0 < p ∧ priceScale D p = (∑ i, θ i) / C := by
-  classical
-  have hD_eq : ∀ q, 0 < q → ∀ t, 0 ≤ t → D q t = t / priceScale D q := by
-    intro q hq t ht
-    rw [(hD.demand_eq_mul_unit hq).2 t ht, div_eq_mul_inv, priceScale, inv_inv]
-  obtain ⟨i₀, hi₀⟩ := hne
-  have hW_pos : 0 < ∑ i, θ i :=
-    Finset.sum_pos' (fun i _ => hθ i) ⟨i₀, Finset.mem_univ _, (hθ i₀).lt_of_ne' hi₀⟩
-  rw [hD.smooth.clearingPrice_eq_iff hcard hC hθ ⟨i₀, hi₀⟩]
-  refine ⟨fun ⟨hp, hsum⟩ => ⟨hp, ?_⟩, fun ⟨hp, hBp⟩ => ⟨hp, ?_⟩⟩
-  · have hsum' : ∑ i, θ i / priceScale D p = C := by
-      simpa only [← hD_eq p hp _ (hθ _)] using hsum
-    rw [← Finset.sum_div] at hsum'
-    have hBp_pos : 0 < priceScale D p := inv_pos.mpr (hD.demand_eq_mul_unit hp).1
-    have hBp_ne : priceScale D p ≠ 0 := hBp_pos.ne'
-    field_simp [hBp_ne, hC.ne'] at hsum' ⊢
-    linarith
-  · have hsum' : ∑ i, D p (θ i) = (∑ i, θ i) / priceScale D p := by
-      rw [Finset.sum_div]
-      exact Finset.sum_congr rfl fun i _ => hD_eq p hp (θ i) (hθ i)
-    rw [hsum', hBp, div_div_cancel₀ hW_pos.ne']
+  have hW_pos := sum_pos_of_nonneg_exists_ne_zero hθ hne
+  rw [hD.smooth.clearingPrice_eq_iff hcard hC hθ hne]
+  refine and_congr_right fun hp => ?_
+  have hsum_eq : ∑ i, D p (θ i) = (∑ i, θ i) / priceScale D p := by
+    rw [Finset.sum_div]
+    exact Finset.sum_congr rfl fun i _ => hD.demand_eq_div_priceScale hp (hθ i)
+  rw [hsum_eq, div_eq_iff (hD.priceScale_pos hp).ne', eq_div_iff hC.ne', mul_comm C]
+  exact eq_comm
 
 private theorem vec2_zero_nonneg_and_ne {x : ℝ} (hx : 0 < x) :
     (∀ i : Fin 2, 0 ≤ (![x, 0] : Fin 2 → ℝ) i) ∧ ∃ i : Fin 2, (![x, 0] : Fin 2 → ℝ) i ≠ 0 :=
-  ⟨fun i => by fin_cases i <;> simp [hx.le],
-    ⟨0, by simp [hx.ne']⟩⟩
+  ⟨fun i => by fin_cases i <;> simp [hx.le], ⟨0, by simp [hx.ne']⟩⟩
 
-private theorem update_nonneg_and_sum {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {θ : ι → ℝ} (hθ : ∀ j, 0 ≤ θ j) (i : ι) {t : ℝ} (ht : 0 ≤ t) :
-    (∀ j, 0 ≤ Function.update θ i t j) ∧
-      ∑ j, Function.update θ i t j = t + ∑ j ∈ Finset.univ.erase i, θ j := by
-  refine ⟨fun j => by by_cases hj : j = i <;> simp [hj, ht, hθ], ?_⟩
-  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i), Function.update_self]
-  exact congrArg (t + ·) (Finset.sum_congr rfl fun j hj =>
-    Function.update_of_ne (Finset.ne_of_mem_erase hj) _ _)
+private theorem IsRegularMarketClearing.invPriceScale_spec {D : ℝ → ℝ → ℝ}
+    (hD : IsRegularMarketClearing D) {μ : ℝ} (hμ : 0 < μ) :
+    0 < invPriceScale D μ ∧ priceScale D (invPriceScale D μ) = μ := by
+  obtain ⟨hθ0, hne⟩ := vec2_zero_nonneg_and_ne hμ
+  simpa only [Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one, add_zero, div_one]
+    using (hD.clearingPrice_eq_iff_priceScale le_rfl zero_lt_one hθ0 hne
+      (p := invPriceScale D μ)).1 rfl
+
+private theorem IsRegularMarketClearing.invPriceScale_priceScale {D : ℝ → ℝ → ℝ}
+    (hD : IsRegularMarketClearing D) {p : ℝ} (hp : 0 < p) :
+    invPriceScale D (priceScale D p) = p := by
+  obtain ⟨hθ0, hne⟩ := vec2_zero_nonneg_and_ne (hD.priceScale_pos hp)
+  exact (hD.clearingPrice_eq_iff_priceScale le_rfl zero_lt_one hθ0 hne).2 ⟨hp, by simp⟩
+
+private theorem IsRegularMarketClearing.clearingPrice_eq_invPriceScale {ι : Type*} [Fintype ι]
+    {D : ℝ → ℝ → ℝ} (hD : IsRegularMarketClearing D) (hcard : 2 ≤ Fintype.card ι)
+    {C : ℝ} (hC : 0 < C) {θ : ι → ℝ} (hθ : ∀ i, 0 ≤ θ i) (hne : ∃ i, θ i ≠ 0) :
+    clearingPrice D C θ = invPriceScale D ((∑ i, θ i) / C) :=
+  (hD.clearingPrice_eq_iff_priceScale hcard hC hθ hne).2 <|
+    hD.invPriceScale_spec (div_pos (sum_pos_of_nonneg_exists_ne_zero hθ hne) hC)
+
+/-- **Proportional market-clearing allocation** ([Johari2007], §21.3, Eq. (21.29)): every
+mechanism `D ∈ 𝒟` allocates the resource in exact proportion to the bids `θ` at market clearing,
+matching `KellyGame.allocation`. -/
+theorem IsRegularMarketClearing.marketAllocation_eq_kellyAllocation {ι : Type*} [Fintype ι]
+    {D : ℝ → ℝ → ℝ} (hD : IsRegularMarketClearing D) (hcard : 2 ≤ Fintype.card ι)
+    {G : KellyGame ι} (hC : 0 < G.capacity) {θ : ι → ℝ}
+    (hθ : ∀ i, 0 ≤ θ i) (hne : ∃ i, θ i ≠ 0) :
+    marketAllocation D G.capacity θ = G.allocation θ := by
+  have hp_pos := hD.smooth.clearingPrice_pos hcard hC hθ hne
+  have hBp_eq := ((hD.clearingPrice_eq_iff_priceScale hcard hC hθ hne).1 rfl).2
+  have hW_pos := sum_pos_of_nonneg_exists_ne_zero hθ hne
+  funext i
+  rw [marketAllocation_apply, hD.demand_eq_div_priceScale hp_pos (hθ i), hBp_eq,
+    KellyGame.allocation]
+  field_simp [hC.ne', hW_pos.ne']
 
 private theorem IsRegularMarketClearing.priceScale_props {D : ℝ → ℝ → ℝ}
     (hD : IsRegularMarketClearing D) :
-    BijOn (priceScale D) (Ioi 0) (Ioi 0) ∧
     ConcaveOn ℝ (Ioi 0) (priceScale D) ∧
     StrictMonoOn (priceScale D) (Ioi 0) ∧
     DifferentiableOn ℝ (priceScale D) (Ioi 0) ∧
-    (∀ p, 0 < p → ∀ θ, 0 ≤ θ → D p θ = θ / priceScale D p) ∧
-    (∀ p, 0 < p → invPriceScale D (priceScale D p) = p) ∧
-    (∀ μ, 0 < μ → priceScale D (invPriceScale D μ) = μ ∧ 0 < invPriceScale D μ) ∧
     ConvexOn ℝ (Ioi 0) (invPriceScale D) ∧
     StrictMonoOn (invPriceScale D) (Ioi 0) ∧
     DifferentiableOn ℝ (invPriceScale D) (Ioi 0) ∧
     (∀ μ, 0 < μ → invPriceScale D μ ≤ μ * deriv (invPriceScale D) μ) := by
   set B := priceScale D
   set Λ := invPriceScale D
-  have hB_pos : ∀ p, 0 < p → 0 < B p := fun p hp =>
-    inv_pos.mpr (hD.demand_eq_mul_unit hp).1
-  have hD_eq : ∀ p, 0 < p → ∀ θ, 0 ≤ θ → D p θ = θ / B p := by
-    intro p hp θ hθ
-    rw [(hD.demand_eq_mul_unit hp).2 θ hθ, div_eq_mul_inv]
-    dsimp only [B, priceScale]
-    rw [inv_inv]
   have hB_diff_at : ∀ p, 0 < p → DifferentiableAt ℝ B p := fun p hp =>
-    (hD.smooth.differentiableAt_price_of_pos hp zero_lt_one).inv
-      (hD.demand_eq_mul_unit hp).1.ne'
-  have hB_diff : DifferentiableOn ℝ B (Ioi 0) :=
-    fun p hp => (hB_diff_at p hp).differentiableWithinAt
-  have hΛ_spec : ∀ μ, 0 < μ → 0 < Λ μ ∧ B (Λ μ) = μ := fun μ hμ => by
-    obtain ⟨hθ0, hne⟩ := vec2_zero_nonneg_and_ne hμ
-    simpa only [Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one, add_zero, div_one]
-      using (hD.clearingPrice_eq_iff_priceScale le_rfl zero_lt_one hθ0 hne (p := Λ μ)).mp rfl
-  have hΛB : ∀ p, 0 < p → Λ (B p) = p := fun p hp => by
-    obtain ⟨hθ0, hne⟩ := vec2_zero_nonneg_and_ne (hB_pos p hp)
-    exact (hD.clearingPrice_eq_iff_priceScale le_rfl zero_lt_one hθ0 hne).mpr
-      ⟨hp, by simp [B]⟩
-  have hB_bij : BijOn B (Ioi 0) (Ioi 0) :=
-    ⟨fun p hp => hB_pos p hp,
-      fun p₁ hp₁ p₂ hp₂ heq => by rw [← hΛB p₁ hp₁, ← hΛB p₂ hp₂, heq],
-      fun μ hμ => ⟨Λ μ, (hΛ_spec μ hμ).1, (hΛ_spec μ hμ).2⟩⟩
-  have hpay_formula : ∀ {C : ℝ}, 0 < C → ∀ {θ : Fin 2 → ℝ} (t : ℝ),
-      0 ≤ t → 0 ≤ θ 1 → 0 < t + θ 1 →
-      clearingPrice D C (Function.update θ 0 t) *
-        marketAllocation D C (Function.update θ 0 t) 0 =
-        C * (t / (t + θ 1)) * Λ ((t + θ 1) / C) := by
-    intro C hC θ t ht0 hθ1 hsum_pos
-    set θ' := Function.update θ 0 t
-    have hθ'_nonneg : ∀ i : Fin 2, 0 ≤ θ' i := fun i => by fin_cases i <;> simp [θ', ht0, hθ1]
-    have hsum_θ' : ∑ i : Fin 2, θ' i = t + θ 1 := by simp [Fin.sum_univ_two, θ']
-    obtain ⟨i₀, -, hi₀⟩ := Finset.exists_ne_zero_of_sum_ne_zero (hsum_θ'.symm ▸ hsum_pos.ne')
-    have hθ'_ne : ∃ i : Fin 2, θ' i ≠ 0 := ⟨i₀, hi₀⟩
-    set μ := (t + θ 1) / C
-    have hμ_pos : 0 < μ := div_pos hsum_pos hC
-    have hp_eq : clearingPrice D C θ' = Λ μ := by
-      rw [hD.clearingPrice_eq_iff_priceScale le_rfl hC hθ'_nonneg hθ'_ne, hsum_θ']
-      exact ⟨(hΛ_spec μ hμ_pos).1, (hΛ_spec μ hμ_pos).2⟩
-    have halloc_eq : marketAllocation D C θ' 0 = C * (t / (t + θ 1)) := by
-      simp only [marketAllocation_apply, hp_eq, θ', Function.update_self]
-      rw [hD_eq (Λ μ) (hΛ_spec μ hμ_pos).1 t ht0, (hΛ_spec μ hμ_pos).2]
-      dsimp only [μ]
-      field_simp [hC.ne', hsum_pos.ne']
-    rw [hp_eq, halloc_eq]
+    (hD.smooth.differentiableAt_price_of_pos hp zero_lt_one).inv (hD.demand_eq_mul_unit hp).1.ne'
+  have hpay (S t : ℝ) (hS : 0 ≤ S) (ht : 0 ≤ t) (htS : 0 < t + S) :
+      clearingPrice D 1 (Function.update (![0, S] : Fin 2 → ℝ) 0 t) *
+        marketAllocation D 1 (Function.update (![0, S] : Fin 2 → ℝ) 0 t) 0 =
+        t / (t + S) * Λ (t + S) := by
+    have h0 : ∀ i : Fin 2, 0 ≤ Function.update (![0, S] : Fin 2 → ℝ) 0 t i := fun i => by
+      fin_cases i <;> simp [ht, hS]
+    have hsum : ∑ i : Fin 2, Function.update (![0, S] : Fin 2 → ℝ) 0 t i = t + S := by
+      simp [Fin.sum_univ_two]
+    obtain ⟨i₀, -, hi₀⟩ := Finset.exists_ne_zero_of_sum_ne_zero (hsum.symm ▸ htS.ne')
+    rw [hD.clearingPrice_eq_invPriceScale le_rfl zero_lt_one h0 ⟨i₀, hi₀⟩,
+      congrFun (hD.marketAllocation_eq_kellyAllocation (G := ⟨1, fun _ => id⟩)
+        le_rfl zero_lt_one h0 ⟨i₀, hi₀⟩) 0]
+    simp only [KellyGame.allocation, Function.update_self, hsum, one_mul, div_one, Λ]
     ring
-  have hΛ_conv : ConvexOn ℝ (Ioi 0) Λ := by
-    refine (hD.convexOn_payment_pos le_rfl zero_lt_one 0 (θ := ![0, 0]) fun s hs => by
+  have hΛ_conv : ConvexOn ℝ (Ioi 0) Λ :=
+    (hD.convexOn_payment_pos le_rfl zero_lt_one 0 (θ := ![0, 0]) fun s hs => by
       fin_cases s
       · exact absurd rfl hs
-      · rfl).congr fun t ht => ?_
-    have ht_pos : 0 < t := mem_Ioi.mp ht
-    simpa only [Matrix.cons_val_one, Matrix.cons_val_zero, add_zero, div_self ht_pos.ne',
-      one_mul, div_one] using hpay_formula zero_lt_one (θ := ![0, 0]) t ht_pos.le le_rfl
-      (by simp [ht_pos])
-  have hsecant_mono : ∀ μ₁ μ₂, 0 < μ₁ → μ₁ < μ₂ → Λ μ₁ / μ₁ ≤ Λ μ₂ / μ₂ := by
-    intro μ₁ μ₂ hμ₁ hlt
+      · rfl).congr fun t (ht : 0 < t) => by
+        simpa only [add_zero, div_self ht.ne', one_mul] using hpay 0 t le_rfl ht.le (by linarith)
+  have hsecant_mono : MonotoneOn (fun y => Λ y / y) (Ioi 0) := by
+    intro μ₁ (hμ₁ : 0 < μ₁) μ₂ _ hle
+    rcases hle.eq_or_lt with rfl | hlt
+    · exact le_rfl
     set S := μ₁ / 2
-    have hS_pos : 0 < S := half_pos hμ₁
-    set t₂ := μ₂ - S
-    have hS_lt_t₂ : S < t₂ := by dsimp only [S, t₂]; linarith
-    have ht₂_pos : 0 < t₂ := lt_trans hS_pos hS_lt_t₂
+    have hS : 0 < S := half_pos hμ₁
     have hconv_w := hD.convexOn_payment_nonneg le_rfl zero_lt_one 0 (θ := ![0, S])
-      (fun s => by fin_cases s <;> simp [hS_pos.le])
-      ⟨1, by decide, by simp [hS_pos.ne']⟩
-    set w : ℝ → ℝ := fun t => clearingPrice D 1 (Function.update (![0, S] : Fin 2 → ℝ) 0 t) *
-      marketAllocation D 1 (Function.update (![0, S] : Fin 2 → ℝ) 0 t) 0
-    have hw_eq : ∀ t, 0 ≤ t → w t = (t / (t + S)) * Λ (t + S) := by
-      intro t ht0
-      have hf := hpay_formula zero_lt_one (θ := ![0, S]) t ht0 hS_pos.le
-        (by simp only [Matrix.cons_val_one, Matrix.cons_val_zero]; linarith)
-      simpa only [Matrix.cons_val_one, Matrix.cons_val_zero, one_mul, div_one, w] using hf
-    have hw0 : w 0 = 0 := by simp [hw_eq 0 le_rfl]
-    have hratio_le : S / t₂ ≤ 1 := (div_le_one ht₂_pos).mpr hS_lt_t₂.le
-    have hcomb : (1 - S / t₂) • (0 : ℝ) + (S / t₂) • t₂ = S := by
-      simp only [smul_eq_mul, mul_zero, zero_add, div_mul_cancel₀ _ ht₂_pos.ne']
-    have hineq := hconv_w.2 (le_rfl : (0 : ℝ) ∈ Ici 0) (ht₂_pos.le : t₂ ∈ Ici 0)
-      (sub_nonneg.mpr hratio_le) (div_nonneg hS_pos.le ht₂_pos.le) (by ring)
-    change w ((1 - S / t₂) • (0 : ℝ) + (S / t₂) • t₂) ≤
-      (1 - S / t₂) • w 0 + (S / t₂) • w t₂ at hineq
-    rw [hcomb, hw0, hw_eq S hS_pos.le, hw_eq t₂ ht₂_pos.le] at hineq
-    simp only [smul_eq_mul, mul_zero, zero_add] at hineq
-    have hsum1 : S + S = μ₁ := add_halves μ₁
-    have hsum2 : t₂ + S = μ₂ := sub_add_cancel μ₂ S
-    rw [hsum1, hsum2] at hineq
-    have hlhs : S / μ₁ * Λ μ₁ = S * (Λ μ₁ / μ₁) := by ring
-    have hrhs : S / t₂ * (t₂ / μ₂ * Λ μ₂) = S * (Λ μ₂ / μ₂) := by
-      field_simp [ht₂_pos.ne', (lt_trans hμ₁ hlt).ne']
-    rw [hlhs, hrhs] at hineq
-    exact le_of_mul_le_mul_left hineq hS_pos
-  have hΛ_mono : StrictMonoOn Λ (Ioi 0) := by
-    intro μ₁ hμ₁ μ₂ _ hlt
-    have hsec := hsecant_mono μ₁ μ₂ hμ₁ hlt
-    have hΛ₁_pos : 0 < Λ μ₁ := (hΛ_spec μ₁ hμ₁).1
-    have hμ₂_pos : 0 < μ₂ := lt_trans hμ₁ hlt
+      (fun s => by fin_cases s <;> simp [hS.le]) ⟨1, by decide, by simp [hS.ne']⟩
+    have hsec := hconv_w.secant_mono_aux2 (le_rfl : (0 : ℝ) ∈ Ici 0)
+      (show (0 : ℝ) ≤ μ₂ - S by dsimp only [S]; linarith) hS (by dsimp only [S]; linarith)
+    have hw (t : ℝ) (ht : 0 ≤ t) := hpay S t hS.le ht (by linarith)
+    rw [hw 0 le_rfl, hw S hS.le, hw (μ₂ - S) (by dsimp only [S]; linarith)] at hsec
+    have h1 : S + S = μ₁ := add_halves μ₁
+    have h2 : μ₂ - S + S = μ₂ := sub_add_cancel μ₂ S
+    simp only [zero_div, zero_mul, sub_zero, h1, h2] at hsec
+    have hl : S / μ₁ * Λ μ₁ / S = Λ μ₁ / μ₁ := by field_simp [hS.ne', hμ₁.ne']
+    have hr : (μ₂ - S) / μ₂ * Λ μ₂ / (μ₂ - S) = Λ μ₂ / μ₂ := by
+      field_simp [(by dsimp only [S]; linarith : μ₂ - S ≠ 0), (hμ₁.trans hlt).ne']
+    rwa [hl, hr] at hsec
+  have hΛ_mono : StrictMonoOn Λ (Ioi 0) := fun μ₁ hμ₁ μ₂ hμ₂ hlt => by
     calc Λ μ₁ = μ₁ * (Λ μ₁ / μ₁) := (mul_div_cancel₀ _ hμ₁.ne').symm
-      _ < μ₂ * (Λ μ₁ / μ₁) := mul_lt_mul_of_pos_right hlt (div_pos hΛ₁_pos hμ₁)
-      _ ≤ μ₂ * (Λ μ₂ / μ₂) := mul_le_mul_of_nonneg_left hsec hμ₂_pos.le
-      _ = Λ μ₂ := mul_div_cancel₀ _ hμ₂_pos.ne'
-  have hB_mono : StrictMonoOn B (Ioi 0) := by
-    intro p₁ hp₁ p₂ hp₂ hlt
-    by_contra hle
-    push Not at hle
-    have := hΛ_mono.monotoneOn (hB_pos p₂ hp₂) (hB_pos p₁ hp₁) hle
-    rw [hΛB p₁ hp₁, hΛB p₂ hp₂] at this
+      _ < μ₂ * (Λ μ₁ / μ₁) :=
+        mul_lt_mul_of_pos_right hlt (div_pos (hD.invPriceScale_spec hμ₁).1 hμ₁)
+      _ ≤ μ₂ * (Λ μ₂ / μ₂) := mul_le_mul_of_nonneg_left (hsecant_mono hμ₁ hμ₂ hlt.le) hμ₂.le
+      _ = Λ μ₂ := mul_div_cancel₀ _ hμ₂.ne'
+  have hB_mono : StrictMonoOn B (Ioi 0) := fun p₁ hp₁ p₂ hp₂ hlt => not_le.1 fun hle => by
+    have h := hΛ_mono.monotoneOn (hD.priceScale_pos hp₂) (hD.priceScale_pos hp₁) hle
+    dsimp only [Λ] at h
+    rw [hD.invPriceScale_priceScale hp₁, hD.invPriceScale_priceScale hp₂] at h
     linarith
-  have hB_conc : ConcaveOn ℝ (Ioi 0) B := by
-    refine ⟨convex_Ioi 0, fun p₁ hp₁ p₂ hp₂ a b ha hb hab => ?_⟩
-    have hμ₁ : 0 < B p₁ := hB_pos p₁ hp₁
-    have hμ₂ : 0 < B p₂ := hB_pos p₂ hp₂
-    have hμ : a • B p₁ + b • B p₂ ∈ Ioi (0 : ℝ) := (convex_Ioi 0) hμ₁ hμ₂ ha hb hab
-    have hp_comb : a • p₁ + b • p₂ ∈ Ioi (0 : ℝ) := (convex_Ioi 0) hp₁ hp₂ ha hb hab
-    have hΛ_le := hΛ_conv.2 hμ₁ hμ₂ ha hb hab
-    rw [hΛB p₁ hp₁, hΛB p₂ hp₂] at hΛ_le
-    have hB_le := hB_mono.monotoneOn (hΛ_spec _ hμ).1 hp_comb hΛ_le
-    rwa [(hΛ_spec _ hμ).2] at hB_le
-  have hB'_pos : ∀ p, 0 < p → 0 < deriv B p := by
-    intro p hp
-    have htan := hB_conc.le_add_mul_of_hasDerivWithinAt hp (mem_Ioi.mpr (by linarith : 0 < p + 1))
+  have hB_conc : ConcaveOn ℝ (Ioi 0) B := ⟨convex_Ioi 0, fun p₁ hp₁ p₂ hp₂ a b ha hb hab => by
+    have hμ : a • B p₁ + b • B p₂ ∈ Ioi (0 : ℝ) :=
+      (convex_Ioi 0) (hD.priceScale_pos hp₁) (hD.priceScale_pos hp₂) ha hb hab
+    have hΛ_le := hΛ_conv.2 (hD.priceScale_pos hp₁) (hD.priceScale_pos hp₂) ha hb hab
+    dsimp only [Λ] at hΛ_le
+    rw [hD.invPriceScale_priceScale hp₁, hD.invPriceScale_priceScale hp₂] at hΛ_le
+    simpa only [B, (hD.invPriceScale_spec hμ).2] using
+      hB_mono.monotoneOn (hD.invPriceScale_spec hμ).1 ((convex_Ioi 0) hp₁ hp₂ ha hb hab) hΛ_le⟩
+  have hB'_pos : ∀ p, 0 < p → 0 < deriv B p := fun p hp => by
+    have htan := hB_conc.le_add_mul_of_hasDerivWithinAt hp (mem_Ioi.2 (by linarith : 0 < p + 1))
       (hB_diff_at p hp).hasDerivAt.hasDerivWithinAt
-    have hlt : B p < B (p + 1) := hB_mono hp (by linarith : 0 < p + 1) (by linarith)
-    linarith
-  have hΛ_cont : ContinuousOn Λ (Ioi 0) := hΛ_conv.continuousOn isOpen_Ioi
-  have hΛ_hasDerivAt : ∀ μ, 0 < μ → HasDerivAt Λ (deriv B (Λ μ))⁻¹ μ := by
-    intro μ hμ
-    have hΛμ_pos : 0 < Λ μ := (hΛ_spec μ hμ).1
-    exact HasDerivAt.of_local_left_inverse
-      (hΛ_cont.continuousAt (Ioi_mem_nhds hμ))
-      (hB_diff_at (Λ μ) hΛμ_pos).hasDerivAt
-      (hB'_pos (Λ μ) hΛμ_pos).ne'
-      (Filter.eventually_of_mem (Ioi_mem_nhds hμ) fun y hy => (hΛ_spec y hy).2)
-  have hΛ_diff : DifferentiableOn ℝ Λ (Ioi 0) :=
-    fun μ hμ => (hΛ_hasDerivAt μ hμ).differentiableAt.differentiableWithinAt
-  have hΛ_elast : ∀ μ, 0 < μ → Λ μ ≤ μ * deriv Λ μ := by
-    intro μ hμ
-    have hdΛ : HasDerivAt Λ (deriv Λ μ) μ := (hΛ_hasDerivAt μ hμ).deriv ▸ (hΛ_hasDerivAt μ hμ)
-    have hdq : HasDerivAt (fun y => Λ y / y)
-        ((deriv Λ μ * μ - Λ μ * 1) / μ ^ 2) μ :=
-      hdΛ.div (hasDerivAt_id' μ) hμ.ne'
-    have hlim : Tendsto (slope (fun y => Λ y / y) μ) (𝓝[>] μ)
-        (𝓝 ((deriv Λ μ * μ - Λ μ * 1) / μ ^ 2)) := by
-      have h1 := hasDerivWithinAt_iff_tendsto_slope.mp (hdq.hasDerivWithinAt (s := Ioi μ))
-      simpa only [Set.sdiff_singleton_eq_self (notMem_Ioi.mpr le_rfl)] using h1
-    have hnonneg : ∀ᶠ y in 𝓝[>] μ, 0 ≤ slope (fun y => Λ y / y) μ y := by
-      filter_upwards [self_mem_nhdsWithin] with y hy
-      have hy_gt : μ < y := mem_Ioi.mp hy
-      rw [slope_def_field]
-      exact div_nonneg (sub_nonneg.mpr (hsecant_mono μ y hμ hy_gt)) (by linarith)
-    linarith [(le_div_iff₀ (sq_pos_of_pos hμ)).mp (ge_of_tendsto hlim hnonneg)]
-  exact ⟨hB_bij, hB_conc, hB_mono, hB_diff, hD_eq, hΛB,
-    fun μ hμ => ⟨(hΛ_spec μ hμ).2, (hΛ_spec μ hμ).1⟩,
-    hΛ_conv, hΛ_mono, hΛ_diff, hΛ_elast⟩
+    linarith [hB_mono hp (by linarith : 0 < p + 1) (by linarith)]
+  have hΛ_hasDerivAt : ∀ μ, 0 < μ → HasDerivAt Λ (deriv B (Λ μ))⁻¹ μ := fun μ hμ =>
+    HasDerivAt.of_local_left_inverse
+      ((hΛ_conv.continuousOn isOpen_Ioi).continuousAt (Ioi_mem_nhds hμ))
+      (hB_diff_at (Λ μ) (hD.invPriceScale_spec hμ).1).hasDerivAt
+      (hB'_pos (Λ μ) (hD.invPriceScale_spec hμ).1).ne'
+      (Filter.eventually_of_mem (Ioi_mem_nhds hμ) fun y hy => (hD.invPriceScale_spec hy).2)
+  have hΛ_elast : ∀ μ, 0 < μ → Λ μ ≤ μ * deriv Λ μ := fun μ hμ => by
+    have hdq : HasDerivAt (fun y => Λ y / y) ((deriv Λ μ * μ - Λ μ * 1) / μ ^ 2) μ :=
+      ((hΛ_hasDerivAt μ hμ).deriv ▸ hΛ_hasDerivAt μ hμ).div (hasDerivAt_id' μ) hμ.ne'
+    have hnn : 0 ≤ derivWithin (fun y => Λ y / y) (Ioi 0) μ := hsecant_mono.derivWithin_nonneg
+    rw [hdq.hasDerivWithinAt.derivWithin (uniqueDiffOn_Ioi 0 μ hμ)] at hnn
+    linarith [(le_div_iff₀ (sq_pos_of_pos hμ)).1 hnn]
+  exact ⟨hB_conc, hB_mono, fun p hp => (hB_diff_at p hp).differentiableWithinAt,
+    hΛ_conv, hΛ_mono, fun μ hμ => (hΛ_hasDerivAt μ hμ).differentiableAt.differentiableWithinAt,
+    hΛ_elast⟩
 
 /-- **Functional form of mechanisms in `𝒟`** ([Johari2007], §21.3, Theorem 21.10(ii);
 [JohariTsitsiklis2009]): for every mechanism `D ∈ 𝒟`, there exists a concave, strictly
@@ -932,29 +809,14 @@ theorem IsRegularMarketClearing.exists_priceScale {D : ℝ → ℝ → ℝ}
       StrictMonoOn B (Ioi 0) ∧
       DifferentiableOn ℝ B (Ioi 0) ∧
       ∀ p, 0 < p → ∀ θ, 0 ≤ θ → D p θ = θ / B p := by
-  obtain ⟨hbij, hconc, hmono, hdiff, hD_eq, _⟩ := hD.priceScale_props
-  exact ⟨priceScale D, hbij, hconc, hmono, hdiff, hD_eq⟩
-
-/-- **Proportional market-clearing allocation** ([Johari2007], §21.3, Eq. (21.29)): every
-mechanism `D ∈ 𝒟` allocates the resource in exact proportion to the bids `θ` at market clearing,
-matching `KellyGame.allocation`. -/
-theorem IsRegularMarketClearing.marketAllocation_eq_kellyAllocation {ι : Type*} [Fintype ι]
-    {D : ℝ → ℝ → ℝ} (hD : IsRegularMarketClearing D) (hcard : 2 ≤ Fintype.card ι)
-    {G : KellyGame ι} (hC : 0 < G.capacity) {θ : ι → ℝ}
-    (hθ : ∀ i, 0 ≤ θ i) (hne : ∃ i, θ i ≠ 0) :
-    marketAllocation D G.capacity θ = G.allocation θ := by
-  classical
-  obtain ⟨hbij, _, _, _, hD_eq, _, _, _, _, _, _⟩ := hD.priceScale_props
-  have hp_pos : 0 < clearingPrice D G.capacity θ :=
-    hD.smooth.clearingPrice_pos hcard hC hθ hne
-  have hBp_eq : priceScale D (clearingPrice D G.capacity θ) = (∑ j, θ j) / G.capacity :=
-    ((hD.clearingPrice_eq_iff_priceScale hcard hC hθ hne).mp rfl).2
-  have hW_pos : 0 < ∑ j, θ j := by
-    obtain ⟨i₀, hi₀⟩ := hne
-    exact Finset.sum_pos' (fun j _ => hθ j) ⟨i₀, Finset.mem_univ _, (hθ i₀).lt_of_ne' hi₀⟩
-  funext i
-  rw [marketAllocation_apply, hD_eq _ hp_pos (θ i) (hθ i), hBp_eq, KellyGame.allocation]
-  field_simp [hC.ne', hW_pos.ne']
+  obtain ⟨hconc, hmono, hdiff, _⟩ := hD.priceScale_props
+  exact ⟨priceScale D,
+    ⟨fun p hp => hD.priceScale_pos hp,
+      fun p₁ hp₁ p₂ hp₂ heq => by
+        rw [← hD.invPriceScale_priceScale hp₁, ← hD.invPriceScale_priceScale hp₂, heq],
+      fun μ hμ => ⟨invPriceScale D μ, (hD.invPriceScale_spec hμ).1,
+        (hD.invPriceScale_spec hμ).2⟩⟩,
+    hconc, hmono, hdiff, fun p hp θ hθ => hD.demand_eq_div_priceScale hp hθ⟩
 
 /-- **Existence and `SYSTEM` optimality of competitive equilibrium in `𝒟`** ([Johari2007], §21.3,
 Theorem 21.10(i)): for every `D ∈ 𝒟`, `2 ≤ Fintype.card ι`, positive capacity, and admissible
@@ -965,37 +827,26 @@ theorem IsRegularMarketClearing.exists_isMarketCompetitiveEquilibrium {ι : Type
     ∃ θ, IsMarketCompetitiveEquilibrium D G θ ∧
       G.IsSocialOptimum (marketAllocation D G.capacity θ) := by
   have : Nonempty ι := Fintype.card_pos_iff.mp (by omega)
-  obtain ⟨w, μ, hce_kelly, _⟩ := KellyGame.exists_isCompetitiveEquilibrium (G := G) hC hU
-  obtain ⟨hw, hμ_pos, hμ_price, hbr_kelly⟩ := hce_kelly
-  obtain ⟨hbij, _, _, _, hD_eq, _, _, _, _, _, _⟩ := hD.priceScale_props
-  set B := priceScale D
-  have hBμ_pos : 0 < B μ := hbij.mapsTo hμ_pos
-  set θ : ι → ℝ := fun i => B μ * (w i / μ)
-  have hθ_nonneg : ∀ i, 0 ≤ θ i := fun i =>
-    mul_nonneg hBμ_pos.le (div_nonneg (hw i) hμ_pos.le)
-  have hsum_w : ∑ i, w i = μ * G.capacity := by
-    rw [hμ_price, KellyGame.price, div_mul_cancel₀ _ hC.ne']
-  have hsum_θ : ∑ i, θ i = B μ * G.capacity := by
-    have hdiv_sum : ∑ i, w i / μ = G.capacity := by
-      rw [← Finset.sum_div, hsum_w, mul_div_cancel_left₀ _ hμ_pos.ne']
-    simp only [θ, ← Finset.mul_sum, hdiv_sum]
+  obtain ⟨w, μ, ⟨hw, hμ_pos, hμ_price, hbr_kelly⟩, _⟩ :=
+    KellyGame.exists_isCompetitiveEquilibrium (G := G) hC hU
+  have hBμ_pos : 0 < priceScale D μ := hD.priceScale_pos hμ_pos
+  set θ : ι → ℝ := fun i => priceScale D μ * (w i / μ)
+  have hθ_nonneg : ∀ i, 0 ≤ θ i := fun i => mul_nonneg hBμ_pos.le (div_nonneg (hw i) hμ_pos.le)
+  have hsum_θ : ∑ i, θ i = priceScale D μ * G.capacity := by
+    have hsum_w : ∑ i, w i = μ * G.capacity := by
+      rw [hμ_price, KellyGame.price, div_mul_cancel₀ _ hC.ne']
+    simp only [θ, ← Finset.mul_sum, ← Finset.sum_div, hsum_w, mul_div_cancel_left₀ _ hμ_pos.ne']
   obtain ⟨i₀, -, hi₀⟩ :=
     Finset.exists_ne_zero_of_sum_ne_zero (hsum_θ.symm ▸ (mul_pos hBμ_pos hC).ne')
-  have hθ_ne : ∃ i, θ i ≠ 0 := ⟨i₀, hi₀⟩
-  have hp_eq : clearingPrice D G.capacity θ = μ := by
-    rw [hD.clearingPrice_eq_iff_priceScale hcard hC hθ_nonneg hθ_ne, hsum_θ]
-    exact ⟨hμ_pos, (mul_div_cancel_right₀ _ hC.ne').symm⟩
-  have hce : IsMarketCompetitiveEquilibrium D G θ := by
-    refine ⟨hθ_nonneg, hθ_ne, fun i t ht0 => ?_⟩
-    rw [hp_eq]
-    have hDt_nonneg : 0 ≤ D μ t := hD.smooth.nonneg μ hμ_pos t ht0
-    have hDθi : D μ (θ i) = w i / μ := by
-      rw [hD_eq μ hμ_pos (θ i) (hθ_nonneg i)]
-      dsimp only [θ]
-      exact mul_div_cancel_left₀ _ hBμ_pos.ne'
-    rw [hDθi]
+  have hp_eq : clearingPrice D G.capacity θ = μ :=
+    (hD.clearingPrice_eq_iff_priceScale hcard hC hθ_nonneg ⟨i₀, hi₀⟩).2
+      ⟨hμ_pos, by rw [hsum_θ, mul_div_cancel_right₀ _ hC.ne']⟩
+  have hce : IsMarketCompetitiveEquilibrium D G θ := ⟨hθ_nonneg, ⟨i₀, hi₀⟩, fun i t ht0 => by
+    rw [hp_eq, hD.demand_eq_div_priceScale hμ_pos (hθ_nonneg i)]
+    dsimp only [θ]
+    rw [mul_div_cancel_left₀ _ hBμ_pos.ne']
     simpa only [mul_div_cancel_left₀ _ hμ_pos.ne', mul_div_cancel₀ (w i) hμ_pos.ne'] using
-      hbr_kelly i (μ * D μ t) (mul_nonneg hμ_pos.le hDt_nonneg)
+      hbr_kelly i (μ * D μ t) (mul_nonneg hμ_pos.le (hD.smooth.nonneg μ hμ_pos t ht0))⟩
   exact ⟨θ, hce, hce.isSocialOptimum hD.smooth hD.surjective_demand hcard hC⟩
 
 end FunctionalForm
@@ -1042,29 +893,25 @@ private theorem IsRegularMarketClearing.concaveOn_payoff_nonneg_fintype
     ConcaveOn ℝ (Ici 0) (fun t => marketPayoff D G (Function.update θ i t) i) := by
   set e := Fintype.equivFin ι
   obtain ⟨j₀, hj₀_ne, hj₀_nz⟩ := hnz
-  have hc_fin := hD.concaveOn_payoff_nonneg (Fintype.card ι) hcard G.capacity hC
+  refine (hD.concaveOn_payoff_nonneg (Fintype.card ι) hcard G.capacity hC
     (G.utility i) hu (e i) (θ ∘ e.symm) (fun r => hθ (e.symm r))
-    ⟨e j₀, fun heq => hj₀_ne (e.injective heq), by simp [hj₀_nz]⟩
-  refine hc_fin.congr fun t ht => ?_
-  have ht0 : 0 ≤ t := mem_Ici.mp ht
+    ⟨e j₀, fun heq => hj₀_ne (e.injective heq), by simp [hj₀_nz]⟩).congr fun t (ht0 : 0 ≤ t) => ?_
   have hupd_eq : Function.update (θ ∘ e.symm) (e i) t = Function.update θ i t ∘ e.symm := by
     funext r
     by_cases hr : r = e i
     · subst hr; simp
-    · have hne : e.symm r ≠ i := fun h => hr (by rw [← h, e.apply_symm_apply])
+    · have hne : e.symm r ≠ i := fun h => hr (h ▸ (e.apply_symm_apply r).symm)
       simp [Function.update_of_ne hr, Function.update_of_ne hne]
+  have h1 := (update_nonneg_and_sum hθ i ht0).1
+  have h2 : ∃ j, Function.update θ i t j ≠ 0 :=
+    ⟨j₀, by simp [Function.update_of_ne hj₀_ne, hj₀_nz]⟩
   have hp_eq : clearingPrice D G.capacity (Function.update (θ ∘ e.symm) (e i) t) =
       clearingPrice D G.capacity (Function.update θ i t) := by
-    have h1 := (update_nonneg_and_sum hθ i ht0).1
-    have h2 : ∃ j, Function.update θ i t j ≠ 0 :=
-      ⟨j₀, by simp [Function.update_of_ne hj₀_ne, hj₀_nz]⟩
-    have h1' : ∀ r, 0 ≤ Function.update (θ ∘ e.symm) (e i) t r := fun r => by
-      rw [hupd_eq]; exact h1 (e.symm r)
-    have h2' : ∃ r, Function.update (θ ∘ e.symm) (e i) t r ≠ 0 := by
-      rw [hupd_eq]; exact ⟨e j₀, by simp [Function.update_of_ne hj₀_ne, hj₀_nz]⟩
-    rw [hD.smooth.clearingPrice_eq_iff (by simpa using hcard) hC h1' h2', hupd_eq]
-    obtain ⟨hpos, hspec⟩ := hD.smooth.clearingPrice_spec hcard hC h1 h2
-    exact ⟨hpos, (e.symm.sum_comp _).trans hspec⟩
+    rw [hupd_eq, hD.clearingPrice_eq_invPriceScale (θ := Function.update θ i t ∘ e.symm)
+      (by simpa using hcard) hC (fun r => h1 (e.symm r))
+      ⟨e j₀, by simp [Function.update_of_ne hj₀_ne, hj₀_nz]⟩,
+      hD.clearingPrice_eq_invPriceScale hcard hC h1 h2]
+    simp only [Function.comp_apply, e.symm.sum_comp]
   simp only [marketPayoff_apply, marketAllocation_apply, hp_eq, Function.update_self]
 
 /-- At any Nash equilibrium of `D ∈ 𝒟`, every user faces a strictly positive sum of competing bids
@@ -1074,14 +921,10 @@ private theorem IsMarketNashEquilibrium.sum_erase_pos {ι : Type*} [Fintype ι] 
     (hD : IsRegularMarketClearing D) (hcard : 2 ≤ Fintype.card ι) (hC : 0 < G.capacity)
     (i : ι) : 0 < ∑ j ∈ Finset.univ.erase i, θ j := by
   refine (Finset.sum_nonneg fun j _ => hne.nonneg j).lt_of_ne (Ne.symm fun hzero => ?_)
-  obtain ⟨_, _, _, _, _, _, hΛ_spec, _, hΛ_mono, _, _⟩ := hD.priceScale_props
+  obtain ⟨_, _, _, _, hΛ_mono, _, _⟩ := hD.priceScale_props
   have hsum_eq : ∑ j, θ j = θ i := by
     rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i), hzero, add_zero]
-  have hθi_pos : 0 < θ i := by
-    obtain ⟨j₀, hj₀⟩ := hne.exists_ne_zero
-    have hW : 0 < ∑ j, θ j := Finset.sum_pos' (fun j _ => hne.nonneg j)
-      ⟨j₀, Finset.mem_univ _, (hne.nonneg j₀).lt_of_ne' hj₀⟩
-    linarith
+  have hθi_pos : 0 < θ i := hsum_eq ▸ sum_pos_of_nonneg_exists_ne_zero hne.nonneg hne.exists_ne_zero
   set θ' := Function.update θ i (θ i / 2)
   obtain ⟨hθ'_nonneg, hsum_θ'⟩ := update_nonneg_and_sum hne.nonneg i (half_pos hθi_pos).le
   rw [hzero, add_zero] at hsum_θ'
@@ -1093,14 +936,9 @@ private theorem IsMarketNashEquilibrium.sum_erase_pos {ι : Type*} [Fintype ι] 
     rw [hD.marketAllocation_eq_kellyAllocation hcard hC hθ'_nonneg hθ'_ne]
     simp only [KellyGame.allocation, hsum_θ', Function.update_self,
       mul_div_cancel_right₀ _ (half_pos hθi_pos).ne']
-  have hp_θ : clearingPrice D G.capacity θ = invPriceScale D (θ i / G.capacity) := by
-    rw [hD.clearingPrice_eq_iff_priceScale hcard hC hne.nonneg hne.exists_ne_zero, hsum_eq]
-    exact (hΛ_spec _ (div_pos hθi_pos hC)).symm
-  have hp_θ' : clearingPrice D G.capacity θ' = invPriceScale D ((θ i / 2) / G.capacity) := by
-    rw [hD.clearingPrice_eq_iff_priceScale hcard hC hθ'_nonneg hθ'_ne, hsum_θ']
-    exact (hΛ_spec _ (div_pos (half_pos hθi_pos) hC)).symm
   have hp_lt : clearingPrice D G.capacity θ' < clearingPrice D G.capacity θ := by
-    rw [hp_θ', hp_θ]
+    rw [hD.clearingPrice_eq_invPriceScale hcard hC hθ'_nonneg hθ'_ne,
+      hD.clearingPrice_eq_invPriceScale hcard hC hne.nonneg hne.exists_ne_zero, hsum_θ', hsum_eq]
     exact hΛ_mono (div_pos (half_pos hθi_pos) hC) (div_pos hθi_pos hC)
       (div_lt_div_of_pos_right (half_lt_self hθi_pos) hC)
   have hbr := hne.best_response i (θ i / 2) (half_pos hθi_pos).le hθ'_ne
@@ -1135,108 +973,70 @@ private theorem IsRegularMarketClearing.isMarketNashEquilibrium_iff_kkt
         invPriceScale D ((∑ j, θ j) / G.capacity) * (1 - G.allocation θ i / G.capacity) +
           ((∑ j, θ j) / G.capacity) * deriv (invPriceScale D) ((∑ j, θ j) / G.capacity) *
             (G.allocation θ i / G.capacity)) := by
-  obtain ⟨_, _, _, _, _, _, hΛ_spec, _, _, hΛ_diff, _⟩ := hD.priceScale_props
+  obtain ⟨_, _, _, _, _, hΛ_diff, _⟩ := hD.priceScale_props
   set Λ := invPriceScale D
   set C := G.capacity
-  have hpay_upd : ∀ (i : ι), (∀ j, 0 ≤ θ j) → 0 < ∑ j ∈ Finset.univ.erase i, θ j →
-      let s := ∑ j ∈ Finset.univ.erase i, θ j
-      ∀ t, 0 ≤ t →
-        marketPayoff D G (Function.update θ i t) i =
-          G.utility i (C * t / (t + s)) - (C * t / (t + s)) * Λ ((t + s) / C) := by
-    intro i hθ0 hs s t ht0
-    obtain ⟨hupd_nonneg, hsum_upd⟩ := update_nonneg_and_sum hθ0 i ht0
-    have hts_pos : 0 < t + s := by linarith
-    obtain ⟨j₀, -, hj₀⟩ := Finset.exists_ne_zero_of_sum_ne_zero (hsum_upd.symm ▸ hts_pos.ne')
-    have hupd_ne : ∃ j, Function.update θ i t j ≠ 0 := ⟨j₀, hj₀⟩
-    have halloc := congrFun
-      (hD.marketAllocation_eq_kellyAllocation hcard hC hupd_nonneg hupd_ne) i
-    simp only [KellyGame.allocation, Function.update_self, hsum_upd] at halloc
-    have hp : clearingPrice D G.capacity (Function.update θ i t) = Λ ((t + s) / C) := by
-      rw [hD.clearingPrice_eq_iff_priceScale hcard hC hupd_nonneg hupd_ne, hsum_upd]
-      exact (hΛ_spec _ (div_pos hts_pos hC)).symm
-    simp only [marketPayoff_apply, halloc, hp, C]
-    ring
-  have hderiv_upd : ∀ (i : ι) (s : ℝ), 0 < s → ∀ t, 0 ≤ t →
-      HasDerivWithinAt
-        (fun x => G.utility i (C * x / (x + s)) - (C * x / (x + s)) * Λ ((x + s) / C))
-        (derivWithin (G.utility i) (Ici 0) (C * t / (t + s)) * (C * s / (t + s) ^ 2) -
-          (C * s / (t + s) ^ 2 * Λ ((t + s) / C) +
-            C * t / (t + s) * (deriv Λ ((t + s) / C) * (1 / C))))
-        (Ici 0) t := by
-    intro i s hs t ht0
-    have hts_pos : 0 < t + s := by linarith
-    have hfrac : HasDerivAt (fun x : ℝ => C * x / (x + s)) (C * s / (t + s) ^ 2) t := by
-      have hnum : HasDerivAt (fun x : ℝ => C * x) C t := by
-        simpa only [mul_one] using (hasDerivAt_id' t).const_mul C
-      have hq := hnum.div ((hasDerivAt_id' t).add_const s) hts_pos.ne'
-      have hsimp : (C * (t + s) - C * t * 1) / (t + s) ^ 2 = C * s / (t + s) ^ 2 := by ring
-      rwa [hsimp] at hq
-    have hmaps : MapsTo (fun x : ℝ => C * x / (x + s)) (Ici 0) (Ici 0) := fun x hx =>
-      div_nonneg (mul_nonneg hC.le hx) (by linarith [mem_Ici.mp hx])
-    have hdu := (hU i).hasDerivWithinAt (hmaps ht0)
-    have hu_part := hdu.comp t hfrac.hasDerivWithinAt hmaps
-    have hμ_pos : 0 < (t + s) / C := div_pos hts_pos hC
-    have hdΛ : HasDerivAt Λ (deriv Λ ((t + s) / C)) ((t + s) / C) :=
-      ((hΛ_diff _ hμ_pos).differentiableAt (Ioi_mem_nhds hμ_pos)).hasDerivAt
-    have hlin : HasDerivAt (fun x : ℝ => (x + s) / C) (1 / C) t := by
-      simpa only [one_div] using ((hasDerivAt_id' t).add_const s).div_const C
-    have hpay_part := (hfrac.mul (hdΛ.comp t hlin)).hasDerivWithinAt (s := Ici 0)
-    exact hu_part.sub hpay_part
-  have hslope_simp : ∀ (i : ι), (∀ j, 0 ≤ θ j) → 0 < ∑ j ∈ Finset.univ.erase i, θ j →
-      let s := ∑ j ∈ Finset.univ.erase i, θ j
-      let μ := (∑ j, θ j) / C
-      let d := G.allocation θ i
-      derivWithin (G.utility i) (Ici 0) (C * θ i / (θ i + s)) * (C * s / (θ i + s) ^ 2) -
-        (C * s / (θ i + s) ^ 2 * Λ ((θ i + s) / C) +
-          C * θ i / (θ i + s) * (deriv Λ ((θ i + s) / C) * (1 / C))) =
-      (derivWithin (G.utility i) (Ici 0) d * (1 - d / C) -
-        (Λ μ * (1 - d / C) + μ * deriv Λ μ * (d / C))) / μ := by
-    intro i hθ0 hs s μ d
-    have hW_eq : θ i + s = ∑ j, θ j := Finset.add_sum_erase Finset.univ θ (Finset.mem_univ i)
-    have hW_pos : 0 < ∑ j, θ j := by linarith [hθ0 i]
-    have hd_eq : C * θ i / (θ i + s) = d := by
-      simp only [d, C, KellyGame.allocation, hW_eq]
-    have hμ_eq : (θ i + s) / C = μ := by simp only [μ, hW_eq]
-    rw [hd_eq, hμ_eq]
-    have hs_eq : s = ∑ j, θ j - θ i := by linarith
-    dsimp only [μ, d, KellyGame.allocation]
-    rw [hW_eq, hs_eq]
-    field_simp [hC.ne', hW_pos.ne']
-    ring
+  let μ := (∑ j, θ j) / C
+  let lhs (i : ι) := derivWithin (G.utility i) (Ici 0) (G.allocation θ i) *
+    (1 - G.allocation θ i / C)
+  let rhs (i : ι) := Λ μ * (1 - G.allocation θ i / C) +
+    μ * deriv Λ μ * (G.allocation θ i / C)
   -- For each user `i` facing positive competing bids, the payoff of deviating to `t` is concave in
-  -- `t` with slope (KKT slack) / `μ` at `θ i`, so `θ i` is a best response iff (21.31)–(21.32).
-  have hbr_iff : ∀ i, (∀ j, 0 ≤ θ j) → 0 < ∑ j ∈ Finset.univ.erase i, θ j →
-      ((∀ t, 0 ≤ t → (∃ j, Function.update θ i t j ≠ 0) →
+  -- `t` with slope `(lhs i - rhs i) / μ` at `θ i`, so `θ i` is a best response iff (21.31)–(21.32).
+  have hbr_iff (i : ι) (hθ0 : ∀ j, 0 ≤ θ j) (hs : 0 < ∑ j ∈ Finset.univ.erase i, θ j) :
+      (∀ t, 0 ≤ t → (∃ j, Function.update θ i t j ≠ 0) →
           marketPayoff D G (Function.update θ i t) i ≤ marketPayoff D G θ i) ↔
-        (derivWithin (G.utility i) (Ici 0) (G.allocation θ i) * (1 - G.allocation θ i / C) ≤
-          Λ ((∑ j, θ j) / C) * (1 - G.allocation θ i / C) +
-            ((∑ j, θ j) / C) * deriv Λ ((∑ j, θ j) / C) * (G.allocation θ i / C)) ∧
-        (0 < G.allocation θ i →
-          derivWithin (G.utility i) (Ici 0) (G.allocation θ i) * (1 - G.allocation θ i / C) =
-            Λ ((∑ j, θ j) / C) * (1 - G.allocation θ i / C) +
-              ((∑ j, θ j) / C) * deriv Λ ((∑ j, θ j) / C) * (G.allocation θ i / C))) := by
-    intro i hθ0 hs
+        lhs i ≤ rhs i ∧ (0 < G.allocation θ i → lhs i = rhs i) := by
     set s := ∑ j ∈ Finset.univ.erase i, θ j
     obtain ⟨k₀, hk₀_mem, hk₀_nz⟩ := Finset.exists_ne_zero_of_sum_ne_zero hs.ne'
-    have hW_pos : 0 < ∑ j, θ j := by
-      rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i)]; linarith [hθ0 i]
-    have hμ_pos : 0 < (∑ j, θ j) / C := div_pos hW_pos hC
+    have hW_eq : θ i + s = ∑ j, θ j := Finset.add_sum_erase Finset.univ θ (Finset.mem_univ i)
+    have hW_pos : 0 < ∑ j, θ j := by linarith [hθ0 i]
+    have hμ_pos : 0 < μ := div_pos hW_pos hC
+    have hpay_upd (t : ℝ) (ht0 : 0 ≤ t) :
+        marketPayoff D G (Function.update θ i t) i =
+          G.utility i (C * t / (t + s)) - (C * t / (t + s)) * Λ ((t + s) / C) := by
+      obtain ⟨hupd_nonneg, hsum_upd⟩ := update_nonneg_and_sum hθ0 i ht0
+      have hupd_ne : ∃ j, Function.update θ i t j ≠ 0 :=
+        ⟨k₀, by simp [Function.update_of_ne (Finset.ne_of_mem_erase hk₀_mem), hk₀_nz]⟩
+      rw [marketPayoff_apply, congrFun
+        (hD.marketAllocation_eq_kellyAllocation hcard hC hupd_nonneg hupd_ne) i,
+        hD.clearingPrice_eq_invPriceScale hcard hC hupd_nonneg hupd_ne]
+      simp only [KellyGame.allocation, Function.update_self, hsum_upd, C, Λ]
+      ring
     have hconc : ConcaveOn ℝ (Ici 0)
         (fun x => G.utility i (C * x / (x + s)) - (C * x / (x + s)) * Λ ((x + s) / C)) :=
       (hD.concaveOn_payoff_nonneg_fintype hcard hC (hU i) hθ0
-        ⟨k₀, Finset.ne_of_mem_erase hk₀_mem, hk₀_nz⟩).congr fun x hx => hpay_upd i hθ0 hs x hx
-    have hd := hderiv_upd i s hs (θ i) (hθ0 i)
-    rw [hslope_simp i hθ0 hs] at hd
+        ⟨k₀, Finset.ne_of_mem_erase hk₀_mem, hk₀_nz⟩).congr fun x hx => hpay_upd x hx
+    have hfrac : HasDerivAt (fun x : ℝ => C * x / (x + s)) (C * s / (θ i + s) ^ 2) (θ i) := by
+      refine (((hasDerivAt_id' (θ i)).const_mul C).div ((hasDerivAt_id' (θ i)).add_const s)
+        (by linarith [hθ0 i])).congr_deriv ?_
+      ring
+    have hmaps : MapsTo (fun x : ℝ => C * x / (x + s)) (Ici 0) (Ici 0) := fun x hx =>
+      div_nonneg (mul_nonneg hC.le hx) (by linarith [mem_Ici.mp hx])
+    have hdΛ : HasDerivAt Λ (deriv Λ ((θ i + s) / C)) ((θ i + s) / C) :=
+      ((hΛ_diff _ (hW_eq.symm ▸ hμ_pos)).differentiableAt
+        (Ioi_mem_nhds (hW_eq.symm ▸ hμ_pos))).hasDerivAt
+    have hd : HasDerivWithinAt
+        (fun x => G.utility i (C * x / (x + s)) - (C * x / (x + s)) * Λ ((x + s) / C))
+        ((lhs i - rhs i) / μ) (Ici 0) (θ i) := by
+      refine (((hU i).hasDerivWithinAt (hmaps (hθ0 i))).comp (θ i) hfrac.hasDerivWithinAt hmaps
+        |>.sub (hfrac.mul (hdΛ.comp (θ i)
+          (((hasDerivAt_id' (θ i)).add_const s).div_const C))).hasDerivWithinAt).congr_deriv ?_
+      dsimp only [Function.comp_apply, lhs, rhs, μ, KellyGame.allocation, C]
+      rw [hW_eq, show s = ∑ j, θ j - θ i by linarith]
+      have hC_ne : G.capacity ≠ 0 := hC.ne'
+      have hW_ne : ∑ j, θ j ≠ 0 := hW_pos.ne'
+      field_simp
     have hiff := hconc.isMaxOn_Ici_iff (hθ0 i) hd
     have hpos : 0 < θ i ↔ 0 < G.allocation θ i := by
       rw [KellyGame.allocation, div_pos_iff_of_pos_right hW_pos, mul_pos_iff_of_pos_left hC]
     rw [div_le_iff₀ hμ_pos, zero_mul, sub_nonpos, hpos] at hiff
     simp only [div_eq_zero_iff, hμ_pos.ne', or_false, sub_eq_zero] at hiff
-    have h0 := hpay_upd i hθ0 hs (θ i) (hθ0 i)
+    have h0 := hpay_upd (θ i) (hθ0 i)
     rw [Function.update_eq_self] at h0
     rw [← hiff, isMaxOn_iff]
     refine forall₂_congr fun t (ht : 0 ≤ t) => ?_
-    rw [hpay_upd i hθ0 hs t ht, h0, imp_iff_right
+    rw [hpay_upd t ht, h0, imp_iff_right
       ⟨k₀, by simp [Function.update_of_ne (Finset.ne_of_mem_erase hk₀_mem), hk₀_nz]⟩]
   constructor
   · intro hne
@@ -1300,19 +1100,16 @@ theorem IsRegularMarketClearing.existsUnique_isMarketNashEquilibrium
     (hU : ∀ i, IsAdmissibleUtility (G.utility i)) :
     ∃! θ, IsMarketNashEquilibrium D G θ := by
   have : Nonempty ι := Fintype.card_pos_iff.mp (by omega)
-  obtain ⟨hB_bij, _, _, _, _, hΛB, hΛ_spec, hΛ_conv, hΛ_mono, hΛ_diff, hΛ_elast⟩ :=
-    hD.priceScale_props
+  obtain ⟨_, _, _, hΛ_conv, hΛ_mono, hΛ_diff, hΛ_elast⟩ := hD.priceScale_props
   set B := priceScale D
   set Λ := invPriceScale D
   set C := G.capacity
   obtain ⟨hΛ'_mono, hΛ'_cont⟩ := monotoneOn_and_continuousOn_deriv_of_convexOn_Ioi hΛ_conv hΛ_diff
   have hΛ_cont : ContinuousOn Λ (Ioi 0) := hΛ_conv.continuousOn isOpen_Ioi
-  have hCC : C / C = 1 := div_self hC.ne'
   -- The KKT slack (21.31)–(21.32) of user `i` at allocation `x` and scaled price `μ = ∑ θ / C`.
   set gap : ι → ℝ → ℝ → ℝ := fun i μ x => derivWithin (G.utility i) (Ici 0) x * (1 - x / C) -
     (Λ μ * (1 - x / C) + μ * deriv Λ μ * (x / C))
-  have hgap_anti : ∀ i μ, 0 < μ → StrictAntiOn (gap i μ) (Icc 0 C) := by
-    intro i μ hμ x hx y hy hxy
+  have hgap_anti : ∀ i μ, 0 < μ → StrictAntiOn (gap i μ) (Icc 0 C) := fun i μ hμ x hx y hy hxy => by
     have hw : x / C < y / C := div_lt_div_of_pos_right hxy hC
     have hw1 : 0 ≤ 1 - y / C := sub_nonneg.2 ((div_le_one hC).2 hy.2)
     simp only [gap]
@@ -1323,15 +1120,14 @@ theorem IsRegularMarketClearing.existsUnique_isMarketNashEquilibrium
     (((hU i).continuousOn_derivWithin.mono Icc_subset_Ici_self).mul (by fun_prop)).sub
       (by fun_prop)
   have hgap_C : ∀ i {μ}, 0 < μ → gap i μ C < 0 := fun i μ hμ => by
-    simp only [gap, hCC, sub_self, mul_zero, mul_one, zero_add, zero_sub, neg_neg_iff_pos]
-    linarith [hΛ_elast μ hμ, (hΛ_spec μ hμ).2]
-  -- Raising `μ` strictly raises `Λ μ` and `μ Λ'(μ)`, hence strictly lowers the slack.
+    simp only [gap, div_self hC.ne', sub_self, mul_zero, mul_one, zero_add, zero_sub,
+      neg_neg_iff_pos]
+    linarith [hΛ_elast μ hμ, (hD.invPriceScale_spec hμ).1]
   have hgap_μ : ∀ i {x}, x ∈ Icc 0 C → ∀ {μ₁ μ₂}, 0 < μ₁ → μ₁ < μ₂ →
-      gap i μ₂ x < gap i μ₁ x := by
-    intro i x hx μ₁ μ₂ hμ₁ hlt
+      gap i μ₂ x < gap i μ₁ x := fun i x hx μ₁ μ₂ hμ₁ hlt => by
     have hμ₂ := hμ₁.trans hlt
     have hΛlt := hΛ_mono hμ₁ hμ₂ hlt
-    have hd₁ : 0 < deriv Λ μ₁ := by nlinarith [hΛ_elast μ₁ hμ₁, (hΛ_spec μ₁ hμ₁).2]
+    have hd₁ : 0 < deriv Λ μ₁ := by nlinarith [hΛ_elast μ₁ hμ₁, (hD.invPriceScale_spec hμ₁).1]
     have hPlt : μ₁ * deriv Λ μ₁ < μ₂ * deriv Λ μ₂ := by
       nlinarith [mul_le_mul_of_nonneg_left (hΛ'_mono hμ₁ hμ₂ hlt.le) hμ₂.le]
     have hw1 : 0 ≤ 1 - x / C := sub_nonneg.2 ((div_le_one hC).2 hx.2)
@@ -1346,17 +1142,14 @@ theorem IsRegularMarketClearing.existsUnique_isMarketNashEquilibrium
   choose! sol hsol using fun i μ (hμ : 0 < μ) =>
     IsKKTPoint.exists_of_continuousOn hC.le (hgap_cont i μ) (hgap_C i hμ)
   have hsol_anti : ∀ i {μ₁ μ₂}, 0 < μ₁ → μ₁ < μ₂ →
-      sol i μ₂ ≤ sol i μ₁ ∧ (0 < sol i μ₁ → sol i μ₂ < sol i μ₁) := by
-    intro i μ₁ μ₂ hμ₁ hlt
+      sol i μ₂ ≤ sol i μ₁ ∧ (0 < sol i μ₁ → sol i μ₂ < sol i μ₁) := fun i μ₁ μ₂ hμ₁ hlt => by
     have h₁ := hsol i μ₁ hμ₁
-    have hlt₁ := hgap_μ i h₁.1 hμ₁ hlt
     have h₂ := hsol i μ₂ (hμ₁.trans hlt)
     have hanti := hgap_anti i μ₂ (hμ₁.trans hlt)
+    have hlt₁ := hgap_μ i h₁.1 hμ₁ hlt
     exact ⟨h₂.le_of_neg hanti h₁.1 (hlt₁.trans_le h₁.2.1),
       fun hpos => h₂.lt_of_neg hanti h₁.1 hpos (by linarith [h₁.2.2 hpos])⟩
-  -- Continuity of `sol i`: the sign of `gap i μ y` persists near `μ₀`, trapping `sol i μ`.
-  have hsol_cont : ∀ i, ContinuousOn (sol i) (Ioi 0) := by
-    intro i μ₀ (hμ₀ : 0 < μ₀)
+  have hsol_cont : ∀ i, ContinuousOn (sol i) (Ioi 0) := fun i μ₀ (hμ₀ : 0 < μ₀) => by
     have h₀ := hsol i μ₀ hμ₀
     have hev : ∀ y, ∀ U ∈ 𝓝 (gap i μ₀ y), ∀ᶠ μ in 𝓝 μ₀, 0 < μ ∧ gap i μ y ∈ U := fun y U hU =>
       (eventually_gt_nhds hμ₀).and
@@ -1365,52 +1158,53 @@ theorem IsRegularMarketClearing.existsUnique_isMarketNashEquilibrium
     · rcases lt_or_ge b 0 with hb0 | hb0
       · filter_upwards [Ioi_mem_nhds hμ₀] with μ hμ using hb0.trans_le (hsol i μ hμ).1.1
       have hb' : b ∈ Icc 0 C := ⟨hb0, hb.le.trans h₀.1.2⟩
-      have hpos : 0 < gap i μ₀ b := by
-        linarith [hgap_anti i μ₀ hμ₀ hb' h₀.1 hb, h₀.2.2 (hb0.trans_lt hb)]
-      filter_upwards [hev b _ (Ioi_mem_nhds hpos)] with μ ⟨hμ, hgμ⟩
+      filter_upwards [hev b _ (Ioi_mem_nhds
+        (show 0 < gap i μ₀ b by
+          linarith [hgap_anti i μ₀ hμ₀ hb' h₀.1 hb, h₀.2.2 (hb0.trans_lt hb)]))]
+        with μ ⟨hμ, hgμ⟩
       exact (hsol i μ hμ).lt_of_pos (hgap_anti i μ hμ) hb' hgμ
     · rcases lt_or_ge C b with hCb | hbC
       · filter_upwards [Ioi_mem_nhds hμ₀] with μ hμ using (hsol i μ hμ).1.2.trans_lt hCb
       have hb' : b ∈ Icc 0 C := ⟨h₀.1.1.trans hb.le, hbC⟩
-      have hneg : gap i μ₀ b < 0 := (hgap_anti i μ₀ hμ₀ h₀.1 hb' hb).trans_le h₀.2.1
-      filter_upwards [hev b _ (Iio_mem_nhds hneg)] with μ ⟨hμ, hgμ⟩
+      filter_upwards [hev b _ (Iio_mem_nhds
+        ((hgap_anti i μ₀ hμ₀ h₀.1 hb' hb).trans_le h₀.2.1))] with μ ⟨hμ, hgμ⟩
       exact (hsol i μ hμ).lt_of_neg (hgap_anti i μ hμ) hb' (h₀.1.1.trans_lt hb) hgμ
-  -- At a high price `μ_hi` with `Λ μ_hi > U_i'(0)` for all `i`, nobody buys.
+  -- At high price `B M`, nobody buys; at low price `μ_lo`, everyone buys over `C / 2`.
   set M := ∑ i, derivWithin (G.utility i) (Ici 0) 0 + 1
   have hM : ∀ i, derivWithin (G.utility i) (Ici 0) 0 < M := fun i => by
     linarith [Finset.single_le_sum (fun j _ => ((hU j).derivWithin_pos le_rfl).le)
       (Finset.mem_univ i)]
   have hM_pos : 0 < M := ((hU (Classical.arbitrary ι)).derivWithin_pos le_rfl).trans (hM _)
-  have hμ_hi : 0 < B M := hB_bij.mapsTo hM_pos
-  have hsum_hi : ∑ i, sol i (B M) < C := by
-    refine (Finset.sum_nonpos fun i _ => (hsol i _ hμ_hi).le_of_neg (hgap_anti i _ hμ_hi)
-      ⟨le_rfl, hC.le⟩ ?_).trans_lt hC
-    simp only [gap, zero_div, sub_zero, mul_one, mul_zero, add_zero, hΛB M hM_pos]
-    linarith [hM i]
-  -- At a low price `μ_lo` with `Λ (2 μ_lo) < U_i'(C / 2)` for all `i`, everyone buys over `C / 2`.
+  have hμ_hi : 0 < B M := hD.priceScale_pos hM_pos
+  have hsum_hi : ∑ i, sol i (B M) < C :=
+    (Finset.sum_nonpos fun i _ => (hsol i _ hμ_hi).le_of_neg (hgap_anti i _ hμ_hi) ⟨le_rfl, hC.le⟩
+      (by
+        simp only [gap, zero_div, sub_zero, mul_one, mul_zero, add_zero, B, Λ]
+        rw [hD.invPriceScale_priceScale hM_pos]
+        linarith [hM i])).trans_lt hC
   obtain ⟨i₁, hi₁⟩ := Finite.exists_min fun i => derivWithin (G.utility i) (Ici 0) (C / 2)
   set m := derivWithin (G.utility i₁) (Ici 0) (C / 2)
   have hm : 0 < m := (hU i₁).derivWithin_pos (by positivity)
   set μ_lo := B (m / 2) / 2
-  have hμ_lo : 0 < μ_lo := half_pos (hB_bij.mapsTo (half_pos hm))
+  have hμ_lo : 0 < μ_lo := half_pos (hD.priceScale_pos (half_pos hm))
   have hΛ2 : Λ (2 * μ_lo) = m / 2 := by
-    rw [show 2 * μ_lo = B (m / 2) by ring, hΛB _ (half_pos hm)]
+    rw [show 2 * μ_lo = B (m / 2) by ring]
+    exact hD.invPriceScale_priceScale (half_pos hm)
   have htan : μ_lo * deriv Λ μ_lo ≤ Λ (2 * μ_lo) - Λ μ_lo := by
-    have h := hΛ_conv.deriv_le_slope (y := 2 * μ_lo) hμ_lo (by simpa using hμ_lo) (by linarith)
-      ((hΛ_diff _ hμ_lo).differentiableAt (Ioi_mem_nhds hμ_lo))
-    rwa [slope_def_field, show 2 * μ_lo - μ_lo = μ_lo by ring, le_div_iff₀ hμ_lo,
-      mul_comm] at h
+    have h := hΛ_conv.neg.le_add_mul_of_hasDerivWithinAt (y := 2 * μ_lo) hμ_lo
+      (by simpa using hμ_lo)
+      ((hΛ_diff _ hμ_lo).differentiableAt (Ioi_mem_nhds hμ_lo)).hasDerivAt.neg.hasDerivWithinAt
+    simp only [Pi.neg_apply] at h; linarith
   have hsum_lo : C < ∑ i, sol i μ_lo := by
-    have hhalf : C / 2 / C = 1 / 2 := by field_simp
     have hgt : ∀ i, C / 2 < sol i μ_lo := fun i =>
       (hsol i _ hμ_lo).lt_of_pos (hgap_anti i _ hμ_lo) ⟨by positivity, by linarith⟩ (by
-        simp only [gap, hhalf]
-        linarith [hi₁ i, (hΛ_spec μ_lo hμ_lo).2])
+        simp only [gap, show C / 2 / C = 1 / 2 by field_simp]
+        linarith [hi₁ i, (hD.invPriceScale_spec hμ_lo).1])
     have hcard' : (2 : ℝ) ≤ Fintype.card ι := by exact_mod_cast hcard
     calc C ≤ Fintype.card ι * (C / 2) := by nlinarith
       _ = ∑ _i : ι, C / 2 := by simp
       _ < ∑ i, sol i μ_lo := Finset.sum_lt_sum_of_nonempty Finset.univ_nonempty fun i _ => hgt i
-  -- Intermediate value theorem for the aggregate demand `∑ i, sol i μ` in `μ`.
+  -- Intermediate value theorem for aggregate demand `∑ i, sol i μ` in `μ`.
   have hsub : uIcc μ_lo (B M) ⊆ Ioi 0 := fun μ hμ => (lt_min hμ_lo hμ_hi).trans_le hμ.1
   obtain ⟨μs, hμs_mem, hμs : ∑ i, sol i μs = C⟩ := intermediate_value_uIcc
     (continuousOn_finsetSum _ fun i _ => (hsol_cont i).mono hsub)
@@ -1441,13 +1235,12 @@ theorem IsRegularMarketClearing.existsUnique_isMarketNashEquilibrium
       (hsol i μ hμ)
   have hsum : ∑ i, sol i μ = C := by
     simp only [← hd]; exact G.sum_allocation_eq_capacity hW.ne'
-  -- `μ ↦ ∑ i, sol i μ` is strictly decreasing wherever it equals `C > 0`.
-  have hdec : ∀ {μ₁ μ₂}, 0 < μ₁ → μ₁ < μ₂ → ∑ i, sol i μ₁ = C → ∑ i, sol i μ₂ < C := by
-    intro μ₁ μ₂ hμ₁ hlt hs
-    obtain ⟨i₀, -, hi₀⟩ := Finset.exists_lt_of_sum_lt (s := Finset.univ) (f := fun _ => (0 : ℝ))
-      (g := fun i => sol i μ₁) (by simpa [hs] using hC)
-    exact hs ▸ Finset.sum_lt_sum (fun i _ => (hsol_anti i hμ₁ hlt).1)
-      ⟨i₀, Finset.mem_univ _, (hsol_anti i₀ hμ₁ hlt).2 hi₀⟩
+  have hdec : ∀ {μ₁ μ₂}, 0 < μ₁ → μ₁ < μ₂ → ∑ i, sol i μ₁ = C → ∑ i, sol i μ₂ < C :=
+    fun {μ₁ μ₂} hμ₁ hlt hs => by
+      obtain ⟨i₀, -, hi₀⟩ := Finset.exists_lt_of_sum_lt (s := Finset.univ) (f := fun _ => (0 : ℝ))
+        (g := fun i => sol i μ₁) (by simpa [hs] using hC)
+      exact hs ▸ Finset.sum_lt_sum (fun i _ => (hsol_anti i hμ₁ hlt).1)
+        ⟨i₀, Finset.mem_univ _, (hsol_anti i₀ hμ₁ hlt).2 hi₀⟩
   have hμ_eq : μ = μs := by
     rcases lt_trichotomy μ μs with h | h | h
     · linarith [hdec hμ h hsum]
@@ -1620,179 +1413,105 @@ private theorem IsRegularMarketClearing.efficiencyRatio_le_elasticityEfficiencyB
     {D : ℝ → ℝ → ℝ} (hD : IsRegularMarketClearing D) {μ : ℝ} (hμ : 0 < μ) :
     efficiencyRatio D ≤
       elasticityEfficiencyBound (μ * deriv (invPriceScale D) μ / invPriceScale D μ) := by
-  obtain ⟨_, _, _, _, _, _, hΛ_spec, _, _, _, hΛ_elast⟩ := hD.priceScale_props
+  obtain ⟨_, _, _, _, _, _, hΛ_elast⟩ := hD.priceScale_props
   set Λ := invPriceScale D
-  have hΛμ_pos : 0 < Λ μ := (hΛ_spec μ hμ).2
+  have hΛμ_pos : 0 < Λ μ := (hD.invPriceScale_spec hμ).1
   set c := μ * deriv Λ μ / Λ μ
   have hc_ge : 1 ≤ c := (one_le_div hΛμ_pos).mpr (hΛ_elast μ hμ)
   set s := Real.sqrt c
   have hs_ge : 1 ≤ s := by rw [← Real.sqrt_one]; exact Real.sqrt_le_sqrt hc_ge
-  have hs_pos : 0 < s := lt_of_lt_of_le zero_lt_one hs_ge
-  have hs_sq : s ^ 2 = c := Real.sq_sqrt (by linarith)
+  have hs_pos : 0 < s := zero_lt_one.trans_le hs_ge
   have hμd_eq : μ * deriv Λ μ = s ^ 2 * Λ μ := by
-    rw [hs_sq]
-    dsimp only [c]
-    exact (div_mul_cancel₀ _ hΛμ_pos.ne').symm
+    rw [Real.sq_sqrt (by linarith), div_mul_cancel₀ _ hΛμ_pos.ne']
   refine le_of_forall_pos_lt_add fun ε hε => ?_
   set A := (s + 1) * Λ μ
   have hA_pos : 0 < A := by positivity
   set d₁ := 1 / (s + 1)
-  obtain ⟨N, hN⟩ := exists_nat_gt (max s (s ^ 4 / (ε * (s + 1) ^ 2) + 1))
-  set n := max N 2
-  have hn2 : 2 ≤ n := le_max_right N 2
-  have hn_gt_max : max s (s ^ 4 / (ε * (s + 1) ^ 2) + 1) < (n : ℝ) :=
-    lt_of_lt_of_le hN (by exact_mod_cast le_max_left N 2)
-  have hn_gt_s : s < (n : ℝ) := lt_of_le_of_lt (le_max_left _ _) hn_gt_max
-  have hn_gt_err : s ^ 4 / (ε * (s + 1) ^ 2) + 1 < (n : ℝ) :=
-    lt_of_le_of_lt (le_max_right _ _) hn_gt_max
-  have hn_pos : (0 : ℝ) < (n : ℝ) := lt_trans hs_pos hn_gt_s
+  obtain ⟨n, hn⟩ := exists_nat_gt (max (max s (s ^ 4 / ε)) 2)
+  have hn_gt_s : s < (n : ℝ) := (le_max_left _ _).trans_lt ((le_max_left _ _).trans_lt hn)
+  have hn_gt_err : s ^ 4 / ε < (n : ℝ) :=
+    (le_max_right _ _).trans_lt ((le_max_left _ _).trans_lt hn)
+  have hn2 : 2 ≤ n := by exact_mod_cast ((le_max_right _ _).trans_lt hn).le
+  have hn_pos : (0 : ℝ) < (n : ℝ) := hs_pos.trans hn_gt_s
   set d := s / ((n : ℝ) * (s + 1))
-  have hd_pos : 0 < d := by positivity
-  have hd_lt_d₁ : d < d₁ := by
-    dsimp only [d, d₁]
-    rw [div_lt_div_iff₀ (by positivity) (by positivity)]
-    nlinarith
-  have hd₁_lt_one : d₁ < 1 := by
-    dsimp only [d₁]
-    rw [div_lt_one (by positivity)]
-    linarith
-  have hd_lt_one : d < 1 := lt_trans hd_lt_d₁ hd₁_lt_one
-  set α := (Λ μ * (1 - d) + μ * deriv Λ μ * d) / (1 - d)
-  have hα_pos : 0 < α := by
-    dsimp only [α]
-    have h1d : 0 < 1 - d := by linarith
-    have hμd_pos : 0 < μ * deriv Λ μ := by rw [hμd_eq]; positivity
-    positivity
+  set Den := (n : ℝ) * (s + 1) - s
+  have hden_pos : 0 < Den := by dsimp only [Den]; nlinarith
+  set α := Λ μ * (1 + s ^ 3 / Den)
+  have hα_pos : 0 < α := by positivity
   have hα_le_A : α ≤ A := by
-    dsimp only [α, A]
-    rw [hμd_eq, div_le_iff₀ (by linarith)]
-    have h2 : d * (s + 1) ≤ 1 := (le_div_iff₀ (by positivity)).mp (hd_lt_d₁.le : d ≤ 1 / (s + 1))
-    have hfac : (s + 1) * Λ μ * (1 - d) - (Λ μ * (1 - d) + s ^ 2 * Λ μ * d) =
-        s * Λ μ * (1 - d * (s + 1)) := by ring
-    have hnn : 0 ≤ s * Λ μ * (1 - d * (s + 1)) :=
-      mul_nonneg (mul_pos hs_pos hΛμ_pos).le (by linarith)
-    linarith
-  set G_inst : KellyGame (Fin (n + 1)) :=
-    ⟨1, fun r x => if r = 0 then A * x else α * x⟩
-  have hU_inst : ∀ r : Fin (n + 1), IsAdmissibleUtility (G_inst.utility r) := fun r => by
-    dsimp only [G_inst]
-    split_ifs
-    exacts [KellyGame.isAdmissibleUtility_linear hA_pos,
-      KellyGame.isAdmissibleUtility_linear hα_pos]
-  have hU0_inst : ∀ r : Fin (n + 1), 0 ≤ G_inst.utility r 0 := fun r => by
-    dsimp only [G_inst]; split_ifs <;> simp
-  set θ_inst : Fin (n + 1) → ℝ := fun r => if r = 0 then μ * d₁ else μ * d
+    have hdiv : s ^ 3 / Den ≤ s := (div_le_iff₀ hden_pos).2 (by dsimp only [Den]; nlinarith)
+    dsimp only [α, A]; nlinarith
+  set slope : Fin (n + 1) → ℝ := fun r => if r = 0 then A else α
+  set alloc : Fin (n + 1) → ℝ := fun r => if r = 0 then d₁ else d
+  set G_inst : KellyGame (Fin (n + 1)) := ⟨1, fun r x => slope r * x⟩
+  set θ_inst : Fin (n + 1) → ℝ := fun r => μ * alloc r
+  have hU_inst : ∀ r, IsAdmissibleUtility (G_inst.utility r) := fun r =>
+    KellyGame.isAdmissibleUtility_linear (by dsimp only [slope]; split_ifs <;> assumption)
   have hθ0_inst : ∀ r, 0 ≤ θ_inst r := fun r => by
-    dsimp only [θ_inst]; split_ifs <;> positivity
-  have hsum_d_inst : d₁ + (n : ℝ) * d = 1 := by
-    dsimp only [d₁, d]
-    field_simp [hn_pos.ne', (by positivity : s + 1 ≠ 0)]
-    ring
-  have hsum_θ_inst : ∑ r : Fin (n + 1), θ_inst r = μ := by
-    simp only [Fin.sum_univ_succ, θ_inst, ↓reduceIte, Fin.succ_ne_zero, Finset.sum_const,
-      Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-    linear_combination μ * hsum_d_inst
-  have halloc0 : G_inst.allocation θ_inst 0 = d₁ := by
-    simp only [KellyGame.allocation, G_inst, hsum_θ_inst, θ_inst, ↓reduceIte, one_mul,
+    dsimp only [θ_inst, alloc]; split_ifs <;> positivity
+  have hnd : (n : ℝ) * d = s / (s + 1) := by dsimp only [d]; field_simp
+  have hsum_alloc : ∑ r, alloc r = 1 := by
+    simp only [Fin.sum_univ_succ, alloc, ↓reduceIte, Fin.succ_ne_zero, Finset.sum_const,
+      Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, hnd, d₁]
+    field_simp [(by positivity : s + 1 ≠ 0)]; ring
+  have hsum_θ_inst : ∑ r, θ_inst r = μ := by
+    simp only [θ_inst, ← Finset.mul_sum, hsum_alloc, mul_one]
+  have halloc_eq : ∀ r, G_inst.allocation θ_inst r = alloc r := fun r => by
+    simp only [KellyGame.allocation, G_inst, hsum_θ_inst, θ_inst, one_mul,
       mul_div_cancel_left₀ _ hμ.ne']
-  have halloc_ne : ∀ r : Fin (n + 1), r ≠ 0 → G_inst.allocation θ_inst r = d := fun r hr => by
-    simp only [KellyGame.allocation, G_inst, hsum_θ_inst, θ_inst, hr, ↓reduceIte, one_mul,
-      mul_div_cancel_left₀ _ hμ.ne']
-  have herase_inst : ∀ r : Fin (n + 1), 0 < ∑ j ∈ Finset.univ.erase r, θ_inst j := fun r => by
-    have hsplit := Finset.add_sum_erase Finset.univ θ_inst (Finset.mem_univ r)
-    rw [hsum_θ_inst] at hsplit
-    have hlt_μ : θ_inst r < μ := by
-      dsimp only [θ_inst]
-      split_ifs <;> nlinarith
-    linarith
   have hne_inst : IsMarketNashEquilibrium D G_inst θ_inst := by
-    rw [hD.isMarketNashEquilibrium_iff_kkt (by simp; omega) (by simp [G_inst]) hU_inst]
+    rw [hD.isMarketNashEquilibrium_iff_kkt (by simp; omega) zero_lt_one hU_inst]
     have hμ_eq : (∑ j, θ_inst j) / G_inst.capacity = μ := by simp [G_inst, hsum_θ_inst]
-    have hfoc : ∀ r : Fin (n + 1),
-        derivWithin (G_inst.utility r) (Ici 0) (G_inst.allocation θ_inst r) *
+    have hfoc : ∀ r, derivWithin (G_inst.utility r) (Ici 0) (G_inst.allocation θ_inst r) *
           (1 - G_inst.allocation θ_inst r / G_inst.capacity) =
         Λ μ * (1 - G_inst.allocation θ_inst r / G_inst.capacity) +
-          μ * deriv Λ μ * (G_inst.allocation θ_inst r / G_inst.capacity) := by
-      intro r
-      by_cases hr : r = 0
-      · subst hr
-        rw [halloc0]
-        have hu0 : G_inst.utility 0 = fun t => A * t := by funext t; simp [G_inst]
-        rw [hu0, KellyGame.derivWithin_linear (by positivity)]
-        simp only [G_inst, div_one, hμd_eq, A, d₁]
-        field_simp [(by positivity : s + 1 ≠ 0)]
-        ring
-      · rw [halloc_ne r hr]
-        have hur : G_inst.utility r = fun t => α * t := by funext t; simp [G_inst, hr]
-        rw [hur, KellyGame.derivWithin_linear hd_pos.le]
-        simp only [G_inst, div_one, α]
-        exact div_mul_cancel₀ _ (by linarith)
-    exact ⟨hθ0_inst, herase_inst, fun r => by rw [hμ_eq]; exact (hfoc r).le,
+          μ * deriv Λ μ * (G_inst.allocation θ_inst r / G_inst.capacity) := fun r => by
+      rw [halloc_eq r,
+        KellyGame.derivWithin_linear (by dsimp only [alloc]; split_ifs <;> positivity)]
+      simp only [G_inst, slope, alloc, div_one, hμd_eq]
+      split_ifs
+      · dsimp only [A, d₁]; field_simp [(by positivity : s + 1 ≠ 0)]; ring
+      · have hden_ne : Den ≠ 0 := hden_pos.ne'
+        dsimp only [α, d]
+        field_simp
+        dsimp only [Den]; ring
+    refine ⟨hθ0_inst, fun r => ?_, fun r => by rw [hμ_eq]; exact (hfoc r).le,
       fun r _ => by rw [hμ_eq]; exact hfoc r⟩
+    have halloc_lt : alloc r < 1 := by
+      dsimp only [alloc, d₁, d]; split_ifs <;> rw [div_lt_one (by positivity)] <;> nlinarith
+    linarith [Finset.add_sum_erase Finset.univ θ_inst (Finset.mem_univ r),
+      mul_lt_mul_of_pos_left halloc_lt hμ]
   set opt : Fin (n + 1) → ℝ := Pi.single 0 1
   have hopt_w : G_inst.welfare opt = A := by
-    simp [KellyGame.welfare, Fin.sum_univ_succ, opt, G_inst]
+    simp [KellyGame.welfare, Fin.sum_univ_succ, opt, G_inst, slope]
   have hopt_inst : G_inst.IsSocialOptimum opt := by
     refine ⟨⟨fun r => by by_cases hr : r = 0 <;> simp [opt, hr], by simp [opt, G_inst]⟩,
       fun x hx => ?_⟩
     rw [hopt_w]
-    calc G_inst.welfare x = ∑ r, G_inst.utility r (x r) := rfl
-      _ ≤ ∑ r, A * x r := Finset.sum_le_sum fun r _ => by
-          dsimp only [G_inst]
-          split_ifs
-          exacts [le_rfl, mul_le_mul_of_nonneg_right hα_le_A (hx.1 r)]
+    calc G_inst.welfare x ≤ ∑ r, A * x r := Finset.sum_le_sum fun r _ =>
+          mul_le_mul_of_nonneg_right (by dsimp only [slope]; split_ifs <;> linarith) (hx.1 r)
       _ = A * ∑ r, x r := (Finset.mul_sum ..).symm
-      _ ≤ A * 1 := mul_le_mul_of_nonneg_left hx.2 hA_pos.le
-      _ = A := mul_one A
-  have hne_alloc_eq : marketAllocation D G_inst.capacity θ_inst = G_inst.allocation θ_inst :=
-    hD.marketAllocation_eq_kellyAllocation (by simp; omega) (by simp [G_inst])
-      hθ0_inst hne_inst.exists_ne_zero
-  have hne_w : G_inst.welfare (marketAllocation D G_inst.capacity θ_inst) =
-      A * d₁ + (n : ℝ) * (α * d) := by
-    rw [hne_alloc_eq, KellyGame.welfare, Fin.sum_univ_succ, halloc0]
-    simp only [halloc_ne _ (Fin.succ_ne_zero _)]
-    simp [G_inst]
-  have hmem : G_inst.welfare (marketAllocation D G_inst.capacity θ_inst) / G_inst.welfare opt ∈
-      efficiencyRatioSet D :=
-    ⟨n + 1, by omega, G_inst, opt, θ_inst, by simp [G_inst], hU_inst, hU0_inst, hopt_inst,
-      hne_inst, rfl⟩
-  have hle_inf : efficiencyRatio D ≤
-      G_inst.welfare (marketAllocation D G_inst.capacity θ_inst) / G_inst.welfare opt :=
-    csInf_le (bddBelow_efficiencyRatioSet D hD.smooth) hmem
-  have hratio_eq :
-      G_inst.welfare (marketAllocation D G_inst.capacity θ_inst) / G_inst.welfare opt =
-        elasticityEfficiencyBound c + s ^ 3 / (s + 1) ^ 2 * (d / (1 - d)) := by
-    rw [hne_w, hopt_w, elasticityEfficiencyBound_def]
-    change (A * d₁ + (n : ℝ) * (α * d)) / A =
-      (2 * s + 1) / (s + 1) ^ 2 + s ^ 3 / (s + 1) ^ 2 * (d / (1 - d))
-    have hnd : (n : ℝ) * d = s / (s + 1) := by
-      dsimp only [d]; field_simp [hn_pos.ne', (by positivity : s + 1 ≠ 0)]
-    have hmul_nd : (n : ℝ) * (α * d) = α * ((n : ℝ) * d) := by ring
-    rw [hmul_nd, hnd]
+      _ ≤ A := by nlinarith [hx.2]
+  refine (csInf_le (bddBelow_efficiencyRatioSet D hD.smooth)
+    ⟨n + 1, by omega, G_inst, opt, θ_inst, zero_lt_one, hU_inst,
+      fun _ => by simp [G_inst], hopt_inst, hne_inst, rfl⟩).trans_lt ?_
+  rw [hD.marketAllocation_eq_kellyAllocation (by simp; omega) zero_lt_one hθ0_inst
+    hne_inst.exists_ne_zero, KellyGame.welfare, hopt_w, elasticityEfficiencyBound_def]
+  simp only [halloc_eq, Fin.sum_univ_succ, G_inst, slope, alloc, ↓reduceIte, Fin.succ_ne_zero,
+    Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+  have hratio_eq : (A * d₁ + (n : ℝ) * (α * d)) / A =
+      (2 * s + 1) / (s + 1) ^ 2 + s ^ 4 / ((s + 1) ^ 2 * Den) := by
+    rw [show (n : ℝ) * (α * d) = α * ((n : ℝ) * d) by ring, hnd]
     dsimp only [A, d₁, α]
-    rw [hμd_eq]
-    have h1d_ne : 1 - d ≠ 0 := by linarith
-    field_simp [hΛμ_pos.ne', (by positivity : s + 1 ≠ 0), h1d_ne]
+    field_simp
     ring
-  have herr_lt : s ^ 3 / (s + 1) ^ 2 * (d / (1 - d)) < ε := by
-    have hden_pos : 0 < (n : ℝ) * (s + 1) - s := by
-      have : s * 1 < (n : ℝ) * (s + 1) :=
-        mul_lt_mul hn_gt_s (by linarith) zero_lt_one (by positivity)
-      linarith
-    have hd_sub : d / (1 - d) = s / ((n : ℝ) * (s + 1) - s) := by
-      have h1d_ne : 1 - s / ((n : ℝ) * (s + 1)) ≠ 0 := by
-        change 1 - d ≠ 0; linarith
-      dsimp only [d]
-      field_simp [hn_pos.ne', (by positivity : s + 1 ≠ 0), hden_pos.ne', h1d_ne]
-    rw [hd_sub, div_mul_div_comm]
-    have hs4 : s ^ 3 * s = s ^ 4 := by ring
-    rw [hs4, div_lt_iff₀ (mul_pos (by positivity) hden_pos)]
-    have h1 : s ^ 4 / (ε * (s + 1) ^ 2) < (n : ℝ) - 1 := by linarith [hn_gt_err]
-    have h2 : s ^ 4 < ((n : ℝ) - 1) * (ε * (s + 1) ^ 2) :=
-      (div_lt_iff₀ (by positivity)).mp h1
-    have hn1_pos : 0 < (n : ℝ) - 1 := by linarith [hn_gt_s, hs_ge]
-    have hle1 : (n : ℝ) - 1 ≤ (n : ℝ) * (s + 1) - s := by nlinarith
-    linarith [mul_le_mul_of_nonneg_right hle1 (by positivity : (0 : ℝ) ≤ ε * (s + 1) ^ 2)]
+  rw [show (2 * Real.sqrt c + 1) / (Real.sqrt c + 1) ^ 2 = (2 * s + 1) / (s + 1) ^ 2 from rfl,
+    hratio_eq]
+  have herr_lt : s ^ 4 / ((s + 1) ^ 2 * Den) < ε := by
+    rw [div_lt_iff₀ (mul_pos (by positivity) hden_pos)]
+    have h1 : s ^ 4 < ε * (n : ℝ) := by linarith [(div_lt_iff₀ hε).1 hn_gt_err]
+    have h2 : (n : ℝ) ≤ (s + 1) ^ 2 * Den := by dsimp only [Den]; nlinarith
+    nlinarith
   linarith
 
 /-- **Upper bound on the efficiency of mechanisms in `𝒟`** ([Johari2007], §21.3,
@@ -1801,11 +1520,10 @@ mechanism `D ∈ 𝒟` has worst-case price-anticipating Nash efficiency ratio a
 theorem IsRegularMarketClearing.efficiencyRatio_le_three_fourths {D : ℝ → ℝ → ℝ}
     (hD : IsRegularMarketClearing D) :
     efficiencyRatio D ≤ 3 / 4 := by
-  obtain ⟨_, _, _, _, _, _, hΛ_spec, _, _, _, hΛ_elast⟩ := hD.priceScale_props
-  have h1 := hD.efficiencyRatio_le_elasticityEfficiencyBound zero_lt_one
-  have hc_ge : 1 ≤ 1 * deriv (invPriceScale D) 1 / invPriceScale D 1 :=
-    (one_le_div (hΛ_spec 1 zero_lt_one).2).mpr (hΛ_elast 1 zero_lt_one)
-  exact h1.trans (elasticityEfficiencyBound_le_three_fourths hc_ge)
+  obtain ⟨_, _, _, _, _, _, hΛ_elast⟩ := hD.priceScale_props
+  exact (hD.efficiencyRatio_le_elasticityEfficiencyBound zero_lt_one).trans <|
+    elasticityEfficiencyBound_le_three_fourths <|
+      (one_le_div (hD.invPriceScale_spec zero_lt_one).1).2 (hΛ_elast 1 zero_lt_one)
 
 /-- Any mechanism `D ∈ 𝒟` of the rescaled Kelly form `D(p, θ) = Δ * θ / p` (`Δ > 0`) achieves
 exact worst-case efficiency ratio `3 / 4`. -/
@@ -1813,71 +1531,46 @@ private theorem IsRegularMarketClearing.efficiencyRatio_eq_three_fourths_of_scal
     {D : ℝ → ℝ → ℝ} (hD : IsRegularMarketClearing D) {Δ : ℝ} (hΔ : 0 < Δ)
     (hD_eq : ∀ p, 0 < p → ∀ θ, 0 ≤ θ → D p θ = Δ * θ / p) :
     efficiencyRatio D = 3 / 4 := by
+  have hB_eq : ∀ p, 0 < p → priceScale D p = p / Δ := fun p hp => by
+    rw [priceScale, hD_eq p hp 1 zero_le_one, mul_one, inv_div]
   have hclear_eq : ∀ {R : ℕ}, 2 ≤ R → ∀ {C : ℝ}, 0 < C →
       ∀ {θ : Fin R → ℝ}, (∀ i, 0 ≤ θ i) → (∃ i, θ i ≠ 0) →
-        clearingPrice D C θ = Δ * (∑ i, θ i) / C := by
-    intro R hR C hC θ hθ hne
-    obtain ⟨i₀, hi₀⟩ := hne
-    have hW_pos : 0 < ∑ i, θ i :=
-      Finset.sum_pos' (fun i _ => hθ i) ⟨i₀, Finset.mem_univ _, (hθ i₀).lt_of_ne' hi₀⟩
-    set pStar := Δ * (∑ i, θ i) / C
-    have hpStar_pos : 0 < pStar := by positivity
-    rw [hD.smooth.clearingPrice_eq_iff (by simpa using hR) hC hθ ⟨i₀, hi₀⟩]
-    refine ⟨hpStar_pos, ?_⟩
-    have hc : ∑ i, D pStar (θ i) = ∑ i, Δ * θ i / pStar :=
-      Finset.sum_congr rfl fun i _ => hD_eq pStar hpStar_pos (θ i) (hθ i)
-    rw [hc, ← Finset.sum_div, ← Finset.mul_sum]
-    dsimp only [pStar]
-    field_simp [hΔ.ne', hW_pos.ne', hC.ne']
-  refine le_antisymm hD.efficiencyRatio_le_three_fourths ?_
-  refine le_csInf (nonempty_efficiencyRatioSet hD) ?_
-  rintro ρ ⟨R, hR, G, d, θ, hC, hU, hU0, hd, hne, rfl⟩
+        clearingPrice D C θ = Δ * (∑ i, θ i) / C := fun {R} hR {C} hC {θ} hθ hne => by
+    have hW_pos := sum_pos_of_nonneg_exists_ne_zero hθ hne
+    rw [hD.clearingPrice_eq_iff_priceScale (by simpa using hR) hC hθ hne]
+    exact ⟨by positivity, by rw [hB_eq _ (by positivity)]; field_simp [hΔ.ne', hC.ne']⟩
+  refine le_antisymm hD.efficiencyRatio_le_three_fourths <|
+    hD.le_efficiencyRatio fun R hR G d θ hC hU hU0 hd hne => ?_
   set w : Fin R → ℝ := fun r => Δ * θ r
-  have herase_θ : ∀ r, 0 < ∑ s ∈ Finset.univ.erase r, θ s :=
-    fun r => hne.sum_erase_pos hD (by simpa using hR) hC r
+  have halloc_scale : ∀ (θb : Fin R → ℝ), G.allocation (fun j => Δ * θb j) = G.allocation θb := by
+    intro θb; funext r; simp only [KellyGame.allocation, ← Finset.mul_sum]
+    by_cases hW : ∑ j, θb j = 0
+    · simp [hW]
+    · field_simp [hΔ.ne', hW]
+  have hpay_eq : ∀ (r : Fin R) (θb : Fin R → ℝ), (∀ j, 0 ≤ θb j) → (∃ j, θb j ≠ 0) →
+      marketPayoff D G θb r = G.payoff (fun j => Δ * θb j) r := fun r θb hθb0 hθbne => by
+    have hW_pos := sum_pos_of_nonneg_exists_ne_zero hθb0 hθbne
+    rw [marketPayoff_apply, KellyGame.payoff, halloc_scale,
+      hD.marketAllocation_eq_kellyAllocation (by simpa using hR) hC hθb0 hθbne,
+      hclear_eq hR hC hθb0 hθbne]
+    simp only [KellyGame.allocation]
+    congr 1; field_simp [hC.ne', hW_pos.ne']
   have hkelly_ne : G.IsNashEquilibrium w := by
     refine ⟨fun r => mul_nonneg hΔ.le (hne.nonneg r), fun r t ht0 => ?_⟩
-    obtain ⟨k₀, hk₀_mem, hk₀_nz⟩ := Finset.exists_ne_zero_of_sum_ne_zero (herase_θ r).ne'
-    have hk₀_ne := Finset.ne_of_mem_erase hk₀_mem
+    obtain ⟨k₀, hk₀_mem, hk₀_nz⟩ := Finset.exists_ne_zero_of_sum_ne_zero
+      (hne.sum_erase_pos hD (by simpa using hR) hC r).ne'
     have hnz_upd : ∃ j, Function.update θ r (t / Δ) j ≠ 0 :=
-      ⟨k₀, by simp [Function.update_of_ne hk₀_ne, hk₀_nz]⟩
+      ⟨k₀, by simp [Function.update_of_ne (Finset.ne_of_mem_erase hk₀_mem), hk₀_nz]⟩
     have hbr := hne.best_response r (t / Δ) (div_nonneg ht0 hΔ.le) hnz_upd
-    have hpay_eq : ∀ θb : Fin R → ℝ, (∀ j, 0 ≤ θb j) → (∃ j, θb j ≠ 0) →
-        marketPayoff D G θb r = G.payoff (fun j => Δ * θb j) r := by
-      intro θb hθb0 hθbne
-      have hp_eq := hclear_eq hR hC hθb0 hθbne
-      have halloc_all : marketAllocation D G.capacity θb = G.allocation θb :=
-        hD.marketAllocation_eq_kellyAllocation (by simpa using hR) hC hθb0 hθbne
-      have halloc_eq := congrFun halloc_all r
-      obtain ⟨j₀, hj₀⟩ := hθbne
-      have hW_pos : 0 < ∑ j, θb j :=
-        Finset.sum_pos' (fun j _ => hθb0 j) ⟨j₀, Finset.mem_univ _, (hθb0 j₀).lt_of_ne' hj₀⟩
-      simp only [marketPayoff_apply, KellyGame.payoff, KellyGame.allocation, hp_eq, halloc_eq]
-      rw [← Finset.mul_sum]
-      have halloc_w : G.capacity * (Δ * θb r) / (Δ * ∑ j, θb j) =
-          G.capacity * θb r / ∑ j, θb j := by
-        field_simp [hΔ.ne', hW_pos.ne']
-      rw [halloc_w]
-      congr 1
-      field_simp [hC.ne', hW_pos.ne']
-    have hupd0 := (update_nonneg_and_sum hne.nonneg r (div_nonneg ht0 hΔ.le)).1
-    rw [hpay_eq _ hupd0 hnz_upd, hpay_eq θ hne.nonneg hne.exists_ne_zero] at hbr
+    rw [hpay_eq r _ (update_nonneg_and_sum hne.nonneg r (div_nonneg ht0 hΔ.le)).1 hnz_upd,
+      hpay_eq r θ hne.nonneg hne.exists_ne_zero] at hbr
     have hupd_w : (fun j => Δ * Function.update θ r (t / Δ) j) = Function.update w r t := by
-      funext j
-      by_cases hj : j = r
+      funext j; by_cases hj : j = r
       · subst hj; simp [w, mul_div_cancel₀ _ hΔ.ne']
       · simp [w, hj]
     rwa [hupd_w] at hbr
-  have halloc_w : marketAllocation D G.capacity θ = G.allocation w := by
-    rw [hD.marketAllocation_eq_kellyAllocation (by simpa using hR) hC
-      hne.nonneg hne.exists_ne_zero]
-    funext r
-    simp only [KellyGame.allocation, w, ← Finset.mul_sum]
-    by_cases hW : ∑ j, θ j = 0
-    · simp [hW]
-    · field_simp [hΔ.ne', hW]
-  have : Nonempty (Fin R) := Fin.pos_iff_nonempty.mp (by omega)
-  rw [halloc_w, le_div_iff₀ (welfare_pos_of_isSocialOptimum hd hC hU hU0)]
+  rw [hD.marketAllocation_eq_kellyAllocation (by simpa using hR) hC hne.nonneg hne.exists_ne_zero,
+    ← halloc_scale θ]
   exact hkelly_ne.three_fourths_welfare_le hC hU hU0 hd.1
 
 /-- **Johari–Tsitsiklis optimality of proportional sharing** ([Johari2007], §21.3,
@@ -1889,61 +1582,40 @@ theorem IsRegularMarketClearing.efficiencyRatio_eq_three_fourths_iff {D : ℝ �
     (hD : IsRegularMarketClearing D) :
     efficiencyRatio D = 3 / 4 ↔
       ∃ Δ > 0, ∀ p, 0 < p → ∀ θ, 0 ≤ θ → D p θ = Δ * θ / p := by
-  constructor
-  · intro heq34
-    obtain ⟨_, _, _, _, hD_eq, hΛB, hΛ_spec, _, _, hΛ_diff, hΛ_elast⟩ := hD.priceScale_props
-    set B := priceScale D
-    set Λ := invPriceScale D
-    have hΨ_eq_one : ∀ μ, 0 < μ → μ * deriv Λ μ / Λ μ = 1 := by
-      intro μ hμ
-      have hΛμ_pos : 0 < Λ μ := (hΛ_spec μ hμ).2
-      have hge1 : 1 ≤ μ * deriv Λ μ / Λ μ := (one_le_div hΛμ_pos).mpr (hΛ_elast μ hμ)
-      refine le_antisymm ?_ hge1
-      by_contra hgt1
-      push Not at hgt1
-      have hlt_G : elasticityEfficiencyBound (μ * deriv Λ μ / Λ μ) < 3 / 4 := by
-        rw [← elasticityEfficiencyBound_one]
-        exact elasticityEfficiencyBound_strictAntiOn le_rfl hge1 hgt1
-      have hle_ρ := hD.efficiencyRatio_le_elasticityEfficiencyBound hμ
-      linarith
-    set q : ℝ → ℝ := fun μ => Λ μ / μ
-    have hq_diff : DifferentiableOn ℝ q (Ioi 0) :=
-      hΛ_diff.div differentiableOn_id fun μ hμ => (mem_Ioi.mp hμ).ne'
-    have hq_deriv_zero : EqOn (deriv q) 0 (Ioi 0) := by
-      intro μ hμ
-      have hμ_pos : 0 < μ := mem_Ioi.mp hμ
-      have hdΛ : HasDerivAt Λ (deriv Λ μ) μ :=
-        ((hΛ_diff μ hμ).differentiableAt (Ioi_mem_nhds hμ_pos)).hasDerivAt
-      have hdq : HasDerivAt q ((deriv Λ μ * μ - Λ μ * 1) / μ ^ 2) μ :=
-        hdΛ.div (hasDerivAt_id' μ) hμ_pos.ne'
-      rw [hdq.deriv]
-      have h1 := hΨ_eq_one μ hμ_pos
-      have hΛμ_pos : 0 < Λ μ := (hΛ_spec μ hμ_pos).2
-      have hmul : μ * deriv Λ μ = Λ μ := (div_eq_one_iff_eq hΛμ_pos.ne').mp h1
-      simp only [Pi.zero_apply]
-      have : deriv Λ μ * μ - Λ μ * 1 = 0 := by linarith
-      rw [this, zero_div]
-    set Δ := Λ 1
-    have hΔ_pos : 0 < Δ := (hΛ_spec 1 zero_lt_one).2
-    have hΛ_lin : ∀ μ, 0 < μ → Λ μ = Δ * μ := by
-      intro μ hμ
-      have hconst := isOpen_Ioi.is_const_of_deriv_eq_zero isPreconnected_Ioi hq_diff
-        hq_deriv_zero hμ (zero_lt_one : (1 : ℝ) ∈ Ioi 0)
-      dsimp only [q] at hconst
-      rw [div_one] at hconst
-      exact (div_eq_iff hμ.ne').mp hconst
-    have hB_lin : ∀ p, 0 < p → B p = p / Δ := by
-      intro p hp
-      have hBp_pos : 0 < B p := hD.priceScale_props.1.mapsTo hp
-      have h1 := hΛ_lin (B p) hBp_pos
-      rw [hΛB p hp] at h1
-      field_simp [hΔ_pos.ne']
-      linarith
-    refine ⟨Δ, hΔ_pos, fun p hp θ hθ => ?_⟩
-    rw [hD_eq p hp θ hθ, hB_lin p hp]
-    field_simp [hp.ne', hΔ_pos.ne']
-  · rintro ⟨Δ, hΔ, hD_eq⟩
-    exact hD.efficiencyRatio_eq_three_fourths_of_scaledKelly hΔ hD_eq
+  refine ⟨fun heq34 => ?_, fun ⟨Δ, hΔ, hD_eq⟩ =>
+    hD.efficiencyRatio_eq_three_fourths_of_scaledKelly hΔ hD_eq⟩
+  obtain ⟨_, _, _, _, _, hΛ_diff, hΛ_elast⟩ := hD.priceScale_props
+  set Λ := invPriceScale D
+  have hΨ_eq_one : ∀ μ, 0 < μ → μ * deriv Λ μ = Λ μ := fun μ hμ => by
+    have hΛμ_pos : 0 < Λ μ := (hD.invPriceScale_spec hμ).1
+    have hge1 : 1 ≤ μ * deriv Λ μ / Λ μ := (one_le_div hΛμ_pos).2 (hΛ_elast μ hμ)
+    refine (div_eq_one_iff_eq hΛμ_pos.ne').1 <| le_antisymm (not_lt.1 fun hgt1 => ?_) hge1
+    have hlt := elasticityEfficiencyBound_strictAntiOn le_rfl hge1 hgt1
+    rw [elasticityEfficiencyBound_one] at hlt
+    linarith [hD.efficiencyRatio_le_elasticityEfficiencyBound hμ]
+  set q : ℝ → ℝ := fun μ => Λ μ / μ
+  have hq_deriv_zero : EqOn (deriv q) 0 (Ioi 0) := fun μ (hμ : 0 < μ) => by
+    have hdΛ := ((hΛ_diff μ hμ).differentiableAt (Ioi_mem_nhds hμ)).hasDerivAt
+    have hdq : HasDerivAt q ((deriv Λ μ * μ - Λ μ * 1) / μ ^ 2) μ :=
+      hdΛ.div (hasDerivAt_id' μ) hμ.ne'
+    rw [hdq.deriv, Pi.zero_apply, show deriv Λ μ * μ - Λ μ * 1 = 0 by linarith [hΨ_eq_one μ hμ],
+      zero_div]
+  have hq_diff : DifferentiableOn ℝ q (Ioi 0) :=
+    hΛ_diff.div differentiableOn_id fun μ hμ => (mem_Ioi.1 hμ).ne'
+  set Δ := Λ 1
+  have hΔ_pos : 0 < Δ := (hD.invPriceScale_spec zero_lt_one).1
+  have hΛ_lin : ∀ μ, 0 < μ → Λ μ = Δ * μ := fun μ hμ => by
+    have hconst := isOpen_Ioi.is_const_of_deriv_eq_zero isPreconnected_Ioi hq_diff
+      hq_deriv_zero hμ (zero_lt_one : (1 : ℝ) ∈ Ioi 0)
+    exact (div_eq_iff hμ.ne').1 (by simpa only [q, div_one] using hconst)
+  refine ⟨Δ, hΔ_pos, fun p hp θ hθ => ?_⟩
+  have hBp : priceScale D p = p / Δ := by
+    have h1 := hΛ_lin (priceScale D p) (hD.priceScale_pos hp)
+    dsimp only [Λ] at h1
+    rw [hD.invPriceScale_priceScale hp] at h1
+    field_simp [hΔ_pos.ne']; linarith
+  rw [hD.demand_eq_div_priceScale hp hθ, hBp]
+  field_simp [hp.ne', hΔ_pos.ne']
 
 end EfficiencyOptimality
 
@@ -1957,29 +1629,19 @@ private theorem existsUnique_clearingPrice_powerElasticity {ι : Type*} [Fintype
         ∑ i, powerElasticityMechanism c (((∑ i, θ i) / C) ^ c) (θ i) = C) ∧
       ∀ p, 0 < p ∧ ∑ i, powerElasticityMechanism c p (θ i) = C →
         p = ((∑ i, θ i) / C) ^ c := by
-  classical
-  obtain ⟨i₀, hi₀⟩ := hne
-  have hW_pos : 0 < ∑ i, θ i :=
-    Finset.sum_pos' (fun i _ => hθ i) ⟨i₀, Finset.mem_univ _, (hθ i₀).lt_of_ne' hi₀⟩
-  set pStar := ((∑ i, θ i) / C) ^ c
+  have hW_pos := sum_pos_of_nonneg_exists_ne_zero hθ hne
   refine ⟨⟨Real.rpow_pos_of_pos (div_pos hW_pos hC) c, ?_⟩, fun p ⟨hp, hsum⟩ => ?_⟩
   · simp only [powerElasticityMechanism_apply, ← Finset.sum_mul]
-    dsimp only [pStar]
-    rw [← Real.rpow_mul (div_pos hW_pos hC).le, (show c * (-1 / c) = -1 by field_simp [hc.ne']),
+    rw [← Real.rpow_mul (div_pos hW_pos hC).le, show c * (-1 / c) = -1 by field_simp [hc.ne'],
       Real.rpow_neg_one]
     field_simp [hW_pos.ne', hC.ne']
   · simp only [powerElasticityMechanism_apply, ← Finset.sum_mul] at hsum
-    have hp_rpow : p ^ (-1 / c) = C / ∑ i, θ i := by
-      field_simp [hW_pos.ne'] at hsum ⊢
-      linarith
-    have h1 : (p ^ (-1 / c)) ^ (-c) = (C / ∑ i, θ i) ^ (-c) := congrArg (· ^ (-c)) hp_rpow
-    rw [← Real.rpow_mul hp.le, (show -1 / c * -c = 1 by field_simp [hc.ne']),
-      Real.rpow_one] at h1
-    rw [h1]
-    dsimp only [pStar]
-    rw [Real.div_rpow hC.le hW_pos.le, Real.div_rpow hW_pos.le hC.le, Real.rpow_neg hC.le,
-      Real.rpow_neg hW_pos.le]
-    field_simp [(Real.rpow_pos_of_pos hC c).ne', (Real.rpow_pos_of_pos hW_pos c).ne']
+    have hp_rpow : p ^ (-1 / c) = ((∑ i, θ i) / C)⁻¹ := by
+      rw [inv_div]; field_simp [hW_pos.ne'] at hsum ⊢; linarith
+    have h1 := congrArg (· ^ (-c)) hp_rpow
+    rw [← Real.rpow_mul hp.le, show -1 / c * -c = 1 by field_simp [hc.ne'], Real.rpow_one,
+      Real.inv_rpow (div_pos hW_pos hC).le, Real.rpow_neg (div_pos hW_pos hC).le, inv_inv] at h1
+    exact h1
 
 /-- Every `powerElasticityMechanism c` (`c > 0`) is a smooth market-clearing mechanism
 (`IsSmoothMarketClearing`). -/
@@ -2009,188 +1671,106 @@ theorem clearingPrice_powerElasticity {ι : Type*} [Fintype ι] {c : ℝ} (hc : 
 (`IsRegularMarketClearing`). -/
 theorem isRegularMarketClearing_powerElasticity {c : ℝ} (hc : 1 ≤ c) :
     IsRegularMarketClearing (powerElasticityMechanism c) := by
-  have hc_pos : 0 < c := lt_of_lt_of_le zero_lt_one hc
-  have hsmooth := isSmoothMarketClearing_powerElasticity hc_pos
-  have hsurj : ∀ p, 0 < p → ∀ d, 0 ≤ d → ∃ θ, 0 ≤ θ ∧ powerElasticityMechanism c p θ = d := by
-    intro p hp d hd
-    refine ⟨d * p ^ (1 / c), mul_nonneg hd (Real.rpow_nonneg hp.le _), ?_⟩
-    rw [powerElasticityMechanism_apply, mul_assoc, ← Real.rpow_add hp,
-      (show 1 / c + -1 / c = 0 by ring), Real.rpow_zero, mul_one]
-  have hconc_pos : ∀ (R : ℕ), 2 ≤ R → ∀ C, 0 < C → ∀ u, IsAdmissibleUtility u →
-      ∀ (r : Fin R) (θ : Fin R → ℝ), (∀ s, s ≠ r → θ s = 0) →
-        ConcaveOn ℝ (Ioi 0)
-          (fun t => marketPayoff (powerElasticityMechanism c) ⟨C, fun _ => u⟩
-            (Function.update θ r t) r) := by
-    intro R hR C hC u _ r θ hzero
-    have hrpow_conv : ConvexOn ℝ (Ioi 0) (fun t : ℝ => C ^ (1 - c) * t ^ c) :=
-      ((convexOn_rpow hc).subset Ioi_subset_Ici_self (convex_Ioi 0)).smul
-        (Real.rpow_nonneg hC.le _)
-    have hconc_target : ConcaveOn ℝ (Ioi 0) (fun t : ℝ => u C - C ^ (1 - c) * t ^ c) :=
-      (concaveOn_const _ (convex_Ioi 0)).sub hrpow_conv
-    refine hconc_target.congr fun t ht => ?_
-    have ht_pos : 0 < t := mem_Ioi.mp ht
-    have hupd0 : ∀ s, 0 ≤ Function.update θ r t s := fun s => by
-      by_cases hs : s = r
-      · subst hs; simp [ht_pos.le]
-      · simp [hs, hzero s hs]
-    have hsum_t : ∑ s, Function.update θ r t s = t := by
-      rw [← Finset.add_sum_erase _ _ (Finset.mem_univ r), Function.update_self]
-      have h0 : ∑ s ∈ Finset.univ.erase r, Function.update θ r t s = 0 :=
-        Finset.sum_eq_zero fun s hs => by
-          have hne := Finset.ne_of_mem_erase hs
-          simp [Function.update_of_ne hne, hzero s hne]
-      rw [h0, add_zero]
-    have hp_eq := clearingPrice_powerElasticity hc_pos (by simpa using hR) hC hupd0
-      ⟨r, by simp [ht_pos.ne']⟩
-    rw [hsum_t] at hp_eq
-    have halloc_eq :
-        marketAllocation (powerElasticityMechanism c) C (Function.update θ r t) r = C := by
-      rw [marketAllocation_apply, hp_eq, Function.update_self, powerElasticityMechanism_apply,
-        ← Real.rpow_mul (div_pos ht_pos hC).le,
-        (show c * (-1 / c) = -1 by field_simp [hc_pos.ne']), Real.rpow_neg_one]
-      field_simp [ht_pos.ne', hC.ne']
-    simp only [marketPayoff_apply, halloc_eq, hp_eq]
+  have hc_pos : 0 < c := zero_lt_one.trans_le hc
+  have hpay {R : ℕ} (hR : 2 ≤ R) {C : ℝ} (hC : 0 < C) (u : ℝ → ℝ) {θ : Fin R → ℝ}
+      (hθ : ∀ s, 0 ≤ θ s) (hne : ∃ s, θ s ≠ 0) (r : Fin R) :
+      marketPayoff (powerElasticityMechanism c) ⟨C, fun _ => u⟩ θ r =
+        u (C * θ r / ∑ s, θ s) - C ^ (1 - c) * (θ r * (∑ s, θ s) ^ (c - 1)) := by
+    have hW_pos := sum_pos_of_nonneg_exists_ne_zero hθ hne
+    have hp := clearingPrice_powerElasticity hc_pos (by simpa using hR) hC hθ hne
+    have halloc : marketAllocation (powerElasticityMechanism c) C θ r = C * θ r / ∑ s, θ s := by
+      rw [marketAllocation_apply, hp, powerElasticityMechanism_apply,
+        ← Real.rpow_mul (div_pos hW_pos hC).le,
+        show c * (-1 / c) = -1 by field_simp [hc_pos.ne'], Real.rpow_neg_one]
+      field_simp [hW_pos.ne', hC.ne']
+    rw [marketPayoff_apply, halloc, hp]
     congr 1
-    rw [Real.div_rpow ht_pos.le hC.le, mul_comm ((t ^ c) / (C ^ c)) C, mul_div_assoc',
-      mul_comm C (t ^ c), mul_div_assoc]
-    have hCpow : C / C ^ c = C ^ (1 - c) := by
-      rw [sub_eq_add_neg, Real.rpow_add hC, Real.rpow_one, Real.rpow_neg hC.le, div_eq_mul_inv]
-    rw [hCpow, mul_comm]
-  have hconc_nonneg : ∀ (R : ℕ), 2 ≤ R → ∀ C, 0 < C → ∀ u, IsAdmissibleUtility u →
-      ∀ (r : Fin R) (θ : Fin R → ℝ), (∀ s, 0 ≤ θ s) → (∃ s, s ≠ r ∧ θ s ≠ 0) →
-        ConcaveOn ℝ (Ici 0)
-          (fun t => marketPayoff (powerElasticityMechanism c) ⟨C, fun _ => u⟩
-            (Function.update θ r t) r) := by
-    intro R hR C hC u hu r θ hθ hnz
-    obtain ⟨s₀, hs₀_ne, hs₀_nz⟩ := hnz
+    rw [Real.div_rpow hW_pos.le hC.le, sub_eq_add_neg, Real.rpow_add hC, Real.rpow_one,
+      Real.rpow_neg hC.le, sub_eq_add_neg, Real.rpow_add hW_pos, Real.rpow_neg_one]
+    field_simp [(Real.rpow_pos_of_pos hC c).ne', hW_pos.ne']
+  refine ⟨isSmoothMarketClearing_powerElasticity hc_pos, ?_, ?_, fun p hp d hd =>
+    ⟨d * p ^ (1 / c), mul_nonneg hd (Real.rpow_nonneg hp.le _), by
+      rw [powerElasticityMechanism_apply, mul_assoc, ← Real.rpow_add hp,
+        show 1 / c + -1 / c = 0 by ring, Real.rpow_zero, mul_one]⟩⟩
+  · intro R hR C hC u _ r θ hzero
+    refine ((concaveOn_const (u C) (convex_Ioi 0)).sub
+      (((convexOn_rpow hc).subset Ioi_subset_Ici_self (convex_Ioi 0)).smul
+        (Real.rpow_nonneg hC.le (1 - c)))).congr fun t (ht_pos : 0 < t) => ?_
+    obtain ⟨hupd0, hsum_t⟩ := update_nonneg_and_sum (θ := fun s => if s = r then 0 else θ s)
+      (fun s => by
+        split_ifs with hs
+        · exact le_rfl
+        · rw [hzero s hs]) r ht_pos.le
+    have hupd_eq :
+        Function.update θ r t = Function.update (fun s => if s = r then 0 else θ s) r t := by
+      funext s; by_cases hs : s = r <;> simp [hs]
+    rw [hupd_eq, hpay hR hC u hupd0 ⟨r, by simp [ht_pos.ne']⟩ r, Function.update_self]
+    have herase0 : ∑ s ∈ Finset.univ.erase r, (if s = r then 0 else θ s) = 0 :=
+      Finset.sum_eq_zero fun s hs => by
+        simp [Finset.ne_of_mem_erase hs, hzero s (Finset.ne_of_mem_erase hs)]
+    rw [hsum_t, herase0, add_zero, mul_div_cancel_right₀ _ ht_pos.ne',
+      mul_comm t, ← Real.rpow_add_one ht_pos.ne', sub_add_cancel]
+    rfl
+  · intro R hR C hC u hu r θ hθ ⟨s₀, hs₀_ne, hs₀_nz⟩
     set S := ∑ s ∈ Finset.univ.erase r, θ s
-    have hS_pos : 0 < S := by
-      have hs₀_mem : s₀ ∈ Finset.univ.erase r := Finset.mem_erase.mpr ⟨hs₀_ne, Finset.mem_univ s₀⟩
-      have hs₀_pos : 0 < θ s₀ := lt_of_le_of_ne (hθ s₀) (Ne.symm hs₀_nz)
-      exact lt_of_lt_of_le hs₀_pos (Finset.single_le_sum (fun s _ => hθ s) hs₀_mem)
-    have hprop_conc : ConcaveOn ℝ (Ici 0) (fun t : ℝ => C * t / (t + S)) := by
-      refine ⟨convex_Ici 0, fun x hx y hy a b ha hb hab => ?_⟩
-      have hx0 : 0 ≤ x := mem_Ici.mp hx
-      have hy0 : 0 ≤ y := mem_Ici.mp hy
-      have hxS : 0 < x + S := by linarith
-      have hyS : 0 < y + S := by linarith
-      have hmS : 0 < a * x + b * y + S := by nlinarith
-      simp only [smul_eq_mul]
-      have hid : C * (a * x + b * y) / (a * x + b * y + S) -
-          (a * (C * x / (x + S)) + b * (C * y / (y + S))) =
-          C * S * a * b * (x - y) ^ 2 / ((a * x + b * y + S) * (x + S) * (y + S)) := by
-        field_simp [hmS.ne', hxS.ne', hyS.ne']
-        have : a = 1 - b := by linarith
-        rw [this]; ring
-      have : 0 ≤ C * S * a * b * (x - y) ^ 2 / ((a * x + b * y + S) * (x + S) * (y + S)) := by
-        positivity
-      linarith
-    set g : ℝ → ℝ := fun t => t * (t + S) ^ (c - 1)
-    have hd_shift (p q : ℝ) (hpq : p - 1 = q) {t : ℝ} (htS : 0 < t + S) :
-        HasDerivAt (fun x : ℝ => (x + S) ^ p) (p * (t + S) ^ q) t := by
-      have h := (Real.hasDerivAt_rpow_const (Or.inl htS.ne') (p := p)).comp t
-        ((hasDerivAt_id' t).add_const S)
-      rwa [hpq, mul_one] at h
-    have hrpow_step (p q : ℝ) (hpq : q + 1 = p) {t : ℝ} (htS : 0 < t + S) :
-        (t + S) ^ p = (t + S) ^ q * (t + S) := by
-      rw [← hpq, Real.rpow_add_one htS.ne']
-    have hg_deriv : ∀ t > -S, HasDerivAt g ((t + S) ^ (c - 2) * (c * t + S)) t := by
-      intro t htS
-      have htS_pos : 0 < t + S := by linarith
-      refine ((hasDerivAt_id' t).mul (hd_shift (c - 1) (c - 2) (by ring) htS_pos)).congr_deriv ?_
-      rw [hrpow_step (c - 1) (c - 2) (by ring) htS_pos]
-      ring
-    have hg'_deriv : ∀ t > -S, HasDerivAt (fun x => (x + S) ^ (c - 2) * (c * x + S))
-        ((c - 1) * (t + S) ^ (c - 3) * (c * t + 2 * S)) t := by
-      intro t htS
-      have htS_pos : 0 < t + S := by linarith
-      have hd2 : HasDerivAt (fun x : ℝ => c * x + S) c t := by
-        simpa only [mul_one] using ((hasDerivAt_id' t).const_mul c).add_const S
-      refine ((hd_shift (c - 2) (c - 3) (by ring) htS_pos).mul hd2).congr_deriv ?_
-      rw [hrpow_step (c - 2) (c - 3) (by ring) htS_pos]
-      ring
-    have hg_conv : ConvexOn ℝ (Ici 0) g := by
-      have hg_cont : ContinuousOn g (Ici 0) := fun t ht =>
-        (hg_deriv t (by linarith [mem_Ici.mp ht])).continuousAt.continuousWithinAt
-      have hg_diff : DifferentiableOn ℝ g (interior (Ici 0)) := fun t ht => by
-        have htS : -S < t := by rw [interior_Ici] at ht; linarith [mem_Ioi.mp ht]
-        exact (hg_deriv t htS).differentiableAt.differentiableWithinAt
-      have hg'_eq : EqOn (deriv g) (fun x => (x + S) ^ (c - 2) * (c * x + S)) (Ioi 0) :=
-        fun t ht => (hg_deriv t (by linarith [mem_Ioi.mp ht])).deriv
-      have hg'_mono_aux : MonotoneOn (fun x => (x + S) ^ (c - 2) * (c * x + S)) (Ioi 0) := by
-        refine monotoneOn_of_deriv_nonneg (convex_Ioi 0)
-          (fun t ht => (hg'_deriv t (by linarith [mem_Ioi.mp ht])).continuousAt.continuousWithinAt)
-          (fun t ht => by
-            have htS : -S < t := by rw [interior_Ioi] at ht; linarith [mem_Ioi.mp ht]
-            exact (hg'_deriv t htS).differentiableAt.differentiableWithinAt)
-          fun t ht => ?_
-        rw [interior_Ioi] at ht
-        have ht_pos : 0 < t := mem_Ioi.mp ht
-        rw [(hg'_deriv t (by linarith)).deriv]
-        have hc1 : 0 ≤ c - 1 := by linarith
-        have hp3 : 0 ≤ (t + S) ^ (c - 3) := Real.rpow_nonneg (by linarith) _
-        have hlin_pos : 0 ≤ c * t + 2 * S := by nlinarith
-        positivity
-      have hg'_mono : MonotoneOn (deriv g) (interior (Ici 0)) := by
-        rw [interior_Ici]; exact hg'_mono_aux.congr hg'_eq.symm
-      exact hg'_mono.convexOn_of_deriv (convex_Ici 0) hg_cont hg_diff
-    have hpay_conc : ConcaveOn ℝ (Ici 0)
-        (fun t : ℝ => u (C * t / (t + S)) - C ^ (1 - c) * g t) := by
-      refine ⟨convex_Ici 0, fun x hx y hy a b ha hb hab => ?_⟩
-      have hx0 : 0 ≤ x := mem_Ici.mp hx
-      have hy0 : 0 ≤ y := mem_Ici.mp hy
-      have hfx : 0 ≤ C * x / (x + S) := div_nonneg (mul_nonneg hC.le hx0) (by linarith)
-      have hfy : 0 ≤ C * y / (y + S) := div_nonneg (mul_nonneg hC.le hy0) (by linarith)
-      have halloc_ineq := hprop_conc.2 hx hy ha hb hab
-      have hcomb0 : 0 ≤ a * x + b * y := add_nonneg (mul_nonneg ha hx0) (mul_nonneg hb hy0)
-      have hmono := hu.strictMonoOn.monotoneOn
-        (add_nonneg (mul_nonneg ha hfx) (mul_nonneg hb hfy))
-        (div_nonneg (mul_nonneg hC.le hcomb0) (by simp only [smul_eq_mul]; linarith))
-        halloc_ineq
-      have hcu := hu.concaveOn.2 hfx hfy ha hb hab
-      have hcg := hg_conv.2 hx hy ha hb hab
-      have hC_nonneg : 0 ≤ C ^ (1 - c) := Real.rpow_nonneg hC.le _
-      have hcg_mul := mul_le_mul_of_nonneg_left hcg hC_nonneg
-      simp only [smul_eq_mul] at hmono hcu hcg_mul ⊢
-      linarith
-    refine hpay_conc.congr fun t ht => ?_
-    have ht0 : 0 ≤ t := mem_Ici.mp ht
+    have hS_pos : 0 < S :=
+      (hθ s₀).lt_of_ne' hs₀_nz |>.trans_le <|
+        Finset.single_le_sum (fun s _ => hθ s) (Finset.mem_erase.2 ⟨hs₀_ne, Finset.mem_univ _⟩)
+    let shift : ℝ →ᵃ[ℝ] ℝ := AffineMap.id ℝ ℝ + AffineMap.const ℝ ℝ S
+    have hshift_Ioi : Ici (0 : ℝ) ⊆ shift ⁻¹' Ioi 0 := fun t ht => by
+      change 0 < t + S; linarith [mem_Ici.1 ht]
+    have hshift_Ici : Ici (0 : ℝ) ⊆ shift ⁻¹' Ici 0 := fun t ht => (hshift_Ioi ht).le
+    have hprop_conc : ConcaveOn ℝ (Ici 0) (fun t : ℝ => C * t / (t + S)) :=
+      ((concaveOn_const C (convex_Ici 0)).sub
+        ((((convexOn_zpow (-1)).comp_affineMap shift).subset hshift_Ioi (convex_Ici 0)).smul
+          (by positivity : 0 ≤ C * S))).congr fun t (ht : 0 ≤ t) => by
+        change C - C * S * (t + S) ^ (-1 : ℤ) = C * t / (t + S)
+        rw [zpow_neg_one]; field_simp [(by linarith : t + S ≠ 0)]; ring
+    have hg_conv : ConvexOn ℝ (Ici 0) (fun t : ℝ => t * (t + S) ^ (c - 1)) := by
+      rcases le_or_gt c 2 with hc2 | hc2
+      · refine ((((convexOn_rpow hc).comp_affineMap shift).subset hshift_Ici (convex_Ici 0)).sub
+          ((((Real.concaveOn_rpow (p := c - 1) (by linarith) (by linarith)).comp_affineMap
+            shift).subset hshift_Ici (convex_Ici 0)).smul hS_pos.le)).congr fun t (ht : 0 ≤ t) => ?_
+        change (t + S) ^ c - S * (t + S) ^ (c - 1) = t * (t + S) ^ (c - 1)
+        rw [show (t + S) ^ c = (t + S) ^ (c - 1) * (t + S) by
+          rw [← Real.rpow_add_one (by linarith), sub_add_cancel]]
+        ring
+      · refine (convexOn_id (convex_Ici 0)).mul
+          (((convexOn_rpow (by linarith : 1 ≤ c - 1)).comp_affineMap shift).subset
+            hshift_Ici (convex_Ici 0))
+          (fun _ ht => ht) (fun _ ht => Real.rpow_nonneg (by linarith [mem_Ici.1 ht]) _)
+          (monotoneOn_id.monovaryOn fun x hx y hy hxy =>
+            Real.rpow_le_rpow (by linarith [mem_Ici.1 hx]) (by linarith) (by linarith))
+    have huf_conc : ConcaveOn ℝ (Ici 0) (fun t : ℝ => u (C * t / (t + S))) :=
+      ⟨convex_Ici 0, fun x hx y hy a b ha hb hab =>
+        have hfx : 0 ≤ C * x / (x + S) :=
+          div_nonneg (mul_nonneg hC.le hx) (by linarith [mem_Ici.1 hx])
+        have hfy : 0 ≤ C * y / (y + S) :=
+          div_nonneg (mul_nonneg hC.le hy) (by linarith [mem_Ici.1 hy])
+        (hu.concaveOn.2 hfx hfy ha hb hab).trans <| hu.strictMonoOn.monotoneOn
+          (add_nonneg (mul_nonneg ha hfx) (mul_nonneg hb hfy))
+          (div_nonneg (mul_nonneg hC.le (add_nonneg (mul_nonneg ha hx) (mul_nonneg hb hy)))
+            (by simp only [smul_eq_mul]; nlinarith [mem_Ici.1 hx, mem_Ici.1 hy]))
+          (hprop_conc.2 hx hy ha hb hab)⟩
+    refine (huf_conc.sub (hg_conv.smul (Real.rpow_nonneg hC.le (1 - c)))).congr
+      fun t (ht0 : 0 ≤ t) => ?_
     obtain ⟨hupd0, hsum_t⟩ := update_nonneg_and_sum hθ r ht0
-    have htS_pos : 0 < t + S := by linarith
-    have hp_eq := clearingPrice_powerElasticity hc_pos (by simpa using hR) hC hupd0
-      ⟨s₀, by simp [Function.update_of_ne hs₀_ne, hs₀_nz]⟩
-    rw [hsum_t] at hp_eq
-    have halloc_eq : marketAllocation (powerElasticityMechanism c) C (Function.update θ r t) r =
-        C * t / (t + S) := by
-      rw [marketAllocation_apply, hp_eq, Function.update_self, powerElasticityMechanism_apply,
-        ← Real.rpow_mul (div_pos htS_pos hC).le,
-        (show c * (-1 / c) = -1 by field_simp [hc_pos.ne']), Real.rpow_neg_one]
-      field_simp [htS_pos.ne', hC.ne']
-    simp only [marketPayoff_apply, halloc_eq, hp_eq, g]
-    congr 1
-    rw [Real.div_rpow htS_pos.le hC.le]
-    have hCpow : C / C ^ c = C ^ (1 - c) := by
-      rw [sub_eq_add_neg, Real.rpow_add hC, Real.rpow_one, Real.rpow_neg hC.le, div_eq_mul_inv]
-    have htSpow : (t + S) ^ c / (t + S) = (t + S) ^ (c - 1) := by
-      rw [sub_eq_add_neg, Real.rpow_add htS_pos, Real.rpow_neg_one, div_eq_mul_inv]
-    calc C ^ (1 - c) * (t * (t + S) ^ (c - 1))
-        = (C / C ^ c) * (t * ((t + S) ^ c / (t + S))) := by rw [hCpow, htSpow]
-      _ = (t + S) ^ c / C ^ c * (C * t / (t + S)) := by ring
-  exact ⟨hsmooth, hconc_pos, hconc_nonneg, hsurj⟩
+    rw [hpay hR hC u hupd0 ⟨s₀, by simp [Function.update_of_ne hs₀_ne, hs₀_nz]⟩ r,
+      Function.update_self, hsum_t]
+    rfl
 
 private theorem invPriceScale_powerElasticity {c μ : ℝ} (hc : 1 ≤ c) (hμ : 0 < μ) :
     invPriceScale (powerElasticityMechanism c) μ = μ ^ c := by
   obtain ⟨hθ0, hne⟩ := vec2_zero_nonneg_and_ne hμ
-  simp [invPriceScale, clearingPrice_powerElasticity (lt_of_lt_of_le zero_lt_one hc) le_rfl
+  simp [invPriceScale, clearingPrice_powerElasticity (zero_lt_one.trans_le hc) le_rfl
     zero_lt_one hθ0 hne]
 
 private theorem deriv_invPriceScale_powerElasticity {c μ : ℝ} (hc : 1 ≤ c) (hμ : 0 < μ) :
     deriv (invPriceScale (powerElasticityMechanism c)) μ = c * μ ^ (c - 1) := by
   have heq : EqOn (invPriceScale (powerElasticityMechanism c)) (fun y => y ^ c) (Ioi 0) :=
     fun y hy => invPriceScale_powerElasticity hc hy
-  have hd : HasDerivAt (fun y : ℝ => y ^ c) (c * μ ^ (c - 1)) μ :=
-    Real.hasDerivAt_rpow_const (Or.inl hμ.ne')
-  exact (hd.congr_of_eventuallyEq (heq.eventuallyEq_of_mem (Ioi_mem_nhds hμ))).deriv
+  exact ((Real.hasDerivAt_rpow_const (Or.inl hμ.ne')).congr_of_eventuallyEq
+    (heq.eventuallyEq_of_mem (Ioi_mem_nhds hμ))).deriv
 
 /-- Pointwise bound for Exercise 21.2(b) ([Johari2007], p. 567): for admissible nonnegative `u`,
 `c ≥ 1`, and `d, x ∈ [0, C]`,
@@ -2203,75 +1783,39 @@ theorem pointwise_powerElasticity_bound {u : ℝ → ℝ} (hu : IsAdmissibleUtil
         ((1 - d / C) / (1 + (c - 1) * (d / C))) * (x - d) := by
   set γ := (1 - d / C) / (1 + (c - 1) * (d / C))
   have hdC_nonneg : 0 ≤ d / C := div_nonneg hd.1 hC.le
-  have hdC_le_one : d / C ≤ 1 := (div_le_one hC).mpr hd.2
-  have hden_ge : 1 ≤ 1 + (c - 1) * (d / C) := by
-    have := mul_nonneg (sub_nonneg.2 hc) hdC_nonneg; linarith
-  have hγ_nonneg : 0 ≤ γ := div_nonneg (sub_nonneg.mpr hdC_le_one) (by linarith)
-  have hγ_le_one : γ ≤ 1 := by
-    dsimp only [γ]
-    rw [div_le_one (by linarith)]
-    nlinarith
-  have hux_nonneg : 0 ≤ u x :=
-    le_trans hu0 (hu.strictMonoOn.monotoneOn le_rfl hx.1 hx.1)
+  have hden_ge : 1 ≤ 1 + (c - 1) * (d / C) := by nlinarith
+  have hγ_nonneg : 0 ≤ γ := div_nonneg (sub_nonneg.2 ((div_le_one hC).2 hd.2)) (by linarith)
+  have hγ_le_one : γ ≤ 1 := (div_le_one (by linarith)).2 (by nlinarith)
+  have hux_nonneg : 0 ≤ u x := hu0.trans (hu.strictMonoOn.monotoneOn le_rfl hx.1 hx.1)
   have hG_le_one : elasticityEfficiencyBound c ≤ 1 :=
-    le_trans (elasticityEfficiencyBound_le_three_fourths hc) (by norm_num)
+    (elasticityEfficiencyBound_le_three_fourths hc).trans (by norm_num)
+  have htan := hu.le_add_derivWithin hd.1 hx.1
   rcases le_or_gt x d with hxd | hdx
-  · have htan := hu.le_add_derivWithin hd.1 hx.1
-    have hu'_pos : 0 < derivWithin u (Ici 0) d := hu.derivWithin_pos hd.1
-    have hmul : derivWithin u (Ici 0) d * (x - d) ≤
-        derivWithin u (Ici 0) d * γ * (x - d) := by
-      have : 0 ≤ derivWithin u (Ici 0) d * (1 - γ) * (d - x) :=
-        mul_nonneg (mul_nonneg hu'_pos.le (by linarith)) (by linarith)
-      nlinarith
-    have hG_ux : elasticityEfficiencyBound c * u x ≤ u x :=
-      mul_le_of_le_one_left hux_nonneg hG_le_one
-    linarith
-  · have hx_pos : 0 < x := lt_of_le_of_lt hd.1 hdx
+  · nlinarith [hu.derivWithin_pos hd.1, mul_le_of_le_one_left hux_nonneg hG_le_one,
+      mul_nonneg (mul_nonneg (hu.derivWithin_pos hd.1).le (sub_nonneg.2 hγ_le_one))
+        (sub_nonneg.2 hxd)]
+  · have hx_pos : 0 < x := hd.1.trans_lt hdx
     set y := d / x
     have hy0 : 0 ≤ y := div_nonneg hd.1 hx_pos.le
-    have hy_lt1 : y < 1 := (div_lt_one hx_pos).mpr hdx
+    have hy_lt1 : y < 1 := (div_lt_one hx_pos).2 hdx
     have hdC_le_y : d / C ≤ y := div_le_div_of_nonneg_left hd.1 hx_pos hx.2
     set w := (1 - y) / (1 + (c - 1) * y)
-    have hden_y : 0 < 1 + (c - 1) * y := by
-      have := mul_nonneg (sub_nonneg.2 hc) hy0; linarith
-    have hw_le_one : w ≤ 1 := by
-      dsimp only [w]
-      rw [div_le_one hden_y]
-      nlinarith
+    have hden_y : 0 < 1 + (c - 1) * y := by nlinarith
+    have hw_le_one : w ≤ 1 := (div_le_one hden_y).2 (by nlinarith)
     have hw_le_γ : w ≤ γ := by
-      dsimp only [w, γ]
       rw [div_le_div_iff₀ hden_y (by linarith)]
-      have hdiff : (1 - d / C) * (1 + (c - 1) * y) - (1 - y) * (1 + (c - 1) * (d / C)) =
-          c * (y - d / C) := by ring
-      have : 0 ≤ c * (y - d / C) := mul_nonneg (by linarith) (by linarith)
-      linarith
-    have htan := hu.le_add_derivWithin hd.1 hx.1
-    have hud_lt_ux : u d < u x := hu.strictMonoOn hd.1 hx.1 hdx
-    have hstep1 : u d + w * (u x - u d) ≤ u d + derivWithin u (Ici 0) d * γ * (x - d) := by
-      have h1 : w * (u x - u d) ≤ γ * (u x - u d) :=
-        mul_le_mul_of_nonneg_right hw_le_γ (by linarith)
-      have h2 : γ * (u x - u d) ≤ γ * (derivWithin u (Ici 0) d * (x - d)) :=
-        mul_le_mul_of_nonneg_left (by linarith) hγ_nonneg
-      linarith
+      nlinarith
     have hud_ge : y * u x ≤ u d := by
-      have hcomb : (1 - y) • (0 : ℝ) + y • x = d := by
-        simp only [smul_eq_mul, mul_zero, zero_add, y, div_mul_cancel₀ _ hx_pos.ne']
       have hc0 := hu.concaveOn.2 (le_rfl : (0 : ℝ) ∈ Ici 0) hx.1
-        (sub_nonneg.mpr hy_lt1.le) hy0 (by ring)
-      rw [hcomb] at hc0
-      simp only [smul_eq_mul] at hc0
-      have : 0 ≤ (1 - y) * u 0 := mul_nonneg (by linarith) hu0
-      linarith
-    have hstep2 : ((1 - w) * y + w) * u x ≤ u d + w * (u x - u d) := by
-      linarith [mul_le_mul_of_nonneg_left hud_ge (sub_nonneg.2 hw_le_one)]
+        (sub_nonneg.2 hy_lt1.le) hy0 (by ring)
+      simp only [smul_eq_mul, mul_zero, zero_add, y, div_mul_cancel₀ _ hx_pos.ne'] at hc0
+      nlinarith
     have hF_eq : (1 - w) * y + w = (1 - y) ^ 2 / (1 + (c - 1) * y) + y := by
-      dsimp only [w]
-      field_simp [hden_y.ne']
-      ring
-    have hG_le_F := elasticityEfficiencyBound_le_F hc hy0
-    rw [← hF_eq] at hG_le_F
-    have hstep3 := mul_le_mul_of_nonneg_right hG_le_F hux_nonneg
-    linarith
+      dsimp only [w]; field_simp [hden_y.ne']; ring
+    have hG_le : elasticityEfficiencyBound c * u x ≤ ((1 - w) * y + w) * u x :=
+      mul_le_mul_of_nonneg_right (hF_eq ▸ elasticityEfficiencyBound_le_F hc hy0) hux_nonneg
+    nlinarith [hu.strictMonoOn hd.1 hx.1 hdx,
+      mul_le_mul_of_nonneg_left hud_ge (sub_nonneg.2 hw_le_one)]
 
 /-- **First-order Nash equilibrium conditions for `powerElasticityMechanism c`** ([Johari2007],
 Exercise 21.1(a), p. 567, specializing Eqs. (21.31)–(21.32) on p. 556 to `Λ(μ) = μ^c` and
@@ -2295,31 +1839,19 @@ theorem isMarketNashEquilibrium_powerElasticity_iff_kkt
           (1 - G.allocation θ i / G.capacity) =
         ((∑ j, θ j) / G.capacity) ^ c * (1 + (c - 1) * (G.allocation θ i / G.capacity))) := by
   have : Nonempty ι := Fintype.card_pos_iff.mp (by omega)
-  have hreg := isRegularMarketClearing_powerElasticity hc
-  rw [hreg.isMarketNashEquilibrium_iff_kkt hcard hC hU]
-  have hrhs_eq : ∀ (hθ0 : ∀ i, 0 ≤ θ i) (her : ∀ i, 0 < ∑ j ∈ Finset.univ.erase i, θ j) (y : ℝ),
-      invPriceScale (powerElasticityMechanism c) ((∑ j, θ j) / G.capacity) * (1 - y / G.capacity) +
-        ((∑ j, θ j) / G.capacity) *
-          deriv (invPriceScale (powerElasticityMechanism c)) ((∑ j, θ j) / G.capacity) *
-          (y / G.capacity) =
-      ((∑ j, θ j) / G.capacity) ^ c * (1 + (c - 1) * (y / G.capacity)) := by
-    intro hθ0 her y
-    have hW_pos := sum_pos_of_sum_erase_pos hθ0 her
-    set μ := (∑ j, θ j) / G.capacity
-    have hμ_pos : 0 < μ := div_pos hW_pos hC
-    rw [invPriceScale_powerElasticity hc hμ_pos, deriv_invPriceScale_powerElasticity hc hμ_pos]
-    have hmul_pow : μ * (c * μ ^ (c - 1)) = c * μ ^ c :=
-      calc μ * (c * μ ^ (c - 1)) = c * (μ * μ ^ (c - 1)) := by ring
-        _ = c * μ ^ c := by rw [mul_comm μ, ← Real.rpow_add_one hμ_pos.ne', sub_add_cancel]
-    rw [hmul_pow]
+  rw [(isRegularMarketClearing_powerElasticity hc).isMarketNashEquilibrium_iff_kkt hcard hC hU]
+  refine and_congr_right fun hθ0 => and_congr_right fun her => ?_
+  set μ := (∑ j, θ j) / G.capacity
+  have hμ_pos : 0 < μ := div_pos (sum_pos_of_sum_erase_pos hθ0 her) hC
+  have hrhs_eq (y : ℝ) :
+      invPriceScale (powerElasticityMechanism c) μ * (1 - y / G.capacity) +
+        μ * deriv (invPriceScale (powerElasticityMechanism c)) μ * (y / G.capacity) =
+      μ ^ c * (1 + (c - 1) * (y / G.capacity)) := by
+    rw [invPriceScale_powerElasticity hc hμ_pos, deriv_invPriceScale_powerElasticity hc hμ_pos,
+      show μ * (c * μ ^ (c - 1)) = c * μ ^ c by
+        rw [mul_left_comm, mul_comm μ, ← Real.rpow_add_one hμ_pos.ne', sub_add_cancel]]
     ring
-  constructor
-  · rintro ⟨hθ0, her, hle, heq⟩
-    exact ⟨hθ0, her, fun i => by rw [← hrhs_eq hθ0 her]; exact hle i,
-      fun i hi => by rw [← hrhs_eq hθ0 her]; exact heq i hi⟩
-  · rintro ⟨hθ0, her, hle, heq⟩
-    exact ⟨hθ0, her, fun i => by rw [hrhs_eq hθ0 her]; exact hle i,
-      fun i hi => by rw [hrhs_eq hθ0 her]; exact heq i hi⟩
+  simp only [hrhs_eq]
 
 /-- **Instance-wise welfare guarantee of `powerElasticityMechanism c`** ([Johari2007],
 Exercises 21.1 and 21.2(a, b), p. 567): for every `c ≥ 1`, `2 ≤ Fintype.card ι`, positive
@@ -2335,52 +1867,42 @@ theorem IsMarketNashEquilibrium.elasticityEfficiencyBound_mul_welfare_le
     elasticityEfficiencyBound c * G.welfare x ≤
       G.welfare (marketAllocation (powerElasticityMechanism c) G.capacity θ) := by
   have : Nonempty ι := Fintype.card_pos_iff.mp (by omega)
-  have hreg := isRegularMarketClearing_powerElasticity hc
   obtain ⟨hθ0, herase, hle, heq⟩ :=
-    (isMarketNashEquilibrium_powerElasticity_iff_kkt hc hcard hC hU).mp hne
-  have halloc_eq := hreg.marketAllocation_eq_kellyAllocation hcard hC hθ0 hne.exists_ne_zero
-  rw [halloc_eq]
+    (isMarketNashEquilibrium_powerElasticity_iff_kkt hc hcard hC hU).1 hne
+  rw [(isRegularMarketClearing_powerElasticity hc).marketAllocation_eq_kellyAllocation
+    hcard hC hθ0 hne.exists_ne_zero]
   set C := G.capacity
   set d := G.allocation θ
-  set μ := (∑ j, θ j) / C
-  have hW_pos : 0 < ∑ j, θ j := by
-    obtain ⟨i₀⟩ := ‹Nonempty ι›
-    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i₀)]
-    linarith [hθ0 i₀, herase i₀]
-  have hμ_pos : 0 < μ := div_pos hW_pos hC
+  have hW_pos := sum_pos_of_sum_erase_pos hθ0 herase
   have hsum_d : ∑ i, d i = C := G.sum_allocation_eq_capacity hW_pos.ne'
   have hd_feas : G.IsFeasibleAllocation d := G.isFeasibleAllocation_allocation hC.le hθ0
-  set lam := μ ^ c
-  have hlam_pos : 0 < lam := Real.rpow_pos_of_pos hμ_pos c
+  set lam := ((∑ j, θ j) / C) ^ c
   set modDeriv : ι → ℝ := fun i =>
     derivWithin (G.utility i) (Ici 0) (d i) * ((1 - d i / C) / (1 + (c - 1) * (d i / C)))
   have hden_pos : ∀ i, 0 < 1 + (c - 1) * (d i / C) := fun i => by
-    have : 0 ≤ (c - 1) * (d i / C) := mul_nonneg (by linarith) (div_nonneg (hd_feas.1 i) hC.le)
-    linarith
-  have hkkt_le : ∀ i, modDeriv i ≤ lam := fun i => by
-    dsimp only [modDeriv]
-    rw [← mul_div_assoc, div_le_iff₀ (hden_pos i)]
-    linarith [hle i]
-  have hkkt_eq : ∀ i, 0 < d i → modDeriv i = lam := fun i hdi => by
-    dsimp only [modDeriv]
-    rw [← mul_div_assoc, div_eq_iff (hden_pos i).ne']
-    linarith [heq i hdi]
-  have hvi : ∑ i, modDeriv i * (x i - d i) ≤ 0 := by
+    nlinarith [div_nonneg (hd_feas.1 i) hC.le]
+  have hvi : ∑ i, modDeriv i * (x i - d i) ≤ 0 :=
     calc ∑ i, modDeriv i * (x i - d i)
         ≤ ∑ i, lam * (x i - d i) := Finset.sum_le_sum fun i _ => by
-          rcases eq_or_lt_of_le (hd_feas.1 i) with hi0 | hi_pos
-          · have hle_i := hkkt_le i
-            rw [← hi0, sub_zero]
-            exact mul_le_mul_of_nonneg_right hle_i (hx.1 i)
-          · rw [hkkt_eq i hi_pos]
+          rcases (hd_feas.1 i).eq_or_lt with hi0 | hi_pos
+          · rw [← hi0, sub_zero]
+            exact mul_le_mul_of_nonneg_right
+              (by
+                dsimp only [modDeriv]
+                rw [← mul_div_assoc, div_le_iff₀ (hden_pos i)]
+                linarith [hle i])
+              (hx.1 i)
+          · rw [show modDeriv i = lam by
+              dsimp only [modDeriv]
+              rw [← mul_div_assoc, div_eq_iff (hden_pos i).ne']
+              linarith [heq i hi_pos]]
       _ = lam * (∑ i, x i - ∑ i, d i) := by rw [← Finset.mul_sum, Finset.sum_sub_distrib]
-      _ ≤ 0 := mul_nonpos_of_nonneg_of_nonpos hlam_pos.le (by linarith [hx.2])
-  have hpt : ∀ i, elasticityEfficiencyBound c * G.utility i (x i) ≤
-      G.utility i (d i) + modDeriv i * (x i - d i) := fun i =>
+      _ ≤ 0 := mul_nonpos_of_nonneg_of_nonpos
+          (Real.rpow_nonneg (div_pos hW_pos hC).le c) (by linarith [hx.2])
+  have hsum_pt := Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) =>
     pointwise_powerElasticity_bound (hU i) (hU0 i) hc hC
       ⟨hd_feas.1 i, G.isFeasibleAllocation_le_capacity hd_feas i⟩
       ⟨hx.1 i, G.isFeasibleAllocation_le_capacity hx i⟩
-  have hsum_pt := Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) => hpt i
   rw [← Finset.mul_sum, Finset.sum_add_distrib] at hsum_pt
   change elasticityEfficiencyBound c * ∑ i, G.utility i (x i) ≤ ∑ i, G.utility i (d i)
   linarith

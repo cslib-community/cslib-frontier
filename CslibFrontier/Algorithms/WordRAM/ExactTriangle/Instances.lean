@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.InstancePair
 import CslibFrontier.Computability.WordRAM.PreservesMask
 import CslibFrontier.Computability.WordRAM.Sequence
 import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
+import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
 
 /-!
 # Native ExactTriangle instance preparation
@@ -230,15 +231,10 @@ private theorem parameter_bounds {n D g : ℕ} (hD : 1 ≤ D) (hDn : D ≤ n)
 theorem program_fixed : program.size ≤ 640 ∧ ¬program.ReadsWidth :=
   ⟨by decide +kernel, Code.not_readsWidth_of_readsWidthBool rfl⟩
 
-private theorem select_preserves : ∀ i : Fin 64, i.val < 50 → select.Preserves i :=
-  Code.preserves_of_preservesAllPred (by decide +kernel)
-
 /-- One instance visit preserves metadata except its heap and logical progress counters. -/
 theorem visit_preserves : ∀ i : Fin 64,
     (32 ≤ i.val ∧ i.val < 50 ∧ i ≠ heap ∧ i ≠ produced) → visit.Preserves i :=
   Code.preserves_of_preservesAllPred (by decide +kernel)
-
-private abbrev pairBank : Fin 32 → Fin 64 := Fin.castLE (by decide)
 
 private theorem budget_covers_setup {n D g p K H : ℕ}
     (hK : K ≤ p * (n * n)) (hH : H ≤ n) :
@@ -258,27 +254,6 @@ theorem budget_covers_loop {n D g p K H B : ℕ}
   have hTS := Nat.mul_le_mul_right (6 + 2 * (n * D)) hT
   dsimp only [budget]
   omega
-
-/-- Execute the shared catalogue-to-instance setup, charging all twenty-six instructions. -/
-private theorem exec_setup {w : ℕ} (x : Data 64) (n D p B H K desc out : ℕ)
-    (hn : x.regs 16 = n) (hp : x.regs 17 = p) (hB : x.regs 28 = B)
-    (hH : x.regs 29 = H) (hK : x.regs 21 = K) (hd : x.regs 18 = desc)
-    (hout : x.regs 22 = out) (hD : x.mem 1 = D)
-    (hfit : Fits w (5 * (n * n) + 2 * (n * D) + K * H + out + 8)) :
-    ∃ y, ExecWithin w setup x y 26 ∧ y.mem = x.mem ∧
-      y.regs size = n ∧ y.regs dimension = D ∧ y.regs modulus = p ∧
-      y.regs pieceLength = B ∧ y.regs pieces = H ∧ y.regs chunks = K ∧
-      y.regs descriptors = desc ∧ y.regs output = out ∧ y.regs produced = 0 ∧
-      y.regs total = K * H ∧ y.regs heap = out ∧ y.regs stride = 6 + 2 * (n * D) ∧
-      y.regs one = 1 ∧ y.regs three = 3 ∧
-      y.regs srcLeft = 5 + 5 * (n * n) ∧ y.regs srcRight = 5 + 4 * (n * n) := by
-  wram_exec [setup, hn, hp, hB, hH, hK, hd, hout, hD]
-  wram_simp
-  refine ⟨by omega, by omega, by omega⟩
-
-private theorem pairBank_injective : Function.Injective pairBank := by
-  intro i j h
-  exact Fin.ext (congrArg (fun k : Fin 64 => k.val) h)
 
 /-- Specification of the delivered metadata, not a runtime layout input. Scratch registers
 are irrelevant: the pair arguments and record words read only registers 17–28. -/
@@ -389,46 +364,39 @@ theorem exec_visit {w : ℕ} (x : Data 64) (L R : ℕ → ℕ)
       (∀ a, ¬(x.regs heap ≤ a ∧ a < x.regs heap + x.regs stride) → y.mem a = x.mem a) := by
   let B := pairInput x
   let M := x.regs size * x.regs dimension
-  obtain ⟨a, ha, -, haj, harho, haq, hacount, hafirst, halen, hamem⟩ :=
-    exec_select x ho ht hH hi (hfit.of_le (by omega))
-  have hameta (i : Fin 64) (hi : i.val < 50) : a.regs i = x.regs i :=
-    ha.regs_eq (select_preserves i hi)
-  refine (?_ : ∃ y, ExecWithin w (.seq deliver (.seq pair advance)) a y (40 * M + 52) ∧ _).imp
-    fun y ⟨hy, hres⟩ => ⟨(ha.seq hy).mono (by omega), hres⟩
+  refine WP.exists_execWithin ?_
+  unfold visit
+  refine WP.seq ?_
+  wram_call (exec_select x ho ht hH hi (hfit.of_le (by omega))) framed
+    with v₁ m₁ ⟨-, haj, harho, haq, hacount, hafirst, halen, hamem⟩
   wram_exec (disch := first | fits | decide | omega)
-    [deliver, pair, hameta, harho, haq, hacount, hafirst, halen, haj]
-  wram_call (InstancePair.exec _ L R
-    (by wram_simp [InstancePair.rho, InstancePair.modulus]; exact hrho)
-    (by wram_simp [InstancePair.first, InstancePair.length, InstancePair.size]
-        have := min_le_right (x.regs pieceLength)
-          (x.regs size - x.regs produced % x.regs pieces * x.regs pieceLength)
-        omega)
-    (by wram_simp [InstancePair.size, InstancePair.modulus]; exact hL)
-    (by wram_simp [InstancePair.size, InstancePair.modulus]; exact hR)
-    (by intro i hi
-        wram_simp [InstancePair.srcLeft, InstancePair.size] at hi ⊢
-        exact hamem ▸ hleft i hi)
-    (by intro i hi
-        wram_simp [InstancePair.srcRight, InstancePair.size] at hi ⊢
-        exact hamem ▸ hright i hi)
-    (by wram_simp [InstancePair.srcLeft, InstancePair.size, InstancePair.base]; exact hsL)
-    (by wram_simp [InstancePair.srcRight, InstancePair.size, InstancePair.base]; exact hsR)
-    (by wram_simp [InstancePair.base, InstancePair.size, InstancePair.dimension,
-          InstancePair.srcLeft, InstancePair.srcRight, InstancePair.modulus]
-        exact hfit.of_le (by rw [hstride]; omega)))
-    canonical pairBank_injective with v ⟨hrecord, hmatL, hmatR, hframe⟩
-  wram_exec (disch := first | fits | decide | omega) [advance, hameta, ho]
-  wram_simp [InstancePair.size, InstancePair.dimension]
-  wram_simp [pairBank, InstancePair.recordWords, InstancePair.rightArgs, InstancePair.leftArgs,
-    InstancePair.base, InstancePair.srcLeft, InstancePair.srcRight, InstancePair.size,
-    InstancePair.dimension, InstancePair.modulus, InstancePair.first, InstancePair.length,
-    InstancePair.rho, InstancePair.queries, InstancePair.count, InstancePair.piece, B,
-    pairInput] at hrecord hmatL hmatR
-  refine ⟨hrecord, hmatL, hmatR, fun j hj => ?_⟩
-  rw [hframe j (by
-    wram_simp [pairBank, InstancePair.base, InstancePair.size, InstancePair.dimension]
-    rw [hstride] at hj; omega)]
-  exact congrFun hamem j
+    [deliver, pair, harho, haq, hacount, hafirst, halen, haj]
+  have hmin_le : min (x.regs pieceLength)
+      (x.regs size - x.regs produced % x.regs pieces * x.regs pieceLength) ≤
+      x.regs size - x.regs produced % x.regs pieces * x.regs pieceLength := min_le_right ..
+  wram_call (InstancePair.exec _ L R ..) canonical
+    [InstancePair.rho, InstancePair.modulus, InstancePair.first, InstancePair.length,
+      InstancePair.size, InstancePair.srcLeft, InstancePair.srcRight, InstancePair.base,
+      InstancePair.dimension, hrho, hL, hR, hsL, hsR, hmin_le, hstride, hamem]
+    with v ⟨hrecord, hmatL, hmatR, hframe⟩
+  · wram_exec (disch := first | fits | decide | omega) [advance, ho]
+    wram_simp [InstancePair.size, InstancePair.dimension]
+    wram_simp [InstancePair.recordWords, InstancePair.rightArgs, InstancePair.leftArgs,
+      InstancePair.base, InstancePair.srcLeft, InstancePair.srcRight, InstancePair.size,
+      InstancePair.dimension, InstancePair.modulus, InstancePair.first, InstancePair.length,
+      InstancePair.rho, InstancePair.queries, InstancePair.count, InstancePair.piece, B,
+      pairInput] at hrecord hmatL hmatR
+    refine ⟨hrecord, hmatL, hmatR, fun j hj => ?_⟩
+    rw [hframe j (by
+      wram_simp [InstancePair.base, InstancePair.size, InstancePair.dimension]
+      rw [hstride] at hj; omega)]
+    wram_simp [hamem]
+  · intro i hi
+    wram_simp [InstancePair.srcLeft, InstancePair.size, hamem] at hi ⊢
+    exact hleft i hi
+  · intro i hi
+    wram_simp [InstancePair.srcRight, InstancePair.size, hamem] at hi ⊢
+    exact hright i hi
 
 private theorem exec_loop {w : ℕ} (x : Data 64) (L R : ℕ → ℕ)
     (hzero : x.regs produced = 0) (hheap : x.regs heap = x.regs output)
@@ -456,97 +424,88 @@ private theorem exec_loop {w : ℕ} (x : Data 64) (L R : ℕ → ℕ)
       (∀ a, ¬(x.regs output ≤ a ∧ a < y.regs heap) → y.mem a = x.mem a) := by
   let M := x.regs size * x.regs dimension
   let T := x.regs total
-  let I (y : Data 64) : Prop :=
-    (∀ i : Fin 64, 32 ≤ i.val → i.val < 50 → i ≠ produced → i ≠ heap →
-      y.regs i = x.regs i) ∧
-      y.regs produced ≤ T ∧
+  wram_fold (fun rest y =>
+      y.regs produced + rest.length = T ∧
       y.regs heap = x.regs output + y.regs produced * x.regs stride ∧
       (∀ j < y.regs produced, Written x L R y j) ∧
-      (∀ a, ¬(x.regs output ≤ a ∧ a < y.regs heap) → y.mem a = x.mem a)
-  have hbody (y : Data 64) (hy : I y) (hc : (Cond.lt produced total).Holds y) :
-      ∃ z, ExecWithin w visit y z (40 * M + 66) ∧ I z ∧
-        T - z.regs produced < T - y.regs produced := by
-    obtain ⟨hyr, hyi, hyheap, hywritten, hyframe⟩ := hy
-    have hreg (i : Fin 64)
-        (hi : 32 ≤ i.val ∧ i.val < 50 ∧ i ≠ produced ∧ i ≠ heap := by decide) :
-        y.regs i = x.regs i := hyr i hi.1 hi.2.1 hi.2.2.1 hi.2.2.2
-    have hlt : y.regs produced < T := by simpa only [Cond.holds_lt, hreg total] using hc
-    have hi : y.regs produced < x.regs chunks * x.regs pieces := by simpa only [T, htotal] using hlt
-    have hk : y.regs produced / x.regs pieces < x.regs chunks := (Nat.div_lt_iff_lt_mul hH).mpr hi
-    have hstep : y.regs produced * x.regs stride + x.regs stride ≤ T * x.regs stride := by
+      ∀ a, ¬(x.regs output ≤ a ∧ a < y.regs heap) → y.mem a = x.mem a)
+    over (List.replicate T ()) cost (fun _ => 40 * M + 66)
+  case init =>
+    exact ⟨by simp [hzero], by simp [hzero, hheap], fun _ h => by omega, fun _ _ => rfl⟩
+  case exit => rintro v m ⟨hk, -⟩; omega
+  case step =>
+    rintro _ as v m ⟨hk, hyheap, hywritten, hyframe⟩
+    have hlt : v produced < T := by omega
+    have hi : v produced < x.regs chunks * x.regs pieces := by simpa only [T, htotal] using hlt
+    have hk' : v produced / x.regs pieces < x.regs chunks := (Nat.div_lt_iff_lt_mul hH).mpr hi
+    have hstep : v produced * x.regs stride + x.regs stride ≤ T * x.regs stride := by
       simpa only [Nat.succ_mul] using Nat.mul_le_mul_right (x.regs stride) (Nat.succ_le_of_lt hlt)
-    have hreadonly (a : ℕ) (ha : a < x.regs output) : y.mem a = x.mem a := hyframe a (by omega)
-    obtain ⟨z, hz, hzi, hzh, hzrecord, hzL, hzR, hzframe⟩ := exec_visit y L R
-      ((hreg one).trans ho) ((hreg three).trans ht) (by simpa only [hreg pieces] using hH)
-      (by simpa only [hreg chunks, hreg pieces] using hi)
-      (by simpa only [hreg stride, hreg size, hreg dimension] using hstride)
-      (by rw [hreg pieces, hreg pieceLength, hreg size]; exact hstart _ (Nat.mod_lt _ hH))
-      (by rw [hreg pieces, hreg descriptors, hreg modulus, hreadonly _ (by omega)]; exact hrho _ hk)
-      (by simpa only [hreg size, hreg modulus] using hL)
-      (by simpa only [hreg size, hreg modulus] using hR)
-      (by intro i hi
-          rw [hreg size] at hi; rw [hreg srcLeft, hreadonly _ (by omega)]; exact hleft i hi)
-      (by intro i hi
-          rw [hreg size] at hi; rw [hreg srcRight, hreadonly _ (by omega)]; exact hright i hi)
-      (by rw [hreg srcLeft, hreg size, hyheap]; omega)
-      (by rw [hreg srcRight, hreg size, hyheap]; omega)
-      (hfit.of_le (by
-        rw [hyheap, hreg stride, hreg srcLeft, hreg srcRight, hreg size, hreg modulus,
-          hreg descriptors, hreg chunks, hreg pieces, hreg pieceLength]
-        dsimp only [T] at hstep hyi; omega))
-    rw [hreg size, hreg dimension] at hz
-    rw [hreg stride] at hzh hzframe
-    let old := atInstance x (y.regs produced)
-    have hmeta (i : Fin 64) (hi : 32 ≤ i.val) (hi' : i.val < 50) : y.regs i = old.regs i := by
+    have hreadonly (a : ℕ) (ha : a < x.regs output) : m a = x.mem a := hyframe a (by omega)
+    refine ⟨by omega, ?_⟩
+    wram_call (exec_visit (x.havoc visit v m) L R
+      (by wram_simp [ho]) (by wram_simp [ht]) (by wram_simp [hH]) (by wram_simp [hi])
+      (by wram_simp [hstride]) (by wram_simp; exact hstart _ (Nat.mod_lt _ hH))
+      (by wram_simp; rw [hreadonly _ (by omega)]; exact hrho _ hk')
+      (by wram_simp; exact hL) (by wram_simp; exact hR)
+      (fun i hi' => by wram_simp at hi' ⊢; rw [hreadonly _ (by omega)]; exact hleft i hi')
+      (fun i hi' => by wram_simp at hi' ⊢; rw [hreadonly _ (by omega)]; exact hright i hi')
+      (by wram_simp [hyheap]; omega) (by wram_simp [hyheap]; omega)
+      (by wram_simp [hyheap]; exact hfit.of_le (by dsimp only [T] at hstep hlt; omega)))
+      with z ⟨hzi, hzh, hzrecord, hzL, hzR, hzframe⟩
+    wram_simp at hzi hzh hzframe ⊢
+    let old := atInstance x (v produced)
+    have hmeta (i : Fin 64) (hi : 32 ≤ i.val) (hi' : i.val < 50) :
+        (x.havoc visit v m).regs i = old.regs i := by
       rcases eq_or_ne i produced with rfl | hp
-      · simp only [old, atInstance, Data.set_regs_of_ne (by decide : produced ≠ heap),
-          Data.set_regs_self]
+      · wram_simp [old, atInstance]
       · rcases eq_or_ne i heap with rfl | hh
-        · simpa only [old, atInstance, Data.set_regs_self] using hyheap
-        · simpa only [old, atInstance, Data.set_regs, Function.update_of_ne hh,
-            Function.update_of_ne hp] using hyr i hi hi' hp hh
-    have hinputRegs : (pairInput y).regs = (pairInput old).regs :=
-      pairInput_regs_congr old y hmeta (by wram_simp [old, atInstance]; exact hH)
-        (by wram_simp [old, atInstance]; exact hi) (by wram_simp [old, atInstance]; exact hdir)
+        · wram_simp [old, atInstance, hyheap]
+        · rw [Data.havoc_regs_of_preserves (visit_preserves i ⟨hi, hi', hh, hp⟩)]
+          wram_simp [old, atInstance, hh, hp]
+    have hinputRegs : (pairInput (x.havoc visit v m)).regs = (pairInput old).regs :=
+      pairInput_regs_congr old (x.havoc visit v m) hmeta
+        (by wram_simp [old, atInstance]; exact hH) (by wram_simp [old, atInstance]; exact hi)
+        (by wram_simp [old, atInstance]; exact hdir)
         (by wram_simp [old, atInstance]; exact hreadonly)
-    rw [show InstancePair.recordWords (pairInput y) = InstancePair.recordWords (pairInput old) by
-      unfold InstancePair.recordWords InstancePair.leftArgs InstancePair.rightArgs; rw [hinputRegs],
-      hyheap] at hzrecord
-    rw [show InstancePair.leftArgs (pairInput y) = InstancePair.leftArgs (pairInput old) by
-      unfold InstancePair.leftArgs; rw [hinputRegs], hreg size, hreg dimension] at hzL
-    rw [show InstancePair.rightArgs (pairInput y) = InstancePair.rightArgs (pairInput old) by
-      unfold InstancePair.rightArgs InstancePair.leftArgs; rw [hinputRegs], hreg size,
-      hreg dimension] at hzR
-    refine ⟨z, hz, ⟨fun i hi hi' hp hh =>
-        (hz.regs_eq (visit_preserves i ⟨hi, hi', hh, hp⟩)).trans (hyr i hi hi' hp hh),
-      by omega, by rw [hzh, hyheap, hzi, Nat.add_mul, Nat.one_mul]; omega, ?_,
-      fun a ha => by rw [hzh] at ha; rw [hzframe a (by omega), hyframe a (by omega)]⟩, by omega⟩
-    intro j hj; rw [hzi] at hj
-    rcases eq_or_ne j (y.regs produced) with rfl | hji
+    have hvheap : (x.havoc visit v m).regs heap = x.regs output + v produced * x.regs stride := by
+      wram_simp [hyheap]
+    have hvsize : (x.havoc visit v m).regs size = x.regs size := by wram_simp
+    have hvdim : (x.havoc visit v m).regs dimension = x.regs dimension := by wram_simp
+    rw [show InstancePair.recordWords (pairInput (x.havoc visit v m)) =
+        InstancePair.recordWords (pairInput old) by
+      unfold InstancePair.recordWords InstancePair.leftArgs InstancePair.rightArgs
+      rw [hinputRegs], hvheap] at hzrecord
+    rw [show InstancePair.leftArgs (pairInput (x.havoc visit v m)) =
+        InstancePair.leftArgs (pairInput old) by
+      unfold InstancePair.leftArgs; rw [hinputRegs], hvsize, hvdim] at hzL
+    rw [show InstancePair.rightArgs (pairInput (x.havoc visit v m)) =
+        InstancePair.rightArgs (pairInput old) by
+      unfold InstancePair.rightArgs InstancePair.leftArgs; rw [hinputRegs], hvsize, hvdim] at hzR
+    refine ⟨le_rfl, by omega, by rw [hzh, hyheap, hzi, Nat.add_mul, Nat.one_mul]; omega,
+      fun j hj => ?_, fun a ha => by
+        rw [hzh] at ha; rw [hzframe a (by omega), hyframe a (by omega)]⟩
+    rw [hzi] at hj
+    rcases eq_or_ne j (v produced) with rfl | hji
     · exact ⟨hzrecord, hzL, hzR⟩
-    · have hjlt : j < y.regs produced := by omega
-      obtain ⟨hjrecord, hjL, hjR⟩ := hywritten j hjlt
-      have hprev : j * x.regs stride + x.regs stride ≤ y.regs produced * x.regs stride := by
+    · obtain ⟨hjrecord, hjL, hjR⟩ := hywritten j (by omega)
+      have hprev : j * x.regs stride + x.regs stride ≤ v produced * x.regs stride := by
         simpa only [Nat.succ_mul] using
-          Nat.mul_le_mul_right (x.regs stride) (Nat.succ_le_of_lt hjlt)
-      have hrealize {base len : ℕ} {f : Fin len → ℕ} (h : (Block.mk base len).Realizes y.mem f)
-          (hle : base + len ≤ y.regs heap) : (Block.mk base len).Realizes z.mem f :=
-        fun a => (hzframe _ (by have : a.val < len := a.isLt; dsimp only; omega)).trans (h a)
-      exact ⟨hrealize hjrecord (by rw [hyheap]; omega),
-        hrealize hjL (by
-          change x.regs output + j * x.regs stride + 6 + M ≤ y.regs heap
-          rw [hyheap]; dsimp [M]; omega),
+          Nat.mul_le_mul_right (x.regs stride) (show j + 1 ≤ v produced by omega)
+      have hrealize {base len : ℕ} {f : Fin len → ℕ}
+          (h : (Block.mk base len).Realizes (x.havoc visit v m).mem f)
+          (hle : base + len ≤ x.regs output + v produced * x.regs stride) :
+          (Block.mk base len).Realizes z.mem f :=
+        fun a => (hzframe _ (by have : a.val < len := a.isLt; dsimp only [Block.read]; omega)).trans
+          (by simpa only [Block.read, Data.havoc_mem] using h a)
+      exact ⟨hrealize hjrecord (by omega),
+        hrealize hjL (by change x.regs output + j * x.regs stride + 6 + M ≤ _; dsimp [M]; omega),
         hrealize hjR (by
-          change x.regs output + j * x.regs stride + 6 + M + M ≤ y.regs heap
-          rw [hyheap]; dsimp [M]; omega)⟩
-  have hx : I x := ⟨fun _ _ _ _ _ => rfl, by omega,
-    by rw [hzero, Nat.zero_mul, Nat.add_zero]; exact hheap, fun _ hj => by omega, fun _ _ => rfl⟩
-  obtain ⟨y, hy, ⟨hmeta, hcount, hheap', hwritten, hframe⟩, hend⟩ :=
-    ExecWithin.loop_invariant I (fun y => T - y.regs produced) hbody hx
-  have hyT : y.regs total = T := hmeta total (by decide) (by decide) (by decide) (by decide)
-  have hfinal : y.regs produced = T := by simp only [Cond.holds_lt, hyT] at hend; omega
-  exact ⟨y, by simpa only [hzero, Nat.sub_zero] using hy, hfinal,
-    by simpa only [hfinal] using hheap', by simpa only [hfinal] using hwritten, hframe⟩
+          change x.regs output + j * x.regs stride + 6 + M + M ≤ _; dsimp [M]; omega)⟩
+  case post =>
+    rintro v m ⟨hk, hyheap, hywritten, hyframe⟩
+    have hfinal : v produced = T := by omega
+    refine ⟨by simp [List.sum_replicate, T, M], hfinal,
+      by simpa only [hfinal] using hyheap, by simpa only [hfinal] using hywritten, hyframe⟩
 
 private theorem written_readback {n D p B H K desc out i : ℕ}
     (b y : Data 64) (L R : ℕ → ℕ) (hH : 0 < H) (hi : i < K * H)
@@ -657,7 +616,7 @@ def Output (n D g p : ℕ) (values : ℕ → ℤ) (initial y : Data 64) : Prop :
 
 private theorem output_of_loop {n D g p : ℕ} (values : ℕ → ℤ)
     (initial : Data 64) (v : Data 32) (b y : Data 64)
-    (hcat : Catalogue.Output n D g p values (initial.comap pairBank) v)
+    (hcat : Catalogue.Output n D g p values (initial.comap (Fin.castLE (by decide))) v)
     (hbmem : b.mem = v.mem)
     (hmeta :
       let N := n * n
@@ -770,29 +729,22 @@ private theorem exec_prefix {w : ℕ} (n D g p : ℕ) (values : ℕ → ℤ) (in
   obtain ⟨-, -, -, hHn, _⟩ := parameter_bounds hD hDn hg
   have hK : K ≤ p * N := ChunkCatalogue.before_le (one_le_queryCap hD hDn)
     (fun _ _ => Nat.count_le _) le_rfl
-  obtain ⟨v, hv, hcatOriginal⟩ := Catalogue.exec_at n D g p values
-    (initial.comap pairBank) hDHeader hgHeader hnHeader hpHeader hinput hD hDn hg hp
-    hmod hvalues (hbudget.of_le (by dsimp only [budget]; omega))
-  have hcatSave := hcatOriginal
-  obtain ⟨hvn, hvp, -, -, hvd, -, hvB, hvH, hvK, hvheap, -, -, -, -, hvframe⟩ := hcatOriginal
+  obtain ⟨v, hv, hcat⟩ := Catalogue.exec_at n D g p values
+    (initial.comap (Fin.castLE (by decide))) hDHeader hgHeader hnHeader hpHeader hinput
+    hD hDn hg hp hmod hvalues (hbudget.of_le (by dsimp only [budget]; omega))
+  have hcatSave := hcat
+  obtain ⟨hvn, hvp, -, -, hvd, -, hvB, hvH, hvK, hvheap, -, -, -, -, hvframe⟩ := hcat
   dsimp only at hvK hvheap
-  let a := v.extend pairBank initial
-  have ha : ExecWithin (w + 2) catalogue initial a (Catalogue.cost n D p) :=
-    hv.rename pairBank_injective
-  have haLow (i : Fin 32) : a.regs (pairBank i) = v.regs i :=
-    pairBank_injective.extend_apply _ _ i
-  obtain ⟨b, hb, hbmem, hbn, hbD, hbp, hbB, hbH, hbK, hbd, hbo, hbzero, hbt,
-      hbh, hbs, hb1, hb3, hbL, hbR⟩ := exec_setup a n D p B H K desc out
-    ((haLow ChunkCatalogue.size).trans hvn) ((haLow ChunkCatalogue.modulus).trans hvp)
-    ((haLow Catalogue.pieceLength).trans hvB) ((haLow Catalogue.pieces).trans hvH)
-    ((haLow ChunkCatalogue.written).trans hvK) ((haLow ChunkCatalogue.dst).trans hvd)
-    (by change a.regs (pairBank ChunkCatalogue.heap) = out; rw [haLow, hvheap, hvK])
-    ((hvframe 1 (Or.inl (by omega))).trans hDHeader)
-    (hbudget.of_le (budget_covers_setup hK hHn))
-  refine ⟨v, hcatSave, b, ha.seq hb, hbmem, hbn, hbD, hbp, hbB, hbH, hbK, hbd,
-    ?_, hbzero, ?_, hbh.trans hbo.symm, hbs, hb1, hb3, hbL, hbR⟩
-  · rw [hbo, hbK]
-  · rw [hbt, hbK, hbH]
+  have hsetupFit : Fits (w + 2) (5 * N + 2 * (n * D) + K * H + out + 8) :=
+    hbudget.of_le (budget_covers_setup hK hHn)
+  have hv1 : v.mem 1 = D := (hvframe 1 (Or.inl (by omega))).trans hDHeader
+  refine ⟨v, hcatSave, ?_⟩
+  refine WP.exists_execWithin ?_
+  unfold catalogue
+  wram_call hv canonical
+  wram_exec [setup, hvn, hvp, hvB, hvH, hvK, hvd, hvheap, hv1]
+  wram_simp
+  exact ⟨by omega, by omega, by omega⟩
 
 /-- Execute the complete preparation from the real header and signed matrices. Every output
 record refers to the actual computed query chunk, followed by its raw zero/one matrix pair.

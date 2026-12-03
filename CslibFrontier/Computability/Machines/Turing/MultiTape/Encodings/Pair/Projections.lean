@@ -55,14 +55,4 @@ theorem dropDelimited_encProd_encBits {γ : Type*} (enc : γ ↪ List Bool) (a :
     dropDelimited (encProd enc encBits (a, b)) = b :=
   dropDelimited_encProd enc encBits a b
 
-/-! ### Former names, removed with `encPair` -/
-
-alias undelimit_encPair := undelimit_encProd
-
-alias dropDelimited_encPair := dropDelimited_encProd
-
-alias undelimit_encPair_encBits := undelimit_encProd_encBits
-
-alias dropDelimited_encPair_encBits := dropDelimited_encProd_encBits
-
 end Turing.MultiTapeTM

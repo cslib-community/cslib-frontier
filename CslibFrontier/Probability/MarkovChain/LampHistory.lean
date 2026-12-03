@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.MarkovChain.LampChain
 public import CslibFrontier.Probability.MarkovChain.PathLaw
+import CslibFrontier.Probability.Product.Resample
 
 /-!
 # The lazy physical walk as a schedule of moves
@@ -19,6 +20,12 @@ a *move* independently of the state, from the law `Cslib.Probability.MarkovChain
 (a hold with probability `1/2`, otherwise a uniform triple), and then applies it
 (`Cslib.Probability.MarkovChain.Lamp.applyMove`): a hold, a move of one cell by `P`, or the
 addition of the hash to one lamp (`Cslib.Probability.MarkovChain.Lamp.lazy_physWalk_eq`).
+
+For any initial cell law and a fixed time horizon, `Cslib.Probability.MarkovChain.Lamp.zLaw_lazy_pow`
+identifies the displacement law with the following experiment. Draw the move schedule, count each
+cell's moves with `Cslib.Probability.MarkovChain.Lamp.nMoves`, and sample independent histories of
+these lengths from `Cslib.Probability.MarkovChain.cellLaw`. The displacement is
+`Cslib.Probability.MarkovChain.Lamp.zOf` applied to the schedule and the histories.
 
 ## References
 
@@ -46,11 +53,11 @@ variable {V : Type*} (T : ℕ)
 @[expose] noncomputable def cellLaw (π : PMF V) (P : V → PMF V) (n : ℕ) : PMF (Fin (T + 1) → V) :=
   (pathLaw π P n).map (embedPath T)
 
-theorem embedPath_idx {n : ℕ} (hn : n ≤ T) (y : Fin (n + 1) → V) :
+private theorem embedPath_idx {n : ℕ} (hn : n ≤ T) (y : Fin (n + 1) → V) :
     embedPath T y (idx T n) = y (Fin.last n) := by
   simp [embedPath, idx, min_eq_left hn, Fin.last]
 
-theorem embedPath_snoc {n : ℕ} (hn : n + 1 ≤ T) (y : Fin (n + 1) → V) (v : V) :
+private theorem embedPath_snoc {n : ℕ} (hn : n + 1 ≤ T) (y : Fin (n + 1) → V) (v : V) :
     embedPath T (Fin.snoc y v : Fin (n + 2) → V) =
       Function.update (embedPath T y) (idx T (n + 1)) v := by
   funext k
@@ -71,6 +78,14 @@ theorem embedPath_snoc {n : ℕ} (hn : n + 1 ≤ T) (y : Fin (n + 1) → V) (v :
     · rw [dite_eq_right (by omega), dite_eq_right hkn]
       have : (0 : Fin (n + 2)) = (0 : Fin (n + 1)).castSucc := rfl
       rw [this, Fin.snoc_castSucc]
+
+private theorem cellLaw_zero (π : PMF V) (P : V → PMF V) :
+    cellLaw T π P 0 = π.map (fun v _ => v) := by
+  change ((π.map fun v (_ : Fin 1) => v).map (embedPath T)) = _
+  rw [PMF.map_comp]
+  congr 1
+  funext v k
+  simp [embedPath]
 
 /-- **One move of a cell**: the history after `n + 1` moves is the history after `n` moves with
 entry `n + 1` drawn by `P` from entry `n`. -/
@@ -132,73 +147,16 @@ theorem lazy_physWalk_eq [NeZero r] [NeZero m] (P : V → PMF V) (hash : (Fin r 
     Bool.false_eq_true, ite_false, PMF.pure_bind, PMF.bind_map, Function.comp_def, hstep]
   rfl
 
-/-! ### A kernel on one coordinate of a product -/
+/-- The cell moved by a move, if any. -/
+@[expose] def moveOf : Option (Move r m) → Option (Fin r)
+  | some t => if t.kind.val = 0 then none else some t.cell
+  | none => none
 
-/-- **A kernel acting on one coordinate of a product law** replaces that coordinate's law by its
-bind with the kernel. -/
-theorem pi_bind_update_coord {ι W : Type} [Fintype ι] [DecidableEq ι] [Finite W]
-    (μ : ι → PMF W) (i : ι) (κ : W → PMF W) :
-    (PMF.pi μ).bind (fun H => (κ (H i)).map (Function.update H i)) =
-      PMF.pi (Function.update μ i ((μ i).bind κ)) := by
-  classical
-  have := Fintype.ofFinite W
-  ext H'
-  rw [PMF.bind_apply, tsum_fintype, PMF.pi_apply]
-  have hiff : ∀ (H : ι → W) (w : W),
-      H' = Function.update H i w ↔ (∀ k, k ≠ i → H k = H' k) ∧ w = H' i := by
-    intro H w
-    constructor
-    · rintro rfl
-      exact ⟨fun k hk => by simp [hk], by simp⟩
-    · rintro ⟨h1, rfl⟩
-      funext k
-      by_cases hk : k = i
-      · subst hk; simp
-      · simp [hk, h1 k hk]
-  have hmap : ∀ H : ι → W, ((κ (H i)).map (Function.update H i)) H' =
-      if (∀ k, k ≠ i → H k = H' k) then κ (H i) (H' i) else 0 := by
-    intro H
-    rw [PMF.map_apply, tsum_fintype]
-    simp only [hiff H, ite_and]
-    split_ifs with hc
-    · simp [sum_ite_eq']
-    · simp
-  simp only [hmap, PMF.pi_apply, mul_ite, mul_zero]
-  -- Only the histories agreeing with `H'` off `i` contribute.
-  have hsum : ∑ H : ι → W, (if (∀ k, k ≠ i → H k = H' k) then
-      (∏ k, μ k (H k)) * κ (H i) (H' i) else 0) =
-      ∑ a, (∏ k, μ k (Function.update H' i a k)) * κ a (H' i) := by
-    rw [← sum_filter]
-    refine sum_nbij' (fun H => H i) (fun a => Function.update H' i a) ?_ ?_ ?_ ?_ ?_
-    · intro H _; exact mem_univ _
-    · intro a _
-      rw [mem_filter]
-      exact ⟨mem_univ _, fun k hk => by simp [hk]⟩
-    · intro H hH
-      rw [mem_filter] at hH
-      funext k
-      by_cases hk : k = i
-      · subst hk; simp
-      · simp [hk, hH.2 k hk]
-    · intro a _; simp
-    · intro H hH
-      rw [mem_filter] at hH
-      congr 1
-      refine prod_congr rfl fun k _ => ?_
-      by_cases hk : k = i
-      · subst hk; simp
-      · simp [hk, hH.2 k hk]
-  rw [hsum]
-  rw [← mul_prod_erase univ (fun k => Function.update μ i ((μ i).bind κ) k (H' k)) (mem_univ i)]
-  simp only [Function.update_self]
-  rw [PMF.bind_apply, tsum_fintype, sum_mul]
-  refine sum_congr rfl fun a _ => ?_
-  rw [← mul_prod_erase univ (fun k => μ k (Function.update H' i a k)) (mem_univ i)]
-  simp only [Function.update_self]
-  rw [prod_congr rfl fun k hk => (show μ k (Function.update H' i a k) =
-    Function.update μ i ((μ i).bind κ) k (H' k) by
-      rw [Function.update_of_ne (ne_of_mem_erase hk), Function.update_of_ne (ne_of_mem_erase hk)])]
-  ring
+/-- The increment of the lamps by a move from the reservoir `u`. -/
+@[expose] def lampInc (hash : (Fin r → V) → A) :
+    Option (Move r m) → (Fin r → V) → Fin m → A
+  | some t, u => if t.kind.val = 0 then Pi.single t.lamp (hash u) else 0
+  | none, _ => 0
 
 /-! ### The walk with histories -/
 
@@ -208,29 +166,34 @@ variable (T : ℕ)
 
 /-- The states of the walk with histories: move counts, cell histories in the horizon `T`, and
 the translation of the lamps. -/
-abbrev HState (V A : Type) (r m T : ℕ) : Type :=
-  (Fin r → ℕ) × (Fin r → Fin (T + 1) → V) × (Fin m → A)
+private structure HState (V A : Type) (r m T : ℕ) where
+  /-- Number of moves taken by each cell. -/
+  counts : Fin r → ℕ
+  /-- The cell paths through the fixed horizon. -/
+  histories : Fin r → Fin (T + 1) → V
+  /-- Accumulated lamp displacement. -/
+  lamps : Fin m → A
 
 /-- The current reservoir of a state with histories. -/
-@[expose] def cur (n : Fin r → ℕ) (H : Fin r → Fin (T + 1) → V) : Fin r → V :=
+private def cur (n : Fin r → ℕ) (H : Fin r → Fin (T + 1) → V) : Fin r → V :=
   fun c => H c (idx T (n c))
 
 /-- Applying a move to a state with histories: a cell move writes the next entry of the cell's
 history and counts it. -/
-@[expose] noncomputable def histMove (P : V → PMF V) (hash : (Fin r → V) → A) :
+private noncomputable def histMove (P : V → PMF V) (hash : (Fin r → V) → A) :
     Option (Move r m) → HState V A r m T → PMF (HState V A r m T)
-  | none, st => PMF.pure st
-  | some t, (n, H, z) => if t.kind.val = 0 then
-      PMF.pure (n, H, z + Pi.single t.lamp (hash (cur T n H)))
-      else (P (H t.cell (idx T (n t.cell)))).map fun v =>
-        (Function.update n t.cell (n t.cell + 1),
-          Function.update H t.cell (Function.update (H t.cell) (idx T (n t.cell + 1)) v), z)
+  | x, st =>
+    match moveOf x with
+    | none => PMF.pure { st with lamps := st.lamps + lampInc hash x (cur T st.counts st.histories) }
+    | some i => (P (st.histories i (idx T (st.counts i)))).map fun v =>
+        { st with counts := Function.update st.counts i (st.counts i + 1)
+                  histories := Function.update st.histories i
+                    (Function.update (st.histories i) (idx T (st.counts i + 1)) v) }
 
 /-- Forgetting the histories. -/
-@[expose] def project : HState V A r m T → (Fin r → V) × (Fin m → A)
-  | (n, H, z) => (cur T n H, z)
+private def project (st : HState V A r m T) : (Fin r → V) × (Fin m → A) := (cur T st.counts st.histories, st.lamps)
 
-theorem cur_update (n : Fin r → ℕ) (H : Fin r → Fin (T + 1) → V) (i : Fin r) (v : V) :
+private theorem cur_update (n : Fin r → ℕ) (H : Fin r → Fin (T + 1) → V) (i : Fin r) (v : V) :
     cur T (Function.update n i (n i + 1))
       (Function.update H i (Function.update (H i) (idx T (n i + 1)) v)) =
       Function.update (cur T n H) i v := by
@@ -240,14 +203,14 @@ theorem cur_update (n : Fin r → ℕ) (H : Fin r → Fin (T + 1) → V) (i : Fi
   · simp [cur, hc]
 
 /-- **Forgetting the histories after a move** is applying the move. -/
-theorem map_project_histMove (P : V → PMF V) (hash : (Fin r → V) → A)
+private theorem map_project_histMove (P : V → PMF V) (hash : (Fin r → V) → A)
     (x : Option (Move r m)) (st : HState V A r m T) :
     (histMove T P hash x st).map (project T) = applyMove P hash x (project T st) := by
   obtain ⟨n, H, z⟩ := st
   cases x with
-  | none => simp [histMove, applyMove, PMF.pure_map]
+  | none => simp [histMove, moveOf, lampInc, applyMove, PMF.pure_map, project]
   | some t =>
-    simp only [histMove, applyMove, project]
+    simp only [histMove, applyMove, moveOf, lampInc, project]
     split_ifs
     · simp [PMF.pure_map, project]
     · rw [PMF.map_comp]
@@ -257,14 +220,14 @@ theorem map_project_histMove (P : V → PMF V) (hash : (Fin r → V) → A)
       rw [cur_update]
 
 /-- The walk with histories for `t` steps. -/
-@[expose] noncomputable def histWalk [NeZero r] [NeZero m] (P : V → PMF V)
+private noncomputable def histWalk [NeZero r] [NeZero m] (P : V → PMF V)
     (hash : (Fin r → V) → A) : ℕ → HState V A r m T → PMF (HState V A r m T)
   | 0, st => PMF.pure st
   | t + 1, st => (histWalk P hash t st).bind fun st' =>
       (moveLaw r m).bind fun x => histMove T P hash x st'
 
 /-- **Forgetting the histories along the walk** gives the lazy physical walk. -/
-theorem map_project_histWalk [NeZero r] [NeZero m] (P : V → PMF V) (hash : (Fin r → V) → A)
+private theorem map_project_histWalk [NeZero r] [NeZero m] (P : V → PMF V) (hash : (Fin r → V) → A)
     (t : ℕ) (st : HState V A r m T) :
     (histWalk T P hash t st).map (project T) = ((physWalk P hash).lazy ^ t) (project T st) := by
   induction t with
@@ -279,7 +242,7 @@ theorem map_project_histWalk [NeZero r] [NeZero m] (P : V → PMF V) (hash : (Fi
 /-! ### Drawing the schedule first -/
 
 /-- An independent sequence of `t + 1` draws is `t` draws and one more. -/
-theorem pi_fin_succ {W : Type} [Finite W] (ν : PMF W) (t : ℕ) :
+private theorem pi_fin_succ {W : Type} [Finite W] (ν : PMF W) (t : ℕ) :
     PMF.pi (fun _ : Fin (t + 1) => ν) =
       (PMF.pi fun _ : Fin t => ν).bind fun ω => ν.map (Fin.snoc ω) := by
   classical
@@ -307,15 +270,15 @@ theorem pi_fin_succ {W : Type} [Finite W] (ν : PMF W) (t : ℕ) :
   rfl
 
 /-- The deterministic schedule `ω` of moves, applied in order. -/
-@[expose] noncomputable def detWalk (P : V → PMF V) (hash : (Fin r → V) → A) :
+private noncomputable def detWalk (P : V → PMF V) (hash : (Fin r → V) → A) :
     (t : ℕ) → (Fin t → Option (Move r m)) → HState V A r m T →
       PMF (HState V A r m T)
   | 0, _, st => PMF.pure st
   | t + 1, ω, st => (detWalk P hash t (Fin.init ω) st).bind (histMove T P hash (ω (Fin.last t)))
 
-/-- **The schedule can be drawn first**: the walk with histories is a uniform schedule of moves
+/-- **The schedule can be drawn first**: the walk with histories is a schedule of independent moves
 applied in order. -/
-theorem histWalk_eq [NeZero r] [NeZero m] (P : V → PMF V) (hash : (Fin r → V) → A) (t : ℕ)
+private theorem histWalk_eq [NeZero r] [NeZero m] (P : V → PMF V) (hash : (Fin r → V) → A) (t : ℕ)
     (st : HState V A r m T) :
     histWalk T P hash t st =
       (PMF.pi fun _ : Fin t => moveLaw r m).bind fun ω => detWalk T P hash t ω st := by
@@ -337,11 +300,6 @@ theorem histWalk_eq [NeZero r] [NeZero m] (P : V → PMF V) (hash : (Fin r → V
 
 /-! ### Counting moves -/
 
-/-- The cell moved by a move, if any. -/
-@[expose] def moveOf : Option (Move r m) → Option (Fin r)
-  | some t => if t.kind.val = 0 then none else some t.cell
-  | none => none
-
 /-- The number of moves of cell `c` among the first `k` moves of the schedule `ω`. -/
 @[expose] def nMovesBefore {t : ℕ} (ω : Fin t → Option (Move r m)) (c : Fin r)
     (k : ℕ) : ℕ :=
@@ -351,25 +309,25 @@ theorem histWalk_eq [NeZero r] [NeZero m] (P : V → PMF V) (hash : (Fin r → V
 @[expose] def nMoves {t : ℕ} (ω : Fin t → Option (Move r m)) (c : Fin r) : ℕ :=
   nMovesBefore ω c t
 
-/-- The increment of the lamps by a move from the reservoir `u`. -/
-@[expose] def lampInc (hash : (Fin r → V) → A) :
-    Option (Move r m) → (Fin r → V) → Fin m → A
-  | some t, u => if t.kind.val = 0 then Pi.single t.lamp (hash u) else 0
-  | none, _ => 0
-
 /-- The translation of the lamps by the schedule `ω`, read from the histories `H`. -/
 @[expose] def zOf (hash : (Fin r → V) → A) {t : ℕ} (ω : Fin t → Option (Move r m))
     (H : Fin r → Fin (T + 1) → V) : Fin m → A :=
   ∑ τ : Fin t, lampInc hash (ω τ) fun c => H c (idx T (nMovesBefore ω c τ))
 
-theorem nMovesBefore_init {t : ℕ} (ω : Fin (t + 1) → Option (Move r m))
+private theorem nMoves_le {t : ℕ} (ω : Fin t → Option (Move r m)) (c : Fin r) :
+    nMoves ω c ≤ t := by
+  calc ∑ τ : Fin t, (if τ.val < t ∧ moveOf (ω τ) = some c then 1 else 0)
+      ≤ ∑ _τ : Fin t, 1 := sum_le_sum fun _ _ => by split_ifs <;> decide
+    _ = t := by simp
+
+private theorem nMovesBefore_init {t : ℕ} (ω : Fin (t + 1) → Option (Move r m))
     (c : Fin r) {k : ℕ} (hk : k ≤ t) : nMovesBefore ω c k = nMovesBefore (Fin.init ω) c k := by
   rw [nMovesBefore, Fin.sum_univ_castSucc]
   simp only [Fin.val_castSucc, Fin.val_last]
   rw [ite_eq_right (fun h => absurd h.1 (by omega)), add_zero]
   rfl
 
-theorem nMoves_succ {t : ℕ} (ω : Fin (t + 1) → Option (Move r m)) (c : Fin r) :
+private theorem nMoves_succ {t : ℕ} (ω : Fin (t + 1) → Option (Move r m)) (c : Fin r) :
     nMoves ω c = nMoves (Fin.init ω) c + if moveOf (ω (Fin.last t)) = some c then 1 else 0 := by
   rw [nMoves, nMovesBefore, Fin.sum_univ_castSucc]
   simp only [Fin.val_castSucc, Fin.val_last, lt_add_one, true_and]
@@ -380,7 +338,7 @@ theorem nMoves_succ {t : ℕ} (ω : Fin (t + 1) → Option (Move r m)) (c : Fin 
   simp only [hτ, τ.isLt, true_and]
   rfl
 
-theorem zOf_succ (hash : (Fin r → V) → A) {t : ℕ}
+private theorem zOf_succ (hash : (Fin r → V) → A) {t : ℕ}
     (ω : Fin (t + 1) → Option (Move r m)) (H : Fin r → Fin (T + 1) → V) :
     zOf T hash ω H = zOf T hash (Fin.init ω) H +
       lampInc hash (ω (Fin.last t)) fun c => H c (idx T (nMoves (Fin.init ω) c)) := by
@@ -397,7 +355,7 @@ theorem zOf_succ (hash : (Fin r → V) → A) {t : ℕ}
     rw [nMovesBefore_init ω c le_rfl]
     rfl
 
-theorem nMovesBefore_le_nMoves {t : ℕ} (ω : Fin t → Option (Move r m)) (c : Fin r)
+private theorem nMovesBefore_le_nMoves {t : ℕ} (ω : Fin t → Option (Move r m)) (c : Fin r)
     (k : ℕ) : nMovesBefore ω c k ≤ nMoves ω c := by
   refine sum_le_sum fun τ _ => ?_
   split_ifs with h1 h2 h2
@@ -406,12 +364,12 @@ theorem nMovesBefore_le_nMoves {t : ℕ} (ω : Fin t → Option (Move r m)) (c :
   · exact Nat.zero_le _
   · exact le_rfl
 
-theorem idx_injOn {a b : ℕ} (ha : a ≤ T) (hb : b ≤ T) (h : idx T a = idx T b) : a = b := by
+private theorem idx_injOn {a b : ℕ} (ha : a ≤ T) (hb : b ≤ T) (h : idx T a = idx T b) : a = b := by
   have := congrArg Fin.val h
   simpa [idx, min_eq_left ha, min_eq_left hb] using this
 
 /-- Writing entry `nMoves ω i + 1` of a history does not change the translation. -/
-theorem zOf_update (hash : (Fin r → V) → A) {t : ℕ}
+private theorem zOf_update (hash : (Fin r → V) → A) {t : ℕ}
     (ω : Fin t → Option (Move r m)) (H : Fin r → Fin (T + 1) → V) (i : Fin r)
     (hT : nMoves ω i + 1 ≤ T) (v : V) :
     zOf T hash ω (Function.update H i (Function.update (H i) (idx T (nMoves ω i + 1)) v)) =
@@ -430,110 +388,73 @@ theorem zOf_update (hash : (Fin r → V) → A) {t : ℕ}
 
 /-! ### Independent histories along a fixed schedule -/
 
-/-- Independent stationary cells, with their histories constant, no moves counted, and no
-translation. -/
-@[expose] noncomputable def startLaw [Finite V] (π : PMF V) : PMF (HState V A r m T) :=
-  (PMF.pi fun _ : Fin r => π).map fun u => (0, fun c _ => u c, 0)
+/-- Independent cells with initial law `π`, constant histories, zero counts and zero displacement. -/
+private noncomputable def startLaw [Finite V] (π : PMF V) : PMF (HState V A r m T) :=
+  (PMF.pi fun _ : Fin r => π).map fun u => ⟨0, fun c _ => u c, 0⟩
 
-/-- **Along a fixed schedule of at most `T` moves, the histories of the cells are independent
-stationary paths** of the lengths of their move counts, and the translation of the lamps is read
-from them. -/
-theorem startLaw_bind_detWalk [Finite V] (π : PMF V) (P : V → PMF V)
+/-- **Along a fixed schedule of at most `T` moves, the cell paths are independent.** Each path
+starts from `π` and has length given by its move count. Reading the paths yields the displacement. -/
+private theorem startLaw_bind_detWalk [Finite V] (π : PMF V) (P : V → PMF V)
     (hash : (Fin r → V) → A) {t : ℕ} (ω : Fin t → Option (Move r m)) (ht : t ≤ T) :
     (startLaw T π).bind (detWalk T P hash t ω) =
       (PMF.pi fun c => cellLaw T π P (nMoves ω c)).map
-        fun H => (nMoves ω, H, zOf T hash ω H) := by
+        fun H => ⟨nMoves ω, H, zOf T hash ω H⟩ := by
   classical
   induction t with
   | zero =>
     have hn : nMoves ω = 0 := by funext c; simp [nMoves, nMovesBefore]
     have hz : ∀ H : Fin r → Fin (T + 1) → V, zOf T hash ω H = 0 := fun H => by simp [zOf]
-    have hcell : (fun c : Fin r => cellLaw T π P (nMoves ω c)) =
-        fun _ => π.map fun v => fun _ => v := by
-      funext c
-      rw [hn]
-      change ((π.map fun v (_ : Fin 1) => v).map (embedPath T)) = _
-      rw [PMF.map_comp]
-      congr 1
-      funext v k
-      simp [embedPath]
     change (startLaw T π).bind PMF.pure = _
-    rw [PMF.bind_pure, hcell, Cslib.Probability.PMF.pi_map, PMF.map_comp, startLaw]
-    congr 1
+    simp only [PMF.bind_pure, hn, Pi.zero_apply, cellLaw_zero, hz, Cslib.Probability.PMF.pi_map,
+      PMF.map_comp, startLaw]
+    rfl
   | succ t ih =>
-    have hT : t ≤ T := Nat.le_of_succ_le ht
     change (startLaw T π).bind (fun st =>
       (detWalk T P hash t (Fin.init ω) st).bind (histMove T P hash (ω (Fin.last t)))) = _
-    rw [← PMF.bind_bind, ih (Fin.init ω) hT, PMF.bind_map]
-    have hn0 : ∀ c, nMoves (Fin.init ω) c ≤ t := fun c => by
-      unfold nMoves nMovesBefore
-      calc ∑ τ : Fin t, (if τ.val < t ∧ moveOf (Fin.init ω τ) = some c then 1 else 0)
-          ≤ ∑ _τ : Fin t, 1 := sum_le_sum fun τ _ => by split_ifs <;> norm_num
-        _ = t := by simp
-    have hnsucc := nMoves_succ ω
-    have hzsucc := zOf_succ T hash ω
-    rcases hx : ω (Fin.last t) with _ | tr
-    · -- A hold.
-      have hnn : nMoves ω = nMoves (Fin.init ω) := by
-        funext c; rw [hnsucc, hx]; simp [moveOf]
-      have hzz : ∀ H, zOf T hash ω H = zOf T hash (Fin.init ω) H := fun H => by
-        rw [hzsucc, hx]; simp [lampInc]
-      simp only [Function.comp_def, histMove]
-      rw [← PMF.bind_pure_comp, hnn]
+    rw [← PMF.bind_bind, ih (Fin.init ω) (Nat.le_of_succ_le ht), PMF.bind_map]
+    cases hx : moveOf (ω (Fin.last t)) with
+    | none =>
+      have hn : nMoves ω = nMoves (Fin.init ω) := by funext c; simp [nMoves_succ ω c, hx]
+      simp only [Function.comp_def, histMove, hx]
+      rw [← PMF.bind_pure_comp, hn]
       congr 1
       funext H
-      simp [hzz]
-    · by_cases hk : tr.kind.val = 0
-      · -- A lamp addition.
-        have hnn : nMoves ω = nMoves (Fin.init ω) := by
-          funext c; rw [hnsucc, hx]; simp [moveOf, hk]
-        have hzz : ∀ H, zOf T hash ω H =
-            zOf T hash (Fin.init ω) H + Pi.single tr.lamp (hash (cur T (nMoves (Fin.init ω)) H)) :=
-          fun H => by rw [hzsucc, hx]; simp [lampInc, hk]; rfl
-        simp only [Function.comp_def, histMove, hk, ite_true]
-        rw [← PMF.bind_pure_comp, hnn]
-        congr 1
-        funext H
-        simp [hzz]
-      · -- A move of cell `tr.cell`.
-        have hnn : nMoves ω = Function.update (nMoves (Fin.init ω)) tr.cell
-            (nMoves (Fin.init ω) tr.cell + 1) := by
-          funext c
-          rw [hnsucc, hx]
-          by_cases hc : c = tr.cell
-          · subst hc; simp [moveOf, hk]
-          · simp [moveOf, hk, hc, Ne.symm hc]
-        have hTi : nMoves (Fin.init ω) tr.cell + 1 ≤ T := by have := hn0 tr.cell; omega
-        have hzz : ∀ H, zOf T hash ω H = zOf T hash (Fin.init ω) H := fun H => by
-          rw [hzsucc, hx]; simp [lampInc, hk]
-        have hcell : (fun c => cellLaw T π P (nMoves ω c)) =
-            Function.update (fun c => cellLaw T π P (nMoves (Fin.init ω) c)) tr.cell
-              ((cellLaw T π P (nMoves (Fin.init ω) tr.cell)).bind fun h =>
-                (P (h (idx T (nMoves (Fin.init ω) tr.cell)))).map fun v =>
-                  Function.update h (idx T (nMoves (Fin.init ω) tr.cell + 1)) v) := by
-          funext c
-          by_cases hc : c = tr.cell
-          · subst hc
-            rw [Function.update_self, hnn, Function.update_self, cellLaw_succ T π P hTi]
-          · rw [Function.update_of_ne hc, hnn, Function.update_of_ne hc]
-        rw [hcell, ← pi_bind_update_coord, PMF.map_bind]
-        congr 1
-        funext H
-        simp only [Function.comp_apply, histMove, hk, ite_false, PMF.map_comp]
-        congr 1
-        funext v
-        simp only [Function.comp_apply]
-        rw [hzz, zOf_update T hash (Fin.init ω) H tr.cell hTi v, hnn]
+      simp only [Function.comp_apply, zOf_succ T hash ω]
+      rfl
+    | some i =>
+      have hn : nMoves ω = Function.update (nMoves (Fin.init ω)) i (nMoves (Fin.init ω) i + 1) := by
+        funext c
+        rw [nMoves_succ]
+        by_cases hc : c = i <;> simp [hx, hc, Ne.symm]
+      have hTi : nMoves (Fin.init ω) i + 1 ≤ T := Nat.succ_le_succ (nMoves_le _ i) |>.trans ht
+      have hInc (u : Fin r → V) : lampInc hash (ω (Fin.last t)) u = 0 := by
+        cases he : ω (Fin.last t) with
+        | none => simp [lampInc]
+        | some tr =>
+          by_cases hk : tr.kind.val = 0
+          · simp [he, moveOf, hk] at hx
+          · simp [lampInc, hk]
+      change _ = (PMF.pi (cellLaw T π P ∘ nMoves ω)).map _
+      rw [hn, Function.comp_update, cellLaw_succ T π P hTi]
+      erw [← Cslib.Probability.PMF.pi_bind_update_coord (cellLaw T π P ∘ nMoves (Fin.init ω)) i]
+      rw [PMF.map_bind]
+      congr 1
+      funext H
+      simp only [Function.comp_apply, histMove, hx, PMF.map_comp]
+      congr 1
+      funext v
+      simp only [Function.comp_apply, zOf_succ T hash ω, hInc, add_zero,
+        zOf_update T hash (Fin.init ω) H i hTi v]
 
-/-- **The translation of the lamps by the lazy walk** is a uniform schedule followed by
-independent stationary histories, read by `zOf`. -/
+/-- **The translation of the lamps by the lazy walk** uses a schedule drawn from independent copies
+of `moveLaw`, followed by independent cell histories started from `π`, read by `zOf`. -/
 theorem zLaw_lazy_pow [Finite V] [NeZero r] [NeZero m] (π : PMF V) (P : V → PMF V)
     (hash : (Fin r → V) → A) {t : ℕ} (ht : t ≤ T) :
     zLaw (PMF.pi fun _ : Fin r => π) ((physWalk P hash).lazy ^ t) =
       (PMF.pi fun _ : Fin t => moveLaw r m).bind fun ω =>
         (PMF.pi fun c => cellLaw T π P (nMoves ω c)).map fun H => zOf T hash ω H := by
   have hstart : ∀ u : Fin r → V,
-      project T ((0, fun c _ => u c, 0) : HState V A r m T) = (u, 0) := fun u => rfl
+      project T (⟨0, fun c _ => u c, 0⟩ : HState V A r m T) = (u, 0) := fun u => rfl
   have h1 : zLaw (PMF.pi fun _ : Fin r => π) ((physWalk P hash).lazy ^ t) =
       ((startLaw (A := A) (r := r) (m := m) T π).bind (histWalk T P hash t)).map
         (fun st => (project T st).2) := by

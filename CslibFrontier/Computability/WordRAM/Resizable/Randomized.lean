@@ -33,6 +33,11 @@ via `ExecRCodeDist.of_demonicExec`, compose with `.rand`, `.seq`, `.branch`, `.l
 `.loop_geometric`, transfer along basis simulations (`mapSimulates`), and compile via
 `ExecRCodeDist.toExecRProgramDist` to `ExecRProgramDist w (c.program out) out x μ (T + 1) L_peak`.
 
+Use `WordRAM.ExecRand` for an exact randomized execution and `ExecRandBounded` when every
+load and store must stay below a fixed frontier. Both instantiate `Program.ExecRand`. A uniform
+draw costs one instruction at any frontier, including zero. Injective register renaming preserves
+the random queries and the instruction count on every path through `Program.ExecRand.map`.
+
 ## Main definitions
 
 * `Cslib.WordRAM.Resizable.ExecRCodeDist`: compositional structured execution certificate on
@@ -111,6 +116,12 @@ inductive ExecRCodeDist {B : Basis} {r : ℕ} (w : ℕ) :
       ExecRCodeDist w body x μ₁ T₁ L_peak →
       (∀ y ∈ μ₁.support, ExecRCodeDist w (.loop cond body) y (μ₂ y) (T₂ y) L_peak) →
       ExecRCodeDist w (.loop cond body) x (μ₁.bind μ₂) (T₁ + 2 + ∑' y, μ₁ y * T₂ y) L_peak
+  | loopUntil_iter {L_peak : ℕ} {cond : Cond r} {body : RCode B r} {x : RData r}
+      {μ₁ : PMF (RData r)} {μ₂ : RData r → PMF (RData r)} {T₁ : ℝ≥0∞} {T₂ : RData r → ℝ≥0∞} :
+      ¬cond.Holds x.toData →
+      ExecRCodeDist w body x μ₁ T₁ L_peak →
+      (∀ y ∈ μ₁.support, ExecRCodeDist w (.loopUntil cond body) y (μ₂ y) (T₂ y) L_peak) →
+      ExecRCodeDist w (.loopUntil cond body) x (μ₁.bind μ₂) (T₁ + 2 + ∑' y, μ₁ y * T₂ y) L_peak
   | loop_geometric {L_peak : ℕ} {cond : Cond r} {body : RCode B r}
       (I Q : RData r → Prop) {μ_body : RData r → PMF (RData r)} {T_body : RData r → ℝ≥0∞}
       {B_body p_exit : ℝ≥0∞} {x : RData r} :
@@ -139,7 +150,8 @@ theorem frontier_le (h : ExecRCodeDist w c x μ T L_peak) : x.frontier ≤ L_pea
   induction h with
   | of_demonicExec hd => exact hd.frontier_le
   | rand hL _ => exact hL
-  | mono _ _ ih | seq _ _ ih _ | branch_pos _ _ ih | branch_neg _ _ ih | loop_iter _ _ _ ih _ =>
+  | mono _ _ ih | seq _ _ ih _ | branch_pos _ _ ih | branch_neg _ _ ih
+  | loop_iter _ _ _ ih _ | loopUntil_iter _ _ _ ih _ =>
     exact ih
   | mono_peak hL _ ih => exact ih.trans hL
   | loop_geometric _ _ _ _ _ _ _ _ hfr hx ih_body =>
@@ -156,7 +168,7 @@ theorem post_frontier_le (h : ExecRCodeDist w c x μ T L_peak) :
     intro z hz; supp_cases hz; exact hL
   | mono _ _ ih | branch_pos _ _ ih | branch_neg _ _ ih => exact ih
   | mono_peak hL _ ih => exact fun z hz => (ih z hz).trans hL
-  | seq _ _ _ ih₂ | loop_iter _ _ _ _ ih₂ =>
+  | seq _ _ _ ih₂ | loop_iter _ _ _ _ ih₂ | loopUntil_iter _ _ _ _ ih₂ =>
     exact fun z hz =>
       let ⟨u, hu, hzu⟩ := (PMF.mem_support_bind_iff _ _ _).mp hz
       ih₂ u hu z hzu
@@ -168,6 +180,11 @@ theorem post_frontier_le (h : ExecRCodeDist w c x μ T L_peak) :
 theorem loop_exit (hL : x.frontier ≤ L_peak) (hc : ¬cond.Holds x.toData) :
     ExecRCodeDist w (.loop cond body) x (PMF.pure x) 2 L_peak :=
   .of_demonicExec (RDemonicExec.loop_exit hL hc rfl)
+
+theorem loopUntil_exit (hL : x.frontier ≤ L_peak) (hc : cond.Holds x.toData) :
+    ExecRCodeDist w (.loopUntil cond body) x (PMF.pure x) 1 L_peak := by
+  simpa only [Nat.cast_one] using of_demonicExec (w := w)
+    (RDemonicExec.loopUntil_exit (body := body) hL hc rfl)
 
 theorem branch (hpos : cond.Holds x.toData → ExecRCodeDist w pos x μ T L_peak)
     (hneg : ¬cond.Holds x.toData → ExecRCodeDist w neg x μ T L_peak) :
@@ -231,6 +248,7 @@ theorem mapSimulates (φ : B.Simulates B') (h : ExecRCodeDist w c x μ T L_peak)
   | branch_pos hc _ ih => exact .branch_pos hc ih
   | branch_neg hc _ ih => exact .branch_neg hc ih
   | loop_iter hc _ _ ihb ihr => exact .loop_iter hc ihb ihr
+  | loopUntil_iter hc _ _ ihb ihr => exact .loopUntil_iter hc ihb ihr
   | loop_geometric I Q hp_pos hp_top _ hB hinv hp_exit hfr hx ih_body =>
     exact .loop_geometric I Q hp_pos hp_top ih_body hB hinv hp_exit hfr hx
 
@@ -283,11 +301,18 @@ theorem RDemonicExec.le_haltedReach_assemble {w L_peak n pc v : ℕ} {c : RCode 
     refine (iInf₂_le x hp_y).trans <| LE.le.trans ?_
       (haltedReach_le_of_const fun _ => stepRandResizable_branch_neg (s := ⟨pc, x⟩) hp.head hc)
     simpa only [RCode.size, Nat.add_assoc] using haltedReach_jump_le (d := d) (y := x) hp.loop_exit
-  | @loop_iter c body x _ _ Q P hc _ _ ihb ihl =>
+  | @skip x P _ hx => exact iInf₂_le x hx
+  | @loopUntil_exit c body x P _ hc hx =>
+    exact (iInf₂_le x hx).trans (haltedReach_le_of_const fun _ =>
+      stepRandResizable_branch_pos (s := ⟨pc, x⟩) hp.head hc)
+  | @loop_iter c body x _ _ Q P hc _ _ ihb ihl
+  | @loopUntil_iter c body x _ _ Q P hc _ _ ihb ihl =>
+    obtain ⟨k, hstep, hbody, hback⟩ := hp.loop_iteration (w := w) (body := body) (x := x)
+      (by constructor; exact hc)
     exact (le_iInf₂ fun y hy => (ihl y hy hp).trans
-      (haltedReach_jump_le (d := d) (y := y) hp.loop_back)).trans
-      ((ihb hp.loop_body).trans
-        (haltedReach_le_of_const fun _ => stepRandResizable_branch_pos (s := ⟨pc, x⟩) hp.head hc))
+      (haltedReach_jump_le (d := d) (y := y) hback)).trans
+      ((ihb hbody).trans
+        (haltedReach_le_of_const hstep))
   | mono _ _ hPQ ih =>
     exact (le_iInf₂ fun y hy => iInf₂_le y (hPQ y hy)).trans (ih hp)
 
@@ -429,17 +454,15 @@ theorem supExpectedStepsWithin_assemble (h : ExecRCodeDist w c x μ T L_peak) {p
         (add_le_add le_rfl (tsum_supExpectedStepsWithin_jump hp.branch_jump μ))))).trans_eq ?_
     simp only [RCode.size, Nat.add_assoc, ← one_add_one_eq_two]
     ac_rfl
-  | @loop_iter _ cond body x μ₁ μ₂ T₁ T₂ hc _ _ ihb ihr =>
-    have hback : (∑' y, μ₁ y * supExpectedStepsWithin w p N (.running ⟨pc + 2 + body.size, y⟩)) ≤
-        1 + ((∑' y, μ₁ y * T₂ y) + ∑' z, (μ₁.bind μ₂) z *
-          supExpectedStepsWithin w p N (.running ⟨pc + (RCode.loop cond body).size, z⟩)) := by
-      refine (tsum_supExpectedStepsWithin_jump hp.loop_back μ₁).trans (add_le_add le_rfl ?_)
-      refine (Cslib.Probability.PMF.tsum_mul_mono_support μ₁ fun y hy =>
-        ihr y hy hp N).trans_eq ?_
-      simp_rw [mul_add, tsum_add, ← Probability.PMF.tsum_bind_mul]
-    refine ((supExpectedStepsWithin_le_of_const fun _ =>
-      stepRandResizable_branch_pos (s := ⟨pc, x⟩) hp.head hc).trans
-      (add_le_add le_rfl ((ihb hp.loop_body N).trans (add_le_add le_rfl hback)))).trans_eq ?_
+  | @loop_iter _ cond body x μ₁ μ₂ T₁ T₂ hc _ _ ihb ihr
+  | @loopUntil_iter _ cond body x μ₁ μ₂ T₁ T₂ hc _ _ ihb ihr =>
+    obtain ⟨k, hstep, hbody, hback⟩ := hp.loop_iteration (w := w) (body := body) (x := x)
+      (by constructor; exact hc)
+    have hrest := Cslib.Probability.PMF.tsum_mul_mono_support μ₁ fun y hy => ihr y hy hp N
+    simp_rw [mul_add, tsum_add, ← Probability.PMF.tsum_bind_mul] at hrest
+    have htail := (tsum_supExpectedStepsWithin_jump hback μ₁).trans (add_le_add le_rfl hrest)
+    refine ((supExpectedStepsWithin_le_of_const hstep).trans
+      (add_le_add le_rfl ((ihb hbody N).trans (add_le_add le_rfl htail)))).trans_eq ?_
     rw [← one_add_one_eq_two]
     ac_rfl
   | @loop_geometric _ cond body I Q μ_body T_body B_body p_exit x
@@ -535,12 +558,15 @@ theorem demonicSafeWithin_assemble (h : ExecRCodeDist w c x μ T L_peak) {L_boun
         demonicSafeWithin_of_pure (hcont y hy).frontier_le
           (fun _ => stepRandResizable_jump (s := ⟨pc + 1 + neg.size, y⟩) hp.branch_jump)
           fun _ k' hk' => by simpa [RCode.size, Nat.add_assoc] using (hcont y hy).anti (by omega)
-  | @loop_iter _ cond body x μ₁ μ₂ _ _ hc hbody hrest ihb ihr =>
-    refine demonicSafeWithin_of_pure (hbody.frontier_le.trans hL_bound)
-      (fun _ => stepRandResizable_branch_pos (s := ⟨pc, x⟩) hp.head hc)
-      fun _ k hk => ihb hL_bound hp.loop_body fun y hy =>
+  | @loop_iter _ cond body x μ₁ μ₂ _ _ hc hbodyExec hrest ihb ihr
+  | @loopUntil_iter _ cond body x μ₁ μ₂ _ _ hc hbodyExec hrest ihb ihr =>
+    obtain ⟨k, hstep, hbody, hback⟩ := hp.loop_iteration (w := w) (body := body) (x := x)
+      (by constructor; exact hc)
+    refine demonicSafeWithin_of_pure (hbodyExec.frontier_le.trans hL_bound)
+      hstep
+      fun _ _ _ => ihb hL_bound hbody fun y hy =>
         demonicSafeWithin_of_pure ((hrest y hy).frontier_le.trans hL_bound)
-          (fun _ => stepRandResizable_jump (s := ⟨pc + 2 + body.size, y⟩) hp.loop_back)
+          (fun _ => stepRandResizable_jump (s := ⟨k + body.size, y⟩) hback)
           fun _ k' hk' => ihr y hy hL_bound hp fun z hz =>
             (hcont z ((PMF.mem_support_bind_iff _ _ _).mpr ⟨y, hy, hz⟩)).anti (by omega)
   | @loop_geometric _ cond body I Q μ_body _ _ p_exit x
@@ -629,12 +655,14 @@ theorem le_haltedReach_assemble (h : ExecRCodeDist w c x μ T L_peak) {p : RProg
         stepRandResizable_branch_neg (s := ⟨pc, x⟩) hp.branch_head hc))
     simpa only [RCode.size, Nat.add_assoc] using
       haltedReach_jump_le (d := d) (y := y) hp.branch_jump
-  | @loop_iter _ cond body x μ₁ μ₂ _ _ hc _ _ ihb ihr =>
+  | @loop_iter _ cond body x μ₁ μ₂ _ _ hc _ _ ihb ihr
+  | @loopUntil_iter _ cond body x μ₁ μ₂ _ _ hc _ _ ihb ihr =>
+    obtain ⟨k, hstep, hbody, hback⟩ := hp.loop_iteration (w := w) (body := body) (x := x)
+      (by constructor; exact hc)
     rw [Cslib.Probability.PMF.tsum_bind_mul μ₁ μ₂ _]
     exact (Cslib.Probability.PMF.tsum_mul_mono_support μ₁ fun y₁ hy₁ =>
-      (ihr y₁ hy₁ hp).trans (haltedReach_jump_le (d := d) (y := y₁) hp.loop_back)).trans
-      ((ihb hp.loop_body).trans (haltedReach_le_of_const fun _ =>
-        stepRandResizable_branch_pos (s := ⟨pc, x⟩) hp.head hc))
+      (ihr y₁ hy₁ hp).trans (haltedReach_jump_le (d := d) (y := y₁) hback)).trans
+      ((ihb hbody).trans (haltedReach_le_of_const hstep))
   | @loop_geometric _ cond body I Q μ_body _ _ p_exit x
       hp_pos hp_top _ _ hinv hp_exit _ hx_inv ih_body =>
     exact le_haltedReach_loop_geometric hp hp_pos hp_top hinv hp_exit
@@ -676,84 +704,163 @@ end ExecRCodeDist
 
 /-! ## Lifting frontier-bounded randomized `WordRAM.Code` executions (`ExecRandBounded`) -/
 
-/-- Frontier-bounded randomized big-step execution of a structured `Code B r`. Mirrors
-`Cslib.WordRAM.ExecRand` while recording `Op.BoundedAccess L o x` on every data instruction,
-allowing any non-allocating randomized subroutine to lift directly to `ExecRCodeDist` on
-`RCode.ofCode c` (and across injective register renamings `c.rename f`). -/
-inductive ExecRandBounded {B : Basis} {r : ℕ} (w L : ℕ) :
-    Code B r → Data r → ProbComp (Data r × ℕ) → Prop where
-  /-- A data instruction whose memory access stays strictly below `L` takes `1` step. -/
-  | op {o : Op B r} {x y : Data r} :
-      o.BoundedAccess L x → o.eval w x = some y →
-      ExecRandBounded w L (.op o) x (pure (y, 1))
-  /-- Random uniform draw `rand dst src` takes `1` step with no memory access. -/
-  | rand {dst src : Fin r} {x : Data r} :
-      Fits w (x.regs src) →
-      ExecRandBounded w L (.rand dst src) x (do
-        let k ← ProbComp.unifFin (x.regs src)
-        pure (x.set dst k.val, 1))
-  /-- Sequencing composes bounded-access randomized executions via monadic `bind`. -/
-  | seq {c₁ c₂ : Code B r} {x : Data r}
-      {m₁ : ProbComp (Data r × ℕ)} {m₂ : Data r → ProbComp (Data r × ℕ)} :
-      ExecRandBounded w L c₁ x m₁ →
-      (∀ z ∈ m₁.support, ExecRandBounded w L c₂ z.1 (m₂ z.1)) →
-      ExecRandBounded w L (.seq c₁ c₂) x (do
-        let z₁ ← m₁
-        let z₂ ← m₂ z₁.1
-        pure (z₂.1, z₁.2 + z₂.2))
-  /-- Positive branch of a conditional adds `1` step. -/
-  | branch_pos {cond : Cond r} {pos neg : Code B r} {x : Data r} {m : ProbComp (Data r × ℕ)} :
-      cond.Holds x → ExecRandBounded w L pos x m →
-      ExecRandBounded w L (.branch cond pos neg) x ((fun z => (z.1, z.2 + 1)) <$> m)
-  /-- Negative branch of a conditional adds `2` steps. -/
-  | branch_neg {cond : Cond r} {pos neg : Code B r} {x : Data r} {m : ProbComp (Data r × ℕ)} :
-      ¬cond.Holds x → ExecRandBounded w L neg x m →
-      ExecRandBounded w L (.branch cond pos neg) x ((fun z => (z.1, z.2 + 2)) <$> m)
-  /-- Exiting a while loop takes `2` steps. -/
-  | loop_exit {cond : Cond r} {body : Code B r} {x : Data r} :
-      ¬cond.Holds x → ExecRandBounded w L (.loop cond body) x (pure (x, 2))
-  /-- One iteration of a while loop followed by the rest adds `z₁.2 + z₂.2 + 2` steps. -/
-  | loop_iter {cond : Cond r} {body : Code B r} {x : Data r}
-      {m₁ : ProbComp (Data r × ℕ)} {m₂ : Data r → ProbComp (Data r × ℕ)} :
-      cond.Holds x → ExecRandBounded w L body x m₁ →
-      (∀ z ∈ m₁.support, ExecRandBounded w L (.loop cond body) z.1 (m₂ z.1)) →
-      ExecRandBounded w L (.loop cond body) x (do
-        let z₁ ← m₁
-        let z₂ ← m₂ z₁.1
-        pure (z₂.1, z₁.2 + z₂.2 + 2))
+/-- Randomized primitive semantics at address bound `L`. Data instructions use the checked
+instruction set, while draws use ordinary randomized Word-RAM evaluation. -/
+def evalBoundedRandOp (w L : ℕ) : GenericOp B r → Data r → Option (ProbComp (Data r))
+  | .inl o, x => ((boundedInstructionSet w L B r).eval (.inl o) x).map pure
+  | .inr draw, x => evalGenericOp (B := B) w (.inr draw) x
+
+/-- Generic randomized execution with every memory access strictly below `L`. -/
+abbrev ExecRandBounded (w L : ℕ) (c : Code B r) :=
+  Cslib.Program.ExecRand (I := boundedInstructionSet w L B r) (evalBoundedRandOp w L) c
 
 namespace ExecRandBounded
+
+section Control
+
+variable {w L : ℕ}
+
+@[inherit_doc Cslib.Program.ExecRand.skip] abbrev skip :=
+  @Cslib.Program.ExecRand.skip (boundedInstructionSet w L B r) (evalBoundedRandOp w L)
+
+@[inherit_doc Cslib.Program.ExecRand.seq] abbrev seq :=
+  @Cslib.Program.ExecRand.seq (boundedInstructionSet w L B r) (evalBoundedRandOp w L)
+
+variable {cond : Cond r} {pos neg body : Code B r} {x : Data r} {m m₁ : ProbComp (Data r × ℕ)}
+  {m₂ : Data r → ProbComp (Data r × ℕ)}
+
+@[inherit_doc Cslib.Program.ExecRand.branch_pos]
+theorem branch_pos (hc : cond.Holds x) (h : ExecRandBounded w L pos x m) :
+    ExecRandBounded w L (.branch cond pos neg) x ((fun z => (z.1, z.2 + 1)) <$> m) :=
+  Cslib.Program.ExecRand.branch_pos hc h
+
+@[inherit_doc Cslib.Program.ExecRand.branch_neg]
+theorem branch_neg (hc : ¬cond.Holds x) (h : ExecRandBounded w L neg x m) :
+    ExecRandBounded w L (.branch cond pos neg) x ((fun z => (z.1, z.2 + 2)) <$> m) :=
+  Cslib.Program.ExecRand.branch_neg hc h
+
+@[inherit_doc Cslib.Program.ExecRand.loop_exit]
+theorem loop_exit (hc : ¬cond.Holds x) :
+    ExecRandBounded w L (.loop cond body) x (pure (x, 2)) :=
+  Cslib.Program.ExecRand.loop_exit hc
+
+@[inherit_doc Cslib.Program.ExecRand.loop_iter]
+theorem loop_iter (hc : cond.Holds x) (hb : ExecRandBounded w L body x m₁)
+    (hl : ∀ z ∈ m₁.support, ExecRandBounded w L (.loop cond body) z.1 (m₂ z.1)) :
+    ExecRandBounded w L (.loop cond body) x (do
+      let z₁ ← m₁
+      let z₂ ← m₂ z₁.1
+      pure (z₂.1, z₁.2 + z₂.2 + 2)) :=
+  Cslib.Program.ExecRand.loop_iter hc hb hl
+
+@[inherit_doc Cslib.Program.ExecRand.loopUntil_exit]
+theorem loopUntil_exit (hc : cond.Holds x) :
+    ExecRandBounded w L (.loopUntil cond body) x (pure (x, 1)) :=
+  Cslib.Program.ExecRand.loopUntil_exit hc
+
+@[inherit_doc Cslib.Program.ExecRand.loopUntil_iter]
+theorem loopUntil_iter (hc : ¬cond.Holds x) (hb : ExecRandBounded w L body x m₁)
+    (hl : ∀ z ∈ m₁.support, ExecRandBounded w L (.loopUntil cond body) z.1 (m₂ z.1)) :
+    ExecRandBounded w L (.loopUntil cond body) x (do
+      let z₁ ← m₁
+      let z₂ ← m₂ z₁.1
+      pure (z₂.1, z₁.2 + z₂.2 + 2)) :=
+  Cslib.Program.ExecRand.loopUntil_iter hc hb hl
+
+end Control
+
+/-- A successful data instruction accesses memory only below the frontier and costs one step. -/
+theorem op {w L : ℕ} {o : Op B r} {x y : Data r}
+    (hb : o.BoundedAccess L x) (he : o.eval w x = some y) :
+    ExecRandBounded w L (.op o) x (pure (y, 1)) := by
+  simpa only [map_pure] using Cslib.Program.ExecRand.op (I := boundedInstructionSet w L B r)
+    (evalRand := evalBoundedRandOp w L) (o := .inl o) (x := x) (m := pure y)
+    (by simp [evalBoundedRandOp, hb, he])
+
+/-- An inclusive uniform draw costs one step at any address bound. -/
+theorem rand {w L : ℕ} {dst src : Fin r} {x : Data r} (hf : Fits w (x.regs src)) :
+    ExecRandBounded (B := B) w L (.rand dst src) x (do
+      let k ← ProbComp.unifFin (x.regs src)
+      pure (x.set dst k.val, 1)) := by
+  simpa only [← bind_pure_comp, bind_assoc, pure_bind] using
+    Cslib.Program.ExecRand.op (I := boundedInstructionSet w L B r)
+      (evalRand := evalBoundedRandOp w L)
+      (o := .inr (dst, src)) (x := x)
+      (m := (fun k => x.set dst k.val) <$> ProbComp.unifFin (x.regs src))
+      (by simp [evalBoundedRandOp, evalGenericOp, hf])
+
+/-- Induction on a bounded execution with separate data instruction and uniform draw cases. -/
+@[elab_as_elim, induction_eliminator] theorem inductionOn {w L : ℕ}
+    {motive : ∀ {c x m}, ExecRandBounded (B := B) (r := r) w L c x m → Prop}
+    {c : Code B r} {x : Data r} {m : ProbComp (Data r × ℕ)} (h : ExecRandBounded w L c x m)
+    (skip : ∀ {x}, motive (ExecRandBounded.skip (x := x)))
+    (op : ∀ {o : Op B r} {x y : Data r} (hb : o.BoundedAccess L x) (ho : o.eval w x = some y),
+      motive (ExecRandBounded.op hb ho))
+    (rand : ∀ {dst src : Fin r} {x : Data r} (hf : Fits w (x.regs src)),
+      motive (ExecRandBounded.rand (dst := dst) hf))
+    (seq : ∀ {c₁ c₂ : Code B r} {x : Data r} {m₁} {m₂ : Data r → ProbComp (Data r × ℕ)}
+      (h₁ : ExecRandBounded w L c₁ x m₁)
+      (h₂ : ∀ z ∈ m₁.support, ExecRandBounded w L c₂ z.1 (m₂ z.1)),
+      motive h₁ → (∀ z hz, motive (h₂ z hz)) → motive (ExecRandBounded.seq h₁ h₂))
+    (branch_pos : ∀ {c : Cond r} {pos neg : Code B r} {x m} (hc : c.Holds x)
+      (h : ExecRandBounded w L pos x m), motive h →
+      motive (ExecRandBounded.branch_pos (neg := neg) hc h))
+    (branch_neg : ∀ {c : Cond r} {pos neg : Code B r} {x m} (hc : ¬c.Holds x)
+      (h : ExecRandBounded w L neg x m), motive h →
+      motive (ExecRandBounded.branch_neg (pos := pos) hc h))
+    (loop_exit : ∀ {c : Cond r} {body : Code B r} {x} (hc : ¬c.Holds x),
+      motive (ExecRandBounded.loop_exit (body := body) hc))
+    (loop_iter : ∀ {c : Cond r} {body : Code B r} {x mb}
+      {ml : Data r → ProbComp (Data r × ℕ)} (hc : c.Holds x)
+      (hb : ExecRandBounded w L body x mb)
+      (hl : ∀ z ∈ mb.support, ExecRandBounded w L (.loop c body) z.1 (ml z.1)),
+      motive hb → (∀ z hz, motive (hl z hz)) → motive (ExecRandBounded.loop_iter hc hb hl))
+    (loopUntil_exit : ∀ {c : Cond r} {body : Code B r} {x} (hc : c.Holds x),
+      motive (ExecRandBounded.loopUntil_exit (body := body) hc))
+    (loopUntil_iter : ∀ {c : Cond r} {body : Code B r} {x mb}
+      {ml : Data r → ProbComp (Data r × ℕ)} (hc : ¬c.Holds x)
+      (hb : ExecRandBounded w L body x mb)
+      (hl : ∀ z ∈ mb.support, ExecRandBounded w L (.loopUntil c body) z.1 (ml z.1)),
+      motive hb → (∀ z hz, motive (hl z hz)) →
+      motive (ExecRandBounded.loopUntil_iter hc hb hl)) :
+    motive h := by
+  refine Cslib.Program.ExecRand.rec (I := boundedInstructionSet w L B r) (motive := @motive)
+    (fun {_} => skip) ?_ (fun h₁ h₂ ih₁ ih₂ => seq h₁ h₂ ih₁ ih₂)
+    (fun hc h ih => branch_pos hc h ih) (fun hc h ih => branch_neg hc h ih)
+    (fun hc => loop_exit hc) (fun hc hb hl ihb ihl => loop_iter hc hb hl ihb ihl)
+    (fun hc => loopUntil_exit hc) (fun hc hb hl ihb ihl => loopUntil_iter hc hb hl ihb ihl) h
+  intro o x m he
+  rcases o with o | ⟨dst, src⟩
+  · obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.mp he
+    obtain ⟨hb, he⟩ := boundedInstructionSet_eval_eq_some.mp hy
+    simpa only [map_pure] using op hb he
+  · by_cases hf : Fits w (x.regs src)
+    · simp only [evalBoundedRandOp, evalGenericOp, hf, ↓reduceIte, Option.some.injEq] at he
+      subst m
+      simpa only [← bind_pure_comp, bind_assoc, pure_bind] using rand (dst := dst) hf
+    · simp [evalBoundedRandOp, evalGenericOp, hf] at he
 
 /-- Forget the address bound `L` to obtain an `ExecRand` execution. -/
 theorem toExecRand {w L : ℕ} {c : Code B r} {x : Data r} {m : ProbComp (Data r × ℕ)}
     (h : ExecRandBounded w L c x m) : ExecRand w c x m := by
-  induction h with
-  | op _ he => exact .op he
-  | rand hf => exact .rand hf
-  | seq _ _ ih₁ ih₂ => exact .seq ih₁ ih₂
-  | branch_pos hc _ ih => exact .branch_pos hc ih
-  | branch_neg hc _ ih => exact .branch_neg hc ih
-  | loop_exit hc => exact .loop_exit hc
-  | loop_iter hc _ _ ihb ihl => exact .loop_iter hc ihb ihl
+  have ops (o : GenericOp B r) (a : Data r) (dist : ProbComp (Data r))
+      (he : evalBoundedRandOp w L o a = some dist) : evalGenericOp w o a = some (id <$> dist) := by
+    rcases o with o | draw
+    · obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.mp he
+      simp [evalGenericOp, (boundedInstructionSet_eval_eq_some.mp hy).2]
+    · simpa [evalBoundedRandOp] using he
+  simpa using Cslib.Program.ExecRand.map (I := boundedInstructionSet w L B r)
+    (J := instructionSet w B r) (op := id) (test := id) (state := id) ops (fun _ _ => Iff.rfl) h
 
 /-- Embed a deterministic frontier-bounded execution `ExecBoundedExact` as a point-mass
 `ExecRandBounded`. -/
 theorem of_execBoundedExact {w L n : ℕ} {c : Code B r} {x y : Data r}
     (h : ExecBoundedExact w L c x y n) :
     ExecRandBounded w L c x (pure (y, n)) := by
-  induction h with
-  | op hb he => exact .op hb he
-  | seq _ _ ih₁ ih₂ =>
-    simpa only [pure_bind] using ExecRandBounded.seq ih₁ (m₂ := fun _ => pure (_, _)) fun z hz => by
-      supp_cases hz; exact ih₂
-  | branch_pos hc _ ih =>
-    simpa only [map_pure] using ExecRandBounded.branch_pos hc ih
-  | branch_neg hc _ ih =>
-    simpa only [map_pure] using ExecRandBounded.branch_neg hc ih
-  | loop_exit hc => exact .loop_exit hc
-  | loop_iter hc _ _ ihb ihl =>
-    simpa only [pure_bind] using ExecRandBounded.loop_iter hc ihb
-      (m₂ := fun _ => pure (_, _)) fun z hz => by supp_cases hz; exact ihl
+  apply Cslib.Program.Exec.execRand h
+  rintro (o | draw) x y he
+  · exact congrArg (Option.map pure) he
+  · contradiction
 
 /-- Prepend a register-only deterministic `Exec` onto an `ExecRandBounded`. -/
 theorem seq_of_exec_regOnly {w L n₁ : ℕ} {c₁ c₂ : Code B r} {x y : Data r}
@@ -777,7 +884,8 @@ theorem rand_seq_det {w L : ℕ} {dst src : Fin r} {a : ℕ} {c₂ : Code B r} {
   let m₂ : Data r → ProbComp (Data r × ℕ) := fun d =>
     if h : d.regs dst < x.regs src + 1 then pure (f ⟨d.regs dst, h⟩, n) else pure (d, 0)
   simpa only [m₂, bind_assoc, pure_bind, Data.set_regs, Function.update_self, Fin.is_lt,
-    ↓reduceDIte] using ExecRandBounded.seq (.rand (dst := dst) hfit) (m₂ := m₂) fun z hz => by
+    ↓reduceDIte] using ExecRandBounded.seq (ExecRandBounded.rand (L := L) (dst := dst) hfit)
+      (m₂ := m₂) fun z hz => by
       supp_cases hz with ⟨k, rfl⟩
       simp only [m₂, Data.set_regs, Function.update_self, k.isLt, ↓reduceDIte]
       exact of_execBoundedExact (h₂ k)
@@ -786,70 +894,32 @@ private theorem boundedAccess_rename_iff {r' L : ℕ} {f : Fin r → Fin r'} (o 
     (x : Data r') : (o.rename f).BoundedAccess L x ↔ o.BoundedAccess L (x.comap f) := by
   cases o <;> rfl
 
-private theorem rename_bind_step {r' w L extra : ℕ} {f : Fin r → Fin r'} (hf : f.Injective)
-    {c₂ : Code B r} (x : Data r') {m₁ : ProbComp (Data r × ℕ)}
-    {m₂ : Data r → ProbComp (Data r × ℕ)}
-    (h₂ : ∀ z ∈ m₁.support, ExecRandBounded w L c₂ z.1 (m₂ z.1))
-    (ih₂ : ∀ z₁ ∈ m₁.support, ∀ {x' : Data r'}, x'.comap f = z₁.1 →
-      ExecRandBounded w L (c₂.rename f) x' ((fun z => (z.1.extend f x', z.2)) <$> m₂ z₁.1)) :
-    ∃ m₂' : Data r' → ProbComp (Data r' × ℕ),
-      (∀ z' ∈ ((fun z : Data r × ℕ => (z.1.extend f x, z.2)) <$> m₁).support,
-        ExecRandBounded w L (c₂.rename f) z'.1 (m₂' z'.1)) ∧
-      ((fun z : Data r × ℕ => (z.1.extend f x, z.2)) <$> (do
-        let z₁ ← m₁
-        let z₂ ← m₂ z₁.1
-        pure (z₂.1, z₁.2 + z₂.2 + extra))) = (do
-        let z₁ ← (fun z : Data r × ℕ => (z.1.extend f x, z.2)) <$> m₁
-        let z₂ ← m₂' z₁.1
-        pure (z₂.1, z₁.2 + z₂.2 + extra)) := by
-  refine ⟨fun d => (fun z => (z.1.extend f x, z.2)) <$> codeComp w c₂ (d.comap f),
-    fun z' hz' => ?_, ?_⟩
-  · supp_cases hz' with ⟨z₁, hz₁, rfl⟩
-    dsimp only
-    rw [Data.comap_extend hf, (h₂ z₁ hz₁).toExecRand.codeComp_eq]
-    simpa only [Data.extend_extend hf] using ih₂ z₁ hz₁ (Data.comap_extend hf z₁.1 x)
-  · simp only [← bind_pure_comp, bind_assoc, pure_bind]
-    refine OracleComp.bind_congr_on_support fun z₁ hz₁ => ?_
-    rw [Data.comap_extend hf, (h₂ z₁ hz₁).toExecRand.codeComp_eq]
-
 /-- Rename registers in an `ExecRandBounded` execution along an injective map `f`. -/
 theorem rename {r' w L : ℕ} {f : Fin r → Fin r'} (hf : f.Injective)
     {c : Code B r} {x : Data r'} {m : ProbComp (Data r × ℕ)}
     (h : ExecRandBounded w L c (x.comap f) m) :
     ExecRandBounded w L (c.rename f) x ((fun z => (z.1.extend f x, z.2)) <$> m) := by
-  generalize hx : x.comap f = x₀ at h
-  induction h generalizing x with
-  | @op o _ y hb ho =>
-    subst hx
-    simpa only [Code.rename, map_pure] using ExecRandBounded.op
-      ((boundedAccess_rename_iff o x).mpr hb) (by simp [Op.eval_rename hf, ho])
-  | @rand dst src _ hfit =>
-    subst hx
-    simpa only [Code.rename, Data.comap_regs, ← bind_pure_comp, bind_assoc, pure_bind,
-      Data.extend_set hf, Data.extend_comap hf] using ExecRandBounded.rand (x := x) hfit
-  | @seq c₁ c₂ _ m₁ m₂ _ h₂ ih₁ ih₂ =>
-    subst hx
-    obtain ⟨_, hcont, heq⟩ := rename_bind_step (extra := 0) hf x h₂ fun z₁ hz₁ {_} h => ih₂ z₁ hz₁ h
-    simp only [Nat.add_zero] at heq
-    simpa only [Code.rename, ← heq] using ExecRandBounded.seq (ih₁ rfl) hcont
-  | @branch_pos cond pos neg _ m hc _ ih =>
-    subst hx
-    simpa only [Code.rename, Functor.map_map] using
-      ExecRandBounded.branch_pos (neg := neg.rename f) ((Cond.holds_rename _ _).2 hc) (ih rfl)
-  | @branch_neg cond pos neg _ m hc _ ih =>
-    subst hx
-    simpa only [Code.rename, Functor.map_map] using
-      ExecRandBounded.branch_neg (pos := pos.rename f)
-        (fun h => hc ((Cond.holds_rename _ _).1 h)) (ih rfl)
-  | @loop_exit cond body _ hc =>
-    subst hx
-    simpa only [Code.rename, map_pure, Data.extend_comap hf] using
-      ExecRandBounded.loop_exit (body := body.rename f) (fun h => hc ((Cond.holds_rename _ _).1 h))
-  | @loop_iter cond body _ mb ml hc _ hl ihb ihl =>
-    subst hx
-    obtain ⟨_, hcont, heq⟩ := rename_bind_step (extra := 2) hf x hl ihl
-    simpa only [Code.rename, ← heq] using
-      ExecRandBounded.loop_iter ((Cond.holds_rename _ _).2 hc) (ihb rfl) hcont
+  have ops (o : GenericOp B r) (a : Data r) (m : ProbComp (Data r))
+      (he : evalBoundedRandOp w L o a = some m) :
+      evalBoundedRandOp w L (GenericOp.rename f o) (a.extend f x) =
+        some ((fun y => y.extend f x) <$> m) := by
+    rcases o with o | draw
+    · obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.mp he
+      obtain ⟨hb, hy⟩ := boundedInstructionSet_eval_eq_some.mp hy
+      have hb' : (o.rename f).BoundedAccess L (a.extend f x) :=
+        (boundedAccess_rename_iff o _).mpr (by simpa only [Data.comap_extend hf] using hb)
+      have hy' : (o.rename f).eval w (a.extend f x) = some (y.extend f x) := by
+        simp [Op.eval_rename hf, Data.comap_extend hf, hy, Data.extend_extend hf]
+      simp only [GenericOp.rename, Sum.map_inl, evalBoundedRandOp, map_pure]
+      exact congrArg (Option.map pure) (boundedInstructionSet_eval_eq_some.mpr ⟨hb', hy'⟩)
+    · change evalGenericOp w (GenericOp.rename f (.inr draw : GenericOp B r)) _ = _
+      change evalGenericOp w (.inr draw : GenericOp B r) a = some m at he
+      rw [evalGenericOp_rename hf, Data.comap_extend hf, he]
+      simp [Data.extend_extend hf]
+  have tests (t : Cond r) (a : Data r) : (t.rename f).Holds (a.extend f x) ↔ t.Holds a := by
+    rw [Cond.holds_rename, Data.comap_extend hf]
+  simpa only [Code.rename, Data.extend_comap hf] using Cslib.Program.ExecRand.map
+    (J := boundedInstructionSet w L B r') (state := fun a : Data r => a.extend f x) ops tests h
 
 end ExecRandBounded
 
@@ -915,29 +985,32 @@ theorem ExecRCodeDist.of_execRandBounded {w L_peak L : ℕ} {c : Code B r} {x : 
       fun z₁ hz₁ => ih₂ z₁ hz₁ (x := ⟨z₁.1.regs, z₁.1.mem, x.frontier⟩) hL_peak hL rfl
     simp only [CharP.cast_eq_zero, add_zero] at hμ hT
     exact (ExecRCodeDist.seq (ih₁ hL_peak hL rfl) hcont).congr_dist hμ hT.le
-  | @branch_pos cond pos neg _ m hc _ ih =>
+  | @branch_pos _ _ _ _ _ hc _ ih | @branch_neg _ _ _ _ _ hc _ ih =>
     subst hx0
-    exact (ExecRCodeDist.branch_pos hc (ih hL_peak hL rfl)).congr_dist
-      (by simp only [ProbComp.eval_map, PMF.map_comp, Function.comp_def])
-      (by simp [ProbComp.expect_map, ProbComp.expect_add])
-  | @branch_neg cond pos neg _ m hc _ ih =>
+    first
+      | refine (ExecRCodeDist.branch_pos hc (ih hL_peak hL rfl)).congr_dist ?_ ?_
+      | refine (ExecRCodeDist.branch_neg hc (ih hL_peak hL rfl)).congr_dist ?_ ?_
+    · simp only [ProbComp.eval_map, PMF.map_comp, Function.comp_def]
+    · simp [ProbComp.expect_map, ProbComp.expect_add]
+  | skip | @loop_exit _ _ _ hc | @loopUntil_exit _ _ _ hc =>
     subst hx0
-    exact (ExecRCodeDist.branch_neg hc (ih hL_peak hL rfl)).congr_dist
-      (by simp only [ProbComp.eval_map, PMF.map_comp, Function.comp_def])
-      (by simp [ProbComp.expect_map, ProbComp.expect_add])
-  | @loop_exit cond body _ hc =>
-    subst hx0
-    exact (ExecRCodeDist.loop_exit hL_peak hc).congr_dist
-      (by cases x; simp [ProbComp.eval_pure]) (by simp [ProbComp.expect_pure])
-  | @loop_iter cond body _ m₁ m₂ hc _ _ ih₁ ih₂ =>
+    first
+      | refine (ExecRCodeDist.of_demonicExec (.skip hL_peak rfl)).congr_dist ?_ ?_
+      | refine (ExecRCodeDist.loop_exit hL_peak hc).congr_dist ?_ ?_
+      | refine (ExecRCodeDist.loopUntil_exit hL_peak hc).congr_dist ?_ ?_
+    · cases x; simp [ProbComp.eval_pure]
+    · simp [ProbComp.expect_pure]
+  | @loop_iter _ _ _ m₁ m₂ hc _ _ ih₁ ih₂ | @loopUntil_iter _ _ _ m₁ m₂ hc _ _ ih₁ ih₂ =>
     subst hx0
     obtain ⟨hcont, hμ, hT⟩ := lift_bind_dist (extra := 2) x.frontier m₁ m₂
-      (P := fun u => ExecRCodeDist w (RCode.ofCode (.loop cond body)) u
+      (P := fun u => ExecRCodeDist w (RCode.ofCode _) u
         ((m₂ u.toData).eval.map fun z => ⟨z.1.regs, z.1.mem, x.frontier⟩)
         (ProbComp.expect (m₂ u.toData) fun z => (z.2 : ℝ≥0∞)) L_peak)
       fun z₁ hz₁ => ih₂ z₁ hz₁ (x := ⟨z₁.1.regs, z₁.1.mem, x.frontier⟩) hL_peak hL rfl
     simp only [RCode.ofCode, Nat.cast_ofNat] at hcont hT ⊢
-    exact (ExecRCodeDist.loop_iter hc (ih₁ hL_peak hL rfl) hcont).congr_dist hμ hT.le
+    first
+      | exact (ExecRCodeDist.loop_iter hc (ih₁ hL_peak hL rfl) hcont).congr_dist hμ hT.le
+      | exact (ExecRCodeDist.loopUntil_iter hc (ih₁ hL_peak hL rfl) hcont).congr_dist hμ hT.le
 
 /-- Lift a frontier-bounded randomized execution `ExecRandBounded w L c (x.toData.comap f) m` along
 any injective register renaming `f : Fin r → Fin r'` directly into `ExecRCodeDist` on

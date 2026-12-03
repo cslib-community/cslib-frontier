@@ -14,9 +14,9 @@ import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -632,8 +632,7 @@ private theorem exists_proposer_two_fifths_lt_twoBlock (K : ℝ≥0) (d : ℕ)
           (sumHandler ProbComp.unifOracle ((twoBlockMachine m).stepLaw
             (twoBlockOracle (PMF.pure false) (1 / 4) (by norm_num) (by norm_num))))
           (run (Params.figure1 K (2 * m + 3)) A B) true := by
-  have hdR : (150 : ℝ) ≤ d := by exact_mod_cast hd150
-  have hd0 : (0 : ℝ) < d := by linarith
+  have hd0 : (0 : ℝ) < d := by cast_linarith
   -- The grid and the verifier's sample count are large.
   have hgrid := Params.figure1_grid_ge_sq K (T := 2 * m + 3) (by omega)
   have hr := Params.figure1_verifierSamples_ge_sq K (2 * m + 3)
@@ -642,27 +641,23 @@ private theorem exists_proposer_two_fifths_lt_twoBlock (K : ℝ≥0) (d : ℕ)
   rw [hd] at hgrid hr htol
   have hrounds : (Params.figure1 K (2 * m + 3)).rounds = 2 * m + 3 := rfl
   generalize Params.figure1 K (2 * m + 3) = P at hgrid hr htol hrounds ⊢
-  have hNbig : (4320000 : ℝ) ≤ (P.grid : ℝ) := by nlinarith
+  have hNbig : (4320000 : ℝ) ≤ (P.grid : ℝ) := by cast_nlinarith
   have hNpos : (0 : ℝ) < (P.grid : ℝ) := by linarith
   have hNnat : 0 < P.grid := by exact_mod_cast hNpos
-  have hsamples : 0 < P.verifierSamples := by
-    have : (0 : ℝ) < (P.verifierSamples : ℝ) := by nlinarith
-    exact_mod_cast this
+  have hsamples : 0 < P.verifierSamples := by cast_nlinarith
   -- The claim `k / N` of the first block lies in `[1 / (4 d + 1), 1 / (4 d))`.
   have hx0 : (0 : ℝ) < (P.grid : ℝ) / (4 * d + 1) := by positivity
   have hx : (P.grid : ℝ) / (4 * d + 1) * (4 * d + 1) = P.grid :=
     div_mul_cancel₀ _ (by positivity)
   have hx4 : 4 * (d : ℝ) ≤ (P.grid : ℝ) / (4 * d + 1) := by
     rw [le_div_iff₀ (by positivity)]
-    nlinarith
+    cast_nlinarith
   have hkge : (P.grid : ℝ) / (4 * d + 1) ≤ (⌈(P.grid : ℝ) / (4 * d + 1)⌉₊ : ℝ) := Nat.le_ceil _
   have hklt : (⌈(P.grid : ℝ) / (4 * d + 1)⌉₊ : ℝ) < (P.grid : ℝ) / (4 * d + 1) + 1 :=
     Nat.ceil_lt_add_one hx0.le
   generalize ⌈(P.grid : ℝ) / (4 * d + 1)⌉₊ = k at hkge hklt
   generalize (P.grid : ℝ) / (4 * d + 1) = x at hx0 hx hx4 hkge hklt
-  have hkN : k ≤ P.grid := by
-    have : (k : ℝ) ≤ P.grid := by nlinarith
-    exact_mod_cast this
+  have hkN : k ≤ P.grid := by cast_nlinarith
   have hk0 : 0 < (k : ℝ) / P.grid := div_pos (by linarith) hNpos
   have hk : (k : ℝ) / P.grid < P.verifierTolerance := by
     rw [htol, div_lt_div_iff₀ hNpos (by positivity)]
@@ -671,19 +666,15 @@ private theorem exists_proposer_two_fifths_lt_twoBlock (K : ℝ≥0) (d : ℕ)
     rw [div_le_div_iff₀ (by positivity) hNpos]
     nlinarith
   -- The last claims `2 ⌊N / 4⌋ / N` and `⌊N / 4⌋ / N` are near `1 / 2` and `1 / 4`.
-  have hq1 : 4 * ((P.grid / 4 : ℕ) : ℝ) ≤ (P.grid : ℝ) := by
-    exact_mod_cast (by omega : 4 * (P.grid / 4) ≤ P.grid)
-  have hq2 : (P.grid : ℝ) < 4 * ((P.grid / 4 : ℕ) : ℝ) + 4 := by
-    exact_mod_cast (by omega : P.grid < 4 * (P.grid / 4) + 4)
   have hupper : ((P.grid / 4 : ℕ) : ℝ) / P.grid ≤ 1 / 4 := by
     rw [div_le_div_iff₀ hNpos (by norm_num)]
-    linarith
+    cast_linarith [show 4 * (P.grid / 4) ≤ P.grid by omega]
   have hlower : 1 / 4 - 1 / (P.grid : ℝ) ≤ ((P.grid / 4 : ℕ) : ℝ) / P.grid := by
     rw [sub_le_iff_le_add, ← add_div, div_le_div_iff₀ (by norm_num) hNpos]
-    linarith
+    cast_linarith [show P.grid < 4 * (P.grid / 4) + 4 by omega]
   have hinv : 2 / (P.grid : ℝ) ≤ 1 / (8 * d) := by
     rw [div_le_div_iff₀ hNpos (by positivity)]
-    nlinarith
+    cast_nlinarith
   have hinv' : 1 / (P.grid : ℝ) ≤ 1 / 10000 :=
     one_div_le_one_div_of_le (by norm_num) (by linarith)
   have hhalf : 1 / (8 * (d : ℝ)) + 1 / (8 * d) = 1 / (4 * d) := by
@@ -737,7 +728,6 @@ private theorem exists_proposer_two_fifths_lt_twoBlock (K : ℝ≥0) (d : ℕ)
     have hδ1 : 1 / (4 * (d : ℝ) + 1) ≤ 1 := by
       rw [div_le_one (by positivity)]
       linarith
-    have hmR : 4 * (d : ℝ) + 1 ≤ m := by exact_mod_cast hm
     calc (1 - (k : ℝ≥0∞) / P.grid) ^ m
         ≤ (1 - ENNReal.ofReal (1 / (4 * (d : ℝ) + 1))) ^ m :=
           pow_le_pow_left' (tsub_le_tsub_left hδ 1) m
@@ -752,7 +742,7 @@ private theorem exists_proposer_two_fifths_lt_twoBlock (K : ℝ≥0) (d : ℕ)
       _ ≤ Real.exp (-1) := by
         refine Real.exp_le_exp.2 ?_
         rw [mul_neg, neg_le_neg_iff, mul_one_div, le_div_iff₀ (by positivity)]
-        linarith
+        cast_linarith
       _ ≤ 37 / 100 := Real.exp_neg_one_lt_d9.le.trans (by norm_num)
   have hsub : ENNReal.ofReal (63 / 100) ≤ 1 - (1 - (k : ℝ≥0∞) / P.grid) ^ m := by
     calc ENNReal.ofReal (63 / 100) = 1 - ENNReal.ofReal (37 / 100) := by

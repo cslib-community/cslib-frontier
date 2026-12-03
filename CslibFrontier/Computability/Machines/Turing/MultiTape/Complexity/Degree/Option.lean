@@ -48,7 +48,7 @@ theorem optionElim_le {α β γ : Type} {encA : α ↪ List Bool}
     {dv ev dn en db eb d e : ℕ}
     (hv : ComputableInDegree value encA (encOption encB) dv ev)
     (hn : ComputableInDegree fallback encA encC dn en)
-    (hb : ComputableInDegree (fun p : α × β => body p.1 p.2) (encPair encA encB) encC db eb)
+    (hb : ComputableInDegree (fun p : α × β => body p.1 p.2) (encProd encA encB) encC db eb)
     (hd : max (max 1 (max dv dn)) (max ev (max 1 ev * db)) ≤ d)
     (he : max (max 1 ev * eb) en ≤ e) :
     ComputableInDegree (fun a => (value a).elim (fallback a) (body a)) encA encC d e := by
@@ -73,7 +73,7 @@ theorem optionElim_one {α β γ : Type} {encA : α ↪ List Bool}
     {value : α → Option β} {fallback : α → γ} {body : α → β → γ}
     (hv : ComputableInDegree value encA (encOption encB) 1 1)
     (hn : ComputableInDegree fallback encA encC 1 1)
-    (hb : ComputableInDegree (fun p : α × β => body p.1 p.2) (encPair encA encB) encC 1 1) :
+    (hb : ComputableInDegree (fun p : α × β => body p.1 p.2) (encProd encA encB) encC 1 1) :
     ComputableInDegree (fun a => (value a).elim (fallback a) (body a)) encA encC 1 1 :=
   optionElim_le hv hn hb (by omega) (by omega)
 

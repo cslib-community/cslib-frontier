@@ -74,10 +74,8 @@ open Turing.MultiTapeTM Cslib.Probability
 
 /-- The state codec of `sigSim`: a key pair `(pk, sk)` as the framed public key followed by the
 secret key. -/
-private def sigKeyCodec : WordCodec (List Bool × List Bool) where
-  enc := encProd encBits encBits
-  decode := (Decoder.pair Decoder.bits Decoder.bits).decode
-  decode_enc := (Decoder.pair Decoder.bits Decoder.bits).decode_enc
+private abbrev sigKeyCodec : WordCodec (List Bool × List Bool) :=
+  WordCodec.ofDecoder (Decoder.bits.pair Decoder.bits)
 
 private abbrev SigRealQ : Type := RoutedNetQ 2 SigInput SigNetQ
 private abbrev SigRealR : Type := RoutedNetR SigOutput Unit
@@ -87,7 +85,7 @@ private abbrev SigIdealR : Type := RoutedNetR SigOutput SigBackR
 /-- One call to the network port of `fsig`, lowered to words with the reply cut at `limit`
 bits. -/
 private abbrev simCall (limit : ℕ) (q : SigIdealQ) : WordOracleComp Unit SigIdealR :=
-  (WordInterface.net sigIdealNetPort).lowerQuery limit q
+  ProbOracleComp.lowerWith (WordInterface.net sigIdealNetPort) limit (queryNet q)
 
 /-- The reply of `sigSim` to an input of a corrupted party, from the reply of `fsig`. -/
 private def simPartyReply : SigIdealR → SigRealR
@@ -142,37 +140,37 @@ private theorem lowerWith_sigSim_handle (S : WordSignatureScheme) (κ : ℕ) (C 
       (fun r => (r, keys)) <$> simWord S limit keys q := by
   obtain ⟨pk, sk⟩ := keys
   rcases q with p | (_ | _ | _)
-  · simp only [sigSim, simWord, StateT.run, ProbOracleComp.lowerWith,
-      ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure,
+  · simp only [sigSim, simWord, simCall, StateT.run, ProbOracleComp.lowerWith, WordInterface.net,
+      ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure,
       map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def]
     refine bind_congr fun r => ?_
     rcases r with _ | _ <;> rfl
-  · simp only [sigSim, simWord, simTick, StateT.run, ProbOracleComp.lowerWith,
-      ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure,
+  · simp only [sigSim, simWord, simTick, simCall, StateT.run, ProbOracleComp.lowerWith,
+      WordInterface.net, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure,
       map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def]
-    rfl
-  · simp only [sigSim, simWord, simTick, StateT.run, ProbOracleComp.lowerWith,
-      ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
-      map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def]
+  · simp only [sigSim, simWord, simTick, simCall, StateT.run, ProbOracleComp.lowerWith,
+      WordInterface.net, ProbOracleComp.simulate_bind, map_eq_bind_pure_comp, bind_assoc,
+      pure_bind, Function.comp_def]
     refine bind_congr fun r => ?_
     rcases r with o | (b | (_ | msg) | v | _) <;>
       simp only [ProbOracleComp.simulate_pure, ProbOracleComp.simulate_bind,
         ProbOracleComp.simulate_sample, ProbOracleComp.simulate_map,
-        ProbOracleComp.simulate_query, signRequest, Option.isSome_none, Option.isSome_some,
+        signRequest, Option.isSome_none, Option.isSome_some,
         Bool.false_eq_true, ↓reduceIte, Option.getD_some, bind_pure_comp, map_pure, map_bind,
-        Functor.map_map] <;> rfl
-  · simp only [sigSim, simWord, simTick, StateT.run, ProbOracleComp.lowerWith,
-      ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
-      map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def]
+        Functor.map_map]
+  · simp only [sigSim, simWord, simTick, simCall, StateT.run, ProbOracleComp.lowerWith,
+      WordInterface.net, ProbOracleComp.simulate_bind, map_eq_bind_pure_comp, bind_assoc,
+      pure_bind, Function.comp_def]
     refine bind_congr fun r => ?_
     rcases r with o | (b | m | (_ | ⟨pk', msg, sig⟩) | _) <;>
       simp only [ProbOracleComp.simulate_pure, ProbOracleComp.simulate_map,
-        ProbOracleComp.simulate_query, verifyTriple, verifyRequest, Option.isSome_none,
+        verifyTriple, verifyRequest, Option.isSome_none,
         Option.isSome_some, Bool.false_eq_true, ↓reduceIte, Option.getD_some, bind_pure_comp,
-        map_pure, Functor.map_map] <;> rfl
+        map_pure, Functor.map_map]
 
 /-! ### Polynomial-time pieces -/
 
+@[local fun_prop]
 private theorem computable_simPartyReply :
     ComputableInPolyTime simPartyReply sigIdealNetPort.reply sigRealNetPort.reply :=
   (ComputableInPolyTime.sumElim
@@ -189,41 +187,7 @@ private theorem computable_simTag :
     ComputableInPolyTime simTag sigRealNetPort.query
       (encSum encUnit (encSum encUnit (encSum encUnit encUnit))) :=
   ComputableInPolyTime.sumElim (ComputableInPolyTime.const (Sum.inl ()))
-    ((ComputableInPolyTime.sumInr encUnit (encSum encUnit (encSum encUnit encUnit))).comp
-      (ComputableInPolyTime.of_eq fun _ => rfl))
-
-private theorem computable_deliverKeyGen :
-    ComputableInPolyTime (fun pk : List Bool => (Sum.inr (SigBackQ.deliverKeyGen pk) : SigIdealQ))
-      encBits sigIdealNetPort.query :=
-  (ComputableInPolyTime.sumInr sigPartyPort.query sigBackPort.query).comp
-    (computable_sigBackQEquiv_symm.comp
-      ((ComputableInPolyTime.sumInr _ _).comp (ComputableInPolyTime.sumInl _ _)))
-
-private theorem computable_deliverSign :
-    ComputableInPolyTime (fun sig : List Bool => (Sum.inr (SigBackQ.deliverSign sig) : SigIdealQ))
-      encBits sigIdealNetPort.query :=
-  (ComputableInPolyTime.sumInr sigPartyPort.query sigBackPort.query).comp
-    (computable_sigBackQEquiv_symm.comp
-      ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInr _ _).comp
-        ((ComputableInPolyTime.sumInr _ _).comp (ComputableInPolyTime.sumInl _ _)))))
-
-private theorem computable_deliverVerify :
-    ComputableInPolyTime (fun ok : Bool => (Sum.inr (SigBackQ.deliverVerify ok) : SigIdealQ))
-      encBool sigIdealNetPort.query :=
-  (ComputableInPolyTime.sumInr sigPartyPort.query sigBackPort.query).comp
-    (computable_sigBackQEquiv_symm.comp
-      ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInr _ _).comp
-        ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInr _ _).comp
-          (ComputableInPolyTime.sumInr _ _))))))
-
-/-- One lowered call to the network port of `fsig` is strict oracle polynomial time when its
-query and its reply limit are computed in polynomial time. -/
-private theorem isOraclePPTOn_simCall {α : Type} {input : α ↪ List Bool} {q : α → SigIdealQ}
-    {limit : α → ℕ} (hq : ComputableInPolyTime q input sigIdealNetPort.query)
-    (hlimit : ComputableInPolyTime limit input encUnary) :
-    IsOraclePPTOn input sigIdealNetPort.reply (fun a => simCall (limit a) (q a)) :=
-  (IsOraclePPTOn.query_take () hq.encoding_comp hlimit).map
-    sigIdealNetPort.replyDecoder.computableInPolyTime
+    ((ComputableInPolyTime.sumInr encUnit _).comp encSigNetQ_toSum_deg.computableInPolyTime)
 
 /-- The word-level activation of `sigSim S`, with the reply and the key pair re-encoded, is strict
 oracle polynomial time in the parameter, the request word and the state word. -/
@@ -241,11 +205,10 @@ private theorem isOraclePPTOn_simWord (S : WordSignatureScheme) :
   let keys := fun x : T => sigKeyCodec.decode x.2.2
   let lim := fun x : T => x.1.replyBound
   let out := fun (x : T) (r : SigRealR) => (sigRealNetPort.reply r, sigKeyCodec.enc (keys x))
-  have hreq : ComputableInPolyTime req E sigRealNetPort.query :=
-    sigRealNetPort.queryDecoder.computableInPolyTime.comp (by unfold E T encHandlerCall; fun_prop)
-  have hkeys : ComputableInPolyTime keys E (encProd encBits encBits) :=
-    (Decoder.pair Decoder.bits Decoder.bits).computableInPolyTime.comp
-      (by unfold E T encHandlerCall; fun_prop)
+  have hreq : ComputableInPolyTime req E sigRealNetPort.query := by
+    unfold req E T encHandlerCall; fun_prop
+  have hkeys : ComputableInPolyTime keys E (encProd encBits encBits) := by
+    unfold keys E T encHandlerCall sigKeyCodec; fun_prop
   have hlim : ComputableInPolyTime lim E encUnary := by unfold lim E T encHandlerCall; fun_prop
   have hout : ComputableInPolyTime (fun x : T => out x (Sum.inr ())) E
       (encProd encBits encBits) :=
@@ -255,15 +218,16 @@ private theorem isOraclePPTOn_simWord (S : WordSignatureScheme) :
   have hparty : IsOraclePPTOn E (encProd encBits encBits)
       (fun x : T => (fun r => out x (simPartyReply r)) <$>
         simCall (lim x) (simForward (req x))) :=
-    (isOraclePPTOn_simCall (computable_simForward.comp hreq) hlim).map_with
+    (sigIdealNetPort.isOraclePPTOn_netCall (computable_simForward.comp hreq) hlim).map_with
       (f := fun x r => out x (simPartyReply r))
       (((computable_simPartyReply.comp (ComputableInPolyTime.snd E rE)).encoding_comp).prod
         ((hkeys.comp (ComputableInPolyTime.fst E rE)).encoding_comp))
   have hkeyGen : IsOraclePPTOn E (encProd encBits encBits)
       (fun x : T => (fun _ => out x (Sum.inr ())) <$>
         simTick S (lim x) (keys x) SigNetQ.tickKeyGen) :=
-    ((isOraclePPTOn_simCall (computable_deliverKeyGen.comp
-      ((ComputableInPolyTime.fst encBits encBits).comp hkeys)) hlim).map hunit).map_with
+    ((sigIdealNetPort.isOraclePPTOn_netCall
+      (q := fun x : T => (Sum.inr (SigBackQ.deliverKeyGen (keys x).1) : SigIdealQ))
+      (by unfold sigIdealNetPort WordPort.sum sigBackPort; fun_prop) hlim).map hunit).map_with
       (f := fun x _ => out x (Sum.inr ())) (hout.comp (ComputableInPolyTime.fst E encUnit))
   have hpoll : ∀ (poll : SigIdealQ) {c : T × SigIdealR → Bool}
       {yes : T × SigIdealR → WordOracleComp Unit Unit},
@@ -274,7 +238,8 @@ private theorem isOraclePPTOn_simWord (S : WordSignatureScheme) :
           let r ← simCall (lim x) poll
           if c (x, r) then yes (x, r) else pure () : WordOracleComp Unit Unit)) :=
     fun poll _ _ hc hyes =>
-      (IsOraclePPTOn.bind_with (isOraclePPTOn_simCall (ComputableInPolyTime.const poll) hlim)
+      (IsOraclePPTOn.bind_with
+        (sigIdealNetPort.isOraclePPTOn_netCall (ComputableInPolyTime.const poll) hlim)
         (IsOraclePPTOn.cond hc hyes
           (ComputableInPolyTime.const (encOut := encUnit) ()).isOraclePPTOn)).map_with
         (f := fun x _ => out x (Sum.inr ())) (hout.comp (ComputableInPolyTime.fst E encUnit))
@@ -284,18 +249,14 @@ private theorem isOraclePPTOn_simWord (S : WordSignatureScheme) :
     have hdeliver : IsOraclePPTOn (encProd (encProd E rE) encBits) encUnit
         (fun a : (T × SigIdealR) × List Bool =>
           (fun _ => ()) <$> simCall (lim a.1.1) (Sum.inr (SigBackQ.deliverSign a.2))) :=
-      (isOraclePPTOn_simCall
-        (computable_deliverSign.comp (ComputableInPolyTime.snd (encProd E rE) encBits))
-        (hlim.comp ((ComputableInPolyTime.fst E rE).comp
-          (ComputableInPolyTime.fst (encProd E rE) encBits)))).map hunit
+      (sigIdealNetPort.isOraclePPTOn_netCall
+        (by unfold sigIdealNetPort WordPort.sum sigBackPort; fun_prop) (by fun_prop)).map hunit
     have hyes : IsOraclePPTOn (encProd E rE) encUnit
         (fun a : T × SigIdealR => do
           let sig ← ProbOracleComp.sample (S.sign (keys a.1).2 ((signRequest a.2).getD []))
           (fun _ => ()) <$> simCall (lim a.1) (Sum.inr (SigBackQ.deliverSign sig))) :=
       IsOraclePPTOn.bind_with
-        (S.isPPTOn_sign_comp
-          ((ComputableInPolyTime.snd encBits encBits).comp
-            (hkeys.comp (ComputableInPolyTime.fst E rE)))
+        (S.isPPTOn_sign_comp (by fun_prop)
           ((ComputableInPolyTime.optionGetD encBits).comp
             ((computable_signRequest.comp (ComputableInPolyTime.snd E rE)).prod
               (ComputableInPolyTime.const [])))).isOraclePPTOn
@@ -310,23 +271,19 @@ private theorem isOraclePPTOn_simWord (S : WordSignatureScheme) :
       (ComputableInPolyTime.optionGetD _).comp
         ((computable_verifyRequest.comp (ComputableInPolyTime.snd E rE)).prod
           (ComputableInPolyTime.const ([], [], [])))
-    have hrest := (ComputableInPolyTime.snd encBits (encProd encBits encBits)).comp htrip
     have hverdict : ComputableInPolyTime
         (fun a : T × SigIdealR =>
           let (pk, msg, sig) := verifyTriple a.2
           S.verify pk msg sig)
         (encProd E rE) encBool :=
-      S.computableInPolyTime_verify_comp
-        ((ComputableInPolyTime.fst encBits (encProd encBits encBits)).comp htrip)
-        ((ComputableInPolyTime.fst encBits encBits).comp hrest)
-        ((ComputableInPolyTime.snd encBits encBits).comp hrest)
+      S.computableInPolyTime_verify_comp htrip.fst' htrip.snd'.fst' htrip.snd'.snd'
     have hyes : IsOraclePPTOn (encProd E rE) encUnit
         (fun a : T × SigIdealR =>
           let (pk, msg, sig) := verifyTriple a.2
           (fun _ => ()) <$> simCall (lim a.1)
             (Sum.inr (SigBackQ.deliverVerify (S.verify pk msg sig)))) :=
-      (isOraclePPTOn_simCall (computable_deliverVerify.comp hverdict)
-        (hlim.comp (ComputableInPolyTime.fst E rE))).map hunit
+      (sigIdealNetPort.isOraclePPTOn_netCall
+        (by unfold sigIdealNetPort WordPort.sum sigBackPort; fun_prop) (by fun_prop)).map hunit
     exact hpoll (Sum.inr SigBackQ.pollVerify)
       (computable_verifyRequest.comp (ComputableInPolyTime.snd E rE)).optionIsSome hyes
   let branch : Unit ⊕ Unit ⊕ Unit ⊕ Unit → T → WordOracleComp Unit (List Bool × List Bool)
@@ -397,8 +354,7 @@ def sigSimCertificate (S : WordSignatureScheme) :
   handle := (isOraclePPTOn_simWord S).congr fun x _ o t =>
     congrArg (fun prog => ProbOracleComp.runWith o prog t)
       (wordHandle_sigSim S x.1 x.2.1 x.2.2).symm
-  normalize := (Decoder.pair Decoder.bits Decoder.bits).computableInPolyTime.encoding_comp.comp
-    (ComputableInPolyTime.snd (encPPTParam 2) encBits)
+  normalize := WordCodec.computable_normalize_ofDecoder (Decoder.bits.pair Decoder.bits)
   growth _ _ := 0
   growth_poly := PolyBounded.const 0
   preserve := fun p request s result hresult => by
@@ -421,7 +377,9 @@ theorem sigSim_isReplyBounded (S : WordSignatureScheme) :
     (lowerWith_sigSim_handle S p.secParam p.corrupted p.replyBound q s)).mp hx
   obtain ⟨r, hr, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hmem
   rcases q with i | t
-  · obtain ⟨a, ha, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
+  · simp only [simWord, simCall, queryNet, ProbOracleComp.lowerWith,
+      ProbOracleComp.simulate_query] at hr
+    obtain ⟨a, ha, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
     obtain ⟨_, hw, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp ha
     obtain ⟨w, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hw
     refine le_trans ?_ (Nat.add_le_add_right (hfit p (Sum.inl i) w) 1)

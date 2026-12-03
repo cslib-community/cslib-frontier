@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.CallableBox.Core
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
 /-!
 # Complete native callable box-product execution
@@ -40,17 +40,11 @@ theorem spans_le_budget (L m t N Q : ℕ) :
     QueriedProduct.inputEnd m N Q + 1 ≤ QueriedProduct.outputBase L m N Q ∧
       QueriedProduct.inputEnd m N Q + 1 + QueriedProduct.outputBase L m N Q + Q + 2 ≤
         BoxProduct.wordBudget L m t N Q := by
-  have hsep : QueriedProduct.inputEnd m N Q + 1 ≤ QueriedProduct.outputBase L m N Q := by
-    unfold QueriedProduct.outputBase QueriedProduct.groupedBase QueriedProduct.originalBase
-      QueriedProduct.codeBase QueriedProduct.offsetBase QueriedProduct.snapshotBase
-    omega
-  have hend : QueriedProduct.outputBase L m N Q + Q ≤ QueriedProduct.memoryEnd L m N Q := by
-    unfold QueriedProduct.memoryEnd QueriedProduct.stampBase QueriedProduct.scratchBase
-    have := Nat.zero_le (2 * (L + 1) * 10 ^ L)
-    have := Nat.zero_le (10 ^ L)
-    omega
-  refine ⟨hsep, ?_⟩
-  unfold BoxProduct.wordBudget QueriedProduct.wordBudget
+  have := Nat.zero_le (2 * (L + 1) * 10 ^ L); have := Nat.zero_le (10 ^ L)
+  unfold BoxProduct.wordBudget QueriedProduct.wordBudget QueriedProduct.memoryEnd
+    QueriedProduct.stampBase QueriedProduct.scratchBase QueriedProduct.outputBase
+    QueriedProduct.groupedBase QueriedProduct.originalBase QueriedProduct.codeBase
+    QueriedProduct.offsetBase QueriedProduct.snapshotBase
   omega
 
 /-- Caller-safe actual native product execution. The only local memory premise is the original
@@ -74,35 +68,12 @@ theorem exec {W b m t N : ℕ}
       (∀ a, a < QueriedProduct.inputEnd m N qs.length + 1 → y.mem (b + a) = x.mem (b + a)) ∧
       (∀ a, a < b ∨ b + windowSize N qs.length ≤ a → y.mem a = x.mem a) := by
   obtain ⟨hsep, hspan⟩ := spans_le_budget (21 * m) m t N qs.length
-  have hbound : QueriedProduct.inputEnd m N qs.length + 1 +
-      QueriedProduct.outputBase (21 * m) m N qs.length + qs.length + 2 <
-        windowSize N qs.length := hspan.trans_lt (source_admission (Q := qs.length) ht hN).2.2
-  have hM : 0 < windowSize N qs.length := Nat.two_pow_pos _
-  obtain ⟨c, hc, cb, cM, cI, cQ, cO, cv, ci, cf⟩ := exec_core X Y qs x hb hinput hX hY ht hN hfit
-  obtain ⟨s, hs, sm, sr⟩ := exec_restoreInput c cb cI cM hM
-    (show Fits W (b + (QueriedProduct.inputEnd m N qs.length + 1) +
-      windowSize N qs.length + 2) from hfit.of_le (by omega))
-  have sb : s.regs Reg.base = b := by regs_frame
-  have sM : s.regs Reg.modulus = windowSize N qs.length := by regs_frame
-  have sQ : s.regs Reg.queryCount = qs.length := by regs_frame
-  have sO : s.regs Reg.output = QueriedProduct.outputBase (21 * m) m N qs.length := by regs_frame
-  obtain ⟨y, hy, ym, yr, yf⟩ := exec_returnOutput s sb sO sQ sM hM
-    (show Fits W (b + QueriedProduct.outputBase (21 * m) m N qs.length + qs.length +
-      windowSize N qs.length + 2) from hfit.of_le (by omega))
-  refine ⟨y, (hc.seq (hs.seq hy)).mono (by unfold timeBound; omega), yr,
-    by regs_frame,
-    by regs_frame,
-    fun i => ?_, fun a ha => ?_, fun a ha => ?_⟩
-  · rw [ym, show b + (QueriedProduct.outputBase (21 * m) m N qs.length + i.val) =
-      (b + QueriedProduct.outputBase (21 * m) m N qs.length) + i.val by omega,
-      ArrayNormalize.normalizePrefix_read _ _ _ _ _ i.isLt, sm,
-      ArrayNormalize.normalizePrefix_outside _ _ _ _ _ (by omega)]
-    simpa only [Nat.add_assoc] using cv i
-  · rw [ym, ArrayNormalize.normalizePrefix_outside _ _ _ _ _ (by omega), sm,
-      ArrayNormalize.normalizePrefix_read _ _ _ _ _ ha]
-    exact ci a ha
-  · rw [ym, ArrayNormalize.normalizePrefix_outside _ _ _ _ _ (by omega), sm,
-      ArrayNormalize.normalizePrefix_outside _ _ _ _ _ (by omega)]
-    exact cf a ha
+  have hbound := hspan.trans_lt (source_admission (Q := qs.length) ht hN).2.2
+  refine WP.exists_execWithin ?_
+  unfold program
+  wram_call (exec_core X Y qs x hb hinput hX hY ht hN hfit) with c ⟨cb, cM, cI, cQ, cO, cv, ci, cf⟩
+  wram_call (exec_finalize c (Nat.two_pow_pos _) hsep hbound cb cM cI cQ cO hfit cv ci cf)
+    with y ⟨yr, yb, yM, yv, yi, yf⟩
+  exact ⟨by unfold timeBound; omega, yr, yb, yM, yv, yi, yf⟩
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.CallableBoxProduct

@@ -39,7 +39,10 @@ word, so the program reads each field with one load. It is separate from the bit
 The words determine the circuit (`encode_injective`).
 `LineWords` has the shape of the gate row `GateRow` of the packed state but other contents (wire
 numbers and the constant tags `16 + c`, not argument codes), so it is a separate record. At an
-admitted width every input word fits (`inputFits_encode`).
+admitted width every input word fits (`inputFits_encode`). For clients that read the input, the line
+words of a program are `progWords` (one `lineWords` per line), and `init_encode_lines` reads them
+and the output wire in the initial data; supporting lemmas, not results: `lineWords_fn`,
+`lineWords_con`, `progWords_gate`, `length_progWords`, `mem_progWords`.
 
 **Decoding.** `initCode` decodes the lines in one pass in program order, as the one-pass
 gate-table builder of `SemiCircuit.ofCircuitBinary`: line `j` reads the literal codes
@@ -77,6 +80,8 @@ statements.
 ## Main definitions
 
 * `Cslib.Algorithms.WordRAM.Refuter4n.LineWords`, `codeWords`, `encode`: the input layout.
+* `Cslib.Algorithms.WordRAM.Refuter4n.progWords`, `lineWords`: the line words of a program and of
+  a line.
 * `Cslib.Algorithms.WordRAM.Refuter4n.Layout` (`rowAddr`, `eqnAddr`, `phiAddr`, `pairAddr`,
   `top`), `Stored`, `layout`, `workEnd`: the memory image of a packed state.
 * `Cslib.Algorithms.WordRAM.Refuter4n.FitsWidth`: the admitted widths.
@@ -89,6 +94,10 @@ statements.
   fit at the admitted widths.
 * `Cslib.Algorithms.WordRAM.Refuter4n.exec_initCode`: charged decoding and initial-state
   construction.
+
+Supporting lemmas, not results: `init_encode_header` (the header of the input in the initial
+data and zero past the input) and `fits_of_fitsWidth` (a linear bound in the name bound fits at an
+admitted width).
 -/
 
 public section
@@ -123,7 +132,7 @@ numbers): `[n, s]`, the three words `codeWords` of each line, the number of the 
   n :: C.size :: (C.code.1.map codeWords).flatMap (fun t => [t.tag, t.left, t.right]) ++ C.code.2
 
 /-- The line words of a program in program order. -/
-private def progWords {g : ℕ} (p : Program (fullSignature 2 Bool) n g) : List LineWords :=
+@[expose] def progWords {g : ℕ} (p : Program (fullSignature 2 Bool) n g) : List LineWords :=
   p.code.map codeWords
 
 private theorem encode_eq (C : Circuit (fullSignature 2 Bool) n 1) :
@@ -131,20 +140,23 @@ private theorem encode_eq (C : Circuit (fullSignature 2 Bool) n 1) :
       [(C.outputs 0).toNat] := rfl
 
 /-- The words of one line. -/
-private def lineWords {g : ℕ} (line : Line (fullSignature 2 Bool) n g) : LineWords :=
+@[expose] def lineWords {g : ℕ} (line : Line (fullSignature 2 Bool) n g) : LineWords :=
   codeWords line.code
 
-private theorem lineWords_fn {g : ℕ} (op : (Fin 2 → Bool) → Bool)
+/-- The words of a line `.fn op`: its truth table and the numbers of its two wires. -/
+theorem lineWords_fn {g : ℕ} (op : (Fin 2 → Bool) → Bool)
     (w : Fin ((fullSignature 2 Bool).Arity (.fn op)) → Wire n g) :
     lineWords (⟨.fn op, w⟩ : Line (fullSignature 2 Bool) n g) =
       ⟨ttOf fun a b => op ![a, b], (w ⟨0, by simp [fullSignature]⟩).toNat,
         (w ⟨1, by simp [fullSignature]⟩).toNat⟩ := rfl
 
-private theorem lineWords_con {g : ℕ} (c : Bool)
+/-- The words of a constant line `.con c`: the tag `16 + c` and operand words `0`. -/
+theorem lineWords_con {g : ℕ} (c : Bool)
     (w : Fin ((fullSignature 2 Bool).Arity (.con c)) → Wire n g) :
     lineWords (⟨.con c, w⟩ : Line (fullSignature 2 Bool) n g) = ⟨16 + c.toNat, 0, 0⟩ := rfl
 
-private theorem progWords_gate {g : ℕ} (p : Program (fullSignature 2 Bool) n g)
+/-- The line words of a program with one more line. -/
+theorem progWords_gate {g : ℕ} (p : Program (fullSignature 2 Bool) n g)
     (line : Line (fullSignature 2 Bool) n g) :
     progWords (p.gate line) = progWords p ++ [lineWords line] := by
   simp [progWords, lineWords]
@@ -208,9 +220,7 @@ private theorem litCode_testBit_zero (ℓ : Lit) : (litCode ℓ).testBit 0 = ℓ
   cases ℓ.neg <;> simp
 
 private theorem litCode_shiftRight (ℓ : Lit) : litCode ℓ >>> 1 = argCode ℓ.arg := by
-  rw [Nat.shiftRight_eq_div_pow, litCode, pow_one]
-  have := Bool.toNat_le ℓ.neg
-  omega
+  rw [Nat.shiftRight_eq_div_pow, pow_one, litCode_div_two]
 
 private theorem wireLit_toNat {g : ℕ} (wLit : Wire n g → Lit) (L : List ℕ)
     (hin : ∀ i : Fin n, wLit (.input i) = Lit.node i false)
@@ -337,33 +347,50 @@ private theorem length_flatMap_triple (l : List LineWords) :
     (l.flatMap fun t => [t.tag, t.left, t.right]).length = 3 * l.length := by
   simp [List.length_flatMap, Nat.mul_comm]
 
-/-- Reads of the input memory. -/
-private theorem init_encode (C : Circuit (fullSignature 2 Bool) n 1) :
-    (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data 24).mem 1 = n ∧
-    (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data 24).mem 2 = C.size ∧
-    (∀ j < C.size, ∀ c < 3,
-      (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data 24).mem (3 + 3 * j + c) =
-        lineWord ((progWords C.program).getD j ⟨0, 0, 0⟩) c) ∧
-    (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data 24).mem (3 + 3 * C.size) =
-      (C.outputs 0).toNat ∧
+/-- **The header of the input in memory.** In the initial data of the input `encode C`: `n` in
+cell `1`, the number of lines in cell `2`, and zero from `4 + 3 C.size` on, for every number `r`
+of registers. -/
+theorem init_encode_header {r : ℕ} (C : Circuit (fullSignature 2 Bool) n 1) :
+    (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data r).mem 1 = n ∧
+    (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data r).mem 2 = C.size ∧
     ∀ a, 4 + 3 * C.size ≤ a →
-      (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data 24).mem a = 0 := by
+      (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data r).mem a = 0 := by
+  have hf := length_flatMap_triple (progWords C.program)
+  rw [(progWords_ok C.program).1] at hf
+  refine ⟨rfl, rfl, fun a ha => ?_⟩
+  rw [show a = (a - 1) + 1 by omega, Cslib.WordRAM.Data.init_mem_succ, List.getD_eq_default]
+  simp only [encode_eq, List.length_cons, List.length_append, hf, List.length_nil]
+  omega
+
+/-- **The lines of the input in memory.** In the initial data of the input `encode C`: the three
+words of line `j` from cell `3 + 3 j`, and the number of the output wire after the lines. -/
+theorem init_encode_lines {r : ℕ} (C : Circuit (fullSignature 2 Bool) n 1) :
+    (∀ j < C.size,
+      (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data r).mem (3 + 3 * j) =
+          ((progWords C.program).getD j ⟨0, 0, 0⟩).tag ∧
+        (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data r).mem (3 + 3 * j + 1) =
+          ((progWords C.program).getD j ⟨0, 0, 0⟩).left ∧
+        (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data r).mem (3 + 3 * j + 2) =
+          ((progWords C.program).getD j ⟨0, 0, 0⟩).right) ∧
+      (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data r).mem (3 + 3 * C.size) =
+        (C.outputs 0).toNat := by
   have hl := (progWords_ok C.program).1
   have hf := length_flatMap_triple (progWords C.program)
   rw [hl] at hf
-  refine ⟨rfl, rfl, fun j hj c hc => ?_, ?_, fun a ha => ?_⟩
-  · rw [show 3 + 3 * j + c = (3 * j + c + 1 + 1) + 1 by omega, Cslib.WordRAM.Data.init_mem_succ]
+  have hline : ∀ j < C.size, ∀ c < 3,
+      (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data r).mem (3 + 3 * j + c) =
+        lineWord ((progWords C.program).getD j ⟨0, 0, 0⟩) c := fun j hj c hc => by
+    rw [show 3 + 3 * j + c = (3 * j + c + 1 + 1) + 1 by omega, Cslib.WordRAM.Data.init_mem_succ]
     simp only [encode_eq]
     rw [List.getD_append _ _ _ _ (by simp only [List.length_cons, hf]; omega),
       List.getD_cons_succ, List.getD_cons_succ]
     exact getD_flatMap_triple _ j c (by rw [hl]; exact hj) hc
-  · rw [show 3 + 3 * C.size = (3 * C.size + 2) + 1 by omega, Cslib.WordRAM.Data.init_mem_succ]
-    simp only [encode_eq]
-    rw [List.getD_append_right _ _ _ _ (by simp [hf])]
-    simp [hf]
-  · rw [show a = (a - 1) + 1 by omega, Cslib.WordRAM.Data.init_mem_succ, List.getD_eq_default]
-    simp only [encode_eq, List.length_cons, List.length_append, hf, List.length_nil]
-    omega
+  refine ⟨fun j hj => ⟨hline j hj 0 (by decide), hline j hj 1 (by decide),
+    hline j hj 2 (by decide)⟩, ?_⟩
+  rw [show 3 + 3 * C.size = (3 * C.size + 2) + 1 by omega, Cslib.WordRAM.Data.init_mem_succ]
+  simp only [encode_eq]
+  rw [List.getD_append_right _ _ _ _ (by simp [hf])]
+  simp [hf]
 
 /-! ### Decoding prefixes -/
 
@@ -446,7 +473,8 @@ private theorem maskOf_gates (C : Circuit (fullSignature 2 Bool) n 1) :
 private theorem maskOf_range (k : ℕ) : maskOf (Finset.range k) = 2 ^ k - 1 := by
   rw [maskOf, Nat.geomSum_eq le_rfl, Nat.add_one_sub_one, Nat.div_one]
 
-private theorem mem_progWords {g : ℕ} (p : Program (fullSignature 2 Bool) n g) (t : LineWords)
+/-- Every line word of a program has a tag below `18` and wire numbers at most `n + g`. -/
+theorem mem_progWords {g : ℕ} (p : Program (fullSignature 2 Bool) n g) (t : LineWords)
     (ht : t ∈ progWords p) : t.tag < 18 ∧ t.left ≤ n + g ∧ t.right ≤ n + g := by
   obtain ⟨hl, hok⟩ := progWords_ok p
   obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem ht
@@ -457,6 +485,11 @@ private theorem mem_progWords {g : ℕ} (p : Program (fullSignature 2 Bool) n g)
     exact ⟨h1, by omega, by omega⟩
   · have := h3 (by omega)
     exact ⟨h1, by omega, by omega⟩
+
+/-- A program with `g` lines has `g` line words. -/
+theorem length_progWords {g : ℕ} (p : Program (fullSignature 2 Bool) n g) :
+    (progWords p).length = g :=
+  (progWords_ok p).1
 
 /-! ### Faithfulness of the input layout -/
 
@@ -648,28 +681,37 @@ tags `16, 17` of constant lines, and the workspace of small circuits). -/
 @[expose] def FitsWidth (C : Circuit (fullSignature 2 Bool) n 1) (w : ℕ) : Prop :=
   nameBound C + 2 ≤ w ∧ 7 ≤ w
 
-private theorem lt_two_pow_add_two {N : ℕ} (h : 5 ≤ N) : 16 * N + 9 < 4 * 2 ^ N := by
+private theorem lin_lt_two_pow {N : ℕ} (h : 6 ≤ N) : 23 * N + 20 < 4 * 2 ^ N := by
   induction N, h using Nat.le_induction with
   | base => decide
   | succ N _ ih => rw [pow_succ]; omega
+
+/-- At an admitted width a number fits if it is at most `23 N + 20` for the name bound `N`, and
+below `128` when `N < 6`. The workspace of the decoding (`fits_workEnd`) and of the run of the
+refuter are such numbers. -/
+theorem fits_of_fitsWidth (C : Circuit (fullSignature 2 Bool) n 1) {w a : ℕ}
+    (hw : FitsWidth C w) (ha : a ≤ 23 * nameBound C + 20) (hs : nameBound C < 6 → a < 128) :
+    Cslib.WordRAM.Fits w a := by
+  obtain ⟨hwN, hw7⟩ := hw
+  have h1 := Nat.pow_le_pow_right (n := 2) two_pos hwN
+  have h2 := Nat.pow_le_pow_right (n := 2) two_pos hw7
+  rw [pow_add] at h1
+  change a < 2 ^ w
+  rcases Nat.lt_or_ge (nameBound C) 6 with h | h
+  · have : (2 : ℕ) ^ 7 = 128 := rfl
+    have := hs h
+    omega
+  · have := lin_lt_two_pow h
+    have : (2 : ℕ) ^ 2 = 4 := rfl
+    omega
 
 /-- **Fit of the workspace.** At an admitted width every address of the program, up to
 `workEnd C = 9 + 16 C.size + 11 n`, fits in a word. -/
 theorem fits_workEnd (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ} (hw : FitsWidth C w) :
     Cslib.WordRAM.Fits w (workEnd C) := by
-  obtain ⟨hwN, hw7⟩ := hw
   have hE := workEnd_eq C
-  have h1 := Nat.pow_le_pow_right (n := 2) two_pos hwN
-  have h2 := Nat.pow_le_pow_right (n := 2) two_pos hw7
-  rw [pow_add] at h1
-  change workEnd C < 2 ^ w
-  simp only [nameBound] at h1
-  rcases Nat.lt_or_ge (n + C.size) 5 with h | h
-  · have : (2 : ℕ) ^ 7 = 128 := rfl
-    omega
-  · have := lt_two_pow_add_two h
-    have : (2 : ℕ) ^ 2 = 4 := rfl
-    omega
+  exact fits_of_fitsWidth C hw (by simp only [nameBound]; omega)
+    (fun h => by simp only [nameBound] at h; omega)
 
 /-- **Fit of the input.** At an admitted width, the input length and every input word (`n`, the
 line count, tags below `18`, wire words below `n + C.size`) fit in a word. -/
@@ -1142,7 +1184,8 @@ theorem exec_initCode (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ} (hw : F
   obtain ⟨hwN, hw7⟩ := hw
   have hw5 : 5 ≤ w := by omega
   obtain ⟨m₀, hm₀def⟩ : ∃ m, m = (Data.init (encode C) : Data 24).mem := ⟨_, rfl⟩
-  obtain ⟨hi1, hi2, hitr, hiout, hi0⟩ := init_encode C
+  obtain ⟨hi1, hi2, hi0⟩ := init_encode_header (r := 24) C
+  obtain ⟨hitr, hiout⟩ := init_encode_lines (r := 24) C
   rw [← hm₀def] at hi1 hi2 hitr hiout hi0
   rw [← hm₀def]
   obtain ⟨htl, hok⟩ := progWords_ok C.program
@@ -1254,16 +1297,17 @@ theorem exec_initCode (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ} (hw : F
       have hgm := gmask_add C k
       have hpk := hpw (n + k) (by omega)
       have hpk1 := hpw (n + k + 1) (by omega)
+      obtain ⟨t₀, t₁, t₂⟩ := hitr k hks
       obtain ⟨z, he, rz, Az, Iz, Pz, Gz, litz, rowz, fz⟩ := exec_lineBody y
         (((outs C).take k).map DecodedLine.lit) ((progWords C.program).getD k ⟨0, 0, 0⟩) hW hw5
         ((g rOne (by decide)).trans eOne) ((g rZero (by decide)).trans eZero)
         ((g rTwo (by decide)).trans eTwo) ((g rThree (by decide)).trans eThree)
         ((g rFour (by decide)).trans eFour) ((g rFive (by decide)).trans eFive)
         ((g r16 (by decide)).trans e16)
-        (by rw [hA, hin _ (by omega)]; exact hitr k hks 0 (by decide))
-        (by rw [hA, hin _ (by omega)]; exact hitr k hks 1 (by decide))
+        (by rw [hA, hin _ (by omega)]; exact t₀)
+        (by rw [hA, hin _ (by omega)]; exact t₁)
         (by rw [hA, hin _ (by omega), show 3 + 3 * k + 1 + 1 = 3 + 3 * k + 2 by omega]
-            exact hitr k hks 2 (by decide))
+            exact t₂)
         (by rw [g rN (by decide), eN]; exact hok k hks)
         (fun j hj => by
           rw [g rLit (by decide), eLit, Nat.add_comm, hlit j hj, getD_take_outs C hj])

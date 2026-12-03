@@ -21,11 +21,13 @@ import Mathlib.Tactic.Ring
 Natural numbers represent bit strings, with an explicit width for bounded-word comparisons.
 Projections retain selected positions in list order; finite-set sketches sort those positions
 by significance. Prefix boundaries replace the low bits with fixed masks. The module also keeps
-five facts about single bits: `Nat.testBit_eq_false_of_lt_two_pow` (bits at or above the width
+seven facts about single bits: `Nat.testBit_eq_false_of_lt_two_pow` (bits at or above the width
 of a bounded word vanish), `Nat.shiftRight_and_one` (a right shift masked with `1` reads one bit,
-as Word-RAM bit tests compute it), `Bool.toNat_and_toNat` (the word conjunction of two bits is
-the bit of their conjunction), `Bool.toNat_xor_toNat_xor_one` (the complemented exclusive or of
-two bits is the bit of their equality) and `Bool.toNat_inj` (`Bool.toNat` is injective).
+as Word-RAM bit tests compute it), `Bool.toNat_and_toNat` and `Bool.toNat_or_toNat` (the word
+conjunction and disjunction of two bits are the bits of their conjunction and disjunction),
+`Bool.toNat_xor_one` (a bit complemented with `1` is the bit of its negation),
+`Bool.toNat_xor_toNat_xor_one` (the complemented exclusive or of two bits is the bit of their
+equality) and `Bool.toNat_inj` (`Bool.toNat` is injective).
 
 ## Main definitions
 
@@ -71,6 +73,14 @@ theorem _root_.Nat.shiftRight_and_one (x c : ℕ) : (x >>> c) &&& 1 = (x.testBit
 /-- The word conjunction of two bits is the bit of their conjunction. -/
 theorem _root_.Bool.toNat_and_toNat (a b : Bool) : a.toNat &&& b.toNat = (a && b).toNat := by
   cases a <;> cases b <;> rfl
+
+/-- The word disjunction of two bits is the bit of their disjunction. -/
+theorem _root_.Bool.toNat_or_toNat (a b : Bool) : a.toNat ||| b.toNat = (a || b).toNat := by
+  cases a <;> cases b <;> rfl
+
+/-- A bit complemented with `1` is the bit of its negation. -/
+theorem _root_.Bool.toNat_xor_one (a : Bool) : a.toNat ^^^ 1 = (!a).toNat := by
+  cases a <;> rfl
 
 /-- The word exclusive or of two bits, complemented with `1`, is the bit of their equality. -/
 theorem _root_.Bool.toNat_xor_toNat_xor_one (a b : Bool) :

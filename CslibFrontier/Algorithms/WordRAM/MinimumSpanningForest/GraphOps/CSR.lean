@@ -512,13 +512,7 @@ private theorem csrScatter_framed {w n edgeBase adj cur fEnd : ℕ}
     rw [hlast] at hpos₁ hpos₂
     refine ⟨⟨h16, hfit_m1.of_le (by omega)⟩, ?_⟩
     unfold csrScatterStep
-    eapply Memory.FramedTriple.mono (hQ := fun _ _ => id)
-    on_goal 1 =>
-      dsimp only
-      framed_triple_step; framed_triple_step
-      rw [hu, hv]
-      repeat' framed_triple_step
-    on_goal 2 => omega
+    framed_walk [hu, hv]
     exact ⟨rfl, htfr, hslots₂⟩
   obtain ⟨hsafe₃, h₃⟩ := Memory.FramedTriple.iterate inv₃
     ⟨rfl, ht₂_fr, fun u => ⟨by rw [ht₂_cur u]; rfl, fun j hj => absurd hj (Nat.not_lt_zero j)⟩⟩

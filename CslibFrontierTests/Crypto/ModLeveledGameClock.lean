@@ -108,7 +108,7 @@ example :
       simpa [adv, choose, primitive, stateLimit, BitString.uniformList_zero] using hlen
     · intro artifact hlen seed hseed
       apply Nat.pow_le_pow_left
-      simp only [encChooseCoinsInput, length_encPair, encUnary_apply, List.length_replicate,
+      simp only [encChooseCoinsInput, length_encProd, encUnary_apply, List.length_replicate,
         encBits_apply, primitive, hseed]
       change (encPublicKey artifact).length ≤ stateLimit n at hlen
       omega

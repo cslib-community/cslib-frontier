@@ -25,18 +25,18 @@ The list certificate fixes its element encoding before the callback is checked. 
 theorem mapWithInput {α β γ : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {encIn : γ ↪ List Bool} {f : γ → α → β} {list : γ → List α}
     (hlist : ComputableInPolyTime list encIn (encList encA))
-    (hf : ComputableInPolyTime (fun p : γ × α => f p.1 p.2) (encPair encIn encA) encB) :
+    (hf : ComputableInPolyTime (fun p : γ × α => f p.1 p.2) (encProd encIn encA) encB) :
     ComputableInPolyTime (fun x => (list x).map (f x)) encIn (encList encB) := by
   obtain ⟨c, d, hsize⟩ := hf.polyBounded_length.exists_le
   obtain ⟨cl, dl, hlistSize⟩ := hlist.polyBounded_length.exists_le
   let L := fun n : ℕ => n + cl * (n + 1) ^ dl
   let bound := fun n : ℕ => L n * (2 * (c * (3 * L n + 3) ^ d) + 1)
   have hb : PolynomiallyBounded bound := by dsimp [bound, L]; fun_prop
-  have houter := fst (encPair encIn (encList encB)) encA
-  have hvalue := snd (encPair encIn (encList encB)) encA
+  have houter := fst (encProd encIn (encList encB)) encA
+  have hvalue := snd (encProd encIn (encList encB)) encA
   have hstep : ComputableInPolyTime
       (fun q : (γ × List β) × α => q.1.2 ++ [f q.1.1 q.2])
-      (encPair (encPair encIn (encList encB)) encA) (encList encB) :=
+      (encProd (encProd encIn (encList encB)) encA) (encList encB) :=
     (snoc encB).comp (houter.snd'.prod (hf.comp (houter.fst'.prod hvalue)))
   have hfold := foldlWith (encA := encA) (encL := encList encA) (encP := encIn)
     (encB := encList encB) (par := id) (list := list) (init := fun _ => [])
@@ -56,7 +56,7 @@ theorem mapWithInput {α β γ : Type} {encA : α ↪ List Bool} {encB : β ↪ 
         apply (hsize (x, a)).trans
         apply Nat.mul_le_mul_left
         apply Nat.pow_le_pow_left
-        simp only [length_encPair]
+        simp only [length_encProd]
         have hx : (encIn x).length ≤ L (encIn x).length := by dsimp [L]; omega
         omega
       apply (length_encList_le encB _ heach).trans

@@ -54,36 +54,47 @@ theorem computableInPolyTime_mulXMod :
 private theorem length_mulXMod_le (g r : List Bool) : (mulXMod g r).length ≤ g.length - 1 :=
   List.length_take_le _ _
 
-/-- The remainder modulo a binary polynomial, by a left fold over the coefficients whose state, the
-current power of `X` and the partial remainder, never exceeds the degree of the modulus. -/
+/-- Modular multiplication scans the multiplier's bits with a bounded shift register
+and a degree-width partial product. The first operand may be supplied at the modulus width. -/
 @[fun_prop]
-theorem computableInPolyTime_modBits :
-    ComputableInPolyTime (fun p : List Bool × List Bool => modBits p.1 p.2)
-      (encProd encBits encBits) encBits := by
+theorem computableInPolyTime_modMulBits :
+    ComputableInPolyTime (fun p : List Bool × List Bool × List Bool => modMulBits p.1 p.2.1 p.2.2)
+      (encProd encBits (encProd encBits encBits)) encBits := by
   have hstep : ComputableInPolyTime
       (fun q : (List Bool × (List Bool × List Bool)) × Bool => modStep q.1.1 q.1.2 q.2)
       (encProd (encProd encBits (encProd encBits encBits)) encBool)
       (encProd encBits encBits) := by
     unfold modStep
     fun_prop
-  have hinit : ComputableInPolyTime (fun p : List Bool × List Bool =>
-      ((true :: List.replicate (p.1.length - 2) false).take (p.1.length - 1),
-        List.replicate (p.1.length - 1) false))
-      (encProd encBits encBits) (encProd encBits encBits) := by
+  have hinit : ComputableInPolyTime (fun p : List Bool × List Bool × List Bool =>
+      (p.2.1, List.replicate (p.1.length - 1) false))
+      (encProd encBits (encProd encBits encBits)) (encProd encBits encBits) := by
     fun_prop
   have h := (foldlWith_spec (encA := encBool) (encL := encBits) (par := Prod.fst)
-    (list := Prod.snd) (step := modStep) (fst encBits encBits) (snd encBits encBits) hinit hstep
-    (fun p _ state => state.1.length ≤ p.1.length - 1 ∧ state.2.length ≤ p.1.length - 1)
-    (fun p => by simp) (fun p consumed state value _ h => by
-      refine ⟨length_mulXMod_le _ _, ?_⟩
+    (list := fun p => p.2.2) (step := modStep) (fst _ _) (by fun_prop) hinit hstep
+    (fun p _ state => state.1.length ≤ max p.1.length p.2.1.length ∧
+      state.2.length ≤ p.1.length - 1)
+    (fun p => by simp) (fun p _ state value _ h => by
+      refine ⟨(length_mulXMod_le _ _).trans (by omega), ?_⟩
       simp only [modStep]
       split_ifs
       · simp only [List.length_zipWith]
         omega
       · exact h.2)
-    (size := fun p => 3 * p.1.length + 1) (.of_forall_le 3 1 fun p => by simp; omega)
-    (fun p consumed state _ h => by simp [encProd_apply]; omega)).1
+    (size := fun p => 3 * (p.1.length + p.2.1.length) + 1)
+    (.of_forall_le 3 1 fun p => by simp; omega)
+    (fun p _ state _ h => by simp [encProd_apply]; omega)).1
   exact (snd encBits encBits).comp h
+
+/-- Reduction is the same scan starting with the degree-width representative of one. -/
+@[fun_prop]
+theorem computableInPolyTime_modBits :
+    ComputableInPolyTime (fun p : List Bool × List Bool => modBits p.1 p.2)
+      (encProd encBits encBits) encBits :=
+  computableInPolyTime_modMulBits.comp
+    (show ComputableInPolyTime (fun p : List Bool × List Bool =>
+      (p.1, (true :: List.replicate (p.1.length - 2) false).take (p.1.length - 1), p.2))
+      (encProd encBits encBits) (encProd encBits (encProd encBits encBits)) from by fun_prop)
 
 /-- The binary digits of a unary natural. -/
 theorem computableInPolyTime_bits_unary :

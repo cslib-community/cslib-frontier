@@ -145,22 +145,22 @@ variable {Q E σ : Type} [Finite Q] [Inhabited E] {encQ : Q ↪ List Bool}
 /-- **The lifted step is computable**, within the bounds of the inner step on the emitted
 event, if any, plus the length of its input. -/
 public theorem lift (tr : Translator Q E)
-    (h : ComputableInO next (encPair encS encE) encS T S) :
-    ComputableInO (tr.lift next) (encPair (encPair encQ encS) encBool) (encPair encQ encS)
-      (fun p => (encPair (encPair encQ encS) encBool p).length +
+    (h : ComputableInO next (encProd encS encE) encS T S) :
+    ComputableInO (tr.lift next) (encProd (encProd encQ encS) encBool) (encProd encQ encS)
+      (fun p => (encProd (encProd encQ encS) encBool p).length +
         (tr.step p.1.1 p.2).2.elim 0 fun e => T (p.1.2, e))
-      (fun p => (encPair (encPair encQ encS) encBool p).length +
+      (fun p => (encProd (encProd encQ encS) encBool p).length +
         (tr.step p.1.1 p.2).2.elim 0 fun e => S (p.1.2, e)) := by
-  have hl (p : (Q × σ) × Bool) : (encPair encQ encBool (p.1.1, p.2)).length ≤
-      (encPair (encPair encQ encS) encBool p).length := by
+  have hl (p : (Q × σ) × Bool) : (encProd encQ encBool (p.1.1, p.2)).length ≤
+      (encProd (encProd encQ encS) encBool p).length := by
     enc_len [List.length_singleton]
-  have h₁ := fst (encPair encQ encS) encBool
-  have hqb := (fst' h₁).prod (snd (encPair encQ encS) encBool)
-  have hstate := ((ComputableInDegree.of_finite (encIn := encPair encQ encBool)
+  have h₁ := fst (encProd encQ encS) encBool
+  have hqb := (fst' h₁).prod (snd (encProd encQ encS) encBool)
+  have hstate := ((ComputableInDegree.of_finite (encIn := encProd encQ encBool)
     (encMid := encQ) fun qb : Q × Bool => (tr.step qb.1 qb.2).1).inO_one).comp hqb
-  have hsome := ((ComputableInDegree.of_finite (encIn := encPair encQ encBool)
+  have hsome := ((ComputableInDegree.of_finite (encIn := encProd encQ encBool)
     (encMid := encBool) fun qb : Q × Bool => (tr.step qb.1 qb.2).2.isSome).inO_one).comp hqb
-  have hevent := ((ComputableInDegree.of_finite (encIn := encPair encQ encBool)
+  have hevent := ((ComputableInDegree.of_finite (encIn := encProd encQ encBool)
     (encMid := encE) fun qb : Q × Bool => (tr.step qb.1 qb.2).2.getD default).inO_one).comp hqb
   have hs := snd' h₁
   refine ((hstate.prod (hsome.ite (h.comp (hs.prod hevent)) hs)).of_enc_eq
@@ -239,7 +239,7 @@ public theorem ComputableInTimeAndSpace.multiPassFold_translate {Q E σ γ ε' �
     {finish : σ → φ} {g : γ → ω} {passes : γ → ℕ} {TI SI : γ → ℕ} {T S : σ × E → ℕ}
     {TPE SPE TPN SPN TC SC TF SF : σ → ℕ}
     (hinit : ComputableInO init encIn encS TI SI)
-    (hnext : ComputableInO next (encPair encS encE) encS T S)
+    (hnext : ComputableInO next (encProd encS encE) encS T S)
     (hpassEmit : ComputableInO passEmit encS encE' TPE SPE)
     (hpassEnd : ComputableInO passEnd encS encS TPN SPN)
     (hcont : ComputableInO cont encS encBool TC SC)
@@ -284,11 +284,11 @@ public theorem ComputableInTimeAndSpace.multiPassFold_translate {Q E σ γ ε' �
     (isEmpty_or_nonempty Q).elim (fun _ => ⟨0, isEmptyElim⟩) fun _ =>
       (Finite.exists_max fun q => (encQ q).length).elim fun _ hq => ⟨_, hq⟩
   -- the parts on the states with the translator
-  have hpre : ComputableInO (fun s : σ => (tr.q₀, s)) encS (encPair encQ encS)
+  have hpre : ComputableInO (fun s : σ => (tr.q₀, s)) encS (encProd encQ encS)
       (fun s => (encS s).length + (encS s).length)
       (fun s => (encS s).length + (encS s).length) :=
     ComputableInO.append (enc₂ := encS) (f₂ := id) (g := fun s => (tr.q₀, s))
-      (encOut := encPair encQ encS)
+      (encOut := encProd encQ encS)
       (.of_linear (.const (encMid := encDelimited encQ) tr.q₀)) (.of_linear (.of_eq fun _ => rfl))
       fun s => by simp
   have hsnd := ComputableInO.snd encQ encS
@@ -300,7 +300,7 @@ public theorem ComputableInTimeAndSpace.multiPassFold_translate {Q E σ γ ε' �
   obtain ⟨cPE, hPE : ComputableInTimeAndSpace (fun p : Q × σ => passEmit p.2)
     (encProd encQ encS) encE' _ _, -⟩ := hpassEmit.comp hsnd
   obtain ⟨cPN, hPN : ComputableInTimeAndSpace (fun p : Q × σ => (tr.q₀, passEnd p.2))
-    (encPair encQ encS) (encPair encQ encS) _ _, -⟩ :=
+    (encProd encQ encS) (encProd encQ encS) _ _, -⟩ :=
     hpre.comp (hpassEnd.comp hsnd)
   obtain ⟨cC, hC : ComputableInTimeAndSpace (fun p : Q × σ => cont p.2)
     (encProd encQ encS) encBool _ _, -⟩ := hcont.comp hsnd
@@ -315,7 +315,7 @@ public theorem ComputableInTimeAndSpace.multiPassFold_translate {Q E σ γ ε' �
     (Nat.lt_or_eq_of_le hi).elim (fun hi => hS x i (by omega) 0 (Nat.zero_le _))
       (fun h => h ▸ hSlast x)
   have hlen (x : γ) (q : Q) (s : σ) (hs : (encS s).length ≤ lMax x) :
-      (encPair encQ encS (q, s)).length ≤ 2 * cQ + 1 + lMax x := by
+      (encProd encQ encS (q, s)).length ≤ 2 * cQ + 1 + lMax x := by
     have := hcQ q
     enc_len
   let st (x : γ) (i j : ℕ) : σ :=
@@ -327,9 +327,9 @@ public theorem ComputableInTimeAndSpace.multiPassFold_translate {Q E σ γ ε' �
       (x : γ) (i : ℕ) (hi : i ≤ passes x) (j : ℕ) (hj : j < (encIn x).length) :
       let qj := (tr.run tr.q₀ ((encIn x).take j)).1
       let sj := st x i (tr.run tr.q₀ ((encIn x).take j)).2.length
-      cN * ((encPair (encPair encQ encS) encBool ((qj, sj), (encIn x)[j])).length +
+      cN * ((encProd (encProd encQ encS) encBool ((qj, sj), (encIn x)[j])).length +
           (tr.step qj (encIn x)[j]).2.elim 0 (fun e => F (sj, e)) + 1) +
-        cE * ((encPair (encPair encQ encS) encBool ((qj, sj), (encIn x)[j])).length + 1) ≤
+        cE * ((encProd (encProd encQ encS) encBool ((qj, sj), (encIn x)[j])).length + 1) ≤
       2 * K * (fMax x + B x + 1) := by
     dsimp only [B]
     have he := tr.elim_le tr.q₀ (encIn x) hj (fun jj e => F (st x i jj, e)) (hfMax x i hi)
@@ -337,7 +337,7 @@ public theorem ComputableInTimeAndSpace.multiPassFold_translate {Q E σ γ ε' �
       (st x i (tr.run tr.q₀ ((encIn x).take j)).2.length)
       (hS x i hi _ (tr.length_run_take_le tr.q₀ (encIn x) j))
     beta_reduce at he ⊢
-    simp only [length_encPair, encBool_apply, List.length_singleton] at hl he ⊢
+    simp only [length_encProd, encBool_apply, List.length_singleton] at hl he ⊢
     exact (Nat.add_le_add
       (Nat.mul_le_mul_left cN (m := fMax x + (4 * cQ + 4 * lMax x + 6) + 1) (by omega))
       (Nat.mul_le_mul_left cE (m := fMax x + (4 * cQ + 4 * lMax x + 6) + 1) (by omega))).trans
@@ -349,10 +349,10 @@ public theorem ComputableInTimeAndSpace.multiPassFold_translate {Q E σ γ ε' �
       (x : γ) (i : ℕ) (hi : i ≤ passes x) :
       let sEnd := st x i (tr.events (encIn x)).length
       let sNext := passState (init x) next passEnd (tr.events (encIn x)) (i + 1)
-      cPE * ((encPair encQ encS ((tr.run tr.q₀ (encIn x)).1, sEnd)).length + FPE sEnd + 1) +
-        cPN * ((encPair encQ encS ((tr.run tr.q₀ (encIn x)).1, sEnd)).length +
+      cPE * ((encProd encQ encS ((tr.run tr.q₀ (encIn x)).1, sEnd)).length + FPE sEnd + 1) +
+        cPN * ((encProd encQ encS ((tr.run tr.q₀ (encIn x)).1, sEnd)).length +
           FPN sEnd + ((encS sNext).length + (encS sNext).length) + 1) +
-        cC * ((encPair encQ encS (tr.q₀, sNext)).length + FC sNext + 1) ≤
+        cC * ((encProd encQ encS (tr.q₀, sNext)).length + FC sNext + 1) ≤
       2 * K * (fMax x + B x + 1) := by
     intro sEnd sNext
     dsimp only [B]
