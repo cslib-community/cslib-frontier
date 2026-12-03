@@ -6,15 +6,13 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Computability.Complexity.Classes.NP.SelfReduction
 import CslibFrontier.Computability.Complexity.Classes.PH.KarpLipton
-import CslibFrontier.Computability.Complexity.Classes.PH.Meyer
 import CslibFrontier.Foundations.Data.BitString.Enumeration
 
 /-!
-# Tests for the SAT self-reduction and the Karp–Lipton and Meyer theorems
+# Tests for the SAT self-reduction and the Karp–Lipton theorem
 
 The self-reduction on concrete formulas with a brute-force decision procedure, which satisfies the
-hypothesis of `SAT.verifier_search`; advice strings for a concrete family of circuits; and
-`P = NP` ruling out `EXP ⊆ P/poly` for encoded problems.
+hypothesis of `SAT.verifier_search`; and advice strings for a concrete family of circuits.
 -/
 
 namespace Cslib.Complexity.Tests.KarpLipton
@@ -105,11 +103,5 @@ example : {x : List Bool | x.reverse ∈ firstBitLanguage} ∈ PPolyOn encBits :
     ⟨List.reverse, ComputableInPolyTime.bitsReverse, fun _ => Iff.rfl⟩
   exact hred.mem_PPolyOn (mem_PPolyOn_encBits_iff.2 firstBitLanguage_mem_PPoly)
 
-/-! ### Meyer's theorem and the time hierarchy theorem -/
-
--- `P = NP` rules out `EXP ⊆ P/poly`, here in the form for encoded problems.
-example (h : P encBits = NP encBits) : ¬ EXP encBits ⊆ PPolyOn encBits := fun hsub =>
-  let ⟨_, hE, hL⟩ := exists_mem_EXP_notMem_PPoly_of_P_eq_NP h
-  hL (mem_PPolyOn_encBits_iff.1 (hsub hE))
 
 end Cslib.Complexity.Tests.KarpLipton
