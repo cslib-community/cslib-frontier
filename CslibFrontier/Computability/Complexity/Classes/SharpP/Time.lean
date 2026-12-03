@@ -8,7 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Machine
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.AcceptCount
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Bounds
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Characterization
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.ChoiceTable
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ReplayVerdict
 import CslibFrontier.Foundations.Data.Nat.AffineBound
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 
@@ -36,6 +40,9 @@ is distinct from a count of freely padded fair-coin strings.
 * `Cslib.Complexity.mem_SharpTIME`: the fixed-machine and exact terminal-count contract.
 * `Cslib.Complexity.SharpTIME_mono`: larger sufficient clocks preserve membership and counts.
 * `Cslib.Complexity.SharpTIME_mono_of_le_mul_add`: constant factors of the clock are absorbed.
+* `Cslib.Complexity.exists_choiceTable_of_mem_SharpTIME`: a count-preserving binary replay.
+* `Cslib.Complexity.exists_verifier_of_mem_SharpTIME`: a linear-time verifier at every sufficient
+  certificate length.
 * `Cslib.Complexity.SharpTIME_pow_mono`: polynomial slices are monotone in the degree.
 * `Cslib.Complexity.SharpTIME.subset_SharpP`: every polynomial-time slice belongs to `SharpP`.
 * `Cslib.Complexity.mem_SharpP_iff_exists_mem_SharpTIME`: their union is exactly `SharpP`.
@@ -50,7 +57,7 @@ public section
 
 namespace Cslib.Complexity
 
-open _root_.Turing
+open _root_.Turing _root_.Turing.MultiTapeTM
 
 variable {α : Type}
 
@@ -105,6 +112,39 @@ theorem SharpTIME_pow_mono {d D : ℕ} (h : d ≤ D) :
       · simp
       · simp [Nat.zero_pow hd]
     · simpa only [one_mul] using (Nat.pow_le_pow_right hn h).trans (Nat.le_succ _)
+
+/-- At every sufficiently large binary horizon, one fixed choice table has exactly the native
+terminal count. The table keeps transition occurrences distinct and forces a unique continuation
+after halting. -/
+theorem exists_choiceTable_of_mem_SharpTIME (hf : f ∈ SharpTIME enc t) :
+    ∃ (c k : ℕ) (State : Type) (_ : Finite State) (table : MultiTapePTM k Bool State),
+      ∀ a length, c * t (enc a).length + c ≤ length → table.acceptCount (enc a) length = f a := by
+  obtain ⟨c₁, c₂, k, State, hfinite, machine, _, hm⟩ := hf
+  obtain ⟨width, hwidth, hcodes⟩ := machine.exists_branchWidth
+  refine ⟨(c₁ + c₂) * width, _, _, inferInstance,
+    MultiTapeCTM.CountingChoice.table hwidth machine, ?_⟩
+  intro a length hl
+  obtain ⟨hhalt, hcount⟩ := hm a
+  have htime : c₁ * t (enc a).length + c₂ ≤ (c₁ + c₂) * t (enc a).length + (c₁ + c₂) :=
+    Nat.add_le_add (Nat.mul_le_mul_right _ (Nat.le_add_right _ _)) (Nat.le_add_left _ _)
+  have hle : (c₁ * t (enc a).length + c₂) * width ≤ length := by
+    refine (Nat.mul_le_mul_right _ htime).trans ?_
+    convert hl using 1
+    ring
+  exact (MultiTapeCTM.CountingChoice.acceptCount_table_of_halts hwidth machine (enc a)
+    (hcodes (enc a)) hhalt hle).trans hcount
+
+/-- A time-bounded native count has a deterministic verifier that is linear in the encoded
+input–certificate pair. At every certificate length above the affine threshold, there is
+exactly one accepted certificate per accepting terminal branch. -/
+theorem exists_verifier_of_mem_SharpTIME (hf : f ∈ SharpTIME enc t) :
+    ∃ (V : α × List Bool → Bool) (c : ℕ),
+      MultiTapeTM.ComputableInO V (encProd enc encBits) encBool
+        (fun p => (encProd enc encBits p).length) (fun p => (encProd enc encBits p).length) ∧
+      ∀ a length, c * t (enc a).length + c ≤ length → acceptCount V a length = f a := by
+  obtain ⟨c, _, _, hfinite, table, hcount⟩ := exists_choiceTable_of_mem_SharpTIME hf
+  exact ⟨fun p => decide (table.runClosedCoins p.2 (enc p.1) = [true]), c,
+    MultiTapePTM.computableInO_decide_runClosedCoins table, hcount⟩
 
 /-- A polynomial-time accepting-path counter belongs to the existing verifier-defined `#P`.
 This is the forward native-machine correspondence, with its affine polynomial clock. -/
