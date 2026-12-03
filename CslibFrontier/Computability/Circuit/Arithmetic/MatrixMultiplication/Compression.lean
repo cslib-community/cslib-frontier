@@ -92,9 +92,9 @@ private theorem width_bounds {w : ℕ} (hw : 2 ≤ w) :
     w ≤ Nat.clog 2 (listBits w) ∧ Nat.clog 2 (listBits w) ≤ w ^ 2 ∧
     listBits w ≤ (2 ^ w) ^ 2 := by
   have h : 2 * w ≤ 2 ^ w := by
-    induction w, hw using Nat.le_induction with
-    | base => norm_num
-    | succ k hk ih => rw [pow_succ]; lia
+    have hpred := Nat.lt_two_pow_self (n := w - 1)
+    rw [← Nat.two_pow_pred_add_two_pow_pred (by lia : 0 < w)]
+    lia
   have hbits : listBits w ≤ (2 ^ w) ^ 2 := by
     simpa only [sq] using Nat.mul_le_mul_left (2 ^ w) h
   refine ⟨?_, ?_, hbits⟩
@@ -154,10 +154,12 @@ private theorem compression_saves {w h e m γ σ b : ℝ} (hw : 1 ≤ w)
       rw [mul_left_comm, ← Real.rpow_add hw', show b + -(2 * b) = -b by ring]
 
 /-- Conditional fixed-width comparison from [OpenAI2026MatrixExponentNineFourths, Proposition
-2.3]. The premises are the one-step tensor-power compression estimate below `9/4` and the
-strict joint element-distinctness volume lower bound for `1 ≤ t ≤ 2 ^ w`. The theorem constructs
-the sorting seed and verifies the hypotheses of every compression in a fixed, positive number
-of rounds. -/
+2.3]. Here `omega K` is the exponent for division-free circuits computing formal polynomial
+identities. The paper also allows division by a nonzero rational function. The one-step
+tensor-power compression estimate below `9/4` and the strict joint element-distinctness volume
+lower bound for `1 ≤ t ≤ 2 ^ w` remain open in
+[#9127](https://github.com/cslib-community/cslib-frontier/issues/9127). From these premises the
+theorem constructs the sorting seed and verifies every compression in a fixed number of rounds. -/
 public theorem nine_quarters_le_omega_of_network_bounds (K : Type) [Field K]
     (compress : omega K < 9 / 4 → HasTensorPowerCompression K)
     (hard : ∃ σ : ℝ, 0 < σ ∧ ∀ᶠ w : ℕ in atTop, ∀ t : ℕ, 0 < t → t ≤ 2 ^ w →
