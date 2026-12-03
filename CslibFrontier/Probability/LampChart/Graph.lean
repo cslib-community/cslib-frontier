@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Probability.HashChain
 public import Mathlib.Algebra.Group.Fin.Basic
 public import Mathlib.Basic.Real.Basic
+public import Mathlib.Tactic.DeriveFintype
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -46,11 +47,8 @@ negative) when the reports are typical. In the paper `cf = log₂(1/δ)`, `cb = 
 * `Cslib.Probability.LampChart.adj_symm`, `Cslib.Probability.LampChart.cost_symm`: the graph is
   undirected.
 * `Cslib.Probability.LampChart.reflTransGen_adj`: the graph is connected.
-* `Cslib.Probability.LampChart.cost_le_cS_of_fst_eq` and
-  `Cslib.Probability.LampChart.cost_le_cS_of_lamp` bound chart and lamp moves by the chart cost.
-* `Cslib.Probability.LampChart.cost_le_cb_of_agreeOff` bounds a change within one batch.
-* `Cslib.Probability.LampChart.cost_of_oneBit` and `Cslib.Probability.LampChart.cost_of_list`
-  give the exact costs of a single report bit and a listed lamp increment.
+* `Cslib.Probability.LampChart.cost_add_chain_word`: adding a nonzero word at a lamp costs
+  `cl` when the chart records that word's typical reports.
 
 ## References
 
@@ -73,20 +71,24 @@ abbrev Batch (n : ℕ) (r : ℕ → ℕ) (a : ℕ) : Type := Fin (r a) → Fin n
 abbrev Reports (r : ℕ → ℕ) (P : ℕ) : Type := ∀ a : Fin P, Fin (r a) → Bool
 
 /-- A state: an array of `M` lamp values in the words, a chart and its reports. -/
-abbrev State (n : ℕ) (r : ℕ → ℕ) (ι : Type) (P M : ℕ) : Type :=
-  (Fin M → Batch n r 0) × (Fin P → ι) × Reports r P
-
-/-- The layout chosen at each stage of a lamp state. -/
-abbrev State.chart (state : State n r ι P M) : Fin P → ι := state.2.1
-
-/-- The bit strings recorded at each stage of a lamp state. -/
-abbrev State.reports (state : State n r ι P M) : Reports r P := state.2.2
+@[ext] structure State (n : ℕ) (r : ℕ → ℕ) (ι : Type) (P M : ℕ) where
+  /-- The word displayed at each lamp. -/
+  lamps : Fin M → Batch n r 0
+  /-- The layout chosen at each stage. -/
+  chart : Fin P → ι
+  /-- The bit strings recorded at each stage. -/
+  reports : Reports r P
+  deriving DecidableEq, Fintype
 
 variable (σ : ∀ a, Batch n r a → Batch n r (a + 1)) (rep : ∀ a, ι → Batch n r a → Fin (r a) → Bool)
 
 /-- The *list* of a chart and reports: the words whose successive batches give these reports. -/
 @[expose] def list (θ : Fin P → ι) (h : Reports r P) : Finset (Batch n r 0) :=
   univ.filter fun w => ∀ a : Fin P, rep a (θ a) (HashChain.chain σ w a) = h a
+
+/-- A word belongs to the list determined by its own chain reports. -/
+theorem mem_list_chain (θ : Fin P → ι) (x : Batch n r 0) :
+    x ∈ list σ rep θ (fun a => rep a (θ a) (HashChain.chain σ x a)) := by simp [list]
 
 variable {σ rep}
 
@@ -110,26 +112,31 @@ variable {σ rep}
 /-- **Adjacency**: distinct states with the same array, or with the same chart and reports and
 arrays differing in one lamp. -/
 @[expose] def Adj (u v : State n r ι P M) : Prop :=
-  u ≠ v ∧ (u.1 = v.1 ∨ (u.2 = v.2 ∧ ∃ j, OneLamp j u.1 v.1))
+  u ≠ v ∧ (u.lamps = v.lamps ∨
+    (u.chart = v.chart ∧ u.reports = v.reports ∧ ∃ j, OneLamp j u.lamps v.lamps))
 
 section Cost
 
-variable [DecidableEq ι] (σ rep)
+variable (σ rep)
   (typ : ∀ a, ι → (Fin (r a) → Bool) → Prop)
   (cf cb cS cl : ℝ)
+
+/-- A lamp move whose increment or inverse lies in the list of its typical reports. -/
+@[expose] def ListedMove (u v : State n r ι P M) : Prop :=
+  u.chart = v.chart ∧ u.reports = v.reports ∧ Typical typ u.chart u.reports ∧
+    ∃ j, OneLamp j u.lamps v.lamps ∧
+      (v.lamps j - u.lamps j ∈ list σ rep u.chart u.reports ∨
+        u.lamps j - v.lamps j ∈ list σ rep u.chart u.reports)
 
 open Classical in
 /-- **The cost** of a pair of states: `cf` for one report bit, `cb` inside one batch, `cS` for
 other changes of the chart and reports or of one lamp, and `cl` for a lamp increment from the
 list of typical reports. -/
 @[expose] noncomputable def cost (u v : State n r ι P M) : ℝ :=
-  if u.1 = v.1 then
+  if u.lamps = v.lamps then
     (if OneBit u.chart v.chart u.reports v.reports then cf
       else if ∃ a, AgreeOff a u.chart v.chart u.reports v.reports then cb else cS)
-  else if u.2 = v.2 ∧ Typical typ u.chart u.reports ∧
-      ∃ j, OneLamp j u.1 v.1 ∧ (v.1 j - u.1 j ∈ list σ rep u.chart u.reports ∨
-        u.1 j - v.1 j ∈ list σ rep u.chart u.reports) then cl
-  else cS
+  else if ListedMove σ rep typ u v then cl else cS
 
 end Cost
 
@@ -155,47 +162,37 @@ theorem oneLamp_symm {j : Fin M} {g g' : Fin M → Batch n r 0} (H : OneLamp j g
     OneLamp j g' g := fun i hi => (H i hi).symm
 
 theorem adj_symm {u v : State n r ι P M} (H : Adj u v) : Adj v u := by
-  obtain ⟨hne, h | ⟨h2, j, hj⟩⟩ := H
+  obtain ⟨hne, h | ⟨hθ, hr, j, hj⟩⟩ := H
   · exact ⟨Ne.symm hne, Or.inl h.symm⟩
-  · exact ⟨Ne.symm hne, Or.inr ⟨h2.symm, j, oneLamp_symm hj⟩⟩
+  · exact ⟨Ne.symm hne, Or.inr ⟨hθ.symm, hr.symm, j, oneLamp_symm hj⟩⟩
 
 theorem adj_irrefl (u : State n r ι P M) : ¬Adj u u := fun h => h.1 rfl
 
 section CostLemmas
 
-variable [DecidableEq ι] {typ : ∀ a, ι → (Fin (r a) → Bool) → Prop}
+variable {typ : ∀ a, ι → (Fin (r a) → Bool) → Prop}
   {cf cb cS cl : ℝ}
+
+private theorem listedMove_symm {u v : State n r ι P M} (h : ListedMove σ rep typ u v) :
+    ListedMove σ rep typ v u := by
+  obtain ⟨hθ, hr, ht, j, hj, hl⟩ := h
+  exact ⟨hθ.symm, hr.symm, hθ ▸ hr ▸ ht, j, oneLamp_symm hj, hθ ▸ hr ▸ hl.symm⟩
 
 theorem cost_symm (u v : State n r ι P M) :
     cost σ rep typ cf cb cS cl u v = cost σ rep typ cf cb cS cl v u := by
   classical
   unfold cost
-  by_cases hg : u.1 = v.1
-  · simp only [hg, ↓reduceIte]
-    have h1 : OneBit u.2.1 v.2.1 u.2.2 v.2.2 ↔ OneBit v.2.1 u.2.1 v.2.2 u.2.2 :=
+  by_cases hg : u.lamps = v.lamps
+  · have h₁ : OneBit u.chart v.chart u.reports v.reports ↔
+        OneBit v.chart u.chart v.reports u.reports :=
       ⟨oneBit_symm, oneBit_symm⟩
-    have h2 : (∃ a, AgreeOff a u.2.1 v.2.1 u.2.2 v.2.2) ↔ ∃ a, AgreeOff a v.2.1 u.2.1 v.2.2 u.2.2 :=
-      ⟨fun ⟨a, ha⟩ => ⟨a, agreeOff_symm ha⟩, fun ⟨a, ha⟩ => ⟨a, agreeOff_symm ha⟩⟩
-    simp only [h1, h2]
-  · simp only [hg, Ne.symm hg, ↓reduceIte]
-    by_cases hθ : u.2 = v.2
-    · have e1 : u.2.1 = v.2.1 := congrArg Prod.fst hθ
-      have e2 : u.2.2 = v.2.2 := congrArg Prod.snd hθ
-      have : (u.2 = v.2 ∧ Typical typ u.2.1 u.2.2 ∧ ∃ j, OneLamp j u.1 v.1 ∧
-          (v.1 j - u.1 j ∈ list σ rep u.2.1 u.2.2 ∨ u.1 j - v.1 j ∈ list σ rep u.2.1 u.2.2)) ↔
-          (v.2 = u.2 ∧ Typical typ v.2.1 v.2.2 ∧ ∃ j, OneLamp j v.1 u.1 ∧
-          (u.1 j - v.1 j ∈ list σ rep v.2.1 v.2.2 ∨ v.1 j - u.1 j ∈ list σ rep v.2.1 v.2.2)) := by
-        rw [e1, e2]
-        exact ⟨fun ⟨h0, h1, j, hj, hl⟩ => ⟨h0.symm, h1, j, oneLamp_symm hj, hl.symm⟩,
-          fun ⟨h0, h1, j, hj, hl⟩ => ⟨h0.symm, h1, j, oneLamp_symm hj, hl.symm⟩⟩
-      simp only [this]
-    · have h1 : ¬(u.2 = v.2 ∧ Typical typ u.2.1 u.2.2 ∧ ∃ j, OneLamp j u.1 v.1 ∧
-          (v.1 j - u.1 j ∈ list σ rep u.2.1 u.2.2 ∨ u.1 j - v.1 j ∈ list σ rep u.2.1 u.2.2)) :=
-        fun h => hθ h.1
-      have h2 : ¬(v.2 = u.2 ∧ Typical typ v.2.1 v.2.2 ∧ ∃ j, OneLamp j v.1 u.1 ∧
-          (u.1 j - v.1 j ∈ list σ rep v.2.1 v.2.2 ∨ v.1 j - u.1 j ∈ list σ rep v.2.1 v.2.2)) :=
-        fun h => hθ h.1.symm
-      simp only [h1, h2, ↓reduceIte]
+    have h₂ : (∃ a, AgreeOff a u.chart v.chart u.reports v.reports) ↔
+        ∃ a, AgreeOff a v.chart u.chart v.reports u.reports :=
+      exists_congr fun _ => ⟨agreeOff_symm, agreeOff_symm⟩
+    simp only [hg, ↓reduceIte, h₁, h₂]
+  · have hl : ListedMove σ rep typ u v ↔ ListedMove σ rep typ v u :=
+        ⟨listedMove_symm, listedMove_symm⟩
+    simp only [hg, Ne.symm hg, ↓reduceIte, hl]
 
 end CostLemmas
 
@@ -205,9 +202,9 @@ end CostLemmas
 private def mixArr (k : ℕ) (g g' : Fin M → Batch n r 0) : Fin M → Batch n r 0 :=
   fun i => if (i : ℕ) < k then g' i else g i
 
-private theorem reflTransGen_mixArr (τ : (Fin P → ι) × Reports r P) (g g' : Fin M → Batch n r 0) :
+private theorem reflTransGen_mixArr (θ : Fin P → ι) (h : Reports r P) (g g' : Fin M → Batch n r 0) :
     ∀ k, Relation.ReflTransGen (Adj (n := n) (r := r) (ι := ι) (P := P) (M := M))
-      (g, τ) (mixArr k g g', τ) := by
+      ⟨g, θ, h⟩ ⟨mixArr k g g', θ, h⟩ := by
   intro k
   induction k with
   | zero =>
@@ -223,81 +220,84 @@ private theorem reflTransGen_mixArr (τ : (Fin P → ι) × Reports r P) (g g' :
         have h1 : (i : ℕ) < k := by omega
         have h2 : (i : ℕ) < k + 1 := by omega
         simp only [mixArr, h1, h2, ↓reduceIte]
-      refine ih.tail ⟨fun h => he (congrArg Prod.fst h), Or.inr ⟨rfl, ⟨k, hk⟩, fun i hi => ?_⟩⟩
+      refine ih.tail ⟨fun h => he (congrArg State.lamps h),
+        Or.inr ⟨rfl, rfl, ⟨k, hk⟩, fun i hi => ?_⟩⟩
       have hik : (i : ℕ) ≠ k := fun h => hi (Fin.ext h)
       simp only [mixArr]
-      by_cases h1 : (i : ℕ) < k
-      · have h2 : (i : ℕ) < k + 1 := by omega
-        simp only [h1, h2, ↓reduceIte]
-      · have h2 : ¬(i : ℕ) < k + 1 := by omega
-        simp only [h1, h2, ↓reduceIte]
+      split_ifs <;> first | rfl | omega
 
 /-- **The graph is connected.** -/
 theorem reflTransGen_adj (u v : State n r ι P M) : Relation.ReflTransGen Adj u v := by
-  have h1 : Relation.ReflTransGen Adj u (v.1, u.2) := by
-    have := reflTransGen_mixArr u.2 u.1 v.1 M
-    have hM : mixArr M u.1 v.1 = v.1 := funext fun i => by simp [mixArr, i.isLt]
-    rwa [hM] at this
-  by_cases h : u.2 = v.2
-  · rwa [h] at h1
-  · exact h1.tail ⟨fun e => h (by simpa using congrArg Prod.snd e), Or.inl rfl⟩
+  let mid : State n r ι P M := { u with lamps := v.lamps }
+  have h₁ : Relation.ReflTransGen Adj u mid := by
+    have hM : mixArr M u.lamps v.lamps = v.lamps := funext fun i => by simp [mixArr, i.isLt]
+    simpa only [hM, mid] using reflTransGen_mixArr u.chart u.reports u.lamps v.lamps M
+  by_cases h : mid = v
+  · rwa [← h]
+  · exact h₁.tail ⟨h, Or.inl rfl⟩
 
 /-- The reference state of an array: a fixed chart and the zero reports. -/
 @[expose] def ref (θ₀ : Fin P → ι) (g : Fin M → Batch n r 0) : State n r ι P M :=
-  (g, θ₀, fun _ _ => false)
+  ⟨g, θ₀, fun _ _ => false⟩
 
 /-! ### The costs of the moves -/
 
 section Moves
 
-variable [DecidableEq ι] {typ : ∀ a, ι → (Fin (r a) → Bool) → Prop}
+variable {typ : ∀ a, ι → (Fin (r a) → Bool) → Prop}
   {cf cb cS cl : ℝ}
 
-/-- Every change of the chart and the reports costs at most `cS`. -/
-theorem cost_le_cS_of_fst_eq (hfb : cf ≤ cS) (hbS : cb ≤ cS) {u v : State n r ι P M}
-    (h : u.1 = v.1) : cost σ rep typ cf cb cS cl u v ≤ cS := by
+/-- Every pair of states has cost at most the largest move cost `cS`. -/
+theorem cost_le_cS (hfS : cf ≤ cS) (hbS : cb ≤ cS) (hlS : cl ≤ cS) (u v : State n r ι P M) :
+    cost σ rep typ cf cb cS cl u v ≤ cS := by
   unfold cost
-  simp only [h, ↓reduceIte]
-  split_ifs <;> linarith
+  split_ifs <;> first | assumption | rfl
+
+/-- Resetting a state to the reference chart never incurs a lamp-increment cost. -/
+theorem cost_ref_le (hfS : cf ≤ cS) (hbS : cb ≤ cS) (θ₀ : Fin P → ι) (u : State n r ι P M) :
+    cost σ rep typ cf cb cS cl u (ref θ₀ u.lamps) ≤ cS := by
+  unfold cost
+  rw [ite_eq_left (show u.lamps = (ref θ₀ u.lamps).lamps from rfl)]
+  split_ifs <;> first | assumption | rfl
 
 /-- A change inside the batch `a` costs at most `cb`. -/
-theorem cost_le_cb_of_agreeOff (hfb : cf ≤ cb) {u v : State n r ι P M} (h : u.1 = v.1) {a : Fin P}
-    (ha : AgreeOff a u.chart v.chart u.reports v.reports) :
+theorem cost_le_cb_of_agreeOff (hfb : cf ≤ cb) {u v : State n r ι P M} (h : u.lamps = v.lamps)
+    {a : Fin P} (ha : AgreeOff a u.chart v.chart u.reports v.reports) :
     cost σ rep typ cf cb cS cl u v ≤ cb := by
   unfold cost
-  simp only [h, ↓reduceIte, show ∃ a, AgreeOff a u.2.1 v.2.1 u.2.2 v.2.2 from ⟨a, ha⟩]
+  simp only [h, ↓reduceIte, show ∃ a, AgreeOff a u.chart v.chart u.reports v.reports from ⟨a, ha⟩]
   split_ifs <;> linarith
 
 /-- A single report bit costs `cf`. -/
-theorem cost_of_oneBit {u v : State n r ι P M} (h : u.1 = v.1)
+theorem cost_of_oneBit {u v : State n r ι P M} (h : u.lamps = v.lamps)
     (hb : OneBit u.chart v.chart u.reports v.reports) : cost σ rep typ cf cb cS cl u v = cf := by
   unfold cost
   simp only [h, hb, ↓reduceIte]
 
-/-- A change of one lamp costs at most `cS`. -/
-theorem cost_le_cS_of_lamp (hlS : cl ≤ cS) {u v : State n r ι P M} (h : u.1 ≠ v.1) :
-    cost σ rep typ cf cb cS cl u v ≤ cS := by
-  unfold cost
-  simp only [h, ↓reduceIte]
-  split_ifs <;> linarith
+/-- A listed increment or its inverse costs `cl` when the lamp arrays differ. -/
+theorem cost_of_list {u v : State n r ι P M} (h : u.lamps ≠ v.lamps)
+    (hl : ListedMove σ rep typ u v) : cost σ rep typ cf cb cS cl u v = cl := by simp [cost, h, hl]
 
-/-- An increment from the list of typical reports costs `cl`. -/
-theorem cost_of_list {u v : State n r ι P M} (h : u.1 ≠ v.1) (h2 : u.2 = v.2)
-    (ht : Typical typ u.chart u.reports) {j : Fin M} (hj : OneLamp j u.1 v.1)
-    (hl : v.1 j - u.1 j ∈ list σ rep u.chart u.reports) : cost σ rep typ cf cb cS cl u v = cl := by
-  have hc : u.2 = v.2 ∧ Typical typ u.2.1 u.2.2 ∧ ∃ j, OneLamp j u.1 v.1 ∧
-      (v.1 j - u.1 j ∈ list σ rep u.2.1 u.2.2 ∨ u.1 j - v.1 j ∈ list σ rep u.2.1 u.2.2) :=
-    ⟨h2, ht, j, hj, Or.inl hl⟩
-  unfold cost
-  simp only [h, ↓reduceIte]
-  exact ite_eq_left_of_eq_true _ _ (eq_true hc)
+/-- Adding a nonzero word to one lamp costs `cl` under its own typical chain reports. -/
+theorem cost_add_chain_word [NeZero n] (g : Fin M → Batch n r 0) (θ : Fin P → ι) (j : Fin M)
+    (x : Batch n r 0) (hx : x ≠ 0)
+    (ht : ∀ a : Fin P, typ a (θ a) (rep a (θ a) (HashChain.chain σ x a))) :
+    let h : Reports r P := fun a => rep a (θ a) (HashChain.chain σ x a)
+    cost σ rep typ cf cb cS cl (M := M) ⟨g, θ, h⟩ ⟨Function.update g j (g j + x), θ, h⟩ = cl := by
+  apply cost_of_list
+  · intro he
+    exact hx (by simpa using (congrFun he j).symm)
+  · refine ⟨rfl, rfl, ht, j, (fun i hi => (Function.update_of_ne hi _ _).symm), Or.inl ?_⟩
+    simpa using mem_list_chain σ rep θ x
 
 /-- **The costs of the edges lie in `[1, cS]`** when `1 ≤ cf ≤ cb ≤ cS` and `1 ≤ cl ≤ cS`. -/
 theorem one_le_cost_le (h1f : 1 ≤ cf) (hfb : cf ≤ cb) (hbS : cb ≤ cS) (h1l : 1 ≤ cl)
     (hlS : cl ≤ cS) (u v : State n r ι P M) :
     1 ≤ cost σ rep typ cf cb cS cl u v ∧ cost σ rep typ cf cb cS cl u v ≤ cS := by
-  unfold cost
-  split_ifs <;> constructor <;> linarith
+  constructor
+  · unfold cost
+    split_ifs <;> linarith
+  · exact cost_le_cS (hfb.trans hbS) hbS hlS u v
 
 end Moves
 
