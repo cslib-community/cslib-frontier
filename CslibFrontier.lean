@@ -11128,6 +11128,7 @@ public import CslibFrontier.Foundations.Order.FiniteFixedPoint
 public import CslibFrontier.GameTheory.RandomAssignment.Basic
 public import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple.Composition
 public import CslibFrontier.Computability.Circuit.KernelVector
+public import CslibFrontier.Foundations.Algebra.Module.TwoRepresentations
 public import CslibFrontier.Computability.Circuit.Frontier.Linear.Unconditional
 public import CslibFrontier.Computability.PolyTime.CSP.DistinctVars
 public import CslibFrontier.Computability.Complexity.Classes.Time.BoundedExists
