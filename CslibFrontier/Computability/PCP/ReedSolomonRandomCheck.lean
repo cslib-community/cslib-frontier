@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.ReedSolomonProofTree
 public import CslibFrontier.Languages.Probabilistic.Basic
+public import CslibFrontier.Languages.Probabilistic.QueryCount
 import Mathlib.FieldTheory.Finiteness
+import Mathlib.Data.Nat.Log
 
 /-!
 # Randomized checking of additive Reed–Solomon proof trees
@@ -61,6 +63,82 @@ decreasing_by
   · rw [show finrank (ZMod 2) (split.rowSpace label) = _ from hrows label]
     omega
   · rw [show finrank (ZMod 2) split.columnSpace = _ from hcolumns]
+    omega
+
+private theorem uniform_cost {α : Type} [Fintype α] [Nonempty α] :
+    OracleComp.IsCostBounded (fun q => Nat.clog 2 (q + 1)) (ProbComp.uniform α)
+      (Nat.clog 2 (Fintype.card α)) := by
+  unfold ProbComp.uniform
+  rw [PFunctor.FreeM.map_eq_map, OracleComp.isCostBounded_map_iff]
+  simpa only [ProbComp.unifFin, Nat.sub_add_cancel Fintype.card_pos] using
+    (OracleComp.IsCostBounded.query (spec := unifSpec)
+      (cost := fun q => Nat.clog 2 (q + 1)) (Fintype.card α - 1))
+
+private theorem uniform_submodule_cost {G : Type} [Field G] [Algebra (ZMod 2) G]
+    (S : Submodule (ZMod 2) G) [FiniteDimensional (ZMod 2) S] [Fintype S] :
+    OracleComp.IsCostBounded (fun q => Nat.clog 2 (q + 1)) (ProbComp.uniform S)
+      (finrank (ZMod 2) S) := by
+  have hcard : Fintype.card S = 2 ^ finrank (ZMod 2) S := by
+    rw [← Nat.card_eq_fintype_card, Module.natCard_eq_pow_finrank (K := ZMod 2), Nat.card_zmod]
+  simpa only [hcard, Nat.clog_pow 2 _ (by decide : 1 < 2)] using (uniform_cost (α := S))
+
+private theorem child_clog_lt {k d : ℕ} (hk : 7 ≤ k) (hd : d ≤ k / 2 + 3) :
+    Nat.clog 2 (d - 5) + 1 ≤ Nat.clog 2 (k - 5) := by
+  rw [Nat.clog_of_two_le (by decide : 1 < 2) (show 2 ≤ k - 5 by omega)]
+  exact Nat.add_le_add_right (Nat.clog_mono_right 2 (by omega)) _
+
+/-- In the finite-uniform sampling interface, charging a draw of size `q + 1` its
+binary index width costs at most `k + 4 * clog₂(k - 5)` along any path, where
+`k` is the input dimension. All draws are over powers of two. -/
+theorem isCostBounded_sampler {G : Type} [Field G] [Algebra (ZMod 2) G]
+    [FiniteDimensional (ZMod 2) G] (bases : ReedSolomonBases G) (L : Submodule (ZMod 2) G) :
+    OracleComp.IsCostBounded (fun q => Nat.clog 2 (q + 1)) (sampler bases L)
+      (finrank (ZMod 2) L + 4 * Nat.clog 2 (finrank (ZMod 2) L - 5)) := by
+  classical
+  rw [sampler]
+  split
+  · exact .pure _ _
+  next hsmall =>
+    let k := finrank (ZMod 2) L
+    have hk : 7 ≤ k := by omega
+    let split := reedSolomonSplitOfSubmodule bases L hk
+    let : Finite G := Module.finite_of_finite (ZMod 2)
+    let := Fintype.ofFinite split.rowLabels
+    let := Fintype.ofFinite split.columnLabels
+    let v : Fin k → G := Subtype.val ∘ bases L
+    have hv : LinearIndependent (ZMod 2) v :=
+      (bases L).linearIndependent.map' L.subtype (Submodule.ker_subtype L)
+    obtain ⟨hrowLabels, hcolLabels⟩ := finrank_reedSolomonSplitOfBasis_labels v hv (by omega)
+    obtain ⟨_, _, _, _, hrows, hcolumns⟩ :=
+      reedSolomon_row_column_domains_of_basis v hv (by omega)
+    let hrows' (label : G) : finrank (ZMod 2) (split.rowSpace label) = k / 2 + 3 := hrows label
+    let hcolumns' : finrank (ZMod 2) split.columnSpace = k - k / 2 := hcolumns
+    have hb : OracleComp.IsCostBounded (fun q => Nat.clog 2 (q + 1)) (ProbComp.uniform Bool) 1 :=
+      uniform_cost
+    simp only [PFunctor.FreeM.bind_eq_bind]
+    rw [show k + 4 * Nat.clog 2 (k - 5) = 1 + (k + 4 * Nat.clog 2 (k - 5) - 1) by omega]
+    refine hb.bind fun row => ?_
+    cases row
+    · simp only [Bool.false_eq_true, ite_false]
+      have hc := uniform_submodule_cost split.columnLabels
+      refine (hc.bind fun x => (OracleComp.isCostBounded_map_iff _ _ _).mpr
+        (isCostBounded_sampler bases split.columnSpace)).mono ?_
+      rw [show finrank (ZMod 2) split.columnLabels = _ from hcolLabels, hcolumns']
+      have hc := child_clog_lt hk (d := k - k / 2) (by omega)
+      omega
+    · simp only [ite_true]
+      have hr := uniform_submodule_cost split.rowLabels
+      refine (hr.bind fun label => ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+        (isCostBounded_sampler bases (split.rowSpace label))).mono
+        (show _ ≤ k / 2 + 3 + 4 * Nat.clog 2 (k / 2 + 3 - 5) by rw [hrows' label])).mono ?_
+      rw [show finrank (ZMod 2) split.rowLabels = _ from hrowLabels]
+      have hr := child_clog_lt hk (d := k / 2 + 3) le_rfl
+      omega
+termination_by finrank (ZMod 2) L
+decreasing_by
+  · rw [hcolumns']
+    omega
+  · rw [hrows' label]
     omega
 
 /-- The law of the recursive fair-branch and uniform-label sampler. -/
