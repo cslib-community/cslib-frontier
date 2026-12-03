@@ -91,6 +91,18 @@ private theorem exists_eval_eq_of_coeff_degree_lt {q : F[X]} (hq : 0 < q.natDegr
     | succ i => simpa only [coeff_add, coeff_X_mul, coeff_C_succ, add_zero] using hcoeff i
 termination_by p.natDegree
 
+/-- Substitution into the second variable scales the degree cutoff by `q.natDegree`
+when all first-variable coefficients have degree below `q.degree`. -/
+theorem degree_eval_lt_mul_iff {q : F[X]} (hq : 0 < q.natDegree) (Q : F[X][Y])
+    (hcoeff : ∀ i, (Q.coeff i).degree < q.degree) (k : ℕ) :
+    (Q.eval q).degree < ↑(q.natDegree * k) ↔ Q.degree < ↑k := by
+  by_cases hz : Q = 0
+  · simp only [hz, eval_zero, degree_zero, Nat.cast_withBot, WithBot.bot_lt_coe]
+  obtain ⟨heval, hdiv⟩ := eval_ne_zero_and_natDegree_div hq Q hz hcoeff
+  simp only [degree_eq_natDegree heval, degree_eq_natDegree hz, Nat.cast_withBot,
+    WithBot.coe_lt_coe]
+  rw [← hdiv, Nat.div_lt_iff_lt_mul hq, Nat.mul_comm k]
+
 /-- The representation `p(X) = Q(X, q(X))` with all first-variable degrees below
 `q.degree` is unique. Its degree in the second variable is the integer quotient of the
 original degree by `q.natDegree`. Natural degree uses zero for the zero polynomial. -/

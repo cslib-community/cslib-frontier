@@ -13,6 +13,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.SubstituteOne
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
+import CslibFrontier.Foundations.Data.Nat.SubPow
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Composition
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 
@@ -151,13 +152,6 @@ private theorem restrict_aeval_update [DecidableEq σ] {F ls : List (MvPolynomia
     rw [Finsupp.support_erase]
     exact erase_subset x _
 
-/-- Removing the share `b / N` from a count makes up for one factor `1 - b / N`. -/
-private theorem mul_pow_lt_pow_of_mul_le {N b k s t : ℕ} (h : t * N ≤ (N - b) * s)
-    (hs : s * (N - b) ^ (k + 1) < N ^ (k + 1)) : t * (N - b) ^ k < N ^ k := by
-  refine Nat.lt_of_mul_lt_mul_right (a := N) (lt_of_le_of_lt ?_ (pow_succ N k ▸ hs))
-  rw [Nat.mul_right_comm, pow_succ', ← Nat.mul_assoc, Nat.mul_comm s]
-  exact Nat.mul_le_mul_right _ h
-
 /-- The induction behind the tradeoff, over the set `A` of variables of the refutation, with the
 number `N` of variables of the original system fixed. -/
 private theorem refutableInDegree_of_vars_subset {N b d₀ : ℕ} (A : Finset σ) (hAN : #A ≤ N)
@@ -184,11 +178,8 @@ private theorem refutableInDegree_of_vars_subset {N b d₀ : ℕ} (A : Finset σ
         hF (by simp)
       exact ⟨ms, hms, h1ms, hd.trans (Nat.le_add_right _ _)⟩
     have hLA : ∀ m ∈ L, b ≤ #m.support ∧ m.support ⊆ A := fun m hm => (mem_filter.1 hm).2
-    have hpow : (N - b) ^ k < N ^ k :=
-      lt_of_le_of_lt (Nat.le_mul_of_pos_left _ hne.card_pos) hLlt
-    have hb : b ≠ 0 := by rintro rfl; simp at hpow
-    obtain ⟨k, rfl⟩ : ∃ j, k = j + 1 :=
-      Nat.exists_eq_succ_of_ne_zero (by rintro rfl; simp at hpow)
+    obtain ⟨hb, hk⟩ := Nat.ne_zero_of_mul_sub_pow_lt_pow hne.card_pos hLlt
+    obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hk
     obtain ⟨x, hx, hcount⟩ := exists_mul_card_le_mul_card_filter hne hLA hb
     -- both restrictions of `x` satisfy the hypotheses again, in the variables `A.erase x`
     have step : ∀ (c : R) (j : ℕ),
@@ -201,7 +192,7 @@ private theorem refutableInDegree_of_vars_subset {N b d₀ : ℕ} (A : Finset σ
       exact ih _ (erase_ssubset hx) ((card_le_card (erase_subset _ _)).trans hAN) hp h1' hv hbl
         hdg hcov hj
     have h₀ := step 0 k <| by
-      refine mul_pow_lt_pow_of_mul_le (s := #L) ?_ hLlt
+      refine Nat.mul_pow_lt_pow_of_mul_le (s := #L) ?_ hLlt
       have hsub : #((L.filter fun m : σ →₀ ℕ => (0 : R) ^ m x ≠ 0).image (Finsupp.erase x)) ≤
           #{m ∈ L | x ∉ m.support} := by
         refine card_image_le.trans (card_le_card (monotone_filter_right _ fun m _ hm => ?_))
@@ -234,29 +225,6 @@ theorem IsProof.refutableInDegree_of_card_mul_pow_lt [Fintype σ] {F ls : List (
   refutableInDegree_of_vars_subset univ card_univ.le h h1 (fun _ _ _ _ => subset_univ _)
     (fun x _ => hbool x) hF hM hlt
 
-private theorem mul_sub_pow_lt_pow {S N b k : ℕ} (hS : 0 < S) (hN : 0 < N) (hb : b ≤ N)
-    (h : N * Real.log S < b * k) : S * (N - b) ^ k < N ^ k := by
-  have hN' : (0 : ℝ) < N := Nat.cast_pos.2 hN
-  have hnonneg : (0 : ℝ) ≤ 1 - b / N := by
-    rw [sub_nonneg, div_le_one hN']
-    exact Nat.cast_le.2 hb
-  have hlt : (S : ℝ) * (1 - b / N) ^ k < 1 := calc
-    _ ≤ (S : ℝ) * Real.exp (-(b / N)) ^ k := by
-      gcongr
-      exact Real.one_sub_le_exp_neg _
-    _ = Real.exp (Real.log S + k * -(b / N)) := by
-      rw [Real.exp_add, Real.exp_log (Nat.cast_pos.2 hS), Real.exp_natCast_mul]
-    _ < 1 := by
-      rw [Real.exp_lt_one_iff, mul_neg, ← sub_eq_add_neg, sub_neg, mul_div_assoc',
-        lt_div_iff₀ hN', mul_comm, mul_comm (k : ℝ)]
-      exact h
-  have heq : ((N - b : ℕ) : ℝ) = N * (1 - b / N) := by
-    rw [Nat.cast_sub hb, mul_sub, mul_one, mul_div_cancel₀ _ hN'.ne']
-  have : (S : ℝ) * ((N - b : ℕ) : ℝ) ^ k < (N : ℝ) ^ k := by
-    rw [heq, mul_pow, mul_left_comm]
-    exact mul_lt_of_lt_one_right (pow_pos hN' k) hlt
-  exact_mod_cast this
-
 /-- **The size–degree tradeoff** (Theorem 5.2 of the ECCC preprint TR97-042 of
 [ImpagliazzoPudlakSgall1999], with explicit constants). Let `F` contain the Boolean axiom of each of
 its `N` variables and have inputs of degree at most `d₀`. A refutation of size `S` gives a
@@ -281,9 +249,8 @@ theorem IsProof.refutableInDegree_add_sqrt_log_size [Fintype σ] {F ls : List (M
   have hbN : t + 1 ≤ Fintype.card σ := by
     obtain ⟨m, hm⟩ := hne
     exact (mem_filter.1 hm).2.trans (card_le_univ _)
-  have hS : 0 < size ls := hne.card_pos.trans_le hMS
   refine ⟨t + 1, le_rfl, lt_of_le_of_lt (Nat.mul_le_mul_right _ hMS)
-    (mul_sub_pow_lt_pow hS (t.succ_pos.trans_le hbN) hbN ?_)⟩
+    (Nat.mul_sub_pow_lt_pow_of_mul_log_lt hbN ?_)⟩
   have := (Real.sqrt_lt' (by positivity)).1
     (Nat.lt_floor_add_one √(Fintype.card σ * Real.log (size ls)))
   rw [← ht, sq] at this

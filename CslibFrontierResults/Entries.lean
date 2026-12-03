@@ -4867,8 +4867,9 @@ register_result "formula-magnification-locality" where
     lengths, when n ≤ s(n) and 0 < δ(n). Formulas only: for the [q, ℓ, a]-Circuit classes \
     (LocalCircuitClass) the Gap-MCSP [OPS19] bullet is registered as gap-mcsp-oracle-circuits \
     and the MCSP [MMW19] bullet as mmw-merge-tree-locality; the [OPS19] Gap-MKtP bullet is \
-    registered as gap-mktp-local-xor-formulas and the [OS18] k-Vertex-Cover bullet as \
-    vertex-cover-local-ac0. The [AK10] and [LW13] bullets of Proposition 63 and the locality \
+    registered as gap-mktp-local-xor-formulas, the [OS18] k-Vertex-Cover bullet as \
+    vertex-cover-local-ac0 and the [AK10] bullet, for pure oracle circuits, as \
+    chopr-allender-koucky-locality. The [LW13] bullet of Proposition 63 and the locality \
     barrier (Theorem 59) are not formalized."
 
 register_result "mmw-merge-tree-locality" where

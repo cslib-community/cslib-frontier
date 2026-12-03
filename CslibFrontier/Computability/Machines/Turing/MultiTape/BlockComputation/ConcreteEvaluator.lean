@@ -60,8 +60,8 @@ theorem machine_query_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
 
 /-- Native transitions charge request initialization and extraction of the actual reply. -/
 theorem machine_next_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).next (encProd encState (encOption encBool)) encState
-      (fun a => (encProd encState (encOption encBool) a).length) :=
+    ComputableInSpace (machine M e).next (encProd encState (encSilentOption encBool)) encState
+      (fun a => (encProd encState (encSilentOption encBool) a).length) :=
   RawController.Query.machine_next_inSpace ConcreteSupplier.encContext GateReply.encState
     template (GateReply.machine M e) (ConcreteSupplier.start M e) GateReply.answer
     (GateReply.machine_next_inSpace M e) (GateReply.machine_halted_inSpace M e)
@@ -69,8 +69,8 @@ theorem machine_next_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
 
 /-- Evaluation returns its state and emits no intermediate word. -/
 theorem machine_emit_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).emit (encProd encState (encOption encBool)) encBits
-      (fun a => (encProd encState (encOption encBool) a).length) :=
+    ComputableInSpace (machine M e).emit (encProd encState (encSilentOption encBool)) encBits
+      (fun a => (encProd encState (encSilentOption encBool) a).length) :=
   RawController.Query.machine_emit_inSpace ConcreteSupplier.encContext GateReply.encState
     template (GateReply.machine M e) (ConcreteSupplier.start M e) GateReply.answer
     (ConcreteSupplier.start_inSpace M e)
