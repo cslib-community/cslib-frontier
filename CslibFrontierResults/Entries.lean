@@ -708,8 +708,8 @@ register_result "goldreich-pf-not-subset-pc" where
   ]
   theorems := [Cslib.Complexity.exists_polyTimeSolvable_not_mem_FNP]
   scope := "Instances and solutions are words (encBits). PF membership is spelled out \
-    (polynomial length bound and a polynomial-time SolvesSearch solver with encSilentOption encBits \
-    output), since the library's FPSearch is PF ∩ PC; PC is FNP. Witness: the guideline \
+    (polynomial length bound and a polynomial-time SolvesSearch solver with encSilentOption \
+    encBits output), since the library's FPSearch is PF ∩ PC; PC is FNP. Witness: the guideline \
     relation for the undecidable self-halting problem. Outside-fleet six-point source check: \
     review 5953896605 on PR #6407."
 
