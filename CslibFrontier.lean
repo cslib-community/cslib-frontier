@@ -1383,6 +1383,7 @@ public import CslibFrontier.DataStructure.FusionTree.WordRAM.Parameters
 public import CslibFrontier.Foundations.BooleanAnalysis.IncidenceExpansion
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Trigonometric.Basic
 public import CslibFrontier.Computability.Complexity.Problems.CSP.PlanarSAT
+public import CslibFrontier.Probability.MarkovChain.LampHistory
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.ProgramSize
 public import CslibFrontier.Foundations.Data.Code.InterleavedCurve
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ListsUpTo
@@ -4679,6 +4680,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.DerandomizedBLR
 public import CslibFrontier.Computability.Communication.NIH.Protocol
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Defining
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.PolynomialMeasurement
+public import CslibFrontier.Foundations.Analysis.MarkovBrothersHigher
 public import CslibFrontier.Algorithms.Lean.TreeDecomposition.FeedbackMorse.Basic
 public import CslibFrontier.Logics.FirstOrder.Trakhtenbrot.Arithmetic
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Parameters
@@ -7078,6 +7080,7 @@ public import CslibFrontier.Algorithms.Online.BipartiteMatching.Basic
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.ExtractionSchedule
 public import CslibFrontier.Foundations.NumberTheory.CRTCircle
 public import CslibFrontier.Computability.Complexity.Problems.SATUNSAT
+public import CslibFrontier.Computability.Communication.PointerChasing
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplaySupplierChunk
 public import CslibFrontier.Foundations.Analysis.SpecificLimits.DescFactorial
 public import CslibFrontier.Crypto.Primitives.BlockCipher.CBCMAC
@@ -8745,6 +8748,7 @@ public import CslibFrontier.GameTheory.Congestion.CapacityAugmentation
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerEncoding
 public import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Characteristic
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingCosts
+public import CslibFrontier.Computability.Communication.Protocol.AlternatingRounds
 public import CslibFrontier.Crypto.Computational.Nonuniform.Advice
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.RotationMap.Family
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Input
@@ -8771,6 +8775,7 @@ public import CslibFrontier.Logics.SecondOrder.Projection
 public import CslibFrontier.Crypto.Computational.MLDSA.DigestSigningQueries
 public import CslibFrontier.Foundations.Probability.Gaussian.Convolution
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Encoding.NativeEncode
+public import CslibFrontier.Foundations.Data.BitString.List.PrefixConcat
 public import CslibFrontier.Computability.Circuit.Arithmetic.SparseCompleteness.Formula
 public import CslibFrontier.Computability.Complexity.Classes.FPAUS.Sampler
 public import CslibFrontier.Tactic.CircuitBound
@@ -10228,6 +10233,7 @@ public import CslibFrontier.Computability.PostCorrespondence.Basic
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Product
 public import CslibFrontier.Crypto.Computational.IndexedSignature
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting.SourceRound
+public import CslibFrontier.Foundations.Geometry.NegativeOrthant
 public import CslibFrontier.Crypto.Protocols.PIR.Shamir
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthenticatedEncryption
 public import CslibFrontier.Computability.CostedIR.Core
@@ -10287,6 +10293,7 @@ public import CslibFrontier.Computability.Circuit.Rational.Defs
 public import CslibFrontier.DataStructure.Dictionary.KickTree.Facility
 public import CslibFrontier.Probability.MoserTardos.Lopsided
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Words
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.MatrixMultiplication
 public import CslibFrontier.Foundations.Analysis.Normed.CoveringNumber
 public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Cost
 public import CslibFrontier.Computability.Machines.ReadMachine.VirtualWord.Evaluator
@@ -10804,6 +10811,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTr
 public import CslibFrontier.Crypto.Computational.CramerShoup.Decodable
 public import CslibFrontier.Foundations.Data.List.OfFnPad
 public import CslibFrontier.Computability.Circuit.Rational.IntegralLift
+public import CslibFrontier.Foundations.Geometry.EdgeMinimax
 public import CslibFrontier.Crypto.Computational.Encryption.LoRCPA
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.Convexity
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut

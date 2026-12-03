@@ -730,6 +730,20 @@ theorem exists_mul_two_pow_le_and_logb_sub_logb_le {r : ℕ} (hr : 4 ≤ r) :
     Real.logb_le_logb_of_le (by norm_num) (by positivity) hℓ_le_log
   exact ⟨k₀, hk₀1, hk₀_pow, by linarith⟩
 
+/-- Small-fan-in bound `log₂ r - log₂ log₂ r ≤ 2` for `2 ≤ r ≤ 4`. -/
+theorem logb_sub_logb_logb_le_two {r : ℕ} (hr : 2 ≤ r) (hr4 : r ≤ 4) :
+    Real.logb 2 r - Real.logb 2 (Real.logb 2 r) ≤ 2 := by
+  have hr0 : (0 : ℝ) < r := by positivity
+  have h1 : 1 ≤ Real.logb 2 r := by
+    rw [Real.le_logb_iff_rpow_le one_lt_two hr0]
+    norm_num
+    exact_mod_cast hr
+  have h2 : Real.logb 2 r ≤ 2 := by
+    rw [Real.logb_le_iff_le_rpow one_lt_two hr0]
+    norm_num
+    exact_mod_cast hr4
+  linarith [Real.logb_nonneg one_lt_two h1]
+
 /-- Explicit `Ω(log r)` choice of `k₀ ≥ 1` for `quadFormGateSweepCoefficient`: for all `r ≥ 2`,
 some `k₀ ≥ 1` satisfies `log₂ r - log₂ log₂ r - 2 ≤ (r - 1) · quadFormGateSweepCoefficient r k₀`. -/
 theorem exists_log_sub_log_log_le_mul_quadFormGateSweepCoefficient {r : ℕ} (hr : 2 ≤ r) :
@@ -738,27 +752,12 @@ theorem exists_log_sub_log_log_le_mul_quadFormGateSweepCoefficient {r : ℕ} (hr
         (r - 1 : ℝ) * quadFormGateSweepCoefficient r k₀ := by
   rcases lt_or_ge r 4 with hsmall | hr4
   · refine ⟨1, le_rfl, ?_⟩
-    have hr_cases : r = 2 ∨ r = 3 := by omega
-    rcases hr_cases with rfl | rfl
-    · rw [show ((2 : ℕ) : ℝ) = (2 : ℝ) ^ (1 : ℕ) by norm_num, Real.logb_two_pow, Nat.cast_one,
-        Real.logb_one]
+    have hlog := logb_sub_logb_logb_le_two hr hsmall.le
+    have hr2 : (2 : ℝ) ≤ r := by exact_mod_cast hr
+    have hcoeff : 0 ≤ quadFormGateSweepCoefficient r 1 := by
       unfold quadFormGateSweepCoefficient
-      norm_num
-    · have hlog3_ge : 1 ≤ Real.logb 2 (3 : ℝ) := by
-        rw [← Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2)]
-        exact Real.logb_le_logb_of_le (by norm_num) (by norm_num) (by norm_num)
-      have hlog3_le : Real.logb 2 (3 : ℝ) ≤ 2 := by
-        calc Real.logb 2 (3 : ℝ)
-            ≤ Real.logb 2 ((2 : ℝ) ^ (2 : ℕ)) :=
-              Real.logb_le_logb_of_le (by norm_num) (by norm_num) (by norm_num)
-          _ = 2 := by rw [Real.logb_two_pow]; norm_num
-      have hll_nn : 0 ≤ Real.logb 2 (Real.logb 2 (3 : ℝ)) :=
-        Real.logb_nonneg (by norm_num) hlog3_ge
-      have hrhs : ((3 : ℕ) - 1 : ℝ) * quadFormGateSweepCoefficient 3 1 = 4 / 3 := by
-        unfold quadFormGateSweepCoefficient
-        norm_num
-      push_cast at hrhs ⊢
-      linarith
+      exact div_nonneg (by positivity) (by linarith [quadFormGateSweep_denom_ge r 1])
+    linarith [mul_nonneg (show (0 : ℝ) ≤ r - 1 by linarith) hcoeff]
   · obtain ⟨k₀, hk₀1, hk₀_pow, hlog⟩ := exists_mul_two_pow_le_and_logb_sub_logb_le hr4
     refine ⟨k₀, hk₀1, ?_⟩
     have hk₀_alg : (k₀ - 1 : ℝ) ≤ (r - 1 : ℝ) * quadFormGateSweepCoefficient r k₀ := by
