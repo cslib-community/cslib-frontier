@@ -76,13 +76,8 @@ theorem exists_edgeWeights [Nonempty E] (K : Set ((E → ℝ) × ℝ)) (hconv : 
     simp only [Prod.smul_snd, smul_eq_mul, inv_mul_le_iff₀ hs] at hscaled
     rw [lt_div_iff₀ hB] at hsd
     linarith
-  have hzero : (0 : E → ℝ) ∈ closure (L '' K) := by
-    have h₀ : (0 : ℝ) ∈ closure (Set.Ioi 0) := by simp
-    simpa using map_mem_closure (t := L '' K) (f := fun c : ℝ => c • L p₀)
-      (continuous_id.smul continuous_const) h₀
-      (fun c hc => ⟨c • p₀, hcone p₀ hp₀ c hc, L.map_smul c p₀⟩)
   obtain ⟨w, hw, ⟨e, he⟩, hge⟩ :=
-    exists_weights_of_disjoint_negOrthant (hconv.linear_image L) hdisj hzero
+    exists_weights_of_disjoint_negOrthant (hconv.linear_image L) hdisj ⟨L p₀, p₀, hp₀, rfl⟩
   have hsum : 0 < ∑ e, w e := he.trans_le (single_le_sum (fun i _ => hw i) (mem_univ e))
   refine ⟨fun e => w e / ∑ e, w e, fun e => div_nonneg (hw e) hsum.le, ?_, fun p hp => ?_⟩
   · rw [← sum_div, div_self hsum.ne']

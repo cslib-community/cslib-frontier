@@ -17,8 +17,12 @@ import Mathlib.LinearAlgebra.Pi
 /-!
 # Separation from the open negative orthant
 
-A convex set of real vectors that approaches the origin and misses the open negative orthant
-has a nonzero nonnegative supporting functional at the origin.
+A nonempty convex set of real vectors disjoint from the open negative orthant admits nonzero
+nonnegative weights whose weighted sum is nonnegative throughout the set.
+
+## Main definitions
+
+* `Cslib.Geometry.negOrthant`: the set of vectors with all coordinates strictly negative.
 
 ## Main results
 
@@ -49,11 +53,10 @@ theorem isOpen_negOrthant [Finite E] : IsOpen (negOrthant E) := by
   rw [negOrthant_eq_pi]
   exact isOpen_set_pi Set.finite_univ fun _ _ => isOpen_Iio
 
-/-- A convex set disjoint from the open negative orthant with the origin in its closure
-admits nonnegative weights, positive in some coordinate, whose weighted sum is nonnegative
-throughout the set. -/
+/-- A nonempty convex set disjoint from the open negative orthant admits nonnegative weights,
+positive in some coordinate, whose weighted sum is nonnegative throughout the set. -/
 theorem exists_weights_of_disjoint_negOrthant [Fintype E] {K : Set (E → ℝ)}
-    (hconv : Convex ℝ K) (hdisj : Disjoint (negOrthant E) K) (hzero : 0 ∈ closure K) :
+    (hconv : Convex ℝ K) (hdisj : Disjoint (negOrthant E) K) (hK : K.Nonempty) :
     ∃ w : E → ℝ, (∀ e, 0 ≤ w e) ∧ (∃ e, 0 < w e) ∧ ∀ x ∈ K, 0 ≤ ∑ e, w e * x e := by
   classical
   obtain ⟨f, u, hlt, hge⟩ := geometric_hahn_banach_open convex_negOrthant isOpen_negOrthant
@@ -63,30 +66,29 @@ theorem exists_weights_of_disjoint_negOrthant [Fintype E] {K : Set (E → ℝ)}
       (isClosed_Iic.preimage f.continuous)
     simpa only [negOrthant_eq_pi, closure_pi_set, closure_Iio, Set.mem_pi, Set.mem_Iic] using
       fun e _ => hx e
-  have hu : u = 0 := by
-    apply le_antisymm
-    · have := closure_minimal (t := f ⁻¹' Set.Ici u) hge (isClosed_Ici.preimage f.continuous) hzero
-      simpa using this
-    · simpa using hclosed 0 fun _ => le_rfl
-  subst u
+  have hu : 0 ≤ u := by simpa using hclosed 0 fun _ => le_rfl
   let w (e : E) := f (Pi.single e 1)
   have hw (e : E) : 0 ≤ w e := by
-    have h := hclosed (-Pi.single e 1) fun j => by
-      simp only [Pi.neg_apply, neg_nonpos, Pi.single_apply]
+    by_contra! he
+    have hc : (u + 1) / w e ≤ 0 := div_nonpos_of_nonneg_of_nonpos (by positivity) he.le
+    have h := hclosed (((u + 1) / w e) • Pi.single e 1) fun j => by
+      refine mul_nonpos_of_nonpos_of_nonneg hc ?_
+      rw [Pi.single_apply]
       split_ifs <;> norm_num
-    simpa [w] using h
+    rw [map_smul, smul_eq_mul, show f (Pi.single e 1) = w e from rfl,
+      div_mul_cancel₀ _ he.ne] at h
+    linarith
   have hf (x : E → ℝ) : f x = ∑ e, w e * x e := by
-    change f.toLinearMap x = _
-    rw [LinearMap.pi_apply_eq_sum_univ]
-    refine sum_congr rfl fun e _ => ?_
-    have hb : (fun j : E => if e = j then (1 : ℝ) else 0) = Pi.single e 1 := by
+    change f.toLinearMap x = ∑ e, f.toLinearMap (Pi.single e 1) * x e
+    have hb (e : E) : (fun j : E => if e = j then (1 : ℝ) else 0) = Pi.single e 1 := by
       funext j
       simp only [Pi.single_apply, eq_comm]
-    rw [hb, smul_eq_mul, mul_comm]
-    rfl
-  refine ⟨w, hw, ?_, fun x hx => hf x ▸ hge x hx⟩
+    simpa only [hb, smul_eq_mul, mul_comm] using f.toLinearMap.pi_apply_eq_sum_univ x
+  refine ⟨w, hw, ?_, fun x hx => hf x ▸ hu.trans (hge x hx)⟩
   by_contra! h
   have hz (e : E) : w e = 0 := le_antisymm (h e) (hw e)
-  simpa [hf, hz] using hlt (fun _ => -1) (fun _ => by norm_num)
+  obtain ⟨x, hx⟩ := hK
+  have hsep := (hlt (fun _ => -1) (fun _ => by norm_num)).trans_le (hge x hx)
+  simp [hf, hz] at hsep
 
 end Cslib.Geometry
