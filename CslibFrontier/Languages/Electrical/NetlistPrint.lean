@@ -122,9 +122,6 @@ def toCards (P : ParsedNetlist) : List Card :=
   List.zipWith (branchCard P.nodeNames) P.branchNames P.netlist.branches ++
     P.probes.map (probeCardOf P)
 
-/-- A line of words. -/
-def line (ws : List (List Char)) : List Char := [' '].intercalate ws ++ ['\n']
-
 /-- The text of a list of cards: a title line, a line per card, and `.end`. -/
 def printCards (cs : List Card) : List Char :=
   line [".title".toList, "netlist".toList] ++ cs.flatMap (fun c => line (cardWords c)) ++
@@ -162,45 +159,7 @@ def ParsedNetlist.isPrintable (P : ParsedNetlist) : Bool :=
     P.netlist.branches.all (fun br => isDecimal (elemValue br.elem)) &&
     P.probes.all (·.check P.netlist)
 
-/-! ### Lines and words -/
-
 section RoundTrip
-
-/-- A word of the printer: nonempty, without blanks or line breaks. -/
-def IsWord (w : List Char) : Prop := w ≠ [] ∧ ∀ c ∈ w, isBlank c = false ∧ c ≠ '\n'
-
-private theorem splitOnP_intercalate :
-    ∀ {ws : List (List Char)}, ws ≠ [] → (∀ w ∈ ws, ∀ c ∈ w, isBlank c = false) →
-      ([' '].intercalate ws).splitOnP isBlank = ws
-  | [], h, _ => absurd rfl h
-  | [w], _, hw => by simpa using List.splitOnP_eq_singleton (hw w List.mem_cons_self)
-  | w :: w' :: ws, _, hw => by
-    rw [List.intercalate_cons_cons, List.append_assoc, List.singleton_append,
-      List.splitOnP_append_cons_of_forall_mem (hw w List.mem_cons_self) _ (by decide),
-      splitOnP_intercalate (List.cons_ne_nil _ _) fun v hv => hw v (List.mem_cons_of_mem _ hv)]
-
-/-- The words of a printed line are the words it was printed from. -/
-theorem words_line {ws : List (List Char)} (hw : ∀ w ∈ ws, IsWord w) :
-    words ([' '].intercalate ws) = ws := by
-  rcases ws with _ | ⟨w, ws⟩
-  · rfl
-  · rw [words, splitBy_eq_splitOnP,
-      splitOnP_intercalate (List.cons_ne_nil _ _) fun v hv c hc => ((hw v hv).2 c hc).1]
-    exact List.filter_eq_self.2 fun v hv => by simpa using (hw v hv).1
-
-/-- A printed line contains no line break. -/
-theorem newline_not_mem_line :
-    ∀ {ws : List (List Char)}, (∀ w ∈ ws, IsWord w) →
-      ∀ c ∈ [' '].intercalate ws, (c == '\n') = false
-  | [], _, c, hc => by simp at hc
-  | [w], hw, c, hc => by
-    simpa using ((hw w List.mem_cons_self).2 c (by simpa using hc)).2
-  | w :: w' :: ws, hw, c, hc => by
-    rw [List.intercalate_cons_cons, List.mem_append, List.mem_append] at hc
-    rcases hc with (hc | hc) | hc
-    · simpa using ((hw w List.mem_cons_self).2 c hc).2
-    · simp only [List.mem_singleton] at hc; subst hc; decide
-    · exact newline_not_mem_line (fun v hv => hw v (List.mem_cons_of_mem _ hv)) c hc
 
 /-! ### Values -/
 
@@ -397,25 +356,6 @@ private def Card.Printable : Card → Prop
   | .probeV p q => isNodeName p = true ∧ isNodeName q = true
   | .probeI n => isName n = true
 
-/-- A literal word without blanks or line breaks is a word. -/
-theorem isWord_lit {w : List Char} (hne : w ≠ [])
-    (h : w.all (fun c => !isBlank c && c != '\n') = true) : IsWord w :=
-  ⟨hne, fun c hc => by simpa using List.all_eq_true.1 h c hc⟩
-
-private theorem not_blank_of_isNameChar {c : Char} (h : isNameChar c = true) :
-    isBlank c = false ∧ c ≠ '\n' := by
-  refine ⟨?_, ?_⟩
-  · cases hb : isBlank c
-    · rfl
-    · simp only [isBlank, Bool.or_eq_true, beq_iff_eq] at hb
-      rcases hb with (rfl | rfl) | rfl <;> exact absurd h (by decide)
-  · rintro rfl; exact absurd h (by decide)
-
-/-- A well-formed name is a word. -/
-theorem isWord_of_name {w : List Char} (h : isName w = true) : IsWord w := by
-  simp only [isName, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff] at h
-  exact ⟨h.1.1, fun c hc => not_blank_of_isNameChar (List.all_eq_true.1 h.1.2 c hc)⟩
-
 private theorem isWord_of_isNodeName {w : List Char} (h : isNodeName w = true) : IsWord w :=
   isWord_of_name (Bool.and_eq_true _ _ ▸ h).1
 
@@ -560,18 +500,6 @@ private theorem cards_cardWords :
       simp only [cardWords, probe_toList, List.head?_cons, beq_iff_eq, Option.some.injEq,
         lower, List.map_cons, List.map_nil, end_toList, List.cons.injEq, ↓reduceIte, probeCard]
       simp +decide [hc']
-
-/-- The lines of printed lines, each ended by a line break, followed by `rest`. -/
-theorem lines_flatMap (rest : List Char) :
-    ∀ {ls : List (List Char)}, (∀ l ∈ ls, ∀ c ∈ l, (c == '\n') = false) →
-      lines (ls.flatMap (· ++ ['\n']) ++ rest) = ls ++ lines rest
-  | [], _ => rfl
-  | l :: ls, h => by
-    rw [List.flatMap_cons, List.append_assoc, List.append_assoc, List.singleton_append, lines,
-      splitBy_eq_splitOnP,
-      List.splitOnP_append_cons_of_forall_mem (h l List.mem_cons_self) _ (by decide),
-      ← splitBy_eq_splitOnP, ← lines,
-      lines_flatMap rest fun m hm => h m (List.mem_cons_of_mem _ hm), List.cons_append]
 
 private theorem lines_printCards {cs : List Card} (hcs : ∀ c ∈ cs, c.Printable) :
     lines (printCards cs) = [' '].intercalate [".title".toList, "netlist".toList] ::
