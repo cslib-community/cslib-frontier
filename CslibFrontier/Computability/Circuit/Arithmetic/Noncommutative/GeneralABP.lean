@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Automata.Weighted.Rep
 public import CslibFrontier.Computability.BranchingProgram.Labelled
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.ABP
+import CslibFrontier.Computability.Automata.Weighted.Hankel
 import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.Nisan
 
 /-!
@@ -28,12 +29,12 @@ for an edge label `c + ∑ x, a x • x`, the coefficient of `x w` in `label * q
 `c · coeff (x w) q + a x · coeff w q`, and the vertices are in topological order, so a matrix on
 the vertices maps the vector of coefficients of `w` to the vector of coefficients of `x w`. Hence
 the coefficients of the value are the series of a linear representation with the vertices as
-states (`LabelledBP.exists_rep`). A representation with state type `Q` factors every Nisan matrix
-`M_{k,m}(p)` through `Q`. If `p` is homogeneous of degree `d`, all its rows lie in the image of one
-linear map from `K^Q`, so the sum of the ranks over `k ≤ d` is at most `|Q|`
-(`sum_rank_nisanMatrix_le_finrank`). With Nisan's construction of a homogeneous layered ABP of size
-`∑_{k ≤ d} rank M_k(f)`, which is a general ABP with the same number of vertices, this gives the
-exact size.
+states (`LabelledBP.exists_rep`). Every Nisan matrix `M_{k,m}(p)` is a submatrix of the Hankel
+matrix of that series, whose rank is at most the number of states. If `p` is homogeneous of degree
+`d`, all its rows lie in the image of one linear map from `K^Q`, where `Q` is the state type, so the
+sum of the ranks over `k ≤ d` is at most `|Q|` (`sum_rank_nisanMatrix_le_finrank`). With Nisan's
+construction of a homogeneous layered ABP of size `∑_{k ≤ d} rank M_k(f)`, which is a general ABP
+with the same number of vertices, this gives the exact size.
 
 ## Main definitions
 
@@ -56,13 +57,14 @@ exact size.
   general ABP with the same number of vertices.
 * `Cslib.BranchingPrograms.LabelledBP.isLeast_nodes_value_eq`: Nisan's theorem for general ABPs.
 
-**Scope.** The bounds by a linear representation are on the finite blocks `M_{k,m}(p)` and, for
-homogeneous `p`, on the sum of the blocks with `k + m = d`. Fliess's theorem bounds the rank of the
-whole Hankel matrix of an arbitrary series and constructs a representation of that dimension;
-neither is stated here, and for a polynomial that is not homogeneous the bound on a single block
-can be smaller than the Hankel rank. The exact size excludes `f = 0` and degree `0`, where the sum
-of the ranks need not be the least size: it is `0` for `f = 0`, although every program has a
-vertex, and `1` for a nonzero constant, although the one-vertex program computes only `1`.
+**Scope.** The bounds of this file are on the finite blocks `M_{k,m}(p)` and, for homogeneous `p`,
+on the sum of the blocks with `k + m = d`. For a polynomial that is not homogeneous the bound on a
+single block can be smaller than the rank of the whole Hankel matrix, which
+`Cslib.Automata.Weighted.Rep.cRank_hankel_le` bounds by the number of states. The other half of
+Fliess's theorem, a representation with as many states as that rank, is not stated. The exact size
+excludes `f = 0` and degree `0`, where the sum of the ranks need not be the least size: it is `0`
+for `f = 0`, although every program has a vertex, and `1` for a nonzero constant, although the
+one-vertex program computes only `1`.
 
 **Differences from the sources.** [Nisan1991NonCommutative] works over the reals; the exact size
 here holds over every field, and the bounds on a single block over every commutative ring with the
@@ -125,21 +127,19 @@ private theorem coeff_of_mul_value_mul [CommSemiring K] [Fintype X] (l : Noncomm
 /-- A linear representation of the coefficients of `p` with state type `Q` factors every Nisan
 matrix of `p` through `Q`, so `rank M_{k,m}(p) ≤ |Q|` ([FijalkowLagardeOhlmann2018], the lower
 bound of Theorem 7, on a finite block of the Hankel matrix). -/
-theorem rank_nisanMatrix_le_card [CommRing K] [StrongRankCondition K] [Finite X] {Q : Type*}
-    [Fintype Q] {r : Rep K X Q} {p : FreeAlgebra K X}
+theorem rank_nisanMatrix_le_card [CommRing K] [StrongRankCondition K] {Q : Type*} [Fintype Q]
+    {r : Rep K X Q} {p : FreeAlgebra K X}
     (h : r.series = fun o => coeff (FreeMonoid.ofList o) p) (k m : ℕ) :
     (nisanMatrix k m p).rank ≤ Fintype.card Q := by
-  classical
   have hM : nisanMatrix k m p =
-      (Matrix.of fun u : Fin k → X => r.lam ᵥ* ((List.ofFn u).map r.mu).prod) *
-        Matrix.of fun q (v : Fin m → X) => r.tail (List.ofFn v) q := by
+      (Matrix.of fun u v : List X => r.series (u ++ v)).submatrix
+        (List.ofFn : (Fin k → X) → List X) (List.ofFn : (Fin m → X) → List X) := by
     ext u v
-    have := congrFun h (List.ofFn u ++ List.ofFn v)
-    rw [Rep.series, Rep.tail_append, dotProduct_mulVec] at this
-    rw [nisanMatrix_apply]
-    exact this.symm
-  rw [hM]
-  exact (Matrix.rank_mul_le_left _ _).trans (Matrix.rank_le_card_width _)
+    rw [nisanMatrix_apply, submatrix_apply, of_apply, h]
+    rfl
+  rw [hM, ← Matrix.cRank_toNat_eq_rank, ← Cardinal.toNat_natCast (Fintype.card Q)]
+  exact Cardinal.toNat_le_toNat ((Matrix.cRank_submatrix_le _ _ _).trans r.cRank_hankel_le)
+    Cardinal.natCast_lt_aleph0
 
 /-- For `p` homogeneous of degree `d`, a linear representation of the coefficients of `p` with state
 type `Q` gives `∑_{k ≤ d} rank M_k(p) ≤ |Q|` ([FijalkowLagardeOhlmann2018], §2, Nisan's theorem

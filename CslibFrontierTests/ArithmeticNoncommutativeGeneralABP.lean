@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger, Olivia Daniels
 -/
 
+import CslibFrontier.Computability.Automata.Weighted.Hankel
 import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.GeneralABP
 import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.Nisan
 import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.Palindrome
@@ -16,7 +17,8 @@ import Mathlib.Tactic.NoncommRing
   homogeneous polynomial `x₀ x₀ + x₁ x₁`, the palindrome `Pal_2`. Some homogeneous layered ABP of
   size at most `4` computes it, and `4` is the least number of vertices.
 * A four-vertex program with an edge labelled `1` computes `Pal_2 + 1`, which is not homogeneous.
-  Its linear representation keeps the constant term.
+  Its linear representation keeps the constant term, and by the rank of the Hankel matrix every
+  general ABP computing `Pal_2 + 1` has at least `4` vertices.
 * The bound on a single Nisan matrix applies to values that are not homogeneous: a general ABP
   computing `1 + Pal_4` over three variables has at least `9` vertices.
 -/
@@ -120,6 +122,38 @@ example : ∃ r : Rep ℚ (Fin 2) (Fin 4), r.series [] = 1 ∧ r.series [0, 0] =
     rw [coeff_one, Finsupp.single_eq_of_ne fun h => by
       simpa using congrArg (fun u => u.toList.length) h, add_zero, ite_eq_left_iff.mpr]
     exact fun hne => absurd (funext fun i => by fin_cases i; rfl) hne
+
+/-- The Hankel bound counts words of all lengths together: no Nisan matrix of `Pal_2 + 1` over two
+variables has rank above `2`, but a general ABP computing it has at least `4` vertices, as `shifted`
+has. -/
+example {s : ℕ} (P : LabelledBP (NoncommAffineForm ℚ (Fin 2)) s)
+    (hP : P.value NoncommAffineForm.value = palindrome ℚ (Fin 2) 1 + 1) : 4 ≤ s := by
+  obtain ⟨r, h⟩ := P.exists_rep
+  have hx (x : Fin 2) :
+      ι ℚ x * ι ℚ x = FreeMonoid.lift (ι ℚ) (FreeMonoid.of x * FreeMonoid.of x) := by
+    rw [map_mul, FreeMonoid.lift_eval_of]
+  have hr (o : List (Fin 2)) : r.series o =
+      if o = [] ∨ o = [0, 0] ∨ o = [1, 1] then 1 else 0 := by
+    have hw (u : FreeMonoid (Fin 2)) : u = FreeMonoid.ofList o ↔ o = u.toList :=
+      ⟨fun e => by subst e; rfl, fun e => by subst e; rfl⟩
+    classical
+    rw [h]
+    simp only [hP, palindrome_succ, palindrome_zero, Fin.sum_univ_two, mul_one, hx, map_add,
+      coeff_lift_ι, coeff_one, Finsupp.single_apply, hw, FreeMonoid.toList_mul,
+      FreeMonoid.toList_of, FreeMonoid.toList_one, List.cons_append, List.nil_append]
+    split_ifs <;> simp_all
+  let w : Fin 4 → List (Fin 2) := ![[], [0], [1], [0, 0]]
+  have hM : (Matrix.of fun u v => r.series (u ++ v)).submatrix w w =
+      !![1, 0, 0, 1; 0, 1, 0, 0; 0, 0, 1, 0; 1, 0, 0, 0] := by
+    ext i j
+    fin_cases i <;> fin_cases j <;> simp [w, hr]
+  have hdet : (!![1, 0, 0, 1; 0, 1, 0, 0; 0, 0, 1, 0; 1, 0, 0, 0] :
+      Matrix (Fin 4) (Fin 4) ℚ).det ≠ 0 := by
+    simp [Matrix.det_succ_row_zero, Fin.sum_univ_succ, Fin.succAbove]
+  have hle := Cardinal.toNat_le_toNat
+    ((Matrix.cRank_submatrix_le _ w w).trans r.cRank_hankel_le) (Cardinal.natCast_lt_aleph0)
+  rwa [Matrix.cRank_toNat_eq_rank, Cardinal.toNat_natCast, hM, Matrix.rank_of_det_ne_zero hdet,
+    Fintype.card_fin, Fintype.card_fin] at hle
 
 /-- A block bound for a value that is not homogeneous: every general ABP computing `1 + Pal_4` over
 three variables has at least `9` vertices. -/

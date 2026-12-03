@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger, Olivia Daniels
 
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Computability.Automata.Weighted.Hankel
 import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.GeneralABP
 import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.Palindrome
 
@@ -25,7 +26,7 @@ register_result "nisan-general-noncommutative-abp" where
       theorem := "Theorem 1 and the remark on nonhomogeneous ABPs",
       locator := "ECCC TR19-100, p. 2, p. 3 and Appendix A (p. 19)" },
     { paper := FijalkowLagardeOhlmann2018,
-      theorem := "Theorem 7 (lower bound, on finite blocks) and the proof of Theorem 2",
+      theorem := "Theorem 7 (the lower bound, its first part) and the proof of Theorem 2",
       locator := "ECCC TR18-038, §2, pp. 3–7" }
   ]
   theorems := [
@@ -36,6 +37,7 @@ register_result "nisan-general-noncommutative-abp" where
     Cslib.Circuits.Arithmetic.sum_rank_nisanMatrix_le_card
   ]
   corollaries := [
+    Cslib.Automata.Weighted.Rep.cRank_hankel_le,
     Cslib.BranchingPrograms.LabelledBP.pow_le_of_value_eq_palindrome,
     Cslib.BranchingPrograms.LabelledBP.pow_le_of_value_eq_doubled,
     Cslib.Circuits.Arithmetic.palindrome_separation
@@ -47,12 +49,15 @@ register_result "nisan-general-noncommutative-abp" where
     d ≥ 1, the least size of such a program computing f is the sum over k ≤ d of the ranks of the \
     Nisan matrices M_k(f), and a program of size s computing f yields a homogeneous layered ABP of \
     size at most s. Over a commutative ring with the strong rank condition, a linear \
-    representation with state type Q of the coefficients of any polynomial p gives \
-    rank M_{k,m}(p) ≤ |Q| for all k and m, and a program of size s computing p gives \
-    rank M_{k,m}(p) ≤ s; over a field and for homogeneous p of degree d, a representation gives \
-    that the sum over k ≤ d of rank M_k(p) is at most |Q|. Over a field, every general ABP \
-    computing the palindrome or the double of degree 2m has at least |X|^m vertices, while the \
-    palindrome over n variables has a non-commutative arithmetic circuit with (3n + 1)m + 1 gates. \
-    Not covered: Fliess's theorem for the whole Hankel matrix of an arbitrary series (its rank \
-    bound and the representation attaining it), and an exact size for f = 0 or degree 0."
+    representation with state type Q of the coefficients of any polynomial p, in any set of \
+    variables, gives rank M_{k,m}(p) ≤ |Q| for all k and m, and a program of size s computing p \
+    gives rank M_{k,m}(p) ≤ s; over a field and for homogeneous p of degree d in finitely many \
+    variables, a representation gives that the sum over k ≤ d of rank M_k(p) is at most |Q|. Over \
+    a commutative ring with the strong rank condition, the whole Hankel matrix of the series of a \
+    linear representation with state type Q, over any alphabet, has rank at most |Q|. Over a \
+    field, every general ABP computing the palindrome or the double of degree 2m has at least \
+    |X|^m vertices, while the palindrome over n variables has a non-commutative arithmetic \
+    circuit with (3n + 1)m + 1 gates. Not covered: the other half of Fliess's theorem, a \
+    representation with as many states as the rank of the Hankel matrix, and an exact size for \
+    f = 0 or degree 0."
   review := .recorded
