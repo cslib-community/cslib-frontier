@@ -65,8 +65,7 @@ private theorem sample_register (V N : Fin K) (hVN : V ≠ N) (e : Fin 2 ↪ Fin
       (registers V N v budget) (registers V N (eRequest (request d x j)) budget) [] t
       (10 * (v.length + cap + 4) + (K - 2)) := by
   dsimp only
-  obtain ⟨t, ht⟩ := exists_time_sampleInput d x _ _ (inv_iterate d x j).1.inputPos
-    (eStored (snapshot d x j))
+  have ht := transformsWordsAt_sampleInput_run d x j (descLen d + 1) (eStored (snapshot d x j))
   have reg (v n : List Bool) (i : Fin 2) :
       registers V N v n (e i) = Fin.snoc (α := fun _ => List Bool) (fun _ : Fin 1 => n) v i := by
     fin_cases i
@@ -74,7 +73,7 @@ private theorem sample_register (V N : Fin K) (hVN : V ≠ N) (e : Fin 2 ↪ Fin
       simp [e₀, registers]
     · change registers V N v n (e 1) = v
       simp [e₁, registers, hVN]
-  refine ⟨t, ht.extendTapes e (reg _ _) ?_ ?_⟩
+  refine ⟨_, ht.extendTapes e (reg _ _) ?_ ?_⟩
   · rw [encode_request]
     exact reg _ _
   · intro i hi
